@@ -143,7 +143,8 @@ const OP_ADD_NEXT_MAP: &str = "surface::volume::p1::Volume::add_next_map";
 const OP_PV: &str = "surface::volume::p1::FindPvIntersect::evaluate";
 
 pub use crate::geom::assert_array::labels::{
-    BEND_VOLUME_TYPE, B_SPLINE_VOLUME_TYPE, TRANSFORM_TYPE, TWIST_VOLUME_TYPE, UNBEND_VOLUME_TYPE, VOLUME_TYPE,
+    BEND_VOLUME_TYPE, B_SPLINE_VOLUME_TYPE, TRANSFORM_TYPE, TWIST_VOLUME_TYPE, UNBEND_VOLUME_TYPE,
+    VOLUME_TYPE,
 };
 
 /// The highest derivative `Evaluate`, `Map` and `OrientDirectionalDerivs` support.
@@ -154,13 +155,19 @@ const MAX_UNDEF_ARRAY: usize = 1 << 20;
 
 /// `(n+1)^3`, the size of an evaluation array of highest derivative `n`.
 fn eval_size(n: usize, operation: &'static str) -> Result<usize> {
-    let n1 = n.checked_add(1).ok_or_else(|| SolidError::invalid_input(operation, "derivative order overflows"))?;
-    n1.checked_mul(n1).and_then(|s| s.checked_mul(n1)).ok_or_else(|| SolidError::invalid_input(operation, "derivative order overflows"))
+    let n1 = n
+        .checked_add(1)
+        .ok_or_else(|| SolidError::invalid_input(operation, "derivative order overflows"))?;
+    n1.checked_mul(n1)
+        .and_then(|s| s.checked_mul(n1))
+        .ok_or_else(|| SolidError::invalid_input(operation, "derivative order overflows"))
 }
 
 /// Element `i` of an evaluation array.
 fn at(a: &[Vec3], i: usize, operation: &'static str) -> Result<Vec3> {
-    a.get(i).copied().ok_or_else(|| SolidError::invalid_input(operation, "evaluation array too short"))
+    a.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(operation, "evaluation array too short"))
 }
 
 /// The position of a simple map's evaluation (`EvaluatePointSimple` of a
@@ -207,7 +214,13 @@ pub struct EvalOptions {
 impl Default for EvalOptions {
     /// Upstream arguments `true`, with all opt-in corrections disabled.
     fn default() -> Self {
-        Self { fixes: UpstreamFixes::default(), from_left: [true; 3], non_zero_tangents: true, do_zero_sampling: true, with_compounding: true }
+        Self {
+            fixes: UpstreamFixes::default(),
+            from_left: [true; 3],
+            non_zero_tangents: true,
+            do_zero_sampling: true,
+            with_compounding: true,
+        }
     }
 }
 
@@ -230,7 +243,12 @@ pub struct DirectionDiscontinuities {
 impl DirectionDiscontinuities {
     /// No discontinuities in this direction.
     const fn none() -> Self {
-        Self { unaligned: false, min_cont: ContinuityType::CInfinity, params: Vec::new(), conts: Vec::new() }
+        Self {
+            unaligned: false,
+            min_cont: ContinuityType::CInfinity,
+            params: Vec::new(),
+            conts: Vec::new(),
+        }
     }
 
     /// Sets `unaligned` and `min_cont` and empties the lists (`ReSet`).
@@ -324,7 +342,14 @@ impl Volume {
     /// part of every derived constructor).
     #[must_use]
     pub const fn new(kind: VolumeKind) -> Self {
-        Self { kind, owner: None, next_map: None, next_owner_flag: 0, orient_map: None, inv_orient_map: None }
+        Self {
+            kind,
+            owner: None,
+            next_map: None,
+            next_owner_flag: 0,
+            orient_map: None,
+            inv_orient_map: None,
+        }
     }
 
     /// `kind` oriented by `orient` (the orient map set as `SetOrientMap` does, with
@@ -347,7 +372,11 @@ impl Volume {
     ///
     /// `InvalidInput` when the volume would hold more than
     /// [`MAX_GEOMETRY_NESTING`] next maps.
-    pub fn with_maps(kind: VolumeKind, orient: Option<Transform>, next: Option<Self>) -> Result<Self> {
+    pub fn with_maps(
+        kind: VolumeKind,
+        orient: Option<Transform>,
+        next: Option<Self>,
+    ) -> Result<Self> {
         if let Some(next) = &next {
             check_geometry_nesting(NestedGeometry::Volume(next), 1, OP_WITH_MAPS)?;
         }
@@ -399,9 +428,11 @@ impl Volume {
     pub fn copy(&self, simple_map_only: bool) -> Result<Self> {
         match &self.kind {
             VolumeKind::Base => Err(SolidError::sm_err("surface::volume::p1::Volume::copy")),
-            VolumeKind::Transform(_) | VolumeKind::BSpline(_) | VolumeKind::Bend(_) | VolumeKind::Twist(_) | VolumeKind::Unbend(_) => {
-                Self::copy_from(self, simple_map_only)
-            }
+            VolumeKind::Transform(_)
+            | VolumeKind::BSpline(_)
+            | VolumeKind::Bend(_)
+            | VolumeKind::Twist(_)
+            | VolumeKind::Unbend(_) => Self::copy_from(self, simple_map_only),
         }
     }
 
@@ -468,25 +499,33 @@ impl Volume {
     /// displacement, else the origin.
     #[must_use]
     pub fn orient_origin(&self) -> Vec3 {
-        self.orient_map.as_ref().map_or(Vec3::new(0.0, 0.0, 0.0), Transform::to_disp)
+        self.orient_map
+            .as_ref()
+            .map_or(Vec3::new(0.0, 0.0, 0.0), Transform::to_disp)
     }
 
     /// The in-space orient x axis (`GetOrientXAxis`), else `(1, 0, 0)`.
     #[must_use]
     pub fn orient_x_axis(&self) -> Vec3 {
-        self.orient_map.as_ref().map_or(Vec3::new(1.0, 0.0, 0.0), Transform::to_x_axis)
+        self.orient_map
+            .as_ref()
+            .map_or(Vec3::new(1.0, 0.0, 0.0), Transform::to_x_axis)
     }
 
     /// The in-space orient y axis (`GetOrientYAxis`), else `(0, 1, 0)`.
     #[must_use]
     pub fn orient_y_axis(&self) -> Vec3 {
-        self.orient_map.as_ref().map_or(Vec3::new(0.0, 1.0, 0.0), Transform::to_y_axis)
+        self.orient_map
+            .as_ref()
+            .map_or(Vec3::new(0.0, 1.0, 0.0), Transform::to_y_axis)
     }
 
     /// The in-space orient z axis (`GetOrientZAxis`), else `(0, 0, 1)`.
     #[must_use]
     pub fn orient_z_axis(&self) -> Vec3 {
-        self.orient_map.as_ref().map_or(Vec3::new(0.0, 0.0, 1.0), Transform::to_z_axis)
+        self.orient_map
+            .as_ref()
+            .map_or(Vec3::new(0.0, 0.0, 1.0), Transform::to_z_axis)
     }
 
     // ---- type -----------------------------------------------------------------------
@@ -736,7 +775,11 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an unported kind.
-    pub fn is_point_in_in_space_domain(&self, in_point: Point3, with_compounding: bool) -> Result<(bool, Point3)> {
+    pub fn is_point_in_in_space_domain(
+        &self,
+        in_point: Point3,
+        with_compounding: bool,
+    ) -> Result<(bool, Point3)> {
         let _ = with_compounding;
         // everything can map through the OrientMap
         let param_point = match &self.inv_orient_map {
@@ -755,7 +798,13 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an unported kind.
-    pub fn is_line_in_param_domain(&self, k: &Kernel, start: Point3, end: Point3, with_compounding: bool) -> Result<bool> {
+    pub fn is_line_in_param_domain(
+        &self,
+        k: &Kernel,
+        start: Point3,
+        end: Point3,
+        with_compounding: bool,
+    ) -> Result<bool> {
         // pass the call along
         let mut is_in = self.is_line_in_param_domain_simple(k, start, end)?;
 
@@ -763,7 +812,10 @@ impl Volume {
         if let (true, true, Some(next)) = (is_in, with_compounding, self.next_map.as_deref()) {
             // map Param points to InSpace
             let (start_in, end_in) = if self.orient_map.is_some() {
-                (ignored(self.orient_point(start))?.unwrap_or(Vec3::UNDEF), ignored(self.orient_point(end))?.unwrap_or(Vec3::UNDEF))
+                (
+                    ignored(self.orient_point(start))?.unwrap_or(Vec3::UNDEF),
+                    ignored(self.orient_point(end))?.unwrap_or(Vec3::UNDEF),
+                )
             } else {
                 (start, end)
             };
@@ -773,7 +825,8 @@ impl Volume {
             let mut simple = Self::copy_from(self, true)?;
             simple.kind = VolumeKind::Base;
             let line = Line::from_points(start_in, end_in, 3);
-            let next_in_space_curve = Curve::from(CrvInVolume::new(Curve::from(line), false, simple, 0, 0)?);
+            let next_in_space_curve =
+                Curve::from(CrvInVolume::new(Curve::from(line), false, simple, 0, 0)?);
 
             // Check the NextInSpaceCurve
             is_in &= next.is_curve_in_in_space_domain(k, &next_in_space_curve, true)?;
@@ -789,7 +842,12 @@ impl Volume {
     ///
     /// [`SolidError::Unported`] from an unported kind; [`SolidError::InvalidInput`]
     /// when the simple-map copy fails (upstream dereferences the null copy).
-    pub fn is_curve_in_param_domain(&self, k: &Kernel, curve: &Curve, with_compounding: bool) -> Result<bool> {
+    pub fn is_curve_in_param_domain(
+        &self,
+        k: &Kernel,
+        curve: &Curve,
+        with_compounding: bool,
+    ) -> Result<bool> {
         // pass the call along
         let mut is_in = self.is_curve_in_param_domain_simple(k, curve)?;
 
@@ -821,11 +879,22 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::is_curve_in_param_domain`].
-    pub fn is_curve_in_in_space_domain(&self, k: &Kernel, curve: &Curve, with_compounding: bool) -> Result<bool> {
+    pub fn is_curve_in_in_space_domain(
+        &self,
+        k: &Kernel,
+        curve: &Curve,
+        with_compounding: bool,
+    ) -> Result<bool> {
         match &self.inv_orient_map {
             // project InSpaceCurve to Param space
             Some(inv) => {
-                let param_space_curve = Curve::from(CrvInVolume::new(curve.clone(), true, Self::new(VolumeKind::Transform(*inv)), 0, 0)?);
+                let param_space_curve = Curve::from(CrvInVolume::new(
+                    curve.clone(),
+                    true,
+                    Self::new(VolumeKind::Transform(*inv)),
+                    0,
+                    0,
+                )?);
                 self.is_curve_in_param_domain(k, &param_space_curve, with_compounding)
             }
             // InSpaceCurve == ParamSpaceCurve
@@ -854,7 +923,11 @@ impl Volume {
         if n > MAX_DERIV {
             return Err(SolidError::sm_err(OP_EVAL));
         }
-        let next_map = if opts.with_compounding { self.next_map.as_deref() } else { None };
+        let next_map = if opts.with_compounding {
+            self.next_map.as_deref()
+        } else {
+            None
+        };
 
         let exact_third = opts.fixes.volume_lift_third_derivative_terms;
 
@@ -896,12 +969,22 @@ impl Volume {
         if n > MAX_DERIV {
             return Err(SolidError::sm_err(OP_MAP));
         }
-        let next_map = if opts.with_compounding { self.next_map.as_deref() } else { None };
+        let next_map = if opts.with_compounding {
+            self.next_map.as_deref()
+        } else {
+            None
+        };
         let exact_third = opts.fixes.volume_lift_third_derivative_terms;
 
         // Map InSpace point to 1st OutSpace evaluations
         let first = if let Some(orient) = &self.orient_map {
-            let inv = self.inv_orient_map.as_ref().ok_or(SolidError::invalid_input(OP_MAP, "orient map without its inverse"))?;
+            let inv = self
+                .inv_orient_map
+                .as_ref()
+                .ok_or(SolidError::invalid_input(
+                    OP_MAP,
+                    "orient map without its inverse",
+                ))?;
             // map crInSpacePoint to ParamSpace
             let inv_oriented = inv.evaluate_simple(in_point, n)?;
             // Map ParamPoint to ProjSpace
@@ -933,7 +1016,10 @@ impl Volume {
     ///
     /// Those of [`Volume::map`].
     pub fn map_point(&self, in_point: Point3, with_compounding: bool) -> Result<Point3> {
-        let opts = EvalOptions { with_compounding, ..EvalOptions::default() };
+        let opts = EvalOptions {
+            with_compounding,
+            ..EvalOptions::default()
+        };
         at(&self.map(in_point, 0, &opts)?, 0, OP_MAP)
     }
 
@@ -946,7 +1032,14 @@ impl Volume {
     ///
     /// [`SolidError::InvalidInput`] for `n > GW_MAX_DERIV` without an orient map (and
     /// for an array too large to hand back).
-    pub fn orient(&self, param_point: Point3, n: usize, from_left: [bool; 3], non_zero_tangents: bool, do_zero_sampling: bool) -> Result<Vec<Vec3>> {
+    pub fn orient(
+        &self,
+        param_point: Point3,
+        n: usize,
+        from_left: [bool; 3],
+        non_zero_tangents: bool,
+        do_zero_sampling: bool,
+    ) -> Result<Vec<Vec3>> {
         // the transform's simple evaluation has no use for these
         let _ = (from_left, non_zero_tangents, do_zero_sampling);
         if let Some(orient) = &self.orient_map {
@@ -957,7 +1050,10 @@ impl Volume {
                 Err(_) => {
                     let size = eval_size(n, OP_ORIENT)?;
                     if size > MAX_UNDEF_ARRAY {
-                        return Err(SolidError::invalid_input(OP_ORIENT, "derivative order too large"));
+                        return Err(SolidError::invalid_input(
+                            OP_ORIENT,
+                            "derivative order too large",
+                        ));
                     }
                     Ok(vec![Vec3::UNDEF; size])
                 }
@@ -965,7 +1061,10 @@ impl Volume {
         }
         // without OrientMap, ParamSpace == InSpace, evaluate unity mapping
         if n > GW_MAX_DERIV {
-            return Err(SolidError::invalid_input(OP_ORIENT, "highest derivative exceeds GW_MAX_DERIV"));
+            return Err(SolidError::invalid_input(
+                OP_ORIENT,
+                "highest derivative exceeds GW_MAX_DERIV",
+            ));
         }
         let n1 = n + 1;
         let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
@@ -976,9 +1075,11 @@ impl Volume {
         }
         // 1st derivs are unit axis vectors
         if n >= 1 {
-            for (idx, axis) in
-                [(sv(1, 0, 0), Vec3::new(1.0, 0.0, 0.0)), (sv(0, 1, 0), Vec3::new(0.0, 1.0, 0.0)), (sv(0, 0, 1), Vec3::new(0.0, 0.0, 1.0))]
-            {
+            for (idx, axis) in [
+                (sv(1, 0, 0), Vec3::new(1.0, 0.0, 0.0)),
+                (sv(0, 1, 0), Vec3::new(0.0, 1.0, 0.0)),
+                (sv(0, 0, 1), Vec3::new(0.0, 0.0, 1.0)),
+            ] {
                 if let Some(slot) = d.get_mut(idx) {
                     *slot = axis;
                 }
@@ -1007,7 +1108,12 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::orient_directional_derivs`].
-    pub fn orient_vector(&self, param_point: Point3, param_dir: Vec3, from_left: [bool; 3]) -> Result<Vec3> {
+    pub fn orient_vector(
+        &self,
+        param_point: Point3,
+        param_dir: Vec3,
+        from_left: [bool; 3],
+    ) -> Result<Vec3> {
         let d = self.orient_directional_derivs(param_point, param_dir, 1, from_left)?;
         at(&d, 1, OP_ORIENT)
     }
@@ -1019,10 +1125,18 @@ impl Volume {
     /// # Errors
     ///
     /// `SM_ERR` for `n > 3`; those of [`Volume::orient`].
-    pub fn orient_directional_derivs(&self, param_point: Point3, param_dir: Vec3, n: usize, from_left: [bool; 3]) -> Result<Vec<Vec3>> {
+    pub fn orient_directional_derivs(
+        &self,
+        param_point: Point3,
+        param_dir: Vec3,
+        n: usize,
+        from_left: [bool; 3],
+    ) -> Result<Vec<Vec3>> {
         // check state
         if n > MAX_DERIV {
-            return Err(SolidError::sm_err("surface::volume::p1::Volume::orient_directional_derivs"));
+            return Err(SolidError::sm_err(
+                "surface::volume::p1::Volume::orient_directional_derivs",
+            ));
         }
         // make the evaluation: exact tangent values, zero sampling
         let derivs = self.orient(param_point, n, from_left, false, true)?;
@@ -1046,11 +1160,17 @@ impl Volume {
     }
 
     /// Transform with this volume's depth in the enclosing geometry graph.
-    pub(crate) fn transform_at_depth(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, mut depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        mut depth: usize,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1059,7 +1179,10 @@ impl Volume {
         let mut last = self;
         loop {
             match last {
-                Self { next_map: Some(next), .. } => {
+                Self {
+                    next_map: Some(next),
+                    ..
+                } => {
                     last = next;
                     depth += 1;
                 }
@@ -1103,7 +1226,12 @@ impl Volume {
         match &mut self.kind {
             VolumeKind::Transform(t) => return t.mirror_simple(plane_pt, plane_normal),
             VolumeKind::BSpline(b) => {
-                return b.mirror_simple(self.orient_map.as_ref(), self.inv_orient_map.as_ref(), plane_pt, plane_normal);
+                return b.mirror_simple(
+                    self.orient_map.as_ref(),
+                    self.inv_orient_map.as_ref(),
+                    plane_pt,
+                    plane_normal,
+                );
             }
             _ => {}
         }
@@ -1123,12 +1251,21 @@ impl Volume {
     ///
     /// `SM_ERR` for a plain `SmVolume`; the transform's failure for `n` above
     /// `GW_MAX_DERIV`; [`SolidError::Unported`] for the unported kinds.
-    pub fn evaluate_simple(&self, param_point: Point3, n: usize, opts: &EvalOptions) -> Result<Vec<Vec3>> {
+    pub fn evaluate_simple(
+        &self,
+        param_point: Point3,
+        n: usize,
+        opts: &EvalOptions,
+    ) -> Result<Vec<Vec3>> {
         match &self.kind {
-            VolumeKind::Base => Err(SolidError::sm_err("surface::volume::p1::Volume::evaluate_simple")),
+            VolumeKind::Base => Err(SolidError::sm_err(
+                "surface::volume::p1::Volume::evaluate_simple",
+            )),
             VolumeKind::Transform(t) => t.evaluate_simple(param_point, n),
             VolumeKind::BSpline(b) => b.evaluate_simple(param_point, n, opts),
-            VolumeKind::Twist(t) => t.evaluate_simple_impl(param_point, n, opts.fixes.twist_simple_duw_sign),
+            VolumeKind::Twist(t) => {
+                t.evaluate_simple_impl(param_point, n, opts.fixes.twist_simple_duw_sign)
+            }
             VolumeKind::Unbend(u) => u.evaluate_simple(param_point, n),
             VolumeKind::Bend(b) => b.evaluate_simple(param_point, n),
         }
@@ -1151,11 +1288,25 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::evaluate_simple`].
-    pub fn evaluate_1st_derivatives_simple(&self, param_point: Point3, from_left: [bool; 3], non_zero_tangents: bool) -> Result<[Vec3; 4]> {
-        let opts = EvalOptions { from_left, non_zero_tangents, ..EvalOptions::default() };
+    pub fn evaluate_1st_derivatives_simple(
+        &self,
+        param_point: Point3,
+        from_left: [bool; 3],
+        non_zero_tangents: bool,
+    ) -> Result<[Vec3; 4]> {
+        let opts = EvalOptions {
+            from_left,
+            non_zero_tangents,
+            ..EvalOptions::default()
+        };
         // sMat[2][2][2]
         let m = self.evaluate_simple(param_point, 1, &opts)?;
-        Ok([at(&m, 0, OP)?, at(&m, 4, OP)?, at(&m, 2, OP)?, at(&m, 1, OP)?])
+        Ok([
+            at(&m, 0, OP)?,
+            at(&m, 4, OP)?,
+            at(&m, 2, OP)?,
+            at(&m, 1, OP)?,
+        ])
     }
 
     /// Parameter-space start points for inverting the projection-space point
@@ -1167,7 +1318,9 @@ impl Volume {
     /// [`SolidError::Unported`] for the unported kinds.
     pub fn inv_evaluate_guess_point_simple(&self, proj_point: Point3) -> Result<Vec<Point3>> {
         match &self.kind {
-            VolumeKind::Base => Err(SolidError::sm_err("surface::volume::p1::Volume::inv_evaluate_guess_point_simple")),
+            VolumeKind::Base => Err(SolidError::sm_err(
+                "surface::volume::p1::Volume::inv_evaluate_guess_point_simple",
+            )),
             VolumeKind::Transform(t) => t.inv_evaluate_guess_point_simple(proj_point),
             VolumeKind::BSpline(b) => b.inv_evaluate_guess_point_simple(proj_point),
             VolumeKind::Twist(t) => Ok(t.inv_evaluate_guess_point_simple(proj_point)),
@@ -1175,7 +1328,9 @@ impl Volume {
             VolumeKind::Bend(b) => match b.inv_evaluate_guess_point_simple(proj_point) {
                 (points, true) => Ok(points),
                 // the guesses written with SM_ERR are dropped (callers propagate it)
-                (_, false) => Err(SolidError::sm_err("surface::bend_volume::BendVolume::inv_evaluate_guess_point_simple")),
+                (_, false) => Err(SolidError::sm_err(
+                    "surface::bend_volume::BendVolume::inv_evaluate_guess_point_simple",
+                )),
             },
         }
     }
@@ -1210,7 +1365,9 @@ impl Volume {
             VolumeKind::Bend(b) => Ok(b.is_point_in_param_domain_simple(param_point)),
             _ => {
                 if self.is_bounded_simple()? {
-                    return Ok(self.natural_param_domain()?.contains_point(param_point, 0.0));
+                    return Ok(self
+                        .natural_param_domain()?
+                        .contains_point(param_point, 0.0));
                 }
                 Ok(true)
             }
@@ -1225,7 +1382,12 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] for the unported kinds.
-    pub fn is_line_in_param_domain_simple(&self, k: &Kernel, start: Point3, end: Point3) -> Result<bool> {
+    pub fn is_line_in_param_domain_simple(
+        &self,
+        k: &Kernel,
+        start: Point3,
+        end: Point3,
+    ) -> Result<bool> {
         match &self.kind {
             VolumeKind::Twist(t) => Ok(t.is_line_in_param_domain_simple()),
             VolumeKind::Unbend(u) => Ok(u.is_line_in_param_domain_simple(start, end)),
@@ -1272,7 +1434,11 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] for the unported kinds.
-    pub fn trim_param_bounding_box_simple(&self, param_box: &Extent3d, trim_box: &mut Extent3d) -> Result<()> {
+    pub fn trim_param_bounding_box_simple(
+        &self,
+        param_box: &Extent3d,
+        trim_box: &mut Extent3d,
+    ) -> Result<()> {
         match &self.kind {
             VolumeKind::Unbend(u) => {
                 *trim_box = u.trim_param_bounding_box_simple(param_box);
@@ -1306,18 +1472,32 @@ impl Volume {
     /// without `USE_VOLUMES`; [`BSplineVolume::transform_simple`]).
     /// [`SolidError::InvalidInput`] if appending would nest deeper than
     /// [`MAX_GEOMETRY_NESTING`].
-    pub fn transform_simple(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform_simple(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_simple_at_depth(rotate_n_move, scale, 0)
     }
 
-    fn transform_simple_at_depth(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, mut depth: usize) -> Result<()> {
+    fn transform_simple_at_depth(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        mut depth: usize,
+    ) -> Result<()> {
         match &mut self.kind {
             VolumeKind::Transform(t) => {
                 t.transform_simple(rotate_n_move, scale);
                 return Ok(());
             }
             VolumeKind::BSpline(b) => {
-                return b.transform_simple(self.orient_map.as_ref(), self.inv_orient_map.as_ref(), rotate_n_move, scale);
+                return b.transform_simple(
+                    self.orient_map.as_ref(),
+                    self.inv_orient_map.as_ref(),
+                    rotate_n_move,
+                    scale,
+                );
             }
             _ => {}
         }
@@ -1352,11 +1532,19 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the B-spline override's callees.
-    pub fn has_discontinuities_simple(&self, k: &Kernel, disconts: Option<&mut Discontinuities3d>, calc_geometric: bool) -> Result<bool> {
+    pub fn has_discontinuities_simple(
+        &self,
+        k: &Kernel,
+        disconts: Option<&mut Discontinuities3d>,
+        calc_geometric: bool,
+    ) -> Result<bool> {
         match &self.kind {
             VolumeKind::Transform(t) => Ok(t.has_discontinuities_simple(disconts)),
             VolumeKind::BSpline(b) => b.has_discontinuities_simple(k, disconts, calc_geometric),
-            VolumeKind::Base | VolumeKind::Bend(_) | VolumeKind::Unbend(_) | VolumeKind::Twist(_) => {
+            VolumeKind::Base
+            | VolumeKind::Bend(_)
+            | VolumeKind::Unbend(_)
+            | VolumeKind::Twist(_) => {
                 // set output to be unbounded and continuous
                 if let Some(d) = disconts {
                     d.init();
@@ -1436,7 +1624,11 @@ impl<'a> FindPvIntersect<'a> {
     /// The equations for `proj_space_point` on `volume` (the constructor).
     #[must_use]
     pub const fn new(proj_space_point: Point3, volume: &'a Volume, squared_tolerance: f64) -> Self {
-        Self { proj_space_point, volume, squared_tolerance }
+        Self {
+            proj_space_point,
+            volume,
+            squared_tolerance,
+        }
     }
 }
 
@@ -1446,8 +1638,14 @@ impl EvalNFunctions for FindPvIntersect<'_> {
     ///
     /// Errors: `SM_ERR` when a first partial is (nearly) zero; the volume's
     /// evaluation failure; `InvalidInput` for `x` or `f` shorter than 3.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
-        let short = || SolidError::invalid_input(OP_PV, "parameter or function array shorter than 3");
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
+        let short =
+            || SolidError::invalid_input(OP_PV, "parameter or function array shorter than 3");
         let (Some(&u), Some(&v), Some(&w)) = (x.first(), x.get(1), x.get(2)) else {
             return Err(short());
         };
@@ -1457,10 +1655,15 @@ impl EvalNFunctions for FindPvIntersect<'_> {
 
         // get Volume evaluations
         let param_space_point = Vec3::new(u, v, w);
-        let [proj_space_point, du, dv, dw] = self.volume.evaluate_1st_derivatives_simple(param_space_point, [true; 3], true)?;
+        let [proj_space_point, du, dv, dw] =
+            self.volume
+                .evaluate_1st_derivatives_simple(param_space_point, [true; 3], true)?;
 
         // failure - zero length volume tangents
-        if du.length_squared() < EFF_ZERO_SQ || dv.length_squared() < EFF_ZERO_SQ || dw.length_squared() < EFF_ZERO_SQ {
+        if du.length_squared() < EFF_ZERO_SQ
+            || dv.length_squared() < EFF_ZERO_SQ
+            || dw.length_squared() < EFF_ZERO_SQ
+        {
             return Err(SolidError::sm_err(OP_PV));
         }
 
@@ -1572,7 +1775,12 @@ pub fn lift_first_derivative_srf(s1: [Vec3; 2], d1: [Vec3; 3]) -> [Vec3; 2] {
 /// surface's `[Su, Sv]` and `[Suu, Suv, Svv]`, the volume's first partials and its
 /// second partials `[Dxx, Dxy, Dxz, Dyy, Dyz, Dzz]`.
 #[must_use]
-pub fn lift_second_derivative_srf(s1: [Vec3; 2], s2: [Vec3; 3], d1: [Vec3; 3], d2: [Vec3; 6]) -> [Vec3; 3] {
+pub fn lift_second_derivative_srf(
+    s1: [Vec3; 2],
+    s2: [Vec3; 3],
+    d1: [Vec3; 3],
+    d2: [Vec3; 6],
+) -> [Vec3; 3] {
     let [su, sv] = s1;
     let [suu, suv, svv] = s2;
     let [dx, dy, dz] = d1;
@@ -1614,7 +1822,14 @@ pub fn lift_second_derivative_srf(s1: [Vec3; 2], s2: [Vec3; 3], d1: [Vec3; 3], d
 /// volume's first, second and third partials `[Dxxx, Dxxy, Dxxz, Dxyy, Dxyz, Dxzz,
 /// Dyyy, Dyyz, Dyzz, Dzzz]` (upstream's `Dxxz` for `Dxzz` kept).
 #[must_use]
-pub fn lift_third_derivative_srf(s1: [Vec3; 2], s2: [Vec3; 3], s3: [Vec3; 4], d1: [Vec3; 3], d2: [Vec3; 6], d3: [Vec3; 10]) -> [Vec3; 4] {
+pub fn lift_third_derivative_srf(
+    s1: [Vec3; 2],
+    s2: [Vec3; 3],
+    s3: [Vec3; 4],
+    d1: [Vec3; 3],
+    d2: [Vec3; 6],
+    d3: [Vec3; 10],
+) -> [Vec3; 4] {
     lift_third_derivative_srf_opt_in(s1, s2, s3, d1, d2, d3, false)
 }
 
@@ -1740,7 +1955,12 @@ pub fn lift_first_derivative_vol(f1: [Vec3; 3], d1: [Vec3; 3]) -> [Vec3; 3] {
 /// the compounding volume's first and second partials `[Dxx, Dxy, Dxz, Dyy, Dyz,
 /// Dzz]`.
 #[must_use]
-pub fn lift_second_derivative_vol(f1: [Vec3; 3], f2: [Vec3; 6], d1: [Vec3; 3], d2: [Vec3; 6]) -> [Vec3; 6] {
+pub fn lift_second_derivative_vol(
+    f1: [Vec3; 3],
+    f2: [Vec3; 6],
+    d1: [Vec3; 3],
+    d2: [Vec3; 6],
+) -> [Vec3; 6] {
     let [fu, fv, fw] = f1;
     let [fuu, fuv, fuw, fvv, fvw, fww] = f2;
     let [dx, dy, dz] = d1;
@@ -1813,7 +2033,14 @@ pub fn lift_second_derivative_vol(f1: [Vec3; 3], f2: [Vec3; 6], d1: [Vec3; 3], d
 /// compounding volume's first, second and third partials (upstream's typos kept:
 /// `Dxxz` for `Dxzz`, and `Duww` / `Dvww` built from the wrong base partials).
 #[must_use]
-pub fn lift_third_derivative_vol(f1: [Vec3; 3], f2: [Vec3; 6], f3: [Vec3; 10], d1: [Vec3; 3], d2: [Vec3; 6], d3: [Vec3; 10]) -> [Vec3; 10] {
+pub fn lift_third_derivative_vol(
+    f1: [Vec3; 3],
+    f2: [Vec3; 6],
+    f3: [Vec3; 10],
+    d1: [Vec3; 3],
+    d2: [Vec3; 6],
+    d3: [Vec3; 10],
+) -> [Vec3; 10] {
     lift_third_derivative_vol_opt_in(f1, f2, f3, d1, d2, d3, false)
 }
 
@@ -1923,16 +2150,22 @@ pub fn lift_third_derivative_vol_opt_in(
         + fuvw.y * dy
         + fuvw.z * dz
         + (fvw.x * fu.x + fw.x * fuv.x + fv.x * fuw.x) * dxx
-        + (fvw.x * fu.y + fvw.y * fu.x + fw.y * fuv.x + fv.x * fuw.y + fv.y * fuw.x + fw.x * fuv.y) * dxy
-        + (fvw.x * fu.z + fvw.z * fu.x + fw.z * fuv.x + fv.x * fuw.z + fv.z * fuw.x + fw.x * fuv.z) * dxz
+        + (fvw.x * fu.y + fvw.y * fu.x + fw.y * fuv.x + fv.x * fuw.y + fv.y * fuw.x + fw.x * fuv.y)
+            * dxy
+        + (fvw.x * fu.z + fvw.z * fu.x + fw.z * fuv.x + fv.x * fuw.z + fv.z * fuw.x + fw.x * fuv.z)
+            * dxz
         + (fvw.y * fu.y + fw.y * fuv.y + fv.y * fuw.y) * dyy
-        + (fvw.y * fu.z + fvw.z * fu.y + fw.z * fuv.y + fv.y * fuw.z + fv.z * fuw.y + fw.y * fuv.z) * dyz
+        + (fvw.y * fu.z + fvw.z * fu.y + fw.z * fuv.y + fv.y * fuw.z + fv.z * fuw.y + fw.y * fuv.z)
+            * dyz
         + (fvw.z * fu.z + fw.z * fuv.z + fv.z * fuw.z) * dzz
         + (fw.x * fv.x * fu.x) * dxxx
         + (fw.y * fv.x * fu.x + fw.x * (fv.x * fu.y + fv.y * fu.x)) * dxxy
         + (fw.z * fv.x * fu.x + fw.x * (fv.x * fu.z + fv.z * fu.x)) * dxxz
         + (fw.x * fv.y * fu.y + fw.y * (fv.x * fu.y + fv.y * fu.x)) * dxyy
-        + (fw.z * (fv.x * fu.y + fv.y * fu.x) + fw.y * (fv.x * fu.z + fv.z * fu.x) + fw.x * (fv.y * fu.z + fv.z * fu.y)) * dxyz
+        + (fw.z * (fv.x * fu.y + fv.y * fu.x)
+            + fw.y * (fv.x * fu.z + fv.z * fu.x)
+            + fw.x * (fv.y * fu.z + fv.z * fu.y))
+            * dxyz
         + (fw.y * fv.y * fu.y) * dyyy
         + (fw.z * fv.y * fu.y + fw.y * (fv.y * fu.z + fv.z * fu.y)) * dyyz
         + (fw.x * fv.z * fu.z + fw.z * (fv.x * fu.z + fv.z * fu.x)) * dxzz
@@ -1952,7 +2185,8 @@ pub fn lift_third_derivative_vol_opt_in(
             + (fu.y * fw.x * fw.x + 2.0 * fu.x * fw.x * fw.y) * dxxy
             + (fu.z * fw.x * fw.x + 2.0 * fu.x * fw.x * fw.z) * dxxz
             + (fu.x * fw.y * fw.y + 2.0 * fu.y * fw.x * fw.y) * dxyy
-            + (2.0 * fu.y * fw.x * fw.z + 2.0 * fu.z * fw.x * fw.y + 2.0 * fu.x * fw.y * fw.z) * dxyz
+            + (2.0 * fu.y * fw.x * fw.z + 2.0 * fu.z * fw.x * fw.y + 2.0 * fu.x * fw.y * fw.z)
+                * dxyz
             + (fu.x * fw.z * fw.z + 2.0 * fu.z * fw.x * fw.z) * dxzz
             + (fu.z * fw.y * fw.y + 2.0 * fu.y * fw.y * fw.z) * dyyz
             + (fu.y * fw.z * fw.z + 2.0 * fu.z * fw.y * fw.z) * dyzz
@@ -1972,7 +2206,8 @@ pub fn lift_third_derivative_vol_opt_in(
             + (fu.y * fv.x * fv.x + 2.0 * fu.x * fv.x * fv.y) * dxxy
             + (fu.z * fv.x * fv.x + 2.0 * fu.x * fv.x * fv.z) * dxxz
             + (fu.x * fv.y * fv.y + 2.0 * fu.y * fv.x * fv.y) * dxyy
-            + (2.0 * fu.y * fv.x * fv.z + 2.0 * fu.z * fv.x * fv.y + 2.0 * fu.x * fv.y * fv.z) * dxyz
+            + (2.0 * fu.y * fv.x * fv.z + 2.0 * fu.z * fv.x * fv.y + 2.0 * fu.x * fv.y * fv.z)
+                * dxyz
             + (fu.x * fv.z * fv.z + 2.0 * fu.z * fv.x * fv.z) * dxxz
             + (fu.z * fv.y * fv.y + 2.0 * fu.y * fv.y * fv.z) * dyyz
             + (fu.y * fv.z * fv.z + 2.0 * fu.z * fv.y * fv.z) * dyzz
@@ -2034,7 +2269,8 @@ pub fn lift_third_derivative_vol_opt_in(
             + (fv.y * fw.x * fw.x + 2.0 * fv.x * fw.x * fw.y) * dxxy
             + (fv.z * fw.x * fw.x + 2.0 * fv.x * fw.x * fw.z) * dxxz
             + (fv.x * fw.y * fw.y + 2.0 * fv.y * fw.x * fw.y) * dxyy
-            + (2.0 * fv.y * fw.x * fw.z + 2.0 * fv.z * fw.x * fw.y + 2.0 * fv.x * fw.y * fw.z) * dxyz
+            + (2.0 * fv.y * fw.x * fw.z + 2.0 * fv.z * fw.x * fw.y + 2.0 * fv.x * fw.y * fw.z)
+                * dxyz
             + (fv.x * fw.z * fw.z + 2.0 * fv.z * fw.x * fw.z) * dxzz
             + (fv.z * fw.y * fw.y + 2.0 * fv.y * fw.y * fw.z) * dyyz
             + (fv.y * fw.z * fw.z + 2.0 * fv.z * fw.y * fw.z) * dyzz
@@ -2054,7 +2290,8 @@ pub fn lift_third_derivative_vol_opt_in(
             + (fv.y * fv.x * fv.x + 2.0 * fv.x * fv.x * fv.y) * dxxy
             + (fv.z * fv.x * fv.x + 2.0 * fv.x * fv.x * fv.z) * dxxz
             + (fv.x * fv.y * fv.y + 2.0 * fv.y * fv.x * fv.y) * dxyy
-            + (2.0 * fv.y * fv.x * fv.z + 2.0 * fv.z * fv.x * fv.y + 2.0 * fv.x * fv.y * fv.z) * dxyz
+            + (2.0 * fv.y * fv.x * fv.z + 2.0 * fv.z * fv.x * fv.y + 2.0 * fv.x * fv.y * fv.z)
+                * dxyz
             + (fv.x * fv.z * fv.z + 2.0 * fv.z * fv.x * fv.z) * dxxz
             + (fv.z * fv.y * fv.y + 2.0 * fv.y * fv.y * fv.z) * dyyz
             + (fv.y * fv.z * fv.z + 2.0 * fv.z * fv.y * fv.z) * dyzz
@@ -2105,10 +2342,18 @@ pub fn concat_evals(n: usize, first: &[Vec3], second: &[Vec3]) -> Result<Vec<Vec
 ///
 /// [`SolidError::InvalidInput`] when an array is shorter than `(n+1)^3` or the size
 /// overflows.
-pub fn concat_evals_opt_in(n: usize, first: &[Vec3], second: &[Vec3], exact_terms: bool) -> Result<Vec<Vec3>> {
+pub fn concat_evals_opt_in(
+    n: usize,
+    first: &[Vec3],
+    second: &[Vec3],
+    exact_terms: bool,
+) -> Result<Vec<Vec3>> {
     let size = eval_size(n, OP_CONCAT)?;
     if first.len() < size || second.len() < size {
-        return Err(SolidError::invalid_input(OP_CONCAT, "evaluation array shorter than (n+1)^3"));
+        return Err(SolidError::invalid_input(
+            OP_CONCAT,
+            "evaluation array shorter than (n+1)^3",
+        ));
     }
     let n1 = n + 1;
     let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
@@ -2136,8 +2381,22 @@ pub fn concat_evals_opt_in(n: usize, first: &[Vec3], second: &[Vec3], exact_term
 
         // 2nd derivs
         if n >= 2 {
-            let f2 = [f(2, 0, 0)?, f(1, 1, 0)?, f(1, 0, 1)?, f(0, 2, 0)?, f(0, 1, 1)?, f(0, 0, 2)?];
-            let s2 = [s(2, 0, 0)?, s(1, 1, 0)?, s(1, 0, 1)?, s(0, 2, 0)?, s(0, 1, 1)?, s(0, 0, 2)?];
+            let f2 = [
+                f(2, 0, 0)?,
+                f(1, 1, 0)?,
+                f(1, 0, 1)?,
+                f(0, 2, 0)?,
+                f(0, 1, 1)?,
+                f(0, 0, 2)?,
+            ];
+            let s2 = [
+                s(2, 0, 0)?,
+                s(1, 1, 0)?,
+                s(1, 0, 1)?,
+                s(0, 2, 0)?,
+                s(0, 1, 1)?,
+                s(0, 0, 2)?,
+            ];
             let [duu, duv, duw, dvv, dvw, dww] = lift_second_derivative_vol(f1, f2, s1, s2);
             put((2, 0, 0), duu);
             put((1, 1, 0), duv);
@@ -2173,7 +2432,18 @@ pub fn concat_evals_opt_in(n: usize, first: &[Vec3], second: &[Vec3], exact_term
                     s(0, 0, 3)?,
                 ];
                 let d3 = lift_third_derivative_vol_opt_in(f1, f2, f3, s1, s2, s3, exact_terms);
-                let slots = [(3, 0, 0), (2, 1, 0), (2, 0, 1), (1, 2, 0), (1, 1, 1), (1, 0, 2), (0, 3, 0), (0, 2, 1), (0, 1, 2), (0, 0, 3)];
+                let slots = [
+                    (3, 0, 0),
+                    (2, 1, 0),
+                    (2, 0, 1),
+                    (1, 2, 0),
+                    (1, 1, 1),
+                    (1, 0, 2),
+                    (0, 3, 0),
+                    (0, 2, 1),
+                    (0, 1, 2),
+                    (0, 0, 3),
+                ];
                 for (slot, v) in slots.into_iter().zip(d3) {
                     put(slot, v);
                 }
@@ -2208,11 +2478,21 @@ mod tests {
     }
 
     fn sample() -> Transform {
-        affine(v(1.0, -2.0, 0.5), v(2.0, 0.0, 0.0), v(0.0, 3.0, 1.0), v(0.5, 0.0, 1.0))
+        affine(
+            v(1.0, -2.0, 0.5),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 3.0, 1.0),
+            v(0.5, 0.0, 1.0),
+        )
     }
 
     fn rot_z() -> Transform {
-        affine(v(0.0, 0.0, 1.0), v(0.0, 1.0, 0.0), v(-1.0, 0.0, 0.0), v(0.0, 0.0, 1.0))
+        affine(
+            v(0.0, 0.0, 1.0),
+            v(0.0, 1.0, 0.0),
+            v(-1.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        )
     }
 
     fn tv(t: Transform) -> Volume {
@@ -2229,25 +2509,37 @@ mod tests {
         assert!(!b.is_kind_of(TRANSFORM_TYPE));
         let t = tv(Transform::IDENTITY);
         assert!(t.is_kind_of(TRANSFORM_TYPE) && t.is_kind_of(VOLUME_TYPE));
-        assert_eq!(Volume::new(VolumeKind::Twist(TwistVolume::new())).class_string(), "SmTwistVolume");
+        assert_eq!(
+            Volume::new(VolumeKind::Twist(TwistVolume::new())).class_string(),
+            "SmTwistVolume"
+        );
         assert!(is_kind_of(VOLUME_TYPE) && !is_kind_of(1));
     }
 
     #[test]
     fn identity_orient_and_simple_maps() {
         let b = Volume::new(VolumeKind::Base);
-        let d = b.orient(v(1.0, 2.0, 3.0), 2, [true; 3], true, true).unwrap();
+        let d = b
+            .orient(v(1.0, 2.0, 3.0), 2, [true; 3], true, true)
+            .unwrap();
         assert_eq!(d.len(), 27);
         assert_eq!(d[0], v(1.0, 2.0, 3.0));
         assert_eq!(d[9], v(1.0, 0.0, 0.0));
         assert_eq!(d[3], v(0.0, 1.0, 0.0));
         assert_eq!(d[1], v(0.0, 0.0, 1.0));
         assert_eq!(d[18], Vec3::ZERO);
-        assert!(b.orient(v(0.0, 0.0, 0.0), 6, [true; 3], true, true).is_err());
-        assert!(b.evaluate_simple(v(0.0, 0.0, 0.0), 0, &EvalOptions::default()).is_err());
+        assert!(b
+            .orient(v(0.0, 0.0, 0.0), 6, [true; 3], true, true)
+            .is_err());
+        assert!(b
+            .evaluate_simple(v(0.0, 0.0, 0.0), 0, &EvalOptions::default())
+            .is_err());
         assert!(b.copy(false).is_err());
         assert!(!b
-            .is_curve_in_param_domain_simple(&Kernel::default(), &Curve::from(Line::from_points(v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), 3)))
+            .is_curve_in_param_domain_simple(
+                &Kernel::default(),
+                &Curve::from(Line::from_points(v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), 3))
+            )
             .unwrap());
         assert_eq!(b.orient_x_axis(), v(1.0, 0.0, 0.0));
         assert_eq!(b.orient_origin(), Vec3::ZERO);
@@ -2258,7 +2550,12 @@ mod tests {
         // T2(R(T1(p))) for affine maps is affine: compare with direct composition
         let t1 = sample();
         let r = rot_z();
-        let t2 = affine(v(0.0, 1.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 2.0, 0.0), v(0.0, 0.0, 1.0));
+        let t2 = affine(
+            v(0.0, 1.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(0.0, 2.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        );
         let vol = Volume::with_maps(VolumeKind::Transform(t1), Some(r), Some(tv(t2))).unwrap();
         let p = v(0.3, -0.7, 1.1);
         let d = vol.evaluate(p, 3, &EvalOptions::default()).unwrap();
@@ -2279,7 +2576,10 @@ mod tests {
         assert_eq!(d[48], Vec3::ZERO);
         assert_eq!(d[63], Vec3::UNDEF);
         // without compounding only the oriented first map counts
-        let opts = EvalOptions { with_compounding: false, ..EvalOptions::default() };
+        let opts = EvalOptions {
+            with_compounding: false,
+            ..EvalOptions::default()
+        };
         let d1 = vol.evaluate(p, 0, &opts).unwrap();
         let a = t1.evaluate_simple(p, 0).unwrap()[0];
         assert!(close(d1[0], r.evaluate_simple(a, 0).unwrap()[0]));
@@ -2289,7 +2589,8 @@ mod tests {
     #[test]
     fn map_inverts_the_orientation_first() {
         let r = rot_z();
-        let vol = Volume::with_maps(VolumeKind::Transform(Transform::IDENTITY), Some(r), None).unwrap();
+        let vol =
+            Volume::with_maps(VolumeKind::Transform(Transform::IDENTITY), Some(r), None).unwrap();
         // Orient(Identity(InvOrient(p))) = p
         let p = v(2.0, -1.0, 4.0);
         let d = vol.map(p, 1, &EvalOptions::default()).unwrap();
@@ -2309,7 +2610,10 @@ mod tests {
         let mut t = tv(Transform::IDENTITY);
         t.transform(&ax, None).unwrap();
         assert!(t.next_map().is_none());
-        assert!(close(t.map_point(Vec3::ZERO, true).unwrap(), v(1.0, 2.0, 3.0)));
+        assert!(close(
+            t.map_point(Vec3::ZERO, true).unwrap(),
+            v(1.0, 2.0, 3.0)
+        ));
         // a plain volume gets a transform appended
         let mut b = Volume::new(VolumeKind::Base);
         b.transform(&ax, None).unwrap();
@@ -2322,7 +2626,10 @@ mod tests {
         // a B-spline volume cannot (no USE_VOLUMES upstream)
         let mut s = Volume::new(VolumeKind::BSpline(b_spline()));
         let before = s.kind().clone();
-        assert!(matches!(s.transform(&ax, None), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            s.transform(&ax, None),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
         assert_eq!(s.kind(), &before);
     }
 
@@ -2370,36 +2677,58 @@ mod tests {
         let t = tv(sample());
         assert!(!t.is_bounded().unwrap());
         let line = Curve::from(Line::from_points(Vec3::ZERO, v(1.0, 0.0, 0.0), 3));
-        let chain = Volume::with_maps(VolumeKind::Transform(sample()), Some(rot_z()), Some(t)).unwrap();
+        let chain =
+            Volume::with_maps(VolumeKind::Transform(sample()), Some(rot_z()), Some(t)).unwrap();
         let k = Kernel::default();
         assert!(chain.is_curve_in_param_domain(&k, &line, true).unwrap());
         assert!(chain.is_curve_in_in_space_domain(&k, &line, true).unwrap());
-        assert!(chain.is_line_in_param_domain(&k, Vec3::ZERO, v(1.0, 0.0, 0.0), true).unwrap());
-        let with_base = Volume::with_maps(VolumeKind::Transform(sample()), None, Some(Volume::new(VolumeKind::Base))).unwrap();
-        assert!(!with_base.is_line_in_param_domain(&k, Vec3::ZERO, v(1.0, 0.0, 0.0), true).unwrap());
+        assert!(chain
+            .is_line_in_param_domain(&k, Vec3::ZERO, v(1.0, 0.0, 0.0), true)
+            .unwrap());
+        let with_base = Volume::with_maps(
+            VolumeKind::Transform(sample()),
+            None,
+            Some(Volume::new(VolumeKind::Base)),
+        )
+        .unwrap();
+        assert!(!with_base
+            .is_line_in_param_domain(&k, Vec3::ZERO, v(1.0, 0.0, 0.0), true)
+            .unwrap());
         let bx = Extent3d::from_points(v(-1.0, -1.0, -1.0), v(1.0, 1.0, 1.0));
         let mut trim = Extent3d::new();
-        chain.trim_param_bounding_box_simple(&bx, &mut trim).unwrap();
+        chain
+            .trim_param_bounding_box_simple(&bx, &mut trim)
+            .unwrap();
         assert_eq!(trim, bx);
         let mut d = Discontinuities3d::new();
         d.set_unaligned();
         assert!(d.u.unaligned && d.min_continuity == ContinuityType::C0);
-        assert!(!chain.has_discontinuities_simple(&k, Some(&mut d), true).unwrap());
+        assert!(!chain
+            .has_discontinuities_simple(&k, Some(&mut d), true)
+            .unwrap());
         assert_eq!(d, Discontinuities3d::default());
     }
 
     #[test]
     fn refresh_and_make_simple() {
-        let mut a = Volume::with_maps(VolumeKind::Transform(sample()), Some(sample()), None).unwrap();
+        let mut a =
+            Volume::with_maps(VolumeKind::Transform(sample()), Some(sample()), None).unwrap();
         let inv = *a.inv_orient_map().unwrap();
         let p = v(0.5, 0.25, -1.0);
-        let q = inv.evaluate_simple(sample().evaluate_simple(p, 0).unwrap()[0], 0).unwrap()[0];
+        let q = inv
+            .evaluate_simple(sample().evaluate_simple(p, 0).unwrap()[0], 0)
+            .unwrap()[0];
         assert!(close(p, q));
         a.make_map_simple();
         assert!(a.orient_map().is_none() && a.inv_orient_map().is_none());
         assert!(a.refresh_inv_orient_map().is_err());
         // a singular orient map keeps its copy as the inverse
-        let s = affine(Vec3::ZERO, v(1.0, 0.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
+        let s = affine(
+            Vec3::ZERO,
+            v(1.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        );
         let b = Volume::with_maps(VolumeKind::Base, Some(s), None).unwrap();
         assert_eq!(b.inv_orient_map(), Some(&s));
     }
@@ -2408,7 +2737,10 @@ mod tests {
     fn owner() {
         let mut a = Volume::new(VolumeKind::Base);
         assert_eq!(a.owner(), None);
-        let r = ObjectRef { type_code: 1, key: crate::geom::attribute::ObjectKey(7) };
+        let r = ObjectRef {
+            type_code: 1,
+            key: crate::geom::attribute::ObjectKey(7),
+        };
         assert_eq!(a.set_owner(Some(r)), None);
         assert_eq!(a.set_owner(None), Some(r));
     }
@@ -2425,14 +2757,24 @@ mod tests {
         let lin = |c: Vec3| c.x * d1[0] + c.y * d1[1] + c.z * d1[2];
         assert!(close(lift_first_derivative(cs, d1), lin(cs)));
         assert!(close(lift_second_derivative([cs, css], d1, z6), lin(css)));
-        assert!(close(lift_third_derivative([cs, css, csss], d1, z6, z10), lin(csss)));
+        assert!(close(
+            lift_third_derivative([cs, css, csss], d1, z6, z10),
+            lin(csss)
+        ));
         let [du, dv] = lift_first_derivative_srf([cs, css], d1);
         assert!(close(du, lin(cs)) && close(dv, lin(css)));
         let r = lift_first_derivative_vol([cs, css, csss], d1);
         assert!(close(r[2], lin(csss)));
         // identity inner map: the outer partials come through
         let f1 = [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)];
-        let d2 = [v(1.0, 0.0, 0.0), v(2.0, 0.0, 0.0), v(3.0, 0.0, 0.0), v(4.0, 0.0, 0.0), v(5.0, 0.0, 0.0), v(6.0, 0.0, 0.0)];
+        let d2 = [
+            v(1.0, 0.0, 0.0),
+            v(2.0, 0.0, 0.0),
+            v(3.0, 0.0, 0.0),
+            v(4.0, 0.0, 0.0),
+            v(5.0, 0.0, 0.0),
+            v(6.0, 0.0, 0.0),
+        ];
         assert_eq!(lift_second_derivative_vol(f1, z6, d1, d2), d2);
         let s2 = lift_second_derivative_srf([f1[0], f1[1]], [Vec3::ZERO; 3], d1, d2);
         assert_eq!(s2, [d2[0], d2[1], d2[3]]);
@@ -2440,7 +2782,8 @@ mod tests {
         let t = lift_third_derivative_vol(f1, z6, z10, d1, d2, d3);
         assert_eq!(t[0], d3[0]);
         assert_eq!(t[4], d3[4]);
-        let s3 = lift_third_derivative_srf([f1[0], f1[1]], [Vec3::ZERO; 3], [Vec3::ZERO; 4], d1, d2, d3);
+        let s3 =
+            lift_third_derivative_srf([f1[0], f1[1]], [Vec3::ZERO; 3], [Vec3::ZERO; 4], d1, d2, d3);
         assert_eq!(s3[0], d3[0]);
         assert_eq!(s3[3], d3[6]);
     }
@@ -2448,7 +2791,9 @@ mod tests {
     #[test]
     fn concat_with_identity_and_short_arrays() {
         let o = tv(Transform::IDENTITY);
-        let first = o.orient(v(1.0, 2.0, 3.0), 2, [true; 3], true, true).unwrap();
+        let first = o
+            .orient(v(1.0, 2.0, 3.0), 2, [true; 3], true, true)
+            .unwrap();
         let second = sample().evaluate_simple(first[0], 2).unwrap();
         let c = concat_evals(2, &first, &second).unwrap();
         assert_eq!(c[0], second[0]);
@@ -2470,7 +2815,12 @@ mod tests {
         assert_eq!(j.at(0, 0).unwrap(), 2.0);
         assert!(!e.evaluate(&[0.0, 0.0, 0.0], &mut f, None).unwrap());
         assert!(e.evaluate(&[0.0, 0.0], &mut f, None).is_err());
-        let flat = tv(affine(Vec3::ZERO, Vec3::ZERO, v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)));
+        let flat = tv(affine(
+            Vec3::ZERO,
+            Vec3::ZERO,
+            v(0.0, 1.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        ));
         let mut e = FindPvIntersect::new(target, &flat, 1e-20);
         assert!(e.evaluate(&[0.0, 0.0, 0.0], &mut f, None).is_err());
     }
@@ -2494,11 +2844,15 @@ mod tests {
         let bs = Volume::new(VolumeKind::BSpline(b_spline()));
         assert!(!bs.has_discontinuities_simple(k, None, true).unwrap());
         let mut d = DirectionDiscontinuities::none();
-        assert!(bs.calculate_continuities_simple(k, VolumeParam::U, &mut d, false).is_ok());
+        assert!(bs
+            .calculate_continuities_simple(k, VolumeParam::U, &mut d, false)
+            .is_ok());
         assert!(!d.params.is_empty());
         assert!(bs.natural_param_domain().is_ok());
         assert!(bs.is_bounded().unwrap());
-        assert!(bs.evaluate_simple(Vec3::ZERO, 0, &EvalOptions::default()).is_err());
+        assert!(bs
+            .evaluate_simple(Vec3::ZERO, 0, &EvalOptions::default())
+            .is_err());
         let copy = bs.copy(false).unwrap();
         assert!(bs.approx_eq(&bs).unwrap());
         assert!(!bs.approx_eq(&copy).unwrap());
@@ -2513,11 +2867,19 @@ mod tests {
     #[test]
     fn orient_directional_derivs() {
         let vol = Volume::with_maps(VolumeKind::Base, Some(sample()), None).unwrap();
-        let d = vol.orient_directional_derivs(Vec3::ZERO, v(0.0, 0.0, 2.0), 3, [true; 3]).unwrap();
+        let d = vol
+            .orient_directional_derivs(Vec3::ZERO, v(0.0, 0.0, 2.0), 3, [true; 3])
+            .unwrap();
         assert_eq!(d.len(), 4);
         assert!(close(d[1], sample().to_z_axis()));
-        assert!(close(vol.orient_vector(Vec3::ZERO, v(0.0, 0.0, 0.0), [true; 3]).unwrap(), sample().to_z_axis()));
-        assert!(vol.orient_directional_derivs(Vec3::ZERO, v(1.0, 0.0, 0.0), 4, [true; 3]).is_err());
+        assert!(close(
+            vol.orient_vector(Vec3::ZERO, v(0.0, 0.0, 0.0), [true; 3])
+                .unwrap(),
+            sample().to_z_axis()
+        ));
+        assert!(vol
+            .orient_directional_derivs(Vec3::ZERO, v(1.0, 0.0, 0.0), 4, [true; 3])
+            .is_err());
     }
 
     fn deriv_1d(pow: u32, order: u32, val: f64) -> f64 {
@@ -2540,9 +2902,16 @@ mod tests {
         acc
     }
 
-    fn poly_eval_vol(terms: &[(u32, u32, u32, Vec3)], p: Point3) -> (Point3, [Vec3; 3], [Vec3; 6], [Vec3; 10]) {
+    fn poly_eval_vol(
+        terms: &[(u32, u32, u32, Vec3)],
+        p: Point3,
+    ) -> (Point3, [Vec3; 3], [Vec3; 6], [Vec3; 10]) {
         let pos = poly_partial(terms, p, 0, 0, 0);
-        let d1 = [poly_partial(terms, p, 1, 0, 0), poly_partial(terms, p, 0, 1, 0), poly_partial(terms, p, 0, 0, 1)];
+        let d1 = [
+            poly_partial(terms, p, 1, 0, 0),
+            poly_partial(terms, p, 0, 1, 0),
+            poly_partial(terms, p, 0, 0, 1),
+        ];
         let d2 = [
             poly_partial(terms, p, 2, 0, 0),
             poly_partial(terms, p, 1, 1, 0),
@@ -2601,11 +2970,33 @@ mod tests {
         for (slot, val) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)].into_iter().zip(d1) {
             a[sv(slot.0, slot.1, slot.2)] = val;
         }
-        for (slot, val) in [(2, 0, 0), (1, 1, 0), (1, 0, 1), (0, 2, 0), (0, 1, 1), (0, 0, 2)].into_iter().zip(d2) {
+        for (slot, val) in [
+            (2, 0, 0),
+            (1, 1, 0),
+            (1, 0, 1),
+            (0, 2, 0),
+            (0, 1, 1),
+            (0, 0, 2),
+        ]
+        .into_iter()
+        .zip(d2)
+        {
             a[sv(slot.0, slot.1, slot.2)] = val;
         }
-        for (slot, val) in
-            [(3, 0, 0), (2, 1, 0), (2, 0, 1), (1, 2, 0), (1, 1, 1), (1, 0, 2), (0, 3, 0), (0, 2, 1), (0, 1, 2), (0, 0, 3)].into_iter().zip(d3)
+        for (slot, val) in [
+            (3, 0, 0),
+            (2, 1, 0),
+            (2, 0, 1),
+            (1, 2, 0),
+            (1, 1, 1),
+            (1, 0, 2),
+            (0, 3, 0),
+            (0, 2, 1),
+            (0, 1, 2),
+            (0, 0, 3),
+        ]
+        .into_iter()
+        .zip(d3)
         {
             a[sv(slot.0, slot.1, slot.2)] = val;
         }
@@ -2638,7 +3029,10 @@ mod tests {
         let (u, t) = (0.25, 0.35);
         let (s1, s2, s3, d1, d2, d3) = eval_srf(u, t);
         let legacy = lift_third_derivative_srf(s1, s2, s3, d1, d2, d3);
-        assert_eq!(legacy, lift_third_derivative_srf_opt_in(s1, s2, s3, d1, d2, d3, false));
+        assert_eq!(
+            legacy,
+            lift_third_derivative_srf_opt_in(s1, s2, s3, d1, d2, d3, false)
+        );
         let exact = lift_third_derivative_srf_opt_in(s1, s2, s3, d1, d2, d3, true);
 
         let h = 1e-6;
@@ -2657,7 +3051,10 @@ mod tests {
             (s2_vp[2] - s2_vm[2]) / (2.0 * h),
         ];
         for (i, (got, want)) in exact.into_iter().zip(fd).enumerate() {
-            assert!((got - want).length() < 1e-7, "srf slot {i}: exact={got:?} fd={want:?}");
+            assert!(
+                (got - want).length() < 1e-7,
+                "srf slot {i}: exact={got:?} fd={want:?}"
+            );
         }
         assert!(((s2_up[1] - s2_um[1]) / (2.0 * h) - exact[1]).length() < 1e-7);
         assert!(((s2_vp[1] - s2_vm[1]) / (2.0 * h) - exact[2]).length() < 1e-7);
@@ -2703,7 +3100,10 @@ mod tests {
         let (d_pos, d1, d2, d3) = poly_eval_vol(&d_terms, f_pos);
 
         let legacy = lift_third_derivative_vol(f1, f2, f3, d1, d2, d3);
-        assert_eq!(legacy, lift_third_derivative_vol_opt_in(f1, f2, f3, d1, d2, d3, false));
+        assert_eq!(
+            legacy,
+            lift_third_derivative_vol_opt_in(f1, f2, f3, d1, d2, d3, false)
+        );
         let exact = lift_third_derivative_vol_opt_in(f1, f2, f3, d1, d2, d3, true);
 
         let h = 1e-6;
@@ -2733,7 +3133,10 @@ mod tests {
             (s2_wp[5] - s2_wm[5]) / (2.0 * h),
         ];
         for (i, (got, want)) in exact.into_iter().zip(fd).enumerate() {
-            assert!((got - want).length() < 1e-7, "vol slot {i}: exact={got:?} fd={want:?}");
+            assert!(
+                (got - want).length() < 1e-7,
+                "vol slot {i}: exact={got:?} fd={want:?}"
+            );
         }
         // Unaffected slots: Duuu(0), Duvw(4), Dvvv(6), Dwww(9).
         for i in [0, 4, 6, 9] {
@@ -2742,18 +3145,39 @@ mod tests {
         // All 6 WR-45 slots fail macroscopically when exact_terms = false:
         // Duuv(1), Duuw(2), Duvv(3), Duww(5), Dvvw(7), Dvww(8).
         for i in [1, 2, 3, 5, 7, 8] {
-            assert!((legacy[i] - fd[i]).length() > 1.0, "slot {i} should diverge under upstream formula: legacy={:?} fd={:?}", legacy[i], fd[i]);
+            assert!(
+                (legacy[i] - fd[i]).length() > 1.0,
+                "slot {i} should diverge under upstream formula: legacy={:?} fd={:?}",
+                legacy[i],
+                fd[i]
+            );
         }
 
         // Verify concat_evals and concat_evals_opt_in on full (n+1)^3 arrays.
         let first = wr45_pack_eval3(f_pos, f1, f2, f3);
         let second = wr45_pack_eval3(d_pos, d1, d2, d3);
         let c_def = concat_evals(3, &first, &second).unwrap();
-        assert_eq!(c_def, concat_evals_opt_in(3, &first, &second, false).unwrap());
+        assert_eq!(
+            c_def,
+            concat_evals_opt_in(3, &first, &second, false).unwrap()
+        );
         let c_opt = concat_evals_opt_in(3, &first, &second, true).unwrap();
         let sv = |u: usize, vv: usize, w: usize| (u * 4 + vv) * 4 + w;
-        let order3_slots = [(3, 0, 0), (2, 1, 0), (2, 0, 1), (1, 2, 0), (1, 1, 1), (1, 0, 2), (0, 3, 0), (0, 2, 1), (0, 1, 2), (0, 0, 3)];
-        for ((u, vv, w), (want_def, want_opt)) in order3_slots.into_iter().zip(legacy.into_iter().zip(exact)) {
+        let order3_slots = [
+            (3, 0, 0),
+            (2, 1, 0),
+            (2, 0, 1),
+            (1, 2, 0),
+            (1, 1, 1),
+            (1, 0, 2),
+            (0, 3, 0),
+            (0, 2, 1),
+            (0, 1, 2),
+            (0, 0, 3),
+        ];
+        for ((u, vv, w), (want_def, want_opt)) in
+            order3_slots.into_iter().zip(legacy.into_iter().zip(exact))
+        {
             assert_eq!(c_def[sv(u, vv, w)], want_def);
             assert_eq!(c_opt[sv(u, vv, w)], want_opt);
         }
@@ -2767,29 +3191,80 @@ mod tests {
         assert!(UpstreamFixes::NAMES.contains(&"volume_lift_third_derivative_terms"));
 
         let mut k_opt = Kernel::default();
-        *k_opt.fixes.flag_mut("volume_lift_third_derivative_terms").unwrap() = true;
+        *k_opt
+            .fixes
+            .flag_mut("volume_lift_third_derivative_terms")
+            .unwrap() = true;
         assert!(k_opt.fixes.volume_lift_third_derivative_terms);
-        assert!(k_opt.fixes.flags().any(|(name, on)| name == "volume_lift_third_derivative_terms" && on));
+        assert!(k_opt
+            .fixes
+            .flags()
+            .any(|(name, on)| name == "volume_lift_third_derivative_terms" && on));
 
         let opts_def = EvalOptions::default();
-        let opts_opt = EvalOptions { fixes: k_opt.fixes, ..EvalOptions::default() };
+        let opts_opt = EvalOptions {
+            fixes: k_opt.fixes,
+            ..EvalOptions::default()
+        };
 
-        let make_next_bend = || BendVolume::create(v(-10.0, -10.0, -10.0), v(0.3, -0.7, 0.9), v(0.8, 0.5, 0.2), 1.8, 1e-3);
-        let mut twist_compound = TwistVolume::create(v(0.2, -0.1, 0.3), v(0.5, 0.8, 0.6), v(0.7, -0.5, 0.2), 4.0, 1e-3);
+        let make_next_bend = || {
+            BendVolume::create(
+                v(-10.0, -10.0, -10.0),
+                v(0.3, -0.7, 0.9),
+                v(0.8, 0.5, 0.2),
+                1.8,
+                1e-3,
+            )
+        };
+        let mut twist_compound = TwistVolume::create(
+            v(0.2, -0.1, 0.3),
+            v(0.5, 0.8, 0.6),
+            v(0.7, -0.5, 0.2),
+            4.0,
+            1e-3,
+        );
         twist_compound.add_next_map(make_next_bend(), 2).unwrap();
 
-        let mut bend_compound = BendVolume::create(v(-2.0, -1.5, -1.0), v(0.6, 0.8, 0.3), v(0.8, -0.5, 0.2), 1.5, 1e-3);
+        let mut bend_compound = BendVolume::create(
+            v(-2.0, -1.5, -1.0),
+            v(0.6, 0.8, 0.3),
+            v(0.8, -0.5, 0.2),
+            1.5,
+            1e-3,
+        );
         bend_compound.add_next_map(make_next_bend(), 2).unwrap();
 
-        let mut unbend_compound = UnbendVolume::create(v(-0.2, 0.3, 0.1), v(0.4, -0.6, 0.8), v(0.7, 0.6, 0.1), 2.0, 1e-3);
+        let mut unbend_compound = UnbendVolume::create(
+            v(-0.2, 0.3, 0.1),
+            v(0.4, -0.6, 0.8),
+            v(0.7, 0.6, 0.1),
+            2.0,
+            1e-3,
+        );
         unbend_compound.add_next_map(make_next_bend(), 2).unwrap();
 
-        let oriented_xform_compound = Volume::with_maps(VolumeKind::Transform(sample()), Some(rot_z()), Some(make_next_bend())).unwrap();
+        let oriented_xform_compound = Volume::with_maps(
+            VolumeKind::Transform(sample()),
+            Some(rot_z()),
+            Some(make_next_bend()),
+        )
+        .unwrap();
 
         let h = 1e-6;
         let sv2 = |u: usize, vv: usize, w: usize| (u * 3 + vv) * 3 + w;
         let sv3 = |u: usize, vv: usize, w: usize| (u * 4 + vv) * 4 + w;
-        let order3_slots = [(3, 0, 0), (2, 1, 0), (2, 0, 1), (1, 2, 0), (1, 1, 1), (1, 0, 2), (0, 3, 0), (0, 2, 1), (0, 1, 2), (0, 0, 3)];
+        let order3_slots = [
+            (3, 0, 0),
+            (2, 1, 0),
+            (2, 0, 1),
+            (1, 2, 0),
+            (1, 1, 1),
+            (1, 0, 2),
+            (0, 3, 0),
+            (0, 2, 1),
+            (0, 1, 2),
+            (0, 0, 3),
+        ];
         let check_vol = |vol: &Volume, p: Point3, use_map: bool, label: &str| {
             let eval_at = |q: Point3, n: usize, o: &EvalOptions| -> Vec<Vec3> {
                 if use_map {
@@ -2823,17 +3298,28 @@ mod tests {
             for (i, ((u, vv, w), fd_i)) in order3_slots.into_iter().zip(fd).enumerate() {
                 let got_opt = d3_opt[sv3(u, vv, w)];
                 let got_def = d3_def[sv3(u, vv, w)];
-                assert!((got_opt - fd_i).length() < 1e-7, "{label} slot {i}: opt={got_opt:?} fd={fd_i:?}");
+                assert!(
+                    (got_opt - fd_i).length() < 1e-7,
+                    "{label} slot {i}: opt={got_opt:?} fd={fd_i:?}"
+                );
                 max_def_err = max_def_err.max((got_def - fd_i).length());
             }
-            assert!(max_def_err > 1e-3, "{label} expected default WR-45 mismatch, got max_def_err={max_def_err}");
+            assert!(
+                max_def_err > 1e-3,
+                "{label} expected default WR-45 mismatch, got max_def_err={max_def_err}"
+            );
         };
 
         check_vol(&twist_compound, v(1.3, -0.8, 0.5), false, "twist_eval");
         check_vol(&bend_compound, v(1.9, 0.7, 0.4), false, "bend_eval");
         check_vol(&bend_compound, v(1.9, 0.7, 0.4), true, "bend_map");
         check_vol(&unbend_compound, v(1.8, 1.1, 0.4), false, "unbend_eval");
-        check_vol(&oriented_xform_compound, v(0.6, -0.4, 0.8), false, "oriented_xform_eval");
+        check_vol(
+            &oriented_xform_compound,
+            v(0.6, -0.4, 0.8),
+            false,
+            "oriented_xform_eval",
+        );
 
         // SrfInVolume: tilted Plane in single TwistVolume (isolating surface lift)
         // and in compounded volumes (both param-space and in-space), plus curved Sphere.
@@ -2844,16 +3330,36 @@ mod tests {
             Vec2::new(1.0, 1.0),
             &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0),
         ));
-        let single_twist = TwistVolume::create(v(0.1, -0.2, 0.3), v(0.4, 0.5, 0.8), v(0.8, -0.5, 0.1), 3.0, 1e-3);
-        let flags = EvaluateFlags { only_upper_half: true, ..EvaluateFlags::default() };
+        let single_twist = TwistVolume::create(
+            v(0.1, -0.2, 0.3),
+            v(0.4, 0.5, 0.8),
+            v(0.8, -0.5, 0.1),
+            3.0,
+            1e-3,
+        );
+        let flags = EvaluateFlags {
+            only_upper_half: true,
+            ..EvaluateFlags::default()
+        };
         let check_siv = |siv: &SrfInVolume, uv: Point2, hu_step: f64, hv_step: f64, label: &str| {
-            assert_eq!(siv.evaluate(&k_def, uv, 2, 2, flags).unwrap(), siv.evaluate(&k_opt, uv, 2, 2, flags).unwrap());
+            assert_eq!(
+                siv.evaluate(&k_def, uv, 2, 2, flags).unwrap(),
+                siv.evaluate(&k_opt, uv, 2, 2, flags).unwrap()
+            );
             let d3_def = siv.evaluate(&k_def, uv, 3, 3, flags).unwrap();
             let d3_opt = siv.evaluate(&k_opt, uv, 3, 3, flags).unwrap();
-            let s2_up = siv.evaluate(&k_opt, Point2::new(uv.x + hu_step, uv.y), 2, 2, flags).unwrap();
-            let s2_um = siv.evaluate(&k_opt, Point2::new(uv.x - hu_step, uv.y), 2, 2, flags).unwrap();
-            let s2_vp = siv.evaluate(&k_opt, Point2::new(uv.x, uv.y + hv_step), 2, 2, flags).unwrap();
-            let s2_vm = siv.evaluate(&k_opt, Point2::new(uv.x, uv.y - hv_step), 2, 2, flags).unwrap();
+            let s2_up = siv
+                .evaluate(&k_opt, Point2::new(uv.x + hu_step, uv.y), 2, 2, flags)
+                .unwrap();
+            let s2_um = siv
+                .evaluate(&k_opt, Point2::new(uv.x - hu_step, uv.y), 2, 2, flags)
+                .unwrap();
+            let s2_vp = siv
+                .evaluate(&k_opt, Point2::new(uv.x, uv.y + hv_step), 2, 2, flags)
+                .unwrap();
+            let s2_vm = siv
+                .evaluate(&k_opt, Point2::new(uv.x, uv.y - hv_step), 2, 2, flags)
+                .unwrap();
             let fd = [
                 (s2_up[2][0] - s2_um[2][0]) / (2.0 * hu_step),
                 (s2_vp[2][0] - s2_vm[2][0]) / (2.0 * hv_step),
@@ -2863,33 +3369,79 @@ mod tests {
             let got_opt = [d3_opt[3][0], d3_opt[2][1], d3_opt[1][2], d3_opt[0][3]];
             let got_def = [d3_def[3][0], d3_def[2][1], d3_def[1][2], d3_def[0][3]];
             let mut max_def_err = 0.0_f64;
-            for (i, ((opt_i, def_i), fd_i)) in got_opt.into_iter().zip(got_def).zip(fd).enumerate() {
+            for (i, ((opt_i, def_i), fd_i)) in got_opt.into_iter().zip(got_def).zip(fd).enumerate()
+            {
                 let tol = 1e-6 * (1.0 + fd_i.length());
-                assert!((opt_i - fd_i).length() <= tol, "{label} srf3[{i}]: opt={opt_i:?} fd={fd_i:?}");
+                assert!(
+                    (opt_i - fd_i).length() <= tol,
+                    "{label} srf3[{i}]: opt={opt_i:?} fd={fd_i:?}"
+                );
                 max_def_err = max_def_err.max((def_i - fd_i).length());
             }
-            assert!(max_def_err > 1e-2, "{label} expected default WR-45 mismatch, got max_def_err={max_def_err}");
+            assert!(
+                max_def_err > 1e-2,
+                "{label} expected default WR-45 mismatch, got max_def_err={max_def_err}"
+            );
         };
 
-        let siv_single = SrfInVolume::new(&k_def, tilted_plane.clone(), true, single_twist, 0, 0).unwrap();
-        check_siv(&siv_single, Point2::new(0.3, 0.5), h, h, "plane_single_twist");
+        let siv_single =
+            SrfInVolume::new(&k_def, tilted_plane.clone(), true, single_twist, 0, 0).unwrap();
+        check_siv(
+            &siv_single,
+            Point2::new(0.3, 0.5),
+            h,
+            h,
+            "plane_single_twist",
+        );
 
-        let siv_compound_param = SrfInVolume::new(&k_def, tilted_plane.clone(), true, twist_compound.clone(), 0, 0).unwrap();
-        check_siv(&siv_compound_param, Point2::new(0.3, 0.5), h, h, "plane_twist_compound");
+        let siv_compound_param = SrfInVolume::new(
+            &k_def,
+            tilted_plane.clone(),
+            true,
+            twist_compound.clone(),
+            0,
+            0,
+        )
+        .unwrap();
+        check_siv(
+            &siv_compound_param,
+            Point2::new(0.3, 0.5),
+            h,
+            h,
+            "plane_twist_compound",
+        );
 
-        let siv_compound_inspace = SrfInVolume::new(&k_def, tilted_plane, false, bend_compound, 0, 0).unwrap();
-        check_siv(&siv_compound_inspace, Point2::new(0.3, 0.5), h, h, "plane_bend_compound_inspace");
+        let siv_compound_inspace =
+            SrfInVolume::new(&k_def, tilted_plane, false, bend_compound, 0, 0).unwrap();
+        check_siv(
+            &siv_compound_inspace,
+            Point2::new(0.3, 0.5),
+            h,
+            h,
+            "plane_bend_compound_inspace",
+        );
 
-        let sphere_frame = Axis2Placement::new(v(0.4, -0.2, 0.3), v(2.0, 2.0, 1.0), v(1.0, -2.0, 2.0));
-        let sphere_srf = Surface::from(Sphere::create_canonical(&k_def, &sphere_frame, 1.5).unwrap());
+        let sphere_frame =
+            Axis2Placement::new(v(0.4, -0.2, 0.3), v(2.0, 2.0, 1.0), v(1.0, -2.0, 2.0));
+        let sphere_srf =
+            Surface::from(Sphere::create_canonical(&k_def, &sphere_frame, 1.5).unwrap());
         let dom = sphere_srf.natural_uv_domain_with_nurb(&k_def).unwrap();
         let (lo, hi) = (dom.min(), dom.max());
         let uv_s = Point2::new(lo.x + 0.37 * (hi.x - lo.x), lo.y + 0.41 * (hi.y - lo.y));
-        let siv_sphere = SrfInVolume::new(&k_def, sphere_srf, true, twist_compound.clone(), 0, 0).unwrap();
-        check_siv(&siv_sphere, uv_s, 1e-6 * (hi.x - lo.x), 1e-6 * (hi.y - lo.y), "sphere_twist_compound");
+        let siv_sphere =
+            SrfInVolume::new(&k_def, sphere_srf, true, twist_compound.clone(), 0, 0).unwrap();
+        check_siv(
+            &siv_sphere,
+            uv_s,
+            1e-6 * (hi.x - lo.x),
+            1e-6 * (hi.y - lo.y),
+            "sphere_twist_compound",
+        );
 
         // CrvInVolume over the compounded volume also receives exact 3rd derivatives via EvalOptions::fixes.
-        let seg = Curve::from(Line::create_line_segment(3, v(0.4, -0.3, 0.2), v(1.5, 0.6, 1.1), None).unwrap());
+        let seg = Curve::from(
+            Line::create_line_segment(3, v(0.4, -0.3, 0.2), v(1.5, 0.6, 1.1), None).unwrap(),
+        );
         let civ = CrvInVolume::new(seg, true, twist_compound, 0, 0).unwrap();
         let t_param = 0.4;
         let c3_def = civ.evaluate(&k_def, t_param, 3, true, false).unwrap();

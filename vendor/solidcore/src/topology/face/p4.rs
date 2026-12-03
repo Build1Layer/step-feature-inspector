@@ -130,15 +130,18 @@ use crate::heal::face_props::{FaceProps, HealerOpType, LoopObject, PropStage, Tr
 use crate::intersect::curve_class::p1::{CrvDirOnFaceType, CurveClassification, CurveInterval};
 use crate::intersect::curve_class::p5::{ClassGeometryMut, MergedTopology, PartialMergeError};
 use crate::intersect::curve_class::p6::{MergeContext, MergeIntervalBrep};
-use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification,
+};
 use crate::kernel::Kernel;
 use crate::math::{Point3, Vec3};
 use crate::math::{BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQRT};
 use crate::nurbs::b_spline_surface::p1::SurfParamType;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::query::face::p2::{
-    curve_on_classify_mut, face_cache_tree, face_surface_cache, point_classify, BrepCacheFace, CurveOnClassifyBrep, CurveOnClassifyCache,
-    CurveOnClassifyObjects, FaceBrep, FaceSurfaceCache, PointClassifyOptions, SnapshotObjects,
+    curve_on_classify_mut, face_cache_tree, face_surface_cache, point_classify, BrepCacheFace,
+    CurveOnClassifyBrep, CurveOnClassifyCache, CurveOnClassifyObjects, FaceBrep, FaceSurfaceCache,
+    PointClassifyOptions, SnapshotObjects,
 };
 use crate::surface::surface::p5::{SS_NONE, SS_UMAX, SS_UMIN, SS_VMAX, SS_VMIN};
 use crate::surface::surface::p8::{FaceSolveCache, HeldSolveCache};
@@ -150,7 +153,9 @@ use crate::topology::edge;
 use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::edgeuse::p3::{self as eu3, BinormalOptions};
 use crate::topology::face::p1::SeamProblem;
-use crate::topology::face::p2::{review_start_and_stop_on_seam_crv_classifies, UvLineHandle, UvLineObjects};
+use crate::topology::face::p2::{
+    review_start_and_stop_on_seam_crv_classifies, UvLineHandle, UvLineObjects,
+};
 use crate::topology::loopuse::{self, AttributeFilter};
 use crate::topology::vertex;
 use crate::topology::vertexuse;
@@ -197,7 +202,12 @@ pub fn brep(b: &Brep, f: FaceId) -> Result<Option<&Brep>> {
 
 /// The loop uses of the upward face use selected as [`eu1::faceuse_loopuses`] selects
 /// them; none without face use.
-fn selected_loopuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<LoopuseId>> {
+fn selected_loopuses(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<LoopuseId>> {
     match b.face(f)?.faceuse {
         Some(fu) => eu1::faceuse_loopuses(b, fu, tgt_loops_only, tgt_loops),
         None => Ok(Vec::new()),
@@ -212,7 +222,13 @@ fn selected_loopuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Optio
 ///
 /// Those of [`eu1::faceuse_loopuses`] and [`loopuse::edges`];
 /// [`SolidError::InvalidInput`] for an edge use without edge.
-pub fn edges(b: &Brep, f: FaceId, attribute: Option<AttributeFilter<'_>>, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<EdgeId>> {
+pub fn edges(
+    b: &Brep,
+    f: FaceId,
+    attribute: Option<AttributeFilter<'_>>,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<EdgeId>> {
     // init output
     let mut out = Vec::new();
 
@@ -262,7 +278,12 @@ pub fn vertices(
 /// # Errors
 ///
 /// Those of [`eu1::faceuse_loopuses`].
-pub fn upward_loopuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<LoopuseId>> {
+pub fn upward_loopuses(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<LoopuseId>> {
     selected_loopuses(b, f, tgt_loops_only, tgt_loops)
 }
 
@@ -273,7 +294,12 @@ pub fn upward_loopuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Opt
 ///
 /// Those of [`eu1::faceuse_loopuses`] and [`loopuse::vertexuses`];
 /// [`SolidError::InvalidInput`] for an edge use without vertex use.
-pub fn upward_vertexuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<VertexuseId>> {
+pub fn upward_vertexuses(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<VertexuseId>> {
     // init output
     let mut out = Vec::new();
 
@@ -293,7 +319,12 @@ pub fn upward_vertexuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: O
 /// # Errors
 ///
 /// Those of [`eu1::faceuse_loopuses`] and [`loopuse::edgeuses`].
-pub fn upward_edgeuses(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<EdgeuseId>> {
+pub fn upward_edgeuses(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<EdgeuseId>> {
     // init output
     let mut out = Vec::new();
 
@@ -314,13 +345,19 @@ fn faceuse_face(b: &Brep, fu: crate::topology::FaceuseId) -> Result<Option<FaceI
 
 /// `pFaceuse->GetShell()` of a face use upstream dereferences (`None` is the null face
 /// use).
-fn faceuse_shell(b: &Brep, fu: Option<crate::topology::FaceuseId>) -> Result<Option<crate::topology::ShellId>> {
+fn faceuse_shell(
+    b: &Brep,
+    fu: Option<crate::topology::FaceuseId>,
+) -> Result<Option<crate::topology::ShellId>> {
     let fu = fu.ok_or_else(|| null("IsConnectedTo: face without face use"))?;
     Ok(b.faceuse(fu)?.shell)
 }
 
 /// `pFaceuse->GetShell()->GetRegion()`: both dereferenced upstream.
-fn faceuse_region(b: &Brep, fu: Option<crate::topology::FaceuseId>) -> Result<Option<crate::topology::RegionId>> {
+fn faceuse_region(
+    b: &Brep,
+    fu: Option<crate::topology::FaceuseId>,
+) -> Result<Option<crate::topology::RegionId>> {
     let sh = faceuse_shell(b, fu)?.ok_or_else(|| null("IsConnectedTo: face use without shell"))?;
     Ok(b.shell(sh)?.region)
 }
@@ -364,7 +401,10 @@ pub fn is_connected_to(b: &Brep, f: FaceId, target: Option<EntityRef>) -> Result
             Ok(crate::topology::integrity::derived_loop_face(b, l).unwrap_or(cached) == f)
         }
         EntityRef::Loopuse(lu) => {
-            let fu = b.loopuse(lu)?.faceuse.ok_or_else(|| null("IsConnectedTo: loop use without face use"))?;
+            let fu = b
+                .loopuse(lu)?
+                .faceuse
+                .ok_or_else(|| null("IsConnectedTo: loop use without face use"))?;
             Ok(faceuse_face(b, fu)? == Some(f))
         }
         EntityRef::Shell(s) => {
@@ -389,10 +429,25 @@ type UvLineIntervals = Vec<CurveInterval<UvLineHandle>>;
 /// `sm_FaceClassifyUVLine(face, start, end, tol, classification)`: the face
 /// classification of the UV line from `start` to `end`, parameterised over `[0, 1]`
 /// (its intervals; the status is the error).
-fn face_classify_uv_line(k: &Kernel, b: &mut Brep, f: FaceId, start: Point2, end: Point2, tol: f64) -> Result<UvLineIntervals> {
+fn face_classify_uv_line(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    start: Point2,
+    end: Point2,
+    tol: f64,
+) -> Result<UvLineIntervals> {
     let mut objects = UvLineObjects::new(b, f);
     let mut cc = CurveClassification::new(k);
-    crate::query::face::p3::face_classify_uv_line_mut(k, f, &mut objects, start, end, tol, &mut cc)?;
+    crate::query::face::p3::face_classify_uv_line_mut(
+        k,
+        f,
+        &mut objects,
+        start,
+        end,
+        tol,
+        &mut cc,
+    )?;
     Ok(cc.intervals().to_vec())
 }
 
@@ -448,7 +503,19 @@ pub fn global_line_intersect<O: SolutionObject>(
     fire_ray: bool,
     src_zone_tol_3d: f64,
 ) -> Result<SolutionArray<O>> {
-    global_line_intersect_with(k, b, f, surface, None, uv_domain, line_point, line_vector, line_interval, fire_ray, src_zone_tol_3d)
+    global_line_intersect_with(
+        k,
+        b,
+        f,
+        surface,
+        None,
+        uv_domain,
+        line_point,
+        line_vector,
+        line_interval,
+        fire_ray,
+        src_zone_tol_3d,
+    )
 }
 
 /// [`global_line_intersect`] with the face surface's cache kept by the caller in
@@ -476,7 +543,19 @@ pub fn global_line_intersect_held<O: SolutionObject>(
     fire_ray: bool,
     src_zone_tol_3d: f64,
 ) -> Result<SolutionArray<O>> {
-    global_line_intersect_with(k, b, f, surface, Some(held), uv_domain, line_point, line_vector, line_interval, fire_ray, src_zone_tol_3d)
+    global_line_intersect_with(
+        k,
+        b,
+        f,
+        surface,
+        Some(held),
+        uv_domain,
+        line_point,
+        line_vector,
+        line_interval,
+        fire_ray,
+        src_zone_tol_3d,
+    )
 }
 
 /// The face's trimmed surface cache as its surface's line solve fetches it
@@ -509,9 +588,21 @@ impl<O: SolutionObject> FaceSolveCache<O> for FaceLineCache<'_, O> {
     }
 
     fn point_test(&mut self, k: &Kernel, uv: Point2) -> Result<bool> {
-        let trim = &self.trim.as_ref().ok_or_else(|| null("GlobalLineIntersect: point test without cache"))?.cache;
+        let trim = &self
+            .trim
+            .as_ref()
+            .ok_or_else(|| null("GlobalLineIntersect: point test without cache"))?
+            .cache;
         // PointTest(uv, ok, NULL, NULL): the face's zone tolerance
-        let (ok, _) = trim.point_test_in(k, &mut BrepCacheFace { b: &mut *self.b, f: self.f }, uv, None)?;
+        let (ok, _) = trim.point_test_in(
+            k,
+            &mut BrepCacheFace {
+                b: &mut *self.b,
+                f: self.f,
+            },
+            uv,
+            None,
+        )?;
         Ok(ok)
     }
 }
@@ -538,7 +629,12 @@ fn global_line_intersect_with<O: SolutionObject>(
     // First find the solutions with the underlying surface
     // Note: pass False as the bFireRay argument, otherwise it will return
     // only the first hit in the surface, and that might not be in this Face.
-    let face_surface = b.face(f)?.surface.as_ref().ok_or_else(|| null("GlobalLineIntersect: face without surface"))?.clone_for_evaluation()?;
+    let face_surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null("GlobalLineIntersect: face without surface"))?
+        .clone_for_evaluation()?;
     // A surface with a face solves on the face's trimmed cache, kept on the surface:
     // a cache held by the caller stands only for a surface without face.
     let held = match held {
@@ -546,9 +642,24 @@ fn global_line_intersect_with<O: SolutionObject>(
         _ => None,
     };
     let mut solutions = if let Some(held) = held {
-        face_surface.global_line_intersect_held(k, surface, held, uv_domain, line_point, line_vector, line_interval, false, src_zone_tol_3d)?
+        face_surface.global_line_intersect_held(
+            k,
+            surface,
+            held,
+            uv_domain,
+            line_point,
+            line_vector,
+            line_interval,
+            false,
+            src_zone_tol_3d,
+        )?
     } else {
-        let mut face_cache = FaceLineCache { b: &mut *b, f, surface, trim: None };
+        let mut face_cache = FaceLineCache {
+            b: &mut *b,
+            f,
+            surface,
+            trim: None,
+        };
         let solutions = face_surface.global_line_intersect_built(
             k,
             surface,
@@ -580,7 +691,10 @@ fn global_line_intersect_with<O: SolutionObject>(
     // Now remove solutions that are not active on face
     let mut ii = 0usize;
     while ii < solutions.len() {
-        let sol = solutions.get(ii).copied().ok_or_else(|| null("GlobalLineIntersect: solution index"))?;
+        let sol = solutions
+            .get(ii)
+            .copied()
+            .ok_or_else(|| null("GlobalLineIntersect: solution index"))?;
 
         if sol.solution_type == SolutionType::SingleValue {
             // Get uv on surface
@@ -609,7 +723,9 @@ fn global_line_intersect_with<O: SolutionObject>(
                 // the same, so just check the midpoint of that segment.
                 let num_segs = cc.len();
                 if num_segs <= 1 {
-                    let first = cc.first().ok_or_else(|| null("GlobalLineIntersect: empty UV line classification"))?;
+                    let first = cc
+                        .first()
+                        .ok_or_else(|| null("GlobalLineIntersect: empty UV line classification"))?;
                     if first.mid.point_class() != PointClassType::Face {
                         removal_indices.push(ii);
                     }
@@ -736,8 +852,18 @@ fn sector_classify_curve_on(
         b,
         f,
         &SectorClassifyInput {
-            eu1: SectorEdgeuse { edgeuse: eu1, param: eu1_param, zone_tol_3d: eu1_tol, orientation: OrientType::Same },
-            eu2: SectorEdgeuse { edgeuse: eu2, param: eu2_param, zone_tol_3d: eu2_tol, orientation: OrientType::Opposite },
+            eu1: SectorEdgeuse {
+                edgeuse: eu1,
+                param: eu1_param,
+                zone_tol_3d: eu1_tol,
+                orientation: OrientType::Same,
+            },
+            eu2: SectorEdgeuse {
+                edgeuse: eu2,
+                param: eu2_param,
+                zone_tol_3d: eu2_tol,
+                orientation: OrientType::Opposite,
+            },
             curve,
             curve_interval: *interval,
             curve_orientation: orientation,
@@ -781,14 +907,22 @@ fn surface_zone_tol_3d(k: &Kernel, b: &Brep, f: FaceId, surface: &Surface) -> Re
 /// `GetSingularities(&poles)` of the face's surface (status ignored, keeping
 /// [`SolidError::Unported`]): the singular sides and the four pole points (undefined
 /// where not singular). A face-owned surface takes its tolerance from the face.
-fn surface_singularities(k: &Kernel, b: &Brep, f: FaceId, surface: &Surface) -> Result<(u64, [Point3; 4])> {
+fn surface_singularities(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    surface: &Surface,
+) -> Result<(u64, [Point3; 4])> {
     let r = if surface.face()?.is_some() {
         surface.get_singularities_of_face(k, super::p2::tolerance(b, f)?, true, false)
     } else {
         surface.get_singularities(k, true, false)
     };
     match r {
-        Ok(s) => Ok((u64::from(s.singular), s.pole_points.unwrap_or([Vec3::UNDEF; 4]))),
+        Ok(s) => Ok((
+            u64::from(s.singular),
+            s.pole_points.unwrap_or([Vec3::UNDEF; 4]),
+        )),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         // a failing evaluation inside it leaves its initial outputs (SM_SS_NONE)
         Err(_) => Ok((SS_NONE, [Vec3::UNDEF; 4])),
@@ -797,7 +931,13 @@ fn surface_singularities(k: &Kernel, b: &Brep, f: FaceId, surface: &Surface) -> 
 
 /// `GetSurface()->IsSingularity(uv, rDir)` (defaults `SM_EFF_ZERO`, `FALSE`), with the
 /// singular sides of a face-owned surface computed from the face's tolerance.
-fn surface_is_singularity(k: &Kernel, b: &Brep, f: FaceId, surface: &Surface, uv: Point2) -> Result<(bool, SurfParamType)> {
+fn surface_is_singularity(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    surface: &Surface,
+    uv: Point2,
+) -> Result<(bool, SurfParamType)> {
     let s = if surface.face()?.is_some() {
         let (sides, poles) = surface_singularities(k, b, f, surface)?;
         surface.is_singularity_with_poles(k, uv, sides, Some(&poles), EFF_ZERO, false)?
@@ -808,7 +948,13 @@ fn surface_is_singularity(k: &Kernel, b: &Brep, f: FaceId, surface: &Surface, uv
 }
 
 /// `NormalizedEvaluate(t, TRUE, rPnt, NULL, bUVSpaceOkay)`'s UV point.
-fn eu_uv_at(k: &Kernel, b: &mut Brep, eu: EdgeuseId, t: f64, uv_space_okay: bool) -> Result<Point2> {
+fn eu_uv_at(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    t: f64,
+    uv_space_okay: bool,
+) -> Result<Point2> {
     let p = eu3::normalized_evaluate(k, b, eu, t, true, false, uv_space_okay)?.point;
     Ok(Point2::new(p.x, p.y))
 }
@@ -823,19 +969,46 @@ struct Closure {
 }
 
 fn closure_of(k: &Kernel, surface: &Surface, uv_domain: &Extent2d) -> Result<Closure> {
-    let closed_u = surface.is_closed(k, uv_domain, SurfParamType::U, None, false)?.0;
-    let closed_v = surface.is_closed(k, uv_domain, SurfParamType::V, None, false)?.0;
-    let seam_u = surface.create_seam_curve(k, SurfParamType::U, closed_u)?.map(Curve::from);
-    let seam_v = surface.create_seam_curve(k, SurfParamType::V, closed_v)?.map(Curve::from);
-    Ok(Closure { closed_u, closed_v, seam_u, seam_v })
+    let closed_u = surface
+        .is_closed(k, uv_domain, SurfParamType::U, None, false)?
+        .0;
+    let closed_v = surface
+        .is_closed(k, uv_domain, SurfParamType::V, None, false)?
+        .0;
+    let seam_u = surface
+        .create_seam_curve(k, SurfParamType::U, closed_u)?
+        .map(Curve::from);
+    let seam_v = surface
+        .create_seam_curve(k, SurfParamType::V, closed_v)?
+        .map(Curve::from);
+    Ok(Closure {
+        closed_u,
+        closed_v,
+        seam_u,
+        seam_v,
+    })
 }
 
 /// `pSeam->DropPoint(natural interval, point, NULL, tol, NULL, bSuccess, t, rdDist,
 /// SM_SO_MINIMIZE)`'s distance (status ignored: `dist` stays as it was), upstream
 /// dereferencing a null seam curve.
-fn seam_distance(k: &Kernel, seam: Option<&Curve>, point: Point3, tol: f64, dist: f64) -> Result<f64> {
+fn seam_distance(
+    k: &Kernel,
+    seam: Option<&Curve>,
+    point: Point3,
+    tol: f64,
+    dist: f64,
+) -> Result<f64> {
     let seam = seam.ok_or_else(|| null("FindVertexSector: closed surface without seam curve"))?;
-    match seam.drop_point(k, &seam.natural_interval(), point, None, tol, None, SolverOperation::Minimize) {
+    match seam.drop_point(
+        k,
+        &seam.natural_interval(),
+        point,
+        None,
+        tol,
+        None,
+        SolverOperation::Minimize,
+    ) {
         Ok(d) => Ok(d.distance),
         Err(e) if must_propagate(&e) => Err(e),
         Err(_) => Ok(dist),
@@ -844,7 +1017,10 @@ fn seam_distance(k: &Kernel, seam: Option<&Curve>, point: Point3, tol: f64, dist
 
 /// The face's surface, which upstream dereferences.
 fn face_surface(b: &Brep, f: FaceId) -> Result<Surface> {
-    b.face(f)?.surface.clone().ok_or_else(|| null("FindVertexSector: face without surface"))
+    b.face(f)?
+        .surface
+        .clone()
+        .ok_or_else(|| null("FindVertexSector: face without surface"))
 }
 
 /// `FindVertexSector`: for a curve on the face that crosses face vertex
@@ -864,7 +1040,12 @@ fn face_surface(b: &Brep, f: FaceId) -> Result<Surface> {
 /// errors of the evaluations upstream checks (`SER`); [`SolidError::Unported`]
 /// (module docs).
 #[allow(clippy::too_many_lines)]
-pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexSectorArgs<'_>) -> Result<VertexSector> {
+pub fn find_vertex_sector(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    args: FindVertexSectorArgs<'_>,
+) -> Result<VertexSector> {
     let FindVertexSectorArgs {
         vertex: v,
         curve: curve_3d,
@@ -883,8 +1064,19 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
     // work in 3d: when cr3DCurve's domain_dim == 2, use it as an SmCrvOnSurf object
     let lifted;
     let curve: &Curve = if curve_3d.dim() == 2 {
-        let surface = b.face(f)?.surface.as_ref().ok_or_else(|| null("FindVertexSector: face without surface"))?.clone_for_evaluation()?;
-        lifted = Curve::from(CrvOnSurf::new(k, curve_3d.clone_for_evaluation()?, surface, None, 0)?);
+        let surface = b
+            .face(f)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| null("FindVertexSector: face without surface"))?
+            .clone_for_evaluation()?;
+        lifted = Curve::from(CrvOnSurf::new(
+            k,
+            curve_3d.clone_for_evaluation()?,
+            surface,
+            None,
+            0,
+        )?);
         &lifted
     } else {
         curve_3d
@@ -922,7 +1114,11 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
 
     // low work: one sector on upward face and (no need to validate, or a strut, or a
     // loop vertexuse) - use single sector as the classification
-    if test_vu.len() == 1 && (!validate_sector || vertexuse::is_strut_vertexuse(b, first)? || vertexuse::is_loop_vertexuse(b, first)?) {
+    if test_vu.len() == 1
+        && (!validate_sector
+            || vertexuse::is_strut_vertexuse(b, first)?
+            || vertexuse::is_loop_vertexuse(b, first)?)
+    {
         out.vertexuse = Some(first);
         return Ok(out);
     }
@@ -957,11 +1153,19 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
         }
 
         // else Vertexuse is an EdgeVertexuse - get Edgeuse and its locals for this vertex
-        let eu1 = vertexuse::edgeuse(b, vu)?.ok_or_else(|| null("FindVertexSector: vertex use without edge use"))?;
-        let e1 = b.edgeuse(eu1)?.edge.ok_or_else(|| null("FindVertexSector: edge use without edge"))?;
+        let eu1 = vertexuse::edgeuse(b, vu)?
+            .ok_or_else(|| null("FindVertexSector: vertex use without edge use"))?;
+        let e1 = b
+            .edgeuse(eu1)?
+            .edge
+            .ok_or_else(|| null("FindVertexSector: edge use without edge"))?;
         let eu1_same = b.edgeuse(eu1)?.orientation == OrientType::Same;
         let e1_interval = b.edge(e1)?.interval;
-        let eu1_param = if eu1_same { e1_interval.min() } else { e1_interval.max() };
+        let eu1_param = if eu1_same {
+            e1_interval.min()
+        } else {
+            e1_interval.max()
+        };
         let has_uv_trim_curve = eu1::uv_trim_curve(b, eu1)?.0.is_some();
         let mut on_singularity = false;
         let on_seam;
@@ -977,7 +1181,11 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
             eu1_uv = eu_uv_at(k, b, eu1, 0.0, uv_space_okay)?;
 
             // get UVDist to 3DCurve->UVPoint
-            dist_uv = if uv_curve.is_some() { vertex_uv.distance(eu1_uv) } else { 0.0 };
+            dist_uv = if uv_curve.is_some() {
+                vertex_uv.distance(eu1_uv)
+            } else {
+                0.0
+            };
 
             // If uv dist is large, check for closed Edge in 3d, running from seam to seam.
             if dist_uv > test_dist_uv {
@@ -986,7 +1194,11 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
                 if surface.is_on_seam(k, eu1_uv, Some(tol))?.on_seam {
                     // Evaluate at other end of pEU1.
                     let eu1_uv2 = eu_uv_at(k, b, eu1, 1.0, uv_space_okay)?;
-                    let dist_uv2 = if uv_curve.is_some() { vertex_uv.distance(eu1_uv2) } else { 0.0 };
+                    let dist_uv2 = if uv_curve.is_some() {
+                        vertex_uv.distance(eu1_uv2)
+                    } else {
+                        0.0
+                    };
                     if dist_uv2 < test_dist_uv {
                         eu1_uv = eu1_uv2;
                         dist_uv = dist_uv2;
@@ -1029,7 +1241,12 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
             }
 
             // When the surface has poles - get 3d dist to poles
-            let pole_sides = [(SS_UMIN, 0usize, 0.0, 0.5), (SS_VMIN, 1, 0.5, 0.0), (SS_UMAX, 2, 1.0, 0.5), (SS_VMAX, 3, 0.5, 1.0)];
+            let pole_sides = [
+                (SS_UMIN, 0usize, 0.0, 0.5),
+                (SS_VMIN, 1, 0.5, 0.0),
+                (SS_UMAX, 2, 1.0, 0.5),
+                (SS_VMAX, 3, 0.5, 1.0),
+            ];
             for (side, i, nu, nv) in pole_sides {
                 if singularities & side != 0 {
                     let pole = pole_points.get(i).copied().unwrap_or(Vec3::UNDEF);
@@ -1049,7 +1266,9 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
             }
 
             // when surface has seam - check point/Seam distance
-            let c = closure.as_ref().ok_or_else(|| null("FindVertexSector: closure state"))?;
+            let c = closure
+                .as_ref()
+                .ok_or_else(|| null("FindVertexSector: closure state"))?;
             let xsect_tol_3d = tol::xsect_tol_3d_from_zones(k, zone_tol_3d, vertex_zone_tol_3d);
             let mut dist_u = 0.0;
             let mut dist_v = 0.0;
@@ -1059,15 +1278,23 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
             if c.closed_v {
                 dist_v = seam_distance(k, c.seam_v.as_ref(), vertex_point, xsect_tol_3d, dist_v)?;
             }
-            on_seam = (c.closed_u && dist_u < xsect_tol_3d) || (c.closed_v && dist_v < xsect_tol_3d);
+            on_seam =
+                (c.closed_u && dist_u < xsect_tol_3d) || (c.closed_v && dist_v < xsect_tol_3d);
         } // end find bIsOnSingularity with 3d checks
 
         // get this loop's Edgeuse->neighbor and its param for this vertex
-        let eu_cw = eu1::cw_edgeuse(b, eu1)?.ok_or_else(|| null("FindVertexSector: edge use without CW edge use"))?;
-        let e_cw = b.edgeuse(eu_cw)?.edge.ok_or_else(|| null("FindVertexSector: CW edge use without edge"))?;
+        let eu_cw = eu1::cw_edgeuse(b, eu1)?
+            .ok_or_else(|| null("FindVertexSector: edge use without CW edge use"))?;
+        let e_cw = b
+            .edgeuse(eu_cw)?
+            .edge
+            .ok_or_else(|| null("FindVertexSector: CW edge use without edge"))?;
         let e_cw_interval = b.edge(e_cw)?.interval;
-        let (eu_cw_param, eu_cw_t) =
-            if b.edgeuse(eu_cw)?.orientation == OrientType::Same { (e_cw_interval.max(), 1.0) } else { (e_cw_interval.min(), 0.0) };
+        let (eu_cw_param, eu_cw_t) = if b.edgeuse(eu_cw)?.orientation == OrientType::Same {
+            (e_cw_interval.max(), 1.0)
+        } else {
+            (e_cw_interval.min(), 0.0)
+        };
         // the neighbour's UV point (status ignored; only the debug drawing reads it)
         match eu3::normalized_evaluate(k, b, eu_cw, eu_cw_t, true, false, uv_space_okay) {
             Err(e) if must_propagate(&e) => return Err(e),
@@ -1087,8 +1314,10 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
             if uv_domain.is_point_on_boundary(eu1_uv, EFF_ZERO_SQRT).0
                 && dist_uv > test_dist_uv
                 && (!on_singularity
-                    || (sing_dir == SurfParamType::V && (vertex_uv.x - eu1_uv.x).abs() > 100.0 * EFF_ZERO_SQRT)
-                    || (sing_dir == SurfParamType::U && (vertex_uv.y - eu1_uv.y).abs() > 100.0 * EFF_ZERO_SQRT))
+                    || (sing_dir == SurfParamType::V
+                        && (vertex_uv.x - eu1_uv.x).abs() > 100.0 * EFF_ZERO_SQRT)
+                    || (sing_dir == SurfParamType::U
+                        && (vertex_uv.y - eu1_uv.y).abs() > 100.0 * EFF_ZERO_SQRT))
                 && (!on_seam || (!missing_seam_u && !missing_seam_v))
             {
                 continue;
@@ -1100,21 +1329,35 @@ pub fn find_vertex_sector(k: &Kernel, b: &mut Brep, f: FaceId, args: FindVertexS
                 let surface = face_surface(b, f)?;
                 closure = Some(closure_of(k, &surface, &uv_domain)?);
             }
-            let c = closure.as_ref().ok_or_else(|| null("FindVertexSector: closure state"))?;
+            let c = closure
+                .as_ref()
+                .ok_or_else(|| null("FindVertexSector: closure state"))?;
 
             // when the face has seams - it's possible to look at the wrong vertexuse
             if c.closed_u || c.closed_v {
                 // get associated edgeuse/face plane orientation in the tangent and binormal vectors
-                let bn = eu3::evaluate_binormal(k, b, eu1, eu1_param, !uv_space_okay, &BinormalOptions::default())?;
+                let bn = eu3::evaluate_binormal(
+                    k,
+                    b,
+                    eu1,
+                    eu1_param,
+                    !uv_space_okay,
+                    &BinormalOptions::default(),
+                )?;
 
                 // get the curve tangent at the vertex parameter (status ignored upstream,
                 // which then reads the tangent uninitialised)
                 let pv = match curve.evaluate(k, param_at_vertex, 1, true, true) {
                     Ok(pv) => pv,
                     Err(e) if must_propagate(&e) => return Err(e),
-                    Err(_) => return Err(null("FindVertexSector: curve tangent left uninitialised")),
+                    Err(_) => {
+                        return Err(null("FindVertexSector: curve tangent left uninitialised"))
+                    }
                 };
-                let tangent = pv.get(1).copied().ok_or_else(|| null("FindVertexSector: curve tangent left uninitialised"))?;
+                let tangent = pv
+                    .get(1)
+                    .copied()
+                    .ok_or_else(|| null("FindVertexSector: curve tangent left uninitialised"))?;
 
                 // check the angle between the edgeuse/face plane and the curve tangent
                 let normal = bn.tangent.cross(bn.binormal);
@@ -1261,7 +1504,11 @@ where
     R::Target: ClassGeometryMut<O>,
 {
     fn curve_mut(&mut self, o: O) -> Option<&mut Curve> {
-        if [self.seam, self.seam_uv].into_iter().flatten().any(|(h, _)| h == o) {
+        if [self.seam, self.seam_uv]
+            .into_iter()
+            .flatten()
+            .any(|(h, _)| h == o)
+        {
             // the seam curves are the classification's own (not edited)
             return None;
         }
@@ -1303,7 +1550,10 @@ where
     fn merge_context(&mut self, object: O) -> Option<MergeContext<'_, O>> {
         self.inner.merge_context(object)
     }
-    fn merge_context_with_curve_identity(&mut self, object: O) -> Option<crate::intersect::curve_class::p6::MergeContextWithIdentity<'_, O>> {
+    fn merge_context_with_curve_identity(
+        &mut self,
+        object: O,
+    ) -> Option<crate::intersect::curve_class::p6::MergeContextWithIdentity<'_, O>> {
         self.inner.merge_context_with_curve_identity(object)
     }
 }
@@ -1341,19 +1591,32 @@ pub(crate) fn merge_seam_intervals<O: LoopObject>(
         None => None,
     };
     let seam = seam.map(|s| (s.uv_curve().clone(), Curve::from(s)));
-    let (ci, ui) = if dir == SurfParamType::V { SEAM_V_TEMPS } else { SEAM_U_TEMPS };
+    let (ci, ui) = if dir == SurfParamType::V {
+        SEAM_V_TEMPS
+    } else {
+        SEAM_U_TEMPS
+    };
     let mut inner = match notify {
         Some(n) => BrepSeamObjects::for_merge_notified(
             b,
             f,
-            edge::NotifyEnv { records: &mut *n.records, attributes: &mut *n.attributes, context: n.context.as_deref_mut(), key_of: n.key_of },
+            edge::NotifyEnv {
+                records: &mut *n.records,
+                attributes: &mut *n.attributes,
+                context: n.context.as_deref_mut(),
+                key_of: n.key_of,
+            },
         )?,
         None => BrepSeamObjects::for_merge(b, f)?,
     };
     let mut objects = WithSeam {
         inner: &mut inner,
-        seam: seam.as_ref().and_then(|(_, c)| O::temporary(ci, ClassObjectKind::Curve).map(|h| (h, c))),
-        seam_uv: seam.as_ref().and_then(|(uv, _)| O::temporary(ui, ClassObjectKind::Curve).map(|h| (h, uv))),
+        seam: seam
+            .as_ref()
+            .and_then(|(_, c)| O::temporary(ci, ClassObjectKind::Curve).map(|h| (h, c))),
+        seam_uv: seam
+            .as_ref()
+            .and_then(|(uv, _)| O::temporary(ui, ClassObjectKind::Curve).map(|h| (h, uv))),
     };
     Ok(c.merge_intervals_mut_with_partial(k, &mut objects, vertices_only))
 }
@@ -1374,7 +1637,12 @@ pub struct HasSeamProblemOptions<'a, O: LoopObject> {
 
 impl<O: LoopObject> Default for HasSeamProblemOptions<'_, O> {
     fn default() -> Self {
-        Self { outer_loop_only: false, periodic_u: None, periodic_v: None, face_props: None }
+        Self {
+            outer_loop_only: false,
+            periodic_u: None,
+            periodic_v: None,
+            face_props: None,
+        }
     }
 }
 
@@ -1488,14 +1756,25 @@ fn classify_seam<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     let interval = seam.natural_interval();
     let seam = Curve::from(seam);
     let temp = |i: usize| -> Result<O> {
-        O::temporary(i, ClassObjectKind::Curve).ok_or_else(|| null("HasSeamProblem: classification handles cannot name the seam curve"))
+        O::temporary(i, ClassObjectKind::Curve).ok_or_else(|| {
+            null("HasSeamProblem: classification handles cannot name the seam curve")
+        })
     };
-    let (ci, ui) = if dir == SurfParamType::V { SEAM_V_TEMPS } else { SEAM_U_TEMPS };
+    let (ci, ui) = if dir == SurfParamType::V {
+        SEAM_V_TEMPS
+    } else {
+        SEAM_U_TEMPS
+    };
     let (seam_h, seam_uv_h) = (temp(ci)?, temp(ui)?);
-    let mut objects = WithSeam { inner: objects, seam: Some((seam_h, &seam)), seam_uv: Some((seam_uv_h, &seam_uv)) };
+    let mut objects = WithSeam {
+        inner: objects,
+        seam: Some((seam_h, &seam)),
+        seam_uv: Some((seam_uv_h, &seam_uv)),
+    };
 
     // build Seam classification object (owning the curve, edge not modified)
-    let mut class = CurveClassification::with_curve_interval(k, seam_h, interval, surface_zone_tol_3d);
+    let mut class =
+        CurveClassification::with_curve_interval(k, seam_h, interval, surface_zone_tol_3d);
     class.set_uv_curve1(Some(seam_uv_h));
     class.set_surface1(objects.face_surface(f));
     class.set_is_curve_owned(true);
@@ -1523,7 +1802,10 @@ fn classify_seam<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     let crossed = class.is_crossed_by_edge(&objects)?; // only count seam crossings by an Edge
     let missing = class.is_crossing_face(Some(objects.face(f))); // segments in Face but not on an Edge
     let near_miss = class.has_near_misses(k, &objects, false)?;
-    let curves = SeamCurves { curve: seam, uv_curve: seam_uv };
+    let curves = SeamCurves {
+        curve: seam,
+        uv_curve: seam_uv,
+    };
     Ok((class, crossed, missing, near_miss, curves))
 }
 
@@ -1573,7 +1855,12 @@ fn has_seam_problem_cached<O: LoopObject, M: CurveOnClassifyObjects<O>>(
     opts: HasSeamProblemOptions<'_, O>,
     cache: &mut CurveOnClassifyCache,
 ) -> Result<SeamCheck<O>> {
-    has_seam_problem_mut(k, f, &mut SnapshotObjects::new(objects, b, cache.snapshot(b)), opts)
+    has_seam_problem_mut(
+        k,
+        f,
+        &mut SnapshotObjects::new(objects, b, cache.snapshot(b)),
+        opts,
+    )
 }
 
 /// [`has_seam_problem`] on the face's own B-rep (`objects`' [`FaceBrep::brep`]): what
@@ -1591,14 +1878,23 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     objects: &mut M,
     opts: HasSeamProblemOptions<'_, O>,
 ) -> Result<SeamCheck<O>> {
-    let HasSeamProblemOptions { outer_loop_only, periodic_u: opt_periodic_u, periodic_v: opt_periodic_v, face_props } = opts;
+    let HasSeamProblemOptions {
+        outer_loop_only,
+        periodic_u: opt_periodic_u,
+        periodic_v: opt_periodic_v,
+        face_props,
+    } = opts;
 
     // Init outputs
     let mut out = SeamCheck {
         has_problem: false,
         class_u: CurveClassification::new(k),
         class_v: CurveClassification::new(k),
-        problem: SeamProblem { crossed: SurfParamType::Unknown, missing: SurfParamType::Unknown, near_miss: SurfParamType::Unknown },
+        problem: SeamProblem {
+            crossed: SurfParamType::Unknown,
+            missing: SurfParamType::Unknown,
+            near_miss: SurfParamType::Unknown,
+        },
         seam_u: None,
         seam_v: None,
     };
@@ -1612,7 +1908,9 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
 
     // classify periodic surface and prepare for upcoming classifications
     let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
-    let closed_c1 = |closed: Tri, val: ContinuityType| closed != Tri::False && val as i32 >= ContinuityType::C1 as i32;
+    let closed_c1 = |closed: Tri, val: ContinuityType| {
+        closed != Tri::False && val as i32 >= ContinuityType::C1 as i32
+    };
     let periodic_u = match (opt_periodic_u, face_props.as_deref()) {
         (Some(p), _) => p,
         (None, Some(fp)) => closed_c1(fp.closed_u, fp.closed_val_u),
@@ -1626,7 +1924,11 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
 
     // low work - Face->Surface is not periodic - return Okay
     if !periodic_u && !periodic_v {
-        out.problem = SeamProblem { crossed: SurfParamType::Neither, missing: SurfParamType::Neither, near_miss: SurfParamType::Neither };
+        out.problem = SeamProblem {
+            crossed: SurfParamType::Neither,
+            missing: SurfParamType::Neither,
+            near_miss: SurfParamType::Neither,
+        };
         return Ok(out);
     }
 
@@ -1651,31 +1953,56 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     if props.prop_stage < PropStage::Stage2A {
         // run FaceProps->SetProps_Stage2: This is a recursive call after which
         // HasSeamProblem has already run
-        let index = if props.face_index == crate::heal::face_props::UNDEF_ULONG { 0 } else { props.face_index };
-        props.set_props_stage2_with(k, objects, f, index, HealerOpType::All, &mut |k, objects, f, cu, cv, p| {
-            // HasSeamProblem(*m_pCrvClassU, *m_pCrvClassV, .., FALSE, &m_bClosedU,
-            // &m_bClosedV, this): an UNSURE closed flag reads as TRUE
-            let (closed_u, closed_v) = (p.closed_u != Tri::False, p.closed_v != Tri::False);
-            let check = has_seam_problem_mut(
-                k,
-                f,
-                objects,
-                HasSeamProblemOptions { outer_loop_only: false, periodic_u: Some(closed_u), periodic_v: Some(closed_v), face_props: Some(p) },
-            )?;
-            *cu = check.class_u;
-            *cv = check.class_v;
-            Ok(crate::heal::face_props::SeamProblem {
-                crossed: check.problem.crossed,
-                missing: check.problem.missing,
-                near_miss: check.problem.near_miss,
-            })
-        })?;
+        let index = if props.face_index == crate::heal::face_props::UNDEF_ULONG {
+            0
+        } else {
+            props.face_index
+        };
+        props.set_props_stage2_with(
+            k,
+            objects,
+            f,
+            index,
+            HealerOpType::All,
+            &mut |k, objects, f, cu, cv, p| {
+                // HasSeamProblem(*m_pCrvClassU, *m_pCrvClassV, .., FALSE, &m_bClosedU,
+                // &m_bClosedV, this): an UNSURE closed flag reads as TRUE
+                let (closed_u, closed_v) = (p.closed_u != Tri::False, p.closed_v != Tri::False);
+                let check = has_seam_problem_mut(
+                    k,
+                    f,
+                    objects,
+                    HasSeamProblemOptions {
+                        outer_loop_only: false,
+                        periodic_u: Some(closed_u),
+                        periodic_v: Some(closed_v),
+                        face_props: Some(p),
+                    },
+                )?;
+                *cu = check.class_u;
+                *cv = check.class_v;
+                Ok(crate::heal::face_props::SeamProblem {
+                    crossed: check.problem.crossed,
+                    missing: check.problem.missing,
+                    near_miss: check.problem.near_miss,
+                })
+            },
+        )?;
 
         // set output and return
-        out.class_u = props.crv_class_u.clone().ok_or_else(|| null("HasSeamProblem: face properties without U seam classification"))?;
-        out.class_v = props.crv_class_v.clone().ok_or_else(|| null("HasSeamProblem: face properties without V seam classification"))?;
-        out.problem =
-            SeamProblem { crossed: props.bad_crossed_seam_dir, missing: props.bad_missing_seam_dir, near_miss: props.bad_near_miss_seam_dir };
+        out.class_u = props
+            .crv_class_u
+            .clone()
+            .ok_or_else(|| null("HasSeamProblem: face properties without U seam classification"))?;
+        out.class_v = props
+            .crv_class_v
+            .clone()
+            .ok_or_else(|| null("HasSeamProblem: face properties without V seam classification"))?;
+        out.problem = SeamProblem {
+            crossed: props.bad_crossed_seam_dir,
+            missing: props.bad_missing_seam_dir,
+            near_miss: props.bad_near_miss_seam_dir,
+        };
 
         // all done: upstream returns SM_SUCCESS (1000) as the SmBoolean result
         out.has_problem = true;
@@ -1686,8 +2013,17 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
 
     // periodic in U
     if periodic_u {
-        let (class, crossed, missing, near_miss, curves) =
-            classify_seam(k, f, objects, SurfParamType::U, periodic_u, surface_zone_tol_3d, outer_loop_only, &loops, props)?;
+        let (class, crossed, missing, near_miss, curves) = classify_seam(
+            k,
+            f,
+            objects,
+            SurfParamType::U,
+            periodic_u,
+            surface_zone_tol_3d,
+            outer_loop_only,
+            &loops,
+            props,
+        )?;
         out.class_u = class;
         out.seam_u = Some(curves);
         (crossed_u, missing_u, near_miss_u) = (crossed, missing, near_miss);
@@ -1695,8 +2031,17 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
 
     // periodic in V
     if periodic_v {
-        let (class, crossed, missing, near_miss, curves) =
-            classify_seam(k, f, objects, SurfParamType::V, periodic_v, surface_zone_tol_3d, outer_loop_only, &loops, props)?;
+        let (class, crossed, missing, near_miss, curves) = classify_seam(
+            k,
+            f,
+            objects,
+            SurfParamType::V,
+            periodic_v,
+            surface_zone_tol_3d,
+            outer_loop_only,
+            &loops,
+            props,
+        )?;
         out.class_v = class;
         out.seam_v = Some(curves);
         (crossed_v, missing_v, near_miss_v) = (crossed, missing, near_miss);
@@ -1707,7 +2052,10 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     // to the original graph, including shared vertices.
     if super::p3::is_closed_surface_with_vertex_loops(k, objects.brep(), f, Some(&*props))? {
         let this = objects.face(f);
-        let seams = [(&mut out.class_u, periodic_u), (&mut out.class_v, periodic_v)];
+        let seams = [
+            (&mut out.class_u, periodic_u),
+            (&mut out.class_v, periodic_v),
+        ];
         for (class, periodic) in seams {
             if !periodic {
                 continue;
@@ -1750,14 +2098,23 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
         // of the crossing flags used to request MoveSeam. Use the raw lists so coincident
         // edge touches remain visible after processing.
         let mut touches_boundary = [false, false];
-        for (touches_seam, touches) in touches_boundary.iter_mut().zip([&props.raw_touch_list_u, &props.raw_touch_list_v]) {
+        for (touches_seam, touches) in touches_boundary
+            .iter_mut()
+            .zip([&props.raw_touch_list_u, &props.raw_touch_list_v])
+        {
             for touch in touches {
                 let Some(o) = touch.connected_to else {
                     continue;
                 };
                 // (SmLoop*) cast
-                let l = o.as_loop().ok_or_else(|| null("HasSeamProblem: touch not connected to a loop"))?;
-                let lu = objects.brep().loop_(l)?.loopuse.ok_or_else(|| null("HasSeamProblem: loop without loop use"))?;
+                let l = o
+                    .as_loop()
+                    .ok_or_else(|| null("HasSeamProblem: touch not connected to a loop"))?;
+                let lu = objects
+                    .brep()
+                    .loop_(l)?
+                    .loopuse
+                    .ok_or_else(|| null("HasSeamProblem: loop without loop use"))?;
                 if !loopuse::is_vertex_loopuse(objects.brep(), lu)? {
                     *touches_seam = true;
                     break;
@@ -1766,7 +2123,13 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
         }
 
         // use the shared seam point or crossing list to detect a missing SeamU
-        if no_xsect_seam_u && (v_start_in_face || props.done_touch_list_v.first().is_some_and(|t| t.loop_dir == CrvDirOnFaceType::In)) {
+        if no_xsect_seam_u
+            && (v_start_in_face
+                || props
+                    .done_touch_list_v
+                    .first()
+                    .is_some_and(|t| t.loop_dir == CrvDirOnFaceType::In))
+        {
             missing_u = true;
             mark_in_face(&mut out.class_u, this)?;
 
@@ -1779,7 +2142,13 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
         }
 
         // use the shared seam point or crossing list to detect a missing SeamV
-        if no_xsect_seam_v && (u_start_in_face || props.done_touch_list_u.first().is_some_and(|t| t.loop_dir == CrvDirOnFaceType::In)) {
+        if no_xsect_seam_v
+            && (u_start_in_face
+                || props
+                    .done_touch_list_u
+                    .first()
+                    .is_some_and(|t| t.loop_dir == CrvDirOnFaceType::In))
+        {
             missing_v = true;
             mark_in_face(&mut out.class_v, this)?;
 
@@ -1801,7 +2170,11 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
         for &l in &loops {
             // Isolated vertices do not enclose a retained patch. They have no measured
             // loop orientation and cannot disprove missing seams.
-            let lu = objects.brep().loop_(l)?.loopuse.ok_or_else(|| null("HasSeamProblem: loop without loop use"))?;
+            let lu = objects
+                .brep()
+                .loop_(l)?
+                .loopuse
+                .ok_or_else(|| null("HasSeamProblem: loop without loop use"))?;
             if loopuse::is_vertex_loopuse(objects.brep(), lu)? {
                 continue;
             }
@@ -1810,7 +2183,8 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
                 break;
             }
             // (a failing status is not clockwise)
-            let orient = match super::p3::compute_loop_orientation_3d(k, objects.brep(), f, l, None) {
+            let orient = match super::p3::compute_loop_orientation_3d(k, objects.brep(), f, l, None)
+            {
                 Ok(o) => o,
                 Err(e) if must_propagate(&e) => return Err(e),
                 Err(_) => OrientType::Unknown,
@@ -1833,8 +2207,11 @@ pub fn has_seam_problem_mut<O: LoopObject, M: CurveOnClassifyBrep<O>>(
     // order/orientation cannot replace geometric evidence for singly periodic surfaces
     // or ambiguous, degenerate, and mixed-orientation loops.
 
-    out.problem =
-        SeamProblem { crossed: sp_of(crossed_u, crossed_v), missing: sp_of(missing_u, missing_v), near_miss: sp_of(near_miss_u, near_miss_v) };
+    out.problem = SeamProblem {
+        crossed: sp_of(crossed_u, crossed_v),
+        missing: sp_of(missing_u, missing_v),
+        near_miss: sp_of(near_miss_u, near_miss_v),
+    };
     out.has_problem = crossed_u || crossed_v || missing_u || missing_v;
     Ok(out)
 }
@@ -1895,7 +2272,12 @@ impl<'b, O: LoopObject, B: FaceBrep> BrepSeamObjects<'b, O, B> {
 
     /// [`Self::new`] with an optional gap kernel.
     fn build(k: Option<&'b Kernel>, b: B, f: FaceId) -> Result<Self> {
-        let no = || SolidError::invalid_input(OP_SEAM_OBJECTS, "classification handles cannot name the face's topology, curves or seam curves");
+        let no = || {
+            SolidError::invalid_input(
+                OP_SEAM_OBJECTS,
+                "classification handles cannot name the face's topology, curves or seam curves",
+            )
+        };
         // a handle type names every entity of a kind or none (LoopObject), so the first
         // ids answer for all
         let e0 = EdgeId::from_index(0);
@@ -1906,11 +2288,22 @@ impl<'b, O: LoopObject, B: FaceBrep> BrepSeamObjects<'b, O, B> {
             && O::from_topology(EntityRef::Edgeuse(eu0)).is_some()
             && O::from_edge_curve(e0).is_some()
             && O::from_trim_curve(eu0).is_some()
-            && [SEAM_U_TEMPS.0, SEAM_U_TEMPS.1, SEAM_V_TEMPS.0, SEAM_V_TEMPS.1].iter().all(|&i| O::temporary(i, ClassObjectKind::Curve).is_some());
+            && [
+                SEAM_U_TEMPS.0,
+                SEAM_U_TEMPS.1,
+                SEAM_V_TEMPS.0,
+                SEAM_V_TEMPS.1,
+            ]
+            .iter()
+            .all(|&i| O::temporary(i, ClassObjectKind::Curve).is_some());
         if !names_all {
             return Err(no());
         }
-        let surface = if b.brep().face(f)?.surface.is_some() { Some(O::from_face_surface(f).ok_or_else(no)?) } else { None };
+        let surface = if b.brep().face(f)?.surface.is_some() {
+            Some(O::from_face_surface(f).ok_or_else(no)?)
+        } else {
+            None
+        };
         Ok(Self {
             k,
             b,
@@ -1993,7 +2386,13 @@ impl<O: LoopObject, B: FaceBrep> ClassGeometry<O> for BrepSeamObjects<'_, O, B> 
                 _ => return None,
             },
             // the face whose surface `surface` is (`SmSurface::GetFace`)
-            None => self.b.brep().faces().iter().find(|(_, r)| r.surface.as_ref().is_some_and(|s| std::ptr::eq(s, surface))).map(|(f, _)| f)?,
+            None => self
+                .b
+                .brep()
+                .faces()
+                .iter()
+                .find(|(_, r)| r.surface.as_ref().is_some_and(|s| std::ptr::eq(s, surface)))
+                .map(|(f, _)| f)?,
         };
         let vu = vertex::vertexuse_of_face(self.b.brep(), v, Some(f)).ok()??;
         let Some(k) = self.k else {
@@ -2067,7 +2466,12 @@ impl<O: LoopObject, B: FaceBrep> CurveOnClassifyObjects<O> for BrepSeamObjects<'
 /// # Errors
 ///
 /// Those of [`BrepSeamObjects::new`] and [`has_seam_problem`].
-pub fn has_seam_problem_in_brep<O: LoopObject>(k: &Kernel, b: &Brep, f: FaceId, opts: HasSeamProblemOptions<'_, O>) -> Result<SeamCheck<O>> {
+pub fn has_seam_problem_in_brep<O: LoopObject>(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    opts: HasSeamProblemOptions<'_, O>,
+) -> Result<SeamCheck<O>> {
     has_seam_problem_in_brep_cached(k, b, f, opts, &mut CurveOnClassifyCache::default())
 }
 
@@ -2103,7 +2507,11 @@ impl<'b, O: LoopObject> BrepSeamObjects<'b, O, &'b mut Brep> {
     /// # Errors
     ///
     /// As [`BrepSeamObjects::new`].
-    pub fn for_merge_notified(b: &'b mut Brep, f: FaceId, notify: edge::NotifyEnv<'b>) -> Result<Self> {
+    pub fn for_merge_notified(
+        b: &'b mut Brep,
+        f: FaceId,
+        notify: edge::NotifyEnv<'b>,
+    ) -> Result<Self> {
         let mut objects = Self::build(None, b, f)?;
         objects.notify = Some(notify);
         Ok(objects)
@@ -2118,7 +2526,10 @@ impl<'b, O: LoopObject> BrepSeamObjects<'b, O, &'b mut Brep> {
 impl<O: LoopObject> MergeIntervalBrep<O> for BrepSeamObjects<'_, O, &mut Brep> {
     fn merge_context(&mut self, o: O) -> Option<MergeContext<'_, O>> {
         let target = self.entity(o)?;
-        if !matches!(target, EntityRef::Vertex(_) | EntityRef::Edge(_) | EntityRef::Face(_) | EntityRef::Region(_)) {
+        if !matches!(
+            target,
+            EntityRef::Vertex(_) | EntityRef::Edge(_) | EntityRef::Face(_) | EntityRef::Region(_)
+        ) {
             return None;
         }
         let (f, face) = (self.f, self.face);
@@ -2130,10 +2541,18 @@ impl<O: LoopObject> MergeIntervalBrep<O> for BrepSeamObjects<'_, O, &mut Brep> {
                 _ => O::from_topology(e).unwrap_or(face),
             }),
             notifications: match self.notify.as_mut() {
-                Some(n) => {
-                    edge::NotifyEnv { records: &mut *n.records, attributes: &mut *n.attributes, context: n.context.as_deref_mut(), key_of: n.key_of }
-                }
-                None => edge::NotifyEnv { records: &mut self.records, attributes: &mut self.attributes, context: None, key_of: &loopuse::notify_ref },
+                Some(n) => edge::NotifyEnv {
+                    records: &mut *n.records,
+                    attributes: &mut *n.attributes,
+                    context: n.context.as_deref_mut(),
+                    key_of: n.key_of,
+                },
+                None => edge::NotifyEnv {
+                    records: &mut self.records,
+                    attributes: &mut self.attributes,
+                    context: None,
+                    key_of: &loopuse::notify_ref,
+                },
             },
             curve_ref: &merge_curve_ref,
         })
@@ -2143,7 +2562,10 @@ impl<O: LoopObject> MergeIntervalBrep<O> for BrepSeamObjects<'_, O, &mut Brep> {
 /// The identity of edge `e`'s curve of type `type_code` made by a seam merge: the
 /// edge's [`loopuse::notify_ref`] key in a kind of its own.
 fn merge_curve_ref(e: EdgeId, type_code: i64) -> ObjectRef {
-    ObjectRef { type_code, key: ObjectKey(1 + (11_u64 << 32) + u64::from(e.index())) }
+    ObjectRef {
+        type_code,
+        key: ObjectKey(1 + (11_u64 << 32) + u64::from(e.index())),
+    }
 }
 
 impl<O, B: FaceBrep> FaceBrep for BrepSeamObjects<'_, O, B> {
@@ -2165,7 +2587,12 @@ impl<O: LoopObject> CurveOnClassifyBrep<O> for BrepSeamObjects<'_, O, &mut Brep>
 /// # Errors
 ///
 /// Those of [`BrepSeamObjects::new`] and [`has_seam_problem`].
-pub fn has_seam_problem_in_brep_mut<O: LoopObject>(k: &Kernel, b: &mut Brep, f: FaceId, opts: HasSeamProblemOptions<'_, O>) -> Result<SeamCheck<O>> {
+pub fn has_seam_problem_in_brep_mut<O: LoopObject>(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    opts: HasSeamProblemOptions<'_, O>,
+) -> Result<SeamCheck<O>> {
     let mut objects = BrepSeamObjects::new(k, b, f)?;
     has_seam_problem_mut(k, f, &mut objects, opts)
 }
@@ -2255,11 +2682,18 @@ pub fn assert_test_face37(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<bool> {
     // it is sampled or walked, so the hulls are taken again after that before they are
     // read
     let use_hulls = k.memoize_curve_caches;
-    let hulls_of =
-        |b: &Brep| -> Vec<(Option<WindingHull>, bool)> { loops.iter().map(|&l| (WindingHull::of(k, b, l), lacks_uv_trim(b, l))).collect() };
-    let mut hulls: Vec<(Option<WindingHull>, bool)> = if use_hulls { hulls_of(&*b) } else { Vec::new() };
+    let hulls_of = |b: &Brep| -> Vec<(Option<WindingHull>, bool)> {
+        loops
+            .iter()
+            .map(|&l| (WindingHull::of(k, b, l), lacks_uv_trim(b, l)))
+            .collect()
+    };
+    let mut hulls: Vec<(Option<WindingHull>, bool)> =
+        if use_hulls { hulls_of(&*b) } else { Vec::new() };
     let mut stale = false;
-    let may_build = |hulls: &[(Option<WindingHull>, bool)], i: usize| hulls.get(i).is_none_or(|&(_, lacking)| lacking);
+    let may_build = |hulls: &[(Option<WindingHull>, bool)], i: usize| {
+        hulls.get(i).is_none_or(|&(_, lacking)| lacking)
+    };
 
     // for every InnerLoop
     for (ii, &inner_loop) in loops.iter().enumerate().skip(1) {
@@ -2270,7 +2704,9 @@ pub fn assert_test_face37(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<bool> {
         };
 
         let uv_tol = {
-            let surface = b.face(f)?.surface.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "AssertTestFace37: face without surface"))?;
+            let surface = b.face(f)?.surface.as_ref().ok_or_else(|| {
+                SolidError::invalid_input(OP, "AssertTestFace37: face without surface")
+            })?;
             crate::surface::surface::p1::map_to_2d(k, zone_tol_3d, sample_uv, surface)?
         };
 
@@ -2283,7 +2719,11 @@ pub fn assert_test_face37(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<bool> {
 
         // (not upstream) whether the sample is on a side of the surface's natural
         // domain, as the walk first tests it: only a sample off the sides is excluded
-        let on_domain_side = if use_hulls { on_natural_domain_side(k, b, f, sample_uv).unwrap_or(true) } else { true };
+        let on_domain_side = if use_hulls {
+            on_natural_domain_side(k, b, f, sample_uv).unwrap_or(true)
+        } else {
+            true
+        };
 
         // no InnerLoop may lie inside another InnerLoop
         for (jj, &other) in loops.iter().enumerate().skip(1) {
@@ -2294,11 +2734,15 @@ pub fn assert_test_face37(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<bool> {
                 hulls = hulls_of(&*b);
                 stale = false;
             }
-            let excluded = hulls.get(jj).and_then(|&(h, _)| h).is_some_and(|h| h.excludes(sample_uv, on_domain_side));
+            let excluded = hulls
+                .get(jj)
+                .and_then(|&(h, _)| h)
+                .is_some_and(|h| h.excludes(sample_uv, on_domain_side));
             if excluded {
                 continue;
             }
-            let inside = contains_uv_point(k, b, other, None, sample_uv, uv_tol)?.containment == PointContainment::Inside;
+            let inside = contains_uv_point(k, b, other, None, sample_uv, uv_tol)?.containment
+                == PointContainment::Inside;
             stale |= use_hulls && may_build(&hulls, jj);
             if inside {
                 return Ok(false);
@@ -2336,27 +2780,49 @@ mod tests {
         let mut b = Brep::new();
         let shell = b.add_shell().unwrap();
         let face = b.add_face(shell).unwrap();
-        b.face_mut(face).unwrap().surface = Some(Surface::from(Plane::from_normal(Point3::ZERO, Vec3::Z)));
+        b.face_mut(face).unwrap().surface =
+            Some(Surface::from(Plane::from_normal(Point3::ZERO, Vec3::Z)));
 
-        let faceuse = b.add_faceuse_record(Faceuse { face: Some(face), ..Faceuse::default() }).unwrap();
+        let faceuse = b
+            .add_faceuse_record(Faceuse {
+                face: Some(face),
+                ..Faceuse::default()
+            })
+            .unwrap();
         b.face_mut(face).unwrap().faceuse = Some(faceuse);
-        let loopuse = b.add_loopuse_record(Loopuse { faceuse: Some(faceuse), ..Loopuse::default() }).unwrap();
+        let loopuse = b
+            .add_loopuse_record(Loopuse {
+                faceuse: Some(faceuse),
+                ..Loopuse::default()
+            })
+            .unwrap();
         b.faceuse_mut(faceuse).unwrap().loopuses.push(loopuse);
         let vertex = b.add_vertex(Point3::ZERO).unwrap();
         let vertexuse = b
-            .add_vertexuse_record(Vertexuse { vertex: Some(vertex), owner: VertexuseOwner::Loopuse(Some(loopuse)), ..Vertexuse::default() })
+            .add_vertexuse_record(Vertexuse {
+                vertex: Some(vertex),
+                owner: VertexuseOwner::Loopuse(Some(loopuse)),
+                ..Vertexuse::default()
+            })
             .unwrap();
         b.loopuse_mut(loopuse).unwrap().start = LoopuseStart::Vertexuse(Some(vertexuse));
         b.vertex_mut(vertex).unwrap().vertexuses.push(vertexuse);
 
         let mut uv_data = allocate_nurb_curve(2, 2, 5).unwrap();
-        for (point, (u, v)) in uv_data.cpts_mut().iter_mut().zip([(0.1, 0.2), (0.5, 0.9), (0.9, 0.3)]) {
+        for (point, (u, v)) in
+            uv_data
+                .cpts_mut()
+                .iter_mut()
+                .zip([(0.1, 0.2), (0.5, 0.9), (0.9, 0.3)])
+        {
             point.x = u;
             point.y = v;
             point.z = f64::MAX;
             point.w = -f64::MAX;
         }
-        uv_data.knots_mut().copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        uv_data
+            .knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
         let uv_curve = Curve::from(BSplineCurve::from_nurb(uv_data, 2, false));
         let result = find_vertex_sector(
             &Kernel::default(),

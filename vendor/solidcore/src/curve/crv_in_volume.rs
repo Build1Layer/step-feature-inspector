@@ -130,7 +130,8 @@
 //!   [`CrvInVolume::generate_mults_opt_in`]).
 
 use crate::curve::curve::p2::{
-    at, evaluate_continuity, is_kind_of as curve_is_kind_of, Curve, CurveEvaluate, KnotsWithStatus, BSPLINE_CURVE_TYPE, CRV_IN_VOLUME_TYPE,
+    at, evaluate_continuity, is_kind_of as curve_is_kind_of, Curve, CurveEvaluate, KnotsWithStatus,
+    BSPLINE_CURVE_TYPE, CRV_IN_VOLUME_TYPE,
 };
 use crate::error::{ignored, Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
@@ -144,7 +145,9 @@ use crate::math::{max2, BIG_DOUBLE, BOUNDED_INFINITE_PARAM, EFF_ZERO};
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::surface::srf_in_volume::transform_axis2_placement;
 use crate::surface::surface::p2::{check_geometry_nesting, NestedGeometry, MAX_GEOMETRY_NESTING};
-use crate::surface::volume::p1::{lift_first_derivative, lift_second_derivative, lift_third_derivative};
+use crate::surface::volume::p1::{
+    lift_first_derivative, lift_second_derivative, lift_third_derivative,
+};
 use crate::surface::volume::{EvalOptions, Volume, VolumeKind};
 use crate::topology::database_io::{DatabaseReader, FileType};
 
@@ -176,7 +179,14 @@ fn volume_read_from_db(volume_type: i64, db: &mut DatabaseReader, version: u64) 
 /// The parameter intervals of the `SmCurveClassification` of `curve` over `interval`
 /// (tolerance `tol`) against the volume's discontinuity iso-planes
 /// (`Intersect3DDiscontinuities`), in order.
-fn classify_against_volume(k: &Kernel, curve: &Curve, interval: &Extent1d, tol: f64, volume: &Volume, in_param_space: bool) -> Result<Vec<Extent1d>> {
+fn classify_against_volume(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    tol: f64,
+    volume: &Volume,
+    in_param_space: bool,
+) -> Result<Vec<Extent1d>> {
     volume_discontinuity_intervals(k, curve, *interval, tol, volume, in_param_space)
 }
 
@@ -192,7 +202,12 @@ fn classify_against_volume(k: &Kernel, curve: &Curve, interval: &Extent1d, tol: 
 /// parameter-space input and uses the same mapping either way); the bend, unbend and
 /// twist overrides are [`BendVolume::make_exact_b_spline_1st_out_curve`](crate::surface::bend_volume::BendVolume::make_exact_b_spline_1st_out_curve)
 /// and its unbend and twist counterparts.
-fn make_exact_b_spline_1st_out_curve(k: &Kernel, map: &Volume, in_space: bool, curve: &Curve) -> Result<Option<Curve>> {
+fn make_exact_b_spline_1st_out_curve(
+    k: &Kernel,
+    map: &Volume,
+    in_space: bool,
+    curve: &Curve,
+) -> Result<Option<Curve>> {
     match map.kind() {
         VolumeKind::Base | VolumeKind::BSpline(_) => Ok(None),
         VolumeKind::Transform(t) => {
@@ -216,7 +231,11 @@ fn make_exact_b_spline_1st_out_curve(k: &Kernel, map: &Volume, in_space: bool, c
 
 /// `SmVolume::MakeExactBSplineOutCurveFromInSpace`: `curve` projected exactly through
 /// every compounded map, or `None` when one cannot.
-fn make_exact_b_spline_out_curve_from_in_space(k: &Kernel, volume: &Volume, in_space_curve: &Curve) -> Result<Option<Curve>> {
+fn make_exact_b_spline_out_curve_from_in_space(
+    k: &Kernel,
+    volume: &Volume,
+    in_space_curve: &Curve,
+) -> Result<Option<Curve>> {
     // init output and locals
     let mut this_map = Some(volume);
     let mut this_in_space: Option<Curve> = None;
@@ -226,7 +245,10 @@ fn make_exact_b_spline_out_curve_from_in_space(k: &Kernel, volume: &Volume, in_s
     while let Some(map) = this_map {
         depth += 1;
         if depth > MAX_GEOMETRY_NESTING {
-            return Err(SolidError::invalid_input(OP_EXACT, "volume chain deeper than MAX_GEOMETRY_NESTING"));
+            return Err(SolidError::invalid_input(
+                OP_EXACT,
+                "volume chain deeper than MAX_GEOMETRY_NESTING",
+            ));
         }
         // see if the current InSpaceCurve can project exactly to the Next OutSpace
         let input = this_in_space.as_ref().unwrap_or(in_space_curve);
@@ -244,9 +266,15 @@ fn make_exact_b_spline_out_curve_from_in_space(k: &Kernel, volume: &Volume, in_s
 
 /// `SmVolume::MakeExactBSplineOutCurveFromParamSpace`: the first map from parameter
 /// space, then every compounded map from in-space; `None` when one cannot.
-fn make_exact_b_spline_out_curve_from_param_space(k: &Kernel, volume: &Volume, param_space_curve: &Curve) -> Result<Option<Curve>> {
+fn make_exact_b_spline_out_curve_from_param_space(
+    k: &Kernel,
+    volume: &Volume,
+    param_space_curve: &Curve,
+) -> Result<Option<Curve>> {
     // for 1st volume mapping - Get 1stOutSpace project if possible
-    let Some(mut new_curve) = make_exact_b_spline_1st_out_curve(k, volume, false, param_space_curve)? else {
+    let Some(mut new_curve) =
+        make_exact_b_spline_1st_out_curve(k, volume, false, param_space_curve)?
+    else {
         // return NULL when an exact projection was not possible
         return Ok(None);
     };
@@ -257,7 +285,10 @@ fn make_exact_b_spline_out_curve_from_param_space(k: &Kernel, volume: &Volume, p
     while let Some(map) = this_map {
         depth += 1;
         if depth > MAX_GEOMETRY_NESTING {
-            return Err(SolidError::invalid_input(OP_EXACT, "volume chain deeper than MAX_GEOMETRY_NESTING"));
+            return Err(SolidError::invalid_input(
+                OP_EXACT,
+                "volume chain deeper than MAX_GEOMETRY_NESTING",
+            ));
         }
         // see if the current InSpaceCurve can project exactly to the Next OutSpace
         let Some(next) = make_exact_b_spline_1st_out_curve(k, map, true, &new_curve)? else {
@@ -347,7 +378,11 @@ impl Clone for CrvInVolume {
             (false, false) => 0,
         };
         // copy knots when appropriate
-        let (breaks, conts) = if self.need_breaks { (Vec::new(), Vec::new()) } else { (self.breaks.clone(), self.conts.clone()) };
+        let (breaks, conts) = if self.need_breaks {
+            (Vec::new(), Vec::new())
+        } else {
+            (self.breaks.clone(), self.conts.clone())
+        };
         Self {
             curve: if owns_curve {
                 // an owned curve is copied by its copy constructor
@@ -410,7 +445,13 @@ impl CrvInVolume {
     ///
     /// `InvalidInput` when `curve` or `volume` nests deeper than
     /// [`MAX_GEOMETRY_NESTING`] - 1.
-    pub fn new(curve: Curve, in_param_space: bool, volume: Volume, copy_flag: u64, owner_flag: u64) -> Result<Self> {
+    pub fn new(
+        curve: Curve,
+        in_param_space: bool,
+        volume: Volume,
+        copy_flag: u64,
+        owner_flag: u64,
+    ) -> Result<Self> {
         check_geometry_nesting(NestedGeometry::Curve(&curve), 1, OP)?;
         check_geometry_nesting(NestedGeometry::Volume(&volume), 1, OP)?;
         let mut owner_flag = owner_flag;
@@ -422,7 +463,16 @@ impl CrvInVolume {
         if copy_flag == 2 || copy_flag == 3 {
             owner_flag |= 2;
         }
-        Ok(Self { curve, in_param_space, volume, need_breaks: true, breaks: Vec::new(), conts: Vec::new(), owner_flag, owner_links: owner_flag & 3 })
+        Ok(Self {
+            curve,
+            in_param_space,
+            volume,
+            need_breaks: true,
+            breaks: Vec::new(),
+            conts: Vec::new(),
+            owner_flag,
+            owner_links: owner_flag & 3,
+        })
     }
 
     /// The copy constructor (`Copy`): copies both parts, keeps the break cache when
@@ -446,8 +496,16 @@ impl CrvInVolume {
         } else {
             0
         };
-        let (breaks, conts) = if self.need_breaks { (Vec::new(), Vec::new()) } else { (self.breaks.clone(), self.conts.clone()) };
-        let curve = if owns_curve { self.curve.clone() } else { self.curve.clone_for_evaluation()? };
+        let (breaks, conts) = if self.need_breaks {
+            (Vec::new(), Vec::new())
+        } else {
+            (self.breaks.clone(), self.conts.clone())
+        };
+        let curve = if owns_curve {
+            self.curve.clone()
+        } else {
+            self.curve.clone_for_evaluation()?
+        };
         Ok(Self {
             curve,
             in_param_space: self.in_param_space,
@@ -523,7 +581,12 @@ impl CrvInVolume {
     /// Loads the break cache, as `ReadFromDB` does: `need_breaks`, the breaks and
     /// their continuities (upstream reads the same count of each; any lengths are
     /// accepted here, [`Self::generate_mults`] checks them).
-    pub fn set_breaks_cache(&mut self, need_breaks: bool, breaks: Vec<f64>, conts: Vec<ContinuityType>) {
+    pub fn set_breaks_cache(
+        &mut self,
+        need_breaks: bool,
+        breaks: Vec<f64>,
+        conts: Vec<ContinuityType>,
+    ) {
         self.need_breaks = need_breaks;
         self.breaks = breaks;
         self.conts = conts;
@@ -609,7 +672,9 @@ impl CrvInVolume {
             return Ok(true);
         }
         // check equivalence of these objects
-        Ok(self.in_param_space == other.in_param_space && self.curve.approx_eq(k, &other.curve)? && self.volume.approx_eq(&other.volume)?)
+        Ok(self.in_param_space == other.in_param_space
+            && self.curve.approx_eq(k, &other.curve)?
+            && self.volume.approx_eq(&other.volume)?)
     }
 
     // ---- evaluation -----------------------------------------------------------------
@@ -617,7 +682,14 @@ impl CrvInVolume {
     /// The volume's partial derivatives `0..=n` at the base curve point `crv[0]`,
     /// each direction evaluated from `from_left` where the curve tangent `crv[1]`
     /// points forward along it, else from the other side.
-    fn volume_derivs(&self, k: &Kernel, crv: &[Vec3], n: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn volume_derivs(
+        &self,
+        k: &Kernel,
+        crv: &[Vec3],
+        n: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         let p = at(crv, 0);
         let t = at(crv, 1);
         let sides = [
@@ -625,7 +697,12 @@ impl CrvInVolume {
             if t.y > 0.0 { from_left } else { !from_left },
             if t.z > 0.0 { from_left } else { !from_left },
         ];
-        let opts = EvalOptions { fixes: k.fixes, from_left: sides, non_zero_tangents, ..EvalOptions::default() };
+        let opts = EvalOptions {
+            fixes: k.fixes,
+            from_left: sides,
+            non_zero_tangents,
+            ..EvalOptions::default()
+        };
         if self.in_param_space {
             // Volume Evaluate - from Param to compounded last OutSpace
             self.volume.evaluate(p, n, &opts)
@@ -644,14 +721,23 @@ impl CrvInVolume {
     ///
     /// Those of the base curve's evaluation; the volume's last failure;
     /// [`SolidError::Unported`] from the volume.
-    pub fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // The output holds `num_derivs + 1` vectors: bound the caller's order.
         crate::curve::check_eval_derivs(num_derivs, OP)?;
         // limit the number of derivatives to 3
         let mut n_eval = num_derivs.min(MAX_DERIVS);
 
         // Curve eval - get param point
-        let crv = self.curve.evaluate(k, t, n_eval, from_left, non_zero_tangents)?;
+        let crv = self
+            .curve
+            .evaluate(k, t, n_eval, from_left, non_zero_tangents)?;
 
         // Volume Evaluate / Map - with fewer derivatives while the volume can't
         let mut vol = self.volume_derivs(k, &crv, n_eval, from_left, non_zero_tangents);
@@ -678,7 +764,16 @@ impl CrvInVolume {
         put(0, at(&vol, 0));
 
         let v1 = || [ss(1, 0, 0), ss(0, 1, 0), ss(0, 0, 1)];
-        let v2 = || [ss(2, 0, 0), ss(1, 1, 0), ss(1, 0, 1), ss(0, 2, 0), ss(0, 1, 1), ss(0, 0, 2)];
+        let v2 = || {
+            [
+                ss(2, 0, 0),
+                ss(1, 1, 0),
+                ss(1, 0, 1),
+                ss(0, 2, 0),
+                ss(0, 1, 1),
+                ss(0, 0, 2),
+            ]
+        };
 
         // 1st Derivs
         if n_eval >= 1 {
@@ -687,14 +782,30 @@ impl CrvInVolume {
 
         // 2nd Derivs
         if n_eval >= 2 {
-            put(2, lift_second_derivative([at(&crv, 1), at(&crv, 2)], v1(), v2()));
+            put(
+                2,
+                lift_second_derivative([at(&crv, 1), at(&crv, 2)], v1(), v2()),
+            );
         }
 
         // 3rd Derivs
         if n_eval >= 3 {
-            let v3 =
-                [ss(3, 0, 0), ss(2, 1, 0), ss(2, 0, 1), ss(1, 2, 0), ss(1, 1, 1), ss(1, 0, 2), ss(0, 3, 0), ss(0, 2, 1), ss(0, 1, 2), ss(0, 0, 3)];
-            put(3, lift_third_derivative([at(&crv, 1), at(&crv, 2), at(&crv, 3)], v1(), v2(), v3));
+            let v3 = [
+                ss(3, 0, 0),
+                ss(2, 1, 0),
+                ss(2, 0, 1),
+                ss(1, 2, 0),
+                ss(1, 1, 1),
+                ss(1, 0, 2),
+                ss(0, 3, 0),
+                ss(0, 2, 1),
+                ss(0, 1, 2),
+                ss(0, 0, 3),
+            ];
+            put(
+                3,
+                lift_third_derivative([at(&crv, 1), at(&crv, 2), at(&crv, 3)], v1(), v2(), v3),
+            );
         }
 
         // If too many requested, fill with zeros.
@@ -735,10 +846,19 @@ impl CrvInVolume {
     fn cached_knots(&self, interval: Option<&Extent1d>, by_break: bool) -> (Vec<f64>, Vec<usize>) {
         let knots: Vec<f64> = match interval {
             None => self.breaks.clone(),
-            Some(ivl) => self.breaks.iter().copied().filter(|&b| ivl.contains_value(b, 0.0)).collect(),
+            Some(ivl) => self
+                .breaks
+                .iter()
+                .copied()
+                .filter(|&b| ivl.contains_value(b, 0.0))
+                .collect(),
         };
         // GenerateMults sizes the output only after its state check
-        let mut mults = if self.need_breaks || self.breaks.len() != self.conts.len() { Vec::new() } else { vec![0; knots.len()] };
+        let mut mults = if self.need_breaks || self.breaks.len() != self.conts.len() {
+            Vec::new()
+        } else {
+            vec![0; knots.len()]
+        };
         let _ = self.fill_mults(&knots, &mut mults, by_break);
         (knots, mults)
     }
@@ -750,8 +870,16 @@ impl CrvInVolume {
     /// knots written (upstream's `SER`).
     fn compute_breaks(&self, k: &Kernel) -> Result<(KnotsWithStatus, f64)> {
         // pick a UVWSpace tolerance
-        let volume_param_size = self.volume.natural_param_domain()?.approximate_unbounded(None, BOUNDED_INFINITE_PARAM).max_dimension();
-        let curve_param_size = self.curve.natural_interval().approximate_unbounded(0.0, BOUNDED_INFINITE_PARAM).length();
+        let volume_param_size = self
+            .volume
+            .natural_param_domain()?
+            .approximate_unbounded(None, BOUNDED_INFINITE_PARAM)
+            .max_dimension();
+        let curve_param_size = self
+            .curve
+            .natural_interval()
+            .approximate_unbounded(0.0, BOUNDED_INFINITE_PARAM)
+            .length();
         let tol_uvw = EFF_ZERO * (1.0 + max2(volume_param_size, curve_param_size));
 
         // get the Curve knots and multiplicities for the natural curve (status ignored)
@@ -761,33 +889,60 @@ impl CrvInVolume {
         let crv_degree = self.curve.degree()?;
         if crv_degree != 3 {
             for m in &mut mults {
-                *m = if crv_degree < *m + 3 { *m + 3 - crv_degree } else { 1 };
+                *m = if crv_degree < *m + 3 {
+                    *m + 3 - crv_degree
+                } else {
+                    1
+                };
             }
         }
 
         // classify the BaseCurve against the volume knot isoParameter lines
-        let classes = match classify_against_volume(k, &self.curve, &self.curve.natural_interval(), tol_uvw, &self.volume, self.in_param_space) {
+        let classes = match classify_against_volume(
+            k,
+            &self.curve,
+            &self.curve.natural_interval(),
+            tol_uvw,
+            &self.volume,
+            self.in_param_space,
+        ) {
             Ok(classes) => classes,
             Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
             Err(e) => {
                 let status = Err(e);
-                return Ok((KnotsWithStatus { knots, mults, status }, tol_uvw));
+                return Ok((
+                    KnotsWithStatus {
+                        knots,
+                        mults,
+                        status,
+                    },
+                    tol_uvw,
+                ));
             }
         };
 
         // add the classification boundaries uniquely and in order to the knots and mults
         let cnt = classes.len();
-        let short = || SolidError::invalid_input(OP_KNOTS, "no base curve knots or classification intervals");
+        let short = || {
+            SolidError::invalid_input(OP_KNOTS, "no base curve knots or classification intervals")
+        };
         let mut uvw_knot = *knots.first().ok_or_else(short)?;
         let mut jj = 0usize;
         for ii in 0..=cnt {
-            let class_bndry =
-                if ii < cnt { classes.get(ii).ok_or_else(short)?.min() } else { classes.get(ii.wrapping_sub(1)).ok_or_else(short)?.max() };
+            let class_bndry = if ii < cnt {
+                classes.get(ii).ok_or_else(short)?.min()
+            } else {
+                classes.get(ii.wrapping_sub(1)).ok_or_else(short)?.max()
+            };
 
             // check the next UVWKnots until we get one bigger or equal to class_bndry
             while class_bndry > uvw_knot + tol_uvw {
                 jj += 1;
-                uvw_knot = if jj == knots.len() { BIG_DOUBLE } else { *knots.get(jj).ok_or_else(short)? };
+                uvw_knot = if jj == knots.len() {
+                    BIG_DOUBLE
+                } else {
+                    *knots.get(jj).ok_or_else(short)?
+                };
             }
 
             // when class_bndry value is already in knots - move onto next ClassKnot
@@ -837,7 +992,12 @@ impl CrvInVolume {
 
     /// Drops the breaks (and multiplicities) outside `interval` (with `tol`) when the
     /// first or last break lies outside it.
-    fn cull(knots: &mut Vec<f64>, mults: &mut Vec<usize>, interval: Option<&Extent1d>, tol: f64) -> Result<()> {
+    fn cull(
+        knots: &mut Vec<f64>,
+        mults: &mut Vec<usize>,
+        interval: Option<&Extent1d>,
+        tol: f64,
+    ) -> Result<()> {
         let Some(ivl) = interval else {
             return Ok(());
         };
@@ -884,7 +1044,11 @@ impl CrvInVolume {
     ///
     /// [`SolidError::Unported`] from the volume and the curve classification;
     /// [`SolidError::InvalidInput`] where upstream would read outside its arrays.
-    pub fn knots_with_status(&mut self, k: &Kernel, interval: Option<&Extent1d>) -> Result<KnotsWithStatus> {
+    pub fn knots_with_status(
+        &mut self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<KnotsWithStatus> {
         // low work - Knots and Conts already cached
         if !self.need_breaks {
             let by_break = k.fixes.crv_in_volume_mults_by_break_index;
@@ -912,7 +1076,11 @@ impl CrvInVolume {
     /// # Errors
     ///
     /// As [`Self::knots_with_status`].
-    pub fn knots_with_status_ref(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<KnotsWithStatus> {
+    pub fn knots_with_status_ref(
+        &self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<KnotsWithStatus> {
         if !self.need_breaks {
             let by_break = k.fixes.crv_in_volume_mults_by_break_index;
             let (knots, mults) = self.cached_knots(interval, by_break);
@@ -930,7 +1098,11 @@ impl CrvInVolume {
     /// # Errors
     ///
     /// As [`Self::knots_with_status`], and its failing status.
-    pub fn knots(&mut self, k: &Kernel, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots(
+        &mut self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.knots_with_status(k, interval)?.into_result()
     }
 
@@ -939,7 +1111,11 @@ impl CrvInVolume {
     /// # Errors
     ///
     /// As [`Self::knots`].
-    pub fn knots_ref(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots_ref(
+        &self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.knots_with_status_ref(k, interval)?.into_result()
     }
 
@@ -984,7 +1160,9 @@ impl CrvInVolume {
 
             // check cache currency (upstream indexes continuities by `ii`; WR-33 uses `bi`)
             let cont_idx = if by_break { bi } else { ii };
-            let cont = *self.conts.get(cont_idx).ok_or_else(|| SolidError::invalid_input(OP_MULTS, "more knots matched than continuities"))?;
+            let cont = *self.conts.get(cont_idx).ok_or_else(|| {
+                SolidError::invalid_input(OP_MULTS, "more knots matched than continuities")
+            })?;
             if cont == ContinuityType::Undefined {
                 return Err(SolidError::sm_err(OP_MULTS));
             }
@@ -1073,7 +1251,12 @@ impl CrvInVolume {
     /// The continuities at `breaks`: the ends discontinuous, each interior break
     /// evaluated from both sides with `angle_tol`; and their minimum over the
     /// interior (`CInfinity` without interior breaks).
-    fn continuities_at(&self, k: &Kernel, breaks: &[f64], angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    fn continuities_at(
+        &self,
+        k: &Kernel,
+        breaks: &[f64],
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         let n = breaks.len();
         if n == 0 {
             return Err(SolidError::invalid_input(OP_CONTS, "no breaks"));
@@ -1087,7 +1270,9 @@ impl CrvInVolume {
             *c = ContinuityType::Discontinuous;
         }
         for ii in 1..n - 1 {
-            let t = *breaks.get(ii).ok_or_else(|| SolidError::invalid_input(OP_CONTS, "no breaks"))?;
+            let t = *breaks
+                .get(ii)
+                .ok_or_else(|| SolidError::invalid_input(OP_CONTS, "no breaks"))?;
             // evaluate geometric continuities
             let c = evaluate_continuity(k, self, t, true, self, t, false, angle_tol)?.continuity;
             if let Some(d) = conts.get_mut(ii) {
@@ -1108,7 +1293,11 @@ impl CrvInVolume {
     ///
     /// Those of [`Self::knots`] and of the evaluations;
     /// [`SolidError::InvalidInput`] without breaks.
-    pub fn calculate_continuities(&mut self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &mut self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         let breaks = self.knots_with_status(k, None)?.knots;
         self.continuities_at(k, &breaks, angle_tol)
     }
@@ -1118,7 +1307,11 @@ impl CrvInVolume {
     /// # Errors
     ///
     /// As [`Self::calculate_continuities`].
-    pub fn calculate_continuities_ref(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities_ref(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         let breaks = self.knots_with_status_ref(k, None)?.knots;
         self.continuities_at(k, &breaks, angle_tol)
     }
@@ -1159,7 +1352,11 @@ impl CrvInVolume {
     /// # Errors
     ///
     /// `SM_ERR` when the curve is not owned; those of the base curve's reversal.
-    pub fn reverse_parameterization(&mut self, k: &Kernel, old_interval: &Extent1d) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        k: &Kernel,
+        old_interval: &Extent1d,
+    ) -> Result<Extent1d> {
         // Don't own curve can not reverse parameterization
         if !self.owns_curve() {
             return Err(SolidError::sm_err(OP));
@@ -1174,18 +1371,30 @@ impl CrvInVolume {
     ///
     /// `SM_ERR` when the curve is not owned; those of the base curve's trim.
     pub fn trim(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode) -> Result<()> {
-        self.trim_with_zone_tol(k, trim_interval, mode, crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize))
+        self.trim_with_zone_tol(
+            k,
+            trim_interval,
+            mode,
+            crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize),
+        )
     }
 
     /// Trims the owned curve with the caller-resolved owning object's tolerance.
-    pub(crate) fn trim_with_zone_tol(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode, zone_tol_3d: f64) -> Result<()> {
+    pub(crate) fn trim_with_zone_tol(
+        &mut self,
+        k: &Kernel,
+        trim_interval: &mut Extent1d,
+        mode: TrimMode,
+        zone_tol_3d: f64,
+    ) -> Result<()> {
         // Don't own curve can not trim the curve
         if !self.owns_curve() {
             return Err(SolidError::sm_err(OP));
         }
 
         // pass the call along to the Curve
-        self.curve.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)?;
+        self.curve
+            .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)?;
 
         // clear the knots
         if !self.need_breaks {
@@ -1208,16 +1417,23 @@ impl CrvInVolume {
         self.transform_at_depth(rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         // compound the Transform onto the contained volume
-        self.volume.transform_at_depth(rotate_n_move, scale, depth + 1)
+        self.volume
+            .transform_at_depth(rotate_n_move, scale, depth + 1)
     }
 
     // ---- exact B-spline -------------------------------------------------------------
@@ -1260,8 +1476,11 @@ impl CrvInVolume {
 
         // cache flag
         let need_knots = if ascii {
-            let v =
-                db.in_stream_mut().ok_or_else(no_stream)?.extract_int().ok_or_else(|| SolidError::invalid_input(OP_READ, "cache flag not read"))?;
+            let v = db
+                .in_stream_mut()
+                .ok_or_else(no_stream)?
+                .extract_int()
+                .ok_or_else(|| SolidError::invalid_input(OP_READ, "cache flag not read"))?;
             db.go_to_next_line();
             v != 0
         } else {
@@ -1273,20 +1492,31 @@ impl CrvInVolume {
             db.go_to_next_line();
         }
         let header = db.read_type(true)?;
-        let curve_type = header.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
-        let curve_dim = header.dim.ok_or_else(|| SolidError::invalid_input(OP_READ, "curve dimension not read"))?;
+        let curve_type = header
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
+        let curve_dim = header
+            .dim
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "curve dimension not read"))?;
         let curve = Curve::read_from_db(k, curve_type, db, curve_dim, version)?;
 
         // bInParamSpace value (extracted as text in either file type; the empty
         // object's TRUE stays when the extraction is skipped)
-        let in_param_space = db.in_stream_mut().ok_or_else(no_stream)?.extract_int().is_none_or(|v| v != 0);
+        let in_param_space = db
+            .in_stream_mut()
+            .ok_or_else(no_stream)?
+            .extract_int()
+            .is_none_or(|v| v != 0);
         db.go_to_next_line();
 
         // compounding volume
         if ascii {
             db.go_to_next_line();
         }
-        let volume_type = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "volume type not read"))?;
+        let volume_type = db
+            .read_type(false)?
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "volume type not read"))?;
         let volume = volume_read_from_db(volume_type, db, version)?;
 
         // when appropriate - knots
@@ -1304,7 +1534,8 @@ impl CrvInVolume {
             } else {
                 db.read_ulong()?
             };
-            let count = usize::try_from(count).map_err(|_| SolidError::invalid_input(OP_READ, "break count too large"))?;
+            let count = usize::try_from(count)
+                .map_err(|_| SolidError::invalid_input(OP_READ, "break count too large"))?;
             db.ensure_available(count, if ascii { 1 } else { 8 }, OP_READ)?;
 
             // read every knot
@@ -1336,7 +1567,9 @@ impl CrvInVolume {
                 }
             }
             for c in codes {
-                conts.push(continuity_from_code(c).ok_or_else(|| SolidError::invalid_input(OP_READ, "unknown continuity code"))?);
+                conts.push(continuity_from_code(c).ok_or_else(|| {
+                    SolidError::invalid_input(OP_READ, "unknown continuity code")
+                })?);
             }
         }
 
@@ -1364,7 +1597,14 @@ impl CurveEvaluate for CrvInVolume {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -1393,12 +1633,20 @@ mod tests {
             p.z = 0.0;
             p.w = -f64::MAX;
         }
-        cur.knots_mut().copy_from_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]);
+        cur.knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]);
         Curve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
 
     fn civ(owner: u64) -> CrvInVolume {
-        CrvInVolume::new(base(), true, Volume::new(VolumeKind::Bend(BendVolume::new())), 0, owner).unwrap()
+        CrvInVolume::new(
+            base(),
+            true,
+            Volume::new(VolumeKind::Bend(BendVolume::new())),
+            0,
+            owner,
+        )
+        .unwrap()
     }
 
     fn cached(owner: u64) -> CrvInVolume {
@@ -1406,7 +1654,12 @@ mod tests {
         c.set_breaks_cache(
             false,
             vec![0.0, 0.25, 0.5, 1.0],
-            vec![ContinuityType::Discontinuous, ContinuityType::C1, ContinuityType::G1, ContinuityType::Discontinuous],
+            vec![
+                ContinuityType::Discontinuous,
+                ContinuityType::C1,
+                ContinuityType::G1,
+                ContinuityType::Discontinuous,
+            ],
         );
         c
     }
@@ -1416,16 +1669,33 @@ mod tests {
         // fuzz: `n = usize::MAX` overflowed the output size (capacity overflow panic)
         let c = civ(0);
         for n in [crate::curve::MAX_EVAL_DERIVS + 1, 1 << 31, usize::MAX] {
-            assert!(matches!(c.evaluate(&Kernel::default(), 0.3, n, true, false), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.evaluate(&Kernel::default(), 0.3, n, true, false),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
     #[test]
     fn construct_and_flags() {
-        let c = CrvInVolume::new(base(), false, Volume::new(VolumeKind::Bend(BendVolume::new())), 3, 0).unwrap();
+        let c = CrvInVolume::new(
+            base(),
+            false,
+            Volume::new(VolumeKind::Bend(BendVolume::new())),
+            3,
+            0,
+        )
+        .unwrap();
         assert_eq!(c.owner_flag(), 3);
         assert!(c.owns_curve() && c.owns_volume());
-        let c = CrvInVolume::new(base(), false, Volume::new(VolumeKind::Bend(BendVolume::new())), 1, 4).unwrap();
+        let c = CrvInVolume::new(
+            base(),
+            false,
+            Volume::new(VolumeKind::Bend(BendVolume::new())),
+            1,
+            4,
+        )
+        .unwrap();
         assert_eq!(c.owner_flag(), 5);
         assert!(!c.owns_curve() && !c.owns_volume());
         assert_eq!(c.copy().unwrap().owner_flag(), 0);
@@ -1438,13 +1708,18 @@ mod tests {
     #[test]
     fn generate_mults_from_cache() {
         let c = cached(3);
-        assert_eq!(c.generate_mults(&[0.0, 0.25, 0.5, 1.0]).unwrap(), vec![3, 1, 2, 3]);
+        assert_eq!(
+            c.generate_mults(&[0.0, 0.25, 0.5, 1.0]).unwrap(),
+            vec![3, 1, 2, 3]
+        );
         // a knot that is not a break gets 0; conts indexed by the knot index
         assert_eq!(c.generate_mults(&[0.1, 0.5]).unwrap(), vec![0, 1]);
         // past the last break
         assert!(c.generate_mults(&[2.0]).is_err());
         let k = &Kernel::default();
-        let (kn, m) = c.knots_ref(k, Some(&Extent1d::from_min_max(0.2, 0.6))).unwrap();
+        let (kn, m) = c
+            .knots_ref(k, Some(&Extent1d::from_min_max(0.2, 0.6)))
+            .unwrap();
         assert_eq!(kn, vec![0.25, 0.5]);
         assert_eq!(m, vec![3, 1]);
         assert_eq!(c.number_natural_knots_ref(k).unwrap(), 9);
@@ -1467,7 +1742,8 @@ mod tests {
     fn edits() {
         let k = Kernel::default();
         let mut c = cached(3);
-        c.edit_parameterization(&k, &Extent1d::from_min_max(0.0, 2.0)).unwrap();
+        c.edit_parameterization(&k, &Extent1d::from_min_max(0.0, 2.0))
+            .unwrap();
         assert_eq!(c.breaks(), &[0.0, 0.5, 1.0, 2.0]);
         let mut ivl = Extent1d::from_min_max(0.25, 1.5);
         c.trim(&k, &mut ivl, TrimMode::Notify).unwrap();
@@ -1518,8 +1794,13 @@ mod tests {
         let (all_kn, uncached_m) = c.knots(&k_def, None).unwrap();
         assert_eq!(all_kn, vec![0.0, 0.25, 0.5, 0.75, 1.0]);
         assert_eq!(uncached_m, vec![4, 1, 3, 1, 4]);
-        let expected_conts =
-            [ContinuityType::Discontinuous, ContinuityType::C1C2, ContinuityType::C0, ContinuityType::C1C2, ContinuityType::Discontinuous];
+        let expected_conts = [
+            ContinuityType::Discontinuous,
+            ContinuityType::C1C2,
+            ContinuityType::C0,
+            ContinuityType::C1C2,
+            ContinuityType::Discontinuous,
+        ];
         assert_eq!(c.conts(), expected_conts.as_slice());
 
         // Full cached query: `bi == ii`, so default and opt-in agree (`3` at ends).
@@ -1570,8 +1851,13 @@ mod tests {
 
         let mut c = civ(3);
         let breaks = vec![0.0, 0.2, 0.5, 0.8, 1.0];
-        let conts =
-            vec![ContinuityType::Discontinuous, ContinuityType::CInfinity, ContinuityType::C1, ContinuityType::G1, ContinuityType::Discontinuous];
+        let conts = vec![
+            ContinuityType::Discontinuous,
+            ContinuityType::CInfinity,
+            ContinuityType::C1,
+            ContinuityType::G1,
+            ContinuityType::Discontinuous,
+        ];
         c.set_breaks_cache(false, breaks.clone(), conts);
 
         // Full break list: all 4 multiplicity tiers (`3, 0, 1, 2, 3`) agree.
@@ -1676,7 +1962,12 @@ mod tests {
         // `Undefined` continuity at `bi = 2`: default misses it on `[0.25, 0.5]`,
         // while opt-in checks `conts[2]` and fails (`knots_ref` keeps partial mults).
         let mut undef = civ(3);
-        let u_conts = vec![ContinuityType::Discontinuous, ContinuityType::C1, ContinuityType::Undefined, ContinuityType::Discontinuous];
+        let u_conts = vec![
+            ContinuityType::Discontinuous,
+            ContinuityType::C1,
+            ContinuityType::Undefined,
+            ContinuityType::Discontinuous,
+        ];
         undef.set_breaks_cache(false, vec![0.0, 0.25, 0.5, 1.0], u_conts);
         let sub_q = [0.25, 0.5];
         let u_def = undef.generate_mults_with_kernel(&k_def, &sub_q).unwrap();

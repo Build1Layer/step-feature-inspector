@@ -74,7 +74,10 @@ use crate::kernel::Kernel;
 use crate::math::EFF_ZERO;
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
-use crate::surface::surface::p2::{self as surface_p2, check_geometry_nesting, GeometricProperties, NestedGeometry, Surface, SurfaceKind};
+use crate::surface::surface::p2::{
+    self as surface_p2, check_geometry_nesting, GeometricProperties, NestedGeometry, Surface,
+    SurfaceKind,
+};
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType, InputStream};
 use crate::topology::geometry_write::{write_curve_at, write_surface_at};
 
@@ -132,8 +135,16 @@ impl CurveBoundedSurface {
     pub(crate) fn clone_exact_bounded(&self) -> Self {
         Self {
             basis: Box::new(self.basis.clone_exact_bounded()),
-            boundaries_3d: self.boundaries_3d.iter().map(Curve::clone_exact_bounded).collect(),
-            boundaries_uv: self.boundaries_uv.iter().map(Curve::clone_exact_bounded).collect(),
+            boundaries_3d: self
+                .boundaries_3d
+                .iter()
+                .map(Curve::clone_exact_bounded)
+                .collect(),
+            boundaries_uv: self
+                .boundaries_uv
+                .iter()
+                .map(Curve::clone_exact_bounded)
+                .collect(),
             implicit_outer: self.implicit_outer,
         }
     }
@@ -147,8 +158,16 @@ impl CurveBoundedSurface {
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
         Ok(Self {
             basis: Box::new(self.basis.clone_for_evaluation_depth(depth)?),
-            boundaries_3d: self.boundaries_3d.iter().map(|c| c.clone_for_evaluation_depth(depth)).collect::<Result<_>>()?,
-            boundaries_uv: self.boundaries_uv.iter().map(|c| c.clone_for_evaluation_depth(depth)).collect::<Result<_>>()?,
+            boundaries_3d: self
+                .boundaries_3d
+                .iter()
+                .map(|c| c.clone_for_evaluation_depth(depth))
+                .collect::<Result<_>>()?,
+            boundaries_uv: self
+                .boundaries_uv
+                .iter()
+                .map(|c| c.clone_for_evaluation_depth(depth))
+                .collect::<Result<_>>()?,
             implicit_outer: self.implicit_outer,
         })
     }
@@ -160,12 +179,22 @@ impl CurveBoundedSurface {
     ///
     /// `InvalidInput` when the basis or a boundary curve nests deeper than
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING) - 1.
-    pub fn new(basis: Surface, boundaries_3d: Vec<Curve>, boundaries_uv: Vec<Curve>, implicit_outer: bool) -> Result<Self> {
+    pub fn new(
+        basis: Surface,
+        boundaries_3d: Vec<Curve>,
+        boundaries_uv: Vec<Curve>,
+        implicit_outer: bool,
+    ) -> Result<Self> {
         check_geometry_nesting(NestedGeometry::Surface(&basis), 1, OP_NEW)?;
         for c in boundaries_3d.iter().chain(&boundaries_uv) {
             check_geometry_nesting(NestedGeometry::Curve(c), 1, OP_NEW)?;
         }
-        Ok(Self { basis: Box::new(basis), boundaries_3d, boundaries_uv, implicit_outer })
+        Ok(Self {
+            basis: Box::new(basis),
+            boundaries_3d,
+            boundaries_uv,
+            implicit_outer,
+        })
     }
 
     /// The basis surface.
@@ -248,7 +277,8 @@ impl CurveBoundedSurface {
             };
 
             // check equivalence of these objects
-            rtn = (core::ptr::eq(&raw const *self.basis, &raw const *o.basis) || surface_eq(k, &self.basis, &o.basis)?)
+            rtn = (core::ptr::eq(&raw const *self.basis, &raw const *o.basis)
+                || surface_eq(k, &self.basis, &o.basis)?)
                 && self.boundaries_3d.len() == o.boundaries_3d.len()
                 && self.boundaries_uv.len() == o.boundaries_uv.len()
                 && self.implicit_outer == o.implicit_outer;
@@ -267,7 +297,8 @@ impl CurveBoundedSurface {
                     if !rtn {
                         break;
                     }
-                    let (Some(a), Some(b)) = (self.boundaries_uv.get(ii), o.boundaries_uv.get(ii)) else {
+                    let (Some(a), Some(b)) = (self.boundaries_uv.get(ii), o.boundaries_uv.get(ii))
+                    else {
                         break;
                     };
                     rtn &= core::ptr::eq(a, b) || a.approx_eq(k, b)?;
@@ -293,7 +324,13 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of the basis surface's [`Surface::evaluate_normal`].
-    pub fn evaluate_normal(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+    pub fn evaluate_normal(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<Vec3> {
         // pass the call along
         self.basis.evaluate_normal(k, uv, u_side, v_side)
     }
@@ -303,8 +340,16 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of the basis surface's [`Surface::evaluate`].
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
-        self.basis.evaluate(k, uv, highest_u_deriv, highest_v_deriv, flags)
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
+        self.basis
+            .evaluate(k, uv, highest_u_deriv, highest_v_deriv, flags)
     }
 
     /// The basis surface's derivatives at `uv` without zero-tangent adjustments
@@ -328,7 +373,12 @@ impl CurveBoundedSurface {
             uv,
             highest_u_deriv,
             highest_v_deriv,
-            EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents: false },
+            EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half,
+                non_zero_tangents: false,
+            },
         )
     }
 
@@ -338,7 +388,12 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of [`Surface::evaluate_normal_at_singularity`] of the basis surface.
-    pub fn evaluate_normal_at_singularity(&self, k: &Kernel, uv: Point2, tol_3d: f64) -> Result<Vec3> {
+    pub fn evaluate_normal_at_singularity(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        tol_3d: f64,
+    ) -> Result<Vec3> {
         self.basis().evaluate_normal_at_singularity(k, uv, tol_3d)
     }
 
@@ -351,7 +406,13 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of the basis surface's [`Surface::evaluate_geometric`].
-    pub fn evaluate_geometric(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<GeometricProperties> {
+    pub fn evaluate_geometric(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<GeometricProperties> {
         self.basis.evaluate_geometric(k, uv, u_side, v_side)
     }
 
@@ -361,9 +422,22 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of the basis surface's [`Surface::evaluate_normal_section`].
-    pub fn evaluate_normal_section(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side, direction: Vec3) -> Result<NormalSection> {
-        let section = self.basis.evaluate_normal_section(k, uv, u_side, v_side, direction)?;
-        Ok(NormalSection { tangent_plane_direction: section.tangent, curvature: section.curvature, normal: section.normal })
+    pub fn evaluate_normal_section(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+        direction: Vec3,
+    ) -> Result<NormalSection> {
+        let section = self
+            .basis
+            .evaluate_normal_section(k, uv, u_side, v_side, direction)?;
+        Ok(NormalSection {
+            tangent_plane_direction: section.tangent,
+            curvature: section.curvature,
+            normal: section.normal,
+        })
     }
 
     /// The basis surface's point at `uv` (`EvaluatePoint`).
@@ -391,7 +465,18 @@ impl CurveBoundedSurface {
         v_side: Side,
         only_upper_half: bool,
     ) -> Result<Vec<Vec<Vec3>>> {
-        self.basis.evaluate_step(k, uv, highest_u_deriv, highest_v_deriv, EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents: true })
+        self.basis.evaluate_step(
+            k,
+            uv,
+            highest_u_deriv,
+            highest_v_deriv,
+            EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half,
+                non_zero_tangents: true,
+            },
+        )
     }
 
     /// The basis surface's point at `uv` in its STEP parameterisation
@@ -451,9 +536,17 @@ impl CurveBoundedSurface {
     /// # Errors
     ///
     /// Those of [`Self::write_to_db`].
-    pub(crate) fn write_to_db_at(&self, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+    pub(crate) fn write_to_db_at(
+        &self,
+        db: &mut DatabaseWriter,
+        version: u64,
+        depth: usize,
+    ) -> Result<()> {
         if depth > surface_p2::MAX_GEOMETRY_NESTING {
-            return Err(SolidError::invalid_input(OP_WRITE, "geometry nested too deeply"));
+            return Err(SolidError::invalid_input(
+                OP_WRITE,
+                "geometry nested too deeply",
+            ));
         }
         let ascii = db.file_type() == FileType::Ascii;
         let implicit_outer = i32::from(self.implicit_outer);
@@ -507,7 +600,10 @@ fn surface_eq(k: &Kernel, a: &Surface, b: &Surface) -> Result<bool> {
 
 /// An ASCII count or flag: `0` when the extraction fails (C++11 `operator>>`).
 fn ascii_ulong(db: &mut DatabaseReader) -> u64 {
-    let v = db.in_stream_mut().and_then(InputStream::extract_ulong).unwrap_or(0);
+    let v = db
+        .in_stream_mut()
+        .and_then(InputStream::extract_ulong)
+        .unwrap_or(0);
     db.go_to_next_line();
     v
 }
@@ -515,7 +611,8 @@ fn ascii_ulong(db: &mut DatabaseReader) -> u64 {
 /// A boundary count as a length, bounded by the bytes left (each curve takes at
 /// least one).
 fn boundary_count(db: &DatabaseReader, count: u64) -> Result<usize> {
-    let n = usize::try_from(count).map_err(|_| SolidError::invalid_input(OP_READ, "boundary count too large"))?;
+    let n = usize::try_from(count)
+        .map_err(|_| SolidError::invalid_input(OP_READ, "boundary count too large"))?;
     db.ensure_available(n, 1, OP_READ)?;
     Ok(n)
 }
@@ -523,8 +620,12 @@ fn boundary_count(db: &DatabaseReader, count: u64) -> Result<usize> {
 /// A curve type header (`ReadType(type, &dim)`).
 fn read_curve_type(db: &mut DatabaseReader) -> Result<(i64, u64)> {
     let header = db.read_type(true)?;
-    let ty = header.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
-    let dim = header.dim.ok_or_else(|| SolidError::invalid_input(OP_READ, "curve dimension not read"))?;
+    let ty = header
+        .type_code
+        .ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
+    let dim = header
+        .dim
+        .ok_or_else(|| SolidError::invalid_input(OP_READ, "curve dimension not read"))?;
     Ok((ty, dim))
 }
 
@@ -532,13 +633,18 @@ fn read_curve_type(db: &mut DatabaseReader) -> Result<(i64, u64)> {
 fn read_body(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<CurveBoundedSurface> {
     // file type
     let ascii = db.file_type() == FileType::Ascii;
-    let fix = k.fixes.curve_bounded_surface_read_uv_type_and_implicit_outer;
+    let fix = k
+        .fixes
+        .curve_bounded_surface_read_uv_type_and_implicit_outer;
 
     // locals
     let (l3d_boundaries_size, luv_boundaries_size, implicit_outer) = if ascii {
         let a = ascii_ulong(db);
         let b = ascii_ulong(db);
-        let implicit_outer = db.in_stream_mut().and_then(InputStream::extract_int).unwrap_or(0);
+        let implicit_outer = db
+            .in_stream_mut()
+            .and_then(InputStream::extract_int)
+            .unwrap_or(0);
         db.go_to_next_line();
         (a, b, implicit_outer != 0)
     } else {
@@ -557,7 +663,10 @@ fn read_body(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<CurveB
     if ascii {
         db.go_to_next_line();
     }
-    let basis_type = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "basis surface type not read"))?;
+    let basis_type = db
+        .read_type(false)?
+        .type_code
+        .ok_or_else(|| SolidError::invalid_input(OP_READ, "basis surface type not read"))?;
     let basis_surface = Surface::read_from_db(k, basis_type, db, version)?;
 
     // for every 3d curve
@@ -577,7 +686,12 @@ fn read_body(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<CurveB
     }
 
     // all done (the implicit-outer flag read above is dropped unless WR-43 fix is enabled)
-    CurveBoundedSurface::new(basis_surface, s3d_curves, suv_curves, if fix { implicit_outer } else { false })
+    CurveBoundedSurface::new(
+        basis_surface,
+        s3d_curves,
+        suv_curves,
+        if fix { implicit_outer } else { false },
+    )
 }
 
 #[cfg(test)]
@@ -609,8 +723,14 @@ mod tests {
     fn cbs() -> CurveBoundedSurface {
         CurveBoundedSurface::new(
             Surface::from(patch()),
-            vec![line_curve(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0))],
-            vec![line_curve(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0))],
+            vec![line_curve(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(2.0, 0.0, 0.0),
+            )],
+            vec![line_curve(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+            )],
             true,
         )
         .unwrap()
@@ -636,17 +756,31 @@ mod tests {
         let s = Surface::from(c.clone());
         assert_eq!(s.natural_uv_domain_if_built(), b.natural_uv_domain());
         let uv = Point2::new(0.25, 0.5);
-        assert_eq!(s.evaluate_point(k, uv).unwrap(), b.evaluate_point(uv).unwrap());
+        assert_eq!(
+            s.evaluate_point(k, uv).unwrap(),
+            b.evaluate_point(uv).unwrap()
+        );
         let f = EvaluateFlags::default();
-        assert_eq!(s.evaluate(k, uv, 1, 1, f).unwrap(), b.evaluate(uv, 1, 1, f).unwrap());
+        assert_eq!(
+            s.evaluate(k, uv, 1, 1, f).unwrap(),
+            b.evaluate(uv, 1, 1, f).unwrap()
+        );
         // base-class defaults for what the class does not override
-        assert_eq!(s.degree(crate::nurbs::b_spline_surface::SurfParamType::U), surface_p2::base_degree());
+        assert_eq!(
+            s.degree(crate::nurbs::b_spline_surface::SurfParamType::U),
+            surface_p2::base_degree()
+        );
         assert!(s.copy(&Kernel::default()).is_err());
         assert_eq!(
             c.evaluate_normal(k, uv, Side::Left, Side::Left).unwrap(),
-            Surface::from(b.clone()).evaluate_normal(k, uv, Side::Left, Side::Left).unwrap()
+            Surface::from(b.clone())
+                .evaluate_normal(k, uv, Side::Left, Side::Left)
+                .unwrap()
         );
-        assert_eq!(c.evaluate_step_point(k, uv).unwrap(), b.evaluate_point(uv).unwrap());
+        assert_eq!(
+            c.evaluate_step_point(k, uv).unwrap(),
+            b.evaluate_point(uv).unwrap()
+        );
     }
 
     #[test]
@@ -671,8 +805,14 @@ mod tests {
     }
 
     fn curve_text(dim: u64) -> String {
-        let pts = if dim == 2 { "0 0\n1 0\n" } else { "0 0 0\n2 0 0\n" };
-        format!("Object Type {BSPLINE_CURVE_TYPE}\nCurve Dim {dim}\n1\n1\n0\n{dim}\n{pts}0\n0\n1\n1\n")
+        let pts = if dim == 2 {
+            "0 0\n1 0\n"
+        } else {
+            "0 0 0\n2 0 0\n"
+        };
+        format!(
+            "Object Type {BSPLINE_CURVE_TYPE}\nCurve Dim {dim}\n1\n1\n0\n{dim}\n{pts}0\n0\n1\n1\n"
+        )
     }
 
     fn reader(text: &str) -> DatabaseReader {
@@ -684,8 +824,13 @@ mod tests {
     #[test]
     fn read_ascii() {
         let k = Kernel::default();
-        let text =
-            format!("1 n3d\n1 nuv\n1 implicit\n basis\nObject Type {}\n{}{}{}", BSplineSurface::TYPE, surface_text(), curve_text(3), curve_text(2));
+        let text = format!(
+            "1 n3d\n1 nuv\n1 implicit\n basis\nObject Type {}\n{}{}{}",
+            BSplineSurface::TYPE,
+            surface_text(),
+            curve_text(3),
+            curve_text(2)
+        );
         let s = CurveBoundedSurface::read_from_db(&k, &mut reader(&text), 30).unwrap();
         assert_eq!(s.boundaries_3d().len(), 1);
         assert_eq!(s.boundaries_uv().len(), 1);
@@ -701,7 +846,12 @@ mod tests {
     #[test]
     fn read_uv_without_3d_uses_type_zero() {
         let k = Kernel::default();
-        let text = format!("0\n1\n0\n\nObject Type {}\n{}{}", BSplineSurface::TYPE, surface_text(), curve_text(2));
+        let text = format!(
+            "0\n1\n0\n\nObject Type {}\n{}{}",
+            BSplineSurface::TYPE,
+            surface_text(),
+            curve_text(2)
+        );
         let e = CurveBoundedSurface::read_from_db(&k, &mut reader(&text), 30).unwrap_err();
         assert!(!e.is_unported());
     }
@@ -709,7 +859,11 @@ mod tests {
     #[test]
     fn read_rejects_huge_counts_and_deep_nesting() {
         let k = Kernel::default();
-        let text = format!("99999999\n0\n0\n\nObject Type {}\n{}", BSplineSurface::TYPE, surface_text());
+        let text = format!(
+            "99999999\n0\n0\n\nObject Type {}\n{}",
+            BSplineSurface::TYPE,
+            surface_text()
+        );
         assert!(CurveBoundedSurface::read_from_db(&k, &mut reader(&text), 30).is_err());
 
         let deep = format!("0\n0\n0\n\nObject Type {TYPE}\n").repeat(200);
@@ -718,7 +872,8 @@ mod tests {
 
     fn kernel_with_wr43() -> Kernel {
         let mut k = Kernel::default();
-        k.fixes.curve_bounded_surface_read_uv_type_and_implicit_outer = true;
+        k.fixes
+            .curve_bounded_surface_read_uv_type_and_implicit_outer = true;
         k
     }
 
@@ -732,7 +887,11 @@ mod tests {
 
     fn quadratic_bspline_2d() -> Curve {
         let nurb = NurbCurve::new(
-            vec![CPoint::new(0.125, 0.25, NOZ, NOW), CPoint::new(0.5, 0.75, NOZ, NOW), CPoint::new(0.875, 0.25, NOZ, NOW)],
+            vec![
+                CPoint::new(0.125, 0.25, NOZ, NOW),
+                CPoint::new(0.5, 0.75, NOZ, NOW),
+                CPoint::new(0.875, 0.25, NOZ, NOW),
+            ],
             2,
             vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         )
@@ -746,7 +905,11 @@ mod tests {
         db.into_bytes()
     }
 
-    fn write_polymorphic_surface_bytes(cbs: &CurveBoundedSurface, file_type: FileType, version: u64) -> Vec<u8> {
+    fn write_polymorphic_surface_bytes(
+        cbs: &CurveBoundedSurface,
+        file_type: FileType,
+        version: u64,
+    ) -> Vec<u8> {
         let mut db = DatabaseWriter::open_for_write(file_type);
         db.write_type(cbs.type_code(), None);
         cbs.write_to_db(&mut db, version).unwrap();
@@ -765,7 +928,10 @@ mod tests {
         for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let p_got = got.evaluate_point(k, t).unwrap();
             let p_want = want.evaluate_point(k, t).unwrap();
-            assert!((p_got - p_want).length() < 1.0e-12, "t={t}: got {p_got:?}, want {p_want:?}");
+            assert!(
+                (p_got - p_want).length() < 1.0e-12,
+                "t={t}: got {p_got:?}, want {p_want:?}"
+            );
         }
     }
 
@@ -777,7 +943,13 @@ mod tests {
         let uv_bspline = quadratic_bspline_2d();
 
         for (is_line, uv_curve) in [(true, uv_line), (false, uv_bspline)] {
-            let orig = CurveBoundedSurface::new(Surface::from(patch()), Vec::new(), vec![uv_curve.clone()], true).unwrap();
+            let orig = CurveBoundedSurface::new(
+                Surface::from(patch()),
+                Vec::new(),
+                vec![uv_curve.clone()],
+                true,
+            )
+            .unwrap();
 
             for version in [30_u64, 42_u64] {
                 for file_type in [FileType::Ascii, FileType::Binary] {
@@ -786,17 +958,29 @@ mod tests {
 
                     // Pinned C++ behaviour: 0 3D curves leaves `l3d_type == 0`, so UV
                     // dispatch fails (`SM_ERR`).
-                    let err = CurveBoundedSurface::read_from_db(&k_def, &mut reader_bytes(&raw, file_type), version).unwrap_err();
+                    let err = CurveBoundedSurface::read_from_db(
+                        &k_def,
+                        &mut reader_bytes(&raw, file_type),
+                        version,
+                    )
+                    .unwrap_err();
                     assert!(!err.is_unported());
 
                     let mut poly_def_db = reader_bytes(&poly, file_type);
                     let ty_def = poly_def_db.read_type(false).unwrap().type_code.unwrap();
                     assert_eq!(ty_def, TYPE);
-                    assert!(Surface::read_from_db(&k_def, ty_def, &mut poly_def_db, version).is_err());
+                    assert!(
+                        Surface::read_from_db(&k_def, ty_def, &mut poly_def_db, version).is_err()
+                    );
 
                     // Opt-in WR-43 fix: dispatches UV curve on `luv_type` and preserves
                     // `implicit_outer == true`.
-                    let got = CurveBoundedSurface::read_from_db(&k_opt, &mut reader_bytes(&raw, file_type), version).unwrap();
+                    let got = CurveBoundedSurface::read_from_db(
+                        &k_opt,
+                        &mut reader_bytes(&raw, file_type),
+                        version,
+                    )
+                    .unwrap();
                     assert!(got.boundaries_3d().is_empty());
                     assert_eq!(got.boundaries_uv().len(), 1);
                     assert!(got.implicit_outer());
@@ -805,7 +989,10 @@ mod tests {
                     if is_line {
                         assert!(matches!(got.boundaries_uv()[0].kind(), CurveKind::Line(_)));
                     } else {
-                        assert!(matches!(got.boundaries_uv()[0].kind(), CurveKind::BSpline(_)));
+                        assert!(matches!(
+                            got.boundaries_uv()[0].kind(),
+                            CurveKind::BSpline(_)
+                        ));
                     }
                     assert_curves_match_points(&k_opt, &got.boundaries_uv()[0], &uv_curve);
 
@@ -813,7 +1000,8 @@ mod tests {
                     let mut poly_opt_db = reader_bytes(&poly, file_type);
                     let ty_opt = poly_opt_db.read_type(false).unwrap().type_code.unwrap();
                     assert_eq!(ty_opt, TYPE);
-                    let got_surface = Surface::read_from_db(&k_opt, ty_opt, &mut poly_opt_db, version).unwrap();
+                    let got_surface =
+                        Surface::read_from_db(&k_opt, ty_opt, &mut poly_opt_db, version).unwrap();
                     let SurfaceKind::CurveBounded(inner) = got_surface.kind() else {
                         panic!("expected CurveBounded");
                     };
@@ -830,11 +1018,18 @@ mod tests {
     fn wr43_mismatched_3d_and_uv_curve_types_and_implicit_false() {
         let mut fixes = UpstreamFixes::default();
         assert!(!fixes.curve_bounded_surface_read_uv_type_and_implicit_outer);
-        *fixes.flag_mut("curve_bounded_surface_read_uv_type_and_implicit_outer").unwrap() = true;
+        *fixes
+            .flag_mut("curve_bounded_surface_read_uv_type_and_implicit_outer")
+            .unwrap() = true;
         assert!(fixes.curve_bounded_surface_read_uv_type_and_implicit_outer);
         assert_eq!(
-            fixes.flags().find(|&(name, _)| { name == "curve_bounded_surface_read_uv_type_and_implicit_outer" }),
-            Some(("curve_bounded_surface_read_uv_type_and_implicit_outer", true))
+            fixes.flags().find(|&(name, _)| {
+                name == "curve_bounded_surface_read_uv_type_and_implicit_outer"
+            }),
+            Some((
+                "curve_bounded_surface_read_uv_type_and_implicit_outer",
+                true
+            ))
         );
 
         let k_def = Kernel::default();
@@ -844,18 +1039,37 @@ mod tests {
         let bspline_3d = line_curve(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
         let line_2d = analytic_line_2d(Point3::new(0.25, 0.5, 0.0), Point3::new(0.75, 0.5, 0.0));
         for implicit_outer in [true, false] {
-            let orig = CurveBoundedSurface::new(Surface::from(patch()), vec![bspline_3d.clone()], vec![line_2d.clone()], implicit_outer).unwrap();
+            let orig = CurveBoundedSurface::new(
+                Surface::from(patch()),
+                vec![bspline_3d.clone()],
+                vec![line_2d.clone()],
+                implicit_outer,
+            )
+            .unwrap();
             for file_type in [FileType::Ascii, FileType::Binary] {
                 let raw = write_cbs_bytes(&orig, file_type, 30);
                 let poly = write_polymorphic_surface_bytes(&orig, file_type, 30);
 
                 // Default reads the 2D `Line` record as `BSPLINE_CURVE_TYPE` and fails.
-                assert!(CurveBoundedSurface::read_from_db(&k_def, &mut reader_bytes(&raw, file_type), 30,).is_err());
+                assert!(CurveBoundedSurface::read_from_db(
+                    &k_def,
+                    &mut reader_bytes(&raw, file_type),
+                    30,
+                )
+                .is_err());
 
-                let got = CurveBoundedSurface::read_from_db(&k_opt, &mut reader_bytes(&raw, file_type), 30).unwrap();
+                let got = CurveBoundedSurface::read_from_db(
+                    &k_opt,
+                    &mut reader_bytes(&raw, file_type),
+                    30,
+                )
+                .unwrap();
                 assert_eq!(got.boundaries_3d().len(), 1);
                 assert_eq!(got.boundaries_uv().len(), 1);
-                assert!(matches!(got.boundaries_3d()[0].kind(), CurveKind::BSpline(_)));
+                assert!(matches!(
+                    got.boundaries_3d()[0].kind(),
+                    CurveKind::BSpline(_)
+                ));
                 assert!(matches!(got.boundaries_uv()[0].kind(), CurveKind::Line(_)));
                 assert_curves_match_points(&k_opt, &got.boundaries_3d()[0], &bspline_3d);
                 assert_curves_match_points(&k_opt, &got.boundaries_uv()[0], &line_2d);
@@ -867,7 +1081,10 @@ mod tests {
                 let SurfaceKind::CurveBounded(inner) = got_poly.kind() else {
                     panic!("expected CurveBounded");
                 };
-                assert!(matches!(inner.boundaries_uv()[0].kind(), CurveKind::Line(_)));
+                assert!(matches!(
+                    inner.boundaries_uv()[0].kind(),
+                    CurveKind::Line(_)
+                ));
                 assert_eq!(inner.implicit_outer(), implicit_outer);
             }
         }
@@ -876,28 +1093,52 @@ mod tests {
         let line_3d = analytic_line_3d(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
         let bspline_2d = quadratic_bspline_2d();
         for implicit_outer in [true, false] {
-            let orig = CurveBoundedSurface::new(Surface::from(patch()), vec![line_3d.clone()], vec![bspline_2d.clone()], implicit_outer).unwrap();
+            let orig = CurveBoundedSurface::new(
+                Surface::from(patch()),
+                vec![line_3d.clone()],
+                vec![bspline_2d.clone()],
+                implicit_outer,
+            )
+            .unwrap();
             for file_type in [FileType::Ascii, FileType::Binary] {
                 let raw = write_cbs_bytes(&orig, file_type, 30);
                 let poly = write_polymorphic_surface_bytes(&orig, file_type, 30);
 
                 // Default misreads the 2D `BSplineCurve` record as `Line::TYPE` (leaving
                 // its failed base 3D) and drops `implicit_outer` (`false`).
-                let misread = CurveBoundedSurface::read_from_db(&k_def, &mut reader_bytes(&raw, file_type), 30).unwrap();
+                let misread = CurveBoundedSurface::read_from_db(
+                    &k_def,
+                    &mut reader_bytes(&raw, file_type),
+                    30,
+                )
+                .unwrap();
                 assert_eq!(misread.boundaries_uv()[0].type_code(), Line::TYPE);
                 assert_eq!(misread.boundaries_uv()[0].dim(), 3);
                 assert!(!misread.implicit_outer());
 
-                let got = CurveBoundedSurface::read_from_db(&k_opt, &mut reader_bytes(&raw, file_type), 30).unwrap();
+                let got = CurveBoundedSurface::read_from_db(
+                    &k_opt,
+                    &mut reader_bytes(&raw, file_type),
+                    30,
+                )
+                .unwrap();
                 assert_eq!(got.boundaries_3d().len(), 1);
                 assert_eq!(got.boundaries_uv().len(), 1);
                 assert!(matches!(got.boundaries_3d()[0].kind(), CurveKind::Line(_)));
-                assert!(matches!(got.boundaries_uv()[0].kind(), CurveKind::BSpline(_)));
+                assert!(matches!(
+                    got.boundaries_uv()[0].kind(),
+                    CurveKind::BSpline(_)
+                ));
                 assert_eq!(got.boundaries_uv()[0].type_code(), BSPLINE_CURVE_TYPE);
                 assert_eq!(got.boundaries_uv()[0].dim(), 2);
                 assert_curves_match_points(&k_opt, &got.boundaries_3d()[0], &line_3d);
                 assert_curves_match_points(&k_opt, &got.boundaries_uv()[0], &bspline_2d);
-                assert!((got.boundaries_uv()[0].evaluate_point(&k_opt, 0.5).unwrap() - Point3::new(0.5, 0.5, 0.0)).length() < 1.0e-12);
+                assert!(
+                    (got.boundaries_uv()[0].evaluate_point(&k_opt, 0.5).unwrap()
+                        - Point3::new(0.5, 0.5, 0.0))
+                    .length()
+                        < 1.0e-12
+                );
                 assert_eq!(got.implicit_outer(), implicit_outer);
 
                 let mut poly_db = reader_bytes(&poly, file_type);
@@ -906,7 +1147,10 @@ mod tests {
                 let SurfaceKind::CurveBounded(inner) = got_poly.kind() else {
                     panic!("expected CurveBounded");
                 };
-                assert!(matches!(inner.boundaries_uv()[0].kind(), CurveKind::BSpline(_)));
+                assert!(matches!(
+                    inner.boundaries_uv()[0].kind(),
+                    CurveKind::BSpline(_)
+                ));
                 assert_eq!(inner.implicit_outer(), implicit_outer);
             }
         }

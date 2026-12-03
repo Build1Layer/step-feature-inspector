@@ -45,7 +45,10 @@ use crate::math::{Point3, Vec3};
 
 use std::collections::BTreeMap;
 
-use super::{push_slot, slot_mut, PolyBrep, PolyEdgeId, PolyFaceId, PolyLoop, PolyLoopId, PolyLoopOrientation, PolyShellId, PolyVertexId};
+use super::{
+    push_slot, slot_mut, PolyBrep, PolyEdgeId, PolyFaceId, PolyLoop, PolyLoopId,
+    PolyLoopOrientation, PolyShellId, PolyVertexId,
+};
 
 const OP_COPY: &str = "query::poly::copy::PolyBrep::copy";
 
@@ -186,13 +189,19 @@ impl PolyBrepData {
     /// regions, shells, faces, loops, vertices and edges in list order, linked by index.
     fn from_poly_brep(k: &Kernel, src: &mut PolyBrep) -> Result<Self> {
         const OP: &str = OP_COPY;
-        let mut d = Self { zone_tol_3d: src.tolerance(), ..Self::default() };
+        let mut d = Self {
+            zone_tol_3d: src.tolerance(),
+            ..Self::default()
+        };
 
         // for every PolyRegion
         let mut all_shells: Vec<PolyShellId> = Vec::new();
         for r in src.poly_regions() {
             let shells = src.region_poly_shells(r)?;
-            d.regions.push(RegionData { start_poly_shell: all_shells.len(), num_poly_shells: shells.len() });
+            d.regions.push(RegionData {
+                start_poly_shell: all_shells.len(),
+                num_poly_shells: shells.len(),
+            });
             all_shells.extend(shells);
         }
 
@@ -200,7 +209,10 @@ impl PolyBrepData {
         let mut all_faces: Vec<PolyFaceId> = Vec::new();
         for &s in &all_shells {
             let faces = src.shell_poly_faces(s)?;
-            d.shells.push(ShellData { start_poly_face: all_faces.len(), num_poly_faces: faces.len() });
+            d.shells.push(ShellData {
+                start_poly_face: all_faces.len(),
+                num_poly_faces: faces.len(),
+            });
             all_faces.extend(faces);
         }
 
@@ -213,7 +225,13 @@ impl PolyBrepData {
             let num_poly_loops = loops.len();
             let (normal, _) = src.face_normal(k, f, false, false)?;
             let max_deviation = src.face(f)?.max_deviation;
-            d.faces.push(FaceData { zone_tol_3d, start_poly_loop, num_poly_loops, normal, max_deviation });
+            d.faces.push(FaceData {
+                zone_tol_3d,
+                start_poly_loop,
+                num_poly_loops,
+                normal,
+                max_deviation,
+            });
             all_loops.extend(loops);
         }
 
@@ -222,7 +240,12 @@ impl PolyBrepData {
         for &l in &all_loops {
             let edges = src.loop_poly_edges(l)?;
             let outer_loop = src.lp(l)?.orientation != PolyLoopOrientation::Opposite;
-            d.loops.push(LoopData { outer_loop, closed: true, start_poly_edge: all_edges.len(), num_poly_edge: edges.len() });
+            d.loops.push(LoopData {
+                outer_loop,
+                closed: true,
+                start_poly_edge: all_edges.len(),
+                num_poly_edge: edges.len(),
+            });
             all_edges.extend(edges);
         }
 
@@ -231,7 +254,11 @@ impl PolyBrepData {
         let vertex_map = index_map(&all_vertices);
         for &v in &all_vertices {
             let x = src.vertex(v)?;
-            d.vertices.push(VertexData { zone_tol_3d: x.tolerance, point: x.point, edge_list: INVALID_KEY });
+            d.vertices.push(VertexData {
+                zone_tol_3d: x.tolerance,
+                point: x.point,
+                edge_list: INVALID_KEY,
+            });
         }
 
         // for every PolyEdge (the aux data index is never stored)
@@ -241,7 +268,12 @@ impl PolyBrepData {
                 Some(v) => get_map(&vertex_map, &v),
                 None => INVALID_KEY,
             };
-            d.edges.push(EdgeData { zone_tol_3d: x.tolerance, vertex, next_radial_e: d.edges.len(), next_edge_at_v: INVALID_KEY });
+            d.edges.push(EdgeData {
+                zone_tol_3d: x.tolerance,
+                vertex,
+                next_radial_e: d.edges.len(),
+                next_edge_at_v: INVALID_KEY,
+            });
         }
 
         // Find radial ordering of edges
@@ -290,7 +322,11 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an edge without a start vertex on the vertex
     /// list (out of bounds upstream); those of the walks and of the arena.
-    pub fn copy(&mut self, k: &Kernel, attributes: Option<PolyCopyAttributes<'_>>) -> Result<PolyBrep> {
+    pub fn copy(
+        &mut self,
+        k: &Kernel,
+        attributes: Option<PolyCopyAttributes<'_>>,
+    ) -> Result<PolyBrep> {
         // m_bOwnsContext = m_bOKBackPtrs = FALSE; list heads allocated
         let mut out = PolyBrep::new(k, 0.0);
         out.owns_context = false;
@@ -306,13 +342,21 @@ impl PolyBrep {
 
     /// `SmPolyBrep::MakeTopologyFromData(pPolyBrepData, rAllAttributes, NULL, NULL,
     /// NULL)` on a new poly B-rep.
-    fn make_topology_from_data(&mut self, k: &Kernel, d: &PolyBrepData, attributes: Option<PolyCopyAttributes<'_>>) -> Result<()> {
+    fn make_topology_from_data(
+        &mut self,
+        k: &Kernel,
+        d: &PolyBrepData,
+        attributes: Option<PolyCopyAttributes<'_>>,
+    ) -> Result<()> {
         const OP: &str = OP_COPY;
 
         // Add attributes (the B-rep's: sm_ExtractAttributes skips SM_AB_TEMP ones)
         if let Some(a) = attributes {
             for h in a.store.attributes(a.source) {
-                let temp = a.store.get(h).is_some_and(|x| x.behavior() == Behavior::Temp);
+                let temp = a
+                    .store
+                    .get(h)
+                    .is_some_and(|x| x.behavior() == Behavior::Temp);
                 if temp {
                     continue;
                 }
@@ -336,11 +380,17 @@ impl PolyBrep {
             // Create SmPolyShells
             for jj in 0..r.num_poly_shells {
                 let new_shell = self.add_shell(new_region)?;
-                let s = d.shells.get(r.start_poly_shell + jj).ok_or(SolidError::sm_err(OP))?;
+                let s = d
+                    .shells
+                    .get(r.start_poly_shell + jj)
+                    .ok_or(SolidError::sm_err(OP))?;
 
                 // Create SmPolyFaces
                 for kk in 0..s.num_poly_faces {
-                    let f = d.faces.get(s.start_poly_face + kk).ok_or(SolidError::sm_err(OP))?;
+                    let f = d
+                        .faces
+                        .get(s.start_poly_face + kk)
+                        .ok_or(SolidError::sm_err(OP))?;
                     let new_face = self.add_face(k, new_shell, f.zone_tol_3d, None)?;
                     {
                         let x = slot_mut(&mut self.face_slots, new_face.0, OP)?;
@@ -350,23 +400,38 @@ impl PolyBrep {
 
                     // Create SmPolyLoops
                     for mm in 0..f.num_poly_loops {
-                        let l = d.loops.get(f.start_poly_loop + mm).ok_or(SolidError::sm_err(OP))?;
+                        let l = d
+                            .loops
+                            .get(f.start_poly_loop + mm)
+                            .ok_or(SolidError::sm_err(OP))?;
                         let new_loop = self.start_poly_edge_loop(new_face)?;
                         {
                             let x: &mut PolyLoop = slot_mut(&mut self.loop_slots, new_loop.0, OP)?;
-                            x.orientation = if l.outer_loop { PolyLoopOrientation::Same } else { PolyLoopOrientation::Opposite };
+                            x.orientation = if l.outer_loop {
+                                PolyLoopOrientation::Same
+                            } else {
+                                PolyLoopOrientation::Opposite
+                            };
                             x.closed = l.closed;
                         }
 
                         // Create SmPolyEdges
                         for nn in 0..l.num_poly_edge {
-                            let e = d.edges.get(l.start_poly_edge + nn).ok_or(SolidError::sm_err(OP))?;
+                            let e = d
+                                .edges
+                                .get(l.start_poly_edge + nn)
+                                .ok_or(SolidError::sm_err(OP))?;
                             let edge_tol = tol::zone_tol3d(k, e.zone_tol_3d);
-                            let new_edge = PolyEdgeId(push_slot(&mut self.edge_slots, Self::blank_edge(edge_tol), OP)?);
+                            let new_edge = PolyEdgeId(push_slot(
+                                &mut self.edge_slots,
+                                Self::blank_edge(edge_tol),
+                                OP,
+                            )?);
                             // Link to vertex (sVertices[INVALID_KEY] is out of bounds upstream)
-                            let vert = *vertices
-                                .get(e.vertex)
-                                .ok_or(SolidError::InvalidInput { operation: OP, reason: "edge without a start vertex on the vertex list" })?;
+                            let vert = *vertices.get(e.vertex).ok_or(SolidError::InvalidInput {
+                                operation: OP,
+                                reason: "edge without a start vertex on the vertex list",
+                            })?;
                             {
                                 let x = slot_mut(&mut self.edge_slots, new_edge.0, OP)?;
                                 x.next_radial = new_edge;
@@ -384,7 +449,11 @@ impl PolyBrep {
         // Link up vertices to edge list elements
         for (m, v) in d.vertices.iter().enumerate() {
             let new_vertex = *vertices.get(m).ok_or(SolidError::sm_err(OP))?;
-            let head = if v.edge_list == INVALID_KEY { None } else { Some(*all_edges.get(v.edge_list).ok_or(SolidError::sm_err(OP))?) };
+            let head = if v.edge_list == INVALID_KEY {
+                None
+            } else {
+                Some(*all_edges.get(v.edge_list).ok_or(SolidError::sm_err(OP))?)
+            };
             slot_mut(&mut self.vertex_slots, new_vertex.0, OP)?.edge_list = head;
         }
 
@@ -392,12 +461,16 @@ impl PolyBrep {
         for (m2, e) in d.edges.iter().enumerate() {
             let new_edge = *all_edges.get(m2).ok_or(SolidError::sm_err(OP))?;
             if e.next_radial_e != INVALID_KEY {
-                let next = *all_edges.get(e.next_radial_e).ok_or(SolidError::sm_err(OP))?;
+                let next = *all_edges
+                    .get(e.next_radial_e)
+                    .ok_or(SolidError::sm_err(OP))?;
                 slot_mut(&mut self.edge_slots, new_edge.0, OP)?.next_radial = next;
                 slot_mut(&mut self.edge_slots, next.0, OP)?.last_radial = new_edge;
             }
             if e.next_edge_at_v != INVALID_KEY {
-                let next = *all_edges.get(e.next_edge_at_v).ok_or(SolidError::sm_err(OP))?;
+                let next = *all_edges
+                    .get(e.next_edge_at_v)
+                    .ok_or(SolidError::sm_err(OP))?;
                 slot_mut(&mut self.edge_slots, new_edge.0, OP)?.next_at_v = Some(next);
                 slot_mut(&mut self.edge_slots, next.0, OP)?.prev_at_v = Some(new_edge);
             }
@@ -415,7 +488,12 @@ impl PolyBrep {
     /// [`SolidError::InvalidInput`] for an unknown or deleted edge.
     pub fn edge_links(&self, e: PolyEdgeId) -> Result<PolyEdgeLinks> {
         let x = self.edge(e)?;
-        Ok(PolyEdgeLinks { next_radial: x.next_radial, last_radial: x.last_radial, next_at_v: x.next_at_v, prev_at_v: x.prev_at_v })
+        Ok(PolyEdgeLinks {
+            next_radial: x.next_radial,
+            last_radial: x.last_radial,
+            next_at_v: x.next_at_v,
+            prev_at_v: x.prev_at_v,
+        })
     }
 
     /// The head of vertex `v`'s ring of starting edges (`m_pPolyEdgeList`).
@@ -433,7 +511,11 @@ impl PolyBrep {
 /// # Errors
 ///
 /// Those of [`PolyBrep::copy`].
-pub fn poly_brep_copy(k: &Kernel, poly_brep: &mut PolyBrep, attributes: Option<PolyCopyAttributes<'_>>) -> Result<PolyBrep> {
+pub fn poly_brep_copy(
+    k: &Kernel,
+    poly_brep: &mut PolyBrep,
+    attributes: Option<PolyCopyAttributes<'_>>,
+) -> Result<PolyBrep> {
     poly_brep.copy(k, attributes)
 }
 
@@ -447,10 +529,15 @@ mod tests {
         let mut b = PolyBrep::new(k, 1e-5);
         let r = b.add_region().unwrap();
         let s = b.add_shell(r).unwrap();
-        let vs: Vec<_> = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]
-            .iter()
-            .map(|p| b.add_vertex(k, Vec3::new(p[0], p[1], p[2]), 1e-5).unwrap())
-            .collect();
+        let vs: Vec<_> = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+        ]
+        .iter()
+        .map(|p| b.add_vertex(k, Vec3::new(p[0], p[1], p[2]), 1e-5).unwrap())
+        .collect();
         let mut edges = Vec::new();
         for tri in [[0, 1, 2], [1, 3, 2]] {
             let f = b.add_face(k, s, 1e-5, None).unwrap();
@@ -494,7 +581,11 @@ mod tests {
         let temp = store.insert(Attribute::long(8, 4, Behavior::Temp)).unwrap();
         store.add_attribute(ObjectKey(1), keep).unwrap();
         store.add_attribute(ObjectKey(1), temp).unwrap();
-        let attrs = PolyCopyAttributes { store: &mut store, source: ObjectKey(1), copy: ObjectKey(2) };
+        let attrs = PolyCopyAttributes {
+            store: &mut store,
+            source: ObjectKey(1),
+            copy: ObjectKey(2),
+        };
         poly_brep_copy(&k, &mut b, Some(attrs)).unwrap();
         assert_eq!(store.attributes(ObjectKey(2)), vec![keep]);
     }

@@ -74,21 +74,29 @@ use crate::curve::crv_on_surf::CrvOnSurf;
 use crate::curve::curve::p2::evaluate_geometric as curve_evaluate_geometric;
 use crate::curve::curve::Curve;
 use crate::curve::line::Line;
-use crate::error::{ignore_or_pass_on, ignored, ignored_or_pass_on, passed_on, Result, SolidError, SM_ERR};
+use crate::error::{
+    ignore_or_pass_on, ignored, ignored_or_pass_on, passed_on, Result, SolidError, SM_ERR,
+};
 use crate::geom::assert_array::labels::{EDGE_TYPE, FACE_TYPE};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::geom_utility::p1::{
-    circle_coplanar_circle_intersect, line_coplanar_circle_intersect, line_point_distance, vec_lin_comb_two_vectors, CircleCircle,
+    circle_coplanar_circle_intersect, line_coplanar_circle_intersect, line_point_distance,
+    vec_lin_comb_two_vectors, CircleCircle,
 };
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::local_solve_nd::{compute_jacobian, EvalNFunctions};
 use crate::geom::matrix::Matrix;
-use crate::geom::solution_array::{ObjectKind, OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES};
+use crate::geom::solution_array::{
+    ObjectKind, OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
+};
 use crate::geom::vector2d::Vec2;
 use crate::geom::vector3d::{asin, sqrt as sm_sqrt};
 use crate::kernel::Kernel;
-use crate::math::{Point2, Point3, Vec3, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
+use crate::math::{
+    Point2, Point3, Vec3, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI,
+    UNDEF_DOUBLE,
+};
 use crate::nurbs::b_spline_surface::SurfParamType;
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
@@ -96,10 +104,13 @@ use crate::surface::plane::Plane;
 
 use super::p1::get_surface_cache;
 use super::p1::{
-    evaluate_1st_derivatives, evaluate_2nd_derivatives, evaluate_directional_derivs, evaluate_normal_section, map_to_2d_dir, zone_tol_3d,
-    CsIntersectEnfo, CsNormalizeEnfo, SsNormalizeEnfo, SsiNormalizeEnfo, SspIntersectEnfo,
+    evaluate_1st_derivatives, evaluate_2nd_derivatives, evaluate_directional_derivs,
+    evaluate_normal_section, map_to_2d_dir, zone_tol_3d, CsIntersectEnfo, CsNormalizeEnfo,
+    SsNormalizeEnfo, SsiNormalizeEnfo, SspIntersectEnfo,
 };
-use super::p2::{convert_to_parameter_delta, evaluate_geometric, LocalSurfaceType, SurfaceEval, TsectCurveType};
+use super::p2::{
+    convert_to_parameter_delta, evaluate_geometric, LocalSurfaceType, SurfaceEval, TsectCurveType,
+};
 use super::Surface;
 
 const OP_CS_INTERSECT: &str = "surface::surface::p4::CsIntersectEnfo::evaluate";
@@ -118,7 +129,9 @@ pub type FaceTest<'a> = Option<&'a mut dyn FnMut(&Kernel, Point2, f64) -> Result
 
 /// Entry `i` of an evaluation result.
 fn nth(v: &[Vec3], i: usize, op: &'static str) -> Result<Vec3> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(op, "evaluation result too short"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(op, "evaluation result too short"))
 }
 
 /// The `x` and `f` slices must hold `n` entries.
@@ -126,7 +139,10 @@ fn check_len(x: &[f64], f: &[f64], n: usize, op: &'static str) -> Result<()> {
     if x.len() == n && f.len() == n {
         Ok(())
     } else {
-        Err(SolidError::invalid_input(op, "parameter or function array has the wrong length"))
+        Err(SolidError::invalid_input(
+            op,
+            "parameter or function array has the wrong length",
+        ))
     }
 }
 
@@ -139,7 +155,12 @@ fn set_all(f: &mut [f64], values: &[f64]) {
 
 impl EvalNFunctions for CsIntersectEnfo<'_> {
     /// `Evaluate`: `x = [t u v]`; never reports an answer found.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], mut jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        mut jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         check_len(x, f, 3, OP_CS_INTERSECT)?;
         let (Some(&t), Some(&u), Some(&v)) = (x.first(), x.get(1), x.get(2)) else {
@@ -156,10 +177,14 @@ impl EvalNFunctions for CsIntersectEnfo<'_> {
 
         // Evaluate SurfacePoint
         let uv = Point2::new(u, v);
-        let (mut s, mut du, mut dv) = evaluate_1st_derivatives(k, self.surface, uv, Side::Left, Side::Left)?;
+        let (mut s, mut du, mut dv) =
+            evaluate_1st_derivatives(k, self.surface, uv, Side::Left, Side::Left)?;
 
         // Fail at singular Curve and Surface Points - zero tangent lengths
-        if du.length_squared() < EFF_ZERO_SQ || dv.length_squared() < EFF_ZERO_SQ || ct.length_squared() < EFF_ZERO_SQ {
+        if du.length_squared() < EFF_ZERO_SQ
+            || dv.length_squared() < EFF_ZERO_SQ
+            || ct.length_squared() < EFF_ZERO_SQ
+        {
             return Err(SolidError::sm_err(OP_CS_INTERSECT));
         }
 
@@ -191,7 +216,9 @@ impl EvalNFunctions for CsIntersectEnfo<'_> {
         if self.do_minimize || (self.count > iter_lim && gap.length_squared() > self.last_sum) {
             // if we are near a tangent point
             let crv2 = self.curve.evaluate(k, t, 2, true, true)?;
-            let norm = self.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
+            let norm = self
+                .surface
+                .evaluate_normal(k, uv, Side::Left, Side::Left)?;
             let c0 = nth(&crv2, 0, OP_CS_INTERSECT)?;
             let c1 = nth(&crv2, 1, OP_CS_INTERSECT)?;
             if norm.is_perpendicular_to(c1, tangent_tol_deg) {
@@ -245,7 +272,12 @@ impl EvalNFunctions for CsIntersectEnfo<'_> {
 impl EvalNFunctions for CsNormalizeEnfo<'_> {
     /// `Evaluate`: `x = [t u v]` (and `w` for the signed directed minimize); never
     /// reports an answer found.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], mut jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        mut jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         // (the fork's `SER(Unitize)`, with the opt-in fix: WR-663, tangency-labs/smlib 21dcf69)
         let pass = k.fixes.query_statuses_pass_on;
@@ -268,7 +300,10 @@ impl EvalNFunctions for CsNormalizeEnfo<'_> {
         let (s, su, sv, suu, suv, svv) = (d2.point, d2.du, d2.dv, d2.duu, d2.duv, d2.dvv);
 
         // Fail at singular curve or surface points - zero length tangents
-        if ct.length_squared() < EFF_ZERO_SQ || su.length_squared() < EFF_ZERO_SQ || sv.length_squared() < EFF_ZERO_SQ {
+        if ct.length_squared() < EFF_ZERO_SQ
+            || su.length_squared() < EFF_ZERO_SQ
+            || sv.length_squared() < EFF_ZERO_SQ
+        {
             return Err(SolidError::sm_err(OP_CS_NORMALIZE));
         }
 
@@ -282,7 +317,8 @@ impl EvalNFunctions for CsNormalizeEnfo<'_> {
             let norm = if directed {
                 nth(self.opt_vectors.unwrap_or(&[]), 0, OP_CS_NORMALIZE)?
             } else {
-                self.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?
+                self.surface
+                    .evaluate_normal(k, uv, Side::Left, Side::Left)?
             };
             if norm.dot(gap) >= 0.0 {
                 gap = (s + norm) - c;
@@ -369,18 +405,27 @@ impl EvalNFunctions for CsNormalizeEnfo<'_> {
 
 impl EvalNFunctions for SspIntersectEnfo<'_> {
     /// `Evaluate`: true when both surface points lie on the plane and coincide.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         check_len(x, f, 4, OP_SSP_INTERSECT)?;
-        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) = (x.first(), x.get(1), x.get(2), x.get(3)) else {
+        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) =
+            (x.first(), x.get(1), x.get(2), x.get(3))
+        else {
             return Err(SolidError::sm_err(OP_SSP_INTERSECT));
         };
 
         // get surface 3d points - with 1st derivatives
         let uv = Point2::new(u1, v1);
         let uv2 = Point2::new(u2, v2);
-        let (s_f, duf, dvf) = evaluate_1st_derivatives(k, self.surface, uv, Side::Left, Side::Left)?;
-        let (s_g, dug, dvg) = evaluate_1st_derivatives(k, self.other_surface, uv2, Side::Left, Side::Left)?;
+        let (s_f, duf, dvf) =
+            evaluate_1st_derivatives(k, self.surface, uv, Side::Left, Side::Left)?;
+        let (s_g, dug, dvg) =
+            evaluate_1st_derivatives(k, self.other_surface, uv2, Side::Left, Side::Left)?;
 
         // pick the plane of this evaluation
         let temp_plane;
@@ -390,10 +435,14 @@ impl EvalNFunctions for SspIntersectEnfo<'_> {
             let mut norm1 = duf.cross(dvf);
             let mut norm2 = dug.cross(dvg);
             if norm1.length_squared() < EFF_ZERO {
-                norm1 = self.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
+                norm1 = self
+                    .surface
+                    .evaluate_normal(k, uv, Side::Left, Side::Left)?;
             }
             if norm2.length_squared() < EFF_ZERO {
-                norm2 = self.other_surface.evaluate_normal(k, uv2, Side::Left, Side::Left)?;
+                norm2 = self
+                    .other_surface
+                    .evaluate_normal(k, uv2, Side::Left, Side::Left)?;
             }
             let plane_norm = norm1.cross(norm2);
             if plane_norm.length_squared() < EFF_ZERO_SQ {
@@ -402,14 +451,27 @@ impl EvalNFunctions for SspIntersectEnfo<'_> {
             temp_plane = Plane::from_normal(through, plane_norm.unitize_or_z());
             &temp_plane
         } else {
-            self.plane.ok_or_else(|| SolidError::null_pointer(OP_SSP_INTERSECT))?
+            self.plane
+                .ok_or_else(|| SolidError::null_pointer(OP_SSP_INTERSECT))?
         };
 
         // evaluate Plane derivatives
         let pe = plane.evaluate(Point2::new(0.0, 0.0), 1, 1, true)?;
-        let h = nth(pe.first().map_or(&[][..], Vec::as_slice), 0, OP_SSP_INTERSECT)?;
-        let duh = nth(pe.get(1).map_or(&[][..], Vec::as_slice), 0, OP_SSP_INTERSECT)?;
-        let dvh = nth(pe.first().map_or(&[][..], Vec::as_slice), 1, OP_SSP_INTERSECT)?;
+        let h = nth(
+            pe.first().map_or(&[][..], Vec::as_slice),
+            0,
+            OP_SSP_INTERSECT,
+        )?;
+        let duh = nth(
+            pe.get(1).map_or(&[][..], Vec::as_slice),
+            0,
+            OP_SSP_INTERSECT,
+        )?;
+        let dvh = nth(
+            pe.first().map_or(&[][..], Vec::as_slice),
+            1,
+            OP_SSP_INTERSECT,
+        )?;
 
         // Utilize plane equation aX + bY + cZ + d = 0 in solver
         let abc = duh.cross(dvh).unitize()?;
@@ -472,10 +534,17 @@ impl EvalNFunctions for SspIntersectEnfo<'_> {
 impl EvalNFunctions for SsiNormalizeEnfo<'_> {
     /// `Evaluate`: never reports an answer found; the Jacobian is the finite
     /// difference one (upstream replaces its analytic one).
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         check_len(x, f, 4, OP_SSI_NORMALIZE)?;
-        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) = (x.first(), x.get(1), x.get(2), x.get(3)) else {
+        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) =
+            (x.first(), x.get(1), x.get(2), x.get(3))
+        else {
             return Err(SolidError::sm_err(OP_SSI_NORMALIZE));
         };
 
@@ -505,9 +574,17 @@ impl EvalNFunctions for SsiNormalizeEnfo<'_> {
         let tol = EFF_ZERO * 1000.0 * (1.0 + srf_point.max_dimension());
         if gap.length_squared() < tol {
             // translate one surface point by its normal and solve a little better
-            let norm = self.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
-            let norm2 = self.other_surface.evaluate_normal(k, uv2, Side::Left, Side::Left)?;
-            let ave_norm = if norm.dot(norm2) < 0.0 { (norm - norm2) / 2.0 } else { (norm + norm2) / 2.0 };
+            let norm = self
+                .surface
+                .evaluate_normal(k, uv, Side::Left, Side::Left)?;
+            let norm2 = self
+                .other_surface
+                .evaluate_normal(k, uv2, Side::Left, Side::Left)?;
+            let ave_norm = if norm.dot(norm2) < 0.0 {
+                (norm - norm2) / 2.0
+            } else {
+                (norm + norm2) / 2.0
+            };
             // project AveNorm to Plane
             let move_in_plane = plane_norm.cross(ave_norm).cross(plane_norm);
             if norm.dot(gap) > 0.0 {
@@ -526,7 +603,9 @@ impl EvalNFunctions for SsiNormalizeEnfo<'_> {
         // unitize surf1 Normal
         let mut nu = n;
         if nu.length_squared() < EFF_ZERO_SQ {
-            nu = self.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
+            nu = self
+                .surface
+                .evaluate_normal(k, uv, Side::Left, Side::Left)?;
             if nu.length_squared() < EFF_ZERO_SQ {
                 return Err(SolidError::sm_err(OP_SSI_NORMALIZE));
             }
@@ -536,7 +615,9 @@ impl EvalNFunctions for SsiNormalizeEnfo<'_> {
         // unitize surf2 Normal (upstream evaluates it on the first surface)
         let mut n2u = n2;
         if n2u.length_squared() < EFF_ZERO_SQ {
-            n2u = self.surface.evaluate_normal(k, uv2, Side::Left, Side::Left)?;
+            n2u = self
+                .surface
+                .evaluate_normal(k, uv2, Side::Left, Side::Left)?;
             if n2u.length_squared() < EFF_ZERO_SQ {
                 return Err(SolidError::sm_err(OP_SSI_NORMALIZE));
             }
@@ -548,14 +629,27 @@ impl EvalNFunctions for SsiNormalizeEnfo<'_> {
         let v_2 = n2u.cross(plane_norm);
 
         // Compute function values
-        set_all(f, &[v_1.dot(gap), v_2.dot(gap), srf_point.dot(plane_norm) + self.plane_d, srf_point2.dot(plane_norm) + self.plane_d]);
+        set_all(
+            f,
+            &[
+                v_1.dot(gap),
+                v_2.dot(gap),
+                srf_point.dot(plane_norm) + self.plane_d,
+                srf_point2.dot(plane_norm) + self.plane_d,
+            ],
+        );
 
         if let Some(jac) = jacobian {
             // The analytic Jacobian upstream builds is overwritten by the finite
             // difference one over the natural domains of both surfaces.
             let dom = self.surface.natural_uv_domain_with_nurb(k)?;
             let dom2 = self.other_surface.natural_uv_domain_with_nurb(k)?;
-            let domains = [dom.u_interval(), dom.v_interval(), dom2.u_interval(), dom2.v_interval()];
+            let domains = [
+                dom.u_interval(),
+                dom.v_interval(),
+                dom2.u_interval(),
+                dom2.v_interval(),
+            ];
             let mut tmp_x = x.to_vec();
             let f_now = f.to_vec();
             compute_jacobian(self, &mut tmp_x, &f_now, jac, Some(&domains))?;
@@ -567,14 +661,21 @@ impl EvalNFunctions for SsiNormalizeEnfo<'_> {
 
 impl EvalNFunctions for SsNormalizeEnfo<'_> {
     /// `Evaluate`: never reports an answer found.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], mut jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        mut jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         // (the fork's `SER(Unitize)`, with the opt-in fix: WR-663, tangency-labs/smlib 21dcf69)
         let pass = k.fixes.query_statuses_pass_on;
         let directed = self.solver_operation == SolverOperation::Signed3dDirectedMinimize;
         let count = if directed { 5 } else { 4 };
         check_len(x, f, count, OP_SS_NORMALIZE)?;
-        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) = (x.first(), x.get(1), x.get(2), x.get(3)) else {
+        let (Some(&u1), Some(&v1), Some(&u2), Some(&v2)) =
+            (x.first(), x.get(1), x.get(2), x.get(3))
+        else {
             return Err(SolidError::sm_err(OP_SS_NORMALIZE));
         };
 
@@ -603,9 +704,14 @@ impl EvalNFunctions for SsNormalizeEnfo<'_> {
             let norm = if directed {
                 nth(self.opt_vectors.unwrap_or(&[]), 0, OP_SS_NORMALIZE)?
             } else {
-                self.surface.evaluate_normal(k, uv1, Side::Left, Side::Left)?
+                self.surface
+                    .evaluate_normal(k, uv1, Side::Left, Side::Left)?
             };
-            gap = if norm.dot(gap) > 0.0 { p2 - (p1 - norm) } else { p2 - (p1 + norm) };
+            gap = if norm.dot(gap) > 0.0 {
+                p2 - (p1 - norm)
+            } else {
+                p2 - (p1 + norm)
+            };
         }
 
         // Unitize S1u and S1v and get their derivatives.
@@ -666,7 +772,10 @@ impl EvalNFunctions for SsNormalizeEnfo<'_> {
             // Compute function values
             let w = x.get(4).copied().unwrap_or(0.0);
             let vec: Vec3 = (p1 - p2) - w * dir;
-            set_all(f, &[s1u_unit.dot(n2), s1v_unit.dot(n2), vec.x, vec.y, vec.z]);
+            set_all(
+                f,
+                &[s1u_unit.dot(n2), s1v_unit.dot(n2), vec.x, vec.y, vec.z],
+            );
         } else {
             // Unitize S2u and S2v and get their derivatives.
             let s2u_unit = unitize_or_pass_on(s2u, pass)?;
@@ -699,7 +808,15 @@ impl EvalNFunctions for SsNormalizeEnfo<'_> {
             }
 
             // Compute function values
-            set_all(f, &[s1u_unit.dot(gap), s1v_unit.dot(gap), s2u_unit.dot(gap), s2v_unit.dot(gap)]);
+            set_all(
+                f,
+                &[
+                    s1u_unit.dot(gap),
+                    s1v_unit.dot(gap),
+                    s2u_unit.dot(gap),
+                    s2v_unit.dot(gap),
+                ],
+            );
         }
 
         Ok(false)
@@ -895,12 +1012,24 @@ pub fn is_point_on_normal(
     let clamped = uv_domain.map_or(uv_to_test, |d| d.clamp_point(uv_to_test));
 
     // evaluate surface point
-    let mut eval = ignored(evaluate_1st_derivatives(k, surface, clamped, Side::Left, Side::Left))?;
+    let mut eval = ignored(evaluate_1st_derivatives(
+        k,
+        surface,
+        clamped,
+        Side::Left,
+        Side::Left,
+    ))?;
     let (_, du, dv) = eval.unwrap_or((Vec3::UNDEF, Vec3::UNDEF, Vec3::UNDEF));
     out.from_left_u = first_deriv.is_none_or(|d| du.dot(d) >= 0.0);
     out.from_left_v = first_deriv.is_none_or(|d| dv.dot(d) >= 0.0);
     if !out.from_left_u || !out.from_left_v {
-        eval = ignored(evaluate_1st_derivatives(k, surface, clamped, side(out.from_left_u), side(out.from_left_v)))?;
+        eval = ignored(evaluate_1st_derivatives(
+            k,
+            surface,
+            clamped,
+            side(out.from_left_u),
+            side(out.from_left_v),
+        ))?;
     }
     let Some((surf_pnt, du, dv)) = eval else {
         out.reason = NormalTestReason::BadSurfacePoint; // most likely reason
@@ -910,7 +1039,13 @@ pub fn is_point_on_normal(
     // try quick surfNorm calc, if not call full SurfNorm evaluator
     let mut norm = du.cross(dv);
     if norm.length_squared() < EFF_ZERO_SQ {
-        let Some(n) = ignored(surface.evaluate_normal(k, clamped, side(out.from_left_u), side(out.from_left_v)))? else {
+        let Some(n) = ignored(surface.evaluate_normal(
+            k,
+            clamped,
+            side(out.from_left_u),
+            side(out.from_left_v),
+        ))?
+        else {
             out.reason = NormalTestReason::BadSurfacePoint;
             return Ok(out);
         };
@@ -954,7 +1089,15 @@ pub fn is_point_on_normal(
                 let outward = -bi_norm;
                 // (passed on with the opt-in fix, WR-663, tangency-labs/smlib 21dcf69)
                 let srf_pd = ignored_or_pass_on(
-                    evaluate_directional_derivs(k, surface, uv_to_test, outward, 1, Side::Left, Side::Left),
+                    evaluate_directional_derivs(
+                        k,
+                        surface,
+                        uv_to_test,
+                        outward,
+                        1,
+                        Side::Left,
+                        Side::Left,
+                    ),
                     k.fixes.query_statuses_pass_on,
                 )?;
                 if let Some(pd) = srf_pd {
@@ -984,7 +1127,13 @@ pub fn is_point_on_normal(
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the surface evaluations.
-pub fn pass_sp_convergence_test(k: &Kernel, surface: &Surface, uv: Point2, solved_point: Point3, tol_3d: f64) -> Result<bool> {
+pub fn pass_sp_convergence_test(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    solved_point: Point3,
+    tol_3d: f64,
+) -> Result<bool> {
     // test crSolvedPoint/SurfaceNormal(crUV) dist against d3dTol
     let r = is_point_on_normal(k, surface, None, uv, solved_point, None, tol_3d)?;
     Ok(r.good_point)
@@ -1011,7 +1160,12 @@ impl Surface {
     ///
     /// Those of [`Surface::is_closed`], the surface's [`Surface::copy`] and the curve
     /// construction, including its documented geometry-nesting bound.
-    pub fn create_seam_curve(&self, kernel: &Kernel, param: SurfParamType, known_closed: bool) -> Result<Option<CrvOnSurf>> {
+    pub fn create_seam_curve(
+        &self,
+        kernel: &Kernel,
+        param: SurfParamType,
+        known_closed: bool,
+    ) -> Result<Option<CrvOnSurf>> {
         // locals
         let uv_domain = self.natural_uv_domain_with_nurb(kernel)?;
         let uv_min = uv_domain.min();
@@ -1024,13 +1178,25 @@ impl Surface {
         }
         let (start, end) = if param == SurfParamType::U {
             // Build SeamConstU curve
-            (Point3::new(uv_min.x, uv_min.y, 0.0), Point3::new(uv_min.x, uv_max.y, 0.0))
+            (
+                Point3::new(uv_min.x, uv_min.y, 0.0),
+                Point3::new(uv_min.x, uv_max.y, 0.0),
+            )
         } else {
             // Build SeamConstV curve
-            (Point3::new(uv_min.x, uv_min.y, 0.0), Point3::new(uv_max.x, uv_min.y, 0.0))
+            (
+                Point3::new(uv_min.x, uv_min.y, 0.0),
+                Point3::new(uv_max.x, uv_min.y, 0.0),
+            )
         };
         let line = Line::from_points(start, end, 2); // Line Ivl:[0, 1]
-        let seam = CrvOnSurf::new(kernel, Curve::from(line), self.clone_for_evaluation()?, Some(uv_domain), 2)?;
+        let seam = CrvOnSurf::new(
+            kernel,
+            Curve::from(line),
+            self.clone_for_evaluation()?,
+            Some(uv_domain),
+            2,
+        )?;
         Ok(Some(seam))
     }
 
@@ -1044,17 +1210,27 @@ impl Surface {
     /// farther apart than `SM_EFF_ZERO_PARAM`; `SM_ERR` when either is outside the
     /// natural UV domain (by more than `SM_EFF_ZERO`); those of the domain, the
     /// surface copy and the curve construction.
-    pub fn create_line_on_surf(&self, kernel: &Kernel, start_uv: Point2, end_uv: Point2) -> Result<CrvOnSurf> {
+    pub fn create_line_on_surf(
+        &self,
+        kernel: &Kernel,
+        start_uv: Point2,
+        end_uv: Point2,
+    ) -> Result<CrvOnSurf> {
         // locals
         let uv_domain = self.natural_uv_domain_with_nurb(kernel)?;
 
         // check state - Degenerate Line
         if (end_uv - start_uv).length() <= EFF_ZERO_PARAM {
-            return Err(SolidError::invalid_input(OP_LINE_ON_SURF, "start and end UV points are too close together"));
+            return Err(SolidError::invalid_input(
+                OP_LINE_ON_SURF,
+                "start and end UV points are too close together",
+            ));
         }
 
         // check state - input UVPoints not in sUVDomain
-        if !(uv_domain.contains_point(start_uv, EFF_ZERO) && uv_domain.contains_point(end_uv, EFF_ZERO)) {
+        if !(uv_domain.contains_point(start_uv, EFF_ZERO)
+            && uv_domain.contains_point(end_uv, EFF_ZERO))
+        {
             return Err(SolidError::sm_err(OP_LINE_ON_SURF));
         }
 
@@ -1062,7 +1238,13 @@ impl Surface {
         let start = Point3::new(start_uv.x, start_uv.y, 0.0);
         let end = Point3::new(end_uv.x, end_uv.y, 0.0);
         let line = Line::from_points(start, end, 2);
-        CrvOnSurf::new(kernel, Curve::from(line), self.clone_for_evaluation()?, Some(uv_domain), 1)
+        CrvOnSurf::new(
+            kernel,
+            Curve::from(line),
+            self.clone_for_evaluation()?,
+            Some(uv_domain),
+            1,
+        )
     }
 
     /// Whether `uv` is on a seam of the surface (`IsOnSeam`): on a domain boundary
@@ -1079,11 +1261,19 @@ impl Surface {
         let domain = self.natural_uv_domain_with_nurb(k)?;
 
         // init output
-        let mut info = SeamInfo { on_seam: false, seam_dir: SurfParamType::Neither, cross_seam_uvs: Vec::new() };
+        let mut info = SeamInfo {
+            on_seam: false,
+            seam_dir: SurfParamType::Neither,
+            cross_seam_uvs: Vec::new(),
+        };
 
         // when point is not on boundary
-        let (on_boundary, point_param, other_u, other_v) = self.is_on_boundary(k, &domain, uv, opt_tol_3d)?;
-        let (other_u, other_v) = (other_u.unwrap_or(UNDEF_DOUBLE), other_v.unwrap_or(UNDEF_DOUBLE));
+        let (on_boundary, point_param, other_u, other_v) =
+            self.is_on_boundary(k, &domain, uv, opt_tol_3d)?;
+        let (other_u, other_v) = (
+            other_u.unwrap_or(UNDEF_DOUBLE),
+            other_v.unwrap_or(UNDEF_DOUBLE),
+        );
         if !on_boundary {
             // point can't be on a seam
             return Ok(info);
@@ -1102,12 +1292,20 @@ impl Surface {
         let mut closed_u = false;
         let mut closed_v = false;
         if point_param == SurfParamType::Both {
-            closed_u = self.is_closed(k, &domain, SurfParamType::U, Some(tol_2d_u), false)?.0;
-            closed_v = self.is_closed(k, &domain, SurfParamType::V, Some(tol_2d_v), false)?.0;
+            closed_u = self
+                .is_closed(k, &domain, SurfParamType::U, Some(tol_2d_u), false)?
+                .0;
+            closed_v = self
+                .is_closed(k, &domain, SurfParamType::V, Some(tol_2d_v), false)?
+                .0;
         } else if point_param == SurfParamType::U {
-            closed_u = self.is_closed(k, &domain, SurfParamType::U, Some(tol_2d_u), false)?.0;
+            closed_u = self
+                .is_closed(k, &domain, SurfParamType::U, Some(tol_2d_u), false)?
+                .0;
         } else {
-            closed_v = self.is_closed(k, &domain, SurfParamType::V, Some(tol_2d_v), false)?.0;
+            closed_v = self
+                .is_closed(k, &domain, SurfParamType::V, Some(tol_2d_v), false)?
+                .0;
         }
 
         // optional output
@@ -1166,7 +1364,17 @@ impl Surface {
         requested: SolutionRequested,
     ) -> Result<SolutionArray<O>> {
         let mut solutions = SolutionArray::new();
-        self.global_point_solve_into(k, surface, uv_domain, op, test_point, src_zone_tol_3d, opt_target_distance, requested, &mut solutions)?;
+        self.global_point_solve_into(
+            k,
+            surface,
+            uv_domain,
+            op,
+            test_point,
+            src_zone_tol_3d,
+            opt_target_distance,
+            requested,
+            &mut solutions,
+        )?;
         Ok(solutions)
     }
 
@@ -1424,7 +1632,16 @@ impl Surface {
         // SmSurfOfRevolution cases when appropriate
         if op == SolverOperation::Intersect || op == SolverOperation::Minimize {
             // upstream ignores a failing status and tries the solvers
-            let fast = ignored(self.drop_point_fast::<O>(k, uv_domain, op, test_point, None, src_zone_tol_3d, opt_target_distance, requested))?;
+            let fast = ignored(self.drop_point_fast::<O>(
+                k,
+                uv_domain,
+                op,
+                test_point,
+                None,
+                src_zone_tol_3d,
+                opt_target_distance,
+                requested,
+            ))?;
 
             // when dropPointFast works
             if let Some(fast) = fast.filter(|s| !s.is_empty()) {
@@ -1435,7 +1652,10 @@ impl Surface {
                 let mut i = 0;
                 while i < solutions.len() {
                     let uv = solutions.get(i).map_or(Point2::UNDEF, |s| {
-                        Point2::new(s.start.parameters.first().copied().unwrap_or(0.0), s.start.parameters.get(1).copied().unwrap_or(0.0))
+                        Point2::new(
+                            s.start.parameters.first().copied().unwrap_or(0.0),
+                            s.start.parameters.get(1).copied().unwrap_or(0.0),
+                        )
                     });
                     if self.is_in_domain(k, uv_domain, uv, Some(src_zone_tol_3d))? {
                         i += 1;
@@ -1472,20 +1692,34 @@ impl Surface {
                             built = context.surface_cache_state(k, self, surface)?;
                             &built
                         };
-                        if cache.is_trimmed() && cache.point_test_enabled && !cache.face_was_modified {
-                            let face = cache.face()?.ok_or(SolidError::null_pointer("surface::surface::p4::global_point_solve"))?;
-                            let queries = context
-                                .face_queries()
-                                .ok_or_else(|| SolidError::unported("prepared face classifier for fast drop", "query.face_p2"))?;
+                        if cache.is_trimmed()
+                            && cache.point_test_enabled
+                            && !cache.face_was_modified
+                        {
+                            let face = cache.face()?.ok_or(SolidError::null_pointer(
+                                "surface::surface::p4::global_point_solve",
+                            ))?;
+                            let queries = context.face_queries().ok_or_else(|| {
+                                SolidError::unported(
+                                    "prepared face classifier for fast drop",
+                                    "query.face_p2",
+                                )
+                            })?;
                             let mut i = 0;
                             while i < solutions.len() {
                                 let point = solutions.get_at(i)?;
                                 let uv = Point2::new(point.start.param(0)?, point.start.param(1)?);
                                 // Here upstream removes a candidate on classification
                                 // failure (unlike sm_IsPointValid's keep-on-error).
-                                let good =
-                                    super::p1::ignore_native_classification(queries.face_point_classify_fast_drop(k, face, uv, src_zone_tol_3d))?
-                                        .is_some_and(|(class, _)| matches!(class, 102..=104));
+                                let good = super::p1::ignore_native_classification(
+                                    queries.face_point_classify_fast_drop(
+                                        k,
+                                        face,
+                                        uv,
+                                        src_zone_tol_3d,
+                                    ),
+                                )?
+                                .is_some_and(|(class, _)| matches!(class, 102..=104));
                                 if good {
                                     i += 1;
                                 } else {
@@ -1501,10 +1735,16 @@ impl Surface {
                         // an SmTrimSrfCache (SM_CAST_PTR gives NULL): no test, as
                         // upstream.
                         let cache = get_surface_cache(k, self, None::<NoObject>)?;
-                        if cache.is_trimmed() && cache.point_test_enabled && !cache.face_was_modified {
+                        if cache.is_trimmed()
+                            && cache.point_test_enabled
+                            && !cache.face_was_modified
+                        {
                             // SmFace::PointClassify of a bare face-owned surface: the
                             // classifier is the context's FaceQueries
-                            return Err(SolidError::unported("SmFace::PointClassify", "query.face_p2"));
+                            return Err(SolidError::unported(
+                                "SmFace::PointClassify",
+                                "query.face_p2",
+                            ));
                         }
                     }
                 }
@@ -1518,7 +1758,8 @@ impl Surface {
         // arrive here when DropPointFast wasn't appropriate or didn't work.
         // m_bUseNewPointSolvers is always TRUE; the new solvers are not used for
         // MAXIMIZE, but always for DIRECTED.
-        let use_new = (op != SolverOperation::Maximize) || op == SolverOperation::Signed3dDirectedMaximize;
+        let use_new =
+            (op != SolverOperation::Maximize) || op == SolverOperation::Signed3dDirectedMaximize;
         *solutions = if use_new {
             // upstream's seam solutions name this surface, whose natural UV domain
             // IsEqual (AddSortedSolution) reads: solve naming a stand-in for it, and
@@ -1638,7 +1879,9 @@ pub fn classify_curve_surface_xsect_point(
     current_uv: Point2,
     current_t: f64,
 ) -> Result<XsectClassification> {
-    classify_curve_surface_xsect_point_with(k, surface, uv_domain, curve, interval, current_uv, current_t, None)
+    classify_curve_surface_xsect_point_with(
+        k, surface, uv_domain, curve, interval, current_uv, current_t, None,
+    )
 }
 
 /// [`classify_curve_surface_xsect_point`] by a caller that resolves the tolerance of
@@ -1662,8 +1905,12 @@ pub fn classify_curve_surface_xsect_point_with(
 ) -> Result<XsectClassification> {
     // (the fork's `SER`s, with the opt-in fix: WR-663, tangency-labs/smlib 21dcf69)
     let pass = k.fixes.query_statuses_pass_on;
-    let mut out =
-        XsectClassification { found_guess: false, new_uv_guess: Point2::UNDEF, new_t_guess: UNDEF_DOUBLE, point_type: TsectCurveType::Crossing };
+    let mut out = XsectClassification {
+        found_guess: false,
+        new_uv_guess: Point2::UNDEF,
+        new_t_guess: UNDEF_DOUBLE,
+        point_type: TsectCurveType::Crossing,
+    };
 
     // Get SurfacePoint Evaluation and SurfaceNormal: matrix of evaluation values
     // organized [D Du Duu] [Dv Duv 0] [Dvv 0 0]
@@ -1678,7 +1925,10 @@ pub fn classify_curve_surface_xsect_point_with(
     for (i, row) in pvv.iter_mut().enumerate() {
         for (j, slot) in row.iter_mut().enumerate() {
             if i + j <= 2 {
-                *slot = m.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| SolidError::invalid_input(OP_CLASSIFY, "short evaluation"))?;
+                *slot =
+                    m.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| {
+                        SolidError::invalid_input(OP_CLASSIFY, "short evaluation")
+                    })?;
             }
         }
     }
@@ -1716,11 +1966,23 @@ pub fn classify_curve_surface_xsect_point_with(
     // Evaluate Surface Position and NormalSection in direction of CurveTangent.  This
     // should give us two circles or a line and a circle to intersect.
     let surface_point = surface.evaluate_point(k, current_uv)?;
-    let (surface_section_tangent, surface_section_curvature) = evaluate_normal_section(&mut pvv, curve_tan)?;
+    let (surface_section_tangent, surface_section_curvature) =
+        evaluate_normal_section(&mut pvv, curve_tan)?;
     let props = evaluate_geometric(&mut pvv)?;
-    let (gaussian, normal_curv, k1, k2) = (props.gaussian_curvature, props.normal_curvature, props.principle_curvature1, props.principle_curvature2);
-    let (pk_vec1, pk_vec2) = (props.principle_curvature_vector1, props.principle_curvature_vector2);
-    let surface_type = if normal_curv.abs() < EFF_ZERO_SQRT && k1.abs() < EFF_ZERO_SQRT && k2.abs() < EFF_ZERO_SQRT {
+    let (gaussian, normal_curv, k1, k2) = (
+        props.gaussian_curvature,
+        props.normal_curvature,
+        props.principle_curvature1,
+        props.principle_curvature2,
+    );
+    let (pk_vec1, pk_vec2) = (
+        props.principle_curvature_vector1,
+        props.principle_curvature_vector2,
+    );
+    let surface_type = if normal_curv.abs() < EFF_ZERO_SQRT
+        && k1.abs() < EFF_ZERO_SQRT
+        && k2.abs() < EFF_ZERO_SQRT
+    {
         LocalSurfaceType::Planar
     } else if gaussian > EFF_ZERO_SQRT {
         LocalSurfaceType::Elliptical
@@ -1820,7 +2082,11 @@ pub fn classify_curve_surface_xsect_point_with(
                 out.point_type = TsectCurveType::Tangent;
                 surface_line = true;
                 surface_two_lines = false;
-                surface_vec = if k1.abs() < EFF_ZERO_SQRT { pk_vec1 } else { pk_vec2 };
+                surface_vec = if k1.abs() < EFF_ZERO_SQRT {
+                    pk_vec1
+                } else {
+                    pk_vec2
+                };
             }
         }
     } else if surface_section_curvature.abs() < EFF_ZERO_SQRT {
@@ -1840,7 +2106,9 @@ pub fn classify_curve_surface_xsect_point_with(
 
         // rotate the surface normal into the curve's plane about the tangent vector - by
         // projecting the surface normal onto the curve plane and unitizing.
-        let mut circle_center_vec = curve_binormal.cross(sgn(surface_section_curvature) * surface_normal).cross(curve_binormal);
+        let mut circle_center_vec = curve_binormal
+            .cross(sgn(surface_section_curvature) * surface_normal)
+            .cross(curve_binormal);
         circle_center_vec = unitize_or_pass_on(circle_center_vec, pass)?;
 
         // the center lies in direction of the circle center vector, not the surface
@@ -1884,12 +2152,13 @@ pub fn classify_curve_surface_xsect_point_with(
     // when both curve and surface shapes are lines
     if curve_line && surface_line {
         // classify the point as crossing or coincident
-        out.point_type =
-            if (surface_two_lines && curve_vec.is_parallel_to(surface_vec2, 2.0)) || (surface_line && curve_vec.is_parallel_to(surface_vec, 2.0)) {
-                TsectCurveType::Coincident
-            } else {
-                TsectCurveType::Crossing
-            };
+        out.point_type = if (surface_two_lines && curve_vec.is_parallel_to(surface_vec2, 2.0))
+            || (surface_line && curve_vec.is_parallel_to(surface_vec, 2.0))
+        {
+            TsectCurveType::Coincident
+        } else {
+            TsectCurveType::Crossing
+        };
         return Ok(out);
     }
 
@@ -1910,7 +2179,14 @@ pub fn classify_curve_surface_xsect_point_with(
     // when curve is linear or close enough
     if curve_line {
         // intersect CurveLine with SurfaceOsculating Circle
-        let params = line_coplanar_circle_intersect(curve_point, curve_vec, surface_center, surface_circle_normal, surface_radius, tol_3d)?;
+        let params = line_coplanar_circle_intersect(
+            curve_point,
+            curve_vec,
+            surface_center,
+            surface_circle_normal,
+            surface_radius,
+            tol_3d,
+        )?;
 
         // If only have one or zero intersections we are done without picking up extra
         // guess or finding coincidence
@@ -1936,7 +2212,14 @@ pub fn classify_curve_surface_xsect_point_with(
         let mut local_type = TsectCurveType::Unknown;
         let mut local_type2 = TsectCurveType::Unknown;
 
-        let params = line_coplanar_circle_intersect(surface_point, surface_vec, curve_center, curve_circle_normal, curve_radius, tol_3d)?;
+        let params = line_coplanar_circle_intersect(
+            surface_point,
+            surface_vec,
+            curve_center,
+            curve_circle_normal,
+            curve_radius,
+            tol_3d,
+        )?;
 
         // use number of intersections to classify the point against SurfaceVec
         match params.len() {
@@ -1953,7 +2236,14 @@ pub fn classify_curve_surface_xsect_point_with(
         // when surface is represented by two lines
         if surface_two_lines {
             // intersect SurfaceLine2 with CurveOsculating Circle
-            let params2 = line_coplanar_circle_intersect(surface_point, surface_vec2, curve_center, curve_circle_normal, curve_radius, tol_3d)?;
+            let params2 = line_coplanar_circle_intersect(
+                surface_point,
+                surface_vec2,
+                curve_center,
+                curve_circle_normal,
+                curve_radius,
+                tol_3d,
+            )?;
 
             // use number of intersections to classify the point against SurfaceVec2
             match params2.len() {
@@ -1971,7 +2261,11 @@ pub fn classify_curve_surface_xsect_point_with(
 
         // When there are no near-tangent cases - classify the intersection and exit
         if local_type != TsectCurveType::NearTangent && local_type2 != TsectCurveType::NearTangent {
-            out.point_type = if surface_two_lines { TsectCurveType::Tangent } else { local_type };
+            out.point_type = if surface_two_lines {
+                TsectCurveType::Tangent
+            } else {
+                local_type
+            };
             return Ok(out);
         }
 
@@ -1995,9 +2289,23 @@ pub fn classify_curve_surface_xsect_point_with(
     if !curve_line && !surface_line {
         // intersect osculating curve and surface circles: BiggerCircle/SmallerCircle
         let hit = if curve_radius > surface_radius {
-            circle_coplanar_circle_intersect(curve_circle_normal, curve_center, curve_radius, surface_center, surface_radius, tol_3d)?
+            circle_coplanar_circle_intersect(
+                curve_circle_normal,
+                curve_center,
+                curve_radius,
+                surface_center,
+                surface_radius,
+                tol_3d,
+            )?
         } else {
-            circle_coplanar_circle_intersect(surface_circle_normal, surface_center, surface_radius, curve_center, curve_radius, tol_3d)?
+            circle_coplanar_circle_intersect(
+                surface_circle_normal,
+                surface_center,
+                surface_radius,
+                curve_center,
+                curve_radius,
+                tol_3d,
+            )?
         };
 
         // If only have one or zero intersections we are done without picking up extra
@@ -2017,7 +2325,11 @@ pub fn classify_curve_surface_xsect_point_with(
 
         // else save new intersection guess point
         found_vector = p0 - surface_point;
-        found_vector = if found_vector.length() < p1.distance(surface_point) { p1 - surface_point } else { p0 - surface_point };
+        found_vector = if found_vector.length() < p1.distance(surface_point) {
+            p1 - surface_point
+        } else {
+            p0 - surface_point
+        };
     }
 
     // Use the found vector to compute an approximate step in the curve and surface
@@ -2027,7 +2339,11 @@ pub fn classify_curve_surface_xsect_point_with(
     out.found_guess = true;
 
     // account for circular arc distance in curves.
-    let arc = if curve_line { found_vector.length() } else { 2.0 * curve_radius * asin(found_vector.length() / 2.0 / curve_radius) };
+    let arc = if curve_line {
+        found_vector.length()
+    } else {
+        2.0 * curve_radius * asin(found_vector.length() / 2.0 / curve_radius)
+    };
     let mut new_t = current_t + sgn(curve_tan.dot(found_vector)) * arc / curve_tan.length();
 
     // Use the combined 2d shift, instead of two 1-d shifts. [B30]
@@ -2035,7 +2351,10 @@ pub fn classify_curve_surface_xsect_point_with(
         Ok(delta) => current_uv + delta,
         Err(_) => {
             // Well, ok, if the 2d shift fails, then try two 1-d shifts.
-            Point2::new(current_uv.x + convert_to_parameter_delta(du, found_vector), current_uv.y + convert_to_parameter_delta(dv, found_vector))
+            Point2::new(
+                current_uv.x + convert_to_parameter_delta(du, found_vector),
+                current_uv.y + convert_to_parameter_delta(dv, found_vector),
+            )
         }
     };
 
@@ -2082,7 +2401,16 @@ pub fn global_point_solve_starts(
     zone_tol_3d: f64,
     requested: SolutionRequested,
 ) -> Result<Vec<SolutionEnd>> {
-    let solutions = surface.global_point_solve::<NoObject>(k, Some(NoObject), uv_domain, op, point, zone_tol_3d, None, requested)?;
+    let solutions = surface.global_point_solve::<NoObject>(
+        k,
+        Some(NoObject),
+        uv_domain,
+        op,
+        point,
+        zone_tol_3d,
+        None,
+        requested,
+    )?;
     Ok(solutions.as_slice().iter().map(|s| s.start).collect())
 }
 
@@ -2103,7 +2431,10 @@ mod tests {
     use crate::nurbs::b_spline_surface::LocationType;
 
     fn plane() -> Surface {
-        Surface::from(Plane::from_normal(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)))
+        Surface::from(Plane::from_normal(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ))
     }
 
     #[test]
@@ -2138,7 +2469,16 @@ mod tests {
         let r = is_point_on_normal(k, &s, None, uv, on + n * 5.0, None, 1e-6).unwrap();
         assert!(r.good_point);
         assert!((r.drop_to_surf - 5.0).abs() < 1e-12);
-        let off = is_point_on_normal(k, &s, None, uv, on + n * 5.0 + Vec3::new(1.0, 0.0, 0.0), None, 1e-6).unwrap();
+        let off = is_point_on_normal(
+            k,
+            &s,
+            None,
+            uv,
+            on + n * 5.0 + Vec3::new(1.0, 0.0, 0.0),
+            None,
+            1e-6,
+        )
+        .unwrap();
         assert!(!off.good_point);
         assert_eq!(off.reason, NormalTestReason::NotWithinTolerance);
         assert!(pass_sp_convergence_test(k, &s, uv, on + n, 1e-6).unwrap());
@@ -2148,10 +2488,23 @@ mod tests {
     fn a_line_through_a_plane_crosses_it() {
         let k = &Kernel::default();
         let s = plane();
-        let c = Curve::from(Line::from_points(Vec3::new(0.1, 0.2, -1.0), Vec3::new(0.1, 0.2, 1.0), 3));
+        let c = Curve::from(Line::from_points(
+            Vec3::new(0.1, 0.2, -1.0),
+            Vec3::new(0.1, 0.2, 1.0),
+            3,
+        ));
         let uv = Point2::new(0.1, 0.2);
         let dom = s.natural_uv_domain_if_built();
-        let r = classify_curve_surface_xsect_point(k, &s, &dom, &c, &Extent1d::from_min_max(0.0, 1.0), uv, 0.5).unwrap();
+        let r = classify_curve_surface_xsect_point(
+            k,
+            &s,
+            &dom,
+            &c,
+            &Extent1d::from_min_max(0.0, 1.0),
+            uv,
+            0.5,
+        )
+        .unwrap();
         assert_eq!(r.point_type, TsectCurveType::Crossing);
         assert!(!r.found_guess);
     }
@@ -2159,14 +2512,22 @@ mod tests {
     #[test]
     fn a_plane_has_no_seam() {
         let k = Kernel::new(&crate::kernel::KernelOptions::default());
-        assert!(plane().create_seam_curve(&k, SurfParamType::U, false).unwrap().is_none());
+        assert!(plane()
+            .create_seam_curve(&k, SurfParamType::U, false)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
     fn normal_section_of_a_plane_is_flat() {
         let k = &Kernel::default();
         let s = plane();
-        let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+        let flags = EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: true,
+            non_zero_tangents: true,
+        };
         let m = s.evaluate(k, Point2::new(0.1, 0.1), 2, 2, flags).unwrap();
         let mut pvv = [[Vec3::UNDEF; 3]; 3];
         for (i, row) in pvv.iter_mut().enumerate() {
@@ -2177,7 +2538,8 @@ mod tests {
             }
         }
         pvv[2][2] = Vec3::new(0.0, 0.0, 1.0);
-        let (tangent, curvature) = evaluate_normal_section(&mut pvv, Vec3::new(1.0, 1.0, 0.0)).unwrap();
+        let (tangent, curvature) =
+            evaluate_normal_section(&mut pvv, Vec3::new(1.0, 1.0, 0.0)).unwrap();
         assert!(curvature.abs() < 1e-12);
         assert!((tangent.length() - 1.0).abs() < 1e-12);
     }

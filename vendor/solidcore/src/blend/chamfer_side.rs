@@ -15,7 +15,9 @@
 
 use std::collections::BinaryHeap;
 
-use crate::blend::fillet_section::certificate::{curve_derivs_over, nurbs_partials_over_box, NurbsCurve};
+use crate::blend::fillet_section::certificate::{
+    curve_derivs_over, nurbs_partials_over_box, NurbsCurve,
+};
 use crate::blend::fillet_section::interval::{round_up, Ivl};
 use crate::blend::fillet_section::series::V3;
 use crate::blend::fillet_section::station::{as_b_spline, Nurbs};
@@ -42,14 +44,19 @@ fn outward(k: &Kernel, b: &mut Brep, u: EdgeuseId, t: f64) -> Result<(FaceId, Ve
         None => None,
     }
     .ok_or_else(|| invalid("an edge use of the edge bounds no face"))?;
-    let fu = outer_faceuse(b, face)?.ok_or_else(|| invalid("a face of the edge has no face use"))?;
+    let fu =
+        outer_faceuse(b, face)?.ok_or_else(|| invalid("a face of the edge has no face use"))?;
     let at = evaluate_binormal(k, b, u, t, false, &BinormalOptions::default())?;
     let normal = evaluate_surface_normal(k, b.face(face)?.surface.as_ref(), at.uv)?;
     let len = normal.length();
     if !(len > 0.0 && len.is_finite()) {
         return Err(invalid("a face's normal vanishes at the edge's middle"));
     }
-    let sign = if b.faceuse(fu)?.orientation == OrientType::Same { 1.0 } else { -1.0 };
+    let sign = if b.faceuse(fu)?.orientation == OrientType::Same {
+        1.0
+    } else {
+        -1.0
+    };
     Ok((face, normal * (sign / len)))
 }
 
@@ -65,7 +72,8 @@ pub fn faces_along(k: &Kernel, b: &mut Brep, e: EdgeId, dir: Vec3) -> Result<[(F
     if !(dir.x.is_finite() && dir.y.is_finite() && dir.z.is_finite()) {
         return Err(invalid("the direction is finite"));
     }
-    let u0 = edge::blend_edgeuse(k, b, e)?.ok_or_else(|| invalid("the edge has no blend edge use"))?;
+    let u0 =
+        edge::blend_edgeuse(k, b, e)?.ok_or_else(|| invalid("the edge has no blend edge use"))?;
     let u1 = eu1::radial(b, u0)?.ok_or_else(|| invalid("the edge lies on one face only"))?;
     let t = b.edge(e)?.interval.evaluate(0.5);
     let (f0, n0) = outward(k, b, u0, t)?;
@@ -133,7 +141,9 @@ impl PartialOrd for Piece {
 
 impl Ord for Piece {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.hi.total_cmp(&other.hi).then(other.a.total_cmp(&self.a))
+        self.hi
+            .total_cmp(&other.hi)
+            .then(other.a.total_cmp(&self.a))
     }
 }
 
@@ -148,7 +158,11 @@ struct Side {
 }
 
 fn cross(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+    V3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
 }
 
 fn dot(a: V3<Ivl>, b: V3<Ivl>) -> Ivl {
@@ -165,12 +179,19 @@ impl Side {
     /// `S_u x S_v` over the trim curve's points for every parameter in `t`, enclosed.
     fn normal_over(&self, t: Ivl) -> Result<V3<Ivl>> {
         let at = curve_derivs_over(&self.trim, t, 0, None)?;
-        let p = at.first().copied().ok_or_else(|| invalid("a trim curve has no point"))?;
+        let p = at
+            .first()
+            .copied()
+            .ok_or_else(|| invalid("a trim curve has no point"))?;
         let (u, v) = (clamped(p.x, self.u), clamped(p.y, self.v));
         let partials = nurbs_partials_over_box(&self.net, u.lo, u.hi, v.lo, v.hi, 1, 0)?;
         let n = cross(partials.at(1, 0), partials.at(0, 1));
         let s = Ivl::from(self.sign);
-        Ok(V3 { x: n.x * s, y: n.y * s, z: n.z * s })
+        Ok(V3 {
+            x: n.x * s,
+            y: n.y * s,
+            z: n.z * s,
+        })
     }
 }
 
@@ -178,10 +199,16 @@ impl Side {
 /// outward normal at parameter `t` of the edge.
 fn side(k: &Kernel, b: &mut Brep, u: EdgeuseId, t: f64) -> Result<Side> {
     let (face, outward_n) = outward(k, b, u, t)?;
-    let trim = eu1::uv_trim_curve(b, u)?.0.and_then(trim_b_spline).ok_or_else(|| invalid("an edge use's trim curve is no B-spline"))?;
+    let trim = eu1::uv_trim_curve(b, u)?
+        .0
+        .and_then(trim_b_spline)
+        .ok_or_else(|| invalid("an edge use's trim curve is no B-spline"))?;
     let trim = NurbsCurve::of(trim)?;
     let rec = b.face(face)?;
-    let surface = rec.surface.as_ref().ok_or_else(|| invalid("a face of the edge has no surface"))?;
+    let surface = rec
+        .surface
+        .as_ref()
+        .ok_or_else(|| invalid("a face of the edge has no surface"))?;
     // an offset surface's normal is its base's at the same (u, v) (an offset is built only
     // where it does not fold, so the direction is kept up to the sign the probe below reads):
     // its base's net encloses it
@@ -196,10 +223,29 @@ fn side(k: &Kernel, b: &mut Brep, u: EdgeuseId, t: f64) -> Result<Side> {
     let net = Nurbs::of(&net)?;
     let domain = rec.uv_domain;
     let first = |knots: &[f64], deg: usize| knots.get(deg).copied().unwrap_or(f64::NAN);
-    let last = |knots: &[f64], deg: usize| knots.len().checked_sub(deg + 1).and_then(|i| knots.get(i)).copied().unwrap_or(f64::NAN);
-    let u = Ivl::new(domain.min().x.max(first(&net.u, net.p)), domain.max().x.min(last(&net.u, net.p)));
-    let v = Ivl::new(domain.min().y.max(first(&net.v, net.q)), domain.max().y.min(last(&net.v, net.q)));
-    let mut probe = Side { trim, net, u, v, sign: 1.0 };
+    let last = |knots: &[f64], deg: usize| {
+        knots
+            .len()
+            .checked_sub(deg + 1)
+            .and_then(|i| knots.get(i))
+            .copied()
+            .unwrap_or(f64::NAN)
+    };
+    let u = Ivl::new(
+        domain.min().x.max(first(&net.u, net.p)),
+        domain.max().x.min(last(&net.u, net.p)),
+    );
+    let v = Ivl::new(
+        domain.min().y.max(first(&net.v, net.q)),
+        domain.max().y.min(last(&net.v, net.q)),
+    );
+    let mut probe = Side {
+        trim,
+        net,
+        u,
+        v,
+        sign: 1.0,
+    };
     let n = probe.normal_over(Ivl::from(t))?;
     let lean = dot(n, V3::from_vec3(outward_n));
     probe.sign = if lean.lo > 0.0 {
@@ -237,7 +283,8 @@ fn normals_cos_over(sides: &[Side; 2], t: Ivl) -> Result<Ivl> {
 /// that is no B-spline, a face with no net or one whose normal's side cannot be told; those of
 /// the enclosures.
 pub fn widest_wedge_bound(k: &Kernel, b: &mut Brep, e: EdgeId, gap: f64) -> Result<WedgeBound> {
-    let u0 = edge::blend_edgeuse(k, b, e)?.ok_or_else(|| invalid("the edge has no blend edge use"))?;
+    let u0 =
+        edge::blend_edgeuse(k, b, e)?.ok_or_else(|| invalid("the edge has no blend edge use"))?;
     let u1 = eu1::radial(b, u0)?.ok_or_else(|| invalid("the edge lies on one face only"))?;
     let interval = b.edge(e)?.interval;
     let t_mid = interval.evaluate(0.5);
@@ -247,7 +294,11 @@ pub fn widest_wedge_bound(k: &Kernel, b: &mut Brep, e: EdgeId, gap: f64) -> Resu
     // the largest cosine proved at one parameter: a lower bound on the largest of all
     let mut least = normals_cos_over(&sides, Ivl::from(t_mid))?.lo;
     let mut pieces = BinaryHeap::new();
-    pieces.push(Piece { hi: normals_cos_over(&sides, Ivl::new(t0, t1))?.hi, a: t0, z: t1 });
+    pieces.push(Piece {
+        hi: normals_cos_over(&sides, Ivl::new(t0, t1))?.hi,
+        a: t0,
+        z: t1,
+    });
     while pieces.len() <= MAX_WEDGE_PIECES {
         let Some(piece) = pieces.pop() else {
             break;
@@ -269,7 +320,10 @@ pub fn widest_wedge_bound(k: &Kernel, b: &mut Brep, e: EdgeId, gap: f64) -> Resu
     let top = pieces.iter().fold(f64::NEG_INFINITY, |t, p| t.max(p.hi));
     // the wedge is pi less the normals' angle: acos(-c), rounded up; a cosine enclosed at 1 or
     // above (or not at all) is clamped to -1, a wedge of pi
-    Ok(WedgeBound { wedge: round_up((-top).max(-1.0).acos()).min(crate::math::PI), pieces: pieces.len() })
+    Ok(WedgeBound {
+        wedge: round_up((-top).max(-1.0).acos()).min(crate::math::PI),
+        pieces: pieces.len(),
+    })
 }
 
 #[cfg(test)]
@@ -284,11 +338,19 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = create_box(&mut k, Vec3::new(0.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
         let p = Vec3::new(0.5, 0.0, 1.0);
-        let e = b.edge_list().iter().copied().find(|&e| edge_closest_point(&k, &b, e, p).unwrap().closest.distance < 1e-12).unwrap();
+        let e = b
+            .edge_list()
+            .iter()
+            .copied()
+            .find(|&e| edge_closest_point(&k, &b, e, p).unwrap().closest.distance < 1e-12)
+            .unwrap();
         let leans = faces_along(&k, &mut b, e, Vec3::new(0.0, 0.0, 1.0)).unwrap();
         let mut ups: Vec<f64> = leans.iter().map(|(_, l)| *l).collect();
         ups.sort_by(f64::total_cmp);
-        assert!(ups[0].abs() < 1e-12 && (ups[1] - 1.0).abs() < 1e-12, "{ups:?}");
+        assert!(
+            ups[0].abs() < 1e-12 && (ups[1] - 1.0).abs() < 1e-12,
+            "{ups:?}"
+        );
         assert_ne!(leans[0].0, leans[1].0);
         assert!(faces_along(&k, &mut b, e, Vec3::new(f64::NAN, 0.0, 0.0)).is_err());
     }
@@ -300,7 +362,12 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = create_box(&mut k, Vec3::new(0.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
         let p = Vec3::new(0.5, 0.0, 1.0);
-        let e = b.edge_list().iter().copied().find(|&e| edge_closest_point(&k, &b, e, p).unwrap().closest.distance < 1e-12).unwrap();
+        let e = b
+            .edge_list()
+            .iter()
+            .copied()
+            .find(|&e| edge_closest_point(&k, &b, e, p).unwrap().closest.distance < 1e-12)
+            .unwrap();
         // the binormals the trim curves are read with
         faces_along(&k, &mut b, e, Vec3::new(0.0, 0.0, 1.0)).unwrap();
         let w = widest_wedge_bound(&k, &mut b, e, 1e-9).unwrap().wedge;
@@ -312,7 +379,12 @@ mod tests {
     fn box_top_front(k: &mut Kernel) -> (Brep, EdgeId) {
         let b = create_box(k, Vec3::new(0.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
         let p = Vec3::new(0.5, 0.0, 1.0);
-        let e = b.edge_list().iter().copied().find(|&e| edge_closest_point(k, &b, e, p).unwrap().closest.distance < 1e-12).unwrap();
+        let e = b
+            .edge_list()
+            .iter()
+            .copied()
+            .find(|&e| edge_closest_point(k, &b, e, p).unwrap().closest.distance < 1e-12)
+            .unwrap();
         (b, e)
     }
 

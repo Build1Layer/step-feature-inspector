@@ -85,7 +85,13 @@ const OP_SECTION: &str = "topology::brep::planar_section::create_planar_section_
 /// Those of `Unitize` (a zero normal), `MakeUnitOrthoVectors` and
 /// `CreateBilinearSurface`; `SM_ERR` when the bilinear surface is not a plane;
 /// [`SolidError::Unported`] from the plane recognition.
-pub fn create_plane_from_bbox(k: &Kernel, bbox: &Extent3d, plane_point: Point3, plane_normal: Vec3, opt_tol: f64) -> Result<Option<Surface>> {
+pub fn create_plane_from_bbox(
+    k: &Kernel,
+    bbox: &Extent3d,
+    plane_point: Point3,
+    plane_normal: Vec3,
+    opt_tol: f64,
+) -> Result<Option<Surface>> {
     // locals
     let sphere = bbox.sphere_bound();
     let (sph_center, sph_radius) = (sphere.center, sphere.radius);
@@ -170,7 +176,10 @@ pub fn surface_planar_section_curves(
     plane_normal: Vec3,
     approx_tol_3d: Option<f64>,
     ang_tol_rad: Option<f64>,
-    context: Option<(&mut dyn SurfaceSolveContext<CacheObject>, Option<CacheObject>)>,
+    context: Option<(
+        &mut dyn SurfaceSolveContext<CacheObject>,
+        Option<CacheObject>,
+    )>,
 ) -> Result<SurfaceSection> {
     // make temporary nurb plane which is larger than the surface BBox.
     let tol = approx_tol_3d.unwrap_or(0.0);
@@ -199,9 +208,20 @@ pub fn surface_planar_section_curves(
         )?
     } else {
         crate::surface::surface::p1::note_surface_cache(k, surface);
-        surface.global_surface_intersect(k, uv_domain, &plane, &plane_domain, use_surface_edges, approx_tol_3d, ang_tol_rad)?
+        surface.global_surface_intersect(
+            k,
+            uv_domain,
+            &plane,
+            &plane_domain,
+            use_surface_edges,
+            approx_tol_3d,
+            ang_tol_rad,
+        )?
     };
-    Ok(SurfaceSection { curves_3d: found.curves_3d, uv_curves: found.surface1_uv_curves })
+    Ok(SurfaceSection {
+        curves_3d: found.curves_3d,
+        uv_curves: found.surface1_uv_curves,
+    })
 }
 
 /// The section of face `f` by `plane` (its origin and z axis), as the plane cutter takes it:
@@ -229,7 +249,18 @@ pub fn face_plane_section_curves(
     if face_box.distance_to_plane(at, normal).abs() > tol {
         return Ok(None);
     }
-    face_planar_section_curves(k, b, f, surface, uv_domain, at, normal, approx_tol_3d, ang_tol_rad).map(Some)
+    face_planar_section_curves(
+        k,
+        b,
+        f,
+        surface,
+        uv_domain,
+        at,
+        normal,
+        approx_tol_3d,
+        ang_tol_rad,
+    )
+    .map(Some)
 }
 
 /// `pFace->GetSurface()->CreatePlanarSectionCurves(crContext, pFace->GetUVDomain(), ..)`
@@ -369,7 +400,9 @@ pub fn create_planar_section_curves(
     for f in faces {
         let uv_domain = face2::uv_domain(b, f)?;
         // the face's surface, as an evaluation copy (same owner and cache slot)
-        let surface = face2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP_SECTION))?.clone_for_evaluation()?;
+        let surface = face2::surface(b, f)?
+            .ok_or_else(|| SolidError::null_pointer(OP_SECTION))?
+            .clone_for_evaluation()?;
         let face_tol = face2::tolerance(b, f)?;
 
         let tol = opts.approx_tol_3d.unwrap_or(face_tol);
@@ -377,7 +410,17 @@ pub fn create_planar_section_curves(
         let is_planar = status_free(surface_is_planar(k, b, f, &surface, tol), false)?;
 
         // create surface planar sections - put output curves into s3DCurves and sUVCurves
-        let section = face_planar_section_curves(k, b, f, &surface, &uv_domain, plane_point, plane_normal, opts.approx_tol_3d, opts.ang_tol_rad);
+        let section = face_planar_section_curves(
+            k,
+            b,
+            f,
+            &surface,
+            &uv_domain,
+            plane_point,
+            plane_normal,
+            opts.approx_tol_3d,
+            opts.ang_tol_rad,
+        );
         let (mut curves_3d, mut uv_curves) = match section {
             Ok(s) => (s.curves_3d, s.uv_curves),
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -407,7 +450,15 @@ pub fn create_planar_section_curves(
             let is_full_coincidence = |other: &Curve, other_ivl: &Extent1d| -> Result<bool> {
                 // (status ignored upstream: the solutions are read as the check
                 // left them)
-                let (found, status) = orig_3d.global_coincidence_checker_with_partial::<NoObject>(k, &ivl, other, other_ivl, tol, true, [None, None]);
+                let (found, status) = orig_3d.global_coincidence_checker_with_partial::<NoObject>(
+                    k,
+                    &ivl,
+                    other,
+                    other_ivl,
+                    tol,
+                    true,
+                    [None, None],
+                );
                 if let Err(e) = status {
                     if e.is_unported_or_cancelled() {
                         return Err(e);
@@ -417,8 +468,10 @@ pub fn create_planar_section_curves(
                 Ok(match found.as_slice() {
                     [s] => {
                         s.solution_type == SolutionType::RangeOfValues
-                            && ivl.classify_point(s.start.param(0)?, param_tol) == ExtentPointType::Start
-                            && ivl.classify_point(s.end.param(0)?, param_tol) == ExtentPointType::End
+                            && ivl.classify_point(s.start.param(0)?, param_tol)
+                                == ExtentPointType::Start
+                            && ivl.classify_point(s.end.param(0)?, param_tol)
+                                == ExtentPointType::End
                     }
                     _ => false,
                 })
@@ -445,7 +498,8 @@ pub fn create_planar_section_curves(
 
                     // check for coincidence
                     let face_curve =
-                        status_free(edge::curve(b, e).map(Option::<&Curve>::cloned), None)?.ok_or_else(|| SolidError::null_pointer(OP_SECTION))?;
+                        status_free(edge::curve(b, e).map(Option::<&Curve>::cloned), None)?
+                            .ok_or_else(|| SolidError::null_pointer(OP_SECTION))?;
                     let edge_ivl = status_free(edge::interval(b, e), Extent1d::new())?;
                     if is_full_coincidence(&face_curve, &edge_ivl)? {
                         coin_with_embedded = true;
@@ -464,8 +518,22 @@ pub fn create_planar_section_curves(
 
             // arrive here after culling duplicate and embedded solutions and skipping
             // degenerate solutions; next make sure 3DCurves have UVCurves
-            if opts.force_uv_classify && opts.outputs.uv_curves && uv_curves.get(index).is_some_and(Option::is_none) {
-                force_uv_curves(k, b, f, &surface, &uv_domain, face_tol, index, &orig_3d, &mut curves_3d, &mut uv_curves)?;
+            if opts.force_uv_classify
+                && opts.outputs.uv_curves
+                && uv_curves.get(index).is_some_and(Option::is_none)
+            {
+                force_uv_curves(
+                    k,
+                    b,
+                    f,
+                    &surface,
+                    &uv_domain,
+                    face_tol,
+                    index,
+                    &orig_3d,
+                    &mut curves_3d,
+                    &mut uv_curves,
+                )?;
             }
             index += 1;
         }
@@ -549,7 +617,10 @@ fn force_uv_curves(
             true,
             true,
             None,
-            Some(DropSolveContext { solver: &mut services, handle }),
+            Some(DropSolveContext {
+                solver: &mut services,
+                handle,
+            }),
         )?
         .uv_curves;
 
@@ -564,13 +635,30 @@ fn force_uv_curves(
         let pnt = surface.evaluate_point(k, uv)?;
 
         // drop sPnt to 3D Intersection curve to prove the DropCurve is good
-        let dropped = orig_3d.drop_point(k, &orig_3d.natural_interval(), pnt, None, face_tol * 100.0, None, SolverOperation::Minimize)?;
+        let dropped = orig_3d.drop_point(
+            k,
+            &orig_3d.natural_interval(),
+            pnt,
+            None,
+            face_tol * 100.0,
+            None,
+            SolverOperation::Minimize,
+        )?;
         if !dropped.success {
             continue;
         }
 
         // skip UVCurves whose 3D Approximations exceed tolerance
-        let lifted = surface.lift_curve_with_context(k, uv_domain, &drop, &drop_ivl, face_tol / 3.0, true, &mut services, handle)?;
+        let lifted = surface.lift_curve_with_context(
+            k,
+            uv_domain,
+            &drop,
+            &drop_ivl,
+            face_tol / 3.0,
+            true,
+            &mut services,
+            handle,
+        )?;
         if lifted.max_approx_dev > face_tol * 10.0 {
             continue;
         }
@@ -600,7 +688,11 @@ fn force_uv_curves(
 fn status_free<T>(r: Result<T>, fallback: T) -> Result<T> {
     match r {
         Ok(v) => Ok(v),
-        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. } | SolidError::NotFound { .. })) => Err(e),
+        Err(
+            e @ (SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }
+            | SolidError::NotFound { .. }),
+        ) => Err(e),
         Err(_) => Ok(fallback),
     }
 }
@@ -629,10 +721,16 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = box_10(&mut k);
         let opts = PlanarSectionOptions {
-            outputs: SectionOutputs { curves_3d: true, faces: true, ..SectionOutputs::default() },
+            outputs: SectionOutputs {
+                curves_3d: true,
+                faces: true,
+                ..SectionOutputs::default()
+            },
             ..PlanarSectionOptions::default()
         };
-        let r = create_planar_section_curves(&k, &mut b, Point3::new(5.0, 5.0, 5.0), Vec3::X, &opts).unwrap();
+        let r =
+            create_planar_section_curves(&k, &mut b, Point3::new(5.0, 5.0, 5.0), Vec3::X, &opts)
+                .unwrap();
         let curves = r.curves_3d.unwrap();
         assert_eq!(curves.len(), 4);
         assert_eq!(r.faces.unwrap().len(), 4);

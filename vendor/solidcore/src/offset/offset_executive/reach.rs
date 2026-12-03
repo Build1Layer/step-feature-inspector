@@ -33,7 +33,9 @@
 //! the choice of asking again are `MarkusReichart`'s on #2926). Analytic faces are left as
 //! they were.
 
-use crate::blend::fillet_section::certificate::{curve_derivs_over, nurbs_partials_over_box, NurbsCurve};
+use crate::blend::fillet_section::certificate::{
+    curve_derivs_over, nurbs_partials_over_box, NurbsCurve,
+};
 use crate::blend::fillet_section::interval::{round_up, Ivl};
 use crate::blend::fillet_section::series::V3;
 use crate::blend::fillet_section::station::Nurbs;
@@ -78,7 +80,14 @@ struct End {
 /// the offsets do not meet: faces folded back on each other (equal offsets) or tangent to
 /// each other (different offsets: their offsets run apart), each within `tangent_sine`, the
 /// sine of the tangency tolerance.
-fn signed_reach(n_own: Vec3, n_other: Vec3, outward: Vec3, own: f64, other: f64, tangent_sine: f64) -> f64 {
+fn signed_reach(
+    n_own: Vec3,
+    n_other: Vec3,
+    outward: Vec3,
+    own: f64,
+    other: f64,
+    tangent_sine: f64,
+) -> f64 {
     let c = n_own.dot(n_other);
     let sine_squared = (tangent_sine * tangent_sine).max(EFF_ZERO);
     #[allow(clippy::float_cmp)] // the same offset, not a computed value
@@ -102,7 +111,15 @@ fn signed_reach(n_own: Vec3, n_other: Vec3, outward: Vec3, own: f64, other: f64,
 
 /// The signed reach past `eu`'s edge at `parameter` (module docs), with `eu`'s outward
 /// binormal there, and whether the edge has a neighbour (zero reach without).
-fn edge_reach(k: &Kernel, b: &mut Brep, eu: EdgeuseId, parameter: f64, offset: f64, unmoved: &[FaceId], tangent_sine: f64) -> Result<(End, bool)> {
+fn edge_reach(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    parameter: f64,
+    offset: f64,
+    unmoved: &[FaceId],
+    tangent_sine: f64,
+) -> Result<(End, bool)> {
     let options = eu3::BinormalOptions::default();
     let own = eu3::evaluate_binormal(k, b, eu, parameter, false, &options)?;
     let outward = -own.binormal;
@@ -114,7 +131,10 @@ fn edge_reach(k: &Kernel, b: &mut Brep, eu: EdgeuseId, parameter: f64, offset: f
         _ => None,
     };
     let Some(radial) = neighbour else {
-        let end = End { reach: 0.0, outward };
+        let end = End {
+            reach: 0.0,
+            outward,
+        };
         return Ok((end, false));
     };
     let other_offset = match eu::face(b, radial)? {
@@ -124,7 +144,10 @@ fn edge_reach(k: &Kernel, b: &mut Brep, eu: EdgeuseId, parameter: f64, offset: f
     let other = eu3::evaluate_binormal(k, b, radial, parameter, false, &options)?;
     let n_own = own.face_normal.unitize()?;
     let n_other = other.face_normal.unitize()?;
-    let end = End { reach: signed_reach(n_own, n_other, outward, offset, other_offset, tangent_sine), outward };
+    let end = End {
+        reach: signed_reach(n_own, n_other, outward, offset, other_offset, tangent_sine),
+        outward,
+    };
     Ok((end, true))
 }
 
@@ -183,7 +206,8 @@ pub fn extension_reach(
             let mut last = None;
             for i in 0..=EDGE_SAMPLES {
                 let parameter = lo + (hi - lo) * f64::from(i) / f64::from(EDGE_SAMPLES);
-                let (end, neighbour) = edge_reach(k, b, edgeuse, parameter, offset, unmoved, tangent_sine)?;
+                let (end, neighbour) =
+                    edge_reach(k, b, edgeuse, parameter, offset, unmoved, tangent_sine)?;
                 met |= neighbour;
                 reach = reach.max(end.reach.abs());
                 if i == 0 {
@@ -221,13 +245,21 @@ pub fn extension_reach(
 /// # Errors
 ///
 /// Those of the domains and the iso curves.
-pub(super) fn shortest_across(k: &Kernel, base: &Surface, extended: &ExtendedSides) -> Result<Option<f64>> {
+pub(super) fn shortest_across(
+    k: &Kernel,
+    base: &Surface,
+    extended: &ExtendedSides,
+) -> Result<Option<f64>> {
     // an offset surface is the offset of its base extended: the rows are its base's
     let (near_surface, far_surface) = match (base.kind(), extended.surface.kind()) {
-        (SurfaceKind::OffsetSurface(a), SurfaceKind::OffsetSurface(b)) => (a.base_surface(), b.base_surface()),
+        (SurfaceKind::OffsetSurface(a), SurfaceKind::OffsetSurface(b)) => {
+            (a.base_surface(), b.base_surface())
+        }
         _ => (base, &extended.surface),
     };
-    let (SurfaceKind::BSpline(_), SurfaceKind::BSpline(net)) = (near_surface.kind(), far_surface.kind()) else {
+    let (SurfaceKind::BSpline(_), SurfaceKind::BSpline(net)) =
+        (near_surface.kind(), far_surface.kind())
+    else {
         return Ok(None);
     };
     let from = near_surface.natural_uv_domain_with_nurb(k)?;
@@ -237,16 +269,31 @@ pub(super) fn shortest_across(k: &Kernel, base: &Surface, extended: &ExtendedSid
         if !matches!(done, SideExtension::Extended(_)) {
             continue;
         }
-        let along = if side.is_u() { SurfParamType::U } else { SurfParamType::V };
+        let along = if side.is_u() {
+            SurfParamType::U
+        } else {
+            SurfParamType::V
+        };
         // the side's stations on the source's box, the row wherever it lies
         let box_of_row = if side.is_u() {
-            Extent2d::from_points(Point2::new(to.min().x, from.min().y), Point2::new(to.max().x, from.max().y))
+            Extent2d::from_points(
+                Point2::new(to.min().x, from.min().y),
+                Point2::new(to.max().x, from.max().y),
+            )
         } else {
-            Extent2d::from_points(Point2::new(from.min().x, to.min().y), Point2::new(from.max().x, to.max().y))
+            Extent2d::from_points(
+                Point2::new(from.min().x, to.min().y),
+                Point2::new(from.max().x, to.max().y),
+            )
         };
         let row = |at: f64| {
-            let options = IsoCurveOptions { domain: Some(box_of_row), uv_iso_curve: false };
-            net.create_iso_parametric_curve(k, along, at, options)?.curve.canonical()
+            let options = IsoCurveOptions {
+                domain: Some(box_of_row),
+                uv_iso_curve: false,
+            };
+            net.create_iso_parametric_curve(k, along, at, options)?
+                .curve
+                .canonical()
         };
         let (near, far) = (row(side.at(&from))?, row(side.at(&to))?);
         if near.control_points.len() != far.control_points.len() || near.weights != far.weights {
@@ -279,7 +326,13 @@ struct Tangent {
 /// point `p + α a.n + β b.n` (`α + β c = h_a`, `α c + β = h_b`, `c = a.n·b.n`, `h` each
 /// plane's height over `p`). Planes within `tangent_sine` of parallel meet only where they
 /// are one plane (within `tolerance` apart; then at `p`'s foot on it), else not at all.
-fn meeting_near(p: Vec3, a: Tangent, b: Tangent, tangent_sine: f64, tolerance: f64) -> Option<Vec3> {
+fn meeting_near(
+    p: Vec3,
+    a: Tangent,
+    b: Tangent,
+    tangent_sine: f64,
+    tolerance: f64,
+) -> Option<Vec3> {
     let c = a.normal.dot(b.normal);
     let h_a = (a.point - p).dot(a.normal);
     let h_b = (b.point - p).dot(b.normal);
@@ -301,7 +354,11 @@ fn corner_of(a: Tangent, b: Tangent, c: Tangent, tangent_sine: f64) -> Option<Ve
     if det.abs() <= tangent_sine.max(EFF_ZERO) {
         return None;
     }
-    let (ha, hb, hc) = (a.point.dot(a.normal), b.point.dot(b.normal), c.point.dot(c.normal));
+    let (ha, hb, hc) = (
+        a.point.dot(a.normal),
+        b.point.dot(b.normal),
+        c.point.dot(c.normal),
+    );
     Some((bc * ha + c.normal.cross(a.normal) * hb + a.normal.cross(b.normal) * hc) * (1.0 / det))
 }
 
@@ -334,7 +391,11 @@ fn exact_class(k: &Kernel, surface: &Surface) -> Result<Option<Exact>> {
         return Ok(None);
     }
     Ok(match equation {
-        Implicit::Plane { origin, normal } => Some(Exact::Plane(Tangent { point: origin, normal: normal.unitize()?, raw: normal })),
+        Implicit::Plane { origin, normal } => Some(Exact::Plane(Tangent {
+            point: origin,
+            normal: normal.unitize()?,
+            raw: normal,
+        })),
         Implicit::Cone { .. } | Implicit::Sphere { .. } => Some(Exact::Quadric(equation)),
         Implicit::Torus { .. } => None,
     })
@@ -398,19 +459,31 @@ fn spline_face(b: &Brep, face: FaceId, surface: &Surface) -> Result<Option<Splin
 /// # Errors
 ///
 /// Those of the form's data ([`Nurbs::of`]).
-fn spline_face_of(form: &crate::nurbs::b_spline_surface::BSplineSurface, face_box: [f64; 4]) -> Result<Option<SplineFace>> {
+fn spline_face_of(
+    form: &crate::nurbs::b_spline_surface::BSplineSurface,
+    face_box: [f64; 4],
+) -> Result<Option<SplineFace>> {
     let nurbs = Nurbs::of(form)?;
-    let (Some(&u0), Some(&u1), Some(&v0), Some(&v1)) = (nurbs.u.get(nurbs.p), nurbs.u.get(nurbs.nu), nurbs.v.get(nurbs.q), nurbs.v.get(nurbs.nv))
-    else {
+    let (Some(&u0), Some(&u1), Some(&v0), Some(&v1)) = (
+        nurbs.u.get(nurbs.p),
+        nurbs.u.get(nurbs.nu),
+        nurbs.v.get(nurbs.q),
+        nurbs.v.get(nurbs.nv),
+    ) else {
         return Ok(None);
     };
-    if !face_box.iter().chain(&[u0, u1, v0, v1]).all(|x| x.is_finite()) {
+    if !face_box
+        .iter()
+        .chain(&[u0, u1, v0, v1])
+        .all(|x| x.is_finite())
+    {
         return Ok(None);
     }
     let mut points = Vec::new();
     let mut row = Vec::new();
     for c in nurbs.pw.chunks_exact(4) {
-        let (Some(&x), Some(&y), Some(&z), Some(&w)) = (c.first(), c.get(1), c.get(2), c.get(3)) else {
+        let (Some(&x), Some(&y), Some(&z), Some(&w)) = (c.first(), c.get(1), c.get(2), c.get(3))
+        else {
             return Ok(None);
         };
         if !(w > 0.0 && w.is_finite()) {
@@ -424,7 +497,12 @@ fn spline_face_of(form: &crate::nurbs::b_spline_surface::BSplineSurface, face_bo
     if points.len() != nurbs.nu {
         return Ok(None);
     }
-    Ok(Some(SplineFace { nurbs, face: face_box, form: [u0, u1, v0, v1], points }))
+    Ok(Some(SplineFace {
+        nurbs,
+        face: face_box,
+        form: [u0, u1, v0, v1],
+        points,
+    }))
 }
 
 /// The most widenings of a face's box ([`spline_reach_along`]) before its reach is refused.
@@ -443,10 +521,23 @@ const SPLINE_REACH_TRIES: usize = 16;
 /// # Errors
 ///
 /// Those of the partials' enclosure ([`nurbs_partials_over_box`]).
-fn spline_reach_along(sf: &SplineFace, moved: Tangent, delta: f64, across_u: bool, others: (f64, f64)) -> Result<Option<f64>> {
-    let n = [Ivl::from(moved.normal.x), Ivl::from(moved.normal.y), Ivl::from(moved.normal.z)];
-    let (lo, hi, form_lo, form_hi) =
-        if across_u { (sf.face[0], sf.face[1], sf.form[0], sf.form[1]) } else { (sf.face[2], sf.face[3], sf.form[2], sf.form[3]) };
+fn spline_reach_along(
+    sf: &SplineFace,
+    moved: Tangent,
+    delta: f64,
+    across_u: bool,
+    others: (f64, f64),
+) -> Result<Option<f64>> {
+    let n = [
+        Ivl::from(moved.normal.x),
+        Ivl::from(moved.normal.y),
+        Ivl::from(moved.normal.z),
+    ];
+    let (lo, hi, form_lo, form_hi) = if across_u {
+        (sf.face[0], sf.face[1], sf.form[0], sf.form[1])
+    } else {
+        (sf.face[2], sf.face[3], sf.form[2], sf.form[3])
+    };
     let mut widened = 0.0_f64;
     for _ in 0..SPLINE_REACH_TRIES {
         let a = (lo - widened).max(form_lo);
@@ -458,9 +549,17 @@ fn spline_reach_along(sf: &SplineFace, moved: Tangent, delta: f64, across_u: boo
         let mut most_need = 0.0_f64;
         for piece in 0..SPLINE_STRIPS {
             let (o0, o1) = strip(others, piece);
-            let (ua, ub, va, vb) = if across_u { (a, b, o0, o1) } else { (o0, o1, a, b) };
+            let (ua, ub, va, vb) = if across_u {
+                (a, b, o0, o1)
+            } else {
+                (o0, o1, a, b)
+            };
             let partials = nurbs_partials_over_box(&sf.nurbs, ua, ub, va, vb, 1, 0)?;
-            let s = if across_u { partials.at(1, 0) } else { partials.at(0, 1) };
+            let s = if across_u {
+                partials.at(1, 0)
+            } else {
+                partials.at(0, 1)
+            };
             let [nx, ny, nz] = n;
             let along = s.x * nx + s.y * ny + s.z * nz;
             let m = along.mig();
@@ -474,7 +573,11 @@ fn spline_reach_along(sf: &SplineFace, moved: Tangent, delta: f64, across_u: boo
                 return Ok(None);
             }
             sign = this;
-            let big = round_up(sqrt(round_up(s.x.mag() * s.x.mag()) + round_up(s.y.mag() * s.y.mag()) + round_up(s.z.mag() * s.z.mag())));
+            let big = round_up(sqrt(
+                round_up(s.x.mag() * s.x.mag())
+                    + round_up(s.y.mag() * s.y.mag())
+                    + round_up(s.z.mag() * s.z.mag()),
+            ));
             least_rate = least_rate.min(m / big - (m / big) * UNIT_ROUNDING);
             most_need = most_need.max(round_up(delta / m));
         }
@@ -500,7 +603,11 @@ fn strip(range: (f64, f64), piece: usize) -> (f64, f64) {
     let (i, n) = (piece as f64, SPLINE_STRIPS as f64);
     let w = range.1 - range.0;
     let lo = range.0 + w * (i / n);
-    let hi = if piece + 1 >= SPLINE_STRIPS { range.1 } else { range.0 + w * ((i + 1.0) / n) };
+    let hi = if piece + 1 >= SPLINE_STRIPS {
+        range.1
+    } else {
+        range.0 + w * ((i + 1.0) / n)
+    };
     (lo.min(hi), hi.max(lo))
 }
 
@@ -651,7 +758,10 @@ fn line_distance(x: Vec3, a: Tangent, b: Tangent, tangent_sine: f64, tolerance: 
 fn corner_distance(p: Vec3, x: Vec3, planes: [Tangent; 3]) -> f64 {
     let [a, b, c] = planes;
     let det = a.normal.dot(b.normal.cross(c.normal)).abs();
-    let size: f64 = planes.iter().map(|t| t.point.dot(t.normal).abs() + t.point.length()).sum();
+    let size: f64 = planes
+        .iter()
+        .map(|t| t.point.dot(t.normal).abs() + t.point.length())
+        .sum();
     let solve = (4.0 * height_rounding() + certified::gamma(16)) * size / (det * det);
     let value = (x - p).length();
     value + solve + certified::gamma(5) * (value + p.length() + x.length()) + f64::from_bits(1)
@@ -756,7 +866,11 @@ fn edge_pieces(b: &Brep, e: crate::topology::EdgeId) -> Result<Option<Vec<Piece>
     }
     // every coefficient made from the curve's is a convex combination of them, so no
     // larger: each combination rounds by `gamma_3` of this
-    let size = nurb.cpts().iter().flat_map(|&c| control(c)).fold(0.0_f64, |m, x| m.max(x.abs()));
+    let size = nurb
+        .cpts()
+        .iter()
+        .flat_map(|&c| control(c))
+        .fold(0.0_f64, |m, x| m.max(x.abs()));
     // the Bézier extraction inserts up to `p + 1` knots into each span
     #[allow(clippy::cast_precision_loss)] // a degree
     let extraction = (nurb.degree() + 2) as f64 * certified::gamma(4) * size;
@@ -775,8 +889,16 @@ fn edge_pieces(b: &Brep, e: crate::topology::EdgeId) -> Result<Option<Vec<Piece>
         let s0 = (a - k0) / (k1 - k0);
         let s1 = (c - k0) / (k1 - k0);
         let (_, right) = split_at(&cp, s0);
-        let cp = if s0 < 1.0 { split_at(&right, (s1 - s0) / (1.0 - s0)).0 } else { right };
-        pieces.push(Piece { cp, err: extraction + 2.0 * certified::gamma(3) * size, depth: 0 });
+        let cp = if s0 < 1.0 {
+            split_at(&right, (s1 - s0) / (1.0 - s0)).0
+        } else {
+            right
+        };
+        pieces.push(Piece {
+            cp,
+            err: extraction + 2.0 * certified::gamma(3) * size,
+            depth: 0,
+        });
     }
     Ok(Some(pieces))
 }
@@ -791,11 +913,20 @@ fn edge_pieces(b: &Brep, e: crate::topology::EdgeId) -> Result<Option<Vec<Piece>
 /// below the largest bound found is dropped. The bound is the hull's whichever way it
 /// stops: never a sample. `None` where the edge has no exact NURB or a weight is not
 /// certified positive.
-fn edge_maximum(b: &Brep, e: crate::topology::EdgeId, f: &dyn Fn(Vec3) -> f64, tolerance: f64) -> Result<Option<f64>> {
+fn edge_maximum(
+    b: &Brep,
+    e: crate::topology::EdgeId,
+    f: &dyn Fn(Vec3) -> f64,
+    tolerance: f64,
+) -> Result<Option<f64>> {
     let Some(mut work) = edge_pieces(b, e)?.filter(|w| !w.is_empty()) else {
         return Ok(None);
     };
-    let size = work.iter().flat_map(|p| p.cp.iter()).flat_map(|c| c.iter()).fold(0.0_f64, |m, x| m.max(x.abs()));
+    let size = work
+        .iter()
+        .flat_map(|p| p.cp.iter())
+        .flat_map(|c| c.iter())
+        .fold(0.0_f64, |m, x| m.max(x.abs()));
     let mut found = 0.0_f64;
     let mut seen = 0_usize;
     while let Some(piece) = work.pop() {
@@ -812,7 +943,11 @@ fn edge_maximum(b: &Brep, e: crate::topology::EdgeId, f: &dyn Fn(Vec3) -> f64, t
         if upper <= found {
             continue;
         }
-        let ends = [points.first(), points.last()].into_iter().flatten().map(|&(p, _)| f(p)).fold(0.0_f64, f64::max);
+        let ends = [points.first(), points.last()]
+            .into_iter()
+            .flatten()
+            .map(|&(p, _)| f(p))
+            .fold(0.0_f64, f64::max);
         let settled = upper - ends <= tolerance;
         if settled || piece.depth >= MAX_HALVINGS || seen + work.len() >= MAX_PIECES {
             found = found.max(upper);
@@ -821,7 +956,11 @@ fn edge_maximum(b: &Brep, e: crate::topology::EdgeId, f: &dyn Fn(Vec3) -> f64, t
         let (left, right) = split_at(&piece.cp, 0.5);
         let err = piece.err + certified::gamma(3) * size;
         for cp in [left, right] {
-            work.push(Piece { cp, err, depth: piece.depth + 1 });
+            work.push(Piece {
+                cp,
+                err,
+                depth: piece.depth + 1,
+            });
         }
     }
     Ok(Some(found))
@@ -839,12 +978,18 @@ struct Di {
 impl Di {
     /// A number that does not move along the edge.
     fn constant(x: f64) -> Self {
-        Self { v: Ivl::from(x), d: Ivl::from(0.0) }
+        Self {
+            v: Ivl::from(x),
+            d: Ivl::from(0.0),
+        }
     }
 
     /// Nothing known: the whole line for both.
     const fn whole() -> Self {
-        Self { v: Ivl::whole(), d: Ivl::whole() }
+        Self {
+            v: Ivl::whole(),
+            d: Ivl::whole(),
+        }
     }
 
     /// The root of a value certified positive (else nothing is known).
@@ -853,7 +998,10 @@ impl Di {
             return Self::whole();
         }
         let v = self.v.sqrt();
-        Self { v, d: self.d / (Ivl::from(2.0) * v) }
+        Self {
+            v,
+            d: self.d / (Ivl::from(2.0) * v),
+        }
     }
 
     /// Whether every value is of one sign, none zero.
@@ -865,21 +1013,30 @@ impl Di {
 impl core::ops::Add for Di {
     type Output = Self;
     fn add(self, o: Self) -> Self {
-        Self { v: self.v + o.v, d: self.d + o.d }
+        Self {
+            v: self.v + o.v,
+            d: self.d + o.d,
+        }
     }
 }
 
 impl core::ops::Sub for Di {
     type Output = Self;
     fn sub(self, o: Self) -> Self {
-        Self { v: self.v - o.v, d: self.d - o.d }
+        Self {
+            v: self.v - o.v,
+            d: self.d - o.d,
+        }
     }
 }
 
 impl core::ops::Mul for Di {
     type Output = Self;
     fn mul(self, o: Self) -> Self {
-        Self { v: self.v * o.v, d: self.d * o.v + self.v * o.d }
+        Self {
+            v: self.v * o.v,
+            d: self.d * o.v + self.v * o.d,
+        }
     }
 }
 
@@ -887,7 +1044,10 @@ impl core::ops::Div for Di {
     type Output = Self;
     fn div(self, o: Self) -> Self {
         let q = self.v / o.v;
-        Self { v: q, d: (self.d - q * o.d) / o.v }
+        Self {
+            v: q,
+            d: (self.d - q * o.d) / o.v,
+        }
     }
 }
 
@@ -901,24 +1061,53 @@ struct Dv {
 
 impl Dv {
     fn constant(v: Vec3) -> Self {
-        Self { x: Di::constant(v.x), y: Di::constant(v.y), z: Di::constant(v.z) }
+        Self {
+            x: Di::constant(v.x),
+            y: Di::constant(v.y),
+            z: Di::constant(v.z),
+        }
     }
 
     /// The point `p` (enclosures of the value and of the rate).
     fn of(value: V3<Ivl>, rate: V3<Ivl>) -> Self {
-        Self { x: Di { v: value.x, d: rate.x }, y: Di { v: value.y, d: rate.y }, z: Di { v: value.z, d: rate.z } }
+        Self {
+            x: Di {
+                v: value.x,
+                d: rate.x,
+            },
+            y: Di {
+                v: value.y,
+                d: rate.y,
+            },
+            z: Di {
+                v: value.z,
+                d: rate.z,
+            },
+        }
     }
 
     fn add(self, o: Self) -> Self {
-        Self { x: self.x + o.x, y: self.y + o.y, z: self.z + o.z }
+        Self {
+            x: self.x + o.x,
+            y: self.y + o.y,
+            z: self.z + o.z,
+        }
     }
 
     fn sub(self, o: Self) -> Self {
-        Self { x: self.x - o.x, y: self.y - o.y, z: self.z - o.z }
+        Self {
+            x: self.x - o.x,
+            y: self.y - o.y,
+            z: self.z - o.z,
+        }
     }
 
     fn scale(self, s: Di) -> Self {
-        Self { x: self.x * s, y: self.y * s, z: self.z * s }
+        Self {
+            x: self.x * s,
+            y: self.y * s,
+            z: self.z * s,
+        }
     }
 
     fn dot(self, o: Self) -> Di {
@@ -926,7 +1115,11 @@ impl Dv {
     }
 
     fn cross(self, o: Self) -> Self {
-        Self { x: self.y * o.z - self.z * o.y, y: self.z * o.x - self.x * o.z, z: self.x * o.y - self.y * o.x }
+        Self {
+            x: self.y * o.z - self.z * o.y,
+            y: self.z * o.x - self.x * o.z,
+            z: self.x * o.y - self.y * o.x,
+        }
     }
 }
 
@@ -957,7 +1150,11 @@ fn plane_trace(p: Dv, t: Dv, o: Vec3, nu: Vec3) -> Option<Trace> {
     }
     let x0 = p.add(nu.scale(s).sub(t.scale(c)).scale(h / dd));
     let length = dd.sqrt();
-    Some(Trace { x0, foot2: h * h * s / dd, u: d.scale(Di::constant(1.0) / length) })
+    Some(Trace {
+        x0,
+        foot2: h * h * s / dd,
+        u: d.scale(Di::constant(1.0) / length),
+    })
 }
 
 /// The line where the planes `a` and `b` meet, as it passes the vertex `p`: the point
@@ -980,7 +1177,11 @@ fn planes_line(p: Vec3, a: Tangent, b: Tangent, tangent_sine: f64) -> Option<Tra
     let alpha = (ha * bb - c * hb) / det;
     let beta = (hb * aa - c * ha) / det;
     let off = na.scale(alpha).add(nb.scale(beta));
-    Some(Trace { x0: pv.add(off), foot2: off.dot(off), u: d.scale(Di::constant(1.0) / det.sqrt()) })
+    Some(Trace {
+        x0: pv.add(off),
+        foot2: off.dot(off),
+        u: d.scale(Di::constant(1.0) / det.sqrt()),
+    })
 }
 
 /// `F(x0 + τ u) = A τ² + B τ + C` for the quadric's implicit function `F` (a cone's
@@ -1018,14 +1219,26 @@ impl AlongLine {
 fn along_line(q: &Implicit, line: &Trace) -> Option<AlongLine> {
     let two = Di::constant(2.0);
     match *q {
-        Implicit::Cone { origin, axis, radius, tan_angle } => {
+        Implicit::Cone {
+            origin,
+            axis,
+            radius,
+            tan_angle,
+        } => {
             let axis = Dv::constant(axis);
             let v = line.x0.sub(Dv::constant(origin));
             let (z0, zd) = (v.dot(axis), line.u.dot(axis));
             let (p0, pd) = (v.sub(axis.scale(z0)), line.u.sub(axis.scale(zd)));
             let t = Di::constant(tan_angle);
             let (r0, rd) = (Di::constant(radius) + t * z0, t * zd);
-            Some(AlongLine { a: pd.dot(pd) - rd * rd, b: two * (p0.dot(pd) - r0 * rd), c: p0.dot(p0) - r0 * r0, r0, rd, cone: true })
+            Some(AlongLine {
+                a: pd.dot(pd) - rd * rd,
+                b: two * (p0.dot(pd) - r0 * rd),
+                c: p0.dot(p0) - r0 * r0,
+                r0,
+                rd,
+                cone: true,
+            })
         }
         Implicit::Sphere { centre, radius } => {
             let v = line.x0.sub(Dv::constant(centre));
@@ -1048,7 +1261,12 @@ fn along_line(q: &Implicit, line: &Trace) -> Option<AlongLine> {
 /// `||v| − r|`. The whole line for any other kind.
 fn quadric_gap(q: &Implicit, x: Dv) -> Ivl {
     let signed = match *q {
-        Implicit::Cone { origin, axis, radius, tan_angle } => {
+        Implicit::Cone {
+            origin,
+            axis,
+            radius,
+            tan_angle,
+        } => {
             let a = Dv::constant(axis);
             let v = x.sub(Dv::constant(origin));
             let h = v.dot(a);
@@ -1073,7 +1291,10 @@ enum Plan {
     /// Real roots, from `w = −(B + sign(B) √disc) / 2` (`roots[0] = w / A`, `roots[1] = C / w`:
     /// no cancellation) when `positive` is `Some(sign of B)`, else `(−B ± √disc) / 2A`; the
     /// listed roots are certified on the cone's nappe (`r0 + rd τ ≥ 0`).
-    Roots { positive: Option<bool>, roots: Vec<usize> },
+    Roots {
+        positive: Option<bool>,
+        roots: Vec<usize>,
+    },
     /// No real root, the line within the B-rep's tolerance of the quadric at `τ = −B / 2A`
     /// (on the nappe): they touch there.
     Touch,
@@ -1101,7 +1322,10 @@ fn roots(q: &AlongLine, positive: Option<bool>) -> [Option<Di>; 2] {
         Some(up) => {
             let signed = if up { q.b + sq } else { q.b - sq };
             let w = signed * Di::constant(-0.5);
-            [q.a.excludes_zero().then(|| w / q.a), w.excludes_zero().then(|| q.c / w)]
+            [
+                q.a.excludes_zero().then(|| w / q.a),
+                w.excludes_zero().then(|| q.c / w),
+            ]
         }
         None if q.a.excludes_zero() => {
             let two_a = Di::constant(2.0) * q.a;
@@ -1115,7 +1339,11 @@ fn roots(q: &AlongLine, positive: Option<bool>) -> [Option<Di>; 2] {
 /// The plan for a line's meeting with `quadric` over a set of parameters ([`Plan`]).
 fn plan_of(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> Plan {
     let disc = discriminant(q);
-    let fallback = if q.a.excludes_zero() { Plan::Cover } else { Plan::Unknown };
+    let fallback = if q.a.excludes_zero() {
+        Plan::Cover
+    } else {
+        Plan::Unknown
+    };
     if disc.v.lo > 0.0 {
         let positive = if q.b.v.lo > 0.0 {
             Some(true)
@@ -1135,7 +1363,10 @@ fn plan_of(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> P
             }
         }
         return if !valid.is_empty() {
-            Plan::Roots { positive, roots: valid }
+            Plan::Roots {
+                positive,
+                roots: valid,
+            }
         } else if off_nappe == 2 {
             Plan::Apart
         } else {
@@ -1162,7 +1393,10 @@ fn plan_of(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> P
 /// formula is not defined on these enclosures.
 fn planned(plan: &Plan, line: &Trace, q: &AlongLine) -> Option<Vec<Di>> {
     match plan {
-        Plan::Roots { positive, roots: which } => {
+        Plan::Roots {
+            positive,
+            roots: which,
+        } => {
             let taus = roots(q, *positive);
             which
                 .iter()
@@ -1191,7 +1425,10 @@ fn planned(plan: &Plan, line: &Trace, q: &AlongLine) -> Option<Vec<Di>> {
                 return None;
             }
             // (its rate is not known: the mean-value form falls back to the plain bound)
-            let tau = Di { v: Ivl::from(tau), d: Ivl::whole() };
+            let tau = Di {
+                v: Ivl::from(tau),
+                d: Ivl::whole(),
+            };
             Some(vec![line.foot2 + tau * tau])
         }
         Plan::Apart | Plan::Unknown => None,
@@ -1226,7 +1463,14 @@ fn mean_value(over: Di, mid: Di, dt: Ivl) -> Ivl {
 /// The certified upper bound of the reach over a piece where a plane `(o, ν)` and a
 /// quadric meet in the edge's normal sections ([`local_extension_reach`]): the nearest root
 /// in each section, its squared distance enclosed by its mean-value form over the piece.
-fn plane_quadric_piece(over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl, plane: Tangent, quadric: &Implicit, tolerance: f64) -> PieceBound {
+fn plane_quadric_piece(
+    over: (Dv, Dv),
+    mid: (Dv, Dv),
+    dt: Ivl,
+    plane: Tangent,
+    quadric: &Implicit,
+    tolerance: f64,
+) -> PieceBound {
     let trace = |(p, t): (Dv, Dv)| {
         let line = plane_trace(p, t, plane.point, plane.raw)?;
         let q = along_line(quadric, &line)?;
@@ -1252,7 +1496,10 @@ fn plane_quadric_piece(over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl, plane: Tangent, q
         .map(|hi| round_up(sqrt(hi.max(0.0))))
         .reduce(f64::min);
     match upper {
-        Some(upper) => PieceBound::Value { upper, lower: attained(&mline, &mq, quadric, tolerance) },
+        Some(upper) => PieceBound::Value {
+            upper,
+            lower: attained(&mline, &mq, quadric, tolerance),
+        },
         None => PieceBound::Unknown,
     }
 }
@@ -1272,7 +1519,13 @@ fn attained(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> 
     // every root of the formula is a meeting the plan takes or certified off the nappe
     let off_nappe = |tau: Option<Di>| tau.and_then(|tau| q.on_nappe(tau)) == Some(false);
     let decided = match &plan {
-        Plan::Roots { positive, roots: listed } => roots(q, *positive).into_iter().enumerate().all(|(i, tau)| listed.contains(&i) || off_nappe(tau)),
+        Plan::Roots {
+            positive,
+            roots: listed,
+        } => roots(q, *positive)
+            .into_iter()
+            .enumerate()
+            .all(|(i, tau)| listed.contains(&i) || off_nappe(tau)),
         Plan::Touch => true,
         Plan::Apart | Plan::Cover | Plan::Unknown => false,
     };
@@ -1280,7 +1533,13 @@ fn attained(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> 
         return 0.0;
     }
     planned(&plan, line, q)
-        .and_then(|found| found.iter().map(|g| g.v.lo).filter(|lo| lo.is_finite()).reduce(f64::min))
+        .and_then(|found| {
+            found
+                .iter()
+                .map(|g| g.v.lo)
+                .filter(|lo| lo.is_finite())
+                .reduce(f64::min)
+        })
         .map_or(0.0, |lo| sqrt(lo.max(0.0)))
 }
 
@@ -1290,7 +1549,12 @@ fn attained(line: &Trace, q: &AlongLine, quadric: &Implicit, tolerance: f64) -> 
 fn quadric_distance_piece(over: Dv, mid: Dv, dt: Ivl, quadric: &Implicit) -> PieceBound {
     let signed = |p: Dv| -> Option<(Di, f64)> {
         match *quadric {
-            Implicit::Cone { origin, axis, radius, tan_angle } => {
+            Implicit::Cone {
+                origin,
+                axis,
+                radius,
+                tan_angle,
+            } => {
                 let a = Dv::constant(axis);
                 let v = p.sub(Dv::constant(origin));
                 let h = v.dot(a);
@@ -1316,7 +1580,10 @@ fn quadric_distance_piece(over: Dv, mid: Dv, dt: Ivl, quadric: &Implicit) -> Pie
     if !(enclosed.lo.is_finite() && enclosed.hi.is_finite() && root > 0.0) {
         return PieceBound::Unknown;
     }
-    PieceBound::Value { upper: round_up(enclosed.mag() / root), lower: m.v.mig() / root }
+    PieceBound::Value {
+        upper: round_up(enclosed.mag() / root),
+        lower: m.v.mig() / root,
+    }
 }
 
 /// The most halvings of an edge's parameter interval in [`edge_interval_maximum`].
@@ -1467,10 +1734,17 @@ fn edge_interval_maximum(
             PieceBound::Apart => apart = true,
             PieceBound::Value { upper, lower } => {
                 best = best.max(lower);
-                bounded.push(Bounded { upper, t0, t1, depth, halvable: true });
+                bounded.push(Bounded {
+                    upper,
+                    t0,
+                    t1,
+                    depth,
+                    halvable: true,
+                });
             }
             PieceBound::Unknown => {
-                let tm = halves(t0, t1, depth).filter(|_| seen + undecided.len() + 2 <= MAX_INTERVALS);
+                let tm =
+                    halves(t0, t1, depth).filter(|_| seen + undecided.len() + 2 <= MAX_INTERVALS);
                 let Some(tm) = tm else {
                     return Ok(None);
                 };
@@ -1493,7 +1767,13 @@ fn edge_interval_maximum(
                 PieceBound::Apart => apart = true,
                 PieceBound::Value { upper, lower } => {
                     best = best.max(lower);
-                    parts.push(Bounded { upper, t0, t1, depth: top.depth + 1, halvable: true });
+                    parts.push(Bounded {
+                        upper,
+                        t0,
+                        t1,
+                        depth: top.depth + 1,
+                        halvable: true,
+                    });
                 }
                 PieceBound::Unknown => decided = false,
             }
@@ -1501,7 +1781,10 @@ fn edge_interval_maximum(
         if decided {
             bounded.extend(parts);
         } else {
-            bounded.push(Bounded { halvable: false, ..top });
+            bounded.push(Bounded {
+                halvable: false,
+                ..top
+            });
         }
     }
     // every piece apart
@@ -1523,7 +1806,14 @@ enum CornerMeeting {
 /// How the line where the planes `a` and `b` meet passes the quadric `q` (the corner of the
 /// three surfaces, [`plan_of`]), from the vertex `p`: within a certified distance of it at
 /// the meeting nearest it, nowhere near, or not decided ([`CornerMeeting`]).
-fn corner_with_quadric(p: Vec3, a: Tangent, b: Tangent, q: &Implicit, tangent_sine: f64, tolerance: f64) -> CornerMeeting {
+fn corner_with_quadric(
+    p: Vec3,
+    a: Tangent,
+    b: Tangent,
+    q: &Implicit,
+    tangent_sine: f64,
+    tolerance: f64,
+) -> CornerMeeting {
     let Some(line) = planes_line(p, a, b, tangent_sine) else {
         return CornerMeeting::Nowhere;
     };
@@ -1534,7 +1824,9 @@ fn corner_with_quadric(p: Vec3, a: Tangent, b: Tangent, q: &Implicit, tangent_si
     if plan == Plan::Apart {
         return CornerMeeting::Nowhere;
     }
-    let upper = planned(&plan, &line, &along).and_then(|found| found.iter().map(|g| g.v.hi).reduce(f64::min)).filter(|upper| upper.is_finite());
+    let upper = planned(&plan, &line, &along)
+        .and_then(|found| found.iter().map(|g| g.v.hi).reduce(f64::min))
+        .filter(|upper| upper.is_finite());
     match upper {
         Some(upper) => CornerMeeting::Within(round_up(sqrt(upper.max(0.0)))),
         None => CornerMeeting::Uncertified,
@@ -1641,7 +1933,11 @@ pub fn local_extension_reach(
         if let Some((_, c)) = classes.iter().find(|(f, _)| *f == face) {
             return c.ok_or_else(uncertified);
         }
-        let given = moved.iter().chain(kept).find(|(f, _)| *f == face).map(|(_, s)| *s);
+        let given = moved
+            .iter()
+            .chain(kept)
+            .find(|(f, _)| *f == face)
+            .map(|(_, s)| *s);
         let surface = match given {
             Some(s) => Some(s),
             None => crate::topology::face::p2::surface(b, face)?,
@@ -1678,8 +1974,21 @@ pub fn local_extension_reach(
                 None => None,
             };
             if let Some(vertex) = start {
-                let at = Corner { vertex, own: own_face, tangent_sine, tolerance };
-                corner(b, &at, &is_moved, &mut class_of, &splines, &uncertified, &mut found)?;
+                let at = Corner {
+                    vertex,
+                    own: own_face,
+                    tangent_sine,
+                    tolerance,
+                };
+                corner(
+                    b,
+                    &at,
+                    &is_moved,
+                    &mut class_of,
+                    &splines,
+                    &uncertified,
+                    &mut found,
+                )?;
             }
             let radial = match eu::radial(b, edgeuse)? {
                 Some(r) if r != edgeuse && eu::face(b, r)? != own_face => Some(r),
@@ -1696,15 +2005,20 @@ pub fn local_extension_reach(
                 continue;
             }
             let own = class_of(b, own_face)?;
-            let hull = |f: &dyn Fn(Vec3) -> f64| -> Result<f64> { edge_maximum(b, e, f, tolerance)?.ok_or_else(uncertified) };
-            let pieces = |f: &dyn Fn((Dv, Dv), (Dv, Dv), Ivl) -> PieceBound| -> Result<(f64, bool)> {
-                edge_interval_maximum(b, e, f, tolerance)?.ok_or_else(uncertified)
+            let hull = |f: &dyn Fn(Vec3) -> f64| -> Result<f64> {
+                edge_maximum(b, e, f, tolerance)?.ok_or_else(uncertified)
             };
+            let pieces =
+                |f: &dyn Fn((Dv, Dv), (Dv, Dv), Ivl) -> PieceBound| -> Result<(f64, bool)> {
+                    edge_interval_maximum(b, e, f, tolerance)?.ok_or_else(uncertified)
+                };
             let shift_of = |c: Exact| -> Result<f64> {
                 match c {
                     Exact::Plane(t) => hull(&|x| plane_distance(x, t)),
                     Exact::Quadric(q) => {
-                        let piece = |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| quadric_distance_piece(over.0, mid.0, dt, &q);
+                        let piece = |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| {
+                            quadric_distance_piece(over.0, mid.0, dt, &q)
+                        };
                         Ok(pieces(&piece)?.0)
                     }
                     // a B-spline face is bounded only where it stays
@@ -1722,24 +2036,38 @@ pub fn local_extension_reach(
                 found.shift = found.shift.max(shift_of(other)?);
             }
             let (reach, apart) = match (own, other) {
-                (Exact::Plane(a), Exact::Plane(c)) => match plane_pair(a, c, tangent_sine, tolerance) {
-                    PlanePair::Line => (hull(&|x| line_distance(x, a, c, tangent_sine, tolerance))?, false),
-                    PlanePair::One => (hull(&|x| plane_distance(x, a))?, false),
-                    PlanePair::Apart => (0.0, true),
-                },
-                (Exact::Plane(plane), Exact::Quadric(q)) | (Exact::Quadric(q), Exact::Plane(plane)) => {
-                    let piece = |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| plane_quadric_piece(over, mid, dt, plane, &q, tolerance);
+                (Exact::Plane(a), Exact::Plane(c)) => {
+                    match plane_pair(a, c, tangent_sine, tolerance) {
+                        PlanePair::Line => (
+                            hull(&|x| line_distance(x, a, c, tangent_sine, tolerance))?,
+                            false,
+                        ),
+                        PlanePair::One => (hull(&|x| plane_distance(x, a))?, false),
+                        PlanePair::Apart => (0.0, true),
+                    }
+                }
+                (Exact::Plane(plane), Exact::Quadric(q))
+                | (Exact::Quadric(q), Exact::Plane(plane)) => {
+                    let piece = |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| {
+                        plane_quadric_piece(over, mid, dt, plane, &q, tolerance)
+                    };
                     pieces(&piece)?
                 }
                 // a moved plane beside a B-spline face that stays (one that moves has no
                 // shift here, refused above)
-                (Exact::Plane(plane), Exact::Spline(i)) | (Exact::Spline(i), Exact::Plane(plane)) => {
+                (Exact::Plane(plane), Exact::Spline(i))
+                | (Exact::Spline(i), Exact::Plane(plane)) => {
                     let delta = hull(&|x| plane_distance(x, plane))?;
                     let all = splines.borrow();
                     let sf = all.get(i).ok_or_else(uncertified)?;
-                    (spline_reach(sf, plane, delta)?.ok_or_else(uncertified)?, false)
+                    (
+                        spline_reach(sf, plane, delta)?.ok_or_else(uncertified)?,
+                        false,
+                    )
                 }
-                (Exact::Quadric(_) | Exact::Spline(_), Exact::Quadric(_) | Exact::Spline(_)) => return Err(uncertified()),
+                (Exact::Quadric(_) | Exact::Spline(_), Exact::Quadric(_) | Exact::Spline(_)) => {
+                    return Err(uncertified())
+                }
             };
             if apart && !found.apart.contains(&e) {
                 found.apart.push(e);
@@ -1802,7 +2130,8 @@ fn corner(
                 Exact::Plane(_) | Exact::Quadric(_) => None,
             });
             if let Some((index, spline_moved)) = spline {
-                let reach = spline_corner(splines, index, spline_moved, &three, p, at.tolerance)?.ok_or_else(refuse)?;
+                let reach = spline_corner(splines, index, spline_moved, &three, p, at.tolerance)?
+                    .ok_or_else(refuse)?;
                 found.reach = found.reach.max(reach);
                 continue;
             }
@@ -1821,7 +2150,8 @@ fn corner(
                 })
                 .collect();
             let reach = match (planes.as_slice(), quadrics.as_slice()) {
-                (&[x, y, z], []) => corner_of(x, y, z, at.tangent_sine).map(|meeting| corner_distance(p, meeting, [x, y, z])),
+                (&[x, y, z], []) => corner_of(x, y, z, at.tangent_sine)
+                    .map(|meeting| corner_distance(p, meeting, [x, y, z])),
                 (&[x, y], [q]) => {
                     let meeting = corner_with_quadric(p, x, y, q, at.tangent_sine, at.tolerance);
                     match meeting {
@@ -1861,7 +2191,11 @@ pub struct LocalReach {
 /// # Errors
 ///
 /// [`SolidError::NotFound`] for a dangling id.
-fn faces_around(b: &Brep, vertex: crate::topology::VertexId, own: Option<FaceId>) -> Result<Vec<FaceId>> {
+fn faces_around(
+    b: &Brep,
+    vertex: crate::topology::VertexId,
+    own: Option<FaceId>,
+) -> Result<Vec<FaceId>> {
     use crate::topology::{vertex as vx, vertexuse as vu};
     let mut around: Vec<FaceId> = Vec::new();
     for use_ in vx::vertexuses(b, vertex)? {
@@ -1893,7 +2227,9 @@ mod tests {
     #[test]
     fn a_narrowing_side_is_short_of_its_distance_where_it_narrows() {
         use crate::nurbs::b_spline_curve::KnotType;
-        use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData};
+        use crate::nurbs::b_spline_surface::{
+            BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData,
+        };
         use crate::surface::extend::Continuity;
         let k = Kernel::default();
         let base = Surface::from(
@@ -1917,7 +2253,9 @@ mod tests {
             })
             .unwrap(),
         );
-        let made = base.extended_sides_keeping_parameters(&k, &BoxSide::ALL, Continuity::Ruled, 11.24).unwrap();
+        let made = base
+            .extended_sides_keeping_parameters(&k, &BoxSide::ALL, Continuity::Ruled, 11.24)
+            .unwrap();
         // the rows are 33 at the side's middle, where the extension meets its distance, and
         // 20 at the floor, so the v sides reach 11.24 * 20 / 33 at the floor's end
         let shortest = shortest_across(&k, &base, &made).unwrap().unwrap();
@@ -1925,7 +2263,14 @@ mod tests {
     }
 
     fn box_faceuses(k: &mut Kernel, inset: bool) -> (Brep, Vec<(FaceId, FaceuseId)>) {
-        let brep = crate::primitive::api_primitives::create_box(k, Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            k,
+            Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let faceuses = bp1::faces(&brep, None)
             .unwrap()
             .into_iter()
@@ -1946,7 +2291,9 @@ mod tests {
             let mut k = Kernel::default();
             let (mut brep, faceuses) = box_faceuses(&mut k, inset);
             for (_, fu) in faceuses {
-                let reach = extension_reach(&k, &mut brep, fu, 0.25, &[], 1e-3).unwrap().unwrap();
+                let reach = extension_reach(&k, &mut brep, fu, 0.25, &[], 1e-3)
+                    .unwrap()
+                    .unwrap();
                 assert!((reach - 0.25 * sqrt(2.0)).abs() < 1e-12, "{reach}");
             }
         }
@@ -1961,7 +2308,9 @@ mod tests {
         let (mut brep, faceuses) = box_faceuses(&mut k, true);
         let (open, _) = faceuses[0];
         for &(_, fu) in faceuses.iter().filter(|(f, _)| *f != open) {
-            let reach = extension_reach(&k, &mut brep, fu, 0.25, &[open], 1e-3).unwrap().unwrap();
+            let reach = extension_reach(&k, &mut brep, fu, 0.25, &[open], 1e-3)
+                .unwrap()
+                .unwrap();
             assert!((reach - 0.25 * sqrt(2.0)).abs() < 1e-12, "{reach}");
         }
     }
@@ -2047,8 +2396,14 @@ mod tests {
         let (top_face, top_fu) = box_face(&brep, Vec3::Z);
         let moved = [(top_face, top)];
         let at = |n: Vec3| {
-            let fu = if n == Vec3::Z { top_fu } else { box_face(&brep, n).1 };
-            let found = local_extension_reach(&k, &brep, fu, &moved, &[], 1e-3).unwrap().unwrap();
+            let fu = if n == Vec3::Z {
+                top_fu
+            } else {
+                box_face(&brep, n).1
+            };
+            let found = local_extension_reach(&k, &brep, fu, &moved, &[], 1e-3)
+                .unwrap()
+                .unwrap();
             (found.reach, found.shift)
         };
         [at(Vec3::Z), at(-Vec3::Y), at(-Vec3::X), at(-Vec3::Z)]
@@ -2060,7 +2415,10 @@ mod tests {
     #[test]
     fn a_raised_top_is_met_as_far_as_it_rose() {
         let h = 0.5;
-        let top = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(0.0, 0.0, 3.0 + h), Vec3::Z));
+        let top = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(0.0, 0.0, 3.0 + h),
+            Vec3::Z,
+        ));
         let [top, front, left, bottom] = moved_top(&top);
         for (reach, shift) in [top, front, left] {
             assert!((reach - h).abs() < 1e-12, "{reach}");
@@ -2078,7 +2436,10 @@ mod tests {
     fn a_tilted_top_is_met_by_its_tangent_at_the_corners() {
         let theta: f64 = 0.3;
         let (s, c) = (theta.sin(), theta.cos());
-        let top = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(0.5, 1.0, 3.0), Vec3::new(0.0, -s, c)));
+        let top = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(0.5, 1.0, 3.0),
+            Vec3::new(0.0, -s, c),
+        ));
         let [top, front, left, bottom] = moved_top(&top);
         let t = theta.tan();
         for (name, (reach, shift)) in [("top", top), ("front", front), ("left", left)] {
@@ -2100,15 +2461,22 @@ mod tests {
     fn a_side_across_a_four_face_vertex_from_a_moved_one_reaches_its_split() {
         let k = Kernel::default();
         let mut kk = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_pyramid(&mut kk, Point3::ZERO, 2.0, 1.0).unwrap();
+        let brep =
+            crate::primitive::api_primitives::create_pyramid(&mut kk, Point3::ZERO, 2.0, 1.0)
+                .unwrap();
         let s = sqrt(0.5);
         let delta = 0.1;
         let (moved_face, _) = box_face(&brep, Vec3::new(0.0, -s, s));
         let (_, across) = box_face(&brep, Vec3::new(0.0, s, s));
         let n = Vec3::new(0.0, -s, s);
-        let plane = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(0.0, 0.0, 1.0) - n * delta, n));
+        let plane = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(0.0, 0.0, 1.0) - n * delta,
+            n,
+        ));
         let moved = [(moved_face, &plane)];
-        let found = local_extension_reach(&k, &brep, across, &moved, &[], 1e-3).unwrap().unwrap();
+        let found = local_extension_reach(&k, &brep, across, &moved, &[], 1e-3)
+            .unwrap()
+            .unwrap();
         let (reach, shift) = (found.reach, found.shift);
         assert!((reach - delta * sqrt(1.5)).abs() < 1e-12, "{reach}");
         assert!((shift - delta).abs() < 1e-12, "{shift}");
@@ -2131,7 +2499,8 @@ mod tests {
     fn rounded_cube(k: &mut Kernel) -> (Brep, FaceId, FaceId, FaceId) {
         use crate::blend::fillet_executive::api::fillet_edges;
         use crate::topology::vertex;
-        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 20.0, 20.0, 20.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 20.0, 20.0, 20.0)
+            .unwrap();
         let e = b
             .edges()
             .ids()
@@ -2150,7 +2519,9 @@ mod tests {
         for f in bp1::faces(&b, None).unwrap() {
             let face = b.face(f).unwrap();
             let surface = face.surface.as_ref().unwrap();
-            let p = surface.evaluate_point(k, face.uv_domain.evaluate(0.5, 0.5)).unwrap();
+            let p = surface
+                .evaluate_point(k, face.uv_domain.evaluate(0.5, 0.5))
+                .unwrap();
             match surface.kind() {
                 SurfaceKind::Cone(_) => round = Some(f),
                 SurfaceKind::Plane(_) if (p.x - 20.0).abs() < 1e-9 => side = Some(f),
@@ -2166,7 +2537,13 @@ mod tests {
     }
 
     /// The reach of `f` with `moved` and `kept`, refused: its reason.
-    fn refusal(k: &Kernel, b: &Brep, f: FaceId, moved: &[(FaceId, &Surface)], kept: &[(FaceId, &Surface)]) -> Option<OffsetFailure> {
+    fn refusal(
+        k: &Kernel,
+        b: &Brep,
+        f: FaceId,
+        moved: &[(FaceId, &Surface)],
+        kept: &[(FaceId, &Surface)],
+    ) -> Option<OffsetFailure> {
         let fu = faceuse_of(b, f);
         let e = local_extension_reach(k, b, fu, moved, kept, 1e-3).unwrap_err();
         match e.failure().map(|f| &f.reason) {
@@ -2177,7 +2554,9 @@ mod tests {
 
     /// Each face's reach with `moved`.
     fn reach_of(k: &Kernel, b: &Brep, f: FaceId, moved: &[(FaceId, &Surface)]) -> LocalReach {
-        local_extension_reach(k, b, faceuse_of(b, f), moved, &[], 1e-3).unwrap().unwrap()
+        local_extension_reach(k, b, faceuse_of(b, f), moved, &[], 1e-3)
+            .unwrap()
+            .unwrap()
     }
 
     /// `x` is a certified upper bound of `want` within the B-rep's tolerance.
@@ -2186,7 +2565,10 @@ mod tests {
     }
 
     fn plane_at_x(x: f64) -> Surface {
-        Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(x, 0.0, 0.0), Vec3::X))
+        Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(x, 0.0, 0.0),
+            Vec3::X,
+        ))
     }
 
     /// The round's side face (x = 20, tangent to the round along y = 15) moved into the
@@ -2218,7 +2600,15 @@ mod tests {
     fn a_round_moved_out_is_reached_on_its_cylinder() {
         let mut k = Kernel::default();
         let (b, round, side, bottom) = rounded_cube(&mut k);
-        let wider = Surface::from(crate::primitive::api_primitives::create_cylinder_surface(&k, Point3::new(15.0, 15.0, -1.0), 5.1, 22.0).unwrap());
+        let wider = Surface::from(
+            crate::primitive::api_primitives::create_cylinder_surface(
+                &k,
+                Point3::new(15.0, 15.0, -1.0),
+                5.1,
+                22.0,
+            )
+            .unwrap(),
+        );
         let moved = [(round, &wider)];
         let want = sqrt(5.1 * 5.1 - 25.0);
         for f in [side, round, bottom] {
@@ -2234,7 +2624,9 @@ mod tests {
     fn seamed_cylinder(k: &mut Kernel, r: f64) -> (Brep, FaceId, [FaceId; 2], EdgeId, Surface) {
         use crate::primitive::api_primitives as ap;
         let b = ap::create_cylinder(k, Point3::ZERO, 1.0, 2.0).unwrap();
-        let wider = Surface::from(ap::create_cylinder_surface(k, Point3::new(0.0, 0.0, -1.0), r, 4.0).unwrap());
+        let wider = Surface::from(
+            ap::create_cylinder_surface(k, Point3::new(0.0, 0.0, -1.0), r, 4.0).unwrap(),
+        );
         let faces = bp1::faces(&b, None).unwrap();
         let curved = |f: &FaceId| {
             let surface = b.face(*f).unwrap().surface.as_ref().unwrap();
@@ -2243,7 +2635,11 @@ mod tests {
         let side = *faces.iter().find(|f| curved(f)).unwrap();
         let caps: Vec<FaceId> = faces.iter().copied().filter(|f| !curved(f)).collect();
         assert_eq!(caps.len(), 2, "{faces:?}");
-        let seams: Vec<EdgeId> = b.edges().ids().filter(|&e| edge::faces(&b, e, None).unwrap() == [side]).collect();
+        let seams: Vec<EdgeId> = b
+            .edges()
+            .ids()
+            .filter(|&e| edge::faces(&b, e, None).unwrap() == [side])
+            .collect();
         assert_eq!(seams.len(), 1, "the side's seam");
         (b, side, [caps[0], caps[1]], seams[0], wider)
     }
@@ -2268,8 +2664,11 @@ mod tests {
         let Some(Exact::Quadric(q)) = exact_class(&k, &wider).unwrap() else {
             panic!("the cylinder r 2 is a quadric");
         };
-        let piece = |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| quadric_distance_piece(over.0, mid.0, dt, &q);
-        let (at_seam, apart) = edge_interval_maximum(&b, seam, &piece, b.tolerance()).unwrap().unwrap();
+        let piece =
+            |over: (Dv, Dv), mid: (Dv, Dv), dt: Ivl| quadric_distance_piece(over.0, mid.0, dt, &q);
+        let (at_seam, apart) = edge_interval_maximum(&b, seam, &piece, b.tolerance())
+            .unwrap()
+            .unwrap();
         assert!(bounds(&b, at_seam, 1.0), "{at_seam}");
         assert!(!apart);
     }
@@ -2286,7 +2685,9 @@ mod tests {
         let (b, side, caps, _, wider) = seamed_cylinder(&mut k, r);
         let moved = [(side, &wider)];
         for f in [side, caps[0], caps[1]] {
-            let found = local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &[], 1e-3).unwrap().unwrap();
+            let found = local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &[], 1e-3)
+                .unwrap()
+                .unwrap();
             assert!(found.reach >= 0.0 && found.reach < 1e-3, "{f:?}: {found:?}");
             assert!(bounds(&b, found.shift, 0.0), "{f:?}: {found:?}");
             assert!(found.apart.is_empty(), "{f:?}: {found:?}");
@@ -2328,21 +2729,30 @@ mod tests {
     fn a_curved_edge_between_planes_is_bounded_on_its_control_points() {
         let mut k = Kernel::default();
         let (b, round, side, bottom) = rounded_cube(&mut k);
-        let chord =
-            Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(17.5, 17.5, 0.0), Vec3::new(1.0, 1.0, 0.0).unitize().unwrap()));
+        let chord = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(17.5, 17.5, 0.0),
+            Vec3::new(1.0, 1.0, 0.0).unitize().unwrap(),
+        ));
         let moved = [(round, &chord)];
         let want = 5.0 - 5.0 / sqrt(2.0);
         let slack = b.tolerance() + 1e-9;
         for f in [bottom, round] {
             let fu = faceuse_of(&b, f);
-            let found = local_extension_reach(&k, &b, fu, &moved, &[], 1e-3).unwrap().unwrap();
+            let found = local_extension_reach(&k, &b, fu, &moved, &[], 1e-3)
+                .unwrap()
+                .unwrap();
             for (name, x) in [("reach", found.reach), ("move", found.shift)] {
-                assert!(x >= want - 1e-9 && x <= want + slack, "{f:?} {name}: {x} vs {want}");
+                assert!(
+                    x >= want - 1e-9 && x <= want + slack,
+                    "{f:?} {name}: {x} vs {want}"
+                );
             }
             assert!(found.apart.is_empty());
         }
         let fu = faceuse_of(&b, side);
-        let found = local_extension_reach(&k, &b, fu, &moved, &[], 1e-3).unwrap().unwrap();
+        let found = local_extension_reach(&k, &b, fu, &moved, &[], 1e-3)
+            .unwrap()
+            .unwrap();
         assert!(found.reach <= slack && found.shift <= slack, "{found:?}");
     }
 
@@ -2354,7 +2764,10 @@ mod tests {
     fn a_corner_tangent_to_a_round_is_bounded_on_both_roots() {
         let mut k = Kernel::default();
         let (b, round, side, bottom) = rounded_cube(&mut k);
-        let lower = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(0.0, 0.0, -0.1), Vec3::Z));
+        let lower = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(0.0, 0.0, -0.1),
+            Vec3::Z,
+        ));
         let moved = [(bottom, &lower)];
         for f in [side, round] {
             let found = reach_of(&k, &b, f, &moved);
@@ -2369,8 +2782,15 @@ mod tests {
     /// meet in no line: no corner.
     #[test]
     fn a_line_of_two_planes_meets_a_quadric_at_its_nearest_root() {
-        let plane = |o: Vec3, n: Vec3| Tangent { point: o, normal: n, raw: n };
-        let sphere = Implicit::Sphere { centre: Vec3::ZERO, radius: 1.0 };
+        let plane = |o: Vec3, n: Vec3| Tangent {
+            point: o,
+            normal: n,
+            raw: n,
+        };
+        let sphere = Implicit::Sphere {
+            centre: Vec3::ZERO,
+            radius: 1.0,
+        };
         let floor = plane(Vec3::ZERO, Vec3::Z);
         let cut = |x: f64| plane(Vec3::new(x, 0.0, 0.0), Vec3::X);
         let at = |a: Tangent| corner_with_quadric(Vec3::ZERO, floor, a, &sphere, 1e-3, 1e-9);
@@ -2379,7 +2799,10 @@ mod tests {
         };
         assert!((r - 1.0).abs() < 1e-12, "{r}");
         assert_eq!(at(cut(1.1)), CornerMeeting::Nowhere);
-        assert_eq!(at(plane(Vec3::new(0.0, 0.0, 1.0), Vec3::Z)), CornerMeeting::Nowhere);
+        assert_eq!(
+            at(plane(Vec3::new(0.0, 0.0, 1.0), Vec3::Z)),
+            CornerMeeting::Nowhere
+        );
     }
 
     /// A 60 x 40 x 20 block whose top is imprinted along x = 30, the piece x < 30 raised
@@ -2392,9 +2815,26 @@ mod tests {
         use crate::boolean::merge::MergeOptions;
         use crate::geom::a_object::BooleanOperation;
         let mut k = Kernel::default();
-        let block = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 60.0, 40.0, 20.0).unwrap();
-        let cutter = crate::primitive::api_primitives::create_box(&mut k, Point3::new(30.0, -1.0, 10.0), 60.0, 42.0, 20.0).unwrap();
-        let mut b = boolean_with_options(&mut k, block, cutter, BooleanOperation::Imprint, MergeOptions::default()).unwrap().result;
+        let block =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 60.0, 40.0, 20.0)
+                .unwrap();
+        let cutter = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Point3::new(30.0, -1.0, 10.0),
+            60.0,
+            42.0,
+            20.0,
+        )
+        .unwrap();
+        let mut b = boolean_with_options(
+            &mut k,
+            block,
+            cutter,
+            BooleanOperation::Imprint,
+            MergeOptions::default(),
+        )
+        .unwrap()
+        .result;
         b.refresh_cached_topology();
         let top_piece = |low: bool| {
             bp1::faces(&b, None)
@@ -2403,15 +2843,26 @@ mod tests {
                 .find(|&f| {
                     let face = b.face(f).unwrap();
                     let s = face.surface.as_ref().unwrap();
-                    let p = s.evaluate_point(&k, face.uv_domain.evaluate(0.5, 0.5)).unwrap();
-                    matches!(s.kind(), SurfaceKind::Plane(_)) && (p.z - 20.0).abs() < 1e-9 && (p.x < 30.0) == low
+                    let p = s
+                        .evaluate_point(&k, face.uv_domain.evaluate(0.5, 0.5))
+                        .unwrap();
+                    matches!(s.kind(), SurfaceKind::Plane(_))
+                        && (p.z - 20.0).abs() < 1e-9
+                        && (p.x < 30.0) == low
                 })
                 .unwrap()
         };
         let (piece, twin) = (top_piece(true), top_piece(false));
-        let raised = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(0.0, 0.0, 21.0), Vec3::Z));
+        let raised = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(0.0, 0.0, 21.0),
+            Vec3::Z,
+        ));
         let moved = [(piece, &raised)];
-        let at = |f: FaceId| local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &[], 1e-3).unwrap().unwrap();
+        let at = |f: FaceId| {
+            local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &[], 1e-3)
+                .unwrap()
+                .unwrap()
+        };
         let stays = at(twin);
         assert_eq!(stays.apart.len(), 1, "{stays:?}");
         assert!(stays.reach < 1e-9, "{stays:?}");
@@ -2442,10 +2893,22 @@ mod tests {
         let mut k = Kernel::default();
         let (b, round, side, _) = rounded_cube(&mut k);
         let net = Surface::from(
-            crate::blend::fillet_section::station::as_b_spline(&k, b.face(round).unwrap().surface.as_ref().unwrap()).unwrap().unwrap().into_owned(),
+            crate::blend::fillet_section::station::as_b_spline(
+                &k,
+                b.face(round).unwrap().surface.as_ref().unwrap(),
+            )
+            .unwrap()
+            .unwrap()
+            .into_owned(),
         );
-        let moved_side = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(19.9, 0.0, 0.0), Vec3::X));
-        assert_eq!(refusal(&k, &b, side, &[(side, &moved_side)], &[(round, &net)]), Some(OffsetFailure::ReachUncertified { face: side }));
+        let moved_side = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(19.9, 0.0, 0.0),
+            Vec3::X,
+        ));
+        assert_eq!(
+            refusal(&k, &b, side, &[(side, &moved_side)], &[(round, &net)]),
+            Some(OffsetFailure::ReachUncertified { face: side })
+        );
     }
 
     /// The round (r 5, axis vertical through (15, 15)) kept as its bare B-spline net, and
@@ -2462,15 +2925,32 @@ mod tests {
         let mut k = Kernel::default();
         let (b, round, _, bottom) = rounded_cube(&mut k);
         let net = Surface::from(
-            crate::blend::fillet_section::station::as_b_spline(&k, b.face(round).unwrap().surface.as_ref().unwrap()).unwrap().unwrap().into_owned(),
+            crate::blend::fillet_section::station::as_b_spline(
+                &k,
+                b.face(round).unwrap().surface.as_ref().unwrap(),
+            )
+            .unwrap()
+            .unwrap()
+            .into_owned(),
         );
         let a = 0.05_f64;
-        let tilted = Surface::from(crate::surface::plane::Plane::from_normal(Point3::new(15.0, 15.0, -0.2), Vec3::new(a, 0.0, 1.0)));
+        let tilted = Surface::from(crate::surface::plane::Plane::from_normal(
+            Point3::new(15.0, 15.0, -0.2),
+            Vec3::new(a, 0.0, 1.0),
+        ));
         let moved = [(bottom, &tilted)];
         let kept = [(round, &net)];
-        let reach = |f: FaceId| local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &kept, 1e-3).unwrap().unwrap().reach;
+        let reach = |f: FaceId| {
+            local_extension_reach(&k, &b, faceuse_of(&b, f), &moved, &kept, 1e-3)
+                .unwrap()
+                .unwrap()
+                .reach
+        };
         let at_round = reach(round);
-        assert!((0.45 - 1e-9..=0.45 * 1.03).contains(&at_round), "{at_round}");
+        assert!(
+            (0.45 - 1e-9..=0.45 * 1.03).contains(&at_round),
+            "{at_round}"
+        );
         let at_bottom = reach(bottom);
         assert!(bounds(&b, at_bottom, 0.55), "{at_bottom}");
     }
@@ -2485,14 +2965,28 @@ mod tests {
         let mut k = Kernel::default();
         let (b, round, _, _) = rounded_cube(&mut k);
         let face = b.face(round).unwrap();
-        let form = crate::blend::fillet_section::station::as_b_spline(&k, face.surface.as_ref().unwrap()).unwrap().unwrap().into_owned();
+        let form =
+            crate::blend::fillet_section::station::as_b_spline(&k, face.surface.as_ref().unwrap())
+                .unwrap()
+                .unwrap()
+                .into_owned();
         let dom = face.uv_domain;
-        let sf = spline_face_of(&form, [dom.min().x, dom.max().x, dom.min().y, dom.max().y]).unwrap().unwrap();
+        let sf = spline_face_of(&form, [dom.min().x, dom.max().x, dom.min().y, dom.max().y])
+            .unwrap()
+            .unwrap();
         let n = Vec3::new(0.05, 0.0, 1.0);
-        let plane = Tangent { point: Vec3::new(15.0, 15.0, -0.2), normal: n.unitize().unwrap(), raw: n };
+        let plane = Tangent {
+            point: Vec3::new(15.0, 15.0, -0.2),
+            normal: n.unitize().unwrap(),
+            raw: n,
+        };
         let delta = 0.45 / n.length();
         let along = |across_u: bool| {
-            let others = if across_u { (sf.face[2], sf.face[3]) } else { (sf.face[0], sf.face[1]) };
+            let others = if across_u {
+                (sf.face[2], sf.face[3])
+            } else {
+                (sf.face[0], sf.face[1])
+            };
             spline_reach_along(&sf, plane, delta, across_u, others).unwrap()
         };
         let (u, v) = (along(true), along(false));
@@ -2502,14 +2996,21 @@ mod tests {
         assert!((0.45 - 1e-12..=0.45 * 1.03).contains(&ruled), "{ruled}");
         // the same bound through the face's entry point (which rounds δ up first)
         let either = spline_reach(&sf, plane, delta).unwrap().unwrap();
-        assert!(either >= ruled && either <= ruled * (1.0 + 1e-12), "{either} {ruled}");
+        assert!(
+            either >= ruled && either <= ruled * (1.0 + 1e-12),
+            "{either} {ruled}"
+        );
     }
 
     /// The de Casteljau split at a half: the quadratic `(0, 1, 4)` splits into
     /// `(0, ½, 1½)` and `(1½, 2½, 4)`, and both halves' ends are points of it.
     #[test]
     fn a_split_keeps_the_curve() {
-        let c = [[0.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0], [4.0, 0.0, 0.0, 1.0]];
+        let c = [
+            [0.0, 0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0, 1.0],
+            [4.0, 0.0, 0.0, 1.0],
+        ];
         let (left, right) = split_at(&c, 0.5);
         let xs = |v: &[[f64; 4]]| v.iter().map(|p| p[0]).collect::<Vec<_>>();
         assert_eq!(xs(&left), vec![0.0, 0.5, 1.5]);

@@ -64,7 +64,10 @@ use crate::surface::surface::{Surface, SurfaceKind};
 use crate::surface::volume::Volume;
 use crate::topology::face::p2 as fp2;
 use crate::topology::shell::{self, ShellType};
-use crate::topology::{edge, edgeuse::p1 as eu1, topology_traverser, vertex, Brep, EdgeId, EdgeuseId, FaceId, LoopId, RegionId, ShellId};
+use crate::topology::{
+    edge, edgeuse::p1 as eu1, topology_traverser, vertex, Brep, EdgeId, EdgeuseId, FaceId, LoopId,
+    RegionId, ShellId,
+};
 use crate::{EntityRef, Result, SolidError};
 
 const OP_CURVE: &str = "query::face::p1::evaluate_curve";
@@ -90,13 +93,20 @@ pub fn evaluate_curve(k: &Kernel, curve: Option<&Curve>, parameter: f64) -> Resu
     // Negated in-range test so a NaN parameter is rejected too.
     let domain = curve.natural_interval();
     if !(parameter >= domain.min() && parameter <= domain.max()) {
-        return Err(SolidError::invalid_input(OP_CURVE, "parameter outside natural domain"));
+        return Err(SolidError::invalid_input(
+            OP_CURVE,
+            "parameter outside natural domain",
+        ));
     }
 
     let values = curve.evaluate(k, parameter, 2, true, true)?;
     let mut iter = values.into_iter();
     let missing = || SolidError::invalid_input(OP_CURVE, "curve returned too few derivatives");
-    Ok([iter.next().ok_or_else(missing)?, iter.next().ok_or_else(missing)?, iter.next().ok_or_else(missing)?])
+    Ok([
+        iter.next().ok_or_else(missing)?,
+        iter.next().ok_or_else(missing)?,
+        iter.next().ok_or_else(missing)?,
+    ])
 }
 
 // ---- bounding boxes ------------------------------------------------------------------------
@@ -107,7 +117,11 @@ fn tight_face_box(k: &Kernel, lb: &mut LazyBrep<'_>, f: FaceId) -> Result<Extent
     Ok(face_bbox)
 }
 
-const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest {
+    normal: true,
+    pseudo: false,
+    polar: false,
+};
 
 /// `SmFace::CalculateBoundingBox(rFaceBBox, bTight)` (`tight` defaults to `false`
 /// upstream): with `tight`, `CalculateTightBoundingBox`. Otherwise, when the face's
@@ -122,7 +136,12 @@ const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest { normal: true, pseudo
 /// or a vertex use without vertex; those of the curve and surface boxes and of the
 /// face's vertex and edge lists; with `tight`, those of
 /// [`crate::query::face::p3::calculate_tight_bounding_box`].
-pub fn calculate_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, f: FaceId, tight: bool) -> Result<Extent3d> {
+pub fn calculate_bounding_box<'a>(
+    k: &Kernel,
+    b: impl Into<LazyBrep<'a>>,
+    f: FaceId,
+    tight: bool,
+) -> Result<Extent3d> {
     calculate_bounding_box_in(k, &mut b.into(), f, tight)
 }
 
@@ -132,7 +151,12 @@ pub fn calculate_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, f: Fac
 /// # Errors
 ///
 /// Those of [`calculate_bounding_box`].
-pub fn calculate_bounding_box_in(k: &Kernel, lb: &mut LazyBrep<'_>, f: FaceId, tight: bool) -> Result<Extent3d> {
+pub fn calculate_bounding_box_in(
+    k: &Kernel,
+    lb: &mut LazyBrep<'_>,
+    f: FaceId,
+    tight: bool,
+) -> Result<Extent3d> {
     // when asked - call expensive TightBoundingBox
     if tight {
         return tight_face_box(k, lb, f);
@@ -141,7 +165,8 @@ pub fn calculate_bounding_box_in(k: &Kernel, lb: &mut LazyBrep<'_>, f: FaceId, t
 
     let mut face_box = Extent3d::new();
 
-    let surface = fp2::surface(b, f)?.ok_or_else(|| SolidError::invalid_input(OP_FACE_BOX, "face without surface"))?;
+    let surface = fp2::surface(b, f)?
+        .ok_or_else(|| SolidError::invalid_input(OP_FACE_BOX, "face without surface"))?;
     // (GetDegree makes a missing NURB: a lazy surface of extrusion is still linear in V)
     let u_deg = surface.degree_with_nurb(k, SurfParamType::U)?;
     let v_deg = surface.degree_with_nurb(k, SurfParamType::V)?;
@@ -179,7 +204,12 @@ pub fn calculate_bounding_box_in(k: &Kernel, lb: &mut LazyBrep<'_>, f: FaceId, t
 /// the zone tolerance, the default): the B-spline override (also that of planes, cones,
 /// spheres, tori and surfaces of revolution) expands its normal box by the face tolerance as its last
 /// step; the other kinds dispatch as is.
-fn surface_box(k: &Kernel, surface: &Surface, uv_domain: &crate::geom::extent2d::Extent2d, face_tolerance: f64) -> Result<Extent3d> {
+fn surface_box(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &crate::geom::extent2d::Extent2d,
+    face_tolerance: f64,
+) -> Result<Extent3d> {
     let missing = || SolidError::invalid_input(OP_FACE_BOX, "missing surface box");
     match surface.kind() {
         SurfaceKind::BSpline(_)
@@ -189,11 +219,17 @@ fn surface_box(k: &Kernel, surface: &Surface, uv_domain: &crate::geom::extent2d:
         | SurfaceKind::Cone(_)
         | SurfaceKind::Sphere(_)
         | SurfaceKind::Torus(_) => {
-            let mut normal = surface.calculate_bounding_box(k, uv_domain, [true, false, false], false)?.normal_box.ok_or_else(missing)?;
+            let mut normal = surface
+                .calculate_bounding_box(k, uv_domain, [true, false, false], false)?
+                .normal_box
+                .ok_or_else(missing)?;
             normal.expand_absolute(face_tolerance);
             Ok(normal)
         }
-        _ => surface.calculate_bounding_box(k, uv_domain, [true, false, false], true)?.normal_box.ok_or_else(missing),
+        _ => surface
+            .calculate_bounding_box(k, uv_domain, [true, false, false], true)?
+            .normal_box
+            .ok_or_else(missing),
     }
 }
 
@@ -209,26 +245,39 @@ fn surface_box(k: &Kernel, surface: &Surface, uv_domain: &crate::geom::extent2d:
 /// [`SolidError::InvalidInput`] for a vertex shell without vertex or a face use without
 /// face (upstream dereferences null); those of the child boxes and lists. `output` then
 /// holds the union of the children before the failing one.
-pub fn calculate_shell_bounding_box_into(k: &mut Kernel, b: &Brep, id: ShellId, tight: bool, output: &mut Extent3d) -> Result<()> {
+pub fn calculate_shell_bounding_box_into(
+    k: &mut Kernel,
+    b: &Brep,
+    id: ShellId,
+    tight: bool,
+    output: &mut Extent3d,
+) -> Result<()> {
     output.init();
 
     let s = b.shell(id)?;
     match s.shell_type {
         ShellType::Vertex => {
-            let v = s.vertex(b)?.ok_or_else(|| SolidError::invalid_input(OP_SHELL_BOX, "vertex shell without vertex"))?;
+            let v = s.vertex(b)?.ok_or_else(|| {
+                SolidError::invalid_input(OP_SHELL_BOX, "vertex shell without vertex")
+            })?;
             output.add_point(vertex::point(b, v)?);
         }
         ShellType::Wire => {
             for e in shell::wire_edges(k, b, id)? {
-                let this_box = crate::query::edge::calculate_bounding_box(k, b, e, NORMAL_BOX, tight)?
-                    .normal
-                    .ok_or_else(|| SolidError::invalid_input(OP_SHELL_BOX, "missing edge box"))?;
+                let this_box =
+                    crate::query::edge::calculate_bounding_box(k, b, e, NORMAL_BOX, tight)?
+                        .normal
+                        .ok_or_else(|| {
+                            SolidError::invalid_input(OP_SHELL_BOX, "missing edge box")
+                        })?;
                 *output = output.union(&this_box);
             }
         }
         ShellType::Faceuse => {
             for fu in s.get_faceuses()? {
-                let f = b.faceuse(fu)?.face.ok_or_else(|| SolidError::invalid_input(OP_SHELL_BOX, "face use without face"))?;
+                let f = b.faceuse(fu)?.face.ok_or_else(|| {
+                    SolidError::invalid_input(OP_SHELL_BOX, "face use without face")
+                })?;
                 let this_box = calculate_bounding_box(k, b, f, tight)?;
                 *output = output.union(&this_box);
             }
@@ -244,7 +293,12 @@ pub fn calculate_shell_bounding_box_into(k: &mut Kernel, b: &Brep, id: ShellId, 
 /// # Errors
 ///
 /// Those of [`calculate_shell_bounding_box_into`].
-pub fn calculate_shell_bounding_box(k: &mut Kernel, b: &Brep, id: ShellId, tight: bool) -> Result<Extent3d> {
+pub fn calculate_shell_bounding_box(
+    k: &mut Kernel,
+    b: &Brep,
+    id: ShellId,
+    tight: bool,
+) -> Result<Extent3d> {
     let mut output = Extent3d::new();
     calculate_shell_bounding_box_into(k, b, id, tight, &mut output)?;
     Ok(output)
@@ -258,7 +312,13 @@ pub fn calculate_shell_bounding_box(k: &mut Kernel, b: &Brep, id: ShellId, tight
 ///
 /// `SM_ERR` ([`SolidError::Upstream`]) for a region without shells; those of the shell
 /// boxes. `output` then holds the union of the shells before the failing one.
-pub fn calculate_region_bounding_box_into(k: &mut Kernel, b: &Brep, id: RegionId, tight: bool, output: &mut Extent3d) -> Result<()> {
+pub fn calculate_region_bounding_box_into(
+    k: &mut Kernel,
+    b: &Brep,
+    id: RegionId,
+    tight: bool,
+    output: &mut Extent3d,
+) -> Result<()> {
     output.init();
 
     let shells = b.region(id)?.get_shells(None, |_, _| Ok(false))?;
@@ -279,7 +339,12 @@ pub fn calculate_region_bounding_box_into(k: &mut Kernel, b: &Brep, id: RegionId
 /// # Errors
 ///
 /// Those of [`calculate_region_bounding_box_into`].
-pub fn calculate_region_bounding_box(k: &mut Kernel, b: &Brep, id: RegionId, tight: bool) -> Result<Extent3d> {
+pub fn calculate_region_bounding_box(
+    k: &mut Kernel,
+    b: &Brep,
+    id: RegionId,
+    tight: bool,
+) -> Result<Extent3d> {
     let mut output = Extent3d::new();
     calculate_region_bounding_box_into(k, b, id, tight, &mut output)?;
     Ok(output)
@@ -305,7 +370,12 @@ pub struct Point3dClassifyOptions<'a> {
 
 impl Default for Point3dClassifyOptions<'_> {
     fn default() -> Self {
-        Self { guess_uv: None, tgt_loops_only: false, tgt_loops: None, uv_space_okay: true }
+        Self {
+            guess_uv: None,
+            tgt_loops_only: false,
+            tgt_loops: None,
+            uv_space_okay: true,
+        }
     }
 }
 
@@ -358,7 +428,10 @@ impl ClassGeometry<EntityRef> for BrepGeometry<'_> {
 /// The UV start of the first solution of a point solve.
 fn solution_uv(parameters: &[f64]) -> Result<Point2> {
     let missing = || SolidError::invalid_input(OP_POINT, "point solve without parameters");
-    Ok(Point2::new(*parameters.first().ok_or_else(missing)?, *parameters.get(1).ok_or_else(missing)?))
+    Ok(Point2::new(
+        *parameters.first().ok_or_else(missing)?,
+        *parameters.get(1).ok_or_else(missing)?,
+    ))
 }
 
 struct FaceSurfaceCacheGuard(Option<FaceSurfaceCache>);
@@ -416,20 +489,30 @@ pub fn point_3d_classify(
     let mut lease = FaceSurfaceCacheGuard(match face_surface_cache(k, b, f) {
         Ok(lease) => Some(lease),
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
-        Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. }) => {
+        Err(SolidError::Upstream {
+            code: crate::error::SM_ERR_NULL_POINTER,
+            ..
+        }) => {
             return Err(SolidError::invalid_input(OP_POINT, "face without surface"));
         }
         Err(_) => None,
     });
 
     let uv = {
-        let surface = fp2::surface(b, f)?.ok_or_else(|| SolidError::invalid_input(OP_POINT, "face without surface"))?;
+        let surface = fp2::surface(b, f)?
+            .ok_or_else(|| SolidError::invalid_input(OP_POINT, "face without surface"))?;
 
         // when given a hint - use it in LocalSolve
         let mut found = None;
         if let Some(guess) = opts.guess_uv {
             // intersect 3dPoint with surface
-            let r = surface.local_point_solve::<NoObject>(k, &uv_domain, SolverOperation::Intersect, point, guess)?;
+            let r = surface.local_point_solve::<NoObject>(
+                k,
+                &uv_domain,
+                SolverOperation::Intersect,
+                point,
+                guess,
+            )?;
             if r.found {
                 found = Some(solution_uv(&r.solution.start.parameters)?);
             }
@@ -479,13 +562,17 @@ pub fn point_3d_classify(
             tgt_loops_only: opts.tgt_loops_only,
             tgt_loops: opts.tgt_loops,
             uv_space_okay: opts.uv_space_okay,
-            trim_cache: lease.0.as_mut().and_then(|l| l.trimmed.then_some(&mut l.cache)),
+            trim_cache: lease
+                .0
+                .as_mut()
+                .and_then(|l| l.trimmed.then_some(&mut l.cache)),
         },
     )?;
 
     // PointClassify set the gap to that of the surface point; use the distance between
     // the 3D point and its surface point instead.
-    let surface = fp2::surface(b, f)?.ok_or_else(|| SolidError::invalid_input(OP_POINT, "face without surface"))?;
+    let surface = fp2::surface(b, f)?
+        .ok_or_else(|| SolidError::invalid_input(OP_POINT, "face without surface"))?;
     if let Some(surface_point) = ignored(surface.evaluate_point(k, uv))? {
         pc.set_gap_3d(point.distance(surface_point));
     }
@@ -494,7 +581,8 @@ pub fn point_3d_classify(
     // classification.
     if pc.point_class() != PointClassType::Unknown && pc.point_class() != PointClassType::Region {
         let geometry = BrepGeometry { b };
-        let xsect_tol_3d = xsect_tol_3d_from_zones(k, src_zone_tol_3d, pc.obj_zone_tol_3d(k, &geometry)?);
+        let xsect_tol_3d =
+            xsect_tol_3d_from_zones(k, src_zone_tol_3d, pc.obj_zone_tol_3d(k, &geometry)?);
         if pc.gap_3d(k, &geometry, None)? > xsect_tol_3d {
             pc.set_class_object(PointClassType::Unknown, None);
         }
@@ -560,8 +648,20 @@ pub struct EdgeCurveOnOptions {
 impl EdgeCurveOnOptions {
     /// The required arguments with upstream's defaults for the others.
     #[must_use]
-    pub const fn new(edge_param: f64, curve_interval: Extent1d, curve_orientation: OrientType, curve_tolerance: f64) -> Self {
-        Self { edge_param, curve_interval, curve_orientation, curve_tolerance, uv_space_okay: true, face_index: None }
+    pub const fn new(
+        edge_param: f64,
+        curve_interval: Extent1d,
+        curve_orientation: OrientType,
+        curve_tolerance: f64,
+    ) -> Self {
+        Self {
+            edge_param,
+            curve_interval,
+            curve_orientation,
+            curve_tolerance,
+            uv_space_okay: true,
+            face_index: None,
+        }
     }
 }
 
@@ -577,7 +677,12 @@ fn sector_classify_curve_on(
     opts: &EdgeCurveOnOptions,
 ) -> Result<CurveOnClassification> {
     use crate::query::face::p3::{SectorClassifyInput, SectorEdgeuse};
-    let eu = |orientation| SectorEdgeuse { edgeuse, param: opts.edge_param, zone_tol_3d: edge_tolerance, orientation };
+    let eu = |orientation| SectorEdgeuse {
+        edgeuse,
+        param: opts.edge_param,
+        zone_tol_3d: edge_tolerance,
+        orientation,
+    };
     // `lFaceIndx` only selects debug output upstream
     let class = crate::query::face::p3::sector_classify_curve_on(
         k,
@@ -595,13 +700,24 @@ fn sector_classify_curve_on(
             uv_space_okay: opts.uv_space_okay,
         },
     )?;
-    Ok(CurveOnClassification { inside: class.inside, possible_problem: class.possible_problem, problem: class.problem })
+    Ok(CurveOnClassification {
+        inside: class.inside,
+        possible_problem: class.possible_problem,
+        problem: class.problem,
+    })
 }
 
 /// The 3D curve of a 2D `curve` on face `f`'s surface (`SmCrvOnSurf::SetAll`).
 fn lift_to_face(k: &Kernel, b: &Brep, f: FaceId, curve: &Curve) -> Result<Curve> {
-    let surface = fp2::surface(b, f)?.ok_or_else(|| SolidError::invalid_input(OP_EDGE_CURVE, "face without surface"))?;
-    Ok(Curve::new(CurveKind::CrvOnSurf(Box::new(CrvOnSurf::new(k, curve.clone_for_evaluation()?, surface.clone_for_evaluation()?, None, 0)?))))
+    let surface = fp2::surface(b, f)?
+        .ok_or_else(|| SolidError::invalid_input(OP_EDGE_CURVE, "face without surface"))?;
+    Ok(Curve::new(CurveKind::CrvOnSurf(Box::new(CrvOnSurf::new(
+        k,
+        curve.clone_for_evaluation()?,
+        surface.clone_for_evaluation()?,
+        None,
+        0,
+    )?))))
 }
 
 /// `SmFace::EdgeCurveOnClassify`: classifies the segment of `curve` that crosses the
@@ -653,7 +769,9 @@ pub fn edge_curve_on_classify(
             if lifted.is_none() {
                 lifted = Some(lift_to_face(k, b, f, curve)?);
             }
-            lifted.as_ref().ok_or_else(|| SolidError::invalid_input(OP_EDGE_CURVE, "missing lifted curve"))?
+            lifted
+                .as_ref()
+                .ok_or_else(|| SolidError::invalid_input(OP_EDGE_CURVE, "missing lifted curve"))?
         } else {
             curve
         };
@@ -696,15 +814,31 @@ mod tests {
         let shell = b.add_shell().unwrap();
         let domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let z = 2.0;
-        let plane = Plane::new(Point3::new(0.0, 0.0, z), Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &domain);
-        let face = b.add_face_record(Face { surface: Some(Surface::from(plane)), uv_domain: domain, tolerance: 1e-6, ..Face::new(shell) }).unwrap();
+        let plane = Plane::new(
+            Point3::new(0.0, 0.0, z),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &domain,
+        );
+        let face = b
+            .add_face_record(Face {
+                surface: Some(Surface::from(plane)),
+                uv_domain: domain,
+                tolerance: 1e-6,
+                ..Face::new(shell)
+            })
+            .unwrap();
 
         // SmBSplineCurve's constructor/Copy use SM_EFF_ZERO = 1e-12.
         // sm_FixupKnotVector collapses gaps below max(scaled_zero(0),
         // scaled_zero(1)) = 2e-12, not the surface's SM_EFF_ZERO_PARAM.
         let delta = 1e-12;
         let raw = NurbCurve::new(
-            [(0.1, 0.2), (0.35, 0.2), (0.5, 0.4), (0.7, 0.6), (0.9, 0.8)].into_iter().map(|(x, y)| CPoint::new(x, y, NOZ, NOW)).collect(),
+            [(0.1, 0.2), (0.35, 0.2), (0.5, 0.4), (0.7, 0.6), (0.9, 0.8)]
+                .into_iter()
+                .map(|(x, y)| CPoint::new(x, y, NOZ, NOW))
+                .collect(),
             2,
             vec![0.0, 0.0, 0.0, delta, 0.5, 1.0, 1.0, 1.0],
         )
@@ -745,7 +879,9 @@ mod tests {
     fn region_without_shells_is_sm_err() {
         let mut k = Kernel::default();
         let mut b = Brep::default();
-        let r = b.add_region_record(crate::topology::Region::default()).unwrap();
+        let r = b
+            .add_region_record(crate::topology::Region::default())
+            .unwrap();
         let mut out = Extent3d::from_point(Vec3::new(1., 2., 3.));
         let e = calculate_region_bounding_box_into(&mut k, &b, r, false, &mut out).unwrap_err();
         assert!(matches!(e, SolidError::Upstream { .. }));
@@ -757,7 +893,12 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::default();
         let c: Curve = Line::from_points(Vec3::new(0., 0., 0.), Vec3::new(1., 0., 0.), 3).into();
-        let opts = EdgeCurveOnOptions::new(0.0, Extent1d::from_min_max(0.0, 1.0), OrientType::Same, 1e-6);
+        let opts = EdgeCurveOnOptions::new(
+            0.0,
+            Extent1d::from_min_max(0.0, 1.0),
+            OrientType::Same,
+            1e-6,
+        );
         let e = edge_curve_on_classify(&k, &mut b, FaceId::from_index(0), None, &c, &opts);
         assert!(e.is_err());
     }

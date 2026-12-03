@@ -1,4 +1,4 @@
-//! The solver core of the upstream fork's tangential surface/surface intersection
+//! The solver core of the SolidCraft fork's tangential surface/surface intersection
 //! curve tracer: contact points (the surfaces meet with parallel normals) solved by
 //! Levenberg-Marquardt, marched along tangential curves and along crossing branches
 //! through tangent contact nodes, and probed for the directions a contact continues in.
@@ -219,7 +219,16 @@ impl Drop for Fix2Guard<'_> {
 impl<'a> TangentTracer<'a> {
     /// `TcTracer(apSrf, aDom, dTol, dSize)`.
     pub fn new(surfaces: [&'a Surface; 2], domains: [Extent2d; 2], tol: f64, size: f64) -> Self {
-        Self { surfaces, domains, tol, size, l: 0.05 * size, sign: 1.0, tangent: true, fix2: Cell::new(None) }
+        Self {
+            surfaces,
+            domains,
+            tol,
+            size,
+            l: 0.05 * size,
+            sign: 1.0,
+            tangent: true,
+            fix2: Cell::new(None),
+        }
     }
 
     /// `Eval`: surface `s` at `(u, v)` with its second derivatives, unit normal and the
@@ -233,13 +242,20 @@ impl<'a> TangentTracer<'a> {
     pub fn eval(&self, k: &Kernel, s: usize, u: f64, v: f64) -> Result<Option<TcSrfEval>> {
         let srf = *self.surfaces.get(s).ok_or_else(oob)?;
         let uv = Point2::new(u, v);
-        let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+        let flags = EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: true,
+            non_zero_tangents: true,
+        };
         let d = match srf.evaluate(k, uv, 2, 2, flags) {
             Ok(d) => d,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Ok(None),
         };
-        let g = |i: usize, j: usize| -> Result<Vec3> { d.get(i).and_then(|r| r.get(j)).copied().ok_or_else(oob) };
+        let g = |i: usize, j: usize| -> Result<Vec3> {
+            d.get(i).and_then(|r| r.get(j)).copied().ok_or_else(oob)
+        };
         let p = g(0, 0)?;
         let sv = g(0, 1)?;
         let svv = g(0, 2)?;
@@ -260,7 +276,17 @@ impl<'a> TangentTracer<'a> {
             if len(n) <= 0.5 || len(n).is_nan() {
                 return Ok(None);
             }
-            return Ok(Some(TcSrfEval { p, su, sv, suu, suv, svv, n, nu: Vec3::ZERO, nv: Vec3::ZERO }));
+            return Ok(Some(TcSrfEval {
+                p,
+                su,
+                sv,
+                suu,
+                suv,
+                svv,
+                n,
+                nu: Vec3::ZERO,
+                nv: Vec3::ZERO,
+            }));
         }
         let n = big_n * (1.0 / d_len);
         let n_u = suu.cross(sv) + su.cross(suv);
@@ -268,7 +294,17 @@ impl<'a> TangentTracer<'a> {
         // d(N/|N|) = (I - n n^T) dN / |N|
         let nu = (n_u - n * n.dot(n_u)) * (1.0 / d_len);
         let nv = (n_v - n * n.dot(n_v)) * (1.0 / d_len);
-        Ok(Some(TcSrfEval { p, su, sv, suu, suv, svv, n, nu, nv }))
+        Ok(Some(TcSrfEval {
+            p,
+            su,
+            sv,
+            suu,
+            suv,
+            svv,
+            n,
+            nu,
+            nv,
+        }))
     }
 
     /// `Clamp`: both parameter pairs clamped to their domains.
@@ -323,7 +359,12 @@ impl<'a> TangentTracer<'a> {
         let d = e0.p - e1.p;
         for kk in 0..3 {
             r.push(comp(d, kk));
-            j.push([comp(e0.su, kk), comp(e0.sv, kk), -comp(e1.su, kk), -comp(e1.sv, kk)]);
+            j.push([
+                comp(e0.su, kk),
+                comp(e0.sv, kk),
+                -comp(e1.su, kk),
+                -comp(e1.sv, kk),
+            ]);
         }
         let dn = e0.n - e1.n * self.sign;
         if self.tangent {
@@ -413,7 +454,16 @@ impl<'a> TangentTracer<'a> {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the evaluations.
-    pub fn solve(&self, k: &Kernel, x: &mut [f64; 4], mode: SolveMode, q: Vec3, t: Vec3, i_fix: Option<usize>, d_fix: f64) -> Result<Option<TcPt>> {
+    pub fn solve(
+        &self,
+        k: &Kernel,
+        x: &mut [f64; 4],
+        mode: SolveMode,
+        q: Vec3,
+        t: Vec3,
+        i_fix: Option<usize>,
+        d_fix: f64,
+    ) -> Result<Option<TcPt>> {
         self.clamp(x);
         let Some(mut cur) = self.residual(k, x, mode, q, t, i_fix, d_fix)? else {
             return Ok(None);
@@ -466,7 +516,10 @@ impl<'a> TangentTracer<'a> {
                     cost_t += ri * ri;
                 }
                 if cost_t < cost {
-                    let step = (xt[0] - x[0]).abs() + (xt[1] - x[1]).abs() + (xt[2] - x[2]).abs() + (xt[3] - x[3]).abs();
+                    let step = (xt[0] - x[0]).abs()
+                        + (xt[1] - x[1]).abs()
+                        + (xt[2] - x[2]).abs()
+                        + (xt[3] - x[3]).abs();
                     *x = xt;
                     cur = trial;
                     cost = cost_t;
@@ -509,7 +562,14 @@ impl<'a> TangentTracer<'a> {
                 return Ok(None);
             }
         }
-        Ok(Some(TcPt { x: *x, p: (e0.p + e1.p) * 0.5, n: e0.n, n2: e1.n, gap, ang: smin(1.0, len(e0.n.cross(e1.n))).asin() }))
+        Ok(Some(TcPt {
+            x: *x,
+            p: (e0.p + e1.p) * 0.5,
+            n: e0.n,
+            n2: e1.n,
+            gap,
+            ang: smin(1.0, len(e0.n.cross(e1.n))).asin(),
+        }))
     }
 
     /// `DropDir`: a 3D tangent vector dropped into both parameter spaces; `None` where
@@ -585,7 +645,11 @@ impl<'a> TangentTracer<'a> {
         for i in 0..4 {
             let ls = i / 2;
             let dom = self.domains.get(ls).ok_or_else(oob)?;
-            let (lo, hi) = if i % 2 == 1 { (dom.min().y, dom.max().y) } else { (dom.min().x, dom.max().x) };
+            let (lo, hi) = if i % 2 == 1 {
+                (dom.min().y, dom.max().y)
+            } else {
+                (dom.min().x, dom.max().x)
+            };
             let eps = 1e-10 * (1.0 + hi - lo);
             let (xi, dxi) = (at(&from.x, i)?, at(&dx, i)?);
             let out = (xi >= hi - eps && dxi > 0.0) || (xi <= lo + eps && dxi < 0.0);
@@ -613,12 +677,25 @@ impl<'a> TangentTracer<'a> {
             if f * h < 1e-3 * self.tol {
                 return Ok((3, None)); // already on the boundary heading out
             }
-            let mut xg = [from.x[0] + f * dx[0], from.x[1] + f * dx[1], from.x[2] + f * dx[2], from.x[3] + f * dx[3]];
+            let mut xg = [
+                from.x[0] + f * dx[0],
+                from.x[1] + f * dx[1],
+                from.x[2] + f * dx[2],
+                from.x[3] + f * dx[3],
+            ];
             *at_mut(&mut xg, i_fix)? = d_fix;
             if along.is_some() && along2.is_none() {
                 self.fix2.set(along);
             }
-            if let Some(end) = self.solve(k, &mut xg, SolveMode::Fix, Vec3::ZERO, Vec3::ZERO, Some(i_fix), d_fix)? {
+            if let Some(end) = self.solve(
+                k,
+                &mut xg,
+                SolveMode::Fix,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Some(i_fix),
+                d_fix,
+            )? {
                 let dp = end.p - from.p;
                 let d_len = len(dp);
                 if d_len < 1e-3 * self.tol {
@@ -630,10 +707,23 @@ impl<'a> TangentTracer<'a> {
             }
             return Ok((0, None));
         }
-        let mut xg = [from.x[0] + dx[0], from.x[1] + dx[1], from.x[2] + dx[2], from.x[3] + dx[3]];
+        let mut xg = [
+            from.x[0] + dx[0],
+            from.x[1] + dx[1],
+            from.x[2] + dx[2],
+            from.x[3] + dx[3],
+        ];
         let q = from.p + t * h;
         let next = match along {
-            Some((i_along, d_along)) => self.solve(k, &mut xg, SolveMode::PlaneFix, q, t, Some(i_along), d_along)?,
+            Some((i_along, d_along)) => self.solve(
+                k,
+                &mut xg,
+                SolveMode::PlaneFix,
+                q,
+                t,
+                Some(i_along),
+                d_along,
+            )?,
             None => self.solve(k, &mut xg, SolveMode::Plane, q, t, None, 0.0)?,
         };
         let Some(next) = next else {
@@ -656,7 +746,15 @@ impl<'a> TangentTracer<'a> {
         tr.tangent = true;
         tr.sign = if from.n.dot(from.n2) < 0.0 { -1.0 } else { 1.0 };
         let mut x = from.x;
-        tr.solve(k, &mut x, SolveMode::Free, Vec3::ZERO, Vec3::ZERO, None, 0.0)
+        tr.solve(
+            k,
+            &mut x,
+            SolveMode::Free,
+            Vec3::ZERO,
+            Vec3::ZERO,
+            None,
+            0.0,
+        )
     }
 
     /// `March`: marches from `p0` in direction `t0`, appending the points (not `p0`)
@@ -668,7 +766,15 @@ impl<'a> TangentTracer<'a> {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the evaluations.
-    pub fn march(&self, k: &Kernel, p0: &TcPt, t0: Vec3, start: &TcPt, pts: &mut Vec<TcPt>, mut nodes: Option<&mut Vec<TcPt>>) -> Result<bool> {
+    pub fn march(
+        &self,
+        k: &Kernel,
+        p0: &TcPt,
+        t0: Vec3,
+        start: &TcPt,
+        pts: &mut Vec<TcPt>,
+        mut nodes: Option<&mut Vec<TcPt>>,
+    ) -> Result<bool> {
         crate::profile::profile_scope!(k, "intersect::ssi::tangent_march");
         let h0 = 2e-3 * self.size;
         let h_max = 0.05 * self.size;
@@ -835,7 +941,11 @@ impl<'a> TangentTracer<'a> {
     pub fn probe(&self, k: &Kernel, p: &TcPt, dirs: &mut Vec<Vec3>) -> Result<i32> {
         dirs.clear();
         let n = p.n;
-        let a = if n.x.abs() < 0.6 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+        let a = if n.x.abs() < 0.6 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, 1.0, 0.0)
+        };
         let e1 = unit(a - n * n.dot(a));
         let e2 = n.cross(e1);
         let r = 2e-3 * self.size;
@@ -847,7 +957,12 @@ impl<'a> TangentTracer<'a> {
             let Some(duv) = self.drop_dir(k, &p.x, d)? else {
                 continue;
             };
-            let mut xg = [p.x[0] + r * duv[0], p.x[1] + r * duv[1], p.x[2] + r * duv[2], p.x[3] + r * duv[3]];
+            let mut xg = [
+                p.x[0] + r * duv[0],
+                p.x[1] + r * duv[1],
+                p.x[2] + r * duv[2],
+                p.x[3] + r * duv[3],
+            ];
             let q_pt = p.p + d * r;
             let Some(q) = self.solve(k, &mut xg, SolveMode::Plane, q_pt, d, None, 0.0)? else {
                 continue;
@@ -886,7 +1001,14 @@ impl<'a> TangentTracer<'a> {
 ///
 /// `InvalidInput` for an index past the arrays; [`SolidError::Unported`] from the
 /// evaluations.
-pub(crate) fn tc_uv_der(tr: &TangentTracer<'_>, k: &Kernel, c: &[TcPt], tan: &[Vec3], fd: &[f64], i: usize) -> Result<[f64; 4]> {
+pub(crate) fn tc_uv_der(
+    tr: &TangentTracer<'_>,
+    k: &Kernel,
+    c: &[TcPt],
+    tan: &[Vec3],
+    fd: &[f64],
+    i: usize,
+) -> Result<[f64; 4]> {
     let dropped = tr.drop_dir(k, &at(c, i)?.x, at(tan, i)?)?;
     let mut ok = dropped.is_some();
     let d = dropped.unwrap_or([0.0; 4]);
@@ -1020,7 +1142,8 @@ pub(crate) fn tc_tangents(c: &[TcPt], closed: bool) -> Result<(Vec<Vec3>, Vec<f6
         let w2 = ((t - ta) + (t - tb)) / ((tc - ta) * (tc - tb));
         *at_mut(&mut tan, i)? = unit(pa.p * w0 + pb.p * w1 + pc.p * w2);
         for a in 0..4 {
-            *at_mut(&mut fd, 4 * i + a)? = at(&pa.x, a)? * w0 + at(&pb.x, a)? * w1 + at(&pc.x, a)? * w2;
+            *at_mut(&mut fd, 4 * i + a)? =
+                at(&pa.x, a)? * w0 + at(&pb.x, a)? * w1 + at(&pc.x, a)? * w2;
         }
     }
     Ok((tan, fd))
@@ -1050,14 +1173,29 @@ mod tests {
     #[test]
     fn sphere_on_plane_is_a_touching_point() {
         let k = Kernel::default();
-        let sphere = Surface::from(Sphere::create_canonical(&k, &Axis2Placement::default(), 1.0).unwrap());
+        let sphere =
+            Surface::from(Sphere::create_canonical(&k, &Axis2Placement::default(), 1.0).unwrap());
         let plane = plane_z(-1.0);
-        let doms = [sphere.natural_uv_domain_with_nurb(&k).unwrap(), plane.natural_uv_domain_with_nurb(&k).unwrap()];
+        let doms = [
+            sphere.natural_uv_domain_with_nurb(&k).unwrap(),
+            plane.natural_uv_domain_with_nurb(&k).unwrap(),
+        ];
         let mut tr = TangentTracer::new([&sphere, &plane], doms, 1e-6, 2.0);
         tr.sign = -1.0;
         // near the south pole (v = -90 on the sphere) and the plane's middle
         let mut x = [10.0, -85.0, 0.5, 0.5];
-        let p = tr.solve(&k, &mut x, SolveMode::Free, Vec3::ZERO, Vec3::ZERO, None, 0.0).unwrap().unwrap();
+        let p = tr
+            .solve(
+                &k,
+                &mut x,
+                SolveMode::Free,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                None,
+                0.0,
+            )
+            .unwrap()
+            .unwrap();
         assert!(len(p.p - Vec3::new(0.0, 0.0, -1.0)) < 1e-6, "{:?}", p.p);
         let mut dirs = Vec::new();
         assert_eq!(tr.probe(&k, &p, &mut dirs).unwrap(), 0);

@@ -87,24 +87,32 @@ use crate::kernel::Kernel;
 use crate::math::{EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::BoundingBoxRequest as CurveBoxRequest;
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest as SurfaceBoxRequest, IsoCurveOptions, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BoundingBoxRequest as SurfaceBoxRequest, IsoCurveOptions, SurfParamType,
+};
 use crate::nurbs::math::{CPoint, NOW, NOZ};
 use crate::surface::cone::Cone;
 use crate::surface::plane::p2::PlaneOwner;
 use crate::surface::plane::Plane;
 use crate::surface::surface::p1::SurfaceIntersectContext;
-use crate::surface::surface::p2::{base_global_surface_intersect_in, SurfaceIntersection, TsectCurveType, CONE_TYPE};
+use crate::surface::surface::p2::{
+    base_global_surface_intersect_in, SurfaceIntersection, TsectCurveType, CONE_TYPE,
+};
 use crate::surface::surface::p4::NoObject;
 use crate::surface::surface::{Surface, SurfaceKind};
 use crate::surface::volume::Volume;
 use crate::topology::database_io::{DatabaseReader, FileType, InputStream};
 
-use super::p1::{gen_base, gen_with_out_of_bounds, intersect_generators, CurveOrientType, SurfOfExtrusion};
+use super::p1::{
+    gen_base, gen_with_out_of_bounds, intersect_generators, CurveOrientType, SurfOfExtrusion,
+};
 
 const OP_PLANE: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::intersect_with_plane";
 const OP_CYL: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::intersect_with_cylinder";
-const OP_EXT: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::intersect_with_surf_of_extrusion";
-const OP_IS_NURB: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::is_nurb_surface_surf_of_extrusion";
+const OP_EXT: &str =
+    "surface::surf_of_extrusion::p2::SurfOfExtrusion::intersect_with_surf_of_extrusion";
+const OP_IS_NURB: &str =
+    "surface::surf_of_extrusion::p2::SurfOfExtrusion::is_nurb_surface_surf_of_extrusion";
 const OP_TRIM: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::trim_with_domain";
 const OP_READ: &str = "surface::surf_of_extrusion::p2::SurfOfExtrusion::read_from_db";
 
@@ -137,7 +145,10 @@ pub struct ExtrusionIntersection {
 impl ExtrusionIntersection {
     /// The "needs the general intersection" answer with empty outputs.
     fn needs_more() -> Self {
-        Self { needs_more_intersections: true, ..Self::default() }
+        Self {
+            needs_more_intersections: true,
+            ..Self::default()
+        }
     }
 
     /// Adds the `NULL` UV curves and zero deviations of every curve (the closing
@@ -269,7 +280,9 @@ impl From<ExtrusionIntersection> for SurfaceIntersection {
 impl SurfOfExtrusion {
     /// The generator (`m_pGenCurve`).
     fn gen_or_null(&self, op: &'static str) -> Result<&Curve> {
-        self.gen_curve.as_ref().ok_or_else(|| SolidError::null_pointer(op))
+        self.gen_curve
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(op))
     }
 
     // ---- GlobalSurfaceIntersect -------------------------------------------------------
@@ -312,10 +325,16 @@ impl SurfOfExtrusion {
             _ => other,
         };
         let special = match target {
-            IntersectTarget::Plane(p) => Some(self.intersect_with_plane(k, uv_domain, p, other_uv_domain, approx_tol_3d)?),
+            IntersectTarget::Plane(p) => {
+                Some(self.intersect_with_plane(k, uv_domain, p, other_uv_domain, approx_tol_3d)?)
+            }
             // (an SmCylinder is not SmCone_TYPE: the default branch)
-            IntersectTarget::Cone(c) if c.type_code() == CONE_TYPE => Some(self.intersect_with_cylinder(k, c, approx_tol_3d)?),
-            IntersectTarget::SurfOfExtrusion(s) => Some(self.intersect_with_surf_of_extrusion(k, s, approx_tol_3d)?),
+            IntersectTarget::Cone(c) if c.type_code() == CONE_TYPE => {
+                Some(self.intersect_with_cylinder(k, c, approx_tol_3d)?)
+            }
+            IntersectTarget::SurfOfExtrusion(s) => {
+                Some(self.intersect_with_surf_of_extrusion(k, s, approx_tol_3d)?)
+            }
             _ => None,
         };
 
@@ -390,12 +409,22 @@ impl SurfOfExtrusion {
         context: Option<SurfaceIntersectContext<'_, O>>,
     ) -> Result<SurfaceIntersection> {
         let special = match other.kind_with_nurb(k)? {
-            SurfaceKind::Plane(p) => {
-                Some(self.intersect_with_plane_on(k, this, uv_domain, p, PlaneOwner::of(other)?, other_uv_domain, approx_tol_3d)?)
-            }
+            SurfaceKind::Plane(p) => Some(self.intersect_with_plane_on(
+                k,
+                this,
+                uv_domain,
+                p,
+                PlaneOwner::of(other)?,
+                other_uv_domain,
+                approx_tol_3d,
+            )?),
             // (an SmCylinder is not SmCone_TYPE: the default branch)
-            SurfaceKind::Cone(c) if c.type_code() == CONE_TYPE => Some(self.intersect_with_cylinder(k, c, approx_tol_3d)?),
-            SurfaceKind::SurfOfExtrusion(s) => Some(self.intersect_with_surf_of_extrusion(k, s, approx_tol_3d)?),
+            SurfaceKind::Cone(c) if c.type_code() == CONE_TYPE => {
+                Some(self.intersect_with_cylinder(k, c, approx_tol_3d)?)
+            }
+            SurfaceKind::SurfOfExtrusion(s) => {
+                Some(self.intersect_with_surf_of_extrusion(k, s, approx_tol_3d)?)
+            }
             _ => None,
         };
         if let Some(r) = special {
@@ -460,7 +489,15 @@ impl SurfOfExtrusion {
     ) -> Result<ExtrusionIntersection> {
         // (a free surface: this surface as an ownerless stand-in, the plane faceless)
         let this = Surface::from(self.clone_exact());
-        self.intersect_with_plane_on(k, &this, uv_domain, plane, PlaneOwner::NoFace, other_uv_domain, approx_tol_3d)
+        self.intersect_with_plane_on(
+            k,
+            &this,
+            uv_domain,
+            plane,
+            PlaneOwner::NoFace,
+            other_uv_domain,
+            approx_tol_3d,
+        )
     }
 
     /// [`Self::intersect_with_plane`] of the surface `this` holding this extrusion (the
@@ -494,7 +531,11 @@ impl SurfOfExtrusion {
             None => EFF_ZERO_SQRT,
         };
 
-        let gen_curve_nurb_ivl = if self.swap_uv { uv_domain.v_interval() } else { uv_domain.u_interval() };
+        let gen_curve_nurb_ivl = if self.swap_uv {
+            uv_domain.v_interval()
+        } else {
+            uv_domain.u_interval()
+        };
         let swept_normal = match self.orientation {
             CurveOrientType::Linear => self.curve_vec.cross(self.extrusion_vec),
             CurveOrientType::Coplanar => self.curve_vec,
@@ -510,7 +551,11 @@ impl SurfOfExtrusion {
         // and SweptPlanarSurface is not parallel to input Surface
         // Then,
         //   XSect = Line
-        if matches!(self.orientation, CurveOrientType::Linear | CurveOrientType::Coplanar) && !swept_normal.is_parallel_to(plane_normal, ang_tol) {
+        if matches!(
+            self.orientation,
+            CurveOrientType::Linear | CurveOrientType::Coplanar
+        ) && !swept_normal.is_parallel_to(plane_normal, ang_tol)
+        {
             // build a plane bigger than the Surface
             let this_plane = Plane::from_normal(self.curve_point, swept_normal);
 
@@ -549,8 +594,17 @@ impl SurfOfExtrusion {
 
             // classify the 3dCurves against the natural boundaries of this surface (for
             // trimming)
-            let mut classification = CurveClassification::with_curve_interval(k, ClassifyHandle::Curve, line_ivl, tol);
-            this.curve_on_classify(k, ClassifyHandle::Surface, &ClassifyGeometry { curve: &line, surface: this }, &mut classification)?;
+            let mut classification =
+                CurveClassification::with_curve_interval(k, ClassifyHandle::Curve, line_ivl, tol);
+            this.curve_on_classify(
+                k,
+                ClassifyHandle::Surface,
+                &ClassifyGeometry {
+                    curve: &line,
+                    surface: this,
+                },
+                &mut classification,
+            )?;
 
             // for every classification interval in this surface (the line moves to the
             // output with the first whole-curve interval; later copies copy it there)
@@ -572,7 +626,11 @@ impl SurfOfExtrusion {
                             moved_to = out.curves_3d.len();
                             l
                         }
-                        None => out.curves_3d.get(moved_to).ok_or(SolidError::sm_err(OP_PLANE))?.clone(),
+                        None => out
+                            .curves_3d
+                            .get(moved_to)
+                            .ok_or(SolidError::sm_err(OP_PLANE))?
+                            .clone(),
                     };
                     out.curves_3d.push(whole);
                     out.curve_types.push(TsectCurveType::Crossing);
@@ -583,7 +641,10 @@ impl SurfOfExtrusion {
                 // interval to existing knots; statuses ignored upstream)
                 let source = match line.as_ref() {
                     Some(l) => l,
-                    None => out.curves_3d.get(moved_to).ok_or(SolidError::sm_err(OP_PLANE))?,
+                    None => out
+                        .curves_3d
+                        .get(moved_to)
+                        .ok_or(SolidError::sm_err(OP_PLANE))?,
                 };
                 let mut curve = source.copy(k)?;
                 ignore_status(curve.trim(k, &mut ivl, TrimMode::Notify))?;
@@ -595,13 +656,18 @@ impl SurfOfExtrusion {
         // and crPlane and plane containing GenCurve are parallel
         // Then,
         //   XSect = translated copy of sweptCurve
-        else if matches!(self.orientation, CurveOrientType::Perpendicular | CurveOrientType::Independent)
-            && self.curve_vec.is_parallel_to(plane_normal, ang_tol)
+        else if matches!(
+            self.orientation,
+            CurveOrientType::Perpendicular | CurveOrientType::Independent
+        ) && self.curve_vec.is_parallel_to(plane_normal, ang_tol)
         {
             // get param along Extrusion Vector where InputPlane intersects
             // ExtrusionVector (AngleBetween's status ignored: 0 on failure)
             let dist_center_base_to_plane = (plane_origin - self.origin).dot(self.curve_vec);
-            let angle_rad = self.curve_vec.angle_between(self.extrusion_vec).unwrap_or(0.0);
+            let angle_rad = self
+                .curve_vec
+                .angle_between(self.extrusion_vec)
+                .unwrap_or(0.0);
             let dist_along_extrusion = dist_center_base_to_plane * angle_rad.cos();
             let param_along_extrusion = dist_along_extrusion / self.extrusion_vec.length();
 
@@ -611,7 +677,8 @@ impl SurfOfExtrusion {
             // snap nearby distanceValues to extrusion begin / end position (the
             // snapped value is not read again), skip planes outside of the
             // extrusion domain
-            let snapped = (param_along_extrusion - orig_ivl.min()).abs() < tol || (param_along_extrusion - orig_ivl.max()).abs() < tol;
+            let snapped = (param_along_extrusion - orig_ivl.min()).abs() < tol
+                || (param_along_extrusion - orig_ivl.max()).abs() < tol;
             if !snapped && !orig_ivl.contains_value(param_along_extrusion, 0.0) {
                 return Ok(out); // No intersections
             }
@@ -636,18 +703,31 @@ impl SurfOfExtrusion {
                 ..SurfaceBoxRequest::default()
             };
             let plane_nurb = plane.base_with_nurb()?;
-            let mut plane_pbox =
-                ignored(plane_nurb.calculate_bounding_box(k, &plane.natural_uv_domain(), &plane_req))?.and_then(|b| b.pseudo).unwrap_or_default();
-            let curve_req = CurveBoxRequest { pseudo: true, ..CurveBoxRequest::default() };
-            let curve_pbox =
-                ignored(proj_curve.calculate_bounding_box(&proj_curve.natural_interval(), curve_req))?.and_then(|b| b.pseudo).unwrap_or_default();
+            let mut plane_pbox = ignored(plane_nurb.calculate_bounding_box(
+                k,
+                &plane.natural_uv_domain(),
+                &plane_req,
+            ))?
+            .and_then(|b| b.pseudo)
+            .unwrap_or_default();
+            let curve_req = CurveBoxRequest {
+                pseudo: true,
+                ..CurveBoxRequest::default()
+            };
+            let curve_pbox = ignored(
+                proj_curve.calculate_bounding_box(&proj_curve.natural_interval(), curve_req),
+            )?
+            .and_then(|b| b.pseudo)
+            .unwrap_or_default();
 
             // only use curves intersecting plane domain
             plane_pbox.expand_absolute(tol);
             if !plane_pbox.are_disjoint(&curve_pbox, None) {
                 // trim curves to plane domain (status ignored upstream)
                 let proj = Curve::from(proj_curve);
-                let curves_3d = ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, &proj, tol))?.unwrap_or_default();
+                let curves_3d =
+                    ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, &proj, tol))?
+                        .unwrap_or_default();
 
                 // add trim curves to output
                 out.curves_3d.extend(curves_3d);
@@ -656,7 +736,10 @@ impl SurfOfExtrusion {
         // when extrusion vec is perpendicular to plane normal
         // - xsect is one or more lines each line generated by sweeping
         //   a plane/GenCurve intersection point.
-        else if self.extrusion_vec.is_perpendicular_to(plane_normal, ang_tol) {
+        else if self
+            .extrusion_vec
+            .is_perpendicular_to(plane_normal, ang_tol)
+        {
             // get sweptCurve/plane intersection point
             let d = -plane_origin.dot(plane_normal);
             let vecs = [plane_normal];
@@ -664,13 +747,26 @@ impl SurfOfExtrusion {
                 property_value: Some(d),
                 opt_vectors: &vecs,
                 want_comb: false,
-                handle: Some(GenHandle { ivl: gen.natural_interval() }),
+                handle: Some(GenHandle {
+                    ivl: gen.natural_interval(),
+                }),
             };
-            let solutions = gen.global_property_analysis(k, &gen.natural_interval(), CurvePropertyType::PlaneIntersection, tol, &opts)?.solutions;
+            let solutions = gen
+                .global_property_analysis(
+                    k,
+                    &gen.natural_interval(),
+                    CurvePropertyType::PlaneIntersection,
+                    tol,
+                    &opts,
+                )?
+                .solutions;
             let sols = solutions.as_slice();
 
             // for every SweptCurve/Plane intersection
-            if sols.iter().any(|s| s.solution_type == SolutionType::RangeOfValues) {
+            if sols
+                .iter()
+                .any(|s| s.solution_type == SolutionType::RangeOfValues)
+            {
                 // Some Surf/Surf coincidence - handle it at a higher level
                 out.needs_more_intersections = true;
                 return Ok(out);
@@ -705,8 +801,12 @@ impl SurfOfExtrusion {
                 };
                 let start_pt = to_euclid(pw0);
                 let end_pt = to_euclid(pw1);
-                let Some((mut start_pt, mut end_pt)) = plane.trim_plane_line_to_plane_domain(&plane.natural_uv_domain(), start_pt, end_pt, tol)
-                else {
+                let Some((mut start_pt, mut end_pt)) = plane.trim_plane_line_to_plane_domain(
+                    &plane.natural_uv_domain(),
+                    start_pt,
+                    end_pt,
+                    tol,
+                ) else {
                     // only use curves that intersect plane domain
                     continue;
                 };
@@ -735,7 +835,8 @@ impl SurfOfExtrusion {
                 let crv_speed = pt1.length();
                 let scaled_zero = EFF_ZERO * (1.0 + crv_speed.max(pt0.max_dimension()));
                 let angle_tol = deg2rad(2.0);
-                let tangent = crv_speed > scaled_zero && (pt1 / crv_speed).is_perpendicular_to(plane_normal, angle_tol);
+                let tangent = crv_speed > scaled_zero
+                    && (pt1 / crv_speed).is_perpendicular_to(plane_normal, angle_tol);
 
                 // cheesy heuristic - GlobalPropertyAnalysis returns multiple close hits
                 // for a single tangent intersection and intersections on closed seam
@@ -807,7 +908,11 @@ impl SurfOfExtrusion {
             // Line solutions have already added the curve types
             if cnt != out.curve_types.len() {
                 let crv = out.curves_3d.get(ii).ok_or(SolidError::sm_err(OP_PLANE))?;
-                let t = if crv.is_degenerate(k, EFF_ZERO, None)? { TsectCurveType::Touching } else { TsectCurveType::Crossing };
+                let t = if crv.is_degenerate(k, EFF_ZERO, None)? {
+                    TsectCurveType::Touching
+                } else {
+                    TsectCurveType::Crossing
+                };
                 out.curve_types.push(t);
             }
             out.deviations.push(0.0);
@@ -833,7 +938,12 @@ impl SurfOfExtrusion {
     /// axis (upstream dereferences `NULL`), and when this surface has none;
     /// [`SolidError::Unported`] and [`SolidError::InvalidInput`] of
     /// [`intersect_generators`] (its other failures are ignored as upstream).
-    pub fn intersect_with_cylinder(&self, k: &Kernel, cylinder: &Cone, approx_tol_3d: Option<f64>) -> Result<ExtrusionIntersection> {
+    pub fn intersect_with_cylinder(
+        &self,
+        k: &Kernel,
+        cylinder: &Cone,
+        approx_tol_3d: Option<f64>,
+    ) -> Result<ExtrusionIntersection> {
         // locals
         let other_bot_radius = cylinder.bot_radius();
         let other_top_radius = cylinder.top_radius();
@@ -854,17 +964,25 @@ impl SurfOfExtrusion {
         let other_ivl = Extent1d::from_min_max(cylinder.bot_height(), cylinder.top_height());
         let other_axis_segment_start_point = other_origin + other_ivl.min() * other_z_axis;
         // (CreateIsoCircleFromPoint's status ignored: the circle stays NULL)
-        let other_gen_curve = match cylinder.create_iso_circle_from_point(k, other_axis_segment_start_point, tol) {
-            Ok(c) => c,
-            Err(e) if e.is_unported_or_cancelled() => return Err(e),
-            Err(_) => None,
-        };
+        let other_gen_curve =
+            match cylinder.create_iso_circle_from_point(k, other_axis_segment_start_point, tol) {
+                Ok(c) => c,
+                Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                Err(_) => None,
+            };
 
         // compute intersections based on overlap of extrusion lines that coalign from
         // the GenCurves
         let mut out = ExtrusionIntersection::default();
-        out.needs_more_intersections =
-            self.intersect_generators_with(k, tol, other_gen_curve.as_ref(), other_z_axis, &other_ivl, &mut out, OP_CYL)?;
+        out.needs_more_intersections = self.intersect_generators_with(
+            k,
+            tol,
+            other_gen_curve.as_ref(),
+            other_z_axis,
+            &other_ivl,
+            &mut out,
+            OP_CYL,
+        )?;
 
         // for every intersection found - finish the outputs
         out.finish_null_outputs();
@@ -886,7 +1004,12 @@ impl SurfOfExtrusion {
     /// (upstream dereferences `NULL`), and when this surface has none;
     /// [`SolidError::Unported`] and [`SolidError::InvalidInput`] of
     /// [`intersect_generators`] (its other failures are ignored as upstream).
-    pub fn intersect_with_surf_of_extrusion(&self, k: &Kernel, other: &Self, approx_tol_3d: Option<f64>) -> Result<ExtrusionIntersection> {
+    pub fn intersect_with_surf_of_extrusion(
+        &self,
+        k: &Kernel,
+        other: &Self,
+        approx_tol_3d: Option<f64>,
+    ) -> Result<ExtrusionIntersection> {
         // pick tolerance
         let tol = approx_tol_3d.map_or(EFF_ZERO_SQRT, |t| approx_tol3d(k, t));
 
@@ -898,7 +1021,15 @@ impl SurfOfExtrusion {
         // compute intersections based on overlap of extrusion lines that coalign from
         // the GenCurves
         let mut out = ExtrusionIntersection::default();
-        out.needs_more_intersections = self.intersect_generators_with(k, tol, other_gen_curve, other_extrusion_vec, &other_ivl, &mut out, OP_EXT)?;
+        out.needs_more_intersections = self.intersect_generators_with(
+            k,
+            tol,
+            other_gen_curve,
+            other_extrusion_vec,
+            &other_ivl,
+            &mut out,
+            OP_EXT,
+        )?;
 
         // for every intersection found - finish the outputs
         out.finish_null_outputs();
@@ -933,9 +1064,26 @@ impl SurfOfExtrusion {
         // cleared the needs-more flag, and keeps the curves and types it already
         // added; an Unported callee, or an input upstream would not survive, still
         // propagates)
-        match intersect_generators(k, self, tol, other_gen, other_vec, other_ivl, Some(&mut out.curves_3d), Some(&mut out.curve_types)) {
+        match intersect_generators(
+            k,
+            self,
+            tol,
+            other_gen,
+            other_vec,
+            other_ivl,
+            Some(&mut out.curves_3d),
+            Some(&mut out.curve_types),
+        ) {
             Ok(r) => Ok(r.needs_more_intersections),
-            Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }) => Err(e),
+            Err(e)
+                if e.is_unported_or_cancelled()
+                    || matches!(
+                        e,
+                        SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }
+                    ) =>
+            {
+                Err(e)
+            }
             Err(_) => Ok(false),
         }
     }
@@ -957,7 +1105,11 @@ impl SurfOfExtrusion {
     /// Those of the iso curves, their control polygons and the surface evaluations
     /// (upstream returns the failing status as its boolean), and of the new surface's
     /// construction.
-    pub fn is_nurb_surface_surf_of_extrusion(k: &Kernel, test_surface: &BSplineSurface, tolerance_scale: f64) -> Result<Option<Self>> {
+    pub fn is_nurb_surface_surf_of_extrusion(
+        k: &Kernel,
+        test_surface: &BSplineSurface,
+        tolerance_scale: f64,
+    ) -> Result<Option<Self>> {
         // surface locals
         let deg_u = test_surface.degree(SurfParamType::U);
         let deg_v = test_surface.degree(SurfParamType::V);
@@ -988,7 +1140,13 @@ impl SurfOfExtrusion {
                 true,                   // so that the STEP standard of linear in V is maintained.
             )
         } else {
-            (SurfParamType::V, nurb_uv_domain.evaluate(0.0, 1.0), nurb_uv_domain.min().y, nurb_uv_domain.max().y, false)
+            (
+                SurfParamType::V,
+                nurb_uv_domain.evaluate(0.0, 1.0),
+                nurb_uv_domain.min().y,
+                nurb_uv_domain.max().y,
+                false,
+            )
         };
 
         // evaluate domain upper and lower corner surface points and sweep end point
@@ -998,7 +1156,10 @@ impl SurfOfExtrusion {
         let line_end = test_surface.evaluate_point(end_param)?;
 
         // compute a tolerance
-        let pt_tol = tolerance_scale * ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + origin.max_dimension() + max_pnt.max_dimension());
+        let pt_tol = tolerance_scale
+            * ANALYTIC_TOL_SCALE
+            * EFF_ZERO
+            * (1.0 + origin.max_dimension() + max_pnt.max_dimension());
 
         // let extrusion vector = sweep line endPoint - begPoint
         let mut extrusion_vec = line_end - origin;
@@ -1010,8 +1171,13 @@ impl SurfOfExtrusion {
         }
 
         // build GenCurve = Start of sweep IsoParameter Curve
-        let iso_opts = IsoCurveOptions { domain: None, uv_iso_curve: false };
-        let mut gen_curve = test_surface.create_iso_parametric_curve(k, surf_param, start_knot, iso_opts)?.curve;
+        let iso_opts = IsoCurveOptions {
+            domain: None,
+            uv_iso_curve: false,
+        };
+        let mut gen_curve = test_surface
+            .create_iso_parametric_curve(k, surf_param, start_knot, iso_opts)?
+            .curve;
 
         // Get GenCurve locals
         let crv_step_ivl = gen_curve.step_interval();
@@ -1021,15 +1187,21 @@ impl SurfOfExtrusion {
         let rational = gen_curve.is_rational()?;
 
         // build EndCurve = End of Sweep IsoParameter Curve
-        let end_crv = test_surface.create_iso_parametric_curve(k, surf_param, end_knot, iso_opts)?.curve;
+        let end_crv = test_surface
+            .create_iso_parametric_curve(k, surf_param, end_knot, iso_opts)?
+            .curve;
 
         // convert EndCurve rational to euclidean
         let (end_ctrl_pts, end_weights) = end_crv.control_polygon()?;
 
         // test every end curve controlPoint for constant sweep vectors
-        let weight = |w: &[f64], i: usize| -> Result<f64> { w.get(i).copied().ok_or(SolidError::sm_err(OP_IS_NURB)) };
+        let weight = |w: &[f64], i: usize| -> Result<f64> {
+            w.get(i).copied().ok_or(SolidError::sm_err(OP_IS_NURB))
+        };
         for (i, end_pt) in end_ctrl_pts.iter().enumerate() {
-            let start_pt = start_ctrl_pts.get(i).ok_or(SolidError::sm_err(OP_IS_NURB))?;
+            let start_pt = start_ctrl_pts
+                .get(i)
+                .ok_or(SolidError::sm_err(OP_IS_NURB))?;
 
             // get sVec = this controlPoint sweep - sweepVector
             let vec = (*end_pt - *start_pt) - extrusion_vec;
@@ -1043,7 +1215,10 @@ impl SurfOfExtrusion {
             // for rational surfaces also test the weights: the ratio between the
             // weights must be constant
             if rational
-                && (weight(&start_weights, i)? * weight(&end_weights, 0)? - weight(&end_weights, i)? * weight(&start_weights, 0)?).abs() > pt_tol
+                && (weight(&start_weights, i)? * weight(&end_weights, 0)?
+                    - weight(&end_weights, i)? * weight(&start_weights, 0)?)
+                .abs()
+                    > pt_tol
             {
                 return Ok(None);
             }
@@ -1066,8 +1241,18 @@ impl SurfOfExtrusion {
         }
 
         // build new SmSurfOfExtrusion - constructor sets all internal values
-        let anal_uv_domain = Extent2d::from_points(Point2::new(crv_step_ivl.min(), start_knot), Point2::new(crv_step_ivl.max(), end_knot));
-        let mut surf = Self::new(k, Curve::from(gen_curve), origin, extrusion_vec, anal_uv_domain, swap_uv)?;
+        let anal_uv_domain = Extent2d::from_points(
+            Point2::new(crv_step_ivl.min(), start_knot),
+            Point2::new(crv_step_ivl.max(), end_knot),
+        );
+        let mut surf = Self::new(
+            k,
+            Curve::from(gen_curve),
+            origin,
+            extrusion_vec,
+            anal_uv_domain,
+            swap_uv,
+        )?;
 
         // reparameterize the NURB so that AnalyticSurface->NurbDomain ==
         // InputSurface->NurbDomain (status ignored)
@@ -1220,11 +1405,19 @@ impl SurfOfExtrusion {
             db.go_to_next_line();
         }
         let header = db.read_type(true)?;
-        let gen_type = header.type_code.ok_or(SolidError::invalid_input(OP_READ, "curve type not read"))?;
-        let gen_dim = header.dim.ok_or(SolidError::invalid_input(OP_READ, "curve dimension not read"))?;
+        let gen_type = header
+            .type_code
+            .ok_or(SolidError::invalid_input(OP_READ, "curve type not read"))?;
+        let gen_dim = header.dim.ok_or(SolidError::invalid_input(
+            OP_READ,
+            "curve dimension not read",
+        ))?;
         let gen_curve = Curve::read_from_db(k, gen_type, db, gen_dim, version)?;
         if gen_base(&gen_curve).is_err() {
-            return Err(SolidError::invalid_input(OP_READ, "generator is not a kind of SmBSplineCurve"));
+            return Err(SolidError::invalid_input(
+                OP_READ,
+                "generator is not a kind of SmBSplineCurve",
+            ));
         }
 
         // load the analytic
@@ -1255,7 +1448,12 @@ fn orientation_from_code(code: u64) -> Result<CurveOrientType> {
         3 => CurveOrientType::Coplanar,
         4 => CurveOrientType::Linear,
         5 => CurveOrientType::Undefined,
-        _ => return Err(SolidError::invalid_input(OP_READ, "orientation code outside SmCurveOrientType")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP_READ,
+                "orientation code outside SmCurveOrientType",
+            ))
+        }
     })
 }
 
@@ -1273,7 +1471,11 @@ mod tests {
 
     /// A quarter-circle-like quadratic B-spline in the XY plane.
     fn arc_gen() -> Curve {
-        let pw = vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(1.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 1.0, 0.0, NOW),
+            CPoint::new(0.0, 1.0, 0.0, NOW),
+        ];
         let cur = NurbCurve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
@@ -1287,15 +1489,28 @@ mod tests {
     fn surface_wrapped_cone_takes_the_cone_special_case() {
         let k = k();
         // a line along X swept along Z, against a vertical SmCone_TYPE cylinder shape
-        let pw = vec![CPoint::new(-2.0, 0.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(-2.0, 0.0, 0.0, NOW),
+            CPoint::new(2.0, 0.0, 0.0, NOW),
+        ];
         let line = NurbCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        let s = SurfOfExtrusion::create_canonical(&k, Curve::from(BSplineCurve::from_nurb(line, 3, false)), Vec3::new(0.0, 0.0, 2.0)).unwrap();
-        let cone = Cone::create_canonical(&k, &Axis2Placement::IDENTITY, 1.0, 1.0, 3.0, false, false).unwrap();
+        let s = SurfOfExtrusion::create_canonical(
+            &k,
+            Curve::from(BSplineCurve::from_nurb(line, 3, false)),
+            Vec3::new(0.0, 0.0, 2.0),
+        )
+        .unwrap();
+        let cone =
+            Cone::create_canonical(&k, &Axis2Placement::IDENTITY, 1.0, 1.0, 3.0, false, false)
+                .unwrap();
         assert_eq!(cone.type_code(), CONE_TYPE);
         let wrapped = Surface::from(cone.clone());
         let d = s.base().natural_uv_domain();
         let od = cone.rev().base().natural_uv_domain();
-        let run = |target| s.global_surface_intersect(&k, &d, target, &od, [true, true], None, None).unwrap();
+        let run = |target| {
+            s.global_surface_intersect(&k, &d, target, &od, [true, true], None, None)
+                .unwrap()
+        };
         let direct = run(IntersectTarget::Cone(&cone));
         let via_surface = run(IntersectTarget::Surface(&wrapped));
         // the direct cone takes the special case: curves, no UV curves (NULL upstream)
@@ -1306,7 +1521,12 @@ mod tests {
         // cone takes the same special case
         assert_eq!(direct.curves_3d.len(), via_surface.curves_3d.len());
         assert_eq!(direct.curve_types, via_surface.curve_types);
-        let none = |r: &ExtrusionIntersection| r.surface1_uv_curves.iter().map(Option::is_none).collect::<Vec<_>>();
+        let none = |r: &ExtrusionIntersection| {
+            r.surface1_uv_curves
+                .iter()
+                .map(Option::is_none)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(none(&direct), none(&via_surface));
     }
 
@@ -1314,7 +1534,9 @@ mod tests {
     fn nurb_of_an_extrusion_is_recognised() {
         let k = k();
         let s = extrusion();
-        let mut found = SurfOfExtrusion::is_nurb_surface_surf_of_extrusion(&k, s.base(), 1.0).unwrap().unwrap();
+        let mut found = SurfOfExtrusion::is_nurb_surface_surf_of_extrusion(&k, s.base(), 1.0)
+            .unwrap()
+            .unwrap();
         // (the domains already agree: Reparameterize leaves the NURB to be made)
         assert!(found.base().gw_nurb().is_none());
         found.make_nurb(&k).unwrap();
@@ -1331,7 +1553,15 @@ mod tests {
         let plane = Plane::from_normal(Point3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let mut plane = plane;
         plane.make_nurb().unwrap();
-        let r = s.intersect_with_plane(&k, &s.base().natural_uv_domain(), &plane, &plane.natural_uv_domain(), None).unwrap();
+        let r = s
+            .intersect_with_plane(
+                &k,
+                &s.base().natural_uv_domain(),
+                &plane,
+                &plane.natural_uv_domain(),
+                None,
+            )
+            .unwrap();
         assert!(!r.needs_more_intersections);
         assert_eq!(r.curves_3d.len(), 1);
         assert_eq!(r.curve_types, vec![TsectCurveType::Crossing]);
@@ -1343,7 +1573,15 @@ mod tests {
         let k = k();
         let s = extrusion();
         let plane = Plane::from_normal(Point3::ZERO, Vec3::new(1.0, 0.0, 1.0));
-        let r = s.intersect_with_plane(&k, &s.base().natural_uv_domain(), &plane, &plane.step_uv_domain(), None).unwrap();
+        let r = s
+            .intersect_with_plane(
+                &k,
+                &s.base().natural_uv_domain(),
+                &plane,
+                &plane.step_uv_domain(),
+                None,
+            )
+            .unwrap();
         assert!(r.needs_more_intersections);
     }
 
@@ -1360,9 +1598,23 @@ mod tests {
         let s = line_extrusion(&k);
         // a bounded plane x = 0 over y in [49, 51]: the swept plane misses it
         let dom = Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0);
-        let mut plane = Plane::new(Point3::new(0.0, 50.0, 0.0), Vec3::Y, Vec3::Z, crate::geom::vector2d::Vec2::new(1.0, 1.0), &dom);
+        let mut plane = Plane::new(
+            Point3::new(0.0, 50.0, 0.0),
+            Vec3::Y,
+            Vec3::Z,
+            crate::geom::vector2d::Vec2::new(1.0, 1.0),
+            &dom,
+        );
         plane.make_nurb().unwrap();
-        let r = s.intersect_with_plane(&k, &s.base().natural_uv_domain(), &plane, &plane.step_uv_domain(), None).unwrap();
+        let r = s
+            .intersect_with_plane(
+                &k,
+                &s.base().natural_uv_domain(),
+                &plane,
+                &plane.step_uv_domain(),
+                None,
+            )
+            .unwrap();
         assert!(!r.needs_more_intersections);
         assert!(r.curves_3d.is_empty());
     }
@@ -1372,7 +1624,15 @@ mod tests {
         let k = k();
         let s = line_extrusion(&k);
         let plane = Plane::from_normal(Point3::new(0.5, 0.0, 0.0), Vec3::X);
-        let r = s.intersect_with_plane(&k, &s.base().natural_uv_domain(), &plane, &plane.step_uv_domain(), None).unwrap();
+        let r = s
+            .intersect_with_plane(
+                &k,
+                &s.base().natural_uv_domain(),
+                &plane,
+                &plane.step_uv_domain(),
+                None,
+            )
+            .unwrap();
         assert!(!r.needs_more_intersections);
         assert!(!r.curves_3d.is_empty());
         assert_eq!(r.curves_3d.len(), r.curve_types.len());
@@ -1386,7 +1646,8 @@ mod tests {
         let a = extrusion();
         let mut line = Line::from_points(Point3::ZERO, Point3::new(1.0, 1.0, 0.0), 3);
         line.make_nurb().unwrap();
-        let b = SurfOfExtrusion::create_canonical(&k, Curve::from(line), Vec3::new(1.0, 0.0, 1.0)).unwrap();
+        let b = SurfOfExtrusion::create_canonical(&k, Curve::from(line), Vec3::new(1.0, 0.0, 1.0))
+            .unwrap();
         let r = a.intersect_with_surf_of_extrusion(&k, &b, None).unwrap();
         assert!(r.needs_more_intersections);
         assert!(r.curves_3d.is_empty());

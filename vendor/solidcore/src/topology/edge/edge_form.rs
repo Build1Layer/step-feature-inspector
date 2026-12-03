@@ -120,7 +120,11 @@ mod tests {
         // move 0.01 toward the box centre along the first axis across the edge: off
         // one face's plane, still inside the other face
         let toward = |c: f64| if c < 5.0 { 0.01 } else { -0.01 };
-        let shift = if dir.x == 0.0 { Vec3::new(toward(p1.x), 0.0, 0.0) } else { Vec3::new(0.0, toward(p1.y), 0.0) };
+        let shift = if dir.x == 0.0 {
+            Vec3::new(toward(p1.x), 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, toward(p1.y), 0.0)
+        };
         let mut place = Axis2Placement::default();
         place.translate(shift);
         let curve = b.edge_mut(e).unwrap().curve.as_mut().unwrap();

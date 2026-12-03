@@ -55,14 +55,22 @@ const fn contained_key(key: ObjectKey, slot: u64) -> ObjectKey {
 // ---- SmOffsetSurface --------------------------------------------------------------------
 
 /// `SmOffsetSurface::AssertValid`.
-pub(super) fn offset_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bool> {
+pub(super) fn offset_surface_assert_valid(
+    k: &Kernel,
+    s: &Surface,
+    r: &mut Reporter<'_>,
+) -> Result<bool> {
     let SurfaceKind::OffsetSurface(off) = s.kind() else {
         return Err(invalid("not an offset surface"));
     };
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if r.bases() { super::surface_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        super::surface_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     /*  0 */
     // m_pSurface shares the same context (one kernel)
@@ -90,7 +98,15 @@ pub(super) fn offset_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Repor
             None,
             None,
         ),
-        None => s.global_surface_intersect_with_partial(k, &uv_domain, s, &uv_domain, [false, false], None, None),
+        None => s.global_surface_intersect_with_partial(
+            k,
+            &uv_domain,
+            s,
+            &uv_domain,
+            [false, false],
+            None,
+            None,
+        ),
     };
     if let Err(e) = status {
         if e.is_unported_or_cancelled() {
@@ -98,7 +114,14 @@ pub(super) fn offset_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Repor
         }
     }
     // If the surface does not intersect, then pOptCurveTypes is an empty array
-    rtn &= r.report(OFFSET_SURFACE_TYPE, 2, 0, xsect.curve_types.is_empty(), UNDEF, UNDEF)?;
+    rtn &= r.report(
+        OFFSET_SURFACE_TYPE,
+        2,
+        0,
+        xsect.curve_types.is_empty(),
+        UNDEF,
+        UNDEF,
+    )?;
 
     // all done
     Ok(rtn)
@@ -107,7 +130,11 @@ pub(super) fn offset_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Repor
 // ---- SmSrfInVolume ----------------------------------------------------------------------
 
 /// `SmSrfInVolume::AssertValid` (no base-class call upstream).
-pub(super) fn srf_in_volume_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bool> {
+pub(super) fn srf_in_volume_assert_valid(
+    k: &Kernel,
+    s: &Surface,
+    r: &mut Reporter<'_>,
+) -> Result<bool> {
     let SurfaceKind::SrfInVolume(siv) = s.kind() else {
         return Err(invalid("not a surface in a volume"));
     };
@@ -117,17 +144,21 @@ pub(super) fn srf_in_volume_assert_valid(k: &Kernel, s: &Surface, r: &mut Report
 
     /*  0 */
     // test contained surface
-    let surface_ok = siv.surface().assert_valid(k, r.list.as_deref_mut(), r.level, contained_key(r.key, 1))?;
+    let surface_ok =
+        siv.surface()
+            .assert_valid(k, r.list.as_deref_mut(), r.level, contained_key(r.key, 1))?;
     let mut rtn = r.report(SRF_IN_VOLUME_TYPE, 0, 0, surface_ok, UNDEF, UNDEF)?;
 
     /*  1 */
     // test contained volume
     let volume_key = contained_key(r.key, 2);
     let mut maps = 0_u64;
-    let volume_ok = siv.volume().assert_valid(r.list.as_deref_mut(), r.level, volume_key, &mut || {
-        maps = maps.wrapping_add(1);
-        Ok(ObjectKey(volume_key.0.wrapping_add(maps)))
-    })?;
+    let volume_ok =
+        siv.volume()
+            .assert_valid(r.list.as_deref_mut(), r.level, volume_key, &mut || {
+                maps = maps.wrapping_add(1);
+                Ok(ObjectKey(volume_key.0.wrapping_add(maps)))
+            })?;
     rtn &= r.report(SRF_IN_VOLUME_TYPE, 1, 0, volume_ok, UNDEF, UNDEF)?;
 
     /*  2 */

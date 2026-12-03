@@ -124,13 +124,19 @@ fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
 /// degree call this first, so that arithmetic cannot overflow.
 pub(crate) fn check_short_degree(p: usize, operation: &'static str) -> Result<()> {
     if p > MAX_SHORT_DEGREE {
-        return Err(SolidError::InvalidInput { operation, reason: "degree exceeds upstream's NL_DEGREE (short) range" });
+        return Err(SolidError::InvalidInput {
+            operation,
+            reason: "degree exceeds upstream's NL_DEGREE (short) range",
+        });
     }
     Ok(())
 }
 
 fn out_of_range(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (upstream would access outside its arrays)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (upstream would access outside its arrays)",
+    }
 }
 
 /// `a[i]` (copied), or `InvalidInput`.
@@ -148,13 +154,18 @@ fn at_mut<'a, T>(a: &'a mut [T], i: usize, op: &'static str) -> Result<&'a mut T
 /// `a[i][j]` (copied), or `InvalidInput`.
 #[inline]
 fn at2<T: Copy>(a: &[Vec<T>], i: usize, j: usize, op: &'static str) -> Result<T> {
-    a.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| out_of_range(op))
+    a.get(i)
+        .and_then(|row| row.get(j))
+        .copied()
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// `&mut a[i][j]`, or `InvalidInput`.
 #[inline]
 fn at2_mut<'a, T>(a: &'a mut [Vec<T>], i: usize, j: usize, op: &'static str) -> Result<&'a mut T> {
-    a.get_mut(i).and_then(|row| row.get_mut(j)).ok_or_else(|| out_of_range(op))
+    a.get_mut(i)
+        .and_then(|row| row.get_mut(j))
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// Matrix element `[i][j]` with the error naming `op`.
@@ -165,7 +176,11 @@ fn mat(a: &RealMatrix, i: usize, j: usize, op: &'static str) -> Result<f64> {
 
 /// `NL_PascalTri[i][j]` as a double, or `InvalidInput` outside the `18 x 18` table.
 pub fn binomial(i: usize, j: usize) -> Result<f64> {
-    PASCAL_TRI.get(i).and_then(|row| row.get(j)).map(|&c| c as f64).ok_or_else(|| out_of_range(OP_PASCAL))
+    PASCAL_TRI
+        .get(i)
+        .and_then(|row| row.get(j))
+        .map(|&c| c as f64)
+        .ok_or_else(|| out_of_range(OP_PASCAL))
 }
 
 /// Shared body of [`elevation_matrix_into`] and [`product_matrix_into`] (upstream
@@ -250,7 +265,15 @@ fn given_or_local<'a>(
 /// Control points `Qw[f..=l]` of the degree-`p` Bezier curve `Pw[0..=p]` elevated by
 /// `t` (`N_BezElevateDegree`). `dm` is a precomputed [`elevation_matrix`] or null
 /// (then computed here).
-pub fn elevate_degree(pw: &[CPoint], p: usize, t: usize, dm: &RealMatrix, f: usize, l: usize, qw: &mut [CPoint]) -> Result<()> {
+pub fn elevate_degree(
+    pw: &[CPoint],
+    p: usize,
+    t: usize,
+    dm: &RealMatrix,
+    f: usize,
+    l: usize,
+    qw: &mut [CPoint],
+) -> Result<()> {
     let op = OP_ELEVATE;
     let mut local = None;
     let rm = given_or_local(dm, &mut local, || elevation_matrix(p, t))?;
@@ -275,7 +298,16 @@ fn product_range_ok(p: usize, q: usize, s: usize, e: usize) -> bool {
 /// Control values `fg[s..=e]` of the product of the Bezier functions `f` (degree
 /// `p`) and `g` (degree `q`) (`N_BezFuncMultiplyBezFunc`). `pm` is a precomputed
 /// [`product_matrix`] or null. `NL_INP_ERR` unless `s <= e <= p+q`.
-pub fn func_multiply_func(f: &[f64], p: usize, g: &[f64], q: usize, pm: &RealMatrix, s: usize, e: usize, fg: &mut [f64]) -> Result<()> {
+pub fn func_multiply_func(
+    f: &[f64],
+    p: usize,
+    g: &[f64],
+    q: usize,
+    pm: &RealMatrix,
+    s: usize,
+    e: usize,
+    fg: &mut [f64],
+) -> Result<()> {
     let op = OP_FUNC_FUNC;
     if !product_range_ok(p, q, s, e) {
         return Err(nlib(op, NlibCode::Input));
@@ -331,13 +363,31 @@ fn func_times_crv(
 /// and the curve `Pw` (degree `q`), scaling only `x, y, z` of each control point
 /// (`N_BezFuncMultiplyBezCrv`, `N_ScaleCPtXYZ`). `NL_INP_ERR` unless
 /// `s <= e <= p+q`.
-pub fn func_multiply_crv(f: &[f64], p: usize, pw: &[CPoint], q: usize, pm: &RealMatrix, s: usize, e: usize, qw: &mut [CPoint]) -> Result<()> {
+pub fn func_multiply_crv(
+    f: &[f64],
+    p: usize,
+    pw: &[CPoint],
+    q: usize,
+    pm: &RealMatrix,
+    s: usize,
+    e: usize,
+    qw: &mut [CPoint],
+) -> Result<()> {
     func_times_crv(f, p, pw, q, pm, s, e, qw, CPoint::scale_xyz, OP_FUNC_CRV)
 }
 
 /// As [`func_multiply_crv`], scaling all four homogeneous coordinates
 /// (`N_BezFuncMultiplyBezCrv4D`, `N_ScaleCPt`).
-pub fn func_multiply_crv_4d(f: &[f64], p: usize, pw: &[CPoint], q: usize, pm: &RealMatrix, s: usize, e: usize, qw: &mut [CPoint]) -> Result<()> {
+pub fn func_multiply_crv_4d(
+    f: &[f64],
+    p: usize,
+    pw: &[CPoint],
+    q: usize,
+    pm: &RealMatrix,
+    s: usize,
+    e: usize,
+    qw: &mut [CPoint],
+) -> Result<()> {
     func_times_crv(f, p, pw, q, pm, s, e, qw, CPoint::scale, OP_FUNC_CRV_4D)
 }
 
@@ -453,7 +503,12 @@ pub fn degree_reduce_coefs(p: usize) -> Result<ReduceCoefs> {
     check_short_degree(p, OP_REDUCE_COEFS)?;
     let r = reduce_mid(p);
     let len = p.saturating_sub(1).max(r + 1);
-    let mut c = ReduceCoefs { alf: vec![0.0; len], oma: vec![0.0; len], bet: vec![0.0; len], omb: vec![0.0; len] };
+    let mut c = ReduceCoefs {
+        alf: vec![0.0; len],
+        oma: vec![0.0; len],
+        bet: vec![0.0; len],
+        omb: vec![0.0; len],
+    };
     let pf = p as f64;
     for i in 1..=r {
         let a = pf / (pf - i as f64);
@@ -489,7 +544,10 @@ pub struct Reduced {
 pub fn reduce_degree(pw: &[CPoint], p: usize, c: &ReduceCoefs) -> Result<Reduced> {
     let op = OP_REDUCE;
     if p < 2 {
-        return Err(SolidError::InvalidInput { operation: op, reason: "degree must be at least 2" });
+        return Err(SolidError::InvalidInput {
+            operation: op,
+            reason: "degree must be at least 2",
+        });
     }
     let (first, last) = (at(pw, 0, op)?, at(pw, p, op)?);
     let mut qw = vec![CPoint::ZERO; p];
@@ -503,18 +561,38 @@ pub fn reduce_degree(pw: &[CPoint], p: usize, c: &ReduceCoefs) -> Result<Reduced
     // then from the right.
     let left_end = if odd { r } else { r + 1 };
     for i in 1..left_end {
-        let v = CPoint::combine2(at(&c.alf, i, op)?, at(pw, i, op)?, at(&c.oma, i, op)?, at(&qw, i - 1, op)?);
+        let v = CPoint::combine2(
+            at(&c.alf, i, op)?,
+            at(pw, i, op)?,
+            at(&c.oma, i, op)?,
+            at(&qw, i - 1, op)?,
+        );
         *at_mut(&mut qw, i, op)? = v;
     }
     for i in (r + 1..=p - 2).rev() {
-        let v = CPoint::combine2(at(&c.bet, i, op)?, at(pw, i + 1, op)?, at(&c.omb, i, op)?, at(&qw, i + 1, op)?);
+        let v = CPoint::combine2(
+            at(&c.bet, i, op)?,
+            at(pw, i + 1, op)?,
+            at(&c.omb, i, op)?,
+            at(&qw, i + 1, op)?,
+        );
         *at_mut(&mut qw, i, op)? = v;
     }
 
     let err = if odd {
         // The middle point averages the left and right formulas.
-        let pl = CPoint::combine2(at(&c.alf, r, op)?, at(pw, r, op)?, at(&c.oma, r, op)?, at(&qw, r - 1, op)?);
-        let pr = CPoint::combine2(at(&c.bet, r, op)?, at(pw, r + 1, op)?, at(&c.omb, r, op)?, at(&qw, r + 1, op)?);
+        let pl = CPoint::combine2(
+            at(&c.alf, r, op)?,
+            at(pw, r, op)?,
+            at(&c.oma, r, op)?,
+            at(&qw, r - 1, op)?,
+        );
+        let pr = CPoint::combine2(
+            at(&c.bet, r, op)?,
+            at(pw, r + 1, op)?,
+            at(&c.omb, r, op)?,
+            at(&qw, r + 1, op)?,
+        );
         *at_mut(&mut qw, r, op)? = CPoint::combine2(0.5, pl, 0.5, pr);
 
         let pf = p as f64;
@@ -583,10 +661,19 @@ pub struct ArcLength {
 }
 
 /// Recursive body of [`calc_arc_length`] (`ST_BezCalcArcLength`).
-fn arc_length_rec(pw: &[CPoint], p: usize, eps: &mut f64, len: &mut f64, depth: usize) -> Result<()> {
+fn arc_length_rec(
+    pw: &[CPoint],
+    p: usize,
+    eps: &mut f64,
+    len: &mut f64,
+    depth: usize,
+) -> Result<()> {
     let op = OP_ARC_LENGTH;
     if depth > RECURSE_LIMIT {
-        return Err(SolidError::NotConverged { operation: op, iterations: (RECURSE_LIMIT + 1) as u32 });
+        return Err(SolidError::NotConverged {
+            operation: op,
+            iterations: (RECURSE_LIMIT + 1) as u32,
+        });
     }
 
     let poly = pw.get(..=p).ok_or_else(|| out_of_range(op))?;
@@ -800,11 +887,19 @@ pub fn srf_extend_4d(sur: &Surface, dir: Direction, whr: ExtendAt, rev: bool) ->
             }
         }
         Direction::UV => {
-            return Err(SolidError::InvalidInput { operation: op, reason: "direction must be U or V (upstream leaves the net unset)" });
+            return Err(SolidError::InvalidInput {
+                operation: op,
+                reason: "direction must be U or V (upstream leaves the net unset)",
+            });
         }
     }
 
-    Surface::with_indices(net, sur.u_knots().to_vec(), sur.v_knots().to_vec(), SurfaceIndices { n, m, p, q, r, s })
+    Surface::with_indices(
+        net,
+        sur.u_knots().to_vec(),
+        sur.v_knots().to_vec(),
+        SurfaceIndices { n, m, p, q, r, s },
+    )
 }
 
 #[cfg(test)]
@@ -819,7 +914,10 @@ mod tests {
     #[test]
     fn pascal_table_matches_upstream_rows() {
         assert_eq!(PASCAL_TRI[17][8], 24310);
-        assert_eq!(PASCAL_TRI[4], [1, 4, 6, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            PASCAL_TRI[4],
+            [1, 4, 6, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert!(binomial(18, 0).is_err());
     }
 
@@ -870,12 +968,20 @@ mod tests {
     #[test]
     fn arc_length_recursion_limit() {
         let pw = [cp(0.0, 0.0, 0.0), cp(1.0, 1.0, 0.0), cp(2.0, 0.0, 0.0)];
-        assert!(matches!(calc_length(&pw, 2, 0.0), Err(SolidError::NotConverged { .. })));
+        assert!(matches!(
+            calc_length(&pw, 2, 0.0),
+            Err(SolidError::NotConverged { .. })
+        ));
     }
 
     #[test]
     fn reduce_elevated_curve_is_exact() {
-        let pw = [cp(0.0, 0.0, 0.0), cp(1.0, 2.0, 0.0), cp(3.0, 0.0, 1.0), cp(4.0, 1.0, 2.0)];
+        let pw = [
+            cp(0.0, 0.0, 0.0),
+            cp(1.0, 2.0, 0.0),
+            cp(3.0, 0.0, 1.0),
+            cp(4.0, 1.0, 2.0),
+        ];
         for t in [1usize, 2] {
             let mut qw = vec![CPoint::ZERO; 4 + t];
             elevate_degree(&pw, 3, t, &RealMatrix::null(), 0, 3 + t, &mut qw).unwrap();
@@ -910,7 +1016,10 @@ mod tests {
             for p in [usize::MAX - 1, usize::MAX] {
                 for whr in [ExtendAt::Start, ExtendAt::End] {
                     for rev in [false, true] {
-                        assert!(matches!(crv_extend(input, p, whr, rev), Err(SolidError::InvalidInput { .. })));
+                        assert!(matches!(
+                            crv_extend(input, p, whr, rev),
+                            Err(SolidError::InvalidInput { .. })
+                        ));
                     }
                 }
             }
@@ -923,7 +1032,10 @@ mod tests {
         for input in [&pw[..0], &pw[..1], &pw[..]] {
             for whr in [ExtendAt::Start, ExtendAt::End] {
                 for rev in [false, true] {
-                    assert!(matches!(crv_extend(input, 2, whr, rev), Err(SolidError::InvalidInput { .. })));
+                    assert!(matches!(
+                        crv_extend(input, 2, whr, rev),
+                        Err(SolidError::InvalidInput { .. })
+                    ));
                 }
             }
         }
@@ -935,14 +1047,19 @@ mod tests {
         for whr in [ExtendAt::Start, ExtendAt::End] {
             for rev in [false, true] {
                 assert_eq!(crv_extend(&pw, 0, whr, rev).unwrap(), pw);
-                assert!(matches!(crv_extend(&[], 0, whr, rev), Err(SolidError::InvalidInput { .. })));
+                assert!(matches!(
+                    crv_extend(&[], 0, whr, rev),
+                    Err(SolidError::InvalidInput { .. })
+                ));
             }
         }
     }
 
     #[test]
     fn crv_extend_degree_seventeen_reverses_and_ignores_extra_points() {
-        let mut pw: Vec<_> = (0..18).map(|i| cp(f64::from(i), f64::from(i % 3), f64::from(i % 5))).collect();
+        let mut pw: Vec<_> = (0..18)
+            .map(|i| cp(f64::from(i), f64::from(i % 3), f64::from(i % 5)))
+            .collect();
         pw.push(cp(999.0, -999.0, 123.0));
         for whr in [ExtendAt::Start, ExtendAt::End] {
             // NL_Bezier.cpp:5417-5558 seeds the chosen endpoint and builds
@@ -982,7 +1099,10 @@ mod tests {
             // Only P[0..=17] participates: P[18] is dropped, not clamped
             // into the endpoint or included in either recurrence.
             for rev in [false, true] {
-                assert_eq!(crv_extend(&pw, 17, whr, rev).unwrap(), crv_extend(&pw[..18], 17, whr, rev).unwrap());
+                assert_eq!(
+                    crv_extend(&pw, 17, whr, rev).unwrap(),
+                    crv_extend(&pw[..18], 17, whr, rev).unwrap()
+                );
             }
         }
     }
@@ -991,15 +1111,37 @@ mod tests {
     fn product_of_functions() {
         // (1-u+u) * (2(1-u) + 4u) = 2 + 2u -> Bezier deg 2 coefficients [2, 3, 4]
         let mut fg = [0.0; 3];
-        func_multiply_func(&[1.0, 1.0], 1, &[2.0, 4.0], 1, &RealMatrix::null(), 0, 2, &mut fg).unwrap();
+        func_multiply_func(
+            &[1.0, 1.0],
+            1,
+            &[2.0, 4.0],
+            1,
+            &RealMatrix::null(),
+            0,
+            2,
+            &mut fg,
+        )
+        .unwrap();
         assert_eq!(fg, [2.0, 3.0, 4.0]);
-        assert!(func_multiply_func(&[1.0], 0, &[1.0], 0, &RealMatrix::null(), 1, 0, &mut fg).is_err());
+        assert!(
+            func_multiply_func(&[1.0], 0, &[1.0], 0, &RealMatrix::null(), 1, 0, &mut fg).is_err()
+        );
     }
 
     #[test]
     fn srf_extend_requires_bezier_direction() {
-        let net = vec![vec![cp(0.0, 0.0, 0.0), cp(0.0, 1.0, 0.0)], vec![cp(1.0, 0.0, 0.0), cp(1.0, 1.0, 0.0)]];
-        let sur = Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let net = vec![
+            vec![cp(0.0, 0.0, 0.0), cp(0.0, 1.0, 0.0)],
+            vec![cp(1.0, 0.0, 0.0), cp(1.0, 1.0, 0.0)],
+        ];
+        let sur = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let e = srf_extend_4d(&sur, Direction::V, ExtendAt::End, false).unwrap();
         assert_eq!(e.cpt(0, 1).unwrap().y, 2.0);
         assert!(srf_extend_4d(&sur, Direction::UV, ExtendAt::End, false).is_err());
@@ -1009,12 +1151,27 @@ mod tests {
     /// allocations (capacity overflow / out-of-memory abort).
     #[test]
     fn huge_degree_is_an_error_not_an_allocation() {
-        for p in [MAX_SHORT_DEGREE + 1, 1 << 31, 1 << 32, i64::MAX as usize, usize::MAX] {
-            assert!(matches!(eval_one_basis(p, 0, 0.5), Err(SolidError::InvalidInput { .. })));
-            assert!(matches!(degree_reduce_coefs(p), Err(SolidError::InvalidInput { .. })));
+        for p in [
+            MAX_SHORT_DEGREE + 1,
+            1 << 31,
+            1 << 32,
+            i64::MAX as usize,
+            usize::MAX,
+        ] {
+            assert!(matches!(
+                eval_one_basis(p, 0, 0.5),
+                Err(SolidError::InvalidInput { .. })
+            ));
+            assert!(matches!(
+                degree_reduce_coefs(p),
+                Err(SolidError::InvalidInput { .. })
+            ));
             let pw = [CPoint::ZERO; 3];
             let c = degree_reduce_coefs(2).unwrap();
-            assert!(matches!(reduce_degree(&pw, p, &c), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                reduce_degree(&pw, p, &c),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
         assert!(degree_reduce_coefs(MAX_SHORT_DEGREE).is_ok());
     }

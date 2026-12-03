@@ -1,9 +1,13 @@
 //! Borrowed offset context for the actual constant-radius rail solver.
 
-use crate::blend::fillet_custom_solver::{ConstantRadiusAssistedFs, InitialValues, JacobianLoad, OffsetSurface};
+use crate::blend::fillet_custom_solver::{
+    ConstantRadiusAssistedFs, InitialValues, JacobianLoad, OffsetSurface,
+};
 use crate::blend::fillet_geom::p1::{FilletGeom, FilletGeomId};
 use crate::blend::fillet_standard_solver::p1::constant_radius_load_jacobian;
-use crate::blend::fillet_standard_solver::p2::{constant_radius_load_initial_values, ConstantRadiusOps};
+use crate::blend::fillet_standard_solver::p2::{
+    constant_radius_load_initial_values, ConstantRadiusOps,
+};
 use crate::error::{Result, SolidError};
 use crate::geom::extent1d::ExtentNd;
 use crate::geom::extent2d::Extent2d;
@@ -31,12 +35,15 @@ impl ConstantRadiusOps for GeometrySolver<'_> {
     }
 
     fn offset_surface(&self, rail: usize) -> Result<&OffsetSurface> {
-        self.geometry.offset_surface(rail, Some(&self.actual.solver))?.ok_or_else(|| SolidError::null_pointer("blend::fillet_solver::surfaces"))
+        self.geometry
+            .offset_surface(rail, Some(&self.actual.solver))?
+            .ok_or_else(|| SolidError::null_pointer("blend::fillet_solver::surfaces"))
     }
 
     fn offset_surface_mut(&mut self, rail: usize) -> Result<&mut OffsetSurface> {
-        let own =
-            self.geometry.off_surfs.get_mut(rail).ok_or_else(|| SolidError::invalid_input("blend::fillet_solver::surfaces", "rail index past 1"))?;
+        let own = self.geometry.off_surfs.get_mut(rail).ok_or_else(|| {
+            SolidError::invalid_input("blend::fillet_solver::surfaces", "rail index past 1")
+        })?;
         if let Some(surface) = own {
             return Ok(surface);
         }
@@ -49,7 +56,12 @@ impl ConstantRadiusOps for GeometrySolver<'_> {
         Ok(())
     }
 
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()> {
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()> {
         FilletSolverOps::setup_offset_extension(self.actual, k, surface, domain)
     }
 }
@@ -78,7 +90,12 @@ impl FilletSolverOps for GeometrySolver<'_> {
         FilletSolverOps::jacobian_size(self.actual)
     }
 
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()> {
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()> {
         FilletSolverOps::setup_offset_extension(self.actual, k, surface, domain)
     }
 
@@ -94,7 +111,18 @@ impl FilletSolverOps for GeometrySolver<'_> {
         periodicities: &mut Vec<bool>,
         guess_t: &mut Vec<f64>,
     ) -> Result<Option<InitialValues>> {
-        constant_radius_load_initial_values(self, k, brep, do_surf2_calcs, rail_index, surface1, surface1_index, intervals, periodicities, guess_t)
+        constant_radius_load_initial_values(
+            self,
+            k,
+            brep,
+            do_surf2_calcs,
+            rail_index,
+            surface1,
+            surface1_index,
+            intervals,
+            periodicities,
+            guess_t,
+        )
     }
 
     fn load_jacobian(
@@ -136,7 +164,15 @@ pub(crate) fn rail_edgeuse_intersect(
     guess: f64,
     tsect: &mut TsectPnt,
 ) -> Result<Option<f64>> {
-    FilletSolver::rail_edgeuse_intersect(&mut GeometrySolver { actual, geometry }, k, target, rail_index, edgeuse, guess, tsect)
+    FilletSolver::rail_edgeuse_intersect(
+        &mut GeometrySolver { actual, geometry },
+        k,
+        target,
+        rail_index,
+        edgeuse,
+        guess,
+        tsect,
+    )
 }
 
 /// The transient keys of a lent geometry's offset surfaces while the solver holds
@@ -175,20 +211,37 @@ impl FilletSolver {
         self.fg_for_surfaces = Some(geometry);
         let saved_rollover = self.lent_rollover.replace((geometry, rollover));
         if self.lent_geometry == Some(geometry) {
-            return LentSurfaces { saved_fg, saved_rollover, enclosing: None };
+            return LentSurfaces {
+                saved_fg,
+                saved_rollover,
+                enclosing: None,
+            };
         }
         let mut lent: [Option<OffsetSurfaceSlot>; 2] = [None, None];
         for ((slot, surface), key) in lent.iter_mut().zip(off_surfs.iter_mut()).zip(SELECTED_KEYS) {
-            *slot = surface.take().map(|surface| OffsetSurfaceSlot { key, surface });
+            *slot = surface
+                .take()
+                .map(|surface| OffsetSurfaceSlot { key, surface });
         }
-        let enclosing = (self.lent_geometry.replace(geometry), std::mem::replace(&mut self.lent_surfaces, lent));
-        LentSurfaces { saved_fg, saved_rollover, enclosing: Some(enclosing) }
+        let enclosing = (
+            self.lent_geometry.replace(geometry),
+            std::mem::replace(&mut self.lent_surfaces, lent),
+        );
+        LentSurfaces {
+            saved_fg,
+            saved_rollover,
+            enclosing: Some(enclosing),
+        }
     }
 
     /// Ends a [`FilletSolver::lend_geometry_surfaces`] scope: the geometry's surfaces
     /// (with any `SetSurface` made in the scope) go back to `off_surfs`, and the
     /// enclosing lent surfaces and geometry for the surfaces are restored.
-    pub(crate) fn return_geometry_surfaces(&mut self, saved: LentSurfaces, off_surfs: &mut [Option<OffsetSurface>; 2]) {
+    pub(crate) fn return_geometry_surfaces(
+        &mut self,
+        saved: LentSurfaces,
+        off_surfs: &mut [Option<OffsetSurface>; 2],
+    ) {
         if let Some((geometry, surfaces)) = saved.enclosing {
             let lent = std::mem::replace(&mut self.lent_surfaces, surfaces);
             self.lent_geometry = geometry;
@@ -217,7 +270,10 @@ impl FilletSolver {
             return Ok(None);
         };
         let Some((_, guesses)) = self.lent_rollover.filter(|(g, _)| *g == fg) else {
-            return Err(SolidError::invalid_input(OP, "the geometry for the surfaces has not lent its rollover guesses"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the geometry for the surfaces has not lent its rollover guesses",
+            ));
         };
         if !guesses.tangent_rollover {
             return Ok(None);
@@ -242,13 +298,21 @@ pub fn with_geometry_surfaces<T>(
     ops: &mut dyn FilletSolverOps,
     pseudo: &mut crate::blend::fillet_geom::p1::FilletBrep,
     geometry: FilletGeomId,
-    f: impl FnOnce(&mut dyn FilletSolverOps, &mut crate::blend::fillet_geom::p1::FilletBrep) -> Result<T>,
+    f: impl FnOnce(
+        &mut dyn FilletSolverOps,
+        &mut crate::blend::fillet_geom::p1::FilletBrep,
+    ) -> Result<T>,
 ) -> Result<T> {
     let rollover = pseudo.rollover_guesses(geometry)?;
-    let saved = ops.solver_mut().lend_geometry_surfaces(geometry, rollover, &mut pseudo.geom_mut(geometry)?.off_surfs);
+    let saved = ops.solver_mut().lend_geometry_surfaces(
+        geometry,
+        rollover,
+        &mut pseudo.geom_mut(geometry)?.off_surfs,
+    );
     let result = f(&mut *ops, &mut *pseudo);
     let back = pseudo.geom_mut(geometry).map(|g| {
-        ops.solver_mut().return_geometry_surfaces(saved, &mut g.off_surfs);
+        ops.solver_mut()
+            .return_geometry_surfaces(saved, &mut g.off_surfs);
     });
     let value = result?;
     back?;
@@ -267,11 +331,31 @@ mod tests {
 
     fn offset(k: &Kernel, distance: f64) -> OffsetSurface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 1.0, 0.0, NOW),
+            ],
         ];
-        let nurb = crate::nurbs::srf_basic::Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        OffsetSurface::new(k, distance, Surface::from(BSplineSurface::from_nurb(nurb, false)), SurfaceId::Free(8), SS_UNKNOWN).unwrap()
+        let nurb = crate::nurbs::srf_basic::Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
+        OffsetSurface::new(
+            k,
+            distance,
+            Surface::from(BSplineSurface::from_nurb(nurb, false)),
+            SurfaceId::Free(8),
+            SS_UNKNOWN,
+        )
+        .unwrap()
     }
 
     fn actual(k: &Kernel) -> ConstantRadiusAssistedFs {
@@ -297,21 +381,71 @@ mod tests {
     fn selected_objects_and_nested_jacobian_writes_stay_in_actual_geometry() {
         let k = Kernel::default();
         let mut actual = actual(&k);
-        actual.solver.set_fillet_geom_for_surfaces(Some(FilletGeomId(57)));
+        actual
+            .solver
+            .set_fillet_geom_for_surfaces(Some(FilletGeomId(57)));
         let mut geometry = geometry(&k);
         let selected = std::ptr::from_ref(geometry.off_surfs[0].as_ref().unwrap());
-        let mut view = GeometrySolver { actual: &mut actual, geometry: &mut geometry };
-        assert!(std::ptr::eq(view.solver_surface(0).unwrap().unwrap(), selected));
-        assert_eq!(view.solver_surface(0).unwrap().unwrap().offset_distance(), 7.0);
-        let mut load = JacobianLoad { rail_index: 0, surface1: None, surface2: None, surf1_offset: 0, surf2_offset: 0, x: &[0.25, 0.75, 0.25, 0.75] };
+        let mut view = GeometrySolver {
+            actual: &mut actual,
+            geometry: &mut geometry,
+        };
+        assert!(std::ptr::eq(
+            view.solver_surface(0).unwrap().unwrap(),
+            selected
+        ));
+        assert_eq!(
+            view.solver_surface(0).unwrap().unwrap().offset_distance(),
+            7.0
+        );
+        let mut load = JacobianLoad {
+            rail_index: 0,
+            surface1: None,
+            surface2: None,
+            surf1_offset: 0,
+            surf2_offset: 0,
+            x: &[0.25, 0.75, 0.25, 0.75],
+        };
         let mut equations = 0;
         let mut parameters = 0;
-        assert!(view.load_jacobian(&k, &mut equations, &mut parameters, &mut load, &mut [0.0; 3], None).unwrap());
-        assert_eq!(view.solver_surface(0).unwrap().unwrap().offset_distance(), -0.5);
-        assert_eq!(view.solver_surface(1).unwrap().unwrap().offset_distance(), -0.5);
-        assert_eq!(view.actual.solver.surfaces[0].as_ref().unwrap().surface.offset_distance(), 99.0);
-        assert_eq!(view.actual.solver.surfaces[1].as_ref().unwrap().surface.offset_distance(), 101.0);
-        assert_eq!(view.actual.solver.fillet_geom_for_surfaces(), Some(FilletGeomId(57)));
+        assert!(view
+            .load_jacobian(
+                &k,
+                &mut equations,
+                &mut parameters,
+                &mut load,
+                &mut [0.0; 3],
+                None
+            )
+            .unwrap());
+        assert_eq!(
+            view.solver_surface(0).unwrap().unwrap().offset_distance(),
+            -0.5
+        );
+        assert_eq!(
+            view.solver_surface(1).unwrap().unwrap().offset_distance(),
+            -0.5
+        );
+        assert_eq!(
+            view.actual.solver.surfaces[0]
+                .as_ref()
+                .unwrap()
+                .surface
+                .offset_distance(),
+            99.0
+        );
+        assert_eq!(
+            view.actual.solver.surfaces[1]
+                .as_ref()
+                .unwrap()
+                .surface
+                .offset_distance(),
+            101.0
+        );
+        assert_eq!(
+            view.actual.solver.fillet_geom_for_surfaces(),
+            Some(FilletGeomId(57))
+        );
         assert_eq!(equations, 3);
         assert_eq!(parameters, 4);
     }
@@ -325,14 +459,41 @@ mod tests {
         let mut pseudo = FilletBrep::new();
         let g = pseudo.add_geom(geometry(&k));
         let error = pseudo
-            .rail_edgeuse_intersect_with_geometry(&k, g, &mut actual, &mut Brep::new(), 0, EdgeuseId::from_index(0), 0.5, &mut TsectPnt::default())
+            .rail_edgeuse_intersect_with_geometry(
+                &k,
+                g,
+                &mut actual,
+                &mut Brep::new(),
+                0,
+                EdgeuseId::from_index(0),
+                0.5,
+                &mut TsectPnt::default(),
+            )
             .unwrap_err();
         assert!(!error.is_unported(), "{error:?}");
         assert_eq!(actual.solver.fillet_geom_for_surfaces(), saved);
-        assert_eq!(actual.solver.surfaces[0].as_ref().unwrap().surface.offset_distance(), 99.0);
-        assert_eq!(pseudo.geom(g).unwrap().off_surfs[0].as_ref().unwrap().offset_distance(), 7.0);
         assert_eq!(
-            pseudo.geom_mut(g).unwrap().off_surfs[0].as_mut().unwrap().surface.evaluate_point_extending(&k, Point2::new(0.25, 0.75)).unwrap(),
+            actual.solver.surfaces[0]
+                .as_ref()
+                .unwrap()
+                .surface
+                .offset_distance(),
+            99.0
+        );
+        assert_eq!(
+            pseudo.geom(g).unwrap().off_surfs[0]
+                .as_ref()
+                .unwrap()
+                .offset_distance(),
+            7.0
+        );
+        assert_eq!(
+            pseudo.geom_mut(g).unwrap().off_surfs[0]
+                .as_mut()
+                .unwrap()
+                .surface
+                .evaluate_point_extending(&k, Point2::new(0.25, 0.75))
+                .unwrap(),
             Point3::new(0.25, 0.75, 7.0)
         );
     }
@@ -345,7 +506,13 @@ mod tests {
     fn get_and_set_surface_reach_the_lent_geometry_surfaces() {
         let k = Kernel::default();
         let mut solver = FilletSolver::new(1e-5, 1e-3, 0.01);
-        solver.surfaces = [Some(OffsetSurfaceSlot { key: 1, surface: offset(&k, 99.0) }), None];
+        solver.surfaces = [
+            Some(OffsetSurfaceSlot {
+                key: 1,
+                surface: offset(&k, 99.0),
+            }),
+            None,
+        ];
         let mut pseudo = FilletBrep::new();
         let g = pseudo.add_geom(geometry(&k));
         let other = pseudo.add_geom(geometry(&k));
@@ -353,7 +520,10 @@ mod tests {
 
         // SetFilletGeomForSurfaces without its surfaces in the solver: refused
         solver.set_fillet_geom_for_surfaces(Some(g));
-        assert!(matches!(solver.surface(0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            solver.surface(0),
+            Err(SolidError::InvalidInput { .. })
+        ));
         solver.set_fillet_geom_for_surfaces(None);
 
         let r = with_geometry_surfaces(&mut solver, &mut pseudo, g, |fs, pseudo| {
@@ -364,7 +534,13 @@ mod tests {
             assert_eq!(distance(s.surface(1)?), Some(8.0));
             assert!(pseudo.geom(g)?.off_surfs.iter().all(Option::is_none));
             // SetSurface -> m_pFGForSurfaces->SetOffsetSurface
-            s.set_surface(1, Some(OffsetSurfaceSlot { key: 5, surface: offset(&k, 9.0) }))?;
+            s.set_surface(
+                1,
+                Some(OffsetSurfaceSlot {
+                    key: 5,
+                    surface: offset(&k, 9.0),
+                }),
+            )?;
             assert_eq!(distance(s.surface(1)?), Some(9.0));
             assert!(s.set_surface(2, None).is_err());
             // the same geometry again (a nested ReCalcFilletGeom/RailEdgeuseIntersect)
@@ -378,7 +554,10 @@ mod tests {
                 assert_eq!(fs.solver().fillet_geom_for_surfaces(), Some(other));
                 assert_eq!(distance(fs.solver().surface(0)?), Some(3.0));
                 // no surface for the rail: GetOffsetSurface's fallback recurses (UB-204)
-                assert!(matches!(fs.solver().surface(1), Err(SolidError::InvalidInput { .. })));
+                assert!(matches!(
+                    fs.solver().surface(1),
+                    Err(SolidError::InvalidInput { .. })
+                ));
                 Ok(())
             })?;
             assert_eq!(fs.solver().fillet_geom_for_surfaces(), Some(g));
@@ -391,10 +570,19 @@ mod tests {
         assert_eq!(distance(solver.surface(0).unwrap()), Some(99.0));
         assert!(solver.surface(1).unwrap().is_none());
         let back = &pseudo.geom(g).unwrap().off_surfs;
-        assert_eq!(back[0].as_ref().map(OffsetSurface::offset_distance), Some(7.0));
-        assert_eq!(back[1].as_ref().map(OffsetSurface::offset_distance), Some(9.0));
+        assert_eq!(
+            back[0].as_ref().map(OffsetSurface::offset_distance),
+            Some(7.0)
+        );
+        assert_eq!(
+            back[1].as_ref().map(OffsetSurface::offset_distance),
+            Some(9.0)
+        );
         let back = &pseudo.geom(other).unwrap().off_surfs;
-        assert_eq!(back[0].as_ref().map(OffsetSurface::offset_distance), Some(3.0));
+        assert_eq!(
+            back[0].as_ref().map(OffsetSurface::offset_distance),
+            Some(3.0)
+        );
     }
 
     #[test]
@@ -407,14 +595,32 @@ mod tests {
         let mut pseudo = FilletBrep::new();
         let g = pseudo.add_geom(geometry(&k));
         let err = pseudo
-            .rail_edgeuse_intersect_with_geometry(&k, g, &mut solver, &mut Brep::new(), 0, EdgeuseId::from_index(0), 0.5, &mut TsectPnt::default())
+            .rail_edgeuse_intersect_with_geometry(
+                &k,
+                g,
+                &mut solver,
+                &mut Brep::new(),
+                0,
+                EdgeuseId::from_index(0),
+                0.5,
+                &mut TsectPnt::default(),
+            )
             .unwrap_err();
         assert!(!err.is_unported(), "{err:?}");
         assert_eq!(solver.fillet_geom_for_surfaces(), saved);
 
         pseudo.geom_mut(g).unwrap().off_surfs[1] = None;
         let ub = pseudo
-            .rail_edgeuse_intersect_with_geometry(&k, g, &mut solver, &mut Brep::new(), 0, EdgeuseId::from_index(0), 0.5, &mut TsectPnt::default())
+            .rail_edgeuse_intersect_with_geometry(
+                &k,
+                g,
+                &mut solver,
+                &mut Brep::new(),
+                0,
+                EdgeuseId::from_index(0),
+                0.5,
+                &mut TsectPnt::default(),
+            )
             .unwrap_err();
         assert!(matches!(ub, SolidError::InvalidInput { .. }), "{ub:?}");
         assert_eq!(solver.fillet_geom_for_surfaces(), saved);

@@ -69,12 +69,19 @@ fn oob(operation: &'static str) -> SolidError {
 
 /// `a[i]` for a signed index.
 fn at<T: Clone>(a: &[T], i: isize, op: &'static str) -> Result<T> {
-    usize::try_from(i).ok().and_then(|i| a.get(i)).cloned().ok_or_else(|| oob(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .cloned()
+        .ok_or_else(|| oob(op))
 }
 
 /// `&mut a[i]` for a signed index.
 fn at_mut<'a, T>(a: &'a mut [T], i: isize, op: &'static str) -> Result<&'a mut T> {
-    usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))
 }
 
 fn signed(i: usize, op: &'static str) -> Result<isize> {
@@ -88,12 +95,21 @@ fn unsigned(i: isize, op: &'static str) -> Result<usize> {
 /// Transposes a rectangular net (`net[i][j]` -> `out[j][i]`).
 fn transpose(net: &[Vec<CPoint>]) -> Vec<Vec<CPoint>> {
     let cols = net.first().map_or(0, Vec::len);
-    (0..cols).map(|j| net.iter().map(|row| row.get(j).copied().unwrap_or_default()).collect()).collect()
+    (0..cols)
+        .map(|j| {
+            net.iter()
+                .map(|row| row.get(j).copied().unwrap_or_default())
+                .collect()
+        })
+        .collect()
 }
 
 /// `alf*A + oma*B` element by element (`N_Combine2CPts` per net entry).
 fn combine_rows(alf: f64, a: &[CPoint], oma: f64, b: &[CPoint]) -> Vec<CPoint> {
-    a.iter().zip(b).map(|(a, b)| CPoint::combine2(alf, *a, oma, *b)).collect()
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| CPoint::combine2(alf, *a, oma, *b))
+        .collect()
 }
 
 /// `A + B` element by element (`N_Sum2CPts` per net entry).
@@ -115,8 +131,12 @@ fn scale_rows(d: f64, a: &[CPoint]) -> Vec<CPoint> {
 /// Errors with [`NlibCode::Knot`] (`NL_KNT_ERR`) when either check fails, and with
 /// `InvalidInput` when `p > m` or `u` holds fewer than `m + 1` knots.
 pub fn validate(u: &[f64], m: usize, p: usize, v: [f64; 2]) -> Result<()> {
-    let knots = u.get(..=m).ok_or_else(|| invalid(OP_VALIDATE, "fewer than m + 1 knots"))?;
-    let mp = m.checked_sub(p).ok_or_else(|| invalid(OP_VALIDATE, "degree above the highest knot index"))?;
+    let knots = u
+        .get(..=m)
+        .ok_or_else(|| invalid(OP_VALIDATE, "fewer than m + 1 knots"))?;
+    let mp = m
+        .checked_sub(p)
+        .ok_or_else(|| invalid(OP_VALIDATE, "degree above the highest knot index"))?;
     let up = knots.get(p).copied().ok_or_else(|| oob(OP_VALIDATE))?;
     let ump = knots.get(mp).copied().ok_or_else(|| oob(OP_VALIDATE))?;
     if up > v[0] || v[0] >= v[1] || ump < v[1] {
@@ -158,7 +178,10 @@ fn clamp_dir<T: Clone>(
     comb: impl Fn(f64, &T, f64, &T) -> T,
 ) -> Result<Option<(Vec<T>, Vec<f64>)>> {
     const OP: &str = OP_CLAMP;
-    let m = up.len().checked_sub(1).ok_or_else(|| invalid(OP, "empty knot vector"))?;
+    let m = up
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| invalid(OP, "empty knot vector"))?;
     let m = signed(m, OP)?;
     check_short_degree(p, OP)?;
     let p = signed(p, OP)?;
@@ -214,7 +237,10 @@ fn clamp_dir<T: Clone>(
     let n = ie - is;
     let mq = span2 - span1 - mult2 + 2 * p + 1;
     if n < 0 {
-        return Err(SolidError::Degenerate { operation: OP, entity: None });
+        return Err(SolidError::Degenerate {
+            operation: OP,
+            entity: None,
+        });
     }
     let len_uq = unsigned(mq, OP)?.checked_add(1).ok_or_else(|| oob(OP))?;
 
@@ -300,13 +326,15 @@ pub fn clamp_surface(sur: &mut Surface, ub: [f64; 2], vb: [f64; 2]) -> Result<()
     let comb = |alf: f64, a: &Vec<CPoint>, oma: f64, b: &Vec<CPoint>| combine_rows(alf, a, oma, b);
 
     let rows = sur.cpts();
-    if let Some((qrows, uq)) = clamp_dir(sur.u_knots_mut(), &rows, p, ub, ClampRule::Surface, comb)? {
+    if let Some((qrows, uq)) = clamp_dir(sur.u_knots_mut(), &rows, p, ub, ClampRule::Surface, comb)?
+    {
         let v = sur.v_knots().to_vec();
         *sur = Surface::new(qrows, p, q, uq, v)?;
     }
 
     let cols = transpose(&sur.cpts());
-    if let Some((qcols, vq)) = clamp_dir(sur.v_knots_mut(), &cols, q, vb, ClampRule::Surface, comb)? {
+    if let Some((qcols, vq)) = clamp_dir(sur.v_knots_mut(), &cols, q, vb, ClampRule::Surface, comb)?
+    {
         let u = sur.u_knots().to_vec();
         *sur = Surface::new(transpose(&qcols), p, q, u, vq)?;
     }
@@ -428,7 +456,15 @@ pub fn correct_curve_knots(cur: &mut Curve) -> Result<()> {
     let p = cur.degree();
     let mut up = cur.knots().to_vec();
     let mut pw = cur.cpts().to_vec();
-    let (nn, mm) = correct_dir(&mut up, m, &mut pw, n, p, |a, b| CPoint::sum(*a, *b), |d, a| a.scale(d))?;
+    let (nn, mm) = correct_dir(
+        &mut up,
+        m,
+        &mut pw,
+        n,
+        p,
+        |a, b| CPoint::sum(*a, *b),
+        |d, a| a.scale(d),
+    )?;
     if nn < n {
         let mut out = Curve::with_indices(pw, nn, p, up, mm)?;
         out.compress();
@@ -446,10 +482,26 @@ pub fn correct_surface_knots(sur: &mut Surface) -> Result<()> {
     let mut up = sur.u_knots().to_vec();
     let mut vp = sur.v_knots().to_vec();
     let mut rows = sur.cpts();
-    let (nn, rr) = correct_dir(&mut up, idx.r, &mut rows, idx.n, idx.p, |a, b| sum_rows(a, b), |d, a| scale_rows(d, a))?;
+    let (nn, rr) = correct_dir(
+        &mut up,
+        idx.r,
+        &mut rows,
+        idx.n,
+        idx.p,
+        |a, b| sum_rows(a, b),
+        |d, a| scale_rows(d, a),
+    )?;
     rows.truncate(nn + 1);
     let mut cols = transpose(&rows);
-    let (mm, ss) = correct_dir(&mut vp, idx.s, &mut cols, idx.m, idx.q, |a, b| sum_rows(a, b), |d, a| scale_rows(d, a))?;
+    let (mm, ss) = correct_dir(
+        &mut vp,
+        idx.s,
+        &mut cols,
+        idx.m,
+        idx.q,
+        |a, b| sum_rows(a, b),
+        |d, a| scale_rows(d, a),
+    )?;
     if nn < idx.n || mm < idx.m {
         cols.truncate(mm + 1);
         up.truncate(rr + 1);
@@ -518,14 +570,23 @@ pub fn iges_126_curve(entity: &Entity126<'_>) -> Result<Curve> {
     let Entity126 { k, m, t, w, pts, v } = *entity;
     let pp = m;
     let nn = k;
-    let mm = nn.checked_add(pp).and_then(|x| x.checked_add(1)).ok_or_else(|| invalid(OP_126, "size overflow"))?;
+    let mm = nn
+        .checked_add(pp)
+        .and_then(|x| x.checked_add(1))
+        .ok_or_else(|| invalid(OP_126, "size overflow"))?;
 
     if !(1..=MAX_DEGREE).contains(&pp) {
         return Err(nlib(OP_126, NlibCode::Degree));
     }
-    let w = w.get(..=nn).ok_or_else(|| invalid(OP_126, "fewer than k + 1 weights"))?;
-    let pts = pts.get(..=nn).ok_or_else(|| invalid(OP_126, "fewer than k + 1 control points"))?;
-    let t = t.get(..=mm).ok_or_else(|| invalid(OP_126, "fewer than k + m + 2 knots"))?;
+    let w = w
+        .get(..=nn)
+        .ok_or_else(|| invalid(OP_126, "fewer than k + 1 weights"))?;
+    let pts = pts
+        .get(..=nn)
+        .ok_or_else(|| invalid(OP_126, "fewer than k + 1 control points"))?;
+    let t = t
+        .get(..=mm)
+        .ok_or_else(|| invalid(OP_126, "fewer than k + m + 2 knots"))?;
 
     let w0 = w.first().copied().unwrap_or(0.0);
     let mut rat = false;
@@ -573,19 +634,44 @@ pub fn iges_126_curve(entity: &Entity126<'_>) -> Result<Curve> {
 /// [`correct_surface_knots`]; with `InvalidInput` when an array is shorter than the
 /// indices and degrees say.
 pub fn iges_128_surface(entity: &Entity128<'_>) -> Result<Surface> {
-    let Entity128 { k1, k2, m1, m2, s, t, w, pts, u, v } = *entity;
+    let Entity128 {
+        k1,
+        k2,
+        m1,
+        m2,
+        s,
+        t,
+        w,
+        pts,
+        u,
+        v,
+    } = *entity;
     let (pp, qq, nn, mm) = (m1, m2, k1, k2);
-    let size = |a: usize, b: usize| a.checked_add(b).and_then(|x| x.checked_add(1)).ok_or_else(|| invalid(OP_128, "size overflow"));
+    let size = |a: usize, b: usize| {
+        a.checked_add(b)
+            .and_then(|x| x.checked_add(1))
+            .ok_or_else(|| invalid(OP_128, "size overflow"))
+    };
     let rr = size(nn, pp)?;
     let ss = size(mm, qq)?;
 
     if !(1..=MAX_DEGREE).contains(&pp) || !(1..=MAX_DEGREE).contains(&qq) {
         return Err(nlib(OP_128, NlibCode::Degree));
     }
-    let w = w.get(..=nn).filter(|rows| rows.iter().all(|r| r.len() > mm)).ok_or_else(|| invalid(OP_128, "weight net smaller than (k1, k2)"))?;
-    let pts = pts.get(..=nn).filter(|rows| rows.iter().all(|r| r.len() > mm)).ok_or_else(|| invalid(OP_128, "control net smaller than (k1, k2)"))?;
-    let s = s.get(..=rr).ok_or_else(|| invalid(OP_128, "fewer than k1 + m1 + 2 u knots"))?;
-    let t = t.get(..=ss).ok_or_else(|| invalid(OP_128, "fewer than k2 + m2 + 2 v knots"))?;
+    let w = w
+        .get(..=nn)
+        .filter(|rows| rows.iter().all(|r| r.len() > mm))
+        .ok_or_else(|| invalid(OP_128, "weight net smaller than (k1, k2)"))?;
+    let pts = pts
+        .get(..=nn)
+        .filter(|rows| rows.iter().all(|r| r.len() > mm))
+        .ok_or_else(|| invalid(OP_128, "control net smaller than (k1, k2)"))?;
+    let s = s
+        .get(..=rr)
+        .ok_or_else(|| invalid(OP_128, "fewer than k1 + m1 + 2 u knots"))?;
+    let t = t
+        .get(..=ss)
+        .ok_or_else(|| invalid(OP_128, "fewer than k2 + m2 + 2 v knots"))?;
 
     let w00 = w.first().and_then(|r| r.first()).copied().unwrap_or(0.0);
     let mut rat = false;
@@ -653,8 +739,14 @@ mod tests {
         assert_eq!(validate(&u, 6, 2, [0.0, 2.5]), knot);
         let bad = [0.0, 0.0, 1.0, 0.5, 2.0, 2.0];
         assert_eq!(validate(&bad, 5, 1, [0.0, 2.0]), knot);
-        assert!(matches!(validate(&u, 6, 7, [0.0, 1.0]), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(validate(&u, 9, 2, [0.0, 1.0]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            validate(&u, 6, 7, [0.0, 1.0]),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            validate(&u, 9, 2, [0.0, 1.0]),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -682,17 +774,31 @@ mod tests {
             Err(SolidError::Nlib { code, .. }) => Some(code),
             _ => None,
         };
-        assert_eq!(e(c126(2, 0, &t, &[1.0; 3], &pts, [0.0, 1.0])), Some(NlibCode::Degree));
-        assert_eq!(e(c126(2, 2, &t, &[1.0, 1e-4, 1.0], &pts, [0.0, 1.0])), Some(NlibCode::Weight));
-        assert_eq!(e(c126(2, 2, &t, &[1.0; 3], &pts, [1.0, 0.0])), Some(NlibCode::Knot));
-        assert!(matches!(c126(2, 2, &t[..5], &[1.0; 3], &pts, [0.0, 1.0]), Err(SolidError::InvalidInput { .. })));
+        assert_eq!(
+            e(c126(2, 0, &t, &[1.0; 3], &pts, [0.0, 1.0])),
+            Some(NlibCode::Degree)
+        );
+        assert_eq!(
+            e(c126(2, 2, &t, &[1.0, 1e-4, 1.0], &pts, [0.0, 1.0])),
+            Some(NlibCode::Weight)
+        );
+        assert_eq!(
+            e(c126(2, 2, &t, &[1.0; 3], &pts, [1.0, 0.0])),
+            Some(NlibCode::Knot)
+        );
+        assert!(matches!(
+            c126(2, 2, &t[..5], &[1.0; 3], &pts, [0.0, 1.0]),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn clamp_unclamped_curve() {
         // Uniform knots 0..=7, degree 2, 5 points: clamp to [2, 5].
         let u: Vec<f64> = (0..8).map(f64::from).collect();
-        let pw: Vec<CPoint> = (0..5).map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW)).collect();
+        let pw: Vec<CPoint> = (0..5)
+            .map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW))
+            .collect();
         let mut c = Curve::new(pw, 2, u).unwrap();
         clamp_curve(&mut c, [2.0, 5.0]).unwrap();
         assert_eq!(c.knots(), &[2.0, 2.0, 2.0, 3.0, 4.0, 5.0, 5.0, 5.0]);
@@ -715,7 +821,9 @@ mod tests {
     fn correct_reduces_multiplicities() {
         // Interior knot 1 of multiplicity 3 > p = 2, end multiplicity 4 > p + 1.
         let u = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
-        let pw: Vec<CPoint> = (0..7).map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW)).collect();
+        let pw: Vec<CPoint> = (0..7)
+            .map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW))
+            .collect();
         let mut c = Curve::new(pw, 2, u).unwrap();
         correct_curve_knots(&mut c).unwrap();
         assert_eq!(c.knots(), &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
@@ -728,7 +836,10 @@ mod tests {
         let u = vec![0.0; 6];
         let pw = vec![CPoint::default(); 3];
         let mut c = Curve::new(pw, 2, u).unwrap();
-        assert!(matches!(correct_curve_knots(&mut c), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            correct_curve_knots(&mut c),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -745,8 +856,26 @@ mod tests {
         let s: Vec<f64> = (0..6).map(f64::from).collect(); // 3 x deg 2, unclamped
         let t = [0.0, 0.0, 1.0, 1.0]; // 2 x deg 1, clamped
         let w = vec![vec![1.0; 2]; 3];
-        let pts: Vec<Vec<Vec3>> = (0..3).map(|i| (0..2).map(|j| Vec3::new(f64::from(i), f64::from(j), 0.0)).collect()).collect();
-        let sur = iges_128_surface(&Entity128 { k1: 2, k2: 1, m1: 2, m2: 1, s: &s, t: &t, w: &w, pts: &pts, u: [2.0, 3.0], v: [0.0, 1.0] }).unwrap();
+        let pts: Vec<Vec<Vec3>> = (0..3)
+            .map(|i| {
+                (0..2)
+                    .map(|j| Vec3::new(f64::from(i), f64::from(j), 0.0))
+                    .collect()
+            })
+            .collect();
+        let sur = iges_128_surface(&Entity128 {
+            k1: 2,
+            k2: 1,
+            m1: 2,
+            m2: 1,
+            s: &s,
+            t: &t,
+            w: &w,
+            pts: &pts,
+            u: [2.0, 3.0],
+            v: [0.0, 1.0],
+        })
+        .unwrap();
         assert_eq!(sur.u_knots(), &[2.0, 2.0, 2.0, 3.0, 3.0, 3.0]);
         assert_eq!(sur.v_knots(), &t);
         assert_eq!(sur.indices().n, 2);
@@ -788,14 +917,19 @@ mod tests {
         // As upstream: already clamped, nothing written, the NaN kept.
         let nan = clamp(vec![0.0, 0.0, 0.0, f64::NAN, 1.0, 1.0, 1.0], [0.0, 1.0]).unwrap();
         assert!(nan[3].is_nan());
-        assert_eq!(clamp(good(), [0.25, 0.75]).unwrap(), [0.25, 0.25, 0.25, 0.5, 0.75, 0.75, 0.75]);
+        assert_eq!(
+            clamp(good(), [0.25, 0.75]).unwrap(),
+            [0.25, 0.25, 0.25, 0.5, 0.75, 0.75, 0.75]
+        );
     }
 
     /// Fuzz regression: a huge degree overflowed the clamp / knot-correction index
     /// arithmetic (and sized a huge allocation).
     #[test]
     fn huge_degree_is_an_error() {
-        let pw: Vec<CPoint> = (0..4).map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW)).collect();
+        let pw: Vec<CPoint> = (0..4)
+            .map(|i| CPoint::new(f64::from(i), 0.0, 0.0, NOW))
+            .collect();
         let u = vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
         for p in [1usize << 31, i64::MAX as usize, usize::MAX] {
             let mut c = Curve::new(pw.clone(), p, u.clone()).unwrap();

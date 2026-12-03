@@ -55,17 +55,31 @@ fn the_three_faces_have_their_closed_form_limits() {
             ctrl.push([L * cube[i], L * cube[i] * f64::from(j), L * line[i], 1.0]);
         }
     }
-    let face2 = EvalSurface::nurbs([3, 1], [vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]], [4, 2], ctrl);
+    let face2 = EvalSurface::nurbs(
+        [3, 1],
+        [
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        ],
+        [4, 2],
+        ctrl,
+    );
     for v in [0.0, 0.3, 0.77, 1.0] {
         let th = angle(v);
         let cases = [
             (&face1, Vec3::new(-th.cos(), -th.sin(), 0.0)),
             (&face2, Vec3::new(-1.0, 0.0, 0.0)),
             (&cone([0.0; 3]), Vec3::new(-th.cos(), -th.sin(), 1.0) * MID),
-            (&cone([1000.0, -500.0, 200.0]), Vec3::new(-th.cos(), -th.sin(), 1.0) * MID),
+            (
+                &cone([1000.0, -500.0, 200.0]),
+                Vec3::new(-th.cos(), -th.sin(), 1.0) * MID,
+            ),
         ];
         for (k, (s, want)) in cases.iter().enumerate() {
-            assert!(matches!(s.eval(0.0, v), Err(EvalError::Degenerate(_))), "case {k} at v = {v}: no normal of its own");
+            assert!(
+                matches!(s.eval(0.0, v), Err(EvalError::Degenerate(_))),
+                "case {k} at v = {v}: no normal of its own"
+            );
             for dir in [[1.0, 0.0], [1.0, 0.3], [0.5, -0.2]] {
                 let n = s.normal_along(0.0, v, dir, 0.0).unwrap();
                 assert!(close(n, *want), "case {k} v {v} {dir:?}: {n:?} vs {want:?}");
@@ -87,13 +101,25 @@ fn off_a_pole_it_is_the_normal() {
 /// `Degenerate`, which is what a mesher's fallback keys on; so is a direction that is none.
 #[test]
 fn a_pole_of_order_above_three_is_refused() {
-    let s = turned(&[[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [L, L]], [7.0, 0.0, -3.0]);
+    let s = turned(
+        &[[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [L, L]],
+        [7.0, 0.0, -3.0],
+    );
     for v in [0.0, 0.4] {
-        assert!(matches!(s.normal_along(0.0, v, [1.0, 0.0], 0.0), Err(EvalError::Degenerate(_))));
+        assert!(matches!(
+            s.normal_along(0.0, v, [1.0, 0.0], 0.0),
+            Err(EvalError::Degenerate(_))
+        ));
     }
     let face = turned(&[[0.0, 0.0], [0.0, 0.0], [L, L]], [0.0; 3]);
-    assert!(matches!(face.normal_along(0.0, 0.4, [0.0, 0.0], 0.0), Err(EvalError::Degenerate(_))));
-    assert!(matches!(face.normal_along(0.0, 0.4, [f64::NAN, 1.0], 0.0), Err(EvalError::Degenerate(_))));
+    assert!(matches!(
+        face.normal_along(0.0, 0.4, [0.0, 0.0], 0.0),
+        Err(EvalError::Degenerate(_))
+    ));
+    assert!(matches!(
+        face.normal_along(0.0, 0.4, [f64::NAN, 1.0], 0.0),
+        Err(EvalError::Degenerate(_))
+    ));
 }
 
 /// The same surfaces with their knots scaled by 1e-3 and 1e3 (both parameters on [0, c]): the
@@ -103,7 +129,10 @@ fn a_pole_of_order_above_three_is_refused() {
 /// vanishing.
 #[test]
 fn the_limit_and_its_order_survive_a_scaled_parametrisation() {
-    let profiles: [(&[[f64; 2]], usize); 2] = [(&[[0.0, 0.0], [0.0, 0.5 * L], [L, L]], 2), (&[[0.0, 0.0], [0.0, 0.0], [L, L]], 3)];
+    let profiles: [(&[[f64; 2]], usize); 2] = [
+        (&[[0.0, 0.0], [0.0, 0.5 * L], [L, L]], 2),
+        (&[[0.0, 0.0], [0.0, 0.0], [L, L]], 3),
+    ];
     for (profile, order) in profiles {
         let one = turned_on(profile, [10.0, -20.0, 30.0], 1.0);
         for v in [0.0, 0.3, 1.0] {
@@ -128,7 +157,9 @@ fn the_limit_and_its_order_survive_a_scaled_parametrisation() {
 #[test]
 fn a_pole_within_a_reach_gets_its_directional_limit() {
     let s = turned(&[[0.0, 0.0], [0.0, 0.0], [L, L]], [1.0, 2.0, 3.0]);
-    let EvalSurface::Nurbs(n) = &s else { unreachable!() };
+    let EvalSurface::Nurbs(n) = &s else {
+        unreachable!()
+    };
     let mut ctrl = n.ctrl().to_vec();
     for (k, h) in ctrl.iter_mut().enumerate() {
         // Control point (i, j) = ctrl[3 j + i]: rows i = 0 and 1 are the apex.
@@ -145,7 +176,10 @@ fn a_pole_within_a_reach_gets_its_directional_limit() {
         assert_eq!(k, 3);
         assert!(got.dist(want) <= 1e-8, "v {v}: {got:?} vs {want:?}");
         assert!(
-            spread.normal_along(0.0, v, [1.0, 0.0], 0.0).is_ok_and(|n| n.dist(want) > 1e-8) || spread.normal_along(0.0, v, [1.0, 0.0], 0.0).is_err()
+            spread
+                .normal_along(0.0, v, [1.0, 0.0], 0.0)
+                .is_ok_and(|n| n.dist(want) > 1e-8)
+                || spread.normal_along(0.0, v, [1.0, 0.0], 0.0).is_err()
         );
     }
 }
@@ -174,13 +208,19 @@ fn the_certified_bound_covers_a_weight_near_zero_the_model_did_not() {
     let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     let s = EvalSurface::nurbs([2, 2], [knots.clone(), knots], [3, 3], ctrl.clone());
     let q = [0.0, 0.5 + 1e-4];
-    assert_eq!(crate::eval::collapse::collapse(&s, q, 0.0).unwrap(), crate::eval::collapse::Collapse::V);
+    assert_eq!(
+        crate::eval::collapse::collapse(&s, q, 0.0).unwrap(),
+        crate::eval::collapse::Collapse::V
+    );
     let (cert, errors) = crate::eval::collapse::certified_partials(&s, q).unwrap();
     let kernel = s.partials(q[0], q[1]).unwrap();
     // The old model: the net's largest distance from the pole times its weights' spread, and
     // 2p / Δ = 4 per order on these single-span knots.
     let at = kernel[0][0];
-    let size = ctrl.iter().map(|h| (Vec3::new(h[0], h[1], h[2]) * (1.0 / h[3]) - at).len()).fold(0.0, f64::max);
+    let size = ctrl
+        .iter()
+        .map(|h| (Vec3::new(h[0], h[1], h[2]) * (1.0 / h[3]) - at).len())
+        .fold(0.0, f64::max);
     let model = |i: i32, j: i32| crate::nurbs::math::gamma(1024) * size * 4f64.powi(i + j);
     let mut beyond = 0;
     for i in 0..=MAX_PARTIAL_ORDER {
@@ -189,9 +229,16 @@ fn the_certified_bound_covers_a_weight_near_zero_the_model_did_not() {
             let m = model(i as i32, j as i32);
             if gap > 2.0 * m {
                 beyond += 1;
-                assert!(errors[i][j] > m, "({i}, {j}): certified {} vs model {m}", errors[i][j]);
+                assert!(
+                    errors[i][j] > m,
+                    "({i}, {j}): certified {} vs model {m}",
+                    errors[i][j]
+                );
             }
         }
     }
-    assert!(beyond > 0, "the evaluations should differ past the model's allowance");
+    assert!(
+        beyond > 0,
+        "the evaluations should differ past the model's allowance"
+    );
 }

@@ -75,7 +75,7 @@
 //!   sphere); that is [`SphereStepInversion::on_surface`] `false`, not an error, so the
 //!   outputs stay available to the callers that ignore the status.
 //!   With [`UpstreamFixes::analytic_inversion_answers_apart`](crate::kernel::UpstreamFixes::analytic_inversion_answers_apart)
-//!   (WR-662, the upstream fork's tangency-labs/smlib dfc7cb6) the intersections pass
+//!   (WR-662, the SolidCraft fork's tangency-labs/smlib dfc7cb6) the intersections pass
 //!   on an inversion that did not answer ([`SphereStepInversion::answered`]), and
 //!   `Surface::step_inversion` returns a point off the sphere as
 //!   `SM_ERR_NOT_WITHIN_TOLERANCE`.
@@ -107,7 +107,7 @@
 //!   still a touch for a B-rep at that tolerance: `FaceIntersect` makes it one
 //!   (`topology::face::p3`). No input-driven recursion.
 //! - **Opt-in fix** ([`UpstreamFixes::found_torus_sphere_keep_tested_nurb`](crate::kernel::UpstreamFixes::found_torus_sphere_keep_tested_nurb),
-//!   WR-493, the upstream fork's tangency-labs/smlib@7ea6a96): `IsNurbSurfaceSphere`
+//!   WR-493, the SolidCraft fork's tangency-labs/smlib@7ea6a96): `IsNurbSurfaceSphere`
 //!   tests the half meridian within `180 + 360 * SM_EFF_ZERO` degrees and the sphere it
 //!   finds keeps the tested NURB (`SetFromGwNurb`). Off by default (upstream).
 //! - **Parent calls.** `Transform` finishes in `SmSurfOfRevolution::Transform` (status
@@ -123,9 +123,12 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{
-    line_closest_point, line_coplanar_circle_intersect, point_project_to_plane, shell_sort_double_array, triangle_decomposition,
+    line_closest_point, line_coplanar_circle_intersect, point_project_to_plane,
+    shell_sort_double_array, triangle_decomposition,
 };
-use crate::geom::geom_utility::p2::{sphere_circle_sphere_circle_intersect, ContinuityType, CurveIntersection};
+use crate::geom::geom_utility::p2::{
+    sphere_circle_sphere_circle_intersect, ContinuityType, CurveIntersection,
+};
 use crate::geom::tol::{are_same, are_same_to_tol, is_zero};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{asin, sqrt, Point3, Vec3};
@@ -133,15 +136,22 @@ use crate::kernel::Kernel;
 use crate::math::{max2, min2, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_surface::p2::EditNotify;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest, IsoCurveOptions, LocationType, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BoundingBoxRequest, IsoCurveOptions, LocationType, SurfParamType,
+};
 use crate::nurbs::nurbs_crv::to_euclid;
 use crate::nurbs::nurbs_srf::copy_nurb_surface;
 use crate::surface::cone::Cone;
 use crate::surface::plane::p2::PlaneOwner;
 use crate::surface::plane::Plane;
-use crate::surface::surf_of_revolution::{test_for_iso_circles, RevolutionIsoCurve, Revolved, SurfOfRevolution};
+use crate::surface::surf_of_revolution::{
+    test_for_iso_circles, RevolutionIsoCurve, Revolved, SurfOfRevolution,
+};
 use crate::surface::surface::p1::convert_domain_from_nurbs_to_step_with;
-use crate::surface::surface::p2::{scale_step_angular_derivatives, Surface, SurfaceIntersection, SurfaceKind, TsectCurveType, SPHERE_TYPE};
+use crate::surface::surface::p2::{
+    scale_step_angular_derivatives, Surface, SurfaceIntersection, SurfaceKind, TsectCurveType,
+    SPHERE_TYPE,
+};
 use crate::topology::database_io::{DatabaseReader, FileType, InputStream};
 
 const OP_NEW: &str = "surface::sphere::Sphere::new";
@@ -193,7 +203,7 @@ pub struct SphereStepInversion {
     /// surface (`SM_ERR` for a point farther, or at the sphere's centre, where the
     /// outputs are `(0, 0)` and exterior).
     pub on_surface: bool,
-    /// The inversion answered (`SmSurface::STEPInversionAnswered` of the upstream fork
+    /// The inversion answered (`SmSurface::STEPInversionAnswered` of the SolidCraft
     /// fork's status, tangency-labs/smlib dfc7cb6): `false` only for the centre of a
     /// sphere no larger than the tolerance, which is on it but has no parameters
     /// (`SM_ERR`); a point off the sphere is an answer
@@ -247,7 +257,11 @@ impl Sphere {
     /// revolution and an undefined radius.
     #[must_use]
     pub fn empty() -> Self {
-        Self { base: SurfOfRevolution::empty(), radius: UNDEF_DOUBLE, inside_out: false }
+        Self {
+            base: SurfOfRevolution::empty(),
+            radius: UNDEF_DOUBLE,
+            inside_out: false,
+        }
     }
 
     /// The sphere centred at `origin` with longitude start `x_axis` and 90 degree
@@ -263,7 +277,15 @@ impl Sphere {
     /// Those of the circle (a radius not above `SM_EFF_ZERO`, where upstream
     /// dereferences the null circle) and of [`SurfOfRevolution::new`] for a given
     /// generator.
-    pub fn new(k: &Kernel, origin: Point3, x_axis: Vec3, y_axis: Vec3, anal_uv_domain: Extent2d, radius: f64, opts: SphereOptions) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        origin: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        anal_uv_domain: Extent2d,
+        radius: f64,
+        opts: SphereOptions,
+    ) -> Result<Self> {
         let base = if let Some(gen) = opts.circle_nurb {
             SurfOfRevolution::new(k, gen, origin, x_axis, y_axis, anal_uv_domain, opts.swap_uv)?
         } else {
@@ -273,7 +295,9 @@ impl Sphere {
             base.position = Axis2Placement::new(origin, x_axis, y_axis);
             base.anal_uv_domain = anal_uv_domain;
             base.swap_uv = opts.swap_uv;
-            base.base.set_b_spline_surface_form(crate::nurbs::b_spline_surface::BSplineSurfaceForm::SurfOfRevolution);
+            base.base.set_b_spline_surface_form(
+                crate::nurbs::b_spline_surface::BSplineSurfaceForm::SurfOfRevolution,
+            );
 
             // build and store generator curve when needed
             let v_ivl = anal_uv_domain.v_interval();
@@ -284,13 +308,23 @@ impl Sphere {
                 Some(&v_ivl),
                 Some(opts.inside_out),
             )
-            .map_err(|e| if e.is_unported_or_cancelled() { e } else { SolidError::null_pointer(OP_NEW) })?;
+            .map_err(|e| {
+                if e.is_unported_or_cancelled() {
+                    e
+                } else {
+                    SolidError::null_pointer(OP_NEW)
+                }
+            })?;
             base.gen_curve = Some(Curve::from(circle));
             base
         };
 
         // (m_bMakeNurbGenCurve = FALSE: the base's default)
-        Ok(Self { base, radius, inside_out: opts.inside_out })
+        Ok(Self {
+            base,
+            radius,
+            inside_out: opts.inside_out,
+        })
     }
 
     /// The sphere of `origin` (centre, longitude start and 90 degree directions) and
@@ -320,7 +354,11 @@ impl Sphere {
             origin.y_axis(),
             anal_uv_domain,
             abs_radius,
-            SphereOptions { swap_uv: false, inside_out, circle_nurb: None },
+            SphereOptions {
+                swap_uv: false,
+                inside_out,
+                circle_nurb: None,
+            },
         )?;
 
         // Build NURB; fail cleanly rather than leak a null-NURB object.
@@ -343,7 +381,10 @@ impl Sphere {
     /// Those of [`SurfOfRevolution::make_nurb`].
     pub fn make_nurb(&mut self, k: &Kernel) -> Result<()> {
         let shape = self.shape();
-        self.base.make_nurb_with_sweep_params_using(k, None, &|s, k, p, t| Ok(iso_curve(s, shape, k, p, t, None, false)?.curve))
+        self.base
+            .make_nurb_with_sweep_params_using(k, None, &|s, k, p, t| {
+                Ok(iso_curve(s, shape, k, p, t, None, false)?.curve)
+            })
     }
 
     /// Maps the NURB domain onto `trim_domain` without changing the shape
@@ -359,7 +400,10 @@ impl Sphere {
             ignore_status(self.make_nurb(k))?;
         }
         let shape = self.shape();
-        self.base.reparameterize_using(k, trim_domain, &|s, k, p, t| Ok(iso_curve(s, shape, k, p, t, None, false)?.curve))
+        self.base
+            .reparameterize_using(k, trim_domain, &|s, k, p, t| {
+                Ok(iso_curve(s, shape, k, p, t, None, false)?.curve)
+            })
     }
 
     /// Sets the STEP domain and rebuilds the NURB and the polar converter
@@ -369,9 +413,16 @@ impl Sphere {
     /// # Errors
     ///
     /// Those of [`SurfOfRevolution::adjust_step_uv_domain`].
-    pub fn adjust_step_uv_domain(&mut self, k: &Kernel, new_step_uv_domain: &Extent2d) -> Result<()> {
+    pub fn adjust_step_uv_domain(
+        &mut self,
+        k: &Kernel,
+        new_step_uv_domain: &Extent2d,
+    ) -> Result<()> {
         let shape = self.shape();
-        self.base.adjust_step_uv_domain_using(k, new_step_uv_domain, &|s, k, p, t| Ok(iso_curve(s, shape, k, p, t, None, false)?.curve))
+        self.base
+            .adjust_step_uv_domain_using(k, new_step_uv_domain, &|s, k, p, t| {
+                Ok(iso_curve(s, shape, k, p, t, None, false)?.curve)
+            })
     }
 
     /// Trims to the NURB domain `new_nurb_uv_domain` (`SmSurfOfRevolution::TrimWithDomain`
@@ -385,19 +436,27 @@ impl Sphere {
     /// reads the corner it may not have written).
     pub fn trim_with_domain(&mut self, k: &Kernel, new_nurb_uv_domain: &Extent2d) -> Result<()> {
         let shape = self.shape();
-        self.base.trim_with_domain_using(k, new_nurb_uv_domain, &|s, k, uv| convert_uv_from_nurbs_to_step(s, k, uv), &|s, k, p, t| {
-            Ok(iso_curve(s, shape, k, p, t, None, false)?.curve)
-        })
+        self.base.trim_with_domain_using(
+            k,
+            new_nurb_uv_domain,
+            &|s, k, uv| convert_uv_from_nurbs_to_step(s, k, uv),
+            &|s, k, p, t| Ok(iso_curve(s, shape, k, p, t, None, false)?.curve),
+        )
     }
 
     /// `RebuildPolarConverter` with the sphere's iso circles.
     pub(crate) fn rebuild_polar_converter(&mut self, k: &Kernel) -> Result<()> {
         let shape = self.shape();
-        self.base.rebuild_polar_converter(k, &|s, k, p, t| Ok(iso_curve(s, shape, k, p, t, None, false)?.curve))
+        self.base.rebuild_polar_converter(k, &|s, k, p, t| {
+            Ok(iso_curve(s, shape, k, p, t, None, false)?.curve)
+        })
     }
 
     const fn shape(&self) -> Shape {
-        Shape { radius: self.radius, inside_out: self.inside_out }
+        Shape {
+            radius: self.radius,
+            inside_out: self.inside_out,
+        }
     }
 
     /// A copy (`Copy`: the copy constructor, see `Clone`).
@@ -499,7 +558,8 @@ impl Sphere {
     /// below `tol`, where [`Self::create_offset_surface`] gives no surface.
     #[must_use]
     pub fn offset_collapses(&self, signed_offset_distance: f64, tol: f64) -> bool {
-        let sign = if self.base.swap_uv { -1.0 } else { 1.0 } * if self.inside_out { -1.0 } else { 1.0 };
+        let sign =
+            if self.base.swap_uv { -1.0 } else { 1.0 } * if self.inside_out { -1.0 } else { 1.0 };
         self.radius + sign * signed_offset_distance < tol
     }
 
@@ -513,10 +573,17 @@ impl Sphere {
     ///
     /// `SM_ERR_NULL_POINTER` without NURB; `InvalidInput` for a generator that is not
     /// a circle (upstream casts it); those of the control points.
-    pub fn create_offset_surface(&self, k: &Kernel, signed_offset_distance: f64, approx_tol_3d: f64) -> Result<Option<Self>> {
+    pub fn create_offset_surface(
+        &self,
+        k: &Kernel,
+        signed_offset_distance: f64,
+        approx_tol_3d: f64,
+    ) -> Result<Option<Self>> {
         // When UVs are swapped - reverse orientation of offset
         // When InsideOut       - reverse orientation of offset
-        let offset_sign = 1.0 * (if self.base.swap_uv { -1.0 } else { 1.0 }) * (if self.inside_out { -1.0 } else { 1.0 });
+        let offset_sign = 1.0
+            * (if self.base.swap_uv { -1.0 } else { 1.0 })
+            * (if self.inside_out { -1.0 } else { 1.0 });
 
         // get new radius
         let old_radius = self.radius;
@@ -551,7 +618,12 @@ impl Sphere {
         if off.base.base.nurb.is_none() {
             ignore_status(off.make_nurb(k))?;
         }
-        let off_nurb = off.base.base.nurb.as_mut().ok_or(SolidError::null_pointer(OP_OFFSET))?;
+        let off_nurb = off
+            .base
+            .base
+            .nurb
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_OFFSET))?;
         let ix = off_nurb.indices();
 
         // for every m_pNurb Control Point
@@ -562,7 +634,11 @@ impl Sphere {
                 let euclid = to_euclid(*cp);
 
                 // move the ControlPoint
-                let vec = Vec3::new(euclid.x - origin.x, euclid.y - origin.y, euclid.z - origin.z);
+                let vec = Vec3::new(
+                    euclid.x - origin.x,
+                    euclid.y - origin.y,
+                    euclid.z - origin.z,
+                );
                 let scale = old_radius / new_radius;
                 cp.x = (origin.x + vec.x / scale) * cp.w;
                 cp.y = (origin.y + vec.y / scale) * cp.w;
@@ -584,8 +660,14 @@ impl Sphere {
     /// generator that is not a circle; those of the conversions.
     pub fn convert_uv_from_step_to_nurbs(&self, k: &Kernel, step_uv: Point2) -> Result<Point2> {
         // convert sweep coordinate
-        let polar_curve = self.base.polar_curve().ok_or(SolidError::invalid_input(OP_CONVERT, "polar converter has no curve"))?;
-        let (mut nurbs_x, _exact) = self.base.polar.convert_to_nurbs_parameter(k, polar_curve, step_uv.x, 0.0)?;
+        let polar_curve = self.base.polar_curve().ok_or(SolidError::invalid_input(
+            OP_CONVERT,
+            "polar converter has no curve",
+        ))?;
+        let (mut nurbs_x, _exact) =
+            self.base
+                .polar
+                .convert_to_nurbs_parameter(k, polar_curve, step_uv.x, 0.0)?;
 
         // (Sphere GenCurves are centred on 0: the PolarParam is the StepParam)
         let polar_param = step_uv.y;
@@ -627,7 +709,11 @@ impl Sphere {
     /// and then indexes as if they were equal).
     pub fn evaluate_step(&self, uv: Point2, hu: usize, hv: usize) -> Result<Vec<Vec3>> {
         // (an order above the limit is refused before the array is read)
-        let n = if hu <= 5 && hv <= 5 { (hu + 1) * (hv + 1) } else { 0 };
+        let n = if hu <= 5 && hv <= 5 {
+            (hu + 1) * (hv + 1)
+        } else {
+            0
+        };
         let mut d = vec![Vec3::ZERO; n];
         self.evaluate_step_into(uv, hu, hv, &mut d)?;
         Ok(d)
@@ -640,13 +726,22 @@ impl Sphere {
     /// # Errors
     ///
     /// As [`Self::evaluate_step`]; `InvalidInput` when `d` is too short.
-    pub(crate) fn evaluate_step_into(&self, uv: Point2, hu: usize, hv: usize, d: &mut [Vec3]) -> Result<()> {
+    pub(crate) fn evaluate_step_into(
+        &self,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        d: &mut [Vec3],
+    ) -> Result<()> {
         // check input
         if hu > 3 || hv > 3 {
             return Err(SolidError::sm_err(OP_EVAL_STEP));
         }
         if hu != hv {
-            return Err(SolidError::invalid_input(OP_EVAL_STEP, "derivative orders must be equal"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL_STEP,
+                "derivative orders must be equal",
+            ));
         }
 
         // locals
@@ -659,7 +754,9 @@ impl Sphere {
         let min_highest = hu.min(hv);
 
         // per SMLib practice clamp out of bounds UV points
-        if !self.base.is_out_of_bounds_enabled() && !self.base.anal_uv_domain.contains_point(uv, 0.0) {
+        if !self.base.is_out_of_bounds_enabled()
+            && !self.base.anal_uv_domain.contains_point(uv, 0.0)
+        {
             uv = self.base.anal_uv_domain.clamp_point(uv);
         }
 
@@ -670,7 +767,9 @@ impl Sphere {
         let sin_v = (uv.y * PI / 180.0).sin();
 
         let n = (hu + 1) * (hv + 1);
-        let d = d.get_mut(..n).ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
+        let d = d
+            .get_mut(..n)
+            .ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
         let mut set = |i: usize, v: Vec3| {
             if let Some(slot) = d.get_mut(i) {
                 *slot = v;
@@ -678,14 +777,20 @@ impl Sphere {
         };
 
         // evaluate position
-        set(0, r_o + d_r * (cos_v * (cos_u * r_x + sin_u * r_y) + sin_v * s_z));
+        set(
+            0,
+            r_o + d_r * (cos_v * (cos_u * r_x + sin_u * r_y) + sin_v * s_z),
+        );
 
         // 1st U and V derivatives
         if hu >= 1 {
             set(hv + 1, d_r * cos_v * (-sin_u * r_x + cos_u * r_y));
         }
         if hv >= 1 {
-            set(1, d_r * (-sin_v * (cos_u * r_x + sin_u * r_y) + cos_v * s_z));
+            set(
+                1,
+                d_r * (-sin_v * (cos_u * r_x + sin_u * r_y) + cos_v * s_z),
+            );
         }
 
         // cross derivative dUV
@@ -703,7 +808,10 @@ impl Sphere {
             set(2 * hv + 2, d_r * cos_v * (-cos_u * r_x - sin_u * r_y));
         }
         if hv >= 2 {
-            set(2, d_r * (-cos_v * (cos_u * r_x + sin_u * r_y) - sin_v * s_z));
+            set(
+                2,
+                d_r * (-cos_v * (cos_u * r_x + sin_u * r_y) - sin_v * s_z),
+            );
         }
 
         // cross derivative dUUV
@@ -731,7 +839,10 @@ impl Sphere {
     ///
     /// Those of [`Self::evaluate_step`].
     pub fn evaluate_step_point(&self, uv: Point2) -> Result<Point3> {
-        self.evaluate_step(uv, 0, 0)?.first().copied().ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
+        self.evaluate_step(uv, 0, 0)?
+            .first()
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
     }
 
     /// The unit surface normal at the NURB parameters `uv` (`EvaluateNormal`): away
@@ -775,7 +886,15 @@ impl Sphere {
         domain: Option<&Extent2d>,
         want_uv_iso_curve: bool,
     ) -> Result<RevolutionIsoCurve> {
-        iso_curve(&self.base, self.shape(), k, surf_param, iso_parameter, domain, want_uv_iso_curve)
+        iso_curve(
+            &self.base,
+            self.shape(),
+            k,
+            surf_param,
+            iso_parameter,
+            domain,
+            want_uv_iso_curve,
+        )
     }
 
     // ---- intersections --------------------------------------------------------------
@@ -784,8 +903,16 @@ impl Sphere {
     /// inherited `SmBSplineSurface` override with its default zone-tolerance
     /// expansion). The NURB has no owner, so the expansion finds no face.
     fn normal_box(&self, k: &Kernel, uv_domain: &Extent2d) -> Result<Extent3d> {
-        let req = BoundingBoxRequest { normal: true, expand_by_zone_tol: true, ..BoundingBoxRequest::default() };
-        self.base.base.calculate_bounding_box(k, uv_domain, &req)?.normal.ok_or(SolidError::null_pointer(OP_PLANE))
+        let req = BoundingBoxRequest {
+            normal: true,
+            expand_by_zone_tol: true,
+            ..BoundingBoxRequest::default()
+        };
+        self.base
+            .base
+            .calculate_bounding_box(k, uv_domain, &req)?
+            .normal
+            .ok_or(SolidError::null_pointer(OP_PLANE))
     }
 
     /// The intersection curves of this sphere over `uv_domain` with `other` over
@@ -810,7 +937,15 @@ impl Sphere {
         ang_tol_rad: Option<f64>,
     ) -> Result<SurfaceIntersection> {
         // (the sphere as the `this` of the general intersection: an unowned copy)
-        Surface::from(self.clone()).global_surface_intersect(k, uv_domain, other, other_uv_domain, use_surface_edges, approx_tol_3d, ang_tol_rad)
+        Surface::from(self.clone()).global_surface_intersect(
+            k,
+            uv_domain,
+            other,
+            other_uv_domain,
+            use_surface_edges,
+            approx_tol_3d,
+            ang_tol_rad,
+        )
     }
 
     /// [`Self::global_surface_intersect`] with the general intersection
@@ -873,21 +1008,43 @@ impl Sphere {
         *out = SurfaceIntersection::default();
         match other.kind_with_nurb(k)? {
             SurfaceKind::Plane(p) => {
-                let (more, found) = self.intersect_with_plane(k, uv_domain, p, other_uv_domain, approx_tol_3d)?;
+                let (more, found) =
+                    self.intersect_with_plane(k, uv_domain, p, other_uv_domain, approx_tol_3d)?;
                 need_nurb_intersection = more;
                 *out = found;
             }
             // (an SmCylinder is not SmCone_TYPE: the default branch)
             SurfaceKind::Cone(c) if c.type_code() == crate::surface::surface::p2::CONE_TYPE => {
-                need_nurb_intersection = self.intersect_with_cone_into(k, uv_domain, c, other_uv_domain, approx_tol_3d, out)?;
+                need_nurb_intersection = self.intersect_with_cone_into(
+                    k,
+                    uv_domain,
+                    c,
+                    other_uv_domain,
+                    approx_tol_3d,
+                    out,
+                )?;
             }
             SurfaceKind::Sphere(o) => {
-                need_nurb_intersection = self.intersect_with_sphere_into(k, uv_domain, o, other_uv_domain, approx_tol_3d, out)?;
+                need_nurb_intersection = self.intersect_with_sphere_into(
+                    k,
+                    uv_domain,
+                    o,
+                    other_uv_domain,
+                    approx_tol_3d,
+                    out,
+                )?;
             }
             SurfaceKind::SurfOfRevolution(o) => {
                 // the surface of revolution's first surface is the other one (its UV
                 // curves are swapped, also in a partial output)
-                let more = o.intersect_with_sphere_into(k, other_uv_domain, self, uv_domain, approx_tol_3d, out);
+                let more = o.intersect_with_sphere_into(
+                    k,
+                    other_uv_domain,
+                    self,
+                    uv_domain,
+                    approx_tol_3d,
+                    out,
+                );
                 core::mem::swap(&mut out.surface1_uv_curves, &mut out.surface2_uv_curves);
                 need_nurb_intersection = more?;
             }
@@ -918,7 +1075,11 @@ impl Sphere {
             let degenerate = ignored(curve.is_degenerate(k, EFF_ZERO, None))?.unwrap_or(false);
             out.surface1_uv_curves.push(None);
             out.surface2_uv_curves.push(None);
-            out.curve_types.push(if degenerate { TsectCurveType::Touching } else { TsectCurveType::Crossing });
+            out.curve_types.push(if degenerate {
+                TsectCurveType::Touching
+            } else {
+                TsectCurveType::Crossing
+            });
             out.deviations.push(0.0);
         }
         Ok(())
@@ -944,7 +1105,14 @@ impl Sphere {
         other_uv_domain: &Extent2d,
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
-        self.intersect_with_plane_owned(k, uv_domain, plane, PlaneOwner::NoFace, other_uv_domain, approx_tol_3d)
+        self.intersect_with_plane_owned(
+            k,
+            uv_domain,
+            plane,
+            PlaneOwner::NoFace,
+            other_uv_domain,
+            approx_tol_3d,
+        )
     }
 
     /// [`Sphere::intersect_with_plane`] with the plane's owner: its box is expanded by
@@ -1033,13 +1201,16 @@ impl Sphere {
 
         // build circle arcs trimmed to Sphere boundary
         let circle_ivl = Extent1d::from_min_max(0.0, 360.0);
-        let sphere_curves = self.create_trimmed_circle_segments(k, projected, x_axis, y_axis, &circle_ivl, tol)?;
+        let sphere_curves =
+            self.create_trimmed_circle_segments(k, projected, x_axis, y_axis, &circle_ivl, tol)?;
 
         // trim intersection curves to plane
         for curve in sphere_curves {
             if plane.is_bounded() {
                 // trim curves to plane domain (status ignored)
-                let trimmed = ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, &curve, tol))?.unwrap_or_default();
+                let trimmed =
+                    ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, &curve, tol))?
+                        .unwrap_or_default();
 
                 // add trim curves to output
                 out.curves_3d.extend(trimmed);
@@ -1077,7 +1248,14 @@ impl Sphere {
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
         let mut out = SurfaceIntersection::default();
-        let more = self.intersect_with_sphere_into(k, uv_domain, other, other_uv_domain, approx_tol_3d, &mut out)?;
+        let more = self.intersect_with_sphere_into(
+            k,
+            uv_domain,
+            other,
+            other_uv_domain,
+            approx_tol_3d,
+            &mut out,
+        )?;
         Ok((more, out))
     }
 
@@ -1140,7 +1318,10 @@ impl Sphere {
         // each factor formed directly so it stays accurate near tangency
         let out_gap = radius + other_radius - dist;
         let in_gap = dist - (radius - other_radius).abs();
-        let height4 = (dist + radius + other_radius) * out_gap * (dist - radius + other_radius) * (dist + radius - other_radius);
+        let height4 = (dist + radius + other_radius)
+            * out_gap
+            * (dist - radius + other_radius)
+            * (dist + radius - other_radius);
         let touching = out_gap <= 0.0 || in_gap <= 0.0 || height4 <= 4.0 * tol * tol * dist * dist;
         let touching_inside = in_gap < out_gap;
         if touching {
@@ -1189,7 +1370,8 @@ impl Sphere {
 
         // build circle arcs trimmed to this Sphere boundary
         let circle_ivl = Extent1d::from_min_max(0.0, 360.0);
-        let sphere_curves = self.create_trimmed_circle_segments(k, circle_cent, x_axis, y_axis, &circle_ivl, tol)?;
+        let sphere_curves =
+            self.create_trimmed_circle_segments(k, circle_cent, x_axis, y_axis, &circle_ivl, tol)?;
 
         // trim intersection curves to Other Sphere
         for curve in sphere_curves {
@@ -1217,12 +1399,19 @@ impl Sphere {
                     // see if degenerateCurvePoint is inside of other surface
                     // (EvaluatePoint's status is ignored: a failure leaves the
                     // default-constructed point)
-                    let test_point = ignored(curve.evaluate_point(k, curve.natural_interval().min()))?.unwrap_or(Vec3::UNDEF);
+                    let test_point =
+                        ignored(curve.evaluate_point(k, curve.natural_interval().min()))?
+                            .unwrap_or(Vec3::UNDEF);
                     let location = if other.is_closed_u() && other.is_closed_v() {
                         // Every point is interior.
                         LocationType::Interior
                     } else {
-                        other.inversion_location(k, &other.base.anal_uv_domain, test_point, EFF_ZERO)?
+                        other.inversion_location(
+                            k,
+                            &other.base.anal_uv_domain,
+                            test_point,
+                            EFF_ZERO,
+                        )?
                     };
 
                     // when degenerateCurvePoint is inside of other surface
@@ -1287,7 +1476,10 @@ impl Sphere {
 
         // check input
         if circle_radius < -scaled_zero {
-            return Err(SolidError::invalid_input(OP_TRIM, "circle centre is beyond the sphere"));
+            return Err(SolidError::invalid_input(
+                OP_TRIM,
+                "circle centre is beyond the sphere",
+            ));
         }
 
         // handle degenerate circles
@@ -1298,7 +1490,8 @@ impl Sphere {
             let is_contained = if sphere_closed_u && sphere_closed_v {
                 true
             } else {
-                self.inversion_location(k, &anal_domain, test_point, EFF_ZERO)? != LocationType::Exterior
+                self.inversion_location(k, &anal_domain, test_point, EFF_ZERO)?
+                    != LocationType::Exterior
             };
 
             // When TestPoint is in Sphere analUVDomain - the curve is inside
@@ -1331,7 +1524,9 @@ impl Sphere {
         // for every boundary - get angles of all boundary/circle intersections
         for ii in 0..4_usize {
             // skip boundaries in closed sphere directions
-            if ((ii == 0 || ii == 1) && sphere_closed_v) || ((ii == 2 || ii == 3) && sphere_closed_u) {
+            if ((ii == 0 || ii == 1) && sphere_closed_v)
+                || ((ii == 2 || ii == 3) && sphere_closed_u)
+            {
                 continue;
             }
 
@@ -1347,10 +1542,18 @@ impl Sphere {
             // get circle boundary arc description
             let (center, x, y) = if ii == 0 || ii == 1 {
                 // min/max V boundaries - Varying U isoParam Circles
-                (sphere_origin + self.radius * sphere_z_axis * ang_rad.sin(), sphere_x_axis, sphere_y_axis)
+                (
+                    sphere_origin + self.radius * sphere_z_axis * ang_rad.sin(),
+                    sphere_x_axis,
+                    sphere_y_axis,
+                )
             } else {
                 // min/max U boundries - Varying V isoParam Circles
-                (sphere_origin, ang_rad.cos() * sphere_x_axis + ang_rad.sin() * sphere_y_axis, sphere_z_axis)
+                (
+                    sphere_origin,
+                    ang_rad.cos() * sphere_x_axis + ang_rad.sin() * sphere_y_axis,
+                    sphere_z_axis,
+                )
             };
 
             // get SphereCircle/SphereCircle intersections (status ignored: no
@@ -1456,17 +1659,25 @@ impl Sphere {
                     // ang_degs[0] is the intersection.
                     let mut ang = at(&ang_degs, 0) + 42.0; // random...
                     ang = deg2rad(ang);
-                    test_point = circle_center + circle_radius * (ang.cos() * circle_x_axis + ang.sin() * circle_y_axis);
+                    test_point = circle_center
+                        + circle_radius * (ang.cos() * circle_x_axis + ang.sin() * circle_y_axis);
                 }
 
                 // Test the point. Tol loosened [B661]
-                self.inversion_location(k, &anal_domain, test_point, EFF_ZERO_PARAM)? != LocationType::Exterior
+                self.inversion_location(k, &anal_domain, test_point, EFF_ZERO_PARAM)?
+                    != LocationType::Exterior
             };
 
             // When TestPoint is in Sphere analUVDomain - the curve is inside
             if is_contained {
                 // Add 1 full circle to the output
-                let new_circle = Ellipse::create_canonical_circle(k, &circle_placement, circle_radius, None, None)?;
+                let new_circle = Ellipse::create_canonical_circle(
+                    k,
+                    &circle_placement,
+                    circle_radius,
+                    None,
+                    None,
+                )?;
                 curves.push(Curve::from(new_circle));
             }
 
@@ -1497,11 +1708,17 @@ impl Sphere {
             }
 
             // arc angle (watch out for arcs that span periodic boundary)
-            let arc_angle_deg = if end_angle < start_angle { end_angle - start_angle + 360.0 } else { end_angle - start_angle };
+            let arc_angle_deg = if end_angle < start_angle {
+                end_angle - start_angle + 360.0
+            } else {
+                end_angle - start_angle
+            };
 
             // get MidArcPoint
             let mid_angle_rad = (start_angle + arc_angle_deg / 2.0) * PI / 180.0;
-            let mid_arc_point = circle_center + circle_radius * (mid_angle_rad.cos() * circle_x_axis + mid_angle_rad.sin() * circle_y_axis);
+            let mid_arc_point = circle_center
+                + circle_radius
+                    * (mid_angle_rad.cos() * circle_x_axis + mid_angle_rad.sin() * circle_y_axis);
 
             // when circle arcLength is shorter than tolerance
             if deg2rad(arc_angle_deg) * circle_radius < tol_3d {
@@ -1527,7 +1744,13 @@ impl Sphere {
 
                     // Add trimmed circular arc to the output
                     let ivl = Extent1d::from_min_max(start_angle, end_angle);
-                    let new_circle = Ellipse::create_canonical_circle(k, &circle_placement, circle_radius, Some(&ivl), None)?;
+                    let new_circle = Ellipse::create_canonical_circle(
+                        k,
+                        &circle_placement,
+                        circle_radius,
+                        Some(&ivl),
+                        None,
+                    )?;
                     curves.push(Curve::from(new_circle));
                 }
                 // else remember arc is outside (the default)
@@ -1540,8 +1763,11 @@ impl Sphere {
         for ii in 0..ang_count {
             // get upper and lower arc inside/outside classifications
             let lower_arc_inside = arc_inside.get(ii).copied().unwrap_or(false);
-            let upper_arc_inside =
-                if ii == ang_count - 1 { arc_inside.first().copied().unwrap_or(false) } else { arc_inside.get(ii + 1).copied().unwrap_or(false) };
+            let upper_arc_inside = if ii == ang_count - 1 {
+                arc_inside.first().copied().unwrap_or(false)
+            } else {
+                arc_inside.get(ii + 1).copied().unwrap_or(false)
+            };
 
             // skip points attached to inside intervals
             if lower_arc_inside || upper_arc_inside {
@@ -1553,7 +1779,9 @@ impl Sphere {
 
             // get the ArcPoint for this angle
             let arc_ang_rad = at(&ang_degs, ii) * PI / 180.0;
-            let arc_point = circle_center + circle_radius * (arc_ang_rad.cos() * circle_x_axis + arc_ang_rad.sin() * circle_y_axis);
+            let arc_point = circle_center
+                + circle_radius
+                    * (arc_ang_rad.cos() * circle_x_axis + arc_ang_rad.sin() * circle_y_axis);
 
             // Actually, check all circle-circle intersections.  There will be some
             // outside of the surface patch.
@@ -1596,7 +1824,14 @@ impl Sphere {
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
         let mut out = SurfaceIntersection::default();
-        let more = self.intersect_with_cone_into(k, uv_domain, cone, other_uv_domain, approx_tol_3d, &mut out)?;
+        let more = self.intersect_with_cone_into(
+            k,
+            uv_domain,
+            cone,
+            other_uv_domain,
+            approx_tol_3d,
+            &mut out,
+        )?;
         Ok((more, out))
     }
 
@@ -1648,8 +1883,17 @@ impl Sphere {
 
         // eliminate intersections using bounding boxes.
         let bbox1 = self.normal_box(k, uv_domain)?;
-        let req = BoundingBoxRequest { normal: true, expand_by_zone_tol: true, ..BoundingBoxRequest::default() };
-        let mut bbox2 = cone.rev.base.calculate_bounding_box(k, other_uv_domain, &req)?.normal.ok_or(SolidError::null_pointer(OP_CONE))?;
+        let req = BoundingBoxRequest {
+            normal: true,
+            expand_by_zone_tol: true,
+            ..BoundingBoxRequest::default()
+        };
+        let mut bbox2 = cone
+            .rev
+            .base
+            .calculate_bounding_box(k, other_uv_domain, &req)?
+            .normal
+            .ok_or(SolidError::null_pointer(OP_CONE))?;
         bbox2.expand_absolute(tol);
         if bbox1.are_disjoint(&bbox2, 0.0) {
             return Ok(false);
@@ -1664,7 +1908,11 @@ impl Sphere {
         let mut uv = other_uv_domain.evaluate(0.0, 0.0); // Lower-left corner of domain.
         let line_start = cone.evaluate_point(k, uv)?;
         // Upper-left corner of analytical domain:
-        uv = if cone.rev.swap_uv { other_uv_domain.evaluate(1.0, 0.0) } else { other_uv_domain.evaluate(0.0, 1.0) };
+        uv = if cone.rev.swap_uv {
+            other_uv_domain.evaluate(1.0, 0.0)
+        } else {
+            other_uv_domain.evaluate(0.0, 1.0)
+        };
         let line_end = cone.evaluate_point(k, uv)?;
         let line_vec = line_end - line_start;
 
@@ -1685,7 +1933,14 @@ impl Sphere {
         }
         circle_norm /= length;
 
-        let line_int = line_coplanar_circle_intersect(line_start, line_vec, sph_cent, circle_norm, self.radius, tol)?;
+        let line_int = line_coplanar_circle_intersect(
+            line_start,
+            line_vec,
+            sph_cent,
+            circle_norm,
+            self.radius,
+            tol,
+        )?;
 
         // for every ConeLine/SphereCircle intersection
         for t in line_int {
@@ -1739,7 +1994,8 @@ impl Sphere {
                     let scaled_zero = EFF_ZERO * (1.0 + point.max_dimension());
 
                     // get UV point for Sphere
-                    let location = self.inversion_location(k, &self.base.anal_uv_domain, point, scaled_zero)?;
+                    let location =
+                        self.inversion_location(k, &self.base.anal_uv_domain, point, scaled_zero)?;
 
                     // add degenerate curve to output
                     if location != LocationType::Exterior {
@@ -1781,7 +2037,11 @@ impl Sphere {
     /// the evaluations, the iso-circle tests, the iso curve and the circle, and of the
     /// constructor; `InvalidInput` when an iso-circle output upstream would read is
     /// missing.
-    pub fn is_nurb_surface_sphere(k: &Kernel, test: &BSplineSurface, tolerance_scale: f64) -> Result<Option<Self>> {
+    pub fn is_nurb_surface_sphere(
+        k: &Kernel,
+        test: &BSplineSurface,
+        tolerance_scale: f64,
+    ) -> Result<Option<Self>> {
         Self::is_nurb_surface_sphere_on(k, test, tolerance_scale, None)
     }
 
@@ -1793,13 +2053,21 @@ impl Sphere {
     /// # Errors
     ///
     /// As [`Self::is_nurb_surface_sphere`].
-    pub(crate) fn is_nurb_surface_sphere_on(k: &Kernel, test: &BSplineSurface, tolerance_scale: f64, this: Option<&Surface>) -> Result<Option<Self>> {
+    pub(crate) fn is_nurb_surface_sphere_on(
+        k: &Kernel,
+        test: &BSplineSurface,
+        tolerance_scale: f64,
+        this: Option<&Surface>,
+    ) -> Result<Option<Self>> {
         let corner = |uv| match this {
             Some(s) => s.evaluate_point(k, uv),
             None => test.evaluate_point(uv),
         };
         // no work - not a degree 2 rational surface in both directions
-        if test.degree(SurfParamType::U) != 2 || test.degree(SurfParamType::V) != 2 || !test.is_rational() {
+        if test.degree(SurfParamType::U) != 2
+            || test.degree(SurfParamType::V) != 2
+            || !test.is_rational()
+        {
             return Ok(None);
         }
 
@@ -1809,7 +2077,10 @@ impl Sphere {
         let max_pnt = corner(nurb_uv_domain.max())?;
 
         // scale zero value
-        let scaled_zero = tolerance_scale * ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + min_pnt.max_dimension() + max_pnt.max_dimension());
+        let scaled_zero = tolerance_scale
+            * ANALYTIC_TOL_SCALE
+            * EFF_ZERO
+            * (1.0 + min_pnt.max_dimension() + max_pnt.max_dimension());
         let ang_tol = EFF_ZERO_SQRT * tolerance_scale;
 
         // test sequence of V Direction (U Constant) isoCurves for circularity and
@@ -1833,7 +2104,11 @@ impl Sphere {
         let angles_v = iso_v.angles.unwrap_or(Extent1d::new());
         // not upstream (WR-493, opt-in; tangency-labs/smlib@7ea6a96): the half-meridian
         // tolerance compensates for degrees, as RebuildSTEPFromNURBParameters [B279]
-        let half_meridian_tol = if k.fixes.found_torus_sphere_keep_tested_nurb { 360.0 * EFF_ZERO } else { EFF_ZERO };
+        let half_meridian_tol = if k.fixes.found_torus_sphere_keep_tested_nurb {
+            360.0 * EFF_ZERO
+        } else {
+            EFF_ZERO
+        };
         let is_sphere_with_swap_uv = iso_u.parallel_planes
             && !iso_u.same_plane // [ 080625 ]
             && iso_v.coaxial_centers
@@ -1853,7 +2128,11 @@ impl Sphere {
         let missing = || SolidError::invalid_input(OP_NURB_SPHERE, "iso circle output not written");
 
         // Get sphere position and parameters
-        let (swap_uv, ref_iso, other_iso) = if is_sphere_no_swap_uv { (false, &iso_v, &iso_u) } else { (true, &iso_u, &iso_v) };
+        let (swap_uv, ref_iso, other_iso) = if is_sphere_no_swap_uv {
+            (false, &iso_v, &iso_u)
+        } else {
+            (true, &iso_u, &iso_v)
+        };
         let ref_frame = ref_iso.reference_frame.ok_or_else(missing)?;
         let other_frame = other_iso.reference_frame.ok_or_else(missing)?;
         let rad = other_iso.radius.ok_or_else(missing)?;
@@ -1915,8 +2194,16 @@ impl Sphere {
         // Get GenCurve Isoparameter Curve
         let gen_curve_iso = test.create_iso_parametric_curve(
             k,
-            if swap_uv { SurfParamType::V } else { SurfParamType::U },
-            if swap_uv { nurb_min_uv.y } else { nurb_min_uv.x },
+            if swap_uv {
+                SurfParamType::V
+            } else {
+                SurfParamType::U
+            },
+            if swap_uv {
+                nurb_min_uv.y
+            } else {
+                nurb_min_uv.x
+            },
             IsoCurveOptions::default(),
         )?;
 
@@ -1927,13 +2214,20 @@ impl Sphere {
             sphere_z_axis,
             anal_uv_domain.v_interval(),
             rad,
-            &EllipseOptions { dim: 3, nurb: Some(&gen_curve_iso.curve), inside_out },
+            &EllipseOptions {
+                dim: 3,
+                nurb: Some(&gen_curve_iso.curve),
+                inside_out,
+            },
         )?;
 
         // If pCircle's STEP interval does not match the v-interval of sAnalUVDomain,
         // then the Sphere constructor will complain and the resulting bad surface can
         // lead to crashes.  [B414]
-        if !circle.step_interval().are_equal(&anal_uv_domain.v_interval(), EFF_ZERO) {
+        if !circle
+            .step_interval()
+            .are_equal(&anal_uv_domain.v_interval(), EFF_ZERO)
+        {
             // upstream: WARN("Bad result in IsNurbSurfaceSphere(): GenCurve STEP
             // interval does not match sAnalUVDomain VInterval")
             return Ok(None);
@@ -1949,7 +2243,11 @@ impl Sphere {
             sphere_y_axis,
             anal_uv_domain,
             rad,
-            SphereOptions { swap_uv, inside_out, circle_nurb: Some(Curve::from(circle)) },
+            SphereOptions {
+                swap_uv,
+                inside_out,
+                circle_nurb: Some(Curve::from(circle)),
+            },
         )?;
 
         // reparameterize the NURB so that AnalyticSurface->NurbDomain ==
@@ -1963,7 +2261,9 @@ impl Sphere {
         // not upstream (WR-493, opt-in; tangency-labs/smlib@7ea6a96): the sphere keeps
         // the NURB tested (SetFromGwNurb, whose rebuild's status is ignored)
         if k.fixes.found_torus_sphere_keep_tested_nurb {
-            let nurb = test.gw_nurb().ok_or_else(|| SolidError::null_pointer(OP_NURB_SPHERE))?;
+            let nurb = test
+                .gw_nurb()
+                .ok_or_else(|| SolidError::null_pointer(OP_NURB_SPHERE))?;
             sphere.base.base.nurb = Some(copy_nurb_surface(nurb)).into();
             sphere.base.base.nurb_is_borrowed = false;
             ignore_status(sphere.rebuild_step_from_nurb_parameters(k))?;
@@ -1972,7 +2272,8 @@ impl Sphere {
             // small sphere. The interval is the polar curve's (#2073).
             if let Some(ivl) = sphere.base.polar_curve().map(Ellipse::step_interval) {
                 let d = sphere.base.anal_uv_domain;
-                sphere.base.anal_uv_domain = Extent2d::from_bounds(ivl.min(), d.min().y, ivl.max(), d.max().y);
+                sphere.base.anal_uv_domain =
+                    Extent2d::from_bounds(ivl.min(), d.min().y, ivl.max(), d.max().y);
             }
         }
 
@@ -1997,7 +2298,10 @@ impl Sphere {
         let srf = &self.base.base;
 
         // check m_pNurb - a degree 2 rational surface in at least 1 direction
-        if srf.degree(SurfParamType::U) != 2 || srf.degree(SurfParamType::V) != 2 || !srf.is_rational() {
+        if srf.degree(SurfParamType::U) != 2
+            || srf.degree(SurfParamType::V) != 2
+            || !srf.is_rational()
+        {
             return Err(SolidError::sm_err(OP_REBUILD));
         }
 
@@ -2008,7 +2312,10 @@ impl Sphere {
 
         // scaled zero value
         let tolerance_scale = 1000.0; // loose because surf is already labeled analytic
-        let scaled_zero = tolerance_scale * ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + nurb_min_point.max_dimension() + nurb_max_point.max_dimension());
+        let scaled_zero = tolerance_scale
+            * ANALYTIC_TOL_SCALE
+            * EFF_ZERO
+            * (1.0 + nurb_min_point.max_dimension() + nurb_max_point.max_dimension());
         let ang_tol = EFF_ZERO_SQRT * tolerance_scale;
 
         // test sequence of V Direction (U Constant) isoCurves for circularity and
@@ -2047,7 +2354,11 @@ impl Sphere {
         let missing = || SolidError::invalid_input(OP_REBUILD, "iso circle output not written");
 
         // Get sphere position and parameters
-        let (swap_uv, ref_iso, other_iso) = if is_sphere_no_swap_uv { (false, &iso_v, &iso_u) } else { (true, &iso_u, &iso_v) };
+        let (swap_uv, ref_iso, other_iso) = if is_sphere_no_swap_uv {
+            (false, &iso_v, &iso_u)
+        } else {
+            (true, &iso_u, &iso_v)
+        };
         let ref_frame = ref_iso.reference_frame.ok_or_else(missing)?;
         let other_frame = other_iso.reference_frame.ok_or_else(missing)?;
         let rad = other_iso.radius.ok_or_else(missing)?;
@@ -2103,8 +2414,16 @@ impl Sphere {
         // Get GenCurve Isoparameter Curve
         let gen_curve_iso = srf.create_iso_parametric_curve(
             k,
-            if swap_uv { SurfParamType::V } else { SurfParamType::U },
-            if swap_uv { nurb_min_uv.y } else { nurb_min_uv.x },
+            if swap_uv {
+                SurfParamType::V
+            } else {
+                SurfParamType::U
+            },
+            if swap_uv {
+                nurb_min_uv.y
+            } else {
+                nurb_min_uv.x
+            },
             IsoCurveOptions::default(),
         )?;
         let circle = Ellipse::new_circle(
@@ -2114,7 +2433,11 @@ impl Sphere {
             sphere_z_axis,
             anal_uv_domain.v_interval(),
             rad,
-            &EllipseOptions { dim: 3, nurb: Some(&gen_curve_iso.curve), inside_out },
+            &EllipseOptions {
+                dim: 3,
+                nurb: Some(&gen_curve_iso.curve),
+                inside_out,
+            },
         )?;
 
         // no work - GenCurve is degenerate
@@ -2129,7 +2452,10 @@ impl Sphere {
         self.radius = rad;
         self.inside_out = inside_out;
         self.base.planar_generator = true;
-        let _ = self.base.position.set_canonical(sphere_origin, sphere_x_axis, sphere_y_axis);
+        let _ = self
+            .base
+            .position
+            .set_canonical(sphere_origin, sphere_x_axis, sphere_y_axis);
         self.base.swap_uv = swap_uv;
         self.base.anal_uv_domain = anal_uv_domain;
 
@@ -2147,7 +2473,11 @@ impl Sphere {
     /// the continuity is then [`ContinuityType::C1G2`], else
     /// [`ContinuityType::Discontinuous`]. Never for [`SurfParamType::Both`].
     #[must_use]
-    pub fn is_closed(&self, uv_domain: &Extent2d, surf_param: SurfParamType) -> (bool, ContinuityType) {
+    pub fn is_closed(
+        &self,
+        uv_domain: &Extent2d,
+        surf_param: SurfParamType,
+    ) -> (bool, ContinuityType) {
         // Init output
         let mut continuity = ContinuityType::Discontinuous;
 
@@ -2183,7 +2513,8 @@ impl Sphere {
             (nurb_domain.v_interval(), uv_domain.v_interval())
         };
 
-        let closed_sweep = nurbs_sweep_ivl.is_contained_by(&given_sweep_ivl, 0.0) && given_sweep_ivl.is_contained_by(&nurbs_sweep_ivl, 0.0);
+        let closed_sweep = nurbs_sweep_ivl.is_contained_by(&given_sweep_ivl, 0.0)
+            && given_sweep_ivl.is_contained_by(&nurbs_sweep_ivl, 0.0);
 
         if closed_sweep {
             continuity = ContinuityType::C1G2;
@@ -2221,7 +2552,13 @@ impl Sphere {
     /// # Errors
     ///
     /// `SM_ERR` with the fix for the centre of a sphere no larger than `tol`.
-    pub(crate) fn inversion_location(&self, k: &Kernel, anal_domain: &Extent2d, point: Point3, tol: f64) -> Result<LocationType> {
+    pub(crate) fn inversion_location(
+        &self,
+        k: &Kernel,
+        anal_domain: &Extent2d,
+        point: Point3,
+        tol: f64,
+    ) -> Result<LocationType> {
         let inv = self.step_inversion(anal_domain, point, tol, None);
         if k.fixes.analytic_inversion_answers_apart && !inv.answered {
             return Err(SolidError::sm_err(OP_SPHERE_STEP_INV));
@@ -2239,7 +2576,13 @@ impl Sphere {
     /// `d3_tolerance` is the largest allowed distance of the point from the sphere,
     /// else [`SphereStepInversion::on_surface`] is `false` (`SM_ERR`).
     #[must_use]
-    pub fn step_inversion(&self, anal_domain: &Extent2d, point_on_surf: Point3, d3_tolerance: f64, uv_guess: Option<Point2>) -> SphereStepInversion {
+    pub fn step_inversion(
+        &self,
+        anal_domain: &Extent2d,
+        point_on_surf: Point3,
+        d3_tolerance: f64,
+        uv_guess: Option<Point2>,
+    ) -> SphereStepInversion {
         // Sphere locals
         let origin = self.base.position.origin();
         let x_axis = self.base.position.x_axis();
@@ -2248,7 +2591,10 @@ impl Sphere {
         let tol_2d = d3_tolerance * 180.0 / PI / self.radius;
         let closed = (self.base.anal_uv_domain.x_length() - 360.0).abs() < tol_2d;
         let mut on_surf = true;
-        let u_domain = Extent1d::from_min_max(self.base.anal_uv_domain.min().x, self.base.anal_uv_domain.max().x);
+        let u_domain = Extent1d::from_min_max(
+            self.base.anal_uv_domain.min().x,
+            self.base.anal_uv_domain.max().x,
+        );
         let scaled_zero = EFF_ZERO * (1.0 + origin.max_dimension());
 
         // get Point-SphereCenter vector
@@ -2292,7 +2638,12 @@ impl Sphere {
         // side effect: move rdAnalUVParameter into crAnalDomain if appropriate [B606]
         let (in_given, moved) = anal_domain.contains_periodic_point(uv, 360.0, 0.0, tol_2d);
         uv = moved;
-        let inside = in_given && self.base.anal_uv_domain.contains_periodic_point(uv, 360.0, 0.0, tol_2d).0;
+        let inside = in_given
+            && self
+                .base
+                .anal_uv_domain
+                .contains_periodic_point(uv, 360.0, 0.0, tol_2d)
+                .0;
 
         let location = if inside && on_pole {
             LocationType::Pole
@@ -2315,7 +2666,12 @@ impl Sphere {
         }
 
         // all done
-        SphereStepInversion { uv, location, on_surface: on_surf, answered: true }
+        SphereStepInversion {
+            uv,
+            location,
+            on_surface: on_surf,
+            answered: true,
+        }
     }
 
     // ---- transform ------------------------------------------------------------------
@@ -2329,7 +2685,12 @@ impl Sphere {
     /// `SM_ERR` for a non-uniform scale or one below `SM_EFF_ZERO`;
     /// [`SolidError::Unported`] from `SmSurfOfRevolution::Transform` (whose other
     /// statuses upstream ignores), after the radius is scaled.
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_notifying(k, rotate_n_move, scale, &mut |_| Ok(()))
     }
 
@@ -2349,7 +2710,8 @@ impl Sphere {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -2428,8 +2790,14 @@ impl Revolved for Sphere {
         &self.base
     }
 
-    fn convert_domain_from_nurbs_to_step(&self, k: &Kernel, nurb_domain: &Extent2d) -> Result<Extent2d> {
-        convert_domain_from_nurbs_to_step_with(nurb_domain, |uv| self.convert_uv_from_nurbs_to_step(k, uv))
+    fn convert_domain_from_nurbs_to_step(
+        &self,
+        k: &Kernel,
+        nurb_domain: &Extent2d,
+    ) -> Result<Extent2d> {
+        convert_domain_from_nurbs_to_step_with(nurb_domain, |uv| {
+            self.convert_uv_from_nurbs_to_step(k, uv)
+        })
     }
 }
 
@@ -2449,12 +2817,19 @@ fn iso_curve(
         k,
         surf_param,
         iso_parameter,
-        IsoCurveOptions { domain: domain.copied(), uv_iso_curve: want_uv_iso_curve },
+        IsoCurveOptions {
+            domain: domain.copied(),
+            uv_iso_curve: want_uv_iso_curve,
+        },
     )?;
 
     // low work - when curve is degenerate don't bother making a circle
     if iso.curve.is_degenerate(k, EFF_ZERO, None)? {
-        return Ok(RevolutionIsoCurve { curve: Curve::from(iso.curve), max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve });
+        return Ok(RevolutionIsoCurve {
+            curve: Curve::from(iso.curve),
+            max_gap_3d: iso.max_gap_3d,
+            uv_iso_curve: iso.uv_iso_curve,
+        });
     }
 
     // don't use converters to get Step Params because Polar Converters call this
@@ -2483,18 +2858,36 @@ fn iso_curve(
     let nurb_max_vec = nurb_max_point - sphere_origin;
 
     // get iso circle parameters
-    let (circle_center, x_axis, y_axis, radius, inside_out, anal_domain) = if step_param == SurfParamType::U {
+    let (circle_center, x_axis, y_axis, radius, inside_out, anal_domain) = if step_param
+        == SurfParamType::U
+    {
         // return Pole_to_Pole isoCurve circle
         let nurb_mid_point = iso.curve.evaluate_point(nurb_ivl.evaluate(0.5))?;
         let nurb_mid_vec = nurb_mid_point - sphere_origin;
 
         // (the length is only asserted upstream; Unitize's status is ignored)
-        let x_axis = sphere_z_axis.cross(nurb_mid_vec.cross(sphere_z_axis)).unitize_or_z();
-        (rev.position.origin(), x_axis, sphere_z_axis, shape.radius, shape.inside_out, rev.anal_uv_domain.v_interval())
+        let x_axis = sphere_z_axis
+            .cross(nurb_mid_vec.cross(sphere_z_axis))
+            .unitize_or_z();
+        (
+            rev.position.origin(),
+            x_axis,
+            sphere_z_axis,
+            shape.radius,
+            shape.inside_out,
+            rev.anal_uv_domain.v_interval(),
+        )
     } else {
         // return sweep isoCurve circle
         let circle_center = rev.position.origin() + nurb_min_vec.dot(sphere_z_axis) * sphere_z_axis;
-        (circle_center, sphere_x_axis, sphere_y_axis, (nurb_min_point - circle_center).length(), false, rev.anal_uv_domain.u_interval())
+        (
+            circle_center,
+            sphere_x_axis,
+            sphere_y_axis,
+            (nurb_min_point - circle_center).length(),
+            false,
+            rev.anal_uv_domain.u_interval(),
+        )
     };
 
     // get isoParamCurve domain
@@ -2505,10 +2898,16 @@ fn iso_curve(
         // get angles to min/max points inside periodic interval (statuses ignored
         // upstream; a failed angle is 0)
         let circle_z_axis = x_axis.cross(y_axis);
-        let min_ang_rad = ignored(circle_z_axis.ccw_angle_between(x_axis, nurb_min_vec))?.unwrap_or(0.0);
-        let max_ang_rad = ignored(circle_z_axis.ccw_angle_between(x_axis, nurb_max_vec))?.unwrap_or(0.0);
-        let min_ang_deg = anal_domain.contains_periodic_value(min_ang_rad * 180.0 / PI, 360.0, -1.0).periodic_value;
-        let max_ang_deg = anal_domain.contains_periodic_value(max_ang_rad * 180.0 / PI, 360.0, -1.0).periodic_value;
+        let min_ang_rad =
+            ignored(circle_z_axis.ccw_angle_between(x_axis, nurb_min_vec))?.unwrap_or(0.0);
+        let max_ang_rad =
+            ignored(circle_z_axis.ccw_angle_between(x_axis, nurb_max_vec))?.unwrap_or(0.0);
+        let min_ang_deg = anal_domain
+            .contains_periodic_value(min_ang_rad * 180.0 / PI, 360.0, -1.0)
+            .periodic_value;
+        let max_ang_deg = anal_domain
+            .contains_periodic_value(max_ang_rad * 180.0 / PI, 360.0, -1.0)
+            .periodic_value;
 
         // when both values are on a closed interval seam
         // (Use same tolerance as in ContainsPeriodicValue(), which gets called here.)
@@ -2516,15 +2915,22 @@ fn iso_curve(
         // Tol: Even 10x still a little too tight: a340retLink_1.
         let tol = EFF_ZERO * 100.0 * (1.0 + period);
         if anal_domain.is_closed(period)
-            && anal_domain.is_value_on_periodic_boundary(min_ang_deg, period, tol).0
-            && anal_domain.is_value_on_periodic_boundary(max_ang_deg, period, tol).0
+            && anal_domain
+                .is_value_on_periodic_boundary(min_ang_deg, period, tol)
+                .0
+            && anal_domain
+                .is_value_on_periodic_boundary(max_ang_deg, period, tol)
+                .0
         {
             // set interval to whole domain
             anal_domain
         } else {
             // set isoCurve analytic domain accounting for m_binside reversals
             let mut ivl = Extent1d::new();
-            let _ = ivl.set_min_max(min2(min_ang_deg, max_ang_deg), max2(min_ang_deg, max_ang_deg));
+            let _ = ivl.set_min_max(
+                min2(min_ang_deg, max_ang_deg),
+                max2(min_ang_deg, max_ang_deg),
+            );
             ivl
         }
     };
@@ -2537,20 +2943,41 @@ fn iso_curve(
         y_axis,
         circle_anal_domain,
         radius,
-        &EllipseOptions { dim: 3, nurb: Some(&iso.curve), inside_out },
+        &EllipseOptions {
+            dim: 3,
+            nurb: Some(&iso.curve),
+            inside_out,
+        },
     )?;
-    Ok(RevolutionIsoCurve { curve: Curve::from(circle), max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve })
+    Ok(RevolutionIsoCurve {
+        curve: Curve::from(circle),
+        max_gap_3d: iso.max_gap_3d,
+        uv_iso_curve: iso.uv_iso_curve,
+    })
 }
 
 /// The body of `ConvertUVFromNURBSToSTEP` on the surface of revolution `base` of a
 /// sphere (the trim's `UpdateAnalyticalDomain` reaches it through its base).
-fn convert_uv_from_nurbs_to_step(base: &SurfOfRevolution, k: &Kernel, nurbs_uv: Point2) -> Result<Point2> {
+fn convert_uv_from_nurbs_to_step(
+    base: &SurfOfRevolution,
+    k: &Kernel,
+    nurbs_uv: Point2,
+) -> Result<Point2> {
     // m_bSwapUV - Nurb and STEP parameters are swapped
-    let nurb_uv = if base.swap_uv { Point2::new(nurbs_uv.y, nurbs_uv.x) } else { nurbs_uv };
+    let nurb_uv = if base.swap_uv {
+        Point2::new(nurbs_uv.y, nurbs_uv.x)
+    } else {
+        nurbs_uv
+    };
 
     // convert sweep coordinate
-    let polar_curve = base.polar_curve().ok_or(SolidError::invalid_input(OP_CONVERT, "polar converter has no curve"))?;
-    let (step_x, _exact) = base.polar.convert_to_polar_parameter(k, polar_curve, nurb_uv.x)?;
+    let polar_curve = base.polar_curve().ok_or(SolidError::invalid_input(
+        OP_CONVERT,
+        "polar converter has no curve",
+    ))?;
+    let (step_x, _exact) = base
+        .polar
+        .convert_to_polar_parameter(k, polar_curve, nurb_uv.x)?;
 
     // convert genCurve NurbParam to PolarParam
     let circle = gen_circle(base.gen_curve.as_ref(), OP_CONVERT)?;
@@ -2563,7 +2990,11 @@ mod tests {
     use super::*;
 
     fn frame() -> Axis2Placement {
-        Axis2Placement::new(Vec3::new(1.0, 2.0, 0.5), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0))
+        Axis2Placement::new(
+            Vec3::new(1.0, 2.0, 0.5),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        )
     }
 
     fn canonical(k: &Kernel, radius: f64) -> Sphere {
@@ -2576,14 +3007,20 @@ mod tests {
         let mut sphere = canonical(&k, 2.0);
         let d = sphere.base.base.natural_uv_domain();
         let (lo, hi) = (d.min(), d.max());
-        let trim =
-            Extent2d::from_bounds(lo.x + 0.25 * (hi.x - lo.x), lo.y + 0.125 * (hi.y - lo.y), lo.x + 0.75 * (hi.x - lo.x), lo.y + 0.5 * (hi.y - lo.y));
+        let trim = Extent2d::from_bounds(
+            lo.x + 0.25 * (hi.x - lo.x),
+            lo.y + 0.125 * (hi.y - lo.y),
+            lo.x + 0.75 * (hi.x - lo.x),
+            lo.y + 0.5 * (hi.y - lo.y),
+        );
         sphere.trim_with_domain(&k, &trim).expect("trim");
         let nd = sphere.base.base.natural_uv_domain();
         assert!(nd.is_contained_by(&trim, 1e-12) && trim.is_contained_by(&nd, 1e-12));
         let p = sphere.base.base.evaluate_point(trim.max()).expect("eval");
         assert!(((p - frame().origin()).length() - 2.0).abs() < 1e-9);
-        let back = sphere.convert_uv_from_nurbs_to_step(&k, trim.max()).expect("to step");
+        let back = sphere
+            .convert_uv_from_nurbs_to_step(&k, trim.max())
+            .expect("to step");
         let q = sphere.evaluate_step_point(back).expect("eval step");
         assert!((p - q).length() < 1e-9);
     }
@@ -2593,12 +3030,33 @@ mod tests {
         let k = Kernel::default();
         let sphere = canonical(&k, 2.0);
         let domain = sphere.base.base.natural_uv_domain();
-        let offset = crate::surface::offset_surface::OffsetSurface::new(&k, 0.25, Surface::from(sphere.base.clone()), false, 0).unwrap();
+        let offset = crate::surface::offset_surface::OffsetSurface::new(
+            &k,
+            0.25,
+            Surface::from(sphere.base.clone()),
+            false,
+            0,
+        )
+        .unwrap();
         let other = Surface::from(offset);
         // the sphere is a SurfaceKind: no special case, so the general intersection
         // runs with the sphere as `this` (no dispatch gap)
-        let r = sphere.global_surface_intersect(&k, &domain, &other, &other.natural_uv_domain_if_built(), [true, true], None, None);
-        assert!(!matches!(r, Err(SolidError::Unported { unit: "surface.sphere", .. })));
+        let r = sphere.global_surface_intersect(
+            &k,
+            &domain,
+            &other,
+            &other.natural_uv_domain_if_built(),
+            [true, true],
+            None,
+            None,
+        );
+        assert!(!matches!(
+            r,
+            Err(SolidError::Unported {
+                unit: "surface.sphere",
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2635,12 +3093,20 @@ mod tests {
     fn offset_moves_the_surface() {
         let k = Kernel::default();
         let s = canonical(&k, 2.0);
-        let off = s.create_offset_surface(&k, 0.5, 1e-6).expect("offset").expect("surface");
+        let off = s
+            .create_offset_surface(&k, 0.5, 1e-6)
+            .expect("offset")
+            .expect("surface");
         assert!((off.radius() - 2.5).abs() < 1e-15);
-        let nurb = off.convert_uv_from_step_to_nurbs(&k, Point2::new(30.0, 40.0)).expect("uv");
+        let nurb = off
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(30.0, 40.0))
+            .expect("uv");
         let p = off.base.base.evaluate_point(nurb).expect("eval");
         assert!(((p - frame().origin()).length() - 2.5).abs() < 1e-9);
-        assert!(s.create_offset_surface(&k, -3.0, 1e-6).expect("offset").is_none());
+        assert!(s
+            .create_offset_surface(&k, -3.0, 1e-6)
+            .expect("offset")
+            .is_none());
     }
 
     #[test]
@@ -2675,7 +3141,12 @@ mod tests {
         assert!(inv.on_surface);
         assert_eq!(inv.location, LocationType::Interior);
         assert!((inv.uv.x - 100.0).abs() < 1e-9 && (inv.uv.y - 30.0).abs() < 1e-9);
-        let pole = s.step_inversion(&s.base.anal_uv_domain, frame().origin() + Vec3::new(0.0, 0.0, 2.0), 1e-9, None);
+        let pole = s.step_inversion(
+            &s.base.anal_uv_domain,
+            frame().origin() + Vec3::new(0.0, 0.0, 2.0),
+            1e-9,
+            None,
+        );
         assert_eq!(pole.location, LocationType::Pole);
     }
 
@@ -2692,7 +3163,16 @@ mod tests {
             let d = s.base.anal_uv_domain;
             let r = s.inversion_location(&k, &d, frame().origin(), 1e-3);
             if apart {
-                assert!(matches!(r, Err(SolidError::Upstream { code: crate::error::SM_ERR, .. })), "{r:?}");
+                assert!(
+                    matches!(
+                        r,
+                        Err(SolidError::Upstream {
+                            code: crate::error::SM_ERR,
+                            ..
+                        })
+                    ),
+                    "{r:?}"
+                );
             } else {
                 assert_eq!(r.unwrap(), LocationType::Exterior);
             }
@@ -2700,8 +3180,10 @@ mod tests {
             let big = canonical(&k, 2.0);
             let off = frame().origin() + 3.0 * frame().z_axis();
             assert_eq!(
-                big.inversion_location(&k, &big.base.anal_uv_domain, off, 1e-9).unwrap(),
-                big.step_inversion(&big.base.anal_uv_domain, off, 1e-9, None).location
+                big.inversion_location(&k, &big.base.anal_uv_domain, off, 1e-9)
+                    .unwrap(),
+                big.step_inversion(&big.base.anal_uv_domain, off, 1e-9, None)
+                    .location
             );
         }
     }
@@ -2710,11 +3192,25 @@ mod tests {
     fn spheres_meet_in_a_circle() {
         let k = Kernel::default();
         let a = canonical(&k, 2.0);
-        let other =
-            Sphere::create_canonical(&k, &Axis2Placement::new(Vec3::new(2.0, 2.0, 0.5), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)), 2.0)
-                .expect("sphere");
-        let (more, out) =
-            a.intersect_with_sphere(&k, &a.base.base.natural_uv_domain(), &other, &other.base.base.natural_uv_domain(), None).expect("intersect");
+        let other = Sphere::create_canonical(
+            &k,
+            &Axis2Placement::new(
+                Vec3::new(2.0, 2.0, 0.5),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            2.0,
+        )
+        .expect("sphere");
+        let (more, out) = a
+            .intersect_with_sphere(
+                &k,
+                &a.base.base.natural_uv_domain(),
+                &other,
+                &other.base.base.natural_uv_domain(),
+                None,
+            )
+            .expect("intersect");
         assert!(!more);
         assert_eq!(out.curves_3d.len(), 1);
         assert_eq!(out.curve_types, vec![TsectCurveType::Crossing]);
@@ -2731,7 +3227,11 @@ mod tests {
     fn same_nurb(a: &BSplineSurface, b: &BSplineSurface) -> bool {
         match (a.gw_nurb(), b.gw_nurb()) {
             (Some(a), Some(b)) => {
-                let rows = |s: &crate::nurbs::srf_basic::Surface| s.rows().flat_map(|r| r.iter().map(|p| [p.x, p.y, p.z, p.w])).collect::<Vec<_>>();
+                let rows = |s: &crate::nurbs::srf_basic::Surface| {
+                    s.rows()
+                        .flat_map(|r| r.iter().map(|p| [p.x, p.y, p.z, p.w]))
+                        .collect::<Vec<_>>()
+                };
                 rows(a) == rows(b) && a.u_knots() == b.u_knots() && a.v_knots() == b.v_knots()
             }
             _ => false,
@@ -2747,7 +3247,9 @@ mod tests {
         for radius in [2.0, -2.0, 1e-3, 500.0] {
             let s = canonical(&k, radius);
             let nurbs = BSplineSurface::from_gw_nurb(s.base().base().gw_nurb().unwrap());
-            let found = Sphere::is_nurb_surface_sphere(&k, &nurbs, 1.0).unwrap().expect("a sphere");
+            let found = Sphere::is_nurb_surface_sphere(&k, &nurbs, 1.0)
+                .unwrap()
+                .expect("a sphere");
             assert!(same_nurb(found.base().base(), &nurbs));
             assert!((found.radius() - radius.abs()).abs() < 1e-9 * radius.abs());
         }

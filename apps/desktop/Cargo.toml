@@ -1,15 +1,23 @@
 [package]
 name = "step-feature-inspector"
-description = "STEP viewer and feature extraction reporter for product development triage"
+description = "Standalone STEP viewer and feature inspection report tool"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 default-run = "step-feature-inspector"
 
-[lints]
-workspace = true
-
 [dependencies]
-inspector-view = { workspace = true }
+inspector-engine = { workspace = true }
+inspector-kernel = { workspace = true }
+inspector-ui-egui = { workspace = true }
+inspector-ui-text = { workspace = true }
+inspector-theme = { workspace = true }
+inspector-gpu = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu"] }
 egui = { workspace = true }
-eframe = { workspace = true }
+rfd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+rust_xlsxwriter = { workspace = true }

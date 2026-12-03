@@ -41,7 +41,9 @@
 //! `SM_FCR_BLEND`, which is `FilletCornerType::NByTwo` here (WR-697). Out-params are return
 //! values.
 
-use crate::blend::fillet_corner::p1::{check_face_complimentary_corner_concavity, test_g1_continuity};
+use crate::blend::fillet_corner::p1::{
+    check_face_complimentary_corner_concavity, test_g1_continuity,
+};
 use crate::blend::fillet_corner::p3::FilletCorner;
 use crate::blend::fillet_exact::{classify_exact_blend, BlendQuadric, BlendSpine, QuadricKind};
 use crate::blend::fillet_geom::p1::{FilletBrep, FilletEdgeType, FilletSolverId, FilletVertexType};
@@ -223,7 +225,9 @@ impl BlendCorner {
     /// `m_pAllEUs`).
     #[must_use]
     pub fn is_mitre_turn(self, all_eus: Option<&[EdgeuseId]>) -> bool {
-        self.event == BlendCornerEvent::Turn && self.turn == BlendTurn::Mitre && all_eus.is_some_and(|all| all.len() == 3)
+        self.event == BlendCornerEvent::Turn
+            && self.turn == BlendTurn::Mitre
+            && all_eus.is_some_and(|all| all.len() == 3)
     }
 }
 
@@ -270,7 +274,10 @@ pub fn classify(
     let e2 = eu1::edge(b, eu2_)?;
     let (g1, angle) = test_g1_continuity(k, b, Some(vertex), e1, e2, tangency_tol_deg)?;
     let angle_deg = angle.unwrap_or(90.0);
-    if g1 || (angle_deg <= 5.0 && check_face_complimentary_corner_concavity(k, b, vertex, eu1_, eu2_, None)?) {
+    if g1
+        || (angle_deg <= 5.0
+            && check_face_complimentary_corner_concavity(k, b, vertex, eu1_, eu2_, None)?)
+    {
         // edges continuing each other with a sharp edge between their faces: the blends'
         // balls where their rails cross it are two, so they turn there
         if g1 && !side_edges_tangent(k, b, solver_eus, all_eus, tangency_tol_deg)? {
@@ -291,7 +298,13 @@ pub fn classify(
 ///
 /// [`SolidError::null_pointer`] for a ring edge use without an edge; those of the tangency
 /// test.
-fn side_edges_tangent(k: &Kernel, b: &mut Brep, solver_eus: &[EdgeuseId], all_eus: &[EdgeuseId], tol_deg: f64) -> Result<bool> {
+fn side_edges_tangent(
+    k: &Kernel,
+    b: &mut Brep,
+    solver_eus: &[EdgeuseId],
+    all_eus: &[EdgeuseId],
+    tol_deg: f64,
+) -> Result<bool> {
     let mut blended = Vec::new();
     for &eu in solver_eus {
         blended.push(eu1::edge(b, eu)?);
@@ -323,11 +336,26 @@ pub trait MitreSolvers {
 /// `sm_FootOnSurface`: the point of `surface` nearest `point` (on it), from the guess
 /// `uv`: Newton on the foot's normal equations, to rounding. `None` where it does not
 /// converge in 40 steps (or the normal equations are singular).
-fn foot_on_surface(k: &Kernel, surface: &Surface, point: Point3, mut uv: Point2) -> Result<Option<Point2>> {
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false };
+fn foot_on_surface(
+    k: &Kernel,
+    surface: &Surface,
+    point: Point3,
+    mut uv: Point2,
+) -> Result<Option<Point2>> {
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: false,
+    };
     for _ in 0..40 {
         let d = surface.evaluate(k, uv, 1, 1, flags)?;
-        let at = |i: usize, j: usize| d.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| SolidError::null_pointer(OP_EXACT));
+        let at = |i: usize, j: usize| {
+            d.get(i)
+                .and_then(|row| row.get(j))
+                .copied()
+                .ok_or_else(|| SolidError::null_pointer(OP_EXACT))
+        };
         let r = point - at(0, 0)?;
         let su = at(1, 0)?;
         let sv = at(0, 1)?;
@@ -354,7 +382,12 @@ fn foot_on_surface(k: &Kernel, surface: &Surface, point: Point3, mut uv: Point2)
 /// `sm_BernsteinProduct21`: the product of two polynomials in Bernstein form on [0, 1], of
 /// degrees 2 (`q`) and 1 (`l`): the cubic's Bernstein coefficients.
 fn bernstein_product_21(q: [f64; 3], l: [f64; 2]) -> [f64; 4] {
-    [q[0] * l[0], (q[0] * l[1] + 2.0 * q[1] * l[0]) / 3.0, (2.0 * q[1] * l[1] + q[2] * l[0]) / 3.0, q[2] * l[1]]
+    [
+        q[0] * l[0],
+        (q[0] * l[1] + 2.0 * q[1] * l[0]) / 3.0,
+        (2.0 * q[1] * l[1] + q[2] * l[0]) / 3.0,
+        q[2] * l[1],
+    ]
 }
 
 /// The foot of `p` on the plane `plane` (its `point` and unit normal `dir`).
@@ -364,7 +397,14 @@ fn foot(p: Point3, plane: &BlendQuadric) -> Point3 {
 
 /// A rational B-spline of one span (`SmBSplineCurve::CreateCanonical`, end
 /// multiplicities `degree + 1` on `knots`).
-fn rational_span(dim: u64, degree: usize, points: &[Point3], weights: &[f64], form: BSplineCurveForm, knots: [f64; 2]) -> Result<BSplineCurve> {
+fn rational_span(
+    dim: u64,
+    degree: usize,
+    points: &[Point3],
+    weights: &[f64],
+    form: BSplineCurveForm,
+    knots: [f64; 2],
+) -> Result<BSplineCurve> {
     BSplineCurve::create_canonical(&CanonicalData {
         dim,
         degree,
@@ -441,20 +481,27 @@ pub fn exact_mitre_curve(
             *slot = Some(g);
         }
         let solver_id = pseudo.geom(g)?.fillet_solver().ok_or_else(nul)?;
-        let vu = pseudo.vu_at_rail_end(x, Some(g), None, None)?.ok_or_else(nul)?;
+        let vu = pseudo
+            .vu_at_rail_end(x, Some(g), None, None)?
+            .ok_or_else(nul)?;
         let tsect = pseudo.fillet_vertexuse(vu)?.tsect_pnt().clone();
         let ops = solvers.ops(solver_id)?;
         let blend = classify_exact_blend(&mut *ops, k, target, &tsect)?;
         // Open gap: a round on a circular spine (a torus) has no exact mitre here yet; the
         // mitre is then the rounds' certified SSI curve
-        let circular = ops.solver().fsg.as_ref().is_some_and(|f| f.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Circular);
+        let circular = ops.solver().fsg.as_ref().is_some_and(|f| {
+            f.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Circular
+        });
         if blend.spine != BlendSpine::Line || !circular {
             return Ok(false);
         }
         let solver = ops.solver();
         let mut on = [Point3::default(); 2];
         for (kk, side) in [SrfIndex::First, SrfIndex::Second].into_iter().enumerate() {
-            let offset = pseudo.geom(g)?.offset_surface(kk, Some(solver))?.ok_or_else(nul)?;
+            let offset = pseudo
+                .geom(g)?
+                .offset_surface(kk, Some(solver))?
+                .ok_or_else(nul)?;
             let p = offset.surface.evaluate_point(k, tsect.uv_pos(side))?;
             if let Some(slot) = on.get_mut(kk) {
                 *slot = p;
@@ -471,7 +518,9 @@ pub fn exact_mitre_curve(
         let Ok(dir) = dir.unitize() else {
             return Ok(false);
         };
-        if let (Some(c), Some(a), Some(r)) = (centre.get_mut(ii), axis.get_mut(ii), radius.get_mut(ii)) {
+        if let (Some(c), Some(a), Some(r)) =
+            (centre.get_mut(ii), axis.get_mut(ii), radius.get_mut(ii))
+        {
             *c = on0;
             *a = dir;
             *r = blend.radius;
@@ -505,12 +554,15 @@ pub fn exact_mitre_curve(
 
     // X and S exactly: on the planes the rounds roll on, X is the foot of C on the common
     // face and S where each round's rail on its other face meets the side edge's line
-    let Some(EntityRef::Edgeuse(side_eu)) = pseudo.fillet_vertex(s)?.point_classification().object() else {
+    let Some(EntityRef::Edgeuse(side_eu)) =
+        pseudo.fillet_vertex(s)?.point_classification().object()
+    else {
         return Err(nul());
     };
     let side_radial = eu1::radial(target, side_eu)?.ok_or_else(nul)?;
     let walls = [eu1::face(target, side_eu)?, eu1::face(target, side_radial)?];
-    let Some(EntityRef::Face(common)) = pseudo.fillet_vertex(x)?.point_classification().object() else {
+    let Some(EntityRef::Face(common)) = pseudo.fillet_vertex(x)?.point_classification().object()
+    else {
         return Err(nul());
     };
     let plane_of = |f| -> Result<BlendQuadric> {
@@ -540,7 +592,9 @@ pub fn exact_mitre_curve(
     let x_pnt = foot(c, &common_plane);
     let mut on_edge = [Point3::default(); 2];
     for ii in 0..2 {
-        let (Some(wall), Some(a), Some(slot)) = (wall_planes.get(ii), axis.get(ii), on_edge.get_mut(ii)) else {
+        let (Some(wall), Some(a), Some(slot)) =
+            (wall_planes.get(ii), axis.get(ii), on_edge.get_mut(ii))
+        else {
             return Err(nul());
         };
         // the rail on wall ii, Q + s a, meets the edge's line, P + t e
@@ -559,7 +613,10 @@ pub fn exact_mitre_curve(
         }
     }
     let [s_pnt, s_pnt1] = on_edge;
-    if s_pnt1.distance(s_pnt) > tol || x_pnt.distance(pseudo.vertex_point(x)?) > tol || s_pnt.distance(pseudo.vertex_point(s)?) > tol {
+    if s_pnt1.distance(s_pnt) > tol
+        || x_pnt.distance(pseudo.vertex_point(x)?) > tol
+        || s_pnt.distance(pseudo.vertex_point(s)?) > tol
+    {
         return Ok(false);
     }
 
@@ -612,21 +669,37 @@ pub fn exact_mitre_curve(
         points.push(c + (um * px + wm * py) * dr);
         weights.push(if kk == 1 { (0.5 * dt).cos() } else { 1.0 });
     }
-    let curve = rational_span(3, 2, &points, &weights, BSplineCurveForm::EllipticArc, [0.0, 1.0])?;
+    let curve = rational_span(
+        3,
+        2,
+        &points,
+        &weights,
+        BSplineCurveForm::EllipticArc,
+        [0.0, 1.0],
+    )?;
     let curve = Curve::from(curve);
     let curve_ivl = curve.natural_interval();
 
     // Its UV curves on the two rounds, exact: the rational cubic with denominator W(s) (c s
     // + d), read off the round's own parameters at s = 0, 1/2, 1, held where the round's
     // surface at it is the mitre at s = 1/4, 3/4, 1/8, 7/8 (to 1e-12 of the size)
-    let ws = [weights.first().copied().ok_or_else(nul)?, weights.get(1).copied().ok_or_else(nul)?, weights.get(2).copied().ok_or_else(nul)?];
+    let ws = [
+        weights.first().copied().ok_or_else(nul)?,
+        weights.get(1).copied().ok_or_else(nul)?,
+        weights.get(2).copied().ok_or_else(nul)?,
+    ];
     let size = 1.0 + x_pnt.max_dimension() + dr;
     let mut uvs: [Option<BSplineCurve>; 2] = [None, None];
     for (ii, &g) in geoms.iter().enumerate() {
-        let surface = pseudo.geom(g)?.fillet_surface(None)?.ok_or_else(nul)?.clone();
+        let surface = pseudo
+            .geom(g)?
+            .fillet_surface(None)?
+            .ok_or_else(nul)?
+            .clone();
         // a start for the feet: the round's own (fitted) drop of the mitre
         let domain = surface.natural_uv_domain_with_nurb(k)?;
-        let dropped = surface.drop_curve::<NoObject>(k, &domain, &curve, &curve_ivl, tol, false, None, true)?;
+        let dropped = surface
+            .drop_curve::<NoObject>(k, &domain, &curve, &curve_ivl, tol, false, None, true)?;
         if dropped.uv_curves.len() != 1 || dropped.max_drop_to_surf > tol {
             return Ok(false); // not on that round: its certified intersection
         }
@@ -637,7 +710,8 @@ pub fn exact_mitre_curve(
         for (kk, &s_at) in at_s.iter().enumerate() {
             let guess = drop.evaluate_point(k, drop.natural_interval().evaluate(s_at))?;
             let p = curve.evaluate_point(k, curve_ivl.evaluate(s_at))?;
-            let Some(found) = foot_on_surface(k, &surface, p, Point2::new(guess.x, guess.y))? else {
+            let Some(found) = foot_on_surface(k, &surface, p, Point2::new(guess.x, guess.y))?
+            else {
                 return Ok(false);
             };
             if let (Some(uv_slot), Some(on_slot)) = (uv_at.get_mut(kk), on.get_mut(kk)) {
@@ -647,7 +721,11 @@ pub fn exact_mitre_curve(
         }
         // which parameter runs along the spine (N / W) and which across it (linear
         // fractional)
-        let coord = |kk: usize, dir: usize| -> f64 { uv_at.get(kk).map_or(0.0, |p| if dir == 0 { p.x } else { p.y }) };
+        let coord = |kk: usize, dir: usize| -> f64 {
+            uv_at
+                .get(kk)
+                .map_or(0.0, |p| if dir == 0 { p.x } else { p.y })
+        };
         let mut exact = None;
         for across in 0..2_usize {
             if exact.is_some() {
@@ -670,20 +748,37 @@ pub fn exact_mitre_curve(
             let uh = coord(1, along);
             let u1 = coord(2, along);
             let wh = 0.25 * (ws[0] + 2.0 * ws[1] + ws[2]);
-            let n = [u0 * ws[0], 0.5 * (4.0 * uh * wh - u0 * ws[0] - u1 * ws[2]), u1 * ws[2]];
+            let n = [
+                u0 * ws[0],
+                0.5 * (4.0 * uh * wh - u0 * ws[0] - u1 * ws[2]),
+                u1 * ws[2],
+            ];
             let den = bernstein_product_21(ws, l);
             let along_c = bernstein_product_21(n, l);
             let across_c = bernstein_product_21(ws, num);
             let mut uv_points = Vec::new();
             for j in 0..4 {
-                let (Some(&dj), Some(&aj), Some(&cj)) = (den.get(j), along_c.get(j), across_c.get(j)) else {
+                let (Some(&dj), Some(&aj), Some(&cj)) =
+                    (den.get(j), along_c.get(j), across_c.get(j))
+                else {
                     return Err(nul());
                 };
                 let da = aj / dj;
                 let dc = cj / dj;
-                uv_points.push(if across == 1 { Point3::new(da, dc, 0.0) } else { Point3::new(dc, da, 0.0) });
+                uv_points.push(if across == 1 {
+                    Point3::new(da, dc, 0.0)
+                } else {
+                    Point3::new(dc, da, 0.0)
+                });
             }
-            let try_uv = rational_span(2, 3, &uv_points, &den, BSplineCurveForm::Unspecified, [curve_ivl.min(), curve_ivl.max()])?;
+            let try_uv = rational_span(
+                2,
+                3,
+                &uv_points,
+                &den,
+                BSplineCurveForm::Unspecified,
+                [curve_ivl.min(), curve_ivl.max()],
+            )?;
             let mut holds = true;
             for (kk, &s_at) in at_s.iter().enumerate() {
                 if !holds {
@@ -711,9 +806,12 @@ pub fn exact_mitre_curve(
     pseudo.set_vertex_point(s, s_pnt)?;
     {
         let ivl = edge::interval(target, side_edge)?;
-        let dropped = side_curve.drop_point(k, &ivl, s_pnt, None, tol, None, SolverOperation::Minimize)?;
+        let dropped =
+            side_curve.drop_point(k, &ivl, s_pnt, None, tol, None, SolverOperation::Minimize)?;
         if dropped.success {
-            pseudo.fillet_vertex_mut(s)?.set_original_t_param(dropped.parameter);
+            pseudo
+                .fillet_vertex_mut(s)?
+                .set_original_t_param(dropped.parameter);
         }
     }
     let [uv0, uv1] = uvs;
@@ -721,7 +819,9 @@ pub fn exact_mitre_curve(
         pseudo.set_edgeuse_uv_curve(eu, uv.map(Curve::from), true, true)?;
         pseudo.geom_mut(g)?.add_side_fillet_edgeuse(eu);
     }
-    pseudo.fillet_edge_mut(mitre)?.set_fillet_edge_type(FilletEdgeType::Precomputed);
+    pseudo
+        .fillet_edge_mut(mitre)?
+        .set_fillet_edge_type(FilletEdgeType::Precomputed);
     Ok(true)
 }
 
@@ -735,7 +835,10 @@ mod tests {
         let p = bernstein_product_21([1.0, 2.0, 4.0], [2.0, 1.0]);
         for t in [0.0, 0.3, 0.5, 1.0_f64] {
             let s = 1.0 - t;
-            let cubic = p[0] * s * s * s + 3.0 * p[1] * s * s * t + 3.0 * p[2] * s * t * t + p[3] * t * t * t;
+            let cubic = p[0] * s * s * s
+                + 3.0 * p[1] * s * s * t
+                + 3.0 * p[2] * s * t * t
+                + p[3] * t * t * t;
             let want = (s * s + 4.0 * s * t + 4.0 * t * t) * (2.0 * s + t);
             assert!((cubic - want).abs() < 1e-14, "{t}: {cubic} vs {want}");
         }
@@ -743,12 +846,19 @@ mod tests {
 
     #[test]
     fn mitre_turn_needs_three_edges() {
-        let turn = BlendCorner { event: BlendCornerEvent::Turn, turn: BlendTurn::Mitre, end: BlendEnd::OnEndFace };
+        let turn = BlendCorner {
+            event: BlendCornerEvent::Turn,
+            turn: BlendTurn::Mitre,
+            end: BlendEnd::OnEndFace,
+        };
         let e = EdgeuseId::from_index(0);
         assert!(turn.is_mitre_turn(Some(&[e, e, e])));
         assert!(!turn.is_mitre_turn(Some(&[e, e, e, e])));
         assert!(!turn.is_mitre_turn(None));
-        let join = BlendCorner { event: BlendCornerEvent::Join, ..turn };
+        let join = BlendCorner {
+            event: BlendCornerEvent::Join,
+            ..turn
+        };
         assert!(!join.is_mitre_turn(Some(&[e, e, e])));
         assert!(!join.is_swept());
     }

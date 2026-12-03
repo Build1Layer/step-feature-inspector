@@ -40,10 +40,15 @@ impl PrimitiveCreation {
         blend_face: &mut Option<FaceId>,
     ) -> Result<()> {
         // Get edgeuse connecting edge to face
-        let first_edgeuse = crate::topology::edge::edgeuse_of_face(a.brep(brep)?, first.1, Some(first.0))?;
-        let second_edgeuse = crate::topology::edge::edgeuse_of_face(a.brep(brep)?, second.1, Some(second.0))?;
+        let first_edgeuse =
+            crate::topology::edge::edgeuse_of_face(a.brep(brep)?, first.1, Some(first.0))?;
+        let second_edgeuse =
+            crate::topology::edge::edgeuse_of_face(a.brep(brep)?, second.1, Some(second.0))?;
         if first_edgeuse.is_none() || second_edgeuse.is_none() {
-            return Err(SolidError::invalid_input(OP, "edge has no edge use on its face"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "edge has no edge use on its face",
+            ));
         }
 
         // extract values from the options
@@ -61,7 +66,13 @@ impl PrimitiveCreation {
             first_edgeuse,
             second_edgeuse,
             blend_face,
-            BlendPrimitiveOptions { curvature, ends, curves_direction, start_tangent_length, end_tangent_length },
+            BlendPrimitiveOptions {
+                curvature,
+                ends,
+                curves_direction,
+                start_tangent_length,
+                end_tangent_length,
+            },
         );
         ignore_status(passed_on(blend, p)?)?;
         Ok(())

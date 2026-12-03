@@ -20,7 +20,8 @@ use crate::error::{NlibCode, Result, SolidError};
 /// the storage cannot be allocated (as upstream's failed `N_Malloc`).
 fn filled<T: Clone>(len: usize, x: T, op: &'static str) -> Result<Vec<T>> {
     let mut v = Vec::new();
-    v.try_reserve_exact(len).map_err(|_| SolidError::nlib(op, NlibCode::Memory))?;
+    v.try_reserve_exact(len)
+        .map_err(|_| SolidError::nlib(op, NlibCode::Memory))?;
     v.resize(len, x);
     Ok(v)
 }
@@ -29,7 +30,8 @@ fn filled<T: Clone>(len: usize, x: T, op: &'static str) -> Result<Vec<T>> {
 /// `NL_MEM_ERR` where the storage cannot be allocated.
 fn grid<T: Clone>(rows: usize, cols: usize, x: T, op: &'static str) -> Result<Vec<Vec<T>>> {
     let mut w = Vec::new();
-    w.try_reserve_exact(rows).map_err(|_| SolidError::nlib(op, NlibCode::Memory))?;
+    w.try_reserve_exact(rows)
+        .map_err(|_| SolidError::nlib(op, NlibCode::Memory))?;
     for _ in 0..rows {
         w.push(filled(cols, x.clone(), op)?);
     }
@@ -43,7 +45,10 @@ const DEGREE_RANGE_MAX: usize = 32767;
 /// cannot express; bounds the index arithmetic and scratch sizes derived from it).
 fn degree(p: usize, op: &'static str) -> Result<usize> {
     if p > DEGREE_RANGE_MAX {
-        return Err(SolidError::InvalidInput { operation: op, reason: "degree above upstream's NL_DEGREE (short) range" });
+        return Err(SolidError::InvalidInput {
+            operation: op,
+            reason: "degree above upstream's NL_DEGREE (short) range",
+        });
     }
     Ok(p)
 }

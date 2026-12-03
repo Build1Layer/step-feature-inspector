@@ -54,12 +54,12 @@
 //!   [`UpstreamFixes::ssi_trace_tangent_curves_once`](crate::kernel::UpstreamFixes::ssi_trace_tangent_curves_once)
 //!   a traced curve removes, before it is flushed, the start points left in a tangent
 //!   cluster with either of its ends (`SurfaceIntersector::remove_end_tangent_clusters`);
-//!   the upstream fork's tangency-labs/smlib@0ce09f2. Off by default (upstream
+//!   the SolidCraft fork's tangency-labs/smlib@0ce09f2. Off by default (upstream
 //!   behaviour).
 //! - **Opt-in fix (WR-77, #393, #2110).** With
 //!   [`UpstreamFixes::ssi_split_curves_at_singular_points`](crate::kernel::UpstreamFixes::ssi_split_curves_at_singular_points)
 //!   the curves are split at the singular points they pass through after the tangent
-//!   nodes are added (`super::singular_splits`); the upstream fork's
+//!   nodes are added (`super::singular_splits`); the SolidCraft fork's
 //!   tangency-labs/smlib@3c9d1d3. Off by default (upstream behaviour).
 //! - **Empty trace (WR-80).** A curve is traced back the other way
 //!   ([`SurfaceIntersector::trace_back`], part 4) only when `TraceCurve` produced
@@ -125,7 +125,11 @@ pub struct GrazingBox {
 ///
 /// `SM_ERR_NULL_POINTER` for a surface without cache or tree (`NER`);
 /// [`SolidError::Unported`] from the cache and tree builds.
-pub fn intersection_surface_caches<O: Copy + PartialEq>(k: &Kernel, si: &SurfaceIntersector<'_>, handles: [O; 2]) -> Result<Vec<SurfaceCache<O>>> {
+pub fn intersection_surface_caches<O: Copy + PartialEq>(
+    k: &Kernel,
+    si: &SurfaceIntersector<'_>,
+    handles: [O; 2],
+) -> Result<Vec<SurfaceCache<O>>> {
     intersection_surface_caches_in(k, si, handles.map(Some), None)
 }
 
@@ -211,7 +215,12 @@ impl SurfaceIntersector<'_> {
     /// # Errors
     ///
     /// Those of the evaluations, unit vectors and degenerate curves.
-    pub fn grazing_box_process(&self, k: &Kernel, uv_domain1: &Extent2d, uv_domain2: &Extent2d) -> Result<(bool, Option<GrazingBox>)> {
+    pub fn grazing_box_process(
+        &self,
+        k: &Kernel,
+        uv_domain1: &Extent2d,
+        uv_domain2: &Extent2d,
+    ) -> Result<(bool, Option<GrazingBox>)> {
         // locals
         let approx_tol_3d = self.this_approx_tol_3d;
 
@@ -235,8 +244,10 @@ impl SurfaceIntersector<'_> {
 
                         // a corner inside both intersection domains: compare the
                         // 3D points
-                        let (pnt1, mut du1, mut dv1) = evaluate_1st_derivatives(k, self.surface(SrfIndex::First), uv1)?;
-                        let (pnt2, mut du2, mut dv2) = evaluate_1st_derivatives(k, self.surface(SrfIndex::Second), uv2)?;
+                        let (pnt1, mut du1, mut dv1) =
+                            evaluate_1st_derivatives(k, self.surface(SrfIndex::First), uv1)?;
+                        let (pnt2, mut du2, mut dv2) =
+                            evaluate_1st_derivatives(k, self.surface(SrfIndex::Second), uv2)?;
                         if iu1 == 1 {
                             du1 = -du1;
                         }
@@ -284,7 +295,9 @@ impl SurfaceIntersector<'_> {
 
                             // both derivative vectors of the second surface are
                             // perpendicular to the first tangent plane: no good read
-                            if proj_du2.length_squared() < EFF_ZERO_SQ && proj_dv2.length_squared() < EFF_ZERO_SQ {
+                            if proj_du2.length_squared() < EFF_ZERO_SQ
+                                && proj_dv2.length_squared() < EFF_ZERO_SQ
+                            {
                                 return Ok((true, None));
                             }
 
@@ -299,9 +312,16 @@ impl SurfaceIntersector<'_> {
 
                             if !u_inside && !v_inside {
                                 // a point intersection - mark it with degenerate curves
-                                let curve_3d = Curve::from(BSplineCurve::create_degenerate_curve(3, pnt1)?);
-                                let uv_curve1 = Curve::from(BSplineCurve::create_degenerate_curve(2, Vec3::from(uv1))?);
-                                let uv_curve2 = Curve::from(BSplineCurve::create_degenerate_curve(2, Vec3::from(uv2))?);
+                                let curve_3d =
+                                    Curve::from(BSplineCurve::create_degenerate_curve(3, pnt1)?);
+                                let uv_curve1 = Curve::from(BSplineCurve::create_degenerate_curve(
+                                    2,
+                                    Vec3::from(uv1),
+                                )?);
+                                let uv_curve2 = Curve::from(BSplineCurve::create_degenerate_curve(
+                                    2,
+                                    Vec3::from(uv2),
+                                )?);
                                 let dist = pnt1.distance(pnt2);
                                 return Ok((
                                     false,
@@ -350,8 +370,13 @@ pub fn do_intersection(
     let mut caches: Vec<SurfaceCache<IntersectionSurface>>;
     let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
         AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
-    ssi.base.set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
-    caches = intersection_surface_caches(k, &ssi.base, [IntersectionSurface::First, IntersectionSurface::Second])?;
+    ssi.base
+        .set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
+    caches = intersection_surface_caches(
+        k,
+        &ssi.base,
+        [IntersectionSurface::First, IntersectionSurface::Second],
+    )?;
     ssi.do_intersection_with_caches(k, &mut caches, opt_approx_tol_3d, opt_ang_tol_rad)
 }
 
@@ -375,10 +400,19 @@ pub fn do_intersection_with_context<O: SolutionObject + Copy + PartialEq>(
     handles: [Option<O>; 2],
 ) -> Result<SurfaceIntersection> {
     let mut caches: Vec<SurfaceCache<O>>;
-    let mut ssi: AdvSurfaceIntersector<'_, '_, O> = AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
-    ssi.base.set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
+    let mut ssi: AdvSurfaceIntersector<'_, '_, O> =
+        AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
+    ssi.base
+        .set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
     caches = intersection_surface_caches_with_context(k, &ssi.base, handles, context)?;
-    ssi.do_intersection_in(k, &mut caches, opt_approx_tol_3d, opt_ang_tol_rad, context.face_queries(), true)
+    ssi.do_intersection_in(
+        k,
+        &mut caches,
+        opt_approx_tol_3d,
+        opt_ang_tol_rad,
+        context.face_queries(),
+        true,
+    )
 }
 
 impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't, O> {
@@ -426,7 +460,13 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         opt_approx_tol_3d: Option<f64>,
         opt_ang_tol_rad: Option<f64>,
     ) -> Result<SurfaceIntersection> {
-        self.do_intersection_with_caches_and_queries(k, caches, opt_approx_tol_3d, opt_ang_tol_rad, None)
+        self.do_intersection_with_caches_and_queries(
+            k,
+            caches,
+            opt_approx_tol_3d,
+            opt_ang_tol_rad,
+            None,
+        )
     }
 
     /// [`AdvSurfaceIntersector::do_intersection_with_caches`] with the face
@@ -445,7 +485,14 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         opt_ang_tol_rad: Option<f64>,
         queries: Option<&dyn FaceQueries<O>>,
     ) -> Result<SurfaceIntersection> {
-        self.do_intersection_in(k, caches, opt_approx_tol_3d, opt_ang_tol_rad, queries, false)
+        self.do_intersection_in(
+            k,
+            caches,
+            opt_approx_tol_3d,
+            opt_ang_tol_rad,
+            queries,
+            false,
+        )
     }
 
     /// [`AdvSurfaceIntersector::do_intersection_with_caches_and_queries`]; with
@@ -481,7 +528,13 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         }
         for c in caches.iter_mut().take(2) {
             if !(trees_ready && c.tree().is_some()) {
-                c.get_tree(k).map_err(|e| if e.is_unported_or_cancelled() { e } else { SolidError::null_pointer(OP_DI) })?;
+                c.get_tree(k).map_err(|e| {
+                    if e.is_unported_or_cancelled() {
+                        e
+                    } else {
+                        SolidError::null_pointer(OP_DI)
+                    }
+                })?;
             }
 
             // Turn off point testing so GlobalPointSolve() keeps all point solutions;
@@ -492,8 +545,15 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         }
 
         // the boundary bounding planes of both caches (copies: lazily computed)
-        let planes: Vec<PatchBoundaryBoundingPlanes> = caches.iter_mut().take(2).map(|c| c.patch_boundary_bounding_planes().clone()).collect();
-        let mut planes1 = planes.first().cloned().ok_or(SolidError::null_pointer(OP_DI))?;
+        let planes: Vec<PatchBoundaryBoundingPlanes> = caches
+            .iter_mut()
+            .take(2)
+            .map(|c| c.patch_boundary_bounding_planes().clone())
+            .collect();
+        let mut planes1 = planes
+            .first()
+            .cloned()
+            .ok_or(SolidError::null_pointer(OP_DI))?;
         let mut planes2 = planes.get(1).cloned().unwrap_or_else(|| planes1.clone());
 
         let caches: &'t [SurfaceCache<O>] = caches;
@@ -504,7 +564,9 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         // no work - root treeNode bounding boxes are disjoint
         let root_box = |c: &SurfaceCache<O>| -> Result<Extent3d> {
             let tree = c.tree().ok_or(SolidError::null_pointer(OP_DI))?;
-            let top = tree.top_node().ok_or(SolidError::invalid_input(OP_DI, "tree without top node"))?;
+            let top = tree
+                .top_node()
+                .ok_or(SolidError::invalid_input(OP_DI, "tree without top node"))?;
             Ok(tree.node(top)?.bbox)
         };
         let root1 = root_box(cache1)?;
@@ -544,22 +606,30 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
 
         // refine the intersection box from the leaf box intersections (status ignored,
         // passed on with the flag)
-        let _ = passed_on(bbox.set_min_max(Vec3::new(s[0], s[1], s[2]), Vec3::new(s[3], s[4], s[5])), pass)?;
+        let _ = passed_on(
+            bbox.set_min_max(Vec3::new(s[0], s[1], s[2]), Vec3::new(s[3], s[4], s[5])),
+            pass,
+        )?;
 
         // a single leafNode box intersection - may be a point
         if s[6] < 2.0 {
             let size = bbox.size();
 
             // count the number of small dimensions: 3 = a point intersection
-            let small_count = usize::from(size.x < 2.0 * tol) + usize::from(size.y < 2.0 * tol) + usize::from(size.z < 2.0 * tol);
+            let small_count = usize::from(size.x < 2.0 * tol)
+                + usize::from(size.y < 2.0 * tol)
+                + usize::from(size.z < 2.0 * tol);
 
             // when any dimension is smaller than 2*tolerance
             if small_count > 0 {
-                let uv_domain1 = Extent2d::from_points(Point2::new(e[0], e[1]), Point2::new(e[2], e[3]));
-                let uv_domain2 = Extent2d::from_points(Point2::new(e[4], e[5]), Point2::new(e[6], e[7]));
+                let uv_domain1 =
+                    Extent2d::from_points(Point2::new(e[0], e[1]), Point2::new(e[2], e[3]));
+                let uv_domain2 =
+                    Extent2d::from_points(Point2::new(e[4], e[5]), Point2::new(e[6], e[7]));
 
                 // resolve the intersection
-                let (more_work_required, touching) = self.base.grazing_box_process(k, &uv_domain1, &uv_domain2)?;
+                let (more_work_required, touching) =
+                    self.base.grazing_box_process(k, &uv_domain1, &uv_domain2)?;
                 if !more_work_required {
                     if let Some(g) = touching {
                         let [uv1, uv2] = g.uv_curves;
@@ -578,7 +648,14 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         let mut out = TsectCurves::default();
 
         // check boundary curve bounding planes for possible disjointness or grazing
-        let boundary_test_result = self.base.do_boundary_plane_test(k, &mut planes1, &mut planes2, tol, &bbox, &mut out)?;
+        let boundary_test_result = self.base.do_boundary_plane_test(
+            k,
+            &mut planes1,
+            &mut planes2,
+            tol,
+            &bbox,
+            &mut out,
+        )?;
 
         // set output with any graze intersections
         if boundary_test_result == BoundaryPlaneTestResult::Graze && !out.curves_3d.is_empty() {
@@ -591,7 +668,10 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         }
 
         // Return if the boundary plane test detected disjointness or grazing
-        if matches!(boundary_test_result, BoundaryPlaneTestResult::Graze | BoundaryPlaneTestResult::Disjoint) {
+        if matches!(
+            boundary_test_result,
+            BoundaryPlaneTestResult::Graze | BoundaryPlaneTestResult::Disjoint
+        ) {
             return Ok(result);
         }
 
@@ -599,14 +679,24 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
         // Surf1/Surf2->NaturalBoundaryCurve Intersections (on copies of the caches:
         // exact ones, since upstream searches its own caches)
         if !self.base.doing_self_intersection {
-            let mut boundary_caches = caches.iter().map(SurfaceCache::clone_for_evaluation).collect::<Result<Vec<_>>>()?;
-            self.base.find_boundary_start_points_with_queries(k, &mut boundary_caches, &bbox, &mut out, queries)?;
+            let mut boundary_caches = caches
+                .iter()
+                .map(SurfaceCache::clone_for_evaluation)
+                .collect::<Result<Vec<_>>>()?;
+            self.base.find_boundary_start_points_with_queries(
+                k,
+                &mut boundary_caches,
+                &bbox,
+                &mut out,
+                queries,
+            )?;
         }
 
         // while there are boundaryCurve/Surface xsect startPoints, use them to trace
         // out intersection curves (each pass pops one; none adds any)
         // (not upstream, opt-in: one bound on the trace steps of all the start points, HANG-52)
-        self.base.set_trace_budget(k.fixes.ssi_start_loop_trace_budget);
+        self.base
+            .set_trace_budget(k.fixes.ssi_start_loop_trace_budget);
         while let Some(&start) = self.base.start_points.last() {
             k.check_cancelled(OP_DI)?;
             // keep a copy of the start point (operator= into a fresh element)
@@ -629,8 +719,10 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
                 // trace the curve in both directions
                 let sp = self.base.point(start)?;
                 let along = |srf: SrfIndex| {
-                    (sp.u_param_type(srf) == ExtentPointType::Inside || is_zero_to_tol(sp.uv_deriv(srf).x, EFF_ZERO))
-                        && (sp.v_param_type(srf) == ExtentPointType::Inside || is_zero_to_tol(sp.uv_deriv(srf).y, EFF_ZERO))
+                    (sp.u_param_type(srf) == ExtentPointType::Inside
+                        || is_zero_to_tol(sp.uv_deriv(srf).x, EFF_ZERO))
+                        && (sp.v_param_type(srf) == ExtentPointType::Inside
+                            || is_zero_to_tol(sp.uv_deriv(srf).y, EFF_ZERO))
                 };
                 // trace the curve in the opposite direction (not an empty trace, WR-80)
                 if !self.base.curve_is_closed
@@ -679,16 +771,42 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
             let seeds = core::mem::take(&mut self.tangent_curve_seeds);
             let mut curves = TsectCurves {
                 curves_3d: core::mem::take(&mut interior.curves_3d),
-                uv_curves: [core::mem::take(&mut interior.surface1_uv_curves), core::mem::take(&mut interior.surface2_uv_curves)],
+                uv_curves: [
+                    core::mem::take(&mut interior.surface1_uv_curves),
+                    core::mem::take(&mut interior.surface2_uv_curves),
+                ],
                 curve_types: core::mem::take(&mut interior.curve_types),
                 deviations: core::mem::take(&mut interior.deviations),
             };
-            let traced = super::tangent_curves::find_tangent_curves(k, &mut self.base, size, &seeds, &mut curves);
-            let TsectCurves { curves_3d, uv_curves: [surface1_uv_curves, surface2_uv_curves], curve_types, deviations } = curves;
-            interior = InteriorCurves { curves_3d, surface1_uv_curves, surface2_uv_curves, curve_types, deviations };
+            let traced = super::tangent_curves::find_tangent_curves(
+                k,
+                &mut self.base,
+                size,
+                &seeds,
+                &mut curves,
+            );
+            let TsectCurves {
+                curves_3d,
+                uv_curves: [surface1_uv_curves, surface2_uv_curves],
+                curve_types,
+                deviations,
+            } = curves;
+            interior = InteriorCurves {
+                curves_3d,
+                surface1_uv_curves,
+                surface2_uv_curves,
+                curve_types,
+                deviations,
+            };
             tangent_nodes = traced?;
         }
-        let InteriorCurves { mut curves_3d, mut surface1_uv_curves, mut surface2_uv_curves, mut curve_types, mut deviations } = interior;
+        let InteriorCurves {
+            mut curves_3d,
+            mut surface1_uv_curves,
+            mut surface2_uv_curves,
+            mut curve_types,
+            mut deviations,
+        } = interior;
 
         // remove degenerate Curves whose points lie on nonDegenerate intersections
         let mut ii = 0;
@@ -696,10 +814,24 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
             if curve.is_degenerate(k, EFF_ZERO, None)? {
                 // status ignored: an unset point (passed on with
                 // `ssi_proto_topology_statuses_pass_on`, fork bcc6f01)
-                let point = ignored(passed_on(curve.evaluate_point(k, 0.0), k.fixes.ssi_proto_topology_statuses_pass_on)?)?.unwrap_or(Vec3::UNDEF);
-                if self.base.is_point_on_curve(k, point, &curves_3d, Some(ii))? {
-                    if ii >= surface1_uv_curves.len() || ii >= surface2_uv_curves.len() || ii >= deviations.len() || ii >= curve_types.len() {
-                        return Err(SolidError::invalid_input(OP_DI, "curve arrays of different lengths (upstream reads past them)"));
+                let point = ignored(passed_on(
+                    curve.evaluate_point(k, 0.0),
+                    k.fixes.ssi_proto_topology_statuses_pass_on,
+                )?)?
+                .unwrap_or(Vec3::UNDEF);
+                if self
+                    .base
+                    .is_point_on_curve(k, point, &curves_3d, Some(ii))?
+                {
+                    if ii >= surface1_uv_curves.len()
+                        || ii >= surface2_uv_curves.len()
+                        || ii >= deviations.len()
+                        || ii >= curve_types.len()
+                    {
+                        return Err(SolidError::invalid_input(
+                            OP_DI,
+                            "curve arrays of different lengths (upstream reads past them)",
+                        ));
                     }
                     curves_3d.remove(ii);
                     surface1_uv_curves.remove(ii);
@@ -745,8 +877,12 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
 
         // set outputs
         result.curves_3d.extend(curves_3d);
-        result.surface1_uv_curves.extend(surface1_uv_curves.into_iter().map(Some));
-        result.surface2_uv_curves.extend(surface2_uv_curves.into_iter().map(Some));
+        result
+            .surface1_uv_curves
+            .extend(surface1_uv_curves.into_iter().map(Some));
+        result
+            .surface2_uv_curves
+            .extend(surface2_uv_curves.into_iter().map(Some));
         result.deviations.extend(deviations);
         result.curve_types.extend(curve_types);
         Ok(result)
@@ -754,7 +890,11 @@ impl<'t, O: SolutionObject + Copy + PartialEq + 't> AdvSurfaceIntersector<'_, 't
 }
 
 /// `SmSurface::Evaluate1stDerivatives(uv, TRUE, TRUE, ..)`.
-fn evaluate_1st_derivatives(k: &Kernel, surface: &Surface, uv: Point2) -> Result<(Point3, Vec3, Vec3)> {
+fn evaluate_1st_derivatives(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+) -> Result<(Point3, Vec3, Vec3)> {
     crate::surface::surface::p1::evaluate_1st_derivatives(k, surface, uv, Side::Left, Side::Left)
 }
 
@@ -795,7 +935,9 @@ mod tests {
         let a = plane([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let b = plane([1.0, 1.0, 0.0], [s, s, 0.0], [0.0, 0.0, 1.0]);
         let si = SurfaceIntersector::new(k, &a, &unit(), &b, &unit(), false).unwrap();
-        let (more, touching) = si.grazing_box_process(k, &corner(1.0, 1.0), &corner(0.0, 0.0)).unwrap();
+        let (more, touching) = si
+            .grazing_box_process(k, &corner(1.0, 1.0), &corner(0.0, 0.0))
+            .unwrap();
         assert!(!more);
         let g = touching.unwrap();
         assert_eq!(g.curve_type, TsectCurveType::Touching);
@@ -813,7 +955,9 @@ mod tests {
         let a = plane([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let b = plane([1.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let si = SurfaceIntersector::new(k, &a, &unit(), &b, &unit(), false).unwrap();
-        let (more, touching) = si.grazing_box_process(k, &corner(1.0, 1.0), &corner(0.0, 0.0)).unwrap();
+        let (more, touching) = si
+            .grazing_box_process(k, &corner(1.0, 1.0), &corner(0.0, 0.0))
+            .unwrap();
         assert!(more);
         assert!(touching.is_none());
     }
@@ -839,10 +983,19 @@ mod tests {
         let a = plane([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let b = plane([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let k = Kernel::default();
-        let mut ssi: AdvSurfaceIntersector<'_, '_, NoSurfaceHandle> = AdvSurfaceIntersector::new(&k, &a, &unit(), &b, &unit(), false).unwrap();
+        let mut ssi: AdvSurfaceIntersector<'_, '_, NoSurfaceHandle> =
+            AdvSurfaceIntersector::new(&k, &a, &unit(), &b, &unit(), false).unwrap();
         let mut caches: Vec<SurfaceCache<NoSurfaceHandle>> = Vec::new();
-        let e = ssi.do_intersection_with_caches(&k, &mut caches, Some(0.5), Some(0.1)).unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. }));
+        let e = ssi
+            .do_intersection_with_caches(&k, &mut caches, Some(0.5), Some(0.1))
+            .unwrap_err();
+        assert!(matches!(
+            e,
+            SolidError::Upstream {
+                code: SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
         // the tolerances are set first
         assert_eq!(ssi.base.this_approx_tol_3d, 0.5);
         assert_eq!(ssi.base.this_ang_tol_rad, 0.1);
@@ -851,7 +1004,8 @@ mod tests {
     /// [`do_intersection`] of a unit sphere with the plane z = 0.5 (the surfaces of
     /// `tangent_tracer`'s tests), the start-point loop bounded to `steps` trace steps.
     fn sphere_cut_with_trace_steps(k: &Kernel, steps: u64) -> Result<SurfaceIntersection> {
-        let sphere = Surface::from(Sphere::create_canonical(k, &Axis2Placement::default(), 1.0).unwrap());
+        let sphere =
+            Surface::from(Sphere::create_canonical(k, &Axis2Placement::default(), 1.0).unwrap());
         let plane = Surface::from(
             BSplineSurface::create_bilinear_surface(
                 Vec3::new(-1.0, -1.0, 0.5),
@@ -865,9 +1019,15 @@ mod tests {
         let d2 = plane.natural_uv_domain_with_nurb(k).unwrap();
         // as `do_intersection`, with the bound lowered
         let mut caches: Vec<SurfaceCache<IntersectionSurface>>;
-        let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> = AdvSurfaceIntersector::new(k, &sphere, &d1, &plane, &d2, false).unwrap();
+        let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+            AdvSurfaceIntersector::new(k, &sphere, &d1, &plane, &d2, false).unwrap();
         ssi.base.start_loop_trace_steps = steps;
-        caches = intersection_surface_caches(k, &ssi.base, [IntersectionSurface::First, IntersectionSurface::Second]).unwrap();
+        caches = intersection_surface_caches(
+            k,
+            &ssi.base,
+            [IntersectionSurface::First, IntersectionSurface::Second],
+        )
+        .unwrap();
         ssi.do_intersection_with_caches(k, &mut caches, None, None)
     }
 
@@ -879,7 +1039,9 @@ mod tests {
     #[test]
     fn intersections_are_the_same_with_statuses_passed_on() {
         let sphere_k = Kernel::default();
-        let sphere = Surface::from(Sphere::create_canonical(&sphere_k, &Axis2Placement::default(), 1.0).unwrap());
+        let sphere = Surface::from(
+            Sphere::create_canonical(&sphere_k, &Axis2Placement::default(), 1.0).unwrap(),
+        );
         let cut = Surface::from(
             BSplineSurface::create_bilinear_surface(
                 Vec3::new(-1.0, -1.0, 0.5),
@@ -901,7 +1063,10 @@ mod tests {
                 .iter()
                 .map(|c| {
                     let ivl = c.natural_interval();
-                    (c.evaluate_point(&k, ivl.min()).unwrap(), c.evaluate_point(&k, ivl.max()).unwrap())
+                    (
+                        c.evaluate_point(&k, ivl.min()).unwrap(),
+                        c.evaluate_point(&k, ivl.max()).unwrap(),
+                    )
                 })
                 .collect::<Vec<_>>()
         };
@@ -922,7 +1087,10 @@ mod tests {
         assert!(!off.curves_3d.is_empty());
 
         k.fixes.ssi_start_loop_trace_budget = true;
-        assert!(matches!(sphere_cut_with_trace_steps(&k, 1), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            sphere_cut_with_trace_steps(&k, 1),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let on = sphere_cut_with_trace_steps(&k, MAX_START_LOOP_TRACE_STEPS).unwrap();
         assert_eq!(on.curves_3d.len(), off.curves_3d.len());
         assert_eq!(on.curve_types, off.curve_types);

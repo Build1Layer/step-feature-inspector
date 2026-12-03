@@ -65,19 +65,26 @@ STL 没有解析曲面，只能查看，不会参与特征识别；其分析结�
 
 ## 架构
 
+本仓库包含检查器完整源码闭包，发布 exe 由本仓库源码构建：
+
 ```text
 apps/desktop        桌面入口（eframe / egui）
-crates/view         界面外壳、轻量视口、图表
-crates/report       Excel 汇总与明细导出
-crates/model        文件发现、文档模型、批量分析调度
-crates/features     精确曲面特征分类与孔型推断
-crates/brep         STEP / STL 加载、B-rep 与显示网格
-vendor/*            B-rep 基础栈（从上游 MIT OR Apache-2.0 代码抽离）
+crates/engine       命令注册表、会话、撤销/重做与选择
+crates/ui-egui      界面外壳、视口、图标与主题
+crates/ui-text      文案与翻译
+crates/kernel       B-rep 内核、曲面与三角化
+crates/step         STEP 导入导出
+crates/io           设计文件、缓存、报告
+crates/doc          文档模型
+crates/*            几何、草图、GPU、渲染等其余内部 crate
+assets/             图标、字体、语言、主题、着色器与示例
+vendor/solidcore    NVIDIA SMLib 的纯 Rust 移植（Apache-2.0）
+vendor/*            egui-wgpu 与 winit 的本地补丁
 ```
 
 模块边界与数据流见 [docs/architecture.md](docs/architecture.md)，详细使用说明见 [docs/usage.md](docs/usage.md)。
 
-项目不依赖命令注册表、MCP、装配、钣金、完整 CAD 编辑器 UI 或 OCCT。
+项目不依赖 OCCT 或任何商业 CAD；不使用 MCP、装配、钣金等运行时能力。
 
 ## 许可证与署名
 

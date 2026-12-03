@@ -70,7 +70,9 @@ use crate::kernel::Kernel;
 use crate::math::Vec3;
 use crate::surface::surface::Surface;
 use crate::topology::brep::p10::{make_topology_from_data, MakeTopologyOptions, TopologyEnv};
-use crate::topology::brep_data::{read_curve_from_db, read_surface_from_db, AttributeSink, BrepData, Keyed, TopologyData};
+use crate::topology::brep_data::{
+    read_curve_from_db, read_surface_from_db, AttributeSink, BrepData, Keyed, TopologyData,
+};
 use crate::topology::database_io::{DatabaseReader, FileType, InputStream};
 use crate::topology::Brep;
 
@@ -132,7 +134,8 @@ pub struct PartEnv<'a> {
 
 /// `*rDB.GetInStreamPtr()` (upstream dereferences `NULL` without a stream).
 fn stream(db: &mut DatabaseReader) -> Result<&mut InputStream> {
-    db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_PART))
+    db.in_stream_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP_PART))
 }
 
 /// `fin.getline(sBuff, MAXSIZE)`.
@@ -182,7 +185,11 @@ fn scan_long(line: &[u8], prefix: &[u8]) -> Option<i64> {
     let mut value: i64 = 0;
     for &c in digits.get(..n)? {
         let d = i64::from(c - b'0');
-        let next = if negative { value.checked_mul(10).and_then(|v| v.checked_sub(d)) } else { value.checked_mul(10).and_then(|v| v.checked_add(d)) };
+        let next = if negative {
+            value.checked_mul(10).and_then(|v| v.checked_sub(d))
+        } else {
+            value.checked_mul(10).and_then(|v| v.checked_add(d))
+        };
         match next {
             Some(v) => value = v,
             None => return Some(clamped),
@@ -193,8 +200,17 @@ fn scan_long(line: &[u8], prefix: &[u8]) -> Option<i64> {
 
 /// A header-declared count as a loop bound: rejected above `cap` or when the remaining
 /// input cannot hold `min_bytes` per item.
-fn checked_count(db: &DatabaseReader, count: u64, cap: u64, min_bytes: usize, op: &'static str) -> Result<usize> {
-    let too_big = SolidError::InvalidInput { operation: op, reason: "header-declared size exceeds the remaining input" };
+fn checked_count(
+    db: &DatabaseReader,
+    count: u64,
+    cap: u64,
+    min_bytes: usize,
+    op: &'static str,
+) -> Result<usize> {
+    let too_big = SolidError::InvalidInput {
+        operation: op,
+        reason: "header-declared size exceeds the remaining input",
+    };
     if count > cap {
         return Err(too_big);
     }
@@ -212,7 +228,10 @@ fn position(db: &DatabaseReader) -> usize {
 /// item on, the stream must still be good (not upstream).
 fn before_item(db: &DatabaseReader, i: usize, op: &'static str) -> Result<()> {
     if i > 0 && !db.in_stream().is_some_and(InputStream::good) {
-        return Err(SolidError::invalid_input(op, "stream ended before the counted items"));
+        return Err(SolidError::invalid_input(
+            op,
+            "stream ended before the counted items",
+        ));
     }
     Ok(())
 }
@@ -221,7 +240,10 @@ fn before_item(db: &DatabaseReader, i: usize, op: &'static str) -> Result<()> {
 /// (not upstream).
 fn after_item(db: &DatabaseReader, start: usize, op: &'static str) -> Result<()> {
     if position(db) == start {
-        return Err(SolidError::invalid_input(op, "counted item consumed no input"));
+        return Err(SolidError::invalid_input(
+            op,
+            "counted item consumed no input",
+        ));
     }
     Ok(())
 }
@@ -232,7 +254,12 @@ fn after_item(db: &DatabaseReader, start: usize, op: &'static str) -> Result<()>
 /// # Errors
 ///
 /// Those of [`read_part_from_db`].
-pub fn read_part_from_file(k: &mut Kernel, data: Vec<u8>, file_type: FileType, env: &mut PartEnv<'_>) -> Result<Part> {
+pub fn read_part_from_file(
+    k: &mut Kernel,
+    data: Vec<u8>,
+    file_type: FileType,
+    env: &mut PartEnv<'_>,
+) -> Result<Part> {
     // create databaseIO for operation
     let mut db = DatabaseReader::new();
     db.open_for_read(data, file_type);
@@ -256,7 +283,11 @@ pub fn read_part_from_file(k: &mut Kernel, data: Vec<u8>, file_type: FileType, e
 /// [`read_attribute_from_db`]; a short binary stream, a missing stream, a count
 /// exceeding the remaining input; [`SolidError::InvalidInput`] for an attribute
 /// index past the placeholder table or on a `NULL` slot.
-pub fn read_part_from_db(k: &mut Kernel, db: &mut DatabaseReader, env: &mut PartEnv<'_>) -> Result<Part> {
+pub fn read_part_from_db(
+    k: &mut Kernel,
+    db: &mut DatabaseReader,
+    env: &mut PartEnv<'_>,
+) -> Result<Part> {
     let ascii = db.file_type() == FileType::Ascii;
     let mut version: u64 = 30;
     let mut healer_version: u64 = 0;
@@ -366,7 +397,11 @@ pub fn read_part_from_db(k: &mut Kernel, db: &mut DatabaseReader, env: &mut Part
     for m in 0..n {
         before_item(db, m, OP_PART)?;
         let start = position(db);
-        let node = if ascii { scan_long(&line(db)?, b"").unwrap_or(0) } else { db.read_long()? };
+        let node = if ascii {
+            scan_long(&line(db)?, b"").unwrap_or(0)
+        } else {
+            db.read_long()?
+        };
         boolean_tree_nodes.push(node);
         after_item(db, start, OP_PART)?;
     }
@@ -413,7 +448,10 @@ pub fn read_part_from_db(k: &mut Kernel, db: &mut DatabaseReader, env: &mut Part
             records: &mut *env.records,
             next_key: env.next_key,
         };
-        let options = MakeTopologyOptions { make_uv_trim_curves: false, ..MakeTopologyOptions::default() };
+        let options = MakeTopologyOptions {
+            make_uv_trim_curves: false,
+            ..MakeTopologyOptions::default()
+        };
         make_topology_from_data(k, &mut b, &mut data, &mut topology_env, options)?;
         env.next_key = topology_env.next_key;
         breps.push(b);
@@ -435,7 +473,12 @@ pub fn read_part_from_db(k: &mut Kernel, db: &mut DatabaseReader, env: &mut Part
 
     db.end_reading();
 
-    Ok(Part { curves, surfaces, boolean_tree_nodes, breps })
+    Ok(Part {
+        curves,
+        surfaces,
+        boolean_tree_nodes,
+        breps,
+    })
 }
 
 /// The placeholder table as `MakeTopologyFromData` takes it, kept in step with the
@@ -460,7 +503,12 @@ impl PlaceholderTable {
     /// Brings the table up to date after B-rep `data` was read into `all`: appends the
     /// new slots, and updates the `NULL` slots the B-rep's records filled (a slot is
     /// filled only when an index naming it is read, so those records list it).
-    fn update(&mut self, store: &mut AttributeStore, all: &[Option<AttributeHandle>], data: &BrepData) -> Result<()> {
+    fn update(
+        &mut self,
+        store: &mut AttributeStore,
+        all: &[Option<AttributeHandle>],
+        data: &BrepData,
+    ) -> Result<()> {
         // slots filled below the old end: only indices this B-rep's records name
         let old_len = self.handles.len();
         if self.unused.is_some() {
@@ -501,14 +549,25 @@ fn record_indices(data: &BrepData) -> impl Iterator<Item = &u64> {
         .chain(data.shells.iter().flat_map(|s| topo(&s.topology)))
         .chain(data.faceuses.iter().flat_map(|f| topo(&f.topology)))
         .chain(data.faces.iter().flat_map(|f| topo(&f.topology)))
-        .chain(data.loops.iter().flat_map(|l| topo(&l.topology).chain(l.lu_upper_attributes.iter()).chain(l.lu_lower_attributes.iter())))
-        .chain(data.edgeuses.iter().flat_map(|e| topo(&e.topology).chain(e.mate_attributes.iter())))
+        .chain(data.loops.iter().flat_map(|l| {
+            topo(&l.topology)
+                .chain(l.lu_upper_attributes.iter())
+                .chain(l.lu_lower_attributes.iter())
+        }))
+        .chain(
+            data.edgeuses
+                .iter()
+                .flat_map(|e| topo(&e.topology).chain(e.mate_attributes.iter())),
+        )
         .chain(data.edges.iter().flat_map(|e| topo(&e.topology)))
         .chain(data.vertices.iter().flat_map(|v| topo(&v.topology)))
 }
 
 /// `delete` of each placeholder still alive.
-fn delete_placeholders(store: &mut AttributeStore, handles: impl IntoIterator<Item = AttributeHandle>) -> Result<()> {
+fn delete_placeholders(
+    store: &mut AttributeStore,
+    handles: impl IntoIterator<Item = AttributeHandle>,
+) -> Result<()> {
     for h in handles {
         if store.is_live(h) {
             store.destroy(h)?;
@@ -520,7 +579,11 @@ fn delete_placeholders(store: &mut AttributeStore, handles: impl IntoIterator<It
 /// The attribute section of [`read_part_from_db`]: the attribute count, then each
 /// attribute, which replaces the placeholder of the same index on every object using
 /// it (an attribute without users is dropped).
-fn replace_attributes(db: &mut DatabaseReader, store: &mut AttributeStore, all: &[Option<AttributeHandle>]) -> Result<()> {
+fn replace_attributes(
+    db: &mut DatabaseReader,
+    store: &mut AttributeStore,
+    all: &[Option<AttributeHandle>],
+) -> Result<()> {
     let ascii = db.file_type() == FileType::Ascii;
 
     // read total attribute count (uninitialised upstream when nothing is stored)
@@ -535,7 +598,11 @@ fn replace_attributes(db: &mut DatabaseReader, store: &mut AttributeStore, all: 
     }
 
     // read each attribute (bounded as the other counted sections)
-    let min_bytes = if ascii { MIN_ATTRIBUTE_BYTES_ASCII } else { MIN_ATTRIBUTE_BYTES_BINARY };
+    let min_bytes = if ascii {
+        MIN_ATTRIBUTE_BYTES_ASCII
+    } else {
+        MIN_ATTRIBUTE_BYTES_BINARY
+    };
     let total = checked_count(db, total, MAX_PART_ITEMS, min_bytes, OP_PART)?;
     for j in 0..total {
         before_item(db, j, OP_PART)?;
@@ -551,8 +618,14 @@ fn replace_attributes(db: &mut DatabaseReader, store: &mut AttributeStore, all: 
         after_item(db, start, OP_PART)?;
 
         // Replace and update attribute in sAttributes array
-        let slot = all.get(j).ok_or(SolidError::InvalidInput { operation: OP_PART, reason: "attribute index past the attribute table" })?;
-        let temp = slot.ok_or(SolidError::InvalidInput { operation: OP_PART, reason: "attribute table slot is NULL" })?;
+        let slot = all.get(j).ok_or(SolidError::InvalidInput {
+            operation: OP_PART,
+            reason: "attribute index past the attribute table",
+        })?;
+        let temp = slot.ok_or(SolidError::InvalidInput {
+            operation: OP_PART,
+            reason: "attribute table slot is NULL",
+        })?;
 
         // get every object using this attribute
         let users = store.users(temp)?;
@@ -673,13 +746,27 @@ pub fn read_attribute_from_db(db: &mut DatabaseReader) -> Result<Attribute> {
 ///
 /// [`SolidError::InvalidInput`] for a colour with fewer than 3 doubles, a tag with
 /// fewer than 8 longs or a behaviour that is not an `SmAttributeBehaviorType` value.
-pub fn create_attribute(attribute_id: u64, behavior: i64, longs: &[i64], doubles: &[f64], chars: &[u8]) -> Result<Attribute> {
-    let behavior =
-        i32::try_from(behavior).map_err(|_| SolidError::invalid_input(OP_CREATE, "behaviour out of range")).and_then(Behavior::from_code)?;
+pub fn create_attribute(
+    attribute_id: u64,
+    behavior: i64,
+    longs: &[i64],
+    doubles: &[f64],
+    chars: &[u8],
+) -> Result<Attribute> {
+    let behavior = i32::try_from(behavior)
+        .map_err(|_| SolidError::invalid_input(OP_CREATE, "behaviour out of range"))
+        .and_then(Behavior::from_code)?;
     match attribute_id {
         ids::COLOR => match doubles {
-            [x, y, z, ..] => Ok(Attribute::vector3d(attribute_id, Vec3::new(*x, *y, *z), behavior)),
-            _ => Err(SolidError::invalid_input(OP_CREATE, "colour attribute without 3 doubles")),
+            [x, y, z, ..] => Ok(Attribute::vector3d(
+                attribute_id,
+                Vec3::new(*x, *y, *z),
+                behavior,
+            )),
+            _ => Err(SolidError::invalid_input(
+                OP_CREATE,
+                "colour attribute without 3 doubles",
+            )),
         },
         ids::TAG => match longs {
             [a, b, c, d, e, f, g, h, ..] => {
@@ -695,10 +782,19 @@ pub fn create_attribute(attribute_id: u64, behavior: i64, longs: &[i64], doubles
                 };
                 Ok(Attribute::tag(attribute_id, tag, behavior))
             }
-            _ => Err(SolidError::invalid_input(OP_CREATE, "tag attribute without 8 longs")),
+            _ => Err(SolidError::invalid_input(
+                OP_CREATE,
+                "tag attribute without 8 longs",
+            )),
         },
         // Just create a generic attribute
-        _ => Ok(Attribute::generic(attribute_id, behavior, longs, doubles, chars)),
+        _ => Ok(Attribute::generic(
+            attribute_id,
+            behavior,
+            longs,
+            doubles,
+            chars,
+        )),
     }
 }
 
@@ -747,14 +843,22 @@ mod tests {
     }
 
     fn key_of(_: usize, _: EntityRef) -> ObjectRef {
-        ObjectRef { type_code: 0, key: ObjectKey(0) }
+        ObjectRef {
+            type_code: 0,
+            key: ObjectKey(0),
+        }
     }
 
     fn read(text: &str) -> Result<Part> {
         let mut k = Kernel::default();
         let mut store = AttributeStore::new();
         let mut records = crate::topology::topology::NotifyRecords::new();
-        let mut env = PartEnv { attributes: &mut store, key_of: &key_of, records: &mut records, next_key: 1 << 50 };
+        let mut env = PartEnv {
+            attributes: &mut store,
+            key_of: &key_of,
+            records: &mut records,
+            next_key: 1 << 50,
+        };
         let data = text.as_bytes().to_vec();
         read_part_from_file(&mut k, data, FileType::Ascii, &mut env)
     }
@@ -786,7 +890,9 @@ mod tests {
     #[test]
     fn counted_loops_fail_closed() {
         // four tree nodes declared, the stream ends after two
-        let text = format!("{HEAD}//   (3) 4 Boolean Tree Nodes\n//   (4) 0 Breps\n\n// Boolean Trees\n7\n-3");
+        let text = format!(
+            "{HEAD}//   (3) 4 Boolean Tree Nodes\n//   (4) 0 Breps\n\n// Boolean Trees\n7\n-3"
+        );
         assert!(matches!(read(&text), Err(SolidError::InvalidInput { .. })));
         // more B-reps than the cap
         let text = format!("{HEAD}//   (3) 0 Boolean Tree Nodes\n//   (4) 100001 Breps\n");

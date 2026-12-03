@@ -33,7 +33,9 @@ pub(super) fn vertex(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, v: VertexId)
         let xsect_tol = crate::topology::vertex::corner::xsect_tol_3d_of_brep(k, b);
         if max_gap > xsect_tol {
             let ok = !cx.rep.need(2);
-            rtn &= cx.rep.this_value(b, C, this, 1, ok, xsect_tol, || max_gap)?;
+            rtn &= cx
+                .rep
+                .this_value(b, C, this, 1, ok, xsect_tol, || max_gap)?;
         }
     }
 
@@ -65,7 +67,12 @@ fn vertexuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, vu: VertexuseId) -> 
     // 0: SmVertexuse and the objects it attaches to need to share common contexts;
     // 1: its type matches its owner's (intrinsic: one enum)
     let owner = b.vertexuse(vu)?.owner;
-    let has_owner = matches!(owner, VertexuseOwner::Edgeuse(Some(_)) | VertexuseOwner::Loopuse(Some(_)) | VertexuseOwner::Shell(Some(_)));
+    let has_owner = matches!(
+        owner,
+        VertexuseOwner::Edgeuse(Some(_))
+            | VertexuseOwner::Loopuse(Some(_))
+            | VertexuseOwner::Shell(Some(_))
+    );
     if has_owner {
         rtn &= cx.rep.this_bool(b, C, this, 0, true)?;
         rtn &= cx.rep.this_bool(b, C, this, 1, true)?;
@@ -73,11 +80,16 @@ fn vertexuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, vu: VertexuseId) -> 
 
     // 5: Vertexuse->Sector contains a FaceSrf->Seam not marked by SeamEdge
     let missing_seam = tvu::is_sector_missing_seam(k, b, vu, true)?.missing;
-    rtn &= cx.rep.this_bool(b, C, this, 5, !cx.rep.need(0) || !missing_seam)?;
+    rtn &= cx
+        .rep
+        .this_bool(b, C, this, 5, !cx.rep.need(0) || !missing_seam)?;
 
     // 6: Vertexuse connects to Faceuse for LoopuseTypes and EdgeuseTypes not connected
     // to wires
-    if matches!(owner, VertexuseOwner::Loopuse(_) | VertexuseOwner::Edgeuse(_)) {
+    if matches!(
+        owner,
+        VertexuseOwner::Loopuse(_) | VertexuseOwner::Edgeuse(_)
+    ) {
         let edge = match tvu::edgeuse(b, vu)? {
             Some(eu) => b.edgeuse(eu)?.edge,
             None => None,

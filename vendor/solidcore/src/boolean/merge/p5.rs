@@ -39,7 +39,9 @@ use crate::query::brep::BrepQuery;
 use crate::topology::brep::p4::{self, DeleteEnv};
 use crate::topology::edgeuse::p1 as eu;
 use crate::topology::topology_traverser::{collect_wire_edges, Entity, Marks};
-use crate::topology::{edge, face, vertex, vertexuse, Brep, EdgeId, EdgeuseId, RegionId, ShellId, VertexId};
+use crate::topology::{
+    edge, face, vertex, vertexuse, Brep, EdgeId, EdgeuseId, RegionId, ShellId, VertexId,
+};
 
 const OP: &str = "boolean::merge::p5::process_wires_and_shell_vertices";
 
@@ -66,10 +68,13 @@ fn classify_region(
     boundary_intersections: bool,
     accept_face_or_edge: bool,
 ) -> Result<Option<LocatedRegion>> {
-    let pc = p1::classify_point_editing_disabled(k, query, b, point, EFF_ZERO, boundary_intersections)?;
+    let pc =
+        p1::classify_point_editing_disabled(k, query, b, point, EFF_ZERO, boundary_intersections)?;
     let shell_region = |shell: Option<ShellId>| -> Result<RegionId> {
         let shell = shell.ok_or_else(|| SolidError::null_pointer(OP))?;
-        b.shell(shell)?.region.ok_or_else(|| SolidError::null_pointer(OP))
+        b.shell(shell)?
+            .region
+            .ok_or_else(|| SolidError::null_pointer(OP))
     };
     let region = match (pc.point_class(), pc.object()) {
         (PointClassType::Region, Some(EntityRef::Region(r))) => r,
@@ -81,48 +86,84 @@ fn classify_region(
             let edgeuse = eu::primary_edgeuse(b, e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
             shell_region(eu::shell(b, edgeuse)?)?
         }
-        (PointClassType::Region | PointClassType::Face | PointClassType::Edge, None) => return Err(SolidError::null_pointer(OP)),
+        (PointClassType::Region | PointClassType::Face | PointClassType::Edge, None) => {
+            return Err(SolidError::null_pointer(OP))
+        }
         _ => return Ok(None),
     };
-    Ok(Some(LocatedRegion { id: region, is_void: b.region(region)?.is_void() != 0 }))
+    Ok(Some(LocatedRegion {
+        id: region,
+        is_void: b.region(region)?.is_void() != 0,
+    }))
 }
 
 /// The deletion environment over the caller-owned records, attributes and primary
 /// identities of `copy`.
 fn delete_env<'a>(copy: &'a mut VertexCopy<'_>) -> DeleteEnv<'a> {
-    DeleteEnv { records: &mut *copy.records, attributes: &mut *copy.attributes, key_of: copy.destination_key, context: None }
+    DeleteEnv {
+        records: &mut *copy.records,
+        attributes: &mut *copy.attributes,
+        key_of: copy.destination_key,
+        context: None,
+    }
 }
 
 /// `SmBrep::DeleteEdge(edge)` (default `pOptSurfaceToKeep = NULL`).
-fn delete_edge(k: &mut Kernel, brep: &mut Brep, copy: &mut VertexCopy<'_>, edge: EdgeId) -> Result<()> {
+fn delete_edge(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    copy: &mut VertexCopy<'_>,
+    edge: EdgeId,
+) -> Result<()> {
     p4::delete_edge(k, brep, &mut delete_env(copy), edge, None)
 }
 
 /// `SmBrep::DeleteVertex(vertex)`.
-fn delete_vertex(k: &mut Kernel, brep: &mut Brep, copy: &mut VertexCopy<'_>, vertex: VertexId) -> Result<()> {
+fn delete_vertex(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    copy: &mut VertexCopy<'_>,
+    vertex: VertexId,
+) -> Result<()> {
     p4::delete_vertex(k, brep, &mut delete_env(copy), vertex)
 }
 
 fn midpoint(k: &Kernel, b: &Brep, id: EdgeId) -> Result<Point3> {
     let edge = b.edge(id)?;
-    let curve = edge.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let curve = edge
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     curve.evaluate_point(k, edge.interval.evaluate(0.5))
 }
 
 fn removes_primary(operation: BooleanOperation) -> bool {
-    matches!(operation, BooleanOperation::Union | BooleanOperation::Intersection | BooleanOperation::Difference | BooleanOperation::Slice)
+    matches!(
+        operation,
+        BooleanOperation::Union
+            | BooleanOperation::Intersection
+            | BooleanOperation::Difference
+            | BooleanOperation::Slice
+    )
 }
 
 fn remove_in_region(operation: BooleanOperation, is_void: bool) -> bool {
-    (matches!(operation, BooleanOperation::Union | BooleanOperation::Difference | BooleanOperation::Slice) && !is_void)
+    (matches!(
+        operation,
+        BooleanOperation::Union | BooleanOperation::Difference | BooleanOperation::Slice
+    ) && !is_void)
         || (operation == BooleanOperation::Intersection && is_void)
 }
 
 fn keep_other(operation: BooleanOperation, is_void: bool) -> bool {
     match operation {
         BooleanOperation::Union => is_void,
-        BooleanOperation::Difference | BooleanOperation::Slice | BooleanOperation::Intersection => !is_void,
-        BooleanOperation::ExclusiveOr | BooleanOperation::Merge | BooleanOperation::PartialMerge => true,
+        BooleanOperation::Difference | BooleanOperation::Slice | BooleanOperation::Intersection => {
+            !is_void
+        }
+        BooleanOperation::ExclusiveOr
+        | BooleanOperation::Merge
+        | BooleanOperation::PartialMerge => true,
         _ => false,
     }
 }
@@ -165,7 +206,15 @@ pub fn process_wires_and_shell_vertices(
         keep_as_wires,
     )?;
     for (vertex, region) in keep_vertices {
-        p1::merge_vertex(brep, other, Some(vertex), Some(region), relations, &mut stage.copy.vertices, stage.context.as_deref_mut())?;
+        p1::merge_vertex(
+            brep,
+            other,
+            Some(vertex),
+            Some(region),
+            relations,
+            &mut stage.copy.vertices,
+            stage.context.as_deref_mut(),
+        )?;
     }
     Ok(())
 }
@@ -190,7 +239,11 @@ pub fn process_wires_and_shell_vertices_with_kernels(
     other_mark: MarkType,
     keep_as_wires: &mut Vec<EdgeId>,
 ) -> Result<()> {
-    let mut stage = SplitStage { primary: primary_kernel, other: other_kernel, copy };
+    let mut stage = SplitStage {
+        primary: primary_kernel,
+        other: other_kernel,
+        copy,
+    };
     let keep_vertices = collect_wires_and_shell_vertices(
         &mut stage,
         brep,
@@ -205,7 +258,15 @@ pub fn process_wires_and_shell_vertices_with_kernels(
     )?;
     let source_context = &mut stage.other.unwrap_or(stage.primary).context;
     for (vertex, region) in keep_vertices {
-        p1::merge_vertex(brep, other, Some(vertex), Some(region), relations, &mut stage.copy.vertices, Some(&mut *source_context))?;
+        p1::merge_vertex(
+            brep,
+            other,
+            Some(vertex),
+            Some(region),
+            relations,
+            &mut stage.copy.vertices,
+            Some(&mut *source_context),
+        )?;
     }
     Ok(())
 }
@@ -259,7 +320,17 @@ impl StageKernels for SharedStage<'_, '_> {
         edgeuse: Option<EdgeuseId>,
         region: RegionId,
     ) -> Result<()> {
-        p2::merge_edge(self.k, brep, other, edgeuse, Some(region), relations, self.copy, self.context.as_deref_mut()).map(|_| ())
+        p2::merge_edge(
+            self.k,
+            brep,
+            other,
+            edgeuse,
+            Some(region),
+            relations,
+            self.copy,
+            self.context.as_deref_mut(),
+        )
+        .map(|_| ())
     }
 }
 
@@ -295,7 +366,16 @@ impl StageKernels for SplitStage<'_, '_> {
             Some(o) => MergeContext::Split(self.primary, Some(&mut o.context)),
             None => MergeContext::Shared(self.primary),
         };
-        p2::merge_edge_with(ctx, brep, other, edgeuse, Some(region), relations, self.copy).map(|_| ())
+        p2::merge_edge_with(
+            ctx,
+            brep,
+            other,
+            edgeuse,
+            Some(region),
+            relations,
+            self.copy,
+        )
+        .map(|_| ())
     }
 }
 
@@ -326,24 +406,38 @@ fn collect_wires_and_shell_vertices(
             let Some(id) = edges.get_mut(i).and_then(Option::take) else {
                 continue;
             };
-            if !vertexuse::edge_is_wire(brep, id)? || brep_marks.is_marked(kernels.primary(), Entity::Edge(id), brep_mark) {
+            if !vertexuse::edge_is_wire(brep, id)?
+                || brep_marks.is_marked(kernels.primary(), Entity::Edge(id), brep_mark)
+            {
                 continue;
             }
             let point = midpoint(kernels.primary(), brep, id)?;
             let region = classify_region(kernels.other(), &other_query, other, point, true, true)?;
             let Some(region) = region else { continue };
-            collect_wire_edges(kernels.primary(), brep, brep_marks, Some(id), brep_mark, &mut collected, None)?;
+            collect_wire_edges(
+                kernels.primary(),
+                brep,
+                brep_marks,
+                Some(id),
+                brep_mark,
+                &mut collected,
+                None,
+            )?;
             if remove_in_region(operation, region.is_void) {
                 for &edge_id in &collected {
                     done = false;
-                    let v1 = edge::vertex(brep, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-                    let v2 = edge::other_vertex(brep, edge_id, Some(v1))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let v1 =
+                        edge::vertex(brep, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let v2 = edge::other_vertex(brep, edge_id, Some(v1))?
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     if let Some(slot) = edges.iter_mut().find(|slot| **slot == Some(edge_id)) {
                         *slot = None;
                     }
                     kernels.delete_edge(brep, edge_id)?;
                     for v in [Some(v1), (v1 != v2).then_some(v2)].into_iter().flatten() {
-                        if vertex::is_shell_vertex(brep, v)? && relations.vertices.other(v).is_none() {
+                        if vertex::is_shell_vertex(brep, v)?
+                            && relations.vertices.other(v).is_none()
+                        {
                             kernels.delete_vertex(brep, v)?;
                         }
                     }
@@ -359,8 +453,14 @@ fn collect_wires_and_shell_vertices(
         let marked = other_marks.is_marked(kernels.other(), Entity::Edge(id), other_mark);
         if is_wire && marked {
             match operation {
-                BooleanOperation::Union | BooleanOperation::Intersection | BooleanOperation::Merge | BooleanOperation::PartialMerge => {
-                    let mate = relations.edges.primary(id).ok_or_else(|| SolidError::null_pointer(OP))?;
+                BooleanOperation::Union
+                | BooleanOperation::Intersection
+                | BooleanOperation::Merge
+                | BooleanOperation::PartialMerge => {
+                    let mate = relations
+                        .edges
+                        .primary(id)
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     brep.edge(mate)?;
                     keep_as_wires.push(mate);
                 }
@@ -372,9 +472,24 @@ fn collect_wires_and_shell_vertices(
             continue;
         }
         let point = midpoint(kernels.other(), other, id)?;
-        let region = classify_region(kernels.primary(), &BrepQuery::of_brep(brep), brep, point, true, false)?;
+        let region = classify_region(
+            kernels.primary(),
+            &BrepQuery::of_brep(brep),
+            brep,
+            point,
+            true,
+            false,
+        )?;
         let Some(region) = region else { continue };
-        collect_wire_edges(kernels.other(), other, other_marks, Some(id), other_mark, &mut collected, None)?;
+        collect_wire_edges(
+            kernels.other(),
+            other,
+            other_marks,
+            Some(id),
+            other_mark,
+            &mut collected,
+            None,
+        )?;
         if keep_other(operation, region.is_void) {
             for &edge in &collected {
                 // merge the edge into the Brep model
@@ -388,11 +503,15 @@ fn collect_wires_and_shell_vertices(
         let other_query = BrepQuery::of_brep(other);
         let vertices: Vec<_> = brep.vertices().ids().collect();
         for v in vertices {
-            if brep_marks.is_marked(kernels.primary(), Entity::Vertex(v), brep_mark) || !vertex::is_shell_vertex(brep, v)? {
+            if brep_marks.is_marked(kernels.primary(), Entity::Vertex(v), brep_mark)
+                || !vertex::is_shell_vertex(brep, v)?
+            {
                 continue;
             }
             let point = brep.vertex(v)?.point;
-            let region = classify_region(kernels.other(), &other_query, other, point, false, false)?.ok_or_else(|| SolidError::sm_err(OP))?;
+            let region =
+                classify_region(kernels.other(), &other_query, other, point, false, false)?
+                    .ok_or_else(|| SolidError::sm_err(OP))?;
             if remove_in_region(operation, region.is_void) {
                 kernels.delete_vertex(brep, v)?;
             }
@@ -402,11 +521,14 @@ fn collect_wires_and_shell_vertices(
     let brep_query = BrepQuery::of_brep(brep);
     let mut keep_vertices = Vec::new();
     for v in other.vertices().ids() {
-        if other_marks.is_marked(kernels.other(), Entity::Vertex(v), other_mark) || !vertex::is_shell_vertex(other, v)? {
+        if other_marks.is_marked(kernels.other(), Entity::Vertex(v), other_mark)
+            || !vertex::is_shell_vertex(other, v)?
+        {
             continue;
         }
         let point = other.vertex(v)?.point;
-        let region = classify_region(kernels.primary(), &brep_query, brep, point, false, false)?.ok_or_else(|| SolidError::sm_err(OP))?;
+        let region = classify_region(kernels.primary(), &brep_query, brep, point, false, false)?
+            .ok_or_else(|| SolidError::sm_err(OP))?;
         if keep_other(operation, region.is_void) {
             keep_vertices.push((v, region.id));
         }
@@ -427,23 +549,50 @@ mod tests {
     use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
     use crate::topology::{Edge, Edgeuse, EdgeuseOwner, Vertexuse, VertexuseOwner};
 
-    fn copy<'a>(records: &'a mut crate::topology::topology::NotifyRecords, attributes: &'a mut AttributeStore) -> TopologyCopy<'a> {
+    fn copy<'a>(
+        records: &'a mut crate::topology::topology::NotifyRecords,
+        attributes: &'a mut AttributeStore,
+    ) -> TopologyCopy<'a> {
         TopologyCopy {
             vertices: VertexCopy {
                 records,
                 attributes,
-                source_key: &|v| ObjectRef { key: ObjectKey(1_000_000 + u64::from(v.index())), type_code: 16021 },
+                source_key: &|v| ObjectRef {
+                    key: ObjectKey(1_000_000 + u64::from(v.index())),
+                    type_code: 16021,
+                },
                 destination_key: &|e| match e {
-                    EntityRef::Vertex(v) => ObjectRef { key: ObjectKey(u64::from(v.index())), type_code: 16021 },
-                    EntityRef::Vertexuse(v) => ObjectRef { key: ObjectKey(2_000_000 + u64::from(v.index())), type_code: 16006 },
-                    _ => ObjectRef { key: ObjectKey(3_000_000), type_code: 16001 },
+                    EntityRef::Vertex(v) => ObjectRef {
+                        key: ObjectKey(u64::from(v.index())),
+                        type_code: 16021,
+                    },
+                    EntityRef::Vertexuse(v) => ObjectRef {
+                        key: ObjectKey(2_000_000 + u64::from(v.index())),
+                        type_code: 16006,
+                    },
+                    _ => ObjectRef {
+                        key: ObjectKey(3_000_000),
+                        type_code: 16001,
+                    },
                 },
             },
-            edge_source_key: &|e| ObjectRef { key: ObjectKey(5_000_000 + u64::from(e.index())), type_code: 16016 },
-            edge_destination_key: &|e| ObjectRef { key: ObjectKey(4_000_000 + u64::from(e.index())), type_code: 16016 },
-            face_source_key: &|f| ObjectRef { key: ObjectKey(7_000_000 + u64::from(f.index())), type_code: 16002 },
+            edge_source_key: &|e| ObjectRef {
+                key: ObjectKey(5_000_000 + u64::from(e.index())),
+                type_code: 16016,
+            },
+            edge_destination_key: &|e| ObjectRef {
+                key: ObjectKey(4_000_000 + u64::from(e.index())),
+                type_code: 16016,
+            },
+            face_source_key: &|f| ObjectRef {
+                key: ObjectKey(7_000_000 + u64::from(f.index())),
+                type_code: 16002,
+            },
             surface_attributes: true,
-            face_destination_key: &|f| ObjectRef { key: ObjectKey(6_000_000 + u64::from(f.index())), type_code: 16002 },
+            face_destination_key: &|f| ObjectRef {
+                key: ObjectKey(6_000_000 + u64::from(f.index())),
+                type_code: 16002,
+            },
         }
     }
 
@@ -455,10 +604,21 @@ mod tests {
         let w = b.add_vertex(q).unwrap();
         let e = b.add_edge_record(Edge::new([v, w])).unwrap();
         for (vertex, orientation) in [(v, OrientType::Same), (w, OrientType::Opposite)] {
-            let eu =
-                b.add_edgeuse_record(Edgeuse { edge: Some(e), owner: EdgeuseOwner::Shell(Some(shell)), orientation, ..Edgeuse::default() }).unwrap();
-            let vu =
-                b.add_vertexuse_record(Vertexuse { vertex: Some(vertex), owner: VertexuseOwner::Edgeuse(Some(eu)), ..Vertexuse::default() }).unwrap();
+            let eu = b
+                .add_edgeuse_record(Edgeuse {
+                    edge: Some(e),
+                    owner: EdgeuseOwner::Shell(Some(shell)),
+                    orientation,
+                    ..Edgeuse::default()
+                })
+                .unwrap();
+            let vu = b
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(vertex),
+                    owner: VertexuseOwner::Edgeuse(Some(eu)),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             b.edgeuse_mut(eu).unwrap().vertexuse = Some(vu);
             b.edge_mut(e).unwrap().edgeuses.push(eu);
             b.vertex_mut(vertex).unwrap().vertexuses.push(vu);
@@ -504,7 +664,10 @@ mod tests {
         );
         // the second wire's classification fails (its ray fire finds no region:
         // `SM_ERR` from `Point3DClassify`)
-        assert!(matches!(result, Err(SolidError::Upstream { code: 1001, .. })), "{result:?}");
+        assert!(
+            matches!(result, Err(SolidError::Upstream { code: 1001, .. })),
+            "{result:?}"
+        );
         assert_eq!(keep, [ae]);
     }
 
@@ -521,14 +684,22 @@ mod tests {
         let mut bm = Marks::default();
         am.mark(&k, Entity::Edge(ae), mt);
         bm.mark(&k, Entity::Edge(be), mt);
-        for edges in [BTreeMap::new(), BTreeMap::from([(be, EdgeId::from_index(u32::MAX))])] {
+        for edges in [
+            BTreeMap::new(),
+            BTreeMap::from([(be, EdgeId::from_index(u32::MAX))]),
+        ] {
             let mut relations = Relations::default();
             for (&other, &primary) in &edges {
                 relations.edges.record(primary, other).unwrap();
             }
             let mut records = crate::topology::topology::NotifyRecords::new();
             let mut attrs = AttributeStore::new();
-            for operation in [BooleanOperation::Union, BooleanOperation::Intersection, BooleanOperation::Merge, BooleanOperation::PartialMerge] {
+            for operation in [
+                BooleanOperation::Union,
+                BooleanOperation::Intersection,
+                BooleanOperation::Merge,
+                BooleanOperation::PartialMerge,
+            ] {
                 let mut keep = vec![ae];
                 assert!(process_wires_and_shell_vertices(
                     &mut k,

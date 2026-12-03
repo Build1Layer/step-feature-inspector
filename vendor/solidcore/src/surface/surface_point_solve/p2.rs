@@ -81,7 +81,8 @@ const OP_ROUGH: &str = "surface::surface_point_solve::p2::SurfPtGlobalSolver::fi
 const OP_POLY: &str = "surface::surface_point_solve::p2::SurfPtGlobalSolver::find_polygon_guess";
 const OP_SOLVE: &str = "surface::surface_point_solve::p2::SurfPtGlobalSolver::solve";
 const OP_ADJUST: &str = "surface::surface_point_solve::p2::SurfPtSolveStepper::adjust_step";
-const OP_LINE_B: &str = "surface::surface_point_solve::p2::SurfPtSolveStepper::line_search_bracketted";
+const OP_LINE_B: &str =
+    "surface::surface_point_solve::p2::SurfPtSolveStepper::line_search_bracketted";
 
 /// The result of [`SurfPtGlobalSolver::find_rough_guess`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -142,7 +143,11 @@ impl SurfPtGlobalSolver<'_> {
 
         // when FindPolygonGuess() worked without setting the bSuspicious flag
         if poly_ok && !suspicious {
-            return Ok(RoughGuess { uv, best_idx_u, best_idx_v });
+            return Ok(RoughGuess {
+                uv,
+                best_idx_u,
+                best_idx_v,
+            });
         }
 
         // Next: Find the best GuessUV out of a Grid of UV samples.
@@ -154,11 +159,13 @@ impl SurfPtGlobalSolver<'_> {
         // If it's a single linear patch, don't subdivide.
         // Similar for just a few control points.
         let surface = self.base.surface();
-        let num_cpts = i32::try_from(surface.number_control_points(k, SurfParamType::U)).unwrap_or(i32::MAX);
+        let num_cpts =
+            i32::try_from(surface.number_control_points(k, SurfParamType::U)).unwrap_or(i32::MAX);
         if num_cpts < grid_size_u && num_cpts > 0 {
             grid_size_u = num_cpts;
         }
-        let num_cpts = i32::try_from(surface.number_control_points(k, SurfParamType::V)).unwrap_or(i32::MAX);
+        let num_cpts =
+            i32::try_from(surface.number_control_points(k, SurfParamType::V)).unwrap_or(i32::MAX);
         if num_cpts < grid_size_v && num_cpts > 0 {
             grid_size_v = num_cpts;
         }
@@ -175,7 +182,14 @@ impl SurfPtGlobalSolver<'_> {
         // for a sequence of ever smaller sub-domains centered on the last iterations
         // best guess, search a grid of UV samples for the best UV guess point
         for _ in 0..num_iters {
-            self.refine_patch_by_grid(k, &sub_domain, grid_size_u, grid_size_v, &mut grid_uv_guess, &mut best_func_val)?;
+            self.refine_patch_by_grid(
+                k,
+                &sub_domain,
+                grid_size_u,
+                grid_size_v,
+                &mut grid_uv_guess,
+                &mut best_func_val,
+            )?;
             grid_ok = true;
             if grid_size_u < 2 || grid_size_v < 2 {
                 break; // Just to be safe.
@@ -227,7 +241,11 @@ impl SurfPtGlobalSolver<'_> {
             return Err(SolidError::sm_err(OP_ROUGH));
         }
 
-        Ok(RoughGuess { uv, best_idx_u, best_idx_v })
+        Ok(RoughGuess {
+            uv,
+            best_idx_u,
+            best_idx_v,
+        })
     }
 
     /// A UV guess from the control net (`FindPolygonGuess`): the control-net
@@ -279,7 +297,10 @@ impl SurfPtGlobalSolver<'_> {
                         }
                     }
                 }
-                if suspicious && k.fixes.point_solve_keeps_triangle_guess && op != SolverOperation::Signed3dDirectedMaximize {
+                if suspicious
+                    && k.fixes.point_solve_keeps_triangle_guess
+                    && op != SolverOperation::Signed3dDirectedMaximize
+                {
                     triangle = Some((b.domain().clamp_point(uv), best_idx_u, best_idx_v));
                 }
                 suspicious
@@ -291,12 +312,19 @@ impl SurfPtGlobalSolver<'_> {
 
         // If it looks like the UVGuess is good - return
         if !suspicious {
-            return Ok(PolygonGuess { uv, best_idx_u, best_idx_v, suspicious });
+            return Ok(PolygonGuess {
+                uv,
+                best_idx_u,
+                best_idx_v,
+                suspicious,
+            });
         }
 
         // Next try: Iter every ControlPoint and find the one closest to the target
         let rational = bspl.is_rational();
-        let (num_u, num_v, cpts) = bspl.control_points().map_err(|_| SolidError::sm_err(OP_POLY))?;
+        let (num_u, num_v, cpts) = bspl
+            .control_points()
+            .map_err(|_| SolidError::sm_err(OP_POLY))?;
 
         let mut tied: Option<(usize, usize)> = None;
         let mut num_ties: usize = 0;
@@ -339,7 +367,8 @@ impl SurfPtGlobalSolver<'_> {
         }
 
         // Have to check here for seams (status ignored).
-        let (iu, iv) = self.check_guess_for_seams_cpts(best_idx_u, best_idx_v, num_u, num_v, &cpts, rational)?;
+        let (iu, iv) =
+            self.check_guess_for_seams_cpts(best_idx_u, best_idx_v, num_u, num_v, &cpts, rational)?;
         best_idx_u = iu;
         best_idx_v = iv;
 
@@ -403,7 +432,10 @@ impl SurfPtGlobalSolver<'_> {
             uv = uv_guess_poly;
         } else {
             // Use the Greville abscissae for the control point indices.
-            uv = Point2::new(bspl.greville_abscissa(SurfParamType::U, best_idx_u)?, bspl.greville_abscissa(SurfParamType::V, best_idx_v)?);
+            uv = Point2::new(
+                bspl.greville_abscissa(SurfParamType::U, best_idx_u)?,
+                bspl.greville_abscissa(SurfParamType::V, best_idx_v)?,
+            );
         }
 
         let uv = b.domain().clamp_point(uv);
@@ -418,12 +450,22 @@ impl SurfPtGlobalSolver<'_> {
             };
             if let (Some(tri), Some(cpt)) = (on_surface(tri_uv)?, on_surface(uv)?) {
                 if tri < cpt {
-                    return Ok(PolygonGuess { uv: tri_uv, best_idx_u: tri_u, best_idx_v: tri_v, suspicious });
+                    return Ok(PolygonGuess {
+                        uv: tri_uv,
+                        best_idx_u: tri_u,
+                        best_idx_v: tri_v,
+                        suspicious,
+                    });
                 }
             }
         }
 
-        Ok(PolygonGuess { uv, best_idx_u, best_idx_v, suspicious })
+        Ok(PolygonGuess {
+            uv,
+            best_idx_u,
+            best_idx_v,
+            suspicious,
+        })
     }
 
     /// `RefineGuessPolygonLeg` with its status: the guess, `None` on failure.
@@ -484,7 +526,9 @@ impl SurfPtGlobalSolver<'_> {
 
             if next_f_val >= this_f_val {
                 // if no movement, then we're close enough.
-                if (next_uv.x - this_uv.x).abs() < u_extent / 1000.0 && (next_uv.y - this_uv.y).abs() < v_extent / 1000.0 {
+                if (next_uv.x - this_uv.x).abs() < u_extent / 1000.0
+                    && (next_uv.y - this_uv.y).abs() < v_extent / 1000.0
+                {
                     break;
                 }
 
@@ -496,12 +540,16 @@ impl SurfPtGlobalSolver<'_> {
             }
 
             // Take a plane step.
-            let (pt, su, sv) = self.base.surface().evaluate_1st_derivatives(k, next_uv, false, false)?;
+            let (pt, su, sv) = self
+                .base
+                .surface()
+                .evaluate_1st_derivatives(k, next_uv, false, false)?;
 
             let (u_shift, v_shift);
             if op == SolverOperation::Signed3dDirectedMaximize {
                 // Plane step doesn't work here.  All we can get is a direction.
-                let mut uv_step = vec_lin_comb_two_vectors(su, sv, -self.base.dir_vec()).unwrap_or(Vec2::new(0.0, 0.0));
+                let mut uv_step = vec_lin_comb_two_vectors(su, sv, -self.base.dir_vec())
+                    .unwrap_or(Vec2::new(0.0, 0.0));
                 let mag = uv_step.length();
                 if mag < EFF_ZERO_SQRT {
                     break;
@@ -577,7 +625,11 @@ impl SurfPtGlobalSolver<'_> {
         this_f_val = next_f_val;
         next_f_val = self.calc_func_val(k, next_uv)?;
 
-        *uv_guess = if next_f_val < this_f_val { next_uv } else { this_uv };
+        *uv_guess = if next_f_val < this_f_val {
+            next_uv
+        } else {
+            this_uv
+        };
         Ok(())
     }
 
@@ -629,7 +681,9 @@ impl SurfPtGlobalSolver<'_> {
                 let mut best_uv = this_uv; // Best of: this uv, or one of the refined ones.
 
                 // Check for too-big strides.  [B46, B51]
-                if let Some((temp_srf_pt, temp_val)) = self.check_bad_guess_stride(k, &mut this_grid_pt)? {
+                if let Some((temp_srf_pt, temp_val)) =
+                    self.check_bad_guess_stride(k, &mut this_grid_pt)?
+                {
                     if temp_val < this_val {
                         this_val = temp_val;
                         best_uv = temp_srf_pt.uv();
@@ -655,7 +709,13 @@ impl SurfPtGlobalSolver<'_> {
     /// # Errors
     ///
     /// Those of the objective function, the grid search and the Greville abscissae.
-    pub fn refine_guess_by_grid(&self, k: &Kernel, uv_guess: Point2, best_idx_u: usize, best_idx_v: usize) -> Result<Point2> {
+    pub fn refine_guess_by_grid(
+        &self,
+        k: &Kernel,
+        uv_guess: Point2,
+        best_idx_u: usize,
+        best_idx_v: usize,
+    ) -> Result<Point2> {
         let mut uv_guess = uv_guess;
         let domain = *self.base.domain();
 
@@ -671,12 +731,26 @@ impl SurfPtGlobalSolver<'_> {
             let num_v = bspl.number_control_points(SurfParamType::V);
 
             let lo_u = if best_idx_u > 0 { best_idx_u - 1 } else { 0 };
-            let hi_u = if best_idx_u < num_u.wrapping_sub(1) { best_idx_u + 1 } else { num_u.wrapping_sub(1) };
+            let hi_u = if best_idx_u < num_u.wrapping_sub(1) {
+                best_idx_u + 1
+            } else {
+                num_u.wrapping_sub(1)
+            };
             let lo_v = if best_idx_v > 0 { best_idx_v - 1 } else { 0 };
-            let hi_v = if best_idx_v < num_v.wrapping_sub(1) { best_idx_v + 1 } else { num_v.wrapping_sub(1) };
+            let hi_v = if best_idx_v < num_v.wrapping_sub(1) {
+                best_idx_v + 1
+            } else {
+                num_v.wrapping_sub(1)
+            };
 
-            min_uv = Point2::new(bspl.greville_abscissa(SurfParamType::U, lo_u)?, bspl.greville_abscissa(SurfParamType::V, lo_v)?);
-            max_uv = Point2::new(bspl.greville_abscissa(SurfParamType::U, hi_u)?, bspl.greville_abscissa(SurfParamType::V, hi_v)?);
+            min_uv = Point2::new(
+                bspl.greville_abscissa(SurfParamType::U, lo_u)?,
+                bspl.greville_abscissa(SurfParamType::V, lo_v)?,
+            );
+            max_uv = Point2::new(
+                bspl.greville_abscissa(SurfParamType::U, hi_u)?,
+                bspl.greville_abscissa(SurfParamType::V, hi_v)?,
+            );
         } else {
             // No B-Spline surface.  Use 1/4 of the domain.
             let domain_size = domain.size();
@@ -693,7 +767,14 @@ impl SurfPtGlobalSolver<'_> {
 
         let mut this_val = BIG_DOUBLE;
 
-        self.refine_patch_by_grid(k, &sub_domain, grid_size, grid_size, &mut uv_guess, &mut this_val)?;
+        self.refine_patch_by_grid(
+            k,
+            &sub_domain,
+            grid_size,
+            grid_size,
+            &mut uv_guess,
+            &mut this_val,
+        )?;
 
         // Check whether it improved.
         if this_val < best_val {
@@ -706,8 +787,14 @@ impl SurfPtGlobalSolver<'_> {
             let delta_u = max_uv.x - min_uv.x;
             let delta_v = max_uv.y - min_uv.y;
 
-            min_uv = Point2::new(uv_guess.x - delta_u / f64::from(grid_size - 1), uv_guess.y - delta_v / f64::from(grid_size - 1));
-            max_uv = Point2::new(uv_guess.x + delta_u / f64::from(grid_size - 1), uv_guess.y + delta_v / f64::from(grid_size - 1));
+            min_uv = Point2::new(
+                uv_guess.x - delta_u / f64::from(grid_size - 1),
+                uv_guess.y - delta_v / f64::from(grid_size - 1),
+            );
+            max_uv = Point2::new(
+                uv_guess.x + delta_u / f64::from(grid_size - 1),
+                uv_guess.y + delta_v / f64::from(grid_size - 1),
+            );
 
             min_uv = domain.clamp_point(min_uv);
             max_uv = domain.clamp_point(max_uv);
@@ -715,7 +802,14 @@ impl SurfPtGlobalSolver<'_> {
             // (status ignored, as upstream)
             let _ = sub_domain.set_min_max(min_uv, max_uv);
 
-            self.refine_patch_by_grid(k, &sub_domain, grid_size, grid_size, &mut uv_guess, &mut this_val)?;
+            self.refine_patch_by_grid(
+                k,
+                &sub_domain,
+                grid_size,
+                grid_size,
+                &mut uv_guess,
+                &mut this_val,
+            )?;
 
             if last {
                 // Check whether it improved.
@@ -741,7 +835,13 @@ impl SurfPtGlobalSolver<'_> {
     ///
     /// Those of the boundary and closure tests, the evaluations and the sorted
     /// insertion.
-    pub fn check_seams<O: SolutionObject>(&mut self, k: &Kernel, _tol: f64, sol: &Solution<O>, surface_obj: Option<O>) -> Result<SolutionArray<O>> {
+    pub fn check_seams<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        _tol: f64,
+        sol: &Solution<O>,
+        surface_obj: Option<O>,
+    ) -> Result<SolutionArray<O>> {
         let mut solutions = SolutionArray::new();
         solutions.add(sol);
 
@@ -754,7 +854,8 @@ impl SurfPtGlobalSolver<'_> {
         // Check with a looser tol, because we will check whether the cross-seam
         // point is a solution, and reject it if not.
         let domain_tol = 0.001 * domain.size().length();
-        let (on_boundary, which_bound, _, _) = surface.is_on_boundary(k, &domain, uv, Some(domain_tol))?;
+        let (on_boundary, which_bound, _, _) =
+            surface.is_on_boundary(k, &domain, uv, Some(domain_tol))?;
         if !on_boundary {
             return Ok(solutions); // can't be on a seam.
         }
@@ -762,17 +863,36 @@ impl SurfPtGlobalSolver<'_> {
         let mut other_sol = *sol;
 
         // Make two steppers, to evaluate and compare.
-        let mut this_eval = SurfPtSolveStepper::new(k, surface, &domain, b.test_point(), uv, b.tight_tol(), b.loose_tol(), b.solver_op())?;
+        let mut this_eval = SurfPtSolveStepper::new(
+            k,
+            surface,
+            &domain,
+            b.test_point(),
+            uv,
+            b.tight_tol(),
+            b.loose_tol(),
+            b.solver_op(),
+        )?;
         let mut other_eval = SurfPtSolveStepper::copy_of(k, &this_eval);
         let tight_tol = b.tight_tol();
 
         // For comparison:
-        let norm_type = if b.solver_op() == SolverOperation::Normalize { ErrorNormType::SumAbs } else { ErrorNormType::Gap };
+        let norm_type = if b.solver_op() == SolverOperation::Normalize {
+            ErrorNormType::SumAbs
+        } else {
+            ErrorNormType::Gap
+        };
 
         // Do U direction.
-        if self.closed_surface(k, SurfParamType::U)? && (which_bound == SurfParamType::U || which_bound == SurfParamType::Both) {
+        if self.closed_surface(k, SurfParamType::U)?
+            && (which_bound == SurfParamType::U || which_bound == SurfParamType::Both)
+        {
             let dom = domain.u_interval();
-            let (near_seam_u, far_seam_u) = if uv.x < dom.mid() { (dom.min(), dom.max()) } else { (dom.max(), dom.min()) };
+            let (near_seam_u, far_seam_u) = if uv.x < dom.mid() {
+                (dom.min(), dom.max())
+            } else {
+                (dom.max(), dom.min())
+            };
             // If not quite on the seam, see whether right on is better.
             if (uv.x - near_seam_u).abs() > tight_tol {
                 other_eval.set_uv(Point2::new(near_seam_u, uv.y));
@@ -788,7 +908,8 @@ impl SurfPtGlobalSolver<'_> {
 
             // Now check across the seam: is it a solution too?
             other_eval.set_uv(Point2::new(far_seam_u, uv.y));
-            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT {
+            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT
+            {
                 *other_sol.start.param_mut(0)? = far_seam_u;
                 *other_sol.start.param_mut(1)? = uv.y;
                 other_sol.start.solution_value = other_eval.gap_length()?;
@@ -799,9 +920,15 @@ impl SurfPtGlobalSolver<'_> {
         }
 
         // Now do V direction.
-        if self.closed_surface(k, SurfParamType::V)? && (which_bound == SurfParamType::V || which_bound == SurfParamType::Both) {
+        if self.closed_surface(k, SurfParamType::V)?
+            && (which_bound == SurfParamType::V || which_bound == SurfParamType::Both)
+        {
             let dom = domain.v_interval();
-            let (near_seam_v, far_seam_v) = if uv.y < dom.mid() { (dom.min(), dom.max()) } else { (dom.max(), dom.min()) };
+            let (near_seam_v, far_seam_v) = if uv.y < dom.mid() {
+                (dom.min(), dom.max())
+            } else {
+                (dom.max(), dom.min())
+            };
             // If not quite on the seam, see whether right on is better.
             if (uv.y - near_seam_v).abs() > tight_tol {
                 other_eval.set_uv(Point2::new(uv.x, near_seam_v));
@@ -817,7 +944,8 @@ impl SurfPtGlobalSolver<'_> {
 
             // Now check across the seam: is it a solution too?
             other_eval.set_uv(Point2::new(uv.x, far_seam_v));
-            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT {
+            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT
+            {
                 *other_sol.start.param_mut(0)? = uv.x;
                 *other_sol.start.param_mut(1)? = far_seam_v;
                 other_sol.start.solution_value = other_eval.gap_length()?;
@@ -828,15 +956,27 @@ impl SurfPtGlobalSolver<'_> {
         }
 
         // Finally, check both directions (torus).
-        if self.closed_surface(k, SurfParamType::U)? && self.closed_surface(k, SurfParamType::V)? && which_bound == SurfParamType::Both {
+        if self.closed_surface(k, SurfParamType::U)?
+            && self.closed_surface(k, SurfParamType::V)?
+            && which_bound == SurfParamType::Both
+        {
             let dom = domain.u_interval();
-            let far_seam_u = if uv.x < dom.mid() { dom.max() } else { dom.min() };
+            let far_seam_u = if uv.x < dom.mid() {
+                dom.max()
+            } else {
+                dom.min()
+            };
             let dom = domain.v_interval();
-            let far_seam_v = if uv.y < dom.mid() { dom.max() } else { dom.min() };
+            let far_seam_v = if uv.y < dom.mid() {
+                dom.max()
+            } else {
+                dom.min()
+            };
 
             // Now check across both seams: is it a solution too?
             other_eval.set_uv(Point2::new(far_seam_u, far_seam_v));
-            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT {
+            if other_eval.error_norm(norm_type)? < this_eval.error_norm(norm_type)? + EFF_ZERO_SQRT
+            {
                 *other_sol.start.param_mut(0)? = far_seam_u;
                 *other_sol.start.param_mut(1)? = far_seam_v;
                 other_sol.start.solution_value = other_eval.gap_length()?;
@@ -860,14 +1000,22 @@ impl SurfPtGlobalSolver<'_> {
     /// `SM_ERR` without a rough guess; [`SolidError::Unported`]:
     /// `SmSurface::LocalPointSolve` (`surface.surface_p5`); those of the guesses and
     /// the tests.
-    pub fn solve<O: SolutionObject>(&mut self, k: &Kernel, surface_obj: Option<O>) -> Result<SolutionArray<O>> {
+    pub fn solve<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        surface_obj: Option<O>,
+    ) -> Result<SolutionArray<O>> {
         // We have to enable out-of-bounds evaluations.  Otherwise, the evaluators
         // will silently clamp, leading to wrong answers.
         with_out_of_bounds_enabled_in_place(self.base.surface(), || self.solve_body(k, surface_obj))
     }
 
     /// The body of [`Self::solve`], once out-of-bounds evaluation is enabled.
-    fn solve_body<O: SolutionObject>(&mut self, k: &Kernel, surface_obj: Option<O>) -> Result<SolutionArray<O>> {
+    fn solve_body<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        surface_obj: Option<O>,
+    ) -> Result<SolutionArray<O>> {
         let mut solutions = SolutionArray::new();
 
         // First find a rough guess.
@@ -910,8 +1058,21 @@ impl SurfPtGlobalSolver<'_> {
             uv_guess = self.seams_status_ignored(k, uv_guess)?;
 
             // Do the local solve.
-            let pt_for_local = if op == SolverOperation::Signed3dDirectedMaximize { -self.base.dir_vec() } else { self.base.test_point() };
-            match local_point_solve(k, surface, surface_obj, this_domain, op, pt_for_local, uv_guess, &sol) {
+            let pt_for_local = if op == SolverOperation::Signed3dDirectedMaximize {
+                -self.base.dir_vec()
+            } else {
+                self.base.test_point()
+            };
+            match local_point_solve(
+                k,
+                surface,
+                surface_obj,
+                this_domain,
+                op,
+                pt_for_local,
+                uv_guess,
+                &sol,
+            ) {
                 Ok((found, s)) => {
                     found_answer = found;
                     sol = s;
@@ -924,7 +1085,8 @@ impl SurfPtGlobalSolver<'_> {
             // Double-check this solution; see whether we should try it again with a
             // more refined guess.
             let mut try_again = false;
-            let mut surf_eval = SurfaceEval::with_uv(k, Some(surface), sol.start.param(0)?, sol.start.param(1)?);
+            let mut surf_eval =
+                SurfaceEval::with_uv(k, Some(surface), sol.start.param(0)?, sol.start.param(1)?);
 
             match op {
                 SolverOperation::Minimize | SolverOperation::Signed3dDirectedMaximize => {
@@ -947,7 +1109,10 @@ impl SurfPtGlobalSolver<'_> {
                     if found_answer && sol.start.solution_value > loose_tol {
                         found_answer = false;
                     }
-                    if !found_answer && !self.is_local_min(&mut surf_eval, loose_tol)? && !self.pushing_boundary(&mut surf_eval, loose_tol)?.0 {
+                    if !found_answer
+                        && !self.is_local_min(&mut surf_eval, loose_tol)?
+                        && !self.pushing_boundary(&mut surf_eval, loose_tol)?.0
+                    {
                         try_again = true;
                     }
                 }
@@ -970,13 +1135,23 @@ impl SurfPtGlobalSolver<'_> {
                 }
 
                 if stat_ok && !uv_guess.closer_than(EFF_ZERO_SQRT, save_guess) {
-                    match local_point_solve(k, surface, surface_obj, this_domain, op, pt_for_local, uv_guess, &sol) {
+                    match local_point_solve(
+                        k,
+                        surface,
+                        surface_obj,
+                        this_domain,
+                        op,
+                        pt_for_local,
+                        uv_guess,
+                        &sol,
+                    ) {
                         Ok((found, s)) => {
                             found_answer = found;
                             sol = s;
                             stat_ok = true;
                             if found_answer {
-                                surf_eval.set_uv(Point2::new(sol.start.param(0)?, sol.start.param(1)?));
+                                surf_eval
+                                    .set_uv(Point2::new(sol.start.param(0)?, sol.start.param(1)?));
                             }
                         }
                         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -1003,7 +1178,9 @@ impl SurfPtGlobalSolver<'_> {
                             found_answer = false;
                         }
                     }
-                    SolverOperation::Normalize if self.pushing_boundary(&mut surf_eval, loose_tol)?.0 => {
+                    SolverOperation::Normalize
+                        if self.pushing_boundary(&mut surf_eval, loose_tol)?.0 =>
+                    {
                         found_answer = false;
                     }
                     _ => {}
@@ -1065,7 +1242,10 @@ pub(crate) fn with_out_of_bounds_enabled(surface: &Surface) -> Result<Option<Sur
         SurfaceKind::Torus(s) => s.base().base().is_out_of_bounds_enabled(),
         SurfaceKind::SurfOfRevolution(s) => s.base().is_out_of_bounds_enabled(),
         SurfaceKind::SurfOfExtrusion(s) => s.base().is_out_of_bounds_enabled(),
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => {
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => {
             return Ok(None);
         }
     };
@@ -1089,7 +1269,10 @@ pub(crate) fn with_out_of_bounds_enabled(surface: &Surface) -> Result<Option<Sur
         SurfaceKind::Torus(s) => *s.base.base_mut().out_of_bounds_enabled_mut() = true,
         SurfaceKind::SurfOfRevolution(s) => *s.base_mut().out_of_bounds_enabled_mut() = true,
         SurfaceKind::SurfOfExtrusion(s) => *s.base_mut().out_of_bounds_enabled_mut() = true,
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => {}
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => {}
     }
     Ok(Some(copy))
 }
@@ -1103,7 +1286,10 @@ pub(crate) fn with_out_of_bounds_enabled(surface: &Surface) -> Result<Option<Sur
 /// # Errors
 ///
 /// Those of [`Surface::check_evaluation_copy_depth`] and of `f`.
-pub(crate) fn with_out_of_bounds_enabled_in_place<R>(surface: &Surface, f: impl FnOnce() -> Result<R>) -> Result<R> {
+pub(crate) fn with_out_of_bounds_enabled_in_place<R>(
+    surface: &Surface,
+    f: impl FnOnce() -> Result<R>,
+) -> Result<R> {
     let Some(base) = out_of_bounds_base(surface) else {
         return f();
     };
@@ -1142,7 +1328,10 @@ fn out_of_bounds_base(surface: &Surface) -> Option<&BSplineSurface> {
         SurfaceKind::Torus(s) => Some(s.base().base()),
         SurfaceKind::SurfOfRevolution(s) => Some(s.base()),
         SurfaceKind::SurfOfExtrusion(s) => Some(s.base()),
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => None,
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => None,
     }
 }
 
@@ -1253,7 +1442,9 @@ impl SurfPtSolveStepper<'_> {
                 let mut scaled_eval = Self::copy_of(k, self);
                 scaled_eval.set_uv(bc.clamped_uv_scaled.unwrap_or(next_uv));
 
-                if scaled_eval.error_norm(ErrorNormType::SumAbs)? < self.error_norm(ErrorNormType::SumAbs)? {
+                if scaled_eval.error_norm(ErrorNormType::SumAbs)?
+                    < self.error_norm(ErrorNormType::SumAbs)?
+                {
                     self.assign(&scaled_eval);
                     // (upstream then resets its local hit flags, which are not read
                     // again)
@@ -1313,7 +1504,11 @@ impl SurfPtSolveStepper<'_> {
     ///
     /// Those of [`Self::converged`].
     pub fn converged_with(&mut self, k: &Kernel, use_tight_tol: bool) -> Result<bool> {
-        let tol = if use_tight_tol { self.base.tight_tol() } else { self.base.loose_tol() };
+        let tol = if use_tight_tol {
+            self.base.tight_tol()
+        } else {
+            self.base.loose_tol()
+        };
         self.converged(k, tol)
     }
 
@@ -1349,7 +1544,11 @@ impl SurfPtSolveStepper<'_> {
         // For this case, converged is when the normals line up.
         if self.base.solver_op() == SolverOperation::Signed3dDirectedMaximize {
             let dir = self.base.dir_vec();
-            let diff = if norm.dot(dir) > 0.0 { norm - dir } else { norm + dir };
+            let diff = if norm.dot(dir) > 0.0 {
+                norm - dir
+            } else {
+                norm + dir
+            };
             return Ok(diff.length_squared() <= tol * tol);
         }
 
@@ -1415,7 +1614,12 @@ impl SurfPtSolveStepper<'_> {
     ///
     /// [`SolidError::Unported`] from the evaluations and, near a singularity,
     /// `SmSurface::InvertPointNearSingularity`'s callees.
-    pub fn step(&mut self, k: &Kernel, prev: &mut Self, do_plane_step: bool) -> Result<TerminationReason> {
+    pub fn step(
+        &mut self,
+        k: &Kernel,
+        prev: &mut Self,
+        do_plane_step: bool,
+    ) -> Result<TerminationReason> {
         const SECOND_DERIV_TERM_LIMIT: f64 = 0.90;
 
         self.eval()?;
@@ -1426,7 +1630,8 @@ impl SurfPtSolveStepper<'_> {
         // Special case: Plane step with directed operations:
         // Can get direction but not step size.
         if do_plane_step && op == SolverOperation::Signed3dDirectedMaximize {
-            let mut step = vec_lin_comb_two_vectors(prev.su()?, prev.sv()?, -self.base.dir_vec()).unwrap_or(Vec2::new(0.0, 0.0));
+            let mut step = vec_lin_comb_two_vectors(prev.su()?, prev.sv()?, -self.base.dir_vec())
+                .unwrap_or(Vec2::new(0.0, 0.0));
             let mag = step.length();
             if mag > EFF_ZERO_SQRT / 100.0 {
                 const STEP_SIZE_GUESS: f64 = 0.05;
@@ -1447,7 +1652,13 @@ impl SurfPtSolveStepper<'_> {
             let surface = self.base.surface();
             let srf_domain = surface.natural_uv_domain_with_nurb(k)?;
 
-            match surface.invert_point_near_singularity(k, self.base.test_point(), &srf_domain, prev.uv(), self.base.tight_tol()) {
+            match surface.invert_point_near_singularity(
+                k,
+                self.base.test_point(),
+                &srf_domain,
+                prev.uv(),
+                self.base.tight_tol(),
+            ) {
                 Ok(inverted) => {
                     self.set_uv(inverted.uv);
                     return Ok(TerminationReason::FoundAnswerConverged); // end iteration.
@@ -1491,7 +1702,9 @@ impl SurfPtSolveStepper<'_> {
         // Limit the magnitude of dFu2, if it's negative (see upstream's notes).
 
         if fu2 < -fu1 * SECOND_DERIV_TERM_LIMIT
-            && (op == SolverOperation::Minimize || op == SolverOperation::Intersect || op == SolverOperation::Signed3dDirectedMaximize)
+            && (op == SolverOperation::Minimize
+                || op == SolverOperation::Intersect
+                || op == SolverOperation::Signed3dDirectedMaximize)
         {
             self.set_nr_suspect(true);
             fu2 = -fu1 * SECOND_DERIV_TERM_LIMIT;
@@ -1500,7 +1713,9 @@ impl SurfPtSolveStepper<'_> {
         let gv1 = pv.gap_v.dot(sv_n);
         let mut gv2 = pv.gap.dot(sv_nv);
 
-        if gv2 < -gv1 * SECOND_DERIV_TERM_LIMIT && (op == SolverOperation::Minimize || op == SolverOperation::Intersect) {
+        if gv2 < -gv1 * SECOND_DERIV_TERM_LIMIT
+            && (op == SolverOperation::Minimize || op == SolverOperation::Intersect)
+        {
             self.set_nr_suspect(true);
             gv2 = -gv1 * SECOND_DERIV_TERM_LIMIT;
         }
@@ -1510,7 +1725,12 @@ impl SurfPtSolveStepper<'_> {
             (fu1, gv1, pv.gap_v.dot(su_n), pv.gap_u.dot(sv_n))
         } else {
             // Newton step.
-            (fu1 + fu2, gv1 + gv2, pv.gap_v.dot(su_n) + pv.gap.dot(su_nv), pv.gap_u.dot(sv_n) + pv.gap.dot(sv_nu))
+            (
+                fu1 + fu2,
+                gv1 + gv2,
+                pv.gap_v.dot(su_n) + pv.gap.dot(su_nv),
+                pv.gap_u.dot(sv_n) + pv.gap.dot(sv_nu),
+            )
         };
 
         // 2x2 for the steps: Cramer's rule
@@ -1527,7 +1747,11 @@ impl SurfPtSolveStepper<'_> {
             self.set_uv(prev.uv() + step);
         }
 
-        Ok(if got_step { TerminationReason::StillIterating } else { TerminationReason::UnableToConverge })
+        Ok(if got_step {
+            TerminationReason::StillIterating
+        } else {
+            TerminationReason::UnableToConverge
+        })
     }
 
     /// Looks for a better point between `prev` and this stepper (`LineSearch`): a
@@ -1546,14 +1770,18 @@ impl SurfPtSolveStepper<'_> {
         // If one function value (F or G) is much bigger than the other, and it
         // changes sign, iterate on that one only.
         if prev.error_norm(ErrorNormType::F)? * self.error_norm(ErrorNormType::F)? < 0.0
-            && prev.error_norm(ErrorNormType::FAbs)? > 10.0 * prev.error_norm(ErrorNormType::GAbs)?
-            && self.error_norm(ErrorNormType::FAbs)? > 10.0 * self.error_norm(ErrorNormType::GAbs)?
+            && prev.error_norm(ErrorNormType::FAbs)?
+                > 10.0 * prev.error_norm(ErrorNormType::GAbs)?
+            && self.error_norm(ErrorNormType::FAbs)?
+                > 10.0 * self.error_norm(ErrorNormType::GAbs)?
         {
             return self.line_search_bracketted(k, prev, ErrorNormType::F);
         }
         if prev.error_norm(ErrorNormType::G)? * self.error_norm(ErrorNormType::G)? < 0.0
-            && prev.error_norm(ErrorNormType::GAbs)? > 10.0 * prev.error_norm(ErrorNormType::FAbs)?
-            && self.error_norm(ErrorNormType::GAbs)? > 10.0 * self.error_norm(ErrorNormType::FAbs)?
+            && prev.error_norm(ErrorNormType::GAbs)?
+                > 10.0 * prev.error_norm(ErrorNormType::FAbs)?
+            && self.error_norm(ErrorNormType::GAbs)?
+                > 10.0 * self.error_norm(ErrorNormType::FAbs)?
         {
             return self.line_search_bracketted(k, prev, ErrorNormType::G);
         }
@@ -1561,7 +1789,9 @@ impl SurfPtSolveStepper<'_> {
         // Since we're likely in a problem area, use 3d gap for the error,
         // unless we're Normalizing or doing a directed operation.
         let op = self.base.solver_op();
-        let norm_type = if op == SolverOperation::Normalize || op == SolverOperation::Signed3dDirectedMaximize {
+        let norm_type = if op == SolverOperation::Normalize
+            || op == SolverOperation::Signed3dDirectedMaximize
+        {
             ErrorNormType::SumAbs
         } else {
             ErrorNormType::Gap
@@ -1640,8 +1870,20 @@ impl SurfPtSolveStepper<'_> {
     ///
     /// `SM_ERR` for a norm that cannot be negative, or when the two values do not
     /// bracket zero; [`SolidError::Unported`] from the evaluations.
-    pub fn line_search_bracketted(&mut self, k: &Kernel, prev: &mut Self, norm_type: ErrorNormType) -> Result<()> {
-        if matches!(norm_type, ErrorNormType::SumAbs | ErrorNormType::FAbs | ErrorNormType::GAbs | ErrorNormType::MaxAbs | ErrorNormType::Gap) {
+    pub fn line_search_bracketted(
+        &mut self,
+        k: &Kernel,
+        prev: &mut Self,
+        norm_type: ErrorNormType,
+    ) -> Result<()> {
+        if matches!(
+            norm_type,
+            ErrorNormType::SumAbs
+                | ErrorNormType::FAbs
+                | ErrorNormType::GAbs
+                | ErrorNormType::MaxAbs
+                | ErrorNormType::Gap
+        ) {
             return Err(SolidError::sm_err(OP_LINE_B));
         }
 
@@ -1725,7 +1967,10 @@ impl SurfPtSolveStepper<'_> {
         self.eval()?;
         let domain = *self.base.domain();
 
-        if matches!(ret_val, SurfParamType::UMin | SurfParamType::UMax | SurfParamType::Both) {
+        if matches!(
+            ret_val,
+            SurfParamType::UMin | SurfParamType::UMax | SurfParamType::Both
+        ) {
             if self.error_norm(ErrorNormType::GAbs)? < tol {
                 return Ok((true, ret_val)); // perpendicular to boundary curve.
             }
@@ -1738,7 +1983,10 @@ impl SurfPtSolveStepper<'_> {
                 return Ok((self.error_norm(ErrorNormType::G)? < tol, ret_val));
             }
         }
-        if matches!(ret_val, SurfParamType::VMin | SurfParamType::VMax | SurfParamType::Both) {
+        if matches!(
+            ret_val,
+            SurfParamType::VMin | SurfParamType::VMax | SurfParamType::Both
+        ) {
             if self.error_norm(ErrorNormType::FAbs)? < tol {
                 return Ok((true, ret_val)); // perpendicular to boundary curve.
             }
@@ -1801,9 +2049,17 @@ impl SurfPtSolveStepper<'_> {
         }
 
         if uv.y < domain.v_interval().min() + bdry_tol && uv_step.y < -pushing_tol {
-            ret_val = if ret_val == SurfParamType::Neither { SurfParamType::VMin } else { SurfParamType::Both };
+            ret_val = if ret_val == SurfParamType::Neither {
+                SurfParamType::VMin
+            } else {
+                SurfParamType::Both
+            };
         } else if uv.y > domain.v_interval().max() - bdry_tol && uv_step.y > pushing_tol {
-            ret_val = if ret_val == SurfParamType::Neither { SurfParamType::VMax } else { SurfParamType::Both };
+            ret_val = if ret_val == SurfParamType::Neither {
+                SurfParamType::VMax
+            } else {
+                SurfParamType::Both
+            };
         }
 
         Ok((ret_val != SurfParamType::Neither, ret_val))
@@ -1830,7 +2086,9 @@ impl SurfPtSolveStepper<'_> {
 
         // Ok, we're within dTol of a boundary but not exactly on it.
         let op = self.base.solver_op();
-        let norm_type = if op == SolverOperation::Normalize || op == SolverOperation::Signed3dDirectedMaximize {
+        let norm_type = if op == SolverOperation::Normalize
+            || op == SolverOperation::Signed3dDirectedMaximize
+        {
             ErrorNormType::SumAbs
         } else {
             ErrorNormType::Gap
@@ -1902,11 +2160,32 @@ mod tests {
         Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)
     }
 
-    fn global<'s>(k: &Kernel, s: &'s Surface, op: SolverOperation, test: Point3) -> SurfPtGlobalSolver<'s> {
-        SurfPtGlobalSolver::new(k, s, &unit_dom(), op, test, 1e-6, None, SolutionRequested::Single).unwrap()
+    fn global<'s>(
+        k: &Kernel,
+        s: &'s Surface,
+        op: SolverOperation,
+        test: Point3,
+    ) -> SurfPtGlobalSolver<'s> {
+        SurfPtGlobalSolver::new(
+            k,
+            s,
+            &unit_dom(),
+            op,
+            test,
+            1e-6,
+            None,
+            SolutionRequested::Single,
+        )
+        .unwrap()
     }
 
-    fn stepper<'s>(k: &'s Kernel, s: &'s Surface, test: Point3, uv: Point2, op: SolverOperation) -> SurfPtSolveStepper<'s> {
+    fn stepper<'s>(
+        k: &'s Kernel,
+        s: &'s Surface,
+        test: Point3,
+        uv: Point2,
+        op: SolverOperation,
+    ) -> SurfPtSolveStepper<'s> {
         SurfPtSolveStepper::new(k, s, &unit_dom(), test, uv, 1e-12, 1e-6, op).unwrap()
     }
 
@@ -1914,7 +2193,12 @@ mod tests {
     fn rough_and_polygon_guesses() {
         let k = Kernel::default();
         let s = bilinear(0.0);
-        let mut g = global(&k, &s, SolverOperation::Minimize, Point3::new(0.25, 0.75, 2.0));
+        let mut g = global(
+            &k,
+            &s,
+            SolverOperation::Minimize,
+            Point3::new(0.25, 0.75, 2.0),
+        );
         let r = g.find_rough_guess(&k).unwrap();
         assert!((r.uv.x - 0.25).abs() < 1e-12 && (r.uv.y - 0.75).abs() < 1e-12);
         let p = g.find_polygon_guess(&k, (0, 0)).unwrap();
@@ -1924,7 +2208,12 @@ mod tests {
         // a twisted bilinear surface with a test point far off its net: the grid
         // search still lands near the closest point
         let s = bilinear(0.8);
-        let mut g = global(&k, &s, SolverOperation::Minimize, Point3::new(0.9, 0.9, 0.7));
+        let mut g = global(
+            &k,
+            &s,
+            SolverOperation::Minimize,
+            Point3::new(0.9, 0.9, 0.7),
+        );
         let r = g.find_rough_guess(&k).unwrap();
         assert!(r.uv.x > 0.5 && r.uv.y > 0.5);
     }
@@ -1940,7 +2229,11 @@ mod tests {
         let mut path: Vec<(f64, f64, f64)> = Vec::new();
         for r in 0..runs {
             let z = 5.0 * r as f64;
-            let xs: Vec<f64> = if r % 2 == 0 { vec![0.0, 40.0, 80.0, 120.0, 160.0] } else { vec![160.0, 140.0, 100.0, 60.0, 20.0, 0.0] };
+            let xs: Vec<f64> = if r % 2 == 0 {
+                vec![0.0, 40.0, 80.0, 120.0, 160.0]
+            } else {
+                vec![160.0, 140.0, 100.0, 60.0, 20.0, 0.0]
+            };
             let n = xs.len();
             for (i, x) in xs.into_iter().enumerate() {
                 let zz = if i > 0 && i + 1 < n { z + sag } else { z };
@@ -1979,7 +2272,10 @@ mod tests {
             uv_domain: None,
         })
         .unwrap();
-        (Surface::from(s), Extent2d::from_bounds(0.0, 0.0, spans as f64, 1.0))
+        (
+            Surface::from(s),
+            Extent2d::from_bounds(0.0, 0.0, spans as f64, 1.0),
+        )
     }
 
     /// #1164: on a rational surface whose control points are farther apart than its neighbouring
@@ -1992,9 +2288,21 @@ mod tests {
         let solve = |fixed: bool, target: Point3| {
             let mut k = Kernel::default();
             k.fixes.point_solve_keeps_triangle_guess = fixed;
-            s.global_point_solve(&k, Some(Srf), &dom, SolverOperation::Intersect, target, 1e-6, None, SolutionRequested::All).unwrap()
+            s.global_point_solve(
+                &k,
+                Some(Srf),
+                &dom,
+                SolverOperation::Intersect,
+                target,
+                1e-6,
+                None,
+                SolutionRequested::All,
+            )
+            .unwrap()
         };
-        let at = |u: f64| eval_point(&Kernel::default(), &s, Point2::new(u, 0.5), Point3::UNDEF).unwrap();
+        let at = |u: f64| {
+            eval_point(&Kernel::default(), &s, Point2::new(u, 0.5), Point3::UNDEF).unwrap()
+        };
 
         // a point on the first run, inside the second span
         let target = at(0.8395);
@@ -2003,7 +2311,13 @@ mod tests {
         assert_eq!(found.len(), 1);
         let sol = found.get(0).unwrap();
         let uv = Point2::new(sol.start.param(0).unwrap(), sol.start.param(1).unwrap());
-        assert!(eval_point(&Kernel::default(), &s, uv, Point3::UNDEF).unwrap().distance(target) < 1e-6, "{uv:?}");
+        assert!(
+            eval_point(&Kernel::default(), &s, uv, Point3::UNDEF)
+                .unwrap()
+                .distance(target)
+                < 1e-6,
+            "{uv:?}"
+        );
 
         // over the whole strip the fix never loses a point upstream finds, and finds some it
         // misses
@@ -2021,25 +2335,40 @@ mod tests {
     fn refinements() {
         let k = Kernel::default();
         let s = bilinear(0.0);
-        let mut g = global(&k, &s, SolverOperation::Minimize, Point3::new(0.3, 0.6, 1.0));
+        let mut g = global(
+            &k,
+            &s,
+            SolverOperation::Minimize,
+            Point3::new(0.3, 0.6, 1.0),
+        );
         // an interior point is not on a seam: the guess is refined in place
         let mut uv = Point2::new(0.5, 0.5);
         g.refine_guess(&k, &mut uv).unwrap();
 
         let mut best = BIG_DOUBLE;
         let mut guess = Point2::new(0.0, 0.0);
-        g.refine_patch_by_grid(&k, &unit_dom(), 3, 1, &mut guess, &mut best).unwrap();
+        g.refine_patch_by_grid(&k, &unit_dom(), 3, 1, &mut guess, &mut best)
+            .unwrap();
         assert!((best - 1.0).abs() < 1e-12);
 
-        let uv = g.refine_guess_by_grid(&k, Point2::new(0.9, 0.1), 1, 1).unwrap();
-        assert!(g.calc_func_val(&k, uv).unwrap() <= g.calc_func_val(&k, Point2::new(0.9, 0.1)).unwrap());
+        let uv = g
+            .refine_guess_by_grid(&k, Point2::new(0.9, 0.1), 1, 1)
+            .unwrap();
+        assert!(
+            g.calc_func_val(&k, uv).unwrap() <= g.calc_func_val(&k, Point2::new(0.9, 0.1)).unwrap()
+        );
     }
 
     #[test]
     fn seams_and_solve() {
         let k = Kernel::default();
         let s = bilinear(0.0);
-        let mut g = global(&k, &s, SolverOperation::Minimize, Point3::new(0.0, 0.5, 0.0));
+        let mut g = global(
+            &k,
+            &s,
+            SolverOperation::Minimize,
+            Point3::new(0.0, 0.5, 0.0),
+        );
         let mut sol: Solution<Srf> = Solution::new();
         sol.num_variables = 2;
         sol.num_objects = 1;
@@ -2063,7 +2392,13 @@ mod tests {
     fn stepper_norms_and_tests() {
         let k = Kernel::default();
         let s = bilinear(0.0);
-        let mut st = stepper(&k, &s, Point3::new(0.5, 0.25, 2.0), Point2::new(0.25, 0.5), SolverOperation::Minimize);
+        let mut st = stepper(
+            &k,
+            &s,
+            Point3::new(0.5, 0.25, 2.0),
+            Point2::new(0.25, 0.5),
+            SolverOperation::Minimize,
+        );
         assert_eq!(st.error_norm(ErrorNormType::F).unwrap(), -0.25);
         assert_eq!(st.error_norm(ErrorNormType::G).unwrap(), 0.25);
         assert_eq!(st.error_norm(ErrorNormType::SumAbs).unwrap(), 0.5);
@@ -2075,18 +2410,39 @@ mod tests {
 
         // a Newton step on a plane lands on the foot point
         let mut next = SurfPtSolveStepper::copy_of(&k, &st);
-        assert_eq!(next.step(&Kernel::default(), &mut st, false).unwrap(), TerminationReason::StillIterating);
+        assert_eq!(
+            next.step(&Kernel::default(), &mut st, false).unwrap(),
+            TerminationReason::StillIterating
+        );
         assert!((next.uv().x - 0.5).abs() < 1e-12 && (next.uv().y - 0.25).abs() < 1e-12);
         assert!(next.converged(&k, 1e-6).unwrap());
         assert!(next.converged_with(&k, false).unwrap());
 
         // pushing a boundary
-        let mut b = stepper(&k, &s, Point3::new(2.0, 0.5, 0.0), Point2::new(1.0, 0.5), SolverOperation::Minimize);
-        assert_eq!(b.pushing_boundary(1e-9).unwrap(), (true, SurfParamType::UMax));
-        assert_eq!(b.converged_on_boundary(1e-9).unwrap(), (true, SurfParamType::UMax));
+        let mut b = stepper(
+            &k,
+            &s,
+            Point3::new(2.0, 0.5, 0.0),
+            Point2::new(1.0, 0.5),
+            SolverOperation::Minimize,
+        );
+        assert_eq!(
+            b.pushing_boundary(1e-9).unwrap(),
+            (true, SurfParamType::UMax)
+        );
+        assert_eq!(
+            b.converged_on_boundary(1e-9).unwrap(),
+            (true, SurfParamType::UMax)
+        );
 
         // snapping
-        let mut sn = stepper(&k, &s, Point3::new(1.5, 0.5, 0.0), Point2::new(1.0 - 1e-4, 0.5), SolverOperation::Minimize);
+        let mut sn = stepper(
+            &k,
+            &s,
+            Point3::new(1.5, 0.5, 0.0),
+            Point2::new(1.0 - 1e-4, 0.5),
+            SolverOperation::Minimize,
+        );
         assert!(sn.snap_to_boundaries(1e-3).unwrap());
         assert_eq!(sn.uv(), Point2::new(1.0, 0.5));
         assert!(!sn.snap_to_boundaries(1e-3).unwrap());
@@ -2097,7 +2453,13 @@ mod tests {
         let k = Kernel::default();
         let s = bilinear(0.3);
         let test = Point3::new(0.5, 0.5, 1.0);
-        let prev = stepper(&k, &s, test, Point2::new(0.5, 0.5), SolverOperation::Minimize);
+        let prev = stepper(
+            &k,
+            &s,
+            test,
+            Point2::new(0.5, 0.5),
+            SolverOperation::Minimize,
+        );
         let mut this = SurfPtSolveStepper::copy_of(&k, &prev);
         this.set_uv(Point2::new(1.5, 0.5));
         let (adjusted, scale) = this.adjust_step(&k, &prev).unwrap();
@@ -2113,14 +2475,22 @@ mod tests {
         assert!(out.adjust_step(&k, &prev_out).is_err());
         assert_eq!(out.uv(), Point2::new(1.0, 0.5));
 
-        let mut prev = stepper(&k, &s, test, Point2::new(0.1, 0.1), SolverOperation::Minimize);
+        let mut prev = stepper(
+            &k,
+            &s,
+            test,
+            Point2::new(0.1, 0.1),
+            SolverOperation::Minimize,
+        );
         let mut this = SurfPtSolveStepper::copy_of(&k, &prev);
         this.set_uv(Point2::new(0.9, 0.9));
         let before = this.error_norm(ErrorNormType::Gap).unwrap();
         this.line_search(&k, &mut prev).unwrap();
         assert!(this.error_norm(ErrorNormType::Gap).unwrap() <= before);
 
-        assert!(this.line_search_bracketted(&k, &mut prev, ErrorNormType::Gap).is_err());
+        assert!(this
+            .line_search_bracketted(&k, &mut prev, ErrorNormType::Gap)
+            .is_err());
     }
 
     fn oob(s: &Surface) -> bool {

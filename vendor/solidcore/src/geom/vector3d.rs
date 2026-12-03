@@ -146,11 +146,17 @@ fn deg_to_rad(a: f64) -> f64 {
 /// `SM_IS_VALID_DOUBLE(a)`: not NaN, finite and within `±SM_BIG_DOUBLE / 100`.
 pub(crate) fn is_valid_double(a: f64) -> bool {
     // `(a) == (a)` is `!a.is_nan()`.
-    !a.is_nan() && (-f64::MAX..=f64::MAX).contains(&a) && ((-BIG_DOUBLE / 100.0)..=(BIG_DOUBLE / 100.0)).contains(&a)
+    !a.is_nan()
+        && (-f64::MAX..=f64::MAX).contains(&a)
+        && ((-BIG_DOUBLE / 100.0)..=(BIG_DOUBLE / 100.0)).contains(&a)
 }
 
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 // ---- Vec3 ----------------------------------------------------------------------------
@@ -279,7 +285,11 @@ impl Vec3 {
     /// Cross product `self × o` (upstream `operator*` on two vectors).
     #[must_use]
     pub fn cross(self, o: Self) -> Self {
-        Self::new((self.y * o.z) - (self.z * o.y), (self.z * o.x) - (self.x * o.z), (self.x * o.y) - (self.y * o.x))
+        Self::new(
+            (self.y * o.z) - (self.z * o.y),
+            (self.z * o.x) - (self.x * o.z),
+            (self.x * o.y) - (self.y * o.x),
+        )
     }
 
     /// Unit vector in the same direction (`Unitize`).
@@ -290,7 +300,10 @@ impl Vec3 {
     pub fn unitize(self) -> Result<Self> {
         let len_sq = self.length_squared();
         if len_sq < EFF_ZERO_SQ {
-            return Err(SolidError::InvalidInput { operation: "geom::vector3d::Vec3::unitize", reason: "zero-length vector" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::vector3d::Vec3::unitize",
+                reason: "zero-length vector",
+            });
         }
         Ok(self.unitize_nonzero(len_sq))
     }
@@ -319,7 +332,9 @@ impl Vec3 {
     /// Triple product `self · (b × c)` (`TripleProduct`).
     #[must_use]
     pub fn triple_product(self, b: Self, c: Self) -> f64 {
-        self.x * ((b.y * c.z) - (b.z * c.y)) + self.y * ((b.z * c.x) - (b.x * c.z)) + self.z * ((b.x * c.y) - (b.y * c.x))
+        self.x * ((b.y * c.z) - (b.z * c.y))
+            + self.y * ((b.z * c.x) - (b.x * c.z))
+            + self.z * ((b.x * c.y) - (b.y * c.x))
     }
 
     /// `(self × v) × self`: a vector normal to `self` in the plane of `self` and `v`
@@ -337,7 +352,11 @@ impl Vec3 {
     /// Largest absolute coordinate (`GetMaxDimension`).
     #[must_use]
     pub fn max_dimension(self) -> f64 {
-        let mut d = if self.x.abs() > self.y.abs() { self.x.abs() } else { self.y.abs() };
+        let mut d = if self.x.abs() > self.y.abs() {
+            self.x.abs()
+        } else {
+            self.y.abs()
+        };
         if self.z.abs() > d {
             d = self.z.abs();
         }
@@ -347,7 +366,11 @@ impl Vec3 {
     /// Smallest absolute coordinate (`GetMinDimension`).
     #[must_use]
     pub fn min_dimension(self) -> f64 {
-        let mut d = if self.x.abs() < self.y.abs() { self.x.abs() } else { self.y.abs() };
+        let mut d = if self.x.abs() < self.y.abs() {
+            self.x.abs()
+        } else {
+            self.y.abs()
+        };
         if self.z.abs() < d {
             d = self.z.abs();
         }
@@ -425,7 +448,12 @@ impl Vec3 {
     /// plane through it spanned by `rotate_axis` and the unit `x_axis`
     /// (`RotateProjectPointToPlane`).
     #[must_use]
-    pub fn rotate_project_point_to_plane(self, rotate_point: Point3, rotate_axis: Self, x_axis: Self) -> Point3 {
+    pub fn rotate_project_point_to_plane(
+        self,
+        rotate_point: Point3,
+        rotate_axis: Self,
+        x_axis: Self,
+    ) -> Point3 {
         let diff = self - rotate_point;
         rotate_point + rotate_axis * diff.dot(rotate_axis) + x_axis * diff.dot(x_axis)
     }
@@ -434,7 +462,13 @@ impl Vec3 {
     /// viewing plane (`plane_point`, unit `plane_normal`)
     /// (`PerspectiveProjectToPlane`).
     #[must_use]
-    pub fn perspective_project_to_plane(self, base_point: Point3, plane_point: Point3, plane_normal: Self, eye_point: Point3) -> Self {
+    pub fn perspective_project_to_plane(
+        self,
+        base_point: Point3,
+        plane_point: Point3,
+        plane_normal: Self,
+        eye_point: Point3,
+    ) -> Self {
         let eye_plane_diff = plane_point - eye_point;
         let eye_point_diff = base_point - eye_point;
         let eye_vec_diff = base_point + self - eye_point;
@@ -445,10 +479,16 @@ impl Vec3 {
     /// The point projected towards `eye_point` onto the viewing plane (`plane_point`,
     /// unit `plane_normal`) (`PerspectiveProjectPointToPlane`).
     #[must_use]
-    pub fn perspective_project_point_to_plane(self, plane_point: Point3, plane_normal: Self, eye_point: Point3) -> Point3 {
+    pub fn perspective_project_point_to_plane(
+        self,
+        plane_point: Point3,
+        plane_normal: Self,
+        eye_point: Point3,
+    ) -> Point3 {
         let eye_plane_diff = plane_point - eye_point;
         let eye_point_diff = self - eye_point;
-        eye_point + eye_point_diff * (eye_plane_diff.dot(plane_normal) / eye_point_diff.dot(plane_normal))
+        eye_point
+            + eye_point_diff * (eye_plane_diff.dot(plane_normal) / eye_point_diff.dot(plane_normal))
     }
 
     /// Distance between two points (`DistanceBetween`).
@@ -460,7 +500,9 @@ impl Vec3 {
     /// Squared distance between two points (`DistanceBetweenSquared`).
     #[must_use]
     pub fn distance_squared(self, o: Self) -> f64 {
-        (self.x - o.x) * (self.x - o.x) + (self.y - o.y) * (self.y - o.y) + (self.z - o.z) * (self.z - o.z)
+        (self.x - o.x) * (self.x - o.x)
+            + (self.y - o.y) * (self.y - o.y)
+            + (self.z - o.z) * (self.z - o.z)
     }
 
     /// True when the distance to `o` is at most `max` (`CloserThan`).
@@ -468,7 +510,10 @@ impl Vec3 {
     /// Rejects early when any coordinate difference alone exceeds `max`.
     #[must_use]
     pub fn closer_than(self, max: f64, o: Self) -> bool {
-        !((self.x - o.x).abs() > max || (self.y - o.y).abs() > max || (self.z - o.z).abs() > max || self.distance_squared(o) > max * max)
+        !((self.x - o.x).abs() > max
+            || (self.y - o.y).abs() > max
+            || (self.z - o.z).abs() > max
+            || self.distance_squared(o) > max * max)
     }
 
     /// Component-wise product (`Multiply`).
@@ -480,7 +525,12 @@ impl Vec3 {
     /// Derivative of `self × other` given the derivatives of both vectors
     /// (`DerivativeOfCrossProduct`).
     #[must_use]
-    pub fn derivative_of_cross_product(self, other: Self, self_prime: Self, other_prime: Self) -> Self {
+    pub fn derivative_of_cross_product(
+        self,
+        other: Self,
+        self_prime: Self,
+        other_prime: Self,
+    ) -> Self {
         let (a, b, da, db) = (self, other, self_prime, other_prime);
         Self::new(
             da.y * b.z + a.y * db.z - (da.z * b.y + a.z * db.y),
@@ -628,7 +678,11 @@ impl Vec3 {
     #[must_use]
     pub fn unit_ortho_vectors_on_failure(self) -> [Option<Self>; 3] {
         match self.unitize() {
-            Ok(x_axis) => [Some(x_axis), None, Some(x_axis.cross(Self::new(0.0, 0.0, 1.0)))],
+            Ok(x_axis) => [
+                Some(x_axis),
+                None,
+                Some(x_axis.cross(Self::new(0.0, 0.0, 1.0))),
+            ],
             Err(_) => [Some(self.unitize_or_z()), None, None],
         }
     }
@@ -680,7 +734,11 @@ impl Vec3 {
     ///
     /// Upstream's `SM_ERR` for a zero-length `self`; the error carries `[d1, d2]`,
     /// the values upstream writes to its outputs in that case.
-    pub fn unitized_derivative2(self, d1: Self, d2: Self) -> core::result::Result<[Self; 2], [Self; 2]> {
+    pub fn unitized_derivative2(
+        self,
+        d1: Self,
+        d2: Self,
+    ) -> core::result::Result<[Self; 2], [Self; 2]> {
         let mag = self.length();
         if mag < EFF_ZERO {
             return Err([d1, d2]);
@@ -707,7 +765,12 @@ impl Vec3 {
     ///
     /// Upstream's `SM_ERR` for a zero-length `self`; the error carries `[d1, d2, d3]`,
     /// the values upstream writes to its outputs in that case.
-    pub fn unitized_derivative3(self, d1: Self, d2: Self, d3: Self) -> core::result::Result<[Self; 3], [Self; 3]> {
+    pub fn unitized_derivative3(
+        self,
+        d1: Self,
+        d2: Self,
+        d3: Self,
+    ) -> core::result::Result<[Self; 3], [Self; 3]> {
         let mag = self.length();
         if mag < EFF_ZERO {
             return Err([d1, d2, d3]);
@@ -745,7 +808,10 @@ impl Vec3 {
         let v2_len_sq = o.length_squared();
 
         if tol::is_zero_squared(v1_len_sq) || tol::is_zero_squared(v2_len_sq) {
-            return Err(SolidError::InvalidInput { operation: "geom::vector3d::Vec3::angle_between", reason: "zero-length vector" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::vector3d::Vec3::angle_between",
+                reason: "zero-length vector",
+            });
         }
         let dot_prep = self.dot(o);
         let dot_sign = if dot_prep < 0.0 { -1.0 } else { 1.0 };
@@ -889,7 +955,10 @@ impl MulAssign<f64> for Vec3 {
 impl DivAssign<f64> for Vec3 {
     fn div_assign(&mut self, d: f64) {
         let denom_chk = d.abs();
-        if denom_chk <= EFF_ZERO * self.x.abs() && denom_chk <= EFF_ZERO * self.y.abs() && denom_chk <= EFF_ZERO * self.z.abs() {
+        if denom_chk <= EFF_ZERO * self.x.abs()
+            && denom_chk <= EFF_ZERO * self.y.abs()
+            && denom_chk <= EFF_ZERO * self.z.abs()
+        {
             return;
         }
         self.x /= d;
@@ -913,7 +982,10 @@ mod tests {
         assert_eq!(x.length_squared(), 0.0);
         assert!(y.is_none());
         assert_eq!(z, Some(x.cross(Vec3::new(0.0, 0.0, 1.0))));
-        assert_eq!(Vec3::ZERO.unit_ortho_vectors_on_failure(), [Some(Vec3::Z), None, None]);
+        assert_eq!(
+            Vec3::ZERO.unit_ortho_vectors_on_failure(),
+            [Some(Vec3::Z), None, None]
+        );
     }
     use crate::math::EFF_ZERO_DEG;
 
@@ -956,7 +1028,10 @@ mod tests {
         assert!(close(v8.distance(v9), 6.0));
         assert!(close(v8.angle_between(v9).unwrap(), 1.0022805307621478));
         v5 = Vec3::new(0.0, 0.0, 1.0);
-        assert!(close(v5.ccw_angle_between(v8, v9).unwrap(), 1.0516502125483738));
+        assert!(close(
+            v5.ccw_angle_between(v8, v9).unwrap(),
+            1.0516502125483738
+        ));
         assert!(close(v8.distance_squared(v4), 93.0));
         assert!(!v8.closer_than(1.0, v9));
         assert!(close(v8.min_dimension(), 1.0));
@@ -1005,11 +1080,21 @@ mod tests {
 
         tmp1 = tmp1.unitize_or_z();
         assert!(close3(tmp0.project_to_plane(tmp1), 0.0, 0.2, -0.4));
-        assert!(close3(tmp0.project_point_to_plane(v22, tmp1), 0.0, 0.6, -0.2));
+        assert!(close3(
+            tmp0.project_point_to_plane(v22, tmp1),
+            0.0,
+            0.6,
+            -0.2
+        ));
 
         let half_pi = core::f64::consts::FRAC_PI_2;
         tmp1 = Vec3::new(0.0, 0.0, 1.0);
-        assert!(close3(tmp0.rotate_vec_about_axis(tmp1, half_pi), -1.0, 0.0, 0.0));
+        assert!(close3(
+            tmp0.rotate_vec_about_axis(tmp1, half_pi),
+            -1.0,
+            0.0,
+            0.0
+        ));
         assert!(close3(tmp0.normal_in_plane(tmp1), 0.0, 0.0, 1.0));
         assert!(close3(tmp0.unitized_derivative(tmp1), 0.0, 0.0, 1.0));
 
@@ -1025,7 +1110,9 @@ mod tests {
         let dc = tmp0.derivative_of_cross_product(tmp1, Vec3::new(-1.0, 0.0, 0.0), Vec3::ZERO);
         assert!(close3(dc, 0.0, 1.0, 0.0));
 
-        let sol = Vec3::new(0.0, 3.0, 6.0).solve_two_linear_equations(Vec3::new(5.0, 2.0, 9.0)).unwrap();
+        let sol = Vec3::new(0.0, 3.0, 6.0)
+            .solve_two_linear_equations(Vec3::new(5.0, 2.0, 9.0))
+            .unwrap();
         assert!(close(sol.x, 1.0) && close(sol.y, 2.0));
 
         let mut a = Vec3::new(2.0, 3.0, 1.0);
@@ -1039,11 +1126,17 @@ mod tests {
 
     #[test]
     fn unitize_edge_cases() {
-        assert!(matches!(Vec3::ZERO.unitize(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            Vec3::ZERO.unitize(),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(Vec3::new(1e-13, 0.0, 0.0).unitize_or_z(), Vec3::Z);
         let n = Vec3::new(0.6, 0.0, 0.8);
         assert_eq!(n.unitize().unwrap(), n);
-        assert_eq!(Vec3::new(3.0, 0.0, 4.0).unitize().unwrap(), Vec3::new(0.6, 0.0, 0.8));
+        assert_eq!(
+            Vec3::new(3.0, 0.0, 4.0).unitize().unwrap(),
+            Vec3::new(0.6, 0.0, 0.8)
+        );
     }
 
     #[test]
@@ -1056,15 +1149,25 @@ mod tests {
         // Zero vectors are neither parallel nor perpendicular.
         assert_eq!(Vec3::ZERO.parallel_sense(Vec3::X, 1.0), (false, None));
         assert!(!Vec3::X.is_perpendicular_to(Vec3::ZERO, 1.0));
-        assert_eq!(Vec3::X.parallel_sense(-Vec3::X, EFF_ZERO_DEG), (true, Some(true)));
+        assert_eq!(
+            Vec3::X.parallel_sense(-Vec3::X, EFF_ZERO_DEG),
+            (true, Some(true))
+        );
         assert!(Vec3::X.angle_between(Vec3::ZERO).is_err());
         // Parallel to the projection axis gives 0.
         assert_eq!(Vec3::Z.ccw_angle_between(Vec3::Z, Vec3::X).unwrap(), 0.0);
-        assert!(close(Vec3::Z.ccw_angle_between(Vec3::Y, Vec3::X).unwrap(), -PI / 2.0));
+        assert!(close(
+            Vec3::Z.ccw_angle_between(Vec3::Y, Vec3::X).unwrap(),
+            -PI / 2.0
+        ));
         assert!(Vec3::ZERO.make_unit_ortho_vectors(None).is_err());
-        let [x, y, z] = Vec3::new(0.0, 5.0, 0.0).make_unit_ortho_vectors(None).unwrap();
+        let [x, y, z] = Vec3::new(0.0, 5.0, 0.0)
+            .make_unit_ortho_vectors(None)
+            .unwrap();
         assert_eq!((x, y, z), (Vec3::Y, Vec3::Z, Vec3::X));
-        assert!(Vec3::new(1.0, 2.0, 3.0).solve_two_linear_equations(Vec3::new(2.0, 4.0, 6.0)).is_err());
+        assert!(Vec3::new(1.0, 2.0, 3.0)
+            .solve_two_linear_equations(Vec3::new(2.0, 4.0, 6.0))
+            .is_err());
         // Rotation about the vector itself is the identity.
         assert_eq!(Vec3::Z.rotate_vec_about_axis(Vec3::Z, 1.0), Vec3::Z);
         assert!(Vec3::X.is_colinear_with(Vec3::Y, Vec3::X, Vec3::X));
@@ -1087,8 +1190,14 @@ mod tests {
         assert!(Vec3::new(1e19, 0.0, 0.0).is_undef());
         assert!(!Vec3::new(1e17, 0.0, 0.0).is_undef());
         assert!(Vec3::new(0.0, 0.0, NOZ).is_2d());
-        assert_eq!(Vec3::from_nl([2.0, 4.0, NOZ, 2.0]), Vec3::new(1.0, 2.0, 0.0));
-        assert_eq!(Vec3::from_nl([2.0, 4.0, 6.0, NOW]), Vec3::new(2.0, 4.0, 6.0));
+        assert_eq!(
+            Vec3::from_nl([2.0, 4.0, NOZ, 2.0]),
+            Vec3::new(1.0, 2.0, 0.0)
+        );
+        assert_eq!(
+            Vec3::from_nl([2.0, 4.0, 6.0, NOW]),
+            Vec3::new(2.0, 4.0, 6.0)
+        );
         assert_eq!(sqrt(-1.0), 0.0);
         assert_eq!(cbrt(27.0), 3.0);
         assert_eq!(acos(1.5), 0.0);

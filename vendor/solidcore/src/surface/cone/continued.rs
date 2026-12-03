@@ -1,7 +1,7 @@
 //! A cone or cylinder continued naturally past one side of a face's parameter box: the
 //! analytic itself over a wider STEP domain, so a sheet extended past a side keeps its kind.
 //!
-//! Not upstream: upstream fork's composition (`cone_continued`), moved into the kernel so the
+//! Not upstream: SolidCraft's composition (`cone_continued`), moved into the kernel so the
 //! modelling layer computes no geometry (docs/layers.md §1). It is an exact class at bound 0
 //! (owner rule 13564): the result is a [`Cone`] with the source's placement, radius and
 //! semi-angle (its label), and its NURBS form is proved on that one implicit surface
@@ -41,9 +41,18 @@ impl Cone {
     /// [`Cone::adjust_step_uv_domain`]), or a result whose label or NURBS form is not the
     /// source's surface; those of the parameter conversions and of
     /// [`AnalyticSupport::check`].
-    pub fn continued(&self, k: &Kernel, dom: &Extent2d, side: BoxSide, distance: f64) -> Result<Self> {
+    pub fn continued(
+        &self,
+        k: &Kernel,
+        dom: &Extent2d,
+        side: BoxSide,
+        distance: f64,
+    ) -> Result<Self> {
         if !(distance.is_finite() && distance > 0.0) {
-            return Err(SolidError::invalid_input(OP, "the distance is not finite and positive"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the distance is not finite and positive",
+            ));
         }
         // the source an exact class first: a form moved off its label is refused, not remade
         AnalyticSupport::check(k, &Surface::from(self.clone()))?;
@@ -61,7 +70,10 @@ impl Cone {
             // tan h`: the product and sum's, gamma_8, and the tangent's own error from the
             // angle's rounding to radians, (1 + tan^2) |d theta| |h|, d theta a few ulps of it)
             let tan = theta.tan();
-            let rounding = |h: f64| gamma(8) * (self.radius(0.0).abs() + (tan * h).abs()) + (1.0 + tan * tan) * gamma(4) * theta.abs() * h.abs();
+            let rounding = |h: f64| {
+                gamma(8) * (self.radius(0.0).abs() + (tan * h).abs())
+                    + (1.0 + tan * tan) * gamma(4) * theta.abs() * h.abs()
+            };
             let past = height.iter().any(|&h| {
                 let r = self.radius(h);
                 r.is_nan() || r <= rounding(h)
@@ -80,7 +92,10 @@ impl Cone {
         } else {
             let r = self.radius(rows.mid.y);
             if r.is_nan() || r <= 0.0 {
-                return Err(SolidError::invalid_input(OP, "the side runs along the axis at a radius not positive"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "the side runs along the axis at a radius not positive",
+                ));
             }
             let old = angle;
             let high = widen(&mut angle, rows.at, (distance / r).to_degrees());
@@ -93,7 +108,10 @@ impl Cone {
         let was = AnalyticSupport::of(&Surface::from(self.clone()));
         let now = AnalyticSupport::check(k, &Surface::from(cone.clone()))?;
         if was != Some(now) {
-            return Err(SolidError::invalid_input(OP, "the continuation is not the source's surface"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the continuation is not the source's surface",
+            ));
         }
         Ok(cone)
     }
@@ -115,13 +133,18 @@ mod tests {
         let k = k();
         let pl = Axis2Placement::new(Vec3::new(1.0, -2.0, 0.5), Vec3::X, Vec3::Y);
         let mut c = Cone::create_canonical(&k, &pl, bot, top, h, swap, false).unwrap();
-        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(a[0], hs[0], a[1], hs[1])).unwrap();
-        let dom = Surface::from(c.clone()).natural_uv_domain_with_nurb(&k).unwrap();
+        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(a[0], hs[0], a[1], hs[1]))
+            .unwrap();
+        let dom = Surface::from(c.clone())
+            .natural_uv_domain_with_nurb(&k)
+            .unwrap();
         (c, dom)
     }
 
     fn step_box(c: &Cone) -> Extent2d {
-        Surface::from(c.clone()).step_uv_domain_with_nurb(&k()).unwrap()
+        Surface::from(c.clone())
+            .step_uv_domain_with_nurb(&k())
+            .unwrap()
     }
 
     /// The side of `dom` that holds the STEP angle (`in_height` false) or height constant
@@ -131,8 +154,12 @@ mod tests {
         BoxSide::ALL
             .into_iter()
             .find(|s| {
-                let a = c.convert_uv_from_nurbs_to_step(&k, s.point(dom, 0.0)).unwrap();
-                let z = c.convert_uv_from_nurbs_to_step(&k, s.point(dom, 1.0)).unwrap();
+                let a = c
+                    .convert_uv_from_nurbs_to_step(&k, s.point(dom, 0.0))
+                    .unwrap();
+                let z = c
+                    .convert_uv_from_nurbs_to_step(&k, s.point(dom, 1.0))
+                    .unwrap();
                 let held = if in_height { (a.y, z.y) } else { (a.x, z.x) };
                 let sb = step_box(c);
                 let end = if in_height {
@@ -203,19 +230,31 @@ mod tests {
         let s = side_of(&c, &dom, true, false);
         // refused naming the slant to the apex less its rounding, which works (REVIEW2 6)
         let named = |e: SolidError, want: ExtendRefusal| match e {
-            SolidError::ExtendRefused { refusal, distance: Some(d), .. } if refusal == want => d,
+            SolidError::ExtendRefused {
+                refusal,
+                distance: Some(d),
+                ..
+            } if refusal == want => d,
             e => panic!("{e:?}"),
         };
-        let d = named(c.continued(&k(), &dom, s, 4.0).unwrap_err(), ExtendRefusal::PastApex);
+        let d = named(
+            c.continued(&k(), &dom, s, 4.0).unwrap_err(),
+            ExtendRefusal::PastApex,
+        );
         assert!(d < 10f64.sqrt() && d > 10f64.sqrt() * (1.0 - 1e-12), "{d}");
         assert!(c.continued(&k(), &dom, s, d).is_ok());
         let (c, dom) = cone(1.0, 1.0, 3.0, [0.0, 270.0], [0.0, 3.0], false);
         let s = side_of(&c, &dom, false, true);
-        let d = named(c.continued(&k(), &dom, s, 2.0).unwrap_err(), ExtendRefusal::OverATurn);
+        let d = named(
+            c.continued(&k(), &dom, s, 2.0).unwrap_err(),
+            ExtendRefusal::OverATurn,
+        );
         assert!((d - std::f64::consts::FRAC_PI_2).abs() < 1e-14, "{d}");
         assert!(c.continued(&k(), &dom, s, d).is_ok());
         // exactly to a full turn is one
-        let d = c.continued(&k(), &dom, s, std::f64::consts::FRAC_PI_2).unwrap();
+        let d = c
+            .continued(&k(), &dom, s, std::f64::consts::FRAC_PI_2)
+            .unwrap();
         let b = step_box(&d);
         assert_eq!(b.max().x - b.min().x, 360.0);
         assert!(c.continued(&k(), &dom, s, 0.0).is_err());
@@ -229,7 +268,9 @@ mod tests {
         let s = side_of(&c, &dom, true, false);
         assert!(c.continued(&k(), &dom, s, 10f64.sqrt()).is_err());
         // short of it by much more than the radius's rounding: built
-        let d = c.continued(&k(), &dom, s, 10f64.sqrt() * (1.0 - 1e-9)).unwrap();
+        let d = c
+            .continued(&k(), &dom, s, 10f64.sqrt() * (1.0 - 1e-9))
+            .unwrap();
         assert!(d.radius(step_box(&d).min().y) > 0.0);
     }
 

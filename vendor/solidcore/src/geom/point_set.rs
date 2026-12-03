@@ -255,7 +255,12 @@ impl PointSet3d {
     /// [`Kernel::fixes.point_set_tight_pbox_projects_points`](UpstreamFixes::point_set_tight_pbox_projects_points)
     /// for `SetUpTightPseudoBox` (`WR-14`).
     #[must_use]
-    pub fn new_with_kernel(k: &Kernel, points: Vec<Point3>, tol3d: f64, normal: Option<&mut Vec3>) -> Self {
+    pub fn new_with_kernel(
+        k: &Kernel,
+        points: Vec<Point3>,
+        tol3d: f64,
+        normal: Option<&mut Vec3>,
+    ) -> Self {
         let mut s = Self::new(points, tol3d, normal);
         s.use_scatter_eigenvector = k.fixes.best_fit_line_largest_scatter_eigenvector;
         s.project_tight_pbox_points = k.fixes.point_set_tight_pbox_projects_points;
@@ -339,7 +344,10 @@ impl PointSet3d {
     ///
     /// Only from the best-fit plane (not for finite points).
     pub fn tight_pbox(&mut self, pbox_z: Option<&mut Vec3>) -> Result<PseudoBox> {
-        let fixes = UpstreamFixes { point_set_tight_pbox_projects_points: self.project_tight_pbox_points, ..UpstreamFixes::default() };
+        let fixes = UpstreamFixes {
+            point_set_tight_pbox_projects_points: self.project_tight_pbox_points,
+            ..UpstreamFixes::default()
+        };
         self.tight_pbox_with_fixes(pbox_z, &fixes)
     }
 
@@ -352,7 +360,11 @@ impl PointSet3d {
     /// # Errors
     ///
     /// Only from the best-fit plane (not for finite points).
-    pub fn tight_pbox_with_fixes(&mut self, pbox_z: Option<&mut Vec3>, fixes: &UpstreamFixes) -> Result<PseudoBox> {
+    pub fn tight_pbox_with_fixes(
+        &mut self,
+        pbox_z: Option<&mut Vec3>,
+        fixes: &UpstreamFixes,
+    ) -> Result<PseudoBox> {
         self.set_up_bboxes_with_fixes(DataRequest::RefinePBox, pbox_z, fixes)?;
         Ok(self.pbox)
     }
@@ -364,7 +376,11 @@ impl PointSet3d {
     /// # Errors
     ///
     /// Only from the best-fit plane (not for finite points).
-    pub fn tight_pbox_with_kernel(&mut self, k: &Kernel, pbox_z: Option<&mut Vec3>) -> Result<PseudoBox> {
+    pub fn tight_pbox_with_kernel(
+        &mut self,
+        k: &Kernel,
+        pbox_z: Option<&mut Vec3>,
+    ) -> Result<PseudoBox> {
         self.tight_pbox_with_fixes(pbox_z, &k.fixes)
     }
 
@@ -384,7 +400,8 @@ impl PointSet3d {
             let n = self.normal;
             // when the points have been classified linear - set XAxis = tangent
             // projected to Normal plane
-            if self.cache.has(Cache::POINT_SET_TYPE) && self.point_set_type == PointSetType::Linear {
+            if self.cache.has(Cache::POINT_SET_TYPE) && self.point_set_type == PointSetType::Linear
+            {
                 // find the tangent line direction
                 let mut tangent = Vec3::ZERO;
                 let dist_tol2 = self.dist_tol3d * self.dist_tol3d;
@@ -399,16 +416,22 @@ impl PointSet3d {
                     }
                 }
                 // Z = normal, X = tangent projected to the normal plane, Y = Z x X
-                [self.normal, self.x_axis, self.y_axis] = unit_ortho(n, Some(tangent), [self.normal, self.x_axis, self.y_axis]);
+                [self.normal, self.x_axis, self.y_axis] =
+                    unit_ortho(n, Some(tangent), [self.normal, self.x_axis, self.y_axis]);
             } else {
                 // use given normal as Z and compute any X and Y axes.
-                [self.normal, self.x_axis, self.y_axis] = unit_ortho(n, None, [self.normal, self.x_axis, self.y_axis]);
+                [self.normal, self.x_axis, self.y_axis] =
+                    unit_ortho(n, None, [self.normal, self.x_axis, self.y_axis]);
             }
             return Ok(());
         }
 
         // compute Point Normal from best fit plane to points
-        let fit = best_fit_plane_to_points_opt_in(&self.points, self.dist_tol3d, self.use_scatter_eigenvector)?;
+        let fit = best_fit_plane_to_points_opt_in(
+            &self.points,
+            self.dist_tol3d,
+            self.use_scatter_eigenvector,
+        )?;
         self.point_set_type = fit.set_type;
         self.centroid = fit.point;
         self.normal = fit.normal;
@@ -425,17 +448,26 @@ impl PointSet3d {
             }
             // currently normal = BestLine Tangent
             PointSetType::Linear => {
-                [self.x_axis, self.y_axis, self.normal] = unit_ortho(n, None, [self.x_axis, self.y_axis, self.normal]);
+                [self.x_axis, self.y_axis, self.normal] =
+                    unit_ortho(n, None, [self.x_axis, self.y_axis, self.normal]);
             }
             // currently normal = BestPlane Normal
             PointSetType::Planar | PointSetType::Scattered => {
-                [self.normal, self.x_axis, self.y_axis] = unit_ortho(n, None, [self.normal, self.x_axis, self.y_axis]);
+                [self.normal, self.x_axis, self.y_axis] =
+                    unit_ortho(n, None, [self.normal, self.x_axis, self.y_axis]);
             }
             PointSetType::Unknown => {}
         }
 
         // mark all saved values
-        for bit in [Cache::AXES, Cache::NORMAL, Cache::POINT_SET_TYPE, Cache::CENTROID, Cache::MAX_DEV, Cache::MAX_CENTROID_DEV] {
+        for bit in [
+            Cache::AXES,
+            Cache::NORMAL,
+            Cache::POINT_SET_TYPE,
+            Cache::CENTROID,
+            Cache::MAX_DEV,
+            Cache::MAX_CENTROID_DEV,
+        ] {
             self.cache.set(bit);
         }
         Ok(())
@@ -483,7 +515,12 @@ impl PointSet3d {
 
     /// `SetUpBBoxes` reading [`UpstreamFixes::point_set_tight_pbox_projects_points`]
     /// (`WR-14`).
-    fn set_up_bboxes_with_fixes(&mut self, reason: DataRequest, mut pbox_z: Option<&mut Vec3>, fixes: &UpstreamFixes) -> Result<()> {
+    fn set_up_bboxes_with_fixes(
+        &mut self,
+        reason: DataRequest,
+        mut pbox_z: Option<&mut Vec3>,
+        fixes: &UpstreamFixes,
+    ) -> Result<()> {
         // prep
         if let Some(z) = pbox_z.as_deref_mut() {
             *z = z.unitize_or_z();
@@ -491,15 +528,23 @@ impl PointSet3d {
         let want_bboxes = reason == DataRequest::BBoxes;
         let want_refine = reason == DataRequest::RefinePBox;
         let project_points = fixes.point_set_tight_pbox_projects_points;
-        if want_refine && self.cache.has(Cache::PBOX_REFINED) && self.pbox_refined_projected != project_points {
+        if want_refine
+            && self.cache.has(Cache::PBOX_REFINED)
+            && self.pbox_refined_projected != project_points
+        {
             self.cache.unset(Cache::BBOX | Cache::PBOX_REFINED);
             self.pbox_refined_projected = false;
         }
         let [_, _, basis2] = *self.pbox.basis();
-        let z_matches = pbox_z.as_deref().is_none_or(|z| z.closer_than(EFF_ZERO, basis2));
+        let z_matches = pbox_z
+            .as_deref()
+            .is_none_or(|z| z.closer_than(EFF_ZERO, basis2));
 
         // no work - requested data already computed
-        if (!want_bboxes || self.cache.has(Cache::BBOX)) && (!want_refine || self.cache.has(Cache::PBOX_REFINED)) && z_matches {
+        if (!want_bboxes || self.cache.has(Cache::BBOX))
+            && (!want_refine || self.cache.has(Cache::PBOX_REFINED))
+            && z_matches
+        {
             return Ok(());
         }
 
@@ -535,7 +580,8 @@ impl PointSet3d {
 
         // when asked and if needed - refine PBox
         if !self.cache.has(Cache::PBOX_REFINED) && want_refine {
-            let planar = self.cache.has(Cache::POINT_SET_TYPE) && self.point_set_type == PointSetType::Planar;
+            let planar = self.cache.has(Cache::POINT_SET_TYPE)
+                && self.point_set_type == PointSetType::Planar;
             if project_points {
                 self.set_up_tight_pseudo_box_with_fixes(planar, pbox_z, fixes)?;
             } else {
@@ -548,13 +594,26 @@ impl PointSet3d {
     /// `SetUpTightPseudoBox`: tries five rotations of the pseudo box about its normal
     /// and keeps the smallest base area; with `extra_planar_work`, also tries the
     /// rotation that puts a hull edge on the box boundary.
-    fn set_up_tight_pseudo_box(&mut self, extra_planar_work: bool, pbox_z: Option<&mut Vec3>) -> Result<()> {
-        self.set_up_tight_pseudo_box_with_fixes(extra_planar_work, pbox_z, &UpstreamFixes::default())
+    fn set_up_tight_pseudo_box(
+        &mut self,
+        extra_planar_work: bool,
+        pbox_z: Option<&mut Vec3>,
+    ) -> Result<()> {
+        self.set_up_tight_pseudo_box_with_fixes(
+            extra_planar_work,
+            pbox_z,
+            &UpstreamFixes::default(),
+        )
     }
 
     /// `SetUpTightPseudoBox` reading [`UpstreamFixes::point_set_tight_pbox_projects_points`]
     /// (`WR-14`).
-    fn set_up_tight_pseudo_box_with_fixes(&mut self, extra_planar_work: bool, pbox_z: Option<&mut Vec3>, fixes: &UpstreamFixes) -> Result<()> {
+    fn set_up_tight_pseudo_box_with_fixes(
+        &mut self,
+        extra_planar_work: bool,
+        pbox_z: Option<&mut Vec3>,
+        fixes: &UpstreamFixes,
+    ) -> Result<()> {
         const ROT_CNT: usize = 5;
 
         // no work - already computed
@@ -571,7 +630,11 @@ impl PointSet3d {
         // ensure the pseudo box is built
         self.set_up_bboxes_with_fixes(DataRequest::BBoxes, pbox_z, fixes)?;
 
-        let plane_point = if project_points { self.pbox.evaluate(0.5, 0.5, 0.5) } else { Vec3::ZERO };
+        let plane_point = if project_points {
+            self.pbox.evaluate(0.5, 0.5, 0.5)
+        } else {
+            Vec3::ZERO
+        };
         let [mut plane_x, mut plane_y, mut plane_z] = *self.pbox.basis();
         let plane_normal = plane_x.cross(plane_y).unitize_or_z();
         let mut area = self.pbox.xy_area();
@@ -671,10 +734,18 @@ impl PointSet3d {
             let end_vec1 = this_pt - end_pt1;
 
             // get the angles (a failure keeps the previous value, as upstream)
-            beg_ang0 = plane_normal.ccw_angle_between(plane_y, beg_vec0).unwrap_or(beg_ang0);
-            end_ang0 = plane_normal.ccw_angle_between(plane_y, end_vec0).unwrap_or(end_ang0);
-            beg_ang1 = plane_normal.ccw_angle_between(plane_x, beg_vec1).unwrap_or(beg_ang1);
-            end_ang1 = plane_normal.ccw_angle_between(plane_x, end_vec1).unwrap_or(end_ang1);
+            beg_ang0 = plane_normal
+                .ccw_angle_between(plane_y, beg_vec0)
+                .unwrap_or(beg_ang0);
+            end_ang0 = plane_normal
+                .ccw_angle_between(plane_y, end_vec0)
+                .unwrap_or(end_ang0);
+            beg_ang1 = plane_normal
+                .ccw_angle_between(plane_x, beg_vec1)
+                .unwrap_or(beg_ang1);
+            end_ang1 = plane_normal
+                .ccw_angle_between(plane_x, end_vec1)
+                .unwrap_or(end_ang1);
 
             // save the min and max angles
             if beg_ang0 < beg_min0 {
@@ -710,7 +781,11 @@ impl PointSet3d {
         let pos_ang1 = min2(end_min1 + PI, beg_min1);
         let neg_ang1 = max2(end_max1, beg_max1 - PI);
 
-        let ang_rad = if min2(pos_ang0, pos_ang1) > -max2(neg_ang0, neg_ang1) { min2(pos_ang0, pos_ang1) } else { max2(neg_ang0, neg_ang1) };
+        let ang_rad = if min2(pos_ang0, pos_ang1) > -max2(neg_ang0, neg_ang1) {
+            min2(pos_ang0, pos_ang1)
+        } else {
+            max2(neg_ang0, neg_ang1)
+        };
 
         // build pseudo box with rotated basis0 and basis1 vectors
         let rot_x = plane_x.rotate_vec_about_axis(plane_normal, ang_rad);
@@ -758,7 +833,12 @@ impl PointSequence {
     /// pOptNormal)`); `normal` as for [`PointSet3d::new`].
     #[must_use]
     pub fn new(points: Vec<Point3>, tol3d: f64, closed: bool, normal: Option<&mut Vec3>) -> Self {
-        Self { set: PointSet3d::new(points, tol3d, normal), closed, area_set: false, area: 0.0 }
+        Self {
+            set: PointSet3d::new(points, tol3d, normal),
+            closed,
+            area_set: false,
+            area: 0.0,
+        }
     }
 
     /// [`PointSequence::new`] reading
@@ -767,8 +847,19 @@ impl PointSequence {
     /// [`Kernel::fixes.point_set_tight_pbox_projects_points`](UpstreamFixes::point_set_tight_pbox_projects_points)
     /// for `SetUpTightPseudoBox` (`WR-14`).
     #[must_use]
-    pub fn new_with_kernel(k: &Kernel, points: Vec<Point3>, tol3d: f64, closed: bool, normal: Option<&mut Vec3>) -> Self {
-        Self { set: PointSet3d::new_with_kernel(k, points, tol3d, normal), closed, area_set: false, area: 0.0 }
+    pub fn new_with_kernel(
+        k: &Kernel,
+        points: Vec<Point3>,
+        tol3d: f64,
+        closed: bool,
+        normal: Option<&mut Vec3>,
+    ) -> Self {
+        Self {
+            set: PointSet3d::new_with_kernel(k, points, tol3d, normal),
+            closed,
+            area_set: false,
+            area: 0.0,
+        }
     }
 
     /// True when the last point connects back to the first (`IsClosed`).
@@ -898,7 +989,12 @@ mod tests {
     use super::*;
 
     fn square() -> Vec<Point3> {
-        vec![Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 0.0), Vec3::new(0.0, 2.0, 0.0)]
+        vec![
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(2.0, 2.0, 0.0),
+            Vec3::new(0.0, 2.0, 0.0),
+        ]
     }
 
     #[test]
@@ -907,7 +1003,8 @@ mod tests {
         let mut seq = PointSequence::new(square(), 1e-9, true, Some(&mut n));
         assert_eq!(n, Vec3::Z);
         assert!((seq.area().unwrap() - 4.0).abs() < 1e-12);
-        let c = |seq: &mut PointSequence, x, y| seq.point_containment(Vec3::new(x, y, 0.0)).unwrap();
+        let c =
+            |seq: &mut PointSequence, x, y| seq.point_containment(Vec3::new(x, y, 0.0)).unwrap();
         assert_eq!(c(&mut seq, 1.0, 1.0), PointContainment::Inside);
         assert_eq!(c(&mut seq, 3.0, 1.0), PointContainment::Outside);
         assert_eq!(c(&mut seq, 1.0, 0.0), PointContainment::OnBoundary);
@@ -921,14 +1018,23 @@ mod tests {
         let p = Vec3::new(1.0, 0.05, 0.0);
         let mut neg = PointSequence::new(square(), -0.1, true, None);
         let mut pos = PointSequence::new(square(), 0.1, true, None);
-        assert_eq!(neg.point_containment(p).unwrap(), PointContainment::OnBoundary);
-        assert_eq!(neg.point_containment(p).unwrap(), pos.point_containment(p).unwrap());
+        assert_eq!(
+            neg.point_containment(p).unwrap(),
+            PointContainment::OnBoundary
+        );
+        assert_eq!(
+            neg.point_containment(p).unwrap(),
+            pos.point_containment(p).unwrap()
+        );
     }
 
     #[test]
     fn open_sequence_is_outside() {
         let mut seq = PointSequence::new(square(), 1e-9, false, None);
-        assert_eq!(seq.point_containment(Vec3::new(1.0, 1.0, 0.0)).unwrap(), PointContainment::Outside);
+        assert_eq!(
+            seq.point_containment(Vec3::new(1.0, 1.0, 0.0)).unwrap(),
+            PointContainment::Outside
+        );
     }
 
     #[test]
@@ -956,7 +1062,10 @@ mod tests {
         assert_eq!(seq.centroid(), Vec3::ZERO);
         assert_eq!(seq.normal().unwrap(), Vec3::Z);
         assert_eq!(seq.area().unwrap(), -1.0);
-        assert_eq!(seq.point_containment(Vec3::ZERO).unwrap(), PointContainment::Outside);
+        assert_eq!(
+            seq.point_containment(Vec3::ZERO).unwrap(),
+            PointContainment::Outside
+        );
     }
 
     #[test]
@@ -972,12 +1081,20 @@ mod tests {
         let mut pts = Vec::with_capacity((half_count * 2) as usize);
         for i in 0..half_count {
             let t = f64::from(i) + 1.0;
-            let delta = if i % 2 == 0 { Vec3::new(t, 0.0, 0.0) } else { Vec3::new(0.0, t, 0.0) };
+            let delta = if i % 2 == 0 {
+                Vec3::new(t, 0.0, 0.0)
+            } else {
+                Vec3::new(0.0, t, 0.0)
+            };
             pts.push(center + delta);
         }
         for i in 0..half_count {
             let t = f64::from(i) + 1.0;
-            let delta = if i % 2 == 0 { Vec3::new(t, 0.0, 0.0) } else { Vec3::new(0.0, t, 0.0) };
+            let delta = if i % 2 == 0 {
+                Vec3::new(t, 0.0, 0.0)
+            } else {
+                Vec3::new(0.0, t, 0.0)
+            };
             pts.push(center - delta);
         }
         pts
@@ -989,8 +1106,13 @@ mod tests {
         let mut empty = PointSet3d::new(Vec::new(), 1e-9, None);
         assert_eq!(empty.centroid(), Vec3::ZERO);
         assert!(empty.cache.has(Cache::CENTROID));
-        for (count, expected) in [(49_u32, Vec3::new(24.0, 43.0, 3.5)), (51, Vec3::new(25.0, 45.0, 3.5))] {
-            let pts = (0..count).map(|i| Vec3::new(f64::from(i), 2.0 * f64::from(i) - 5.0, 3.5)).collect();
+        for (count, expected) in [
+            (49_u32, Vec3::new(24.0, 43.0, 3.5)),
+            (51, Vec3::new(25.0, 45.0, 3.5)),
+        ] {
+            let pts = (0..count)
+                .map(|i| Vec3::new(f64::from(i), 2.0 * f64::from(i) - 5.0, 3.5))
+                .collect();
             let mut set = PointSet3d::new(pts, 1e-9, None);
             let first = set.centroid();
             assert!((first - expected).length() < 1e-12);
@@ -1006,7 +1128,9 @@ mod tests {
     #[test]
     fn wr15_multiples_of_50_points_50_100_150() {
         for count in [50_u32, 100, 150] {
-            let pts: Vec<_> = (1..=count).map(|i| Vec3::new(f64::from(i), -2.0 * f64::from(i), 4.0)).collect();
+            let pts: Vec<_> = (1..=count)
+                .map(|i| Vec3::new(f64::from(i), -2.0 * f64::from(i), 4.0))
+                .collect();
             let mean = (f64::from(count) + 1.0) / 2.0;
             let expected = Vec3::new(mean, -2.0 * mean, 4.0);
             let mut set = PointSet3d::new(pts.clone(), 1e-9, None);
@@ -1063,15 +1187,27 @@ mod tests {
         assert!(UpstreamFixes::NAMES.contains(&"best_fit_line_largest_scatter_eigenvector"));
 
         let mut k_opt = Kernel::default();
-        *k_opt.fixes.flag_mut("best_fit_line_largest_scatter_eigenvector").unwrap() = true;
+        *k_opt
+            .fixes
+            .flag_mut("best_fit_line_largest_scatter_eigenvector")
+            .unwrap() = true;
         assert!(k_opt.fixes.best_fit_line_largest_scatter_eigenvector);
-        assert!(k_opt.fixes.flags().any(|(name, on)| name == "best_fit_line_largest_scatter_eigenvector" && on));
+        assert!(k_opt
+            .fixes
+            .flags()
+            .any(|(name, on)| name == "best_fit_line_largest_scatter_eigenvector" && on));
 
         let mut fixes_roundtrip = k_opt.fixes;
-        *fixes_roundtrip.flag_mut("best_fit_line_largest_scatter_eigenvector").unwrap() = false;
+        *fixes_roundtrip
+            .flag_mut("best_fit_line_largest_scatter_eigenvector")
+            .unwrap() = false;
         assert!(!fixes_roundtrip.best_fit_line_largest_scatter_eigenvector);
 
-        let pts_x = vec![Vec3::new(-3.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0)];
+        let pts_x = vec![
+            Vec3::new(-3.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(3.0, 0.0, 0.0),
+        ];
 
         // Default classifies axis-aligned collinear points as Planar.
         let mut set_def = PointSet3d::new(pts_x.clone(), 1e-6, None);
@@ -1120,8 +1256,14 @@ mod tests {
         let mut seq_opt = PointSequence::new_with_kernel(&k_opt, pts_x, 1e-6, true, None);
         assert!(seq_opt.area().unwrap().abs() <= 1e-15);
         assert_eq!(seq_opt.point_set_type, PointSetType::Linear);
-        assert_eq!(seq_opt.point_containment(Vec3::new(1.0, 0.0, 0.0)).unwrap(), PointContainment::OnBoundary);
-        assert_eq!(seq_opt.point_containment(Vec3::new(1.0, 1.0, 0.0)).unwrap(), PointContainment::Outside);
+        assert_eq!(
+            seq_opt.point_containment(Vec3::new(1.0, 0.0, 0.0)).unwrap(),
+            PointContainment::OnBoundary
+        );
+        assert_eq!(
+            seq_opt.point_containment(Vec3::new(1.0, 1.0, 0.0)).unwrap(),
+            PointContainment::Outside
+        );
     }
 
     #[test]
@@ -1132,17 +1274,30 @@ mod tests {
         assert!(UpstreamFixes::all().point_set_tight_pbox_projects_points);
 
         let mut k = Kernel::default();
-        *k.fixes.flag_mut("point_set_tight_pbox_projects_points").unwrap() = true;
+        *k.fixes
+            .flag_mut("point_set_tight_pbox_projects_points")
+            .unwrap() = true;
         assert!(k.fixes.point_set_tight_pbox_projects_points);
-        assert!(k.fixes.flags().any(|(name, on)| name == "point_set_tight_pbox_projects_points" && on));
+        assert!(k
+            .fixes
+            .flags()
+            .any(|(name, on)| name == "point_set_tight_pbox_projects_points" && on));
 
-        *k.fixes.flag_mut("point_set_tight_pbox_projects_points").unwrap() = false;
+        *k.fixes
+            .flag_mut("point_set_tight_pbox_projects_points")
+            .unwrap() = false;
         assert!(!k.fixes.point_set_tight_pbox_projects_points);
     }
 
     /// Builds a 6-point convex footprint in the `(nx, ny)` frame rotated by `theta = 0.08`
     /// rad with a `chamfer_ang` upper-right chamfer, lifted along `nz` by `ws`.
-    fn wr14_tilted_hull_points(nx: Vec3, ny: Vec3, nz: Vec3, chamfer_ang: f64, ws: [f64; 6]) -> Vec<Point3> {
+    fn wr14_tilted_hull_points(
+        nx: Vec3,
+        ny: Vec3,
+        nz: Vec3,
+        chamfer_ang: f64,
+        ws: [f64; 6],
+    ) -> Vec<Point3> {
         let theta = 0.08_f64;
         let (c, s) = (theta.cos(), theta.sin());
         let rot2 = |u: f64, v: f64| (u * c - v * s, u * s + v * c);
@@ -1153,7 +1308,11 @@ mod tests {
         let p4 = rot2(0.0, -1.0); // on long bottom edge A -> B (+0.08 rad from beg1)
         let p5 = (5.0 + chamfer_ang.cos(), 2.0 - chamfer_ang.sin()); // chamfer from end1
         let coords_2d = [d, b, a, top, p4, p5];
-        coords_2d.into_iter().zip(ws).map(|((u, v), w)| nx * u + ny * v + nz * w).collect()
+        coords_2d
+            .into_iter()
+            .zip(ws)
+            .map(|((u, v), w)| nx * u + ny * v + nz * w)
+            .collect()
     }
 
     #[test]
@@ -1176,7 +1335,8 @@ mod tests {
         let pb_def = set_def.tight_pbox(None).unwrap();
 
         let mut n_kdef = n0;
-        let mut set_kdef = PointSet3d::new_with_kernel(&k_def, pts.clone(), 1e-9, Some(&mut n_kdef));
+        let mut set_kdef =
+            PointSet3d::new_with_kernel(&k_def, pts.clone(), 1e-9, Some(&mut n_kdef));
         assert_eq!(set_kdef.tight_pbox(None).unwrap(), pb_def);
 
         // Opt-in (`true`) projects boundary and candidate points onto the pseudo-box
@@ -1187,7 +1347,8 @@ mod tests {
         let pb_opt = set_opt.tight_pbox(None).unwrap();
 
         let mut n_seq = n0;
-        let mut seq_opt = PointSequence::new_with_kernel(&k_opt, pts.clone(), 1e-9, true, Some(&mut n_seq));
+        let mut seq_opt =
+            PointSequence::new_with_kernel(&k_opt, pts.clone(), 1e-9, true, Some(&mut n_seq));
         assert_eq!(seq_opt.tight_pbox(None).unwrap(), pb_opt);
 
         assert!(pb_def.basis()[0].closer_than(1e-12, nx));
@@ -1208,7 +1369,10 @@ mod tests {
 
         // Switching fixes via `tight_pbox_with_kernel` and `set_tight_pbox_projection_fix`
         // invalidates `Cache::PBOX_REFINED` and rebuilds from the unrotated axes.
-        assert_eq!(set_def.tight_pbox_with_kernel(&k_opt, None).unwrap(), pb_opt);
+        assert_eq!(
+            set_def.tight_pbox_with_kernel(&k_opt, None).unwrap(),
+            pb_opt
+        );
         assert_eq!(set_def.tight_pbox(None).unwrap(), pb_def);
         set_def.set_tight_pbox_projection_fix(true);
         assert_eq!(set_def.tight_pbox(None).unwrap(), pb_opt);
@@ -1217,9 +1381,13 @@ mod tests {
 
         // Passing an explicit `Some(&mut pbox_z)` also forwards the WR-14 projection fix.
         let mut z_def = n0;
-        let pb_def_z = set_def.tight_pbox_with_fixes(Some(&mut z_def), &k_def.fixes).unwrap();
+        let pb_def_z = set_def
+            .tight_pbox_with_fixes(Some(&mut z_def), &k_def.fixes)
+            .unwrap();
         let mut z_opt = n0;
-        let pb_opt_z = set_def.tight_pbox_with_fixes(Some(&mut z_opt), &k_opt.fixes).unwrap();
+        let pb_opt_z = set_def
+            .tight_pbox_with_fixes(Some(&mut z_opt), &k_opt.fixes)
+            .unwrap();
         assert_eq!(z_def, z_opt);
         assert!(pb_opt_z.xy_area() < 0.70 * pb_def_z.xy_area());
         for &p in &pts {
@@ -1250,7 +1418,8 @@ mod tests {
         let mut z1 = Vec3::new(0.0, 0.0, 2.0);
         let mut z2 = Vec3::new(0.0, 0.0, 2.0);
         let mut set_elev_def = PointSet3d::new(pts_xy_elev.clone(), 1e-9, Some(&mut z1));
-        let mut set_elev_opt = PointSet3d::new_with_kernel(&k_opt, pts_xy_elev.clone(), 1e-9, Some(&mut z2));
+        let mut set_elev_opt =
+            PointSet3d::new_with_kernel(&k_opt, pts_xy_elev.clone(), 1e-9, Some(&mut z2));
         let pb_elev_def = set_elev_def.tight_pbox_with_kernel(&k_def, None).unwrap();
         let pb_elev_opt = set_elev_opt.tight_pbox_with_kernel(&k_opt, None).unwrap();
         assert_eq!(pb_elev_def, pb_elev_opt);
@@ -1267,7 +1436,8 @@ mod tests {
         let mut n_obl_def = n0;
         let mut n_obl_opt = n0;
         let mut set_obl_def = PointSet3d::new(pts_obl.clone(), 1e-9, Some(&mut n_obl_def));
-        let mut set_obl_opt = PointSet3d::new_with_kernel(&k_opt, pts_obl.clone(), 1e-9, Some(&mut n_obl_opt));
+        let mut set_obl_opt =
+            PointSet3d::new_with_kernel(&k_opt, pts_obl.clone(), 1e-9, Some(&mut n_obl_opt));
         let pb_obl_def = set_obl_def.tight_pbox(None).unwrap();
         let pb_obl_opt = set_obl_opt.tight_pbox(None).unwrap();
         for (b_d, b_o) in pb_obl_def.basis().iter().zip(pb_obl_opt.basis().iter()) {

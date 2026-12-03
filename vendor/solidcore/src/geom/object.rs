@@ -239,7 +239,11 @@ pub fn notify(
 /// upstream callbacks read an object's owner through its pointer, the port's
 /// [`ObjectRef`] carries no links. Notifies nothing; an object with a null context
 /// reports to nobody.
-pub fn report_owner_link(context: Option<&mut Context>, object: ObjectKey, owner: Option<ObjectRef>) {
+pub fn report_owner_link(
+    context: Option<&mut Context>,
+    object: ObjectKey,
+    owner: Option<ObjectRef>,
+) {
     let Some(context) = context else {
         return;
     };
@@ -277,7 +281,12 @@ impl<'a, T: Copy + PartialEq> TemporaryChangeValue<'a, T> {
     /// [`TemporaryChangeValue::set`] to use it.
     #[must_use]
     pub const fn empty() -> Self {
-        Self { target: None, old_value: None, new_value: None, enabled: false }
+        Self {
+            target: None,
+            old_value: None,
+            new_value: None,
+            enabled: false,
+        }
     }
 
     /// Changes `*target` to `new_value` until the guard is dropped
@@ -432,7 +441,11 @@ impl Shape {
         edges: &[EdgeKey],
         vertices: &[VertexKey],
     ) -> Result<Self> {
-        let brep_of = |id: BrepId| store.brep(id).ok_or_else(|| SolidError::invalid_input(OP_NEW, "B-rep not in the store"));
+        let brep_of = |id: BrepId| {
+            store
+                .brep(id)
+                .ok_or_else(|| SolidError::invalid_input(OP_NEW, "B-rep not in the store"))
+        };
         let mut members = ShapeMembers::default();
         let mut bbox_union = Extent3d::new();
         // `pTopo != NULL` for the last listed object (it carries the trees' context)
@@ -443,7 +456,12 @@ impl Shape {
             let b = brep_of(id)?;
             has_context = b.infinite_region().is_some();
             // (status not checked upstream; the box is written only on success)
-            let bbox = ignored(query::brep::calculate_bounding_box(k, b, BoundingBoxOptions::default()))?.unwrap_or_default();
+            let bbox = ignored(query::brep::calculate_bounding_box(
+                k,
+                b,
+                BoundingBoxOptions::default(),
+            ))?
+            .unwrap_or_default();
             bbox_union = bbox_union.union(&bbox);
         }
 
@@ -487,20 +505,37 @@ impl Shape {
         if !has_context {
             if !empty {
                 // `new (*cpContext) SmTree` with a null context
-                return Err(SolidError::invalid_input(OP_NEW, "no context: the last object is a B-rep without infinite region"));
+                return Err(SolidError::invalid_input(
+                    OP_NEW,
+                    "no context: the last object is a B-rep without infinite region",
+                ));
             }
             // specify BBox to be anything reasonable
             bbox_union.set_min_max(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0))?;
         }
 
         // init trees for each topology item to be stored
-        let mut trees =
-            ShapeTrees { vertices: Tree::new_spatial(&bbox_union), curves: Tree::new_spatial(&bbox_union), surfaces: Tree::new_spatial(&bbox_union) };
+        let mut trees = ShapeTrees {
+            vertices: Tree::new_spatial(&bbox_union),
+            curves: Tree::new_spatial(&bbox_union),
+            surfaces: Tree::new_spatial(&bbox_union),
+        };
 
         // Now add topology item->shapes in a unique way to the appropriate trees
         // (`SmNewMarkAndLock` claims a context mark; the sets of loaded keys mark)
         if !empty {
-            with_mark_lock(k, ALL_MARKS, |k, _| Self::load_trees(k, &brep_of, breps, faces, edges, vertices, &mut members, &mut trees))??;
+            with_mark_lock(k, ALL_MARKS, |k, _| {
+                Self::load_trees(
+                    k,
+                    &brep_of,
+                    breps,
+                    faces,
+                    edges,
+                    vertices,
+                    &mut members,
+                    &mut trees,
+                )
+            })??;
         }
 
         Ok(Self {
@@ -585,7 +620,9 @@ impl Shape {
             trees.add_curve(k, b, (id, e))?;
             // Load vertices of the edge
             for v in edge::vertices(b, e, None)? {
-                let v = v.ok_or_else(|| SolidError::invalid_input(OP_NEW, "edge vertex use without vertex"))?;
+                let v = v.ok_or_else(|| {
+                    SolidError::invalid_input(OP_NEW, "edge vertex use without vertex")
+                })?;
                 if marked.vertices.insert((id, v)) {
                     members.vertices.add_unique((id, v));
                     trees.add_vertex(b, (id, v))?;
@@ -697,7 +734,11 @@ impl BrepStore for (BrepId, &Brep) {
 const OP_NEW: &str = "geom::object::Shape::new";
 
 /// The axis-aligned box only.
-const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest {
+    normal: true,
+    pseudo: false,
+    polar: false,
+};
 
 /// A member list with `AddUnique` (`list` in insertion order, `set` for lookups).
 struct UniqueList<K> {
@@ -707,7 +748,10 @@ struct UniqueList<K> {
 
 impl<K> Default for UniqueList<K> {
     fn default() -> Self {
-        Self { list: Vec::new(), set: BTreeSet::new() }
+        Self {
+            list: Vec::new(),
+            set: BTreeSet::new(),
+        }
     }
 }
 
@@ -747,7 +791,10 @@ impl ShapeTrees {
     /// `SE(m_pVertexTree->AddToSpatialTree(SmExtent3d(pV->GetPoint()), pV))`.
     fn add_vertex(&mut self, b: &Brep, key: VertexKey) -> Result<()> {
         let bbox = Extent3d::from_point(vertex::point(b, key.1)?);
-        ignore_status(self.vertices.add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default))
+        ignore_status(
+            self.vertices
+                .add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default),
+        )
     }
 
     /// `SE(pCurve->CalculateBoundingBox(pEdge->GetInterval(), &sEBBox))`, then
@@ -755,9 +802,17 @@ impl ShapeTrees {
     /// edge).
     fn add_curve(&mut self, k: &Kernel, b: &Brep, key: EdgeKey) -> Result<()> {
         let e = b.edge(key.1)?;
-        let curve = e.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP_NEW, "edge without curve"))?;
-        let bbox = ignored(curve.calculate_bounding_box(k, &e.interval, NORMAL_BOX, true))?.and_then(|boxes| boxes.normal).unwrap_or_default();
-        ignore_status(self.curves.add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default))
+        let curve = e
+            .curve
+            .as_ref()
+            .ok_or_else(|| SolidError::invalid_input(OP_NEW, "edge without curve"))?;
+        let bbox = ignored(curve.calculate_bounding_box(k, &e.interval, NORMAL_BOX, true))?
+            .and_then(|boxes| boxes.normal)
+            .unwrap_or_default();
+        ignore_status(
+            self.curves
+                .add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default),
+        )
     }
 
     /// `SE(pFace->CalculateBoundingBox(sFBBox))`, then
@@ -766,21 +821,35 @@ impl ShapeTrees {
     fn add_surface(&mut self, k: &Kernel, b: &Brep, key: FaceKey) -> Result<()> {
         face_surface(b, key.1)?;
         let bbox = ignored(qf1::calculate_bounding_box(k, b, key.1, false))?.unwrap_or_default();
-        ignore_status(self.surfaces.add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default))
+        ignore_status(
+            self.surfaces
+                .add_to_spatial_tree(&bbox, Some(key), NodeGeomType::Default),
+        )
     }
 }
 
 /// The surface of face `f` (upstream dereferences a missing one).
 fn face_surface(b: &Brep, f: FaceId) -> Result<()> {
-    b.face(f)?.surface.as_ref().map(|_| ()).ok_or_else(|| SolidError::invalid_input(OP_NEW, "face without surface"))
+    b.face(f)?
+        .surface
+        .as_ref()
+        .map(|_| ())
+        .ok_or_else(|| SolidError::invalid_input(OP_NEW, "face without surface"))
 }
 
 /// `SE(((SmEdge*)pE->GetCurve()->GetOwner())->CalculateBoundingBox(&sBBox))`: the
 /// edge's loose box (initialised first, so a failure leaves the empty box); upstream
 /// dereferences a missing curve.
 fn edge_box(k: &Kernel, b: &Brep, e: EdgeId) -> Result<Extent3d> {
-    b.edge(e)?.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP_NEW, "edge without curve"))?;
-    Ok(ignored(qe::calculate_bounding_box(k, b, e, NORMAL_BOX, false))?.and_then(|boxes| boxes.normal).unwrap_or_default())
+    b.edge(e)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::invalid_input(OP_NEW, "edge without curve"))?;
+    Ok(
+        ignored(qe::calculate_bounding_box(k, b, e, NORMAL_BOX, false))?
+            .and_then(|boxes| boxes.normal)
+            .unwrap_or_default(),
+    )
 }
 
 #[cfg(test)]
@@ -808,13 +877,22 @@ mod tests {
             data2: Option<ObjectRef>,
             data3: Option<ObjectRef>,
         ) -> Result<()> {
-            self.log.lock().unwrap().push((self.tag, operation, caller, [data1, data2, data3]));
-            Err(SolidError::InvalidInput { operation: "test", reason: "ignored" })
+            self.log
+                .lock()
+                .unwrap()
+                .push((self.tag, operation, caller, [data1, data2, data3]));
+            Err(SolidError::InvalidInput {
+                operation: "test",
+                reason: "ignored",
+            })
         }
     }
 
     fn obj(k: u64) -> ObjectRef {
-        ObjectRef { type_code: OBJECT_TYPE, key: ObjectKey(k) }
+        ObjectRef {
+            type_code: OBJECT_TYPE,
+            key: ObjectKey(k),
+        }
     }
 
     #[test]
@@ -834,11 +912,31 @@ mod tests {
     fn notify_calls_user_then_system() {
         let log: Log = Arc::default();
         let mut ctx = Context::default();
-        notify(Some(&mut ctx), NotifyOperation::Copy, obj(1), Some(obj(2)), None, None);
+        notify(
+            Some(&mut ctx),
+            NotifyOperation::Copy,
+            obj(1),
+            Some(obj(2)),
+            None,
+            None,
+        );
         assert!(log.lock().unwrap().is_empty());
-        ctx.set_sys_notify_callback(Some(Box::new(Recorder { tag: 2, log: log.clone() })));
-        ctx.set_user_notify_callback(Some(Box::new(Recorder { tag: 1, log: log.clone() })));
-        notify(Some(&mut ctx), NotifyOperation::Split, obj(1), Some(obj(2)), Some(obj(3)), None);
+        ctx.set_sys_notify_callback(Some(Box::new(Recorder {
+            tag: 2,
+            log: log.clone(),
+        })));
+        ctx.set_user_notify_callback(Some(Box::new(Recorder {
+            tag: 1,
+            log: log.clone(),
+        })));
+        notify(
+            Some(&mut ctx),
+            NotifyOperation::Split,
+            obj(1),
+            Some(obj(2)),
+            Some(obj(3)),
+            None,
+        );
         notify(None, NotifyOperation::Merge, obj(9), None, None, None);
         let l = log.lock().unwrap();
         assert_eq!(l.len(), 2);
@@ -943,10 +1041,32 @@ mod tests {
         let invalid = |r: Result<Shape>| matches!(r, Err(SolidError::InvalidInput { .. }));
         // a key whose B-rep the store does not hold
         let other = BrepId::from_index(1);
-        assert!(invalid(Shape::new(&mut k, &(b, &brep), &[other], &[], &[], &[])));
+        assert!(invalid(Shape::new(
+            &mut k,
+            &(b, &brep),
+            &[other],
+            &[],
+            &[],
+            &[]
+        )));
         // the last object a B-rep without infinite region: upstream's null context
-        assert!(invalid(Shape::new(&mut k, &(b, &brep), &[b], &[], &[], &[])));
+        assert!(invalid(Shape::new(
+            &mut k,
+            &(b, &brep),
+            &[b],
+            &[],
+            &[],
+            &[]
+        )));
         // a face that does not exist
-        assert!(Shape::new(&mut k, &(b, &brep), &[], &[(b, FaceId::from_index(0))], &[], &[]).is_err());
+        assert!(Shape::new(
+            &mut k,
+            &(b, &brep),
+            &[],
+            &[(b, FaceId::from_index(0))],
+            &[],
+            &[]
+        )
+        .is_err());
     }
 }

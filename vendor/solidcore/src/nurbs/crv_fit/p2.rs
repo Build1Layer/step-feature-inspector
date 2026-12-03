@@ -53,8 +53,13 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::basis_basic::basis_derivs;
 use crate::nurbs::crv_basic::Curve;
-use crate::nurbs::crv_fit::p1::{interp_knot_vector, knot_vector_approx, param_values, DerivEnd, FitPoint, ParamMethod};
-use crate::nurbs::fit_arrays::{add, alloc, at, at_mut, banded, basis, curve, full, head, hi, idx, mget, mset, mul, out_of_range, put, sg, Block};
+use crate::nurbs::crv_fit::p1::{
+    interp_knot_vector, knot_vector_approx, param_values, DerivEnd, FitPoint, ParamMethod,
+};
+use crate::nurbs::fit_arrays::{
+    add, alloc, at, at_mut, banded, basis, curve, full, head, hi, idx, mget, mset, mul,
+    out_of_range, put, sg, Block,
+};
 use crate::nurbs::funcs_basic::CurveFunction;
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{blend_pt, translate_sum2_pts, CPoint, RealMatrix};
@@ -125,7 +130,13 @@ impl MatrixEnds {
 
 /// The interpolation matrix of `N_FitFuncInterpGivenParams` / `N_FitCrvInterp` for
 /// parameters `u[0..=n]` and degree `p >= 2`, LU-decomposed.
-fn interp_matrix(knt: &KnotVector<'_>, p: i64, u: &[f64], n: i64, op: &'static str) -> Result<RealMatrix> {
+fn interp_matrix(
+    knt: &KnotVector<'_>,
+    p: i64,
+    u: &[f64],
+    n: i64,
+    op: &'static str,
+) -> Result<RealMatrix> {
     // Compute coefficient matrix.
     let bw = 2 * p - 1;
     let sbw = p - 1;
@@ -260,7 +271,12 @@ pub fn approx_lst_sq(a: &[Vec3], n: usize, p: usize, par: ParamMethod) -> Result
         let ui = at(&u, i, OP)?;
         let n0 = knt.basis_i_eval(0, pi, ui, Side::Left)?;
         let np = knt.basis_i_eval(ni, pi, ui, Side::Left)?;
-        put(&mut rk, i - 1, translate_sum2_pts(at(a, i, OP)?, -n0, q0, -np, qm), OP)?;
+        put(
+            &mut rk,
+            i - 1,
+            translate_sum2_pts(at(a, i, OP)?, -n0, q0, -np, qm),
+            OP,
+        )?;
     }
 
     // Compute coefficient matrix.
@@ -319,7 +335,8 @@ pub fn approx_lst_sq(a: &[Vec3], n: usize, p: usize, par: ParamMethod) -> Result
             let hk = at(&end, i, OP)?.min(at(&end, j, OP)?);
             for k in lk..=hk {
                 let ik = at(&index, k, OP)?;
-                let v = mget(&cm, i, j - i + sbw, OP)? + b.get(k, i - ik, OP)? * b.get(k, j - ik, OP)?;
+                let v = mget(&cm, i, j - i + sbw, OP)?
+                    + b.get(k, i - ik, OP)? * b.get(k, j - ik, OP)?;
                 mset(&mut cm, i, j - i + sbw, v, OP)?;
             }
         }
@@ -379,7 +396,13 @@ pub struct WeightedData<'a, P> {
 /// [`basis_derivs`], of the LU decompositions, inverses, products and solves;
 /// `InvalidInput` for empty points, too few weights, derivatives, indices or
 /// parameters, or other accesses outside upstream's arrays.
-pub fn weighted_lst_sq_knots<P: LstSqPoint>(data: &WeightedData<'_, P>, u: &[f64], knt: &KnotVector<'_>, n: usize, p: usize) -> Result<Curve> {
+pub fn weighted_lst_sq_knots<P: LstSqPoint>(
+    data: &WeightedData<'_, P>,
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    n: usize,
+    p: usize,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p2::weighted_lst_sq_knots";
     let e = data.points;
     let wp = data.point_weights;
@@ -445,7 +468,11 @@ pub fn weighted_lst_sq_knots<P: LstSqPoint>(data: &WeightedData<'_, P>, u: &[f64
     let mut nm = Block::new(mu, p, OP)?;
     let mut wn = Block::new(mu, p, OP)?;
     let mut ntwn = full(n, n, n, OP)?;
-    let mut mm = if mc >= 0 { Some(full(mc, n, n, OP)?) } else { None };
+    let mut mm = if mc >= 0 {
+        Some(full(mc, n, n, OP)?)
+    } else {
+        None
+    };
 
     // Compute N, M and W.
     let mut mu2: i64 = 0;
@@ -596,7 +623,12 @@ pub fn weighted_lst_sq_knots<P: LstSqPoint>(data: &WeightedData<'_, P>, u: &[f64
     let v = P::mat_mul(&mit, &am)?;
     let mut pw = alloc(n, CPoint::default(), OP)?;
     for i in 0..=n {
-        put(&mut pw, i, P::diff(at(&intws, i, OP)?, at(&v, i, OP)?).to_cpoint(), OP)?;
+        put(
+            &mut pw,
+            i,
+            P::diff(at(&intws, i, OP)?, at(&v, i, OP)?).to_cpoint(),
+            OP,
+        )?;
     }
     if at(wp, 0, OP)? < 0.0 {
         put(&mut pw, 0, at(e, 0, OP)?.to_cpoint(), OP)?;
@@ -639,7 +671,14 @@ pub fn cpts_with_matrix<P: FitPoint>(a: &[P], p: usize, cm: &RealMatrix) -> Resu
 ///
 /// Errors of the solve; `InvalidInput` for empty `a`, too few knots, or a matrix
 /// larger than `k + 2` rows.
-pub fn deriv_matrix<P: FitPoint>(a: &[P], p: usize, knt: &KnotVector<'_>, t: P, whr: DerivEnd, cm: &RealMatrix) -> Result<Vec<CPoint>> {
+pub fn deriv_matrix<P: FitPoint>(
+    a: &[P],
+    p: usize,
+    knt: &KnotVector<'_>,
+    t: P,
+    whr: DerivEnd,
+    cm: &RealMatrix,
+) -> Result<Vec<CPoint>> {
     const OP: &str = "nurbs::crv_fit::p2::deriv_matrix";
     let k = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -717,9 +756,19 @@ pub fn knots_derivs(u: &[f64], p: usize) -> Result<Vec<f64>> {
             let bet = 2.0 / 3.0;
             for i in 1..k - 1 {
                 j += 1;
-                put(&mut uk, j, bet * at(u, i, OP)? + alf * at(u, i + 1, OP)?, OP)?;
+                put(
+                    &mut uk,
+                    j,
+                    bet * at(u, i, OP)? + alf * at(u, i + 1, OP)?,
+                    OP,
+                )?;
                 j += 1;
-                put(&mut uk, j, alf * at(u, i, OP)? + bet * at(u, i + 1, OP)?, OP)?;
+                put(
+                    &mut uk,
+                    j,
+                    alf * at(u, i, OP)? + bet * at(u, i + 1, OP)?,
+                    OP,
+                )?;
             }
         }
         _ => {}
@@ -778,7 +827,12 @@ pub fn knots_high_end_derivs(u: &[f64], p: usize, k: usize, l: usize) -> Result<
 /// [`NlibCode::Equations`] when a basis span falls outside the matrix band; errors of
 /// [`KnotVector::basis_eval`] and of the LU decomposition; `InvalidInput` for empty
 /// `t` or a matrix row upstream would write outside its storage.
-pub fn calc_matrix(knt: &KnotVector<'_>, p: usize, t: &[f64], itp: MatrixEnds) -> Result<RealMatrix> {
+pub fn calc_matrix(
+    knt: &KnotVector<'_>,
+    p: usize,
+    t: &[f64],
+    itp: MatrixEnds,
+) -> Result<RealMatrix> {
     const OP: &str = "nurbs::crv_fit::p2::calc_matrix";
     let n = hi(t, OP, "no parameters")?;
     let p = sg(p, OP)?;
@@ -789,7 +843,11 @@ pub fn calc_matrix(knt: &KnotVector<'_>, p: usize, t: &[f64], itp: MatrixEnds) -
         MatrixEnds::Start | MatrixEnds::End => n + 1,
         MatrixEnds::Both => n + 2,
     };
-    let (bw, sbw) = if mul(2, p, OP)? <= k { (2 * p + 1, p) } else { (2 * p - 1, p - 1) };
+    let (bw, sbw) = if mul(2, p, OP)? <= k {
+        (2 * p + 1, p)
+    } else {
+        (2 * p - 1, p - 1)
+    };
     let sp = sbw - p;
     let mut cm = banded(k, bw, OP)?;
 
@@ -870,7 +928,14 @@ mod tests {
     }
 
     fn data() -> Vec<Vec3> {
-        pts(&[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 3.0, 1.0], [4.0, 1.0, 0.0], [6.0, 0.0, 2.0], [7.0, 2.0, 1.0]])
+        pts(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [3.0, 3.0, 1.0],
+            [4.0, 1.0, 0.0],
+            [6.0, 0.0, 2.0],
+            [7.0, 2.0, 1.0],
+        ])
     }
 
     #[test]
@@ -884,7 +949,13 @@ mod tests {
                 assert!((eval(&c, *t) - *q).length() < 1e-9, "p={p}");
             }
         }
-        assert!(matches!(interp(&a, 6, ParamMethod::Uniform), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            interp(&a, 6, ParamMethod::Uniform),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -903,7 +974,9 @@ mod tests {
 
     #[test]
     fn lst_sq_reproduces_line() {
-        let a: Vec<Vec3> = (0..=10).map(|i| Vec3::new(f64::from(i), 2.0, 0.0)).collect();
+        let a: Vec<Vec3> = (0..=10)
+            .map(|i| Vec3::new(f64::from(i), 2.0, 0.0))
+            .collect();
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
         let c = approx_lst_sq(&a, 5, 3, ParamMethod::ChordLength).unwrap();
         for (q, t) in a.iter().zip(&u) {
@@ -914,19 +987,30 @@ mod tests {
 
     #[test]
     fn weighted_without_constraints_is_lst_sq() {
-        let a: Vec<Vec3> = (0..=8).map(|i| Vec3::new(f64::from(i), f64::from(i * i) * 0.1, 0.0)).collect();
+        let a: Vec<Vec3> = (0..=8)
+            .map(|i| Vec3::new(f64::from(i), f64::from(i * i) * 0.1, 0.0))
+            .collect();
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
         let kv = knot_vector_approx(&u, 4, 2).unwrap();
         let knt = KnotVector::from_slice(&kv).unwrap();
         let wp = vec![1.0; a.len()];
-        let data = WeightedData { points: &a, point_weights: &wp, derivs: &[], deriv_weights: &[], deriv_index: &[] };
+        let data = WeightedData {
+            points: &a,
+            point_weights: &wp,
+            derivs: &[],
+            deriv_weights: &[],
+            deriv_index: &[],
+        };
         let c = weighted_lst_sq_knots(&data, &u, &knt, 4, 2).unwrap();
         assert_eq!(c.n(), 4);
         // Constrained ends: the curve passes through them.
         let mut wp2 = wp.clone();
         wp2[0] = -1.0;
         wp2[8] = -1.0;
-        let data = WeightedData { point_weights: &wp2, ..data };
+        let data = WeightedData {
+            point_weights: &wp2,
+            ..data
+        };
         let c = weighted_lst_sq_knots(&data, &u, &knt, 4, 2).unwrap();
         assert!((eval(&c, 0.0) - a[0]).length() < 1e-9);
         assert!((eval(&c, 1.0) - a[8]).length() < 1e-9);

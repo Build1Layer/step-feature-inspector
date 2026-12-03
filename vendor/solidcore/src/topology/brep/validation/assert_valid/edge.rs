@@ -48,7 +48,9 @@ use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::surface::surface::Surface;
 use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::edgeuse::p3::{evaluate_binormal, BinormalOptions};
-use crate::topology::{edge as tedge, vertexuse as tvu, Brep, EdgeId, EdgeuseId, EdgeuseOwner, LoopuseId, ShellId};
+use crate::topology::{
+    edge as tedge, vertexuse as tvu, Brep, EdgeId, EdgeuseId, EdgeuseOwner, LoopuseId, ShellId,
+};
 
 /// `m_pCurve->AssertValid(pAList, eTestLevel, SM_NO_WALK)` dispatched on the curve's
 /// class: the curve object reports as `key`, an ellipse's polar converter as
@@ -69,7 +71,17 @@ pub(super) fn curve(
     edge_ends: Option<&EdgeEnds>,
 ) -> Result<bool> {
     let mut walk = curves::Walk::new(key);
-    curve_in_walk(k, c, list, level, key, polar_key, trim_surface, edge_ends, &mut walk)
+    curve_in_walk(
+        k,
+        c,
+        list,
+        level,
+        key,
+        polar_key,
+        trim_surface,
+        edge_ends,
+        &mut walk,
+    )
 }
 
 /// [`curve`] within the walk `walk` over an outer curve's contained objects.
@@ -89,7 +101,9 @@ pub(super) fn curve_in_walk(
     let owner = c.owner();
     let mut list = list;
     match c.kind_mut() {
-        CurveKind::BSpline(x) => x.assert_valid_on_edge(k, list, given, key, trim_surface, edge_ends),
+        CurveKind::BSpline(x) => {
+            x.assert_valid_on_edge(k, list, given, key, trim_surface, edge_ends)
+        }
         CurveKind::Line(x) => x.assert_valid_on(k, list, given, key, trim_surface),
         CurveKind::Ellipse(x) => x.assert_valid_on(k, list, given, key, polar_key, trim_surface),
         CurveKind::Parabola(x) => {
@@ -107,7 +121,14 @@ pub(super) fn curve_in_walk(
                 list.as_deref_mut(),
                 given,
                 key,
-                &DerivedOverrides { degree: None, analytic, bounded, is_degenerate: &is_degenerate, trim_surface, edge_ends },
+                &DerivedOverrides {
+                    degree: None,
+                    analytic,
+                    bounded,
+                    is_degenerate: &is_degenerate,
+                    trim_surface,
+                    edge_ends,
+                },
             )
         }
         CurveKind::Hyperbola(x) => {
@@ -123,16 +144,27 @@ pub(super) fn curve_in_walk(
                 list.as_deref_mut(),
                 given,
                 key,
-                &DerivedOverrides { degree: None, analytic, bounded, is_degenerate: &is_degenerate, trim_surface, edge_ends },
+                &DerivedOverrides {
+                    degree: None,
+                    analytic,
+                    bounded,
+                    is_degenerate: &is_degenerate,
+                    trim_surface,
+                    edge_ends,
+                },
             )
         }
         CurveKind::Hermite(_) => curves::hermite_curve(k, c, list, level, key),
         CurveKind::Projected(_) => curves::projected_curve(k, c, list, level, key, walk),
         CurveKind::Offset(_) => curves::offset_curve(k, c, list, level, key),
-        CurveKind::CrvOnSurf(_) | CurveKind::TangentField(_) => curves::crv_on_surf(k, c, list, level, key, walk),
+        CurveKind::CrvOnSurf(_) | CurveKind::TangentField(_) => {
+            curves::crv_on_surf(k, c, list, level, key, walk)
+        }
         CurveKind::CrvInVolume(_) => curves::crv_in_volume(k, c, list, level, key, walk),
         // no override: SmCurve::AssertValid
-        CurveKind::Iso(_) | CurveKind::Conic(_) | CurveKind::Composite(_) => c.assert_valid(list, given, key),
+        CurveKind::Iso(_) | CurveKind::Conic(_) | CurveKind::Composite(_) => {
+            c.assert_valid(list, given, key)
+        }
     }
 }
 
@@ -156,7 +188,13 @@ pub(super) fn edge_ends(k: &Kernel, b: &Brep, e: EdgeId) -> Result<Option<EdgeEn
         return Ok(None);
     }
     let interval = b.edge(e)?.interval;
-    Ok(Some(EdgeEnds { interval, faces_tangent: [faces_tangent_at(k, b, e, interval.min()), faces_tangent_at(k, b, e, interval.max())] }))
+    Ok(Some(EdgeEnds {
+        interval,
+        faces_tangent: [
+            faces_tangent_at(k, b, e, interval.min()),
+            faces_tangent_at(k, b, e, interval.max()),
+        ],
+    }))
 }
 
 /// Whether the faces of the edge `e`'s uses are tangent at its parameter `edge_end`:
@@ -186,7 +224,12 @@ fn faces_tangent_at(k: &Kernel, b: &Brep, e: EdgeId, edge_end: f64) -> Result<bo
             Err(err) if err.is_unported_or_cancelled() => return Err(err),
             Err(_) => return Ok(false),
         };
-        let normal = match surface.evaluate_normal(k, uv, crate::nurbs::knots::Side::Left, crate::nurbs::knots::Side::Left) {
+        let normal = match surface.evaluate_normal(
+            k,
+            uv,
+            crate::nurbs::knots::Side::Left,
+            crate::nurbs::knots::Side::Left,
+        ) {
             Ok(n) => n,
             Err(err) if err.is_unported_or_cancelled() => return Err(err),
             Err(_) => return Ok(false),
@@ -209,7 +252,16 @@ fn edge_curve_check(k: &Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId) -> Res
     let Some(c) = b.edge_mut(e)?.curve.as_mut() else {
         return Ok(true);
     };
-    curve(k, c, list, level, geometry_key(20001, e.index()), geometry_key(20004, e.index()), None, ends.as_ref())
+    curve(
+        k,
+        c,
+        list,
+        level,
+        geometry_key(20001, e.index()),
+        geometry_key(20004, e.index()),
+        None,
+        ends.as_ref(),
+    )
 }
 
 /// `SmEdge::AssertValid(SM_NO_WALK)`.
@@ -247,7 +299,9 @@ pub(super) fn edge(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId) -> 
     let edgeuses = b.edge(e)?.edgeuses.clone();
 
     // 3: Edges must have uses
-    rtn &= cx.rep.this_bool(b, C, this, 3, !need || !edgeuses.is_empty())?;
+    rtn &= cx
+        .rep
+        .this_bool(b, C, this, 3, !need || !edgeuses.is_empty())?;
     for &eu in &edgeuses {
         rtn &= edgeuse(k, b, cx, eu)?;
     }
@@ -260,7 +314,9 @@ pub(super) fn edge(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId) -> 
 
     // 7: Edge Length must be larger than its tolerance
     let ok = !need || curve_length >= edge_tol - EFF_ZERO;
-    rtn &= cx.rep.this_value(b, C, this, 7, ok, edge_tol, || curve_length - edge_tol)?;
+    rtn &= cx
+        .rep
+        .this_value(b, C, this, 7, ok, edge_tol, || curve_length - edge_tol)?;
 
     // 13: Edge->Curve must be within SmTol::GetXSectTol3d(Edge, GenSurface) of all
     // Face->Surfaces (level 2)
@@ -271,7 +327,9 @@ pub(super) fn edge(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId) -> 
         max_gap = gap;
         passed
     };
-    rtn &= cx.rep.this_value(b, C, this, 13, ok, xsect_tol, || max_gap)?;
+    rtn &= cx
+        .rep
+        .this_value(b, C, this, 13, ok, xsect_tol, || max_gap)?;
 
     // 14: Edge->Edgeuse orientations must alternate, SAME-OPPO-SAME-OPPO
     let ok = !need || assert_test_edge14(b, e)?;
@@ -282,20 +340,26 @@ pub(super) fn edge(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId) -> 
     let num_verts = vertices.len();
 
     // 15: closed edges can only have one vert, open edges 2
-    rtn &= cx.rep.this_bool(b, C, this, 15, !need || num_verts == 1 || num_verts == 2)?;
+    rtn &= cx
+        .rep
+        .this_bool(b, C, this, 15, !need || num_verts == 1 || num_verts == 2)?;
     if (num_verts == 1 || num_verts == 2) && has_curve {
         if let Some(start) = tedge::start_vertex(b, e)? {
             let (vtx_pt, vtx_tol) = (b.vertex(start)?.point, b.vertex(start)?.tolerance);
             let edge_pt = edge_point(k, b, e, interval.min())?;
             let dist = vtx_pt.distance(edge_pt);
             // 16: start edge/vertex gap must be less than edge + vertex tolerance
-            rtn &= cx.rep.this_bool(b, C, this, 16, !need || dist <= edge_tol + vtx_tol)?;
+            rtn &= cx
+                .rep
+                .this_bool(b, C, this, 16, !need || dist <= edge_tol + vtx_tol)?;
             if let Some(other) = tedge::other_vertex(b, e, Some(start))? {
                 let (vtx_pt, vtx_tol) = (b.vertex(other)?.point, b.vertex(other)?.tolerance);
                 let edge_pt = edge_point(k, b, e, interval.max())?;
                 let dist = vtx_pt.distance(edge_pt);
                 // 17: end edge/vertex gap must be less than edge + vertex tolerance
-                rtn &= cx.rep.this_bool(b, C, this, 17, !need || dist <= edge_tol + vtx_tol)?;
+                rtn &= cx
+                    .rep
+                    .this_bool(b, C, this, 17, !need || dist <= edge_tol + vtx_tol)?;
             }
         }
     }
@@ -333,7 +397,15 @@ fn sector_direction(
     if !step_off {
         return Ok(eval);
     }
-    let Some(stepped) = crate::error::ignored(evaluate_binormal_step_off(k, b, eu, t, step_off_dist, &StepOffOptions::default()))? else {
+    let Some(stepped) = crate::error::ignored(evaluate_binormal_step_off(
+        k,
+        b,
+        eu,
+        t,
+        step_off_dist,
+        &StepOffOptions::default(),
+    ))?
+    else {
         return Ok(eval);
     };
     let Ok(unit_tan) = eval.tangent.unitize() else {
@@ -348,7 +420,13 @@ fn sector_direction(
 }
 
 /// The radial edge-use walk of `SmEdge::AssertValid` (tests 8-11).
-fn radial_order(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId, vertices: &[Option<crate::topology::VertexId>]) -> Result<bool> {
+fn radial_order(
+    k: &mut Kernel,
+    b: &mut Brep,
+    cx: &mut Cx<'_>,
+    e: EdgeId,
+    vertices: &[Option<crate::topology::VertexId>],
+) -> Result<bool> {
     const C: i64 = class::EDGE;
     let this = EntityRef::Edge(e);
     let mut rtn = true;
@@ -390,7 +468,8 @@ fn radial_order(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId, vertic
                 break;
             }
             let b0 = crate::error::ignored(evaluate_binormal(k, b, eu, seq_param, true, &options))?;
-            let b1 = crate::error::ignored(evaluate_binormal(k, b, rad, seq_param, true, &options))?;
+            let b1 =
+                crate::error::ignored(evaluate_binormal(k, b, rad, seq_param, true, &options))?;
             if let (Some(b0), Some(b1)) = (b0, b1) {
                 if let (Ok(u0), Ok(u1)) = (b0.binormal.unitize(), b1.binormal.unitize()) {
                     if u0.dot(u1) > tie_dot {
@@ -419,7 +498,9 @@ fn radial_order(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId, vertic
         rtn &= cx.rep.this_bool(b, C, this, 8, !need || radial_loop)?;
         if !(target_loop && radial_loop) {
             // upstream does not advance and loops forever
-            return Err(super::super::invalid("manifold edge with a non-loop edge use"));
+            return Err(super::super::invalid(
+                "manifold edge with a non-loop edge use",
+            ));
         }
         let t = extent.evaluate(0.456);
         let target_eval = sector_direction(k, b, target, t, options, step_off, step_off_dist)?;
@@ -433,7 +514,9 @@ fn radial_order(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId, vertic
         }
 
         // Primary BiVec to current Radial BiVec Angle (status ignored)
-        let angle_rad = primary_tangent.ccw_angle_between(primary_bivec, radial_eval.binormal).unwrap_or(0.0);
+        let angle_rad = primary_tangent
+            .ccw_angle_between(primary_bivec, radial_eval.binormal)
+            .unwrap_or(0.0);
         let mut angle_deg = rad_to_deg(angle_rad);
         if angle_deg < -EFF_ZERO {
             angle_deg += 360.0;
@@ -453,10 +536,14 @@ fn radial_order(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, e: EdgeId, vertic
             }
             // 9: increasing angles between ordered RadialEUs and PrimaryEdgeuse
             let ok = !need || angle_deg > last - EFF_ZERO;
-            rtn &= cx.rep.this_value(b, C, this, 9, ok, EFF_ZERO, || angle_deg - last)?;
+            rtn &= cx
+                .rep
+                .this_value(b, C, this, 9, ok, EFF_ZERO, || angle_deg - last)?;
             // 10: angle between every RadialEU and the PrimaryEdgeuse is within [0 360]
             let ok = !need || circle.contains_value(angle_deg, EFF_ZERO);
-            rtn &= cx.rep.this_value(b, C, this, 10, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
+            rtn &= cx
+                .rep
+                .this_value(b, C, this, 10, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
             // 11: all Edge->Edgeuse->Vertexuse->Vertices map to the same two vertices
             for eu in [target, radial] {
                 let v = match eu1::vertexuse(b, eu)? {
@@ -513,20 +600,39 @@ fn assert_test_edge14(b: &Brep, e: EdgeId) -> Result<bool> {
 
 /// Whether `eu` is in its loop use's edge-use walk (cached per loop use).
 fn in_loopuse(b: &Brep, cx: &mut Cx<'_>, lu: LoopuseId, eu: EdgeuseId) -> Result<bool> {
-    if let std::collections::btree_map::Entry::Vacant(slot) = cx.edge_sets.loopuse_edgeuses.entry(lu) {
+    if let std::collections::btree_map::Entry::Vacant(slot) =
+        cx.edge_sets.loopuse_edgeuses.entry(lu)
+    {
         let set: BTreeSet<EdgeuseId> = eu1::loopuse_edgeuses(b, lu)?.into_iter().collect();
         slot.insert(set);
     }
-    Ok(cx.edge_sets.loopuse_edgeuses.get(&lu).is_some_and(|s| s.contains(&eu)))
+    Ok(cx
+        .edge_sets
+        .loopuse_edgeuses
+        .get(&lu)
+        .is_some_and(|s| s.contains(&eu)))
 }
 
 /// Whether `e` is a wire edge of shell `s` (cached per shell).
-fn in_wire_shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, s: ShellId, e: Option<EdgeId>) -> Result<bool> {
+fn in_wire_shell(
+    k: &mut Kernel,
+    b: &Brep,
+    cx: &mut Cx<'_>,
+    s: ShellId,
+    e: Option<EdgeId>,
+) -> Result<bool> {
     if let std::collections::btree_map::Entry::Vacant(slot) = cx.edge_sets.wire_edges.entry(s) {
-        let set: BTreeSet<EdgeId> = crate::topology::shell::wire_edges(k, b, s)?.into_iter().collect();
+        let set: BTreeSet<EdgeId> = crate::topology::shell::wire_edges(k, b, s)?
+            .into_iter()
+            .collect();
         slot.insert(set);
     }
-    Ok(e.is_some_and(|e| cx.edge_sets.wire_edges.get(&s).is_some_and(|w| w.contains(&e))))
+    Ok(e.is_some_and(|e| {
+        cx.edge_sets
+            .wire_edges
+            .get(&s)
+            .is_some_and(|w| w.contains(&e))
+    }))
 }
 
 /// The UV trim checks of `SmEdgeuse::AssertValid` (tests 11, 6, 7, 25, 26) for an edge
@@ -574,8 +680,15 @@ fn uv_trim_checks(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: EdgeuseId) 
     let check = trim.owner() == Some((cx.keys)(this));
     if check {
         let s = super::super::required(surface)?;
-        let on_surface = crate::curve::crv_on_surf::CrvOnSurf::new(k, trim.clone_for_evaluation()?, s.clone_for_evaluation()?, None, 0)?;
-        let length = crate::curve::curve::p2::approximate_length(k, &on_surface, &edge_ivl, 5, false)?.0;
+        let on_surface = crate::curve::crv_on_surf::CrvOnSurf::new(
+            k,
+            trim.clone_for_evaluation()?,
+            s.clone_for_evaluation()?,
+            None,
+            0,
+        )?;
+        let length =
+            crate::curve::curve::p2::approximate_length(k, &on_surface, &edge_ivl, 5, false)?.0;
         // 11: UVTrimCurve cannot have zero length
         let ok = !need || length >= tol_3d;
         rtn &= cx.rep.this_value(b, C, this, 11, ok, tol_3d, || length)?;
@@ -595,8 +708,10 @@ fn uv_trim_checks(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: EdgeuseId) 
     // contained by Curve interval
     let zero_min = 100.0 * ec_ivl.min().scaled_zero();
     let zero_max = 100.0 * ec_ivl.max().scaled_zero();
-    let equality = !((uv_ivl.min() - edge_ivl.min()).abs() > zero_min || (uv_ivl.max() - edge_ivl.max()).abs() > zero_max);
-    let containment = !(uv_ivl.min() < ec_ivl.min() - zero_min || uv_ivl.max() > ec_ivl.max() + zero_max);
+    let equality = !((uv_ivl.min() - edge_ivl.min()).abs() > zero_min
+        || (uv_ivl.max() - edge_ivl.max()).abs() > zero_max);
+    let containment =
+        !(uv_ivl.min() < ec_ivl.min() - zero_min || uv_ivl.max() > ec_ivl.max() + zero_max);
     rtn &= cx.rep.this_bool(b, C, this, 25, !need || equality)?;
     rtn &= cx.rep.this_bool(b, C, this, 26, !need || containment)?;
     Ok(rtn)
@@ -604,7 +719,12 @@ fn uv_trim_checks(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: EdgeuseId) 
 
 /// `SmEdgeuse::AssertValid(SM_NO_WALK)`.
 #[allow(clippy::too_many_lines)]
-pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: EdgeuseId) -> Result<bool> {
+pub(super) fn edgeuse(
+    k: &mut Kernel,
+    b: &mut Brep,
+    cx: &mut Cx<'_>,
+    eu: EdgeuseId,
+) -> Result<bool> {
     const C: i64 = class::EDGEUSE;
     let this = EntityRef::Edgeuse(eu);
     let mut rtn = true;
@@ -618,7 +738,10 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
     // Edgeuse and the objects it attaches to need to share common contexts
     let record = b.edgeuse(eu)?;
     let owner = record.owner;
-    let has_owner = matches!(owner, EdgeuseOwner::Loopuse(Some(_)) | EdgeuseOwner::Shell(Some(_)));
+    let has_owner = matches!(
+        owner,
+        EdgeuseOwner::Loopuse(Some(_)) | EdgeuseOwner::Shell(Some(_))
+    );
     let (ccw, cw, vu) = (record.ccw, record.cw, record.vertexuse);
     let has_trim = record.uv_trim_curve.is_some();
     if has_owner {
@@ -653,7 +776,9 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
         EdgeuseOwner::Loopuse(lu) => lu,
         _ => None,
     };
-    rtn &= cx.rep.this_bool(b, C, this, 17, !need || !is_loop || owner_loopuse.is_some())?;
+    rtn &= cx
+        .rep
+        .this_bool(b, C, this, 17, !need || !is_loop || owner_loopuse.is_some())?;
 
     // 14: Edgeuse->GetLoopuse() obj contains this Edgeuse
     if let (true, Some(lu)) = (is_loop, owner_loopuse) {
@@ -667,7 +792,9 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
         EdgeuseOwner::Shell(s) => s,
         _ => None,
     };
-    rtn &= cx.rep.this_bool(b, C, this, 18, !need || !is_shell || owner_shell.is_some())?;
+    rtn &= cx
+        .rep
+        .this_bool(b, C, this, 18, !need || !is_shell || owner_shell.is_some())?;
 
     // 13: Edgeuse->GetShell() obj contains this Edgeuse
     if let (true, Some(s)) = (is_shell, owner_shell) {
@@ -756,7 +883,9 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
                     let radial_eval = evaluate_binormal(k, b, r, t, true, &options)?;
 
                     // tangent sector orientation consistency (no new UV trim curves)
-                    let tangent_sector = crate::topology::edgeuse::p2::is_tangent_sector(k, b, eu, 5.0, false, false)?;
+                    let tangent_sector = crate::topology::edgeuse::p2::is_tangent_sector(
+                        k, b, eu, 5.0, false, false,
+                    )?;
 
                     // 9: in a TangentSector both Faceuse Normals point the same way
                     let dot = target.face_normal.dot(radial_eval.face_normal);
@@ -764,12 +893,16 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
                     rtn &= cx.rep.this_value(b, C, this, 9, ok, EFF_ZERO, || dot)?;
 
                     // 10: in a nonTangentSector both Faceuse Normals point into the sector
-                    let triple = target.binormal.cross(radial_eval.binormal).dot(target.face_normal.cross(radial_eval.face_normal));
+                    let triple = target
+                        .binormal
+                        .cross(radial_eval.binormal)
+                        .dot(target.face_normal.cross(radial_eval.face_normal));
                     let ok = !need || tangent_sector || triple < EFF_ZERO;
                     rtn &= cx.rep.this_value(b, C, this, 10, ok, EFF_ZERO, || triple)?;
 
                     // 27: consistent binormal location
-                    let ok = !need || target.point.distance(radial_eval.point) < tedge::tolerance(b, e)?;
+                    let ok =
+                        !need || target.point.distance(radial_eval.point) < tedge::tolerance(b, e)?;
                     rtn &= cx.rep.this_bool(b, C, this, 27, ok)?;
                 }
             }
@@ -783,7 +916,12 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
         // (`GetEdgeuse()->GetFace()->GetSurface()`)
         let trim_surface = if k.fixes.uv_trim_checks_on_surface {
             match eu1::face(b, eu)? {
-                Some(f) => b.face(f)?.surface.as_ref().map(Surface::clone_for_evaluation).transpose()?,
+                Some(f) => b
+                    .face(f)?
+                    .surface
+                    .as_ref()
+                    .map(Surface::clone_for_evaluation)
+                    .transpose()?,
                 None => None,
             }
         } else {
@@ -796,7 +934,16 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
         };
         let list = cx.rep.array.as_deref_mut();
         if let Some(c) = b.edgeuse_mut(eu)?.uv_trim_curve.as_mut() {
-            rtn &= curve(k, c, list, level, geometry_key(20003, eu.index()), geometry_key(20005, eu.index()), trim_surface.as_ref(), ends.as_ref())?;
+            rtn &= curve(
+                k,
+                c,
+                list,
+                level,
+                geometry_key(20003, eu.index()),
+                geometry_key(20005, eu.index()),
+                trim_surface.as_ref(),
+                ends.as_ref(),
+            )?;
         }
     }
 
@@ -810,7 +957,12 @@ pub(super) fn edgeuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, eu: Edgeuse
 
 /// The predicate of Edgeuse test 19: the loop neighbour connection is made through a
 /// single vertex (or one of its preconditions does not hold).
-fn test19(b: &Brep, eu: EdgeuseId, vu: Option<crate::topology::VertexuseId>, cw: Option<EdgeuseId>) -> Result<bool> {
+fn test19(
+    b: &Brep,
+    eu: EdgeuseId,
+    vu: Option<crate::topology::VertexuseId>,
+    cw: Option<EdgeuseId>,
+) -> Result<bool> {
     let Some(vu) = vu else { return Ok(true) };
     let Some(v) = tvu::vertex(b, vu)? else {
         return Ok(true);

@@ -170,8 +170,12 @@ impl MixedCorner {
 
     /// `DeleteMixedSurfaces`.
     fn delete_surfaces(&mut self) {
-        for (((c3, uv), orient), surface) in
-            self.curves_3d.iter_mut().zip(self.uv_curves.iter_mut()).zip(self.orients.iter_mut()).zip(self.surfaces.iter_mut())
+        for (((c3, uv), orient), surface) in self
+            .curves_3d
+            .iter_mut()
+            .zip(self.uv_curves.iter_mut())
+            .zip(self.orients.iter_mut())
+            .zip(self.surfaces.iter_mut())
         {
             c3.clear();
             uv.clear();
@@ -207,7 +211,11 @@ pub(crate) fn mixed_ring<S: Copy>(
     }
     let convex_eu = if concave[0] { eu1_ } else { eu0 };
     let concave_eu = if concave[0] { eu0 } else { eu1_ };
-    let rest: Vec<EdgeuseId> = all_eus.iter().copied().filter(|&eu| eu != eu0 && eu != eu1_).collect();
+    let rest: Vec<EdgeuseId> = all_eus
+        .iter()
+        .copied()
+        .filter(|&eu| eu != eu0 && eu != eu1_)
+        .collect();
     let orders = match rest.as_slice() {
         [seam] if all_eus.len() == 3 => vec![(*seam, None)],
         [x, y] if all_eus.len() == 4 => vec![(*x, Some(*y)), (*y, Some(*x))],
@@ -248,7 +256,11 @@ fn ring_of<S: Copy>(
     let mut solvers = [None, None];
     for (ii, blend) in [convex_eu, concave_eu].into_iter().enumerate() {
         // B2's other face is at the edge beyond the seam, where there is one
-        let side = if ii == 1 { beyond.unwrap_or(seam) } else { seam };
+        let side = if ii == 1 {
+            beyond.unwrap_or(seam)
+        } else {
+            seam
+        };
         let radial = eu1::radial(b, side)?;
         let side_faces = [
             eu1::face(b, side)?,
@@ -259,7 +271,10 @@ fn ring_of<S: Copy>(
         ];
         let mut other = None;
         for &sf in &side_faces {
-            if sf.is_some() && sf != Some(t) && face_by_two_edgeuses(b, Some(blend), Some(side), None)? == sf {
+            if sf.is_some()
+                && sf != Some(t)
+                && face_by_two_edgeuses(b, Some(blend), Some(side), None)? == sf
+            {
                 other = sf;
             }
         }
@@ -291,7 +306,18 @@ fn ring_of<S: Copy>(
             return Ok(None);
         }
     }
-    Ok(Some((MixedRing { convex: convex_eu, concave: concave_eu, seam, beyond, t, f1, f2 }, [s0, s1])))
+    Ok(Some((
+        MixedRing {
+            convex: convex_eu,
+            concave: concave_eu,
+            seam,
+            beyond,
+            t,
+            f1,
+            f2,
+        },
+        [s0, s1],
+    )))
 }
 
 /// `SmBlendCorner::ClassifyMixed`: whether the filleted `vertex` is a Mixed corner: three
@@ -319,8 +345,15 @@ pub fn classify_mixed<'s>(
     let nul = || SolidError::null_pointer(OP_CLASSIFY);
     let convex_e = eu1::edge(b, ring.convex)?.ok_or_else(nul)?;
     let concave_e = eu1::edge(b, ring.concave)?.ok_or_else(nul)?;
-    if !test_g1_continuity(k, b, Some(vertex), Some(convex_e), Some(concave_e), tangency_tol_deg)?.0
-        || !check_tangential_edgeuse_at_vertex(k, b, ring.seam, vertex, tangency_tol_deg)?
+    if !test_g1_continuity(
+        k,
+        b,
+        Some(vertex),
+        Some(convex_e),
+        Some(concave_e),
+        tangency_tol_deg,
+    )?
+    .0 || !check_tangential_edgeuse_at_vertex(k, b, ring.seam, vertex, tangency_tol_deg)?
     {
         return Ok(false);
     }
@@ -447,8 +480,18 @@ fn leaving(k: &Kernel, b: &Brep, e: EdgeId, vertex: VertexId, op: &'static str) 
     }
     let curve = edge::curve(b, e)?.ok_or_else(|| SolidError::null_pointer(op))?;
     let ivl = edge::interval(b, e)?;
-    let pv = curve.evaluate(k, if at_start { ivl.min() } else { ivl.max() }, 1, at_start, true)?;
-    let mut d = pv.get(1).copied().ok_or_else(|| SolidError::sm_err(op))?.unitize()?;
+    let pv = curve.evaluate(
+        k,
+        if at_start { ivl.min() } else { ivl.max() },
+        1,
+        at_start,
+        true,
+    )?;
+    let mut d = pv
+        .get(1)
+        .copied()
+        .ok_or_else(|| SolidError::sm_err(op))?
+        .unitize()?;
     if !at_start {
         d = -d;
     }
@@ -476,10 +519,24 @@ fn param_of(k: &Kernel, curve: &Curve, pnt: Point3, tol: f64, op: &'static str) 
 }
 
 /// `sm_MixedCurveSurface`: the crossing of a curve with a surface nearest `near`.
-fn curve_surface(k: &Kernel, curve: &Curve, surface: &Surface, near: Point3, tol: f64, op: &'static str) -> Result<Point3> {
+fn curve_surface(
+    k: &Kernel,
+    curve: &Curve,
+    surface: &Surface,
+    near: Point3,
+    tol: f64,
+    op: &'static str,
+) -> Result<Point3> {
     let dom = surface.natural_uv_domain_with_nurb(k)?;
     let ivl = curve.natural_interval();
-    let sols = surface.global_curve_intersect::<MxObject>(k, [MxObject::Curve(0, ivl), MxObject::Surface(dom)], &dom, curve, &ivl, tol)?;
+    let sols = surface.global_curve_intersect::<MxObject>(
+        k,
+        [MxObject::Curve(0, ivl), MxObject::Surface(dom)],
+        &dom,
+        curve,
+        &ivl,
+        tol,
+    )?;
     let mut best = BIG_DOUBLE;
     let mut out = None;
     for i in 0..sols.len() {
@@ -500,12 +557,24 @@ fn curve_surface(k: &Kernel, curve: &Curve, surface: &Surface, near: Point3, tol
 fn rail_wall(rail: &Curve, normal: Vec3, reach: f64, op: &'static str) -> Result<Surface> {
     let b0 = bspline_curve(rail).ok_or_else(|| SolidError::null_pointer(op))?;
     let b1 = b0
-        .create_extended_curve_by_distance(0.25 * reach, CurveEnd::Start, ContinuityType::CInfinity)?
+        .create_extended_curve_by_distance(
+            0.25 * reach,
+            CurveEnd::Start,
+            ContinuityType::CInfinity,
+        )?
         .ok_or_else(|| SolidError::null_pointer(op))?;
-    let mut bb =
-        b1.create_extended_curve_by_distance(0.25 * reach, CurveEnd::End, ContinuityType::CInfinity)?.ok_or_else(|| SolidError::null_pointer(op))?;
+    let mut bb = b1
+        .create_extended_curve_by_distance(0.25 * reach, CurveEnd::End, ContinuityType::CInfinity)?
+        .ok_or_else(|| SolidError::null_pointer(op))?;
     let shift = normal * (-reach);
-    bb.transform(&Axis2Placement::new(Point3::new(shift.x, shift.y, shift.z), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)), None)?;
+    bb.transform(
+        &Axis2Placement::new(
+            Point3::new(shift.x, shift.y, shift.z),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
+        None,
+    )?;
     let wall = BSplineSurface::create_linear_sweep(&mut bb, normal * (2.0 * reach))?;
     Ok(Surface::from(wall))
 }
@@ -517,7 +586,13 @@ struct Rails {
     on_wall: [Curve; 2],
 }
 
-fn rails(target: &Brep, pseudo: &FilletBrep, mixed: &MixedCorner, solvers: [&FilletSolver; 2], op: &'static str) -> Result<Rails> {
+fn rails(
+    target: &Brep,
+    pseudo: &FilletBrep,
+    mixed: &MixedCorner,
+    solvers: [&FilletSolver; 2],
+    op: &'static str,
+) -> Result<Rails> {
     let nul = || SolidError::null_pointer(op);
     let walls = [mixed.ring.f1, mixed.ring.f2];
     let mut on_t = Vec::new();
@@ -533,7 +608,10 @@ fn rails(target: &Brep, pseudo: &FilletBrep, mixed: &MixedCorner, solvers: [&Fil
             out.push(c);
         }
     }
-    let (Ok(on_t), Ok(on_wall)) = (<[Curve; 2]>::try_from(on_t), <[Curve; 2]>::try_from(on_wall)) else {
+    let (Ok(on_t), Ok(on_wall)) = (
+        <[Curve; 2]>::try_from(on_t),
+        <[Curve; 2]>::try_from(on_wall),
+    ) else {
         return Err(nul());
     };
     Ok(Rails { on_t, on_wall })
@@ -541,7 +619,11 @@ fn rails(target: &Brep, pseudo: &FilletBrep, mixed: &MixedCorner, solvers: [&Fil
 
 /// T's plane: a point and its unit normal.
 fn plane_of_t(k: &Kernel, target: &Brep, t: FaceId, tol: f64, op: &'static str) -> Result<Vec3> {
-    let s = target.face(t)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(op))?;
+    let s = target
+        .face(t)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(op))?;
     let planar = s.is_planar(k, tol)?;
     if !planar.is_planar {
         return Err(SolidError::sm_err(op));
@@ -561,7 +643,13 @@ fn plane_of_t(k: &Kernel, target: &Brep, t: FaceId, tol: f64, op: &'static str) 
 /// `SM_ERR` for a corner that is not a Mixed one of six vertices and seven edges, or
 /// with X or V not processed, T not planar, or a crossing not found;
 /// [`SolidError::null_pointer`] for missing rails or curves; those of the solves.
-pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, corner: &FilletCorner, solvers: &dyn SweptSolvers) -> Result<()> {
+pub fn calc_mixed_vert_geom(
+    k: &Kernel,
+    target: &Brep,
+    pseudo: &mut FilletBrep,
+    corner: &FilletCorner,
+    solvers: &dyn SweptSolvers,
+) -> Result<()> {
     let err = || SolidError::sm_err(OP_VERT);
     let mixed = corner.mixed.as_ref().ok_or_else(err)?;
     let &[x, a, p, v, q, bv] = corner.vertices.as_slice() else {
@@ -570,7 +658,10 @@ pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, 
     if corner.edges.len() != 7 {
         return Err(err());
     }
-    let fs = [solvers.solver(mixed.solvers[0])?, solvers.solver(mixed.solvers[1])?];
+    let fs = [
+        solvers.solver(mixed.solvers[0])?,
+        solvers.solver(mixed.solvers[1])?,
+    ];
     for s in fs {
         let g = s.first_fillet_geom()?;
         if pseudo.geom(g)?.fillet_surface(None)?.is_none() {
@@ -593,14 +684,23 @@ pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, 
         let pnt = curve_surface(k, of2(&rails.on_wall, ii), &wall, sx, tol, OP_VERT)?;
         let fv = if ii == 0 { a } else { bv };
         pseudo.set_vertex_point(fv, pnt)?;
-        pseudo.fillet_vertex_mut(fv)?.set_status(FilStatus::Processed);
+        pseudo
+            .fillet_vertex_mut(fv)?
+            .set_status(FilStatus::Processed);
     }
 
     // P: B1's wall rail crosses the seam; Q: B2's wall rail crosses the seam's line past V
-    let seam_e = eu1::edge(target, mixed.ring.seam)?.ok_or_else(|| SolidError::null_pointer(OP_VERT))?;
-    let vertex = corner.vertex.ok_or_else(|| SolidError::null_pointer(OP_VERT))?;
+    let seam_e =
+        eu1::edge(target, mixed.ring.seam)?.ok_or_else(|| SolidError::null_pointer(OP_VERT))?;
+    let vertex = corner
+        .vertex
+        .ok_or_else(|| SolidError::null_pointer(OP_VERT))?;
     let along = leaving(k, target, seam_e, vertex, OP_VERT)?;
-    let line = Curve::from(BSplineCurve::create_line_segment(3, sv + along * reach, sv - along * reach)?);
+    let line = Curve::from(BSplineCurve::create_line_segment(
+        3,
+        sv + along * reach,
+        sv - along * reach,
+    )?);
     for ii in 0..2 {
         let wall_rail = of2(&rails.on_wall, ii);
         let (ivl0, ivl1) = (wall_rail.natural_interval(), line.natural_interval());
@@ -612,8 +712,14 @@ pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, 
             tol,
             &crate::curve::curve::p8::CurveIntersectOptions {
                 skip_global_coincidence_check: false,
-                handles: [Some(MxObject::Curve(0, ivl0)), Some(MxObject::Curve(1, ivl1))],
-                analytic_handles: [Some(MxObject::Curve(2, ivl0)), Some(MxObject::Curve(3, ivl1))],
+                handles: [
+                    Some(MxObject::Curve(0, ivl0)),
+                    Some(MxObject::Curve(1, ivl1)),
+                ],
+                analytic_handles: [
+                    Some(MxObject::Curve(2, ivl0)),
+                    Some(MxObject::Curve(3, ivl1)),
+                ],
             },
         )?;
         let mut best = BIG_DOUBLE;
@@ -636,7 +742,9 @@ pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, 
         }
         let fv = if ii == 0 { p } else { q };
         pseudo.set_vertex_point(fv, best_pnt)?;
-        pseudo.fillet_vertex_mut(fv)?.set_status(FilStatus::Processed);
+        pseudo
+            .fillet_vertex_mut(fv)?
+            .set_status(FilStatus::Processed);
     }
     Ok(())
 }
@@ -645,18 +753,40 @@ pub fn calc_mixed_vert_geom(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, 
 fn start_dir(c: &Crv) -> Result<Vec3> {
     let t = algebra::crv_deriv_at(c, 0.0, 1)?;
     let p = algebra::eval(c, 0.0)?;
-    Ok(Vec3::new(t[0] - p[0] * t[3], t[1] - p[1] * t[3], t[2] - p[2] * t[3]))
+    Ok(Vec3::new(
+        t[0] - p[0] * t[3],
+        t[1] - p[1] * t[3],
+        t[2] - p[2] * t[3],
+    ))
 }
 
 /// The normal of face `face`'s surface at its point nearest `pnt` (`GlobalPointSolve` at
 /// `SmZoneTol3d(tol)`, its fast drop's solutions tested on the face as the face-owned
 /// surface's trimmed cache does; `EvaluateNormal(uv, TRUE, TRUE)`).
-fn normal_at(k: &Kernel, b: &mut Brep, face: FaceId, pnt: Point3, tol: f64, op: &'static str) -> Result<Vec3> {
-    let surface = b.face(face)?.surface.clone().ok_or_else(|| SolidError::null_pointer(op))?;
+fn normal_at(
+    k: &Kernel,
+    b: &mut Brep,
+    face: FaceId,
+    pnt: Point3,
+    tol: f64,
+    op: &'static str,
+) -> Result<Vec3> {
+    let surface = b
+        .face(face)?
+        .surface
+        .clone()
+        .ok_or_else(|| SolidError::null_pointer(op))?;
     let dom = surface.natural_uv_domain_with_nurb(k)?;
     let mut test_on: Option<bool> = None;
     let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> {
-        crate::intersect::point_class::live_face_fast_drop_test(k, b, face, &mut test_on, uv, src_tol)
+        crate::intersect::point_class::live_face_fast_drop_test(
+            k,
+            b,
+            face,
+            &mut test_on,
+            uv,
+            src_tol,
+        )
     };
     let sols = surface.global_point_solve_face_tested::<MxObject>(
         k,
@@ -670,7 +800,12 @@ fn normal_at(k: &Kernel, b: &mut Brep, face: FaceId, pnt: Point3, tol: f64, op: 
         Some(&mut classify),
     )?;
     let sol = sols.get(0).ok_or_else(|| SolidError::sm_err(op))?;
-    surface.evaluate_normal(k, Point2::new(sol.start.param(0)?, sol.start.param(1)?), KnotSide::Left, KnotSide::Left)
+    surface.evaluate_normal(
+        k,
+        Point2::new(sol.start.param(0)?, sol.start.param(1)?),
+        KnotSide::Left,
+        KnotSide::Left,
+    )
 }
 
 /// `SmBlendCorner::CalcMixedEdgeGeom` (the fork's 6fd0411, 6e79de5, e1a2153): the Mixed
@@ -710,14 +845,21 @@ pub fn calc_mixed_edge_geom(
     let &[x, a, p, v, q, bv] = corner.vertices.as_slice() else {
         return Err(err());
     };
-    let fs = [solvers.solver(mixed.solvers[0])?, solvers.solver(mixed.solvers[1])?];
+    let fs = [
+        solvers.solver(mixed.solvers[0])?,
+        solvers.solver(mixed.solvers[1])?,
+    ];
     let geoms = [fs[0].first_fillet_geom()?, fs[1].first_fillet_geom()?];
     let tol = corner.approx_tol_3d;
     // chamfers meet their faces G0: the corner's faces are then the bilinear Coons
     // patches of their sides
     let mut chamfer = false;
     for s in fs {
-        if s.fillet_surface_generator().ok_or_else(nul)?.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Linear {
+        if s.fillet_surface_generator()
+            .ok_or_else(nul)?
+            .fillet_surface_generator_type()
+            == FilletSurfaceGeneratorType::Linear
+        {
             chamfer = true;
         }
     }
@@ -768,7 +910,11 @@ pub fn calc_mixed_edge_geom(
         let to = if ii == 0 { a } else { bv };
         let s_to = pseudo.vertex_point(to)?;
         let mut sdir = s_to - sx;
-        let round = pseudo.geom(*of2(&geoms, ii))?.fillet_surface(None)?.ok_or_else(nul)?.clone();
+        let round = pseudo
+            .geom(*of2(&geoms, ii))?
+            .fillet_surface(None)?
+            .ok_or_else(nul)?
+            .clone();
         let curves = crate::blend::fillet_geom::p2::srf_srf_intersection(
             k,
             Some(sx),
@@ -794,17 +940,31 @@ pub fn calc_mixed_edge_geom(
         // along u
         let dom = round.natural_uv_domain_with_nurb(k)?;
         for e in 0..2 {
-            let rail = if e == 0 { of2(&rails.on_t, ii) } else { of2(&rails.on_wall, ii) };
+            let rail = if e == 0 {
+                of2(&rails.on_t, ii)
+            } else {
+                of2(&rails.on_wall, ii)
+            };
             let at = if e == 0 { sx } else { s_to };
             let dt = param_of(k, rail, at, tol, OP_EDGE)?;
             let sr = rail.evaluate_point(k, dt)?;
             let lo = round.evaluate_point(k, Point2::new(dt, dom.min().y))?;
             let hi = round.evaluate_point(k, Point2::new(dt, dom.max().y))?;
-            let iso = if lo.distance(sr) <= hi.distance(sr) { dom.min().y } else { dom.max().y };
-            let slot: &mut V4 = if e == 0 {
-                pc.seg.first_mut().and_then(|s| s.first_mut()).ok_or_else(err)?
+            let iso = if lo.distance(sr) <= hi.distance(sr) {
+                dom.min().y
             } else {
-                pc.seg.last_mut().and_then(|s| s.last_mut()).ok_or_else(err)?
+                dom.max().y
+            };
+            let slot: &mut V4 = if e == 0 {
+                pc.seg
+                    .first_mut()
+                    .and_then(|s| s.first_mut())
+                    .ok_or_else(err)?
+            } else {
+                pc.seg
+                    .last_mut()
+                    .and_then(|s| s.last_mut())
+                    .ok_or_else(err)?
             };
             *slot = [dt, iso, 0.0, 1.0];
         }
@@ -825,7 +985,11 @@ pub fn calc_mixed_edge_geom(
         *of2m(&mut pcs, ii) = pc;
         if ii == 0 {
             let m = algebra::eval(&trim[0], 0.5)?;
-            out_sign = if (algebra::project(m) - sx).dot(normal) < 0.0 { 1.0 } else { -1.0 };
+            out_sign = if (algebra::project(m) - sx).dot(normal) < 0.0 {
+                1.0
+            } else {
+                -1.0
+            };
         }
     }
     let s_out = normal * out_sign;
@@ -851,8 +1015,14 @@ pub fn calc_mixed_edge_geom(
         let mut ap = algebra::unit_weights(&piece_ap)?;
         let mut bq = algebra::unit_weights(&piece_bq)?;
         // their ends exactly the vertices (A and B the trimlines' ends)
-        *ap.seg.first_mut().and_then(|s| s.first_mut()).ok_or_else(err)? = algebra::point(sa, 1.0);
-        *bq.seg.first_mut().and_then(|s| s.first_mut()).ok_or_else(err)? = algebra::point(sb, 1.0);
+        *ap.seg
+            .first_mut()
+            .and_then(|s| s.first_mut())
+            .ok_or_else(err)? = algebra::point(sa, 1.0);
+        *bq.seg
+            .first_mut()
+            .and_then(|s| s.first_mut())
+            .ok_or_else(err)? = algebra::point(sb, 1.0);
         let end_p = *ap.seg.last().and_then(|s| s.last()).ok_or_else(err)?;
         let end_q = *bq.seg.last().and_then(|s| s.last()).ok_or_else(err)?;
         pseudo.set_vertex_point(p, algebra::project(end_p))?;
@@ -861,7 +1031,10 @@ pub fn calc_mixed_edge_geom(
     };
     let sp = pseudo.vertex_point(p)?;
     let sq = pseudo.vertex_point(q)?;
-    let line = |from: Point3, to: Point3| Crv { brk: vec![0.0, 1.0], seg: vec![vec![algebra::point(from, 1.0), algebra::point(to, 1.0)]] };
+    let line = |from: Point3, to: Point3| Crv {
+        brk: vec![0.0, 1.0],
+        seg: vec![vec![algebra::point(from, 1.0), algebra::point(to, 1.0)]],
+    };
     let vp = line(sv, sp);
     let vq = line(sv, sq);
     let (xv, xvq) = {
@@ -876,7 +1049,11 @@ pub fn calc_mixed_edge_geom(
             let c1 = algebra::crv_deriv_at(of2(&trim, ii), 0.0, 1)?;
             let c2 = algebra::crv_deriv_at(of2(&trim, ii), 0.0, 2)?;
             let pp = Vec3::new(c[0] / c[3], c[1] / c[3], c[2] / c[3]);
-            let p1 = Vec3::new((c1[0] - pp.x * c1[3]) / c[3], (c1[1] - pp.y * c1[3]) / c[3], (c1[2] - pp.z * c1[3]) / c[3]);
+            let p1 = Vec3::new(
+                (c1[0] - pp.x * c1[3]) / c[3],
+                (c1[1] - pp.y * c1[3]) / c[3],
+                (c1[2] - pp.z * c1[3]) / c[3],
+            );
             let p2 = Vec3::new(
                 (c2[0] - 2.0 * p1.x * c1[3] - pp.x * c2[3]) / c[3],
                 (c2[1] - 2.0 * p1.y * c1[3] - pp.y * c2[3]) / c[3],
@@ -945,7 +1122,14 @@ pub fn calc_mixed_edge_geom(
         }
         let si = sx + dir_x * s;
         let w = (0.5 * max(-1.0, min(1.0, dir_x.dot(dir_v))).acos()).cos();
-        let xvq = Crv { brk: vec![0.0, 1.0], seg: vec![vec![algebra::point(sx, 1.0), algebra::point(si, w), algebra::point(sv, 1.0)]] };
+        let xvq = Crv {
+            brk: vec![0.0, 1.0],
+            seg: vec![vec![
+                algebra::point(sx, 1.0),
+                algebra::point(si, w),
+                algebra::point(sv, 1.0),
+            ]],
+        };
         (algebra::unit_weights(&xvq)?, xvq)
     };
 
@@ -983,18 +1167,42 @@ pub fn calc_mixed_edge_geom(
         }
         Ok(())
     };
-    set(&mut sides, 0, trim[0].clone(), Some(algebra::constant(algebra::dir(convex_dir))))?;
-    set(&mut sides, 1, vp, Some(algebra::constant(algebra::dir(chain))))?;
+    set(
+        &mut sides,
+        0,
+        trim[0].clone(),
+        Some(algebra::constant(algebra::dir(convex_dir))),
+    )?;
+    set(
+        &mut sides,
+        1,
+        vp,
+        Some(algebra::constant(algebra::dir(chain))),
+    )?;
     set(&mut sides, 2, xv.clone(), None)?;
     set(&mut sides, 3, ap.clone(), Some(Crv::default()))?;
     set(&mut sides, 4, xv, None)?;
     set(&mut sides, 5, bq.clone(), Some(algebra::map(&bq, meridian)))?;
-    set(&mut sides, 6, trim[1].clone(), Some(algebra::map(&trim[1], circumferential)))?;
-    set(&mut sides, 7, vq, Some(algebra::constant(algebra::dir(chain))))?;
+    set(
+        &mut sides,
+        6,
+        trim[1].clone(),
+        Some(algebra::map(&trim[1], circumferential)),
+    )?;
+    set(
+        &mut sides,
+        7,
+        vq,
+        Some(algebra::constant(algebra::dir(chain))),
+    )?;
     // the cross fields where a side is only C1 (the trimlines' fits, the wall rail across
     // the round's knot): the round's cross partial along its trimline, the wall's turn
     // along B-Q
-    for (i, t) in [(0, trim_t[0].clone()), (6, trim_t[1].clone()), (5, algebra::map(&bq, circumferential))] {
+    for (i, t) in [
+        (0, trim_t[0].clone()),
+        (6, trim_t[1].clone()),
+        (5, algebra::map(&bq, circumferential)),
+    ] {
         let s = sides.get_mut(i).ok_or_else(err)?;
         s.t = t;
         s.has_t = true;
@@ -1016,17 +1224,34 @@ pub fn calc_mixed_edge_geom(
         }
         let nw = nw.unitize()?;
         let qc = &xvq;
-        let dist = algebra::map(qc, |q| [nw.x * (q[0] - q[3] * sv.x) + nw.y * (q[1] - q[3] * sv.y) + nw.z * (q[2] - q[3] * sv.z), 0.0, 0.0, 0.0]);
+        let dist = algebra::map(qc, |q| {
+            [
+                nw.x * (q[0] - q[3] * sv.x)
+                    + nw.y * (q[1] - q[3] * sv.y)
+                    + nw.z * (q[2] - q[3] * sv.z),
+                0.0,
+                0.0,
+                0.0,
+            ]
+        });
         let w = algebra::map(qc, |q| [q[3], 0.0, 0.0, 0.0]);
         let dq = algebra::deriv(qc)?;
         let dw = algebra::map(&dq, |q| [q[3], 0.0, 0.0, 0.0]);
-        let tt = algebra::sum(&algebra::times(&w, &dq)?, &algebra::times(&dw, qc)?, 1.0, -1.0)?;
+        let tt = algebra::sum(
+            &algebra::times(&w, &dq)?,
+            &algebra::times(&dw, qc)?,
+            1.0,
+            -1.0,
+        )?;
         let nt = algebra::map(&tt, |q| {
             let v = normal.cross(Vec3::new(q[0], q[1], q[2]));
             [v.x, v.y, v.z, 0.0]
         });
         let mut m_a = algebra::times(&dist, &nt)?;
-        let lin = Crv { brk: vec![0.0, 1.0], seg: vec![vec![[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]] };
+        let lin = Crv {
+            brk: vec![0.0, 1.0],
+            seg: vec![vec![[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]],
+        };
         let sc = algebra::times(&lin, &algebra::times(&w, &w)?)?;
         let up = seam_dir * if seam_dir.dot(s_out) < 0.0 { -1.0 } else { 1.0 };
         let m_b = algebra::map(&sc, |q| [q[0] * up.x, q[0] * up.y, q[0] * up.z, 0.0]);
@@ -1057,12 +1282,21 @@ pub fn calc_mixed_edge_geom(
         algebra::sum(&m_a, &m_b, 1.0, 1.0)?
     } else {
         // first order: each ribbon's end = the adjacent side's tangent there
-        let tangent_at = |sides: &[Side], i: usize, e: f64| -> Result<V4> { algebra::crv_deriv_at(&sides.get(i).ok_or_else(err)?.c, e, 1) };
+        let tangent_at = |sides: &[Side], i: usize, e: f64| -> Result<V4> {
+            algebra::crv_deriv_at(&sides.get(i).ok_or_else(err)?.c, e, 1)
+        };
         for f in 0..2 {
             let o = 4 * f;
-            for (s, e, from, at) in
-                [(0, 0, 2, 0.0), (0, 1, 3, 0.0), (1, 0, 2, 1.0), (1, 1, 3, 1.0), (2, 0, 0, 0.0), (2, 1, 1, 0.0), (3, 0, 0, 1.0), (3, 1, 1, 1.0)]
-            {
+            for (s, e, from, at) in [
+                (0, 0, 2, 0.0),
+                (0, 1, 3, 0.0),
+                (1, 0, 2, 1.0),
+                (1, 1, 3, 1.0),
+                (2, 0, 0, 0.0),
+                (2, 1, 1, 0.0),
+                (3, 0, 0, 1.0),
+                (3, 1, 1, 1.0),
+            ] {
                 let target_v = tangent_at(&sides, o + from, at)?;
                 algebra::first_order(sides.get_mut(o + s).ok_or_else(err)?, e, target_v, size)?;
             }
@@ -1080,10 +1314,30 @@ pub fn calc_mixed_edge_geom(
             size,
             true,
         )?;
-        algebra::twists(&mut sides, &[[term(0, 1, 1.0), term(3, 0, -1.0)]], size, false)?;
-        algebra::twists(&mut sides, &[[term(1, 1, 1.0), term(3, 1, -1.0)]], size, false)?;
-        algebra::twists(&mut sides, &[[term(5, 0, 1.0), term(6, 1, -1.0)]], size, false)?;
-        algebra::twists(&mut sides, &[[term(5, 1, 1.0), term(7, 1, -1.0)]], size, false)?;
+        algebra::twists(
+            &mut sides,
+            &[[term(0, 1, 1.0), term(3, 0, -1.0)]],
+            size,
+            false,
+        )?;
+        algebra::twists(
+            &mut sides,
+            &[[term(1, 1, 1.0), term(3, 1, -1.0)]],
+            size,
+            false,
+        )?;
+        algebra::twists(
+            &mut sides,
+            &[[term(5, 0, 1.0), term(6, 1, -1.0)]],
+            size,
+            false,
+        )?;
+        algebra::twists(
+            &mut sides,
+            &[[term(5, 1, 1.0), term(7, 1, -1.0)]],
+            size,
+            false,
+        )?;
         if k_rate.is_nan() || k_rate <= 0.0 {
             // Mixed corner: the faces' tangent plane would turn the wrong way along the
             // inflection
@@ -1108,13 +1362,21 @@ pub fn calc_mixed_edge_geom(
     for f in 0..2 {
         let o = 4 * f;
         let s = |i: usize| sides.get(o + i).ok_or_else(err);
-        let mut srf = if chamfer { algebra::coons_bilinear(s(0)?, s(1)?, s(2)?, s(3)?)? } else { algebra::coons(s(0)?, s(1)?, s(2)?, s(3)?)? };
+        let mut srf = if chamfer {
+            algebra::coons_bilinear(s(0)?, s(1)?, s(2)?, s(3)?)?
+        } else {
+            algebra::coons(s(0)?, s(1)?, s(2)?, s(3)?)?
+        };
         // its normal at X: S_u x S_v = c0' x d0'
         let p0 = algebra::project(algebra::eval(&s(0)?.c, 0.0)?);
         let dir_of = |c: &Crv| -> Result<Vec3> {
             let t = algebra::crv_deriv_at(c, 0.0, 1)?;
             let pp = algebra::eval(c, 0.0)?;
-            Ok(Vec3::new((t[0] - p0.x * t[3]) / pp[3], (t[1] - p0.y * t[3]) / pp[3], (t[2] - p0.z * t[3]) / pp[3]))
+            Ok(Vec3::new(
+                (t[0] - p0.x * t[3]) / pp[3],
+                (t[1] - p0.y * t[3]) / pp[3],
+                (t[2] - p0.z * t[3]) / pp[3],
+            ))
         };
         let turn = dir_of(&s(0)?.c)?.cross(dir_of(&s(2)?.c)?).dot(s_out) < 0.0;
         if turn {
@@ -1123,9 +1385,19 @@ pub fn calc_mixed_edge_geom(
         let patch = algebra::srf_to_bspline(&srf)?;
         // its loop: v = 0 (SAME), u = 1 (SAME), v = 1 (OPPOSITE), u = 0 (OPPOSITE), each the
         // patch's iso
-        let dirs = [SurfParamType::V, SurfParamType::U, SurfParamType::V, SurfParamType::U];
+        let dirs = [
+            SurfParamType::V,
+            SurfParamType::U,
+            SurfParamType::V,
+            SurfParamType::U,
+        ];
         let ats = [0.0, 1.0, 1.0, 0.0];
-        let orients = [OrientType::Same, OrientType::Same, OrientType::Opposite, OrientType::Opposite];
+        let orients = [
+            OrientType::Same,
+            OrientType::Same,
+            OrientType::Opposite,
+            OrientType::Opposite,
+        ];
         let froms = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 0.0)];
         let tos = [(1.0, 0.0), (1.0, 1.0), (1.0, 1.0), (0.0, 1.0)];
         // which logical side each loop curve is: untransposed v=0 c0, u=1 d1, v=1 c1,
@@ -1138,11 +1410,18 @@ pub fn calc_mixed_edge_geom(
                     k,
                     *nth(&dirs, kk, OP_EDGE)?,
                     *nth(&ats, kk, OP_EDGE)?,
-                    IsoCurveOptions { domain: Some(dom), uv_iso_curve: false },
+                    IsoCurveOptions {
+                        domain: Some(dom),
+                        uv_iso_curve: false,
+                    },
                 )?
                 .curve;
             let (from, to) = (*nth(&froms, kk, OP_EDGE)?, *nth(&tos, kk, OP_EDGE)?);
-            let uv = BSplineCurve::create_line_segment(2, Point3::new(from.0, from.1, 0.0), Point3::new(to.0, to.1, 0.0))?;
+            let uv = BSplineCurve::create_line_segment(
+                2,
+                Point3::new(from.0, from.1, 0.0),
+                Point3::new(to.0, to.1, 0.0),
+            )?;
             let side_i = *nth(if turn { &which_t } else { &which }, kk, OP_EDGE)?;
             *nth_mut(of2m(&mut side_curves, f), side_i, OP_EDGE)? = Some(iso.clone());
             of2m(&mut state.curves_3d, f).push(Curve::from(iso));
@@ -1155,8 +1434,16 @@ pub fn calc_mixed_edge_geom(
             // conic in T; L's trimline is its side c0 on B1 and the conic its d0, U's the
             // conic its c0 and the trimline its d0 on B2
             let blends = [
-                pseudo.geom(geoms[0])?.fillet_surface(None)?.ok_or_else(nul)?.clone(),
-                pseudo.geom(geoms[1])?.fillet_surface(None)?.ok_or_else(nul)?.clone(),
+                pseudo
+                    .geom(geoms[0])?
+                    .fillet_surface(None)?
+                    .ok_or_else(nul)?
+                    .clone(),
+                pseudo
+                    .geom(geoms[1])?
+                    .fillet_surface(None)?
+                    .ok_or_else(nul)?
+                    .clone(),
             ];
             let common = crate::topology::face::p2::surface(target, ring.t)?.ok_or_else(nul)?;
             let local: [Side; 4] = [s(0)?.clone(), s(1)?.clone(), s(2)?.clone(), s(3)?.clone()];
@@ -1184,7 +1471,9 @@ pub fn calc_mixed_edge_geom(
     let rev = [false, false, true, true, false, true, false];
     for kk in 0..7 {
         let face_curves = of2(&side_curves, *nth(&faces, kk, OP_EDGE)?);
-        let iso = nth(face_curves, *nth(&which, kk, OP_EDGE)?, OP_EDGE)?.clone().ok_or_else(nul)?;
+        let iso = nth(face_curves, *nth(&which, kk, OP_EDGE)?, OP_EDGE)?
+            .clone()
+            .ok_or_else(nul)?;
         let mut curve = Curve::from(iso);
         if *nth(&rev, kk, OP_EDGE)? {
             let ivl = curve.natural_interval();
@@ -1196,10 +1485,15 @@ pub fn calc_mixed_edge_geom(
     // the trimlines' uv curves on the blends (X-A on B1, X-B on B2, both from X)
     for ii in 0..2 {
         let uv = algebra::to_uv(of2(&pcs, ii))?;
-        let e = *corner.edges.get(if ii == 0 { 0 } else { 6 }).ok_or_else(err)?;
+        let e = *corner
+            .edges
+            .get(if ii == 0 { 0 } else { 6 })
+            .ok_or_else(err)?;
         let prim = eu1::primary_edgeuse(pseudo.brep(), e)?.ok_or_else(nul)?;
         pseudo.set_edgeuse_uv_curve(prim, Some(Curve::from(uv)), true, false)?;
-        pseudo.geom_mut(*of2(&geoms, ii))?.add_side_fillet_edgeuse(prim);
+        pseudo
+            .geom_mut(*of2(&geoms, ii))?
+            .add_side_fillet_edgeuse(prim);
     }
     Ok(())
 }
@@ -1213,7 +1507,10 @@ pub fn calc_mixed_edge_geom(
 ///
 /// [`SolidError::null_pointer`] without a face's surface, the fillet B-rep or a new face;
 /// those of the face construction.
-pub fn create_mixed_patches(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_, '_>) -> Result<()> {
+pub fn create_mixed_patches(
+    corner: &mut FilletCorner,
+    env: &mut CornerPatchEnv<'_, '_>,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_PATCH);
     for f in 0..2 {
         let mixed = corner.mixed.as_mut().ok_or_else(nul)?;
@@ -1263,14 +1560,19 @@ mod tests {
     /// Also a vertex off the edge.
     fn kinked_edge() -> (Brep, EdgeId, VertexId, VertexId, VertexId) {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0)
+            .unwrap();
         let e = b.edges().ids().next().unwrap();
         let (v0, v1) = edge::start_end_vertices(&b, e).unwrap();
         let (v0, v1) = (v0.unwrap(), v1.unwrap());
         let off = b.vertices().ids().find(|&v| v != v0 && v != v1).unwrap();
         let (p0, p1) = (b.vertex(v0).unwrap().point, b.vertex(v1).unwrap().point);
         let along = p1 - p0;
-        let n = if along.cross(Vec3::Z).length() > 0.5 { along.cross(Vec3::Z) } else { along.cross(Vec3::X) };
+        let n = if along.cross(Vec3::Z).length() > 0.5 {
+            along.cross(Vec3::Z)
+        } else {
+            along.cross(Vec3::X)
+        };
         let mut cur = allocate_nurb_curve(2, 1, 4).unwrap();
         for (d, s) in cur.cpts_mut().iter_mut().zip([p0, p1, p1 + n]) {
             d.x = s.x;

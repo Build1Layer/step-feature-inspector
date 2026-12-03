@@ -57,7 +57,9 @@ use crate::nurbs::math::{gamma, CPoint, NOW, NOZ};
 use crate::nurbs::nurbs_srf::decompose_srf;
 use crate::nurbs::srf_basic::Surface as Nurb;
 
-use super::bernstein::{cross, deriv_u3, deriv_v3, dot, eval3, mul3, restrict3, sub3, Bernstein2, Bernstein3, Binomials};
+use super::bernstein::{
+    cross, deriv_u3, deriv_v3, dot, eval3, mul3, restrict3, sub3, Bernstein2, Bernstein3, Binomials,
+};
 
 const OP: &str = "offset::construction::sheets";
 
@@ -76,7 +78,10 @@ fn positive(x: f64) -> bool {
 }
 
 fn invalid(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 /// How an analytic face's offset relates to it (§1.1, radius through zero).
@@ -118,7 +123,10 @@ struct Patch {
 /// The distinct breakpoints of the knots `k` of degree `deg` over the domain, with the
 /// multiplicity of each interior one.
 fn breakpoints(k: &[f64], deg: usize) -> Result<(Vec<f64>, Vec<usize>)> {
-    let n = k.len().checked_sub(deg + 2).ok_or_else(|| invalid("too few knots"))?;
+    let n = k
+        .len()
+        .checked_sub(deg + 2)
+        .ok_or_else(|| invalid("too few knots"))?;
     let lo = *k.get(deg).ok_or_else(|| invalid("too few knots"))?;
     let hi = *k.get(n + 1).ok_or_else(|| invalid("too few knots"))?;
     let mut values: Vec<f64> = vec![lo];
@@ -193,7 +201,11 @@ fn patches(s: &Nurb) -> Result<Patches> {
                 (xs, ys, zs)
             } else {
                 let s = 1.0 / w0;
-                (xs.iter().map(|x| x * s).collect(), ys.iter().map(|x| x * s).collect(), zs.iter().map(|x| x * s).collect())
+                (
+                    xs.iter().map(|x| x * s).collect(),
+                    ys.iter().map(|x| x * s).collect(),
+                    zs.iter().map(|x| x * s).collect(),
+                )
             };
             let range = [
                 *ub.get(iu).ok_or_else(|| invalid("u breakpoint"))?,
@@ -203,8 +215,16 @@ fn patches(s: &Nurb) -> Result<Patches> {
             ];
             prow.push(Patch {
                 range,
-                p: [Bernstein2::new(pp, pq, xs)?, Bernstein2::new(pp, pq, ys)?, Bernstein2::new(pp, pq, zs)?],
-                w: if weighted { Some(Bernstein2::new(pp, pq, ws)?) } else { None },
+                p: [
+                    Bernstein2::new(pp, pq, xs)?,
+                    Bernstein2::new(pp, pq, ys)?,
+                    Bernstein2::new(pp, pq, zs)?,
+                ],
+                w: if weighted {
+                    Some(Bernstein2::new(pp, pq, ws)?)
+                } else {
+                    None
+                },
             });
         }
         out.push(prow);
@@ -218,12 +238,19 @@ type Patches = (Vec<f64>, Vec<f64>, Vec<Vec<Patch>>);
 /// The index of the span of `breaks` holding `x` (the last span at its end).
 fn span_of(breaks: &[f64], x: f64) -> usize {
     let last = breaks.len().saturating_sub(2);
-    breaks.windows(2).position(|w| matches!(*w, [_, b] if x < b)).unwrap_or(last).min(last)
+    breaks
+        .windows(2)
+        .position(|w| matches!(*w, [_, b] if x < b))
+        .unwrap_or(last)
+        .min(last)
 }
 
 fn local(range: [f64; 4], u: f64, v: f64) -> (f64, f64) {
     let [u0, u1, v0, v1] = range;
-    (((u - u0) / (u1 - u0)).clamp(0.0, 1.0), ((v - v0) / (v1 - v0)).clamp(0.0, 1.0))
+    (
+        ((u - u0) / (u1 - u0)).clamp(0.0, 1.0),
+        ((v - v0) / (v1 - v0)).clamp(0.0, 1.0),
+    )
 }
 
 /// The homogeneous first derivatives `A_u = P_u w - P w_u`, `A_v` of a patch (`P_u`,
@@ -233,9 +260,10 @@ fn homogeneous_tangents(patch: &Patch, b: &Binomials) -> Result<(Bernstein3, Ber
     let pv = deriv_v3(&patch.p);
     match &patch.w {
         None => Ok((pu, pv)),
-        Some(w) => {
-            Ok((sub3(&mul3(&pu, w, b)?, &mul3(&patch.p, &w.deriv_u(), b)?, b)?, sub3(&mul3(&pv, w, b)?, &mul3(&patch.p, &w.deriv_v(), b)?, b)?))
-        }
+        Some(w) => Ok((
+            sub3(&mul3(&pu, w, b)?, &mul3(&patch.p, &w.deriv_u(), b)?, b)?,
+            sub3(&mul3(&pv, w, b)?, &mul3(&patch.p, &w.deriv_v(), b)?, b)?,
+        )),
     }
 }
 
@@ -251,7 +279,11 @@ fn reduced_normal(patch: &Patch, b: &Binomials) -> Result<Bernstein3> {
     match &patch.w {
         None => Ok(n),
         Some(w) => sub3(
-            &sub3(&mul3(&n, w, b)?, &mul3(&cross(&pu, &patch.p, b)?, &w.deriv_v(), b)?, b)?,
+            &sub3(
+                &mul3(&n, w, b)?,
+                &mul3(&cross(&pu, &patch.p, b)?, &w.deriv_v(), b)?,
+                b,
+            )?,
             &mul3(&cross(&patch.p, &pv, b)?, &w.deriv_u(), b)?,
             b,
         ),
@@ -260,8 +292,17 @@ fn reduced_normal(patch: &Patch, b: &Binomials) -> Result<Bernstein3> {
 
 /// The point `S` and unit normal `n` (`S_u x S_v`, normalised) of the surface whose
 /// patches are `ps` at `(u, v)`.
-fn point_and_normal(ub: &[f64], vb: &[f64], ps: &[Vec<Patch>], u: f64, v: f64) -> Result<(Vec3, Vec3)> {
-    let patch = ps.get(span_of(ub, u)).and_then(|r| r.get(span_of(vb, v))).ok_or_else(|| invalid("no patch at the parameter"))?;
+fn point_and_normal(
+    ub: &[f64],
+    vb: &[f64],
+    ps: &[Vec<Patch>],
+    u: f64,
+    v: f64,
+) -> Result<(Vec3, Vec3)> {
+    let patch = ps
+        .get(span_of(ub, u))
+        .and_then(|r| r.get(span_of(vb, v)))
+        .ok_or_else(|| invalid("no patch at the parameter"))?;
     let (s, t) = local(patch.range, u, v);
     let p = eval3(&patch.p, s, t);
     let pu = eval3(&deriv_u3(&patch.p), s, t);
@@ -278,7 +319,10 @@ fn point_and_normal(ub: &[f64], vb: &[f64], ps: &[Vec<Patch>], u: f64, v: f64) -
     let n = au.cross(av);
     let len = n.length();
     if !positive(len) {
-        return Err(SolidError::Degenerate { operation: OP, entity: None });
+        return Err(SolidError::Degenerate {
+            operation: OP,
+            entity: None,
+        });
     }
     Ok((point, n * (1.0 / len)))
 }
@@ -299,18 +343,34 @@ pub struct CertifiedOffset {
 /// interior breakpoint of multiplicity `deg` (the net only `C0` in its parameter) is a
 /// crease unless `smooth` says its joint was proved tangent continuous ([`joint_meets`]):
 /// then the normal is `C0` there and `G` takes it `3` times.
-fn offset_knots(breaks: &[f64], mults: &[usize], smooth: &[bool], deg: usize, extra: &[f64]) -> Result<Vec<f64>> {
+fn offset_knots(
+    breaks: &[f64],
+    mults: &[usize],
+    smooth: &[bool],
+    deg: usize,
+    extra: &[f64],
+) -> Result<Vec<f64>> {
     let (Some(&lo), Some(&hi)) = (breaks.first(), breaks.last()) else {
         return Err(invalid("no breakpoints"));
     };
     let mut interior: Vec<(f64, usize)> = Vec::new();
-    for ((&x, &m), at) in breaks.iter().skip(1).take(breaks.len().saturating_sub(2)).zip(mults).zip(0..) {
+    for ((&x, &m), at) in breaks
+        .iter()
+        .skip(1)
+        .take(breaks.len().saturating_sub(2))
+        .zip(mults)
+        .zip(0..)
+    {
         // the normal is C^(deg - m - 1) there; at multiplicity deg C0 where the joint
         // was proved tangent continuous
         let cont = match deg.checked_sub(m + 1) {
             Some(c) => c,
             None if m == deg && smooth.get(at) == Some(&true) => 0,
-            None => return Err(invalid("a crease inside the face: its offset is not one surface")),
+            None => {
+                return Err(invalid(
+                    "a crease inside the face: its offset is not one surface",
+                ))
+            }
         };
         interior.push((x, DEGREE - cont.min(DEGREE - 1)));
     }
@@ -346,8 +406,17 @@ const MAX_JOINT_PIECES: usize = 256;
 /// 2 |d|)` holds the gap to `tol / 2`. An edge piece not proved so is halved (an explicit
 /// stack, at most [`MAX_JOINT_PIECES`] pieces); a piece whose end shows the jump (`D` not
 /// positive, or `|C| > s sqrt(Y)` there) ends the test: a crease.
-fn joint_meets(ps: &[Vec<Patch>], along_u: bool, at: usize, d: f64, tol: f64, b: &Binomials) -> Result<bool> {
-    let before = at.checked_sub(1).ok_or_else(|| invalid("a joint at the domain's end"))?;
+fn joint_meets(
+    ps: &[Vec<Patch>],
+    along_u: bool,
+    at: usize,
+    d: f64,
+    tol: f64,
+    b: &Binomials,
+) -> Result<bool> {
+    let before = at
+        .checked_sub(1)
+        .ok_or_else(|| invalid("a joint at the domain's end"))?;
     let s = tol / (2.0 * core::f64::consts::SQRT_2 * d.abs());
     if !(s.is_finite() && positive(s)) {
         return Ok(false);
@@ -371,9 +440,15 @@ fn joint_meets(ps: &[Vec<Patch>], along_u: bool, at: usize, d: f64, tol: f64, b:
         // the edge: the left patch's high end, the right patch's low end, in the joint's
         // direction (a polynomial constant in it, of the edge's parameter in the other)
         let (el, er) = if along_u {
-            (restrict3(&nl, 1.0, 1.0, 0.0, 1.0), restrict3(&nr, 0.0, 0.0, 0.0, 1.0))
+            (
+                restrict3(&nl, 1.0, 1.0, 0.0, 1.0),
+                restrict3(&nr, 0.0, 0.0, 0.0, 1.0),
+            )
         } else {
-            (restrict3(&nl, 0.0, 1.0, 1.0, 1.0), restrict3(&nr, 0.0, 1.0, 0.0, 0.0))
+            (
+                restrict3(&nl, 0.0, 1.0, 1.0, 1.0),
+                restrict3(&nr, 0.0, 1.0, 0.0, 0.0),
+            )
         };
         let mut stack = vec![(el, er)];
         let mut pieces = 1_usize;
@@ -386,12 +461,25 @@ fn joint_meets(ps: &[Vec<Patch>], along_u: bool, at: usize, d: f64, tol: f64, b:
             // component of the cross product, 3 M for D and 9 M^2 for Y, with M the product of
             // the two normals' largest coefficients; each is formed in a few dozen operations
             // and the splits are convex combinations: gamma_64 of that bounds their rounding
-            let m = a.iter().map(Bernstein2::max_abs_coefficient).fold(0.0_f64, f64::max)
-                * c.iter().map(Bernstein2::max_abs_coefficient).fold(0.0_f64, f64::max);
-            let (rc, rd, ry) = (gamma(64) * 2.0 * m, gamma(64) * 3.0 * m, gamma(64) * 9.0 * m * m);
+            let m = a
+                .iter()
+                .map(Bernstein2::max_abs_coefficient)
+                .fold(0.0_f64, f64::max)
+                * c.iter()
+                    .map(Bernstein2::max_abs_coefficient)
+                    .fold(0.0_f64, f64::max);
+            let (rc, rd, ry) = (
+                gamma(64) * 2.0 * m,
+                gamma(64) * 3.0 * m,
+                gamma(64) * 9.0 * m * m,
+            );
             // |n_L x n_R| over the piece: at most the norm of the components' largest
             // coefficients (each component within the hull of its coefficients)
-            let cmax = x.iter().map(|f| f.max_abs_coefficient().powi(2)).sum::<f64>().sqrt();
+            let cmax = x
+                .iter()
+                .map(|f| f.max_abs_coefficient().powi(2))
+                .sum::<f64>()
+                .sqrt();
             let floor = |v: f64| (v - ry).max(0.0).sqrt();
             if dd.min_coefficient() > rd && cmax + rc <= s * floor(y.min_coefficient()) {
                 continue;
@@ -400,9 +488,13 @@ fn joint_meets(ps: &[Vec<Patch>], along_u: bool, at: usize, d: f64, tol: f64, b:
             // split proves it smooth
             let first = |f: &Bernstein2| f.coefficients().first().copied().unwrap_or(0.0);
             let last = |f: &Bernstein2| f.coefficients().last().copied().unwrap_or(0.0);
-            let norm = |pick: &dyn Fn(&Bernstein2) -> f64| x.iter().map(|f| pick(f).powi(2)).sum::<f64>().sqrt();
+            let norm = |pick: &dyn Fn(&Bernstein2) -> f64| {
+                x.iter().map(|f| pick(f).powi(2)).sum::<f64>().sqrt()
+            };
             let creased = |dv: f64, cv: f64, yv: f64| dv <= -rd || cv - rc > s * (yv + ry).sqrt();
-            if creased(first(&dd), norm(&first), first(&y)) || creased(last(&dd), norm(&last), last(&y)) {
+            if creased(first(&dd), norm(&first), first(&y))
+                || creased(last(&dd), norm(&last), last(&y))
+            {
                 return Ok(false);
             }
             pieces = pieces.saturating_add(1);
@@ -434,7 +526,9 @@ fn joint_meets(ps: &[Vec<Patch>], along_u: bool, at: usize, d: f64, tol: f64, b:
 
 /// The Greville abscissae of the knots `k` of degree [`DEGREE`].
 fn greville(k: &[f64]) -> Vec<f64> {
-    k.windows(DEGREE + 2).map(|w| w.iter().skip(1).take(DEGREE).sum::<f64>() / DEGREE as f64).collect()
+    k.windows(DEGREE + 2)
+        .map(|w| w.iter().skip(1).take(DEGREE).sum::<f64>() / DEGREE as f64)
+        .collect()
 }
 
 /// The control points of the degree-[`DEGREE`] B-spline on the knots `k` taking the
@@ -453,13 +547,25 @@ fn interpolate_1d(k: &[f64], params: &[f64], values: &[Vec3]) -> Result<Vec<Vec3
     for (i, &t) in params.iter().enumerate() {
         let basis = knots.basis_eval(DEGREE, t, Side::Left)?;
         for (jj, &b) in basis.values.iter().take(DEGREE + 1).enumerate() {
-            let col = (basis.span + jj).checked_sub(DEGREE).ok_or_else(|| invalid("basis span"))?;
-            let off = (col + DEGREE).checked_sub(i).filter(|&o| o < width).ok_or_else(|| invalid("collocation outside its band"))?;
-            *band.get_mut(i * width + off).ok_or_else(|| invalid("band"))? = b;
+            let col = (basis.span + jj)
+                .checked_sub(DEGREE)
+                .ok_or_else(|| invalid("basis span"))?;
+            let off = (col + DEGREE)
+                .checked_sub(i)
+                .filter(|&o| o < width)
+                .ok_or_else(|| invalid("collocation outside its band"))?;
+            *band
+                .get_mut(i * width + off)
+                .ok_or_else(|| invalid("band"))? = b;
         }
     }
     let at = |band: &[f64], r: usize, c: usize| -> f64 {
-        (c + DEGREE).checked_sub(r).filter(|&o| o < width).and_then(|o| band.get(r * width + o)).copied().unwrap_or(0.0)
+        (c + DEGREE)
+            .checked_sub(r)
+            .filter(|&o| o < width)
+            .and_then(|o| band.get(r * width + o))
+            .copied()
+            .unwrap_or(0.0)
     };
     let mut rhs = values.to_vec();
     for c in 0..n {
@@ -475,7 +581,11 @@ fn interpolate_1d(k: &[f64], params: &[f64], values: &[Vec3]) -> Result<Vec<Vec3
             }
             for cc in c..n.min(c + DEGREE + 1) {
                 let v = at(&band, r, cc) - f * at(&band, c, cc);
-                if let Some(slot) = (cc + DEGREE).checked_sub(r).filter(|&o| o < width).and_then(|o| band.get_mut(r * width + o)) {
+                if let Some(slot) = (cc + DEGREE)
+                    .checked_sub(r)
+                    .filter(|&o| o < width)
+                    .and_then(|o| band.get_mut(r * width + o))
+                {
                     *slot = v;
                 }
             }
@@ -503,13 +613,24 @@ fn interpolate(grid: &[Vec<Vec3>], gu: &[f64], gv: &[f64], ku: &[f64], kv: &[f64
     let m = gv.len();
     let mut cols: Vec<Vec<Vec3>> = Vec::new();
     for j in 0..m {
-        let column: Vec<Vec3> = grid.iter().map(|row| row.get(j).copied().ok_or_else(|| invalid("grid"))).collect::<Result<_>>()?;
+        let column: Vec<Vec3> = grid
+            .iter()
+            .map(|row| row.get(j).copied().ok_or_else(|| invalid("grid")))
+            .collect::<Result<_>>()?;
         cols.push(interpolate_1d(ku, gu, &column)?);
     }
     let mut net = Vec::new();
     for i in 0..gu.len() {
-        let row: Vec<Vec3> = cols.iter().map(|c| c.get(i).copied().ok_or_else(|| invalid("grid"))).collect::<Result<_>>()?;
-        net.push(interpolate_1d(kv, gv, &row)?.into_iter().map(|p| CPoint::new(p.x, p.y, p.z, NOW)).collect());
+        let row: Vec<Vec3> = cols
+            .iter()
+            .map(|c| c.get(i).copied().ok_or_else(|| invalid("grid")))
+            .collect::<Result<_>>()?;
+        net.push(
+            interpolate_1d(kv, gv, &row)?
+                .into_iter()
+                .map(|p| CPoint::new(p.x, p.y, p.z, NOW))
+                .collect(),
+        );
     }
     Nurb::new(net, DEGREE, DEGREE, ku.to_vec(), kv.to_vec())
 }
@@ -547,7 +668,13 @@ impl ErrorForms {
             .mul(&ru.mul(&ru, b)?, b)?
             .add_scaled(&dot(&au, &av, b)?.mul(&ru.mul(&rv, b)?, b)?, -2.0, b)?
             .add(&dot(&au, &au, b)?.mul(&rv.mul(&rv, b)?, b)?, b)?;
-        Ok(Self { e, t, x2: dot(&ax, &ax, b)?, side: dot(&dn, &ax, b)?.scale(d.signum()), w: s.w.clone() })
+        Ok(Self {
+            e,
+            t,
+            x2: dot(&ax, &ax, b)?,
+            side: dot(&dn, &ax, b)?.scale(d.signum()),
+            w: s.w.clone(),
+        })
     }
 
     /// The certified bound on this patch (infinite where a denominator or the side is
@@ -583,8 +710,20 @@ impl ErrorForms {
             self.restrict(0.5, 1.0, 0.5, 1.0),
         ];
         let quarters = q.iter().map(|f| f.bound(d)).fold(0.0, f64::max);
-        let u = [self.restrict(0.0, 0.5, 0.0, 1.0), self.restrict(0.5, 1.0, 0.0, 1.0)].iter().map(|f| f.bound(d)).fold(0.0, f64::max);
-        let v = [self.restrict(0.0, 1.0, 0.0, 0.5), self.restrict(0.0, 1.0, 0.5, 1.0)].iter().map(|f| f.bound(d)).fold(0.0, f64::max);
+        let u = [
+            self.restrict(0.0, 0.5, 0.0, 1.0),
+            self.restrict(0.5, 1.0, 0.0, 1.0),
+        ]
+        .iter()
+        .map(|f| f.bound(d))
+        .fold(0.0, f64::max);
+        let v = [
+            self.restrict(0.0, 1.0, 0.0, 0.5),
+            self.restrict(0.0, 1.0, 0.5, 1.0),
+        ]
+        .iter()
+        .map(|f| f.bound(d))
+        .fold(0.0, f64::max);
         (quarters, u, v)
     }
 }
@@ -607,7 +746,11 @@ fn offset_patches(g: &Nurb) -> Result<Vec<Vec<Bernstein3>>> {
                 }
             }
             let [x, y, z] = c;
-            prow.push([Bernstein2::new(pp, pq, x)?, Bernstein2::new(pp, pq, y)?, Bernstein2::new(pp, pq, z)?]);
+            prow.push([
+                Bernstein2::new(pp, pq, x)?,
+                Bernstein2::new(pp, pq, y)?,
+                Bernstein2::new(pp, pq, z)?,
+            ]);
         }
         out.push(prow);
     }
@@ -636,7 +779,17 @@ pub fn certified_offset(k: &Kernel, s: &Nurb, d: f64, tol: f64) -> Result<Certif
     let (ub, vb, ps) = patches(s)?;
     // the joints at multiplicity p (q) proved tangent continuous (an exact extension's)
     let smooth = |mults: &[usize], deg: usize, along_u: bool| -> Result<Vec<bool>> {
-        mults.iter().zip(1..).map(|(&m, at)| if m == deg { joint_meets(&ps, along_u, at, d, tol, &b) } else { Ok(false) }).collect()
+        mults
+            .iter()
+            .zip(1..)
+            .map(|(&m, at)| {
+                if m == deg {
+                    joint_meets(&ps, along_u, at, d, tol, &b)
+                } else {
+                    Ok(false)
+                }
+            })
+            .collect()
     };
     let smooth_u = smooth(&sub_mults, p, true)?;
     let smooth_v = smooth(&svb_mults, q, false)?;
@@ -675,12 +828,17 @@ pub fn certified_offset(k: &Kernel, s: &Nurb, d: f64, tol: f64) -> Result<Certif
                 };
                 let um = 0.5 * (a + bb);
                 let vm = 0.5 * (c + e);
-                let spatch =
-                    ps.get(span_of(&ub, um)).and_then(|r| r.get(span_of(&vb, vm))).ok_or_else(|| invalid("no base patch under an offset patch"))?;
+                let spatch = ps
+                    .get(span_of(&ub, um))
+                    .and_then(|r| r.get(span_of(&vb, vm)))
+                    .ok_or_else(|| invalid("no base patch under an offset patch"))?;
                 let (s0, t0) = local(spatch.range, a, c);
                 let (s1, t1) = local(spatch.range, bb, e);
-                let restricted =
-                    Patch { range: [a, bb, c, e], p: restrict3(&spatch.p, s0, s1, t0, t1), w: spatch.w.as_ref().map(|w| w.restrict(s0, s1, t0, t1)) };
+                let restricted = Patch {
+                    range: [a, bb, c, e],
+                    p: restrict3(&spatch.p, s0, s1, t0, t1),
+                    w: spatch.w.as_ref().map(|w| w.restrict(s0, s1, t0, t1)),
+                };
                 let forms = ErrorForms::new(&restricted, gpatch, d, &b)?;
                 let mut bound = forms.bound(d);
                 if bound > tol {
@@ -702,7 +860,10 @@ pub fn certified_offset(k: &Kernel, s: &Nurb, d: f64, tol: f64) -> Result<Certif
             }
         }
         if worst <= tol {
-            return Ok(CertifiedOffset { surface: g, bound: worst });
+            return Ok(CertifiedOffset {
+                surface: g,
+                bound: worst,
+            });
         }
         for (extra, mut add) in [(&mut extra_u, split_u), (&mut extra_v, split_v)] {
             add.sort_by(f64::total_cmp);
@@ -716,7 +877,10 @@ pub fn certified_offset(k: &Kernel, s: &Nurb, d: f64, tol: f64) -> Result<Certif
             break;
         }
     }
-    Err(SolidError::NotConverged { operation: OP, iterations: u32::try_from(MAX_ROUNDS).unwrap_or(u32::MAX) })
+    Err(SolidError::NotConverged {
+        operation: OP,
+        iterations: u32::try_from(MAX_ROUNDS).unwrap_or(u32::MAX),
+    })
 }
 
 /// The regularity forms of one patch: `Q = q0 - X q1` with `X = sqrt(x2)`.
@@ -752,7 +916,10 @@ impl RegularityForms {
         let e1 = dot(&au, &au, b)?;
         let f1 = dot(&au, &av, b)?;
         let g1 = dot(&av, &av, b)?;
-        let h = e1.mul(&n, b)?.add(&g1.mul(&l, b)?, b)?.add_scaled(&f1.mul(&m, b)?, -2.0, b)?;
+        let h = e1
+            .mul(&n, b)?
+            .add(&g1.mul(&l, b)?, b)?
+            .add_scaled(&f1.mul(&m, b)?, -2.0, b)?;
         let k = l.mul(&n, b)?.sub(&m.mul(&m, b)?, b)?;
         let w2 = match w {
             Some(w) => w.mul(w, b)?,
@@ -772,7 +939,11 @@ impl RegularityForms {
         let x_min = self.x2.min_coefficient().sqrt();
         let q1_max = self.q1.max_coefficient();
         // - X q1 >= - X_max q1_max where q1 may be positive, >= - X_min q1_max where not
-        let worst = if q1_max > 0.0 { x_max * q1_max } else { x_min * q1_max };
+        let worst = if q1_max > 0.0 {
+            x_max * q1_max
+        } else {
+            x_min * q1_max
+        };
         self.q0.min_coefficient() - worst > 0.0
     }
 
@@ -788,7 +959,12 @@ impl RegularityForms {
             q1: self.q1.restrict(u0, u1, v0, v1),
             x2: self.x2.restrict(u0, u1, v0, v1),
         };
-        [r(0.0, 0.5, 0.0, 0.5), r(0.5, 1.0, 0.0, 0.5), r(0.0, 0.5, 0.5, 1.0), r(0.5, 1.0, 0.5, 1.0)]
+        [
+            r(0.0, 0.5, 0.0, 0.5),
+            r(0.5, 1.0, 0.0, 0.5),
+            r(0.0, 0.5, 0.5, 1.0),
+            r(0.5, 1.0, 0.5, 1.0),
+        ]
     }
 }
 
@@ -840,7 +1016,12 @@ fn patches_in(s: &Nurb, uv_box: Option<[f64; 4]>) -> Result<Vec<Patch>> {
 ///
 /// Those of the Bezier decomposition; `InvalidInput` for a weight that is not
 /// positive or a 2D net.
-pub fn certify_regular(k: &Kernel, s: &Nurb, d: f64, uv_box: Option<[f64; 4]>) -> Result<Regularity> {
+pub fn certify_regular(
+    k: &Kernel,
+    s: &Nurb,
+    d: f64,
+    uv_box: Option<[f64; 4]>,
+) -> Result<Regularity> {
     let b = Binomials::new();
     let region = patches_in(s, uv_box)?;
     let mut stack: Vec<RegularityForms> = Vec::new();
@@ -870,7 +1051,11 @@ pub fn certify_regular(k: &Kernel, s: &Nurb, d: f64, uv_box: Option<[f64; 4]>) -
         return Ok(Regularity::Regular);
     }
     let largest = largest_wall(&region, d.signum())?;
-    Ok(if largest.is_finite() { Regularity::Folds { largest } } else { Regularity::NotCertified })
+    Ok(if largest.is_finite() {
+        Regularity::Folds { largest }
+    } else {
+        Regularity::NotCertified
+    })
 }
 
 /// What [`proved_singular`] found: a point of the region where the offset is no regular
@@ -898,7 +1083,12 @@ pub struct Singular {
 ///
 /// [`SolidError::InvalidInput`] for a distance or resolution that is not finite or a
 /// negative resolution; those of the Bezier decomposition.
-pub fn proved_singular(s: &Nurb, d: f64, uv_box: Option<[f64; 4]>, resolution: f64) -> Result<Option<Singular>> {
+pub fn proved_singular(
+    s: &Nurb,
+    d: f64,
+    uv_box: Option<[f64; 4]>,
+    resolution: f64,
+) -> Result<Option<Singular>> {
     if !d.is_finite() || !resolution.is_finite() || resolution < 0.0 {
         return Err(invalid("a distance or resolution that is not finite"));
     }
@@ -911,7 +1101,10 @@ pub fn proved_singular(s: &Nurb, d: f64, uv_box: Option<[f64; 4]>, resolution: f
     if radius - reach > resolution {
         return Ok(None);
     }
-    Ok(Some(Singular { radius, collapses: radius - reach >= -resolution }))
+    Ok(Some(Singular {
+        radius,
+        collapses: radius - reach >= -resolution,
+    }))
 }
 
 /// The principal curvatures (signed along the NURB normal) of a patch at `(s, t)`.
@@ -930,7 +1123,14 @@ fn principal_curvatures(patch: &Patch, s: f64, t: f64) -> Option<(f64, f64)> {
             let wuu = w.deriv_u().deriv_u().eval(s, t);
             let wuv = w.deriv_u().deriv_v().eval(s, t);
             let wvv = w.deriv_v().deriv_v().eval(s, t);
-            (wv, pu * wv - p * wu, pv * wv - p * wvd, puu * wv - p * wuu, puv * wv - p * wuv, pvv * wv - p * wvv)
+            (
+                wv,
+                pu * wv - p * wu,
+                pv * wv - p * wvd,
+                puu * wv - p * wuu,
+                puv * wv - p * wuv,
+                pvv * wv - p * wvv,
+            )
         }
     };
     let ax = au.cross(av);
@@ -946,7 +1146,10 @@ fn principal_curvatures(patch: &Patch, s: f64, t: f64) -> Option<(f64, f64)> {
     let a = x * x;
     let disc = (h * h - 4.0 * a * k).max(0.0).sqrt();
     let scale = w * w / x;
-    Some((scale * (h - disc) / (2.0 * a), scale * (h + disc) / (2.0 * a)))
+    Some((
+        scale * (h - disc) / (2.0 * a),
+        scale * (h + disc) / (2.0 * a),
+    ))
 }
 
 /// The radius `1 / k` of the largest curvature `k` on the side `side` (the sign of the
@@ -1008,11 +1211,20 @@ mod tests {
     /// (`two_spans`: a knot inserted at 1/2), u along the curve, v along z.
     pub(crate) fn parabola(two_spans: bool) -> Nurb {
         let (pts, uk): (Vec<(f64, f64)>, Vec<f64>) = if two_spans {
-            (vec![(-10.0, 0.0), (-5.0, 5.0), (5.0, 5.0), (10.0, 0.0)], vec![0., 0., 0., 0.5, 1., 1., 1.])
+            (
+                vec![(-10.0, 0.0), (-5.0, 5.0), (5.0, 5.0), (10.0, 0.0)],
+                vec![0., 0., 0., 0.5, 1., 1., 1.],
+            )
         } else {
-            (vec![(-10.0, 0.0), (0.0, 10.0), (10.0, 0.0)], vec![0., 0., 0., 1., 1., 1.])
+            (
+                vec![(-10.0, 0.0), (0.0, 10.0), (10.0, 0.0)],
+                vec![0., 0., 0., 1., 1., 1.],
+            )
         };
-        let net = pts.iter().map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)]).collect();
+        let net = pts
+            .iter()
+            .map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)])
+            .collect();
         Nurb::new(net, 2, 1, uk, vec![0., 0., 1., 1.]).unwrap()
     }
 
@@ -1022,9 +1234,21 @@ mod tests {
         let c = core::f64::consts::FRAC_1_SQRT_2;
         let net = [(10.0, 0.0, 1.0), (10.0, 10.0, c), (0.0, 10.0, 1.0)]
             .iter()
-            .map(|&(x, y, w)| vec![CPoint::new(x * w, y * w, 0.0, w), CPoint::new(x * w, y * w, 20.0 * w, w)])
+            .map(|&(x, y, w)| {
+                vec![
+                    CPoint::new(x * w, y * w, 0.0, w),
+                    CPoint::new(x * w, y * w, 20.0 * w, w),
+                ]
+            })
             .collect();
-        Nurb::new(net, 2, 1, vec![0., 0., 0., 1., 1., 1.], vec![0., 0., 1., 1.]).unwrap()
+        Nurb::new(
+            net,
+            2,
+            1,
+            vec![0., 0., 0., 1., 1., 1.],
+            vec![0., 0., 1., 1.],
+        )
+        .unwrap()
     }
 
     /// `|G - (S + d n)|` at a fresh grid of parameters, its largest value.
@@ -1056,7 +1280,11 @@ mod tests {
         let k = Kernel::default();
         let src = Surface::from(BSplineSurface::from_gw_nurb(s));
         let dom = src.natural_uv_domain_with_nurb(&k).unwrap();
-        let out = src.extended_by_distance(&k, &dom, BoxSide::UMax, how, e).unwrap().expect("extended").surface;
+        let out = src
+            .extended_by_distance(&k, &dom, BoxSide::UMax, how, e)
+            .unwrap()
+            .expect("extended")
+            .surface;
         let SurfaceKind::BSpline(net) = out.kind() else {
             panic!("not a B-spline: {out:?}");
         };
@@ -1078,7 +1306,10 @@ mod tests {
                 let made = certified_offset(&Kernel::default(), &g, d, tol).unwrap();
                 assert!(made.bound <= tol, "{how:?} d {d}: bound {}", made.bound);
                 let err = sampled_error(&g, &made.surface, d);
-                assert!(err <= made.bound * 1.000_001 + 1e-12, "{how:?} d {d}: {err}");
+                assert!(
+                    err <= made.bound * 1.000_001 + 1e-12,
+                    "{how:?} d {d}: {err}"
+                );
             }
         }
     }
@@ -1087,15 +1318,50 @@ mod tests {
     fn a_kink_at_multiplicity_p_is_a_crease() {
         // two quadratic spans meeting at (0, 10) at multiplicity 2, their tangents there
         // (10, 5) and (10, -5): a real crease
-        let pts = [(-10.0, 0.0), (-5.0, 7.5), (0.0, 10.0), (5.0, 7.5), (10.0, 0.0)];
-        let net = pts.iter().map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)]).collect();
-        let s = Nurb::new(net, 2, 1, vec![0., 0., 0., 0.5, 0.5, 1., 1., 1.], vec![0., 0., 1., 1.]).unwrap();
+        let pts = [
+            (-10.0, 0.0),
+            (-5.0, 7.5),
+            (0.0, 10.0),
+            (5.0, 7.5),
+            (10.0, 0.0),
+        ];
+        let net = pts
+            .iter()
+            .map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)])
+            .collect();
+        let s = Nurb::new(
+            net,
+            2,
+            1,
+            vec![0., 0., 0., 0.5, 0.5, 1., 1., 1.],
+            vec![0., 0., 1., 1.],
+        )
+        .unwrap();
         let err = certified_offset(&Kernel::default(), &s, 2.0, 1e-7).unwrap_err();
-        assert!(matches!(err, SolidError::InvalidInput { reason, .. } if reason.starts_with("a crease")), "{err:?}");
+        assert!(
+            matches!(err, SolidError::InvalidInput { reason, .. } if reason.starts_with("a crease")),
+            "{err:?}"
+        );
         // the same joint made smooth (its neighbours on the tangent through it) is none
-        let pts = [(-10.0, 0.0), (-5.0, 10.0), (0.0, 10.0), (5.0, 10.0), (10.0, 0.0)];
-        let net = pts.iter().map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)]).collect();
-        let s = Nurb::new(net, 2, 1, vec![0., 0., 0., 0.5, 0.5, 1., 1., 1.], vec![0., 0., 1., 1.]).unwrap();
+        let pts = [
+            (-10.0, 0.0),
+            (-5.0, 10.0),
+            (0.0, 10.0),
+            (5.0, 10.0),
+            (10.0, 0.0),
+        ];
+        let net = pts
+            .iter()
+            .map(|&(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 20.0, NOW)])
+            .collect();
+        let s = Nurb::new(
+            net,
+            2,
+            1,
+            vec![0., 0., 0., 0.5, 0.5, 1., 1., 1.],
+            vec![0., 0., 1., 1.],
+        )
+        .unwrap();
         let made = certified_offset(&Kernel::default(), &s, 2.0, 1e-7).unwrap();
         assert!(made.bound <= 1e-7);
     }
@@ -1117,7 +1383,11 @@ mod tests {
                 let made = certified_offset(&Kernel::default(), &s, d, tol).unwrap();
                 assert!(made.bound <= tol, "bound {}", made.bound);
                 let err = sampled_error(&s, &made.surface, d);
-                assert!(err <= made.bound * 1.000_001 + 1e-12, "d {d}: {err} > {}", made.bound);
+                assert!(
+                    err <= made.bound * 1.000_001 + 1e-12,
+                    "d {d}: {err} > {}",
+                    made.bound
+                );
             }
         }
     }
@@ -1148,11 +1418,25 @@ mod tests {
         // centre of curvature (0, -5), so a positive distance moves towards it
         for two in [false, true] {
             let s = parabola(two);
-            assert_eq!(certify_regular(&Kernel::default(), &s, 2.0, None).unwrap(), Regularity::Regular);
-            assert_eq!(certify_regular(&Kernel::default(), &s, 5.0, None).unwrap(), Regularity::Regular);
-            assert_eq!(certify_regular(&Kernel::default(), &s, 9.5, None).unwrap(), Regularity::Regular);
-            assert_eq!(certify_regular(&Kernel::default(), &s, -11.0, None).unwrap(), Regularity::Regular);
-            let Regularity::Folds { largest } = certify_regular(&Kernel::default(), &s, 11.0, None).unwrap() else {
+            assert_eq!(
+                certify_regular(&Kernel::default(), &s, 2.0, None).unwrap(),
+                Regularity::Regular
+            );
+            assert_eq!(
+                certify_regular(&Kernel::default(), &s, 5.0, None).unwrap(),
+                Regularity::Regular
+            );
+            assert_eq!(
+                certify_regular(&Kernel::default(), &s, 9.5, None).unwrap(),
+                Regularity::Regular
+            );
+            assert_eq!(
+                certify_regular(&Kernel::default(), &s, -11.0, None).unwrap(),
+                Regularity::Regular
+            );
+            let Regularity::Folds { largest } =
+                certify_regular(&Kernel::default(), &s, 11.0, None).unwrap()
+            else {
                 panic!("t11 towards the centre folds");
             };
             assert!((largest - 10.0).abs() < 1e-9, "{largest}");
@@ -1163,19 +1447,45 @@ mod tests {
     /// vanishes there: no curvature to size a wall by, whichever side, and no proof.
     #[test]
     fn a_flat_patch_tangent_at_a_corner_names_no_wall() {
-        let pts = [[(0.0, 0.0), (0.0, 10.0)], [(5.0, 0.0), (0.0, 15.0)], [(10.0, 0.0), (5.0, 15.0)]];
-        let net = pts.iter().map(|row| row.iter().map(|&(x, y)| CPoint::new(x, y, 0.0, NOW)).collect()).collect();
-        let s = Nurb::new(net, 2, 1, vec![0., 0., 0., 1., 1., 1.], vec![0., 0., 1., 1.]).unwrap();
+        let pts = [
+            [(0.0, 0.0), (0.0, 10.0)],
+            [(5.0, 0.0), (0.0, 15.0)],
+            [(10.0, 0.0), (5.0, 15.0)],
+        ];
+        let net = pts
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|&(x, y)| CPoint::new(x, y, 0.0, NOW))
+                    .collect()
+            })
+            .collect();
+        let s = Nurb::new(
+            net,
+            2,
+            1,
+            vec![0., 0., 0., 1., 1., 1.],
+            vec![0., 0., 1., 1.],
+        )
+        .unwrap();
         for d in [1.0, -1.0] {
-            assert_eq!(certify_regular(&Kernel::default(), &s, d, None).unwrap(), Regularity::NotCertified);
+            assert_eq!(
+                certify_regular(&Kernel::default(), &s, d, None).unwrap(),
+                Regularity::NotCertified
+            );
         }
     }
 
     #[test]
     fn rational_cylinder_folds_inside_its_radius() {
         let s = quarter_cylinder();
-        assert_eq!(certify_regular(&Kernel::default(), &s, -9.0, None).unwrap(), Regularity::Regular);
-        let Regularity::Folds { largest } = certify_regular(&Kernel::default(), &s, -10.5, None).unwrap() else {
+        assert_eq!(
+            certify_regular(&Kernel::default(), &s, -9.0, None).unwrap(),
+            Regularity::Regular
+        );
+        let Regularity::Folds { largest } =
+            certify_regular(&Kernel::default(), &s, -10.5, None).unwrap()
+        else {
             panic!("an inset past the radius folds");
         };
         assert!((largest - 10.0).abs() < 1e-9, "{largest}");
@@ -1186,7 +1496,12 @@ mod tests {
     /// surface, of a G2 round's degrees.
     fn elevated_quarter_cylinder(p: usize, q: usize) -> Nurb {
         let lerp = |a: CPoint, b: CPoint, t: f64| {
-            CPoint::new(a.x * t + b.x * (1.0 - t), a.y * t + b.y * (1.0 - t), a.z * t + b.z * (1.0 - t), a.w * t + b.w * (1.0 - t))
+            CPoint::new(
+                a.x * t + b.x * (1.0 - t),
+                a.y * t + b.y * (1.0 - t),
+                a.z * t + b.z * (1.0 - t),
+                a.w * t + b.w * (1.0 - t),
+            )
         };
         let elevate = |row: &[CPoint]| -> Vec<CPoint> {
             let n = row.len() - 1;
@@ -1201,8 +1516,12 @@ mod tests {
         let base = quarter_cylinder();
         let mut net: Vec<Vec<CPoint>> = base.cpts();
         while net.len() < p + 1 {
-            let columns: Vec<Vec<CPoint>> = (0..net[0].len()).map(|j| elevate(&net.iter().map(|r| r[j]).collect::<Vec<_>>())).collect();
-            net = (0..columns[0].len()).map(|i| columns.iter().map(|c| c[i]).collect()).collect();
+            let columns: Vec<Vec<CPoint>> = (0..net[0].len())
+                .map(|j| elevate(&net.iter().map(|r| r[j]).collect::<Vec<_>>()))
+                .collect();
+            net = (0..columns[0].len())
+                .map(|i| columns.iter().map(|c| c[i]).collect())
+                .collect();
         }
         while net[0].len() < q + 1 {
             net = net.iter().map(|r| elevate(r)).collect();
@@ -1224,8 +1543,14 @@ mod tests {
     fn a_septic_rational_patch_is_certified_as_its_cylinder() {
         let s = elevated_quarter_cylinder(7, 3);
         let k = Kernel::default();
-        assert_eq!(certify_regular(&k, &s, 2.0, None).unwrap(), Regularity::Regular);
-        assert_eq!(certify_regular(&k, &s, -9.0, None).unwrap(), Regularity::Regular);
+        assert_eq!(
+            certify_regular(&k, &s, 2.0, None).unwrap(),
+            Regularity::Regular
+        );
+        assert_eq!(
+            certify_regular(&k, &s, -9.0, None).unwrap(),
+            Regularity::Regular
+        );
         let Regularity::Folds { largest } = certify_regular(&k, &s, -10.5, None).unwrap() else {
             panic!("an inset past the radius folds");
         };
@@ -1245,11 +1570,19 @@ mod tests {
         assert!((at.radius - 10.0).abs() < 1e-12, "{at:?}");
         // within the resolution either side of the radius: still a collapse
         for d in [-10.0 + 0.5e-6, -10.0 - 0.5e-6] {
-            assert!(proved_singular(&s, d, None, res).unwrap().unwrap().collapses);
+            assert!(
+                proved_singular(&s, d, None, res)
+                    .unwrap()
+                    .unwrap()
+                    .collapses
+            );
         }
         assert_eq!(proved_singular(&s, -9.99, None, res).unwrap(), None);
         let folds = proved_singular(&s, -10.5, None, res).unwrap().unwrap();
-        assert!(!folds.collapses && (folds.radius - 10.0).abs() < 1e-12, "{folds:?}");
+        assert!(
+            !folds.collapses && (folds.radius - 10.0).abs() < 1e-12,
+            "{folds:?}"
+        );
         for d in [10.0, 25.0, 0.0] {
             assert_eq!(proved_singular(&s, d, None, res).unwrap(), None, "{d}");
         }

@@ -2,7 +2,7 @@
 //! linear sweep, or drafted, by the taper extrusion, whose height's sign picks the side
 //! of the profile's plane the direction points to.
 //!
-//! Not upstream: upstream fork's extrude entry (the direction made unit, the drafted
+//! Not upstream: SolidCraft's extrude entry (the direction made unit, the drafted
 //! profile checked to be one closed loop square to it). Deviations: none (no upstream
 //! counterpart). No recursion.
 
@@ -65,20 +65,32 @@ pub fn extrude(
     tol: &ExtrudeTolerances,
 ) -> Result<TaperExtrude> {
     let Some(dir) = unit(direction) else {
-        return Err(SolidError::invalid_input(OP, "a direction without a usable length"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a direction without a usable length",
+        ));
     };
     if !(distance.is_finite() && distance > 0.0) {
-        return Err(SolidError::invalid_input(OP, "a distance not finite and positive"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a distance not finite and positive",
+        ));
     }
     let refs: Vec<Option<&Curve>> = curves.iter().map(Some).collect();
     let Some(draft) = draft else {
         return create_linear_sweep(k, &refs, dir, distance, cap).map(TaperExtrude::Solid);
     };
     if !closed_loop(k, curves, tol.loop_gap)?.is_yes() {
-        return Err(SolidError::invalid_input(OP, "the profile is not proved one closed loop"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the profile is not proved one closed loop",
+        ));
     }
     if !profile_square_to(curves, dir, tol.parallel)?.is_yes() {
-        return Err(SolidError::invalid_input(OP, "the profile is not proved square to the direction"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the profile is not proved square to the direction",
+        ));
     }
     // Only the side: the taper extrusion's own normal, made unit and taken as a given
     // vector, must be proved along the direction one way or the other (its dot with it
@@ -87,12 +99,29 @@ pub fn extrude(
         return Err(SolidError::invalid_input(OP, "the profile has no normal"));
     };
     let along = dot(normal, dir, unit_error(), unit_error());
-    let away = Bounded { value: along.value.abs(), ..along };
+    let away = Bounded {
+        value: along.value.abs(),
+        ..along
+    };
     if !away.above(0.5).is_yes() {
-        return Err(SolidError::invalid_input(OP, "the profile's normal is not along the direction"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the profile's normal is not along the direction",
+        ));
     }
-    let height = if along.value > 0.0 { distance } else { -distance };
-    create_taper_extrude_with_corner(k, &refs, height, draft.angle_deg, if cap { 3 } else { 0 }, draft.corner)
+    let height = if along.value > 0.0 {
+        distance
+    } else {
+        -distance
+    };
+    create_taper_extrude_with_corner(
+        k,
+        &refs,
+        height,
+        draft.angle_deg,
+        if cap { 3 } else { 0 },
+        draft.corner,
+    )
 }
 
 #[cfg(test)]
@@ -102,11 +131,21 @@ mod tests {
     use crate::geom::vector3d::Point3;
     use crate::topology::brep::p2::is_manifold_solid;
 
-    const TOL: ExtrudeTolerances = ExtrudeTolerances { loop_gap: 1e-6, parallel: 1e-9 };
+    const TOL: ExtrudeTolerances = ExtrudeTolerances {
+        loop_gap: 1e-6,
+        parallel: 1e-9,
+    };
 
     fn square() -> Vec<Curve> {
-        let p = [Point3::ZERO, Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 2.0, 0.0), Point3::new(0.0, 2.0, 0.0)];
-        (0..4).map(|i| Curve::from(Line::create_line_segment(3, p[i], p[(i + 1) % 4], None).unwrap())).collect()
+        let p = [
+            Point3::ZERO,
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(2.0, 2.0, 0.0),
+            Point3::new(0.0, 2.0, 0.0),
+        ];
+        (0..4)
+            .map(|i| Curve::from(Line::create_line_segment(3, p[i], p[(i + 1) % 4], None).unwrap()))
+            .collect()
     }
 
     fn bounds(k: &Kernel, b: &crate::topology::Brep) -> (Point3, Point3) {
@@ -118,7 +157,11 @@ mod tests {
     fn a_long_direction_extrudes_the_distance() {
         let mut k = Kernel::default();
         let c = square();
-        let TaperExtrude::Solid(b) = extrude(&mut k, &c, Vec3::new(0.0, 0.0, 7.0), 3.0, None, true, &TOL).unwrap() else { panic!() };
+        let TaperExtrude::Solid(b) =
+            extrude(&mut k, &c, Vec3::new(0.0, 0.0, 7.0), 3.0, None, true, &TOL).unwrap()
+        else {
+            panic!()
+        };
         assert!(is_manifold_solid(&b).unwrap());
         let (lo, hi) = bounds(&k, &b);
         assert!((lo - Point3::ZERO).length() < 1e-9);
@@ -128,10 +171,24 @@ mod tests {
     #[test]
     fn a_draft_goes_the_way_the_direction_points() {
         let mut k = Kernel::default();
-        let draft = Draft { angle_deg: 10.0, corner: OffsetCornerType::LinearExtension };
+        let draft = Draft {
+            angle_deg: 10.0,
+            corner: OffsetCornerType::LinearExtension,
+        };
         for z in [5.0, -5.0] {
             let c = square();
-            let TaperExtrude::Solid(b) = extrude(&mut k, &c, Vec3::new(0.0, 0.0, z), 1.0, Some(draft), true, &TOL).unwrap() else { panic!() };
+            let TaperExtrude::Solid(b) = extrude(
+                &mut k,
+                &c,
+                Vec3::new(0.0, 0.0, z),
+                1.0,
+                Some(draft),
+                true,
+                &TOL,
+            )
+            .unwrap() else {
+                panic!()
+            };
             let (lo, hi) = bounds(&k, &b);
             if z > 0.0 {
                 assert!((hi.z - 1.0).abs() < 1e-9 && lo.z.abs() < 1e-9);
@@ -144,16 +201,51 @@ mod tests {
     #[test]
     fn a_draft_across_the_profile_or_an_open_profile_is_refused() {
         let mut k = Kernel::default();
-        let draft = Some(Draft { angle_deg: 10.0, corner: OffsetCornerType::LinearExtension });
+        let draft = Some(Draft {
+            angle_deg: 10.0,
+            corner: OffsetCornerType::LinearExtension,
+        });
         let c = square();
         let refused = |r: Result<TaperExtrude>| matches!(r, Err(SolidError::InvalidInput { operation, .. }) if operation == OP);
-        assert!(refused(extrude(&mut k, &c, Vec3::new(0.0, 1e-3, 1.0), 1.0, draft, true, &TOL)));
-        assert!(refused(extrude(&mut k, &c[..3], Vec3::Z, 1.0, draft, true, &TOL)));
-        assert!(refused(extrude(&mut k, &c, Vec3::ZERO, 1.0, None, true, &TOL)));
+        assert!(refused(extrude(
+            &mut k,
+            &c,
+            Vec3::new(0.0, 1e-3, 1.0),
+            1.0,
+            draft,
+            true,
+            &TOL
+        )));
+        assert!(refused(extrude(
+            &mut k,
+            &c[..3],
+            Vec3::Z,
+            1.0,
+            draft,
+            true,
+            &TOL
+        )));
+        assert!(refused(extrude(
+            &mut k,
+            &c,
+            Vec3::ZERO,
+            1.0,
+            None,
+            true,
+            &TOL
+        )));
         assert!(refused(extrude(&mut k, &c, Vec3::Z, 0.0, None, true, &TOL)));
         // Across by 1e-6 radians: 1 - cos is 5e-13, within 1e-9, but the square's corners
         // lie up to 2.8e-6 off the plane square to the direction.
-        assert!(refused(extrude(&mut k, &c, Vec3::new(0.0, 1e-6, 1.0), 1.0, draft, true, &TOL)));
+        assert!(refused(extrude(
+            &mut k,
+            &c,
+            Vec3::new(0.0, 1e-6, 1.0),
+            1.0,
+            draft,
+            true,
+            &TOL
+        )));
         assert!(profile_square_to(&c, Vec3::Z, 1e-9).unwrap().is_yes());
     }
 }

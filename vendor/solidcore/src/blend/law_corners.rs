@@ -3,7 +3,7 @@
 //! circles lie (a dip or a peak), the corner ball's zone at a dip, and the crossing curve
 //! between rail points at a peak.
 //!
-//! Not in the pinned upstream: the upstream fork's law corners (tangency-labs/smlib#79,
+//! Not in the pinned upstream: the SolidCraft fork's law corners (tangency-labs/smlib#79,
 //! 7babe17, 58d03ef and 62fcc82), for `fixes.fillet_gn_section_generator` (WR-685's
 //! law-corner addendum, #2273). The round is the union of its balls: each side of a law
 //! corner is skinned on its own and ends on the corner ball's touch circle of its own
@@ -129,7 +129,9 @@ impl LawCornerPieces {
     /// m_vKinds.IsIn(SM_LC_PEAK)`): the corners the executive builds.
     #[must_use]
     pub fn has_dip_or_peak(&self) -> bool {
-        self.corners.iter().any(|corner| matches!(corner.kind, LawCornerKind::Dip | LawCornerKind::Peak))
+        self.corners
+            .iter()
+            .any(|corner| matches!(corner.kind, LawCornerKind::Dip | LawCornerKind::Peak))
     }
 
     /// The corner loop of the fork's `SmGnSectionFSG::CircleSurface` (7babe17): `pieces`
@@ -156,7 +158,11 @@ impl LawCornerPieces {
         approx_tol_3d: f64,
         arcs: ArcApproximation,
     ) -> Result<Self> {
-        let mut kept = Self { pieces, joined_ends, ..Self::default() };
+        let mut kept = Self {
+            pieces,
+            joined_ends,
+            ..Self::default()
+        };
         for (i, pair) in kept.pieces.windows(2).enumerate() {
             let (Some(&t), [before, after]) = (ends.get(i + 1), pair) else {
                 return Err(SolidError::sm_err(OP_CLASSIFY));
@@ -164,7 +170,9 @@ impl LawCornerPieces {
             // the fork's `Evaluate(dT, 1, TRUE, ...)`, `bNonZeroTangents` at its default FALSE
             let cent_pv = center_line.evaluate(t, 1, true, false)?;
             let rail_pv = rail1.evaluate(t, 1, true, false)?;
-            let (Some(&centre), Some(&rail_point), Some(&along)) = (cent_pv.first(), rail_pv.first(), rail_pv.get(1)) else {
+            let (Some(&centre), Some(&rail_point), Some(&along)) =
+                (cent_pv.first(), rail_pv.first(), rail_pv.get(1))
+            else {
                 return Err(SolidError::sm_err(OP_CLASSIFY));
             };
             if along.length() <= EFF_ZERO {
@@ -174,7 +182,14 @@ impl LawCornerPieces {
             let mut mid = [Point3::ZERO; 2];
             for (j, (side, at)) in [before, after].into_iter().zip(&mut mid).enumerate() {
                 let domain = side.natural_uv_domain_with_nurb(k)?;
-                let uv = Point2::new(if j == 0 { domain.max().x } else { domain.min().x }, 0.5 * (domain.min().y + domain.max().y));
+                let uv = Point2::new(
+                    if j == 0 {
+                        domain.max().x
+                    } else {
+                        domain.min().x
+                    },
+                    0.5 * (domain.min().y + domain.max().y),
+                );
                 *at = side.evaluate_point(k, uv)?;
             }
             let [mid_before, mid_after] = mid;
@@ -186,7 +201,11 @@ impl LawCornerPieces {
             } else {
                 LawCornerKind::Matching
             };
-            kept.corners.push(LawCorner { kind, centre, radius: (rail_point - centre).length() });
+            kept.corners.push(LawCorner {
+                kind,
+                centre,
+                radius: (rail_point - centre).length(),
+            });
         }
         // the pieces' sections are the balls' circles within the skin's tolerance, and
         // within the arcs' own where they are approximated (a share of the radius)
@@ -219,7 +238,11 @@ fn smos_max(a: f64, b: f64) -> f64 {
 /// # Errors
 ///
 /// Those of `FindKnotsByMaxContinuity`.
-pub fn find_law_corner_pieces(k: &Kernel, kept: &mut [LawCornerPieces], surface: &Surface) -> Result<Option<usize>> {
+pub fn find_law_corner_pieces(
+    k: &Kernel,
+    kept: &mut [LawCornerPieces],
+    surface: &Surface,
+) -> Result<Option<usize>> {
     let (u_knots, _) = surface.find_knots_by_max_continuity(k, ContinuityType::C0, false)?;
     // the fork's virtual `GetNaturalUVDomain()`: for a fillet's B-spline surface, its own
     // domain
@@ -231,7 +254,11 @@ pub fn find_law_corner_pieces(k: &Kernel, kept: &mut [LawCornerPieces], surface:
         }
         // each corner (the pieces' inner ends) a turn of the surface
         let corners = pieces.joined_ends.len() - 1;
-        let same = pieces.joined_ends.iter().take(corners).all(|&end| u_knots.iter().any(|&knot| (knot - end).abs() <= tol));
+        let same = pieces
+            .joined_ends
+            .iter()
+            .take(corners)
+            .all(|&end| u_knots.iter().any(|&knot| (knot - end).abs() <= tol));
         if same {
             pieces.taken = true;
             return Ok(Some(i));
@@ -269,7 +296,14 @@ pub fn has_built_law_corners(kept: &[LawCornerPieces]) -> bool {
 /// `SM_ERR` where `one` and `two` coincide, an arc point inverts onto `Q`, the wedge is a
 /// half turn or more, or a weight is not positive; those of `CreateCanonical` and
 /// [`BallPatch::create`] (a centre not finite or a radius not positive).
-pub fn sphere_zone(centre: Point3, radius: f64, one: Point3, two: Point3, on_first: Point3, on_second: Point3) -> Result<BallPatch> {
+pub fn sphere_zone(
+    centre: Point3,
+    radius: f64,
+    one: Point3,
+    two: Point3,
+    on_first: Point3,
+    on_second: Point3,
+) -> Result<BallPatch> {
     let k2 = (two - one).dot(two - one);
     if k2 <= EFF_ZERO {
         return Err(SolidError::sm_err(OP_ZONE));
@@ -336,7 +370,13 @@ pub fn sphere_zone(centre: Point3, radius: f64, one: Point3, two: Point3, on_fir
 /// # Errors
 ///
 /// Those of `EvaluatePoint`, `Copy` and `ReverseParameterization`.
-pub fn curve_between(k: &Kernel, curve: &Curve, from: Point3, to: Point3, tol: f64) -> Result<Option<Curve>> {
+pub fn curve_between(
+    k: &Kernel,
+    curve: &Curve,
+    from: Point3,
+    to: Point3,
+    tol: f64,
+) -> Result<Option<Curve>> {
     let ivl = curve.natural_interval();
     let start = curve.evaluate_point(k, ivl.min())?;
     let end = curve.evaluate_point(k, ivl.max())?;

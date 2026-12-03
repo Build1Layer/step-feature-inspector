@@ -90,12 +90,16 @@ use crate::math::Vec3;
 use crate::nurbs::crv_basic::{curves_are_coincident, ConicType, Curve};
 use crate::nurbs::crv_nurb::{line_from_pt_and_vector, CurveType};
 use crate::nurbs::geom::{
-    dist_pt_inf_line, dist_pt_line_seg, dist_pt_pt, dist_signed_pt_plane, isect_line_plane, net_bbox, normalize, project_pt_line,
-    rotation_matrix_about_axis, vectors_angle, LinePlaneIsect, LineSeg, MinMaxBox, Plane, Rectangle, LINE_TOL,
+    dist_pt_inf_line, dist_pt_line_seg, dist_pt_pt, dist_signed_pt_plane, isect_line_plane,
+    net_bbox, normalize, project_pt_line, rotation_matrix_about_axis, vectors_angle,
+    LinePlaneIsect, LineSeg, MinMaxBox, Plane, Rectangle, LINE_TOL,
 };
 use crate::nurbs::index::{get, get2, oob, set, set2, sx, ux};
 use crate::nurbs::knots::{KnotVector, Side, MAX_DEGREE};
-use crate::nurbs::math::{combine4_pts, float_op_is_bad, pascal_entry, CPoint, FloatOp, RealMatrix, MAX_DERIVATIVE, MODEL_TOL, NOW, NOZ};
+use crate::nurbs::math::{
+    combine4_pts, float_op_is_bad, pascal_entry, CPoint, FloatOp, RealMatrix, MAX_DERIVATIVE,
+    MODEL_TOL, NOW, NOZ,
+};
 use crate::nurbs::srf_basic::{Direction, Surface};
 use crate::nurbs::srf_common::{cyl_cone, CylCone};
 use crate::nurbs::srf_tool::p1::extract_iso_crv;
@@ -144,8 +148,20 @@ pub struct BasisDerivs {
 
 impl BasisDerivs {
     fn zeros(udr: usize, vdr: usize, p: usize, q: usize, op: &'static str) -> Result<Self> {
-        let len = (udr + 1).checked_mul(vdr + 1).and_then(|x| x.checked_mul(p + 1)).and_then(|x| x.checked_mul(q + 1)).ok_or_else(|| oob(op))?;
-        Ok(Self { usp: 0, vsp: 0, udr, vdr, p, q, values: vec![0.0; len] })
+        let len = (udr + 1)
+            .checked_mul(vdr + 1)
+            .and_then(|x| x.checked_mul(p + 1))
+            .and_then(|x| x.checked_mul(q + 1))
+            .ok_or_else(|| oob(op))?;
+        Ok(Self {
+            usp: 0,
+            vsp: 0,
+            udr,
+            vdr,
+            p,
+            q,
+            values: vec![0.0; len],
+        })
     }
 
     /// Highest derivative orders `(udr, vdr)` held.
@@ -162,7 +178,12 @@ impl BasisDerivs {
 
     #[inline]
     fn index(&self, k: isize, l: isize, i: isize, j: isize) -> Option<usize> {
-        self.index_u(usize::try_from(k).ok()?, usize::try_from(l).ok()?, usize::try_from(i).ok()?, usize::try_from(j).ok()?)
+        self.index_u(
+            usize::try_from(k).ok()?,
+            usize::try_from(l).ok()?,
+            usize::try_from(i).ok()?,
+            usize::try_from(j).ok()?,
+        )
     }
 
     /// [`BasisDerivs::index`] with unsigned indices (each bound checked).
@@ -185,7 +206,15 @@ impl BasisDerivs {
 
     /// `BD[k][l][i][j] = v` with unsigned indices; `oob` outside `[udr][vdr][p][q]`.
     #[inline]
-    fn put_u(&mut self, k: usize, l: usize, i: usize, j: usize, v: f64, op: &'static str) -> Result<()> {
+    fn put_u(
+        &mut self,
+        k: usize,
+        l: usize,
+        i: usize,
+        j: usize,
+        v: f64,
+        op: &'static str,
+    ) -> Result<()> {
         let x = self.index_u(k, l, i, j).ok_or_else(|| oob(op))?;
         *self.values.get_mut(x).ok_or_else(|| oob(op))? = v;
         Ok(())
@@ -195,7 +224,12 @@ impl BasisDerivs {
     /// `N[usp-p+i][vsp-q+j]`; `None` outside `[udr][vdr][p][q]`.
     #[must_use]
     pub fn get(&self, k: usize, l: usize, i: usize, j: usize) -> Option<f64> {
-        let idx = self.index(isize::try_from(k).ok()?, isize::try_from(l).ok()?, isize::try_from(i).ok()?, isize::try_from(j).ok()?)?;
+        let idx = self.index(
+            isize::try_from(k).ok()?,
+            isize::try_from(l).ok()?,
+            isize::try_from(i).ok()?,
+            isize::try_from(j).ok()?,
+        )?;
         self.values.get(idx).copied()
     }
 }
@@ -328,7 +362,14 @@ pub struct EllipticCone {
 
 /// `N_ComputeBasisFunctions`: the triangular table `ndu` of algorithm A2.3.
 #[allow(clippy::range_plus_one)] // exclusive ranges: `RangeInclusive` is measurably slower here
-fn compute_basis_functions<const N: usize>(p: isize, u: f64, uk: &[f64], ku: isize, ndu: &mut BasisFunctions<N>, op: &'static str) -> Result<()> {
+fn compute_basis_functions<const N: usize>(
+    p: isize,
+    u: f64,
+    uk: &[f64],
+    ku: isize,
+    ndu: &mut BasisFunctions<N>,
+    op: &'static str,
+) -> Result<()> {
     // `left` and `right` are the rows of `a`, as upstream.
     let mut a = [[0.0_f64; N]; 2];
     set2(ndu, 0, 0, 1.0, op)?;
@@ -352,7 +393,13 @@ fn compute_basis_functions<const N: usize>(p: isize, u: f64, uk: &[f64], ku: isi
 /// `N_ComputeDerivatives` / `N_ComputeDerivativesImpl`: rows `1..=mder` of `du`
 /// (before the factor `p!/(p-k)!`). `N_SwapRealPointers` is the swap of `s1`, `s2`.
 #[allow(clippy::range_plus_one)] // exclusive ranges: `RangeInclusive` is measurably slower here
-fn compute_derivatives<const N: usize>(p: isize, mder: isize, ndu: &BasisFunctions<N>, du: &mut Derivatives<N>, op: &'static str) -> Result<()> {
+fn compute_derivatives<const N: usize>(
+    p: isize,
+    mder: isize,
+    ndu: &BasisFunctions<N>,
+    du: &mut Derivatives<N>,
+    op: &'static str,
+) -> Result<()> {
     let mut a = [[0.0_f64; N]; 2];
     for r in 0..p + 1 {
         let mut s1: isize = 0;
@@ -370,7 +417,8 @@ fn compute_derivatives<const N: usize>(p: isize, mder: isize, ndu: &BasisFunctio
             let j1 = if rk >= -1 { 1 } else { -rk };
             let j2 = if r - 1 <= pk { k - 1 } else { p - r };
             for j in j1..j2 + 1 {
-                let v = (get2(&a, s1, j, op)? - get2(&a, s1, j - 1, op)?) / get2(ndu, pk + 1, rk + j, op)?;
+                let v = (get2(&a, s1, j, op)? - get2(&a, s1, j - 1, op)?)
+                    / get2(ndu, pk + 1, rk + j, op)?;
                 set2(&mut a, s2, j, v, op)?;
                 dd += v * get2(ndu, rk + j, pk, op)?;
             }
@@ -444,14 +492,23 @@ fn univariate_derivs<const N: usize>(
 /// the same order (`compute_basis_functions`, then `compute_derivatives` at `k = 1`, then
 /// the factor `p`), on unchecked-free stack tables: every index is below `N`, which the
 /// caller has checked.
-fn univariate_first<const N: usize>(uk: &[f64], m: usize, pu: usize, t: f64, side: Side, op: &'static str) -> Result<(usize, [f64; N], [f64; N])> {
+fn univariate_first<const N: usize>(
+    uk: &[f64],
+    m: usize,
+    pu: usize,
+    t: f64,
+    side: Side,
+    op: &'static str,
+) -> Result<(usize, [f64; N], [f64; N])> {
     if pu >= N {
         return Err(oob(op));
     }
     let knt = KnotVector::new(uk, m)?;
     let ku = knt.find_span(pu, t, side)?;
     let at = |i: usize| uk.get(i).copied();
-    let g = |a: &[[f64; N]; N], i: usize, j: usize| a.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0.0);
+    let g = |a: &[[f64; N]; N], i: usize, j: usize| {
+        a.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0.0)
+    };
     let put = |a: &mut [[f64; N]; N], i: usize, j: usize, v: f64| {
         if let Some(x) = a.get_mut(i).and_then(|r| r.get_mut(j)) {
             *x = v;
@@ -463,7 +520,10 @@ fn univariate_first<const N: usize>(uk: &[f64], m: usize, pu: usize, t: f64, sid
     let mut ndu = [[0.0_f64; N]; N];
     put(&mut ndu, 0, 0, 1.0);
     for j in 1..=pu {
-        let lo = (ku + 1).checked_sub(j).and_then(at).ok_or_else(|| oob(op))?;
+        let lo = (ku + 1)
+            .checked_sub(j)
+            .and_then(at)
+            .ok_or_else(|| oob(op))?;
         let hi = at(ku + j).ok_or_else(|| oob(op))?;
         if let (Some(l), Some(r)) = (left.get_mut(j), right.get_mut(j)) {
             *l = t - lo;
@@ -611,7 +671,16 @@ impl Surface {
     /// `NL_MAXDER`, with [`NlibCode::Convergence`] when the rational denominator is
     /// not invertible, and with the errors of
     /// [`KnotVector::find_span`].
-    pub fn basis_derivs(&self, u: f64, v: f64, ufl: Side, vfl: Side, upper: bool, udr: usize, vdr: usize) -> Result<BasisDerivs> {
+    pub fn basis_derivs(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+        upper: bool,
+        udr: usize,
+        vdr: usize,
+    ) -> Result<BasisDerivs> {
         const OP: &str = "nurbs::srf_nurb::Surface::basis_derivs";
         let (pu, qu) = self.degrees();
 
@@ -620,7 +689,10 @@ impl Surface {
             return Err(SolidError::nlib(OP, NlibCode::MaxDerivative));
         }
         if pu > MAX_DEGREE || qu > MAX_DEGREE {
-            return Err(invalid(OP, "degree above NL_MAXDEG (upstream scratch array size)"));
+            return Err(invalid(
+                OP,
+                "degree above NL_MAXDEG (upstream scratch array size)",
+            ));
         }
         if pu < TINY_NP && qu < TINY_NP {
             self.basis_derivs_n::<TINY_NP>(u, v, ufl, vfl, upper, udr, vdr)
@@ -658,8 +730,18 @@ impl Surface {
         if pu >= N || qu >= N || udr > MAX_DERIVATIVE || vdr > MAX_DERIVATIVE {
             return Err(oob(OP));
         }
-        let at = |a: &[[f64; D]], i: usize, j: usize| -> Result<f64> { a.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| oob(OP)) };
-        let at_n = |a: &Derivatives<N>, i: usize, j: usize| -> Result<f64> { a.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| oob(OP)) };
+        let at = |a: &[[f64; D]], i: usize, j: usize| -> Result<f64> {
+            a.get(i)
+                .and_then(|r| r.get(j))
+                .copied()
+                .ok_or_else(|| oob(OP))
+        };
+        let at_n = |a: &Derivatives<N>, i: usize, j: usize| -> Result<f64> {
+            a.get(i)
+                .and_then(|r| r.get(j))
+                .copied()
+                .ok_or_else(|| oob(OP))
+        };
 
         // The weights of the (p+1) x (q+1) control points of the span, read once, in
         // the order the denominator loop below first reads them.
@@ -716,7 +798,10 @@ impl Surface {
                 *cell_mut(&mut c0, a, b).ok_or_else(|| oob(OP))? = t * at(&d, 0, b)?;
                 *cell_mut(&mut c1, a, b).ok_or_else(|| oob(OP))? = t * at(&d, b, 0)?;
                 for (i, c2_i) in c2.iter_mut().enumerate().take(udr + 1) {
-                    let x = c2_i.get_mut(a).and_then(|r| r.get_mut(b)).ok_or_else(|| oob(OP))?;
+                    let x = c2_i
+                        .get_mut(a)
+                        .and_then(|r| r.get_mut(b))
+                        .ok_or_else(|| oob(OP))?;
                     *x = t * at(&d, i, b)?;
                 }
             }
@@ -747,7 +832,9 @@ impl Surface {
                             v1 -= at(&tri_k, k, i)? * v2;
                         }
                         let value = v1 * inv_w00;
-                        *own.get_mut(k).and_then(|r| r.get_mut(l)).ok_or_else(|| oob(OP))? = value;
+                        *own.get_mut(k)
+                            .and_then(|r| r.get_mut(l))
+                            .ok_or_else(|| oob(OP))? = value;
                         put(k, l, n, m, value)?;
                     }
                 }
@@ -759,7 +846,16 @@ impl Surface {
     /// [`Surface::basis_derivs`] after its argument checks, with scratch width `N`
     /// (above both degrees).
     #[allow(clippy::range_plus_one)] // exclusive ranges: `RangeInclusive` is measurably slower here
-    fn basis_derivs_n<const N: usize>(&self, u: f64, v: f64, ufl: Side, vfl: Side, upper: bool, udr: usize, vdr: usize) -> Result<BasisDerivs> {
+    fn basis_derivs_n<const N: usize>(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+        upper: bool,
+        udr: usize,
+        vdr: usize,
+    ) -> Result<BasisDerivs> {
         const OP: &str = "nurbs::srf_nurb::Surface::basis_derivs";
         let (pu, qu) = self.degrees();
         let (_, _, s1u, s2u) = self.array_sizes();
@@ -780,13 +876,29 @@ impl Surface {
             let (q1, pq1) = (qu + 1, (pu + 1) * (qu + 1));
             let sk = (vdr + 1) * pq1;
             let values = &mut bd.values;
-            self.rational_basis_derivs::<N>(ku, kv, &du, &dv, upper_half, udr, vdr, |k, l, n, m, x| {
-                *values.get_mut(k * sk + l * pq1 + n * q1 + m).ok_or_else(|| oob(OP))? = x;
-                Ok(())
-            })?;
+            self.rational_basis_derivs::<N>(
+                ku,
+                kv,
+                &du,
+                &dv,
+                upper_half,
+                udr,
+                vdr,
+                |k, l, n, m, x| {
+                    *values
+                        .get_mut(k * sk + l * pq1 + n * q1 + m)
+                        .ok_or_else(|| oob(OP))? = x;
+                    Ok(())
+                },
+            )?;
         } else {
             // Compute derivative matrix.
-            let at2u = |a: &[[f64; N]], i: usize, j: usize| -> Result<f64> { a.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| oob(OP)) };
+            let at2u = |a: &[[f64; N]], i: usize, j: usize| -> Result<f64> {
+                a.get(i)
+                    .and_then(|r| r.get(j))
+                    .copied()
+                    .ok_or_else(|| oob(OP))
+            };
             for k in 0..udr + 1 {
                 let lmax = if upper_half { udr - k } else { vdr };
                 for l in 0..lmax + 1 {
@@ -829,7 +941,13 @@ impl Surface {
             let mut tw = CPoint::ZERO;
             let row = self.row(ux(tmp1 + i, OP)?)?;
             for j in 0..=q {
-                blend_spec(pnoz, pnow, get(&nv, j, OP)?, get(row, tmp2 + j, OP)?, &mut tw);
+                blend_spec(
+                    pnoz,
+                    pnow,
+                    get(&nv, j, OP)?,
+                    get(row, tmp2 + j, OP)?,
+                    &mut tw,
+                );
             }
             blend_spec(pnoz, pnow, get(&nu, i, OP)?, tw, &mut sw);
         }
@@ -841,7 +959,16 @@ impl Surface {
     /// (the rest stays zero). `SD[0][0]` is the point.
     ///
     /// Errors with the errors of [`Surface::basis_derivs`].
-    pub fn derivs(&self, u: f64, v: f64, ufl: Side, vfl: Side, upper: bool, udr: usize, vdr: usize) -> Result<Vec<Vec<Vec3>>> {
+    pub fn derivs(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+        upper: bool,
+        udr: usize,
+        vdr: usize,
+    ) -> Result<Vec<Vec<Vec3>>> {
         let (pu, qu) = self.degrees();
         // first derivatives (the common order): the stack evaluation, the same
         // products in the same order, so the same bits
@@ -856,7 +983,16 @@ impl Surface {
     }
 
     /// [`Surface::derivs`] through the heap [`BasisDerivs`] table, for every order.
-    fn derivs_general(&self, u: f64, v: f64, ufl: Side, vfl: Side, upper: bool, udr: usize, vdr: usize) -> Result<Vec<Vec<Vec3>>> {
+    fn derivs_general(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+        upper: bool,
+        udr: usize,
+        vdr: usize,
+    ) -> Result<Vec<Vec<Vec3>>> {
         const OP: &str = "nurbs::srf_nurb::Surface::derivs";
         let (pu, qu) = self.degrees();
 
@@ -877,11 +1013,17 @@ impl Surface {
         };
         let (upper, udr, vdr) = (upper && udr == vdr, sx(udr, OP)?, sx(vdr, OP)?);
         if pu < TINY_NP && qu < TINY_NP {
-            derivative_matrix::<TINY_NP, _, _>(self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP)?;
+            derivative_matrix::<TINY_NP, _, _>(
+                self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP,
+            )?;
         } else if pu < SMALL_NP && qu < SMALL_NP {
-            derivative_matrix::<SMALL_NP, _, _>(self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP)?;
+            derivative_matrix::<SMALL_NP, _, _>(
+                self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP,
+            )?;
         } else {
-            derivative_matrix::<NP, _, _>(self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP)?;
+            derivative_matrix::<NP, _, _>(
+                self, no_w, no_z, upper, p, q, udr, vdr, l2, l3, alpha, &mut sd, OP,
+            )?;
         }
         Ok(sd)
     }
@@ -894,7 +1036,15 @@ impl Surface {
     /// so the same bits). A rational surface goes through [`Surface::basis_derivs`].
     ///
     /// Errors as [`Surface::derivs`].
-    pub fn first_derivs_into(&self, u: f64, v: f64, ufl: Side, vfl: Side, upper: bool, sd: &mut [[Vec3; 2]; 2]) -> Result<()> {
+    pub fn first_derivs_into(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+        upper: bool,
+        sd: &mut [[Vec3; 2]; 2],
+    ) -> Result<()> {
         self.first_derivs_net_into(None, u, v, ufl, vfl, upper, sd)
     }
 
@@ -998,15 +1148,27 @@ impl Surface {
                     .points
                     .get(first_u + i)
                     .zip(net.weights.get(first_u + i))
-                    .and_then(|(p, w)| Some((p.get(first_v..=first_v + qu)?, w.get(first_v..=first_v + qu)?)))
+                    .and_then(|(p, w)| {
+                        Some((
+                            p.get(first_v..=first_v + qu)?,
+                            w.get(first_v..=first_v + qu)?,
+                        ))
+                    })
                     .ok_or_else(|| oob(op))?;
-                for ((wij, pij), (p, wt)) in w_row.iter_mut().zip(p_row.iter_mut()).zip(points.iter().zip(weights)) {
+                for ((wij, pij), (p, wt)) in w_row
+                    .iter_mut()
+                    .zip(p_row.iter_mut())
+                    .zip(points.iter().zip(weights))
+                {
                     *wij = *wt;
                     *pij = *p;
                 }
                 continue;
             }
-            let net_row = self.row(first_u + i)?.get(first_v..=first_v + qu).ok_or_else(|| oob(op))?;
+            let net_row = self
+                .row(first_u + i)?
+                .get(first_v..=first_v + qu)
+                .ok_or_else(|| oob(op))?;
             for ((wij, pij), c) in w_row.iter_mut().zip(p_row.iter_mut()).zip(net_row) {
                 *wij = c.w;
                 *pij = to_euclid_spec(no_z, no_w, *c);
@@ -1023,7 +1185,10 @@ impl Surface {
         };
         if no_w {
             for (i, p_row) in pe.iter().enumerate().take(pu + 1) {
-                let (a0, a1) = (du0.get(i).copied().unwrap_or(0.0), du1.get(i).copied().unwrap_or(0.0));
+                let (a0, a1) = (
+                    du0.get(i).copied().unwrap_or(0.0),
+                    du1.get(i).copied().unwrap_or(0.0),
+                );
                 for ((pt, b0), b1) in p_row.iter().zip(&dv0).zip(&dv1).take(qu + 1) {
                     let [[s00, s01], [s10, s11]] = &mut s;
                     add(s00, a0 * b0, *pt);
@@ -1062,8 +1227,13 @@ impl Surface {
             let t11 = pascal_entry(1, 1).ok_or_else(|| oob(bd_op))?;
             let (c0, c1, c2) = (t11 * d01, t11 * d10, t11 * d11);
             for (i, (w_row, p_row)) in w.iter().zip(&pe).enumerate().take(pu + 1) {
-                let (a0, a1) = (du0.get(i).copied().unwrap_or(0.0), du1.get(i).copied().unwrap_or(0.0));
-                for (((wnm, pt), b0), b1) in w_row.iter().zip(p_row).zip(&dv0).zip(&dv1).take(qu + 1) {
+                let (a0, a1) = (
+                    du0.get(i).copied().unwrap_or(0.0),
+                    du1.get(i).copied().unwrap_or(0.0),
+                );
+                for (((wnm, pt), b0), b1) in
+                    w_row.iter().zip(p_row).zip(&dv0).zip(&dv1).take(qu + 1)
+                {
                     // The rational basis function's derivatives, upstream's recurrence.
                     let r00 = (wnm * a0 * b0) * inv_w00;
                     let r01 = (wnm * a0 * b1 - c0 * r00) * inv_w00;
@@ -1158,7 +1328,12 @@ impl Surface {
                 }
             }
         }
-        MinMaxWeightPos { wmin, wmax, pmin, pmax }
+        MinMaxWeightPos {
+            wmin,
+            wmax,
+            pmin,
+            pmax,
+        }
     }
 
     /// Point, unit partial derivatives and unit normal at `(u, v)`
@@ -1168,7 +1343,13 @@ impl Surface {
     ///
     /// Errors with the errors of [`Surface::derivs`] and with
     /// [`NlibCode::Geometry`] when a vector cannot be normalised.
-    pub fn eval_pt_deriv_normal_fast(&self, u: f64, v: f64, ufl: Side, vfl: Side) -> Result<PtDerivNormal> {
+    pub fn eval_pt_deriv_normal_fast(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+    ) -> Result<PtDerivNormal> {
         const OP: &str = "nurbs::srf_nurb::Surface::eval_pt_deriv_normal_fast";
         // Compute surface derivatives.
         let sd = self.derivs(u, v, ufl, vfl, true, 1, 1)?;
@@ -1282,7 +1463,12 @@ impl Surface {
     pub fn reversed(&self, dir: Direction) -> Result<Surface> {
         const OP: &str = "nurbs::srf_nurb::Surface::reversed";
         let idx = self.indices();
-        let (n, m, r, s) = (sx(idx.n, OP)?, sx(idx.m, OP)?, sx(idx.r, OP)?, sx(idx.s, OP)?);
+        let (n, m, r, s) = (
+            sx(idx.n, OP)?,
+            sx(idx.m, OP)?,
+            sx(idx.r, OP)?,
+            sx(idx.s, OP)?,
+        );
         let up = self.u_knots();
         let vp = self.v_knots();
         let mut uq = vec![0.0; idx.r + 1];
@@ -1352,7 +1538,12 @@ impl Surface {
     /// Errors with [`NlibCode::Input`] for `level > 1`, with [`NlibCode::Knot`] when
     /// the knot vector has no next span, with the errors of [`Surface::derivs`], and
     /// with the error of a failed derivative angle when nothing clears it.
-    pub fn is_closed_smooth(&self, level: usize, tols: &[f64], dflg: Direction) -> Result<Option<Direction>> {
+    pub fn is_closed_smooth(
+        &self,
+        level: usize,
+        tols: &[f64],
+        dflg: Direction,
+    ) -> Result<Option<Direction>> {
         self.is_closed_smooth_with_fixes(&UpstreamFixes::default(), level, tols, dflg)
     }
 
@@ -1364,7 +1555,13 @@ impl Surface {
     /// # Errors
     ///
     /// Those of [`Surface::is_closed_smooth`].
-    pub fn is_closed_smooth_with_fixes(&self, fixes: &UpstreamFixes, level: usize, tols: &[f64], dflg: Direction) -> Result<Option<Direction>> {
+    pub fn is_closed_smooth_with_fixes(
+        &self,
+        fixes: &UpstreamFixes,
+        level: usize,
+        tols: &[f64],
+        dflg: Direction,
+    ) -> Result<Option<Direction>> {
         match self.is_closed_smooth_flag_with_fixes(fixes, level, tols, dflg)? {
             (_, Some(e)) => Err(e),
             (closed, None) => Ok(closed),
@@ -1379,7 +1576,12 @@ impl Surface {
     ///
     /// Those of [`Surface::is_closed_smooth`] that upstream returns before storing the
     /// flag (bad level, knots, evaluations).
-    pub fn is_closed_smooth_flag(&self, level: usize, tols: &[f64], dflg: Direction) -> Result<(Option<Direction>, Option<SolidError>)> {
+    pub fn is_closed_smooth_flag(
+        &self,
+        level: usize,
+        tols: &[f64],
+        dflg: Direction,
+    ) -> Result<(Option<Direction>, Option<SolidError>)> {
         self.is_closed_smooth_flag_with_fixes(&UpstreamFixes::default(), level, tols, dflg)
     }
 
@@ -1398,7 +1600,11 @@ impl Surface {
     ) -> Result<(Option<Direction>, Option<SolidError>)> {
         const OP: &str = "nurbs::srf_nurb::Surface::is_closed_smooth";
         let pole_limit = fixes.closed_smooth_pole_tangent_limit;
-        let tol = |i: usize| -> Result<f64> { tols.get(i).copied().ok_or_else(|| invalid(OP, "missing tolerance")) };
+        let tol = |i: usize| -> Result<f64> {
+            tols.get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP, "missing tolerance"))
+        };
 
         // Check for bad input data.
         if level > 1 {
@@ -1444,13 +1650,17 @@ impl Surface {
                 for jj in 0..=q {
                     let (x, d1, d2) = if jj == q {
                         let v = get(vk, ii + 1, OP)?;
-                        let d1 = self.derivs(get(uk, 0, OP)?, v, Side::Left, Side::Right, upper, 1, 1)?;
-                        let d2 = self.derivs(get(uk, r, OP)?, v, Side::Right, Side::Right, upper, 1, 1)?;
+                        let d1 =
+                            self.derivs(get(uk, 0, OP)?, v, Side::Left, Side::Right, upper, 1, 1)?;
+                        let d2 =
+                            self.derivs(get(uk, r, OP)?, v, Side::Right, Side::Right, upper, 1, 1)?;
                         (v, d1, d2)
                     } else {
                         let v = get(vk, ii, OP)? + jj as f64 * dv;
-                        let d1 = self.derivs(get(uk, 0, OP)?, v, Side::Left, Side::Left, upper, 1, 1)?;
-                        let d2 = self.derivs(get(uk, r, OP)?, v, Side::Right, Side::Left, upper, 1, 1)?;
+                        let d1 =
+                            self.derivs(get(uk, 0, OP)?, v, Side::Left, Side::Left, upper, 1, 1)?;
+                        let d2 =
+                            self.derivs(get(uk, r, OP)?, v, Side::Right, Side::Left, upper, 1, 1)?;
                         (v, d1, d2)
                     };
                     pending = None;
@@ -1465,7 +1675,10 @@ impl Surface {
                     // check G1
                     let (a, b) = if pole_limit {
                         let end = x == dom.vt;
-                        (seam_tangent(&d1, Direction::U, end, OP)?, seam_tangent(&d2, Direction::U, end, OP)?)
+                        (
+                            seam_tangent(&d1, Direction::U, end, OP)?,
+                            seam_tangent(&d2, Direction::U, end, OP)?,
+                        )
                     } else {
                         (sd_at(&d1, 1, 0, OP)?, sd_at(&d2, 1, 0, OP)?)
                     };
@@ -1508,13 +1721,17 @@ impl Surface {
                 for jj in 0..=p {
                     let (x, d1, d2) = if jj == p {
                         let u = get(uk, ii + 1, OP)?;
-                        let d1 = self.derivs(u, get(vk, 0, OP)?, Side::Right, Side::Left, upper, 1, 1)?;
-                        let d2 = self.derivs(u, get(vk, s, OP)?, Side::Right, Side::Right, upper, 1, 1)?;
+                        let d1 =
+                            self.derivs(u, get(vk, 0, OP)?, Side::Right, Side::Left, upper, 1, 1)?;
+                        let d2 =
+                            self.derivs(u, get(vk, s, OP)?, Side::Right, Side::Right, upper, 1, 1)?;
                         (u, d1, d2)
                     } else {
                         let u = get(uk, ii, OP)? + jj as f64 * du;
-                        let d1 = self.derivs(u, get(vk, 0, OP)?, Side::Left, Side::Left, upper, 1, 1)?;
-                        let d2 = self.derivs(u, get(vk, s, OP)?, Side::Left, Side::Right, upper, 1, 1)?;
+                        let d1 =
+                            self.derivs(u, get(vk, 0, OP)?, Side::Left, Side::Left, upper, 1, 1)?;
+                        let d2 =
+                            self.derivs(u, get(vk, s, OP)?, Side::Left, Side::Right, upper, 1, 1)?;
                         (u, d1, d2)
                     };
                     pending = None;
@@ -1529,7 +1746,10 @@ impl Surface {
                     // check G1
                     let (a, b) = if pole_limit {
                         let end = x == dom.ur;
-                        (seam_tangent(&d1, Direction::V, end, OP)?, seam_tangent(&d2, Direction::V, end, OP)?)
+                        (
+                            seam_tangent(&d1, Direction::V, end, OP)?,
+                            seam_tangent(&d2, Direction::V, end, OP)?,
+                        )
                     } else {
                         (sd_at(&d1, 0, 1, OP)?, sd_at(&d2, 0, 1, OP)?)
                     };
@@ -1575,7 +1795,13 @@ impl Surface {
     /// # Errors
     ///
     /// The errors of [`Surface::eval_pt_normal_at_pole`].
-    pub fn eval_pt_deriv_normal_pole(&self, u: f64, v: f64, ufl: Side, vfl: Side) -> Result<PtDerivNormal> {
+    pub fn eval_pt_deriv_normal_pole(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+    ) -> Result<PtDerivNormal> {
         self.eval_pt_normal_at_pole(u, v, ufl, vfl)
     }
 
@@ -1587,7 +1813,13 @@ impl Surface {
     ///
     /// Errors with the errors of [`Surface::derivs`] and with
     /// [`NlibCode::Geometry`] when both partials vanish or the normal is too short.
-    pub fn eval_pt_normal_at_pole(&self, u: f64, v: f64, ufl: Side, vfl: Side) -> Result<PtDerivNormal> {
+    pub fn eval_pt_normal_at_pole(
+        &self,
+        u: f64,
+        v: f64,
+        ufl: Side,
+        vfl: Side,
+    ) -> Result<PtDerivNormal> {
         const OP: &str = "nurbs::srf_nurb::Surface::eval_pt_normal_at_pole";
         let mut pole = 0;
 
@@ -1696,7 +1928,10 @@ fn seam_tangent(sd: &[Vec<Vec3>], seam: Direction, end: bool, op: &'static str) 
 
 /// `SD[k][l]`.
 fn sd_at(sd: &[Vec<Vec3>], k: usize, l: usize, op: &'static str) -> Result<Vec3> {
-    sd.get(k).and_then(|row| row.get(l)).copied().ok_or_else(|| oob(op))
+    sd.get(k)
+        .and_then(|row| row.get(l))
+        .copied()
+        .ok_or_else(|| oob(op))
 }
 
 /// `NL_NO` / `NL_UDIR` / `NL_VDIR` / `NL_UVDIR` from the two closure flags.
@@ -1918,7 +2153,11 @@ impl<'a> TypeFinder<'a> {
     /// `iso` (`U`: revolution in the u-direction, sampled over the v knots).
     fn revolution(&mut self, iso: Direction) -> Result<Step> {
         let tol = self.tol;
-        let (deg, last) = if iso == Direction::U { (self.q, self.s) } else { (self.p, self.r) };
+        let (deg, last) = if iso == Direction::U {
+            (self.q, self.s)
+        } else {
+            (self.p, self.r)
+        };
         let knot = |me: &Self, i: isize| {
             if iso == Direction::U {
                 me.vk(i)
@@ -1955,7 +2194,13 @@ impl<'a> TypeFinder<'a> {
                 let Some(ty) = ty else {
                     continue;
                 };
-                let Ok(CurveType::Circle { center, normal, angle, .. }) = ty else {
+                let Ok(CurveType::Circle {
+                    center,
+                    normal,
+                    angle,
+                    ..
+                }) = ty
+                else {
                     return Ok(Step::Next);
                 };
                 ps.push(center);
@@ -1991,7 +2236,11 @@ impl<'a> TypeFinder<'a> {
         }
 
         // Output revolution defining data.
-        let (profile_t, profile_dir) = if iso == Direction::U { (self.uk(0)?, Direction::V) } else { (self.vk(0)?, Direction::U) };
+        let (profile_t, profile_dir) = if iso == Direction::U {
+            (self.uk(0)?, Direction::V)
+        } else {
+            (self.vk(0)?, Direction::U)
+        };
         let cur_p = extract_iso_crv(self.sur, profile_t, profile_dir)?;
         let ty = cur_p.get_type(tol);
         // `N_CrvIsPlanar` of the free-form branch (no side effects, so evaluated here).
@@ -2008,7 +2257,11 @@ impl<'a> TypeFinder<'a> {
         };
         // Line: cylinder or cone, linear in the profile direction.
         // Circle: sphere or torus. Otherwise: general revolution.
-        let (line_dir, rev_dir) = if iso == Direction::U { (Direction::V, Direction::U) } else { (Direction::U, Direction::V) };
+        let (line_dir, rev_dir) = if iso == Direction::U {
+            (Direction::V, Direction::U)
+        } else {
+            (Direction::U, Direction::V)
+        };
         match ty {
             CurveType::Line { start: p3, dir: n3 } => {
                 let p4 = p3 + n3;
@@ -2016,7 +2269,11 @@ impl<'a> TypeFinder<'a> {
                 let p2 = project_hit(lsg, p4)?;
                 let f1 = dist_pt_pt(p1, p3);
                 let f2 = dist_pt_pt(p2, p4);
-                self.out.kind = if (f1 - f2).abs() < tol { SurfaceKind::Cylinder } else { SurfaceKind::Cone };
+                self.out.kind = if (f1 - f2).abs() < tol {
+                    SurfaceKind::Cylinder
+                } else {
+                    SurfaceKind::Cone
+                };
                 let v1 = if f1 > f2 { p3 - p1 } else { p4 - p2 };
                 self.out.h = dist_pt_pt(p1, p2);
                 let cc = na.cross(v1);
@@ -2032,13 +2289,24 @@ impl<'a> TypeFinder<'a> {
                 self.out.r2 = f2;
                 self.out.dir = Some(line_dir);
             }
-            CurveType::Circle { center: p3, normal: n3, x_axis: v1, y_axis: v2, radius: f1, angle: f2 } => {
+            CurveType::Circle {
+                center: p3,
+                normal: n3,
+                x_axis: v1,
+                y_axis: v2,
+                radius: f1,
+                angle: f2,
+            } => {
                 self.out.dd = p3;
                 self.out.cc = n3;
                 self.out.xx = v1;
                 self.out.yy = v2;
                 let d = dist_pt_inf_line(lsg, p3)?;
-                self.out.kind = if d < tol { SurfaceKind::Sphere } else { SurfaceKind::Torus };
+                self.out.kind = if d < tol {
+                    SurfaceKind::Sphere
+                } else {
+                    SurfaceKind::Torus
+                };
                 self.out.r1 = f1;
                 self.out.r2 = d;
                 self.out.ac = f2;
@@ -2064,7 +2332,11 @@ impl<'a> TypeFinder<'a> {
     fn ruled(&mut self, iso: Direction) -> Result<Step> {
         let tol = self.tol;
         let last_test = iso == Direction::V;
-        let (deg, last) = if iso == Direction::U { (self.q, self.s) } else { (self.p, self.r) };
+        let (deg, last) = if iso == Direction::U {
+            (self.q, self.s)
+        } else {
+            (self.p, self.r)
+        };
         let knot = |me: &Self, i: isize| {
             if iso == Direction::U {
                 me.vk(i)
@@ -2107,8 +2379,11 @@ impl<'a> TypeFinder<'a> {
         }
 
         // Output ruled surface defining data.
-        let (ta, tb, bdir) =
-            if iso == Direction::U { (self.uk(0)?, self.uk(self.r)?, Direction::V) } else { (self.vk(0)?, self.vk(self.s)?, Direction::U) };
+        let (ta, tb, bdir) = if iso == Direction::U {
+            (self.uk(0)?, self.uk(self.r)?, Direction::V)
+        } else {
+            (self.vk(0)?, self.vk(self.s)?, Direction::U)
+        };
         let cur_p = extract_iso_crv(self.sur, ta, bdir)?;
         self.cur_p = Some(cur_p.clone());
         let mut cur_s = extract_iso_crv(self.sur, tb, bdir)?;
@@ -2139,9 +2414,10 @@ impl<'a> TypeFinder<'a> {
 fn project_hit(lsg: LineSeg, p: Vec3) -> Result<Vec3> {
     match project_pt_line(lsg, p)? {
         LinePlaneIsect::Hit { p: q, .. } => Ok(q),
-        LinePlaneIsect::Parallel | LinePlaneIsect::OutOfBounds { .. } => {
-            Err(invalid(OP_TYPE, "projection misses the axis (upstream reads a stale point)"))
-        }
+        LinePlaneIsect::Parallel | LinePlaneIsect::OutOfBounds { .. } => Err(invalid(
+            OP_TYPE,
+            "projection misses the axis (upstream reads a stale point)",
+        )),
     }
 }
 
@@ -2160,7 +2436,10 @@ fn project_hit(lsg: LineSeg, p: Vec3) -> Result<Vec3> {
 /// when an end plane is parallel to a ruling.
 pub fn cone_elliptic_ends(c: &EllipticCone) -> Result<Surface> {
     const OP: &str = "nurbs::srf_nurb::cone_elliptic_ends";
-    let bare = || SolidError::Degenerate { operation: OP, entity: None };
+    let bare = || SolidError::Degenerate {
+        operation: OP,
+        entity: None,
+    };
     let zero_angle = 1.0e-8;
     let my_pi = core::f64::consts::PI;
     let deg_to_rad = my_pi / 180.0;
@@ -2178,7 +2457,16 @@ pub fn cone_elliptic_ends(c: &EllipticCone) -> Result<Surface> {
     let theta_x_rear = c.tilt_x_rear * deg_to_rad;
 
     // Construct a cone from the two radii and the length.
-    let cc = CylCone { center: front_origin, x: x_axis, y: y_axis, rb: c.radius_front, rt: c.radius_rear, start: 0.0, end: 360.0, h: c.height };
+    let cc = CylCone {
+        center: front_origin,
+        x: x_axis,
+        y: y_axis,
+        rb: c.radius_front,
+        rt: c.radius_rear,
+        start: 0.0,
+        end: 360.0,
+        h: c.height,
+    };
     let mut sur = cyl_cone(&cc, ConicType::Quadratic, Direction::V)?;
     let idx = sur.indices();
     let nv = sx(idx.m, OP)?;
@@ -2217,7 +2505,12 @@ pub fn cone_elliptic_ends(c: &EllipticCone) -> Result<Surface> {
                 return Err(bare());
             };
             let w0 = cpt(&sur, 0, ii)?.w;
-            set(&mut pw_front, ii, CPoint::new(w0 * qq.x, w0 * qq.y, w0 * qq.z, w0), OP)?;
+            set(
+                &mut pw_front,
+                ii,
+                CPoint::new(w0 * qq.x, w0 * qq.y, w0 * qq.z, w0),
+                OP,
+            )?;
         }
         let first = get(&pw_front, 0, OP)?;
         set(&mut pw_front, nv, first, OP)?;
@@ -2244,7 +2537,12 @@ pub fn cone_elliptic_ends(c: &EllipticCone) -> Result<Surface> {
                 return Err(bare());
             };
             let w1 = cpt(&sur, 1, ii)?.w;
-            set(&mut pw_rear, ii, CPoint::new(w1 * qq.x, w1 * qq.y, w1 * qq.z, w1), OP)?;
+            set(
+                &mut pw_rear,
+                ii,
+                CPoint::new(w1 * qq.x, w1 * qq.y, w1 * qq.z, w1),
+                OP,
+            )?;
         }
         let first = get(&pw_rear, 0, OP)?;
         set(&mut pw_rear, nv, first, OP)?;
@@ -2265,18 +2563,44 @@ mod tests {
 
     fn bilinear() -> Surface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 1.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 1.0, 1.0, NOW),
+            ],
         ];
-        Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap()
+        Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     fn flat() -> Surface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(2.0, 0.0, 0.0, NOW), CPoint::new(2.0, 1.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(2.0, 0.0, 0.0, NOW),
+                CPoint::new(2.0, 1.0, 0.0, NOW),
+            ],
         ];
-        Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap()
+        Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -2284,15 +2608,21 @@ mod tests {
         let s = bilinear();
         let p = s.eval(0.5, 0.5, Side::Left, Side::Left).unwrap();
         assert_eq!(p, Vec3::new(0.5, 0.5, 0.25));
-        let sd = s.derivs(0.5, 0.5, Side::Left, Side::Left, false, 1, 1).unwrap();
+        let sd = s
+            .derivs(0.5, 0.5, Side::Left, Side::Left, false, 1, 1)
+            .unwrap();
         assert_eq!(sd[0][0], p);
         assert_eq!(sd[1][0], Vec3::new(1.0, 0.0, 0.5));
         assert_eq!(sd[0][1], Vec3::new(0.0, 1.0, 0.5));
         assert_eq!(sd[1][1], Vec3::new(0.0, 0.0, 1.0));
-        let bd = s.basis_derivs(0.5, 0.5, Side::Left, Side::Left, false, 1, 1).unwrap();
+        let bd = s
+            .basis_derivs(0.5, 0.5, Side::Left, Side::Left, false, 1, 1)
+            .unwrap();
         assert_eq!(bd.get(0, 0, 0, 0), Some(0.25));
         assert_eq!(bd.get(2, 0, 0, 0), None);
-        assert!(s.basis_derivs(0.5, 0.5, Side::Left, Side::Left, false, 5, 1).is_err());
+        assert!(s
+            .basis_derivs(0.5, 0.5, Side::Left, Side::Left, false, 5, 1)
+            .is_err());
     }
 
     /// A clamped surface of degrees `(p, q)` over `(n+1) x (m+1)` points with one
@@ -2311,7 +2641,11 @@ mod tests {
                     .map(|j| {
                         let (x, y) = (i as f64, j as f64);
                         let z = (x * 0.7 + y * 1.3).sin();
-                        let w = if rational { 1.0 + 0.1 * ((i + 2 * j) % 3) as f64 } else { NOW };
+                        let w = if rational {
+                            1.0 + 0.1 * ((i + 2 * j) % 3) as f64
+                        } else {
+                            NOW
+                        };
                         let f = if rational { w } else { 1.0 };
                         CPoint::new(x * f, y * f, z * f, w)
                     })
@@ -2347,11 +2681,24 @@ mod tests {
                                 let r = s.first_derivs_into(u, v, ufl, vfl, upper, &mut block);
                                 let net = s.euclid_net().unwrap();
                                 let mut by_net = [[Vec3::new(7.0, 7.0, 7.0); 2]; 2];
-                                let rn = s.first_derivs_net_into(Some(&net), u, v, ufl, vfl, upper, &mut by_net);
+                                let rn = s.first_derivs_net_into(
+                                    Some(&net),
+                                    u,
+                                    v,
+                                    ufl,
+                                    vfl,
+                                    upper,
+                                    &mut by_net,
+                                );
                                 assert_eq!(r.is_ok(), rn.is_ok());
                                 if r.is_ok() {
-                                    for (a, b) in block.iter().flatten().zip(by_net.iter().flatten()) {
-                                        assert_eq!([a.x.to_bits(), a.y.to_bits(), a.z.to_bits()], [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()]);
+                                    for (a, b) in
+                                        block.iter().flatten().zip(by_net.iter().flatten())
+                                    {
+                                        assert_eq!(
+                                            [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
+                                            [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()]
+                                        );
                                     }
                                 }
                                 match full {
@@ -2380,7 +2727,9 @@ mod tests {
     #[test]
     fn normal_and_type_of_plane() {
         let s = flat();
-        let r = s.eval_pt_deriv_normal_fast(0.3, 0.6, Side::Left, Side::Left).unwrap();
+        let r = s
+            .eval_pt_deriv_normal_fast(0.3, 0.6, Side::Left, Side::Left)
+            .unwrap();
         assert_eq!(r.n, Vec3::new(0.0, 0.0, 1.0));
         let t = s.surface_type(1e-6).unwrap();
         assert_eq!(t.kind, SurfaceKind::Plane);
@@ -2401,7 +2750,10 @@ mod tests {
     #[test]
     fn closed_smooth_and_cone() {
         let s = flat();
-        assert_eq!(s.is_closed_smooth(1, &[1e-6, 1.0], Direction::UV).unwrap(), None);
+        assert_eq!(
+            s.is_closed_smooth(1, &[1e-6, 1.0], Direction::UV).unwrap(),
+            None
+        );
         assert!(s.is_closed_smooth(2, &[1e-6, 1.0], Direction::UV).is_err());
         let c = EllipticCone {
             radius_front: 1.0,
@@ -2422,7 +2774,14 @@ mod tests {
     fn closed_smooth_absurd_degree_is_an_error() {
         // fuzz (nlib.srf_nurb fuzz01067): p = q = i64::MAX overflowed `ii + 1`.
         let f = flat();
-        let s = Surface::new(f.cpts(), i64::MAX as usize, i64::MAX as usize, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let s = Surface::new(
+            f.cpts(),
+            i64::MAX as usize,
+            i64::MAX as usize,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         assert!(s.is_closed_smooth(1, &[1e-6, 1.0], Direction::UV).is_err());
     }
     /// `nlib.srf_nurb` case `gen0652` (tols [0.001, 1.0]): rows `[wx, wy, wz, w]`.
@@ -2430,67 +2789,292 @@ mod tests {
     #[allow(clippy::approx_constant)]
     const GEN0652: [[[f64; 4]; 5]; 9] = [
         [
-            [-1.703002701750313, 0.7735448152843192, 1.4722476397469413, 1.0],
-            [-0.41389769497987433, 0.7880282835525899, 1.5942309418007503, 0.7071067811865476],
-            [0.2618622986480523, 0.8260514062216804, 1.169912816597166, 1.0],
-            [0.7842269092021439, 0.3801848183434774, 0.06027563022506944, 0.7071067811865476],
-            [-0.008598637103206852, 0.19676705546035284, -0.6970927659576331, 1.0],
+            [
+                -1.703002701750313,
+                0.7735448152843192,
+                1.4722476397469413,
+                1.0,
+            ],
+            [
+                -0.41389769497987433,
+                0.7880282835525899,
+                1.5942309418007503,
+                0.7071067811865476,
+            ],
+            [
+                0.2618622986480523,
+                0.8260514062216804,
+                1.169912816597166,
+                1.0,
+            ],
+            [
+                0.7842269092021439,
+                0.3801848183434774,
+                0.06027563022506944,
+                0.7071067811865476,
+            ],
+            [
+                -0.008598637103206852,
+                0.19676705546035284,
+                -0.6970927659576331,
+                1.0,
+            ],
         ],
         [
-            [-1.204204758786658, 0.5469787844392374, 1.0410362896509515, 0.7071067811865476],
-            [-0.34392190291123537, 1.223938038897442, 0.9099951779012391, 0.5000000000000001],
-            [0.11268328259677719, 1.5269880415085346, 0.519949866494209, 0.7071067811865476],
-            [0.5032801294123179, 0.9355491589854588, -0.1746750249510484, 0.5000000000000001],
-            [-0.0060801546046398165, 0.13913531923012498, -0.4929190219247293, 0.7071067811865476],
+            [
+                -1.204204758786658,
+                0.5469787844392374,
+                1.0410362896509515,
+                0.7071067811865476,
+            ],
+            [
+                -0.34392190291123537,
+                1.223938038897442,
+                0.9099951779012391,
+                0.5000000000000001,
+            ],
+            [
+                0.11268328259677719,
+                1.5269880415085346,
+                0.519949866494209,
+                0.7071067811865476,
+            ],
+            [
+                0.5032801294123179,
+                0.9355491589854588,
+                -0.1746750249510484,
+                0.5000000000000001,
+            ],
+            [
+                -0.0060801546046398165,
+                0.13913531923012498,
+                -0.4929190219247293,
+                0.7071067811865476,
+            ],
         ],
         [
-            [-1.703002701750313, 0.7735448152843192, 1.4722476397469413, 1.0],
-            [-1.2766860833010154, 1.4898602749997385, 0.7337328701322507, 0.7071067811865476],
-            [-0.9583047415737298, 1.8185917270335559, -0.04701522675232139, 1.0],
-            [-0.07856147911899733, 1.082016809790626, -0.80022244144343, 0.7071067811865476],
-            [-0.008598637103206852, 0.19676705546035284, -0.6970927659576331, 1.0],
+            [
+                -1.703002701750313,
+                0.7735448152843192,
+                1.4722476397469413,
+                1.0,
+            ],
+            [
+                -1.2766860833010154,
+                1.4898602749997385,
+                0.7337328701322507,
+                0.7071067811865476,
+            ],
+            [
+                -0.9583047415737298,
+                1.8185917270335559,
+                -0.04701522675232139,
+                1.0,
+            ],
+            [
+                -0.07856147911899733,
+                1.082016809790626,
+                -0.80022244144343,
+                0.7071067811865476,
+            ],
+            [
+                -0.008598637103206852,
+                0.19676705546035284,
+                -0.6970927659576331,
+                1.0,
+            ],
         ],
         [
-            [-1.204204758786658, 0.5469787844392374, 1.0410362896509515, 0.7071067811865476],
-            [-1.4615848709860477, 0.8830425680480978, 0.127659798198727, 0.5000000000000001],
-            [-1.46793084501679, 1.04488904328183, -0.5864394378053883, 0.7071067811865476],
-            [-0.6143828386624944, 0.5946536881361144, -0.9570104046535606, 0.5000000000000001],
-            [-0.0060801546046398165, 0.13913531923012498, -0.4929190219247293, 0.7071067811865476],
+            [
+                -1.204204758786658,
+                0.5469787844392374,
+                1.0410362896509515,
+                0.7071067811865476,
+            ],
+            [
+                -1.4615848709860477,
+                0.8830425680480978,
+                0.127659798198727,
+                0.5000000000000001,
+            ],
+            [
+                -1.46793084501679,
+                1.04488904328183,
+                -0.5864394378053883,
+                0.7071067811865476,
+            ],
+            [
+                -0.6143828386624944,
+                0.5946536881361144,
+                -0.9570104046535606,
+                0.5000000000000001,
+            ],
+            [
+                -0.0060801546046398165,
+                0.13913531923012498,
+                -0.4929190219247293,
+                0.7071067811865476,
+            ],
         ],
         [
-            [-1.703002701750313, 0.7735448152843192, 1.4722476397469413, 1.0],
-            [-1.9945118225934413, 0.3059292853258852, 0.4878416375011528, 0.7071067811865476],
-            [-1.9734636375015722, 0.1442604645229919, -0.3947579428078579, 1.0],
-            [-0.7963872184114235, -0.10191417988322726, -1.046113674074528, 0.7071067811865476],
-            [-0.008598637103206852, 0.19676705546035284, -0.6970927659576331, 1.0],
+            [
+                -1.703002701750313,
+                0.7735448152843192,
+                1.4722476397469413,
+                1.0,
+            ],
+            [
+                -1.9945118225934413,
+                0.3059292853258852,
+                0.4878416375011528,
+                0.7071067811865476,
+            ],
+            [
+                -1.9734636375015722,
+                0.1442604645229919,
+                -0.3947579428078579,
+                1.0,
+            ],
+            [
+                -0.7963872184114235,
+                -0.10191417988322726,
+                -1.046113674074528,
+                0.7071067811865476,
+            ],
+            [
+                -0.008598637103206852,
+                0.19676705546035284,
+                -0.6970927659576331,
+                1.0,
+            ],
         ],
         [
-            [-1.204204758786658, 0.5469787844392374, 1.0410362896509515, 0.7071067811865476],
-            [-1.3590807988390778, -0.4503932236131225, 0.5622524618457024, 0.5000000000000001],
-            [-1.322968195988075, -0.8408739378391721, 0.02816740123201294, 0.7071067811865476],
-            [-0.5118787665155248, -0.7387821035251056, -0.522417741006585, 0.5000000000000001],
-            [-0.0060801546046398165, 0.13913531923012498, -0.4929190219247293, 0.7071067811865476],
+            [
+                -1.204204758786658,
+                0.5469787844392374,
+                1.0410362896509515,
+                0.7071067811865476,
+            ],
+            [
+                -1.3590807988390778,
+                -0.4503932236131225,
+                0.5622524618457024,
+                0.5000000000000001,
+            ],
+            [
+                -1.322968195988075,
+                -0.8408739378391721,
+                0.02816740123201294,
+                0.7071067811865476,
+            ],
+            [
+                -0.5118787665155248,
+                -0.7387821035251056,
+                -0.522417741006585,
+                0.5000000000000001,
+            ],
+            [
+                -0.0060801546046398165,
+                0.13913531923012498,
+                -0.4929190219247293,
+                0.7071067811865476,
+            ],
         ],
         [
-            [-1.703002701750313, 0.7735448152843192, 1.4722476397469413, 1.0],
-            [-1.1317234342723004, -0.39590270612126355, 1.348339709169652, 0.7071067811865476],
-            [-0.7532965972797901, -0.8482798562888838, 0.8221701005416294, 1.0],
-            [0.06640116990971762, -0.803746171330376, -0.18561560240602865, 0.7071067811865476],
-            [-0.008598637103206852, 0.19676705546035284, -0.6970927659576331, 1.0],
+            [
+                -1.703002701750313,
+                0.7735448152843192,
+                1.4722476397469413,
+                1.0,
+            ],
+            [
+                -1.1317234342723004,
+                -0.39590270612126355,
+                1.348339709169652,
+                0.7071067811865476,
+            ],
+            [
+                -0.7532965972797901,
+                -0.8482798562888838,
+                0.8221701005416294,
+                1.0,
+            ],
+            [
+                0.06640116990971762,
+                -0.803746171330376,
+                -0.18561560240602865,
+                0.7071067811865476,
+            ],
+            [
+                -0.008598637103206852,
+                0.19676705546035284,
+                -0.6970927659576331,
+                1.0,
+            ],
         ],
         [
-            [-1.204204758786658, 0.5469787844392374, 1.0410362896509515, 0.7071067811865476],
-            [-0.2414178307642656, -0.1094977527637783, 1.3445878415482146, 0.5000000000000001],
-            [0.2576459316254921, -0.3587749396124676, 1.1345567055316106, 0.7071067811865476],
-            [0.6057842015592876, -0.39788663267576163, 0.25991763869592716, 0.5000000000000001],
-            [-0.0060801546046398165, 0.13913531923012498, -0.4929190219247293, 0.7071067811865476],
+            [
+                -1.204204758786658,
+                0.5469787844392374,
+                1.0410362896509515,
+                0.7071067811865476,
+            ],
+            [
+                -0.2414178307642656,
+                -0.1094977527637783,
+                1.3445878415482146,
+                0.5000000000000001,
+            ],
+            [
+                0.2576459316254921,
+                -0.3587749396124676,
+                1.1345567055316106,
+                0.7071067811865476,
+            ],
+            [
+                0.6057842015592876,
+                -0.39788663267576163,
+                0.25991763869592716,
+                0.5000000000000001,
+            ],
+            [
+                -0.0060801546046398165,
+                0.13913531923012498,
+                -0.4929190219247293,
+                0.7071067811865476,
+            ],
         ],
         [
-            [-1.703002701750313, 0.7735448152843192, 1.4722476397469413, 1.0],
-            [-0.41389769497987433, 0.7880282835525899, 1.5942309418007503, 0.7071067811865476],
-            [0.2618622986480523, 0.8260514062216804, 1.169912816597166, 1.0],
-            [0.7842269092021439, 0.3801848183434774, 0.06027563022506944, 0.7071067811865476],
-            [-0.008598637103206852, 0.19676705546035284, -0.6970927659576331, 1.0],
+            [
+                -1.703002701750313,
+                0.7735448152843192,
+                1.4722476397469413,
+                1.0,
+            ],
+            [
+                -0.41389769497987433,
+                0.7880282835525899,
+                1.5942309418007503,
+                0.7071067811865476,
+            ],
+            [
+                0.2618622986480523,
+                0.8260514062216804,
+                1.169912816597166,
+                1.0,
+            ],
+            [
+                0.7842269092021439,
+                0.3801848183434774,
+                0.06027563022506944,
+                0.7071067811865476,
+            ],
+            [
+                -0.008598637103206852,
+                0.19676705546035284,
+                -0.6970927659576331,
+                1.0,
+            ],
         ],
     ];
     /// `nlib.srf_nurb` case `gen1542` (tols [0.001, 0.5]): rows `[wx, wy, wz, w]`.
@@ -2498,81 +3082,318 @@ mod tests {
     #[allow(clippy::approx_constant)]
     const GEN1542: [[[f64; 4]; 5]; 9] = [
         [
-            [1.077244833001874, -1.5395190829686578, 0.9352518981944178, 1.0],
-            [1.7337094283962637, -0.3885814088404935, 1.4707584596208803, 0.7071067811865476],
-            [1.2858539145941201, 1.1290816531093006, 2.02837710590835, 1.0],
-            [0.08476261685327637, 1.9853439956943004, 1.397799953161796, 0.7071067811865476],
-            [-1.2547181115140909, 1.8177184201864842, 0.8320729888694953, 1.0],
+            [
+                1.077244833001874,
+                -1.5395190829686578,
+                0.9352518981944178,
+                1.0,
+            ],
+            [
+                1.7337094283962637,
+                -0.3885814088404935,
+                1.4707584596208803,
+                0.7071067811865476,
+            ],
+            [
+                1.2858539145941201,
+                1.1290816531093006,
+                2.02837710590835,
+                1.0,
+            ],
+            [
+                0.08476261685327637,
+                1.9853439956943004,
+                1.397799953161796,
+                0.7071067811865476,
+            ],
+            [
+                -1.2547181115140909,
+                1.8177184201864842,
+                0.8320729888694953,
+                1.0,
+            ],
         ],
         [
-            [0.7617271264137951, -1.088604383333233, 0.6613229593308635, 0.7071067811865476],
-            [0.7434958877813607, -0.5838437568478878, 1.8865797084223954, 0.5000000000000001],
-            [0.22698856229753112, 0.3612829430262547, 2.6315473569192878, 0.7071067811865476],
-            [-0.422485584476622, 1.0947749947296834, 1.834990253759934, 0.5000000000000001],
-            [-0.8872196851291925, 1.2853210212015613, 0.5883644528717789, 0.7071067811865476],
+            [
+                0.7617271264137951,
+                -1.088604383333233,
+                0.6613229593308635,
+                0.7071067811865476,
+            ],
+            [
+                0.7434958877813607,
+                -0.5838437568478878,
+                1.8865797084223954,
+                0.5000000000000001,
+            ],
+            [
+                0.22698856229753112,
+                0.3612829430262547,
+                2.6315473569192878,
+                0.7071067811865476,
+            ],
+            [
+                -0.422485584476622,
+                1.0947749947296834,
+                1.834990253759934,
+                0.5000000000000001,
+            ],
+            [
+                -0.8872196851291925,
+                1.2853210212015613,
+                0.5883644528717789,
+                0.7071067811865476,
+            ],
         ],
         [
-            [1.077244833001874, -1.5395190829686578, 0.9352518981944178, 1.0],
-            [0.07947966608655625, -1.525702733733882, 1.8585911098588126, 0.7071067811865476],
-            [-1.0535802505454896, -0.4790507466185918, 2.576855299805935, 1.0],
-            [-1.569467145456431, 0.8482226708009123, 1.7856326033997283, 0.7071067811865476],
-            [-1.2547181115140909, 1.8177184201864842, 0.8320729888694953, 1.0],
+            [
+                1.077244833001874,
+                -1.5395190829686578,
+                0.9352518981944178,
+                1.0,
+            ],
+            [
+                0.07947966608655625,
+                -1.525702733733882,
+                1.8585911098588126,
+                0.7071067811865476,
+            ],
+            [
+                -1.0535802505454896,
+                -0.4790507466185918,
+                2.576855299805935,
+                1.0,
+            ],
+            [
+                -1.569467145456431,
+                0.8482226708009123,
+                1.7856326033997283,
+                0.7071067811865476,
+            ],
+            [
+                -1.2547181115140909,
+                1.8177184201864842,
+                0.8320729888694953,
+                1.0,
+            ],
         ],
         [
-            [0.7617271264137951, -1.088604383333233, 0.6613229593308635, 0.7071067811865476],
-            [-0.6310946660688678, -1.5738257413482755, 0.7418650460460011, 0.5000000000000001],
-            [-1.716976041667406, -1.0387630059592243, 1.012676356339253, 0.7071067811865476],
-            [-1.7970761383268505, 0.10479301022929591, 0.6902755913835399, 0.5000000000000001],
-            [-0.8872196851291925, 1.2853210212015613, 0.5883644528717789, 0.7071067811865476],
+            [
+                0.7617271264137951,
+                -1.088604383333233,
+                0.6613229593308635,
+                0.7071067811865476,
+            ],
+            [
+                -0.6310946660688678,
+                -1.5738257413482755,
+                0.7418650460460011,
+                0.5000000000000001,
+            ],
+            [
+                -1.716976041667406,
+                -1.0387630059592243,
+                1.012676356339253,
+                0.7071067811865476,
+            ],
+            [
+                -1.7970761383268505,
+                0.10479301022929591,
+                0.6902755913835399,
+                0.5000000000000001,
+            ],
+            [
+                -0.8872196851291925,
+                1.2853210212015613,
+                0.5883644528717789,
+                0.7071067811865476,
+            ],
         ],
         [
-            [1.077244833001874, -1.5395190829686578, 0.9352518981944178, 1.0],
-            [-0.21025517556867354, -1.7886273578259726, -0.1481125409591538, 0.7071067811865476],
-            [-1.4633271931063367, -0.8508823158914741, -0.26105221884443697, 1.0],
-            [-1.8592019871116612, 0.5852980467088217, -0.22107104741823824, 0.7071067811865476],
-            [-1.2547181115140909, 1.8177184201864842, 0.8320729888694953, 1.0],
+            [
+                1.077244833001874,
+                -1.5395190829686578,
+                0.9352518981944178,
+                1.0,
+            ],
+            [
+                -0.21025517556867354,
+                -1.7886273578259726,
+                -0.1481125409591538,
+                0.7071067811865476,
+            ],
+            [
+                -1.4633271931063367,
+                -0.8508823158914741,
+                -0.26105221884443697,
+                1.0,
+            ],
+            [
+                -1.8592019871116612,
+                0.5852980467088217,
+                -0.22107104741823824,
+                0.7071067811865476,
+            ],
+            [
+                -1.2547181115140909,
+                1.8177184201864842,
+                0.8320729888694953,
+                1.0,
+            ],
         ],
         [
-            [0.7617271264137951, -1.088604383333233, 0.6613229593308635, 0.7071067811865476],
-            [0.3337489452205133, -0.9556753261207703, -0.9513278102279767, 0.5000000000000001],
-            [-0.3524811210129288, -0.16456630515792675, -1.3818599447166455, 0.7071067811865476],
-            [-0.8322325270374694, 0.722943425456801, -1.002917264890438, 0.5000000000000001],
-            [-0.8872196851291925, 1.2853210212015613, 0.5883644528717789, 0.7071067811865476],
+            [
+                0.7617271264137951,
+                -1.088604383333233,
+                0.6613229593308635,
+                0.7071067811865476,
+            ],
+            [
+                0.3337489452205133,
+                -0.9556753261207703,
+                -0.9513278102279767,
+                0.5000000000000001,
+            ],
+            [
+                -0.3524811210129288,
+                -0.16456630515792675,
+                -1.3818599447166455,
+                0.7071067811865476,
+            ],
+            [
+                -0.8322325270374694,
+                0.722943425456801,
+                -1.002917264890438,
+                0.5000000000000001,
+            ],
+            [
+                -0.8872196851291925,
+                1.2853210212015613,
+                0.5883644528717789,
+                0.7071067811865476,
+            ],
         ],
         [
-            [1.077244833001874, -1.5395190829686578, 0.9352518981944178, 1.0],
-            [1.4439745867410338, -0.6515060329325844, -0.5359451911970862, 0.7071067811865476],
-            [0.8761069720332727, 0.7572500838364181, -0.8095304127420219, 1.0],
-            [-0.20497222480195365, 1.7224193716022098, -0.6089036976561706, 0.7071067811865476],
-            [-1.2547181115140909, 1.8177184201864842, 0.8320729888694953, 1.0],
+            [
+                1.077244833001874,
+                -1.5395190829686578,
+                0.9352518981944178,
+                1.0,
+            ],
+            [
+                1.4439745867410338,
+                -0.6515060329325844,
+                -0.5359451911970862,
+                0.7071067811865476,
+            ],
+            [
+                0.8761069720332727,
+                0.7572500838364181,
+                -0.8095304127420219,
+                1.0,
+            ],
+            [
+                -0.20497222480195365,
+                1.7224193716022098,
+                -0.6089036976561706,
+                0.7071067811865476,
+            ],
+            [
+                -1.2547181115140909,
+                1.8177184201864842,
+                0.8320729888694953,
+                1.0,
+            ],
         ],
         [
-            [0.7617271264137951, -1.088604383333233, 0.6613229593308635, 0.7071067811865476],
-            [1.7083394990707421, 0.03430665837961711, 0.19338685214841647, 0.5000000000000001],
-            [1.5914834829520086, 1.2354796438275524, 0.2370110558633886, 0.7071067811865476],
-            [0.5423580268127594, 1.7129254099571884, 0.14179739748595524, 0.5000000000000001],
-            [-0.8872196851291925, 1.2853210212015613, 0.5883644528717789, 0.7071067811865476],
+            [
+                0.7617271264137951,
+                -1.088604383333233,
+                0.6613229593308635,
+                0.7071067811865476,
+            ],
+            [
+                1.7083394990707421,
+                0.03430665837961711,
+                0.19338685214841647,
+                0.5000000000000001,
+            ],
+            [
+                1.5914834829520086,
+                1.2354796438275524,
+                0.2370110558633886,
+                0.7071067811865476,
+            ],
+            [
+                0.5423580268127594,
+                1.7129254099571884,
+                0.14179739748595524,
+                0.5000000000000001,
+            ],
+            [
+                -0.8872196851291925,
+                1.2853210212015613,
+                0.5883644528717789,
+                0.7071067811865476,
+            ],
         ],
         [
-            [1.077244833001874, -1.5395190829686578, 0.9352518981944178, 1.0],
-            [1.7337094283962637, -0.3885814088404935, 1.4707584596208803, 0.7071067811865476],
-            [1.2858539145941201, 1.1290816531093006, 2.02837710590835, 1.0],
-            [0.08476261685327637, 1.9853439956943004, 1.397799953161796, 0.7071067811865476],
-            [-1.2547181115140909, 1.8177184201864842, 0.8320729888694953, 1.0],
+            [
+                1.077244833001874,
+                -1.5395190829686578,
+                0.9352518981944178,
+                1.0,
+            ],
+            [
+                1.7337094283962637,
+                -0.3885814088404935,
+                1.4707584596208803,
+                0.7071067811865476,
+            ],
+            [
+                1.2858539145941201,
+                1.1290816531093006,
+                2.02837710590835,
+                1.0,
+            ],
+            [
+                0.08476261685327637,
+                1.9853439956943004,
+                1.397799953161796,
+                0.7071067811865476,
+            ],
+            [
+                -1.2547181115140909,
+                1.8177184201864842,
+                0.8320729888694953,
+                1.0,
+            ],
         ],
     ];
 
     /// The gen0652 / gen1542 nets of `nlib.srf_nurb`: rational biquadratic spheres whose
     /// first and last u rows are the seam and whose v = 0 and v = 1 columns are poles.
     fn sphere(net: &[[[f64; 4]; 5]; 9]) -> Surface {
-        let net = net.iter().map(|row| row.iter().map(|c| CPoint::new(c[0], c[1], c[2], c[3])).collect()).collect();
-        let u = vec![0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+        let net = net
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|c| CPoint::new(c[0], c[1], c[2], c[3]))
+                    .collect()
+            })
+            .collect();
+        let u = vec![
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
         let v = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
         Surface::new(net, 2, 2, u, v).unwrap()
     }
 
     fn pole_fix() -> UpstreamFixes {
-        UpstreamFixes { closed_smooth_pole_tangent_limit: true, ..UpstreamFixes::default() }
+        UpstreamFixes {
+            closed_smooth_pole_tangent_limit: true,
+            ..UpstreamFixes::default()
+        }
     }
 
     /// #2521 (WR-725): at the poles `S_u` is exactly zero on both sides of the seam,
@@ -2582,10 +3403,18 @@ mod tests {
     fn closed_smooth_pole_of_sphere_is_smooth() {
         for (net, tols) in [(&GEN0652, [0.001, 1.0]), (&GEN1542, [0.001, 0.5])] {
             let s = sphere(net);
-            let d = s.derivs(0.0, 0.0, Side::Left, Side::Left, true, 1, 1).unwrap();
+            let d = s
+                .derivs(0.0, 0.0, Side::Left, Side::Left, true, 1, 1)
+                .unwrap();
             assert_eq!(d[1][0], Vec3::ZERO);
             let upstream = s.is_closed_smooth(1, &tols, Direction::U);
-            assert!(matches!(upstream, Err(SolidError::Nlib { code: NlibCode::Geometry, .. })));
+            assert!(matches!(
+                upstream,
+                Err(SolidError::Nlib {
+                    code: NlibCode::Geometry,
+                    ..
+                })
+            ));
             let fixed = s.is_closed_smooth_with_fixes(&pole_fix(), 1, &tols, Direction::U);
             assert_eq!(fixed.unwrap(), Some(Direction::U));
             let flag = s.is_closed_smooth_flag_with_fixes(&pole_fix(), 1, &tols, Direction::UV);
@@ -2606,8 +3435,12 @@ mod tests {
         )
         .unwrap();
         let tols = [0.001, 0.5];
-        let d1 = s.derivs(0.0, 0.0, Side::Left, Side::Left, true, 1, 1).unwrap();
-        let d2 = s.derivs(1.0, 0.0, Side::Right, Side::Left, true, 1, 1).unwrap();
+        let d1 = s
+            .derivs(0.0, 0.0, Side::Left, Side::Left, true, 1, 1)
+            .unwrap();
+        let d2 = s
+            .derivs(1.0, 0.0, Side::Right, Side::Left, true, 1, 1)
+            .unwrap();
         let (a, b) = (d1[1][0], d2[1][0]);
         assert!(a != Vec3::ZERO && a.length() < 1e-14 && b.length() < 1e-14);
         assert!(vectors_angle(a, b).unwrap() > 90.0);

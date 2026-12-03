@@ -76,21 +76,40 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
         let tree2 = self.base.tree(1)?;
         let node1 = self.base.branch_node(branch, 0)?;
         let node2 = self.base.branch_node(branch, 1)?;
-        let id1 = branch.first().copied().flatten().ok_or(SolidError::null_pointer(OP_LOCAL))?;
-        let id2 = branch.get(1).copied().flatten().ok_or(SolidError::null_pointer(OP_LOCAL))?;
-        let first_objects = if node1.aux_type == AuxDataType::ObjectList { tree1.node_object_list(id1)? } else { Vec::new() };
+        let id1 = branch
+            .first()
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_LOCAL))?;
+        let id2 = branch
+            .get(1)
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_LOCAL))?;
+        let first_objects = if node1.aux_type == AuxDataType::ObjectList {
+            tree1.node_object_list(id1)?
+        } else {
+            Vec::new()
+        };
         for list1 in first_objects {
             let object1 = tree1.list(list1)?;
             if !self.may_contain_answer(&object1.bbox, &node2.bbox)? {
                 continue;
             }
-            let second_objects = if node2.aux_type == AuxDataType::ObjectList { tree2.node_object_list(id2)? } else { Vec::new() };
+            let second_objects = if node2.aux_type == AuxDataType::ObjectList {
+                tree2.node_object_list(id2)?
+            } else {
+                Vec::new()
+            };
             for list2 in second_objects {
                 let object2 = tree2.list(list2)?;
                 if !self.may_contain_answer(&object1.bbox, &object2.bbox)? {
                     continue;
                 }
-                let mut local = self.local_solver.take().ok_or(SolidError::null_pointer(OP_LOCAL))?;
+                let mut local = self
+                    .local_solver
+                    .take()
+                    .ok_or(SolidError::null_pointer(OP_LOCAL))?;
                 let result = local.solve_it(k, self, object1.object, object2.object);
                 self.local_solver = Some(local);
                 result?;
@@ -101,8 +120,15 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
 }
 
 impl<'a, O: SolutionObject> LocalSolver<'a, O> {
-    pub(super) fn solve_vertex_face(&mut self, k: &Kernel, ts: &mut TopologySolver<'_, 'a, O>, object1: Option<O>, object2: Option<O>) -> Result<()> {
-        let vertex = if self.swap_order { object2 } else { object1 }.ok_or(SolidError::null_pointer(OP_VF))?;
+    pub(super) fn solve_vertex_face(
+        &mut self,
+        k: &Kernel,
+        ts: &mut TopologySolver<'_, 'a, O>,
+        object1: Option<O>,
+        object2: Option<O>,
+    ) -> Result<()> {
+        let vertex = if self.swap_order { object2 } else { object1 }
+            .ok_or(SolidError::null_pointer(OP_VF))?;
         self.point_vertex = Some(vertex);
         self.point = ts.objects.vertex_point(vertex)?;
         self.solve_point_face(k, ts, object1, object2)
@@ -136,16 +162,39 @@ const OP_EF: &str = "intersect::topology_solver::p2::LocalSolver::solve_edge_fac
 const OP_FF: &str = "intersect::topology_solver::p2::LocalSolver::solve_face_face";
 
 fn swap_curve_surface_parameters<O>(solution: &mut Solution<O>) -> Result<()> {
-    solution.start.parameters.get_mut(..3).ok_or(SolidError::sm_err(OP_CF))?.rotate_left(1);
+    solution
+        .start
+        .parameters
+        .get_mut(..3)
+        .ok_or(SolidError::sm_err(OP_CF))?
+        .rotate_left(1);
     if solution.solution_type == SolutionType::RangeOfValues {
-        solution.end.parameters.get_mut(..3).ok_or(SolidError::sm_err(OP_CF))?.rotate_left(1);
+        solution
+            .end
+            .parameters
+            .get_mut(..3)
+            .ok_or(SolidError::sm_err(OP_CF))?
+            .rotate_left(1);
     }
     Ok(())
 }
 
-fn name_curve_face<O: Copy + PartialEq>(solution: &mut Solution<O>, objects: [Option<O>; 2], surface: O, face: O) {
-    solution.objects[0] = if objects[0] == Some(surface) { Some(face) } else { objects[0] };
-    solution.objects[1] = if objects[1] == Some(surface) { Some(face) } else { objects[1] };
+fn name_curve_face<O: Copy + PartialEq>(
+    solution: &mut Solution<O>,
+    objects: [Option<O>; 2],
+    surface: O,
+    face: O,
+) {
+    solution.objects[0] = if objects[0] == Some(surface) {
+        Some(face)
+    } else {
+        objects[0]
+    };
+    solution.objects[1] = if objects[1] == Some(surface) {
+        Some(face)
+    } else {
+        objects[1]
+    };
     solution.num_objects = 2;
     solution.num_variables = 3;
 }
@@ -185,11 +234,35 @@ fn classified_curve_intervals<O: Copy>(
         // DISPATCH GAP: SmFace::CurveOnClassify is ported (`query::face::p2`), but this
         // adapter cannot resolve the face handle to its `Brep` and `FaceId`
         // (`TopologyObjects::face_entity`).
-        return Err(SolidError::unported("SmFace::CurveOnClassify", "query.face_p2"));
+        return Err(SolidError::unported(
+            "SmFace::CurveOnClassify",
+            "query.face_p2",
+        ));
     };
-    let classify_objects = IntersectObjects { b, other: b, side: false, curves_3d: core::slice::from_ref(curve), uv1: &[], uv2: &[] };
-    qf2::curve_on_classify(kernel, b, f, &classify_objects, true, &mut classification, false, false, true)?;
-    Ok(classification.intervals().iter().map(|i| (i.interval, i.mid.point_class().code())).collect())
+    let classify_objects = IntersectObjects {
+        b,
+        other: b,
+        side: false,
+        curves_3d: core::slice::from_ref(curve),
+        uv1: &[],
+        uv2: &[],
+    };
+    qf2::curve_on_classify(
+        kernel,
+        b,
+        f,
+        &classify_objects,
+        true,
+        &mut classification,
+        false,
+        false,
+        true,
+    )?;
+    Ok(classification
+        .intervals()
+        .iter()
+        .map(|i| (i.interval, i.mid.point_class().code()))
+        .collect())
 }
 
 /// The start ends of `pSurface->GlobalPointSolve(domain, SM_SO_INTERSECT, point, tol,
@@ -239,23 +312,40 @@ fn untrimmed_range_endpoints<O>(
 }
 
 impl<'a, O: SolutionObject> LocalSolver<'a, O> {
-    pub(super) fn solve_edge_vertex(&mut self, k: &Kernel, ts: &mut TopologySolver<'_, 'a, O>, object1: Option<O>, object2: Option<O>) -> Result<()> {
-        let vertex = if self.swap_order { object1 } else { object2 }.ok_or(SolidError::null_pointer(OP_EV))?;
+    pub(super) fn solve_edge_vertex(
+        &mut self,
+        k: &Kernel,
+        ts: &mut TopologySolver<'_, 'a, O>,
+        object1: Option<O>,
+        object2: Option<O>,
+    ) -> Result<()> {
+        let vertex = if self.swap_order { object1 } else { object2 }
+            .ok_or(SolidError::null_pointer(OP_EV))?;
         // Upstream selects this SAME object as pCurve (SmTopologySolver.cpp:1032):
         // for a real vertex that cast is invalid. Validate the selected object class
         // instead of reinterpreting memory or silently correcting the operand.
-        let curve_object = if self.swap_order { object1 } else { object2 }.ok_or(SolidError::null_pointer(OP_EV))?;
+        let curve_object = if self.swap_order { object1 } else { object2 }
+            .ok_or(SolidError::null_pointer(OP_EV))?;
         if curve_object.kind() != crate::geom::solution_array::ObjectKind::Curve {
-            return Err(SolidError::invalid_input(OP_EV, "upstream selects a vertex as a curve"));
+            return Err(SolidError::invalid_input(
+                OP_EV,
+                "upstream selects a vertex as a curve",
+            ));
         }
         let _ = ts.objects.curve(curve_object)?;
         let edge = ts.objects.curve_edge(curve_object)?;
         if self.in_shape(ts.objects, edge) {
-            let edge = edge.ok_or(SolidError::invalid_input(OP_EV, "upstream selects a vertex as a curve"))?;
+            let edge = edge.ok_or(SolidError::invalid_input(
+                OP_EV,
+                "upstream selects a vertex as a curve",
+            ))?;
             self.curve_edge = Some(edge);
             self.interval = ts.objects.edge_interval(edge)?;
             self.curve = match ts.objects.edge_curve(edge)? {
-                Some(handle) => Some(CurveRef { curve: ts.objects.curve(handle)?, handle }),
+                Some(handle) => Some(CurveRef {
+                    curve: ts.objects.curve(handle)?,
+                    handle,
+                }),
                 None => None,
             };
             self.solve_curve_vertex(k, ts, Some(vertex), Some(vertex))?;
@@ -263,15 +353,25 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         Ok(())
     }
 
-    pub(super) fn solve_edge_face(&mut self, k: &Kernel, ts: &mut TopologySolver<'_, 'a, O>, object1: Option<O>, object2: Option<O>) -> Result<()> {
-        let curve = if self.swap_order { object2 } else { object1 }.ok_or(SolidError::null_pointer(OP_EF))?;
+    pub(super) fn solve_edge_face(
+        &mut self,
+        k: &Kernel,
+        ts: &mut TopologySolver<'_, 'a, O>,
+        object1: Option<O>,
+        object2: Option<O>,
+    ) -> Result<()> {
+        let curve = if self.swap_order { object2 } else { object1 }
+            .ok_or(SolidError::null_pointer(OP_EF))?;
         let edge = ts.objects.curve_edge(curve)?;
         if self.in_shape(ts.objects, edge) {
             let edge = edge.ok_or(SolidError::invalid_input(OP_EF, "curve without an edge"))?;
             self.curve_edge = Some(edge);
             self.interval = ts.objects.edge_interval(edge)?;
             self.curve = match ts.objects.edge_curve(edge)? {
-                Some(handle) => Some(CurveRef { curve: ts.objects.curve(handle)?, handle }),
+                Some(handle) => Some(CurveRef {
+                    curve: ts.objects.curve(handle)?,
+                    handle,
+                }),
                 None => None,
             };
             self.solve_curve_face(k, ts, object1, object2)?;
@@ -279,10 +379,24 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         Ok(())
     }
 
-    pub(super) fn solve_curve_face(&self, k: &Kernel, ts: &mut TopologySolver<'_, '_, O>, object1: Option<O>, object2: Option<O>) -> Result<()> {
-        let surface_handle = if self.swap_order { object1 } else { object2 }.ok_or(SolidError::null_pointer(OP_CF))?;
-        let owner = self.curve_edge.or(self.curve_face).or_else(|| self.curve.map(|c| c.handle));
-        let named = if self.swap_order { [Some(surface_handle), owner] } else { [owner, Some(surface_handle)] };
+    pub(super) fn solve_curve_face(
+        &self,
+        k: &Kernel,
+        ts: &mut TopologySolver<'_, '_, O>,
+        object1: Option<O>,
+        object2: Option<O>,
+    ) -> Result<()> {
+        let surface_handle = if self.swap_order { object1 } else { object2 }
+            .ok_or(SolidError::null_pointer(OP_CF))?;
+        let owner = self
+            .curve_edge
+            .or(self.curve_face)
+            .or_else(|| self.curve.map(|c| c.handle));
+        let named = if self.swap_order {
+            [Some(surface_handle), owner]
+        } else {
+            [owner, Some(surface_handle)]
+        };
         let face = ts.objects.surface_face(surface_handle)?;
         if !self.in_shape(ts.objects, face) {
             return Ok(());
@@ -290,9 +404,16 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         let face = face.ok_or(SolidError::invalid_input(OP_CF, "surface without a face"))?;
         let curve = self.curve.ok_or(SolidError::null_pointer(OP_CF))?;
         if ts.base.projected_operation {
-            let (curves, uv_curves) = p1::face_silhouettes(ts.kernel, ts.objects, face, &ts.base.opt_vectors, ts.base.tolerance_3d)?;
+            let (curves, uv_curves) = p1::face_silhouettes(
+                ts.kernel,
+                ts.objects,
+                face,
+                &ts.base.opt_vectors,
+                ts.base.tolerance_3d,
+            )?;
             for (i, other) in curves.iter().enumerate() {
-                let mut local = LocalSolver::new(LocalSolverKind::CurveCurve, self.swap_order, self.shape);
+                let mut local =
+                    LocalSolver::new(LocalSolverKind::CurveCurve, self.swap_order, self.shape);
                 local.curve = Some(curve);
                 local.curve_edge = self.curve_edge;
                 local.curve_face = self.curve_face;
@@ -300,7 +421,10 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
                 local.surface_curve = self.surface_curve;
                 // The face owner replaces this temporary curve in every result;
                 // its placeholder handle is never used as a curve lookup.
-                local.curve2 = Some(CurveRef { curve: other, handle: face });
+                local.curve2 = Some(CurveRef {
+                    curve: other,
+                    handle: face,
+                });
                 local.curve_edge2 = None;
                 local.interval2 = other.natural_interval();
                 local.curve_face2 = Some(face);
@@ -334,12 +458,21 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
                     tol,
                 )?
             } else {
-                surface.global_curve_intersect(ts.kernel, [curve.handle, surface_handle], &domain, curve.curve, &self.interval, tol)?
+                surface.global_curve_intersect(
+                    ts.kernel,
+                    [curve.handle, surface_handle],
+                    &domain,
+                    curve.curve,
+                    &self.interval,
+                    tol,
+                )?
             }
         } else {
             let mut vectors = ts.base.opt_vectors.clone();
             if ts.base.operation == SolverOperation::Signed3dDirectedMinimize && self.swap_order {
-                let vector = vectors.first_mut().ok_or(SolidError::invalid_input(OP_CF, "missing direction vector"))?;
+                let vector = vectors
+                    .first_mut()
+                    .ok_or(SolidError::invalid_input(OP_CF, "missing direction vector"))?;
                 *vector = -*vector;
                 vectors.truncate(1);
             }
@@ -375,21 +508,39 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         for found in solutions.as_slice() {
             let mut solution = *found;
             if ts.base.operation == SolverOperation::Intersect {
-                if solution.solution_type == SolutionType::RangeOfValues && !are_same(solution.start.param(0)?, solution.end.param(0)?) {
-                    let interval = Extent1d::from_min_max(solution.start.param(0)?, solution.end.param(0)?);
-                    let intervals = classified_curve_intervals(ts.kernel, ts.objects, curve.curve, &interval, face, ts.base.tolerance_3d)?;
+                if solution.solution_type == SolutionType::RangeOfValues
+                    && !are_same(solution.start.param(0)?, solution.end.param(0)?)
+                {
+                    let interval =
+                        Extent1d::from_min_max(solution.start.param(0)?, solution.end.param(0)?);
+                    let intervals = classified_curve_intervals(
+                        ts.kernel,
+                        ts.objects,
+                        curve.curve,
+                        &interval,
+                        face,
+                        ts.base.tolerance_3d,
+                    )?;
                     for (interval, class) in intervals {
                         // Keep only SM_PC_FACE / SM_PC_EDGE intervals.
-                        if class != crate::surface::trim_srf_cache::POINT_CLASS_FACE && class != crate::surface::trim_srf_cache::POINT_CLASS_EDGE {
+                        if class != crate::surface::trim_srf_cache::POINT_CLASS_FACE
+                            && class != crate::surface::trim_srf_cache::POINT_CLASS_EDGE
+                        {
                             continue;
                         }
                         solution.start.parameters[0] = interval.min();
                         solution.end.parameters[0] = interval.max();
                         let start = curve.curve.evaluate_point(k, interval.min())?;
                         let end = curve.curve.evaluate_point(k, interval.max())?;
-                        if let Some((uv_start, uv_end)) =
-                            untrimmed_range_endpoints(ts.kernel, ts.objects.surface(surface_handle)?, surface_handle, &domain, start, end, 2.0 * tol)?
-                        {
+                        if let Some((uv_start, uv_end)) = untrimmed_range_endpoints(
+                            ts.kernel,
+                            ts.objects.surface(surface_handle)?,
+                            surface_handle,
+                            &domain,
+                            start,
+                            end,
+                            2.0 * tol,
+                        )? {
                             solution.start.parameters[1] = uv_start.x;
                             solution.start.parameters[2] = uv_start.y;
                             solution.end.parameters[1] = uv_end.x;
@@ -413,7 +564,9 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
                     p1::curve_zone_tol_3d(ts.kernel, ts.objects, self.curve.map(|c| c.handle))?
                 };
                 let uv = Vec2::new(solution.start.param(1)?, solution.start.param(2)?);
-                if p1::face_point_classify(ts.kernel, ts.objects, face, uv, src_tol, false, false)? == POINT_CLASS_UNKNOWN {
+                if p1::face_point_classify(ts.kernel, ts.objects, face, uv, src_tol, false, false)?
+                    == POINT_CLASS_UNKNOWN
+                {
                     continue;
                 }
             }
@@ -426,7 +579,13 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         Ok(())
     }
 
-    pub(super) fn solve_face_face(&self, k: &Kernel, ts: &mut TopologySolver<'_, '_, O>, object1: Option<O>, object2: Option<O>) -> Result<()> {
+    pub(super) fn solve_face_face(
+        &self,
+        k: &Kernel,
+        ts: &mut TopologySolver<'_, '_, O>,
+        object1: Option<O>,
+        object2: Option<O>,
+    ) -> Result<()> {
         let surface1 = object1.ok_or(SolidError::null_pointer(OP_FF))?;
         let surface2 = object2.ok_or(SolidError::null_pointer(OP_FF))?;
         let face1 = ts.objects.surface_face(surface1)?;
@@ -434,14 +593,30 @@ impl<'a, O: SolutionObject> LocalSolver<'a, O> {
         if !self.in_shape(ts.objects, face1) || !self.in_shape(ts.objects, face2) {
             return Ok(());
         }
-        let face1 = face1.ok_or(SolidError::invalid_input(OP_FF, "first surface without a face"))?;
-        let face2 = face2.ok_or(SolidError::invalid_input(OP_FF, "second surface without a face"))?;
+        let face1 = face1.ok_or(SolidError::invalid_input(
+            OP_FF,
+            "first surface without a face",
+        ))?;
+        let face2 = face2.ok_or(SolidError::invalid_input(
+            OP_FF,
+            "second surface without a face",
+        ))?;
         let best = best_answer_so_far(&ts.base);
         if ts.base.projected_operation {
-            let (curves, uv_curves) = p1::face_silhouettes(ts.kernel, ts.objects, face1, &ts.base.opt_vectors, ts.base.tolerance_3d)?;
+            let (curves, uv_curves) = p1::face_silhouettes(
+                ts.kernel,
+                ts.objects,
+                face1,
+                &ts.base.opt_vectors,
+                ts.base.tolerance_3d,
+            )?;
             for (i, curve) in curves.iter().enumerate() {
-                let mut local = LocalSolver::new(LocalSolverKind::CurveFace, self.swap_order, self.shape);
-                local.curve = Some(CurveRef { curve, handle: face1 });
+                let mut local =
+                    LocalSolver::new(LocalSolverKind::CurveFace, self.swap_order, self.shape);
+                local.curve = Some(CurveRef {
+                    curve,
+                    handle: face1,
+                });
                 local.curve_face = Some(face1);
                 local.curve_edge = None;
                 local.interval = curve.natural_interval();
@@ -531,13 +706,23 @@ struct ShapeTreeViews<O> {
 impl<O: SolutionObject> ShapeTreeViews<O> {
     fn new(objects: &dyn TopologyObjects<O>, shape: &Shape) -> Result<Self> {
         Ok(Self {
-            vertices: shape.vertex_tree().map_objects(|key| objects.shape_geometry_object(ShapeMember::Vertex(key)))?,
-            curves: shape.curve_tree().map_objects(|key| objects.shape_geometry_object(ShapeMember::Edge(key)))?,
-            surfaces: shape.surface_tree().map_objects(|key| objects.shape_geometry_object(ShapeMember::Face(key)))?,
+            vertices: shape
+                .vertex_tree()
+                .map_objects(|key| objects.shape_geometry_object(ShapeMember::Vertex(key)))?,
+            curves: shape
+                .curve_tree()
+                .map_objects(|key| objects.shape_geometry_object(ShapeMember::Edge(key)))?,
+            surfaces: shape
+                .surface_tree()
+                .map_objects(|key| objects.shape_geometry_object(ShapeMember::Face(key)))?,
         })
     }
     fn views(&self) -> TopologyTrees<'_, O> {
-        TopologyTrees { vertices: &self.vertices, curves: &self.curves, surfaces: &self.surfaces }
+        TopologyTrees {
+            vertices: &self.vertices,
+            curves: &self.curves,
+            surfaces: &self.surfaces,
+        }
     }
 }
 
@@ -559,19 +744,32 @@ fn valid_point_operation(op: SolverOperation) -> bool {
 }
 
 fn valid_curve_operation(op: SolverOperation, wireframe: bool) -> bool {
-    (valid_point_operation(op) && op != SolverOperation::Rayfire) || (wireframe && op == SolverOperation::IntersectWireframe)
+    (valid_point_operation(op) && op != SolverOperation::Rayfire)
+        || (wireframe && op == SolverOperation::IntersectWireframe)
 }
 
 fn point_tree<O: Copy + PartialEq>(point: Point3) -> Tree<O> {
     Tree::from_point(point, 0.0, true)
 }
 
-fn curve_tree<O: SolutionObject>(k: &Kernel, curve: CurveRef<'_, O>, interval: &Extent1d) -> Result<Tree<O>> {
+fn curve_tree<O: SolutionObject>(
+    k: &Kernel,
+    curve: CurveRef<'_, O>,
+    interval: &Extent1d,
+) -> Result<Tree<O>> {
     const OP: &str = "intersect::topology_solver::p2::curve_tree";
     let mut tree = point_tree(Point3::new(0.0, 0.0, 0.0));
     let bbox = curve
         .curve
-        .calculate_bounding_box(k, interval, BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() }, true)?
+        .calculate_bounding_box(
+            k,
+            interval,
+            BoundingBoxRequest {
+                normal: true,
+                ..BoundingBoxRequest::default()
+            },
+            true,
+        )?
         .normal
         .ok_or(SolidError::sm_err(OP))?;
     let root = tree.top_node().ok_or(SolidError::sm_err(OP))?;
@@ -599,12 +797,24 @@ fn new_topology_solver<'t, 'a, O: SolutionObject + 't>(
     )
 }
 
-fn early_point_answer<O: SolutionObject>(ts: &TopologySolver<'_, '_, O>, options: TopologySolveOptions<'_>) -> bool {
+fn early_point_answer<O: SolutionObject>(
+    ts: &TopologySolver<'_, '_, O>,
+    options: TopologySolveOptions<'_>,
+) -> bool {
     options.requested == SolutionRequested::Single
-        && ts.base.solutions.as_slice().first().is_some_and(|s| s.start.solution_value <= options.tolerance_3d)
+        && ts
+            .base
+            .solutions
+            .as_slice()
+            .first()
+            .is_some_and(|s| s.start.solution_value <= options.tolerance_3d)
 }
 
-fn rewrite_endpoint_solutions<O: SolutionObject>(solutions: &mut SolutionArray<O>, curve: O, parameter: f64) {
+fn rewrite_endpoint_solutions<O: SolutionObject>(
+    solutions: &mut SolutionArray<O>,
+    curve: O,
+    parameter: f64,
+) {
     for i in 0..solutions.len() {
         if let Some(solution) = solutions.get_mut(i) {
             if solution.num_objects == 1 && solution.num_variables == 2 {
@@ -736,7 +946,12 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
                 let query = point_tree(point);
                 let mut faces = LocalSolver::new(LocalSolverKind::PointFace, false, None);
                 faces.set_point(point);
-                let mut scoped = TopologySolver { base: ts.take_base(), kernel, objects, local_solver: None };
+                let mut scoped = TopologySolver {
+                    base: ts.take_base(),
+                    kernel,
+                    objects,
+                    local_solver: None,
+                };
                 let result = scoped.solve_trees(&query, trees.surfaces, &mut faces);
                 ts.restore_base(scoped.base, trees.surfaces);
                 result?;
@@ -783,7 +998,12 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
             let query = point_tree(point);
             let mut faces = LocalSolver::new(LocalSolverKind::PointFace, false, Some(shape));
             faces.set_point(point);
-            let mut scoped = TopologySolver { base: ts.take_base(), kernel, objects, local_solver: None };
+            let mut scoped = TopologySolver {
+                base: ts.take_base(),
+                kernel,
+                objects,
+                local_solver: None,
+            };
             let result = scoped.solve_trees(&query, trees.surfaces, &mut faces);
             ts.restore_base(scoped.base, trees.surfaces);
             result?;
@@ -797,17 +1017,61 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
     ///
     /// # Errors
     /// Tree traversal or local-solver errors.
-    pub fn solve_two_tree_sets(&mut self, first: TopologyTrees<'t, O>, second: TopologyTrees<'t, O>) -> Result<()> {
+    pub fn solve_two_tree_sets(
+        &mut self,
+        first: TopologyTrees<'t, O>,
+        second: TopologyTrees<'t, O>,
+    ) -> Result<()> {
         if self.base.operation != SolverOperation::Normalize {
             for (kind, swap, tree1, tree2) in [
-                (LocalSolverKind::VertexVertex, false, first.vertices, second.vertices),
-                (LocalSolverKind::VertexEdge, false, first.vertices, second.curves),
-                (LocalSolverKind::VertexEdge, true, first.curves, second.vertices),
-                (LocalSolverKind::EdgeEdge, false, first.curves, second.curves),
-                (LocalSolverKind::VertexFace, false, first.vertices, second.surfaces),
-                (LocalSolverKind::VertexFace, true, first.surfaces, second.vertices),
-                (LocalSolverKind::EdgeFace, false, first.curves, second.surfaces),
-                (LocalSolverKind::EdgeFace, true, first.surfaces, second.curves),
+                (
+                    LocalSolverKind::VertexVertex,
+                    false,
+                    first.vertices,
+                    second.vertices,
+                ),
+                (
+                    LocalSolverKind::VertexEdge,
+                    false,
+                    first.vertices,
+                    second.curves,
+                ),
+                (
+                    LocalSolverKind::VertexEdge,
+                    true,
+                    first.curves,
+                    second.vertices,
+                ),
+                (
+                    LocalSolverKind::EdgeEdge,
+                    false,
+                    first.curves,
+                    second.curves,
+                ),
+                (
+                    LocalSolverKind::VertexFace,
+                    false,
+                    first.vertices,
+                    second.surfaces,
+                ),
+                (
+                    LocalSolverKind::VertexFace,
+                    true,
+                    first.surfaces,
+                    second.vertices,
+                ),
+                (
+                    LocalSolverKind::EdgeFace,
+                    false,
+                    first.curves,
+                    second.surfaces,
+                ),
+                (
+                    LocalSolverKind::EdgeFace,
+                    true,
+                    first.surfaces,
+                    second.curves,
+                ),
             ] {
                 let mut local = LocalSolver::new(kind, swap, None);
                 self.solve_two_trees(tree1, tree2, &mut local)?;
@@ -855,9 +1119,21 @@ mod tests {
         let item = populated.object_list().unwrap()[0];
         populated.list_mut(item).unwrap().object = Some(Obj::Vertex(0));
         for swap in [false, true] {
-            let mut solver = TopologySolver::new(&kernel, &objects, SolverOperation::Intersect, SolutionRequested::All, 1e-6, BIG_DOUBLE, &[]);
+            let mut solver = TopologySolver::new(
+                &kernel,
+                &objects,
+                SolverOperation::Intersect,
+                SolutionRequested::All,
+                1e-6,
+                BIG_DOUBLE,
+                &[],
+            );
             let mut local = LocalSolver::new(LocalSolverKind::Base, false, None);
-            let (first, second) = if swap { (&populated, &empty) } else { (&empty, &populated) };
+            let (first, second) = if swap {
+                (&populated, &empty)
+            } else {
+                (&empty, &populated)
+            };
             solver.solve_trees(first, second, &mut local).unwrap();
             assert!(solver.base.solutions.is_empty());
         }
@@ -868,12 +1144,27 @@ mod tests {
         let kernel = Kernel::default();
         let objects = scene();
         for swap in [false, true] {
-            let mut solver = TopologySolver::new(&kernel, &objects, SolverOperation::Intersect, SolutionRequested::All, 1e-6, BIG_DOUBLE, &[]);
+            let mut solver = TopologySolver::new(
+                &kernel,
+                &objects,
+                SolverOperation::Intersect,
+                SolutionRequested::All,
+                1e-6,
+                BIG_DOUBLE,
+                &[],
+            );
             let mut local = LocalSolver::new(LocalSolverKind::EdgeVertex, swap, None);
             let curve = Obj::Curve(0, Extent1d::from_min_max(0.0, 10.0));
             let vertex = Obj::Vertex(0);
-            let (first, second) = if swap { (vertex, curve) } else { (curve, vertex) };
-            assert!(matches!(local.solve_it(k, &mut solver, Some(first), Some(second)), Err(SolidError::InvalidInput { .. })));
+            let (first, second) = if swap {
+                (vertex, curve)
+            } else {
+                (curve, vertex)
+            };
+            assert!(matches!(
+                local.solve_it(k, &mut solver, Some(first), Some(second)),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert!(solver.base.solutions.is_empty());
         }
     }

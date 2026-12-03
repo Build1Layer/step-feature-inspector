@@ -1,7 +1,7 @@
 //! The loop gaps an extended offset leaves and their closing edges (opt-in, fork
 //! tangency-labs/smlib 5d428ae, 7ff0a94, 34318f4, ccbf77a).
 //!
-//! Upstream: the upstream fork's `source/SMLib/src/SmOffsetExecutive.cpp` (not in the
+//! Upstream: the SolidCraft fork's `source/SMLib/src/SmOffsetExecutive.cpp` (not in the
 //! pinned SMLib).
 //!
 //! | Rust                                               | Upstream (fork)                                    |
@@ -80,7 +80,13 @@ fn point_at(k: &Kernel, b: &mut Brep, u: EdgeuseId, t: f64) -> Result<Point3> {
 
 /// The parameter and value of the first solution of `pCurve->GlobalPointSolve(ivl,
 /// SM_SO_MINIMIZE, point, tol, NULL, NULL, SM_SR_SINGLE, ..)`.
-fn closest_on(k: &Kernel, curve: &BSplineCurve, ivl: &Extent1d, point: Point3, tol: f64) -> Result<Option<(f64, f64)>> {
+fn closest_on(
+    k: &Kernel,
+    curve: &BSplineCurve,
+    ivl: &Extent1d,
+    point: Point3,
+    tol: f64,
+) -> Result<Option<(f64, f64)>> {
     let c = Curve::from(curve.clone());
     let sols = c.global_point_solve(
         k,
@@ -122,24 +128,45 @@ impl OffsetExecutive {
     /// for a kept edge without a 3D curve, or an edge use of one that has no offset, nor
     /// its mate, on a face whose offset is there; those of the tolerance, curve and vertex
     /// edits and the edge ends' evaluations.
-    pub(super) fn restore_kept_edges(&mut self, kernel: &mut Kernel, original: &Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    pub(super) fn restore_kept_edges(
+        &mut self,
+        kernel: &mut Kernel,
+        original: &Brep,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         if self.operation() != OffsetOperation::LocalOperation {
             return Ok(());
         }
-        let mut b = self.take_offset_brep().ok_or_else(|| null("no offset B-rep"))?;
-        let r = crate::topology::brep::p2::set_tolerance(kernel, &mut b, original.tolerance(), true, true)
-            .and_then(|()| self.restore_kept_edges_in(kernel, original, &mut b, notifications));
+        let mut b = self
+            .take_offset_brep()
+            .ok_or_else(|| null("no offset B-rep"))?;
+        let r = crate::topology::brep::p2::set_tolerance(
+            kernel,
+            &mut b,
+            original.tolerance(),
+            true,
+            true,
+        )
+        .and_then(|()| self.restore_kept_edges_in(kernel, original, &mut b, notifications));
         self.set_offset_brep(b);
         r
     }
 
-    fn restore_kept_edges_in(&self, kernel: &mut Kernel, original: &Brep, b: &mut Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    fn restore_kept_edges_in(
+        &self,
+        kernel: &mut Kernel,
+        original: &Brep,
+        b: &mut Brep,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         // the offset vertices moved back to the original points
         let mut moved = BTreeSet::new();
         for &e in &self.kept_edges {
             // a kept edge is restored from its 3D curve; one without (a degenerate edge)
             // would keep its two lifted offsets apart
-            let curve = edge::curve(original, e)?.ok_or_else(|| SolidError::port_invariant(OP, "a kept edge without a 3D curve"))?.clone();
+            let curve = edge::curve(original, e)?
+                .ok_or_else(|| SolidError::port_invariant(OP, "a kept edge without a 3D curve"))?
+                .clone();
             let interval = edge::interval(original, e)?;
             let tolerance = edge::tolerance(original, e)?;
             for u in edge::edgeuses(original, e, None, None)? {
@@ -149,7 +176,9 @@ impl OffsetExecutive {
                     // offset closed to nothing and was deleted with its edges
                     // (`remove_closed_faces`): the edge has no offset on that face
                     let mate = required_mate(original, u)?;
-                    if self.offset_edgeuse(mate).is_none() && !self.offset_face_deleted(original, [u, mate])? {
+                    if self.offset_edgeuse(mate).is_none()
+                        && !self.offset_face_deleted(original, [u, mate])?
+                    {
                         return Err(SolidError::port_invariant(
                             OP,
                             "a kept edge use, nor its mate, has an offset, and its face's \
@@ -158,7 +187,8 @@ impl OffsetExecutive {
                     }
                     continue;
                 };
-                let offset_e = eu::edge(b, offset_u)?.ok_or_else(|| null("edge use without edge"))?;
+                let offset_e =
+                    eu::edge(b, offset_u)?.ok_or_else(|| null("edge use without edge"))?;
                 let offset_mate = required_mate(b, offset_u)?;
                 let orientation = eu::orientation(original, u)?;
                 let opposite = match orientation {
@@ -173,7 +203,14 @@ impl OffsetExecutive {
                 edge::set_tolerance(b, offset_e, tolerance, true, false)?;
                 let uv = eu::uv_trim_curve(original, u)?.0.cloned();
                 if let Some(uv) = uv {
-                    eu::set_uv_trim_curve(b, offset_u, eu::UvTrimCurveArg::New(Box::new(uv)), 0.0, true, None)?;
+                    eu::set_uv_trim_curve(
+                        b,
+                        offset_u,
+                        eu::UvTrimCurveArg::New(Box::new(uv)),
+                        0.0,
+                        true,
+                        None,
+                    )?;
                 }
                 for (ou, au) in [(u, offset_u), (required_mate(original, u)?, offset_mate)] {
                     let v = edgeuse_vertex(original, ou)?;
@@ -191,7 +228,13 @@ impl OffsetExecutive {
                         &|vu| key_of(EntityRef::Vertexuse(vu)),
                     )?;
                     let vertex_tolerance = original.vertex(v)?.tolerance;
-                    crate::topology::vertex::set_tolerance(b, offset_v, vertex_tolerance, true, false)?;
+                    crate::topology::vertex::set_tolerance(
+                        b,
+                        offset_v,
+                        vertex_tolerance,
+                        true,
+                        false,
+                    )?;
                     moved.insert(offset_v);
                 }
             }
@@ -245,14 +288,27 @@ impl OffsetExecutive {
     /// With `Kernel::fixes.local_operation_closes_walls_to_nothing` (fork ccbf77a) an edge
     /// closed to a point is squeezed out instead, and once every gap is closed the faces
     /// that closed to nothing with such edges are deleted (see `remove_closed_faces`).
-    pub(super) fn close_loop_gaps(&mut self, kernel: &mut Kernel, original: &Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
-        let mut b = self.take_offset_brep().ok_or_else(|| null("no offset B-rep"))?;
+    pub(super) fn close_loop_gaps(
+        &mut self,
+        kernel: &mut Kernel,
+        original: &Brep,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
+        let mut b = self
+            .take_offset_brep()
+            .ok_or_else(|| null("no offset B-rep"))?;
         let r = self.close_loop_gaps_in(kernel, original, &mut b, notifications);
         self.set_offset_brep(b);
         r
     }
 
-    fn close_loop_gaps_in(&mut self, kernel: &mut Kernel, original: &Brep, b: &mut Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    fn close_loop_gaps_in(
+        &mut self,
+        kernel: &mut Kernel,
+        original: &Brep,
+        b: &mut Brep,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         let approx_tol = self.approximation_tol_3d();
         // (WR-657, opt-in) the corners whose offset planes no longer meet in one point
         if kernel.fixes.offset_splits_corner_vertices {
@@ -272,23 +328,31 @@ impl OffsetExecutive {
                 if passes > MAX_GAP_PASSES {
                     return Err(sm_err());
                 }
-                let fu = face2::upward_faceuse(b, f)?.ok_or_else(|| null("face without face use"))?;
+                let fu =
+                    face2::upward_faceuse(b, f)?.ok_or_else(|| null("face without face use"))?;
                 let loopuses = b.faceuse(fu)?.loopuses.clone();
                 'loops: for lu in loopuses {
                     let eus = eu::loopuse_edgeuses(b, lu)?;
                     let num = eus.len();
                     for (kk, &this) in eus.iter().enumerate() {
-                        let next = *eus.get((kk + 1) % num).ok_or_else(|| null("loop without edge uses"))?;
+                        let next = *eus
+                            .get((kk + 1) % num)
+                            .ok_or_else(|| null("loop without edge uses"))?;
                         if this == next {
                             continue;
                         }
                         let v = edgeuse_vertex(b, next)?;
-                        let mate = eu::mate(b, this)?.ok_or_else(|| null("edge use without mate"))?;
+                        let mate =
+                            eu::mate(b, this)?.ok_or_else(|| null("edge use without mate"))?;
                         if edgeuse_vertex(b, mate)? != v {
                             continue;
                         }
-                        let tol_this = b.edge(eu::edge(b, this)?.ok_or_else(|| null("edge use without edge"))?)?.tolerance;
-                        let tol_next = b.edge(eu::edge(b, next)?.ok_or_else(|| null("edge use without edge"))?)?.tolerance;
+                        let tol_this = b
+                            .edge(eu::edge(b, this)?.ok_or_else(|| null("edge use without edge"))?)?
+                            .tolerance;
+                        let tol_next = b
+                            .edge(eu::edge(b, next)?.ok_or_else(|| null("edge use without edge"))?)?
+                            .tolerance;
                         let tol = 10.0 * max2(max2(tol_this, tol_next), approx_tol);
                         let end = point_at(kernel, b, this, 1.0)?;
                         let start = point_at(kernel, b, next, 0.0)?;
@@ -297,9 +361,31 @@ impl OffsetExecutive {
                         }
                         let sv = b.vertex(v)?.point;
                         if end.distance(sv) <= tol && start.distance(sv) > tol {
-                            self.close_loop_gap(kernel, original, b, f, next, true, sv, tol, notifications, &mut closed_edges)?;
+                            self.close_loop_gap(
+                                kernel,
+                                original,
+                                b,
+                                f,
+                                next,
+                                true,
+                                sv,
+                                tol,
+                                notifications,
+                                &mut closed_edges,
+                            )?;
                         } else if start.distance(sv) <= tol && end.distance(sv) > tol {
-                            self.close_loop_gap(kernel, original, b, f, this, false, sv, tol, notifications, &mut closed_edges)?;
+                            self.close_loop_gap(
+                                kernel,
+                                original,
+                                b,
+                                f,
+                                this,
+                                false,
+                                sv,
+                                tol,
+                                notifications,
+                                &mut closed_edges,
+                            )?;
                         } else {
                             return Err(sm_err());
                         }
@@ -371,16 +457,23 @@ impl OffsetExecutive {
                 attributes: &mut *notifications.attributes,
                 key_of: notifications.result_key_of,
             };
-            NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| {
-                delete_face_with_body_identity(
-                    kernel,
-                    b,
-                    env,
-                    face,
-                    DeleteFaceOptions { delete_edges_vertices: true, do_region_nesting: true, region_to_keep: None },
-                    body,
-                )
-            })?;
+            NotifyState::from_kernel_stores(&mut stores).with_kernel_env(
+                kernel,
+                |kernel, env| {
+                    delete_face_with_body_identity(
+                        kernel,
+                        b,
+                        env,
+                        face,
+                        DeleteFaceOptions {
+                            delete_edges_vertices: true,
+                            do_region_nesting: true,
+                            region_to_keep: None,
+                        },
+                        body,
+                    )
+                },
+            )?;
         }
         forget_seconds(&mut self.edgeuse_to_edgeuses, &gone_eus, None)?;
         self.forget_faces(&gone)
@@ -403,13 +496,19 @@ impl OffsetExecutive {
         closed_edges: &mut Vec<(FaceId, Option<FaceId>)>,
     ) -> Result<()> {
         let e = eu::edge(b, u)?.ok_or_else(|| null("edge use without edge"))?;
-        let surface = b.face(f)?.surface.as_ref().ok_or_else(|| null("face without surface"))?.clone();
+        let surface = b
+            .face(f)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| null("face without surface"))?
+            .clone();
 
         // The edge curve's end at the gap: its start where the edge use runs with it and
         // starts there.
         let same = eu::orientation(b, u)? == OrientType::Same;
         let at_curve_start = at_start == same;
-        let trimmed = edge::create_trimmed_nurbs_curve(kernel, b, e)?.ok_or_else(|| null("edge without NURBS curve"))?;
+        let trimmed = edge::create_trimmed_nurbs_curve(kernel, b, e)?
+            .ok_or_else(|| null("edge without NURBS curve"))?;
         let mut curve = match trimmed.kind() {
             CurveKind::BSpline(c) => c.clone(),
             _ => return Err(null("trimmed NURBS curve is not a B-spline")),
@@ -421,7 +520,11 @@ impl OffsetExecutive {
         // it.
         if let Some((at, value)) = closest_on(kernel, &curve, &ivl, vertex_point, tol)? {
             if value <= tol {
-                let mut keep = if at_curve_start { Extent1d::from_min_max(at, ivl.max()) } else { Extent1d::from_min_max(ivl.min(), at) };
+                let mut keep = if at_curve_start {
+                    Extent1d::from_min_max(at, ivl.max())
+                } else {
+                    Extent1d::from_min_max(ivl.min(), at)
+                };
                 let long_enough = keep.length() > EFF_ZERO * (1.0 + ivl.max_dimension());
                 if !long_enough {
                     // (fork ccbf77a, opt-in) the vertex moved to the edge's other end, where
@@ -430,7 +533,19 @@ impl OffsetExecutive {
                     // checks once every gap is closed. The edge is squeezed out, its two
                     // vertices one, and noted with the original face across it.
                     if kernel.fixes.local_operation_closes_walls_to_nothing
-                        && self.squeeze_closed_edge(kernel, original, b, f, u, e, at_start, vertex_point, tol, notifications, closed_edges)?
+                        && self.squeeze_closed_edge(
+                            kernel,
+                            original,
+                            b,
+                            f,
+                            u,
+                            e,
+                            at_start,
+                            vertex_point,
+                            tol,
+                            notifications,
+                            closed_edges,
+                        )?
                     {
                         return Ok(());
                     }
@@ -451,13 +566,25 @@ impl OffsetExecutive {
         // the face's own surface ends at its old boundary). Its far end is no farther past
         // the face than its length.
         let key = (notifications.result_key_of)(EntityRef::Face(f)).key.0;
-        let margin = self.offset_extension_margin(f).max(vertex_point.distance(gap_end));
-        let ext = self.get_create_extended_surface(kernel, key, &surface, margin)?.clone();
+        let margin = self
+            .offset_extension_margin(f)
+            .max(vertex_point.distance(gap_end));
+        let ext = self
+            .get_create_extended_surface(kernel, key, &surface, margin)?
+            .clone();
         let ext_domain = ext.natural_uv_domain_with_nurb(kernel)?;
         for ii in 1..4 {
             let w = f64::from(ii) / 4.0;
             let pnt = vertex_point + (gap_end - vertex_point) * w;
-            let sols = global_point_solve_starts(kernel, &ext, &ext_domain, SolverOperation::Minimize, pnt, tol, SolutionRequested::Single)?;
+            let sols = global_point_solve_starts(
+                kernel,
+                &ext,
+                &ext_domain,
+                SolverOperation::Minimize,
+                pnt,
+                tol,
+                SolutionRequested::Single,
+            )?;
             let on = sols.first().is_some_and(|s| s.solution_value <= tol);
             if !on {
                 return Err(sm_err());
@@ -470,7 +597,9 @@ impl OffsetExecutive {
 
         // Where they join: the parameter of the gap end on the joined curve.
         let joined = curve.natural_interval();
-        let joint = closest_on(kernel, &curve, &joined, gap_end, tol)?.ok_or_else(sm_err)?.0;
+        let joint = closest_on(kernel, &curve, &joined, gap_end, tol)?
+            .ok_or_else(sm_err)?
+            .0;
 
         // The edge takes the joined curve and is split at the joint.
         set_edge_curve(kernel, b, e, curve, notifications)?;
@@ -481,7 +610,14 @@ impl OffsetExecutive {
             key_of: notifications.result_key_of,
         };
         let mut state = NotifyState::from_kernel_stores(&mut stores);
-        let output = make_vertex_split_edge_with_state(kernel, b, e, joint, &mut state, notifications.result_curve_ref)?;
+        let output = make_vertex_split_edge_with_state(
+            kernel,
+            b,
+            e,
+            joint,
+            &mut state,
+            notifications.result_curve_ref,
+        )?;
         if !output.split {
             return Err(sm_err());
         }
@@ -508,7 +644,14 @@ impl OffsetExecutive {
         notifications: &mut OffsetNotifications<'_>,
         closed_edges: &mut Vec<(FaceId, Option<FaceId>)>,
     ) -> Result<bool> {
-        let at = if at_start { edgeuse_vertex(b, u)? } else { edgeuse_vertex(b, eu::mate(b, u)?.ok_or_else(|| null("edge use without mate"))?)? };
+        let at = if at_start {
+            edgeuse_vertex(b, u)?
+        } else {
+            edgeuse_vertex(
+                b,
+                eu::mate(b, u)?.ok_or_else(|| null("edge use without mate"))?,
+            )?
+        };
         let Some(far) = edge::other_vertex(b, e, Some(at))? else {
             return Ok(false);
         };
@@ -522,7 +665,8 @@ impl OffsetExecutive {
             orig_eus = self.edgeuse_to_edgeuses.firsts(mate);
         }
         if let [orig_eu] = orig_eus.as_slice() {
-            let orig_edge = eu::edge(original, *orig_eu)?.ok_or_else(|| null("edge use without edge"))?;
+            let orig_edge =
+                eu::edge(original, *orig_eu)?.ok_or_else(|| null("edge use without edge"))?;
             let orig_face = eu::face(original, *orig_eu)?;
             for of in edge::faces(original, orig_edge, None)? {
                 if Some(of) != orig_face {
@@ -535,7 +679,8 @@ impl OffsetExecutive {
             attributes: &mut *notifications.attributes,
             key_of: notifications.result_key_of,
         };
-        NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| squeeze_edge(kernel, b, env, e, at))?;
+        NotifyState::from_kernel_stores(&mut stores)
+            .with_kernel_env(kernel, |kernel, env| squeeze_edge(kernel, b, env, e, at))?;
         closed_edges.push((face, across));
         Ok(true)
     }
@@ -551,14 +696,25 @@ impl OffsetExecutive {
     ///
     /// `SM_ERR` for a refused split; those of the closest point and the split;
     /// [`SolidError::InvalidInput`] for missing topology.
-    pub(super) fn split_edges_at_step_corners(&mut self, kernel: &mut Kernel, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
-        let mut b = self.take_offset_brep().ok_or_else(|| null("no offset B-rep"))?;
+    pub(super) fn split_edges_at_step_corners(
+        &mut self,
+        kernel: &mut Kernel,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
+        let mut b = self
+            .take_offset_brep()
+            .ok_or_else(|| null("no offset B-rep"))?;
         let r = self.split_edges_at_step_corners_in(kernel, &mut b, notifications);
         self.set_offset_brep(b);
         r
     }
 
-    fn split_edges_at_step_corners_in(&mut self, kernel: &mut Kernel, b: &mut Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    fn split_edges_at_step_corners_in(
+        &mut self,
+        kernel: &mut Kernel,
+        b: &mut Brep,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         let approx_tol = self.approximation_tol_3d();
         let walls: Vec<FaceId> = self.edge_to_faces.all_seconds();
         let mut corners: Vec<VertexId> = Vec::new();
@@ -576,7 +732,9 @@ impl OffsetExecutive {
                 let tol = 10.0 * max2(b.edge(e)?.tolerance, approx_tol);
                 let start = edge::start_vertex(b, e)?.ok_or_else(|| null("edge without vertex"))?;
                 let end = edge::end_vertex(b, e)?.ok_or_else(|| null("edge without vertex"))?;
-                if b.vertex(start)?.point.distance(p) <= tol || b.vertex(end)?.point.distance(p) <= tol {
+                if b.vertex(start)?.point.distance(p) <= tol
+                    || b.vertex(end)?.point.distance(p) <= tol
+                {
                     continue;
                 }
                 let Some(cp) = closest_point(kernel, b, e, p)? else {
@@ -592,7 +750,14 @@ impl OffsetExecutive {
                     key_of: notifications.result_key_of,
                 };
                 let mut state = NotifyState::from_kernel_stores(&mut stores);
-                let output = make_vertex_split_edge_with_state(kernel, b, e, cp.parameter, &mut state, notifications.result_curve_ref)?;
+                let output = make_vertex_split_edge_with_state(
+                    kernel,
+                    b,
+                    e,
+                    cp.parameter,
+                    &mut state,
+                    notifications.result_curve_ref,
+                )?;
                 if !output.split {
                     return Err(sm_err());
                 }
@@ -625,7 +790,13 @@ struct CornerSplit {
 /// The split of the original's vertex `v0` (see
 /// [`OffsetExecutive::split_corner_vertices`]), `None` where `v0` is no convex corner
 /// of four plane faces or its four offset planes still meet in one point (to `tol`).
-fn corner_split(original: &Brep, b: &Brep, v0: VertexId, sheet_of: &BTreeMap<FaceId, FaceId>, tol: f64) -> Result<Option<CornerSplit>> {
+fn corner_split(
+    original: &Brep,
+    b: &Brep,
+    v0: VertexId,
+    sheet_of: &BTreeMap<FaceId, FaceId>,
+    tol: f64,
+) -> Result<Option<CornerSplit>> {
     let mut edges = crate::topology::vertex::edges(original, v0, None)?;
     edges.sort_unstable();
     edges.dedup();
@@ -661,7 +832,9 @@ fn corner_split(original: &Brep, b: &Brep, v0: VertexId, sheet_of: &BTreeMap<Fac
         return Ok(None);
     }
     // the offset planes, each normal turned out of the corner (the edges run into it)
-    let inward = dirs.iter().fold(Vec3::new(0.0, 0.0, 0.0), |sum, &d| sum + d);
+    let inward = dirs
+        .iter()
+        .fold(Vec3::new(0.0, 0.0, 0.0), |sum, &d| sum + d);
     let mut planes: Vec<(Point3, Vec3)> = Vec::new();
     for f in &faces {
         let Some(sheet) = sheet_of.get(f) else {
@@ -681,23 +854,36 @@ fn corner_split(original: &Brep, b: &Brep, v0: VertexId, sheet_of: &BTreeMap<Fac
         planes.push((point, if side > 0.0 { normal * -1.0 } else { normal }));
     }
     // a convex corner: every edge runs inside every face's plane
-    if dirs.iter().any(|&d| planes.iter().any(|&(_, n)| n.dot(d) > EFF_ZERO_SQRT)) {
+    if dirs
+        .iter()
+        .any(|&d| planes.iter().any(|&(_, n)| n.dot(d) > EFF_ZERO_SQRT))
+    {
         return Ok(None);
     }
     // `a` and `c` across the corner (no edge between them), both ends inside the fourth
     // face
     let inside = |p: Point3, (at, n): (Point3, Vec3)| n.dot(p - at) < -tol;
-    for (a, c, bb, d) in [(0, 1, 2, 3), (0, 2, 1, 3), (0, 3, 1, 2), (1, 2, 0, 3), (1, 3, 0, 2), (2, 3, 0, 1)] {
+    for (a, c, bb, d) in [
+        (0, 1, 2, 3),
+        (0, 2, 1, 3),
+        (0, 3, 1, 2),
+        (1, 2, 0, 3),
+        (1, 3, 0, 2),
+        (2, 3, 0, 1),
+    ] {
         let (Some(&fa), Some(&fb), Some(&fc)) = (faces.get(a), faces.get(bb), faces.get(c)) else {
             return Ok(None);
         };
-        let (Some(&pa), Some(&pb), Some(&pc), Some(&pd)) = (planes.get(a), planes.get(bb), planes.get(c), planes.get(d)) else {
+        let (Some(&pa), Some(&pb), Some(&pc), Some(&pd)) =
+            (planes.get(a), planes.get(bb), planes.get(c), planes.get(d))
+        else {
             return Ok(None);
         };
         if pairs.iter().any(|p| p.contains(&fa) && p.contains(&fc)) {
             continue;
         }
-        let (Some(t_b), Some(t_d)) = (three_planes([pa, pb, pc]), three_planes([pc, pd, pa])) else {
+        let (Some(t_b), Some(t_d)) = (three_planes([pa, pb, pc]), three_planes([pc, pd, pa]))
+        else {
             continue;
         };
         if inside(t_b, pd) && inside(t_d, pb) {
@@ -709,9 +895,19 @@ fn corner_split(original: &Brep, b: &Brep, v0: VertexId, sheet_of: &BTreeMap<Fac
 
 /// The vertex the original's edges `e1` and `e2` share (one only).
 fn common_vertex(original: &Brep, e1: EdgeId, e2: EdgeId) -> Result<Option<VertexId>> {
-    let ends = |e| -> Result<[Option<VertexId>; 2]> { Ok([edge::start_vertex(original, e)?, edge::end_vertex(original, e)?]) };
+    let ends = |e| -> Result<[Option<VertexId>; 2]> {
+        Ok([
+            edge::start_vertex(original, e)?,
+            edge::end_vertex(original, e)?,
+        ])
+    };
     let (a, c) = (ends(e1)?, ends(e2)?);
-    let shared: Vec<VertexId> = a.iter().flatten().copied().filter(|v| c.contains(&Some(*v))).collect();
+    let shared: Vec<VertexId> = a
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|v| c.contains(&Some(*v)))
+        .collect();
     Ok(match shared[..] {
         [v] => Some(v),
         _ => None,
@@ -720,7 +916,12 @@ fn common_vertex(original: &Brep, e1: EdgeId, e2: EdgeId) -> Result<Option<Verte
 
 /// The ends of the straight edge `e` (its start and end), `None` where it is not
 /// straight or closed.
-fn straight_edge_ends(kernel: &mut Kernel, b: &mut Brep, e: EdgeId, tol: f64) -> Result<Option<(Point3, Point3)>> {
+fn straight_edge_ends(
+    kernel: &mut Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    tol: f64,
+) -> Result<Option<(Point3, Point3)>> {
     if edge::start_vertex(b, e)? == edge::end_vertex(b, e)? {
         return Ok(None);
     }
@@ -734,7 +935,10 @@ fn straight_edge_ends(kernel: &mut Kernel, b: &mut Brep, e: EdgeId, tol: f64) ->
         return Ok(None);
     }
     let ivl = curve.natural_interval();
-    Ok(Some((curve.evaluate_point(ivl.min())?, curve.evaluate_point(ivl.max())?)))
+    Ok(Some((
+        curve.evaluate_point(ivl.min())?,
+        curve.evaluate_point(ivl.max())?,
+    )))
 }
 
 /// One corner's planned edits (see [`OffsetExecutive::split_corner_vertices`]): the
@@ -811,7 +1015,9 @@ impl OffsetExecutive {
                 let eus = eu::loopuse_edgeuses(b, lu)?;
                 let num = eus.len();
                 for (kk, &this) in eus.iter().enumerate() {
-                    let next = *eus.get((kk + 1) % num).ok_or_else(|| null("loop without edge uses"))?;
+                    let next = *eus
+                        .get((kk + 1) % num)
+                        .ok_or_else(|| null("loop without edge uses"))?;
                     if this == next {
                         continue;
                     }
@@ -820,7 +1026,10 @@ impl OffsetExecutive {
                     if edgeuse_vertex(b, mate)? != v {
                         continue;
                     }
-                    let (Some(o_this), Some(o_next)) = (self.original_edge(original, b, this)?, self.original_edge(original, b, next)?) else {
+                    let (Some(o_this), Some(o_next)) = (
+                        self.original_edge(original, b, this)?,
+                        self.original_edge(original, b, next)?,
+                    ) else {
                         continue;
                     };
                     let Some(v0) = common_vertex(original, o_this, o_next)? else {
@@ -829,8 +1038,13 @@ impl OffsetExecutive {
                     let Some(split) = corners.get(&v0) else {
                         continue;
                     };
-                    let end_of =
-                        |e: EdgeId| -> Result<Point3> { Ok(if edge::faces(original, e, None)?.contains(&split.b) { split.t_b } else { split.t_d }) };
+                    let end_of = |e: EdgeId| -> Result<Point3> {
+                        Ok(if edge::faces(original, e, None)?.contains(&split.b) {
+                            split.t_b
+                        } else {
+                            split.t_d
+                        })
+                    };
                     let (t_this, t_next) = (end_of(o_this)?, end_of(o_next)?);
                     let plan = plans.entry(v0).or_default();
                     for (u, target) in [(this, t_this), (next, t_next)] {
@@ -840,10 +1054,15 @@ impl OffsetExecutive {
                             continue;
                         };
                         ends_of.insert(e, ends);
-                        plan.ends.push((e, edge::start_vertex(b, e)? == Some(v), target));
+                        plan.ends
+                            .push((e, edge::start_vertex(b, e)? == Some(v), target));
                     }
                     let here = b.vertex(v)?.point;
-                    let anchor = if here.distance(t_this) <= here.distance(t_next) { t_this } else { t_next };
+                    let anchor = if here.distance(t_this) <= here.distance(t_next) {
+                        t_this
+                    } else {
+                        t_next
+                    };
                     plan.vertices.push((v, anchor));
                 }
             }
@@ -865,7 +1084,11 @@ impl OffsetExecutive {
             }
             let vanishing: BTreeSet<EdgeId> = lines
                 .iter()
-                .filter(|(e, (s, t))| ends_of.get(e).is_some_and(|&(s0, t0)| s.distance(*t) <= tol || (*t - *s).dot(t0 - s0) <= 0.0))
+                .filter(|(e, (s, t))| {
+                    ends_of.get(e).is_some_and(|&(s0, t0)| {
+                        s.distance(*t) <= tol || (*t - *s).dot(t0 - s0) <= 0.0
+                    })
+                })
                 .map(|(&e, _)| e)
                 .collect();
             let before = plans.len();
@@ -939,11 +1162,24 @@ impl OffsetExecutive {
 }
 
 /// `pEdge->SetCurve(pCurve, TRUE); pCurve->SetOwner(pEdge)` on the offset B-rep.
-fn set_edge_curve(kernel: &mut Kernel, b: &mut Brep, e: EdgeId, curve: impl Into<Curve>, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
-    let mut stores =
-        NotificationStores { records: &mut *notifications.records, attributes: &mut *notifications.attributes, key_of: notifications.result_key_of };
+fn set_edge_curve(
+    kernel: &mut Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    curve: impl Into<Curve>,
+    notifications: &mut OffsetNotifications<'_>,
+) -> Result<()> {
+    let mut stores = NotificationStores {
+        records: &mut *notifications.records,
+        attributes: &mut *notifications.attributes,
+        key_of: notifications.result_key_of,
+    };
     let mut state = NotifyState::from_kernel_stores(&mut stores);
-    let options = SetCurveOptions { delete_old_curve: true, dbg_warn_leaks: true, call_notify: true };
+    let options = SetCurveOptions {
+        delete_old_curve: true,
+        dbg_warn_leaks: true,
+        call_notify: true,
+    };
     state.with_env(kernel, |env| {
         edge::set_curve(b, e, Some(curve.into()), options, env, [None, None])?;
         let owner = (env.key_of)(EntityRef::Edge(e));

@@ -96,11 +96,21 @@ pub struct UvContainment {
 
 impl UvContainment {
     const fn of(containment: PointContainment) -> Self {
-        Self { containment, on_edge: None, edge_param: 0.0, orientation: OrientType::Unknown }
+        Self {
+            containment,
+            on_edge: None,
+            edge_param: 0.0,
+            orientation: OrientType::Unknown,
+        }
     }
 
     const fn on(edge: EdgeId, edge_param: f64) -> Self {
-        Self { containment: PointContainment::OnBoundary, on_edge: Some(edge), edge_param, orientation: OrientType::Unknown }
+        Self {
+            containment: PointContainment::OnBoundary,
+            on_edge: Some(edge),
+            edge_param,
+            orientation: OrientType::Unknown,
+        }
     }
 }
 
@@ -127,8 +137,22 @@ fn surface_singularities(k: &Kernel, surface: &Surface) -> Result<u32> {
 /// `DropPoint` of the test point onto an edge curve (`SM_SO_INTERSECT`, no snapping
 /// vector, no guess): the parameter when it lies within `tol`. A failing drop is no
 /// drop (its status is ignored upstream).
-fn drop_on_edge(k: &Kernel, curve: &Curve, interval: &Extent1d, point: Point3, tol: f64) -> Result<Option<f64>> {
-    match curve.drop_point(k, interval, point, None, tol, None, SolverOperation::Intersect) {
+fn drop_on_edge(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    point: Point3,
+    tol: f64,
+) -> Result<Option<f64>> {
+    match curve.drop_point(
+        k,
+        interval,
+        point,
+        None,
+        tol,
+        None,
+        SolverOperation::Intersect,
+    ) {
         Ok(d) => Ok(d.success.then_some(d.parameter)),
         Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => Err(e),
         Err(_) => Ok(None),
@@ -158,8 +182,12 @@ fn local_minimize(
     tol_uv: f64,
     guess: f64,
 ) -> Result<std::result::Result<Option<Solution<()>>, ()>> {
-    let opts = PointSolveOptions { distance_tolerance: Some(tol_uv), ..PointSolveOptions::default() };
-    match trim.local_point_solve::<()>(k, interval, SolverOperation::Minimize, point, &opts, guess) {
+    let opts = PointSolveOptions {
+        distance_tolerance: Some(tol_uv),
+        ..PointSolveOptions::default()
+    };
+    match trim.local_point_solve::<()>(k, interval, SolverOperation::Minimize, point, &opts, guess)
+    {
         Ok((true, sol)) => Ok(Ok(Some(sol))),
         Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => Err(e),
         Err(_) if k.fixes.query_statuses_pass_on => Ok(Err(())),
@@ -171,7 +199,13 @@ fn local_minimize(
 /// with the tangent's length (`1` when below `SM_EFF_ZERO`), evaluated into `pt_der`
 /// (upstream `sPtDer`). A failed evaluation leaves `pt_der` as it was, as upstream
 /// ignores the status of `Evaluate`; with `query_statuses_pass_on` it is the error.
-fn eval_with_tangent(k: &Kernel, trim: &Curve, t: f64, orient: OrientType, pt_der: &mut [Vec3; 2]) -> Result<(Point3, Vec3, f64)> {
+fn eval_with_tangent(
+    k: &Kernel,
+    trim: &Curve,
+    t: f64,
+    orient: OrientType,
+    pt_der: &mut [Vec3; 2],
+) -> Result<(Point3, Vec3, f64)> {
     match trim.evaluate(k, t, 1, false, true) {
         Ok(der) => {
             for (slot, v) in pt_der.iter_mut().zip(der) {
@@ -224,7 +258,14 @@ fn unit_from(origin: Point3, p: Point3) -> (Vec3, f64) {
 /// edge, an edge without curve); [`SolidError::Unported`] from the callees (module
 /// docs); the errors of the surface and trim curve evaluations (see the module
 /// Deviations).
-pub fn contains_uv_point(k: &Kernel, b: &mut Brep, l: LoopId, surface: Option<&Surface>, uv: Point2, tol_3d: f64) -> Result<UvContainment> {
+pub fn contains_uv_point(
+    k: &Kernel,
+    b: &mut Brep,
+    l: LoopId,
+    surface: Option<&Surface>,
+    uv: Point2,
+    tol_3d: f64,
+) -> Result<UvContainment> {
     contains_uv_point_with_topology(k, &mut QueryTopology::Mutable(b), l, surface, uv, tol_3d)
 }
 
@@ -238,7 +279,10 @@ pub(crate) fn contains_uv_point_with_topology(
     _tol_3d: f64,
 ) -> Result<UvContainment> {
     // Work from Loopuses, because they will give us an ordered list of Edgeuses.
-    let lu = b.loop_(l)?.loopuse.ok_or_else(|| null("ContainsUVPoint: loop without loop use"))?;
+    let lu = b
+        .loop_(l)?
+        .loopuse
+        .ok_or_else(|| null("ContainsUVPoint: loop without loop use"))?;
     let eus = eu1::loopuse_edgeuses(b, lu)?;
     let Some(&last_eu) = eus.last() else {
         // could be a vertex loopuse
@@ -246,8 +290,14 @@ pub(crate) fn contains_uv_point_with_topology(
     };
 
     // check state - must have a Face and surface
-    let fu = b.loopuse(lu)?.faceuse.ok_or_else(|| null("ContainsUVPoint: loop use without face use"))?;
-    let f = b.faceuse(fu)?.face.ok_or_else(|| null("ContainsUVPoint: face use without face"))?;
+    let fu = b
+        .loopuse(lu)?
+        .faceuse
+        .ok_or_else(|| null("ContainsUVPoint: loop use without face use"))?;
+    let f = b
+        .faceuse(fu)?
+        .face
+        .ok_or_else(|| null("ContainsUVPoint: face use without face"))?;
     let face_rec = b.face(f)?;
     let own_surface;
     let surface: &Surface = match surface {
@@ -292,7 +342,11 @@ pub(crate) fn contains_uv_point_with_topology(
     let loop_boundaries = corners.boundaries;
 
     // When point and loop touch the surface UVBoundaries - does surface have poles
-    let poles = if uv_boundaries & loop_boundaries != 0 { surface_singularities(k, surface)? } else { 0 };
+    let poles = if uv_boundaries & loop_boundaries != 0 {
+        surface_singularities(k, surface)?
+    } else {
+        0
+    };
 
     // remember when checking for points on poles is required
     let common_poles = poles & loop_boundaries & uv_boundaries;
@@ -301,7 +355,12 @@ pub(crate) fn contains_uv_point_with_topology(
     if common_poles != 0 {
         let mut out = UvContainment::of(PointContainment::OnBoundary);
         // set output with first hit on a singluar boundary
-        for ((edge, bnd), param) in corners.on_edges.iter().zip(&corners.on_boundaries).zip(&corners.on_params) {
+        for ((edge, bnd), param) in corners
+            .on_edges
+            .iter()
+            .zip(&corners.on_boundaries)
+            .zip(&corners.on_params)
+        {
             if bnd & common_poles != 0 {
                 out.on_edge = *edge;
                 out.edge_param = *param;
@@ -342,7 +401,9 @@ pub(crate) fn contains_uv_point_with_topology(
         return Ok(UvContainment::of(PointContainment::Unknown));
     }
     let mut last_end_uv = {
-        let last_trim = eu1::uv_trim_curve(b, last_eu)?.0.ok_or_else(|| null("ContainsUVPoint: edge use without UV trim curve"))?;
+        let last_trim = eu1::uv_trim_curve(b, last_eu)?
+            .0
+            .ok_or_else(|| null("ContainsUVPoint: edge use without UV trim curve"))?;
         // (status ignored upstream: a failed evaluation leaves sLastEndUV undefined)
         match last_trim.evaluate_point(k, last_end_param) {
             Ok(p) => p,
@@ -365,7 +426,11 @@ pub(crate) fn contains_uv_point_with_topology(
             // the drop builds the edge curve's cache at the edge's tolerance
             // (SmTol::GetApproxTol3d(&m_crCurve) reads pEdge->GetTolerance() through the
             // owner)
-            let mut curve = edge.curve.as_ref().ok_or_else(|| null("ContainsUVPoint: edge without curve"))?.clone_for_evaluation()?;
+            let mut curve = edge
+                .curve
+                .as_ref()
+                .ok_or_else(|| null("ContainsUVPoint: edge without curve"))?
+                .clone_for_evaluation()?;
             curve.set_owner_zone_tol_3d(Some(edge.tolerance));
             drop_on_edge(k, &curve, &edge.interval, point_3d, edge.tolerance)?
         };
@@ -378,13 +443,19 @@ pub(crate) fn contains_uv_point_with_topology(
             // we can't work
             return Ok(UvContainment::of(PointContainment::Unknown));
         }
-        let trim = eu1::uv_trim_curve(b, this_eu)?.0.ok_or_else(|| null("ContainsUVPoint: edge use without UV trim curve"))?;
+        let trim = eu1::uv_trim_curve(b, this_eu)?
+            .0
+            .ok_or_else(|| null("ContainsUVPoint: edge use without UV trim curve"))?;
 
         // Grab some info about this EU and its uv curve (the edge as the creation left
         // it).
         let orient = eu1::orientation(b, this_eu)?;
         let domain = b.edge(this_edge)?.interval;
-        let (mut prev_param, end_param) = if orient == OrientType::Opposite { (domain.max(), domain.min()) } else { (domain.min(), domain.max()) };
+        let (mut prev_param, end_param) = if orient == OrientType::Opposite {
+            (domain.max(), domain.min())
+        } else {
+            (domain.min(), domain.max())
+        };
 
         // These have to do with step size:
         // (dDefaultParamStep: every step below overwrites it, so it is never used)
@@ -395,7 +466,10 @@ pub(crate) fn contains_uv_point_with_topology(
 
         // Eval info for start point of this EU.
         let mut pt_der = [Vec3::UNDEF; 2];
-        let Some((mut prev_uv, mut prev_uv_tan, mut prev_uv_tan_len)) = or_unknown(k, eval_with_tangent(k, trim, prev_param, orient, &mut pt_der))?
+        let Some((mut prev_uv, mut prev_uv_tan, mut prev_uv_tan_len)) = or_unknown(
+            k,
+            eval_with_tangent(k, trim, prev_param, orient, &mut pt_der),
+        )?
         else {
             return Ok(UvContainment::of(PointContainment::Unknown));
         };
@@ -428,7 +502,8 @@ pub(crate) fn contains_uv_point_with_topology(
         // Check for and accumulate any change in quadrant.
         if delta != 0 {
             // First check 'on'.
-            let (seg_dist, seg_param) = line_point_distance(last_end_uv, prev_uv - last_end_uv, uv_pt);
+            let (seg_dist, seg_param) =
+                line_point_distance(last_end_uv, prev_uv - last_end_uv, uv_pt);
             if seg_dist <= tol_uv && seg_param > -EFF_ZERO && seg_param < 1.0 + EFF_ZERO {
                 // On. Return closer end point.
                 return Ok(if seg_param <= 0.5 {
@@ -514,7 +589,11 @@ pub(crate) fn contains_uv_point_with_topology(
                     return Ok(UvContainment::of(PointContainment::Unknown));
                 }
 
-                let Some((uv_at, this_uv_tan, this_uv_tan_len)) = or_unknown(k, eval_with_tangent(k, trim, this_param, orient, &mut pt_der))? else {
+                let Some((uv_at, this_uv_tan, this_uv_tan_len)) = or_unknown(
+                    k,
+                    eval_with_tangent(k, trim, this_param, orient, &mut pt_der),
+                )?
+                else {
                     return Ok(UvContainment::of(PointContainment::Unknown));
                 };
                 this_uv = uv_at;
@@ -549,7 +628,10 @@ pub(crate) fn contains_uv_point_with_topology(
                 }
 
                 // If the previous point was approaching and this point is receding:
-                if !check_on_curve && !did_local_solve_last_time && (prev_cos < -0.001 && this_cos > 0.001) {
+                if !check_on_curve
+                    && !did_local_solve_last_time
+                    && (prev_cos < -0.001 && this_cos > 0.001)
+                {
                     let (seg_dist, sp) = line_point_distance(prev_uv, this_uv - prev_uv, uv_pt);
                     seg_param = sp;
 
@@ -565,15 +647,19 @@ pub(crate) fn contains_uv_point_with_topology(
                         // as far as the test point.
 
                         // We know that dPrevCos < 0...
-                        let chk_pt = prev_uv + prev_uv_tan * prev_uv_tan_len * (this_param - prev_param).abs();
-                        let (chk_pt_dist, _) = line_point_distance(prev_uv, this_uv - prev_uv, chk_pt);
+                        let chk_pt = prev_uv
+                            + prev_uv_tan * prev_uv_tan_len * (this_param - prev_param).abs();
+                        let (chk_pt_dist, _) =
+                            line_point_distance(prev_uv, this_uv - prev_uv, chk_pt);
                         check_on_curve = chk_pt_dist >= seg_dist;
 
                         // ... and that dThisCos > 0.
                         if !check_on_curve {
                             // Try other end of segment.
-                            let chk_pt = this_uv - this_uv_tan * this_uv_tan_len * (this_param - prev_param).abs();
-                            let (chk_pt_dist, _) = line_point_distance(prev_uv, this_uv - prev_uv, chk_pt);
+                            let chk_pt = this_uv
+                                - this_uv_tan * this_uv_tan_len * (this_param - prev_param).abs();
+                            let (chk_pt_dist, _) =
+                                line_point_distance(prev_uv, this_uv - prev_uv, chk_pt);
                             check_on_curve = chk_pt_dist >= seg_dist;
                         }
                     } // end more-detailed check for possible on-curve.
@@ -719,12 +805,20 @@ impl WindingHull {
         for &eu in &eus {
             let edge = b.edge(edge_of(b, eu).ok()?).ok()?;
             let curve = edge.curve.as_ref()?;
-            if !matches!(curve.kind(), CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_)) {
+            if !matches!(
+                curve.kind(),
+                CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_)
+            ) {
                 return None;
             }
             curve.clone_for_evaluation().ok()?;
             eu1::orientation(b, eu).ok()?;
-            let failed = b.edgeuse(eu).ok()?.drop_curve_fail.as_deref().is_some_and(|f| f.fail_status != crate::error::SM_SUCCESS);
+            let failed = b
+                .edgeuse(eu)
+                .ok()?
+                .drop_curve_fail
+                .as_deref()
+                .is_some_and(|f| f.fail_status != crate::error::SM_SUCCESS);
             if failed {
                 return None;
             }
@@ -751,7 +845,10 @@ impl WindingHull {
             let well_made = p >= 1
                 && cpts.len() > p
                 && nurb.knots().len() == cpts.len() + p + 1
-                && nurb.knots().windows(2).all(|w| matches!(w, [a, b] if a <= b));
+                && nurb
+                    .knots()
+                    .windows(2)
+                    .all(|w| matches!(w, [a, b] if a <= b));
             let domain = trim.natural_interval();
             let within = edge.interval.min() >= domain.min() && edge.interval.max() <= domain.max();
             if !(well_made && within) {
@@ -782,7 +879,8 @@ impl WindingHull {
         if on_domain_side || !(uv.x.is_finite() && uv.y.is_finite()) {
             return false;
         }
-        let pad = |lo: f64, hi: f64, x: f64| 1e-6 * (1.0 + (hi - lo) + lo.abs().max(hi.abs()) + x.abs());
+        let pad =
+            |lo: f64, hi: f64, x: f64| 1e-6 * (1.0 + (hi - lo) + lo.abs().max(hi.abs()) + x.abs());
         let out = |lo: f64, hi: f64, x: f64| {
             let m = pad(lo, hi, x);
             x < lo - m || x > hi + m
@@ -814,7 +912,11 @@ fn inside(accum: i32) -> UvContainment {
         containment: PointContainment::Inside,
         on_edge: None,
         edge_param: 0.0,
-        orientation: if accum > 0 { OrientType::Same } else { OrientType::Opposite },
+        orientation: if accum > 0 {
+            OrientType::Same
+        } else {
+            OrientType::Opposite
+        },
     }
 }
 
@@ -830,13 +932,16 @@ mod tests {
     use crate::nurbs::math::{CPoint, NOW};
     use crate::surface::plane::Plane;
     use crate::topology::{
-        Edge, Edgeuse, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId, LoopuseStart, Region, RegionId, Shell, ShellId,
-        Vertex, VertexId,
+        Edge, Edgeuse, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId,
+        LoopuseStart, Region, RegionId, Shell, ShellId, Vertex, VertexId,
     };
 
     /// A degree-3 trim with only 2 control points: its basis fails to evaluate.
     fn bad_trim() -> Curve {
-        let pw = vec![CPoint::new(1.0, 2.0, 0.0, NOW), CPoint::new(3.0, 4.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(1.0, 2.0, 0.0, NOW),
+            CPoint::new(3.0, 4.0, 0.0, NOW),
+        ];
         let cur = NurbCurve::new(pw, 3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(cur, 2, false))
     }
@@ -848,13 +953,15 @@ mod tests {
         assert!(trim.evaluate(&k, 0.0, 1, false, true).is_err());
         // first evaluation of an edge use: the SM_UNDEF_DOUBLE defaults
         let mut pt_der = [Vec3::UNDEF; 2];
-        let (pt, tan, len) = eval_with_tangent(&k, &trim, 0.0, OrientType::Same, &mut pt_der).unwrap();
+        let (pt, tan, len) =
+            eval_with_tangent(&k, &trim, 0.0, OrientType::Same, &mut pt_der).unwrap();
         assert_eq!(pt, Vec3::UNDEF);
         assert_eq!(tan, Vec3::UNDEF);
         assert_eq!(len, 1.0);
         // a later evaluation: the previous point and derivative
         let mut pt_der = [Vec3::new(1.0, 2.0, 0.0), Vec3::new(0.0, 2.0, 0.0)];
-        let (pt, tan, len) = eval_with_tangent(&k, &trim, 0.5, OrientType::Opposite, &mut pt_der).unwrap();
+        let (pt, tan, len) =
+            eval_with_tangent(&k, &trim, 0.5, OrientType::Opposite, &mut pt_der).unwrap();
         assert_eq!(pt, Vec3::new(1.0, 2.0, 0.0));
         assert_eq!(tan, Vec3::new(0.0, -1.0, 0.0));
         assert_eq!(len, 2.0);
@@ -865,11 +972,20 @@ mod tests {
     }
 
     fn plane() -> Surface {
-        Surface::from(Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-20.0, -20.0, 20.0, 20.0)))
+        Surface::from(Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-20.0, -20.0, 20.0, 20.0),
+        ))
     }
 
     fn trim(a: [f64; 2], b: [f64; 2]) -> Curve {
-        let pw = vec![CPoint::new(a[0], a[1], 0.0, NOW), CPoint::new(b[0], b[1], 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(a[0], a[1], 0.0, NOW),
+            CPoint::new(b[0], b[1], 0.0, NOW),
+        ];
         let cur = NurbCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(cur, 2, false))
     }
@@ -883,8 +999,17 @@ mod tests {
             v.reverse();
         }
         let mut b = Brep::new();
-        b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        b.add_shell_record(Shell { faces: vec![FaceId::from_index(0)], region: Some(RegionId::from_index(0)), ..Shell::default() }).unwrap();
+        b.add_region_record(Region {
+            in_brep: true,
+            ..Region::default()
+        })
+        .unwrap();
+        b.add_shell_record(Shell {
+            faces: vec![FaceId::from_index(0)],
+            region: Some(RegionId::from_index(0)),
+            ..Shell::default()
+        })
+        .unwrap();
         b.add_face_record(Face {
             loops: vec![LoopId::from_index(0)],
             surface: Some(surface),
@@ -893,7 +1018,12 @@ mod tests {
             ..Face::new(ShellId::from_index(0))
         })
         .unwrap();
-        b.add_loop_record(Loop { face: FaceId::from_index(0), edges: Vec::new(), loopuse: Some(LoopuseId::from_index(0)) }).unwrap();
+        b.add_loop_record(Loop {
+            face: FaceId::from_index(0),
+            edges: Vec::new(),
+            loopuse: Some(LoopuseId::from_index(0)),
+        })
+        .unwrap();
         b.add_faceuse_record(Faceuse {
             shell: Some(ShellId::from_index(0)),
             face: Some(FaceId::from_index(0)),
@@ -913,13 +1043,22 @@ mod tests {
         .unwrap();
         for i in 0..4_u32 {
             let (p, q) = (v[i as usize], v[(i as usize + 1) % 4]);
-            b.add_vertex_record(Vertex { point: Vec3::new(p[0], p[1], 0.0), tolerance: 1e-6, ..Vertex::default() }).unwrap();
+            b.add_vertex_record(Vertex {
+                point: Vec3::new(p[0], p[1], 0.0),
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
             b.add_edge_record(Edge {
                 vertices: [VertexId::from_index(i), VertexId::from_index((i + 1) % 4)],
                 edgeuses: vec![EdgeuseId::from_index(i)],
                 interval: Extent1d::from_min_max(0.0, 1.0),
                 tolerance: 1e-6,
-                curve: Some(Curve::from(Line::from_points(Vec3::new(p[0], p[1], 0.0), Vec3::new(q[0], q[1], 0.0), 3))),
+                curve: Some(Curve::from(Line::from_points(
+                    Vec3::new(p[0], p[1], 0.0),
+                    Vec3::new(q[0], q[1], 0.0),
+                    3,
+                ))),
             })
             .unwrap();
             b.add_edgeuse_record(Edgeuse {
@@ -937,7 +1076,14 @@ mod tests {
     }
 
     fn contains(b: &mut Brep, uv: [f64; 2]) -> Result<UvContainment> {
-        contains_uv_point(&Kernel::default(), b, LoopId::from_index(0), None, Point2::new(uv[0], uv[1]), 0.0)
+        contains_uv_point(
+            &Kernel::default(),
+            b,
+            LoopId::from_index(0),
+            None,
+            Point2::new(uv[0], uv[1]),
+            0.0,
+        )
     }
 
     #[test]
@@ -947,11 +1093,21 @@ mod tests {
         // port ignores the failed evaluation as upstream does (its outputs keep their
         // values) and classifies on.
         let mut b = square(plane(), true, &[]);
-        b.edgeuse_mut(EdgeuseId::from_index(3)).unwrap().uv_trim_curve = Some(Curve::from(BSplineCurve::new(2)));
+        b.edgeuse_mut(EdgeuseId::from_index(3))
+            .unwrap()
+            .uv_trim_curve = Some(Curve::from(BSplineCurve::new(2)));
         assert!(contains(&mut b.clone_standing_for_self().unwrap(), [0.0, 0.0]).is_ok());
         let mut k = Kernel::default();
         k.fixes.query_statuses_pass_on = true;
-        let r = contains_uv_point(&k, &mut b, LoopId::from_index(0), None, Point2::new(0.0, 0.0), 0.0).unwrap();
+        let r = contains_uv_point(
+            &k,
+            &mut b,
+            LoopId::from_index(0),
+            None,
+            Point2::new(0.0, 0.0),
+            0.0,
+        )
+        .unwrap();
         assert_eq!(r, UvContainment::of(PointContainment::Unknown));
     }
 
@@ -1011,8 +1167,13 @@ mod tests {
         let v = [[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]];
         for i in 0..4_usize {
             let (p, q) = (v[i], v[(i + 1) % 4]);
-            b.edgeuse_mut(EdgeuseId::from_index(i as u32)).unwrap().uv_trim_curve =
-                Some(Curve::from(Line::from_points(Vec3::new(p[0], p[1], 0.0), Vec3::new(q[0], q[1], 0.0), 2)));
+            b.edgeuse_mut(EdgeuseId::from_index(i as u32))
+                .unwrap()
+                .uv_trim_curve = Some(Curve::from(Line::from_points(
+                Vec3::new(p[0], p[1], 0.0),
+                Vec3::new(q[0], q[1], 0.0),
+                2,
+            )));
         }
         let k = Kernel::default();
         let Some(hull) = WindingHull::of(&k, &b, LoopId::from_index(0)) else {
@@ -1036,10 +1197,15 @@ mod tests {
     fn no_winding_hull_where_the_walk_could_do_more() {
         let l = LoopId::from_index(0);
         // a missing trim (the walk would make it)
-        assert_eq!(WindingHull::of(&Kernel::default(), &square(plane(), true, &[3]), l), None);
+        assert_eq!(
+            WindingHull::of(&Kernel::default(), &square(plane(), true, &[3]), l),
+            None
+        );
         // a trim whose basis does not evaluate
         let mut b = square(plane(), true, &[]);
-        b.edgeuse_mut(EdgeuseId::from_index(3)).unwrap().uv_trim_curve = Some(bad_trim());
+        b.edgeuse_mut(EdgeuseId::from_index(3))
+            .unwrap()
+            .uv_trim_curve = Some(bad_trim());
         assert_eq!(WindingHull::of(&Kernel::default(), &b, l), None);
         // a face without surface, and a vertex loop
         let mut b = square(plane(), true, &[]);
@@ -1073,14 +1239,26 @@ mod tests {
         // missing curve itself is not a stub
         let mut b = square(plane(), true, &[3]);
         let r = contains(&mut b, [0.0, 0.0]);
-        assert!(!matches!(r, Err(SolidError::Unported { unit: "topology.edgeuse_p3", .. })));
+        assert!(!matches!(
+            r,
+            Err(SolidError::Unported {
+                unit: "topology.edgeuse_p3",
+                ..
+            })
+        ));
     }
 
     #[test]
     fn corner_boundaries_and_poles() {
         // a point on a domain side with the loop on that side reaches GetSingularities
         let dom = Extent2d::from_bounds(-5.0, -5.0, 5.0, 5.0);
-        let s2 = Surface::from(Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &dom));
+        let s2 = Surface::from(Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &dom,
+        ));
         let mut b = square(s2, true, &[]);
         // a plane has no singular sides, so GetSingularities is wired and no longer defers
         let r = contains(&mut b, [-5.0, 0.0]);
@@ -1093,20 +1271,41 @@ mod tests {
         // The final trim is read first. The first edge's 3D drop then exits before
         // needing its missing trim or the missing trims of later edge uses.
         let mut b = square(plane(), true, &[0, 1, 2]);
-        let prepared =
-            contains_uv_point_with_topology(&k, &mut QueryTopology::Prepared(&b), LoopId::from_index(0), None, Point2::new(0.0, -5.0), 0.0).unwrap();
+        let prepared = contains_uv_point_with_topology(
+            &k,
+            &mut QueryTopology::Prepared(&b),
+            LoopId::from_index(0),
+            None,
+            Point2::new(0.0, -5.0),
+            0.0,
+        )
+        .unwrap();
         assert_eq!(prepared.containment, PointContainment::OnBoundary);
         assert_eq!(prepared.on_edge, Some(EdgeId::from_index(0)));
         assert_eq!(prepared, contains(&mut b, [0.0, -5.0]).unwrap());
         for i in 0..3 {
-            assert!(b.edgeuse(EdgeuseId::from_index(i)).unwrap().uv_trim_curve.is_none());
+            assert!(b
+                .edgeuse(EdgeuseId::from_index(i))
+                .unwrap()
+                .uv_trim_curve
+                .is_none());
         }
 
         // Conversely, a missing final trim is needed even for that same 3D drop.
         let b = square(plane(), true, &[3]);
         assert!(matches!(
-            contains_uv_point_with_topology(&k, &mut QueryTopology::Prepared(&b), LoopId::from_index(0), None, Point2::new(0.0, -5.0), 0.0,),
-            Err(SolidError::Unported { unit: "topology.edgeuse_p3", .. })
+            contains_uv_point_with_topology(
+                &k,
+                &mut QueryTopology::Prepared(&b),
+                LoopId::from_index(0),
+                None,
+                Point2::new(0.0, -5.0),
+                0.0,
+            ),
+            Err(SolidError::Unported {
+                unit: "topology.edgeuse_p3",
+                ..
+            })
         ));
     }
 

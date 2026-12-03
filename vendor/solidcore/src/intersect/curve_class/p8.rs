@@ -49,8 +49,13 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::solution_array::{ObjectKind, SolutionObject};
 use crate::geom::solution_array::{Solution, SolutionType};
-use crate::geom::tol::{are_parallel, are_perpendicular, eff_zero_param, xsect_tol_3d_from_zones, zone_tol_3d, SmallTopoType};
-use crate::intersect::curve_class::{ClassificationInit, CurveClassification, FoundInterval, IntervalPosition, NO_INTERVAL};
+use crate::geom::tol::{
+    are_parallel, are_perpendicular, eff_zero_param, xsect_tol_3d_from_zones, zone_tol_3d,
+    SmallTopoType,
+};
+use crate::intersect::curve_class::{
+    ClassificationInit, CurveClassification, FoundInterval, IntervalPosition, NO_INTERVAL,
+};
 use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec2, Vec3, BIG_DOUBLE, EFF_ZERO};
@@ -117,7 +122,11 @@ impl<'a, G: ClassGeometry<O>, O: ClassObject> WithTemporaries<'a, G, O> {
     fn curves(inner: &'a G, curves: &'a [Curve]) -> Self {
         Self {
             inner,
-            curves: curves.iter().enumerate().filter_map(|(i, c)| O::temporary(i, ClassObjectKind::Curve).map(|h| (h, c))).collect(),
+            curves: curves
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| O::temporary(i, ClassObjectKind::Curve).map(|h| (h, c)))
+                .collect(),
             surfaces: Vec::new(),
         }
     }
@@ -125,7 +134,11 @@ impl<'a, G: ClassGeometry<O>, O: ClassObject> WithTemporaries<'a, G, O> {
         Self {
             inner,
             curves: Vec::new(),
-            surfaces: surfaces.iter().enumerate().filter_map(|(i, s)| O::temporary(i, ClassObjectKind::Surface).map(|h| (h, s))).collect(),
+            surfaces: surfaces
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| O::temporary(i, ClassObjectKind::Surface).map(|h| (h, s)))
+                .collect(),
         }
     }
 }
@@ -158,7 +171,10 @@ impl<G: ClassGeometry<O>, O: ClassObject> ClassGeometry<O> for WithTemporaries<'
     fn vertex_face_gap(&self, vertex: O, surface: &Surface, face: Option<O>) -> Option<f64> {
         self.inner.vertex_face_gap(vertex, surface, face)
     }
-    fn owner_of(&self, owner: crate::geom::object::ObjectRef) -> Option<crate::geom::object::ObjectRef> {
+    fn owner_of(
+        &self,
+        owner: crate::geom::object::ObjectRef,
+    ) -> Option<crate::geom::object::ObjectRef> {
         self.inner.owner_of(owner)
     }
 }
@@ -175,7 +191,10 @@ fn insert_solutions<O: ClassObject>(
     kind: ClassObjectKind,
     tol: f64,
 ) -> Result<()> {
-    let target = O::temporary(index, kind).ok_or(SolidError::invalid_input(OP, "classification handle type cannot name temporary boundaries"))?;
+    let target = O::temporary(index, kind).ok_or(SolidError::invalid_input(
+        OP,
+        "classification handle type cannot name temporary boundaries",
+    ))?;
     let curve = cc.curve();
     let mut mapped: Vec<Solution<O>> = solutions
         .iter()
@@ -185,7 +204,15 @@ fn insert_solutions<O: ClassObject>(
             start: s.start,
             end: s.end,
             num_objects: s.num_objects,
-            objects: s.objects.map(|o| o.and_then(|b| if b.0 == 0 || b.0 == 2 { curve } else { Some(target) })),
+            objects: s.objects.map(|o| {
+                o.and_then(|b| {
+                    if b.0 == 0 || b.0 == 2 {
+                        curve
+                    } else {
+                        Some(target)
+                    }
+                })
+            }),
             nodes: s.nodes,
         })
         .collect();
@@ -201,12 +228,20 @@ fn insert_solutions<O: ClassObject>(
 
 /// `pBdryPlane->GlobalCurveIntersect(pBdryPlane->GetNaturalUVDomain(), *m_cpCurve,
 /// m_cpCurve->GetNaturalInterval(), tol, sols)`: `[curve t, plane u, plane v]`.
-fn plane_intersections(k: &Kernel, plane: &Surface, curve: &Curve, tol: f64) -> Result<Vec<Solution<BoundaryObject>>> {
+fn plane_intersections(
+    k: &Kernel,
+    plane: &Surface,
+    curve: &Curve,
+    tol: f64,
+) -> Result<Vec<Solution<BoundaryObject>>> {
     let natural = curve.natural_interval();
     Ok(plane
         .global_curve_intersect(
             k,
-            [BoundaryObject::curve(0, natural), BoundaryObject::plane(plane.natural_uv_domain_with_nurb(k)?)],
+            [
+                BoundaryObject::curve(0, natural),
+                BoundaryObject::plane(plane.natural_uv_domain_with_nurb(k)?),
+            ],
             &plane.natural_uv_domain_with_nurb(k)?,
             curve,
             &natural,
@@ -218,7 +253,10 @@ fn plane_intersections(k: &Kernel, plane: &Surface, curve: &Curve, tol: f64) -> 
 
 fn pv(k: &Kernel, curve: &Curve, t: f64) -> Result<[Vec3; 2]> {
     let v = curve.evaluate(k, t, 1, true, true)?;
-    Ok([*v.first().ok_or_else(|| SolidError::sm_err(OP))?, *v.get(1).ok_or_else(|| SolidError::sm_err(OP))?])
+    Ok([
+        *v.first().ok_or_else(|| SolidError::sm_err(OP))?,
+        *v.get(1).ok_or_else(|| SolidError::sm_err(OP))?,
+    ])
 }
 
 fn iso_curve(k: &Kernel, surface: &Surface, line: Line) -> Result<Curve> {
@@ -226,15 +264,26 @@ fn iso_curve(k: &Kernel, surface: &Surface, line: Line) -> Result<Curve> {
 }
 
 fn ends(knots: &[f64]) -> Result<(f64, f64)> {
-    Ok((*knots.first().ok_or_else(|| SolidError::sm_err(OP))?, *knots.last().ok_or_else(|| SolidError::sm_err(OP))?))
+    Ok((
+        *knots.first().ok_or_else(|| SolidError::sm_err(OP))?,
+        *knots.last().ok_or_else(|| SolidError::sm_err(OP))?,
+    ))
 }
 
-fn intersections(k: &Kernel, curve: &Curve, interval: &Extent1d, boundary: &Curve, tol: f64, fast: bool) -> Result<Vec<Solution<BoundaryObject>>> {
+fn intersections(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    boundary: &Curve,
+    tol: f64,
+    fast: bool,
+) -> Result<Vec<Solution<BoundaryObject>>> {
     let this = BoundaryObject::curve(0, curve.natural_interval());
     let other = BoundaryObject::curve(1, boundary.natural_interval());
     if fast {
         if let CurveKind::Line(line) = boundary.kind() {
-            let r = curve.intersect_with_line(k, interval, line, &boundary.natural_interval(), tol)?;
+            let r =
+                curve.intersect_with_line(k, interval, line, &boundary.natural_interval(), tol)?;
             if !r.needs_more_intersections {
                 return Ok(r
                     .solutions
@@ -261,7 +310,10 @@ fn intersections(k: &Kernel, curve: &Curve, interval: &Extent1d, boundary: &Curv
             tol,
             &CurveIntersectOptions {
                 handles: [Some(this), Some(other)],
-                analytic_handles: [Some(BoundaryObject::curve(2, this.1)), Some(BoundaryObject::curve(3, other.1))],
+                analytic_handles: [
+                    Some(BoundaryObject::curve(2, this.1)),
+                    Some(BoundaryObject::curve(3, other.1)),
+                ],
                 ..Default::default()
             },
         )?
@@ -272,34 +324,71 @@ fn intersections(k: &Kernel, curve: &Curve, interval: &Extent1d, boundary: &Curv
 impl<O: ClassObject> CurveClassification<O> {
     /// Intersect natural boundaries, forwarding UV curves to the UV algorithm.
     /// Errors from geometry, intersection and solution insertion propagate.
-    pub fn intersect_natural_bounds(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, surface_handle: O) -> Result<()> {
+    pub fn intersect_natural_bounds(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        surface_handle: O,
+    ) -> Result<()> {
         let uv = self.curve_geometry(geometry)?.dim() == 2;
         self.natural_bounds(k, geometry, surface, surface_handle, uv)
     }
 
     /// Intersect natural UV boundaries, forwarding 3D curves to the 3D algorithm.
     /// Errors from geometry, intersection and solution insertion propagate.
-    pub fn intersect_natural_uv_bounds(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, surface_handle: O) -> Result<()> {
+    pub fn intersect_natural_uv_bounds(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        surface_handle: O,
+    ) -> Result<()> {
         let uv = self.curve_geometry(geometry)?.dim() != 3;
         self.natural_bounds(k, geometry, surface, surface_handle, uv)
     }
 
-    fn natural_bounds(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, handle: O, uv: bool) -> Result<()> {
+    fn natural_bounds(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        handle: O,
+        uv: bool,
+    ) -> Result<()> {
         let mut detached = surface.clone_for_evaluation()?;
         let _ = detached.set_owner(None);
         let surface = &detached;
         let curve = self.curve_geometry(geometry)?;
         let domain = surface.natural_uv_domain_with_nurb(k)?;
-        let surf_tol = if uv { eff_zero_param() } else { surface_zone(k, surface)? };
-        let tol = if uv { surf_tol } else { xsect_tol_3d_from_zones(k, surf_tol, self.src_zone_tol_3d()) };
+        let surf_tol = if uv {
+            eff_zero_param()
+        } else {
+            surface_zone(k, surface)?
+        };
+        let tol = if uv {
+            surf_tol
+        } else {
+            xsect_tol_3d_from_zones(k, surf_tol, self.src_zone_tol_3d())
+        };
         let (boundaries, orients) = if uv {
-            let corners =
-                [domain.min(), Point2::new(domain.max().x, domain.min().y), domain.max(), Point2::new(domain.min().x, domain.max().y), domain.min()];
+            let corners = [
+                domain.min(),
+                Point2::new(domain.max().x, domain.min().y),
+                domain.max(),
+                Point2::new(domain.min().x, domain.max().y),
+                domain.min(),
+            ];
             let mut b = Vec::new();
             for pair in corners.windows(2) {
                 let a = pair.first().ok_or_else(|| SolidError::sm_err(OP))?;
                 let z = pair.get(1).ok_or_else(|| SolidError::sm_err(OP))?;
-                b.push(Curve::from(Line::create_line_segment(2, Point3::new(a.x, a.y, 0.0), Point3::new(z.x, z.y, 0.0), None)?));
+                b.push(Curve::from(Line::create_line_segment(
+                    2,
+                    Point3::new(a.x, a.y, 0.0),
+                    Point3::new(z.x, z.y, 0.0),
+                    None,
+                )?));
             }
             (b, vec![OrientType::Same; 4])
         } else {
@@ -315,13 +404,30 @@ impl<O: ClassObject> CurveClassification<O> {
         for (ii, boundary) in boundaries.iter().enumerate() {
             let deg = !uv && boundary.is_degenerate(k, EFF_ZERO, None)?;
             degenerate.push(deg);
-            let mut sols = if deg { Vec::new() } else { intersections(k, curve, &self.interval(), boundary, tol, uv)? };
+            let mut sols = if deg {
+                Vec::new()
+            } else {
+                intersections(k, curve, &self.interval(), boundary, tol, uv)?
+            };
             if !sols.is_empty() {
-                insert_solutions(k, geometry, self, &mut sols, ii, ClassObjectKind::Curve, tol)?;
+                insert_solutions(
+                    k,
+                    geometry,
+                    self,
+                    &mut sols,
+                    ii,
+                    ClassObjectKind::Curve,
+                    tol,
+                )?;
             }
             solutions.push(sols);
         }
-        for (ii, ((boundary, sols), deg)) in boundaries.iter().zip(&solutions).zip(&degenerate).enumerate() {
+        for (ii, ((boundary, sols), deg)) in boundaries
+            .iter()
+            .zip(&solutions)
+            .zip(&degenerate)
+            .enumerate()
+        {
             if *deg {
                 continue;
             }
@@ -337,14 +443,30 @@ impl<O: ClassObject> CurveClassification<O> {
                         continue;
                     }
                     let angle = Vec3::Z.ccw_angle_between(bpv[1], cpv[1])?;
-                    self.classify_crossing(k, geometry, t, surf_tol, tol, angle > 0.0, handle, PointClassType::Surface, false)?;
+                    self.classify_crossing(
+                        k,
+                        geometry,
+                        t,
+                        surf_tol,
+                        tol,
+                        angle > 0.0,
+                        handle,
+                        PointClassType::Surface,
+                        false,
+                    )?;
                 } else {
                     let found = self.boundary_interval(k, geometry, t, surf_tol)?;
-                    if !matches!(found.position, IntervalPosition::Start | IntervalPosition::End) || found.end_dist_3d > tol {
+                    if !matches!(
+                        found.position,
+                        IntervalPosition::Start | IntervalPosition::End
+                    ) || found.end_dist_3d > tol
+                    {
                         continue;
                     }
                     let (next, prev) = self.neighbors(found.index, found.position);
-                    if self.mid_class(next)? != PointClassType::Unknown && self.mid_class(prev)? != PointClassType::Unknown {
+                    if self.mid_class(next)? != PointClassType::Unknown
+                        && self.mid_class(prev)? != PointClassType::Unknown
+                    {
                         continue;
                     }
                     // Native uses the classification parameter here, not the boundary parameter.
@@ -365,7 +487,14 @@ impl<O: ClassObject> CurveClassification<O> {
                         continue;
                     }
                     let angle = normal.ccw_angle_between(bpv[1], cpv[1])?;
-                    self.set_crossing(next, prev, angle > 0.0, handle, PointClassType::Surface, true)?;
+                    self.set_crossing(
+                        next,
+                        prev,
+                        angle > 0.0,
+                        handle,
+                        PointClassType::Surface,
+                        true,
+                    )?;
                 }
             }
         }
@@ -373,7 +502,9 @@ impl<O: ClassObject> CurveClassification<O> {
             let pc = self.at(i)?.mid.point_class();
             if pc != PointClassType::Unknown {
                 if pc == PointClassType::Nothing {
-                    self.at_mut(i)?.mid.set_class_object(PointClassType::Unknown, None);
+                    self.at_mut(i)?
+                        .mid
+                        .set_class_object(PointClassType::Unknown, None);
                 }
                 continue;
             }
@@ -382,19 +513,30 @@ impl<O: ClassObject> CurveClassification<O> {
             if uv {
                 let inside = domain.contains_point(Point2::new(cpv[0].x, cpv[0].y), 0.0);
                 self.at_mut(i)?.mid.set_class_object(
-                    if inside { PointClassType::Surface } else { PointClassType::Unknown },
+                    if inside {
+                        PointClassType::Surface
+                    } else {
+                        PointClassType::Unknown
+                    },
                     if inside { Some(handle) } else { None },
                 );
             } else if let Some(drop) = ignored(surface.drop_point::<BoundaryObject>(
                 k,
                 cpv[0],
                 &domain,
-                &DropPointOptions { operation: SolverOperation::Normalize, ..Default::default() },
+                &DropPointOptions {
+                    operation: SolverOperation::Normalize,
+                    ..Default::default()
+                },
             ))? {
                 if drop.success && drop.gap < tol {
-                    if let Some(normal) = ignored(surface.evaluate_normal(k, drop.result_uv, Side::Left, Side::Left))? {
+                    if let Some(normal) =
+                        ignored(surface.evaluate_normal(k, drop.result_uv, Side::Left, Side::Left))?
+                    {
                         if are_perpendicular(cpv[1], normal, None) {
-                            self.at_mut(i)?.mid.set_class_object(PointClassType::Surface, Some(handle));
+                            self.at_mut(i)?
+                                .mid
+                                .set_class_object(PointClassType::Surface, Some(handle));
                         }
                     }
                 }
@@ -405,44 +547,90 @@ impl<O: ClassObject> CurveClassification<O> {
 
     /// Intersect UV knot lines, forwarding 3D curves to the surface's 3D algorithm.
     /// Missing geometry adapters and deeper insertion callees return `Unported`.
-    pub fn intersect_uv_discontinuities(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, surface_handle: O) -> Result<()> {
+    pub fn intersect_uv_discontinuities(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        surface_handle: O,
+    ) -> Result<()> {
         let uv = self.curve_geometry(geometry)?.dim() != 3;
         self.surface_discontinuities(k, geometry, surface, surface_handle, uv)
     }
 
     /// Intersect surface knot iso-curves, forwarding UV curves to the UV algorithm.
     /// Missing geometry adapters and deeper insertion callees return `Unported`.
-    pub fn intersect_3d_discontinuities(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, surface_handle: O) -> Result<()> {
+    pub fn intersect_3d_discontinuities(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        surface_handle: O,
+    ) -> Result<()> {
         let uv = self.curve_geometry(geometry)?.dim() == 2;
         self.surface_discontinuities(k, geometry, surface, surface_handle, uv)
     }
 
-    fn surface_discontinuities(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, surface: &Surface, handle: O, uv: bool) -> Result<()> {
+    fn surface_discontinuities(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        surface: &Surface,
+        handle: O,
+        uv: bool,
+    ) -> Result<()> {
         let mut detached = surface.clone_for_evaluation()?;
         let _ = detached.set_owner(None);
         let surface = &detached;
         let curve = self.curve_geometry(geometry)?;
         let domain = surface.natural_uv_domain_with_nurb(k)?;
-        let surf_tol = if uv { eff_zero_param() } else { surface_zone(k, surface)? };
-        let tol = if uv { surf_tol } else { xsect_tol_3d_from_zones(k, surf_tol, self.src_zone_tol_3d()) };
+        let surf_tol = if uv {
+            eff_zero_param()
+        } else {
+            surface_zone(k, surface)?
+        };
+        let tol = if uv {
+            surf_tol
+        } else {
+            xsect_tol_3d_from_zones(k, surf_tol, self.src_zone_tol_3d())
+        };
         // Native ignores the status; absent output leads to invalid indexing below.
-        let u = ignored(surface.knots_with_nurb(k, SurfParamType::U, None))?.map(|r| r.0).unwrap_or_default();
-        let v = ignored(surface.knots_with_nurb(k, SurfParamType::V, None))?.map(|r| r.0).unwrap_or_default();
+        let u = ignored(surface.knots_with_nurb(k, SurfParamType::U, None))?
+            .map(|r| r.0)
+            .unwrap_or_default();
+        let v = ignored(surface.knots_with_nurb(k, SurfParamType::V, None))?
+            .map(|r| r.0)
+            .unwrap_or_default();
         let (umin, umax) = ends(&u)?;
         let (vmin, vmax) = ends(&v)?;
         let mut boundaries = Vec::new();
         let mut uv_lines = Vec::new();
         for &x in &u {
-            uv_lines.push(Line::create_line_segment(2, Point3::new(x, vmin, 0.0), Point3::new(x, vmax, 0.0), None)?);
+            uv_lines.push(Line::create_line_segment(
+                2,
+                Point3::new(x, vmin, 0.0),
+                Point3::new(x, vmax, 0.0),
+                None,
+            )?);
         }
         for &y in &v {
-            uv_lines.push(Line::create_line_segment(2, Point3::new(umin, y, 0.0), Point3::new(umax, y, 0.0), None)?);
+            uv_lines.push(Line::create_line_segment(
+                2,
+                Point3::new(umin, y, 0.0),
+                Point3::new(umax, y, 0.0),
+                None,
+            )?);
         }
         for line in &uv_lines {
-            boundaries.push(if uv { line.clone().into() } else { iso_curve(k, surface, line.clone())? });
+            boundaries.push(if uv {
+                line.clone().into()
+            } else {
+                iso_curve(k, surface, line.clone())?
+            });
         }
         let geometry = &WithTemporaries::curves(geometry, &boundaries);
-        let mut solutions: [Vec<Solution<BoundaryObject>>; 4] = core::array::from_fn(|_| Vec::new());
+        let mut solutions: [Vec<Solution<BoundaryObject>>; 4] =
+            core::array::from_fn(|_| Vec::new());
         for (ii, boundary) in boundaries.iter().enumerate() {
             let mut sols = intersections(k, curve, &self.interval(), boundary, tol, uv)?;
             let slot = if ii == 0 {
@@ -457,7 +645,15 @@ impl<O: ClassObject> CurveClassification<O> {
                 None
             };
             if !sols.is_empty() {
-                insert_solutions(k, geometry, self, &mut sols, ii, ClassObjectKind::Curve, tol)?;
+                insert_solutions(
+                    k,
+                    geometry,
+                    self,
+                    &mut sols,
+                    ii,
+                    ClassObjectKind::Curve,
+                    tol,
+                )?;
             }
             if let Some(s) = slot {
                 *solutions.get_mut(s).ok_or_else(|| SolidError::sm_err(OP))? = sols;
@@ -466,7 +662,9 @@ impl<O: ClassObject> CurveClassification<O> {
         let indices = [0, u.len() - 1, u.len(), u.len() + v.len() - 1];
         let mut classified = false;
         for (ii, (index, sols)) in indices.into_iter().zip(&solutions).enumerate() {
-            let boundary = boundaries.get(index).ok_or_else(|| SolidError::sm_err(OP))?;
+            let boundary = boundaries
+                .get(index)
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             for sol in sols {
                 if sol.solution_type != SolutionType::SingleValue {
                     continue;
@@ -521,13 +719,22 @@ impl<O: ClassObject> CurveClassification<O> {
                     k,
                     curve.evaluate_point(k, t)?,
                     &domain,
-                    &DropPointOptions { guess_uv: guess, operation: SolverOperation::Normalize, ..Default::default() },
+                    &DropPointOptions {
+                        guess_uv: guess,
+                        operation: SolverOperation::Normalize,
+                        ..Default::default()
+                    },
                 ))?;
                 drop.is_some_and(|d| d.success)
             };
-            self.at_mut(0)?
-                .mid
-                .set_class_object(if inside { PointClassType::Surface } else { PointClassType::Nothing }, if inside { Some(handle) } else { None });
+            self.at_mut(0)?.mid.set_class_object(
+                if inside {
+                    PointClassType::Surface
+                } else {
+                    PointClassType::Nothing
+                },
+                if inside { Some(handle) } else { None },
+            );
         }
         self.propagate()
     }
@@ -554,7 +761,15 @@ impl<O: ClassObject> CurveClassification<O> {
         if !volume.has_discontinuities(k, Some(&mut d), false)? {
             return Ok(());
         }
-        self.intersect_volume_discontinuity_report(k, geometry, curve, volume, &d, handle, in_param_space)
+        self.intersect_volume_discontinuity_report(
+            k,
+            geometry,
+            curve,
+            volume,
+            &d,
+            handle,
+            in_param_space,
+        )
     }
 
     /// Intersects `curve` with the discontinuity planes reported in `d` for `volume`
@@ -572,15 +787,22 @@ impl<O: ClassObject> CurveClassification<O> {
     ) -> Result<()> {
         let domain = volume.natural_param_domain()?;
         // WR-156: native tests m_bUnalignedU three times instead of U/V/W.
-        let unaligned =
-            if k.fixes.volume_discontinuity_checks_vw_unaligned { d.u.unaligned || d.v.unaligned || d.w.unaligned } else { d.u.unaligned };
+        let unaligned = if k.fixes.volume_discontinuity_checks_vw_unaligned {
+            d.u.unaligned || d.v.unaligned || d.w.unaligned
+        } else {
+            d.u.unaligned
+        };
         if unaligned {
             return Err(SolidError::sm_err(OP));
         }
         let (umin, umax) = ends(&d.u.params)?;
         let (vmin, vmax) = ends(&d.v.params)?;
         let (wmin, wmax) = ends(&d.w.params)?;
-        let tol = xsect_tol_3d_from_zones(k, zone_tol_3d(k, SmallTopoType::NormalSize), self.src_zone_tol_3d());
+        let tol = xsect_tol_3d_from_zones(
+            k,
+            zone_tol_3d(k, SmallTopoType::NormalSize),
+            self.src_zone_tol_3d(),
+        );
         let mut planes = Vec::new();
         for axis in 0..3 {
             let params = match axis {
@@ -590,10 +812,24 @@ impl<O: ClassObject> CurveClassification<O> {
             };
             for (j, &value) in params.iter().enumerate() {
                 let (mut origin, mut x, mut y, scale) = match axis {
-                    0 => (Point3::new(value, vmin, wmin), Vec3::Y, Vec3::Z, Vec2::new(vmax - vmin, wmax - wmin)),
-                    1 => (Point3::new(umin, value, wmin), Vec3::Z, Vec3::X, Vec2::new(wmax - wmin, umax - umin)),
+                    0 => (
+                        Point3::new(value, vmin, wmin),
+                        Vec3::Y,
+                        Vec3::Z,
+                        Vec2::new(vmax - vmin, wmax - wmin),
+                    ),
+                    1 => (
+                        Point3::new(umin, value, wmin),
+                        Vec3::Z,
+                        Vec3::X,
+                        Vec2::new(wmax - wmin, umax - umin),
+                    ),
                     _ => (
-                        Point3::new(umin, vmin, *d.w.params.get(j).ok_or_else(|| SolidError::sm_err(OP))?),
+                        Point3::new(
+                            umin,
+                            vmin,
+                            *d.w.params.get(j).ok_or_else(|| SolidError::sm_err(OP))?,
+                        ),
                         Vec3::X,
                         Vec3::Y,
                         Vec2::new(umax - umin, vmax - vmin),
@@ -604,14 +840,21 @@ impl<O: ClassObject> CurveClassification<O> {
                     y = ignored(volume.orient_vector(origin, y, [true; 3]))?.unwrap_or(y);
                     origin = ignored(volume.orient_point(origin))?.unwrap_or(origin);
                 }
-                planes.push(Surface::from(Plane::new(origin, x, y, scale, &Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)))));
+                planes.push(Surface::from(Plane::new(
+                    origin,
+                    x,
+                    y,
+                    scale,
+                    &Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)),
+                )));
             }
         }
         let nu = d.u.params.len();
         let nv = d.v.params.len();
         let nw = d.w.params.len();
         let geometry = &WithTemporaries::surfaces(geometry, &planes);
-        let mut solutions: [Vec<Solution<BoundaryObject>>; 6] = core::array::from_fn(|_| Vec::new());
+        let mut solutions: [Vec<Solution<BoundaryObject>>; 6] =
+            core::array::from_fn(|_| Vec::new());
         for (i, plane) in planes.iter().enumerate() {
             // Native uses the curve's natural interval (not the classification interval).
             let mut sols = ignored(plane_intersections(k, plane, curve, tol))?.unwrap_or_default();
@@ -631,7 +874,15 @@ impl<O: ClassObject> CurveClassification<O> {
                 None
             };
             if !sols.is_empty() {
-                insert_solutions(k, geometry, self, &mut sols, i, ClassObjectKind::Surface, tol)?;
+                insert_solutions(
+                    k,
+                    geometry,
+                    self,
+                    &mut sols,
+                    i,
+                    ClassObjectKind::Surface,
+                    tol,
+                )?;
             }
             if let Some(s) = slot {
                 if s == 5 {
@@ -640,7 +891,10 @@ impl<O: ClassObject> CurveClassification<O> {
                     let shared = solutions.get_mut(4).ok_or_else(|| SolidError::sm_err(OP))?;
                     if !shared.is_empty() && shared.len() <= BORROWED_SOLUTIONS {
                         if sols.len() > BORROWED_SOLUTIONS {
-                            return Err(SolidError::invalid_input(OP, "volume W-plane solutions overflow the native shared buffer"));
+                            return Err(SolidError::invalid_input(
+                                OP,
+                                "volume W-plane solutions overflow the native shared buffer",
+                            ));
                         }
                         for (aliased, sol) in shared.iter_mut().zip(&sols) {
                             *aliased = *sol;
@@ -652,8 +906,16 @@ impl<O: ClassObject> CurveClassification<O> {
         }
         let mut classified = false;
         if domain.is_bounded() {
-            for (i, (index, sols)) in [0, nu - 1, nu, nu + nv - 1, nu + nv, nu + nv + nw - 1].into_iter().zip(&solutions).enumerate() {
-                let SurfaceKind::Plane(plane) = planes.get(index).ok_or_else(|| SolidError::sm_err(OP))?.kind() else {
+            for (i, (index, sols)) in [0, nu - 1, nu, nu + nv - 1, nu + nv, nu + nv + nw - 1]
+                .into_iter()
+                .zip(&solutions)
+                .enumerate()
+            {
+                let SurfaceKind::Plane(plane) = planes
+                    .get(index)
+                    .ok_or_else(|| SolidError::sm_err(OP))?
+                    .kind()
+                else {
                     return Err(SolidError::sm_err(OP));
                 };
                 for sol in sols {
@@ -685,32 +947,58 @@ impl<O: ClassObject> CurveClassification<O> {
                 let p = curve.evaluate_point(k, self.at(0)?.interval().evaluate(0.5))?;
                 let inside = domain.contains_point(p, 0.0);
                 self.at_mut(0)?.mid.set_class_object(
-                    if inside { PointClassType::Volume } else { PointClassType::Nothing },
+                    if inside {
+                        PointClassType::Volume
+                    } else {
+                        PointClassType::Nothing
+                    },
                     if inside { Some(handle) } else { None },
                 );
             }
         } else {
-            self.at_mut(0)?.mid.set_class_object(PointClassType::Edge, Some(handle));
+            self.at_mut(0)?
+                .mid
+                .set_class_object(PointClassType::Edge, Some(handle));
         }
         self.propagate()
     }
 
-    fn boundary_interval(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, t: f64, obj_tol: f64) -> Result<FoundInterval> {
-        let mut out = FoundInterval { index: NO_INTERVAL, end_dist_3d: 0.0, position: IntervalPosition::Outside };
+    fn boundary_interval(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        t: f64,
+        obj_tol: f64,
+    ) -> Result<FoundInterval> {
+        let mut out = FoundInterval {
+            index: NO_INTERVAL,
+            end_dist_3d: 0.0,
+            position: IntervalPosition::Outside,
+        };
         // Native ignores this status and inspects the initialized classification.
         ignore_status(self.find_interval_inner(k, geometry, t, BIG_DOUBLE, obj_tol, &mut out))?;
         Ok(out)
     }
 
-    fn neighbors(&self, index: usize, position: IntervalPosition) -> (Option<usize>, Option<usize>) {
+    fn neighbors(
+        &self,
+        index: usize,
+        position: IntervalPosition,
+    ) -> (Option<usize>, Option<usize>) {
         if position == IntervalPosition::Start {
             (Some(index), index.checked_sub(1))
         } else {
-            (index.checked_add(1).filter(|i| *i < self.size()), Some(index))
+            (
+                index.checked_add(1).filter(|i| *i < self.size()),
+                Some(index),
+            )
         }
     }
     fn mid_class(&self, index: Option<usize>) -> Result<PointClassType> {
-        index.map(|i| self.at(i).map(|v| v.mid.point_class())).transpose().map(|v| v.unwrap_or(PointClassType::Nothing))
+        index
+            .map(|i| self.at(i).map(|v| v.mid.point_class()))
+            .transpose()
+            .map(|v| v.unwrap_or(PointClassType::Nothing))
     }
     fn set_crossing(
         &mut self,
@@ -731,7 +1019,9 @@ impl<O: ClassObject> CurveClassification<O> {
                 } else {
                     PointClassType::Nothing
                 };
-                self.at_mut(i)?.mid.set_class_object(class, if class == inside { Some(handle) } else { None });
+                self.at_mut(i)?
+                    .mid
+                    .set_class_object(class, if class == inside { Some(handle) } else { None });
             }
         }
         Ok(())
@@ -749,7 +1039,11 @@ impl<O: ClassObject> CurveClassification<O> {
         preserve: bool,
     ) -> Result<bool> {
         let found = self.boundary_interval(k, geometry, t, obj_tol)?;
-        if !matches!(found.position, IntervalPosition::Start | IntervalPosition::End) || found.end_dist_3d > tol {
+        if !matches!(
+            found.position,
+            IntervalPosition::Start | IntervalPosition::End
+        ) || found.end_dist_3d > tol
+        {
             return Ok(false);
         }
         let (next, prev) = self.neighbors(found.index, found.position);
@@ -860,8 +1154,17 @@ fn interval_ranges(cc: &CurveClassification<FreeHandle>) -> Vec<Extent1d> {
 ///
 /// Those of [`CurveClassification::intersect_uv_discontinuities`]; the constructor's
 /// status is ignored, as upstream.
-pub fn uv_discontinuity_intervals(k: &Kernel, uv_curve: &Curve, interval: Extent1d, tol: f64, surface: &Surface) -> Result<Vec<Extent1d>> {
-    let geometry = FreeGeometry { curve: uv_curve, target: FreeTarget::Surface(surface) };
+pub fn uv_discontinuity_intervals(
+    k: &Kernel,
+    uv_curve: &Curve,
+    interval: Extent1d,
+    tol: f64,
+    surface: &Surface,
+) -> Result<Vec<Extent1d>> {
+    let geometry = FreeGeometry {
+        curve: uv_curve,
+        target: FreeTarget::Surface(surface),
+    };
     let mut cc = CurveClassification::with_curve(
         k,
         &ClassificationInit {
@@ -900,7 +1203,10 @@ pub fn volume_discontinuity_intervals(
     volume: &Volume,
     in_param_space: bool,
 ) -> Result<Vec<Extent1d>> {
-    let geometry = FreeGeometry { curve, target: FreeTarget::Volume(volume) };
+    let geometry = FreeGeometry {
+        curve,
+        target: FreeTarget::Volume(volume),
+    };
     let mut cc = CurveClassification::with_curve(
         k,
         &ClassificationInit {
@@ -970,32 +1276,58 @@ mod tests {
     }
     fn classification(dim: u64) -> (Kernel, G, CurveClassification<H>) {
         let k = Kernel::default();
-        let g = G(Line::create_line_segment(dim, Vec3::new(0.2, 0.2, 0.), Vec3::new(0.8, 0.8, 0.), None).unwrap().into());
+        let g = G(Line::create_line_segment(
+            dim,
+            Vec3::new(0.2, 0.2, 0.),
+            Vec3::new(0.8, 0.8, 0.),
+            None,
+        )
+        .unwrap()
+        .into());
         let mut cc = CurveClassification::new(&k);
         cc.set_curve(Some(H::Curve), false);
         cc.set_size(&k, 1).unwrap();
-        cc.at_mut(0).unwrap().set_interval(&Extent1d::from_min_max(0., 1.));
+        cc.at_mut(0)
+            .unwrap()
+            .set_interval(&Extent1d::from_min_max(0., 1.));
         cc.set_src_zone_tol_3d(1e-7);
         (k, g, cc)
     }
     #[test]
     fn no_discontinuities_preserves_state_but_still_rejects_uv_curve() {
         let (k, g, mut cc) = classification(3);
-        cc.at_mut(0).unwrap().mid.set_class_object(PointClassType::Nothing, None);
+        cc.at_mut(0)
+            .unwrap()
+            .mid
+            .set_class_object(PointClassType::Nothing, None);
         let before = cc.intervals().to_vec();
-        let volume = Volume::with_maps(VolumeKind::Transform(Transform::default()), None, None).unwrap();
-        cc.intersect_volume_discontinuities(&k, &g, &volume, H::Volume, true).unwrap();
+        let volume =
+            Volume::with_maps(VolumeKind::Transform(Transform::default()), None, None).unwrap();
+        cc.intersect_volume_discontinuities(&k, &g, &volume, H::Volume, true)
+            .unwrap();
         assert_eq!(before, cc.intervals());
         let (k, g, mut cc) = classification(2);
-        assert!(cc.intersect_volume_discontinuities(&k, &g, &volume, H::Volume, true).is_err());
+        assert!(cc
+            .intersect_volume_discontinuities(&k, &g, &volume, H::Volume, true)
+            .is_err());
     }
     #[test]
     fn natural_boundary_evaluation_detaches_owner_without_mutating_input() {
         let (k, g, mut cc) = classification(3);
-        let mut surface = Surface::from(Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1., 1.), &Extent2d::from_bounds(0., 0., 1., 1.)));
-        let owner = ObjectRef { type_code: FACE_TYPE, key: ObjectKey(42) };
+        let mut surface = Surface::from(Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1., 1.),
+            &Extent2d::from_bounds(0., 0., 1., 1.),
+        ));
+        let owner = ObjectRef {
+            type_code: FACE_TYPE,
+            key: ObjectKey(42),
+        };
         *surface.owner_mut() = Some(owner);
-        cc.intersect_natural_bounds(&k, &g, &surface, H::Surface).unwrap();
+        cc.intersect_natural_bounds(&k, &g, &surface, H::Surface)
+            .unwrap();
         assert_eq!(cc.at(0).unwrap().mid.point_class(), PointClassType::Surface);
         assert_eq!(*surface.owner_mut(), Some(owner));
     }
@@ -1003,9 +1335,17 @@ mod tests {
     fn empty_discontinuity_classification_returns_error() {
         let (k, g, mut cc) = classification(2);
         cc.set_size(&k, 0).unwrap();
-        let mut plane = Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1., 1.), &Extent2d::from_bounds(0., 0., 1., 1.));
+        let mut plane = Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1., 1.),
+            &Extent2d::from_bounds(0., 0., 1., 1.),
+        );
         plane.make_nurb().unwrap();
-        assert!(cc.intersect_uv_discontinuities(&k, &g, &plane.into(), H::Surface).is_err());
+        assert!(cc
+            .intersect_uv_discontinuities(&k, &g, &plane.into(), H::Surface)
+            .is_err());
     }
 
     fn wr156_dir(unaligned: bool, params: &[f64]) -> DirectionDiscontinuities {
@@ -1017,7 +1357,11 @@ mod tests {
         }
         DirectionDiscontinuities {
             unaligned,
-            min_cont: if params.len() > 2 { ContinuityType::C0 } else { ContinuityType::CInfinity },
+            min_cont: if params.len() > 2 {
+                ContinuityType::C0
+            } else {
+                ContinuityType::CInfinity
+            },
             params: params.to_vec(),
             conts,
         }
@@ -1026,7 +1370,8 @@ mod tests {
     fn wr156_c0_v_unit_cube() -> BSplineVolume {
         let mut nurb = allocate_nurb_volume([1, 2, 1], [1, 1, 1], [3, 4, 3]).unwrap();
         nurb.knots_mut(0).copy_from_slice(&[0.0, 0.0, 1.0, 1.0]);
-        nurb.knots_mut(1).copy_from_slice(&[0.0, 0.0, 0.5, 1.0, 1.0]);
+        nurb.knots_mut(1)
+            .copy_from_slice(&[0.0, 0.0, 0.5, 1.0, 1.0]);
         nurb.knots_mut(2).copy_from_slice(&[0.0, 0.0, 1.0, 1.0]);
         for (i, x) in [(0, 0.0), (1, 1.0)] {
             for (j, y) in [(0, 0.0), (1, 0.5), (2, 1.0)] {
@@ -1039,7 +1384,14 @@ mod tests {
     }
 
     fn wr156_line() -> Curve {
-        Line::create_line_segment(3, Point3::new(0.5, -0.5, 0.25), Point3::new(0.5, 1.5, 0.75), None).unwrap().into()
+        Line::create_line_segment(
+            3,
+            Point3::new(0.5, -0.5, 0.25),
+            Point3::new(0.5, 1.5, 0.75),
+            None,
+        )
+        .unwrap()
+        .into()
     }
 
     fn assert_split_intervals(cc: &CurveClassification<FreeHandle>, expected: &[(f64, f64)]) {
@@ -1055,9 +1407,14 @@ mod tests {
         let mut fixes = UpstreamFixes::default();
         assert!(!fixes.volume_discontinuity_checks_vw_unaligned);
         assert!(UpstreamFixes::NAMES.contains(&"volume_discontinuity_checks_vw_unaligned"));
-        *fixes.flag_mut("volume_discontinuity_checks_vw_unaligned").unwrap() = true;
+        *fixes
+            .flag_mut("volume_discontinuity_checks_vw_unaligned")
+            .unwrap() = true;
         assert!(fixes.volume_discontinuity_checks_vw_unaligned);
-        let enabled: Vec<&'static str> = fixes.flags().filter_map(|(name, on)| on.then_some(name)).collect();
+        let enabled: Vec<&'static str> = fixes
+            .flags()
+            .filter_map(|(name, on)| on.then_some(name))
+            .collect();
         assert_eq!(enabled, ["volume_discontinuity_checks_vw_unaligned"]);
     }
 
@@ -1067,9 +1424,15 @@ mod tests {
         let mut k_fix = Kernel::default();
         k_fix.fixes.volume_discontinuity_checks_vw_unaligned = true;
 
-        let volume = Volume::oriented(VolumeKind::BSpline(wr156_c0_v_unit_cube()), Some(Transform::default()));
+        let volume = Volume::oriented(
+            VolumeKind::BSpline(wr156_c0_v_unit_cube()),
+            Some(Transform::default()),
+        );
         let curve = wr156_line();
-        let geometry = FreeGeometry { curve: &curve, target: FreeTarget::Volume(&volume) };
+        let geometry = FreeGeometry {
+            curve: &curve,
+            target: FreeTarget::Volume(&volume),
+        };
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         let v_only = Discontinuities3d {
@@ -1095,18 +1458,48 @@ mod tests {
         };
 
         let four = [(0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0)];
-        let five = [(0.0, 0.25), (0.25, 0.5), (0.5, 0.6), (0.6, 0.75), (0.75, 1.0)];
+        let five = [
+            (0.0, 0.25),
+            (0.25, 0.5),
+            (0.5, 0.6),
+            (0.6, 0.75),
+            (0.75, 1.0),
+        ];
 
         for in_param_space in [true, false] {
-            for (report, expected) in [(&v_only, &four[..]), (&w_only, &four[..]), (&vw_both, &five[..])] {
-                let mut cc_def = CurveClassification::with_curve_interval(&k_def, FreeHandle::Curve, ivl, 1e-7);
-                cc_def.intersect_volume_discontinuity_report(&k_def, &geometry, &curve, &volume, report, FreeHandle::Target, in_param_space).unwrap();
+            for (report, expected) in [
+                (&v_only, &four[..]),
+                (&w_only, &four[..]),
+                (&vw_both, &five[..]),
+            ] {
+                let mut cc_def =
+                    CurveClassification::with_curve_interval(&k_def, FreeHandle::Curve, ivl, 1e-7);
+                cc_def
+                    .intersect_volume_discontinuity_report(
+                        &k_def,
+                        &geometry,
+                        &curve,
+                        &volume,
+                        report,
+                        FreeHandle::Target,
+                        in_param_space,
+                    )
+                    .unwrap();
                 assert_split_intervals(&cc_def, expected);
 
-                let mut cc_fix = CurveClassification::with_curve_interval(&k_fix, FreeHandle::Curve, ivl, 1e-7);
+                let mut cc_fix =
+                    CurveClassification::with_curve_interval(&k_fix, FreeHandle::Curve, ivl, 1e-7);
                 let before = cc_fix.intervals().to_vec();
                 let err = cc_fix
-                    .intersect_volume_discontinuity_report(&k_fix, &geometry, &curve, &volume, report, FreeHandle::Target, in_param_space)
+                    .intersect_volume_discontinuity_report(
+                        &k_fix,
+                        &geometry,
+                        &curve,
+                        &volume,
+                        report,
+                        FreeHandle::Target,
+                        in_param_space,
+                    )
                     .unwrap_err();
                 assert_eq!(err.sm_status(), Some(SM_ERR));
                 assert_eq!(cc_fix.intervals(), before);
@@ -1123,7 +1516,10 @@ mod tests {
         let curve = wr156_line();
         let ivl = Extent1d::from_min_max(0.0, 1.0);
         let aligned = Volume::new(VolumeKind::BSpline(wr156_c0_v_unit_cube()));
-        let geometry = FreeGeometry { curve: &curve, target: FreeTarget::Volume(&aligned) };
+        let geometry = FreeGeometry {
+            curve: &curve,
+            target: FreeTarget::Volume(&aligned),
+        };
 
         let u_only = Discontinuities3d {
             has_discontinuities: true,
@@ -1135,41 +1531,85 @@ mod tests {
         for k in [&k_def, &k_fix] {
             let mut cc = CurveClassification::with_curve_interval(k, FreeHandle::Curve, ivl, 1e-7);
             let before = cc.intervals().to_vec();
-            let err = cc.intersect_volume_discontinuity_report(k, &geometry, &curve, &aligned, &u_only, FreeHandle::Target, true).unwrap_err();
+            let err = cc
+                .intersect_volume_discontinuity_report(
+                    k,
+                    &geometry,
+                    &curve,
+                    &aligned,
+                    &u_only,
+                    FreeHandle::Target,
+                    true,
+                )
+                .unwrap_err();
             assert_eq!(err.sm_status(), Some(SM_ERR));
             assert_eq!(cc.intervals(), before);
         }
 
-        let compounded =
-            Volume::with_maps(VolumeKind::Transform(Transform::default()), None, Some(Volume::new(VolumeKind::BSpline(wr156_c0_v_unit_cube()))))
-                .unwrap();
+        let compounded = Volume::with_maps(
+            VolumeKind::Transform(Transform::default()),
+            None,
+            Some(Volume::new(VolumeKind::BSpline(wr156_c0_v_unit_cube()))),
+        )
+        .unwrap();
         let mut disconts = Discontinuities3d::new();
-        assert!(compounded.has_discontinuities(&k_def, Some(&mut disconts), false).unwrap());
+        assert!(compounded
+            .has_discontinuities(&k_def, Some(&mut disconts), false)
+            .unwrap());
         assert!(disconts.u.unaligned && disconts.v.unaligned && disconts.w.unaligned);
-        let compounded_geom = FreeGeometry { curve: &curve, target: FreeTarget::Volume(&compounded) };
+        let compounded_geom = FreeGeometry {
+            curve: &curve,
+            target: FreeTarget::Volume(&compounded),
+        };
         for k in [&k_def, &k_fix] {
             let mut cc = CurveClassification::with_curve_interval(k, FreeHandle::Curve, ivl, 1e-7);
             let before = cc.intervals().to_vec();
-            let err = cc.intersect_volume_discontinuities(k, &compounded_geom, &compounded, FreeHandle::Target, true).unwrap_err();
+            let err = cc
+                .intersect_volume_discontinuities(
+                    k,
+                    &compounded_geom,
+                    &compounded,
+                    FreeHandle::Target,
+                    true,
+                )
+                .unwrap_err();
             assert_eq!(err.sm_status(), Some(SM_ERR));
             assert_eq!(cc.intervals(), before);
-            let err = volume_discontinuity_intervals(k, &curve, ivl, 1e-7, &compounded, true).unwrap_err();
+            let err = volume_discontinuity_intervals(k, &curve, ivl, 1e-7, &compounded, true)
+                .unwrap_err();
             assert_eq!(err.sm_status(), Some(SM_ERR));
         }
 
         let mut aligned_disconts = Discontinuities3d::new();
-        assert!(aligned.has_discontinuities(&k_def, Some(&mut aligned_disconts), false).unwrap());
-        assert!(!aligned_disconts.u.unaligned && !aligned_disconts.v.unaligned && !aligned_disconts.w.unaligned);
+        assert!(aligned
+            .has_discontinuities(&k_def, Some(&mut aligned_disconts), false)
+            .unwrap());
+        assert!(
+            !aligned_disconts.u.unaligned
+                && !aligned_disconts.v.unaligned
+                && !aligned_disconts.w.unaligned
+        );
 
-        let mut cc_def = CurveClassification::with_curve_interval(&k_def, FreeHandle::Curve, ivl, 1e-7);
-        let mut cc_fix = CurveClassification::with_curve_interval(&k_fix, FreeHandle::Curve, ivl, 1e-7);
-        cc_def.intersect_volume_discontinuities(&k_def, &geometry, &aligned, FreeHandle::Target, true).unwrap();
-        cc_fix.intersect_volume_discontinuities(&k_fix, &geometry, &aligned, FreeHandle::Target, true).unwrap();
+        let mut cc_def =
+            CurveClassification::with_curve_interval(&k_def, FreeHandle::Curve, ivl, 1e-7);
+        let mut cc_fix =
+            CurveClassification::with_curve_interval(&k_fix, FreeHandle::Curve, ivl, 1e-7);
+        cc_def
+            .intersect_volume_discontinuities(&k_def, &geometry, &aligned, FreeHandle::Target, true)
+            .unwrap();
+        cc_fix
+            .intersect_volume_discontinuities(&k_fix, &geometry, &aligned, FreeHandle::Target, true)
+            .unwrap();
         assert_eq!(cc_def.intervals(), cc_fix.intervals());
-        assert_split_intervals(&cc_def, &[(0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0)]);
+        assert_split_intervals(
+            &cc_def,
+            &[(0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0)],
+        );
 
-        let ivls_def = volume_discontinuity_intervals(&k_def, &curve, ivl, 1e-7, &aligned, true).unwrap();
-        let ivls_fix = volume_discontinuity_intervals(&k_fix, &curve, ivl, 1e-7, &aligned, true).unwrap();
+        let ivls_def =
+            volume_discontinuity_intervals(&k_def, &curve, ivl, 1e-7, &aligned, true).unwrap();
+        let ivls_fix =
+            volume_discontinuity_intervals(&k_fix, &curve, ivl, 1e-7, &aligned, true).unwrap();
         assert_eq!(ivls_def, ivls_fix);
         assert_eq!(ivls_def.len(), 4);
     }

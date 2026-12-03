@@ -68,7 +68,9 @@
 //!   counterpart.
 
 use crate::curve::crv_on_surf::CrvOnSurf;
-use crate::curve::curve::p2::{self as curve_base, at, Curve, CurveEvaluate, CRV_ON_SURF_TYPE, TANGENT_FIELD_TYPE};
+use crate::curve::curve::p2::{
+    self as curve_base, at, Curve, CurveEvaluate, CRV_ON_SURF_TYPE, TANGENT_FIELD_TYPE,
+};
 use crate::error::{ignore_status, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
@@ -187,7 +189,14 @@ impl<'a, S> TangentField<'a, S> {
             Some(d) => d,
             None => surface.natural_uv_domain_with_nurb(k)?,
         };
-        Ok(Self { uv_curve, surface, uv_domain, dir_type, start_tangent, end_tangent })
+        Ok(Self {
+            uv_curve,
+            surface,
+            uv_domain,
+            dir_type,
+            start_tangent,
+            end_tangent,
+        })
     }
 
     /// The convenience constructor: the start and end tangents are those of
@@ -211,7 +220,8 @@ impl<'a, S> TangentField<'a, S> {
     where
         S: SurfaceEvaluate,
     {
-        let (start_tangent, end_tangent) = end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
+        let (start_tangent, end_tangent) =
+            end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
 
         // allocate SmTangentField
         Self::new(
@@ -312,14 +322,17 @@ impl<'a, S> TangentField<'a, S> {
         // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::operator==
         // (SmCurve::operator==: same type, both of dimension 3)
         let mut rtn = true;
-        rtn &= core::ptr::eq(self.uv_curve, other.uv_curve) || self.uv_curve.approx_eq(k, other.uv_curve)?;
-        rtn &= core::ptr::eq(self.surface, other.surface) || surface_eq(k, self.surface, other.surface)?;
+        rtn &= core::ptr::eq(self.uv_curve, other.uv_curve)
+            || self.uv_curve.approx_eq(k, other.uv_curve)?;
+        rtn &= core::ptr::eq(self.surface, other.surface)
+            || surface_eq(k, self.surface, other.surface)?;
         rtn &= self.uv_domain.are_same(&other.uv_domain);
 
         if rtn {
             // check equivalence of these objects
-            rtn =
-                self.dir_type == other.dir_type && self.start_tangent.approx_eq(other.start_tangent) && self.end_tangent.approx_eq(other.end_tangent);
+            rtn = self.dir_type == other.dir_type
+                && self.start_tangent.approx_eq(other.start_tangent)
+                && self.end_tangent.approx_eq(other.end_tangent);
         }
 
         // all done
@@ -340,7 +353,14 @@ impl<'a, S> TangentField<'a, S> {
     where
         S: SurfaceEvaluate,
     {
-        field_point(k, self.uv_curve, self.surface, self.start_tangent, self.end_tangent, t)
+        field_point(
+            k,
+            self.uv_curve,
+            self.surface,
+            self.start_tangent,
+            self.end_tangent,
+            t,
+        )
     }
 
     /// The field value at `t` and, for `num_derivs == 1`, its derivative by a forward
@@ -359,7 +379,13 @@ impl<'a, S> TangentField<'a, S> {
 
 /// `Create`'s end tangents: those of `start` and `end` (negated when `opposite`), whose
 /// points must lie within `approx_tol_3d` of the ends of `base_3d_curve`.
-fn end_tangents(k: &Kernel, approx_tol_3d: f64, base_3d_curve: &Curve, start: CurveEnd<'_>, end: CurveEnd<'_>) -> Result<(Vec3, Vec3)> {
+fn end_tangents(
+    k: &Kernel,
+    approx_tol_3d: f64,
+    base_3d_curve: &Curve,
+    start: CurveEnd<'_>,
+    end: CurveEnd<'_>,
+) -> Result<(Vec3, Vec3)> {
     // StartCurve position and tangent
     let pv = start.curve.evaluate(k, start.param, 1, true, true)?;
     let mut start_tangent = at(&pv, 1);
@@ -400,7 +426,14 @@ fn end_tangents(k: &Kernel, approx_tol_3d: f64, base_3d_curve: &Curve, start: Cu
 
 /// `EvaluatePoint` on the parts of a tangent field (the borrowed [`TangentField`] and
 /// the owned [`TangentFieldCurve`] share it).
-fn field_point<S: SurfaceEvaluate>(k: &Kernel, uv_curve: &Curve, surface: &S, start_tangent: Vec3, end_tangent: Vec3, t: f64) -> Result<Point3> {
+fn field_point<S: SurfaceEvaluate>(
+    k: &Kernel,
+    uv_curve: &Curve,
+    surface: &S,
+    start_tangent: Vec3,
+    end_tangent: Vec3,
+    t: f64,
+) -> Result<Point3> {
     // locals
     let param_tol = 1.0e-8;
     // CO-PORT(curve.crv_on_surf): SmCrvOnSurf::GetNaturalInterval
@@ -439,7 +472,11 @@ fn field_point<S: SurfaceEvaluate>(k: &Kernel, uv_curve: &Curve, surface: &S, st
 }
 
 /// `Evaluate` over the field's (virtual) `EvaluatePoint`.
-fn field_evaluate(evaluate_point: impl Fn(f64) -> Result<Point3>, t: f64, num_derivs: usize) -> Result<Vec<Vec3>> {
+fn field_evaluate(
+    evaluate_point: impl Fn(f64) -> Result<Point3>,
+    t: f64,
+    num_derivs: usize,
+) -> Result<Vec<Vec3>> {
     if num_derivs == 0 {
         return Ok(vec![evaluate_point(t)?]);
     }
@@ -492,7 +529,12 @@ pub(crate) struct TangentFieldMembers {
 impl TangentFieldCurve {
     /// Copy the field as the same object, preserving the base's shared state.
     pub(crate) fn clone_exact_bounded(&self) -> Self {
-        Self { base: self.base.clone_exact_shared(), dir_type: self.dir_type, start_tangent: self.start_tangent, end_tangent: self.end_tangent }
+        Self {
+            base: self.base.clone_exact_shared(),
+            dir_type: self.dir_type,
+            start_tangent: self.start_tangent,
+            end_tangent: self.end_tangent,
+        }
     }
 
     /// `SmTangentField_TYPE`.
@@ -514,7 +556,12 @@ impl TangentFieldCurve {
         end_tangent: Vec3,
         uv_domain: Option<Extent2d>,
     ) -> Result<Self> {
-        Ok(Self { base: CrvOnSurf::new(k, uv_curve, surface, uv_domain, 0)?, dir_type: dir_type.code(), start_tangent, end_tangent })
+        Ok(Self {
+            base: CrvOnSurf::new(k, uv_curve, surface, uv_domain, 0)?,
+            dir_type: dir_type.code(),
+            start_tangent,
+            end_tangent,
+        })
     }
 
     /// The convenience constructor (`Create`), as [`TangentField::create`]: the end
@@ -533,7 +580,8 @@ impl TangentFieldCurve {
         start: CurveEnd<'_>,
         end: CurveEnd<'_>,
     ) -> Result<Self> {
-        let (start_tangent, end_tangent) = end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
+        let (start_tangent, end_tangent) =
+            end_tangents(k, approx_tol_3d, base_3d_curve, start, end)?;
 
         // allocate SmTangentField
         Self::new(
@@ -550,12 +598,21 @@ impl TangentFieldCurve {
     /// The tangent field on `base` with the members `m` (upstream's `this` when a
     /// base-class method of `base` calls a virtual).
     pub(crate) const fn from_parts(base: CrvOnSurf, m: TangentFieldMembers) -> Self {
-        Self { base, dir_type: m.dir_type, start_tangent: m.start_tangent, end_tangent: m.end_tangent }
+        Self {
+            base,
+            dir_type: m.dir_type,
+            start_tangent: m.start_tangent,
+            end_tangent: m.end_tangent,
+        }
     }
 
     /// The tangent-field members (without the base).
     pub(crate) const fn members(&self) -> TangentFieldMembers {
-        TangentFieldMembers { dir_type: self.dir_type, start_tangent: self.start_tangent, end_tangent: self.end_tangent }
+        TangentFieldMembers {
+            dir_type: self.dir_type,
+            start_tangent: self.start_tangent,
+            end_tangent: self.end_tangent,
+        }
     }
 
     /// The `SmCrvOnSurf` part.
@@ -649,8 +706,9 @@ impl TangentFieldCurve {
 
         if rtn {
             // check equivalence of these objects
-            rtn =
-                self.dir_type == other.dir_type && self.start_tangent.approx_eq(other.start_tangent) && self.end_tangent.approx_eq(other.end_tangent);
+            rtn = self.dir_type == other.dir_type
+                && self.start_tangent.approx_eq(other.start_tangent)
+                && self.end_tangent.approx_eq(other.end_tangent);
         }
 
         // all done
@@ -663,7 +721,14 @@ impl TangentFieldCurve {
     ///
     /// Those of the UV curve's evaluation and the surface normal.
     pub fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3> {
-        field_point(k, self.base.uv_curve(), self.base.surface(), self.start_tangent, self.end_tangent, t)
+        field_point(
+            k,
+            self.base.uv_curve(),
+            self.base.surface(),
+            self.start_tangent,
+            self.end_tangent,
+            t,
+        )
     }
 
     /// The field value at `t` and, for `num_derivs == 1`, its forward-difference
@@ -684,9 +749,19 @@ impl TangentFieldCurve {
     /// Those of the member reads; those of the base read (upstream ignores that status
     /// and returns an object whose UV curve and surface are null, which every query
     /// then dereferences; see the module deviations).
-    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        dim: u64,
+        version: u64,
+    ) -> Result<Self> {
         let (rec, base) = read_parts(k, db, dim, version)?;
-        Ok(Self { base: base?, dir_type: rec.dir_type, start_tangent: rec.start_tangent, end_tangent: rec.end_tangent })
+        Ok(Self {
+            base: base?,
+            dir_type: rec.dir_type,
+            start_tangent: rec.start_tangent,
+            end_tangent: rec.end_tangent,
+        })
     }
 }
 
@@ -699,7 +774,14 @@ impl CurveEvaluate for TangentFieldCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, _from_left: bool, _non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        _from_left: bool,
+        _non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs)
     }
 
@@ -731,7 +813,12 @@ pub struct TangentFieldRecord {
 /// # Errors
 ///
 /// Those of the binary reads; [`SolidError::Unported`] for the `SmCrvOnSurf` part.
-pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64) -> Result<TangentFieldRecord> {
+pub fn read_from_db(
+    k: &Kernel,
+    db: &mut DatabaseReader,
+    dim: u64,
+    version: u64,
+) -> Result<TangentFieldRecord> {
     let (rec, base) = read_parts(k, db, dim, version)?;
     ignore_status(base)?;
 
@@ -740,8 +827,17 @@ pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64)
 }
 
 /// The tangent-field members, then the result of the `SmCrvOnSurf` read.
-fn read_parts(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64) -> Result<(TangentFieldRecord, Result<CrvOnSurf>)> {
-    let mut rec = TangentFieldRecord { dir_type: 0, start_tangent: Vec3::UNDEF, end_tangent: Vec3::UNDEF };
+fn read_parts(
+    k: &Kernel,
+    db: &mut DatabaseReader,
+    dim: u64,
+    version: u64,
+) -> Result<(TangentFieldRecord, Result<CrvOnSurf>)> {
+    let mut rec = TangentFieldRecord {
+        dir_type: 0,
+        start_tangent: Vec3::UNDEF,
+        end_tangent: Vec3::UNDEF,
+    };
     if db.file_type() == FileType::Ascii {
         if let Some(s) = db.in_stream_mut() {
             if let Some(v) = s.extract_ulong() {
@@ -778,7 +874,12 @@ fn read_parts(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64) -> Re
 // ---- unported callees -------------------------------------------------------------
 
 /// `SmCrvOnSurf::ReadFromDB` into the tangent field.
-fn read_crv_on_surf(k: &Kernel, db: &mut DatabaseReader, _dim: u64, version: u64) -> Result<CrvOnSurf> {
+fn read_crv_on_surf(
+    k: &Kernel,
+    db: &mut DatabaseReader,
+    _dim: u64,
+    version: u64,
+) -> Result<CrvOnSurf> {
     CrvOnSurf::read_from_db(k, db, version)
 }
 
@@ -788,8 +889,17 @@ fn surface_eq<S: SurfaceEvaluate>(k: &Kernel, a: &S, b: &S) -> Result<bool> {
 }
 
 /// `m_pSurface->EvaluateNormal(uv, TRUE, TRUE, normal)`.
-fn surface_evaluate_normal<S: SurfaceEvaluate>(k: &Kernel, surface: &S, uv: Point2) -> Result<Vec3> {
-    surface.evaluate_normal(k, uv, crate::nurbs::knots::Side::Left, crate::nurbs::knots::Side::Left)
+fn surface_evaluate_normal<S: SurfaceEvaluate>(
+    k: &Kernel,
+    surface: &S,
+    uv: Point2,
+) -> Result<Vec3> {
+    surface.evaluate_normal(
+        k,
+        uv,
+        crate::nurbs::knots::Side::Left,
+        crate::nurbs::knots::Side::Left,
+    )
 }
 
 #[cfg(test)]
@@ -798,12 +908,19 @@ mod tests {
     use crate::curve::hermite_curve::HermiteCurve;
 
     fn hermite(p1: [f64; 3], d1: [f64; 3], p2: [f64; 3], d2: [f64; 3], dim: u64) -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::from_array(p1), Vec3::from_array(d1), Vec3::from_array(p2), Vec3::from_array(d2), dim))
+        Curve::from(HermiteCurve::new(
+            Vec3::from_array(p1),
+            Vec3::from_array(d1),
+            Vec3::from_array(p2),
+            Vec3::from_array(d2),
+            dim,
+        ))
     }
 
     fn domain() -> Extent2d {
         let mut d = Extent2d::new();
-        d.set_min_max(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)).unwrap();
+        d.set_min_max(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0))
+            .unwrap();
         d
     }
 
@@ -831,11 +948,26 @@ mod tests {
     #[test]
     fn ends_return_stored_tangents() {
         let k = &Kernel::default();
-        let uv = hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 2);
+        let uv = hermite(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            2,
+        );
         let srf = unit_square();
         let s = Vec3::new(0.0, 1.0, 0.0);
         let e = Vec3::new(0.0, 0.0, 1.0);
-        let tf = TangentField::new(k, &uv, &srf, TangentDirType::Interpolate, s, e, Some(domain())).unwrap();
+        let tf = TangentField::new(
+            k,
+            &uv,
+            &srf,
+            TangentDirType::Interpolate,
+            s,
+            e,
+            Some(domain()),
+        )
+        .unwrap();
         assert_eq!(tf.evaluate_point(k, 0.0).unwrap(), s);
         assert_eq!(tf.evaluate_point(k, 1.0).unwrap(), e);
         let d = tf.evaluate(k, 1.0, 1).unwrap();
@@ -851,16 +983,41 @@ mod tests {
     #[test]
     fn equality_same_surface() {
         let k = &Kernel::default();
-        let uv = hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 2);
+        let uv = hermite(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            2,
+        );
         let srf = unit_square();
         let s = Vec3::new(0.0, 1.0, 0.0);
         let e = Vec3::new(0.0, 0.0, 1.0);
-        let a = TangentField::new(k, &uv, &srf, TangentDirType::Interpolate, s, e, Some(domain())).unwrap();
-        let b = TangentField::new(k, &uv, &srf, TangentDirType::Constant, s, e, Some(domain())).unwrap();
+        let a = TangentField::new(
+            k,
+            &uv,
+            &srf,
+            TangentDirType::Interpolate,
+            s,
+            e,
+            Some(domain()),
+        )
+        .unwrap();
+        let b = TangentField::new(k, &uv, &srf, TangentDirType::Constant, s, e, Some(domain()))
+            .unwrap();
         assert!(a.approx_eq(k, &a).unwrap());
         assert!(!a.approx_eq(k, &b).unwrap());
         let srf2 = unit_square();
-        let c = TangentField::new(k, &uv, &srf2, TangentDirType::Interpolate, s, e, Some(domain())).unwrap();
+        let c = TangentField::new(
+            k,
+            &uv,
+            &srf2,
+            TangentDirType::Interpolate,
+            s,
+            e,
+            Some(domain()),
+        )
+        .unwrap();
         // equal surfaces through SmSurface::operator==
         assert!(a.approx_eq(k, &c).unwrap());
     }
@@ -868,18 +1025,57 @@ mod tests {
     #[test]
     fn create_checks_ends() {
         let k = &Kernel::default();
-        let base = hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 3);
-        let uv = hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 2);
-        let sc = hermite([0.0; 3], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0], 3);
-        let ec = hermite([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], 3);
+        let base = hermite(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            3,
+        );
+        let uv = hermite(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            2,
+        );
+        let sc = hermite(
+            [0.0; 3],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            3,
+        );
+        let ec = hermite(
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            3,
+        );
         let srf = unit_square();
-        let start = CurveEnd { curve: &sc, param: 0.0, opposite: false };
-        let end = CurveEnd { curve: &ec, param: 0.0, opposite: true };
+        let start = CurveEnd {
+            curve: &sc,
+            param: 0.0,
+            opposite: false,
+        };
+        let end = CurveEnd {
+            curve: &ec,
+            param: 0.0,
+            opposite: true,
+        };
         // matching ends build the field over the surface's natural UV domain
         assert!(TangentField::create(k, 1e-6, &base, &uv, &srf, start, end).is_ok());
         // a mismatched end is SM_ERR
-        let bad = CurveEnd { curve: &ec, param: 1.0, opposite: false };
-        assert!(matches!(TangentField::create(k, 1e-6, &base, &uv, &srf, start, bad), Err(SolidError::Upstream { code: 1001, .. })));
+        let bad = CurveEnd {
+            curve: &ec,
+            param: 1.0,
+            opposite: false,
+        };
+        assert!(matches!(
+            TangentField::create(k, 1e-6, &base, &uv, &srf, start, bad),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
@@ -888,7 +1084,12 @@ mod tests {
         use crate::topology::geometry_write::write_curve;
         let k = &Kernel::default();
         let uv = Curve::from(
-            crate::nurbs::b_spline_curve::BSplineCurve::create_line_segment(2, Vec3::new(0.1, 0.2, 0.0), Vec3::new(0.8, 0.9, 0.0)).unwrap(),
+            crate::nurbs::b_spline_curve::BSplineCurve::create_line_segment(
+                2,
+                Vec3::new(0.1, 0.2, 0.0),
+                Vec3::new(0.8, 0.9, 0.0),
+            )
+            .unwrap(),
         );
         let tf = TangentFieldCurve::new(
             k,
@@ -910,11 +1111,15 @@ mod tests {
             let mut db = DatabaseReader::new();
             db.open_for_read(w.into_bytes(), ft);
             let h = db.read_type(true).unwrap();
-            let r = Curve::read_from_db(k, h.type_code.unwrap(), &mut db, h.dim.unwrap(), 30).unwrap();
+            let r =
+                Curve::read_from_db(k, h.type_code.unwrap(), &mut db, h.dim.unwrap(), 30).unwrap();
             assert_eq!(r.type_code(), TYPE);
             assert!(r.approx_eq(k, &c).unwrap());
             for t in [0.0, 0.3, 0.5, 1.0] {
-                assert_eq!(r.evaluate_point(k, t).unwrap(), c.evaluate_point(k, t).unwrap());
+                assert_eq!(
+                    r.evaluate_point(k, t).unwrap(),
+                    c.evaluate_point(k, t).unwrap()
+                );
             }
             assert!(r.evaluate(k, 0.5, 2, true, true).is_err());
             // the base Copy slices the derived object
@@ -937,6 +1142,9 @@ mod tests {
         assert_eq!(rec.end_tangent, Vec3::new(4.0, 5.0, 6.0));
         let mut db = DatabaseReader::new();
         db.open_for_read(bytes.get(..20).unwrap().to_vec(), FileType::Binary);
-        assert!(matches!(read_from_db(&Kernel::default(), &mut db, 3, 30), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            read_from_db(&Kernel::default(), &mut db, 3, 30),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 }

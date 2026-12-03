@@ -117,7 +117,8 @@ use crate::topology::topology::Topology;
 use crate::topology::topology::{self as topo};
 use crate::topology::vertexuse;
 use crate::topology::{
-    Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, LoopuseStart, RegionId, ShellId, VertexId, VertexuseId, VertexuseOwner,
+    Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, LoopuseStart, RegionId, ShellId,
+    VertexId, VertexuseId, VertexuseOwner,
 };
 
 const OP: &str = "topology::vertex";
@@ -185,7 +186,13 @@ pub fn tolerance(b: &Brep, v: VertexId) -> Result<f64> {
 /// # Errors
 ///
 /// [`SolidError::NotFound`] for a dangling id.
-pub fn set_tolerance(b: &mut Brep, v: VertexId, new_zone_tol_3d: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
+pub fn set_tolerance(
+    b: &mut Brep,
+    v: VertexId,
+    new_zone_tol_3d: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
     // SM_REF1(bCascadeToBndries): not used here
     let _ = cascade_to_boundaries;
     let r = b.vertex_mut(v)?;
@@ -271,7 +278,16 @@ pub fn vertexuses_with_attribute(
     vertexuse_key: &dyn Fn(VertexuseId) -> ObjectKey,
     attribute_id: u64,
 ) -> Result<Vec<VertexuseId>> {
-    Ok(b.vertex(v)?.vertexuses.iter().copied().filter(|&vu| attributes.find_attribute(vertexuse_key(vu), attribute_id).is_some()).collect())
+    Ok(b.vertex(v)?
+        .vertexuses
+        .iter()
+        .copied()
+        .filter(|&vu| {
+            attributes
+                .find_attribute(vertexuse_key(vu), attribute_id)
+                .is_some()
+        })
+        .collect())
 }
 
 /// `GetBrep`: the B-rep reached through the primary vertex use's shell; `None` without
@@ -306,7 +322,10 @@ fn edge_set_tolerance(b: &mut Brep, e: EdgeId, tol: f64) -> Result<()> {
 /// (`pEU->GetVertexuse()->GetVertex()`, dereferencing the vertex use).
 fn edgeuse_vertex(b: &Brep, eu: Option<EdgeuseId>) -> Result<Option<VertexId>> {
     let eu = eu.ok_or_else(|| null("edge without primary edge use or mate"))?;
-    let vu = b.edgeuse(eu)?.vertexuse.ok_or_else(|| null("edge use without vertex use"))?;
+    let vu = b
+        .edgeuse(eu)?
+        .vertexuse
+        .ok_or_else(|| null("edge use without vertex use"))?;
     Ok(b.vertexuse(vu)?.vertex)
 }
 
@@ -381,11 +400,16 @@ pub fn edge_vertices(b: &Brep, e: EdgeId) -> Result<Vec<Option<VertexId>>> {
 /// (upstream's `SER` status).
 pub fn edge_end_tangent(k: &Kernel, b: &Brep, e: EdgeId, at_start: bool) -> Result<Vec3> {
     let r = b.edge(e)?;
-    let curve = r.curve.as_ref().ok_or_else(|| null("GetEndTangent: edge without curve"))?;
+    let curve = r
+        .curve
+        .as_ref()
+        .ok_or_else(|| null("GetEndTangent: edge without curve"))?;
     let ivl = r.interval;
     let param = if at_start { ivl.min() } else { ivl.max() };
     let pv = curve.evaluate(k, param, 1, true, true)?;
-    pv.get(1).copied().ok_or_else(|| null("GetEndTangent: no derivative"))
+    pv.get(1)
+        .copied()
+        .ok_or_else(|| null("GetEndTangent: no derivative"))
 }
 
 /// `SmLoopuse::GetVertices` without attribute filter (CO-PORTED from unit
@@ -419,7 +443,10 @@ pub fn loopuse_vertices(b: &Brep, lu: LoopuseId) -> Result<Vec<Option<VertexId>>
             return Err(null("loop use CCW chain does not close"));
         }
         visited += 1;
-        let vu = b.edgeuse(cur)?.vertexuse.ok_or_else(|| null("loop edge use without vertex use"))?;
+        let vu = b
+            .edgeuse(cur)?
+            .vertexuse
+            .ok_or_else(|| null("loop edge use without vertex use"))?;
         add_unique(&mut out, b.vertexuse(vu)?.vertex);
         eu = b.edgeuse(cur)?.ccw;
         if eu == start {
@@ -436,7 +463,10 @@ pub fn loopuse_vertices(b: &Brep, lu: LoopuseId) -> Result<Vec<Option<VertexId>>
 /// [`SolidError::InvalidInput`] for a loop without loop use; those of
 /// [`loopuse_vertices`].
 pub fn loop_vertices(b: &Brep, l: LoopId) -> Result<Vec<Option<VertexId>>> {
-    let lu = b.loop_(l)?.loopuse.ok_or_else(|| null("loop without loop use"))?;
+    let lu = b
+        .loop_(l)?
+        .loopuse
+        .ok_or_else(|| null("loop without loop use"))?;
     loopuse_vertices(b, lu)
 }
 
@@ -449,7 +479,11 @@ pub fn loop_vertices(b: &Brep, l: LoopId) -> Result<Vec<Option<VertexId>>> {
 ///
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] where
 /// upstream dereferences null.
-pub fn vertexuse_of_face(b: &Brep, v: VertexId, face: Option<FaceId>) -> Result<Option<VertexuseId>> {
+pub fn vertexuse_of_face(
+    b: &Brep,
+    v: VertexId,
+    face: Option<FaceId>,
+) -> Result<Option<VertexuseId>> {
     // init return
     let mut ret = None;
 
@@ -489,7 +523,12 @@ pub fn vertexuse_of_face(b: &Brep, v: VertexId, face: Option<FaceId>) -> Result<
 ///
 /// [`SolidError::NotFound`] for a dangling id; those of [`vertexuse::faceuse`] and
 /// [`vertexuse::is_connected_to`].
-pub fn vertexuses_of_face(b: &Brep, v: VertexId, face: Option<FaceId>, connect: Option<EntityRef>) -> Result<Vec<VertexuseId>> {
+pub fn vertexuses_of_face(
+    b: &Brep,
+    v: VertexId,
+    face: Option<FaceId>,
+    connect: Option<EntityRef>,
+) -> Result<Vec<VertexuseId>> {
     // init return; no work - no face
     let mut out = Vec::new();
     let Some(f) = face else {
@@ -518,7 +557,12 @@ pub fn vertexuses_of_face(b: &Brep, v: VertexId, face: Option<FaceId>, connect: 
 ///
 /// [`SolidError::NotFound`] for a dangling id; those of
 /// [`vertexuse::is_connected_to`].
-pub fn vertexuses_of_edge(b: &Brep, v: VertexId, edge: Option<EdgeId>, connect: Option<EntityRef>) -> Result<Vec<VertexuseId>> {
+pub fn vertexuses_of_edge(
+    b: &Brep,
+    v: VertexId,
+    edge: Option<EdgeId>,
+    connect: Option<EntityRef>,
+) -> Result<Vec<VertexuseId>> {
     // init return; no work - no edge
     let mut out = Vec::new();
     let Some(e) = edge else {
@@ -557,7 +601,8 @@ pub fn edges(b: &Brep, v: VertexId, face: Option<FaceId>) -> Result<Vec<EdgeId>>
     for vu in vertexuses(b, v)? {
         // when vertexuse is an edgeVertexuse type
         if vertexuse::is_edge_vertexuse(b, vu)? {
-            let eu = vertexuse::edgeuse(b, vu)?.ok_or_else(|| null("GetEdges: edge vertex use without edge use"))?;
+            let eu = vertexuse::edgeuse(b, vu)?
+                .ok_or_else(|| null("GetEdges: edge vertex use without edge use"))?;
             let f = eu1::face(b, eu)?;
             let e = eu1::edge(b, eu)?;
 
@@ -577,7 +622,12 @@ pub fn edges(b: &Brep, v: VertexId, face: Option<FaceId>) -> Result<Vec<EdgeId>>
 /// # Errors
 ///
 /// Those of [`edges`] and [`edge_vertex_pair`].
-pub fn common_edges(b: &Brep, v: VertexId, other: Option<VertexId>, face: Option<FaceId>) -> Result<Vec<EdgeId>> {
+pub fn common_edges(
+    b: &Brep,
+    v: VertexId,
+    other: Option<VertexId>,
+    face: Option<FaceId>,
+) -> Result<Vec<EdgeId>> {
     let mut out = Vec::new();
 
     // For every vertex->Edge
@@ -606,7 +656,10 @@ pub fn faces(b: &Brep, v: VertexId) -> Result<Vec<FaceId>> {
         // when vertexuse is not a ShellVertex
         if !vertexuse::is_shell_vertexuse(b, vu)? {
             if let Some(fu) = vertexuse::faceuse(b, vu)? {
-                let f = b.faceuse(fu)?.face.ok_or_else(|| null("GetFaces: face use without face"))?;
+                let f = b
+                    .faceuse(fu)?
+                    .face
+                    .ok_or_else(|| null("GetFaces: face use without face"))?;
                 add_unique(&mut out, f);
             }
         }
@@ -656,7 +709,8 @@ pub fn regions(b: &Brep, v: VertexId) -> Result<Vec<RegionId>> {
     let mut out = Vec::new();
     for vu in vertexuses(b, v)? {
         if let Some(s) = vertexuse::shell(b, vu)? {
-            let r = eu1::shell_region(b, s)?.ok_or_else(|| null("GetRegions: shell without region"))?;
+            let r =
+                eu1::shell_region(b, s)?.ok_or_else(|| null("GetRegions: shell without region"))?;
             add_unique(&mut out, r);
         }
     }
@@ -719,10 +773,19 @@ pub fn is_connected_to(b: &Brep, v: VertexId, target: Option<EntityRef>) -> Resu
 /// `GetEndTangent` whose status upstream ignores (`SE`): the tangent, or `None` when
 /// the evaluation failed (the tangent is left as it was). A missing curve is the null
 /// dereference upstream; [`SolidError::Unported`] propagates.
-fn end_tangent_ignoring_status(k: &Kernel, b: &Brep, e: EdgeId, at_start: bool) -> Result<Option<Vec3>> {
+fn end_tangent_ignoring_status(
+    k: &Kernel,
+    b: &Brep,
+    e: EdgeId,
+    at_start: bool,
+) -> Result<Option<Vec3>> {
     match edge_end_tangent(k, b, e, at_start) {
         Ok(t) => Ok(Some(t)),
-        Err(err @ (SolidError::Unported { .. } | SolidError::InvalidInput { .. } | SolidError::NotFound { .. })) => Err(err),
+        Err(
+            err @ (SolidError::Unported { .. }
+            | SolidError::InvalidInput { .. }
+            | SolidError::NotFound { .. }),
+        ) => Err(err),
         Err(_) => Ok(None),
     }
 }
@@ -736,7 +799,14 @@ fn end_tangent_ignoring_status(k: &Kernel, b: &Brep, e: EdgeId, at_start: bool) 
 /// [`SolidError::NotFound`] for a dangling id; those of [`edge_start_vertex`];
 /// [`SolidError::InvalidInput`] for an edge without curve. A tangent whose evaluation
 /// fails is the `SmVector3d` default ([`Vec3::UNDEF`]), as upstream.
-pub fn are_edges_tangent(k: &Kernel, b: &Brep, v: VertexId, e1: EdgeId, e2: EdgeId, angle_tol_deg: f64) -> Result<bool> {
+pub fn are_edges_tangent(
+    k: &Kernel,
+    b: &Brep,
+    v: VertexId,
+    e1: EdgeId,
+    e2: EdgeId,
+    angle_tol_deg: f64,
+) -> Result<bool> {
     // a failed GetEndTangent leaves the default SmVector3d (SM_UNDEF_DOUBLE)
     let tan1 = if edge_start_vertex(b, e1)? == Some(v) {
         end_tangent_ignoring_status(k, b, e1, true)?.unwrap_or(Vec3::UNDEF)
@@ -800,7 +870,9 @@ pub fn is_on_pole(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bool> {
 /// A tangent neither `IsLine` nor `GetEndTangent` wrote is the `SmVector3d` default
 /// ([`Vec3::UNDEF`]), as upstream.
 pub fn is_topological_vertex(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bool> {
-    let reject_cusps_and_errors = k.fixes.is_topological_vertex_rejects_cusps_and_tangent_errors;
+    let reject_cusps_and_errors = k
+        .fixes
+        .is_topological_vertex_rejects_cusps_and_tangent_errors;
     let sedges = edges(b, v, None)?;
 
     // only edges connected to exactly 2 edges are Topological
@@ -834,8 +906,10 @@ pub fn is_topological_vertex(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bo
         let r = b.edge(e)?;
         match &r.curve {
             Some(c) => {
-                let inside_out_line = reject_cusps_and_errors && matches!(c.kind(), CurveKind::Line(l) if l.inside_out());
-                Ok(c.is_line(k, IS_LINE_SAMPLES, r.tolerance / 1000.0)?.map(|(_, t)| if inside_out_line { -t } else { t }))
+                let inside_out_line = reject_cusps_and_errors
+                    && matches!(c.kind(), CurveKind::Line(l) if l.inside_out());
+                Ok(c.is_line(k, IS_LINE_SAMPLES, r.tolerance / 1000.0)?
+                    .map(|(_, t)| if inside_out_line { -t } else { t }))
             }
             None => Ok(None),
         }
@@ -871,7 +945,8 @@ pub fn is_topological_vertex(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bo
 
         // If different curves, get tangent directions at this vertex.
         if curves_differ {
-            for (e, at_start, tan) in [(edge1, at_start1, &mut tan1), (edge2, at_start2, &mut tan2)] {
+            for (e, at_start, tan) in [(edge1, at_start1, &mut tan1), (edge2, at_start2, &mut tan2)]
+            {
                 if at_start {
                     // SER: a failed status is returned as the SmBoolean result (TRUE)
                     // unless WR-92 propagates it.
@@ -879,7 +954,12 @@ pub fn is_topological_vertex(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bo
                         Ok(t) => *tan = Some(t),
                         Err(err)
                             if reject_cusps_and_errors
-                                || matches!(err, SolidError::Unported { .. } | SolidError::InvalidInput { .. } | SolidError::NotFound { .. }) =>
+                                || matches!(
+                                    err,
+                                    SolidError::Unported { .. }
+                                        | SolidError::InvalidInput { .. }
+                                        | SolidError::NotFound { .. }
+                                ) =>
                         {
                             return Err(err);
                         }
@@ -904,7 +984,10 @@ pub fn is_topological_vertex(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<bo
             let (at_start1, at_start2) = if let Some(ends) = ends_at_start {
                 ends
             } else {
-                (edge_start_vertex(b, edge1)? == Some(v), edge_start_vertex(b, edge2)? == Some(v))
+                (
+                    edge_start_vertex(b, edge1)? == Some(v),
+                    edge_start_vertex(b, edge2)? == Some(v),
+                )
             };
             if at_start1 {
                 t1 = -t1;
@@ -1035,8 +1118,14 @@ enum GapRef {
 
 fn read_gap(b: &Brep, g: GapRef) -> Result<HeldGap> {
     Ok(match g {
-        GapRef::Edge(vu) => HeldGap { holder: vu, gap: VertexGap::Edge(b.vertexuse(vu)?.vertex_edge_gap) },
-        GapRef::Face(vu) => HeldGap { holder: vu, gap: VertexGap::Face(b.vertexuse(vu)?.vertex_face_gap) },
+        GapRef::Edge(vu) => HeldGap {
+            holder: vu,
+            gap: VertexGap::Edge(b.vertexuse(vu)?.vertex_edge_gap),
+        },
+        GapRef::Face(vu) => HeldGap {
+            holder: vu,
+            gap: VertexGap::Face(b.vertexuse(vu)?.vertex_face_gap),
+        },
     })
 }
 
@@ -1052,7 +1141,13 @@ fn read_gap(b: &Brep, g: GapRef) -> Result<HeldGap> {
 /// [`SolidError::NotFound`] for a dangling id; those of the gap queries;
 /// [`SolidError::InvalidInput`] for a gap to list without `gaps` (upstream dereferences
 /// the null array).
-pub fn max_up_dim_gap_3d(k: &Kernel, b: &mut Brep, v: VertexId, gaps: Option<&mut Vec<HeldGap>>, tol: Option<f64>) -> Result<Option<HeldGap>> {
+pub fn max_up_dim_gap_3d(
+    k: &Kernel,
+    b: &mut Brep,
+    v: VertexId,
+    gaps: Option<&mut Vec<HeldGap>>,
+    tol: Option<f64>,
+) -> Result<Option<HeldGap>> {
     // init output
     let mut listed: Vec<GapRef> = Vec::new();
 
@@ -1064,8 +1159,12 @@ pub fn max_up_dim_gap_3d(k: &Kernel, b: &mut Brep, v: VertexId, gaps: Option<&mu
         // Vertex/Edge Gap, then Vertex/Face Gap
         for kind in [GapRef::Edge(vu), GapRef::Face(vu)] {
             let gap = match kind {
-                GapRef::Edge(_) => vertexuse::vertex_edge_gap(k, b, vu, false)?.map(VertexGap::Edge),
-                GapRef::Face(_) => vertexuse::vertex_face_gap(k, b, vu, false)?.map(VertexGap::Face),
+                GapRef::Edge(_) => {
+                    vertexuse::vertex_edge_gap(k, b, vu, false)?.map(VertexGap::Edge)
+                }
+                GapRef::Face(_) => {
+                    vertexuse::vertex_face_gap(k, b, vu, false)?.map(VertexGap::Face)
+                }
             };
             let Some(gap) = gap else {
                 continue;
@@ -1107,7 +1206,13 @@ pub fn max_up_dim_gap_3d(k: &Kernel, b: &mut Brep, v: VertexId, gaps: Option<&mu
 /// # Errors
 ///
 /// Those of [`max_up_dim_gap_3d`].
-pub fn max_gap_3d(k: &Kernel, b: &mut Brep, v: VertexId, gaps: Option<&mut Vec<HeldGap>>, tol: Option<f64>) -> Result<Option<HeldGap>> {
+pub fn max_gap_3d(
+    k: &Kernel,
+    b: &mut Brep,
+    v: VertexId,
+    gaps: Option<&mut Vec<HeldGap>>,
+    tol: Option<f64>,
+) -> Result<Option<HeldGap>> {
     max_up_dim_gap_3d(k, b, v, gaps, tol)
 }
 
@@ -1166,11 +1271,23 @@ pub fn notify(
     vertexuse_ref: &dyn Fn(VertexuseId) -> ObjectRef,
 ) -> Result<()> {
     use NotifyOperation as N;
-    if matches!(operation, N::PostEdit | N::SplitInBrep | N::MergeInBrep | N::ChangeGeometry) {
+    if matches!(
+        operation,
+        N::PostEdit | N::SplitInBrep | N::MergeInBrep | N::ChangeGeometry
+    ) {
         // pass the notify call along to all Vertexuses so that those can clean up their
         // cached gaps
         for vu in vertexuses(b, v)? {
-            vertexuse::notify(b, vu, records, attributes, context.as_deref_mut(), operation, vertexuse_ref(vu), data)?;
+            vertexuse::notify(
+                b,
+                vu,
+                records,
+                attributes,
+                context.as_deref_mut(),
+                operation,
+                vertexuse_ref(vu),
+                data,
+            )?;
         }
     }
     // SM_NO_UNKNOWN: SE_MSG only (compiled out of the release build)
@@ -1196,7 +1313,17 @@ pub fn set_point(
     this: ObjectRef,
     vertexuse_ref: &dyn Fn(VertexuseId) -> ObjectRef,
 ) -> Result<()> {
-    notify(b, v, records, attributes, context, NotifyOperation::ChangeGeometry, this, [None; 3], vertexuse_ref)?;
+    notify(
+        b,
+        v,
+        records,
+        attributes,
+        context,
+        NotifyOperation::ChangeGeometry,
+        this,
+        [None; 3],
+        vertexuse_ref,
+    )?;
     b.vertex_mut(v)?.point = new_point;
     Ok(())
 }
@@ -1244,13 +1371,21 @@ pub fn check_pointers(b: &Brep, v: VertexId) -> Result<bool> {
     };
     let fu_face = |fu: FaceuseId| -> Result<Option<FaceId>> { Ok(b.faceuse(fu)?.face) };
     let fu_mate = |fu: FaceuseId| -> Result<Option<FaceuseId>> { Ok(b.faceuse(fu)?.mate) };
-    let fu_has = |fu: FaceuseId, lu: LoopuseId| -> Result<bool> { Ok(b.faceuse(fu)?.loopuses.contains(&lu)) };
+    let fu_has = |fu: FaceuseId, lu: LoopuseId| -> Result<bool> {
+        Ok(b.faceuse(fu)?.loopuses.contains(&lu))
+    };
     let face_fu = |f: FaceId| -> Result<Option<FaceuseId>> { Ok(b.face(f)?.faceuse) };
     let loop_lu = |l: LoopId| -> Result<Option<LoopuseId>> { Ok(b.loop_(l)?.loopuse) };
     let vu_vertex = |vu: VertexuseId| -> Result<Option<VertexId>> { Ok(b.vertexuse(vu)?.vertex) };
-    let vu_is_edge = |vu: VertexuseId| -> Result<bool> { Ok(matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Edgeuse(_))) };
-    let eu_is_loop = |eu: EdgeuseId| -> Result<bool> { Ok(matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Loopuse(_))) };
-    let eu_is_shell = |eu: EdgeuseId| -> Result<bool> { Ok(matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Shell(_))) };
+    let vu_is_edge = |vu: VertexuseId| -> Result<bool> {
+        Ok(matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Edgeuse(_)))
+    };
+    let eu_is_loop = |eu: EdgeuseId| -> Result<bool> {
+        Ok(matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Loopuse(_)))
+    };
+    let eu_is_shell = |eu: EdgeuseId| -> Result<bool> {
+        Ok(matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Shell(_)))
+    };
     let some_eq = |a: Option<VertexId>| a == Some(v);
 
     // For every Face - find all the Vertexuses
@@ -1317,9 +1452,38 @@ pub fn check_pointers(b: &Brep, v: VertexId) -> Result<bool> {
 
                 // LoopVertex checks
                 let all = (lu1, lu2, vuj, v1, v2, loop1, loop2, fu1, fu2, face1, face2);
-                rtn &= matches!(all, (Some(_), Some(_), Some(_), Some(_), Some(_), Some(_), Some(_), Some(_), Some(_), Some(_), Some(_)));
-                if let (true, (Some(lu1), Some(lu2), Some(vuj), Some(_), Some(_), Some(loop1), Some(_), Some(fu1), Some(fu2), Some(face1), Some(_))) =
-                    (rtn, all)
+                rtn &= matches!(
+                    all,
+                    (
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_),
+                        Some(_)
+                    )
+                );
+                if let (
+                    true,
+                    (
+                        Some(lu1),
+                        Some(lu2),
+                        Some(vuj),
+                        Some(_),
+                        Some(_),
+                        Some(loop1),
+                        Some(_),
+                        Some(fu1),
+                        Some(fu2),
+                        Some(face1),
+                        Some(_),
+                    ),
+                ) = (rtn, all)
                 {
                     /*  1 */
                     rtn &= some_eq(v1) && some_eq(v2);
@@ -1448,9 +1612,13 @@ pub fn check_pointers(b: &Brep, v: VertexId) -> Result<bool> {
                             /*  1 */
                             rtn &= some_eq(vi) && some_eq(vl);
                             /*  2 */
-                            rtn &= loops.first() == loops.get(1) && loops.first() == loops.get(2) && loops.first() == loops.get(3);
+                            rtn &= loops.first() == loops.get(1)
+                                && loops.first() == loops.get(2)
+                                && loops.first() == loops.get(3);
                             /*  3 */
-                            rtn &= faces.first() == faces.get(1) && faces.first() == faces.get(2) && faces.first() == faces.get(3);
+                            rtn &= faces.first() == faces.get(1)
+                                && faces.first() == faces.get(2)
+                                && faces.first() == faces.get(3);
                             /*  4 */
                             rtn &= eu1::mate(b, e1)? == Some(e2)
                                 && eu1::mate(b, e2)? == Some(e1)
@@ -1476,11 +1644,20 @@ pub fn check_pointers(b: &Brep, v: VertexId) -> Result<bool> {
                                 && eu1::vertexuse(b, e3)? == Some(u3)
                                 && eu1::vertexuse(b, e4)? == Some(u4);
                             /* 12 */
-                            rtn &= vu_is_edge(u1)? && vu_is_edge(u2)? && vu_is_edge(u3)? && vu_is_edge(u4)?;
+                            rtn &= vu_is_edge(u1)?
+                                && vu_is_edge(u2)?
+                                && vu_is_edge(u3)?
+                                && vu_is_edge(u4)?;
                             /* 13 */
-                            rtn &= eu_is_loop(e1)? && eu_is_loop(e2)? && eu_is_loop(e3)? && eu_is_loop(e4)?;
+                            rtn &= eu_is_loop(e1)?
+                                && eu_is_loop(e2)?
+                                && eu_is_loop(e3)?
+                                && eu_is_loop(e4)?;
                             /* 14 */
-                            rtn &= lu_is(l1, true)? && lu_is(l2, true)? && lu_is(l3, true)? && lu_is(l4, true)?;
+                            rtn &= lu_is(l1, true)?
+                                && lu_is(l2, true)?
+                                && lu_is(l3, true)?
+                                && lu_is(l4, true)?;
                         }
                     }
                     _ => rtn = false,
@@ -1507,11 +1684,31 @@ mod tests {
     /// with optional line curves; plus a shell vertex v3.
     fn chain(curves: bool, d1: Vec3, d2: Vec3) -> (Brep, [VertexId; 4], [EdgeId; 2]) {
         let mut b = Brep::new();
-        let r = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let s = b.add_shell_record(Shell { faces: Vec::new(), region: Some(r), ..Shell::default() }).unwrap();
+        let r = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let s = b
+            .add_shell_record(Shell {
+                faces: Vec::new(),
+                region: Some(r),
+                ..Shell::default()
+            })
+            .unwrap();
         let p = [Vec3::ZERO, d1, d1 + d2, Vec3::new(5.0, 5.0, 5.0)];
-        let v: Vec<VertexId> =
-            p.iter().map(|&point| b.add_vertex_record(Vertex { point, tolerance: ZONE_TOL_3D, ..Vertex::default() }).unwrap()).collect();
+        let v: Vec<VertexId> = p
+            .iter()
+            .map(|&point| {
+                b.add_vertex_record(Vertex {
+                    point,
+                    tolerance: ZONE_TOL_3D,
+                    ..Vertex::default()
+                })
+                .unwrap()
+            })
+            .collect();
         // edge i: edge uses 2i (same, at v_i) and 2i+1 (opposite, at v_{i+1})
         let mut es = Vec::new();
         for i in 0..2u32 {
@@ -1523,7 +1720,10 @@ mod tests {
             let e = b
                 .add_edge_record(Edge {
                     vertices: [v[i as usize], v[i as usize + 1]],
-                    edgeuses: vec![EdgeuseId::from_index(2 * i), EdgeuseId::from_index(2 * i + 1)],
+                    edgeuses: vec![
+                        EdgeuseId::from_index(2 * i),
+                        EdgeuseId::from_index(2 * i + 1),
+                    ],
                     interval: Extent1d::from_min_max(0.0, 1.0),
                     tolerance: ZONE_TOL_3D,
                     curve,
@@ -1537,7 +1737,11 @@ mod tests {
                 edge: Some(e),
                 owner: EdgeuseOwner::Shell(Some(s)),
                 vertexuse: Some(VertexuseId::from_index(i)),
-                orientation: if i % 2 == 0 { OrientType::Same } else { OrientType::Opposite },
+                orientation: if i % 2 == 0 {
+                    OrientType::Same
+                } else {
+                    OrientType::Opposite
+                },
                 ..Edgeuse::default()
             })
             .unwrap();
@@ -1554,7 +1758,13 @@ mod tests {
                 .unwrap();
             b.vertex_mut(vx).unwrap().vertexuses.push(vu);
         }
-        let svu = b.add_vertexuse_record(Vertexuse { vertex: Some(v[3]), owner: VertexuseOwner::Shell(Some(s)), ..Vertexuse::default() }).unwrap();
+        let svu = b
+            .add_vertexuse_record(Vertexuse {
+                vertex: Some(v[3]),
+                owner: VertexuseOwner::Shell(Some(s)),
+                ..Vertexuse::default()
+            })
+            .unwrap();
         b.vertex_mut(v[3]).unwrap().vertexuses.push(svu);
         (b, [v[0], v[1], v[2], v[3]], [es[0], es[1]])
     }
@@ -1580,8 +1790,14 @@ mod tests {
         set_exact(&mut b, v[1], false).unwrap();
         assert!(is_exact(&b, v[1]).unwrap());
         set_poly_vertex(&mut b, v[1], Some(PolyVertexId::from_index(3))).unwrap();
-        assert_eq!(poly_vertex(&b, v[1]).unwrap(), Some(PolyVertexId::from_index(3)));
-        assert_eq!(primary_vertexuse(&b, v[1]).unwrap(), Some(VertexuseId::from_index(1)));
+        assert_eq!(
+            poly_vertex(&b, v[1]).unwrap(),
+            Some(PolyVertexId::from_index(3))
+        );
+        assert_eq!(
+            primary_vertexuse(&b, v[1]).unwrap(),
+            Some(VertexuseId::from_index(1))
+        );
         assert!(brep(&b, v[1]).unwrap().is_some());
         refresh_tolerance(&mut b, v[1], false).unwrap();
         // no faces: only the edge SetTolerance (topology.edge) runs
@@ -1593,22 +1809,44 @@ mod tests {
         let (b, v, e) = chain(false, Vec3::X, Vec3::Y);
         assert_eq!(edges(&b, v[1], None).unwrap(), vec![e[0], e[1]]);
         assert_eq!(edges(&b, v[0], None).unwrap(), vec![e[0]]);
-        assert_eq!(common_edges(&b, v[0], Some(v[1]), None).unwrap(), vec![e[0]]);
+        assert_eq!(
+            common_edges(&b, v[0], Some(v[1]), None).unwrap(),
+            vec![e[0]]
+        );
         assert!(common_edges(&b, v[0], Some(v[2]), None).unwrap().is_empty());
         assert!(faces(&b, v[1]).unwrap().is_empty());
         assert_eq!(faceuses(&b, v[1]).unwrap(), vec![None, None]);
         assert!(faceuses(&b, v[3]).unwrap().is_empty());
         assert_eq!(shells(&b, v[1]).unwrap(), vec![ShellId::from_index(0)]);
         assert_eq!(regions(&b, v[1]).unwrap(), vec![RegionId::from_index(0)]);
-        assert_eq!(shell_in_region(&b, v[1], Some(RegionId::from_index(0))).unwrap(), Some(ShellId::from_index(0)));
+        assert_eq!(
+            shell_in_region(&b, v[1], Some(RegionId::from_index(0))).unwrap(),
+            Some(ShellId::from_index(0))
+        );
         assert_eq!(shell_in_region(&b, v[1], None).unwrap(), None);
         assert_eq!(edge_start_vertex(&b, e[1]).unwrap(), Some(v[1]));
-        assert_eq!(edge_vertex_pair(&b, e[1]).unwrap(), (Some(v[1]), Some(v[2])));
-        assert_eq!(edge_vertices(&b, e[0]).unwrap(), vec![Some(v[0]), Some(v[1])]);
-        assert_eq!(vertexuses_of_edge(&b, v[1], Some(e[1]), None).unwrap(), vec![VertexuseId::from_index(2)]);
+        assert_eq!(
+            edge_vertex_pair(&b, e[1]).unwrap(),
+            (Some(v[1]), Some(v[2]))
+        );
+        assert_eq!(
+            edge_vertices(&b, e[0]).unwrap(),
+            vec![Some(v[0]), Some(v[1])]
+        );
+        assert_eq!(
+            vertexuses_of_edge(&b, v[1], Some(e[1]), None).unwrap(),
+            vec![VertexuseId::from_index(2)]
+        );
         assert!(vertexuses_of_edge(&b, v[1], None, None).unwrap().is_empty());
-        assert!(vertexuses_of_face(&b, v[1], Some(FaceId::from_index(0)), None).unwrap().is_empty());
-        assert_eq!(vertexuse_of_face(&b, v[1], Some(FaceId::from_index(0))).unwrap(), None);
+        assert!(
+            vertexuses_of_face(&b, v[1], Some(FaceId::from_index(0)), None)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            vertexuse_of_face(&b, v[1], Some(FaceId::from_index(0))).unwrap(),
+            None
+        );
         assert!(is_wire_vertex(&b, v[1]).unwrap());
         assert!(!is_lamina_vertex(&b, v[1]).unwrap());
         assert!(is_shell_vertex(&b, v[3]).unwrap());
@@ -1650,7 +1888,10 @@ mod tests {
         assert!(!is_topological_vertex(&k, &mut b, v[1]).unwrap());
         b.edge_mut(e[1]).unwrap().interval = Extent1d::from_min_max(1.0, 2.0);
         assert!(is_topological_vertex(&k, &mut b, v[1]).unwrap());
-        assert!(matches!(are_edges_tangent(&k, &b, v[1], e[0], e[1], 0.5), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            are_edges_tangent(&k, &b, v[1], e[0], e[1], 0.5),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     /// WR-256: a composite curve cannot be evaluated (`SmCompositeCurve` keeps
@@ -1706,23 +1947,57 @@ mod tests {
             r.vertex_edge_gap.gap_3d = g;
         }
         for i in 0..2 {
-            b.edge_mut(EdgeId::from_index(i)).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
+            b.edge_mut(EdgeId::from_index(i)).unwrap().curve =
+                Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
         }
-        let mut list = vec![HeldGap { holder: VertexuseId::from_index(0), gap: VertexGap::Edge(VertexEdgeGap::new()) }];
+        let mut list = vec![HeldGap {
+            holder: VertexuseId::from_index(0),
+            gap: VertexGap::Edge(VertexEdgeGap::new()),
+        }];
         let m = max_up_dim_gap_3d(&k, &mut b, v[1], Some(&mut list), Some(0.3)).unwrap();
-        assert_eq!(m.map(|g| (g.holder.index(), g.gap.length())), Some((1, 0.5)));
+        assert_eq!(
+            m.map(|g| (g.holder.index(), g.gap.length())),
+            Some((1, 0.5))
+        );
         assert_eq!(list.len(), 1);
-        assert!(matches!(max_up_dim_gap_3d(&k, &mut b, v[1], None, None), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            max_up_dim_gap_3d(&k, &mut b, v[1], None, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let r = |key: u64| ObjectRef { type_code: TYPE, key: ObjectKey(key) };
+        let r = |key: u64| ObjectRef {
+            type_code: TYPE,
+            key: ObjectKey(key),
+        };
         records.insert(ObjectKey(1), Topology::new());
-        let vu_ref = |vu: VertexuseId| ObjectRef { type_code: vertexuse::TYPE, key: ObjectKey(100 + u64::from(vu.index())) };
-        set_point(&mut b, v[1], Vec3::new(1.0, 1.0, 0.0), &mut records, &mut attrs, None, r(1), &vu_ref).unwrap();
+        let vu_ref = |vu: VertexuseId| ObjectRef {
+            type_code: vertexuse::TYPE,
+            key: ObjectKey(100 + u64::from(vu.index())),
+        };
+        set_point(
+            &mut b,
+            v[1],
+            Vec3::new(1.0, 1.0, 0.0),
+            &mut records,
+            &mut attrs,
+            None,
+            r(1),
+            &vu_ref,
+        )
+        .unwrap();
         assert_eq!(point(&b, v[1]).unwrap(), Vec3::new(1.0, 1.0, 0.0));
-        assert!(!b.vertexuse(VertexuseId::from_index(1)).unwrap().vertex_edge_gap.is_init());
-        assert!(!b.vertexuse(VertexuseId::from_index(2)).unwrap().vertex_edge_gap.is_init());
+        assert!(!b
+            .vertexuse(VertexuseId::from_index(1))
+            .unwrap()
+            .vertex_edge_gap
+            .is_init());
+        assert!(!b
+            .vertexuse(VertexuseId::from_index(2))
+            .unwrap()
+            .vertex_edge_gap
+            .is_init());
     }
 
     #[test]
@@ -1731,22 +2006,31 @@ mod tests {
 
         let mut fixes = UpstreamFixes::default();
         assert!(!fixes.is_topological_vertex_rejects_cusps_and_tangent_errors);
-        assert!(UpstreamFixes::NAMES.contains(&"is_topological_vertex_rejects_cusps_and_tangent_errors"));
-        let slot = fixes.flag_mut("is_topological_vertex_rejects_cusps_and_tangent_errors").unwrap();
+        assert!(UpstreamFixes::NAMES
+            .contains(&"is_topological_vertex_rejects_cusps_and_tangent_errors"));
+        let slot = fixes
+            .flag_mut("is_topological_vertex_rejects_cusps_and_tangent_errors")
+            .unwrap();
         assert!(!*slot);
         *slot = true;
         assert!(fixes.is_topological_vertex_rejects_cusps_and_tangent_errors);
-        *fixes.flag_mut("is_topological_vertex_rejects_cusps_and_tangent_errors").unwrap() = false;
+        *fixes
+            .flag_mut("is_topological_vertex_rejects_cusps_and_tangent_errors")
+            .unwrap() = false;
         assert!(!fixes.is_topological_vertex_rejects_cusps_and_tangent_errors);
     }
 
     #[test]
     fn wr92_rejects_cusps_and_keeps_smooth_g1_and_corners() {
-        use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, CanonicalData, KnotType};
+        use crate::nurbs::b_spline_curve::{
+            BSplineCurve, BSplineCurveForm, CanonicalData, KnotType,
+        };
 
         let k_default = Kernel::default();
         let mut k_fix = Kernel::default();
-        k_fix.fixes.is_topological_vertex_rejects_cusps_and_tangent_errors = true;
+        k_fix
+            .fixes
+            .is_topological_vertex_rejects_cusps_and_tangent_errors = true;
 
         let dir_deg = |deg: f64| -> Vec3 {
             let rad = deg * (PI / 180.0);
@@ -1764,9 +2048,18 @@ mod tests {
             (dir_deg(-179.7), true, false), // -179.7° near-cusp within 0.5° of -PI
         ] {
             let (mut b, v, e) = chain(true, Vec3::X, d2);
-            assert_eq!(is_topological_vertex(&k_default, &mut b, v[1]).unwrap(), want_default);
-            assert_eq!(is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(), want_fix);
-            assert_eq!(are_edges_tangent(&k_fix, &b, v[1], e[0], e[1], CONTINUITY_ANGLE).unwrap(), want_fix);
+            assert_eq!(
+                is_topological_vertex(&k_default, &mut b, v[1]).unwrap(),
+                want_default
+            );
+            assert_eq!(
+                is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(),
+                want_fix
+            );
+            assert_eq!(
+                are_edges_tangent(&k_fix, &b, v[1], e[0], e[1], CONTINUITY_ANGLE).unwrap(),
+                want_fix
+            );
         }
 
         // Curved degree-2 B-splines (not lines) meeting at matching parameter 1.0
@@ -1787,19 +2080,57 @@ mod tests {
             )
         };
 
-        let c0 = quad([Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)], 0.0, 1.0);
-        assert!(c0.is_line(&k_default, IS_LINE_SAMPLES, ZONE_TOL_3D / 1000.0).unwrap().is_none());
+        let c0 = quad(
+            [
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.5, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ],
+            0.0,
+            1.0,
+        );
+        assert!(c0
+            .is_line(&k_default, IS_LINE_SAMPLES, ZONE_TOL_3D / 1000.0)
+            .unwrap()
+            .is_none());
 
         for (pts1, want_default, want_fix) in [
             // Smooth G1 continuation at (1, 0, 0) with outgoing tangent +X
-            ([Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.5, 0.0, 0.0), Vec3::new(2.0, 1.0, 0.0)], true, true),
+            (
+                [
+                    Vec3::new(1.0, 0.0, 0.0),
+                    Vec3::new(1.5, 0.0, 0.0),
+                    Vec3::new(2.0, 1.0, 0.0),
+                ],
+                true,
+                true,
+            ),
             // 180° curved cusp at (1, 0, 0) with outgoing tangent -X
-            ([Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.5, 0.0, 0.0), Vec3::new(0.0, -1.0, 0.0)], true, false),
+            (
+                [
+                    Vec3::new(1.0, 0.0, 0.0),
+                    Vec3::new(0.5, 0.0, 0.0),
+                    Vec3::new(0.0, -1.0, 0.0),
+                ],
+                true,
+                false,
+            ),
             // 90° curved corner at (1, 0, 0) with outgoing tangent +Y
-            ([Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.5, 0.0), Vec3::new(2.0, 1.0, 0.0)], false, false),
+            (
+                [
+                    Vec3::new(1.0, 0.0, 0.0),
+                    Vec3::new(1.0, 0.5, 0.0),
+                    Vec3::new(2.0, 1.0, 0.0),
+                ],
+                false,
+                false,
+            ),
         ] {
             let c1 = quad(pts1, 1.0, 2.0);
-            assert!(c1.is_line(&k_default, IS_LINE_SAMPLES, ZONE_TOL_3D / 1000.0).unwrap().is_none());
+            assert!(c1
+                .is_line(&k_default, IS_LINE_SAMPLES, ZONE_TOL_3D / 1000.0)
+                .unwrap()
+                .is_none());
             let (mut b, v, e) = chain(false, Vec3::X, pts1[2] - Vec3::X);
             let e0 = b.edge_mut(e[0]).unwrap();
             e0.curve = Some(c0.clone());
@@ -1808,26 +2139,41 @@ mod tests {
             e1.curve = Some(c1);
             e1.interval = Extent1d::from_min_max(1.0, 2.0);
 
-            assert_eq!(is_topological_vertex(&k_default, &mut b, v[1]).unwrap(), want_default);
-            assert_eq!(is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(), want_fix);
+            assert_eq!(
+                is_topological_vertex(&k_default, &mut b, v[1]).unwrap(),
+                want_default
+            );
+            assert_eq!(
+                is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(),
+                want_fix
+            );
         }
     }
 
     #[test]
     fn wr92_reversed_and_inside_out_edges_distinguish_g1_from_cusp() {
         use crate::curve::line::BoundedLineOptions;
-        use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, CanonicalData, KnotType};
+        use crate::nurbs::b_spline_curve::{
+            BSplineCurve, BSplineCurveForm, CanonicalData, KnotType,
+        };
 
         let k_default = Kernel::default();
         let mut k_fix = Kernel::default();
-        k_fix.fixes.is_topological_vertex_rejects_cusps_and_tangent_errors = true;
+        k_fix
+            .fixes
+            .is_topological_vertex_rejects_cusps_and_tangent_errors = true;
 
         // 1a. Reversed second line edge (at_start1 == false, at_start2 == false):
         // smooth G1 continuation (0,0,0) -> (1,0,0) -> (2,0,0) with opposing raw tangents
         let (mut b, v, e) = chain(false, Vec3::X, Vec3::X);
-        b.edge_mut(e[0]).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
+        b.edge_mut(e[0]).unwrap().curve =
+            Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
         b.edge_mut(e[1]).unwrap().vertices = [v[2], v[1]];
-        b.edge_mut(e[1]).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::new(2.0, 0.0, 0.0), Vec3::X, 3)));
+        b.edge_mut(e[1]).unwrap().curve = Some(Curve::from(Line::from_points(
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::X,
+            3,
+        )));
         b.edgeuse_mut(EdgeuseId::from_index(2)).unwrap().orientation = OrientType::Opposite;
         b.edgeuse_mut(EdgeuseId::from_index(3)).unwrap().orientation = OrientType::Same;
         assert_eq!(edge_start_vertex(&b, e[1]).unwrap(), Some(v[2]));
@@ -1838,9 +2184,11 @@ mod tests {
         // 1b. Reversed second line edge forming a 180° cusp (0,0,0) -> (1,0,0) and
         // (1,0,0) -> (0,0,0) whose raw curve tangents are parallel (+X and +X)
         let (mut b, v, e) = chain(false, Vec3::X, -Vec3::X);
-        b.edge_mut(e[0]).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
+        b.edge_mut(e[0]).unwrap().curve =
+            Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
         b.edge_mut(e[1]).unwrap().vertices = [v[2], v[1]];
-        b.edge_mut(e[1]).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
+        b.edge_mut(e[1]).unwrap().curve =
+            Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)));
         b.edgeuse_mut(EdgeuseId::from_index(2)).unwrap().orientation = OrientType::Opposite;
         b.edgeuse_mut(EdgeuseId::from_index(3)).unwrap().orientation = OrientType::Same;
         assert_eq!(edge_start_vertex(&b, e[1]).unwrap(), Some(v[2]));
@@ -1866,28 +2214,54 @@ mod tests {
             )
         };
         for (pts1, want_fix) in [
-            ([Vec3::new(2.0, 1.0, 0.0), Vec3::new(1.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)], true),
-            ([Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)], false),
+            (
+                [
+                    Vec3::new(2.0, 1.0, 0.0),
+                    Vec3::new(1.5, 0.0, 0.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ],
+                true,
+            ),
+            (
+                [
+                    Vec3::new(0.0, -1.0, 0.0),
+                    Vec3::new(0.5, 0.0, 0.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ],
+                false,
+            ),
         ] {
             let (mut b, v, e) = chain(false, Vec3::X, pts1[0] - Vec3::X);
-            b.edge_mut(e[0]).unwrap().curve = Some(quad([Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)]));
+            b.edge_mut(e[0]).unwrap().curve = Some(quad([
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.5, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ]));
             b.edge_mut(e[1]).unwrap().vertices = [v[2], v[1]];
             b.edge_mut(e[1]).unwrap().curve = Some(quad(pts1));
             b.edgeuse_mut(EdgeuseId::from_index(2)).unwrap().orientation = OrientType::Opposite;
             b.edgeuse_mut(EdgeuseId::from_index(3)).unwrap().orientation = OrientType::Same;
             assert!(is_topological_vertex(&k_default, &mut b, v[1]).unwrap());
-            assert_eq!(is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(), want_fix);
+            assert_eq!(
+                is_topological_vertex(&k_fix, &mut b, v[1]).unwrap(),
+                want_fix
+            );
         }
 
         // 2. Line::bounded with inside_out = true (IsLine returns STEP vector, while NURB
         // parameter runs opposite to STEP)
         let domain = Extent1d::from_min_max(0.0, 1.0);
-        let opts = BoundedLineOptions { inside_out: true, ..BoundedLineOptions::default() };
+        let opts = BoundedLineOptions {
+            inside_out: true,
+            ..BoundedLineOptions::default()
+        };
 
         // Smooth G1 continuation: NURB [0, 1] runs from (1,0,0) to (2,0,0)
         let line_io_smooth = Line::bounded(Vec3::new(2.0, 0.0, 0.0), -Vec3::X, &domain, &opts);
         assert!(line_io_smooth.evaluate_point(0.0).approx_eq(Vec3::X));
-        assert!(line_io_smooth.evaluate_point(1.0).approx_eq(Vec3::new(2.0, 0.0, 0.0)));
+        assert!(line_io_smooth
+            .evaluate_point(1.0)
+            .approx_eq(Vec3::new(2.0, 0.0, 0.0)));
         let (mut b, v, e) = chain(true, Vec3::X, Vec3::X);
         b.edge_mut(e[1]).unwrap().curve = Some(Curve::from(line_io_smooth));
         assert!(are_edges_tangent(&k_fix, &b, v[1], e[0], e[1], CONTINUITY_ANGLE).unwrap());
@@ -1912,7 +2286,9 @@ mod tests {
 
         let k_default = Kernel::default();
         let mut k_fix = Kernel::default();
-        k_fix.fixes.is_topological_vertex_rejects_cusps_and_tangent_errors = true;
+        k_fix
+            .fixes
+            .is_topological_vertex_rejects_cusps_and_tangent_errors = true;
 
         // 1. Edge 1 starts at v[1] (at_start2 == true) at matching parameter 1.0, and
         // CompositeCurve::evaluate returns SM_ERR.
@@ -1922,7 +2298,10 @@ mod tests {
         e1.interval = Extent1d::from_min_max(1.0, 2.0);
         assert!(edge_end_tangent(&k_default, &b, e[1], true).is_err());
         assert!(is_topological_vertex(&k_default, &mut b, v[1]).unwrap());
-        assert!(matches!(is_topological_vertex(&k_fix, &mut b, v[1]), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            is_topological_vertex(&k_fix, &mut b, v[1]),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
 
         // 2. Edge 0 reversed so it starts at v[1] (at_start1 == true) at matching
         // parameter 0.0, and CompositeCurve::evaluate returns SM_ERR.
@@ -1935,7 +2314,10 @@ mod tests {
         assert_eq!(edge_start_vertex(&b, e[0]).unwrap(), Some(v[1]));
         assert!(edge_end_tangent(&k_default, &b, e[0], true).is_err());
         assert!(is_topological_vertex(&k_default, &mut b, v[1]).unwrap());
-        assert!(matches!(is_topological_vertex(&k_fix, &mut b, v[1]), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            is_topological_vertex(&k_fix, &mut b, v[1]),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
 
         // 3. Composition with query_statuses_pass_on when GetEndTangent(false) fails
         // (WR-256): -Vec3::UNDEF still fails AngleBetween and keeps the vertex.
@@ -1944,7 +2326,9 @@ mod tests {
         e0.curve = Some(Curve::from(CompositeCurve::new(3)));
         e0.interval = Extent1d::from_min_max(-1.0, 0.0);
         let mut k_both = Kernel::default();
-        k_both.fixes.is_topological_vertex_rejects_cusps_and_tangent_errors = true;
+        k_both
+            .fixes
+            .is_topological_vertex_rejects_cusps_and_tangent_errors = true;
         k_both.fixes.query_statuses_pass_on = true;
         assert!(!is_topological_vertex(&k_both, &mut b, v[1]).unwrap());
     }

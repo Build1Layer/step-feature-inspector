@@ -62,7 +62,10 @@ use std::collections::BTreeSet;
 
 use super::attributes;
 use super::p1::{OffsetExecutive, OffsetOperation};
-use crate::boolean::merge::p4::{BooleanKernels, KernelManifoldIntersector, ManifoldKernelAdapter, ManifoldNotificationKeys, ManifoldState};
+use crate::boolean::merge::p4::{
+    BooleanKernels, KernelManifoldIntersector, ManifoldKernelAdapter, ManifoldNotificationKeys,
+    ManifoldState,
+};
 use crate::error::offset::OffsetFailure;
 use crate::error::{EntityRef, Failure, Result, SolidError};
 use crate::geom::a_object::BooleanOperation;
@@ -144,7 +147,9 @@ pub struct OffsetNotifications<'a> {
 
 impl core::fmt::Debug for OffsetNotifications<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("OffsetNotifications").field("result_brep", &self.result_brep).finish_non_exhaustive()
+        f.debug_struct("OffsetNotifications")
+            .field("result_brep", &self.result_brep)
+            .finish_non_exhaustive()
     }
 }
 
@@ -171,7 +176,7 @@ pub struct ShellOptions {
     pub create_offset_solid: bool,
     /// Opt-in (default `false`, SMLib's behaviour): when a sheet is thickened
     /// (`create_offset_solid` on a non-manifold input), consecutive side walls that lie
-    /// on one plane come back as one face, as the upstream fork does
+    /// on one plane come back as one face, as the SolidCraft fork does
     /// (tangency-labs/solidcore#978): the edges between two walls are removed after the
     /// stitch, each planar wall first going onto an exact plane. The sheet's own splits
     /// and their offsets stay.
@@ -216,12 +221,19 @@ impl ShellOutcome {
 /// `Kernel::fixes.shell_edges_on_analytics_exact`, the last step of `ShellBrep`,
 /// `SmOffsetGeometryCreation::MakeEdgesOnAnalyticsExact(crContext, rpShellBrep)`, on
 /// the shell's result under its notification identities. An error drops the shell.
-fn make_shell_edges_exact(kernel: &mut Kernel, shell: &mut Brep, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+fn make_shell_edges_exact(
+    kernel: &mut Kernel,
+    shell: &mut Brep,
+    notifications: &mut OffsetNotifications<'_>,
+) -> Result<()> {
     if !kernel.fixes.shell_edges_on_analytics_exact {
         return Ok(());
     }
-    let mut stores =
-        NotificationStores { records: &mut *notifications.records, attributes: &mut *notifications.attributes, key_of: notifications.result_key_of };
+    let mut stores = NotificationStores {
+        records: &mut *notifications.records,
+        attributes: &mut *notifications.attributes,
+        key_of: notifications.result_key_of,
+    };
     make_edges_on_analytics_exact(kernel, shell, &mut stores)
 }
 
@@ -252,9 +264,15 @@ fn refuse_singular_offset(
     let uv_box = [domain.min.x, domain.max.x, domain.min.y, domain.max.y];
     let distance = offset.offset_distance();
     match proved_singular(base, distance, Some(uv_box), original.tolerance())? {
-        Some(singular) if singular.collapses => {
-            Err(Failure::new(operation, OffsetFailure::Collapses { face, distance, radius: singular.radius }).into_error())
-        }
+        Some(singular) if singular.collapses => Err(Failure::new(
+            operation,
+            OffsetFailure::Collapses {
+                face,
+                distance,
+                radius: singular.radius,
+            },
+        )
+        .into_error()),
         _ => Ok(()),
     }
 }
@@ -281,12 +299,23 @@ fn refuse_folding_offset(
     let uv_box = [domain.min.x, domain.max.x, domain.min.y, domain.max.y];
     match certify_regular(kernel, base, offset.offset_distance(), Some(uv_box))? {
         Regularity::Regular => Ok(()),
-        Regularity::Folds { largest } => {
-            Err(Failure::new(operation, OffsetFailure::Folds { face, distance: offset.offset_distance(), largest }).into_error())
-        }
-        Regularity::NotCertified => {
-            Err(Failure::new(operation, OffsetFailure::NotCertified { face, distance: offset.offset_distance() }).into_error())
-        }
+        Regularity::Folds { largest } => Err(Failure::new(
+            operation,
+            OffsetFailure::Folds {
+                face,
+                distance: offset.offset_distance(),
+                largest,
+            },
+        )
+        .into_error()),
+        Regularity::NotCertified => Err(Failure::new(
+            operation,
+            OffsetFailure::NotCertified {
+                face,
+                distance: offset.offset_distance(),
+            },
+        )
+        .into_error()),
     }
 }
 
@@ -295,13 +324,22 @@ fn refuse_folding_offset(
 /// Only ordinary inner failures collapse to native `SM_ERR` (1001).
 /// [`SolidError::Unported`] propagates so missing dependencies remain deferred.
 /// Mutable input permits lazy UV trim geometry updates in the caller's arena.
-pub fn offset_brep(kernel: &mut Kernel, original: &mut Brep, options: OffsetOptions, notifications: &mut OffsetNotifications<'_>) -> Result<Brep> {
+pub fn offset_brep(
+    kernel: &mut Kernel,
+    original: &mut Brep,
+    options: OffsetOptions,
+    notifications: &mut OffsetNotifications<'_>,
+) -> Result<Brep> {
     let mut executive = configured_executive(original, options);
     // before `collapse_offset_status`, which would make the refusal a generic failure
     executive.check_resolvable(OP_OFFSET, original)?;
     // (not upstream) the source's own attributes go to the caller's stores, as
     // upstream's live on the objects the offset copies
-    attributes::seed_attributes(original, notifications.original_key_of, notifications.attributes)?;
+    attributes::seed_attributes(
+        original,
+        notifications.original_key_of,
+        notifications.attributes,
+    )?;
     let original_key = original.key();
     // (not upstream) an offset of a manifold solid is a manifold solid or a refusal (the
     // ops contract, `finish`): upstream hands back, e.g., the loop gaps of a box with three
@@ -309,10 +347,17 @@ pub fn offset_brep(kernel: &mut Kernel, original: &mut Brep, options: OffsetOpti
     // the merge the overlapping offsets stay as they are, which is what the caller asked
     // for (`OffsetBrep`'s `bDoSelfInt`).
     executive.use_creator_tangency_tol(kernel);
-    let mut result = collapse_offset_status(executive.do_solid_offset(kernel, Some(&mut *original), SolidOffsetOptions::default(), notifications))?;
+    let mut result = collapse_offset_status(executive.do_solid_offset(
+        kernel,
+        Some(&mut *original),
+        SolidOffsetOptions::default(),
+        notifications,
+    ))?;
     // A result with no faces (the solid offset to nothing, #2092) is returned.
     if options.merge_results && !result.face_list().is_empty() {
-        if let Some(what) = lost_manifold(brep_is_closed_manifold(&result)?, || brep_is_manifold_solid(original))? {
+        if let Some(what) = lost_manifold(brep_is_closed_manifold(&result)?, || {
+            brep_is_manifold_solid(original)
+        })? {
             return Err(Failure::new(OP_OFFSET, OffsetFailure::Unsound { what }).into_error());
         }
     }
@@ -342,7 +387,11 @@ impl OffsetExecutive {
             let original = required(input.as_mut(), OP_SHELL)?;
             // (not upstream) the source's own attributes go to the caller's stores, as
             // upstream's live on the objects the shell copies and edits
-            attributes::seed_attributes(original, notifications.original_key_of, notifications.attributes)?;
+            attributes::seed_attributes(
+                original,
+                notifications.original_key_of,
+                notifications.attributes,
+            )?;
             // cpp:206–215: do not move the guard before this real query.
             let radius = options.offset.distance.abs();
             let tolerance = original.tolerance();
@@ -355,7 +404,10 @@ impl OffsetExecutive {
             // Opt-in (WR-454, #380; tangency-labs/smlib@fbe43bb): an inset of a solid whose
             // offset leaves nothing has no cavity to take away (the difference would hand
             // the input back unhollowed); an offset that is no closed solid bounds none.
-            if kernel.fixes.shell_empty_cavity_fails && options.offset.distance < 0.0 && input_is_manifold {
+            if kernel.fixes.shell_empty_cavity_fails
+                && options.offset.distance < 0.0
+                && input_is_manifold
+            {
                 if bp1::num_faces(&shell) == 0 {
                     return Err(invalid_input(OP_SHELL));
                 }
@@ -367,7 +419,10 @@ impl OffsetExecutive {
             // closed solid is refused rather than handed back as it is (as WR-454's opt-in
             // does for an inset): the gap closing must never turn upstream's refusal into a
             // success on a broken body
-            if kernel.fixes.offset_closes_loop_gaps && input_is_manifold && !brep_is_manifold_solid(&shell)? {
+            if kernel.fixes.offset_closes_loop_gaps
+                && input_is_manifold
+                && !brep_is_manifold_solid(&shell)?
+            {
                 return Err(SolidError::sm_err(OP_SHELL));
             }
             if !brep_is_manifold_solid(&shell)? && !options.create_offset_solid {
@@ -392,7 +447,8 @@ impl OffsetExecutive {
                 // abs(distance) / 2.0. Preserve retained input on MergeBrep error,
                 // but report ownership transferred on a later stitch error.
                 // the sheet's faces as copied into the shell (#978, #1599; only with an opt-in)
-                let side_walls = options.merge_sheet_side_walls || kernel.fixes.thicken_planar_side_walls;
+                let side_walls =
+                    options.merge_sheet_side_walls || kernel.fixes.thicken_planar_side_walls;
                 let mut sheet_faces: Vec<FaceId> = Vec::new();
                 {
                     let source = required(input.as_ref(), OP_SHELL)?;
@@ -407,9 +463,21 @@ impl OffsetExecutive {
                     // (the fork's MergeBrep(*pBrepToShell, NULL, &sSheetToCopy): original to copy)
                     let mut sheet_to_copy = CopyBrepMap::new();
                     let reverse_map = side_walls.then_some(&mut sheet_to_copy);
-                    NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| {
-                        bp3::merge_brep(kernel, env, &mut shell, source, original_key_of, None, reverse_map, true)
-                    })?;
+                    NotifyState::from_kernel_stores(&mut stores).with_kernel_env(
+                        kernel,
+                        |kernel, env| {
+                            bp3::merge_brep(
+                                kernel,
+                                env,
+                                &mut shell,
+                                source,
+                                original_key_of,
+                                None,
+                                reverse_map,
+                                true,
+                            )
+                        },
+                    )?;
                     if side_walls {
                         for f in bp1::faces(source, None)? {
                             match sheet_to_copy.get_at(Some(EntityRef::Face(f)))? {
@@ -436,12 +504,32 @@ impl OffsetExecutive {
                     // caller's stores, so the stitch runs on those (#1973)
                     let key_of = notifications.result_key_of;
                     let curve_ref = notifications.result_curve_ref;
-                    let (records, attributes) = (&mut *notifications.records, &mut *notifications.attributes);
-                    lamina = crate::geom::context::Context::with_notification_context(kernel, |kernel, context| {
-                        let mut env = crate::topology::edge::NotifyEnv { records, attributes, context: Some(context), key_of };
-                        let mut edits = BorrowedStitchEdits { env: &mut env, curve_identity: CurveIdentity::Legacy(curve_ref) };
-                        stitch_faces_with_context(kernel, &mut shell, stitch_tol_3d, None, false, None, Some(&mut edits))
-                    })??
+                    let (records, attributes) =
+                        (&mut *notifications.records, &mut *notifications.attributes);
+                    lamina = crate::geom::context::Context::with_notification_context(
+                        kernel,
+                        |kernel, context| {
+                            let mut env = crate::topology::edge::NotifyEnv {
+                                records,
+                                attributes,
+                                context: Some(context),
+                                key_of,
+                            };
+                            let mut edits = BorrowedStitchEdits {
+                                env: &mut env,
+                                curve_identity: CurveIdentity::Legacy(curve_ref),
+                            };
+                            stitch_faces_with_context(
+                                kernel,
+                                &mut shell,
+                                stitch_tol_3d,
+                                None,
+                                false,
+                                None,
+                                Some(&mut edits),
+                            )
+                        },
+                    )??
                     .lamina_edges;
                     stitch_tol_3d *= 10.0;
                     if stitch_tol_3d > options.offset.distance.abs() / 2.0 {
@@ -451,13 +539,26 @@ impl OffsetExecutive {
                 }
                 if side_walls {
                     // SER_DELETE: an error drops the shell
-                    merge_sheet_side_walls(kernel, &mut shell, &sheet_faces, options.merge_sheet_side_walls, notifications)?;
+                    merge_sheet_side_walls(
+                        kernel,
+                        &mut shell,
+                        &sheet_faces,
+                        options.merge_sheet_side_walls,
+                        notifications,
+                    )?;
                 }
                 make_shell_edges_exact(kernel, &mut shell, notifications)?;
                 return Ok(shell);
             }
 
-            let mut shell = shell_difference(kernel, &mut input, shell, options.offset.distance, tolerance, notifications)?;
+            let mut shell = shell_difference(
+                kernel,
+                &mut input,
+                shell,
+                options.offset.distance,
+                tolerance,
+                notifications,
+            )?;
             // (not upstream) a shell of a manifold solid is a manifold solid or a refusal (the
             // ops contract, `finish`): an offset the merge would have refused can reach the
             // difference, which then hands back no solid (a ruled square-to-circle loft
@@ -466,7 +567,9 @@ impl OffsetExecutive {
             // The returns above are ungated by design: a solid's offset that is no solid with
             // `create_offset_solid` false is the sheet the caller asked for, and a sheet
             // input's thickening is not a solid's shell.
-            if let Some(what) = lost_manifold(brep_is_closed_manifold(&shell)?, || Ok(input_is_manifold))? {
+            if let Some(what) =
+                lost_manifold(brep_is_closed_manifold(&shell)?, || Ok(input_is_manifold))?
+            {
                 return Err(Failure::new(OP_SHELL, OffsetFailure::Unsound { what }).into_error());
             }
             make_shell_edges_exact(kernel, &mut shell, notifications)?;
@@ -477,7 +580,10 @@ impl OffsetExecutive {
             attributes::finish_attributes(&mut shell, original_key, notifications)?;
             Ok(shell)
         });
-        ShellOutcome { result, retained_input: input }
+        ShellOutcome {
+            result,
+            retained_input: input,
+        }
     }
 
     /// Builds a rounded solid-offset prefix, or dispatches to extended offset first.
@@ -510,7 +616,8 @@ impl OffsetExecutive {
             for id in faces {
                 kernel.check_cancelled(OP_SOLID)?;
                 if self.shell_faces().contains(&id) {
-                    loop_points = self.copy_shell_face_prefix(kernel, original, id, false, notifications)?;
+                    loop_points =
+                        self.copy_shell_face_prefix(kernel, original, id, false, notifications)?;
                 } else {
                     self.offset_face_prefix(kernel, original, id, false, notifications)?;
                 }
@@ -547,14 +654,24 @@ impl OffsetExecutive {
                     }
                     // FindElement of a null mate finds nothing.
                     let mate = eu::mate(original, radial)?;
-                    if let Some(mate) = mate.filter(|mate| offset_edgeuses.contains(mate) && !offset_edgeuses.contains(&radial)) {
+                    if let Some(mate) = mate.filter(|mate| {
+                        offset_edgeuses.contains(mate) && !offset_edgeuses.contains(&radial)
+                    }) {
                         radial = mate;
                         if marked.contains(&radial) {
                             continue;
                         }
                     }
                     // SE upstream: propagate Unported, ignore other errors.
-                    crate::error::ignore_status(self.mapped_edge_prefix(kernel, original, edgeuse, radial, mark_type, &marked, notifications))?;
+                    crate::error::ignore_status(self.mapped_edge_prefix(
+                        kernel,
+                        original,
+                        edgeuse,
+                        radial,
+                        mark_type,
+                        &marked,
+                        notifications,
+                    ))?;
                 }
                 Ok(())
             })??;
@@ -613,7 +730,14 @@ impl OffsetExecutive {
             // cpp:965: the stitch status is only asserted.
             crate::error::ignore_status(stitch::stitch_into_solid(kernel, &mut result))?;
             // cpp:1009–1027: label the regions only when MakeManifold succeeds.
-            if crate::error::ignored(crate::topology::brep::p5::make_manifold(kernel, &mut result, None, false))?.is_some() {
+            if crate::error::ignored(crate::topology::brep::p5::make_manifold(
+                kernel,
+                &mut result,
+                None,
+                false,
+            ))?
+            .is_some()
+            {
                 for region in bp1::regions(&result, None)? {
                     let is_void = Some(region) == result.infinite_region();
                     result.region_mut(region)?.is_void = i32::from(is_void);
@@ -671,15 +795,25 @@ impl OffsetExecutive {
                     };
                     if radial == edgeuse
                         || !self.radial_face_collapsed(original, radial)?
-                        || !eu2::is_tangent_sector(kernel, original, radial, self.tangency_tol_degrees(), false, true)?
+                        || !eu2::is_tangent_sector(
+                            kernel,
+                            original,
+                            radial,
+                            self.tangency_tol_degrees(),
+                            false,
+                            true,
+                        )?
                         || marked.contains(&edgeuse)
                     {
                         continue;
                     }
-                    let across = self.edgeuse_across_collapsed_face(kernel, original, Some(radial), None)?;
+                    let across =
+                        self.edgeuse_across_collapsed_face(kernel, original, Some(radial), None)?;
                     let offset_edgeuse = self.offset_edgeuse(edgeuse);
                     let offset_across = across.and_then(|a| self.offset_edgeuse(a));
-                    let (Some(across), Some(offset_edgeuse), Some(offset_across)) = (across, offset_edgeuse, offset_across) else {
+                    let (Some(across), Some(offset_edgeuse), Some(offset_across)) =
+                        (across, offset_edgeuse, offset_across)
+                    else {
                         unbridged += 1;
                         continue;
                     };
@@ -720,20 +854,21 @@ impl OffsetExecutive {
             let shell_faces_list = self.shell_faces().to_vec();
             let tan_tol = self.tangency_tol_degrees();
             let is_inset = self.inset();
-            let is_shell_tangent = |k: &Kernel, orig: &mut Brep, eu: EdgeuseId, rad: EdgeuseId| -> Result<bool> {
-                if !is_inset || shell_faces_list.is_empty() {
-                    return Ok(false);
-                }
-                let f1 = eu::face(orig, eu)?;
-                let f2 = eu::face(orig, rad)?;
-                let in1 = f1.is_some_and(|f| shell_faces_list.contains(&f));
-                let in2 = f2.is_some_and(|f| shell_faces_list.contains(&f));
-                if in1 == in2 {
-                    return Ok(false);
-                }
-                let tan = eu2::is_tangent_sector(k, orig, eu, tan_tol, false, true)?;
-                Ok(tan)
-            };
+            let is_shell_tangent =
+                |k: &Kernel, orig: &mut Brep, eu: EdgeuseId, rad: EdgeuseId| -> Result<bool> {
+                    if !is_inset || shell_faces_list.is_empty() {
+                        return Ok(false);
+                    }
+                    let f1 = eu::face(orig, eu)?;
+                    let f2 = eu::face(orig, rad)?;
+                    let in1 = f1.is_some_and(|f| shell_faces_list.contains(&f));
+                    let in2 = f2.is_some_and(|f| shell_faces_list.contains(&f));
+                    if in1 == in2 {
+                        return Ok(false);
+                    }
+                    let tan = eu2::is_tangent_sector(k, orig, eu, tan_tol, false, true)?;
+                    Ok(tan)
+                };
 
             if self.extend_convex_edges() {
                 for &edgeuse in &mapped {
@@ -752,8 +887,23 @@ impl OffsetExecutive {
                     if is_shell_tangent(kernel, original, edgeuse, radial)? {
                         continue;
                     }
-                    if eu2::is_tangent_sector(kernel, original, edgeuse, self.tangency_tol_degrees(), false, true)? {
-                        self.mapped_edge_prefix(kernel, original, edgeuse, radial, mark_type, &marked, notifications)?;
+                    if eu2::is_tangent_sector(
+                        kernel,
+                        original,
+                        edgeuse,
+                        self.tangency_tol_degrees(),
+                        false,
+                        true,
+                    )? {
+                        self.mapped_edge_prefix(
+                            kernel,
+                            original,
+                            edgeuse,
+                            radial,
+                            mark_type,
+                            &marked,
+                            notifications,
+                        )?;
                         marked.insert(radial);
                         marked.insert(required(eu::mate(original, radial)?, OP_EXTENDED)?);
                         marked.insert(edgeuse);
@@ -785,12 +935,28 @@ impl OffsetExecutive {
                     deferred_shell_tangents.push((edgeuse, radial));
                     continue;
                 }
-                self.mapped_edge_prefix(kernel, original, edgeuse, radial, mark_type, &marked, notifications)?;
+                self.mapped_edge_prefix(
+                    kernel,
+                    original,
+                    edgeuse,
+                    radial,
+                    mark_type,
+                    &marked,
+                    notifications,
+                )?;
             }
 
             for (edgeuse, radial) in deferred_shell_tangents {
                 kernel.check_cancelled(OP_EXTENDED)?;
-                self.mapped_edge_prefix(kernel, original, edgeuse, radial, mark_type, &marked, notifications)?;
+                self.mapped_edge_prefix(
+                    kernel,
+                    original,
+                    edgeuse,
+                    radial,
+                    mark_type,
+                    &marked,
+                    notifications,
+                )?;
             }
 
             // Not upstream (WR-346): the offset of an edge along a collapsed face's end now
@@ -805,7 +971,14 @@ impl OffsetExecutive {
                     };
                     if radial == edgeuse
                         || !self.radial_face_collapsed(original, radial)?
-                        || eu2::is_tangent_sector(kernel, original, radial, self.tangency_tol_degrees(), false, true)?
+                        || eu2::is_tangent_sector(
+                            kernel,
+                            original,
+                            radial,
+                            self.tangency_tol_degrees(),
+                            false,
+                            true,
+                        )?
                     {
                         continue;
                     }
@@ -856,8 +1029,14 @@ impl OffsetExecutive {
                         attributes: &mut *notifications.attributes,
                         key_of: notifications.result_key_of,
                     };
-                    let new_face =
-                        self.make_cap_face(kernel, surface, Vec::new(), Vec::new(), &[], &mut NotifyState::from_kernel_stores(&mut stores))?;
+                    let new_face = self.make_cap_face(
+                        kernel,
+                        surface,
+                        Vec::new(),
+                        Vec::new(),
+                        &[],
+                        &mut NotifyState::from_kernel_stores(&mut stores),
+                    )?;
                     self.relate_vertex_face(vertex, new_face);
                 }
             }
@@ -921,7 +1100,8 @@ impl OffsetExecutive {
             // (WR-341: with the opt-in this also runs for a solid input whatever
             // `m_bCreateOffsetSolid` says: a sheet's side walls, built for an offset solid,
             // run from the sheet itself and would be taken for excess; a solid has none)
-            let remove_after_merge = !self.create_offset_solid() || (excess_after_merge && brep_is_manifold_solid(original)?);
+            let remove_after_merge = !self.create_offset_solid()
+                || (excess_after_merge && brep_is_manifold_solid(original)?);
             if remove_after_merge {
                 self.remove_excess_faces(kernel, original, &mut result)?;
             }
@@ -954,7 +1134,10 @@ impl OffsetExecutive {
             // cavity was no manifold solid and the shell failed (1001). (SER.)
             let mut cavities = Vec::new();
             let mut select = false;
-            if kernel.fixes.offset_keep_cavity_regions && self.inset() && self.operation() == OffsetOperation::SolidOffset {
+            if kernel.fixes.offset_keep_cavity_regions
+                && self.inset()
+                && self.operation() == OffsetOperation::SolidOffset
+            {
                 let infinite = result.infinite_region();
                 let regions = bp1::regions(&result, None)?;
                 let mut body_cache = None;
@@ -966,7 +1149,14 @@ impl OffsetExecutive {
                         body_cache = Some(super::p1::make_original_brep_cache(kernel, original)?);
                     }
                     let cache = required(body_cache.as_ref(), OP_EXTENDED)?;
-                    let cavity = super::cavity::is_cavity_region(kernel, original, cache, &mut result, region, self.offset_distance())?;
+                    let cavity = super::cavity::is_cavity_region(
+                        kernel,
+                        original,
+                        cache,
+                        &mut result,
+                        region,
+                        self.offset_distance(),
+                    )?;
                     if cavity {
                         cavities.push(region);
                     } else {
@@ -980,13 +1170,24 @@ impl OffsetExecutive {
             // MakeManifold exists in p5, but its remaining metadata/topology
             // adapters must still propagate Unported even though native ignores
             // ordinary errors. Do not turn that partial path into empty success.
-            if crate::error::ignored(crate::topology::brep::p5::make_manifold(kernel, &mut result, select.then_some(cavities.as_slice()), false))?
-                .is_some()
+            if crate::error::ignored(crate::topology::brep::p5::make_manifold(
+                kernel,
+                &mut result,
+                select.then_some(cavities.as_slice()),
+                false,
+            ))?
+            .is_some()
             {
                 if bp1::regions(&result, None)?.len() > 1 {
                     let previous = result.editing_enabled();
                     result.set_editing_enabled(false);
-                    let status = stitch::find_and_set_infinite_region(kernel, &mut result, None, bp1::SetRegionVoidType::InfiniteRegionSwap, None);
+                    let status = stitch::find_and_set_infinite_region(
+                        kernel,
+                        &mut result,
+                        None,
+                        bp1::SetRegionVoidType::InfiniteRegionSwap,
+                        None,
+                    );
                     result.set_editing_enabled(previous);
                     status?;
                 }
@@ -1009,12 +1210,23 @@ impl OffsetExecutive {
     /// `edgeuse` along a collapsed face's end, which the mating shrank to a corner; the
     /// pair leaves the edge use map. `false` (nothing done) when it has no single offset
     /// edge or its ends are not within ten edge tolerances.
-    fn squeeze_collapsed_end_edge(&mut self, kernel: &mut Kernel, edgeuse: EdgeuseId, notifications: &mut OffsetNotifications<'_>) -> Result<bool> {
+    fn squeeze_collapsed_end_edge(
+        &mut self,
+        kernel: &mut Kernel,
+        edgeuse: EdgeuseId,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<bool> {
         let Some(offset_edgeuse) = self.offset_edgeuse(edgeuse) else {
             return Ok(false);
         };
         let mut offset = required(self.take_offset_brep(), OP_EXTENDED)?;
-        let status = self.squeeze_collapsed_end_edge_in(kernel, &mut offset, edgeuse, offset_edgeuse, notifications);
+        let status = self.squeeze_collapsed_end_edge_in(
+            kernel,
+            &mut offset,
+            edgeuse,
+            offset_edgeuse,
+            notifications,
+        );
         self.set_offset_brep(offset);
         status
     }
@@ -1030,19 +1242,30 @@ impl OffsetExecutive {
         let Some(offset_edge) = eu::edge(offset, offset_edgeuse)? else {
             return Ok(false);
         };
-        let v1 = required(crate::topology::edge::start_vertex(offset, offset_edge)?, OP_EXTENDED)?;
-        let v2 = required(crate::topology::edge::end_vertex(offset, offset_edge)?, OP_EXTENDED)?;
-        if v1 == v2 || offset.vertex(v1)?.point.distance(offset.vertex(v2)?.point) > 10.0 * offset.edge(offset_edge)?.tolerance {
+        let v1 = required(
+            crate::topology::edge::start_vertex(offset, offset_edge)?,
+            OP_EXTENDED,
+        )?;
+        let v2 = required(
+            crate::topology::edge::end_vertex(offset, offset_edge)?,
+            OP_EXTENDED,
+        )?;
+        if v1 == v2
+            || offset.vertex(v1)?.point.distance(offset.vertex(v2)?.point)
+                > 10.0 * offset.edge(offset_edge)?.tolerance
+        {
             return Ok(false);
         }
-        self.edgeuse_to_edgeuses.remove_pair(edgeuse, offset_edgeuse)?;
+        self.edgeuse_to_edgeuses
+            .remove_pair(edgeuse, offset_edgeuse)?;
         let mut stores = NotificationStores {
             records: &mut *notifications.records,
             attributes: &mut *notifications.attributes,
             key_of: notifications.result_key_of,
         };
-        NotifyState::from_kernel_stores(&mut stores)
-            .with_kernel_env(kernel, |kernel, env| crate::topology::brep::p3::squeeze_edge(kernel, offset, env, offset_edge, v1))?;
+        NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| {
+            crate::topology::brep::p3::squeeze_edge(kernel, offset, env, offset_edge, v1)
+        })?;
         Ok(true)
     }
 
@@ -1070,25 +1293,47 @@ impl OffsetExecutive {
         let distance = self.offset_distance();
         let resolution = original.tolerance();
         if !(distance.is_finite() && distance >= resolution) {
-            return Err(Failure::new(operation, OffsetFailure::DistanceUnresolved { distance, resolution }).into_error());
+            return Err(Failure::new(
+                operation,
+                OffsetFailure::DistanceUnresolved {
+                    distance,
+                    resolution,
+                },
+            )
+            .into_error());
         }
         let tolerance = self.approximation_tol_3d();
         if tolerance != 0.0 && tolerance.abs() <= crate::math::EFF_ZERO {
-            return Err(Failure::new(operation, OffsetFailure::ToleranceUnresolved { tolerance }).into_error());
+            return Err(
+                Failure::new(operation, OffsetFailure::ToleranceUnresolved { tolerance })
+                    .into_error(),
+            );
         }
         Ok(())
     }
 
-    fn allocate_offset_brep(&mut self, kernel: &Kernel, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    fn allocate_offset_brep(
+        &mut self,
+        kernel: &Kernel,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         let mut temporary = Brep::new_with_infinite_region()?;
         temporary.set_key(notifications.result_brep.key);
         let region = required(temporary.infinite_region(), OP_SOLID)?;
         // The empty constructor created this real topology record. Unlike source
         // records and the reserved B-rep key, it did not exist before this call.
-        notifications.records.or_default((notifications.result_key_of)(EntityRef::Region(region)).key);
+        notifications
+            .records
+            .or_default((notifications.result_key_of)(EntityRef::Region(region)).key);
         // `SetTolerance(GetThisApproxTol3d())`: the `SmZoneTol3d` argument takes fabs, and
         // a zero then becomes `SM_ZONE_TOL_3D` times the empty B-rep's box size (1)
-        crate::topology::brep::p2::set_tolerance(kernel, &mut temporary, self.approximation_tol_3d().abs(), true, true)?;
+        crate::topology::brep::p2::set_tolerance(
+            kernel,
+            &mut temporary,
+            self.approximation_tol_3d().abs(),
+            true,
+            true,
+        )?;
         // SmOffsetExecutive.cpp:437 / 1073, after constructing the temporary.
         temporary.set_editing_enabled(true);
         self.set_offset_brep(temporary);
@@ -1105,7 +1350,8 @@ impl OffsetExecutive {
     ) -> Result<Vec<Vec3>> {
         let operation = if extended { OP_EXTENDED } else { OP_SOLID };
         // Both the 3D and UV outputs are requested, in this order, upstream.
-        let curves = face::create_curves_from_face(kernel, original, id, OrientType::Same, true, true)?;
+        let curves =
+            face::create_curves_from_face(kernel, original, id, OrientType::Same, true, true)?;
         // DoSolidOffset reuses this `sLoopPoints` array for its vertex caps.
         let loop_points = curves.loop_points.clone();
         let source_face = original.face(id)?;
@@ -1117,7 +1363,9 @@ impl OffsetExecutive {
                 .into_iter()
                 .map(|count| usize::try_from(count).map_err(|_| invalid_input(operation)))
                 .collect::<Result<Vec<_>>>()?,
-            curves_3d: curves.curves_3d.map(|curves| curves.into_iter().map(Some).collect()),
+            curves_3d: curves
+                .curves_3d
+                .map(|curves| curves.into_iter().map(Some).collect()),
             uv_curves: curves.uv_curves,
             orientations: curves.curve_orients,
             loop_points: curves.loop_points,
@@ -1151,21 +1399,32 @@ impl OffsetExecutive {
                 attributes: &mut *notifications.attributes,
                 key_of: notifications.original_key_of,
             };
-            crate::error::ignore_status(NotifyState::from_kernel_stores(&mut stores).with_env(kernel, |env| {
-                crate::topology::face::p3::notify(
-                    original,
-                    id,
-                    env,
-                    None,
-                    NotifyOperation::Copy,
-                    [Some((notifications.result_key_of)(EntityRef::Face(new_face))), None, None],
-                )
-            }))?;
+            crate::error::ignore_status(NotifyState::from_kernel_stores(&mut stores).with_env(
+                kernel,
+                |env| {
+                    crate::topology::face::p3::notify(
+                        original,
+                        id,
+                        env,
+                        None,
+                        NotifyOperation::Copy,
+                        [
+                            Some((notifications.result_key_of)(EntityRef::Face(new_face))),
+                            None,
+                            None,
+                        ],
+                    )
+                },
+            ))?;
         }
         let mut faceuse = required(face::upward_faceuse(original, id)?, operation)?;
         let shell = required(eu::faceuse_shell(original, faceuse)?, operation)?;
         let region = eu::shell_region(original, shell)?;
-        let use_mate = if extended { region != original.infinite_region() } else { !region_is_void(original, required(region, operation)?)? };
+        let use_mate = if extended {
+            region != original.infinite_region()
+        } else {
+            !region_is_void(original, required(region, operation)?)?
+        };
         if use_mate {
             faceuse = required(eu::faceuse_mate(original, faceuse)?, operation)?;
         }
@@ -1204,7 +1463,10 @@ impl OffsetExecutive {
         // sector angles and the offset (upstream extends by five offsets).
         self.record_extension_reach(kernel, original, id, faceuse)?;
         let (mut surface, ssi) = if self.local_faces.is_empty() {
-            let creator = crate::offset::offset_geometry_creation::OffsetGeometryCreation::new(self.offset_distance(), self.approximation_tol_3d());
+            let creator = crate::offset::offset_geometry_creation::OffsetGeometryCreation::new(
+                self.offset_distance(),
+                self.approximation_tol_3d(),
+            );
             super::face::build(kernel, &creator, original, faceuse, true)?
         } else {
             // SmLocalOperationGeometryCreation::FaceuseOffset: the surface given per face. The
@@ -1214,14 +1476,21 @@ impl OffsetExecutive {
         // Not upstream (#2350): a face whose offset provably collapses (a round offset by
         // its radius) is refused, never built into an unsound body
         if self.local_faces.is_empty() && self.operation() != OffsetOperation::LocalOperation {
-            if let Some(crate::surface::surface::SurfaceKind::OffsetSurface(offset)) = surface.as_ref().map(crate::surface::surface::Surface::kind) {
+            if let Some(crate::surface::surface::SurfaceKind::OffsetSurface(offset)) =
+                surface.as_ref().map(crate::surface::surface::Surface::kind)
+            {
                 refuse_singular_offset(kernel, original, id, offset, operation)?;
             }
         }
         // Not upstream (WR-718, #2350 S1), opt-in `Kernel::fixes.shell_one_construction`:
         // a face whose offset folds is refused, naming the largest wall that works
-        if kernel.fixes.shell_one_construction && self.local_faces.is_empty() && self.operation() != OffsetOperation::LocalOperation {
-            if let Some(crate::surface::surface::SurfaceKind::OffsetSurface(offset)) = surface.as_ref().map(crate::surface::surface::Surface::kind) {
+        if kernel.fixes.shell_one_construction
+            && self.local_faces.is_empty()
+            && self.operation() != OffsetOperation::LocalOperation
+        {
+            if let Some(crate::surface::surface::SurfaceKind::OffsetSurface(offset)) =
+                surface.as_ref().map(crate::surface::surface::Surface::kind)
+            {
                 refuse_folding_offset(kernel, original, id, offset, operation)?;
             }
         }
@@ -1229,7 +1498,12 @@ impl OffsetExecutive {
         // `Kernel::fixes.offset_collapsed_rounds_mated`: an inset face whose offset collapses (a
         // convex round thinner than the wall) gets no offset face; the faces beside it are
         // mated across it in `do_extended_offset`, as at a sharp edge.
-        if extended && surface.is_none() && kernel.fixes.offset_collapsed_rounds_mated && self.inset() && self.extend_convex_edges() {
+        if extended
+            && surface.is_none()
+            && kernel.fixes.offset_collapsed_rounds_mated
+            && self.inset()
+            && self.extend_convex_edges()
+        {
             self.collapsed_faces.push(id);
             return Ok(());
         }
@@ -1254,11 +1528,23 @@ impl OffsetExecutive {
     }
 
     /// Applies native null-surface and SSI policy using this executive's flags.
-    fn skip_offset_face_geometry(&self, extended: bool, has_surface: bool, ssi_count: usize) -> Result<bool> {
+    fn skip_offset_face_geometry(
+        &self,
+        extended: bool,
+        has_surface: bool,
+        ssi_count: usize,
+    ) -> Result<bool> {
         if !has_surface {
-            return if extended { Err(SolidError::sm_err(OP_EXTENDED)) } else { Ok(true) };
+            return if extended {
+                Err(SolidError::sm_err(OP_EXTENDED))
+            } else {
+                Ok(true)
+            };
         }
-        if extended && ((self.merge_results() && ssi_count > 0) || (self.extend_convex_edges() && ssi_count > 5)) {
+        if extended
+            && ((self.merge_results() && ssi_count > 0)
+                || (self.extend_convex_edges() && ssi_count > 5))
+        {
             return Err(SolidError::sm_err(OP_EXTENDED));
         }
         Ok(false)
@@ -1293,7 +1579,12 @@ impl OffsetExecutive {
         )
     }
 
-    fn extend_result_faces_prefix(&mut self, kernel: &mut Kernel, mark_type: MarkType, notifications: &mut OffsetNotifications<'_>) -> Result<()> {
+    fn extend_result_faces_prefix(
+        &mut self,
+        kernel: &mut Kernel,
+        mark_type: MarkType,
+        notifications: &mut OffsetNotifications<'_>,
+    ) -> Result<()> {
         let mut temporary = required(self.take_offset_brep(), OP_EXTENDED)?;
         let status = (|| {
             let faces = bp1::faces(&temporary, None)?;
@@ -1312,53 +1603,76 @@ impl OffsetExecutive {
                 let original_domain = surface.natural_uv_domain_with_nurb(kernel)?;
                 // Face-owned surfaces use the caller's result-arena identities.
                 let margin = self.offset_extension_margin(id);
-                let extension = self.get_create_extended_surface(kernel, key.key.0, surface, margin)?.clone();
+                let extension = self
+                    .get_create_extended_surface(kernel, key.key.0, surface, margin)?
+                    .clone();
                 let extension_domain = extension.natural_uv_domain_with_nurb(kernel)?;
                 // cpp:1639: UNSURE retains the original; FALSE suppresses UV trim
                 // creation. The optional modified-face list is not requested.
-                let (original_surface, _) = crate::geom::context::Context::with_notification_context(kernel, |kernel, context| {
-                    crate::topology::brep::p2::replace_surface(
+                let (original_surface, _) =
+                    crate::geom::context::Context::with_notification_context(
+                        kernel,
+                        |kernel, context| {
+                            crate::topology::brep::p2::replace_surface(
+                                kernel,
+                                &mut temporary,
+                                &mut crate::topology::edge::NotifyEnv {
+                                    records: &mut *notifications.records,
+                                    attributes: &mut *notifications.attributes,
+                                    context: Some(context),
+                                    key_of: notifications.result_key_of,
+                                },
+                                id,
+                                extension,
+                                key,
+                                crate::topology::brep::p2::OldSurface::Keep,
+                                false,
+                            )
+                        },
+                    )??;
+                let trim_domain =
+                    crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(
                         kernel,
                         &mut temporary,
-                        &mut crate::topology::edge::NotifyEnv {
-                            records: &mut *notifications.records,
-                            attributes: &mut *notifications.attributes,
-                            context: Some(context),
-                            key_of: notifications.result_key_of,
-                        },
                         id,
-                        extension,
-                        key,
-                        crate::topology::brep::p2::OldSurface::Keep,
                         false,
-                    )
-                })??;
-                let trim_domain =
-                    crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(kernel, &mut temporary, id, false, false, false)?.domain;
+                        false,
+                        false,
+                    )?
+                    .domain;
                 let original_surface = required(original_surface, OP_EXTENDED)?;
                 let mut original_surface = Some(original_surface);
-                choose_extended_domain(&trim_domain, &original_domain, &extension_domain, crate::math::EFF_ZERO, || {
-                    let original_surface = required(original_surface.take(), OP_EXTENDED)?;
-                    let restored = crate::geom::context::Context::with_notification_context(kernel, |kernel, context| {
-                        crate::topology::brep::p2::replace_surface(
+                choose_extended_domain(
+                    &trim_domain,
+                    &original_domain,
+                    &extension_domain,
+                    crate::math::EFF_ZERO,
+                    || {
+                        let original_surface = required(original_surface.take(), OP_EXTENDED)?;
+                        let restored = crate::geom::context::Context::with_notification_context(
                             kernel,
-                            &mut temporary,
-                            &mut crate::topology::edge::NotifyEnv {
-                                records: &mut *notifications.records,
-                                attributes: &mut *notifications.attributes,
-                                context: Some(context),
-                                key_of: notifications.result_key_of,
+                            |kernel, context| {
+                                crate::topology::brep::p2::replace_surface(
+                                    kernel,
+                                    &mut temporary,
+                                    &mut crate::topology::edge::NotifyEnv {
+                                        records: &mut *notifications.records,
+                                        attributes: &mut *notifications.attributes,
+                                        context: Some(context),
+                                        key_of: notifications.result_key_of,
+                                    },
+                                    id,
+                                    original_surface,
+                                    key,
+                                    crate::topology::brep::p2::OldSurface::Keep,
+                                    false,
+                                )
                             },
-                            id,
-                            original_surface,
-                            key,
-                            crate::topology::brep::p2::OldSurface::Keep,
-                            false,
-                        )
-                    })?;
-                    drop(restored);
-                    Ok(())
-                })?;
+                        )?;
+                        drop(restored);
+                        Ok(())
+                    },
+                )?;
             }
             Ok(())
         })();
@@ -1367,12 +1681,22 @@ impl OffsetExecutive {
     }
 }
 
-pub(super) fn select_offset_faceuse(original: &Brep, face: FaceId, extended: bool, inset: bool, operation: &'static str) -> Result<FaceuseId> {
+pub(super) fn select_offset_faceuse(
+    original: &Brep,
+    face: FaceId,
+    extended: bool,
+    inset: bool,
+    operation: &'static str,
+) -> Result<FaceuseId> {
     let mut faceuse = required(face::upward_faceuse(original, face)?, operation)?;
     let shell = required(eu::faceuse_shell(original, faceuse)?, operation)?;
     let region = eu::shell_region(original, shell)?;
     // Native predicates differ: rounded compares identity, extended tests void.
-    let use_mate = if extended { !region_is_void(original, required(region, operation)?)? } else { region != original.infinite_region() };
+    let use_mate = if extended {
+        !region_is_void(original, required(region, operation)?)?
+    } else {
+        region != original.infinite_region()
+    };
     if use_mate {
         faceuse = required(eu::faceuse_mate(original, faceuse)?, operation)?;
     }
@@ -1400,7 +1724,8 @@ pub struct ShellCopyIdentities<'a> {
 
 impl core::fmt::Debug for ShellCopyIdentities<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ShellCopyIdentities").finish_non_exhaustive()
+        f.debug_struct("ShellCopyIdentities")
+            .finish_non_exhaustive()
     }
 }
 
@@ -1439,12 +1764,29 @@ pub fn api_shell_brep_full(
     let mut original_to_copy = CopyBrepMap::new();
     // (not upstream) the source's own attributes go to the caller's stores, so the
     // copy's Copy notifications carry them to the working copy (bCopyAttributes)
-    attributes::seed_attributes(original.brep, notifications.original_key_of, notifications.attributes)?;
+    attributes::seed_attributes(
+        original.brep,
+        notifications.original_key_of,
+        notifications.attributes,
+    )?;
     let mut working = {
         let source_key = notifications.original_key_of;
-        let mut stores = NotificationStores { records: &mut *notifications.records, attributes: &mut *notifications.attributes, key_of: copy.key_of };
+        let mut stores = NotificationStores {
+            records: &mut *notifications.records,
+            attributes: &mut *notifications.attributes,
+            key_of: copy.key_of,
+        };
         NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| {
-            bp3::copy_brep(kernel, env, original.brep, source_key, None, Some(&mut original_to_copy), true, true)
+            bp3::copy_brep(
+                kernel,
+                env,
+                original.brep,
+                source_key,
+                None,
+                Some(&mut original_to_copy),
+                true,
+                true,
+            )
         })?
     };
 
@@ -1481,7 +1823,13 @@ pub fn api_shell_brep_full(
         result_brep: notifications.result_brep,
         merge_identities: notifications.merge_identities,
     };
-    let outcome = OffsetExecutive::shell_brep(kernel, working, options, &working_faces, &mut working_notifications);
+    let outcome = OffsetExecutive::shell_brep(
+        kernel,
+        working,
+        options,
+        &working_faces,
+        &mut working_notifications,
+    );
     let mut result = outcome.result?;
     // (not upstream: the port's cached topology, true again for the caller)
     result.refresh_cached_topology();
@@ -1524,7 +1872,9 @@ pub fn api_offset_brep_full(
 /// (broken topology links of the result).
 fn update_result_tolerances(kernel: &mut Kernel, result: &mut Brep) -> Result<()> {
     if kernel.fixes.offset_updates_result_tolerances {
-        crate::topology::brep::validation::validate_and_update_tolerances(kernel, result, false, None, 0)?;
+        crate::topology::brep::validation::validate_and_update_tolerances(
+            kernel, result, false, None, 0,
+        )?;
     }
     Ok(())
 }
@@ -1538,7 +1888,11 @@ fn update_result_tolerances(kernel: &mut Kernel, result: &mut Brep) -> Result<()
 /// # Errors
 ///
 /// Those of [`api_offset_brep_full`].
-pub fn offset_brep_simple(kernel: &mut Kernel, original: &mut Brep, options: OffsetOptions) -> Result<Brep> {
+pub fn offset_brep_simple(
+    kernel: &mut Kernel,
+    original: &mut Brep,
+    options: OffsetOptions,
+) -> Result<Brep> {
     let saved_key = original.key();
     original.set_key(attributes::original_key(EntityRef::Brep(BrepId::from_index(0))).key);
     let mut records = attributes::simple_records(original);
@@ -1568,7 +1922,12 @@ pub fn offset_brep_simple(kernel: &mut Kernel, original: &mut Brep, options: Off
 /// # Errors
 ///
 /// Those of [`local_operation`](crate::topology::brep::local_operation::local_operation).
-pub fn local_operation_simple(kernel: &mut Kernel, b: &mut Brep, faces: &[FaceId], surfaces: Vec<crate::surface::surface::Surface>) -> Result<()> {
+pub fn local_operation_simple(
+    kernel: &mut Kernel,
+    b: &mut Brep,
+    faces: &[FaceId],
+    surfaces: Vec<crate::surface::surface::Surface>,
+) -> Result<()> {
     let saved_key = b.key();
     b.set_key(attributes::original_key(EntityRef::Brep(BrepId::from_index(0))).key);
     let mut records = attributes::simple_records(b);
@@ -1584,7 +1943,13 @@ pub fn local_operation_simple(kernel: &mut Kernel, b: &mut Brep, faces: &[FaceId
         result_brep: attributes::result_key(EntityRef::Brep(BrepId::from_index(0))),
         merge_identities: Some(&attributes::SimpleIdentities),
     };
-    let result = crate::topology::brep::local_operation::local_operation(kernel, b, faces, surfaces, &mut notifications);
+    let result = crate::topology::brep::local_operation::local_operation(
+        kernel,
+        b,
+        faces,
+        surfaces,
+        &mut notifications,
+    );
     b.set_key(saved_key);
     result
 }
@@ -1597,7 +1962,12 @@ pub fn local_operation_simple(kernel: &mut Kernel, b: &mut Brep, faces: &[FaceId
 /// # Errors
 ///
 /// Those of [`api_shell_brep_full`].
-pub fn shell_brep_simple(kernel: &mut Kernel, original: &Brep, options: ShellOptions, faces: &[FaceId]) -> Result<Brep> {
+pub fn shell_brep_simple(
+    kernel: &mut Kernel,
+    original: &Brep,
+    options: ShellOptions,
+    faces: &[FaceId],
+) -> Result<Brep> {
     let source_id = BrepId::from_index(0);
     let mut source = original.clone_standing_for_self()?;
     source.set_key(attributes::original_key(EntityRef::Brep(source_id)).key);
@@ -1617,7 +1987,10 @@ pub fn shell_brep_simple(kernel: &mut Kernel, original: &Brep, options: ShellOpt
     let selections: Vec<Option<FaceKey>> = faces.iter().map(|&f| Some((source_id, f))).collect();
     api_shell_brep_full(
         kernel,
-        Some(BrepRef { brep: &source, handle: source_id }),
+        Some(BrepRef {
+            brep: &source,
+            handle: source_id,
+        }),
         options,
         &selections,
         &ShellCopyIdentities {
@@ -1644,19 +2017,30 @@ pub fn faceuse_offset(
     distance: f64,
     approx_tol_3d: f64,
 ) -> Result<Option<crate::surface::surface::Surface>> {
-    let creator = crate::offset::offset_geometry_creation::OffsetGeometryCreation::new(distance, approx_tol_3d);
+    let creator = crate::offset::offset_geometry_creation::OffsetGeometryCreation::new(
+        distance,
+        approx_tol_3d,
+    );
     Ok(super::face::build(kernel, &creator, original, faceuse, true)?.0)
 }
 
 fn configured_executive(original: &Brep, options: OffsetOptions) -> OffsetExecutive {
-    let mut executive = OffsetExecutive::new(OffsetOperation::SolidOffset, options.distance.abs(), original.tolerance());
+    let mut executive = OffsetExecutive::new(
+        OffsetOperation::SolidOffset,
+        options.distance.abs(),
+        original.tolerance(),
+    );
     executive.set_inset(options.distance < 0.0);
     executive.set_extend_convex_edges(options.extend_convex_edges);
     executive.set_merge_results(options.merge_results);
     executive
 }
 
-fn configured_shell_executive(original: &Brep, options: ShellOptions, faces: &[FaceId]) -> OffsetExecutive {
+fn configured_shell_executive(
+    original: &Brep,
+    options: ShellOptions,
+    faces: &[FaceId],
+) -> OffsetExecutive {
     let mut executive = configured_executive(original, options.offset);
     executive.set_shell_faces(faces);
     executive.set_create_offset_solid(options.create_offset_solid);
@@ -1673,7 +2057,12 @@ fn run_shell_offset(
     let mut executive = configured_shell_executive(original, options, faces);
     executive.use_creator_tangency_tol(kernel);
     // Unlike offset_brep, shelling must not collapse ordinary inner statuses.
-    executive.do_solid_offset(kernel, Some(original), SolidOffsetOptions::default(), notifications)
+    executive.do_solid_offset(
+        kernel,
+        Some(original),
+        SolidOffsetOptions::default(),
+        notifications,
+    )
 }
 
 fn shell_difference(
@@ -1684,9 +2073,26 @@ fn shell_difference(
     tolerance: f64,
     notifications: &mut OffsetNotifications<'_>,
 ) -> Result<Brep> {
-    shell_difference_with(kernel, original, shell, distance, tolerance, notifications, |adapter, kernels, primary, other, attributes| {
-        adapter.manifold_boolean(kernels, primary, other, &mut ManifoldState::default(), attributes, true, BooleanOperation::Difference, None)
-    })
+    shell_difference_with(
+        kernel,
+        original,
+        shell,
+        distance,
+        tolerance,
+        notifications,
+        |adapter, kernels, primary, other, attributes| {
+            adapter.manifold_boolean(
+                kernels,
+                primary,
+                other,
+                &mut ManifoldState::default(),
+                attributes,
+                true,
+                BooleanOperation::Difference,
+                None,
+            )
+        },
+    )
 }
 
 // The seam isolates the otherwise latent continuation from earlier unported
@@ -1709,31 +2115,68 @@ fn shell_difference_with(
     let inset = distance < 0.0;
     let source_lists = |region| (notifications.boolean_source_lists)(!inset, region);
     let keys = ManifoldNotificationKeys {
-        primary: if inset { notifications.original_key_of } else { notifications.result_key_of },
-        other: if inset { notifications.result_key_of } else { notifications.original_key_of },
-        primary_curve: &|e, kind| Ok((if inset { notifications.original_curve_ref } else { notifications.result_curve_ref })(e, kind)),
-        other_curve: &|e, kind| Ok((if inset { notifications.result_curve_ref } else { notifications.original_curve_ref })(e, kind)),
+        primary: if inset {
+            notifications.original_key_of
+        } else {
+            notifications.result_key_of
+        },
+        other: if inset {
+            notifications.result_key_of
+        } else {
+            notifications.original_key_of
+        },
+        primary_curve: &|e, kind| {
+            Ok((if inset {
+                notifications.original_curve_ref
+            } else {
+                notifications.result_curve_ref
+            })(e, kind))
+        },
+        other_curve: &|e, kind| {
+            Ok((if inset {
+                notifications.result_curve_ref
+            } else {
+                notifications.original_curve_ref
+            })(e, kind))
+        },
         source_lists: &|region| Ok(source_lists(region)),
         actual_curve_identities: false,
     };
     let mut shell = Some(shell);
-    let (primary, other) = if inset { (&mut *original, &mut shell) } else { (&mut shell, &mut *original) };
-    let result = KernelManifoldIntersector::with_notifications(keys, notifications.records, |adapter| {
-        adapter.configure_operands(
-            kernel,
-            required(primary.as_ref(), OP_SHELL)?,
-            required(other.as_ref(), OP_SHELL)?,
-            tolerance,
-            20.0 * crate::math::PI / 180.0,
-        )?;
-        boolean(adapter, &mut BooleanKernels { primary: kernel, other: None }, primary, other, notifications.attributes)
-    });
+    let (primary, other) = if inset {
+        (&mut *original, &mut shell)
+    } else {
+        (&mut shell, &mut *original)
+    };
+    let result =
+        KernelManifoldIntersector::with_notifications(keys, notifications.records, |adapter| {
+            adapter.configure_operands(
+                kernel,
+                required(primary.as_ref(), OP_SHELL)?,
+                required(other.as_ref(), OP_SHELL)?,
+                tolerance,
+                20.0 * crate::math::PI / 180.0,
+            )?;
+            boolean(
+                adapter,
+                &mut BooleanKernels {
+                    primary: kernel,
+                    other: None,
+                },
+                primary,
+                other,
+                notifications.attributes,
+            )
+        });
     match result {
         // Difference assigns rpResult to primary, not a clone. A still-present
         // original on error remains in its caller slot; other may already have
         // been consumed before a late cache/inverse-transform error (p4).
         Ok(true) => required(primary.take(), OP_SHELL),
-        Ok(false) => Err(SolidError::invalid_input(OP_SHELL, "Difference did not assign its result")),
+        Ok(false) => Err(SolidError::invalid_input(
+            OP_SHELL,
+            "Difference did not assign its result",
+        )),
         Err(error) => Err(error),
     }
 }
@@ -1751,7 +2194,7 @@ fn collapse_offset_status<T>(result: Result<T>) -> Result<T> {
     })
 }
 
-/// The upstream fork's sheet-thicken wall merge (`ShellBrep`'s sheet branch after the
+/// The SolidCraft fork's sheet-thicken wall merge (`ShellBrep`'s sheet branch after the
 /// stitch, tangency-labs/solidcore#978; opt-in [`ShellOptions::merge_sheet_side_walls`]):
 /// the walls are the faces other than the sheet's own (`sheet_faces`, the sheet's copies)
 /// along an edge of the sheet; every topological edge between two walls goes (the others,
@@ -1829,7 +2272,12 @@ fn merge_sheet_side_walls(
         if !merge || merging.is_empty() {
             return Ok(());
         }
-        crate::topology::brep::p5::remove_topological_edges_and_vertices(kernel, shell, Some(keep_edges.as_slice()), Some(keep_vertices.as_slice()))
+        crate::topology::brep::p5::remove_topological_edges_and_vertices(
+            kernel,
+            shell,
+            Some(keep_edges.as_slice()),
+            Some(keep_vertices.as_slice()),
+        )
     })();
     shell.set_editing_enabled(editing);
     result
@@ -1864,7 +2312,11 @@ fn put_planar_face_on_its_plane(
     use crate::surface::plane::p1::Plane;
     use crate::surface::surface::Surface;
 
-    let surface = b.face(f)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP_SHELL))?;
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP_SHELL))?;
     if surface.is_kind_of(Plane::TYPE)? {
         return Ok(());
     }
@@ -1907,8 +2359,10 @@ fn put_planar_face_on_its_plane(
         v_max = v_max.max(to.dot(y_axis));
     }
     let margin = (u_max - u_min).max(v_max - v_min);
-    let domain =
-        Extent2d::from_points(crate::math::Point2::new(u_min - margin, v_min - margin), crate::math::Point2::new(u_max + margin, v_max + margin));
+    let domain = Extent2d::from_points(
+        crate::math::Point2::new(u_min - margin, v_min - margin),
+        crate::math::Point2::new(u_max + margin, v_max + margin),
+    );
 
     // the old surface's seams (#1599; only with the opt-in)
     let mut seams: Vec<EdgeId> = Vec::new();
@@ -1920,11 +2374,20 @@ fn put_planar_face_on_its_plane(
         }
     }
 
-    let mut plane = Plane::new(origin, x_axis, y_axis, crate::math::Vec2::new(1.0, 1.0), &domain);
+    let mut plane = Plane::new(
+        origin,
+        x_axis,
+        y_axis,
+        crate::math::Vec2::new(1.0, 1.0),
+        &domain,
+    );
     plane.make_nurb()?;
     let face_ref = (notifications.result_key_of)(EntityRef::Face(f));
-    let mut stores =
-        NotificationStores { records: &mut *notifications.records, attributes: &mut *notifications.attributes, key_of: notifications.result_key_of };
+    let mut stores = NotificationStores {
+        records: &mut *notifications.records,
+        attributes: &mut *notifications.attributes,
+        key_of: notifications.result_key_of,
+    };
     NotifyState::from_kernel_stores(&mut stores).with_kernel_env(kernel, |kernel, env| {
         crate::topology::brep::p2::replace_surface(
             kernel,
@@ -1937,7 +2400,13 @@ fn put_planar_face_on_its_plane(
             true,
         )?;
         for &e in &seams {
-            crate::topology::brep::p4::delete_edge(kernel, b, &mut crate::topology::brep::p4::DeleteEnv::from_notify(env), e, None)?;
+            crate::topology::brep::p4::delete_edge(
+                kernel,
+                b,
+                &mut crate::topology::brep::p4::DeleteEnv::from_notify(env),
+                e,
+                None,
+            )?;
         }
         Ok(())
     })
@@ -1975,7 +2444,10 @@ fn choose_extended_domain(
     }
 }
 
-fn with_doing_boolean<T>(kernel: &mut Kernel, run: impl FnOnce(&mut Kernel) -> Result<T>) -> Result<T> {
+fn with_doing_boolean<T>(
+    kernel: &mut Kernel,
+    run: impl FnOnce(&mut Kernel) -> Result<T>,
+) -> Result<T> {
     let previous = kernel.context.doing_boolean();
     kernel.context.set_doing_boolean(true);
     let result = run(kernel);
@@ -1996,7 +2468,12 @@ fn validate_shell_faces(original: BrepRef<'_, BrepId>, faces: &[Option<FaceKey>]
     Ok(())
 }
 
-fn select_radial(original: &Brep, radial: EdgeuseId, mapped: &[EdgeuseId], marked: &BTreeSet<EdgeuseId>) -> Result<Option<EdgeuseId>> {
+fn select_radial(
+    original: &Brep,
+    radial: EdgeuseId,
+    mapped: &[EdgeuseId],
+    marked: &BTreeSet<EdgeuseId>,
+) -> Result<Option<EdgeuseId>> {
     // cpp:1459 / 1532 evaluates GetMate before checking radial membership.
     let Some(mate) = eu::mate(original, radial)? else {
         return Ok(Some(radial));
@@ -2017,7 +2494,11 @@ fn required<T>(value: Option<T>, operation: &'static str) -> Result<T> {
 }
 
 fn invalid_input(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: 1007, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: 1007,
+        entity: None,
+    }
 }
 
 /// `sm_OrderEdgeusesByBrep`: `edgeuses` ordered by `brep` (its faces, each face's
@@ -2066,18 +2547,28 @@ mod tests {
         use crate::math::Point2;
         use crate::surface::surface::p2::SurfaceKind;
         let mut k = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let f = bp1::faces(&brep, None).unwrap()[0];
         let faceuse = face::faceuses(&brep, f).unwrap().0.unwrap();
         let SurfaceKind::Plane(source) = face::surface(&brep, f).unwrap().unwrap().kind() else {
             panic!("a box face is a plane");
         };
         let on_source = source.evaluate_point(Point2::new(0.0, 0.0));
-        let made = faceuse_offset(&k, &brep, faceuse, 0.25, 1e-6).unwrap().unwrap();
+        let made = faceuse_offset(&k, &brep, faceuse, 0.25, 1e-6)
+            .unwrap()
+            .unwrap();
         let SurfaceKind::Plane(made) = made.kind() else {
             panic!("an offset plane stays a plane");
         };
-        let [a, b, c] = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(u, v)| made.evaluate_point(Point2::new(u, v)));
+        let [a, b, c] = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]
+            .map(|(u, v)| made.evaluate_point(Point2::new(u, v)));
         let normal = (b - a).cross(c - a);
         let normal = normal * (1.0 / normal.length());
         for q in [a, b, c] {
@@ -2090,7 +2581,14 @@ mod tests {
     #[test]
     fn edgeuses_are_ordered_by_their_brep_then_input_order() {
         let mut k = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let mut brep_order = Vec::new();
         for f in bp1::faces(&brep, None).unwrap() {
             let (a, b) = face::faceuses(&brep, f).unwrap();
@@ -2100,7 +2598,10 @@ mod tests {
         }
         let last = *brep_order.last().unwrap();
         let first = brep_order[0];
-        let foreign = [EdgeuseId::from_index(900_001), EdgeuseId::from_index(900_000)];
+        let foreign = [
+            EdgeuseId::from_index(900_001),
+            EdgeuseId::from_index(900_000),
+        ];
         let input = vec![foreign[0], first, foreign[1], last];
         let ordered = order_edgeuses_by_brep(&brep, &input).unwrap();
         assert_eq!(ordered, vec![last, first, foreign[0], foreign[1]]);
@@ -2120,24 +2621,39 @@ mod tests {
             EntityRef::Region(id) => (id.index(), Region::type_code()),
             EntityRef::Loop(id) => (id.index(), crate::topology::topology::TYPE),
         };
-        ObjectRef { key: ObjectKey(namespace + u64::try_from(type_code).unwrap() * 1_000_000 + u64::from(index)), type_code }
+        ObjectRef {
+            key: ObjectKey(
+                namespace + u64::try_from(type_code).unwrap() * 1_000_000 + u64::from(index),
+            ),
+            type_code,
+        }
     }
 
     const COPY_IDS: ShellCopyIdentities<'static> = ShellCopyIdentities {
         key_of: &copy_key,
         curve_ref: &|edge, type_code| ObjectRef {
-            key: ObjectKey(3_000_000_000_000 + u64::try_from(type_code).unwrap() * 1_000_000 + u64::from(edge.index())),
+            key: ObjectKey(
+                3_000_000_000_000
+                    + u64::try_from(type_code).unwrap() * 1_000_000
+                    + u64::from(edge.index()),
+            ),
             type_code,
         },
         boolean_source_lists: &|region| {
-            [0_u64, 1].map(|list| ObjectRef { key: ObjectKey(4_000_000_000_000 + list * 1_000_000 + u64::from(region.index())), type_code: 0 })
+            [0_u64, 1].map(|list| ObjectRef {
+                key: ObjectKey(4_000_000_000_000 + list * 1_000_000 + u64::from(region.index())),
+                type_code: 0,
+            })
         },
     };
 
     /// The API copied its source and ran the shell on the copy (the copy no longer
     /// defers; the shell's own status is whatever the fixture reaches).
     fn assert_copied(result: &Result<Brep>) {
-        assert!(!matches!(result, Err(SolidError::Unported { .. })), "{result:?}");
+        assert!(
+            !matches!(result, Err(SolidError::Unported { .. })),
+            "{result:?}"
+        );
     }
 
     fn copy_key(entity: EntityRef) -> ObjectRef {
@@ -2153,16 +2669,27 @@ mod tests {
     }
 
     fn result_curve(edge: EdgeId, type_code: i64) -> ObjectRef {
-        ObjectRef { key: ObjectKey(300_000_000_000 + u64::from(edge.index())), type_code }
+        ObjectRef {
+            key: ObjectKey(300_000_000_000 + u64::from(edge.index())),
+            type_code,
+        }
     }
 
     fn original_curve(edge: EdgeId, type_code: i64) -> ObjectRef {
-        ObjectRef { key: ObjectKey(400_000_000_000 + u64::from(edge.index())), type_code }
+        ObjectRef {
+            key: ObjectKey(400_000_000_000 + u64::from(edge.index())),
+            type_code,
+        }
     }
 
     fn boolean_source_lists(result: bool, region: RegionId) -> [ObjectRef; 2] {
         [0, 1].map(|list| ObjectRef {
-            key: ObjectKey(500_000_000_000 + u64::from(result) * 10_000_000_000 + u64::from(region.index()) * 2 + list),
+            key: ObjectKey(
+                500_000_000_000
+                    + u64::from(result) * 10_000_000_000
+                    + u64::from(region.index()) * 2
+                    + list,
+            ),
             type_code: 0,
         })
     }
@@ -2175,9 +2702,19 @@ mod tests {
             crate::boolean::merge::p4::notification_key(1000 + brep.index(), false, entity)
         }
         fn owned_auxiliary_objects(&self, brep: BrepId, model: &Brep) -> Vec<ObjectKey> {
-            model.edges().iter().filter(|(_, e)| e.curve.is_some()).map(|(edge, _)| merge_curve(brep, edge, 0).key).collect()
+            model
+                .edges()
+                .iter()
+                .filter(|(_, e)| e.curve.is_some())
+                .map(|(edge, _)| merge_curve(brep, edge, 0).key)
+                .collect()
         }
-        fn curve(&self, brep: BrepId, edge: EdgeId, curve: &crate::curve::curve::Curve) -> ObjectRef {
+        fn curve(
+            &self,
+            brep: BrepId,
+            edge: EdgeId,
+            curve: &crate::curve::curve::Curve,
+        ) -> ObjectRef {
             merge_curve(brep, edge, curve.type_code())
         }
         fn new_curve(&self, brep: BrepId, edge: EdgeId, type_code: i64) -> Result<ObjectRef> {
@@ -2185,14 +2722,24 @@ mod tests {
         }
         fn source_lists(&self, brep: BrepId, region: RegionId) -> Result<[ObjectRef; 2]> {
             Ok([0, 1].map(|list| ObjectRef {
-                key: ObjectKey(800_000_000_000 + u64::from(brep.index()) * 1_000_000_000 + u64::from(region.index()) * 2 + list),
+                key: ObjectKey(
+                    800_000_000_000
+                        + u64::from(brep.index()) * 1_000_000_000
+                        + u64::from(region.index()) * 2
+                        + list,
+                ),
                 type_code: 0,
             }))
         }
     }
 
     fn merge_curve(brep: BrepId, edge: EdgeId, type_code: i64) -> ObjectRef {
-        ObjectRef { key: ObjectKey(700_000_000_000 + u64::from(brep.index()) * 1_000_000_000 + u64::from(edge.index())), type_code }
+        ObjectRef {
+            key: ObjectKey(
+                700_000_000_000 + u64::from(brep.index()) * 1_000_000_000 + u64::from(edge.index()),
+            ),
+            type_code,
+        }
     }
 
     fn source_brep() -> Brep {
@@ -2210,23 +2757,59 @@ mod tests {
         fn new(original: &Brep) -> Self {
             let mut records = crate::topology::topology::NotifyRecords::new();
             records.insert(original.key(), Topology::new());
-            records.insert(result_key(EntityRef::Brep(BrepId::from_index(0))).key, Topology::new());
+            records.insert(
+                result_key(EntityRef::Brep(BrepId::from_index(0))).key,
+                Topology::new(),
+            );
             let entities = original
                 .shells()
                 .iter()
                 .map(|(id, _)| EntityRef::Shell(id))
                 .chain(original.faces().iter().map(|(id, _)| EntityRef::Face(id)))
-                .chain(original.faceuses().iter().map(|(id, _)| EntityRef::Faceuse(id)))
+                .chain(
+                    original
+                        .faceuses()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Faceuse(id)),
+                )
                 .chain(original.edges().iter().map(|(id, _)| EntityRef::Edge(id)))
-                .chain(original.edgeuses().iter().map(|(id, _)| EntityRef::Edgeuse(id)))
-                .chain(original.vertices().iter().map(|(id, _)| EntityRef::Vertex(id)))
-                .chain(original.vertexuses().iter().map(|(id, _)| EntityRef::Vertexuse(id)))
-                .chain(original.loopuses().iter().map(|(id, _)| EntityRef::Loopuse(id)))
-                .chain(original.regions().iter().map(|(id, _)| EntityRef::Region(id)));
+                .chain(
+                    original
+                        .edgeuses()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Edgeuse(id)),
+                )
+                .chain(
+                    original
+                        .vertices()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Vertex(id)),
+                )
+                .chain(
+                    original
+                        .vertexuses()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Vertexuse(id)),
+                )
+                .chain(
+                    original
+                        .loopuses()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Loopuse(id)),
+                )
+                .chain(
+                    original
+                        .regions()
+                        .iter()
+                        .map(|(id, _)| EntityRef::Region(id)),
+                );
             for entity in entities {
                 records.insert(original_key(entity).key, Topology::new());
             }
-            Self { records, attributes: AttributeStore::default() }
+            Self {
+                records,
+                attributes: AttributeStore::default(),
+            }
         }
 
         fn context(&mut self) -> OffsetNotifications<'_> {
@@ -2248,11 +2831,22 @@ mod tests {
         OffsetExecutive::new(OffsetOperation::SolidOffset, 0.125, 1.0e-6)
     }
 
-    fn run_face_prefix(exec: &mut OffsetExecutive, brep: &mut Brep, face: FaceId, extended: bool) -> Result<()> {
+    fn run_face_prefix(
+        exec: &mut OffsetExecutive,
+        brep: &mut Brep,
+        face: FaceId,
+        extended: bool,
+    ) -> Result<()> {
         let mut kernel = Kernel::default();
         let mut notifications = NotificationFixture::new(brep);
         exec.allocate_offset_brep(&kernel, &mut notifications.context())?;
-        exec.offset_face_prefix(&mut kernel, brep, face, extended, &mut notifications.context())
+        exec.offset_face_prefix(
+            &mut kernel,
+            brep,
+            face,
+            extended,
+            &mut notifications.context(),
+        )
     }
 
     fn assert_status<T: core::fmt::Debug>(result: Result<T>, code: i32) {
@@ -2264,24 +2858,47 @@ mod tests {
     /// compared with upstream (success, or an ordinary failure of the engine).
     fn assert_reaches_merge<T: core::fmt::Debug>(result: Result<T>) {
         if let Err(error) = result {
-            assert!(!error.is_unported() && error.operation().starts_with("boolean::merge"), "{error:?}");
+            assert!(
+                !error.is_unported() && error.operation().starts_with("boolean::merge"),
+                "{error:?}"
+            );
         }
     }
 
     fn assert_dependency<T: core::fmt::Debug>(result: Result<T>, symbol: &str, owner: &str) {
         let error = result.unwrap_err();
-        assert!(matches!(&error, SolidError::Unported { upstream, unit } if *upstream == symbol && *unit == owner), "{error:?}");
+        assert!(
+            matches!(&error, SolidError::Unported { upstream, unit } if *upstream == symbol && *unit == owner),
+            "{error:?}"
+        );
     }
 
     fn one_face(surface: bool) -> (Brep, FaceId) {
         let mut brep = source_brep();
-        let region = brep.add_region_record(Region { in_brep: true, is_void: 1, ..Region::default() }).unwrap();
+        let region = brep
+            .add_region_record(Region {
+                in_brep: true,
+                is_void: 1,
+                ..Region::default()
+            })
+            .unwrap();
         brep.set_infinite_region(Some(region));
-        let shell = brep.add_shell_record(Shell { region: Some(region), ..Shell::default() }).unwrap();
+        let shell = brep
+            .add_shell_record(Shell {
+                region: Some(region),
+                ..Shell::default()
+            })
+            .unwrap();
         brep.region_mut(region).unwrap().shells.push(shell);
         let face = brep.add_face(shell).unwrap();
-        let first =
-            brep.add_faceuse_record(Faceuse { shell: Some(shell), face: Some(face), orientation: OrientType::Same, ..Faceuse::default() }).unwrap();
+        let first = brep
+            .add_faceuse_record(Faceuse {
+                shell: Some(shell),
+                face: Some(face),
+                orientation: OrientType::Same,
+                ..Faceuse::default()
+            })
+            .unwrap();
         let second = brep
             .add_faceuse_record(Faceuse {
                 shell: Some(shell),
@@ -2302,7 +2919,10 @@ mod tests {
     }
 
     fn source(brep: &Brep, id: u32) -> BrepRef<'_, BrepId> {
-        BrepRef { brep, handle: BrepId::from_index(id) }
+        BrepRef {
+            brep,
+            handle: BrepId::from_index(id),
+        }
     }
 
     #[test]
@@ -2367,12 +2987,16 @@ mod tests {
 
         let restore_error = SolidError::invalid_input(OP_EXTENDED, "restore failed");
         assert!(matches!(
-            choose_extended_domain(&outside, &original, &extension, tolerance, || { Err(restore_error.clone()) }),
+            choose_extended_domain(&outside, &original, &extension, tolerance, || {
+                Err(restore_error.clone())
+            }),
             Err(SolidError::InvalidInput { .. })
         ));
         let dependency = SolidError::unported("restore", "unit");
         assert!(matches!(
-            choose_extended_domain(&outside, &original, &extension, tolerance, || { Err(dependency.clone()) }),
+            choose_extended_domain(&outside, &original, &extension, tolerance, || {
+                Err(dependency.clone())
+            }),
             Err(SolidError::Unported { .. })
         ));
     }
@@ -2387,13 +3011,21 @@ mod tests {
             assert!(matches!(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 Err(SolidError::InvalidInput { .. })
             ));
             assert!(!kernel.context.doing_boolean());
             let temporary = exec.offset_brep().unwrap();
-            assert_eq!(temporary.key(), result_key(EntityRef::Brep(BrepId::from_index(0))).key);
+            assert_eq!(
+                temporary.key(),
+                result_key(EntityRef::Brep(BrepId::from_index(0))).key
+            );
             assert_ne!(temporary.key(), original.key());
             assert_eq!(temporary.regions().len(), 1);
             let (id, region) = temporary.regions().iter().next().unwrap();
@@ -2415,16 +3047,26 @@ mod tests {
         let mut kernel = Kernel::default();
         let mut exec = executive();
         let mut notifications = NotificationFixture::new(&source_brep());
-        exec.allocate_offset_brep(&kernel, &mut notifications.context()).unwrap();
+        exec.allocate_offset_brep(&kernel, &mut notifications.context())
+            .unwrap();
         let mut temporary = exec.take_offset_brep().unwrap();
         let region = temporary.infinite_region();
         assert!(region.is_some());
-        assert_eq!(temporary.key(), result_key(EntityRef::Brep(BrepId::from_index(0))).key);
-        assert!(notifications.records.contains_key(&result_key(EntityRef::Region(region.unwrap())).key));
+        assert_eq!(
+            temporary.key(),
+            result_key(EntityRef::Brep(BrepId::from_index(0))).key
+        );
+        assert!(notifications
+            .records
+            .contains_key(&result_key(EntityRef::Region(region.unwrap())).key));
         // Nonempty loops pass p7's initial guards. Its curve-count check is after
         // region lookup, so reaching it proves the stale None fallback was skipped.
-        let input =
-            FaceCurvesInput { loops: vec![3], curves_3d: Some(vec![None]), orientations: vec![OrientType::Same], ..FaceCurvesInput::default() };
+        let input = FaceCurvesInput {
+            loops: vec![3],
+            curves_3d: Some(vec![None]),
+            orientations: vec![OrientType::Same],
+            ..FaceCurvesInput::default()
+        };
         let result = make_face_with_curves_with_kernel_context(
             &mut kernel,
             &mut temporary,
@@ -2435,9 +3077,19 @@ mod tests {
             OrientType::Same,
             None,
             &|face| result_key(EntityRef::Face(face)),
-            &mut NotificationStores { records: &mut notifications.records, attributes: &mut notifications.attributes, key_of: &result_key },
+            &mut NotificationStores {
+                records: &mut notifications.records,
+                attributes: &mut notifications.attributes,
+                key_of: &result_key,
+            },
         );
-        assert!(matches!(result, Err(SolidError::InvalidInput { operation: "topology::brep::p7", .. })));
+        assert!(matches!(
+            result,
+            Err(SolidError::InvalidInput {
+                operation: "topology::brep::p7",
+                ..
+            })
+        ));
         assert_eq!(temporary.infinite_region(), region);
         assert_eq!(temporary.regions().len(), 1);
         assert!(temporary.faces().is_empty());
@@ -2474,11 +3126,18 @@ mod tests {
                     brep.faceuse_mut(broken).unwrap().mate = None;
                     let selected = select_offset_faceuse(&brep, face, true, inset, OP_EXTENDED);
                     let should_flip = flag == 0;
-                    let needs_broken_mate = if missing_first { should_flip || inset } else { should_flip && inset };
+                    let needs_broken_mate = if missing_first {
+                        should_flip || inset
+                    } else {
+                        should_flip && inset
+                    };
                     if needs_broken_mate {
                         assert_status(selected, SM_ERR_NULL_POINTER);
                     } else {
-                        assert_eq!(selected, Ok(if should_flip ^ inset { second } else { first }));
+                        assert_eq!(
+                            selected,
+                            Ok(if should_flip ^ inset { second } else { first })
+                        );
                     }
                 }
             }
@@ -2504,11 +3163,18 @@ mod tests {
                         brep.faceuse_mut(broken).unwrap().mate = None;
                         let selected = select_offset_faceuse(&brep, face, false, inset, OP_SOLID);
                         let should_flip = !infinite_matches;
-                        let needs_broken_mate = if missing_first { should_flip || inset } else { should_flip && inset };
+                        let needs_broken_mate = if missing_first {
+                            should_flip || inset
+                        } else {
+                            should_flip && inset
+                        };
                         if needs_broken_mate {
                             assert_status(selected, SM_ERR_NULL_POINTER);
                         } else {
-                            assert_eq!(selected, Ok(if should_flip ^ inset { second } else { first }));
+                            assert_eq!(
+                                selected,
+                                Ok(if should_flip ^ inset { second } else { first })
+                            );
                         }
                     }
                 }
@@ -2524,10 +3190,19 @@ mod tests {
         brep.faceuse_mut(first).unwrap().mate = None;
         brep.set_infinite_region(None);
         // A non-null shell region differs from a null infinite region.
-        assert_status(run_face_prefix(&mut executive(), &mut brep, face, false), SM_ERR_NULL_POINTER);
+        assert_status(
+            run_face_prefix(&mut executive(), &mut brep, face, false),
+            SM_ERR_NULL_POINTER,
+        );
         brep.shell_mut(shell).unwrap().region = None;
-        assert!(matches!(run_face_prefix(&mut executive(), &mut brep, face, false), Err(SolidError::InvalidInput { .. })));
-        assert_status(run_face_prefix(&mut executive(), &mut brep, face, true), SM_ERR_NULL_POINTER);
+        assert!(matches!(
+            run_face_prefix(&mut executive(), &mut brep, face, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert_status(
+            run_face_prefix(&mut executive(), &mut brep, face, true),
+            SM_ERR_NULL_POINTER,
+        );
     }
 
     #[test]
@@ -2539,16 +3214,26 @@ mod tests {
                 executive.set_merge_results(merge);
                 executive.set_extend_convex_edges(extend);
                 for count in [0, 1, 5, 6] {
-                    let rejected = matches!((merge, extend, count), (true, _, 1 | 5 | 6) | (_, true, 6));
+                    let rejected =
+                        matches!((merge, extend, count), (true, _, 1 | 5 | 6) | (_, true, 6));
                     let result = executive.skip_offset_face_geometry(true, true, count);
                     if rejected {
                         assert_status(result, SM_ERR);
                     } else {
                         assert_eq!(result, Ok(false));
                     }
-                    assert_eq!(executive.skip_offset_face_geometry(false, true, count), Ok(false));
-                    assert_eq!(executive.skip_offset_face_geometry(false, false, count), Ok(true));
-                    assert_status(executive.skip_offset_face_geometry(true, false, count), SM_ERR);
+                    assert_eq!(
+                        executive.skip_offset_face_geometry(false, true, count),
+                        Ok(false)
+                    );
+                    assert_eq!(
+                        executive.skip_offset_face_geometry(false, false, count),
+                        Ok(true)
+                    );
+                    assert_status(
+                        executive.skip_offset_face_geometry(true, false, count),
+                        SM_ERR,
+                    );
                 }
             }
         }
@@ -2560,8 +3245,18 @@ mod tests {
         let start = original.add_vertex(Vec3::ZERO).unwrap();
         let end = original.add_vertex(Vec3::X).unwrap();
         let edge = original.add_edge(start, end).unwrap();
-        let first = original.add_edgeuse_record(crate::topology::Edgeuse { edge: Some(edge), ..crate::topology::Edgeuse::default() }).unwrap();
-        let second = original.add_edgeuse_record(crate::topology::Edgeuse { edge: Some(edge), ..crate::topology::Edgeuse::default() }).unwrap();
+        let first = original
+            .add_edgeuse_record(crate::topology::Edgeuse {
+                edge: Some(edge),
+                ..crate::topology::Edgeuse::default()
+            })
+            .unwrap();
+        let second = original
+            .add_edgeuse_record(crate::topology::Edgeuse {
+                edge: Some(edge),
+                ..crate::topology::Edgeuse::default()
+            })
+            .unwrap();
         let mut kernel = Kernel::default();
         for extended in [false, true] {
             let mut exec = executive();
@@ -2569,7 +3264,15 @@ mod tests {
             assert_eq!(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.mapped_edge_prefix(&mut kernel, &mut original, first, second, MarkType::Mark, &BTreeSet::new(), &mut notifications.context())
+                    exec.mapped_edge_prefix(
+                        &mut kernel,
+                        &mut original,
+                        first,
+                        second,
+                        MarkType::Mark,
+                        &BTreeSet::new(),
+                        &mut notifications.context(),
+                    )
                 },
                 Ok(())
             );
@@ -2590,7 +3293,11 @@ mod tests {
         for distance in [0.125, -0.125, 0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY] {
             for extend_convex_edges in [false, true] {
                 for merge_results in [false, true] {
-                    let options = OffsetOptions { distance, extend_convex_edges, merge_results };
+                    let options = OffsetOptions {
+                        distance,
+                        extend_convex_edges,
+                        merge_results,
+                    };
                     let exec = configured_executive(&brep, options);
                     assert_eq!(exec.operation(), OffsetOperation::SolidOffset);
                     assert_eq!(exec.offset_distance().to_bits(), distance.abs().to_bits());
@@ -2604,7 +3311,13 @@ mod tests {
                 }
             }
         }
-        let exec = configured_executive(&brep, OffsetOptions { distance: f64::NAN, ..OffsetOptions::default() });
+        let exec = configured_executive(
+            &brep,
+            OffsetOptions {
+                distance: f64::NAN,
+                ..OffsetOptions::default()
+            },
+        );
         assert!(exec.offset_distance().is_nan());
         assert!(!exec.inset());
     }
@@ -2613,12 +3326,20 @@ mod tests {
     fn shell_snapshot_keeps_all_flags_and_the_ordered_duplicate_face_list() {
         let mut original = source_brep();
         original.set_tolerance(6.5e-7);
-        let faces = [FaceId::from_index(9), FaceId::from_index(3), FaceId::from_index(9)];
+        let faces = [
+            FaceId::from_index(9),
+            FaceId::from_index(3),
+            FaceId::from_index(9),
+        ];
         for extend_convex_edges in [false, true] {
             for merge_results in [false, true] {
                 for create_offset_solid in [false, true] {
                     let options = ShellOptions {
-                        offset: OffsetOptions { distance: -0.25, extend_convex_edges, merge_results },
+                        offset: OffsetOptions {
+                            distance: -0.25,
+                            extend_convex_edges,
+                            merge_results,
+                        },
                         create_offset_solid,
                         merge_sheet_side_walls: false,
                     };
@@ -2651,7 +3372,13 @@ mod tests {
                     &mut kernel,
                     &mut original,
                     // a thickness the input resolves, so the call reaches the shell helper
-                    ShellOptions { offset: OffsetOptions { distance: 0.25, ..OffsetOptions::default() }, ..ShellOptions::default() },
+                    ShellOptions {
+                        offset: OffsetOptions {
+                            distance: 0.25,
+                            ..OffsetOptions::default()
+                        },
+                        ..ShellOptions::default()
+                    },
                     &[],
                     &mut notifications.context(),
                 )
@@ -2665,7 +3392,10 @@ mod tests {
                     &mut kernel,
                     &mut original,
                     // a distance the input resolves, so the call reaches the status collapse
-                    OffsetOptions { distance: 0.25, ..OffsetOptions::default() },
+                    OffsetOptions {
+                        distance: 0.25,
+                        ..OffsetOptions::default()
+                    },
                     &mut notifications.context(),
                 )
             },
@@ -2709,24 +3439,44 @@ mod tests {
         let (mut original, face) = one_face(false);
         let mut fixture = NotificationFixture::new(&original);
         let mut executive = executive();
-        executive.allocate_offset_brep(&Kernel::default(), &mut fixture.context()).unwrap();
+        executive
+            .allocate_offset_brep(&Kernel::default(), &mut fixture.context())
+            .unwrap();
         let original_before = format!("{original:?}");
         let result_before = format!("{:?}", executive.offset_brep());
         let records_before = fixture.records.clone();
         let attributes_before = format!("{:?}", fixture.attributes);
         let mut kernel = Kernel::default();
-        kernel.context.set_user_notify_callback(Some(Box::<NotificationLog>::default()));
-        kernel.context.set_sys_notify_callback(Some(Box::<NotificationLog>::default()));
+        kernel
+            .context
+            .set_user_notify_callback(Some(Box::<NotificationLog>::default()));
+        kernel
+            .context
+            .set_sys_notify_callback(Some(Box::<NotificationLog>::default()));
         assert!(matches!(
-            executive.offset_face_prefix(&mut kernel, &mut original, face, false, &mut fixture.context()),
+            executive.offset_face_prefix(
+                &mut kernel,
+                &mut original,
+                face,
+                false,
+                &mut fixture.context()
+            ),
             Err(SolidError::InvalidInput { .. })
         ));
         assert_eq!(format!("{original:?}"), original_before);
         assert_eq!(format!("{:?}", executive.offset_brep()), result_before);
         assert_eq!(fixture.records, records_before);
         assert_eq!(format!("{:?}", fixture.attributes), attributes_before);
-        for callback in [kernel.context.user_notify_callback(), kernel.context.sys_notify_callback()] {
-            let log = callback.unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
+        for callback in [
+            kernel.context.user_notify_callback(),
+            kernel.context.sys_notify_callback(),
+        ] {
+            let log = callback
+                .unwrap()
+                .as_any()
+                .unwrap()
+                .downcast_ref::<NotificationLog>()
+                .unwrap();
             assert!(log.0.is_empty());
         }
     }
@@ -2740,15 +3490,27 @@ mod tests {
             let source_key = original_key(EntityRef::Face(face));
             let offset_key = result_key(EntityRef::Face(face));
             assert_ne!(source_key.key, offset_key.key);
-            fixture.records.get_mut(&source_key.key).unwrap().set_user_index1(17);
-            fixture.records.or_default(offset_key.key).set_user_index1(93);
+            fixture
+                .records
+                .get_mut(&source_key.key)
+                .unwrap()
+                .set_user_index1(17);
+            fixture
+                .records
+                .or_default(offset_key.key)
+                .set_user_index1(93);
             let records_before = fixture.records.clone();
             let mut kernel = Kernel::default();
             let event = (NotifyOperation::Copy, source_key, Some(offset_key));
-            kernel.context.set_user_notify_callback(Some(Box::new(NotificationLog(vec![event]))));
-            kernel.context.set_sys_notify_callback(Some(Box::new(NotificationLog(vec![event]))));
+            kernel
+                .context
+                .set_user_notify_callback(Some(Box::new(NotificationLog(vec![event]))));
+            kernel
+                .context
+                .set_sys_notify_callback(Some(Box::new(NotificationLog(vec![event]))));
             let mut executive = executive();
-            let mut surface = has_surface.then(|| Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
+            let mut surface =
+                has_surface.then(|| Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
             // No temporary exists: a non-null surface reaches the builder's actual
             // NER before construction; null preserves its legacy successful no-op.
             let status = executive.build_offset_of_faceuse_with_kernel_context(
@@ -2757,7 +3519,11 @@ mod tests {
                 faceuse,
                 &mut surface,
                 &crate::offset::offset_geometry_creation::SsiData::default(),
-                &mut NotificationStores { records: &mut fixture.records, attributes: &mut fixture.attributes, key_of: &original_key },
+                &mut NotificationStores {
+                    records: &mut fixture.records,
+                    attributes: &mut fixture.attributes,
+                    key_of: &original_key,
+                },
                 &result_key,
                 &result_curve,
             );
@@ -2768,8 +3534,16 @@ mod tests {
                 assert_eq!(status, Ok(()));
             }
             assert_eq!(fixture.records, records_before);
-            for callback in [kernel.context.user_notify_callback(), kernel.context.sys_notify_callback()] {
-                let log = callback.unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
+            for callback in [
+                kernel.context.user_notify_callback(),
+                kernel.context.sys_notify_callback(),
+            ] {
+                let log = callback
+                    .unwrap()
+                    .as_any()
+                    .unwrap()
+                    .downcast_ref::<NotificationLog>()
+                    .unwrap();
                 assert_eq!(log.0, [event]);
             }
         }
@@ -2780,11 +3554,18 @@ mod tests {
         let start = brep.add_vertex(Vec3::ZERO).unwrap();
         let end = brep.add_vertex(Vec3::X).unwrap();
         let edge = brep.add_edge(start, end).unwrap();
-        brep.edge_mut(edge).unwrap().curve = Some(crate::curve::curve::Curve::from(crate::curve::line::Line::from_points(Vec3::ZERO, Vec3::X, 3)));
+        brep.edge_mut(edge).unwrap().curve = Some(crate::curve::curve::Curve::from(
+            crate::curve::line::Line::from_points(Vec3::ZERO, Vec3::X, 3),
+        ));
         brep.edge_mut(edge).unwrap().interval = crate::geom::extent1d::Extent1d::from_raw(0.0, 1.0);
         let mut first = None;
         for (vertex, orientation) in [(start, OrientType::Same), (end, OrientType::Opposite)] {
-            let vertexuse = brep.add_vertexuse_record(Vertexuse { vertex: Some(vertex), ..Vertexuse::default() }).unwrap();
+            let vertexuse = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(vertex),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             let edgeuse = brep
                 .add_edgeuse_record(Edgeuse {
                     edge: Some(edge),
@@ -2814,25 +3595,54 @@ mod tests {
         let mut fixture = NotificationFixture::new(&original);
         let entities = [
             (EntityRef::Edge(EdgeId::from_index(0)), 37),
-            (EntityRef::Vertex(crate::topology::VertexId::from_index(0)), 11),
-            (EntityRef::Vertex(crate::topology::VertexId::from_index(1)), 53),
+            (
+                EntityRef::Vertex(crate::topology::VertexId::from_index(0)),
+                11,
+            ),
+            (
+                EntityRef::Vertex(crate::topology::VertexId::from_index(1)),
+                53,
+            ),
         ];
         for (entity, value) in entities {
-            fixture.records.get_mut(&original_key(entity).key).unwrap().set_user_index1(value);
-            fixture.records.insert(result_key(entity).key, Topology::new());
+            fixture
+                .records
+                .get_mut(&original_key(entity).key)
+                .unwrap()
+                .set_user_index1(value);
+            fixture
+                .records
+                .insert(result_key(entity).key, Topology::new());
         }
-        let attribute = fixture.attributes.insert(Attribute::new(77, Behavior::Copy)).unwrap();
-        fixture.attributes.add_attribute(original_key(entities[0].0).key, attribute).unwrap();
+        let attribute = fixture
+            .attributes
+            .insert(Attribute::new(77, Behavior::Copy))
+            .unwrap();
+        fixture
+            .attributes
+            .add_attribute(original_key(entities[0].0).key, attribute)
+            .unwrap();
         let mut kernel = Kernel::default();
-        kernel.context.set_user_notify_callback(Some(Box::<NotificationLog>::default()));
-        let mut outer = MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, ALL_MARKS).unwrap();
+        kernel
+            .context
+            .set_user_notify_callback(Some(Box::<NotificationLog>::default()));
+        let mut outer =
+            MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, ALL_MARKS).unwrap();
         let mut exec = executive();
         exec.set_offset_brep(result);
         exec.relate_edgeuses(old, new);
         let status = with_mark_lock(&mut kernel, ALL_MARKS, |kernel, mark| {
             assert_eq!(mark, MarkType::Mark2);
             let current = kernel.context.current_mark(mark);
-            let result = exec.mapped_edge_prefix(kernel, &mut original, old, old, mark, &BTreeSet::new(), &mut fixture.context());
+            let result = exec.mapped_edge_prefix(
+                kernel,
+                &mut original,
+                old,
+                old,
+                mark,
+                &BTreeSet::new(),
+                &mut fixture.context(),
+            );
             assert_eq!(kernel.context.current_mark(mark), current);
             assert!(kernel.context.is_mark_locked(mark));
             result
@@ -2840,22 +3650,59 @@ mod tests {
         .unwrap();
         // EdgeuseOffset dereferences the wire use's null face (undefined upstream)
         // only after the edge and vertex notifications below.
-        assert!(matches!(&status, Err(SolidError::InvalidInput { reason, .. }) if *reason == "edge use without face"), "{status:?}");
+        assert!(
+            matches!(&status, Err(SolidError::InvalidInput { reason, .. }) if *reason == "edge use without face"),
+            "{status:?}"
+        );
         for (entity, value) in entities {
             assert_ne!(original_key(entity).key, result_key(entity).key);
-            assert_eq!(fixture.records.get(&original_key(entity).key).unwrap().user_index1(), value);
-            assert_eq!(fixture.records.get(&result_key(entity).key).unwrap().user_index1(), value);
+            assert_eq!(
+                fixture
+                    .records
+                    .get(&original_key(entity).key)
+                    .unwrap()
+                    .user_index1(),
+                value
+            );
+            assert_eq!(
+                fixture
+                    .records
+                    .get(&result_key(entity).key)
+                    .unwrap()
+                    .user_index1(),
+                value
+            );
         }
-        assert!(fixture.attributes.find_attribute(result_key(entities[0].0).key, 77).is_some());
-        let log = kernel.context.user_notify_callback().unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
-        let expected: Vec<_> =
-            entities.into_iter().map(|(entity, _)| (NotifyOperation::Copy, original_key(entity), Some(result_key(entity)))).collect();
+        assert!(fixture
+            .attributes
+            .find_attribute(result_key(entities[0].0).key, 77)
+            .is_some());
+        let log = kernel
+            .context
+            .user_notify_callback()
+            .unwrap()
+            .as_any()
+            .unwrap()
+            .downcast_ref::<NotificationLog>()
+            .unwrap();
+        let expected: Vec<_> = entities
+            .into_iter()
+            .map(|(entity, _)| {
+                (
+                    NotifyOperation::Copy,
+                    original_key(entity),
+                    Some(result_key(entity)),
+                )
+            })
+            .collect();
         assert_eq!(log.0, expected);
         assert!(kernel.context.is_mark_locked(MarkType::Mark));
         assert!(!kernel.context.is_mark_locked(MarkType::Mark2));
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 3);
         assert_eq!(kernel.context.current_mark(MarkType::Mark2), 3);
-        outer.release(std::slice::from_mut(&mut kernel.context)).unwrap();
+        outer
+            .release(std::slice::from_mut(&mut kernel.context))
+            .unwrap();
     }
 
     #[test]
@@ -2872,21 +3719,47 @@ mod tests {
         let part_edge = eu::edge(&result, part).unwrap().unwrap();
         let part_interval = crate::geom::extent1d::Extent1d::from_raw(0.25, 1.0);
         result.edge_mut(part_edge).unwrap().interval = part_interval;
-        result.edge_mut(part_edge).unwrap().curve.as_mut().unwrap().edit_parameterization(&kernel, &part_interval).unwrap();
+        result
+            .edge_mut(part_edge)
+            .unwrap()
+            .curve
+            .as_mut()
+            .unwrap()
+            .edit_parameterization(&kernel, &part_interval)
+            .unwrap();
         let mut fixture = NotificationFixture::new(&original);
         let source_records = (*fixture.records).clone();
         let entities = result
             .edges()
             .iter()
             .map(|(id, _)| EntityRef::Edge(id))
-            .chain(result.edgeuses().iter().map(|(id, _)| EntityRef::Edgeuse(id)))
-            .chain(result.vertices().iter().map(|(id, _)| EntityRef::Vertex(id)))
-            .chain(result.vertexuses().iter().map(|(id, _)| EntityRef::Vertexuse(id)))
+            .chain(
+                result
+                    .edgeuses()
+                    .iter()
+                    .map(|(id, _)| EntityRef::Edgeuse(id)),
+            )
+            .chain(
+                result
+                    .vertices()
+                    .iter()
+                    .map(|(id, _)| EntityRef::Vertex(id)),
+            )
+            .chain(
+                result
+                    .vertexuses()
+                    .iter()
+                    .map(|(id, _)| EntityRef::Vertexuse(id)),
+            )
             .chain(result.regions().iter().map(|(id, _)| EntityRef::Region(id)));
         for entity in entities {
-            fixture.records.insert(result_key(entity).key, Topology::new());
+            fixture
+                .records
+                .insert(result_key(entity).key, Topology::new());
         }
-        kernel.context.set_user_notify_callback(Some(Box::<NotificationLog>::default()));
+        kernel
+            .context
+            .set_user_notify_callback(Some(Box::<NotificationLog>::default()));
         let mut exec = executive();
         exec.set_offset_brep(result);
         exec.relate_edgeuses(old, part);
@@ -2899,7 +3772,11 @@ mod tests {
                 &mut kernel,
                 Some(old),
                 Some(other),
-                &mut NotificationStores { records: &mut fixture.records, attributes: &mut fixture.attributes, key_of: &result_key },
+                &mut NotificationStores {
+                    records: &mut fixture.records,
+                    attributes: &mut fixture.attributes,
+                    key_of: &result_key,
+                },
                 &result_curve,
             ),
             1006,
@@ -2909,13 +3786,25 @@ mod tests {
         for (key, record) in source_records {
             assert_eq!(fixture.records.get(&key), Some(&record));
         }
-        let whole_edge = eu::edge(exec.offset_brep().unwrap(), whole).unwrap().unwrap();
-        let log = kernel.context.user_notify_callback().unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
+        let whole_edge = eu::edge(exec.offset_brep().unwrap(), whole)
+            .unwrap()
+            .unwrap();
+        let log = kernel
+            .context
+            .user_notify_callback()
+            .unwrap()
+            .as_any()
+            .unwrap()
+            .downcast_ref::<NotificationLog>()
+            .unwrap();
+        assert!(log.0.iter().any(
+            |(operation, caller, _)| *operation == NotifyOperation::PreEdit
+                && *caller == result_key(EntityRef::Edge(whole_edge))
+        ));
         assert!(log
             .0
             .iter()
-            .any(|(operation, caller, _)| *operation == NotifyOperation::PreEdit && *caller == result_key(EntityRef::Edge(whole_edge))));
-        assert!(log.0.iter().all(|(_, caller, _)| caller.key.0 >= 200_000_000_000));
+            .all(|(_, caller, _)| caller.key.0 >= 200_000_000_000));
         assert!(!kernel.context.doing_boolean());
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 1);
     }
@@ -2925,11 +3814,19 @@ mod tests {
         use crate::geom::attribute::{Attribute, Behavior};
         let (original, face) = one_face(true);
         let mut fixture = NotificationFixture::new(&original);
-        let attribute = fixture.attributes.insert(Attribute::new(81, Behavior::Copy)).unwrap();
-        fixture.attributes.add_attribute(original.key(), attribute).unwrap();
+        let attribute = fixture
+            .attributes
+            .insert(Attribute::new(81, Behavior::Copy))
+            .unwrap();
+        fixture
+            .attributes
+            .add_attribute(original.key(), attribute)
+            .unwrap();
         let before = fixture.records.clone();
-        let never_key = |_: EntityRef| -> ObjectRef { panic!("guard called a topology key callback") };
-        let never_curve = |_: EdgeId, _: i64| -> ObjectRef { panic!("guard called a curve key callback") };
+        let never_key =
+            |_: EntityRef| -> ObjectRef { panic!("guard called a topology key callback") };
+        let never_curve =
+            |_: EdgeId, _: i64| -> ObjectRef { panic!("guard called a curve key callback") };
         let mut kernel = Kernel::default();
         {
             let mut notifications = OffsetNotifications {
@@ -2943,24 +3840,67 @@ mod tests {
                 result_brep: result_key(EntityRef::Brep(BrepId::from_index(0))),
                 merge_identities: None,
             };
-            assert_status(api_offset_brep_full(&mut kernel, None, OffsetOptions::default(), &mut notifications), 1007);
-            assert_status(api_shell_brep_full(&mut kernel, None, ShellOptions::default(), &[None], &COPY_IDS, &mut notifications), 1007);
-            for faces in [vec![None], vec![Some((BrepId::from_index(8), face))], vec![Some((BrepId::from_index(7), FaceId::from_index(99)))]] {
+            assert_status(
+                api_offset_brep_full(
+                    &mut kernel,
+                    None,
+                    OffsetOptions::default(),
+                    &mut notifications,
+                ),
+                1007,
+            );
+            assert_status(
+                api_shell_brep_full(
+                    &mut kernel,
+                    None,
+                    ShellOptions::default(),
+                    &[None],
+                    &COPY_IDS,
+                    &mut notifications,
+                ),
+                1007,
+            );
+            for faces in [
+                vec![None],
+                vec![Some((BrepId::from_index(8), face))],
+                vec![Some((BrepId::from_index(7), FaceId::from_index(99)))],
+            ] {
                 assert_status(
-                    api_shell_brep_full(&mut kernel, Some(source(&original, 7)), ShellOptions::default(), &faces, &COPY_IDS, &mut notifications),
+                    api_shell_brep_full(
+                        &mut kernel,
+                        Some(source(&original, 7)),
+                        ShellOptions::default(),
+                        &faces,
+                        &COPY_IDS,
+                        &mut notifications,
+                    ),
                     1007,
                 );
             }
             for extended in [false, true] {
                 let mut exec = executive();
                 exec.set_extend_convex_edges(extended);
-                assert_status(exec.do_solid_offset(&mut kernel, None, SolidOffsetOptions::default(), &mut notifications), SM_ERR_NULL_POINTER);
+                assert_status(
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        None,
+                        SolidOffsetOptions::default(),
+                        &mut notifications,
+                    ),
+                    SM_ERR_NULL_POINTER,
+                );
                 assert!(exec.offset_brep().is_none());
             }
-            assert_status(executive().do_extended_offset(&mut kernel, None, &mut notifications), SM_ERR_NULL_POINTER);
+            assert_status(
+                executive().do_extended_offset(&mut kernel, None, &mut notifications),
+                SM_ERR_NULL_POINTER,
+            );
         }
         assert_eq!(fixture.records, before);
-        assert_eq!(fixture.attributes.find_attribute(original.key(), 81), Some(attribute));
+        assert_eq!(
+            fixture.attributes.find_attribute(original.key(), 81),
+            Some(attribute)
+        );
         assert!(!kernel.context.doing_boolean());
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 1);
     }
@@ -2971,14 +3911,26 @@ mod tests {
         assert_status(
             {
                 let mut notifications = NotificationFixture::new(&source_brep());
-                api_offset_brep_full(&mut kernel, None, OffsetOptions::default(), &mut notifications.context())
+                api_offset_brep_full(
+                    &mut kernel,
+                    None,
+                    OffsetOptions::default(),
+                    &mut notifications.context(),
+                )
             },
             1007,
         );
         assert_status(
             {
                 let mut notifications = NotificationFixture::new(&source_brep());
-                api_shell_brep_full(&mut kernel, None, ShellOptions::default(), &[None], &COPY_IDS, &mut notifications.context())
+                api_shell_brep_full(
+                    &mut kernel,
+                    None,
+                    ShellOptions::default(),
+                    &[None],
+                    &COPY_IDS,
+                    &mut notifications.context(),
+                )
             },
             1007,
         );
@@ -2988,7 +3940,12 @@ mod tests {
             assert_status(
                 {
                     let mut notifications = NotificationFixture::new(&source_brep());
-                    exec.do_solid_offset(&mut kernel, None, SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        None,
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 SM_ERR_NULL_POINTER,
             );
@@ -3016,7 +3973,12 @@ mod tests {
                 assert!(matches!(
                     {
                         let mut notifications = NotificationFixture::new(&original);
-                        exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions { skip_stitch_merge }, &mut notifications.context())
+                        exec.do_solid_offset(
+                            &mut kernel,
+                            Some(&mut original),
+                            SolidOffsetOptions { skip_stitch_merge },
+                            &mut notifications.context(),
+                        )
                     },
                     Err(SolidError::InvalidInput { .. })
                 ));
@@ -3039,7 +4001,10 @@ mod tests {
                 Ok(37)
             );
             assert_eq!(kernel.context.doing_boolean(), previous);
-            for error in [SolidError::sm_err(OP_SOLID), SolidError::unported("SmBrep::ShrinkGeometry", "topology.brep_p4")] {
+            for error in [
+                SolidError::sm_err(OP_SOLID),
+                SolidError::unported("SmBrep::ShrinkGeometry", "topology.brep_p4"),
+            ] {
                 let result: Result<()> = with_doing_boolean(&mut kernel, |kernel| {
                     assert!(kernel.context.doing_boolean());
                     Err(error.clone())
@@ -3060,7 +4025,12 @@ mod tests {
             assert!(matches!(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 Err(SolidError::InvalidInput { .. })
             ));
@@ -3082,7 +4052,12 @@ mod tests {
             assert!(matches!(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 Err(SolidError::InvalidInput { .. })
             ));
@@ -3094,7 +4069,12 @@ mod tests {
             assert_status(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 SM_ERR_NULL_POINTER,
             );
@@ -3114,7 +4094,12 @@ mod tests {
                     exec.set_create_offset_solid(true);
                     let result = {
                         let mut notifications = NotificationFixture::new(&original);
-                        exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions { skip_stitch_merge }, &mut notifications.context())
+                        exec.do_solid_offset(
+                            &mut kernel,
+                            Some(&mut original),
+                            SolidOffsetOptions { skip_stitch_merge },
+                            &mut notifications.context(),
+                        )
                     };
                     assert_eq!(kernel.context.doing_boolean(), previous);
                     if skip_stitch_merge {
@@ -3150,7 +4135,12 @@ mod tests {
             assert_status(
                 {
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                    exec.do_solid_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        SolidOffsetOptions::default(),
+                        &mut notifications.context(),
+                    )
                 },
                 SM_ERR_NULL_POINTER,
             );
@@ -3165,9 +4155,21 @@ mod tests {
             // The loop-free fixture reaches p7's real input guard. The temporary
             // supplies its actual infinite region, not p7's stale None fallback.
             let mut notifications = NotificationFixture::new(&original);
-            let error =
-                exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context()).unwrap_err();
-            assert!(matches!(error, SolidError::InvalidInput { operation: "topology::brep::p7", .. }));
+            let error = exec
+                .do_solid_offset(
+                    &mut kernel,
+                    Some(&mut original),
+                    SolidOffsetOptions::default(),
+                    &mut notifications.context(),
+                )
+                .unwrap_err();
+            assert!(matches!(
+                error,
+                SolidError::InvalidInput {
+                    operation: "topology::brep::p7",
+                    ..
+                }
+            ));
             assert!(exec.offset_brep().unwrap().faces().is_empty());
         }
     }
@@ -3175,7 +4177,9 @@ mod tests {
     #[test]
     fn extension_reaches_real_replace_surface_with_result_identity_and_live_callback() {
         let mut kernel = Kernel::default();
-        kernel.context.set_user_notify_callback(Some(Box::<NotificationLog>::default()));
+        kernel
+            .context
+            .set_user_notify_callback(Some(Box::<NotificationLog>::default()));
         let (mut result, face) = one_face(true);
         let face_ref = result_key(EntityRef::Face(face));
         result.set_key(result_key(EntityRef::Brep(BrepId::from_index(0))).key);
@@ -3186,24 +4190,44 @@ mod tests {
         record.set_user_index1(912);
         fixture.records.insert(face_ref.key, record);
         let mut exec = executive();
-        exec.insert_extended_surface(face_ref.key.0, Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
+        exec.insert_extended_surface(
+            face_ref.key.0,
+            Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)),
+        );
         exec.set_offset_brep(result);
-        assert_eq!(exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()), Ok(()));
+        assert_eq!(
+            exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()),
+            Ok(())
+        );
         // ReplaceSurface ran in full: PRE_EDIT, SetSurface's CHANGE_GEOMETRY (with the
         // surfaces' identities) and POST_EDIT, then the extended surface replaced the
         // face's surface and its trim domain was chosen
         let result = exec.offset_brep().unwrap();
         assert_eq!(result.faces().len(), 1);
-        assert_eq!(result.face(face).unwrap().rectangular_trim, crate::topology::face::p2::UNSURE);
+        assert_eq!(
+            result.face(face).unwrap().rectangular_trim,
+            crate::topology::face::p2::UNSURE
+        );
         assert_ne!(result.face(face).unwrap().uv_domain, old_domain);
         let record_after = fixture.records.get(&face_ref.key).unwrap();
         assert_eq!(record_after.user_index1(), 912);
         assert!(record_after.is_marked(&kernel.context, MarkType::Mark));
-        let log = kernel.context.user_notify_callback().unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
+        let log = kernel
+            .context
+            .user_notify_callback()
+            .unwrap()
+            .as_any()
+            .unwrap()
+            .downcast_ref::<NotificationLog>()
+            .unwrap();
         // two ReplaceSurface calls, each PRE_EDIT, CHANGE_GEOMETRY (the new plane's
         // identity as data 1) and POST_EDIT on the face
         let ops: Vec<_> = log.0.iter().map(|(op, caller, _)| (*op, *caller)).collect();
-        let round = [(NotifyOperation::PreEdit, face_ref), (NotifyOperation::ChangeGeometry, face_ref), (NotifyOperation::PostEdit, face_ref)];
+        let round = [
+            (NotifyOperation::PreEdit, face_ref),
+            (NotifyOperation::ChangeGeometry, face_ref),
+            (NotifyOperation::PostEdit, face_ref),
+        ];
         assert_eq!(ops, [round, round].concat());
         for (op, _, data1) in &log.0 {
             if *op == NotifyOperation::ChangeGeometry {
@@ -3217,7 +4241,9 @@ mod tests {
     #[test]
     fn extended_faces_skip_marked_before_geometry_or_notification() {
         let mut kernel = Kernel::default();
-        kernel.context.set_user_notify_callback(Some(Box::<NotificationLog>::default()));
+        kernel
+            .context
+            .set_user_notify_callback(Some(Box::<NotificationLog>::default()));
         let (result, face_id) = one_face(true);
         let original_trim = result.face(face_id).unwrap().rectangular_trim;
         let key = result_key(EntityRef::Face(face_id));
@@ -3228,14 +4254,30 @@ mod tests {
         fixture.records.insert(key.key, record);
         let original_records = fixture.records.clone();
         let mut exec = executive();
-        exec.insert_extended_surface(key.key.0, Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
+        exec.insert_extended_surface(
+            key.key.0,
+            Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)),
+        );
         exec.set_offset_brep(result);
-        assert_eq!(exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()), Ok(()));
+        assert_eq!(
+            exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()),
+            Ok(())
+        );
         let result = exec.offset_brep().unwrap();
-        assert_eq!(result.face(face_id).unwrap().rectangular_trim, original_trim);
+        assert_eq!(
+            result.face(face_id).unwrap().rectangular_trim,
+            original_trim
+        );
         assert_eq!(fixture.records, original_records);
         assert_eq!(fixture.records.get(&key.key).unwrap().user_index1(), 321);
-        let log = kernel.context.user_notify_callback().unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
+        let log = kernel
+            .context
+            .user_notify_callback()
+            .unwrap()
+            .as_any()
+            .unwrap()
+            .downcast_ref::<NotificationLog>()
+            .unwrap();
         assert!(log.0.is_empty());
     }
 
@@ -3249,9 +4291,15 @@ mod tests {
         record.set_user_index1(654);
         fixture.records.insert(key.key, record);
         let mut exec = executive();
-        exec.insert_extended_surface(key.key.0, Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
+        exec.insert_extended_surface(
+            key.key.0,
+            Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)),
+        );
         exec.set_offset_brep(result);
-        assert_eq!(exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()), Ok(()));
+        assert_eq!(
+            exec.extend_result_faces_prefix(&mut kernel, MarkType::Mark, &mut fixture.context()),
+            Ok(())
+        );
         let record = fixture.records.get(&key.key).unwrap();
         assert_eq!(record.user_index1(), 654);
         assert!(record.is_marked(&kernel.context, MarkType::Mark));
@@ -3262,7 +4310,16 @@ mod tests {
         let original = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let extension = Extent2d::from_bounds(-1.0, -1.0, 2.0, 2.0);
         let outside = Extent2d::from_bounds(-2.0, -2.0, 3.0, 3.0);
-        assert_status(choose_extended_domain(&outside, &original, &extension, crate::math::EFF_ZERO, || Ok(())), SM_ERR);
+        assert_status(
+            choose_extended_domain(
+                &outside,
+                &original,
+                &extension,
+                crate::math::EFF_ZERO,
+                || Ok(()),
+            ),
+            SM_ERR,
+        );
     }
 
     #[test]
@@ -3276,7 +4333,11 @@ mod tests {
                 exec.set_create_offset_solid(create_solid);
                 assert_reaches_merge({
                     let mut notifications = NotificationFixture::new(&original);
-                    exec.do_extended_offset(&mut kernel, Some(&mut original), &mut notifications.context())
+                    exec.do_extended_offset(
+                        &mut kernel,
+                        Some(&mut original),
+                        &mut notifications.context(),
+                    )
                 });
                 assert_eq!(kernel.context.current_mark(MarkType::Mark), 3);
                 assert!(!kernel.context.is_mark_locked(MarkType::Mark));
@@ -3289,17 +4350,24 @@ mod tests {
     fn extended_scope_preserves_an_outer_mark_lock_and_releases_its_own() {
         let mut original = source_brep();
         let mut kernel = Kernel::default();
-        let mut outer = MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, ALL_MARKS).unwrap();
+        let mut outer =
+            MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, ALL_MARKS).unwrap();
         assert_eq!(outer.mark_type(), MarkType::Mark);
         assert_reaches_merge({
             let mut notifications = NotificationFixture::new(&original);
-            executive().do_extended_offset(&mut kernel, Some(&mut original), &mut notifications.context())
+            executive().do_extended_offset(
+                &mut kernel,
+                Some(&mut original),
+                &mut notifications.context(),
+            )
         });
         assert!(kernel.context.is_mark_locked(MarkType::Mark));
         assert!(!kernel.context.is_mark_locked(MarkType::Mark2));
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 3);
         assert_eq!(kernel.context.current_mark(MarkType::Mark2), 3);
-        outer.release(std::slice::from_mut(&mut kernel.context)).unwrap();
+        outer
+            .release(std::slice::from_mut(&mut kernel.context))
+            .unwrap();
     }
 
     #[test]
@@ -3313,7 +4381,11 @@ mod tests {
             exec.relate_edgeuses(missing, EdgeuseId::from_index(4));
             let result = {
                 let mut notifications = NotificationFixture::new(&original);
-                exec.do_extended_offset(&mut kernel, Some(&mut original), &mut notifications.context())
+                exec.do_extended_offset(
+                    &mut kernel,
+                    Some(&mut original),
+                    &mut notifications.context(),
+                )
             };
             assert!(matches!(
                 result,
@@ -3334,7 +4406,11 @@ mod tests {
         exec.set_merge_results(true);
         let result = {
             let mut notifications = NotificationFixture::new(&original);
-            exec.do_extended_offset(&mut kernel, Some(&mut original), &mut notifications.context())
+            exec.do_extended_offset(
+                &mut kernel,
+                Some(&mut original),
+                &mut notifications.context(),
+            )
         };
         // the empty offset merges into an empty result
         assert!(result.unwrap().faces().is_empty());
@@ -3356,7 +4432,11 @@ mod tests {
         exec.set_shell_faces(&[FaceId::from_index(0)]);
         let result = {
             let mut notifications = NotificationFixture::new(&original);
-            exec.do_extended_offset(&mut kernel, Some(&mut original), &mut notifications.context())
+            exec.do_extended_offset(
+                &mut kernel,
+                Some(&mut original),
+                &mut notifications.context(),
+            )
         };
         assert!(result.unwrap().faces().is_empty());
         assert!(!kernel.context.is_mark_locked(MarkType::Mark));
@@ -3367,13 +4447,20 @@ mod tests {
         for error in [
             SolidError::null_pointer(OP_SOLID),
             SolidError::invalid_input(OP_SOLID, "bad topology"),
-            SolidError::Upstream { operation: OP_SOLID, code: 1023, entity: None },
+            SolidError::Upstream {
+                operation: OP_SOLID,
+                code: 1023,
+                entity: None,
+            },
         ] {
             assert_status(collapse_offset_status::<()>(Err(error)), SM_ERR);
         }
         assert_eq!(collapse_offset_status(Ok(17)), Ok(17));
         assert_dependency(
-            collapse_offset_status::<()>(Err(SolidError::unported("SmBrep::ShrinkGeometry", "topology.brep_p4"))),
+            collapse_offset_status::<()>(Err(SolidError::unported(
+                "SmBrep::ShrinkGeometry",
+                "topology.brep_p4",
+            ))),
             "SmBrep::ShrinkGeometry",
             "topology.brep_p4",
         );
@@ -3389,7 +4476,10 @@ mod tests {
                     &mut kernel,
                     &mut original,
                     // a distance the input resolves, so the call reaches the status collapse
-                    OffsetOptions { distance: 0.25, ..OffsetOptions::default() },
+                    OffsetOptions {
+                        distance: 0.25,
+                        ..OffsetOptions::default()
+                    },
                     &mut notifications.context(),
                 )
             },
@@ -3403,10 +4493,19 @@ mod tests {
         let mut original = source_brep();
         for extended in [false, true] {
             let mut kernel = Kernel::default();
-            let options = OffsetOptions { distance: -0.25, extend_convex_edges: extended, merge_results: false };
+            let options = OffsetOptions {
+                distance: -0.25,
+                extend_convex_edges: extended,
+                merge_results: false,
+            };
             let result = {
                 let mut notifications = NotificationFixture::new(&original);
-                api_offset_brep_full(&mut kernel, Some(&mut original), options, &mut notifications.context())
+                api_offset_brep_full(
+                    &mut kernel,
+                    Some(&mut original),
+                    options,
+                    &mut notifications.context(),
+                )
             };
             if extended {
                 assert_reaches_merge(result);
@@ -3431,7 +4530,14 @@ mod tests {
             let mut lock = MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, 1).unwrap();
             let mark = lock.mark_type();
             let before = kernel.context.current_mark(mark);
-            assert_reaches_merge(shell_difference(&mut kernel, &mut input, shell, distance, 1.0e-6, &mut fixture.context()));
+            assert_reaches_merge(shell_difference(
+                &mut kernel,
+                &mut input,
+                shell,
+                distance,
+                1.0e-6,
+                &mut fixture.context(),
+            ));
             // (an inset keeps the original as the primary operand; an outset's original is
             // the other operand, which a late engine error may already have consumed)
             if distance < 0.0 {
@@ -3440,7 +4546,8 @@ mod tests {
             assert!(fixture.records.contains_key(&key));
             assert!(kernel.context.is_mark_locked(mark));
             assert_eq!(kernel.context.current_mark(mark), before);
-            lock.release(std::slice::from_mut(&mut kernel.context)).unwrap();
+            lock.release(std::slice::from_mut(&mut kernel.context))
+                .unwrap();
         }
     }
 
@@ -3452,7 +4559,14 @@ mod tests {
             let mut fixture = NotificationFixture::new(&original);
             let mut input = Some(original);
             let mut kernel = Kernel::default();
-            let result = shell_difference(&mut kernel, &mut input, Brep::new(), distance, crate::math::EFF_ZERO * 0.5, &mut fixture.context());
+            let result = shell_difference(
+                &mut kernel,
+                &mut input,
+                Brep::new(),
+                distance,
+                crate::math::EFF_ZERO * 0.5,
+                &mut fixture.context(),
+            );
             // ManifoldBoolean resets DoingBoolean only on success: its SER exits leave it
             // set (SmMerge.cpp:2551, 3114, 4148)
             assert_eq!(kernel.context.doing_boolean(), result.is_err());
@@ -3479,7 +4593,8 @@ mod tests {
                 shell.set_key(shell_key);
                 let mut kernel = Kernel::default();
                 kernel.context.set_doing_boolean(true);
-                let mut lock = MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, 1).unwrap();
+                let mut lock =
+                    MarkLock::new(std::slice::from_mut(&mut kernel.context), 0, 1).unwrap();
                 let mark = lock.mark_type();
                 let before = kernel.context.current_mark(mark);
                 let result = shell_difference_with(
@@ -3491,15 +4606,30 @@ mod tests {
                     &mut fixture.context(),
                     |adapter, kernels, primary, other, _| {
                         let inset = distance < 0.0;
-                        assert_eq!(primary.as_ref().unwrap().key(), if inset { original_key_value } else { shell_key });
-                        assert_eq!(other.as_ref().unwrap().key(), if inset { shell_key } else { original_key_value });
+                        assert_eq!(
+                            primary.as_ref().unwrap().key(),
+                            if inset { original_key_value } else { shell_key }
+                        );
+                        assert_eq!(
+                            other.as_ref().unwrap().key(),
+                            if inset { shell_key } else { original_key_value }
+                        );
                         let vertex = EntityRef::Vertex(crate::topology::VertexId::from_index(0));
                         assert_eq!(
-                            adapter.object_key(false, MergeEntity::Vertex(crate::topology::VertexId::from_index(0))),
+                            adapter.object_key(
+                                false,
+                                MergeEntity::Vertex(crate::topology::VertexId::from_index(0))
+                            ),
                             (if inset { original_key } else { result_key })(vertex).key
                         );
-                        assert_eq!(adapter.intersection_tolerances(), (3.125e-7, 20.0 * PI / 180.0));
-                        assert_eq!(adapter.merge.options, crate::boolean::merge::p1::MergeOptions::default());
+                        assert_eq!(
+                            adapter.intersection_tolerances(),
+                            (3.125e-7, 20.0 * PI / 180.0)
+                        );
+                        assert_eq!(
+                            adapter.merge.options,
+                            crate::boolean::merge::p1::MergeOptions::default()
+                        );
                         assert!(kernels.other.is_none());
                         assert!(kernels.primary.context.doing_boolean());
                         assert!(kernels.primary.context.is_mark_locked(mark));
@@ -3509,13 +4639,23 @@ mod tests {
                         }
                         *other = None;
                         if exit == 2 {
-                            return Err(SolidError::unported("SmBrep::DeleteStaleCaches", "topology.brep_p2"));
+                            return Err(SolidError::unported(
+                                "SmBrep::DeleteStaleCaches",
+                                "topology.brep_p2",
+                            ));
                         }
                         Ok(true)
                     },
                 );
                 if exit == 0 {
-                    assert_eq!(result.unwrap().key(), if distance < 0.0 { original_key_value } else { shell_key });
+                    assert_eq!(
+                        result.unwrap().key(),
+                        if distance < 0.0 {
+                            original_key_value
+                        } else {
+                            shell_key
+                        }
+                    );
                     assert!(input.is_none());
                 } else {
                     assert!(result.is_err());
@@ -3525,7 +4665,8 @@ mod tests {
                 assert!(fixture.records.contains_key(&shell_key));
                 assert!(kernel.context.doing_boolean());
                 assert!(kernel.context.is_mark_locked(mark));
-                lock.release(std::slice::from_mut(&mut kernel.context)).unwrap();
+                lock.release(std::slice::from_mut(&mut kernel.context))
+                    .unwrap();
             }
         }
     }
@@ -3536,23 +4677,54 @@ mod tests {
         use crate::geom::attribute::{ids, Attribute, Behavior};
         for distance in [-0.25, 0.25, -0.0, 0.0] {
             let mut original = source_brep();
-            let region = original.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+            let region = original
+                .add_region_record(Region {
+                    in_brep: true,
+                    ..Region::default()
+                })
+                .unwrap();
             original.region_mut(region).unwrap().set_is_void(0);
             let mut shell = Brep::new();
             shell.set_key(result_key(EntityRef::Brep(BrepId::from_index(0))).key);
-            assert_eq!(shell.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap(), region);
+            assert_eq!(
+                shell
+                    .add_region_record(Region {
+                        in_brep: true,
+                        ..Region::default()
+                    })
+                    .unwrap(),
+                region
+            );
             shell.region_mut(region).unwrap().set_is_void(0);
             let mut fixture = NotificationFixture::new(&original);
-            fixture.records.insert(result_key(EntityRef::Region(region)).key, Topology::new());
+            fixture
+                .records
+                .insert(result_key(EntityRef::Region(region)).key, Topology::new());
             let inset = distance < 0.0;
-            let primary_key = (if inset { original_key } else { result_key })(EntityRef::Region(region)).key;
-            let other_key = (if inset { result_key } else { original_key })(EntityRef::Region(region)).key;
-            let merge = fixture.attributes.insert(Attribute::merge_region(primary_key, 0, other_key, 0)).unwrap();
-            fixture.attributes.add_attribute(primary_key, merge).unwrap();
-            let color = fixture.attributes.insert(Attribute::color(81, Vec3::Y, Behavior::Copy)).unwrap();
-            fixture.attributes.add_attribute(primary_key, color).unwrap();
+            let primary_key =
+                (if inset { original_key } else { result_key })(EntityRef::Region(region)).key;
+            let other_key =
+                (if inset { result_key } else { original_key })(EntityRef::Region(region)).key;
+            let merge = fixture
+                .attributes
+                .insert(Attribute::merge_region(primary_key, 0, other_key, 0))
+                .unwrap();
+            fixture
+                .attributes
+                .add_attribute(primary_key, merge)
+                .unwrap();
+            let color = fixture
+                .attributes
+                .insert(Attribute::color(81, Vec3::Y, Behavior::Copy))
+                .unwrap();
+            fixture
+                .attributes
+                .add_attribute(primary_key, color)
+                .unwrap();
             let mut kernel = Kernel::default();
-            kernel.context.set_user_notify_callback(Some(Box::new(NotificationLog::default())));
+            kernel
+                .context
+                .set_user_notify_callback(Some(Box::new(NotificationLog::default())));
             let mut input = Some(original);
             assert_status(
                 shell_difference_with(
@@ -3563,7 +4735,10 @@ mod tests {
                     1.0e-6,
                     &mut fixture.context(),
                     |adapter, kernels, primary, other, attributes| {
-                        assert_eq!(adapter.object_key(false, MergeEntity::Region(region)), primary_key);
+                        assert_eq!(
+                            adapter.object_key(false, MergeEntity::Region(region)),
+                            primary_key
+                        );
                         adapter.propagate_regions(
                             kernels,
                             primary.as_ref().unwrap(),
@@ -3576,11 +4751,25 @@ mod tests {
                 ),
                 SM_ERR,
             );
-            let log = kernel.context.user_notify_callback().unwrap().as_any().unwrap().downcast_ref::<NotificationLog>().unwrap();
-            let notice = log.0.iter().find(|notice| notice.0 == NotifyOperation::RegPropagation).unwrap();
+            let log = kernel
+                .context
+                .user_notify_callback()
+                .unwrap()
+                .as_any()
+                .unwrap()
+                .downcast_ref::<NotificationLog>()
+                .unwrap();
+            let notice = log
+                .0
+                .iter()
+                .find(|notice| notice.0 == NotifyOperation::RegPropagation)
+                .unwrap();
             assert_eq!(notice.1.key, primary_key);
             assert_eq!(notice.2, Some(boolean_source_lists(!inset, region)[0]));
-            assert!(fixture.attributes.find_attribute(primary_key, ids::OTHER_REGION_ID).is_none());
+            assert!(fixture
+                .attributes
+                .find_attribute(primary_key, ids::OTHER_REGION_ID)
+                .is_none());
             assert!(fixture.attributes.find_attribute(primary_key, 81).is_some());
             assert!(fixture.records.contains_key(&other_key));
             assert!(input.is_some());
@@ -3599,7 +4788,11 @@ mod tests {
                     &mut kernel,
                     original,
                     ShellOptions {
-                        offset: OffsetOptions { distance, extend_convex_edges: true, merge_results: true },
+                        offset: OffsetOptions {
+                            distance,
+                            extend_convex_edges: true,
+                            merge_results: true,
+                        },
                         create_offset_solid: true,
                         merge_sheet_side_walls: false,
                     },
@@ -3637,9 +4830,15 @@ mod tests {
         let boundary = 2.0 * tolerance;
         assert_status(check_shell_radius(0.0, tolerance), 1007);
         assert_status(check_shell_radius(-0.0, tolerance), 1007);
-        assert_status(check_shell_radius(f64::from_bits(boundary.to_bits() - 1), tolerance), 1007);
+        assert_status(
+            check_shell_radius(f64::from_bits(boundary.to_bits() - 1), tolerance),
+            1007,
+        );
         assert_eq!(check_shell_radius(boundary, tolerance), Ok(()));
-        assert_eq!(check_shell_radius(f64::from_bits(boundary.to_bits() + 1), tolerance), Ok(()));
+        assert_eq!(
+            check_shell_radius(f64::from_bits(boundary.to_bits() + 1), tolerance),
+            Ok(())
+        );
         assert_eq!(check_shell_radius(f64::INFINITY, tolerance), Ok(()));
         assert_eq!(check_shell_radius(f64::NAN, tolerance), Ok(()));
         assert_eq!(check_shell_radius(0.0, 0.0), Ok(()));
@@ -3716,7 +4915,10 @@ mod tests {
     fn api_validates_every_selection_and_keeps_duplicates_before_actual_copy() {
         let (original, face) = one_face(true);
         let good = Some((BrepId::from_index(3), face));
-        assert_eq!(validate_shell_faces(source(&original, 3), &[good, good]), Ok(()));
+        assert_eq!(
+            validate_shell_faces(source(&original, 3), &[good, good]),
+            Ok(())
+        );
         let mut kernel = Kernel::default();
         for distance in [0.0, -0.0, -0.5, 0.5] {
             assert_copied(&{
@@ -3725,7 +4927,11 @@ mod tests {
                     &mut kernel,
                     Some(source(&original, 3)),
                     ShellOptions {
-                        offset: OffsetOptions { distance, extend_convex_edges: true, merge_results: true },
+                        offset: OffsetOptions {
+                            distance,
+                            extend_convex_edges: true,
+                            merge_results: true,
+                        },
                         create_offset_solid: true,
                         merge_sheet_side_walls: false,
                     },
@@ -3739,10 +4945,20 @@ mod tests {
         // shell distance check. No source arena or geometry is changed.
         assert_copied(&{
             let mut notifications = NotificationFixture::new(&original);
-            api_shell_brep_full(&mut kernel, Some(source(&original, 3)), ShellOptions::default(), &[], &COPY_IDS, &mut notifications.context())
+            api_shell_brep_full(
+                &mut kernel,
+                Some(source(&original, 3)),
+                ShellOptions::default(),
+                &[],
+                &COPY_IDS,
+                &mut notifications.context(),
+            )
         });
         assert_eq!(original.faces().len(), 1);
-        assert_eq!(original.face(face).unwrap().uv_domain, Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0));
+        assert_eq!(
+            original.face(face).unwrap().uv_domain,
+            Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0)
+        );
     }
 
     #[test]
@@ -3757,7 +4973,12 @@ mod tests {
             let mut exec = executive();
             let result = {
                 let mut notifications = NotificationFixture::new(&original);
-                exec.do_solid_offset(&mut kernel, Some(&mut original), SolidOffsetOptions::default(), &mut notifications.context())
+                exec.do_solid_offset(
+                    &mut kernel,
+                    Some(&mut original),
+                    SolidOffsetOptions::default(),
+                    &mut notifications.context(),
+                )
             };
             assert!(matches!(
                 result,
@@ -3778,7 +4999,12 @@ mod tests {
         let other = create_plane(k, Vec3::new(10.0, 0.0, 0.0), 10.0, 10.0).unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let mut env = crate::topology::edge::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &result_key };
+        let mut env = crate::topology::edge::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &result_key,
+        };
         bp3::merge_brep(k, &mut env, &mut sheet, &other, &copy_key, None, None, true).unwrap();
         crate::topology::brep::p4::stitch_faces(k, &mut sheet, 1.0e-5, None, false).unwrap();
         sheet.set_key(original_key(EntityRef::Brep(BrepId::from_index(0))).key);
@@ -3801,7 +5027,11 @@ mod tests {
                 &mut kernel,
                 sheet,
                 ShellOptions {
-                    offset: OffsetOptions { distance: 1.0, extend_convex_edges: true, merge_results: true },
+                    offset: OffsetOptions {
+                        distance: 1.0,
+                        extend_convex_edges: true,
+                        merge_results: true,
+                    },
                     create_offset_solid: true,
                     merge_sheet_side_walls: merge,
                 },
@@ -3818,7 +5048,14 @@ mod tests {
         let planes = merged
             .face_list()
             .iter()
-            .filter(|&&f| merged.face(f).unwrap().surface.as_ref().is_some_and(|s| s.is_kind_of(Plane::TYPE).unwrap()))
+            .filter(|&&f| {
+                merged
+                    .face(f)
+                    .unwrap()
+                    .surface
+                    .as_ref()
+                    .is_some_and(|s| s.is_kind_of(Plane::TYPE).unwrap())
+            })
             .count();
         assert!(planes >= 4, "{planes}");
     }
@@ -3853,7 +5090,11 @@ mod tests {
                 &mut kernel,
                 part,
                 ShellOptions {
-                    offset: OffsetOptions { distance: -1.5, extend_convex_edges: true, merge_results: true },
+                    offset: OffsetOptions {
+                        distance: -1.5,
+                        extend_convex_edges: true,
+                        merge_results: true,
+                    },
                     create_offset_solid: false,
                     merge_sheet_side_walls: false,
                 },
@@ -3892,7 +5133,8 @@ mod tests {
             .filter(|&f| {
                 let face = part.face(f).unwrap();
                 let s = face.surface.as_ref().unwrap();
-                s.is_kind_of(Plane::TYPE).unwrap() && (s.evaluate_point(k, face.uv_domain.mid()).unwrap().z - z).abs() < 1e-6
+                s.is_kind_of(Plane::TYPE).unwrap()
+                    && (s.evaluate_point(k, face.uv_domain.mid()).unwrap().z - z).abs() < 1e-6
             })
             .collect()
     }
@@ -3914,7 +5156,11 @@ mod tests {
             &mut kernel,
             part,
             ShellOptions {
-                offset: OffsetOptions { distance: -2.0, extend_convex_edges: true, merge_results: true },
+                offset: OffsetOptions {
+                    distance: -2.0,
+                    extend_convex_edges: true,
+                    merge_results: true,
+                },
                 create_offset_solid: false,
                 merge_sheet_side_walls: false,
             },
@@ -3924,7 +5170,14 @@ mod tests {
         .result
         .unwrap();
         assert!(brep_is_manifold_solid(&shell).unwrap());
-        assert_eq!((shell.face_list().len(), shell.edge_list().len(), shell.vertex_list().len()), (7, 12, 8));
+        assert_eq!(
+            (
+                shell.face_list().len(),
+                shell.edge_list().len(),
+                shell.vertex_list().len()
+            ),
+            (7, 12, 8)
+        );
     }
 
     /// tangency-labs/solidcore#403 (WR-463): a sphere r10 cut by a box to a hemisphere has
@@ -3939,8 +5192,10 @@ mod tests {
         let shell = || -> Result<(bool, f64)> {
             let mut kernel = Kernel::default();
             let ball = create_sphere(&mut kernel, Vec3::new(0.0, 0.0, 0.0), 10.0).unwrap();
-            let upper = create_box(&mut kernel, Vec3::new(-20.0, -20.0, 0.0), 40.0, 40.0, 20.0).unwrap();
-            let mut part = crate::boolean::api_brep::boolean_intersection(&mut kernel, ball, upper).unwrap();
+            let upper =
+                create_box(&mut kernel, Vec3::new(-20.0, -20.0, 0.0), 40.0, 40.0, 20.0).unwrap();
+            let mut part =
+                crate::boolean::api_brep::boolean_intersection(&mut kernel, ball, upper).unwrap();
             part.set_key(original_key(EntityRef::Brep(BrepId::from_index(0))).key);
             let flat = planar_faces_at_z(&kernel, &part, 0.0);
             assert_eq!(flat.len(), 1);
@@ -3949,7 +5204,11 @@ mod tests {
                 &mut kernel,
                 part,
                 ShellOptions {
-                    offset: OffsetOptions { distance: -2.0, extend_convex_edges: true, merge_results: true },
+                    offset: OffsetOptions {
+                        distance: -2.0,
+                        extend_convex_edges: true,
+                        merge_results: true,
+                    },
                     create_offset_solid: false,
                     merge_sheet_side_walls: false,
                 },
@@ -3960,14 +5219,26 @@ mod tests {
             .map(|mut shell| {
                 let store = AttributeStore::default();
                 let key_of = |_| ObjectKey(0);
-                let attributes = crate::mass::integrator::properties::PropertyAttributes { store: &store, key_of: &key_of };
-                let volume = crate::mass::integrator::properties::brep_volume(&kernel, &mut shell, 1e-6, &attributes).unwrap();
+                let attributes = crate::mass::integrator::properties::PropertyAttributes {
+                    store: &store,
+                    key_of: &key_of,
+                };
+                let volume = crate::mass::integrator::properties::brep_volume(
+                    &kernel,
+                    &mut shell,
+                    1e-6,
+                    &attributes,
+                )
+                .unwrap();
                 (brep_is_manifold_solid(&shell).unwrap(), volume)
             })
         };
         let (solid, volume) = shell().unwrap();
         let expected = 2.0 / 3.0 * PI * (1000.0 - 512.0);
-        assert!(solid && (volume - expected).abs() < 1e-6 * expected, "{volume}");
+        assert!(
+            solid && (volume - expected).abs() < 1e-6 * expected,
+            "{volume}"
+        );
     }
 
     /// A 40 x 40 x 10 plate with a 4 mm through hole at (4.5, 20), 0.5 from the side
@@ -3999,7 +5270,11 @@ mod tests {
             &mut kernel,
             part,
             ShellOptions {
-                offset: OffsetOptions { distance: -1.5, extend_convex_edges: true, merge_results: true },
+                offset: OffsetOptions {
+                    distance: -1.5,
+                    extend_convex_edges: true,
+                    merge_results: true,
+                },
                 create_offset_solid: false,
                 merge_sheet_side_walls: false,
             },
@@ -4011,9 +5286,21 @@ mod tests {
         assert!(brep_is_manifold_solid(&shell).unwrap());
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = crate::mass::integrator::properties::PropertyAttributes { store: &store, key_of: &key_of };
-        let volume = crate::mass::integrator::properties::brep_volume(&kernel, &mut shell, 1e-6, &attributes).unwrap();
-        assert!((volume - 4554.583419).abs() < 1e-6 * 4554.583419, "volume {volume}");
+        let attributes = crate::mass::integrator::properties::PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
+        let volume = crate::mass::integrator::properties::brep_volume(
+            &kernel,
+            &mut shell,
+            1e-6,
+            &attributes,
+        )
+        .unwrap();
+        assert!(
+            (volume - 4554.583419).abs() < 1e-6 * 4554.583419,
+            "volume {volume}"
+        );
     }
 
     /// A 30 x 20 x 10 block whose four vertical edges are rounded `r` (the plan outline
@@ -4021,8 +5308,14 @@ mod tests {
     fn block_with_vertical_rounds(k: &mut Kernel, r: f64) -> Brep {
         use crate::curve::curve::Curve;
         use crate::primitive::api_curves::{create_arc, create_line_segment};
-        let line = |ax: f64, ay: f64, bx: f64, by: f64| Curve::from(create_line_segment(Vec3::new(ax, ay, 0.0), Vec3::new(bx, by, 0.0)).unwrap());
-        let arc = |cx: f64, cy: f64, from: f64| Curve::from(create_arc(Vec3::new(cx, cy, 0.0), r, from, from + 90.0).unwrap());
+        let line = |ax: f64, ay: f64, bx: f64, by: f64| {
+            Curve::from(
+                create_line_segment(Vec3::new(ax, ay, 0.0), Vec3::new(bx, by, 0.0)).unwrap(),
+            )
+        };
+        let arc = |cx: f64, cy: f64, from: f64| {
+            Curve::from(create_arc(Vec3::new(cx, cy, 0.0), r, from, from + 90.0).unwrap())
+        };
         let curves = [
             line(r, 0.0, 30.0 - r, 0.0),
             arc(30.0 - r, r, 270.0),
@@ -4034,7 +5327,14 @@ mod tests {
             arc(r, r, 180.0),
         ];
         let refs: Vec<Option<&Curve>> = curves.iter().map(Some).collect();
-        let mut part = crate::sweep::api_brep::create_linear_sweep(k, &refs, Vec3::new(0.0, 0.0, 1.0), 10.0, true).unwrap();
+        let mut part = crate::sweep::api_brep::create_linear_sweep(
+            k,
+            &refs,
+            Vec3::new(0.0, 0.0, 1.0),
+            10.0,
+            true,
+        )
+        .unwrap();
         part.set_key(original_key(EntityRef::Brep(BrepId::from_index(0))).key);
         part
     }
@@ -4058,7 +5358,11 @@ mod tests {
             &mut kernel,
             part,
             ShellOptions {
-                offset: OffsetOptions { distance: -2.0, extend_convex_edges: true, merge_results: true },
+                offset: OffsetOptions {
+                    distance: -2.0,
+                    extend_convex_edges: true,
+                    merge_results: true,
+                },
                 create_offset_solid: false,
                 merge_sheet_side_walls: false,
             },
@@ -4070,10 +5374,22 @@ mod tests {
         assert!(brep_is_manifold_solid(&shell).unwrap());
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = crate::mass::integrator::properties::PropertyAttributes { store: &store, key_of: &key_of };
-        let volume = crate::mass::integrator::properties::brep_volume(&kernel, &mut shell, 1e-6, &attributes).unwrap();
+        let attributes = crate::mass::integrator::properties::PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
+        let volume = crate::mass::integrator::properties::brep_volume(
+            &kernel,
+            &mut shell,
+            1e-6,
+            &attributes,
+        )
+        .unwrap();
         let expected = 6000.0 - 40.0 * (1.0 - PI / 4.0) - 26.0 * 16.0 * 6.0;
-        assert!((volume - expected).abs() < 1e-6 * expected, "volume {volume}");
+        assert!(
+            (volume - expected).abs() < 1e-6 * expected,
+            "volume {volume}"
+        );
     }
 
     /// tangency-labs/solidcore#855: a 40 x 40 x 10 plate with a 4 mm hole at (4.99, 20)
@@ -4092,9 +5408,12 @@ mod tests {
             kernel.fixes.offset_resolve_crossing_loops = true;
             kernel.fixes.offset_stitch_at_body_tolerance = stitch;
             kernel.fixes.curve_contacts_at_curve_ends = contacts_at_ends;
-            let plate = create_box(&mut kernel, Vec3::new(0.0, 0.0, 0.0), 40.0, 40.0, 10.0).unwrap();
-            let hole = create_cylinder(&mut kernel, Vec3::new(4.99, 20.0, -1.0), 2.0, 12.0).unwrap();
-            let mut part = crate::boolean::api_brep::boolean_difference(&mut kernel, plate, hole).unwrap();
+            let plate =
+                create_box(&mut kernel, Vec3::new(0.0, 0.0, 0.0), 40.0, 40.0, 10.0).unwrap();
+            let hole =
+                create_cylinder(&mut kernel, Vec3::new(4.99, 20.0, -1.0), 2.0, 12.0).unwrap();
+            let mut part =
+                crate::boolean::api_brep::boolean_difference(&mut kernel, plate, hole).unwrap();
             part.set_key(original_key(EntityRef::Brep(BrepId::from_index(0))).key);
             let top = planar_faces_at_z(&kernel, &part, 10.0);
             let mut notifications = NotificationFixture::new(&part);
@@ -4102,7 +5421,11 @@ mod tests {
                 &mut kernel,
                 part,
                 ShellOptions {
-                    offset: OffsetOptions { distance: -1.5, extend_convex_edges: true, merge_results: true },
+                    offset: OffsetOptions {
+                        distance: -1.5,
+                        extend_convex_edges: true,
+                        merge_results: true,
+                    },
                     create_offset_solid: false,
                     merge_sheet_side_walls: false,
                 },
@@ -4115,8 +5438,16 @@ mod tests {
             }
             let store = AttributeStore::default();
             let key_of = |_| ObjectKey(0);
-            let attributes = crate::mass::integrator::properties::PropertyAttributes { store: &store, key_of: &key_of };
-            let volume = crate::mass::integrator::properties::brep_volume(&kernel, &mut result, 1e-6, &attributes)?;
+            let attributes = crate::mass::integrator::properties::PropertyAttributes {
+                store: &store,
+                key_of: &key_of,
+            };
+            let volume = crate::mass::integrator::properties::brep_volume(
+                &kernel,
+                &mut result,
+                1e-6,
+                &attributes,
+            )?;
             Ok(Some(volume))
         };
         assert_eq!(shell(false, false).unwrap(), None);
@@ -4125,7 +5456,10 @@ mod tests {
         let expected = 4564.924657;
         for contacts_at_ends in [false, true] {
             let volume = shell(true, contacts_at_ends).unwrap().unwrap();
-            assert!((volume - expected).abs() < 1e-6 * expected, "volume {volume}");
+            assert!(
+                (volume - expected).abs() < 1e-6 * expected,
+                "volume {volume}"
+            );
         }
     }
 
@@ -4138,14 +5472,19 @@ mod tests {
             use crate::primitive::api_primitives::create_box;
             let mut kernel = Kernel::default();
             kernel.fixes.shell_empty_cavity_fails = fix;
-            let mut part = create_box(&mut kernel, Vec3::new(0.0, 0.0, 0.0), 10.0, 10.0, 10.0).unwrap();
+            let mut part =
+                create_box(&mut kernel, Vec3::new(0.0, 0.0, 0.0), 10.0, 10.0, 10.0).unwrap();
             part.set_key(original_key(EntityRef::Brep(BrepId::from_index(0))).key);
             let mut notifications = NotificationFixture::new(&part);
             OffsetExecutive::shell_brep(
                 &mut kernel,
                 part,
                 ShellOptions {
-                    offset: OffsetOptions { distance: -wall, extend_convex_edges: true, merge_results: true },
+                    offset: OffsetOptions {
+                        distance: -wall,
+                        extend_convex_edges: true,
+                        merge_results: true,
+                    },
                     create_offset_solid: false,
                     merge_sheet_side_walls: false,
                 },

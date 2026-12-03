@@ -58,7 +58,9 @@
 //! The crate-private `global_property_analysis_into` retains solutions when a later
 //! solve fails, for callers that ignore the upstream status and inspect its outputs.
 
-use crate::curve::curve::p2::{at, evaluate_continuity, CciGlobalSolver, Curve, CurvePropertyGs, CurvePropertyType};
+use crate::curve::curve::p2::{
+    at, evaluate_continuity, CciGlobalSolver, Curve, CurvePropertyGs, CurvePropertyType,
+};
 use crate::curve::curve::p3::{eval_n, local_curve_intersect, set_param, PointSolveOptions};
 use crate::curve::curve::p4::{filter_solution, point_or_pass_on};
 use crate::curve::curve::p5::{find_additional_cc_tangent_guess, make_curve_cache};
@@ -68,11 +70,17 @@ use crate::error::{ignore_or_pass_on, ignored, ignored_or_pass_on, passed_on, Re
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::geom_utility::p1::{line_closest_point, line_line_closest_point, plane_drop_point, plane_evaluate_point};
+use crate::geom::geom_utility::p1::{
+    line_closest_point, line_line_closest_point, plane_drop_point, plane_evaluate_point,
+};
 use crate::geom::geom_utility::p2::{frenet_from_derivatives, ContinuityType};
-use crate::geom::global_solver::{Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation,
+};
 use crate::geom::pseudo_box::{Projection, PseudoBox};
-use crate::geom::solution_array::{OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::{are_same, is_zero, ANG_TOL_DEG};
 use crate::geom::tree::{NodeData, Tree, TreeNode};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -167,8 +175,12 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         let mut pseudo_box2 = *bez_span2.pseudo_box();
         let mut ivl1 = *bez_span1.interval();
         let mut ivl2 = *bez_span2.interval();
-        let [parent_curve1, parent_curve2] = self.curves.ok_or(SolidError::invalid_input(OP_CCI, "solver without curves"))?;
-        let k: &Kernel = self.kernel.ok_or(SolidError::invalid_input(OP_CCI, "solver without kernel"))?;
+        let [parent_curve1, parent_curve2] = self
+            .curves
+            .ok_or(SolidError::invalid_input(OP_CCI, "solver without curves"))?;
+        let k: &Kernel = self
+            .kernel
+            .ok_or(SolidError::invalid_input(OP_CCI, "solver without kernel"))?;
         let tol = self.base.tolerance_3d;
         let interval1 = self.interval1;
         let interval2 = self.interval2;
@@ -189,22 +201,68 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
             let (point, unit, aux, proj) = match self.projection_type {
                 ProjectionType::Parallel => {
                     let v0 = self.base.opt_vector(0)?;
-                    (origin, v0, aux_zero, Projection::Parallel { point: origin, normal: v0 })
+                    (
+                        origin,
+                        v0,
+                        aux_zero,
+                        Projection::Parallel {
+                            point: origin,
+                            normal: v0,
+                        },
+                    )
                 }
                 ProjectionType::Rotation => {
-                    let (v0, v1, v2) = (self.base.opt_vector(0)?, self.base.opt_vector(1)?, self.base.opt_vector(2)?);
-                    (v0, v1, v2, Projection::Rotation { point: v0, axis: v1, x_axis: v2 })
+                    let (v0, v1, v2) = (
+                        self.base.opt_vector(0)?,
+                        self.base.opt_vector(1)?,
+                        self.base.opt_vector(2)?,
+                    );
+                    (
+                        v0,
+                        v1,
+                        v2,
+                        Projection::Rotation {
+                            point: v0,
+                            axis: v1,
+                            x_axis: v2,
+                        },
+                    )
                 }
                 ProjectionType::Perspective => {
-                    let (v0, v1, v2) = (self.base.opt_vector(0)?, self.base.opt_vector(1)?, self.base.opt_vector(2)?);
-                    (v0, v1, v2, Projection::Perspective { point: v0, normal: v1, eye: v2 })
+                    let (v0, v1, v2) = (
+                        self.base.opt_vector(0)?,
+                        self.base.opt_vector(1)?,
+                        self.base.opt_vector(2)?,
+                    );
+                    (
+                        v0,
+                        v1,
+                        v2,
+                        Projection::Perspective {
+                            point: v0,
+                            normal: v1,
+                            eye: v2,
+                        },
+                    )
                 }
                 ProjectionType::Unknown => {
-                    return Err(SolidError::invalid_input(OP_CCI, "unsupported projection type"));
+                    return Err(SolidError::invalid_input(
+                        OP_CCI,
+                        "unsupported projection type",
+                    ));
                 }
             };
-            let make =
-                |c: &Curve| ProjectedCurve::new(c.clone(), Some(point), Some(unit), Some(aux), self.projection_type, OwnsCurve::No).map(Curve::from);
+            let make = |c: &Curve| {
+                ProjectedCurve::new(
+                    c.clone(),
+                    Some(point),
+                    Some(unit),
+                    Some(aux),
+                    self.projection_type,
+                    OwnsCurve::No,
+                )
+                .map(Curve::from)
+            };
 
             // pay attention - when working with projections, redefine Curve1 and
             // Curve2 to be the projected curves
@@ -261,7 +319,8 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
             bbox.expand_absolute(tol);
             // (status ignored: a disjoint result stays Init(); passed on with the
             // opt-in fix)
-            let mut result = passed_on(bbox.intersect(&curve_node2.bbox), pass_on)?.unwrap_or_else(|_| Extent3d::new());
+            let mut result = passed_on(bbox.intersect(&curve_node2.bbox), pass_on)?
+                .unwrap_or_else(|_| Extent3d::new());
 
             // Store a union of the intersection 3D bounding box and UV box for
             // the intersections.
@@ -290,14 +349,26 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                 self.base.solutions.add(&sol);
             } else {
                 // increment the possible leafNode/leafNode intersection total count
-                let sol = self.base.solutions.get_mut(0).ok_or(SolidError::invalid_input(OP_CCI, "missing first solution"))?;
+                let sol = self
+                    .base
+                    .solutions
+                    .get_mut(0)
+                    .ok_or(SolidError::invalid_input(OP_CCI, "missing first solution"))?;
                 let count = sol.start.param(6)?;
                 set_param(&mut sol.start, 6, count + 1.0)?; // Number of contributors to intersection
 
                 // build previous intersection bounding box
                 let old_box = Extent3d::from_points(
-                    Vec3::new(sol.start.param(0)?, sol.start.param(1)?, sol.start.param(2)?),
-                    Vec3::new(sol.start.param(3)?, sol.start.param(4)?, sol.start.param(5)?),
+                    Vec3::new(
+                        sol.start.param(0)?,
+                        sol.start.param(1)?,
+                        sol.start.param(2)?,
+                    ),
+                    Vec3::new(
+                        sol.start.param(3)?,
+                        sol.start.param(4)?,
+                        sol.start.param(5)?,
+                    ),
                 );
 
                 // union new intersection box with previous
@@ -385,20 +456,33 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         let line_vec2 = end2 - line_pt2;
 
         // adjust continuity for boundary endSpans on closed curves
-        for (parent, ivl, crv_ivl, conts) in [(parent_curve1, ivl1, interval1, &mut conts1), (parent_curve2, ivl2, interval2, &mut conts2)] {
+        for (parent, ivl, crv_ivl, conts) in [
+            (parent_curve1, ivl1, interval1, &mut conts1),
+            (parent_curve2, ivl2, interval2, &mut conts2),
+        ] {
             let parent_ivl = parent.natural_interval();
 
             // if     either end of span is at the curve's natural spanEnd
             //    and we are intersecting the entire curve
             //    and curve is closed
             if (is_zero(ivl.min() - parent_ivl.min()) || is_zero(ivl.max() - parent_ivl.max()))
-                && (is_zero(crv_ivl.min() - parent_ivl.min()) && is_zero(crv_ivl.max() - parent_ivl.max()))
+                && (is_zero(crv_ivl.min() - parent_ivl.min())
+                    && is_zero(crv_ivl.max() - parent_ivl.max()))
                 && parent.is_closed(k, &parent_ivl, 0.0)?
             {
                 // get the curve's end continuity (status ignored; passed on with the
                 // opt-in fix)
                 let continuity = ignored_or_pass_on(
-                    evaluate_continuity(k, parent, parent_ivl.min(), false, parent, parent_ivl.max(), true, ANG_TOL_DEG),
+                    evaluate_continuity(
+                        k,
+                        parent,
+                        parent_ivl.min(),
+                        false,
+                        parent,
+                        parent_ivl.max(),
+                        true,
+                        ANG_TOL_DEG,
+                    ),
                     pass_on,
                 )?
                 .map_or(ContinuityType::Discontinuous, |c| c.continuity);
@@ -414,7 +498,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
 
         // get angle between intervals as angle between interval EndPoint Chords
         // to determine when multiple intersections are possible
-        let mut ang_rad = if line_vec1.length_squared() < EFF_ZERO_SQ || line_vec2.length_squared() < EFF_ZERO_SQ {
+        let mut ang_rad = if line_vec1.length_squared() < EFF_ZERO_SQ
+            || line_vec2.length_squared() < EFF_ZERO_SQ
+        {
             PI / 2.0
         } else {
             line_vec1.angle_between(line_vec2)?
@@ -441,7 +527,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
             only_one_intersection_possible = max_change > tol;
         } else {
             // General case. [Fillet regression test 2:222]
-            let scaled_zero = 100.0 * EFF_ZERO * (1.0 + max2(line_vec1.max_dimension(), line_vec2.max_dimension()));
+            let scaled_zero = 100.0
+                * EFF_ZERO
+                * (1.0 + max2(line_vec1.max_dimension(), line_vec2.max_dimension()));
             only_one_intersection_possible = ang_deg * 0.99 > combined_turn_angle + scaled_zero;
         }
 
@@ -470,10 +558,18 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                         continue;
                     }
                     // get span1 endPoint locals
-                    let (pt1, t1, mut dir1) = if j1 == 0 { (line_pt1, ivl1.min(), line_vec1) } else { (end1, ivl1.max(), -line_vec1) };
+                    let (pt1, t1, mut dir1) = if j1 == 0 {
+                        (line_pt1, ivl1.min(), line_vec1)
+                    } else {
+                        (end1, ivl1.max(), -line_vec1)
+                    };
 
                     // get span2 endPoint locals
-                    let (pt2, t2, mut dir2) = if j2 == 0 { (line_pt2, ivl2.min(), line_vec2) } else { (end2, ivl2.max(), -line_vec2) };
+                    let (pt2, t2, mut dir2) = if j2 == 0 {
+                        (line_pt2, ivl2.min(), line_vec2)
+                    } else {
+                        (end2, ivl2.max(), -line_vec2)
+                    };
 
                     // get distance between endPoints
                     let mut sol: Solution<O> = Solution::new();
@@ -486,7 +582,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
 
                         let degree1 = curve1.degree()?;
                         let degree2 = curve2.degree()?;
-                        if only_one_intersection_possible || (dir1.dot(dir2) < -EFF_ZERO && combined_turn_angle < 90.0) {
+                        if only_one_intersection_possible
+                            || (dir1.dot(dir2) < -EFF_ZERO && combined_turn_angle < 90.0)
+                        {
                             test_one = true;
                         } else if degree1 <= 2 && degree2 <= 2 && !only_one_intersection_possible {
                             // We have a low total degree situation see if we can
@@ -506,7 +604,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                             let cross2 = dir1.cross(dir2);
 
                             // when both sets of tangents are parallel
-                            if cross.length_squared() < EFF_ZERO_SQ && cross2.length_squared() > EFF_ZERO_SQ {
+                            if cross.length_squared() < EFF_ZERO_SQ
+                                && cross2.length_squared() > EFF_ZERO_SQ
+                            {
                                 test_one = true;
                             }
                         } // end low degree, multiple intersection case check
@@ -520,7 +620,8 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                             set_param(&mut sol.start, 1, t2)?;
 
                             // get closest point between 2 lines
-                            match line_line_closest_point(line_pt1, line_vec1, line_pt2, line_vec2) {
+                            match line_line_closest_point(line_pt1, line_vec1, line_pt2, line_vec2)
+                            {
                                 Ok((param1, param2)) => {
                                     // If the intersection occurs at or beyond the
                                     // interval ends then the curve ends are to be
@@ -529,7 +630,11 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                                     if (param1 < EFF_ZERO_SQRT || param1 > 1.0 - EFF_ZERO_SQRT)
                                         && (param2 < EFF_ZERO_SQRT || param2 > 1.0 - EFF_ZERO_SQRT)
                                     {
-                                        self.add_sorted_solution(&sol, SortKey::ByAllParameters, true)?;
+                                        self.add_sorted_solution(
+                                            &sol,
+                                            SortKey::ByAllParameters,
+                                            true,
+                                        )?;
                                         return Ok(needs_more_subdivision);
                                     }
                                 }
@@ -542,7 +647,11 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                                         if param1 < EFF_ZERO || param1 > 1.0 - EFF_ZERO {
                                             // there is a small gap between these two
                                             // intervals - count as an intersection
-                                            self.add_sorted_solution(&sol, SortKey::ByAllParameters, true)?;
+                                            self.add_sorted_solution(
+                                                &sol,
+                                                SortKey::ByAllParameters,
+                                                true,
+                                            )?;
                                             return Ok(needs_more_subdivision);
                                         }
                                     }
@@ -557,7 +666,16 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         // Do a coincidence test if more than one intersection is possible
         if !only_one_intersection_possible {
             // find coincident point or range(s)
-            let mut solutions = curve1.simple_coincidence_checker(k, &ivl1, curve2, &ivl2, tol, Some(&pseudo_box1), Some(&pseudo_box2), handles)?;
+            let mut solutions = curve1.simple_coincidence_checker(
+                k,
+                &ivl1,
+                curve2,
+                &ivl2,
+                tol,
+                Some(&pseudo_box1),
+                Some(&pseudo_box2),
+                handles,
+            )?;
 
             // when a coincident solution was found (either point or range)
             let mut found_coin = false;
@@ -577,7 +695,16 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                     // Single valued solutions: find the closest approach. [B606 xhatch]
                     if sol.start.solution_value > tol / 100.0 {
                         // just rule out really tight ones.
-                        let found = local_curve_intersect(k, curve1, &ivl1, curve2, &ivl2, tol, sol.start.param(0)?, sol.start.param(1)?)?;
+                        let found = local_curve_intersect(
+                            k,
+                            curve1,
+                            &ivl1,
+                            curve2,
+                            &ivl2,
+                            tol,
+                            sol.start.param(0)?,
+                            sol.start.param(1)?,
+                        )?;
                         if let Some(isect) = found {
                             if isect.deviation < sol.start.solution_value {
                                 set_param(&mut sol.start, 0, isect.my_param)?;
@@ -588,7 +715,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                     }
 
                     // Now check the refined solution.
-                    let keep = filter_solution(k, curve1, &ivl1, curve2, &ivl2, conts1, conts2, adjacency, sol)?;
+                    let keep = filter_solution(
+                        k, curve1, &ivl1, curve2, &ivl2, conts1, conts2, adjacency, sol,
+                    )?;
 
                     // save aSolutions, which should be kept, to m_pSolutions
                     if keep {
@@ -639,7 +768,11 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         let point_opts = PointSolveOptions {
             distance_tolerance: Some(tol),
             target_distance: None,
-            vectors: if opt_vectors.is_empty() { None } else { Some(&opt_vectors) },
+            vectors: if opt_vectors.is_empty() {
+                None
+            } else {
+                Some(&opt_vectors)
+            },
         };
 
         // note: curve1 and curve2 are curves being intersected after optional
@@ -647,14 +780,37 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         // (end point of span 1 / 2, which end, the other span's curve, interval,
         // box, chord)
         let ends = [
-            (at_most(conts1[0], ContinuityType::C0), line_pt1, true, false),
-            (at_most(conts1[1], ContinuityType::Discontinuous), end1, true, true),
-            (at_most(conts2[0], ContinuityType::C0), line_pt2, false, false),
-            (at_most(conts2[1], ContinuityType::Discontinuous), end2, false, true),
+            (
+                at_most(conts1[0], ContinuityType::C0),
+                line_pt1,
+                true,
+                false,
+            ),
+            (
+                at_most(conts1[1], ContinuityType::Discontinuous),
+                end1,
+                true,
+                true,
+            ),
+            (
+                at_most(conts2[0], ContinuityType::C0),
+                line_pt2,
+                false,
+                false,
+            ),
+            (
+                at_most(conts2[1], ContinuityType::Discontinuous),
+                end2,
+                false,
+                true,
+            ),
         ];
         for (is_curve_end, end_pt, on_span1, at_max) in ends {
-            let (other_curve, other_ivl, other_box, line_pt, line_vec) =
-                if on_span1 { (curve2, ivl2, &pseudo_box2, line_pt1, line_vec1) } else { (curve1, ivl1, &pseudo_box1, line_pt2, line_vec2) };
+            let (other_curve, other_ivl, other_box, line_pt, line_vec) = if on_span1 {
+                (curve2, ivl2, &pseudo_box2, line_pt1, line_vec1)
+            } else {
+                (curve1, ivl1, &pseudo_box1, line_pt2, line_vec2)
+            };
             if !(is_curve_end && other_box.distance_to_point(end_pt) < tol) {
                 continue;
             }
@@ -662,7 +818,14 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
             // find min distance between the other span and this span end point
             // (status ignored; passed on with the opt-in fix)
             let (found_answer, point_solution): (bool, Solution<O>) = ignored_or_pass_on(
-                other_curve.local_point_solve(k, &other_ivl, SolverOperation::Minimize, end_pt, &point_opts, other_ivl.evaluate(0.5)),
+                other_curve.local_point_solve(
+                    k,
+                    &other_ivl,
+                    SolverOperation::Minimize,
+                    end_pt,
+                    &point_opts,
+                    other_ivl.evaluate(0.5),
+                ),
                 pass_on,
             )?
             .unwrap_or((false, Solution::new()));
@@ -727,7 +890,10 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
         let mut guess2: Vec<f64> = Vec::with_capacity(10);
         if only_one_intersection_possible {
             // Just take a midpoint if this fails
-            let (t1, t2) = ignored(line_line_closest_point(line_pt1, line_vec1, line_pt2, line_vec2))?.unwrap_or((0.5, 0.5));
+            let (t1, t2) = ignored(line_line_closest_point(
+                line_pt1, line_vec1, line_pt2, line_vec2,
+            ))?
+            .unwrap_or((0.5, 0.5));
             let norm_ivl = Extent1d::from_min_max(0.0, 1.0);
             guess1.push(ivl1.evaluate(norm_ivl.clamp_value(t1)));
             guess2.push(ivl2.evaluate(norm_ivl.clamp_value(t2)));
@@ -772,7 +938,9 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
 
                 // Filter out intersections which are actually outside of the boundary
                 // of the curve and are not of the tangent sort
-                let keep = filter_solution(k, curve1, &ivl1, curve2, &ivl2, conts1, conts2, adjacency, &solution)?;
+                let keep = filter_solution(
+                    k, curve1, &ivl1, curve2, &ivl2, conts1, conts2, adjacency, &solution,
+                )?;
 
                 // Filter out the nasty end case where the intersection converges to
                 // the end of the curve but there is a minimization of a point
@@ -789,9 +957,15 @@ impl<'t, O: SolutionObject + 't> CciGlobalSolver<'t, O> {
                     // when multiple solutions are possible and more iterations are coming
                     if i < 5 && !only_one_intersection_possible {
                         // see if additional tangent guessPoints can be generated
-                        if let Some((new_my, new_other)) =
-                            find_additional_cc_tangent_guess(k, curve1, &ivl1, curve2, &ivl2, my_parameter, other_parameter)?
-                        {
+                        if let Some((new_my, new_other)) = find_additional_cc_tangent_guess(
+                            k,
+                            curve1,
+                            &ivl1,
+                            curve2,
+                            &ivl2,
+                            my_parameter,
+                            other_parameter,
+                        )? {
                             guess1.push(new_my);
                             guess2.push(new_other);
                         }
@@ -861,7 +1035,12 @@ pub struct PropertyAnalysisOptions<'a, O> {
 
 impl<O> Default for PropertyAnalysisOptions<'_, O> {
     fn default() -> Self {
-        Self { property_value: None, opt_vectors: &[], want_comb: false, handle: None }
+        Self {
+            property_value: None,
+            opt_vectors: &[],
+            want_comb: false,
+            handle: None,
+        }
     }
 }
 
@@ -901,7 +1080,11 @@ impl Curve {
         dist_tol: f64,
         opts: &PropertyAnalysisOptions<'_, O>,
     ) -> Result<PropertyAnalysis<O>> {
-        let mut out = PropertyAnalysis { solutions: SolutionArray::new(), comb_points: Vec::new(), comb_vecs: Vec::new() };
+        let mut out = PropertyAnalysis {
+            solutions: SolutionArray::new(),
+            comb_points: Vec::new(),
+            comb_vecs: Vec::new(),
+        };
         self.global_property_analysis_into(k, interval, property, dist_tol, opts, &mut out)?;
         Ok(out)
     }
@@ -928,17 +1111,37 @@ impl Curve {
                 want_comb: opts.want_comb,
                 handle: Some(OperandObject::Curve(0, self.natural_interval())),
             };
-            let mut own = PropertyAnalysis { solutions: SolutionArray::new(), comb_points: Vec::new(), comb_vecs: Vec::new() };
-            let r = self.global_property_analysis_into(k, interval, property, dist_tol, &inner, &mut own);
-            *out = PropertyAnalysis { solutions: own.solutions.without_objects(), comb_points: own.comb_points, comb_vecs: own.comb_vecs };
+            let mut own = PropertyAnalysis {
+                solutions: SolutionArray::new(),
+                comb_points: Vec::new(),
+                comb_vecs: Vec::new(),
+            };
+            let r = self
+                .global_property_analysis_into(k, interval, property, dist_tol, &inner, &mut own);
+            *out = PropertyAnalysis {
+                solutions: own.solutions.without_objects(),
+                comb_points: own.comb_points,
+                comb_vecs: own.comb_vecs,
+            };
             return r;
         }
 
         // init output
-        *out = PropertyAnalysis { solutions: SolutionArray::new(), comb_points: Vec::new(), comb_vecs: Vec::new() };
+        *out = PropertyAnalysis {
+            solutions: SolutionArray::new(),
+            comb_points: Vec::new(),
+            comb_vecs: Vec::new(),
+        };
         let vecs = opts.opt_vectors;
-        let opt = |i: usize| -> Result<Vec3> { vecs.get(i).copied().ok_or(SolidError::invalid_input(OP_GPA, "missing optional vector")) };
-        let value = || -> Result<f64> { opts.property_value.ok_or(SolidError::invalid_input(OP_GPA, "missing property value")) };
+        let opt = |i: usize| -> Result<Vec3> {
+            vecs.get(i)
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_GPA, "missing optional vector"))
+        };
+        let value = || -> Result<f64> {
+            opts.property_value
+                .ok_or(SolidError::invalid_input(OP_GPA, "missing property value"))
+        };
 
         // make sure curve has a cache and get its decomposition tree
         let cache = match make_curve_cache::<O>(k, self, opts.handle) {
@@ -960,7 +1163,11 @@ impl Curve {
             if planar.is_planar {
                 // (status ignored: a failed angle is 0; passed on with the opt-in fix,
                 // tangency-labs/smlib 8311f8e)
-                let angle = passed_on(planar.normal.angle_between(opt(0)?), k.fixes.query_statuses_pass_on)?.unwrap_or(0.0);
+                let angle = passed_on(
+                    planar.normal.angle_between(opt(0)?),
+                    k.fixes.query_statuses_pass_on,
+                )?
+                .unwrap_or(0.0);
                 if angle < EFF_ZERO {
                     return Ok(());
                 }
@@ -973,8 +1180,13 @@ impl Curve {
             // plane and then classify each segment between the intersection points.
             let plane_d = value()?;
             let plane_abc = opt(0)?;
-            let inner = PropertyAnalysisOptions { want_comb: false, ..*opts };
-            let sols = self.global_property_analysis(k, interval, P::PlaneIntersection, dist_tol, &inner)?.solutions;
+            let inner = PropertyAnalysisOptions {
+                want_comb: false,
+                ..*opts
+            };
+            let sols = self
+                .global_property_analysis(k, interval, P::PlaneIntersection, dist_tol, &inner)?
+                .solutions;
 
             // Now Classify each segment relative to the side of the plane
             // and keep segments which are on + side of plane.
@@ -982,7 +1194,9 @@ impl Curve {
             for i in 0..=n {
                 let t1 = match i.checked_sub(1).and_then(|j| sols.get(j)) {
                     None => interval.min(),
-                    Some(prev) if prev.solution_type == SolutionType::RangeOfValues => prev.end.param(0)?,
+                    Some(prev) if prev.solution_type == SolutionType::RangeOfValues => {
+                        prev.end.param(0)?
+                    }
                     Some(prev) => prev.start.param(0)?,
                 };
                 let t2 = match sols.get(i) {
@@ -1003,7 +1217,15 @@ impl Curve {
             }
         } else {
             // Set up global solver to solve single variable.
-            let mut gs = CurvePropertyGs::new(k, curve_tree, *interval, property, opts.property_value, vecs.to_vec()).with_curve(self);
+            let mut gs = CurvePropertyGs::new(
+                k,
+                curve_tree,
+                *interval,
+                property,
+                opts.property_value,
+                vecs.to_vec(),
+            )
+            .with_curve(self);
             gs.base.fixes = k.fixes;
 
             // assign solver op based on eCurveProperty
@@ -1026,7 +1248,11 @@ impl Curve {
                 solution_requested: SolutionRequested::All,
                 tolerance_3d: dist_tol,
                 best_answer_so_far_sq: BIG_DOUBLE,
-                opt_vectors: if k.fixes.curve_property_gs_branch_bounds { vecs } else { &[] },
+                opt_vectors: if k.fixes.curve_property_gs_branch_bounds {
+                    vecs
+                } else {
+                    &[]
+                },
             };
             gs.solve_it(&request, &mut out.solutions)?;
         }
@@ -1053,7 +1279,9 @@ impl Curve {
                 // opt-in fix, tangency-labs/smlib 8311f8e; the geometric evaluation's
                 // status stays dropped, as the fork: a straight sample has no torsion)
                 let pass_on = k.fixes.query_statuses_pass_on;
-                let mut pv: [Vec3; 3] = ignored_or_pass_on(eval_n(k, self, t, 2, true, !exact), pass_on)?.unwrap_or([Vec3::UNDEF; 3]);
+                let mut pv: [Vec3; 3] =
+                    ignored_or_pass_on(eval_n(k, self, t, 2, true, !exact), pass_on)?
+                        .unwrap_or([Vec3::UNDEF; 3]);
                 let geom = evaluate_geometric_partial(k, self, t)?;
                 out.comb_points.push(pv[0]);
 
@@ -1067,7 +1295,8 @@ impl Curve {
                     Vec3::new(0.0, 0.0, 1.0)
                 } else if linear {
                     // (status ignored: the Y axis output stays uninitialised)
-                    passed_on(geom[1].make_unit_ortho_vectors(None), pass_on)?.map_or(Vec3::UNDEF, |[_, y, _]| y)
+                    passed_on(geom[1].make_unit_ortho_vectors(None), pass_on)?
+                        .map_or(Vec3::UNDEF, |[_, y, _]| y)
                 } else {
                     geom[2] / kappa
                 };
@@ -1247,21 +1476,48 @@ mod tests {
     }
 
     fn hermite(p1: [f64; 3], d1: [f64; 3], p2: [f64; 3], d2: [f64; 3]) -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::from_array(p1), Vec3::from_array(d1), Vec3::from_array(p2), Vec3::from_array(d2), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::from_array(p1),
+            Vec3::from_array(d1),
+            Vec3::from_array(p2),
+            Vec3::from_array(d2),
+            3,
+        ))
     }
 
     #[test]
     fn crossing_curves_intersect_once() {
         let k = Kernel::default();
-        let a = hermite([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
-        let b = hermite([1.0, -1.0, 0.0], [0.0, 2.0, 0.0], [1.0, 1.0, 0.0], [0.0, 2.0, 0.0]);
+        let a = hermite(
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+        );
+        let b = hermite(
+            [1.0, -1.0, 0.0],
+            [0.0, 2.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 2.0, 0.0],
+        );
         let ca = make_curve_cache::<Obj>(&k, &a, Some(Obj(0))).unwrap();
         let cb = make_curve_cache::<Obj>(&k, &b, Some(Obj(1))).unwrap();
         let (ta, tb) = (ca.tree().unwrap(), cb.tree().unwrap());
-        let mut gs =
-            CciGlobalSolver::new(ta, tb, a.natural_interval(), b.natural_interval(), false, ProjectionType::Parallel).with_curves(&a, &b, &k);
+        let mut gs = CciGlobalSolver::new(
+            ta,
+            tb,
+            a.natural_interval(),
+            b.natural_interval(),
+            false,
+            ProjectionType::Parallel,
+        )
+        .with_curves(&a, &b, &k);
         let mut sols = SolutionArray::new();
-        let req = SolveRequest { operation: SolverOperation::Intersect, tolerance_3d: 1e-6, ..SolveRequest::default() };
+        let req = SolveRequest {
+            operation: SolverOperation::Intersect,
+            tolerance_3d: 1e-6,
+            ..SolveRequest::default()
+        };
         // (the Newton intersection reaches SmCCIntersectENFO, unit curve.curve_p5)
         if let Err(e) = gs.solve_it(&req, &mut sols) {
             assert!(e.is_unported());
@@ -1278,15 +1534,35 @@ mod tests {
     #[test]
     fn intersection_test_counts_overlapping_spans() {
         let k = Kernel::default();
-        let a = hermite([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
-        let b = hermite([1.0, -1.0, 0.0], [0.0, 2.0, 0.0], [1.0, 1.0, 0.0], [0.0, 2.0, 0.0]);
+        let a = hermite(
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+        );
+        let b = hermite(
+            [1.0, -1.0, 0.0],
+            [0.0, 2.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 2.0, 0.0],
+        );
         let ca = make_curve_cache::<Obj>(&k, &a, None).unwrap();
         let cb = make_curve_cache::<Obj>(&k, &b, None).unwrap();
-        let mut gs =
-            CciGlobalSolver::new(ca.tree().unwrap(), cb.tree().unwrap(), a.natural_interval(), b.natural_interval(), false, ProjectionType::Parallel)
-                .with_curves(&a, &b, &k);
+        let mut gs = CciGlobalSolver::new(
+            ca.tree().unwrap(),
+            cb.tree().unwrap(),
+            a.natural_interval(),
+            b.natural_interval(),
+            false,
+            ProjectionType::Parallel,
+        )
+        .with_curves(&a, &b, &k);
         let mut sols = SolutionArray::new();
-        let req = SolveRequest { operation: SolverOperation::IntersectionTest, tolerance_3d: 1e-6, ..SolveRequest::default() };
+        let req = SolveRequest {
+            operation: SolverOperation::IntersectionTest,
+            tolerance_3d: 1e-6,
+            ..SolveRequest::default()
+        };
         gs.solve_it(&req, &mut sols).unwrap();
         assert_eq!(sols.len(), 1);
         assert!(sols.get(0).unwrap().start.parameters[6] >= 1.0);
@@ -1295,15 +1571,35 @@ mod tests {
     #[test]
     fn far_apart_curves_do_not_intersect() {
         let k = Kernel::default();
-        let a = hermite([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
-        let b = hermite([0.0, 5.0, 0.0], [2.0, 1.0, 0.0], [2.0, 6.0, 0.0], [2.0, 0.0, 0.0]);
+        let a = hermite(
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+        );
+        let b = hermite(
+            [0.0, 5.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [2.0, 6.0, 0.0],
+            [2.0, 0.0, 0.0],
+        );
         let ca = make_curve_cache::<Obj>(&k, &a, None).unwrap();
         let cb = make_curve_cache::<Obj>(&k, &b, None).unwrap();
-        let mut gs =
-            CciGlobalSolver::new(ca.tree().unwrap(), cb.tree().unwrap(), a.natural_interval(), b.natural_interval(), false, ProjectionType::Parallel)
-                .with_curves(&a, &b, &k);
+        let mut gs = CciGlobalSolver::new(
+            ca.tree().unwrap(),
+            cb.tree().unwrap(),
+            a.natural_interval(),
+            b.natural_interval(),
+            false,
+            ProjectionType::Parallel,
+        )
+        .with_curves(&a, &b, &k);
         let mut sols = SolutionArray::new();
-        let req = SolveRequest { operation: SolverOperation::Intersect, tolerance_3d: 1e-6, ..SolveRequest::default() };
+        let req = SolveRequest {
+            operation: SolverOperation::Intersect,
+            tolerance_3d: 1e-6,
+            ..SolveRequest::default()
+        };
         gs.solve_it(&req, &mut sols).unwrap();
         assert!(sols.is_empty());
     }
@@ -1311,12 +1607,28 @@ mod tests {
     #[test]
     fn solver_without_curves_is_invalid() {
         let k = Kernel::default();
-        let a = hermite([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
+        let a = hermite(
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+        );
         let ca = make_curve_cache::<Obj>(&k, &a, None).unwrap();
         let t = ca.tree().unwrap();
-        let mut gs = CciGlobalSolver::new(t, t, a.natural_interval(), a.natural_interval(), false, ProjectionType::Parallel);
+        let mut gs = CciGlobalSolver::new(
+            t,
+            t,
+            a.natural_interval(),
+            a.natural_interval(),
+            false,
+            ProjectionType::Parallel,
+        );
         let mut sols = SolutionArray::new();
-        let req = SolveRequest { operation: SolverOperation::Intersect, tolerance_3d: 1e-6, ..SolveRequest::default() };
+        let req = SolveRequest {
+            operation: SolverOperation::Intersect,
+            tolerance_3d: 1e-6,
+            ..SolveRequest::default()
+        };
         assert!(gs.solve_it(&req, &mut sols).is_err());
     }
 
@@ -1324,12 +1636,28 @@ mod tests {
     fn plane_intersection_and_classification() {
         let k = Kernel::default();
         // a parabola-like arc crossing y = 0.25 twice
-        let c = hermite([0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [2.0, 0.0, 0.0], [1.0, -2.0, 0.0]);
+        let c = hermite(
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [1.0, -2.0, 0.0],
+        );
         let vecs = [Vec3::new(0.0, 1.0, 0.0)];
-        let opts = PropertyAnalysisOptions::<Obj> { property_value: Some(-0.25), opt_vectors: &vecs, want_comb: true, handle: Some(Obj(0)) };
+        let opts = PropertyAnalysisOptions::<Obj> {
+            property_value: Some(-0.25),
+            opt_vectors: &vecs,
+            want_comb: true,
+            handle: Some(Obj(0)),
+        };
         let ivl = c.natural_interval();
         // (the span solves reach SmCurve::LocalPropertyAnalysis, unit curve.curve_p5)
-        match c.global_property_analysis(&k, &ivl, CurvePropertyType::PlaneIntersection, 1e-6, &opts) {
+        match c.global_property_analysis(
+            &k,
+            &ivl,
+            CurvePropertyType::PlaneIntersection,
+            1e-6,
+            &opts,
+        ) {
             Err(e) => assert!(e.is_unported()),
             Ok(r) => {
                 assert_eq!(r.solutions.len(), 2);
@@ -1345,7 +1673,10 @@ mod tests {
             Err(e) => assert!(e.is_unported()),
             Ok(r) => {
                 assert_eq!(r.solutions.len(), 1);
-                assert_eq!(r.solutions.get(0).unwrap().solution_type, SolutionType::RangeOfValues);
+                assert_eq!(
+                    r.solutions.get(0).unwrap().solution_type,
+                    SolutionType::RangeOfValues
+                );
             }
         }
     }
@@ -1353,10 +1684,26 @@ mod tests {
     #[test]
     fn perpendicular_to_vector_of_a_line_has_no_solution() {
         let k = Kernel::default();
-        let c = hermite([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let c = hermite(
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+        );
         let vecs = [Vec3::new(0.0, 1.0, 0.0)];
-        let opts = PropertyAnalysisOptions::<Obj> { opt_vectors: &vecs, ..PropertyAnalysisOptions::default() };
-        let r = c.global_property_analysis(&k, &c.natural_interval(), CurvePropertyType::PerpendicularToVector, 1e-6, &opts).unwrap();
+        let opts = PropertyAnalysisOptions::<Obj> {
+            opt_vectors: &vecs,
+            ..PropertyAnalysisOptions::default()
+        };
+        let r = c
+            .global_property_analysis(
+                &k,
+                &c.natural_interval(),
+                CurvePropertyType::PerpendicularToVector,
+                1e-6,
+                &opts,
+            )
+            .unwrap();
         assert!(r.solutions.is_empty());
     }
 }

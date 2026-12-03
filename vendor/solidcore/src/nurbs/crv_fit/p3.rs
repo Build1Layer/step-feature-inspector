@@ -54,7 +54,7 @@
 //!   sum is only compared against the knot count, an overflowing sum counts as a
 //!   mismatch (`NL_INP_ERR`, as upstream's wrapped sum), and sums whose degree check
 //!   comes later are formed after that check (the order is not observable).
-//! - [`interp_high_derivs_params`] ports the upstream fork's split of
+//! - [`interp_high_derivs_params`] ports the SolidCraft fork's split of
 //!   `N_FitCrvHighDerivs` (fork commit `0cc8cd4`, replayed patch for patch as `68f6913`
 //!   in tangency-labs/smlib#76): the interpolation at given
 //!   parameters, which [`interp_high_derivs`] calls with the parameters of `par`.
@@ -68,11 +68,14 @@ use crate::math::Vec3;
 use crate::nurbs::basis_basic::basis_derivs;
 use crate::nurbs::crv_basic::{size_arrays, Curve};
 use crate::nurbs::crv_fit::p1::{
-    interp_given_params, interp_knot_vector, interp_knots_and_deriv, interp_knots_and_derivs, knot_vector_deriv, knot_vector_end_derivs,
-    param_values, DerivEnd, ParamMethod,
+    interp_given_params, interp_knot_vector, interp_knots_and_deriv, interp_knots_and_derivs,
+    knot_vector_deriv, knot_vector_end_derivs, param_values, DerivEnd, ParamMethod,
 };
 use crate::nurbs::crv_fit::p2::{interp, knots_derivs, knots_high_end_derivs};
-use crate::nurbs::fit_arrays::{add, alloc, at, at2, at_mut, banded, basis, curve, hi, idx, invalid, mset, out_of_range, put, sg};
+use crate::nurbs::fit_arrays::{
+    add, alloc, at, at2, at_mut, banded, basis, curve, hi, idx, invalid, mset, out_of_range, put,
+    sg,
+};
 use crate::nurbs::geom::{dist_polygon, normalize};
 use crate::nurbs::knots::{KnotVector, Side, MAX_DEGREE};
 use crate::nurbs::math::{combine2_pts, CPoint};
@@ -154,7 +157,13 @@ fn sub<'a, T>(a: &'a [T], s: i64, e: i64, op: &'static str) -> Result<&'a [T]> {
 }
 
 /// `ND[0..=der][0..=p]` and the span (`N_BasisDerivs`, `NL_LEFT`).
-fn basis_d(knt: &KnotVector<'_>, p: i64, u: f64, der: i64, op: &'static str) -> Result<(i64, Vec<Vec<f64>>)> {
+fn basis_d(
+    knt: &KnotVector<'_>,
+    p: i64,
+    u: f64,
+    der: i64,
+    op: &'static str,
+) -> Result<(i64, Vec<Vec<f64>>)> {
     let b = basis_derivs(knt, idx(p, op)?, u, Side::Left, idx(der, op)?)?;
     Ok((sg(b.span, op)?, b.derivs))
 }
@@ -187,7 +196,13 @@ fn estimate_end_deriv(q: &[Vec3], t: f64, side: Side, len: f64) -> Result<Vec3> 
 
 /// The end derivatives with zero ones estimated (upstream's two
 /// "derivatives are missing" blocks of `N_FitCrvDerivs` / `N_FitCubicSplineInterp`).
-fn fill_end_derivs(a: &[Vec3], kk: i64, ds: Vec3, de: Vec3, op: &'static str) -> Result<(Vec3, Vec3)> {
+fn fill_end_derivs(
+    a: &[Vec3],
+    kk: i64,
+    ds: Vec3,
+    de: Vec3,
+    op: &'static str,
+) -> Result<(Vec3, Vec3)> {
     let mut ds = ds;
     let mut de = de;
     if ds.x == 0.0 && ds.y == 0.0 && ds.z == 0.0 {
@@ -223,7 +238,14 @@ fn fill_end_derivs(a: &[Vec3], kk: i64, ds: Vec3, de: Vec3, op: &'static str) ->
 /// [`KnotVector::basis_eval`], of the LU decomposition and of the solve;
 /// `InvalidInput` for empty `a`, fewer than four points with a derivative to
 /// estimate, or a matrix entry outside upstream's storage.
-pub fn interp_end_derivs(a: &[Vec3], p: usize, ds: Vec3, de: Vec3, par: ParamSource, cur: &mut Option<Curve>) -> Result<()> {
+pub fn interp_end_derivs(
+    a: &[Vec3],
+    p: usize,
+    ds: Vec3,
+    de: Vec3,
+    par: ParamSource,
+    cur: &mut Option<Curve>,
+) -> Result<()> {
     const OP: &str = OP_DERIVS;
     let kk = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -445,7 +467,13 @@ pub fn cubic_spline_interp(a: &[Vec3], ds: Vec3, de: Vec3, par: ParamMethod) -> 
 /// [`basis_derivs`], of the LU decomposition and of the solve; `InvalidInput` for
 /// empty `a`, fewer than `kk + 1` derivatives or a matrix entry outside upstream's
 /// storage.
-pub fn interp_first_derivs(a: &[Vec3], d: &mut [Vec3], p: usize, vec: VectorKind, par: ParamMethod) -> Result<Curve> {
+pub fn interp_first_derivs(
+    a: &[Vec3],
+    d: &mut [Vec3],
+    p: usize,
+    vec: VectorKind,
+    par: ParamMethod,
+) -> Result<Curve> {
     const OP: &str = OP_FIRST;
     let kk = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -539,7 +567,10 @@ fn tan_knots(ul: &[f64], p: usize, tan: Tan) -> Result<Option<Vec<f64>>> {
     };
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(SolidError::Nlib { code: NlibCode::Input, .. }) => Ok(None),
+        Err(SolidError::Nlib {
+            code: NlibCode::Input,
+            ..
+        }) => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -609,7 +640,10 @@ pub fn interp_knots_and_tangents(
         return Err(SolidError::nlib(OP, NlibCode::Input));
     }
     if pu > MAX_DEGREE {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "degree above NL_MAXDEG (upstream scratch array size)" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "degree above NL_MAXDEG (upstream scratch array size)",
+        });
     }
     if per < 0.0 || per > 1.0 {
         return Err(SolidError::nlib(OP, NlibCode::Input));
@@ -797,7 +831,13 @@ pub fn interp_knots_and_tangents(
 /// Those of [`interp_given_params`], [`Curve::derivs`] and [`interp_high_derivs`];
 /// `InvalidInput` for empty `a`, fewer than `k` derivatives or local data outside
 /// `a`.
-pub fn approx_closed_conditions(a: &[Vec3], p: usize, d: Option<&[Vec3]>, k: usize, par: ParamMethod) -> Result<Curve> {
+pub fn approx_closed_conditions(
+    a: &[Vec3],
+    p: usize,
+    d: Option<&[Vec3]>,
+    k: usize,
+    par: ParamMethod,
+) -> Result<Curve> {
     const OP: &str = OP_CLOSED;
     let n = hi(a, OP, "no data points")?;
     let ki = sg(k, OP)?;
@@ -875,7 +915,13 @@ pub fn approx_closed_conditions(a: &[Vec3], p: usize, d: Option<&[Vec3]>, k: usi
 /// errors of [`param_values`], [`basis_derivs`], [`KnotVector::basis_eval`], of the
 /// LU decomposition and of the solve; `InvalidInput` for empty `a` or a matrix entry
 /// outside upstream's storage.
-pub fn interp_high_derivs(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], par: ParamMethod) -> Result<Curve> {
+pub fn interp_high_derivs(
+    a: &[Vec3],
+    p: usize,
+    ds: &[Vec3],
+    de: &[Vec3],
+    par: ParamMethod,
+) -> Result<Curve> {
     const OP: &str = OP_HIGH;
     high_derivs_check(a, p, ds, de, OP)?;
 
@@ -886,7 +932,7 @@ pub fn interp_high_derivs(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], par: P
 
 /// [`interp_high_derivs`] at the given parameters `u` of the points (one per point,
 /// strictly increasing; not checked here), the end derivatives taken with respect to
-/// them (upstream fork `N_FitCrvHighDerivsParams`).
+/// them (SolidCraft fork `N_FitCrvHighDerivsParams`).
 ///
 /// # Errors
 ///
@@ -894,13 +940,25 @@ pub fn interp_high_derivs(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], par: P
 /// `InvalidInput` for empty `a`, a `u` whose length is not `a.len()`, or a matrix
 /// entry outside upstream's storage; errors of [`basis_derivs`],
 /// [`KnotVector::basis_eval`], of the LU decomposition and of the solve.
-pub fn interp_high_derivs_params(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], u: &[f64]) -> Result<Curve> {
+pub fn interp_high_derivs_params(
+    a: &[Vec3],
+    p: usize,
+    ds: &[Vec3],
+    de: &[Vec3],
+    u: &[f64],
+) -> Result<Curve> {
     fit_high_derivs(a, p, ds, de, u, OP_HIGH_PARAMS)
 }
 
 /// The input checks of `N_FitCrvHighDerivs(Params)`: [`NlibCode::Input`] when
 /// `p < 1`, `p > nn + kk + ll`, `kk >= p` or `ll >= p`; `InvalidInput` for empty `a`.
-fn high_derivs_check(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], op: &'static str) -> Result<()> {
+fn high_derivs_check(
+    a: &[Vec3],
+    p: usize,
+    ds: &[Vec3],
+    de: &[Vec3],
+    op: &'static str,
+) -> Result<()> {
     let nn = hi(a, op, "no data points")?;
     let p = sg(p, op)?;
     let kk = sg(ds.len(), op)?;
@@ -918,7 +976,14 @@ fn high_derivs_check(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], op: &'stati
 }
 
 /// The body of `N_FitCrvHighDerivsParams`, its errors under `op`.
-fn fit_high_derivs(a: &[Vec3], p: usize, ds: &[Vec3], de: &[Vec3], u: &[f64], op: &'static str) -> Result<Curve> {
+fn fit_high_derivs(
+    a: &[Vec3],
+    p: usize,
+    ds: &[Vec3],
+    de: &[Vec3],
+    u: &[f64],
+    op: &'static str,
+) -> Result<Curve> {
     high_derivs_check(a, p, ds, de, op)?;
     if u.len() != a.len() {
         return Err(SolidError::invalid_input(op, "one parameter per point"));
@@ -1029,7 +1094,15 @@ mod tests {
         let ds = Vec3::new(3.0, 4.0, 0.0);
         let de = Vec3::new(0.0, -5.0, 0.0);
         let mut slot = None;
-        interp_end_derivs(&a, 3, ds, de, ParamSource::Method(ParamMethod::ChordLength), &mut slot).unwrap();
+        interp_end_derivs(
+            &a,
+            3,
+            ds,
+            de,
+            ParamSource::Method(ParamMethod::ChordLength),
+            &mut slot,
+        )
+        .unwrap();
         let c = slot.unwrap();
         assert_eq!(c.n(), a.len() + 1);
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
@@ -1058,7 +1131,13 @@ mod tests {
         let small = Curve::new(vec![CPoint::default(); n], p, knots).unwrap();
         let mut slot = Some(small);
         let r = interp_end_derivs(&a, p, ds, ds, ParamSource::Inherited, &mut slot);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Storage, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Storage,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1066,10 +1145,30 @@ mod tests {
         let a = pts();
         let mut slot = None;
         let v = Vec3::new(1.0, 0.0, 0.0);
-        let r = interp_end_derivs(&a, 1, v, v, ParamSource::Method(ParamMethod::Uniform), &mut slot);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        let r = interp_end_derivs(
+            &a,
+            1,
+            v,
+            v,
+            ParamSource::Method(ParamMethod::Uniform),
+            &mut slot,
+        );
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let two = &a[..2];
-        let r = interp_end_derivs(two, 3, Vec3::ZERO, v, ParamSource::Method(ParamMethod::Uniform), &mut slot);
+        let r = interp_end_derivs(
+            two,
+            3,
+            Vec3::ZERO,
+            v,
+            ParamSource::Method(ParamMethod::Uniform),
+            &mut slot,
+        );
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })));
     }
 
@@ -1093,14 +1192,23 @@ mod tests {
         }
         assert!(cubic_spline_interp(&a, Vec3::ZERO, Vec3::ZERO, ParamMethod::Uniform).is_ok());
         let r = cubic_spline_interp(&a[..1], ds, de, ParamMethod::Uniform);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn first_derivs_interpolates_points_and_rescales() {
         let a = pts();
-        let mut d: Vec<Vec3> = (0..a.len()).map(|i| a[(i + 1).min(a.len() - 1)] - a[i.saturating_sub(1)]).collect();
-        let c = interp_first_derivs(&a, &mut d, 3, VectorKind::Tangent, ParamMethod::ChordLength).unwrap();
+        let mut d: Vec<Vec3> = (0..a.len())
+            .map(|i| a[(i + 1).min(a.len() - 1)] - a[i.saturating_sub(1)])
+            .collect();
+        let c = interp_first_derivs(&a, &mut d, 3, VectorKind::Tangent, ParamMethod::ChordLength)
+            .unwrap();
         assert_eq!(c.n(), 2 * a.len() - 1);
         let len = dist_polygon(&a);
         for v in &d {
@@ -1111,20 +1219,44 @@ mod tests {
             assert!(close(at_param(&c, *t, 0)[0], *q, 1e-9));
         }
         let r = interp_first_derivs(&a, &mut d, 4, VectorKind::Derivative, ParamMethod::Uniform);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Degree, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Degree,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn knots_and_tangents_returns_and_merges_knots() {
         let a = pts();
         let mut knt = None;
-        let c = interp_knots_and_tangents(&a, None, EndTangents::None, VectorKind::Tangent, &mut knt, 1.0, 3).unwrap();
+        let c = interp_knots_and_tangents(
+            &a,
+            None,
+            EndTangents::None,
+            VectorKind::Tangent,
+            &mut knt,
+            1.0,
+            3,
+        )
+        .unwrap();
         assert_eq!(knt.as_deref(), Some(c.knots()));
 
         // A coarse suggested knot vector gets the missing ideal knots merged in.
         let mut knt = Some(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]);
         let mut ts = Vec3::new(1.0, 1.0, 0.0);
-        let c = interp_knots_and_tangents(&a, None, EndTangents::Same(&mut ts), VectorKind::Tangent, &mut knt, 0.8, 3).unwrap();
+        let c = interp_knots_and_tangents(
+            &a,
+            None,
+            EndTangents::Same(&mut ts),
+            VectorKind::Tangent,
+            &mut knt,
+            0.8,
+            3,
+        )
+        .unwrap();
         let merged = knt.unwrap();
         assert!(merged.len() > 9);
         assert!(merged.windows(2).all(|w| w[0] <= w[1]));
@@ -1132,14 +1264,56 @@ mod tests {
         assert!(close(at_param(&c, 0.0, 1)[1], ts, 1e-9));
 
         let mut knt = Some(vec![0.5; 6]);
-        let r = interp_knots_and_tangents(&a, None, EndTangents::None, VectorKind::Tangent, &mut knt, 1.0, 3);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        let r = interp_knots_and_tangents(
+            &a,
+            None,
+            EndTangents::None,
+            VectorKind::Tangent,
+            &mut knt,
+            1.0,
+            3,
+        );
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let mut knt = None;
-        let r = interp_knots_and_tangents(&a, None, EndTangents::None, VectorKind::Tangent, &mut knt, 1.5, 3);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        let r = interp_knots_and_tangents(
+            &a,
+            None,
+            EndTangents::None,
+            VectorKind::Tangent,
+            &mut knt,
+            1.5,
+            3,
+        );
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let mut t = Vec3::new(1.0, 0.0, 0.0);
-        let r = interp_knots_and_tangents(&a[..2], None, EndTangents::Start(&mut t), VectorKind::Derivative, &mut knt, 1.0, 3);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        let r = interp_knots_and_tangents(
+            &a[..2],
+            None,
+            EndTangents::Start(&mut t),
+            VectorKind::Derivative,
+            &mut knt,
+            1.0,
+            3,
+        );
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1156,7 +1330,13 @@ mod tests {
         let c = approx_closed_conditions(&a, 3, Some(&d), 1, ParamMethod::Uniform).unwrap();
         assert!(close(at_param(&c, 0.0, 1)[1], d[0], 1e-9));
         let r = approx_closed_conditions(&a, 2, None, 2, ParamMethod::Uniform);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1170,11 +1350,27 @@ mod tests {
         assert!(close(s[0], a[0], 1e-9));
         assert!(close(s[1], ds[0], 1e-9));
         assert!(close(s[2], ds[1], 1e-8));
-        assert!(close(c.derivs(1.0, Side::Right, 1).unwrap()[1], de[0], 1e-9));
+        assert!(close(
+            c.derivs(1.0, Side::Right, 1).unwrap()[1],
+            de[0],
+            1e-9
+        ));
         let r = interp_high_derivs(&a, 2, &ds, &[], ParamMethod::Uniform);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let r = interp_high_derivs(&a, 0, &[], &[], ParamMethod::Uniform);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     /// `interp_high_derivs` is `interp_high_derivs_params` at the parameters of its
@@ -1184,7 +1380,11 @@ mod tests {
         let a = pts();
         let ds = [Vec3::new(3.0, 4.0, 0.0), Vec3::new(1.0, -2.0, 0.5)];
         let de = [Vec3::new(0.0, -5.0, 0.0)];
-        for par in [ParamMethod::Uniform, ParamMethod::ChordLength, ParamMethod::Centripetal] {
+        for par in [
+            ParamMethod::Uniform,
+            ParamMethod::ChordLength,
+            ParamMethod::Centripetal,
+        ] {
             let c = interp_high_derivs(&a, 4, &ds, &de, par).unwrap();
             let u = param_values(&a, par).unwrap();
             let d = interp_high_derivs_params(&a, 4, &ds, &de, &u).unwrap();
@@ -1220,7 +1420,15 @@ mod tests {
     #[test]
     fn absurd_counts_are_errors() {
         let a = pts();
-        assert!(matches!(approx_closed_conditions(&a, 3, None, 1 << 62, ParamMethod::Uniform), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
-        assert!(approx_closed_conditions(&a, i64::MAX as usize, None, 1, ParamMethod::Uniform).is_err());
+        assert!(matches!(
+            approx_closed_conditions(&a, 3, None, 1 << 62, ParamMethod::Uniform),
+            Err(SolidError::Nlib {
+                code: NlibCode::Memory,
+                ..
+            })
+        ));
+        assert!(
+            approx_closed_conditions(&a, i64::MAX as usize, None, 1, ParamMethod::Uniform).is_err()
+        );
     }
 }

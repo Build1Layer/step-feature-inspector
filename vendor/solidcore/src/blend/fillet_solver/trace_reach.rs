@@ -1,8 +1,8 @@
 //! How far a fillet solver's trace extends its base surfaces' domains: the extension
-//! factor's share, and the reach across the edge that upstream fork's fork lets a trace
+//! factor's share, and the reach across the edge that SolidCraft's fork lets a trace
 //! have so that a blend wider than its faces is traced as far as its rails.
 //!
-//! Upstream: not in SMLib at the pinned commit. upstream fork's fork
+//! Upstream: not in SMLib at the pinned commit. SolidCraft's fork
 //! (tangency-labs/smlib, rev `68fb9162`) adds `m_dTraceReach`, `m_abTraceAcross`,
 //! `SetTraceReach` and `SmFilletSolver::GetDomainExtension` (`SmFilletSolver.h`,
 //! `SmFilletSolver.cpp`) in commit `a9277fd` (WR-609). They are used only with the
@@ -45,8 +45,12 @@ fn smos_max(a: f64, b: f64) -> f64 {
 /// lines, `[u min, u max, v min, v max]`.
 fn domain_ends(k: &Kernel, surface: &Surface, domain: &Extent2d) -> Result<Option<[Point3; 4]>> {
     let mid = domain.mid();
-    let uvs =
-        [Point2::new(domain.min.x, mid.y), Point2::new(domain.max.x, mid.y), Point2::new(mid.x, domain.min.y), Point2::new(mid.x, domain.max.y)];
+    let uvs = [
+        Point2::new(domain.min.x, mid.y),
+        Point2::new(domain.max.x, mid.y),
+        Point2::new(mid.x, domain.min.y),
+        Point2::new(mid.x, domain.max.y),
+    ];
     let mut ends = [Point3::UNDEF; 4];
     for (end, uv) in ends.iter_mut().zip(uvs) {
         match surface.evaluate_point(k, uv) {
@@ -60,11 +64,20 @@ fn domain_ends(k: &Kernel, surface: &Surface, domain: &Extent2d) -> Result<Optio
 
 /// Whether `candidate` stands for the solver's base surface `base` (the fork compares
 /// addresses; see the module's deviations).
-fn is_same_surface(k: &Kernel, base: &Surface, candidate: &Surface, domain: &Extent2d, candidate_ends: &[Point3; 4]) -> Result<bool> {
+fn is_same_surface(
+    k: &Kernel,
+    base: &Surface,
+    candidate: &Surface,
+    domain: &Extent2d,
+    candidate_ends: &[Point3; 4],
+) -> Result<bool> {
     if std::ptr::eq(base, candidate) || base.shares_cache_slot_with(candidate) {
         return Ok(true);
     }
-    let same_domain = match (base.natural_uv_domain_with_nurb(k), candidate.natural_uv_domain_with_nurb(k)) {
+    let same_domain = match (
+        base.natural_uv_domain_with_nurb(k),
+        candidate.natural_uv_domain_with_nurb(k),
+    ) {
         (Ok(a), Ok(b)) => a.min == b.min && a.max == b.max,
         (Err(e), _) | (_, Err(e)) if e.is_unported_or_cancelled() => return Err(e),
         _ => false,
@@ -79,7 +92,10 @@ fn is_same_surface(k: &Kernel, base: &Surface, candidate: &Surface, domain: &Ext
         return Ok(false);
     }
     let mid = domain.mid();
-    match (base.evaluate_point(k, mid), candidate.evaluate_point(k, mid)) {
+    match (
+        base.evaluate_point(k, mid),
+        candidate.evaluate_point(k, mid),
+    ) {
         (Ok(a), Ok(b)) => Ok(a == b),
         (Err(e), _) | (_, Err(e)) if e.is_unported_or_cancelled() => Err(e),
         _ => Ok(false),
@@ -111,7 +127,12 @@ impl FilletSolver {
     ///
     /// [`crate::error::SolidError::Unported`] from the evaluations; other failures give
     /// the factor's extension, as the fork's does.
-    pub fn domain_extension(&self, k: &Kernel, surface: Option<&Surface>, domain: &Extent2d) -> Result<Vec2> {
+    pub fn domain_extension(
+        &self,
+        k: &Kernel,
+        surface: Option<&Surface>,
+        domain: &Extent2d,
+    ) -> Result<Vec2> {
         let mut size: Vec2 = self.surface_extension_factor * domain.size();
         let Some(surface) = surface else {
             return Ok(size);
@@ -133,7 +154,10 @@ impl FilletSolver {
                 }
             }
         }
-        let across = which.and_then(|index| self.trace_across.get(index)).copied().unwrap_or([true, true]);
+        let across = which
+            .and_then(|index| self.trace_across.get(index))
+            .copied()
+            .unwrap_or([true, true]);
         let [across_u, across_v] = across;
         let uv_size = domain.size();
         let [u_min, u_max, v_min, v_max] = ends;

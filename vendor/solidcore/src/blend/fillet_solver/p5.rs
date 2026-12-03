@@ -19,7 +19,9 @@
 
 use super::p1::{FilletSolver, FilletSolverOps};
 use crate::blend::fillet_classification::{FilletClassObject, LegacyClassificationObjects};
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletCornerId, FilletCornerType, FilletGeomId, FilletGeomType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletCornerId, FilletCornerType, FilletGeomId, FilletGeomType,
+};
 use crate::blend::fillet_geom::p3::SplitCorners;
 #[cfg(test)]
 use crate::curve::curve::p2::OwnerChange;
@@ -102,9 +104,15 @@ pub trait RailClassificationContext {
     ///
     /// # Errors
     /// [`SolidError::Unported`] for a context without an executive.
-    fn corner_of_vertex(&self, vertex: crate::topology::VertexId) -> Result<Option<FilletCornerId>> {
+    fn corner_of_vertex(
+        &self,
+        vertex: crate::topology::VertexId,
+    ) -> Result<Option<FilletCornerId>> {
         let _ = vertex;
-        Err(SolidError::unported("SmFilletExecutive::GetFilletCornerOfVertex (fork EndSectionsFitTheirFaces)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletExecutive::GetFilletCornerOfVertex (fork EndSectionsFitTheirFaces)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// `SmFace::CurveOnClassify(TRUE, SmCurveClassification(curve, interval, uv, tol),
     /// TRUE)` of a curve in no body (the fork's end section, tangency-labs/smlib
@@ -124,8 +132,20 @@ pub trait RailClassificationContext {
         uv_curve: Option<&crate::curve::curve::Curve>,
         zone_tol_3d: f64,
     ) -> Result<Vec<crate::intersect::curve_class::p1::CurveInterval<FilletClassObject>>> {
-        let _ = (k, target, pseudo, face, curve, interval, uv_curve, zone_tol_3d);
-        Err(SolidError::unported("SmFace::CurveOnClassify of a free curve (fork EndSectionsFitTheirFaces)", "blend.fillet_executive_p3"))
+        let _ = (
+            k,
+            target,
+            pseudo,
+            face,
+            curve,
+            interval,
+            uv_curve,
+            zone_tol_3d,
+        );
+        Err(SolidError::unported(
+            "SmFace::CurveOnClassify of a free curve (fork EndSectionsFitTheirFaces)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The executive's corner table (`m_vFilletCorners`), which the rollover
     /// recovery's `CalcRailIntEdgeuse` reads.
@@ -138,7 +158,10 @@ pub trait RailClassificationContext {
     ///
     /// # Errors
     /// Those of `f`.
-    fn with_split_corners(&mut self, f: &mut dyn FnMut(&mut dyn SplitCorners) -> Result<()>) -> Result<()>
+    fn with_split_corners(
+        &mut self,
+        f: &mut dyn FnMut(&mut dyn SplitCorners) -> Result<()>,
+    ) -> Result<()>
     where
         Self: Sized,
     {
@@ -157,7 +180,10 @@ impl<C: RailClassificationContext> SplitCorners for ContextCorners<'_, C> {
     fn lookup(&self) -> CornerLookup<'_> {
         self.0.corners()
     }
-    fn corner_mut(&mut self, _id: FilletCornerId) -> Result<&mut crate::blend::fillet_corner::p3::FilletCorner> {
+    fn corner_mut(
+        &mut self,
+        _id: FilletCornerId,
+    ) -> Result<&mut crate::blend::fillet_corner::p3::FilletCorner> {
         Err(SolidError::null_pointer(OP))
     }
     fn corner_type(&self, id: FilletCornerId) -> Result<FilletCornerType> {
@@ -174,7 +200,9 @@ impl<T: RolloverObjects> RailClassificationContext for LegacyRolloverContext<'_,
         FilletClassObject::Legacy(self.0.rail_curve(rail))
     }
     fn rail_mate_uv_curve(&self, _: &Brep, mate: EdgeuseId) -> Option<FilletClassObject> {
-        self.0.rail_mate_uv_curve(mate).map(FilletClassObject::Legacy)
+        self.0
+            .rail_mate_uv_curve(mate)
+            .map(FilletClassObject::Legacy)
     }
     fn classify(
         &mut self,
@@ -184,7 +212,17 @@ impl<T: RolloverObjects> RailClassificationContext for LegacyRolloverContext<'_,
         face: crate::topology::FaceId,
         class: &mut CurveClassification<FilletClassObject>,
     ) -> Result<()> {
-        curve_on_classify(k, target, face, &LegacyClassificationObjects(self.0), true, class, true, false, true)?;
+        curve_on_classify(
+            k,
+            target,
+            face,
+            &LegacyClassificationObjects(self.0),
+            true,
+            class,
+            true,
+            false,
+            true,
+        )?;
         Ok(())
     }
     fn corner_type(&self, corner: FilletCornerId) -> Result<FilletCornerType> {
@@ -217,7 +255,14 @@ impl FilletSolver {
         adjusted_corners: &mut Vec<FilletCornerId>,
         ownership: &mut impl RolloverOwnership,
     ) -> Result<()> {
-        self.test_roll_over_with_context(k, target, fillets, &mut LegacyRolloverContext(objects), adjusted_corners, ownership)
+        self.test_roll_over_with_context(
+            k,
+            target,
+            fillets,
+            &mut LegacyRolloverContext(objects),
+            adjusted_corners,
+            ownership,
+        )
     }
 
     /// Classify actual retained rails through a scoped, short-lived geometry provider.
@@ -233,7 +278,15 @@ impl FilletSolver {
         adjusted_corners: &mut Vec<FilletCornerId>,
         ownership: &mut impl RolloverOwnership,
     ) -> Result<()> {
-        Self::test_roll_over_with_ops(self, k, target, fillets, context, adjusted_corners, ownership)
+        Self::test_roll_over_with_ops(
+            self,
+            k,
+            target,
+            fillets,
+            context,
+            adjusted_corners,
+            ownership,
+        )
     }
 
     /// Classify rails and recover rollover with the actual concrete solver's virtuals.
@@ -253,12 +306,19 @@ impl FilletSolver {
         let geoms = solver.solver().fillet_geoms();
         for id in geoms {
             for ii in 0..2 {
-                let rail = fillets.geom(id)?.rail(ii).ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing rail"))?;
-                let curve = edge::curve(fillets.brep(), rail)?.ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing rail curve"))?;
+                let rail = fillets
+                    .geom(id)?
+                    .rail(ii)
+                    .ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing rail"))?;
+                let curve = edge::curve(fillets.brep(), rail)?.ok_or_else(|| {
+                    SolidError::invalid_input(OP, "TestRollOver: missing rail curve")
+                })?;
                 let interval = curve.natural_interval();
-                let primary = eu::primary_edgeuse(fillets.brep(), rail)?
-                    .ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing primary edgeuse"))?;
-                let mate = eu::mate(fillets.brep(), primary)?.ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing mate"))?;
+                let primary = eu::primary_edgeuse(fillets.brep(), rail)?.ok_or_else(|| {
+                    SolidError::invalid_input(OP, "TestRollOver: missing primary edgeuse")
+                })?;
+                let mate = eu::mate(fillets.brep(), primary)?
+                    .ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing mate"))?;
                 let mut cc = CurveClassification::new(k);
                 cc.reset(
                     k,
@@ -271,18 +331,39 @@ impl FilletSolver {
                     },
                 )?;
                 fillets.fillet_edge_mut(rail)?.set_curve_class(Some(cc));
-                let face =
-                    fillets.fillet_edge(rail)?.original_face().ok_or_else(|| SolidError::invalid_input(OP, "TestRollOver: missing original face"))?;
+                let face = fillets.fillet_edge(rail)?.original_face().ok_or_else(|| {
+                    SolidError::invalid_input(OP, "TestRollOver: missing original face")
+                })?;
                 // Install the classification before calling the fallible operation:
                 // upstream leaves that object attached even when classification fails.
-                fillets.with_rail_classification(rail, |pseudo, cc| context.classify(k, target, pseudo, face, cc))?;
+                fillets.with_rail_classification(rail, |pseudo, cc| {
+                    context.classify(k, target, pseudo, face, cc)
+                })?;
                 if k.fixes.fillet_rail_rim_on_face {
                     join_intervals_on_face(fillets, rail)?;
                 }
-                finish_classification(solver, k, target, fillets, id, ii, rail, &mut MissingClassification)?;
+                finish_classification(
+                    solver,
+                    k,
+                    target,
+                    fillets,
+                    id,
+                    ii,
+                    rail,
+                    &mut MissingClassification,
+                )?;
             }
             context.with_split_corners(&mut |corners| {
-                Self::process_roll_over_with_ops(solver, k, target, fillets, id, corners, adjusted_corners, ownership)
+                Self::process_roll_over_with_ops(
+                    solver,
+                    k,
+                    target,
+                    fillets,
+                    id,
+                    corners,
+                    adjusted_corners,
+                    ownership,
+                )
             })?;
         }
         Ok(())
@@ -307,7 +388,16 @@ impl FilletSolver {
         adjusted_corners: &mut Vec<FilletCornerId>,
         ownership: &mut impl RolloverOwnership,
     ) -> Result<()> {
-        Self::process_roll_over_with_ops(self, k, target, fillets, id, corners, adjusted_corners, ownership)
+        Self::process_roll_over_with_ops(
+            self,
+            k,
+            target,
+            fillets,
+            id,
+            corners,
+            adjusted_corners,
+            ownership,
+        )
     }
 
     /// Process rollover through the actual concrete solver's virtual operations.
@@ -325,7 +415,15 @@ impl FilletSolver {
         adjusted_corners: &mut Vec<FilletCornerId>,
         ownership: &mut impl RolloverOwnership,
     ) -> Result<()> {
-        recovery::Recovery { solver, k, target, fillets, corners, ownership }.process(id, adjusted_corners, &mut recovery::Missing)
+        recovery::Recovery {
+            solver,
+            k,
+            target,
+            fillets,
+            corners,
+            ownership,
+        }
+        .process(id, adjusted_corners, &mut recovery::Missing)
     }
 }
 
@@ -335,11 +433,17 @@ impl FilletSolver {
 /// a hole does) are joined into one, so the rollover sees only the intervals that leave
 /// the face (tangency-labs/smlib `f6ed05a`).
 fn join_intervals_on_face(fillets: &mut FilletBrep, rail: EdgeId) -> Result<()> {
-    let cc = fillets.fillet_edge_mut(rail)?.curve_class.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let cc = fillets
+        .fillet_edge_mut(rail)?
+        .curve_class
+        .as_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     for index in (1..cc.size()).rev() {
         let this = cc.at(index)?.mid;
         let prev = cc.at(index - 1)?.mid;
-        if prev.point_class() == PointClassType::Unknown || this.point_class() == PointClassType::Unknown {
+        if prev.point_class() == PointClassType::Unknown
+            || this.point_class() == PointClassType::Unknown
+        {
             continue;
         }
         if prev.point_class() != PointClassType::Face {
@@ -360,11 +464,20 @@ trait ClassificationOps {
         at_end: bool,
         allow_removal_of_ends: bool,
     ) -> Result<()> {
-        fillets.fillet_edge_mut(rail)?.curve_class.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?.connect_intervals(
-            interval,
-            if at_end { IntervalPosition::End } else { IntervalPosition::Start },
-            allow_removal_of_ends,
-        )
+        fillets
+            .fillet_edge_mut(rail)?
+            .curve_class
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .connect_intervals(
+                interval,
+                if at_end {
+                    IntervalPosition::End
+                } else {
+                    IntervalPosition::Start
+                },
+                allow_removal_of_ends,
+            )
     }
     fn refine(
         &mut self,
@@ -377,8 +490,21 @@ trait ClassificationOps {
         rail: EdgeId,
         small: &[usize],
     ) -> Result<()> {
-        let mut classification = fillets.fillet_edge_mut(rail)?.curve_class.take().ok_or_else(|| SolidError::null_pointer(OP))?;
-        let result = super::p3::refine_rail_curve_classification_scoped_with_ops(solver, k, target, fillets, which, small, rail, &mut classification);
+        let mut classification = fillets
+            .fillet_edge_mut(rail)?
+            .curve_class
+            .take()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let result = super::p3::refine_rail_curve_classification_scoped_with_ops(
+            solver,
+            k,
+            target,
+            fillets,
+            which,
+            small,
+            rail,
+            &mut classification,
+        );
         // The classification is detached only to share immutable rail data with
         // the callee; restore its partial writes on every return path.
         fillets.fillet_edge_mut(rail)?.curve_class = Some(classification);
@@ -405,13 +531,28 @@ fn finish_classification(
     Ok(())
 }
 
-fn squeeze_rail(k: &Kernel, fillets: &mut FilletBrep, rail: EdgeId, tolerance: f64, ops: &mut impl ClassificationOps) -> Result<Vec<usize>> {
-    let count = fillets.fillet_edge(rail)?.curve_class().ok_or_else(|| SolidError::null_pointer(OP))?.size();
+fn squeeze_rail(
+    k: &Kernel,
+    fillets: &mut FilletBrep,
+    rail: EdgeId,
+    tolerance: f64,
+    ops: &mut impl ClassificationOps,
+) -> Result<Vec<usize>> {
+    let count = fillets
+        .fillet_edge(rail)?
+        .curve_class()
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .size();
     let mut small = Vec::new();
     if count > 1 {
         for index in (0..count).rev() {
-            let interval = fillets.fillet_edge(rail)?.curve_class().ok_or_else(|| SolidError::null_pointer(OP))?.sub_interval(index)?;
-            let curve = edge::curve(fillets.brep(), rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let interval = fillets
+                .fillet_edge(rail)?
+                .curve_class()
+                .ok_or_else(|| SolidError::null_pointer(OP))?
+                .sub_interval(index)?;
+            let curve =
+                edge::curve(fillets.brep(), rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
             let start = curve.evaluate_point(k, interval.min())?;
             let end = curve.evaluate_point(k, interval.max())?;
             if start.distance(end) > 50.0 * tolerance {
@@ -447,7 +588,10 @@ mod tests {
         fn lookup(&self) -> CornerLookup<'_> {
             CornerLookup::default()
         }
-        fn corner_mut(&mut self, _: FilletCornerId) -> Result<&mut crate::blend::fillet_corner::p3::FilletCorner> {
+        fn corner_mut(
+            &mut self,
+            _: FilletCornerId,
+        ) -> Result<&mut crate::blend::fillet_corner::p3::FilletCorner> {
             Err(SolidError::null_pointer(OP))
         }
         fn corner_type(&self, id: FilletCornerId) -> Result<FilletCornerType> {
@@ -463,8 +607,15 @@ mod tests {
         fn edge_owner(&self, _: EdgeId) -> Result<(ObjectRef, Option<ObjectRef>)> {
             Err(SolidError::invalid_input(OP, "unexpected owner lookup"))
         }
-        fn owner_changed(&mut self, _: &mut crate::curve::curve::Curve, _: OwnerChange) -> Result<()> {
-            Err(SolidError::invalid_input(OP, "unexpected owner notification"))
+        fn owner_changed(
+            &mut self,
+            _: &mut crate::curve::curve::Curve,
+            _: OwnerChange,
+        ) -> Result<()> {
+            Err(SolidError::invalid_input(
+                OP,
+                "unexpected owner notification",
+            ))
         }
     }
 
@@ -474,11 +625,20 @@ mod tests {
             let a = fb.brep_mut().add_vertex(Vec3::ZERO).unwrap();
             let b = fb.brep_mut().add_vertex(Vec3::X).unwrap();
             let edge = fb.brep_mut().add_edge(a, b).unwrap();
-            let vu =
-                fb.brep_mut().add_vertexuse_record(crate::topology::Vertexuse { vertex: Some(a), ..crate::topology::Vertexuse::default() }).unwrap();
+            let vu = fb
+                .brep_mut()
+                .add_vertexuse_record(crate::topology::Vertexuse {
+                    vertex: Some(a),
+                    ..crate::topology::Vertexuse::default()
+                })
+                .unwrap();
             let eu = fb
                 .brep_mut()
-                .add_edgeuse_record(crate::topology::Edgeuse { edge: Some(edge), vertexuse: Some(vu), ..crate::topology::Edgeuse::default() })
+                .add_edgeuse_record(crate::topology::Edgeuse {
+                    edge: Some(edge),
+                    vertexuse: Some(vu),
+                    ..crate::topology::Edgeuse::default()
+                })
                 .unwrap();
             fb.brep_mut().edge_mut(edge).unwrap().edgeuses.push(eu);
 
@@ -486,7 +646,10 @@ mod tests {
             let mut record = FilletEdge::with_corner(None);
             let mut cc = CurveClassification::new(k);
             cc.set_size(k, 1).unwrap();
-            cc.at_mut(0).unwrap().mid.set_class_object(PointClassType::Edge, Some(EntityRef::Edge(edge)));
+            cc.at_mut(0)
+                .unwrap()
+                .mid
+                .set_class_object(PointClassType::Edge, Some(EntityRef::Edge(edge)));
             record.set_indexed_curve_class(Some(&cc)).unwrap();
             fb.insert_fillet_edge(edge, record);
             geom.set_rail(i, Some(edge));
@@ -514,7 +677,15 @@ mod tests {
             )
             .unwrap();
         let rail = fb.geom(id).unwrap().rail(1).unwrap();
-        fb.fillet_edge_mut(rail).unwrap().curve_class.as_mut().unwrap().at_mut(0).unwrap().mid.set_class_object(PointClassType::Unknown, None);
+        fb.fillet_edge_mut(rail)
+            .unwrap()
+            .curve_class
+            .as_mut()
+            .unwrap()
+            .at_mut(0)
+            .unwrap()
+            .mid
+            .set_class_object(PointClassType::Unknown, None);
         let refusal = SolidError::invalid_input(OP, "unresolved corner");
         let result = solver.process_roll_over(
             &k,
@@ -539,6 +710,12 @@ mod tests {
             &mut adjusted,
             &mut NoOwnership,
         );
-        assert_eq!(result, Err(SolidError::invalid_input("blend::fillet_solver::p3", "solver without edge use",)));
+        assert_eq!(
+            result,
+            Err(SolidError::invalid_input(
+                "blend::fillet_solver::p3",
+                "solver without edge use",
+            ))
+        );
     }
 }

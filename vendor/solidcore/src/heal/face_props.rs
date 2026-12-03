@@ -81,7 +81,9 @@ use crate::error::{ignored, EntityRef, Result, SolidError};
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::tol::{calc_face_zone_tol_3d, xsect_tol_3d_from_zones, zone_tol3d};
 use crate::geom::vector3d::{Point3, Vec3};
-use crate::intersect::curve_class::p1::{get_connected_touches, get_winding_count, CrvDirOnFaceType, CurveClassification, TouchData};
+use crate::intersect::curve_class::p1::{
+    get_connected_touches, get_winding_count, CrvDirOnFaceType, CurveClassification, TouchData,
+};
 use crate::intersect::curve_class::p2::ResetOptions;
 use crate::intersect::point_class::ClassObject;
 use crate::kernel::Kernel;
@@ -95,7 +97,9 @@ use crate::topology::face::p2 as face_p2;
 use crate::topology::face::p4 as face_p4;
 use crate::topology::loopuse;
 use crate::topology::vertex as vertex_mod;
-use crate::topology::{Brep, EdgeId, EdgeuseId, FaceId, LoopId, LoopuseStart, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, EdgeId, EdgeuseId, FaceId, LoopId, LoopuseStart, VertexId, VertexuseId,
+};
 
 const OP_STAGE2: &str = "heal::face_props::FaceProps::set_props_stage2";
 const OP_STAGE3: &str = "heal::face_props::FaceProps::set_props_stage3";
@@ -138,14 +142,22 @@ fn null(operation: &'static str, reason: &'static str) -> SolidError {
 /// The element `i` of `v`, or [`SolidError::InvalidInput`] (upstream reads past the
 /// end of an `SmTArray`).
 fn at<T: Copy>(v: &[T], i: usize, operation: &'static str) -> Result<T> {
-    v.get(i).copied().ok_or_else(|| null(operation, "index out of range"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| null(operation, "index out of range"))
 }
 
 /// `sClassifyLoopIOs[i]` of `SetProps_Stage3`, unchecked upstream: past the records it
 /// reads the zeroed slots of their allocation
 /// ([`crate::query::face::p4::classify_loop_io`]).
-fn classify_io_at(ios: &[ClassifyLoopIo], slack: &[ClassifyLoopIo], i: usize) -> Result<ClassifyLoopIo> {
-    crate::query::face::p4::classify_loop_io(ios, slack, i).copied().ok_or_else(|| null(OP_STAGE3, "index out of range"))
+fn classify_io_at(
+    ios: &[ClassifyLoopIo],
+    slack: &[ClassifyLoopIo],
+    i: usize,
+) -> Result<ClassifyLoopIo> {
+    crate::query::face::p4::classify_loop_io(ios, slack, i)
+        .copied()
+        .ok_or_else(|| null(OP_STAGE3, "index out of range"))
 }
 
 // ---- enumerations ---------------------------------------------------------------------
@@ -205,7 +217,10 @@ impl TryFrom<i32> for Tri {
             crate::error::SM_FALSE => Ok(Self::False),
             crate::error::SM_TRUE => Ok(Self::True),
             crate::error::SM_UNSURE => Ok(Self::Unsure),
-            _ => Err(SolidError::invalid_input("Tri::try_from", "invalid three-valued boolean")),
+            _ => Err(SolidError::invalid_input(
+                "Tri::try_from",
+                "invalid three-valued boolean",
+            )),
         }
     }
 }
@@ -753,7 +768,13 @@ impl LoopProps {
     /// loop without loop use, a vertex loop without vertex, or an odd touch list;
     /// [`SolidError::Unported`] for `SmLoop::GetEdges`, `GetEdgeuses`, `IsClosed3d` and
     /// `IsClosedPtrs` (`topology.loopuse`).
-    pub fn set_props<O: LoopObject>(&mut self, k: &Kernel, b: &Brep, loop_: LoopId, face_props: &FaceProps<O>) -> Result<()> {
+    pub fn set_props<O: LoopObject>(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        loop_: LoopId,
+        face_props: &FaceProps<O>,
+    ) -> Result<()> {
         // init all values
         self.reset();
 
@@ -808,7 +829,8 @@ impl LoopProps {
 
         // Is the loop an area or a no-area loop? (zero-area loops cross a seam an odd
         // number of times)
-        self.area_loop = Tri::from(self.seam_crossing_cnt_u % 2 == 0 && self.seam_crossing_cnt_v % 2 == 0);
+        self.area_loop =
+            Tri::from(self.seam_crossing_cnt_u % 2 == 0 && self.seam_crossing_cnt_v % 2 == 0);
         Ok(())
     }
 
@@ -820,7 +842,8 @@ impl LoopProps {
         b |= self.degen_loop == Tri::True;
         b |= self.area_loop == Tri::False;
         b |= self.seam_crossing_cnt_u > 0 || self.seam_crossing_cnt_v > 0;
-        b |= self.containment == ContainmentType::NestedLoopEven || self.containment == ContainmentType::NestedLoopOdd;
+        b |= self.containment == ContainmentType::NestedLoopEven
+            || self.containment == ContainmentType::NestedLoopOdd;
         b |= self.good_orient == Tri::False;
         b
     }
@@ -881,7 +904,11 @@ impl LooptreeItem {
     /// `SmLooptreeItem(pLoop, pLoopProps, pClassifyLoopIO)`: an area loop or the first
     /// of a no-area pair (`None` loop: a pole vertex); no child and no sibling.
     #[must_use]
-    pub const fn with_loop(loop_: Option<LoopId>, loop_props: Option<usize>, classify_loop_io: Option<usize>) -> Self {
+    pub const fn with_loop(
+        loop_: Option<LoopId>,
+        loop_props: Option<usize>,
+        classify_loop_io: Option<usize>,
+    ) -> Self {
         let mut i = Self::new();
         i.pole_vertex = loop_.is_none();
         i.loop_ = loop_;
@@ -921,7 +948,12 @@ impl LooptreeItem {
     }
 
     /// `AddPartner`: adds the partner data (`None` loop: a pole vertex).
-    pub fn add_partner(&mut self, partner_loop: Option<LoopId>, partner_props: Option<usize>, partner_io: Option<usize>) {
+    pub fn add_partner(
+        &mut self,
+        partner_loop: Option<LoopId>,
+        partner_props: Option<usize>,
+        partner_io: Option<usize>,
+    ) {
         self.partner_pole_vertex = partner_loop.is_none();
         self.partner_loop = partner_loop;
         self.partner_loop_props = partner_props;
@@ -931,7 +963,10 @@ impl LooptreeItem {
     /// The match test of `FindItem`: a pole vertex for a `None` loop, or the loop (or
     /// its partner).
     fn matches(&self, loop_: Option<LoopId>) -> bool {
-        (self.pole_vertex && loop_.is_none()) || self.loop_ == loop_ || (self.partner_pole_vertex && loop_.is_none()) || self.partner_loop == loop_
+        (self.pole_vertex && loop_.is_none())
+            || self.loop_ == loop_
+            || (self.partner_pole_vertex && loop_.is_none())
+            || self.partner_loop == loop_
     }
 }
 
@@ -958,7 +993,10 @@ impl Looptree {
     /// An empty tree.
     #[must_use]
     pub const fn new() -> Self {
-        Self { items: Vec::new(), root: None }
+        Self {
+            items: Vec::new(),
+            root: None,
+        }
     }
 
     /// Adds `item` to the arena (the first one becomes the root) and returns its id.
@@ -983,7 +1021,9 @@ impl Looptree {
     ///
     /// [`SolidError::InvalidInput`] for an id outside the tree.
     pub fn item(&self, id: ItemId) -> Result<&LooptreeItem> {
-        self.items.get(id.0).ok_or_else(|| null(OP_TREE, "item out of range"))
+        self.items
+            .get(id.0)
+            .ok_or_else(|| null(OP_TREE, "item out of range"))
     }
 
     /// The item `id`, mutable.
@@ -992,7 +1032,9 @@ impl Looptree {
     ///
     /// [`SolidError::InvalidInput`] for an id outside the tree.
     pub fn item_mut(&mut self, id: ItemId) -> Result<&mut LooptreeItem> {
-        self.items.get_mut(id.0).ok_or_else(|| null(OP_TREE, "item out of range"))
+        self.items
+            .get_mut(id.0)
+            .ok_or_else(|| null(OP_TREE, "item out of range"))
     }
 
     /// The number of items.
@@ -1045,7 +1087,12 @@ impl Looptree {
         self.find_item_at(start, loop_, 0)
     }
 
-    fn find_item_at(&self, start: ItemId, loop_: Option<LoopId>, depth: usize) -> Result<Option<FoundItem>> {
+    fn find_item_at(
+        &self,
+        start: ItemId,
+        loop_: Option<LoopId>,
+        depth: usize,
+    ) -> Result<Option<FoundItem>> {
         if depth > MAX_LOOPTREE_DEPTH {
             return Err(null(OP_TREE, "loop tree nested too deeply"));
         }
@@ -1061,7 +1108,10 @@ impl Looptree {
             chain.push(id);
             if item.matches(loop_) {
                 // found the item: parent unset (NULL) at this level
-                return Ok(Some(FoundItem { item: id, parent: None }));
+                return Ok(Some(FoundItem {
+                    item: id,
+                    parent: None,
+                }));
             }
             at = item.sibling;
         }
@@ -1071,7 +1121,10 @@ impl Looptree {
             if let Some(child) = self.item(id)?.child {
                 if let Some(found) = self.find_item_at(child, loop_, depth + 1)? {
                     // found the item in the child subtree
-                    return Ok(Some(FoundItem { item: found.item, parent: found.parent.or(Some(id)) }));
+                    return Ok(Some(FoundItem {
+                        item: found.item,
+                        parent: found.parent.or(Some(id)),
+                    }));
                 }
             }
         }
@@ -1127,8 +1180,15 @@ pub struct SeamProblem {
 ///
 /// `C` is the caller's view of the face's B-rep ([`FaceBrep`]): `&Brep`, the B-rep
 /// itself (`&mut Brep`) or classification objects over it.
-pub type SeamProblemFn<'f, C, O> =
-    dyn FnMut(&Kernel, &mut C, FaceId, &mut CurveClassification<O>, &mut CurveClassification<O>, &mut FaceProps<O>) -> Result<SeamProblem> + 'f;
+pub type SeamProblemFn<'f, C, O> = dyn FnMut(
+        &Kernel,
+        &mut C,
+        FaceId,
+        &mut CurveClassification<O>,
+        &mut CurveClassification<O>,
+        &mut FaceProps<O>,
+    ) -> Result<SeamProblem>
+    + 'f;
 
 /// The B-rep [`FaceProps::set_props_with_seam`] runs on: a private copy of it
 /// (`Copy`, the temporary deviation of `query::face::p2`) or the B-rep itself.
@@ -1176,7 +1236,11 @@ fn face_has_seam_problem<O: LoopObject>(
     )?;
     *class_u = check.class_u;
     *class_v = check.class_v;
-    Ok(SeamProblem { crossed: check.problem.crossed, missing: check.problem.missing, near_miss: check.problem.near_miss })
+    Ok(SeamProblem {
+        crossed: check.problem.crossed,
+        missing: check.problem.missing,
+        near_miss: check.problem.near_miss,
+    })
 }
 
 /// [`face_has_seam_problem`] on the face's B-rep in place
@@ -1203,11 +1267,18 @@ fn face_has_seam_problem_mut<O: LoopObject>(
     )?;
     *class_u = check.class_u;
     *class_v = check.class_v;
-    Ok(SeamProblem { crossed: check.problem.crossed, missing: check.problem.missing, near_miss: check.problem.near_miss })
+    Ok(SeamProblem {
+        crossed: check.problem.crossed,
+        missing: check.problem.missing,
+        near_miss: check.problem.near_miss,
+    })
 }
 
 /// `SmCurveClassification::ReSet()` of an existing seam classification.
-fn curve_classification_reset<O: LoopObject>(k: &Kernel, c: &mut CurveClassification<O>) -> Result<()> {
+fn curve_classification_reset<O: LoopObject>(
+    k: &Kernel,
+    c: &mut CurveClassification<O>,
+) -> Result<()> {
     c.reset(k, &ResetOptions::default())
 }
 
@@ -1644,9 +1715,25 @@ impl<O: LoopObject> FaceProps<O> {
     ///
     /// The status of the last stage call; [`SolidError::Unported`] from any of them at
     /// once.
-    pub fn set_props(&mut self, k: &Kernel, b: &Brep, stage: PropStage, face: FaceId, face_index: u64, exe_heal_op: HealerOpType) -> Result<()> {
+    pub fn set_props(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        stage: PropStage,
+        face: FaceId,
+        face_index: u64,
+        exe_heal_op: HealerOpType,
+    ) -> Result<()> {
         let mut cache = CurveOnClassifyCache::default();
-        self.set_props_with_seam(k, &mut PropsBrep::Copy(b), stage, face, face_index, exe_heal_op, &mut cache)
+        self.set_props_with_seam(
+            k,
+            &mut PropsBrep::Copy(b),
+            stage,
+            face,
+            face_index,
+            exe_heal_op,
+            &mut cache,
+        )
     }
 
     /// The healer's `SetProps` call on its B-rep: what the lazy face queries leave on the
@@ -1665,7 +1752,15 @@ impl<O: LoopObject> FaceProps<O> {
         exe_heal_op: HealerOpType,
     ) -> Result<()> {
         let mut cache = CurveOnClassifyCache::default();
-        let result = self.set_props_with_seam(k, &mut PropsBrep::InPlace(&mut *b), stage, face, face_index, exe_heal_op, &mut cache);
+        let result = self.set_props_with_seam(
+            k,
+            &mut PropsBrep::InPlace(&mut *b),
+            stage,
+            face,
+            face_index,
+            exe_heal_op,
+            &mut cache,
+        );
         cache.apply_uv_trim_updates(b)?;
         result
     }
@@ -1685,26 +1780,44 @@ impl<O: LoopObject> FaceProps<O> {
         let some_face = Some(face);
 
         // SetProps_Gaps
-        if stage == PropStage::Gaps || (stage > PropStage::Gaps && !self.has_props(PropStage::Gaps, some_face)) {
+        if stage == PropStage::Gaps
+            || (stage > PropStage::Gaps && !self.has_props(PropStage::Gaps, some_face))
+        {
             rtn = self.set_props_gaps(k, b.brep(), face, face_index, exe_heal_op);
             keep_unported(&rtn)?;
         }
 
         // SetProps_Stage2
-        if stage == PropStage::Stage2 || (stage > PropStage::Stage2 && !self.has_props(PropStage::Stage2, some_face)) {
+        if stage == PropStage::Stage2
+            || (stage > PropStage::Stage2 && !self.has_props(PropStage::Stage2, some_face))
+        {
             rtn = match b {
-                PropsBrep::Copy(b) => self.set_props_stage2_with(k, b, face, face_index, exe_heal_op, &mut |k, b, f, cu, cv, p| {
-                    face_has_seam_problem(k, b, f, cu, cv, p, &mut *cache)
-                }),
-                PropsBrep::InPlace(b) => self.set_props_stage2_with(k, b, face, face_index, exe_heal_op, &mut |k, b, f, cu, cv, p| {
-                    face_has_seam_problem_mut(k, b, f, cu, cv, p)
-                }),
+                PropsBrep::Copy(b) => self.set_props_stage2_with(
+                    k,
+                    b,
+                    face,
+                    face_index,
+                    exe_heal_op,
+                    &mut |k, b, f, cu, cv, p| {
+                        face_has_seam_problem(k, b, f, cu, cv, p, &mut *cache)
+                    },
+                ),
+                PropsBrep::InPlace(b) => self.set_props_stage2_with(
+                    k,
+                    b,
+                    face,
+                    face_index,
+                    exe_heal_op,
+                    &mut |k, b, f, cu, cv, p| face_has_seam_problem_mut(k, b, f, cu, cv, p),
+                ),
             };
             keep_unported(&rtn)?;
         }
 
         // SetProps_Stage3
-        if stage == PropStage::Stage3 || (stage > PropStage::Stage3 && !self.has_props(PropStage::Stage3, some_face)) {
+        if stage == PropStage::Stage3
+            || (stage > PropStage::Stage3 && !self.has_props(PropStage::Stage3, some_face))
+        {
             rtn = self.set_props_stage3_cached(k, b.brep(), face, face_index, exe_heal_op, cache);
             keep_unported(&rtn)?;
         }
@@ -1719,7 +1832,14 @@ impl<O: LoopObject> FaceProps<O> {
     /// # Errors
     ///
     /// [`SolidError::NotFound`] for a dangling face id.
-    pub fn set_props_gaps(&mut self, k: &Kernel, b: &Brep, face: FaceId, face_index: u64, _exe_heal_op: HealerOpType) -> Result<()> {
+    pub fn set_props_gaps(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        face: FaceId,
+        face_index: u64,
+        _exe_heal_op: HealerOpType,
+    ) -> Result<()> {
         // no work - already done or being done
         if self.prop_stage >= PropStage::GapsA {
             return Ok(());
@@ -1764,11 +1884,23 @@ impl<O: LoopObject> FaceProps<O> {
     /// surface or face use, and for a handle type that cannot name the face's B-rep
     /// objects (`SmFace::HasSeamProblem`, see the module docs); the errors of the
     /// surface queries and the seam check.
-    pub fn set_props_stage2(&mut self, k: &Kernel, b: &Brep, face: FaceId, face_index: u64, exe_heal_op: HealerOpType) -> Result<()> {
+    pub fn set_props_stage2(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        face: FaceId,
+        face_index: u64,
+        exe_heal_op: HealerOpType,
+    ) -> Result<()> {
         let mut cache = CurveOnClassifyCache::default();
-        self.set_props_stage2_with(k, &mut &*b, face, face_index, exe_heal_op, &mut |k, b, f, cu, cv, p| {
-            face_has_seam_problem(k, b, f, cu, cv, p, &mut cache)
-        })
+        self.set_props_stage2_with(
+            k,
+            &mut &*b,
+            face,
+            face_index,
+            exe_heal_op,
+            &mut |k, b, f, cu, cv, p| face_has_seam_problem(k, b, f, cu, cv, p, &mut cache),
+        )
     }
 
     /// [`FaceProps::set_props_stage2`] on the face's B-rep in place: what its seam check
@@ -1778,10 +1910,22 @@ impl<O: LoopObject> FaceProps<O> {
     /// # Errors
     ///
     /// As [`FaceProps::set_props_stage2`].
-    pub fn set_props_stage2_mut(&mut self, k: &Kernel, b: &mut Brep, face: FaceId, face_index: u64, exe_heal_op: HealerOpType) -> Result<()> {
-        self.set_props_stage2_with(k, &mut &mut *b, face, face_index, exe_heal_op, &mut |k, b, f, cu, cv, p| {
-            face_has_seam_problem_mut(k, b, f, cu, cv, p)
-        })
+    pub fn set_props_stage2_mut(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        face: FaceId,
+        face_index: u64,
+        exe_heal_op: HealerOpType,
+    ) -> Result<()> {
+        self.set_props_stage2_with(
+            k,
+            &mut &mut *b,
+            face,
+            face_index,
+            exe_heal_op,
+            &mut |k, b, f, cu, cv, p| face_has_seam_problem_mut(k, b, f, cu, cv, p),
+        )
     }
 
     /// [`FaceProps::set_props_stage2`] with `seam` as its `SmFace::HasSeamProblem` call
@@ -1864,7 +2008,9 @@ impl<O: LoopObject> FaceProps<O> {
 
         // Major Face->Surface properties that force the face to be checked for
         // problems and healing
-        self.sheet = if eu1::faceuse_shell(b.brep(), up_faceuse)? == eu1::faceuse_shell(b.brep(), down_faceuse)? {
+        self.sheet = if eu1::faceuse_shell(b.brep(), up_faceuse)?
+            == eu1::faceuse_shell(b.brep(), down_faceuse)?
+        {
             MixedLinkType::HasProp
         } else {
             MixedLinkType::NoProp
@@ -1872,12 +2018,24 @@ impl<O: LoopObject> FaceProps<O> {
 
         // Closed pFace->Surface classification: m_bClosedU, m_bClosedV, m_eClosedValU,
         // m_eClosedValV
-        let (closed_u, val_u) = surface.is_closed(k, &self.natural_uv_domain, SurfParamType::U, Some(xsect_tol_3d), true)?;
+        let (closed_u, val_u) = surface.is_closed(
+            k,
+            &self.natural_uv_domain,
+            SurfParamType::U,
+            Some(xsect_tol_3d),
+            true,
+        )?;
         self.closed_u = Tri::from(closed_u);
         if let Some(c) = val_u {
             self.closed_val_u = c;
         }
-        let (closed_v, val_v) = surface.is_closed(k, &self.natural_uv_domain, SurfParamType::V, Some(xsect_tol_3d), true)?;
+        let (closed_v, val_v) = surface.is_closed(
+            k,
+            &self.natural_uv_domain,
+            SurfParamType::V,
+            Some(xsect_tol_3d),
+            true,
+        )?;
         self.closed_v = Tri::from(closed_v);
         if let Some(c) = val_v {
             self.closed_val_v = c;
@@ -1889,7 +2047,12 @@ impl<O: LoopObject> FaceProps<O> {
         // ignored inside, as upstream does)
         // (the approximation tolerance is half the face's zone tolerance,
         // `SmTol::GetApproxTol3d(this)` of the face's surface: passed with the face)
-        let sing = surface.get_singularities_of_face(k, face_p2::tolerance(b.brep(), m_face)?, true, true)?;
+        let sing = surface.get_singularities_of_face(
+            k,
+            face_p2::tolerance(b.brep(), m_face)?,
+            true,
+            true,
+        )?;
         self.poles = u64::from(sing.singular);
         self.pole_points = sing.pole_points.map(|p| p.to_vec()).unwrap_or_default();
         self.pole_normals = sing.pole_normals.map(|p| p.to_vec()).unwrap_or_default();
@@ -1933,7 +2096,11 @@ impl<O: LoopObject> FaceProps<O> {
 
             // set the missing pole value
             self.no_vertex_poles = !found_vertices & self.poles;
-            self.poles_link = if self.no_vertex_poles == SS_NONE { MixedLinkType::Okay } else { MixedLinkType::Prob };
+            self.poles_link = if self.no_vertex_poles == SS_NONE {
+                MixedLinkType::Okay
+            } else {
+                MixedLinkType::Prob
+            };
         }
 
         // Find a boundary edge passing through a pole, using defining 3D geometry.
@@ -1966,7 +2133,8 @@ impl<O: LoopObject> FaceProps<O> {
             // set the boolean error flags
             self.bad_missing_seam = Tri::from(self.bad_missing_seam_dir != SurfParamType::Neither);
             self.bad_crossed_seam = Tri::from(self.bad_crossed_seam_dir != SurfParamType::Neither);
-            self.bad_near_miss_seam = Tri::from(self.bad_near_miss_seam_dir != SurfParamType::Neither);
+            self.bad_near_miss_seam =
+                Tri::from(self.bad_near_miss_seam_dir != SurfParamType::Neither);
         } else {
             self.crv_class_u = Some(class_u);
             self.crv_class_v = Some(class_v);
@@ -1991,33 +2159,66 @@ impl<O: LoopObject> FaceProps<O> {
             }
 
             // no work unless pole is not marked with a vertex
-            if sides.get(pole_index).is_some_and(|&side| (self.no_vertex_poles & side) == 0) {
+            if sides
+                .get(pole_index)
+                .is_some_and(|&side| (self.no_vertex_poles & side) == 0)
+            {
                 continue;
             }
 
             // for every edge on this face
             for &edge in &edges {
                 // loop locals
-                let tol = xsect_tol_3d_from_zones(k, zone_tol3d(k, edge_mod::tolerance(b, edge)?), face_tol);
+                let tol = xsect_tol_3d_from_zones(
+                    k,
+                    zone_tol3d(k, edge_mod::tolerance(b, edge)?),
+                    face_tol,
+                );
                 let interval = edge_mod::interval(b, edge)?;
 
                 let (start_vertex, end_vertex) = edge_mod::start_end_vertices(b, edge)?;
-                let start_vertex = start_vertex.ok_or_else(|| null(OP_STAGE2, "edge without start vertex"))?;
-                let end_vertex = end_vertex.ok_or_else(|| null(OP_STAGE2, "edge without end vertex"))?;
-                let start_tol = xsect_tol_3d_from_zones(k, zone_tol3d(k, vertex_mod::tolerance(b, start_vertex)?), face_tol);
-                let end_tol = xsect_tol_3d_from_zones(k, zone_tol3d(k, vertex_mod::tolerance(b, end_vertex)?), face_tol);
+                let start_vertex =
+                    start_vertex.ok_or_else(|| null(OP_STAGE2, "edge without start vertex"))?;
+                let end_vertex =
+                    end_vertex.ok_or_else(|| null(OP_STAGE2, "edge without end vertex"))?;
+                let start_tol = xsect_tol_3d_from_zones(
+                    k,
+                    zone_tol3d(k, vertex_mod::tolerance(b, start_vertex)?),
+                    face_tol,
+                );
+                let end_tol = xsect_tol_3d_from_zones(
+                    k,
+                    zone_tol3d(k, vertex_mod::tolerance(b, end_vertex)?),
+                    face_tol,
+                );
 
-                if vertex_mod::point(b, start_vertex)?.distance(pole) <= start_tol || vertex_mod::point(b, end_vertex)?.distance(pole) <= end_tol {
+                if vertex_mod::point(b, start_vertex)?.distance(pole) <= start_tol
+                    || vertex_mod::point(b, end_vertex)?.distance(pole) <= end_tol
+                {
                     continue;
                 }
 
                 // Drop the pole to the edge curve. INTERSECT will be faster than MINIMIZE
                 // by culling out points that are too far away. (`SE`: a failing status
                 // is ignored, read as no drop point.)
-                let curve = edge_mod::curve(b, edge)?.ok_or_else(|| null(OP_STAGE2, "edge without curve"))?;
-                let drop = ignored(curve.drop_point(k, &interval, pole, None, tol, None, SolverOperation::Intersect))?.unwrap_or_default();
+                let curve = edge_mod::curve(b, edge)?
+                    .ok_or_else(|| null(OP_STAGE2, "edge without curve"))?;
+                let drop = ignored(curve.drop_point(
+                    k,
+                    &interval,
+                    pole,
+                    None,
+                    tol,
+                    None,
+                    SolverOperation::Intersect,
+                ))?
+                .unwrap_or_default();
 
-                if drop.success && drop.distance <= tol && drop.parameter > interval.min() && drop.parameter < interval.max() {
+                if drop.success
+                    && drop.distance <= tol
+                    && drop.parameter > interval.min()
+                    && drop.parameter < interval.max()
+                {
                     self.bad_crossed_pole = Tri::True;
                     self.crossed_pole_edge = Some(edge);
                     self.crossed_pole_parameter = drop.parameter;
@@ -2043,7 +2244,14 @@ impl<O: LoopObject> FaceProps<O> {
     /// and [`LoopProps::set_props`]; [`SolidError::InvalidInput`] where upstream reads
     /// outside an array; [`SolidError::Unported`] from `SmFace::ClassifyLoops` (with
     /// the opt-in `Kernel::fixes.heal_stage3_failures_propagate`, all its errors).
-    pub fn set_props_stage3(&mut self, k: &Kernel, b: &Brep, face: FaceId, face_index: u64, exe_heal_op: HealerOpType) -> Result<()> {
+    pub fn set_props_stage3(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        face: FaceId,
+        face_index: u64,
+        exe_heal_op: HealerOpType,
+    ) -> Result<()> {
         let mut cache = CurveOnClassifyCache::default();
         self.set_props_stage3_cached(k, b, face, face_index, exe_heal_op, &mut cache)
     }
@@ -2057,7 +2265,14 @@ impl<O: LoopObject> FaceProps<O> {
     /// # Errors
     ///
     /// As [`FaceProps::set_props_stage3`]; the copy-back's lookup errors.
-    pub fn set_props_stage3_mut(&mut self, k: &Kernel, b: &mut Brep, face: FaceId, face_index: u64, exe_heal_op: HealerOpType) -> Result<()> {
+    pub fn set_props_stage3_mut(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        face: FaceId,
+        face_index: u64,
+        exe_heal_op: HealerOpType,
+    ) -> Result<()> {
         let mut cache = CurveOnClassifyCache::default();
         let result = self.set_props_stage3_cached(k, b, face, face_index, exe_heal_op, &mut cache);
         cache.apply_uv_trim_updates(b)?;
@@ -2077,7 +2292,10 @@ impl<O: LoopObject> FaceProps<O> {
         cache: &mut CurveOnClassifyCache,
     ) -> Result<()> {
         let result = self.set_props_stage3_inner(k, b, face, face_index, exe_heal_op, cache);
-        if k.fixes.heal_stage3_failures_propagate && result.is_err() && self.prop_stage == PropStage::Stage3A {
+        if k.fixes.heal_stage3_failures_propagate
+            && result.is_err()
+            && self.prop_stage == PropStage::Stage3A
+        {
             // Keep diagnostics, but an unfinished stage is not a cached success.
             self.prop_stage = PropStage::Stage2;
         }
@@ -2134,10 +2352,21 @@ impl<O: LoopObject> FaceProps<O> {
         // Call SmFace::ClassifyLoops to get loop orientations and containment for all
         // non-wire loops
         let mut scratch = CurveClassification::new(k);
-        let mut classified = ClassifyLoopsOut { looptree: self.looptree.take(), ..ClassifyLoopsOut::default() };
+        let mut classified = ClassifyLoopsOut {
+            looptree: self.looptree.take(),
+            ..ClassifyLoopsOut::default()
+        };
         let mut target_loops = closed_loops;
-        let classify_result =
-            crate::query::face::p4::classify_loops_cached(k, b, m_face, &mut target_loops, &mut classified, &mut scratch, self, cache);
+        let classify_result = crate::query::face::p4::classify_loops_cached(
+            k,
+            b,
+            m_face,
+            &mut target_loops,
+            &mut classified,
+            &mut scratch,
+            self,
+            cache,
+        );
         let fix = k.fixes.heal_stage3_failures_propagate;
         let classify_status = if fix {
             classify_result.map(Some)
@@ -2145,9 +2374,10 @@ impl<O: LoopObject> FaceProps<O> {
             // (the status is only reported upstream; a handle type that cannot name the
             // loop bisector's objects is a limitation of the caller, not a status)
             match classify_result {
-                Err(e @ (SolidError::InvalidInput { reason, .. } | SolidError::PortInvariant { reason, .. }))
-                    if reason == crate::query::face::p3::NO_CURVE_HANDLES =>
-                {
+                Err(
+                    e @ (SolidError::InvalidInput { reason, .. }
+                    | SolidError::PortInvariant { reason, .. }),
+                ) if reason == crate::query::face::p3::NO_CURVE_HANDLES => {
                     return Err(e);
                 }
                 r => Ok(ignored(r)?),
@@ -2221,7 +2451,10 @@ impl<O: LoopObject> FaceProps<O> {
             }
 
             // move ClassifyLoops results to m_sLoopProps (yuk!)
-            let lp = self.loop_props.get_mut(ii).ok_or_else(|| null(OP_STAGE3, "loop props out of range"))?;
+            let lp = self
+                .loop_props
+                .get_mut(ii)
+                .ok_or_else(|| null(OP_STAGE3, "loop props out of range"))?;
             lp.containment = io.containment;
             lp.loop_orient = io.orient;
             lp.area_loop = io.area_loop;
@@ -2231,8 +2464,12 @@ impl<O: LoopObject> FaceProps<O> {
                 OrientType::Unknown
             } else {
                 match lp.containment {
-                    ContainmentType::OuterLoop | ContainmentType::NestedLoopEven => OrientType::Same,
-                    ContainmentType::InnerLoop | ContainmentType::NestedLoopOdd => OrientType::Opposite,
+                    ContainmentType::OuterLoop | ContainmentType::NestedLoopEven => {
+                        OrientType::Same
+                    }
+                    ContainmentType::InnerLoop | ContainmentType::NestedLoopOdd => {
+                        OrientType::Opposite
+                    }
                     // SM_OT_UPPERDOMAIN
                     ContainmentType::BotLoop => OrientType::Same,
                     // SM_OT_LOWERDOMAIN
@@ -2288,7 +2525,9 @@ impl<O: LoopObject> FaceProps<O> {
             if cnt == 0 {
                 self.outer_loop_cnt = 0;
             }
-            if lp.containment == ContainmentType::OuterLoop || tree_item.is_some_and(|item| item.loop_ == p_loop && item.is_no_area_pair()) {
+            if lp.containment == ContainmentType::OuterLoop
+                || tree_item.is_some_and(|item| item.loop_ == p_loop && item.is_no_area_pair())
+            {
                 self.outer_loop_cnt = self.outer_loop_cnt.wrapping_add(1);
             }
 
@@ -2304,7 +2543,9 @@ impl<O: LoopObject> FaceProps<O> {
             if cnt == 0 {
                 self.bad_no_area_loop_cnt = 0;
             }
-            if lp.containment == ContainmentType::BotLoop || lp.containment == ContainmentType::TopLoop {
+            if lp.containment == ContainmentType::BotLoop
+                || lp.containment == ContainmentType::TopLoop
+            {
                 self.bad_no_area_loop_cnt = self.bad_no_area_loop_cnt.wrapping_add(1);
             }
 
@@ -2312,7 +2553,9 @@ impl<O: LoopObject> FaceProps<O> {
             if cnt == 0 {
                 self.bad_nested_loop_cnt = 0;
             }
-            if lp.containment == ContainmentType::NestedLoopEven || lp.containment == ContainmentType::NestedLoopOdd {
+            if lp.containment == ContainmentType::NestedLoopEven
+                || lp.containment == ContainmentType::NestedLoopOdd
+            {
                 self.bad_nested_loop_cnt = self.bad_nested_loop_cnt.wrapping_add(1);
             }
 
@@ -2336,17 +2579,28 @@ impl<O: LoopObject> FaceProps<O> {
         // 5. m_bBadOuterLoopOrder from m_lOuterLoopCnt and Loop orientations
         let first_containment = self.loop_props.first().map(|p| p.containment);
         self.bad_outer_loop_order = Tri::from(
-            self.outer_loop_cnt == 1 && first_containment != Some(ContainmentType::OuterLoop) && first_containment != Some(ContainmentType::BotLoop),
+            self.outer_loop_cnt == 1
+                && first_containment != Some(ContainmentType::OuterLoop)
+                && first_containment != Some(ContainmentType::BotLoop),
         );
 
         // 6. m_lBadMissingPoles: the pole of a side that has no vertex, is on a closed
         // surface and is contained in the lowest no-area loop
         // (upstream indexes `sClassifyLoopIOs[sOrderedNoAreaIndices[0]]` only after the
         // short-circuiting tests of each side, so the lookup is lazy here as well)
-        let pole_in = |side: u64, type_: CrvDirOnFaceType, closed: Tri, want: ContainmentType| -> Result<u64> {
-            if type_ == CrvDirOnFaceType::PoleNoVertex && (self.no_vertex_poles & side) != 0 && closed.is_true() {
+        let pole_in = |side: u64,
+                       type_: CrvDirOnFaceType,
+                       closed: Tri,
+                       want: ContainmentType|
+         -> Result<u64> {
+            if type_ == CrvDirOnFaceType::PoleNoVertex
+                && (self.no_vertex_poles & side) != 0
+                && closed.is_true()
+            {
                 let lowest = match ordered_no_area_indices.first() {
-                    Some(&i) => Some(classify_io_at(&classify_loop_ios, &classify_loop_io_slack, i)?.containment),
+                    Some(&i) => Some(
+                        classify_io_at(&classify_loop_ios, &classify_loop_io_slack, i)?.containment,
+                    ),
                     None => None,
                 };
                 if lowest == Some(want) {
@@ -2357,19 +2611,47 @@ impl<O: LoopObject> FaceProps<O> {
         };
         let mut missing = SS_NONE;
         // UMIN missing pole
-        missing |= pole_in(SS_UMIN, classify_crv_start_type, self.closed_u, ContainmentType::TopLoop)?;
+        missing |= pole_in(
+            SS_UMIN,
+            classify_crv_start_type,
+            self.closed_u,
+            ContainmentType::TopLoop,
+        )?;
         // VMIN missing pole
-        missing |= pole_in(SS_VMIN, classify_crv_stop_type, self.closed_v, ContainmentType::BotLoop)?;
+        missing |= pole_in(
+            SS_VMIN,
+            classify_crv_stop_type,
+            self.closed_v,
+            ContainmentType::BotLoop,
+        )?;
         // UMAX missing pole
-        missing |= pole_in(SS_UMAX, classify_crv_stop_type, self.closed_u, ContainmentType::TopLoop)?;
+        missing |= pole_in(
+            SS_UMAX,
+            classify_crv_stop_type,
+            self.closed_u,
+            ContainmentType::TopLoop,
+        )?;
         // VMAX missing pole
-        missing |= pole_in(SS_VMAX, classify_crv_stop_type, self.closed_v, ContainmentType::BotLoop)?;
+        missing |= pole_in(
+            SS_VMAX,
+            classify_crv_stop_type,
+            self.closed_v,
+            ContainmentType::BotLoop,
+        )?;
         self.bad_missing_poles = missing;
 
         // 7. m_bBadUnpairedNoArea_Loop from m_lBadMissingPoles bit array
-        let start_extra = u64::from((self.bad_missing_poles & (SS_UMIN | SS_VMIN)) != 0 && classify_crv_start_type == CrvDirOnFaceType::PoleNoVertex);
-        let stop_extra = u64::from((self.bad_missing_poles & (SS_UMAX | SS_VMAX)) != 0 && classify_crv_stop_type == CrvDirOnFaceType::PoleNoVertex);
-        let total = start_extra.wrapping_add(ordered_no_area_indices.len() as u64).wrapping_add(stop_extra);
+        let start_extra = u64::from(
+            (self.bad_missing_poles & (SS_UMIN | SS_VMIN)) != 0
+                && classify_crv_start_type == CrvDirOnFaceType::PoleNoVertex,
+        );
+        let stop_extra = u64::from(
+            (self.bad_missing_poles & (SS_UMAX | SS_VMAX)) != 0
+                && classify_crv_stop_type == CrvDirOnFaceType::PoleNoVertex,
+        );
+        let total = start_extra
+            .wrapping_add(ordered_no_area_indices.len() as u64)
+            .wrapping_add(stop_extra);
         self.bad_unpaired_no_area_loop = Tri::from(total % 2 == 1);
 
         // set m_bBadLoopProblems = TRUE: has at least one loop problem
@@ -2383,9 +2665,18 @@ impl<O: LoopObject> FaceProps<O> {
 
     /// The loop-props loop of `SetProps_Stage3`: sets every loop's props and collects
     /// the closed loops; marks open loops as wire loops.
-    fn build_loop_props(&self, k: &Kernel, b: &Brep, loops: &[LoopId], loop_props: &mut [LoopProps], closed_loops: &mut Vec<LoopId>) -> Result<()> {
+    fn build_loop_props(
+        &self,
+        k: &Kernel,
+        b: &Brep,
+        loops: &[LoopId],
+        loop_props: &mut [LoopProps],
+        closed_loops: &mut Vec<LoopId>,
+    ) -> Result<()> {
         for (ii, &p_loop) in loops.iter().enumerate() {
-            let lp = loop_props.get_mut(ii).ok_or_else(|| null(OP_STAGE3, "loop props out of range"))?;
+            let lp = loop_props
+                .get_mut(ii)
+                .ok_or_else(|| null(OP_STAGE3, "loop props out of range"))?;
 
             // Set Loop props (the status is ignored upstream: it always succeeds)
             lp.set_props(k, b, p_loop, self)?;
@@ -2394,7 +2685,9 @@ impl<O: LoopObject> FaceProps<O> {
             if lp.loopuse_type == LoopuseType::Vertexuse {
                 // include vertex loops when the vertex is on a pole and the pole is on
                 // a missing seam edge
-                if (lp.seam_crossing_cnt_u > 0 || lp.seam_crossing_cnt_v > 0) && lp.vertex_loop_on_pole.is_true() {
+                if (lp.seam_crossing_cnt_u > 0 || lp.seam_crossing_cnt_v > 0)
+                    && lp.vertex_loop_on_pole.is_true()
+                {
                     closed_loops.push(p_loop);
                 }
             } else if lp.closed_3d.is_true() || lp.closed_ptrs.is_true() {
@@ -2410,7 +2703,10 @@ impl<O: LoopObject> FaceProps<O> {
     /// classification records).
     fn loop_skipped_in_classify(&self, ii: usize) -> Result<bool> {
         let lp = at(&self.loop_props, ii, OP_STAGE3)?;
-        Ok(lp.containment == ContainmentType::WireLoop || lp.loopuse_type == LoopuseType::Vertexuse)
+        Ok(
+            lp.containment == ContainmentType::WireLoop
+                || lp.loopuse_type == LoopuseType::Vertexuse,
+        )
     }
 
     /// `m_sLoopProps[ii]` is a wire loop.
@@ -2430,7 +2726,11 @@ impl<O: LoopObject> FaceProps<O> {
             let zone_tol_3d_sq = self.zone_tol_3d * self.zone_tol_3d;
             let sides = [SS_UMIN, SS_VMIN, SS_UMAX, SS_VMAX];
             for (i, &side) in sides.iter().enumerate() {
-                let hit = (self.poles & side) != 0 && self.pole_points.get(i).is_some_and(|p| (*p - point).length_squared() < zone_tol_3d_sq);
+                let hit = (self.poles & side) != 0
+                    && self
+                        .pole_points
+                        .get(i)
+                        .is_some_and(|p| (*p - point).length_squared() < zone_tol_3d_sq);
                 rtn |= hit;
             }
         }
@@ -2490,7 +2790,11 @@ impl<O: LoopObject> FaceProps<O> {
 
 /// `SM_ERR_NOTYET_HEAL_FACE` as an error.
 fn not_yet_heal_face(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR_NOTYET_HEAL_FACE, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR_NOTYET_HEAL_FACE,
+        entity: None,
+    }
 }
 
 /// Returns `r`'s error when it is [`SolidError::Unported`] (a status upstream
@@ -2573,7 +2877,14 @@ mod tests {
         assert_eq!(p.bad_crossed_pole, Tri::True);
         p.reset(PropStage::Stage2);
         assert_eq!(p.been_through_split_edges_at_seam, TriedLinkType::None);
-        assert_eq!((p.bad_crossed_pole, p.crossed_pole_edge, p.crossed_pole_parameter), (Tri::False, None, 0.0));
+        assert_eq!(
+            (
+                p.bad_crossed_pole,
+                p.crossed_pole_edge,
+                p.crossed_pole_parameter
+            ),
+            (Tri::False, None, 0.0)
+        );
     }
 
     #[test]
@@ -2621,7 +2932,12 @@ mod tests {
         let mut p: FaceProps<H> = FaceProps::new();
         p.zone_tol_3d = 1e-3;
         p.poles = SS_VMAX;
-        p.pole_points = vec![Vec3::UNDEF, Vec3::UNDEF, Vec3::UNDEF, Vec3::new(1.0, 2.0, 3.0)];
+        p.pole_points = vec![
+            Vec3::UNDEF,
+            Vec3::UNDEF,
+            Vec3::UNDEF,
+            Vec3::new(1.0, 2.0, 3.0),
+        ];
         assert!(p.is_point3d_on_pole(Vec3::new(1.0, 2.0, 3.0005)));
         assert!(!p.is_point3d_on_pole(Vec3::new(1.0, 2.0, 3.01)));
         p.poles = SS_NONE;
@@ -2660,7 +2976,10 @@ mod tests {
             &mut p,
         )
         .unwrap_err();
-        assert_eq!(p.set_props_stage3(&k, &b, f, 0, HealerOpType::All), Err(expected));
+        assert_eq!(
+            p.set_props_stage3(&k, &b, f, 0, HealerOpType::All),
+            Err(expected)
+        );
         assert!(!p.has_props_stage3(Some(f)));
     }
 
@@ -2672,7 +2991,10 @@ mod tests {
             let (mut b, f) = plane_without_loops();
             let mut p: FaceProps<H> = FaceProps::for_face(f, 0);
             p.set_props_stage2(&k, &b, f, 0, HealerOpType::All).unwrap();
-            b.faceuse_mut(crate::topology::FaceuseId::from_index(0)).unwrap().loopuses.push(crate::topology::LoopuseId::from_index(99));
+            b.faceuse_mut(crate::topology::FaceuseId::from_index(0))
+                .unwrap()
+                .loopuses
+                .push(crate::topology::LoopuseId::from_index(99));
             let mut cache = CurveOnClassifyCache::default();
             let mut run = |props: &mut FaceProps<H>| {
                 if cached {
@@ -2694,7 +3016,10 @@ mod tests {
         let (mut b, f) = plane_without_loops();
         let mut p: FaceProps<H> = FaceProps::for_face(f, 0);
         p.set_props_stage2(&k, &b, f, 0, HealerOpType::All).unwrap();
-        b.faceuse_mut(crate::topology::FaceuseId::from_index(0)).unwrap().loopuses.push(crate::topology::LoopuseId::from_index(99));
+        b.faceuse_mut(crate::topology::FaceuseId::from_index(0))
+            .unwrap()
+            .loopuses
+            .push(crate::topology::LoopuseId::from_index(99));
         assert!(p.set_props_stage3(&k, &b, f, 0, HealerOpType::All).is_err());
         assert_eq!(p.prop_stage, PropStage::Stage3A);
         assert_eq!(p.set_props_stage3(&k, &b, f, 0, HealerOpType::All), Ok(()));
@@ -2706,13 +3031,18 @@ mod tests {
         let s = b.add_shell_record(Shell::default()).unwrap();
         let f = b
             .add_face_record(Face {
-                surface: Some(crate::surface::surface::Surface::from(crate::surface::plane::Plane::from_normal(Vec3::ZERO, Vec3::Z))),
+                surface: Some(crate::surface::surface::Surface::from(
+                    crate::surface::plane::Plane::from_normal(Vec3::ZERO, Vec3::Z),
+                )),
                 faceuse: Some(FaceuseId::from_index(0)),
                 ..Face::new(s)
             })
             .unwrap();
         b.shell_mut(s).unwrap().faces.push(f);
-        for (i, orientation) in [OrientType::Same, OrientType::Opposite].into_iter().enumerate() {
+        for (i, orientation) in [OrientType::Same, OrientType::Opposite]
+            .into_iter()
+            .enumerate()
+        {
             b.add_faceuse_record(Faceuse {
                 shell: Some(s),
                 face: Some(f),
@@ -2760,7 +3090,14 @@ mod tests {
         let r = t.push(LooptreeItem::with_loop(Some(lid(0)), None, None));
         let s = t.push(LooptreeItem::with_loop(Some(lid(1)), None, None));
         let c = t.push(LooptreeItem::with_loop(Some(lid(2)), None, None));
-        let c2 = t.push(LooptreeItem::with_partner(Some(lid(3)), None, None, Some(lid(5)), None, None));
+        let c2 = t.push(LooptreeItem::with_partner(
+            Some(lid(3)),
+            None,
+            None,
+            Some(lid(5)),
+            None,
+            None,
+        ));
         let g = t.push(LooptreeItem::with_loop(Some(lid(4)), None, None));
         t.add_sibling(r, s).unwrap();
         t.add_child(r, c2).unwrap();
@@ -2775,13 +3112,43 @@ mod tests {
         let root = t.root().unwrap();
         assert_eq!(root, r);
         let f = |l: u32| t.find_item(root, Some(lid(l))).unwrap();
-        assert_eq!(f(0), Some(FoundItem { item: r, parent: None }));
-        assert_eq!(f(1), Some(FoundItem { item: s, parent: None }));
-        assert_eq!(f(2), Some(FoundItem { item: c, parent: Some(r) }));
-        assert_eq!(f(3), Some(FoundItem { item: c2, parent: Some(r) }));
+        assert_eq!(
+            f(0),
+            Some(FoundItem {
+                item: r,
+                parent: None
+            })
+        );
+        assert_eq!(
+            f(1),
+            Some(FoundItem {
+                item: s,
+                parent: None
+            })
+        );
+        assert_eq!(
+            f(2),
+            Some(FoundItem {
+                item: c,
+                parent: Some(r)
+            })
+        );
+        assert_eq!(
+            f(3),
+            Some(FoundItem {
+                item: c2,
+                parent: Some(r)
+            })
+        );
         // a partner loop finds its pair item
         assert_eq!(f(5).map(|x| x.item), Some(c2));
-        assert_eq!(f(4), Some(FoundItem { item: g, parent: Some(c2) }));
+        assert_eq!(
+            f(4),
+            Some(FoundItem {
+                item: g,
+                parent: Some(c2)
+            })
+        );
         assert_eq!(f(9), None);
         assert!(t.item(c2).unwrap().is_no_area_pair());
         assert!(!t.item(c).unwrap().is_no_area_pair());

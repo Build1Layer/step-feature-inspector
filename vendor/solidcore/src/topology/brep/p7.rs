@@ -135,7 +135,9 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::object::{NotifyOperation, ObjectRef};
 use crate::geom::tol::zone_tol3d;
-use crate::geom::tools::{find_coincident_edge, find_first_vertex_within_tol_to_pnt, CoincidentEdgeQuery, VertexMatch};
+use crate::geom::tools::{
+    find_coincident_edge, find_first_vertex_within_tol_to_pnt, CoincidentEdgeQuery, VertexMatch,
+};
 use crate::intersect::curve_class::p1::{CurveClassification, CurveInterval};
 use crate::intersect::curve_class::p4::ClassificationInit;
 use crate::intersect::curve_class::p5::ClassGeometryMut;
@@ -161,7 +163,9 @@ use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::face::p2 as fp2;
 use crate::topology::face::p3::{IntersectObject, IntersectObjects};
 use crate::topology::topology_traverser::{self as tt, Marks};
-use crate::topology::{Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, RegionId, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, RegionId, ShellId, VertexId, VertexuseId,
+};
 
 const OP: &str = "topology::brep::p7";
 
@@ -190,7 +194,11 @@ fn brep_remove_region(b: &mut Brep, region: RegionId) -> Result<()> {
         return Err(SolidError::sm_err(OP));
     }
     let head = list.first().copied();
-    let new_head = if head == Some(region) { list.get(1).copied() } else { head };
+    let new_head = if head == Some(region) {
+        list.get(1).copied()
+    } else {
+        head
+    };
     b.region_mut(region)?.in_brep = false;
     b.set_region_list_head(new_head);
     Ok(())
@@ -202,7 +210,12 @@ fn brep_remove_region(b: &mut Brep, region: RegionId) -> Result<()> {
 /// no Rust caller holds the B-rep's `SM_OC_BREP` cache). Every call site ignores the
 /// status (`SmBrep.cpp:9840`, `:9854`): only [`SolidError::Unported`] and the port's
 /// representation failures propagate.
-fn brep_notify(b: &mut Brep, env: &mut ed::NotifyEnv<'_>, op: NotifyOperation, data: [Option<p2::NotifyArg>; 3]) -> Result<()> {
+fn brep_notify(
+    b: &mut Brep,
+    env: &mut ed::NotifyEnv<'_>,
+    op: NotifyOperation,
+    data: [Option<p2::NotifyArg>; 3],
+) -> Result<()> {
     ignore_status(p2::notify(b, env, None, op, data))
 }
 
@@ -213,8 +226,20 @@ fn this_brep(b: &Brep) -> p2::NotifyArg {
 
 /// `SmBrep::SetTolerance(tol, bUpdateOnlyIfLarger, bCascadeToBndries)` (`SM_USE_OLDTOL`;
 /// [`p2::set_tolerance`]); the status is ignored (`SmBrep.cpp:2014`).
-fn brep_set_tolerance(k: &Kernel, b: &mut Brep, tol: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
-    ignore_status(p2::set_tolerance(k, b, tol, update_only_if_larger, cascade_to_boundaries))
+fn brep_set_tolerance(
+    k: &Kernel,
+    b: &mut Brep,
+    tol: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
+    ignore_status(p2::set_tolerance(
+        k,
+        b,
+        tol,
+        update_only_if_larger,
+        cascade_to_boundaries,
+    ))
 }
 
 /// `sm_CheckAndFixUVTrimCurves(this)` ([`p2::check_and_fix_uv_trim_curves`]).
@@ -260,7 +285,9 @@ fn make_wire_edge_vertex(
     end_pt: Point3,
     env: &mut ed::NotifyEnv<'_>,
 ) -> Result<(EdgeId, VertexId)> {
-    crate::topology::brep::p3::make_wire_edge_vertex(k, b, env, region, start, curve, &ivl, orient, end_pt)
+    crate::topology::brep::p3::make_wire_edge_vertex(
+        k, b, env, region, start, curve, &ivl, orient, end_pt,
+    )
 }
 
 /// `DeleteEdge(edge)` (default `pOptSurfaceToKeep = NULL`), with the caller's
@@ -272,13 +299,24 @@ fn delete_edge(k: &mut Kernel, b: &mut Brep, e: EdgeId, env: &mut ed::NotifyEnv<
 
 /// `GlueVertices(survivor, other)` (default `pOptWireEdgesInBrep = NULL`), with the
 /// caller's notification environment.
-fn glue_vertices(k: &mut Kernel, b: &mut Brep, v1: VertexId, v2: VertexId, env: &mut ed::NotifyEnv<'_>) -> Result<()> {
+fn glue_vertices(
+    k: &mut Kernel,
+    b: &mut Brep,
+    v1: VertexId,
+    v2: VertexId,
+    env: &mut ed::NotifyEnv<'_>,
+) -> Result<()> {
     super::p5::glue_with_notifications(k, b, Some(v1), Some(v2), None, Some(env))
 }
 
 /// `TestClosureSplitRegion(TRUE, edge, aNewShells, aNewRegions)` (unit
 /// `topology.brep_p10`; status ignored by the caller).
-fn test_closure_split_region_edge(k: &mut Kernel, b: &mut Brep, env: &mut ed::NotifyEnv<'_>, e: EdgeId) -> Result<()> {
+fn test_closure_split_region_edge(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut ed::NotifyEnv<'_>,
+    e: EdgeId,
+) -> Result<()> {
     p10::test_closure_split_region(k, b, env, true, e).map(|_| ())
 }
 
@@ -316,15 +354,41 @@ fn make_topology_from_data(
 }
 
 /// `SmFace::SetTolerance(tol, bUpdateOnlyIfLarger, bCascadeToBndries)` (`SM_USE_OLDTOL`).
-fn face_set_tolerance(b: &mut Brep, f: FaceId, tol: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
-    crate::topology::face::p3::set_tolerance(b, f, tol, update_only_if_larger, cascade_to_boundaries)
+fn face_set_tolerance(
+    b: &mut Brep,
+    f: FaceId,
+    tol: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
+    crate::topology::face::p3::set_tolerance(
+        b,
+        f,
+        tol,
+        update_only_if_larger,
+        cascade_to_boundaries,
+    )
 }
 
 /// `pNewFace->CreateUVTrimCurves(bAdjustTolerances, &uvCurves, &orients, ..)`.
-fn face_create_uv_trim_curves(k: &Kernel, b: &mut Brep, f: FaceId, adjust_tolerances: bool, uv: Vec<Curve>, orients: &[OrientType]) -> Result<()> {
+fn face_create_uv_trim_curves(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    adjust_tolerances: bool,
+    uv: Vec<Curve>,
+    orients: &[OrientType],
+) -> Result<()> {
     let mut curves: Vec<Option<Curve>> = uv.into_iter().map(Some).collect();
     // the gap statistics (the NULL out-parameters) are not read
-    crate::topology::face::p3::create_uv_trim_curves(k, b, f, adjust_tolerances, Some((&mut curves, orients))).map(|_| ())
+    crate::topology::face::p3::create_uv_trim_curves(
+        k,
+        b,
+        f,
+        adjust_tolerances,
+        Some((&mut curves, orients)),
+    )
+    .map(|_| ())
 }
 
 /// `pFace->GetBrep() == this` (unit `topology.face_p4`): a face of this arena whose
@@ -359,12 +423,25 @@ fn merge_copy_faces(
         if !face_in_brep(src, f)? {
             return Err(SolidError::sm_err(OP));
         }
-        let faceuse = fp2::upward_faceuse(src, f)?.ok_or(SolidError::invalid_input(OP, "face without face use"))?;
+        let faceuse = fp2::upward_faceuse(src, f)?
+            .ok_or(SolidError::invalid_input(OP, "face without face use"))?;
         let doing_boolean = context.kernel().context.doing_boolean();
         context.kernel_mut().context.set_doing_boolean(true);
         let mut list = Vec::new();
-        let made = make_faceuse_with(context.reborrow(), dest, src, faceuse, None, relations, copy, Some(&mut list));
-        context.kernel_mut().context.set_doing_boolean(doing_boolean);
+        let made = make_faceuse_with(
+            context.reborrow(),
+            dest,
+            src,
+            faceuse,
+            None,
+            relations,
+            copy,
+            Some(&mut list),
+        );
+        context
+            .kernel_mut()
+            .context
+            .set_doing_boolean(doing_boolean);
         ignored(made)?;
         if let Some(copies) = copies.as_deref_mut() {
             copies.extend(list.iter().map(|&made| (f, made)));
@@ -430,7 +507,14 @@ struct SelfMergeObjects<'a, 'e> {
 impl SelfMergeObjects<'_, '_> {
     /// The read-only objects over the same B-rep and curves.
     fn view(&self) -> IntersectObjects<'_> {
-        IntersectObjects { b: &*self.b, other: &*self.b, side: false, curves_3d: &*self.curves_3d, uv1: self.uv1, uv2: self.uv2 }
+        IntersectObjects {
+            b: &*self.b,
+            other: &*self.b,
+            side: false,
+            curves_3d: &*self.curves_3d,
+            uv1: self.uv1,
+            uv2: self.uv2,
+        }
     }
 }
 
@@ -523,11 +607,17 @@ impl qf2::CurveOnClassifyBrep<IntersectObject> for SelfMergeObjects<'_, '_> {
 }
 
 impl MergeIntervalBrep<IntersectObject> for SelfMergeObjects<'_, '_> {
-    fn merge_context(&mut self, o: IntersectObject) -> Option<ClassMergeContext<'_, IntersectObject>> {
+    fn merge_context(
+        &mut self,
+        o: IntersectObject,
+    ) -> Option<ClassMergeContext<'_, IntersectObject>> {
         let IntersectObject::Topology(target, side) = o else {
             return None;
         };
-        if !matches!(target, EntityRef::Vertex(_) | EntityRef::Edge(_) | EntityRef::Face(_) | EntityRef::Region(_)) {
+        if !matches!(
+            target,
+            EntityRef::Vertex(_) | EntityRef::Edge(_) | EntityRef::Face(_) | EntityRef::Region(_)
+        ) {
             return None;
         }
         Some(ClassMergeContext {
@@ -590,7 +680,13 @@ pub(crate) fn edge_remove(b: &mut Brep, e: EdgeId, eu: EdgeuseId) -> Result<()> 
 /// Merges `del_shell` into `keep_shell`, deletes it (`delete pDelShell`: its destruction
 /// notification under `env`, its record and attribute uses) and drops the emptied
 /// region (the shell-merging tails of `GlueEdgesGeneral`).
-fn merge_shells(k: &mut Kernel, b: &mut Brep, mut del: ShellId, mut keep: ShellId, env: &mut ed::NotifyEnv<'_>) -> Result<()> {
+fn merge_shells(
+    k: &mut Kernel,
+    b: &mut Brep,
+    mut del: ShellId,
+    mut keep: ShellId,
+    env: &mut ed::NotifyEnv<'_>,
+) -> Result<()> {
     // m_pInfiniteRegion (NULL when unset; pointer equality, NULL == NULL)
     let inf = b.infinite_region();
     let keep_region = eu1::shell_region(b, keep)?;
@@ -664,10 +760,16 @@ pub fn read_from_file(
 
     // check the UV trim curves unless they are rebuilt (statuses ignored)
     if !rebuild_uv_trim_curves_flag {
-        ignore_status(crate::error::passed_on(check_and_fix_uv_trim_curves(k, b), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            check_and_fix_uv_trim_curves(k, b),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
     if rebuild_uv_trim_curves_flag {
-        ignore_status(crate::error::passed_on(rebuild_uv_trim_curves(k, b), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            rebuild_uv_trim_curves(k, b),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
     Ok(())
 }
@@ -763,7 +865,12 @@ fn make_face_attempt_with_state(
         return Err(SolidError::null_pointer(OP));
     };
     let mut transfer = p6::FaceSurfaceTransfer::new(surface);
-    let mut attempt = MakeFaceAttempt { status: Ok(()), region: None, shell: None, face: None };
+    let mut attempt = MakeFaceAttempt {
+        status: Ok(()),
+        region: None,
+        shell: None,
+        face: None,
+    };
     make_face_transfer_attempt_with_state(
         k,
         b,
@@ -800,7 +907,12 @@ fn make_face_transfer_attempt_with_state(
     legacy: bool,
     out: &mut MakeFaceAttempt,
 ) -> Result<()> {
-    *out = MakeFaceAttempt { status: Ok(()), region: None, shell: None, face: None };
+    *out = MakeFaceAttempt {
+        status: Ok(()),
+        region: None,
+        shell: None,
+        face: None,
+    };
     transfer.owned_surface()?;
     let region = region.or_else(|| b.infinite_region());
     let old_owner = transfer.owned_surface()?.owner();
@@ -817,10 +929,27 @@ fn make_face_transfer_attempt_with_state(
     let attempt = if legacy {
         // The copy shares the original's caches: upstream builds the face on the one
         // surface `MakeFace` keeps, so a cache made while building it stays with it.
-        let mut copy = p6::FaceSurfaceTransfer::new(transfer.owned_surface()?.clone_sharing_cache());
-        p6::make_face_topology_transfer_attempt_with_state(k, b, &mut Marks::default(), env, &mut copy, orientation, &options)
+        let mut copy =
+            p6::FaceSurfaceTransfer::new(transfer.owned_surface()?.clone_sharing_cache());
+        p6::make_face_topology_transfer_attempt_with_state(
+            k,
+            b,
+            &mut Marks::default(),
+            env,
+            &mut copy,
+            orientation,
+            &options,
+        )
     } else {
-        p6::make_face_topology_transfer_attempt_with_state(k, b, &mut Marks::default(), env, transfer, orientation, &options)
+        p6::make_face_topology_transfer_attempt_with_state(
+            k,
+            b,
+            &mut Marks::default(),
+            env,
+            transfer,
+            orientation,
+            &options,
+        )
     };
     // Only the legacy copy leaves the original outside the installed face.
     if legacy {
@@ -846,7 +975,8 @@ fn make_face_transfer_attempt_with_state(
             transfer.install(b, new_face)?;
         }
         transfer.surface_mut(b)?.set_owner(Some(owner));
-        b.geometry_owner_keys.insert(EntityRef::Face(new_face), owner);
+        b.geometry_owner_keys
+            .insert(EntityRef::Face(new_face), owner);
         b.sync_face_surface_tolerance(new_face)?;
         Ok(())
     })();
@@ -919,9 +1049,26 @@ fn make_face_with_state(
     this_face: &dyn Fn(FaceId) -> ObjectRef,
     env: &mut ed::NotifyState<'_>,
 ) -> Result<NewFace> {
-    let attempt = make_face_attempt_with_state(k, b, region, loops, edgeuses, loop_vertices, surface, uv_domain, orientation, opts, this_face, env)?;
+    let attempt = make_face_attempt_with_state(
+        k,
+        b,
+        region,
+        loops,
+        edgeuses,
+        loop_vertices,
+        surface,
+        uv_domain,
+        orientation,
+        opts,
+        this_face,
+        env,
+    )?;
     attempt.status?;
-    Ok(NewFace { region: attempt.region, shell: attempt.shell, face: attempt.face })
+    Ok(NewFace {
+        region: attempt.region,
+        shell: attempt.shell,
+        face: attempt.face,
+    })
 }
 
 // ---- MakeFaceWithCurves ---------------------------------------------------------------------
@@ -945,11 +1092,18 @@ pub struct FaceCurvesInput {
 
 /// The curve of `curves[i]`, which upstream reads unchecked.
 fn at<T>(v: &[T], i: usize) -> Result<&T> {
-    v.get(i).ok_or_else(|| null("loop counts exceed the curves"))
+    v.get(i)
+        .ok_or_else(|| null("loop counts exceed the curves"))
 }
 
 /// The start of `c` as oriented by `orient` (`GetEnds`, status ignored: `prev` kept).
-fn oriented_end(k: &Kernel, c: &Curve, orient: OrientType, start: bool, prev: Point3) -> Result<Point3> {
+fn oriented_end(
+    k: &Kernel,
+    c: &Curve,
+    orient: OrientType,
+    start: bool,
+    prev: Point3,
+) -> Result<Point3> {
     Ok(match ignored(c.ends(k))? {
         Some(e) => {
             if (orient == OrientType::Same) == start {
@@ -1021,7 +1175,20 @@ pub fn make_face_with_curve_owners(
     curve_owners: &mut Vec<Option<EdgeId>>,
     env: &mut ed::NotifyEnv<'_>,
 ) -> Result<NewFace> {
-    make_face_with_curve_owners_at_vertices(k, b, region, input, surface, uv_domain, orientation, crv_on_surf, this_face, &[], curve_owners, env)
+    make_face_with_curve_owners_at_vertices(
+        k,
+        b,
+        region,
+        input,
+        surface,
+        uv_domain,
+        orientation,
+        crv_on_surf,
+        this_face,
+        &[],
+        curve_owners,
+        env,
+    )
 }
 
 /// [`make_face_with_curves`] retaining each input curve slot's owning edge.
@@ -1121,7 +1288,19 @@ pub(crate) fn make_face_with_curves_with_state(
     this_face: &dyn Fn(FaceId) -> ObjectRef,
     state: &mut ed::NotifyState<'_>,
 ) -> Result<NewFace> {
-    make_face_with_curves_impl(k, b, region, input, surface, uv_domain, orientation, crv_on_surf, this_face, &mut Vec::new(), state)
+    make_face_with_curves_impl(
+        k,
+        b,
+        region,
+        input,
+        surface,
+        uv_domain,
+        orientation,
+        crv_on_surf,
+        this_face,
+        &mut Vec::new(),
+        state,
+    )
 }
 
 #[allow(clippy::too_many_lines)] // one upstream routine
@@ -1210,7 +1389,13 @@ fn make_face_with_curves_transfer_impl(
     legacy: bool,
 ) -> Result<()> {
     curve_owners.clear();
-    let FaceCurvesInput { loops, curves_3d, mut uv_curves, orientations, loop_points } = input;
+    let FaceCurvesInput {
+        loops,
+        curves_3d,
+        mut uv_curves,
+        orientations,
+        loop_points,
+    } = input;
     *out = NewFace::default();
     let surface = transfer.owned_surface()?;
 
@@ -1224,15 +1409,26 @@ fn make_face_with_curves_transfer_impl(
     // GetInfiniteRegion() (an inline field read; NULL when unset)
     let region = region.or_else(|| b.infinite_region());
     // (the surface tests return flags upstream: a failed test is "no")
-    if ignored(surface.is_degenerate_curve(k, EFF_ZERO_DEG, None, DEGENERATE_TOL_3D))?.unwrap_or(false) {
-        return Err(SolidError::invalid_input(OP, "surface degenerates to a curve"));
+    if ignored(surface.is_degenerate_curve(k, EFF_ZERO_DEG, None, DEGENERATE_TOL_3D))?
+        .unwrap_or(false)
+    {
+        return Err(SolidError::invalid_input(
+            OP,
+            "surface degenerates to a curve",
+        ));
     }
     if ignored(surface.is_degenerate_point(k, DEGENERATE_TOL_3D, None))?.unwrap_or(false) {
-        return Err(SolidError::invalid_input(OP, "surface degenerates to a point"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "surface degenerates to a point",
+        ));
     }
 
     // locals
-    let total: usize = loops.iter().try_fold(0usize, |a, &n| a.checked_add(n)).ok_or_else(|| null("loop counts overflow"))?;
+    let total: usize = loops
+        .iter()
+        .try_fold(0usize, |a, &n| a.checked_add(n))
+        .ok_or_else(|| null("loop counts overflow"))?;
     let zone_tol = b.tolerance();
     let crv_on_surf = crv_on_surf == Some(true);
 
@@ -1253,11 +1449,22 @@ fn make_face_with_curves_transfer_impl(
                 for jj in 0..n {
                     // (upstream converts the caller's curve: the copies made for the UV
                     // trim curves later are the converted ones)
-                    let entry = uv.get_mut(index + jj).ok_or_else(|| null("loop counts exceed the curves"))?;
-                    ignore_status(crate::error::passed_on(entry.convert_to_2d(k), k.fixes.brep_edit_statuses_pass_on)?)?;
+                    let entry = uv
+                        .get_mut(index + jj)
+                        .ok_or_else(|| null("loop counts exceed the curves"))?;
+                    ignore_status(crate::error::passed_on(
+                        entry.convert_to_2d(k),
+                        k.fixes.brep_edit_statuses_pass_on,
+                    )?)?;
                     let uv_curve = entry.clone_for_evaluation()?;
                     let new3d = if crv_on_surf {
-                        let c = CrvOnSurf::new(k, uv_curve, surface.clone_for_evaluation()?, Some(*uv_domain), 2)?;
+                        let c = CrvOnSurf::new(
+                            k,
+                            uv_curve,
+                            surface.clone_for_evaluation()?,
+                            Some(*uv_domain),
+                            2,
+                        )?;
                         let c = Curve::from(c);
                         // (IsDegenerate returns a flag upstream: a failed test is "no")
                         if ignored(c.is_degenerate(k, EFF_ZERO, None))?.unwrap_or(false) {
@@ -1268,7 +1475,14 @@ fn make_face_with_curves_transfer_impl(
                     } else {
                         let ivl = uv_curve.natural_interval();
                         ignored(crate::error::passed_on(
-                            surface.lift_curve(k, uv_domain, &uv_curve, &ivl, zone_tol / 4.0, false),
+                            surface.lift_curve(
+                                k,
+                                uv_domain,
+                                &uv_curve,
+                                &ivl,
+                                zone_tol / 4.0,
+                                false,
+                            ),
                             k.fixes.brep_edit_statuses_pass_on,
                         )?)?
                         .map(|l| l.curve)
@@ -1293,11 +1507,19 @@ fn make_face_with_curves_transfer_impl(
                     let cwi = *at(&to_check, cw_jj)?;
                     // (upstream indexes the orientations by the position among the
                     // non-degenerate curves)
-                    let cw_index = if jj == 0 { index + n - 1 } else { index + jj - 1 };
+                    let cw_index = if jj == 0 {
+                        index + n - 1
+                    } else {
+                        index + jj - 1
+                    };
                     let o = *at(&orientations, index + jj)?;
                     let cwo = *at(&orientations, cw_index)?;
-                    let c = at(&s3d, ci)?.as_ref().ok_or_else(|| null("missing curve"))?;
-                    let cw = at(&s3d, cwi)?.as_ref().ok_or_else(|| null("missing curve"))?;
+                    let c = at(&s3d, ci)?
+                        .as_ref()
+                        .ok_or_else(|| null("missing curve"))?;
+                    let cw = at(&s3d, cwi)?
+                        .as_ref()
+                        .ok_or_else(|| null("missing curve"))?;
                     start = oriented_end(k, c, o, true, start)?;
                     cw_end = oriented_end(k, cw, cwo, false, cw_end)?;
                     if start.distance_squared(cw_end) > tol2 {
@@ -1377,30 +1599,53 @@ fn make_face_with_curves_transfer_impl(
                 continue;
             }
 
-            let (start_param, end_param, orient, mut l_orient) = if *at(&orientations, slot)? == OrientType::Same {
-                (ivl.min(), ivl.max(), OrientType::Same, 0u8)
-            } else {
-                (ivl.max(), ivl.min(), OrientType::Opposite, 1u8)
-            };
+            let (start_param, end_param, orient, mut l_orient) =
+                if *at(&orientations, slot)? == OrientType::Same {
+                    (ivl.min(), ivl.max(), OrientType::Same, 0u8)
+                } else {
+                    (ivl.max(), ivl.min(), OrientType::Opposite, 1u8)
+                };
 
             // find or make the start vertex (after a vertex slot, the last edge's end)
             let start_pt = curve.evaluate_point(k, start_param)?;
-            let joined = if jj > 0 && is_vertex_slot(slot - 1) { last_end } else { None };
+            let joined = if jj > 0 && is_vertex_slot(slot - 1) {
+                last_end
+            } else {
+                None
+            };
             let mut m = match joined.map(|v| vertices.iter().position(|&w| w == v)) {
-                Some(Some(index)) => VertexMatch { found: true, index, distance: 0.0 },
+                Some(Some(index)) => VertexMatch {
+                    found: true,
+                    index,
+                    distance: 0.0,
+                },
                 _ => find_first_vertex_within_tol_to_pnt(b, &vertices, start_pt, zone_tol)?,
             };
             if !vertices.is_empty() && !m.found {
                 if m.distance < zone_tol * LOOP_GAP_ZONES {
-                    m = find_first_vertex_within_tol_to_pnt(b, &vertices, start_pt, zone_tol + m.distance)?;
+                    m = find_first_vertex_within_tol_to_pnt(
+                        b,
+                        &vertices,
+                        start_pt,
+                        zone_tol + m.distance,
+                    )?;
                 }
                 if !m.found {
-                    return Err(SolidError::invalid_input(OP, "loop gap larger than tolerance"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "loop gap larger than tolerance",
+                    ));
                 }
             }
             let found_start = m.found;
             let start_vertex = if vertices.is_empty() {
-                let (_shell, v) = super::p9::make_shell_vertex_with_context(Some(&mut k.context), b, region, start_pt, state)?;
+                let (_shell, v) = super::p9::make_shell_vertex_with_context(
+                    Some(&mut k.context),
+                    b,
+                    region,
+                    start_pt,
+                    state,
+                )?;
                 vertices.push(v);
                 // (upstream assigns the new shell only when it already has one)
                 v
@@ -1416,15 +1661,26 @@ fn make_face_with_curves_transfer_impl(
             // the loop's first vertex where only vertex slots follow to the loop's end and
             // one closes it
             let rest_vertices = (jj + 1..n).all(|i| is_vertex_slot(curve_total + i));
-            let closes_at_vertex = rest_vertices && (jj + 1 < n || is_vertex_slot(curve_total)) && !vertices.is_empty();
+            let closes_at_vertex = rest_vertices
+                && (jj + 1 < n || is_vertex_slot(curve_total))
+                && !vertices.is_empty();
             let mut me = if closes_at_vertex {
-                VertexMatch { found: true, index: 0, distance: 0.0 }
+                VertexMatch {
+                    found: true,
+                    index: 0,
+                    distance: 0.0,
+                }
             } else {
                 find_first_vertex_within_tol_to_pnt(b, &vertices, end_pt, zone_tol)?
             };
             if jj + 1 == n && !me.found {
                 if me.distance < zone_tol * 100.0 {
-                    me = find_first_vertex_within_tol_to_pnt(b, &vertices, end_pt, zone_tol + me.distance)?;
+                    me = find_first_vertex_within_tol_to_pnt(
+                        b,
+                        &vertices,
+                        end_pt,
+                        zone_tol + me.distance,
+                    )?;
                 }
                 if !me.found {
                     return Err(SolidError::invalid_input(OP, "loop does not close"));
@@ -1453,19 +1709,47 @@ fn make_face_with_curves_transfer_impl(
                                 l_orient = 1 - l_orient;
                             }
                             let coin_orient = *at(&edge_orients, c.index)?;
-                            edge_orients.push(if coin_orient == l_orient { coin_orient } else { 1 - coin_orient });
+                            edge_orients.push(if coin_orient == l_orient {
+                                coin_orient
+                            } else {
+                                1 - coin_orient
+                            });
                             continue;
                         }
                     }
                 }
-                let e = state.with_kernel_env(k, |k, env| make_wire_edge(k, b, region, start_vertex, end_vertex, curve, ivl, orient, env))?;
+                let e = state.with_kernel_env(k, |k, env| {
+                    make_wire_edge(
+                        k,
+                        b,
+                        region,
+                        start_vertex,
+                        end_vertex,
+                        curve,
+                        ivl,
+                        orient,
+                        env,
+                    )
+                })?;
                 edges.push(e);
                 if let Some(owner) = curve_owners.get_mut(slot) {
                     *owner = Some(e);
                 }
                 edge_orients.push(l_orient);
             } else {
-                let (e, v) = state.with_kernel_env(k, |k, env| make_wire_edge_vertex(k, b, region, start_vertex, curve, ivl, orient, end_pt, env))?;
+                let (e, v) = state.with_kernel_env(k, |k, env| {
+                    make_wire_edge_vertex(
+                        k,
+                        b,
+                        region,
+                        start_vertex,
+                        curve,
+                        ivl,
+                        orient,
+                        end_pt,
+                        env,
+                    )
+                })?;
                 edges.push(e);
                 if let Some(owner) = curve_owners.get_mut(slot) {
                     *owner = Some(e);
@@ -1484,7 +1768,8 @@ fn make_face_with_curves_transfer_impl(
     // vertex loops
     let mut loop_vertices: Vec<VertexId> = Vec::new();
     for &p in &loop_points {
-        let (_shell, v) = super::p9::make_shell_vertex_with_context(Some(&mut k.context), b, region, p, state)?;
+        let (_shell, v) =
+            super::p9::make_shell_vertex_with_context(Some(&mut k.context), b, region, p, state)?;
         loop_vertices.push(v);
     }
 
@@ -1501,7 +1786,12 @@ fn make_face_with_curves_transfer_impl(
         }
     }
 
-    let mut made = MakeFaceAttempt { status: Ok(()), region: None, shell: None, face: None };
+    let mut made = MakeFaceAttempt {
+        status: Ok(()),
+        region: None,
+        shell: None,
+        face: None,
+    };
     let result = make_face_transfer_attempt_with_state(
         k,
         b,
@@ -1530,7 +1820,8 @@ fn make_face_with_curves_transfer_impl(
     if crv_on_surf {
         let face = out.face.ok_or_else(|| null("no new face"))?;
         // (upstream loops over cpOptUVCurves->GetSize(): a null array is dereferenced)
-        let uv: Vec<Curve> = uv_curves.ok_or_else(|| null("crv_on_surf without UV curves (upstream dereferences null)"))?;
+        let uv: Vec<Curve> = uv_curves
+            .ok_or_else(|| null("crv_on_surf without UV curves (upstream dereferences null)"))?;
         // CreateUVTrimCurves(FALSE, &sNewUVCurves, &crCurveOrientations, ..). Not upstream
         // (WR-722, opt-in): on a face made with its surface's orientation opposite, the
         // upward face use's edge uses run against the loop the orientations are given
@@ -1538,7 +1829,16 @@ fn make_face_with_curves_transfer_impl(
         // sm_FindBestUVCurve refuses each exact curve there, and it is projected again)
         let flipped: Vec<OrientType>;
         let orients = if k.fixes.keep_exact_pcurves && orientation == OrientType::Opposite {
-            flipped = orientations.iter().map(|&o| if o == OrientType::Same { OrientType::Opposite } else { OrientType::Same }).collect();
+            flipped = orientations
+                .iter()
+                .map(|&o| {
+                    if o == OrientType::Same {
+                        OrientType::Opposite
+                    } else {
+                        OrientType::Same
+                    }
+                })
+                .collect();
             &flipped
         } else {
             &orientations
@@ -1601,13 +1901,22 @@ pub fn glue_edges_general(
     // a wire edge is just deleted
     if ed::is_wire(b, del)? {
         // status ignored upstream
-        ignore_status(crate::error::passed_on(delete_edge(k, b, del, env), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            delete_edge(k, b, del, env),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         return Ok(());
     }
 
     let surv_ref = (env.key_of)(EntityRef::Edge(surv));
     let brep_ref = p2::brep_ref(b);
-    ed::notify(b, surv, env, NotifyOperation::PreEdit, [Some(surv_ref), Some(brep_ref), None])?;
+    ed::notify(
+        b,
+        surv,
+        env,
+        NotifyOperation::PreEdit,
+        [Some(surv_ref), Some(brep_ref), None],
+    )?;
     // Notify(SM_NO_MERGE_IN_BREP, pSurvivingEdge, pEdgeToDelete, this)
     brep_notify(
         b,
@@ -1623,7 +1932,14 @@ pub fn glue_edges_general(
     for f in ed::faces(b, del, None)? {
         // SmFace::Notify(SM_NO_PRE_EDIT, pFace, this, NULL)
         let face_ref = (env.key_of)(EntityRef::Face(f));
-        crate::topology::face::p3::notify(b, f, env, None, NotifyOperation::PreEdit, [Some(face_ref), Some(brep_ref), None])?;
+        crate::topology::face::p3::notify(
+            b,
+            f,
+            env,
+            None,
+            NotifyOperation::PreEdit,
+            [Some(face_ref), Some(brep_ref), None],
+        )?;
     }
 
     // the same geometry: the same curve over the same interval, or curves within a
@@ -1632,7 +1948,9 @@ pub fn glue_edges_general(
     if relative_orientation == OrientType::Same {
         let surv_ivl = ed::interval(b, surv)?;
         let del_ivl = ed::interval(b, del)?;
-        if crate::geom::tol::are_same(surv_ivl.min(), del_ivl.min()) && crate::geom::tol::are_same(surv_ivl.max(), del_ivl.max()) {
+        if crate::geom::tol::are_same(surv_ivl.min(), del_ivl.min())
+            && crate::geom::tol::are_same(surv_ivl.max(), del_ivl.max())
+        {
             match (&b.edge(surv)?.curve, &b.edge(del)?.curve) {
                 // when curves are the same (upstream's pointer test; in the arena only two
                 // edges without curve)
@@ -1642,7 +1960,15 @@ pub fn glue_edges_general(
                     let surv_tol = b.edge(surv)?.tolerance;
                     let tol = surv_tol / 100.0;
                     let dn = dc.natural_interval();
-                    let md = sc.curve_max_distance_between(k, &sc.natural_interval(), dc, dn.min(), dn.max(), 4, Some(tol))?;
+                    let md = sc.curve_max_distance_between(
+                        k,
+                        &sc.natural_interval(),
+                        dc,
+                        dn.min(),
+                        dn.max(),
+                        4,
+                        Some(tol),
+                    )?;
                     if md.distance < surv_tol / 1000.00 {
                         let t_mid = surv_ivl.evaluate(0.45678);
                         let sp = sc.evaluate_point(k, t_mid)?;
@@ -1688,7 +2014,15 @@ pub fn glue_edges_general(
         let mut sector_eu: Option<EdgeuseId> = None;
         let mut sector_fu: Option<FaceuseId> = None;
         if do_region_nesting {
-            if let Some(s) = ignored(ed::find_radial_sector(k, b, surv, deu1, None, OrientType::Same, inside_faceuses))? {
+            if let Some(s) = ignored(ed::find_radial_sector(
+                k,
+                b,
+                surv,
+                deu1,
+                None,
+                OrientType::Same,
+                inside_faceuses,
+            ))? {
                 sector_eu = s.radial_edgeuse;
                 sector_fu = s.coincident_faceuse;
             }
@@ -1719,9 +2053,19 @@ pub fn glue_edges_general(
             };
             let r_mate_rad = reg(b, mate_rad)?;
             let (m1, m2, s1, s2) = if eu1::orientation(b, deu1)? == eu1::orientation(b, sector)? {
-                (r_del1 == r_sec_rad, r_del2 == r_sector, r_del1 == r_mate, r_del2 == r_mate_rad)
+                (
+                    r_del1 == r_sec_rad,
+                    r_del2 == r_sector,
+                    r_del1 == r_mate,
+                    r_del2 == r_mate_rad,
+                )
             } else {
-                (r_del1 == r_sector, r_del2 == r_sec_rad, r_del1 == r_mate_rad, r_del2 == r_mate)
+                (
+                    r_del1 == r_sector,
+                    r_del2 == r_sec_rad,
+                    r_del1 == r_mate_rad,
+                    r_del2 == r_mate,
+                )
             };
             let switch = if m1 && m2 {
                 Some(false)
@@ -1743,7 +2087,14 @@ pub fn glue_edges_general(
 
         // different geometry: the pair's UV trim curve no longer fits (status ignored)
         if !same_geometry {
-            ignore_status(eu1::set_uv_trim_curve(b, deu1, eu1::UvTrimCurveArg::Null, 0.0, true, None))?;
+            ignore_status(eu1::set_uv_trim_curve(
+                b,
+                deu1,
+                eu1::UvTrimCurveArg::Null,
+                0.0,
+                true,
+                None,
+            ))?;
         }
 
         edge_remove(b, del, deu1)?;
@@ -1777,9 +2128,13 @@ pub fn glue_edges_general(
         // the surviving edge was a wire: drop its wire edge uses and their vertex uses
         if surv_wire {
             for eu in surv_eus {
-                let vu = eu1::vertexuse(b, eu)?.ok_or_else(|| null("edge use without vertex use"))?;
+                let vu =
+                    eu1::vertexuse(b, eu)?.ok_or_else(|| null("edge use without vertex use"))?;
                 edge_remove(b, surv, eu)?;
-                let v = b.vertexuse(vu)?.vertex.ok_or_else(|| null("vertex use without vertex"))?;
+                let v = b
+                    .vertexuse(vu)?
+                    .vertex
+                    .ok_or_else(|| null("vertex use without vertex"))?;
                 let list = &mut b.vertex_mut(v)?.vertexuses;
                 if let Some(at) = list.iter().position(|&x| x == vu) {
                     list.remove(at);
@@ -1793,7 +2148,11 @@ pub fn glue_edges_general(
         let del_tol = b.edge(del)?.tolerance;
         let surv_tol = b.edge(surv)?.tolerance;
         // (smos_Max: a > b ? a : b)
-        let max_tol = if del_tol > surv_tol { del_tol } else { surv_tol };
+        let max_tol = if del_tol > surv_tol {
+            del_tol
+        } else {
+            surv_tol
+        };
         let mut radius = edge_gap + max_tol;
         if radius < edge_gap * 2.0 {
             radius = edge_gap * 2.0;
@@ -1833,7 +2192,10 @@ pub fn glue_edges_general(
             new_region = attempt.region;
         }
         if ed::is_spine(b, surv)? && new_region.is_none() {
-            ignore_status(crate::error::passed_on(test_closure_split_region_edge(k, b, env, surv), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                test_closure_split_region_edge(k, b, env, surv),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
     }
     Ok(())
@@ -1910,7 +2272,11 @@ type FaceCopies = Vec<(FaceId, FaceId)>;
 // Consume each requested identity and each live destination identity once. Besides
 // skips and splits, this refuses two sources claiming the same copy or an output
 // that a later copy removed from the destination.
-fn verify_face_copies(requested: &[FaceId], copies: &[(FaceId, FaceId)], dest: &Brep) -> Result<()> {
+fn verify_face_copies(
+    requested: &[FaceId],
+    copies: &[(FaceId, FaceId)],
+    dest: &Brep,
+) -> Result<()> {
     use std::collections::BTreeSet;
 
     let mut remaining: BTreeSet<_> = requested.iter().copied().collect();
@@ -1933,11 +2299,27 @@ fn verify_face_copies(requested: &[FaceId], copies: &[(FaceId, FaceId)], dest: &
 /// `CopyFaces(crFaces, pDest)` with its defaults (the merge) between two B-reps' own
 /// attribute stores (`p2::CopyNotifyState`), `SM_ERR` where a face is not copied (the
 /// fork's `SER`).
-fn copy_faces_carrying(k: &mut Kernel, src: &mut Brep, faces: &[FaceId], dest: &mut Brep) -> Result<FaceCopies> {
+fn copy_faces_carrying(
+    k: &mut Kernel,
+    src: &mut Brep,
+    faces: &[FaceId],
+    dest: &mut Brep,
+) -> Result<FaceCopies> {
     let mut state = p2::CopyNotifyState::with_attributes_of(src, dest)?;
     let face_ref = |f: FaceId| crate::topology::loopuse::notify_ref(EntityRef::Face(f));
     let mut copies = Vec::new();
-    let copied = copy_faces_from_with(k, src, faces, dest, true, false, &p2::copy_source_ref, &face_ref, &mut state.env(None), Some(&mut copies));
+    let copied = copy_faces_from_with(
+        k,
+        src,
+        faces,
+        dest,
+        true,
+        false,
+        &p2::copy_source_ref,
+        &face_ref,
+        &mut state.env(None),
+        Some(&mut copies),
+    );
     let restored = state.restore_attributes(src, dest);
     let (_, all) = copied?;
     restored?;
@@ -2013,7 +2395,9 @@ pub fn copy_faces_from(
     this_face: &dyn Fn(FaceId) -> ObjectRef,
     env: &mut ed::NotifyEnv<'_>,
 ) -> Result<(Vec<FaceId>, bool)> {
-    copy_faces_from_with(k, src, faces, dest, use_merge, true, source_key, this_face, env, None)
+    copy_faces_from_with(
+        k, src, faces, dest, use_merge, true, source_key, this_face, env, None,
+    )
 }
 
 /// [`copy_faces_from`] between two B-reps' own attribute stores
@@ -2038,7 +2422,9 @@ pub fn copy_faces_between_stores(
     this_face: &dyn Fn(FaceId) -> ObjectRef,
     env: &mut ed::NotifyEnv<'_>,
 ) -> Result<(Vec<FaceId>, bool)> {
-    copy_faces_from_with(k, src, faces, dest, use_merge, false, source_key, this_face, env, None)
+    copy_faces_from_with(
+        k, src, faces, dest, use_merge, false, source_key, this_face, env, None,
+    )
 }
 
 /// [`copy_faces_from`], with `MakeFaceuse`'s surface-attribute copy as `surface_attributes`.
@@ -2066,18 +2452,43 @@ fn copy_faces_from_with(
     let live = p2::live_entities(src);
     let shift = super::p3::private_source_shift(&live, source_key, &dest_name)?;
     let Some(shift) = shift else {
-        return copy_faces_named(k, src, faces, dest, use_merge, surface_attributes, source_key, this_face, env, copies);
+        return copy_faces_named(
+            k,
+            src,
+            faces,
+            dest,
+            use_merge,
+            surface_attributes,
+            source_key,
+            this_face,
+            env,
+            copies,
+        );
     };
     // a source object's list on a key the copies' naming also gives out would be a
     // copy's list too
-    let dest_keys: std::collections::BTreeSet<ObjectKey> = live.iter().map(|&e| dest_name(e).key).collect();
-    let listed: Vec<EntityRef> = live.iter().copied().filter(|&e| !env.attributes.attributes(source_key(e).key).is_empty()).collect();
-    if listed.iter().any(|&e| dest_keys.contains(&source_key(e).key)) {
-        return Err(SolidError::invalid_input(OP, "the source and its copies are named alike where the source has attributes"));
+    let dest_keys: std::collections::BTreeSet<ObjectKey> =
+        live.iter().map(|&e| dest_name(e).key).collect();
+    let listed: Vec<EntityRef> = live
+        .iter()
+        .copied()
+        .filter(|&e| !env.attributes.attributes(source_key(e).key).is_empty())
+        .collect();
+    if listed
+        .iter()
+        .any(|&e| dest_keys.contains(&source_key(e).key))
+    {
+        return Err(SolidError::invalid_input(
+            OP,
+            "the source and its copies are named alike where the source has attributes",
+        ));
     }
     let shifted = |e: EntityRef| {
         let r = source_key(e);
-        ObjectRef { type_code: r.type_code, key: ObjectKey(r.key.0 + shift) }
+        ObjectRef {
+            type_code: r.type_code,
+            key: ObjectKey(r.key.0 + shift),
+        }
     };
     // the caller's records and lists of the source, lent to its private names for the
     // copy and taken back after
@@ -2094,7 +2505,18 @@ fn copy_faces_from_with(
             lent.push((key, h));
         }
     }
-    let copied = copy_faces_named(k, src, faces, dest, use_merge, surface_attributes, &shifted, this_face, env, copies);
+    let copied = copy_faces_named(
+        k,
+        src,
+        faces,
+        dest,
+        use_merge,
+        surface_attributes,
+        &shifted,
+        this_face,
+        env,
+        copies,
+    );
     for (key, h) in lent {
         env.attributes.remove_attribute(key, h, true)?;
     }
@@ -2155,7 +2577,15 @@ fn copy_faces_named(
             Some(context) => MergeContext::Lent(k, context),
             None => MergeContext::Split(k, None),
         };
-        if let Some(made) = ignored(merge_copy_faces(context, src, dest, faces, &mut Relations::default(), &mut copy, copies))? {
+        if let Some(made) = ignored(merge_copy_faces(
+            context,
+            src,
+            dest,
+            faces,
+            &mut Relations::default(),
+            &mut copy,
+            copies,
+        ))? {
             new_faces = made;
         }
         return Ok((new_faces, all_ok));
@@ -2165,17 +2595,32 @@ fn copy_faces_named(
         if !face_in_brep(src, f)? {
             return Err(SolidError::sm_err(OP));
         }
-        let Some(curves) = ignored(fp2::create_curves_from_face(k, src, f, OrientType::Same, true, true))? else {
+        let Some(curves) = ignored(fp2::create_curves_from_face(
+            k,
+            src,
+            f,
+            OrientType::Same,
+            true,
+            true,
+        ))?
+        else {
             all_ok = false;
             continue;
         };
         let s1 = fp2::surface(src, f)?.ok_or_else(|| null("face without surface"))?;
         // (status ignored upstream, which then dereferences the null copy)
-        let s2 = ignored(crate::error::passed_on(s1.copy_and_add_analytics(k), k.fixes.brep_edit_statuses_pass_on)?)?
-            .ok_or_else(|| null("CopyAndAddAnalytics failed (upstream dereferences null)"))?;
+        let s2 = ignored(crate::error::passed_on(
+            s1.copy_and_add_analytics(k),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?
+        .ok_or_else(|| null("CopyAndAddAnalytics failed (upstream dereferences null)"))?;
         let dom = s2.natural_uv_domain_with_nurb(k)?;
         let input = FaceCurvesInput {
-            loops: curves.curve_loops.iter().map(|&n| usize::try_from(n).map_err(|_| null("loop count"))).collect::<Result<Vec<_>>>()?,
+            loops: curves
+                .curve_loops
+                .iter()
+                .map(|&n| usize::try_from(n).map_err(|_| null("loop count")))
+                .collect::<Result<Vec<_>>>()?,
             curves_3d: curves.curves_3d.map(|v| v.into_iter().map(Some).collect()),
             uv_curves: curves.uv_curves,
             orientations: curves.curve_orients,
@@ -2184,7 +2629,18 @@ fn copy_faces_named(
         // Not upstream (WR-722, opt-in): the copy keeps the face's own trims
         // (`pbOptCrvOnSurf`), not projected again later
         let keep = (k.fixes.keep_exact_pcurves && input.uv_curves.is_some()).then_some(true);
-        match make_face_with_curves(k, dest, inf, input, s2, &dom, OrientType::Same, keep, this_face, env) {
+        match make_face_with_curves(
+            k,
+            dest,
+            inf,
+            input,
+            s2,
+            &dom,
+            OrientType::Same,
+            keep,
+            this_face,
+            env,
+        ) {
             Ok(made) => {
                 if let Some(nf) = made.face {
                     new_faces.push(nf);
@@ -2208,7 +2664,14 @@ fn copy_faces_named(
                     context: env.context.as_deref_mut(),
                     key_of: source_key,
                 };
-                crate::topology::face::p3::notify(src, f, &mut src_env, None, NotifyOperation::Copy, [new_face, None, None])?;
+                crate::topology::face::p3::notify(
+                    src,
+                    f,
+                    &mut src_env,
+                    None,
+                    NotifyOperation::Copy,
+                    [new_face, None, None],
+                )?;
             }
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => all_ok = false,
@@ -2292,9 +2755,23 @@ pub fn merge_self_intersection_curves(
     for (i, c) in curves.iter().enumerate() {
         let tol = tol_3d;
         let curve_3d = IntersectObject::Curve(i);
-        let mut merge_objects = SelfMergeObjects { b: &mut *b, curves_3d: &mut curves_3d, uv1: &uv1, uv2: &uv2, env: &mut *env, curve_ref };
-        let mut cc1 =
-            classify_on_faces(k, &mut merge_objects, &all_faces, face, IntersectObject::UvCurve(i, false), c.uv_curve_1.natural_interval(), tol)?;
+        let mut merge_objects = SelfMergeObjects {
+            b: &mut *b,
+            curves_3d: &mut curves_3d,
+            uv1: &uv1,
+            uv2: &uv2,
+            env: &mut *env,
+            curve_ref,
+        };
+        let mut cc1 = classify_on_faces(
+            k,
+            &mut merge_objects,
+            &all_faces,
+            face,
+            IntersectObject::UvCurve(i, false),
+            c.uv_curve_1.natural_interval(),
+            tol,
+        )?;
         let new_faces = set_curve_and_merge(k, &mut merge_objects, &mut cc1, curve_3d)?;
         all_faces.extend(new_faces);
         // (the intervals are copied: the gluing below edits the B-rep the
@@ -2305,8 +2782,23 @@ pub fn merge_self_intersection_curves(
                 continue;
             }
             let e1 = mid_edge(ivl)?;
-            let mut merge_objects = SelfMergeObjects { b: &mut *b, curves_3d: &mut curves_3d, uv1: &uv1, uv2: &uv2, env: &mut *env, curve_ref };
-            let mut cc2 = classify_on_faces(k, &mut merge_objects, &all_faces, face, IntersectObject::UvCurve(i, true), ivl.interval, tol)?;
+            let mut merge_objects = SelfMergeObjects {
+                b: &mut *b,
+                curves_3d: &mut curves_3d,
+                uv1: &uv1,
+                uv2: &uv2,
+                env: &mut *env,
+                curve_ref,
+            };
+            let mut cc2 = classify_on_faces(
+                k,
+                &mut merge_objects,
+                &all_faces,
+                face,
+                IntersectObject::UvCurve(i, true),
+                ivl.interval,
+                tol,
+            )?;
             if cc2.size() != 1 {
                 continue;
             }
@@ -2332,7 +2824,17 @@ pub fn merge_self_intersection_curves(
                 glue_vertices(k, b, v(end1)?, v(end2)?, env)?;
             }
             if e1 != e2 {
-                glue_edges_general(k, b, Some(e1), OrientType::Same, tol, false, Some(e2), None, env)?;
+                glue_edges_general(
+                    k,
+                    b,
+                    Some(e1),
+                    OrientType::Same,
+                    tol,
+                    false,
+                    Some(e2),
+                    None,
+                    env,
+                )?;
             }
             new_edges.push(e1);
         }
@@ -2350,11 +2852,17 @@ mod tests {
     use crate::topology::Region;
 
     fn key_of(_e: EntityRef) -> ObjectRef {
-        ObjectRef { type_code: 0, key: ObjectKey(0) }
+        ObjectRef {
+            type_code: 0,
+            key: ObjectKey(0),
+        }
     }
 
     fn on_list() -> Region {
-        Region { in_brep: true, ..Region::default() }
+        Region {
+            in_brep: true,
+            ..Region::default()
+        }
     }
 
     #[test]
@@ -2367,7 +2875,8 @@ mod tests {
         let mut injected = false;
         let result = unstitch_with(&mut k, &mut b, None, |k, src, faces, dest| {
             let before = p1::faces(dest, None)?.len();
-            let mut copies = copy_faces_carrying(k, src, faces, dest).expect("normal face copy must reach the fault injection");
+            let mut copies = copy_faces_carrying(k, src, faces, dest)
+                .expect("normal face copy must reach the fault injection");
             if faces.len() > 1 {
                 // The return trip copies the whole batch. Remove the first output
                 // and make a second copy of the next source: the face count still
@@ -2376,10 +2885,14 @@ mod tests {
                 let duplicated = copies[1].0;
                 let editing = dest.editing_enabled();
                 dest.set_editing_enabled(true);
-                super::super::p5::remove_faces(k, dest, true, &[removed]).expect("fault injection must remove one output");
+                super::super::p5::remove_faces(k, dest, true, &[removed])
+                    .expect("fault injection must remove one output");
                 dest.set_editing_enabled(editing);
                 copies.retain(|&(source, _)| source != skipped);
-                copies.extend(copy_faces_carrying(k, src, &[duplicated], dest).expect("fault injection must make a second output"));
+                copies.extend(
+                    copy_faces_carrying(k, src, &[duplicated], dest)
+                        .expect("fault injection must make a second output"),
+                );
                 assert_eq!(p1::faces(dest, None)?.len(), before + faces.len());
                 assert_eq!(copies.len(), faces.len());
                 injected = true;
@@ -2389,11 +2902,20 @@ mod tests {
         assert!(injected, "did not reach the return trip: {result:?}");
         assert!(result.is_err(), "{result:?}");
         assert_eq!(p1::faces(&b, None).unwrap(), original);
-        let validation = super::super::validation::check_brep(&mut k, &mut b, super::super::validation::CheckLevel::Level2).unwrap().lines();
+        let validation = super::super::validation::check_brep(
+            &mut k,
+            &mut b,
+            super::super::validation::CheckLevel::Level2,
+        )
+        .unwrap()
+        .lines();
         assert!(validation.is_empty(), "{validation:?}");
         assert_eq!(p1::edges(&b, None).unwrap().len(), 12);
         assert_eq!(p1::vertices(&b, None).unwrap().len(), 8);
-        assert!(p1::edges(&b, None).unwrap().into_iter().all(|e| { crate::topology::edge::faces(&b, e, None).unwrap().len() == 2 }));
+        assert!(p1::edges(&b, None)
+            .unwrap()
+            .into_iter()
+            .all(|e| { crate::topology::edge::faces(&b, e, None).unwrap().len() == 2 }));
     }
 
     #[test]
@@ -2404,20 +2926,31 @@ mod tests {
         let mut b = create_box(&mut k, Vec3::ZERO, 20.0, 20.0, 20.0).unwrap();
         let original = p1::faces(&b, None).unwrap();
         let mut injected = false;
-        let result = unstitch_with(&mut k, &mut b, Some(&original[..1]), |k, src, faces, dest| {
-            let mut copies = copy_faces_carrying(k, src, faces, dest)?;
-            if !injected {
-                assert_eq!(copies.len(), 1);
-                // One output arrived, but its provenance names a different source.
-                copies[0].0 = original[1];
-                injected = true;
-            }
-            Ok(copies)
-        });
+        let result = unstitch_with(
+            &mut k,
+            &mut b,
+            Some(&original[..1]),
+            |k, src, faces, dest| {
+                let mut copies = copy_faces_carrying(k, src, faces, dest)?;
+                if !injected {
+                    assert_eq!(copies.len(), 1);
+                    // One output arrived, but its provenance names a different source.
+                    copies[0].0 = original[1];
+                    injected = true;
+                }
+                Ok(copies)
+            },
+        );
         assert!(injected);
         assert_eq!(result, Err(SolidError::sm_err(OP_UNSTITCH)));
         assert_eq!(p1::faces(&b, None).unwrap(), original);
-        let validation = super::super::validation::check_brep(&mut k, &mut b, super::super::validation::CheckLevel::Level2).unwrap().lines();
+        let validation = super::super::validation::check_brep(
+            &mut k,
+            &mut b,
+            super::super::validation::CheckLevel::Level2,
+        )
+        .unwrap()
+        .lines();
         assert!(validation.is_empty(), "{validation:?}");
         assert_eq!(p1::edges(&b, None).unwrap().len(), 12);
         assert_eq!(p1::vertices(&b, None).unwrap().len(), 8);
@@ -2474,7 +3007,10 @@ mod tests {
     }
 
     fn face_ref(f: FaceId) -> ObjectRef {
-        ObjectRef { type_code: fp2::TYPE, key: ObjectKey(1 + u64::from(f.index())) }
+        ObjectRef {
+            type_code: fp2::TYPE,
+            key: ObjectKey(1 + u64::from(f.index())),
+        }
     }
 
     fn plane() -> Surface {
@@ -2489,12 +3025,22 @@ mod tests {
     fn curve_owner_slots_retain_discarded_inputs_before_a_later_failure() {
         let mut k = Kernel::default();
         let mut b = Brep::new();
-        let region = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        let region = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
         b.set_infinite_region(Some(region));
         let mut owners = vec![Some(EdgeId::from_index(99))];
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key_of,
+        };
         let result = make_face_with_curve_owners(
             &mut k,
             &mut b,
@@ -2529,18 +3075,35 @@ mod tests {
         let build = |vertex_slots: &[usize]| {
             let mut k = Kernel::default();
             let mut b = Brep::new();
-            let region = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+            let region = b
+                .add_region_record(Region {
+                    in_brep: true,
+                    ..Region::default()
+                })
+                .unwrap();
             b.set_infinite_region(Some(region));
             let uv_curves = (0..4)
                 .map(|i| {
                     let (p, q) = (corners[i], corners[(i + 1) % 4]);
-                    Curve::from(BSplineCurve::create_line_segment(2, Vec3::new(p.0, p.1, 0.0), Vec3::new(q.0, q.1, 0.0)).unwrap())
+                    Curve::from(
+                        BSplineCurve::create_line_segment(
+                            2,
+                            Vec3::new(p.0, p.1, 0.0),
+                            Vec3::new(q.0, q.1, 0.0),
+                        )
+                        .unwrap(),
+                    )
                 })
                 .collect();
             let mut owners = Vec::new();
             let mut records = crate::topology::topology::NotifyRecords::new();
             let mut attributes = AttributeStore::default();
-            let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+            let mut env = ed::NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: None,
+                key_of: &key_of,
+            };
             let made = make_face_with_curve_owners_at_vertices(
                 &mut k,
                 &mut b,
@@ -2583,15 +3146,55 @@ mod tests {
         let e = b.add_edge(v0, v1).unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attrs, context: None, key_of: &key_of };
-        for (s, d) in [(None, Some(e)), (Some(e), None), (None, None), (Some(e), Some(e))] {
-            glue_edges_general(&mut k, &mut b, s, OrientType::Same, 0.0, true, d, None, &mut env).unwrap();
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attrs,
+            context: None,
+            key_of: &key_of,
+        };
+        for (s, d) in [
+            (None, Some(e)),
+            (Some(e), None),
+            (None, None),
+            (Some(e), Some(e)),
+        ] {
+            glue_edges_general(
+                &mut k,
+                &mut b,
+                s,
+                OrientType::Same,
+                0.0,
+                true,
+                d,
+                None,
+                &mut env,
+            )
+            .unwrap();
         }
         let e2 = b.add_edge(v0, v1).unwrap();
-        let r = glue_edges_general(&mut k, &mut b, Some(e), OrientType::Same, 0.0, true, Some(e2), None, &mut env);
+        let r = glue_edges_general(
+            &mut k,
+            &mut b,
+            Some(e),
+            OrientType::Same,
+            0.0,
+            true,
+            Some(e2),
+            None,
+            &mut env,
+        );
         // two bare edges (no edge uses): past the B-rep notifications the edge use walk
         // dereferences the missing primary edge use
-        assert!(matches!(r, Err(SolidError::InvalidInput { reason: "edge without primary edge use", .. })), "glue: {r:?}");
+        assert!(
+            matches!(
+                r,
+                Err(SolidError::InvalidInput {
+                    reason: "edge without primary edge use",
+                    ..
+                })
+            ),
+            "glue: {r:?}"
+        );
     }
 
     // A triangular sheet and a separate wire: deleting the sheet's first edge is
@@ -2599,7 +3202,10 @@ mod tests {
     // the B-rep, edge and incident-face notification prefix.
     fn glue_notification_fixture() -> (Brep, EdgeId, EdgeId, FaceId) {
         use crate::topology::shell::{ShellMembers, ShellType};
-        use crate::topology::{Edgeuse, EdgeuseOwner, Faceuse, LoopEdge, Loopuse, LoopuseStart, Vertexuse, VertexuseOwner};
+        use crate::topology::{
+            Edgeuse, EdgeuseOwner, Faceuse, LoopEdge, Loopuse, LoopuseStart, Vertexuse,
+            VertexuseOwner,
+        };
 
         let mut b = Brep::new_with_infinite_region().unwrap();
         b.set_key(ObjectKey(9_876_543_210));
@@ -2614,12 +3220,20 @@ mod tests {
         b.face_mut(face).unwrap().surface = Some(plane());
         b.face_mut(face).unwrap().uv_domain = dom();
         b.face_mut(face).unwrap().rectangular_trim = 0;
-        let faceuses = [OrientType::Same, OrientType::Opposite]
-            .map(|orientation| b.add_faceuse_record(Faceuse { face: Some(face), shell: Some(sheet), orientation, ..Faceuse::default() }).unwrap());
+        let faceuses = [OrientType::Same, OrientType::Opposite].map(|orientation| {
+            b.add_faceuse_record(Faceuse {
+                face: Some(face),
+                shell: Some(sheet),
+                orientation,
+                ..Faceuse::default()
+            })
+            .unwrap()
+        });
         b.face_mut(face).unwrap().faceuse = Some(faceuses[0]);
         b.shell_mut(sheet).unwrap().shell_type = ShellType::Faceuse;
         b.shell_mut(sheet).unwrap().members = ShellMembers::Faceuses(faceuses.to_vec());
-        let vertices = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, Vec3::Z + Vec3::X].map(|point| b.add_vertex(point).unwrap());
+        let vertices = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, Vec3::Z + Vec3::X]
+            .map(|point| b.add_vertex(point).unwrap());
         let edges = [(0, 1), (1, 2), (2, 0), (3, 4)].map(|(start, end)| {
             let edge = b.add_edge(vertices[start], vertices[end]).unwrap();
             let curve = Curve::from(crate::curve::line::Line::from_points(
@@ -2631,9 +3245,26 @@ mod tests {
             b.edge_mut(edge).unwrap().curve = Some(curve);
             edge
         });
-        let loop_ = b.add_loop(face, edges[..3].iter().map(|&edge| LoopEdge { edge, forward: true }).collect()).unwrap();
+        let loop_ = b
+            .add_loop(
+                face,
+                edges[..3]
+                    .iter()
+                    .map(|&edge| LoopEdge {
+                        edge,
+                        forward: true,
+                    })
+                    .collect(),
+            )
+            .unwrap();
         let loopuses = faceuses.map(|fu| {
-            b.add_loopuse_record(Loopuse { faceuse: Some(fu), loop_: Some(loop_), orientation: OrientType::Same, ..Loopuse::default() }).unwrap()
+            b.add_loopuse_record(Loopuse {
+                faceuse: Some(fu),
+                loop_: Some(loop_),
+                orientation: OrientType::Same,
+                ..Loopuse::default()
+            })
+            .unwrap()
         });
         b.loop_mut(loop_).unwrap().loopuse = Some(loopuses[0]);
         for side in 0..2 {
@@ -2643,13 +3274,25 @@ mod tests {
         }
         for (index, edge) in edges.into_iter().enumerate() {
             let ends = b.edge(edge).unwrap().vertices;
-            for (side, orientation) in [OrientType::Same, OrientType::Opposite].into_iter().enumerate() {
+            for (side, orientation) in [OrientType::Same, OrientType::Opposite]
+                .into_iter()
+                .enumerate()
+            {
                 let vertex = ends[side];
-                let vu = b.add_vertexuse_record(Vertexuse { vertex: Some(vertex), ..Vertexuse::default() }).unwrap();
+                let vu = b
+                    .add_vertexuse_record(Vertexuse {
+                        vertex: Some(vertex),
+                        ..Vertexuse::default()
+                    })
+                    .unwrap();
                 let eu = b
                     .add_edgeuse_record(Edgeuse {
                         edge: Some(edge),
-                        owner: if index < 3 { EdgeuseOwner::Loopuse(Some(loopuses[side])) } else { EdgeuseOwner::Shell(Some(wire)) },
+                        owner: if index < 3 {
+                            EdgeuseOwner::Loopuse(Some(loopuses[side]))
+                        } else {
+                            EdgeuseOwner::Shell(Some(wire))
+                        },
                         vertexuse: Some(vu),
                         orientation,
                         ..Edgeuse::default()
@@ -2661,7 +3304,10 @@ mod tests {
             }
         }
         for (side, &loopuse) in loopuses.iter().enumerate() {
-            let uses = edges[..3].iter().map(|&edge| b.edge(edge).unwrap().edgeuses[side]).collect::<Vec<_>>();
+            let uses = edges[..3]
+                .iter()
+                .map(|&edge| b.edge(edge).unwrap().edgeuses[side])
+                .collect::<Vec<_>>();
             b.loopuse_mut(loopuse).unwrap().start = LoopuseStart::Edgeuse(Some(uses[0]));
             for index in 0..3 {
                 let (next, previous) = if side == 0 { (1, 2) } else { (2, 1) };
@@ -2671,7 +3317,8 @@ mod tests {
             }
         }
         b.shell_mut(wire).unwrap().shell_type = ShellType::Wire;
-        b.shell_mut(wire).unwrap().members = ShellMembers::Edgeuse(b.edge(edges[3]).unwrap().edgeuses[0]);
+        b.shell_mut(wire).unwrap().members =
+            ShellMembers::Edgeuse(b.edge(edges[3]).unwrap().edgeuses[0]);
         (b, edges[3], edges[0], face)
     }
 
@@ -2687,16 +3334,20 @@ mod tests {
         for (eu, vertex) in wire_uses.into_iter().zip(shared_ends) {
             let vu = eu1::vertexuse(&b, eu).unwrap().unwrap();
             let old_vertex = b.vertexuse(vu).unwrap().vertex.unwrap();
-            b.vertex_mut(old_vertex).unwrap().vertexuses.retain(|&candidate| candidate != vu);
+            b.vertex_mut(old_vertex)
+                .unwrap()
+                .vertexuses
+                .retain(|&candidate| candidate != vu);
             b.vertex_mut(vertex).unwrap().vertexuses.push(vu);
             b.vertexuse_mut(vu).unwrap().vertex = Some(vertex);
         }
         b.edge_mut(surviving).unwrap().vertices = shared_ends;
-        b.edge_mut(surviving).unwrap().curve = Some(Curve::from(crate::curve::line::Line::from_points(
-            b.vertex(shared_ends[0]).unwrap().point,
-            b.vertex(shared_ends[1]).unwrap().point,
-            3,
-        )));
+        b.edge_mut(surviving).unwrap().curve =
+            Some(Curve::from(crate::curve::line::Line::from_points(
+                b.vertex(shared_ends[0]).unwrap().point,
+                b.vertex(shared_ends[1]).unwrap().point,
+                3,
+            )));
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
         glue_edges_general(
@@ -2708,7 +3359,12 @@ mod tests {
             false,
             Some(deleted),
             None,
-            &mut ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of },
+            &mut ed::NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: None,
+                key_of: &key_of,
+            },
         )
         .unwrap();
         assert!(!p1::edges(&b, None).unwrap().contains(&deleted));
@@ -2732,23 +3388,29 @@ mod tests {
         for (eu, vertex) in wire_uses.into_iter().zip(shared_ends) {
             let vu = eu1::vertexuse(&b, eu).unwrap().unwrap();
             let old_vertex = b.vertexuse(vu).unwrap().vertex.unwrap();
-            b.vertex_mut(old_vertex).unwrap().vertexuses.retain(|&candidate| candidate != vu);
+            b.vertex_mut(old_vertex)
+                .unwrap()
+                .vertexuses
+                .retain(|&candidate| candidate != vu);
             b.vertex_mut(vertex).unwrap().vertexuses.push(vu);
             b.vertexuse_mut(vu).unwrap().vertex = Some(vertex);
         }
         b.edge_mut(surviving).unwrap().vertices = shared_ends;
-        b.edge_mut(surviving).unwrap().curve = Some(Curve::from(crate::curve::line::Line::from_points(
-            b.vertex(shared_ends[0]).unwrap().point,
-            b.vertex(shared_ends[1]).unwrap().point,
-            3,
-        )));
+        b.edge_mut(surviving).unwrap().curve =
+            Some(Curve::from(crate::curve::line::Line::from_points(
+                b.vertex(shared_ends[0]).unwrap().point,
+                b.vertex(shared_ends[1]).unwrap().point,
+                3,
+            )));
         // distinct identities per entity (the module's `key_of` names every edge alike)
         let key_of = crate::topology::loopuse::notify_ref;
         let surviving_ref = key_of(EntityRef::Edge(surviving));
         let deleted_ref = key_of(EntityRef::Edge(deleted));
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let shared = attributes.insert(Attribute::long(81, 912, Behavior::Reference)).unwrap();
+        let shared = attributes
+            .insert(Attribute::long(81, 912, Behavior::Reference))
+            .unwrap();
         attributes.add_attribute(surviving_ref.key, shared).unwrap();
         attributes.add_attribute(deleted_ref.key, shared).unwrap();
         glue_edges_general(
@@ -2760,17 +3422,30 @@ mod tests {
             false,
             Some(deleted),
             None,
-            &mut ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of },
+            &mut ed::NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: None,
+                key_of: &key_of,
+            },
         )
         .unwrap();
         assert!(b.edge(deleted).is_err());
         assert_eq!(attributes.users(shared).unwrap(), vec![surviving_ref.key]);
         assert!(!k.context.doing_boolean());
         // one SM_NO_DESTRUCTION of the deleted edge for each installed callback
-        let mut destructions: Vec<_> =
-            events.lock().unwrap().iter().filter(|e| e.operation == NotifyOperation::Destruction).map(|e| (e.callback, e.caller)).collect();
+        let mut destructions: Vec<_> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e.operation == NotifyOperation::Destruction)
+            .map(|e| (e.callback, e.caller))
+            .collect();
         destructions.sort_by_key(|(callback, _)| *callback);
-        assert_eq!(destructions, vec![("system", deleted_ref), ("user", deleted_ref)]);
+        assert_eq!(
+            destructions,
+            vec![("system", deleted_ref), ("user", deleted_ref)]
+        );
     }
 
     #[test]
@@ -2803,14 +3478,17 @@ mod tests {
             edge_record.set_all_flags(0x40);
             let mut face_record = Topology::default();
             face_record.set_user_index1(912);
-            let mut records = crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
-                (surviving_ref.key, edge_record),
-                (deleted_ref.key, edge_record),
-                (face_ref.key, face_record),
-            ]));
+            let mut records =
+                crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
+                    (surviving_ref.key, edge_record),
+                    (deleted_ref.key, edge_record),
+                    (face_ref.key, face_record),
+                ]));
             let before = records.clone();
             let mut attributes = AttributeStore::default();
-            let label = attributes.insert(Attribute::long(81, 912, Behavior::Reference)).unwrap();
+            let label = attributes
+                .insert(Attribute::long(81, 912, Behavior::Reference))
+                .unwrap();
             attributes.add_attribute(face_ref.key, label).unwrap();
             let result = glue_edges_general(
                 &mut k,
@@ -2824,7 +3502,11 @@ mod tests {
                 &mut ed::NotifyEnv {
                     records: &mut records,
                     attributes: &mut attributes,
-                    context: if with_context { Some(&mut context) } else { None },
+                    context: if with_context {
+                        Some(&mut context)
+                    } else {
+                        None
+                    },
                     key_of: &key_of,
                 },
             );
@@ -2839,12 +3521,31 @@ mod tests {
             let expected = if with_context {
                 [
                     (NotifyOperation::PreEdit, brep, [Some(brep), None, None]),
-                    (NotifyOperation::PreEdit, surviving_ref, [Some(surviving_ref), Some(brep), None]),
-                    (NotifyOperation::MergeInBrep, brep, [Some(surviving_ref), Some(deleted_ref), Some(brep)]),
-                    (NotifyOperation::PreEdit, face_ref, [Some(face_ref), Some(brep), None]),
+                    (
+                        NotifyOperation::PreEdit,
+                        surviving_ref,
+                        [Some(surviving_ref), Some(brep), None],
+                    ),
+                    (
+                        NotifyOperation::MergeInBrep,
+                        brep,
+                        [Some(surviving_ref), Some(deleted_ref), Some(brep)],
+                    ),
+                    (
+                        NotifyOperation::PreEdit,
+                        face_ref,
+                        [Some(face_ref), Some(brep), None],
+                    ),
                 ]
                 .into_iter()
-                .flat_map(|(operation, caller, data)| ["user", "system"].map(|callback| callbacks::Event { callback, operation, caller, data }))
+                .flat_map(|(operation, caller, data)| {
+                    ["user", "system"].map(|callback| callbacks::Event {
+                        callback,
+                        operation,
+                        caller,
+                        data,
+                    })
+                })
                 .collect::<Vec<_>>()
             } else {
                 Vec::new()
@@ -2860,15 +3561,76 @@ mod tests {
         let opts = MakeFaceOptions::default();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attrs, context: None, key_of: &key_of };
-        let e = make_face(&mut k, &mut b, None, &[], &[], &[], None, &dom(), OrientType::Same, &opts, &face_ref, &mut env);
-        assert!(matches!(e, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
-        let e = make_face(&mut k, &mut b, None, &[], &[], &[], Some(plane()), &dom(), OrientType::Same, &opts, &face_ref, &mut env);
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attrs,
+            context: None,
+            key_of: &key_of,
+        };
+        let e = make_face(
+            &mut k,
+            &mut b,
+            None,
+            &[],
+            &[],
+            &[],
+            None,
+            &dom(),
+            OrientType::Same,
+            &opts,
+            &face_ref,
+            &mut env,
+        );
+        assert!(matches!(
+            e,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
+        let e = make_face(
+            &mut k,
+            &mut b,
+            None,
+            &[],
+            &[],
+            &[],
+            Some(plane()),
+            &dom(),
+            OrientType::Same,
+            &opts,
+            &face_ref,
+            &mut env,
+        );
         // no infinite region: MakeFaceTopology's NULL region
-        assert!(matches!(e, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
-        let inf = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        assert!(matches!(
+            e,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
+        let inf = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
         b.set_infinite_region_record(Some(inf));
-        let e = make_face(&mut k, &mut b, None, &[], &[], &[], Some(plane()), &dom(), OrientType::Same, &opts, &face_ref, &mut env);
+        let e = make_face(
+            &mut k,
+            &mut b,
+            None,
+            &[],
+            &[],
+            &[],
+            Some(plane()),
+            &dom(),
+            OrientType::Same,
+            &opts,
+            &face_ref,
+            &mut env,
+        );
         // the infinite region: an edgeless face in a new shell of that region
         let made = e.unwrap();
         let face = made.face.unwrap();
@@ -2876,7 +3638,10 @@ mod tests {
         assert_eq!(made.region, None);
         assert_eq!(b.region(inf).unwrap().shells, vec![shell]);
         assert_eq!(b.face(face).unwrap().uv_domain, dom());
-        assert_eq!(b.face(face).unwrap().surface.as_ref().unwrap().owner(), Some(face_ref(face)));
+        assert_eq!(
+            b.face(face).unwrap().surface.as_ref().unwrap().owner(),
+            Some(face_ref(face))
+        );
     }
 
     #[test]
@@ -2884,17 +3649,30 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = Brep::new_with_infinite_region().unwrap();
         let mut surface = plane();
-        let key = k.context.geometry_key(surface.notify_identity_slot()).unwrap();
+        let key = k
+            .context
+            .geometry_key(surface.notify_identity_slot())
+            .unwrap();
         let mut transfer = p6::FaceSurfaceTransfer::new(surface);
         let mut out = NewFace::default();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key_of,
+        };
         make_face_with_curves_transfer(
             &mut k,
             &mut b,
             None,
-            FaceCurvesInput { loops: vec![1], curves_3d: Some(vec![None]), orientations: vec![OrientType::Same], ..Default::default() },
+            FaceCurvesInput {
+                loops: vec![1],
+                curves_3d: Some(vec![None]),
+                orientations: vec![OrientType::Same],
+                ..Default::default()
+            },
             &mut transfer,
             &dom(),
             OrientType::Same,
@@ -2906,14 +3684,22 @@ mod tests {
         .unwrap();
         let face = out.face.unwrap();
         assert_eq!(transfer.installed_face(), Some(face));
-        assert!(matches!(transfer.into_location().unwrap(), p6::FaceSurfaceLocation::Installed(id) if id==face));
+        assert!(
+            matches!(transfer.into_location().unwrap(), p6::FaceSurfaceLocation::Installed(id) if id==face)
+        );
         let installed = b.face(face).unwrap().surface.as_ref().unwrap();
         // Clone resets the issued identity: this proves transfer of the original,
         // rather than merely equal geometry or a copied owner field.
         assert_eq!(installed.notify_key(), Some(key));
         assert_eq!(installed.owner(), Some(face_ref(face)));
-        assert_eq!(b.geometry_owner_keys.get(&EntityRef::Face(face)), Some(&face_ref(face)));
-        assert_eq!(installed.owner_zone_tol_3d(), Some(b.face(face).unwrap().tolerance));
+        assert_eq!(
+            b.geometry_owner_keys.get(&EntityRef::Face(face)),
+            Some(&face_ref(face))
+        );
+        assert_eq!(
+            installed.owner_zone_tol_3d(),
+            Some(b.face(face).unwrap().tolerance)
+        );
     }
 
     #[test]
@@ -2922,15 +3708,32 @@ mod tests {
         for late in [false, true] {
             for old_owner in [None, Some(face_ref(FaceId::from_index(99)))] {
                 let mut k = Kernel::default();
-                let mut b = if late { Brep::new_with_infinite_region().unwrap() } else { Brep::new() };
+                let mut b = if late {
+                    Brep::new_with_infinite_region().unwrap()
+                } else {
+                    Brep::new()
+                };
                 let mut surface = plane();
                 surface.set_owner(old_owner);
-                let key = k.context.geometry_key(surface.notify_identity_slot()).unwrap();
+                let key = k
+                    .context
+                    .geometry_key(surface.notify_identity_slot())
+                    .unwrap();
                 let mut transfer = p6::FaceSurfaceTransfer::new(surface);
-                let mut out = MakeFaceAttempt { status: Ok(()), region: None, shell: None, face: None };
+                let mut out = MakeFaceAttempt {
+                    status: Ok(()),
+                    region: None,
+                    shell: None,
+                    face: None,
+                };
                 let mut records = crate::topology::topology::NotifyRecords::new();
                 let mut attributes = AttributeStore::default();
-                let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+                let mut env = ed::NotifyEnv {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    context: None,
+                    key_of: &key_of,
+                };
                 let vertices = [VertexId::from_index(99)];
                 let result = make_face_transfer_attempt_with_state(
                     &mut k,
@@ -2955,17 +3758,31 @@ mod tests {
                     let face = out.face.unwrap();
                     assert!(out.shell.is_some());
                     assert_eq!(transfer.installed_face(), Some(face));
-                    assert!(matches!(transfer.into_location().unwrap(), p6::FaceSurfaceLocation::Installed(id) if id == face));
+                    assert!(
+                        matches!(transfer.into_location().unwrap(), p6::FaceSurfaceLocation::Installed(id) if id == face)
+                    );
                     let record = b.face(face).unwrap();
                     let installed = record.surface.as_ref().unwrap();
-                    assert!(matches!(installed.kind(), crate::surface::surface::SurfaceKind::Plane(_)));
+                    assert!(matches!(
+                        installed.kind(),
+                        crate::surface::surface::SurfaceKind::Plane(_)
+                    ));
                     assert_eq!(installed.notify_key(), Some(key));
                     assert_eq!(installed.owner(), Some(face_ref(face)));
-                    assert_eq!(b.geometry_owner_keys.get(&EntityRef::Face(face)), Some(&face_ref(face)));
+                    assert_eq!(
+                        b.geometry_owner_keys.get(&EntityRef::Face(face)),
+                        Some(&face_ref(face))
+                    );
                     assert_eq!(installed.owner_zone_tol_3d(), Some(record.tolerance));
                 } else {
                     result.unwrap();
-                    assert!(matches!(out.status, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+                    assert!(matches!(
+                        out.status,
+                        Err(SolidError::Upstream {
+                            code: crate::error::SM_ERR_NULL_POINTER,
+                            ..
+                        })
+                    ));
                     assert_eq!(out.face, None);
                     assert_eq!(out.shell, None);
                     assert!(b.faces().is_empty());
@@ -2989,19 +3806,29 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = Brep::new_with_infinite_region().unwrap();
         let mut surface = plane();
-        let key = k.context.geometry_key(surface.notify_identity_slot()).unwrap();
+        let key = k
+            .context
+            .geometry_key(surface.notify_identity_slot())
+            .unwrap();
         let mut transfer = p6::FaceSurfaceTransfer::new(surface);
         let mut out = NewFace::default();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key_of,
+        };
         let error = make_face_with_curves_transfer(
             &mut k,
             &mut b,
             None,
             FaceCurvesInput {
                 loops: vec![1],
-                curves_3d: Some(vec![Some(Curve::from(crate::curve::line::Line::from_points(Point3::ZERO, Point3::X, 3)))]),
+                curves_3d: Some(vec![Some(Curve::from(
+                    crate::curve::line::Line::from_points(Point3::ZERO, Point3::X, 3),
+                ))]),
                 orientations: vec![OrientType::Same],
                 ..Default::default()
             },
@@ -3014,7 +3841,13 @@ mod tests {
             &mut out,
         )
         .unwrap_err();
-        assert!(matches!(error, SolidError::InvalidInput { reason: "loop does not close", .. }));
+        assert!(matches!(
+            error,
+            SolidError::InvalidInput {
+                reason: "loop does not close",
+                ..
+            }
+        ));
         assert_eq!(out.face, None);
         assert_eq!(transfer.installed_face(), None);
         match transfer.into_location().unwrap() {
@@ -3046,11 +3879,19 @@ mod tests {
             let mut external = Context::default();
             let external_events = callbacks::install(&mut external);
             let mut b = Brep::new();
-            let region = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+            let region = b
+                .add_region_record(Region {
+                    in_brep: true,
+                    ..Region::default()
+                })
+                .unwrap();
             let shell = b.add_shell().unwrap();
             b.add_face(shell).unwrap();
             let expected_id = FaceId::from_index(1);
-            let owner = ObjectRef { type_code: fp2::TYPE, key: ObjectKey(9001) };
+            let owner = ObjectRef {
+                type_code: fp2::TYPE,
+                key: ObjectKey(9001),
+            };
             let requested = Cell::new(None);
             let this_face = |face| {
                 requested.set(Some(face));
@@ -3058,7 +3899,12 @@ mod tests {
             };
             let mut records = crate::topology::topology::NotifyRecords::new();
             let mut attributes = AttributeStore::default();
-            let input = FaceCurvesInput { loops: vec![1], curves_3d: Some(vec![None]), orientations: vec![OrientType::Same], ..Default::default() };
+            let input = FaceCurvesInput {
+                loops: vec![1],
+                curves_3d: Some(vec![None]),
+                orientations: vec![OrientType::Same],
+                ..Default::default()
+            };
             let key = |entity| match entity {
                 EntityRef::Face(face) => {
                     assert_eq!(face, expected_id);
@@ -3077,7 +3923,11 @@ mod tests {
                     OrientType::Same,
                     None,
                     &this_face,
-                    &mut ed::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &key },
+                    &mut ed::NotificationStores {
+                        records: &mut records,
+                        attributes: &mut attributes,
+                        key_of: &key,
+                    },
                 )
             } else {
                 make_face_with_curves(
@@ -3090,17 +3940,34 @@ mod tests {
                     OrientType::Same,
                     None,
                     &this_face,
-                    &mut ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: Some(&mut external), key_of: &key },
+                    &mut ed::NotifyEnv {
+                        records: &mut records,
+                        attributes: &mut attributes,
+                        context: Some(&mut external),
+                        key_of: &key,
+                    },
                 )
             };
             let made = result.unwrap();
             assert_eq!(made.face, Some(expected_id));
             assert_eq!(requested.get(), Some(expected_id));
-            assert_eq!(b.face(expected_id).unwrap().surface.as_ref().unwrap().owner(), Some(owner));
+            assert_eq!(
+                b.face(expected_id)
+                    .unwrap()
+                    .surface
+                    .as_ref()
+                    .unwrap()
+                    .owner(),
+                Some(owner)
+            );
             assert!(records.contains_key(&owner.key));
             let kernel_guard = kernel_events.lock().unwrap();
             let external_guard = external_events.lock().unwrap();
-            let (selected, other) = if kernel_context { (&*kernel_guard, &*external_guard) } else { (&*external_guard, &*kernel_guard) };
+            let (selected, other) = if kernel_context {
+                (&*kernel_guard, &*external_guard)
+            } else {
+                (&*external_guard, &*kernel_guard)
+            };
             assert!(!selected.is_empty());
             assert!(other.is_empty());
             drop(kernel_guard);
@@ -3118,7 +3985,11 @@ mod tests {
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
         let key_of = crate::topology::loopuse::notify_ref;
-        let mut stores = ed::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &key_of };
+        let mut stores = ed::NotificationStores {
+            records: &mut records,
+            attributes: &mut attributes,
+            key_of: &key_of,
+        };
         let mut run = |input| {
             make_face_with_curves_with_kernel_context(
                 &mut k,
@@ -3133,14 +4004,31 @@ mod tests {
                 &mut stores,
             )
         };
-        assert!(matches!(run(FaceCurvesInput { loops: vec![1], ..Default::default() }), Err(SolidError::InvalidInput { reason: "no curves", .. })));
+        assert!(matches!(
+            run(FaceCurvesInput {
+                loops: vec![1],
+                ..Default::default()
+            }),
+            Err(SolidError::InvalidInput {
+                reason: "no curves",
+                ..
+            })
+        ));
         let input = FaceCurvesInput {
             loops: vec![1],
-            curves_3d: Some(vec![Some(Curve::from(crate::curve::line::Line::from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), 3)))]),
+            curves_3d: Some(vec![Some(Curve::from(
+                crate::curve::line::Line::from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), 3),
+            ))]),
             orientations: vec![OrientType::Same],
             ..Default::default()
         };
-        assert!(matches!(run(input), Err(SolidError::InvalidInput { reason: "loop does not close", .. })));
+        assert!(matches!(
+            run(input),
+            Err(SolidError::InvalidInput {
+                reason: "loop does not close",
+                ..
+            })
+        ));
         assert_eq!(b.vertices().len(), 1);
         assert_eq!(b.shells().len(), 1);
         assert_eq!(b.vertexuses().len(), 1);
@@ -3152,7 +4040,11 @@ mod tests {
         assert_eq!(v.point, Point3::ZERO);
         assert_eq!(s.region, Some(region));
         assert_eq!(b.region(region).unwrap().shells, vec![shell]);
-        for entity in [EntityRef::Vertex(vertex), EntityRef::Shell(shell), EntityRef::Vertexuse(v.vertexuses[0])] {
+        for entity in [
+            EntityRef::Vertex(vertex),
+            EntityRef::Shell(shell),
+            EntityRef::Vertexuse(v.vertexuses[0]),
+        ] {
             assert!(records.contains_key(&key_of(entity).key));
         }
     }
@@ -3161,30 +4053,77 @@ mod tests {
     fn face_with_curves_input_errors() {
         let mut k = Kernel::default();
         let mut b = Brep::new();
-        let r = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        let r = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attrs, context: None, key_of: &key_of };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attrs,
+            context: None,
+            key_of: &key_of,
+        };
         let mut run = |b: &mut Brep, input: FaceCurvesInput, region| {
-            make_face_with_curves(&mut k, b, region, input, plane(), &dom(), OrientType::Same, None, &face_ref, &mut env)
+            make_face_with_curves(
+                &mut k,
+                b,
+                region,
+                input,
+                plane(),
+                &dom(),
+                OrientType::Same,
+                None,
+                &face_ref,
+                &mut env,
+            )
         };
         // no curves
-        let e = run(&mut b, FaceCurvesInput { loops: vec![1], ..Default::default() }, Some(r));
+        let e = run(
+            &mut b,
+            FaceCurvesInput {
+                loops: vec![1],
+                ..Default::default()
+            },
+            Some(r),
+        );
         assert!(matches!(e, Err(SolidError::InvalidInput { .. })));
         // no loops
-        let input = FaceCurvesInput { curves_3d: Some(Vec::new()), ..Default::default() };
-        assert!(matches!(run(&mut b, input, Some(r)), Err(SolidError::InvalidInput { .. })));
+        let input = FaceCurvesInput {
+            curves_3d: Some(Vec::new()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            run(&mut b, input, Some(r)),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // a NULL region is the infinite region: a degenerate curve only leaves no
         // edges, so MakeFace makes an edgeless face
         b.set_infinite_region_record(Some(r));
-        let input = FaceCurvesInput { loops: vec![1], curves_3d: Some(vec![None]), orientations: vec![OrientType::Same], ..Default::default() };
+        let input = FaceCurvesInput {
+            loops: vec![1],
+            curves_3d: Some(vec![None]),
+            orientations: vec![OrientType::Same],
+            ..Default::default()
+        };
         let first = run(&mut b, input.clone(), None).unwrap();
         let second = run(&mut b, input, Some(r)).unwrap();
         assert_eq!(first.face, Some(FaceId::from_index(0)));
         assert_eq!(second.face, Some(FaceId::from_index(1)));
         // more loop entries than curves
-        let input = FaceCurvesInput { loops: vec![3], curves_3d: Some(vec![None]), orientations: vec![OrientType::Same], ..Default::default() };
-        assert!(matches!(run(&mut b, input, Some(r)), Err(SolidError::InvalidInput { .. })));
+        let input = FaceCurvesInput {
+            loops: vec![3],
+            curves_3d: Some(vec![None]),
+            orientations: vec![OrientType::Same],
+            ..Default::default()
+        };
+        assert!(matches!(
+            run(&mut b, input, Some(r)),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -3195,10 +4134,38 @@ mod tests {
         let f = b.add_face(s).unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attrs, context: None, key_of: &key_of };
-        let curve_ref = |_: EdgeId, type_code: i64| ObjectRef { type_code, key: ObjectKey(0) };
-        assert!(merge_self_intersection_curves(&mut k, &mut b, Some(f), 1e-5, &[], &mut env, &curve_ref).unwrap().is_empty());
-        assert!(merge_self_intersection_curves(&mut k, &mut b, None, 1e-5, &[], &mut env, &curve_ref).unwrap().is_empty());
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attrs,
+            context: None,
+            key_of: &key_of,
+        };
+        let curve_ref = |_: EdgeId, type_code: i64| ObjectRef {
+            type_code,
+            key: ObjectKey(0),
+        };
+        assert!(merge_self_intersection_curves(
+            &mut k,
+            &mut b,
+            Some(f),
+            1e-5,
+            &[],
+            &mut env,
+            &curve_ref
+        )
+        .unwrap()
+        .is_empty());
+        assert!(merge_self_intersection_curves(
+            &mut k,
+            &mut b,
+            None,
+            1e-5,
+            &[],
+            &mut env,
+            &curve_ref
+        )
+        .unwrap()
+        .is_empty());
     }
 
     #[test]
@@ -3207,24 +4174,43 @@ mod tests {
         let mut b = Brep::new_with_infinite_region().unwrap();
         let mut store = AttributeStore::new();
         let mut records = crate::topology::topology::NotifyRecords::new();
-        let mut env = TopologyEnv { all_attributes: &[], attributes: &mut store, key_of: &key_of, records: &mut records, next_key: 1 };
+        let mut env = TopologyEnv {
+            all_attributes: &[],
+            attributes: &mut store,
+            key_of: &key_of,
+            records: &mut records,
+            next_key: 1,
+        };
         // an empty file is refused: it has no shell count, and upstream goes on with
         // its uninitialised lCount (#2058)
         let r = read_from_file(&mut k, &mut b, Vec::new(), FileType::Ascii, false, &mut env);
-        assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "read: {r:?}");
+        assert!(
+            matches!(r, Err(SolidError::InvalidInput { .. })),
+            "read: {r:?}"
+        );
         // the file of an empty B-rep reads as one, whose (absent) UV trim curves
         // sm_CheckAndFixUVTrimCurves finds nothing to fix in
-        let empty = crate::topology::brep_data::EMPTY_ASCII_BODY.as_bytes().to_vec();
+        let empty = crate::topology::brep_data::EMPTY_ASCII_BODY
+            .as_bytes()
+            .to_vec();
         let r = read_from_file(&mut k, &mut b, empty, FileType::Ascii, false, &mut env);
         assert!(r.is_ok(), "read: {r:?}");
         let mut src = Brep::new();
         let mut dest = Brep::new();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attrs, context: None, key_of: &key_of };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attrs,
+            context: None,
+            key_of: &key_of,
+        };
         // no faces to copy: past SetTolerance (topology.brep_p2) and the infinite region
         // (topology.brep_p1, #246) nothing runs
         let r = copy_faces(&mut k, &mut src, &[], &mut dest, false, &face_ref, &mut env);
-        assert!(matches!(&r, Ok((faces, true)) if faces.is_empty()), "copy: {r:?}");
+        assert!(
+            matches!(&r, Ok((faces, true)) if faces.is_empty()),
+            "copy: {r:?}"
+        );
     }
 }

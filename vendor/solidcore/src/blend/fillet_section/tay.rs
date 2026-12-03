@@ -24,7 +24,9 @@ pub const TAY: usize = 4;
 pub const AREA_N: i32 = 2048;
 
 /// The ring `Z` of the fork's templates: `double`, `sm_Ivl` and series over either.
-pub trait Ring: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> {
+pub trait Ring:
+    Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self>
+{
     /// `Z(double)`.
     fn lift(d: f64) -> Self;
 }
@@ -98,7 +100,10 @@ pub fn wide(a: f64, b: f64) -> Ivl {
     if a.is_nan() || b.is_nan() {
         return Ivl::whole();
     }
-    Ivl::new(a - (a.abs() * 1.0e-15 + 1.0e-300), b + (b.abs() * 1.0e-15 + 1.0e-300))
+    Ivl::new(
+        a - (a.abs() * 1.0e-15 + 1.0e-300),
+        b + (b.abs() * 1.0e-15 + 1.0e-300),
+    )
 }
 
 impl TayScalar for Ivl {
@@ -119,7 +124,10 @@ impl TayScalar for Ivl {
         if !inside {
             return (Ivl::whole(), Ivl::whole());
         }
-        (wide(self.lo.sin(), self.hi.sin()), wide(self.hi.cos(), self.lo.cos()))
+        (
+            wide(self.lo.sin(), self.hi.sin()),
+            wide(self.hi.cos(), self.lo.cos()),
+        )
     }
 }
 
@@ -134,7 +142,9 @@ impl<S: Ring> Tay<S> {
     /// `sm_Tay()`: zero.
     #[must_use]
     pub fn zero() -> Self {
-        Self { c: [S::lift(0.0); TAY + 1] }
+        Self {
+            c: [S::lift(0.0); TAY + 1],
+        }
     }
 
     /// `sm_TayOf(x0, x1)`: `x0 + x1 x`.
@@ -284,7 +294,8 @@ pub fn gn_area_integrand<Z: Ring>(n: usize, t: f64, w: Z) -> Z {
     let d1 = one - w + w * t;
     let d2 = one - w * t;
     let v = one - w;
-    let num = v * v * tn * un * (Z::lift((n + 2) as f64) * d1 * d2 + t * u * w * (Z::lift(2.0) - w));
+    let num =
+        v * v * tn * un * (Z::lift((n + 2) as f64) * d1 * d2 + t * u * w * (Z::lift(2.0) - w));
     num / (d * d * d1 * d1 * d2 * d2)
 }
 
@@ -311,7 +322,12 @@ pub fn gn_area_sum<Z: Ring>(n: usize, w: Z) -> Z {
 /// `x = (F1 - V).(F2 - V) / (r1 r2)`, as a series in s from the feet's and V's
 /// s-coefficients to `order` (their eps order 0).
 #[must_use]
-pub fn gn_wedge_cos<S: Ring + GnScalar>(f: &[VSer<S>; 2], v: &VSer<S>, rr: f64, order: usize) -> Tay<S> {
+pub fn gn_wedge_cos<S: Ring + GnScalar>(
+    f: &[VSer<S>; 2],
+    v: &VSer<S>,
+    rr: f64,
+    order: usize,
+) -> Tay<S> {
     let mut x = Tay::zero();
     for c in 0..3 {
         let mut a = [Tay::<S>::zero(); 2];
@@ -405,7 +421,8 @@ impl GnAreaCells {
         self.order = n;
         self.ends.clear();
         for k in 0..=cells {
-            self.ends.push(lo + (hi - lo) * f64::from(k) / f64::from(cells));
+            self.ends
+                .push(lo + (hi - lo) * f64::from(k) / f64::from(cells));
         }
         self.series = vec![None; usize::from(cells)];
         self.off.clear();
@@ -424,10 +441,13 @@ impl GnAreaCells {
     /// `Over`'s interval off the grid, taken on its own once.
     fn off_grid(&mut self, k: &Kernel, w: Ivl) -> Tay<Ivl> {
         let order = self.order;
-        *self.off.entry((w.lo.to_bits(), w.hi.to_bits())).or_insert_with(|| {
-            count_area_sum(k);
-            gn_area_sum(order, Tay::of_terms(w, Ivl::from(1.0)))
-        })
+        *self
+            .off
+            .entry((w.lo.to_bits(), w.hi.to_bits()))
+            .or_insert_with(|| {
+                count_area_sum(k);
+                gn_area_sum(order, Tay::of_terms(w, Ivl::from(1.0)))
+            })
     }
 
     /// `Over`: the series of I in w over the interval `w`.
@@ -454,7 +474,9 @@ impl GnAreaCells {
             let Some(slot) = self.series.get_mut(k) else {
                 continue;
             };
-            let sk = *slot.get_or_insert_with(|| gn_area_sum(order, Tay::of_terms(Ivl::new(e0, e1), Ivl::from(1.0))));
+            let sk = *slot.get_or_insert_with(|| {
+                gn_area_sum(order, Tay::of_terms(Ivl::new(e0, e1), Ivl::from(1.0)))
+            });
             for (rm, &sm) in r.c.iter_mut().zip(&sk.c) {
                 *rm = if k == k0 { sm } else { rm.hull(sm) };
             }

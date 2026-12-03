@@ -1,7 +1,7 @@
 //! A planar region extruded along its frame's normal between two levels: the prism the planar
 //! extrusion of `solidcore-ops` joins its pieces from.
 //!
-//! Not upstream: the placement upstream fork's extrusion of planar regions made (`crate::extrude`
+//! Not upstream: the placement SolidCraft's extrusion of planar regions made (`crate::extrude`
 //! for one region), moved into the kernel (docs/layers.md §1). The solid is the kernel's linear
 //! sweep (`SmApiCreateLinearSweep`) of the region's curves.
 //!
@@ -25,11 +25,24 @@ const OP: &str = "prism::extrude::extrude_region";
 /// # Errors
 ///
 /// `InvalidInput` for levels not finite or not increasing; those of the curves and the sweep.
-pub fn extrude_region(k: &mut Kernel, frame: &Frame, region: &Region2, lo: f64, hi: f64) -> Result<Brep> {
+pub fn extrude_region(
+    k: &mut Kernel,
+    frame: &Frame,
+    region: &Region2,
+    lo: f64,
+    hi: f64,
+) -> Result<Brep> {
     if !(lo.is_finite() && hi.is_finite() && lo < hi) {
-        return Err(SolidError::invalid_input(OP, "levels not finite and increasing"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "levels not finite and increasing",
+        ));
     }
-    let curves = region.loops().flat_map(|lp| &lp.segs).map(|s| curve_on_frame(k, frame, lo, s)).collect::<Result<Vec<_>>>()?;
+    let curves = region
+        .loops()
+        .flat_map(|lp| &lp.segs)
+        .map(|s| curve_on_frame(k, frame, lo, s))
+        .collect::<Result<Vec<_>>>()?;
     let refs: Vec<_> = curves.iter().map(Some).collect();
     let (_, _, _, n) = axes(frame);
     create_linear_sweep(k, &refs, n, hi - lo, true)

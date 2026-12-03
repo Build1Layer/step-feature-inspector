@@ -129,7 +129,13 @@ impl IsoCurve {
     /// left (`from_left`) at a knot of the iso direction. With `clamp_input` the iso
     /// parameter is clamped to the surface's natural domain.
     #[must_use]
-    pub fn new(surface: BSplineSurface, surf_param: SurfParamType, iso_parameter: f64, from_left: bool, clamp_input: bool) -> Self {
+    pub fn new(
+        surface: BSplineSurface,
+        surf_param: SurfParamType,
+        iso_parameter: f64,
+        from_left: bool,
+        clamp_input: bool,
+    ) -> Self {
         let surface = Surface::from(surface);
         // (a B-spline is never lazy: its domain is built)
         let clamp_domain = clamp_input.then(|| surface.natural_uv_domain_if_built());
@@ -154,14 +160,35 @@ impl IsoCurve {
         clamp_input: bool,
     ) -> Result<Self> {
         surface.check_evaluation_copy_depth(1)?;
-        let clamp_domain = if clamp_input { Some(surface.natural_uv_domain_with_nurb(k)?) } else { None };
-        Ok(Self::from_surface_inner(surface, surf_param, iso_parameter, from_left, clamp_domain))
+        let clamp_domain = if clamp_input {
+            Some(surface.natural_uv_domain_with_nurb(k)?)
+        } else {
+            None
+        };
+        Ok(Self::from_surface_inner(
+            surface,
+            surf_param,
+            iso_parameter,
+            from_left,
+            clamp_domain,
+        ))
     }
 
     /// The constructor body; `clamp_domain` is the surface's natural domain when the
     /// input is clamped (`bClampInput`).
-    fn from_surface_inner(surface: Surface, surf_param: SurfParamType, iso_parameter: f64, from_left: bool, clamp_domain: Option<Extent2d>) -> Self {
-        let mut c = Self { surface: Box::new(surface), surf_param, iso_parameter, from_left };
+    fn from_surface_inner(
+        surface: Surface,
+        surf_param: SurfParamType,
+        iso_parameter: f64,
+        from_left: bool,
+        clamp_domain: Option<Extent2d>,
+    ) -> Self {
+        let mut c = Self {
+            surface: Box::new(surface),
+            surf_param,
+            iso_parameter,
+            from_left,
+        };
         let Some(uv_domain) = clamp_domain else {
             return c;
         };
@@ -254,7 +281,10 @@ impl IsoCurve {
     /// Those of [`IsoCurve::create_uv_iso_line`]; [`SolidError::Unported`] from making
     /// the NURB.
     pub fn create_uv_iso_line_with_nurb(&self, k: &Kernel) -> Result<Curve> {
-        self.uv_iso_line(self.surface.natural_uv_domain_with_nurb(k)?, k.fixes.iso_curve_uv_line_both_params)
+        self.uv_iso_line(
+            self.surface.natural_uv_domain_with_nurb(k)?,
+            k.fixes.iso_curve_uv_line_both_params,
+        )
     }
 
     /// The body of `CreateUVIsoLine` over the surface's natural `domain`. With
@@ -280,7 +310,10 @@ impl IsoCurve {
             (domain.u_interval(), Vec3::new(1.0, 0.0, 0.0))
         } else {
             // the `else if` branch repeats the SM_SP_U test and is never taken
-            return Err(SolidError::InvalidInput { operation: OP_UV_ISO_LINE, reason: "Bad value for m_eSurfParam" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_UV_ISO_LINE,
+                reason: "Bad value for m_eSurfParam",
+            });
         };
 
         // create IsoLine
@@ -293,7 +326,10 @@ impl IsoCurve {
     /// # Errors
     ///
     /// [`SolidError::Unported`] (`SmSurface::CalculateContinuities`).
-    pub fn calculate_continuities(&self, k: &Kernel) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &Kernel,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         surface_calculate_continuities(k, &self.surface, self.varying_direction())
     }
 
@@ -334,7 +370,14 @@ impl IsoCurve {
     /// # Errors
     ///
     /// Those of the surface evaluation ([`BSplineSurface::evaluate`]).
-    pub fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         let side = |left: bool| if left { Side::Left } else { Side::Right };
         let uv = self.uv(t);
         let (num_u, num_v, u_left, v_left) = if self.surf_param == SurfParamType::U {
@@ -349,7 +392,12 @@ impl IsoCurve {
             uv,
             num_u,
             num_v,
-            EvaluateFlags { u_side: side(u_left), v_side: side(v_left), only_upper_half: false, non_zero_tangents },
+            EvaluateFlags {
+                u_side: side(u_left),
+                v_side: side(v_left),
+                only_upper_half: false,
+                non_zero_tangents,
+            },
         )?;
         // one of the orders is zero: the flat `[nu + 1][nv + 1]` array is the curve's
         Ok(d.into_iter().flatten().collect())
@@ -412,7 +460,10 @@ impl IsoCurve {
             db.go_to_next_line();
         }
         let Some(surface_type) = db.read_type(false)?.type_code else {
-            return Err(SolidError::InvalidInput { operation: OP_READ, reason: "surface type not read" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_READ,
+                reason: "surface type not read",
+            });
         };
         let surface = surface_read_from_db(k, surface_type, db, version)?;
 
@@ -457,18 +508,36 @@ impl IsoCurve {
 
 /// `SmSurface::CalculateContinuities(eSurfParam, ..)` (not overridden by
 /// `SmBSplineSurface`).
-fn surface_calculate_continuities(k: &Kernel, srf: &Surface, surf_param: SurfParamType) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+fn surface_calculate_continuities(
+    k: &Kernel,
+    srf: &Surface,
+    surf_param: SurfParamType,
+) -> Result<(ContinuityType, Vec<ContinuityType>)> {
     srf.calculate_continuities(k, surf_param)
 }
 
 /// `SmSurface::ReadFromDB(type, db, .., version)`: the concrete surface of the record.
-fn surface_read_from_db(k: &Kernel, surface_type: i64, db: &mut DatabaseReader, version: u64) -> Result<Surface> {
+fn surface_read_from_db(
+    k: &Kernel,
+    surface_type: i64,
+    db: &mut DatabaseReader,
+    version: u64,
+) -> Result<Surface> {
     Surface::read_from_db(k, surface_type, db, version)
 }
 
 /// `new SmLine(point, unit_vec, interval, scale, dim, context)`.
 fn new_line(point: Point3, unit_vec: Vec3, interval: &Extent1d, scale: f64, dim: u64) -> Curve {
-    Curve::from(Line::bounded(point, unit_vec, interval, &BoundedLineOptions { scale, dim, ..BoundedLineOptions::default() }))
+    Curve::from(Line::bounded(
+        point,
+        unit_vec,
+        interval,
+        &BoundedLineOptions {
+            scale,
+            dim,
+            ..BoundedLineOptions::default()
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -480,20 +549,46 @@ mod tests {
     /// A bilinear patch over `[0, 2] x [-1, 3]`.
     fn patch() -> BSplineSurface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, 1.0), CPoint::new(0.0, 1.0, 0.0, 1.0)],
-            vec![CPoint::new(1.0, 0.0, 1.0, 1.0), CPoint::new(1.0, 1.0, 2.0, 1.0)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, 1.0),
+                CPoint::new(0.0, 1.0, 0.0, 1.0),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 1.0, 1.0),
+                CPoint::new(1.0, 1.0, 2.0, 1.0),
+            ],
         ];
-        let s = Surface::new(net, 1, 1, vec![0.0, 0.0, 2.0, 2.0], vec![-1.0, -1.0, 3.0, 3.0]).expect("surface");
+        let s = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 2.0, 2.0],
+            vec![-1.0, -1.0, 3.0, 3.0],
+        )
+        .expect("surface");
         BSplineSurface::from_nurb(s, false)
     }
 
     /// The same bilinear net as [`patch`] over `[u_min, u_min + 2] x [v_min, v_min + 4]`.
     fn patch_with_domain(u_min: f64, v_min: f64) -> BSplineSurface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, 1.0), CPoint::new(0.0, 1.0, 0.0, 1.0)],
-            vec![CPoint::new(1.0, 0.0, 1.0, 1.0), CPoint::new(1.0, 1.0, 2.0, 1.0)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, 1.0),
+                CPoint::new(0.0, 1.0, 0.0, 1.0),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 1.0, 1.0),
+                CPoint::new(1.0, 1.0, 2.0, 1.0),
+            ],
         ];
-        let s = Surface::new(net, 1, 1, vec![u_min, u_min, u_min + 2.0, u_min + 2.0], vec![v_min, v_min, v_min + 4.0, v_min + 4.0]).expect("surface");
+        let s = Surface::new(
+            net,
+            1,
+            1,
+            vec![u_min, u_min, u_min + 2.0, u_min + 2.0],
+            vec![v_min, v_min, v_min + 4.0, v_min + 4.0],
+        )
+        .expect("surface");
         BSplineSurface::from_nurb(s, false)
     }
 
@@ -501,10 +596,23 @@ mod tests {
     /// intervals, zero minima: the ordinary success control).
     fn equal_domain_patch() -> BSplineSurface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, 1.0), CPoint::new(0.0, 1.0, 0.0, 1.0)],
-            vec![CPoint::new(1.0, 0.0, 1.0, 1.0), CPoint::new(1.0, 1.0, 2.0, 1.0)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, 1.0),
+                CPoint::new(0.0, 1.0, 0.0, 1.0),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 1.0, 1.0),
+                CPoint::new(1.0, 1.0, 2.0, 1.0),
+            ],
         ];
-        let s = Surface::new(net, 1, 1, vec![0.0, 0.0, 2.0, 2.0], vec![0.0, 0.0, 2.0, 2.0]).expect("surface");
+        let s = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 2.0, 2.0],
+            vec![0.0, 0.0, 2.0, 2.0],
+        )
+        .expect("surface");
         BSplineSurface::from_nurb(s, false)
     }
 
@@ -522,13 +630,23 @@ mod tests {
     /// Checks an opt-in UV line against its independent UV map (`uv_of`), its lift
     /// through the iso curve's own surface accessor and the same iso curve evaluated
     /// at the same parameter, and an independent bilinear formula (`lift_of`).
-    fn assert_uv_line(line: &Curve, k: &Kernel, iso: &IsoCurve, samples: &[f64], uv_of: impl Fn(f64) -> Point3, lift_of: impl Fn(f64) -> Point3) {
+    fn assert_uv_line(
+        line: &Curve,
+        k: &Kernel,
+        iso: &IsoCurve,
+        samples: &[f64],
+        uv_of: impl Fn(f64) -> Point3,
+        lift_of: impl Fn(f64) -> Point3,
+    ) {
         assert_eq!(line.dim(), 2);
         assert_eq!(line.natural_interval(), iso.natural_interval());
         for &t in samples {
             let p = line.evaluate_point(k, t).expect("uv line point");
             assert_point(p, uv_of(t));
-            let lifted = iso.surface().evaluate_point(k, Point2::new(p.x, p.y)).expect("lifted surface point");
+            let lifted = iso
+                .surface()
+                .evaluate_point(k, Point2::new(p.x, p.y))
+                .expect("lifted surface point");
             assert_point(lifted, iso.evaluate_point(k, t).expect("iso point"));
             assert_point(lifted, lift_of(t));
         }
@@ -574,7 +692,10 @@ mod tests {
     fn evaluation_and_errors() {
         let k = &Kernel::default();
         let a = IsoCurve::new(patch(), SurfParamType::V, 1.0, false, true);
-        assert!(matches!(a.create_uv_iso_line(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            a.create_uv_iso_line(),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // constant v = 1 on the patch: x = u / 2, y = (v + 1) / 4
         let p = a.evaluate_point(k, 0.5).expect("point");
         assert!((p.y - 0.5).abs() < 1e-12);
@@ -596,14 +717,26 @@ mod tests {
         let line = u.create_uv_iso_line_with_nurb(k).expect("default U line");
         assert_eq!(line.dim(), 2);
         assert_eq!(line.natural_interval(), Extent1d::from_min_max(0.0, 2.0));
-        assert_point(line.evaluate_point(k, 0.0).expect("start"), Point3::new(iso, -1.0, 0.0));
-        assert_point(line.evaluate_point(k, 2.0).expect("end"), Point3::new(iso, 1.0, 0.0));
+        assert_point(
+            line.evaluate_point(k, 0.0).expect("start"),
+            Point3::new(iso, -1.0, 0.0),
+        );
+        assert_point(
+            line.evaluate_point(k, 2.0).expect("end"),
+            Point3::new(iso, 1.0, 0.0),
+        );
 
         // The kernel-free entry point stays pinned even with the flag on.
         let kernel_free = u.create_uv_iso_line().expect("kernel-free U line");
         assert_eq!(kernel_free.natural_interval(), line.natural_interval());
-        assert_point(kernel_free.evaluate_point(fixed, 0.0).expect("start"), Point3::new(iso, -1.0, 0.0));
-        assert_point(kernel_free.evaluate_point(fixed, 2.0).expect("end"), Point3::new(iso, 1.0, 0.0));
+        assert_point(
+            kernel_free.evaluate_point(fixed, 0.0).expect("start"),
+            Point3::new(iso, -1.0, 0.0),
+        );
+        assert_point(
+            kernel_free.evaluate_point(fixed, 2.0).expect("end"),
+            Point3::new(iso, 1.0, 0.0),
+        );
 
         // Constant v is exactly the pinned refusal by default; the kernel-free
         // entry point keeps it even while a kernel with the flag on exists.
@@ -666,7 +799,10 @@ mod tests {
             let opt_in = on.evaluate_point(k, t).expect("opt-in point");
             let pinned = old.evaluate_point(off, t).expect("pinned point");
             assert_eq!(opt_in, pinned);
-            let lifted = u.surface().evaluate_point(off, Point2::new(pinned.x, pinned.y)).expect("pinned lift");
+            let lifted = u
+                .surface()
+                .evaluate_point(off, Point2::new(pinned.x, pinned.y))
+                .expect("pinned lift");
             assert_point(lifted, u.evaluate_point(off, t).expect("pinned iso point"));
         }
         assert_uv_line(
@@ -681,9 +817,19 @@ mod tests {
 
         // Constant v succeeds only with the flag.
         let v = IsoCurve::new(equal_domain_patch(), SurfParamType::V, iso, false, true);
-        assert!(matches!(v.create_uv_iso_line_with_nurb(off), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            v.create_uv_iso_line_with_nurb(off),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let line = v.create_uv_iso_line_with_nurb(k).expect("V line with fix");
-        assert_uv_line(&line, k, &v, &[0.0, 0.5, 2.0], |t| Point3::new(t, iso, 0.0), |t| Point3::new(t / 2.0, iso / 2.0, t * (iso + 2.0) / 4.0));
+        assert_uv_line(
+            &line,
+            k,
+            &v,
+            &[0.0, 0.5, 2.0],
+            |t| Point3::new(t, iso, 0.0),
+            |t| Point3::new(t / 2.0, iso / 2.0, t * (iso + 2.0) / 4.0),
+        );
     }
 
     #[test]

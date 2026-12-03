@@ -181,7 +181,10 @@ fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
 }
 
 fn out_of_range(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (upstream would access outside its arrays)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (upstream would access outside its arrays)",
+    }
 }
 
 /// `a[i]` (copied), or `InvalidInput` when out of range.
@@ -200,12 +203,17 @@ fn at_mut<'a, T>(a: &'a mut [T], i: usize, op: &'static str) -> Result<&'a mut T
 /// negative.
 #[inline]
 fn band_index(a: usize, b: usize, c: usize, op: &'static str) -> Result<usize> {
-    a.checked_add(b).and_then(|s| s.checked_sub(c)).ok_or_else(|| out_of_range(op))
+    a.checked_add(b)
+        .and_then(|s| s.checked_sub(c))
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// `len` copies of `value`, or `InvalidInput` instead of an allocation abort.
 fn filled<T: Clone>(len: Option<usize>, value: T, op: &'static str) -> Result<Vec<T>> {
-    let too_big = || SolidError::InvalidInput { operation: op, reason: "array size overflow" };
+    let too_big = || SolidError::InvalidInput {
+        operation: op,
+        reason: "array size overflow",
+    };
     let len = len.ok_or_else(too_big)?;
     let mut v = Vec::new();
     v.try_reserve_exact(len).map_err(|_| too_big())?;
@@ -276,24 +284,63 @@ impl CPoint {
         } else {
             NOZ
         };
-        let w = if a.w != NOW && b.w != NOW { alpha * a.w + beta * b.w } else { NOW };
+        let w = if a.w != NOW && b.w != NOW {
+            alpha * a.w + beta * b.w
+        } else {
+            NOW
+        };
         Self::new(alpha * a.x + beta * b.x, alpha * a.y + beta * b.y, z, w)
     }
 
     /// `C + alpha*A + beta*B` (`N_TranslateSum2CPts`).
     #[must_use]
     pub fn translate_sum2(c: Self, alpha: f64, a: Self, beta: f64, b: Self) -> Self {
-        let z = if a.z != NOZ && b.z != NOZ && c.z != NOZ { c.z + alpha * a.z + beta * b.z } else { NOZ };
-        let w = if a.w != NOW && b.w != NOW && c.w != NOW { c.w + alpha * a.w + beta * b.w } else { NOW };
-        Self::new(c.x + alpha * a.x + beta * b.x, c.y + alpha * a.y + beta * b.y, z, w)
+        let z = if a.z != NOZ && b.z != NOZ && c.z != NOZ {
+            c.z + alpha * a.z + beta * b.z
+        } else {
+            NOZ
+        };
+        let w = if a.w != NOW && b.w != NOW && c.w != NOW {
+            c.w + alpha * a.w + beta * b.w
+        } else {
+            NOW
+        };
+        Self::new(
+            c.x + alpha * a.x + beta * b.x,
+            c.y + alpha * a.y + beta * b.y,
+            z,
+            w,
+        )
     }
 
     /// `alf*A + bet*B + gam*C + del*D` (`N_Combine4CPts`).
     #[must_use]
-    pub fn combine4(alf: f64, a: Self, bet: f64, b: Self, gam: f64, c: Self, del: f64, d: Self) -> Self {
-        let z = if a.z != NOZ && b.z != NOZ && c.z != NOZ && d.z != NOZ { alf * a.z + bet * b.z + gam * c.z + del * d.z } else { NOZ };
-        let w = if a.w != NOW && b.w != NOW && c.w != NOW && d.w != NOW { alf * a.w + bet * b.w + gam * c.w + del * d.w } else { NOW };
-        Self::new(alf * a.x + bet * b.x + gam * c.x + del * d.x, alf * a.y + bet * b.y + gam * c.y + del * d.y, z, w)
+    pub fn combine4(
+        alf: f64,
+        a: Self,
+        bet: f64,
+        b: Self,
+        gam: f64,
+        c: Self,
+        del: f64,
+        d: Self,
+    ) -> Self {
+        let z = if a.z != NOZ && b.z != NOZ && c.z != NOZ && d.z != NOZ {
+            alf * a.z + bet * b.z + gam * c.z + del * d.z
+        } else {
+            NOZ
+        };
+        let w = if a.w != NOW && b.w != NOW && c.w != NOW && d.w != NOW {
+            alf * a.w + bet * b.w + gam * c.w + del * d.w
+        } else {
+            NOW
+        };
+        Self::new(
+            alf * a.x + bet * b.x + gam * c.x + del * d.x,
+            alf * a.y + bet * b.y + gam * c.y + del * d.y,
+            z,
+            w,
+        )
     }
 
     /// Euclidean point: divides by `w` unless non-rational; a missing `z` becomes `0`
@@ -302,7 +349,11 @@ impl CPoint {
     pub fn to_euclid(self) -> Vec3 {
         if self.w != NOW {
             let w_reciprocal = 1.0 / self.w;
-            let z = if self.z != NOZ { self.z * w_reciprocal } else { 0.0 };
+            let z = if self.z != NOZ {
+                self.z * w_reciprocal
+            } else {
+                0.0
+            };
             Vec3::new(self.x * w_reciprocal, self.y * w_reciprocal, z)
         } else {
             let z = if self.z != NOZ { self.z } else { 0.0 };
@@ -320,8 +371,16 @@ impl CPoint {
     pub fn blend(&mut self, alpha: f64, a: Self) {
         self.x += alpha * a.x;
         self.y += alpha * a.y;
-        self.z = if a.z != NOZ { self.z + alpha * a.z } else { NOZ };
-        self.w = if a.w != NOW { self.w + alpha * a.w } else { NOW };
+        self.z = if a.z != NOZ {
+            self.z + alpha * a.z
+        } else {
+            NOZ
+        };
+        self.w = if a.w != NOW {
+            self.w + alpha * a.w
+        } else {
+            NOW
+        };
     }
 
     /// `alpha * self`, keeping missing `z`/`w` (`N_ScaleCPt`).
@@ -367,7 +426,12 @@ impl CPoint {
             )
         } else {
             let f = 1.0 / (p.x * r30 + p.y * r31 + r33);
-            Self::new(f * (p.x * r00 + p.y * r01 + r03), f * (p.x * r10 + p.y * r11 + r13), NOZ, 0.0)
+            Self::new(
+                f * (p.x * r00 + p.y * r01 + r03),
+                f * (p.x * r10 + p.y * r11 + r13),
+                NOZ,
+                0.0,
+            )
         };
         if p.w != NOW {
             q.x *= p.w;
@@ -393,7 +457,12 @@ impl CPoint {
                 p.z /= p.w;
             }
         }
-        let mut q = Self::new(p.x + t.x, p.y + t.y, if p.z != NOZ { p.z + t.z } else { NOZ }, 0.0);
+        let mut q = Self::new(
+            p.x + t.x,
+            p.y + t.y,
+            if p.z != NOZ { p.z + t.z } else { NOZ },
+            0.0,
+        );
         if p.w != NOW {
             q.x *= p.w;
             q.y *= p.w;
@@ -414,7 +483,11 @@ impl CPoint {
         let g = Vec3::new(1.0 - f.x, 1.0 - f.y, 1.0 - f.z);
         let w = if self.w != NOW { self.w } else { 1.0 };
         let cw = Vec3::new(w * c.x, w * c.y, w * c.z);
-        let z = if self.z != NOZ { f.z * self.z + g.z * cw.z } else { NOZ };
+        let z = if self.z != NOZ {
+            f.z * self.z + g.z * cw.z
+        } else {
+            NOZ
+        };
         let qw = if self.w != NOW { self.w } else { NOW };
         Self::new(f.x * self.x + g.x * cw.x, f.y * self.y + g.y * cw.y, z, qw)
     }
@@ -432,7 +505,11 @@ impl CPoint {
         } else {
             NOZ
         };
-        let w = if a.w != NOW && b.w != NOW { a.w + b.w } else { NOW };
+        let w = if a.w != NOW && b.w != NOW {
+            a.w + b.w
+        } else {
+            NOW
+        };
         Self::new(a.x + b.x, a.y + b.y, z, w)
     }
 
@@ -448,7 +525,11 @@ impl CPoint {
         } else {
             NOZ
         };
-        let w = if a.w != NOW && b.w != NOW { a.w - b.w } else { NOW };
+        let w = if a.w != NOW && b.w != NOW {
+            a.w - b.w
+        } else {
+            NOW
+        };
         Self::new(a.x - b.x, a.y - b.y, z, w)
     }
 
@@ -491,7 +572,11 @@ impl CPoint {
     pub fn unweighted(self) -> Self {
         if self.w != NOW {
             let w_reciprocal = 1.0 / self.w;
-            let z = if self.z != NOZ { self.z * w_reciprocal } else { NOZ };
+            let z = if self.z != NOZ {
+                self.z * w_reciprocal
+            } else {
+                NOZ
+            };
             Self::new(self.x * w_reciprocal, self.y * w_reciprocal, z, NOW)
         } else {
             let z = if self.z != NOZ { self.z } else { NOZ };
@@ -516,18 +601,35 @@ impl CPoint {
 /// `alpha*A + beta*B` (`N_Combine2Pts`).
 #[must_use]
 pub fn combine2_pts(alpha: f64, a: Vec3, beta: f64, b: Vec3) -> Vec3 {
-    Vec3::new(alpha * a.x + beta * b.x, alpha * a.y + beta * b.y, alpha * a.z + beta * b.z)
+    Vec3::new(
+        alpha * a.x + beta * b.x,
+        alpha * a.y + beta * b.y,
+        alpha * a.z + beta * b.z,
+    )
 }
 
 /// `C + alpha*A + beta*B` (`N_TranslateSum2Pts`).
 #[must_use]
 pub fn translate_sum2_pts(c: Vec3, alpha: f64, a: Vec3, beta: f64, b: Vec3) -> Vec3 {
-    Vec3::new(c.x + alpha * a.x + beta * b.x, c.y + alpha * a.y + beta * b.y, c.z + alpha * a.z + beta * b.z)
+    Vec3::new(
+        c.x + alpha * a.x + beta * b.x,
+        c.y + alpha * a.y + beta * b.y,
+        c.z + alpha * a.z + beta * b.z,
+    )
 }
 
 /// `alf*A + bet*B + gam*C + del*D` (`N_Combine4Pts`).
 #[must_use]
-pub fn combine4_pts(alf: f64, a: Vec3, bet: f64, b: Vec3, gam: f64, c: Vec3, del: f64, d: Vec3) -> Vec3 {
+pub fn combine4_pts(
+    alf: f64,
+    a: Vec3,
+    bet: f64,
+    b: Vec3,
+    gam: f64,
+    c: Vec3,
+    del: f64,
+    d: Vec3,
+) -> Vec3 {
     Vec3::new(
         alf * a.x + bet * b.x + gam * c.x + del * d.x,
         alf * a.y + bet * b.y + gam * c.y + del * d.y,
@@ -801,7 +903,10 @@ pub(crate) fn pascal_entry(k: usize, j: usize) -> Option<f64> {
     if j > k {
         return None;
     }
-    PASCAL_TRI.get(k).and_then(|row| row.get(j)).map(|&b| b as f64)
+    PASCAL_TRI
+        .get(k)
+        .and_then(|row| row.get(j))
+        .map(|&b| b as f64)
 }
 
 /// Rows `0..=row` of Pascal's triangle; row `k` has `k + 1` entries
@@ -826,7 +931,10 @@ pub fn pascal_triangle(row: usize) -> Result<Vec<Vec<i64>>> {
         let mut tmp2: i64 = 1;
         for j in 1..=r {
             let tmp1 = at(prev, j, OP_PASCAL)?;
-            let v = tmp1.checked_add(tmp2).ok_or(SolidError::InvalidInput { operation: OP_PASCAL, reason: "integer overflow" })?;
+            let v = tmp1.checked_add(tmp2).ok_or(SolidError::InvalidInput {
+                operation: OP_PASCAL,
+                reason: "integer overflow",
+            })?;
             *at_mut(&mut cur, j, OP_PASCAL)? = v;
             *at_mut(&mut cur, k - j, OP_PASCAL)? = v;
             tmp2 = tmp1;
@@ -939,23 +1047,51 @@ impl RealMatrix {
     /// storage is `(n+1) x (m+1)`, or `(n+1) x bw` for banded matrices (`(n+1) x 2`
     /// when `bw == 1`).
     pub fn new(n: usize, m: usize, mtp: MatrixType, bw: usize) -> Result<Self> {
-        let too_big = || SolidError::InvalidInput { operation: OP_NEW, reason: "array size overflow" };
+        let too_big = || SolidError::InvalidInput {
+            operation: OP_NEW,
+            reason: "array size overflow",
+        };
         let rows = n.checked_add(1).ok_or_else(too_big)?;
         let cols = storage_cols(m, mtp, bw).ok_or_else(too_big)?;
-        Ok(Self { n, m, mtp, bw, storage: Some(Storage::zeros(rows, cols, OP_NEW)?) })
+        Ok(Self {
+            n,
+            m,
+            mtp,
+            bw,
+            storage: Some(Storage::zeros(rows, cols, OP_NEW)?),
+        })
     }
 
     /// A matrix over caller storage `rows` (each row the same length)
     /// (`N_CreateRealMatrix`). The logical shape `n`, `m` is independent of the
     /// storage shape, as upstream.
-    pub fn from_rows(n: usize, m: usize, rows: Vec<Vec<f64>>, mtp: MatrixType, bw: usize) -> Result<Self> {
+    pub fn from_rows(
+        n: usize,
+        m: usize,
+        rows: Vec<Vec<f64>>,
+        mtp: MatrixType,
+        bw: usize,
+    ) -> Result<Self> {
         let cols = rows.first().map_or(0, Vec::len);
         if rows.iter().any(|r| r.len() != cols) {
-            return Err(SolidError::InvalidInput { operation: OP_FROM_ROWS, reason: "storage rows differ in length" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_FROM_ROWS,
+                reason: "storage rows differ in length",
+            });
         }
         let nrows = rows.len();
         let data: Vec<f64> = rows.into_iter().flatten().collect();
-        Ok(Self { n, m, mtp, bw, storage: Some(Storage { rows: nrows, cols, data }) })
+        Ok(Self {
+            n,
+            m,
+            mtp,
+            bw,
+            storage: Some(Storage {
+                rows: nrows,
+                cols,
+                data,
+            }),
+        })
     }
 
     /// Sets the logical shape, type and bandwidth, keeping the storage
@@ -1013,8 +1149,13 @@ impl RealMatrix {
     /// Storage element `[i][j]` (raw storage indexing, i.e. banded column offsets are
     /// not applied), or `InvalidInput` outside the storage.
     pub fn get(&self, i: usize, j: usize) -> Result<f64> {
-        let s = self.storage.as_ref().ok_or_else(|| out_of_range(OP_MATRIX))?;
-        s.index(i, j).and_then(|k| s.data.get(k).copied()).ok_or_else(|| out_of_range(OP_MATRIX))
+        let s = self
+            .storage
+            .as_ref()
+            .ok_or_else(|| out_of_range(OP_MATRIX))?;
+        s.index(i, j)
+            .and_then(|k| s.data.get(k).copied())
+            .ok_or_else(|| out_of_range(OP_MATRIX))
     }
 
     /// Sets storage element `[i][j]`, or `InvalidInput` outside the storage.
@@ -1040,7 +1181,10 @@ impl RealMatrix {
 
     fn require_storage(&self, op: &'static str) -> Result<()> {
         if self.storage.is_none() {
-            return Err(SolidError::InvalidInput { operation: op, reason: "matrix has no storage" });
+            return Err(SolidError::InvalidInput {
+                operation: op,
+                reason: "matrix has no storage",
+            });
         }
         Ok(())
     }
@@ -1064,7 +1208,14 @@ impl RealMatrix {
         self.ensure_for(n, m, mtp, bw, OP_ENSURE)
     }
 
-    fn ensure_for(&mut self, n: usize, m: usize, mtp: MatrixType, bw: usize, op: &'static str) -> Result<()> {
+    fn ensure_for(
+        &mut self,
+        n: usize,
+        m: usize,
+        mtp: MatrixType,
+        bw: usize,
+        op: &'static str,
+    ) -> Result<()> {
         if self.is_null() {
             *self = Self::new(n, m, mtp, bw)?;
         } else {
@@ -1103,13 +1254,14 @@ impl RealMatrix {
         };
         c.ensure_for(na, mb, mtc, na, OP)?;
         // One routine per type pair, with upstream's loop bounds.
-        let cell = |c: &mut RealMatrix, i: usize, j: usize, ks: core::ops::RangeInclusive<usize>| {
-            let mut acc = 0.0;
-            for k in ks {
-                acc += self.rd(i, k, OP)? * b.rd(k, j, OP)?;
-            }
-            c.wr(i, j, acc, OP)
-        };
+        let cell =
+            |c: &mut RealMatrix, i: usize, j: usize, ks: core::ops::RangeInclusive<usize>| {
+                let mut acc = 0.0;
+                for k in ks {
+                    acc += self.rd(i, k, OP)? * b.rd(k, j, OP)?;
+                }
+                c.wr(i, j, acc, OP)
+            };
         for i in 0..=na {
             match (mta, mtb) {
                 (Full, Full) => {
@@ -1173,7 +1325,14 @@ impl RealMatrix {
     }
 
     /// Writes the transpose of `self` (with storage `a`, shape `n x m`) into `b`.
-    fn transpose_fill(a: &RealMatrix, b: &mut RealMatrix, n: usize, m: usize, mta: MatrixType, bw: usize) -> Result<()> {
+    fn transpose_fill(
+        a: &RealMatrix,
+        b: &mut RealMatrix,
+        n: usize,
+        m: usize,
+        mta: MatrixType,
+        bw: usize,
+    ) -> Result<()> {
         const OP: &str = OP_TRANSPOSE;
         let sbw = bw / 2;
         match mta {
@@ -1275,7 +1434,13 @@ impl RealMatrix {
             MatrixType::Full | MatrixType::Banded => {
                 let rows = m.checked_add(1).ok_or_else(|| out_of_range(OP_TRANSPOSE))?;
                 let cols = n.checked_add(1).ok_or_else(|| out_of_range(OP_TRANSPOSE))?;
-                let mut b = RealMatrix { n: m, m: n, mtp: mtb, bw, storage: Some(Storage::zeros(rows, cols, OP_TRANSPOSE)?) };
+                let mut b = RealMatrix {
+                    n: m,
+                    m: n,
+                    mtp: mtb,
+                    bw,
+                    storage: Some(Storage::zeros(rows, cols, OP_TRANSPOSE)?),
+                };
                 Self::transpose_fill(self, &mut b, n, m, mta, bw)?;
                 *self = b;
                 Ok(())
@@ -1406,7 +1571,8 @@ impl RealMatrix {
                     let kl = j.saturating_sub(sbw);
                     let mut sum = 0.0;
                     for k in kl..i {
-                        sum += self.rd(i, band_index(k, sbw, i, OP)?, OP)? * self.rd(k, band_index(j, sbw, k, OP)?, OP)?;
+                        sum += self.rd(i, band_index(k, sbw, i, OP)?, OP)?
+                            * self.rd(k, band_index(j, sbw, k, OP)?, OP)?;
                     }
                     *self.slot(i, band_index(j, sbw, i, OP)?, OP)? -= sum;
                 }
@@ -1414,7 +1580,8 @@ impl RealMatrix {
                     let kl = j.saturating_sub(sbw);
                     let mut sum = 0.0;
                     for k in kl..i {
-                        sum += self.rd(j, band_index(k, sbw, j, OP)?, OP)? * self.rd(k, band_index(i, sbw, k, OP)?, OP)?;
+                        sum += self.rd(j, band_index(k, sbw, j, OP)?, OP)?
+                            * self.rd(k, band_index(i, sbw, k, OP)?, OP)?;
                     }
                     let pivot = self.rd(i, sbw, OP)?;
                     if pivot.abs() < LU_TOL {
@@ -1563,7 +1730,11 @@ impl RealMatrix {
         for i in 0..=n {
             let mut s = Vec3::ZERO;
             for j in self.lower_range(i, sbw) {
-                blend_pt(&mut s, self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?, at(&z, j, OP)?);
+                blend_pt(
+                    &mut s,
+                    self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?,
+                    at(&z, j, OP)?,
+                );
             }
             *at_mut(&mut z, i, OP)? = at(p, i, OP)? - s;
         }
@@ -1575,7 +1746,11 @@ impl RealMatrix {
             let fact = 1.0 / diag;
             let mut s = Vec3::ZERO;
             for j in self.upper_range(i, sbw) {
-                blend_pt(&mut s, self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?, at(&q, j, OP)?);
+                blend_pt(
+                    &mut s,
+                    self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?,
+                    at(&q, j, OP)?,
+                );
             }
             let qi = combine2_pts(fact, at(&z, i, OP)?, -fact, s);
             *at_mut(&mut q, i, OP)? = qi;
@@ -1599,7 +1774,10 @@ impl RealMatrix {
         for i in 0..=n {
             let mut sw = CPoint::ZERO;
             for j in self.lower_range(i, sbw) {
-                sw.blend(self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?, at(&zw, j, OP)?);
+                sw.blend(
+                    self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?,
+                    at(&zw, j, OP)?,
+                );
             }
             *at_mut(&mut zw, i, OP)? = CPoint::diff(at(pw, i, OP)?, sw);
         }
@@ -1611,7 +1789,10 @@ impl RealMatrix {
             let fact = 1.0 / diag;
             let mut sw = CPoint::ZERO;
             for j in self.upper_range(i, sbw) {
-                sw.blend(self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?, at(&qw, j, OP)?);
+                sw.blend(
+                    self.rd(i, self.lu_col(i, j, sbw, OP)?, OP)?,
+                    at(&qw, j, OP)?,
+                );
             }
             *at_mut(&mut qw, i, OP)? = CPoint::combine2(fact, at(&zw, i, OP)?, -fact, sw);
         }
@@ -1768,7 +1949,13 @@ impl RealMatrix {
 /// Point of the power-basis surface `S(u,v) = sum aw[i][j] u^i v^j`, `i <= n`,
 /// `j <= m`, by Horner's method in homogeneous space, then projected
 /// (`N_PowerBasisSrfEvalPts`).
-pub fn power_basis_srf_eval_pts(aw: &[Vec<CPoint>], n: usize, m: usize, u: f64, v: f64) -> Result<Vec3> {
+pub fn power_basis_srf_eval_pts(
+    aw: &[Vec<CPoint>],
+    n: usize,
+    m: usize,
+    u: f64,
+    v: f64,
+) -> Result<Vec3> {
     const OP: &str = OP_SRF_EVAL;
     let row = |i: usize| aw.get(i).map(Vec::as_slice).ok_or_else(|| out_of_range(OP));
     let horner = |r: &[CPoint]| -> Result<CPoint> {
@@ -1790,8 +1977,14 @@ pub fn power_basis_srf_eval_pts(aw: &[Vec<CPoint>], n: usize, m: usize, u: f64, 
 /// (`N_SrfPowerBasisEvalPt`; upstream takes the `NL_SURFACE` holding that net and
 /// evaluates outside the parameter rectangle too).
 pub fn srf_power_basis_eval_pt(pw: &[Vec<CPoint>], u: f64, v: f64) -> Result<Vec3> {
-    let n = pw.len().checked_sub(1).ok_or_else(|| out_of_range(OP_SRF_EVAL))?;
-    let m = pw.first().and_then(|r| r.len().checked_sub(1)).ok_or_else(|| out_of_range(OP_SRF_EVAL))?;
+    let n = pw
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| out_of_range(OP_SRF_EVAL))?;
+    let m = pw
+        .first()
+        .and_then(|r| r.len().checked_sub(1))
+        .ok_or_else(|| out_of_range(OP_SRF_EVAL))?;
     power_basis_srf_eval_pts(pw, n, m, u, v)
 }
 
@@ -1821,7 +2014,12 @@ pub fn srf_power_basis_eval_derivs(
     if udr > MAX_DERIVATIVE || vdr > MAX_DERIVATIVE {
         return Err(nlib(OP, NlibCode::Input));
     }
-    let net = |i: usize, j: usize| -> Result<CPoint> { pw.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| out_of_range(OP)) };
+    let net = |i: usize, j: usize| -> Result<CPoint> {
+        pw.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .ok_or_else(|| out_of_range(OP))
+    };
     // up[0..=p] holds u-powers, up[p+1..] ("vp") the rows of v-power derivatives.
     let mut up = [0.0f64; MAX_DEGREE + 1];
     let vb = p + 1;
@@ -1841,10 +2039,18 @@ pub fn srf_power_basis_eval_derivs(
             *at_mut(&mut up, vb + k2 + jj, OP)? = jj as f64 * prev;
         }
     }
-    let mut sd = filled(udr.checked_add(1), filled(vdr.checked_add(1), Vec3::ZERO, OP)?, OP)?;
+    let mut sd = filled(
+        udr.checked_add(1),
+        filled(vdr.checked_add(1), Vec3::ZERO, OP)?,
+        OP,
+    )?;
     let mut temp = [CPoint::ZERO; MAX_DEGREE + 1];
     let rational = net(0, 0)?.w != NOW;
-    let mut cw_ders = filled(udr.checked_add(1), filled(vdr.checked_add(1), CPoint::ZERO, OP)?, OP)?;
+    let mut cw_ders = filled(
+        udr.checked_add(1),
+        filled(vdr.checked_add(1), CPoint::ZERO, OP)?,
+        OP,
+    )?;
     // Derivatives of the polynomial part (all four coordinates when rational).
     *at_mut(&mut up, 0, OP)? = 1.0;
     for ii in 1..=p {
@@ -1903,10 +2109,25 @@ pub fn srf_power_basis_eval_derivs(
     }
     // Binomial coefficients up to max(udr, vdr) (upstream inlines N_PascalTriRow).
     let bin = pascal_triangle(udr.max(vdr))?;
-    let binom = |i: usize, j: usize| -> Result<f64> { bin.get(i).and_then(|r| r.get(j)).copied().map(|b| b as f64).ok_or_else(|| out_of_range(OP)) };
-    let cwd =
-        |c: &Vec<Vec<CPoint>>, i: usize, j: usize| -> Result<CPoint> { c.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| out_of_range(OP)) };
-    let sdg = |s: &Vec<Vec<Vec3>>, i: usize, j: usize| -> Result<Vec3> { s.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| out_of_range(OP)) };
+    let binom = |i: usize, j: usize| -> Result<f64> {
+        bin.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .map(|b| b as f64)
+            .ok_or_else(|| out_of_range(OP))
+    };
+    let cwd = |c: &Vec<Vec<CPoint>>, i: usize, j: usize| -> Result<CPoint> {
+        c.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .ok_or_else(|| out_of_range(OP))
+    };
+    let sdg = |s: &Vec<Vec<Vec3>>, i: usize, j: usize| -> Result<Vec3> {
+        s.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .ok_or_else(|| out_of_range(OP))
+    };
     let w00 = cwd(&cw_ders, 0, 0)?.w;
     if float_op_is_bad(1.0, w00, FloatOp::Division) {
         return Err(nlib(OP, NlibCode::Convergence));
@@ -1964,7 +2185,13 @@ pub fn realloc_1d<T: Copy + Default>(a: &mut Vec<T>, n: usize, m: usize) -> Resu
 /// overlapping block (`N_Realloc2dRealArray`, `N_Realloc2dCPtArray`).
 ///
 /// Errors with `InvalidInput` when `a` is smaller than the block to copy.
-pub fn realloc_2d<T: Copy + Default>(a: &mut Vec<Vec<T>>, n: usize, m: usize, k: usize, l: usize) -> Result<()> {
+pub fn realloc_2d<T: Copy + Default>(
+    a: &mut Vec<Vec<T>>,
+    n: usize,
+    m: usize,
+    k: usize,
+    l: usize,
+) -> Result<()> {
     let row = filled(l.checked_add(1), T::default(), OP_REALLOC)?;
     let mut b = filled(k.checked_add(1), row, OP_REALLOC)?;
     let rl = k.min(n);
@@ -2008,7 +2235,14 @@ mod tests {
     fn full(rows: &[&[f64]]) -> RealMatrix {
         let n = rows.len() - 1;
         let m = rows[0].len() - 1;
-        RealMatrix::from_rows(n, m, rows.iter().map(|r| r.to_vec()).collect(), MatrixType::Full, n).unwrap()
+        RealMatrix::from_rows(
+            n,
+            m,
+            rows.iter().map(|r| r.to_vec()).collect(),
+            MatrixType::Full,
+            n,
+        )
+        .unwrap()
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -2043,7 +2277,10 @@ mod tests {
         assert_eq!(b.unweighted(), CPoint::new(1.5, 2.0, 2.5, NOW));
         assert_eq!(a.drop_w(), Vec3::new(1.0, 2.0, 0.0));
         assert_eq!(CPoint::weighted(Vec3::new(1.0, 2.0, 3.0), NOW).w, NOW);
-        assert_eq!(CPoint::weighted(Vec3::new(1.0, 2.0, 3.0), 2.0), CPoint::new(2.0, 4.0, 6.0, 2.0));
+        assert_eq!(
+            CPoint::weighted(Vec3::new(1.0, 2.0, 3.0), 2.0),
+            CPoint::new(2.0, 4.0, 6.0, 2.0)
+        );
         assert_eq!(CPoint::dot_4d(a, b), 3.0 + 8.0 + 2.0);
         let mut d = b;
         d.blend(1.0, a);
@@ -2060,26 +2297,64 @@ mod tests {
     #[test]
     fn transform_with_translation_matrix() {
         // Column-vector convention: translation in the last column.
-        let m = full(&[&[1.0, 0.0, 0.0, 2.0], &[0.0, 1.0, 0.0, -1.0], &[0.0, 0.0, 1.0, 3.0], &[0.0, 0.0, 0.0, 1.0]]);
+        let m = full(&[
+            &[1.0, 0.0, 0.0, 2.0],
+            &[0.0, 1.0, 0.0, -1.0],
+            &[0.0, 0.0, 1.0, 3.0],
+            &[0.0, 0.0, 0.0, 1.0],
+        ]);
         let p = CPoint::new(2.0, 4.0, 6.0, 2.0);
         assert_eq!(p.transform(&m).unwrap(), CPoint::new(6.0, 2.0, 12.0, 2.0));
         let small = full(&[&[1.0, 0.0], &[0.0, 1.0]]);
-        assert!(matches!(p.transform(&small), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            p.transform(&small),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn quadratic_cases() {
-        assert_eq!(solve_quadratic(1.0, -3.0, 2.0).unwrap(), QuadraticRoots::Two(1.0, 2.0));
-        assert_eq!(solve_quadratic(1.0, 2.0, 1.0).unwrap(), QuadraticRoots::One(-1.0));
-        assert_eq!(solve_quadratic(1.0, 1.0, 1.0).unwrap(), QuadraticRoots::None);
-        assert_eq!(solve_quadratic(0.0, 0.0, 1.0).unwrap(), QuadraticRoots::None);
-        assert_eq!(solve_quadratic(0.0, 2.0, -4.0).unwrap(), QuadraticRoots::One(2.0));
-        assert_eq!(solve_quadratic(-1.0, 5.0, 0.0).unwrap(), QuadraticRoots::Two(0.0, 5.0));
+        assert_eq!(
+            solve_quadratic(1.0, -3.0, 2.0).unwrap(),
+            QuadraticRoots::Two(1.0, 2.0)
+        );
+        assert_eq!(
+            solve_quadratic(1.0, 2.0, 1.0).unwrap(),
+            QuadraticRoots::One(-1.0)
+        );
+        assert_eq!(
+            solve_quadratic(1.0, 1.0, 1.0).unwrap(),
+            QuadraticRoots::None
+        );
+        assert_eq!(
+            solve_quadratic(0.0, 0.0, 1.0).unwrap(),
+            QuadraticRoots::None
+        );
+        assert_eq!(
+            solve_quadratic(0.0, 2.0, -4.0).unwrap(),
+            QuadraticRoots::One(2.0)
+        );
+        assert_eq!(
+            solve_quadratic(-1.0, 5.0, 0.0).unwrap(),
+            QuadraticRoots::Two(0.0, 5.0)
+        );
         assert_eq!(solve_quadratic(1.0, 0.0, 4.0).unwrap().count(), 0);
         // Overflowing division reports NL_NUM_ERR.
-        assert!(matches!(solve_quadratic(0.0, 1e-11, -1e300), Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            solve_quadratic(0.0, 1e-11, -1e300),
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
         // NaN coefficients fail every tolerance test; the final division check rejects them.
-        assert!(matches!(solve_quadratic(f64::NAN, 1.0, 1.0), Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            solve_quadratic(f64::NAN, 1.0, 1.0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2121,7 +2396,10 @@ mod tests {
         assert_eq!(pascal_triangle(0).unwrap(), vec![vec![1]]);
         let big = pascal_triangle(66).unwrap();
         assert_eq!(big[66][33], 7_219_428_434_016_265_740);
-        assert!(matches!(pascal_triangle(67), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            pascal_triangle(67),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -2135,7 +2413,13 @@ mod tests {
             assert!(close(*x, e), "{b:?}");
         }
         let mut s = full(&[&[1.0, 1.0], &[2.0, 2.0]]);
-        assert!(matches!(s.lu_decompose_pivot(), Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            s.lu_decompose_pivot(),
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2151,8 +2435,18 @@ mod tests {
             }
         }
         // Same system banded (bw 3) gives the same LU factors.
-        let mut band =
-            RealMatrix::from_rows(2, 2, vec![vec![0.0, 4.0, 1.0], vec![1.0, 4.0, 1.0], vec![1.0, 4.0, 0.0]], MatrixType::Banded, 3).unwrap();
+        let mut band = RealMatrix::from_rows(
+            2,
+            2,
+            vec![
+                vec![0.0, 4.0, 1.0],
+                vec![1.0, 4.0, 1.0],
+                vec![1.0, 4.0, 0.0],
+            ],
+            MatrixType::Banded,
+            3,
+        )
+        .unwrap();
         band.lu_decompose().unwrap();
         let mut f = a0.clone();
         f.lu_decompose().unwrap();
@@ -2165,21 +2459,47 @@ mod tests {
         for v in &x {
             assert!(close(*v, 1.0));
         }
-        let pts = band.for_back_points(&[Vec3::new(5.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 0.0)]).unwrap();
+        let pts = band
+            .for_back_points(&[
+                Vec3::new(5.0, 0.0, 0.0),
+                Vec3::new(6.0, 0.0, 0.0),
+                Vec3::new(5.0, 0.0, 0.0),
+            ])
+            .unwrap();
         assert!(pts.iter().all(|p| close(p.x, 1.0) && p.w == NOW));
         // Least squares line fit through exact data.
         let a = full(&[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 2.0]]);
         let x = a.lst_sq_solve(&[1.0, 3.0, 5.0]).unwrap();
         assert!(close(x[0], 1.0) && close(x[1], 2.0));
-        assert!(matches!(full(&[&[1.0, 0.0], &[0.0, 1.0]]).lst_sq_solve(&[1.0, 1.0]), Err(SolidError::Nlib { code: NlibCode::Index, .. })));
+        assert!(matches!(
+            full(&[&[1.0, 0.0], &[0.0, 1.0]]).lst_sq_solve(&[1.0, 1.0]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Index,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn multiply_transpose_and_storage() {
-        let ll = RealMatrix::from_rows(1, 1, vec![vec![2.0, 99.0], vec![1.0, 3.0]], MatrixType::LowerLeft, 1).unwrap();
+        let ll = RealMatrix::from_rows(
+            1,
+            1,
+            vec![vec![2.0, 99.0], vec![1.0, 3.0]],
+            MatrixType::LowerLeft,
+            1,
+        )
+        .unwrap();
         let p = ll.multiply(&ll).unwrap();
         assert_eq!(p.matrix_type(), MatrixType::LowerLeft);
-        assert_eq!((p.get(0, 0).unwrap(), p.get(1, 0).unwrap(), p.get(1, 1).unwrap()), (4.0, 5.0, 9.0));
+        assert_eq!(
+            (
+                p.get(0, 0).unwrap(),
+                p.get(1, 0).unwrap(),
+                p.get(1, 1).unwrap()
+            ),
+            (4.0, 5.0, 9.0)
+        );
         let mut t = ll.clone();
         t.transpose_in_place().unwrap();
         assert_eq!(t.matrix_type(), MatrixType::UpperRight);
@@ -2190,24 +2510,47 @@ mod tests {
         assert_eq!(at.get(2, 1).unwrap(), 6.0);
         // Too-small output: NL_STO_ERR; bandwidth 0 counts as null and is reallocated.
         let mut out = RealMatrix::new(0, 0, MatrixType::Full, 1).unwrap();
-        assert!(matches!(a.multiply_into(&at, &mut out), Err(SolidError::Nlib { code: NlibCode::Storage, .. })));
+        assert!(matches!(
+            a.multiply_into(&at, &mut out),
+            Err(SolidError::Nlib {
+                code: NlibCode::Storage,
+                ..
+            })
+        ));
         let mut out = RealMatrix::new(0, 0, MatrixType::Full, 0).unwrap();
         assert!(out.is_null());
         a.multiply_into(&at, &mut out).unwrap();
         assert_eq!(out.get(1, 1).unwrap(), 16.0 + 25.0 + 36.0);
         assert!(RealMatrix::null().is_null());
-        assert_eq!(RealMatrix::new(3, 3, MatrixType::Banded, 1).unwrap().storage_shape(), Some((4, 2)));
-        assert!(matches!(a.multiply(&a), Err(SolidError::Nlib { code: NlibCode::Index, .. })));
+        assert_eq!(
+            RealMatrix::new(3, 3, MatrixType::Banded, 1)
+                .unwrap()
+                .storage_shape(),
+            Some((4, 2))
+        );
+        assert!(matches!(
+            a.multiply(&a),
+            Err(SolidError::Nlib {
+                code: NlibCode::Index,
+                ..
+            })
+        ));
         let q = a.multiply_points(&[Vec3::X, Vec3::Y, Vec3::Z]).unwrap();
         assert_eq!(q, vec![Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.0, 5.0, 6.0)]);
-        assert!(matches!(a.multiply_points(&[Vec3::X]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            a.multiply_points(&[Vec3::X]),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn power_basis_surface() {
         // S(u,v) = (u, v, u*v) as power-basis coefficients.
         let c = |x: f64, y: f64, z: f64| CPoint::new(x, y, z, NOW);
-        let net = vec![vec![c(0.0, 0.0, 0.0), c(0.0, 1.0, 0.0)], vec![c(1.0, 0.0, 0.0), c(0.0, 0.0, 1.0)]];
+        let net = vec![
+            vec![c(0.0, 0.0, 0.0), c(0.0, 1.0, 0.0)],
+            vec![c(1.0, 0.0, 0.0), c(0.0, 0.0, 1.0)],
+        ];
         let s = srf_power_basis_eval_pt(&net, 0.25, 0.5).unwrap();
         assert_eq!(s, Vec3::new(0.25, 0.5, 0.125));
         let sd = srf_power_basis_eval_derivs(&net, 1, 1, 0.25, 0.5, false, 1, 1).unwrap();
@@ -2217,13 +2560,25 @@ mod tests {
         assert_eq!(sd[1][1], Vec3::new(0.0, 0.0, 1.0));
         // Rational with constant weight 2 (all coefficients doubled, w only at [0][0]).
         let r = |x: f64, y: f64, z: f64, w: f64| CPoint::new(x, y, z, w);
-        let rnet = vec![vec![r(0.0, 0.0, 0.0, 2.0), r(0.0, 2.0, 0.0, 0.0)], vec![r(2.0, 0.0, 0.0, 0.0), r(0.0, 0.0, 2.0, 0.0)]];
+        let rnet = vec![
+            vec![r(0.0, 0.0, 0.0, 2.0), r(0.0, 2.0, 0.0, 0.0)],
+            vec![r(2.0, 0.0, 0.0, 0.0), r(0.0, 0.0, 2.0, 0.0)],
+        ];
         let rd = srf_power_basis_eval_derivs(&rnet, 1, 1, 0.25, 0.5, false, 1, 1).unwrap();
         assert_eq!(rd, sd);
-        assert!(matches!(srf_power_basis_eval_derivs(&net, 1, 1, 0.0, 0.0, false, 5, 0), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            srf_power_basis_eval_derivs(&net, 1, 1, 0.0, 0.0, false, 5, 0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         // Scratch-array overflow upstream: InvalidInput here.
         let big = vec![vec![c(0.0, 0.0, 0.0); 6]; 6];
-        assert!(matches!(srf_power_basis_eval_derivs(&big, 5, 5, 0.5, 0.5, false, 3, 3), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            srf_power_basis_eval_derivs(&big, 5, 5, 0.5, 0.5, false, 3, 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -2243,7 +2598,14 @@ mod tests {
     /// tiny storage is transposed without walking the empty outer iterations.
     #[test]
     fn transpose_triangular_huge_logical_size() {
-        let mut a = RealMatrix::from_rows(0, usize::MAX >> 1, vec![vec![2.0]], MatrixType::UpperRight, 0).unwrap();
+        let mut a = RealMatrix::from_rows(
+            0,
+            usize::MAX >> 1,
+            vec![vec![2.0]],
+            MatrixType::UpperRight,
+            0,
+        )
+        .unwrap();
         a.transpose_in_place().unwrap();
         assert_eq!(a.get(0, 0).unwrap(), 2.0);
     }

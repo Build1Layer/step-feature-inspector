@@ -116,21 +116,43 @@ impl HermiteCurve {
         // Store C and D of power form
         let c = -3.0 * p1 - 2.0 * d1 + 3.0 * p2 - d2;
         let d = 2.0 * p1 + d1 - 2.0 * p2 + d2;
-        Self { dim, p1, d1, p2, d2, c, d }
+        Self {
+            dim,
+            p1,
+            d1,
+            p2,
+            d2,
+            c,
+            d,
+        }
     }
 
     /// The curve of 2D points and derivatives (`z = 0`), of image dimension `dim`
     /// (upstream default 2).
     #[must_use]
     pub fn from_2d(p1: Point2, d1: Vec2, p2: Point2, d2: Vec2, dim: u64) -> Self {
-        Self::new(Vec3::from(p1), Vec3::from(d1), Vec3::from(p2), Vec3::from(d2), dim)
+        Self::new(
+            Vec3::from(p1),
+            Vec3::from(d1),
+            Vec3::from(p2),
+            Vec3::from(d2),
+            dim,
+        )
     }
 
     /// The empty curve built for reading (`SmHermiteCurve(ULONG lDim)`): every
     /// vector uninitialised ([`Vec3::UNDEF`]).
     #[must_use]
     pub const fn empty(dim: u64) -> Self {
-        Self { dim, p1: Vec3::UNDEF, d1: Vec3::UNDEF, p2: Vec3::UNDEF, d2: Vec3::UNDEF, c: Vec3::UNDEF, d: Vec3::UNDEF }
+        Self {
+            dim,
+            p1: Vec3::UNDEF,
+            d1: Vec3::UNDEF,
+            p2: Vec3::UNDEF,
+            d2: Vec3::UNDEF,
+            c: Vec3::UNDEF,
+            d: Vec3::UNDEF,
+        }
     }
 
     /// Image-space dimension (`GetDim`).
@@ -197,7 +219,10 @@ impl HermiteCurve {
     /// 2]`.
     #[must_use]
     pub fn calculate_continuities(&self) -> (ContinuityType, Vec<ContinuityType>) {
-        (ContinuityType::CInfinity, vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous])
+        (
+            ContinuityType::CInfinity,
+            vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous],
+        )
     }
 
     /// Bounding boxes of the Bezier control polygon (`CalculateBoundingBox`; never
@@ -275,7 +300,12 @@ impl HermiteCurve {
     ///
     /// # Errors
     /// Returns invalid input when the derivative order exceeds the curve evaluation bound.
-    pub fn evaluate(&self, param: f64, num_derivs: usize, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        param: f64,
+        num_derivs: usize,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         crate::curve::check_eval_derivs(num_derivs, "curve::hermite_curve::evaluate")?;
         // Derivatives above the third stay zero.
         let mut out = vec![Vec3::ZERO; num_derivs.saturating_add(1)];
@@ -380,7 +410,12 @@ impl HermiteCurve {
     /// The four Bezier control points of the curve (`GetBezierPoints`).
     #[must_use]
     pub fn bezier_points(&self) -> [Point3; 4] {
-        [self.p1, self.p1 + self.d1 / 3.0, self.p2 - self.d2 / 3.0, self.p2]
+        [
+            self.p1,
+            self.p1 + self.d1 / 3.0,
+            self.p2 - self.d2 / 3.0,
+            self.p2,
+        ]
     }
 
     /// `[0, 1]` (`GetNaturalInterval`).
@@ -422,7 +457,9 @@ impl HermiteCurve {
         // init output object
         let mut h = Self::empty(3);
         if db.file_type() == FileType::Ascii {
-            for v in [&mut h.p1, &mut h.d1, &mut h.p2, &mut h.d2, &mut h.c, &mut h.d] {
+            for v in [
+                &mut h.p1, &mut h.d1, &mut h.p2, &mut h.d2, &mut h.c, &mut h.d,
+            ] {
                 if let Some(s) = db.in_stream_mut() {
                     for coord in [&mut v.x, &mut v.y, &mut v.z] {
                         if let Some(x) = s.extract_double() {
@@ -433,7 +470,9 @@ impl HermiteCurve {
                 db.go_to_next_line();
             }
         } else {
-            for v in [&mut h.p1, &mut h.d1, &mut h.p2, &mut h.d2, &mut h.c, &mut h.d] {
+            for v in [
+                &mut h.p1, &mut h.d1, &mut h.p2, &mut h.d2, &mut h.c, &mut h.d,
+            ] {
                 v.x = db.read_double()?;
                 v.y = db.read_double()?;
                 v.z = db.read_double()?;
@@ -507,7 +546,10 @@ mod tests {
         use crate::curve::curve::p2::CurveEvaluate;
         let h = HermiteCurve::new(Vec3::ZERO, Vec3::X, Vec3::X, Vec3::X, 3);
         let result = CurveEvaluate::evaluate(&h, &Kernel::default(), 0.5, 65, false, false);
-        assert!(matches!(result, Err(crate::error::SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            result,
+            Err(crate::error::SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -523,14 +565,23 @@ mod tests {
                 for n in [0, 1, 2, 3, 5] {
                     let values = h.evaluate(0.0, n, nonzero).unwrap();
                     for (a, b) in values.iter().zip(&full) {
-                        assert_eq!((a.x.to_bits(), a.y.to_bits(), a.z.to_bits()), (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()));
+                        assert_eq!(
+                            (a.x.to_bits(), a.y.to_bits(), a.z.to_bits()),
+                            (b.x.to_bits(), b.y.to_bits(), b.z.to_bits())
+                        );
                     }
                 }
                 for n in [65, usize::MAX] {
-                    assert!(matches!(h.evaluate(0.0, n, nonzero), Err(SolidError::InvalidInput { .. })));
+                    assert!(matches!(
+                        h.evaluate(0.0, n, nonzero),
+                        Err(SolidError::InvalidInput { .. })
+                    ));
                     assert!(matches!(
                         Curve::from(h).evaluate(&k, 0.0, n, false, nonzero),
-                        Err(SolidError::InvalidInput { operation: "curve::curve::p2::Curve::evaluate", .. })
+                        Err(SolidError::InvalidInput {
+                            operation: "curve::curve::p2::Curve::evaluate",
+                            ..
+                        })
                     ));
                 }
             }
@@ -541,7 +592,13 @@ mod tests {
     use crate::kernel::Kernel;
 
     fn sample() -> HermiteCurve {
-        HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0), Vec3::new(3.0, 3.0, 0.0), Vec3::new(0.0, 3.0, 0.0), 3)
+        HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(3.0, 0.0, 0.0),
+            Vec3::new(3.0, 3.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            3,
+        )
     }
 
     #[test]
@@ -554,7 +611,9 @@ mod tests {
             if ft == FileType::Ascii {
                 let text = String::from_utf8(bytes.clone()).unwrap();
                 assert_eq!(text.lines().count(), 6);
-                assert!(text.starts_with("0.0000000000000000 0.0000000000000000 0.0000000000000000 SmHermiteCurve Initial point        \n"));
+                assert!(text.starts_with(
+                    "0.0000000000000000 0.0000000000000000 0.0000000000000000 SmHermiteCurve Initial point        \n"
+                ));
             } else {
                 assert_eq!(bytes.len(), 18 * 8);
             }
@@ -598,7 +657,13 @@ mod tests {
         // fuzz: a control point at `-1e300` overflows the chord's squared length;
         // upstream ignores the `MakeUnitOrthoVectors` failure (its `SetBasis` then
         // fails on a zero third axis) and the box keeps its basis
-        let h = HermiteCurve::new(Vec3::new(0.0, 0.0, -1e300), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1e300), Vec3::new(1.0, 0.0, 0.0), 3);
+        let h = HermiteCurve::new(
+            Vec3::new(0.0, 0.0, -1e300),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1e300),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        );
         let mut pb = PseudoBox::new();
         let before = pb;
         h.calculate_bounding_box(None, Some(&mut pb), None).unwrap();
@@ -629,7 +694,13 @@ mod tests {
 
     #[test]
     fn chord_height_of_closed_curve_is_polygon_length() {
-        let h = HermiteCurve::new(Vec3::ZERO, Vec3::new(3.0, 0.0, 0.0), Vec3::ZERO, Vec3::new(0.0, -3.0, 0.0), 3);
+        let h = HermiteCurve::new(
+            Vec3::ZERO,
+            Vec3::new(3.0, 0.0, 0.0),
+            Vec3::ZERO,
+            Vec3::new(0.0, -3.0, 0.0),
+            3,
+        );
         let expected = 1.0 + 2f64.sqrt() + 1.0;
         assert!((h.chord_height() - expected).abs() < 1e-15);
     }
@@ -703,7 +774,13 @@ mod tests {
 
     #[test]
     fn wr26_curve_dispatch_preserves_zero_last_slot() {
-        let h = HermiteCurve::new(Vec3::new(1.0, -2.0, 0.5), Vec3::new(2.5, 1.0, -3.0), Vec3::new(-1.5, 4.0, 2.0), Vec3::new(-0.5, 3.0, 1.25), 3);
+        let h = HermiteCurve::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            Vec3::new(2.5, 1.0, -3.0),
+            Vec3::new(-1.5, 4.0, 2.0),
+            Vec3::new(-0.5, 3.0, 1.25),
+            3,
+        );
         let curve = Curve::from(h);
         let k = Kernel::default();
         let out = curve.evaluate(&k, 0.4, 5, true, false).unwrap();

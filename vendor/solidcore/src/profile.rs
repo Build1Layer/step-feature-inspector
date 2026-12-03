@@ -186,7 +186,10 @@ mod enabled {
                 Some(p) => &self.nodes.get(p as usize)?.children,
                 None => &self.roots,
             };
-            let found = siblings.iter().copied().find(|&c| self.nodes.get(c as usize).is_some_and(|n| n.name == name));
+            let found = siblings
+                .iter()
+                .copied()
+                .find(|&c| self.nodes.get(c as usize).is_some_and(|n| n.name == name));
             if found.is_some() {
                 return found;
             }
@@ -329,10 +332,17 @@ mod enabled {
             let parent = state.stack.last().map(|f| f.node);
             let depth = state.stack.len();
             if let Some(node) = state.child(parent, name) {
-                state.stack.push(Frame { node, start_ns, counters });
+                state.stack.push(Frame {
+                    node,
+                    start_ns,
+                    counters,
+                });
             }
             drop(state);
-            ProfileScope { shared: Arc::clone(&self.shared), depth }
+            ProfileScope {
+                shared: Arc::clone(&self.shared),
+                depth,
+            }
         }
 
         /// Adds `n` to `counter`.
@@ -433,7 +443,11 @@ mod enabled {
             for (id, node) in (0u32..).zip(nodes) {
                 let self_ns = node.total_ns.saturating_sub(node.child_ns);
                 let mut self_counters = [0u64; COUNTERS];
-                for ((s, c), ch) in self_counters.iter_mut().zip(&node.counters).zip(&node.child_counters) {
+                for ((s, c), ch) in self_counters
+                    .iter_mut()
+                    .zip(&node.counters)
+                    .zip(&node.child_counters)
+                {
                     *s = c.saturating_sub(*ch);
                 }
                 scopes.push(ScopeRecord {
@@ -460,7 +474,13 @@ mod enabled {
                 let entry = if let Some(e) = summary.iter_mut().find(|e| e.name == node.name) {
                     e
                 } else {
-                    summary.push(NameSummary { name: node.name, count: 0, total_ns: time(0), self_ns: time(0), self_counters: [0; COUNTERS] });
+                    summary.push(NameSummary {
+                        name: node.name,
+                        count: 0,
+                        total_ns: time(0),
+                        self_ns: time(0),
+                        self_counters: [0; COUNTERS],
+                    });
                     let Some(e) = summary.last_mut() else {
                         continue;
                     };
@@ -579,8 +599,19 @@ mod enabled {
                 profile_scope!(k, "inner");
             }
             let p = k.take_profile();
-            let names: Vec<_> = p.scopes.iter().map(|s| (s.name, s.parent, s.depth, s.calls)).collect();
-            assert_eq!(names, [("outer", None, 0, 2), ("inner", Some(0), 1, 4), ("inner", None, 0, 1)]);
+            let names: Vec<_> = p
+                .scopes
+                .iter()
+                .map(|s| (s.name, s.parent, s.depth, s.calls))
+                .collect();
+            assert_eq!(
+                names,
+                [
+                    ("outer", None, 0, 2),
+                    ("inner", Some(0), 1, 4),
+                    ("inner", None, 0, 1)
+                ]
+            );
             assert_eq!(p.scopes[0].counters[0], 14);
             assert_eq!(p.scopes[1].counters[0], 12);
             let outer = p.summary.iter().find(|e| e.name == "outer").unwrap();

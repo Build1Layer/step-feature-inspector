@@ -12,4 +12,7 @@ pub mod p1;
 pub mod p2;
 
 pub use p1::CIRCLE_CLASS_TYPE;
-pub use p2::{Ellipse, EllipseCanonical, EllipseIntersection, EllipseOptions, EllipseStartPlanePoint, PolarConversion};
+pub use p2::{
+    Ellipse, EllipseCanonical, EllipseIntersection, EllipseOptions, EllipseStartPlanePoint,
+    PolarConversion,
+};

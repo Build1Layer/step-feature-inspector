@@ -1,5 +1,5 @@
 //! `SmBrep::AssertValid`: the whole-body topology check, its walk over every region,
-//! shell, face, loop, edge and vertex, and the `check_brep` report upstream fork reads.
+//! shell, face, loop, edge and vertex, and the `check_brep` report SolidCraft reads.
 //!
 //! Upstream: `source/SMLib/src/SmBrep.cpp`, `SmSAGObject.cpp`, `SmOwningTopology.cpp`,
 //! `SmTopology.cpp`, `SmRegion.cpp`, `SmShell.cpp`, `SmFace.cpp`, `SmFaceuse.cpp`,
@@ -60,7 +60,9 @@ use std::collections::BTreeMap;
 
 use super::{object_info, validate_pointers, Object, SUCCESS};
 use crate::error::{EntityRef, Result, SolidError};
-use crate::geom::assert_array::{obj_type_string, AssertArray, AssertReport, ObjectKey, ReportSpec};
+use crate::geom::assert_array::{
+    obj_type_string, AssertArray, AssertReport, ObjectKey, ReportSpec,
+};
 use crate::geom::object::ObjectRef;
 use crate::kernel::Kernel;
 use crate::math::UNDEF_DOUBLE;
@@ -83,7 +85,7 @@ pub(crate) fn standalone_curve_assert_valid(
 const LEVEL_GIVEN: u8 = 4;
 
 /// The test level of a check (`SmAssertTestLevel`): `Level0` runs the fewest tests,
-/// `Level2` all of them. upstream fork's "Basic" check is `Level0`, "Full" is `Level2`.
+/// `Level2` all of them. SolidCraft's "Basic" check is `Level0`, "Full" is `Level2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CheckLevel {
     /// `SM_LEVEL_0`.
@@ -128,13 +130,21 @@ impl BrepCheck {
     /// The failed reports (`!m_bOK`) that are not warnings
     /// ([`AssertReport::is_warning`]): pointer reports first, then `AssertValid`'s.
     pub fn failures(&self) -> impl Iterator<Item = &AssertReport> {
-        self.pointer_reports.reports().iter().chain(self.reports.reports()).filter(|r| is_failure(r))
+        self.pointer_reports
+            .reports()
+            .iter()
+            .chain(self.reports.reports())
+            .filter(|r| is_failure(r))
     }
 
     /// The warnings ([`AssertReport::is_warning`]: reported, `!m_bOK`, without failing
     /// the check), in the order of [`BrepCheck::failures`].
     pub fn warnings(&self) -> impl Iterator<Item = &AssertReport> {
-        self.pointer_reports.reports().iter().chain(self.reports.reports()).filter(|r| !r.ok && r.is_warning())
+        self.pointer_reports
+            .reports()
+            .iter()
+            .chain(self.reports.reports())
+            .filter(|r| !r.ok && r.is_warning())
     }
 
     /// The number of report lines ([`BrepCheck::lines`]), including the synthetic
@@ -167,7 +177,9 @@ impl BrepCheck {
                 (FailureClass::PointersStatus(status), None) => {
                     format!("SmBrep::ValidatePointers failed with status {status}")
                 }
-                (FailureClass::AssertValidSkipped, None) => "AssertValid skipped: ValidatePointers failed".to_string(),
+                (FailureClass::AssertValidSkipped, None) => {
+                    "AssertValid skipped: ValidatePointers failed".to_string()
+                }
                 (FailureClass::AssertValidWithoutReport | FailureClass::Report { .. }, None) => {
                     "SmBrep::AssertValid failed without a report".to_string()
                 }
@@ -211,7 +223,13 @@ impl BrepCheck {
         if self.pointers_status != SUCCESS && self.pointer_reports.is_empty() {
             out.push((FailureClass::PointersStatus(self.pointers_status), None));
         }
-        out.extend(self.pointer_reports.reports().iter().filter(|r| is_failure(r)).map(|r| (FailureClass::of(r), Some(r))));
+        out.extend(
+            self.pointer_reports
+                .reports()
+                .iter()
+                .filter(|r| is_failure(r))
+                .map(|r| (FailureClass::of(r), Some(r))),
+        );
         if pointer_failures {
             out.push((FailureClass::AssertValidSkipped, None));
             return out;
@@ -219,7 +237,13 @@ impl BrepCheck {
         if self.assert_valid == Some(false) && !self.reports.reports().iter().any(is_failure) {
             out.push((FailureClass::AssertValidWithoutReport, None));
         }
-        out.extend(self.reports.reports().iter().filter(|r| is_failure(r)).map(|r| (FailureClass::of(r), Some(r))));
+        out.extend(
+            self.reports
+                .reports()
+                .iter()
+                .filter(|r| is_failure(r))
+                .map(|r| (FailureClass::of(r), Some(r))),
+        );
         out
     }
 }
@@ -251,7 +275,12 @@ pub enum FailureClass {
 
 impl FailureClass {
     fn of(r: &AssertReport) -> Self {
-        Self::Report { reporting_type: r.reporting_type, list_index: r.list_index, test_index: r.test_index, owner_type: r.owner_type }
+        Self::Report {
+            reporting_type: r.reporting_type,
+            list_index: r.list_index,
+            test_index: r.test_index,
+            owner_type: r.owner_type,
+        }
     }
 }
 
@@ -262,7 +291,13 @@ fn is_failure(r: &AssertReport) -> bool {
 
 /// The capi line of one report; the owner tag only when the report names an owner type.
 fn report_line(r: &AssertReport) -> String {
-    let head = format!("{}::Test #{} {}: {}", obj_type_string(r.reporting_type), r.test_index, r.name, r.format_log_message(),);
+    let head = format!(
+        "{}::Test #{} {}: {}",
+        obj_type_string(r.reporting_type),
+        r.test_index,
+        r.name,
+        r.format_log_message(),
+    );
     match r.owner_type_string {
         Some(owner) => format!("{head} [owner {owner}]"),
         None => head,
@@ -301,7 +336,8 @@ pub fn check_brep(k: &mut Kernel, b: &mut Brep, level: CheckLevel) -> Result<Bre
         ));
     }
     let recorded = b.geometry_owner_keys().clone();
-    let keys = |e: EntityRef| crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e);
+    let keys =
+        |e: EntityRef| crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e);
     check_brep_with_keys(k, b, level, &keys)
 }
 
@@ -314,13 +350,34 @@ pub fn check_brep(k: &mut Kernel, b: &mut Brep, level: CheckLevel) -> Result<Bre
 ///
 /// Those of [`validate_pointers`] and [`assert_valid`], including
 /// [`crate::SolidError::Unported`] from a check not yet ported.
-pub fn check_brep_with_keys(k: &mut Kernel, b: &mut Brep, level: CheckLevel, keys: &dyn Fn(EntityRef) -> ObjectRef) -> Result<BrepCheck> {
+pub fn check_brep_with_keys(
+    k: &mut Kernel,
+    b: &mut Brep,
+    level: CheckLevel,
+    keys: &dyn Fn(EntityRef) -> ObjectRef,
+) -> Result<BrepCheck> {
     let mut pointer_reports = AssertArray::new();
-    let pointers_status = validate_pointers(k, b, Some(&mut pointer_reports), level.code(), false, keys)?;
+    let pointers_status =
+        validate_pointers(k, b, Some(&mut pointer_reports), level.code(), false, keys)?;
     let mut reports = AssertArray::new();
-    let assert_valid =
-        if pointer_reports.reports().iter().any(|r| !r.ok) { None } else { Some(assert_valid(k, b, Some(&mut reports), level.code(), true, keys)?) };
-    Ok(BrepCheck { pointers_status, pointer_reports, assert_valid, reports })
+    let assert_valid = if pointer_reports.reports().iter().any(|r| !r.ok) {
+        None
+    } else {
+        Some(assert_valid(
+            k,
+            b,
+            Some(&mut reports),
+            level.code(),
+            true,
+            keys,
+        )?)
+    };
+    Ok(BrepCheck {
+        pointers_status,
+        pointer_reports,
+        assert_valid,
+        reports,
+    })
 }
 
 /// `SmBrep::AssertValid(pAList, eTestLevel, eWalkTree)`: the B-rep checks (base
@@ -348,7 +405,15 @@ pub fn assert_valid(
         return Err(super::invalid("invalid assert test level"));
     }
     let index = base::Index::new(b);
-    let mut cx = Cx { rep: Rep { array: reports, level }, keys, index, edge_sets: edge::EdgeSets::default() };
+    let mut cx = Cx {
+        rep: Rep {
+            array: reports,
+            level,
+        },
+        keys,
+        index,
+        edge_sets: edge::EdgeSets::default(),
+    };
     brep::brep(k, b, &mut cx, walk)
 }
 
@@ -382,10 +447,15 @@ pub fn validate_and_update_tolerances(
     if level > LEVEL_GIVEN {
         return Err(super::invalid("invalid assert test level"));
     }
-    let mut rep = Rep { array: reports, level };
+    let mut rep = Rep {
+        array: reports,
+        level,
+    };
     let (status, gaps) = brep::validate_and_update(k, b, &mut rep, validate_only)?;
     if status != SUCCESS {
-        return Err(SolidError::sm_err("topology::brep::validation::validate_and_update_tolerances"));
+        return Err(SolidError::sm_err(
+            "topology::brep::validation::validate_and_update_tolerances",
+        ));
     }
     Ok(gaps)
 }
@@ -417,7 +487,9 @@ pub fn curve_assert_valid(
     }
     let mut walk = curves::Walk::new(key);
     let polar_key = walk.next_key()?;
-    edge::curve_in_walk(k, curve, reports, level, key, polar_key, None, None, &mut walk)
+    edge::curve_in_walk(
+        k, curve, reports, level, key, polar_key, None, None, &mut walk,
+    )
 }
 
 /// The state of one `AssertValid` run: the reports, the requested level, the geometry
@@ -476,11 +548,30 @@ impl Rep<'_> {
 
     /// `SM_ASSERT_BOOLEAN_REPORT(index, ..)` in a method of class `class` run by
     /// `this`: `ok` is the already level-gated predicate.
-    fn this_bool(&mut self, b: &Brep, class: i64, this: impl Into<Object>, index: u64, ok: bool) -> Result<bool> {
+    fn this_bool(
+        &mut self,
+        b: &Brep,
+        class: i64,
+        this: impl Into<Object>,
+        index: u64,
+        ok: bool,
+    ) -> Result<bool> {
         let this = this.into();
-        self.add(b, ok, Test { class, list: 0, index, reporter: this, owner: this, owner_type: class, tol: UNDEF_DOUBLE, message: None }, || {
-            UNDEF_DOUBLE
-        })
+        self.add(
+            b,
+            ok,
+            Test {
+                class,
+                list: 0,
+                index,
+                reporter: this,
+                owner: this,
+                owner_type: class,
+                tol: UNDEF_DOUBLE,
+                message: None,
+            },
+            || UNDEF_DOUBLE,
+        )
     }
 
     /// `SM_ASSERT_VALUE_REPORT(index, .., tol, value, ..)` in a method of class
@@ -496,12 +587,32 @@ impl Rep<'_> {
         value: impl FnOnce() -> f64,
     ) -> Result<bool> {
         let this = this.into();
-        self.add(b, ok, Test { class, list: 0, index, reporter: this, owner: this, owner_type: class, tol, message: None }, value)
+        self.add(
+            b,
+            ok,
+            Test {
+                class,
+                list: 0,
+                index,
+                reporter: this,
+                owner: this,
+                owner_type: class,
+                tol,
+                message: None,
+            },
+            value,
+        )
     }
 
     /// The release `SM_ASSERT_OBJ_*_REPORT` body: on a pass clears `GetLastAdd`, on a
     /// failure adds the report (when there is a list) and returns `false`.
-    fn add(&mut self, b: &Brep, ok: bool, test: Test<'_>, value: impl FnOnce() -> f64) -> Result<bool> {
+    fn add(
+        &mut self,
+        b: &Brep,
+        ok: bool,
+        test: Test<'_>,
+        value: impl FnOnce() -> f64,
+    ) -> Result<bool> {
         let Some(array) = self.array.as_deref_mut() else {
             return Ok(ok);
         };
@@ -538,9 +649,10 @@ const fn brep_object() -> Object {
 /// The class codes of the methods running the tests (`GetClassType()`).
 mod class {
     pub(super) use crate::geom::assert_array::labels::{
-        BREP_TYPE as BREP, EDGEUSE_TYPE as EDGEUSE, EDGE_TYPE as EDGE, FACEUSE_TYPE as FACEUSE, FACE_TYPE as FACE, LOOPUSE_TYPE as LOOPUSE,
-        LOOP_TYPE as LOOP, OWNING_TOPOLOGY_TYPE as OWNING_TOPOLOGY, SHELL_TYPE as SHELL, TOPOLOGY_TYPE as TOPOLOGY, VERTEXUSE_TYPE as VERTEXUSE,
-        VERTEX_TYPE as VERTEX,
+        BREP_TYPE as BREP, EDGEUSE_TYPE as EDGEUSE, EDGE_TYPE as EDGE, FACEUSE_TYPE as FACEUSE,
+        FACE_TYPE as FACE, LOOPUSE_TYPE as LOOPUSE, LOOP_TYPE as LOOP,
+        OWNING_TOPOLOGY_TYPE as OWNING_TOPOLOGY, SHELL_TYPE as SHELL, TOPOLOGY_TYPE as TOPOLOGY,
+        VERTEXUSE_TYPE as VERTEXUSE, VERTEX_TYPE as VERTEX,
     };
 }
 
@@ -554,9 +666,20 @@ mod tests {
     fn check(assert_valid: bool, index: u64, owner: Option<&'static str>) -> BrepCheck {
         let mut reports = AssertArray::new();
         reports.add_unique_delete_duplicate(
-            AssertReport::new(ReportSpec { test_index: index, test_class: BREP_TYPE, owner_type_string: owner, ..ReportSpec::default() }).unwrap(),
+            AssertReport::new(ReportSpec {
+                test_index: index,
+                test_class: BREP_TYPE,
+                owner_type_string: owner,
+                ..ReportSpec::default()
+            })
+            .unwrap(),
         );
-        BrepCheck { pointers_status: SUCCESS, pointer_reports: AssertArray::new(), assert_valid: Some(assert_valid), reports }
+        BrepCheck {
+            pointers_status: SUCCESS,
+            pointer_reports: AssertArray::new(),
+            assert_valid: Some(assert_valid),
+            reports,
+        }
     }
 
     /// A report naming no owner type has no owner tag (#2013).

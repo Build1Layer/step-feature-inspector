@@ -106,7 +106,11 @@ const OP: &str = "surface::extend::analytic::analytic_extended_sides";
 const TURN: f64 = 2.0 * PI;
 
 fn refused(refusal: ExtendRefusal, distance: Option<f64>) -> SolidError {
-    SolidError::ExtendRefused { operation: OP, refusal, distance }
+    SolidError::ExtendRefused {
+        operation: OP,
+        refusal,
+        distance,
+    }
 }
 
 /// The iso across a side, by the analytic's closed form.
@@ -142,7 +146,13 @@ struct Frame {
 /// `s`, an analytic kind (cone, sphere, torus; a plane with `planes`) or an offset surface of one, extended past
 /// the sides `asked` of its natural box by `distance` (module docs); `None` for any other
 /// kind.
-pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide], distance: f64, planes: bool) -> Result<Option<ExtendedSides>> {
+pub(super) fn analytic_extended_sides(
+    k: &Kernel,
+    s: &Surface,
+    asked: &[BoxSide],
+    distance: f64,
+    planes: bool,
+) -> Result<Option<ExtendedSides>> {
     let mut offsets = Vec::new();
     let mut carrier = s;
     while let SurfaceKind::OffsetSurface(o) = carrier.kind() {
@@ -150,20 +160,35 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
         carrier = o.base_surface();
     }
     let plane = matches!(carrier.kind(), SurfaceKind::Plane(_));
-    if !(plane && planes || matches!(carrier.kind(), SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_))) {
+    if !(plane && planes
+        || matches!(
+            carrier.kind(),
+            SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_)
+        ))
+    {
         return Ok(None);
     }
     if !(distance.is_finite() && distance > 0.0) {
-        return Err(SolidError::invalid_input(OP, "the distance is not finite and positive"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the distance is not finite and positive",
+        ));
     }
     // the form proved on its label once; its continuation is certified at the end
     let support = AnalyticSupport::check(k, carrier)?;
     let implicit = support.implicit();
-    let form = crate::blend::fillet_section::station::as_b_spline(k, carrier)?.ok_or_else(|| SolidError::sm_err(OP))?.into_owned();
+    let form = crate::blend::fillet_section::station::as_b_spline(k, carrier)?
+        .ok_or_else(|| SolidError::sm_err(OP))?
+        .into_owned();
     let step = carrier.step_uv_domain();
     let open = TURN - step.u_interval().length().to_radians();
     let (frame, along) = match implicit {
-        Implicit::Cone { origin, axis, radius, tan_angle } => (
+        Implicit::Cone {
+            origin,
+            axis,
+            radius,
+            tan_angle,
+        } => (
             Frame {
                 origin,
                 axis,
@@ -190,7 +215,12 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
                 Iso::Meridian { radius },
             )
         }
-        Implicit::Torus { centre, axis, major, minor } => (
+        Implicit::Torus {
+            centre,
+            axis,
+            major,
+            minor,
+        } => (
             Frame {
                 origin: centre,
                 axis,
@@ -202,7 +232,17 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
             Iso::Tube { major, minor },
         ),
         // straight both ways (its form is bilinear), never capped
-        Implicit::Plane { origin, normal } => (Frame { origin, axis: normal, apex: None, size: 0.0, quarter: 0.0, tube_left: 0.0 }, Iso::Ruling),
+        Implicit::Plane { origin, normal } => (
+            Frame {
+                origin,
+                axis: normal,
+                apex: None,
+                size: 0.0,
+                quarter: 0.0,
+                tube_left: 0.0,
+            },
+            Iso::Ruling,
+        ),
     };
     // the size of the net's points from the origin, for the rounding of the closed forms
     let net0 = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
@@ -212,7 +252,10 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
         size = size.max(c.x.abs().max(c.y.abs()).max(c.z.abs()) / w.abs());
     }
     let o = frame.origin;
-    let frame = Frame { size: size + o.x.abs().max(o.y.abs()).max(o.z.abs()), ..frame };
+    let frame = Frame {
+        size: size + o.x.abs().max(o.y.abs()).max(o.z.abs()),
+        ..frame
+    };
     let dom_src = carrier.natural_uv_domain_with_nurb(k)?;
     let mut cur = form;
     let mut sides = [SideExtension::NotAsked; 4];
@@ -221,7 +264,11 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
         if !asked.contains(&side) {
             continue;
         }
-        let param = if side.is_u() { SurfParamType::U } else { SurfParamType::V };
+        let param = if side.is_u() {
+            SurfParamType::U
+        } else {
+            SurfParamType::V
+        };
         if carrier.is_closed(k, &dom_src, param, None, false)?.0 {
             *done = SideExtension::Closed;
             continue;
@@ -230,7 +277,9 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
             *done = SideExtension::Collapsed;
             continue;
         }
-        if matches!(implicit, Implicit::Plane { .. }) && side.at(&dom_src).abs() >= INFINITE_PARAMETER {
+        if matches!(implicit, Implicit::Plane { .. })
+            && side.at(&dom_src).abs() >= INFINITE_PARAMETER
+        {
             *done = SideExtension::Unbounded;
             continue;
         }
@@ -243,21 +292,37 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
         } else {
             along
         };
-        let Some((grown, across, capped, bound)) = extend_side(&cur, side, &frame, iso, &implicit, distance)? else {
+        let Some((grown, across, capped, bound)) =
+            extend_side(&cur, side, &frame, iso, &implicit, distance)?
+        else {
             *done = SideExtension::Unchanged;
             continue;
         };
         cur = grown;
         extension = extension.max(bound);
-        *done = if capped { SideExtension::UpToLimit(across) } else { SideExtension::Extended(across) };
+        *done = if capped {
+            SideExtension::UpToLimit(across)
+        } else {
+            SideExtension::Extended(across)
+        };
     }
     // no side extendable (each closed, collapsed or unbounded): the source itself, as
     // [`Surface::extended_sides`] leaves it. A side left `Unchanged` is extendable, its reach
     // below its resolution: the result is the form continued by nothing, the same B-spline
     // family as a reach one least step longer (a plane kept as itself here takes the shell
     // offset's plane branches, which the form does not).
-    if !sides.iter().any(|x| matches!(x, SideExtension::Extended(_) | SideExtension::UpToLimit(_) | SideExtension::Unchanged)) {
-        return Ok(Some(ExtendedSides { surface: s.copy(k)?, sides, source: 0.0, extension }));
+    if !sides.iter().any(|x| {
+        matches!(
+            x,
+            SideExtension::Extended(_) | SideExtension::UpToLimit(_) | SideExtension::Unchanged
+        )
+    }) {
+        return Ok(Some(ExtendedSides {
+            surface: s.copy(k)?,
+            sides,
+            source: 0.0,
+            extension,
+        }));
     }
     if !lies_on(&cur, &implicit)? {
         return Err(refused(ExtendRefusal::NotExact, None));
@@ -266,7 +331,12 @@ pub(super) fn analytic_extended_sides(k: &Kernel, s: &Surface, asked: &[BoxSide]
     for &d in offsets.iter().rev() {
         surface = Surface::from(OffsetSurface::new(k, d, surface, true, SS_UNKNOWN)?);
     }
-    Ok(Some(ExtendedSides { surface, sides, source: 0.0, extension }))
+    Ok(Some(ExtendedSides {
+        surface,
+        sides,
+        source: 0.0,
+        extension,
+    }))
 }
 
 /// The unit vector along `v`, refused where it has no direction.
@@ -316,7 +386,11 @@ fn length(f: &Frame, iso: Iso, (x_far, x_half): (Vec3, Vec3), x0: Vec3, x1: Vec3
         return Ok((x1 - x0).length());
     };
     // the swept angle, the way round the source's iso turns
-    let n = if (x_half - x_far).cross(x0 - x_half).dot(n) < 0.0 { n * -1.0 } else { n };
+    let n = if (x_half - x_far).cross(x0 - x_half).dot(n) < 0.0 {
+        n * -1.0
+    } else {
+        n
+    };
     let (u0, u1) = (x0 - centre, x1 - centre);
     let mut phi = u0.cross(u1).dot(n).atan2(u0.dot(u1));
     if phi < 0.0 {
@@ -338,7 +412,10 @@ fn extend_side(
 ) -> Result<Option<(BSplineSurface, Across, bool, f64)>> {
     let net = cur.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
     if matches!(iso, Iso::Ruling) && (if side.is_u() { net.p() } else { net.q() }) != 1 {
-        return Err(SolidError::Unsupported { operation: OP, reason: "a cone's form is not straight along its rulings" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "a cone's form is not straight along its rulings",
+        });
     }
     let source = Local::of(net, side)?;
     let dom = knot_box(cur)?;
@@ -354,12 +431,19 @@ fn extend_side(
         let bound = g.bound();
         let out = g.surface(side)?;
         if !keeps(net, &out, side)? {
-            return Err(SolidError::port_invariant(OP, "the extension moved the source's net"));
+            return Err(SolidError::port_invariant(
+                OP,
+                "the extension moved the source's net",
+            ));
         }
         let Some(out) = on_definition(&out, side, f, iso, implicit)? else {
             return Ok(None);
         };
-        let out = if straight { joint_removed(&out, side, side.at(&dom))? } else { out };
+        let out = if straight {
+            joint_removed(&out, side, side.at(&dom))?
+        } else {
+            out
+        };
         Ok(Some((BSplineSurface::from_gw_nurb(&out), bound)))
     };
     // the iso across the side at its middle, from the side (0) to the extension's end (1)
@@ -387,7 +471,10 @@ fn extend_side(
         let length = measure(s)?;
         let rounding = gamma(64) * (length + f.size) + 4.0 * bound;
         Ok(Across {
-            enclosure: Bracket { lower: (length - rounding).max(0.0), upper: length + rounding },
+            enclosure: Bracket {
+                lower: (length - rounding).max(0.0),
+                upper: length + rounding,
+            },
             truncation: 0.0,
             rounding,
             converged: true,
@@ -417,7 +504,9 @@ fn extend_side(
         }
         Iso::Tube { minor, .. } => minor * f.tube_left,
         Iso::Ruling => match f.apex {
-            Some(apex) if (x_side - apex).length() < (x_in - apex).length() => (x_side - apex).length(),
+            Some(apex) if (x_side - apex).length() < (x_in - apex).length() => {
+                (x_side - apex).length()
+            }
             _ => f64::INFINITY,
         },
     };
@@ -449,9 +538,18 @@ fn extend_side(
 /// `SM_ERR` where the joint is not a single interior knot of `out`; those of the net.
 fn joint_removed(out: &Net, side: BoxSide, joint: f64) -> Result<Net> {
     let (p, q) = out.degrees();
-    let knots = if side.is_u() { out.u_knots() } else { out.v_knots() };
-    let last = knots.len().checked_sub(1).ok_or_else(|| SolidError::sm_err(OP))?;
-    let at: Vec<usize> = (0..knots.len()).filter(|&i| knots.get(i) == Some(&joint)).collect();
+    let knots = if side.is_u() {
+        out.u_knots()
+    } else {
+        out.v_knots()
+    };
+    let last = knots
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| SolidError::sm_err(OP))?;
+    let at: Vec<usize> = (0..knots.len())
+        .filter(|&i| knots.get(i) == Some(&joint))
+        .collect();
     let &[i] = at.as_slice() else {
         return Err(SolidError::sm_err(OP));
     };
@@ -461,20 +559,35 @@ fn joint_removed(out: &Net, side: BoxSide, joint: f64) -> Result<Net> {
         return Err(SolidError::sm_err(OP));
     }
     let row = i.checked_sub(1).ok_or_else(|| SolidError::sm_err(OP))?;
-    let kept: Vec<f64> = knots.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &x)| x).collect();
+    let kept: Vec<f64> = knots
+        .iter()
+        .enumerate()
+        .filter(|&(j, _)| j != i)
+        .map(|(_, &x)| x)
+        .collect();
     let mut net = out.cpts();
     if side.is_u() {
         if row >= net.len() {
             return Err(SolidError::sm_err(OP));
         }
-        net = net.into_iter().enumerate().filter(|&(j, _)| j != row).map(|(_, r)| r).collect();
+        net = net
+            .into_iter()
+            .enumerate()
+            .filter(|&(j, _)| j != row)
+            .map(|(_, r)| r)
+            .collect();
         Net::new(net, p, q, kept, out.v_knots().to_vec())
     } else {
         for r in &mut net {
             if row >= r.len() {
                 return Err(SolidError::sm_err(OP));
             }
-            *r = std::mem::take(r).into_iter().enumerate().filter(|&(j, _)| j != row).map(|(_, x)| x).collect();
+            *r = std::mem::take(r)
+                .into_iter()
+                .enumerate()
+                .filter(|&(j, _)| j != row)
+                .map(|(_, x)| x)
+                .collect();
         }
         Net::new(net, p, q, out.u_knots().to_vec(), kept)
     }
@@ -484,17 +597,29 @@ fn joint_removed(out: &Net, side: BoxSide, joint: f64) -> Result<Net> {
 /// curve: every homogeneous control point in a plane normal to the axis (a parallel) or
 /// through it (a meridian, a tube), within its rounding; a ruling is straight by its
 /// degree. Refused as not exact otherwise.
-fn certify_iso(s: &BSplineSurface, side: BoxSide, middle: Point2, f: &Frame, iso: Iso) -> Result<()> {
+fn certify_iso(
+    s: &BSplineSurface,
+    side: BoxSide,
+    middle: Point2,
+    f: &Frame,
+    iso: Iso,
+) -> Result<()> {
     if matches!(iso, Iso::Ruling) {
         return Ok(());
     }
     let net = s.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
-    let (t, dir) = if side.is_u() { (middle.y, Direction::U) } else { (middle.x, Direction::V) };
+    let (t, dir) = if side.is_u() {
+        (middle.y, Direction::U)
+    } else {
+        (middle.x, Direction::V)
+    };
     let curve = extract_iso_crv(net, t, dir)?;
     // the iso is interpolated between the net's rows, so its points are known to the rounding
     // at the size of those rows, not at their own: a short arc's middle iso between rulings
     // extended 500 mm each way
-    let rows = net.cpts().iter().flatten().fold(0.0_f64, |m, p| m.max(p.x.abs()).max(p.y.abs()).max(p.z.abs()));
+    let rows = net.cpts().iter().flatten().fold(0.0_f64, |m, p| {
+        m.max(p.x.abs()).max(p.y.abs()).max(p.z.abs())
+    });
     let points: Vec<(Vec3, f64, f64)> = curve
         .cpts()
         .iter()
@@ -520,7 +645,10 @@ fn certify_iso(s: &BSplineSurface, side: BoxSide, middle: Point2, f: &Frame, iso
                 let d = x * (1.0 / w);
                 d - f.axis * f.axis.dot(d)
             })
-            .fold(Vec3::ZERO, |m, d| if d.length() > m.length() { d } else { m });
+            .fold(
+                Vec3::ZERO,
+                |m, d| if d.length() > m.length() { d } else { m },
+            );
         (unit(f.axis.cross(far))?, 0.0)
     };
     for &(x, w, mag) in &points {
@@ -548,27 +676,52 @@ fn certify_iso(s: &BSplineSurface, side: BoxSide, middle: Point2, f: &Frame, iso
 /// `Unsupported` where the rows across a side round the axis, a sphere's meridian or a
 /// torus's tube are not rational quadratic arcs; `SM_ERR` where a joint point is on the
 /// axis or the net is short.
-fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Implicit) -> Result<Option<Net>> {
+fn on_definition(
+    out: &Net,
+    side: BoxSide,
+    f: &Frame,
+    iso: Iso,
+    implicit: &Implicit,
+) -> Result<Option<Net>> {
     let (p, q) = out.degrees();
     let deg = if side.is_u() { p } else { q };
     let mut cpts = out.cpts();
     let rational = out.is_rational();
-    let n_along = if side.is_u() { cpts.len() } else { cpts.first().map_or(0, Vec::len) };
-    let rows = if side.is_u() { cpts.first().map_or(0, Vec::len) } else { cpts.len() };
+    let n_along = if side.is_u() {
+        cpts.len()
+    } else {
+        cpts.first().map_or(0, Vec::len)
+    };
+    let rows = if side.is_u() {
+        cpts.first().map_or(0, Vec::len)
+    } else {
+        cpts.len()
+    };
     // the index along the side's direction of the joint (k = 0) and of the k-th point past it
     let index = |k: usize| -> Result<usize> {
-        let i = if side.is_high() { n_along.checked_sub(deg + 1).map(|j| j + k) } else { deg.checked_sub(k) };
-        i.filter(|&i| i < n_along).ok_or_else(|| SolidError::sm_err(OP))
+        let i = if side.is_high() {
+            n_along.checked_sub(deg + 1).map(|j| j + k)
+        } else {
+            deg.checked_sub(k)
+        };
+        i.filter(|&i| i < n_along)
+            .ok_or_else(|| SolidError::sm_err(OP))
     };
     let is_u = side.is_u();
-    let slot = |cp: &mut [Vec<CPoint>], a: usize, r: usize| -> Result<CPoint> { Ok(*slot_mut(cp, is_u, a, r)?) };
+    let slot = |cp: &mut [Vec<CPoint>], a: usize, r: usize| -> Result<CPoint> {
+        Ok(*slot_mut(cp, is_u, a, r)?)
+    };
     // a control point as its 3D point and its weight
     let point = |c: &CPoint| -> (Vec3, f64) {
         let w = if c.w == NOW { 1.0 } else { c.w };
         (Vec3::new(c.x / w, c.y / w, c.z / w), w)
     };
     let put = |c: &mut CPoint, x: Vec3, w: f64| {
-        *c = if rational { CPoint::new(x.x * w, x.y * w, x.z * w, w) } else { CPoint::new(x.x, x.y, x.z, NOW) };
+        *c = if rational {
+            CPoint::new(x.x * w, x.y * w, x.z * w, w)
+        } else {
+            CPoint::new(x.x, x.y, x.z, NOW)
+        };
     };
     // each row's joint point and the points past it, as continued
     let mut joint = Vec::new();
@@ -586,13 +739,25 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
         // a plane: each point the plane's at its own coordinates in the plane
         (Implicit::Plane { origin, normal }, _) => {
             for row in &past {
-                rebuilt.push(row.iter().map(|&(x, w)| (x - normal * normal.dot(x - origin), w)).collect());
+                rebuilt.push(
+                    row.iter()
+                        .map(|&(x, w)| (x - normal * normal.dot(x - origin), w))
+                        .collect(),
+                );
             }
         }
         // a cone's ruling: each point at its height along the axis, at the cone's radius
         // there, in its row's own direction from the axis (and its row's scale: a point off
         // the cone in the form, the middle of an arc, is that much off it again)
-        (Implicit::Cone { origin, axis, radius, tan_angle }, Iso::Ruling) => {
+        (
+            Implicit::Cone {
+                origin,
+                axis,
+                radius,
+                tan_angle,
+            },
+            Iso::Ruling,
+        ) => {
             let at = |h: f64| radius + tan_angle * h;
             for (&(j, _), row) in joint.iter().zip(&past) {
                 let d = j - origin;
@@ -616,7 +781,10 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
         // about the axis from the joint's point by the angle the continuation reached
         (_, Iso::Parallel) => {
             if deg != 2 {
-                return Err(SolidError::Unsupported { operation: OP, reason: "a form round its axis not of rational quadratic arcs" });
+                return Err(SolidError::Unsupported {
+                    operation: OP,
+                    reason: "a form round its axis not of rational quadratic arcs",
+                });
             }
             let (origin, axis) = (f.origin, f.axis);
             // every row turns by the same angle and ends at the same weight ratio (the form is
@@ -632,7 +800,11 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
                 let centre = origin + axis * axis.dot(j - origin);
                 let (r0, r1) = (j - centre, end - centre);
                 if r0.length() > far.0 {
-                    far = (r0.length(), axis.dot(r0.cross(r1)).atan2(r0.dot(r1)), wn / wj);
+                    far = (
+                        r0.length(),
+                        axis.dot(r0.cross(r1)).atan2(r0.dot(r1)),
+                        wn / wj,
+                    );
                 }
             }
             if !(far.0.is_finite() && far.0 > 0.0) {
@@ -648,7 +820,13 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
                 let centre = origin + axis * axis.dot(j - origin);
                 let r0 = j - centre;
                 let turn = |phi: f64| r0 * phi.cos() + axis.cross(r0) * phi.sin();
-                rebuilt.push(vec![(centre + turn(half) * (1.0 / half.cos()), half.cos() * (wj * wn).sqrt()), (centre + turn(delta), wn)]);
+                rebuilt.push(vec![
+                    (
+                        centre + turn(half) * (1.0 / half.cos()),
+                        half.cos() * (wj * wn).sqrt(),
+                    ),
+                    (centre + turn(delta), wn),
+                ]);
             }
         }
         // a sphere's meridian or a torus's tube: the profile, a circle in the plane through
@@ -656,7 +834,10 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
         // the continuation reached, then carried to every row as the form revolves it
         (_, Iso::Meridian { .. } | Iso::Tube { .. }) => {
             if deg != 2 {
-                return Err(SolidError::Unsupported { operation: OP, reason: "a form along its profile not of rational quadratic arcs" });
+                return Err(SolidError::Unsupported {
+                    operation: OP,
+                    reason: "a form along its profile not of rational quadratic arcs",
+                });
             }
             let (origin, axis) = (f.origin, f.axis);
             let major = match iso {
@@ -671,12 +852,16 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
             };
             let mut r_ref = 0;
             for (r, &(x, _)) in joint.iter().enumerate() {
-                let best = joint.get(r_ref).map_or(f64::INFINITY, |&(y, _)| flat(y).length());
+                let best = joint
+                    .get(r_ref)
+                    .map_or(f64::INFINITY, |&(y, _)| flat(y).length());
                 if flat(x).length() < best {
                     r_ref = r;
                 }
             }
-            let (Some(&(j, wj)), Some(&[_, (end, wn)])) = (joint.get(r_ref), past.get(r_ref).map(Vec::as_slice)) else {
+            let (Some(&(j, wj)), Some(&[_, (end, wn)])) =
+                (joint.get(r_ref), past.get(r_ref).map(Vec::as_slice))
+            else {
                 return Err(SolidError::sm_err(OP));
             };
             let radial = flat(j);
@@ -702,10 +887,21 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
             if half.cos().is_nan() || half.cos() <= 0.0 {
                 return Ok(None);
             }
-            let profile = [(turn(half, 1.0 / half.cos()), half.cos() * (wj * wn).sqrt() / wj), (turn(delta, 1.0), wn / wj)];
+            let profile = [
+                (
+                    turn(half, 1.0 / half.cos()),
+                    half.cos() * (wj * wn).sqrt() / wj,
+                ),
+                (turn(delta, 1.0), wn / wj),
+            ];
             for &(jr, wr) in &joint {
                 let template = flat(jr) * (1.0 / rho);
-                rebuilt.push(profile.iter().map(|&((s, h), ratio)| (origin + axis * h + template * s, wr * ratio)).collect());
+                rebuilt.push(
+                    profile
+                        .iter()
+                        .map(|&((s, h), ratio)| (origin + axis * h + template * s, wr * ratio))
+                        .collect(),
+                );
             }
         }
         (_, Iso::Ruling) => return Err(SolidError::sm_err(OP)),
@@ -721,5 +917,7 @@ fn on_definition(out: &Net, side: BoxSide, f: &Frame, iso: Iso, implicit: &Impli
 /// The control point `a` along `is_u`'s direction (u for true) in row `r` across it.
 fn slot_mut(cp: &mut [Vec<CPoint>], is_u: bool, a: usize, r: usize) -> Result<&mut CPoint> {
     let (i, j) = if is_u { (a, r) } else { (r, a) };
-    cp.get_mut(i).and_then(|x| x.get_mut(j)).ok_or_else(|| SolidError::sm_err(OP))
+    cp.get_mut(i)
+        .and_then(|x| x.get_mut(j))
+        .ok_or_else(|| SolidError::sm_err(OP))
 }

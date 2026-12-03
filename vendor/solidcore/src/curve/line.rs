@@ -133,7 +133,9 @@ use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{max2, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, INFINITE_PARAMETER, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_curve::p3::DerivedOverrides;
-use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, BoundingBoxRequest, BoundingBoxes, Ends, Tessellation};
+use crate::nurbs::b_spline_curve::{
+    BSplineCurve, BSplineCurveForm, BoundingBoxRequest, BoundingBoxes, Ends, Tessellation,
+};
 use crate::nurbs::b_spline_curve_n_lib::{InValueType, TrimMode};
 use crate::nurbs::b_spline_surface::p1::SurfParamType;
 use crate::nurbs::math::NOW;
@@ -179,7 +181,12 @@ pub struct BoundedLineOptions<'a> {
 
 impl Default for BoundedLineOptions<'_> {
     fn default() -> Self {
-        Self { scale: 1.0, dim: 3, nurb: None, inside_out: false }
+        Self {
+            scale: 1.0,
+            dim: 3,
+            nurb: None,
+            inside_out: false,
+        }
     }
 }
 
@@ -279,7 +286,10 @@ fn other_is_line(other: &Curve, num_samples: u64, tol: f64) -> Result<bool> {
         CurveKind::Ellipse(e) => Ok(e.base().is_line(num_samples, tol)?.is_some()),
         CurveKind::Parabola(p) => Ok(p.base().is_line(num_samples, tol)?.is_some()),
         // curves that are not an SmBSplineCurve
-        _ => Err(SolidError::invalid_input(OP_JOIN, "the other curve is not an SmBSplineCurve")),
+        _ => Err(SolidError::invalid_input(
+            OP_JOIN,
+            "the other curve is not an SmBSplineCurve",
+        )),
     }
 }
 
@@ -292,7 +302,10 @@ fn other_ends(other: &Curve) -> Result<Ends> {
         CurveKind::Ellipse(e) => e.base().ends(),
         CurveKind::Parabola(p) => p.base().ends(),
         // curves that are not an SmBSplineCurve
-        _ => Err(SolidError::invalid_input(OP_JOIN, "the other curve is not an SmBSplineCurve")),
+        _ => Err(SolidError::invalid_input(
+            OP_JOIN,
+            "the other curve is not an SmBSplineCurve",
+        )),
     }
 }
 
@@ -322,7 +335,14 @@ impl Line {
             vec /= scale; // Unitize.
         }
 
-        Self { base: BSplineCurve::new(dim), point: start, vector: vec, anal_domain: ivl, scale, inside_out: false }
+        Self {
+            base: BSplineCurve::new(dim),
+            point: start,
+            vector: vec,
+            anal_domain: ivl,
+            scale,
+            inside_out: false,
+        }
     }
 
     /// A line from its members exactly as given (`m_vLinePoint`, the unit
@@ -330,8 +350,22 @@ impl Line {
     /// part, nothing normalised or rebuilt: for importing a line another kernel made
     /// (the difftest import of an upstream B-rep's curves). No upstream counterpart.
     #[must_use]
-    pub fn from_parts(base: BSplineCurve, point: Point3, vector: Vec3, anal_domain: Extent1d, scale: f64, inside_out: bool) -> Self {
-        Self { base, point, vector, anal_domain, scale, inside_out }
+    pub fn from_parts(
+        base: BSplineCurve,
+        point: Point3,
+        vector: Vec3,
+        anal_domain: Extent1d,
+        scale: f64,
+        inside_out: bool,
+    ) -> Self {
+        Self {
+            base,
+            point,
+            vector,
+            anal_domain,
+            scale,
+            inside_out,
+        }
     }
 
     /// The infinite line `point + s * vector` (domain `[-SM_INFINITE_PARAMETER,
@@ -362,7 +396,12 @@ impl Line {
     /// the degenerate domain `[domain.min, domain.min]`. The NURB is copied from
     /// `opts.nurb` or made.
     #[must_use]
-    pub fn bounded(point: Point3, vector: Vec3, domain: &Extent1d, opts: &BoundedLineOptions<'_>) -> Self {
+    pub fn bounded(
+        point: Point3,
+        vector: Vec3,
+        domain: &Extent1d,
+        opts: &BoundedLineOptions<'_>,
+    ) -> Self {
         // force m_vLineVector to be a unit vector
         let length = vector.length();
         let mut line = Self {
@@ -402,15 +441,32 @@ impl Line {
     /// # Errors
     ///
     /// `InvalidInput` when the points coincide (`Unitize` fails).
-    pub fn create_line_segment(dim: u64, start: Point3, end: Point3, interval: Option<&Extent1d>) -> Result<Self> {
+    pub fn create_line_segment(
+        dim: u64,
+        start: Point3,
+        end: Point3,
+        interval: Option<&Extent1d>,
+    ) -> Result<Self> {
         // init line parameters
         let vec = end - start;
         let scale = vec.length();
-        let vec = vec.unitize().map_err(|_| SolidError::InvalidInput { operation: OP_SEGMENT, reason: "start and end points coincide" })?;
+        let vec = vec.unitize().map_err(|_| SolidError::InvalidInput {
+            operation: OP_SEGMENT,
+            reason: "start and end points coincide",
+        })?;
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         // build line
-        let mut line = Self::bounded(start, vec, &ivl, &BoundedLineOptions { scale, dim, ..BoundedLineOptions::default() });
+        let mut line = Self::bounded(
+            start,
+            vec,
+            &ivl,
+            &BoundedLineOptions {
+                scale,
+                dim,
+                ..BoundedLineOptions::default()
+            },
+        );
 
         // when asked - adjust the parameter range
         if let Some(i) = interval {
@@ -539,7 +595,8 @@ impl Line {
     /// its generator's parameters with its own (`implicit::on_axis_from`).
     pub(crate) fn shift_step_parameter(&mut self, h: f64) {
         self.point -= h * self.vector * self.scale;
-        self.anal_domain = Extent1d::from_min_max(self.anal_domain.min() + h, self.anal_domain.max() + h);
+        self.anal_domain =
+            Extent1d::from_min_max(self.anal_domain.min() + h, self.anal_domain.max() + h);
     }
 
     /// `TRUE` (`IsAnalytic`).
@@ -606,7 +663,13 @@ impl Line {
     pub fn canonical(&self) -> LineCanonical {
         let mut domain = Extent1d::new();
         let _ = domain.set_min_max(self.anal_domain.min(), self.anal_domain.max());
-        LineCanonical { point: self.point, vector: self.scale * self.vector, scale: 1.0, domain, inside_out: self.inside_out }
+        LineCanonical {
+            point: self.point,
+            vector: self.scale * self.vector,
+            scale: 1.0,
+            domain,
+            inside_out: self.inside_out,
+        }
     }
 
     /// `P`, unit `V`, `scale`, the domain and `inside_out` (`GetCanonical(Point,
@@ -615,7 +678,13 @@ impl Line {
     pub fn canonical_unit(&self) -> LineCanonical {
         let mut domain = Extent1d::new();
         let _ = domain.set_min_max(self.anal_domain.min(), self.anal_domain.max());
-        LineCanonical { point: self.point, vector: self.vector, scale: self.scale, domain, inside_out: self.inside_out }
+        LineCanonical {
+            point: self.point,
+            vector: self.vector,
+            scale: self.scale,
+            domain,
+            inside_out: self.inside_out,
+        }
     }
 
     // ---- parameter conversion ---------------------------------------------------------
@@ -628,9 +697,13 @@ impl Line {
         // convert linear coordinate
         if self.is_bounded() {
             if self.inside_out {
-                nurb_ivl.max() + ((step_param - self.anal_domain.min()) / self.anal_domain.length() * -nurb_ivl.length())
+                nurb_ivl.max()
+                    + ((step_param - self.anal_domain.min()) / self.anal_domain.length()
+                        * -nurb_ivl.length())
             } else {
-                nurb_ivl.min() + ((step_param - self.anal_domain.min()) / self.anal_domain.length() * nurb_ivl.length())
+                nurb_ivl.min()
+                    + ((step_param - self.anal_domain.min()) / self.anal_domain.length()
+                        * nurb_ivl.length())
             }
         } else if self.inside_out {
             -step_param
@@ -654,9 +727,11 @@ impl Line {
             } else {
                 self.anal_domain.min()
                     + if self.inside_out {
-                        (nurbs_param - nurb_ivl.max()) / -nurb_ivl.length() * self.anal_domain.length()
+                        (nurbs_param - nurb_ivl.max()) / -nurb_ivl.length()
+                            * self.anal_domain.length()
                     } else {
-                        (nurbs_param - nurb_ivl.min()) / nurb_ivl.length() * self.anal_domain.length()
+                        (nurbs_param - nurb_ivl.min()) / nurb_ivl.length()
+                            * self.anal_domain.length()
                     }
             }
         } else if self.inside_out {
@@ -689,7 +764,11 @@ impl Line {
             let nurb_ivl = self.natural_interval();
             let jacobi = self.anal_domain.length() / nurb_ivl.length();
             if let Some(d) = out.get_mut(1) {
-                *d = if self.inside_out { -self.vector * self.scale * jacobi } else { self.vector * self.scale * jacobi };
+                *d = if self.inside_out {
+                    -self.vector * self.scale * jacobi
+                } else {
+                    self.vector * self.scale * jacobi
+                };
             }
         }
         out
@@ -735,7 +814,11 @@ impl Line {
     pub fn is_line(&self) -> (Point3, Vec3) {
         // set output
         let point = self.evaluate_step_point(self.anal_domain.min());
-        let vector = if self.anal_domain.is_bounded() { self.anal_domain.length() * self.scale * self.vector } else { self.scale * self.vector };
+        let vector = if self.anal_domain.is_bounded() {
+            self.anal_domain.length() * self.scale * self.vector
+        } else {
+            self.scale * self.vector
+        };
         (point, vector)
     }
 
@@ -789,7 +872,11 @@ impl Line {
     /// `want_turn_angle` a turning angle of `0` (`ApproximateLength`; exact for a
     /// line).
     #[must_use]
-    pub fn approximate_length(&self, interval: &Extent1d, want_turn_angle: bool) -> (f64, Option<f64>) {
+    pub fn approximate_length(
+        &self,
+        interval: &Extent1d,
+        want_turn_angle: bool,
+    ) -> (f64, Option<f64>) {
         // get interval endPoints
         let start = self.evaluate_point(interval.min());
         let end = self.evaluate_point(interval.max());
@@ -859,7 +946,11 @@ impl Line {
     /// aligned with the segment (default basis for a zero-length segment), a polar box
     /// of the segment vector. Unrequested boxes are `None`.
     #[must_use]
-    pub fn calculate_bounding_box(&self, interval: &Extent1d, req: BoundingBoxRequest) -> BoundingBoxes {
+    pub fn calculate_bounding_box(
+        &self,
+        interval: &Extent1d,
+        req: BoundingBoxRequest,
+    ) -> BoundingBoxes {
         let mut out = BoundingBoxes::default();
 
         // get interval endPoints
@@ -901,7 +992,14 @@ impl Line {
     /// (`CalculateTightBoundingBox`).
     #[must_use]
     pub fn calculate_tight_bounding_box(&self, interval: &Extent1d) -> Option<Extent3d> {
-        self.calculate_bounding_box(interval, BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() }).normal
+        self.calculate_bounding_box(
+            interval,
+            BoundingBoxRequest {
+                normal: true,
+                ..BoundingBoxRequest::default()
+            },
+        )
+        .normal
     }
 
     /// Tessellation of the line over `interval` into `min_segments` equal parameter
@@ -914,22 +1012,34 @@ impl Line {
     /// [`SolidError::InvalidInput`] when the `min_segments + 1` entries of a requested
     /// array cannot be allocated (upstream's `SmTArray::Add` then fails silently and
     /// the loop runs on).
-    pub fn tessellate(&self, interval: &Extent1d, min_segments: u64, req: TessellationRequest) -> Result<Tessellation> {
+    pub fn tessellate(
+        &self,
+        interval: &Extent1d,
+        min_segments: u64,
+        req: TessellationRequest,
+    ) -> Result<Tessellation> {
         let mut out = Tessellation::default();
         let n = min_segments as f64;
 
         // The arrays hold `min_segments + 1` entries: reserve them up front so a huge
         // caller count fails cleanly instead of aborting on allocation.
         let too_big = || SolidError::invalid_input(OP_TESS, "min_segments too large to allocate");
-        let count = min_segments.checked_add(1).and_then(|c| usize::try_from(c).ok()).ok_or_else(too_big)?;
+        let count = min_segments
+            .checked_add(1)
+            .and_then(|c| usize::try_from(c).ok())
+            .ok_or_else(too_big)?;
         if req.parameters {
-            out.parameters.try_reserve_exact(count).map_err(|_| too_big())?;
+            out.parameters
+                .try_reserve_exact(count)
+                .map_err(|_| too_big())?;
         }
         if req.points {
             out.points.try_reserve_exact(count).map_err(|_| too_big())?;
         }
         if req.tangents {
-            out.tangents.try_reserve_exact(count).map_err(|_| too_big())?;
+            out.tangents
+                .try_reserve_exact(count)
+                .map_err(|_| too_big())?;
         }
 
         // when asked - build evenly spaced param point array
@@ -951,7 +1061,8 @@ impl Line {
         if req.points && !req.tangents {
             // just build array of point samples
             for t in params() {
-                out.points.push(self.evaluate(t, 0).first().copied().unwrap_or(Vec3::UNDEF));
+                out.points
+                    .push(self.evaluate(t, 0).first().copied().unwrap_or(Vec3::UNDEF));
             }
         } else if req.points || req.tangents {
             // build array of point and tangent samples
@@ -1018,7 +1129,8 @@ impl Line {
 
         // skip solutions when MINIMIZING   and sol greater than OptTargetDist + Tol
         //                when INTERSECTING and sol greater than Tol
-        if (operation == SolverOperation::Minimize && target_distance.is_some_and(|d| dist > d + tol))
+        if (operation == SolverOperation::Minimize
+            && target_distance.is_some_and(|d| dist > d + tol))
             || (operation == SolverOperation::Intersect && dist > tol)
         {
             return Ok(Vec::new());
@@ -1048,7 +1160,10 @@ impl Line {
         let mut out = Vec::new();
 
         // get limited interval
-        let anal_ivl = self.anal_domain.intersect(step_interval).unwrap_or_else(|_| Extent1d::new());
+        let anal_ivl = self
+            .anal_domain
+            .intersect(step_interval)
+            .unwrap_or_else(|_| Extent1d::new());
         let anal_ivl = anal_ivl.union(step_interval);
 
         let mut sol = Solution::new();
@@ -1135,7 +1250,11 @@ impl Line {
         let param = line_closest_point(self.point, line_vec, point);
 
         // check that point maps to inside of line
-        let mut loc = if self.anal_domain.contains_value(param, 0.0) { CurveLocationType::Interior } else { CurveLocationType::Exterior };
+        let mut loc = if self.anal_domain.contains_value(param, 0.0) {
+            CurveLocationType::Interior
+        } else {
+            CurveLocationType::Exterior
+        };
 
         // check distance to point
         if loc == CurveLocationType::Interior {
@@ -1171,8 +1290,19 @@ impl Line {
         other_obj: Option<O>,
     ) -> Result<LineLineIntersection<O>> {
         // pass the call to SmEllipse::IntersectWithLine
-        let r = other.intersect_with_line::<O>(k, other_interval, self, interval, tol, other_obj, this_obj)?;
-        let mut r = LineLineIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections };
+        let r = other.intersect_with_line::<O>(
+            k,
+            other_interval,
+            self,
+            interval,
+            tol,
+            other_obj,
+            this_obj,
+        )?;
+        let mut r = LineLineIntersection {
+            solutions: r.solutions,
+            needs_more_intersections: r.needs_more_intersections,
+        };
 
         // set output - for every solution swap the object and parameter orders
         for sol in &mut r.solutions {
@@ -1203,7 +1333,10 @@ impl Line {
         this: Option<O>,
         other_obj: Option<O>,
     ) -> Result<LineLineIntersection<O>> {
-        let mut out = LineLineIntersection { solutions: Vec::new(), needs_more_intersections: false };
+        let mut out = LineLineIntersection {
+            solutions: Vec::new(),
+            needs_more_intersections: false,
+        };
 
         // Self-intersection test.
         if core::ptr::eq(self, other) {
@@ -1229,7 +1362,8 @@ impl Line {
 
         // intersect the 2 segments: 0 = No xSect, 1 = Point xSect, 2 = Coincident segment
         let vec2 = end2 - start2;
-        let int_pnts = if vec1.length_squared() > EFF_ZERO_SQ && vec2.length_squared() > EFF_ZERO_SQ {
+        let int_pnts = if vec1.length_squared() > EFF_ZERO_SQ && vec2.length_squared() > EFF_ZERO_SQ
+        {
             segment_segment_intersect(start1, end1, start2, end2, tol)?
         } else {
             Vec::new()
@@ -1317,9 +1451,15 @@ impl Line {
 
         // get min/max points
         let (start, end) = if self.inside_out {
-            (self.evaluate_step_point(self.anal_domain.max()), self.evaluate_step_point(self.anal_domain.min()))
+            (
+                self.evaluate_step_point(self.anal_domain.max()),
+                self.evaluate_step_point(self.anal_domain.min()),
+            )
         } else {
-            (self.evaluate_step_point(self.anal_domain.min()), self.evaluate_step_point(self.anal_domain.max()))
+            (
+                self.evaluate_step_point(self.anal_domain.min()),
+                self.evaluate_step_point(self.anal_domain.max()),
+            )
         };
 
         // allocate new nurb curve
@@ -1352,7 +1492,10 @@ impl Line {
             // ported as SurfOfExtrusion::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning extrusion does this step itself (adjust_generator_interval,
             // SurfOfExtrusion::make_nurb) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfExtrusion::GetGenDirParamExtent", unit: "surface.surf_of_extrusion_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfExtrusion::GetGenDirParamExtent",
+                unit: "surface.surf_of_extrusion_p1",
+            });
         }
 
         // when a SmSurfOfRevolution GenCurve, look for Parent Surface NURB Interval constraint
@@ -1361,7 +1504,10 @@ impl Line {
             // ported as SurfOfRevolution::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning revolution does this step itself (e.g. the cone's
             // adjust_gen_line_with_owner) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfRevolution::GetGenDirParamExtent", unit: "surface.surf_of_revolution_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfRevolution::GetGenDirParamExtent",
+                unit: "surface.surf_of_revolution_p1",
+            });
         }
         Ok(())
     }
@@ -1429,7 +1575,11 @@ impl Line {
 
     /// [`Line::edit_parameterization`] for a line owned by `owner` (see
     /// [`Line::make_nurb_owned`]).
-    pub(crate) fn edit_parameterization_owned(&mut self, owner: Option<ObjectRef>, new_param: &Extent1d) -> Result<()> {
+    pub(crate) fn edit_parameterization_owned(
+        &mut self,
+        owner: Option<ObjectRef>,
+        new_param: &Extent1d,
+    ) -> Result<()> {
         // get current interval
         let old = self.natural_interval();
 
@@ -1466,8 +1616,16 @@ impl Line {
         let line_origin = line_pnt - interval.min() * (line_vec / interval.length());
         let line_vector = line_vec / line_vec.length();
         let scale = line_vec.length() / interval.length();
-        let analytic =
-            Self::bounded(line_origin, line_vector, interval, &BoundedLineOptions { scale, dim: self.dim(), ..BoundedLineOptions::default() });
+        let analytic = Self::bounded(
+            line_origin,
+            line_vector,
+            interval,
+            &BoundedLineOptions {
+                scale,
+                dim: self.dim(),
+                ..BoundedLineOptions::default()
+            },
+        );
 
         // if original and analytic given interval endpoints are too far apart
         for t in [interval.min(), interval.max()] {
@@ -1490,7 +1648,9 @@ impl Line {
     /// None for a line without owner.
     pub fn adjust_step_interval(&mut self, new_interval: &Extent1d) -> Result<()> {
         // no work - two intervals are the same
-        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO) && self.anal_domain.is_contained_by(new_interval, EFF_ZERO) {
+        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO)
+            && self.anal_domain.is_contained_by(new_interval, EFF_ZERO)
+        {
             return Ok(());
         }
 
@@ -1511,13 +1671,20 @@ impl Line {
     /// # Errors
     ///
     /// `InvalidInput` when the line is parallel to the normal (no offset direction).
-    pub fn create_simple_offset(&self, offset_plane_normal: Vec3, offset_distance: f64) -> Result<(Self, f64)> {
+    pub fn create_simple_offset(
+        &self,
+        offset_plane_normal: Vec3,
+        offset_distance: f64,
+    ) -> Result<(Self, f64)> {
         // The offset direction is the line vector crossed with the normal.
         let off_dir = self
             .vector
             .cross(offset_plane_normal)
             .unitize()
-            .map_err(|_| SolidError::InvalidInput { operation: OP_OFFSET, reason: "line parallel to the offset plane normal" })?;
+            .map_err(|_| SolidError::InvalidInput {
+                operation: OP_OFFSET,
+                reason: "line parallel to the offset plane normal",
+            })?;
 
         // Ok, all is good.  Create an SmLine for output.
         let mut offset_line = self.copy();
@@ -1536,7 +1703,13 @@ impl Line {
     ///
     /// `SM_ERR` when the curves cannot be joined; those of the other curve's queries
     /// ([`SolidError::Unported`] from `SmCurve::IsLine` for some B-splines).
-    pub fn join_with(&mut self, join_end_this: u64, other: &Curve, join_end_other: u64, gap_tolerance: Option<f64>) -> Result<()> {
+    pub fn join_with(
+        &mut self,
+        join_end_this: u64,
+        other: &Curve,
+        join_end_other: u64,
+        gap_tolerance: Option<f64>,
+    ) -> Result<()> {
         // We'll need these:
         let ivl1 = self.natural_interval();
         let this_len = self.length(&ivl1);
@@ -1584,7 +1757,11 @@ impl Line {
         // Join ends refer to NURBS parameters. For an inside-out line, its NURBS
         // start is the analytic end, so extend the opposite end of the STEP interval.
         let extend_step_min = (join_end_this == 0) != self.inside_out;
-        let new_param = if extend_step_min { step_ivl.min() - delta_param } else { step_ivl.max() + delta_param };
+        let new_param = if extend_step_min {
+            step_ivl.min() - delta_param
+        } else {
+            step_ivl.max() + delta_param
+        };
         self.anal_domain.add_value(new_param);
 
         // And update the Nurbs.
@@ -1667,7 +1844,8 @@ impl Line {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1718,15 +1896,21 @@ impl Line {
         end_tan: Option<Vec3>,
         end_tan_type: InValueType,
     ) -> Result<Option<BSplineCurve>> {
-        let same_or_free = |t: InValueType| t == InValueType::Same || t == InValueType::Unconstrained;
+        let same_or_free =
+            |t: InValueType| t == InValueType::Same || t == InValueType::Unconstrained;
 
         // no work - no requested changes
-        if tgt_start.is_none() && tgt_end.is_none() && same_or_free(start_tan_type) && same_or_free(end_tan_type) {
+        if tgt_start.is_none()
+            && tgt_end.is_none()
+            && same_or_free(start_tan_type)
+            && same_or_free(end_tan_type)
+        {
             return Ok(None);
         }
 
         // check input - when either EndTanType is SM_IV_SPECIFIED or SM_IV_SAME, a new curve must be wanted
-        let both_free = start_tan_type == InValueType::Unconstrained && end_tan_type == InValueType::Unconstrained;
+        let both_free = start_tan_type == InValueType::Unconstrained
+            && end_tan_type == InValueType::Unconstrained;
         if !want_new_curve && !both_free {
             return Err(SolidError::InvalidInput {
                 operation: OP_DEFORM,
@@ -1738,8 +1922,10 @@ impl Line {
         if both_free {
             // init line parameters
             let mut ivl = Extent1d::from_min_max(0.0, 1.0);
-            let start = tgt_start.unwrap_or_else(|| self.point + self.scale * self.anal_domain.min() * self.vector);
-            let end = tgt_end.unwrap_or_else(|| self.point + self.scale * self.anal_domain.max() * self.vector);
+            let start = tgt_start
+                .unwrap_or_else(|| self.point + self.scale * self.anal_domain.min() * self.vector);
+            let end = tgt_end
+                .unwrap_or_else(|| self.point + self.scale * self.anal_domain.max() * self.vector);
             let mut vec = end - start;
             let mut scale = vec.length();
 
@@ -1767,7 +1953,14 @@ impl Line {
 
             // make new line BSplineCurve and pass the call along to the BSplineCurve
             let mut new_curve = self.base.copy();
-            new_curve.deform_to_end_point_targets(tgt_start, tgt_end, start_tan, start_tan_type, end_tan, end_tan_type)?;
+            new_curve.deform_to_end_point_targets(
+                tgt_start,
+                tgt_end,
+                start_tan,
+                start_tan_type,
+                end_tan,
+                end_tan_type,
+            )?;
             Ok(Some(new_curve))
         }
     }
@@ -1786,7 +1979,12 @@ impl Line {
     }
 
     /// [`Line::trim`] for a line owned by `owner` (see `make_nurb_owned`).
-    pub(crate) fn trim_owned(&mut self, owner: Option<ObjectRef>, trim_interval: &Extent1d, mode: TrimMode) -> Result<()> {
+    pub(crate) fn trim_owned(
+        &mut self,
+        owner: Option<ObjectRef>,
+        trim_interval: &Extent1d,
+        mode: TrimMode,
+    ) -> Result<()> {
         // no work - current natural interval is a subSet of targetInterval
         let nat_ivl = self.natural_interval();
         if nat_ivl.is_contained_by(trim_interval, EFF_ZERO) {
@@ -1801,7 +1999,11 @@ impl Line {
         // trim the analytic interval
         let step_min = self.convert_t_from_nurbs_to_step(trim_interval.min());
         let step_max = self.convert_t_from_nurbs_to_step(trim_interval.max());
-        let _ = if self.inside_out { self.anal_domain.set_min_max(step_max, step_min) } else { self.anal_domain.set_min_max(step_min, step_max) };
+        let _ = if self.inside_out {
+            self.anal_domain.set_min_max(step_max, step_min)
+        } else {
+            self.anal_domain.set_min_max(step_min, step_max)
+        };
 
         // to avoid tolerances - just rebuild the nurbCurve
         ignore_status(self.make_nurb_owned(owner))?;
@@ -1823,7 +2025,13 @@ impl Line {
     ///
     /// Those of [`BSplineCurve::assert_valid`] unless `level_given`;
     /// [`SolidError::Unported`] from `MakeNurb`.
-    pub fn assert_valid(&mut self, k: &Kernel, list: Option<&mut AssertArray>, level_given: bool, key: ObjectKey) -> Result<bool> {
+    pub fn assert_valid(
+        &mut self,
+        k: &Kernel,
+        list: Option<&mut AssertArray>,
+        level_given: bool,
+        key: ObjectKey,
+    ) -> Result<bool> {
         self.assert_valid_on(k, list, level_given, key, None)
     }
 
@@ -1881,11 +2089,18 @@ impl Line {
             let step_end = self.evaluate_step_point(self.anal_domain.max());
 
             // evaluate Nurb endPoints (statuses ignored upstream)
-            let nurb_start = self.base.evaluate_point(nurb_domain.min()).unwrap_or(Vec3::UNDEF);
-            let nurb_end = self.base.evaluate_point(nurb_domain.max()).unwrap_or(Vec3::UNDEF);
+            let nurb_start = self
+                .base
+                .evaluate_point(nurb_domain.min())
+                .unwrap_or(Vec3::UNDEF);
+            let nurb_end = self
+                .base
+                .evaluate_point(nurb_domain.max())
+                .unwrap_or(Vec3::UNDEF);
 
             // verify that STEP and Nurb representations are equivalent
-            let scaled_zero = EFF_ZERO * (1.0 + max2(step_start.max_dimension(), step_end.max_dimension()));
+            let scaled_zero =
+                EFF_ZERO * (1.0 + max2(step_start.max_dimension(), step_end.max_dimension()));
 
             let checks = if self.inside_out {
                 [(0, step_start, nurb_end), (1, step_end, nurb_start)]
@@ -1893,7 +2108,14 @@ impl Line {
                 [(2, step_start, nurb_start), (3, step_end, nurb_end)]
             };
             for (index, a, b) in checks {
-                rtn &= value_report(&mut list, key, index, a.closer_than(scaled_zero, b), scaled_zero, a.distance(b))?;
+                rtn &= value_report(
+                    &mut list,
+                    key,
+                    index,
+                    a.closer_than(scaled_zero, b),
+                    scaled_zero,
+                    a.distance(b),
+                )?;
             }
         }
         Ok(rtn)
@@ -2013,7 +2235,14 @@ impl Line {
 /// predicate always runs): `true` when `passed`; otherwise, with a list, a report for
 /// test `test_index` (tolerance `tol`, value `val`) is added unless an equal one is
 /// there.
-fn value_report(list: &mut Option<&mut AssertArray>, key: ObjectKey, test_index: u64, passed: bool, tol: f64, val: f64) -> Result<bool> {
+fn value_report(
+    list: &mut Option<&mut AssertArray>,
+    key: ObjectKey,
+    test_index: u64,
+    passed: bool,
+    tol: f64,
+    val: f64,
+) -> Result<bool> {
     if passed {
         if let Some(l) = list.as_deref_mut() {
             l.set_last_add(false);
@@ -2050,7 +2279,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
             &Extent1d::from_min_max(2.0, 7.0),
-            &BoundedLineOptions { scale: 2.0, ..BoundedLineOptions::default() },
+            &BoundedLineOptions {
+                scale: 2.0,
+                ..BoundedLineOptions::default()
+            },
         )
     }
 
@@ -2059,9 +2291,19 @@ mod tests {
         // fuzz (curve_p1): `min_segments = i64::MAX` aborted on allocation
         let l = seg();
         let ivl = l.natural_interval();
-        let all = TessellationRequest { parameters: true, points: true, tangents: true };
-        assert!(matches!(l.tessellate(&ivl, u64::MAX, all), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(l.tessellate(&ivl, u64::MAX >> 1, all), Err(SolidError::InvalidInput { .. })));
+        let all = TessellationRequest {
+            parameters: true,
+            points: true,
+            tangents: true,
+        };
+        assert!(matches!(
+            l.tessellate(&ivl, u64::MAX, all),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            l.tessellate(&ivl, u64::MAX >> 1, all),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let t = l.tessellate(&ivl, 4, all).unwrap();
         assert_eq!(t.parameters.len(), 5);
         assert_eq!(t.points.len(), 5);
@@ -2088,7 +2330,10 @@ mod tests {
             Vec3::ZERO,
             Vec3::new(1.0, 0.0, 0.0),
             &Extent1d::from_min_max(0.0, 2.0),
-            &BoundedLineOptions { inside_out: true, ..BoundedLineOptions::default() },
+            &BoundedLineOptions {
+                inside_out: true,
+                ..BoundedLineOptions::default()
+            },
         );
         let e = l.ends().unwrap();
         assert_eq!(e.start, Vec3::new(2.0, 0.0, 0.0));
@@ -2117,7 +2362,10 @@ mod tests {
             Vec3::new(14.0, 0.0, 0.0),
             Vec3::new(6.0, 0.0, 0.0),
             &Extent1d::from_min_max(0.0, 2.0),
-            &BoundedLineOptions { scale: 3.0, ..BoundedLineOptions::default() },
+            &BoundedLineOptions {
+                scale: 3.0,
+                ..BoundedLineOptions::default()
+            },
         );
         l.join_with(1, &Curve::from(other), 0, Some(1e-7)).unwrap();
         let e = l.ends().unwrap();
@@ -2127,10 +2375,25 @@ mod tests {
     #[test]
     fn drop_and_solve() {
         let l = seg();
-        let s = l.drop_point_fast::<u8>(&l.natural_interval(), SolverOperation::Minimize, Vec3::new(20.0, 1.0, 0.0), 1e-6, None, None).unwrap();
+        let s = l
+            .drop_point_fast::<u8>(
+                &l.natural_interval(),
+                SolverOperation::Minimize,
+                Vec3::new(20.0, 1.0, 0.0),
+                1e-6,
+                None,
+                None,
+            )
+            .unwrap();
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].start.parameters[0], 7.0);
-        let g = l.global_point_solve_step::<u8>(&l.step_interval(), SolverOperation::Maximize, Vec3::new(9.0, 0.0, 0.0), 1e-6, None);
+        let g = l.global_point_solve_step::<u8>(
+            &l.step_interval(),
+            SolverOperation::Maximize,
+            Vec3::new(9.0, 0.0, 0.0),
+            1e-6,
+            None,
+        );
         assert_eq!(g.len(), 2);
         let (t, loc) = l.step_inversion(Vec3::new(6.0, 0.0, 0.0));
         assert_eq!(t, 3.0);
@@ -2141,7 +2404,16 @@ mod tests {
     fn line_line_intersection() {
         let a = Line::from_points(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), 3);
         let b = Line::from_points(Vec3::new(1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0), 3);
-        let r = a.intersect_with_line::<u8>(&a.natural_interval(), &b, &b.natural_interval(), 1e-6, None, None).unwrap();
+        let r = a
+            .intersect_with_line::<u8>(
+                &a.natural_interval(),
+                &b,
+                &b.natural_interval(),
+                1e-6,
+                None,
+                None,
+            )
+            .unwrap();
         assert_eq!(r.solutions.len(), 1);
         assert!((r.solutions[0].start.parameters[0] - 0.5).abs() < 1e-12);
         assert!(!r.needs_more_intersections);
@@ -2150,7 +2422,8 @@ mod tests {
     #[test]
     fn trim_and_reverse() {
         let mut l = seg();
-        l.trim(&Extent1d::from_min_max(3.0, 5.0), TrimMode::Notify).unwrap();
+        l.trim(&Extent1d::from_min_max(3.0, 5.0), TrimMode::Notify)
+            .unwrap();
         assert_eq!(l.step_interval(), Extent1d::from_min_max(3.0, 5.0));
         assert_eq!(l.natural_interval(), Extent1d::from_min_max(3.0, 5.0));
         let n = l.reverse_parameterization(&Extent1d::from_min_max(3.0, 5.0));
@@ -2161,7 +2434,13 @@ mod tests {
     #[test]
     fn segment_requires_distinct_points() {
         assert!(Line::create_line_segment(3, Vec3::ZERO, Vec3::ZERO, None).is_err());
-        let s = Line::create_line_segment(3, Vec3::ZERO, Vec3::X, Some(&Extent1d::from_min_max(0.0, 4.0))).unwrap();
+        let s = Line::create_line_segment(
+            3,
+            Vec3::ZERO,
+            Vec3::X,
+            Some(&Extent1d::from_min_max(0.0, 4.0)),
+        )
+        .unwrap();
         assert_eq!(s.natural_interval(), Extent1d::from_min_max(0.0, 4.0));
         assert_eq!(s.step_interval(), Extent1d::from_min_max(0.0, 1.0));
     }

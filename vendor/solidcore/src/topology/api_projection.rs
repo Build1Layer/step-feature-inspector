@@ -76,7 +76,11 @@ const OP_PROJ: &str = "topology::api_projection::plane_projection";
 
 /// An `SmApiStatus` the wrapper returns itself.
 const fn status(code: i32) -> SolidError {
-    SolidError::Upstream { operation: OP, code, entity: None }
+    SolidError::Upstream {
+        operation: OP,
+        code,
+        entity: None,
+    }
 }
 
 /// `sNormal.Unitize() != SM_SUCCESS` returns `SM_ERR_INVALID_INPUT`.
@@ -87,9 +91,11 @@ fn unit_normal(normal: Vec3) -> Result<Vec3> {
 /// `pBrep->CalculateBoundingBox(BBox)` with its status ignored (the box then stays
 /// empty), and the length of its diagonal.
 fn box_and_length(k: &Kernel, brep: &Brep) -> Result<(Extent3d, f64)> {
-    let bbox =
-        ignored(crate::error::passed_on(qbrep::calculate_bounding_box(k, brep, BoundingBoxOptions::default()), k.fixes.brep_edit_statuses_pass_on)?)?
-            .unwrap_or_else(Extent3d::new);
+    let bbox = ignored(crate::error::passed_on(
+        qbrep::calculate_bounding_box(k, brep, BoundingBoxOptions::default()),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?
+    .unwrap_or_else(Extent3d::new);
     let diagonal = bbox.size();
     let length = diagonal.length();
     Ok((bbox, length))
@@ -99,7 +105,10 @@ fn box_and_length(k: &Kernel, brep: &Brep) -> Result<(Extent3d, f64)> {
 /// namespace of its own.
 fn source_ref(e: EntityRef) -> ObjectRef {
     let r = crate::topology::loopuse::notify_ref(e);
-    ObjectRef { type_code: r.type_code, key: ObjectKey(r.key.0 | 1 << 40) }
+    ObjectRef {
+        type_code: r.type_code,
+        key: ObjectKey(r.key.0 | 1 << 40),
+    }
 }
 
 /// The view of an `SmHCR`: its two constructors.
@@ -113,12 +122,25 @@ enum View<'a> {
 /// `SmHCR sHCR(ctx, pBrep, view, approxTol, angTol, TRUE, FALSE)`, then
 /// `ComputeGlobalVisibility` (its status returned) and
 /// `GetVisibleCurves`.
-fn visible_curves(k: &mut Kernel, brep: &Brep, view: &View<'_>, approx_tol: f64, ang_tol_rad: f64) -> Result<Vec<Curve>> {
-    let opts = HcrOptions { approx_tol_3d: approx_tol, ang_tol_rad, display_seams: true, display_smooth_edges: false };
+fn visible_curves(
+    k: &mut Kernel,
+    brep: &Brep,
+    view: &View<'_>,
+    approx_tol: f64,
+    ang_tol_rad: f64,
+) -> Result<Vec<Curve>> {
+    let opts = HcrOptions {
+        approx_tol_3d: approx_tol,
+        ang_tol_rad,
+        display_seams: true,
+        display_smooth_edges: false,
+    };
     let mut state = ArenaNotifyState::default();
     let mut hcr = match *view {
         View::Vector(vector) => Hcr::new(k, &mut state.env(None), brep, &source_ref, vector, opts)?,
-        View::Transform(transform) => Hcr::with_transform(k, &mut state.env(None), brep, &source_ref, transform, opts)?,
+        View::Transform(transform) => {
+            Hcr::with_transform(k, &mut state.env(None), brep, &source_ref, transform, opts)?
+        }
     };
     hcr.compute_global_visibility(k)?;
     Ok(hcr.visible_curves().to_vec())
@@ -167,7 +189,13 @@ pub fn project_brep_onto_plane(
     approx_tol = min2(approx_tol, brep.tolerance() * 0.1);
     let angle_tolerance_radians = 10.0 * PI / 180.0;
 
-    let visible = visible_curves(k, brep, &View::Transform(&invert_plane), approx_tol, angle_tolerance_radians)?;
+    let visible = visible_curves(
+        k,
+        brep,
+        &View::Transform(&invert_plane),
+        approx_tol,
+        angle_tolerance_radians,
+    )?;
 
     let direction = Vec3::new(-plane_normal.x, -plane_normal.y, -plane_normal.z);
     let size_on_entry = out.len();
@@ -206,13 +234,20 @@ pub fn create_silhouette_curves(
 
     let plane_normal = unit_normal(plane_normal)?;
 
-    let brep = brep.ok_or_else(|| SolidError::invalid_input(OP, "SmApiCreateSilhouetteCurves: null B-rep"))?;
+    let brep = brep
+        .ok_or_else(|| SolidError::invalid_input(OP, "SmApiCreateSilhouetteCurves: null B-rep"))?;
     let (_, length) = box_and_length(k, brep)?;
 
     let approx_tol = length * 1.0e-4;
     let angle_tolerance_radians = 10.0 * PI / 180.0;
 
-    let hcr_curves = visible_curves(k, brep, &View::Vector(plane_normal), approx_tol, angle_tolerance_radians)?;
+    let hcr_curves = visible_curves(
+        k,
+        brep,
+        &View::Vector(plane_normal),
+        approx_tol,
+        angle_tolerance_radians,
+    )?;
 
     let start_size = out.len();
     add_curve_output_slots(out, hcr_curves.len() as u64)?;
@@ -260,7 +295,10 @@ pub fn project_curve_onto_brep(
         brep,
         &curve,
         projection_vector,
-        &ParallelProjectionOptions { want_3d: true, ..ParallelProjectionOptions::default() },
+        &ParallelProjectionOptions {
+            want_3d: true,
+            ..ParallelProjectionOptions::default()
+        },
     )?
     .curves_3d
     .unwrap_or_default();
@@ -299,15 +337,27 @@ pub struct SurfaceProjection<'a> {
 ///
 /// `SM_ERR_INVALID_INPUT` for no curve or surface; those of `DropAndTrimCurve` and of
 /// `LiftCurve`.
-pub fn project_curve_onto_surface(k: &Kernel, curve: Option<&BSplineCurve>, surface: Option<&Surface>, outputs: SurfaceProjection<'_>) -> Result<()> {
+pub fn project_curve_onto_surface(
+    k: &Kernel,
+    curve: Option<&BSplineCurve>,
+    surface: Option<&Surface>,
+    outputs: SurfaceProjection<'_>,
+) -> Result<()> {
     let (Some(curve), Some(surface)) = (curve, surface) else {
         return Err(status(SM_ERR_INVALID_INPUT));
     };
 
     let interval = curve.natural_interval();
-    let crv_bbox = ignored(curve.calculate_bounding_box(&interval, BoundingBoxRequest { normal: true, pseudo: false, polar: false }))?
-        .and_then(|b| b.normal)
-        .unwrap_or_else(Extent3d::new);
+    let crv_bbox = ignored(curve.calculate_bounding_box(
+        &interval,
+        BoundingBoxRequest {
+            normal: true,
+            pseudo: false,
+            polar: false,
+        },
+    ))?
+    .and_then(|b| b.normal)
+    .unwrap_or_else(Extent3d::new);
     let mut approx_tol = crv_bbox.size().length();
     if approx_tol < 1.0 {
         approx_tol = 1.0;
@@ -317,13 +367,18 @@ pub fn project_curve_onto_surface(k: &Kernel, curve: Option<&BSplineCurve>, surf
     // knots untouched)
     let curve = Curve::from(curve.clone_exact());
     let domain = surface.natural_uv_domain_with_nurb(k)?;
-    let curves_on_srf_2d = surface.drop_and_trim_curve::<NoObject>(k, &domain, &curve, &interval, approx_tol, true, false, None)?.uv_curves;
+    let curves_on_srf_2d = surface
+        .drop_and_trim_curve::<NoObject>(
+            k, &domain, &curve, &interval, approx_tol, true, false, None,
+        )?
+        .uv_curves;
 
     // Lift into a local array so the outputs are only touched on full success.
     let mut curves_3d = Vec::new();
     if outputs.curves_3d.is_some() {
         for uv in &curves_on_srf_2d {
-            let lifted = surface.lift_curve(k, &domain, uv, &uv.natural_interval(), ZONE_TOL_3D, false)?;
+            let lifted =
+                surface.lift_curve(k, &domain, uv, &uv.natural_interval(), ZONE_TOL_3D, false)?;
             curves_3d.push(lifted.curve);
         }
     }
@@ -342,8 +397,22 @@ pub fn project_curve_onto_surface(k: &Kernel, curve: Option<&BSplineCurve>, surf
 /// makes with the curve's owner, on a copy when it has none yet), the `SmCrvOnSurf` override for a curve on a
 /// surface (and an `SmTangentField`, which inherits it); `SM_ERR` otherwise (the
 /// `SmCurve` base).
-fn plane_projection(k: &Kernel, curve: &Curve, plane_point: Point3, plane_normal: Vec3, direction: Vec3) -> Result<Curve> {
-    let bs = |b: &BSplineCurve| b.create_plane_projection(ProjectionType::Parallel, plane_point, plane_normal, direction).map(Curve::from);
+fn plane_projection(
+    k: &Kernel,
+    curve: &Curve,
+    plane_point: Point3,
+    plane_normal: Vec3,
+    direction: Vec3,
+) -> Result<Curve> {
+    let bs = |b: &BSplineCurve| {
+        b.create_plane_projection(
+            ProjectionType::Parallel,
+            plane_point,
+            plane_normal,
+            direction,
+        )
+        .map(Curve::from)
+    };
     // A kind without its NURB makes it as upstream's virtual `MakeNurb` does on the
     // object itself, with the curve's own owner (an owned ellipse's edge tolerance sets
     // its arc tolerance), on a copy: the caller's curve is shared.
@@ -368,7 +437,10 @@ fn plane_projection(k: &Kernel, curve: &Curve, plane_point: Point3, plane_normal
                 // cannot reach its edge from here
                 let edge_tol = curve.owner_zone_tol_3d();
                 if edge_tol.is_none() && owner.is_some_and(owner_reaches_edge) {
-                    return Err(SolidError::invalid_input(OP_PROJ, "owned ellipse without its edge tolerance recorded"));
+                    return Err(SolidError::invalid_input(
+                        OP_PROJ,
+                        "owned ellipse without its edge tolerance recorded",
+                    ));
                 }
                 let mut n = c.copy(k)?;
                 n.make_nurb_owned_with_edge_tol(k, owner, edge_tol)?;
@@ -425,7 +497,10 @@ fn curve_zone_tol_3d(k: &Kernel, curve: &Curve) -> Result<f64> {
         return Ok(tol);
     }
     if curve.owner().is_some_and(owner_reaches_edge) {
-        return Err(SolidError::invalid_input(OP_PROJ, "owned curve without its edge tolerance recorded"));
+        return Err(SolidError::invalid_input(
+            OP_PROJ,
+            "owned curve without its edge tolerance recorded",
+        ));
     }
     Ok(zone_tol_3d(k, SmallTopoType::NormalSize))
 }
@@ -433,7 +508,9 @@ fn curve_zone_tol_3d(k: &Kernel, curve: &Curve) -> Result<f64> {
 /// Whether an owner chain from `owner` leads to an edge (`SmCurve::GetEdge`): the owner
 /// is an edge, an edge use or a curve.
 fn owner_reaches_edge(owner: ObjectRef) -> bool {
-    owner.type_code == EDGE_TYPE || owner.type_code == EDGEUSE_TYPE || crate::curve::curve::p2::is_kind_of(owner.type_code)
+    owner.type_code == EDGE_TYPE
+        || owner.type_code == EDGEUSE_TYPE
+        || crate::curve::curve::p2::is_kind_of(owner.type_code)
 }
 
 /// `SmCrvOnSurf::CreatePlaneProjection`: the curve lifted to a B-spline (`LiftCurve`
@@ -449,12 +526,26 @@ fn crv_on_surf_plane_projection(
 ) -> Result<Curve> {
     let uv = c.uv_curve();
     // SM_CAST_PTR(SmBSplineCurve, m_pUVCurve); NER
-    if !matches!(uv.kind(), CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_) | CurveKind::Parabola(_) | CurveKind::Hyperbola(_)) {
+    if !matches!(
+        uv.kind(),
+        CurveKind::BSpline(_)
+            | CurveKind::Line(_)
+            | CurveKind::Ellipse(_)
+            | CurveKind::Parabola(_)
+            | CurveKind::Hyperbola(_)
+    ) {
         return Err(SolidError::null_pointer(OP_PROJ));
     }
 
     // Lift this curve to a BSplineCurve
-    let lifted = c.surface().lift_curve(k, c.uv_domain(), uv, &uv.natural_interval(), approx_tol, false)?;
+    let lifted = c.surface().lift_curve(
+        k,
+        c.uv_domain(),
+        uv,
+        &uv.natural_interval(),
+        approx_tol,
+        false,
+    )?;
 
     // Pass along the call to SmBSplineCurve::CreatePlaneProjection
     plane_projection(k, &lifted.curve, plane_point, plane_normal, direction)
@@ -477,7 +568,8 @@ mod tests {
         let mut out = vec![None];
         let r = project_brep_onto_plane(&mut k, None, Vec3::ZERO, Vec3::Z, &mut out);
         assert_eq!(code(&r), Some(SM_ERR_INVALID_INPUT));
-        let b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         let r = project_brep_onto_plane(&mut k, Some(&b), Vec3::ZERO, Vec3::ZERO, &mut out);
         assert_eq!(code(&r), Some(SM_ERR_INVALID_INPUT));
         let r = create_silhouette_curves(&mut k, None, Vec3::ZERO, Vec3::ZERO, &mut out);
@@ -496,14 +588,22 @@ mod tests {
         use crate::curve::ellipse::Ellipse;
         let k = Kernel::default();
         let frame = Axis2Placement::default();
-        let owner = Some(ObjectRef { type_code: 16016, key: ObjectKey(7) });
+        let owner = Some(ObjectRef {
+            type_code: 16016,
+            key: ObjectKey(7),
+        });
         let tol = 1.0e-3;
         let (point, normal, direction) = (Vec3::ZERO, Vec3::Z, Vec3::new(0.0, 0.0, -1.0));
 
         // the circle's NURB as its edge owner makes it
         let mut reference = Ellipse::create_canonical_circle(&k, &frame, 2.0, None, None).unwrap();
-        reference.make_nurb_owned_with_edge_tol(&k, owner, Some(tol)).unwrap();
-        let expected = reference.base().create_plane_projection(ProjectionType::Parallel, point, normal, direction).unwrap();
+        reference
+            .make_nurb_owned_with_edge_tol(&k, owner, Some(tol))
+            .unwrap();
+        let expected = reference
+            .base()
+            .create_plane_projection(ProjectionType::Parallel, point, normal, direction)
+            .unwrap();
 
         // the same circle without its NURB, owned by that edge (tolerance recorded)
         let mut bare = Ellipse::create_canonical_circle(&k, &frame, 2.0, None, None).unwrap();
@@ -517,7 +617,10 @@ mod tests {
         let CurveKind::BSpline(p) = projected.kind() else {
             panic!("the projection is a B-spline");
         };
-        assert_eq!(p.control_points().unwrap(), expected.control_points().unwrap());
+        assert_eq!(
+            p.control_points().unwrap(),
+            expected.control_points().unwrap()
+        );
         // without the recorded edge tolerance the edge cannot be reached: an error, not a
         // deferral and not an unowned NURB
         let mut bare = Ellipse::create_canonical_circle(&k, &frame, 2.0, None, None).unwrap();

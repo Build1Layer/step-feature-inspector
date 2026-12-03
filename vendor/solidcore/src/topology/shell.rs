@@ -81,7 +81,9 @@ use crate::kernel::Kernel;
 use crate::query::brep::{self as qbrep, BoundingBoxOptions};
 use crate::topology::proto_topology::p1::owning_topology;
 use crate::topology::topology_traverser::{Entity, Marks};
-use crate::topology::{Brep, EdgeId, EdgeuseId, FaceuseId, Region, RegionId, Shell, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, EdgeId, EdgeuseId, FaceuseId, Region, RegionId, Shell, ShellId, VertexId, VertexuseId,
+};
 
 /// The native shell member class, independently stored from its list head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,7 +141,10 @@ pub enum ShellMembers {
 }
 
 const fn invalid_members() -> SolidError {
-    SolidError::InvalidInput { operation: "topology::shell", reason: "shell type and native member class disagree" }
+    SolidError::InvalidInput {
+        operation: "topology::shell",
+        reason: "shell type and native member class disagree",
+    }
 }
 
 impl Shell {
@@ -389,7 +394,11 @@ impl Region {
     ///
     /// # Errors
     /// Those of the attribute lookup.
-    pub fn get_shells<F>(&self, attribute_id: Option<u64>, mut has_attribute: F) -> Result<Vec<ShellId>>
+    pub fn get_shells<F>(
+        &self,
+        attribute_id: Option<u64>,
+        mut has_attribute: F,
+    ) -> Result<Vec<ShellId>>
     where
         F: FnMut(ShellId, u64) -> Result<bool>,
     {
@@ -442,7 +451,10 @@ pub fn order_region_shells(kernel: &mut Kernel, brep: &mut Brep, id: RegionId) -
         }
     }
     if let Some(chosen) = chosen {
-        let position = shells.iter().position(|&shell| shell == chosen).ok_or(invalid_members())?;
+        let position = shells
+            .iter()
+            .position(|&shell| shell == chosen)
+            .ok_or(invalid_members())?;
         brep.region_mut(id)?.shells.rotate_left(position);
     }
     Ok(())
@@ -496,7 +508,8 @@ pub fn wire_edges(kernel: &mut Kernel, brep: &Brep, id: ShellId) -> Result<Vec<E
     // SmBrep::GetEdges (unit topology.brep_p1, which replaced the co-port)
     for edge in crate::topology::brep::p1::edges(owner, None)? {
         if crate::topology::edge::is_wire(owner, edge)? {
-            let primary = crate::topology::edgeuse::p1::primary_edgeuse(owner, edge)?.ok_or(invalid_members())?;
+            let primary = crate::topology::edgeuse::p1::primary_edgeuse(owner, edge)?
+                .ok_or(invalid_members())?;
             if owner.edgeuse(primary)?.owner == crate::topology::EdgeuseOwner::Shell(Some(id)) {
                 output.push(edge);
             }
@@ -515,7 +528,12 @@ pub fn wire_edges(kernel: &mut Kernel, brep: &Brep, id: ShellId) -> Result<Vec<E
 ///
 /// [`SolidError::NotFound`] for a dangling id; the notification's
 /// [`SolidError::Unported`]; those of `ClearAttributes`.
-pub fn destroy(k: &mut Kernel, brep: &mut Brep, id: ShellId, env: &mut crate::topology::edge::NotifyEnv<'_>) -> Result<()> {
+pub fn destroy(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    id: ShellId,
+    env: &mut crate::topology::edge::NotifyEnv<'_>,
+) -> Result<()> {
     brep.shell(id)?;
     let this = (env.key_of)(crate::error::EntityRef::Shell(id));
     crate::topology::edge::with_object_context(k, env, |n| {
@@ -546,7 +564,10 @@ pub fn region_remove_shell(brep: &mut Brep, region: RegionId, shell: ShellId) ->
         return Err(invalid_members());
     }
     let list = &mut brep.region_mut(region)?.shells;
-    let index = list.iter().position(|id| *id == shell).ok_or(invalid_members())?;
+    let index = list
+        .iter()
+        .position(|id| *id == shell)
+        .ok_or(invalid_members())?;
     list.remove(index);
     brep.shell_mut(shell)?.region = None;
     Ok(())
@@ -590,7 +611,10 @@ pub fn shell_remove_faceuse(brep: &mut Brep, shell: ShellId, faceuse: FaceuseId)
     let members = &mut brep.shell_mut(shell)?.members;
     match members {
         ShellMembers::Faceuses(list) => {
-            let index = list.iter().position(|id| *id == faceuse).ok_or_else(|| SolidError::sm_err(OP))?;
+            let index = list
+                .iter()
+                .position(|id| *id == faceuse)
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             list.remove(index);
             if list.is_empty() {
                 *members = ShellMembers::Empty;
@@ -612,7 +636,11 @@ pub fn shell_remove_faceuse(brep: &mut Brep, shell: ShellId, faceuse: FaceuseId)
 /// # Errors
 /// `InvalidInput` when a shell's face-use list still holds the face use, or when the
 /// shell's head is a wire or vertex use; dangling ids.
-pub fn shell_post_insert_faceuse(brep: &mut Brep, shell: ShellId, faceuse: FaceuseId) -> Result<()> {
+pub fn shell_post_insert_faceuse(
+    brep: &mut Brep,
+    shell: ShellId,
+    faceuse: FaceuseId,
+) -> Result<()> {
     if let Some(owner) = brep.faceuse(faceuse)?.shell {
         if let ShellMembers::Faceuses(list) = &brep.shell(owner)?.members {
             if list.contains(&faceuse) {
@@ -667,7 +695,11 @@ pub fn transfer_children(
         }
     } else {
         if brep.shell(recipient)?.is_vertex_shell() {
-            return if shell_list_size(brep, source)? == 0 { Ok(()) } else { Err(SolidError::sm_err(OP)) };
+            return if shell_list_size(brep, source)? == 0 {
+                Ok(())
+            } else {
+                Err(SolidError::sm_err(OP))
+            };
         }
         if brep.shell(source)?.is_vertex_shell() {
             return Err(SolidError::sm_err(OP));
@@ -730,11 +762,19 @@ pub fn transfer_children(
 // (`SmOwningTopology`, inline in `SmOwningTopology.h`): the member moves to the
 // recipient's tail without changing either list's remaining relative order; a
 // list left without members gets a NULL head. Sibling links are not refreshed.
-fn remove_and_post_insert(brep: &mut Brep, faceuse: FaceuseId, source: ShellId, recipient: ShellId) -> Result<()> {
+fn remove_and_post_insert(
+    brep: &mut Brep,
+    faceuse: FaceuseId,
+    source: ShellId,
+    recipient: ShellId,
+) -> Result<()> {
     let members = &mut brep.shell_mut(source)?.members;
     match members {
         ShellMembers::Faceuses(list) => {
-            let index = list.iter().position(|id| *id == faceuse).ok_or(invalid_members())?;
+            let index = list
+                .iter()
+                .position(|id| *id == faceuse)
+                .ok_or(invalid_members())?;
             list.remove(index);
             if list.is_empty() {
                 *members = ShellMembers::Empty;
@@ -763,7 +803,10 @@ fn remove_and_post_insert(brep: &mut Brep, faceuse: FaceuseId, source: ShellId, 
 /// from its shell's face-use list, a recipient holding wire/vertex members, or
 /// dangling ids.
 pub fn move_faceuse(brep: &mut Brep, faceuse: FaceuseId, recipient: ShellId) -> Result<()> {
-    let source = brep.faceuse(faceuse)?.shell.ok_or_else(|| SolidError::null_pointer("topology::shell::move_faceuse"))?;
+    let source = brep
+        .faceuse(faceuse)?
+        .shell
+        .ok_or_else(|| SolidError::null_pointer("topology::shell::move_faceuse"))?;
     brep.shell(recipient)?;
     remove_and_post_insert(brep, faceuse, source, recipient)?;
     refresh_faceuse_sibling_links(brep, source)?;
@@ -864,7 +907,12 @@ fn refresh_faceuse_sibling_links(brep: &mut Brep, owner: ShellId) -> Result<()> 
 /// # Errors
 /// Invalid graph references, an undefined native pointer access, or an unported
 /// bounding-box dependency. Ordinary native box errors retain the partial box.
-pub fn shell_is_degenerate(kernel: &mut Kernel, brep: &Brep, id: ShellId, tolerance: Option<f64>) -> Result<bool> {
+pub fn shell_is_degenerate(
+    kernel: &mut Kernel,
+    brep: &Brep,
+    id: ShellId,
+    tolerance: Option<f64>,
+) -> Result<bool> {
     if brep.shell(id)?.is_vertex_shell() {
         return Ok(true);
     }
@@ -879,7 +927,12 @@ pub fn shell_is_degenerate(kernel: &mut Kernel, brep: &Brep, id: ShellId, tolera
 /// # Errors
 /// Invalid graph references or an unported bounding-box dependency. Ordinary
 /// native box errors are ignored while retaining the initialized/partial box.
-pub fn region_is_degenerate(kernel: &mut Kernel, brep: &Brep, id: RegionId, tolerance: Option<f64>) -> Result<bool> {
+pub fn region_is_degenerate(
+    kernel: &mut Kernel,
+    brep: &Brep,
+    id: RegionId,
+    tolerance: Option<f64>,
+) -> Result<bool> {
     let bounds = region_bounds_for_degeneracy(kernel, brep, id)?;
     Ok(bounds.is_point_sized(tolerance.unwrap_or(crate::math::EFF_ZERO)))
 }
@@ -888,19 +941,42 @@ pub fn region_is_degenerate(kernel: &mut Kernel, brep: &Brep, id: RegionId, tole
 // bTight = FALSE. The IsDegenerate callers ignore a native failure status and read
 // the partial union of the children before the failing one; missing dependencies
 // and unsafe native graph accesses still propagate.
-fn region_bounds_for_degeneracy(kernel: &mut Kernel, brep: &Brep, id: RegionId) -> Result<crate::geom::extent3d::Extent3d> {
+fn region_bounds_for_degeneracy(
+    kernel: &mut Kernel,
+    brep: &Brep,
+    id: RegionId,
+) -> Result<crate::geom::extent3d::Extent3d> {
     let mut bounds = crate::geom::extent3d::Extent3d::new();
-    let status = crate::query::face::p1::calculate_region_bounding_box_into(kernel, brep, id, false, &mut bounds);
+    let status = crate::query::face::p1::calculate_region_bounding_box_into(
+        kernel,
+        brep,
+        id,
+        false,
+        &mut bounds,
+    );
     native_bounds(bounds, status)
 }
 
-fn shell_bounds_for_degeneracy(kernel: &mut Kernel, brep: &Brep, id: ShellId) -> Result<crate::geom::extent3d::Extent3d> {
+fn shell_bounds_for_degeneracy(
+    kernel: &mut Kernel,
+    brep: &Brep,
+    id: ShellId,
+) -> Result<crate::geom::extent3d::Extent3d> {
     let mut bounds = crate::geom::extent3d::Extent3d::new();
-    let status = crate::query::face::p1::calculate_shell_bounding_box_into(kernel, brep, id, false, &mut bounds);
+    let status = crate::query::face::p1::calculate_shell_bounding_box_into(
+        kernel,
+        brep,
+        id,
+        false,
+        &mut bounds,
+    );
     native_bounds(bounds, status)
 }
 
-fn native_bounds(bounds: crate::geom::extent3d::Extent3d, status: Result<()>) -> Result<crate::geom::extent3d::Extent3d> {
+fn native_bounds(
+    bounds: crate::geom::extent3d::Extent3d,
+    status: Result<()>,
+) -> Result<crate::geom::extent3d::Extent3d> {
     match status {
         // Native SER returns the box unioned so far.
         Ok(()) | Err(SolidError::Upstream { .. } | SolidError::Nlib { .. }) => Ok(bounds),
@@ -977,7 +1053,10 @@ pub trait ShellRayWorld<O> {
     ///
     /// # Errors
     /// A world that cannot view `brep`.
-    fn objects<'a>(&'a self, brep: (crate::topology::BrepId, &'a Brep)) -> Result<Self::Objects<'a>>;
+    fn objects<'a>(
+        &'a self,
+        brep: (crate::topology::BrepId, &'a Brep),
+    ) -> Result<Self::Objects<'a>>;
 
     /// A read-only view that may request topology preparation from the mutable ray caller.
     fn objects_for_preparation<'a>(
@@ -1023,7 +1102,12 @@ pub trait ShellRayWorld<O> {
     /// The shape of the shell's boundary faces (`SmShape(sBreps, sFaces, ...)`) of
     /// `brep`. Worlds that cannot build the real shape (a harness without the B-rep's
     /// cached geometry) defer here instead of failing later.
-    fn shell_ray_shape(&self, kernel: &mut Kernel, brep: (crate::topology::BrepId, &Brep), faces: &[crate::geom::object::FaceKey]) -> Result<Shape> {
+    fn shell_ray_shape(
+        &self,
+        kernel: &mut Kernel,
+        brep: (crate::topology::BrepId, &Brep),
+        faces: &[crate::geom::object::FaceKey],
+    ) -> Result<Shape> {
         Shape::new(kernel, &brep, &[], faces, &[], &[])
     }
 
@@ -1037,21 +1121,41 @@ pub trait ShellRayWorld<O> {
     /// (the sectoring may add missing UV trim curves, as upstream's `const` method does),
     /// the classification's objects mapped by [`ShellRayWorld::class_entity`]. A failure
     /// leaves the region unchanged.
-    fn shell_ray_sector(&self, kernel: &Kernel, brep: &mut Brep, request: ShellRaySector<'_, O>) -> ShellRaySectorAttempt
+    fn shell_ray_sector(
+        &self,
+        kernel: &Kernel,
+        brep: &mut Brep,
+        request: ShellRaySector<'_, O>,
+    ) -> ShellRaySectorAttempt
     where
         O: crate::intersect::point_class::ClassObject,
     {
         let sector = (|| {
             let hit = request.classification.map_objects(&mut |o| {
-                self.class_entity(o)
-                    .ok_or(SolidError::invalid_input("topology::shell::ShellRayWorld::shell_ray_sector", "intersection without a topology entity"))
+                self.class_entity(o).ok_or(SolidError::invalid_input(
+                    "topology::shell::ShellRayWorld::shell_ray_sector",
+                    "intersection without a topology entity",
+                ))
             })?;
             let curve = crate::curve::curve::Curve::from(request.curve.clone());
-            crate::topology::brep::p2::local_curve_sector(kernel, brep, &curve, &request.interval, request.orientation, &hit)
+            crate::topology::brep::p2::local_curve_sector(
+                kernel,
+                brep,
+                &curve,
+                &request.interval,
+                request.orientation,
+                &hit,
+            )
         })();
         match sector {
-            Ok(region) => ShellRaySectorAttempt { status: Ok(()), region_update: Some(region) },
-            Err(e) => ShellRaySectorAttempt { status: Err(e), region_update: None },
+            Ok(region) => ShellRaySectorAttempt {
+                status: Ok(()),
+                region_update: Some(region),
+            },
+            Err(e) => ShellRaySectorAttempt {
+                status: Err(e),
+                region_update: None,
+            },
         }
     }
 }
@@ -1085,14 +1189,18 @@ where
         } else {
             shell_brep(brep, shell_id)?.ok_or(SolidError::null_pointer(OP))?;
             // pBrep->CalculateBoundingBox(sBBox) (unit `query.brep`, default arguments)
-            qbrep::calculate_bounding_box(kernel, &mut *brep, BoundingBoxOptions::default())?.sphere_bound().radius
+            qbrep::calculate_bounding_box(kernel, &mut *brep, BoundingBoxOptions::default())?
+                .sphere_bound()
+                .radius
         };
         let end = input.start + input.direction * (3.01 * radius);
-        let direction = (end - input.start).unitize().map_err(|_| SolidError::Upstream {
-            operation: OP,
-            code: 1007, // SmVector3d::Unitize returns SM_ERR_INVALID_INPUT.
-            entity: None,
-        })?;
+        let direction = (end - input.start)
+            .unitize()
+            .map_err(|_| SolidError::Upstream {
+                operation: OP,
+                code: 1007, // SmVector3d::Unitize returns SM_ERR_INVALID_INPUT.
+                entity: None,
+            })?;
         // `SmNewMarkAndLock` with the default (all marks) mask, released on every path.
         let faces = with_mark_lock(kernel, ALL_MARKS, |kernel, mark| {
             let mut marks = Marks::default();
@@ -1130,7 +1238,9 @@ where
         let mut iter = solutions.as_slice().iter();
         let Some(mut chosen) = iter.next() else {
             state.region = None;
-            state.classification.set_class_object(PointClassType::Unknown, None);
+            state
+                .classification
+                .set_class_object(PointClassType::Unknown, None);
             return Ok(());
         };
         // Upstream compares every candidate against the INITIAL ray parameter,
@@ -1153,13 +1263,26 @@ where
         let parameter = chosen.start.solution_value;
         if parameter < -EFF_ZERO {
             state.region = None;
-            state.classification.set_class_object(PointClassType::Unknown, None);
+            state
+                .classification
+                .set_class_object(PointClassType::Unknown, None);
         }
         if parameter < EFF_ZERO * (1.0 + input.start.max_dimension()) {
             return Err(SolidError::sm_err(OP));
         }
-        let object = chosen.objects.first().copied().flatten().ok_or(SolidError::null_pointer(OP))?;
-        state.classification.load_from_intersection(input.zone_tolerance, object, &chosen.start, 0, parameter)?;
+        let object = chosen
+            .objects
+            .first()
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP))?;
+        state.classification.load_from_intersection(
+            input.zone_tolerance,
+            object,
+            &chosen.start,
+            0,
+            parameter,
+        )?;
         let endpoint = input.start + direction * parameter;
         shell_brep(brep, shell_id)?.ok_or(SolidError::null_pointer(OP))?;
         let curve = BSplineCurve::create_line_segment(3, input.start, endpoint)?;
@@ -1201,7 +1324,11 @@ impl RegionRef<'_> {
     /// # Errors
     /// A dangling region key.
     pub fn owning_brep(&self) -> Result<Option<crate::topology::BrepId>> {
-        Ok(self.brep.region(self.region_id)?.get_brep(self.brep).map(|_| self.brep_id))
+        Ok(self
+            .brep
+            .region(self.region_id)?
+            .get_brep(self.brep)
+            .map(|_| self.brep_id))
     }
 
     /// The raw native void flag, including UNSURE (2).
@@ -1217,7 +1344,10 @@ impl RegionRef<'_> {
     /// # Errors
     /// A dangling region key.
     pub fn is_infinite(&self) -> Result<bool> {
-        Ok(self.brep.region(self.region_id)?.is_infinite_region(self.brep, self.region_id))
+        Ok(self
+            .brep
+            .region(self.region_id)?
+            .is_infinite_region(self.brep, self.region_id))
     }
 }
 
@@ -1248,8 +1378,13 @@ struct RayGeometry<'a> {
     line: &'a crate::curve::curve::Curve,
 }
 
-impl crate::intersect::point_class::ClassGeometry<crate::topology::brep_cache::CacheObject> for RayGeometry<'_> {
-    fn curve(&self, o: crate::topology::brep_cache::CacheObject) -> Option<&crate::curve::curve::Curve> {
+impl crate::intersect::point_class::ClassGeometry<crate::topology::brep_cache::CacheObject>
+    for RayGeometry<'_>
+{
+    fn curve(
+        &self,
+        o: crate::topology::brep_cache::CacheObject,
+    ) -> Option<&crate::curve::curve::Curve> {
         use crate::topology::brep_cache::CacheObject;
         match o {
             CacheObject::Other(_) => Some(self.line),
@@ -1257,26 +1392,40 @@ impl crate::intersect::point_class::ClassGeometry<crate::topology::brep_cache::C
             _ => None,
         }
     }
-    fn surface(&self, o: crate::topology::brep_cache::CacheObject) -> Option<&crate::surface::surface::Surface> {
+    fn surface(
+        &self,
+        o: crate::topology::brep_cache::CacheObject,
+    ) -> Option<&crate::surface::surface::Surface> {
         use crate::topology::brep_cache::CacheObject;
         match o {
             CacheObject::Face(f) | CacheObject::Surface(f) => self.b.face(f).ok()?.surface.as_ref(),
             _ => None,
         }
     }
-    fn volume(&self, _o: crate::topology::brep_cache::CacheObject) -> Option<&crate::surface::volume::Volume> {
+    fn volume(
+        &self,
+        _o: crate::topology::brep_cache::CacheObject,
+    ) -> Option<&crate::surface::volume::Volume> {
         None
     }
     fn point(&self, o: crate::topology::brep_cache::CacheObject) -> Option<crate::math::Point3> {
         match o {
-            crate::topology::brep_cache::CacheObject::Vertex(v) => Some(self.b.vertex(v).ok()?.point),
+            crate::topology::brep_cache::CacheObject::Vertex(v) => {
+                Some(self.b.vertex(v).ok()?.point)
+            }
             _ => None,
         }
     }
-    fn classification_vertex_point(&self, vertex: crate::topology::brep_cache::CacheObject) -> Option<crate::math::Point3> {
+    fn classification_vertex_point(
+        &self,
+        vertex: crate::topology::brep_cache::CacheObject,
+    ) -> Option<crate::math::Point3> {
         self.point(vertex)
     }
-    fn topology_zone_tol_3d(&self, object: crate::topology::brep_cache::CacheObject) -> Option<f64> {
+    fn topology_zone_tol_3d(
+        &self,
+        object: crate::topology::brep_cache::CacheObject,
+    ) -> Option<f64> {
         use crate::topology::brep_cache::CacheObject;
         match object {
             CacheObject::Vertex(v) => Some(self.b.vertex(v).ok()?.tolerance),
@@ -1285,7 +1434,10 @@ impl crate::intersect::point_class::ClassGeometry<crate::topology::brep_cache::C
             _ => None,
         }
     }
-    fn topology_entity(&self, object: crate::topology::brep_cache::CacheObject) -> Option<(&Brep, crate::error::EntityRef)> {
+    fn topology_entity(
+        &self,
+        object: crate::topology::brep_cache::CacheObject,
+    ) -> Option<(&Brep, crate::error::EntityRef)> {
         use crate::error::EntityRef;
         use crate::topology::brep_cache::CacheObject;
         match object {
@@ -1295,7 +1447,10 @@ impl crate::intersect::point_class::ClassGeometry<crate::topology::brep_cache::C
             _ => None,
         }
     }
-    fn topology_handle(&self, entity: crate::error::EntityRef) -> Option<crate::topology::brep_cache::CacheObject> {
+    fn topology_handle(
+        &self,
+        entity: crate::error::EntityRef,
+    ) -> Option<crate::topology::brep_cache::CacheObject> {
         use crate::error::EntityRef;
         use crate::topology::brep_cache::CacheObject;
         match entity {
@@ -1329,7 +1484,13 @@ fn ray_brep_solve(
         k,
         &objects,
         Some(CacheObject::Brep),
-        CurveRef { curve: line, handle: CacheObject::Other(ObjectRef { type_code: crate::curve::line::Line::TYPE, key: ObjectKey(0) }) },
+        CurveRef {
+            curve: line,
+            handle: CacheObject::Other(ObjectRef {
+                type_code: crate::curve::line::Line::TYPE,
+                key: ObjectKey(0),
+            }),
+        },
         &line.natural_interval(),
         TopologySolveOptions {
             operation: SolverOperation::Intersect,
@@ -1369,7 +1530,12 @@ fn checked<T>(k: &Kernel, r: Result<T>) -> Result<Checked<T>> {
 ///
 /// # Errors
 /// Those of [`is_inner_shell_of`].
-pub fn is_inner_shell_of_tri(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Option<ShellId>) -> Result<crate::Tri> {
+pub fn is_inner_shell_of_tri(
+    k: &mut Kernel,
+    b: &mut Brep,
+    id: ShellId,
+    outer: Option<ShellId>,
+) -> Result<crate::Tri> {
     crate::Tri::try_from(is_inner_shell_of(k, b, id, outer)?)
 }
 
@@ -1399,7 +1565,12 @@ pub fn is_inner_shell_of_tri(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: O
 /// does not ignore (default) or every error of the classification walk
 /// ([`SolidError::Unported`] always propagates).
 #[allow(clippy::too_many_lines)] // one upstream routine
-pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Option<ShellId>) -> Result<i32> {
+pub fn is_inner_shell_of(
+    k: &mut Kernel,
+    b: &mut Brep,
+    id: ShellId,
+    outer: Option<ShellId>,
+) -> Result<i32> {
     use crate::curve::curve::Curve;
     use crate::curve::line::{BoundedLineOptions, Line};
     use crate::geom::extent1d::Extent1d;
@@ -1422,10 +1593,16 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
         if outer_shell.is_faceuse_shell() {
             let first = outer_shell.first_faceuse()?;
             // increment and lock any unlocked mark
-            let lock = crate::geom::context::MarkLock::new(std::slice::from_mut(&mut k.context), 0, ALL_MARKS)?;
+            let lock = crate::geom::context::MarkLock::new(
+                std::slice::from_mut(&mut k.context),
+                0,
+                ALL_MARKS,
+            )?;
             let mut marks = Marks::default();
             let r = match first {
-                Some(fu) => crate::topology::topology_traverser::closure_traversal(k, b, &mut marks, fu, &lock, None),
+                Some(fu) => crate::topology::topology_traverser::closure_traversal(
+                    k, b, &mut marks, fu, &lock, None,
+                ),
                 None => Err(SolidError::null_pointer(OP_ISO)),
             };
             let mut lock = lock;
@@ -1442,7 +1619,17 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
     }
 
     // get size based on Approx Brep bounding box
-    let bbox = checked(k, qbrep::calculate_bounding_box(k, &mut *b, BoundingBoxOptions { approx: true, ..BoundingBoxOptions::default() }))?;
+    let bbox = checked(
+        k,
+        qbrep::calculate_bounding_box(
+            k,
+            &mut *b,
+            BoundingBoxOptions {
+                approx: true,
+                ..BoundingBoxOptions::default()
+            },
+        ),
+    )?;
     let mut bbox = match bbox {
         Checked::Value(x) => x,
         Checked::Ignored => Extent3d::new(),
@@ -1470,9 +1657,14 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
         // sPV[0,2,4,...] = point to start ray for each SmpPoint,
         // sPV[1,3,5,...] = direction to run ray for each SmpPoint
         if is_fu_shell {
-            let fu = *inner_faceuses.get(ii).ok_or_else(|| null("face use index"))?;
+            let fu = *inner_faceuses
+                .get(ii)
+                .ok_or_else(|| null("face use index"))?;
             let fu_rec = b.faceuse(fu)?;
-            let (f, orientation) = (fu_rec.face.ok_or_else(|| null("face use without face"))?, fu_rec.orientation);
+            let (f, orientation) = (
+                fu_rec.face.ok_or_else(|| null("face use without face"))?,
+                fu_rec.orientation,
+            );
             // SmFaceuse::GetPointsInFace (which resets its outputs first; a failure
             // here leaves them empty)
             let r = crate::topology::face::p2::points_in_face(k, b, f, smp_cnt);
@@ -1490,19 +1682,31 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
                 Checked::Decides => return Ok(SM_UNSURE),
             }
         } else if is_wire_shell {
-            let e = *inner_wire_edges.first().ok_or_else(|| null("wire shell without edge"))?;
+            let e = *inner_wire_edges
+                .first()
+                .ok_or_else(|| null("wire shell without edge"))?;
             let edge = b.edge(e)?;
             let ivl = edge.interval;
-            let curve = edge.curve.clone().ok_or_else(|| null("wire edge without curve"))?;
+            let curve = edge
+                .curve
+                .clone()
+                .ok_or_else(|| null("wire edge without curve"))?;
             let mut point = Point3::UNDEF;
             for jj in 0..smp_cnt {
                 // sample the curve and pick varying directions for the vector
-                match checked(k, curve.evaluate_point(k, ivl.evaluate((jj + 1) as f64 / (smp_cnt + 1) as f64)))? {
+                match checked(
+                    k,
+                    curve.evaluate_point(k, ivl.evaluate((jj + 1) as f64 / (smp_cnt + 1) as f64)),
+                )? {
                     Checked::Value(p) => point = p,
                     Checked::Ignored => (),
                     Checked::Decides => return Ok(SM_UNSURE),
                 }
-                let mut dir = Vec3::new(k.rng.next_signed_unit(), k.rng.next_signed_unit(), k.rng.next_signed_unit());
+                let mut dir = Vec3::new(
+                    k.rng.next_signed_unit(),
+                    k.rng.next_signed_unit(),
+                    k.rng.next_signed_unit(),
+                );
                 dir = dir.unitize_or_z();
                 smp_pv.push(point);
                 smp_pv.push(dir);
@@ -1512,7 +1716,11 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
             let point = b.vertex(v)?.point;
             for _ in 0..smp_cnt {
                 // pick varying directions for the vector
-                let mut dir = Vec3::new(k.rng.next_signed_unit(), k.rng.next_signed_unit(), k.rng.next_signed_unit());
+                let mut dir = Vec3::new(
+                    k.rng.next_signed_unit(),
+                    k.rng.next_signed_unit(),
+                    k.rng.next_signed_unit(),
+                );
                 dir = dir.unitize_or_z();
                 smp_pv.push(point);
                 smp_pv.push(dir);
@@ -1534,7 +1742,11 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
                 line_pnt,
                 line_vec,
                 &Extent1d::from_min_max(0.0, size),
-                &BoundedLineOptions { scale: 1.0, dim: 3, ..BoundedLineOptions::default() },
+                &BoundedLineOptions {
+                    scale: 1.0,
+                    dim: 3,
+                    ..BoundedLineOptions::default()
+                },
             ));
 
             // intersect line with Brep
@@ -1558,7 +1770,8 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
                     && match object {
                         Some(CacheObject::Edge(e)) => crate::topology::edge::is_wire(b, e)?,
                         Some(CacheObject::Vertex(v)) => {
-                            crate::topology::vertex::is_shell_vertex(b, v)? || crate::topology::vertex::is_wire_vertex(b, v)?
+                            crate::topology::vertex::is_shell_vertex(b, v)?
+                                || crate::topology::vertex::is_wire_vertex(b, v)?
                         }
                         _ => false,
                     };
@@ -1590,7 +1803,10 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
             }
 
             // load solution into a CurveClassification
-            let line_handle = CacheObject::Other(crate::geom::object::ObjectRef { type_code: Line::TYPE, key: crate::geom::attribute::ObjectKey(0) });
+            let line_handle = CacheObject::Other(crate::geom::object::ObjectRef {
+                type_code: Line::TYPE,
+                key: crate::geom::attribute::ObjectKey(0),
+            });
             let mut curve_class = CurveClassification::with_curve(
                 k,
                 &ClassificationInit {
@@ -1609,7 +1825,12 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
             )?;
             {
                 let geometry = RayGeometry { b, line: &line };
-                let r = curve_class.insert_topology_intersections(k, &geometry, solutions.as_slice(), 0);
+                let r = curve_class.insert_topology_intersections(
+                    k,
+                    &geometry,
+                    solutions.as_slice(),
+                    0,
+                );
                 if matches!(checked(k, r)?, Checked::Decides) {
                     continue;
                 }
@@ -1639,8 +1860,14 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
                     // pFace->GetUpwardFaceuse() on NULL
                     return Err(null("crossing without face"));
                 };
-                let up = b.face(face)?.faceuse.ok_or_else(|| null("face without face use"))?;
-                let down = b.faceuse(up)?.mate.ok_or_else(|| null("face use without mate"))?;
+                let up = b
+                    .face(face)?
+                    .faceuse
+                    .ok_or_else(|| null("face without face use"))?;
+                let down = b
+                    .faceuse(up)?
+                    .mate
+                    .ok_or_else(|| null("face use without mate"))?;
                 let up_shell = b.faceuse(up)?.shell;
                 let down_shell = b.faceuse(down)?.shell;
 
@@ -1650,20 +1877,29 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
                 }
 
                 // Evaluate the pFace->Surface
-                let surface = b.face(face)?.surface.as_ref().ok_or_else(|| null("crossing face without surface"))?;
+                let surface = b
+                    .face(face)?
+                    .surface
+                    .as_ref()
+                    .ok_or_else(|| null("crossing face without surface"))?;
                 let pv0 = checked(k, surface.evaluate_point(k, uv))?;
                 if matches!(pv0, Checked::Decides) {
                     return Ok(SM_UNSURE);
                 }
-                let normal = match checked(k, surface.evaluate_normal(k, uv, Side::Left, Side::Left))? {
-                    Checked::Value(n) => n,
-                    Checked::Ignored => Vec3::UNDEF,
-                    Checked::Decides => return Ok(SM_UNSURE),
-                };
+                let normal =
+                    match checked(k, surface.evaluate_normal(k, uv, Side::Left, Side::Left))? {
+                        Checked::Value(n) => n,
+                        Checked::Ignored => Vec3::UNDEF,
+                        Checked::Decides => return Ok(SM_UNSURE),
+                    };
 
                 // figure out which shell is being exited and which shell is being
                 // entered
-                let ordered = if normal.dot(line_vec) < 0.0 { [up_shell, down_shell] } else { [down_shell, up_shell] };
+                let ordered = if normal.dot(line_vec) < 0.0 {
+                    [up_shell, down_shell]
+                } else {
+                    [down_shell, up_shell]
+                };
 
                 // parse the ordered shells into the shell stack
                 for s in ordered {
@@ -1691,7 +1927,11 @@ pub fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, id: ShellId, outer: Optio
 
             // when pOptOuterShell == sShellStack[0] then this was an inner shell of the
             // given outer shell
-            return Ok(if shell_stack.first().copied().flatten() == Some(outer) { SM_TRUE } else { SM_FALSE });
+            return Ok(if shell_stack.first().copied().flatten() == Some(outer) {
+                SM_TRUE
+            } else {
+                SM_FALSE
+            });
         }
         ii += 1;
     }
@@ -1708,13 +1948,32 @@ mod tests {
     #[test]
     fn region_order_rotates_the_circular_head_without_moving_other_links() {
         let mut brep = Brep::new();
-        let ids = [ShellType::Wire, ShellType::Unknown, ShellType::Faceuse, ShellType::Vertex]
-            .into_iter()
-            .map(|shell_type| brep.add_shell_record(Shell { shell_type, ..Shell::default() }).unwrap())
-            .collect::<Vec<_>>();
-        let region = brep.add_region_record(Region { shells: ids.clone(), ..Region::default() }).unwrap();
+        let ids = [
+            ShellType::Wire,
+            ShellType::Unknown,
+            ShellType::Faceuse,
+            ShellType::Vertex,
+        ]
+        .into_iter()
+        .map(|shell_type| {
+            brep.add_shell_record(Shell {
+                shell_type,
+                ..Shell::default()
+            })
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+        let region = brep
+            .add_region_record(Region {
+                shells: ids.clone(),
+                ..Region::default()
+            })
+            .unwrap();
         order_region_shells(&mut Kernel::default(), &mut brep, region).unwrap();
-        assert_eq!(brep.region(region).unwrap().shells, vec![ids[2], ids[3], ids[0], ids[1]]);
+        assert_eq!(
+            brep.region(region).unwrap().shells,
+            vec![ids[2], ids[3], ids[0], ids[1]]
+        );
     }
 
     #[test]
@@ -1725,20 +1984,46 @@ mod tests {
         let b = brep.add_shell_record(Shell::default()).unwrap();
         let mut sources = Vec::new();
         for target in [b, a, b] {
-            let mate = brep.add_faceuse_record(Faceuse { shell: Some(target), ..Faceuse::default() }).unwrap();
-            sources.push(brep.add_faceuse_record(Faceuse { shell: Some(source), mate: Some(mate), ..Faceuse::default() }).unwrap());
+            let mate = brep
+                .add_faceuse_record(Faceuse {
+                    shell: Some(target),
+                    ..Faceuse::default()
+                })
+                .unwrap();
+            sources.push(
+                brep.add_faceuse_record(Faceuse {
+                    shell: Some(source),
+                    mate: Some(mate),
+                    ..Faceuse::default()
+                })
+                .unwrap(),
+            );
         }
         let shell = brep.shell_mut(source).unwrap();
         shell.shell_type = ShellType::Faceuse;
         shell.members = ShellMembers::Faceuses(sources);
-        assert_eq!(brep.shell(source).unwrap().mated_shells(&mut Kernel::default(), &brep).unwrap(), vec![b, a]);
-        assert!(brep.shell(source).unwrap().is_closed(&brep, source).unwrap());
+        assert_eq!(
+            brep.shell(source)
+                .unwrap()
+                .mated_shells(&mut Kernel::default(), &brep)
+                .unwrap(),
+            vec![b, a]
+        );
+        assert!(brep
+            .shell(source)
+            .unwrap()
+            .is_closed(&brep, source)
+            .unwrap());
     }
 
     #[test]
     fn changing_shell_type_preserves_the_list_head_and_members() {
         let members = vec![FaceuseId::from_index(2), FaceuseId::from_index(0)];
-        let mut shell = Shell { shell_type: ShellType::Faceuse, members: ShellMembers::Faceuses(members.clone()), ..Shell::default() };
+        let mut shell = Shell {
+            shell_type: ShellType::Faceuse,
+            members: ShellMembers::Faceuses(members.clone()),
+            ..Shell::default()
+        };
         shell.set_shell_type(16999);
         assert!(shell.get_faceuses().unwrap().is_empty());
         shell.set_shell_type(16022);
@@ -1752,7 +2037,13 @@ mod tests {
         let to = brep.add_shell_record(Shell::default()).unwrap();
         let mut ids = Vec::new();
         for shell in [from, from, to] {
-            ids.push(brep.add_faceuse_record(Faceuse { shell: Some(shell), ..Faceuse::default() }).unwrap());
+            ids.push(
+                brep.add_faceuse_record(Faceuse {
+                    shell: Some(shell),
+                    ..Faceuse::default()
+                })
+                .unwrap(),
+            );
         }
         let (a, b, c) = (ids[0], ids[1], ids[2]);
         for (shell, list) in [(from, vec![a, b]), (to, vec![c])] {
@@ -1770,7 +2061,10 @@ mod tests {
         // the last member leaves a NULL head
         move_faceuse(&mut brep, b, to).unwrap();
         assert_eq!(brep.shell(from).unwrap().members, ShellMembers::Empty);
-        assert_eq!(brep.shell(to).unwrap().get_faceuses().unwrap(), vec![c, a, b]);
+        assert_eq!(
+            brep.shell(to).unwrap().get_faceuses().unwrap(),
+            vec![c, a, b]
+        );
         // a face use missing from its shell's list is an inconsistent B-rep
         brep.faceuse_mut(c).unwrap().shell = Some(from);
         assert!(move_faceuse(&mut brep, c, to).is_err());
@@ -1783,7 +2077,13 @@ mod tests {
         let t = brep.add_shell_record(Shell::default()).unwrap();
         let mut ids = Vec::new();
         for _ in 0..3 {
-            ids.push(brep.add_faceuse_record(Faceuse { shell: Some(s), ..Faceuse::default() }).unwrap());
+            ids.push(
+                brep.add_faceuse_record(Faceuse {
+                    shell: Some(s),
+                    ..Faceuse::default()
+                })
+                .unwrap(),
+            );
         }
         let (a, b, c) = (ids[0], ids[1], ids[2]);
         {
@@ -1803,7 +2103,10 @@ mod tests {
         assert!(matches!(e, SolidError::Upstream { .. }));
         // PostInsert into an empty shell makes its head; the type is not touched
         shell_post_insert_faceuse(&mut brep, t, a).unwrap();
-        assert_eq!(brep.shell(t).unwrap().members, ShellMembers::Faceuses(vec![a]));
+        assert_eq!(
+            brep.shell(t).unwrap().members,
+            ShellMembers::Faceuses(vec![a])
+        );
         assert_eq!(brep.shell(t).unwrap().shell_type, ShellType::Unknown);
         assert_eq!(brep.faceuse(a).unwrap().shell, Some(t));
         assert_eq!(faceuse_sibling_links(&brep, a).unwrap(), (Some(a), Some(a)));

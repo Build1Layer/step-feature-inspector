@@ -44,7 +44,9 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::basis_basic::PTOL;
 use crate::nurbs::crv_basic::{conic_data, ConicType, Curve, CONIC_MAX_TURNS};
-use crate::nurbs::geom::{dist_pt_pt, isect_line_line, normalize, project_pt_line, LinePlaneIsect, LineSeg, PI};
+use crate::nurbs::geom::{
+    dist_pt_pt, isect_line_line, normalize, project_pt_line, LinePlaneIsect, LineSeg, PI,
+};
 use crate::nurbs::math::{combine2_pts, translate_sum2_pts, CPoint, MODEL_TOL};
 
 /// Angle tolerance in degrees used by [`circ_arc`] and [`circ_weights`] (upstream
@@ -61,11 +63,14 @@ fn invalid(operation: &'static str, reason: &'static str) -> SolidError {
 }
 
 fn slot<'a, T>(v: &'a mut [T], i: usize, op: &'static str) -> Result<&'a mut T> {
-    v.get_mut(i).ok_or_else(|| invalid(op, "index outside the curve arrays"))
+    v.get_mut(i)
+        .ok_or_else(|| invalid(op, "index outside the curve arrays"))
 }
 
 fn get<T: Copy>(v: &[T], i: usize, op: &'static str) -> Result<T> {
-    v.get(i).copied().ok_or_else(|| invalid(op, "index outside the curve arrays"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| invalid(op, "index outside the curve arrays"))
 }
 
 /// A circle or circular arc: centre, axes (normalised by the constructors), radius
@@ -123,7 +128,10 @@ fn circle_pt(c: Vec3, x: Vec3, y: Vec3, r: f64, angle: f64) -> (Vec3, Vec3) {
     let sina = angle.sin();
     let alf = r * cosa;
     let bet = r * sina;
-    (translate_sum2_pts(c, alf, x, bet, y), combine2_pts(-sina, x, cosa, y))
+    (
+        translate_sum2_pts(c, alf, x, bet, y),
+        combine2_pts(-sina, x, cosa, y),
+    )
 }
 
 /// Quadratic (degree 2) NURBS circle or circular arc with double interior knots
@@ -275,7 +283,11 @@ pub fn quartic_arc_tol(arc: &Arc, at: f64) -> Result<Curve> {
     let mut u1 = 0.0;
     let mut u2 = 0.0;
     for i in 0..2 {
-        let ang = if i == 0 { (0.25 * PI * dtheta) / 180.0 } else { (0.75 * PI * dtheta) / 180.0 };
+        let ang = if i == 0 {
+            (0.25 * PI * dtheta) / 180.0
+        } else {
+            (0.75 * PI * dtheta) / 180.0
+        };
         let cs = ang.cos();
 
         let a = 1.0 - 2.0 * w1 + x2 - 2.0 * cs * (1.0 - w1); // quadratic equation
@@ -505,7 +517,14 @@ pub fn circ_arc_tol(arc: &Arc, at: f64, ctp: ConicType) -> Result<Curve> {
 /// As [`circ_arc`].
 pub fn circ_weights(as_deg: f64, ae_deg: f64, ctp: ConicType) -> Result<Vec<f64>> {
     // Create unit circle.
-    let arc = Arc { center: Vec3::new(0.0, 0.0, 0.0), x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, 1.0, 0.0), r: 1.0, start: as_deg, end: ae_deg };
+    let arc = Arc {
+        center: Vec3::new(0.0, 0.0, 0.0),
+        x: Vec3::new(1.0, 0.0, 0.0),
+        y: Vec3::new(0.0, 1.0, 0.0),
+        r: 1.0,
+        start: as_deg,
+        end: ae_deg,
+    };
     let cur = circ_arc(&arc, ctp)?;
 
     // Extract weights.
@@ -534,7 +553,12 @@ pub fn elliptical_arc_tol(e: &EllipseArc, at: f64, ctp: ConicType) -> Result<Cur
 /// `InvalidInput` for a non-finite or huge end angle; `NL_GEO_ERR` for a zero axis;
 /// the errors of [`circ_arc_tol`]; `NL_INP_ERR` when a control point cannot be
 /// projected to the major axis.
-pub fn elliptical_arc_ang_type_tol(e: &EllipseArc, at: f64, atp: AngleType, ctp: ConicType) -> Result<Curve> {
+pub fn elliptical_arc_ang_type_tol(
+    e: &EllipseArc,
+    at: f64,
+    atp: AngleType,
+    ctp: ConicType,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_common::elliptical_arc_ang_type_tol";
     let c = e.center;
     let (r1, r2, as_deg) = (e.r1, e.r2, e.start);
@@ -615,7 +639,14 @@ pub fn elliptical_arc_ang_type_tol(e: &EllipseArc, at: f64, atp: AngleType, ctp:
     let [ap0, ap1] = apnt;
 
     // Compute circle/circular arc.
-    let arc = Arc { center: c, x, y, r: r1, start: ap0, end: ap1 };
+    let arc = Arc {
+        center: c,
+        x,
+        y,
+        r: r1,
+        start: ap0,
+        end: ap1,
+    };
     let mut cur = circ_arc_tol(&arc, at, ctp)?;
 
     // Apply affine transformation to get ellipse control points.
@@ -643,7 +674,14 @@ mod tests {
     use crate::nurbs::knots::Side;
 
     fn unit_arc(start: f64, end: f64) -> Arc {
-        Arc { center: Vec3::new(1.0, 2.0, 3.0), x: Vec3::new(2.0, 0.0, 0.0), y: Vec3::new(0.0, 3.0, 0.0), r: 2.0, start, end }
+        Arc {
+            center: Vec3::new(1.0, 2.0, 3.0),
+            x: Vec3::new(2.0, 0.0, 0.0),
+            y: Vec3::new(0.0, 3.0, 0.0),
+            r: 2.0,
+            start,
+            end,
+        }
     }
 
     fn point(cur: &Curve, t: f64) -> Vec3 {
@@ -656,7 +694,11 @@ mod tests {
             let t = u0 + (u1 - u0) * f64::from(k) / 20.0;
             let p = point(cur, t);
             let d = p - arc.center;
-            assert!((d.length() - arc.r).abs() < 1e-9, "t={t} |d|={}", d.length());
+            assert!(
+                (d.length() - arc.r).abs() < 1e-9,
+                "t={t} |d|={}",
+                d.length()
+            );
         }
     }
 
@@ -707,7 +749,13 @@ mod tests {
         let mut arc = unit_arc(0.0, 90.0);
         arc.x = Vec3::new(0.0, 0.0, 0.0);
         let e = quadratic_arc_tol(&arc, 0.01).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Geometry, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Geometry,
+                ..
+            }
+        ));
     }
 
     #[test]

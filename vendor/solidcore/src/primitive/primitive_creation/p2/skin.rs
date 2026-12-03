@@ -98,7 +98,9 @@ fn skin_primitive_internal(
     }
 
     // local region, brep and tolerance
-    let region = primitive.region().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let region = primitive
+        .region()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let tol = a.brep(brep)?.tolerance();
 
     // tell brep it's going to be modified, and that we'll be doing a Boolean
@@ -166,8 +168,12 @@ fn skin_with_scratch(
 
         if ii == 0 || !open_profiles {
             // see if this profile is a set of co-planar loops
-            let mut profile: Vec<Option<Curve>> =
-                curves.get_mut(range.clone()).ok_or_else(|| SolidError::sm_err(OP))?.iter_mut().map(Option::take).collect();
+            let mut profile: Vec<Option<Curve>> = curves
+                .get_mut(range.clone())
+                .ok_or_else(|| SolidError::sm_err(OP))?
+                .iter_mut()
+                .map(Option::take)
+                .collect();
             let held: Vec<bool> = profile.iter().map(Option::is_some).collect();
             let infinite = a.infinite_region(scratch)?;
             let status = a.planar_faces((scratch, infinite), &mut profile, tol, &mut profile_faces);
@@ -184,7 +190,9 @@ fn skin_with_scratch(
                 }
             }
             // Unconsumed curves stay with the caller.
-            let slots = curves.get_mut(range.clone()).ok_or_else(|| SolidError::sm_err(OP))?;
+            let slots = curves
+                .get_mut(range.clone())
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             for (target, slot) in slots.iter_mut().zip(profile) {
                 if slot.is_some() {
                     *target = slot;
@@ -226,18 +234,30 @@ fn skin_with_scratch(
             // build a composite curve from these profile curves
             let brep_tol = a.brep(brep)?.tolerance();
             let mut profile = Vec::new();
-            for slot in curves.get_mut(range.clone()).ok_or_else(|| SolidError::sm_err(OP))? {
+            for slot in curves
+                .get_mut(range.clone())
+                .ok_or_else(|| SolidError::sm_err(OP))?
+            {
                 profile.push(slot.take().ok_or_else(|| SolidError::null_pointer(OP))?);
             }
             for flag in transferred.get_mut(range.clone()).unwrap_or_default() {
                 *flag = true;
             }
-            let built = CompositeCurve::build_composites_from_curves(a.kernel(brep)?, profile, brep_tol, 0.0)?;
+            let built = CompositeCurve::build_composites_from_curves(
+                a.kernel(brep)?,
+                profile,
+                brep_tol,
+                0.0,
+            )?;
             if built.composites.len() != 1 {
                 return Err(SolidError::sm_err(OP));
             }
             // build a B-spline curve for the composite curve
-            let mut composite = built.composites.into_iter().next().ok_or_else(|| SolidError::sm_err(OP))?;
+            let mut composite = built
+                .composites
+                .into_iter()
+                .next()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             nurbs.push(composite.make_composite_nurb()?);
         }
     }
@@ -260,13 +280,14 @@ fn skin_with_scratch(
         // A planar loft (all profiles coplanar) has no depth to cap.
         let k = a.kernel(brep)?;
         let &(first_brep, first) = faces.first().ok_or_else(|| SolidError::null_pointer(OP))?;
-        let (mut coplanar, point0, normal0) = match crate::topology::face::p2::surface(a.brep(first_brep)?, first)? {
-            Some(surface) => {
-                let planar = surface.is_planar(k, tol)?;
-                (planar.is_planar, planar.point, planar.normal)
-            }
-            None => (false, crate::math::Vec3::UNDEF, crate::math::Vec3::UNDEF),
-        };
+        let (mut coplanar, point0, normal0) =
+            match crate::topology::face::p2::surface(a.brep(first_brep)?, first)? {
+                Some(surface) => {
+                    let planar = surface.is_planar(k, tol)?;
+                    (planar.is_planar, planar.point, planar.normal)
+                }
+                None => (false, crate::math::Vec3::UNDEF, crate::math::Vec3::UNDEF),
+            };
         let coplanar_tol = max2(tol, approx_tol);
         for &(face_brep, face) in faces.iter().skip(1) {
             if !coplanar {
@@ -283,7 +304,10 @@ fn skin_with_scratch(
             };
         }
         if coplanar {
-            return Err(SolidError::invalid_input(OP, "cannot cap a planar loft (coplanar profiles)"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "cannot cap a planar loft (coplanar profiles)",
+            ));
         }
 
         // Only side faces touching the full skin's U endpoints bound the caps.
@@ -293,7 +317,8 @@ fn skin_with_scratch(
         let mut skin_u_min = BIG_DOUBLE;
         let mut skin_u_max = -BIG_DOUBLE;
         for &face in side_faces.iter() {
-            let surface = crate::topology::face::p2::surface(a.brep(brep)?, face)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let surface = crate::topology::face::p2::surface(a.brep(brep)?, face)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let domain = surface.natural_uv_domain_with_nurb(k)?;
             skin_u_min = min2(skin_u_min, domain.min().x);
             skin_u_max = max2(skin_u_max, domain.max().x);
@@ -302,14 +327,33 @@ fn skin_with_scratch(
         let mut start_curves = Vec::new();
         let mut end_curves = Vec::new();
         for &face in side_faces.iter() {
-            let surface = crate::topology::face::p2::surface(a.brep(brep)?, face)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let surface = crate::topology::face::p2::surface(a.brep(brep)?, face)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let domain = surface.natural_uv_domain_with_nurb(k)?;
             if (domain.min().x - skin_u_min).abs() <= EFF_ZERO_SQRT {
-                let curve = surface.create_iso_parametric_curve(k, SurfParamType::U, domain.min().x, approx_tol / 10.0, None, false)?.curve;
+                let curve = surface
+                    .create_iso_parametric_curve(
+                        k,
+                        SurfParamType::U,
+                        domain.min().x,
+                        approx_tol / 10.0,
+                        None,
+                        false,
+                    )?
+                    .curve;
                 start_curves.push(Some(curve));
             }
             if (domain.max().x - skin_u_max).abs() <= EFF_ZERO_SQRT {
-                let curve = surface.create_iso_parametric_curve(k, SurfParamType::U, domain.max().x, approx_tol / 10.0, None, false)?.curve;
+                let curve = surface
+                    .create_iso_parametric_curve(
+                        k,
+                        SurfParamType::U,
+                        domain.max().x,
+                        approx_tol / 10.0,
+                        None,
+                        false,
+                    )?
+                    .curve;
                 end_curves.push(Some(curve));
             }
         }

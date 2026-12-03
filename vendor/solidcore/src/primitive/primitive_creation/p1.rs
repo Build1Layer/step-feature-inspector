@@ -76,7 +76,11 @@ impl PrimitiveCreation {
     /// Constructor. `use_analytics` is unused upstream too.
     #[must_use]
     pub fn new(region: Option<RegionId>, tag_id: i64, _use_analytics: bool) -> Self {
-        Self { region, tag_id, maps: EntityMaps::default() }
+        Self {
+            region,
+            tag_id,
+            maps: EntityMaps::default(),
+        }
     }
 
     /// The target region (`NULL` for the protected default constructor).
@@ -116,15 +120,26 @@ pub fn find_pivot_point(first: &BSplineCurve, second: &BSplineCurve, tol: f64) -
 
 /// Kernel-aware pivot selection. With `primitive_path_curve_statuses`, failed
 /// evaluations propagate before comparing or returning their outputs.
-pub fn find_pivot_point_with_kernel(k: &Kernel, first: &BSplineCurve, second: &BSplineCurve, tol: f64) -> Result<Point3> {
+pub fn find_pivot_point_with_kernel(
+    k: &Kernel,
+    first: &BSplineCurve,
+    second: &BSplineCurve,
+    tol: f64,
+) -> Result<Point3> {
     find_pivot_point_impl(first, second, tol, k.fixes.primitive_path_curve_statuses)
 }
 
-fn find_pivot_point_impl(first: &BSplineCurve, second: &BSplineCurve, tol: f64, checked: bool) -> Result<Point3> {
+fn find_pivot_point_impl(
+    first: &BSplineCurve,
+    second: &BSplineCurve,
+    tol: f64,
+    checked: bool,
+) -> Result<Point3> {
     let a = first.natural_interval();
     let b = second.natural_interval();
     let start1 = checked_or_ignored(first.evaluate_point(a.min()), checked)?.unwrap_or(Vec3::UNDEF);
-    let start2 = checked_or_ignored(second.evaluate_point(b.min()), checked)?.unwrap_or(Vec3::UNDEF);
+    let start2 =
+        checked_or_ignored(second.evaluate_point(b.min()), checked)?.unwrap_or(Vec3::UNDEF);
     if (start1 - start2).length_squared() < tol {
         return Ok(start2);
     }
@@ -135,7 +150,13 @@ fn find_pivot_point_impl(first: &BSplineCurve, second: &BSplineCurve, tol: f64, 
     Ok(checked_or_ignored(second.evaluate_point(b.max()), checked)?.unwrap_or(Vec3::UNDEF))
 }
 
-fn evaluate_keep(curve: &BSplineCurve, t: f64, from_left: bool, out: &mut [Vec3; 2], checked: bool) -> Result<()> {
+fn evaluate_keep(
+    curve: &BSplineCurve,
+    t: f64,
+    from_left: bool,
+    out: &mut [Vec3; 2],
+    checked: bool,
+) -> Result<()> {
     if let Some(values) = checked_or_ignored(curve.evaluate(t, 1, from_left, false), checked)? {
         for (target, value) in out.iter_mut().zip(values) {
             *target = value;
@@ -145,7 +166,10 @@ fn evaluate_keep(curve: &BSplineCurve, t: f64, from_left: bool, out: &mut [Vec3;
 }
 
 fn extend(curve: &mut BSplineCurve, distance: f64, end: CurveEnd, checked: bool) -> Result<()> {
-    if let Some(Some(next)) = checked_or_ignored(curve.create_extended_curve_by_distance(distance, end, ContinuityType::G1), checked)? {
+    if let Some(Some(next)) = checked_or_ignored(
+        curve.create_extended_curve_by_distance(distance, end, ContinuityType::G1),
+        checked,
+    )? {
         *curve = next;
     }
     Ok(())
@@ -155,14 +179,31 @@ fn extend(curve: &mut BSplineCurve, distance: f64, end: CurveEnd, checked: bool)
 /// unchanged: each output replaces the local pointer upstream, while neighbours
 /// are always read from the original list. The derivative buffers persist across
 /// iterations, just as the two upstream stack arrays do.
-pub fn extend_path_curves(paths: &[BSplineCurve], closed: bool, periodic: bool, distance: f64) -> Result<Vec<BSplineCurve>> {
+pub fn extend_path_curves(
+    paths: &[BSplineCurve],
+    closed: bool,
+    periodic: bool,
+    distance: f64,
+) -> Result<Vec<BSplineCurve>> {
     extend_path_curves_impl(paths, closed, periodic, distance, false)
 }
 
 /// Kernel-aware path extension. Failed evaluations and extensions propagate with
 /// `primitive_path_curve_statuses`; the input curves remain unchanged.
-pub fn extend_path_curves_with_kernel(k: &Kernel, paths: &[BSplineCurve], closed: bool, periodic: bool, distance: f64) -> Result<Vec<BSplineCurve>> {
-    extend_path_curves_impl(paths, closed, periodic, distance, k.fixes.primitive_path_curve_statuses)
+pub fn extend_path_curves_with_kernel(
+    k: &Kernel,
+    paths: &[BSplineCurve],
+    closed: bool,
+    periodic: bool,
+    distance: f64,
+) -> Result<Vec<BSplineCurve>> {
+    extend_path_curves_impl(
+        paths,
+        closed,
+        periodic,
+        distance,
+        k.fixes.primitive_path_curve_statuses,
+    )
 }
 
 pub(super) fn extend_path_curves_impl(
@@ -178,18 +219,52 @@ pub(super) fn extend_path_curves_impl(
     for (index, source) in paths.iter().enumerate() {
         let mut path = source.clone();
         if let Some(previous) = index.checked_sub(1).and_then(|i| paths.get(i)) {
-            evaluate_keep(previous, previous.natural_interval().max(), true, &mut before, checked)?;
-            evaluate_keep(&path, path.natural_interval().min(), false, &mut after, checked)?;
-            if !before.get(1).copied().unwrap_or(Vec3::UNDEF).is_parallel_to(after.get(1).copied().unwrap_or(Vec3::UNDEF), 2.0) {
+            evaluate_keep(
+                previous,
+                previous.natural_interval().max(),
+                true,
+                &mut before,
+                checked,
+            )?;
+            evaluate_keep(
+                &path,
+                path.natural_interval().min(),
+                false,
+                &mut after,
+                checked,
+            )?;
+            if !before
+                .get(1)
+                .copied()
+                .unwrap_or(Vec3::UNDEF)
+                .is_parallel_to(after.get(1).copied().unwrap_or(Vec3::UNDEF), 2.0)
+            {
                 extend(&mut path, distance, CurveEnd::Start, checked)?;
             }
         } else if closed && !periodic {
             extend(&mut path, distance, CurveEnd::Start, checked)?;
         }
         if let Some(next) = paths.get(index + 1) {
-            evaluate_keep(&path, path.natural_interval().max(), true, &mut before, checked)?;
-            evaluate_keep(next, next.natural_interval().min(), false, &mut after, checked)?;
-            if !before.get(1).copied().unwrap_or(Vec3::UNDEF).is_parallel_to(after.get(1).copied().unwrap_or(Vec3::UNDEF), 2.0) {
+            evaluate_keep(
+                &path,
+                path.natural_interval().max(),
+                true,
+                &mut before,
+                checked,
+            )?;
+            evaluate_keep(
+                next,
+                next.natural_interval().min(),
+                false,
+                &mut after,
+                checked,
+            )?;
+            if !before
+                .get(1)
+                .copied()
+                .unwrap_or(Vec3::UNDEF)
+                .is_parallel_to(after.get(1).copied().unwrap_or(Vec3::UNDEF), 2.0)
+            {
                 extend(&mut path, distance, CurveEnd::End, checked)?;
             }
         } else if closed && !periodic {
@@ -221,8 +296,22 @@ pub(super) fn extend_path_curves_impl(
 /// Copy failures and unported callees propagate. With the placement-status opt-in,
 /// failures of the box, normal, angle, evaluation, placement and transform calls propagate,
 /// without rolling back earlier edits.
-pub fn position_profile_curves(k: &Kernel, profiles: &[Curve], tol: f64, path: &Curve, output: &mut Vec<Curve>) -> Result<()> {
-    position_profile_curves_impl(k, profiles, tol, path, output, k.fixes.planar_path_profile_placement_statuses, std::slice::from_ref(path))
+pub fn position_profile_curves(
+    k: &Kernel,
+    profiles: &[Curve],
+    tol: f64,
+    path: &Curve,
+    output: &mut Vec<Curve>,
+) -> Result<()> {
+    position_profile_curves_impl(
+        k,
+        profiles,
+        tol,
+        path,
+        output,
+        k.fixes.planar_path_profile_placement_statuses,
+        std::slice::from_ref(path),
+    )
 }
 
 pub(super) fn position_profile_curves_impl(
@@ -243,7 +332,8 @@ pub(super) fn position_profile_curves_impl(
             // Preserve upstream arithmetic for paths in or parallel to XY,
             // regardless of the direction in which the path turns.
             if normal.x.abs() > crate::math::EFF_ZERO || normal.y.abs() > crate::math::EFF_ZERO {
-                let no_start = || crate::error::SolidError::sm_err("primitive::position_profile_curves");
+                let no_start =
+                    || crate::error::SolidError::sm_err("primitive::position_profile_curves");
                 let first = whole_path.first().ok_or_else(no_start)?;
                 let start = first.evaluate(k, first.natural_interval().min(), 1, true, true)?;
                 let origin = start.first().copied().ok_or_else(no_start)?;
@@ -261,7 +351,14 @@ pub(super) fn position_profile_curves_impl(
                 for curve in &mut local_output {
                     curve.transform(k, &inverse, None)?;
                 }
-                position_profile_curves_legacy(k, &local_profiles, tol, &local_path, &mut local_output, checked)?;
+                position_profile_curves_legacy(
+                    k,
+                    &local_profiles,
+                    tol,
+                    &local_path,
+                    &mut local_output,
+                    checked,
+                )?;
                 for curve in &mut local_output {
                     curve.transform(k, &frame, None)?;
                 }
@@ -273,7 +370,14 @@ pub(super) fn position_profile_curves_impl(
     position_profile_curves_legacy(k, profiles, tol, path, output, checked)
 }
 
-fn position_profile_curves_legacy(k: &Kernel, profiles: &[Curve], _tol: f64, path: &Curve, output: &mut Vec<Curve>, checked: bool) -> Result<()> {
+fn position_profile_curves_legacy(
+    k: &Kernel,
+    profiles: &[Curve],
+    _tol: f64,
+    path: &Curve,
+    output: &mut Vec<Curve>,
+    checked: bool,
+) -> Result<()> {
     let mut total = Extent3d::new();
     let mut bounds = Extent3d::new();
     for profile in profiles {
@@ -281,7 +385,10 @@ fn position_profile_curves_legacy(k: &Kernel, profiles: &[Curve], _tol: f64, pat
             profile.calculate_bounding_box(
                 k,
                 &profile.natural_interval(),
-                BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() },
+                BoundingBoxRequest {
+                    normal: true,
+                    ..BoundingBoxRequest::default()
+                },
                 true,
             ),
             checked,
@@ -309,7 +416,8 @@ fn position_profile_curves_legacy(k: &Kernel, profiles: &[Curve], _tol: f64, pat
             ignore_status(status)?;
         }
     }
-    let normal = checked_or_ignored(compute_crvs_normal(k, profiles), checked)?.unwrap_or(Vec3::UNDEF);
+    let normal =
+        checked_or_ignored(compute_crvs_normal(k, profiles), checked)?.unwrap_or(Vec3::UNDEF);
     let mut orientation = Axis2Placement::IDENTITY;
     let angle = checked_or_ignored(Vec3::X.angle_between(normal), checked)?.unwrap_or(0.0);
     orientation.rotate_about_axis(-angle, Vec3::X.cross(normal));
@@ -322,7 +430,10 @@ fn position_profile_curves_legacy(k: &Kernel, profiles: &[Curve], _tol: f64, pat
         }
     }
     let mut start = [Vec3::UNDEF; 2];
-    if let Some(values) = checked_or_ignored(path.evaluate(k, path.natural_interval().min(), 1, true, true), checked)? {
+    if let Some(values) = checked_or_ignored(
+        path.evaluate(k, path.natural_interval().min(), 1, true, true),
+        checked,
+    )? {
         for (target, value) in start.iter_mut().zip(values) {
             *target = value;
         }
@@ -375,24 +486,45 @@ mod tests {
         assert_eq!(find_pivot_point(&empty, &line, 1e-9).unwrap(), Vec3::ZERO);
         assert!(extend_path_curves(&[empty.clone(), line.clone()], false, false, 1.0).is_ok());
         k.fixes.primitive_path_curve_statuses = true;
-        let error = empty.evaluate_point(empty.natural_interval().min()).unwrap_err();
-        assert_eq!(find_pivot_point_with_kernel(&k, &empty, &line, 1e-9).unwrap_err(), error);
-        let error = empty.evaluate(empty.natural_interval().max(), 1, true, false).unwrap_err();
-        assert_eq!(extend_path_curves_with_kernel(&k, &[empty, line.clone()], false, false, 1.0).unwrap_err(), error);
-        assert_eq!(find_pivot_point_with_kernel(&k, &line, &line, 1e-9).unwrap(), Vec3::ZERO);
+        let error = empty
+            .evaluate_point(empty.natural_interval().min())
+            .unwrap_err();
+        assert_eq!(
+            find_pivot_point_with_kernel(&k, &empty, &line, 1e-9).unwrap_err(),
+            error
+        );
+        let error = empty
+            .evaluate(empty.natural_interval().max(), 1, true, false)
+            .unwrap_err();
+        assert_eq!(
+            extend_path_curves_with_kernel(&k, &[empty, line.clone()], false, false, 1.0)
+                .unwrap_err(),
+            error
+        );
+        assert_eq!(
+            find_pivot_point_with_kernel(&k, &line, &line, 1e-9).unwrap(),
+            Vec3::ZERO
+        );
     }
 
     #[test]
     fn audit_483_placement_read_failures_keep_the_successful_prefix() {
         let mut k = Kernel::default();
         k.fixes.planar_path_profile_placement_statuses = true;
-        let profile = Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X).unwrap());
+        let profile =
+            Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X).unwrap());
         let path = Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Z).unwrap());
         let expected = compute_crvs_normal(&k, std::slice::from_ref(&profile)).unwrap_err();
         let mut output = Vec::new();
-        assert_eq!(position_profile_curves(&k, &[profile], 1e-9, &path, &mut output).unwrap_err(), expected);
+        assert_eq!(
+            position_profile_curves(&k, &[profile], 1e-9, &path, &mut output).unwrap_err(),
+            expected
+        );
         assert_eq!(output.len(), 1);
-        assert_eq!(output[0].evaluate_point(&k, 0.0).unwrap(), Vec3::new(-0.5, 0.0, 0.0));
+        assert_eq!(
+            output[0].evaluate_point(&k, 0.0).unwrap(),
+            Vec3::new(-0.5, 0.0, 0.0)
+        );
     }
 
     #[test]
@@ -401,8 +533,17 @@ mod tests {
         k.fixes.planar_path_profile_placement_statuses = true;
         let bad = Curve::from(BSplineCurve::default());
         let path = Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Z).unwrap());
-        let expected =
-            bad.calculate_bounding_box(&k, &bad.natural_interval(), BoundingBoxRequest { normal: true, ..Default::default() }, true).unwrap_err();
+        let expected = bad
+            .calculate_bounding_box(
+                &k,
+                &bad.natural_interval(),
+                BoundingBoxRequest {
+                    normal: true,
+                    ..Default::default()
+                },
+                true,
+            )
+            .unwrap_err();
         let mut output = vec![path.clone()];
         let result = position_profile_curves(&k, &[bad], 1e-9, &path, &mut output);
         assert_eq!(result.unwrap_err(), expected);
@@ -424,29 +565,61 @@ mod tests {
         (
             -0.069_325_498_820_103_3,
             [-1e300, 4.088_518_620_795_586, -2.376_803_691_591_771],
-            [8.077_343_844_368_341, 6.980_437_345_869_189_5, 7.320_032_911_063_913],
-            [-0.376_002_347_473_951_56, 5.821_770_650_932_066, 8.145_188_887_399_406],
+            [
+                8.077_343_844_368_341,
+                6.980_437_345_869_189_5,
+                7.320_032_911_063_913,
+            ],
+            [
+                -0.376_002_347_473_951_56,
+                5.821_770_650_932_066,
+                8.145_188_887_399_406,
+            ],
             1.357_225_096_972_516_8,
         ),
         (
             -0.409_285_870_604_335_2,
-            [-3.871_788_481_168_059, -2.426_025_440_916_085, -3.661_284_586_455_48],
+            [
+                -3.871_788_481_168_059,
+                -2.426_025_440_916_085,
+                -3.661_284_586_455_48,
+            ],
             [7.219_749_520_839_942, 9.192_338_292_919_843, -1e300],
-            [0.863_890_823_361_739_3, 1.465_661_568_387_297, 7.548_857_400_571_528],
+            [
+                0.863_890_823_361_739_3,
+                1.465_661_568_387_297,
+                7.548_857_400_571_528,
+            ],
             3.251_486_071_077_096,
         ),
         (
             -0.042_746_787_759_025_96,
             [-1.717_673_732_024_804, -1e300, 0.935_719_246_946_193],
-            [9.039_050_828_860_168, 6.705_299_766_279_547_5, 6.208_417_859_911_531],
-            [6.977_017_153_053_087, -7.350_041_583_436_151, -9.693_389_675_986_875],
+            [
+                9.039_050_828_860_168,
+                6.705_299_766_279_547_5,
+                6.208_417_859_911_531,
+            ],
+            [
+                6.977_017_153_053_087,
+                -7.350_041_583_436_151,
+                -9.693_389_675_986_875,
+            ],
             1.882_199_741_104_367_4,
         ),
         (
             -0.127_695_474_602_225_4,
-            [0.146_017_618_101_694_78, -0.090_930_075_154_402_88, 2.455_375_303_305_535_4],
+            [
+                0.146_017_618_101_694_78,
+                -0.090_930_075_154_402_88,
+                2.455_375_303_305_535_4,
+            ],
             [6.960_420_164_133_81, 8.610_376_323_133_508, -1e300],
-            [7.324_085_420_004_415, 2.267_170_066_085_890_7, -2.984_613_673_153_746_5],
+            [
+                7.324_085_420_004_415,
+                2.267_170_066_085_890_7,
+                -2.984_613_673_153_746_5,
+            ],
             2.914_330_324_270_461_7,
         ),
     ];
@@ -454,7 +627,10 @@ mod tests {
     fn path_curve(start: [f64; 3], end: [f64; 3]) -> Curve {
         let [sx, sy, sz] = start;
         let [ex, ey, ez] = end;
-        Curve::from(BSplineCurve::create_line_segment(3, Point3::new(sx, sy, sz), Point3::new(ex, ey, ez)).expect("path line"))
+        Curve::from(
+            BSplineCurve::create_line_segment(3, Point3::new(sx, sy, sz), Point3::new(ex, ey, ez))
+                .expect("path line"),
+        )
     }
 
     fn circle_profile(centre: [f64; 3], radius: f64) -> Curve {
@@ -480,7 +656,9 @@ mod tests {
         let interval = curve.natural_interval();
         (0..=4)
             .map(|i| {
-                let values = curve.evaluate(k, interval.evaluate(f64::from(i) / 4.0), 1, true, true).expect("sample");
+                let values = curve
+                    .evaluate(k, interval.evaluate(f64::from(i) / 4.0), 1, true, true)
+                    .expect("sample");
                 *values.first().expect("position")
             })
             .collect()
@@ -499,14 +677,20 @@ mod tests {
 
             // Default: pinned C++ behaviour, which carries on with the partial frame.
             let mut pinned = vec![marker()];
-            position_profile_curves(&Kernel::default(), &profiles, tol, &path, &mut pinned).expect("pinned C++ ignores the failed placement");
+            position_profile_curves(&Kernel::default(), &profiles, tol, &path, &mut pinned)
+                .expect("pinned C++ ignores the failed placement");
             assert_eq!(pinned.len(), 2);
 
             let mut k = Kernel::default();
             k.fixes.planar_path_profile_placement_statuses = true;
             let mut output = vec![marker()];
-            let error = position_profile_curves(&k, &profiles, tol, &path, &mut output).expect_err("opt-in reports the failed placement");
-            assert_eq!(error, SolidError::sm_err("geom::vector3d::Vec3::make_unit_ortho_vectors"), "unexpected first error for {start:?} -> {end:?}");
+            let error = position_profile_curves(&k, &profiles, tol, &path, &mut output)
+                .expect_err("opt-in reports the failed placement");
+            assert_eq!(
+                error,
+                SolidError::sm_err("geom::vector3d::Vec3::make_unit_ortho_vectors"),
+                "unexpected first error for {start:?} -> {end:?}"
+            );
 
             // The copies were appended after the caller's entry, and both earlier
             // transforms ran on the whole list before the failure: the profile circle
@@ -514,14 +698,21 @@ mod tests {
             assert_eq!(output.len(), 2);
             let placed = samples(&k, &output[1]);
             for point in &placed {
-                assert!((point.length() - radius).abs() <= 1e-9 * radius, "profile not translated to the origin: {point:?}");
+                assert!(
+                    (point.length() - radius).abs() <= 1e-9 * radius,
+                    "profile not translated to the origin: {point:?}"
+                );
             }
             assert!(
                 Point3::new(centre[0], centre[1], centre[2]).length() > 2.0 * radius,
                 "fixture centre too close to the origin to prove the translation"
             );
             assert_ne!(placed, before, "the profile copy was not transformed");
-            assert_ne!(samples(&k, &output[0]), marker_before, "the caller's pre-existing output was not transformed");
+            assert_ne!(
+                samples(&k, &output[0]),
+                marker_before,
+                "the caller's pre-existing output was not transformed"
+            );
         }
     }
 
@@ -533,12 +724,14 @@ mod tests {
         let profiles = [circle_profile([1.0, 2.0, 0.0], 0.5)];
 
         let mut pinned = Vec::new();
-        position_profile_curves(&Kernel::default(), &profiles, 1e-9, &path, &mut pinned).expect("pinned placement");
+        position_profile_curves(&Kernel::default(), &profiles, 1e-9, &path, &mut pinned)
+            .expect("pinned placement");
 
         let mut k = Kernel::default();
         k.fixes.planar_path_profile_placement_statuses = true;
         let mut opt_in = Vec::new();
-        position_profile_curves(&k, &profiles, 1e-9, &path, &mut opt_in).expect("well-conditioned opt-in placement");
+        position_profile_curves(&k, &profiles, 1e-9, &path, &mut opt_in)
+            .expect("well-conditioned opt-in placement");
 
         assert_eq!(pinned.len(), opt_in.len());
         for (a, b) in pinned.iter().zip(&opt_in) {
@@ -546,8 +739,10 @@ mod tests {
             for sample in 0..=4 {
                 let fraction = f64::from(sample) / 4.0;
                 assert_eq!(
-                    a.evaluate(&k, a.natural_interval().evaluate(fraction), 1, true, true).expect("pinned position and tangent"),
-                    b.evaluate(&k, b.natural_interval().evaluate(fraction), 1, true, true).expect("opt-in position and tangent")
+                    a.evaluate(&k, a.natural_interval().evaluate(fraction), 1, true, true)
+                        .expect("pinned position and tangent"),
+                    b.evaluate(&k, b.natural_interval().evaluate(fraction), 1, true, true)
+                        .expect("opt-in position and tangent")
                 );
             }
         }

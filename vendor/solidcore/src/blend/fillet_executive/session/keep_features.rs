@@ -1,4 +1,4 @@
-//! Keep features on the live session (not upstream): the upstream fork's
+//! Keep features on the live session (not upstream): the SolidCraft fork's
 //! `source/SMLib/src/SmFilletKeepFeatures.cpp` (tangency-labs/smlib `eb883ad`, WR-703). A
 //! feature standing inside a round's band (the strip
 //! of face the round takes, from the edge to its contact line) stays: a boss or a cut whose
@@ -77,7 +77,9 @@ use crate::primitive::primitive_creation::p1::PrimitiveCreation;
 use crate::query::face::p2::curve_on_classify;
 use crate::surface::surface::p2::TsectCurveType;
 use crate::surface::surface::Surface;
-use crate::topology::brep::p3::{delete_face, orient_trimmed_surfaces, with_kernel_callbacks, DeleteFaceOptions};
+use crate::topology::brep::p3::{
+    delete_face, orient_trimmed_surfaces, with_kernel_callbacks, DeleteFaceOptions,
+};
 use crate::topology::brep::planar_section::face_planar_section_curves;
 use crate::topology::face::p3::{IntersectObject, IntersectObjects};
 use crate::topology::topology_traverser::Marks;
@@ -95,7 +97,14 @@ fn smos_max(a: f64, b: f64) -> f64 {
 
 /// `kf_EdgeOnSurface`: whether the edge lies on `f`'s surface: its ends and three points
 /// between within `tol`.
-fn edge_on_surface(k: &Kernel, b: &Brep, e: EdgeId, surface_body: &Brep, f: FaceId, tol: f64) -> Result<bool> {
+fn edge_on_surface(
+    k: &Kernel,
+    b: &Brep,
+    e: EdgeId,
+    surface_body: &Brep,
+    f: FaceId,
+    tol: f64,
+) -> Result<bool> {
     let curve = edge::curve(b, e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let ivl = edge::interval(b, e)?;
     for i in 0..=4u32 {
@@ -116,7 +125,15 @@ fn edge_along(k: &Kernel, b: &Brep, e: EdgeId, curves: &[Curve], tol: f64) -> Re
         let mut on = true;
         for i in 0..=4u32 {
             let p = curve.evaluate_point(k, ivl.evaluate(f64::from(i) / 4.0))?;
-            let dropped = c.drop_point(k, &c.natural_interval(), p, None, BIG_DOUBLE, None, SolverOperation::Minimize)?;
+            let dropped = c.drop_point(
+                k,
+                &c.natural_interval(),
+                p,
+                None,
+                BIG_DOUBLE,
+                None,
+                SolverOperation::Minimize,
+            )?;
             if !(dropped.success && dropped.distance <= tol) {
                 on = false;
                 break;
@@ -132,21 +149,56 @@ fn edge_along(k: &Kernel, b: &Brep, e: EdgeId, curves: &[Curve], tol: f64) -> Re
 /// `kf_Creases`: the curves where the sheet face's surface meets the wall's: a planar wall
 /// sections it exactly, any other wall meets it by the surface intersection over both faces'
 /// domains (within `tol`), its touching points left out.
-fn creases(k: &Kernel, sheet: &mut Brep, sheet_face: FaceId, wall_body: &Brep, wall: FaceId, tol: f64) -> Result<Vec<Curve>> {
+fn creases(
+    k: &Kernel,
+    sheet: &mut Brep,
+    sheet_face: FaceId,
+    wall_body: &Brep,
+    wall: FaceId,
+    tol: f64,
+) -> Result<Vec<Curve>> {
     // Copies without an owner: the pieces are classified in both faces below, so the
     // intersection needs no trimmed cache of the faces.
-    let mut sheet_surface = face::p2::surface(sheet, sheet_face)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone_for_evaluation()?;
+    let mut sheet_surface = face::p2::surface(sheet, sheet_face)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone_for_evaluation()?;
     sheet_surface.set_owner(None);
-    let mut wall_surface = face::p2::surface(wall_body, wall)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone_for_evaluation()?;
+    let mut wall_surface = face::p2::surface(wall_body, wall)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone_for_evaluation()?;
     wall_surface.set_owner(None);
     let sheet_domain = face::p2::uv_domain(sheet, sheet_face)?;
     if let Some(frame) = plane_of(k, &wall_surface)? {
-        let section = face_planar_section_curves(k, sheet, sheet_face, &sheet_surface, &sheet_domain, frame.origin, frame.z, Some(tol), None)?;
+        let section = face_planar_section_curves(
+            k,
+            sheet,
+            sheet_face,
+            &sheet_surface,
+            &sheet_domain,
+            frame.origin,
+            frame.z,
+            Some(tol),
+            None,
+        )?;
         return Ok(section.curves_3d);
     }
     let wall_domain = face::p2::uv_domain(wall_body, wall)?;
-    let section = sheet_surface.global_surface_intersect(k, &sheet_domain, &wall_surface, &wall_domain, [true, true], Some(tol), None)?;
-    Ok(section.curves_3d.into_iter().zip(section.curve_types).filter(|(_, kind)| *kind != TsectCurveType::Touching).map(|(curve, _)| curve).collect())
+    let section = sheet_surface.global_surface_intersect(
+        k,
+        &sheet_domain,
+        &wall_surface,
+        &wall_domain,
+        [true, true],
+        Some(tol),
+        None,
+    )?;
+    Ok(section
+        .curves_3d
+        .into_iter()
+        .zip(section.curve_types)
+        .filter(|(_, kind)| *kind != TsectCurveType::Touching)
+        .map(|(curve, _)| curve)
+        .collect())
 }
 
 /// `kf_PiecesInFace`: the pieces of `curve` that lie inside the face (its runs classified in
@@ -154,9 +206,24 @@ fn creases(k: &Kernel, sheet: &mut Brep, sheet_face: FaceId, wall_body: &Brep, w
 fn pieces_in_face(k: &Kernel, b: &Brep, f: FaceId, curve: &Curve, tol: f64) -> Result<Vec<Curve>> {
     let natural = curve.natural_interval();
     let curves = [curve.copy(k)?];
-    let objects = IntersectObjects { b, other: b, side: false, curves_3d: &curves, uv1: &[], uv2: &[] };
+    let objects = IntersectObjects {
+        b,
+        other: b,
+        side: false,
+        curves_3d: &curves,
+        uv1: &[],
+        uv2: &[],
+    };
     let mut class = CurveClassification::new(k);
-    class.reset(k, &ResetOptions { curve: Some(IntersectObject::Curve(0)), interval: Some(natural), zone_tol_3d: tol, ..ResetOptions::default() })?;
+    class.reset(
+        k,
+        &ResetOptions {
+            curve: Some(IntersectObject::Curve(0)),
+            interval: Some(natural),
+            zone_tol_3d: tol,
+            ..ResetOptions::default()
+        },
+    )?;
     curve_on_classify(k, b, f, &objects, true, &mut class, true, false, true)?;
     let closed = curve.is_closed(k, &natural, tol)?;
     let mut out = Vec::new();
@@ -188,7 +255,10 @@ fn upright(k: &Kernel, b: &Brep, f: FaceId, up: Vec3, ang_tol: f64) -> Result<bo
     let min = domain.min();
     for i in 0..=4u32 {
         for j in 0..=4u32 {
-            let uv = crate::math::Point2::new(min.x + size.x * f64::from(i) / 4.0, min.y + size.y * f64::from(j) / 4.0);
+            let uv = crate::math::Point2::new(
+                min.x + size.x * f64::from(i) / 4.0,
+                min.y + size.y * f64::from(j) / 4.0,
+            );
             let normal = surface.evaluate_normal(k, uv, Side::Right, Side::Right)?;
             if normal.dot(up).abs() > ang_tol {
                 return Ok(false);
@@ -235,7 +305,9 @@ fn merge_on_face(
     let mut owned = curves.to_vec();
     with_kernel_callbacks(k, b, |k, b, env| {
         let curve_ref = curve_ref_of(b.notify_serial());
-        crate::topology::brep::p10::merge_curves_on_surface_through_surface(k, b, env, &curve_ref, f, tol, &mut owned, None, through)
+        crate::topology::brep::p10::merge_curves_on_surface_through_surface(
+            k, b, env, &curve_ref, f, tol, &mut owned, None, through,
+        )
     })
 }
 
@@ -250,15 +322,26 @@ fn merge_on_face(
 /// When the band did not reach the boss, the walls were deleted and the rail with them. Here
 /// the walls are swept in a body of their own, at the sheet's tolerance, so the sweep
 /// stitches only them, and are copied into the sheet with the topology between them.
-fn sweep_walls(k: &mut Kernel, sheet: &mut Brep, profile: Vec<Curve>, direction: Vec3, distance: f64) -> Result<Vec<FaceId>> {
-    let mut walls = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+fn sweep_walls(
+    k: &mut Kernel,
+    sheet: &mut Brep,
+    profile: Vec<Curve>,
+    direction: Vec3,
+    distance: f64,
+) -> Result<Vec<FaceId>> {
+    let mut walls = crate::topology::brep::p3::new_brep(
+        k,
+        crate::geom::tol::USE_DEFAULT,
+        crate::geom::tol::USE_DEFAULT,
+    )?;
     crate::topology::brep::p2::set_tolerance(k, &mut walls, sheet.tolerance(), false, true)?;
     let mut sweep = PrimitiveCreation::new(walls.infinite_region(), 0, true);
     sweep.create_linear_sweep(k, &mut walls, profile, direction, distance, false)?;
     let faces = crate::topology::brep::p1::faces(&walls, None)?;
     // the copy leaves the sheet open to editing as it was: it is edited on below
     let editing = sheet.editing_enabled();
-    let copied = crate::blend::feature_executive::copy_faces_carrying(k, &mut walls, &faces, sheet, true);
+    let copied =
+        crate::blend::feature_executive::copy_faces_carrying(k, &mut walls, &faces, sheet, true);
     sheet.set_editing_enabled(editing);
     let (made, all) = copied?;
     if !all || made.len() != faces.len() {
@@ -271,7 +354,17 @@ fn sweep_walls(k: &mut Kernel, sheet: &mut Brep, profile: Vec<Curve>, direction:
 fn delete(k: &mut Kernel, b: &mut Brep, f: FaceId) -> Result<()> {
     with_kernel_callbacks(k, b, |k, b, env| {
         let mut marks = Marks::default();
-        delete_face(k, b, env, &mut marks, f, DeleteFaceOptions { delete_edges_vertices: true, ..DeleteFaceOptions::default() })
+        delete_face(
+            k,
+            b,
+            env,
+            &mut marks,
+            f,
+            DeleteFaceOptions {
+                delete_edges_vertices: true,
+                ..DeleteFaceOptions::default()
+            },
+        )
     })
     .map(drop)
 }
@@ -361,7 +454,8 @@ fn restore_geometry_owners(b: &mut Brep, built: &GeometryOwners) -> Result<()> {
 const NOT_UPRIGHT: &str = "Fillet Error: a boss inside a round's band, kept, whose walls are not upright to a planar face it stands on (its walls continued are not built yet)";
 const NO_ROUND: &str = "Fillet Error: a kept boss's wall continued down meets no round";
 const NOT_CLOSED: &str = "Fillet Error: a round kept round a feature does not close on the body (its rails and creases enclose no part of it)";
-const NOT_SEWN: &str = "Fillet Error: a round kept round a feature does not sew into the body along its rails and creases";
+const NOT_SEWN: &str =
+    "Fillet Error: a round kept round a feature does not sew into the body along its rails and creases";
 
 impl FilletSession<'_> {
     /// The fork's `SmFilletExecutive::KeepFeaturesInBands` (`eb883ad`): trim the rounds in place
@@ -388,7 +482,12 @@ impl FilletSession<'_> {
 
     #[allow(clippy::too_many_lines)] // one fork routine
     fn keep_features_steps(&mut self, k: &mut Kernel) -> Result<bool> {
-        let sheet_tol = self.objects.intermediate.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?.tolerance();
+        let sheet_tol = self
+            .objects
+            .intermediate
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .tolerance();
         let solvers = self.executive.solvers.clone();
 
         let mut tol = sheet_tol;
@@ -404,8 +503,12 @@ impl FilletSession<'_> {
             let base = self.objects.solver(id)?.base();
             tol = smos_max(tol, base.approx_tol_3d);
             ang_tol = smos_max(ang_tol, base.ang_tol_rad);
-            let eu = base.edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            blended_edges.push(eu1::edge(self.objects.target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?);
+            let eu = base
+                .edgeuse(0)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            blended_edges.push(
+                eu1::edge(self.objects.target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?,
+            );
             for &g in &base.fillet_geoms {
                 let geom = self.objects.pseudo.geom(g)?;
                 if geom.fillet_geom_type() != FilletGeomType::Default {
@@ -427,11 +530,24 @@ impl FilletSession<'_> {
         // fillet's tolerance, as the fillet's own fitted sections are.
         let crease_tol = 0.1 * tol;
 
-        let mut sheet = self.objects.intermediate.take().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let mut sheet = self
+            .objects
+            .intermediate
+            .take()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         // the owners of the sheet's geometry as built, given back when no feature is kept
         // (#2370)
         let built = geometry_owners(&sheet)?;
-        let result = self.keep_features_on(k, &mut sheet, &supports, &blended_edges, tol, ang_tol, on_tol, crease_tol);
+        let result = self.keep_features_on(
+            k,
+            &mut sheet,
+            &supports,
+            &blended_edges,
+            tol,
+            ang_tol,
+            on_tol,
+            crease_tol,
+        );
         // the sheet stays the session's unless it was sewn in; with no feature kept its
         // geometry is owned as built, for the merge
         if let Ok(false) = result {
@@ -457,10 +573,20 @@ impl FilletSession<'_> {
     ) -> Result<bool> {
         // the sheet's extent, and the depth below a face to which a boss's walls are continued:
         // past the whole sheet
-        let sheet_box = crate::query::brep::calculate_bounding_box(k, &*sheet, crate::query::brep::BoundingBoxOptions::default())?;
+        let sheet_box = crate::query::brep::calculate_bounding_box(
+            k,
+            &*sheet,
+            crate::query::brep::BoundingBoxOptions::default(),
+        )?;
         let (lo, hi) = (sheet_box.min(), sheet_box.max());
         let corners: Vec<Point3> = (0..8u32)
-            .map(|c| Point3::new(if c & 1 != 0 { hi.x } else { lo.x }, if c & 2 != 0 { hi.y } else { lo.y }, if c & 4 != 0 { hi.z } else { lo.z }))
+            .map(|c| {
+                Point3::new(
+                    if c & 1 != 0 { hi.x } else { lo.x },
+                    if c & 2 != 0 { hi.y } else { lo.y },
+                    if c & 4 != 0 { hi.z } else { lo.z },
+                )
+            })
             .collect();
         let sheet_size = (hi - lo).length();
 
@@ -474,7 +600,10 @@ impl FilletSession<'_> {
                 if loopuse::is_outer_loop(self.objects.target, l)? {
                     continue;
                 }
-                let rim: Vec<EdgeId> = loopuse::loop_edges(self.objects.target, l)?.into_iter().flatten().collect();
+                let rim: Vec<EdgeId> = loopuse::loop_edges(self.objects.target, l)?
+                    .into_iter()
+                    .flatten()
+                    .collect();
                 if rim.is_empty() || rim.iter().any(|e| blended_edges.contains(e)) {
                     continue;
                 }
@@ -505,12 +634,18 @@ impl FilletSession<'_> {
                     rim_curves.push(edge_curve(k, self.objects.target, e)?);
                 }
                 if !boss {
-                    features.push(Feature { rim_curves, boss, walls, creases: Vec::new() });
+                    features.push(Feature {
+                        rim_curves,
+                        boss,
+                        walls,
+                        creases: Vec::new(),
+                    });
                     continue;
                 }
                 // A boss's walls continued down from its footprint: the footprint swept into
                 // the body, along the planar face's normal, past the whole sheet.
-                let support_surface = face::p2::surface(self.objects.target, support)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                let support_surface = face::p2::surface(self.objects.target, support)?
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 let frame = plane_of(k, support_surface)?;
                 let mut is_upright = frame.is_some();
                 let (at, normal) = frame.map_or((Point3::ZERO, Vec3::ZERO), |p| (p.origin, p.z));
@@ -520,11 +655,21 @@ impl FilletSession<'_> {
                     }
                 }
                 let first_wall = *walls.first().ok_or_else(|| SolidError::null_pointer(OP))?;
-                let in_wall = face::p2::calculate_an_internal_point(k, self.objects.target, first_wall)?;
-                let up = if (in_wall - at).dot(normal) >= 0.0 { normal } else { -normal };
+                let in_wall =
+                    face::p2::calculate_an_internal_point(k, self.objects.target, first_wall)?;
+                let up = if (in_wall - at).dot(normal) >= 0.0 {
+                    normal
+                } else {
+                    -normal
+                };
                 if !is_upright {
                     // judged below, only if the band reaches it
-                    features.push(Feature { rim_curves, boss, walls: Vec::new(), creases: Vec::new() });
+                    features.push(Feature {
+                        rim_curves,
+                        boss,
+                        walls: Vec::new(),
+                        creases: Vec::new(),
+                    });
                     continue;
                 }
                 let mut depth = 0.0;
@@ -553,7 +698,12 @@ impl FilletSession<'_> {
                 // Not the fork's (#2404): the walls are swept in a body of their own and
                 // copied into the sheet with their own topology (`sweep_walls`).
                 let walls = sweep_walls(k, sheet, profile, -up, depth)?;
-                features.push(Feature { rim_curves, boss, walls, creases: Vec::new() });
+                features.push(Feature {
+                    rim_curves,
+                    boss,
+                    walls,
+                    creases: Vec::new(),
+                });
             }
         }
         if features.is_empty() {
@@ -563,7 +713,9 @@ impl FilletSession<'_> {
         // 2: the creases, each where a feature's wall meets a sheet face, kept on both
         let mut sheet_boxes: Vec<Extent3d> = Vec::with_capacity(sheet_faces.len());
         for &f in &sheet_faces {
-            sheet_boxes.push(crate::query::api_queries::face_bounding_box(k, sheet, f, false)?);
+            sheet_boxes.push(crate::query::api_queries::face_bounding_box(
+                k, sheet, f, false,
+            )?);
         }
         let mut sheet_creases: BTreeMap<FaceId, Vec<Curve>> = BTreeMap::new();
         let mut wall_creases: BTreeMap<FaceId, Vec<Curve>> = BTreeMap::new();
@@ -580,24 +732,34 @@ impl FilletSession<'_> {
                 for rim_curve in &feature.rim_curves {
                     let ivl = rim_curve.natural_interval();
                     for j in 0..=8u32 {
-                        rim_box.add_point(rim_curve.evaluate_point(k, ivl.evaluate(f64::from(j) / 8.0))?);
+                        rim_box.add_point(
+                            rim_curve.evaluate_point(k, ivl.evaluate(f64::from(j) / 8.0))?,
+                        );
                     }
                 }
-                if sheet_boxes.iter().any(|b| !b.are_disjoint(&rim_box, on_tol)) {
+                if sheet_boxes
+                    .iter()
+                    .any(|b| !b.are_disjoint(&rim_box, on_tol))
+                {
                     self.note_keep_refusal(FilletErrorType::NotExact, NOT_UPRIGHT);
                     return Err(SolidError::sm_err(OP));
                 }
                 continue;
             }
             for wall in feature.walls.clone() {
-                let (copy, body) = if feature.boss { (&mut sheet_copy, &*sheet) } else { (&mut target_copy, &*self.objects.target) };
+                let (copy, body) = if feature.boss {
+                    (&mut sheet_copy, &*sheet)
+                } else {
+                    (&mut target_copy, &*self.objects.target)
+                };
                 let wall_body: &Brep = if let Some(copy) = copy {
                     copy
                 } else {
                     k.work_counters.add_wall_body_copy();
                     copy.insert(body.clone_standing_for_self()?)
                 };
-                let wall_box = crate::query::api_queries::face_bounding_box(k, wall_body, wall, false)?;
+                let wall_box =
+                    crate::query::api_queries::face_bounding_box(k, wall_body, wall, false)?;
                 for (sheet_box, &sheet_face) in sheet_boxes.iter().zip(&sheet_faces) {
                     if sheet_box.are_disjoint(&wall_box, on_tol) {
                         continue;
@@ -609,7 +771,10 @@ impl FilletSession<'_> {
                     }
                     for curve in &on_wall {
                         for piece in pieces_in_face(k, sheet, sheet_face, curve, tol)? {
-                            sheet_creases.entry(sheet_face).or_default().push(piece.clone());
+                            sheet_creases
+                                .entry(sheet_face)
+                                .or_default()
+                                .push(piece.clone());
                             if feature.boss {
                                 wall_creases.entry(wall).or_default().push(piece.clone());
                                 match wall_round.get(&wall) {
@@ -638,7 +803,10 @@ impl FilletSession<'_> {
                 delete(k, sheet, wall)?;
             }
         }
-        let kept: Vec<Feature> = features.into_iter().filter(|feature| !feature.creases.is_empty()).collect();
+        let kept: Vec<Feature> = features
+            .into_iter()
+            .filter(|feature| !feature.creases.is_empty())
+            .collect();
         if kept.is_empty() {
             return Ok(false);
         }
@@ -687,7 +855,9 @@ impl FilletSession<'_> {
                 };
                 let through = match wall_round.get(&wall) {
                     Some(&Some(round)) if sheet.face(round).is_ok() => {
-                        face::p2::surface(sheet, round)?.map(Surface::clone_for_evaluation).transpose()?
+                        face::p2::surface(sheet, round)?
+                            .map(Surface::clone_for_evaluation)
+                            .transpose()?
                     }
                     _ => None,
                 };
@@ -745,7 +915,9 @@ impl FilletSession<'_> {
         // a kept boss stands on its footprint: the faces the blends take stop there
         for e in crate::topology::brep::p1::edges(self.objects.target, None)? {
             for feature in &kept {
-                if feature.boss && edge_along(k, self.objects.target, e, &feature.rim_curves, on_tol)? {
+                if feature.boss
+                    && edge_along(k, self.objects.target, e, &feature.rim_curves, on_tol)?
+                {
                     stops.insert(e);
                     break;
                 }
@@ -791,23 +963,44 @@ impl FilletSession<'_> {
         }
 
         // the fillet edges' attribute stays with the executive's own B-reps
-        if let (Some(serial), Some(FilletObject::Attribute(handle))) = (sheet.notify_serial(), self.executive.edge_attribute) {
+        if let (Some(serial), Some(FilletObject::Attribute(handle))) =
+            (sheet.notify_serial(), self.executive.edge_attribute)
+        {
             for &e in &sheet_edges {
                 if sheet.edge(e).is_err() {
                     continue;
                 }
                 let key = crate::topology::brep::p3::topology_ref(serial, EntityRef::Edge(e)).key;
-                if self.objects.attributes.find_attribute(key, ids::ALL_FILLET_EDGES) == Some(handle) {
-                    self.objects.attributes.remove_attribute(key, handle, false)?;
+                if self
+                    .objects
+                    .attributes
+                    .find_attribute(key, ids::ALL_FILLET_EDGES)
+                    == Some(handle)
+                {
+                    self.objects
+                        .attributes
+                        .remove_attribute(key, handle, false)?;
                 }
             }
         }
 
         // the sheet and the bosses' continued walls sewn in, and the body oriented
         let kept_faces = crate::topology::brep::p1::faces(sheet, None)?;
-        crate::blend::feature_executive::copy_faces_carrying(k, sheet, &kept_faces, self.objects.target, false)?;
+        crate::blend::feature_executive::copy_faces_carrying(
+            k,
+            sheet,
+            &kept_faces,
+            self.objects.target,
+            false,
+        )?;
         let target_tol = tol;
-        let stitched = crate::topology::brep::p4::stitch_faces(k, self.objects.target, target_tol, None, false)?;
+        let stitched = crate::topology::brep::p4::stitch_faces(
+            k,
+            self.objects.target,
+            target_tol,
+            None,
+            false,
+        )?;
         let mut maybe_open = false;
         if stitched.lamina_edges == 0 {
             let oriented = with_kernel_callbacks(k, self.objects.target, |k, b, env| {
@@ -816,7 +1009,10 @@ impl FilletSession<'_> {
             })?;
             maybe_open = oriented.maybe_not_closed_solid;
         }
-        if stitched.lamina_edges != 0 || maybe_open || !crate::topology::brep::p2::is_manifold_solid(self.objects.target)? {
+        if stitched.lamina_edges != 0
+            || maybe_open
+            || !crate::topology::brep::p2::is_manifold_solid(self.objects.target)?
+        {
             self.note_keep_refusal(FilletErrorType::BadMerge, NOT_SEWN);
             return Err(SolidError::sm_err(OP));
         }
@@ -827,7 +1023,10 @@ impl FilletSession<'_> {
         for e in crate::topology::brep::p1::edges(self.objects.target, None)? {
             let mut rim = false;
             for feature in &kept {
-                if feature.boss && !rim && edge_along(k, self.objects.target, e, &feature.rim_curves, on_tol)? {
+                if feature.boss
+                    && !rim
+                    && edge_along(k, self.objects.target, e, &feature.rim_curves, on_tol)?
+                {
                     rim = true;
                 }
             }
@@ -838,12 +1037,21 @@ impl FilletSession<'_> {
             }
         }
         if any_rim {
-            crate::topology::brep::p5::remove_topological_edges_and_vertices(k, self.objects.target, Some(&keep), None)?;
+            crate::topology::brep::p5::remove_topological_edges_and_vertices(
+                k,
+                self.objects.target,
+                Some(&keep),
+                None,
+            )?;
         }
         Ok(true)
     }
 
     fn note_keep_refusal(&mut self, code: FilletErrorType, comment: &'static str) {
-        self.note_refusal(Refusal { code, reason: None, comment });
+        self.note_refusal(Refusal {
+            code,
+            reason: None,
+            comment,
+        });
     }
 }

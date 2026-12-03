@@ -129,14 +129,23 @@ impl Curve {
         if let Some(e) = s.error {
             return Err(e);
         }
-        s.best.ok_or_else(|| SolidError::nlib("nurbs::crv_geom::Curve::closest_pt", NlibCode::Convergence))
+        s.best.ok_or_else(|| {
+            SolidError::nlib("nurbs::crv_geom::Curve::closest_pt", NlibCode::Convergence)
+        })
     }
 
     /// [`Curve::closest_pt`] with the iteration limit `itlim` (upstream `NL_ITLIM`),
     /// returning upstream's best values together with its error.
     ///
     /// The outer `Err` is only for malformed curves (array access out of range).
-    pub fn closest_pt_search(&self, p: Vec3, u0: f64, top: f64, toc: f64, itlim: usize) -> Result<ClosestPtSearch> {
+    pub fn closest_pt_search(
+        &self,
+        p: Vec3,
+        u0: f64,
+        top: f64,
+        toc: f64,
+        itlim: usize,
+    ) -> Result<ClosestPtSearch> {
         const OP: &str = "nurbs::crv_geom::Curve::closest_pt_search";
         let uk = self.knots();
         let m = sx(self.m(), OP)?;
@@ -146,7 +155,12 @@ impl Curve {
         let closed = self.is_closed();
 
         let mut best: Option<(f64, Vec3)> = None;
-        let fail = |best: Option<(f64, Vec3)>, e: SolidError| Ok(ClosestPtSearch { best, error: Some(e) });
+        let fail = |best: Option<(f64, Vec3)>, e: SolidError| {
+            Ok(ClosestPtSearch {
+                best,
+                error: Some(e),
+            })
+        };
 
         let mut k = 0usize;
         let mut unew = u0;
@@ -356,7 +370,12 @@ impl Curve {
 
                     let mut k = p;
                     while k >= s {
-                        let c = CPoint::combine2(get(&alfs, k - s, OP)?, get(&bw, k, OP)?, get(&omas, k - s, OP)?, get(&bw, k - 1, OP)?);
+                        let c = CPoint::combine2(
+                            get(&alfs, k - s, OP)?,
+                            get(&bw, k, OP)?,
+                            get(&omas, k - s, OP)?,
+                            get(&bw, k - 1, OP)?,
+                        );
                         set(&mut bw, k, c, OP)?;
                         k -= 1;
                     }
@@ -373,7 +392,10 @@ impl Curve {
             if b < m {
                 if r < 0 {
                     // Upstream sets its error flag without an NL_ERROR number.
-                    return Err(SolidError::InvalidInput { operation: OP, reason: "interior knot multiplicity above the degree" });
+                    return Err(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "interior knot multiplicity above the degree",
+                    });
                 }
                 for i in 0..r {
                     set(&mut bw, i, get(&nw, i, OP)?, OP)?;
@@ -528,7 +550,10 @@ impl Curve {
                 // Must split segment.
                 splits += 1;
                 if splits > POLYLINE_MAX_SPLITS {
-                    return Err(SolidError::NotConverged { operation: OP, iterations: u32::try_from(POLYLINE_MAX_SPLITS).unwrap_or(u32::MAX) });
+                    return Err(SolidError::NotConverged {
+                        operation: OP,
+                        iterations: u32::try_from(POLYLINE_MAX_SPLITS).unwrap_or(u32::MAX),
+                    });
                 }
 
                 let mut left = vec![CPoint::ZERO; row.len()];
@@ -536,7 +561,8 @@ impl Curve {
 
                 for kk in 1..=p {
                     for ii in 0..=p - kk {
-                        let c = CPoint::combine2(0.5, get(row, ii, OP)?, 0.5, get(row, ii + 1, OP)?);
+                        let c =
+                            CPoint::combine2(0.5, get(row, ii, OP)?, 0.5, get(row, ii + 1, OP)?);
                         set(row, ii, c, OP)?;
                     }
                     set(&mut left, kk, get(row, 0, OP)?, OP)?;
@@ -566,12 +592,27 @@ mod tests {
 
     fn quarter() -> Curve {
         let s = std::f64::consts::FRAC_1_SQRT_2;
-        Curve::new(vec![cp(1.0, 0.0, 0.0, 1.0), cp(s, s, 0.0, s), cp(0.0, 1.0, 0.0, 1.0)], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap()
+        Curve::new(
+            vec![
+                cp(1.0, 0.0, 0.0, 1.0),
+                cp(s, s, 0.0, s),
+                cp(0.0, 1.0, 0.0, 1.0),
+            ],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     fn cubic() -> Curve {
         Curve::new(
-            vec![cp(0.0, 0.0, 0.0, NOW), cp(1.0, 2.0, 0.0, NOW), cp(2.0, -1.0, 1.0, NOW), cp(3.0, 1.0, 0.0, NOW), cp(4.0, 0.0, 2.0, NOW)],
+            vec![
+                cp(0.0, 0.0, 0.0, NOW),
+                cp(1.0, 2.0, 0.0, NOW),
+                cp(2.0, -1.0, 1.0, NOW),
+                cp(3.0, 1.0, 0.0, NOW),
+                cp(4.0, 0.0, 2.0, NOW),
+            ],
             3,
             vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
         )
@@ -599,34 +640,73 @@ mod tests {
     #[test]
     fn closest_point_clamps_and_reports_best() {
         let c = cubic();
-        let s = c.closest_pt_search(Vec3::new(-5.0, 0.0, 0.0), 0.5, 1e-12, 1e-12, ITER_LIMIT).unwrap();
+        let s = c
+            .closest_pt_search(Vec3::new(-5.0, 0.0, 0.0), 0.5, 1e-12, 1e-12, ITER_LIMIT)
+            .unwrap();
         let (u, _) = s.best.unwrap();
         assert_eq!(u, 0.0);
-        let s = c.closest_pt_search(Vec3::new(2.0, 5.0, 0.0), 0.5, 1e-14, 1e-14, 0).unwrap();
+        let s = c
+            .closest_pt_search(Vec3::new(2.0, 5.0, 0.0), 0.5, 1e-14, 1e-14, 0)
+            .unwrap();
         assert!(s.best.is_none());
-        assert!(matches!(s.error, Some(SolidError::Nlib { code: NlibCode::Convergence, .. })));
-        assert!(c.closest_pt(Vec3::ZERO, 2.0, 1e-9, 1e-9).is_err_and(|e| matches!(e, SolidError::Nlib { code: NlibCode::Parameter, .. })));
+        assert!(matches!(
+            s.error,
+            Some(SolidError::Nlib {
+                code: NlibCode::Convergence,
+                ..
+            })
+        ));
+        assert!(c
+            .closest_pt(Vec3::ZERO, 2.0, 1e-9, 1e-9)
+            .is_err_and(|e| matches!(
+                e,
+                SolidError::Nlib {
+                    code: NlibCode::Parameter,
+                    ..
+                }
+            )));
     }
 
     #[test]
     fn arc_length_of_circle_line_and_freeform() {
         let c = quarter();
-        let l = c.arc_length(0.0, 1.0, 1e-9, ToleranceKind::Absolute).unwrap();
+        let l = c
+            .arc_length(0.0, 1.0, 1e-9, ToleranceKind::Absolute)
+            .unwrap();
         assert!((l - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
-        assert_eq!(c.arc_length(0.3, 0.3, 1e-9, ToleranceKind::Absolute), Ok(0.0));
-        let line = Curve::new(vec![cp(0.0, 0.0, 0.0, NOW), cp(3.0, 4.0, 0.0, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        assert_eq!(line.arc_length(0.0, 1.0, 1e-6, ToleranceKind::Relative), Ok(5.0));
+        assert_eq!(
+            c.arc_length(0.3, 0.3, 1e-9, ToleranceKind::Absolute),
+            Ok(0.0)
+        );
+        let line = Curve::new(
+            vec![cp(0.0, 0.0, 0.0, NOW), cp(3.0, 4.0, 0.0, NOW)],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
+        assert_eq!(
+            line.arc_length(0.0, 1.0, 1e-6, ToleranceKind::Relative),
+            Ok(5.0)
+        );
         let k = cubic();
-        let a = k.arc_length(0.0, 1.0, 1e-8, ToleranceKind::Relative).unwrap();
-        let b = k.arc_length(0.0, 1.0, 1e-10, ToleranceKind::Absolute).unwrap();
+        let a = k
+            .arc_length(0.0, 1.0, 1e-8, ToleranceKind::Relative)
+            .unwrap();
+        let b = k
+            .arc_length(0.0, 1.0, 1e-10, ToleranceKind::Absolute)
+            .unwrap();
         assert!((a - b).abs() < 1e-6 && a > 4.0);
-        assert!(k.arc_length(0.6, 0.2, 1e-8, ToleranceKind::Absolute).is_err());
+        assert!(k
+            .arc_length(0.6, 0.2, 1e-8, ToleranceKind::Absolute)
+            .is_err());
     }
 
     #[test]
     fn polyline_vertices_lie_on_curve() {
         let k = cubic();
-        let pl = k.approx_with_polyline(1e-3, ToleranceKind::Absolute).unwrap();
+        let pl = k
+            .approx_with_polyline(1e-3, ToleranceKind::Absolute)
+            .unwrap();
         assert_eq!(pl.points.len(), pl.params.len());
         assert!(pl.points.len() > 4);
         assert_eq!(pl.params.first(), Some(&0.0));
@@ -636,14 +716,27 @@ mod tests {
             let q = k.eval(u, Side::Left).unwrap();
             assert!(dist_pt_pt(*p, q) < 1e-12);
         }
-        let rel = k.approx_with_polyline(1e-4, ToleranceKind::Relative).unwrap();
+        let rel = k
+            .approx_with_polyline(1e-4, ToleranceKind::Relative)
+            .unwrap();
         assert!(rel.points.len() >= pl.points.len());
     }
 
     #[test]
     fn polyline_of_degree_one_is_its_polygon() {
-        let c = Curve::new(vec![cp(0.0, 0.0, 0.0, NOW), cp(1.0, 0.0, 0.0, NOW), cp(1.0, 1.0, 0.0, NOW)], 1, vec![0.0, 0.0, 0.5, 1.0, 1.0]).unwrap();
-        let pl = c.approx_with_polyline(0.1, ToleranceKind::Absolute).unwrap();
+        let c = Curve::new(
+            vec![
+                cp(0.0, 0.0, 0.0, NOW),
+                cp(1.0, 0.0, 0.0, NOW),
+                cp(1.0, 1.0, 0.0, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 0.5, 1.0, 1.0],
+        )
+        .unwrap();
+        let pl = c
+            .approx_with_polyline(0.1, ToleranceKind::Absolute)
+            .unwrap();
         assert_eq!(pl.params, vec![0.0, 0.5, 1.0]);
         assert_eq!(pl.points.len(), 3);
     }
@@ -651,6 +744,9 @@ mod tests {
     #[test]
     fn polyline_zero_tolerance_gives_up() {
         let k = quarter();
-        assert!(matches!(k.approx_with_polyline(0.0, ToleranceKind::Absolute), Err(SolidError::NotConverged { .. })));
+        assert!(matches!(
+            k.approx_with_polyline(0.0, ToleranceKind::Absolute),
+            Err(SolidError::NotConverged { .. })
+        ));
     }
 }

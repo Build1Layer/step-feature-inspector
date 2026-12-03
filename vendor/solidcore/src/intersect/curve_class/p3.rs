@@ -77,15 +77,18 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::geom_utility::p1::line_closest_point;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::tol::{
-    are_same, are_same_to_tol, eff_zero_param, eff_zero_sq, is_zero_to_tol, scaled_zero_sqrt_of, xsect_tol_3d_from_zones, ScaledZero,
+    are_same, are_same_to_tol, eff_zero_param, eff_zero_sq, is_zero_to_tol, scaled_zero_sqrt_of,
+    xsect_tol_3d_from_zones, ScaledZero,
 };
 use crate::intersect::curve_class::p1::{
-    object_dimension, src_zone_tol_3d_of, xsect_tol_2d_or_3d_for_classify_pair, CurveClassification, CurveInterval, IntervalPosition,
+    object_dimension, src_zone_tol_3d_of, xsect_tol_2d_or_3d_for_classify_pair,
+    CurveClassification, CurveInterval, IntervalPosition,
 };
 use crate::intersect::curve_class::p6::{Imprint, MergeIntervalBrep, Mutable, ReadOnly};
 use crate::intersect::curve_class::p7::{edge_of, vertex_of, CoincidentMaybe};
 use crate::intersect::point_class::{
-    object_zone_tol_3d, ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification, Precedence,
+    object_zone_tol_3d, ClassGeometry, ClassObject, ClassObjectKind, PointClassType,
+    PointClassification, Precedence,
 };
 use crate::kernel::Kernel;
 use crate::math::{Point3, Vec3, BIG_DOUBLE};
@@ -101,7 +104,8 @@ const OP_MERGE: &str = "intersect::curve_class::p3::CurveClassification::merge_p
 const OP_CLEANUP: &str = "intersect::curve_class::p3::CurveClassification::cleanup_and_validate";
 const OP_NEAR_VERTEX: &str = "intersect::curve_class::p3::change_edge_point_class_to_near_vertex";
 const OP_SQUEEZE: &str = "intersect::curve_class::p3::fix_problems_by_squeezing";
-const OP_EDGE_INTERVAL: &str = "intersect::curve_class::p3::CurveClassification::classify_edge_interval";
+const OP_EDGE_INTERVAL: &str =
+    "intersect::curve_class::p3::CurveClassification::classify_edge_interval";
 
 // `SM_ERR_OUTSIDE_OF_DOMAIN` (`SmMessages.h`).
 use crate::error::SM_ERR_OUTSIDE_OF_DOMAIN;
@@ -147,40 +151,64 @@ pub(super) enum Coincident {
 
 /// `SmEdge::GetVertex` and `SmEdge::GetOtherVertex(GetVertex())`: the edge's two vertices
 /// (a `NULL` vertex is dereferenced by the caller).
-pub(super) fn edge_vertices<O: ClassObject>(geometry: &impl ClassGeometry<O>, edge: O) -> Result<(O, O)> {
+pub(super) fn edge_vertices<O: ClassObject>(
+    geometry: &impl ClassGeometry<O>,
+    edge: O,
+) -> Result<(O, O)> {
     let (b, e) = edge_of(geometry, edge, "SmEdge::GetVertex")?;
     let v1 = topo_edge::vertex(b, e)?;
     let v2 = topo_edge::other_vertex(b, e, v1)?;
     let handle = |v: Option<VertexId>| {
         let v = v.ok_or_else(|| SolidError::null_pointer(OP_NEAR_VERTEX))?;
-        geometry.topology_handle_in(b, EntityRef::Vertex(v)).ok_or_else(|| SolidError::invalid_input(OP_NEAR_VERTEX, "vertex without handle"))
+        geometry
+            .topology_handle_in(b, EntityRef::Vertex(v))
+            .ok_or_else(|| SolidError::invalid_input(OP_NEAR_VERTEX, "vertex without handle"))
     };
     Ok((handle(v1)?, handle(v2)?))
 }
 
 /// `SmEdge::GetInterval`.
-pub(super) fn edge_interval<O: ClassObject>(geometry: &impl ClassGeometry<O>, edge: O) -> Result<Extent1d> {
+pub(super) fn edge_interval<O: ClassObject>(
+    geometry: &impl ClassGeometry<O>,
+    edge: O,
+) -> Result<Extent1d> {
     let (b, e) = edge_of(geometry, edge, "SmEdge::GetInterval")?;
     topo_edge::interval(b, e)
 }
 
 /// `SmEdge::GetCurve`.
-pub(super) fn edge_curve<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, edge: O) -> Result<Option<&Curve>> {
+pub(super) fn edge_curve<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    edge: O,
+) -> Result<Option<&Curve>> {
     let (b, e) = edge_of(geometry, edge, "SmEdge::GetCurve")?;
     topo_edge::curve(b, e)
 }
 
 /// `SmVertex::GetPoint`.
-pub(super) fn vertex_point<O: ClassObject>(geometry: &impl ClassGeometry<O>, vertex: O) -> Result<Point3> {
+pub(super) fn vertex_point<O: ClassObject>(
+    geometry: &impl ClassGeometry<O>,
+    vertex: O,
+) -> Result<Point3> {
     let (b, v) = vertex_of(geometry, vertex, "SmVertex::GetPoint")?;
     topo_vertex::point(b, v)
 }
 
 /// `SmCurveClassification::GetPointClassByIndex(index)`: the location of boundary
 /// `index` (`0..=size`).
-pub(super) fn point_class_loc_by_index<O: ClassObject>(cc: &CurveClassification<O>, index: usize) -> Result<PointClassLoc> {
+pub(super) fn point_class_loc_by_index<O: ClassObject>(
+    cc: &CurveClassification<O>,
+    index: usize,
+) -> Result<PointClassLoc> {
     let (interval, is_end) = cc.point_class_by_index_interval(index)?;
-    Ok(PointClassLoc { interval, end: if is_end { IntervalPosition::End } else { IntervalPosition::Start } })
+    Ok(PointClassLoc {
+        interval,
+        end: if is_end {
+            IntervalPosition::End
+        } else {
+            IntervalPosition::Start
+        },
+    })
 }
 
 /// `SmCurveClassification::GetPointClassMateByIndex(index)`: the location of the
@@ -191,7 +219,12 @@ fn point_class_mate_loc_by_index<O: ClassObject>(
     cc: &CurveClassification<O>,
     index: usize,
 ) -> Result<Option<PointClassLoc>> {
-    Ok(cc.point_class_mate_interval(k, geometry, index)?.map(|interval| PointClassLoc { interval, end: IntervalPosition::End }))
+    Ok(cc
+        .point_class_mate_interval(k, geometry, index)?
+        .map(|interval| PointClassLoc {
+            interval,
+            end: IntervalPosition::End,
+        }))
 }
 
 /// `SmCurveClassification::GetClassifyCrvLoc(ULONG)`: the location of boundary `index`.
@@ -223,7 +256,12 @@ pub(super) fn are_coincident_maybe<O: ClassObject>(
 }
 
 /// `SmCurveClassification::InsertAt(index, interval)`.
-fn insert_at<O: ClassObject>(k: &Kernel, cc: &mut CurveClassification<O>, index: usize, interval: &CurveInterval<O>) -> Result<()> {
+fn insert_at<O: ClassObject>(
+    k: &Kernel,
+    cc: &mut CurveClassification<O>,
+    index: usize,
+    interval: &CurveInterval<O>,
+) -> Result<()> {
     cc.insert_at(k, index, *interval)
 }
 
@@ -235,7 +273,10 @@ fn insert_at<O: ClassObject>(k: &Kernel, cc: &mut CurveClassification<O>, index:
 /// upstream defect on purpose, for parity (UB-256,
 /// `plan/upstream-issues/UB-256--insert-point-class-stale-interval-reference.md`): the
 /// write can land on the interval that moved into the slot.
-fn slot_mut<O: ClassObject>(cc: &mut CurveClassification<O>, index: usize) -> Option<&mut CurveInterval<O>> {
+fn slot_mut<O: ClassObject>(
+    cc: &mut CurveClassification<O>,
+    index: usize,
+) -> Option<&mut CurveInterval<O>> {
     if index < cc.size() {
         cc.at_mut(index).ok()
     } else {
@@ -283,7 +324,12 @@ pub(super) fn connect_intervals<O: ClassObject>(
 /// # Errors
 ///
 /// Those of [`Curve::is_degenerate`].
-pub fn curve_is_degenerate(k: &Kernel, curve: Option<&Curve>, interval: &Extent1d, xsect_tol_3d: f64) -> Result<bool> {
+pub fn curve_is_degenerate(
+    k: &Kernel,
+    curve: Option<&Curve>,
+    interval: &Extent1d,
+    xsect_tol_3d: f64,
+) -> Result<bool> {
     match curve {
         None => Ok(true),
         Some(c) => c.is_degenerate(k, xsect_tol_3d, Some(interval)),
@@ -297,8 +343,14 @@ fn unresolved(op: &'static str) -> SolidError {
 }
 
 /// The classification curve (`m_cpCurve`), an error for none (upstream dereferences it).
-fn cc_curve<'g, O: ClassObject, G: ClassGeometry<O>>(cc: &CurveClassification<O>, geometry: &'g G, op: &'static str) -> Result<&'g Curve> {
-    let c = cc.curve().ok_or_else(|| SolidError::invalid_input(op, "no classification curve"))?;
+fn cc_curve<'g, O: ClassObject, G: ClassGeometry<O>>(
+    cc: &CurveClassification<O>,
+    geometry: &'g G,
+    op: &'static str,
+) -> Result<&'g Curve> {
+    let c = cc
+        .curve()
+        .ok_or_else(|| SolidError::invalid_input(op, "no classification curve"))?;
     geometry.curve(c).ok_or_else(|| unresolved(op))
 }
 
@@ -327,15 +379,33 @@ fn pair_tol<O: ClassObject>(
 ) -> Result<f64> {
     let curve = cc_curve(cc, geometry, op)?;
     let surface1 = cc_surface1(cc, geometry, op)?;
-    xsect_tol_2d_or_3d_for_classify_pair(k, curve, surface1, obj1_param, obj1_zone_tol_3d, obj2_param, obj2_zone_tol_3d)
+    xsect_tol_2d_or_3d_for_classify_pair(
+        k,
+        curve,
+        surface1,
+        obj1_param,
+        obj1_zone_tol_3d,
+        obj2_param,
+        obj2_zone_tol_3d,
+    )
 }
 
 /// `SmCurveClassification::Evaluate`-style: the position and unit tangent of `curve` at
 /// `param` (`Evaluate(param, 1, from_left, pts)` then `Unitize` on the tangent).
-fn point_and_unit_tangent(k: &Kernel, curve: &Curve, param: f64, from_left: bool, op: &'static str) -> Result<(Point3, Vec3)> {
+fn point_and_unit_tangent(
+    k: &Kernel,
+    curve: &Curve,
+    param: f64,
+    from_left: bool,
+    op: &'static str,
+) -> Result<(Point3, Vec3)> {
     let d = curve.evaluate(k, param, 1, from_left, true)?;
-    let p = *d.first().ok_or_else(|| SolidError::invalid_input(op, "no position"))?;
-    let t = *d.get(1).ok_or_else(|| SolidError::invalid_input(op, "no tangent"))?;
+    let p = *d
+        .first()
+        .ok_or_else(|| SolidError::invalid_input(op, "no position"))?;
+    let t = *d
+        .get(1)
+        .ok_or_else(|| SolidError::invalid_input(op, "no tangent"))?;
     // the status of the in-place Unitize is ignored (a zero tangent becomes (0, 0, 1))
     Ok((p, t.unitize_or_z()))
 }
@@ -392,8 +462,20 @@ impl<O: ClassObject> CurveClassification<O> {
         last_param: f64,
         param_obj_zone_tol_3d: f64,
     ) -> Result<FoundInterval> {
-        let mut out = FoundInterval { index: NO_INTERVAL, end_dist_3d: 0.0, position: IntervalPosition::Outside };
-        self.find_interval_inner(k, geometry, param, last_param, param_obj_zone_tol_3d, &mut out).map(|()| out)
+        let mut out = FoundInterval {
+            index: NO_INTERVAL,
+            end_dist_3d: 0.0,
+            position: IntervalPosition::Outside,
+        };
+        self.find_interval_inner(
+            k,
+            geometry,
+            param,
+            last_param,
+            param_obj_zone_tol_3d,
+            &mut out,
+        )
+        .map(|()| out)
     }
 
     /// `FindInterval` with its out-params left in `out` also on failure (`IsCoincident`
@@ -430,7 +512,8 @@ impl<O: ClassObject> CurveClassification<O> {
                 // Check 3d distance against sXSectTol3d. Also, check only off the end,
                 // not interior: use the curve tangent.
                 // GetClassifyCrvLoc(0): SSSPointFlag ? SSSPoint : Curve(Param)
-                let start_pt = self.classify_crv_loc(k, geometry, &first.start, first.interval.min())?;
+                let start_pt =
+                    self.classify_crv_loc(k, geometry, &first.start, first.interval.min())?;
 
                 // cp_Curve position, UnintTan for dParameter (SER)
                 let curve = cc_curve(self, geometry, OP_FIND)?;
@@ -446,7 +529,11 @@ impl<O: ClassObject> CurveClassification<O> {
                 // But check vs. where it is on the curve. If off the curve at the
                 // beginning, dLineDist3d will be negative.
                 if line_dist_3d < -tol_2d_or_3d {
-                    return Err(SolidError::Upstream { operation: OP_FIND, code: SM_ERR_OUTSIDE_OF_DOMAIN, entity: None });
+                    return Err(SolidError::Upstream {
+                        operation: OP_FIND,
+                        code: SM_ERR_OUTSIDE_OF_DOMAIN,
+                        entity: None,
+                    });
                 }
                 // snap to the beginning of the 1st interval
                 out.position = IntervalPosition::Start;
@@ -461,8 +548,16 @@ impl<O: ClassObject> CurveClassification<O> {
             let last = self.at(last_index)?;
             if param > last.interval.max() + eff_zero_param {
                 // tolerance - 2d or 3d as needed
-                let tol_2d_or_3d =
-                    pair_tol(k, geometry, self, OP_FIND, param, param_obj_zone_tol_3d, last.interval.max(), last.end.obj_zone_tol_3d(k, geometry)?)?;
+                let tol_2d_or_3d = pair_tol(
+                    k,
+                    geometry,
+                    self,
+                    OP_FIND,
+                    param,
+                    param_obj_zone_tol_3d,
+                    last.interval.max(),
+                    last.end.obj_zone_tol_3d(k, geometry)?,
+                )?;
 
                 // GetClassifyCrvLoc(GetSize()): the last boundary
                 let end_pt = self.classify_crv_loc(k, geometry, &last.end, last.interval.max())?;
@@ -477,7 +572,11 @@ impl<O: ClassObject> CurveClassification<O> {
 
                 // But check vs. where it is on the curve.
                 if line_dist_3d > tol_2d_or_3d {
-                    return Err(SolidError::Upstream { operation: OP_FIND, code: SM_ERR_OUTSIDE_OF_DOMAIN, entity: None });
+                    return Err(SolidError::Upstream {
+                        operation: OP_FIND,
+                        code: SM_ERR_OUTSIDE_OF_DOMAIN,
+                        entity: None,
+                    });
                 }
                 // snap to the end of the last interval
                 out.position = IntervalPosition::End;
@@ -522,8 +621,26 @@ impl<O: ClassObject> CurveClassification<O> {
             let classify_pt = curve.evaluate_point(k, param)?;
 
             // Start/End tolerances - 2d or 3d as needed
-            let start_tol = pair_tol(k, geometry, self, OP_FIND, param, param_obj_zone_tol_3d, ivl.min(), test.start.obj_zone_tol_3d(k, geometry)?)?;
-            let end_tol = pair_tol(k, geometry, self, OP_FIND, param, param_obj_zone_tol_3d, ivl.max(), test.end.obj_zone_tol_3d(k, geometry)?)?;
+            let start_tol = pair_tol(
+                k,
+                geometry,
+                self,
+                OP_FIND,
+                param,
+                param_obj_zone_tol_3d,
+                ivl.min(),
+                test.start.obj_zone_tol_3d(k, geometry)?,
+            )?;
+            let end_tol = pair_tol(
+                k,
+                geometry,
+                self,
+                OP_FIND,
+                param,
+                param_obj_zone_tol_3d,
+                ivl.max(),
+                test.end.obj_zone_tol_3d(k, geometry)?,
+            )?;
 
             // quick check - StartPoint/TestPoint and EndPoint/TestPoint gap sizes
             let mut start_3d_dist = classify_pt.distance(start_pt);
@@ -606,7 +723,9 @@ impl<O: ClassObject> CurveClassification<O> {
     ) -> Result<PointClassification<O>> {
         // get interval containing given parameter
         let found = self.find_interval(k, geometry, param, BIG_DOUBLE, param_obj_zone_tol_3d)?;
-        let ivl = self.at(found.index).map_err(|_| SolidError::invalid_input(OP_FIND_PC, "no interval found"))?;
+        let ivl = self
+            .at(found.index)
+            .map_err(|_| SolidError::invalid_input(OP_FIND_PC, "no interval found"))?;
 
         // Fetch PointClassification identified by parameter
         Ok(match found.position {
@@ -626,10 +745,27 @@ impl<O: ClassObject> CurveClassification<O> {
     ///
     /// [`SolidError::InvalidInput`] when the walk leaves the intervals (upstream reads
     /// past them); [`SolidError::Unported`] from `FindInterval`.
-    pub fn is_coincident(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, interval: &Extent1d, ivl_obj_zone_tol_3d: f64) -> Result<bool> {
+    pub fn is_coincident(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        interval: &Extent1d,
+        ivl_obj_zone_tol_3d: f64,
+    ) -> Result<bool> {
         // find ClassificationInterval for start point
-        let mut found1 = FoundInterval { index: NO_INTERVAL, end_dist_3d: 0.0, position: IntervalPosition::Outside };
-        ignore_status(self.find_interval_inner(k, geometry, interval.min(), BIG_DOUBLE, ivl_obj_zone_tol_3d, &mut found1))?;
+        let mut found1 = FoundInterval {
+            index: NO_INTERVAL,
+            end_dist_3d: 0.0,
+            position: IntervalPosition::Outside,
+        };
+        ignore_status(self.find_interval_inner(
+            k,
+            geometry,
+            interval.min(),
+            BIG_DOUBLE,
+            ivl_obj_zone_tol_3d,
+            &mut found1,
+        ))?;
         let mut index1 = found1.index;
 
         // skip subintervals which only overlap by the endPoint
@@ -638,16 +774,33 @@ impl<O: ClassObject> CurveClassification<O> {
         }
 
         // find interval for end point
-        let mut found2 = FoundInterval { index: NO_INTERVAL, end_dist_3d: 0.0, position: IntervalPosition::Outside };
-        ignore_status(self.find_interval_inner(k, geometry, interval.max(), BIG_DOUBLE, ivl_obj_zone_tol_3d, &mut found2))?;
+        let mut found2 = FoundInterval {
+            index: NO_INTERVAL,
+            end_dist_3d: 0.0,
+            position: IntervalPosition::Outside,
+        };
+        ignore_status(self.find_interval_inner(
+            k,
+            geometry,
+            interval.max(),
+            BIG_DOUBLE,
+            ivl_obj_zone_tol_3d,
+            &mut found2,
+        ))?;
         // skip subintervals which only overlap by the startPoint (an unsigned decrement:
         // from 0 it wraps and the walk below never ends before it leaves the intervals)
-        let index2 = if found2.position == IntervalPosition::Start { found2.index.checked_sub(1) } else { Some(found2.index) };
+        let index2 = if found2.position == IntervalPosition::Start {
+            found2.index.checked_sub(1)
+        } else {
+            Some(found2.index)
+        };
 
         // Does every interval from start to end classify to an edge
         let mut ii = index1;
         while index2.is_none_or(|last| ii <= last) {
-            let ivl = self.at(ii).map_err(|_| SolidError::invalid_input(OP_COINCIDENT, "interval walk leaves the intervals"))?;
+            let ivl = self.at(ii).map_err(|_| {
+                SolidError::invalid_input(OP_COINCIDENT, "interval walk leaves the intervals")
+            })?;
 
             // When interval midPoint not classified to an EDGE
             if ivl.mid.point_class() != PointClassType::Edge {
@@ -690,7 +843,13 @@ impl<O: ClassObject> CurveClassification<O> {
         last_curve_param: f64,
         force_insertion: bool,
     ) -> Result<bool> {
-        self.insert_point_class_in(&mut ReadOnly { k, g: geometry }, point_class, curve_param, last_curve_param, force_insertion)
+        self.insert_point_class_in(
+            &mut ReadOnly { k, g: geometry },
+            point_class,
+            curve_param,
+            last_curve_param,
+            force_insertion,
+        )
     }
 
     /// [`CurveClassification::insert_point_class`] moving the vertex of a boundary
@@ -712,7 +871,13 @@ impl<O: ClassObject> CurveClassification<O> {
         last_curve_param: f64,
         force_insertion: bool,
     ) -> Result<bool> {
-        self.insert_point_class_in(&mut Mutable { k, g: geometry }, point_class, curve_param, last_curve_param, force_insertion)
+        self.insert_point_class_in(
+            &mut Mutable { k, g: geometry },
+            point_class,
+            curve_param,
+            last_curve_param,
+            force_insertion,
+        )
     }
 
     /// `InsertPointClass` over either kind of adapter.
@@ -734,10 +899,20 @@ impl<O: ClassObject> CurveClassification<O> {
         let pt_class_type = point_class.point_class();
         let pt_class_deviation = point_class.deviation();
         let pt_class_zone_tol_3d = point_class.obj_zone_tol_3d(k, geometry)?;
-        let pt_class_pre_snap_param = if point_class.pre_snap_param() == BIG_DOUBLE { curve_param } else { point_class.pre_snap_param() };
+        let pt_class_pre_snap_param = if point_class.pre_snap_param() == BIG_DOUBLE {
+            curve_param
+        } else {
+            point_class.pre_snap_param()
+        };
 
         // classify parameter against current CurveClassification intervals
-        let found = self.find_interval(k, geometry, curve_param, last_curve_param, pt_class_zone_tol_3d)?;
+        let found = self.find_interval(
+            k,
+            geometry,
+            curve_param,
+            last_curve_param,
+            pt_class_zone_tol_3d,
+        )?;
         let index = found.index;
         let mut position = found.position;
         let end_dist_3d = found.end_dist_3d;
@@ -755,11 +930,22 @@ impl<O: ClassObject> CurveClassification<O> {
             };
 
             // XSectTol3d(IvlEnd_Obj, ThisPointClass_Obj) mapped to working space
-            let xsect_tol_2d_or_3d = pair_tol(k, geometry, self, OP_INSERT, ivl_end_param, ivl_end_zone_tol_3d, curve_param, pt_class_zone_tol_3d)?;
+            let xsect_tol_2d_or_3d = pair_tol(
+                k,
+                geometry,
+                self,
+                OP_INSERT,
+                ivl_end_param,
+                ivl_end_zone_tol_3d,
+                curve_param,
+                pt_class_zone_tol_3d,
+            )?;
 
             let scaled_zero_sqrt = scaled_zero_sqrt_of(&curve_param);
-            if ((position == IntervalPosition::Start && (ivl.interval.min() - curve_param).abs() > scaled_zero_sqrt)
-                || (position == IntervalPosition::End && (ivl.interval.max() - curve_param).abs() > scaled_zero_sqrt))
+            if ((position == IntervalPosition::Start
+                && (ivl.interval.min() - curve_param).abs() > scaled_zero_sqrt)
+                || (position == IntervalPosition::End
+                    && (ivl.interval.max() - curve_param).abs() > scaled_zero_sqrt))
                 && end_dist_3d > eff_zero_sq()
                 && end_dist_3d > xsect_tol_2d_or_3d
                 && ivl.interval.contains_value(curve_param, 0.0)
@@ -775,11 +961,21 @@ impl<O: ClassObject> CurveClassification<O> {
         // This big if-statement will check those cases on existing boundaries.
 
         // when inserting point param is on a boundary and Insertion is to be computed
-        if !do_insertion && (position == IntervalPosition::Start || position == IntervalPosition::End) {
+        if !do_insertion
+            && (position == IntervalPosition::Start || position == IntervalPosition::End)
+        {
             // boundary locals
-            let boundary = if position == IntervalPosition::Start { &ivl.start } else { &ivl.end };
+            let boundary = if position == IntervalPosition::Start {
+                &ivl.start
+            } else {
+                &ivl.end
+            };
             let ivl_end_pt_param = interval_end_position(&ivl, position);
-            let ivl_end_pt_pre_snap_param = if boundary.pre_snap_param() == BIG_DOUBLE { ivl_end_pt_param } else { boundary.pre_snap_param() };
+            let ivl_end_pt_pre_snap_param = if boundary.pre_snap_param() == BIG_DOUBLE {
+                ivl_end_pt_param
+            } else {
+                boundary.pre_snap_param()
+            };
             let ivl_end_pt_deviation = boundary.deviation();
             let ivl_end_pt_object = boundary.object();
             let ivl_end_pt_type = boundary.point_class();
@@ -789,7 +985,10 @@ impl<O: ClassObject> CurveClassification<O> {
 
             // when existing boundary and new point are both EDGE classified but to
             // different objects
-            if ivl_end_pt_type == PointClassType::Edge && pt_class_type == PointClassType::Edge && ivl_end_pt_object != point_class.object() {
+            if ivl_end_pt_type == PointClassType::Edge
+                && pt_class_type == PointClassType::Edge
+                && ivl_end_pt_object != point_class.object()
+            {
                 // and parameters are not exactly equal
                 if !are_same_to_tol(ivl_end_pt_param, curve_param, eff_zero_param()) {
                     // schedule insertion (makes a short interval)
@@ -799,11 +998,22 @@ impl<O: ClassObject> CurveClassification<O> {
 
             // when existing boundary and new point are both VERTEX classified but to
             // different objects
-            if ivl_end_pt_type == PointClassType::Vertex && pt_class_type == PointClassType::Vertex && ivl_end_pt_object != point_class.object() {
+            if ivl_end_pt_type == PointClassType::Vertex
+                && pt_class_type == PointClassType::Vertex
+                && ivl_end_pt_object != point_class.object()
+            {
                 // Gather CurvePtClass and IvlEndPt_PtClass local information
-                let ivl_end_pt_point = vertex_point(geometry, ivl_end_pt_object.ok_or_else(|| SolidError::null_pointer(OP_INSERT))?)?;
+                let ivl_end_pt_point = vertex_point(
+                    geometry,
+                    ivl_end_pt_object.ok_or_else(|| SolidError::null_pointer(OP_INSERT))?,
+                )?;
                 // (the second vertex's point is only read by the SE_MSG test below)
-                let _pt_class_point = vertex_point(geometry, point_class.object().ok_or_else(|| SolidError::null_pointer(OP_INSERT))?)?;
+                let _pt_class_point = vertex_point(
+                    geometry,
+                    point_class
+                        .object()
+                        .ok_or_else(|| SolidError::null_pointer(OP_INSERT))?,
+                )?;
 
                 let scaled_zero = ivl_end_pt_point.scaled_zero();
                 let scaled_zero_param = ivl_end_pt_param.scaled_zero();
@@ -811,9 +1021,30 @@ impl<O: ClassObject> CurveClassification<O> {
                 let pt_class_zero_deviation = is_zero_to_tol(pt_class_deviation, scaled_zero);
                 let ivl_end_pt_zero_deviation = is_zero_to_tol(ivl_end_pt_deviation, scaled_zero);
 
-                let pt_class_param_count = if are_same_to_tol(curve_param, pt_class_pre_snap_param, scaled_zero_param) { 1 } else { 2 };
-                let ivl_end_pt_param_count = if are_same_to_tol(ivl_end_pt_param, ivl_end_pt_pre_snap_param, scaled_zero_param) { 1 } else { 2 };
-                let pre_snap_param_count = if are_same_to_tol(pt_class_pre_snap_param, ivl_end_pt_pre_snap_param, scaled_zero_param) { 1 } else { 2 };
+                let pt_class_param_count =
+                    if are_same_to_tol(curve_param, pt_class_pre_snap_param, scaled_zero_param) {
+                        1
+                    } else {
+                        2
+                    };
+                let ivl_end_pt_param_count = if are_same_to_tol(
+                    ivl_end_pt_param,
+                    ivl_end_pt_pre_snap_param,
+                    scaled_zero_param,
+                ) {
+                    1
+                } else {
+                    2
+                };
+                let pre_snap_param_count = if are_same_to_tol(
+                    pt_class_pre_snap_param,
+                    ivl_end_pt_pre_snap_param,
+                    scaled_zero_param,
+                ) {
+                    1
+                } else {
+                    2
+                };
 
                 // when the vertices are 3 space coincident or when deviations are both
                 // zero or deviations are only less than tol and the vertices can't be
@@ -829,9 +1060,23 @@ impl<O: ClassObject> CurveClassification<O> {
                         // are making a short (sub tolerance) interval, send FALSE so we
                         // don't call CollapseInterval
                         if position == IntervalPosition::Start {
-                            ignore_status(edit_interval_min(k, geometry, self, index, ivl_end_pt_pre_snap_param, false))?;
+                            ignore_status(edit_interval_min(
+                                k,
+                                geometry,
+                                self,
+                                index,
+                                ivl_end_pt_pre_snap_param,
+                                false,
+                            ))?;
                         } else {
-                            ignore_status(edit_interval_max(k, geometry, self, index, ivl_end_pt_pre_snap_param, false))?;
+                            ignore_status(edit_interval_max(
+                                k,
+                                geometry,
+                                self,
+                                index,
+                                ivl_end_pt_pre_snap_param,
+                                false,
+                            ))?;
                         }
 
                         // schedule insertion of new point at InputPreSnapParam
@@ -846,13 +1091,27 @@ impl<O: ClassObject> CurveClassification<O> {
                     // make sure current interval ends on input point preSnapParameter and
                     // overwrite IvlEndPt_PtClass with InputPtClass
                     if position == IntervalPosition::Start {
-                        ignore_status(edit_interval_min(k, geometry, self, index, pt_class_pre_snap_param, true))?;
+                        ignore_status(edit_interval_min(
+                            k,
+                            geometry,
+                            self,
+                            index,
+                            pt_class_pre_snap_param,
+                            true,
+                        ))?;
                         // (upstream's stale reference to slot `index`, UB-256 parity: `slot_mut`)
                         if let Some(slot) = slot_mut(self, index) {
                             slot.start = *point_class;
                         }
                     } else {
-                        ignore_status(edit_interval_max(k, geometry, self, index, pt_class_pre_snap_param, true))?;
+                        ignore_status(edit_interval_max(
+                            k,
+                            geometry,
+                            self,
+                            index,
+                            pt_class_pre_snap_param,
+                            true,
+                        ))?;
                         // (upstream's stale reference to slot `index`, UB-256 parity: `slot_mut`)
                         if let Some(slot) = slot_mut(self, index) {
                             slot.end = *point_class;
@@ -867,9 +1126,23 @@ impl<O: ClassObject> CurveClassification<O> {
                 else if !pt_class_zero_deviation && ivl_end_pt_zero_deviation {
                     // make sure current interval ends on found point preSnapParameter
                     if position == IntervalPosition::Start {
-                        ignore_status(edit_interval_min(k, geometry, self, index, ivl_end_pt_pre_snap_param, true))?;
+                        ignore_status(edit_interval_min(
+                            k,
+                            geometry,
+                            self,
+                            index,
+                            ivl_end_pt_pre_snap_param,
+                            true,
+                        ))?;
                     } else {
-                        ignore_status(edit_interval_max(k, geometry, self, index, ivl_end_pt_pre_snap_param, true))?;
+                        ignore_status(edit_interval_max(
+                            k,
+                            geometry,
+                            self,
+                            index,
+                            ivl_end_pt_pre_snap_param,
+                            true,
+                        ))?;
                     }
 
                     // no need to insert point
@@ -882,9 +1155,23 @@ impl<O: ClassObject> CurveClassification<O> {
                     // distinct preSnapParameters - insert a short segment, else SE_MSG only
                     if pre_snap_param_count == 2 {
                         if position == IntervalPosition::Start {
-                            ignore_status(edit_interval_min(k, geometry, self, index, ivl_end_pt_pre_snap_param, false))?;
+                            ignore_status(edit_interval_min(
+                                k,
+                                geometry,
+                                self,
+                                index,
+                                ivl_end_pt_pre_snap_param,
+                                false,
+                            ))?;
                         } else {
-                            ignore_status(edit_interval_max(k, geometry, self, index, ivl_end_pt_pre_snap_param, false))?;
+                            ignore_status(edit_interval_max(
+                                k,
+                                geometry,
+                                self,
+                                index,
+                                ivl_end_pt_pre_snap_param,
+                                false,
+                            ))?;
                         }
 
                         // schedule insertion of new point at InputPreSnapParam
@@ -895,9 +1182,14 @@ impl<O: ClassObject> CurveClassification<O> {
             } // end conflicting VERTEX/VERTEX case
 
             // for conflicting VERTEX/EDGE and EDGE/VERTEX cases
-            let adjacency: Option<(Option<O>, Option<O>)> = if ivl_end_pt_type == PointClassType::Vertex && pt_class_type == PointClassType::Edge {
+            let adjacency: Option<(Option<O>, Option<O>)> = if ivl_end_pt_type
+                == PointClassType::Vertex
+                && pt_class_type == PointClassType::Edge
+            {
                 Some((ivl_end_pt_object, point_class.object()))
-            } else if ivl_end_pt_type == PointClassType::Edge && pt_class_type == PointClassType::Vertex {
+            } else if ivl_end_pt_type == PointClassType::Edge
+                && pt_class_type == PointClassType::Vertex
+            {
                 Some((point_class.object(), ivl_end_pt_object))
             } else {
                 None
@@ -910,19 +1202,33 @@ impl<O: ClassObject> CurveClassification<O> {
 
                 // when the edge is not connected to the vertex and parameters are not
                 // exactly equal
-                if vertex != Some(test_v) && vertex != Some(other_test_v) && !are_same(ivl_end_pt_param, curve_param) {
+                if vertex != Some(test_v)
+                    && vertex != Some(other_test_v)
+                    && !are_same(ivl_end_pt_param, curve_param)
+                {
                     // schedule insertion (makes a short interval)
                     do_insertion = true;
                 }
             }
 
             // XSectTol3d(IvlEnd_Obj, ThisPointClass_Obj) mapped to working space
-            let xsect_tol_2d_or_3d =
-                pair_tol(k, geometry, self, OP_INSERT, ivl_end_pt_param, ivl_end_pt_zone_tol_3d, curve_param, pt_class_zone_tol_3d)?;
+            let xsect_tol_2d_or_3d = pair_tol(
+                k,
+                geometry,
+                self,
+                OP_INSERT,
+                ivl_end_pt_param,
+                ivl_end_pt_zone_tol_3d,
+                curve_param,
+                pt_class_zone_tol_3d,
+            )?;
 
             // when points are close but not exactly equal in 3D XYZ space to interval
             // Begin/End boundaries
-            if (index == 0 || index + 1 == self.size()) && ivl_end_pt_type == PointClassType::Unknown && end_dist_3d > xsect_tol_2d_or_3d {
+            if (index == 0 || index + 1 == self.size())
+                && ivl_end_pt_type == PointClassType::Unknown
+                && end_dist_3d > xsect_tol_2d_or_3d
+            {
                 // schedule insertion (makes a short interval)
                 do_insertion = true;
             }
@@ -931,8 +1237,10 @@ impl<O: ClassObject> CurveClassification<O> {
             // is the constant TRUE)
             let scaled_zero_param = eff_zero_param();
             if ivl_end_pt_type == PointClassType::Unknown
-                && ((position == IntervalPosition::Start && curve_param > ivl_end_pt_param + scaled_zero_param)
-                    || (position == IntervalPosition::End && curve_param < ivl_end_pt_param - scaled_zero_param))
+                && ((position == IntervalPosition::Start
+                    && curve_param > ivl_end_pt_param + scaled_zero_param)
+                    || (position == IntervalPosition::End
+                        && curve_param < ivl_end_pt_param - scaled_zero_param))
             {
                 do_insertion = true;
             }
@@ -944,7 +1252,9 @@ impl<O: ClassObject> CurveClassification<O> {
         // when inserting a PointClassification
         if position == IntervalPosition::Inside || do_insertion {
             // error case - conflicting classification objects
-            if ivl.mid.point_class() != PointClassType::Unknown && ivl.mid.object() != point_class.object() {
+            if ivl.mid.point_class() != PointClassType::Unknown
+                && ivl.mid.object() != point_class.object()
+            {
                 // Sorry we can't insert anything here because it already has a
                 // classification (upstream only warns, SM_DBG_WARN)
                 return Ok(false);
@@ -1027,7 +1337,11 @@ impl<O: ClassObject> CurveClassification<O> {
         }
 
         // locals
-        let has_neighbor = if position == IntervalPosition::Start { index > 0 } else { index + 1 < self.size() };
+        let has_neighbor = if position == IntervalPosition::Start {
+            index > 0
+        } else {
+            index + 1 < self.size()
+        };
 
         // Determine what action to take
         //  case 1: end Boundary Point with no neighbor - reset PointClassification to
@@ -1074,7 +1388,12 @@ impl<O: ClassObject> CurveClassification<O> {
         opt_new_edges: Option<&mut Vec<O>>,
         opt_new_vertices: Option<&mut Vec<O>>,
     ) -> Result<()> {
-        self.merge_point_class_in(&mut ReadOnly { k, g: geometry }, index, opt_new_edges, opt_new_vertices)
+        self.merge_point_class_in(
+            &mut ReadOnly { k, g: geometry },
+            index,
+            opt_new_edges,
+            opt_new_vertices,
+        )
     }
 
     /// [`CurveClassification::merge_point_class`] editing the B-rep behind the
@@ -1095,7 +1414,12 @@ impl<O: ClassObject> CurveClassification<O> {
         opt_new_edges: Option<&mut Vec<O>>,
         opt_new_vertices: Option<&mut Vec<O>>,
     ) -> Result<()> {
-        self.merge_point_class_in(&mut Mutable { k, g: geometry }, index, opt_new_edges, opt_new_vertices)
+        self.merge_point_class_in(
+            &mut Mutable { k, g: geometry },
+            index,
+            opt_new_edges,
+            opt_new_vertices,
+        )
     }
 
     /// `MergePointClass` over either kind of adapter.
@@ -1122,7 +1446,11 @@ impl<O: ClassObject> CurveClassification<O> {
             let pc = self.pc_at(loc)?;
             (pc.point_class(), pc.object())
         };
-        let old_edge: Option<O> = if point_class_type == PointClassType::Edge { point_class_object } else { None };
+        let old_edge: Option<O> = if point_class_type == PointClassType::Edge {
+            point_class_object
+        } else {
+            None
+        };
 
         // merge the point classification into its m_pObject's topology structure
         let src_zone_tol_3d = self.src_zone_tol_3d();
@@ -1163,9 +1491,13 @@ impl<O: ClassObject> CurveClassification<O> {
                     // classifies
                     let t = self.at(i)?.start.t_param();
                     if edge_interval(geometry, new_e1)?.contains_value(t, 0.0) {
-                        self.at_mut(i)?.start.set_class_object(PointClassType::Edge, Some(new_e1));
+                        self.at_mut(i)?
+                            .start
+                            .set_class_object(PointClassType::Edge, Some(new_e1));
                     } else if edge_interval(geometry, new_e2)?.contains_value(t, 0.0) {
-                        self.at_mut(i)?.start.set_class_object(PointClassType::Edge, Some(new_e2));
+                        self.at_mut(i)?
+                            .start
+                            .set_class_object(PointClassType::Edge, Some(new_e2));
                     } else {
                         return Err(SolidError::sm_err(OP_MERGE));
                     }
@@ -1175,9 +1507,13 @@ impl<O: ClassObject> CurveClassification<O> {
                 if self.at(i)?.end.object() == old_edge {
                     let t = self.at(i)?.end.t_param();
                     if edge_interval(geometry, new_e1)?.contains_value(t, 0.0) {
-                        self.at_mut(i)?.end.set_class_object(PointClassType::Edge, Some(new_e1));
+                        self.at_mut(i)?
+                            .end
+                            .set_class_object(PointClassType::Edge, Some(new_e1));
                     } else if edge_interval(geometry, new_e2)?.contains_value(t, 0.0) {
-                        self.at_mut(i)?.end.set_class_object(PointClassType::Edge, Some(new_e2));
+                        self.at_mut(i)?
+                            .end
+                            .set_class_object(PointClassType::Edge, Some(new_e2));
                     } else {
                         return Err(SolidError::sm_err(OP_MERGE));
                     }
@@ -1190,7 +1526,11 @@ impl<O: ClassObject> CurveClassification<O> {
                     let mid_pnt = curve.evaluate_point(k, self.at(i)?.interval.evaluate(0.5))?;
 
                     // XSectTol3d(SrcCurve, pNewEdge)
-                    let mut this_xsect_tol_3d = xsect_tol_3d_from_zones(k, src_zone_tol_3d, object_zone_tol_3d(k, geometry, Some(new_e1))?);
+                    let mut this_xsect_tol_3d = xsect_tol_3d_from_zones(
+                        k,
+                        src_zone_tol_3d,
+                        object_zone_tol_3d(k, geometry, Some(new_e1))?,
+                    );
 
                     // drop interval midPoint to newE1 and newE2 with progressively larger
                     // tolerances until it can be classified to one of the new edges
@@ -1198,42 +1538,56 @@ impl<O: ClassObject> CurveClassification<O> {
                     while scale_tol < 100.0 {
                         // when Ivl MidPt drops to NewE1 to tight tol - using normalize to
                         // stop short Ivls classifying to neighbor Ivl EndPts
-                        let drop1 = edge_curve(geometry, new_e1)?.ok_or_else(|| SolidError::null_pointer(OP_MERGE))?.drop_point(
-                            k,
-                            &edge_interval(geometry, new_e1)?,
-                            mid_pnt,
-                            None,
-                            this_xsect_tol_3d,
-                            None,
-                            SolverOperation::Normalize,
-                        )?;
+                        let drop1 = edge_curve(geometry, new_e1)?
+                            .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?
+                            .drop_point(
+                                k,
+                                &edge_interval(geometry, new_e1)?,
+                                mid_pnt,
+                                None,
+                                this_xsect_tol_3d,
+                                None,
+                                SolverOperation::Normalize,
+                            )?;
 
                         if drop1.success && drop1.distance < this_xsect_tol_3d {
                             // update midInterval Classification - and quit
-                            self.at_mut(i)?.mid.set_class_object(PointClassType::Edge, Some(new_e1));
+                            self.at_mut(i)?
+                                .mid
+                                .set_class_object(PointClassType::Edge, Some(new_e1));
                             break;
                         }
 
                         // drop interval midPoint to NewE2
-                        let drop2 = edge_curve(geometry, new_e2)?.ok_or_else(|| SolidError::null_pointer(OP_MERGE))?.drop_point(
-                            k,
-                            &edge_interval(geometry, new_e2)?,
-                            mid_pnt,
-                            None,
-                            this_xsect_tol_3d,
-                            None,
-                            SolverOperation::Normalize,
-                        )?;
+                        let drop2 = edge_curve(geometry, new_e2)?
+                            .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?
+                            .drop_point(
+                                k,
+                                &edge_interval(geometry, new_e2)?,
+                                mid_pnt,
+                                None,
+                                this_xsect_tol_3d,
+                                None,
+                                SolverOperation::Normalize,
+                            )?;
                         if drop2.success && drop2.distance < this_xsect_tol_3d {
                             // update midInterval Classification to NewE2
-                            self.at_mut(i)?.mid.set_class_object(PointClassType::Edge, Some(new_e2));
+                            self.at_mut(i)?
+                                .mid
+                                .set_class_object(PointClassType::Edge, Some(new_e2));
                             break;
                         }
                         // both drops worked but were out of XSectTol3d - use the closest
                         // one
                         else if drop1.success && drop2.success {
-                            let closest = if drop1.distance < drop2.distance { new_e1 } else { new_e2 };
-                            self.at_mut(i)?.mid.set_class_object(PointClassType::Edge, Some(closest));
+                            let closest = if drop1.distance < drop2.distance {
+                                new_e1
+                            } else {
+                                new_e2
+                            };
+                            self.at_mut(i)?
+                                .mid
+                                .set_class_object(PointClassType::Edge, Some(closest));
                             break;
                         }
 
@@ -1260,7 +1614,12 @@ impl<O: ClassObject> CurveClassification<O> {
     /// `other` has fewer intervals; those of
     /// [`CurveClassification::are_coincident_maybe`] and
     /// [`CurveClassification::connect_intervals`].
-    pub fn cleanup_and_validate(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, other: &mut Self) -> Result<()> {
+    pub fn cleanup_and_validate(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        other: &mut Self,
+    ) -> Result<()> {
         // Next cleanup process is to look for coincident-maybe cases and remove them.
         let src_zone_tol_3d = self.src_zone_tol_3d();
         let xsect_tol_3d = xsect_tol_3d_from_zones(k, src_zone_tol_3d, src_zone_tol_3d);
@@ -1285,7 +1644,11 @@ impl<O: ClassObject> CurveClassification<O> {
                     if curve_is_degenerate(k, Some(curve), &ivl, xsect_tol_3d)? {
                         coin = Coincident::Yes;
                         // Have to set eEndOfCM: doesn't matter except at ends of CC.
-                        end_of_cm = if ii == 0 { IntervalPosition::End } else { IntervalPosition::Start };
+                        end_of_cm = if ii == 0 {
+                            IntervalPosition::End
+                        } else {
+                            IntervalPosition::Start
+                        };
 
                         // If Start and End are on different objects, set both to be the
                         // lower-dimensionality object.
@@ -1359,7 +1722,9 @@ pub fn change_edge_point_class_to_near_vertex<O: ClassObject>(
 
     // more locals
     let pc = *cc.pc_at(loc)?;
-    let edge = pc.object().ok_or_else(|| SolidError::null_pointer(OP_NEAR_VERTEX))?;
+    let edge = pc
+        .object()
+        .ok_or_else(|| SolidError::null_pointer(OP_NEAR_VERTEX))?;
     let (edge_vertex1, edge_vertex2) = edge_vertices(geometry, edge)?;
     let dist1 = vertex_point(geometry, edge_vertex1)?.distance(classify_point);
     let dist2 = vertex_point(geometry, edge_vertex2)?.distance(classify_point);
@@ -1368,8 +1733,16 @@ pub fn change_edge_point_class_to_near_vertex<O: ClassObject>(
     let edge_zone_tol_3d = pc.obj_zone_tol_3d(k, geometry)?;
     let src_zone_tol_3d = pc.src_zone_tol_3d();
 
-    let xsect_tol_3d1 = xsect_tol_3d_from_zones(k, src_zone_tol_3d, object_zone_tol_3d(k, geometry, Some(edge_vertex1))?);
-    let xsect_tol_3d2 = xsect_tol_3d_from_zones(k, src_zone_tol_3d, object_zone_tol_3d(k, geometry, Some(edge_vertex2))?);
+    let xsect_tol_3d1 = xsect_tol_3d_from_zones(
+        k,
+        src_zone_tol_3d,
+        object_zone_tol_3d(k, geometry, Some(edge_vertex1))?,
+    );
+    let xsect_tol_3d2 = xsect_tol_3d_from_zones(
+        k,
+        src_zone_tol_3d,
+        object_zone_tol_3d(k, geometry, Some(edge_vertex2))?,
+    );
 
     // when target_point is closer to pEdgeVertex1 and within tolerance
     if dist1 < dist2 && dist1 < xsect_tol_3d1 {
@@ -1406,15 +1779,27 @@ pub fn change_edge_point_class_to_near_vertex<O: ClassObject>(
     // same vertex; remember to check intervals on both sides of this point classification
     if changed_to_vertex {
         // locals - look for Vertex objects on the other ends of adjacent intervals
-        let pc_last_loc = if index > 0 { Some(point_class_loc_by_index(cc, index - 1)?) } else { None };
-        let pc_next_loc = if index < cc.size() { Some(point_class_loc_by_index(cc, index + 1)?) } else { None };
+        let pc_last_loc = if index > 0 {
+            Some(point_class_loc_by_index(cc, index - 1)?)
+        } else {
+            None
+        };
+        let pc_next_loc = if index < cc.size() {
+            Some(point_class_loc_by_index(cc, index + 1)?)
+        } else {
+            None
+        };
         let vertex = cc.pc_at(loc)?.object();
         let vertex_last = match pc_last_loc {
-            Some(l) if cc.pc_at(l)?.point_class() == PointClassType::Vertex => cc.pc_at(l)?.object(),
+            Some(l) if cc.pc_at(l)?.point_class() == PointClassType::Vertex => {
+                cc.pc_at(l)?.object()
+            }
             _ => None,
         };
         let vertex_next = match pc_next_loc {
-            Some(l) if cc.pc_at(l)?.point_class() == PointClassType::Vertex => cc.pc_at(l)?.object(),
+            Some(l) if cc.pc_at(l)?.point_class() == PointClassType::Vertex => {
+                cc.pc_at(l)?.object()
+            }
             _ => None,
         };
 
@@ -1422,7 +1807,14 @@ pub fn change_edge_point_class_to_near_vertex<O: ClassObject>(
         // to be a closed interval. note: review next interval first in case both intervals
         // have to be removed
         let edge_xsect_tol_3d = xsect_tol_3d_from_zones(k, edge_zone_tol_3d, edge_zone_tol_3d);
-        if vertex == vertex_next && curve_is_degenerate(k, edge_curve(geometry, edge)?, &cc.at(index)?.interval, edge_xsect_tol_3d)? {
+        if vertex == vertex_next
+            && curve_is_degenerate(
+                k,
+                edge_curve(geometry, edge)?,
+                &cc.at(index)?.interval,
+                edge_xsect_tol_3d,
+            )?
+        {
             // init then remove the interval (end intervals can end up being set to
             // SM_IP_UNKNOWN)
             let ivl = cc.at_mut(index)?;
@@ -1445,7 +1837,14 @@ pub fn change_edge_point_class_to_near_vertex<O: ClassObject>(
 
         // when previous interval has both ends classifying to the same vertex
         if let Some(prev) = index.checked_sub(1) {
-            if vertex == vertex_last && curve_is_degenerate(k, edge_curve(geometry, edge)?, &cc.at(prev)?.interval, edge_xsect_tol_3d)? {
+            if vertex == vertex_last
+                && curve_is_degenerate(
+                    k,
+                    edge_curve(geometry, edge)?,
+                    &cc.at(prev)?.interval,
+                    edge_xsect_tol_3d,
+                )?
+            {
                 let ivl = cc.at_mut(prev)?;
                 ivl.mid.set_class_object(PointClassType::Unknown, None);
 
@@ -1497,14 +1896,26 @@ pub fn fix_problems_by_squeezing<O: ClassObject>(
             let end_obj_zone_tol_3d = civl.end.obj_zone_tol_3d(k, geometry)?;
 
             // classify ThisCurve Interval BeginPoint against OtherCurve
-            let found1 = match other.find_interval(k, geometry, civl.interval.min(), BIG_DOUBLE, start_obj_zone_tol_3d) {
+            let found1 = match other.find_interval(
+                k,
+                geometry,
+                civl.interval.min(),
+                BIG_DOUBLE,
+                start_obj_zone_tol_3d,
+            ) {
                 Ok(f) => f,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 Err(_) => continue,
             };
 
             // classify ThisCurve Interval EndPoint against OtherCurve
-            let found2 = match other.find_interval(k, geometry, civl.interval.max(), BIG_DOUBLE, end_obj_zone_tol_3d) {
+            let found2 = match other.find_interval(
+                k,
+                geometry,
+                civl.interval.max(),
+                BIG_DOUBLE,
+                end_obj_zone_tol_3d,
+            ) {
                 Ok(f) => f,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 Err(_) => continue,
@@ -1550,7 +1961,9 @@ pub fn fix_problems_by_squeezing<O: ClassObject>(
             }
             // else when: ThisCurve Interval endPoints map to the same OtherCurve boundary
             // Point - remove ThisCurve Interval treating it like a zero length object
-            else if position1 == position2 && (position1 == IntervalPosition::Start || position2 == IntervalPosition::End) {
+            else if position1 == position2
+                && (position1 == IntervalPosition::Start || position2 == IntervalPosition::End)
+            {
                 // Select ThisCurve IntervalEndPoint with worst tolerance
                 let squeeze_pos = cc.find_best_squeeze_end(ii)?;
 
@@ -1559,7 +1972,9 @@ pub fn fix_problems_by_squeezing<O: ClassObject>(
                 connect_intervals(cc, ii, squeeze_pos, true)?;
 
                 // after modifying ThisCurve - start over
-                restarts_left = restarts_left.checked_sub(1).ok_or_else(|| SolidError::sm_err(OP_SQUEEZE))?;
+                restarts_left = restarts_left
+                    .checked_sub(1)
+                    .ok_or_else(|| SolidError::sm_err(OP_SQUEEZE))?;
                 continue 'restart;
             } // end thisCurveInterval is equivalent to zero length
         } // end iter every CurveClass interval
@@ -1581,11 +1996,18 @@ impl<O: ClassObject> CurveClassification<O> {
     /// # Errors
     ///
     /// An unresolved handle; those of the midpoint evaluation and the drop to the edge.
-    pub fn classify_edge_interval(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, index: usize) -> Result<()> {
+    pub fn classify_edge_interval(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        index: usize,
+    ) -> Result<()> {
         let ivl = self.at(index)?;
 
         // no work - Mid already classified, or a 2D classification curve
-        if ivl.mid.point_class() != PointClassType::Unknown || cc_curve(self, geometry, OP_EDGE_INTERVAL)?.dim() != 3 {
+        if ivl.mid.point_class() != PointClassType::Unknown
+            || cc_curve(self, geometry, OP_EDGE_INTERVAL)?.dim() != 3
+        {
             return Ok(());
         }
 
@@ -1603,7 +2025,9 @@ impl<O: ClassObject> CurveClassification<O> {
 
         // no work - the other end is not on edge (on the edge itself or on one of its vertices)
         let (eb, e) = edge_of(geometry, edge, "SmEdge::GetStartVertex")?;
-        let vertex_handle = |v: Option<VertexId>| v.and_then(|v| geometry.topology_handle_in(eb, EntityRef::Vertex(v)));
+        let vertex_handle = |v: Option<VertexId>| {
+            v.and_then(|v| geometry.topology_handle_in(eb, EntityRef::Vertex(v)))
+        };
         let start_vertex = vertex_handle(topo_edge::start_vertex(eb, e)?);
         let end_vertex = vertex_handle(topo_edge::end_vertex(eb, e)?);
         for end in [&ivl.start, &ivl.end] {
@@ -1618,21 +2042,30 @@ impl<O: ClassObject> CurveClassification<O> {
 
         // Drop the interval's MidPt to edge (a vertex end has no param on edge: no guess,
         // global solve)
-        let xsect_tol_3d = xsect_tol_3d_from_zones(k, src_zone_tol_3d_of(k, Some(&*self)), object_zone_tol_3d(k, geometry, Some(edge))?);
-        let mid_pt = cc_curve(self, geometry, OP_EDGE_INTERVAL)?.evaluate_point(k, ivl.interval.mid())?;
-        let dropped = edge_curve(geometry, edge)?.ok_or_else(|| SolidError::null_pointer(OP_EDGE_INTERVAL))?.drop_point(
+        let xsect_tol_3d = xsect_tol_3d_from_zones(
             k,
-            &edge_interval(geometry, edge)?,
-            mid_pt,
-            None,
-            xsect_tol_3d,
-            None,
-            SolverOperation::Minimize,
-        )?;
+            src_zone_tol_3d_of(k, Some(&*self)),
+            object_zone_tol_3d(k, geometry, Some(edge))?,
+        );
+        let mid_pt =
+            cc_curve(self, geometry, OP_EDGE_INTERVAL)?.evaluate_point(k, ivl.interval.mid())?;
+        let dropped = edge_curve(geometry, edge)?
+            .ok_or_else(|| SolidError::null_pointer(OP_EDGE_INTERVAL))?
+            .drop_point(
+                k,
+                &edge_interval(geometry, edge)?,
+                mid_pt,
+                None,
+                xsect_tol_3d,
+                None,
+                SolverOperation::Minimize,
+            )?;
 
         // when MidPt is within tol of edge - the interval runs along edge
         if dropped.success && dropped.distance < xsect_tol_3d {
-            self.at_mut(index)?.mid.set_class_object(PointClassType::Edge, Some(edge));
+            self.at_mut(index)?
+                .mid
+                .set_class_object(PointClassType::Edge, Some(edge));
         }
         Ok(())
     }
@@ -1642,7 +2075,10 @@ impl<O: ClassObject> CurveClassification<O> {
 /// other kinds away from the topology paths).
 #[must_use]
 pub fn is_topology_handle<O: ClassObject>(object: O) -> bool {
-    matches!(object.class_kind(), ClassObjectKind::Edge | ClassObjectKind::Vertex)
+    matches!(
+        object.class_kind(),
+        ClassObjectKind::Edge | ClassObjectKind::Vertex
+    )
 }
 
 #[cfg(test)]
@@ -1695,11 +2131,17 @@ mod tests {
         let k = Kernel::default();
         let (geo, cc) = setup(&k, &[0.0, 1.0, 2.0]);
         let tol = 1e-6;
-        let r = cc.find_interval(&k, &geo, 0.5, BIG_DOUBLE, tol).expect("inside");
+        let r = cc
+            .find_interval(&k, &geo, 0.5, BIG_DOUBLE, tol)
+            .expect("inside");
         assert_eq!((r.index, r.position), (0, IntervalPosition::Inside));
-        let r = cc.find_interval(&k, &geo, 1.0, BIG_DOUBLE, tol).expect("boundary");
+        let r = cc
+            .find_interval(&k, &geo, 1.0, BIG_DOUBLE, tol)
+            .expect("boundary");
         assert_eq!((r.index, r.position), (0, IntervalPosition::End));
-        let r = cc.find_interval(&k, &geo, 1.5, BIG_DOUBLE, tol).expect("inside");
+        let r = cc
+            .find_interval(&k, &geo, 1.5, BIG_DOUBLE, tol)
+            .expect("inside");
         assert_eq!((r.index, r.position), (1, IntervalPosition::Inside));
     }
 
@@ -1709,10 +2151,14 @@ mod tests {
         // is on the wrong side for a parameter beyond a monotone curve: it always snaps
         let k = Kernel::default();
         let (geo, cc) = setup(&k, &[0.0, 1.0]);
-        let r = cc.find_interval(&k, &geo, 5.0, BIG_DOUBLE, 1e-6).expect("snaps to the end");
+        let r = cc
+            .find_interval(&k, &geo, 5.0, BIG_DOUBLE, 1e-6)
+            .expect("snaps to the end");
         assert_eq!((r.index, r.position), (0, IntervalPosition::End));
         assert_eq!(r.end_dist_3d, 4.0);
-        let r = cc.find_interval(&k, &geo, -5.0, BIG_DOUBLE, 1e-6).expect("snaps to the start");
+        let r = cc
+            .find_interval(&k, &geo, -5.0, BIG_DOUBLE, 1e-6)
+            .expect("snaps to the start");
         assert_eq!((r.index, r.position), (0, IntervalPosition::Start));
         assert_eq!(r.end_dist_3d, 5.0);
     }
@@ -1731,9 +2177,14 @@ mod tests {
         let k = Kernel::default();
         let (_, mut cc) = setup(&k, &[0.0, 1.0]);
         let ivl = cc.at_mut(0).expect("ivl");
-        ivl.start.set_class_object(PointClassType::Curve, Some(H(0, ClassObjectKind::Curve)));
-        cc.remove_point_class(0, IntervalPosition::Start).expect("remove");
-        assert_eq!(cc.at(0).expect("ivl").start.point_class(), PointClassType::Unknown);
+        ivl.start
+            .set_class_object(PointClassType::Curve, Some(H(0, ClassObjectKind::Curve)));
+        cc.remove_point_class(0, IntervalPosition::Start)
+            .expect("remove");
+        assert_eq!(
+            cc.at(0).expect("ivl").start.point_class(),
+            PointClassType::Unknown
+        );
         assert!(cc.remove_point_class(0, IntervalPosition::Inside).is_err());
         assert!(cc.remove_point_class(3, IntervalPosition::Start).is_err());
     }
@@ -1754,7 +2205,10 @@ mod tests {
         let k = Kernel::default();
         let (geo, mut cc) = setup(&k, &[0.0, 1.0, 2.0]);
         let edge = H(1, ClassObjectKind::Edge);
-        cc.at_mut(0).expect("ivl").mid.set_class_object(PointClassType::Edge, Some(edge));
+        cc.at_mut(0)
+            .expect("ivl")
+            .mid
+            .set_class_object(PointClassType::Edge, Some(edge));
         let pc = cc.find_point_class(&k, &geo, 0.5, 1e-6).expect("inside");
         assert_eq!(pc.point_class(), PointClassType::Edge);
         let pc = cc.find_point_class(&k, &geo, 1.5, 1e-6).expect("inside");
@@ -1767,7 +2221,10 @@ mod tests {
         let (geo, mut cc) = setup(&k, &[0.0, 1.0, 2.0]);
         let edge = H(1, ClassObjectKind::Edge);
         for j in 0..2 {
-            cc.at_mut(j).expect("ivl").mid.set_class_object(PointClassType::Edge, Some(edge));
+            cc.at_mut(j)
+                .expect("ivl")
+                .mid
+                .set_class_object(PointClassType::Edge, Some(edge));
         }
         let tol = 1e-6;
         let all = Extent1d::from_min_max(0.2, 1.8);
@@ -1775,7 +2232,10 @@ mod tests {
         // an interval that only touches the second interval at its start skips it
         let first = Extent1d::from_min_max(0.2, 1.0);
         assert!(cc.is_coincident(&k, &geo, &first, tol).expect("walk"));
-        cc.at_mut(1).expect("ivl").mid.set_class_object(PointClassType::Unknown, None);
+        cc.at_mut(1)
+            .expect("ivl")
+            .mid
+            .set_class_object(PointClassType::Unknown, None);
         assert!(!cc.is_coincident(&k, &geo, &all, tol).expect("walk"));
         assert!(cc.is_coincident(&k, &geo, &first, tol).expect("walk"));
     }

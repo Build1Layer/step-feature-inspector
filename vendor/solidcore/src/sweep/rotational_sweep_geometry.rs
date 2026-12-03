@@ -50,7 +50,7 @@
 //!   test (its sweep amount is unused); `SM_DEBUG_CODE` blocks, `SM_ASSERT`s and
 //!   `smos_WriteBuffer` messages are dropped.
 //! - **Analytic revolutions** (not upstream: WR-448, tangency-labs/solidcore#545;
-//!   upstream fork change, tangency-labs/smlib 0b143f7). With
+//!   SolidCraft change, tangency-labs/smlib 0b143f7). With
 //!   [`RotationalSweepGeometry::set_analytic_revolutions`] (off by default, so the
 //!   default follows `c9c5979`; `PrimitiveCreation`'s partial rotational sweep sets it
 //!   from `Kernel::fixes.revolve_analytic_profile_faces`), `EdgeSweepHigher` gives a line or circular arc its
@@ -88,12 +88,18 @@ const OP_LINE: &str = "sweep::rotational_sweep_geometry::check_edge_curve_line";
 const OP_VERTS: &str = "sweep::rotational_sweep_geometry::check_edge_vertices_on_axis";
 const OP_ON_AXIS: &str = "sweep::rotational_sweep_geometry::check_edge_on_axis";
 const OP_ROT_SRF: &str = "sweep::rotational_sweep_geometry::create_rot_srf";
-const OP_CLOSED: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::is_sweep_closed";
-const OP_START_CS: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::start_coord_system";
-const OP_VERTEX_SAME: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::vertex_sweep_same";
-const OP_EDGE_HIGHER: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::edge_sweep_higher";
-const OP_EDGE_SAME: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::edge_sweep_same";
-const OP_FACE_SAME: &str = "sweep::rotational_sweep_geometry::RotationalSweepGeometry::face_sweep_same";
+const OP_CLOSED: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::is_sweep_closed";
+const OP_START_CS: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::start_coord_system";
+const OP_VERTEX_SAME: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::vertex_sweep_same";
+const OP_EDGE_HIGHER: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::edge_sweep_higher";
+const OP_EDGE_SAME: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::edge_sweep_same";
+const OP_FACE_SAME: &str =
+    "sweep::rotational_sweep_geometry::RotationalSweepGeometry::face_sweep_same";
 
 /// `smos_Max` of two doubles.
 fn smos_max(a: f64, b: f64) -> f64 {
@@ -185,9 +191,20 @@ fn start_and_other(b: &Brep, e: EdgeId, op: &'static str) -> Result<(VertexId, V
 
 /// `sm_CheckEdgeVerticesOnAxis`: whether the edge's end vertices are within `eps` of
 /// the axis and, for a line, whether it is parallel or perpendicular to the axis.
-fn check_edge_vertices_on_axis(base_pt: Point3, axis: Vec3, b: &Brep, e: EdgeId, edge_is_line: bool, eps: f64) -> Result<VerticesOnAxis> {
+fn check_edge_vertices_on_axis(
+    base_pt: Point3,
+    axis: Vec3,
+    b: &Brep,
+    e: EdgeId,
+    edge_is_line: bool,
+    eps: f64,
+) -> Result<VerticesOnAxis> {
     // init output
-    let mut out = VerticesOnAxis { start_on: false, end_on: false, perp: false };
+    let mut out = VerticesOnAxis {
+        start_on: false,
+        end_on: false,
+        perp: false,
+    };
 
     // locals
     let (start_vtx, end_vtx) = start_and_other(b, e, OP_VERTS)?;
@@ -226,7 +243,15 @@ fn check_edge_vertices_on_axis(base_pt: Point3, axis: Vec3, b: &Brep, e: EdgeId,
 ///
 /// `SM_ERR` when a curved edge with both ends on the axis runs along only part of it
 /// ("edge crosses axis"); those of the intersection.
-fn check_edge_on_axis(k: &Kernel, base_pt: Point3, axis: Vec3, b: &Brep, e: EdgeId, edge_is_line: bool, eps: f64) -> Result<bool> {
+fn check_edge_on_axis(
+    k: &Kernel,
+    base_pt: Point3,
+    axis: Vec3,
+    b: &Brep,
+    e: EdgeId,
+    edge_is_line: bool,
+    eps: f64,
+) -> Result<bool> {
     // see if edge->EndVertices are on rotation axis
     let on = check_edge_vertices_on_axis(base_pt, axis, b, e, edge_is_line, eps)?;
 
@@ -245,7 +270,8 @@ fn check_edge_on_axis(k: &Kernel, base_pt: Point3, axis: Vec3, b: &Brep, e: Edge
 
     // line->Vertex end points
     let start_vtx = edge::vertex(b, e)?.ok_or_else(|| SolidError::null_pointer(OP_ON_AXIS))?;
-    let end_vtx = edge::other_vertex(b, e, Some(start_vtx))?.ok_or_else(|| SolidError::null_pointer(OP_ON_AXIS))?;
+    let end_vtx = edge::other_vertex(b, e, Some(start_vtx))?
+        .ok_or_else(|| SolidError::null_pointer(OP_ON_AXIS))?;
     let start_pt = vertex::point(b, start_vtx)?;
     let end_pt = vertex::point(b, end_vtx)?;
 
@@ -267,14 +293,29 @@ fn check_edge_on_axis(k: &Kernel, base_pt: Point3, axis: Vec3, b: &Brep, e: Edge
     let other_ivl = axis_line.natural_interval();
     let opts = CurveIntersectOptions {
         skip_global_coincidence_check: false,
-        handles: [Some(CurveHandle(0, this_ivl)), Some(CurveHandle(1, other_ivl))],
-        analytic_handles: [Some(CurveHandle(2, this_ivl)), Some(CurveHandle(3, other_ivl))],
+        handles: [
+            Some(CurveHandle(0, this_ivl)),
+            Some(CurveHandle(1, other_ivl)),
+        ],
+        analytic_handles: [
+            Some(CurveHandle(2, this_ivl)),
+            Some(CurveHandle(3, other_ivl)),
+        ],
     };
-    let solutions = curve.global_curve_intersect(k, &edge_iv, &axis_line, &Extent1d::from_min_max(line_min, line_max), eps, &opts)?;
+    let solutions = curve.global_curve_intersect(
+        k,
+        &edge_iv,
+        &axis_line,
+        &Extent1d::from_min_max(line_min, line_max),
+        eps,
+        &opts,
+    )?;
     let n_solutions = solutions.len();
 
     // sSolutions[1] with one solution reads the zero-filled slot after the last one
-    let second_type = solutions.get(1).map_or(SolutionType::NodesOnly, |s| s.solution_type);
+    let second_type = solutions
+        .get(1)
+        .map_or(SolutionType::NodesOnly, |s| s.solution_type);
 
     // no intersections, more than one, or one single valued solution: not on
     if n_solutions == 0 || n_solutions > 1 || second_type == SolutionType::SingleValue {
@@ -282,7 +323,9 @@ fn check_edge_on_axis(k: &Kernel, base_pt: Point3, axis: Vec3, b: &Brep, e: Edge
     }
 
     // Must be coincident segment
-    let first = solutions.get(0).ok_or_else(|| SolidError::sm_err(OP_ON_AXIS))?;
+    let first = solutions
+        .get(0)
+        .ok_or_else(|| SolidError::sm_err(OP_ON_AXIS))?;
 
     // Get start and end parameters of range on axis
     let axis_on_start = first.start.param(1)?;
@@ -301,7 +344,13 @@ fn check_edge_on_axis(k: &Kernel, base_pt: Point3, axis: Vec3, b: &Brep, e: Edge
 /// a B-spline kind) about the axis through `base_pt` along `axis` by `angle_deg`
 /// degrees, its circular direction v (the start trim curve parameter is always
 /// `SM_SP_U`).
-pub(crate) fn create_rot_srf(k: &Kernel, curve: &Curve, base_pt: Point3, axis: Vec3, angle_deg: f64) -> Result<BSplineSurface> {
+pub(crate) fn create_rot_srf(
+    k: &Kernel,
+    curve: &Curve,
+    base_pt: Point3,
+    axis: Vec3,
+    angle_deg: f64,
+) -> Result<BSplineSurface> {
     // only support BSpline Curves for now
     let bsc = bspline_curve_of(curve).ok_or_else(|| SolidError::null_pointer(OP_ROT_SRF))?;
 
@@ -311,7 +360,16 @@ pub(crate) fn create_rot_srf(k: &Kernel, curve: &Curve, base_pt: Point3, axis: V
         CurveKind::Line(l) => Some(l.line_vector()),
         _ => None,
     };
-    BSplineSurface::create_surf_of_revolution_with_line_vector(k, bsc, line_vector, base_pt, axis, angle_deg, false, None)
+    BSplineSurface::create_surf_of_revolution_with_line_vector(
+        k,
+        bsc,
+        line_vector,
+        base_pt,
+        axis,
+        angle_deg,
+        false,
+        None,
+    )
 }
 
 /// The sweep geometry of [`RotationalSweepGeometry::edge_sweep_higher`]. The four
@@ -401,7 +459,7 @@ pub struct RotationalSweepGeometry {
     angle: f64,
     /// `m_dEps`: the tolerance for geometry on the axis, zero sweep lengths, lines.
     eps: f64,
-    /// upstream fork change (tangency-labs/smlib 0b143f7): sweep a line or circular arc
+    /// SolidCraft change (tangency-labs/smlib 0b143f7): sweep a line or circular arc
     /// to its analytic surface (see [`Self::set_analytic_revolutions`]).
     analytic_revolutions: bool,
 }
@@ -412,7 +470,14 @@ impl RotationalSweepGeometry {
     /// be in `(0, 360]` away from `0` and `360` (upstream only asserts it).
     #[must_use]
     pub fn new(center: Point3, axis: Vec3, angle_deg: f64, eps: f64) -> Self {
-        Self { base: SweepGeometryCreation::new(eps), base_pt: center, axis: axis.unitize_or_z(), angle: angle_deg, eps, analytic_revolutions: false }
+        Self {
+            base: SweepGeometryCreation::new(eps),
+            base_pt: center,
+            axis: axis.unitize_or_z(),
+            angle: angle_deg,
+            eps,
+            analytic_revolutions: false,
+        }
     }
 
     /// `Copy`: a new sweep geometry from this one's data (the axis is unitized again)
@@ -426,7 +491,7 @@ impl RotationalSweepGeometry {
         new
     }
 
-    /// upstream fork change (tangency-labs/smlib 0b143f7, tangency-labs/solidcore#545):
+    /// SolidCraft change (tangency-labs/smlib 0b143f7, tangency-labs/solidcore#545):
     /// with `make_analytics` also set, [`Self::edge_sweep_higher`] gives an edge
     /// whose curve is a line or circular arc in a plane through the axis its
     /// cylinder, cone, sphere or torus ([`analytic_revolution`]) in place of the
@@ -637,7 +702,14 @@ impl RotationalSweepGeometry {
         }
 
         // degree 2
-        let circle = BSplineCurve::create_circle_segment(3, &a2p, rad, 0.0, self.angle, NurbCircleParam::Quadratic)?;
+        let circle = BSplineCurve::create_circle_segment(
+            3,
+            &a2p,
+            rad,
+            0.0,
+            self.angle,
+            NurbCircleParam::Quadratic,
+        )?;
 
         Ok(Some((Curve::from(circle), orig_vertex_tolerance)))
     }
@@ -706,10 +778,19 @@ impl RotationalSweepGeometry {
         if on_edge {
             return Ok(out);
         }
-        let original_edge_curve = original_edge_curve.ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))?;
+        let original_edge_curve =
+            original_edge_curve.ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))?;
 
         // check to see if the curve will sweep into a valid surface
-        let sweep_check = self.check_curve_sweep(k, original_edge_curve, &original_edge_ivl, eps, self.base_pt, self.axis, self.angle)?;
+        let sweep_check = self.check_curve_sweep(
+            k,
+            original_edge_curve,
+            &original_edge_ivl,
+            eps,
+            self.base_pt,
+            self.axis,
+            self.angle,
+        )?;
         if sweep_check != SweepCheckType::Okay {
             return Err(SolidError::sm_err(OP_EDGE_HIGHER));
         }
@@ -735,7 +816,13 @@ impl RotationalSweepGeometry {
         let mut is_plane = false;
         let (new_surf, surf_to_trim) = if is_line && on_axis.perp {
             // Creates the surface by SmBSplineSurface::CreateSurfOfRevolution
-            let surf_to_trim = create_rot_srf(k, &copied_orig_edge_curve, self.base_pt, self.axis, self.angle)?;
+            let surf_to_trim = create_rot_srf(
+                k,
+                &copied_orig_edge_curve,
+                self.base_pt,
+                self.axis,
+                self.angle,
+            )?;
 
             let (start_v_rad, _) = line_point_distance(self.base_pt, self.axis, start_pt);
             let (end_v_rad, _) = line_point_distance(self.base_pt, self.axis, end_pt);
@@ -756,7 +843,11 @@ impl RotationalSweepGeometry {
             let rot_center = 0.5 * (start_v_base_pt + end_v_base_pt);
 
             // the farther vertex gives more accurate results
-            let mut x_vect = if start_v_rad < end_v_rad { end_pt - end_v_base_pt } else { start_pt - start_v_base_pt };
+            let mut x_vect = if start_v_rad < end_v_rad {
+                end_pt - end_v_base_pt
+            } else {
+                start_pt - start_v_base_pt
+            };
 
             let z_dir = self.axis.unitize()?; // perhaps it is unit already
 
@@ -773,22 +864,38 @@ impl RotationalSweepGeometry {
             let plane_uv11 = rot_center + x_vect + y_vect;
 
             // (upstream passes the corners in this order)
-            let new_surf = BSplineSurface::create_bilinear_surface(plane_uv00, plane_uv01, plane_uv10, plane_uv11)?;
+            let new_surf = BSplineSurface::create_bilinear_surface(
+                plane_uv00, plane_uv01, plane_uv10, plane_uv11,
+            )?;
             is_plane = true;
             (new_surf, Some(Surface::from(surf_to_trim)))
         } else {
             // Creates the surface by SmBSplineSurface::CreateSurfOfRevolution
-            let new_surf = create_rot_srf(k, &copied_orig_edge_curve, self.base_pt, self.axis, self.angle)?;
+            let new_surf = create_rot_srf(
+                k,
+                &copied_orig_edge_curve,
+                self.base_pt,
+                self.axis,
+                self.angle,
+            )?;
             (new_surf, None)
         };
         let mut new_surf = Surface::from(new_surf);
 
-        // upstream fork change (tangency-labs/smlib 0b143f7, 9853e54): the cylinder,
+        // SolidCraft change (tangency-labs/smlib 0b143f7, 9853e54): the cylinder,
         // cone, sphere or torus the curve sweeps, in place of the B-spline before its
         // normal is taken (AnalyticSurface precedes it), which CopyAndAddAnalytics
         // does not give
         let analytic = if self.base.make_analytics && self.analytic_revolutions && !is_plane {
-            analytic_revolution(k, &copied_orig_edge_curve, self.base_pt, self.axis, self.angle, eps, Some(&new_surf))?
+            analytic_revolution(
+                k,
+                &copied_orig_edge_curve,
+                self.base_pt,
+                self.axis,
+                self.angle,
+                eps,
+                Some(&new_surf),
+            )?
         } else {
             None
         };
@@ -824,7 +931,12 @@ impl RotationalSweepGeometry {
         // represents the copy of the edge
         let natural = {
             let s = surf_to_trim.as_ref().unwrap_or(&new_surf);
-            s.create_natural_uv_trim_curves(k, &s.natural_uv_domain_with_nurb(k)?, start_trim_curve_param, false)?
+            s.create_natural_uv_trim_curves(
+                k,
+                &s.natural_uv_domain_with_nurb(k)?,
+                start_trim_curve_param,
+                false,
+            )?
         };
         let mut a3d: Vec<Option<Curve>> = natural.curves_3d.into_iter().map(Some).collect();
         let mut a_uv: Vec<Option<Line>> = natural.uv_curves.into_iter().map(Some).collect();
@@ -835,9 +947,15 @@ impl RotationalSweepGeometry {
         let mut roles = [Role::Base, Role::Side1, Role::Swept, Role::Side3];
 
         let (curve_start_pt, curve_end_pt) = {
-            let ec = a3d.first().and_then(Option::as_ref).ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))?;
+            let ec = a3d
+                .first()
+                .and_then(Option::as_ref)
+                .ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))?;
             let ivl = ec.natural_interval();
-            (ec.evaluate_point(k, ivl.min())?, ec.evaluate_point(k, ivl.max())?)
+            (
+                ec.evaluate_point(k, ivl.min())?,
+                ec.evaluate_point(k, ivl.max())?,
+            )
         };
 
         // The edge curve may be oriented arbitrarily wrt edge
@@ -876,9 +994,21 @@ impl RotationalSweepGeometry {
         let mut r3d: Vec<(Role, Curve)> = Vec::new();
         let mut r_uv: Vec<Line> = Vec::new();
         let mut r_orients: Vec<OrientType> = Vec::new();
-        let take = |v: &mut Vec<Option<Curve>>, i: usize| v.get_mut(i).and_then(Option::take).ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER));
-        let take_uv = |v: &mut Vec<Option<Line>>, i: usize| v.get_mut(i).and_then(Option::take).ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER));
-        let orient_at = |v: &[OrientType], i: usize| v.get(i).copied().ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER));
+        let take = |v: &mut Vec<Option<Curve>>, i: usize| {
+            v.get_mut(i)
+                .and_then(Option::take)
+                .ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))
+        };
+        let take_uv = |v: &mut Vec<Option<Line>>, i: usize| {
+            v.get_mut(i)
+                .and_then(Option::take)
+                .ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))
+        };
+        let orient_at = |v: &[OrientType], i: usize| {
+            v.get(i)
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP_EDGE_HIGHER))
+        };
         let role_at = |i: usize| roles.get(i).copied().unwrap_or(Role::Base);
 
         //------0----- processing the base curve
@@ -922,7 +1052,11 @@ impl RotationalSweepGeometry {
             r_uv.push(take_uv(&mut a_uv, 2)?);
         }
         out.edge_tol = orig_edge_tol;
-        let mut far_end_curve = if self.angle == 360.0 { None } else { Some(role_at(2)) };
+        let mut far_end_curve = if self.angle == 360.0 {
+            None
+        } else {
+            Some(role_at(2))
+        };
 
         //----3----- the second side curve (NULL if degenerate)
         let c = take(&mut a3d, 3)?;
@@ -953,7 +1087,9 @@ impl RotationalSweepGeometry {
         if is_degenerate && is_plane && self.angle > 360.0 - EFF_ZERO_SQRT {
             start_curve = None;
             remove_first(&mut r3d, &mut r_uv, &mut r_orients, keep_uv);
-            if (start_vert_curve.is_none() && !swap_start_end) || (end_vert_curve.is_none() && swap_start_end) {
+            if (start_vert_curve.is_none() && !swap_start_end)
+                || (end_vert_curve.is_none() && swap_start_end)
+            {
                 remove_first(&mut r3d, &mut r_uv, &mut r_orients, keep_uv);
             } else {
                 r3d.pop();
@@ -966,7 +1102,8 @@ impl RotationalSweepGeometry {
         }
 
         // All done
-        let index_of = |role: Option<Role>| role.and_then(|r| r3d.iter().position(|(x, _)| *x == r));
+        let index_of =
+            |role: Option<Role>| role.and_then(|r| r3d.iter().position(|(x, _)| *x == r));
         out.start_curve = index_of(start_curve);
         out.far_end_curve = index_of(far_end_curve);
         out.start_vert_curve = index_of(start_vert_curve);
@@ -999,7 +1136,15 @@ impl RotationalSweepGeometry {
 
         let is_line = check_edge_curve_line(Some(original_edge_curve), &original_edge_iv, eps)?;
 
-        let edge_on_axis = check_edge_on_axis(k, self.base_pt, self.axis, b, e, is_line, smos_max(self.eps, original_edge_tol))?;
+        let edge_on_axis = check_edge_on_axis(
+            k,
+            self.base_pt,
+            self.axis,
+            b,
+            e,
+            is_line,
+            smos_max(self.eps, original_edge_tol),
+        )?;
 
         let mut new_edge_curve = original_edge_curve.copy(k)?;
         let mut trim_ivl = edge::interval(b, e)?;
@@ -1026,14 +1171,20 @@ impl RotationalSweepGeometry {
     ///
     /// `SM_ERR_NULL_POINTER` for a face without surface; those of the copy and
     /// transform.
-    pub fn face_sweep_same(&self, k: &Kernel, b: &Brep, f: FaceId) -> Result<Option<(Surface, f64)>> {
+    pub fn face_sweep_same(
+        &self,
+        k: &Kernel,
+        b: &Brep,
+        f: FaceId,
+    ) -> Result<Option<(Surface, f64)>> {
         if (self.angle - 360.0).abs() < EFF_ZERO {
             return Ok(None); // Nothing required for this case
         }
 
         let orig_face_tol = face::p2::tolerance(b, f)?;
 
-        let original_face_surface = face::p2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP_FACE_SAME))?;
+        let original_face_surface =
+            face::p2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP_FACE_SAME))?;
 
         // Copy pOriginalFaceSurface, when possible as an analytic surface
         let mut new_face_surf = original_face_surface.copy_and_add_analytics(k)?;
@@ -1058,7 +1209,12 @@ const fn reverse_orientation(a: OrientType) -> OrientType {
 }
 
 /// `RemoveAt(0)` on the output arrays (the UV array only when it is filled).
-fn remove_first(r3d: &mut Vec<(Role, Curve)>, r_uv: &mut Vec<Line>, r_orients: &mut Vec<OrientType>, keep_uv: bool) {
+fn remove_first(
+    r3d: &mut Vec<(Role, Curve)>,
+    r_uv: &mut Vec<Line>,
+    r_orients: &mut Vec<OrientType>,
+    keep_uv: bool,
+) {
     if !r3d.is_empty() {
         r3d.remove(0);
     }
@@ -1074,7 +1230,9 @@ fn remove_first(r3d: &mut Vec<(Role, Curve)>, r_uv: &mut Vec<Line>, r_orients: &
 mod tests {
     use super::*;
     use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
-    use crate::topology::{Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Region, Shell, Vertex, Vertexuse, VertexuseOwner};
+    use crate::topology::{
+        Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Region, Shell, Vertex, Vertexuse, VertexuseOwner,
+    };
 
     /// A wire edge on the segment `a` -> `b` (parameters `[0, 1]`), as
     /// `MakeShellVertex` + `MakeWireEdgeVertex` link it.
@@ -1086,10 +1244,33 @@ mod tests {
     /// A wire edge from `a` to `c` on `curve` over `interval`.
     fn wire_on(curve: Curve, a: Point3, c: Point3, interval: Extent1d) -> (Brep, EdgeId) {
         let mut br = Brep::new();
-        let r = br.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let s = br.add_shell_record(Shell { faces: Vec::new(), region: Some(r), ..Shell::default() }).unwrap();
-        let v0 = br.add_vertex_record(Vertex { point: a, tolerance: 1e-6, ..Vertex::default() }).unwrap();
-        let v1 = br.add_vertex_record(Vertex { point: c, tolerance: 1e-6, ..Vertex::default() }).unwrap();
+        let r = br
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let s = br
+            .add_shell_record(Shell {
+                faces: Vec::new(),
+                region: Some(r),
+                ..Shell::default()
+            })
+            .unwrap();
+        let v0 = br
+            .add_vertex_record(Vertex {
+                point: a,
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
+        let v1 = br
+            .add_vertex_record(Vertex {
+                point: c,
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
         let e = br
             .add_edge_record(Edge {
                 vertices: [v0, v1],
@@ -1101,13 +1282,22 @@ mod tests {
             .unwrap();
         for (i, v) in [v0, v1].into_iter().enumerate() {
             let eu = EdgeuseId::from_index(i as u32);
-            let vu =
-                br.add_vertexuse_record(Vertexuse { vertex: Some(v), owner: VertexuseOwner::Edgeuse(Some(eu)), ..Vertexuse::default() }).unwrap();
+            let vu = br
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v),
+                    owner: VertexuseOwner::Edgeuse(Some(eu)),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             br.add_edgeuse_record(Edgeuse {
                 edge: Some(e),
                 owner: EdgeuseOwner::Shell(Some(s)),
                 vertexuse: Some(vu),
-                orientation: if i == 0 { OrientType::Same } else { OrientType::Opposite },
+                orientation: if i == 0 {
+                    OrientType::Same
+                } else {
+                    OrientType::Opposite
+                },
                 ..Edgeuse::default()
             })
             .unwrap();
@@ -1209,23 +1399,55 @@ mod tests {
         use crate::surface::surface::SurfaceKind;
         let k = Kernel::default();
         let arc = |centre: Point3, x: Vec3, y: Vec3, r: f64, start: f64, end: f64| {
-            let c = BSplineCurve::create_circle_segment(3, &Axis2Placement::new(centre, x, y), r, start, end, NurbCircleParam::Quadratic).unwrap();
+            let c = BSplineCurve::create_circle_segment(
+                3,
+                &Axis2Placement::new(centre, x, y),
+                r,
+                start,
+                end,
+                NurbCircleParam::Quadratic,
+            )
+            .unwrap();
             let ivl = c.natural_interval();
-            let (a, b) = (c.evaluate_point(ivl.min()).unwrap(), c.evaluate_point(ivl.max()).unwrap());
+            let (a, b) = (
+                c.evaluate_point(ivl.min()).unwrap(),
+                c.evaluate_point(ivl.max()).unwrap(),
+            );
             wire_on(Curve::from(c), a, b, ivl)
         };
         let cases = [
-            ("cylinder", wire(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0))),
-            ("cone", wire(Vec3::new(2.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0))),
+            (
+                "cylinder",
+                wire(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0)),
+            ),
+            (
+                "cone",
+                wire(Vec3::new(2.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            ),
             ("drill point", wire(Vec3::new(1.0, 0.0, 1.0), Vec3::ZERO)),
-            ("sphere", arc(Vec3::ZERO, -Vec3::Z, Vec3::X, 3.0, 0.0, 180.0)),
+            (
+                "sphere",
+                arc(Vec3::ZERO, -Vec3::Z, Vec3::X, 3.0, 0.0, 180.0),
+            ),
             ("dome", arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0, 0.0, 90.0)),
-            ("torus", arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, Vec3::Z, 1.5, 0.0, 360.0)),
+            (
+                "torus",
+                arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, Vec3::Z, 1.5, 0.0, 360.0),
+            ),
             // a full minor circle from the bottom (the partial torus's)
-            ("minor circle from the bottom", arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 1.5, 0.0, 360.0)),
-            ("fillet", arc(Vec3::new(4.0, 0.0, 1.0), Vec3::Z, Vec3::X, 1.0, 0.0, 90.0)),
+            (
+                "minor circle from the bottom",
+                arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 1.5, 0.0, 360.0),
+            ),
+            (
+                "fillet",
+                arc(Vec3::new(4.0, 0.0, 1.0), Vec3::Z, Vec3::X, 1.0, 0.0, 90.0),
+            ),
             // a tube range across 0 degrees (-60..30 from X towards Z)
-            ("fillet", arc(Vec3::new(4.0, 0.0, 1.0), Vec3::X, Vec3::Z, 1.0, -60.0, 30.0)),
+            (
+                "fillet",
+                arc(Vec3::new(4.0, 0.0, 1.0), Vec3::X, Vec3::Z, 1.0, -60.0, 30.0),
+            ),
         ];
         for (name, (b, e)) in cases {
             let upstream = RotationalSweepGeometry::new(Vec3::ZERO, Vec3::Z, 90.0, 1e-6);
@@ -1268,20 +1490,39 @@ mod tests {
                 // a curve falling along the axis or round its circle is laid out as the
                 // reversed curve's B-spline: the loop runs the other way round, its
                 // normal the analytic surface's at the curve's other end
-                assert!(matches!(name, "cone" | "drill point" | "fillet" | "minor circle from the bottom"), "{name}: {n_new:?} {n_old:?}");
+                assert!(
+                    matches!(
+                        name,
+                        "cone" | "drill point" | "fillet" | "minor circle from the bottom"
+                    ),
+                    "{name}: {n_new:?} {n_old:?}"
+                );
                 assert_eq!(new.trim_curves.len(), old.trim_curves.len(), "{name}");
                 assert_eq!(new.face_tol, old.face_tol, "{name}");
                 continue;
             }
             // the same loop: roles, orientations, tolerances and the normal (the
             // analytic surface's, to rounding)
-            assert!((n_new - n_old).length() < 1e-12, "{name}: {n_new:?} {n_old:?}");
+            assert!(
+                (n_new - n_old).length() < 1e-12,
+                "{name}: {n_new:?} {n_old:?}"
+            );
             assert_eq!(new.trim_curves.len(), old.trim_curves.len(), "{name}");
             assert_eq!(new.uv_trim_curves.len(), old.uv_trim_curves.len(), "{name}");
             assert_eq!(new.orients, old.orients, "{name}");
             assert_eq!(
-                (new.start_curve, new.far_end_curve, new.start_vert_curve, new.end_vert_curve),
-                (old.start_curve, old.far_end_curve, old.start_vert_curve, old.end_vert_curve),
+                (
+                    new.start_curve,
+                    new.far_end_curve,
+                    new.start_vert_curve,
+                    new.end_vert_curve
+                ),
+                (
+                    old.start_curve,
+                    old.far_end_curve,
+                    old.start_vert_curve,
+                    old.end_vert_curve
+                ),
                 "{name}"
             );
             assert_eq!(new.face_tol, old.face_tol, "{name}");
@@ -1291,7 +1532,10 @@ mod tests {
                 // (a closed trim collapsed to a point still has matching ends)
                 let lc = c.approximate_length(&k, &ci, 16, false).unwrap().0;
                 let ld = d.approximate_length(&k, &di, 16, false).unwrap().0;
-                assert!((lc - ld).abs() <= 1e-3 * ld, "{name} trim {i}: length {lc} {ld}");
+                assert!(
+                    (lc - ld).abs() <= 1e-3 * ld,
+                    "{name} trim {i}: length {lc} {ld}"
+                );
                 assert!(!c.is_degenerate(&k, 1e-6, None).unwrap(), "{name} trim {i}");
                 for (t, s) in [(ci.min(), di.min()), (ci.max(), di.max())] {
                     let p = c.evaluate_point(&k, t).unwrap();
@@ -1304,8 +1548,13 @@ mod tests {
                 for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
                     let p = c.evaluate_point(&k, ci.evaluate(f)).unwrap();
                     let w = uv.evaluate_point(ui.evaluate(f));
-                    let q = surface.evaluate_point(&k, crate::geom::vector2d::Point2::new(w.x, w.y)).unwrap();
-                    assert!((p - q).length() < 1e-9, "{name} uv trim at {f}: {p:?} {q:?}");
+                    let q = surface
+                        .evaluate_point(&k, crate::geom::vector2d::Point2::new(w.x, w.y))
+                        .unwrap();
+                    assert!(
+                        (p - q).length() < 1e-9,
+                        "{name} uv trim at {f}: {p:?} {q:?}"
+                    );
                 }
             }
         }
@@ -1315,8 +1564,20 @@ mod tests {
     fn rot_on_curve() {
         let k = Kernel::default();
         let g = z_sweep(90.0);
-        let line = Curve::from(Line::create_line_segment(3, Vec3::new(-1.0, 0.0, 0.0), Vec3::X, None).unwrap());
-        let r = g.check_curve_sweep(&k, &line, &Extent1d::from_min_max(0.0, 1.0), 1e-6, Vec3::ZERO, Vec3::Z, 90.0).unwrap();
+        let line = Curve::from(
+            Line::create_line_segment(3, Vec3::new(-1.0, 0.0, 0.0), Vec3::X, None).unwrap(),
+        );
+        let r = g
+            .check_curve_sweep(
+                &k,
+                &line,
+                &Extent1d::from_min_max(0.0, 1.0),
+                1e-6,
+                Vec3::ZERO,
+                Vec3::Z,
+                90.0,
+            )
+            .unwrap();
         assert_eq!(r, SweepCheckType::RotOnCurve);
         let (b, e) = wire(Vec3::new(-1.0, 0.0, 0.0), Vec3::X);
         assert!(g.edge_sweep_higher(&k, &b, e).is_err());

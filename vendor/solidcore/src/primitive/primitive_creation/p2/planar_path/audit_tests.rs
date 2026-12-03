@@ -32,12 +32,19 @@ fn injected() -> SolidError {
 }
 impl<'k> FaultAccess<'k> {
     fn new(k: &'k mut Kernel, fail: (&'static str, usize)) -> Self {
-        Self { inner: PrimitiveModel::new(k, Brep::new_with_infinite_region().unwrap()), allocated: vec![], deleted: vec![], calls: vec![], fail }
+        Self {
+            inner: PrimitiveModel::new(k, Brep::new_with_infinite_region().unwrap()),
+            allocated: vec![],
+            deleted: vec![],
+            calls: vec![],
+            fail,
+        }
     }
     fn check(&mut self, name: &'static str) -> Result<()> {
         self.calls.push(name);
         if (self.fail.0 == name && self.calls.iter().filter(|&&s| s == name).count() == self.fail.1)
-            || (self.fail.0 == "recover_search" && matches!(name, "with_breps_mut" | "project_and_trim"))
+            || (self.fail.0 == "recover_search"
+                && matches!(name, "with_breps_mut" | "project_and_trim"))
         {
             Err(injected())
         } else {
@@ -61,7 +68,12 @@ impl SweepAccess for FaultAccess<'_> {
     fn with_brep_mut<T>(
         &mut self,
         arg1: BrepId,
-        arg2: impl FnOnce(&mut Kernel, &mut Brep, &dyn Fn(FaceId) -> ObjectRef, &mut NotifyEnv<'_>) -> Result<T>,
+        arg2: impl FnOnce(
+            &mut Kernel,
+            &mut Brep,
+            &dyn Fn(FaceId) -> ObjectRef,
+            &mut NotifyEnv<'_>,
+        ) -> Result<T>,
     ) -> Result<T> {
         self.check("with_brep_mut")?;
         self.inner.with_brep_mut(arg1, arg2)
@@ -83,7 +95,11 @@ impl SweepAccess for FaultAccess<'_> {
         self.check("with_breps_mut")?;
         self.inner.with_breps_mut(arg1, arg2, arg3)
     }
-    fn with_brep_notifications<T>(&mut self, arg1: BrepId, arg2: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    fn with_brep_notifications<T>(
+        &mut self,
+        arg1: BrepId,
+        arg2: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         self.inner.with_brep_notifications(arg1, arg2)
     }
     fn retain_hcr(&mut self, arg1: BrepId, arg2: crate::blend::hcr::Hcr) -> Result<BrepId> {
@@ -101,13 +117,23 @@ impl SweepAccess for FaultAccess<'_> {
         self.deleted.push(id);
         self.inner.delete_brep(id);
     }
-    fn new_merge(&mut self, arg1: BrepId, arg2: BrepId, arg3: BrepId, arg4: f64, arg5: f64) -> Result<SweepMergeId> {
+    fn new_merge(
+        &mut self,
+        arg1: BrepId,
+        arg2: BrepId,
+        arg3: BrepId,
+        arg4: f64,
+        arg5: f64,
+    ) -> Result<SweepMergeId> {
         self.inner.new_merge(arg1, arg2, arg3, arg4, arg5)
     }
     fn merge_operands(&self, arg1: SweepMergeId) -> Result<(BrepId, BrepId)> {
         self.inner.merge_operands(arg1)
     }
-    fn merge_relations(&mut self, arg1: SweepMergeId) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
+    fn merge_relations(
+        &mut self,
+        arg1: SweepMergeId,
+    ) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
         self.inner.merge_relations(arg1)
     }
     fn copy_faces(
@@ -153,7 +179,12 @@ impl SweepAccess for FaultAccess<'_> {
     fn mark(&mut self, arg1: SweepEntity, arg2: MarkType) -> Result<()> {
         self.inner.mark(arg1, arg2)
     }
-    fn collect_faces(&mut self, arg1: FaceRef, arg2: MarkType, arg3: &mut Vec<FaceId>) -> Result<()> {
+    fn collect_faces(
+        &mut self,
+        arg1: FaceRef,
+        arg2: MarkType,
+        arg3: &mut Vec<FaceId>,
+    ) -> Result<()> {
         self.inner.collect_faces(arg1, arg2, arg3)
     }
     fn infinite_region(&mut self, b: BrepId) -> Result<crate::topology::RegionId> {
@@ -169,7 +200,11 @@ impl PrimitiveAccess for FaultAccess<'_> {
     fn delete_primitive_faces(&mut self, arg1: BrepId, arg2: &[FaceId]) -> Result<()> {
         self.inner.delete_primitive_faces(arg1, arg2)
     }
-    fn with_primitive_brep<T>(&mut self, arg1: BrepId, body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>) -> Result<T> {
+    fn with_primitive_brep<T>(
+        &mut self,
+        arg1: BrepId,
+        body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>,
+    ) -> Result<T> {
         self.inner.with_primitive_brep(arg1, body)
     }
     fn axis_inside_face(&mut self, arg1: FaceRef, arg2: &Curve) -> Result<bool> {
@@ -190,9 +225,18 @@ impl PrimitiveCreationAccess for FaultAccess<'_> {
     fn offset_map(&self, arg1: FaceRef) -> Result<Option<OffsetMapAttribute>> {
         self.inner.offset_map(arg1)
     }
-    fn project_and_trim(&mut self, arg1: BrepId, arg2: &BSplineCurve, arg3: Vec3, arg4: Point3, arg5: TrimType, arg6: f64) -> Result<()> {
+    fn project_and_trim(
+        &mut self,
+        arg1: BrepId,
+        arg2: &BSplineCurve,
+        arg3: Vec3,
+        arg4: Point3,
+        arg5: TrimType,
+        arg6: f64,
+    ) -> Result<()> {
         self.check("project_and_trim")?;
-        self.inner.project_and_trim(arg1, arg2, arg3, arg4, arg5, arg6)
+        self.inner
+            .project_and_trim(arg1, arg2, arg3, arg4, arg5, arg6)
     }
 
     fn stitch_faces(&mut self, b: BrepId, tol: f64) -> Result<()> {
@@ -214,7 +258,15 @@ impl PrimitiveCreationAccess for FaultAccess<'_> {
 }
 
 fn inputs() -> (Vec<Curve>, Vec<Curve>) {
-    let profile = BSplineCurve::create_circle_segment(3, &Axis2Placement::IDENTITY, 1.0, 0.0, 360.0, NurbCircleParam::Quadratic).unwrap();
+    let profile = BSplineCurve::create_circle_segment(
+        3,
+        &Axis2Placement::IDENTITY,
+        1.0,
+        0.0,
+        360.0,
+        NurbCircleParam::Quadratic,
+    )
+    .unwrap();
     let path = BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Z * 5.0).unwrap();
     (vec![profile.into()], vec![path.into()])
 }
@@ -235,8 +287,17 @@ fn audit_483_planar_straight_sweep_keeps_valid_result_with_all_flags() {
             enable_audited_fixes(&mut k);
         }
         let mut a = FaultAccess::new(&mut k, ("", 0));
-        let result =
-            PrimitiveCreation::create_sweep_along_planar_path(&mut a, PrimitiveModel::MAIN, &profiles, &paths, 1e-6, true, true, true).unwrap();
+        let result = PrimitiveCreation::create_sweep_along_planar_path(
+            &mut a,
+            PrimitiveModel::MAIN,
+            &profiles,
+            &paths,
+            1e-6,
+            true,
+            true,
+            true,
+        )
+        .unwrap();
         let body = a.brep(result).unwrap();
         assert!(crate::topology::brep::p2::is_manifold_solid(body).unwrap());
         assert!(!body.face_list().is_empty());
@@ -260,8 +321,22 @@ fn audit_483_planar_failures_release_owned_bodies_and_stop() {
         let mut k = Kernel::default();
         enable_audited_fixes(&mut k);
         let mut a = FaultAccess::new(&mut k, stage);
-        let result = PrimitiveCreation::create_sweep_along_planar_path(&mut a, PrimitiveModel::MAIN, &profiles, &paths, 1e-6, false, false, true);
-        assert_eq!(result.unwrap_err(), injected(), "stage {stage:?}, calls {:?}", a.calls);
+        let result = PrimitiveCreation::create_sweep_along_planar_path(
+            &mut a,
+            PrimitiveModel::MAIN,
+            &profiles,
+            &paths,
+            1e-6,
+            false,
+            false,
+            true,
+        );
+        assert_eq!(
+            result.unwrap_err(),
+            injected(),
+            "stage {stage:?}, calls {:?}",
+            a.calls
+        );
         assert_eq!(a.calls.last(), Some(&stage.0));
         assert!(!a.allocated.is_empty());
         for &id in &a.allocated {
@@ -280,7 +355,18 @@ fn audit_483_planar_trim_stops_before_second_operand_after_failure() {
     let mut a = FaultAccess::new(&mut k, ("project_and_trim", 1));
     let id = a.new_brep(PrimitiveModel::MAIN).unwrap();
     let other = a.new_brep(PrimitiveModel::MAIN).unwrap();
-    assert_eq!(trim_both(&mut a, [id, other], &cutting, Vec3::Z, [Vec3::X, Vec3::Y], 1e-6).unwrap_err(), injected());
+    assert_eq!(
+        trim_both(
+            &mut a,
+            [id, other],
+            &cutting,
+            Vec3::Z,
+            [Vec3::X, Vec3::Y],
+            1e-6
+        )
+        .unwrap_err(),
+        injected()
+    );
     assert_eq!(a.calls, vec!["project_and_trim"]);
 }
 
@@ -288,14 +374,28 @@ fn audit_483_planar_trim_stops_before_second_operand_after_failure() {
 fn audit_483_checked_sweep_supports_wr400_open_profiles() {
     let (_, paths) = inputs();
     let profiles = [
-        BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X).unwrap().into(),
-        BSplineCurve::create_line_segment(3, Vec3::X, Vec3::X + Vec3::Y).unwrap().into(),
+        BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X)
+            .unwrap()
+            .into(),
+        BSplineCurve::create_line_segment(3, Vec3::X, Vec3::X + Vec3::Y)
+            .unwrap()
+            .into(),
     ];
     let mut k = Kernel::default();
     enable_audited_fixes(&mut k);
     k.fixes.planar_path_uncapped_open_profiles = true;
     let mut a = FaultAccess::new(&mut k, ("", 0));
-    let id = PrimitiveCreation::create_sweep_along_planar_path(&mut a, PrimitiveModel::MAIN, &profiles, &paths, 1e-6, false, false, true).unwrap();
+    let id = PrimitiveCreation::create_sweep_along_planar_path(
+        &mut a,
+        PrimitiveModel::MAIN,
+        &profiles,
+        &paths,
+        1e-6,
+        false,
+        false,
+        true,
+    )
+    .unwrap();
     assert_eq!(a.brep(id).unwrap().face_list().len(), 2);
     assert!(!a.is_manifold_solid(id).unwrap());
     assert!(!a.deleted.contains(&id));
@@ -304,12 +404,26 @@ fn audit_483_checked_sweep_supports_wr400_open_profiles() {
 #[test]
 fn audit_483_union_failure_releases_every_owned_piece() {
     let (profiles, mut paths) = inputs();
-    paths.push(BSplineCurve::create_line_segment(3, Vec3::Z * 5.0, Vec3::Z * 10.0).unwrap().into());
+    paths.push(
+        BSplineCurve::create_line_segment(3, Vec3::Z * 5.0, Vec3::Z * 10.0)
+            .unwrap()
+            .into(),
+    );
     let mut k = Kernel::default();
     enable_audited_fixes(&mut k);
     let mut a = FaultAccess::new(&mut k, ("boolean_trees", 1));
     assert_eq!(
-        PrimitiveCreation::create_sweep_along_planar_path(&mut a, PrimitiveModel::MAIN, &profiles, &paths, 1e-6, false, false, true).unwrap_err(),
+        PrimitiveCreation::create_sweep_along_planar_path(
+            &mut a,
+            PrimitiveModel::MAIN,
+            &profiles,
+            &paths,
+            1e-6,
+            false,
+            false,
+            true
+        )
+        .unwrap_err(),
         injected()
     );
     assert_eq!(a.allocated.len(), 2);
@@ -321,15 +435,43 @@ fn audit_483_union_failure_releases_every_owned_piece() {
 
 #[test]
 fn audit_483_failed_mitre_search_is_returned() {
-    let profile = BSplineCurve::create_circle_segment(3, &Axis2Placement::IDENTITY, 0.05, 0.0, 360.0, NurbCircleParam::Quadratic).unwrap();
+    let profile = BSplineCurve::create_circle_segment(
+        3,
+        &Axis2Placement::IDENTITY,
+        0.05,
+        0.0,
+        360.0,
+        NurbCircleParam::Quadratic,
+    )
+    .unwrap();
     let paths = [
-        BSplineCurve::create_circle_segment(3, &Axis2Placement::IDENTITY, 5.0, 0.0, 90.0, NurbCircleParam::Quadratic).unwrap().into(),
-        BSplineCurve::create_line_segment(3, Vec3::Y * 5.0, Vec3::Y * 10.0).unwrap().into(),
+        BSplineCurve::create_circle_segment(
+            3,
+            &Axis2Placement::IDENTITY,
+            5.0,
+            0.0,
+            90.0,
+            NurbCircleParam::Quadratic,
+        )
+        .unwrap()
+        .into(),
+        BSplineCurve::create_line_segment(3, Vec3::Y * 5.0, Vec3::Y * 10.0)
+            .unwrap()
+            .into(),
     ];
     let mut k = Kernel::default();
     enable_audited_fixes(&mut k);
     let mut a = FaultAccess::new(&mut k, ("recover_search", 0));
-    let result = PrimitiveCreation::create_sweep_along_planar_path(&mut a, PrimitiveModel::MAIN, &[profile.into()], &paths, 1e-6, false, false, true);
+    let result = PrimitiveCreation::create_sweep_along_planar_path(
+        &mut a,
+        PrimitiveModel::MAIN,
+        &[profile.into()],
+        &paths,
+        1e-6,
+        false,
+        false,
+        true,
+    );
     assert_eq!(result.unwrap_err(), injected(), "{:?}", a.calls);
     // fork c8f6a31 (`CreateSweepAlongPlanarPath`, `SER(pBrepBefore->BrepIntersect(..))`,
     // #2009): the failed mitre intersection search is returned, before any trim.
@@ -343,7 +485,13 @@ fn audit_483_failed_mitre_search_is_returned() {
 /// A closed unit square of lines in the XY plane (the taper profile).
 fn square() -> Vec<Curve> {
     let c = [Vec3::ZERO, Vec3::X, Vec3::X + Vec3::Y, Vec3::Y, Vec3::ZERO];
-    c.windows(2).map(|w| BSplineCurve::create_line_segment(3, w[0], w[1]).unwrap().into()).collect()
+    c.windows(2)
+        .map(|w| {
+            BSplineCurve::create_line_segment(3, w[0], w[1])
+                .unwrap()
+                .into()
+        })
+        .collect()
 }
 
 fn taper_with(pass_on: bool, fail: (&'static str, usize)) -> (Result<()>, Vec<&'static str>) {
@@ -404,7 +552,18 @@ fn issue_2009_pipe_sweep_passes_on_a_failed_circle() {
         let region = a.infinite_region(PrimitiveModel::MAIN).unwrap();
         let mut primitive = PrimitiveCreation::new(Some(region), 0, false);
         let (mut s, mut d, mut e) = (Vec::new(), Vec::new(), Vec::new());
-        let r = primitive.create_pipe_sweep(&mut a, PrimitiveModel::MAIN, 0.0, &path, 0.0, true, false, &mut s, &mut d, &mut e);
+        let r = primitive.create_pipe_sweep(
+            &mut a,
+            PrimitiveModel::MAIN,
+            0.0,
+            &path,
+            0.0,
+            true,
+            false,
+            &mut s,
+            &mut d,
+            &mut e,
+        );
         matches!(
             r,
             Err(SolidError::Upstream { operation, .. }) if operation.contains("ellipse")

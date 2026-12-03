@@ -23,7 +23,9 @@ use super::{find_side_edgeuse, need, new_corner_vertex, radial};
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::FilletCorner;
 use crate::blend::fillet_executive::session::SolverObject;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId, FilletVertexType,
+};
 use crate::blend::fillet_solver::p1::FilletSolver;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::intersect::point_class::PointClassType;
@@ -92,7 +94,11 @@ pub enum JoinTopology {
 /// The live solver `id` (`NULL`: `SM_ERR_NULL_POINTER`).
 fn live(solvers: &[Option<SolverObject>], id: Option<FilletSolverId>) -> Result<&FilletSolver> {
     let id = id.ok_or_else(|| SolidError::null_pointer(OP))?;
-    solvers.get(id.0 as usize).and_then(Option::as_ref).map(SolverObject::base).ok_or_else(|| invalid("corner solver is not live"))
+    solvers
+        .get(id.0 as usize)
+        .and_then(Option::as_ref)
+        .map(SolverObject::base)
+        .ok_or_else(|| invalid("corner solver is not live"))
 }
 
 /// Whether two blends at a Join are constant and differ: for each of the two faces of side
@@ -115,7 +121,9 @@ fn unequal_blends(
     }
     let mut offsets = Vec::new();
     for (&id, face) in ids.iter().zip(faces) {
-        let object = id.and_then(|id| solvers.get(id.0 as usize)).and_then(Option::as_ref);
+        let object = id
+            .and_then(|id| solvers.get(id.0 as usize))
+            .and_then(Option::as_ref);
         let Some(SolverObject::ConstantRadius(object)) = object else {
             return Ok(None);
         };
@@ -141,12 +149,18 @@ fn unequal_blends(
 }
 
 fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-    CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+    CornerLookup {
+        this: Some((Some(corner), this)),
+        ..Default::default()
+    }
 }
 
 /// `(face, radial face)` of `eu`.
 fn faces_of(target: &Brep, eu: EdgeuseId) -> Result<[Option<FaceId>; 2]> {
-    Ok([eu1::face(target, eu)?, eu1::face(target, radial(target, eu)?)?])
+    Ok([
+        eu1::face(target, eu)?,
+        eu1::face(target, radial(target, eu)?)?,
+    ])
 }
 
 /// `sm_JoinSides`: `[side][blend]` the blend's face on each side, and `[side]` the edge
@@ -159,7 +173,9 @@ fn faces_of(target: &Brep, eu: EdgeuseId) -> Result<[Option<FaceId>; 2]> {
 type JoinSides = ([[Option<FaceId>; 2]; 2], [Vec<EdgeuseId>; 2]);
 
 fn join_sides(target: &Brep, solver_eus: &[EdgeuseId], all_eus: &[EdgeuseId]) -> Result<JoinSides> {
-    let eu1_ = *solver_eus.first().ok_or_else(|| invalid("corner without blended edge use"))?;
+    let eu1_ = *solver_eus
+        .first()
+        .ok_or_else(|| invalid("corner without blended edge use"))?;
     let [f0, f1] = faces_of(target, eu1_)?;
     let mut side = [[f0, f0], [f1, f1]];
     let mut between: [Vec<EdgeuseId>; 2] = [Vec::new(), Vec::new()];
@@ -185,7 +201,9 @@ fn join_sides(target: &Brep, solver_eus: &[EdgeuseId], all_eus: &[EdgeuseId]) ->
     if all_eus.len() <= 2 {
         return Ok((side, between));
     }
-    let eu2_ = *solver_eus.get(1).ok_or_else(|| invalid("corner without second blended edge use"))?;
+    let eu2_ = *solver_eus
+        .get(1)
+        .ok_or_else(|| invalid("corner without second blended edge use"))?;
     let edge2 = eu1::edge(target, eu2_)?;
     let total = all_eus.len();
     let (mut idx1, mut idx2) = (None, None);
@@ -201,7 +219,12 @@ fn join_sides(target: &Brep, solver_eus: &[EdgeuseId], all_eus: &[EdgeuseId]) ->
     let (Some(idx1), Some(idx2)) = (idx1, idx2) else {
         return Err(SolidError::sm_err(OP));
     };
-    let at = |kk: usize| all_eus.get(kk).copied().ok_or_else(|| invalid("edge use index past the ring"));
+    let at = |kk: usize| {
+        all_eus
+            .get(kk)
+            .copied()
+            .ok_or_else(|| invalid("edge use index past the ring"))
+    };
     // (ULONG kk = (lIdx1 + 1) % lTotal; kk != lIdx2; kk = (kk + 1) % lTotal): at most
     // lTotal steps
     let mut kk = (idx1 + 1) % total;
@@ -219,19 +242,35 @@ fn join_sides(target: &Brep, solver_eus: &[EdgeuseId], all_eus: &[EdgeuseId]) ->
     let blended = [eu1_, eu2_];
     let known = usize::from(between[0].is_empty());
     let other = 1 - known;
-    let (Some(&first_known), Some(&last_known)) = (between.get(known).and_then(|b| b.first()), between.get(known).and_then(|b| b.last())) else {
+    let (Some(&first_known), Some(&last_known)) = (
+        between.get(known).and_then(|b| b.first()),
+        between.get(known).and_then(|b| b.last()),
+    ) else {
         return Err(SolidError::sm_err(OP));
     };
-    let neighbour = if known == 0 { [first_known, last_known] } else { [last_known, first_known] };
+    let neighbour = if known == 0 {
+        [first_known, last_known]
+    } else {
+        [last_known, first_known]
+    };
     for bb in 0..2 {
-        let eu = *blended.get(bb).ok_or_else(|| invalid("blend index past 1"))?;
-        let nb = *neighbour.get(bb).ok_or_else(|| invalid("blend index past 1"))?;
-        let known_face = face_by_two_edgeuses(target, Some(eu), Some(nb), None)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let eu = *blended
+            .get(bb)
+            .ok_or_else(|| invalid("blend index past 1"))?;
+        let nb = *neighbour
+            .get(bb)
+            .ok_or_else(|| invalid("blend index past 1"))?;
+        let known_face = face_by_two_edgeuses(target, Some(eu), Some(nb), None)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let faces = faces_of(target, eu)?;
         if Some(known_face) != faces[0] && Some(known_face) != faces[1] {
             return Err(SolidError::sm_err(OP));
         }
-        let other_face = if Some(known_face) == faces[0] { faces[1] } else { faces[0] };
+        let other_face = if Some(known_face) == faces[0] {
+            faces[1]
+        } else {
+            faces[0]
+        };
         if let Some(slot) = side.get_mut(known).and_then(|s| s.get_mut(bb)) {
             *slot = Some(known_face);
         }
@@ -267,7 +306,14 @@ impl FilletCorner {
     /// invalid topology; those of the rail lookups and pseudo-topology operations.
     #[allow(clippy::too_many_lines)] // one fork routine
     pub fn make_join_topology(&mut self, env: JoinTopologyEnv<'_>) -> Result<JoinTopology> {
-        let JoinTopologyEnv { k, target, pseudo, corner, solvers, solver_eu_solvers } = env;
+        let JoinTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+            solver_eu_solvers,
+        } = env;
         let solver_eus = need(self.solver_eus.clone(), "corner without blended edge uses")?;
         let all_eus = need(self.all_eus.clone(), "corner without outward edge uses")?;
         let blends = solver_eus.len();
@@ -294,7 +340,9 @@ impl FilletCorner {
             fs.push(solver);
         }
         let first_side = side.get(first).copied().unwrap_or_default();
-        if let Some((blend, builds)) = unequal_blends(k, target, solvers, &solver_eu_solvers, first_side)? {
+        if let Some((blend, builds)) =
+            unequal_blends(k, target, solvers, &solver_eu_solvers, first_side)?
+        {
             return Ok(JoinTopology::RefusedUnequalOffsets { blend, builds });
         }
 
@@ -306,17 +354,28 @@ impl FilletCorner {
                 let side_eu = find_side_edgeuse(
                     target,
                     *solver_eus.first().ok_or_else(|| SolidError::sm_err(OP))?,
-                    *between.get(s).and_then(|b| b.first()).ok_or_else(|| SolidError::sm_err(OP))?,
+                    *between
+                        .get(s)
+                        .and_then(|b| b.first())
+                        .ok_or_else(|| SolidError::sm_err(OP))?,
                 )?
                 .ok_or_else(|| SolidError::null_pointer(OP))?;
                 let v = pseudo.fillet_vertex_mut(fv)?;
                 v.set_point_class(PointClassType::Edgeuse, Some(EntityRef::Edgeuse(side_eu)));
                 v.set_fillet_vertex_type(FilletVertexType::RailXEdgeuse);
             } else {
-                let face = side.get(s).and_then(|f| f.first()).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+                let face = side
+                    .get(s)
+                    .and_then(|f| f.first())
+                    .copied()
+                    .ok_or_else(|| SolidError::sm_err(OP))?;
                 let v = pseudo.fillet_vertex_mut(fv)?;
                 v.set_point_class(PointClassType::Face, face.map(EntityRef::Face));
-                v.set_fillet_vertex_type(if ee == 0 { FilletVertexType::JoinSection } else { FilletVertexType::Mate });
+                v.set_fillet_vertex_type(if ee == 0 {
+                    FilletVertexType::JoinSection
+                } else {
+                    FilletVertexType::Mate
+                });
             }
             self.vertices.push(fv);
             if let Some(slot) = ends.get_mut(ee) {
@@ -327,15 +386,27 @@ impl FilletCorner {
             return Err(SolidError::sm_err(OP));
         };
         if !on_edge.get(other).copied().unwrap_or(false) {
-            pseudo.fillet_vertex_mut(other_fv)?.set_mate(0, Some(first_fv));
-            pseudo.fillet_vertex_mut(first_fv)?.set_mate(0, Some(other_fv));
+            pseudo
+                .fillet_vertex_mut(other_fv)?
+                .set_mate(0, Some(first_fv));
+            pseudo
+                .fillet_vertex_mut(first_fv)?
+                .set_mate(0, Some(other_fv));
         }
 
         // the shared section
         let section = pseudo.make_fillet_edge(Some(first_fv), Some(other_fv), Some(corner))?;
-        pseudo.fillet_edge_mut(section)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
-        let prim = need(eu1::primary_edgeuse(pseudo.brep(), section)?, "fillet edge without primary edge use")?;
-        let mate = need(eu1::mate(pseudo.brep(), prim)?, "fillet edge use without mate")?;
+        pseudo
+            .fillet_edge_mut(section)?
+            .set_fillet_edge_type(FilletEdgeType::CrossSection);
+        let prim = need(
+            eu1::primary_edgeuse(pseudo.brep(), section)?,
+            "fillet edge without primary edge use",
+        )?;
+        let mate = need(
+            eu1::mate(pseudo.brep(), prim)?,
+            "fillet edge use without mate",
+        )?;
         let first_geom = *geoms.first().ok_or_else(|| SolidError::sm_err(OP))?;
         let last_geom = *geoms.last().ok_or_else(|| SolidError::sm_err(OP))?;
         pseudo.set_edgeuse_fillet_geom(prim, Some(first_geom))?;
@@ -346,7 +417,11 @@ impl FilletCorner {
         for ii in 0..blends {
             let solver = *fs.get(ii).ok_or_else(|| SolidError::sm_err(OP))?;
             let geom = *geoms.get(ii).ok_or_else(|| SolidError::sm_err(OP))?;
-            let face = side.get(first).and_then(|f| f.get(ii)).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+            let face = side
+                .get(first)
+                .and_then(|f| f.get(ii))
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             let rail = solver.find_index_of_rail_on_face(target, face)?;
             if rail > 1 {
                 return Err(SolidError::sm_err(OP));
@@ -360,10 +435,22 @@ impl FilletCorner {
                     (other_rail, other_fv, OrientType::Opposite),
                 ]
             } else {
-                &[(rail, first_fv, OrientType::Unknown), (other_rail, other_fv, OrientType::Unknown)]
+                &[
+                    (rail, first_fv, OrientType::Unknown),
+                    (other_rail, other_fv, OrientType::Unknown),
+                ]
             };
             for &(r, fv, orient) in ends {
-                pseudo.make_rail_edgeuse_on(geom, r, Some(fv), orient, None, lookup(corner, self), solver, target)?;
+                pseudo.make_rail_edgeuse_on(
+                    geom,
+                    r,
+                    Some(fv),
+                    orient,
+                    None,
+                    lookup(corner, self),
+                    solver,
+                    target,
+                )?;
             }
         }
 

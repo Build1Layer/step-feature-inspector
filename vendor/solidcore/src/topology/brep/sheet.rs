@@ -50,6 +50,10 @@ pub fn face_on(k: &mut Kernel, b: &mut Brep, surface: Surface, bx: &Extent2d) ->
     let key_of = env.key_of;
     let this_face = |f: FaceId| key_of(EntityRef::Face(f));
     let mut marks = Marks::default();
-    let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+    let mut fenv = FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
     create_face_from_surface(k, b, Some(surface), bx, &mut fenv)
 }

@@ -82,7 +82,9 @@ use crate::math::{max2, rad_to_deg, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UN
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_surface::SurfParamType;
 use crate::nurbs::knots::Side;
-use crate::surface::surface::p2::{CreateUvTrimCurvePathType, DropCurveFail, DropCurveFailArgs, UNSURE};
+use crate::surface::surface::p2::{
+    CreateUvTrimCurvePathType, DropCurveFail, DropCurveFailArgs, UNSURE,
+};
 use crate::surface::surface::p4::is_point_on_normal as is_point_on_normal_p4;
 use crate::surface::surface::Surface;
 use crate::surface::surface_cache::p1::SurfaceCache;
@@ -200,16 +202,31 @@ fn is_point_on_normal(
     tangent: Vec3,
     approx_tol_3d: f64,
 ) -> Result<PointOnNormal> {
-    let r = is_point_on_normal_p4(k, surface, Some(domain), uv, point, Some(tangent), approx_tol_3d)?;
-    Ok(PointOnNormal { is_good: r.good_point, drop_to_surf: r.drop_to_surf, approx_dev: r.approx_dev })
+    let r = is_point_on_normal_p4(
+        k,
+        surface,
+        Some(domain),
+        uv,
+        point,
+        Some(tangent),
+        approx_tol_3d,
+    )?;
+    Ok(PointOnNormal {
+        is_good: r.good_point,
+        drop_to_surf: r.drop_to_surf,
+        approx_dev: r.approx_dev,
+    })
 }
 
 /// The sector of a counter-clockwise angle from a boundary tangent:
 /// `(-PI + lim, -lim)` is `first`, `(lim, PI - lim)` the other side, anything else
 /// along the boundary.
 fn sector(ang: f64, lim: f64, first_inside: bool) -> PointContainment {
-    let (first, second) =
-        if first_inside { (PointContainment::Inside, PointContainment::Outside) } else { (PointContainment::Outside, PointContainment::Inside) };
+    let (first, second) = if first_inside {
+        (PointContainment::Inside, PointContainment::Outside)
+    } else {
+        (PointContainment::Outside, PointContainment::Inside)
+    };
     if ang > -PI + lim && ang < 0.0 - lim {
         first
     } else if ang > 0.0 + lim && ang < PI - lim {
@@ -291,9 +308,13 @@ impl DropPt {
     #[must_use]
     pub fn is_good_tangent_drop(&self, on_pole: Option<bool>) -> bool {
         if on_pole == Some(false) {
-            self.srf_to_crv_ang_deg < 3.0 && self.srf_to_crv_speed_ratio < 2.0 && self.srf_to_crv_speed_ratio > 0.5
+            self.srf_to_crv_ang_deg < 3.0
+                && self.srf_to_crv_speed_ratio < 2.0
+                && self.srf_to_crv_speed_ratio > 0.5
         } else {
-            self.srf_to_crv_ang_deg < 15.0 && self.srf_to_crv_speed_ratio < 4.0 && self.srf_to_crv_speed_ratio > 0.25
+            self.srf_to_crv_ang_deg < 15.0
+                && self.srf_to_crv_speed_ratio < 4.0
+                && self.srf_to_crv_speed_ratio > 0.25
         }
     }
 
@@ -321,7 +342,11 @@ impl DropPt {
     ) -> Result<PointContainment> {
         let u_range = uv_domain.u_interval();
         let v_range = uv_domain.v_interval();
-        let test = if test_bdry != SurfParamType::U && test_bdry != SurfParamType::V { SurfParamType::Both } else { test_bdry };
+        let test = if test_bdry != SurfParamType::U && test_bdry != SurfParamType::V {
+            SurfParamType::Both
+        } else {
+            test_bdry
+        };
 
         // Angle limit for 'along': default:[5 degrees]
         let ang_limit_rad = deg_to_rad(ang_limit_deg);
@@ -329,7 +354,9 @@ impl DropPt {
         let crv_tan = self.crv_pd[1];
 
         // when UVPt is on UMin/UMax boundary
-        if (test == SurfParamType::U || test == SurfParamType::Both) && u_range.is_value_on_boundary(uv0.x, uv_tol_x).0 {
+        if (test == SurfParamType::U || test == SurfParamType::Both)
+            && u_range.is_value_on_boundary(uv0.x, uv_tol_x).0
+        {
             // which surface bdry, Sv 1stDeriv, and m_SrfNorm
             let low = uv0.x < u_range.mid();
             let (_, _, sv) = surface.evaluate_1st_derivatives(k, uv0, low, false)?;
@@ -348,13 +375,16 @@ impl DropPt {
             // CurveTangent as Inside)
             if poc == PointContainment::Inside {
                 let other_uv = Point2::new(if low { u_range.max() } else { u_range.min() }, uv0.y);
-                let (_, _, other_sv) = surface.evaluate_1st_derivatives(k, other_uv, !low, false)?;
+                let (_, _, other_sv) =
+                    surface.evaluate_1st_derivatives(k, other_uv, !low, false)?;
                 let other_norm = surface.evaluate_normal(k, other_uv, side(!low), side(false))?;
                 let other_ang = other_norm.ccw_angle_between(other_sv, crv_tan)?;
                 if sector(other_ang, ang_limit_rad, !low) == PointContainment::Inside {
                     // upstream ignores AngleBetween's status (angle 0 on failure)
                     let other_normal_to_crv = other_norm.angle_between(crv_tan).unwrap_or(0.0);
-                    poc = if (self.normal_to_crv_ang_deg - 90.0).abs() < (rad_to_deg(other_normal_to_crv) - 90.0).abs() {
+                    poc = if (self.normal_to_crv_ang_deg - 90.0).abs()
+                        < (rad_to_deg(other_normal_to_crv) - 90.0).abs()
+                    {
                         PointContainment::Inside
                     } else {
                         PointContainment::Outside
@@ -365,7 +395,9 @@ impl DropPt {
         }
 
         // when UVPt is on VMin/VMax boundary
-        if (test == SurfParamType::V || test == SurfParamType::Both) && v_range.is_value_on_boundary(uv0.y, uv_tol_y).0 {
+        if (test == SurfParamType::V || test == SurfParamType::Both)
+            && v_range.is_value_on_boundary(uv0.y, uv_tol_y).0
+        {
             // which surface bdry, Su 1stDeriv, and m_SrfNorm
             let low = uv0.y < v_range.mid();
             let (_, su, _) = surface.evaluate_1st_derivatives(k, uv0, false, low)?;
@@ -378,12 +410,15 @@ impl DropPt {
             if poc == PointContainment::Inside {
                 // (upstream evaluates the other side with the u flag set to !low)
                 let other_uv = Point2::new(uv0.x, if low { v_range.max() } else { v_range.min() });
-                let (_, other_su, _) = surface.evaluate_1st_derivatives(k, other_uv, !low, false)?;
+                let (_, other_su, _) =
+                    surface.evaluate_1st_derivatives(k, other_uv, !low, false)?;
                 let other_norm = surface.evaluate_normal(k, other_uv, side(!low), side(false))?;
                 let other_ang = other_norm.ccw_angle_between(other_su, crv_tan)?;
                 if sector(other_ang, ang_limit_rad, low) == PointContainment::Inside {
                     let other_normal_to_crv = other_norm.angle_between(crv_tan).unwrap_or(0.0);
-                    poc = if (self.normal_to_crv_ang_deg - 90.0).abs() < (rad_to_deg(other_normal_to_crv) - 90.0).abs() {
+                    poc = if (self.normal_to_crv_ang_deg - 90.0).abs()
+                        < (rad_to_deg(other_normal_to_crv) - 90.0).abs()
+                    {
                         PointContainment::Inside
                     } else {
                         PointContainment::Outside
@@ -420,7 +455,12 @@ impl DropPt {
         _do_refinement: bool,
     ) -> Result<SpanAccuracy> {
         // init output
-        let mut out = SpanAccuracy { passes: true, max_drop_to_surf: 0.0, max_approx_dev: 0.0, max_drop_to_surf_param: self.t };
+        let mut out = SpanAccuracy {
+            passes: true,
+            max_drop_to_surf: 0.0,
+            max_approx_dev: 0.0,
+            max_drop_to_surf_param: self.t,
+        };
 
         let start = self;
         let ivl = Extent1d::from_min_max(start.t, end.t);
@@ -435,7 +475,13 @@ impl DropPt {
         }
 
         // Cubic Hermite approximation to UVCurve
-        let hermite = HermiteCurve::from_2d(start.uv_pd[0], start.uv_pd[1] * delta_t, end.uv_pd[0], end.uv_pd[1] * delta_t, 2);
+        let hermite = HermiteCurve::from_2d(
+            start.uv_pd[0],
+            start.uv_pd[1] * delta_t,
+            end.uv_pd[0],
+            end.uv_pd[1] * delta_t,
+            2,
+        );
 
         let num_test_points: u32 = 3;
         for ii in 0..num_test_points {
@@ -463,11 +509,23 @@ impl DropPt {
             let crv = curve.evaluate(k, start.t + normalized_t * delta_t, 1, true, true)?;
             let (crv_pnt, crv_tan) = match (crv.first(), crv.get(1)) {
                 (Some(p), Some(d)) => (*p, *d),
-                _ => return Err(SolidError::sm_err("intersect::surface_drop_lib::DropPt::test_span_accuracy")),
+                _ => {
+                    return Err(SolidError::sm_err(
+                        "intersect::surface_drop_lib::DropPt::test_span_accuracy",
+                    ))
+                }
             };
 
             // test SpanSmp[CrvPnt/SurfaceNormal dist] against sApproxTol3d
-            let (is_good, drop_to_surf, approx_dev) = match is_point_on_normal(k, surface, uv_domain, uv, crv_pnt, crv_tan, approx_tol_3d) {
+            let (is_good, drop_to_surf, approx_dev) = match is_point_on_normal(
+                k,
+                surface,
+                uv_domain,
+                uv,
+                crv_pnt,
+                crv_tan,
+                approx_tol_3d,
+            ) {
                 Ok(r) => (r.is_good, r.drop_to_surf, r.approx_dev),
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 // when smsurf_IsPointOnNormal fails - it's not a good point
@@ -500,7 +558,14 @@ impl DropPt {
     /// [`SolidError::Upstream`] with [`SM_ERR_OUTSIDE_OF_DOMAIN`] for a seam jump that
     /// cannot be snapped within tolerance (`end` unchanged); those of the surface
     /// evaluations.
-    pub fn check_seam_jump(&self, k: &Kernel, surface: &Surface, srf_closure: SurfParamType, approx_tol_3d: f64, end: &mut Self) -> Result<()> {
+    pub fn check_seam_jump(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        srf_closure: SurfParamType,
+        approx_tol_3d: f64,
+        end: &mut Self,
+    ) -> Result<()> {
         // no work - not a closed surface
         if srf_closure == SurfParamType::Neither {
             return Ok(());
@@ -508,15 +573,23 @@ impl DropPt {
 
         let start = self;
         let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
-        let outside = || SolidError::Upstream { operation: OP_SEAM, code: SM_ERR_OUTSIDE_OF_DOMAIN, entity: None };
+        let outside = || SolidError::Upstream {
+            operation: OP_SEAM,
+            code: SM_ERR_OUTSIDE_OF_DOMAIN,
+            entity: None,
+        };
 
         // Check u-direction when srf is closed in U and span length > 1/2 DomainLength
         let u_domain = uv_domain.u_interval();
         if (srf_closure == SurfParamType::U || srf_closure == SurfParamType::Both)
             && (end.uv_pd[0].x - start.uv_pd[0].x).abs() > u_domain.length() / 2.0
         {
-            let (start_3d, start_su, start_sv) =
-                surface.evaluate_1st_derivatives(k, start.uv_pd[0], start.from_left_u != Some(false), start.from_left_v != Some(false))?;
+            let (start_3d, start_su, start_sv) = surface.evaluate_1st_derivatives(
+                k,
+                start.uv_pd[0],
+                start.from_left_u != Some(false),
+                start.from_left_v != Some(false),
+            )?;
             let end_3d = surface.evaluate_point(k, end.uv_pd[0])?;
             let step_3d = end_3d - start_3d;
 
@@ -530,7 +603,11 @@ impl DropPt {
             // when span jumps seam - snap back to domain
             if numer < denom * -2.0 {
                 let mut snapped_uv = end.uv_pd[0];
-                snapped_uv.x = if end.uv_pd[0].x > u_domain.mid() { u_domain.min() } else { u_domain.max() };
+                snapped_uv.x = if end.uv_pd[0].x > u_domain.mid() {
+                    u_domain.min()
+                } else {
+                    u_domain.max()
+                };
                 let snapped_point = surface.evaluate_point(k, snapped_uv)?;
                 if snapped_point.distance(end_3d) <= approx_tol_3d {
                     end.uv_pd[0] = snapped_uv;
@@ -545,8 +622,12 @@ impl DropPt {
         if (srf_closure == SurfParamType::V || srf_closure == SurfParamType::Both)
             && (end.uv_pd[0].y - start.uv_pd[0].y).abs() > v_domain.length() / 2.0
         {
-            let (start_3d, start_su, start_sv) =
-                surface.evaluate_1st_derivatives(k, start.uv_pd[0], start.from_left_u != Some(false), start.from_left_v != Some(false))?;
+            let (start_3d, start_su, start_sv) = surface.evaluate_1st_derivatives(
+                k,
+                start.uv_pd[0],
+                start.from_left_u != Some(false),
+                start.from_left_v != Some(false),
+            )?;
             let end_3d = surface.evaluate_point(k, end.uv_pd[0])?;
             let step_3d = end_3d - start_3d;
 
@@ -559,7 +640,11 @@ impl DropPt {
 
             if numer < denom * -2.0 {
                 let mut snapped_uv = end.uv_pd[0];
-                snapped_uv.y = if end.uv_pd[0].y > v_domain.mid() { v_domain.min() } else { v_domain.max() };
+                snapped_uv.y = if end.uv_pd[0].y > v_domain.mid() {
+                    v_domain.min()
+                } else {
+                    v_domain.max()
+                };
                 let snapped_point = surface.evaluate_point(k, snapped_uv)?;
                 if snapped_point.distance(end_3d) <= approx_tol_3d {
                     end.uv_pd[0] = snapped_uv;
@@ -577,7 +662,14 @@ impl DropPt {
     /// tangent component across that boundary in both (`FixBoundaryTangents`).
     /// Returns whether anything changed (`rbFixBTChange`). `approx_tol_3d` is not
     /// used.
-    pub fn fix_boundary_tangents(&mut self, uv_domain: &Extent2d, end: &mut Self, uv_tol_x: f64, uv_tol_y: f64, _approx_tol_3d: f64) -> bool {
+    pub fn fix_boundary_tangents(
+        &mut self,
+        uv_domain: &Extent2d,
+        end: &mut Self,
+        uv_tol_x: f64,
+        uv_tol_y: f64,
+        _approx_tol_3d: f64,
+    ) -> bool {
         let mut changed = false;
         let start = self;
         let u_step = (end.uv_pd[0].x - start.uv_pd[0].x).abs();
@@ -586,28 +678,40 @@ impl DropPt {
         let max = uv_domain.max();
 
         // SpanStart and SpanEnd DropUVPts on UMin bdry - moving in V dir
-        if are_same_to_tol(start.uv_pd[0].x, min.x, uv_tol_x) && are_same_to_tol(end.uv_pd[0].x, min.x, uv_tol_x) && v_step > u_step {
+        if are_same_to_tol(start.uv_pd[0].x, min.x, uv_tol_x)
+            && are_same_to_tol(end.uv_pd[0].x, min.x, uv_tol_x)
+            && v_step > u_step
+        {
             start.uv_pd[1].x = 0.0;
             end.uv_pd[1].x = 0.0;
             changed = true;
         }
 
         // SpanStart and SpanEnd DropUVPts on UMax bdry - moving in V dir
-        if are_same_to_tol(start.uv_pd[0].x, max.x, uv_tol_x) && are_same_to_tol(end.uv_pd[0].x, max.x, uv_tol_x) && v_step > u_step {
+        if are_same_to_tol(start.uv_pd[0].x, max.x, uv_tol_x)
+            && are_same_to_tol(end.uv_pd[0].x, max.x, uv_tol_x)
+            && v_step > u_step
+        {
             start.uv_pd[1].x = 0.0;
             end.uv_pd[1].x = 0.0;
             changed = true;
         }
 
         // SpanStart and SpanEnd DropUVPts on VMin bdry - moving in U dir
-        if are_same_to_tol(start.uv_pd[0].y, min.y, uv_tol_y) && are_same_to_tol(end.uv_pd[0].y, min.y, uv_tol_y) && u_step > v_step {
+        if are_same_to_tol(start.uv_pd[0].y, min.y, uv_tol_y)
+            && are_same_to_tol(end.uv_pd[0].y, min.y, uv_tol_y)
+            && u_step > v_step
+        {
             start.uv_pd[1].y = 0.0;
             end.uv_pd[1].y = 0.0;
             changed = true;
         }
 
         // SpanStart and SpanEnd DropUVPts on VMax bdry - moving in U dir
-        if are_same_to_tol(start.uv_pd[0].y, max.y, uv_tol_y) && are_same_to_tol(end.uv_pd[0].y, max.y, uv_tol_y) && u_step > v_step {
+        if are_same_to_tol(start.uv_pd[0].y, max.y, uv_tol_y)
+            && are_same_to_tol(end.uv_pd[0].y, max.y, uv_tol_y)
+            && u_step > v_step
+        {
             start.uv_pd[1].y = 0.0;
             end.uv_pd[1].y = 0.0;
             changed = true;
@@ -672,7 +776,12 @@ pub fn stack_look(stack: &[f64]) -> Result<(f64, [Point2; 2])> {
 ///
 /// [`SolidError::InvalidInput`] for `3k` points (`k >= 2`), which upstream reads past
 /// (see the module notes).
-pub fn fix_boundary_curves(ctrl_poly: &mut [Point3], uv_domain: &Extent2d, uv_tol_x: f64, uv_tol_y: f64) -> Result<bool> {
+pub fn fix_boundary_curves(
+    ctrl_poly: &mut [Point3],
+    uv_domain: &Extent2d,
+    uv_tol_x: f64,
+    uv_tol_y: f64,
+) -> Result<bool> {
     let num_pts = ctrl_poly.len();
 
     // curve is expected to have at least one piecewise cubic segment
@@ -683,7 +792,10 @@ pub fn fix_boundary_curves(ctrl_poly: &mut [Point3], uv_domain: &Extent2d, uv_to
     // span count
     let num_spans = num_pts / 3;
     if 3 * num_spans >= num_pts {
-        return Err(SolidError::invalid_input(OP_FIX_CURVES, "control polygon of 3k points reads past its end"));
+        return Err(SolidError::invalid_input(
+            OP_FIX_CURVES,
+            "control polygon of 3k points reads past its end",
+        ));
     }
 
     let u0 = uv_domain.min().x;
@@ -764,8 +876,15 @@ pub fn fix_boundary_curves(ctrl_poly: &mut [Point3], uv_domain: &Extent2d, uv_to
 /// Removes the solutions whose start UV (`start.parameters[0..2]`) is within
 /// (`<`) `uv_tol_x` / `uv_tol_y` of an earlier one, keeping the earlier
 /// (`sm_RemoveDuplicateDropPointSolutions`).
-pub fn remove_duplicate_drop_point_solutions<O: SolutionObject>(solutions: &mut SolutionArray<O>, uv_tol_x: f64, uv_tol_y: f64) {
-    let uv_of = |s: &SolutionArray<O>, i: usize| s.get(i).map(|x| Point2::new(x.start.parameters[0], x.start.parameters[1]));
+pub fn remove_duplicate_drop_point_solutions<O: SolutionObject>(
+    solutions: &mut SolutionArray<O>,
+    uv_tol_x: f64,
+    uv_tol_y: f64,
+) {
+    let uv_of = |s: &SolutionArray<O>, i: usize| {
+        s.get(i)
+            .map(|x| Point2::new(x.start.parameters[0], x.start.parameters[1]))
+    };
     if solutions.len() > 1 {
         let mut ii = 1;
         while ii < solutions.len() {
@@ -865,14 +984,22 @@ fn drop_curve_trace<C: SolutionObject>(
         let mut cache = tracer_surface_cache::<TraceCacheObj>(k, &drop.base)?;
         drop.drop_trace(k, &mut cache, approx_tol_3d, None, None)?
     };
-    Ok(Trace { uv_curves: out.uv_curves, max_drop_dists: out.max_drop_dists, deviations: out.deviations })
+    Ok(Trace {
+        uv_curves: out.uv_curves,
+        max_drop_dists: out.max_drop_dists,
+        deviations: out.deviations,
+    })
 }
 
 /// `SM_CAST_PTR(SmBSplineCurve, pCurve) != NULL`: the curve is of a B-spline kind
 /// (`SmBSplineCurve` or a subclass: line, ellipse, hyperbola, parabola).
 const fn is_bspline_kind(curve: &Curve) -> bool {
     match curve.kind() {
-        CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_) | CurveKind::Hyperbola(_) | CurveKind::Parabola(_) => true,
+        CurveKind::BSpline(_)
+        | CurveKind::Line(_)
+        | CurveKind::Ellipse(_)
+        | CurveKind::Hyperbola(_)
+        | CurveKind::Parabola(_) => true,
         CurveKind::Hermite(_)
         | CurveKind::Conic(_)
         | CurveKind::Projected(_)
@@ -900,7 +1027,12 @@ pub struct IsoDrop {
 
 impl IsoDrop {
     const fn none() -> Self {
-        Self { successful: false, max_drop_to_surf: 0.0, iso_uv_curve: None, max_approx_dev: 0.0 }
+        Self {
+            successful: false,
+            max_drop_to_surf: 0.0,
+            iso_uv_curve: None,
+            max_approx_dev: 0.0,
+        }
     }
 }
 
@@ -997,7 +1129,11 @@ impl Surface {
         context: Option<DropSolveContext<'_, C>>,
     ) -> Result<DropAndTrim> {
         // init outputs
-        let mut out = DropAndTrim { max_drop_to_surf: 0.0, max_approx_dev: 0.0, uv_curves: Vec::new() };
+        let mut out = DropAndTrim {
+            max_drop_to_surf: 0.0,
+            max_approx_dev: 0.0,
+            uv_curves: Vec::new(),
+        };
         if let Some(r) = record.as_mut() {
             r.fail.un_init();
         }
@@ -1011,11 +1147,20 @@ impl Surface {
             curve,
             interval,
             curve_is_on_surface,
-            if approx_tol_3d == 0.0 { None } else { Some(approx_tol_3d) },
+            if approx_tol_3d == 0.0 {
+                None
+            } else {
+                Some(approx_tol_3d)
+            },
             context,
         )?;
 
-        for ((uv, &max_drop), &dev) in trace.uv_curves.into_iter().zip(&trace.max_drop_dists).zip(&trace.deviations) {
+        for ((uv, &max_drop), &dev) in trace
+            .uv_curves
+            .into_iter()
+            .zip(&trace.max_drop_dists)
+            .zip(&trace.deviations)
+        {
             // skip curves too far from Surface when bKeepAllDropCurves is FALSE
             if !keep_all_drop_curves && max_drop > approx_tol_3d {
                 continue;
@@ -1174,10 +1319,16 @@ impl Surface {
 
         // get Curve knots - trim them to the input interval range
         let (mut knots, _) = curve.knots(k, None)?;
-        while knots.first().is_some_and(|&k| k < interval.min() - EFF_ZERO_SQRT) {
+        while knots
+            .first()
+            .is_some_and(|&k| k < interval.min() - EFF_ZERO_SQRT)
+        {
             knots.remove(0);
         }
-        while knots.last().is_some_and(|&k| k > interval.max() + EFF_ZERO_SQRT) {
+        while knots
+            .last()
+            .is_some_and(|&k| k > interval.max() + EFF_ZERO_SQRT)
+        {
             knots.pop();
         }
 
@@ -1196,7 +1347,11 @@ impl Surface {
         let num_knots = knots.len();
         for i in 1..=num_knots {
             // get Surface UVPoint at even sized param steps along surface isoParameter Curve
-            let step = if i < num_knots { (i as f64 / num_knots as f64) * ivl_size } else { ivl_size };
+            let step = if i < num_knots {
+                (i as f64 / num_knots as f64) * ivl_size
+            } else {
+                ivl_size
+            };
             let uv_test = start_uv + dir_vec * step / scale;
             let uv_test = uv_domain.clamp_point(uv_test);
 
@@ -1232,14 +1387,21 @@ impl Surface {
 
         // skip degenerate parameter space curves
         let uv_size = uv_start.distance(uv_end);
-        if uv_size < EFF_ZERO_SQRT && (du.length_squared() <= EFF_ZERO || dv.length_squared() <= EFF_ZERO) {
+        if uv_size < EFF_ZERO_SQRT
+            && (du.length_squared() <= EFF_ZERO || dv.length_squared() <= EFF_ZERO)
+        {
             return Ok(IsoDrop::none());
         }
 
         // Passed all tests - make and output a parameter space line.
         let mut line = BSplineCurve::create_line_segment(2, uv_start, uv_end)?;
         line.edit_parameterization(interval)?;
-        Ok(IsoDrop { successful: true, max_drop_to_surf: max_drop, iso_uv_curve: Some(line), max_approx_dev: max_deviation })
+        Ok(IsoDrop {
+            successful: true,
+            max_drop_to_surf: max_drop,
+            iso_uv_curve: Some(line),
+            max_approx_dev: max_deviation,
+        })
     }
 }
 
@@ -1300,7 +1462,12 @@ mod tests {
     #[test]
     fn fix_boundary_curves_snaps() {
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let mut poly = vec![Point3::new(-0.1, 0.5, 0.0), Point3::new(-0.2, 0.6, 0.0), Point3::new(0.3, 0.7, 0.0), Point3::new(0.5, 0.5, 0.0)];
+        let mut poly = vec![
+            Point3::new(-0.1, 0.5, 0.0),
+            Point3::new(-0.2, 0.6, 0.0),
+            Point3::new(0.3, 0.7, 0.0),
+            Point3::new(0.5, 0.5, 0.0),
+        ];
         assert!(fix_boundary_curves(&mut poly, &d, 1e-9, 1e-9).expect("fix"));
         assert_eq!(poly[0].x, 0.0);
         assert_eq!(poly[1].x, 0.0);
@@ -1331,10 +1498,14 @@ mod tests {
         p.uv_pd[0] = Point2::new(0.0, 0.5);
         p.crv_pd[1] = Vec3::new(0.0, 1.0, 0.0);
         p.normal_to_crv_ang_deg = 90.0;
-        let r = p.is_moving_along_boundary(k, &s, &d, 1e-9, 1e-9, 5.0, SurfParamType::Both).expect("along");
+        let r = p
+            .is_moving_along_boundary(k, &s, &d, 1e-9, 1e-9, 5.0, SurfParamType::Both)
+            .expect("along");
         assert_eq!(r, PointContainment::OnBoundary);
         p.uv_pd[0] = Point2::new(0.5, 0.5);
-        let r = p.is_moving_along_boundary(k, &s, &d, 1e-9, 1e-9, 5.0, SurfParamType::Both).expect("interior");
+        let r = p
+            .is_moving_along_boundary(k, &s, &d, 1e-9, 1e-9, 5.0, SurfParamType::Both)
+            .expect("interior");
         assert_eq!(r, PointContainment::Unknown);
     }
 
@@ -1343,8 +1514,21 @@ mod tests {
         let k = &Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let c = Curve::from(crate::curve::line::Line::from_points(Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.0, 0.5, 0.0), 3));
-        let r = s.drop_iso_curve(k, &d, &c, &Extent1d::from_min_max(0.0, 1.0), Point2::new(0.0, 0.5), 1e-6).expect("iso");
+        let c = Curve::from(crate::curve::line::Line::from_points(
+            Vec3::new(0.0, 0.5, 0.0),
+            Vec3::new(1.0, 0.5, 0.0),
+            3,
+        ));
+        let r = s
+            .drop_iso_curve(
+                k,
+                &d,
+                &c,
+                &Extent1d::from_min_max(0.0, 1.0),
+                Point2::new(0.0, 0.5),
+                1e-6,
+            )
+            .expect("iso");
         assert!(r.successful);
         assert!(r.iso_uv_curve.is_some());
     }
@@ -1352,12 +1536,22 @@ mod tests {
     #[test]
     fn drop_and_trim_iso_line() {
         // the flat bilinear patch P(u, v) = (u, v, 0) and the u-iso line v = 0.3
-        let w = |x: f64, y: f64| crate::nurbs::math::CPoint::new(x, y, 0.0, crate::nurbs::math::NOW);
-        let net = vec![vec![w(0.0, 0.0), w(0.0, 1.0)], vec![w(1.0, 0.0), w(1.0, 1.0)]];
+        let w =
+            |x: f64, y: f64| crate::nurbs::math::CPoint::new(x, y, 0.0, crate::nurbs::math::NOW);
+        let net = vec![
+            vec![w(0.0, 0.0), w(0.0, 1.0)],
+            vec![w(1.0, 0.0), w(1.0, 1.0)],
+        ];
         let kn = vec![0.0, 0.0, 1.0, 1.0];
         let n = crate::nurbs::srf_basic::Surface::new(net, 1, 1, kn.clone(), kn).unwrap();
-        let s = Surface::from(crate::nurbs::b_spline_surface::BSplineSurface::from_nurb(n, false));
-        let c = Curve::from(crate::curve::line::Line::from_points(Vec3::new(0.0, 0.3, 0.0), Vec3::new(1.0, 0.3, 0.0), 3));
+        let s = Surface::from(crate::nurbs::b_spline_surface::BSplineSurface::from_nurb(
+            n, false,
+        ));
+        let c = Curve::from(crate::curve::line::Line::from_points(
+            Vec3::new(0.0, 0.3, 0.0),
+            Vec3::new(1.0, 0.3, 0.0),
+            3,
+        ));
         let r = s.drop_and_trim_curve::<crate::topology::ObjectHandle>(
             &Kernel::default(),
             &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
@@ -1374,9 +1568,19 @@ mod tests {
         assert!(r.max_approx_dev < 1e-9);
         let uv = &r.uv_curves[0];
         let ivl = uv.natural_interval();
-        let a = uv.evaluate_point(&Kernel::default(), ivl.min()).expect("start");
-        let b = uv.evaluate_point(&Kernel::default(), ivl.max()).expect("end");
-        assert!((a.x - 0.0).abs() < 1e-9 && (a.y - 0.3).abs() < 1e-9, "{a:?}");
-        assert!((b.x - 1.0).abs() < 1e-9 && (b.y - 0.3).abs() < 1e-9, "{b:?}");
+        let a = uv
+            .evaluate_point(&Kernel::default(), ivl.min())
+            .expect("start");
+        let b = uv
+            .evaluate_point(&Kernel::default(), ivl.max())
+            .expect("end");
+        assert!(
+            (a.x - 0.0).abs() < 1e-9 && (a.y - 0.3).abs() < 1e-9,
+            "{a:?}"
+        );
+        assert!(
+            (b.x - 1.0).abs() < 1e-9 && (b.y - 0.3).abs() < 1e-9,
+            "{b:?}"
+        );
     }
 }

@@ -65,7 +65,10 @@ use crate::nurbs::basis_adv::basis_derivs_array;
 use crate::nurbs::bezier::PASCAL_TRI;
 use crate::nurbs::crv_adv::p1::CurveEnd;
 use crate::nurbs::crv_basic::{curves_are_coincident, Curve};
-use crate::nurbs::crv_fit::p1::{interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs, ParamMethod};
+use crate::nurbs::crv_fit::p1::{
+    interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs,
+    ParamMethod,
+};
 use crate::nurbs::crv_tool::p2::make_compatible_knot_tol;
 use crate::nurbs::geom::{cpt_reflect, normalize, pt_along_vector, Plane};
 use crate::nurbs::index::{get, oob, set, storage, sx, ux};
@@ -175,7 +178,13 @@ pub struct GridPtsNormals {
 /// [`crate::limits::MAX_ALLOC_BYTES`], or an output reservation fails. This local
 /// budget excludes allocator overhead and other workspace and is checked after
 /// basis evaluation and control-point preparation.
-pub fn grid_pts_normals(sur: &Surface, u: &[f64], v: &[f64], ufl: Side, vfl: Side) -> Result<GridPtsNormals> {
+pub fn grid_pts_normals(
+    sur: &Surface,
+    u: &[f64],
+    v: &[f64],
+    ufl: Side,
+    vfl: Side,
+) -> Result<GridPtsNormals> {
     const OP: &str = OP_GRID;
     let idx = sur.indices();
     let (p, q) = (sx(idx.p, OP)?, sx(idx.q, OP)?);
@@ -202,9 +211,18 @@ pub fn grid_pts_normals(sur: &Surface, u: &[f64], v: &[f64], ufl: Side, vfl: Sid
     let nu = &bu.derivs;
     let nv = &bv.derivs;
     let pw = sur.cpts();
-    let qp: Vec<Vec<Vec3>> = pw.iter().map(|row| row.iter().map(|c| c.drop_w()).collect()).collect();
+    let qp: Vec<Vec<Vec3>> = pw
+        .iter()
+        .map(|row| row.iter().map(|c| c.drop_w()).collect())
+        .collect();
     let rational = sur.is_rational();
-    let w: Vec<Vec<f64>> = if rational { pw.iter().map(|row| row.iter().map(|c| c.w).collect()).collect() } else { Vec::new() };
+    let w: Vec<Vec<f64>> = if rational {
+        pw.iter()
+            .map(|row| row.iter().map(|c| c.w).collect())
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     admit_grid_output(grid_output_bytes(u.len(), v.len()))?;
     let mut points = grid_output(u.len(), v.len())?;
@@ -347,23 +365,52 @@ fn reorient(mut s: Surface, udir: bool) -> Surface {
 /// a C-max extension creates a weight outside `[WEIGHT_MIN, WEIGHT_MAX]`; errors of the
 /// span search, knot insertion and removal, least-squares solve and reflection;
 /// [`SolidError::NotConverged`] after [`MAX_EXTEND_DEPTH`] nested splits.
-pub fn extend_by_param_dist(sur: &Surface, par: f64, dir: Direction, end: CurveEnd, cont: ExtendContinuity) -> Result<Surface> {
-    extend_rec(sur, par, dir == Direction::U, end == CurveEnd::Start, cont, 0)
+pub fn extend_by_param_dist(
+    sur: &Surface,
+    par: f64,
+    dir: Direction,
+    end: CurveEnd,
+    cont: ExtendContinuity,
+) -> Result<Surface> {
+    extend_rec(
+        sur,
+        par,
+        dir == Direction::U,
+        end == CurveEnd::Start,
+        cont,
+        0,
+    )
 }
 
 #[allow(clippy::too_many_lines)]
-fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendContinuity, depth: usize) -> Result<Surface> {
+fn extend_rec(
+    sur: &Surface,
+    par: f64,
+    udir: bool,
+    start: bool,
+    cont: ExtendContinuity,
+    depth: usize,
+) -> Result<Surface> {
     const OP: &str = OP_EXTEND;
     use ExtendContinuity::{Cmax, G1, G1R, G2};
     if depth > MAX_EXTEND_DEPTH {
-        return Err(SolidError::NotConverged { operation: OP, iterations: u32::try_from(depth).unwrap_or(u32::MAX) });
+        return Err(SolidError::NotConverged {
+            operation: OP,
+            iterations: u32::try_from(depth).unwrap_or(u32::MAX),
+        });
     }
     let real_dir = if udir { Direction::U } else { Direction::V };
 
     // Local notation, with the extension direction as u.
     let a = reorient(sur.clone(), udir);
     let idx = a.indices();
-    let (n, m, p, r, s) = (sx(idx.n, OP)?, sx(idx.m, OP)?, sx(idx.p, OP)?, sx(idx.r, OP)?, sx(idx.s, OP)?);
+    let (n, m, p, r, s) = (
+        sx(idx.n, OP)?,
+        sx(idx.m, OP)?,
+        sx(idx.p, OP)?,
+        sx(idx.r, OP)?,
+        sx(idx.s, OP)?,
+    );
     let pw = a.cpts();
     let up = a.u_knots().to_vec();
     let vp = a.v_knots().to_vec();
@@ -374,16 +421,28 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
 
     // Check if need to recurse because par is too big.
     if cont == G1 || cont == G2 {
-        let big = if start { u0 - par > 0.9313 * (ur - u0) } else { par - ur > 0.9313 * (ur - u0) };
+        let big = if start {
+            u0 - par > 0.9313 * (ur - u0)
+        } else {
+            par - ur > 0.9313 * (ur - u0)
+        };
         if big {
-            let d2 = if start { par + 0.4671 * (ur - u0) } else { par - 0.4671 * (ur - u0) };
+            let d2 = if start {
+                par + 0.4671 * (ur - u0)
+            } else {
+                par - 0.4671 * (ur - u0)
+            };
             let first = extend_rec(sur, d2, udir, start, cont, depth + 1)?;
             return extend_rec(&first, par, udir, start, cont, depth + 1);
         }
     }
 
     // Let uu = point in range same distance from end as given par value.
-    let mut uu = if start { 2.0 * u0 - par } else { 2.0 * ur - par };
+    let mut uu = if start {
+        2.0 * u0 - par
+    } else {
+        2.0 * ur - par
+    };
     let mut d1 = f64::MAX;
     let mut jj: isize = 0;
     for ii in p.checked_add(1).ok_or_else(|| oob(OP))?..(r - p) {
@@ -462,7 +521,11 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
     let mq = m;
     let sq = s;
     let rq = nq + p + 1;
-    let mut rw: Net = if cont == G1R { Vec::new() } else { net(mq, kk, OP)? };
+    let mut rw: Net = if cont == G1R {
+        Vec::new()
+    } else {
+        net(mq, kk, OP)?
+    };
     let mut qw: Net = net(nq, mq, OP)?;
     let mut uq: Vec<f64> = storage(rq, OP)?;
     let mut vq: Vec<f64> = storage(sq, OP)?;
@@ -501,7 +564,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             for jj in 0..=m {
                 for ii in 1..p {
                     let d1 = ii as f64 / d2;
-                    let c = CPoint::combine2(1.0 - d1, g2(&qw, 0, jj, OP)?, d1, g2(&pw, 0, jj, OP)?);
+                    let c =
+                        CPoint::combine2(1.0 - d1, g2(&qw, 0, jj, OP)?, d1, g2(&pw, 0, jj, OP)?);
                     s2(&mut qw, ii, jj, c, OP)?;
                 }
             }
@@ -532,7 +596,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             for jj in 0..=m {
                 for ii in 1..p {
                     let d1 = ii as f64 / d2;
-                    let c = CPoint::combine2(1.0 - d1, g2(&qw, n, jj, OP)?, d1, g2(&qw, nq, jj, OP)?);
+                    let c =
+                        CPoint::combine2(1.0 - d1, g2(&qw, n, jj, OP)?, d1, g2(&qw, nq, jj, OP)?);
                     s2(&mut qw, n + ii, jj, c, OP)?;
                 }
             }
@@ -656,7 +721,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             // Get reflection plane.
             let p1 = g2(&rw, ii, kby, OP)?.to_euclid();
             let p2 = g2(&rw, ii, kby + 1, OP)?.to_euclid();
-            let (v, _) = normalize(p1 - p2).map_err(|_| SolidError::nlib(OP, NlibCode::Geometry))?;
+            let (v, _) =
+                normalize(p1 - p2).map_err(|_| SolidError::nlib(OP, NlibCode::Geometry))?;
             let pln = Plane::new(p1, v);
             let mut k = kby - 1;
             for jj in 1..=kby {
@@ -668,9 +734,17 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
 
         if !rat && cont == G2 && pq > 1 {
             // Recompute second row using C2 condition.
-            let d1 = 2.0 + (get(&ub, p + 2, OP)? - get(&ub, p + 1, OP)?) / (get(&ub, p + 1, OP)? - get(&ub, 0, OP)?);
+            let d1 = 2.0
+                + (get(&ub, p + 2, OP)? - get(&ub, p + 1, OP)?)
+                    / (get(&ub, p + 1, OP)? - get(&ub, 0, OP)?);
             for ii in 0..=nn {
-                let c = CPoint::translate_sum2(g2(&rw, ii, kby + 2, OP)?, d1, g2(&rw, ii, kby - 1, OP)?, -d1, g2(&rw, ii, kby + 1, OP)?);
+                let c = CPoint::translate_sum2(
+                    g2(&rw, ii, kby + 2, OP)?,
+                    d1,
+                    g2(&rw, ii, kby - 1, OP)?,
+                    -d1,
+                    g2(&rw, ii, kby + 1, OP)?,
+                );
                 s2(&mut rw, ii, kby - 2, c, OP)?;
             }
         }
@@ -688,7 +762,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             let d1 = 2.0 + tal * (get(&uq, kkt, OP)? - get(&uq, kkt - 1, OP)?) / pqf;
             for ii in 0..=nn {
                 // Recompute first row for G1.
-                let c = CPoint::combine2(d1, g2(&rw, ii, kby, OP)?, -1.0, g2(&rw, ii, kby + 1, OP)?);
+                let c =
+                    CPoint::combine2(d1, g2(&rw, ii, kby, OP)?, -1.0, g2(&rw, ii, kby + 1, OP)?);
                 s2(&mut rw, ii, kby - 1, c, OP)?;
             }
             if let Some(sw) = g2c {
@@ -700,7 +775,9 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
                     let h2 = g2(&rw, ii, kby, OP)?.to_array();
                     let h3 = g2(&rw, ii, kby + 1, OP)?.to_array();
                     let h4 = g2(&rw, ii, kby + 2, OP)?.to_array();
-                    let h0 = map4(h1, h2, h3, h4, |a1, a2, a3, a4| a4 + sw.d4 * (a1 - a3) + d2 * (d1 * (a2 - a3) + sw.sol1 * a2));
+                    let h0 = map4(h1, h2, h3, h4, |a1, a2, a3, a4| {
+                        a4 + sw.d4 * (a1 - a3) + d2 * (d1 * (a2 - a3) + sw.sol1 * a2)
+                    });
                     s2(&mut rw, ii, kby - 2, h0, OP)?;
                 }
             }
@@ -710,7 +787,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             // Get reflection plane.
             let p1 = g2(&rw, ii, kby, OP)?.to_euclid();
             let p2 = g2(&rw, ii, kby - 1, OP)?.to_euclid();
-            let (v, _) = normalize(p1 - p2).map_err(|_| SolidError::nlib(OP, NlibCode::Geometry))?;
+            let (v, _) =
+                normalize(p1 - p2).map_err(|_| SolidError::nlib(OP, NlibCode::Geometry))?;
             let pln = Plane::new(p1, v);
             let mut k = 2 * kby;
             for jj in 0..kby {
@@ -722,9 +800,17 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
 
         if !rat && cont == G2 && pq > 1 {
             // Recompute second row using C2 condition.
-            let d1 = 2.0 + (get(&ub, rb - p - 1, OP)? - get(&ub, rb - p - 2, OP)?) / (get(&ub, rb, OP)? - get(&ub, rb - p - 1, OP)?);
+            let d1 = 2.0
+                + (get(&ub, rb - p - 1, OP)? - get(&ub, rb - p - 2, OP)?)
+                    / (get(&ub, rb, OP)? - get(&ub, rb - p - 1, OP)?);
             for ii in 0..=nn {
-                let c = CPoint::translate_sum2(g2(&rw, ii, kby - 2, OP)?, d1, g2(&rw, ii, kby + 1, OP)?, -d1, g2(&rw, ii, kby - 1, OP)?);
+                let c = CPoint::translate_sum2(
+                    g2(&rw, ii, kby - 2, OP)?,
+                    d1,
+                    g2(&rw, ii, kby + 1, OP)?,
+                    -d1,
+                    g2(&rw, ii, kby - 1, OP)?,
+                );
                 s2(&mut rw, ii, kby + 2, c, OP)?;
             }
         }
@@ -742,7 +828,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
             let d1 = 2.0 + tal * (get(&uq, kkt + 1, OP)? - get(&uq, kkt, OP)?) / pqf;
             for ii in 0..=nn {
                 // Recompute first row for G1.
-                let c = CPoint::combine2(d1, g2(&rw, ii, kby, OP)?, -1.0, g2(&rw, ii, kby - 1, OP)?);
+                let c =
+                    CPoint::combine2(d1, g2(&rw, ii, kby, OP)?, -1.0, g2(&rw, ii, kby - 1, OP)?);
                 s2(&mut rw, ii, kby + 1, c, OP)?;
             }
             if let Some(sw) = g2c {
@@ -754,7 +841,9 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
                     let h1 = g2(&rw, ii, kby - 1, OP)?.to_array();
                     let h2 = g2(&rw, ii, kby, OP)?.to_array();
                     let h3 = g2(&rw, ii, kby + 1, OP)?.to_array();
-                    let h4 = map4(h0, h1, h2, h3, |a0, a1, a2, a3| a0 - sw.d4 * (a1 - a3) + d2 * (d1 * (a2 - a3) + sw.sol1 * a2));
+                    let h4 = map4(h0, h1, h2, h3, |a0, a1, a2, a3| {
+                        a0 - sw.d4 * (a1 - a3) + d2 * (d1 * (a2 - a3) + sw.sol1 * a2)
+                    });
                     s2(&mut rw, ii, kby + 2, h4, OP)?;
                 }
             }
@@ -779,7 +868,8 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
     // Remove unnecessary knots (in the real orientation).
     let mut res = reorient(Surface::new(qw, idx.p, idx.q, uq, vq)?, udir);
     if rem > 0 {
-        res = remove_knot_conditional(&res, uuu, ux(rem, OP)?, 100.0 * MODEL_TOL, real_dir)?.surface;
+        res =
+            remove_knot_conditional(&res, uuu, ux(rem, OP)?, 100.0 * MODEL_TOL, real_dir)?.surface;
     }
     let t_end = if start { u0 } else { ur };
     let rem = match cont {
@@ -793,7 +883,13 @@ fn extend_rec(sur: &Surface, par: f64, udir: bool, start: bool, cont: ExtendCont
 /// The largest `d1 * (w1 - w0) / w0` over the rows (`w0`, `w1`: weights of
 /// `Rw[ii][c0]`, `Rw[ii][c1]`) and its row: `(tal, ktal)`; `tal` starts at `-1e20`,
 /// `ktal` at `0`.
-fn max_weight_ratio(rw: &[Vec<CPoint>], nn: isize, c0: isize, c1: isize, d1: f64) -> Result<(f64, isize)> {
+fn max_weight_ratio(
+    rw: &[Vec<CPoint>],
+    nn: isize,
+    c0: isize,
+    c1: isize,
+    d1: f64,
+) -> Result<(f64, isize)> {
     const OP: &str = OP_EXTEND;
     let mut tal = -1.0e+20;
     let mut ktal: isize = 0;
@@ -810,12 +906,23 @@ fn max_weight_ratio(rw: &[Vec<CPoint>], nn: isize, c0: isize, c1: isize, d1: f64
 }
 
 /// `CPoint` whose coordinates are `f` of the corresponding coordinates of `a..d`.
-fn map4(a: [f64; 4], b: [f64; 4], c: [f64; 4], d: [f64; 4], f: impl Fn(f64, f64, f64, f64) -> f64) -> CPoint {
+fn map4(
+    a: [f64; 4],
+    b: [f64; 4],
+    c: [f64; 4],
+    d: [f64; 4],
+    f: impl Fn(f64, f64, f64, f64) -> f64,
+) -> CPoint {
     let [a0, a1, a2, a3] = a;
     let [b0, b1, b2, b3] = b;
     let [c0, c1, c2, c3] = c;
     let [d0, d1, d2, d3] = d;
-    CPoint::new(f(a0, b0, c0, d0), f(a1, b1, c1, d1), f(a2, b2, c2, d2), f(a3, b3, c3, d3))
+    CPoint::new(
+        f(a0, b0, c0, d0),
+        f(a1, b1, c1, d1),
+        f(a2, b2, c2, d2),
+        f(a3, b3, c3, d3),
+    )
 }
 
 /// Shetty & White's `theta`, `e0` for the rational G2 extension: the least-squares
@@ -829,7 +936,15 @@ struct ShettyWhite {
 
 /// Sets up and solves the 4x2 system of the rational G2 extension (row `ktal`,
 /// columns `kby-2..=kby+2`); `d3`, `d4` are upstream's span lengths.
-fn shetty_white(rw: &[Vec<CPoint>], ktal: isize, kby: isize, pf: f64, d3: f64, d4: f64, tal: f64) -> Result<ShettyWhite> {
+fn shetty_white(
+    rw: &[Vec<CPoint>],
+    ktal: isize,
+    kby: isize,
+    pf: f64,
+    d3: f64,
+    d4: f64,
+    tal: f64,
+) -> Result<ShettyWhite> {
     const OP: &str = OP_EXTEND;
     let mut rma = RealMatrix::new(3, 1, MatrixType::Full, 3)?;
     let d1 = pf / d3;
@@ -846,13 +961,28 @@ fn shetty_white(rw: &[Vec<CPoint>], ktal: isize, kby: isize, pf: f64, d3: f64, d
         rhs.push(d2 * (d4 * (a3 - a1) + (a0 - a4)) + d3 * (a2 - a3));
     }
     let sol = rma.lst_sq_solve(&rhs)?;
-    Ok(ShettyWhite { d2, d4, sol0: at(&sol, 0, OP)?, sol1: at(&sol, 1, OP)? })
+    Ok(ShettyWhite {
+        d2,
+        d4,
+        sol0: at(&sol, 0, OP)?,
+        sol1: at(&sol, 1, OP)?,
+    })
 }
 
 /// The C-max extension control points: derivatives of the boundary span at the old
 /// end, re-expanded at the new end (`NL_PascalTri` binomials).
 #[allow(clippy::too_many_arguments)]
-fn cmax_points(rw: &mut [Vec<CPoint>], ub: &[f64], uu: f64, start: bool, nn: isize, kby: isize, p: isize, rb: isize, rat: bool) -> Result<()> {
+fn cmax_points(
+    rw: &mut [Vec<CPoint>],
+    ub: &[f64],
+    uu: f64,
+    start: bool,
+    nn: isize,
+    kby: isize,
+    p: isize,
+    rb: isize,
+    rat: bool,
+) -> Result<()> {
     const OP: &str = OP_EXTEND;
     let pq = p;
     let pqf = pq as f64;
@@ -994,7 +1124,13 @@ pub fn create_swung_srf(cur_p: &Curve, cur_t: &Curve, alf: f64) -> Result<Surfac
     if qw.is_empty() || tw.is_empty() {
         return Err(oob(OP));
     }
-    Surface::new(qw, cur_p.degree(), cur_t.degree(), cur_p.knots().to_vec(), cur_t.knots().to_vec())
+    Surface::new(
+        qw,
+        cur_p.degree(),
+        cur_t.degree(),
+        cur_p.knots().to_vec(),
+        cur_t.knots().to_vec(),
+    )
 }
 
 /// Translational sweep surface of a section curve (u direction) along a trajectory
@@ -1023,7 +1159,13 @@ pub fn create_trans_sweep_srf(cur_t: &Curve, cur_s: &Curve) -> Result<Surface> {
     if pw.is_empty() || tw.is_empty() {
         return Err(oob(OP));
     }
-    Surface::new(pw, cur_s.degree(), cur_t.degree(), cur_s.knots().to_vec(), cur_t.knots().to_vec())
+    Surface::new(
+        pw,
+        cur_s.degree(),
+        cur_t.degree(),
+        cur_s.knots().to_vec(),
+        cur_t.knots().to_vec(),
+    )
 }
 
 // ---- N_CreateSkinSrf ----------------------------------------------------------------
@@ -1046,7 +1188,14 @@ pub fn create_trans_sweep_srf(cur_t: &Curve, cur_s: &Curve) -> Result<Surface> {
 /// parametrisation and interpolation routines; `InvalidInput` for an empty curve set,
 /// a closed skin of one curve, or curves of different sizes.
 #[allow(clippy::too_many_lines)]
-pub fn create_skin_srf(cur: &mut [Curve], cmp: bool, cld: bool, deg: usize, dir: Direction, knot_tol: f64) -> Result<Surface> {
+pub fn create_skin_srf(
+    cur: &mut [Curve],
+    cmp: bool,
+    cld: bool,
+    deg: usize,
+    dir: Direction,
+    knot_tol: f64,
+) -> Result<Surface> {
     const OP: &str = OP_SKIN;
     let k = cur.len().checked_sub(1).ok_or_else(|| oob(OP))?;
     let ki = sx(k, OP)?;
@@ -1099,9 +1248,10 @@ pub fn create_skin_srf(cur: &mut [Curve], cmp: bool, cld: bool, deg: usize, dir:
         let mut sw = net(ki, mc, OP)?;
         let nh = ki / 2;
         for i in 0..=ki {
-            let mut l = (nh + i)
-                .checked_rem(ki)
-                .ok_or(SolidError::InvalidInput { operation: OP, reason: "closed skin of a single curve (upstream divides by zero)" })?;
+            let mut l = (nh + i).checked_rem(ki).ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "closed skin of a single curve (upstream divides by zero)",
+            })?;
             if l == 0 {
                 l = ki;
             }
@@ -1118,9 +1268,15 @@ pub fn create_skin_srf(cur: &mut [Curve], cmp: bool, cld: bool, deg: usize, dir:
     // direction, [n][k] for the v direction (transposed).
     let transpose = |w: &Net| -> Net {
         let cols = w.first().map_or(0, Vec::len);
-        (0..cols).map(|j| w.iter().filter_map(|row| row.get(j).copied()).collect()).collect()
+        (0..cols)
+            .map(|j| w.iter().filter_map(|row| row.get(j).copied()).collect())
+            .collect()
     };
-    let sk = if udir { param_values(&rw, ParamMethod::ChordLength)?.0 } else { param_values(&transpose(&rw), ParamMethod::ChordLength)?.1 };
+    let sk = if udir {
+        param_values(&rw, ParamMethod::ChordLength)?.0
+    } else {
+        param_values(&transpose(&rw), ParamMethod::ChordLength)?.1
+    };
     let skc = if closed {
         if udir {
             Some(param_values(&sw, ParamMethod::ChordLength)?.0)
@@ -1132,7 +1288,10 @@ pub fn create_skin_srf(cur: &mut [Curve], cmp: bool, cld: bool, deg: usize, dir:
     };
 
     // Compute surface control points (rows of the skinning direction).
-    let rs = ns.checked_add(ps).and_then(|x| x.checked_add(1)).ok_or_else(|| oob(OP))?;
+    let rs = ns
+        .checked_add(ps)
+        .and_then(|x| x.checked_add(1))
+        .ok_or_else(|| oob(OP))?;
     let kn_s: Vec<f64>;
     let knt: Option<Vec<f64>>;
     if let Some(uc) = &skc {
@@ -1176,7 +1335,11 @@ pub fn create_skin_srf(cur: &mut [Curve], cmp: bool, cld: bool, deg: usize, dir:
         }
     }
 
-    let sur = if udir { Surface::new(transpose(&qs), deg, deg_c, kn_s, knots_c)? } else { Surface::new(qs, deg_c, deg, knots_c, kn_s)? };
+    let sur = if udir {
+        Surface::new(transpose(&qs), deg, deg_c, kn_s, knots_c)?
+    } else {
+        Surface::new(qs, deg_c, deg, knots_c, kn_s)?
+    };
 
     // Check the weights.
     sur.weights_are_valid()?;
@@ -1204,7 +1367,14 @@ mod tests {
                     .collect()
             })
             .collect();
-        Surface::new(net, 2, 2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap()
+        Surface::new(
+            net,
+            2,
+            2,
+            vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1231,8 +1401,17 @@ mod tests {
     #[test]
     fn grid_rejects_bad_params() {
         let s = plane_srf(false);
-        for (u, v) in [(&[][..], &[0.0][..]), (&[0.0][..], &[][..]), (&[][..], &[][..]), (&[][..], &[1.5][..]), (&[-0.1][..], &[][..])] {
-            assert_eq!(grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(), SolidError::nlib(OP_GRID, NlibCode::Index));
+        for (u, v) in [
+            (&[][..], &[0.0][..]),
+            (&[0.0][..], &[][..]),
+            (&[][..], &[][..]),
+            (&[][..], &[1.5][..]),
+            (&[-0.1][..], &[][..]),
+        ] {
+            assert_eq!(
+                grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(),
+                SolidError::nlib(OP_GRID, NlibCode::Index)
+            );
         }
         for (u, v) in [
             (&[-0.1][..], &[0.0][..]),
@@ -1242,7 +1421,10 @@ mod tests {
             (&[-0.1][..], &[1.5][..]),
             (&[-0.1][..], &[0.0, 1.0, 1.0][..]),
         ] {
-            assert_eq!(grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(), SolidError::nlib(OP_GRID, NlibCode::Parameter));
+            assert_eq!(
+                grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(),
+                SolidError::nlib(OP_GRID, NlibCode::Parameter)
+            );
         }
     }
 
@@ -1256,7 +1438,10 @@ mod tests {
         let cols = (limit / 2 - row) / point;
         assert!(admit_grid_output(grid_output_bytes(1, cols)).is_ok());
         let memory = SolidError::nlib(OP_GRID, NlibCode::Memory);
-        assert_eq!(admit_grid_output(grid_output_bytes(1, cols + 1)), Err(memory.clone()));
+        assert_eq!(
+            admit_grid_output(grid_output_bytes(1, cols + 1)),
+            Err(memory.clone())
+        );
         assert!(admit_grid_output(Some(limit)).is_ok());
         assert_eq!(admit_grid_output(Some(limit + 1)), Err(memory.clone()));
         // Cell product, payload, metadata, sum, and final doubling overflow.
@@ -1269,7 +1454,10 @@ mod tests {
             (usize::MAX, usize::MAX),
         ] {
             assert_eq!(grid_output_bytes(rows, cols), None, "{rows} x {cols}");
-            assert_eq!(admit_grid_output(grid_output_bytes(rows, cols)), Err(memory.clone()));
+            assert_eq!(
+                admit_grid_output(grid_output_bytes(rows, cols)),
+                Err(memory.clone())
+            );
         }
     }
 
@@ -1281,8 +1469,15 @@ mod tests {
         let bad_v = [0.25, 1.0, 1.0];
         let eu = basis_derivs_array(&ku, s.indices().p, &bad_u, Side::Left, 1).unwrap_err();
         let ev = basis_derivs_array(&kv, s.indices().q, &bad_v, Side::Left, 1).unwrap_err();
-        for (u, v, error) in [(&bad_u[..], &[0.25][..], &eu), (&[0.25][..], &bad_v[..], &ev), (&bad_u[..], &bad_v[..], &eu)] {
-            assert_eq!(grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(), *error);
+        for (u, v, error) in [
+            (&bad_u[..], &[0.25][..], &eu),
+            (&[0.25][..], &bad_v[..], &ev),
+            (&bad_u[..], &bad_v[..], &eu),
+        ] {
+            assert_eq!(
+                grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(),
+                *error
+            );
         }
     }
 
@@ -1298,7 +1493,10 @@ mod tests {
         assert!(dim < 10_000, "keep the parameter/basis inputs bounded");
         let valid: Vec<f64> = (0..dim).map(|i| (i as f64 + 0.5) / dim as f64).collect();
         let s = plane_srf(false);
-        assert_eq!(grid_pts_normals(&s, &valid, &valid, Side::Left, Side::Left).unwrap_err(), SolidError::nlib(OP_GRID, NlibCode::Memory));
+        assert_eq!(
+            grid_pts_normals(&s, &valid, &valid, Side::Left, Side::Left).unwrap_err(),
+            SolidError::nlib(OP_GRID, NlibCode::Memory)
+        );
         // A basis-invalid inner domain endpoint wins over the output budget in
         // either direction, and the u basis still runs first when both fail.
         let mut bad = valid.clone();
@@ -1308,7 +1506,10 @@ mod tests {
         let eu = basis_derivs_array(&ku, s.indices().p, &bad, Side::Left, 1).unwrap_err();
         let ev = basis_derivs_array(&kv, s.indices().q, &bad, Side::Left, 1).unwrap_err();
         for (u, v, error) in [(&bad, &valid, &eu), (&valid, &bad, &ev), (&bad, &bad, &eu)] {
-            assert_eq!(grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(), *error);
+            assert_eq!(
+                grid_pts_normals(&s, u, v, Side::Left, Side::Left).unwrap_err(),
+                *error
+            );
         }
     }
 
@@ -1316,7 +1517,12 @@ mod tests {
     fn extensions_keep_old_domain() {
         for rational in [false, true] {
             let s = plane_srf(rational);
-            for cont in [ExtendContinuity::G1, ExtendContinuity::G2, ExtendContinuity::Cmax, ExtendContinuity::G1R] {
+            for cont in [
+                ExtendContinuity::G1,
+                ExtendContinuity::G2,
+                ExtendContinuity::Cmax,
+                ExtendContinuity::G1R,
+            ] {
                 for (dir, end, par) in [
                     (Direction::U, CurveEnd::Start, -0.2),
                     (Direction::U, CurveEnd::End, 1.3),
@@ -1343,7 +1549,14 @@ mod tests {
     #[test]
     fn large_extension_splits() {
         let s = plane_srf(false);
-        let e = extend_by_param_dist(&s, -3.0, Direction::U, CurveEnd::Start, ExtendContinuity::G1).unwrap();
+        let e = extend_by_param_dist(
+            &s,
+            -3.0,
+            Direction::U,
+            CurveEnd::Start,
+            ExtendContinuity::G1,
+        )
+        .unwrap();
         assert!((e.parameter_bounds().ul + 3.0).abs() < 1e-9);
     }
 
@@ -1395,14 +1608,23 @@ mod tests {
         let s = plane_srf(false);
         let (u, v) = (s.u_knots().to_vec(), s.v_knots().to_vec());
         let bad = Surface::new(s.cpts(), s.p(), i64::MAX as usize, u, v).unwrap();
-        assert!(extend_by_param_dist(&bad, 1.2, Direction::V, CurveEnd::End, ExtendContinuity::Cmax).is_err());
+        assert!(extend_by_param_dist(
+            &bad,
+            1.2,
+            Direction::V,
+            CurveEnd::End,
+            ExtendContinuity::Cmax
+        )
+        .is_err());
         let mut cs: Vec<Curve> = (0..3)
             .map(|i| {
                 let z = f64::from(i);
                 line([0.0, 0.0, z], [1.0, 0.0, z], NOW)
             })
             .collect();
-        assert!(create_skin_srf(&mut cs, false, false, i64::MAX as usize, Direction::V, 0.0).is_err());
+        assert!(
+            create_skin_srf(&mut cs, false, false, i64::MAX as usize, Direction::V, 0.0).is_err()
+        );
         // Byte counts past isize::MAX, so the reservation fails on every target; sizes
         // the OS merely cannot back (2^40 x 2^40) are granted lazily on macOS and the
         // zero fill then commits terabytes.

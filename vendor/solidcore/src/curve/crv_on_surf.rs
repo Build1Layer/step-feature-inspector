@@ -133,8 +133,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::curve::curve::p1::ApproximateCurveOptions;
 use crate::curve::curve::p2::{
-    at, evaluate_continuity, is_kind_of as curve_is_kind_of, knots_ignoring_status, Curve, CurveEvaluate, CurveKind, KnotsWithStatus,
-    CRV_ON_SURF_TYPE,
+    at, evaluate_continuity, is_kind_of as curve_is_kind_of, knots_ignoring_status, Curve,
+    CurveEvaluate, CurveKind, KnotsWithStatus, CRV_ON_SURF_TYPE,
 };
 use crate::curve::curve::p5::CurveMemoKey;
 use crate::curve::curve::p6::{calculate_bounding_box_base, CurveHandle, DroppedPoint};
@@ -183,14 +183,25 @@ pub const CONTINUITY_ANGLE: f64 = 0.5;
 // ---- back-edges ----------------------------------------------------------------------
 
 /// `SmSurface::ReadFromDB(type, db, .., version)`: the concrete surface of the record.
-fn surface_read_from_db(k: &Kernel, surface_type: i64, db: &mut DatabaseReader, version: u64) -> Result<Surface> {
+fn surface_read_from_db(
+    k: &Kernel,
+    surface_type: i64,
+    db: &mut DatabaseReader,
+    version: u64,
+) -> Result<Surface> {
     Surface::read_from_db(k, surface_type, db, version)
 }
 
 /// The parameter intervals of the `SmCurveClassification` of `curve` over `interval`
 /// (tolerance `tol`) against the knot iso-parameter lines of `surface`
 /// (`IntersectUVDiscontinuties`), in order.
-fn classify_against_surface(k: &Kernel, curve: &Curve, interval: &Extent1d, tol: f64, surface: &Surface) -> Result<Vec<Extent1d>> {
+fn classify_against_surface(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    tol: f64,
+    surface: &Surface,
+) -> Result<Vec<Extent1d>> {
     crate::intersect::curve_class::p8::uv_discontinuity_intervals(k, curve, *interval, tol, surface)
 }
 
@@ -208,7 +219,9 @@ fn lift_third_derivative(c: [Vec3; 3], d1: [Vec3; 2], d2: [Vec3; 3], d3: [Vec3; 
     let [su, sv] = d1;
     let [suu, suv, svv] = d2;
     let [suuu, suuv, suvv, svvv] = d3;
-    crate::surface::surface::p2::lift_third_derivative(cs, css, csss, su, sv, suu, suv, svv, suuu, suuv, suvv, svvv)
+    crate::surface::surface::p2::lift_third_derivative(
+        cs, css, csss, su, sv, suu, suv, svv, suuu, suuv, suvv, svvv,
+    )
 }
 
 /// The span side of a `bFromLeft` flag.
@@ -392,20 +405,28 @@ impl CrvOnSurf {
     /// The break cache, locked only for the access (a poisoned lock is recovered: the
     /// cache is written whole).
     fn lock_break_cache(&self) -> MutexGuard<'_, BreakCache> {
-        self.break_cache.lock().unwrap_or_else(PoisonError::into_inner)
+        self.break_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The approximation cache, locked only for the access (as the break cache).
     fn lock_approx_cache(&self) -> MutexGuard<'_, ApproxCache> {
-        self.approx_cache.lock().unwrap_or_else(PoisonError::into_inner)
+        self.approx_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn approx_cache_mut(&mut self) -> &mut ApproxCache {
-        self.approx_cache.get_mut().unwrap_or_else(PoisonError::into_inner)
+        self.approx_cache
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn curve_cache_mut(&mut self) -> &mut Option<(CurveMemoKey, CurveCache<CurveHandle>)> {
-        self.curve_cache.get_mut().unwrap_or_else(PoisonError::into_inner)
+        self.curve_cache
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Takes the break and approximation caches of `copy`, an exact copy of this curve
@@ -413,10 +434,23 @@ impl CrvOnSurf {
     /// itself. The curve cache lent to the copy ([`Self::drop_point_ref_as`]) comes back
     /// with them.
     fn keep_caches_of(&self, copy: Self) {
-        *self.lock_break_cache() = copy.break_cache.into_inner().unwrap_or_else(PoisonError::into_inner);
-        *self.lock_approx_cache() = copy.approx_cache.into_inner().unwrap_or_else(PoisonError::into_inner);
-        if let Some(kept) = copy.curve_cache.into_inner().unwrap_or_else(PoisonError::into_inner) {
-            *self.curve_cache.lock().unwrap_or_else(PoisonError::into_inner) = Some(kept);
+        *self.lock_break_cache() = copy
+            .break_cache
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        *self.lock_approx_cache() = copy
+            .approx_cache
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = copy
+            .curve_cache
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            *self
+                .curve_cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(kept);
         }
     }
 
@@ -431,10 +465,17 @@ impl CrvOnSurf {
             uv_curve: Box::new(uv_curve),
             surface: Box::new(surface),
             uv_domain: Extent2d::new(),
-            break_cache: Mutex::new(BreakCache { need_breaks: true, breaks: Vec::new() }),
+            break_cache: Mutex::new(BreakCache {
+                need_breaks: true,
+                breaks: Vec::new(),
+            }),
             owner_flag,
             owner_links: (false, false),
-            approx_cache: Mutex::new(ApproxCache { bs_approx: None, max_gap_3d: BIG_DOUBLE, parametrization_matches: false }),
+            approx_cache: Mutex::new(ApproxCache {
+                bs_approx: None,
+                max_gap_3d: BIG_DOUBLE,
+                parametrization_matches: false,
+            }),
             curve_cache: Mutex::new(None),
         })
     }
@@ -449,7 +490,13 @@ impl CrvOnSurf {
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING), checked
     /// before querying the domain or copying either part; otherwise those of the
     /// UV curve's `Copy` (owner flags 1 and 2) and surface's `Copy` (owner flag 2).
-    pub fn new(k: &Kernel, uv_curve: Curve, surface: Surface, uv_domain: Option<Extent2d>, owner_flag: u64) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        uv_curve: Curve,
+        surface: Surface,
+        uv_domain: Option<Extent2d>,
+        owner_flag: u64,
+    ) -> Result<Self> {
         let mut c = Self::bare(uv_curve, surface, owner_flag)?;
 
         // set m_vUVDomain
@@ -492,7 +539,12 @@ impl CrvOnSurf {
         owner_flag: u64,
     ) -> Result<Self> {
         // new UVLine
-        let line = Line::create_line_segment(2, Point3::new(start_uv.x, start_uv.y, 0.0), Point3::new(end_uv.x, end_uv.y, 0.0), None)?;
+        let line = Line::create_line_segment(
+            2,
+            Point3::new(start_uv.x, start_uv.y, 0.0),
+            Point3::new(end_uv.x, end_uv.y, 0.0),
+            None,
+        )?;
 
         // set all the values - use lOwnerFlag == 0 to just store rSurface and pNewLine
         let mut c = Self::new(k, Curve::from(line), surface, uv_domain, 0)?;
@@ -535,22 +587,40 @@ impl CrvOnSurf {
         let owns_curve = self.owner_flag == 1 || self.owner_flag == 2 || self.owner_flag == 3;
         let owns_surface = self.owner_flag == 2 || self.owner_flag == 3;
 
-        let uv_curve = if owns_curve { self.uv_curve.copy(k)? } else { self.uv_curve.clone_exact_bounded() };
-        let surface = if owns_curve || owns_surface { self.surface.copy(k)? } else { self.surface.clone_exact_bounded() };
+        let uv_curve = if owns_curve {
+            self.uv_curve.copy(k)?
+        } else {
+            self.uv_curve.clone_exact_bounded()
+        };
+        let surface = if owns_curve || owns_surface {
+            self.surface.copy(k)?
+        } else {
+            self.surface.clone_exact_bounded()
+        };
 
         let mut c = Self::bare(uv_curve, surface, 0)?;
         c.uv_domain = self.uv_domain;
-        c.break_cache.get_mut().unwrap_or_else(PoisonError::into_inner).need_breaks = self.need_breaks();
+        c.break_cache
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .need_breaks = self.need_breaks();
 
         // the copies name this object as their owner
         c.owner_links = (owns_curve, owns_curve || owns_surface);
 
         // set the owner flag
-        c.owner_flag = if owns_curve && owns_surface { 2 } else { u64::from(owns_curve) };
+        c.owner_flag = if owns_curve && owns_surface {
+            2
+        } else {
+            u64::from(owns_curve)
+        };
 
         // copy curve discontinuity break points when appropriate
         if !self.need_breaks() {
-            c.break_cache.get_mut().unwrap_or_else(PoisonError::into_inner).breaks = self.breaks();
+            c.break_cache
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner)
+                .breaks = self.breaks();
         }
 
         {
@@ -641,13 +711,22 @@ impl CrvOnSurf {
         if !same {
             *self.curve_cache_mut() = None;
         }
-        *self.break_cache.get_mut().unwrap_or_else(PoisonError::into_inner) = BreakCache { need_breaks, breaks };
+        *self
+            .break_cache
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner) = BreakCache {
+            need_breaks,
+            breaks,
+        };
     }
 
     /// An exact copy of the cached B-spline approximation (`m_pBSApproxCurve`), if any.
     #[must_use]
     pub fn bs_approx(&self) -> Option<BSplineCurve> {
-        self.lock_approx_cache().bs_approx.as_deref().map(BSplineCurve::clone_exact)
+        self.lock_approx_cache()
+            .bs_approx
+            .as_deref()
+            .map(BSplineCurve::clone_exact)
     }
 
     /// The approximation's largest sampled deviation (`GetBSApproxMaxGap3d`).
@@ -764,20 +843,36 @@ impl CrvOnSurf {
     ///
     /// Those of the UV curve's evaluation; the surface's last failure.
     /// `InvalidInput` above [`crate::curve::MAX_EVAL_DERIVS`], after those geometry errors.
-    pub fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // limit the number of derivatives to 3
         let mut n_eval = num_derivs.min(MAX_DERIVS);
 
         // Curve eval
-        let crv = self.uv_curve.evaluate(k, t, n_eval, from_left, non_zero_tangents)?;
+        let crv = self
+            .uv_curve
+            .evaluate(k, t, n_eval, from_left, non_zero_tangents)?;
 
         // surface eval locals
         let p = at(&crv, 0);
         let uv = Point2::new(p.x, p.y);
-        let flags = |nz: bool| EvaluateFlags { u_side: side(from_left), v_side: side(from_left), only_upper_half: true, non_zero_tangents: nz };
+        let flags = |nz: bool| EvaluateFlags {
+            u_side: side(from_left),
+            v_side: side(from_left),
+            only_upper_half: true,
+            non_zero_tangents: nz,
+        };
 
         // Surface eval
-        let mut srf = self.surface.evaluate(k, uv, n_eval, n_eval, flags(non_zero_tangents));
+        let mut srf = self
+            .surface
+            .evaluate(k, uv, n_eval, n_eval, flags(non_zero_tangents));
 
         // If the surface can't handle this many derivatives (default bNonZeroTangents)
         while let Err(e) = &srf {
@@ -795,10 +890,18 @@ impl CrvOnSurf {
         let output_len = num_derivs
             .checked_add(1)
             .filter(|&len| len <= MAX_REQUESTED_DERIVS + 1)
-            .ok_or(SolidError::InvalidInput { operation: OP_EVAL, reason: "requested derivative output length exceeds the shared bound" })?;
+            .ok_or(SolidError::InvalidInput {
+                operation: OP_EVAL,
+                reason: "requested derivative output length exceeds the shared bound",
+            })?;
 
         // For subscripting into the surface pt/deriv array
-        let ss = |u: usize, v: usize| srf.get(u).and_then(|r| r.get(v)).copied().unwrap_or(Vec3::UNDEF);
+        let ss = |u: usize, v: usize| {
+            srf.get(u)
+                .and_then(|r| r.get(v))
+                .copied()
+                .unwrap_or(Vec3::UNDEF)
+        };
 
         let mut out = vec![Vec3::UNDEF; output_len];
         let mut put = |i: usize, v: Vec3| {
@@ -818,7 +921,16 @@ impl CrvOnSurf {
 
         // 2nd Derivs
         if n_eval >= 2 {
-            put(2, lift_second_derivative(at(&crv, 1), at(&crv, 2), ss(1, 0), ss(0, 1), [ss(2, 0), ss(1, 1), ss(0, 2)]));
+            put(
+                2,
+                lift_second_derivative(
+                    at(&crv, 1),
+                    at(&crv, 2),
+                    ss(1, 0),
+                    ss(0, 1),
+                    [ss(2, 0), ss(1, 1), ss(0, 2)],
+                ),
+            );
         }
 
         // 3rd Derivs
@@ -872,7 +984,12 @@ impl CrvOnSurf {
     ///
     /// Those of the UV curve's evaluation; [`SolidError::Unported`] from the normal
     /// (`SmSurface::EvaluateNormal`).
-    pub fn evaluate_surface_normal(&self, k: &Kernel, t: f64, from_left: bool) -> Result<SurfaceNormalEval> {
+    pub fn evaluate_surface_normal(
+        &self,
+        k: &Kernel,
+        t: f64,
+        from_left: bool,
+    ) -> Result<SurfaceNormalEval> {
         // Curve eval - exact tangent values
         let crv = self.uv_curve.evaluate(k, t, 1, from_left, false)?;
 
@@ -882,8 +999,14 @@ impl CrvOnSurf {
         let uv = Point2::new(p.x, p.y);
         let uv_tangent = Point2::new(d.x, d.y);
 
-        let normal = self.surface.evaluate_normal(k, uv, side(from_left), side(from_left))?;
-        Ok(SurfaceNormalEval { uv, uv_tangent, normal })
+        let normal = self
+            .surface
+            .evaluate_normal(k, uv, side(from_left), side(from_left))?;
+        Ok(SurfaceNormalEval {
+            uv,
+            uv_tangent,
+            normal,
+        })
     }
 
     /// The surface's first derivatives at `t` and their derivatives with respect to
@@ -893,17 +1016,27 @@ impl CrvOnSurf {
     ///
     /// Those of the UV curve's evaluation; [`SolidError::Unported`] from the surface
     /// (`SmSurface::Evaluate2ndDerivatives`).
-    pub fn evaluate_surface_1st_deriv_derivs(&self, k: &Kernel, t: f64, from_left: bool) -> Result<([Vec3; 2], [Vec3; 2])> {
+    pub fn evaluate_surface_1st_deriv_derivs(
+        &self,
+        k: &Kernel,
+        t: f64,
+        from_left: bool,
+    ) -> Result<([Vec3; 2], [Vec3; 2])> {
         // Curve eval - non-zero tangent values
         let crv = self.uv_curve.evaluate(k, t, 1, from_left, true)?;
         let p = at(&crv, 0);
         let uv = Point2::new(p.x, p.y);
         let uvt = at(&crv, 1);
 
-        let [_s, su, sv, suv, suu, svv] = self.surface.evaluate_2nd_derivatives(k, uv, from_left, from_left)?;
+        let [_s, su, sv, suv, suu, svv] = self
+            .surface
+            .evaluate_2nd_derivatives(k, uv, from_left, from_left)?;
 
         // set outputs
-        Ok(([su, uvt.x * suu + uvt.y * suv], [sv, uvt.x * suv + uvt.y * svv]))
+        Ok((
+            [su, uvt.x * suu + uvt.y * suv],
+            [sv, uvt.x * suv + uvt.y * svv],
+        ))
     }
 
     // ---- knots ----------------------------------------------------------------------
@@ -921,7 +1054,11 @@ impl CrvOnSurf {
     /// Those of the UV curve's degree; [`SolidError::Unported`] from the curve
     /// classification; [`SolidError::InvalidInput`] where upstream would read
     /// outside its arrays.
-    pub fn knots_with_status(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<KnotsWithStatus> {
+    pub fn knots_with_status(
+        &self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<KnotsWithStatus> {
         // low work
         if !self.need_breaks() {
             let breaks = self.breaks();
@@ -937,7 +1074,8 @@ impl CrvOnSurf {
         }
 
         // pick a UVSpace tolerance
-        let tol_2d = EFF_ZERO * (1.0 + self.surface.natural_uv_domain_with_nurb(k)?.max_dimension());
+        let tol_2d =
+            EFF_ZERO * (1.0 + self.surface.natural_uv_domain_with_nurb(k)?.max_dimension());
 
         // get the UVCurve knots and multiplicities (status ignored)
         let (mut knots, mut mults) = ignored(self.uv_curve.knots(k, interval))?.unwrap_or_default();
@@ -946,28 +1084,46 @@ impl CrvOnSurf {
         let uv_degree = self.uv_curve.degree()?;
         if uv_degree != 3 {
             for m in &mut mults {
-                *m = if uv_degree < *m + 3 { *m + 3 - uv_degree } else { 1 };
+                *m = if uv_degree < *m + 3 {
+                    *m + 3 - uv_degree
+                } else {
+                    1
+                };
             }
         }
 
         // classify the UVTrimCurve against the surface knot isoParameter lines.
-        let classes = match classify_against_surface(k, &self.uv_curve, &self.uv_curve.natural_interval(), tol_2d, &self.surface) {
+        let classes = match classify_against_surface(
+            k,
+            &self.uv_curve,
+            &self.uv_curve.natural_interval(),
+            tol_2d,
+            &self.surface,
+        ) {
             Ok(classes) => classes,
             Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
             Err(e) => {
                 let status = Err(e);
-                return Ok(KnotsWithStatus { knots, mults, status });
+                return Ok(KnotsWithStatus {
+                    knots,
+                    mults,
+                    status,
+                });
             }
         };
 
         // add the classification boundaries uniquely and in order to the knot lists
         let cnt = classes.len();
-        let short = || SolidError::invalid_input(OP_KNOTS, "no UV curve knots or classification intervals");
+        let short =
+            || SolidError::invalid_input(OP_KNOTS, "no UV curve knots or classification intervals");
         let mut uv_knot = *knots.first().ok_or_else(short)?;
         let mut jj = 0usize;
         for ii in 0..=cnt {
-            let class_bndry =
-                if ii < cnt { classes.get(ii).ok_or_else(short)?.min() } else { classes.get(ii.wrapping_sub(1)).ok_or_else(short)?.max() };
+            let class_bndry = if ii < cnt {
+                classes.get(ii).ok_or_else(short)?.min()
+            } else {
+                classes.get(ii.wrapping_sub(1)).ok_or_else(short)?.max()
+            };
 
             // when given an interval - skip ClassKnots outside the requested interval
             if let Some(ivl) = interval {
@@ -984,7 +1140,11 @@ impl CrvOnSurf {
             // check the next UVKnots until we get one bigger or equal to class_bndry
             while class_bndry > uv_knot + tol_2d {
                 jj += 1;
-                uv_knot = if jj == knots.len() { BIG_DOUBLE } else { *knots.get(jj).ok_or_else(short)? };
+                uv_knot = if jj == knots.len() {
+                    BIG_DOUBLE
+                } else {
+                    *knots.get(jj).ok_or_else(short)?
+                };
             }
 
             // when class_bndry value is already in the knots - move onto next ClassKnot
@@ -1008,7 +1168,10 @@ impl CrvOnSurf {
         }
 
         // cache the discontinuity break points
-        *self.lock_break_cache() = BreakCache { need_breaks: false, breaks: knots.clone() };
+        *self.lock_break_cache() = BreakCache {
+            need_breaks: false,
+            breaks: knots.clone(),
+        };
         Ok(KnotsWithStatus::success(knots, mults))
     }
 
@@ -1026,7 +1189,11 @@ impl CrvOnSurf {
     /// # Errors
     ///
     /// As [`Self::knots`].
-    pub fn knots_ref(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots_ref(
+        &self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.knots(k, interval)
     }
 
@@ -1062,7 +1229,11 @@ impl CrvOnSurf {
     ///
     /// [`SolidError::Unported`] from [`Self::knots`] or the evaluations;
     /// [`SolidError::InvalidInput`] without breaks.
-    pub fn calculate_continuities(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         self.calculate_continuities_as(k, angle_tol, None)
     }
 
@@ -1104,7 +1275,9 @@ impl CrvOnSurf {
         // build the output
         let mut ii = 1;
         while ii + 1 < n {
-            let t = *knots.get(ii).ok_or_else(|| SolidError::invalid_input(OP_CONTS, "no breaks"))?;
+            let t = *knots
+                .get(ii)
+                .ok_or_else(|| SolidError::invalid_input(OP_CONTS, "no breaks"))?;
 
             // evaluate geometric continuities (status ignored)
             let r = match &this {
@@ -1134,7 +1307,11 @@ impl CrvOnSurf {
     /// # Errors
     ///
     /// As [`Self::calculate_continuities`].
-    pub fn calculate_continuities_ref(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities_ref(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         self.calculate_continuities(k, angle_tol)
     }
 
@@ -1222,13 +1399,22 @@ impl CrvOnSurf {
             a.parametrization_matches = match_param;
         }
 
-        let opts = ApproximateCurveOptions { create_analytics: true, match_parameterization: match_param, just_copy_bsplines: false };
-        let approx = self.as_curve(derived).approximate_curve_base(k, &self.breaks(), approx_tol, &opts)?;
+        let opts = ApproximateCurveOptions {
+            create_analytics: true,
+            match_parameterization: match_param,
+            just_copy_bsplines: false,
+        };
+        let approx =
+            self.as_curve(derived)
+                .approximate_curve_base(k, &self.breaks(), approx_tol, &opts)?;
         if let Some(g) = approx.achieved_tol {
             self.approx_cache_mut().max_gap_3d = g;
         }
         let CurveKind::BSpline(bs) = approx.curve.into_kind() else {
-            return Err(SolidError::invalid_input(OP_APPROX, "the approximation is not an SmBSplineCurve"));
+            return Err(SolidError::invalid_input(
+                OP_APPROX,
+                "the approximation is not an SmBSplineCurve",
+            ));
         };
         // (the cached object is the approximation itself, as upstream's)
         self.approx_cache_mut().bs_approx = Some(Box::new(bs.clone_exact()));
@@ -1243,7 +1429,13 @@ impl CrvOnSurf {
     ///
     /// Those of [`Self::get_or_create_bs_approx`] (the gap is then
     /// [`Self::bs_approx_max_gap_3d`]).
-    pub fn approximate_curve(&mut self, k: &Kernel, breaks: &[f64], approx_tol: f64, match_parameterization: bool) -> Result<(BSplineCurve, f64)> {
+    pub fn approximate_curve(
+        &mut self,
+        k: &Kernel,
+        breaks: &[f64],
+        approx_tol: f64,
+        match_parameterization: bool,
+    ) -> Result<(BSplineCurve, f64)> {
         self.approximate_curve_as(k, breaks, approx_tol, match_parameterization, None)
     }
 
@@ -1257,7 +1449,13 @@ impl CrvOnSurf {
         match_parameterization: bool,
         derived: Option<TangentFieldMembers>,
     ) -> Result<(BSplineCurve, f64)> {
-        let bs = self.get_or_create_bs_approx_as(k, approx_tol, Some(breaks), Some(match_parameterization), derived)?;
+        let bs = self.get_or_create_bs_approx_as(
+            k,
+            approx_tol,
+            Some(breaks),
+            Some(match_parameterization),
+            derived,
+        )?;
         Ok((bs.copy(), self.approx_cache_mut().max_gap_3d))
     }
 
@@ -1268,7 +1466,13 @@ impl CrvOnSurf {
     /// # Errors
     ///
     /// Those of the boxes; [`SolidError::Unported`] from the approximation.
-    pub fn calculate_bounding_box(&mut self, k: &Kernel, interval: &Extent1d, req: BoundingBoxRequest, expand: bool) -> Result<BoundingBoxes> {
+    pub fn calculate_bounding_box(
+        &mut self,
+        k: &Kernel,
+        interval: &Extent1d,
+        req: BoundingBoxRequest,
+        expand: bool,
+    ) -> Result<BoundingBoxes> {
         self.calculate_bounding_box_as(k, interval, req, expand, None)
     }
 
@@ -1285,7 +1489,9 @@ impl CrvOnSurf {
         match self.get_or_create_bs_approx_as(k, APPROX_TOL_3D, None, None, derived) {
             Ok(bs) => bs.calculate_bounding_box(interval, req),
             Err(e) if e.is_unported_or_cancelled() => Err(e),
-            Err(_) => calculate_bounding_box_base(k, &self.as_curve(derived), interval, req, expand),
+            Err(_) => {
+                calculate_bounding_box_base(k, &self.as_curve(derived), interval, req, expand)
+            }
         }
     }
 
@@ -1295,7 +1501,13 @@ impl CrvOnSurf {
     /// # Errors
     ///
     /// As [`Self::calculate_bounding_box`].
-    pub fn calculate_bounding_box_ref(&self, k: &Kernel, interval: &Extent1d, req: BoundingBoxRequest, expand: bool) -> Result<BoundingBoxes> {
+    pub fn calculate_bounding_box_ref(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        req: BoundingBoxRequest,
+        expand: bool,
+    ) -> Result<BoundingBoxes> {
         self.calculate_bounding_box_ref_as(k, interval, req, expand, None)
     }
 
@@ -1334,7 +1546,17 @@ impl CrvOnSurf {
         guess: Option<f64>,
         op: SolverOperation,
     ) -> Result<DroppedPoint> {
-        self.drop_point_as(k, interval, point, vec_to_inside, dist_tol, guess, op, None, &mut None)
+        self.drop_point_as(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            None,
+            &mut None,
+        )
     }
 
     /// [`Self::drop_point`] as the base of a derived object
@@ -1353,20 +1575,45 @@ impl CrvOnSurf {
         cache: &mut Option<CurveCache<CurveHandle>>,
     ) -> Result<DroppedPoint> {
         // check inputs (upstream warns and selects SM_SO_MINIMIZE)
-        let op = if op != SolverOperation::Minimize && op != SolverOperation::Intersect && op != SolverOperation::Normalize {
+        let op = if op != SolverOperation::Minimize
+            && op != SolverOperation::Intersect
+            && op != SolverOperation::Normalize
+        {
             SolverOperation::Minimize
         } else {
             op
         };
 
         if guess.is_some() {
-            return self.drop_point_base_preserving_breaks(k, interval, point, vec_to_inside, dist_tol, guess, op, derived, cache);
+            return self.drop_point_base_preserving_breaks(
+                k,
+                interval,
+                point,
+                vec_to_inside,
+                dist_tol,
+                guess,
+                op,
+                derived,
+                cache,
+            );
         }
 
         let bs = match self.get_or_create_bs_approx_as(k, APPROX_TOL_3D, None, None, derived) {
             Ok(bs) => bs,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
-            Err(_) => return self.drop_point_base_preserving_breaks(k, interval, point, vec_to_inside, dist_tol, guess, op, derived, cache),
+            Err(_) => {
+                return self.drop_point_base_preserving_breaks(
+                    k,
+                    interval,
+                    point,
+                    vec_to_inside,
+                    dist_tol,
+                    guess,
+                    op,
+                    derived,
+                    cache,
+                )
+            }
         };
 
         let (control_points, _weights) = bs.control_polygon()?;
@@ -1383,7 +1630,17 @@ impl CrvOnSurf {
 
         let min_param = interval.snap_value(bs.greville_abscissa(min_index)?, EFF_ZERO);
 
-        self.drop_point_base_preserving_breaks(k, interval, point, vec_to_inside, dist_tol, Some(min_param), op, derived, cache)
+        self.drop_point_base_preserving_breaks(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            Some(min_param),
+            op,
+            derived,
+            cache,
+        )
     }
 
     /// Run the base algorithm on an exact evaluation copy, then keep only the
@@ -1418,7 +1675,16 @@ impl CrvOnSurf {
             }
         }
         let curve = self.as_curve(derived);
-        let result = curve.drop_point_base_cached(k, interval, point, vec_to_inside, dist_tol, guess, op, cache);
+        let result = curve.drop_point_base_cached(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            cache,
+        );
         if let Some(key) = own_key {
             if let Some(c) = cache.take() {
                 *self.curve_cache_mut() = Some((key, c));
@@ -1430,7 +1696,13 @@ impl CrvOnSurf {
             _ => None,
         };
         if let Some(c) = base {
-            *self.break_cache.get_mut().unwrap_or_else(PoisonError::into_inner) = c.break_cache.into_inner().unwrap_or_else(PoisonError::into_inner);
+            *self
+                .break_cache
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner) = c
+                .break_cache
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner);
         }
         result
     }
@@ -1451,7 +1723,17 @@ impl CrvOnSurf {
         guess: Option<f64>,
         op: SolverOperation,
     ) -> Result<DroppedPoint> {
-        self.drop_point_ref_as(k, interval, point, vec_to_inside, dist_tol, guess, op, None, &mut None)
+        self.drop_point_ref_as(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            None,
+            &mut None,
+        )
     }
 
     /// [`Self::drop_point_ref`] as the base of a derived object, the base drop's global
@@ -1472,8 +1754,22 @@ impl CrvOnSurf {
         // (an exact stand-in for `this`, whose caches are kept below)
         let mut copy = self.clone_exact_shared();
         // the copy stands for this curve: it uses (and gives back) this curve's cache
-        *copy.curve_cache_mut() = self.curve_cache.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let result = copy.drop_point_as(k, interval, point, vec_to_inside, dist_tol, guess, op, derived, cache);
+        *copy.curve_cache_mut() = self
+            .curve_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let result = copy.drop_point_as(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            derived,
+            cache,
+        );
         self.keep_caches_of(copy);
         result
     }
@@ -1491,7 +1787,10 @@ impl CrvOnSurf {
         // when appropriate scale breaks
         if !self.need_breaks() {
             let ivl = self.uv_curve.natural_interval();
-            let cache = self.break_cache.get_mut().unwrap_or_else(PoisonError::into_inner);
+            let cache = self
+                .break_cache
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner);
             if ivl.length() > EFF_ZERO && new_param.length() > EFF_ZERO {
                 // for every break
                 for b in &mut cache.breaks {
@@ -1514,7 +1813,11 @@ impl CrvOnSurf {
     /// # Errors
     ///
     /// `SM_ERR` when nothing is owned (flag 0); those of the UV curve's reversal.
-    pub fn reverse_parameterization(&mut self, k: &Kernel, old_interval: &Extent1d) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        k: &Kernel,
+        old_interval: &Extent1d,
+    ) -> Result<Extent1d> {
         // Don't own curve can not reverse parameterization
         if self.owner_flag == 0 {
             return Err(SolidError::sm_err(OP));
@@ -1530,11 +1833,22 @@ impl CrvOnSurf {
     ///
     /// `SM_ERR` when nothing is owned (flag 0); those of the UV curve's trim.
     pub fn trim(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode) -> Result<()> {
-        self.trim_with_zone_tol(k, trim_interval, mode, crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize))
+        self.trim_with_zone_tol(
+            k,
+            trim_interval,
+            mode,
+            crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize),
+        )
     }
 
     /// Trims the owned UV curve with the caller-resolved owning object's tolerance.
-    pub(crate) fn trim_with_zone_tol(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode, zone_tol_3d: f64) -> Result<()> {
+    pub(crate) fn trim_with_zone_tol(
+        &mut self,
+        k: &Kernel,
+        trim_interval: &mut Extent1d,
+        mode: TrimMode,
+        zone_tol_3d: f64,
+    ) -> Result<()> {
         // Don't own curve can not trim the curve
         if self.owner_flag == 0 {
             return Err(SolidError::sm_err(OP));
@@ -1542,7 +1856,8 @@ impl CrvOnSurf {
 
         // pass the call along to the UVCurve
         *self.curve_cache_mut() = None;
-        self.uv_curve.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)?;
+        self.uv_curve
+            .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)?;
 
         // clear the knots
         if !self.need_breaks() {
@@ -1560,15 +1875,27 @@ impl CrvOnSurf {
     /// volume map would nest deeper than
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING).
     /// Earlier cache edits remain.
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1585,7 +1912,8 @@ impl CrvOnSurf {
         }
 
         // pass the call along to the surface
-        self.surface.transform_at_depth(k, rotate_n_move, scale, depth + 1)
+        self.surface
+            .transform_at_depth(k, rotate_n_move, scale, depth + 1)
     }
 
     // ---- gaps -----------------------------------------------------------------------
@@ -1604,7 +1932,12 @@ impl CrvOnSurf {
         drop_tol_3d: f64,
     ) -> Result<DistAndDev> {
         // init outputs
-        let mut out = DistAndDev { success: false, other_param: guess, dist: 0.0, dev: 0.0 };
+        let mut out = DistAndDev {
+            success: false,
+            other_param: guess,
+            dist: 0.0,
+            dev: 0.0,
+        };
 
         // Evaluate surface point and normal at the given parameter.
         let sn = self.evaluate_surface_normal(k, param, true)?;
@@ -1636,7 +1969,15 @@ impl CrvOnSurf {
             }
         } else {
             // If that didn't work, use DropPoint: drop that point to the other curve.
-            let d = other.drop_point(k, other_interval, surf_pt, None, drop_tol_3d, Some(guess), SolverOperation::Minimize)?;
+            let d = other.drop_point(
+                k,
+                other_interval,
+                surf_pt,
+                None,
+                drop_tol_3d,
+                Some(guess),
+                SolverOperation::Minimize,
+            )?;
             out.success = d.success;
             crv_param = d.parameter;
             if !out.success {
@@ -1698,7 +2039,8 @@ impl CrvOnSurf {
         };
 
         // No work: curves and intervals are the same.
-        let same = matches!(other.kind(), CurveKind::CrvOnSurf(c) if core::ptr::eq(c.as_ref(), self));
+        let same =
+            matches!(other.kind(), CurveKind::CrvOnSurf(c) if core::ptr::eq(c.as_ref(), self));
         if same
             && ((are_same(interval.min(), other_start) && are_same(interval.max(), other_end))
                 || (are_same(interval.min(), other_end) && are_same(interval.max(), other_start)))
@@ -1714,13 +2056,21 @@ impl CrvOnSurf {
 
         // Do a very large sample when asked for a precise answer (GetKnots ignored)
         if num_samples == 0 {
-            let this_knots = knots_ignoring_status(self.clone().knots_with_status(k, None))?.0.len();
-            let other_knots = knots_ignoring_status(other.knots_with_status(k, None))?.0.len();
+            let this_knots = knots_ignoring_status(self.clone().knots_with_status(k, None))?
+                .0
+                .len();
+            let other_knots = knots_ignoring_status(other.knots_with_status(k, None))?
+                .0
+                .len();
             num_samples = 22 + this_knots + other_knots;
         }
 
         // special case line/line check
-        if self.degree() == 1 && self.number_natural_knots_ref(k)? == 4 && other.degree()? == 1 && other.number_natural_knots(k)? == 4 {
+        if self.degree() == 1
+            && self.number_natural_knots_ref(k)? == 4
+            && other.degree()? == 1
+            && other.number_natural_knots(k)? == 4
+        {
             num_samples = 2;
         }
 
@@ -1732,24 +2082,53 @@ impl CrvOnSurf {
 
         // Uniformly sample this Curve from beginning to end.
         for ii in 0..num_samples {
-            let per = if k.fixes.curve_max_distance_single_sample_midpoint && num_samples == 1 { 0.5 } else { ii as f64 / (num_samples - 1) as f64 };
+            let per = if k.fixes.curve_max_distance_single_sample_midpoint && num_samples == 1 {
+                0.5
+            } else {
+                ii as f64 / (num_samples - 1) as f64
+            };
             let mut t_guess_1 = interval.evaluate(per);
-            let t_guess_2 = if orientation > 0.0 { other_interval.evaluate(per) } else { other_interval.evaluate(1.0 - per) };
+            let t_guess_2 = if orientation > 0.0 {
+                other_interval.evaluate(per)
+            } else {
+                other_interval.evaluate(1.0 - per)
+            };
 
-            let mut r = self.eval_dist_and_dev(k, t_guess_1, other, t_guess_2, &other_interval, drop_tol_3d)?;
+            let mut r = self.eval_dist_and_dev(
+                k,
+                t_guess_1,
+                other,
+                t_guess_2,
+                &other_interval,
+                drop_tol_3d,
+            )?;
 
             // when no solution was found for 1st guess
             if !r.success && ii == 0 {
                 // try moving ThisCurvePoint a small distance from its endPoint
                 t_guess_1 = interval.evaluate(0.001);
-                r = self.eval_dist_and_dev(k, t_guess_1, other, t_guess_2, &other_interval, drop_tol_3d)?;
+                r = self.eval_dist_and_dev(
+                    k,
+                    t_guess_1,
+                    other,
+                    t_guess_2,
+                    &other_interval,
+                    drop_tol_3d,
+                )?;
             }
 
             // when no solution was found for last guess
             if !r.success && ii == num_samples - 1 {
                 // try moving ThisCurvePoint a small distance from its endPoint
                 t_guess_1 = interval.evaluate(0.999);
-                r = self.eval_dist_and_dev(k, t_guess_1, other, t_guess_2, &other_interval, drop_tol_3d)?;
+                r = self.eval_dist_and_dev(
+                    k,
+                    t_guess_1,
+                    other,
+                    t_guess_2,
+                    &other_interval,
+                    drop_tol_3d,
+                )?;
             }
 
             // Save biggest solution gap vectors
@@ -1810,7 +2189,10 @@ impl CrvOnSurf {
             }
             db.go_to_next_line();
             let s = db.in_stream_mut().ok_or_else(no_stream)?;
-            need_breaks = s.extract_int().ok_or_else(|| SolidError::invalid_input(OP_READ, "breaks flag not read"))? != 0;
+            need_breaks = s
+                .extract_int()
+                .ok_or_else(|| SolidError::invalid_input(OP_READ, "breaks flag not read"))?
+                != 0;
             db.go_to_next_line();
         } else {
             min.x = db.read_double()?;
@@ -1825,15 +2207,22 @@ impl CrvOnSurf {
             db.go_to_next_line();
         }
         let header = db.read_type(true)?;
-        let uv_type = header.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "UV curve type not read"))?;
-        let uv_dim = header.dim.ok_or_else(|| SolidError::invalid_input(OP_READ, "UV curve dimension not read"))?;
+        let uv_type = header
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "UV curve type not read"))?;
+        let uv_dim = header
+            .dim
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "UV curve dimension not read"))?;
         let uv_curve = Curve::read_from_db(k, uv_type, db, uv_dim, version)?;
 
         // compounding surface
         if ascii {
             db.go_to_next_line();
         }
-        let surface_type = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
+        let surface_type = db
+            .read_type(false)?
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
         let surface = surface_read_from_db(k, surface_type, db, version)?;
 
         // when appropriate - breaks
@@ -1850,7 +2239,8 @@ impl CrvOnSurf {
             } else {
                 db.read_ulong()?
             };
-            let count = usize::try_from(count).map_err(|_| SolidError::invalid_input(OP_READ, "break count too large"))?;
+            let count = usize::try_from(count)
+                .map_err(|_| SolidError::invalid_input(OP_READ, "break count too large"))?;
             db.ensure_available(count, if ascii { 1 } else { 8 }, OP_READ)?;
 
             // read every break
@@ -1885,7 +2275,14 @@ impl CurveEvaluate for CrvOnSurf {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -1926,7 +2323,8 @@ mod tests {
             p.z = f64::MAX;
             p.w = -f64::MAX;
         }
-        cur.knots_mut().copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        cur.knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
         Curve::from(BSplineCurve::from_nurb(cur, 2, false))
     }
 
@@ -1936,7 +2334,9 @@ mod tests {
 
         let mut k = Kernel::default();
         let mut base = CrvOnSurf::new(&k, uv(), patch().into(), None, 3).unwrap();
-        k.context.geometry_key(base.uv_curve.notify_identity_slot()).unwrap();
+        k.context
+            .geometry_key(base.uv_curve.notify_identity_slot())
+            .unwrap();
         base.owner_links = (false, true);
         base.set_breaks_cache(false, vec![0.25, 0.75]);
         let CurveKind::BSpline(approximation) = uv().kind().clone() else {
@@ -1946,13 +2346,27 @@ mod tests {
         cache.bs_approx = Some(Box::new(approximation));
         cache.max_gap_3d = 0.125;
         cache.parametrization_matches = true;
-        let members = TangentFieldMembers { dir_type: 1, start_tangent: Vec3::X, end_tangent: Vec3::Y };
+        let members = TangentFieldMembers {
+            dir_type: 1,
+            start_tangent: Vec3::X,
+            end_tangent: Vec3::Y,
+        };
         let field = TangentFieldCurve::from_parts(base, members);
         let mut curve = Curve::new(CurveKind::TangentField(Box::new(field)));
-        k.context.geometry_key(curve.notify_identity_slot()).unwrap();
-        for (copy, snapshot) in [(curve.clone_exact_bounded(), false), (curve.snapshot_copy().unwrap(), true)] {
-            assert_eq!(copy.notify_key(), if snapshot { curve.notify_key() } else { None });
-            let CurveKind::TangentField(field) = copy.kind() else { panic!("expected tangent field") };
+        k.context
+            .geometry_key(curve.notify_identity_slot())
+            .unwrap();
+        for (copy, snapshot) in [
+            (curve.clone_exact_bounded(), false),
+            (curve.snapshot_copy().unwrap(), true),
+        ] {
+            assert_eq!(
+                copy.notify_key(),
+                if snapshot { curve.notify_key() } else { None }
+            );
+            let CurveKind::TangentField(field) = copy.kind() else {
+                panic!("expected tangent field")
+            };
             assert_eq!(field.members(), members);
             let base = field.base();
             assert_eq!(base.uv_curve.notify_key(), None);
@@ -1975,13 +2389,24 @@ mod tests {
         use crate::surface::surface::SurfaceKind;
 
         let k = Kernel::default();
-        let base =
-            CrvOnSurf::new(&k, uv(), Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z)), Some(Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)), 3)
-                .unwrap();
-        let curve = Curve::new(CurveKind::TangentField(Box::new(TangentFieldCurve::from_parts(
-            base,
-            TangentFieldMembers { dir_type: 1, start_tangent: Vec3::X, end_tangent: Vec3::Y },
-        ))));
+        let base = CrvOnSurf::new(
+            &k,
+            uv(),
+            Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z)),
+            Some(Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)),
+            3,
+        )
+        .unwrap();
+        let curve = Curve::new(CurveKind::TangentField(Box::new(
+            TangentFieldCurve::from_parts(
+                base,
+                TangentFieldMembers {
+                    dir_type: 1,
+                    start_tangent: Vec3::X,
+                    end_tangent: Vec3::Y,
+                },
+            ),
+        )));
         let surface = |curve: &Curve| match curve.kind() {
             CurveKind::TangentField(field) => field.base().surface().clone_exact_bounded(),
             _ => panic!("expected tangent field"),
@@ -2011,12 +2436,18 @@ mod tests {
         let mut surface = Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z));
         for _ in 0..=MAX_GEOMETRY_NESTING {
             let mut parent = Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z));
-            parent.set_corner_definition(CornerDefinition::End(EndDefinition { support: Box::new(surface), boundary: Vec::new() }));
+            parent.set_corner_definition(CornerDefinition::End(EndDefinition {
+                support: Box::new(surface),
+                boundary: Vec::new(),
+            }));
             surface = parent;
         }
         // Deliberately bypass constructors to exercise the borrowed-child guard.
         *curve.surface = surface;
-        assert!(matches!(curve.copy(&k), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            curve.copy(&k),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // Both top-level curve arenas must be checked before a B-rep copies its
         // geometry or invokes an edit. These are synthetic guard fixtures.
@@ -2024,7 +2455,11 @@ mod tests {
             let mut brep = crate::topology::Brep::new();
             let curve = Curve::from(curve.clone_exact_shared());
             if uv_root {
-                brep.add_edgeuse_record(crate::topology::Edgeuse { uv_trim_curve: Some(curve), ..Default::default() }).unwrap();
+                brep.add_edgeuse_record(crate::topology::Edgeuse {
+                    uv_trim_curve: Some(curve),
+                    ..Default::default()
+                })
+                .unwrap();
             } else {
                 let a = brep.add_vertex(Vec3::ZERO).unwrap();
                 let b = brep.add_vertex(Vec3::X).unwrap();
@@ -2064,7 +2499,9 @@ mod tests {
         assert!(!c.need_breaks());
         assert_eq!(before, vec![0.25]);
         assert_eq!(copy.breaks(), before);
-        let (_, mults) = curve.knots(&k, Some(&Extent1d::from_raw(0.2, 0.8))).unwrap();
+        let (_, mults) = curve
+            .knots(&k, Some(&Extent1d::from_raw(0.2, 0.8)))
+            .unwrap();
         assert_eq!(mults, vec![4, 4]);
     }
 
@@ -2078,7 +2515,10 @@ mod tests {
         let ivl = c.natural_interval();
         assert!(c.bs_approx().is_none());
         let point = c.evaluate_point(&k, 0.4).unwrap() + Vec3::new(0.0, 0.0, 0.25);
-        let drop = |c: &CrvOnSurf| c.drop_point_ref(&k, &ivl, point, None, 1e-6, None, SolverOperation::Minimize).unwrap();
+        let drop = |c: &CrvOnSurf| {
+            c.drop_point_ref(&k, &ivl, point, None, 1e-6, None, SolverOperation::Minimize)
+                .unwrap()
+        };
         let fresh = drop(&c.clone());
         let first = drop(&c);
         assert!(c.bs_approx().is_some());
@@ -2108,14 +2548,35 @@ mod tests {
         let mut c = CrvOnSurf::new(&k, uv(), patch().into(), None, 0).unwrap();
         let ivl = c.natural_interval();
         let point = c.evaluate_point(&k, 0.25).unwrap();
-        let local = c.drop_point(&k, &ivl, point, None, 1e-6, Some(0.25), SolverOperation::Minimize).unwrap();
+        let local = c
+            .drop_point(
+                &k,
+                &ivl,
+                point,
+                None,
+                1e-6,
+                Some(0.25),
+                SolverOperation::Minimize,
+            )
+            .unwrap();
         assert!(local.success);
         assert!(c.need_breaks());
         assert!(c.breaks().is_empty());
 
         // Normalize without a guess skips the fast Minimize/Intersect solve and
         // requests the curve cache. Its knot queries must survive the base copy.
-        c.drop_point_base_preserving_breaks(&k, &ivl, point, None, 1e-6, None, SolverOperation::Normalize, None, &mut None).unwrap();
+        c.drop_point_base_preserving_breaks(
+            &k,
+            &ivl,
+            point,
+            None,
+            1e-6,
+            None,
+            SolverOperation::Normalize,
+            None,
+            &mut None,
+        )
+        .unwrap();
         assert!(!c.need_breaks());
         assert_eq!(c.breaks(), vec![0.0, 1.0]);
     }
@@ -2132,7 +2593,18 @@ mod tests {
         for t in [0.25, 0.6, 0.9] {
             let point = c.evaluate_point(&k, t).unwrap();
             let drop = |c: &mut CrvOnSurf| {
-                c.drop_point_base_preserving_breaks(&k, &ivl, point, None, 1e-6, None, SolverOperation::Normalize, None, &mut None).unwrap()
+                c.drop_point_base_preserving_breaks(
+                    &k,
+                    &ivl,
+                    point,
+                    None,
+                    1e-6,
+                    None,
+                    SolverOperation::Normalize,
+                    None,
+                    &mut None,
+                )
+                .unwrap()
             };
             let fresh = drop(&mut c.clone());
             let kept = drop(&mut c);
@@ -2161,7 +2633,18 @@ mod tests {
         for t in [0.25, 0.6, 0.9] {
             let point = c.evaluate_point(&k, t).unwrap();
             let drop = |c: &mut CrvOnSurf, cache: &mut Option<CurveCache<CurveHandle>>| {
-                c.drop_point_base_preserving_breaks(&k, &ivl, point, None, 1e-6, None, SolverOperation::Normalize, None, cache).unwrap()
+                c.drop_point_base_preserving_breaks(
+                    &k,
+                    &ivl,
+                    point,
+                    None,
+                    1e-6,
+                    None,
+                    SolverOperation::Normalize,
+                    None,
+                    cache,
+                )
+                .unwrap()
             };
             let fresh = drop(&mut c.clone(), &mut None);
             // the curve's own cache (built by the first drop, then reused)
@@ -2197,9 +2680,24 @@ mod tests {
             assert!(values.iter().skip(4).all(|v| *v == Vec3::ZERO));
         }
         // Include every fuzzed giant order and the architecture's own maximum.
-        let excessive = [(MAX_REQUESTED_DERIVS + 1) as u64, 2_147_483_648, 4_294_967_296, 9_223_372_036_854_775_807];
-        for n in excessive.into_iter().filter_map(|n| usize::try_from(n).ok()).chain(std::iter::once(usize::MAX)) {
-            assert!(matches!(curve.evaluate(&k, 0.3, n, true, false), Err(SolidError::InvalidInput { operation: OP_EVAL, .. })));
+        let excessive = [
+            (MAX_REQUESTED_DERIVS + 1) as u64,
+            2_147_483_648,
+            4_294_967_296,
+            9_223_372_036_854_775_807,
+        ];
+        for n in excessive
+            .into_iter()
+            .filter_map(|n| usize::try_from(n).ok())
+            .chain(std::iter::once(usize::MAX))
+        {
+            assert!(matches!(
+                curve.evaluate(&k, 0.3, n, true, false),
+                Err(SolidError::InvalidInput {
+                    operation: OP_EVAL,
+                    ..
+                })
+            ));
         }
     }
 
@@ -2208,7 +2706,12 @@ mod tests {
         let k = Kernel::default();
         let curve = CrvOnSurf::empty(BSplineCurve::new(2).into(), patch().into()).unwrap();
         let expected = curve.evaluate(&k, 0.3, 3, true, false).unwrap_err();
-        assert_eq!(curve.evaluate(&k, 0.3, usize::MAX, true, false).unwrap_err(), expected);
+        assert_eq!(
+            curve
+                .evaluate(&k, 0.3, usize::MAX, true, false)
+                .unwrap_err(),
+            expected
+        );
     }
 
     #[test]
@@ -2218,7 +2721,10 @@ mod tests {
         use crate::surface::offset_surface::OffsetSurface;
 
         let k = Kernel::default();
-        let face = ObjectRef { type_code: crate::geom::assert_array::labels::FACE_TYPE, key: ObjectKey(19) };
+        let face = ObjectRef {
+            type_code: crate::geom::assert_array::labels::FACE_TYPE,
+            key: ObjectKey(19),
+        };
         let offset = OffsetSurface::new(&k, 0.15, patch().into(), true, 0).unwrap();
         let mut surface = Surface::new(crate::surface::surface::SurfaceKind::OffsetSurface(offset));
         surface.set_surface_owner(face, None);
@@ -2226,7 +2732,8 @@ mod tests {
 
         for copy in [curve.copy(&k).unwrap(), curve.clone()] {
             assert_eq!(copy.surface().reached_face(), Some(face));
-            let crate::surface::surface::SurfaceKind::OffsetSurface(offset) = copy.surface().kind() else {
+            let crate::surface::surface::SurfaceKind::OffsetSurface(offset) = copy.surface().kind()
+            else {
                 panic!("copy lost the concrete offset surface");
             };
             assert_eq!(offset.base_surface().reached_face(), Some(face));
@@ -2272,19 +2779,36 @@ mod tests {
         }
         let expected = nested.evaluate_point(&k, 0.25).unwrap();
         assert_eq!(nested.clone().evaluate_point(&k, 0.25).unwrap(), expected);
-        assert_eq!(nested.copy(&k).unwrap().evaluate_point(&k, 0.25).unwrap(), expected);
-        assert!(matches!(CrvOnSurf::new(&k, nested.clone(), plane(), None, 0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(CrvOnSurf::empty(nested.clone(), plane()), Err(SolidError::InvalidInput { .. })));
+        assert_eq!(
+            nested.copy(&k).unwrap().evaluate_point(&k, 0.25).unwrap(),
+            expected
+        );
+        assert!(matches!(
+            CrvOnSurf::new(&k, nested.clone(), plane(), None, 0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            CrvOnSurf::empty(nested.clone(), plane()),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let mut target = CrvOnSurf::new(&k, uv(), plane(), None, 0).unwrap();
         target.set_breaks_cache(false, vec![0.0, 1.0]);
         let before = target.evaluate_point(&k, 0.25).unwrap();
-        assert!(matches!(target.set_uv_curve(nested), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            target.set_uv_curve(nested),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(target.evaluate_point(&k, 0.25).unwrap(), before);
         assert_eq!(target.breaks(), &[0.0, 1.0]);
     }
 
     /// Shared next maps retain the complete chain across native virtual copies.
-    fn volume_mapped_curve(k: &Kernel, tail: crate::surface::volume::Volume, prefix_maps: usize, offset: bool) -> CrvOnSurf {
+    fn volume_mapped_curve(
+        k: &Kernel,
+        tail: crate::surface::volume::Volume,
+        prefix_maps: usize,
+        offset: bool,
+    ) -> CrvOnSurf {
         use crate::geom::transform::Transform;
         use crate::surface::offset_surface::OffsetSurface;
         use crate::surface::plane::Plane;
@@ -2297,9 +2821,20 @@ mod tests {
             prefix.add_next_map(volume, 0).unwrap();
             volume = prefix;
         }
-        let mut surface: Surface = SrfInVolume::new(k, Plane::from_normal(Vec3::ZERO, Vec3::Z).into(), true, volume, 0, 3).unwrap().into();
+        let mut surface: Surface = SrfInVolume::new(
+            k,
+            Plane::from_normal(Vec3::ZERO, Vec3::Z).into(),
+            true,
+            volume,
+            0,
+            3,
+        )
+        .unwrap()
+        .into();
         if offset {
-            surface = OffsetSurface::new(k, 0.125, surface, true, 0).unwrap().into();
+            surface = OffsetSurface::new(k, 0.125, surface, true, 0)
+                .unwrap()
+                .into();
         }
         CrvOnSurf::new(k, uv(), surface, None, 3).unwrap()
     }
@@ -2320,14 +2855,21 @@ mod tests {
             let mut curve = volume_mapped_curve(&k, twist, prefix_maps, offset);
             let sample = 0.25;
             let before = curve.evaluate(&k, sample, 1, true, false).unwrap();
-            curve.transform(&k, &Axis2Placement::IDENTITY, None).unwrap();
+            curve
+                .transform(&k, &Axis2Placement::IDENTITY, None)
+                .unwrap();
             assert_eq!(curve.evaluate(&k, sample, 1, true, false).unwrap(), before);
-            let approx = curve.get_or_create_bs_approx(&k, 1e-5, Some(&[0.0, 1.0]), Some(true)).unwrap();
+            let approx = curve
+                .get_or_create_bs_approx(&k, 1e-5, Some(&[0.0, 1.0]), Some(true))
+                .unwrap();
             let cached_before = approx.evaluate_point(sample).unwrap();
             let gap = curve.bs_approx_max_gap_3d();
             let breaks = curve.breaks();
 
-            assert!(matches!(curve.transform(&k, &motion, None), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                curve.transform(&k, &motion, None),
+                Err(SolidError::InvalidInput { .. })
+            ));
             // The native cache edit precedes the failed surface transform.
             let cached_after = curve.bs_approx().unwrap().evaluate_point(sample).unwrap();
             assert!((cached_after - cached_before - translation).length() < 1e-12);
@@ -2336,12 +2878,18 @@ mod tests {
             assert_eq!(curve.evaluate(&k, sample, 1, true, false).unwrap(), before);
             for copy in [curve.copy(&k).unwrap(), curve.clone()] {
                 assert_eq!(copy.evaluate(&k, sample, 1, true, false).unwrap(), before);
-                assert_eq!(copy.bs_approx().unwrap().evaluate_point(sample).unwrap(), cached_after);
+                assert_eq!(
+                    copy.bs_approx().unwrap().evaluate_point(sample).unwrap(),
+                    cached_after
+                );
             }
             if offset {
                 // Offset's native nonuniform-scale refusal precedes reaching the
                 // full volume chain and must not become a depth refusal.
-                assert!(matches!(curve.transform(&k, &motion, Some(Vec3::new(2.0, 3.0, 4.0))), Err(SolidError::Upstream { code: 1001, .. })));
+                assert!(matches!(
+                    curve.transform(&k, &motion, Some(Vec3::new(2.0, 3.0, 4.0))),
+                    Err(SolidError::Upstream { code: 1001, .. })
+                ));
                 assert_eq!(curve.evaluate(&k, sample, 1, true, false).unwrap(), before);
             }
         }
@@ -2358,8 +2906,12 @@ mod tests {
         let motion = Axis2Placement::new(translation, Vec3::X, Vec3::Y);
         for offset in [false, true] {
             let depth_adjustment = usize::from(offset);
-            let absorb =
-                volume_mapped_curve(&k, Volume::new(VolumeKind::Transform(Transform::IDENTITY)), MAX_GEOMETRY_NESTING - 2 - depth_adjustment, offset);
+            let absorb = volume_mapped_curve(
+                &k,
+                Volume::new(VolumeKind::Transform(Transform::IDENTITY)),
+                MAX_GEOMETRY_NESTING - 2 - depth_adjustment,
+                offset,
+            );
             let append = volume_mapped_curve(
                 &k,
                 TwistVolume::create(Vec3::ZERO, Vec3::Z, Vec3::X, 10.0, 1e-6),
@@ -2387,7 +2939,8 @@ mod tests {
         let delta = 1.0e-9;
         let sample = 0.75;
         let mut raw = allocate_nurb_surface(2, 1, 1, 1, 4, 3).unwrap();
-        raw.u_knots_mut().copy_from_slice(&[0.0, 0.0, delta, 1.0, 1.0]);
+        raw.u_knots_mut()
+            .copy_from_slice(&[0.0, 0.0, delta, 1.0, 1.0]);
         raw.v_knots_mut().copy_from_slice(&[0.0, 0.0, 1.0, 1.0]);
         for i in 0..3 {
             for j in 0..2 {
@@ -2399,8 +2952,13 @@ mod tests {
             }
         }
         let surface = BSplineSurface::from_nurb(raw, true);
-        let direct = surface.evaluate_point(Point2::new(delta * sample, 0.25)).unwrap();
-        let normalized = surface.copy().evaluate_point(Point2::new(delta * sample, 0.25)).unwrap();
+        let direct = surface
+            .evaluate_point(Point2::new(delta * sample, 0.25))
+            .unwrap();
+        let normalized = surface
+            .copy()
+            .evaluate_point(Point2::new(delta * sample, 0.25))
+            .unwrap();
         assert!((normalized - direct).length() > 0.5);
         let mut raw_uv = allocate_nurb_curve(1, 1, 3).unwrap();
         raw_uv.knots_mut().copy_from_slice(&[0.0, 0.0, 1.0, 1.0]);
@@ -2410,23 +2968,48 @@ mod tests {
             p.z = f64::MAX;
             p.w = -f64::MAX;
         }
-        let mut curve = CrvOnSurf::new(&k, Curve::from(BSplineCurve::from_nurb(raw_uv, 2, false)), surface.into(), None, 0).unwrap();
+        let mut curve = CrvOnSurf::new(
+            &k,
+            Curve::from(BSplineCurve::from_nurb(raw_uv, 2, false)),
+            surface.into(),
+            None,
+            0,
+        )
+        .unwrap();
         for copy in [curve.copy(&k).unwrap(), curve.clone()] {
             assert_eq!(copy.evaluate_point(&k, sample).unwrap(), direct);
-            assert_eq!(copy.evaluate(&k, sample, 1, true, false).unwrap(), curve.evaluate(&k, sample, 1, true, false).unwrap());
+            assert_eq!(
+                copy.evaluate(&k, sample, 1, true, false).unwrap(),
+                curve.evaluate(&k, sample, 1, true, false).unwrap()
+            );
         }
         // Native owned Crv copies still call virtual Surface::copy; an offset
         // with an unowned base must keep that base's original raw geometry.
         for owner_flag in 1..=3 {
-            let offset =
-                crate::surface::offset_surface::OffsetSurface::new(&k, 0.15, curve.surface().clone_for_evaluation().unwrap(), false, 0).unwrap();
-            let owned = CrvOnSurf::new(&k, curve.uv_curve().clone_exact_bounded(), offset.into(), None, owner_flag).unwrap();
+            let offset = crate::surface::offset_surface::OffsetSurface::new(
+                &k,
+                0.15,
+                curve.surface().clone_for_evaluation().unwrap(),
+                false,
+                0,
+            )
+            .unwrap();
+            let owned = CrvOnSurf::new(
+                &k,
+                curve.uv_curve().clone_exact_bounded(),
+                offset.into(),
+                None,
+                owner_flag,
+            )
+            .unwrap();
             let expected = direct + Vec3::Z * 0.15;
             for copy in [owned.clone(), owned.copy(&k).unwrap()] {
                 assert!((copy.evaluate_point(&k, sample).unwrap() - expected).length() < 1e-12);
             }
         }
-        let (approximation, gap) = curve.approximate_curve(&k, &[0.0, 1.0], 1e-6, true).unwrap();
+        let (approximation, gap) = curve
+            .approximate_curve(&k, &[0.0, 1.0], 1e-6, true)
+            .unwrap();
         assert!(gap <= 1e-6);
         assert!((approximation.evaluate_point(sample).unwrap() - direct).length() <= 1e-6);
     }
@@ -2440,8 +3023,18 @@ mod tests {
         assert!(c.is_kind_of(CrvOnSurf::TYPE) && c.is_kind_of(crate::curve::curve::p2::TYPE));
         assert_eq!(c.type_string(), "SmCrvOnSurf_TYPE");
         assert_eq!(c.natural_interval().max(), 1.0);
-        assert!(c.approx_eq(k, &c.copy(&Kernel::default()).unwrap()).unwrap());
-        let l = CrvOnSurf::from_uv_line(&Kernel::default(), Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), patch().into(), None, 7).unwrap();
+        assert!(c
+            .approx_eq(k, &c.copy(&Kernel::default()).unwrap())
+            .unwrap());
+        let l = CrvOnSurf::from_uv_line(
+            &Kernel::default(),
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 1.0),
+            patch().into(),
+            None,
+            7,
+        )
+        .unwrap();
         assert_eq!(l.owner_flag(), 1);
         let p = l.evaluate_point(k, 0.5).unwrap();
         assert!((p.z - 0.25).abs() < 1e-12);
@@ -2452,7 +3045,10 @@ mod tests {
         // fuzz: `n = 2^31` sized the output allocation (abort)
         let c = CrvOnSurf::new(&Kernel::default(), uv(), patch().into(), None, 0).unwrap();
         for n in [crate::curve::MAX_EVAL_DERIVS + 1, 1 << 31, usize::MAX] {
-            assert!(matches!(c.evaluate(&Kernel::default(), 0.3, n, true, false), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.evaluate(&Kernel::default(), 0.3, n, true, false),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
@@ -2487,25 +3083,36 @@ mod tests {
         let (min, conts) = c.calculate_continuities(&k, CONTINUITY_ANGLE).unwrap();
         assert_eq!(conts.len(), 3);
         assert_ne!(min, ContinuityType::Undefined);
-        c.edit_parameterization(&Kernel::default(), &Extent1d::from_min_max(0.0, 2.0)).unwrap();
+        c.edit_parameterization(&Kernel::default(), &Extent1d::from_min_max(0.0, 2.0))
+            .unwrap();
         assert_eq!(c.breaks(), &[0.0, 0.5, 2.0]);
         let mut ivl = Extent1d::from_min_max(0.5, 1.5);
         assert!(c.trim(&k, &mut ivl, TrimMode::Notify).is_err());
-        assert!(c.reverse_parameterization(&Kernel::default(), &ivl).is_err());
+        assert!(c
+            .reverse_parameterization(&Kernel::default(), &ivl)
+            .is_err());
     }
 
     #[test]
     fn approximation_cache() {
         let mut c = CrvOnSurf::new(&Kernel::default(), uv(), patch().into(), None, 1).unwrap();
-        let (bs, gap) = c.approximate_curve(&Kernel::default(), &[0.0, 1.0], 1e-6, false).unwrap();
+        let (bs, gap) = c
+            .approximate_curve(&Kernel::default(), &[0.0, 1.0], 1e-6, false)
+            .unwrap();
         assert!(gap <= 1e-6);
         assert!(bs.number_control_points().unwrap() >= 4);
         assert!(c.bs_approx().is_some());
         assert!(!c.parametrization_matches());
         let ivl = c.natural_interval();
-        let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+        let req = BoundingBoxRequest {
+            normal: true,
+            pseudo: false,
+            polar: false,
+        };
         // the default approximation matches the parameterisation: rebuilt
-        let b = c.calculate_bounding_box(&Kernel::default(), &ivl, req, true).unwrap();
+        let b = c
+            .calculate_bounding_box(&Kernel::default(), &ivl, req, true)
+            .unwrap();
         assert!(b.normal.is_some());
         assert!(c.parametrization_matches());
     }
@@ -2518,7 +3125,10 @@ mod tests {
         let v = lift_second_derivative(cs, css, e, e, [e, e, e]);
         assert_eq!(v.x, 3.0 + 4.0 + 1.0 + 4.0 + 4.0);
         let w = lift_third_derivative([cs, css, css], [e, e], [e, e, e], [e, e, e, e]);
-        assert_eq!(w.x, 3.0 + 4.0 + 9.0 + 3.0 * 10.0 + 24.0 + 1.0 + 6.0 + 12.0 + 8.0);
+        assert_eq!(
+            w.x,
+            3.0 + 4.0 + 9.0 + 3.0 * 10.0 + 24.0 + 1.0 + 6.0 + 12.0 + 8.0
+        );
     }
 
     #[test]
@@ -2541,7 +3151,9 @@ mod tests {
         assert_eq!(curve.breaks(), &breaks);
         let point = approximation.evaluate_point(0.4).unwrap();
         assert!(point.distance(curve.evaluate_point(&k, 0.4).unwrap()) <= 1e-4);
-        let reused = curve.get_or_create_bs_approx(&k, gap, Some(&breaks), Some(true)).unwrap();
+        let reused = curve
+            .get_or_create_bs_approx(&k, gap, Some(&breaks), Some(true))
+            .unwrap();
         assert_eq!(reused.evaluate_point(0.4).unwrap(), point);
         assert_eq!(curve.bs_approx_max_gap_3d(), gap);
         assert_eq!(curve.breaks(), &breaks);
@@ -2558,9 +3170,23 @@ mod tests {
         on.fixes.curve_max_distance_single_sample_midpoint = true;
 
         let domain = Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0);
-        let plane = Surface::from(Plane::new(Point3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &domain));
+        let plane = Surface::from(Plane::new(
+            Point3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &domain,
+        ));
         // `C(t) = (t, 0, 0)` on `z = 0` plane (`normal = +Z`) over `[0, 1]`.
-        let cos = CrvOnSurf::from_uv_line(&off, Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), plane, Some(domain), 0).unwrap();
+        let cos = CrvOnSurf::from_uv_line(
+            &off,
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 0.0),
+            plane,
+            Some(domain),
+            0,
+        )
+        .unwrap();
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         // `other(t) = (t, t(1 - t), 2t(1 - t))`: at `t = 0.5`, `other(0.5) = (0.5, 0.25, 0.5)`
@@ -2576,14 +3202,18 @@ mod tests {
 
         // Default (`false`): `0 / 0 = NaN` fails the initial evaluation and falls back to
         // the `ii == 0` near-start sample `t_guess_1 = 0.001` instead of the midpoint.
-        let g_off = cos.surface_curve_max_distance_between(&off, &ivl, &other, 0.0, 1.0, 1, 1.0e-5, None).unwrap();
+        let g_off = cos
+            .surface_curve_max_distance_between(&off, &ivl, &other, 0.0, 1.0, 1, 1.0e-5, None)
+            .unwrap();
         assert!((g_off.curve_t_dist - 0.001).abs() < 1.0e-12, "{g_off:?}");
         assert!((g_off.curve_t_dev - 0.001).abs() < 1.0e-12, "{g_off:?}");
         assert!(g_off.max_dist < 0.01 && g_off.max_dev < 0.01, "{g_off:?}");
 
         // Opt-in (`true`): `per = 0.5` samples the midpoint for both orientations.
         for (start, end) in [(0.0, 1.0), (1.0, 0.0)] {
-            let g_on = cos.surface_curve_max_distance_between(&on, &ivl, &other, start, end, 1, 1.0e-5, None).unwrap();
+            let g_on = cos
+                .surface_curve_max_distance_between(&on, &ivl, &other, start, end, 1, 1.0e-5, None)
+                .unwrap();
             assert!((g_on.max_dist - 0.5).abs() < 1.0e-12, "{g_on:?}");
             assert!((g_on.max_dev - 0.25).abs() < 1.0e-12, "{g_on:?}");
             assert!((g_on.curve_t_dist - 0.5).abs() < 1.0e-12, "{g_on:?}");
@@ -2602,7 +3232,9 @@ mod tests {
             3,
         ));
         let sub = Extent1d::from_min_max(0.0, 0.5);
-        let sub_on = cos.surface_curve_max_distance_between(&on, &sub, &shifted, 0.0, 0.5, 1, 1.0e-5, None).unwrap();
+        let sub_on = cos
+            .surface_curve_max_distance_between(&on, &sub, &shifted, 0.0, 0.5, 1, 1.0e-5, None)
+            .unwrap();
         assert!((sub_on.max_dist - 2.0).abs() < 1.0e-12, "{sub_on:?}");
         assert!((sub_on.max_dev - 0.75).abs() < 1.0e-12, "{sub_on:?}");
         assert!((sub_on.curve_t_dist - 0.25).abs() < 1.0e-12, "{sub_on:?}");
@@ -2622,8 +3254,22 @@ mod tests {
         on.fixes.curve_max_distance_single_sample_midpoint = true;
 
         let domain = Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0);
-        let plane = Surface::from(Plane::new(Point3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &domain));
-        let cos = CrvOnSurf::from_uv_line(&off, Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), plane, Some(domain), 0).unwrap();
+        let plane = Surface::from(Plane::new(
+            Point3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &domain,
+        ));
+        let cos = CrvOnSurf::from_uv_line(
+            &off,
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 0.0),
+            plane,
+            Some(domain),
+            0,
+        )
+        .unwrap();
         let other = Curve::from(HermiteCurve::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 1.0, 2.0),
@@ -2634,8 +3280,16 @@ mod tests {
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         for samples in [0, 2, 5, 11] {
-            let a = cos.surface_curve_max_distance_between(&off, &ivl, &other, 0.0, 1.0, samples, 1.0e-5, None).unwrap();
-            let b = cos.surface_curve_max_distance_between(&on, &ivl, &other, 0.0, 1.0, samples, 1.0e-5, None).unwrap();
+            let a = cos
+                .surface_curve_max_distance_between(
+                    &off, &ivl, &other, 0.0, 1.0, samples, 1.0e-5, None,
+                )
+                .unwrap();
+            let b = cos
+                .surface_curve_max_distance_between(
+                    &on, &ivl, &other, 0.0, 1.0, samples, 1.0e-5, None,
+                )
+                .unwrap();
             assert_eq!(format!("{a:?}"), format!("{b:?}"), "samples {samples}");
         }
 
@@ -2644,7 +3298,9 @@ mod tests {
         let CurveKind::CrvOnSurf(inner) = wrapped.kind() else {
             panic!("expected CrvOnSurf");
         };
-        let same_on = inner.surface_curve_max_distance_between(&on, &ivl, &wrapped, 0.0, 1.0, 1, 1.0e-5, None).unwrap();
+        let same_on = inner
+            .surface_curve_max_distance_between(&on, &ivl, &wrapped, 0.0, 1.0, 1, 1.0e-5, None)
+            .unwrap();
         assert_eq!(same_on.max_dist, 0.0);
         assert_eq!(same_on.max_dev, 0.0);
     }

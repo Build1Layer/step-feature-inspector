@@ -46,7 +46,10 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::basis_adv::insert_knots;
 use crate::nurbs::crv_basic::{cross_bound_deriv_crv_non_rat_srf, Boundary, Curve};
-use crate::nurbs::crv_fit::p1::{derivs_matrix, interp_knot_vector, knot_vector_deriv, knot_vector_end_derivs, DataDir, DerivEnd, ParamMethod};
+use crate::nurbs::crv_fit::p1::{
+    derivs_matrix, interp_knot_vector, knot_vector_deriv, knot_vector_end_derivs, DataDir,
+    DerivEnd, ParamMethod,
+};
 use crate::nurbs::crv_fit::p2::{calc_matrix, cpts_with_matrix, deriv_matrix, MatrixEnds};
 use crate::nurbs::crv_tool::p2::make_compatible_knot_tol_traced;
 use crate::nurbs::funcs_basic::CurveFunction;
@@ -224,7 +227,14 @@ fn srf_cpts(s: &Surface) -> (usize, usize, Net) {
 /// Upstream's weight adjustment of a derivative row or column (`N_AdjustWeightScale`
 /// of `pw, qw, rw`, then `to[x] = (1 - f) * from[x] + f * to[x]` and the rescaling
 /// that gives `to[pick]` the new weight).
-fn adjust_line(pw: CPoint, qw: CPoint, rw: CPoint, from: &[CPoint], to: &mut [CPoint], pick: usize) -> Result<()> {
+fn adjust_line(
+    pw: CPoint,
+    qw: CPoint,
+    rw: CPoint,
+    from: &[CPoint],
+    to: &mut [CPoint],
+    pick: usize,
+) -> Result<()> {
     let (wa, fact) = adjust_weight_scale(pw, qw, rw)?;
     for (t, f) in to.iter_mut().zip(from) {
         *t = CPoint::combine2(1.0 - fact, *f, fact, *t);
@@ -251,14 +261,28 @@ fn set_column(w: &mut [Vec<CPoint>], j: usize, c: &[CPoint]) -> Result<()> {
 }
 
 /// Rows `from` and `to` of a two-row net, adjusted by [`adjust_line`].
-fn adjust_rows(w: &mut [Vec<CPoint>], p: CPoint, q: CPoint, r: CPoint, to: usize, pick: usize) -> Result<()> {
+fn adjust_rows(
+    w: &mut [Vec<CPoint>],
+    p: CPoint,
+    q: CPoint,
+    r: CPoint,
+    to: usize,
+    pick: usize,
+) -> Result<()> {
     let from = w.get(1 - to.min(1)).ok_or_else(oob)?.clone();
     let row = w.get_mut(to).ok_or_else(oob)?;
     adjust_line(p, q, r, &from, row, pick)
 }
 
 /// Columns `from` and `to` of a two-column net, adjusted by [`adjust_line`].
-fn adjust_cols(w: &mut [Vec<CPoint>], p: CPoint, q: CPoint, r: CPoint, to: usize, pick: usize) -> Result<()> {
+fn adjust_cols(
+    w: &mut [Vec<CPoint>],
+    p: CPoint,
+    q: CPoint,
+    r: CPoint,
+    to: usize,
+    pick: usize,
+) -> Result<()> {
     let from = column(w, 1 - to.min(1))?;
     let mut col = column(w, to)?;
     adjust_line(p, q, r, &from, &mut col, pick)?;
@@ -288,7 +312,10 @@ fn adjust_cols(w: &mut [Vec<CPoint>], p: CPoint, q: CPoint, r: CPoint, to: usize
 /// for the degree, or a `kns` of the wrong size; [`NlibCode::Weight`] for weights out of
 /// range in the input or the result; errors of the called routines; `InvalidInput`
 /// for an empty `cur` and the cases listed in the module notes.
-pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoundaryOptions) -> Result<Surface> {
+pub fn create_skin_srf_boundary_continuity(
+    cur: &mut [Curve],
+    opt: &mut SkinBoundaryOptions,
+) -> Result<Surface> {
     use Boundary::{Bottom, Left, Right, Top};
     let k = dec1(cur.len())?;
     let dir = opt.dir;
@@ -327,7 +354,10 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                                 // Upstream adjusts in place (`surP == surQ`): where it swaps
                                 // u and v before the extension that fails, the strip stays
                                 // swapped (a caller retrying the skinning sees it so).
-                                if matches!((*b, t), (Left, Top) | (Bottom, Right) | (Right, Bottom) | (Top, Left)) {
+                                if matches!(
+                                    (*b, t),
+                                    (Left, Top) | (Bottom, Right) | (Right, Bottom) | (Top, Left)
+                                ) {
                                     d.swap_uv();
                                 }
                                 return Err(e);
@@ -457,7 +487,9 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                     }
                 }
                 if reset {
-                    cur.get_mut(i).ok_or_else(oob)?.reparam_end_weights(wa, wb)?;
+                    cur.get_mut(i)
+                        .ok_or_else(oob)?
+                        .reparam_end_weights(wa, wb)?;
                 }
             }
 
@@ -576,19 +608,35 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                     if dir == Direction::U {
                         if let Some(d) = d0 {
                             let ms = d.m();
-                            if !cpts_are_colinear(at2(&sul, 0, 0)?, at2(&sul, 1, 0)?, at(r0w, 1)?, four) {
+                            if !cpts_are_colinear(
+                                at2(&sul, 0, 0)?,
+                                at2(&sul, 1, 0)?,
+                                at(r0w, 1)?,
+                                four,
+                            ) {
                                 return Err(bad_input());
                             }
-                            if !cpts_are_colinear(at2(&sul, 0, ms)?, at2(&sul, 1, ms)?, at(r1w, 1)?, four) {
+                            if !cpts_are_colinear(
+                                at2(&sul, 0, ms)?,
+                                at2(&sul, 1, ms)?,
+                                at(r1w, 1)?,
+                                four,
+                            ) {
                                 return Err(bad_input());
                             }
                         }
                         if let Some(d) = d1 {
                             let ms = d.m();
-                            if !cpts_are_colinear(r0l, at2(&sur_r, 0, 0)?, at2(&sur_r, 1, 0)?, four) {
+                            if !cpts_are_colinear(r0l, at2(&sur_r, 0, 0)?, at2(&sur_r, 1, 0)?, four)
+                            {
                                 return Err(bad_input());
                             }
-                            if !cpts_are_colinear(r1l, at2(&sur_r, 0, ms)?, at2(&sur_r, 1, ms)?, four) {
+                            if !cpts_are_colinear(
+                                r1l,
+                                at2(&sur_r, 0, ms)?,
+                                at2(&sur_r, 1, ms)?,
+                                four,
+                            ) {
                                 return Err(bad_input());
                             }
                         }
@@ -596,10 +644,20 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                     if dir == Direction::V {
                         if let Some(d) = d0 {
                             let ns = d.n();
-                            if !cpts_are_colinear(at2(&svb, 0, 0)?, at2(&svb, 0, 1)?, at(r0w, 1)?, four) {
+                            if !cpts_are_colinear(
+                                at2(&svb, 0, 0)?,
+                                at2(&svb, 0, 1)?,
+                                at(r0w, 1)?,
+                                four,
+                            ) {
                                 return Err(bad_input());
                             }
-                            if !cpts_are_colinear(at2(&svb, ns, 0)?, at2(&svb, ns, 1)?, at(r1w, 1)?, four) {
+                            if !cpts_are_colinear(
+                                at2(&svb, ns, 0)?,
+                                at2(&svb, ns, 1)?,
+                                at(r1w, 1)?,
+                                four,
+                            ) {
                                 return Err(bad_input());
                             }
                         }
@@ -686,7 +744,10 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
     }
     let mut dfl = Ends::No;
     if let Some(der) = opt.der.as_ref() {
-        dfl = Ends::of(der.first().is_some_and(Option::is_some), der.get(1).is_some_and(Option::is_some));
+        dfl = Ends::of(
+            der.first().is_some_and(Option::is_some),
+            der.get(1).is_some_and(Option::is_some),
+        );
     }
     let rail0 = || opt_rail(opt.rail.as_ref(), 0);
     let rail1 = || opt_rail(opt.rail.as_ref(), 1);
@@ -701,7 +762,10 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
     if let Some(der) = opt.der.as_ref() {
         let d0 = der.first().and_then(Option::as_ref);
         let d1 = der.get(1).and_then(Option::as_ref);
-        let no_dir = || SolidError::InvalidInput { operation: OP, reason: "derivative data with the NL_UVDIR skinning direction" };
+        let no_dir = || SolidError::InvalidInput {
+            operation: OP,
+            reason: "derivative data with the NL_UVDIR skinning direction",
+        };
         if !rat || !has_rail {
             if let Some(d) = d0 {
                 let side = match dir {
@@ -728,7 +792,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                 let vs = d.v_knots();
                 let mut built: Option<Curve> = None;
                 if dir == Direction::U {
-                    let (strip, den) = if idx == 0 { (&sul, at(us, ns + 1)? - at(us, ns)?) } else { (&sur_r, at(us, ps + 1)? - at(us, ps)?) };
+                    let (strip, den) = if idx == 0 {
+                        (&sul, at(us, ns + 1)? - at(us, ns)?)
+                    } else {
+                        (&sur_r, at(us, ps + 1)? - at(us, ps)?)
+                    };
                     let fact = ps as f64 / den;
                     let mut pw = vec![CPoint::default(); ms + 1];
                     for j in 0..=ms {
@@ -738,7 +806,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                     built = Some(Curve::new(pw, qs, vs.to_vec())?);
                 }
                 if dir == Direction::V {
-                    let (strip, den) = if idx == 0 { (&svb, at(vs, ms + 1)? - at(vs, ms)?) } else { (&svt, at(vs, qs + 1)? - at(vs, qs)?) };
+                    let (strip, den) = if idx == 0 {
+                        (&svb, at(vs, ms + 1)? - at(vs, ms)?)
+                    } else {
+                        (&svt, at(vs, qs + 1)? - at(vs, qs)?)
+                    };
                     let fact = qs as f64 / den;
                     let mut pw = vec![CPoint::default(); ns + 1];
                     for i in 0..=ns {
@@ -761,8 +833,14 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
             }
         }
     }
-    let der0 = opt.der.as_ref().is_some_and(|d| d.first().is_some_and(Option::is_some));
-    let der1 = opt.der.as_ref().is_some_and(|d| d.get(1).is_some_and(Option::is_some));
+    let der0 = opt
+        .der
+        .as_ref()
+        .is_some_and(|d| d.first().is_some_and(Option::is_some));
+    let der1 = opt
+        .der
+        .as_ref()
+        .is_some_and(|d| d.get(1).is_some_and(Option::is_some));
     let need = |c: &Option<Curve>| -> Result<Curve> { c.clone().ok_or_else(oob) };
 
     // Check C1 continuity.
@@ -957,7 +1035,8 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
                     out = pa;
                 } else {
                     // Derivative curve is scaled by a function.
-                    let mut cfn = CurveFunction::new(vec![la / mg0, lb / mgn], 1, vec![0.0, 0.0, 1.0, 1.0])?;
+                    let mut cfn =
+                        CurveFunction::new(vec![la / mg0, lb / mgn], 1, vec![0.0, 0.0, 1.0, 1.0])?;
                     let a = src.as_mut().ok_or_else(oob)?;
                     out = cfn.multiply_crv_4d(a)?;
                     if alias.get(side) == Some(&true) {
@@ -1093,7 +1172,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
     if has_rail {
         for (r, col) in [(rail0(), 0usize), (rail1(), ms)] {
             let Some(r) = r else { continue };
-            let pw: Vec<CPoint> = if xr.is_empty() { r.cpts().to_vec() } else { r.refine_to_knot_vector(&xr)? };
+            let pw: Vec<CPoint> = if xr.is_empty() {
+                r.cpts().to_vec()
+            } else {
+                r.refine_to_knot_vector(&xr)?
+            };
             let last = if xr.is_empty() { r.n() } else { ns };
             for i in 0..=last {
                 put2(&mut sw, i, col, at(&pw, i)?)?;
@@ -1110,7 +1193,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
     };
     let cm = calc_matrix(&knt_kv, ps, &tl, ends)?;
     let js = usize::from(matches!(rfl, Ends::Left | Ends::Both));
-    let je = if matches!(rfl, Ends::Right | Ends::Both) { dec1(nc)? } else { nc };
+    let je = if matches!(rfl, Ends::Right | Ends::Both) {
+        dec1(nc)?
+    } else {
+        nc
+    };
     for j in js..=je {
         for i in 0..=k {
             put(&mut qw, i, at(crv(cur, i)?.cpts(), j)?)?;
@@ -1135,7 +1222,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
     }
 
     // Get surface knot vectors.
-    let ut = if xt.is_empty() { knt } else { insert_knots(&knt, ps, &xt)? };
+    let ut = if xt.is_empty() {
+        knt
+    } else {
+        insert_knots(&knt, ps, &xt)?
+    };
     let mut us = vec![0.0; rs + 1];
     for i in 0..=dec1(ut.len())? {
         put(&mut us, i, at(&ut, i)?)?;
@@ -1148,7 +1239,11 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
 
     // Remove knots if required.
     if es > 0.0 {
-        let keep = if has_rail { Some(ur.get(..=mr).ok_or_else(oob)?) } else { None };
+        let keep = if has_rail {
+            Some(ur.get(..=mr).ok_or_else(oob)?)
+        } else {
+            None
+        };
         sur = remove_knots_constrained(&sur, keep, None, es, Direction::U)?;
     }
 
@@ -1170,9 +1265,22 @@ pub fn create_skin_srf_boundary_continuity(cur: &mut [Curve], opt: &mut SkinBoun
 
 /// Writes `knots` into the knot vector of `der[i]` shared with its derivative curve
 /// (v for [`Direction::U`], u otherwise).
-fn write_alias(der: &mut Option<[Option<Surface>; 2]>, i: usize, dir: Direction, knots: &[f64]) -> Result<()> {
-    let d = der.as_mut().and_then(|d| d.get_mut(i)).and_then(Option::as_mut).ok_or_else(oob)?;
-    let dst = if dir == Direction::U { d.v_knots_mut() } else { d.u_knots_mut() };
+fn write_alias(
+    der: &mut Option<[Option<Surface>; 2]>,
+    i: usize,
+    dir: Direction,
+    knots: &[f64],
+) -> Result<()> {
+    let d = der
+        .as_mut()
+        .and_then(|d| d.get_mut(i))
+        .and_then(Option::as_mut)
+        .ok_or_else(oob)?;
+    let dst = if dir == Direction::U {
+        d.v_knots_mut()
+    } else {
+        d.u_knots_mut()
+    };
     for (a, b) in dst.iter_mut().zip(knots) {
         *a = *b;
     }
@@ -1190,21 +1298,34 @@ mod tests {
     use crate::nurbs::math::NOW;
 
     fn section(z: f64, r: f64) -> Curve {
-        let pts = (0..4).map(|j| CPoint::new(f64::from(j), r * f64::from(j % 2), z, NOW)).collect();
+        let pts = (0..4)
+            .map(|j| CPoint::new(f64::from(j), r * f64::from(j % 2), z, NOW))
+            .collect();
         Curve::new(pts, 2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]).unwrap()
     }
 
     fn sections() -> Vec<Curve> {
-        (0..4).map(|i| section(2.0 * f64::from(i), 0.5 + 0.1 * f64::from(i))).collect()
+        (0..4)
+            .map(|i| section(2.0 * f64::from(i), 0.5 + 0.1 * f64::from(i)))
+            .collect()
     }
 
     #[test]
     fn interpolates_cross_sections() {
         for dir in [Direction::U, Direction::V] {
             let mut cs = sections();
-            let mut opt = SkinBoundaryOptions { deg: 3, dir, cmp: true, ..SkinBoundaryOptions::default() };
+            let mut opt = SkinBoundaryOptions {
+                deg: 3,
+                dir,
+                cmp: true,
+                ..SkinBoundaryOptions::default()
+            };
             let s = create_skin_srf_boundary_continuity(&mut cs, &mut opt).unwrap();
-            let (u, v) = if dir == Direction::U { (1.0, 0.25) } else { (0.25, 1.0) };
+            let (u, v) = if dir == Direction::U {
+                (1.0, 0.25)
+            } else {
+                (0.25, 1.0)
+            };
             let p = s.eval(u, v, Side::Left, Side::Left).unwrap();
             let q = cs[3].eval(0.25, Side::Left).unwrap();
             assert!((p - q).length() < 1e-9, "{dir:?}");
@@ -1216,15 +1337,26 @@ mod tests {
         let mut cs = sections();
         let strip = |c: &Curve, sgn: f64| {
             let row: Vec<CPoint> = c.cpts().to_vec();
-            let off: Vec<CPoint> = row.iter().map(|p| CPoint::new(p.x, p.y, p.z + sgn, NOW)).collect();
-            let net = if sgn < 0.0 { vec![off, row] } else { vec![row, off] };
+            let off: Vec<CPoint> = row
+                .iter()
+                .map(|p| CPoint::new(p.x, p.y, p.z + sgn, NOW))
+                .collect();
+            let net = if sgn < 0.0 {
+                vec![off, row]
+            } else {
+                vec![row, off]
+            };
             Surface::new(net, 1, 2, vec![0.0, 0.0, 1.0, 1.0], c.knots().to_vec()).unwrap()
         };
         let d0 = strip(&cs[0], -1.0);
         let d1 = strip(&cs[3], 1.0);
         for cnt in [BoundaryContinuity::C1, BoundaryContinuity::G1] {
-            let mut opt =
-                SkinBoundaryOptions { der: Some([Some(d0.clone()), Some(d1.clone())]), cnt: [cnt; 2], deg: 3, ..SkinBoundaryOptions::default() };
+            let mut opt = SkinBoundaryOptions {
+                der: Some([Some(d0.clone()), Some(d1.clone())]),
+                cnt: [cnt; 2],
+                deg: 3,
+                ..SkinBoundaryOptions::default()
+            };
             let s = create_skin_srf_boundary_continuity(&mut cs, &mut opt).unwrap();
             assert_eq!(s.n(), 5);
         }
@@ -1233,11 +1365,32 @@ mod tests {
     #[test]
     fn rejects_bad_input() {
         let mut cs = sections();
-        let rail = Curve::new(vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 6.0, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        let mut opt = SkinBoundaryOptions { rail: Some([Some(rail), None]), deg: 1, ..SkinBoundaryOptions::default() };
+        let rail = Curve::new(
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 0.0, 6.0, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
+        let mut opt = SkinBoundaryOptions {
+            rail: Some([Some(rail), None]),
+            deg: 1,
+            ..SkinBoundaryOptions::default()
+        };
         let e = create_skin_srf_boundary_continuity(&mut cs, &mut opt).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Input, .. }));
-        let mut opt = SkinBoundaryOptions { deg: 5, ..SkinBoundaryOptions::default() };
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
+        let mut opt = SkinBoundaryOptions {
+            deg: 5,
+            ..SkinBoundaryOptions::default()
+        };
         assert!(create_skin_srf_boundary_continuity(&mut cs, &mut opt).is_err());
         assert!(create_skin_srf_boundary_continuity(&mut [], &mut opt).is_err());
         assert_eq!(BoundaryContinuity::from_flag(7), BoundaryContinuity::G1);

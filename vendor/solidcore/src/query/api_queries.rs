@@ -47,7 +47,9 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::object::{BrepStore, FaceKey, ObjectRef, Shape, ShapeMember};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+};
 use crate::geom::tol::{context_xsect_tol_3d, SmallTopoType};
 use crate::geom::tools::{self, EdgePick};
 use crate::heal::gap::GapFunction;
@@ -67,7 +69,10 @@ use crate::surface::surface::p5::DropPointOptions;
 use crate::surface::surface::Surface;
 use crate::topology::brep_cache::CacheObject;
 use crate::topology::edgeuse::p3::{evaluate_binormal, BinormalOptions};
-use crate::topology::{edge, edgeuse::p1 as eu, face::p2 as face, Brep, BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId, VertexId};
+use crate::topology::{
+    edge, edgeuse::p1 as eu, face::p2 as face, Brep, BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId,
+    VertexId,
+};
 
 const OP: &str = "query::api_queries";
 
@@ -109,7 +114,12 @@ impl SolutionObject for CurveHandle {
     }
 }
 
-fn curve_solutions(k: &Kernel, curve: &Curve, point: Point3, requested: SolutionRequested) -> Result<SolutionArray<CurveHandle>> {
+fn curve_solutions(
+    k: &Kernel,
+    curve: &Curve,
+    point: Point3,
+    requested: SolutionRequested,
+) -> Result<SolutionArray<CurveHandle>> {
     curve.global_point_solve(
         k,
         &curve.natural_interval(),
@@ -125,44 +135,77 @@ fn curve_solutions(k: &Kernel, curve: &Curve, point: Point3, requested: Solution
     )
 }
 
-fn curve_result<O: Copy>(k: &Kernel, curve: &Curve, solution: &Solution<O>) -> Result<CurveClosestPoint> {
+fn curve_result<O: Copy>(
+    k: &Kernel,
+    curve: &Curve,
+    solution: &Solution<O>,
+) -> Result<CurveClosestPoint> {
     let parameter = solution.start.param(0)?;
     let point = curve.evaluate_point(k, parameter)?;
-    Ok(CurveClosestPoint { closest: ClosestPoint { point, distance: solution.start.solution_value }, parameter })
+    Ok(CurveClosestPoint {
+        closest: ClosestPoint {
+            point,
+            distance: solution.start.solution_value,
+        },
+        parameter,
+    })
 }
 
 /// Closest point on the curve's natural interval (`SmApiCurveClosestPoint`).
 /// Solver and evaluation errors propagate; an empty solution set returns `SM_ERR`.
 pub fn curve_closest_point(k: &Kernel, curve: &Curve, point: Point3) -> Result<CurveClosestPoint> {
     let solutions = curve_solutions(k, curve, point, SolutionRequested::Single)?;
-    curve_result(k, curve, solutions.as_slice().first().ok_or(SolidError::sm_err(OP))?)
+    curve_result(
+        k,
+        curve,
+        solutions.as_slice().first().ok_or(SolidError::sm_err(OP))?,
+    )
 }
 
 /// All closest curve solutions, retaining solver order (`SmApiCurveClosestPointAll`).
 /// An empty solution set or an evaluation failure returns an error.
-pub fn curve_closest_point_all(k: &Kernel, curve: &Curve, point: Point3) -> Result<Vec<CurveClosestPoint>> {
+pub fn curve_closest_point_all(
+    k: &Kernel,
+    curve: &Curve,
+    point: Point3,
+) -> Result<Vec<CurveClosestPoint>> {
     let solutions = curve_solutions(k, curve, point, SolutionRequested::All)?;
     if solutions.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
-    solutions.as_slice().iter().map(|s| curve_result(k, curve, s)).collect()
+    solutions
+        .as_slice()
+        .iter()
+        .map(|s| curve_result(k, curve, s))
+        .collect()
 }
 
 /// Closest surface point and UV representations (`SmApiSurfaceClosestPoint`).
 /// Strictly smaller distance replaces the selected solution; failed secondary
 /// evaluations are ignored. UVs must evaluate within the surface zone tolerance.
-pub fn surface_closest_point(k: &Kernel, surface: &Surface, point: Point3) -> Result<SurfaceClosestPoint> {
+pub fn surface_closest_point(
+    k: &Kernel,
+    surface: &Surface,
+    point: Point3,
+) -> Result<SurfaceClosestPoint> {
     let drop = surface.drop_point::<NoObject>(
         k,
         point,
         &surface.natural_uv_domain_with_nurb(k)?,
-        &DropPointOptions { want_solutions: true, ..DropPointOptions::default() },
+        &DropPointOptions {
+            want_solutions: true,
+            ..DropPointOptions::default()
+        },
     )?;
     if !drop.success || drop.solutions.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
     let tolerance = zone_tol_3d(k, surface)?;
-    let mut best = drop.solutions.as_slice().first().ok_or(SolidError::sm_err(OP))?;
+    let mut best = drop
+        .solutions
+        .as_slice()
+        .first()
+        .ok_or(SolidError::sm_err(OP))?;
     for solution in drop.solutions.as_slice().iter().skip(1) {
         if solution.start.solution_value < best.start.solution_value {
             best = solution;
@@ -182,7 +225,13 @@ pub fn surface_closest_point(k: &Kernel, surface: &Surface, point: Point3) -> Re
     if uvs.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
-    Ok(SurfaceClosestPoint { closest: ClosestPoint { point, distance: best.start.solution_value }, uvs })
+    Ok(SurfaceClosestPoint {
+        closest: ClosestPoint {
+            point,
+            distance: best.start.solution_value,
+        },
+        uvs,
+    })
 }
 
 fn solve_options(_k: &Kernel, requested: SolutionRequested) -> TopologySolveOptions<'static> {
@@ -196,9 +245,19 @@ fn solve_options(_k: &Kernel, requested: SolutionRequested) -> TopologySolveOpti
 }
 
 // SmSolution::GetPoint using the same caller-owned geometry adapter as the solver.
-fn solution_point<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, solution: &Solution<O>, index: usize) -> Result<Point3> {
+fn solution_point<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    solution: &Solution<O>,
+    index: usize,
+) -> Result<Point3> {
     let mut parameter = 0;
-    for (i, object) in solution.objects.iter().take(solution.num_objects).enumerate() {
+    for (i, object) in solution
+        .objects
+        .iter()
+        .take(solution.num_objects)
+        .enumerate()
+    {
         let object = object.ok_or(SolidError::null_pointer(OP))?;
         let kind = object.kind();
         if i == index {
@@ -206,14 +265,33 @@ fn solution_point<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O
                 return objects.vertex_point(object);
             }
             if matches!(kind, ObjectKind::Curve | ObjectKind::Edge) {
-                let curve = if kind == ObjectKind::Edge { objects.edge_curve(object)?.ok_or(SolidError::null_pointer(OP))? } else { object };
-                return Ok(ignored(objects.curve(curve)?.evaluate_point(k, solution.start.param(parameter)?))?.unwrap_or(Point3::UNDEF));
+                let curve = if kind == ObjectKind::Edge {
+                    objects
+                        .edge_curve(object)?
+                        .ok_or(SolidError::null_pointer(OP))?
+                } else {
+                    object
+                };
+                return Ok(ignored(
+                    objects
+                        .curve(curve)?
+                        .evaluate_point(k, solution.start.param(parameter)?),
+                )?
+                .unwrap_or(Point3::UNDEF));
             }
             if matches!(kind, ObjectKind::Surface | ObjectKind::Face) {
-                let surface = if kind == ObjectKind::Face { objects.face_surface(object)? } else { object };
-                return Ok(ignored(
-                    objects.surface(surface)?.evaluate_point(k, Point2::new(solution.start.param(parameter)?, solution.start.param(parameter + 1)?)),
-                )?
+                let surface = if kind == ObjectKind::Face {
+                    objects.face_surface(object)?
+                } else {
+                    object
+                };
+                return Ok(ignored(objects.surface(surface)?.evaluate_point(
+                    k,
+                    Point2::new(
+                        solution.start.param(parameter)?,
+                        solution.start.param(parameter + 1)?,
+                    ),
+                ))?
                 .unwrap_or(Point3::UNDEF));
             }
             return Err(SolidError::sm_err(OP));
@@ -229,26 +307,65 @@ fn solution_point<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O
 
 /// Closest point on a B-rep (`SmApiGetClosestPoint`); the adapter supplies its cache.
 /// Solver errors, point-extraction failures and empty solution sets propagate.
-pub fn get_closest_point<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, brep: O, point: Point3) -> Result<ClosestPoint> {
+pub fn get_closest_point<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    brep: O,
+    point: Point3,
+) -> Result<ClosestPoint> {
     brep_closest_point(k, objects, brep, point)
 }
 
 /// Single closest B-rep point (`SmApiBrepClosestPoint`).
 /// Errors are those of `BrepPointSolve` and solution point extraction.
-pub fn brep_closest_point<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, brep: O, point: Point3) -> Result<ClosestPoint> {
-    let solutions = TopologySolver::brep_point_solve(k, objects, Some(brep), point, solve_options(k, SolutionRequested::Single))?;
+pub fn brep_closest_point<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    brep: O,
+    point: Point3,
+) -> Result<ClosestPoint> {
+    let solutions = TopologySolver::brep_point_solve(
+        k,
+        objects,
+        Some(brep),
+        point,
+        solve_options(k, SolutionRequested::Single),
+    )?;
     let solution = solutions.as_slice().first().ok_or(SolidError::sm_err(OP))?;
-    Ok(ClosestPoint { point: solution_point(k, objects, solution, 0)?, distance: solution.start.solution_value })
+    Ok(ClosestPoint {
+        point: solution_point(k, objects, solution, 0)?,
+        distance: solution.start.solution_value,
+    })
 }
 
 /// All closest B-rep points in solver order (`SmApiBrepClosestPointAll`).
 /// An empty solution set is `SM_ERR`; extraction failures propagate.
-pub fn brep_closest_point_all<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, brep: O, point: Point3) -> Result<Vec<ClosestPoint>> {
-    let solutions = TopologySolver::brep_point_solve(k, objects, Some(brep), point, solve_options(k, SolutionRequested::All))?;
+pub fn brep_closest_point_all<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    brep: O,
+    point: Point3,
+) -> Result<Vec<ClosestPoint>> {
+    let solutions = TopologySolver::brep_point_solve(
+        k,
+        objects,
+        Some(brep),
+        point,
+        solve_options(k, SolutionRequested::All),
+    )?;
     if solutions.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
-    solutions.as_slice().iter().map(|s| Ok(ClosestPoint { point: solution_point(k, objects, s, 0)?, distance: s.start.solution_value })).collect()
+    solutions
+        .as_slice()
+        .iter()
+        .map(|s| {
+            Ok(ClosestPoint {
+                point: solution_point(k, objects, s, 0)?,
+                distance: s.start.solution_value,
+            })
+        })
+        .collect()
 }
 
 /// B-rep arena and its handle in the caller's topology-solver adapter.
@@ -280,7 +397,13 @@ impl<'b> Target<'b> {
     /// `pTarget->Point3DClassify(point, tolerance, flag, sPC)`: the point class and
     /// whether its object is a region that is not void (`pReg != NULL &&
     /// !pReg->IsVoid()`).
-    fn classify(&mut self, k: &Kernel, point: Point3, tolerance: f64, flag: bool) -> Result<(PointClassType, bool)> {
+    fn classify(
+        &mut self,
+        k: &Kernel,
+        point: Point3,
+        tolerance: f64,
+        flag: bool,
+    ) -> Result<(PointClassType, bool)> {
         let pc = self.0.point_3d_classify(k, point, tolerance, flag)?;
         let material = match pc.object() {
             Some(EntityRef::Region(r)) => self.0.brep().region(r)?.is_void() == 0,
@@ -292,8 +415,14 @@ impl<'b> Target<'b> {
 
 /// `sm_PointInSolid`: whether `point` classifies to a material region of `target`
 /// (a failing classification is `false`).
-fn point_in_solid(k: &Kernel, target: &mut Target<'_>, point: Point3, tolerance: f64) -> Result<bool> {
-    Ok(ignored(target.classify(k, point, tolerance, false))?.is_some_and(|(class, material)| class == PointClassType::Region && material))
+fn point_in_solid(
+    k: &Kernel,
+    target: &mut Target<'_>,
+    point: Point3,
+    tolerance: f64,
+) -> Result<bool> {
+    Ok(ignored(target.classify(k, point, tolerance, false))?
+        .is_some_and(|(class, material)| class == PointClassType::Region && material))
 }
 
 fn brep_vertices(brep: &Brep) -> Result<Vec<VertexId>> {
@@ -341,7 +470,13 @@ fn target_curve_crossings<O: SolutionObject>(
 /// come from the sample's curve tree (one object per edge curve; edges without a curve
 /// are skipped, as upstream), so their order is the tree's: only the inside/outside
 /// counts of the points are used.
-fn edge_piece_points<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, sample: O, target: O, tolerance: f64) -> Result<Vec<Point3>> {
+fn edge_piece_points<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    sample: O,
+    target: O,
+    tolerance: f64,
+) -> Result<Vec<Point3>> {
     let mut curve_objects: Vec<O> = Vec::new();
     {
         let trees = objects.brep_trees(sample)?;
@@ -361,7 +496,14 @@ fn edge_piece_points<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObject
         let interval = objects.edge_interval(edge)?;
         let curve = objects.curve(handle)?;
         let mut params = vec![interval.min()];
-        if let Some(crossings) = ignored(target_curve_crossings(k, objects, target, CurveRef { curve, handle }, &interval, tolerance))? {
+        if let Some(crossings) = ignored(target_curve_crossings(
+            k,
+            objects,
+            target,
+            CurveRef { curve, handle },
+            &interval,
+            tolerance,
+        ))? {
             params.extend(crossings);
         }
         params.push(interval.max());
@@ -404,7 +546,13 @@ fn count_contained_samples<O: SolutionObject>(
 
     // One point on each piece of each edge between its crossings of the target's
     // boundary: each piece is wholly inside or outside the target.
-    points.extend(edge_piece_points(k, objects, sample_handle, target_handle, tolerance)?);
+    points.extend(edge_piece_points(
+        k,
+        objects,
+        sample_handle,
+        target_handle,
+        tolerance,
+    )?);
 
     let (mut inside, mut outside) = (0, 0);
     for point in points {
@@ -446,9 +594,24 @@ pub fn brep_relationship<O: SolutionObject>(
 /// # Errors
 ///
 /// Those of the solver; `SM_ERR` without a solution.
-pub fn brep_relationship_solve<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, a: O, b: O) -> Result<Solution<O>> {
-    let solutions = TopologySolver::brep_brep_solve(k, objects, Some(a), Some(b), solve_options(k, SolutionRequested::Single))?;
-    solutions.as_slice().first().copied().ok_or(SolidError::sm_err(OP))
+pub fn brep_relationship_solve<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    a: O,
+    b: O,
+) -> Result<Solution<O>> {
+    let solutions = TopologySolver::brep_brep_solve(
+        k,
+        objects,
+        Some(a),
+        Some(b),
+        solve_options(k, SolutionRequested::Single),
+    )?;
+    solutions
+        .as_slice()
+        .first()
+        .copied()
+        .ok_or(SolidError::sm_err(OP))
 }
 
 /// The containment and touching classification of [`brep_relationship`] after its
@@ -468,14 +631,24 @@ pub fn brep_relationship_classify<O: SolutionObject>(
     brep_b: &Brep,
 ) -> Result<BrepRelationship> {
     let [ha, hb] = handles;
-    let a = BrepRef { brep: brep_a, handle: () };
-    let b = BrepRef { brep: brep_b, handle: () };
+    let a = BrepRef {
+        brep: brep_a,
+        handle: (),
+    };
+    let b = BrepRef {
+        brep: brep_b,
+        handle: (),
+    };
     let distance = solution.start.solution_value;
     let tolerance = crate::geom::tol::context_zone_tol_3d(k, None, SmallTopoType::NormalSize);
     let (mut target_a, mut target_b) = (Target::new(a.brep), Target::new(b.brep));
     if distance > a.brep.tolerance() + b.brep.tolerance() {
         let pa = ignored(solution_point(k, objects, solution, 0))?;
-        let pb = if pa.is_some() { ignored(solution_point(k, objects, solution, 1))? } else { None };
+        let pb = if pa.is_some() {
+            ignored(solution_point(k, objects, solution, 1))?
+        } else {
+            None
+        };
         let relationship = if let (Some(pa), Some(pb)) = (pa, pb) {
             let bin_a = point_in_solid(k, &mut target_a, pb, tolerance)?;
             let ain_b = point_in_solid(k, &mut target_b, pa, tolerance)?;
@@ -487,8 +660,10 @@ pub fn brep_relationship_classify<O: SolutionObject>(
                 0
             }
         } else {
-            let (bin, bout) = count_contained_samples(k, objects, b.brep, [hb, ha], &mut target_a, tolerance)?;
-            let (ain, aout) = count_contained_samples(k, objects, a.brep, [ha, hb], &mut target_b, tolerance)?;
+            let (bin, bout) =
+                count_contained_samples(k, objects, b.brep, [hb, ha], &mut target_a, tolerance)?;
+            let (ain, aout) =
+                count_contained_samples(k, objects, a.brep, [ha, hb], &mut target_b, tolerance)?;
             if bin > 0 && bout == 0 {
                 3
             } else if ain > 0 && aout == 0 {
@@ -497,17 +672,30 @@ pub fn brep_relationship_classify<O: SolutionObject>(
                 0
             }
         };
-        Ok(BrepRelationship { relationship, distance })
+        Ok(BrepRelationship {
+            relationship,
+            distance,
+        })
     } else {
-        let (bin, _) = count_contained_samples(k, objects, b.brep, [hb, ha], &mut target_a, tolerance)?;
-        let (ain, _) = count_contained_samples(k, objects, a.brep, [ha, hb], &mut target_b, tolerance)?;
-        Ok(BrepRelationship { relationship: if bin > 0 || ain > 0 { 2 } else { 1 }, distance: 0.0 })
+        let (bin, _) =
+            count_contained_samples(k, objects, b.brep, [hb, ha], &mut target_a, tolerance)?;
+        let (ain, _) =
+            count_contained_samples(k, objects, a.brep, [ha, hb], &mut target_b, tolerance)?;
+        Ok(BrepRelationship {
+            relationship: if bin > 0 || ain > 0 { 2 } else { 1 },
+            distance: 0.0,
+        })
     }
 }
 
 /// Boundary distance through the same relationship query (`SmApiBrepDistance`).
 /// Containment/classification errors propagate, even though only distance is returned.
-pub fn brep_distance<O: SolutionObject>(k: &Kernel, objects: &dyn TopologyObjects<O>, a: BrepRef<'_, O>, b: BrepRef<'_, O>) -> Result<f64> {
+pub fn brep_distance<O: SolutionObject>(
+    k: &Kernel,
+    objects: &dyn TopologyObjects<O>,
+    a: BrepRef<'_, O>,
+    b: BrepRef<'_, O>,
+) -> Result<f64> {
     Ok(brep_relationship(k, objects, a, b)?.distance)
 }
 
@@ -552,8 +740,16 @@ pub struct BoundaryLoops {
 /// Upward boundary loops (`SmApiFaceGetBoundaryLoops`).
 /// Missing face use/loops and invalid edge/orientation return `SM_ERR`.
 pub fn face_get_boundary_loops(brep: &Brep, id: FaceId) -> Result<BoundaryLoops> {
-    let mut result = BoundaryLoops { edge_counts: Vec::new(), edges: Vec::new(), orientations: Vec::new() };
-    let loops = if let Some(fu) = face::upward_faceuse(brep, id)? { eu::faceuse_loopuses(brep, fu, false, None)? } else { Vec::new() };
+    let mut result = BoundaryLoops {
+        edge_counts: Vec::new(),
+        edges: Vec::new(),
+        orientations: Vec::new(),
+    };
+    let loops = if let Some(fu) = face::upward_faceuse(brep, id)? {
+        eu::faceuse_loopuses(brep, fu, false, None)?
+    } else {
+        Vec::new()
+    };
     if loops.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
@@ -675,7 +871,12 @@ pub fn face_internal_point(k: &Kernel, brep: &mut Brep, face: FaceId) -> Result<
 
 /// Trim-aware UV classification (`SmApiFaceClassifyUV`), preserving the face
 /// classifier's vertex tests, loop containment and default classification tolerance.
-pub fn face_classify_uv(k: &Kernel, brep: &mut Brep, face: FaceId, uv: Point2) -> Result<PointClassType> {
+pub fn face_classify_uv(
+    k: &Kernel,
+    brep: &mut Brep,
+    face: FaceId,
+    uv: Point2,
+) -> Result<PointClassType> {
     let source_tolerance = brep.face(face)?.tolerance;
     let tolerance = crate::geom::tol::zone_tol3d(k, crate::geom::tol::USE_DEFAULT);
     let mut classification = PointClassification::new(tolerance);
@@ -722,30 +923,59 @@ pub fn face_closest_point_in_shape<O: SolutionObject>(
     point: Point3,
 ) -> Result<ClosestPoint> {
     let mut options = solve_options(k, SolutionRequested::Single);
-    options.tolerance_3d = objects.face_tolerance(objects.shape_member_object(ShapeMember::Face(face))?)?;
+    options.tolerance_3d =
+        objects.face_tolerance(objects.shape_member_object(ShapeMember::Face(face))?)?;
     let solutions = TopologySolver::shape_point_solve(k, objects, shape, point, options)?;
     let solution = solutions.as_slice().first().ok_or(SolidError::sm_err(OP))?;
-    Ok(ClosestPoint { point: solution_point(k, objects, solution, 0)?, distance: solution.start.solution_value })
+    Ok(ClosestPoint {
+        point: solution_point(k, objects, solution, 0)?,
+        distance: solution.start.solution_value,
+    })
 }
 
 /// Axis-aligned edge box (`SmApiEdgeBoundingBox`), preserving the distinction
 /// between the direct tight-box call and loose-box calculation.
 pub fn edge_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId, tight: bool) -> Result<Extent3d> {
     if tight {
-        return Ok(crate::query::edge::calculate_tight_bounding_box(k, brep, edge)?.unwrap_or_default());
+        return Ok(
+            crate::query::edge::calculate_tight_bounding_box(k, brep, edge)?.unwrap_or_default(),
+        );
     }
-    crate::query::edge::calculate_bounding_box(k, brep, edge, BoundingBoxRequest { normal: true, pseudo: false, polar: false }, false)?
-        .normal
-        .ok_or(SolidError::sm_err(OP))
+    crate::query::edge::calculate_bounding_box(
+        k,
+        brep,
+        edge,
+        BoundingBoxRequest {
+            normal: true,
+            pseudo: false,
+            polar: false,
+        },
+        false,
+    )?
+    .normal
+    .ok_or(SolidError::sm_err(OP))
 }
 
 /// Closest point within an edge interval (`SmApiEdgeClosestPoint`).
 /// A failed drop or absent curve returns `SM_ERR`; evaluation errors propagate.
-pub fn edge_closest_point(k: &Kernel, brep: &Brep, id: EdgeId, point: Point3) -> Result<CurveClosestPoint> {
-    let result = crate::query::edge::closest_point(k, brep, id, point)?.ok_or(SolidError::sm_err(OP))?;
-    let curve = brep.edge(id)?.curve.as_ref().ok_or(SolidError::sm_err(OP))?;
+pub fn edge_closest_point(
+    k: &Kernel,
+    brep: &Brep,
+    id: EdgeId,
+    point: Point3,
+) -> Result<CurveClosestPoint> {
+    let result =
+        crate::query::edge::closest_point(k, brep, id, point)?.ok_or(SolidError::sm_err(OP))?;
+    let curve = brep
+        .edge(id)?
+        .curve
+        .as_ref()
+        .ok_or(SolidError::sm_err(OP))?;
     Ok(CurveClosestPoint {
-        closest: ClosestPoint { point: curve.evaluate_point(k, result.parameter)?, distance: result.distance },
+        closest: ClosestPoint {
+            point: curve.evaluate_point(k, result.parameter)?,
+            distance: result.distance,
+        },
         parameter: result.parameter,
     })
 }
@@ -758,26 +988,46 @@ pub fn edge_parameter_range(brep: &Brep, id: EdgeId) -> Result<Extent1d> {
 /// Classifies a parameter (`SmApiEdgeClassifyParameter`). Vertices are tested
 /// first with strict distance comparisons, including parameters outside the edge
 /// interval. An ordinary evaluation failure falls through to interval containment.
-pub fn edge_classify_parameter(k: &Kernel, brep: &Brep, id: EdgeId, parameter: f64) -> Result<PointClassType> {
+pub fn edge_classify_parameter(
+    k: &Kernel,
+    brep: &Brep,
+    id: EdgeId,
+    parameter: f64,
+) -> Result<PointClassType> {
     let e = brep.edge(id)?;
     let curve = e.curve.as_ref().ok_or(SolidError::sm_err(OP))?;
     if let Some(point) = ignored(curve.evaluate_point(k, parameter))? {
-        for v in [edge::start_vertex(brep, id)?, edge::end_vertex(brep, id)?].into_iter().flatten() {
+        for v in [edge::start_vertex(brep, id)?, edge::end_vertex(brep, id)?]
+            .into_iter()
+            .flatten()
+        {
             let tolerance = crate::topology::vertex::tolerance(brep, v)?;
             if point.distance(brep.vertex(v)?.point) < tolerance {
                 return Ok(PointClassType::Vertex);
             }
         }
     }
-    Ok(if e.interval.contains_value(parameter, 0.0) { PointClassType::Edge } else { PointClassType::Unknown })
+    Ok(if e.interval.contains_value(parameter, 0.0) {
+        PointClassType::Edge
+    } else {
+        PointClassType::Unknown
+    })
 }
 
 /// Unit tangent (`SmApiEdgeTangent`), evaluating from the left as upstream.
 /// A missing curve, evaluation failure or zero derivative returns an error.
 pub fn edge_tangent(k: &Kernel, brep: &Brep, id: EdgeId, parameter: f64) -> Result<Vec3> {
-    let curve = brep.edge(id)?.curve.as_ref().ok_or(SolidError::sm_err(OP))?;
+    let curve = brep
+        .edge(id)?
+        .curve
+        .as_ref()
+        .ok_or(SolidError::sm_err(OP))?;
     let values = curve.evaluate(k, parameter, 1, true, true)?;
-    values.get(1).copied().ok_or(SolidError::sm_err(OP))?.unitize()
+    values
+        .get(1)
+        .copied()
+        .ok_or(SolidError::sm_err(OP))?
+        .unitize()
 }
 
 /// Vertex position (`SmApiVertexGetPoint`); dangling ids are errors.
@@ -822,7 +1072,10 @@ pub fn point_distance(a: Point3, b: Point3) -> Result<Distance> {
     if !value.is_finite() || !bound.is_finite() {
         return Err(SolidError::invalid_input(OP, "distance overflows"));
     }
-    Ok(Distance { value, bound: cmax(bound, 0.0) })
+    Ok(Distance {
+        value,
+        bound: cmax(bound, 0.0),
+    })
 }
 
 /// The distance from vertex `id`'s point to `point`, as [`point_distance`] (not
@@ -862,8 +1115,15 @@ pub struct EdgeuseFaceFrame {
 /// face, a face without a surface, or a zero normal; [`SolidError::Unsupported`] for a
 /// `faceuse` whose orientation is `Unknown` (no sense to prove); those of [`evaluate_binormal`],
 /// the surface normal and [`crate::query::normal::certify`].
-pub fn edgeuse_face_frame(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, parameter: f64, faceuse: FaceuseId) -> Result<EdgeuseFaceFrame> {
-    let f = eu::face(brep, eu)?.ok_or_else(|| SolidError::invalid_input(OP, "edge use bounds no face"))?;
+pub fn edgeuse_face_frame(
+    k: &Kernel,
+    brep: &mut Brep,
+    eu: EdgeuseId,
+    parameter: f64,
+    faceuse: FaceuseId,
+) -> Result<EdgeuseFaceFrame> {
+    let f = eu::face(brep, eu)?
+        .ok_or_else(|| SolidError::invalid_input(OP, "edge use bounds no face"))?;
     let use_ = brep.faceuse(faceuse)?;
     if use_.face != Some(f) {
         return Err(SolidError::invalid_input(OP, "a faceuse of another face"));
@@ -872,17 +1132,27 @@ pub fn edgeuse_face_frame(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, parameter:
         OrientType::Same => (1.0, Sense::Surface),
         OrientType::Opposite => (-1.0, Sense::Reversed),
         OrientType::Unknown => {
-            return Err(SolidError::Unsupported { operation: OP, reason: "a faceuse whose orientation is unknown has no proved sense" })
+            return Err(SolidError::Unsupported {
+                operation: OP,
+                reason: "a faceuse whose orientation is unknown has no proved sense",
+            })
         }
     };
     let at = evaluate_binormal(k, brep, eu, parameter, false, &BinormalOptions::default())?;
-    let surface = brep.face(f)?.surface.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "face without a surface"))?;
+    let surface = brep
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::invalid_input(OP, "face without a surface"))?;
     let n = qbrep::evaluate_surface_normal(k, Some(surface), at.uv)?;
     let len = n.length();
     if !(len > 0.0 && len.is_finite()) {
         return Err(SolidError::invalid_input(OP, "zero normal"));
     }
-    Ok(EdgeuseFaceFrame { uv: at.uv, normal: certify_normal(k, surface, at.uv, n * (sign / len), sense)? })
+    Ok(EdgeuseFaceFrame {
+        uv: at.uv,
+        normal: certify_normal(k, surface, at.uv, n * (sign / len), sense)?,
+    })
 }
 
 /// [`edgeuse_face_frame`] of face `f`'s use of edge `e`, at the middle of the edge's
@@ -893,8 +1163,15 @@ pub fn edgeuse_face_frame(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, parameter:
 ///
 /// [`SolidError::InvalidInput`] for an edge that does not bound `f` or an edge interval
 /// that is not finite; those of [`edgeuse_face_frame`].
-pub fn face_normal_at_edge(k: &Kernel, brep: &mut Brep, e: EdgeId, f: FaceId, faceuse: FaceuseId) -> Result<EdgeuseFaceFrame> {
-    let eu = edge::edgeuse_of_face(brep, e, Some(f))?.ok_or_else(|| SolidError::invalid_input(OP, "the edge does not bound the face"))?;
+pub fn face_normal_at_edge(
+    k: &Kernel,
+    brep: &mut Brep,
+    e: EdgeId,
+    f: FaceId,
+    faceuse: FaceuseId,
+) -> Result<EdgeuseFaceFrame> {
+    let eu = edge::edgeuse_of_face(brep, e, Some(f))?
+        .ok_or_else(|| SolidError::invalid_input(OP, "the edge does not bound the face"))?;
     let ivl = brep.edge(e)?.interval;
     let t = 0.5 * (ivl.min() + ivl.max());
     if !t.is_finite() {
@@ -946,10 +1223,23 @@ pub struct EdgeFaceGapSample {
 /// [`GapFunction::build_sample_set`], [`point_distance`] and
 /// [`crate::query::normal::surface_point`] other than its refusal of a kind or of a point
 /// (those make a sample's `surface_bound` `None`).
-pub fn edge_face_gap_samples(k: &Kernel, brep: &Brep, e: EdgeId, f: FaceId) -> Result<Vec<EdgeFaceGapSample>> {
+pub fn edge_face_gap_samples(
+    k: &Kernel,
+    brep: &Brep,
+    e: EdgeId,
+    f: FaceId,
+) -> Result<Vec<EdgeFaceGapSample>> {
     let interval = brep.edge(e)?.interval;
-    let curve = brep.edge(e)?.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "edge without a curve"))?;
-    let surface = brep.face(f)?.surface.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "face without a surface"))?;
+    let curve = brep
+        .edge(e)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::invalid_input(OP, "edge without a curve"))?;
+    let surface = brep
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::invalid_input(OP, "face without a surface"))?;
     if interval.max().partial_cmp(&interval.min()) != Some(core::cmp::Ordering::Greater) {
         return Err(SolidError::invalid_input(OP, "empty edge interval"));
     }
@@ -984,7 +1274,10 @@ fn surface_bound(k: &Kernel, surface: &Surface, p: Point3, uv: Point2) -> Result
         Err(e) => return Err(e),
     };
     let far = |x: f64, c: Ivl| {
-        let m = cmax((Ivl::from(x) - Ivl::from(c.lo)).mag(), (Ivl::from(x) - Ivl::from(c.hi)).mag());
+        let m = cmax(
+            (Ivl::from(x) - Ivl::from(c.lo)).mag(),
+            (Ivl::from(x) - Ivl::from(c.hi)).mag(),
+        );
         let m = Ivl::from(round_up(m));
         m * m
     };
@@ -1023,7 +1316,10 @@ mod tests {
         let (a, b) = (Point3::ZERO, Point3::new(1.0, 1.0, 0.0));
         let d = point_distance(a, b).unwrap();
         let sqrt2_error = 9.667e-17; // 1.4142135623730950488... - fl(sqrt 2)
-        assert!(d.bound >= sqrt2_error && d.bound <= 16.0 * f64::EPSILON * d.value, "{d:?}");
+        assert!(
+            d.bound >= sqrt2_error && d.bound <= 16.0 * f64::EPSILON * d.value,
+            "{d:?}"
+        );
         // equal points: zero, and a bound at the underflow floor
         let d = point_distance(a, a).unwrap();
         assert_eq!(d.value, 0.0);
@@ -1053,14 +1349,19 @@ mod tests {
     #[test]
     fn vertex_distance_is_the_point_distance_to_the_vertex() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         let p = Point3::new(4.0, 6.0, 15.0);
         for (v, vertex) in b.vertices().iter() {
             let d = vertex_distance(&b, v, p).unwrap();
             assert_eq!(d, point_distance(vertex.point, p).unwrap());
         }
         let far = Point3::new(1.0, 2.0, 3.0);
-        let corner = b.vertices().ids().find(|&v| b.vertex(v).unwrap().point == far).unwrap();
+        let corner = b
+            .vertices()
+            .ids()
+            .find(|&v| b.vertex(v).unwrap().point == far)
+            .unwrap();
         encloses(vertex_distance(&b, corner, p).unwrap(), far, p, 13.0);
     }
 
@@ -1069,7 +1370,8 @@ mod tests {
         // A box edge on its own face's plane: every sample's gap is 0. On the opposite
         // face's plane (z = 3 against z = 0): every sample's gap is 3.
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         let faces = get_faces(&b).unwrap();
         let plane_z = |f: FaceId, z: f64| {
             let bx = face_bounding_box(&k, &b, f, true).unwrap();
@@ -1089,7 +1391,12 @@ mod tests {
         assert!(!own.is_empty());
         for s in &own {
             assert!(s.distance.value <= 1e-12, "{s:?}");
-            encloses(s.distance, s.edge_point, s.face_point, s.edge_point.distance(s.face_point));
+            encloses(
+                s.distance,
+                s.edge_point,
+                s.face_point,
+                s.edge_point.distance(s.face_point),
+            );
         }
         let far = edge_face_gap_samples(&k, &b, bottom_edge, top).unwrap();
         assert_eq!(far.len(), own.len());
@@ -1129,8 +1436,13 @@ mod tests {
         assert!(n > 0);
         // an offset surface is not enclosed: its samples are samples only
         let sphere = b.face(f).unwrap().surface.clone().unwrap();
-        let off = Surface::from(crate::surface::offset_surface::OffsetSurface::new(&k, 0.1, sphere, true, 0).unwrap());
-        assert_eq!(surface_bound(&k, &off, Point3::ZERO, Point2::new(10.0, 5.0)).unwrap(), None);
+        let off = Surface::from(
+            crate::surface::offset_surface::OffsetSurface::new(&k, 0.1, sphere, true, 0).unwrap(),
+        );
+        assert_eq!(
+            surface_bound(&k, &off, Point3::ZERO, Point2::new(10.0, 5.0)).unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -1142,7 +1454,10 @@ mod tests {
         let knots = vec![0., 0., 1., 1.];
         let s = Surface::from(BSplineSurface::from_nurb(
             NlSurface::new(
-                vec![vec![CPoint::new(0., 0., 0., 0.), CPoint::new(0., 1., 0., 1.)], vec![CPoint::new(1., 0., 0., 1.), CPoint::new(1., 1., 0., 1.)]],
+                vec![
+                    vec![CPoint::new(0., 0., 0., 0.), CPoint::new(0., 1., 0., 1.)],
+                    vec![CPoint::new(1., 0., 0., 1.), CPoint::new(1., 1., 0., 1.)],
+                ],
                 1,
                 1,
                 knots.clone(),
@@ -1151,10 +1466,18 @@ mod tests {
             .unwrap(),
             false,
         ));
-        assert!(matches!(crate::query::normal::surface_point(&k, &s, Point2::new(0.0, 0.0)), Err(SolidError::Degenerate { .. })));
+        assert!(matches!(
+            crate::query::normal::surface_point(&k, &s, Point2::new(0.0, 0.0)),
+            Err(SolidError::Degenerate { .. })
+        ));
         let p = Point3::new(0.5, 0.5, 1.0);
-        assert_eq!(surface_bound(&k, &s, p, Point2::new(0.0, 0.0)).unwrap(), None);
-        assert!(surface_bound(&k, &s, p, Point2::new(0.5, 0.5)).unwrap().is_some());
+        assert_eq!(
+            surface_bound(&k, &s, p, Point2::new(0.0, 0.0)).unwrap(),
+            None
+        );
+        assert!(surface_bound(&k, &s, p, Point2::new(0.5, 0.5))
+            .unwrap()
+            .is_some());
     }
 
     #[test]
@@ -1163,7 +1486,9 @@ mod tests {
         // uses of the face give opposite senses, each proved to rounding; a cylinder's
         // side at an edge of its cap: radial
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+                .unwrap();
         let uses: Vec<EdgeuseId> = b.edgeuses().ids().collect();
         let mut checked = 0;
         for u in uses {
@@ -1190,7 +1515,11 @@ mod tests {
         // another face's faceuse is refused
         let u = b.edgeuses().ids().next().unwrap();
         let f = eu::face(&b, u).unwrap().unwrap();
-        let other = get_faces(&b).unwrap().into_iter().find(|&g| g != f).unwrap();
+        let other = get_faces(&b)
+            .unwrap()
+            .into_iter()
+            .find(|&g| g != f)
+            .unwrap();
         let (x, _) = face::faceuses(&b, other).unwrap();
         assert!(edgeuse_face_frame(&k, &mut b, u, 0.5, x.unwrap()).is_err());
         // a faceuse whose orientation is unknown has no proved sense: refused, not taken as
@@ -1198,21 +1527,29 @@ mod tests {
         let (x, _) = face::faceuses(&b, f).unwrap();
         let x = x.unwrap();
         b.faceuse_mut(x).unwrap().orientation = OrientType::Unknown;
-        assert!(matches!(edgeuse_face_frame(&k, &mut b, u, 0.5, x), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            edgeuse_face_frame(&k, &mut b, u, 0.5, x),
+            Err(SolidError::Unsupported { .. })
+        ));
     }
 
     #[test]
     fn closed_touching_solids_of_a_box_a_sheet_and_two_boxes_on_an_edge() {
         use crate::geom::a_object::BooleanOperation;
         use crate::primitive::api_primitives::{create_box, create_plane};
-        let mut k = Kernel { fixes: crate::kernel::UpstreamFixes::all(), ..Kernel::default() };
+        let mut k = Kernel {
+            fixes: crate::kernel::UpstreamFixes::all(),
+            ..Kernel::default()
+        };
         let a = create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
         assert!(brep_is_closed_touching_solids(&a).unwrap());
         let sheet = create_plane(&mut k, Point3::ZERO, 1.0, 1.0).unwrap();
         assert!(!brep_is_closed_touching_solids(&sheet).unwrap());
         // two unit boxes meeting along the edge x = y = 1: closed, not a manifold solid
         let b = create_box(&mut k, Point3::new(1.0, 1.0, 0.0), 1.0, 1.0, 1.0).unwrap();
-        let u = crate::boolean::api_brep::boolean(&mut k, a, b, BooleanOperation::Union).unwrap().result;
+        let u = crate::boolean::api_brep::boolean(&mut k, a, b, BooleanOperation::Union)
+            .unwrap()
+            .result;
         assert!(!brep_is_manifold_solid(&u).unwrap());
         assert!(brep_is_closed_touching_solids(&u).unwrap());
     }
@@ -1221,7 +1558,14 @@ mod tests {
     fn material_census_of_a_box_and_an_empty_brep() {
         // the repro of issue 1436: one material region, the infinite region is no void
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Vec3::new(1.0, -2.0, 3.0), 10.0, 20.0, 30.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Vec3::new(1.0, -2.0, 3.0),
+            10.0,
+            20.0,
+            30.0,
+        )
+        .unwrap();
         assert_eq!(brep_material_census(&b).unwrap(), (1, 0));
         assert_eq!(brep_material_census(&Brep::new()).unwrap(), (0, 0));
     }
@@ -1243,7 +1587,12 @@ mod tests {
             let knots = vec![0., 0., 1., 1.];
             Self {
                 curve: Curve::from(BSplineCurve::from_nurb(
-                    NlCurve::new(vec![CPoint::new(0., 0., 0., 1.), CPoint::new(10., 0., 0., 1.)], 1, knots.clone()).unwrap(),
+                    NlCurve::new(
+                        vec![CPoint::new(0., 0., 0., 1.), CPoint::new(10., 0., 0., 1.)],
+                        1,
+                        knots.clone(),
+                    )
+                    .unwrap(),
                     3,
                     false,
                 )),
@@ -1316,7 +1665,12 @@ mod tests {
     fn solution_point_preserves_upstream_parameter_advances() {
         let k = &Kernel::default();
         let objects = Geometry::new();
-        for (preceding, expected_x) in [(ObjectKind::Surface, 2.5), (ObjectKind::Curve, 5.), (ObjectKind::Edge, 5.), (ObjectKind::Face, 7.5)] {
+        for (preceding, expected_x) in [
+            (ObjectKind::Surface, 2.5),
+            (ObjectKind::Curve, 5.),
+            (ObjectKind::Edge, 5.),
+            (ObjectKind::Face, 7.5),
+        ] {
             let mut solution = Solution::new();
             solution.num_objects = 2;
             solution.objects[0] = Some(Object(preceding));
@@ -1324,32 +1678,62 @@ mod tests {
             for (i, t) in [0.25, 0.5, 0.75].into_iter().enumerate() {
                 *solution.start.param_mut(i).unwrap() = t;
             }
-            assert_eq!(solution_point(k, &objects, &solution, 1).unwrap(), Point3::new(expected_x, 0., 0.), "preceding {preceding:?}");
+            assert_eq!(
+                solution_point(k, &objects, &solution, 1).unwrap(),
+                Point3::new(expected_x, 0., 0.),
+                "preceding {preceding:?}"
+            );
         }
     }
 
     #[test]
     fn solution_point_ignores_ordinary_evaluation_failures() {
         let k = &Kernel::default();
-        let objects = Geometry { curve: Curve::from(BSplineCurve::new(3)), surface: Surface::from(BSplineSurface::new()) };
+        let objects = Geometry {
+            curve: Curve::from(BSplineCurve::new(3)),
+            surface: Surface::from(BSplineSurface::new()),
+        };
         assert!(objects.curve.evaluate_point(k, 2.).is_err());
-        assert!(objects.surface.evaluate_point(k, Point2::new(2., 2.)).is_err());
-        for kind in [ObjectKind::Curve, ObjectKind::Edge, ObjectKind::Surface, ObjectKind::Face] {
+        assert!(objects
+            .surface
+            .evaluate_point(k, Point2::new(2., 2.))
+            .is_err());
+        for kind in [
+            ObjectKind::Curve,
+            ObjectKind::Edge,
+            ObjectKind::Surface,
+            ObjectKind::Face,
+        ] {
             let mut solution = Solution::new();
             solution.num_objects = 1;
             solution.objects[0] = Some(Object(kind));
             *solution.start.param_mut(0).unwrap() = 2.;
             *solution.start.param_mut(1).unwrap() = 2.;
-            assert_eq!(solution_point(k, &objects, &solution, 0).unwrap(), Point3::UNDEF);
+            assert_eq!(
+                solution_point(k, &objects, &solution, 0).unwrap(),
+                Point3::UNDEF
+            );
         }
     }
 
     #[test]
     fn target_classifier_resolves_notify_named_primitive_box() {
         let mut k = Kernel::default();
-        let box_brep = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let box_brep =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0)
+                .unwrap();
         let mut target = Target::new(&box_brep);
-        assert_eq!(target.classify(&k, Point3::new(0.5, 0.5, 0.5), 1e-5, false).unwrap(), (PointClassType::Region, true));
-        assert_eq!(target.classify(&k, Point3::new(2.0, 2.0, 2.0), 1e-5, false).unwrap(), (PointClassType::Region, false));
+        assert_eq!(
+            target
+                .classify(&k, Point3::new(0.5, 0.5, 0.5), 1e-5, false)
+                .unwrap(),
+            (PointClassType::Region, true)
+        );
+        assert_eq!(
+            target
+                .classify(&k, Point3::new(2.0, 2.0, 2.0), 1e-5, false)
+                .unwrap(),
+            (PointClassType::Region, false)
+        );
     }
 }

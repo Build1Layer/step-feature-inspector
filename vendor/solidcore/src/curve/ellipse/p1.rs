@@ -121,7 +121,10 @@ use crate::curve::curve::p2::CIRCLE_TYPE;
 use crate::curve::curve::p4::is_closed_base;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::{ignore_status, ignored, Result, SolidError};
-use crate::geom::assert_array::labels::{self, EDGEUSE_TYPE, EDGE_TYPE, POLAR_CONVERSION_TYPE, SURF_OF_EXTRUSION_TYPE, SURF_OF_REVOLUTION_TYPE};
+use crate::geom::assert_array::labels::{
+    self, EDGEUSE_TYPE, EDGE_TYPE, POLAR_CONVERSION_TYPE, SURF_OF_EXTRUSION_TYPE,
+    SURF_OF_REVOLUTION_TYPE,
+};
 use crate::geom::assert_array::{AssertArray, AssertReport, ObjectKey, ReportSpec};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::{Extent1d, ExtentPointType};
@@ -247,7 +250,12 @@ impl PolarConversion {
     ///
     /// `SM_ERR_NULL_POINTER` when the table has no curve; `InvalidInput` when the
     /// tables are shorter than the closed-curve checks read.
-    pub fn convert_to_polar_parameter(&self, k: &Kernel, curve: &Ellipse, nurbs_param: f64) -> Result<(f64, bool)> {
+    pub fn convert_to_polar_parameter(
+        &self,
+        k: &Kernel,
+        curve: &Ellipse,
+        nurbs_param: f64,
+    ) -> Result<(f64, bool)> {
         // Can't do anything if not set.
         if !self.has_curve {
             return Err(SolidError::null_pointer(OP_TO_POLAR));
@@ -274,7 +282,10 @@ impl PolarConversion {
                     anal_ivl.max()
                 }
             }
-            ExtentPointType::Both | ExtentPointType::Outside | ExtentPointType::Unknown | ExtentPointType::Inside => {
+            ExtentPointType::Both
+            | ExtentPointType::Outside
+            | ExtentPointType::Unknown
+            | ExtentPointType::Inside => {
                 // use a conversion based arcTan2 (EvaluatePoint status ignored)
                 let point = ignored(curve.base.evaluate_point(nurbs_param))?.unwrap_or(Vec3::UNDEF);
                 curve.step_inversion(k, point, false, 0.0).0
@@ -292,23 +303,38 @@ impl PolarConversion {
             let angles = &self.angles;
             let last = knots.len().wrapping_sub(1);
             let last_angle = angles.len().wrapping_sub(1);
-            let scaled_zero = (at(knots, last, OP_TO_POLAR)? - at(knots, 0, OP_TO_POLAR)?) / 360.0 * EFF_ZERO_DEG;
+            let scaled_zero =
+                (at(knots, last, OP_TO_POLAR)? - at(knots, 0, OP_TO_POLAR)?) / 360.0 * EFF_ZERO_DEG;
             let same = |a: f64, b: f64, tol: f64| are_same_to_tol(a, b, tol);
 
             // when values are at opposing ends - move the end angle
             let move_to_min = if inside_out {
-                same(nurbs_param, at(knots, last, OP_TO_POLAR)?, scaled_zero) && same(polar_deg, at(angles, 0, OP_TO_POLAR)?, EFF_ZERO_DEG)
+                same(nurbs_param, at(knots, last, OP_TO_POLAR)?, scaled_zero)
+                    && same(polar_deg, at(angles, 0, OP_TO_POLAR)?, EFF_ZERO_DEG)
             } else {
-                same(nurbs_param, at(knots, 0, OP_TO_POLAR)?, scaled_zero) && same(polar_deg, at(angles, last_angle, OP_TO_POLAR)?, EFF_ZERO_DEG)
+                same(nurbs_param, at(knots, 0, OP_TO_POLAR)?, scaled_zero)
+                    && same(
+                        polar_deg,
+                        at(angles, last_angle, OP_TO_POLAR)?,
+                        EFF_ZERO_DEG,
+                    )
             };
             let move_to_max = !move_to_min
                 && if inside_out {
-                    same(nurbs_param, at(knots, 0, OP_TO_POLAR)?, scaled_zero) && same(polar_deg, at(angles, last_angle, OP_TO_POLAR)?, EFF_ZERO_DEG)
+                    same(nurbs_param, at(knots, 0, OP_TO_POLAR)?, scaled_zero)
+                        && same(
+                            polar_deg,
+                            at(angles, last_angle, OP_TO_POLAR)?,
+                            EFF_ZERO_DEG,
+                        )
                 } else {
-                    same(nurbs_param, at(knots, last, OP_TO_POLAR)?, scaled_zero) && same(polar_deg, at(angles, 0, OP_TO_POLAR)?, EFF_ZERO_DEG)
+                    same(nurbs_param, at(knots, last, OP_TO_POLAR)?, scaled_zero)
+                        && same(polar_deg, at(angles, 0, OP_TO_POLAR)?, EFF_ZERO_DEG)
                 };
 
-            if (move_to_min || move_to_max) && is_closed_base(k, &curve.base, &curve.base.natural_interval(), 0.0)? {
+            if (move_to_min || move_to_max)
+                && is_closed_base(k, &curve.base, &curve.base.natural_interval(), 0.0)?
+            {
                 // increment, rather than PolarParam = min/maxAngle, to preserve tolerances
                 if move_to_min {
                     polar_deg -= 360.0;
@@ -333,7 +359,13 @@ impl PolarConversion {
     ///
     /// `InvalidInput` when the angle table is shorter than the knot list; those of
     /// [`AssertReport::new`].
-    pub fn is_current(&self, k: &Kernel, curve: &Ellipse, list: Option<&mut AssertArray>, key: ObjectKey) -> Result<bool> {
+    pub fn is_current(
+        &self,
+        k: &Kernel,
+        curve: &Ellipse,
+        list: Option<&mut AssertArray>,
+        key: ObjectKey,
+    ) -> Result<bool> {
         let mut list = list;
 
         // init return
@@ -345,17 +377,37 @@ impl PolarConversion {
         }
 
         // get curve knots (status ignored)
-        let natural_knots = ignored(curve.base.knots(None))?.map(|(k, _)| k).unwrap_or_default();
+        let natural_knots = ignored(curve.base.knots(None))?
+            .map(|(k, _)| k)
+            .unwrap_or_default();
         let cnt = natural_knots.len();
 
         // for each knot - check stored knot value
-        rtn &= report(&mut list, key, POLAR_CLASS, 1, 0, natural_knots.len() == self.natural_knots.len(), UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+        rtn &= report(
+            &mut list,
+            key,
+            POLAR_CLASS,
+            1,
+            0,
+            natural_knots.len() == self.natural_knots.len(),
+            UNDEF_DOUBLE,
+            UNDEF_DOUBLE,
+        )?;
 
         let mut ii = 0;
         while ii < cnt && rtn {
             let a = at(&natural_knots, ii, OP_IS_CURRENT)?;
             let b = at(&self.natural_knots, ii, OP_IS_CURRENT)?;
-            rtn &= report(&mut list, key, POLAR_CLASS, 1, 1, are_same(a, b), UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+            rtn &= report(
+                &mut list,
+                key,
+                POLAR_CLASS,
+                1,
+                1,
+                are_same(a, b),
+                UNDEF_DOUBLE,
+                UNDEF_DOUBLE,
+            )?;
             ii += 1;
         }
 
@@ -380,17 +432,32 @@ impl PolarConversion {
                 let ok = are_same_to_tol(angle_deg, stored, angle_tol)
                     || are_same_to_tol(angle_deg, stored + 360.0, angle_tol)
                     || are_same_to_tol(angle_deg + 360.0, stored, angle_tol);
-                let val = min3(angle_deg - stored, angle_deg - stored + 360.0, angle_deg + 360.0 - stored);
+                let val = min3(
+                    angle_deg - stored,
+                    angle_deg - stored + 360.0,
+                    angle_deg + 360.0 - stored,
+                );
                 rtn &= report(&mut list, key, POLAR_CLASS, 1, 2, ok, angle_tol, val)?;
 
                 // angles must increase or decrease monotonically
                 if ii == 1 {
-                    let d = at(&self.angles, ii, OP_IS_CURRENT)? - at(&self.angles, ii - 1, OP_IS_CURRENT)?;
+                    let d = at(&self.angles, ii, OP_IS_CURRENT)?
+                        - at(&self.angles, ii - 1, OP_IS_CURRENT)?;
                     angle_dir = if d > 0.0 { 1.0 } else { -1.0 };
                 } else if ii > 1 {
-                    let d = at(&self.angles, ii, OP_IS_CURRENT)? - at(&self.angles, ii - 1, OP_IS_CURRENT)?;
+                    let d = at(&self.angles, ii, OP_IS_CURRENT)?
+                        - at(&self.angles, ii - 1, OP_IS_CURRENT)?;
                     let this_dir = if d > 0.0 { 1.0 } else { -1.0 };
-                    rtn &= report(&mut list, key, POLAR_CLASS, 1, 3, this_dir == angle_dir, UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+                    rtn &= report(
+                        &mut list,
+                        key,
+                        POLAR_CLASS,
+                        1,
+                        3,
+                        this_dir == angle_dir,
+                        UNDEF_DOUBLE,
+                        UNDEF_DOUBLE,
+                    )?;
                 }
                 ii += 1;
             }
@@ -407,15 +474,39 @@ impl PolarConversion {
     /// # Errors
     ///
     /// Those of [`Self::is_current`].
-    pub fn assert_valid(&self, k: &Kernel, curve: &Ellipse, list: Option<&mut AssertArray>, key: ObjectKey) -> Result<bool> {
+    pub fn assert_valid(
+        &self,
+        k: &Kernel,
+        curve: &Ellipse,
+        list: Option<&mut AssertArray>,
+        key: ObjectKey,
+    ) -> Result<bool> {
         let mut list = list;
         let mut rtn = true;
 
         if self.has_curve {
             let current = self.is_current(k, curve, list.as_deref_mut(), key)?;
-            rtn &= report(&mut list, key, POLAR_CLASS, 0, 1, current, UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+            rtn &= report(
+                &mut list,
+                key,
+                POLAR_CLASS,
+                0,
+                1,
+                current,
+                UNDEF_DOUBLE,
+                UNDEF_DOUBLE,
+            )?;
         } else {
-            rtn &= report(&mut list, key, POLAR_CLASS, 0, 0, !self.possible, UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+            rtn &= report(
+                &mut list,
+                key,
+                POLAR_CLASS,
+                0,
+                0,
+                !self.possible,
+                UNDEF_DOUBLE,
+                UNDEF_DOUBLE,
+            )?;
         }
         Ok(rtn)
     }
@@ -436,7 +527,10 @@ impl PolarConversion {
 
         // containing curve
         if has_curve {
-            return Err(SolidError::invalid_input(OP_READ_POLAR, "a polar converter owning a copy of its curve is not modelled"));
+            return Err(SolidError::invalid_input(
+                OP_READ_POLAR,
+                "a polar converter owning a copy of its curve is not modelled",
+            ));
         }
         Ok(Self::finish_back_pointer(db, pc, true))
     }
@@ -454,18 +548,31 @@ impl PolarConversion {
     /// (upstream casts it). The statuses of the curve's type header and reader are
     /// ignored, as upstream (a failed read leaves the table without curve), except
     /// [`SolidError::Unported`].
-    pub fn read_from_db_with_curve(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<(Self, Option<Ellipse>)> {
+    pub fn read_from_db_with_curve(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        version: u64,
+    ) -> Result<(Self, Option<Ellipse>)> {
         let (polar, curve) = Self::read_from_db_with_curve_object(k, db, version)?;
         let ellipse = match curve.map(Curve::into_kind) {
             Some(CurveKind::Ellipse(ellipse)) => Some(ellipse),
             None => None,
-            Some(_) => return Err(SolidError::invalid_input(OP_READ_POLAR, "the stored polar curve is not an ellipse")),
+            Some(_) => {
+                return Err(SolidError::invalid_input(
+                    OP_READ_POLAR,
+                    "the stored polar curve is not an ellipse",
+                ))
+            }
         };
         Ok((polar, ellipse))
     }
 
     /// Same reader retaining the original owned curve wrapper and its identity.
-    pub(crate) fn read_from_db_with_curve_object(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<(Self, Option<Curve>)> {
+    pub(crate) fn read_from_db_with_curve_object(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        version: u64,
+    ) -> Result<(Self, Option<Curve>)> {
         let (mut pc, has_curve) = Self::read_tables(db)?;
         if !has_curve {
             // m_cpCurve is the (null) back pointer passed in
@@ -485,8 +592,14 @@ impl PolarConversion {
             },
             None => None,
         };
-        if curve.as_ref().is_some_and(|curve| !matches!(curve.kind(), CurveKind::Ellipse(_))) {
-            return Err(SolidError::invalid_input(OP_READ_POLAR, "the stored polar curve is not an ellipse"));
+        if curve
+            .as_ref()
+            .is_some_and(|curve| !matches!(curve.kind(), CurveKind::Ellipse(_)))
+        {
+            return Err(SolidError::invalid_input(
+                OP_READ_POLAR,
+                "the stored polar curve is not an ellipse",
+            ));
         }
         pc.has_curve = curve.is_some();
         Ok((pc, curve))
@@ -502,7 +615,13 @@ impl PolarConversion {
     /// # Errors
     ///
     /// Those of [`crate::topology::geometry_write::write_curve_at`] for the owned curve.
-    pub fn write_to_db(&self, db: &mut DatabaseWriter, version: u64, owned_curve: Option<&Curve>, depth: usize) -> Result<()> {
+    pub fn write_to_db(
+        &self,
+        db: &mut DatabaseWriter,
+        version: u64,
+        owned_curve: Option<&Curve>,
+        depth: usize,
+    ) -> Result<()> {
         let ascii = db.file_type() == FileType::Ascii;
         let n_knots = self.natural_knots.len() as u64;
         let n_angles = self.angles.len() as u64;
@@ -512,7 +631,9 @@ impl PolarConversion {
 
         if ascii {
             db.out_i64(possible.into());
-            db.out_str(" SmPolarConversion PolarConversionPossible - TRUE=tables are initialized \n");
+            db.out_str(
+                " SmPolarConversion PolarConversionPossible - TRUE=tables are initialized \n",
+            );
             db.out_u64(n_knots);
             db.out_str(" SmPolarConversion Number of Natural Knots \n");
             db.out_u64(n_angles);
@@ -640,7 +761,10 @@ impl PolarConversion {
             let read_reals = |db: &mut DatabaseReader, n: usize| -> Result<Vec<f64>> {
                 let mut v = Vec::new(); // grown as read: n comes from the file
                 for ii in 0..n {
-                    let x = db.in_stream_mut().and_then(InputStream::extract_double).ok_or_else(|| bad("unreadable value"))?;
+                    let x = db
+                        .in_stream_mut()
+                        .and_then(InputStream::extract_double)
+                        .ok_or_else(|| bad("unreadable value"))?;
                     v.push(x);
                     if ii > 0 && ii % 5 == 0 {
                         db.go_to_next_line();
@@ -655,7 +779,10 @@ impl PolarConversion {
             pc.angles = read_reals(db, n_angles)?;
             let mut flags = Vec::new(); // grown as read: n_exact comes from the file
             for ii in 0..n_exact {
-                let x = db.in_stream_mut().and_then(InputStream::extract_int).ok_or_else(|| bad("unreadable flag"))?;
+                let x = db
+                    .in_stream_mut()
+                    .and_then(InputStream::extract_int)
+                    .ok_or_else(|| bad("unreadable flag"))?;
                 flags.push(x != 0);
                 if ii > 0 && ii % 5 == 0 {
                     db.go_to_next_line();
@@ -668,7 +795,11 @@ impl PolarConversion {
         } else {
             pc.natural_knots = db.read_doubles(n_knots)?;
             pc.angles = db.read_doubles(n_angles)?;
-            pc.exact_conversion = db.read_booleans(n_exact)?.into_iter().map(|b| b != 0).collect();
+            pc.exact_conversion = db
+                .read_booleans(n_exact)?
+                .into_iter()
+                .map(|b| b != 0)
+                .collect();
         }
 
         Ok((pc, has_curve))
@@ -723,7 +854,14 @@ impl Ellipse {
     /// The status of `smgu_CircleFrom3Points` (collinear points, a bad dimension;
     /// upstream then continues with uninitialised values); [`SolidError::Unported`]
     /// from `MakeNurb`.
-    pub fn circle_from_3_points(k: &Kernel, start: Point3, mid: Point3, end: Point3, dim: u64, closed: bool) -> Result<Self> {
+    pub fn circle_from_3_points(
+        k: &Kernel,
+        start: Point3,
+        mid: Point3,
+        end: Point3,
+        dim: u64,
+        closed: bool,
+    ) -> Result<Self> {
         let mut e = Self::empty(dim);
         e.circle = true;
 
@@ -796,7 +934,11 @@ impl Ellipse {
             interval.copied().unwrap_or(extent),
             radius1,
             radius2,
-            &EllipseOptions { dim: 3, nurb: None, inside_out: inside_out.unwrap_or(false) },
+            &EllipseOptions {
+                dim: 3,
+                nurb: None,
+                inside_out: inside_out.unwrap_or(false),
+            },
         )?;
 
         // all done
@@ -835,7 +977,11 @@ impl Ellipse {
             origin.y_axis(),
             interval.copied().unwrap_or(null_interval),
             radius,
-            &EllipseOptions { dim: 3, nurb: None, inside_out: inside_out.unwrap_or(false) },
+            &EllipseOptions {
+                dim: 3,
+                nurb: None,
+                inside_out: inside_out.unwrap_or(false),
+            },
         )
     }
 
@@ -869,7 +1015,12 @@ impl Ellipse {
 
     /// The circle's arc: placement, radius and STEP domain ends in degrees.
     const fn arc_data(&self) -> ArcData {
-        (self.position, self.radius_x, self.anal_domain.min(), self.anal_domain.max())
+        (
+            self.position,
+            self.radius_x,
+            self.anal_domain.min(),
+            self.anal_domain.max(),
+        )
     }
 
     /// `IsArc(lNumberOfSamplePoints, dTol, ..)`: a circle is its own arc
@@ -885,7 +1036,13 @@ impl Ellipse {
         if self.circle {
             return Ok(Some(self.arc_data()));
         }
-        crate::curve::curve::p5::is_arc_base(k, &self.base, |_, tol| Ok(self.is_degenerate(tol)), num_samples, tol)
+        crate::curve::curve::p5::is_arc_base(
+            k,
+            &self.base,
+            |_, tol| Ok(self.is_degenerate(tol)),
+            num_samples,
+            tol,
+        )
     }
 
     /// The circle a B-spline curve is, when its geometry and representation are those
@@ -903,7 +1060,11 @@ impl Ellipse {
     /// Hermite, composite, conic or procedural curve); those of the curve's
     /// evaluator, [`Curve::is_degenerate`], [`Curve::is_arc`] and
     /// [`Ellipse::new_circle`].
-    pub fn is_nurb_curve_circle(k: &Kernel, test_curve: &Curve, tolerance_scale: Option<f64>) -> Result<Option<Self>> {
+    pub fn is_nurb_curve_circle(
+        k: &Kernel,
+        test_curve: &Curve,
+        tolerance_scale: Option<f64>,
+    ) -> Result<Option<Self>> {
         let tolerance_scale = tolerance_scale.unwrap_or(1.0);
         let line_base;
         let test_base: &BSplineCurve = match test_curve.kind() {
@@ -922,7 +1083,12 @@ impl Ellipse {
                 line_base = l.base_with_nurb()?;
                 &line_base
             }
-            _ => return Err(SolidError::invalid_input(OP_IS_NURB_CURVE_CIRCLE, "the curve is not an SmBSplineCurve")),
+            _ => {
+                return Err(SolidError::invalid_input(
+                    OP_IS_NURB_CURVE_CIRCLE,
+                    "the curve is not an SmBSplineCurve",
+                ))
+            }
         };
 
         // no work - not a degree 2 rational curve
@@ -932,8 +1098,10 @@ impl Ellipse {
         }
 
         // scale zero value
-        let mid_point = test_curve.evaluate_point(k, test_curve.natural_interval().evaluate(0.4567))?;
-        let scaled_zero = tolerance_scale * ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + mid_point.max_dimension());
+        let mid_point =
+            test_curve.evaluate_point(k, test_curve.natural_interval().evaluate(0.4567))?;
+        let scaled_zero =
+            tolerance_scale * ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + mid_point.max_dimension());
 
         // skip degenerate curves
         if test_curve.is_degenerate(k, scaled_zero, None)? {
@@ -941,7 +1109,9 @@ impl Ellipse {
         }
 
         // Get circle reference frame, radius and angle extent
-        let Some((ref_frame, radius, start_ang_deg, end_ang_deg)) = test_curve.is_arc(k, 5, scaled_zero)? else {
+        let Some((ref_frame, radius, start_ang_deg, end_ang_deg)) =
+            test_curve.is_arc(k, 5, scaled_zero)?
+        else {
             // when isoParameterCurve is not a circular Arc
             return Ok(None);
         };
@@ -955,7 +1125,11 @@ impl Ellipse {
             ref_frame.y_axis(),
             anal_domain,
             radius,
-            &EllipseOptions { dim: 3, nurb: Some(test_base), inside_out: false },
+            &EllipseOptions {
+                dim: 3,
+                nurb: Some(test_base),
+                inside_out: false,
+            },
         )?;
         // all done
         Ok(Some(circle))
@@ -985,7 +1159,13 @@ impl Ellipse {
     ) -> Result<(Curve, f64)> {
         if !self.circle {
             // SmBSplineCurve::CreateSimpleOffset (IsArc is SmCurve's)
-            let (c, gap) = self.base.create_simple_offset(k, approx_tol_3d, offset_plane_normal, offset_distance, match_parameterization)?;
+            let (c, gap) = self.base.create_simple_offset(
+                k,
+                approx_tol_3d,
+                offset_plane_normal,
+                offset_distance,
+                match_parameterization,
+            )?;
             return Ok((Curve::from(c), gap));
         }
 
@@ -1006,10 +1186,14 @@ impl Ellipse {
         } else {
             // Out-of-plane offset would not be a circle.
             let arc = self.arc_data();
-            let (c, gap) =
-                self.base.create_simple_offset_with(k, approx_tol_3d, offset_plane_normal, offset_distance, match_parameterization, &|_, _, _| {
-                    Ok(Some(arc))
-                })?;
+            let (c, gap) = self.base.create_simple_offset_with(
+                k,
+                approx_tol_3d,
+                offset_plane_normal,
+                offset_distance,
+                match_parameterization,
+                &|_, _, _| Ok(Some(arc)),
+            )?;
             return Ok((Curve::from(c), gap));
         };
 
@@ -1083,7 +1267,18 @@ impl Ellipse {
         let mut rtn = true;
 
         // call the base class AssertValid
-        rtn &= if level_given { true } else { self.ellipse_assert_valid(k, list.as_deref_mut(), level_given, key, polar_key, trim_surface)? };
+        rtn &= if level_given {
+            true
+        } else {
+            self.ellipse_assert_valid(
+                k,
+                list.as_deref_mut(),
+                level_given,
+                key,
+                polar_key,
+                trim_surface,
+            )?
+        };
 
         // Check that analytic ellipse is a circle
         rtn &= report(
@@ -1141,11 +1336,21 @@ impl Ellipse {
         }
 
         // make sure nested SmPolarConversion is up to date
-        rtn &= self.polar.assert_valid(k, self, list.as_deref_mut(), polar_key)?;
+        rtn &= self
+            .polar
+            .assert_valid(k, self, list.as_deref_mut(), polar_key)?;
 
         // check that the use of bInsideOut is limited to circles
-        rtn &=
-            report(&mut list, key, (labels::ELLIPSE_TYPE, self.class_string()), 0, 0, !self.inside_out || self.circle, UNDEF_DOUBLE, UNDEF_DOUBLE)?;
+        rtn &= report(
+            &mut list,
+            key,
+            (labels::ELLIPSE_TYPE, self.class_string()),
+            0,
+            0,
+            !self.inside_out || self.circle,
+            UNDEF_DOUBLE,
+            UNDEF_DOUBLE,
+        )?;
 
         // Check that the BsplineCurve shape is the same as the analytic shape
         // Not upstream (WR-741): beyond the point term, the STEP point `o + rx cos(t) X +
@@ -1162,14 +1367,23 @@ impl Ellipse {
         // |p|)` of it, or inverted onto the NURB). So each test also allows
         // `gamma_11 max(|rx|, |ry|) (1 + |t|)`.
         let max_radius = self.radius_x.abs().max(self.radius_y.abs());
-        let rounding = |step_deg: f64| gamma(11) * max_radius * (1.0 + (step_deg * PI / 180.0).abs());
+        let rounding =
+            |step_deg: f64| gamma(11) * max_radius * (1.0 + (step_deg * PI / 180.0).abs());
         let smp_count = 5u32;
         for ii in 0..smp_count {
             // get equivalent Nurb and STEP params
-            let step_t = self.anal_domain.evaluate(f64::from(ii) / f64::from(smp_count - 1));
+            let step_t = self
+                .anal_domain
+                .evaluate(f64::from(ii) / f64::from(smp_count - 1));
             // (status ignored: a failed conversion leaves the polar table's guess)
-            let Some(nurb_t) = self.polar.convert_to_nurbs_parameter_or_written(k, self, step_t, 0.0)? else {
-                return Err(SolidError::invalid_input(OP_ASSERT, "STEP parameter not convertible (upstream: uninitialised)"));
+            let Some(nurb_t) = self
+                .polar
+                .convert_to_nurbs_parameter_or_written(k, self, step_t, 0.0)?
+            else {
+                return Err(SolidError::invalid_input(
+                    OP_ASSERT,
+                    "STEP parameter not convertible (upstream: uninitialised)",
+                ));
             };
 
             // Evaluate the points (status ignored)
@@ -1180,14 +1394,32 @@ impl Ellipse {
 
             // Points are equal - others vary by a small amount
             let dist = (nurb_point - step_point).length();
-            rtn &= report(&mut list, key, (labels::ELLIPSE_TYPE, self.class_string()), 0, 1, dist < scaled_zero, scaled_zero, dist)?;
+            rtn &= report(
+                &mut list,
+                key,
+                (labels::ELLIPSE_TYPE, self.class_string()),
+                0,
+                1,
+                dist < scaled_zero,
+                scaled_zero,
+                dist,
+            )?;
 
             // every Nurb Point must lie on the Ellipse
             let step_param = self.step_inversion(k, nurb_point, false, 0.0).0;
             let check_point = self.step_point(step_param);
             let check_dist = (check_point - nurb_point).length();
             let check_zero = point_zero + rounding(step_param);
-            rtn &= report(&mut list, key, (labels::ELLIPSE_TYPE, self.class_string()), 0, 2, check_dist < check_zero, check_zero, check_dist)?;
+            rtn &= report(
+                &mut list,
+                key,
+                (labels::ELLIPSE_TYPE, self.class_string()),
+                0,
+                2,
+                check_dist < check_zero,
+                check_zero,
+                check_dist,
+            )?;
         }
 
         // all done
@@ -1211,7 +1443,13 @@ impl Ellipse {
     /// A failed binary read of the ellipse data; the errors of
     /// [`PolarConversion::read_from_db`]; [`SolidError::Unported`] from the base
     /// reader (its other errors are ignored, as upstream).
-    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64, circle: bool) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        dim: u64,
+        version: u64,
+        circle: bool,
+    ) -> Result<Self> {
         // init output object
         let mut e = Self::empty(3);
         e.circle = circle;
@@ -1387,9 +1625,17 @@ impl Ellipse {
             // 0 = - (R2*R1*Y*X)*t*t + (R2*R2*Y*Y-R1*R1*X*X)*t + (R1*R2*X*Y)
             // SolveQuadraticEqn takes ascending [C, B, A]; upstream passed [A, B, C].
             let coefs = if fix_both_axes {
-                [ry * rx * x_dot_y, ry * ry * y_dot_y - rx * rx * x_dot_x, -ry * rx * x_dot_y]
+                [
+                    ry * rx * x_dot_y,
+                    ry * ry * y_dot_y - rx * rx * x_dot_x,
+                    -ry * rx * x_dot_y,
+                ]
             } else {
-                [-ry * rx * x_dot_y, ry * ry * y_dot_y - rx * rx * x_dot_x, ry * rx * x_dot_y]
+                [
+                    -ry * rx * x_dot_y,
+                    ry * ry * y_dot_y - rx * rx * x_dot_x,
+                    ry * rx * x_dot_y,
+                ]
             };
             let sols = solve_quadratic(&coefs, scaled_zero);
             // Upstream only uses the first root: it also computes ThetaY from the second
@@ -1397,7 +1643,10 @@ impl Ellipse {
             // makes the equation linear) but copies ThetaX into both sNewX and sNewY
             // (WR-31). Without any root the first is uninitialised too.
             let Some(&first_root) = sols.first() else {
-                return Err(SolidError::invalid_input(OP_TO_2D, "extremal radius quadratic without a root"));
+                return Err(SolidError::invalid_input(
+                    OP_TO_2D,
+                    "extremal radius quadratic without a root",
+                ));
             };
             let theta_x_rad = first_root.atan();
             let theta_y_rad = if fix_both_axes {
@@ -1455,11 +1704,16 @@ impl Ellipse {
         {
             let old_domain = self.anal_domain;
             let nat = self.base.natural_interval();
-            let low_t = if self.inside_out { nat.max() } else { nat.min() };
+            let low_t = if self.inside_out {
+                nat.max()
+            } else {
+                nat.min()
+            };
             self.anal_domain = Extent1d::from_min_max(0.0, 360.0);
             if let Ok(seam_pt) = self.base.evaluate_point(low_t) {
                 let (seam_deg, _) = self.step_inversion(k, seam_pt, false, 0.0);
-                let was_neg_turn = (old_domain.min() + 360.0).abs() < EFF_ZERO * 1000.0 && old_domain.max().abs() < EFF_ZERO * 1000.0;
+                let was_neg_turn = (old_domain.min() + 360.0).abs() < EFF_ZERO * 1000.0
+                    && old_domain.max().abs() < EFF_ZERO * 1000.0;
                 let candidate = if seam_deg > EFF_ZERO_DEG && seam_deg < 360.0 - EFF_ZERO_DEG {
                     Extent1d::from_min_max(seam_deg - 360.0, seam_deg)
                 } else if was_neg_turn {
@@ -1469,7 +1723,11 @@ impl Ellipse {
                 };
                 let same_min = (candidate.min() - old_domain.min()).abs() < EFF_ZERO * 1000.0;
                 let same_max = (candidate.max() - old_domain.max()).abs() < EFF_ZERO * 1000.0;
-                self.anal_domain = if same_min && same_max { old_domain } else { candidate };
+                self.anal_domain = if same_min && same_max {
+                    old_domain
+                } else {
+                    candidate
+                };
             } else {
                 self.anal_domain = old_domain;
             }
@@ -1487,7 +1745,10 @@ impl Ellipse {
     ///
     /// As [`PolarConversion::convert_to_polar_parameter`].
     pub fn convert_t_from_nurbs_to_step(&self, k: &Kernel, nurbs_param: f64) -> Result<f64> {
-        Ok(self.polar.convert_to_polar_parameter(k, self, nurbs_param)?.0)
+        Ok(self
+            .polar
+            .convert_to_polar_parameter(k, self, nurbs_param)?
+            .0)
     }
 
     // ---- edits ------------------------------------------------------------------------
@@ -1529,7 +1790,12 @@ impl Ellipse {
     /// # Errors
     ///
     /// As [`Self::make_nurb_owned`].
-    pub fn make_nurb_owned_with_edge_tol(&mut self, k: &Kernel, owner: Option<ObjectRef>, edge_zone_tol_3d: Option<f64>) -> Result<()> {
+    pub fn make_nurb_owned_with_edge_tol(
+        &mut self,
+        k: &Kernel,
+        owner: Option<ObjectRef>,
+        edge_zone_tol_3d: Option<f64>,
+    ) -> Result<()> {
         // free existing m_pNurb object
         self.base.nurb = None;
 
@@ -1563,22 +1829,41 @@ impl Ellipse {
 
             let mid_p = (start_ang_deg + end_ang_deg) / 2.0;
             let point_and_der = self.evaluate_step(mid_p, 1)?;
-            let der = point_and_der.get(1).copied().ok_or_else(|| SolidError::sm_err(OP_MAKE_NURB))?;
+            let der = point_and_der
+                .get(1)
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP_MAKE_NURB))?;
 
             approx_tol_3d / der.length()
-        } else if owner.is_some_and(|o| o.type_code == EDGE_TYPE || o.type_code == EDGEUSE_TYPE || crate::curve::curve::p2::is_kind_of(o.type_code)) {
+        } else if owner.is_some_and(|o| {
+            o.type_code == EDGE_TYPE
+                || o.type_code == EDGEUSE_TYPE
+                || crate::curve::curve::p2::is_kind_of(o.type_code)
+        }) {
             // DISPATCH GAP: SmTol::GetZoneTol3d(const SmObject*) (geom.tol, green) on an opaque handle. Every
             // arm it dispatches to is ported (topology::{vertex, edge, face::p2, edgeuse::p1}::tolerance,
             // Brep::tolerance) but each takes `&Brep` and none is in scope here; wire once this code
             // receives the owning B-rep
-            return Err(SolidError::Unported { upstream: "SmTol::GetZoneTol3d(const SmObject*)", unit: "geom.tol" });
+            return Err(SolidError::Unported {
+                upstream: "SmTol::GetZoneTol3d(const SmObject*)",
+                unit: "geom.tol",
+            });
         } else {
             0.01 // Preserves behavior
         };
 
         // Build the circular arc
-        let arc = EllipseArc { center: c, x, y, r1: self.radius_x, r2: self.radius_y, start: start_ang_deg, end: end_ang_deg };
-        let cur = elliptical_arc_tol(&arc, angle_tol, ConicType::Quadratic).map_err(SolidError::nl_ser(OP_MAKE_NURB))?;
+        let arc = EllipseArc {
+            center: c,
+            x,
+            y,
+            r1: self.radius_x,
+            r2: self.radius_y,
+            start: start_ang_deg,
+            end: end_ang_deg,
+        };
+        let cur = elliptical_arc_tol(&arc, angle_tol, ConicType::Quadratic)
+            .map_err(SolidError::nl_ser(OP_MAKE_NURB))?;
 
         // when arc's domain may have been modified
         if is_zero_to_tol(start_ang_deg, 3.0e-4)
@@ -1598,8 +1883,16 @@ impl Ellipse {
             let (mut anal_end, _) = self.step_inversion(k, end_pt, false, 0.0);
 
             // Reset these to our analytic values.
-            start_ang_deg = if self.inside_out { self.end_angle_deg() } else { self.start_angle_deg() };
-            end_ang_deg = if self.inside_out { self.start_angle_deg() } else { self.end_angle_deg() };
+            start_ang_deg = if self.inside_out {
+                self.end_angle_deg()
+            } else {
+                self.start_angle_deg()
+            };
+            end_ang_deg = if self.inside_out {
+                self.start_angle_deg()
+            } else {
+                self.end_angle_deg()
+            };
 
             // watch out for periodicity
             if !is_zero_to_tol(anal_start - start_ang_deg, 3.0e-3) {
@@ -1620,7 +1913,9 @@ impl Ellipse {
             }
 
             // Set anal domain when its changed
-            if !is_zero_to_tol(anal_start - start_ang_deg, EFF_ZERO) || !is_zero_to_tol(anal_end - end_ang_deg, EFF_ZERO) {
+            if !is_zero_to_tol(anal_start - start_ang_deg, EFF_ZERO)
+                || !is_zero_to_tol(anal_end - end_ang_deg, EFF_ZERO)
+            {
                 // Either the start or end angle could be larger: m_bInsideOut.
                 self.anal_domain.init();
                 self.anal_domain.add_value(anal_start);
@@ -1643,7 +1938,10 @@ impl Ellipse {
             // ported as SurfOfExtrusion::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning extrusion does this step itself (adjust_generator_interval,
             // SurfOfExtrusion::make_nurb) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfExtrusion::GetGenDirParamExtent", unit: "surface.surf_of_extrusion_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfExtrusion::GetGenDirParamExtent",
+                unit: "surface.surf_of_extrusion_p1",
+            });
         }
 
         if owner.is_some_and(|o| o.type_code == SURF_OF_REVOLUTION_TYPE) {
@@ -1651,7 +1949,10 @@ impl Ellipse {
             // ported as SurfOfRevolution::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning revolution does this step itself (e.g. the cone's
             // adjust_gen_line_with_owner) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfRevolution::GetGenDirParamExtent", unit: "surface.surf_of_revolution_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfRevolution::GetGenDirParamExtent",
+                unit: "surface.surf_of_revolution_p1",
+            });
         }
 
         // all done
@@ -1680,7 +1981,13 @@ impl Ellipse {
     /// # Errors
     ///
     /// `SM_ERR` without a NURB; [`SolidError::Unported`] from `MakeNurb`.
-    pub fn edit_parameterization(&mut self, k: &Kernel, new_param: &Extent1d, notify: bool, owner: Option<ObjectRef>) -> Result<()> {
+    pub fn edit_parameterization(
+        &mut self,
+        k: &Kernel,
+        new_param: &Extent1d,
+        notify: bool,
+        owner: Option<ObjectRef>,
+    ) -> Result<()> {
         // get current interval
         let old = self.base.natural_interval();
 
@@ -1715,17 +2022,33 @@ impl Ellipse {
     /// or endpoints that map to one NURBS parameter (nothing changed). Those of
     /// [`PolarConversion::convert_to_nurbs_parameter`] (nothing changed) and
     /// [`Self::make_nurb_owned`] (the new domain is kept).
-    pub fn adjust_step_interval(&mut self, k: &Kernel, new_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<()> {
-        if !new_interval.min().is_finite() || !new_interval.max().is_finite() || !new_interval.length().is_finite() {
-            return Err(SolidError::invalid_input(OP_ADJUST, "STEP interval must have finite endpoints and finite length"));
+    pub fn adjust_step_interval(
+        &mut self,
+        k: &Kernel,
+        new_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<()> {
+        if !new_interval.min().is_finite()
+            || !new_interval.max().is_finite()
+            || !new_interval.length().is_finite()
+        {
+            return Err(SolidError::invalid_input(
+                OP_ADJUST,
+                "STEP interval must have finite endpoints and finite length",
+            ));
         }
 
         if k.fixes.ellipse_step_interval_checks && new_interval.length() < 0.0 {
-            return Err(SolidError::invalid_input(OP_ADJUST, "STEP interval must have nonnegative length"));
+            return Err(SolidError::invalid_input(
+                OP_ADJUST,
+                "STEP interval must have nonnegative length",
+            ));
         }
 
         // no work - new interval is same as old
-        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO) && self.anal_domain.is_contained_by(new_interval, EFF_ZERO) {
+        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO)
+            && self.anal_domain.is_contained_by(new_interval, EFF_ZERO)
+        {
             return Ok(());
         }
 
@@ -1735,9 +2058,19 @@ impl Ellipse {
 
         // After these calls, the conversion may not be reciprocal.
         let (nurbs_t0, nurbs_t1) = if k.fixes.ellipse_adjust_step_interval_keeps_turns {
-            (self.step_to_nurbs_keeping_turns(k, step_t0)?, self.step_to_nurbs_keeping_turns(k, step_t1)?)
+            (
+                self.step_to_nurbs_keeping_turns(k, step_t0)?,
+                self.step_to_nurbs_keeping_turns(k, step_t1)?,
+            )
         } else {
-            (self.polar.convert_to_nurbs_parameter(k, self, step_t0, 0.0)?.0, self.polar.convert_to_nurbs_parameter(k, self, step_t1, 0.0)?.0)
+            (
+                self.polar
+                    .convert_to_nurbs_parameter(k, self, step_t0, 0.0)?
+                    .0,
+                self.polar
+                    .convert_to_nurbs_parameter(k, self, step_t1, 0.0)?
+                    .0,
+            )
         };
         let new_nurbs_ivl = Extent1d::from_min_max(nurbs_t0, nurbs_t1);
         // The polar converter clamps out-of-arc angles to the old endpoints.
@@ -1746,9 +2079,15 @@ impl Ellipse {
         // by its length and creates NaN interior knots (#428 / WR-211).
         // The default preserves the pinned C++ result, including legacy probes.
         if k.fixes.ellipse_step_interval_checks
-            && (!nurbs_t0.is_finite() || !nurbs_t1.is_finite() || !new_nurbs_ivl.length().is_finite() || new_nurbs_ivl.length() <= 0.0)
+            && (!nurbs_t0.is_finite()
+                || !nurbs_t1.is_finite()
+                || !new_nurbs_ivl.length().is_finite()
+                || new_nurbs_ivl.length() <= 0.0)
         {
-            return Err(SolidError::invalid_input(OP_ADJUST, "STEP endpoints map to an empty or non-finite NURBS interval"));
+            return Err(SolidError::invalid_input(
+                OP_ADJUST,
+                "STEP endpoints map to an empty or non-finite NURBS interval",
+            ));
         }
 
         // save the input
@@ -1781,18 +2120,30 @@ impl Ellipse {
         let old_step = self.anal_domain;
         let old_nurbs = self.base.natural_interval();
         let span = old_step.length();
-        if old_step.contains_value(step_t, EFF_ZERO_DEG) || span.partial_cmp(&EFF_ZERO_DEG) != Some(core::cmp::Ordering::Greater) {
-            return Ok(self.polar.convert_to_nurbs_parameter(k, self, step_t, 0.0)?.0);
+        if old_step.contains_value(step_t, EFF_ZERO_DEG)
+            || span.partial_cmp(&EFF_ZERO_DEG) != Some(core::cmp::Ordering::Greater)
+        {
+            return Ok(self
+                .polar
+                .convert_to_nurbs_parameter(k, self, step_t, 0.0)?
+                .0);
         }
         let sign = if self.inside_out { -1.0 } else { 1.0 };
         if (span - 360.0).abs() < EFF_ZERO_DEG {
             let turns = ((step_t - old_step.min()) / 360.0).floor();
             let inside = old_step.clamp_value(step_t - turns * 360.0);
-            let nurbs_t = self.polar.convert_to_nurbs_parameter(k, self, inside, 0.0)?.0;
+            let nurbs_t = self
+                .polar
+                .convert_to_nurbs_parameter(k, self, inside, 0.0)?
+                .0;
             return Ok(nurbs_t + sign * turns * old_nurbs.length());
         }
         let fraction = (step_t - old_step.min()) / span;
-        Ok(if self.inside_out { old_nurbs.max() - fraction * old_nurbs.length() } else { old_nurbs.min() + fraction * old_nurbs.length() })
+        Ok(if self.inside_out {
+            old_nurbs.max() - fraction * old_nurbs.length()
+        } else {
+            old_nurbs.min() + fraction * old_nurbs.length()
+        })
     }
 
     /// The points of the ellipse solving `operation` for `test_point`, as STEP angles
@@ -1820,8 +2171,20 @@ impl Ellipse {
         // Drop the point using NURBS-based solver
         let nurb_ivl = self.base.natural_interval();
         let curve = Curve::from(self.clone());
-        let opts = GlobalPointSolveOptions { target_distance, handle: Some(SelfHandle(nurb_ivl)), ..GlobalPointSolveOptions::default() };
-        let sols = curve.global_point_solve(k, &nurb_ivl, operation, test_point, distance_tol, requested, &opts)?;
+        let opts = GlobalPointSolveOptions {
+            target_distance,
+            handle: Some(SelfHandle(nurb_ivl)),
+            ..GlobalPointSolveOptions::default()
+        };
+        let sols = curve.global_point_solve(
+            k,
+            &nurb_ivl,
+            operation,
+            test_point,
+            distance_tol,
+            requested,
+            &opts,
+        )?;
 
         // Convert NURBS solutions to STEP solutions
         let mut out = Vec::new();
@@ -1839,9 +2202,17 @@ impl Ellipse {
 
             // First take care of start and end equivalents
             if (nurb_ivl.min() - t).abs() < EFF_ZERO {
-                r.start.parameters[0] = if self.inside_out { self.anal_domain.max() } else { self.anal_domain.min() };
+                r.start.parameters[0] = if self.inside_out {
+                    self.anal_domain.max()
+                } else {
+                    self.anal_domain.min()
+                };
             } else if (nurb_ivl.max() - t).abs() < EFF_ZERO {
-                r.start.parameters[0] = if self.inside_out { self.anal_domain.min() } else { self.anal_domain.max() };
+                r.start.parameters[0] = if self.inside_out {
+                    self.anal_domain.min()
+                } else {
+                    self.anal_domain.max()
+                };
             } else {
                 r.start.parameters[0] = self.step_inversion(k, point_on_curve, false, 0.0).0;
             }
@@ -1883,11 +2254,14 @@ impl Ellipse {
         // Get geometric info.
         let this_c = self.canonical();
         let that_c = other_ell.canonical();
-        let (placement_this, rad1_this, rad2_this) = (this_c.position, this_c.radius_x, this_c.radius_y);
-        let (placement_that, rad1_that, rad2_that) = (that_c.position, that_c.radius_x, that_c.radius_y);
+        let (placement_this, rad1_this, rad2_this) =
+            (this_c.position, this_c.radius_x, this_c.radius_y);
+        let (placement_that, rad1_that, rad2_that) =
+            (that_c.position, that_c.radius_x, that_c.radius_y);
 
         // Get a tolerance to use.
-        let tol = gap_tol.unwrap_or_else(|| max2(self.x_radius(), self.y_radius()) * EFF_ZERO_SQRT * 1000.0);
+        let tol = gap_tol
+            .unwrap_or_else(|| max2(self.x_radius(), self.y_radius()) * EFF_ZERO_SQRT * 1000.0);
 
         // Same curve? Geometry checks:
         if (rad1_this - rad1_that).abs() > tol {
@@ -1897,7 +2271,10 @@ impl Ellipse {
             return Err(err());
         }
 
-        if !placement_this.origin().closer_than(tol, placement_that.origin()) {
+        if !placement_this
+            .origin()
+            .closer_than(tol, placement_that.origin())
+        {
             return Err(err());
         }
 
@@ -1921,13 +2298,23 @@ impl Ellipse {
 
         // Make sure that the points of join ends are close enough (GetEnds, status
         // ignored).
-        let ends = |c: &BSplineCurve| -> Result<(Point3, Point3)> { Ok(ignored(c.ends())?.map_or((Vec3::UNDEF, Vec3::UNDEF), |e| (e.start, e.end))) };
+        let ends = |c: &BSplineCurve| -> Result<(Point3, Point3)> {
+            Ok(ignored(c.ends())?.map_or((Vec3::UNDEF, Vec3::UNDEF), |e| (e.start, e.end)))
+        };
         let (this_start, this_stop) = ends(&self.base)?;
         let (other_start, other_stop) = ends(&other_ell.base)?;
 
         // Sort out which are the common point vs. the new end points.
-        let this_common = if join_end_this == 1 { this_stop } else { this_start };
-        let (other_common, other_end) = if join_end_other == 1 { (other_stop, other_start) } else { (other_start, other_stop) };
+        let this_common = if join_end_this == 1 {
+            this_stop
+        } else {
+            this_start
+        };
+        let (other_common, other_end) = if join_end_other == 1 {
+            (other_stop, other_start)
+        } else {
+            (other_start, other_stop)
+        };
 
         // Check join-point distance.
         if this_common.distance(other_common) > tol {
@@ -1970,7 +2357,12 @@ impl Ellipse {
     /// # Errors
     ///
     /// Those of [`Self::make_nurb_owned`] and [`BSplineCurve::reverse_parameterization`].
-    pub fn reverse_parameterization(&mut self, k: &Kernel, old_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        k: &Kernel,
+        old_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<Extent1d> {
         if self.base.nurb.is_none() {
             self.make_nurb_owned(k, owner)?;
         }
@@ -1996,7 +2388,12 @@ impl Ellipse {
     /// Those of [`BSplineCurve::trim`]; `InvalidInput` when an end cannot be converted
     /// (upstream: an uninitialised angle).
     pub fn trim(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode) -> Result<()> {
-        self.trim_with_zone_tol(k, trim_interval, mode, crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize))
+        self.trim_with_zone_tol(
+            k,
+            trim_interval,
+            mode,
+            crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize),
+        )
     }
 
     /// Trims with the caller-resolved owning edge's 3D zone tolerance, forwarding
@@ -2005,7 +2402,13 @@ impl Ellipse {
     /// # Errors
     ///
     /// The same errors as [`Self::trim`].
-    pub(crate) fn trim_with_zone_tol(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode, zone_tol_3d: f64) -> Result<()> {
+    pub(crate) fn trim_with_zone_tol(
+        &mut self,
+        k: &Kernel,
+        trim_interval: &mut Extent1d,
+        mode: TrimMode,
+        zone_tol_3d: f64,
+    ) -> Result<()> {
         // no work - current natural interval is a subSet of targetInterval
         let nat_ivl = self.base.natural_interval();
         if nat_ivl.is_contained_by(trim_interval, EFF_ZERO) {
@@ -2013,7 +2416,8 @@ impl Ellipse {
         }
 
         // First ask SmBSplineCurve::Trim to compute the actual trim interval.
-        self.base.trim_with_zone_tol(k, trim_interval, TrimMode::IntervalOnly, zone_tol_3d)?;
+        self.base
+            .trim_with_zone_tol(k, trim_interval, TrimMode::IntervalOnly, zone_tol_3d)?;
 
         // all done when asked to stop here
         if mode == TrimMode::IntervalOnly {
@@ -2025,14 +2429,18 @@ impl Ellipse {
             match e.convert_t_from_nurbs_to_step(k, t) {
                 Ok(v) => Ok(v),
                 Err(err @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => Err(err),
-                Err(_) => Err(SolidError::invalid_input("curve::ellipse::p1::Ellipse::trim", "trim end not convertible (upstream: uninitialised)")),
+                Err(_) => Err(SolidError::invalid_input(
+                    "curve::ellipse::p1::Ellipse::trim",
+                    "trim end not convertible (upstream: uninitialised)",
+                )),
             }
         };
         let min_step = to_step(self, trim_interval.min())?;
         let max_step = to_step(self, trim_interval.max())?;
 
         // pass the call to Trim the BSpline - skip its Notify call
-        self.base.trim_with_zone_tol(k, trim_interval, TrimMode::Silent, zone_tol_3d)?;
+        self.base
+            .trim_with_zone_tol(k, trim_interval, TrimMode::Silent, zone_tol_3d)?;
 
         // store the angular interval paying attention to m_bInsideOut
         if self.inside_out {
@@ -2054,7 +2462,10 @@ impl Ellipse {
 
 /// An empty NURB from NLib (upstream reads its first control point regardless).
 const fn empty_nurb() -> SolidError {
-    SolidError::InvalidInput { operation: OP_MAKE_NURB, reason: "NLib returned a curve without control points" }
+    SolidError::InvalidInput {
+        operation: OP_MAKE_NURB,
+        reason: "NLib returned a curve without control points",
+    }
 }
 
 #[cfg(test)]
@@ -2099,7 +2510,10 @@ mod tests {
             let old_domain = c.anal_domain;
             let old_nurb = c.base.gw_nurb().unwrap().clone();
             let old_angles = c.polar.angles.clone();
-            assert!(matches!(c.adjust_step_interval(&k, &past, None), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.adjust_step_interval(&k, &past, None),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(c.anal_domain, old_domain);
             assert_eq!(c.base.gw_nurb().unwrap(), &old_nurb);
             assert_eq!(c.polar.angles, old_angles);
@@ -2130,7 +2544,13 @@ mod tests {
             assert!((start - Point3::new(3.0, 2.0, 3.0)).length() < 1e-12);
             assert!((finish - Point3::new(-1.0, 2.0, 3.0)).length() < 1e-12);
             c.edit_parameterization(&k, &past, true, None).unwrap();
-            assert!(c.base.gw_nurb().unwrap().knots().iter().all(|v| v.is_finite()));
+            assert!(c
+                .base
+                .gw_nurb()
+                .unwrap()
+                .knots()
+                .iter()
+                .all(|v| v.is_finite()));
         }
     }
 
@@ -2151,7 +2571,10 @@ mod tests {
         ] {
             let mut c = circle(&k, 0.0, 360.0, 2.0);
             let old = c.base.gw_nurb().unwrap().clone();
-            assert!(matches!(c.adjust_step_interval(&k, &interval, None), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.adjust_step_interval(&k, &interval, None),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(c.anal_domain, Extent1d::from_min_max(0.0, 360.0));
             assert_eq!(c.base.gw_nurb().unwrap(), &old);
         }
@@ -2175,8 +2598,14 @@ mod tests {
             // the start is angle 0 again, the end angle 180: (1, 2, 3) +- 2 x
             let start = c.base.evaluate_point(nat.min()).unwrap();
             let end = c.base.evaluate_point(nat.max()).unwrap();
-            assert!((start - Point3::new(3.0, 2.0, 3.0)).length() < 1e-12, "{start:?}");
-            assert!((end - Point3::new(-1.0, 2.0, 3.0)).length() < 1e-12, "{end:?}");
+            assert!(
+                (start - Point3::new(3.0, 2.0, 3.0)).length() < 1e-12,
+                "{start:?}"
+            );
+            assert!(
+                (end - Point3::new(-1.0, 2.0, 3.0)).length() < 1e-12,
+                "{end:?}"
+            );
         }
         let mut c = circle(&k, 0.0, 360.0, 2.0);
         c.adjust_step_interval(&k, &past, None).unwrap();
@@ -2205,19 +2634,30 @@ mod tests {
         let k = kernel();
         let mut c = circle(&k, 0.0, 360.0, 2.0);
         let ivl = c.base().natural_interval();
-        let s = c.convert_t_from_nurbs_to_step(&k, ivl.evaluate(0.3)).unwrap();
+        let s = c
+            .convert_t_from_nurbs_to_step(&k, ivl.evaluate(0.3))
+            .unwrap();
         let t = c.convert_t_from_step_to_nurbs(&k, s).unwrap();
         assert!((t - ivl.evaluate(0.3)).abs() < 1e-9);
         let mut l = AssertArray::new();
-        assert!(c.assert_valid(&k, Some(&mut l), false, ObjectKey(1), ObjectKey(2)).unwrap());
+        assert!(c
+            .assert_valid(&k, Some(&mut l), false, ObjectKey(1), ObjectKey(2))
+            .unwrap());
         assert!(l.is_empty());
     }
 
     #[test]
     fn three_point_circle_and_copy() {
         let k = kernel();
-        let c =
-            Ellipse::circle_from_3_points(&k, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), Point3::new(-1.0, 0.0, 0.0), 3, false).unwrap();
+        let c = Ellipse::circle_from_3_points(
+            &k,
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(-1.0, 0.0, 0.0),
+            3,
+            false,
+        )
+        .unwrap();
         assert!((c.radius() - 1.0).abs() < 1e-12);
         let d = c.copy(&k).unwrap();
         assert!(d.approx_eq(&c));
@@ -2242,10 +2682,14 @@ mod tests {
     #[test]
     fn is_nurb_curve_circle_full_unit_circle() {
         let k = kernel();
-        let circle = Ellipse::create_canonical_circle(&k, &Axis2Placement::default(), 1.0, None, None).unwrap();
+        let circle =
+            Ellipse::create_canonical_circle(&k, &Axis2Placement::default(), 1.0, None, None)
+                .unwrap();
         let nurbs = Curve::from(circle.base().copy());
         assert!(matches!(nurbs.kind(), CurveKind::BSpline(_)));
-        let got = Ellipse::is_nurb_curve_circle(&k, &nurbs, None).unwrap().expect("a circle");
+        let got = Ellipse::is_nurb_curve_circle(&k, &nurbs, None)
+            .unwrap()
+            .expect("a circle");
         assert!(got.is_circle_class());
         assert!((got.radius() - 1.0).abs() < 1e-12);
         let dom = got.step_interval();
@@ -2253,12 +2697,15 @@ mod tests {
         assert!(got.base().gw_nurb().is_some());
 
         // already a circle: a copy
-        let same = Ellipse::is_nurb_curve_circle(&k, &Curve::from(circle.copy(&k).unwrap()), None).unwrap().expect("a copy");
+        let same = Ellipse::is_nurb_curve_circle(&k, &Curve::from(circle.copy(&k).unwrap()), None)
+            .unwrap()
+            .expect("a copy");
         assert!(same.is_circle_class());
         assert_eq!(same.radius(), 1.0);
 
         // a non-circular ellipse is rational degree 2 but not an arc
-        let ell = Ellipse::create_canonical(&k, &Axis2Placement::default(), 2.0, 1.0, None, None).unwrap();
+        let ell = Ellipse::create_canonical(&k, &Axis2Placement::default(), 2.0, 1.0, None, None)
+            .unwrap();
         let none = Ellipse::is_nurb_curve_circle(&k, &Curve::from(ell.base().copy()), None);
         assert!(none.unwrap().is_none());
     }
@@ -2267,7 +2714,9 @@ mod tests {
     fn simple_offset_and_join() {
         let k = kernel();
         let c = circle(&k, 0.0, 90.0, 1.0);
-        let (o, gap) = c.create_simple_offset(&k, 1e-6, Vec3::new(0.0, 0.0, 1.0), 0.5, false).unwrap();
+        let (o, gap) = c
+            .create_simple_offset(&k, 1e-6, Vec3::new(0.0, 0.0, 1.0), 0.5, false)
+            .unwrap();
         assert_eq!(gap, 0.0);
         match o.kind() {
             CurveKind::Ellipse(e) => assert_eq!(e.radius(), 1.5),
@@ -2292,7 +2741,10 @@ mod tests {
             Extent1d::from_min_max(0.0, 180.0),
             2.0,
             1.0,
-            &EllipseOptions { dim: 2, ..EllipseOptions::default() },
+            &EllipseOptions {
+                dim: 2,
+                ..EllipseOptions::default()
+            },
         )
         .unwrap();
         assert_eq!(e.position().origin().z, 0.0);
@@ -2305,7 +2757,9 @@ mod tests {
         assert!(!k.fixes.circle_offset_antiparallel_normal);
         let c = circle(&k, 0.0, 90.0, 1.0);
         let normal_neg_z = Vec3::new(0.0, 0.0, -1.0);
-        let (o, gap) = c.create_simple_offset(&k, 1e-6, normal_neg_z, 0.4, false).unwrap();
+        let (o, gap) = c
+            .create_simple_offset(&k, 1e-6, normal_neg_z, 0.4, false)
+            .unwrap();
         assert_eq!(gap, 0.0);
         match o.kind() {
             CurveKind::Ellipse(e) => {
@@ -2323,7 +2777,9 @@ mod tests {
         let normal_neg_z = Vec3::new(0.0, 0.0, -1.0);
 
         // Positive offset distance with antiparallel normal shrinks radius
-        let (o, gap) = c.create_simple_offset(&k, 1e-6, normal_neg_z, 0.4, false).unwrap();
+        let (o, gap) = c
+            .create_simple_offset(&k, 1e-6, normal_neg_z, 0.4, false)
+            .unwrap();
         assert_eq!(gap, 0.0);
         match o.kind() {
             CurveKind::Ellipse(e) => {
@@ -2333,7 +2789,9 @@ mod tests {
         }
 
         // Negative offset distance with antiparallel normal expands radius
-        let (o_neg, gap_neg) = c.create_simple_offset(&k, 1e-6, normal_neg_z, -0.4, false).unwrap();
+        let (o_neg, gap_neg) = c
+            .create_simple_offset(&k, 1e-6, normal_neg_z, -0.4, false)
+            .unwrap();
         assert_eq!(gap_neg, 0.0);
         match o_neg.kind() {
             CurveKind::Ellipse(e) => {
@@ -2352,7 +2810,9 @@ mod tests {
         let tol = 1e-4;
 
         // Exact zero radius (1.0 - 1.0 = 0.0 < tol and >= -tol) -> degenerate curve
-        let (o, gap) = c.create_simple_offset(&k, tol, normal_neg_z, 1.0, false).unwrap();
+        let (o, gap) = c
+            .create_simple_offset(&k, tol, normal_neg_z, 1.0, false)
+            .unwrap();
         assert_eq!(gap, 0.0);
         match o.kind() {
             CurveKind::BSpline(b) => {
@@ -2362,7 +2822,9 @@ mod tests {
         }
 
         // Slightly negative radius within approx_tol_3d (1.0 - 1.00005 = -5e-5 >= -1e-4) -> degenerate curve
-        let (o2, gap2) = c.create_simple_offset(&k, tol, normal_neg_z, 1.0 + 5e-5, false).unwrap();
+        let (o2, gap2) = c
+            .create_simple_offset(&k, tol, normal_neg_z, 1.0 + 5e-5, false)
+            .unwrap();
         assert_eq!(gap2, 0.0);
         match o2.kind() {
             CurveKind::BSpline(b) => {
@@ -2384,9 +2846,14 @@ mod tests {
         let res = c.create_simple_offset(&k, tol, normal_neg_z, 1.5, false);
         assert!(res.is_err());
         match res {
-            Err(SolidError::Upstream { code, operation, .. }) => {
+            Err(SolidError::Upstream {
+                code, operation, ..
+            }) => {
                 assert_eq!(code, 1001);
-                assert_eq!(operation, "curve::ellipse::p1::Ellipse::create_simple_offset");
+                assert_eq!(
+                    operation,
+                    "curve::ellipse::p1::Ellipse::create_simple_offset"
+                );
             }
             _ => panic!("expected Upstream error"),
         }
@@ -2400,8 +2867,12 @@ mod tests {
         let c = circle(&k_def, 0.0, 90.0, 1.0);
         let normal_pos_z = Vec3::new(0.0, 0.0, 1.0);
 
-        let (o_def, _) = c.create_simple_offset(&k_def, 1e-6, normal_pos_z, 0.4, false).unwrap();
-        let (o_fix, _) = c.create_simple_offset(&k_fix, 1e-6, normal_pos_z, 0.4, false).unwrap();
+        let (o_def, _) = c
+            .create_simple_offset(&k_def, 1e-6, normal_pos_z, 0.4, false)
+            .unwrap();
+        let (o_fix, _) = c
+            .create_simple_offset(&k_fix, 1e-6, normal_pos_z, 0.4, false)
+            .unwrap();
 
         match (o_def.kind(), o_fix.kind()) {
             (CurveKind::Ellipse(e_def), CurveKind::Ellipse(e_fix)) => {
@@ -2441,9 +2912,14 @@ mod tests {
 
         let mut list = AssertArray::new();
         let ok = if proj_2d.is_circle_class() {
-            proj_2d.polar.assert_valid(k, proj_2d, Some(&mut list), ObjectKey(2)).unwrap()
+            proj_2d
+                .polar
+                .assert_valid(k, proj_2d, Some(&mut list), ObjectKey(2))
+                .unwrap()
         } else {
-            proj_2d.assert_valid(k, Some(&mut list), false, ObjectKey(1), ObjectKey(2)).unwrap()
+            proj_2d
+                .assert_valid(k, Some(&mut list), false, ObjectKey(1), ObjectKey(2))
+                .unwrap()
         };
         assert!(ok, "{list:?}");
         assert!(list.is_empty());
@@ -2489,7 +2965,17 @@ mod tests {
         let (ux, uy) = tilted_axes(45.0, 60.0, false);
         let center = Point3::new(1.5, -2.5, 4.0);
         for (d0, d1) in [(20.0, 230.0), (0.0, 360.0)] {
-            let orig = Ellipse::new(&k_def, center, ux, uy, Extent1d::from_min_max(d0, d1), 3.0, 1.0, &EllipseOptions::default()).unwrap();
+            let orig = Ellipse::new(
+                &k_def,
+                center,
+                ux,
+                uy,
+                Extent1d::from_min_max(d0, d1),
+                3.0,
+                1.0,
+                &EllipseOptions::default(),
+            )
+            .unwrap();
             let mut legacy = orig.clone();
             legacy.convert_to_2d(&k_def).unwrap();
             assert!((legacy.x_radius() - legacy.y_radius()).abs() < 1e-15);
@@ -2507,7 +2993,9 @@ mod tests {
 
             if (d1 - d0 - 360.0).abs() < 1e-9 {
                 assert!(legacy.step_interval().length() < 1e-9);
-                let valid = legacy.assert_valid(&k_def, None, false, ObjectKey(1), ObjectKey(2)).unwrap();
+                let valid = legacy
+                    .assert_valid(&k_def, None, false, ObjectKey(1), ObjectKey(2))
+                    .unwrap();
                 assert!(!valid);
             }
         }
@@ -2517,7 +3005,17 @@ mod tests {
         let s = 0.5_f64.sqrt();
         let yz_x = Vec3::new(0.0, s, s);
         let yz_y = Vec3::new(0.0, s, -s);
-        let mut yz_def = Ellipse::new(&k_def, center, yz_x, yz_y, Extent1d::from_min_max(0.0, 180.0), 3.0, 1.0, &EllipseOptions::default()).unwrap();
+        let mut yz_def = Ellipse::new(
+            &k_def,
+            center,
+            yz_x,
+            yz_y,
+            Extent1d::from_min_max(0.0, 180.0),
+            3.0,
+            1.0,
+            &EllipseOptions::default(),
+        )
+        .unwrap();
         yz_def.convert_to_2d(&k_def).unwrap();
         assert!(yz_def.position().y_axis().z.abs() > 0.99);
     }
@@ -2537,7 +3035,17 @@ mod tests {
             let expected_z = if flip_z { -1.0 } else { 1.0 };
 
             for (d0, d1) in [(20.0, 230.0), (0.0, 360.0), (-180.0, 180.0)] {
-                let orig = Ellipse::new(&k_fix, center, ux, uy, Extent1d::from_min_max(d0, d1), 3.0, 1.0, &EllipseOptions::default()).unwrap();
+                let orig = Ellipse::new(
+                    &k_fix,
+                    center,
+                    ux,
+                    uy,
+                    Extent1d::from_min_max(d0, d1),
+                    3.0,
+                    1.0,
+                    &EllipseOptions::default(),
+                )
+                .unwrap();
 
                 let mut proj = orig.clone();
                 proj.convert_to_2d(&k_fix).unwrap();
@@ -2582,9 +3090,25 @@ mod tests {
         let (ux, uy) = tilted_axes(30.0, 60.0, false);
         let center = Point3::new(-3.0, 2.0, 5.0);
 
-        for (d0, d1, inside_out) in [(0.0, 360.0, false), (0.0, 360.0, true), (-40.0, 110.0, false)] {
-            let opts = EllipseOptions { inside_out, ..EllipseOptions::default() };
-            let orig = Ellipse::new_circle(&k_fix, center, ux, uy, Extent1d::from_min_max(d0, d1), 2.0, &opts).unwrap();
+        for (d0, d1, inside_out) in [
+            (0.0, 360.0, false),
+            (0.0, 360.0, true),
+            (-40.0, 110.0, false),
+        ] {
+            let opts = EllipseOptions {
+                inside_out,
+                ..EllipseOptions::default()
+            };
+            let orig = Ellipse::new_circle(
+                &k_fix,
+                center,
+                ux,
+                uy,
+                Extent1d::from_min_max(d0, d1),
+                2.0,
+                &opts,
+            )
+            .unwrap();
 
             let mut c_def = orig.clone();
             c_def.convert_to_2d(&k_def).unwrap();
@@ -2618,7 +3142,17 @@ mod tests {
         let perp_x = Vec3::new(1.0, 0.0, 0.0);
         let perp_y = Vec3::new(0.0, 0.5, 0.75_f64.sqrt());
         for (d0, d1) in [(15.0, 200.0), (-360.0, 0.0)] {
-            let orig = Ellipse::new(&k_fix, center, perp_x, perp_y, Extent1d::from_min_max(d0, d1), 4.0, 1.5, &EllipseOptions::default()).unwrap();
+            let orig = Ellipse::new(
+                &k_fix,
+                center,
+                perp_x,
+                perp_y,
+                Extent1d::from_min_max(d0, d1),
+                4.0,
+                1.5,
+                &EllipseOptions::default(),
+            )
+            .unwrap();
             let mut e_def = orig.clone();
             let mut e_fix = orig.clone();
             e_def.convert_to_2d(&k_def).unwrap();
@@ -2634,8 +3168,17 @@ mod tests {
         // 2. Edge-on 3D ellipses (plane perpendicular to XY with rotated axes so
         // |x_dot_y| == 0.5): one semi-axis collapses to 0 and both axes stay in XY.
         let (edge_x, edge_y) = tilted_axes(45.0, 90.0, false);
-        let mut edge =
-            Ellipse::new(&k_fix, center, edge_x, edge_y, Extent1d::from_min_max(0.0, 180.0), 3.0, 2.0, &EllipseOptions::default()).unwrap();
+        let mut edge = Ellipse::new(
+            &k_fix,
+            center,
+            edge_x,
+            edge_y,
+            Extent1d::from_min_max(0.0, 180.0),
+            3.0,
+            2.0,
+            &EllipseOptions::default(),
+        )
+        .unwrap();
         edge.convert_to_2d(&k_fix).unwrap();
         let edge_min = edge.x_radius().min(edge.y_radius());
         let edge_max = edge.x_radius().max(edge.y_radius());
@@ -2669,7 +3212,17 @@ mod tests {
         // 3. Linear quadratic (sols.len() == 1 when radius_y == 0 with |x_dot_y| > 0):
         // uses theta_x_rad + HALF_PI without reading a missing second root.
         let (lin_x, lin_y) = tilted_axes(45.0, 60.0, false);
-        let mut lin = Ellipse::new(&k_fix, center, lin_x, lin_y, Extent1d::from_min_max(0.0, 180.0), 3.0, 1.0, &EllipseOptions::default()).unwrap();
+        let mut lin = Ellipse::new(
+            &k_fix,
+            center,
+            lin_x,
+            lin_y,
+            Extent1d::from_min_max(0.0, 180.0),
+            3.0,
+            1.0,
+            &EllipseOptions::default(),
+        )
+        .unwrap();
         lin.radius_y = 0.0;
         lin.convert_to_2d(&k_fix).unwrap();
         assert!((lin.x_radius() - 3.0 * 0.625_f64.sqrt()).abs() < 1e-12);
@@ -2682,15 +3235,30 @@ mod tests {
 
     /// WR-741's near-line ellipse as the part's last cut leaves it: a slanted face meets a
     /// notch cylinder of radius 8 whose axis it nearly holds, in an ellipse of radii 1.8e7
-    /// and 8 over 1.3e-4 degrees (upstream fork's `periph_case_R` minus `t24`; its data as the
+    /// and 8 over 1.3e-4 degrees (SolidCraft's `periph_case_R` minus `t24`; its data as the
     /// cut made them), with its NURB's middle control point moved by `moved` across the
     /// line (along y, the ellipse's minor axis).
     fn near_line_ellipse(k: &Kernel, moved: f64) -> Ellipse {
         let w = |x: f64, y: f64, z: f64, w: f64| crate::nurbs::math::CPoint { x, y, z, w };
         let mut pw = [
-            w(13.253602627358246, 1.4999999999963078, -16.00000000516967, 0.999999999999005),
-            w(14.619122958128635, 1.4999999999894964, -35.49973670088171, 0.9999999999989054),
-            w(15.984680084201354, 1.499999999965369, -54.99999883617046, 1.0),
+            w(
+                13.253602627358246,
+                1.4999999999963078,
+                -16.00000000516967,
+                0.999999999999005,
+            ),
+            w(
+                14.619122958128635,
+                1.4999999999894964,
+                -35.49973670088171,
+                0.9999999999989054,
+            ),
+            w(
+                15.984680084201354,
+                1.499999999965369,
+                -54.99999883617046,
+                1.0,
+            ),
         ];
         pw[1].y += moved * pw[1].w;
         let t = 0.4545515805799034;
@@ -2698,12 +3266,23 @@ mod tests {
         Ellipse::new(
             k,
             Point3::new(12.307600253960118, -6.499999999999879, -2.4910124205052853),
-            Vec3::new(-0.0698565549801471, 2.2800287367674085e-15, 0.997557046853114),
-            Vec3::new(1.1061963785363063e-13, 1.0000000000000002, 5.460818600824158e-15),
+            Vec3::new(
+                -0.0698565549801471,
+                2.2800287367674085e-15,
+                0.997557046853114,
+            ),
+            Vec3::new(
+                1.1061963785363063e-13,
+                1.0000000000000002,
+                5.460818600824158e-15,
+            ),
             Extent1d::from_min_max(90.00004337355625, 90.00016859157368),
             17888859.871344022,
             8.0,
-            &EllipseOptions { nurb: Some(&nurb), ..EllipseOptions::default() },
+            &EllipseOptions {
+                nurb: Some(&nurb),
+                ..EllipseOptions::default()
+            },
         )
         .unwrap()
     }
@@ -2721,34 +3300,66 @@ mod tests {
         let mut e = near_line_ellipse(&k, 0.0);
         let beyond_upstream = (0..5).any(|ii| {
             let step_t = e.anal_domain.evaluate(f64::from(ii) / 4.0);
-            let nurb_t = e.polar.convert_to_nurbs_parameter_or_written(&k, &e, step_t, 0.0).unwrap().unwrap();
+            let nurb_t = e
+                .polar
+                .convert_to_nurbs_parameter_or_written(&k, &e, step_t, 0.0)
+                .unwrap()
+                .unwrap();
             let p = e.base.evaluate_point(nurb_t).unwrap();
             (p - e.step_point(step_t)).length() > EFF_ZERO * 100.0 * (1.0 + p.max_dimension())
         });
         assert!(beyond_upstream, "upstream's tolerance passes it");
-        assert!(e.assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0)).unwrap());
+        assert!(e
+            .assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0))
+            .unwrap());
         // The same ellipse with its NURB moved 1e-3 off the line at its middle control point
         // (about 5e-4 off the curve, far beyond the 5.6e-8 the rounding allows) is refused.
         assert!(
-            !near_line_ellipse(&k, 1e-3).assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0)).unwrap(),
+            !near_line_ellipse(&k, 1e-3)
+                .assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0))
+                .unwrap(),
             "a near-line ellipse whose NURB is moved 1e-3"
         );
         // Just above the bound: moved 1e-6 it is refused too (1.16e-6 against 5.88e-8, 20x), so the
         // bound is tight; measured, 1e-7 is already refused (1.12e-7, 1.9x) and 1e-8 passes.
         assert!(
-            !near_line_ellipse(&k, 1e-6).assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0)).unwrap(),
+            !near_line_ellipse(&k, 1e-6)
+                .assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0))
+                .unwrap(),
             "a near-line ellipse whose NURB is moved 1e-6"
         );
 
-        let (o, x, y) = (Point3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let (o, x, y) = (
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
         let arc = Extent1d::from_min_max(0.0, 90.0);
         let exact = Ellipse::new(&k, o, x, y, arc, 8.0, 5.0, &EllipseOptions::default()).unwrap();
         let made = exact.base.nurb.as_ref().unwrap();
         let mut pw = made.cpts().to_vec();
         pw[1].z += 1e-8 * pw[1].w;
-        let off = BSplineCurve::from_data(3, made.n(), made.m(), made.degree(), &pw, made.knots()).unwrap();
-        let mut e = Ellipse::new(&k, o, x, y, arc, 8.0, 5.0, &EllipseOptions { nurb: Some(&off), ..EllipseOptions::default() }).unwrap();
-        assert!(!e.assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0)).unwrap(), "an ordinary ellipse whose NURB is moved 1e-8");
+        let off = BSplineCurve::from_data(3, made.n(), made.m(), made.degree(), &pw, made.knots())
+            .unwrap();
+        let mut e = Ellipse::new(
+            &k,
+            o,
+            x,
+            y,
+            arc,
+            8.0,
+            5.0,
+            &EllipseOptions {
+                nurb: Some(&off),
+                ..EllipseOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            !e.assert_valid(&k, None, false, ObjectKey(0), ObjectKey(0))
+                .unwrap(),
+            "an ordinary ellipse whose NURB is moved 1e-8"
+        );
     }
 
     /// The trimmed arc of the fork's capi test `scenario_ellipse_trimmed_just_short_of_its_seam`
@@ -2763,7 +3374,7 @@ mod tests {
         let arc = Extent1d::from_min_max(313.531_199_289_226_44, 360.0);
         let mut e = Ellipse::new(k, o, x, y, arc, rx, ry, &EllipseOptions::default()).unwrap();
         let nat = e.base.natural_interval();
-        let mut piece = Extent1d::from_min_max(nat.min(), nat.evaluate(0.999_999_974_279_909_6));
+        let mut piece = Extent1d::from_min_max(nat.min(), nat.evaluate(0.999_999_974_279_909_61));
         e.trim(k, &mut piece, TrimMode::Notify).unwrap();
         let (nurb, step) = (e.base.natural_interval(), e.step_interval());
         let d = e.base.evaluate_point(nurb.max()).unwrap() - o;

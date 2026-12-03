@@ -82,13 +82,20 @@ use crate::geom::extent2d::{Extent2d, SS_NONE, SS_UMAX, SS_UMIN, SS_VMAX, SS_VMI
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::periodic_extent1d::PeriodicExtent1d;
 use crate::geom::solution_array::{ObjectKind, SolutionObject};
-use crate::geom::tol::{are_same, eff_zero, is_degenerate_vec3, scaled_zero2, xsect_tol_3d_from_zones, zone_tol_3d, SmallTopoType, ANG_TOL_DEG};
+use crate::geom::tol::{
+    are_same, eff_zero, is_degenerate_vec3, scaled_zero2, xsect_tol_3d_from_zones, zone_tol_3d,
+    SmallTopoType, ANG_TOL_DEG,
+};
 use crate::heal::face_props::{FaceProps, HealerOpType, LoopObject, PropStage, Tri, UNDEF_ULONG};
-use crate::intersect::curve_class::p1::{get_connected_touches, remove_non_crossings, CrvDirOnFaceType, CurveClassification, TouchData};
+use crate::intersect::curve_class::p1::{
+    get_connected_touches, remove_non_crossings, CrvDirOnFaceType, CurveClassification, TouchData,
+};
 use crate::intersect::curve_class::p2::ResetOptions;
 use crate::intersect::curve_class::p3::curve_is_degenerate;
 use crate::intersect::curve_class::p5::ClassGeometryMut;
-use crate::intersect::point_class::{object_zone_tol_3d, ClassGeometry, ClassObject, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    object_zone_tol_3d, ClassGeometry, ClassObject, PointClassType, PointClassification,
+};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec2, Vec3, EFF_ZERO, PI, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_surface::SurfParamType;
@@ -216,7 +223,11 @@ impl SolutionObject for SurfHandle {
 
 /// `SmCurveClassification::ReSet(...)` with the constructor's arguments (`lOptDataSize`
 /// and `pOptBorrowedData` are not modelled, see part 1).
-fn reset<O: ClassObject>(k: &Kernel, cc: &mut CurveClassification<O>, init: &ClassificationInit<O>) -> Result<()> {
+fn reset<O: ClassObject>(
+    k: &Kernel,
+    cc: &mut CurveClassification<O>,
+    init: &ClassificationInit<O>,
+) -> Result<()> {
     let options = ResetOptions {
         curve: init.curve,
         interval: Some(init.interval),
@@ -251,13 +262,26 @@ fn interval_end_uv<O: ClassObject, G: ClassGeometry<O>>(
 // ---- topology members, through the handle hooks ------------------------------------------
 
 /// The B-rep entity behind topology handle `o` ([`ClassGeometry::topology_entity`]).
-fn entity_of<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, o: O, op: &'static str) -> Result<(&'g Brep, EntityRef)> {
-    geometry.topology_entity(o).ok_or_else(|| SolidError::invalid_input(op, "unresolved topology handle"))
+fn entity_of<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    o: O,
+    op: &'static str,
+) -> Result<(&'g Brep, EntityRef)> {
+    geometry
+        .topology_entity(o)
+        .ok_or_else(|| SolidError::invalid_input(op, "unresolved topology handle"))
 }
 
 /// The handle of entity `e` of B-rep `b` ([`ClassGeometry::topology_handle_in`]).
-fn handle_of<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, b: &Brep, e: EntityRef, op: &'static str) -> Result<O> {
-    geometry.topology_handle_in(b, e).ok_or_else(|| SolidError::invalid_input(op, "topology entity without handle"))
+fn handle_of<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    b: &Brep,
+    e: EntityRef,
+    op: &'static str,
+) -> Result<O> {
+    geometry
+        .topology_handle_in(b, e)
+        .ok_or_else(|| SolidError::invalid_input(op, "topology entity without handle"))
 }
 
 /// A handle of the wrong topology kind (`reason` names the wanted kind).
@@ -266,7 +290,11 @@ const fn wrong_kind(op: &'static str, reason: &'static str) -> SolidError {
 }
 
 /// The face of face handle `face`.
-fn face_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, face: O, op: &'static str) -> Result<(&'g Brep, FaceId)> {
+fn face_id<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    face: O,
+    op: &'static str,
+) -> Result<(&'g Brep, FaceId)> {
     match entity_of(geometry, face, op)? {
         (b, EntityRef::Face(f)) => Ok((b, f)),
         _ => Err(wrong_kind(op, "handle is not a face")),
@@ -274,7 +302,11 @@ fn face_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, face: O, op
 }
 
 /// The edge of edge handle `edge`.
-fn edge_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, edge: O, op: &'static str) -> Result<(&'g Brep, EdgeId)> {
+fn edge_id<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    edge: O,
+    op: &'static str,
+) -> Result<(&'g Brep, EdgeId)> {
     match entity_of(geometry, edge, op)? {
         (b, EntityRef::Edge(e)) => Ok((b, e)),
         _ => Err(wrong_kind(op, "handle is not a edge")),
@@ -282,7 +314,11 @@ fn edge_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, edge: O, op
 }
 
 /// The edge use of edge use handle `edgeuse`.
-fn edgeuse_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, edgeuse: O, op: &'static str) -> Result<(&'g Brep, EdgeuseId)> {
+fn edgeuse_id<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    edgeuse: O,
+    op: &'static str,
+) -> Result<(&'g Brep, EdgeuseId)> {
     match entity_of(geometry, edgeuse, op)? {
         (b, EntityRef::Edgeuse(eu)) => Ok((b, eu)),
         _ => Err(wrong_kind(op, "handle is not a edge use")),
@@ -290,7 +326,11 @@ fn edgeuse_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, edgeuse:
 }
 
 /// The vertex use of vertex use handle `vertexuse`.
-fn vertexuse_id<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, vertexuse: O, op: &'static str) -> Result<(&'g Brep, VertexuseId)> {
+fn vertexuse_id<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    vertexuse: O,
+    op: &'static str,
+) -> Result<(&'g Brep, VertexuseId)> {
     match entity_of(geometry, vertexuse, op)? {
         (b, EntityRef::Vertexuse(vu)) => Ok((b, vu)),
         _ => Err(wrong_kind(op, "handle is not a vertex use")),
@@ -307,7 +347,8 @@ fn set_props_stage_2<O: LoopObject, G: ClassGeometry<O>>(
     face: Option<O>,
     face_index: u64,
 ) -> Result<()> {
-    let face = face.ok_or_else(|| SolidError::invalid_input(OP_CROSS, "loop without a face (UB-131)"))?;
+    let face =
+        face.ok_or_else(|| SolidError::invalid_input(OP_CROSS, "loop without a face (UB-131)"))?;
     let (b, f) = face_id(geometry, face, OP_CROSS)?;
     // an `InvalidInput` of `FaceProps` is an upstream null dereference (UB-131 for the
     // face pointer `SetProps_Gaps` left unset): it propagates instead of being ignored
@@ -326,9 +367,13 @@ fn set_props_stage_2_mut<O: LoopObject, G: ClassGeometryMut<O>>(
     face: Option<O>,
     face_index: u64,
 ) -> Result<()> {
-    let face = face.ok_or_else(|| SolidError::invalid_input(OP_CROSS, "loop without a face (UB-131)"))?;
+    let face =
+        face.ok_or_else(|| SolidError::invalid_input(OP_CROSS, "loop without a face (UB-131)"))?;
     let Some((b, EntityRef::Face(f))) = geometry.topology_entity_mut(face) else {
-        return Err(SolidError::invalid_input(OP_CROSS, "unresolved mutable face"));
+        return Err(SolidError::invalid_input(
+            OP_CROSS,
+            "unresolved mutable face",
+        ));
     };
     match props.set_props_stage2_mut(k, b, f, face_index, HealerOpType::All) {
         Err(e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. })) => Err(e),
@@ -341,31 +386,56 @@ fn loop_face<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, lp: O) -> Result
     let (b, EntityRef::Loop(l)) = entity_of(geometry, lp, OP_CROSS)? else {
         return Err(wrong_kind(OP_CROSS, "handle is not a loop"));
     };
-    loopuse::loop_face(b, l)?.map(|f| handle_of(geometry, b, EntityRef::Face(f), OP_CROSS)).transpose()
+    loopuse::loop_face(b, l)?
+        .map(|f| handle_of(geometry, b, EntityRef::Face(f), OP_CROSS))
+        .transpose()
 }
 
 /// `SmFace::GetUpwardFaceuse` (unit `topology.face_p2`).
-fn face_upward_faceuse<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, face: O, op: &'static str) -> Result<Option<O>> {
+fn face_upward_faceuse<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    face: O,
+    op: &'static str,
+) -> Result<Option<O>> {
     let (b, f) = face_id(geometry, face, op)?;
-    face_p2::upward_faceuse(b, f)?.map(|fu| handle_of(geometry, b, EntityRef::Faceuse(fu), op)).transpose()
+    face_p2::upward_faceuse(b, f)?
+        .map(|fu| handle_of(geometry, b, EntityRef::Faceuse(fu), op))
+        .transpose()
 }
 
 /// `SmFace::GetSurface` (unit `topology.face_p2`).
-fn face_surface<'g, O: ClassObject, G: ClassGeometry<O>>(geometry: &'g G, face: O, op: &'static str) -> Result<Option<&'g Surface>> {
+fn face_surface<'g, O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &'g G,
+    face: O,
+    op: &'static str,
+) -> Result<Option<&'g Surface>> {
     let (b, f) = face_id(geometry, face, op)?;
     Ok(b.face(f)?.surface.as_ref())
 }
 
 /// The B-rep entity of an optional connected-to handle (`NULL` stays `None`).
-fn connected_entity<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, o: Option<O>, op: &'static str) -> Result<Option<EntityRef>> {
-    o.map(|o| entity_of(geometry, o, op).map(|(_, e)| e)).transpose()
+fn connected_entity<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    o: Option<O>,
+    op: &'static str,
+) -> Result<Option<EntityRef>> {
+    o.map(|o| entity_of(geometry, o, op).map(|(_, e)| e))
+        .transpose()
 }
 
 /// `SmEdge::GetEdgeuses(edgeuses, NULL, faceuse)` (unit `topology.edge`).
-fn edge_edgeuses<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, edge: O, faceuse: Option<O>, op: &'static str) -> Result<Vec<O>> {
+fn edge_edgeuses<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    edge: O,
+    faceuse: Option<O>,
+    op: &'static str,
+) -> Result<Vec<O>> {
     let (b, e) = edge_id(geometry, edge, op)?;
     let connected = connected_entity(geometry, faceuse, op)?;
-    topo_edge::edgeuses(b, e, None, connected)?.into_iter().map(|eu| handle_of(geometry, b, EntityRef::Edgeuse(eu), op)).collect()
+    topo_edge::edgeuses(b, e, None, connected)?
+        .into_iter()
+        .map(|eu| handle_of(geometry, b, EntityRef::Edgeuse(eu), op))
+        .collect()
 }
 
 /// `SmEdge::GetCurve` (unit `topology.edge`), dereferenced upstream.
@@ -388,7 +458,11 @@ fn edgeuse_edge<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, edgeuse: O) -
 }
 
 /// `SmEdgeuse::GetOrientation` (unit `topology.edgeuse_p1`).
-fn edgeuse_orientation<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, edgeuse: O, op: &'static str) -> Result<OrientType> {
+fn edgeuse_orientation<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    edgeuse: O,
+    op: &'static str,
+) -> Result<OrientType> {
     let (b, eu) = edgeuse_id(geometry, edgeuse, op)?;
     eu1::orientation(b, eu)
 }
@@ -422,14 +496,24 @@ fn edgeuse_evaluate_binormal<O: ClassObject, G: ClassGeometry<O>>(
         return Ok(());
     }
     let mut scratch = b.clone_sharing_surface_caches();
-    match topo_eu3::evaluate_binormal(k, &mut scratch, eu, param, true, &topo_eu3::BinormalOptions::default()) {
+    match topo_eu3::evaluate_binormal(
+        k,
+        &mut scratch,
+        eu,
+        param,
+        true,
+        &topo_eu3::BinormalOptions::default(),
+    ) {
         Ok(r) => {
             *point = r.point;
             *binormal = r.binormal;
             Ok(())
         }
         Err(
-            e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. } | SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }),
+            e @ (SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }
+            | SolidError::InvalidInput { .. }
+            | SolidError::PortInvariant { .. }),
         ) => Err(e),
         Err(_) => {
             *point = Vec3::ZERO;
@@ -439,17 +523,30 @@ fn edgeuse_evaluate_binormal<O: ClassObject, G: ClassGeometry<O>>(
 }
 
 /// `SmVertex::GetVertexusesOfFace(face, vertexuses, faceuse)` (unit `topology.vertex`).
-fn vertex_vertexuses_of_face<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, vertex: O, face: Option<O>, faceuse: Option<O>) -> Result<Vec<O>> {
+fn vertex_vertexuses_of_face<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    vertex: O,
+    face: Option<O>,
+    faceuse: Option<O>,
+) -> Result<Vec<O>> {
     let (b, EntityRef::Vertex(v)) = entity_of(geometry, vertex, OP_CROSS)? else {
         return Err(wrong_kind(OP_CROSS, "handle is not a vertex"));
     };
-    let face = face.map(|f| face_id(geometry, f, OP_CROSS).map(|(_, f)| f)).transpose()?;
+    let face = face
+        .map(|f| face_id(geometry, f, OP_CROSS).map(|(_, f)| f))
+        .transpose()?;
     let connected = connected_entity(geometry, faceuse, OP_CROSS)?;
-    topo_vertex::vertexuses_of_face(b, v, face, connected)?.into_iter().map(|vu| handle_of(geometry, b, EntityRef::Vertexuse(vu), OP_CROSS)).collect()
+    topo_vertex::vertexuses_of_face(b, v, face, connected)?
+        .into_iter()
+        .map(|vu| handle_of(geometry, b, EntityRef::Vertexuse(vu), OP_CROSS))
+        .collect()
 }
 
 /// `SmVertexuse::GetVertexuseType() == SmLoopuse_TYPE` (unit `topology.vertexuse`).
-fn vertexuse_is_loop_vertexuse<O: ClassObject, G: ClassGeometry<O>>(geometry: &G, vertexuse: O) -> Result<bool> {
+fn vertexuse_is_loop_vertexuse<O: ClassObject, G: ClassGeometry<O>>(
+    geometry: &G,
+    vertexuse: O,
+) -> Result<bool> {
     let (b, vu) = vertexuse_id(geometry, vertexuse, OP_CROSS)?;
     Ok(topo_vertexuse::vertexuse_type(b, vu)? == topo_vertexuse::LOOPUSE_TYPE)
 }
@@ -457,12 +554,18 @@ fn vertexuse_is_loop_vertexuse<O: ClassObject, G: ClassGeometry<O>>(geometry: &G
 /// `SmVertexuse::ComputeUVSector(sectorIO, FALSE)` (unit `topology.vertexuse`) with the
 /// status ignored: a failed computation keeps the outputs it wrote. With `bOkToMake` false
 /// nothing is created, so the port runs it on a copy of the B-rep (it takes `&mut Brep`).
-fn vertexuse_compute_uv_sector<O: ClassObject, G: ClassGeometry<O>>(k: &Kernel, geometry: &G, vertexuse: O) -> Result<UvSectorIo<O>> {
+fn vertexuse_compute_uv_sector<O: ClassObject, G: ClassGeometry<O>>(
+    k: &Kernel,
+    geometry: &G,
+    vertexuse: O,
+) -> Result<UvSectorIo<O>> {
     let (b, vu) = vertexuse_id(geometry, vertexuse, OP_CROSS)?;
     let mut scratch = b.clone_sharing_surface_caches();
     let io = topo_vertexuse::compute_uv_sector(k, &mut scratch, vu, false)?.io;
-    let eu_handle =
-        |eu: Option<EdgeuseId>| -> Result<Option<O>> { eu.map(|eu| handle_of(geometry, b, EntityRef::Edgeuse(eu), OP_CROSS)).transpose() };
+    let eu_handle = |eu: Option<EdgeuseId>| -> Result<Option<O>> {
+        eu.map(|eu| handle_of(geometry, b, EntityRef::Edgeuse(eu), OP_CROSS))
+            .transpose()
+    };
     Ok(UvSectorIo {
         beg_edgeuse: eu_handle(io.beg_edgeuse)?,
         end_edgeuse: eu_handle(io.end_edgeuse)?,
@@ -510,7 +613,8 @@ fn find_edgeuse_seam_sides(
         let mut uv_guess: Option<Point2> = None;
         loop {
             let edge = eu1::edge(b, current)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
-            let curve = topo_edge::curve(b, edge)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+            let curve =
+                topo_edge::curve(b, edge)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
             let interval = topo_edge::interval(b, edge)?;
             let increasing = (eu1::orientation(b, current)? == OrientType::Same) == (way == 0);
             let start = if current == edgeuse {
@@ -520,13 +624,22 @@ fn find_edgeuse_seam_sides(
             } else {
                 interval.max()
             };
-            let end = if increasing { interval.max() } else { interval.min() };
+            let end = if increasing {
+                interval.max()
+            } else {
+                interval.min()
+            };
             for fraction in FRACTIONS {
                 if start == end {
                     break;
                 }
                 let point = curve.evaluate_point(k, start + fraction * (end - start))?;
-                let opts = DropPointOptions { guess_uv: uv_guess, operation: SolverOperation::Minimize, tgt_seam_side: None, want_solutions: false };
+                let opts = DropPointOptions {
+                    guess_uv: uv_guess,
+                    operation: SolverOperation::Minimize,
+                    tgt_seam_side: None,
+                    want_solutions: false,
+                };
                 let drop = surface.drop_point::<SurfHandle>(k, point, &domain, &opts)?;
                 if !drop.success {
                     return Err(SolidError::sm_err(OP_CROSS));
@@ -556,8 +669,12 @@ fn find_edgeuse_seam_sides(
             if found {
                 break;
             }
-            current = if way == 0 { eu1::ccw_edgeuse(b, current)? } else { eu1::cw_edgeuse(b, current)? }
-                .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+            current = if way == 0 {
+                eu1::ccw_edgeuse(b, current)?
+            } else {
+                eu1::cw_edgeuse(b, current)?
+            }
+            .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
             if current == edgeuse {
                 break;
             }
@@ -598,13 +715,30 @@ fn drop_uv(
     tgt_seam_side: Option<Vec3>,
     initial: Point2,
 ) -> Result<Point2> {
-    let opts = DropPointOptions { guess_uv: guess, operation: SolverOperation::Minimize, tgt_seam_side, want_solutions: false };
-    Ok(ignored(surface.drop_point::<SurfHandle>(k, pt, domain, &opts))?.map_or(initial, |d| d.result_uv))
+    let opts = DropPointOptions {
+        guess_uv: guess,
+        operation: SolverOperation::Minimize,
+        tgt_seam_side,
+        want_solutions: false,
+    };
+    Ok(
+        ignored(surface.drop_point::<SurfHandle>(k, pt, domain, &opts))?
+            .map_or(initial, |d| d.result_uv),
+    )
 }
 
 /// `pSurface->DropVectors(uv, TRUE, TRUE, 1, &v, &out)` with the status ignored.
 fn drop_vector(k: &Kernel, surface: &Surface, uv: Point2, v: Vec3) -> Result<Vec2> {
-    Ok(ignored(drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[v]))?.and_then(|d| d.first().copied()).unwrap_or(Vec2::UNDEF))
+    Ok(ignored(drop_vectors_at(
+        k,
+        surface,
+        uv,
+        Side::Left,
+        Side::Left,
+        &[v],
+    ))?
+    .and_then(|d| d.first().copied())
+    .unwrap_or(Vec2::UNDEF))
 }
 
 /// `sU.CCWAngleBetween(v, angle)` with the status ignored.
@@ -653,17 +787,27 @@ fn boundary_dir(no_vertex_pole: u64, on_pole: u32, on_seam: bool) -> CrvDirOnFac
 
 /// A natural-boundary direction (`LAMINA`, `SEAM`, `POLE`, `POLE_NO_VERTEX`).
 fn is_boundary_dir(d: CrvDirOnFaceType) -> bool {
-    matches!(d, CrvDirOnFaceType::Lamina | CrvDirOnFaceType::Seam | CrvDirOnFaceType::Pole | CrvDirOnFaceType::PoleNoVertex)
+    matches!(
+        d,
+        CrvDirOnFaceType::Lamina
+            | CrvDirOnFaceType::Seam
+            | CrvDirOnFaceType::Pole
+            | CrvDirOnFaceType::PoleNoVertex
+    )
 }
 
 /// `rTouch = Get(index)` with a range check.
 fn touch_at<O: Copy>(list: &[TouchData<O>], index: usize) -> Result<TouchData<O>> {
-    list.get(index).copied().ok_or_else(|| SolidError::invalid_input(OP_CROSS, "touch index past the list"))
+    list.get(index)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP_CROSS, "touch index past the list"))
 }
 
 /// `GetAt(index) = value` with a range check.
 fn set_touch<O>(list: &mut [TouchData<O>], index: usize, value: TouchData<O>) -> Result<()> {
-    let slot = list.get_mut(index).ok_or_else(|| SolidError::invalid_input(OP_CROSS, "touch index past the list"))?;
+    let slot = list
+        .get_mut(index)
+        .ok_or_else(|| SolidError::invalid_input(OP_CROSS, "touch index past the list"))?;
     *slot = value;
     Ok(())
 }
@@ -691,7 +835,15 @@ fn end_on_seams<O: LoopObject>(
     }
 
     // drop End to Surface
-    let mut end_uv = drop_uv(k, surface, end_pn[0], &props.natural_uv_domain, None, None, Vec2::UNDEF)?;
+    let mut end_uv = drop_uv(
+        k,
+        surface,
+        end_pn[0],
+        &props.natural_uv_domain,
+        None,
+        None,
+        Vec2::UNDEF,
+    )?;
 
     // Use CrvTangent to pick proper SeamSide for the end's DegenParam
     let (du, dv) = match ignored(surface.evaluate_1st_derivatives(k, end_uv, true, true))? {
@@ -699,19 +851,35 @@ fn end_on_seams<O: LoopObject>(
         None => (Vec3::UNDEF, Vec3::UNDEF),
     };
     // start: positive dot -> min side; stop: positive dot -> max side
-    let (pos, neg) = if is_start { (srf_min_uv, srf_max_uv) } else { (srf_max_uv, srf_min_uv) };
+    let (pos, neg) = if is_start {
+        (srf_min_uv, srf_max_uv)
+    } else {
+        (srf_max_uv, srf_min_uv)
+    };
     if props.closed_u != Tri::False && on_seam != SurfParamType::U {
-        end_uv.x = if end_pn[1].dot(du) > 0.0 { pos.x } else { neg.x };
+        end_uv.x = if end_pn[1].dot(du) > 0.0 {
+            pos.x
+        } else {
+            neg.x
+        };
     }
     if props.closed_v != Tri::False && on_seam != SurfParamType::V {
-        end_uv.y = if end_pn[1].dot(dv) > 0.0 { pos.y } else { neg.y };
+        end_uv.y = if end_pn[1].dot(dv) > 0.0 {
+            pos.y
+        } else {
+            neg.y
+        };
     }
 
     // classify end against seam
     let seam = surface.is_on_seam(k, end_uv, None)?;
     let dir = seam.seam_dir;
-    let u = seam.on_seam && on_seam != SurfParamType::U && (dir == SurfParamType::Both || dir == SurfParamType::U);
-    let v = seam.on_seam && on_seam != SurfParamType::V && (dir == SurfParamType::Both || dir == SurfParamType::V);
+    let u = seam.on_seam
+        && on_seam != SurfParamType::U
+        && (dir == SurfParamType::Both || dir == SurfParamType::U);
+    let v = seam.on_seam
+        && on_seam != SurfParamType::V
+        && (dir == SurfParamType::Both || dir == SurfParamType::V);
     Ok((u, v))
 }
 
@@ -725,7 +893,9 @@ fn end_on_seams<O: LoopObject>(
 ///
 /// [`SolidError::InvalidInput`] for a classification without intervals (upstream reads
 /// `m_pData[0]`); those of [`CurveClassification::connect_intervals`].
-pub fn squeeze_out_smallest_interval<O: ClassObject>(cc: &mut CurveClassification<O>) -> Result<()> {
+pub fn squeeze_out_smallest_interval<O: ClassObject>(
+    cc: &mut CurveClassification<O>,
+) -> Result<()> {
     // find the shortest classification interval
     let mut smallest = 0;
     for j in 1..cc.size() {
@@ -738,7 +908,10 @@ pub fn squeeze_out_smallest_interval<O: ClassObject>(cc: &mut CurveClassificatio
 
     // pick end of interval to remove from classification
     if cc.size() == 0 {
-        return Err(SolidError::invalid_input(OP_SQUEEZE, "classification without intervals"));
+        return Err(SolidError::invalid_input(
+            OP_SQUEEZE,
+            "classification without intervals",
+        ));
     }
     let squeeze_pos = cc.find_best_squeeze_end(smallest)?;
 
@@ -783,7 +956,13 @@ impl<O: ClassObject> CurveClassification<O> {
     /// use handle `geometry` does not resolve; [`SolidError::Unported`] from `GetMinUV` /
     /// `GetMaxUV` (whose status is otherwise ignored) for a face the adapter does not
     /// resolve to a B-rep.
-    pub fn ivl_bound_edgeuse_obj<G: ClassGeometry<O>>(&self, k: &Kernel, geometry: &G, index: usize, do_min: bool) -> Result<Option<O>> {
+    pub fn ivl_bound_edgeuse_obj<G: ClassGeometry<O>>(
+        &self,
+        k: &Kernel,
+        geometry: &G,
+        index: usize,
+        do_min: bool,
+    ) -> Result<Option<O>> {
         // locals
         let ivl = self.at(index)?;
         let tgt_pt_classify = if do_min { &ivl.start } else { &ivl.end };
@@ -791,7 +970,9 @@ impl<O: ClassObject> CurveClassification<O> {
         let tgt_edge_obj = tgt_pt_classify.edge_object();
         let classify_face = self.face();
         // pClassifyFace->GetUpwardFaceuse() / GetSurface() before the NULL check: UB-124
-        let face = classify_face.ok_or_else(|| SolidError::invalid_input(OP_BOUND, "classification without a face (UB-124)"))?;
+        let face = classify_face.ok_or_else(|| {
+            SolidError::invalid_input(OP_BOUND, "classification without a face (UB-124)")
+        })?;
         let upper_faceuse = face_upward_faceuse(geometry, face, OP_BOUND)?;
         let classify_surface = face_surface(geometry, face, OP_BOUND)?;
 
@@ -804,18 +985,32 @@ impl<O: ClassObject> CurveClassification<O> {
         let edgeuses = edge_edgeuses(geometry, tgt_edge_obj, upper_faceuse, OP_BOUND)?;
 
         // ObjCrv Pt/1stDer at ObjCrv/ClassifyCrv XSect
-        let tgt_object_crv = tgt_pt_classify.curve_object(geometry)?.ok_or_else(|| SolidError::null_pointer(OP_BOUND))?;
+        let tgt_object_crv = tgt_pt_classify
+            .curve_object(geometry)?
+            .ok_or_else(|| SolidError::null_pointer(OP_BOUND))?;
         let tgt_edge_pn = eval_pn(k, tgt_object_crv, tgt_pt_classify.t_param())?;
 
         // ClassifyCrv Pt/1stDer at ObjCrv/ClassifyCrv XSect
-        let tgt_classify_crv_param = if do_min { self.interval().min() } else { self.interval().max() };
-        let classify_crv = classify_crv.and_then(|h| geometry.curve(h)).ok_or_else(|| SolidError::null_pointer(OP_BOUND))?;
+        let tgt_classify_crv_param = if do_min {
+            self.interval().min()
+        } else {
+            self.interval().max()
+        };
+        let classify_crv = classify_crv
+            .and_then(|h| geometry.curve(h))
+            .ok_or_else(|| SolidError::null_pointer(OP_BOUND))?;
         let classify_crv_pn = eval_pn(k, classify_crv, tgt_classify_crv_param)?;
 
         // CrvClassification Face locals (statuses ignored)
-        let tgt_classify_surf_uv = ignored(interval_end_uv(k, geometry, self, index, do_min))?.unwrap_or(Vec2::UNDEF);
-        let tgt_classify_surf_norm =
-            ignored(classify_surface.evaluate_normal(k, tgt_classify_surf_uv, Side::Left, Side::Left))?.unwrap_or(Vec3::UNDEF);
+        let tgt_classify_surf_uv =
+            ignored(interval_end_uv(k, geometry, self, index, do_min))?.unwrap_or(Vec2::UNDEF);
+        let tgt_classify_surf_norm = ignored(classify_surface.evaluate_normal(
+            k,
+            tgt_classify_surf_uv,
+            Side::Left,
+            Side::Left,
+        ))?
+        .unwrap_or(Vec3::UNDEF);
 
         // Find the Edgeuse direction that bounds the ClassifyCrv
         let triple = tgt_classify_surf_norm.triple_product(tgt_edge_pn[1], classify_crv_pn[1]);
@@ -852,7 +1047,10 @@ impl<O: ClassObject> CurveClassification<O> {
         match usize::try_from(touch.pt_classify_index).ok() {
             Some(0) => Ok(&self.at(0)?.start),
             Some(i) => Ok(&self.at(i - 1)?.end),
-            None => Err(SolidError::invalid_input(OP_CROSS, "touch index past the intervals")),
+            None => Err(SolidError::invalid_input(
+                OP_CROSS,
+                "touch index past the intervals",
+            )),
         }
     }
 
@@ -946,7 +1144,11 @@ impl<O: ClassObject> CurveClassification<O> {
         // must have Face SM_PROPSTAGE_2 Props - when pOptFaceProps is not given
         if props.prop_stage < PropStage::Stage2A {
             let face = loop_face(geometry, loop0)?;
-            let face_index = if props.face_index == UNDEF_ULONG { 0 } else { props.face_index };
+            let face_index = if props.face_index == UNDEF_ULONG {
+                0
+            } else {
+                props.face_index
+            };
             set_props_stage_2(k, geometry, props, face, face_index)?;
         }
         self.loop_touches_at_stage_2(k, geometry, loops, props, loop0)
@@ -971,7 +1173,11 @@ impl<O: ClassObject> CurveClassification<O> {
         // must have Face SM_PROPSTAGE_2 Props - when pOptFaceProps is not given
         if props.prop_stage < PropStage::Stage2A {
             let face = loop_face(&*geometry, loop0)?;
-            let face_index = if props.face_index == UNDEF_ULONG { 0 } else { props.face_index };
+            let face_index = if props.face_index == UNDEF_ULONG {
+                0
+            } else {
+                props.face_index
+            };
             set_props_stage_2_mut(k, geometry, props, face, face_index)?;
         }
         self.loop_touches_at_stage_2(k, &*geometry, loops, props, loop0)
@@ -1069,13 +1275,19 @@ impl<O: ClassObject> CurveClassification<O> {
         }
         let mut crossings = out.raw_touches.clone();
 
-        let is_seam = |d: CrvDirOnFaceType| d == CrvDirOnFaceType::Seam || d == CrvDirOnFaceType::SeamNoEdgeuse;
-        if is_seam(touch_at(&out.raw_touches, 0)?.loop_dir) || is_seam(touch_at(&out.raw_touches, count - 1)?.loop_dir) {
+        let is_seam = |d: CrvDirOnFaceType| {
+            d == CrvDirOnFaceType::Seam || d == CrvDirOnFaceType::SeamNoEdgeuse
+        };
+        if is_seam(touch_at(&out.raw_touches, 0)?.loop_dir)
+            || is_seam(touch_at(&out.raw_touches, count - 1)?.loop_dir)
+        {
             let xsect_tol = xsect_tol_3d_from_zones(k, props.zone_tol_3d, props.zone_tol_3d);
             // SmTol::IsClosed(GetCurve(), &tol): a NULL curve is not closed
             let closed = match self.curve() {
                 Some(h) => {
-                    let curve = geometry.curve(h).ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                    let curve = geometry
+                        .curve(h)
+                        .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                     curve.is_closed(k, &curve.natural_interval(), xsect_tol)?
                 }
                 None => false,
@@ -1083,7 +1295,11 @@ impl<O: ClassObject> CurveClassification<O> {
             if closed {
                 if !(count >= 4 && is_seam(touch_at(&out.raw_touches, count - 1)?.loop_dir)) {
                     out.done_touches = crossings;
-                    out.status = Some(SolidError::Upstream { operation: OP_CROSS, code: SM_ERR_ASSERT_FAILURE, entity: None });
+                    out.status = Some(SolidError::Upstream {
+                        operation: OP_CROSS,
+                        code: SM_ERR_ASSERT_FAILURE,
+                        entity: None,
+                    });
                     return Ok(out);
                 }
                 // Join the last arrival and first departure; the pair may not be a
@@ -1092,7 +1308,9 @@ impl<O: ClassObject> CurveClassification<O> {
                 crossings.truncate(count - 2);
                 count = crossings.len();
                 // A coincident interval can continue through the periodic join.
-                if touch_at(&crossings, 0)?.loop_dir == CrvDirOnFaceType::On && touch_at(&crossings, count - 1)?.loop_dir == CrvDirOnFaceType::On {
+                if touch_at(&crossings, 0)?.loop_dir == CrvDirOnFaceType::On
+                    && touch_at(&crossings, count - 1)?.loop_dir == CrvDirOnFaceType::On
+                {
                     let t = touch_at(&crossings, count - 2)?;
                     set_touch(&mut crossings, 0, t)?;
                     crossings.truncate(count - 2);
@@ -1110,7 +1328,10 @@ impl<O: ClassObject> CurveClassification<O> {
             }
             Err(e) => return Err(e),
         }
-        out.crossing_counts = loops.iter().map(|&lp| get_connected_touches(Some(lp), &crossings).len() as u64 / 2).collect();
+        out.crossing_counts = loops
+            .iter()
+            .map(|&lp| get_connected_touches(Some(lp), &crossings).len() as u64 / 2)
+            .collect();
         out.done_touches = crossings;
         Ok(out)
     }
@@ -1140,7 +1361,9 @@ impl<O: ClassObject> CurveClassification<O> {
             None => None,
         };
         // pSurface->GetNaturalUVDomain() before the NULL check: UB-124
-        let surface = surface.ok_or_else(|| SolidError::invalid_input(OP_CROSS, "face without a surface (UB-124)"))?;
+        let surface = surface.ok_or_else(|| {
+            SolidError::invalid_input(OP_CROSS, "face without a surface (UB-124)")
+        })?;
         let srf_domain = surface.natural_uv_domain_with_nurb(k)?;
         let srf_min_uv = srf_domain.min();
         let srf_max_uv = srf_domain.max();
@@ -1151,12 +1374,16 @@ impl<O: ClassObject> CurveClassification<O> {
         let classify_crv_handle = self.curve();
         let classify_crv = classify_crv_handle
             .and_then(|h| geometry.curve(h))
-            .ok_or_else(|| SolidError::invalid_input(OP_CROSS, "classification without a curve (UB-124)"))?;
+            .ok_or_else(|| {
+                SolidError::invalid_input(OP_CROSS, "classification without a curve (UB-124)")
+            })?;
         let classify_crv_ivl = classify_crv.natural_interval();
         // SmTol::IsClosed(pClassifyCrv, &tol): GetZoneTol3d(pObj) is evaluated first
         let _ = object_zone_tol_3d(k, geometry, classify_crv_handle)?;
-        let classify_crv_closed_3d = classify_crv.is_closed(k, &classify_crv_ivl, face_xsect_tol_3d)?;
-        let classify_crv_degen = curve_is_degenerate(k, Some(classify_crv), &classify_crv_ivl, face_xsect_tol_3d)?;
+        let classify_crv_closed_3d =
+            classify_crv.is_closed(k, &classify_crv_ivl, face_xsect_tol_3d)?;
+        let classify_crv_degen =
+            curve_is_degenerate(k, Some(classify_crv), &classify_crv_ivl, face_xsect_tol_3d)?;
         let mut classify_crv_on_seam = SurfParamType::Neither;
 
         // check state - degen geometry - return no touches
@@ -1179,7 +1406,15 @@ impl<O: ClassObject> CurveClassification<O> {
                 // From SmpParam => SmpPtUV
                 let smp_param = classify_crv_ivl.evaluate(f64::from(ii) / f64::from(smp_cnt + 1));
                 smp_pt = ignored(classify_crv.evaluate_point(k, smp_param))?.unwrap_or(smp_pt);
-                smp_uv = drop_uv(k, surface, smp_pt, &surface.natural_uv_domain_with_nurb(k)?, None, None, smp_uv)?;
+                smp_uv = drop_uv(
+                    k,
+                    surface,
+                    smp_pt,
+                    &surface.natural_uv_domain_with_nurb(k)?,
+                    None,
+                    None,
+                    smp_uv,
+                )?;
 
                 // Classify SmpPtUV against Seams
                 let seam = surface.is_on_seam(k, smp_uv, None)?;
@@ -1227,12 +1462,36 @@ impl<O: ClassObject> CurveClassification<O> {
                 srf_max_uv
             }
         };
-        let first_guess = if touch_1st_on_pole == SS_NONE { srf_domain.mid() } else { pole_guess(touch_1st_on_pole) };
-        let last_guess = if touch_last_on_pole == SS_NONE { srf_domain.mid() } else { pole_guess(touch_last_on_pole) };
-        let touch_1st_uv0 = drop_uv(k, surface, touch_1st_pn[0], &srf_domain, Some(first_guess), Some(touch_1st_pn[1]), first_guess)?;
+        let first_guess = if touch_1st_on_pole == SS_NONE {
+            srf_domain.mid()
+        } else {
+            pole_guess(touch_1st_on_pole)
+        };
+        let last_guess = if touch_last_on_pole == SS_NONE {
+            srf_domain.mid()
+        } else {
+            pole_guess(touch_last_on_pole)
+        };
+        let touch_1st_uv0 = drop_uv(
+            k,
+            surface,
+            touch_1st_pn[0],
+            &srf_domain,
+            Some(first_guess),
+            Some(touch_1st_pn[1]),
+            first_guess,
+        )?;
         let touch_1st_uv1 = drop_vector(k, surface, touch_1st_uv0, touch_1st_pn[1])?;
         let neg_last_pn = -touch_last_pn[1];
-        let touch_last_uv0 = drop_uv(k, surface, touch_last_pn[0], &srf_domain, Some(last_guess), Some(neg_last_pn), last_guess)?;
+        let touch_last_uv0 = drop_uv(
+            k,
+            surface,
+            touch_last_pn[0],
+            &srf_domain,
+            Some(last_guess),
+            Some(neg_last_pn),
+            last_guess,
+        )?;
         let touch_last_uv1 = drop_vector(k, surface, touch_last_uv0, touch_last_pn[1])?;
 
         // 2d Tols at RawTouchDirList Start/Stop
@@ -1243,17 +1502,26 @@ impl<O: ClassObject> CurveClassification<O> {
             map_to_2d(k, props.zone_tol_3d, touch_1st_uv0, surface)?
         };
         let last_zone_tol_2d = if touch_last_on_pole == SS_NONE {
-            map_to_2d_dir(k, props.zone_tol_3d, touch_last_uv0, touch_last_uv1, surface)?
+            map_to_2d_dir(
+                k,
+                props.zone_tol_3d,
+                touch_last_uv0,
+                touch_last_uv1,
+                surface,
+            )?
         } else {
             map_to_2d(k, props.zone_tol_3d, touch_last_uv0, surface)?
         };
 
         // remember when first/last touch is on ClassifyCrv Start/Stop
-        let mut touch_1st_type = crv_classification_interval.classify_point(first_touch.param, first_zone_tol_2d);
-        let mut touch_last_type = crv_classification_interval.classify_point(last_touch.param, last_zone_tol_2d);
+        let mut touch_1st_type =
+            crv_classification_interval.classify_point(first_touch.param, first_zone_tol_2d);
+        let mut touch_last_type =
+            crv_classification_interval.classify_point(last_touch.param, last_zone_tol_2d);
 
         // check state - stored params must be on or inside the interval
-        if touch_1st_type == ExtentPointType::Outside || touch_last_type == ExtentPointType::Outside {
+        if touch_1st_type == ExtentPointType::Outside || touch_last_type == ExtentPointType::Outside
+        {
             // Snap offending val to a boundary value
             let mut last = touch_at(&raw, touch_cnt - 1)?;
             last.param = crv_classification_interval.clamp_value(last.param);
@@ -1263,13 +1531,15 @@ impl<O: ClassObject> CurveClassification<O> {
                 let mut first = touch_at(&raw, 0)?;
                 first.param = crv_classification_interval.clamp_value(first.param);
                 set_touch(&mut raw, 0, first)?;
-                touch_1st_type = crv_classification_interval.classify_point(first.param, eff_zero());
+                touch_1st_type =
+                    crv_classification_interval.classify_point(first.param, eff_zero());
             }
             if touch_last_type == ExtentPointType::Outside {
                 let mut last = touch_at(&raw, touch_cnt - 1)?;
                 last.param = crv_classification_interval.clamp_value(last.param);
                 set_touch(&mut raw, touch_cnt - 1, last)?;
-                touch_last_type = crv_classification_interval.classify_point(last.param, eff_zero());
+                touch_last_type =
+                    crv_classification_interval.classify_point(last.param, eff_zero());
             }
         }
 
@@ -1283,32 +1553,71 @@ impl<O: ClassObject> CurveClassification<O> {
         let is_end = |t: ExtentPointType| t == ExtentPointType::Start || t == ExtentPointType::End;
         if is_end(touch_1st_type) || is_end(touch_last_type) {
             let touch_1st_on_no_vertex_pole = u64::from(touch_1st_on_pole) & props.no_vertex_poles;
-            let touch_last_on_no_vertex_pole = u64::from(touch_last_on_pole) & props.no_vertex_poles;
+            let touch_last_on_no_vertex_pole =
+                u64::from(touch_last_on_pole) & props.no_vertex_poles;
             let mut touch_1st_on_seam = (false, false);
             let mut touch_last_on_seam = (false, false);
 
             // when Surface has Seams and ClassifyCrv Closed3d (unset tri-states end FALSE)
-            if classify_crv_closed_3d && (props.closed_u != Tri::False || props.closed_v != Tri::False) {
-                touch_1st_on_seam =
-                    end_on_seams(k, surface, props, touch_1st_on_pole, classify_crv_on_seam, &classify_crv_start_pn, srf_min_uv, srf_max_uv, true)?;
-                touch_last_on_seam =
-                    end_on_seams(k, surface, props, touch_last_on_pole, classify_crv_on_seam, &classify_crv_stop_pn, srf_min_uv, srf_max_uv, false)?;
+            if classify_crv_closed_3d
+                && (props.closed_u != Tri::False || props.closed_v != Tri::False)
+            {
+                touch_1st_on_seam = end_on_seams(
+                    k,
+                    surface,
+                    props,
+                    touch_1st_on_pole,
+                    classify_crv_on_seam,
+                    &classify_crv_start_pn,
+                    srf_min_uv,
+                    srf_max_uv,
+                    true,
+                )?;
+                touch_last_on_seam = end_on_seams(
+                    k,
+                    surface,
+                    props,
+                    touch_last_on_pole,
+                    classify_crv_on_seam,
+                    &classify_crv_stop_pn,
+                    srf_min_uv,
+                    srf_max_uv,
+                    false,
+                )?;
             }
 
             // just one raw touch with 2 TouchDirs per Touch
-            let one_touch_tgt_type = if touch_cnt == 2 { touch_1st_type } else { ExtentPointType::Both };
+            let one_touch_tgt_type = if touch_cnt == 2 {
+                touch_1st_type
+            } else {
+                ExtentPointType::Both
+            };
 
             // When needed Set the Start RawTouchDirList DirVal
-            if is_end(touch_1st_type) && (one_touch_tgt_type == ExtentPointType::Start || one_touch_tgt_type == ExtentPointType::Both) {
+            if is_end(touch_1st_type)
+                && (one_touch_tgt_type == ExtentPointType::Start
+                    || one_touch_tgt_type == ExtentPointType::Both)
+            {
                 let mut t = touch_at(&raw, 0)?;
-                t.loop_dir = boundary_dir(touch_1st_on_no_vertex_pole, touch_1st_on_pole, touch_1st_on_seam.0 || touch_1st_on_seam.1);
+                t.loop_dir = boundary_dir(
+                    touch_1st_on_no_vertex_pole,
+                    touch_1st_on_pole,
+                    touch_1st_on_seam.0 || touch_1st_on_seam.1,
+                );
                 set_touch(&mut raw, 0, t)?;
             }
 
             // When needed Set the Stop RawTouchDirList DirVal
-            if is_end(touch_last_type) && (one_touch_tgt_type == ExtentPointType::End || one_touch_tgt_type == ExtentPointType::Both) {
+            if is_end(touch_last_type)
+                && (one_touch_tgt_type == ExtentPointType::End
+                    || one_touch_tgt_type == ExtentPointType::Both)
+            {
                 let mut t = touch_at(&raw, touch_cnt - 1)?;
-                t.loop_dir = boundary_dir(touch_last_on_no_vertex_pole, touch_last_on_pole, touch_last_on_seam.0 || touch_last_on_seam.1);
+                t.loop_dir = boundary_dir(
+                    touch_last_on_no_vertex_pole,
+                    touch_last_on_pole,
+                    touch_last_on_seam.0 || touch_last_on_seam.1,
+                );
                 set_touch(&mut raw, touch_cnt - 1, t)?;
             }
         }
@@ -1329,7 +1638,13 @@ impl<O: ClassObject> CurveClassification<O> {
             let i0 = i1 - 1;
             let arrive_touch = touch_at(&raw, i0)?;
             let depart_touch = touch_at(&raw, i1)?;
-            let (arrive, depart) = self.classify_touch(k, &ctx, &arrive_touch, arrive_touch.loop_dir, depart_touch.loop_dir)?;
+            let (arrive, depart) = self.classify_touch(
+                k,
+                &ctx,
+                &arrive_touch,
+                arrive_touch.loop_dir,
+                depart_touch.loop_dir,
+            )?;
             let mut a = arrive_touch;
             a.loop_dir = arrive;
             set_touch(&mut raw, i0, a)?;
@@ -1393,10 +1708,20 @@ impl<O: ClassObject> CurveClassification<O> {
         }
         let first_loop_face = first_loop_face.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
         let (b, f) = face_id(geometry, first_loop_face, OP_CROSS)?;
-        let pf = props.face.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
-        let face = if pf == f { first_loop_face } else { handle_of(geometry, b, EntityRef::Face(pf), OP_CROSS)? };
-        let surface = face_surface(geometry, face, OP_CROSS)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
-        let sample = self.curve().and_then(|h| geometry.curve(h)).ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+        let pf = props
+            .face
+            .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+        let face = if pf == f {
+            first_loop_face
+        } else {
+            handle_of(geometry, b, EntityRef::Face(pf), OP_CROSS)?
+        };
+        let surface = face_surface(geometry, face, OP_CROSS)?
+            .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+        let sample = self
+            .curve()
+            .and_then(|h| geometry.curve(h))
+            .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
         let domain = surface.natural_uv_domain_with_nurb(k)?;
         let pn = sample.evaluate(k, touch.param, 1, true, true)?;
         let (Some(&sample_pt), Some(&sample_tan)) = (pn.first(), pn.get(1)) else {
@@ -1406,22 +1731,31 @@ impl<O: ClassObject> CurveClassification<O> {
             if first {
                 interval_end_uv(k, geometry, self, 0, true)?
             } else {
-                let last = self.size().checked_sub(1).ok_or_else(|| SolidError::invalid_input(OP_CROSS, "classification without intervals"))?;
+                let last = self.size().checked_sub(1).ok_or_else(|| {
+                    SolidError::invalid_input(OP_CROSS, "classification without intervals")
+                })?;
                 interval_end_uv(k, geometry, self, last, false)?
             }
         } else {
             // A model-space sample has no defining UV branch. Its inward tangent
             // selects the image at this end; an unconstrained drop may choose either.
             let inward = if first { sample_tan } else { -sample_tan };
-            let opts = DropPointOptions { guess_uv: None, operation: SolverOperation::Minimize, tgt_seam_side: Some(inward), want_solutions: false };
+            let opts = DropPointOptions {
+                guess_uv: None,
+                operation: SolverOperation::Minimize,
+                tgt_seam_side: Some(inward),
+                want_solutions: false,
+            };
             let drop = surface.drop_point::<SurfHandle>(k, sample_pt, &domain, &opts)?;
             if !drop.success {
                 return Err(SolidError::sm_err(OP_CROSS));
             }
             drop.result_uv
         };
-        let direction =
-            drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[sample_tan])?.first().copied().ok_or_else(|| SolidError::sm_err(OP_CROSS))?;
+        let direction = drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[sample_tan])?
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP_CROSS))?;
         let seam_info = surface.is_on_seam(k, uv, None)?;
         if !seam_info.on_seam {
             return Err(SolidError::sm_err(OP_CROSS));
@@ -1459,9 +1793,11 @@ impl<O: ClassObject> CurveClassification<O> {
                 let param = topo_vertexuse::compute_t_point(b, vu)?;
                 let eu = eu.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                 uses.push((eu, param));
-                let cw = eu1::cw_edgeuse(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                let cw =
+                    eu1::cw_edgeuse(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                 let mate = eu1::mate(b, cw)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
-                let mate_vu = eu1::vertexuse(b, mate)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                let mate_vu =
+                    eu1::vertexuse(b, mate)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                 uses.push((cw, topo_vertexuse::compute_t_point(b, mate_vu)?));
             }
         }
@@ -1476,26 +1812,40 @@ impl<O: ClassObject> CurveClassification<O> {
                 if !bounds {
                     break;
                 }
-                let dir = if direction_index == 0 { SurfParamType::U } else { SurfParamType::V };
+                let dir = if direction_index == 0 {
+                    SurfParamType::U
+                } else {
+                    SurfParamType::V
+                };
                 if seam != SurfParamType::Both && seam != dir {
                     continue;
                 }
                 let coordinate = if direction_index == 0 { uv.x } else { uv.y };
-                let middle = if direction_index == 0 { 0.5 * (domain.u_min() + domain.u_max()) } else { 0.5 * (domain.v_min() + domain.v_max()) };
+                let middle = if direction_index == 0 {
+                    0.5 * (domain.u_min() + domain.u_max())
+                } else {
+                    0.5 * (domain.v_min() + domain.v_max())
+                };
                 let wanted_side = if coordinate < middle { 1u32 } else { 2u32 };
                 let sides = find_edgeuse_seam_sides(k, b, eu, param, surface, dir, tolerance)?;
                 if sides == 0 {
                     // An entire seam loop has no off-seam anchor; its left side is
                     // defined by the directed edgeuse. Retain tangential encounters.
-                    let edge = eu1::edge(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
-                    let curve = topo_edge::curve(b, edge)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                    let edge =
+                        eu1::edge(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                    let curve = topo_edge::curve(b, edge)?
+                        .ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                     let edge_pn = curve.evaluate(k, param, 1, true, true)?;
-                    let mut edge_tan = edge_pn.get(1).copied().ok_or_else(|| SolidError::sm_err(OP_CROSS))?;
+                    let mut edge_tan = edge_pn
+                        .get(1)
+                        .copied()
+                        .ok_or_else(|| SolidError::sm_err(OP_CROSS))?;
                     let normal = surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
                     if eu1::orientation(b, eu)? == OrientType::Opposite {
                         edge_tan = -edge_tan;
                     }
-                    let side = normal.triple_product(edge_tan, sample_tan) * if first { 1.0 } else { -1.0 };
+                    let side = normal.triple_product(edge_tan, sample_tan)
+                        * if first { 1.0 } else { -1.0 };
                     bounds = side >= 0.0;
                 } else {
                     bounds = (sides & wanted_side) != 0;
@@ -1527,25 +1877,43 @@ impl<O: ClassObject> CurveClassification<O> {
 
         // ThisTouch->ClassifyCrv(dThisTouch_Param) geometry properties
         let classify_crv_pn = eval_pn(k, c.classify_crv, this_param)?;
-        let classify_crv_uv = drop_uv(c.k, c.surface, classify_crv_pn[0], &c.surface.natural_uv_domain_with_nurb(k)?, None, None, Vec2::UNDEF)?;
-        let classify_crv_uv_1st_dir = drop_vector(k, c.surface, classify_crv_uv, classify_crv_pn[1])?;
+        let classify_crv_uv = drop_uv(
+            c.k,
+            c.surface,
+            classify_crv_pn[0],
+            &c.surface.natural_uv_domain_with_nurb(k)?,
+            None,
+            None,
+            Vec2::UNDEF,
+        )?;
+        let classify_crv_uv_1st_dir =
+            drop_vector(k, c.surface, classify_crv_uv, classify_crv_pn[1])?;
         // a failed Unitize leaves the vector unchanged
-        let classify_crv_uv_tan = ignored(classify_crv_uv_1st_dir.unitize())?.unwrap_or(classify_crv_uv_1st_dir);
+        let classify_crv_uv_tan =
+            ignored(classify_crv_uv_1st_dir.unitize())?.unwrap_or(classify_crv_uv_1st_dir);
         let depart_uv_ang_rad = ccw_angle(classify_crv_uv_tan)?;
-        let arrive_uv_ang_rad = if depart_uv_ang_rad < PI { depart_uv_ang_rad + PI } else { depart_uv_ang_rad - PI };
+        let arrive_uv_ang_rad = if depart_uv_ang_rad < PI {
+            depart_uv_ang_rad + PI
+        } else {
+            depart_uv_ang_rad - PI
+        };
 
         // the touch's neighbouring interval interiors
         let next_prev_mid = |s: &Self| -> Result<(PointClassType, PointClassType)> {
-            let idx =
-                usize::try_from(arrive_touch.pt_classify_index).map_err(|_| SolidError::invalid_input(OP_CROSS, "touch index past the intervals"))?;
-            let next = idx.checked_rem(c.ivl_cnt).ok_or_else(|| SolidError::invalid_input(OP_CROSS, "classification without intervals"))?;
+            let idx = usize::try_from(arrive_touch.pt_classify_index).map_err(|_| {
+                SolidError::invalid_input(OP_CROSS, "touch index past the intervals")
+            })?;
+            let next = idx.checked_rem(c.ivl_cnt).ok_or_else(|| {
+                SolidError::invalid_input(OP_CROSS, "classification without intervals")
+            })?;
             let prev = (next + c.ivl_cnt - 1) % c.ivl_cnt;
             Ok((s.at(next)?.mid.point_class(), s.at(prev)?.mid.point_class()))
         };
 
         if let Some(vertex) = this_vertex {
             // ---- VertexTouch branch
-            let mut vertexuses = vertex_vertexuses_of_face(c.geometry, vertex, c.face, c.upper_faceuse)?;
+            let mut vertexuses =
+                vertex_vertexuses_of_face(c.geometry, vertex, c.face, c.upper_faceuse)?;
 
             // no work - no Vertexuses connected to Face->TgtLoop
             if vertexuses.is_empty() {
@@ -1592,11 +1960,15 @@ impl<O: ClassObject> CurveClassification<O> {
 
                 // tangent ClassifyCrv Arrivals/Departures in 3d with SM_ANG_TOL_DEG
                 let t1 = classify_crv_pn[1];
-                let depart_beg_tan = t1.is_parallel_to(beg_pn[1], ANG_TOL_DEG) && t1.dot(beg_pn[1]) > 0.0;
-                let depart_end_tan = t1.is_parallel_to(end_pn[1], ANG_TOL_DEG) && t1.dot(end_pn[1]) > 0.0;
+                let depart_beg_tan =
+                    t1.is_parallel_to(beg_pn[1], ANG_TOL_DEG) && t1.dot(beg_pn[1]) > 0.0;
+                let depart_end_tan =
+                    t1.is_parallel_to(end_pn[1], ANG_TOL_DEG) && t1.dot(end_pn[1]) > 0.0;
                 // -v.IsParallelTo(..) negates the flag, not the vector
-                let arrive_beg_tan = t1.is_parallel_to(beg_pn[1], ANG_TOL_DEG) && -t1.dot(beg_pn[1]) > 0.0;
-                let arrive_end_tan = t1.is_parallel_to(end_pn[1], ANG_TOL_DEG) && -t1.dot(end_pn[1]) > 0.0;
+                let arrive_beg_tan =
+                    t1.is_parallel_to(beg_pn[1], ANG_TOL_DEG) && -t1.dot(beg_pn[1]) > 0.0;
+                let arrive_end_tan =
+                    t1.is_parallel_to(end_pn[1], ANG_TOL_DEG) && -t1.dot(end_pn[1]) > 0.0;
                 let depart_tangent = depart_beg_tan || depart_end_tan;
                 let arrive_tangent = arrive_beg_tan || arrive_end_tan;
 
@@ -1605,31 +1977,61 @@ impl<O: ClassObject> CurveClassification<O> {
                 let mut pole_contains_arrive = CrvDirOnFaceType::Uninit;
                 if sector.vertex_on_pole {
                     let free_param =
-                        if are_same(sector.beg_edge_uv_point.x, sector.end_edge_uv_point.x) { SurfParamType::V } else { SurfParamType::U };
+                        if are_same(sector.beg_edge_uv_point.x, sector.end_edge_uv_point.x) {
+                            SurfParamType::V
+                        } else {
+                            SurfParamType::U
+                        };
                     let system_zone = zone_tol_3d(c.k, SmallTopoType::NormalSize);
-                    let depart_uv = ignored(c.surface.find_degen_param_for_direction(k, classify_crv_uv, t1, true, free_param, system_zone))?
-                        .map_or(classify_crv_uv, |d| d.uv);
-                    let arrive_uv = ignored(c.surface.find_degen_param_for_direction(k, classify_crv_uv, -t1, true, free_param, system_zone))?
-                        .map_or(classify_crv_uv, |d| d.uv);
+                    let depart_uv = ignored(c.surface.find_degen_param_for_direction(
+                        k,
+                        classify_crv_uv,
+                        t1,
+                        true,
+                        free_param,
+                        system_zone,
+                    ))?
+                    .map_or(classify_crv_uv, |d| d.uv);
+                    let arrive_uv = ignored(c.surface.find_degen_param_for_direction(
+                        k,
+                        classify_crv_uv,
+                        -t1,
+                        true,
+                        free_param,
+                        system_zone,
+                    ))?
+                    .map_or(classify_crv_uv, |d| d.uv);
                     let beg = uv_coord(sector.beg_edge_uv_point, free_param);
                     let end = uv_coord(sector.end_edge_uv_point, free_param);
-                    pole_contains_depart =
-                        if is_between(uv_coord(depart_uv, free_param), beg, end) { CrvDirOnFaceType::In } else { CrvDirOnFaceType::Out };
-                    pole_contains_arrive =
-                        if is_between(uv_coord(arrive_uv, free_param), beg, end) { CrvDirOnFaceType::In } else { CrvDirOnFaceType::Out };
+                    pole_contains_depart = if is_between(uv_coord(depart_uv, free_param), beg, end)
+                    {
+                        CrvDirOnFaceType::In
+                    } else {
+                        CrvDirOnFaceType::Out
+                    };
+                    pole_contains_arrive = if is_between(uv_coord(arrive_uv, free_param), beg, end)
+                    {
+                        CrvDirOnFaceType::In
+                    } else {
+                        CrvDirOnFaceType::Out
+                    };
                 }
 
                 // sector classification of the departure and arrival
                 let mut sector_depart = if depart_tangent {
                     CrvDirOnFaceType::On
-                } else if pole_contains_depart == CrvDirOnFaceType::In || (!sector.vertex_on_pole && ivl_rad.contains_value(depart_uv_ang_rad)) {
+                } else if pole_contains_depart == CrvDirOnFaceType::In
+                    || (!sector.vertex_on_pole && ivl_rad.contains_value(depart_uv_ang_rad))
+                {
                     CrvDirOnFaceType::In
                 } else {
                     CrvDirOnFaceType::Out
                 };
                 let mut sector_arrive = if arrive_tangent {
                     CrvDirOnFaceType::On
-                } else if pole_contains_arrive == CrvDirOnFaceType::In || (!sector.vertex_on_pole && ivl_rad.contains_value(arrive_uv_ang_rad)) {
+                } else if pole_contains_arrive == CrvDirOnFaceType::In
+                    || (!sector.vertex_on_pole && ivl_rad.contains_value(arrive_uv_ang_rad))
+                {
                     CrvDirOnFaceType::In
                 } else {
                     CrvDirOnFaceType::Out
@@ -1642,8 +2044,10 @@ impl<O: ClassObject> CurveClassification<O> {
                     && depart_type != CrvDirOnFaceType::On
                     && arrive_type != CrvDirOnFaceType::On
                 {
-                    let depart_coin = sector_depart == CrvDirOnFaceType::On && next_mid == PointClassType::Edge;
-                    let arrive_coin = sector_arrive == CrvDirOnFaceType::On && prev_mid == PointClassType::Edge;
+                    let depart_coin =
+                        sector_depart == CrvDirOnFaceType::On && next_mid == PointClassType::Edge;
+                    let arrive_coin =
+                        sector_arrive == CrvDirOnFaceType::On && prev_mid == PointClassType::Edge;
                     for kk in 0..2 {
                         if !((kk == 0 && sector_depart == CrvDirOnFaceType::On && !depart_coin)
                             || (kk == 1 && sector_arrive == CrvDirOnFaceType::On && !arrive_coin))
@@ -1652,18 +2056,38 @@ impl<O: ClassObject> CurveClassification<O> {
                         }
                         let use_beg = (kk == 0 && depart_beg_tan) || (kk == 1 && arrive_beg_tan);
                         let (tgt_edgeuse, end_param, end_speed) = if use_beg {
-                            (sector.beg_edgeuse, sector.beg_edge_param, sector.beg_edge_uv_tan.length())
+                            (
+                                sector.beg_edgeuse,
+                                sector.beg_edge_param,
+                                sector.beg_edge_uv_tan.length(),
+                            )
                         } else {
-                            (sector.end_edgeuse, sector.end_edge_param, sector.end_edge_uv_tan.length())
+                            (
+                                sector.end_edgeuse,
+                                sector.end_edge_param,
+                                sector.end_edge_uv_tan.length(),
+                            )
                         };
-                        let tgt_edgeuse = tgt_edgeuse.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
+                        let tgt_edgeuse =
+                            tgt_edgeuse.ok_or_else(|| SolidError::null_pointer(OP_CROSS))?;
                         let speed_ratio = classify_crv_uv_1st_dir.length() / end_speed;
-                        let tgt_ivl = edge_interval(c.geometry, edgeuse_edge(c.geometry, tgt_edgeuse)?)?;
+                        let tgt_ivl =
+                            edge_interval(c.geometry, edgeuse_edge(c.geometry, tgt_edgeuse)?)?;
                         let ivl_beg = are_same(end_param, tgt_ivl.min());
-                        let mut smp_edgeuse_param = if ivl_beg { tgt_ivl.min() } else { tgt_ivl.max() };
-                        let smp_edgeuse_step = if ivl_beg { tgt_ivl.length() / 100.0 } else { -tgt_ivl.length() / 100.0 };
+                        let mut smp_edgeuse_param = if ivl_beg {
+                            tgt_ivl.min()
+                        } else {
+                            tgt_ivl.max()
+                        };
+                        let smp_edgeuse_step = if ivl_beg {
+                            tgt_ivl.length() / 100.0
+                        } else {
+                            -tgt_ivl.length() / 100.0
+                        };
                         let mut smp_classify_crv_param = this_param;
-                        let smp_classify_crv_step = (if kk == 0 { 1.0 } else { -1.0 }) * speed_ratio * smp_edgeuse_step.abs();
+                        let smp_classify_crv_step = (if kk == 0 { 1.0 } else { -1.0 })
+                            * speed_ratio
+                            * smp_edgeuse_step.abs();
                         // Upstream declares `sClassifyCrvPN`, `sTgtEdgeusePoint` and
                         // `sTgtEdgeuseBiNorm` (default `UNDEF`) once per `kk` pass, outside
                         // the sampling loop, and ignores the status of both samples. A
@@ -1677,10 +2101,21 @@ impl<O: ClassObject> CurveClassification<O> {
                         let mut bn_binormal = Vec3::UNDEF;
                         for _ in 0..10 {
                             eval_pn_into(k, c.classify_crv, smp_classify_crv_param, &mut smp_pn)?;
-                            edgeuse_evaluate_binormal(c.k, c.geometry, tgt_edgeuse, smp_edgeuse_param, &mut bn_point, &mut bn_binormal)?;
+                            edgeuse_evaluate_binormal(
+                                c.k,
+                                c.geometry,
+                                tgt_edgeuse,
+                                smp_edgeuse_param,
+                                &mut bn_point,
+                                &mut bn_binormal,
+                            )?;
                             let gap = smp_pn[0] - bn_point;
                             if !is_degenerate_vec3(c.k, gap, None) {
-                                let dir = if bn_binormal.dot(gap) > 0.0 { CrvDirOnFaceType::In } else { CrvDirOnFaceType::Out };
+                                let dir = if bn_binormal.dot(gap) > 0.0 {
+                                    CrvDirOnFaceType::In
+                                } else {
+                                    CrvDirOnFaceType::Out
+                                };
                                 if kk == 0 {
                                     sector_depart = dir;
                                 } else {
@@ -1718,15 +2153,32 @@ impl<O: ClassObject> CurveClassification<O> {
             // Edge->Edgeuses connected to the face's upper faceuse, Edge Pt/1stDer
             let edgeuses = edge_edgeuses(c.geometry, edge, c.upper_faceuse, OP_CROSS)?;
             let edge_pn = eval_pn(k, edge_crv, edge_param)?;
-            let _edge_uv = drop_uv(c.k, c.surface, edge_pn[0], &c.surface.natural_uv_domain_with_nurb(k)?, None, None, Vec2::UNDEF)?;
+            let _edge_uv = drop_uv(
+                c.k,
+                c.surface,
+                edge_pn[0],
+                &c.surface.natural_uv_domain_with_nurb(k)?,
+                None,
+                None,
+                Vec2::UNDEF,
+            )?;
 
             // tangent ClassifyCrv/Edge
             let are_tangent = edge_pn[1].is_parallel_to(classify_crv_pn[1], ANG_TOL_DEG);
 
             for &edgeuse in &edgeuses {
                 let orient = edgeuse_orientation(c.geometry, edgeuse, OP_CROSS)?;
-                let edgeuse_tan = if orient == OrientType::Same { edge_pn[1] } else { -edge_pn[1] };
-                let surf_norm = ignored(c.surface.evaluate_normal(k, classify_crv_uv, Side::Left, Side::Left))?.unwrap_or(Vec3::UNDEF);
+                let edgeuse_tan = if orient == OrientType::Same {
+                    edge_pn[1]
+                } else {
+                    -edge_pn[1]
+                };
+                let surf_norm =
+                    ignored(
+                        c.surface
+                            .evaluate_normal(k, classify_crv_uv, Side::Left, Side::Left),
+                    )?
+                    .unwrap_or(Vec3::UNDEF);
                 let cross_mag_3d = classify_crv_pn[1].cross(edgeuse_tan).dot(surf_norm);
 
                 let edgeuse_depart = if is_boundary_dir(depart_type) {
@@ -1757,10 +2209,13 @@ impl<O: ClassObject> CurveClassification<O> {
                 }
 
                 // ON disambiguation by divergence sampling
-                if edgeuse_depart == CrvDirOnFaceType::On || edgeuse_arrive == CrvDirOnFaceType::On {
+                if edgeuse_depart == CrvDirOnFaceType::On || edgeuse_arrive == CrvDirOnFaceType::On
+                {
                     let (next_mid, prev_mid) = next_prev_mid(self)?;
-                    let depart_coin = edgeuse_depart == CrvDirOnFaceType::On && next_mid == PointClassType::Edge;
-                    let arrive_coin = edgeuse_arrive == CrvDirOnFaceType::On && prev_mid == PointClassType::Edge;
+                    let depart_coin =
+                        edgeuse_depart == CrvDirOnFaceType::On && next_mid == PointClassType::Edge;
+                    let arrive_coin =
+                        edgeuse_arrive == CrvDirOnFaceType::On && prev_mid == PointClassType::Edge;
                     let smp_cnt: u32 = 10;
                     let smp_div_cnt = 100.0;
                     for kk in 0..2 {
@@ -1771,15 +2226,30 @@ impl<O: ClassObject> CurveClassification<O> {
                         }
                         let speed_ratio = classify_crv_pn[1].length() / edge_pn[1].length();
                         let mut smp_edgeuse_param = edge_param;
-                        let mut smp_edgeuse_step = (if classify_crv_pn[1].dot(edge_pn[1]) > 0.0 { 1.0 } else { -1.0 })
-                            * (if orient == OrientType::Same { 1.0 } else { -1.0 })
-                            * (if kk == 0 { (edge_ivl.max() - this_param) / smp_div_cnt } else { (edge_ivl.min() - this_param) / smp_div_cnt });
+                        let mut smp_edgeuse_step = (if classify_crv_pn[1].dot(edge_pn[1]) > 0.0 {
+                            1.0
+                        } else {
+                            -1.0
+                        }) * (if orient == OrientType::Same {
+                            1.0
+                        } else {
+                            -1.0
+                        }) * (if kk == 0 {
+                            (edge_ivl.max() - this_param) / smp_div_cnt
+                        } else {
+                            (edge_ivl.min() - this_param) / smp_div_cnt
+                        });
                         let mut smp_classify_crv_param = this_param;
-                        let mut smp_classify_crv_step = (if kk == 0 { 1.0 } else { -1.0 }) * speed_ratio * smp_edgeuse_step.abs();
+                        let mut smp_classify_crv_step = (if kk == 0 { 1.0 } else { -1.0 })
+                            * speed_ratio
+                            * smp_edgeuse_step.abs();
 
                         // limit the ClassifyCrv step to stay in its interval
-                        let max_step = ((if kk == 0 { c.crv_classification_interval.max() } else { c.crv_classification_interval.min() })
-                            - smp_classify_crv_param)
+                        let max_step = ((if kk == 0 {
+                            c.crv_classification_interval.max()
+                        } else {
+                            c.crv_classification_interval.min()
+                        }) - smp_classify_crv_param)
                             / f64::from(smp_cnt + 1);
                         if max_step.abs() < smp_classify_crv_step.abs() {
                             smp_edgeuse_step *= max_step / smp_classify_crv_step;
@@ -1796,10 +2266,21 @@ impl<O: ClassObject> CurveClassification<O> {
                             let smp_pn = eval_pn(k, c.classify_crv, smp_classify_crv_param)?;
                             let mut bn_point = Vec3::UNDEF;
                             let mut bn_binormal = Vec3::UNDEF;
-                            edgeuse_evaluate_binormal(c.k, c.geometry, edgeuse, smp_edgeuse_param, &mut bn_point, &mut bn_binormal)?;
+                            edgeuse_evaluate_binormal(
+                                c.k,
+                                c.geometry,
+                                edgeuse,
+                                smp_edgeuse_param,
+                                &mut bn_point,
+                                &mut bn_binormal,
+                            )?;
                             let gap = smp_pn[0] - bn_point;
                             if !is_degenerate_vec3(c.k, gap, None) {
-                                let dir = if bn_binormal.dot(gap) > 0.0 { CrvDirOnFaceType::In } else { CrvDirOnFaceType::Out };
+                                let dir = if bn_binormal.dot(gap) > 0.0 {
+                                    CrvDirOnFaceType::In
+                                } else {
+                                    CrvDirOnFaceType::Out
+                                };
                                 if kk == 0 {
                                     depart_type = dir;
                                 } else {
@@ -1827,9 +2308,17 @@ impl<O: ClassObject> CurveClassification<O> {
     }
 
     /// `pSurface->EvaluateDirectionalDerivs(uv, dir, 1, pn)` with the status ignored.
-    fn directional_pn<G: ClassGeometry<O>>(k: &Kernel, c: &TouchContext<'_, O, G>, uv: Point2, dir: Vec2) -> Result<[Vec3; 2]> {
+    fn directional_pn<G: ClassGeometry<O>>(
+        k: &Kernel,
+        c: &TouchContext<'_, O, G>,
+        uv: Point2,
+        dir: Vec2,
+    ) -> Result<[Vec3; 2]> {
         let mut pn = [Vec3::UNDEF; 2];
-        if let Some(d) = ignored(c.surface.evaluate_directional_derivs(k, uv, dir, 1, true, true))? {
+        if let Some(d) = ignored(
+            c.surface
+                .evaluate_directional_derivs(k, uv, dir, 1, true, true),
+        )? {
             for (o, v) in pn.iter_mut().zip(d) {
                 *o = v;
             }

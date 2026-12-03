@@ -89,10 +89,12 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::solution_array::{Solution, SolutionType};
 use crate::geom::tol::{
-    ang_tol_rad, are_parallel, are_perpendicular, are_same, eff_zero, scaled_zero_sq_of, xsect_tol_3d_from_zones, zone_tol3d, ScaledZero, UNINIT_TOL,
-    ZONE_TOL_3D,
+    ang_tol_rad, are_parallel, are_perpendicular, are_same, eff_zero, scaled_zero_sq_of,
+    xsect_tol_3d_from_zones, zone_tol3d, ScaledZero, UNINIT_TOL, ZONE_TOL_3D,
 };
-use crate::intersect::point_class::{ClassGeometry, ClassObject, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, PointClassType, PointClassification,
+};
 use crate::intersect::surface_intersector::p1::{IntersectionPointType, SurfaceIntersector};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, UNDEF_DOUBLE};
@@ -105,7 +107,9 @@ use crate::topology::face::p2 as face_p2;
 use crate::topology::{Brep, EdgeuseId};
 use crate::EntityRef;
 
-use super::p1::{xsect_tol_2d_or_3d_for_classify_pair, CurveClassification, CurveInterval, IntervalPosition};
+use super::p1::{
+    xsect_tol_2d_or_3d_for_classify_pair, CurveClassification, CurveInterval, IntervalPosition,
+};
 use super::p3::curve_is_degenerate;
 use super::p5::ClassGeometryMut;
 use super::p7::NoObject;
@@ -193,7 +197,12 @@ impl<O: ClassObject> CurveClassification<O> {
     ///
     /// [`SolidError::InvalidInput`] when `other` owns a handle that is not a curve; those
     /// of [`CurveClassification::set_size`] (none for a valid `other`).
-    pub fn assign_from(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, other: &Self) -> Result<()> {
+    pub fn assign_from(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        other: &Self,
+    ) -> Result<()> {
         // when needed - free old curve
         if self.is_curve_owned && self.curve.is_some() {
             self.curve = None;
@@ -205,7 +214,10 @@ impl<O: ClassObject> CurveClassification<O> {
             Some(c) if self.is_curve_owned => {
                 // deep copy (the handle stands for the copy); on failure m_cpCurve is
                 // left unchanged (status ignored)
-                let curve = geometry.curve(c).ok_or(SolidError::invalid_input(OP_CC, "owned classification curve is not a curve"))?;
+                let curve = geometry.curve(c).ok_or(SolidError::invalid_input(
+                    OP_CC,
+                    "owned classification curve is not a curve",
+                ))?;
                 if ignored(curve.copy(k))?.is_some() {
                     self.curve = Some(c);
                 }
@@ -250,7 +262,12 @@ impl<O: ClassObject> CurveClassification<O> {
     ///
     /// Those of [`CurveClassification::point_class_by_index`] and
     /// [`PointClassification::obj_zone_tol_3d`].
-    pub fn point_obj_zone_tol_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, index: usize) -> Result<f64> {
+    pub fn point_obj_zone_tol_3d(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        index: usize,
+    ) -> Result<f64> {
         let (point_class, _) = self.point_class_by_index(index)?;
 
         // all done: return the object's zone tolerance
@@ -266,7 +283,11 @@ impl<O: ClassObject> CurveClassification<O> {
     ///
     /// [`SolidError::Unported`] for a topology object the adapter cannot resolve to a
     /// B-rep (`SmBrep::IsLiveTopologyMember`, unit `topology.brep_p1`).
-    pub fn has_dead_topology_point_object(&self, geometry: &impl ClassGeometry<O>, brep: Option<&Brep>) -> Result<bool> {
+    pub fn has_dead_topology_point_object(
+        &self,
+        geometry: &impl ClassGeometry<O>,
+        brep: Option<&Brep>,
+    ) -> Result<bool> {
         let Some(brep) = brep else {
             return Ok(false);
         };
@@ -281,8 +302,13 @@ impl<O: ClassObject> CurveClassification<O> {
                 continue;
             };
             let obj_class = point_class.point_class();
-            if obj_class == PointClassType::Vertex || obj_class == PointClassType::Edge || obj_class == PointClassType::Face {
-                let (b, e) = geometry.topology_entity(obj).ok_or_else(|| SolidError::unported("SmBrep::IsLiveTopologyMember", "topology.brep_p1"))?;
+            if obj_class == PointClassType::Vertex
+                || obj_class == PointClassType::Edge
+                || obj_class == PointClassType::Face
+            {
+                let (b, e) = geometry.topology_entity(obj).ok_or_else(|| {
+                    SolidError::unported("SmBrep::IsLiveTopologyMember", "topology.brep_p1")
+                })?;
                 if !(std::ptr::eq(b, brep) && is_live_topology_member(brep, Some(e))) {
                     return Ok(true);
                 }
@@ -300,11 +326,19 @@ impl<O: ClassObject> CurveClassification<O> {
     ///
     /// Those of [`CurveClassification::point_class_by_index`] and
     /// [`CurveClassification::classify_crv_loc`].
-    pub fn classify_crv_loc_by_index(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, index: usize) -> Result<(Point3, f64)> {
+    pub fn classify_crv_loc_by_index(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        index: usize,
+    ) -> Result<(Point3, f64)> {
         let (point_class, param) = self.point_class_by_index(index)?;
 
         // all done: return SSS point if possible else m_cpCurve(dCurveParameter)
-        Ok((self.classify_crv_loc(k, geometry, point_class, param)?, param))
+        Ok((
+            self.classify_crv_loc(k, geometry, point_class, param)?,
+            param,
+        ))
     }
 
     /// Inserts `interval` at `index` (`InsertAt`): past the end the classification
@@ -317,17 +351,27 @@ impl<O: ClassObject> CurveClassification<O> {
     /// [`SolidError::InvalidInput`] for `index == 0` in a non-empty classification
     /// (upstream's shift loop never ends) and for more than
     /// [`MAX_INTERVALS`](super::MAX_INTERVALS) intervals.
-    pub fn insert_at(&mut self, k: &Kernel, index: usize, interval: CurveInterval<O>) -> Result<()> {
+    pub fn insert_at(
+        &mut self,
+        k: &Kernel,
+        index: usize,
+        interval: CurveInterval<O>,
+    ) -> Result<()> {
         let size = self.size();
         if index >= size {
             // adding after the end of the array: grow so nIndex is valid
-            let new_size = index.checked_add(1).ok_or(SolidError::invalid_input(OP_INSERT, "index too large"))?;
+            let new_size = index
+                .checked_add(1)
+                .ok_or(SolidError::invalid_input(OP_INSERT, "index too large"))?;
             self.set_size(k, new_size)?;
         } else {
             // inserting in the middle of the array
             if index == 0 {
                 // for(ii = m_lSize-1-1; ii >= 0; ii--) on an unsigned index never ends
-                return Err(SolidError::invalid_input(OP_INSERT, "insert_at(0) into a non-empty classification"));
+                return Err(SolidError::invalid_input(
+                    OP_INSERT,
+                    "insert_at(0) into a non-empty classification",
+                ));
             }
             self.set_size(k, size + 1)?; // grow it to new size
 
@@ -364,7 +408,10 @@ impl<O: ClassObject> CurveClassification<O> {
         // (checked before any change, so the error leaves the classification unchanged;
         // upstream dereferences the missing interval)
         if is_new_curve && options.interval.is_none() {
-            return Err(SolidError::invalid_input(OP_RESET, "a new curve needs its interval"));
+            return Err(SolidError::invalid_input(
+                OP_RESET,
+                "a new curve needs its interval",
+            ));
         }
 
         // set the modified curve bit
@@ -381,7 +428,11 @@ impl<O: ClassObject> CurveClassification<O> {
             // set new values
             self.is_curve_owned = options.is_curve_owned;
             self.curve = options.curve;
-            self.src_zone_tol_3d = if zone_tol_3d > 0.0 { zone_tol_3d } else { zone_tol3d(k, UNINIT_TOL) };
+            self.src_zone_tol_3d = if zone_tol_3d > 0.0 {
+                zone_tol_3d
+            } else {
+                zone_tol3d(k, UNINIT_TOL)
+            };
 
             self.uv_curve1 = options.uv_curve;
             self.is_curve_current = options.is_curve_current;
@@ -420,7 +471,12 @@ impl<O: ClassObject> CurveClassification<O> {
 
     /// `SmCurveInterval(interval, ctx, this)` with its point classifications' source zone
     /// tolerance set to `zone_tol_3d`.
-    fn first_interval(&self, k: &Kernel, interval: &Extent1d, zone_tol_3d: f64) -> CurveInterval<O> {
+    fn first_interval(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        zone_tol_3d: f64,
+    ) -> CurveInterval<O> {
         let mut first = CurveInterval::with_interval(k, interval, Some(self));
         first.start.set_src_zone_tol_3d(zone_tol_3d);
         first.mid.set_src_zone_tol_3d(zone_tol_3d);
@@ -438,7 +494,12 @@ impl<O: ClassObject> CurveClassification<O> {
     /// # Errors
     ///
     /// `SM_ERR` for `index >= size()`.
-    pub fn connect_intervals(&mut self, index: usize, end_to_squeeze: IntervalPosition, allow_removal_of_ends: bool) -> Result<()> {
+    pub fn connect_intervals(
+        &mut self,
+        index: usize,
+        end_to_squeeze: IntervalPosition,
+        allow_removal_of_ends: bool,
+    ) -> Result<()> {
         // check state - lIntervalIndex within bounds
         let size = self.size();
         if index >= size {
@@ -457,7 +518,9 @@ impl<O: ClassObject> CurveClassification<O> {
         }
 
         // First take care of easy situation where squeezePoint is at the CurveEnd
-        if (end_to_squeeze == IntervalPosition::Start && index == 0) || (end_to_squeeze == IntervalPosition::End && index == size - 1) {
+        if (end_to_squeeze == IntervalPosition::Start && index == 0)
+            || (end_to_squeeze == IntervalPosition::End && index == size - 1)
+        {
             // Remove the interval
             self.remove_at(index)?;
 
@@ -542,7 +605,11 @@ impl<O: ClassObject> CurveClassification<O> {
         }
 
         // Get allowed displacement range for the new Param value
-        let lo = if index > 0 { self.at(index - 1)?.interval.min() } else { self.interval.min() };
+        let lo = if index > 0 {
+            self.at(index - 1)?.interval.min()
+        } else {
+            self.interval.min()
+        };
         let allowed = Extent1d::from_min_max(lo, self.at(index)?.interval.max());
 
         // check input - new MinParam Value is in allowed range
@@ -607,7 +674,11 @@ impl<O: ClassObject> CurveClassification<O> {
         }
 
         // Get allowed displacement range for the new Param value
-        let hi = if index < size - 1 { self.at(index + 1)?.interval.max() } else { self.interval.max() };
+        let hi = if index < size - 1 {
+            self.at(index + 1)?.interval.max()
+        } else {
+            self.interval.max()
+        };
         let allowed = Extent1d::from_min_max(self.at(index)?.interval.min(), hi);
 
         // check input - new MaxParam Value is in allowed range
@@ -647,11 +718,20 @@ impl<O: ClassObject> CurveClassification<O> {
     /// `EditIntervalMax`: for a 3D curve the intersection tolerance of its end objects'
     /// zone tolerances, for a 2D curve the pair tolerance of the first interval's ends
     /// (as upstream).
-    fn neighbour_tol(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, neighbour: usize) -> Result<f64> {
+    fn neighbour_tol(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        neighbour: usize,
+    ) -> Result<f64> {
         let curve = self.curve_geometry(geometry)?;
         if curve.dim() == 3 {
             let ivl = self.at(neighbour)?;
-            Ok(xsect_tol_3d_from_zones(k, ivl.start.obj_zone_tol_3d(k, geometry)?, ivl.end.obj_zone_tol_3d(k, geometry)?))
+            Ok(xsect_tol_3d_from_zones(
+                k,
+                ivl.start.obj_zone_tol_3d(k, geometry)?,
+                ivl.end.obj_zone_tol_3d(k, geometry)?,
+            ))
         } else {
             // the curve being classified is in 2d
             let first = self.at(0)?;
@@ -706,7 +786,13 @@ impl<O: ClassObject> CurveClassification<O> {
     /// curve without a face or face surface; [`SolidError::Unported`] for a face the
     /// adapter cannot resolve to a B-rep ([`ClassGeometry::topology_entity`];
     /// `SmFace::GetSurface`, unit `topology.face_p2`); those of the surface drop.
-    pub fn interval_min_uv(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, index: usize, uv: Point2) -> Result<Point2> {
+    pub fn interval_min_uv(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        index: usize,
+        uv: Point2,
+    ) -> Result<Point2> {
         let param = self.at(index)?.interval.min();
         self.interval_uv_at(k, geometry, param, uv)
     }
@@ -717,13 +803,25 @@ impl<O: ClassObject> CurveClassification<O> {
     /// # Errors
     ///
     /// As [`CurveClassification::interval_min_uv`].
-    pub fn interval_max_uv(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, index: usize, uv: Point2) -> Result<Point2> {
+    pub fn interval_max_uv(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        index: usize,
+        uv: Point2,
+    ) -> Result<Point2> {
         let param = self.at(index)?.interval.max();
         self.interval_uv_at(k, geometry, param, uv)
     }
 
     /// `GetMinUV` / `GetMaxUV` at curve parameter `param`.
-    fn interval_uv_at(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, param: f64, uv: Point2) -> Result<Point2> {
+    fn interval_uv_at(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        param: f64,
+        uv: Point2,
+    ) -> Result<Point2> {
         let curve = self.curve_geometry(geometry)?;
 
         // set output - UV point
@@ -744,14 +842,29 @@ impl<O: ClassObject> CurveClassification<O> {
         };
         let surface = match geometry.topology_entity(face) {
             Some((b, EntityRef::Face(f))) => face_p2::surface(b, f)?,
-            Some(_) => return Err(SolidError::invalid_input(OP_UV, "face handle is not a face")),
-            None => return Err(SolidError::unported("SmFace::GetSurface", "topology.face_p2")),
+            Some(_) => {
+                return Err(SolidError::invalid_input(
+                    OP_UV,
+                    "face handle is not a face",
+                ))
+            }
+            None => {
+                return Err(SolidError::unported(
+                    "SmFace::GetSurface",
+                    "topology.face_p2",
+                ))
+            }
         };
         let surface = surface.ok_or(SolidError::sm_err(OP_UV))?;
 
         // (EvaluatePoint's status is ignored upstream: an undefined point on failure)
         let point = ignored(curve.evaluate_point(k, param))?.unwrap_or(Vec3::UNDEF);
-        let drop = surface.drop_point::<NoObject>(k, point, &surface.natural_uv_domain_with_nurb(k)?, &DropPointOptions::default())?;
+        let drop = surface.drop_point::<NoObject>(
+            k,
+            point,
+            &surface.natural_uv_domain_with_nurb(k)?,
+            &DropPointOptions::default(),
+        )?;
         Ok(drop.result_uv)
     }
 }
@@ -776,7 +889,12 @@ pub fn refine_cci_to_surfaces<O: ClassObject, S: Copy>(
     recursion_count: u64,
 ) -> Result<RefineCci> {
     // init outputs
-    let out = RefineCci { sss_point_flag: false, sss_point, deviation: 0.0, recursion_count: recursion_count.saturating_add(1) };
+    let out = RefineCci {
+        sss_point_flag: false,
+        sss_point,
+        deviation: 0.0,
+        recursion_count: recursion_count.saturating_add(1),
+    };
 
     if recursion_count > MAX_REFINE_RECURSION {
         return Ok(out); // just return with no changes.
@@ -786,7 +904,8 @@ pub fn refine_cci_to_surfaces<O: ClassObject, S: Copy>(
     let point_solution = solution.solution_type == SolutionType::SingleValue
         || are_same(solution.start.param(0)?, solution.end.param(0)?)
         || are_same(solution.start.param(1)?, solution.end.param(1)?);
-    if !point_solution || classification.surface1().is_none() || classification.surface2().is_none() {
+    if !point_solution || classification.surface1().is_none() || classification.surface2().is_none()
+    {
         return Ok(out);
     }
 
@@ -828,14 +947,25 @@ pub fn refine_cci_to_surfaces_in<O: ClassObject, S: Copy>(
     sss_point: Point3,
     recursion_count: u64,
 ) -> Result<RefineCci> {
-    let (out, large_gap) = refine_head(k, geometry, classification, solution, edge, sss_point, recursion_count)?;
+    let (out, large_gap) = refine_head(
+        k,
+        geometry,
+        classification,
+        solution,
+        edge,
+        sss_point,
+        recursion_count,
+    )?;
     if large_gap.is_none() {
         return Ok(out);
     }
     // Part 2 - Fix Large Gaps: rewrites the classification curve, the edge curve and its
     // UV trim curves through the mutable adapter ([`refine_cci_to_surfaces_mut`]).
     // DISPATCH GAP: SmBrep mutable owning context (read-only adapter without a Brep)
-    Err(SolidError::unported("SmBrep mutable owning context (sm_RefineCCIToSurfaces)", "topology.brep_p1"))
+    Err(SolidError::unported(
+        "SmBrep mutable owning context (sm_RefineCCIToSurfaces)",
+        "topology.brep_p1",
+    ))
 }
 
 /// [`refine_cci_to_surfaces_in`] over a mutable adapter: when the gaps are large the
@@ -865,7 +995,15 @@ pub fn refine_cci_to_surfaces_mut<O: ClassObject, G: ClassGeometryMut<O>, S: Cop
     sss_point: Point3,
     recursion_count: u64,
 ) -> Result<RefineCci> {
-    let (out, large_gap) = refine_head(k, &*geometry, classification, solution, edge, sss_point, recursion_count)?;
+    let (out, large_gap) = refine_head(
+        k,
+        &*geometry,
+        classification,
+        solution,
+        edge,
+        sss_point,
+        recursion_count,
+    )?;
     let Some(large_gap) = large_gap else {
         return Ok(out);
     };
@@ -911,7 +1049,12 @@ fn refine_head<O: ClassObject, S: Copy>(
     recursion_count: u64,
 ) -> Result<(RefineCci, Option<LargeGap<O>>)> {
     // init outputs
-    let out = RefineCci { sss_point_flag: false, sss_point, deviation: 0.0, recursion_count: recursion_count.saturating_add(1) };
+    let out = RefineCci {
+        sss_point_flag: false,
+        sss_point,
+        deviation: 0.0,
+        recursion_count: recursion_count.saturating_add(1),
+    };
 
     if recursion_count > MAX_REFINE_RECURSION {
         return Ok((out, None)); // just return with no changes.
@@ -921,27 +1064,44 @@ fn refine_head<O: ClassObject, S: Copy>(
     let point_solution = solution.solution_type == SolutionType::SingleValue
         || are_same(solution.start.param(0)?, solution.end.param(0)?)
         || are_same(solution.start.param(1)?, solution.end.param(1)?);
-    if !point_solution || classification.surface1().is_none() || classification.surface2().is_none() {
+    if !point_solution || classification.surface1().is_none() || classification.surface2().is_none()
+    {
         return Ok((out, None));
     }
 
     // get ClassCurve and EdgeCurve xsect points
     let src_curve = classification.curve_geometry(geometry)?;
-    let edge_curve = super::p3::edge_curve(geometry, edge)?.ok_or(SolidError::invalid_input(OP_CC, "edge without a curve"))?;
+    let edge_curve = super::p3::edge_curve(geometry, edge)?
+        .ok_or(SolidError::invalid_input(OP_CC, "edge without a curve"))?;
 
-    let edge_zone_tol_3d = crate::intersect::point_class::object_zone_tol_3d(k, geometry, Some(edge))?;
-    let xsect_tol_3d = xsect_tol_3d_from_zones(k, edge_zone_tol_3d, super::p1::src_zone_tol_3d_of(k, Some(classification)));
+    let edge_zone_tol_3d =
+        crate::intersect::point_class::object_zone_tol_3d(k, geometry, Some(edge))?;
+    let xsect_tol_3d = xsect_tol_3d_from_zones(
+        k,
+        edge_zone_tol_3d,
+        super::p1::src_zone_tol_3d_of(k, Some(classification)),
+    );
     let no_work_xsect_tol_3d = edge_zone_tol_3d / 2000.0; // usually about 1e-8 = ApproxTol/1000 (2 gets ApproxTol)
 
     // (the statuses of both evaluations are ignored upstream)
-    let src_curve_pt = ignored(src_curve.evaluate_point(k, solution.start.param(0)?))?.unwrap_or(Vec3::UNDEF);
-    let edge_curve_pt = ignored(edge_curve.evaluate_point(k, solution.start.param(1)?))?.unwrap_or(Vec3::UNDEF);
+    let src_curve_pt =
+        ignored(src_curve.evaluate_point(k, solution.start.param(0)?))?.unwrap_or(Vec3::UNDEF);
+    let edge_curve_pt =
+        ignored(edge_curve.evaluate_point(k, solution.start.param(1)?))?.unwrap_or(Vec3::UNDEF);
 
     // get cci connected geometry and topology (sm_GetCCIGeometry always succeeds)
     let cci = super::p1::get_cci_geometry_in(geometry, classification, edge)?;
 
     // get CurvePoint/EdgePoint, CurvePoint/Surface, and EdgePoint/Surface gaps
-    let gaps = super::p1::get_cci_surface_gaps(k, src_curve_pt, edge_curve_pt, solution, &cci.surfaces, &cci.uv_curves, cci.edge_surface_count)?;
+    let gaps = super::p1::get_cci_surface_gaps(
+        k,
+        src_curve_pt,
+        edge_curve_pt,
+        solution,
+        &cci.surfaces,
+        &cci.uv_curves,
+        cci.edge_surface_count,
+    )?;
 
     // no work case - gaps are fine or current solution failed to project to all surfaces
     if !gaps.success
@@ -953,7 +1113,16 @@ fn refine_head<O: ClassObject, S: Copy>(
     }
 
     // the large-gap part edits the B-rep the surfaces and trim curves live in: copy them
-    let ids = cci.surfaces.iter().map(|s| cci.surfaces.iter().position(|t| core::ptr::eq(*s, *t)).unwrap_or(0)).collect();
+    let ids = cci
+        .surfaces
+        .iter()
+        .map(|s| {
+            cci.surfaces
+                .iter()
+                .position(|t| core::ptr::eq(*s, *t))
+                .unwrap_or(0)
+        })
+        .collect();
     let large_gap = LargeGap {
         src_curve_pt,
         edge_curve_pt,
@@ -978,7 +1147,10 @@ const TRIPLE_PROD_LIM: f64 = 0.0043633092847466;
 
 /// The entry of a list upstream indexes unchecked (`InvalidInput` past its end).
 fn entry<T: Copy>(list: &[T], index: usize) -> Result<T> {
-    list.get(index).copied().ok_or(SolidError::invalid_input(OP_REFINE, "index past the surface list"))
+    list.get(index).copied().ok_or(SolidError::invalid_input(
+        OP_REFINE,
+        "index past the surface list",
+    ))
 }
 
 /// `SmSurface::Evaluate(uv, 1, 1, FALSE, FALSE, FALSE, aSrfEval)` (status ignored
@@ -986,7 +1158,12 @@ fn entry<T: Copy>(list: &[T], index: usize) -> Result<T> {
 /// evaluation.
 fn srf_eval_11(k: &Kernel, surface: &Surface, uv: Point2) -> Result<[Vec3; 4]> {
     let mut vals = [Vec3::UNDEF; 4];
-    let flags = EvaluateFlags { u_side: Side::Right, v_side: Side::Right, only_upper_half: false, non_zero_tangents: true };
+    let flags = EvaluateFlags {
+        u_side: Side::Right,
+        v_side: Side::Right,
+        only_upper_half: false,
+        non_zero_tangents: true,
+    };
     if let Some(d) = ignored(surface.evaluate(k, uv, 1, 1, flags))? {
         let at = |i: usize, j: usize| d.get(i).and_then(|r| r.get(j)).copied();
         for (slot, (i, j)) in vals.iter_mut().zip([(0, 0), (0, 1), (1, 0), (1, 1)]) {
@@ -1020,9 +1197,31 @@ fn normal_or_undef(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Vec3> {
 /// SM_IP_CROSSING, &normal, NULL, FALSE, bPtWasRefined, sUVs)` with its status ignored:
 /// `bFoundAnswer` is set `TRUE` before a failing local intersection, and `sUVs` keep
 /// their (undefined) values when nothing is refined.
-fn refine_on_pair(k: &Kernel, s1: &Surface, s2: &Surface, uv1: Point2, uv2: Point2, normal: Vec3) -> Result<(bool, [Point2; 2])> {
-    let ssi = SurfaceIntersector::new(k, s1, &s1.natural_uv_domain_with_nurb(k)?, s2, &s2.natural_uv_domain_with_nurb(k)?, false)?;
-    let r = ssi.refine_point(k, uv1, uv2, IntersectionPointType::Crossing, Some(normal), None, false);
+fn refine_on_pair(
+    k: &Kernel,
+    s1: &Surface,
+    s2: &Surface,
+    uv1: Point2,
+    uv2: Point2,
+    normal: Vec3,
+) -> Result<(bool, [Point2; 2])> {
+    let ssi = SurfaceIntersector::new(
+        k,
+        s1,
+        &s1.natural_uv_domain_with_nurb(k)?,
+        s2,
+        &s2.natural_uv_domain_with_nurb(k)?,
+        false,
+    )?;
+    let r = ssi.refine_point(
+        k,
+        uv1,
+        uv2,
+        IntersectionPointType::Crossing,
+        Some(normal),
+        None,
+        false,
+    );
     Ok(match ignored(r)? {
         Some(Some(uvs)) => (true, uvs),
         Some(None) => (false, [Point2::UNDEF; 2]),
@@ -1031,14 +1230,19 @@ fn refine_on_pair(k: &Kernel, s1: &Surface, s2: &Surface, uv1: Point2, uv2: Poin
 }
 
 /// The B-rep edge behind `edge` (`SmEdge::GetInterval` and the like).
-fn tail_edge_interval<O: ClassObject>(geometry: &impl ClassGeometry<O>, edge: O) -> Result<Extent1d> {
+fn tail_edge_interval<O: ClassObject>(
+    geometry: &impl ClassGeometry<O>,
+    edge: O,
+) -> Result<Extent1d> {
     let (b, e) = super::p7::edge_of(geometry, edge, "SmEdge::GetInterval")?;
     crate::topology::edge::interval(b, e)
 }
 
 /// `pEdge->GetCurve()`, copied.
 fn tail_edge_curve<O: ClassObject>(geometry: &impl ClassGeometry<O>, edge: O) -> Result<Curve> {
-    Ok(super::p3::edge_curve(geometry, edge)?.ok_or(SolidError::invalid_input(OP_REFINE, "edge without a curve"))?.clone())
+    Ok(super::p3::edge_curve(geometry, edge)?
+        .ok_or(SolidError::invalid_input(OP_REFINE, "edge without a curve"))?
+        .clone())
 }
 
 /// Whether `surface` is owned by face `f` of `b` (`sFaceList[ii] ==
@@ -1051,8 +1255,10 @@ fn is_owned_by_face(b: &Brep, f: crate::topology::FaceId, surface: &Surface) -> 
     };
     let entity = EntityRef::Face(f);
     b.geometry_owner_key(entity) == Some(owner)
-        || b.notify_serial().is_some_and(|s| crate::topology::brep::p3::topology_ref(s, entity) == owner)
-        || (b.face(f).ok().and_then(|r| r.surface.as_ref()?.owner()) == Some(owner) && crate::topology::brep::p1::default_face_owner(b, f) == owner)
+        || b.notify_serial()
+            .is_some_and(|s| crate::topology::brep::p3::topology_ref(s, entity) == owner)
+        || (b.face(f).ok().and_then(|r| r.surface.as_ref()?.owner()) == Some(owner)
+            && crate::topology::brep::p1::default_face_owner(b, f) == owner)
 }
 
 /// What [`tail_apply`] changed (`bModifiedCurve`, `bModifiedEdgeCurve`,
@@ -1086,9 +1292,14 @@ fn tail_apply<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
     let src_zone_tol_3d = super::p1::src_zone_tol_3d_of(k, with_curve.then_some(classification));
     let mut src_curve = None;
     if with_curve {
-        let h = classification.curve().ok_or(SolidError::invalid_input(OP_REFINE, "no classification curve"))?;
+        let h = classification.curve().ok_or(SolidError::invalid_input(
+            OP_REFINE,
+            "no classification curve",
+        ))?;
         if geometry.curve_mut(h).is_none() {
-            return Err(mutable_gap("SmBrep mutable owning context (sm_SetXSectCurveThroughPoint)"));
+            return Err(mutable_gap(
+                "SmBrep mutable owning context (sm_SetXSectCurveThroughPoint)",
+            ));
         }
         // a working copy, written back into the same curve object below
         src_curve = Some((h, classification.curve_geometry(&*geometry)?.clone()));
@@ -1109,12 +1320,27 @@ fn tail_apply<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
     };
     let edges = match edge {
         Some(e) => match geometry.topology_entity_mut(e) {
-            Some((brep, EntityRef::Edge(edge))) => Some(super::p1::ApplyPointSolutionEdges { brep, edge, mate: mate_edge.map(|me| (None, me)) }),
-            _ => return Err(mutable_gap("SmBrep mutable owning context (sm_SetXSectEdgeThroughPoint)")),
+            Some((brep, EntityRef::Edge(edge))) => Some(super::p1::ApplyPointSolutionEdges {
+                brep,
+                edge,
+                mate: mate_edge.map(|me| (None, me)),
+            }),
+            _ => {
+                return Err(mutable_gap(
+                    "SmBrep mutable owning context (sm_SetXSectEdgeThroughPoint)",
+                ))
+            }
         },
         None => None,
     };
-    let r = ignored(super::p1::apply_point_solution_in(k, src_curve.as_mut().map(|(_, c)| c), &input, edges, solution, out.sss_point))?;
+    let r = ignored(super::p1::apply_point_solution_in(
+        k,
+        src_curve.as_mut().map(|(_, c)| c),
+        &input,
+        edges,
+        solution,
+        out.sss_point,
+    ))?;
     // the classification curve is edited in place upstream: the edit goes back into
     // the same curve object, which keeps its owner (an edge's curve stays the edge's)
     if let Some((h, c)) = src_curve {
@@ -1126,11 +1352,19 @@ fn tail_apply<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
         out.sss_point = r.sss_point;
         out.sss_point_flag = r.sss_point_flag;
         out.deviation = r.deviation;
-        Ok(Modified { curve: r.modified_curve, edge_curve: r.modified_edge_curve, mate_curve: r.modified_mate_curve })
+        Ok(Modified {
+            curve: r.modified_curve,
+            edge_curve: r.modified_edge_curve,
+            mate_curve: r.modified_mate_curve,
+        })
     } else {
         out.sss_point_flag = false;
         out.deviation = 0.0;
-        Ok(Modified { curve: false, edge_curve: false, mate_curve: false })
+        Ok(Modified {
+            curve: false,
+            edge_curve: false,
+            mate_curve: false,
+        })
     }
 }
 
@@ -1157,7 +1391,11 @@ fn tail_after_apply<O: ClassObject, G: ClassGeometryMut<O>>(
                     Some((b, EntityRef::Edge(_))) => {
                         crate::topology::edgeuse::p1::delete_uv_trim_curve(b, *eu)?;
                     }
-                    _ => return Err(mutable_gap("SmBrep mutable owning context (SmEdgeuse::SetUVTrimCurve)")),
+                    _ => {
+                        return Err(mutable_gap(
+                            "SmBrep mutable owning context (SmEdgeuse::SetUVTrimCurve)",
+                        ))
+                    }
                 }
             }
             if let Some(c) = st.uv_curves.get_mut(ii) {
@@ -1241,7 +1479,8 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
     let no_work = st.no_work_xsect_tol_3d;
     let src_curve_pt = st.src_curve_pt;
     let edge_curve_pt = st.edge_curve_pt;
-    let (curve_edge_gap, curve_surface_gap, edge_surface_gap) = (st.curve_edge_gap, st.curve_surface_gap, st.edge_surface_gap);
+    let (curve_edge_gap, curve_surface_gap, edge_surface_gap) =
+        (st.curve_edge_gap, st.curve_surface_gap, st.edge_surface_gap);
     let mut src_curve = classification.curve_geometry(&*geometry)?.clone();
     let mut edge_curve = tail_edge_curve(&*geometry, edge)?;
     let mut new_class_curve_point = Vec3::UNDEF;
@@ -1249,12 +1488,21 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
 
     let n_surfaces = st.surfaces.len();
     let surfaces = core::mem::take(&mut st.surfaces);
-    let srf = |i: usize| -> Result<&Surface> { surfaces.get(i).ok_or(SolidError::invalid_input(OP_REFINE, "index past the surface list")) };
+    let srf = |i: usize| -> Result<&Surface> {
+        surfaces.get(i).ok_or(SolidError::invalid_input(
+            OP_REFINE,
+            "index past the surface list",
+        ))
+    };
     let ids = core::mem::take(&mut st.ids);
     let id = |i: usize| -> Result<usize> { entry(&ids, i) };
     let surface1 = srf(0)?;
     let surface2 = srf(1)?;
-    let e_surface_unique_ix = if st.edge_surface_count > 1 { 2 } else { n_surfaces.saturating_sub(1) };
+    let e_surface_unique_ix = if st.edge_surface_count > 1 {
+        2
+    } else {
+        n_surfaces.saturating_sub(1)
+    };
     let e_surface_shared_ix = (2 + st.edge_surface_count).saturating_sub(1);
     let e_surface_unique = srf(e_surface_unique_ix)?;
     let e_surface_shared = srf(e_surface_shared_ix)?;
@@ -1291,7 +1539,10 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
     // Part 2a - surf/surf/surf intersection with each edge surface that is not a curve
     // surface (skipped when the curve surfaces are parallel)
     let mut ii = 2;
-    if have_srf1_eval && have_srf2_eval && are_parallel(srf1_norm, srf2_norm, Some(this_ang_tol_rad)) {
+    if have_srf1_eval
+        && have_srf2_eval
+        && are_parallel(srf1_norm, srf2_norm, Some(this_ang_tol_rad))
+    {
         ii = n_surfaces + 1;
     }
     while ii < n_surfaces {
@@ -1356,7 +1607,11 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
             }
         };
         if let Some([uv_point1, uv_point2, uv_point3]) = found {
-            let uv_point4 = if id(e_surface_shared_ix)? == id(0)? { uv_point1 } else { uv_point2 };
+            let uv_point4 = if id(e_surface_shared_ix)? == id(0)? {
+                uv_point1
+            } else {
+                uv_point2
+            };
             let modified = tail_apply(
                 k,
                 geometry,
@@ -1364,7 +1619,12 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                 true,
                 Some(edge),
                 st.emate,
-                [(surface1, uv_point1), (surface2, uv_point2), (surf, uv_point3), (e_surface_shared, uv_point4)],
+                [
+                    (surface1, uv_point1),
+                    (surface2, uv_point2),
+                    (surf, uv_point3),
+                    (e_surface_shared, uv_point4),
+                ],
                 solution,
                 &mut out,
             )?;
@@ -1375,7 +1635,10 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
 
     // Part 2b - the classification curve is on its surfaces but the edge is not: move
     // the point to the classification curve / unique edge surface intersection
-    if curve_surface_gap <= no_work && edge_surface_gap > no_work && e_surface_unique_ix != e_surface_shared_ix {
+    if curve_surface_gap <= no_work
+        && edge_surface_gap > no_work
+        && e_surface_unique_ix != e_surface_shared_ix
+    {
         let uv_unique = entry(&st.uv_points, e_surface_unique_ix)?;
         let mut found: Option<(f64, Point2)> = None;
         if defined(uv_unique) {
@@ -1406,7 +1669,10 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                 xsect_tol_3d, /* was 1.0, too big [b254] */
             ))?;
             if let Some(sol) = sols.as_ref().and_then(|s| s.get(0)) {
-                found = Some((sol.start.param(0)?, Point2::new(sol.start.param(1)?, sol.start.param(2)?)));
+                found = Some((
+                    sol.start.param(0)?,
+                    Point2::new(sol.start.param(1)?, sol.start.param(2)?),
+                ));
             }
         }
         if let Some((t, uv)) = found {
@@ -1418,10 +1684,19 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
             }
             let new_edge_curve_gap = new_edge_curve_point.distance_squared(edge_curve_pt);
             let new_class_curve_gap = new_class_curve_point.distance_squared(src_curve_pt);
-            if new_edge_curve_gap < scaled_zero_sq_of(&new_edge_curve_point) && new_class_curve_gap < scaled_zero_sq_of(&new_class_curve_point) {
+            if new_edge_curve_gap < scaled_zero_sq_of(&new_edge_curve_point)
+                && new_class_curve_gap < scaled_zero_sq_of(&new_class_curve_point)
+            {
                 return Ok(out);
             }
-            let gaps = new_gaps(k, new_class_curve_point, new_edge_curve_point, solution, &surfaces, &st)?;
+            let gaps = new_gaps(
+                k,
+                new_class_curve_point,
+                new_edge_curve_point,
+                solution,
+                &surfaces,
+                &st,
+            )?;
             st.uv_points = gaps.uv_points;
             if gaps.success
                 && gaps.curve_edge_gap <= curve_edge_gap + scaled_zero
@@ -1451,7 +1726,14 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                         pt_was_refined = false;
                         move_dist = BIG_DOUBLE;
                     } else {
-                        (pt_was_refined, uvs) = refine_on_pair(k, e_surface_unique, e_surface_shared, uv, uv_shared, entry(&pv, 1)?)?;
+                        (pt_was_refined, uvs) = refine_on_pair(
+                            k,
+                            e_surface_unique,
+                            e_surface_shared,
+                            uv,
+                            uv_shared,
+                            entry(&pv, 1)?,
+                        )?;
                     }
                     if pt_was_refined {
                         set_uv(&mut st.uv_points, e_surface_unique_ix, uvs[0])?;
@@ -1481,9 +1763,30 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                         (e_surface_unique, uvp(e_surface_unique_ix)?),
                         (e_surface_shared, uvp(e_surface_shared_ix)?),
                     ];
-                    let modified = tail_apply(k, geometry, classification, false, Some(edge), st.emate, args, solution, &mut out)?;
-                    let (src, edg) = tail_after_apply(geometry, classification, edge, modified, &mut st)?;
-                    tail_curve_curve(k, &*geometry, classification, edge, &src, &edg, xsect_tol_3d, solution, &mut out)?;
+                    let modified = tail_apply(
+                        k,
+                        geometry,
+                        classification,
+                        false,
+                        Some(edge),
+                        st.emate,
+                        args,
+                        solution,
+                        &mut out,
+                    )?;
+                    let (src, edg) =
+                        tail_after_apply(geometry, classification, edge, modified, &mut st)?;
+                    tail_curve_curve(
+                        k,
+                        &*geometry,
+                        classification,
+                        edge,
+                        &src,
+                        &edg,
+                        xsect_tol_3d,
+                        solution,
+                        &mut out,
+                    )?;
                     return Ok(out);
                 }
             }
@@ -1538,7 +1841,10 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                     xsect_tol_3d, /* was 1.0, too big [B254] */
                 ))?;
                 if let Some(sol) = sols.as_ref().and_then(|s| s.get(0)) {
-                    found = Some((sol.start.param(0)?, Point2::new(sol.start.param(1)?, sol.start.param(2)?)));
+                    found = Some((
+                        sol.start.param(0)?,
+                        Point2::new(sol.start.param(1)?, sol.start.param(2)?),
+                    ));
                 }
             }
         }
@@ -1551,10 +1857,19 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
             }
             let new_edge_curve_gap = new_edge_curve_point.distance_squared(edge_curve_pt);
             let new_class_curve_gap = new_class_curve_point.distance_squared(src_curve_pt);
-            if new_edge_curve_gap < 10000.0 * EFF_ZERO_SQ && new_class_curve_gap < 10000.0 * EFF_ZERO_SQ {
+            if new_edge_curve_gap < 10000.0 * EFF_ZERO_SQ
+                && new_class_curve_gap < 10000.0 * EFF_ZERO_SQ
+            {
                 return Ok(out);
             }
-            let gaps = new_gaps(k, new_class_curve_point, new_edge_curve_point, solution, &surfaces, &st)?;
+            let gaps = new_gaps(
+                k,
+                new_class_curve_point,
+                new_edge_curve_point,
+                solution,
+                &surfaces,
+                &st,
+            )?;
             st.uv_points = gaps.uv_points;
             if gaps.success
                 && gaps.curve_edge_gap <= curve_edge_gap + EFF_ZERO
@@ -1566,8 +1881,14 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                     // (upstream evaluates the classification curve at the edge parameter)
                     let pv3d = crv_eval_1(k, &src_curve, solution.start.param(1)?, true)?;
                     let uvs;
-                    (pt_was_refined, uvs) =
-                        refine_on_pair(k, c_surface_unique, c_surface_shared, uv, entry(&st.uv_points, c_surface_shared_ix)?, entry(&pv3d, 1)?)?;
+                    (pt_was_refined, uvs) = refine_on_pair(
+                        k,
+                        c_surface_unique,
+                        c_surface_shared,
+                        uv,
+                        entry(&st.uv_points, c_surface_shared_ix)?,
+                        entry(&pv3d, 1)?,
+                    )?;
                     set_uv(&mut st.uv_points, c_surface_unique_ix, uvs[0])?;
                     set_uv(&mut st.uv_points, c_surface_shared_ix, uvs[1])?;
                 }
@@ -1579,9 +1900,30 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
                         (e_surface_unique, uvp(e_surface_unique_ix)?),
                         (e_surface_shared, uvp(e_surface_shared_ix)?),
                     ];
-                    let modified = tail_apply(k, geometry, classification, true, None, None, args, solution, &mut out)?;
-                    let (src, edg) = tail_after_apply(geometry, classification, edge, modified, &mut st)?;
-                    tail_curve_curve(k, &*geometry, classification, edge, &src, &edg, xsect_tol_3d, solution, &mut out)?;
+                    let modified = tail_apply(
+                        k,
+                        geometry,
+                        classification,
+                        true,
+                        None,
+                        None,
+                        args,
+                        solution,
+                        &mut out,
+                    )?;
+                    let (src, edg) =
+                        tail_after_apply(geometry, classification, edge, modified, &mut st)?;
+                    tail_curve_curve(
+                        k,
+                        &*geometry,
+                        classification,
+                        edge,
+                        &src,
+                        &edg,
+                        xsect_tol_3d,
+                        solution,
+                        &mut out,
+                    )?;
                     return Ok(out);
                 }
             }
@@ -1610,7 +1952,14 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
             }
         }
         if !degenerate {
-            (pt_was_refined1, uv1s) = refine_on_pair(k, surface1, surface2, entry(&st.uv_points, 0)?, entry(&st.uv_points, 1)?, entry(&pv3d_1, 1)?)?;
+            (pt_was_refined1, uv1s) = refine_on_pair(
+                k,
+                surface1,
+                surface2,
+                entry(&st.uv_points, 0)?,
+                entry(&st.uv_points, 1)?,
+                entry(&pv3d_1, 1)?,
+            )?;
             // (else upstream only warns: the curve/curve point failed to project)
         }
         if pt_was_refined1 {
@@ -1621,8 +1970,16 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
     if edge_surface_gap >= no_work && id(e_surface_unique_ix)? != id(e_surface_shared_ix)? {
         let mut degenerate = false;
         let crv_tan = entry(&pv3d_2, 1)?.unitize_or_z();
-        let unique_normal = normal_or_undef(k, e_surface_unique, entry(&st.uv_points, e_surface_unique_ix)?)?;
-        let shared_normal = normal_or_undef(k, e_surface_shared, entry(&st.uv_points, e_surface_shared_ix)?)?;
+        let unique_normal = normal_or_undef(
+            k,
+            e_surface_unique,
+            entry(&st.uv_points, e_surface_unique_ix)?,
+        )?;
+        let shared_normal = normal_or_undef(
+            k,
+            e_surface_shared,
+            entry(&st.uv_points, e_surface_shared_ix)?,
+        )?;
         if are_parallel(unique_normal, shared_normal, Some(this_ang_tol_rad)) {
             degenerate = true;
         }
@@ -1655,14 +2012,29 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
             pt_was_refined1,
             pt_was_refined2.then_some(edge),
             if pt_was_refined2 { st.emate } else { None },
-            [(surface1, uv1s[0]), (surface2, uv1s[1]), (e_surface_unique, uv2s[0]), (e_surface_shared, uv2s[1])],
+            [
+                (surface1, uv1s[0]),
+                (surface2, uv1s[1]),
+                (e_surface_unique, uv2s[0]),
+                (e_surface_shared, uv2s[1]),
+            ],
             solution,
             &mut out,
         )?;
         let (src, edg) = tail_after_apply(geometry, classification, edge, modified, &mut st)?;
         src_curve = src;
         edge_curve = edg;
-        if !tail_curve_curve(k, &*geometry, classification, edge, &src_curve, &edge_curve, xsect_tol_3d, solution, &mut out)? {
+        if !tail_curve_curve(
+            k,
+            &*geometry,
+            classification,
+            edge,
+            &src_curve,
+            &edge_curve,
+            xsect_tol_3d,
+            solution,
+            &mut out,
+        )? {
             return Ok(out);
         }
         if let Some(p) = ignored(src_curve.evaluate_point(k, solution.start.param(0)?))? {
@@ -1673,14 +2045,35 @@ fn refine_large_gap<O: ClassObject, G: ClassGeometryMut<O>, S: Copy>(
         }
         let new_edge_curve_gap = new_edge_curve_point.distance_squared(edge_curve_pt);
         let new_class_curve_gap = new_class_curve_point.distance_squared(src_curve_pt);
-        if new_edge_curve_gap < new_edge_curve_point.scaled_zero() && new_class_curve_gap < new_class_curve_point.scaled_zero() {
+        if new_edge_curve_gap < new_edge_curve_point.scaled_zero()
+            && new_class_curve_gap < new_class_curve_point.scaled_zero()
+        {
             return Ok(out);
         }
-        let gaps = new_gaps(k, new_class_curve_point, new_edge_curve_point, solution, &surfaces, &st)?;
-        if gaps.success && (gaps.curve_edge_gap > no_work || gaps.curve_surface_gap > no_work || gaps.edge_surface_gap > no_work) {
+        let gaps = new_gaps(
+            k,
+            new_class_curve_point,
+            new_edge_curve_point,
+            solution,
+            &surfaces,
+            &st,
+        )?;
+        if gaps.success
+            && (gaps.curve_edge_gap > no_work
+                || gaps.curve_surface_gap > no_work
+                || gaps.edge_surface_gap > no_work)
+        {
             // the recursion resets bSSSPointFlag and dDeviation and shares the counter
             // (input-bounded: at most MAX_REFINE_RECURSION levels)
-            out = refine_cci_to_surfaces_mut(k, geometry, classification, solution, edge, out.sss_point, out.recursion_count)?;
+            out = refine_cci_to_surfaces_mut(
+                k,
+                geometry,
+                classification,
+                solution,
+                edge,
+                out.sss_point,
+                out.recursion_count,
+            )?;
         }
     }
     Ok(out)
@@ -1698,12 +2091,23 @@ fn new_gaps<O, S: Copy>(
 ) -> Result<super::p1::CciSurfaceGaps> {
     let srfs: Vec<&Surface> = surfaces.iter().collect();
     let uvs: Vec<Option<&Curve>> = st.uv_curves.iter().map(Option::as_ref).collect();
-    super::p1::get_cci_surface_gaps(k, class_curve_point, edge_curve_point, solution, &srfs, &uvs, st.edge_surface_count)
+    super::p1::get_cci_surface_gaps(
+        k,
+        class_curve_point,
+        edge_curve_point,
+        solution,
+        &srfs,
+        &uvs,
+        st.edge_surface_count,
+    )
 }
 
 /// `sUVPoints[i] = uv` (`InvalidInput` past the list, which upstream writes unchecked).
 fn set_uv(points: &mut [Point2], i: usize, uv: Point2) -> Result<()> {
-    *points.get_mut(i).ok_or(SolidError::invalid_input(OP_REFINE, "index past the UV point list"))? = uv;
+    *points.get_mut(i).ok_or(SolidError::invalid_input(
+        OP_REFINE,
+        "index past the UV point list",
+    ))? = uv;
     Ok(())
 }
 
@@ -1752,7 +2156,9 @@ mod tests {
         c.set_curve(Some(H(0, ClassObjectKind::Curve)), false);
         c.set_size(k, bounds.len() - 1).ok();
         for (i, w) in bounds.windows(2).enumerate() {
-            c.at_mut(i).unwrap().set_interval(&Extent1d::from_min_max(w[0], w[1]));
+            c.at_mut(i)
+                .unwrap()
+                .set_interval(&Extent1d::from_min_max(w[0], w[1]));
         }
         c.interval = Extent1d::from_min_max(bounds[0], *bounds.last().unwrap());
         c
@@ -1778,9 +2184,16 @@ mod tests {
         c.reset(&k, &ResetOptions::default()).unwrap();
         assert_eq!(c.size(), 1);
         assert_eq!(c.at(0).unwrap().start.src_zone_tol_3d(), ZONE_TOL_3D);
-        let opts = ResetOptions { uv_curve: Some(H(0, ClassObjectKind::Curve)), zone_tol_3d: 0.0, ..ResetOptions::default() };
+        let opts = ResetOptions {
+            uv_curve: Some(H(0, ClassObjectKind::Curve)),
+            zone_tol_3d: 0.0,
+            ..ResetOptions::default()
+        };
         assert!(c.reset(&k, &opts).is_err());
-        let opts = ResetOptions { interval: Some(Extent1d::from_min_max(0.0, 2.0)), ..opts };
+        let opts = ResetOptions {
+            interval: Some(Extent1d::from_min_max(0.0, 2.0)),
+            ..opts
+        };
         c.reset(&k, &opts).unwrap();
         assert_eq!(c.curve(), None);
         assert_eq!(c.src_zone_tol_3d(), UNINIT_TOL);
@@ -1792,7 +2205,13 @@ mod tests {
         use crate::curve::hermite_curve::HermiteCurve;
         let k = Kernel::default();
         let mut g = line();
-        let h = HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 3);
+        let h = HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            3,
+        );
         g.0.push(Curve::from(h));
         let line_h = H(0, ClassObjectKind::Curve);
         let herm_h = H(1, ClassObjectKind::Curve);
@@ -1819,11 +2238,14 @@ mod tests {
         let k = Kernel::default();
         let g = line();
         let mut c = cc(&k, &[0.0, 0.25, 0.5, 1.0]);
-        assert!(c.connect_intervals(3, IntervalPosition::Start, true).is_err());
+        assert!(c
+            .connect_intervals(3, IntervalPosition::Start, true)
+            .is_err());
         c.connect_intervals(1, IntervalPosition::End, true).unwrap();
         assert_eq!(c.size(), 2);
         assert_eq!(c.at(1).unwrap().min(), 0.25);
-        c.connect_intervals(0, IntervalPosition::Start, true).unwrap();
+        c.connect_intervals(0, IntervalPosition::Start, true)
+            .unwrap();
         assert_eq!(c.interval().min(), 0.25);
 
         let mut c = cc(&k, &[0.0, 0.25, 0.5, 1.0]);
@@ -1846,8 +2268,12 @@ mod tests {
         let (p, t) = c.classify_crv_loc_by_index(&k, &g, 2).unwrap();
         assert_eq!((p.x, t), (1.0, 1.0));
         assert!(c.classify_crv_loc_by_index(&k, &g, 3).is_err());
-        assert!(!c.has_dead_topology_point_object(&g, Some(&Brep::new())).unwrap());
-        assert!(c.interval_min_uv(&k, &g, 0, Point2::new(0.0, 0.0)).is_err_and(|e| !e.is_unported()));
+        assert!(!c
+            .has_dead_topology_point_object(&g, Some(&Brep::new()))
+            .unwrap());
+        assert!(c
+            .interval_min_uv(&k, &g, 0, Point2::new(0.0, 0.0))
+            .is_err_and(|e| !e.is_unported()));
         let s: Solution<H> = Solution::new();
         let r = refine_cci_to_surfaces(&c, &s, None, Point3::new(1.0, 2.0, 3.0), 6).unwrap();
         assert_eq!(r.recursion_count, 7);
@@ -1875,7 +2301,10 @@ mod tests {
         use crate::surface::plane::Plane;
         let k = Kernel::default();
         let mut g = line();
-        let owner = ObjectRef { type_code: crate::topology::edge::TYPE, key: ObjectKey(7) };
+        let owner = ObjectRef {
+            type_code: crate::topology::edge::TYPE,
+            key: ObjectKey(7),
+        };
         let _ = g.0[0].set_owner(Some(owner), None);
         g.0[0].set_owner_zone_tol_3d(Some(1e-3));
         let c = cc(&k, &[0.0, 1.0]);
@@ -1885,8 +2314,24 @@ mod tests {
         let mut sol = Solution::<H>::new();
         sol.start.parameters[0] = 0.5;
         sol.start.parameters[1] = 0.5;
-        let mut out = RefineCci { sss_point_flag: false, sss_point: Point3::new(0.5, 0.0, 0.0), deviation: 0.0, recursion_count: 0 };
-        tail_apply(&k, &mut g, &c, true, None, None, [(&plane, uv), (&side, uv), (&plane, uv), (&side, uv)], &mut sol, &mut out).unwrap();
+        let mut out = RefineCci {
+            sss_point_flag: false,
+            sss_point: Point3::new(0.5, 0.0, 0.0),
+            deviation: 0.0,
+            recursion_count: 0,
+        };
+        tail_apply(
+            &k,
+            &mut g,
+            &c,
+            true,
+            None,
+            None,
+            [(&plane, uv), (&side, uv), (&plane, uv), (&side, uv)],
+            &mut sol,
+            &mut out,
+        )
+        .unwrap();
         assert_eq!(g.0[0].owner(), Some(owner));
         assert_eq!(g.0[0].owner_zone_tol_3d(), Some(1e-3));
     }

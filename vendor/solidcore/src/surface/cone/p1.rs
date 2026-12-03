@@ -137,7 +137,9 @@ use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{max3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, INFINITE_PARAMETER, PI, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_surface::p2::EditNotify;
-use crate::nurbs::b_spline_surface::{BSplineSurfaceForm, IsoCurveOptions, LocationType, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurfaceForm, IsoCurveOptions, LocationType, SurfParamType,
+};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::surface::surf_of_revolution::p1::gen_max_analytic_domain;
 use crate::surface::surf_of_revolution::{RevolutionIsoCurve, SurfOfRevolution};
@@ -164,7 +166,11 @@ fn deg2rad(a: f64) -> f64 {
 }
 
 fn status(operation: &'static str, code: i32) -> SolidError {
-    SolidError::Upstream { operation, code, entity: None }
+    SolidError::Upstream {
+        operation,
+        code,
+        entity: None,
+    }
 }
 
 /// The apex of a cone ([`Cone::apex`], `GetApex`).
@@ -252,23 +258,42 @@ pub struct Cone {
 /// negated STEP height interval is not the NURB's. An inside-out unbounded cone's NURB
 /// runs over the STEP heights reversed, so negation holds only for an interval symmetric
 /// about 0 (the infinite cylinder's), where it is kept.
-fn unbounded_maps_linearly(k: &Kernel, inside_out: bool, step_ivl: &Extent1d, nurb_ivl: &Extent1d) -> bool {
+fn unbounded_maps_linearly(
+    k: &Kernel,
+    inside_out: bool,
+    step_ivl: &Extent1d,
+    nurb_ivl: &Extent1d,
+) -> bool {
     k.fixes.cone_unbounded_parameterized_as_nurb
         && inside_out
-        && (nurb_ivl.min().to_bits() != (-step_ivl.max()).to_bits() || nurb_ivl.max().to_bits() != (-step_ivl.min()).to_bits())
+        && (nurb_ivl.min().to_bits() != (-step_ivl.max()).to_bits()
+            || nurb_ivl.max().to_bits() != (-step_ivl.min()).to_bits())
 }
 
 /// The cone's `ConvertUVFromNURBSToSTEP` on its base parts (the virtual the
 /// inherited `UpdateAnalyticalDomain` calls); see [`Cone::convert_uv_from_nurbs_to_step`].
-pub(crate) fn cone_convert_uv_from_nurbs_to_step(rev: &SurfOfRevolution, inside_out: bool, k: &Kernel, nurbs_uv: Point2) -> Result<Point2> {
+pub(crate) fn cone_convert_uv_from_nurbs_to_step(
+    rev: &SurfOfRevolution,
+    inside_out: bool,
+    k: &Kernel,
+    nurbs_uv: Point2,
+) -> Result<Point2> {
     // swap NurbPoint when needed
     let step_ivl = rev.anal_uv_domain.v_interval();
     let nurb_domain = rev.base.natural_uv_domain();
-    let (nurb_uv, nurb_ivl) =
-        if rev.swap_uv { (Point2::new(nurbs_uv.y, nurbs_uv.x), nurb_domain.u_interval()) } else { (nurbs_uv, nurb_domain.v_interval()) };
+    let (nurb_uv, nurb_ivl) = if rev.swap_uv {
+        (
+            Point2::new(nurbs_uv.y, nurbs_uv.x),
+            nurb_domain.u_interval(),
+        )
+    } else {
+        (nurbs_uv, nurb_domain.v_interval())
+    };
 
     // convert sweep coordinate
-    let circle = rev.polar_curve().ok_or(SolidError::null_pointer(OP_TO_STEP))?;
+    let circle = rev
+        .polar_curve()
+        .ok_or(SolidError::null_pointer(OP_TO_STEP))?;
     let (x, _exact) = rev.polar.convert_to_polar_parameter(k, circle, nurb_uv.x)?;
 
     // convert linear coordinate
@@ -299,11 +324,23 @@ pub(crate) fn cone_iso_curve(
     uv_iso_curve: bool,
 ) -> Result<RevolutionIsoCurve> {
     // get the BSplineCurve
-    let iso = rev.base.create_iso_parametric_curve(k, surf_param, iso_parameter, IsoCurveOptions { domain: domain.copied(), uv_iso_curve })?;
+    let iso = rev.base.create_iso_parametric_curve(
+        k,
+        surf_param,
+        iso_parameter,
+        IsoCurveOptions {
+            domain: domain.copied(),
+            uv_iso_curve,
+        },
+    )?;
 
     // low work - when curve is degenerate don't bother making a circle or line
     if iso.curve.is_degenerate(k, EFF_ZERO, None)? {
-        return Ok(RevolutionIsoCurve { curve: Curve::from(iso.curve), max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve });
+        return Ok(RevolutionIsoCurve {
+            curve: Curve::from(iso.curve),
+            max_gap_3d: iso.max_gap_3d,
+            uv_iso_curve: iso.uv_iso_curve,
+        });
     }
     let iso_curve = &iso.curve;
 
@@ -350,7 +387,13 @@ pub(crate) fn cone_iso_curve(
     };
     let mid_point = iso_curve.evaluate_point(nurb_ivl.mid())?;
 
-    let scaled_zero = EFF_ZERO * (1.0 + max3(min_point.max_dimension(), mid_point.max_dimension(), cone_origin.max_dimension()));
+    let scaled_zero = EFF_ZERO
+        * (1.0
+            + max3(
+                min_point.max_dimension(),
+                mid_point.max_dimension(),
+                cone_origin.max_dimension(),
+            ));
 
     // branch on direction to make and return a circle or a line
     let curve = if step_param == SurfParamType::V {
@@ -374,17 +417,22 @@ pub(crate) fn cone_iso_curve(
             // let Ivl = angles (deg) to min/max points measured in circle coordinate
             // system (statuses ignored upstream; a failed angle is 0)
             let z_axis = cone_z_axis;
-            let angle_min_rad = ignored(z_axis.ccw_angle_between(cone_x_axis, start_vec))?.unwrap_or(0.0);
-            let angle_max_rad = ignored(z_axis.ccw_angle_between(cone_x_axis, end_vec))?.unwrap_or(0.0);
+            let angle_min_rad =
+                ignored(z_axis.ccw_angle_between(cone_x_axis, start_vec))?.unwrap_or(0.0);
+            let angle_max_rad =
+                ignored(z_axis.ccw_angle_between(cone_x_axis, end_vec))?.unwrap_or(0.0);
             let angle_min_deg = angle_min_rad * 180.0 / PI;
             let mut angle_max_deg = angle_max_rad * 180.0 / PI;
-            if angle_max_deg < angle_min_deg || (is_zero(angle_max_deg - angle_min_deg) && !is_zero(nurb_span_size)) {
+            if angle_max_deg < angle_min_deg
+                || (is_zero(angle_max_deg - angle_min_deg) && !is_zero(nurb_span_size))
+            {
                 angle_max_deg += 360.0;
             }
             let _ = anal_interval.set_min_max(angle_min_deg, angle_max_deg);
         } else {
             // let anlytic interval = cone sweep interval
-            let _ = anal_interval.set_min_max(rev.anal_uv_domain.min().x, rev.anal_uv_domain.max().x);
+            let _ =
+                anal_interval.set_min_max(rev.anal_uv_domain.min().x, rev.anal_uv_domain.max().x);
         }
 
         // radius = averaged length of the point to center vectors
@@ -401,7 +449,11 @@ pub(crate) fn cone_iso_curve(
             cone_y_axis,
             anal_interval,
             radius,
-            &EllipseOptions { dim: 3, nurb: Some(iso_curve), inside_out: false },
+            &EllipseOptions {
+                dim: 3,
+                nurb: Some(iso_curve),
+                inside_out: false,
+            },
         )?;
         Curve::from(circle)
     } else {
@@ -420,7 +472,8 @@ pub(crate) fn cone_iso_curve(
         let mut anal_interval = Extent1d::new();
         if domain.is_none() {
             // let anlytic interval = cone linear interval
-            let _ = anal_interval.set_min_max(rev.anal_uv_domain.min().y, rev.anal_uv_domain.max().y);
+            let _ =
+                anal_interval.set_min_max(rev.anal_uv_domain.min().y, rev.anal_uv_domain.max().y);
         } else {
             // let Ivl = heights to min/max points
             let min_height = (min_point - cone_origin).dot(cone_z_axis);
@@ -432,13 +485,27 @@ pub(crate) fn cone_iso_curve(
         let start_point = min_point - scale * anal_interval.min() * line_vec;
 
         // allocate the line - with analytic domain
-        let mut line = Line::bounded(start_point, line_vec, &anal_interval, &BoundedLineOptions { scale, dim: 3, nurb: Some(iso_curve), inside_out });
+        let mut line = Line::bounded(
+            start_point,
+            line_vec,
+            &anal_interval,
+            &BoundedLineOptions {
+                scale,
+                dim: 3,
+                nurb: Some(iso_curve),
+                inside_out,
+            },
+        );
 
         // set pLine Nurb domain (status ignored)
         ignore_status(line.edit_parameterization(&nurb_ivl))?;
         Curve::from(line)
     };
-    Ok(RevolutionIsoCurve { curve, max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve })
+    Ok(RevolutionIsoCurve {
+        curve,
+        max_gap_3d: iso.max_gap_3d,
+        uv_iso_curve: iso.uv_iso_curve,
+    })
 }
 
 impl Cone {
@@ -453,11 +520,23 @@ impl Cone {
     /// the empty surface of revolution, undefined radius and semi-angle.
     #[must_use]
     pub fn empty(cylinder: bool) -> Self {
-        Self { rev: SurfOfRevolution::empty(), base_radius: UNDEF_DOUBLE, semi_angle_deg: UNDEF_DOUBLE, inside_out: false, cylinder }
+        Self {
+            rev: SurfOfRevolution::empty(),
+            base_radius: UNDEF_DOUBLE,
+            semi_angle_deg: UNDEF_DOUBLE,
+            inside_out: false,
+            cylinder,
+        }
     }
 
     /// The `SmSurfOfRevolution(NULL, origin, x, y, domain, swap_uv)` base object.
-    fn rev_base(origin: Point3, x_axis: Vec3, y_axis: Vec3, domain: Extent2d, swap_uv: bool) -> SurfOfRevolution {
+    fn rev_base(
+        origin: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        domain: Extent2d,
+        swap_uv: bool,
+    ) -> SurfOfRevolution {
         let mut rev = SurfOfRevolution::empty();
         rev.planar_generator = true;
         rev.position = Axis2Placement::new(origin, x_axis, y_axis);
@@ -465,7 +544,8 @@ impl Cone {
         rev.swap_uv = swap_uv;
 
         // set form factor
-        rev.base.set_b_spline_surface_form(BSplineSurfaceForm::SurfOfRevolution);
+        rev.base
+            .set_b_spline_surface_form(BSplineSurfaceForm::SurfOfRevolution);
         rev
     }
 
@@ -492,8 +572,13 @@ impl Cone {
         swap_uv: bool,
         inside_out: bool,
     ) -> Result<Self> {
-        let mut cone =
-            Self { rev: Self::rev_base(origin, x_axis, y_axis, Extent2d::new(), swap_uv), base_radius, semi_angle_deg, inside_out, cylinder: false };
+        let mut cone = Self {
+            rev: Self::rev_base(origin, x_axis, y_axis, Extent2d::new(), swap_uv),
+            base_radius,
+            semi_angle_deg,
+            inside_out,
+            cylinder: false,
+        };
 
         // Create generator curve (SmLine)
         let line_pnt = origin + cone.base_radius * x_axis;
@@ -503,7 +588,11 @@ impl Cone {
         let scale = 1.0 / angle_rad.cos();
         // (WR-713: upstream rotates for a positive semi-angle only, leaving the generator
         // of a negative one parallel to the axis)
-        let rotate = if k.fixes.cone_unbounded_parameterized_as_nurb { angle_rad.abs() > EFF_ZERO } else { angle_rad > EFF_ZERO };
+        let rotate = if k.fixes.cone_unbounded_parameterized_as_nurb {
+            angle_rad.abs() > EFF_ZERO
+        } else {
+            angle_rad > EFF_ZERO
+        };
         if rotate {
             let pnt = origin + z_axis * scale;
             let mut rf = Axis2Placement::IDENTITY; // m_vPosition leads to bug
@@ -515,11 +604,25 @@ impl Cone {
         let line_vec = line_vec.unitize_or_z();
 
         // init domain to +/- infinity for cylinders - cones will be adjusted
-        let _ = cone.rev.anal_uv_domain.set_min_max_coords(0.0, -INFINITE_PARAMETER, 360.0, INFINITE_PARAMETER);
+        let _ = cone.rev.anal_uv_domain.set_min_max_coords(
+            0.0,
+            -INFINITE_PARAMETER,
+            360.0,
+            INFINITE_PARAMETER,
+        );
 
         // build generator curve
-        let line =
-            Line::bounded(line_pnt, line_vec, &cone.rev.anal_uv_domain.v_interval(), &BoundedLineOptions { scale, dim: 3, nurb: None, inside_out });
+        let line = Line::bounded(
+            line_pnt,
+            line_vec,
+            &cone.rev.anal_uv_domain.v_interval(),
+            &BoundedLineOptions {
+                scale,
+                dim: 3,
+                nurb: None,
+                inside_out,
+            },
+        );
         cone.rev.gen_curve = Some(Curve::from(line));
 
         // The parameterization of the generator is now the height from the origin.
@@ -530,12 +633,16 @@ impl Cone {
         // infinite cones     run between apex and +infinity
         // (WR-713: a negative semi-angle's cone runs from -infinity up to its apex)
         if !apex.is_cylinder {
-            let (min, max) = if k.fixes.cone_unbounded_parameterized_as_nurb && cone.semi_angle_deg < 0.0 {
-                (-INFINITE_PARAMETER, apex.param)
-            } else {
-                (apex.param, INFINITE_PARAMETER)
-            };
-            let _ = cone.rev.anal_uv_domain.set_min_max_coords(0.0, min, 360.0, max);
+            let (min, max) =
+                if k.fixes.cone_unbounded_parameterized_as_nurb && cone.semi_angle_deg < 0.0 {
+                    (-INFINITE_PARAMETER, apex.param)
+                } else {
+                    (apex.param, INFINITE_PARAMETER)
+                };
+            let _ = cone
+                .rev
+                .anal_uv_domain
+                .set_min_max_coords(0.0, min, 360.0, max);
             // adjust generator curve domain
             cone.adjust_gen_line_with_owner(k, &Extent1d::from_min_max(min, max))?;
         }
@@ -596,7 +703,13 @@ impl Cone {
         make_nurb_gen_curve: bool,
     ) -> Self {
         let mut cone = Self {
-            rev: Self::rev_base(origin, x_axis, y_axis, Extent2d::from_bounds(start_angle, 0.0, end_angle, height), swap_uv),
+            rev: Self::rev_base(
+                origin,
+                x_axis,
+                y_axis,
+                Extent2d::from_bounds(start_angle, 0.0, end_angle, height),
+                swap_uv,
+            ),
             base_radius: bot_radius,
             semi_angle_deg: 0.0,
             inside_out,
@@ -620,7 +733,12 @@ impl Cone {
             origin + bot_radius * x_axis,
             line_vec / length,
             &Extent1d::from_min_max(0.0, height),
-            &BoundedLineOptions { scale: length / height, dim: 3, nurb: None, inside_out },
+            &BoundedLineOptions {
+                scale: length / height,
+                dim: 3,
+                nurb: None,
+                inside_out,
+            },
         );
         cone.rev.gen_curve = Some(Curve::from(line));
         cone
@@ -642,7 +760,8 @@ impl Cone {
         swap_uv: bool,
         inside_out: bool,
     ) -> Result<Self> {
-        let mut c = Self::new_unbounded(k, origin, x_axis, y_axis, radius, 0.0, swap_uv, inside_out)?;
+        let mut c =
+            Self::new_unbounded(k, origin, x_axis, y_axis, radius, 0.0, swap_uv, inside_out)?;
         c.cylinder = true;
         Ok(c)
     }
@@ -663,8 +782,19 @@ impl Cone {
         inside_out: bool,
         make_nurb_gen_curve: bool,
     ) -> Self {
-        let mut c =
-            Self::new_bounded(origin, x_axis, y_axis, radius, radius, start_angle, end_angle, height, swap_uv, inside_out, make_nurb_gen_curve);
+        let mut c = Self::new_bounded(
+            origin,
+            x_axis,
+            y_axis,
+            radius,
+            radius,
+            start_angle,
+            end_angle,
+            height,
+            swap_uv,
+            inside_out,
+            make_nurb_gen_curve,
+        );
         c.cylinder = true;
         c
     }
@@ -677,7 +807,10 @@ impl Cone {
     /// Those of `SmSurfOfRevolution::MakeNurb`.
     pub fn make_nurb(&mut self, k: &Kernel) -> Result<()> {
         let inside_out = self.inside_out;
-        self.rev.make_nurb_with_sweep_params_using(k, None, &|s, k, p, t| Ok(cone_iso_curve(s, inside_out, k, p, t, None, false)?.curve))
+        self.rev
+            .make_nurb_with_sweep_params_using(k, None, &|s, k, p, t| {
+                Ok(cone_iso_curve(s, inside_out, k, p, t, None, false)?.curve)
+            })
     }
 
     /// Builds the NURB of a new cone (the tail of `CreateCanonical`): `SM_ERR` when
@@ -718,11 +851,26 @@ impl Cone {
     ) -> Result<Self> {
         // construct parameterized cone
         let cone = match height {
-            None => Self::new_unbounded(k, origin.origin(), origin.x_axis(), origin.y_axis(), bot_radius, semi_angle_deg, swap_uv, inside_out)?,
+            None => Self::new_unbounded(
+                k,
+                origin.origin(),
+                origin.x_axis(),
+                origin.y_axis(),
+                bot_radius,
+                semi_angle_deg,
+                swap_uv,
+                inside_out,
+            )?,
             Some(h) => {
                 let top_radius = bot_radius + deg2rad(semi_angle_deg).tan() * h;
-                let (cone_inside_out, make_nurb_gen_curve) =
-                    if k.fixes.cone_create_canonical_preserves_inside_out_and_checks_height { (inside_out, false) } else { (false, inside_out) };
+                let (cone_inside_out, make_nurb_gen_curve) = if k
+                    .fixes
+                    .cone_create_canonical_preserves_inside_out_and_checks_height
+                {
+                    (inside_out, false)
+                } else {
+                    (false, inside_out)
+                };
                 Self::new_bounded(
                     origin.origin(),
                     origin.x_axis(),
@@ -765,10 +913,24 @@ impl Cone {
     ) -> Result<Self> {
         // construct parameterized cone
         let cone = if height <= 0.0 {
-            if k.fixes.cone_create_canonical_preserves_inside_out_and_checks_height {
-                return Err(SolidError::invalid_input(OP_CANONICAL, "cone height must be positive"));
+            if k.fixes
+                .cone_create_canonical_preserves_inside_out_and_checks_height
+            {
+                return Err(SolidError::invalid_input(
+                    OP_CANONICAL,
+                    "cone height must be positive",
+                ));
             }
-            Self::new_unbounded(k, origin.origin(), origin.x_axis(), origin.y_axis(), bot_radius, top_radius, swap_uv, inside_out)?
+            Self::new_unbounded(
+                k,
+                origin.origin(),
+                origin.x_axis(),
+                origin.y_axis(),
+                bot_radius,
+                top_radius,
+                swap_uv,
+                inside_out,
+            )?
         } else {
             Self::new_bounded(
                 origin.origin(),
@@ -794,12 +956,24 @@ impl Cone {
     ///
     /// `SM_ERR` for a radius not above `SM_EFF_ZERO` or when the NURB cannot be made;
     /// those of [`Self::new_cylinder_unbounded`].
-    pub fn create_canonical_cylinder(k: &Kernel, origin: &Axis2Placement, radius: f64) -> Result<Self> {
+    pub fn create_canonical_cylinder(
+        k: &Kernel,
+        origin: &Axis2Placement,
+        radius: f64,
+    ) -> Result<Self> {
         // Reject non-positive radius (ctor assert is a no-op in release).
         if radius.partial_cmp(&EFF_ZERO) != Some(core::cmp::Ordering::Greater) {
             return Err(SolidError::sm_err(OP_CYL_CANONICAL));
         }
-        let cylinder = Self::new_cylinder_unbounded(k, origin.origin(), origin.x_axis(), origin.y_axis(), radius, false, false)?;
+        let cylinder = Self::new_cylinder_unbounded(
+            k,
+            origin.origin(),
+            origin.x_axis(),
+            origin.y_axis(),
+            radius,
+            false,
+            false,
+        )?;
         cylinder.finish_canonical(k, OP_CYL_CANONICAL)
     }
 
@@ -945,7 +1119,10 @@ impl Cone {
     }
 
     fn gen(&self) -> Result<&Curve> {
-        self.rev.gen_curve.as_ref().ok_or(SolidError::null_pointer(OP_GEN))
+        self.rev
+            .gen_curve
+            .as_ref()
+            .ok_or(SolidError::null_pointer(OP_GEN))
     }
 
     // ---- equality -------------------------------------------------------------------
@@ -965,7 +1142,9 @@ impl Cone {
         }
 
         // check equivalence of these objects
-        is_zero(self.base_radius - other.base_radius) && is_zero(self.semi_angle_deg - other.semi_angle_deg) && self.inside_out == other.inside_out
+        is_zero(self.base_radius - other.base_radius)
+            && is_zero(self.semi_angle_deg - other.semi_angle_deg)
+            && self.inside_out == other.inside_out
     }
 
     // ---- domains --------------------------------------------------------------------
@@ -977,7 +1156,11 @@ impl Cone {
     ///
     /// `SM_ERR_INVALID_INPUT` past the apex; otherwise [`SolidError::Unported`]
     /// (`SmSurfOfRevolution::AdjustSTEPUVDomain`, unit `surface.surf_of_revolution_p2`).
-    pub fn adjust_step_uv_domain(&mut self, k: &Kernel, new_step_uv_domain: &Extent2d) -> Result<()> {
+    pub fn adjust_step_uv_domain(
+        &mut self,
+        k: &Kernel,
+        new_step_uv_domain: &Extent2d,
+    ) -> Result<()> {
         // Method: just call the parent's version,
         // unless the new domain would result in going past the apex.
         let v_domain = new_step_uv_domain.v_interval();
@@ -990,7 +1173,10 @@ impl Cone {
 
         // the parent's version, with this cone's iso curves for the polar converter
         let inside_out = self.inside_out;
-        self.rev.adjust_step_uv_domain_using(k, new_step_uv_domain, &|s, k, p, t| Ok(cone_iso_curve(s, inside_out, k, p, t, None, false)?.curve))
+        self.rev
+            .adjust_step_uv_domain_using(k, new_step_uv_domain, &|s, k, p, t| {
+                Ok(cone_iso_curve(s, inside_out, k, p, t, None, false)?.curve)
+            })
     }
 
     /// The apex (`GetApex`): for a cylinder (a semi-angle zero to the scaled zero) the
@@ -1003,12 +1189,20 @@ impl Cone {
     pub fn apex(&self, k: &Kernel) -> Result<Apex> {
         let is_cylinder = is_zero(self.semi_angle_deg);
         if is_cylinder {
-            return Ok(Apex { is_cylinder, point: self.rev.position.origin(), param: 0.0 });
+            return Ok(Apex {
+                is_cylinder,
+                point: self.rev.position.origin(),
+                param: 0.0,
+            });
         }
         let height = -self.base_radius / (self.semi_angle_deg * PI / 180.0).tan();
         let point = self.rev.position.origin() + height * self.rev.position.z_axis();
         let param = self.gen()?.step_inversion(k, point)?;
-        Ok(Apex { is_cylinder, point, param })
+        Ok(Apex {
+            is_cylinder,
+            point,
+            param,
+        })
     }
 
     /// The height (`GetHeight`): the STEP domain's height span without NURB, else the
@@ -1024,7 +1218,11 @@ impl Cone {
             return Ok(self.rev.anal_uv_domain.max().y - self.rev.anal_uv_domain.min().y);
         }
         let nurb_domain = self.rev.base.natural_uv_domain();
-        let (top_uv, bot_uv) = if self.inside_out { (nurb_domain.min(), nurb_domain.max()) } else { (nurb_domain.max(), nurb_domain.min()) };
+        let (top_uv, bot_uv) = if self.inside_out {
+            (nurb_domain.min(), nurb_domain.max())
+        } else {
+            (nurb_domain.max(), nurb_domain.min())
+        };
         let top = ignored(self.evaluate_point(k, top_uv))?.unwrap_or(Vec3::UNDEF);
         let bot = ignored(self.evaluate_point(k, bot_uv))?.unwrap_or(Vec3::UNDEF);
         Ok((top - bot).dot(self.rev.position.z_axis()))
@@ -1094,7 +1292,15 @@ impl Cone {
         domain: Option<&Extent2d>,
         uv_iso_curve: bool,
     ) -> Result<RevolutionIsoCurve> {
-        cone_iso_curve(&self.rev, self.inside_out, k, surf_param, iso_parameter, domain, uv_iso_curve)
+        cone_iso_curve(
+            &self.rev,
+            self.inside_out,
+            k,
+            surf_param,
+            iso_parameter,
+            domain,
+            uv_iso_curve,
+        )
     }
 
     /// The sweep iso circle through the height of `reference_point`
@@ -1104,7 +1310,7 @@ impl Cone {
     /// point's direction (the X axis for a point on the axis).
     ///
     /// With `Kernel::fixes.cone_iso_circle_at_axial_height` (WR-704) the function is the
-    /// upstream fork's (tangency-labs/smlib 1279539, with the `SER` of 672a437 on the NURB
+    /// SolidCraft fork's (tangency-labs/smlib 1279539, with the `SER` of 672a437 on the NURB
     /// conversion): the circle's STEP point is the sweep start and the point's projection
     /// onto the axis, clamped to the height interval, with no inversion, and a failed NURB
     /// conversion is returned. A point within `tol_3d` past either end gives that end's
@@ -1119,7 +1325,12 @@ impl Cone {
     /// upstream), [`Self::convert_uv_from_step_to_nurbs`] (status ignored upstream;
     /// returned unless `swap_uv` is set and the polar converter wrote the value used)
     /// and [`Self::create_iso_parametric_curve`].
-    pub fn create_iso_circle_from_point(&self, k: &Kernel, reference_point: Point3, tol_3d: f64) -> Result<Option<Curve>> {
+    pub fn create_iso_circle_from_point(
+        &self,
+        k: &Kernel,
+        reference_point: Point3,
+        tol_3d: f64,
+    ) -> Result<Option<Curve>> {
         // project Point to RevolutionAxis
         let origin = self.rev.position.origin();
         let z_axis = self.rev.position.z_axis();
@@ -1135,7 +1346,10 @@ impl Cone {
             // the circle's StepV is its height (the cone's v is the distance along its
             // axis, see GetRadius): a point within d3DTolerance beyond an end is on that
             // end's circle (WR-704; tangency-labs/smlib 1279539)
-            Point2::new(self.rev.anal_uv_domain.min().x, height_step_ivl.clamp_value(param))
+            Point2::new(
+                self.rev.anal_uv_domain.min().x,
+                height_step_ivl.clamp_value(param),
+            )
         } else {
             // build Step Point on Surface for Point
             let radius = self.radius(param);
@@ -1155,9 +1369,10 @@ impl Cone {
             // within `tol_3d`. Every point whose inversion succeeds is unchanged.
             match self.step_inversion(k, point_on_surface, tol_3d, None) {
                 Ok(inv) => inv.uv,
-                Err(SolidError::Upstream { code, .. }) if code == SM_ERR => {
-                    Point2::new(self.rev.anal_uv_domain.min().x, height_step_ivl.clamp_value(param))
-                }
+                Err(SolidError::Upstream { code, .. }) if code == SM_ERR => Point2::new(
+                    self.rev.anal_uv_domain.min().x,
+                    height_step_ivl.clamp_value(param),
+                ),
                 Err(e) => return Err(e),
             }
         };
@@ -1169,7 +1384,13 @@ impl Cone {
         let (param_type, iso) = match self.convert_uv_from_step_to_nurbs(k, step_uv) {
             Ok(nurb_uv) if self.rev.swap_uv => (SurfParamType::U, nurb_uv.x),
             Ok(nurb_uv) => (SurfParamType::V, nurb_uv.y),
-            Err(e) if e.is_unported_or_cancelled() || !self.rev.swap_uv || k.fixes.cone_iso_circle_at_axial_height => return Err(e),
+            Err(e)
+                if e.is_unported_or_cancelled()
+                    || !self.rev.swap_uv
+                    || k.fixes.cone_iso_circle_at_axial_height =>
+            {
+                return Err(e)
+            }
             Err(e) => match self.sweep_nurbs_param_written(k, step_uv.x)? {
                 Some(x) => (SurfParamType::U, x),
                 None => return Err(e),
@@ -1177,7 +1398,10 @@ impl Cone {
         };
 
         // build and return the isoParametercurve
-        Ok(Some(self.create_iso_parametric_curve(k, param_type, iso, None, false)?.curve))
+        Ok(Some(
+            self.create_iso_parametric_curve(k, param_type, iso, None, false)?
+                .curve,
+        ))
     }
 
     // ---- parameter conversion -------------------------------------------------------
@@ -1193,22 +1417,36 @@ impl Cone {
     /// polar conversion.
     pub fn convert_uv_from_step_to_nurbs(&self, k: &Kernel, step_uv: Point2) -> Result<Point2> {
         // convert sweep coordinate
-        let circle = self.rev.polar_curve().ok_or(SolidError::invalid_input(OP_TO_NURBS, "polar converter has no curve"))?;
-        let (x, _exact) = self.rev.polar.convert_to_nurbs_parameter(k, circle, step_uv.x, 0.0)?;
+        let circle = self.rev.polar_curve().ok_or(SolidError::invalid_input(
+            OP_TO_NURBS,
+            "polar converter has no curve",
+        ))?;
+        let (x, _exact) = self
+            .rev
+            .polar
+            .convert_to_nurbs_parameter(k, circle, step_uv.x, 0.0)?;
         let mut nurbs_uv = Point2::new(x, 0.0);
 
         // get current STEP and NURB intervals switching on m_bSwapUV as needed
         let step_ivl = self.rev.anal_uv_domain.v_interval();
         let nurb_domain = self.rev.base.natural_uv_domain();
-        let nurb_ivl = if self.rev.swap_uv { nurb_domain.u_interval() } else { nurb_domain.v_interval() };
+        let nurb_ivl = if self.rev.swap_uv {
+            nurb_domain.u_interval()
+        } else {
+            nurb_domain.v_interval()
+        };
 
         // convert linear coordinate
         // (WR-713: see `unbounded_maps_linearly`)
-        nurbs_uv.y = if self.rev.is_bounded()? || unbounded_maps_linearly(k, self.inside_out, &step_ivl, &nurb_ivl) {
+        nurbs_uv.y = if self.rev.is_bounded()?
+            || unbounded_maps_linearly(k, self.inside_out, &step_ivl, &nurb_ivl)
+        {
             if self.inside_out {
-                nurb_ivl.max() + ((step_uv.y - step_ivl.min()) / step_ivl.length() * -nurb_ivl.length())
+                nurb_ivl.max()
+                    + ((step_uv.y - step_ivl.min()) / step_ivl.length() * -nurb_ivl.length())
             } else {
-                nurb_ivl.min() + ((step_uv.y - step_ivl.min()) / step_ivl.length() * nurb_ivl.length())
+                nurb_ivl.min()
+                    + ((step_uv.y - step_ivl.min()) / step_ivl.length() * nurb_ivl.length())
             }
         } else if self.inside_out {
             -step_uv.y
@@ -1232,8 +1470,13 @@ impl Cone {
     ///
     /// `InvalidInput` without polar curve; [`SolidError::Unported`].
     fn sweep_nurbs_param_written(&self, k: &Kernel, step_u: f64) -> Result<Option<f64>> {
-        let circle = self.rev.polar_curve().ok_or(SolidError::invalid_input(OP_TO_NURBS, "polar converter has no curve"))?;
-        self.rev.polar.convert_to_nurbs_parameter_or_written(k, circle, step_u, 0.0)
+        let circle = self.rev.polar_curve().ok_or(SolidError::invalid_input(
+            OP_TO_NURBS,
+            "polar converter has no curve",
+        ))?;
+        self.rev
+            .polar
+            .convert_to_nurbs_parameter_or_written(k, circle, step_u, 0.0)
     }
 
     /// The STEP parameters of the NURB parameters `nurbs_uv`
@@ -1257,7 +1500,14 @@ impl Cone {
     /// # Errors
     ///
     /// `SM_ERR` when the NURB evaluation fails.
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize, flags: EvaluateFlags) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec3>> {
         let rows = self.evaluate_rows(k, uv, hu, hv, flags)?;
         let mut d = Vec::with_capacity((hu + 1) * (hv + 1));
         for row in rows {
@@ -1273,7 +1523,14 @@ impl Cone {
     /// # Errors
     ///
     /// As [`Self::evaluate`].
-    pub fn evaluate_rows(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate_rows(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
         // when asked for derivatives - pass the call along to base class (which
         // rejects orders above NL_MAXDER before anything is allocated here)
         let mut d = if hu > 0 || hv > 0 {
@@ -1330,7 +1587,11 @@ impl Cone {
     /// `SM_ERR` for orders above 3.
     pub fn evaluate_step(&self, uv: Point2, hu: usize, hv: usize) -> Result<Vec<Vec3>> {
         // (an order above the limit is refused before the array is read)
-        let n = if hu <= 5 && hv <= 5 { (hu + 1) * (hv + 1) } else { 0 };
+        let n = if hu <= 5 && hv <= 5 {
+            (hu + 1) * (hv + 1)
+        } else {
+            0
+        };
         let mut d = vec![Vec3::ZERO; n];
         self.evaluate_step_into(uv, hu, hv, &mut d)?;
         Ok(d)
@@ -1343,7 +1604,13 @@ impl Cone {
     /// # Errors
     ///
     /// As [`Self::evaluate_step`]; `InvalidInput` when `d` is too short.
-    pub(crate) fn evaluate_step_into(&self, uv: Point2, hu: usize, hv: usize, d: &mut [Vec3]) -> Result<()> {
+    pub(crate) fn evaluate_step_into(
+        &self,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        d: &mut [Vec3],
+    ) -> Result<()> {
         // check input
         if hu > 3 || hv > 3 {
             return Err(SolidError::sm_err(OP_EVAL_STEP)); // Not implemented
@@ -1359,19 +1626,23 @@ impl Cone {
         let min_highest = hu.min(hv);
 
         // per SMLib practice clamp out of bounds UV points
-        if !self.rev.is_out_of_bounds_enabled() && !self.rev.anal_uv_domain.contains_point(uv, 0.0) {
+        if !self.rev.is_out_of_bounds_enabled() && !self.rev.anal_uv_domain.contains_point(uv, 0.0)
+        {
             uv = self.rev.anal_uv_domain.clamp_point(uv);
         }
 
         // evaluate expensive radius and trigonometric functions
         let v = uv.y;
         let r = self.radius(v);
-        let rv = (self.radius(linear_ivl.max()) - self.radius(linear_ivl.min())) / linear_ivl.length();
+        let rv =
+            (self.radius(linear_ivl.max()) - self.radius(linear_ivl.min())) / linear_ivl.length();
         let cos_u = (uv.x * PI / 180.0).cos();
         let sin_u = (uv.x * PI / 180.0).sin();
 
         let n = (hu + 1) * (hv + 1);
-        let d = d.get_mut(..n).ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
+        let d = d
+            .get_mut(..n)
+            .ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
         let mut set = |i: usize, val: Vec3| {
             if let Some(slot) = d.get_mut(i) {
                 *slot = val;
@@ -1431,7 +1702,10 @@ impl Cone {
     ///
     /// None in practice (those of [`Self::evaluate_step`]).
     pub fn evaluate_step_point(&self, uv: Point2) -> Result<Point3> {
-        self.evaluate_step(uv, 0, 0)?.first().copied().ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
+        self.evaluate_step(uv, 0, 0)?
+            .first()
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
     }
 
     // ---- points ---------------------------------------------------------------------
@@ -1451,8 +1725,16 @@ impl Cone {
                 || (self.semi_angle_deg < 0.0 && (test_point - apex.point).dot(z_axis) > 0.0));
 
         // when point is on far side of apex - reflect it through the Apex Point
-        let point = if negate { 2.0 * apex.point - test_point } else { test_point };
-        Ok(PositivePoint { negated: negate, point, apex_param: apex.param })
+        let point = if negate {
+            2.0 * apex.point - test_point
+        } else {
+            test_point
+        };
+        Ok(PositivePoint {
+            negated: negate,
+            point,
+            apex_param: apex.param,
+        })
     }
 
     /// The STEP parameters and location of `point_on_surf` (`STEPInversion`): the point
@@ -1467,7 +1749,13 @@ impl Cone {
     /// `SM_ERR` when the point does not drop onto the generator (upstream leaves the
     /// height unset); those of the start-plane transform and the generator solve; for a
     /// non-planar generator, those of the B-spline inversion and the conversions.
-    pub fn step_inversion(&self, k: &Kernel, point_on_surf: Point3, tol_3d: f64, uv_guess: Option<Point2>) -> Result<ConeStepInversion> {
+    pub fn step_inversion(
+        &self,
+        k: &Kernel,
+        point_on_surf: Point3,
+        tol_3d: f64,
+        uv_guess: Option<Point2>,
+    ) -> Result<ConeStepInversion> {
         // mirror points on the negative side of the apex to the positive side
         let pos = self.positive_point(k, point_on_surf)?;
 
@@ -1492,7 +1780,12 @@ impl Cone {
     ///
     /// Those of [`SurfOfRevolution::step_inversion_unbounded`], of the apex and, for a
     /// non-planar generator, of [`Self::step_inversion`]'s general branch.
-    pub fn step_inversion_unbounded(&self, k: &Kernel, point_on_surf: Point3, tol_3d: f64) -> Result<(Point2, LocationType)> {
+    pub fn step_inversion_unbounded(
+        &self,
+        k: &Kernel,
+        point_on_surf: Point3,
+        tol_3d: f64,
+    ) -> Result<(Point2, LocationType)> {
         let pos = self.positive_point(k, point_on_surf)?;
         let (mut uv, location) = if self.rev.planar_generator {
             self.rev.step_inversion_unbounded(k, pos.point, tol_3d)?
@@ -1544,7 +1837,11 @@ impl Cone {
                 |uv| self.convert_uv_from_nurbs_to_step(k, uv),
             )?
         };
-        Ok(ConeStepInversion { uv: r.uv, location: r.location, inside: r.inside })
+        Ok(ConeStepInversion {
+            uv: r.uv,
+            location: r.location,
+            inside: r.inside,
+        })
     }
 
     // ---- transform ------------------------------------------------------------------
@@ -1559,7 +1856,12 @@ impl Cone {
     ///
     /// `SM_ERR` for a non-uniform or non-positive scale; [`SolidError::Unported`]
     /// from `SmSurfOfRevolution::Transform` (whose other statuses upstream ignores).
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, opt_scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        opt_scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_notifying(k, rotate_n_move, opt_scale, &mut |_| Ok(()))
     }
 
@@ -1579,7 +1881,9 @@ impl Cone {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && opt_scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO)
+            && opt_scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1622,7 +1926,11 @@ impl Cone {
         let semi_angle_deg = self.semi_angle_deg;
         if let Some(CurveKind::Line(gen_line)) = self.rev.gen_curve.as_mut().map(Curve::kind_mut) {
             let mut scaled_zero = EFF_ZERO * (1.0 + v_ivl.length());
-            if !are_same_to_tol(v_ivl.length(), gen_line.step_interval().length(), scaled_zero) {
+            if !are_same_to_tol(
+                v_ivl.length(),
+                gen_line.step_interval().length(),
+                scaled_zero,
+            ) {
                 let angle_rad = deg2rad(semi_angle_deg);
                 let speed = 1.0 / angle_rad.cos();
                 let line_scale = gen_line.line_scale();
@@ -1647,21 +1955,35 @@ impl Cone {
     ///
     /// Those of the binary reads and of the surface of revolution record
     /// ([`SurfOfRevolution::read_from_db`]).
-    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64, cylinder: bool) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        version: u64,
+        cylinder: bool,
+    ) -> Result<Self> {
         // init output object
         let mut cone = Self::empty(cylinder);
 
         // file type
         if db.file_type() == FileType::Ascii {
-            if let Some(v) = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_double) {
+            if let Some(v) = db
+                .in_stream_mut()
+                .and_then(crate::topology::database_io::InputStream::extract_double)
+            {
                 cone.base_radius = v;
             }
             db.go_to_next_line();
-            if let Some(v) = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_double) {
+            if let Some(v) = db
+                .in_stream_mut()
+                .and_then(crate::topology::database_io::InputStream::extract_double)
+            {
                 cone.semi_angle_deg = v;
             }
             db.go_to_next_line();
-            if let Some(v) = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_int) {
+            if let Some(v) = db
+                .in_stream_mut()
+                .and_then(crate::topology::database_io::InputStream::extract_int)
+            {
                 cone.inside_out = v != 0;
             }
             db.go_to_next_line();
@@ -1707,11 +2029,17 @@ pub fn total_coincidence_checker(
     let tol = approx_tol3d(k, tol);
 
     // Init return flags for no coincidence.
-    let none = Coincidence { coincident: false, reversed: None };
+    let none = Coincidence {
+        coincident: false,
+        reversed: None,
+    };
 
     // First try equality operator.
     if this.approx_eq(k, other)? {
-        return Ok(Coincidence { coincident: true, reversed: Some(false) });
+        return Ok(Coincidence {
+            coincident: true,
+            reversed: Some(false),
+        });
     }
 
     if this.type_code() != other.type_code() {
@@ -1730,11 +2058,17 @@ pub fn total_coincidence_checker(
     if this.is_kind_of(LINE_TYPE) {
         let dist_e_e = pt01.distance(pt11);
         if dist_s_s < tol && dist_e_e < tol {
-            return Ok(Coincidence { coincident: true, reversed: Some(false) });
+            return Ok(Coincidence {
+                coincident: true,
+                reversed: Some(false),
+            });
         }
         let dist_e_s = pt01.distance(pt10);
         if dist_s_e < tol && dist_e_s < tol {
-            return Ok(Coincidence { coincident: true, reversed: Some(true) });
+            return Ok(Coincidence {
+                coincident: true,
+                reversed: Some(true),
+            });
         }
         return Ok(none);
     }
@@ -1784,7 +2118,15 @@ pub fn total_coincidence_checker(
     let t2 = other_domain.evaluate(0.5);
     let dist = if rev {
         // (DropPoint's status ignored: a failure leaves bOk FALSE)
-        match ignored(other.drop_point(k, other_domain, pt01, None, tol, Some(t2), SolverOperation::Intersect))? {
+        match ignored(other.drop_point(
+            k,
+            other_domain,
+            pt01,
+            None,
+            tol,
+            Some(t2),
+            SolverOperation::Intersect,
+        ))? {
             Some(d) if d.success => d.distance,
             _ => BIG_DOUBLE,
         }
@@ -1798,7 +2140,10 @@ pub fn total_coincidence_checker(
     }
 
     // All good: coincident curves.
-    Ok(Coincidence { coincident: true, reversed: Some(rev) })
+    Ok(Coincidence {
+        coincident: true,
+        reversed: Some(rev),
+    })
 }
 
 #[cfg(test)]
@@ -1850,7 +2195,8 @@ mod tests {
     #[test]
     fn step_nurbs_round_trip_and_points() {
         for (swap, inside) in [(false, false), (true, false), (false, true), (true, true)] {
-            let c = Cone::create_canonical(&k(), &std_placement(), 1.0, 2.0, 3.0, swap, inside).unwrap();
+            let c = Cone::create_canonical(&k(), &std_placement(), 1.0, 2.0, 3.0, swap, inside)
+                .unwrap();
             for step in [Point2::new(37.0, 0.5), Point2::new(250.0, 2.5)] {
                 let nurb = c.convert_uv_from_step_to_nurbs(&k(), step).unwrap();
                 let back = c.convert_uv_from_nurbs_to_step(&k(), nurb).unwrap();
@@ -1866,9 +2212,19 @@ mod tests {
     fn iso_curves_are_circles_and_lines() {
         let c = cone123();
         let dom = c.rev().base().natural_uv_domain();
-        let circle = c.create_iso_parametric_curve(&k(), SurfParamType::V, dom.v_interval().mid(), None, false).unwrap();
+        let circle = c
+            .create_iso_parametric_curve(
+                &k(),
+                SurfParamType::V,
+                dom.v_interval().mid(),
+                None,
+                false,
+            )
+            .unwrap();
         assert!(circle.curve.is_kind_of(CIRCLE_TYPE));
-        let line = c.create_iso_parametric_curve(&k(), SurfParamType::U, dom.u_interval().mid(), None, true).unwrap();
+        let line = c
+            .create_iso_parametric_curve(&k(), SurfParamType::U, dom.u_interval().mid(), None, true)
+            .unwrap();
         assert!(line.curve.is_kind_of(LINE_TYPE));
         assert!(line.uv_iso_curve.is_some());
         assert!(!line.curve.is_kind_of(ELLIPSE_TYPE));
@@ -1881,18 +2237,39 @@ mod tests {
     #[test]
     fn iso_circle_beyond_the_end_within_tolerance_is_at_the_end() {
         for (swap_uv, inside_out) in [(false, false), (true, false), (false, true), (true, true)] {
-            let c = Cone::create_canonical_with_semi_angle(&k(), &std_placement(), 0.5, 70.0, Some(1.0), swap_uv, inside_out).unwrap();
+            let c = Cone::create_canonical_with_semi_angle(
+                &k(),
+                &std_placement(),
+                0.5,
+                70.0,
+                Some(1.0),
+                swap_uv,
+                inside_out,
+            )
+            .unwrap();
             let tol = 1e-3;
             let height_of = |z: f64| {
-                let circle =
-                    c.create_iso_circle_from_point(&k(), Vec3::new(c.radius(z), 0.0, z), tol).unwrap_or_else(|e| panic!("z = {z}: {e:?}"))?;
-                let start = circle.evaluate_point(&k(), circle.natural_interval().min()).unwrap();
+                let circle = c
+                    .create_iso_circle_from_point(&k(), Vec3::new(c.radius(z), 0.0, z), tol)
+                    .unwrap_or_else(|e| panic!("z = {z}: {e:?}"))?;
+                let start = circle
+                    .evaluate_point(&k(), circle.natural_interval().min())
+                    .unwrap();
                 // the circle lies on the cone: its radius is the cone's at its height
                 let radius = (start.x * start.x + start.y * start.y).sqrt();
-                assert!((radius - c.radius(start.z)).abs() < 1e-9, "z = {z}: circle at {start:?}");
+                assert!(
+                    (radius - c.radius(start.z)).abs() < 1e-9,
+                    "z = {z}: circle at {start:?}"
+                );
                 Some(start.z)
             };
-            for (z, want) in [(0.9995, 0.9995), (1.0, 1.0), (1.0005, 1.0), (1.000684, 1.0), (1.0009, 1.0)] {
+            for (z, want) in [
+                (0.9995, 0.9995),
+                (1.0, 1.0),
+                (1.0005, 1.0),
+                (1.000684, 1.0),
+                (1.0009, 1.0),
+            ] {
                 let got = height_of(z).unwrap_or_else(|| panic!("z = {z}: no circle"));
                 assert!((got - want).abs() < 1e-9, "z = {z}: circle at height {got}");
             }
@@ -1903,10 +2280,16 @@ mod tests {
     #[test]
     fn iso_circle_from_point() {
         let c = cone123();
-        let circle = c.create_iso_circle_from_point(&k(), Vec3::new(5.0, 0.0, 1.5), 1e-9).unwrap().unwrap();
+        let circle = c
+            .create_iso_circle_from_point(&k(), Vec3::new(5.0, 0.0, 1.5), 1e-9)
+            .unwrap()
+            .unwrap();
         assert!(circle.is_kind_of(CIRCLE_TYPE));
         // above the cone: no circle
-        assert!(c.create_iso_circle_from_point(&k(), Vec3::new(5.0, 0.0, 4.0), 1e-9).unwrap().is_none());
+        assert!(c
+            .create_iso_circle_from_point(&k(), Vec3::new(5.0, 0.0, 4.0), 1e-9)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -1919,17 +2302,31 @@ mod tests {
         assert!((inv.uv - Point2::new(120.0, 1.25)).length() < 1e-9);
 
         // the far side of the apex of an infinite 45 degree cone
-        let c45 = Cone::create_canonical_with_semi_angle(&k(), &std_placement(), 0.0, 45.0, None, false, false).unwrap();
+        let c45 = Cone::create_canonical_with_semi_angle(
+            &k(),
+            &std_placement(),
+            0.0,
+            45.0,
+            None,
+            false,
+            false,
+        )
+        .unwrap();
         let pp = c45.positive_point(&k(), Vec3::new(1.0, 0.0, -1.0)).unwrap();
         assert!(pp.negated);
         assert!(close(pp.point, Vec3::new(-1.0, 0.0, 1.0)));
-        let inv = c45.step_inversion(&k(), Vec3::new(1.0, 0.0, -1.0), 1e-9, None).unwrap();
+        let inv = c45
+            .step_inversion(&k(), Vec3::new(1.0, 0.0, -1.0), 1e-9, None)
+            .unwrap();
         assert!((inv.uv.y + 1.0).abs() < 1e-9);
     }
 
     #[test]
     fn cylinders() {
-        assert!(matches!(Cone::create_canonical_cylinder(&k(), &std_placement(), 0.0), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            Cone::create_canonical_cylinder(&k(), &std_placement(), 0.0),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
         let c = Cone::create_canonical_cylinder(&k(), &std_placement(), 2.0).unwrap();
         assert!(c.is_cylinder() && c.is_cylinder_class());
         assert_eq!(c.type_code(), CYLINDER_TYPE);
@@ -1942,8 +2339,31 @@ mod tests {
         assert_eq!(d.min().y, -d.max().y);
         assert!(d.max().y > 0.0);
         // a cone of the same shape is not equal to the cylinder (types differ)
-        let cone = Cone::new_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 2.0, 2.0, 0.0, 360.0, 3.0, false, false, false);
-        let cyl = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 2.0, 0.0, 360.0, 3.0, false, false, false);
+        let cone = Cone::new_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            2.0,
+            2.0,
+            0.0,
+            360.0,
+            3.0,
+            false,
+            false,
+            false,
+        );
+        let cyl = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            2.0,
+            0.0,
+            360.0,
+            3.0,
+            false,
+            false,
+            false,
+        );
         assert!(!cone.approx_eq(&cyl));
         assert!(cone.approx_eq(&cone.clone()));
     }
@@ -1951,20 +2371,45 @@ mod tests {
     #[test]
     fn negative_radius_cylinder_has_no_polar_curve() {
         // MakeNurb ignores the polar converter rebuild's failure (a negative radius)
-        let mut c = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, -1.8, 0.0, 360.0, 4.3, false, false, false);
+        let mut c = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            -1.8,
+            0.0,
+            360.0,
+            4.3,
+            false,
+            false,
+            false,
+        );
         c.make_nurb(&k()).unwrap();
         assert!(c.rev().polar_curve().is_none());
         assert_eq!(c.height(&k()).unwrap(), 0.0);
-        assert!(c.convert_uv_from_step_to_nurbs(&k(), Point2::new(10.0, 1.0)).is_err());
+        assert!(c
+            .convert_uv_from_step_to_nurbs(&k(), Point2::new(10.0, 1.0))
+            .is_err());
         assert!(matches!(
             c.convert_uv_from_nurbs_to_step(&k(), Point2::new(0.5, 0.5)),
-            Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
         ));
     }
 
     #[test]
     fn unbounded_cone_domain_starts_at_apex() {
-        let c = Cone::create_canonical_with_semi_angle(&k(), &std_placement(), 1.0, 45.0, None, false, false).unwrap();
+        let c = Cone::create_canonical_with_semi_angle(
+            &k(),
+            &std_placement(),
+            1.0,
+            45.0,
+            None,
+            false,
+            false,
+        )
+        .unwrap();
         let d = c.rev().step_uv_domain();
         assert!((d.min().y + 1.0).abs() < 1e-12);
         assert_eq!(d.max().y, INFINITE_PARAMETER);
@@ -1976,19 +2421,44 @@ mod tests {
         let mut c = cone123();
         assert!(matches!(
             c.adjust_step_uv_domain(&k(), &Extent2d::from_bounds(0.0, -4.0, 360.0, 3.0)),
-            Err(SolidError::Upstream { code: SM_ERR_INVALID_INPUT, .. })
+            Err(SolidError::Upstream {
+                code: SM_ERR_INVALID_INPUT,
+                ..
+            })
         ));
         // the parent's AdjustSTEPUVDomain is ported (surf_of_revolution_p2)
-        assert!(c.adjust_step_uv_domain(&k(), &Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0)).is_ok());
+        assert!(c
+            .adjust_step_uv_domain(&k(), &Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0))
+            .is_ok());
         assert!(c.transform(&k(), &Axis2Placement::IDENTITY, None).is_ok());
         assert!(matches!(
-            c.transform(&k(), &Axis2Placement::IDENTITY, Some(Vec3::new(1.0, 2.0, 1.0))),
+            c.transform(
+                &k(),
+                &Axis2Placement::IDENTITY,
+                Some(Vec3::new(1.0, 2.0, 1.0))
+            ),
             Err(SolidError::Upstream { code: SM_ERR, .. })
         ));
-        assert!(c.transform(&k(), &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 2.0, 2.0))).is_ok());
+        assert!(c
+            .transform(
+                &k(),
+                &Axis2Placement::IDENTITY,
+                Some(Vec3::new(2.0, 2.0, 2.0))
+            )
+            .is_ok());
         // huge orders fail cleanly
-        assert!(c.evaluate_step(Point2::new(0.0, 1.0), usize::MAX, 1).is_err());
-        assert!(c.evaluate(&k(), Point2::new(0.5, 0.5), usize::MAX, usize::MAX, EvaluateFlags::default()).is_err());
+        assert!(c
+            .evaluate_step(Point2::new(0.0, 1.0), usize::MAX, 1)
+            .is_err());
+        assert!(c
+            .evaluate(
+                &k(),
+                Point2::new(0.5, 0.5),
+                usize::MAX,
+                usize::MAX,
+                EvaluateFlags::default()
+            )
+            .is_err());
     }
 
     #[test]
@@ -2000,7 +2470,9 @@ mod tests {
         let mut db = DatabaseReader::new();
         db.open_for_read(b"1.5\n30\n1\n".to_vec(), FileType::Ascii);
         // the surface of revolution record is missing
-        assert!(!Cone::read_from_db(&k(), &mut db, 30, true).unwrap_err().is_unported());
+        assert!(!Cone::read_from_db(&k(), &mut db, 30, true)
+            .unwrap_err()
+            .is_unported());
     }
 
     #[test]
@@ -2014,16 +2486,47 @@ mod tests {
         let a = line(Vec3::ZERO, Vec3::new(1.0, 2.0, 3.0));
         let unit = Extent1d::from_min_max(0.0, 1.0);
         let same = total_coincidence_checker(&k, &a, &unit, &a.clone(), &unit, 1e-6).unwrap();
-        assert_eq!(same, Coincidence { coincident: true, reversed: Some(false) });
+        assert_eq!(
+            same,
+            Coincidence {
+                coincident: true,
+                reversed: Some(false)
+            }
+        );
         let rev = line(Vec3::new(1.0, 2.0, 3.0), Vec3::ZERO);
-        assert_eq!(total_coincidence_checker(&k, &a, &unit, &rev, &unit, 1e-6).unwrap(), Coincidence { coincident: true, reversed: Some(true) });
+        assert_eq!(
+            total_coincidence_checker(&k, &a, &unit, &rev, &unit, 1e-6).unwrap(),
+            Coincidence {
+                coincident: true,
+                reversed: Some(true)
+            }
+        );
         let apart = line(Vec3::new(5.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0));
-        assert_eq!(total_coincidence_checker(&k, &a, &unit, &apart, &unit, 1e-6).unwrap(), Coincidence { coincident: false, reversed: None });
+        assert_eq!(
+            total_coincidence_checker(&k, &a, &unit, &apart, &unit, 1e-6).unwrap(),
+            Coincidence {
+                coincident: false,
+                reversed: None
+            }
+        );
         let circle = |y: Vec3| {
-            Curve::from(Ellipse::new_circle(&k, Vec3::ZERO, Vec3::X, y, Extent1d::from_min_max(0.0, 360.0), 1.0, &EllipseOptions::default()).unwrap())
+            Curve::from(
+                Ellipse::new_circle(
+                    &k,
+                    Vec3::ZERO,
+                    Vec3::X,
+                    y,
+                    Extent1d::from_min_max(0.0, 360.0),
+                    1.0,
+                    &EllipseOptions::default(),
+                )
+                .unwrap(),
+            )
         };
         let full = Extent1d::from_min_max(0.0, 360.0);
-        let r = total_coincidence_checker(&k, &circle(Vec3::Y), &full, &circle(-Vec3::Y), &full, 1e-6).unwrap();
+        let r =
+            total_coincidence_checker(&k, &circle(Vec3::Y), &full, &circle(-Vec3::Y), &full, 1e-6)
+                .unwrap();
         assert!(r.coincident);
         assert_eq!(r.reversed, Some(true));
     }
@@ -2036,13 +2539,18 @@ mod tests {
         let k = k();
         for swap in [false, true] {
             for inside in [false, true] {
-                let planar = Cone::create_canonical(&k, &std_placement(), 1.0, 2.0, 3.0, swap, inside).unwrap();
+                let planar =
+                    Cone::create_canonical(&k, &std_placement(), 1.0, 2.0, 3.0, swap, inside)
+                        .unwrap();
                 let mut non_planar = planar.clone();
                 non_planar.rev.planar_generator = false;
                 let dom = planar.rev.anal_uv_domain;
                 let (u, v) = (dom.u_interval(), dom.v_interval());
                 for (fu, fv) in [(0.3, 0.4), (0.7, 0.15), (0.55, 0.8)] {
-                    let step = Point2::new(u.min() + fu * (u.max() - u.min()), v.min() + fv * (v.max() - v.min()));
+                    let step = Point2::new(
+                        u.min() + fu * (u.max() - u.min()),
+                        v.min() + fv * (v.max() - v.min()),
+                    );
                     let p = planar.evaluate_step_point(step).unwrap();
                     let a = planar.step_inversion(&k, p, 1e-7, None).unwrap();
                     let b = non_planar.step_inversion(&k, p, 1e-7, None).unwrap();
@@ -2080,7 +2588,10 @@ mod tests {
             let r = 1.0 + v / 3.0;
             let p = Vec3::new(r * u.to_radians().cos(), r * u.to_radians().sin(), v);
             let (uv, _) = non_planar.step_inversion_unbounded(&k, p, 1e-9).unwrap();
-            assert!((uv - Point2::new(u, v)).length() < 1e-9, "({u}, {v}) -> {uv:?}");
+            assert!(
+                (uv - Point2::new(u, v)).length() < 1e-9,
+                "({u}, {v}) -> {uv:?}"
+            );
         }
     }
 
@@ -2092,7 +2603,9 @@ mod tests {
     fn wr63_semi_angle_with_height_preserves_inside_out_under_opt_in() {
         let k_def = k();
         let mut k_opt = k();
-        k_opt.fixes.cone_create_canonical_preserves_inside_out_and_checks_height = true;
+        k_opt
+            .fixes
+            .cone_create_canonical_preserves_inside_out_and_checks_height = true;
 
         let bot = 1.0;
         let semi_deg = 30.0;
@@ -2100,9 +2613,36 @@ mod tests {
         let expected_top = bot + deg2rad(semi_deg).tan() * h;
 
         for swap_uv in [false, true] {
-            let def_cone = Cone::create_canonical_with_semi_angle(&k_def, &std_placement(), bot, semi_deg, Some(h), swap_uv, true).unwrap();
-            let opt_cone = Cone::create_canonical_with_semi_angle(&k_opt, &std_placement(), bot, semi_deg, Some(h), swap_uv, true).unwrap();
-            let two_radii = Cone::create_canonical(&k_opt, &std_placement(), bot, expected_top, h, swap_uv, true).unwrap();
+            let def_cone = Cone::create_canonical_with_semi_angle(
+                &k_def,
+                &std_placement(),
+                bot,
+                semi_deg,
+                Some(h),
+                swap_uv,
+                true,
+            )
+            .unwrap();
+            let opt_cone = Cone::create_canonical_with_semi_angle(
+                &k_opt,
+                &std_placement(),
+                bot,
+                semi_deg,
+                Some(h),
+                swap_uv,
+                true,
+            )
+            .unwrap();
+            let two_radii = Cone::create_canonical(
+                &k_opt,
+                &std_placement(),
+                bot,
+                expected_top,
+                h,
+                swap_uv,
+                true,
+            )
+            .unwrap();
 
             // Default matches pinned C++ (`canonical_semi_with_height_inside_is_mngc`).
             assert!(!def_cone.inside_out(), "swap_uv = {swap_uv}");
@@ -2130,24 +2670,46 @@ mod tests {
             let opt_dom = opt_cone.rev().base().natural_uv_domain();
             let def_start = def_cone.evaluate_point(&k_def, def_dom.min()).unwrap();
             let opt_start = opt_cone.evaluate_point(&k_opt, opt_dom.min()).unwrap();
-            assert!(close(def_start, Vec3::new(bot, 0.0, 0.0)), "swap_uv = {swap_uv}: {def_start:?}");
-            assert!(close(opt_start, Vec3::new(expected_top, 0.0, h)), "swap_uv = {swap_uv}: {opt_start:?}");
+            assert!(
+                close(def_start, Vec3::new(bot, 0.0, 0.0)),
+                "swap_uv = {swap_uv}: {def_start:?}"
+            );
+            assert!(
+                close(opt_start, Vec3::new(expected_top, 0.0, h)),
+                "swap_uv = {swap_uv}: {opt_start:?}"
+            );
 
             // At the midpoint of the NURBS domain, both cones evaluate to the same 3D
             // point with opposite unit surface normals.
             let def_mid = Point2::new(def_dom.u_interval().mid(), def_dom.v_interval().mid());
             let opt_mid = Point2::new(opt_dom.u_interval().mid(), opt_dom.v_interval().mid());
-            let def_rows = def_cone.evaluate_rows(&k_def, def_mid, 1, 1, EvaluateFlags::default()).unwrap();
-            let opt_rows = opt_cone.evaluate_rows(&k_opt, opt_mid, 1, 1, EvaluateFlags::default()).unwrap();
-            assert!(close(def_rows[0][0], opt_rows[0][0]), "swap_uv = {swap_uv}: {:?} vs {:?}", def_rows[0][0], opt_rows[0][0]);
+            let def_rows = def_cone
+                .evaluate_rows(&k_def, def_mid, 1, 1, EvaluateFlags::default())
+                .unwrap();
+            let opt_rows = opt_cone
+                .evaluate_rows(&k_opt, opt_mid, 1, 1, EvaluateFlags::default())
+                .unwrap();
+            assert!(
+                close(def_rows[0][0], opt_rows[0][0]),
+                "swap_uv = {swap_uv}: {:?} vs {:?}",
+                def_rows[0][0],
+                opt_rows[0][0]
+            );
             let def_n = def_rows[1][0].cross(def_rows[0][1]).unitize().unwrap();
             let opt_n = opt_rows[1][0].cross(opt_rows[0][1]).unitize().unwrap();
-            assert!((def_n + opt_n).length() < 1e-12, "swap_uv = {swap_uv}: {def_n:?} vs {opt_n:?}");
+            assert!(
+                (def_n + opt_n).length() < 1e-12,
+                "swap_uv = {swap_uv}: {def_n:?} vs {opt_n:?}"
+            );
 
             // STEP <-> NURBS parameter conversions and evaluations remain consistent.
             for step in [Point2::new(42.0, 0.4), Point2::new(215.0, 1.6)] {
-                let nurb = opt_cone.convert_uv_from_step_to_nurbs(&k_opt, step).unwrap();
-                let back = opt_cone.convert_uv_from_nurbs_to_step(&k_opt, nurb).unwrap();
+                let nurb = opt_cone
+                    .convert_uv_from_step_to_nurbs(&k_opt, step)
+                    .unwrap();
+                let back = opt_cone
+                    .convert_uv_from_nurbs_to_step(&k_opt, nurb)
+                    .unwrap();
                 assert!((back - step).length() < 1e-9, "swap_uv = {swap_uv}");
                 let p_nurb = opt_cone.evaluate_point(&k_opt, nurb).unwrap();
                 let p_step = opt_cone.evaluate_step_point(step).unwrap();
@@ -2164,21 +2726,41 @@ mod tests {
     fn wr63_two_radii_non_positive_height_rejected_under_opt_in() {
         let k_def = k();
         let mut k_opt = k();
-        k_opt.fixes.cone_create_canonical_preserves_inside_out_and_checks_height = true;
+        k_opt
+            .fixes
+            .cone_create_canonical_preserves_inside_out_and_checks_height = true;
 
         for (height, top_radius) in [(0.0, 30.0), (-0.0, 30.0), (-5.0, 30.0), (-1.0, -20.0)] {
             for swap_uv in [false, true] {
                 for inside_out in [false, true] {
                     // Default matches pinned C++ (`canonical_height_zero_top_is_semi`
                     // and `canonical_height_negative_top_is_semi`).
-                    let def_cone = Cone::create_canonical(&k_def, &std_placement(), 1.0, top_radius, height, swap_uv, inside_out).unwrap();
+                    let def_cone = Cone::create_canonical(
+                        &k_def,
+                        &std_placement(),
+                        1.0,
+                        top_radius,
+                        height,
+                        swap_uv,
+                        inside_out,
+                    )
+                    .unwrap();
                     assert_eq!(def_cone.top_height(), INFINITE_PARAMETER);
                     assert!((def_cone.semi_angle_deg() - top_radius).abs() < 1e-12);
                     assert_eq!(def_cone.inside_out(), inside_out);
 
                     // Opt-in rejects non-positive height instead of reinterpreting
                     // `top_radius` as `semi_angle_deg`.
-                    let err = Cone::create_canonical(&k_opt, &std_placement(), 1.0, top_radius, height, swap_uv, inside_out).unwrap_err();
+                    let err = Cone::create_canonical(
+                        &k_opt,
+                        &std_placement(),
+                        1.0,
+                        top_radius,
+                        height,
+                        swap_uv,
+                        inside_out,
+                    )
+                    .unwrap_err();
                     assert!(
                         matches!(
                             err,
@@ -2200,34 +2782,96 @@ mod tests {
 
         let flag_name = "cone_create_canonical_preserves_inside_out_and_checks_height";
         let k_def = k();
-        assert!(!k_def.fixes.cone_create_canonical_preserves_inside_out_and_checks_height);
+        assert!(
+            !k_def
+                .fixes
+                .cone_create_canonical_preserves_inside_out_and_checks_height
+        );
         assert!(UpstreamFixes::NAMES.contains(&flag_name));
 
         let mut k_opt = k();
         *k_opt.fixes.flag_mut(flag_name).unwrap() = true;
-        assert!(k_opt.fixes.cone_create_canonical_preserves_inside_out_and_checks_height);
+        assert!(
+            k_opt
+                .fixes
+                .cone_create_canonical_preserves_inside_out_and_checks_height
+        );
         assert!(k_opt.fixes.flags().any(|f| f == (flag_name, true)));
 
         for swap_uv in [false, true] {
             // Bounded semi-angle cone with `inside_out == false` is unchanged.
-            let def_bounded = Cone::create_canonical_with_semi_angle(&k_def, &std_placement(), 1.5, 25.0, Some(3.0), swap_uv, false).unwrap();
-            let opt_bounded = Cone::create_canonical_with_semi_angle(&k_opt, &std_placement(), 1.5, 25.0, Some(3.0), swap_uv, false).unwrap();
+            let def_bounded = Cone::create_canonical_with_semi_angle(
+                &k_def,
+                &std_placement(),
+                1.5,
+                25.0,
+                Some(3.0),
+                swap_uv,
+                false,
+            )
+            .unwrap();
+            let opt_bounded = Cone::create_canonical_with_semi_angle(
+                &k_opt,
+                &std_placement(),
+                1.5,
+                25.0,
+                Some(3.0),
+                swap_uv,
+                false,
+            )
+            .unwrap();
             assert!(def_bounded.approx_eq(&opt_bounded));
             assert!(!opt_bounded.inside_out());
             assert!(!opt_bounded.rev().make_nurb_gen_curve());
 
             for inside_out in [false, true] {
                 // Unbounded semi-angle cone (`height: None`) is unchanged.
-                let def_unbounded = Cone::create_canonical_with_semi_angle(&k_def, &std_placement(), 1.5, 25.0, None, swap_uv, inside_out).unwrap();
-                let opt_unbounded = Cone::create_canonical_with_semi_angle(&k_opt, &std_placement(), 1.5, 25.0, None, swap_uv, inside_out).unwrap();
+                let def_unbounded = Cone::create_canonical_with_semi_angle(
+                    &k_def,
+                    &std_placement(),
+                    1.5,
+                    25.0,
+                    None,
+                    swap_uv,
+                    inside_out,
+                )
+                .unwrap();
+                let opt_unbounded = Cone::create_canonical_with_semi_angle(
+                    &k_opt,
+                    &std_placement(),
+                    1.5,
+                    25.0,
+                    None,
+                    swap_uv,
+                    inside_out,
+                )
+                .unwrap();
                 assert!(def_unbounded.approx_eq(&opt_unbounded));
                 assert_eq!(opt_unbounded.inside_out(), inside_out);
 
                 // Two-radius cones with any `height > 0.0` (including tiny `1e-9`) are
                 // unchanged.
                 for height in [3.0, 1e-9] {
-                    let def_frustum = Cone::create_canonical(&k_def, &std_placement(), 1.0, 2.0, height, swap_uv, inside_out).unwrap();
-                    let opt_frustum = Cone::create_canonical(&k_opt, &std_placement(), 1.0, 2.0, height, swap_uv, inside_out).unwrap();
+                    let def_frustum = Cone::create_canonical(
+                        &k_def,
+                        &std_placement(),
+                        1.0,
+                        2.0,
+                        height,
+                        swap_uv,
+                        inside_out,
+                    )
+                    .unwrap();
+                    let opt_frustum = Cone::create_canonical(
+                        &k_opt,
+                        &std_placement(),
+                        1.0,
+                        2.0,
+                        height,
+                        swap_uv,
+                        inside_out,
+                    )
+                    .unwrap();
                     assert!(def_frustum.approx_eq(&opt_frustum));
                     assert_eq!(opt_frustum.inside_out(), inside_out);
                 }

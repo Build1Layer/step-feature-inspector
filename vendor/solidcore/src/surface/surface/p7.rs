@@ -113,13 +113,19 @@
 //!   (`plan/upstream-issues/WR-663--addendum-2026-10-31-surface-statuses.md`).
 
 use crate::curve::curve::{Curve, CurveKind};
-use crate::error::{ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, passed_on, Result, SolidError};
+use crate::error::{
+    ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, passed_on, Result, SolidError,
+};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent1d::ExtentNd;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::geom_utility::p2::{evaluate_curve_continuity_with, frenet_from_derivatives, ContinuityOptions, ContinuityType, CurveEval};
+use crate::geom::geom_utility::p2::{
+    evaluate_curve_continuity_with, frenet_from_derivatives, ContinuityOptions, ContinuityType,
+    CurveEval,
+};
 use crate::geom::global_solver::{
-    Branch, GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolutionRequested, SolveRequest, SolverOperation,
+    Branch, GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolutionRequested,
+    SolveRequest, SolverOperation,
 };
 use crate::geom::local_solve_nd::{BoundaryHandler, LocalSolveNd};
 use crate::geom::polar_box::PolarBox;
@@ -129,9 +135,13 @@ use crate::geom::tree::{AuxDataType, Tree};
 use crate::geom::vector2d::Vec2;
 use crate::geom::vector3d::sqrt as sm_sqrt;
 use crate::kernel::Kernel;
-use crate::math::{max2, Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, UNDEF_DOUBLE};
+use crate::math::{
+    max2, Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, UNDEF_DOUBLE,
+};
 use crate::nurbs::b_spline_curve::BSplineCurve;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest, LocationType, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BoundingBoxRequest, LocationType, SurfParamType,
+};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::surface::procedural_blend::NetScope;
@@ -139,8 +149,8 @@ use crate::surface::surface_cache::SurfaceCache;
 use crate::topology::BrepId;
 
 use super::p1::{
-    evaluate_1st_derivatives, evaluate_2nd_derivatives, evaluate_directional_derivs, is_node_valid, CsNormalizeEnfo, OperandDomain,
-    SecondDerivatives, SolveOperands, SurfaceSolveContext,
+    evaluate_1st_derivatives, evaluate_2nd_derivatives, evaluate_directional_derivs, is_node_valid,
+    CsNormalizeEnfo, OperandDomain, SecondDerivatives, SolveOperands, SurfaceSolveContext,
 };
 use super::p2::{derivative_limit, drop_vectors, normal_limit, SurfaceEvaluate};
 use super::{Surface, SurfaceKind};
@@ -163,11 +173,19 @@ const NUM_TEST_POINTS: usize = 5;
 
 /// Entry `[i][j]` of an evaluation matrix (`i` times in `u`, `j` times in `v`).
 fn at(m: &[Vec<Vec3>], i: usize, j: usize) -> Result<Vec3> {
-    m.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| SolidError::invalid_input(OP_MATRIX, "evaluation matrix too small"))
+    m.get(i)
+        .and_then(|r| r.get(j))
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP_MATRIX, "evaluation matrix too small"))
 }
 
 const fn flags(u_side: Side, v_side: Side, non_zero_tangents: bool) -> EvaluateFlags {
-    EvaluateFlags { u_side, v_side, only_upper_half: true, non_zero_tangents }
+    EvaluateFlags {
+        u_side,
+        v_side,
+        only_upper_half: true,
+        non_zero_tangents,
+    }
 }
 
 /// `Evaluate1stDerivatives` whose status upstream ignores: the outputs are
@@ -201,7 +219,13 @@ fn eval_1st_keep<S: SurfaceEvaluate + ?Sized>(
 /// # Errors
 ///
 /// Only [`SolidError::Unported`] from the surface's evaluation.
-pub fn base_evaluate_normal<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+pub fn base_evaluate_normal<S: SurfaceEvaluate + ?Sized>(
+    k: &Kernel,
+    surface: &S,
+    uv: Point2,
+    u_side: Side,
+    v_side: Side,
+) -> Result<Vec3> {
     // locals
     let mut d1 = (Vec3::UNDEF, Vec3::UNDEF, Vec3::UNDEF);
 
@@ -335,7 +359,11 @@ pub fn base_evaluate_normal<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S
                     norm2 /= len;
                     normal = 2.0 * norm1 - norm2; // Linear extrapolation.
                                                   // (passed on with the opt-in fix, WR-663, tangency-labs/smlib 21dcf69)
-                    normal = if k.fixes.query_statuses_pass_on { normal.unitize()? } else { normal.unitize_or_z() };
+                    normal = if k.fixes.query_statuses_pass_on {
+                        normal.unitize()?
+                    } else {
+                        normal.unitize_or_z()
+                    };
                 }
 
                 return Ok(normal);
@@ -361,8 +389,16 @@ pub fn base_evaluate_normal<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S
 
         // If the uv point is at the top of the domain, then its direction just inside
         // the domain would be the opposite of how it is changing.
-        let flip_u = if uv.x > uv_domain.u_interval().mid() { -1.0 } else { 1.0 };
-        let flip_v = if uv.y > uv_domain.v_interval().mid() { -1.0 } else { 1.0 };
+        let flip_u = if uv.x > uv_domain.u_interval().mid() {
+            -1.0
+        } else {
+            1.0
+        };
+        let flip_v = if uv.y > uv_domain.v_interval().mid() {
+            -1.0
+        } else {
+            1.0
+        };
 
         // Note, here we're looking for macroscopic results, so use a bigger tolerance.
         let tol2 = norm_lim * 1000.0;
@@ -452,8 +488,16 @@ pub fn base_evaluate_normal<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S
         // candidate best small step from the input eval point, then all diagonals
         let uvs = [
             Point2::new(
-                if u_side == Side::Left { uv.x + u_step } else { uv.x - u_step },
-                if v_side == Side::Left { uv.y + v_step } else { uv.y - v_step },
+                if u_side == Side::Left {
+                    uv.x + u_step
+                } else {
+                    uv.x - u_step
+                },
+                if v_side == Side::Left {
+                    uv.y + v_step
+                } else {
+                    uv.y - v_step
+                },
             ),
             Point2::new(uv.x + u_step, uv.y + v_step),
             Point2::new(uv.x - u_step, uv.y - v_step),
@@ -532,7 +576,14 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
     let mut uv_max = Vec2::UNDEF;
     let mut uv_mid = Vec2::UNDEF;
     let zero = Vec3::new(0.0, 0.0, 0.0);
-    let mut d2_min = SecondDerivatives { point: Vec3::UNDEF, du: zero, dv: zero, duv: zero, duu: zero, dvv: zero };
+    let mut d2_min = SecondDerivatives {
+        point: Vec3::UNDEF,
+        du: zero,
+        dv: zero,
+        duv: zero,
+        duu: zero,
+        dvv: zero,
+    };
     let mut d2_max = d2_min;
 
     // for every param direction to be checked
@@ -544,7 +595,11 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
         } else {
             param
         };
-        let uv_dir = if this_param == SurfParamType::U { Vec2::new(1.0, 0.0) } else { Vec2::new(0.0, 1.0) };
+        let uv_dir = if this_param == SurfParamType::U {
+            Vec2::new(1.0, 0.0)
+        } else {
+            Vec2::new(0.0, 1.0)
+        };
 
         // for every sample point
         for jj in 0..=NUM_TEST_POINTS {
@@ -571,12 +626,24 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
 
             // evaluate isoParameter endPoints
             if want_continuity {
-                match ignored(evaluate_2nd_derivatives(k, surface, uv_min, Side::Left, Side::Left))? {
+                match ignored(evaluate_2nd_derivatives(
+                    k,
+                    surface,
+                    uv_min,
+                    Side::Left,
+                    Side::Left,
+                ))? {
                     Some(d) => d2_min = d,
                     None if not_shown => return Ok((false, discontinuous)),
                     None => (),
                 }
-                match ignored(evaluate_2nd_derivatives(k, surface, uv_max, Side::Left, Side::Left))? {
+                match ignored(evaluate_2nd_derivatives(
+                    k,
+                    surface,
+                    uv_max,
+                    Side::Left,
+                    Side::Left,
+                ))? {
                     Some(d) => d2_max = d,
                     None if not_shown => return Ok((false, discontinuous)),
                     None => (),
@@ -608,18 +675,33 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
 
             // when asked - compute and save the lowest continuity across the boundary
             if want_continuity {
-                let (first_min, second_min, first_max, second_max) = if this_param == SurfParamType::U {
-                    (d2_min.du, d2_min.duu, d2_max.du, d2_max.duu)
-                } else {
-                    (d2_min.dv, d2_min.dvv, d2_max.dv, d2_max.dvv)
-                };
+                let (first_min, second_min, first_max, second_max) =
+                    if this_param == SurfParamType::U {
+                        (d2_min.du, d2_min.duu, d2_max.du, d2_max.duu)
+                    } else {
+                        (d2_min.dv, d2_min.dvv, d2_max.dv, d2_max.dvv)
+                    };
                 let curve_continuity = match evaluate_curve_continuity_with(
-                    &CurveEval { position: p_min, first: first_min, second: second_min, third: None },
-                    &CurveEval { position: p_max, first: first_max, second: second_max, third: None },
+                    &CurveEval {
+                        position: p_min,
+                        first: first_min,
+                        second: second_min,
+                        third: None,
+                    },
+                    &CurveEval {
+                        position: p_max,
+                        first: first_max,
+                        second: second_max,
+                        third: None,
+                    },
                     CONTINUITY_ANGLE,
-                    &ContinuityOptions { geometric_g2: k.fixes.geometric_g2_continuity },
+                    &ContinuityOptions {
+                        geometric_g2: k.fixes.geometric_g2_continuity,
+                    },
                 ) {
-                    Err(e) if not_shown && !e.is_unported_or_cancelled() => return Ok((false, discontinuous)),
+                    Err(e) if not_shown && !e.is_unported_or_cancelled() => {
+                        return Ok((false, discontinuous))
+                    }
                     r => r?,
                 };
 
@@ -632,7 +714,15 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
             // extra test
             if (min_continuity as i32) > (ContinuityType::Discontinuous as i32) {
                 // filter out very short curve passing as closed curves
-                match ignored(evaluate_directional_derivs(k, surface, uv_mid, uv_dir, 2, Side::Left, Side::Left))? {
+                match ignored(evaluate_directional_derivs(
+                    k,
+                    surface,
+                    uv_mid,
+                    uv_dir,
+                    2,
+                    Side::Left,
+                    Side::Left,
+                ))? {
                     Some(d) => {
                         for (dst, src) in p_mid.iter_mut().zip(d) {
                             *dst = src;
@@ -668,8 +758,16 @@ pub fn base_is_closed<S: SurfaceEvaluate + ?Sized>(
                     }
 
                     // get curvature and radius of curvature
-                    let mid_curv_sq = g_mid.get(2).copied().unwrap_or(Vec3::UNDEF).length_squared();
-                    let mid_radius = if mid_curv_sq > EFF_ZERO_SQ { 1.0 / sm_sqrt(mid_curv_sq) } else { BIG_DOUBLE };
+                    let mid_curv_sq = g_mid
+                        .get(2)
+                        .copied()
+                        .unwrap_or(Vec3::UNDEF)
+                        .length_squared();
+                    let mid_radius = if mid_curv_sq > EFF_ZERO_SQ {
+                        1.0 / sm_sqrt(mid_curv_sq)
+                    } else {
+                        BIG_DOUBLE
+                    };
 
                     // small circles can be closed - but short large radius arcs can't be
                     if mid_radius > tol {
@@ -733,7 +831,13 @@ impl Surface {
     ///
     /// [`SolidError::Unported`]; those of
     /// [`OffsetSurface::evaluate_normal`](crate::surface::offset_surface::OffsetSurface::evaluate_normal).
-    pub fn evaluate_normal(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+    pub fn evaluate_normal(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<Vec3> {
         match self.kind_with_nurb(k)? {
             // SmSphere::EvaluateNormal (the side flags are not used)
             SurfaceKind::Sphere(s) => s.evaluate_normal(uv),
@@ -788,7 +892,9 @@ impl Surface {
             | SurfaceKind::SurfOfExtrusion(_)
             | SurfaceKind::Step(_)
             | SurfaceKind::OffsetSurface(_)
-            | SurfaceKind::SrfInVolume(_) => base_is_closed(k, self, uv_domain, param, opt_tol, want_continuity),
+            | SurfaceKind::SrfInVolume(_) => {
+                base_is_closed(k, self, uv_domain, param, opt_tol, want_continuity)
+            }
         }
     }
 
@@ -809,10 +915,19 @@ impl Surface {
         match self.kind_with_nurb(k)? {
             SurfaceKind::Plane(p) => {
                 let (point, normal, deviation) = p.is_planar();
-                Ok(Planar { is_planar: true, point, normal, deviation })
+                Ok(Planar {
+                    is_planar: true,
+                    point,
+                    normal,
+                    deviation,
+                })
             }
-            SurfaceKind::BSpline(s) => Ok(planar_of(k, s, &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
-            SurfaceKind::BallPatch(s) => Ok(planar_of(k, s.net(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
+            SurfaceKind::BSpline(s) => {
+                Ok(planar_of(k, s, &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d))
+            }
+            SurfaceKind::BallPatch(s) => {
+                Ok(planar_of(k, s.net(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d))
+            }
             // SmSurface::IsPlanar on the blend's own (virtual) CalculateBoundingBox: the
             // net's pseudo box grown by the bound; a box that fails is not planar (the
             // fork's IsPlanar, the only one a blend meets)
@@ -827,7 +942,8 @@ impl Surface {
                     expand_tolerance: None,
                 };
                 let domain = self.natural_uv_domain_with_nurb(k)?;
-                let boxed = ignored(pb.calculate_bounding_box(k, &domain, &req, self))?.and_then(|b| b.pseudo);
+                let boxed = ignored(pb.calculate_bounding_box(k, &domain, &req, self))?
+                    .and_then(|b| b.pseudo);
                 let shown = boxed.is_some();
                 let mut planar = boxed.unwrap_or_else(PseudoBox::new).is_planar(tol_3d);
                 if !shown {
@@ -837,10 +953,30 @@ impl Surface {
             }
             // SmSurfOfRevolution (and SmCone, SmSphere, SmTorus) inherit
             // SmBSplineSurface::CalculateBoundingBox
-            SurfaceKind::Cone(s) => Ok(planar_of(k, s.rev().base(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
-            SurfaceKind::Sphere(s) => Ok(planar_of(k, s.base().base(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
-            SurfaceKind::Torus(s) => Ok(planar_of(k, s.base().base(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
-            SurfaceKind::SurfOfRevolution(s) => Ok(planar_of(k, s.base(), &self.natural_uv_domain_with_nurb(k)?)?.is_planar(tol_3d)),
+            SurfaceKind::Cone(s) => {
+                Ok(
+                    planar_of(k, s.rev().base(), &self.natural_uv_domain_with_nurb(k)?)?
+                        .is_planar(tol_3d),
+                )
+            }
+            SurfaceKind::Sphere(s) => {
+                Ok(
+                    planar_of(k, s.base().base(), &self.natural_uv_domain_with_nurb(k)?)?
+                        .is_planar(tol_3d),
+                )
+            }
+            SurfaceKind::Torus(s) => {
+                Ok(
+                    planar_of(k, s.base().base(), &self.natural_uv_domain_with_nurb(k)?)?
+                        .is_planar(tol_3d),
+                )
+            }
+            SurfaceKind::SurfOfRevolution(s) => {
+                Ok(
+                    planar_of(k, s.base(), &self.natural_uv_domain_with_nurb(k)?)?
+                        .is_planar(tol_3d),
+                )
+            }
             // (and SmSurfOfExtrusion)
             // (`CalculateBoundingBox`'s `GetOrCreateGwNurbPointer` makes a recognised
             // extrusion's NURB)
@@ -850,12 +986,22 @@ impl Surface {
             }
             // SmSurface body: use the virtual box and ignore ordinary failures,
             // which leave the default pseudo box. The kernel is available here.
-            SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => {
-                let pseudo = ignored(self.calculate_bounding_box(k, &self.natural_uv_domain_with_nurb(k)?, [false, true, false], false))?;
+            SurfaceKind::OffsetSurface(_)
+            | SurfaceKind::CurveBounded(_)
+            | SurfaceKind::Step(_)
+            | SurfaceKind::SrfInVolume(_) => {
+                let pseudo = ignored(self.calculate_bounding_box(
+                    k,
+                    &self.natural_uv_domain_with_nurb(k)?,
+                    [false, true, false],
+                    false,
+                ))?;
                 // with the opt-in fix a surface that cannot be boxed is not shown planar
                 // (tangency-labs/smlib 21dcf69)
                 let not_shown = pseudo.is_none() && k.fixes.query_statuses_pass_on;
-                let pseudo = pseudo.and_then(|b| b.pseudo_box).unwrap_or_else(PseudoBox::new);
+                let pseudo = pseudo
+                    .and_then(|b| b.pseudo_box)
+                    .unwrap_or_else(PseudoBox::new);
                 let mut planar = pseudo.is_planar(tol_3d);
                 if not_shown {
                     planar.is_planar = false;
@@ -890,7 +1036,12 @@ impl Surface {
     /// # Errors
     ///
     /// Those of [`Surface::is_flat_corner`].
-    pub fn flat_corners(&self, k: &Kernel, angle_tol_deg: f64, want_points: bool) -> Result<FlatCorners> {
+    pub fn flat_corners(
+        &self,
+        k: &Kernel,
+        angle_tol_deg: f64,
+        want_points: bool,
+    ) -> Result<FlatCorners> {
         // init output
         let mut points = want_points.then_some([Vec3::UNDEF; 4]);
 
@@ -1017,8 +1168,16 @@ impl Surface {
             let m = self.evaluate(k, test_uv, 1, 1, flags(Side::Left, Side::Left, true))?;
 
             // save the nonSingular Unitized tangent
-            let surf_dt = if singular_u { at(&m, 0, 1)? } else { at(&m, 1, 0)? };
-            let surf_dt = if pass { surf_dt.unitize()? } else { surf_dt.unitize_or_z() };
+            let surf_dt = if singular_u {
+                at(&m, 0, 1)?
+            } else {
+                at(&m, 1, 0)?
+            };
+            let surf_dt = if pass {
+                surf_dt.unitize()?
+            } else {
+                surf_dt.unitize_or_z()
+            };
 
             // measure how closely test point dir is to target dir
             let this_f = surf_dt.dot(s_dir);
@@ -1041,7 +1200,9 @@ impl Surface {
             } else {
                 (this_param, near_best_param)
             };
-            if this_f > near_best_f - f_tol && (this_f > near_best_f + f_tol || (cand_s - ds).abs() < (near_best_s - ds).abs()) {
+            if this_f > near_best_f - f_tol
+                && (this_f > near_best_f + f_tol || (cand_s - ds).abs() < (near_best_s - ds).abs())
+            {
                 near_best_f = this_f;
                 near_best_param = this_param;
             }
@@ -1054,16 +1215,35 @@ impl Surface {
 
         // solve with NewtonRaphson iteration starting at the near best param, then
         // the best param
-        let first = singular_param_solve(k, self, uv, s_dir, singular_dir, &s_ivl, s_ivl.evaluate(near_best_param), tol);
+        let first = singular_param_solve(
+            k,
+            self,
+            uv,
+            s_dir,
+            singular_dir,
+            &s_ivl,
+            s_ivl.evaluate(near_best_param),
+            tol,
+        );
         let (stat_ok, mut found, mut found_t) = match ignored(first)? {
             Some((f, t)) => (true, f, t),
             None => (false, false, 0.0),
         };
         let mut found_param = near_best_param;
         if !found {
-            if let Some((f, t)) =
-                ignored_or_pass_on(singular_param_solve(k, self, uv, s_dir, singular_dir, &s_ivl, s_ivl.evaluate(best_param), tol), pass)?
-            {
+            if let Some((f, t)) = ignored_or_pass_on(
+                singular_param_solve(
+                    k,
+                    self,
+                    uv,
+                    s_dir,
+                    singular_dir,
+                    &s_ivl,
+                    s_ivl.evaluate(best_param),
+                    tol,
+                ),
+                pass,
+            )? {
                 found = f;
                 found_t = t;
             }
@@ -1071,14 +1251,21 @@ impl Surface {
         }
 
         // Leave our best value in the return arg
-        let value = if found { found_t } else { s_ivl.evaluate(found_param) };
+        let value = if found {
+            found_t
+        } else {
+            s_ivl.evaluate(found_param)
+        };
         let mut out = uv;
         if singular_u {
             out.x = value;
         } else {
             out.y = value;
         }
-        Ok(DegenParam { uv: out, converged: stat_ok && found })
+        Ok(DegenParam {
+            uv: out,
+            converged: stat_ok && found,
+        })
     }
 
     /// The extrema of the distance from `test_point` to the surface over `uv_domain`
@@ -1103,7 +1290,19 @@ impl Surface {
         opt_target_distance: Option<f64>,
         requested: SolutionRequested,
     ) -> Result<SolutionArray<O>> {
-        self.global_point_solve_0_in(k, surface, None, None, false, uv_domain, op, test_point, distance_tolerance, opt_target_distance, requested)
+        self.global_point_solve_0_in(
+            k,
+            surface,
+            None,
+            None,
+            false,
+            uv_domain,
+            op,
+            test_point,
+            distance_tolerance,
+            opt_target_distance,
+            requested,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1200,7 +1399,19 @@ impl Surface {
         requested: SolutionRequested,
         handles: [Option<O>; 2],
     ) -> Result<SolutionArray<O>> {
-        self.global_curve_solve_in(k, uv_domain, curve, interval, op, distance_tolerance, opt_target_distance, opt_vectors, requested, handles, None)
+        self.global_curve_solve_in(
+            k,
+            uv_domain,
+            curve,
+            interval,
+            op,
+            distance_tolerance,
+            opt_target_distance,
+            opt_vectors,
+            requested,
+            handles,
+            None,
+        )
     }
 
     /// [`Surface::global_curve_solve`] of a face's surface by a caller that holds the
@@ -1261,18 +1472,33 @@ impl Surface {
             Some(context) => solve_surface_cache_with(k, self, handles[1], context)?,
             None => solve_surface_cache(k, self, handles[1])?,
         };
-        let surface_tree = surface_cache.tree().ok_or(SolidError::null_pointer(OP_SOLVE))?;
-        let curve_cache = match crate::curve::curve::p5::make_curve_cache::<O>(k, curve, handles[0]) {
+        let surface_tree = surface_cache
+            .tree()
+            .ok_or(SolidError::null_pointer(OP_SOLVE))?;
+        let curve_cache = match crate::curve::curve::p5::make_curve_cache::<O>(k, curve, handles[0])
+        {
             Ok(c) => c,
-            Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::PreparationRequired { .. }) => {
+            Err(e)
+                if e.is_unported_or_cancelled()
+                    || matches!(e, SolidError::PreparationRequired { .. }) =>
+            {
                 return Err(e);
             }
             Err(_) => return Err(SolidError::null_pointer(OP_SOLVE)),
         };
-        let curve_tree = curve_cache.tree().ok_or(SolidError::null_pointer(OP_SOLVE))?;
+        let curve_tree = curve_cache
+            .tree()
+            .ok_or(SolidError::null_pointer(OP_SOLVE))?;
 
         // instance the solver (the leaf solve reads the curve and the surface cache)
-        let mut gs = super::p1::CsGlobalSolver::new(k, curve_tree, surface_tree, Some(self), *interval, *uv_domain);
+        let mut gs = super::p1::CsGlobalSolver::new(
+            k,
+            curve_tree,
+            surface_tree,
+            Some(self),
+            *interval,
+            *uv_domain,
+        );
         gs.curve = Some(curve);
         gs.surface_cache = Some(&surface_cache);
         if let Some(context) = context.as_deref() {
@@ -1443,21 +1669,40 @@ impl Surface {
         let (cache1, cache2) = match context.as_deref_mut() {
             Some(context) => {
                 let cache1 = solve_surface_cache_with(k, self, handles[0], context)?;
-                (cache1, solve_surface_cache_with(k, other, handles[1], context)?)
+                (
+                    cache1,
+                    solve_surface_cache_with(k, other, handles[1], context)?,
+                )
             }
-            None => (solve_surface_cache(k, self, handles[0])?, solve_surface_cache(k, other, handles[1])?),
+            None => (
+                solve_surface_cache(k, self, handles[0])?,
+                solve_surface_cache(k, other, handles[1])?,
+            ),
         };
         let tree1 = cache1.tree().ok_or(SolidError::null_pointer(OP_SOLVE))?;
         let tree2 = cache2.tree().ok_or(SolidError::null_pointer(OP_SOLVE))?;
 
-        let mut gs = SsGlobalSolver::new(tree1, tree2, [Some(self), Some(other)], *uv_domain, *other_uv_domain, k);
+        let mut gs = SsGlobalSolver::new(
+            tree1,
+            tree2,
+            [Some(self), Some(other)],
+            *uv_domain,
+            *other_uv_domain,
+            k,
+        );
         gs.caches = [Some(&cache1), Some(&cache2)];
         if let Some(context) = context.as_deref() {
             gs.face_queries = context.face_queries();
         }
-        let (domain, other_domain) = (self.natural_uv_domain_with_nurb(k)?, other.natural_uv_domain_with_nurb(k)?);
+        let (domain, other_domain) = (
+            self.natural_uv_domain_with_nurb(k)?,
+            other.natural_uv_domain_with_nurb(k)?,
+        );
         gs.operands = Some(SolveOperands {
-            operands: [handles[0].map(|h| (h, OperandDomain::Surface(domain))), handles[1].map(|h| (h, OperandDomain::Surface(other_domain)))],
+            operands: [
+                handles[0].map(|h| (h, OperandDomain::Surface(domain))),
+                handles[1].map(|h| (h, OperandDomain::Surface(other_domain))),
+            ],
         });
 
         let best = pair_solve_best_answer_sq(op, opt_target_distance, true)?;
@@ -1485,7 +1730,11 @@ impl Surface {
             let mut bboxes = [crate::geom::extent3d::Extent3d::new(); 2];
             let mut uv_domains = [Extent2d::new(); 2];
             for (i, (tree, cache)) in [(tree1, &cache1), (tree2, &cache2)].into_iter().enumerate() {
-                if let (Some(id), Some(b), Some(d)) = (s.nodes.get(i).copied().flatten(), bboxes.get_mut(i), uv_domains.get_mut(i)) {
+                if let (Some(id), Some(b), Some(d)) = (
+                    s.nodes.get(i).copied().flatten(),
+                    bboxes.get_mut(i),
+                    uv_domains.get_mut(i),
+                ) {
                     *b = tree.node(id)?.bbox;
                     *d = cache.patch(id)?.aux.uv_domain;
                 }
@@ -1531,7 +1780,17 @@ impl Surface {
             guess.push(0.0);
         }
 
-        let Some(solution) = cs_normalize_local_solve(k, self, curve, op, distance_tolerance, opt_vectors, &intervals, &guess)? else {
+        let Some(solution) = cs_normalize_local_solve(
+            k,
+            self,
+            curve,
+            op,
+            distance_tolerance,
+            opt_vectors,
+            &intervals,
+            &guess,
+        )?
+        else {
             return Ok(None);
         };
 
@@ -1545,12 +1804,18 @@ impl Surface {
         if signed {
             // Vector going from curve to surface
             let vec = p2 - p1;
-            let along = opt_vectors.first().ok_or_else(|| SolidError::invalid_input(OP_LOCAL, "no direction vector"))?;
+            let along = opt_vectors
+                .first()
+                .ok_or_else(|| SolidError::invalid_input(OP_LOCAL, "no direction vector"))?;
             if vec.dot(*along) < 0.0 {
                 dist = -dist;
             }
         }
-        Ok(Some(CurveSurfaceSolution { distance: dist, t: s0, uv }))
+        Ok(Some(CurveSurfaceSolution {
+            distance: dist,
+            t: s0,
+            uv,
+        }))
     }
 
     /// The curves of the parallel projection of `curve` along `projection_vector`
@@ -1642,7 +1907,11 @@ impl Surface {
         mut context: Option<(&mut dyn SurfaceSolveContext<O>, Option<O>)>,
     ) -> Result<(Vec<Curve>, Vec<Option<Curve>>)> {
         // check input (ZERO_VEC_ER: fails unless |v|^2 >= SM_EFF_ZERO_SQ, so also for NaN)
-        if projection_vector.length_squared().partial_cmp(&EFF_ZERO_SQ).is_none_or(core::cmp::Ordering::is_lt) {
+        if projection_vector
+            .length_squared()
+            .partial_cmp(&EFF_ZERO_SQ)
+            .is_none_or(core::cmp::Ordering::is_lt)
+        {
             return Err(SolidError::invalid_input(OP_PROJ, "zero projection vector"));
         }
 
@@ -1650,7 +1919,10 @@ impl Surface {
         // normal (HANG-32): a subnormal one spins the C++ projector, and the FFI already
         // refuses it. Done before any cache or geometry preparation; `None` is unchanged.
         if opt_approx_tol_3d.is_some_and(|t| !(t.is_finite() && t >= f64::MIN_POSITIVE)) {
-            return Err(SolidError::invalid_input(OP_PROJ, "approximation tolerance must be finite, positive and normal (HANG-32)"));
+            return Err(SolidError::invalid_input(
+                OP_PROJ,
+                "approximation tolerance must be finite, positive and normal (HANG-32)",
+            ));
         }
 
         // check state - internal surface continuities are better than C0 (NER; the
@@ -1663,8 +1935,13 @@ impl Surface {
             }
         };
         match context.as_mut() {
-            Some((context, handle)) => context.build_surface_cache(k, self, *handle).map_err(ner)?.surface_continuity_with_kernel(k, uv_domain)?,
-            None => super::p2::surface_cache::<()>(k, self, None).map_err(ner)?.surface_continuity_with_kernel(k, uv_domain)?,
+            Some((context, handle)) => context
+                .build_surface_cache(k, self, *handle)
+                .map_err(ner)?
+                .surface_continuity_with_kernel(k, uv_domain)?,
+            None => super::p2::surface_cache::<()>(k, self, None)
+                .map_err(ner)?
+                .surface_continuity_with_kernel(k, uv_domain)?,
         };
 
         // check state - internal curve continuities are better than C0 (only reported)
@@ -1675,9 +1952,19 @@ impl Surface {
         let projection_distance = if let Some(d) = opt_projection_distance {
             d
         } else {
-            let surf_box = self.calculate_bounding_box(k, uv_domain, [true, false, false], true)?.normal_box.unwrap_or_default();
-            let req = crate::nurbs::b_spline_curve::p2::BoundingBoxRequest { normal: true, pseudo: false, polar: false };
-            let curve_box = curve.calculate_bounding_box(k, &curve.natural_interval(), req, true)?.normal.unwrap_or_default();
+            let surf_box = self
+                .calculate_bounding_box(k, uv_domain, [true, false, false], true)?
+                .normal_box
+                .unwrap_or_default();
+            let req = crate::nurbs::b_spline_curve::p2::BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            };
+            let curve_box = curve
+                .calculate_bounding_box(k, &curve.natural_interval(), req, true)?
+                .normal
+                .unwrap_or_default();
             4.0 * curve_box.max_distance(&surf_box)
         };
 
@@ -1710,7 +1997,10 @@ impl Surface {
             }
             _ => return Err(SolidError::invalid_input(OP_PROJ, "not an SmBSplineCurve")),
         };
-        let mut projection_surface = Surface::from(BSplineSurface::create_linear_sweep(&mut sweep_curve, sweep_vec)?);
+        let mut projection_surface = Surface::from(BSplineSurface::create_linear_sweep(
+            &mut sweep_curve,
+            sweep_vec,
+        )?);
 
         // when working with guessed Projection distance - move the swept surface so that
         // it sweeps forward and backwards from its start point
@@ -1723,18 +2013,20 @@ impl Surface {
         // intersection
         let projection_domain = projection_surface.natural_uv_domain_with_nurb(k)?;
         let x = match context {
-            Some((context, handle)) => crate::intersect::surface_intersector::p5::do_intersection_with_context(
-                k,
-                self,
-                uv_domain,
-                &projection_surface,
-                &projection_domain,
-                [true, true],
-                opt_approx_tol_3d,
-                opt_angle_tol_rad,
-                context,
-                [handle, None],
-            )?,
+            Some((context, handle)) => {
+                crate::intersect::surface_intersector::p5::do_intersection_with_context(
+                    k,
+                    self,
+                    uv_domain,
+                    &projection_surface,
+                    &projection_domain,
+                    [true, true],
+                    opt_approx_tol_3d,
+                    opt_angle_tol_rad,
+                    context,
+                    [handle, None],
+                )?
+            }
             None => crate::intersect::surface_intersector::p5::do_intersection(
                 k,
                 self,
@@ -1772,7 +2064,9 @@ fn planar_of(k: &Kernel, s: &BSplineSurface, uv_domain: &Extent2d) -> Result<Pse
         expand_by_zone_tol: false,
         expand_tolerance: None,
     };
-    Ok(ignored(s.calculate_bounding_box(k, uv_domain, &req))?.and_then(|b| b.pseudo).unwrap_or_else(PseudoBox::new))
+    Ok(ignored(s.calculate_bounding_box(k, uv_domain, &req))?
+        .and_then(|b| b.pseudo)
+        .unwrap_or_else(PseudoBox::new))
 }
 
 /// `dBestAnswerSoFarSq` of `GlobalPointSolve_0`.
@@ -1809,7 +2103,11 @@ pub struct SolutionNodes {
 /// a cache that cannot be built or has no tree is `SM_ERR_NULL_POINTER`). The cache
 /// is built for the solve (no cache store: unit `surface.surface_p1`'s
 /// `CacheMakeOrValidate`); its contents are those of upstream's cached one.
-fn solve_surface_cache<O: SolutionObject>(k: &Kernel, surface: &Surface, handle: Option<O>) -> Result<SurfaceCache<O>> {
+fn solve_surface_cache<O: SolutionObject>(
+    k: &Kernel,
+    surface: &Surface,
+    handle: Option<O>,
+) -> Result<SurfaceCache<O>> {
     let mut cache = match super::p1::get_surface_cache(k, surface, handle) {
         Ok(c) => c,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -1833,21 +2131,33 @@ fn solve_surface_cache_with<O: SolutionObject>(
 ) -> Result<SurfaceCache<O>> {
     let mut cache = match context.build_surface_cache(k, surface, handle) {
         Ok(c) => c,
-        Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::PreparationRequired { .. }) => {
+        Err(e)
+            if e.is_unported_or_cancelled()
+                || matches!(e, SolidError::PreparationRequired { .. }) =>
+        {
             return Err(e);
         }
         Err(_) => return Err(SolidError::null_pointer(OP_SOLVE)),
     };
     match cache.get_tree(k) {
         Ok(_) => Ok(cache),
-        Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::PreparationRequired { .. }) => Err(e),
+        Err(e)
+            if e.is_unported_or_cancelled()
+                || matches!(e, SolidError::PreparationRequired { .. }) =>
+        {
+            Err(e)
+        }
         Err(_) => Err(SolidError::null_pointer(OP_SOLVE)),
     }
 }
 
 /// `dBestAnswerSoFarSq` of `GlobalCurveSolve` (and, with `signed_max`, of
 /// `GlobalSurfaceSolve`).
-fn pair_solve_best_answer_sq(op: SolverOperation, target: Option<f64>, signed_max: bool) -> Result<f64> {
+fn pair_solve_best_answer_sq(
+    op: SolverOperation,
+    target: Option<f64>,
+    signed_max: bool,
+) -> Result<f64> {
     let mut best = BIG_DOUBLE;
     if op == SolverOperation::AtDistance && target.is_none() {
         return Err(SolidError::null_pointer(OP_SOLVE));
@@ -1885,7 +2195,11 @@ fn pair_solve_best_answer_sq(op: SolverOperation, target: Option<f64>, signed_ma
 /// # Errors
 ///
 /// Only [`SolidError::Unported`] (upstream ignores the evaluation statuses).
-pub fn approx_derivative_lengths<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv_domain: &Extent2d) -> Result<Vec2> {
+pub fn approx_derivative_lengths<S: SurfaceEvaluate + ?Sized>(
+    k: &Kernel,
+    surface: &S,
+    uv_domain: &Extent2d,
+) -> Result<Vec2> {
     // Method: simple, just evaluate on a grid and average.
     const NUM_SAMPLES: usize = 4;
     let samples = [0.15, 0.35, 0.65, 0.85];
@@ -1978,7 +2292,11 @@ pub fn compute_higher_order_derivs<S: SurfaceEvaluate + ?Sized>(
     let delta_g1 = vec_d1 - vec;
     let g2 = delta_g1 / step;
 
-    let mut out = HigherOrderDerivs { g2, g3: None, g4: None };
+    let mut out = HigherOrderDerivs {
+        g2,
+        g3: None,
+        g4: None,
+    };
 
     // for 3rd and 4th order directional derivatives
     if want_g3 || want_g4 {
@@ -2017,7 +2335,11 @@ pub fn compute_higher_order_derivs<S: SurfaceEvaluate + ?Sized>(
 ///
 /// Those of `Evaluate1stDerivatives` and of the natural domain (a lazy analytic
 /// surface makes its NURB first); the status of `Unitize` for a zero result.
-pub fn compute_inward_vector<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv: Point2) -> Result<Vec3> {
+pub fn compute_inward_vector<S: SurfaceEvaluate + ?Sized>(
+    k: &Kernel,
+    surface: &S,
+    uv: Point2,
+) -> Result<Vec3> {
     // Surface eval
     let (_, du, dv) = evaluate_1st_derivatives(k, surface, uv, Side::Left, Side::Left)?;
 
@@ -2063,7 +2385,12 @@ pub fn drop_points_to_tangent_plane<S: SurfaceEvaluate + ?Sized>(
     for p in points {
         let diff = *p - pnt;
         // (passed on with the opt-in fix, WR-663, tangency-labs/smlib 21dcf69)
-        if let Some(s) = ignored_or_pass_on(drop_vectors(du, dv, &[diff]), k.fixes.query_statuses_pass_on)?.and_then(|v| v.first().copied()) {
+        if let Some(s) = ignored_or_pass_on(
+            drop_vectors(du, dv, &[diff]),
+            k.fixes.query_statuses_pass_on,
+        )?
+        .and_then(|v| v.first().copied())
+        {
             uv_step = s;
         }
         out.push(uv + uv_step);
@@ -2100,13 +2427,27 @@ pub fn drop_vectors_at<S: SurfaceEvaluate + ?Sized>(
 /// # Errors
 ///
 /// Only [`SolidError::Unported`] (upstream ignores the evaluation statuses).
-pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pnt: Point3, op: SolverOperation) -> Result<Point2> {
+pub fn load_guesses(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    test_pnt: Point3,
+    op: SolverOperation,
+) -> Result<Point2> {
     const GRID_SIZE: usize = 2;
 
     // set gridSize = 1 for linear geometry (an SmBSplineSurface: B-splines and planes)
     let is_bss = surface.is_kind_of(BSplineSurface::TYPE)?;
-    let grid_u = if is_bss && surface.number_control_points(k, SurfParamType::U) == 2 { 1 } else { GRID_SIZE };
-    let grid_v = if is_bss && surface.number_control_points(k, SurfParamType::V) == 2 { 1 } else { GRID_SIZE };
+    let grid_u = if is_bss && surface.number_control_points(k, SurfParamType::U) == 2 {
+        1
+    } else {
+        GRID_SIZE
+    };
+    let grid_v = if is_bss && surface.number_control_points(k, SurfParamType::V) == 2 {
+        1
+    } else {
+        GRID_SIZE
+    };
 
     // get UV mid-point as 1st guess
     let mut close_uv = uv_domain.evaluate(0.5, 0.5);
@@ -2115,7 +2456,13 @@ pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pn
     let mut pt = Vec3::UNDEF;
     let mut su = Vec3::UNDEF;
     let mut sv = Vec3::UNDEF;
-    let mut ok = match ignored(evaluate_1st_derivatives(k, surface, close_uv, Side::Left, Side::Left))? {
+    let mut ok = match ignored(evaluate_1st_derivatives(
+        k,
+        surface,
+        close_uv,
+        Side::Left,
+        Side::Left,
+    ))? {
         Some(d) => {
             (pt, su, sv) = d;
             true
@@ -2144,7 +2491,10 @@ pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pn
     // and the real domain boundary.
     let uv_ext = Extent2d::from_points(
         uv_domain.evaluate(0.5 / ((2 * grid_u) as f64), 0.5 / ((2 * grid_v) as f64)),
-        uv_domain.evaluate(1.0 - 0.5 / ((2 * grid_u) as f64), 1.0 - 0.5 / ((2 * grid_v) as f64)),
+        uv_domain.evaluate(
+            1.0 - 0.5 / ((2 * grid_u) as f64),
+            1.0 - 0.5 / ((2 * grid_v) as f64),
+        ),
     );
 
     let mut suv = Vec3::UNDEF;
@@ -2165,7 +2515,13 @@ pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pn
 
             // skip grid points that don't evaluate to 2nd derivatives
             let mut uv = uv_domain.evaluate(prm_u, prm_v);
-            ok = match ignored(evaluate_2nd_derivatives(k, surface, uv, Side::Left, Side::Left))? {
+            ok = match ignored(evaluate_2nd_derivatives(
+                k,
+                surface,
+                uv,
+                Side::Left,
+                Side::Left,
+            ))? {
                 Some(d) => {
                     pt = d.point;
                     su = d.du;
@@ -2217,7 +2573,13 @@ pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pn
             uv = uv_ext.clamp_point(uv);
 
             // evaluate and judge the New Point
-            ok = match ignored(evaluate_1st_derivatives(k, surface, uv, Side::Left, Side::Left))? {
+            ok = match ignored(evaluate_1st_derivatives(
+                k,
+                surface,
+                uv,
+                Side::Left,
+                Side::Left,
+            ))? {
                 Some(d) => {
                     (pt, su, sv) = d;
                     true
@@ -2257,7 +2619,13 @@ pub fn load_guesses(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, test_pn
 /// # Errors
 ///
 /// Only [`SolidError::Unported`] (upstream ignores the evaluation statuses).
-pub fn pass_sc_convergence_test<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv: Point2, curve: &Curve, parameter: f64) -> Result<bool> {
+pub fn pass_sc_convergence_test<S: SurfaceEvaluate + ?Sized>(
+    k: &Kernel,
+    surface: &S,
+    uv: Point2,
+    curve: &Curve,
+    parameter: f64,
+) -> Result<bool> {
     // with the opt-in fix a point that cannot be evaluated is not shown converged
     // (WR-663, tangency-labs/smlib 21dcf69)
     let not_shown = k.fixes.query_statuses_pass_on;
@@ -2286,7 +2654,10 @@ pub fn pass_sc_convergence_test<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface
     let mut diff = pnt - pv0;
     let scale = 1.0 + pnt.max_dimension();
 
-    if du.dot(diff).abs() > EFF_ZERO * scale || dv.dot(diff).abs() > EFF_ZERO * scale || pv1.dot(diff).abs() > EFF_ZERO * scale {
+    if du.dot(diff).abs() > EFF_ZERO * scale
+        || dv.dot(diff).abs() > EFF_ZERO * scale
+        || pv1.dot(diff).abs() > EFF_ZERO * scale
+    {
         diff = diff.unitize_or_z();
         if du.length_squared() > EFF_ZERO_SQ {
             du = du.unitize_or_z();
@@ -2316,7 +2687,13 @@ pub fn pass_sc_convergence_test<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface
 /// # Errors
 ///
 /// Only [`SolidError::Unported`] (upstream ignores the evaluation statuses).
-pub fn pass_ss_convergence_test<S1, S2>(k: &Kernel, surface: &S1, uv: Point2, surface2: &S2, uv2: Point2) -> Result<bool>
+pub fn pass_ss_convergence_test<S1, S2>(
+    k: &Kernel,
+    surface: &S1,
+    uv: Point2,
+    surface2: &S2,
+    uv2: Point2,
+) -> Result<bool>
 where
     S1: SurfaceEvaluate + ?Sized,
     S2: SurfaceEvaluate + ?Sized,
@@ -2335,7 +2712,11 @@ where
     let (pnt, mut du, mut dv) = d1;
     let (pnt2, mut du2, mut dv2) = d2;
     let mut diff = pnt - pnt2;
-    if du.dot(diff).abs() > EFF_ZERO || dv.dot(diff).abs() > EFF_ZERO || du2.dot(diff).abs() > EFF_ZERO || dv2.dot(diff).abs() > EFF_ZERO {
+    if du.dot(diff).abs() > EFF_ZERO
+        || dv.dot(diff).abs() > EFF_ZERO
+        || du2.dot(diff).abs() > EFF_ZERO
+        || dv2.dot(diff).abs() > EFF_ZERO
+    {
         if diff.length_squared() > EFF_ZERO_SQ {
             diff = diff.unitize_or_z();
         }
@@ -2374,7 +2755,10 @@ pub fn check_seam_drop<S: SurfaceEvaluate + ?Sized>(
         return Err(SolidError::sm_err(OP_SEAM));
     }
 
-    if location != LocationType::USeam && location != LocationType::VSeam && location != LocationType::UvSeam {
+    if location != LocationType::USeam
+        && location != LocationType::VSeam
+        && location != LocationType::UvSeam
+    {
         return Ok(this_uv);
     }
 
@@ -2384,7 +2768,8 @@ pub fn check_seam_drop<S: SurfaceEvaluate + ?Sized>(
     // (both statuses are passed on with the opt-in fix, WR-663, tangency-labs/smlib
     // 21dcf69)
     let pass = k.fixes.query_statuses_pass_on;
-    let pt_der = ignored_or_pass_on(evaluate_step(k, this_surf, this_uv), pass)?.unwrap_or_else(|| vec![vec![Vec3::UNDEF; 2]; 2]);
+    let pt_der = ignored_or_pass_on(evaluate_step(k, this_surf, this_uv), pass)?
+        .unwrap_or_else(|| vec![vec![Vec3::UNDEF; 2]; 2]);
 
     let mut d = (Vec3::UNDEF, Vec3::UNDEF, Vec3::UNDEF);
     if pass {
@@ -2410,18 +2795,30 @@ pub fn check_seam_drop<S: SurfaceEvaluate + ?Sized>(
     let pick = |this_deriv: Vec3| {
         let dot_u = this_deriv.dot(other_u);
         let dot_v = this_deriv.dot(other_v);
-        let other_deriv = if dot_u.abs() > dot_v.abs() { other_u } else { other_v };
+        let other_deriv = if dot_u.abs() > dot_v.abs() {
+            other_u
+        } else {
+            other_v
+        };
         this_deriv.dot(other_deriv) > 0.0
     };
 
     if location == LocationType::USeam || location == LocationType::UvSeam {
         // Closed in U: get our u-deriv
-        out.x = if pick(at(&pt_der, 1, 0)?) { this_domain.min().x } else { this_domain.max().x };
+        out.x = if pick(at(&pt_der, 1, 0)?) {
+            this_domain.min().x
+        } else {
+            this_domain.max().x
+        };
     }
 
     if location == LocationType::VSeam || location == LocationType::UvSeam {
         // Closed in V: get our v-deriv
-        out.y = if pick(at(&pt_der, 0, 1)?) { this_domain.min().y } else { this_domain.max().y };
+        out.y = if pick(at(&pt_der, 0, 1)?) {
+            this_domain.min().y
+        } else {
+            this_domain.max().y
+        };
     }
 
     Ok(out)
@@ -2530,9 +2927,15 @@ pub fn good_drop_result<S: SurfaceEvaluate + ?Sized>(
     }
     let (dsq_guess, dsq_result) = if k.fixes.good_drop_result_distances_in_order {
         // Not upstream (WR-56; tangency-labs/smlib@0b4de8c): each distance to its own point
-        (pt_to_drop.distance_squared(guess_3d), pt_to_drop.distance_squared(srf_point))
+        (
+            pt_to_drop.distance_squared(guess_3d),
+            pt_to_drop.distance_squared(srf_point),
+        )
     } else {
-        (pt_to_drop.distance_squared(srf_point), pt_to_drop.distance_squared(guess_3d))
+        (
+            pt_to_drop.distance_squared(srf_point),
+            pt_to_drop.distance_squared(guess_3d),
+        )
     };
     if dsq_result > dsq_guess {
         return Ok(false);
@@ -2586,8 +2989,13 @@ impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
         // using the Gauss map of the normal.
         if self.base.operation == SolverOperation::Normalize {
             // When we have a child SurfacePatch node
-            if surface_node.aux_type == AuxDataType::BezierSurface && surface_node.child1.is_some() {
-                let surface_id = branch.get(1).copied().flatten().ok_or(SolidError::null_pointer(OP_MAY))?;
+            if surface_node.aux_type == AuxDataType::BezierSurface && surface_node.child1.is_some()
+            {
+                let surface_id = branch
+                    .get(1)
+                    .copied()
+                    .flatten()
+                    .ok_or(SolidError::null_pointer(OP_MAY))?;
                 let patch = cache.patch(surface_id)?;
 
                 // (the second sm_IsNodeValid test upstream repeats the first)
@@ -2635,7 +3043,11 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for SpGlobalSolver<'t, '_, O
         self.local_solve_branch(branch)
     }
 
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         let k = self.kernel;
         self.surface_identical_solutions(k, sol1, sol2)
     }
@@ -2684,7 +3096,9 @@ impl<O: SolutionObject> SsGlobalSolver<'_, '_, O> {
         if self.base.operation == SolverOperation::Normalize {
             let node1 = self.base.branch_node(branch, 0)?;
             let node2 = self.base.branch_node(branch, 1)?;
-            if node1.aux_type == AuxDataType::BezierSurface && node2.aux_type == AuxDataType::BezierSurface {
+            if node1.aux_type == AuxDataType::BezierSurface
+                && node2.aux_type == AuxDataType::BezierSurface
+            {
                 if let [Some(cache1), Some(cache2)] = self.caches {
                     // the patches of the caches the leaf solve reads (unit
                     // surface.surface_p11 hands them over)
@@ -2710,7 +3124,9 @@ impl<O: SolutionObject> SsGlobalSolver<'_, '_, O> {
                     }
                     // (SER inside a SmBoolean function: a failure returns its non-zero
                     // status, TRUE)
-                    let Some((cone_vec, cone_angle)) = ignored(node1.bbox.cone_bound_to(&node2.bbox))? else {
+                    let Some((cone_vec, cone_angle)) =
+                        ignored(node1.bbox.cone_bound_to(&node2.bbox))?
+                    else {
                         return Ok(true);
                     };
                     let polar1 = cache1.polar_box_unstored(k, id1)?;
@@ -2731,7 +3147,10 @@ impl<O: SolutionObject> SsGlobalSolver<'_, '_, O> {
                 // error names the owner of the patch data (surface.surface_cache_p1).
                 // (then sm_IsNodeValid of both nodes, returning SM_SUCCESS = FALSE when
                 // outside, ComputeConeBoundTo and the polar box cone tests)
-                return Err(SolidError::unported("SmBezierAux2d::GetPolarBox", "surface.surface_cache_p1"));
+                return Err(SolidError::unported(
+                    "SmBezierAux2d::GetPolarBox",
+                    "surface.surface_cache_p1",
+                ));
             }
         }
 
@@ -2757,7 +3176,11 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for SsGlobalSolver<'t, '_, O
         self.local_solve_branch(branch)
     }
 
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         let k = self.kernel;
         // (surface::surface::p6)
         self.solutions_identical(k, sol1, sol2)
@@ -2785,7 +3208,14 @@ fn singular_param_solve(
     tol: f64,
 ) -> Result<(bool, f64)> {
     // set up NR solver (the EFO's tolerance is SM_EFF_ZERO, not used)
-    let mut efo = super::p1::FindSingularParamWithGivenTangentDir::new(k, surface, uv, dir, singular_dir, EFF_ZERO);
+    let mut efo = super::p1::FindSingularParamWithGivenTangentDir::new(
+        k,
+        surface,
+        uv,
+        dir,
+        singular_dir,
+        EFF_ZERO,
+    );
     let mut ls = crate::geom::local_solve1d::LocalSolve1d::with_interval(*ivl, false);
     let r = ls.solve_it(&mut efo, start, tol)?;
     Ok((r.found, r.t))
@@ -2813,8 +3243,15 @@ fn cs_normalize_local_solve(
     }
     // Do not do periodicity for this function. Local solvers should not cross seams.
     let periodicities = vec![false; guess.len()];
-    let mut equations =
-        CsNormalizeEnfo::new(k, curve, surface, op, distance_tolerance, (!opt_vectors.is_empty()).then_some(opt_vectors), EFF_ZERO_SQ);
+    let mut equations = CsNormalizeEnfo::new(
+        k,
+        curve,
+        surface,
+        op,
+        distance_tolerance,
+        (!opt_vectors.is_empty()).then_some(opt_vectors),
+        EFF_ZERO_SQ,
+    );
     let mut solver = LocalSolveNd::new(&mut equations, Some(&bounds), Some(&periodicities));
     solver.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
     solver.set_boundary_handler(BoundaryHandler::TotalBoundaryHits, 5);
@@ -2871,12 +3308,20 @@ mod tests {
         // but its short-curve test then rejects them too.
         let s = Surface::from(BSplineSurface::default());
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        assert!(s.evaluate_point(&Kernel::default(), Point2::new(0.0, 0.0)).is_err());
+        assert!(s
+            .evaluate_point(&Kernel::default(), Point2::new(0.0, 0.0))
+            .is_err());
         let off = Kernel::default();
         let mut on = Kernel::default();
         on.fixes.query_statuses_pass_on = true;
-        let closed_off = s.is_closed(&off, &dom, SurfParamType::U, None, false).unwrap().0;
-        let closed_on = s.is_closed(&on, &dom, SurfParamType::U, None, false).unwrap().0;
+        let closed_off = s
+            .is_closed(&off, &dom, SurfParamType::U, None, false)
+            .unwrap()
+            .0;
+        let closed_on = s
+            .is_closed(&on, &dom, SurfParamType::U, None, false)
+            .unwrap()
+            .0;
         assert!(!closed_on);
         assert!(!closed_off);
     }
@@ -2907,7 +3352,10 @@ mod tests {
     }
 
     fn plane() -> Surface {
-        Surface::from(Plane::from_normal(Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0)))
+        Surface::from(Plane::from_normal(
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ))
     }
 
     #[test]
@@ -2921,8 +3369,14 @@ mod tests {
         for reverse_u in [false, true] {
             for reverse_v in [false, true] {
                 let mut net = vec![
-                    vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW)],
-                    vec![CPoint::new(2.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)],
+                    vec![
+                        CPoint::new(0.0, 0.0, 0.0, NOW),
+                        CPoint::new(1.0, 0.0, 0.0, NOW),
+                    ],
+                    vec![
+                        CPoint::new(2.0, 0.0, 0.0, NOW),
+                        CPoint::new(1.0, 1.0, 0.0, NOW),
+                    ],
                 ];
                 if reverse_u {
                     net.reverse();
@@ -2933,7 +3387,9 @@ mod tests {
                     }
                 }
                 let knots = [0.0, 0.0, 1.0, 1.0];
-                let s = Surface::from(BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap());
+                let s = Surface::from(
+                    BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap(),
+                );
                 let index = usize::from(reverse_u) * 2 + usize::from(reverse_v);
                 let flags = 1 << index;
                 assert_eq!(s.flat_corners(&k, 1e-8, false).unwrap().flags, flags);
@@ -2952,16 +3408,38 @@ mod tests {
         let mut k = Kernel::default();
         k.fixes.flat_corners_test_bits = true;
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(3.0, 0.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(2.0, 0.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(3.0, 0.0, 0.0, NOW),
+            ],
         ];
         let knots = [0.0, 0.0, 1.0, 1.0];
-        let s = Surface::from(BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap());
+        let s = Surface::from(
+            BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap(),
+        );
         assert_eq!(s.flat_corners(&k, 1e-8, false).unwrap().flags, 15);
         let result = s.flat_corners(&k, 1e-8, true).unwrap();
         assert_eq!(result.flags, 15);
-        assert_eq!(result.points.unwrap(), [Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0)]);
-        assert_eq!(plane().flat_corners(&k, 1e-8, true).unwrap(), FlatCorners { flags: 0, points: Some([Vec3::UNDEF; 4]) });
+        assert_eq!(
+            result.points.unwrap(),
+            [
+                Vec3::ZERO,
+                Vec3::new(2.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(3.0, 0.0, 0.0)
+            ]
+        );
+        assert_eq!(
+            plane().flat_corners(&k, 1e-8, true).unwrap(),
+            FlatCorners {
+                flags: 0,
+                points: Some([Vec3::UNDEF; 4])
+            }
+        );
     }
 
     /// WR-56 (#1852; the fork's tangency-labs/smlib@0b4de8c): the flat patch
@@ -2974,11 +3452,19 @@ mod tests {
         use crate::nurbs::math::{CPoint, NOW};
 
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 10.0, 0.0, NOW)],
-            vec![CPoint::new(10.0, 0.0, 0.0, NOW), CPoint::new(10.0, 10.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 10.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(10.0, 0.0, 0.0, NOW),
+                CPoint::new(10.0, 10.0, 0.0, NOW),
+            ],
         ];
         let knots = [0.0, 0.0, 1.0, 1.0];
-        let s = Surface::from(BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap());
+        let s = Surface::from(
+            BSplineSurface::from_data(1, 1, 1, 1, 3, 3, &net, &knots, &knots).unwrap(),
+        );
         let domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let point = Point3::new(5.0, 5.0, 1.0);
         let mut sol = SolutionEnd::new();
@@ -2990,7 +3476,9 @@ mod tests {
         let nearer_guess = Point2::new(0.3, 0.5);
         let foot_guess = Point2::new(0.5, 0.5);
         let mut k = Kernel::default();
-        let good = |k: &Kernel, guess: Point2| good_drop_result(k, &s, &domain, point, guess, &sol).unwrap();
+        let good = |k: &Kernel, guess: Point2| {
+            good_drop_result(k, &s, &domain, point, guess, &sol).unwrap()
+        };
         // upstream: the nearer result is refused, the farther one taken
         assert!(!good(&k, nearer_guess));
         assert!(good(&k, foot_guess));
@@ -3016,13 +3504,16 @@ mod tests {
         let s = Surface::from(Plane::from_normal(Point3::ZERO, Vec3::Z));
         let mut k = Kernel::default();
         let result_uv = Point2::new(0.5, 0.5);
-        let (result_point, su, _) = evaluate_1st_derivatives(&k, &s, result_uv, Side::Left, Side::Left).unwrap();
+        let (result_point, su, _) =
+            evaluate_1st_derivatives(&k, &s, result_uv, Side::Left, Side::Left).unwrap();
         let su = su.unitize_or_z();
         let mut sol = SolutionEnd::new();
         sol.solution_value = 1.0;
         *sol.param_mut(0).unwrap() = result_uv.x;
         *sol.param_mut(1).unwrap() = result_uv.y;
-        let good = |k: &Kernel, d: f64| good_drop_result(k, &s, &domain, result_point + d * su, result_uv, &sol).unwrap();
+        let good = |k: &Kernel, d: f64| {
+            good_drop_result(k, &s, &domain, result_point + d * su, result_uv, &sol).unwrap()
+        };
         let tight = EFF_ZERO * (1.0 + (result_point + 1e-6 * su).max_dimension());
         assert!(tight < 1e-11);
         // Upstream: every foot within 1e-4 is taken, and an interior one up to 1e-3
@@ -3052,18 +3543,45 @@ mod tests {
         let k = Kernel::default();
         let s = plane();
         let domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let unsupported = Curve::from(HermiteCurve::new(Point3::new(0.0, 0.0, 0.0), Vec3::X, Point3::new(1.0, 0.0, 0.0), Vec3::X, 3));
-        let call =
-            |approx: Option<f64>, vector: Vec3| s.create_parallel_projection_curves(&k, &domain, &unsupported, vector, Some(1.0), approx, None);
+        let unsupported = Curve::from(HermiteCurve::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::X,
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::X,
+            3,
+        ));
+        let call = |approx: Option<f64>, vector: Vec3| {
+            s.create_parallel_projection_curves(
+                &k,
+                &domain,
+                &unsupported,
+                vector,
+                Some(1.0),
+                approx,
+                None,
+            )
+        };
 
         let rejected = |approx: f64| match call(Some(approx), Vec3::Z) {
             Err(SolidError::InvalidInput { operation, reason }) => {
                 assert_eq!(operation, OP_PROJ);
-                assert_eq!(reason, "approximation tolerance must be finite, positive and normal (HANG-32)");
+                assert_eq!(
+                    reason,
+                    "approximation tolerance must be finite, positive and normal (HANG-32)"
+                );
             }
             other => panic!("approximation tolerance {approx:e} was not rejected: {other:?}"),
         };
-        for approx in [f64::from_bits(1), f64::from_bits(0x000F_FFFF_FFFF_FFFF), 0.0, -0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for approx in [
+            f64::from_bits(1),
+            f64::from_bits(0x000F_FFFF_FFFF_FFFF),
+            0.0,
+            -0.0,
+            -1.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
             rejected(approx);
         }
 
@@ -3095,7 +3613,9 @@ mod tests {
     fn plane_normal_is_axis() {
         let k = &Kernel::default();
         let s = plane();
-        let n = s.evaluate_normal(k, Point2::new(0.2, 0.3), Side::Left, Side::Left).unwrap();
+        let n = s
+            .evaluate_normal(k, Point2::new(0.2, 0.3), Side::Left, Side::Left)
+            .unwrap();
         assert!((n.z - 1.0).abs() < 1e-12);
     }
 
@@ -3109,8 +3629,15 @@ mod tests {
 
     #[test]
     fn best_answer_init() {
-        assert_eq!(point_solve_best_answer_sq(SolverOperation::Maximize, None).unwrap(), 0.0);
-        assert_eq!(pair_solve_best_answer_sq(SolverOperation::Signed3dDirectedMinimize, Some(-2.0), false).unwrap(), -4.0);
+        assert_eq!(
+            point_solve_best_answer_sq(SolverOperation::Maximize, None).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            pair_solve_best_answer_sq(SolverOperation::Signed3dDirectedMinimize, Some(-2.0), false)
+                .unwrap(),
+            -4.0
+        );
         assert!(point_solve_best_answer_sq(SolverOperation::AtDistance, None).is_err());
     }
 
@@ -3140,7 +3667,8 @@ mod tests {
         let s = Surface::from(Plane::from_normal(Point3::ZERO, Vec3::Z));
         let mut k = Kernel::default();
         let result_uv = Point2::new(0.0, 0.5);
-        let (result_point, su, _) = evaluate_1st_derivatives(&k, &s, result_uv, Side::Left, Side::Left).unwrap();
+        let (result_point, su, _) =
+            evaluate_1st_derivatives(&k, &s, result_uv, Side::Left, Side::Left).unwrap();
         let pt_to_drop = result_point - h * su;
         let mut sol = SolutionEnd::new();
         sol.solution_value = 1.0;
@@ -3173,25 +3701,46 @@ mod tests {
         // singular along v = 0, with exact +X non-singular tangents at s = 0.25 and s = 0.75
         // and symmetric sample dot products at ii = 2 (2/9) and ii = 7 (7/9).
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 3.0, 0.0, NOW)],
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, -5.0, 0.0, NOW)],
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 3.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 3.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, -5.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 3.0, 0.0, NOW),
+            ],
         ];
         let u_knots = [u_min, u_min, u_min, u_max, u_max, u_max];
         let v_knots = [0.0, 0.0, 1.0, 1.0];
-        Surface::from(BSplineSurface::from_data(2, 1, 2, 1, 5, 3, &net, &u_knots, &v_knots).unwrap())
+        Surface::from(
+            BSplineSurface::from_data(2, 1, 2, 1, 5, 3, &net, &u_knots, &v_knots).unwrap(),
+        )
     }
 
     fn wr57_double_root_patch_v(v_min: f64, v_max: f64) -> Surface {
         use crate::nurbs::math::{CPoint, NOW};
 
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 3.0, 0.0, NOW), CPoint::new(1.0, -5.0, 0.0, NOW), CPoint::new(1.0, 3.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 3.0, 0.0, NOW),
+                CPoint::new(1.0, -5.0, 0.0, NOW),
+                CPoint::new(1.0, 3.0, 0.0, NOW),
+            ],
         ];
         let u_knots = [0.0, 0.0, 1.0, 1.0];
         let v_knots = [v_min, v_min, v_min, v_max, v_max, v_max];
-        Surface::from(BSplineSurface::from_data(1, 2, 1, 2, 3, 5, &net, &u_knots, &v_knots).unwrap())
+        Surface::from(
+            BSplineSurface::from_data(1, 2, 1, 2, 3, 5, &net, &u_knots, &v_knots).unwrap(),
+        )
     }
 
     /// WR-57 (#2209): `UpstreamFixes::degen_param_tiebreak_uses_actual_param` defaults to
@@ -3206,12 +3755,17 @@ mod tests {
         assert!(UpstreamFixes::all().degen_param_tiebreak_uses_actual_param);
         assert!(UpstreamFixes::NAMES.contains(&"degen_param_tiebreak_uses_actual_param"));
 
-        let flag = k.fixes.flag_mut("degen_param_tiebreak_uses_actual_param").unwrap();
+        let flag = k
+            .fixes
+            .flag_mut("degen_param_tiebreak_uses_actual_param")
+            .unwrap();
         assert!(!*flag);
         *flag = true;
         assert!(k.fixes.degen_param_tiebreak_uses_actual_param);
 
-        *k.fixes.flag_mut("degen_param_tiebreak_uses_actual_param").unwrap() = false;
+        *k.fixes
+            .flag_mut("degen_param_tiebreak_uses_actual_param")
+            .unwrap() = false;
         assert!(!k.fixes.degen_param_tiebreak_uses_actual_param);
     }
 
@@ -3234,10 +3788,34 @@ mod tests {
 
         // Native `[0, 1]` singular domain: default and opt-in behave identically.
         let unit_surf = Surface::from(sphere.clone());
-        assert_eq!(unit_surf.natural_uv_domain_with_nurb(&k_off).unwrap().u_interval(), Extent1d::from_min_max(0.0, 1.0));
+        assert_eq!(
+            unit_surf
+                .natural_uv_domain_with_nurb(&k_off)
+                .unwrap()
+                .u_interval(),
+            Extent1d::from_min_max(0.0, 1.0)
+        );
         for input_s in [-2.0, 0.0, 0.1, 0.49, 0.51, 0.9, 1.0, 5.0] {
-            let off = unit_surf.find_degen_param_for_direction(&k_off, Point2::new(input_s, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-            let on = unit_surf.find_degen_param_for_direction(&k_on, Point2::new(input_s, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+            let off = unit_surf
+                .find_degen_param_for_direction(
+                    &k_off,
+                    Point2::new(input_s, 0.0),
+                    Vec3::X,
+                    true,
+                    SurfParamType::U,
+                    1e-9,
+                )
+                .unwrap();
+            let on = unit_surf
+                .find_degen_param_for_direction(
+                    &k_on,
+                    Point2::new(input_s, 0.0),
+                    Vec3::X,
+                    true,
+                    SurfParamType::U,
+                    1e-9,
+                )
+                .unwrap();
             assert_eq!(off, on);
             assert!(off.converged);
             let expected = if input_s < 0.5 { 0.0 } else { 1.0 };
@@ -3247,10 +3825,30 @@ mod tests {
         // `[0, 360]` angular domain with `input_s = 5.0`: `5.0` is `5.0` from `0.0` vs
         // `355.0` from `360.0`, yet `|1.0 - 5.0| = 4.0 < |0.0 - 5.0| = 5.0`.
         let mut sphere_deg = sphere.clone();
-        sphere_deg.reparameterize(&k_off, &Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0)).unwrap();
+        sphere_deg
+            .reparameterize(&k_off, &Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0))
+            .unwrap();
         let surf_deg = Surface::from(sphere_deg);
-        let off_deg = surf_deg.find_degen_param_for_direction(&k_off, Point2::new(5.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-        let on_deg = surf_deg.find_degen_param_for_direction(&k_on, Point2::new(5.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+        let off_deg = surf_deg
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(5.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_deg = surf_deg
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(5.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!(off_deg.converged);
         assert!((off_deg.uv.x - 360.0).abs() < 1e-9);
         assert!(on_deg.converged);
@@ -3259,10 +3857,30 @@ mod tests {
         // `[0, 2 * PI]` angular domain with `input_s = 0.8` rad (`0.8` from `0.0` vs
         // `2 * PI - 0.8` from `2 * PI`, yet `|1.0 - 0.8| = 0.2 < |0.0 - 0.8| = 0.8`).
         let mut sphere_rad = sphere;
-        sphere_rad.reparameterize(&k_off, &Extent2d::from_bounds(0.0, 0.0, 2.0 * PI, 1.0)).unwrap();
+        sphere_rad
+            .reparameterize(&k_off, &Extent2d::from_bounds(0.0, 0.0, 2.0 * PI, 1.0))
+            .unwrap();
         let surf_rad = Surface::from(sphere_rad);
-        let off_rad = surf_rad.find_degen_param_for_direction(&k_off, Point2::new(0.8, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-        let on_rad = surf_rad.find_degen_param_for_direction(&k_on, Point2::new(0.8, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+        let off_rad = surf_rad
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(0.8, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_rad = surf_rad
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(0.8, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!(off_rad.converged);
         assert!((off_rad.uv.x - 2.0 * PI).abs() < 1e-9);
         assert!(on_rad.converged);
@@ -3282,8 +3900,26 @@ mod tests {
 
         // Positive shifted `U` domain `[10, 20]`, interior roots at `12.5` and `17.5`.
         let pos_u = wr57_double_root_patch_u(10.0, 20.0);
-        let off_pos = pos_u.find_degen_param_for_direction(&k_off, Point2::new(12.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-        let on_pos = pos_u.find_degen_param_for_direction(&k_on, Point2::new(12.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+        let off_pos = pos_u
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(12.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_pos = pos_u
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(12.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!(off_pos.converged);
         assert!((off_pos.uv.x - 17.5).abs() < 1e-9);
         assert!(on_pos.converged);
@@ -3291,14 +3927,50 @@ mod tests {
 
         // Inbound direction (`dir_from_pole = false` with `-X`) exercises the negated
         // direction branch with the same tie-break.
-        let off_in = pos_u.find_degen_param_for_direction(&k_off, Point2::new(12.0, 0.0), -Vec3::X, false, SurfParamType::U, 1e-9).unwrap();
-        let on_in = pos_u.find_degen_param_for_direction(&k_on, Point2::new(12.0, 0.0), -Vec3::X, false, SurfParamType::U, 1e-9).unwrap();
+        let off_in = pos_u
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(12.0, 0.0),
+                -Vec3::X,
+                false,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_in = pos_u
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(12.0, 0.0),
+                -Vec3::X,
+                false,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!((off_in.uv.x - 17.5).abs() < 1e-9);
         assert!((on_in.uv.x - 12.5).abs() < 1e-9);
 
         // When `input_s = 18.0` is genuinely near `17.5`, both modes pick `17.5`.
-        let off_upper = pos_u.find_degen_param_for_direction(&k_off, Point2::new(18.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-        let on_upper = pos_u.find_degen_param_for_direction(&k_on, Point2::new(18.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+        let off_upper = pos_u
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(18.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_upper = pos_u
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(18.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!((off_upper.uv.x - 17.5).abs() < 1e-9);
         assert!((on_upper.uv.x - 17.5).abs() < 1e-9);
 
@@ -3306,8 +3978,26 @@ mod tests {
         // at `input_s = -12.0`, default keeps `2/9` (`-17.5`) because `-12.0 < 0.5`,
         // whereas opt-in switches to `7/9` (`-12.5`).
         let neg_u = wr57_double_root_patch_u(-20.0, -10.0);
-        let off_neg = neg_u.find_degen_param_for_direction(&k_off, Point2::new(-12.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-        let on_neg = neg_u.find_degen_param_for_direction(&k_on, Point2::new(-12.0, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+        let off_neg = neg_u
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(-12.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
+        let on_neg = neg_u
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(-12.0, 0.0),
+                Vec3::X,
+                true,
+                SurfParamType::U,
+                1e-9,
+            )
+            .unwrap();
         assert!(off_neg.converged);
         assert!((off_neg.uv.x + 17.5).abs() < 1e-9);
         assert!(on_neg.converged);
@@ -3315,8 +4005,26 @@ mod tests {
 
         // `SurfParamType::V` on `[0, 1] x [10, 20]`, interior roots at `v = 12.5` and `17.5`.
         let pos_v = wr57_double_root_patch_v(10.0, 20.0);
-        let off_v = pos_v.find_degen_param_for_direction(&k_off, Point2::new(0.0, 12.0), Vec3::X, true, SurfParamType::V, 1e-9).unwrap();
-        let on_v = pos_v.find_degen_param_for_direction(&k_on, Point2::new(0.0, 12.0), Vec3::X, true, SurfParamType::V, 1e-9).unwrap();
+        let off_v = pos_v
+            .find_degen_param_for_direction(
+                &k_off,
+                Point2::new(0.0, 12.0),
+                Vec3::X,
+                true,
+                SurfParamType::V,
+                1e-9,
+            )
+            .unwrap();
+        let on_v = pos_v
+            .find_degen_param_for_direction(
+                &k_on,
+                Point2::new(0.0, 12.0),
+                Vec3::X,
+                true,
+                SurfParamType::V,
+                1e-9,
+            )
+            .unwrap();
         assert!(off_v.converged);
         assert!((off_v.uv.y - 17.5).abs() < 1e-9);
         assert!(on_v.converged);
@@ -3325,8 +4033,26 @@ mod tests {
         // `[0, 1]` singular `U` domain: bit-identical in both modes.
         let unit_u = wr57_double_root_patch_u(0.0, 1.0);
         for input_s in [-2.0, 0.0, 0.2, 0.49, 0.51, 0.8, 1.0, 5.0] {
-            let off = unit_u.find_degen_param_for_direction(&k_off, Point2::new(input_s, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
-            let on = unit_u.find_degen_param_for_direction(&k_on, Point2::new(input_s, 0.0), Vec3::X, true, SurfParamType::U, 1e-9).unwrap();
+            let off = unit_u
+                .find_degen_param_for_direction(
+                    &k_off,
+                    Point2::new(input_s, 0.0),
+                    Vec3::X,
+                    true,
+                    SurfParamType::U,
+                    1e-9,
+                )
+                .unwrap();
+            let on = unit_u
+                .find_degen_param_for_direction(
+                    &k_on,
+                    Point2::new(input_s, 0.0),
+                    Vec3::X,
+                    true,
+                    SurfParamType::U,
+                    1e-9,
+                )
+                .unwrap();
             assert_eq!(off, on);
             assert!(off.converged);
             let expected = if input_s < 0.5 { 0.25 } else { 0.75 };

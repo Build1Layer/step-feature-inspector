@@ -1,7 +1,7 @@
 //! Rounds refused for the room they leave or take: what the refusal found, as data
 //! ([`RoundRefusal`], carried by [`SolidError::RoundRefused`]).
 //!
-//! Not upstream: upstream fork's checks around its fillet commands (its `blend.rs` `closed`,
+//! Not upstream: SolidCraft's checks around its fillet commands (its `blend.rs` `closed`,
 //! `blend_variable.rs` `taper`), made the kernel's so that every application gets them.
 //! The room a variable round's band has along a straight edge between planes is
 //! [`crate::blend::band_room`]'s.
@@ -72,7 +72,11 @@ pub enum RoundRefusal {
 /// [`SolidError::RoundRefused`] of `refusal`, by `operation`.
 #[must_use]
 pub fn refused(operation: &'static str, refusal: RoundRefusal) -> SolidError {
-    SolidError::RoundRefused { operation, code: SM_ERR, refusal }
+    SolidError::RoundRefused {
+        operation,
+        code: SM_ERR,
+        refusal,
+    }
 }
 
 /// The curve objects of the intersections' solutions: their natural intervals.
@@ -97,7 +101,10 @@ impl SolutionObject for CurveHandle {
 /// # Errors
 /// Those of the topology reads, the intersections and the evaluations.
 pub fn boundary_crossings(k: &Kernel, b: &Brep, f: FaceId) -> Result<Vec<Point3>> {
-    if !matches!(b.face(f)?.surface.as_ref().map(Surface::kind), Some(SurfaceKind::Plane(_))) {
+    if !matches!(
+        b.face(f)?.surface.as_ref().map(Surface::kind),
+        Some(SurfaceKind::Plane(_))
+    ) {
         return Ok(Vec::new());
     }
     let mut edges: Vec<EdgeId> = Vec::new();
@@ -114,10 +121,21 @@ pub fn boundary_crossings(k: &Kernel, b: &Brep, f: FaceId) -> Result<Vec<Point3>
                 return Err(SolidError::null_pointer(OP));
             };
             let tol = a.tolerance.max(c.tolerance);
-            let found = c1.global_curve_intersect::<CurveHandle>(k, &a.interval, c2, &c.interval, tol, &CurveIntersectOptions::default())?;
+            let found = c1.global_curve_intersect::<CurveHandle>(
+                k,
+                &a.interval,
+                c2,
+                &c.interval,
+                tol,
+                &CurveIntersectOptions::default(),
+            )?;
             let (s1, t1) = edge::start_end_vertices(b, e1)?;
             let (s2, t2) = edge::start_end_vertices(b, e2)?;
-            let shared: BTreeSet<VertexId> = [s1, t1].into_iter().flatten().filter(|v| [s2, t2].contains(&Some(*v))).collect();
+            let shared: BTreeSet<VertexId> = [s1, t1]
+                .into_iter()
+                .flatten()
+                .filter(|v| [s2, t2].contains(&Some(*v)))
+                .collect();
             for s in found.as_slice() {
                 let Some(&t) = s.start.parameters.first() else {
                     continue;

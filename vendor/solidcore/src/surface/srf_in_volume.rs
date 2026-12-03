@@ -114,10 +114,12 @@ use crate::nurbs::b_spline_surface::{LocationType, SurfParamType};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::surface::surface::p2::{
-    check_geometry_nesting, is_kind_of as surface_is_kind_of, NestedGeometry, Surface, SurfaceKind, B_SPLINE_SURFACE_TYPE, MAX_GEOMETRY_NESTING,
-    SRF_IN_VOLUME_TYPE,
+    check_geometry_nesting, is_kind_of as surface_is_kind_of, NestedGeometry, Surface, SurfaceKind,
+    B_SPLINE_SURFACE_TYPE, MAX_GEOMETRY_NESTING, SRF_IN_VOLUME_TYPE,
 };
-use crate::surface::volume::p1::{lift_first_derivative_srf, lift_second_derivative_srf, lift_third_derivative_srf_opt_in};
+use crate::surface::volume::p1::{
+    lift_first_derivative_srf, lift_second_derivative_srf, lift_third_derivative_srf_opt_in,
+};
 use crate::surface::volume::{EvalOptions, Volume, VolumeKind};
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType};
 use crate::topology::geometry_write::write_surface_at;
@@ -177,7 +179,12 @@ pub(crate) fn transform_axis2_placement(t: &Transform) -> Option<Axis2Placement>
 /// parameter-space input and uses the same mapping either way); the bend, unbend and
 /// twist overrides are [`BendVolume::make_exact_b_spline_1st_out_surface`](crate::surface::bend_volume::BendVolume::make_exact_b_spline_1st_out_surface) and its
 /// unbend and twist counterparts.
-fn make_exact_b_spline_1st_out_surface(k: &Kernel, map: &Volume, in_space: bool, surface: &Surface) -> Result<Option<Surface>> {
+fn make_exact_b_spline_1st_out_surface(
+    k: &Kernel,
+    map: &Volume,
+    in_space: bool,
+    surface: &Surface,
+) -> Result<Option<Surface>> {
     match map.kind() {
         VolumeKind::Base | VolumeKind::BSpline(_) => Ok(None),
         VolumeKind::Transform(t) => {
@@ -201,7 +208,11 @@ fn make_exact_b_spline_1st_out_surface(k: &Kernel, map: &Volume, in_space: bool,
 
 /// `SmVolume::MakeExactBSplineOutSurfaceFromInSpace`: `surface` projected exactly
 /// through every compounded map, or `None` when one cannot.
-fn make_exact_b_spline_out_surface_from_in_space(k: &Kernel, volume: &Volume, in_space_surface: &Surface) -> Result<Option<Surface>> {
+fn make_exact_b_spline_out_surface_from_in_space(
+    k: &Kernel,
+    volume: &Volume,
+    in_space_surface: &Surface,
+) -> Result<Option<Surface>> {
     // init output and locals
     let mut this_map = Some(volume);
     let mut this_in_space: Option<Surface> = None;
@@ -211,7 +222,10 @@ fn make_exact_b_spline_out_surface_from_in_space(k: &Kernel, volume: &Volume, in
     while let Some(map) = this_map {
         depth += 1;
         if depth > MAX_GEOMETRY_NESTING {
-            return Err(SolidError::invalid_input(OP_EXACT, "volume chain deeper than MAX_GEOMETRY_NESTING"));
+            return Err(SolidError::invalid_input(
+                OP_EXACT,
+                "volume chain deeper than MAX_GEOMETRY_NESTING",
+            ));
         }
         // see if the current InSpaceSurface can project exactly to the Next OutSpace
         let input = this_in_space.as_ref().unwrap_or(in_space_surface);
@@ -229,9 +243,15 @@ fn make_exact_b_spline_out_surface_from_in_space(k: &Kernel, volume: &Volume, in
 
 /// `SmVolume::MakeExactBSplineOutSurfaceFromParamSpace`: the first map from parameter
 /// space, then every compounded map from in-space; `None` when one cannot.
-fn make_exact_b_spline_out_surface_from_param_space(k: &Kernel, volume: &Volume, param_space_surface: &Surface) -> Result<Option<Surface>> {
+fn make_exact_b_spline_out_surface_from_param_space(
+    k: &Kernel,
+    volume: &Volume,
+    param_space_surface: &Surface,
+) -> Result<Option<Surface>> {
     // for 1st volume mapping - Get 1stOutSpace project if possible
-    let Some(mut new_surface) = make_exact_b_spline_1st_out_surface(k, volume, false, param_space_surface)? else {
+    let Some(mut new_surface) =
+        make_exact_b_spline_1st_out_surface(k, volume, false, param_space_surface)?
+    else {
         // return NULL when an exact projection was not possible
         return Ok(None);
     };
@@ -242,7 +262,10 @@ fn make_exact_b_spline_out_surface_from_param_space(k: &Kernel, volume: &Volume,
     while let Some(map) = this_map {
         depth += 1;
         if depth > MAX_GEOMETRY_NESTING {
-            return Err(SolidError::invalid_input(OP_EXACT, "volume chain deeper than MAX_GEOMETRY_NESTING"));
+            return Err(SolidError::invalid_input(
+                OP_EXACT,
+                "volume chain deeper than MAX_GEOMETRY_NESTING",
+            ));
         }
         let Some(next) = make_exact_b_spline_1st_out_surface(k, map, true, &new_surface)? else {
             return Ok(None);
@@ -268,7 +291,9 @@ fn at(v: &[Vec3], i: usize) -> Vec3 {
 
 /// Writes entry `i` of an evaluation array.
 fn put(v: &mut [Vec3], i: usize, x: Vec3) -> Result<()> {
-    let slot = v.get_mut(i).ok_or_else(|| SolidError::invalid_input(OP_EVAL, "evaluation array too short"))?;
+    let slot = v
+        .get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(OP_EVAL, "evaluation array too short"))?;
     *slot = x;
     Ok(())
 }
@@ -376,7 +401,14 @@ impl SrfInVolume {
     /// [`SolidError::Unported`] from copying an unported volume kind; `InvalidInput`
     /// when `surface` or `volume` nests deeper than
     /// [`MAX_GEOMETRY_NESTING`] - 1.
-    pub fn new(k: &Kernel, surface: Surface, in_param_space: bool, volume: Volume, copy_flag: u64, owner_flag: u64) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        surface: Surface,
+        in_param_space: bool,
+        volume: Volume,
+        copy_flag: u64,
+        owner_flag: u64,
+    ) -> Result<Self> {
         check_geometry_nesting(NestedGeometry::Surface(&surface), 1, OP)?;
         check_geometry_nesting(NestedGeometry::Volume(&volume), 1, OP)?;
         let mut owner_flag = owner_flag;
@@ -394,7 +426,12 @@ impl SrfInVolume {
             volume = copy_volume(&volume)?;
             owner_flag |= 2;
         }
-        Ok(Self { surface: Box::new(surface), in_param_space, volume, owner_flag })
+        Ok(Self {
+            surface: Box::new(surface),
+            in_param_space,
+            volume,
+            owner_flag,
+        })
     }
 
     /// The copy constructor (`Copy`): copies both parts and sets the owner flag to
@@ -420,7 +457,11 @@ impl SrfInVolume {
             0
         };
         // copy Volume when the target owns the Surface or the Volume
-        let volume = if owns_surface || owns_volume { copy_volume(&self.volume)? } else { self.volume.clone() };
+        let volume = if owns_surface || owns_volume {
+            copy_volume(&self.volume)?
+        } else {
+            self.volume.clone()
+        };
         // copy the Surface when the target owns it
         let surface = if owns_surface {
             ignored(self.surface.copy(k))?.unwrap_or_else(|| (*self.surface).clone())
@@ -428,7 +469,12 @@ impl SrfInVolume {
             // shared upstream: the same surface
             self.surface.clone_for_evaluation()?
         };
-        Ok(Self { surface: Box::new(surface), in_param_space: self.in_param_space, volume, owner_flag })
+        Ok(Self {
+            surface: Box::new(surface),
+            in_param_space: self.in_param_space,
+            volume,
+            owner_flag,
+        })
     }
 
     // ---- simple access --------------------------------------------------------------
@@ -558,7 +604,9 @@ impl SrfInVolume {
         }
 
         // check equivalence of these objects
-        Ok(self.in_param_space == other.in_param_space && self.surface.approx_eq(k, &other.surface)? && self.volume.approx_eq(&other.volume)?)
+        Ok(self.in_param_space == other.in_param_space
+            && self.surface.approx_eq(k, &other.surface)?
+            && self.volume.approx_eq(&other.volume)?)
     }
 
     // ---- owners and parts -----------------------------------------------------------
@@ -598,7 +646,14 @@ impl SrfInVolume {
     /// [`SolidError::Unported`] from copying an unported surface kind; `InvalidInput`
     /// when `surface` nests deeper than
     /// [`MAX_GEOMETRY_NESTING`] - 1 (nothing is changed).
-    pub fn set_base_surface(&mut self, k: &Kernel, surface: Surface, in_param_space: bool, copy_surface: bool, owns_surface: bool) -> Result<()> {
+    pub fn set_base_surface(
+        &mut self,
+        k: &Kernel,
+        surface: Surface,
+        in_param_space: bool,
+        copy_surface: bool,
+        owns_surface: bool,
+    ) -> Result<()> {
         check_geometry_nesting(NestedGeometry::Surface(&surface), 1, OP)?;
         *self.surface = surface;
         self.in_param_space = in_param_space;
@@ -681,7 +736,11 @@ impl SrfInVolume {
     /// # Errors
     ///
     /// Those of the base surface's query.
-    pub fn knots(&self, param: SurfParamType, interval: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots(
+        &self,
+        param: SurfParamType,
+        interval: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.surface.knots(param, interval)
     }
 
@@ -698,15 +757,31 @@ impl SrfInVolume {
     /// `SM_ERR` for an unsupported combination of orders; [`SolidError::InvalidInput`]
     /// for orders above 3 (upstream overruns its arrays); those of the base surface's
     /// evaluation and the volume's [`Volume::evaluate`] / [`Volume::map`].
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
-        let EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents } = flags;
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
+        let EvaluateFlags {
+            u_side,
+            v_side,
+            only_upper_half,
+            non_zero_tangents,
+        } = flags;
         let u_from_left = u_side == Side::Left;
         let (hu, hv) = (highest_u_deriv, highest_v_deriv);
 
         // check input
         // bOnlyUpperHalf == FALSE is supported for lHighestUDerv == 1 only
         // lHighestUDeriv != lHighestVDeriv is supported for cases lHighestUDeriv == 0 || lHighestVDeriv == 0.
-        let supported = if hu == hv { only_upper_half || hu <= 1 } else { hu == 0 || hv == 0 };
+        let supported = if hu == hv {
+            only_upper_half || hu <= 1
+        } else {
+            hu == 0 || hv == 0
+        };
         if !supported {
             return Err(SolidError::sm_err(OP_EVAL));
         }
@@ -714,7 +789,10 @@ impl SrfInVolume {
         // limit the number of derivatives to 3
         let highest = hu.max(hv);
         if highest > MAX_DERIVS {
-            return Err(SolidError::invalid_input(OP_EVAL, "derivative order above 3"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "derivative order above 3",
+            ));
         }
         let n_eval = highest;
         let mut n_temp = n_eval;
@@ -729,10 +807,25 @@ impl SrfInVolume {
 
         // Check for evaluating outside of BaseSurface domain: clamp the UV point
         let domain = self.surface.natural_uv_domain_with_nurb(k)?;
-        let s_uv = if domain.contains_point(uv, 0.0) { uv } else { domain.clamp_point(uv) };
+        let s_uv = if domain.contains_point(uv, 0.0) {
+            uv
+        } else {
+            domain.clamp_point(uv)
+        };
 
         // Surface eval
-        let srf = self.surface.evaluate(k, s_uv, n_temp, n_temp, EvaluateFlags { u_side, v_side, only_upper_half: true, non_zero_tangents })?;
+        let srf = self.surface.evaluate(
+            k,
+            s_uv,
+            n_temp,
+            n_temp,
+            EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half: true,
+                non_zero_tangents,
+            },
+        )?;
         let mut srf_derivs = vec![Vec3::UNDEF; stride * stride];
         for (i, row) in srf.iter().take(stride).enumerate() {
             for (j, d) in row.iter().take(stride).enumerate() {
@@ -751,7 +844,11 @@ impl SrfInVolume {
             non_zero_tangents,
             ..EvalOptions::default()
         };
-        let vol = if self.in_param_space { self.volume.evaluate(su(0, 0), n_temp, &opts)? } else { self.volume.map(su(0, 0), n_temp, &opts)? };
+        let vol = if self.in_param_space {
+            self.volume.evaluate(su(0, 0), n_temp, &opts)?
+        } else {
+            self.volume.map(su(0, 0), n_temp, &opts)?
+        };
         let sv = |u: usize, v: usize, w: usize| at(&vol, (u * stride + v) * stride + w);
 
         // set outputs: out[u * (hv + 1) + v], temp[u * (n + 1) + v]
@@ -759,7 +856,14 @@ impl SrfInVolume {
         let mut out = vec![Vec3::UNDEF; (hu + 1) * ovs];
         let mut temp = vec![Vec3::UNDEF; (1 + MAX_DERIVS) * (1 + MAX_DERIVS)];
         let vol1 = [sv(1, 0, 0), sv(0, 1, 0), sv(0, 0, 1)];
-        let vol2 = [sv(2, 0, 0), sv(1, 1, 0), sv(1, 0, 1), sv(0, 2, 0), sv(0, 1, 1), sv(0, 0, 2)];
+        let vol2 = [
+            sv(2, 0, 0),
+            sv(1, 1, 0),
+            sv(1, 0, 1),
+            sv(0, 2, 0),
+            sv(0, 1, 1),
+            sv(0, 0, 2),
+        ];
 
         // Position
         put(&mut out, 0, sv(0, 0, 0))?;
@@ -784,7 +888,12 @@ impl SrfInVolume {
 
         // 2nd Derivs
         if n_eval >= 2 || n_temp >= 2 {
-            let [duu, duv, dvv] = lift_second_derivative_srf([su(1, 0), su(0, 1)], [su(2, 0), su(1, 1), su(0, 2)], vol1, vol2);
+            let [duu, duv, dvv] = lift_second_derivative_srf(
+                [su(1, 0), su(0, 1)],
+                [su(2, 0), su(1, 1), su(0, 2)],
+                vol1,
+                vol2,
+            );
             let direct = n_eval == n_temp && hu == hv;
             let dest = if direct { &mut out } else { &mut temp };
             put(dest, 2 * stride, duu)?;
@@ -813,8 +922,18 @@ impl SrfInVolume {
 
         // 3rd Derivs
         if n_eval >= 3 {
-            let vol3 =
-                [sv(3, 0, 0), sv(2, 1, 0), sv(2, 0, 1), sv(1, 2, 0), sv(1, 1, 1), sv(1, 0, 2), sv(0, 3, 0), sv(0, 2, 1), sv(0, 1, 2), sv(0, 0, 3)];
+            let vol3 = [
+                sv(3, 0, 0),
+                sv(2, 1, 0),
+                sv(2, 0, 1),
+                sv(1, 2, 0),
+                sv(1, 1, 1),
+                sv(1, 0, 2),
+                sv(0, 3, 0),
+                sv(0, 2, 1),
+                sv(0, 1, 2),
+                sv(0, 0, 3),
+            ];
             let [duuu, duuv, duvv, dvvv] = lift_third_derivative_srf_opt_in(
                 [su(1, 0), su(0, 1)],
                 [su(2, 0), su(1, 1), su(0, 2)],
@@ -862,7 +981,18 @@ impl SrfInVolume {
         only_upper_half: bool,
     ) -> Result<Vec<Vec<Vec3>>> {
         // pass the call along
-        self.evaluate(k, uv, highest_u_deriv, highest_v_deriv, EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents: false })
+        self.evaluate(
+            k,
+            uv,
+            highest_u_deriv,
+            highest_v_deriv,
+            EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half,
+                non_zero_tangents: false,
+            },
+        )
     }
 
     /// The point at `uv` (`EvaluatePoint`).
@@ -872,8 +1002,21 @@ impl SrfInVolume {
     /// Those of [`Self::evaluate`].
     pub fn evaluate_point(&self, k: &Kernel, uv: Point2) -> Result<Point3> {
         // pass the call along
-        let d = self.evaluate(k, uv, 0, 0, EvaluateFlags { only_upper_half: true, non_zero_tangents: false, ..EvaluateFlags::default() })?;
-        d.first().and_then(|row| row.first()).copied().ok_or_else(|| SolidError::invalid_input(OP, "empty evaluation"))
+        let d = self.evaluate(
+            k,
+            uv,
+            0,
+            0,
+            EvaluateFlags {
+                only_upper_half: true,
+                non_zero_tangents: false,
+                ..EvaluateFlags::default()
+            },
+        )?;
+        d.first()
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or_else(|| SolidError::invalid_input(OP, "empty evaluation"))
     }
 
     /// The unit normal at `uv` (`EvaluateNormal`): `Du x Dv`, unitized.
@@ -882,11 +1025,32 @@ impl SrfInVolume {
     ///
     /// Those of [`Self::evaluate`]; [`SolidError::InvalidInput`] for a zero-length
     /// normal (`Unitize`'s status).
-    pub fn evaluate_normal(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+    pub fn evaluate_normal(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<Vec3> {
         // evaluate 1st derivs with nonZeroTangents
-        let d = self.evaluate(k, uv, 1, 1, EvaluateFlags { u_side, v_side, only_upper_half: true, non_zero_tangents: true })?;
-        let get =
-            |u: usize, v: usize| d.get(u).and_then(|row| row.get(v)).copied().ok_or_else(|| SolidError::invalid_input(OP_NORMAL, "short evaluation"));
+        let d = self.evaluate(
+            k,
+            uv,
+            1,
+            1,
+            EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half: true,
+                non_zero_tangents: true,
+            },
+        )?;
+        let get = |u: usize, v: usize| {
+            d.get(u)
+                .and_then(|row| row.get(v))
+                .copied()
+                .ok_or_else(|| SolidError::invalid_input(OP_NORMAL, "short evaluation"))
+        };
 
         // compute the normal = Du cross Dv
         let normal = get(1, 0)?.cross(get(0, 1)?);
@@ -915,17 +1079,24 @@ impl SrfInVolume {
     ) -> Result<(Point2, LocationType)> {
         // map the point back through the volume
         let inv = if self.in_param_space {
-            self.volume.inv_evaluate_point(k, point_on_surf, None, None, true)?
+            self.volume
+                .inv_evaluate_point(k, point_on_surf, None, None, true)?
         } else {
-            self.volume.inv_map_point(k, point_on_surf, None, None, true)?
+            self.volume
+                .inv_map_point(k, point_on_surf, None, None, true)?
         };
         if !inv.success {
             return Err(SolidError::sm_err(OP_STEP));
         }
-        let first = inv.points.first().copied().ok_or_else(|| SolidError::sm_err(OP_STEP))?;
+        let first = inv
+            .points
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP_STEP))?;
 
         // Project the inverted volume point back through the base surface
-        self.surface.step_inversion(k, anal_domain, first, distance_tolerance, None)
+        self.surface
+            .step_inversion(k, anal_domain, first, distance_tolerance, None)
     }
 
     // ---- edits ----------------------------------------------------------------------
@@ -1009,14 +1180,16 @@ impl SrfInVolume {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         notify(NotifyOperation::PreEdit)?;
 
         // compounding volume transform
-        self.volume.transform_at_depth(rotate_n_move, scale, depth + 1)?;
+        self.volume
+            .transform_at_depth(rotate_n_move, scale, depth + 1)?;
 
         notify(NotifyOperation::PostEdit)
     }
@@ -1027,7 +1200,12 @@ impl SrfInVolume {
     /// # Errors
     ///
     /// Those of the base surface's split.
-    pub fn split_at(&self, k: &Kernel, param: f64, surf_param: SurfParamType) -> Result<(Self, Self)> {
+    pub fn split_at(
+        &self,
+        k: &Kernel,
+        param: f64,
+        surf_param: SurfParamType,
+    ) -> Result<(Self, Self)> {
         // split Base Surface
         let (left, right) = self.surface.split_at(k, param, surf_param)?;
 
@@ -1054,7 +1232,10 @@ impl SrfInVolume {
         if ascii {
             db.go_to_next_line();
         }
-        let base_type = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
+        let base_type = db
+            .read_type(false)?
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
         db.enter_nested(OP_READ)?;
         let surface = Surface::read_from_db(k, base_type, db, version);
         db.leave_nested();
@@ -1073,11 +1254,19 @@ impl SrfInVolume {
         if ascii {
             db.go_to_next_line();
         }
-        let volume_type = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "volume type not read"))?;
+        let volume_type = db
+            .read_type(false)?
+            .type_code
+            .ok_or_else(|| SolidError::invalid_input(OP_READ, "volume type not read"))?;
         let volume = Volume::read_from_db(volume_type, db, version)?;
 
         // load the object
-        Ok(Self { surface: Box::new(surface), in_param_space, volume, owner_flag: 3 })
+        Ok(Self {
+            surface: Box::new(surface),
+            in_param_space,
+            volume,
+            owner_flag: 3,
+        })
     }
 
     /// `WriteToDB`, the record [`SrfInVolume::read_from_db`] reads: the base
@@ -1124,10 +1313,20 @@ mod tests {
     fn point_evaluation_without_upper_half_succeeds() {
         let k = &Kernel::default();
         let plane = Plane::from_normal(Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0));
-        let volume = TwistVolume::create(Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 4.0, 1e-3);
-        let siv = SrfInVolume::new(&Kernel::default(), Surface::from(plane), true, volume, 0, 3).unwrap();
+        let volume = TwistVolume::create(
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            4.0,
+            1e-3,
+        );
+        let siv =
+            SrfInVolume::new(&Kernel::default(), Surface::from(plane), true, volume, 0, 3).unwrap();
         let uv = Point2::new(0.3, 0.7);
-        let flags = EvaluateFlags { only_upper_half: false, ..EvaluateFlags::default() };
+        let flags = EvaluateFlags {
+            only_upper_half: false,
+            ..EvaluateFlags::default()
+        };
         let d = siv.evaluate(k, uv, 0, 0, flags).unwrap();
         let p = siv.evaluate_point(k, uv).unwrap();
         assert_eq!(d.first().and_then(|r| r.first()).copied(), Some(p));
@@ -1140,9 +1339,24 @@ mod tests {
     #[test]
     fn surface_dispatch_converts_uv_like_the_base_surface() {
         let k = &Kernel::default();
-        let cone = crate::surface::cone::Cone::create_canonical(k, &Axis2Placement::IDENTITY, 2.0, 1.0, 3.0, false, false).unwrap();
+        let cone = crate::surface::cone::Cone::create_canonical(
+            k,
+            &Axis2Placement::IDENTITY,
+            2.0,
+            1.0,
+            3.0,
+            false,
+            false,
+        )
+        .unwrap();
         let base = Surface::from(cone);
-        let volume = TwistVolume::create(Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 4.0, 1e-3);
+        let volume = TwistVolume::create(
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            4.0,
+            1e-3,
+        );
         let siv = Surface::from(SrfInVolume::new(k, base.clone(), true, volume, 0, 3).unwrap());
         let uv = Point2::new(1.1, 0.4);
         let to_nurbs = base.convert_uv_from_step_to_nurbs(k, uv).unwrap();

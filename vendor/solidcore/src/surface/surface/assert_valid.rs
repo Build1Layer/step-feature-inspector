@@ -117,10 +117,13 @@ use crate::curve::curve::{Curve, CurveKind, CurvePropertyType};
 use crate::error::{ignore_status, Result, SolidError};
 use crate::geom::a_object;
 use crate::geom::assert_array::labels::{
-    AXIS2_PLACEMENT_TYPE, B_SPLINE_SURFACE_TYPE, CONE_TYPE, CRV_ON_SURF_TYPE, CYLINDER_TYPE, FACE_TYPE, OFFSET_SURFACE_TYPE, PLANE_TYPE, SPHERE_TYPE,
-    SRF_IN_VOLUME_TYPE, SURFACE_TYPE, SURF_OF_EXTRUSION_TYPE, SURF_OF_REVOLUTION_TYPE, TORUS_TYPE, TORUS_WITH_SPINDLE_APEX,
+    AXIS2_PLACEMENT_TYPE, B_SPLINE_SURFACE_TYPE, CONE_TYPE, CRV_ON_SURF_TYPE, CYLINDER_TYPE,
+    FACE_TYPE, OFFSET_SURFACE_TYPE, PLANE_TYPE, SPHERE_TYPE, SRF_IN_VOLUME_TYPE, SURFACE_TYPE,
+    SURF_OF_EXTRUSION_TYPE, SURF_OF_REVOLUTION_TYPE, TORUS_TYPE, TORUS_WITH_SPINDLE_APEX,
 };
-use crate::geom::assert_array::{assert_label_list, AssertArray, AssertReport, AssertReportLabel, ObjectKey, ReportSpec};
+use crate::geom::assert_array::{
+    assert_label_list, AssertArray, AssertReport, AssertReportLabel, ObjectKey, ReportSpec,
+};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
@@ -129,13 +132,17 @@ use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::solution_array::{OperandObject, SolutionType};
 use crate::geom::tol::{
-    approx_tol3d, approx_tol_3d, are_same, are_same_to_tol, is_degenerate_curve, is_zero, is_zero_to_tol, tol3d, xsect_tol_3d_from_zones,
-    zone_tol_3d_of_curve, SmallTopoType, ANG_TOL_DEG, ZONE_TOL_3D,
+    approx_tol3d, approx_tol_3d, are_same, are_same_to_tol, is_degenerate_curve, is_zero,
+    is_zero_to_tol, tol3d, xsect_tol_3d_from_zones, zone_tol_3d_of_curve, SmallTopoType,
+    ANG_TOL_DEG, ZONE_TOL_3D,
 };
 use crate::geom::vector3d::acos as sm_acos;
 use crate::geom::vector3d::asin as sm_asin;
 use crate::kernel::Kernel;
-use crate::math::{max2, min2, rad_to_deg, Point2, Point3, Vec3, EFF_ZERO, EFF_ZERO_DEG, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
+use crate::math::{
+    max2, min2, rad_to_deg, Point2, Point3, Vec3, EFF_ZERO, EFF_ZERO_DEG, EFF_ZERO_RAD,
+    EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE,
+};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_surface::{BSplineSurface, SurfParamType};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
@@ -182,7 +189,10 @@ struct Reporter<'a> {
 }
 
 /// The caller's face-aware cache context and the handle of the checked surface in it.
-type FaceSolve<'a> = (&'a mut (dyn SurfaceSolveContext<CacheObject> + 'a), CacheObject);
+type FaceSolve<'a> = (
+    &'a mut (dyn SurfaceSolveContext<CacheObject> + 'a),
+    CacheObject,
+);
 
 impl Reporter<'_> {
     /// Whether the base-class call runs (`eTestLevel != SM_LEVEL_GIVEN`).
@@ -207,7 +217,17 @@ impl Reporter<'_> {
         val: f64,
     ) -> Result<bool> {
         let labels = assert_label_list(class, 0);
-        self.report_from(labels, class, owner_type, owner_string, test, test_level, passed, tol, val)
+        self.report_from(
+            labels,
+            class,
+            owner_type,
+            owner_string,
+            test,
+            test_level,
+            passed,
+            tol,
+            val,
+        )
     }
 
     /// [`Reporter::report_as`] with check `test` labelled from `labels` (not upstream:
@@ -255,7 +275,15 @@ impl Reporter<'_> {
 
     /// [`Reporter::report_as`] about the surface (`SM_ASSERT_VALUE_REPORT` /
     /// `SM_ASSERT_BOOLEAN_REPORT` in the method of class `class`).
-    fn report(&mut self, class: i64, test: u64, test_level: u8, passed: bool, tol: f64, val: f64) -> Result<bool> {
+    fn report(
+        &mut self,
+        class: i64,
+        test: u64,
+        test_level: u8,
+        passed: bool,
+        tol: f64,
+        val: f64,
+    ) -> Result<bool> {
         let s = self.class_string;
         self.report_as(class, class, s, test, test_level, passed, tol, val)
     }
@@ -273,10 +301,15 @@ struct ContainedChecks<'a> {
 
 impl ContainedChecks<'_> {
     fn key(&mut self) -> Result<ObjectKey> {
-        self.ordinal = self.ordinal.checked_add(1).ok_or_else(|| invalid("contained report key space exhausted"))?;
+        self.ordinal = self
+            .ordinal
+            .checked_add(1)
+            .ok_or_else(|| invalid("contained report key space exhausted"))?;
         let key = (self.allocate)(self.ordinal)?;
         if key == self.root || !self.assigned.insert(key) {
-            return Err(invalid("contained report key duplicates another geometry key"));
+            return Err(invalid(
+                "contained report key duplicates another geometry key",
+            ));
         }
         Ok(key)
     }
@@ -298,8 +331,16 @@ impl Surface {
     /// For a compound surface, contained keys are `key + ordinal` (wrapping),
     /// in traversal order. Reserve that range when accumulating independent checks,
     /// or use [`Surface::assert_valid_with_keys`] with the caller's identity map.
-    pub fn assert_valid(&self, k: &Kernel, list: Option<&mut AssertArray>, level: u8, key: ObjectKey) -> Result<bool> {
-        self.assert_valid_with_keys(k, list, level, key, &mut |ordinal| Ok(ObjectKey(key.0.wrapping_add(ordinal))))
+    pub fn assert_valid(
+        &self,
+        k: &Kernel,
+        list: Option<&mut AssertArray>,
+        level: u8,
+        key: ObjectKey,
+    ) -> Result<bool> {
+        self.assert_valid_with_keys(k, list, level, key, &mut |ordinal| {
+            Ok(ObjectKey(key.0.wrapping_add(ordinal)))
+        })
     }
 
     /// Runs [`Surface::assert_valid`] with identities for contained geometry.
@@ -322,7 +363,13 @@ impl Surface {
         key: ObjectKey,
         contained_key: &mut dyn FnMut(u64) -> Result<ObjectKey>,
     ) -> Result<bool> {
-        let mut walk = ContainedChecks { allocate: contained_key, root: key, assigned: BTreeSet::new(), ordinal: 0, depth: 0 };
+        let mut walk = ContainedChecks {
+            allocate: contained_key,
+            root: key,
+            assigned: BTreeSet::new(),
+            ordinal: 0,
+            depth: 0,
+        };
         self.assert_valid_with_walk(k, list, level, key, &mut walk, None)
     }
 
@@ -345,7 +392,13 @@ impl Surface {
         context: &mut dyn SurfaceSolveContext<CacheObject>,
         handle: CacheObject,
     ) -> Result<bool> {
-        let mut walk = ContainedChecks { allocate: contained_key, root: key, assigned: BTreeSet::new(), ordinal: 0, depth: 0 };
+        let mut walk = ContainedChecks {
+            allocate: contained_key,
+            root: key,
+            assigned: BTreeSet::new(),
+            ordinal: 0,
+            depth: 0,
+        };
         self.assert_valid_with_walk(k, list, level, key, &mut walk, Some((context, handle)))
     }
 
@@ -361,9 +414,17 @@ impl Surface {
         if walk.depth > MAX_GEOMETRY_NESTING {
             return Err(invalid("contained surface validity nesting exceeds 32"));
         }
-        let mut r = Reporter { list, key, level, class_string: self.class_string(), face };
+        let mut r = Reporter {
+            list,
+            key,
+            level,
+            class_string: self.class_string(),
+            face,
+        };
         match self.kind() {
-            SurfaceKind::BSpline(_) | SurfaceKind::ProceduralBlend(_) | SurfaceKind::BallPatch(_) => b_spline_surface_assert_valid(k, self, &mut r),
+            SurfaceKind::BSpline(_)
+            | SurfaceKind::ProceduralBlend(_)
+            | SurfaceKind::BallPatch(_) => b_spline_surface_assert_valid(k, self, &mut r),
             SurfaceKind::Plane(_) => plane_assert_valid(k, self, &mut r),
             SurfaceKind::Cone(c) if c.is_cylinder_class() => cylinder_assert_valid(k, self, &mut r),
             SurfaceKind::Cone(_) => cone_assert_valid(k, self, &mut r),
@@ -371,7 +432,9 @@ impl Surface {
             SurfaceKind::Torus(_) => torus_assert_valid(k, self, &mut r),
             SurfaceKind::SurfOfRevolution(_) => surf_of_revolution_assert_valid(k, self, &mut r),
             SurfaceKind::Step(_) => surface_assert_valid(k, self, &mut r),
-            SurfaceKind::CurveBounded(_) => curve_bounded_surface_assert_valid(k, self, &mut r, walk),
+            SurfaceKind::CurveBounded(_) => {
+                curve_bounded_surface_assert_valid(k, self, &mut r, walk)
+            }
             SurfaceKind::SrfInVolume(_) => wrapped::srf_in_volume_assert_valid(k, self, &mut r),
             SurfaceKind::OffsetSurface(_) => wrapped::offset_surface_assert_valid(k, self, &mut r),
             SurfaceKind::SurfOfExtrusion(_) => surf_of_extrusion_assert_valid(k, self, &mut r),
@@ -382,30 +445,65 @@ impl Surface {
 /// `SmCurveBoundedSurface::AssertValid`, retaining the order of the contained
 /// checks and the separate context reports. Its declared label table is not used
 /// by upstream's global label dispatcher; `Reporter` uses the same default table.
-fn curve_bounded_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>, walk: &mut ContainedChecks<'_>) -> Result<bool> {
+fn curve_bounded_surface_assert_valid(
+    k: &Kernel,
+    s: &Surface,
+    r: &mut Reporter<'_>,
+    walk: &mut ContainedChecks<'_>,
+) -> Result<bool> {
     let SurfaceKind::CurveBounded(bounded) = s.kind() else {
-        return Err(invalid("curve-bounded validity requires a curve-bounded surface"));
+        return Err(invalid(
+            "curve-bounded validity requires a curve-bounded surface",
+        ));
     };
-    let mut rtn = if r.bases() { surface_assert_valid(k, s, r)? } else { true };
+    let mut rtn = if r.bases() {
+        surface_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let basis_key = walk.key()?;
     let depth = walk.depth;
     walk.depth = depth + 1;
-    let basis_result = bounded.basis().assert_valid_with_walk(k, r.list.as_deref_mut(), r.level, basis_key, walk, None);
+    let basis_result = bounded.basis().assert_valid_with_walk(
+        k,
+        r.list.as_deref_mut(),
+        r.level,
+        basis_key,
+        walk,
+        None,
+    );
     walk.depth = depth;
     let basis_ok = basis_result?;
     rtn &= r.report(CURVE_BOUNDED_SURFACE_TYPE, 0, 0, basis_ok, UNDEF, UNDEF)?;
     // Every owned value is evaluated through the same kernel context.
     rtn &= r.report(CURVE_BOUNDED_SURFACE_TYPE, 3, 0, true, UNDEF, UNDEF)?;
 
-    for (curves, test, context_test) in [(bounded.boundaries_3d(), 1, 4), (bounded.boundaries_uv(), 2, 5)] {
+    for (curves, test, context_test) in [
+        (bounded.boundaries_3d(), 1, 4),
+        (bounded.boundaries_uv(), 2, 5),
+    ] {
         for curve in curves {
             let key = walk.key()?;
             let polar_key = walk.key()?;
             let mut curve = curve.clone_for_evaluation()?;
-            let ok = crate::topology::brep::validation::standalone_curve_assert_valid(k, &mut curve, r.list.as_deref_mut(), r.level, key, polar_key)?;
+            let ok = crate::topology::brep::validation::standalone_curve_assert_valid(
+                k,
+                &mut curve,
+                r.list.as_deref_mut(),
+                r.level,
+                key,
+                polar_key,
+            )?;
             rtn &= r.report(CURVE_BOUNDED_SURFACE_TYPE, test, 0, ok, UNDEF, UNDEF)?;
-            rtn &= r.report(CURVE_BOUNDED_SURFACE_TYPE, context_test, 0, true, UNDEF, UNDEF)?;
+            rtn &= r.report(
+                CURVE_BOUNDED_SURFACE_TYPE,
+                context_test,
+                0,
+                true,
+                UNDEF,
+                UNDEF,
+            )?;
         }
     }
     Ok(rtn)
@@ -419,12 +517,24 @@ fn surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if r.bases() { a_object::assert_valid(false) } else { true };
+    rtn &= if r.bases() {
+        a_object::assert_valid(false)
+    } else {
+        true
+    };
 
     /*  0 */
     // check type of SmSurface::m_pOwner
-    let owner_ok =
-        s.owner().is_none_or(|o| matches!(o.type_code, FACE_TYPE | OFFSET_SURFACE_TYPE | CRV_ON_SURF_TYPE | TANGENT_FIELD_TYPE | SRF_IN_VOLUME_TYPE));
+    let owner_ok = s.owner().is_none_or(|o| {
+        matches!(
+            o.type_code,
+            FACE_TYPE
+                | OFFSET_SURFACE_TYPE
+                | CRV_ON_SURF_TYPE
+                | TANGENT_FIELD_TYPE
+                | SRF_IN_VOLUME_TYPE
+        )
+    });
     rtn &= r.report(SURFACE_TYPE, 0, 0, owner_ok, UNDEF, UNDEF)?;
 
     /*  1 */
@@ -482,7 +592,9 @@ fn assert_test_surface4(k: &Kernel, s: &Surface) -> Result<bool> {
             Ok((c, _)) => Ok(Some(c)),
             Err(e) if e.is_unported_or_cancelled() => Err(e),
             Err(_) if fails => Ok(None),
-            Err(_) => reached.map(Some).ok_or_else(|| invalid("continuity output never written (upstream reads it uninitialised)")),
+            Err(_) => reached.map(Some).ok_or_else(|| {
+                invalid("continuity output never written (upstream reads it uninitialised)")
+            }),
         }
     };
     let Some(cont_u) = cont(SurfParamType::U)? else {
@@ -523,7 +635,11 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
     // Compare opposite boundaries for overlap
     for ii in 0..2 {
         // U direction 1st pass, V dir second.
-        let dir = if ii == 1 { SurfParamType::V } else { SurfParamType::U };
+        let dir = if ii == 1 {
+            SurfParamType::V
+        } else {
+            SurfParamType::U
+        };
 
         // Okay if the surface is closed
         let domain = s.natural_uv_domain_with_nurb(k)?;
@@ -541,7 +657,11 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
             Ok(Some(c)) => c,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) if fails => return Ok(false),
-            _ => return Err(invalid("no iso boundaries (upstream reads uninitialised curves)")),
+            _ => {
+                return Err(invalid(
+                    "no iso boundaries (upstream reads uninitialised curves)",
+                ))
+            }
         };
 
         if crv1.is_degenerate(k, EFF_ZERO, None)? || crv2.is_degenerate(k, EFF_ZERO, None)? {
@@ -549,7 +669,11 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
         }
 
         // Look for partial coincidence or G0 discontinuous
-        let x_tol = xsect_tol_3d_from_zones(k, zone_tol_3d_of_curve(k, &crv1)?, zone_tol_3d_of_curve(k, &crv2)?);
+        let x_tol = xsect_tol_3d_from_zones(
+            k,
+            zone_tol_3d_of_curve(k, &crv1)?,
+            zone_tol_3d_of_curve(k, &crv2)?,
+        );
         let ivl1 = crv1.natural_interval();
         let ivl2 = crv2.natural_interval();
         let found = match crv1.global_coincidence_checker(
@@ -559,7 +683,10 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
             &ivl2,
             x_tol,
             true,
-            [Some(OperandObject::Curve(0, ivl1)), Some(OperandObject::Curve(1, ivl2))],
+            [
+                Some(OperandObject::Curve(0, ivl1)),
+                Some(OperandObject::Curve(1, ivl2)),
+            ],
         ) {
             Ok(f) => f,
             Err(e) if fails && !e.is_unported_or_cancelled() => return Ok(false),
@@ -567,7 +694,11 @@ fn assert_test_surface6(k: &Kernel, s: &Surface) -> Result<bool> {
         };
 
         // Range of Values implies G0 discontinuous non-seam closure of surface
-        if found.solutions.iter().any(|sol| sol.solution_type == SolutionType::RangeOfValues) {
+        if found
+            .solutions
+            .iter()
+            .any(|sol| sol.solution_type == SolutionType::RangeOfValues)
+        {
             return Ok(false);
         }
     }
@@ -621,7 +752,11 @@ fn make_nurb<'a>(k: &Kernel, s: &'a Surface) -> Result<Option<Cow<'a, BSplineSur
 fn b_spline_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bool> {
     let mut rtn = true;
 
-    rtn &= if r.bases() { surface_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        surface_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let part = make_nurb(k, s)?.ok_or_else(|| invalid("not an SmBSplineSurface"))?;
     let has = part.gw_nurb().is_some();
@@ -677,7 +812,12 @@ fn b_spline_surface_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) 
         // which one ulp of a coordinate is above past about 8192 mm from the origin, so
         // it reads a collapsed pole row carrying one ulp of noise as a zigzag that
         // reverses at every point (WR-737, #2560)
-        let non_monotonic = grid_has_non_monotonic_points_to_rounding(&net.points, net.v_count, closed_row, closed_col)?;
+        let non_monotonic = grid_has_non_monotonic_points_to_rounding(
+            &net.points,
+            net.v_count,
+            closed_row,
+            closed_col,
+        )?;
         rtn &= r.report(B_SPLINE_SURFACE_TYPE, 5, 0, !non_monotonic, UNDEF, UNDEF)?;
     }
 
@@ -765,7 +905,12 @@ pub fn has_internal_pole(k: &Kernel, s: &Surface, b: &BSplineSurface, tol: f64) 
     let (unique_v, mults_v) = b.knots(SurfParamType::V, None)?;
     let net = b.control_point_net()?;
     let pt = |i: i64, j: i64| net_point(&net.points, net.v_count, i, j);
-    let mult = |m: &[usize], i: usize| -> Result<i64> { count(*m.get(i).ok_or_else(|| invalid("missing knot multiplicity"))?) };
+    let mult = |m: &[usize], i: usize| -> Result<i64> {
+        count(
+            *m.get(i)
+                .ok_or_else(|| invalid("missing knot multiplicity"))?,
+        )
+    };
 
     // pick tolerance
     let tolerance = if tol > 0.0 { tol } else { ZONE_TOL_3D };
@@ -780,7 +925,11 @@ pub fn has_internal_pole(k: &Kernel, s: &Surface, b: &BSplineSurface, tol: f64) 
         let row_cnt_u = degree_u - (mult(&mults_u, ii)? - 1);
         // upstream moves one row further for each repeated copy of the knot; with the opt-in
         // the row through the knot (WR-505, #1515; tangency-labs/smlib#41)
-        let cp_index_u = if k.fixes.internal_pole_row_through_knot { knt_cnt_u - 1 - degree_u } else { knt_cnt_u - row_cnt_u - 1 };
+        let cp_index_u = if k.fixes.internal_pole_row_through_knot {
+            knt_cnt_u - 1 - degree_u
+        } else {
+            knt_cnt_u - row_cnt_u - 1
+        };
 
         // for every V direction knot span - seek patch arrays of coincident control points
         let mut knt_cnt_v = 0;
@@ -834,7 +983,11 @@ pub fn has_internal_pole(k: &Kernel, s: &Surface, b: &BSplineSurface, tol: f64) 
 
         let row_cnt_v = degree_v - (mult(&mults_v, ii)? - 1);
         // as the U walk: the row through the knot with the opt-in (WR-505, #1515)
-        let cp_index_v = if k.fixes.internal_pole_row_through_knot { knt_cnt_v - 1 - degree_v } else { knt_cnt_v - row_cnt_v - 1 };
+        let cp_index_v = if k.fixes.internal_pole_row_through_knot {
+            knt_cnt_v - 1 - degree_v
+        } else {
+            knt_cnt_v - row_cnt_v - 1
+        };
 
         // for every U direction knot span - seek patch arrays of coincident control points
         let mut knt_cnt_u = 0;
@@ -958,7 +1111,12 @@ pub fn has_degenerate_control_point_row(b: &BSplineSurface, tol: f64) -> Result<
 ///
 /// [`SolidError::InvalidInput`] for a zero row size (upstream divides by zero) or
 /// an index past the points (a partial last row).
-pub fn grid_has_non_monotonic_points(points: &[Point3], row_size: usize, closed_col: bool, closed_row: bool) -> Result<bool> {
+pub fn grid_has_non_monotonic_points(
+    points: &[Point3],
+    row_size: usize,
+    closed_col: bool,
+    closed_row: bool,
+) -> Result<bool> {
     grid_non_monotonic(points, row_size, closed_col, closed_row, Zero::Absolute)
 }
 
@@ -990,7 +1148,12 @@ pub fn grid_has_non_monotonic_points(points: &[Point3], row_size: usize, closed_
 /// # Errors
 ///
 /// Those of [`grid_has_non_monotonic_points`].
-pub fn grid_has_non_monotonic_points_to_rounding(points: &[Point3], row_size: usize, closed_col: bool, closed_row: bool) -> Result<bool> {
+pub fn grid_has_non_monotonic_points_to_rounding(
+    points: &[Point3],
+    row_size: usize,
+    closed_col: bool,
+    closed_row: bool,
+) -> Result<bool> {
     grid_non_monotonic(points, row_size, closed_col, closed_row, Zero::Rounding)
 }
 
@@ -1045,11 +1208,22 @@ impl Zero {
 /// [`grid_has_non_monotonic_points`] over a way of recognising a step that carries no
 /// direction (`zero`), passing over such a step instead of making it the last difference
 /// where `zero` says so.
-fn grid_non_monotonic(points: &[Point3], row_size: usize, closed_col: bool, closed_row: bool, zero: Zero) -> Result<bool> {
+fn grid_non_monotonic(
+    points: &[Point3],
+    row_size: usize,
+    closed_col: bool,
+    closed_row: bool,
+    zero: Zero,
+) -> Result<bool> {
     if row_size == 0 {
         return Err(invalid("point grid row size is zero"));
     }
-    let at = |i: usize| -> Result<Point3> { points.get(i).copied().ok_or_else(|| invalid("point grid index past the points")) };
+    let at = |i: usize| -> Result<Point3> {
+        points
+            .get(i)
+            .copied()
+            .ok_or_else(|| invalid("point grid index past the points"))
+    };
     let size = points.len();
     let col_cnt = row_size;
     let row_cnt = size / row_size;
@@ -1067,7 +1241,11 @@ fn grid_non_monotonic(points: &[Point3], row_size: usize, closed_col: bool, clos
     let mut ii = 0;
     while ii < row_cnt && monotonic_row {
         // pick iteration bounds for closed and open cases
-        let (mut j0, mut j1) = if closed_row { (idx + row_size - 1, idx) } else { (idx, idx + 1) };
+        let (mut j0, mut j1) = if closed_row {
+            (idx + row_size - 1, idx)
+        } else {
+            (idx, idx + 1)
+        };
 
         // get first point pair difference
         let mut vec0 = at(j1)? - at(j0)?;
@@ -1126,7 +1304,11 @@ fn grid_non_monotonic(points: &[Point3], row_size: usize, closed_col: bool, clos
     let mut jj = 0;
     while jj < col_cnt && monotonic_col {
         // pick iteration bounds for closed and open cases
-        let (mut i0, mut i1) = if closed_col { ((idx + size).wrapping_sub(row_size), idx) } else { (idx, idx + row_size) };
+        let (mut i0, mut i1) = if closed_col {
+            ((idx + size).wrapping_sub(row_size), idx)
+        } else {
+            (idx, idx + row_size)
+        };
 
         // get first point pair difference
         let mut vec0 = at(i1)? - at(i0)?;
@@ -1234,7 +1416,11 @@ fn has_same_parameterization(
 ) -> Result<bool> {
     // surface and Curve analytic parameterization locals
     let step = s.step_uv_domain();
-    let surface_anal = if analytic_dir == SurfParamType::U { step.u_interval() } else { step.v_interval() };
+    let surface_anal = if analytic_dir == SurfParamType::U {
+        step.u_interval()
+    } else {
+        step.v_interval()
+    };
 
     // surface and curve Nurb parameterization locals
     let (surface_knots, surface_mults) = s.knots_with_nurb(k, nurb_dir, None)?;
@@ -1242,7 +1428,8 @@ fn has_same_parameterization(
 
     // The surface and genCurve analytic domains must be compatible
     let tol = EFF_ZERO * (1.0 + max2(surface_anal.max_dimension(), curve_anal.max_dimension()));
-    let mut rtn = surface_anal.is_contained_by(&curve_anal, tol) && curve_anal.is_contained_by(&surface_anal, tol);
+    let mut rtn = surface_anal.is_contained_by(&curve_anal, tol)
+        && curve_anal.is_contained_by(&surface_anal, tol);
 
     // The surface and genCurve knot vectors must be the same
     if surface_knots.len() != curve_knots.len() {
@@ -1252,8 +1439,12 @@ fn has_same_parameterization(
     // for every knot and multiplicity
     let mut ii = 0;
     while ii < surface_knots.len() && rtn {
-        let (Some(&sk), Some(&ck), Some(&sm), Some(&cm)) = (surface_knots.get(ii), curve_knots.get(ii), surface_mults.get(ii), curve_mults.get(ii))
-        else {
+        let (Some(&sk), Some(&ck), Some(&sm), Some(&cm)) = (
+            surface_knots.get(ii),
+            curve_knots.get(ii),
+            surface_mults.get(ii),
+            curve_mults.get(ii),
+        ) else {
             return Err(invalid("knot and multiplicity counts differ"));
         };
         let mut test = are_same(sk, ck);
@@ -1268,7 +1459,13 @@ fn has_same_parameterization(
 }
 
 /// [`has_same_parameterization`] of a curve derived from `SmBSplineCurve`.
-fn has_same_parameterization_curve(k: &Kernel, s: &Surface, analytic_dir: SurfParamType, nurb_dir: SurfParamType, curve: &Curve) -> Result<bool> {
+fn has_same_parameterization_curve(
+    k: &Kernel,
+    s: &Surface,
+    analytic_dir: SurfParamType,
+    nurb_dir: SurfParamType,
+    curve: &Curve,
+) -> Result<bool> {
     let anal = curve_step_interval(curve)?;
     let knots = curve_b_spline(k, curve)?.knots(None)?;
     has_same_parameterization(k, s, analytic_dir, nurb_dir, anal, &knots)
@@ -1282,8 +1479,18 @@ fn has_same_parameterization_curve(k: &Kernel, s: &Surface, analytic_dir: SurfPa
 /// # Errors
 ///
 /// Those of [`AssertReport::new`].
-pub fn axis2_placement_assert_valid(p: &Axis2Placement, list: Option<&mut AssertArray>, key: ObjectKey) -> Result<bool> {
-    let mut r = Reporter { list, key, level: 0, class_string: "SmAxis2Placement", face: None };
+pub fn axis2_placement_assert_valid(
+    p: &Axis2Placement,
+    list: Option<&mut AssertArray>,
+    key: ObjectKey,
+) -> Result<bool> {
+    let mut r = Reporter {
+        list,
+        key,
+        level: 0,
+        class_string: "SmAxis2Placement",
+        face: None,
+    };
     placement_assert_valid(p, &mut r)
 }
 
@@ -1322,25 +1529,60 @@ fn plane_of(s: &Surface) -> Result<&Plane> {
 fn plane_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bool> {
     let mut rtn = true;
 
-    rtn &= if r.bases() { b_spline_surface_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        b_spline_surface_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let p = plane_of(s)?;
     rtn &= placement_assert_valid(p.position(), r)?;
 
     let anal = p.step_uv_domain();
-    rtn &= r.report(PLANE_TYPE, 0, 0, anal.x_length() > EFF_ZERO, EFF_ZERO, anal.x_length())?;
-    rtn &= r.report(PLANE_TYPE, 1, 0, anal.y_length() > EFF_ZERO, EFF_ZERO, anal.y_length())?;
+    rtn &= r.report(
+        PLANE_TYPE,
+        0,
+        0,
+        anal.x_length() > EFF_ZERO,
+        EFF_ZERO,
+        anal.x_length(),
+    )?;
+    rtn &= r.report(
+        PLANE_TYPE,
+        1,
+        0,
+        anal.y_length() > EFF_ZERO,
+        EFF_ZERO,
+        anal.y_length(),
+    )?;
 
     if p.base().gw_nurb().is_some() {
         let natural = s.natural_uv_domain_with_nurb(k)?;
 
-        rtn &= r.report(PLANE_TYPE, 2, 0, natural.are_equal(&anal, EFF_ZERO), EFF_ZERO, UNDEF)?;
+        rtn &= r.report(
+            PLANE_TYPE,
+            2,
+            0,
+            natural.are_equal(&anal, EFF_ZERO),
+            EFF_ZERO,
+            UNDEF,
+        )?;
 
-        for uv in [Point2::new(natural.u_min(), natural.v_min()), Point2::new(natural.u_max(), natural.v_max())] {
+        for uv in [
+            Point2::new(natural.u_min(), natural.v_min()),
+            Point2::new(natural.u_max(), natural.v_max()),
+        ] {
             let anal_pt = s.evaluate_point(k, uv)?;
             let nurb_pt = p.base().evaluate_point(uv)?;
             let scaled_zero = EFF_ZERO * (1.0 + anal_pt.max_dimension());
-            rtn &= r.report(PLANE_TYPE, 5, 0, anal_pt.closer_than(scaled_zero, nurb_pt), scaled_zero, anal_pt.distance(nurb_pt))?;
+            rtn &= r.report(
+                PLANE_TYPE,
+                5,
+                0,
+                anal_pt.closer_than(scaled_zero, nurb_pt),
+                scaled_zero,
+                anal_pt.distance(nurb_pt),
+            )?;
         }
     }
 
@@ -1422,7 +1664,11 @@ fn surface_inside_out(s: &Surface) -> bool {
 fn generator_has_same_parameterization(k: &Kernel, s: &Surface) -> Result<bool> {
     let rev = rev_of(s)?;
     let gen = rev.create_generator_from_angle(k, 0.0)?;
-    let nurb_dir = if rev.swap_uv() { SurfParamType::U } else { SurfParamType::V };
+    let nurb_dir = if rev.swap_uv() {
+        SurfParamType::U
+    } else {
+        SurfParamType::V
+    };
     has_same_parameterization_curve(k, s, SurfParamType::V, nurb_dir, &gen)
 }
 
@@ -1433,7 +1679,11 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
     let mut rtn = true;
 
     if has_nurb(s) {
-        rtn &= if r.bases() { b_spline_surface_assert_valid(k, s, r)? } else { true };
+        rtn &= if r.bases() {
+            b_spline_surface_assert_valid(k, s, r)?
+        } else {
+            true
+        };
     }
 
     /*  0 */
@@ -1449,12 +1699,23 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
     if let Some(gen) = rev.gen_curve() {
         /* 11 */
         // GenCurve and Surface InsideOut bit values must match
-        rtn &= r.report(CLASS, 11, 0, curve_inside_out(gen) == surface_inside_out(s), UNDEF, UNDEF)?;
+        rtn &= r.report(
+            CLASS,
+            11,
+            0,
+            curve_inside_out(gen) == surface_inside_out(s),
+            UNDEF,
+            UNDEF,
+        )?;
 
         if has_nurb(s) {
             /*  2 */
             // GenCurve Anal and NURB intervals must match appropriate Surface Domain Intervals
-            let nurb_dir = if rev.swap_uv() { SurfParamType::U } else { SurfParamType::V };
+            let nurb_dir = if rev.swap_uv() {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
             let same = has_same_parameterization_curve(k, s, SurfParamType::V, nurb_dir, gen)?;
             rtn &= r.report(CLASS, 2, 0, same, EFF_ZERO, UNDEF)?;
 
@@ -1466,7 +1727,14 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
                 let step_point = s.evaluate_step_point(k, step_uv)?;
                 let nurb_point = s.evaluate_point(k, nurb_uv)?;
                 let scaled_zero = EFF_ZERO * (1.0 + step_point.max_dimension());
-                rtn &= r.report(CLASS, 3, 0, step_point.closer_than(scaled_zero, nurb_point), scaled_zero, step_point.distance(nurb_point))?;
+                rtn &= r.report(
+                    CLASS,
+                    3,
+                    0,
+                    step_point.closer_than(scaled_zero, nurb_point),
+                    scaled_zero,
+                    step_point.distance(nurb_point),
+                )?;
             }
         }
     }
@@ -1480,8 +1748,14 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
     let ang_count = polar.angles.len();
 
     if rtn && polar.is_polar_conversion_possible() {
-        let first_ang_deg = *polar.angles.first().ok_or_else(|| invalid("empty polar angle table"))?;
-        let last_ang_deg = *polar.angles.last().ok_or_else(|| invalid("empty polar angle table"))?;
+        let first_ang_deg = *polar
+            .angles
+            .first()
+            .ok_or_else(|| invalid("empty polar angle table"))?;
+        let last_ang_deg = *polar
+            .angles
+            .last()
+            .ok_or_else(|| invalid("empty polar angle table"))?;
 
         /*  4 */
         // lAngCount must be greater than one
@@ -1493,9 +1767,13 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
             CLASS,
             5,
             0,
-            are_same_to_tol(first_ang_deg, sweep_min_deg, scaled_ang_zero) || are_same_to_tol(first_ang_deg, sweep_max_deg, scaled_ang_zero),
+            are_same_to_tol(first_ang_deg, sweep_min_deg, scaled_ang_zero)
+                || are_same_to_tol(first_ang_deg, sweep_max_deg, scaled_ang_zero),
             scaled_ang_zero,
-            max2((first_ang_deg - sweep_min_deg).abs(), (first_ang_deg - sweep_max_deg).abs()),
+            max2(
+                (first_ang_deg - sweep_min_deg).abs(),
+                (first_ang_deg - sweep_max_deg).abs(),
+            ),
         )?;
 
         /*  6 */
@@ -1504,9 +1782,13 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
             CLASS,
             6,
             0,
-            are_same_to_tol(last_ang_deg, sweep_min_deg, scaled_ang_zero) || are_same_to_tol(last_ang_deg, sweep_max_deg, scaled_ang_zero),
+            are_same_to_tol(last_ang_deg, sweep_min_deg, scaled_ang_zero)
+                || are_same_to_tol(last_ang_deg, sweep_max_deg, scaled_ang_zero),
             scaled_ang_zero,
-            max2((last_ang_deg - sweep_min_deg).abs(), (last_ang_deg - sweep_max_deg).abs()),
+            max2(
+                (last_ang_deg - sweep_min_deg).abs(),
+                (last_ang_deg - sweep_max_deg).abs(),
+            ),
         )?;
     }
 
@@ -1518,7 +1800,11 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
         if has_nurb(s) {
             /*  7 */
             // PolarCurve Anal and NURB intervals must match appropriate Surface Domain Intervals
-            let nurb_dir = if rev.swap_uv() { SurfParamType::V } else { SurfParamType::U };
+            let nurb_dir = if rev.swap_uv() {
+                SurfParamType::V
+            } else {
+                SurfParamType::U
+            };
             let polar_b = if polar_curve.base().gw_nurb().is_some() {
                 Cow::Borrowed(polar_curve.base())
             } else {
@@ -1527,7 +1813,14 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
                 Cow::Owned(e.base().clone())
             };
             let knots = polar_b.knots(None)?;
-            let same = has_same_parameterization(k, s, SurfParamType::U, nurb_dir, polar_curve.step_interval(), &knots)?;
+            let same = has_same_parameterization(
+                k,
+                s,
+                SurfParamType::U,
+                nurb_dir,
+                polar_curve.step_interval(),
+                &knots,
+            )?;
             rtn &= r.report(CLASS, 7, 0, same, EFF_ZERO, UNDEF)?;
 
             /*  8 */
@@ -1597,7 +1890,11 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
     let ivl_u = anal.u_interval();
     rtn &= r.report(
         CLASS,
-        if k.fixes.torus_check_reads_v_interval { 13 } else { 2 },
+        if k.fixes.torus_check_reads_v_interval {
+            13
+        } else {
+            2
+        },
         0,
         ivl_u.length() <= 360.0 + EFF_ZERO_DEG,
         EFF_ZERO_DEG,
@@ -1607,7 +1904,9 @@ fn surf_of_revolution_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>
     /* 14 */
     // Bad GenCurve Owner (upstream dereferences the generator)
     let rev = rev_of(s)?;
-    let gen = rev.gen_curve().ok_or_else(|| invalid("surface of revolution without generator"))?;
+    let gen = rev
+        .gen_curve()
+        .ok_or_else(|| invalid("surface of revolution without generator"))?;
     let owner_ok = gen.owner().is_none_or(|o| o.key.0 == r.key.0);
     rtn &= r.report(CLASS, 14, 0, owner_ok, UNDEF, UNDEF)?;
 
@@ -1648,7 +1947,10 @@ fn angle_or_zero(a: Vec3, b: Vec3) -> f64 {
 /// Whether `angle_rad` is within `SM_EFF_ZERO_RAD` of `0` or `PI`, and its distance to
 /// the nearer one (`smos_Min(smos_Fabs(a), smos_Fabs(a - SM_PI))`).
 fn parallel_angle(angle_rad: f64) -> (bool, f64) {
-    (is_zero_to_tol(angle_rad, EFF_ZERO_RAD) || is_zero_to_tol(angle_rad - PI, EFF_ZERO_RAD), min2(angle_rad.abs(), (angle_rad - PI).abs()))
+    (
+        is_zero_to_tol(angle_rad, EFF_ZERO_RAD) || is_zero_to_tol(angle_rad - PI, EFF_ZERO_RAD),
+        min2(angle_rad.abs(), (angle_rad - PI).abs()),
+    )
 }
 
 /// `GlobalPropertyAnalysis(SM_CP_PARALLEL_TO_VECTOR)` of the generator over its
@@ -1659,8 +1961,19 @@ fn parallel_angle(angle_rad: f64) -> (bool, f64) {
 /// counts as none found. [`SolidError::Unported`] still propagates.
 fn no_tangent_along(k: &Kernel, gen: &Curve, extrusion_vec: Vec3, tol: f64) -> Result<bool> {
     let vectors = [extrusion_vec];
-    let opts = PropertyAnalysisOptions::<OperandObject> { property_value: Some(0.0), opt_vectors: &vectors, want_comb: false, handle: None };
-    match gen.global_property_analysis(k, &gen.natural_interval(), CurvePropertyType::ParallelToVector, tol, &opts) {
+    let opts = PropertyAnalysisOptions::<OperandObject> {
+        property_value: Some(0.0),
+        opt_vectors: &vectors,
+        want_comb: false,
+        handle: None,
+    };
+    match gen.global_property_analysis(
+        k,
+        &gen.natural_interval(),
+        CurvePropertyType::ParallelToVector,
+        tol,
+        &opts,
+    ) {
         Ok(found) => Ok(found.solutions.is_empty()),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         Err(_) => Ok(true),
@@ -1675,7 +1988,11 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
 
     // call the base class AssertValid
     if has_nurb(s) {
-        rtn &= if r.bases() { b_spline_surface_assert_valid(k, s, r)? } else { true };
+        rtn &= if r.bases() {
+            b_spline_surface_assert_valid(k, s, r)?
+        } else {
+            true
+        };
     }
 
     let ext = extrusion_of(s)?;
@@ -1688,8 +2005,22 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
     rtn &= r.report(CLASS, 1, 0, length > EFF_ZERO, EFF_ZERO, length)?;
 
     // 1. AnalUVDomain Check - it has a nonZero area
-    rtn &= r.report(CLASS, 2, 0, anal.x_length() > EFF_ZERO, EFF_ZERO, anal.x_length())?;
-    rtn &= r.report(CLASS, 3, 0, anal.y_length() > EFF_ZERO, EFF_ZERO, anal.y_length())?;
+    rtn &= r.report(
+        CLASS,
+        2,
+        0,
+        anal.x_length() > EFF_ZERO,
+        EFF_ZERO,
+        anal.x_length(),
+    )?;
+    rtn &= r.report(
+        CLASS,
+        3,
+        0,
+        anal.y_length() > EFF_ZERO,
+        EFF_ZERO,
+        anal.y_length(),
+    )?;
 
     // 2. Domain consistency
     if let Some(gen) = ext.gen_curve() {
@@ -1700,7 +2031,11 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
         if has_nurb(s) {
             /* 25 */
             // GenCurve must have same parameterization as Surface in GenCurve direction
-            let nurb_dir = if ext.swap_uv() { SurfParamType::V } else { SurfParamType::U };
+            let nurb_dir = if ext.swap_uv() {
+                SurfParamType::V
+            } else {
+                SurfParamType::U
+            };
             let same = has_same_parameterization_curve(k, s, SurfParamType::U, nurb_dir, gen)?;
             rtn &= r.report(CLASS, 25, 0, same, EFF_ZERO, UNDEF)?;
         }
@@ -1739,23 +2074,43 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
                 let step_point = s.evaluate_step_point(k, step_uv)?;
                 let nurb_point = s.evaluate_point(k, nurb_uv)?;
                 let dist = step_point.distance(nurb_point);
-                rtn &= r.report(CLASS, 6, 0, is_zero_to_tol(dist, EFF_ZERO_SQRT), EFF_ZERO_SQRT, dist)?;
+                rtn &= r.report(
+                    CLASS,
+                    6,
+                    0,
+                    is_zero_to_tol(dist, EFF_ZERO_SQRT),
+                    EFF_ZERO_SQRT,
+                    dist,
+                )?;
             }
         }
     }
 
     // (upstream dereferences the generator from here on)
     let ext = extrusion_of(s)?;
-    let gen = ext.gen_curve().ok_or_else(|| invalid("surface of extrusion without generator"))?;
+    let gen = ext
+        .gen_curve()
+        .ok_or_else(|| invalid("surface of extrusion without generator"))?;
 
     // 3. check that m_vAnalUVDomain->UInterval is defined by the genCurve analytic interval
     let gen_step = curve_step_interval(gen)?;
-    rtn &= r.report(CLASS, 7, 0, anal.u_interval().are_equal(&gen_step, tol_u), tol_u, UNDEF)?;
+    rtn &= r.report(
+        CLASS,
+        7,
+        0,
+        anal.u_interval().are_equal(&gen_step, tol_u),
+        tol_u,
+        UNDEF,
+    )?;
 
     // 4. check that m_vOrigin is a point on m_pGenCurve
     let gen_ivl = gen.natural_interval();
     let origin = ext.origin();
-    let origin_tol = if k.fixes.extrusion_origin_scaled_zero { EFF_ZERO * (1.0 + origin.max_dimension()) } else { EFF_ZERO };
+    let origin_tol = if k.fixes.extrusion_origin_scaled_zero {
+        EFF_ZERO * (1.0 + origin.max_dimension())
+    } else {
+        EFF_ZERO
+    };
     let solutions = gen.global_point_solve(
         k,
         &gen_ivl,
@@ -1769,7 +2124,8 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
 
     // 5. Check cached m_vCurvePoint/m_vCurveVec information
     let pnt = gen.evaluate_point(k, gen_ivl.evaluate(0.45678))?;
-    let tol = ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + ext.origin().max_dimension() + pnt.max_dimension());
+    let tol =
+        ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + ext.origin().max_dimension() + pnt.max_dimension());
 
     let lin = gen.is_linear(k, tol, false)?;
     let planar = gen.is_planar(k, tol)?;
@@ -1795,34 +2151,76 @@ fn surf_of_extrusion_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>)
         CurveOrientType::Linear => {
             let (parallel, off) = parallel_angle(angle_or_zero(lin.line_tangent, extrusion_vec));
             // geometry description check
-            rtn &= r.report(CLASS, 13, 0, lin.linear && planar.is_planar, EFF_ZERO, UNDEF)?;
+            rtn &= r.report(
+                CLASS,
+                13,
+                0,
+                lin.linear && planar.is_planar,
+                EFF_ZERO,
+                UNDEF,
+            )?;
             // unique sweep check
             rtn &= r.report(CLASS, 14, 0, !parallel, EFF_ZERO_RAD, off)?;
         }
         CurveOrientType::Perpendicular => {
             let (parallel, off) = parallel_angle(angle_or_zero(extrusion_vec, planar.normal));
-            rtn &= r.report(CLASS, 15, 0, !lin.linear && planar.is_planar, EFF_ZERO, UNDEF)?;
+            rtn &= r.report(
+                CLASS,
+                15,
+                0,
+                !lin.linear && planar.is_planar,
+                EFF_ZERO,
+                UNDEF,
+            )?;
             // orthogonal sweep check
             rtn &= r.report(CLASS, 16, 0, parallel, EFF_ZERO_RAD, off)?;
         }
         CurveOrientType::Independent => {
             let off = angle_or_zero(extrusion_vec, planar.normal) - PI / 2.0;
-            rtn &= r.report(CLASS, 17, 0, !lin.linear && planar.is_planar, EFF_ZERO, UNDEF)?;
+            rtn &= r.report(
+                CLASS,
+                17,
+                0,
+                !lin.linear && planar.is_planar,
+                EFF_ZERO,
+                UNDEF,
+            )?;
             // nonPlanar sweep check
             let nonplanar = !is_zero_to_tol(off, EFF_ZERO_RAD);
             rtn &= r.report(CLASS, 18, 0, nonplanar, EFF_ZERO_RAD, off)?;
         }
         CurveOrientType::Coplanar => {
             let off = angle_or_zero(extrusion_vec, planar.normal) - PI / 2.0;
-            rtn &= r.report(CLASS, 19, 0, !lin.linear && planar.is_planar, EFF_ZERO, UNDEF)?;
+            rtn &= r.report(
+                CLASS,
+                19,
+                0,
+                !lin.linear && planar.is_planar,
+                EFF_ZERO,
+                UNDEF,
+            )?;
             // CoPlanar check
-            rtn &= r.report(CLASS, 20, 0, is_zero_to_tol(off, EFF_ZERO_RAD), EFF_ZERO_RAD, off)?;
+            rtn &= r.report(
+                CLASS,
+                20,
+                0,
+                is_zero_to_tol(off, EFF_ZERO_RAD),
+                EFF_ZERO_RAD,
+                off,
+            )?;
             // look for points of tangency on GenCurve with the extrusion Vec direction
             let none = no_tangent_along(k, gen, extrusion_vec, tol)?;
             rtn &= r.report(CLASS, 21, 0, none, UNDEF, UNDEF)?;
         }
         CurveOrientType::NotPlanar => {
-            rtn &= r.report(CLASS, 22, 0, !lin.linear && !planar.is_planar, EFF_ZERO, UNDEF)?;
+            rtn &= r.report(
+                CLASS,
+                22,
+                0,
+                !lin.linear && !planar.is_planar,
+                EFF_ZERO,
+                UNDEF,
+            )?;
             // look for points of tangency on GenCurve with the extrusion Vec direction
             let none = no_tangent_along(k, gen, extrusion_vec, tol)?;
             rtn &= r.report(CLASS, 23, 0, none, UNDEF, UNDEF)?;
@@ -1838,12 +2236,23 @@ fn cone_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bo
     const CLASS: i64 = CONE_TYPE;
     let mut rtn = true;
 
-    rtn &= if r.bases() { surf_of_revolution_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        surf_of_revolution_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let cone = cone_of(s)?;
     let top_radius = cone.top_radius();
     let bot_radius = cone.bot_radius();
-    rtn &= r.report(CLASS, 0, 0, top_radius >= -EFF_ZERO && bot_radius >= -EFF_ZERO, EFF_ZERO, min2(top_radius, bot_radius))?;
+    rtn &= r.report(
+        CLASS,
+        0,
+        0,
+        top_radius >= -EFF_ZERO && bot_radius >= -EFF_ZERO,
+        EFF_ZERO,
+        min2(top_radius, bot_radius),
+    )?;
 
     let pos = cone.rev().position();
     let cone_orig = pos.origin();
@@ -1866,7 +2275,14 @@ fn cone_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bo
         // A tolerance at least as large as the scale it checks means the stored angle no
         // longer fixes even the magnitude of `1/cos` (it may have rounded to 90 degrees), so
         // the comparison would accept any line scale: refuse instead.
-        rtn &= r.report(CLASS, 5, 0, tol < cone_scale && are_same_to_tol(line_scale, cone_scale, tol), tol, line_scale - cone_scale)?;
+        rtn &= r.report(
+            CLASS,
+            5,
+            0,
+            tol < cone_scale && are_same_to_tol(line_scale, cone_scale, tol),
+            tol,
+            line_scale - cone_scale,
+        )?;
     }
 
     let anal_ivl_v = cone.rev().step_uv_domain().v_interval();
@@ -1875,22 +2291,44 @@ fn cone_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<bo
         CLASS,
         6,
         0,
-        apex.is_cylinder || !anal_ivl_v.contains_value(apex.param, EFF_ZERO) || anal_ivl_v.is_value_on_boundary(apex.param, EFF_ZERO).0,
+        apex.is_cylinder
+            || !anal_ivl_v.contains_value(apex.param, EFF_ZERO)
+            || anal_ivl_v.is_value_on_boundary(apex.param, EFF_ZERO).0,
         EFF_ZERO,
         UNDEF,
     )?;
 
     let nurb_uv = s.natural_uv_domain_with_nurb(k)?.evaluate(0.45678, 0.45678);
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: true,
+    };
     let d = s.evaluate(k, nurb_uv, 1, 1, flags)?;
     let at = |i: usize, j: usize| -> Result<Vec3> {
-        d.first().and_then(|_| d.get(i)).and_then(|row| row.get(j)).copied().ok_or_else(|| invalid("missing derivative"))
+        d.first()
+            .and_then(|_| d.get(i))
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or_else(|| invalid("missing derivative"))
     };
     let d0 = at(0, 0)?;
-    let sweep_dir = if cone_of(s)?.rev().swap_uv() { at(0, 1)? } else { at(1, 0)? };
+    let sweep_dir = if cone_of(s)?.rev().swap_uv() {
+        at(0, 1)?
+    } else {
+        at(1, 0)?
+    };
     let on_axis = cone_orig + (d0 - cone_orig).dot(cone_z) * cone_z;
     let sweep_z = (d0 - on_axis).cross(sweep_dir);
-    rtn &= r.report(CLASS, 3, 0, sweep_z.dot(cone_z) > 0.0, 0.0, sweep_z.dot(cone_z))?;
+    rtn &= r.report(
+        CLASS,
+        3,
+        0,
+        sweep_z.dot(cone_z) > 0.0,
+        0.0,
+        sweep_z.dot(cone_z),
+    )?;
 
     Ok(rtn)
 }
@@ -1900,16 +2338,41 @@ fn cylinder_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Resul
     const CLASS: i64 = CYLINDER_TYPE;
     let mut rtn = true;
 
-    rtn &= if r.bases() { cone_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        cone_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let cone = cone_of(s)?;
     let semi = cone.semi_angle_deg();
     rtn &= r.report(CLASS, 0, 0, is_zero(semi), EFF_ZERO, semi)?;
 
     let ivl_u = cone.rev().step_uv_domain().u_interval();
-    rtn &= r.report(CLASS, 1, 0, ivl_u.length() <= 360.0 + EFF_ZERO_DEG, EFF_ZERO_DEG, ivl_u.length() - 360.0)?;
-    rtn &= r.report(CLASS, 2, 0, ivl_u.max() <= 360.0 + EFF_ZERO_DEG, EFF_ZERO_DEG, ivl_u.max() - 360.0)?;
-    rtn &= r.report(CLASS, 2, 0, ivl_u.min() >= -360.0 - EFF_ZERO_DEG, EFF_ZERO_DEG, ivl_u.min() + 360.0)?;
+    rtn &= r.report(
+        CLASS,
+        1,
+        0,
+        ivl_u.length() <= 360.0 + EFF_ZERO_DEG,
+        EFF_ZERO_DEG,
+        ivl_u.length() - 360.0,
+    )?;
+    rtn &= r.report(
+        CLASS,
+        2,
+        0,
+        ivl_u.max() <= 360.0 + EFF_ZERO_DEG,
+        EFF_ZERO_DEG,
+        ivl_u.max() - 360.0,
+    )?;
+    rtn &= r.report(
+        CLASS,
+        2,
+        0,
+        ivl_u.min() >= -360.0 - EFF_ZERO_DEG,
+        EFF_ZERO_DEG,
+        ivl_u.min() + 360.0,
+    )?;
 
     Ok(rtn)
 }
@@ -1919,7 +2382,11 @@ fn sphere_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<
     const CLASS: i64 = SPHERE_TYPE;
     let mut rtn = true;
 
-    rtn &= if r.bases() { surf_of_revolution_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        surf_of_revolution_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     /*  0 */
     // must have a positive radius
@@ -1953,7 +2420,9 @@ fn sphere_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<
         CLASS,
         4,
         0,
-        !c0.contained || is_zero_to_tol(c0.dist_to_min, EFF_ZERO_DEG) || is_zero_to_tol(c0.dist_to_max, EFF_ZERO_DEG),
+        !c0.contained
+            || is_zero_to_tol(c0.dist_to_min, EFF_ZERO_DEG)
+            || is_zero_to_tol(c0.dist_to_max, EFF_ZERO_DEG),
         EFF_ZERO_DEG,
         max2(c0.dist_to_min, c0.dist_to_max),
     )?;
@@ -1965,7 +2434,9 @@ fn sphere_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<
         CLASS,
         5,
         0,
-        !c1.contained || is_zero_to_tol(c1.dist_to_min, EFF_ZERO_DEG) || is_zero_to_tol(c1.dist_to_max, EFF_ZERO_DEG),
+        !c1.contained
+            || is_zero_to_tol(c1.dist_to_min, EFF_ZERO_DEG)
+            || is_zero_to_tol(c1.dist_to_max, EFF_ZERO_DEG),
         EFF_ZERO_DEG,
         max2(c1.dist_to_min, c1.dist_to_max),
     )?;
@@ -1983,7 +2454,11 @@ fn torus_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<b
     const CLASS: i64 = TORUS_TYPE;
     let mut rtn = true;
 
-    rtn &= if r.bases() { surf_of_revolution_assert_valid(k, s, r)? } else { true };
+    rtn &= if r.bases() {
+        surf_of_revolution_assert_valid(k, s, r)?
+    } else {
+        true
+    };
 
     let t = torus_of(s)?;
     let major = t.major_radius();
@@ -2013,7 +2488,9 @@ fn torus_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<b
                     class_string,
                     5,
                     0,
-                    !c.contained || is_zero_to_tol(c.dist_to_min, EFF_ZERO_DEG) || is_zero_to_tol(c.dist_to_max, EFF_ZERO_DEG),
+                    !c.contained
+                        || is_zero_to_tol(c.dist_to_min, EFF_ZERO_DEG)
+                        || is_zero_to_tol(c.dist_to_max, EFF_ZERO_DEG),
                     EFF_ZERO_DEG,
                     min2(c.dist_to_min, c.dist_to_max),
                 )?;
@@ -2034,11 +2511,29 @@ fn torus_assert_valid(k: &Kernel, s: &Surface, r: &mut Reporter<'_>) -> Result<b
     // tests report as 3 and 4 (their labels), and the V test reads the V interval
     let fixed_ids = k.fixes.torus_check_reads_v_interval;
     let ivl_u = anal.u_interval();
-    rtn &= r.report(CLASS, if fixed_ids { 3 } else { 2 }, 0, ivl_u.length() <= 360.0 + EFF_ZERO_DEG, EFF_ZERO_DEG, ivl_u.length() - 360.0)?;
+    rtn &= r.report(
+        CLASS,
+        if fixed_ids { 3 } else { 2 },
+        0,
+        ivl_u.length() <= 360.0 + EFF_ZERO_DEG,
+        EFF_ZERO_DEG,
+        ivl_u.length() - 360.0,
+    )?;
 
     // (upstream reads the U interval again)
-    let ivl_v = if fixed_ids { anal.v_interval() } else { anal.u_interval() };
-    rtn &= r.report(CLASS, if fixed_ids { 4 } else { 3 }, 0, ivl_v.length() <= 360.0 + EFF_ZERO_DEG, EFF_ZERO_DEG, ivl_v.length() - 360.0)?;
+    let ivl_v = if fixed_ids {
+        anal.v_interval()
+    } else {
+        anal.u_interval()
+    };
+    rtn &= r.report(
+        CLASS,
+        if fixed_ids { 4 } else { 3 },
+        0,
+        ivl_v.length() <= 360.0 + EFF_ZERO_DEG,
+        EFF_ZERO_DEG,
+        ivl_v.length() - 360.0,
+    )?;
 
     Ok(rtn)
 }
@@ -2085,7 +2580,9 @@ mod tests {
     fn failures(s: &Surface, level: u8) -> (bool, Vec<(i64, u64, &'static str, String)>) {
         let k = Kernel::default();
         let mut list = AssertArray::new();
-        let ok = s.assert_valid(&k, Some(&mut list), level, ObjectKey(1)).unwrap();
+        let ok = s
+            .assert_valid(&k, Some(&mut list), level, ObjectKey(1))
+            .unwrap();
         let failed = list
             .reports()
             .iter()
@@ -2107,7 +2604,10 @@ mod tests {
     fn expect(s: &Surface, level: u8, want: &[(i64, u64, &str, &str)]) {
         let (ok, got) = failures(s, level);
         assert!(!ok);
-        let got: Vec<_> = got.iter().map(|(t, i, n, m)| (*t, *i, *n, m.as_str())).collect();
+        let got: Vec<_> = got
+            .iter()
+            .map(|(t, i, n, m)| (*t, *i, *n, m.as_str()))
+            .collect();
         assert_eq!(got, want);
     }
 
@@ -2126,29 +2626,44 @@ mod tests {
     }
 
     fn cylinder() -> Surface {
-        Surface::from(Cone::new_cylinder_bounded(O, X, Y, 2.0, 0.0, 360.0, 3.0, false, false, false))
+        Surface::from(Cone::new_cylinder_bounded(
+            O, X, Y, 2.0, 0.0, 360.0, 3.0, false, false, false,
+        ))
     }
 
     fn cone(bot: f64) -> Surface {
-        Surface::from(Cone::new_bounded(O, X, Y, bot, 1.0, 0.0, 360.0, 3.0, false, false, false))
+        Surface::from(Cone::new_bounded(
+            O, X, Y, bot, 1.0, 0.0, 360.0, 3.0, false, false, false,
+        ))
     }
 
     fn sphere() -> Surface {
         let d = Extent2d::from_bounds(0.0, -90.0, 360.0, 90.0);
-        let opts = SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+        let opts = SphereOptions {
+            swap_uv: false,
+            inside_out: false,
+            circle_nurb: None,
+        };
         Surface::from(Sphere::new(&Kernel::default(), O, X, Y, d, 2.0, opts).unwrap())
     }
 
     fn torus() -> Surface {
         let d = Extent2d::from_bounds(0.0, 0.0, 360.0, 360.0);
-        let opts = TorusOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+        let opts = TorusOptions {
+            swap_uv: false,
+            inside_out: false,
+            circle_nurb: None,
+        };
         Surface::from(Torus::new(&Kernel::default(), O, X, Y, d, 5.0, 1.0, opts).unwrap())
     }
 
     /// A surface of revolution about z of the line segment `a`-`b`.
     fn revolution(a: [f64; 3], b: [f64; 3]) -> Surface {
         let k = Kernel::default();
-        let pts = vec![CPoint::new(a[0], a[1], a[2], NOW), CPoint::new(b[0], b[1], b[2], NOW)];
+        let pts = vec![
+            CPoint::new(a[0], a[1], a[2], NOW),
+            CPoint::new(b[0], b[1], b[2], NOW),
+        ];
         let line = NlCurve::new(pts, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         let gen = Curve::from(BSplineCurve::from_nurb(line, 3, false));
         let d = Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0);
@@ -2171,7 +2686,14 @@ mod tests {
     #[test]
     fn valid_surfaces_pass_at_every_level() {
         assert_clean(&bspline(3, 3, &BEZ3, &BEZ3, &bicubic_points()));
-        for s in [plane(1.0), cylinder(), cone(2.0), sphere(), torus(), revolution([2.0, 0.0, 0.0], [3.0, 0.0, 2.0])] {
+        for s in [
+            plane(1.0),
+            cylinder(),
+            cone(2.0),
+            sphere(),
+            torus(),
+            revolution([2.0, 0.0, 0.0], [3.0, 0.0, 2.0]),
+        ] {
             assert_clean(&s);
             assert_clean(&with_nurb(s));
         }
@@ -2186,8 +2708,23 @@ mod tests {
                 pts.push([f64::from(i), f64::from(j), 0.0]);
             }
         }
-        let s = bspline(1, 1, &[0.0, 0.0, 0.5, 0.5, 1.0, 1.0], &[0.0, 0.0, 1.0, 1.0], &pts);
-        expect(&s, 2, &[(B_SPLINE_SURFACE_TYPE, 1, "Bad Knot Multiplicity", "SmBSplineSurface Knot multiplicity greater than surface degree")]);
+        let s = bspline(
+            1,
+            1,
+            &[0.0, 0.0, 0.5, 0.5, 1.0, 1.0],
+            &[0.0, 0.0, 1.0, 1.0],
+            &pts,
+        );
+        expect(
+            &s,
+            2,
+            &[(
+                B_SPLINE_SURFACE_TYPE,
+                1,
+                "Bad Knot Multiplicity",
+                "SmBSplineSurface Knot multiplicity greater than surface degree",
+            )],
+        );
     }
 
     #[test]
@@ -2202,13 +2739,29 @@ mod tests {
         for p in pts.iter_mut().skip(3).take(3) {
             *p = [1.0, 1.0, 1.0];
         }
-        let s = bspline(1, 2, &[0.0, 0.0, 0.5, 1.0, 1.0], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], &pts);
+        let s = bspline(
+            1,
+            2,
+            &[0.0, 0.0, 0.5, 1.0, 1.0],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            &pts,
+        );
         expect(
             &s,
             2,
             &[
-                (SURFACE_TYPE, 4, "Bad Surf Discontinuity", "Surface sampled IsoLine contains a G1 or C0 discontinuity across a Knot Value"),
-                (B_SPLINE_SURFACE_TYPE, 2, "Bad Internal Pole", "SmBSplineSurface has an Internal pole caused by combinations of coincident CPts"),
+                (
+                    SURFACE_TYPE,
+                    4,
+                    "Bad Surf Discontinuity",
+                    "Surface sampled IsoLine contains a G1 or C0 discontinuity across a Knot Value",
+                ),
+                (
+                    B_SPLINE_SURFACE_TYPE,
+                    2,
+                    "Bad Internal Pole",
+                    "SmBSplineSurface has an Internal pole caused by combinations of coincident CPts",
+                ),
             ],
         );
     }
@@ -2217,13 +2770,22 @@ mod tests {
     fn failed_tests(k: &Kernel, s: &Surface) -> (bool, Vec<(i64, u64)>) {
         let mut list = AssertArray::new();
         let ok = s.assert_valid(k, Some(&mut list), 0, ObjectKey(1)).unwrap();
-        let failed = list.reports().iter().filter(|r| !r.ok).map(|r| (r.reporting_type, r.test_index)).collect();
+        let failed = list
+            .reports()
+            .iter()
+            .filter(|r| !r.ok)
+            .map(|r| (r.reporting_type, r.test_index))
+            .collect();
         (ok, failed)
     }
 
     fn torus_over(v0: f64, v1: f64, major: f64, minor: f64) -> Surface {
         let d = Extent2d::from_bounds(0.0, v0, 360.0, v1);
-        let opts = TorusOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+        let opts = TorusOptions {
+            swap_uv: false,
+            inside_out: false,
+            circle_nurb: None,
+        };
         Surface::from(Torus::new(&Kernel::default(), O, X, Y, d, major, minor, opts).unwrap())
     }
 
@@ -2279,8 +2841,14 @@ mod tests {
         // NURB's boundary and its corner rows are the ones on the axis
         let d = Extent2d::from_bounds(0.0, -180.0, 360.0, 180.0);
         let horn = |k: &Kernel| {
-            let opts = TorusOptions { swap_uv: false, inside_out: false, circle_nurb: None };
-            let t = Torus::create_canonical(k, &Axis2Placement::default(), 5.0, 5.0, opts, Some(&d)).unwrap();
+            let opts = TorusOptions {
+                swap_uv: false,
+                inside_out: false,
+                circle_nurb: None,
+            };
+            let t =
+                Torus::create_canonical(k, &Axis2Placement::default(), 5.0, 5.0, opts, Some(&d))
+                    .unwrap();
             let s = Surface::from(t);
             let part = make_nurb(k, &s).unwrap().unwrap();
             has_internal_pole(k, &s, &part, ZONE_TOL_3D / 10.0).unwrap()
@@ -2306,7 +2874,13 @@ mod tests {
         for p in pts.iter_mut().skip(6).take(3) {
             *p = [2.0, 1.0, 1.0];
         }
-        let s = bspline(2, 2, &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], &pts);
+        let s = bspline(
+            2,
+            2,
+            &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            &pts,
+        );
         let pole = |flag: bool| {
             let mut k = Kernel::default();
             k.fixes.internal_pole_row_through_knot = flag;
@@ -2343,7 +2917,11 @@ mod tests {
     fn sphere_moved_homogeneously(k: &Kernel, t: [f64; 3]) -> Surface {
         let build = |origin: Point3| {
             let d = Extent2d::from_bounds(0.0, -90.0, 360.0, 90.0);
-            let opts = SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+            let opts = SphereOptions {
+                swap_uv: false,
+                inside_out: false,
+                circle_nurb: None,
+            };
             let s = Surface::from(Sphere::new(k, origin, X, Y, d, 2.5, opts).unwrap());
             s.kind_with_nurb(k).unwrap();
             s
@@ -2352,14 +2930,17 @@ mod tests {
         let (nu, nv, cps) = b_spline_part(&at_origin).unwrap().control_points().unwrap();
         // the analytic sphere is built at the moved centre, so only the net carries the noise
         let mut moved = build(Point3::new(t[0], t[1], 5.0 + t[2]));
-        let SurfaceKind::Sphere(sp) = moved.kind_mut() else { unreachable!("built as a sphere") };
+        let SurfaceKind::Sphere(sp) = moved.kind_mut() else {
+            unreachable!("built as a sphere")
+        };
         let b = sp.base_mut().base_mut();
         for i in 0..nu {
             for j in 0..nv {
                 let p = cps[i * nv + j];
                 let w = if p.w == NOW { 1.0 } else { p.w };
                 let q = Point3::new(p.x + w * t[0], p.y + w * t[1], p.z + w * t[2]);
-                b.set_control_point(ControlPointForm::HomogeneousRational, i, j, q, w).unwrap();
+                b.set_control_point(ControlPointForm::HomogeneousRational, i, j, q, w)
+                    .unwrap();
             }
         }
         moved
@@ -2379,7 +2960,11 @@ mod tests {
         let k = Kernel::default();
 
         let moved = sphere_moved_homogeneously(&k, T);
-        assert_eq!(failed_tests(&k, &moved), (true, vec![]), "the moved sphere's net is the sphere to rounding");
+        assert_eq!(
+            failed_tests(&k, &moved),
+            (true, vec![]),
+            "the moved sphere's net is the sphere to rounding"
+        );
 
         // at the origin the pole rows stay bit-identical, so the row has no steps at all
         let near = sphere_moved_homogeneously(&k, [0.0, 0.0, 0.0]);
@@ -2407,10 +2992,21 @@ mod tests {
     /// laid out twice: down a column (row size 2, so no row holds two steps to compare)
     /// and along a row (two rows of four, so no column holds two). Only the pass along
     /// `back` can report a turn.
-    fn one_line_grids(back: [f64; 4], straight: [f64; 4]) -> [(&'static str, Vec<Point3>, usize); 2] {
+    fn one_line_grids(
+        back: [f64; 4],
+        straight: [f64; 4],
+    ) -> [(&'static str, Vec<Point3>, usize); 2] {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-        let col: Vec<Point3> = back.iter().zip(straight.iter()).flat_map(|(&b, &s)| [p(b, 0.0), p(s, 1.0)]).collect();
-        let row: Vec<Point3> = back.iter().map(|&x| p(x, 0.0)).chain(straight.iter().map(|&x| p(x, 1.0))).collect();
+        let col: Vec<Point3> = back
+            .iter()
+            .zip(straight.iter())
+            .flat_map(|(&b, &s)| [p(b, 0.0), p(s, 1.0)])
+            .collect();
+        let row: Vec<Point3> = back
+            .iter()
+            .map(|&x| p(x, 0.0))
+            .chain(straight.iter().map(|&x| p(x, 1.0)))
+            .collect();
         [("column", col, 2), ("row", row, 4)]
     }
 
@@ -2428,7 +3024,8 @@ mod tests {
         let ulp: [f64; 4] = [0.0, 1.0, 1.0 + f64::EPSILON, 0.0];
         let micron: [f64; 4] = [0.0, 1.0, 1.0 + 5.0e-7, 0.0];
 
-        for (separator, back, upstream_sees_it) in [("one ulp", ulp, false), ("5e-7", micron, true)] {
+        for (separator, back, upstream_sees_it) in [("one ulp", ulp, false), ("5e-7", micron, true)]
+        {
             for (what, points, row_size) in one_line_grids(back, STRAIGHT) {
                 assert_eq!(
                     grid_has_non_monotonic_points(&points, row_size, false, false).unwrap(),
@@ -2436,7 +3033,8 @@ mod tests {
                     "{what}, separator {separator}: upstream carries a skipped step forward"
                 );
                 assert!(
-                    grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false).unwrap(),
+                    grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false)
+                        .unwrap(),
                     "{what}, separator {separator}: a step of rounding may not replace the \
                      last step that had a direction"
                 );
@@ -2458,7 +3056,8 @@ mod tests {
             let straight = [base, base + 1.0, base + 2.0, base + 3.0];
             for (what, points, row_size) in one_line_grids(back, straight) {
                 assert!(
-                    grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false).unwrap(),
+                    grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false)
+                        .unwrap(),
                     "{what} at {base}: a 1e-7 mm reversal is a reversal"
                 );
             }
@@ -2481,11 +3080,22 @@ mod tests {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
         // row 0 is the triangle, its closing step NOISE long; row 1 is a clean square, so
         // only the first row's seam can be reported (the columns hold one step each)
-        let points =
-            vec![p(B, 0.0), p(B - 1.0, 0.0), p(B - 1.0, 1.0), p(B - NOISE, 1.0e-13), p(B, 10.0), p(B + 1.0, 10.0), p(B + 1.0, 11.0), p(B, 11.0)];
+        let points = vec![
+            p(B, 0.0),
+            p(B - 1.0, 0.0),
+            p(B - 1.0, 1.0),
+            p(B - NOISE, 1.0e-13),
+            p(B, 10.0),
+            p(B + 1.0, 10.0),
+            p(B + 1.0, 11.0),
+            p(B, 11.0),
+        ];
 
         // the grid's closed row is upstream's bClosedCol, the fourth argument
-        assert!(grid_has_non_monotonic_points(&points, 4, false, true).unwrap(), "upstream reads a direction off the rounding-sized closing step");
+        assert!(
+            grid_has_non_monotonic_points(&points, 4, false, true).unwrap(),
+            "upstream reads a direction off the rounding-sized closing step"
+        );
         assert!(
             !grid_has_non_monotonic_points_to_rounding(&points, 4, false, true).unwrap(),
             "the closing step is within the rounding of its own two points"
@@ -2500,7 +3110,10 @@ mod tests {
             let points: Vec<_> = if closed_col {
                 line.iter().flat_map(|&p| [p, lifted(p)]).collect()
             } else {
-                line.iter().copied().chain(line.iter().copied().map(lifted)).collect()
+                line.iter()
+                    .copied()
+                    .chain(line.iter().copied().map(lifted))
+                    .collect()
             };
             let row_size = if closed_col { 2 } else { line.len() };
             assert_eq!(
@@ -2509,7 +3122,13 @@ mod tests {
                 "absolute criterion, closed_col={closed_col}, line={line:?}"
             );
             assert_eq!(
-                grid_has_non_monotonic_points_to_rounding(&points, row_size, closed_col, !closed_col).unwrap(),
+                grid_has_non_monotonic_points_to_rounding(
+                    &points,
+                    row_size,
+                    closed_col,
+                    !closed_col
+                )
+                .unwrap(),
                 rounding,
                 "rounding criterion, closed_col={closed_col}, line={line:?}"
             );
@@ -2541,7 +3160,15 @@ mod tests {
     #[test]
     fn issue_2683_closed_seam_reversal_across_coincident_points_is_found() {
         let p = |x, y| Point3::new(x, y, 0.0);
-        let coincident = vec![p(0.0, 0.0), p(0.0, 0.0), p(-1.0, 0.0), p(-1.0, 1.0), p(-2.0, 0.0), p(0.0, 0.0), p(0.0, 0.0)];
+        let coincident = vec![
+            p(0.0, 0.0),
+            p(0.0, 0.0),
+            p(-1.0, 0.0),
+            p(-1.0, 1.0),
+            p(-2.0, 0.0),
+            p(0.0, 0.0),
+            p(0.0, 0.0),
+        ];
         let rounding = vec![
             p(1.0e5, 0.0),
             p(1.0e5 + 1.0e-11, 0.0),
@@ -2570,11 +3197,17 @@ mod tests {
     fn issue_2683_open_line_does_not_gain_a_closing_step() {
         let line = [O, Y, X, X * 2.0];
         let lifted = |p: Point3| p + Vec3::new(0.0, 0.0, 10.0);
-        let rows: Vec<_> = line.into_iter().chain(line.into_iter().map(lifted)).collect();
+        let rows: Vec<_> = line
+            .into_iter()
+            .chain(line.into_iter().map(lifted))
+            .collect();
         let cols: Vec<_> = line.into_iter().flat_map(|p| [p, lifted(p)]).collect();
         for (points, row_size) in [(rows, 4), (cols, 2)] {
             assert!(!grid_has_non_monotonic_points(&points, row_size, false, false).unwrap());
-            assert!(!grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false).unwrap());
+            assert!(
+                !grid_has_non_monotonic_points_to_rounding(&points, row_size, false, false)
+                    .unwrap()
+            );
         }
     }
 
@@ -2585,7 +3218,12 @@ mod tests {
         let p = |x, y| Point3::new(x, y, 0.0);
         let square = vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 1.0), p(1.0, 0.0)];
         let collapsed = vec![p(1.0e5, 0.0); 4];
-        let noisy_seam = vec![p(1.0e5, 0.0), p(1.0e5 - 1.0, 0.0), p(1.0e5 - 1.0, 1.0), p(1.0e5 - 1.0e-11, 1.0e-13)];
+        let noisy_seam = vec![
+            p(1.0e5, 0.0),
+            p(1.0e5 - 1.0, 0.0),
+            p(1.0e5 - 1.0, 1.0),
+            p(1.0e5 - 1.0e-11, 1.0e-13),
+        ];
         for (mut line, absolute) in [(square, false), (collapsed, false), (noisy_seam, true)] {
             for _ in 0..line.len() {
                 expect_closed_grid_line(&line, absolute, false);
@@ -2603,10 +3241,18 @@ mod tests {
 
     #[test]
     fn cone_negative_radius_puts_apex_inside() {
-        let radius =
-            (CONE_TYPE, 0, "Bad Cone Radius", "TopRadius or BotRadius is negative. Both must be >= 0.0 to ensure the apex is not within the domain)");
-        let pole =
-            (CONE_TYPE, 6, "Bad Cone Pole", "Cone apex (where radius == 0.0) is within the Cone's AnalIvlV placing a pole on the surface interior.");
+        let radius = (
+            CONE_TYPE,
+            0,
+            "Bad Cone Radius",
+            "TopRadius or BotRadius is negative. Both must be >= 0.0 to ensure the apex is not within the domain)",
+        );
+        let pole = (
+            CONE_TYPE,
+            6,
+            "Bad Cone Pole",
+            "Cone apex (where radius == 0.0) is within the Cone's AnalIvlV placing a pole on the surface interior.",
+        );
         expect(&cone(-1.0), 2, &[radius, pole]);
         // SM_LEVEL_GIVEN skips the base classes' checks
         expect(&cone(-1.0), LEVEL_GIVEN, &[radius, pole]);
@@ -2627,7 +3273,19 @@ mod tests {
     #[test]
     fn nearly_flat_cone_passes_the_generator_scale_check() {
         for height in [1.3e-5, 2.1e-5] {
-            let s = Surface::from(Cone::new_bounded(O, X, Y, 1.0, 1.0 + 2.65, 0.0, 360.0, height, false, false, false));
+            let s = Surface::from(Cone::new_bounded(
+                O,
+                X,
+                Y,
+                1.0,
+                1.0 + 2.65,
+                0.0,
+                360.0,
+                height,
+                false,
+                false,
+                false,
+            ));
             assert_clean(&s);
         }
     }
@@ -2636,9 +3294,24 @@ mod tests {
     /// to 90 degrees (1/cos 1.6e16), so the angle cannot represent the cone and test 5 refuses.
     #[test]
     fn cone_whose_angle_rounds_to_flat_is_refused() {
-        let s = Surface::from(Cone::new_bounded(O, X, Y, 1.0, 1.0 + 2.65e10, 0.0, 360.0, 1e-6, false, false, false));
+        let s = Surface::from(Cone::new_bounded(
+            O,
+            X,
+            Y,
+            1.0,
+            1.0 + 2.65e10,
+            0.0,
+            360.0,
+            1e-6,
+            false,
+            false,
+            false,
+        ));
         let (ok, failed) = failures(&s, 0);
-        assert!(!ok && failed.iter().any(|f| (f.0, f.1) == (CONE_TYPE, 5)), "{failed:?}");
+        assert!(
+            !ok && failed.iter().any(|f| (f.0, f.1) == (CONE_TYPE, 5)),
+            "{failed:?}"
+        );
     }
 
     /// Radial width 1000 over height 1000 * tan(1e-6 degrees): a consistent cone at 89.999999
@@ -2646,7 +3319,19 @@ mod tests {
     #[test]
     fn consistent_cone_at_89_999999_degrees_is_accepted() {
         let height = 1000.0 * (1e-6_f64).to_radians().tan();
-        let s = Surface::from(Cone::new_bounded(O, X, Y, 1.0, 1.0 + 1000.0, 0.0, 360.0, height, false, false, false));
+        let s = Surface::from(Cone::new_bounded(
+            O,
+            X,
+            Y,
+            1.0,
+            1.0 + 1000.0,
+            0.0,
+            360.0,
+            height,
+            false,
+            false,
+            false,
+        ));
         assert_clean(&s);
     }
 
@@ -2667,15 +3352,37 @@ mod tests {
     #[test]
     fn revolution_of_a_tiny_generator() {
         let s = revolution([2.0, 0.0, 0.0], [2.0 + 1e-12, 0.0, 0.0]);
-        expect(&s, 2, &[(SURF_OF_REVOLUTION_TYPE, 15, "Size", "Bad GenCurve length degenerates SurfOfRevolution to an approximate circular curve")]);
+        expect(
+            &s,
+            2,
+            &[(
+                SURF_OF_REVOLUTION_TYPE,
+                15,
+                "Size",
+                "Bad GenCurve length degenerates SurfOfRevolution to an approximate circular curve",
+            )],
+        );
     }
 
     #[test]
     fn sphere_domain_past_the_pole() {
         let d = Extent2d::from_bounds(0.0, -100.0, 360.0, 80.0);
-        let opts = SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+        let opts = SphereOptions {
+            swap_uv: false,
+            inside_out: false,
+            circle_nurb: None,
+        };
         let s = Surface::from(Sphere::new(&Kernel::default(), O, X, Y, d, 2.0, opts).unwrap());
-        expect(&s, 2, &[(SPHERE_TYPE, 4, "Included Singularity", "Analytic V Direction Domain places v=-90 pole within domain interior")]);
+        expect(
+            &s,
+            2,
+            &[(
+                SPHERE_TYPE,
+                4,
+                "Included Singularity",
+                "Analytic V Direction Domain places v=-90 pole within domain interior",
+            )],
+        );
     }
 
     /// A surface of extrusion of the quadratic arc through (0, 0, 0), (1, 1, 0),
@@ -2683,7 +3390,11 @@ mod tests {
     /// `origin` (the generator point at `0.3` when `None`).
     fn extrusion(vec: Vec3, v: (f64, f64), origin: Option<Point3>) -> Surface {
         let k = Kernel::default();
-        let pts = vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW)];
+        let pts = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 1.0, 0.0, NOW),
+            CPoint::new(2.0, 0.0, 0.0, NOW),
+        ];
         let arc = NlCurve::new(pts, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         let gen = Curve::from(BSplineCurve::from_nurb(arc, 3, false));
         let origin = origin.unwrap_or_else(|| gen.evaluate_point(&k, 0.3).unwrap());
@@ -2701,13 +3412,35 @@ mod tests {
     #[test]
     fn extrusion_without_extent() {
         let s = extrusion(Vec3::new(0.0, 0.0, 1.0), (1.0, 1.0), None);
-        expect(&s, 0, &[(SURF_OF_EXTRUSION_TYPE, 3, "Analytic Y", "m_vAnalUVDomain YLength must be non-zero")]);
+        expect(
+            &s,
+            0,
+            &[(
+                SURF_OF_EXTRUSION_TYPE,
+                3,
+                "Analytic Y",
+                "m_vAnalUVDomain YLength must be non-zero",
+            )],
+        );
     }
 
     #[test]
     fn extrusion_origin_off_the_generator() {
-        let s = extrusion(Vec3::new(0.0, 0.0, 1.0), (0.0, 2.0), Some(Point3::new(5.0, 5.0, 5.0)));
-        expect(&s, 0, &[(SURF_OF_EXTRUSION_TYPE, 8, "Origin", "m_vOrigin is a point on m_pGenCurve")]);
+        let s = extrusion(
+            Vec3::new(0.0, 0.0, 1.0),
+            (0.0, 2.0),
+            Some(Point3::new(5.0, 5.0, 5.0)),
+        );
+        expect(
+            &s,
+            0,
+            &[(
+                SURF_OF_EXTRUSION_TYPE,
+                8,
+                "Origin",
+                "m_vOrigin is a point on m_pGenCurve",
+            )],
+        );
     }
 }
 
@@ -2739,13 +3472,18 @@ mod curve_bounded_tests {
         let k = Kernel::default();
         let surface = wrap(wrap(plane(1.0), vec![], vec![]), vec![], vec![]);
         let mut list = AssertArray::new();
-        assert!(surface.assert_valid(&k, Some(&mut list), LEVEL_GIVEN, ObjectKey(1)).unwrap());
+        assert!(surface
+            .assert_valid(&k, Some(&mut list), LEVEL_GIVEN, ObjectKey(1))
+            .unwrap());
         assert!(list.is_empty());
         assert!(!list.last_add());
         for level in [0, 1, 2] {
             assert!(matches!(
                 surface.assert_valid(&k, None, level, ObjectKey(1)),
-                Err(SolidError::InvalidInput { reason: "continuity output never written (upstream reads it uninitialised)", .. })
+                Err(SolidError::InvalidInput {
+                    reason: "continuity output never written (upstream reads it uninitialised)",
+                    ..
+                })
             ));
         }
     }
@@ -2753,14 +3491,33 @@ mod curve_bounded_tests {
     #[test]
     fn curve_bounded_failing_basis_retains_default_label_and_distinct_identities() {
         let k = Kernel::default();
-        let surface = wrap(wrap(wrap(plane(-1.0), vec![], vec![]), vec![], vec![]), vec![], vec![]);
+        let surface = wrap(
+            wrap(wrap(plane(-1.0), vec![], vec![]), vec![], vec![]),
+            vec![],
+            vec![],
+        );
         let mut list = AssertArray::new();
-        assert!(!surface.assert_valid(&k, Some(&mut list), LEVEL_GIVEN, ObjectKey(u64::MAX)).unwrap());
+        assert!(!surface
+            .assert_valid(&k, Some(&mut list), LEVEL_GIVEN, ObjectKey(u64::MAX))
+            .unwrap());
         assert_eq!(list.len(), 4);
-        let nested = list.reports().iter().filter(|r| r.reporting_type == CURVE_BOUNDED_SURFACE_TYPE).collect::<Vec<_>>();
+        let nested = list
+            .reports()
+            .iter()
+            .filter(|r| r.reporting_type == CURVE_BOUNDED_SURFACE_TYPE)
+            .collect::<Vec<_>>();
         assert_eq!(nested.len(), 3);
-        assert!(nested.iter().all(|r| r.test_index == 0 && r.name == "Unknown_Assert"));
-        assert_eq!(nested.iter().map(|r| r.reporter).collect::<BTreeSet<_>>().len(), 3);
+        assert!(nested
+            .iter()
+            .all(|r| r.test_index == 0 && r.name == "Unknown_Assert"));
+        assert_eq!(
+            nested
+                .iter()
+                .map(|r| r.reporter)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            3
+        );
         assert!(!list.last_add());
     }
 
@@ -2769,15 +3526,29 @@ mod curve_bounded_tests {
         let k = Kernel::default();
         for uv in [false, true] {
             let dim = if uv { 2 } else { 3 };
-            let mut curve = Curve::from(CompositeCurve::with_curves(dim, vec![], false, None, None).unwrap());
-            curve.set_owner(Some(ObjectRef { type_code: PLANE_TYPE, key: crate::geom::attribute::ObjectKey(99) }), None);
-            let (curves3d, curvesuv) = if uv { (vec![], vec![curve]) } else { (vec![curve], vec![]) };
+            let mut curve =
+                Curve::from(CompositeCurve::with_curves(dim, vec![], false, None, None).unwrap());
+            curve.set_owner(
+                Some(ObjectRef {
+                    type_code: PLANE_TYPE,
+                    key: crate::geom::attribute::ObjectKey(99),
+                }),
+                None,
+            );
+            let (curves3d, curvesuv) = if uv {
+                (vec![], vec![curve])
+            } else {
+                (vec![curve], vec![])
+            };
             let surface = wrap(plane(1.0), curves3d, curvesuv);
             {
                 let level = LEVEL_GIVEN;
                 assert!(!surface.assert_valid(&k, None, level, ObjectKey(1)).unwrap());
                 let mut list = AssertArray::new();
-                assert!(matches!(surface.assert_valid(&k, Some(&mut list), level, ObjectKey(1)), Err(SolidError::InvalidInput { .. })));
+                assert!(matches!(
+                    surface.assert_valid(&k, Some(&mut list), level, ObjectKey(1)),
+                    Err(SolidError::InvalidInput { .. })
+                ));
             }
         }
     }
@@ -2794,11 +3565,21 @@ mod curve_bounded_tests {
                 next += 1;
                 Ok(key)
             };
-            assert!(!surface.assert_valid_with_keys(&k, Some(&mut list), LEVEL_GIVEN, ObjectKey(root), &mut allocate).unwrap());
+            assert!(!surface
+                .assert_valid_with_keys(
+                    &k,
+                    Some(&mut list),
+                    LEVEL_GIVEN,
+                    ObjectKey(root),
+                    &mut allocate
+                )
+                .unwrap());
         }
         assert_eq!(list.len(), 6);
         let mut invalid_keys = |_| Ok(ObjectKey(1));
-        assert!(surface.assert_valid_with_keys(&k, None, LEVEL_GIVEN, ObjectKey(1), &mut invalid_keys).is_err());
+        assert!(surface
+            .assert_valid_with_keys(&k, None, LEVEL_GIVEN, ObjectKey(1), &mut invalid_keys)
+            .is_err());
     }
 
     #[test]
@@ -2806,8 +3587,15 @@ mod curve_bounded_tests {
         let k = Kernel::default();
         let surface = plane(1.0);
         let mut allocate = |_| Ok(ObjectKey(2));
-        let mut walk =
-            ContainedChecks { allocate: &mut allocate, root: ObjectKey(1), assigned: BTreeSet::new(), ordinal: 0, depth: MAX_GEOMETRY_NESTING + 1 };
-        assert!(surface.assert_valid_with_walk(&k, None, 0, ObjectKey(1), &mut walk, None).is_err());
+        let mut walk = ContainedChecks {
+            allocate: &mut allocate,
+            root: ObjectKey(1),
+            assigned: BTreeSet::new(),
+            ordinal: 0,
+            depth: MAX_GEOMETRY_NESTING + 1,
+        };
+        assert!(surface
+            .assert_valid_with_walk(&k, None, 0, ObjectKey(1), &mut walk, None)
+            .is_err());
     }
 }

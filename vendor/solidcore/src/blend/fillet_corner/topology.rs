@@ -49,10 +49,14 @@ mod swept_turn;
 
 pub(crate) use ball::BallTopologyEnv;
 
-use crate::blend::fillet_corner::p1::{check_face_complimentary_corner_concavity, face_by_two_edgeuses, test_g1_continuity};
+use crate::blend::fillet_corner::p1::{
+    check_face_complimentary_corner_concavity, face_by_two_edgeuses, test_g1_continuity,
+};
 use crate::blend::fillet_corner::p3::{FilletCorner, FilletCornerKind};
 use crate::blend::fillet_executive::session::{FilletObject, SolverObject};
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletVertex, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletVertex, FilletVertexType,
+};
 use crate::blend::fillet_solver::p1::FilletSolver;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::intersect::point_class::PointClassType;
@@ -144,24 +148,45 @@ fn vertex_of(target: &Brep, eu: EdgeuseId) -> Result<Option<VertexId>> {
     Ok(target.vertexuse(vu)?.vertex)
 }
 
-pub(crate) fn find_side_edgeuse(target: &Brep, filleted: EdgeuseId, side: EdgeuseId) -> Result<Option<EdgeuseId>> {
+pub(crate) fn find_side_edgeuse(
+    target: &Brep,
+    filleted: EdgeuseId,
+    side: EdgeuseId,
+) -> Result<Option<EdgeuseId>> {
     let filleted_edge = eu1::edge(target, filleted)?;
-    let cw = need(eu1::cw_edgeuse(target, side)?, "side edge use without CW neighbour")?;
+    let cw = need(
+        eu1::cw_edgeuse(target, side)?,
+        "side edge use without CW neighbour",
+    )?;
     if filleted_edge == eu1::edge(target, cw)? {
         return Ok(Some(side));
     }
     let side = radial(target, side)?;
-    let ccw = need(eu1::ccw_edgeuse(target, side)?, "side radial without CCW neighbour")?;
+    let ccw = need(
+        eu1::ccw_edgeuse(target, side)?,
+        "side radial without CCW neighbour",
+    )?;
     Ok((filleted_edge == eu1::edge(target, ccw)?).then_some(side))
 }
 
-fn find_closed_side_edgeuse(target: &Brep, solver: &FilletSolver, side: EdgeuseId, rail: usize) -> Result<EdgeuseId> {
+fn find_closed_side_edgeuse(
+    target: &Brep,
+    solver: &FilletSolver,
+    side: EdgeuseId,
+    rail: usize,
+) -> Result<EdgeuseId> {
     let filleted = need(solver.edgeuse(0)?, "solver without first edge use")?;
     let same_vertex = vertex_of(target, side)? == vertex_of(target, filleted)?;
     let neighbour = if same_vertex {
-        need(eu1::cw_edgeuse(target, filleted)?, "filleted edge use without CW neighbour")?
+        need(
+            eu1::cw_edgeuse(target, filleted)?,
+            "filleted edge use without CW neighbour",
+        )?
     } else {
-        need(eu1::ccw_edgeuse(target, filleted)?, "filleted edge use without CCW neighbour")?
+        need(
+            eu1::ccw_edgeuse(target, filleted)?,
+            "filleted edge use without CCW neighbour",
+        )?
     };
     if (rail == 0) == same_vertex {
         need(eu1::mate(target, neighbour)?, "side edge use without mate")
@@ -170,7 +195,13 @@ fn find_closed_side_edgeuse(target: &Brep, solver: &FilletSolver, side: EdgeuseI
     }
 }
 
-pub(crate) fn same_convexity_edges(k: &Kernel, target: &mut Brep, first: EdgeuseId, second: EdgeuseId, vertex: VertexId) -> Result<bool> {
+pub(crate) fn same_convexity_edges(
+    k: &Kernel,
+    target: &mut Brep,
+    first: EdgeuseId,
+    second: EdgeuseId,
+    vertex: VertexId,
+) -> Result<bool> {
     let concave = if eu2::is_convex_radial_sector(k, target, first, 5, false, 0.0)? {
         if edge::is_manifold(target, edge_of(target, first)?)? {
             let mate = need(eu1::mate(target, first)?, "filleted edge use without mate")?;
@@ -186,11 +217,19 @@ pub(crate) fn same_convexity_edges(k: &Kernel, target: &mut Brep, first: Edgeuse
         return Ok(true);
     };
     let second_edge = eu1::edge(target, second)?;
-    let mut side = need(eu1::corner_mate_edgeuse(target, concave, Some(vertex))?, "concave edge use without corner mate")?;
+    let mut side = need(
+        eu1::corner_mate_edgeuse(target, concave, Some(vertex))?,
+        "concave edge use without corner mate",
+    )?;
     if eu1::edge(target, side)? != second_edge {
-        side = need(eu1::corner_mate_edgeuse(target, radial(target, concave)?, Some(vertex))?, "concave radial without corner mate")?;
+        side = need(
+            eu1::corner_mate_edgeuse(target, radial(target, concave)?, Some(vertex))?,
+            "concave radial without corner mate",
+        )?;
     }
-    Ok(!eu2::is_convex_radial_sector(k, target, side, 5, false, 0.0)?)
+    Ok(!eu2::is_convex_radial_sector(
+        k, target, side, 5, false, 0.0,
+    )?)
 }
 
 /// A failed callee makes the fork's `FALSE`-returning helpers answer `FALSE`; an
@@ -205,7 +244,13 @@ fn or_false(r: Result<bool>) -> Result<bool> {
 
 /// `sm_CheckTangentialEdgeuseAtVertex` (the fork's tangency-labs/smlib@d5ebcb3): whether
 /// the two faces of `eu`'s edge meet tangentially (the same way round) at `vertex`.
-pub(crate) fn check_tangential_edgeuse_at_vertex(k: &Kernel, target: &mut Brep, eu: EdgeuseId, vertex: VertexId, ang_tol_deg: f64) -> Result<bool> {
+pub(crate) fn check_tangential_edgeuse_at_vertex(
+    k: &Kernel,
+    target: &mut Brep,
+    eu: EdgeuseId,
+    vertex: VertexId,
+    ang_tol_deg: f64,
+) -> Result<bool> {
     or_false((|| {
         let e = edge_of(target, eu)?;
         if edge::is_closed(target, e)? || !edge::is_manifold(target, e)? {
@@ -215,9 +260,16 @@ pub(crate) fn check_tangential_edgeuse_at_vertex(k: &Kernel, target: &mut Brep, 
             return Ok(false);
         };
         let ivl = edge::interval(target, e)?;
-        let (lo, hi) = (curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.max())?);
+        let (lo, hi) = (
+            curve.evaluate_point(k, ivl.min())?,
+            curve.evaluate_point(k, ivl.max())?,
+        );
         let at = target.vertex(vertex)?.point;
-        let t = if lo.distance_squared(at) <= hi.distance_squared(at) { ivl.min() } else { ivl.max() };
+        let t = if lo.distance_squared(at) <= hi.distance_squared(at) {
+            ivl.min()
+        } else {
+            ivl.max()
+        };
         let opts = eu3::BinormalOptions::default();
         let n1 = eu3::evaluate_binormal(k, target, eu, t, false, &opts)?.face_normal;
         let rad = radial(target, eu)?;
@@ -244,7 +296,11 @@ fn tangent_sides_same_convexity(
     mut same: [bool; 2],
 ) -> Result<([bool; 2], [bool; 2])> {
     let mut tangent_side = [false, false];
-    for ((side, same), tangent) in sides.into_iter().zip(same.iter_mut()).zip(tangent_side.iter_mut()) {
+    for ((side, same), tangent) in sides
+        .into_iter()
+        .zip(same.iter_mut())
+        .zip(tangent_side.iter_mut())
+    {
         if check_tangential_edgeuse_at_vertex(k, target, side, vertex, tan_tol_deg)? {
             *same = true;
             *tangent = is_tangent_seam_at_vertex(k, target, filleted, side, vertex, tan_tol_deg)?;
@@ -261,7 +317,14 @@ fn tangent_sides_same_convexity(
 /// the cylinder of its round end), not one surface split by a tangent edge; nor is it
 /// the filleted edge's G1 continuation across the vertex, which the rail runs alongside.
 /// Any failed evaluation answers `false`, as the fork's.
-fn is_tangent_seam_at_vertex(k: &Kernel, target: &mut Brep, filleted: EdgeuseId, eu: EdgeuseId, vertex: VertexId, ang_tol_deg: f64) -> Result<bool> {
+fn is_tangent_seam_at_vertex(
+    k: &Kernel,
+    target: &mut Brep,
+    filleted: EdgeuseId,
+    eu: EdgeuseId,
+    vertex: VertexId,
+    ang_tol_deg: f64,
+) -> Result<bool> {
     if !check_tangential_edgeuse_at_vertex(k, target, eu, vertex, ang_tol_deg)? {
         return Ok(false);
     }
@@ -275,15 +338,24 @@ fn is_tangent_seam_at_vertex(k: &Kernel, target: &mut Brep, filleted: EdgeuseId,
             return Ok(false);
         };
         let ivl = edge::interval(target, e)?;
-        let (lo, hi) = (curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.max())?);
+        let (lo, hi) = (
+            curve.evaluate_point(k, ivl.min())?,
+            curve.evaluate_point(k, ivl.max())?,
+        );
         let at = target.vertex(vertex)?.point;
-        let t = if lo.distance_squared(at) <= hi.distance_squared(at) { ivl.min() } else { ivl.max() };
+        let t = if lo.distance_squared(at) <= hi.distance_squared(at) {
+            ivl.min()
+        } else {
+            ivl.max()
+        };
 
         // each face's normal curvature across T, its binormal there, signed by the
         // faceuse normal
         let mut kappa = [0.0_f64; 2];
         let uses = [eu, radial(target, eu)?];
-        let opts = eu3::BinormalOptions { want_uv_vector: true };
+        let opts = eu3::BinormalOptions {
+            want_uv_vector: true,
+        };
         for (kappa, use_) in kappa.iter_mut().zip(uses) {
             let eval = eu3::evaluate_binormal_uv(k, target, use_, t, false, &opts)?;
             let Some(face) = eu1::face(target, use_)? else {
@@ -295,7 +367,8 @@ fn is_tangent_seam_at_vertex(k: &Kernel, target: &mut Brep, filleted: EdgeuseId,
             let Some(uv_dir) = eval.uv_vector else {
                 return Ok(false);
             };
-            let derivs = surface.evaluate_directional_derivs(k, eval.eval.uv, uv_dir, 2, true, true)?;
+            let derivs =
+                surface.evaluate_directional_derivs(k, eval.eval.uv, uv_dir, 2, true, true)?;
             let (Some(d1), Some(d2)) = (derivs.get(1), derivs.get(2)) else {
                 return Ok(false);
             };
@@ -312,7 +385,12 @@ fn is_tangent_seam_at_vertex(k: &Kernel, target: &mut Brep, filleted: EdgeuseId,
 
 /// `same_convexity_edges_round_vertex` (the fork's tangency-labs/smlib@d5ebcb3): whether
 /// `edge2`, anywhere round the vertex, has the convexity of `first`'s edge.
-pub(crate) fn same_convexity_edges_round_vertex(k: &Kernel, target: &mut Brep, first: EdgeuseId, edge2: EdgeId) -> Result<bool> {
+pub(crate) fn same_convexity_edges_round_vertex(
+    k: &Kernel,
+    target: &mut Brep,
+    first: EdgeuseId,
+    edge2: EdgeId,
+) -> Result<bool> {
     let concave = if eu2::is_convex_radial_sector(k, target, first, 5, false, 0.0)? {
         if edge::is_manifold(target, edge_of(target, first)?)? {
             let mate = need(eu1::mate(target, first)?, "filleted edge use without mate")?;
@@ -327,7 +405,10 @@ pub(crate) fn same_convexity_edges_round_vertex(k: &Kernel, target: &mut Brep, f
     let Some(concave) = concave else {
         return Ok(false);
     };
-    let Some(region) = eu1::shell(target, concave)?.map(|s| eu1::shell_region(target, s)).transpose()? else {
+    let Some(region) = eu1::shell(target, concave)?
+        .map(|s| eu1::shell_region(target, s))
+        .transpose()?
+    else {
         return Ok(false);
     };
     for eu in edge::edgeuses(target, edge2, None, None)? {
@@ -347,8 +428,16 @@ fn is_fillet_side_face(target: &Brep, filleted: EdgeuseId, face: Option<FaceId>)
     Ok(face == eu1::face(target, radial(target, filleted)?)?)
 }
 
-pub(crate) fn new_corner_vertex(k: &Kernel, pseudo: &mut FilletBrep, corner: FilletCornerId) -> Result<VertexId> {
-    let vertex = pseudo.brep_mut().add_unlinked_vertex_record(Vertex { point: Point3::ZERO, tolerance: 0.0, ..Vertex::default() })?;
+pub(crate) fn new_corner_vertex(
+    k: &Kernel,
+    pseudo: &mut FilletBrep,
+    corner: FilletCornerId,
+) -> Result<VertexId> {
+    let vertex = pseudo.brep_mut().add_unlinked_vertex_record(Vertex {
+        point: Point3::ZERO,
+        tolerance: 0.0,
+        ..Vertex::default()
+    })?;
     pseudo.insert_fillet_vertex(vertex, FilletVertex::new(k, Some(corner)));
     Ok(vertex)
 }
@@ -365,32 +454,66 @@ impl FilletCorner {
     /// # Errors
     /// Invalid topology or a different corner kind; those of the actual solver,
     /// convexity, surface-extension and pseudo-topology operations.
-    pub fn make_nx1_corner_topology(&mut self, env: Nx1TopologyEnv<'_>) -> Result<Option<nx1_end::Nx1GapCheck>> {
-        let Nx1TopologyEnv { k, target, pseudo, corner, solver: solver_object, do_global_merge, extended_surfaces, topo_edges } = env;
+    pub fn make_nx1_corner_topology(
+        &mut self,
+        env: Nx1TopologyEnv<'_>,
+    ) -> Result<Option<nx1_end::Nx1GapCheck>> {
+        let Nx1TopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solver: solver_object,
+            do_global_merge,
+            extended_surfaces,
+            topo_edges,
+        } = env;
         let solver = solver_object.base();
         if self.kind != FilletCornerKind::NByOne {
             return Err(invalid("requires an NByOne corner"));
         }
-        let filleted = need(self.solver_eus.as_deref().and_then(|eus| eus.first()).copied(), "corner without filleted edge use")?;
+        let filleted = need(
+            self.solver_eus
+                .as_deref()
+                .and_then(|eus| eus.first())
+                .copied(),
+            "corner without filleted edge use",
+        )?;
         let geometry = solver.first_fillet_geom()?;
         let all = need(self.all_eus.as_deref(), "corner without outward edge uses")?;
         let total = all.len();
-        let index = need(all.iter().position(|&eu| eu == filleted), "filleted edge use not in corner")?;
+        let index = need(
+            all.iter().position(|&eu| eu == filleted),
+            "filleted edge use not in corner",
+        )?;
         let mut sides = [
-            *need(all.get((index + total - 1) % total), "preceding side edge use")?,
+            *need(
+                all.get((index + total - 1) % total),
+                "preceding side edge use",
+            )?,
             *need(all.get((index + 1) % total), "following side edge use")?,
         ];
         let [side0, side1] = sides;
         let closed_side = side0 == side1;
         let vertex = need(self.vertex, "corner without vertex")?;
-        let same = [same_convexity_edges(k, target, filleted, side0, vertex)?, same_convexity_edges(k, target, filleted, side1, vertex)?];
+        let same = [
+            same_convexity_edges(k, target, filleted, side0, vertex)?,
+            same_convexity_edges(k, target, filleted, side1, vertex)?,
+        ];
         // A side edge whose faces meet tangentially at the vertex is of the filleted
         // edge's convexity with WR-600's fix (tangency-labs/smlib@7992ec7). Such an edge
         // is a tangent seam T, and the rail on its side ends at a tangent end there:
         // where it crosses T, on the edge or on T continued past the vertex
         // (`tangent_side`, tangency-labs/smlib@856b54e).
-        let (mut same, mut tangent_side) =
-            tangent_sides_same_convexity(k, target, filleted, sides, vertex, crate::math::rad_to_deg(self.tangency_tol_radians), same)?;
+        let (mut same, mut tangent_side) = tangent_sides_same_convexity(
+            k,
+            target,
+            filleted,
+            sides,
+            vertex,
+            crate::math::rad_to_deg(self.tangency_tol_radians),
+            same,
+        )?;
         // A tangent seam closes the corner only when the face across it reaches the other
         // side edge: that face is the end face, and the end rib lies on it. With a face
         // between them (a half cylinder's end disc standing on the line where a flat runs
@@ -401,14 +524,22 @@ impl FilletCorner {
         if !closed_side && total > 3 {
             for kk in 0..2 {
                 let other = 1 - kk;
-                if !*need(tangent_side.get(kk), "side index")? || *need(tangent_side.get(other), "side index")? {
+                if !*need(tangent_side.get(kk), "side index")?
+                    || *need(tangent_side.get(other), "side index")?
+                {
                     continue;
                 }
                 let seam = *need(sides.get(kk), "side index")?;
                 let seam_face = eu1::face(target, seam)?;
-                let across = if is_fillet_side_face(target, filleted, seam_face)? { eu1::face(target, radial(target, seam)?)? } else { seam_face };
+                let across = if is_fillet_side_face(target, filleted, seam_face)? {
+                    eu1::face(target, radial(target, seam)?)?
+                } else {
+                    seam_face
+                };
                 let other_side = *need(sides.get(other), "side index")?;
-                if across != eu1::face(target, other_side)? && across != eu1::face(target, radial(target, other_side)?)? {
+                if across != eu1::face(target, other_side)?
+                    && across != eu1::face(target, radial(target, other_side)?)?
+                {
                     *need(seam_side.get_mut(kk), "side index")? = true;
                     *need(same.get_mut(kk), "convexity index")? = false;
                     *need(tangent_side.get_mut(kk), "side index")? = false;
@@ -427,13 +558,23 @@ impl FilletCorner {
                 if *need(tangent_side.get(kk), "side index")?
                     || *need(seam_side.get(kk), "side index")?
                     || *need(same.get(other), "convexity index")?
-                    || check_tangential_edgeuse_at_vertex(k, target, *need(sides.get(other), "side index")?, vertex, tol_deg)?
+                    || check_tangential_edgeuse_at_vertex(
+                        k,
+                        target,
+                        *need(sides.get(other), "side index")?,
+                        vertex,
+                        tol_deg,
+                    )?
                 {
                     continue;
                 }
                 let behind = (index + total - 1) % total;
                 let ahead = (index + 1) % total;
-                let (mut idx, other_idx) = if kk == 0 { (behind, ahead) } else { (ahead, behind) };
+                let (mut idx, other_idx) = if kk == 0 {
+                    (behind, ahead)
+                } else {
+                    (ahead, behind)
+                };
                 let mut skipped = 0;
                 let mut passed_continuation = false;
                 let mut next = *need(sides.get(kk), "side index")?;
@@ -451,14 +592,26 @@ impl FilletCorner {
                         let next_edge = edge_of(target, next)?;
                         if passed_continuation
                             || next_edge == filleted_edge
-                            || !test_g1_continuity(k, target, Some(vertex), Some(filleted_edge), Some(next_edge), tol_deg)?.0
+                            || !test_g1_continuity(
+                                k,
+                                target,
+                                Some(vertex),
+                                Some(filleted_edge),
+                                Some(next_edge),
+                                tol_deg,
+                            )?
+                            .0
                             || same_convexity_edges_round_vertex(k, target, filleted, next_edge)?
                         {
                             break;
                         }
                         passed_continuation = true;
                     }
-                    idx = if kk == 0 { (idx + total - 1) % total } else { (idx + 1) % total };
+                    idx = if kk == 0 {
+                        (idx + total - 1) % total
+                    } else {
+                        (idx + 1) % total
+                    };
                     if idx == index || idx == other_idx {
                         skipped = 0;
                         break;
@@ -473,7 +626,8 @@ impl FilletCorner {
                     // end, below a wall the bar's top meets) has no convexity: it is never
                     // of the opposite one, so it is the corner's edge
                     // (tangency-labs/smlib@1ff7353, WR-593).
-                    if (k.fixes.fillet_nx1_tangent_corner_edge && check_tangential_edgeuse_at_vertex(k, target, next, vertex, tol_deg)?)
+                    if (k.fixes.fillet_nx1_tangent_corner_edge
+                        && check_tangential_edgeuse_at_vertex(k, target, next, vertex, tol_deg)?)
                         || same_convexity_edges_round_vertex(k, target, filleted, next_edge)?
                     {
                         *need(corner_sides.get_mut(kk), "side index")? = next;
@@ -493,7 +647,9 @@ impl FilletCorner {
         // (the cap extends the end face by 7.5 times that radius: by nothing). It ends as at a
         // corner of one convexity.
         let closes_onto_vertex = match &*solver_object {
-            SolverObject::VariableRadius(vr) => nx1_end::variable_radius_at_vertex(target, filleted, vr, vertex)? <= 0.0,
+            SolverObject::VariableRadius(vr) => {
+                nx1_end::variable_radius_at_vertex(target, filleted, vr, vertex)? <= 0.0
+            }
             _ => false,
         };
         let mixed = (!same0 || !same1) && !closes_onto_vertex;
@@ -507,17 +663,28 @@ impl FilletCorner {
             let (side_use, solver_rail) = if closed_side {
                 (find_closed_side_edgeuse(target, solver, side, rail)?, rail)
             } else {
-                let found = need(find_side_edgeuse(target, filleted, side)?, "no side edge use intersects rail")?;
-                (found, solver.find_index_of_rail_x_side_edgeuse(target, found)?)
+                let found = need(
+                    find_side_edgeuse(target, filleted, side)?,
+                    "no side edge use intersects rail",
+                )?;
+                (
+                    found,
+                    solver.find_index_of_rail_x_side_edgeuse(target, found)?,
+                )
             };
-            pseudo.fillet_vertex_mut(fv)?.set_point_class(PointClassType::Edgeuse, Some(EntityRef::Edgeuse(side_use)));
+            pseudo
+                .fillet_vertex_mut(fv)?
+                .set_point_class(PointClassType::Edgeuse, Some(EntityRef::Edgeuse(side_use)));
             pseudo.make_rail_edgeuse_on(
                 geometry,
                 solver_rail,
                 Some(fv),
                 crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Unknown,
                 None,
-                CornerLookup { this: Some((Some(corner), self)), ..Default::default() },
+                CornerLookup {
+                    this: Some((Some(corner), self)),
+                    ..Default::default()
+                },
                 solver,
                 target,
             )?;
@@ -531,7 +698,11 @@ impl FilletCorner {
                 // there (tangency-labs/smlib@856b54e).
                 let tangent = *need(tangent_side.get(rail), "side index")?;
                 let fvm = pseudo.fillet_vertex_mut(fv)?;
-                fvm.set_fillet_vertex_type(if tangent { FilletVertexType::RailXEdgeuse } else { FilletVertexType::RailXExtendedEdgeuse });
+                fvm.set_fillet_vertex_type(if tangent {
+                    FilletVertexType::RailXEdgeuse
+                } else {
+                    FilletVertexType::RailXExtendedEdgeuse
+                });
                 fvm.set_tangent_end(tangent);
                 // (Past a tangent side edge, the corner's side edge.)
                 let extend = *need(corner_sides.get(rail), "side index")?;
@@ -553,7 +724,9 @@ impl FilletCorner {
                     *need(sides.get_mut(rail), "side index")? = radial(target, side)?;
                 }
             } else {
-                pseudo.fillet_vertex_mut(fv)?.set_fillet_vertex_type(FilletVertexType::RailXEdgeuse);
+                pseudo
+                    .fillet_vertex_mut(fv)?
+                    .set_fillet_vertex_type(FilletVertexType::RailXEdgeuse);
                 if is_fillet_side_face(target, filleted, face)? {
                     *need(sides.get_mut(rail), "side index")? = radial(target, side)?;
                 }
@@ -577,7 +750,11 @@ impl FilletCorner {
             total: corner_total,
             mixed,
             // the end face is picked from the side edge that is not the seam
-            same: if seam_side[0] || seam_side[1] { [seam_side[1], seam_side[0]] } else { same },
+            same: if seam_side[0] || seam_side[1] {
+                [seam_side[1], seam_side[0]]
+            } else {
+                same
+            },
             tangent_side,
             sides,
             end_face,
@@ -605,9 +782,18 @@ impl FilletCorner {
     #[allow(clippy::too_many_lines)] // one upstream routine
     pub fn make_nx2_corner_topology(&mut self, env: Nx2TopologyEnv<'_>) -> Result<()> {
         fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-            CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+            CornerLookup {
+                this: Some((Some(corner), this)),
+                ..Default::default()
+            }
         }
-        let Nx2TopologyEnv { k, target, pseudo, corner, solvers: [fil_solver1, fil_solver2] } = env;
+        let Nx2TopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers: [fil_solver1, fil_solver2],
+        } = env;
         let invalid = |reason: &'static str| SolidError::invalid_input(OP_NX2, reason);
         if self.kind != FilletCornerKind::NByTwo {
             return Err(invalid("requires an NByTwo corner"));
@@ -615,15 +801,36 @@ impl FilletCorner {
         // The fork's (WR-697, e647dac): SmBlendCorner::MakeCornerTopology builds a Swept
         // turn its own way (MakeSweptTopology); its other events are the two-blend
         // construction below
-        if self.blend.is_some_and(crate::blend::blend_corner::BlendCorner::is_swept) {
-            return self.make_swept_topology(Nx2TopologyEnv { k, target, pseudo, corner, solvers: [fil_solver1, fil_solver2] });
+        if self
+            .blend
+            .is_some_and(crate::blend::blend_corner::BlendCorner::is_swept)
+        {
+            return self.make_swept_topology(Nx2TopologyEnv {
+                k,
+                target,
+                pseudo,
+                corner,
+                solvers: [fil_solver1, fil_solver2],
+            });
         }
         // The fork's (WR-697, 6fd0411): SmBlendCorner::MakeCornerTopology builds a Mixed
         // corner its own way (MakeMixedTopology)
-        if self.blend.is_some_and(crate::blend::blend_corner::BlendCorner::is_mixed) {
-            return self.make_mixed_topology(Nx2TopologyEnv { k, target, pseudo, corner, solvers: [fil_solver1, fil_solver2] });
+        if self
+            .blend
+            .is_some_and(crate::blend::blend_corner::BlendCorner::is_mixed)
+        {
+            return self.make_mixed_topology(Nx2TopologyEnv {
+                k,
+                target,
+                pseudo,
+                corner,
+                solvers: [fil_solver1, fil_solver2],
+            });
         }
-        let all = self.all_eus.clone().ok_or_else(|| invalid("corner without outward edge uses"))?;
+        let all = self
+            .all_eus
+            .clone()
+            .ok_or_else(|| invalid("corner without outward edge uses"))?;
         let total = all.len();
 
         // no work - unhandled case - Currently we handle only 3x2 and 4x2
@@ -636,12 +843,17 @@ impl FilletCorner {
             Some([first, second, ..]) => (*first, *second),
             _ => return Err(invalid("corner without two filleted edge uses")),
         };
-        let vertex = self.vertex.ok_or_else(|| invalid("corner without vertex"))?;
+        let vertex = self
+            .vertex
+            .ok_or_else(|| invalid("corner without vertex"))?;
 
         // for 4 EU case
         if total == 4 {
             // check state: to be filleted edgeuses are on list of outward edgeuses
-            let (Some(found1), Some(found2)) = (all.iter().position(|&eu| eu == base_eu1), all.iter().position(|&eu| eu == base_eu2)) else {
+            let (Some(found1), Some(found2)) = (
+                all.iter().position(|&eu| eu == base_eu1),
+                all.iter().position(|&eu| eu == base_eu2),
+            ) else {
                 return Err(SolidError::sm_err(OP_NX2));
             };
             // the two filleted edgeuses must not be adjacent to each other
@@ -653,14 +865,24 @@ impl FilletCorner {
                 if side == base_eu1 || side == base_eu2 {
                     continue;
                 }
-                if check_face_complimentary_corner_concavity(k, target, vertex, base_eu1, base_eu2, Some(side))? {
+                if check_face_complimentary_corner_concavity(
+                    k,
+                    target,
+                    vertex,
+                    base_eu1,
+                    base_eu2,
+                    Some(side),
+                )? {
                     return self.make_4x2_concave_corner_topology(concave_4x2::Concave4x2 {
                         k,
                         target,
                         pseudo,
                         corner,
                         solvers: [fil_solver1, fil_solver2],
-                        geoms: [fil_solver1.first_fillet_geom()?, fil_solver2.first_fillet_geom()?],
+                        geoms: [
+                            fil_solver1.first_fillet_geom()?,
+                            fil_solver2.first_fillet_geom()?,
+                        ],
                         vertex,
                         base_eus: [base_eu1, base_eu2],
                         all_eus: &all,
@@ -680,9 +902,17 @@ impl FilletCorner {
         // choose the mitre's kind.
         let (angle_deg, mixed_convexity) = if total == 3 {
             let tangency_tol_deg = crate::math::rad_to_deg(self.tangency_tol_radians);
-            let (_, angle_deg) =
-                test_g1_continuity(k, target, Some(vertex), Some(edge_of(target, base_eu1)?), Some(edge_of(target, base_eu2)?), tangency_tol_deg)?;
-            let mixed_convexity = check_face_complimentary_corner_concavity(k, target, vertex, base_eu1, base_eu2, None)?;
+            let (_, angle_deg) = test_g1_continuity(
+                k,
+                target,
+                Some(vertex),
+                Some(edge_of(target, base_eu1)?),
+                Some(edge_of(target, base_eu2)?),
+                tangency_tol_deg,
+            )?;
+            let mixed_convexity = check_face_complimentary_corner_concavity(
+                k, target, vertex, base_eu1, base_eu2, None,
+            )?;
             (angle_deg, mixed_convexity)
         } else {
             (None, false)
@@ -711,27 +941,58 @@ impl FilletCorner {
             self.vertices.push(fv);
             let side = side.ok_or_else(|| invalid("no side edge use intersects rail"))?;
             let rail = fil_solver1.find_index_of_rail_x_side_edgeuse(target, side)?;
-            let other_rail = fil_solver2.find_index_of_rail_x_side_edgeuse(target, radial(target, side)?)?;
-            pseudo.make_rail_edgeuse_on(geom1, rail, Some(fv), unknown, None, lookup(corner, self), fil_solver1, target)?;
-            pseudo.make_rail_edgeuse_on(geom2, other_rail, Some(fv), unknown, None, lookup(corner, self), fil_solver2, target)?;
+            let other_rail =
+                fil_solver2.find_index_of_rail_x_side_edgeuse(target, radial(target, side)?)?;
+            pseudo.make_rail_edgeuse_on(
+                geom1,
+                rail,
+                Some(fv),
+                unknown,
+                None,
+                lookup(corner, self),
+                fil_solver1,
+                target,
+            )?;
+            pseudo.make_rail_edgeuse_on(
+                geom2,
+                other_rail,
+                Some(fv),
+                unknown,
+                None,
+                lookup(corner, self),
+                fil_solver2,
+                target,
+            )?;
         }
 
         // Create the topology for the fillet corner.
         if total == 3 {
             // Find the side EU -- the un-filleted one.
-            let side = all.iter().copied().find(|&eu| eu != base_eu1 && eu != base_eu2);
+            let side = all
+                .iter()
+                .copied()
+                .find(|&eu| eu != base_eu1 && eu != base_eu2);
             let common_face = face_by_two_edgeuses(target, Some(base_eu1), Some(base_eu2), side)?;
             let rail = fil_solver1.find_index_of_rail_on_face(target, common_face)?;
             let other_rail = fil_solver2.find_index_of_rail_on_face(target, common_face)?;
-            let side_fv = *self.vertices.first().ok_or_else(|| invalid("no side fillet vertex"))?;
+            let side_fv = *self
+                .vertices
+                .first()
+                .ok_or_else(|| invalid("no side fillet vertex"))?;
             let face_fv = new_corner_vertex(k, pseudo, corner)?;
-            pseudo.fillet_vertex_mut(face_fv)?.set_point_class(PointClassType::Face, common_face.map(EntityRef::Face));
+            pseudo
+                .fillet_vertex_mut(face_fv)?
+                .set_point_class(PointClassType::Face, common_face.map(EntityRef::Face));
             self.vertices.push(face_fv);
 
             // mixed convexity case (with `fillet_mitre_concave_face_corners`, WR-642, the
             // fork's tangency-labs/smlib@4f06e72: mitred as at a corner of uniform
             // convexity, below)
-            if !k.fixes.fillet_mitre_concave_face_corners && mixed_convexity && !self.bevel && angle()? > 5.0 {
+            if !k.fixes.fillet_mitre_concave_face_corners
+                && mixed_convexity
+                && !self.bevel
+                && angle()? > 5.0
+            {
                 // Mixed-convexity 3x2 corner, will create a 3-sided corner face.
                 self.blending = true;
                 {
@@ -739,8 +1000,19 @@ impl FilletCorner {
                     fv.set_fillet_vertex_type(FilletVertexType::Mate);
                     fv.set_mate(0, Some(side_fv));
                 }
-                pseudo.fillet_vertex_mut(side_fv)?.set_mate(0, Some(face_fv));
-                pseudo.make_rail_edgeuse_on(geom1, rail, Some(face_fv), unknown, None, lookup(corner, self), fil_solver1, target)?;
+                pseudo
+                    .fillet_vertex_mut(side_fv)?
+                    .set_mate(0, Some(face_fv));
+                pseudo.make_rail_edgeuse_on(
+                    geom1,
+                    rail,
+                    Some(face_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    fil_solver1,
+                    target,
+                )?;
 
                 let face_fv2 = new_corner_vertex(k, pseudo, corner)?;
                 self.vertices.push(face_fv2);
@@ -750,13 +1022,29 @@ impl FilletCorner {
                     fv.set_fillet_vertex_type(FilletVertexType::Mate);
                     fv.set_mate(0, Some(side_fv));
                 }
-                pseudo.fillet_vertex_mut(side_fv)?.set_mate(1, Some(face_fv2));
-                pseudo.make_rail_edgeuse_on(geom2, other_rail, Some(face_fv2), unknown, None, lookup(corner, self), fil_solver2, target)?;
+                pseudo
+                    .fillet_vertex_mut(side_fv)?
+                    .set_mate(1, Some(face_fv2));
+                pseudo.make_rail_edgeuse_on(
+                    geom2,
+                    other_rail,
+                    Some(face_fv2),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    fil_solver2,
+                    target,
+                )?;
 
                 // a straight-across rib to end filletGeom1
                 let rib = pseudo.make_fillet_edge(Some(side_fv), Some(face_fv), Some(corner))?;
-                pseudo.fillet_edge_mut(rib)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
-                let primary = need(eu1::primary_edgeuse(pseudo.brep(), rib)?, "cross edge without primary edge use")?;
+                pseudo
+                    .fillet_edge_mut(rib)?
+                    .set_fillet_edge_type(FilletEdgeType::CrossSection);
+                let primary = need(
+                    eu1::primary_edgeuse(pseudo.brep(), rib)?,
+                    "cross edge without primary edge use",
+                )?;
                 pseudo.set_edgeuse_fillet_geom(primary, Some(fil_solver1.first_fillet_geom()?))?;
                 self.edges.push(rib);
 
@@ -771,8 +1059,13 @@ impl FilletCorner {
 
                 // a straight-across rib to end filletGeom2
                 let rib = pseudo.make_fillet_edge(Some(face_fv2), Some(side_fv), Some(corner))?;
-                pseudo.fillet_edge_mut(rib)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
-                let primary = need(eu1::primary_edgeuse(pseudo.brep(), rib)?, "cross edge without primary edge use")?;
+                pseudo
+                    .fillet_edge_mut(rib)?
+                    .set_fillet_edge_type(FilletEdgeType::CrossSection);
+                let primary = need(
+                    eu1::primary_edgeuse(pseudo.brep(), rib)?,
+                    "cross edge without primary edge use",
+                )?;
                 pseudo.set_edgeuse_fillet_geom(primary, Some(fil_solver2.first_fillet_geom()?))?;
                 self.edges.push(rib);
 
@@ -786,15 +1079,35 @@ impl FilletCorner {
                 angle()?;
             }
             // The new face vertex will be the intersection of the rails.
-            pseudo.fillet_vertex_mut(face_fv)?.set_fillet_vertex_type(FilletVertexType::RailXRail);
+            pseudo
+                .fillet_vertex_mut(face_fv)?
+                .set_fillet_vertex_type(FilletVertexType::RailXRail);
             self.bevel = true;
             // the fork's (WR-634, tangency-labs/smlib@9ba2b12): the mitre at the
             // face's concave corner
             self.mitre = mixed_convexity;
 
             // Setup rails of fillet
-            pseudo.make_rail_edgeuse_on(geom1, rail, Some(face_fv), unknown, None, lookup(corner, self), fil_solver1, target)?;
-            pseudo.make_rail_edgeuse_on(geom2, other_rail, Some(face_fv), unknown, None, lookup(corner, self), fil_solver2, target)?;
+            pseudo.make_rail_edgeuse_on(
+                geom1,
+                rail,
+                Some(face_fv),
+                unknown,
+                None,
+                lookup(corner, self),
+                fil_solver1,
+                target,
+            )?;
+            pseudo.make_rail_edgeuse_on(
+                geom2,
+                other_rail,
+                Some(face_fv),
+                unknown,
+                None,
+                lookup(corner, self),
+                fil_solver2,
+                target,
+            )?;
         } else if total == 4 {
             // Regular BEVEL corner
             self.bevel = true;
@@ -805,13 +1118,29 @@ impl FilletCorner {
         if self.vertices.len() != 2 {
             return Err(SolidError::sm_err(OP_NX2));
         }
-        let cross = pseudo.make_fillet_edge(self.vertices.first().copied(), self.vertices.get(1).copied(), Some(corner))?;
-        let primary = need(eu1::primary_edgeuse(pseudo.brep(), cross)?, "cross edge without primary edge use")?;
-        let mate = need(eu1::mate(pseudo.brep(), primary)?, "cross edge without mate edge use")?;
+        let cross = pseudo.make_fillet_edge(
+            self.vertices.first().copied(),
+            self.vertices.get(1).copied(),
+            Some(corner),
+        )?;
+        let primary = need(
+            eu1::primary_edgeuse(pseudo.brep(), cross)?,
+            "cross edge without primary edge use",
+        )?;
+        let mate = need(
+            eu1::mate(pseudo.brep(), primary)?,
+            "cross edge without mate edge use",
+        )?;
         pseudo.set_edgeuse_fillet_geom(primary, Some(geom1))?;
         pseudo.set_edgeuse_fillet_geom(mate, Some(geom2))?;
-        let edge_type = if self.blending { FilletEdgeType::CrossSection } else { FilletEdgeType::FilletXFillet };
-        pseudo.fillet_edge_mut(cross)?.set_fillet_edge_type(edge_type);
+        let edge_type = if self.blending {
+            FilletEdgeType::CrossSection
+        } else {
+            FilletEdgeType::FilletXFillet
+        };
+        pseudo
+            .fillet_edge_mut(cross)?
+            .set_fillet_edge_type(edge_type);
         self.edges.push(cross);
 
         // all done
@@ -839,12 +1168,24 @@ impl FilletCorner {
     #[allow(clippy::too_many_lines)] // one upstream routine
     pub fn make_convex_nxn_corner_topology(&mut self, env: NxNTopologyEnv<'_>) -> Result<()> {
         fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-            CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+            CornerLookup {
+                this: Some((Some(corner), this)),
+                ..Default::default()
+            }
         }
-        let NxNTopologyEnv { k, target, pseudo, corner, solvers } = env;
+        let NxNTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+        } = env;
         let invalid = |reason: &'static str| SolidError::invalid_input(OP_NXN, reason);
         // SmFilletConcaveNxNCorner delegates its setback corners here.
-        if !matches!(self.kind, FilletCornerKind::ConvexNByN | FilletCornerKind::ConcaveNByN) {
+        if !matches!(
+            self.kind,
+            FilletCornerKind::ConvexNByN | FilletCornerKind::ConcaveNByN
+        ) {
             return Err(invalid("requires a convex or concave NxN corner"));
         }
         // Determine if this is a setback corner (the fork's dc757a6 drops this path, which
@@ -853,7 +1194,10 @@ impl FilletCorner {
         let is_set_back = self.set_back_dist > self.approx_tol_3d * 100.0;
 
         // All the edges of corner are filletted
-        let all = self.all_eus.clone().ok_or_else(|| invalid("corner without outward edge uses"))?;
+        let all = self
+            .all_eus
+            .clone()
+            .ok_or_else(|| invalid("corner without outward edge uses"))?;
         let total_eus = all.len();
         if solvers.len() != total_eus {
             return Err(invalid("one solver per edge use required"));
@@ -876,7 +1220,9 @@ impl FilletCorner {
             let curr_rail = curr_solver.find_index_of_rail_on_face(target, common_face)?;
 
             let curr_fv = new_corner_vertex(k, pseudo, corner)?;
-            pseudo.fillet_vertex_mut(curr_fv)?.set_point_class(PointClassType::Face, common_face.map(EntityRef::Face));
+            pseudo
+                .fillet_vertex_mut(curr_fv)?
+                .set_point_class(PointClassType::Face, common_face.map(EntityRef::Face));
 
             let prev_geom = prev_solver.first_fillet_geom()?;
             let curr_geom = curr_solver.first_fillet_geom()?;
@@ -891,15 +1237,55 @@ impl FilletCorner {
                 self.vertices.push(new_v);
                 self.vertices.push(curr_fv);
                 // Setup rails of fillets
-                pseudo.make_rail_edgeuse_on(prev_geom, prev_rail, Some(new_v), unknown, None, lookup(corner, self), prev_solver, target)?;
-                pseudo.fillet_vertex_mut(curr_fv)?.set_fillet_vertex_type(FilletVertexType::Setback);
-                pseudo.make_rail_edgeuse_on(curr_geom, curr_rail, Some(curr_fv), unknown, None, lookup(corner, self), curr_solver, target)?;
+                pseudo.make_rail_edgeuse_on(
+                    prev_geom,
+                    prev_rail,
+                    Some(new_v),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    prev_solver,
+                    target,
+                )?;
+                pseudo
+                    .fillet_vertex_mut(curr_fv)?
+                    .set_fillet_vertex_type(FilletVertexType::Setback);
+                pseudo.make_rail_edgeuse_on(
+                    curr_geom,
+                    curr_rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    curr_solver,
+                    target,
+                )?;
             } else {
                 // Regular corner, no setbacks
-                pseudo.fillet_vertex_mut(curr_fv)?.set_fillet_vertex_type(FilletVertexType::RailXRail);
+                pseudo
+                    .fillet_vertex_mut(curr_fv)?
+                    .set_fillet_vertex_type(FilletVertexType::RailXRail);
                 // Setup rails of fillets
-                pseudo.make_rail_edgeuse_on(prev_geom, prev_rail, Some(curr_fv), unknown, None, lookup(corner, self), prev_solver, target)?;
-                pseudo.make_rail_edgeuse_on(curr_geom, curr_rail, Some(curr_fv), unknown, None, lookup(corner, self), curr_solver, target)?;
+                pseudo.make_rail_edgeuse_on(
+                    prev_geom,
+                    prev_rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    prev_solver,
+                    target,
+                )?;
+                pseudo.make_rail_edgeuse_on(
+                    curr_geom,
+                    curr_rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    curr_solver,
+                    target,
+                )?;
                 self.vertices.push(curr_fv);
             }
             prev_solver = curr_solver;
@@ -914,7 +1300,9 @@ impl FilletCorner {
                 return Err(SolidError::sm_err(OP_NXN));
             }
             let center = new_corner_vertex(k, pseudo, corner)?;
-            pseudo.fillet_vertex_mut(center)?.set_fillet_vertex_type(FilletVertexType::FilletX2Fillets);
+            pseudo
+                .fillet_vertex_mut(center)?
+                .set_fillet_vertex_type(FilletVertexType::FilletX2Fillets);
             Some(center)
         } else {
             // This is a blending corner (it blends all edge-fillets)
@@ -924,7 +1312,12 @@ impl FilletCorner {
 
         // Now, create all fillet edges
         let total = self.vertices.len();
-        let vertex_at = |this: &Self, index: usize| this.vertices.get(index).copied().ok_or_else(|| invalid("corner vertex index out of range"));
+        let vertex_at = |this: &Self, index: usize| {
+            this.vertices
+                .get(index)
+                .copied()
+                .ok_or_else(|| invalid("corner vertex index out of range"))
+        };
         let mut prev_solver = last_solver;
         let mut count = 0;
         let mut curr_fv = vertex_at(self, count)?;
@@ -937,7 +1330,9 @@ impl FilletCorner {
             if is_set_back {
                 // Insert a rail-rail-interpo edge
                 let edge = pseudo.make_fillet_edge(Some(curr_fv), Some(next_fv), Some(corner))?;
-                let Some(EntityRef::Face(common_face)) = pseudo.fillet_vertex(next_fv)?.point_class_object() else {
+                let Some(EntityRef::Face(common_face)) =
+                    pseudo.fillet_vertex(next_fv)?.point_class_object()
+                else {
                     return Err(SolidError::null_pointer(OP_NXN));
                 };
                 {
@@ -953,21 +1348,38 @@ impl FilletCorner {
             let fillet_edge = if self.bevel {
                 // Make edge from curr vert to center
                 let edge = pseudo.make_fillet_edge(Some(curr_fv), center_fv, Some(corner))?;
-                pseudo.fillet_edge_mut(edge)?.set_fillet_edge_type(FilletEdgeType::FilletXFillet);
-                let primary = need(eu1::primary_edgeuse(pseudo.brep(), edge)?, "cross edge without primary edge use")?;
-                let mate = need(eu1::mate(pseudo.brep(), primary)?, "cross edge without mate edge use")?;
+                pseudo
+                    .fillet_edge_mut(edge)?
+                    .set_fillet_edge_type(FilletEdgeType::FilletXFillet);
+                let primary = need(
+                    eu1::primary_edgeuse(pseudo.brep(), edge)?,
+                    "cross edge without primary edge use",
+                )?;
+                let mate = need(
+                    eu1::mate(pseudo.brep(), primary)?,
+                    "cross edge without mate edge use",
+                )?;
                 pseudo.set_edgeuse_fillet_geom(primary, Some(prev_geom))?;
                 pseudo.set_edgeuse_fillet_geom(mate, Some(curr_geom))?;
                 edge
             } else {
                 // Make a cross-section (iso-curve) on fillet
                 let edge = pseudo.make_fillet_edge(Some(curr_fv), Some(next_fv), Some(corner))?;
-                pseudo.fillet_edge_mut(edge)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
-                let primary = need(eu1::primary_edgeuse(pseudo.brep(), edge)?, "cross edge without primary edge use")?;
+                pseudo
+                    .fillet_edge_mut(edge)?
+                    .set_fillet_edge_type(FilletEdgeType::CrossSection);
+                let primary = need(
+                    eu1::primary_edgeuse(pseudo.brep(), edge)?,
+                    "cross edge without primary edge use",
+                )?;
                 pseudo.set_edgeuse_fillet_geom(primary, Some(curr_geom))?;
                 if is_set_back {
-                    pseudo.fillet_vertex_mut(curr_fv)?.set_mate(0, Some(next_fv));
-                    pseudo.fillet_vertex_mut(next_fv)?.set_mate(0, Some(curr_fv));
+                    pseudo
+                        .fillet_vertex_mut(curr_fv)?
+                        .set_mate(0, Some(next_fv));
+                    pseudo
+                        .fillet_vertex_mut(next_fv)?
+                        .set_mate(0, Some(curr_fv));
                 }
                 edge
             };
@@ -1006,11 +1418,17 @@ mod tests {
         let bar = boolean_union(&mut k, block, end0).unwrap();
         let mut b = boolean_union(&mut k, bar, post).unwrap();
         let at = Point3::new(20.0, -5.0, 10.0);
-        let vertex =
-            crate::topology::brep::p1::vertices(&b, None).unwrap().into_iter().find(|&v| b.vertex(v).unwrap().point.distance(at) < 1e-9).unwrap();
+        let vertex = crate::topology::brep::p1::vertices(&b, None)
+            .unwrap()
+            .into_iter()
+            .find(|&v| b.vertex(v).unwrap().point.distance(at) < 1e-9)
+            .unwrap();
         let ends = |b: &Brep, e: EdgeId| {
             let (s, t) = edge_q::start_end_vertices(b, e).unwrap();
-            (b.vertex(s.unwrap()).unwrap().point, b.vertex(t.unwrap()).unwrap().point)
+            (
+                b.vertex(s.unwrap()).unwrap().point,
+                b.vertex(t.unwrap()).unwrap().point,
+            )
         };
         let edges = crate::query::api_queries::get_edges(&b).unwrap();
         let find = |b: &Brep, pred: &dyn Fn(Point3, Point3) -> bool| {
@@ -1031,10 +1449,21 @@ mod tests {
                 })
                 .unwrap()
         };
-        let tangent = find(&b, &|s, t| s.x == 20.0 && t.x == 20.0 && s.y == -5.0 && t.y == -5.0 && s.z != t.z);
-        let top = find(&b, &|s, t| s.z == 10.0 && t.z == 10.0 && s.y == -5.0 && t.y == -5.0 && s.x != t.x);
-        let arc = find(&b, &|s, t| s.z == 10.0 && t.z == 10.0 && (s.x - 20.0).abs() < 1e-9 && (t.x - 20.0).abs() < 1e-9 && (s.y - t.y).abs() > 5.0);
-        tangent_sides_same_convexity(&k, &mut b, arc, [tangent, top], vertex, 0.1, [false, false]).unwrap()
+        let tangent = find(&b, &|s, t| {
+            s.x == 20.0 && t.x == 20.0 && s.y == -5.0 && t.y == -5.0 && s.z != t.z
+        });
+        let top = find(&b, &|s, t| {
+            s.z == 10.0 && t.z == 10.0 && s.y == -5.0 && t.y == -5.0 && s.x != t.x
+        });
+        let arc = find(&b, &|s, t| {
+            s.z == 10.0
+                && t.z == 10.0
+                && (s.x - 20.0).abs() < 1e-9
+                && (t.x - 20.0).abs() < 1e-9
+                && (s.y - t.y).abs() > 5.0
+        });
+        tangent_sides_same_convexity(&k, &mut b, arc, [tangent, top], vertex, 0.1, [false, false])
+            .unwrap()
     }
 
     #[test]
@@ -1052,7 +1481,13 @@ mod tests {
         let mut pseudo = FilletBrep::new();
         let solver = FilletSolver::new(1e-5, 1e-3, 0.01);
         let mut corner = FilletCorner::new(kind, None, None, None, 1e-3, 0.1);
-        let eus = (0..all).map(|_| target.add_edgeuse_record(crate::topology::Edgeuse::default()).unwrap()).collect();
+        let eus = (0..all)
+            .map(|_| {
+                target
+                    .add_edgeuse_record(crate::topology::Edgeuse::default())
+                    .unwrap()
+            })
+            .collect();
         corner.all_eus = Some(eus);
         corner.make_nx2_corner_topology(Nx2TopologyEnv {
             k: &k,
@@ -1069,7 +1504,13 @@ mod tests {
         let mut pseudo = FilletBrep::new();
         let solver = FilletSolver::new(1e-5, 1e-3, 0.01);
         let mut corner = FilletCorner::new(kind, None, None, None, 1e-3, 0.1);
-        let eus = (0..all).map(|_| target.add_edgeuse_record(crate::topology::Edgeuse::default()).unwrap()).collect();
+        let eus = (0..all)
+            .map(|_| {
+                target
+                    .add_edgeuse_record(crate::topology::Edgeuse::default())
+                    .unwrap()
+            })
+            .collect();
         corner.all_eus = Some(eus);
         corner.make_convex_nxn_corner_topology(NxNTopologyEnv {
             k: &k,
@@ -1082,16 +1523,31 @@ mod tests {
 
     #[test]
     fn convex_nxn_topology_rejects_other_kinds_and_mismatched_solvers() {
-        assert!(matches!(run_nxn(FilletCornerKind::NByTwo, 3, 3), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(run_nxn(FilletCornerKind::ConvexNByN, 3, 2), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(run_nxn(FilletCornerKind::ConvexNByN, 0, 0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            run_nxn(FilletCornerKind::NByTwo, 3, 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            run_nxn(FilletCornerKind::ConvexNByN, 3, 2),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            run_nxn(FilletCornerKind::ConvexNByN, 0, 0),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn nx2_topology_rejects_other_kinds_and_more_than_four_edge_uses() {
-        assert!(matches!(run(FilletCornerKind::NByOne, 3), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            run(FilletCornerKind::NByOne, 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let err = run(FilletCornerKind::NByTwo, 5).unwrap_err();
         assert!(!matches!(err, SolidError::InvalidInput { .. }), "{err:?}");
-        assert!(matches!(run(FilletCornerKind::NByTwo, 3), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            run(FilletCornerKind::NByTwo, 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 }

@@ -61,14 +61,23 @@ impl FilletSession<'_> {
         let mut out = Vec::new();
         for face in p1::faces(self.objects.target, None)? {
             let key = self.target_identity(EntityRef::Face(face)).key;
-            let Some(handle) = self.objects.attributes.find_attribute(key, ids::FILLET_CORNER_FACE) else {
+            let Some(handle) = self
+                .objects
+                .attributes
+                .find_attribute(key, ids::FILLET_CORNER_FACE)
+            else {
                 continue;
             };
-            let attribute = self.objects.attributes.get(handle).ok_or_else(|| invalid("corner mark is not live"))?;
+            let attribute = self
+                .objects
+                .attributes
+                .get(handle)
+                .ok_or_else(|| invalid("corner mark is not live"))?;
             let AttributeValue::Tag(tag) = attribute.value() else {
                 return Err(invalid("corner mark is not a tag attribute"));
             };
-            let index = usize::try_from(tag.primary_id).map_err(|_| invalid("corner mark names a negative corner index"))?;
+            let index = usize::try_from(tag.primary_id)
+                .map_err(|_| invalid("corner mark names a negative corner index"))?;
             out.push((index, face));
         }
         Ok(out)
@@ -85,17 +94,32 @@ impl FilletSession<'_> {
             let FilletObject::Corner(id) = *corner else {
                 return Err(invalid("executive corner is not a session corner"));
             };
-            let record = self.objects.corners.get(id.0 as usize).ok_or_else(|| invalid("corner is not live in this session"))?;
+            let record = self
+                .objects
+                .corners
+                .get(id.0 as usize)
+                .ok_or_else(|| invalid("corner is not live in this session"))?;
             #[allow(clippy::neg_cmp_op_on_partial_ord)] // upstream `!(d > 0.0)`: NaN skips
             if !(record.set_back_dist > 0.0) {
                 continue;
             }
             let patch = self.patch_faces(id.0 as usize)?;
-            let primary_id = i64::try_from(i).map_err(|_| invalid("corner index exceeds the tag range"))?;
+            let primary_id =
+                i64::try_from(i).map_err(|_| invalid("corner index exceeds the tag range"))?;
             for face in patch {
-                let mark = Attribute::tag(ids::FILLET_CORNER_FACE, TagData { primary_id, ..TagData::default() }, Behavior::Copy);
+                let mark = Attribute::tag(
+                    ids::FILLET_CORNER_FACE,
+                    TagData {
+                        primary_id,
+                        ..TagData::default()
+                    },
+                    Behavior::Copy,
+                );
                 let handle = self.objects.attributes.insert(mark)?;
-                let key = self.objects.intermediate_identity(EntityRef::Face(face))?.key;
+                let key = self
+                    .objects
+                    .intermediate_identity(EntityRef::Face(face))?
+                    .key;
                 self.objects.attributes.add_attribute(key, handle)?;
             }
         }
@@ -106,12 +130,24 @@ impl FilletSession<'_> {
     /// `m_vSurfaces`, in order; `NER` (`SM_ERR_NULL_POINTER`) for a surface without a
     /// live face.
     fn patch_faces(&self, corner: usize) -> Result<Vec<FaceId>> {
-        let record = self.objects.corners.get(corner).ok_or_else(|| invalid("corner is not live in this session"))?;
-        let body = self.objects.intermediate.as_ref().ok_or_else(|| invalid("intermediate body is not allocated"))?;
+        let record = self
+            .objects
+            .corners
+            .get(corner)
+            .ok_or_else(|| invalid("corner is not live in this session"))?;
+        let body = self
+            .objects
+            .intermediate
+            .as_ref()
+            .ok_or_else(|| invalid("intermediate body is not allocated"))?;
         let mut faces = Vec::new();
         for index in 0..record.surfaces.len() {
-            let face =
-                record.surface_faces.get(index).copied().filter(|&face| body.face(face).is_ok()).ok_or_else(|| SolidError::null_pointer(OP))?;
+            let face = record
+                .surface_faces
+                .get(index)
+                .copied()
+                .filter(|&face| body.face(face).is_ok())
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             faces.push(face);
         }
         Ok(faces)

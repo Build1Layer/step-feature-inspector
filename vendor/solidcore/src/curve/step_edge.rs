@@ -4,7 +4,7 @@
 //!
 //! Upstream: none (solidcore's STEP reader, #2578). The rules follow ISO 10303-42
 //! (`EDGE_CURVE.same_sense`; a closed curve's parameter is periodic) and take the
-//! idea of upstream fork's reader (`crates/step/src/topology.rs` `map_edge`, `conic`,
+//! idea of SolidCraft's reader (`crates/step/src/topology.rs` `map_edge`, `conic`,
 //! `open_conic`, `open_or_closed`, `project`, `angle_of`, `turn`, and
 //! `topology/swept.rs` `open_conic_params`, at a5b71ca2; MIT OR Apache-2.0). The
 //! computations are the kernel's own: [`Curve::step_inversion`] for lines, conics,
@@ -12,7 +12,7 @@
 //! [`crate::topology::brep_constructor::BrepConstructor::set_limits`] for the other
 //! kinds.
 //!
-//! | Rust                       | upstream fork (`crates/step`)                                |
+//! | Rust                       | SolidCraft (`crates/step`)                                |
 //! |----------------------------|-----------------------------------------------------------|
 //! | [`edge_interval`]          | `map_edge` (its parameters and direction; no curve copy)  |
 //! | [`EdgeVertices`]           | `map_edge`'s `ps`, `pe` and `closed`                      |
@@ -122,9 +122,18 @@ impl StepEdgeInterval {
 /// from a vertex off its seam (the curve would have to be restarted at the vertex).
 /// Those of [`Curve::step_inversion`], [`Curve::drop_point`], [`Curve::is_closed`]
 /// and [`Curve::evaluate_step_point`].
-pub fn edge_interval(k: &Kernel, curve: &Curve, vertices: EdgeVertices, same_sense: bool, tol: f64) -> Result<StepEdgeInterval> {
+pub fn edge_interval(
+    k: &Kernel,
+    curve: &Curve,
+    vertices: EdgeVertices,
+    same_sense: bool,
+    tol: f64,
+) -> Result<StepEdgeInterval> {
     if !(tol.is_finite() && tol >= 0.0) {
-        return Err(SolidError::invalid_input(OP, "tolerance negative or not finite"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "tolerance negative or not finite",
+        ));
     }
     let (start_point, end_point) = match vertices {
         EdgeVertices::Single(v) => (v, v),
@@ -185,7 +194,10 @@ fn finite(t: f64) -> Result<f64> {
     if t.is_finite() {
         Ok(t)
     } else {
-        Err(SolidError::invalid_input(OP, "no finite parameter for a vertex"))
+        Err(SolidError::invalid_input(
+            OP,
+            "no finite parameter for a vertex",
+        ))
     }
 }
 
@@ -198,10 +210,21 @@ fn gap(k: &Kernel, curve: &Curve, t: f64, vertex: Point3) -> Result<f64> {
 /// analytic kinds, else the curve point nearest it.
 fn open_parameter(k: &Kernel, curve: &Curve, point: Point3, tol: f64) -> Result<f64> {
     let t = match curve.kind() {
-        CurveKind::Line(_) | CurveKind::Parabola(_) | CurveKind::Hyperbola(_) | CurveKind::Ellipse(_) => curve.step_inversion(k, point)?,
+        CurveKind::Line(_)
+        | CurveKind::Parabola(_)
+        | CurveKind::Hyperbola(_)
+        | CurveKind::Ellipse(_) => curve.step_inversion(k, point)?,
         _ => {
             let natural = curve.natural_interval();
-            let dropped = curve.drop_point(k, &natural, point, None, tol, None, SolverOperation::Minimize)?;
+            let dropped = curve.drop_point(
+                k,
+                &natural,
+                point,
+                None,
+                tol,
+                None,
+                SolverOperation::Minimize,
+            )?;
             if !dropped.success {
                 return Err(SolidError::invalid_input(OP, "no parameter for a vertex"));
             }
@@ -222,13 +245,22 @@ fn turn(from: f64, to: f64) -> f64 {
     }
 }
 
-fn periodic(k: &Kernel, curve: &Curve, vertices: EdgeVertices, same_sense: bool) -> Result<(f64, f64, bool)> {
+fn periodic(
+    k: &Kernel,
+    curve: &Curve,
+    vertices: EdgeVertices,
+    same_sense: bool,
+) -> Result<(f64, f64, bool)> {
     let (ts, d) = match vertices {
         EdgeVertices::Single(v) => (finite(curve.step_inversion(k, v)?)?, PERIOD),
         EdgeVertices::Pair { start, end } => {
             let ts = finite(curve.step_inversion(k, start)?)?;
             let te = finite(curve.step_inversion(k, end)?)?;
-            let d = if same_sense { turn(ts, te) } else { turn(te, ts) };
+            let d = if same_sense {
+                turn(ts, te)
+            } else {
+                turn(te, ts)
+            };
             (ts, d)
         }
     };
@@ -245,46 +277,84 @@ fn periodic(k: &Kernel, curve: &Curve, vertices: EdgeVertices, same_sense: bool)
     Ok((ts + shift, te + shift, false))
 }
 
-fn open(k: &Kernel, curve: &Curve, vertices: EdgeVertices, same_sense: bool, tol: f64) -> Result<(f64, f64, bool)> {
+fn open(
+    k: &Kernel,
+    curve: &Curve,
+    vertices: EdgeVertices,
+    same_sense: bool,
+    tol: f64,
+) -> Result<(f64, f64, bool)> {
     let EdgeVertices::Pair { start, end } = vertices else {
         return Err(SolidError::invalid_input(OP, "one vertex on an open curve"));
     };
     let ts = open_parameter(k, curve, start, tol)?;
     let te = open_parameter(k, curve, end, tol)?;
     if ts == te {
-        return Err(SolidError::invalid_input(OP, "both vertices at one parameter of an open curve"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "both vertices at one parameter of an open curve",
+        ));
     }
     Ok((ts, te, (ts < te) != same_sense))
 }
 
 /// The STEP parameter of `point` on a closed curve that is not periodic, dropped
 /// towards the curve's end when `at_max`, else towards its start.
-fn closed_parameter(k: &Kernel, curve: &Curve, point: Point3, tol: f64, at_max: bool) -> Result<f64> {
+fn closed_parameter(
+    k: &Kernel,
+    curve: &Curve,
+    point: Point3,
+    tol: f64,
+    at_max: bool,
+) -> Result<f64> {
     let t = drop_limit(k, curve, point, tol, tol, at_max)?;
     finite(curve.convert_t_from_nurbs_to_step(k, t)?)
 }
 
-fn closed(k: &Kernel, curve: &Curve, vertices: EdgeVertices, same_sense: bool, tol: f64) -> Result<(f64, f64, bool)> {
+fn closed(
+    k: &Kernel,
+    curve: &Curve,
+    vertices: EdgeVertices,
+    same_sense: bool,
+    tol: f64,
+) -> Result<(f64, f64, bool)> {
     let natural = curve.natural_interval();
     let (lo, hi) = match vertices {
         EdgeVertices::Single(v) => {
             let t = closed_parameter(k, curve, v, tol, false)?;
             let seam = curve.convert_t_from_nurbs_to_step(k, natural.min())?;
             if t != seam {
-                return Err(SolidError::Unsupported { operation: OP, reason: "a full turn of a closed curve from a vertex off its seam" });
+                return Err(SolidError::Unsupported {
+                    operation: OP,
+                    reason: "a full turn of a closed curve from a vertex off its seam",
+                });
             }
             (t, curve.convert_t_from_nurbs_to_step(k, natural.max())?)
         }
         EdgeVertices::Pair { start, end } => {
-            let (lo_point, hi_point) = if same_sense { (start, end) } else { (end, start) };
-            (closed_parameter(k, curve, lo_point, tol, false)?, closed_parameter(k, curve, hi_point, tol, true)?)
+            let (lo_point, hi_point) = if same_sense {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            (
+                closed_parameter(k, curve, lo_point, tol, false)?,
+                closed_parameter(k, curve, hi_point, tol, true)?,
+            )
         }
     };
     // both are finite (closed_parameter)
     if lo >= hi {
-        return Err(SolidError::Unsupported { operation: OP, reason: "an edge across the seam of a closed curve" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "an edge across the seam of a closed curve",
+        });
     }
-    Ok(if same_sense { (lo, hi, false) } else { (hi, lo, false) })
+    Ok(if same_sense {
+        (lo, hi, false)
+    } else {
+        (hi, lo, false)
+    })
 }
 
 #[cfg(test)]
@@ -316,7 +386,11 @@ mod tests {
     /// `a` equals the closed form `b` to rounding.
     #[track_caller]
     fn assert_close(a: f64, b: f64) {
-        assert!((a - b).abs() <= 1e-12 * (1.0 + b.abs()), "{a} is not {b} (difference {})", a - b);
+        assert!(
+            (a - b).abs() <= 1e-12 * (1.0 + b.abs()),
+            "{a} is not {b} (difference {})",
+            a - b
+        );
     }
 
     #[track_caller]
@@ -335,7 +409,9 @@ mod tests {
     }
 
     fn circle(k: &Kernel, r: f64) -> Curve {
-        Curve::from(Ellipse::create_canonical_circle(k, &Axis2Placement::IDENTITY, r, None, None).unwrap())
+        Curve::from(
+            Ellipse::create_canonical_circle(k, &Axis2Placement::IDENTITY, r, None, None).unwrap(),
+        )
     }
 
     /// A spline of `degree` through `points` with unique `knots` of multiplicities
@@ -362,7 +438,13 @@ mod tests {
     fn square(k: &Kernel) -> Curve {
         let c = spline(
             1,
-            &[p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), p(4.0, 4.0, 0.0), p(0.0, 4.0, 0.0), p(0.0, 0.0, 0.0)],
+            &[
+                p(0.0, 0.0, 0.0),
+                p(4.0, 0.0, 0.0),
+                p(4.0, 4.0, 0.0),
+                p(0.0, 4.0, 0.0),
+                p(0.0, 0.0, 0.0),
+            ],
             &[0.0, 1.0, 2.0, 3.0, 4.0],
             &[2, 1, 1, 1, 2],
         );
@@ -395,11 +477,31 @@ mod tests {
         let k = k();
         let c = circle(&k, 2.0);
         let v = EdgeVertices::Single(p(2.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), 0.0, 360.0, true);
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 0.0, -360.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            0.0,
+            360.0,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            0.0,
+            -360.0,
+            false,
+        );
         let v = EdgeVertices::Single(p(0.0, 2.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), -270.0, 90.0, true);
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 90.0, -270.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            -270.0,
+            90.0,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            90.0,
+            -270.0,
+            false,
+        );
     }
 
     /// Two vertices at one point on a circle are a full turn too (the edge cannot be
@@ -409,7 +511,12 @@ mod tests {
         let k = k();
         let c = circle(&k, 2.0);
         let v = pair(p(2.0, 0.0, 0.0), p(2.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), 0.0, 360.0, true);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            0.0,
+            360.0,
+            true,
+        );
     }
 
     /// An arc over the seam, 300 to 60 degrees: with the sense it is unwound across
@@ -419,8 +526,18 @@ mod tests {
         let k = k();
         let c = circle(&k, 2.0);
         let v = pair(on_circle(2.0, 300.0), on_circle(2.0, 60.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), -60.0, 60.0, true);
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 300.0, 60.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            -60.0,
+            60.0,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            300.0,
+            60.0,
+            false,
+        );
     }
 
     /// Ellipse with semi axes 3 and 1: the STEP angle t of `(3 cos t, sin t)`, not the
@@ -428,11 +545,23 @@ mod tests {
     #[test]
     fn an_ellipse_by_its_step_angle() {
         let k = k();
-        let c = Curve::from(Ellipse::create_canonical(&k, &Axis2Placement::IDENTITY, 3.0, 1.0, None, None).unwrap());
+        let c = Curve::from(
+            Ellipse::create_canonical(&k, &Axis2Placement::IDENTITY, 3.0, 1.0, None, None).unwrap(),
+        );
         let t = 45f64.to_radians();
         let v = pair(p(3.0 * t.cos(), t.sin(), 0.0), p(-3.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), 45.0, 180.0, true);
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 45.0, -180.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            45.0,
+            180.0,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            45.0,
+            -180.0,
+            false,
+        );
     }
 
     /// A line `(0,0,0) + t * 2 * (1,0,0)` (magnitude 2): the points x = 1 and x = 5
@@ -440,10 +569,25 @@ mod tests {
     #[test]
     fn a_line_with_magnitude_two() {
         let k = k();
-        let c = Curve::from(Line::infinite(p(0.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0), 3, false));
+        let c = Curve::from(Line::infinite(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(2.0, 0.0, 0.0),
+            3,
+            false,
+        ));
         let (a, b) = (p(1.0, 0.0, 0.0), p(5.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, pair(a, b), true, TOL).unwrap(), 0.5, 2.5, true);
-        assert_edge(&edge_interval(&k, &c, pair(b, a), false, TOL).unwrap(), 2.5, 0.5, false);
+        assert_edge(
+            &edge_interval(&k, &c, pair(a, b), true, TOL).unwrap(),
+            0.5,
+            2.5,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, pair(b, a), false, TOL).unwrap(),
+            2.5,
+            0.5,
+            false,
+        );
         // same_sense against the vertices' order: the order decides, the mismatch is shown
         let e = edge_interval(&k, &c, pair(a, b), false, TOL).unwrap();
         assert_close(e.start, 0.5);
@@ -457,7 +601,12 @@ mod tests {
         let k = k();
         let c = Curve::from(Parabola::create_canonical(&Axis2Placement::IDENTITY, 1.0));
         let v = pair(p(1.0, -2.0, 0.0), p(2.25, 3.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), -1.0, 1.5, true);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            -1.0,
+            1.5,
+            true,
+        );
     }
 
     /// Hyperbola `(2 cosh t, sinh t)`: from t = 0.5 back to t = -1.
@@ -475,18 +624,38 @@ mod tests {
         ));
         let at = |t: f64| p(2.0 * t.cosh(), t.sinh(), 0.0);
         let v = pair(at(0.5), at(-1.0));
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 0.5, -1.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            0.5,
+            -1.0,
+            false,
+        );
     }
 
     /// The degree-1 spline (0,0,0)-(4,0,0) over [0, 1]: (1,0,0) is t = 0.25.
     #[test]
     fn a_degree_one_spline() {
         let k = k();
-        let c = spline(1, &[p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0)], &[0.0, 1.0], &[2, 2]);
+        let c = spline(
+            1,
+            &[p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0)],
+            &[0.0, 1.0],
+            &[2, 2],
+        );
         let v = pair(p(1.0, 0.0, 0.0), p(4.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, true, TOL).unwrap(), 0.25, 1.0, true);
+        assert_edge(
+            &edge_interval(&k, &c, v, true, TOL).unwrap(),
+            0.25,
+            1.0,
+            true,
+        );
         let v = pair(p(4.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 1.0, 0.25, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            1.0,
+            0.25,
+            false,
+        );
     }
 
     /// The closed square spline with a vertex on its seam (the origin, t = 0 and
@@ -498,17 +667,47 @@ mod tests {
         let c = square(&k);
         let (seam, mid) = (p(0.0, 0.0, 0.0), p(4.0, 4.0, 0.0));
         // seam to mid with the sense: the first half
-        assert_edge(&edge_interval(&k, &c, pair(seam, mid), true, TOL).unwrap(), 0.0, 2.0, true);
+        assert_edge(
+            &edge_interval(&k, &c, pair(seam, mid), true, TOL).unwrap(),
+            0.0,
+            2.0,
+            true,
+        );
         // seam to mid against the sense: from the seam's far end down to mid
-        assert_edge(&edge_interval(&k, &c, pair(seam, mid), false, TOL).unwrap(), 4.0, 2.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, pair(seam, mid), false, TOL).unwrap(),
+            4.0,
+            2.0,
+            false,
+        );
         // mid to seam with the sense: on to the seam's far end
-        assert_edge(&edge_interval(&k, &c, pair(mid, seam), true, TOL).unwrap(), 2.0, 4.0, true);
+        assert_edge(
+            &edge_interval(&k, &c, pair(mid, seam), true, TOL).unwrap(),
+            2.0,
+            4.0,
+            true,
+        );
         // mid to seam against the sense: down to the seam's near end
-        assert_edge(&edge_interval(&k, &c, pair(mid, seam), false, TOL).unwrap(), 2.0, 0.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, pair(mid, seam), false, TOL).unwrap(),
+            2.0,
+            0.0,
+            false,
+        );
         // one vertex on the seam: the whole curve, either way
         let one = EdgeVertices::Single(seam);
-        assert_edge(&edge_interval(&k, &c, one, true, TOL).unwrap(), 0.0, 4.0, true);
-        assert_edge(&edge_interval(&k, &c, one, false, TOL).unwrap(), 4.0, 0.0, false);
+        assert_edge(
+            &edge_interval(&k, &c, one, true, TOL).unwrap(),
+            0.0,
+            4.0,
+            true,
+        );
+        assert_edge(
+            &edge_interval(&k, &c, one, false, TOL).unwrap(),
+            4.0,
+            0.0,
+            false,
+        );
     }
 
     /// A full turn of a closed spline from a vertex off its seam, and an edge across
@@ -520,12 +719,23 @@ mod tests {
         let c = square(&k);
         let mid = p(4.0, 4.0, 0.0);
         let err = edge_interval(&k, &c, EdgeVertices::Single(mid), true, TOL).unwrap_err();
-        assert!(matches!(err, SolidError::Unsupported { operation: OP, .. }), "{err:?}");
+        assert!(
+            matches!(err, SolidError::Unsupported { operation: OP, .. }),
+            "{err:?}"
+        );
         let v = pair(p(4.0, 2.0, 0.0), p(2.0, 0.0, 0.0));
         let err = edge_interval(&k, &c, v, true, TOL).unwrap_err();
-        assert!(matches!(err, SolidError::Unsupported { operation: OP, .. }), "{err:?}");
+        assert!(
+            matches!(err, SolidError::Unsupported { operation: OP, .. }),
+            "{err:?}"
+        );
         // the same vertices against the sense are the edge from t = 1.5 down to 0.5
-        assert_edge(&edge_interval(&k, &c, v, false, TOL).unwrap(), 1.5, 0.5, false);
+        assert_edge(
+            &edge_interval(&k, &c, v, false, TOL).unwrap(),
+            1.5,
+            0.5,
+            false,
+        );
     }
 
     /// A vertex off its curve takes the parameter of the curve's STEP inversion of it
@@ -549,16 +759,42 @@ mod tests {
     #[test]
     fn invalid_edges_are_refused() {
         let k = k();
-        let line = Curve::from(Line::infinite(p(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3, false));
+        let line = Curve::from(Line::infinite(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+            false,
+        ));
         let invalid = |r: Result<StepEdgeInterval>| {
-            assert!(matches!(r, Err(SolidError::InvalidInput { operation: OP, .. })), "{r:?}");
+            assert!(
+                matches!(r, Err(SolidError::InvalidInput { operation: OP, .. })),
+                "{r:?}"
+            );
         };
         let a = p(1.0, 0.0, 0.0);
         invalid(edge_interval(&k, &line, EdgeVertices::Single(a), true, TOL));
         invalid(edge_interval(&k, &line, pair(a, a), true, TOL));
-        invalid(edge_interval(&k, &line, pair(a, p(2.0, 0.0, 0.0)), true, -1.0));
-        invalid(edge_interval(&k, &line, pair(a, p(2.0, 0.0, 0.0)), true, f64::NAN));
-        invalid(edge_interval(&k, &line, pair(a, p(f64::NAN, 0.0, 0.0)), true, TOL));
+        invalid(edge_interval(
+            &k,
+            &line,
+            pair(a, p(2.0, 0.0, 0.0)),
+            true,
+            -1.0,
+        ));
+        invalid(edge_interval(
+            &k,
+            &line,
+            pair(a, p(2.0, 0.0, 0.0)),
+            true,
+            f64::NAN,
+        ));
+        invalid(edge_interval(
+            &k,
+            &line,
+            pair(a, p(f64::NAN, 0.0, 0.0)),
+            true,
+            TOL,
+        ));
     }
 
     /// The result is the same on every call (no state is kept between them).

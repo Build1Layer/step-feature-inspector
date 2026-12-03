@@ -8,7 +8,11 @@ use crate::primitive::api_primitives::create_box;
 use crate::query::api_queries::edge_closest_point;
 
 fn edge_at(k: &Kernel, b: &Brep, p: Point3) -> EdgeId {
-    b.edge_list().iter().copied().find(|&e| edge_closest_point(k, b, e, p).unwrap().closest.distance < 1e-9).unwrap()
+    b.edge_list()
+        .iter()
+        .copied()
+        .find(|&e| edge_closest_point(k, b, e, p).unwrap().closest.distance < 1e-9)
+        .unwrap()
 }
 
 /// The face of `b` at `p` (the face of the edge through `p` facing up).
@@ -36,15 +40,33 @@ fn a_boundary_crossing_itself_is_found_and_refused() {
     let start = edge::start_end_vertices(&b, front).unwrap().0.unwrap();
     let from_origin = b.vertex(start).unwrap().point.x < 15.0;
     let (a, c) = (Point3::new(0.0, 0.0, 10.0), Point3::new(30.0, 25.0, 10.0));
-    let line = Curve::from(if from_origin { create_line_segment(a, c).unwrap() } else { create_line_segment(c, a).unwrap() });
+    let line = Curve::from(if from_origin {
+        create_line_segment(a, c).unwrap()
+    } else {
+        create_line_segment(c, a).unwrap()
+    });
     let interval = line.natural_interval();
     let edge = b.edge_mut(front).unwrap();
     edge.curve = Some(line);
     edge.interval = interval;
     let at = boundary_crossings(&k, &b, f).unwrap();
     assert_eq!(at.len(), 1, "{at:?}");
-    assert!((at[0] - Point3::new(24.0, 20.0, 10.0)).length() < 1e-9, "{at:?}");
+    assert!(
+        (at[0] - Point3::new(24.0, 20.0, 10.0)).length() < 1e-9,
+        "{at:?}"
+    );
     let err = rounds_cross(&k, &b, &[f]).unwrap_err();
-    let SolidError::RoundRefused { refusal: RoundRefusal::RoundsCross { at, fit: None }, .. } = err else { panic!("{err:?}") };
-    assert!(!at.is_empty() && at.iter().all(|p| (*p - Point3::new(24.0, 20.0, 10.0)).length() < 1e-9));
+    let SolidError::RoundRefused {
+        refusal: RoundRefusal::RoundsCross { at, fit: None },
+        ..
+    } = err
+    else {
+        panic!("{err:?}")
+    };
+    assert!(
+        !at.is_empty()
+            && at
+                .iter()
+                .all(|p| (*p - Point3::new(24.0, 20.0, 10.0)).length() < 1e-9)
+    );
 }

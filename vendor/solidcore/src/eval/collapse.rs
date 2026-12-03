@@ -48,7 +48,10 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 
-use super::spline::{linear, onto_knots, rotation_derivative, EvalCurve, EvalSurface, Partials, MAX_PARTIAL_ORDER, MAX_SPLINE_DEGREE};
+use super::spline::{
+    linear, onto_knots, rotation_derivative, EvalCurve, EvalSurface, Partials, MAX_PARTIAL_ORDER,
+    MAX_SPLINE_DEGREE,
+};
 use super::vec::VecExt;
 use super::EvalError;
 use crate::math::Vec3;
@@ -82,7 +85,10 @@ impl Collapse {
     /// Whether each direction (u, v) is collapsed.
     #[must_use]
     pub fn flags(self) -> [bool; 2] {
-        [matches!(self, Collapse::U | Collapse::Both), matches!(self, Collapse::V | Collapse::Both)]
+        [
+            matches!(self, Collapse::U | Collapse::Both),
+            matches!(self, Collapse::V | Collapse::Both),
+        ]
     }
 
     /// Whether direction `d` (0: u, 1: v) is collapsed; [`EvalError::Invalid`] past v.
@@ -107,7 +113,10 @@ fn malformed(what: &str) -> EvalError {
 /// non-negative reach.
 pub(crate) fn check(uv: [f64; 2], reach: f64) -> Result<(), EvalError> {
     if !(uv[0].is_finite() && uv[1].is_finite()) {
-        return Err(refused(&format!("parameters ({}, {}) not finite", uv[0], uv[1])));
+        return Err(refused(&format!(
+            "parameters ({}, {}) not finite",
+            uv[0], uv[1]
+        )));
     }
     if !(reach >= 0.0 && reach.is_finite()) {
         return Err(malformed(&format!("reach {reach} is not a finite length")));
@@ -142,7 +151,11 @@ struct Hom {
 
 impl Hom {
     fn exact(h: [f64; 4]) -> Hom {
-        Hom { h, ex: 0.0, ew: 0.0 }
+        Hom {
+            h,
+            ex: 0.0,
+            ew: 0.0,
+        }
     }
 
     /// The Euclidean point and a certified bound on its error; refused when the weight is not
@@ -153,12 +166,16 @@ impl Hom {
             return Err(refused("a control point is not finite"));
         }
         if !(w.abs() > self.ew) {
-            return Err(refused(&format!("a weight {w} is not certified non-zero (its rounding is up to {})", self.ew)));
+            return Err(refused(&format!(
+                "a weight {w} is not certified non-zero (its rounding is up to {})",
+                self.ew
+            )));
         }
         let p = Vec3::new(x, y, z) * (1.0 / w);
         // The numerator's and the weight's errors over the weight's floor, and the division's
         // own rounding.
-        let e = (3f64.sqrt() * self.ex + p.len() * self.ew) / (w.abs() - self.ew) + 2.0 * UNIT * p.len();
+        let e = (3f64.sqrt() * self.ex + p.len() * self.ew) / (w.abs() - self.ew)
+            + 2.0 * UNIT * p.len();
         if !(p.is_finite() && e.is_finite()) {
             return Err(refused("a point is not finite"));
         }
@@ -186,14 +203,24 @@ fn off_message(off: Off, uv: [f64; 2]) -> EvalError {
 /// points given by `at` (each with its rounding), by de Boor's algorithm on a scratch array,
 /// with its rounding: the inputs' plus `γ_(12p+4)` of their largest coordinate (each of the `p`
 /// levels rounds its coefficient by three operations and its convex combination by four).
-fn de_boor(p: usize, knots: &[f64], n: usize, at: impl Fn(usize) -> Option<Hom>, t: f64) -> Result<Hom, Off> {
+fn de_boor(
+    p: usize,
+    knots: &[f64],
+    n: usize,
+    at: impl Fn(usize) -> Option<Hom>,
+    t: f64,
+) -> Result<Hom, Off> {
     if p > MAX_SPLINE_DEGREE || n <= p {
         return Err(Off::Malformed);
     }
     let t = onto_knots(knots, p, n, t).ok_or(Off::Range)?;
     let last = n.checked_sub(1).ok_or(Off::Malformed)?;
     let mut k = p;
-    while k < last && knots.get(k.checked_add(1).ok_or(Off::Malformed)?).is_some_and(|x| *x <= t) {
+    while k < last
+        && knots
+            .get(k.checked_add(1).ok_or(Off::Malformed)?)
+            .is_some_and(|x| *x <= t)
+    {
         k = k.checked_add(1).ok_or(Off::Malformed)?;
     }
     let first = k.checked_sub(p).ok_or(Off::Malformed)?;
@@ -211,13 +238,19 @@ fn de_boor(p: usize, knots: &[f64], n: usize, at: impl Fn(usize) -> Option<Hom>,
         for j in (r..=p).rev() {
             let i = first.checked_add(j).ok_or(Off::Malformed)?;
             let lo = *knots.get(i).ok_or(Off::Malformed)?;
-            let hi_at = i.checked_add(p + 1).and_then(|x| x.checked_sub(r)).ok_or(Off::Malformed)?;
+            let hi_at = i
+                .checked_add(p + 1)
+                .and_then(|x| x.checked_sub(r))
+                .ok_or(Off::Malformed)?;
             let span = *knots.get(hi_at).ok_or(Off::Malformed)? - lo;
             if !(span > 0.0) {
                 return Err(Off::Malformed);
             }
             let a = (t - lo) / span;
-            let prev = d.get(j.checked_sub(1).ok_or(Off::Malformed)?).ok_or(Off::Malformed)?.h;
+            let prev = d
+                .get(j.checked_sub(1).ok_or(Off::Malformed)?)
+                .ok_or(Off::Malformed)?
+                .h;
             let cur = d.get_mut(j).ok_or(Off::Malformed)?;
             for (c, q) in cur.h.iter_mut().zip(prev) {
                 *c = (1.0 - a) * q + a * *c;
@@ -246,7 +279,14 @@ struct Row {
 impl Row {
     fn new() -> Row {
         let inf = f64::INFINITY;
-        Row { lo: Vec3::new(inf, inf, inf), hi: Vec3::new(-inf, -inf, -inf), err: 0.0, sign: None, mixed: false, infinite: false }
+        Row {
+            lo: Vec3::new(inf, inf, inf),
+            hi: Vec3::new(-inf, -inf, -inf),
+            err: 0.0,
+            sign: None,
+            mixed: false,
+            infinite: false,
+        }
     }
 
     fn push(&mut self, q: Hom) -> Result<(), EvalError> {
@@ -260,7 +300,9 @@ impl Row {
                 self.mixed = true;
                 return Ok(());
             }
-            return Err(refused(&format!("a control point ({x}, {y}, {z}, {w}) is 0 / 0 to its rounding")));
+            return Err(refused(&format!(
+                "a control point ({x}, {y}, {z}, {w}) is 0 / 0 to its rounding"
+            )));
         }
         let (p, e) = q.euclid()?;
         self.lo = Vec3::new(self.lo.x.min(p.x), self.lo.y.min(p.y), self.lo.z.min(p.z));
@@ -364,7 +406,9 @@ fn iso_line(
             }
         }
     }
-    Err(refused("an iso-line with weights of both signs, not one point, whose points stay within reach"))
+    Err(refused(
+        "an iso-line with weights of both signs, not one point, whose points stay within reach",
+    ))
 }
 
 /// `sqrt(‖M‖₁ ‖M‖∞)` of a row-major affine map's linear part (a bound on its spectral norm, 1
@@ -372,10 +416,15 @@ fn iso_line(
 /// (`|det| / ‖M‖₂²`, the product of the singular values over the largest's square).
 fn norms(m: &[[f64; 4]; 3]) -> (f64, f64) {
     let at = |r: usize, c: usize| m.get(r).and_then(|row| row.get(c)).copied().unwrap_or(0.0);
-    let one = (0..3).map(|c| (0..3).map(|r| at(r, c).abs()).sum::<f64>()).fold(0.0, f64::max);
-    let inf = (0..3).map(|r| (0..3).map(|c| at(r, c).abs()).sum::<f64>()).fold(0.0, f64::max);
+    let one = (0..3)
+        .map(|c| (0..3).map(|r| at(r, c).abs()).sum::<f64>())
+        .fold(0.0, f64::max);
+    let inf = (0..3)
+        .map(|r| (0..3).map(|c| at(r, c).abs()).sum::<f64>())
+        .fold(0.0, f64::max);
     let top = (one * inf).sqrt() * (1.0 + gamma(12));
-    let det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) - at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0))
+    let det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1))
+        - at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0))
         + at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
     let bottom = det.abs() * (1.0 - gamma(16)) / (top * top);
     (top, bottom)
@@ -390,7 +439,13 @@ pub fn collapsed(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64) -> Result<
 /// [`collapsed`] over the iso-line's parameters within `range` only (a trimmed face's range
 /// along `d`), `None` for its whole range. A plane is collapsed only where its axis is zero; a
 /// revolution's circle along its angle has one radius whatever the range.
-pub fn collapsed_on(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: Option<(f64, f64)>) -> Result<bool, EvalError> {
+pub fn collapsed_on(
+    s: &EvalSurface,
+    uv: [f64; 2],
+    d: usize,
+    reach: f64,
+    range: Option<(f64, f64)>,
+) -> Result<bool, EvalError> {
     check(uv, reach)?;
     if d > 1 {
         return Err(past(d));
@@ -399,7 +454,13 @@ pub fn collapsed_on(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: 
 }
 
 /// [`collapsed_on`] after its checks; `d` is 0 or 1.
-fn along(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: Option<(f64, f64)>) -> Result<bool, EvalError> {
+fn along(
+    s: &EvalSurface,
+    uv: [f64; 2],
+    d: usize,
+    reach: f64,
+    range: Option<(f64, f64)>,
+) -> Result<bool, EvalError> {
     match s {
         // An unbounded parameter moves the point without end unless its axis is zero.
         EvalSurface::Plane { du, dv, .. } => {
@@ -418,21 +479,42 @@ fn along(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: Option<(f64
             let (pd, po) = (get(&deg, d), get(&deg, o));
             let (nd, no, nu) = (get(&count, d), get(&count, o), get(&count, 0));
             let none: &[f64] = &[];
-            let (kd, ko) = (knots.get(d).map_or(none, Vec::as_slice), knots.get(o).map_or(none, Vec::as_slice));
+            let (kd, ko) = (
+                knots.get(d).map_or(none, Vec::as_slice),
+                knots.get(o).map_or(none, Vec::as_slice),
+            );
             let t0 = q.get(o).copied().unwrap_or(f64::NAN);
             // Control point `along` (index along d) and `across` (along o) of the net.
             let net = |along: usize, across: usize| -> Option<Hom> {
-                let (i, j) = if d == 0 { (along, across) } else { (across, along) };
-                ctrl.get(j.checked_mul(nu)?.checked_add(i)?).copied().map(Hom::exact)
+                let (i, j) = if d == 0 {
+                    (along, across)
+                } else {
+                    (across, along)
+                };
+                ctrl.get(j.checked_mul(nu)?.checked_add(i)?)
+                    .copied()
+                    .map(Hom::exact)
             };
             // The iso-line's control point j: its column's point at t0, de Boor along o.
-            let pts = |j: usize| -> Result<Hom, EvalError> { de_boor(po, ko, no, |i| net(j, i), t0).map_err(|e| off_message(e, uv)) };
-            let span = indices(pd, kd, nd, range).ok_or_else(|| malformed("a range off the spline, or knots that do not fit"))?;
+            let pts = |j: usize| -> Result<Hom, EvalError> {
+                de_boor(po, ko, no, |i| net(j, i), t0).map_err(|e| off_message(e, uv))
+            };
+            let span = indices(pd, kd, nd, range)
+                .ok_or_else(|| malformed("a range off the spline, or knots that do not fit"))?;
             iso_line(pd, kd, nd, span, &pts, reach, 1.0, 1.0)
         }
-        EvalSurface::Revolved { profile, origin, axis, transform, swap } => {
+        EvalSurface::Revolved {
+            profile,
+            origin,
+            axis,
+            transform,
+            swap,
+        } => {
             if !((axis.len() - 1.0).abs() <= gamma(16)) {
-                return Err(malformed(&format!("a revolution's axis of length {} is not unit", axis.len())));
+                return Err(malformed(&format!(
+                    "a revolution's axis of length {} is not unit",
+                    axis.len()
+                )));
             }
             let (top, bottom) = norms(transform);
             if !(top.is_finite() && bottom.is_finite() && bottom > 0.0) {
@@ -448,9 +530,15 @@ fn along(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: Option<(f64
                 // Along the profile: the turned profile, decided on its control points (a turn
                 // keeps distances; the map scales them within [bottom, top]).
                 let (p, knots, ctrl) = (profile.degree(), profile.knots(), profile.ctrl());
-                let pts =
-                    |j: usize| -> Result<Hom, EvalError> { ctrl.get(j).copied().map(Hom::exact).ok_or_else(|| off_message(Off::Malformed, uv)) };
-                let span = indices(p, knots, ctrl.len(), range).ok_or_else(|| malformed("a range off the profile, or knots that do not fit"))?;
+                let pts = |j: usize| -> Result<Hom, EvalError> {
+                    ctrl.get(j)
+                        .copied()
+                        .map(Hom::exact)
+                        .ok_or_else(|| off_message(Off::Malformed, uv))
+                };
+                let span = indices(p, knots, ctrl.len(), range).ok_or_else(|| {
+                    malformed("a range off the profile, or knots that do not fit")
+                })?;
                 iso_line(p, knots, ctrl.len(), span, &pts, reach, top, bottom)
             }
         }
@@ -459,9 +547,22 @@ fn along(s: &EvalSurface, uv: [f64; 2], d: usize, reach: f64, range: Option<(f64
 
 /// A profile point's distance from the axis through `origin` along the unit `axis`, and a
 /// certified bound on its rounding; the profile is evaluated at `s` by de Boor.
-fn radius(c: &EvalCurve, s: f64, origin: Vec3, axis: Vec3, uv: [f64; 2]) -> Result<(f64, f64), EvalError> {
+fn radius(
+    c: &EvalCurve,
+    s: f64,
+    origin: Vec3,
+    axis: Vec3,
+    uv: [f64; 2],
+) -> Result<(f64, f64), EvalError> {
     let ctrl = c.ctrl();
-    let q = de_boor(c.degree(), c.knots(), ctrl.len(), |j| ctrl.get(j).copied().map(Hom::exact), s).map_err(|e| off_message(e, uv))?;
+    let q = de_boor(
+        c.degree(),
+        c.knots(),
+        ctrl.len(),
+        |j| ctrl.get(j).copied().map(Hom::exact),
+        s,
+    )
+    .map_err(|e| off_message(e, uv))?;
     let (x, e) = q.euclid()?;
     let dv = x - origin;
     let r = (dv - axis * dv.dot(axis)).len();
@@ -508,7 +609,11 @@ fn derive(p: usize, knots: &[f64], pts: &[Hom]) -> Option<(Vec<Hom>, Vec<f64>)> 
         }
         let g = gamma(4);
         let sx = h[0].abs().max(h[1].abs()).max(h[2].abs());
-        out.push(Hom { h, ex: f.abs() * (a.ex + b.ex) * (1.0 + g) + g * sx, ew: f.abs() * (a.ew + b.ew) * (1.0 + g) + g * h[3].abs() });
+        out.push(Hom {
+            h,
+            ex: f.abs() * (a.ex + b.ex) * (1.0 + g) + g * sx,
+            ew: f.abs() * (a.ew + b.ew) * (1.0 + g) + g * h[3].abs(),
+        });
     }
     let inner = knots.get(1..knots.len().checked_sub(1)?)?.to_vec();
     Some((out, inner))
@@ -538,12 +643,15 @@ type Bounded = (Vec3, f64);
 fn quotient(
     a: &[[Hom; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1],
 ) -> Result<[[Bounded; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1], EvalError> {
-    let binom = |n: usize, k: usize| -> f64 { (1..=k).map(|i| (n + 1 - i) as f64 / i as f64).product() };
+    let binom =
+        |n: usize, k: usize| -> f64 { (1..=k).map(|i| (n + 1 - i) as f64 / i as f64).product() };
     let at = |i: usize, j: usize| a.get(i).and_then(|r| r.get(j)).copied().unwrap_or_default();
     let w00 = at(0, 0);
     let (w, ew) = (w00.h[3], w00.ew);
     if !(w.abs() > ew) {
-        return Err(refused(&format!("the weight {w} is not certified non-zero (rounding {ew})")));
+        return Err(refused(&format!(
+            "the weight {w} is not certified non-zero (rounding {ew})"
+        )));
     }
     let mut s = [[(Vec3::ZERO, 0.0); MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1];
     for order in 0..=MAX_PARTIAL_ORDER {
@@ -561,7 +669,11 @@ fn quotient(
                     }
                     let c = binom(i, k) * binom(j, l);
                     let wk = at(k, l);
-                    let (sv, se) = s.get(i - k).and_then(|r| r.get(j - l)).copied().unwrap_or((Vec3::ZERO, 0.0));
+                    let (sv, se) = s
+                        .get(i - k)
+                        .and_then(|r| r.get(j - l))
+                        .copied()
+                        .unwrap_or((Vec3::ZERO, 0.0));
                     let t = sv * (c * wk.h[3]);
                     num -= t;
                     err += c * (wk.h[3].abs() * se + wk.ew * sv.len() + wk.ew * se);
@@ -586,19 +698,38 @@ fn quotient(
 
 /// The partials of `s` at `uv` to the fourth order ([`Partials`]) and a certified bound on each
 /// one's rounding, from the net or profile by the classifier's de Boor machinery (above).
-pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[f64; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1]), EvalError> {
+pub fn certified_partials(
+    s: &EvalSurface,
+    uv: [f64; 2],
+) -> Result<
+    (
+        Partials,
+        [[f64; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1],
+    ),
+    EvalError,
+> {
     check(uv, 0.0)?;
     let mut d: Partials = [[Vec3::ZERO; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1];
     let mut e = [[0.0; MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1];
     let mut put = |i: usize, j: usize, (v, err): Bounded| {
-        if let (Some(x), Some(y)) = (d.get_mut(i).and_then(|r| r.get_mut(j)), e.get_mut(i).and_then(|r| r.get_mut(j))) {
+        if let (Some(x), Some(y)) = (
+            d.get_mut(i).and_then(|r| r.get_mut(j)),
+            e.get_mut(i).and_then(|r| r.get_mut(j)),
+        ) {
             *x = v;
             *y = err;
         }
     };
     match s {
         EvalSurface::Plane { origin, du, dv } => {
-            put(0, 0, (*origin + *du * uv[0] + *dv * uv[1], gamma(4) * (origin.len() + (*du * uv[0]).len() + (*dv * uv[1]).len())));
+            put(
+                0,
+                0,
+                (
+                    *origin + *du * uv[0] + *dv * uv[1],
+                    gamma(4) * (origin.len() + (*du * uv[0]).len() + (*dv * uv[1]).len()),
+                ),
+            );
             put(1, 0, (*du, 0.0));
             put(0, 1, (*dv, 0.0));
         }
@@ -614,8 +745,14 @@ pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[
                 // Each v-column's i-th u-derivative at u: a homogeneous curve in v.
                 let line: Vec<Hom> = (0..nv)
                     .map(|l| {
-                        let col: Vec<Hom> =
-                            (0..nu).map(|k| ctrl.get(l * nu + k).copied().map(Hom::exact).ok_or(Off::Malformed)).collect::<Result<_, _>>()?;
+                        let col: Vec<Hom> = (0..nu)
+                            .map(|k| {
+                                ctrl.get(l * nu + k)
+                                    .copied()
+                                    .map(Hom::exact)
+                                    .ok_or(Off::Malformed)
+                            })
+                            .collect::<Result<_, _>>()?;
                         derivative_at(pu, ku, &col, i, u)
                     })
                     .collect::<Result<_, _>>()
@@ -636,14 +773,21 @@ pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[
                 }
             }
         }
-        EvalSurface::Revolved { profile, origin, axis, transform, swap } => {
+        EvalSurface::Revolved {
+            profile,
+            origin,
+            axis,
+            transform,
+            swap,
+        } => {
             let [a0, b0] = s.wrap(uv);
             let (t, angle) = if *swap { (b0, a0) } else { (a0, b0) };
             let pts: Vec<Hom> = profile.ctrl().iter().copied().map(Hom::exact).collect();
             let off = |o: Off| off_message(o, uv);
             let mut a = [[Hom::default(); MAX_PARTIAL_ORDER + 1]; MAX_PARTIAL_ORDER + 1];
             for i in 0..=MAX_PARTIAL_ORDER {
-                let h = derivative_at(profile.degree(), profile.knots(), &pts, i, t).map_err(off)?;
+                let h =
+                    derivative_at(profile.degree(), profile.knots(), &pts, i, t).map_err(off)?;
                 if let Some(x) = a.get_mut(i).and_then(|r| r.get_mut(0)) {
                     *x = h;
                 }
@@ -652,9 +796,17 @@ pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[
             let c = quotient(&a)?;
             let (top, _) = norms(transform);
             for i in 0..=MAX_PARTIAL_ORDER {
-                let (ci, ei) = c.get(i).and_then(|r| r.first()).copied().unwrap_or((Vec3::ZERO, 0.0));
+                let (ci, ei) = c
+                    .get(i)
+                    .and_then(|r| r.first())
+                    .copied()
+                    .unwrap_or((Vec3::ZERO, 0.0));
                 let x = if i == 0 { ci - *origin } else { ci };
-                let ex = if i == 0 { ei + gamma(1) * (ci.len() + origin.len()) } else { ei };
+                let ex = if i == 0 {
+                    ei + gamma(1) * (ci.len() + origin.len())
+                } else {
+                    ei
+                };
                 for j in 0..=MAX_PARTIAL_ORDER - i {
                     let r = rotation_derivative(*axis, x, angle, j);
                     // A rotation's derivatives move a vector by at most its length; the turn's
@@ -662,7 +814,10 @@ pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[
                     let er = ex + gamma(16) * x.len();
                     let (val, err) = if i == 0 && j == 0 {
                         let p = super::spline::affine(transform, *origin + r);
-                        (p, top * (er + gamma(2) * (origin.len() + r.len())) + gamma(8) * p.len())
+                        (
+                            p,
+                            top * (er + gamma(2) * (origin.len() + r.len())) + gamma(8) * p.len(),
+                        )
                     } else {
                         let p = linear(transform, r);
                         (p, top * er + gamma(8) * top * r.len())
@@ -684,7 +839,10 @@ pub fn certified_partials(s: &EvalSurface, uv: [f64; 2]) -> Result<(Partials, [[
 /// cannot be decided.
 pub fn collapse(s: &EvalSurface, uv: [f64; 2], reach: f64) -> Result<Collapse, EvalError> {
     check(uv, reach)?;
-    Ok(Collapse::of([along(s, uv, 0, reach, None)?, along(s, uv, 1, reach, None)?]))
+    Ok(Collapse::of([
+        along(s, uv, 0, reach, None)?,
+        along(s, uv, 1, reach, None)?,
+    ]))
 }
 
 #[cfg(test)]

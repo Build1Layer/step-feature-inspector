@@ -10,14 +10,14 @@
 //! outputs are explicit. Scaling sampling is bounded to 1,000,000 points; no
 //! recursion. Null/non-B-spline profiles are skipped, as the upstream cast does.
 //! **A planar path's frame starts on the plane's normal** (opt-in
-//! `Kernel::fixes.sweep_frame_on_planar_path_normal`, WR-407; upstream fork change,
+//! `Kernel::fixes.sweep_frame_on_planar_path_normal`, WR-407; SolidCraft change,
 //! tangency-labs/smlib 1b6f5fa, tangency-labs/solidcore#434; see
 //! [`prepare_curve_sweep`]).
 //! **The profile can be swept where it lies** (`SweepOptions::profile_at_path_start`,
-//! the upstream fork's `bProfileAtPathStart`, tangency-labs/smlib 2dd71a0, WR-522,
+//! the SolidCraft fork's `bProfileAtPathStart`, tangency-labs/smlib 2dd71a0, WR-522,
 //! #1450; off by default): the path's start is the profile's reference point.
 //! **Statuses pass on** (opt-in `Kernel::fixes.sweep_statuses_pass_on`, WR-662;
-//! upstream fork change, tangency-labs/smlib c8f6a31): the statuses upstream drops here
+//! SolidCraft change, tangency-labs/smlib c8f6a31): the statuses upstream drops here
 //! are returned instead (`SER`). The path's unused normal is not computed.
 
 use crate::curve::curve::p1::GlobalPointSolveOptions;
@@ -90,8 +90,11 @@ pub(super) fn split_profiles(k: &Kernel, curves: &mut Vec<BSplineCurve>) -> Resu
     while let Some(curve) = curves.get(index) {
         // SubdivideAtDiscontinuity resets its output before any fallible call.
         // fork c8f6a31 (WR-662): SER(SubdivideAtDiscontinuity(..)).
-        let pieces =
-            ignored(passed_on(curve.subdivide_at_discontinuity(k, ContinuityType::C1, 0.5), k.fixes.sweep_statuses_pass_on)?)?.unwrap_or_default();
+        let pieces = ignored(passed_on(
+            curve.subdivide_at_discontinuity(k, ContinuityType::C1, 0.5),
+            k.fixes.sweep_statuses_pass_on,
+        )?)?
+        .unwrap_or_default();
         if pieces.len() > 1 {
             let count = pieces.len();
             curves.splice(index..=index, pieces.iter().cloned());
@@ -103,7 +106,12 @@ pub(super) fn split_profiles(k: &Kernel, curves: &mut Vec<BSplineCurve>) -> Resu
     Ok(())
 }
 
-fn scaling(k: &Kernel, path: &mut BSplineCurve, reference: &Curve, scale: &BSplineCurve) -> Result<BSplineCurve> {
+fn scaling(
+    k: &Kernel,
+    path: &mut BSplineCurve,
+    reference: &Curve,
+    scale: &BSplineCurve,
+) -> Result<BSplineCurve> {
     let mut scale = scale.clone();
     let domain = path.natural_interval();
     scale.edit_parameterization(&domain)?;
@@ -114,15 +122,32 @@ fn scaling(k: &Kernel, path: &mut BSplineCurve, reference: &Curve, scale: &BSpli
         .ok_or_else(|| SolidError::invalid_input(OP, "scaling sample overflow"))?
         .max(30);
     if count > 1_000_000 {
-        return Err(SolidError::invalid_input(OP, "scaling sampling exceeds 1000000"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "scaling sampling exceeds 1000000",
+        ));
     }
     // Unlike path/scale, upstream never copy-constructs pScaleReference.
     // Keep its virtual natural interval, point solve and point evaluation.
     let ri = reference.natural_interval();
-    let options = GlobalPointSolveOptions { handle: Some(GeometryHandle(ri)), analytic_handle: Some(GeometryHandle(ri)), ..Default::default() };
+    let options = GlobalPointSolveOptions {
+        handle: Some(GeometryHandle(ri)),
+        analytic_handle: Some(GeometryHandle(ri)),
+        ..Default::default()
+    };
     let distance = |point: Vec3| -> Result<f64> {
-        let solutions = reference.global_point_solve(k, &ri, SolverOperation::Minimize, point, EFF_ZERO_SQRT, SolutionRequested::Single, &options)?;
-        let solution = solutions.get(0).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let solutions = reference.global_point_solve(
+            k,
+            &ri,
+            SolverOperation::Minimize,
+            point,
+            EFF_ZERO_SQRT,
+            SolutionRequested::Single,
+            &options,
+        )?;
+        let solution = solutions
+            .get(0)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let projected = reference.evaluate_point(k, solution.start.param(0)?)?;
         Ok(point.distance(projected))
     };
@@ -135,7 +160,15 @@ fn scaling(k: &Kernel, path: &mut BSplineCurve, reference: &Curve, scale: &BSpli
         let value = distance(scale.evaluate_point(t)?)? * factor;
         points.push(Vec3::new(value, value, value));
     }
-    let mut scaled = BSplineCurve::interpolate_points(&points, Some(&params), 3, None, None, false, ParamMethod::ChordLength)?;
+    let mut scaled = BSplineCurve::interpolate_points(
+        &points,
+        Some(&params),
+        3,
+        None,
+        None,
+        false,
+        ParamMethod::ChordLength,
+    )?;
     scaled.edit_parameterization(&domain)?;
     let mut pair = [path.clone(), scaled];
     let result = BSplineCurve::make_curves_compatible(&mut pair, 1.0e-8);
@@ -172,7 +205,10 @@ pub fn prepare_curve_sweep(
         _ => None,
     };
     let values = path.evaluate(path.natural_interval().min(), 1, true, false)?;
-    let start = values.first().copied().ok_or_else(|| SolidError::sm_err(OP))?;
+    let start = values
+        .first()
+        .copied()
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     let mut path_to_origin = Axis2Placement::IDENTITY;
     path_to_origin.translate(-start);
     // fork c8f6a31 (WR-662): the statuses below are passed on (`SER`).
@@ -180,7 +216,7 @@ pub fn prepare_curve_sweep(
     ignore_status(passed_on(path.transform(&path_to_origin, None), p)?)?;
     let mut reference = Vec3::ZERO;
     if options.profile_at_path_start {
-        // upstream fork (tangency-labs/smlib 2dd71a0, WR-522, #1450): the profile moves
+        // SolidCraft fork (tangency-labs/smlib 2dd71a0, WR-522, #1450): the profile moves
         // with the path's start, so it keeps its place relative to the path.
         reference = start;
     } else if options.move_profile_center_to_path {
@@ -191,7 +227,10 @@ pub fn prepare_curve_sweep(
             let bbox = curve.calculate_bounding_box(
                 k,
                 &curve.natural_interval(),
-                crate::nurbs::b_spline_curve::p2::BoundingBoxRequest { normal: true, ..Default::default() },
+                crate::nurbs::b_spline_curve::p2::BoundingBoxRequest {
+                    normal: true,
+                    ..Default::default()
+                },
                 true,
             );
             if let Some(next) = ignored(passed_on(bbox, p)?)? {
@@ -204,8 +243,13 @@ pub fn prepare_curve_sweep(
         }
         reference = total.mid();
     } else {
-        let first = profiles.first().ok_or_else(|| SolidError::invalid_input(OP, "no B-spline profiles"))?;
-        if let Some(point) = ignored(passed_on(first.evaluate_point(first.natural_interval().min()), p)?)? {
+        let first = profiles
+            .first()
+            .ok_or_else(|| SolidError::invalid_input(OP, "no B-spline profiles"))?;
+        if let Some(point) = ignored(passed_on(
+            first.evaluate_point(first.natural_interval().min()),
+            p,
+        )?)? {
             reference = point;
         }
     }
@@ -215,14 +259,17 @@ pub fn prepare_curve_sweep(
         ignore_status(passed_on(profile.transform(&profile_to_origin, None), p)?)?;
     }
     let values = path.evaluate(path.natural_interval().min(), 1, true, false)?;
-    let tangent = values.get(1).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+    let tangent = values
+        .get(1)
+        .copied()
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     let mut from_x = tangent.unitize_or_z();
     let mut from_y = Vec3::UNDEF;
     if let Some([x, y, _]) = ignored(passed_on(tangent.make_unit_ortho_vectors(None), p)?)? {
         from_x = x;
         from_y = y;
     }
-    // upstream fork change, tangency-labs/smlib 1b6f5fa (tangency-labs/solidcore#434): the path
+    // SolidCraft change, tangency-labs/smlib 1b6f5fa (tangency-labs/solidcore#434): the path
     // is turned so that this frame becomes the global one, and the sweep (`N_CreateSweepScale`,
     // `Z0` = global z) carries the profile on a frame that starts there and is computed from
     // point to point along the path. Along a planar path the plane's normal is the one
@@ -243,7 +290,9 @@ pub fn prepare_curve_sweep(
                     let from_z = normal - normal.dot(from_x) * from_x;
                     if from_z.unitize().is_ok() {
                         from_y = from_z.cross(from_x);
-                    } else if let Some([x, y, _]) = ignored(passed_on(tangent.make_unit_ortho_vectors(None), p)?)? {
+                    } else if let Some([x, y, _]) =
+                        ignored(passed_on(tangent.make_unit_ortho_vectors(None), p)?)?
+                    {
                         from_x = x;
                         from_y = y;
                     }
@@ -251,7 +300,10 @@ pub fn prepare_curve_sweep(
             }
         }
     }
-    let rotation = Axis2Placement::from_to(&Axis2Placement::new(Vec3::ZERO, from_x, from_y), &Axis2Placement::IDENTITY);
+    let rotation = Axis2Placement::from_to(
+        &Axis2Placement::new(Vec3::ZERO, from_x, from_y),
+        &Axis2Placement::IDENTITY,
+    );
     ignore_status(passed_on(path.transform(&rotation, None), p)?)?;
     for profile in &mut profiles {
         ignore_status(passed_on(profile.transform(&rotation, None), p)?)?;
@@ -264,8 +316,17 @@ pub fn prepare_curve_sweep(
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(SolidError::Upstream { code: 1001, .. }) => {
                 let first = profiles.first().ok_or_else(|| SolidError::sm_err(OP))?;
-                let values = ignored(passed_on(first.evaluate(first.natural_interval().evaluate(0.0), 1, true, false), p)?)?;
-                Vec3::X.cross(values.as_ref().and_then(|v| v.get(1)).copied().unwrap_or(Vec3::UNDEF))
+                let values = ignored(passed_on(
+                    first.evaluate(first.natural_interval().evaluate(0.0), 1, true, false),
+                    p,
+                )?)?;
+                Vec3::X.cross(
+                    values
+                        .as_ref()
+                        .and_then(|v| v.get(1))
+                        .copied()
+                        .unwrap_or(Vec3::UNDEF),
+                )
             }
             Err(error) => return Err(error),
         };
@@ -320,18 +381,36 @@ mod tests {
             false,
         ));
         let path = BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Z)?;
-        let scale = BSplineCurve::create_line_segment(3, Vec3::new(3.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 1.0))?;
+        let scale = BSplineCurve::create_line_segment(
+            3,
+            Vec3::new(3.0, 0.0, 0.0),
+            Vec3::new(4.0, 0.0, 1.0),
+        )?;
         let profiles = [Some(Curve::from(path.clone()))];
         let prepare = |reference: &Curve| -> Result<BSplineCurve> {
-            Ok(prepare_curve_sweep(&k, &profiles, &path, Some(reference), Some(&scale), SweepOptions::default(), false)?
-                .scale
-                .expect("both scaling inputs produce a scale law"))
+            Ok(prepare_curve_sweep(
+                &k,
+                &profiles,
+                &path,
+                Some(reference),
+                Some(&scale),
+                SweepOptions::default(),
+                false,
+            )?
+            .scale
+            .expect("both scaling inputs produce a scale law"))
         };
         let analytic = prepare(&reference)?;
-        assert_eq!(analytic.evaluate_point(analytic.natural_interval().max())?, Vec3::new(2.0, 2.0, 2.0));
+        assert_eq!(
+            analytic.evaluate_point(analytic.natural_interval().max())?,
+            Vec3::new(2.0, 2.0, 2.0)
+        );
         // Slicing the caller's reference must fail the exact endpoint assertion.
         let sliced = prepare(&Curve::from(bspline(&reference).unwrap()))?;
-        assert_ne!(sliced.evaluate_point(sliced.natural_interval().max())?, Vec3::new(2.0, 2.0, 2.0));
+        assert_ne!(
+            sliced.evaluate_point(sliced.natural_interval().max())?,
+            Vec3::new(2.0, 2.0, 2.0)
+        );
         Ok(())
     }
 
@@ -342,19 +421,40 @@ mod tests {
         use crate::geom::axis2_placement::Axis2Placement;
         use crate::nurbs::b_spline_curve::p1::NurbCircleParam;
 
-        let path =
-            BSplineCurve::create_circle_segment(3, &Axis2Placement::new(Vec3::ZERO, Vec3::X, Vec3::Y), 50.0, 0.0, 180.0, NurbCircleParam::Quadratic)?;
+        let path = BSplineCurve::create_circle_segment(
+            3,
+            &Axis2Placement::new(Vec3::ZERO, Vec3::X, Vec3::Y),
+            50.0,
+            0.0,
+            180.0,
+            NurbCircleParam::Quadratic,
+        )?;
         // The wall's height: 60 along world z in the plane through the path start that is
         // perpendicular to the tangent.
-        let vertical = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(44.0, 0.0, 0.0), Vec3::new(44.0, 0.0, 60.0))?);
-        let prepared = prepare_curve_sweep(k, &[Some(vertical)], &path, None, None, SweepOptions::default(), false)?;
+        let vertical = Curve::from(BSplineCurve::create_line_segment(
+            3,
+            Vec3::new(44.0, 0.0, 0.0),
+            Vec3::new(44.0, 0.0, 60.0),
+        )?);
+        let prepared = prepare_curve_sweep(
+            k,
+            &[Some(vertical)],
+            &path,
+            None,
+            None,
+            SweepOptions::default(),
+            false,
+        )?;
         let domain = prepared.path.natural_interval();
         let mut max_z = 0.0_f64;
         for step in 0..=8 {
             let t = domain.evaluate(f64::from(step) / 8.0);
             max_z = max_z.max(prepared.path.evaluate_point(t)?.z.abs());
         }
-        let profile = prepared.profiles.first().ok_or_else(|| SolidError::sm_err("no prepared profile"))?;
+        let profile = prepared
+            .profiles
+            .first()
+            .ok_or_else(|| SolidError::sm_err("no prepared profile"))?;
         let profile_domain = profile.natural_interval();
         let start = profile.evaluate_point(profile_domain.min())?;
         let end = profile.evaluate_point(profile_domain.max())?;
@@ -373,7 +473,10 @@ mod tests {
         // (the frame's handedness may turn the height down; the sweep frame it is carried
         // on flips with it, so the solid is the same)
         assert!((height.length() - 60.0).abs() < 1e-12, "{height:?}");
-        assert!(height.x.abs() < 1e-12 && height.y.abs() < 1e-12, "{height:?}");
+        assert!(
+            height.x.abs() < 1e-12 && height.y.abs() < 1e-12,
+            "{height:?}"
+        );
         Ok(())
     }
 
@@ -385,7 +488,10 @@ mod tests {
         let k = Kernel::default();
         assert!(!k.fixes.sweep_frame_on_planar_path_normal);
         let (max_z, _) = issue_434_half_circle_frame(&k)?;
-        assert!(max_z > 1.0, "upstream's frame keeps the path off z = 0: {max_z}");
+        assert!(
+            max_z > 1.0,
+            "upstream's frame keeps the path off z = 0: {max_z}"
+        );
         Ok(())
     }
 
@@ -394,17 +500,34 @@ mod tests {
         let k = Kernel::default();
         let start = Vec3::new(3.0, 4.0, 5.0);
         let path = BSplineCurve::create_line_segment(3, start, start + 2.0 * Vec3::Z)?;
-        let profile = Curve::from(BSplineCurve::create_line_segment(3, Vec3::Y, Vec3::Y + Vec3::X)?);
-        let prepared = prepare_curve_sweep(&k, &[Some(profile.clone())], &path, None, None, SweepOptions::default(), false)?;
+        let profile = Curve::from(BSplineCurve::create_line_segment(
+            3,
+            Vec3::Y,
+            Vec3::Y + Vec3::X,
+        )?);
+        let prepared = prepare_curve_sweep(
+            &k,
+            &[Some(profile.clone())],
+            &path,
+            None,
+            None,
+            SweepOptions::default(),
+            false,
+        )?;
         let domain = prepared.path.natural_interval();
         let placed_start = prepared.path.evaluate_point(domain.min())?;
         let placed_end = prepared.path.evaluate_point(domain.max())?;
         assert!(placed_start.length() < 1e-12);
         assert!((placed_end - 2.0 * Vec3::X).length() < 1e-12);
-        let original_start = prepared.path_back.transform_point(prepared.rotation_back.transform_point(placed_start));
+        let original_start = prepared
+            .path_back
+            .transform_point(prepared.rotation_back.transform_point(placed_start));
         assert!((original_start - start).length() < 1e-12);
         assert_eq!(path.evaluate_point(path.natural_interval().min())?, start);
-        assert_eq!(profile.evaluate_point(&k, profile.natural_interval().min())?, Vec3::Y);
+        assert_eq!(
+            profile.evaluate_point(&k, profile.natural_interval().min())?,
+            Vec3::Y
+        );
         Ok(())
     }
 }

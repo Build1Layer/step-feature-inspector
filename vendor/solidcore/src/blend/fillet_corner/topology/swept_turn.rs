@@ -20,7 +20,9 @@ use super::{find_side_edgeuse, new_corner_vertex, radial, Nx2TopologyEnv, OP_NX2
 use crate::blend::blend_corner::swept::SweptTurn;
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::FilletCorner;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletCornerId, FilletEdgeType, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletCornerId, FilletEdgeType, FilletVertexType,
+};
 use crate::error::{EntityRef, Result, SolidError};
 use crate::intersect::point_class::PointClassType;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
@@ -42,13 +44,29 @@ impl FilletCorner {
     /// those of the solver and pseudo-topology operations.
     pub(crate) fn make_swept_topology(&mut self, env: Nx2TopologyEnv<'_>) -> Result<()> {
         fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-            CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+            CornerLookup {
+                this: Some((Some(corner), this)),
+                ..Default::default()
+            }
         }
-        let Nx2TopologyEnv { k, target, pseudo, corner, solvers } = env;
+        let Nx2TopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+        } = env;
         let nul = || SolidError::null_pointer(OP_NX2);
         let all = self.all_eus.clone().ok_or_else(nul)?;
         let (eu_a, eu_b) = match self.solver_eus.as_deref() {
-            Some(&[a, b]) if all.len() == 3 && self.blend.is_some_and(crate::blend::blend_corner::BlendCorner::is_swept) => (a, b),
+            Some(&[a, b])
+                if all.len() == 3
+                    && self
+                        .blend
+                        .is_some_and(crate::blend::blend_corner::BlendCorner::is_swept) =>
+            {
+                (a, b)
+            }
             _ => return Err(SolidError::sm_err(OP_NX2)),
         };
         let mut ring = None;
@@ -60,7 +78,8 @@ impl FilletCorner {
         let ring = ring.ok_or_else(nul)?;
         let side_eu = find_side_edgeuse(target, eu_a, ring)?.ok_or_else(nul)?;
         self.swept = Some(SweptTurn::new(side_eu));
-        let common = face_by_two_edgeuses(target, Some(eu_a), Some(eu_b), Some(side_eu))?.ok_or_else(nul)?;
+        let common =
+            face_by_two_edgeuses(target, Some(eu_a), Some(eu_b), Some(side_eu))?.ok_or_else(nul)?;
 
         let side_eus = [side_eu, radial(target, side_eu)?];
         let mut geoms = Vec::with_capacity(2);
@@ -86,7 +105,16 @@ impl FilletCorner {
         }
         self.vertices.push(s);
         for ((&g, &rail), &fs) in geoms.iter().zip(&side_rails).zip(&solvers) {
-            pseudo.make_rail_edgeuse_on(g, rail, Some(s), OrientType::Unknown, None, lookup(corner, self), fs, target)?;
+            pseudo.make_rail_edgeuse_on(
+                g,
+                rail,
+                Some(s),
+                OrientType::Unknown,
+                None,
+                lookup(corner, self),
+                fs,
+                target,
+            )?;
         }
 
         // A and B, on each round's rail on the common face, straight across its end
@@ -104,7 +132,16 @@ impl FilletCorner {
             pseudo.fillet_vertex_mut(s)?.set_mate(ii, Some(plate));
             self.vertices.push(plate);
             plates.push(plate);
-            pseudo.make_rail_edgeuse_on(g, rail, Some(plate), OrientType::Unknown, None, lookup(corner, self), fs, target)?;
+            pseudo.make_rail_edgeuse_on(
+                g,
+                rail,
+                Some(plate),
+                OrientType::Unknown,
+                None,
+                lookup(corner, self),
+                fs,
+                target,
+            )?;
         }
 
         // each round ends on its own section; the corner's face is a patch of its own

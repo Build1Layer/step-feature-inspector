@@ -588,7 +588,13 @@ fn nl_dir(param: SurfParamType) -> Direction {
 
 /// `SmSurface::EvaluateNormal(uv, TRUE, TRUE, normal)`.
 fn evaluate_normal(k: &Kernel, srf: &BSplineSurface, uv: Point2) -> Result<Vec3> {
-    crate::surface::surface::p7::base_evaluate_normal(k, srf, uv, crate::nurbs::knots::Side::Left, crate::nurbs::knots::Side::Left)
+    crate::surface::surface::p7::base_evaluate_normal(
+        k,
+        srf,
+        uv,
+        crate::nurbs::knots::Side::Left,
+        crate::nurbs::knots::Side::Left,
+    )
 }
 
 /// The zone tolerance of the owning face or brep, `SM_ZONE_TOL_3D` without owner
@@ -601,13 +607,20 @@ fn evaluate_normal(k: &Kernel, srf: &BSplineSurface, uv: Point2) -> Result<Vec3>
 /// a face must pass it (as `Surface::calculate_bounding_box` and `Surface::is_planar`
 /// do); the patch boxes of surface caches are ownerless.
 fn owner_zone_tolerance(req: &BoundingBoxRequest<'_>) -> f64 {
-    req.expand_tolerance.unwrap_or(crate::geom::tol::ZONE_TOL_3D)
+    req.expand_tolerance
+        .unwrap_or(crate::geom::tol::ZONE_TOL_3D)
 }
 
 /// `SmSurface::IsDegenerateCurve` (the base body, on an exact copy of the B-spline as
 /// an [`SmSurface`](crate::surface::surface::Surface): upstream passes the call along
 /// on the object itself, and [`BSplineSurface::copy`] would fix the knots up).
-fn surface_is_degenerate_curve(k: &Kernel, srf: &BSplineSurface, angle_tol_deg: f64, uv_domain: Option<&Extent2d>, tol_3d: f64) -> Result<bool> {
+fn surface_is_degenerate_curve(
+    k: &Kernel,
+    srf: &BSplineSurface,
+    angle_tol_deg: f64,
+    uv_domain: Option<&Extent2d>,
+    tol_3d: f64,
+) -> Result<bool> {
     let s = crate::surface::surface::Surface::from(srf.clone_exact());
     crate::surface::surface::p1::base_is_degenerate_curve(k, &s, angle_tol_deg, uv_domain, tol_3d)
 }
@@ -622,8 +635,17 @@ fn local_point_solve(
     guess: Point2,
 ) -> Result<(bool, Point2)> {
     // Retain the original virtual evaluator (in particular SmPlane's override).
-    let r = surface.local_point_solve::<crate::surface::surface::p4::NoObject>(k, domain, SolverOperation::Intersect, point, guess)?;
-    Ok((r.found, Point2::new(r.solution.start.param(0)?, r.solution.start.param(1)?)))
+    let r = surface.local_point_solve::<crate::surface::surface::p4::NoObject>(
+        k,
+        domain,
+        SolverOperation::Intersect,
+        point,
+        guess,
+    )?;
+    Ok((
+        r.found,
+        Point2::new(r.solution.start.param(0)?, r.solution.start.param(1)?),
+    ))
 }
 
 /// `SmSurface::GlobalPointSolve(domain, SM_SO_INTERSECT, point, tol, NULL,
@@ -657,11 +679,22 @@ fn global_point_solve_with_context<O: SolutionObject>(
     Ok(solutions
         .as_slice()
         .iter()
-        .map(|s| Point2::new(s.start.parameters.first().copied().unwrap_or(0.0), s.start.parameters.get(1).copied().unwrap_or(0.0)))
+        .map(|s| {
+            Point2::new(
+                s.start.parameters.first().copied().unwrap_or(0.0),
+                s.start.parameters.get(1).copied().unwrap_or(0.0),
+            )
+        })
         .collect())
 }
 
-fn global_point_solve(k: &Kernel, surface: &crate::surface::surface::Surface, domain: &Extent2d, point: Point3, tol_3d: f64) -> Result<Vec<Point2>> {
+fn global_point_solve(
+    k: &Kernel,
+    surface: &crate::surface::surface::Surface,
+    domain: &Extent2d,
+    point: Point3,
+    tol_3d: f64,
+) -> Result<Vec<Point2>> {
     let starts = crate::surface::surface::p4::global_point_solve_starts(
         k,
         surface,
@@ -671,17 +704,36 @@ fn global_point_solve(k: &Kernel, surface: &crate::surface::surface::Surface, do
         tol_3d,
         SolutionRequested::All,
     )?;
-    Ok(starts.iter().map(|s| Point2::new(s.parameters.first().copied().unwrap_or(0.0), s.parameters.get(1).copied().unwrap_or(0.0))).collect())
+    Ok(starts
+        .iter()
+        .map(|s| {
+            Point2::new(
+                s.parameters.first().copied().unwrap_or(0.0),
+                s.parameters.get(1).copied().unwrap_or(0.0),
+            )
+        })
+        .collect())
 }
 
 /// `SmSurface::IsSingularity(uv, dir)`, preserving virtual plane dispatch.
-fn is_singularity(k: &Kernel, surface: &crate::surface::surface::Surface, _srf: &BSplineSurface, uv: Point2) -> Result<bool> {
+fn is_singularity(
+    k: &Kernel,
+    surface: &crate::surface::surface::Surface,
+    _srf: &BSplineSurface,
+    uv: Point2,
+) -> Result<bool> {
     Ok(surface.is_singularity(k, uv, EFF_ZERO, false)?.singular)
 }
 
 /// `SmSurface::IsClosed(domain, dir)` (unit `surface.surface_p7`), virtual:
 /// `SmPlane::IsClosed` is an inline override returning FALSE (`SmPlane.h:432`).
-fn is_closed(k: &Kernel, surface: &crate::surface::surface::Surface, srf: &BSplineSurface, domain: &Extent2d, dir: SurfParamType) -> Result<bool> {
+fn is_closed(
+    k: &Kernel,
+    surface: &crate::surface::surface::Surface,
+    srf: &BSplineSurface,
+    domain: &Extent2d,
+    dir: SurfParamType,
+) -> Result<bool> {
     if let crate::surface::surface::SurfaceKind::Plane(p) = surface.kind() {
         return Ok(p.is_closed().0);
     }
@@ -716,19 +768,36 @@ impl BSplineSurface {
     ///
     /// `InvalidInput` when `pw` holds fewer than `n + 1` rows of `m + 1` points or `u`
     /// / `v` fewer than `r + 1` / `s + 1` knots (upstream reads past them).
-    pub fn from_data(n: usize, m: usize, p: usize, q: usize, r: usize, s: usize, pw: &[Vec<CPoint>], u: &[f64], v: &[f64]) -> Result<Self> {
+    pub fn from_data(
+        n: usize,
+        m: usize,
+        p: usize,
+        q: usize,
+        r: usize,
+        s: usize,
+        pw: &[Vec<CPoint>],
+        u: &[f64],
+        v: &[f64],
+    ) -> Result<Self> {
         // allocate single block Surface with internal pointers and size params set
         let mut new_sur = allocate_nurb_surface(n, m, p, q, r, s)?;
 
         // copy knot values from target surface to new surface.
-        let src_u = u.get(..=r).ok_or_else(|| invalid(OP_DATA, "fewer than r + 1 u knots"))?;
+        let src_u = u
+            .get(..=r)
+            .ok_or_else(|| invalid(OP_DATA, "fewer than r + 1 u knots"))?;
         new_sur.u_knots_mut().copy_from_slice(src_u);
-        let src_v = v.get(..=s).ok_or_else(|| invalid(OP_DATA, "fewer than s + 1 v knots"))?;
+        let src_v = v
+            .get(..=s)
+            .ok_or_else(|| invalid(OP_DATA, "fewer than s + 1 v knots"))?;
         new_sur.v_knots_mut().copy_from_slice(src_v);
 
         // copy control point values from target surface to new surface one row at a time
         for i in 0..=n {
-            let src = pw.get(i).and_then(|row| row.get(..=m)).ok_or_else(|| invalid(OP_DATA, "control net smaller than (n, m)"))?;
+            let src = pw
+                .get(i)
+                .and_then(|row| row.get(..=m))
+                .ok_or_else(|| invalid(OP_DATA, "control net smaller than (n, m)"))?;
             for (j, &cp) in src.iter().enumerate() {
                 *new_sur.cpt_mut(i, j)? = cp;
             }
@@ -737,7 +806,10 @@ impl BSplineSurface {
         // Edit knot values: close knots become same and near knots are separated.
         fixup_knot_vector(new_sur.u_knots_mut(), EFF_ZERO_PARAM);
         fixup_knot_vector(new_sur.v_knots_mut(), EFF_ZERO_PARAM);
-        Ok(Self { nurb: Some(new_sur).into(), ..Self::new() })
+        Ok(Self {
+            nurb: Some(new_sur).into(),
+            ..Self::new()
+        })
     }
 
     /// The surface over an existing NURB (`SmBSplineSurface(gw_SURFACE*,
@@ -750,7 +822,11 @@ impl BSplineSurface {
             fixup_knot_vector(nurb.u_knots_mut(), EFF_ZERO_PARAM);
             fixup_knot_vector(nurb.v_knots_mut(), EFF_ZERO_PARAM);
         }
-        Self { nurb: Some(nurb).into(), nurb_is_borrowed: borrowed, ..Self::new() }
+        Self {
+            nurb: Some(nurb).into(),
+            nurb_is_borrowed: borrowed,
+            ..Self::new()
+        }
     }
 
     /// The surface over a compact copy of `gw_nurb`, knots fixed up
@@ -760,7 +836,10 @@ impl BSplineSurface {
         let mut nurb = copy_nurb_surface(gw_nurb);
         fixup_knot_vector(nurb.u_knots_mut(), EFF_ZERO_PARAM);
         fixup_knot_vector(nurb.v_knots_mut(), EFF_ZERO_PARAM);
-        Self { nurb: Some(nurb).into(), ..Self::new() }
+        Self {
+            nurb: Some(nurb).into(),
+            ..Self::new()
+        }
     }
 
     /// A copy (copy constructor, `Copy`): out-of-bounds flag, knot type and form are
@@ -777,7 +856,9 @@ impl BSplineSurface {
         Self {
             nurb: nurb.into(),
             nurb_is_borrowed: false,
-            out_of_bounds_enabled: AtomicBool::new(self.out_of_bounds_enabled.load(Ordering::Relaxed)),
+            out_of_bounds_enabled: AtomicBool::new(
+                self.out_of_bounds_enabled.load(Ordering::Relaxed),
+            ),
             knot_type: self.knot_type,
             form: self.form,
         }
@@ -810,7 +891,9 @@ impl BSplineSurface {
         Self {
             nurb,
             nurb_is_borrowed: false,
-            out_of_bounds_enabled: AtomicBool::new(self.out_of_bounds_enabled.load(Ordering::Relaxed)),
+            out_of_bounds_enabled: AtomicBool::new(
+                self.out_of_bounds_enabled.load(Ordering::Relaxed),
+            ),
             knot_type: self.knot_type,
             form: self.form,
         }
@@ -849,7 +932,9 @@ impl BSplineSurface {
         if self.nurb.is_none() {
             self.make_nurb()?;
         }
-        self.nurb.as_mut().ok_or_else(|| SolidError::sm_err(OP_NURB))
+        self.nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::sm_err(OP_NURB))
     }
 
     /// Makes the NURB representation (`MakeNurb`): a plain B-spline only checks that it
@@ -1037,7 +1122,11 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR` without NURB.
-    pub fn knots(&self, param: SurfParamType, ivl: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots(
+        &self,
+        param: SurfParamType,
+        ivl: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         let sur = self.nurb_or_err(OP_KNOTS)?;
         let (knu, knv) = sur.knot_vectors()?;
         if param == SurfParamType::U {
@@ -1057,8 +1146,11 @@ impl BSplineSurface {
     /// the control points and degree say (upstream reads past them).
     pub fn greville_abscissa(&self, param: SurfParamType, index: usize) -> Result<f64> {
         let sur = self.nurb_or_err(OP_GREVILLE)?;
-        let (num_pts, knots, deg) =
-            if param == SurfParamType::U { (sur.n() + 1, sur.u_knots(), sur.p()) } else { (sur.m() + 1, sur.v_knots(), sur.q()) };
+        let (num_pts, knots, deg) = if param == SurfParamType::U {
+            (sur.n() + 1, sur.u_knots(), sur.p())
+        } else {
+            (sur.m() + 1, sur.v_knots(), sur.q())
+        };
         let short = || invalid(OP_GREVILLE, "knots shorter than the control points say");
 
         if index < 1 {
@@ -1087,7 +1179,9 @@ impl BSplineSurface {
     ///
     /// `SM_ERR_NULL_POINTER` without NURB.
     pub fn canonical(&self) -> Result<SurfaceCanonical> {
-        let sur = self.nurb_ref().ok_or(SolidError::null_pointer(OP_GET_CANON))?;
+        let sur = self
+            .nurb_ref()
+            .ok_or(SolidError::null_pointer(OP_GET_CANON))?;
         let (knu, knv) = sur.knot_vectors()?;
         let (u_knots, u_multiplicities) = get_knots(&knu, None);
         let (v_knots, v_multiplicities) = get_knots(&knv, None);
@@ -1115,7 +1209,12 @@ impl BSplineSurface {
     pub fn control_point_net(&self) -> Result<ControlPointNet> {
         let sur = self.nurb_or_err(OP_NET)?;
         let (points, weights) = euclidean_net(sur);
-        Ok(ControlPointNet { u_count: sur.n() + 1, v_count: sur.m() + 1, points, weights })
+        Ok(ControlPointNet {
+            u_count: sur.n() + 1,
+            v_count: sur.m() + 1,
+            points,
+            weights,
+        })
     }
 
     /// The control point counts in u and v and a copy of the control points as stored
@@ -1137,7 +1236,13 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// Those of `SmSurface::IsDegenerateCurve`.
-    pub fn is_degenerate_curve(&self, k: &Kernel, angle_tol_deg: f64, uv_domain: Option<&Extent2d>, tol_3d: f64) -> Result<bool> {
+    pub fn is_degenerate_curve(
+        &self,
+        k: &Kernel,
+        angle_tol_deg: f64,
+        uv_domain: Option<&Extent2d>,
+        tol_3d: f64,
+    ) -> Result<bool> {
         // gwc: for now - pass the call along
         surface_is_degenerate_curve(k, self, angle_tol_deg, uv_domain, tol_3d)
     }
@@ -1189,7 +1294,10 @@ impl BSplineSurface {
 
         // A line through net[a] and net[b] parallel to the vector with the points
         // `rest` on it.
-        let line_ok = |line_pnt: Point3, line_end: Point3, rest: &mut dyn Iterator<Item = Result<Point3>>| -> Result<bool> {
+        let line_ok = |line_pnt: Point3,
+                       line_end: Point3,
+                       rest: &mut dyn Iterator<Item = Result<Point3>>|
+         -> Result<bool> {
             let tol = EFF_ZERO * (1.0 + line_pnt.max_dimension() + line_end.max_dimension());
             let line_vec = line_end - line_pnt;
             if line_vec.length_squared() < EFF_ZERO {
@@ -1256,7 +1364,12 @@ impl BSplineSurface {
     /// [`SolidError::Unported`]: the polar box calls `SmSurface::EvaluateNormal` and
     /// the zone tolerance
     /// `SmSurface::GetFace`. `SM_ERR` without NURB (upstream crashes).
-    pub fn calculate_bounding_box(&self, k: &Kernel, uv_domain: &Extent2d, req: &BoundingBoxRequest<'_>) -> Result<BoundingBoxes> {
+    pub fn calculate_bounding_box(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+        req: &BoundingBoxRequest<'_>,
+    ) -> Result<BoundingBoxes> {
         self.calculate_bounding_box_of(k, uv_domain, req, None)
     }
 
@@ -1282,7 +1395,12 @@ impl BSplineSurface {
             None => self.is_kind_of(t),
         };
         let evaluate_normal = |k: &Kernel, _: &Self, uv: Point2| match derived {
-            Some(d) => d.evaluate_normal(k, uv, crate::nurbs::knots::Side::Left, crate::nurbs::knots::Side::Left),
+            Some(d) => d.evaluate_normal(
+                k,
+                uv,
+                crate::nurbs::knots::Side::Left,
+                crate::nurbs::knots::Side::Left,
+            ),
             None => evaluate_normal(k, self, uv),
         };
 
@@ -1291,7 +1409,9 @@ impl BSplineSurface {
         let mut pseudo_box = req.pseudo.then(PseudoBox::new);
         let mut polar_box = req.polar.then(PolarBox::new);
 
-        let polar_guess = req.polar_guess.filter(|g| g.state() != PolarBoxState::Uninitialized);
+        let polar_guess = req
+            .polar_guess
+            .filter(|g| g.state() != PolarBoxState::Uninitialized);
 
         // locals
         let mut trial_pseudo_box = PseudoBox::new();
@@ -1317,7 +1437,11 @@ impl BSplineSurface {
             || (u_degree == 2 && v_degree == 2));
 
         // also check the derived type of the surface
-        if kind_of(PLANE_TYPE)? || kind_of(CONE_TYPE)? || kind_of(SPHERE_TYPE)? || kind_of(TORUS_TYPE)? {
+        if kind_of(PLANE_TYPE)?
+            || kind_of(CONE_TYPE)?
+            || kind_of(SPHERE_TYPE)?
+            || kind_of(TORUS_TYPE)?
+        {
             analytic = true;
         }
 
@@ -1347,7 +1471,9 @@ impl BSplineSurface {
             let v2 = (p00 - p01) + (p10 - p11);
             let v1_ls = v1.length_squared();
             if v1_ls > EFF_ZERO_SQ {
-                let [b1, b2, b3] = v1.make_unit_ortho_vectors(Some(v2)).unwrap_or([Vec3::UNDEF; 3]);
+                let [b1, b2, b3] = v1
+                    .make_unit_ortho_vectors(Some(v2))
+                    .unwrap_or([Vec3::UNDEF; 3]);
                 *pb = PseudoBox::new(); // Initialize it
                                         // (SetBasis status ignored)
                 let _ = pb.set_basis(b1, b2, b3);
@@ -1384,7 +1510,11 @@ impl BSplineSurface {
                 norm[8] = evaluate_normal(k, self, uv_domain.evaluate(0.0, 1.0))?;
 
                 // Build a central vector that can be used as a good PolarBox base vector
-                norm[0] = if n <= 2 && m <= 2 { (norm[5] + norm[6] + norm[7] + norm[8]) / 4.0 } else { norm[9] };
+                norm[0] = if n <= 2 && m <= 2 {
+                    (norm[5] + norm[6] + norm[7] + norm[8]) / 4.0
+                } else {
+                    norm[9]
+                };
 
                 // when we have a midPoint vector for the polar box
                 if norm[0].length_squared() > EFF_ZERO_SQ {
@@ -1460,8 +1590,16 @@ impl BSplineSurface {
                                 trial_polar_box.add_vector_with_kernel(k, cross, guess_basis);
                             }
                         };
-                        let dv0 = if j > 1 { Some(point - euclid_at(sur, i, j - 1)?) } else { None };
-                        let dv1 = if j < m { Some(euclid_at(sur, i, j + 1)? - point) } else { None };
+                        let dv0 = if j > 1 {
+                            Some(point - euclid_at(sur, i, j - 1)?)
+                        } else {
+                            None
+                        };
+                        let dv1 = if j < m {
+                            Some(euclid_at(sur, i, j + 1)? - point)
+                        } else {
+                            None
+                        };
                         if i > 1 {
                             let du0 = point - euclid_at(sur, i - 1, j)?;
                             if let Some(dv0) = dv0 {
@@ -1510,7 +1648,11 @@ impl BSplineSurface {
             }
         }
 
-        Ok(BoundingBoxes { normal: normal_box, pseudo: pseudo_box, polar: polar_box })
+        Ok(BoundingBoxes {
+            normal: normal_box,
+            pseudo: pseudo_box,
+            polar: polar_box,
+        })
     }
 
     // ---- factories --------------------------------------------------------------------
@@ -1522,7 +1664,12 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR` when NLib fails.
-    pub fn create_bilinear_surface(u0v0: Point3, u1v0: Point3, u0v1: Point3, u1v1: Point3) -> Result<Self> {
+    pub fn create_bilinear_surface(
+        u0v0: Point3,
+        u1v0: Point3,
+        u0v1: Point3,
+        u1v1: Point3,
+    ) -> Result<Self> {
         // create an NLib NonRational bilinear BSpline Surface interpolating the 4 corner points
         let sur = corner_pts(u0v0, u1v0, u0v1, u1v1).map_err(SolidError::nl_ser(OP_BILINEAR))?;
         Ok(Self::from_gw_nurb(&sur))
@@ -1545,8 +1692,16 @@ impl BSplineSurface {
         let cps = data.control_points;
 
         // checkinput
-        check((1..=32).contains(&u_degree), OP_CANON, "u degree outside 1..=32")?;
-        check((1..=32).contains(&v_degree), OP_CANON, "v degree outside 1..=32")?;
+        check(
+            (1..=32).contains(&u_degree),
+            OP_CANON,
+            "u degree outside 1..=32",
+        )?;
+        check(
+            (1..=32).contains(&v_degree),
+            OP_CANON,
+            "v degree outside 1..=32",
+        )?;
 
         // If have weights make sure have right number of them
         if let Some(w) = data.weights {
@@ -1566,9 +1721,16 @@ impl BSplineSurface {
 
         // check input - number of ControlPoints is consistent with Knot Count and degree
         if num_u_cpts.wrapping_mul(num_v_cpts) != cps.len() {
-            return Err(invalid(OP_CANON, "point count inconsistent with knots and degrees"));
+            return Err(invalid(
+                OP_CANON,
+                "point count inconsistent with knots and degrees",
+            ));
         }
-        if num_u_cpts == 0 || num_v_cpts == 0 || num_u_cpts > exp_u.len() || num_v_cpts > exp_v.len() {
+        if num_u_cpts == 0
+            || num_v_cpts == 0
+            || num_u_cpts > exp_u.len()
+            || num_v_cpts > exp_v.len()
+        {
             // upstream builds k1 = -1 or wraps its sizes
             return Err(invalid(OP_CANON, "no control points"));
         }
@@ -1588,12 +1750,18 @@ impl BSplineSurface {
             Some(w) if non1_weight && !w.is_empty() => w.to_vec(),
             _ => vec![1.0; cps.len()],
         };
-        let rows = |k: usize| -> Option<core::ops::Range<usize>> { Some(k.checked_mul(num_v_cpts)?..k.checked_add(1)?.checked_mul(num_v_cpts)?) };
+        let rows = |k: usize| -> Option<core::ops::Range<usize>> {
+            Some(k.checked_mul(num_v_cpts)?..k.checked_add(1)?.checked_mul(num_v_cpts)?)
+        };
         let mut w_rows: Vec<Vec<f64>> = Vec::new();
         let mut p_rows: Vec<Vec<Point3>> = Vec::new();
         for k in 0..num_u_cpts {
-            let wr = rows(k).and_then(|r| weights_flat.get(r)).ok_or_else(|| invalid(OP_CANON, "too few weights"))?;
-            let pr = rows(k).and_then(|r| cps.get(r)).ok_or_else(|| invalid(OP_CANON, "too few control points"))?;
+            let wr = rows(k)
+                .and_then(|r| weights_flat.get(r))
+                .ok_or_else(|| invalid(OP_CANON, "too few weights"))?;
+            let pr = rows(k)
+                .and_then(|r| cps.get(r))
+                .ok_or_else(|| invalid(OP_CANON, "too few control points"))?;
             w_rows.push(wr.to_vec());
             p_rows.push(pr.to_vec());
         }
@@ -1602,14 +1770,27 @@ impl BSplineSurface {
         let new_u_knots = exp_u.prefix(exp_u.len(), OP_CANON)?;
         let new_v_knots = exp_v.prefix(exp_v.len(), OP_CANON)?;
 
-        let knot = |k: &[f64], i: usize| -> Result<f64> { k.get(i).copied().ok_or_else(|| invalid(OP_CANON, "too few knots")) };
+        let knot = |k: &[f64], i: usize| -> Result<f64> {
+            k.get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP_CANON, "too few knots"))
+        };
 
         // init u and v to domain min/max
         let (u, v) = if let Some(d) = &data.uv_domain {
             ([d.min().x, d.max().x], [d.min().y, d.max().y])
         } else {
             // get u and v boundary values from the knot arrays
-            ([knot(&new_u_knots, u_degree)?, knot(&new_u_knots, num_u_cpts)?], [knot(&new_v_knots, v_degree)?, knot(&new_v_knots, num_v_cpts)?])
+            (
+                [
+                    knot(&new_u_knots, u_degree)?,
+                    knot(&new_u_knots, num_u_cpts)?,
+                ],
+                [
+                    knot(&new_v_knots, v_degree)?,
+                    knot(&new_v_knots, num_v_cpts)?,
+                ],
+            )
         };
 
         // build the Nlib BSpline object
@@ -1651,8 +1832,16 @@ impl BSplineSurface {
     ) -> Result<Self> {
         check(bottom_radius >= 0.0, OP_CONE, "negative bottom radius")?;
         check(top_radius >= 0.0, OP_CONE, "negative top radius")?;
-        check((0.0..=360.0).contains(&start_angle_deg), OP_CONE, "start angle outside [0, 360]")?;
-        check((0.0..=360.0).contains(&end_angle_deg), OP_CONE, "end angle outside [0, 360]")?;
+        check(
+            (0.0..=360.0).contains(&start_angle_deg),
+            OP_CONE,
+            "start angle outside [0, 360]",
+        )?;
+        check(
+            (0.0..=360.0).contains(&end_angle_deg),
+            OP_CONE,
+            "end angle outside [0, 360]",
+        )?;
 
         let (c, x, y) = extract_frame(reference_frame);
 
@@ -1663,7 +1852,16 @@ impl BSplineSurface {
 
         let dir = nl_dir(srf_param);
         let sur = cyl_cone(
-            &CylCone { center: c, x, y, rb: bottom_radius, rt: top_radius, start: start_angle_deg, end: end_angle_deg, h: height },
+            &CylCone {
+                center: c,
+                x,
+                y,
+                rb: bottom_radius,
+                rt: top_radius,
+                start: start_angle_deg,
+                end: end_angle_deg,
+                h: height,
+            },
             ctp,
             dir,
         )
@@ -1716,7 +1914,10 @@ impl BSplineSurface {
     ///
     /// `InvalidInput` for a sweep vector shorter than `SM_EFF_ZERO`; `SM_ERR` when the
     /// curve has no NURB or NLib fails.
-    pub fn create_linear_sweep(curve_to_sweep: &mut BSplineCurve, sweep_vector: Vec3) -> Result<Self> {
+    pub fn create_linear_sweep(
+        curve_to_sweep: &mut BSplineCurve,
+        sweep_vector: Vec3,
+    ) -> Result<Self> {
         // locals
         let dist = sweep_vector.length();
 
@@ -1727,7 +1928,9 @@ impl BSplineSurface {
         let w = sweep_vector.unitize()?;
 
         // pass the call along
-        let cur = curve_to_sweep.get_or_create_gw_nurb().map_err(SolidError::nl_ser(OP_SWEEP))?;
+        let cur = curve_to_sweep
+            .get_or_create_gw_nurb()
+            .map_err(SolidError::nl_ser(OP_SWEEP))?;
         // extruded surface is linear in u direction
         let sur = extrude_crv(cur, w, dist, Direction::U).map_err(SolidError::nl_ser(OP_SWEEP))?;
 
@@ -1742,18 +1945,25 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// Those of [`OffsetSurface::new`](crate::surface::offset_surface::OffsetSurface::new).
-    pub fn create_offset_surface(&self, k: &Kernel, signed_offset_distance: f64, approx_tol_3d: f64) -> Result<crate::surface::surface::Surface> {
+    pub fn create_offset_surface(
+        &self,
+        k: &Kernel,
+        signed_offset_distance: f64,
+        approx_tol_3d: f64,
+    ) -> Result<crate::surface::surface::Surface> {
         let _ = approx_tol_3d;
         // Create implicit offset surface (SmSurface::CreateOffsetSurface: Copy, then
         // an owning SmOffsetSurface)
         let copy = crate::surface::surface::Surface::from(self.copy());
-        Ok(crate::surface::surface::Surface::from(crate::surface::offset_surface::OffsetSurface::new(
-            k,
-            signed_offset_distance,
-            copy,
-            true,
-            crate::surface::offset_surface::SS_UNKNOWN,
-        )?))
+        Ok(crate::surface::surface::Surface::from(
+            crate::surface::offset_surface::OffsetSurface::new(
+                k,
+                signed_offset_distance,
+                copy,
+                true,
+                crate::surface::offset_surface::SS_UNKNOWN,
+            )?,
+        ))
     }
 
     // ---- editing ----------------------------------------------------------------------
@@ -1776,11 +1986,17 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// Those of [`BSplineSurface::transform`] and of `notify`.
-    pub(crate) fn transform_notifying(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, notify: &mut EditNotify<'_>) -> Result<()> {
+    pub(crate) fn transform_notifying(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        notify: &mut EditNotify<'_>,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1805,7 +2021,9 @@ impl BSplineSurface {
 
         notify(NotifyOperation::PreEdit)?;
 
-        let sur = self.get_or_create_gw_nurb().map_err(|_| SolidError::sm_err(OP_XFORM))?;
+        let sur = self
+            .get_or_create_gw_nurb()
+            .map_err(|_| SolidError::sm_err(OP_XFORM))?;
         // (N_SrfTransform status ignored)
         let _ = sur.transform(&rma);
 
@@ -1828,7 +2046,10 @@ impl BSplineSurface {
         }
         let mut bss = self.copy();
         // (N_SrfTransform status ignored)
-        let _ = bss.get_or_create_gw_nurb().map_err(|_| SolidError::sm_err(OP_XFORM))?.transform(&rma);
+        let _ = bss
+            .get_or_create_gw_nurb()
+            .map_err(|_| SolidError::sm_err(OP_XFORM))?
+            .transform(&rma);
         Ok(bss)
     }
 
@@ -1873,7 +2094,15 @@ impl BSplineSurface {
         tol_3d: f64,
         uv_guess: Option<Point2>,
     ) -> Result<(Point2, LocationType)> {
-        self.step_inversion_on_in::<crate::surface::surface::p4::NoObject>(k, surface, anal_domain, point_on_surf, tol_3d, uv_guess, None)
+        self.step_inversion_on_in::<crate::surface::surface::p4::NoObject>(
+            k,
+            surface,
+            anal_domain,
+            point_on_surf,
+            tol_3d,
+            uv_guess,
+            None,
+        )
     }
 
     /// [`BSplineSurface::step_inversion_on`] whose `GlobalPointSolve` runs under the
@@ -1895,7 +2124,15 @@ impl BSplineSurface {
         uv_guess: Option<Point2>,
         context: (&mut dyn SurfaceSolveContext<O>, Option<O>),
     ) -> Result<(Point2, LocationType)> {
-        self.step_inversion_on_in(k, surface, anal_domain, point_on_surf, tol_3d, uv_guess, Some(context))
+        self.step_inversion_on_in(
+            k,
+            surface,
+            anal_domain,
+            point_on_surf,
+            tol_3d,
+            uv_guess,
+            Some(context),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1927,7 +2164,14 @@ impl BSplineSurface {
 
         if !local_succeeded {
             solutions.extend(match context {
-                Some(context) => global_point_solve_with_context(k, surface, anal_domain, point_on_surf, tol_3d, context)?,
+                Some(context) => global_point_solve_with_context(
+                    k,
+                    surface,
+                    anal_domain,
+                    point_on_surf,
+                    tol_3d,
+                    context,
+                )?,
                 None => global_point_solve(k, surface, anal_domain, point_on_surf, tol_3d)?,
             });
         }
@@ -1959,7 +2203,11 @@ impl BSplineSurface {
         if is_closed(k, surface, self, anal_domain, SurfParamType::V)? {
             let ivl = Extent1d::from_min_max(anal_domain.min().y, anal_domain.max().y);
             if ivl.is_value_on_boundary(uv.y, EFF_ZERO).0 {
-                location = if location == LocationType::Interior { LocationType::VSeam } else { LocationType::UvSeam };
+                location = if location == LocationType::Interior {
+                    LocationType::VSeam
+                } else {
+                    LocationType::UvSeam
+                };
             }
         }
 
@@ -2000,11 +2248,17 @@ impl BSplineSurface {
             let rat = s.extract_short();
             db.go_to_next_line();
             if version > 32 {
-                if let Some(v) = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_ulong) {
+                if let Some(v) = db
+                    .in_stream_mut()
+                    .and_then(crate::topology::database_io::InputStream::extract_ulong)
+                {
                     knot_type_code = v;
                 }
                 db.go_to_next_line();
-                if let Some(v) = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_ulong) {
+                if let Some(v) = db
+                    .in_stream_mut()
+                    .and_then(crate::topology::database_io::InputStream::extract_ulong)
+                {
                     form_code = v;
                 }
                 db.go_to_next_line();
@@ -2036,7 +2290,9 @@ impl BSplineSurface {
         // [1, NL_MAXDEG].
         let max_degree = MAX_DEGREE as i64;
         if p < 1 || i64::from(p) > max_degree || q < 1 || i64::from(q) > max_degree {
-            return Err(bad("NURBS surface degree is outside the supported range 1 to NL_MAXDEG"));
+            return Err(bad(
+                "NURBS surface degree is outside the supported range 1 to NL_MAXDEG",
+            ));
         }
 
         // The counts come straight from the file too, as highest indices. Each direction
@@ -2045,13 +2301,17 @@ impl BSplineSurface {
         // anything.
         let max_cpoints = u64::MAX / (4 * 32);
         if n < i64::from(p) || m < i64::from(q) {
-            return Err(bad("NURBS surface control point counts are fewer than degree + 1"));
+            return Err(bad(
+                "NURBS surface control point counts are fewer than degree + 1",
+            ));
         }
         if n as u64 >= max_cpoints || m as u64 >= max_cpoints / (n as u64 + 1) {
             return Err(bad("NURBS surface control point counts are too large"));
         }
         if rat != 0 && rat != 1 {
-            return Err(bad("NURBS surface rational flag is neither NL_NO nor NL_YES"));
+            return Err(bad(
+                "NURBS surface rational flag is neither NL_NO nor NL_YES",
+            ));
         }
 
         // surface knot counts
@@ -2059,8 +2319,14 @@ impl BSplineSurface {
         let (n, m) = (to_size(n)?, to_size(m)?);
         let (p, q) = (to_size(i64::from(p))?, to_size(i64::from(q))?);
         let too_big = || bad("size overflow");
-        let r = n.checked_add(p).and_then(|x| x.checked_add(1)).ok_or_else(too_big)?;
-        let s = m.checked_add(q).and_then(|x| x.checked_add(1)).ok_or_else(too_big)?;
+        let r = n
+            .checked_add(p)
+            .and_then(|x| x.checked_add(1))
+            .ok_or_else(too_big)?;
+        let s = m
+            .checked_add(q)
+            .and_then(|x| x.checked_add(1))
+            .ok_or_else(too_big)?;
 
         // (any other flag was rejected with the header above)
         let rational = rat == 1;
@@ -2068,12 +2334,21 @@ impl BSplineSurface {
         // Bound the header against the bytes left before allocating (Rust aborts on a
         // failed huge allocation where upstream's malloc returned NULL). Binary: three
         // 8-byte doubles per point and one per knot. ASCII: at least one byte each.
-        let points = n.checked_add(1).and_then(|a| m.checked_add(1).and_then(|b| a.checked_mul(b))).ok_or_else(too_big)?;
-        let knots = r.checked_add(s).and_then(|x| x.checked_add(2)).ok_or_else(too_big)?;
+        let points = n
+            .checked_add(1)
+            .and_then(|a| m.checked_add(1).and_then(|b| a.checked_mul(b)))
+            .ok_or_else(too_big)?;
+        let knots = r
+            .checked_add(s)
+            .and_then(|x| x.checked_add(2))
+            .ok_or_else(too_big)?;
         if ascii {
             db.ensure_available(points.checked_add(knots).ok_or_else(too_big)?, 1, OP_READ)?;
         } else {
-            let doubles = points.checked_mul(3).and_then(|x| x.checked_add(knots)).ok_or_else(too_big)?;
+            let doubles = points
+                .checked_mul(3)
+                .and_then(|x| x.checked_add(knots))
+                .ok_or_else(too_big)?;
             db.ensure_available(doubles, 8, OP_READ)?;
         }
 
@@ -2118,7 +2393,9 @@ impl BSplineSurface {
         // for every U knot, then every V knot
         for i in 0..=r {
             let k = if ascii {
-                let x = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_double);
+                let x = db
+                    .in_stream_mut()
+                    .and_then(crate::topology::database_io::InputStream::extract_double);
                 db.go_to_next_line();
                 x
             } else {
@@ -2133,7 +2410,9 @@ impl BSplineSurface {
         }
         for j in 0..=s {
             let k = if ascii {
-                let x = db.in_stream_mut().and_then(crate::topology::database_io::InputStream::extract_double);
+                let x = db
+                    .in_stream_mut()
+                    .and_then(crate::topology::database_io::InputStream::extract_double);
                 db.go_to_next_line();
                 x
             } else {
@@ -2148,11 +2427,19 @@ impl BSplineSurface {
         }
 
         // output locals
-        let knot_type = knot_type_from_code(knot_type_code).ok_or_else(|| bad("knot type outside SmKnotType"))?;
-        let form = BSplineSurfaceForm::from_code(form_code).ok_or_else(|| bad("form outside SmBSplineSurfaceForm"))?;
+        let knot_type = knot_type_from_code(knot_type_code)
+            .ok_or_else(|| bad("knot type outside SmKnotType"))?;
+        let form = BSplineSurfaceForm::from_code(form_code)
+            .ok_or_else(|| bad("form outside SmBSplineSurfaceForm"))?;
 
         // set output
-        Ok(Self { nurb: Some(sur).into(), nurb_is_borrowed: false, out_of_bounds_enabled: AtomicBool::new(false), knot_type, form })
+        Ok(Self {
+            nurb: Some(sur).into(),
+            nurb_is_borrowed: false,
+            out_of_bounds_enabled: AtomicBool::new(false),
+            knot_type,
+            form,
+        })
     }
 
     /// `WriteToDB`: writes the NURB's last control point indices `n m`, degrees `p q`,
@@ -2271,7 +2558,10 @@ mod tests {
         assert_eq!(s.number_natural_knots(SurfParamType::V), 4);
         assert!(!s.is_rational());
         let d = s.natural_uv_domain();
-        assert_eq!((d.u_min(), d.v_min(), d.u_max(), d.v_max()), (0.0, 0.0, 1.0, 1.0));
+        assert_eq!(
+            (d.u_min(), d.v_min(), d.u_max(), d.v_max()),
+            (0.0, 0.0, 1.0, 1.0)
+        );
         let net = s.control_point_net().unwrap();
         assert_eq!(net.points.len(), 4);
         assert!(net.weights.is_empty());
@@ -2286,14 +2576,19 @@ mod tests {
         assert!(!s.is_rational());
         assert!(s.make_nurb().is_err());
         assert!(s.knots(SurfParamType::U, None).is_err());
-        assert!(matches!(s.canonical(), Err(SolidError::Upstream { code: 1006, .. })));
+        assert!(matches!(
+            s.canonical(),
+            Err(SolidError::Upstream { code: 1006, .. })
+        ));
         assert!(s.copy().gw_nurb().is_none());
         assert!(s.approx_eq(&BSplineSurface::new()));
     }
 
     #[test]
     fn canonical_round_trip() {
-        let pts: Vec<Point3> = (0..6).map(|k| Point3::new(f64::from(k / 3), f64::from(k % 3), f64::from(k))).collect();
+        let pts: Vec<Point3> = (0..6)
+            .map(|k| Point3::new(f64::from(k / 3), f64::from(k % 3), f64::from(k)))
+            .collect();
         let data = CanonicalSurfaceData {
             u_degree: 1,
             v_degree: 2,
@@ -2320,7 +2615,10 @@ mod tests {
         }
         let mut bad = data;
         bad.u_degree = 0;
-        assert!(matches!(BSplineSurface::create_canonical(&bad), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            BSplineSurface::create_canonical(&bad),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -2337,7 +2635,12 @@ mod tests {
     fn transform_moves_net() {
         let mut s = bilinear();
         let mut f = Axis2Placement::default();
-        f.set_canonical(Point3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        f.set_canonical(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        )
+        .unwrap();
         s.transform(&f, Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
         let net = s.control_point_net().unwrap();
         assert_eq!(net.points[3], Point3::new(21.0, 22.0, 3.0));
@@ -2346,12 +2649,39 @@ mod tests {
     #[test]
     fn cone_patch_forms() {
         let f = Axis2Placement::default();
-        let cyl = BSplineSurface::create_cone_patch(&f, 1.0, 1.0, 0.0, 360.0, 1.0, NurbCircleParam::Quadratic).unwrap();
+        let cyl = BSplineSurface::create_cone_patch(
+            &f,
+            1.0,
+            1.0,
+            0.0,
+            360.0,
+            1.0,
+            NurbCircleParam::Quadratic,
+        )
+        .unwrap();
         assert_eq!(cyl.form(), BSplineSurfaceForm::CylindricalSurf);
         assert!(cyl.is_rational());
-        let cone = BSplineSurface::create_cone_patch(&f, 2.0, 1.0, 0.0, 90.0, 1.0, NurbCircleParam::Quadratic).unwrap();
+        let cone = BSplineSurface::create_cone_patch(
+            &f,
+            2.0,
+            1.0,
+            0.0,
+            90.0,
+            1.0,
+            NurbCircleParam::Quadratic,
+        )
+        .unwrap();
         assert_eq!(cone.form(), BSplineSurfaceForm::ConicalSurf);
-        assert!(BSplineSurface::create_cone_patch(&f, -1.0, 1.0, 0.0, 90.0, 1.0, NurbCircleParam::Quadratic).is_err());
+        assert!(BSplineSurface::create_cone_patch(
+            &f,
+            -1.0,
+            1.0,
+            0.0,
+            90.0,
+            1.0,
+            NurbCircleParam::Quadratic
+        )
+        .is_err());
     }
 
     #[test]
@@ -2360,11 +2690,21 @@ mod tests {
         let s = bilinear();
         assert!(s.is_kind_of(BSplineSurface::TYPE).unwrap());
         assert!(!s.is_kind_of(PLANE_TYPE).unwrap());
-        let req = BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() };
-        assert!(s.calculate_bounding_box(k, &s.natural_uv_domain(), &req).is_ok());
+        let req = BoundingBoxRequest {
+            normal: true,
+            ..BoundingBoxRequest::default()
+        };
+        assert!(s
+            .calculate_bounding_box(k, &s.natural_uv_domain(), &req)
+            .is_ok());
         // the polar box uses SmSurface::EvaluateNormal (surface::surface::p7)
-        let req = BoundingBoxRequest { polar: true, ..BoundingBoxRequest::default() };
-        assert!(s.calculate_bounding_box(k, &s.natural_uv_domain(), &req).is_ok());
+        let req = BoundingBoxRequest {
+            polar: true,
+            ..BoundingBoxRequest::default()
+        };
+        assert!(s
+            .calculate_bounding_box(k, &s.natural_uv_domain(), &req)
+            .is_ok());
         assert!(s.is_parallel_to_vector(Vec3::new(0.0, 0.0, 0.0)).unwrap());
     }
 
@@ -2372,7 +2712,10 @@ mod tests {
     fn read_rejects_oversized_header() {
         // A header declaring ~1e18 control points must fail cleanly, not abort on
         // allocation or overflow `n + p + 1`.
-        for text in ["1000000000 1000000000\n3 3\n0\n0 0 0\n", "9223372036854775807 0\n3 3\n0\n"] {
+        for text in [
+            "1000000000 1000000000\n3 3\n0\n0 0 0\n",
+            "9223372036854775807 0\n3 3\n0\n",
+        ] {
             let mut db = DatabaseReader::new();
             db.open_for_read(text.as_bytes().to_vec(), FileType::Ascii);
             assert!(BSplineSurface::read_from_db(&mut db, 30).is_err());
@@ -2402,7 +2745,9 @@ mod tests {
     fn canonical_huge_multiplicities_do_not_allocate() {
         // fuzz regressions (nurbs.b_spline_surface_p1 fuzz00115, fuzz00156): huge
         // multiplicities aborted (or overflowed) the knot expansion
-        let pts: Vec<Point3> = (0..6).map(|k| Point3::new(f64::from(k / 3), f64::from(k % 3), f64::from(k))).collect();
+        let pts: Vec<Point3> = (0..6)
+            .map(|k| Point3::new(f64::from(k / 3), f64::from(k % 3), f64::from(k)))
+            .collect();
         let data = |u: &'static [usize], v: &'static [usize]| CanonicalSurfaceData {
             u_degree: 1,
             v_degree: 2,
@@ -2617,7 +2962,11 @@ mod tests {
         assert!(!srf_parallel(&s_bspline, &k_def, Vec3::Z));
         assert!(srf_parallel(&s_bspline, &k_fix, Vec3::Z));
 
-        let gen_pts = [Point3::new(10.0, 20.0, 5.0), Point3::new(12.0, 20.0, 5.0), Point3::new(14.0, 20.0, 5.0)];
+        let gen_pts = [
+            Point3::new(10.0, 20.0, 5.0),
+            Point3::new(12.0, 20.0, 5.0),
+            Point3::new(14.0, 20.0, 5.0),
+        ];
         let gen_bs = BSplineCurve::create_canonical(&CanonicalData {
             dim: 3,
             degree: 2,

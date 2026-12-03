@@ -111,7 +111,9 @@ use crate::heal::face_props::{ClassifyLoopIo, ContainmentType, FaceProps, LoopOb
 use crate::heal::face_props::{SS_UMAX, SS_UMIN, SS_VMAX, SS_VMIN};
 use crate::intersect::curve_class::p1::CurveClassification;
 use crate::intersect::curve_class::p2::ResetOptions;
-use crate::intersect::point_class::{ClassGeometry, ClassObject, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, PointClassType, PointClassification,
+};
 use crate::kernel::Kernel;
 use crate::math::{max2, min3, Point2, Point3, Vec3, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_surface::BoundingBoxRequest;
@@ -121,8 +123,9 @@ use crate::nurbs::knots::Side;
 use crate::query::brep::LazyBrep;
 use crate::query::edge as qe;
 use crate::query::face::p2::{
-    curve_on_classify, curve_on_classify_cached, curve_on_classify_mut, face_vertices, point_classify, CurveOnClassifyBrep, CurveOnClassifyCache,
-    CurveOnClassifyObjects, PointClassifyOptions,
+    curve_on_classify, curve_on_classify_cached, curve_on_classify_mut, face_vertices,
+    point_classify, CurveOnClassifyBrep, CurveOnClassifyCache, CurveOnClassifyObjects,
+    PointClassifyOptions,
 };
 use crate::query::r#loop::contains_uv_point;
 use crate::surface::surface::p2::SurfaceEval;
@@ -165,7 +168,11 @@ fn null(operation: &'static str, reason: &'static str) -> SolidError {
 
 /// `return(SM_ERR_INVALID_INPUT)`.
 const fn invalid_status(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR_INVALID_INPUT, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR_INVALID_INPUT,
+        entity: None,
+    }
 }
 
 /// `SER(v.Unitize())`: the unit vector, or the `SM_ERR_INVALID_INPUT` status of a zero
@@ -207,7 +214,10 @@ fn deg2rad(d: f64) -> f64 {
 
 /// The face's surface, which upstream dereferences.
 fn face_surface<'b>(b: &'b Brep, f: FaceId, operation: &'static str) -> Result<&'b Surface> {
-    b.face(f)?.surface.as_ref().ok_or_else(|| null(operation, "face without surface"))
+    b.face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null(operation, "face without surface"))
 }
 
 /// The edge of an edge use, which upstream dereferences.
@@ -217,14 +227,34 @@ fn eu_edge(b: &Brep, eu: EdgeuseId, operation: &'static str) -> Result<EdgeId> {
 
 /// The curve of an edge, which upstream dereferences.
 fn edge_curve<'b>(b: &'b Brep, e: EdgeId, operation: &'static str) -> Result<&'b Curve> {
-    b.edge(e)?.curve.as_ref().ok_or_else(|| null(operation, "edge without curve"))
+    b.edge(e)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| null(operation, "edge without curve"))
 }
 
 /// `EuclidianStepOff` with its status ignored: the parameter found and whether the
 /// search was clamped (on a failure, the outputs as upstream initialises them: the
 /// start parameter, not clamped).
-fn step_off(k: &Kernel, curve: &Curve, interval: &Extent1d, start_param: f64, orient: OrientType, distance: f64, tol_3d: f64) -> Result<StepOff> {
-    Ok(ignored(euclidian_step_off(k, curve, interval, start_param, orient == OrientType::Same, distance, tol_3d))?.unwrap_or(StepOff {
+fn step_off(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    start_param: f64,
+    orient: OrientType,
+    distance: f64,
+    tol_3d: f64,
+) -> Result<StepOff> {
+    Ok(ignored(euclidian_step_off(
+        k,
+        curve,
+        interval,
+        start_param,
+        orient == OrientType::Same,
+        distance,
+        tol_3d,
+    ))?
+    .unwrap_or(StepOff {
         converged: false,
         clamped: false,
         end_param: start_param,
@@ -252,11 +282,21 @@ fn has_b_spline_box(s: &Surface) -> bool {
 /// face: that face's tolerance (`GetFace()->GetTolerance()`); `None` without face
 /// owner.
 fn owning_face_tolerance(b: &Brep, f: FaceId, s: &Surface) -> Result<Option<f64>> {
-    Ok(if has_b_spline_box(s) && s.face()?.is_some() { Some(b.face(f)?.tolerance) } else { None })
+    Ok(if has_b_spline_box(s) && s.face()?.is_some() {
+        Some(b.face(f)?.tolerance)
+    } else {
+        None
+    })
 }
 
 /// `pSurface->IsPlanar(dTol3d)` of face `f`'s surface.
-pub(crate) fn surface_is_planar(k: &Kernel, b: &Brep, f: FaceId, s: &Surface, tol_3d: f64) -> Result<bool> {
+pub(crate) fn surface_is_planar(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    s: &Surface,
+    tol_3d: f64,
+) -> Result<bool> {
     let base = match s.kind_with_nurb(k)? {
         SurfaceKind::BSpline(bs) => Some(bs),
         SurfaceKind::SurfOfRevolution(r) => Some(r.base()),
@@ -278,13 +318,13 @@ pub(crate) fn surface_is_planar(k: &Kernel, b: &Brep, f: FaceId, s: &Surface, to
             expand_by_zone_tol: false,
             expand_tolerance: None,
         };
-        let pseudo = ignored(bs.calculate_bounding_box(k, &s.natural_uv_domain_with_nurb(k)?, &req))?.and_then(|r| r.pseudo).map_or_else(
-            PseudoBox::new,
-            |mut p| {
-                p.expand_absolute(face_tol);
-                p
-            },
-        );
+        let pseudo =
+            ignored(bs.calculate_bounding_box(k, &s.natural_uv_domain_with_nurb(k)?, &req))?
+                .and_then(|r| r.pseudo)
+                .map_or_else(PseudoBox::new, |mut p| {
+                    p.expand_absolute(face_tol);
+                    p
+                });
         return Ok(pseudo.is_planar(tol_3d).is_planar);
     }
     Ok(s.is_planar(k, tol_3d)?.is_planar)
@@ -292,7 +332,13 @@ pub(crate) fn surface_is_planar(k: &Kernel, b: &Brep, f: FaceId, s: &Surface, to
 
 /// `pSurface->CalculateBoundingBox(crUVDomain, &sBox)` (axis-aligned box only, expanded
 /// by the zone tolerance) of face `f`'s surface.
-pub(crate) fn surface_bounding_box(k: &Kernel, b: &Brep, f: FaceId, s: &Surface, uv_domain: &Extent2d) -> Result<Extent3d> {
+pub(crate) fn surface_bounding_box(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    s: &Surface,
+    uv_domain: &Extent2d,
+) -> Result<Extent3d> {
     let face_tol = owning_face_tolerance(b, f, s)?;
     let boxes = s.calculate_bounding_box(k, uv_domain, [true, false, false], face_tol.is_none())?;
     let mut normal = boxes.normal_box.unwrap_or_default();
@@ -306,7 +352,11 @@ pub(crate) fn surface_bounding_box(k: &Kernel, b: &Brep, f: FaceId, s: &Surface,
 
 /// The loose axis-aligned edge box [`check_face_coordinates`] reads.
 const EDGE_NORMAL_BOX: crate::nurbs::b_spline_curve::BoundingBoxRequest =
-    crate::nurbs::b_spline_curve::BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+    crate::nurbs::b_spline_curve::BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
 
 /// Refuses a face whose geometry reaches a coordinate beyond
 /// [`crate::limits::MAX_COORDINATE_MAGNITUDE`] (`1e150`): its vertex points, the loose
@@ -322,7 +372,12 @@ const EDGE_NORMAL_BOX: crate::nurbs::b_spline_curve::BoundingBoxRequest =
 /// # Errors
 ///
 /// [`SolidError::InvalidInput`] (`operation`) for such a face.
-pub fn check_face_coordinates(k: &Kernel, b: &Brep, f: FaceId, operation: &'static str) -> Result<()> {
+pub fn check_face_coordinates(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    operation: &'static str,
+) -> Result<()> {
     use crate::limits::exceeds_coordinate_bound as beyond;
     let point_beyond = |p: Point3| beyond(p.x) || beyond(p.y) || beyond(p.z);
     let box_beyond = |e: &Extent3d| {
@@ -331,7 +386,12 @@ pub fn check_face_coordinates(k: &Kernel, b: &Brep, f: FaceId, operation: &'stat
             lo <= hi && (beyond(lo) || beyond(hi))
         })
     };
-    let refuse = || Err(SolidError::invalid_input(operation, "face geometry coordinate above 1e150 (HANG-29)"));
+    let refuse = || {
+        Err(SolidError::invalid_input(
+            operation,
+            "face geometry coordinate above 1e150 (HANG-29)",
+        ))
+    };
     let Ok(face) = b.face(f) else {
         return Ok(());
     };
@@ -373,7 +433,11 @@ pub fn check_face_coordinates(k: &Kernel, b: &Brep, f: FaceId, operation: &'stat
 /// [`check_face_coordinates`]); those of [`face_vertices`], the edge boxes ([`qe::calculate_tight_bounding_box`]),
 /// the planarity test and the surface's loose box; [`SolidError::Unported`] from the
 /// global solves and point classifications.
-pub fn calculate_tight_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, f: FaceId) -> Result<Extent3d> {
+pub fn calculate_tight_bounding_box<'a>(
+    k: &Kernel,
+    b: impl Into<LazyBrep<'a>>,
+    f: FaceId,
+) -> Result<Extent3d> {
     let mut face_bbox = Extent3d::new();
     calculate_tight_bounding_box_into(k, &mut b.into(), f, &mut face_bbox)?;
     Ok(face_bbox)
@@ -387,7 +451,12 @@ pub fn calculate_tight_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, 
 /// # Errors
 ///
 /// Those of [`calculate_tight_bounding_box`].
-pub fn calculate_tight_bounding_box_into(k: &Kernel, lb: &mut LazyBrep<'_>, f: FaceId, out: &mut Extent3d) -> Result<()> {
+pub fn calculate_tight_bounding_box_into(
+    k: &Kernel,
+    lb: &mut LazyBrep<'_>,
+    f: FaceId,
+    out: &mut Extent3d,
+) -> Result<()> {
     let b = lb.get();
     // HANG-29: refuse coordinates the point classifications below cannot handle
     check_face_coordinates(k, b, f, OP_TIGHT)?;
@@ -437,12 +506,66 @@ pub fn calculate_tight_bounding_box_into(k: &Kernel, lb: &mut LazyBrep<'_>, f: F
     // values are the box of the vertices and edges, as the fork's.
     if k.fixes.face_tight_box_searches_trim {
         let (lo, hi) = (face_bbox.min(), face_bbox.max());
-        let x_max = face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(1.0, 0.0, 0.0), hi.x)?;
-        let x_min = -face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(-1.0, 0.0, 0.0), -lo.x)?;
-        let y_max = face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(0.0, 1.0, 0.0), hi.y)?;
-        let y_min = -face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(0.0, -1.0, 0.0), -lo.y)?;
-        let z_max = face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(0.0, 0.0, 1.0), hi.z)?;
-        let z_min = -face_directed_max(k, lb, f, surface, &uv_domain, face_zone_tol_3d, Vec3::new(0.0, 0.0, -1.0), -lo.z)?;
+        let x_max = face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(1.0, 0.0, 0.0),
+            hi.x,
+        )?;
+        let x_min = -face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(-1.0, 0.0, 0.0),
+            -lo.x,
+        )?;
+        let y_max = face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(0.0, 1.0, 0.0),
+            hi.y,
+        )?;
+        let y_min = -face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(0.0, -1.0, 0.0),
+            -lo.y,
+        )?;
+        let z_max = face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(0.0, 0.0, 1.0),
+            hi.z,
+        )?;
+        let z_min = -face_directed_max(
+            k,
+            lb,
+            f,
+            surface,
+            &uv_domain,
+            face_zone_tol_3d,
+            Vec3::new(0.0, 0.0, -1.0),
+            -lo.z,
+        )?;
         face_bbox.add_point(Point3::new(x_min, y_min, z_min));
         face_bbox.add_point(Point3::new(x_max, y_max, z_max));
         *out = face_bbox;
@@ -484,7 +607,10 @@ pub fn calculate_tight_bounding_box_into(k: &Kernel, lb: &mut LazyBrep<'_>, f: F
             .unwrap_or_default();
 
             for sol in &solutions {
-                let uv = Point2::new(sol.parameters.first().copied().unwrap_or(0.0), sol.parameters.get(1).copied().unwrap_or(0.0));
+                let uv = Point2::new(
+                    sol.parameters.first().copied().unwrap_or(0.0),
+                    sol.parameters.get(1).copied().unwrap_or(0.0),
+                );
                 let mut eval = SurfaceEval::with_uv(k, Some(surface), uv.x, uv.y);
                 // (status ignored upstream)
                 // (it may attach missing UV trim curves to the B-rep)
@@ -521,7 +647,12 @@ fn eval_pos(eval: &mut SurfaceEval<'_>) -> Result<Point3> {
     match eval.pos() {
         Ok(p) => Ok(p),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
-        Err(_) => Ok(eval.values().first().and_then(|r| r.first()).copied().unwrap_or(Vec3::UNDEF)),
+        Err(_) => Ok(eval
+            .values()
+            .first()
+            .and_then(|r| r.first())
+            .copied()
+            .unwrap_or(Vec3::UNDEF)),
     }
 }
 
@@ -552,7 +683,10 @@ fn cell_division(knots: &[f64], lo: f64, hi: f64) -> f64 {
     let mid = 0.5 * (lo + hi);
     let (mut at, mut off) = (mid, crate::math::BIG_DOUBLE);
     for &knot in knots {
-        if knot > lo + FACE_EXTREME_KNOT_SNAP && knot < hi - FACE_EXTREME_KNOT_SNAP && (knot - mid).abs() < off {
+        if knot > lo + FACE_EXTREME_KNOT_SNAP
+            && knot < hi - FACE_EXTREME_KNOT_SNAP
+            && (knot - mid).abs() < off
+        {
             at = knot;
             off = (knot - mid).abs();
         }
@@ -589,14 +723,28 @@ fn cell_directed_max(
     cell: &Extent2d,
     dir: Vec3,
 ) -> Result<CellDirectedMax> {
-    let solutions =
-        ignored(global_point_solve_starts(k, surface, cell, SolverOperation::Signed3dDirectedMaximize, dir, EFF_ZERO_SQRT, SolutionRequested::All))?
-            .unwrap_or_default();
-    let mut out = CellDirectedMax { top: -crate::math::BIG_DOUBLE, in_face: false, found: !solutions.is_empty() };
+    let solutions = ignored(global_point_solve_starts(
+        k,
+        surface,
+        cell,
+        SolverOperation::Signed3dDirectedMaximize,
+        dir,
+        EFF_ZERO_SQRT,
+        SolutionRequested::All,
+    ))?
+    .unwrap_or_default();
+    let mut out = CellDirectedMax {
+        top: -crate::math::BIG_DOUBLE,
+        in_face: false,
+        found: !solutions.is_empty(),
+    };
     let mut in_face_top = -crate::math::BIG_DOUBLE;
     let mut pt_class = PointClassification::new(face_zone_tol_3d);
     for sol in &solutions {
-        let uv = Point2::new(sol.parameters.first().copied().unwrap_or(0.0), sol.parameters.get(1).copied().unwrap_or(0.0));
+        let uv = Point2::new(
+            sol.parameters.first().copied().unwrap_or(0.0),
+            sol.parameters.get(1).copied().unwrap_or(0.0),
+        );
         let mut eval = SurfaceEval::with_uv(k, Some(surface), uv.x, uv.y);
         let pos = eval_pos(&mut eval)?;
         let value = pos.x * dir.x + pos.y * dir.y + pos.z * dir.z;
@@ -653,7 +801,9 @@ struct MonotoneNet<'a> {
 
 impl MonotoneNet<'_> {
     fn value(&self, i: usize, j: usize) -> Option<f64> {
-        self.points.get(i * self.nv + j).map(|p| p.x * self.dir.x + p.y * self.dir.y + p.z * self.dir.z)
+        self.points
+            .get(i * self.nv + j)
+            .map(|p| p.x * self.dir.x + p.y * self.dir.y + p.z * self.dir.z)
     }
 
     fn weight(&self, i: usize, j: usize) -> Option<f64> {
@@ -671,7 +821,11 @@ impl MonotoneNet<'_> {
 /// the sign of the isocurve's difference, computed exactly from `B_i B_k`. `None` when a
 /// control value is missing.
 fn rises(net: &MonotoneNet<'_>, along_v: bool, sign: f64) -> Option<bool> {
-    let (along, across) = if along_v { (net.nv, net.nu) } else { (net.nu, net.nv) };
+    let (along, across) = if along_v {
+        (net.nv, net.nu)
+    } else {
+        (net.nu, net.nv)
+    };
     // The control value and weight at (index across, index along).
     let c = |a: usize, t: usize| {
         if along_v {
@@ -702,7 +856,11 @@ fn rises(net: &MonotoneNet<'_>, along_v: bool, sign: f64) -> Option<bool> {
             let mut coefficient = 0.0;
             for i in m.saturating_sub(p)..=m.min(p) {
                 let k = m - i;
-                coefficient += binomial(p, i) * binomial(p, k) * w(i, t + 1)? * w(k, t)? * (c(i, t + 1)? - c(k, t)?);
+                coefficient += binomial(p, i)
+                    * binomial(p, k)
+                    * w(i, t + 1)?
+                    * w(k, t)?
+                    * (c(i, t + 1)? - c(k, t)?);
             }
             if !is_positive(sign * coefficient) {
                 return Some(false);
@@ -771,11 +929,22 @@ fn cell_monotone(k: &Kernel, surface: &Surface, cell: &Extent2d, dir: Vec3) -> R
             rational = rational || w != w0;
         }
     }
-    if rational && (nu != patch.degree(SurfParamType::U) + 1 || nv != patch.degree(SurfParamType::V) + 1) {
+    if rational
+        && (nu != patch.degree(SurfParamType::U) + 1 || nv != patch.degree(SurfParamType::V) + 1)
+    {
         return Ok(false);
     }
-    let net = MonotoneNet { nu, nv, points: &control.points, weights: &control.weights, rational, dir };
-    Ok([(true, 1.0), (true, -1.0), (false, 1.0), (false, -1.0)].into_iter().any(|(along_v, sign)| rises(&net, along_v, sign).unwrap_or(false)))
+    let net = MonotoneNet {
+        nu,
+        nv,
+        points: &control.points,
+        weights: &control.weights,
+        rational,
+        dir,
+    };
+    Ok([(true, 1.0), (true, -1.0), (false, 1.0), (false, -1.0)]
+        .into_iter()
+        .any(|(along_v, sign)| rises(&net, along_v, sign).unwrap_or(false)))
 }
 
 /// The greatest `S . dir` over the trimmed region of the face's surface, raised to `best`,
@@ -808,7 +977,10 @@ fn face_directed_max(
 ) -> Result<f64> {
     // (`IsKindOf(SmBSplineSurface_TYPE)`: `GetKnots` through `GetOrCreateGwNurbPointer`)
     let (knots_u, knots_v) = if has_b_spline_box(surface) {
-        (surface.knots_with_nurb(k, SurfParamType::U, None)?.0, surface.knots_with_nurb(k, SurfParamType::V, None)?.0)
+        (
+            surface.knots_with_nurb(k, SurfParamType::U, None)?.0,
+            surface.knots_with_nurb(k, SurfParamType::V, None)?.0,
+        )
     } else {
         (Vec::new(), Vec::new())
     };
@@ -820,7 +992,9 @@ fn face_directed_max(
             // No solution to decide by: the surface's loose box over the cell holds it.
             let loose = surface_bounding_box(k, lb.get(), f, surface, &cell)?;
             let (lo, hi) = (loose.min(), loose.max());
-            let loose_top = (lo.x * dir.x).max(hi.x * dir.x) + (lo.y * dir.y).max(hi.y * dir.y) + (lo.z * dir.z).max(hi.z * dir.z);
+            let loose_top = (lo.x * dir.x).max(hi.x * dir.x)
+                + (lo.y * dir.y).max(hi.y * dir.y)
+                + (lo.z * dir.z).max(hi.z * dir.z);
             best = best.max(loose_top);
             continue;
         }
@@ -849,7 +1023,10 @@ fn face_directed_max(
         let (u0, v0, u1, v1) = (cell.min().x, cell.min().y, cell.max().x, cell.max().y);
         // WR-651 (tangency-labs/smlib@326de73): divided at a knot inside the cell, else at
         // its middle (`sm_CellDivision`).
-        let at = Point2::new(cell_division(&knots_u, u0, u1), cell_division(&knots_v, v0, v1));
+        let at = Point2::new(
+            cell_division(&knots_u, u0, u1),
+            cell_division(&knots_v, v0, v1),
+        );
         let child_depth = depth + 1;
         cells.push((Extent2d::from_bounds(u0, v0, at.x, at.y), child_depth));
         cells.push((Extent2d::from_bounds(at.x, v0, u1, at.y), child_depth));
@@ -872,7 +1049,11 @@ pub trait ClassifyCurveObjects<O: ClassObject>: CurveOnClassifyObjects<O> {
     /// # Errors
     ///
     /// When the handle type cannot name them.
-    fn set_classify_curves(&mut self, curve: Curve, uv_curve: Option<Curve>) -> Result<(O, Option<O>)>;
+    fn set_classify_curves(
+        &mut self,
+        curve: Curve,
+        uv_curve: Option<Curve>,
+    ) -> Result<(O, Option<O>)>;
 }
 
 /// [`ClassifyCurveObjects`] over [`LoopObject`] handles of the B-rep `b`: the face, its
@@ -920,13 +1101,20 @@ impl<'b, O: LoopObject> LoopObjectCurves<'b, O> {
         if !names_topology {
             return Err(no());
         }
-        let surface = if b.face(f)?.surface.is_some() { O::from_face_surface(f) } else { None };
+        let surface = if b.face(f)?.surface.is_some() {
+            O::from_face_surface(f)
+        } else {
+            None
+        };
         Ok(Self {
             b,
             f,
             face: O::from_face(f).ok_or_else(no)?,
             surface,
-            curve_handles: (O::from_classify_curve(false).ok_or_else(no)?, O::from_classify_curve(true).ok_or_else(no)?),
+            curve_handles: (
+                O::from_classify_curve(false).ok_or_else(no)?,
+                O::from_classify_curve(true).ok_or_else(no)?,
+            ),
             curve: None,
             uv_curve: None,
         })
@@ -970,7 +1158,11 @@ impl<'b, O: LoopObject> LoopObjectCurves<'b, O> {
 
 impl<O: LoopObject + PartialEq> ClassGeometry<O> for LoopObjectCurves<'_, O> {
     fn curve(&self, o: O) -> Option<&Curve> {
-        if let Some((_, c)) = [&self.curve, &self.uv_curve].into_iter().flatten().find(|(h, _)| *h == o) {
+        if let Some((_, c)) = [&self.curve, &self.uv_curve]
+            .into_iter()
+            .flatten()
+            .find(|(h, _)| *h == o)
+        {
             return Some(c);
         }
         if let Some(e) = o.as_edge_curve() {
@@ -1073,7 +1265,11 @@ impl<O: LoopObject + PartialEq> CurveOnClassifyObjects<O> for LoopObjectCurves<'
 }
 
 impl<O: LoopObject + PartialEq> ClassifyCurveObjects<O> for LoopObjectCurves<'_, O> {
-    fn set_classify_curves(&mut self, curve: Curve, uv_curve: Option<Curve>) -> Result<(O, Option<O>)> {
+    fn set_classify_curves(
+        &mut self,
+        curve: Curve,
+        uv_curve: Option<Curve>,
+    ) -> Result<(O, Option<O>)> {
         let (h, hu) = self.curve_handles;
         self.curve = Some((h, curve));
         self.uv_curve = None;
@@ -1151,7 +1347,12 @@ pub fn face_classify_uv_line_mut<O: ClassObject>(
 }
 
 /// `sm_FaceClassifyUVLine` up to the tolerance: resets `cc` and builds the UV line.
-fn uv_line<O: ClassObject>(k: &Kernel, uv_start: Point2, uv_end: Point2, cc: &mut CurveClassification<O>) -> Result<Line> {
+fn uv_line<O: ClassObject>(
+    k: &Kernel,
+    uv_start: Point2,
+    uv_end: Point2,
+    cc: &mut CurveClassification<O>,
+) -> Result<Line> {
     // init output
     cc.reset(k, &ResetOptions::default())?;
 
@@ -1211,7 +1412,10 @@ pub struct LoopBisector {
 /// Searches points whose corresponding mask bit is set; indices >= 64 have no bit.
 fn find_element_in_masked_array(arr: &[Point3], p: Point3, mask: u64) -> bool {
     arr.iter().enumerate().any(|(ii, &e)| {
-        let bit = u32::try_from(ii).ok().and_then(|s| 1u64.checked_shl(s)).unwrap_or(0);
+        let bit = u32::try_from(ii)
+            .ok()
+            .and_then(|s| 1u64.checked_shl(s))
+            .unwrap_or(0);
         (mask & bit) != 0 && p.approx_eq(e)
     })
 }
@@ -1247,8 +1451,15 @@ pub fn find_and_classify_loop_bisector<O: LoopObject + PartialEq>(
     objects: &mut impl ClassifyCurveObjects<O>,
     cc: &mut CurveClassification<O>,
 ) -> Result<LoopBisector> {
-    let mut out = LoopBisector { start_on_seam: false, stop_on_seam: false, closed_3d: None, has_curve: false };
-    find_and_classify_loop_bisector_into(k, b, f, target, loops, ios, marked, props, objects, cc, &mut out)?;
+    let mut out = LoopBisector {
+        start_on_seam: false,
+        stop_on_seam: false,
+        closed_3d: None,
+        has_curve: false,
+    };
+    find_and_classify_loop_bisector_into(
+        k, b, f, target, loops, ios, marked, props, objects, cc, &mut out,
+    )?;
     Ok(out)
 }
 
@@ -1275,7 +1486,20 @@ pub fn find_and_classify_loop_bisector_into<O: LoopObject + PartialEq>(
     cc: &mut CurveClassification<O>,
     out: &mut LoopBisector,
 ) -> Result<()> {
-    find_and_classify_loop_bisector_cached(k, b, f, target, loops, ios, marked, props, objects, cc, out, &mut CurveOnClassifyCache::default())
+    find_and_classify_loop_bisector_cached(
+        k,
+        b,
+        f,
+        target,
+        loops,
+        ios,
+        marked,
+        props,
+        objects,
+        cc,
+        out,
+        &mut CurveOnClassifyCache::default(),
+    )
 }
 
 /// [`find_and_classify_loop_bisector_into`] on the query state `cache`: `IsSeam` and the
@@ -1304,16 +1528,26 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
     let face_uv_domain = b.face(f)?.uv_domain;
     let surf_uv_domain = surface.natural_uv_domain_with_nurb(k)?;
     if !face_uv_domain.is_contained_by(&surf_uv_domain, 0.0) {
-        return Err(null(OP_BISECTOR, "FaceUVDomain Not contained by SurfaceUVDomain"));
+        return Err(null(
+            OP_BISECTOR,
+            "FaceUVDomain Not contained by SurfaceUVDomain",
+        ));
     }
 
     // init output
-    *out = LoopBisector { start_on_seam: false, stop_on_seam: false, closed_3d: None, has_curve: false };
+    *out = LoopBisector {
+        start_on_seam: false,
+        stop_on_seam: false,
+        closed_3d: None,
+        has_curve: false,
+    };
     cc.reset(k, &ResetOptions::default())?;
     let mut has_curve = false;
 
     // locals
-    let tgt_loop = *loops.get(target).ok_or_else(|| null(OP_BISECTOR, "target loop index out of range"))?;
+    let tgt_loop = *loops
+        .get(target)
+        .ok_or_else(|| null(OP_BISECTOR, "target loop index out of range"))?;
     let mut sample_cnt: usize = 6; // number of angles checked for UVCurve (even SampleCounts work best)
     let mut found = false;
     let mut trim_interval = Extent1d::new();
@@ -1330,7 +1564,10 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
     let mut end_uv = Vec2::UNDEF;
 
     // get pLoop->Edgeuses for the Target Loop (guarantees UVTrimLine XSects the TgtLoop)
-    let tgt_lu = b.loop_(tgt_loop)?.loopuse.ok_or_else(|| null(OP_BISECTOR, "loop without loop use"))?;
+    let tgt_lu = b
+        .loop_(tgt_loop)?
+        .loopuse
+        .ok_or_else(|| null(OP_BISECTOR, "loop without loop use"))?;
     let edgeuses = loopuse::edgeuses(b, tgt_lu, None, None)?;
     let n_eu = edgeuses.len();
 
@@ -1339,12 +1576,20 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
     for (ii, &eu_ii) in edgeuses.iter().enumerate() {
         let mut eu = eu_ii;
         let is_last = ii + 1 >= n_eu;
-        let e = eu1::edge(b, eu)?.ok_or_else(|| null(OP_BISECTOR, "Given Loop->Edgeuse is not attached to Edge"))?;
-        let curve = b.edge(e)?.curve.as_ref().ok_or_else(|| null(OP_BISECTOR, "Given Loop->Edge is not attached to Curve"))?;
+        let e = eu1::edge(b, eu)?
+            .ok_or_else(|| null(OP_BISECTOR, "Given Loop->Edgeuse is not attached to Edge"))?;
+        let curve = b
+            .edge(e)?
+            .curve
+            .as_ref()
+            .ok_or_else(|| null(OP_BISECTOR, "Given Loop->Edge is not attached to Curve"))?;
         let edge_ivl = b.edge(e)?.interval;
         let curve_ivl = curve.natural_interval();
         if !edge_ivl.is_contained_by(&curve_ivl, EFF_ZERO * 1000.0) {
-            return Err(null(OP_BISECTOR, "TargetEdgeuse->Edge->Ivl is not contained in TargetEdgeuse->Edge->Curve->Ivl"));
+            return Err(null(
+                OP_BISECTOR,
+                "TargetEdgeuse->Edge->Ivl is not contained in TargetEdgeuse->Edge->Curve->Ivl",
+            ));
         }
 
         // Edge midpoint (status ignored)
@@ -1364,7 +1609,9 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
         let this_length = max2(half0, half1);
         // (IsSeam may attach missing UV trim curves: on the classifications' snapshot)
         let edge_is_seam = topo_edge::is_seam(k, cache.snapshot(b), e)?;
-        if longest_eu.is_none() || (this_length > max_edge_length && (!longest_is_seam || edge_is_seam)) {
+        if longest_eu.is_none()
+            || (this_length > max_edge_length && (!longest_is_seam || edge_is_seam))
+        {
             max_edge_length = this_length;
             longest_eu = Some(eu);
             longest_is_seam = edge_is_seam;
@@ -1386,7 +1633,9 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
         } // end pEdge is a Struct, Crack or Seam check
 
         // skip edge evaluations on singularities
-        if props.poles != SS_NONE && find_element_in_masked_array(&props.pole_points, sp[0], props.poles) {
+        if props.poles != SS_NONE
+            && find_element_in_masked_array(&props.pole_points, sp[0], props.poles)
+        {
             // when more edges remain to be tested - skip this edge on Singularity
             if !is_last {
                 continue;
@@ -1428,7 +1677,10 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
             k,
             sp[0],
             &surf_uv_domain,
-            &DropPointOptions { guess_uv: uv_guess, ..DropPointOptions::default() },
+            &DropPointOptions {
+                guess_uv: uv_guess,
+                ..DropPointOptions::default()
+            },
         )?;
         // skip this edgeuse if something goes wrong
         if !drop.success {
@@ -1437,7 +1689,16 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
         let uv0 = drop.result_uv;
 
         // Drop EdgeTan to Surface (status ignored)
-        if let Some(v) = ignored(drop_vectors_at(k, surface, uv0, Side::Left, Side::Left, &[sp[1]]))?.and_then(|v| v.first().copied()) {
+        if let Some(v) = ignored(drop_vectors_at(
+            k,
+            surface,
+            uv0,
+            Side::Left,
+            Side::Left,
+            &[sp[1]],
+        ))?
+        .and_then(|v| v.first().copied())
+        {
             uv1 = v;
         }
 
@@ -1456,7 +1717,10 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
             sample_cnt = 2;
             out.start_on_seam = true;
             out.stop_on_seam = true;
-        } else if matches!(props.bad_missing_seam_dir, SurfParamType::U | SurfParamType::V | SurfParamType::Both) {
+        } else if matches!(
+            props.bad_missing_seam_dir,
+            SurfParamType::U | SurfParamType::V | SurfParamType::Both
+        ) {
             // remember we went through this branch - later we pick the sampling order
             // based on this value
             missing_seam_sampling = true;
@@ -1476,7 +1740,8 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
                 // place all angles in range 0 to 360 picking 0.0 for case 2 and 360.0
                 // for case 1 when angle is 0.0
                 // (case 0: range 180 to 270; case 1: range 270 to 360)
-                if (jj == 0 && *ang < (180.0 - EFF_ZERO)) || (jj == 1 && *ang < (270.0 - EFF_ZERO)) {
+                if (jj == 0 && *ang < (180.0 - EFF_ZERO)) || (jj == 1 && *ang < (270.0 - EFF_ZERO))
+                {
                     *ang += 360.0;
                 }
 
@@ -1509,7 +1774,11 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
         // for every trial angle
         for jj in 0..sample_cnt {
             // Make next CrvOnSurf to classify from DropPoint:[UVPoint, UVVec]
-            let smp_inc = if missing_seam_sampling { sample_cnt / 2 } else { 0 };
+            let smp_inc = if missing_seam_sampling {
+                sample_cnt / 2
+            } else {
+                0
+            };
             let tgt_indx = (jj + smp_inc) % sample_cnt;
             #[allow(clippy::cast_precision_loss)] // small sample indices
             let t = if tgt_indx == 0 {
@@ -1535,20 +1804,35 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
             let uv_dir = Vec2::new(deg2rad(angle_deg).cos(), deg2rad(angle_deg).sin());
 
             // build UVLine to use as the UVClassificationCurve
-            if let Some(ivl) = surf_uv_domain.intersect_with_infinite_line(uv0, uv_dir, None, None) {
+            if let Some(ivl) = surf_uv_domain.intersect_with_infinite_line(uv0, uv_dir, None, None)
+            {
                 trim_interval = ivl;
             }
             start_uv = surf_uv_domain.clamp_point(uv0 + uv_dir * trim_interval.min());
             end_uv = surf_uv_domain.clamp_point(uv0 + uv_dir * trim_interval.max());
 
-            let uv_trim_line = Line::from_points(Point3::new(start_uv.x, start_uv.y, 0.0), Point3::new(end_uv.x, end_uv.y, 0.0), 2);
+            let uv_trim_line = Line::from_points(
+                Point3::new(start_uv.x, start_uv.y, 0.0),
+                Point3::new(end_uv.x, end_uv.y, 0.0),
+                2,
+            );
 
             // Map UVClassificationCurve to 3d through the Face->Surface
             let uv_curve = Curve::from(uv_trim_line);
-            let crv_on_surf = CrvOnSurf::new(k, uv_curve.clone_for_evaluation()?, surface.clone_for_evaluation()?, Some(surf_uv_domain), 0)?;
+            let crv_on_surf = CrvOnSurf::new(
+                k,
+                uv_curve.clone_for_evaluation()?,
+                surface.clone_for_evaluation()?,
+                Some(surf_uv_domain),
+                0,
+            )?;
             let crv_ivl = crv_on_surf.natural_interval();
-            let (start_pt, end_pt) = (crv_on_surf.evaluate_point(k, crv_ivl.min()), crv_on_surf.evaluate_point(k, crv_ivl.max()));
-            let (h_curve, h_uv) = objects.set_classify_curves(Curve::from(crv_on_surf), Some(uv_curve))?;
+            let (start_pt, end_pt) = (
+                crv_on_surf.evaluate_point(k, crv_ivl.min()),
+                crv_on_surf.evaluate_point(k, crv_ivl.max()),
+            );
+            let (h_curve, h_uv) =
+                objects.set_classify_curves(Curve::from(crv_on_surf), Some(uv_curve))?;
             has_curve = true;
 
             // set CrvClassification object with current ClassifyCrv
@@ -1572,8 +1856,18 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
                 // skip marked loops (except an identified outer loop or potential outer
                 // loop)
                 if marked.contains(&l) {
-                    let containment = ios.get(kk).ok_or_else(|| null(OP_BISECTOR, "classify loop record index out of range"))?.containment;
-                    if !matches!(containment, ContainmentType::OuterLoop | ContainmentType::TopLoop | ContainmentType::BotLoop) {
+                    let containment = ios
+                        .get(kk)
+                        .ok_or_else(|| {
+                            null(OP_BISECTOR, "classify loop record index out of range")
+                        })?
+                        .containment;
+                    if !matches!(
+                        containment,
+                        ContainmentType::OuterLoop
+                            | ContainmentType::TopLoop
+                            | ContainmentType::BotLoop
+                    ) {
                         continue;
                     }
                 }
@@ -1584,7 +1878,9 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
 
             // Classify the sCrvOnSurf against this Loop and all unmarked loops only
             // (status ignored)
-            ignored(curve_on_classify_cached(k, b, f, objects, true, cc, true, true, false, cache))?;
+            ignored(curve_on_classify_cached(
+                k, b, f, objects, true, cc, true, true, false, cache,
+            ))?;
 
             // get the classification curve vertex intersections
             let vertices = cc.find_vertex_objects(&*objects, None)?;
@@ -1599,16 +1895,26 @@ pub(crate) fn find_and_classify_loop_bisector_cached<O: LoopObject + PartialEq>(
                 let clean = if verts.is_empty() {
                     true
                 } else if props.poles != SS_NONE && verts.len() == 1 {
-                    let v0 =
-                        verts.first().and_then(LoopObject::as_vertex).ok_or_else(|| null(OP_BISECTOR, "vertex classification without vertex"))?;
+                    let v0 = verts
+                        .first()
+                        .and_then(LoopObject::as_vertex)
+                        .ok_or_else(|| null(OP_BISECTOR, "vertex classification without vertex"))?;
                     let vp = b.vertex(v0)?.point;
                     let pole = |i: usize| -> Result<Point3> {
-                        props.pole_points.get(i).copied().ok_or_else(|| null(OP_BISECTOR, "pole point index out of range"))
+                        props
+                            .pole_points
+                            .get(i)
+                            .copied()
+                            .ok_or_else(|| null(OP_BISECTOR, "pole point index out of range"))
                     };
-                    ((props.poles & SS_UMIN) != 0 && zone_tol_3d_sq > (pole(0)? - vp).length_squared())
-                        || ((props.poles & SS_VMIN) != 0 && zone_tol_3d_sq > (pole(1)? - vp).length_squared())
-                        || ((props.poles & SS_UMAX) != 0 && zone_tol_3d_sq > (pole(2)? - vp).length_squared())
-                        || ((props.poles & SS_VMAX) != 0 && zone_tol_3d_sq > (pole(3)? - vp).length_squared())
+                    ((props.poles & SS_UMIN) != 0
+                        && zone_tol_3d_sq > (pole(0)? - vp).length_squared())
+                        || ((props.poles & SS_VMIN) != 0
+                            && zone_tol_3d_sq > (pole(1)? - vp).length_squared())
+                        || ((props.poles & SS_UMAX) != 0
+                            && zone_tol_3d_sq > (pole(2)? - vp).length_squared())
+                        || ((props.poles & SS_VMAX) != 0
+                            && zone_tol_3d_sq > (pole(3)? - vp).length_squared())
                 } else {
                     false
                 };
@@ -1706,8 +2012,21 @@ pub struct SectorClass {
 
 /// `SmEdgeuse::EvaluateBinormal(t, bUse3DOnly, rPnt, rBin, &rTan)`: no parameter
 /// direction asked (`pOptUVVector` defaults to null).
-fn evaluate_binormal(k: &Kernel, b: &mut Brep, eu: EdgeuseId, parameter: f64, use_3d_only: bool) -> Result<BinormalEval> {
-    crate::topology::edgeuse::p3::evaluate_binormal(k, b, eu, parameter, use_3d_only, &crate::topology::edgeuse::p3::BinormalOptions::default())
+fn evaluate_binormal(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    parameter: f64,
+    use_3d_only: bool,
+) -> Result<BinormalEval> {
+    crate::topology::edgeuse::p3::evaluate_binormal(
+        k,
+        b,
+        eu,
+        parameter,
+        use_3d_only,
+        &crate::topology::edgeuse::p3::BinormalOptions::default(),
+    )
 }
 
 /// `(p * v) * p`: `v` projected onto the plane with normal `p` (and rotated a quarter
@@ -1737,7 +2056,12 @@ fn project(p: Vec3, v: Vec3) -> Vec3 {
 /// [`SolidError::Unported`]: those of `SmEdgeuse::EvaluateBinormal` and a 2D curve on a
 /// face whose surface is no B-spline (`curve.crv_on_surf`).
 #[allow(clippy::too_many_lines)]
-pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &SectorClassifyInput<'_>) -> Result<SectorClass> {
+pub fn sector_classify_curve_on(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    input: &SectorClassifyInput<'_>,
+) -> Result<SectorClass> {
     let eu1_in = input.eu1;
     let eu2_in = input.eu2;
     let cp_eu1 = eu1_in.edgeuse;
@@ -1750,25 +2074,47 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
     let mut res = SectorClass::default();
 
     // local curve params
-    let curve_param = if curve_orientation == OrientType::Same { curve_interval.min() } else { curve_interval.max() };
+    let curve_param = if curve_orientation == OrientType::Same {
+        curve_interval.min()
+    } else {
+        curve_interval.max()
+    };
 
     // work in 3d: when crCurve's domain_dim == 2, use it as an SmCrvOnSurf object to
     // make a 3D curve
     let surf_curve;
     let cp_curve: &Curve = if input.curve.dim() == 2 {
         let surface = face_surface(b, f, OP_SECTOR)?;
-        surf_curve = Curve::from(CrvOnSurf::new(k, input.curve.clone_for_evaluation()?, surface.clone_for_evaluation()?, None, 0)?);
+        surf_curve = Curve::from(CrvOnSurf::new(
+            k,
+            input.curve.clone_for_evaluation()?,
+            surface.clone_for_evaluation()?,
+            None,
+            0,
+        )?);
         &surf_curve
     } else {
         input.curve
     };
 
     // set 1st and 2nd Edgeuse orientation
-    let eu1_curve_orient = if eu1_in.orientation == eu1::orientation(b, cp_eu1)? { OrientType::Same } else { OrientType::Opposite };
-    let eu2_curve_orient = if eu2_in.orientation == eu1::orientation(b, cp_eu2)? { OrientType::Same } else { OrientType::Opposite };
+    let eu1_curve_orient = if eu1_in.orientation == eu1::orientation(b, cp_eu1)? {
+        OrientType::Same
+    } else {
+        OrientType::Opposite
+    };
+    let eu2_curve_orient = if eu2_in.orientation == eu1::orientation(b, cp_eu2)? {
+        OrientType::Same
+    } else {
+        OrientType::Opposite
+    };
 
     // tolerance = sum of edgeuse and curve tolerances
-    let xsect_tol = xsect_tol_3d_from_zones(k, max2(eu1_in.zone_tol_3d, eu2_in.zone_tol_3d), curve_zone_tol_3d);
+    let xsect_tol = xsect_tol_3d_from_zones(
+        k,
+        max2(eu1_in.zone_tol_3d, eu2_in.zone_tol_3d),
+        curve_zone_tol_3d,
+    );
 
     // init edgeuse params at curve/edge intersection
     let mut new_eu1_param = eu1_in.param;
@@ -1804,12 +2150,43 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         // compute an average surface normal about this point and use that as the
         // reference point to project the binormals and tangents.
         do_projection = true;
-        projection_plane = face_surface(b, f, OP_SECTOR)?.evaluate_normal_at_singularity(k, input.singularity_uv, curve_zone_tol_3d)?;
+        projection_plane = face_surface(b, f, OP_SECTOR)?.evaluate_normal_at_singularity(
+            k,
+            input.singularity_uv,
+            curve_zone_tol_3d,
+        )?;
 
         // Step off each curve by the tolerance/2.0
-        new_eu1_param = step_off(k, &eu1_curve, &ivl_eu1, eu1_in.param, eu1_curve_orient, xsect_tol / 2.0, xsect_tol / 1000.0)?.end_param;
-        new_eu2_param = step_off(k, &eu2_curve, &ivl_eu2, eu2_in.param, eu2_curve_orient, xsect_tol / 2.0, xsect_tol / 1000.0)?.end_param;
-        new_curve_param = step_off(k, cp_curve, &curve_interval, curve_param, curve_orientation, xsect_tol / 2.0, xsect_tol / 1000.0)?.end_param;
+        new_eu1_param = step_off(
+            k,
+            &eu1_curve,
+            &ivl_eu1,
+            eu1_in.param,
+            eu1_curve_orient,
+            xsect_tol / 2.0,
+            xsect_tol / 1000.0,
+        )?
+        .end_param;
+        new_eu2_param = step_off(
+            k,
+            &eu2_curve,
+            &ivl_eu2,
+            eu2_in.param,
+            eu2_curve_orient,
+            xsect_tol / 2.0,
+            xsect_tol / 1000.0,
+        )?
+        .end_param;
+        new_curve_param = step_off(
+            k,
+            cp_curve,
+            &curve_interval,
+            curve_param,
+            curve_orientation,
+            xsect_tol / 2.0,
+            xsect_tol / 1000.0,
+        )?
+        .end_param;
     } // end crossing point is a surface singularity point check
 
     // Locals for stepping
@@ -1853,7 +2230,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         let save_tan1 = tan1;
 
         // get pEU2 position and tangent
-        let mut eu2_pv = pv(&eu2_curve.evaluate(k, new_eu2_param, 1, true, true)?, OP_SECTOR)?;
+        let mut eu2_pv = pv(
+            &eu2_curve.evaluate(k, new_eu2_param, 1, true, true)?,
+            OP_SECTOR,
+        )?;
         // Note: use the composite orientation here.
         if eu2_curve_orient == OrientType::Opposite {
             eu2_pv[1] = -eu2_pv[1];
@@ -1861,7 +2241,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         let save_tan2 = eu2_pv[1];
 
         // get curve position and tangent
-        let mut curve_pv = pv(&cp_curve.evaluate(k, new_curve_param, 1, true, true)?, OP_SECTOR)?;
+        let mut curve_pv = pv(
+            &cp_curve.evaluate(k, new_curve_param, 1, true, true)?,
+            OP_SECTOR,
+        )?;
         if curve_orientation == OrientType::Opposite {
             curve_pv[1] = -curve_pv[1];
         }
@@ -1930,7 +2313,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
 
             // Skip this case if any of the tangent vectors are zero length after
             // increasing the stepOffDistance
-            if tan1.length_squared() < EFF_ZERO_SQ || eu2_pv[1].length_squared() < EFF_ZERO_SQ || curve_pv[1].length_squared() < EFF_ZERO_SQ {
+            if tan1.length_squared() < EFF_ZERO_SQ
+                || eu2_pv[1].length_squared() < EFF_ZERO_SQ
+                || curve_pv[1].length_squared() < EFF_ZERO_SQ
+            {
                 done = count >= MAX_STEP_OFF_ROUNDS;
                 count += 1;
                 step_off_distance = if count == 1 {
@@ -1973,19 +2359,29 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         // possible problem
         if count > 0 && inside != inside_last {
             res.possible_problem = true;
-            res.problem =
-                if res.problem == ClassifyProblem::None { ClassifyProblem::ToggledClassification } else { ClassifyProblem::SeesawClassification };
+            res.problem = if res.problem == ClassifyProblem::None {
+                ClassifyProblem::ToggledClassification
+            } else {
+                ClassifyProblem::SeesawClassification
+            };
         }
         inside_last = inside;
 
         // compute angles between tangent vectors
         //  when any tangent vectors are zero length - set all angles to zero
-        let (ang_eu1_eu2, ang_eu1_curve, ang_eu2_curve) =
-            if curve_pv[1].length_squared() > EFF_ZERO_SQ && eu2_pv[1].length_squared() > EFF_ZERO_SQ && tan1.length_squared() > EFF_ZERO_SQ {
-                (angle_ser(tan1, eu2_pv[1], OP_SECTOR)?, angle_ser(tan1, curve_pv[1], OP_SECTOR)?, angle_ser(eu2_pv[1], curve_pv[1], OP_SECTOR)?)
-            } else {
-                (0.0, 0.0, 0.0)
-            };
+        let (ang_eu1_eu2, ang_eu1_curve, ang_eu2_curve) = if curve_pv[1].length_squared()
+            > EFF_ZERO_SQ
+            && eu2_pv[1].length_squared() > EFF_ZERO_SQ
+            && tan1.length_squared() > EFF_ZERO_SQ
+        {
+            (
+                angle_ser(tan1, eu2_pv[1], OP_SECTOR)?,
+                angle_ser(tan1, curve_pv[1], OP_SECTOR)?,
+                angle_ser(eu2_pv[1], curve_pv[1], OP_SECTOR)?,
+            )
+        } else {
+            (0.0, 0.0, 0.0)
+        };
 
         // If the sector is too small then we can't classify it as inside.
         if ang_eu1_eu2 < EFF_ZERO_SQRT * 1000.0 {
@@ -1997,7 +2393,12 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         let tol_factor = 20.0; // 2.0 is too small [B606 x-hatch] (But 50 is too big: prog_test)
         let ten_deg = 10.0 * PI / 180.0;
         let two_deg = 2.0 * PI / 180.0;
-        if count == 0 || ang_eu1_eu2 < ten_deg || ang_eu1_curve < ten_deg || ang_eu2_curve < ten_deg || min_dist < xsect_tol * tol_factor {
+        if count == 0
+            || ang_eu1_eu2 < ten_deg
+            || ang_eu1_curve < ten_deg
+            || ang_eu2_curve < ten_deg
+            || min_dist < xsect_tol * tol_factor
+        {
             // end criteria: after 2nd iteration, Sample Distances are large compared to
             // tolerance
             if min_dist > xsect_tol * tol_factor && count > 2 {
@@ -2007,7 +2408,9 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
             // end criteria: Sectoring a single edge with no small angles between edge
             // and curve or a large sector
             if (cp_eu1 == cp_eu2
-                || (count == 0 && first_max_dist < curve_zone_tol_3d / 1000.0 && is_between(ang_eu1_eu2, 178.0 * PI / 180.0, 182.0 * PI / 180.0)))
+                || (count == 0
+                    && first_max_dist < curve_zone_tol_3d / 1000.0
+                    && is_between(ang_eu1_eu2, 178.0 * PI / 180.0, 182.0 * PI / 180.0)))
                 && ang_eu1_eu2 > two_deg
                 && ang_eu1_curve > two_deg
                 && ang_eu2_curve > two_deg
@@ -2041,7 +2444,15 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
             };
 
             // compute dNewEU1Param for point StepOffDistance from EU1 end
-            let s1 = step_off(k, &eu1_curve, &ivl_eu1, eu1_in.param, eu1_curve_orient, step_off_distance, xsect_tol / 1000.0)?;
+            let s1 = step_off(
+                k,
+                &eu1_curve,
+                &ivl_eu1,
+                eu1_in.param,
+                eu1_curve_orient,
+                step_off_distance,
+                xsect_tol / 1000.0,
+            )?;
             new_eu1_param = s1.end_param;
 
             // if we run out of Edgeuse1 and angles are small
@@ -2053,7 +2464,15 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
             }
 
             // compute dNewEU2Param for point StepOffDistance from EU2 end
-            let s2 = step_off(k, &eu2_curve, &ivl_eu2, eu2_in.param, eu2_curve_orient, step_off_distance, xsect_tol / 1000.0)?;
+            let s2 = step_off(
+                k,
+                &eu2_curve,
+                &ivl_eu2,
+                eu2_in.param,
+                eu2_curve_orient,
+                step_off_distance,
+                xsect_tol / 1000.0,
+            )?;
             new_eu2_param = s2.end_param;
 
             // if we run out of Edgeuse2 and angles are small
@@ -2064,7 +2483,15 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
             }
 
             // compute dNewCurveParam for point StepOffDistance from Curve end
-            let sc = step_off(k, cp_curve, &curve_interval, curve_param, curve_orientation, step_off_distance, xsect_tol / 1000.0)?;
+            let sc = step_off(
+                k,
+                cp_curve,
+                &curve_interval,
+                curve_param,
+                curve_orientation,
+                step_off_distance,
+                xsect_tol / 1000.0,
+            )?;
             new_curve_param = sc.end_param;
 
             // if we run out of Curve
@@ -2077,7 +2504,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
 
         // This should catch the case where we have a discontinuous curve with a large
         // angle between the segments.
-        if single_curve_on_edges && save_tan1.length_squared() > EFF_ZERO_SQ && save_tan2.length_squared() > EFF_ZERO_SQ {
+        if single_curve_on_edges
+            && save_tan1.length_squared() > EFF_ZERO_SQ
+            && save_tan2.length_squared() > EFF_ZERO_SQ
+        {
             let tan_ang = angle_ser(save_tan1, save_tan2, OP_SECTOR)?;
             if tan_ang < deg2rad(120.0) {
                 inside = curve_pv[1].dot(bin1) > 0.0;
@@ -2101,7 +2531,9 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
 
     // Do not use this next classification approach when either edge is connected
     // multiply to the face
-    if topo_edge::number_face_occurances(b, edge1, Some(f))? != 1 || topo_edge::number_face_occurances(b, edge2, Some(f))? != 1 {
+    if topo_edge::number_face_occurances(b, edge1, Some(f))? != 1
+        || topo_edge::number_face_occurances(b, edge2, Some(f))? != 1
+    {
         // live with the current classification - don't classify against the loop
         return Ok(res);
     }
@@ -2109,7 +2541,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
     // Get a point on the curve close to the vertex, and classify its uv surface
     // parameter against the Loop. Start very near the vertex and move away, until a
     // good classification is found.
-    let curve_pv = pv(&cp_curve.evaluate(k, curve_param, 1, true, true)?, OP_SECTOR)?;
+    let curve_pv = pv(
+        &cp_curve.evaluate(k, curve_param, 1, true, true)?,
+        OP_SECTOR,
+    )?;
     let deriv_len = curve_pv[1].length();
 
     let mut step_off_dist = 2.0 * xsect_tol;
@@ -2136,7 +2571,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
     // Some surface info:
     let srf_domain = face_surface(b, f, OP_SECTOR)?.natural_uv_domain_with_nurb(k)?;
     let lu1 = eu1::loopuse(b, cp_eu1)?.ok_or_else(|| null(OP_SECTOR, "edge use not in a loop"))?;
-    let loop1 = b.loopuse(lu1)?.loop_.ok_or_else(|| null(OP_SECTOR, "loop use without loop"))?;
+    let loop1 = b
+        .loopuse(lu1)?
+        .loop_
+        .ok_or_else(|| null(OP_SECTOR, "loop use without loop"))?;
 
     // Loop, moving out from the curve start point.
     done = false;
@@ -2145,7 +2583,10 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
     while !done {
         rounds += 1;
         if rounds > MAX_UV_STEP_OFF_ROUNDS {
-            return Err(null(OP_SECTOR, "UV step-off did not leave the curve interval"));
+            return Err(null(
+                OP_SECTOR,
+                "UV step-off did not leave the curve interval",
+            ));
         }
 
         // Step along the curve.
@@ -2162,7 +2603,15 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
             }
         } else {
             // in case curve is singular at end.
-            let s = step_off(k, cp_curve, &curve_interval, curve_param, curve_orientation, step_off_dist, xsect_tol / 1000.0)?;
+            let s = step_off(
+                k,
+                cp_curve,
+                &curve_interval,
+                curve_param,
+                curve_orientation,
+                step_off_dist,
+                xsect_tol / 1000.0,
+            )?;
             curve_step_off_param = s.end_param;
             if s.clamped {
                 done = true;
@@ -2175,12 +2624,16 @@ pub fn sector_classify_curve_on(k: &Kernel, b: &mut Brep, f: FaceId, input: &Sec
         }
 
         // Get surface uv for the stepped-off curve point.
-        let drop = match face_surface(b, f, OP_SECTOR)?.drop_point::<crate::surface::surface::p4::NoObject>(
-            k,
-            crv_pt,
-            &srf_domain,
-            &DropPointOptions { guess_uv: Some(guess_uv), ..DropPointOptions::default() },
-        ) {
+        let drop = match face_surface(b, f, OP_SECTOR)?
+            .drop_point::<crate::surface::surface::p4::NoObject>(
+                k,
+                crv_pt,
+                &srf_domain,
+                &DropPointOptions {
+                    guess_uv: Some(guess_uv),
+                    ..DropPointOptions::default()
+                },
+            ) {
             Ok(d) => d,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Ok(res), // just revert to old behavior.
@@ -2229,8 +2682,8 @@ mod tests {
     use crate::primitive::api_trim_ops::trim_surface_with_3d_curves;
     use crate::surface::plane::Plane;
     use crate::topology::{
-        Edge, Edgeuse, EdgeuseOwner, Face, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId, LoopuseStart, Vertex, VertexId, Vertexuse, VertexuseId,
-        VertexuseOwner,
+        Edge, Edgeuse, EdgeuseOwner, Face, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId,
+        LoopuseStart, Vertex, VertexId, Vertexuse, VertexuseId, VertexuseOwner,
     };
 
     /// A unit-square planar face over `[0, 1]^2` (lifted to `z`) with UV trim lines.
@@ -2250,7 +2703,12 @@ mod tests {
             .unwrap();
         let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
         for &(x, y) in &corners {
-            b.add_vertex_record(Vertex { point: Point3::new(x, y, z), tolerance: 1e-6, ..Vertex::default() }).unwrap();
+            b.add_vertex_record(Vertex {
+                point: Point3::new(x, y, z),
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
         }
         b.add_faceuse_record(Faceuse {
             shell: Some(s),
@@ -2269,13 +2727,26 @@ mod tests {
             ..Loopuse::default()
         })
         .unwrap();
-        b.add_loop_record(Loop { face: f, edges: Vec::new(), loopuse: Some(LoopuseId::from_index(0)) }).unwrap();
+        b.add_loop_record(Loop {
+            face: f,
+            edges: Vec::new(),
+            loopuse: Some(LoopuseId::from_index(0)),
+        })
+        .unwrap();
         for i in 0..4u32 {
             let (x0, y0) = corners[i as usize];
             let (x1, y1) = corners[((i + 1) % 4) as usize];
             let unit = Extent1d::from_min_max(0.0, 1.0);
             let line = |a: Point3, c: Point3, dim: u64| {
-                Curve::from(Line::bounded(a, c - a, &unit, &BoundedLineOptions { dim, ..BoundedLineOptions::default() }))
+                Curve::from(Line::bounded(
+                    a,
+                    c - a,
+                    &unit,
+                    &BoundedLineOptions {
+                        dim,
+                        ..BoundedLineOptions::default()
+                    },
+                ))
             };
             b.add_edge_record(Edge {
                 vertices: [VertexId::from_index(i), VertexId::from_index((i + 1) % 4)],
@@ -2326,7 +2797,9 @@ mod tests {
         let mut knots = vec![-20.0; 4];
         knots.extend((1..8).map(|k| -20.0 + 5.0 * f64::from(k)));
         knots.extend([20.0; 4]);
-        let greville: Vec<f64> = (0..n).map(|i| (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0).collect();
+        let greville: Vec<f64> = (0..n)
+            .map(|i| (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0)
+            .collect();
         let net: Vec<Vec<CPoint>> = (0..n)
             .map(|i| {
                 (0..n)
@@ -2356,10 +2829,19 @@ mod tests {
             .map(|i| {
                 let (x0, y0) = corners[i];
                 let (x1, y1) = corners[(i + 1) % 4];
-                Curve::from(Line::create_line_segment(3, Point3::new(x0, y0, 0.0), Point3::new(x1, y1, 0.0), Some(&interval)).unwrap())
+                Curve::from(
+                    Line::create_line_segment(
+                        3,
+                        Point3::new(x0, y0, 0.0),
+                        Point3::new(x1, y1, 0.0),
+                        Some(&interval),
+                    )
+                    .unwrap(),
+                )
             })
             .collect();
-        let b = trim_surface_with_3d_curves(&mut k, crowned_height_field(corner), &[4], curves).unwrap();
+        let b = trim_surface_with_3d_curves(&mut k, crowned_height_field(corner), &[4], curves)
+            .unwrap();
         let faces = crate::topology::brep::p1::faces(&b, None).unwrap();
         assert_eq!(faces.len(), 1);
         calculate_tight_bounding_box(&k, &b, faces[0]).unwrap()
@@ -2393,7 +2875,10 @@ mod tests {
         let net: Vec<Vec<CPoint>> = (0..3)
             .map(|i| {
                 let (x, y) = xy[i];
-                [0.0, 1.0].iter().map(|&z| CPoint::new(x * w[i], y * w[i], z * w[i], w[i])).collect()
+                [0.0, 1.0]
+                    .iter()
+                    .map(|&z| CPoint::new(x * w[i], y * w[i], z * w[i], w[i]))
+                    .collect()
             })
             .collect();
         let u = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
@@ -2430,10 +2915,25 @@ mod tests {
         for searches_trim in [false, true] {
             let mut k = Kernel::default();
             k.fixes.face_tight_box_searches_trim = searches_trim;
-            let brep = crate::primitive::api_primitives::create_partial_cylinder(&mut k, Point3::new(0.0, 0.0, 0.0), 5.0, 10.0, 0.0, 90.0).unwrap();
+            let brep = crate::primitive::api_primitives::create_partial_cylinder(
+                &mut k,
+                Point3::new(0.0, 0.0, 0.0),
+                5.0,
+                10.0,
+                0.0,
+                90.0,
+            )
+            .unwrap();
             let faces = crate::topology::brep::p1::faces(&brep, None).unwrap();
-            let side =
-                faces.into_iter().find(|&f| matches!(brep.face(f).unwrap().surface.as_ref().map(Surface::kind), Some(SurfaceKind::Cone(_)))).unwrap();
+            let side = faces
+                .into_iter()
+                .find(|&f| {
+                    matches!(
+                        brep.face(f).unwrap().surface.as_ref().map(Surface::kind),
+                        Some(SurfaceKind::Cone(_))
+                    )
+                })
+                .unwrap();
             // Its height is linear in v, so the whole face is monotone along z through the
             // B-spline base of the cone-kind surface (rule 4 of the search).
             let face = brep.face(side).unwrap();
@@ -2441,8 +2941,18 @@ mod tests {
             assert!(cell_monotone(&k, surface, &face.uv_domain, Vec3::new(0.0, 0.0, 1.0)).unwrap());
             let bx = calculate_tight_bounding_box(&k, &brep, side).unwrap();
             let (lo, hi) = (bx.min(), bx.max());
-            for (got, want) in [(lo.x, 0.0), (lo.y, 0.0), (lo.z, 0.0), (hi.x, 5.0), (hi.y, 5.0), (hi.z, 10.0)] {
-                assert!((got - want).abs() <= 1e-6, "fix {searches_trim}: {got} vs {want}");
+            for (got, want) in [
+                (lo.x, 0.0),
+                (lo.y, 0.0),
+                (lo.z, 0.0),
+                (hi.x, 5.0),
+                (hi.y, 5.0),
+                (hi.z, 10.0),
+            ] {
+                assert!(
+                    (got - want).abs() <= 1e-6,
+                    "fix {searches_trim}: {got} vs {want}"
+                );
             }
         }
     }
@@ -2453,7 +2963,11 @@ mod tests {
     fn tight_box_with_the_peak_inside_the_trim_agrees_with_upstream() {
         for searches_trim in [false, true] {
             let bx = crowned_trimmed_face_box(0.0, searches_trim);
-            assert!((bx.max().z - 4.0).abs() <= 1e-9, "fix {searches_trim}: z max {}", bx.max().z);
+            assert!(
+                (bx.max().z - 4.0).abs() <= 1e-9,
+                "fix {searches_trim}: z max {}",
+                bx.max().z
+            );
         }
     }
 
@@ -2462,8 +2976,17 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = square(&mut b, 0.0);
-        let curve = Curve::from(Line::from_points(Point3::new(0.5, 0.0, 0.0), Point3::new(0.5, 0.5, 0.0), 3));
-        let eu = |orientation| SectorEdgeuse { edgeuse: EdgeuseId::from_index(0), param: 0.5, zone_tol_3d: 1e-6, orientation };
+        let curve = Curve::from(Line::from_points(
+            Point3::new(0.5, 0.0, 0.0),
+            Point3::new(0.5, 0.5, 0.0),
+            3,
+        ));
+        let eu = |orientation| SectorEdgeuse {
+            edgeuse: EdgeuseId::from_index(0),
+            param: 0.5,
+            zone_tol_3d: 1e-6,
+            orientation,
+        };
         let input = SectorClassifyInput {
             eu1: eu(OrientType::Same),
             eu2: eu(OrientType::Opposite),
@@ -2477,7 +3000,14 @@ mod tests {
         };
         // both binormals point into the face along the curve: the "low work" exit
         let r = sector_classify_curve_on(&k, &mut b, f, &input).unwrap();
-        assert_eq!(r, SectorClass { inside: true, possible_problem: false, problem: ClassifyProblem::None });
+        assert_eq!(
+            r,
+            SectorClass {
+                inside: true,
+                possible_problem: false,
+                problem: ClassifyProblem::None,
+            }
+        );
     }
 
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2569,8 +3099,16 @@ mod tests {
         let mut b = Brep::new();
         let f = square(&mut b, 0.0);
         let mut objects: LoopObjectCurves<H> = LoopObjectCurves::new(&b, f).unwrap();
-        let line = |x: f64| Curve::from(Line::from_points(Point3::new(0.0, 0.0, 0.0), Point3::new(x, 1.0, 0.0), 2));
-        let (h, hu) = objects.set_classify_curves(line(1.0), Some(line(2.0))).unwrap();
+        let line = |x: f64| {
+            Curve::from(Line::from_points(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(x, 1.0, 0.0),
+                2,
+            ))
+        };
+        let (h, hu) = objects
+            .set_classify_curves(line(1.0), Some(line(2.0)))
+            .unwrap();
         assert_eq!((h, hu), (H::Curve(false), Some(H::Curve(true))));
         assert!(ClassGeometry::curve(&objects, h).is_some());
         assert!(ClassGeometry::curve(&objects, H::Curve(true)).is_some());
@@ -2582,7 +3120,10 @@ mod tests {
         let ec = objects.edge_curve(e);
         assert_eq!(ec, H::EdgeCurve(e));
         assert!(ClassGeometry::curve(&objects, ec).is_some());
-        assert_eq!(objects.vertex(VertexId::from_index(0)), H::Topo(EntityRef::Vertex(VertexId::from_index(0))));
+        assert_eq!(
+            objects.vertex(VertexId::from_index(0)),
+            H::Topo(EntityRef::Vertex(VertexId::from_index(0)))
+        );
         // a later call replaces both
         let (h2, hu2) = objects.set_classify_curves(line(3.0), None).unwrap();
         assert_eq!((h2, hu2), (H::Curve(false), None));
@@ -2599,7 +3140,18 @@ mod tests {
         let props: FaceProps<H> = FaceProps::for_face(f, 0);
         let mut objects: LoopObjectCurves<H> = LoopObjectCurves::new(&b, f).unwrap();
         let mut cc: CurveClassification<H> = CurveClassification::new(&k);
-        let r = find_and_classify_loop_bisector(&k, &b, f, 3, &[LoopId::from_index(0)], &[], &BTreeSet::new(), &props, &mut objects, &mut cc);
+        let r = find_and_classify_loop_bisector(
+            &k,
+            &b,
+            f,
+            3,
+            &[LoopId::from_index(0)],
+            &[],
+            &BTreeSet::new(),
+            &props,
+            &mut objects,
+            &mut cc,
+        );
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })));
     }
 
@@ -2614,7 +3166,12 @@ mod tests {
         let props: FaceProps<H> = FaceProps::for_face(f, 0);
         let mut objects: LoopObjectCurves<H> = LoopObjectCurves::new(&b, f).unwrap();
         let mut cc: CurveClassification<H> = CurveClassification::new(&k);
-        let mut out = LoopBisector { start_on_seam: true, stop_on_seam: true, closed_3d: Some(true), has_curve: true };
+        let mut out = LoopBisector {
+            start_on_seam: true,
+            stop_on_seam: true,
+            closed_3d: Some(true),
+            has_curve: true,
+        };
         let r = find_and_classify_loop_bisector_into(
             &k,
             &b,
@@ -2629,7 +3186,15 @@ mod tests {
             &mut out,
         );
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })));
-        assert_eq!(out, LoopBisector { start_on_seam: false, stop_on_seam: false, closed_3d: None, has_curve: false });
+        assert_eq!(
+            out,
+            LoopBisector {
+                start_on_seam: false,
+                stop_on_seam: false,
+                closed_3d: None,
+                has_curve: false,
+            }
+        );
     }
 
     #[test]
@@ -2643,12 +3208,25 @@ mod tests {
 
     #[test]
     fn wr167_default_mask_membership() {
-        let pts = [Point3::new(1.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0)];
+        let pts = [
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(3.0, 0.0, 0.0),
+            Point3::new(4.0, 0.0, 0.0),
+        ];
         for mask in 0u64..16 {
             for (i, &p) in pts.iter().enumerate() {
-                assert_eq!(find_element_in_masked_array(&pts, p, mask), mask & (1 << i) != 0, "mask={mask:#x}, i={i}");
+                assert_eq!(
+                    find_element_in_masked_array(&pts, p, mask),
+                    mask & (1 << i) != 0,
+                    "mask={mask:#x}, i={i}"
+                );
             }
-            assert!(!find_element_in_masked_array(&pts, Point3::new(9.0, 0.0, 0.0), mask));
+            assert!(!find_element_in_masked_array(
+                &pts,
+                Point3::new(9.0, 0.0, 0.0),
+                mask
+            ));
         }
         let duplicates = [pts[0], pts[1], pts[0], pts[3]];
         assert!(find_element_in_masked_array(&duplicates, pts[0], 4));
@@ -2658,7 +3236,11 @@ mod tests {
             long[i] = Point3::new(i as f64, 0.0, 0.0);
         }
         assert!(find_element_in_masked_array(&long, long[63], 1u64 << 63));
-        assert!(!find_element_in_masked_array(&long, long[63], !(1u64 << 63)));
+        assert!(!find_element_in_masked_array(
+            &long,
+            long[63],
+            !(1u64 << 63)
+        ));
         for i in [64, 69] {
             assert!(!find_element_in_masked_array(&long, long[i], u64::MAX));
         }
@@ -2666,7 +3248,12 @@ mod tests {
 
     #[test]
     fn wr167_find_element_in_masked_array_by_bit() {
-        let pts = [Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 2.0, 0.0), Point3::new(-3.0, 0.0, 0.0), Point3::new(0.0, -4.0, 0.0)];
+        let pts = [
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, 2.0, 0.0),
+            Point3::new(-3.0, 0.0, 0.0),
+            Point3::new(0.0, -4.0, 0.0),
+        ];
         assert_eq!([SS_UMIN, SS_VMIN, SS_UMAX, SS_VMAX], [1, 2, 4, 8]);
         // UMIN must not select either maximum side.
         assert!(!find_element_in_masked_array(&pts, pts[2], SS_UMIN));
@@ -2676,10 +3263,18 @@ mod tests {
         for mask in 0u64..16 {
             for (ii, &pt) in pts.iter().enumerate() {
                 let want = (mask & (1u64 << ii)) != 0;
-                assert_eq!(find_element_in_masked_array(&pts, pt, mask), want, "mask={mask:#x}, ii={ii}");
+                assert_eq!(
+                    find_element_in_masked_array(&pts, pt, mask),
+                    want,
+                    "mask={mask:#x}, ii={ii}"
+                );
             }
         }
-        assert!(!find_element_in_masked_array(&pts, Point3::new(9.0, 9.0, 9.0), 0xF));
+        assert!(!find_element_in_masked_array(
+            &pts,
+            Point3::new(9.0, 9.0, 9.0),
+            0xF
+        ));
 
         // Shift bounds safety for indices >= 64 (and bit 63 boundary):
         let mut long = vec![Point3::new(-1.0, -1.0, -1.0); 70];
@@ -2705,17 +3300,32 @@ mod tests {
         // `[0, 12] x [0, 11]`, so adjacent edges are perpendicular and their classifying
         // bisectors have distinct start points, midpoints and orthogonal directions.
         let dom = Extent2d::from_bounds(0.0, 0.0, 12.0, 11.0);
-        let plane = Plane::new(Point3::new(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &dom);
+        let plane = Plane::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &dom,
+        );
         let interval = Extent1d::from_min_max(0.0, 1.0);
         let corners = [(2.0, 2.0), (8.0, 2.0), (8.0, 7.0), (2.0, 7.0)];
         let curves = (0..4)
             .map(|i| {
                 let (x0, y0) = corners[i];
                 let (x1, y1) = corners[(i + 1) % 4];
-                Curve::from(Line::create_line_segment(3, Point3::new(x0, y0, 0.0), Point3::new(x1, y1, 0.0), Some(&interval)).unwrap())
+                Curve::from(
+                    Line::create_line_segment(
+                        3,
+                        Point3::new(x0, y0, 0.0),
+                        Point3::new(x1, y1, 0.0),
+                        Some(&interval),
+                    )
+                    .unwrap(),
+                )
             })
             .collect();
-        let b = trim_surface_with_3d_curves(&mut k_build, Surface::from(plane), &[4], curves).unwrap();
+        let b =
+            trim_surface_with_3d_curves(&mut k_build, Surface::from(plane), &[4], curves).unwrap();
         let faces = crate::topology::brep::p1::faces(&b, None).unwrap();
         assert_eq!(faces.len(), 1);
         let f = faces[0];
@@ -2729,7 +3339,11 @@ mod tests {
         let edge_midpoint = |eu: EdgeuseId| -> Point3 {
             let e = eu1::edge(&b, eu).unwrap().unwrap();
             let rec = b.edge(e).unwrap();
-            rec.curve.as_ref().unwrap().evaluate_point(&k_build, rec.interval.mid()).unwrap()
+            rec.curve
+                .as_ref()
+                .unwrap()
+                .evaluate_point(&k_build, rec.interval.mid())
+                .unwrap()
         };
         let mid0 = edge_midpoint(eus[0]);
         let mid1 = edge_midpoint(eus[1]);

@@ -105,9 +105,12 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{
-    self as gu, circle_coplanar_circle_intersect, line_closest_point, line_coplanar_circle_intersect, line_plane_intersect_uv, CircleCircle,
+    self as gu, circle_coplanar_circle_intersect, line_closest_point,
+    line_coplanar_circle_intersect, line_plane_intersect_uv, CircleCircle,
 };
-use crate::geom::grid::{ElementId, ElementSource, Grid, GridItem, HierarchyElement, HierarchyId, SurfaceGridElement};
+use crate::geom::grid::{
+    ElementId, ElementSource, Grid, GridItem, HierarchyElement, HierarchyId, SurfaceGridElement,
+};
 use crate::geom::object::{NotifyOperation, ObjectRef};
 use crate::geom::solution_array::{ObjectKind, Solution, SolutionObject, SolutionType};
 use crate::geom::tree::{NodeId, Tree};
@@ -121,7 +124,9 @@ use crate::surface::surface::p1::evaluate_1st_derivatives;
 use crate::surface::surface::p2::surface_cache;
 use crate::surface::surface::Surface;
 use crate::surface::surface_cache::p1::SurfaceCache;
-use crate::topology::brep_cache::{arena_identity, make_brep_cache, BrepCache, CacheObject, CacheSource};
+use crate::topology::brep_cache::{
+    arena_identity, make_brep_cache, BrepCache, CacheObject, CacheSource,
+};
 use crate::topology::topology::TopologyRecords;
 use crate::topology::{EdgeId, FaceId, VertexId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -139,7 +144,10 @@ impl LightSource {
     /// `SmLightSource(crLightDirOrOrigin, bIsPointLight)`.
     #[must_use]
     pub const fn new(direction_or_origin: Vec3, is_point_light_source: bool) -> Self {
-        Self { direction_or_origin, is_point_light_source }
+        Self {
+            direction_or_origin,
+            is_point_light_source,
+        }
     }
 }
 
@@ -192,9 +200,18 @@ pub struct NormalSection {
 }
 
 /// `SmSurface::EvaluateNormalSection` (`bUFromLeft`, `bVFromLeft` both true).
-fn surface_evaluate_normal_section(k: &Kernel, surface: &Surface, uv: Point2, direction: Vec3) -> Result<NormalSection> {
+fn surface_evaluate_normal_section(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    direction: Vec3,
+) -> Result<NormalSection> {
     let s = surface.evaluate_normal_section(k, uv, Side::Left, Side::Left, direction)?;
-    Ok(NormalSection { tangent_plane_direction: s.tangent, curvature: s.curvature, normal: s.normal })
+    Ok(NormalSection {
+        tangent_plane_direction: s.tangent,
+        curvature: s.curvature,
+        normal: s.normal,
+    })
 }
 
 /// `SmSurface::GetFace`: the face owning the surface, if any.
@@ -205,8 +222,15 @@ fn surface_face(surface: &Surface) -> Result<Option<ObjectRef>> {
 /// `sm_LinePlaneIntersect`: the line against the plane `plane_point + u * plane_u +
 /// v * plane_v`; `Some((point, uv, line parameter))`, or `None` when the line is
 /// parallel to the plane (upstream `SM_ERR`).
-fn line_plane_intersect(line_point: Point3, line_vector: Vec3, plane_point: Point3, plane_u: Vec3, plane_v: Vec3) -> Option<(Point3, Point2, f64)> {
-    let (t, u, v) = line_plane_intersect_uv(line_point, line_vector, plane_point, plane_u, plane_v).ok()?;
+fn line_plane_intersect(
+    line_point: Point3,
+    line_vector: Vec3,
+    plane_point: Point3,
+    plane_u: Vec3,
+    plane_v: Vec3,
+) -> Option<(Point3, Point2, f64)> {
+    let (t, u, v) =
+        line_plane_intersect_uv(line_point, line_vector, plane_point, plane_u, plane_v).ok()?;
     Some((line_point + t * line_vector, Vec2::new(u, v), t))
 }
 
@@ -222,7 +246,13 @@ pub trait RayFaceClassifier: core::fmt::Debug {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the classification.
-    fn is_point_valid(&self, k: &Kernel, surface: usize, uv: Point2, src_zone_tol: f64) -> Result<(bool, Option<RayObject>)>;
+    fn is_point_valid(
+        &self,
+        k: &Kernel,
+        surface: usize,
+        uv: Point2,
+        src_zone_tol: f64,
+    ) -> Result<(bool, Option<RayObject>)>;
 }
 
 /// `sm_IsPointValid`: whether `uv` is a valid point of the surface (inside its face,
@@ -238,12 +268,20 @@ fn is_point_valid(
 ) -> Result<(bool, Option<RayObject>)> {
     match surface_face(surface)? {
         // no face - check uv against the natural domain
-        None => Ok((surface.natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0), None)),
+        None => Ok((
+            surface
+                .natural_uv_domain_with_nurb(k)?
+                .contains_point(uv, 0.0),
+            None,
+        )),
         Some(_face) => match faces {
             Some(faces) => faces.is_point_valid(k, index, uv, src_zone_tol),
             None => {
                 // DISPATCH GAP: SmFace::PointClassify (bare surface ray trace without a B-rep)
-                Err(SolidError::unported("SmFace::PointClassify", "query.face_p2"))
+                Err(SolidError::unported(
+                    "SmFace::PointClassify",
+                    "query.face_p2",
+                ))
             }
         },
     }
@@ -283,7 +321,11 @@ fn find_additional_tangent_guess(
     current_uv: Point2,
     current_t: f64,
 ) -> Result<TangentGuess> {
-    let mut guess = TangentGuess { found: false, uv: Vec2::new(0.0, 0.0), t: 0.0 };
+    let mut guess = TangentGuess {
+        found: false,
+        uv: Vec2::new(0.0, 0.0),
+        t: 0.0,
+    };
     let no_guess = guess;
 
     let mut normal = surface.evaluate_normal(k, current_uv, Side::Left, Side::Left)?;
@@ -311,7 +353,9 @@ fn find_additional_tangent_guess(
 
     // Get the geometric properties of the curve at the intersection
     let geom_vec = evaluate_geometric(k, curve, current_t, 2, true)?;
-    let mut curvature_vector = *geom_vec.get(2).ok_or_else(|| SolidError::sm_err("intersect::ray_tracer"))?;
+    let mut curvature_vector = *geom_vec
+        .get(2)
+        .ok_or_else(|| SolidError::sm_err("intersect::ray_tracer"))?;
     let curve_curvature = curvature_vector.length();
     if curve_curvature > EFF_ZERO {
         curvature_vector = curvature_vector.unitize()?;
@@ -354,7 +398,8 @@ fn find_additional_tangent_guess(
         normal = normal.unitize()?;
         circle1_center = surf_point + normal * (1.0 / normal_curvature);
         circle1_normal = projection_plane_normal;
-        if curve_curvature.abs() < EFF_ZERO || (1.0 / curve_curvature).abs() > 2.0 * circle1_radius {
+        if curve_curvature.abs() < EFF_ZERO || (1.0 / curve_curvature).abs() > 2.0 * circle1_radius
+        {
             line_point = pv0;
             line_vec = pv1.unitize()?;
             line_circle_intersection = true;
@@ -386,7 +431,14 @@ fn find_additional_tangent_guess(
     }
 
     let found_vector = if line_circle_intersection {
-        let params = line_coplanar_circle_intersect(line_point, line_vec, circle1_center, circle1_normal, circle1_radius, EFF_ZERO)?;
+        let params = line_coplanar_circle_intersect(
+            line_point,
+            line_vec,
+            circle1_center,
+            circle1_normal,
+            circle1_radius,
+            EFF_ZERO,
+        )?;
         // If only have one or zero intersections we are done without picking up
         // extra guess
         let [p0, p1] = params.as_slice() else {
@@ -401,9 +453,23 @@ fn find_additional_tangent_guess(
     } else {
         // Do circle circle intersection
         let hits = if circle1_radius > circle2_radius {
-            circle_coplanar_circle_intersect(circle1_normal, circle1_center, circle1_radius, circle2_center, circle2_radius, EFF_ZERO)?
+            circle_coplanar_circle_intersect(
+                circle1_normal,
+                circle1_center,
+                circle1_radius,
+                circle2_center,
+                circle2_radius,
+                EFF_ZERO,
+            )?
         } else {
-            circle_coplanar_circle_intersect(circle2_normal, circle2_center, circle2_radius, circle1_center, circle1_radius, EFF_ZERO)?
+            circle_coplanar_circle_intersect(
+                circle2_normal,
+                circle2_center,
+                circle2_radius,
+                circle1_center,
+                circle1_radius,
+                EFF_ZERO,
+            )?
         };
         // If only have one or zero intersections we are done without picking up
         // extra guess
@@ -419,11 +485,15 @@ fn find_additional_tangent_guess(
 
     // Use the found vector to compute an approximate step in the curve and surface
     // parameters.
-    let (_point, du, dv) = evaluate_1st_derivatives(k, surface, current_uv, Side::Left, Side::Left)?;
+    let (_point, du, dv) =
+        evaluate_1st_derivatives(k, surface, current_uv, Side::Left, Side::Left)?;
 
     guess.found = true;
     guess.t = current_t + convert_to_parameter_delta(pv1, found_vector);
-    guess.uv = Vec2::new(current_uv.x + convert_to_parameter_delta(du, found_vector), current_uv.y + convert_to_parameter_delta(dv, found_vector));
+    guess.uv = Vec2::new(
+        current_uv.x + convert_to_parameter_delta(du, found_vector),
+        current_uv.y + convert_to_parameter_delta(dv, found_vector),
+    );
 
     if !interval.contains_value(guess.t, 0.0) && !uv_domain.contains_point(guess.uv, 0.0) {
         // If the guess is outside of the domain we'll be able to pick it up using
@@ -542,7 +612,12 @@ impl Lsi3LocalSolver {
         element: &SurfaceGridElement<usize>,
         faces: Option<&dyn RayFaceClassifier>,
     ) -> LocalSolveResult {
-        let mut out = LocalSolveResult { status: Ok(()), needs_more_subdivision: false, found_intersection: false, solution: Solution::new() };
+        let mut out = LocalSolveResult {
+            status: Ok(()),
+            needs_more_subdivision: false,
+            found_intersection: false,
+            solution: Solution::new(),
+        };
         out.status = self.local_solve_into(k, surface, element, faces, &mut out);
         out
     }
@@ -597,7 +672,9 @@ impl Lsi3LocalSolver {
         if !pseudo_box.contains_point(point_3d, 0.0) {
             // If the point is not in the pseudo box, check whether the ray intersects
             // it anywhere (the status is ignored: no intersections).
-            let num_ints = pseudo_box.intersect_line(self.line_point, self.line_vector).map_or(0, |hit| hit.count());
+            let num_ints = pseudo_box
+                .intersect_line(self.line_point, self.line_vector)
+                .map_or(0, |hit| hit.count());
 
             // If no intersection found just return here
             if num_ints == 0 {
@@ -607,7 +684,11 @@ impl Lsi3LocalSolver {
 
         // Arrive here when we need to look for a line/patch intersection using
         // numerical methods.
-        let d3d_accuracy = if self.ray_accuracy <= EFF_ZERO / 10.0 { EFF_ZERO * 100.0 * (1.0 + point_3d.max_dimension()) } else { self.ray_accuracy };
+        let d3d_accuracy = if self.ray_accuracy <= EFF_ZERO / 10.0 {
+            EFF_ZERO * 100.0 * (1.0 + point_3d.max_dimension())
+        } else {
+            self.ray_accuracy
+        };
 
         // Get Line/PatchMidPoint intersection UVPoint in patch coordinates
         let mut uv_point = uv_domain.evaluate(0.5, 0.5) + uv_point_delta;
@@ -666,18 +747,39 @@ impl Lsi3LocalSolver {
             // save solution with lowest in-range ray parameter value
             if hit.t < min_t_found && self.line_interval.contains_value(hit.t, 0.0) {
                 // see if point is valid (within surface trim boundaries)
-                let (valid, object) = is_point_valid(k, surface, element.surface, faces, hit.uv, self.d3d_tolerance)?;
+                let (valid, object) = is_point_valid(
+                    k,
+                    surface,
+                    element.surface,
+                    faces,
+                    hit.uv,
+                    self.d3d_tolerance,
+                )?;
                 if valid {
                     // save the solution
                     out.found_intersection = true;
                     min_t_found = hit.t;
                     let sol = &mut out.solution;
                     sol.num_objects = 1;
-                    for (slot, o) in sol.objects.iter_mut().zip([Some(RayObject::Surface(element.surface)), object]) {
+                    for (slot, o) in sol
+                        .objects
+                        .iter_mut()
+                        .zip([Some(RayObject::Surface(element.surface)), object])
+                    {
                         *slot = o;
                     }
                     sol.num_variables = 9;
-                    let values = [hit.t, hit.uv.x, hit.uv.y, hit.point.x, hit.point.y, hit.point.z, hit.normal.x, hit.normal.y, hit.normal.z];
+                    let values = [
+                        hit.t,
+                        hit.uv.x,
+                        hit.uv.y,
+                        hit.point.x,
+                        hit.point.y,
+                        hit.point.z,
+                        hit.normal.x,
+                        hit.normal.y,
+                        hit.normal.z,
+                    ];
                     for (slot, v) in sol.start.parameters.iter_mut().zip(values) {
                         *slot = v;
                     }
@@ -715,8 +817,11 @@ impl Lsi3LocalSolver {
             // guesses. This should pick up any near tangent cases - like ray firing
             // just inside of a silhouette.
             if ii < orig_points {
-                let tmp_line = Curve::from(Line::infinite(self.line_point, self.line_vector, 3, false));
-                let guess = find_additional_tangent_guess(k, surface, uv_domain, &tmp_line, &tmp_ivl, hit.uv, hit.t)?;
+                let tmp_line =
+                    Curve::from(Line::infinite(self.line_point, self.line_vector, 3, false));
+                let guess = find_additional_tangent_guess(
+                    k, surface, uv_domain, &tmp_line, &tmp_ivl, hit.uv, hit.t,
+                )?;
                 if guess.found {
                     total_points += 1;
                     uv_points.push(guess.uv.x);
@@ -781,7 +886,10 @@ impl<'s> RayTracer<'s> {
     #[must_use]
     pub fn new(grid: Grid<usize>, ray_tolerance: f64, ray_accuracy: f64) -> Self {
         let solver = Lsi3LocalSolver {
-            uv_domain: Extent2d::from_points(Vec2::new(-BIG_DOUBLE, -BIG_DOUBLE), Vec2::new(BIG_DOUBLE, BIG_DOUBLE)),
+            uv_domain: Extent2d::from_points(
+                Vec2::new(-BIG_DOUBLE, -BIG_DOUBLE),
+                Vec2::new(BIG_DOUBLE, BIG_DOUBLE),
+            ),
             have_t_min_t_max: true,
             ray_fire: true,
             distance_tolerance: ray_tolerance,
@@ -880,7 +988,13 @@ impl<'s> RayTracer<'s> {
     /// the solver; [`SolidError::InvalidInput`] for a grid element that is neither a
     /// surface nor a polygon element, whose surface is not registered or whose poly
     /// B-rep is not listed.
-    pub fn fire_ray(&mut self, k: &Kernel, ray_point: Point3, ray_vector: Vec3, max_ray_parameter: f64) -> Result<RayHit> {
+    pub fn fire_ray(
+        &mut self,
+        k: &Kernel,
+        ray_point: Point3,
+        ray_vector: Vec3,
+        max_ray_parameter: f64,
+    ) -> Result<RayHit> {
         const OP: &str = "intersect::ray_tracer::RayTracer::fire_ray";
         // init output
         let mut result = RayHit {
@@ -917,8 +1031,13 @@ impl<'s> RayTracer<'s> {
 
             // For every GridElement found in the current Voxel
             for (ii, &id) in result.grid_elements.iter().enumerate() {
-                let (Some(&min_d), Some(&max_d)) = (result.min_distances.get(ii), result.max_distances.get(ii)) else {
-                    return Err(SolidError::InvalidInput { operation: OP, reason: "grid step lists differ in length" });
+                let (Some(&min_d), Some(&max_d)) =
+                    (result.min_distances.get(ii), result.max_distances.get(ii))
+                else {
+                    return Err(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "grid step lists differ in length",
+                    });
                 };
                 // skip hits which come after current hit pramameter value
                 if min_d > hit_t {
@@ -937,15 +1056,25 @@ impl<'s> RayTracer<'s> {
                     GridItem::Polygon(node) => {
                         // get SmGridElement's SmTreeNode - PolyBreps store SmTreeNodes in
                         // SmGridElements
-                        let index = *self
-                            .poly_elements
-                            .get(&id)
-                            .ok_or(SolidError::InvalidInput { operation: OP, reason: "polygon grid element of no listed poly B-rep" })?;
-                        let traced = self
-                            .poly_breps
-                            .get_mut(index)
-                            .ok_or(SolidError::InvalidInput { operation: OP, reason: "polygon grid element of no listed poly B-rep" })?;
-                        let tree = traced.cache.surface_tree().ok_or(SolidError::null_pointer(OP))?;
+                        let index =
+                            *self
+                                .poly_elements
+                                .get(&id)
+                                .ok_or(SolidError::InvalidInput {
+                                    operation: OP,
+                                    reason: "polygon grid element of no listed poly B-rep",
+                                })?;
+                        let traced =
+                            self.poly_breps
+                                .get_mut(index)
+                                .ok_or(SolidError::InvalidInput {
+                                    operation: OP,
+                                    reason: "polygon grid element of no listed poly B-rep",
+                                })?;
+                        let tree = traced
+                            .cache
+                            .surface_tree()
+                            .ok_or(SolidError::null_pointer(OP))?;
 
                         // Handle polygon ray firing
                         let hit = find_poly_hit(
@@ -953,14 +1082,19 @@ impl<'s> RayTracer<'s> {
                             tree,
                             traced.brep,
                             node,
-                            PolyRay { point: ray_point, vector: ray_vector, hit_any_thing: self.hit_any_thing },
+                            PolyRay {
+                                point: ray_point,
+                                vector: ray_vector,
+                                hit_any_thing: self.hit_any_thing,
+                            },
                             hit_t,
                             &mut |face| marked.insert((index, face)),
                         )?;
                         if let Some((t, hit_face)) = hit {
                             hit_t = t;
                             let hit_pnt = ray_point + ray_vector * hit_t;
-                            let (hit_normal, _) = traced.brep.face_normal(k, hit_face, false, true)?;
+                            let (hit_normal, _) =
+                                traced.brep.face_normal(k, hit_face, false, true)?;
                             let out = &mut result.solution;
                             out.solution_type = SolutionType::SingleValue;
                             out.num_variables = 1;
@@ -985,7 +1119,10 @@ impl<'s> RayTracer<'s> {
                     }
                     GridItem::Surface(leaf) => leaf,
                     GridItem::Hierarchy(_) | GridItem::User(_) => {
-                        return Err(SolidError::InvalidInput { operation: OP, reason: "grid element is neither a surface nor a polygon element" });
+                        return Err(SolidError::InvalidInput {
+                            operation: OP,
+                            reason: "grid element is neither a surface nor a polygon element",
+                        });
                     }
                 };
 
@@ -1007,7 +1144,10 @@ impl<'s> RayTracer<'s> {
                 let surface = *self
                     .surfaces
                     .get(leaf.surface)
-                    .ok_or(SolidError::InvalidInput { operation: OP, reason: "surface grid element refers to an unregistered surface" })?;
+                    .ok_or(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "surface grid element refers to an unregistered surface",
+                    })?;
                 let solved = self.solver.local_solve(k, surface, &leaf, self.faces);
                 // (the status is ignored; Unported always propagates)
                 if let Err(e) = &solved.status {
@@ -1030,7 +1170,13 @@ impl<'s> RayTracer<'s> {
 
                     // Put T parameter of line in 0, UV Point in 1-2, 3D point in 3-5
                     // and 3D Normal into 6-8
-                    for (slot, v) in out.start.parameters.iter_mut().zip(sol.start.parameters.iter()).take(9) {
+                    for (slot, v) in out
+                        .start
+                        .parameters
+                        .iter_mut()
+                        .zip(sol.start.parameters.iter())
+                        .take(9)
+                    {
                         *slot = *v;
                     }
 
@@ -1086,9 +1232,17 @@ impl<'s> RayTracer<'s> {
     /// # Errors
     ///
     /// As [`RayTracer::add_surface_to_grid`] after the cache build.
-    pub fn add_surface_with_cache(&mut self, k: &Kernel, surface: &'s Surface, mut cache: SurfaceCache<usize>) -> Result<()> {
+    pub fn add_surface_with_cache(
+        &mut self,
+        k: &Kernel,
+        surface: &'s Surface,
+        mut cache: SurfaceCache<usize>,
+    ) -> Result<()> {
         const OP: &str = "intersect::ray_tracer::add_surface_with_cache";
-        let top = cache.get_tree(k)?.top_node().ok_or(SolidError::sm_err(OP))?;
+        let top = cache
+            .get_tree(k)?
+            .top_node()
+            .ok_or(SolidError::sm_err(OP))?;
         let bbox = cache.get_tree(k)?.node(top)?.bbox;
         let id = self.add_surface_with_bbox(surface, &bbox)?;
 
@@ -1108,7 +1262,12 @@ impl<'s> RayTracer<'s> {
     ///
     /// As [`RayTracer::add_surface_with_cache`]; `SM_ERR` when the cache has no tree
     /// or the tree no top node.
-    pub fn add_surface_with_fetched_cache(&mut self, k: &Kernel, surface: &'s Surface, mut cache: SurfaceCache<usize>) -> Result<()> {
+    pub fn add_surface_with_fetched_cache(
+        &mut self,
+        k: &Kernel,
+        surface: &'s Surface,
+        mut cache: SurfaceCache<usize>,
+    ) -> Result<()> {
         const OP: &str = "intersect::ray_tracer::add_surface_with_fetched_cache";
         let tree = cache.tree().ok_or(SolidError::sm_err(OP))?;
         let top = tree.top_node().ok_or(SolidError::sm_err(OP))?;
@@ -1163,12 +1322,17 @@ impl<'s> RayTracer<'s> {
 
             // Add leaf node to Grid: an SmGridElement holding the node, listed in every
             // voxel that its box meets
-            let id = self.grid.add_element(ElementSource::PolyBrep(node_id), &bbox)?;
+            let id = self
+                .grid
+                .add_element(ElementSource::PolyBrep(node_id), &bbox)?;
             self.poly_elements.insert(id, index);
         } // end iter every Surface Tree Node
 
         // Add the PolyBrep to the SmRayTracer PolyBrep List
-        self.poly_breps.push(TracedPolyBrep { brep: poly_brep, cache });
+        self.poly_breps.push(TracedPolyBrep {
+            brep: poly_brep,
+            cache,
+        });
 
         // all done
         Ok(())
@@ -1183,7 +1347,11 @@ impl<'s> RayTracer<'s> {
     /// # Errors
     ///
     /// Those of [`Grid::add_hierarchy_element`].
-    pub fn add_surface_with_bbox(&mut self, surface: &'s Surface, top_node_bbox: &Extent3d) -> Result<HierarchyId> {
+    pub fn add_surface_with_bbox(
+        &mut self,
+        surface: &'s Surface,
+        top_node_bbox: &Extent3d,
+    ) -> Result<HierarchyId> {
         // set the bounding box = cached normal box increased by a small amount
         let mut surf_bbox = *top_node_bbox;
 
@@ -1236,7 +1404,13 @@ impl<'s> RayRenderer<'s> {
     /// lNumYPixels)`: takes ownership of the tracer. The colours upstream leaves
     /// unset until `DoRender` are black.
     #[must_use]
-    pub fn new(ray_tracer: RayTracer<'s>, geometry_transform: &Axis2Placement, view_volume: &Extent3d, num_x_pixels: u64, num_y_pixels: u64) -> Self {
+    pub fn new(
+        ray_tracer: RayTracer<'s>,
+        geometry_transform: &Axis2Placement,
+        view_volume: &Extent3d,
+        num_x_pixels: u64,
+        num_y_pixels: u64,
+    ) -> Self {
         Self {
             ray_tracer,
             inv_transform: geometry_transform.invert(),
@@ -1287,7 +1461,13 @@ impl<'s> RayRenderer<'s> {
     /// # Errors
     ///
     /// Those of [`RayRenderer::render_pixel`].
-    pub fn do_render(&mut self, k: &Kernel, do_shadows: bool, background_color: Vec3, default_object_color: Vec3) -> Result<Vec<Vec3>> {
+    pub fn do_render(
+        &mut self,
+        k: &Kernel,
+        do_shadows: bool,
+        background_color: Vec3,
+        default_object_color: Vec3,
+    ) -> Result<Vec<Vec3>> {
         self.do_shadows = do_shadows;
         self.background_color = background_color;
         self.default_object_color = default_object_color;
@@ -1359,7 +1539,9 @@ impl<'s> RayRenderer<'s> {
         self.ray_tracer.skip_element = None;
 
         // intersect ray with shapes stored within m_pRayTracer
-        let hit = self.ray_tracer.fire_ray(k, ray_point, ray_vector, BIG_DOUBLE)?;
+        let hit = self
+            .ray_tracer
+            .fire_ray(k, ray_point, ray_vector, BIG_DOUBLE)?;
 
         // when nothing was hit - set output color to Background color
         if !hit.hits_something {
@@ -1399,7 +1581,9 @@ impl<'s> RayRenderer<'s> {
                 self.ray_tracer.hit_any_thing = true;
 
                 // shoot the ray to the light - see if anything else is hit
-                let shadow = self.ray_tracer.fire_ray(k, shadow_point, shadow_vec, BIG_DOUBLE)?;
+                let shadow = self
+                    .ray_tracer
+                    .fire_ray(k, shadow_point, shadow_vec, BIG_DOUBLE)?;
 
                 // something was hit - set dDot to zero to remember this point is in
                 // shadow
@@ -1467,7 +1651,10 @@ fn find_poly_hit(
         // (a parent chain longer than the tree has nodes is a cycle)
         depth += 1;
         if depth > max_depth {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "tree parent links form a cycle" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "tree parent links form a cycle",
+            });
         }
 
         // for every object in pNode
@@ -1482,7 +1669,8 @@ fn find_poly_hit(
             }
 
             // get PolyFace bounding sphere/Ray Distance
-            let (sphere_center, sphere_radius) = brep.face_compute_sphere_bound(poly_face, false)?;
+            let (sphere_center, sphere_radius) =
+                brep.face_compute_sphere_bound(poly_face, false)?;
             let vec_to_center = sphere_center - ray.point;
             let center_t = vec_to_center.dot(ray.vector);
             let point_on_ray = ray.point + ray.vector * center_t;
@@ -1495,10 +1683,15 @@ fn find_poly_hit(
                 continue;
             }
             let (normal, _) = brep.face_normal(k, poly_face, false, true)?;
-            let poly_loop = brep.face_outer_poly_loop(poly_face)?.ok_or(SolidError::null_pointer(OP))?;
-            let first_edge = brep.loop_first_poly_edge(poly_loop)?.ok_or(SolidError::null_pointer(OP))?;
+            let poly_loop = brep
+                .face_outer_poly_loop(poly_face)?
+                .ok_or(SolidError::null_pointer(OP))?;
+            let first_edge = brep
+                .loop_first_poly_edge(poly_loop)?
+                .ok_or(SolidError::null_pointer(OP))?;
             let origin = brep.edge_start_point(first_edge)?;
-            let Ok(t_param) = gu::line_plane_intersect(ray.point, ray.vector, origin, normal) else {
+            let Ok(t_param) = gu::line_plane_intersect(ray.point, ray.vector, origin, normal)
+            else {
                 continue;
             };
             let point = ray.point + ray.vector * t_param;
@@ -1542,11 +1735,20 @@ mod tests {
         let mut faces = Vec::new();
         for &z in zs {
             let f = b.add_face(k, s, 1.0e-5, None).unwrap();
-            let pts = [Vec3::new(2.0, 2.0, z), Vec3::new(8.0, 2.0, z), Vec3::new(8.0, 8.0, z), Vec3::new(2.0, 8.0, z)];
-            let vs: Vec<_> = pts.iter().map(|&p| b.add_vertex(k, p, 1.0e-5).unwrap()).collect();
+            let pts = [
+                Vec3::new(2.0, 2.0, z),
+                Vec3::new(8.0, 2.0, z),
+                Vec3::new(8.0, 8.0, z),
+                Vec3::new(2.0, 8.0, z),
+            ];
+            let vs: Vec<_> = pts
+                .iter()
+                .map(|&p| b.add_vertex(k, p, 1.0e-5).unwrap())
+                .collect();
             let l = b.start_poly_edge_loop(f).unwrap();
             for j in 0..4 {
-                b.add_poly_edge(k, l, 1.0e-5, pts[j], pts[(j + 1) % 4], vs[j]).unwrap();
+                b.add_poly_edge(k, l, 1.0e-5, pts[j], pts[(j + 1) % 4], vs[j])
+                    .unwrap();
             }
             b.finish_poly_edge_loop(l).unwrap();
             faces.push(f);
@@ -1567,9 +1769,14 @@ mod tests {
             attributes: &mut attributes,
             caches: &mut caches,
             context: None,
-            this: ObjectRef { type_code: PolyObjectKind::Brep.type_code(), key: ObjectKey(1) },
+            this: ObjectRef {
+                type_code: PolyObjectKind::Brep.type_code(),
+                key: ObjectKey(1),
+            },
         };
-        tracer.add_poly_brep_to_grid(k, brep, &mut env, 1.0e-3).unwrap();
+        tracer
+            .add_poly_brep_to_grid(k, brep, &mut env, 1.0e-3)
+            .unwrap();
     }
 
     #[test]
@@ -1582,7 +1789,11 @@ mod tests {
         let elements = tracer.poly_elements.len();
         assert!(elements >= 1);
         let tree = tracer.poly_breps[0].cache.surface_tree().unwrap();
-        let leaves = tree.all_tree_nodes().into_iter().filter(|&n| tree.node(n).unwrap().child1.is_none()).count();
+        let leaves = tree
+            .all_tree_nodes()
+            .into_iter()
+            .filter(|&n| tree.node(n).unwrap().child1.is_none())
+            .count();
         assert_eq!(elements, leaves);
     }
 
@@ -1592,7 +1803,14 @@ mod tests {
         let (mut b, faces) = stacked_squares(&k, &[2.0, 6.0]);
         let mut tracer = RayTracer::new(grid(), 1.0e-6, 1.0e-9);
         add_poly(&k, &mut tracer, &mut b);
-        let hit = tracer.fire_ray(&k, Vec3::new(5.0, 5.0, 9.5), Vec3::new(0.0, 0.0, -1.0), BIG_DOUBLE).unwrap();
+        let hit = tracer
+            .fire_ray(
+                &k,
+                Vec3::new(5.0, 5.0, 9.5),
+                Vec3::new(0.0, 0.0, -1.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(hit.hits_something);
         let s = &hit.solution;
         assert_eq!(s.solution_type, SolutionType::SingleValue);
@@ -1600,7 +1818,10 @@ mod tests {
         assert_eq!(s.num_objects, 1);
         assert_eq!(s.objects[0], Some(RayObject::PolyFace(0, faces[1])));
         assert_eq!(s.objects[1], Some(RayObject::PolyFace(0, faces[1])));
-        assert_eq!(s.start.parameters[..9], [3.5, BIG_DOUBLE, BIG_DOUBLE, 5.0, 5.0, 6.0, 0.0, 0.0, 1.0]);
+        assert_eq!(
+            s.start.parameters[..9],
+            [3.5, BIG_DOUBLE, BIG_DOUBLE, 5.0, 5.0, 6.0, 0.0, 0.0, 1.0]
+        );
     }
 
     #[test]
@@ -1609,9 +1830,19 @@ mod tests {
         let (mut b, faces) = stacked_squares(&k, &[2.0, 6.0]);
         let mut tracer = RayTracer::new(grid(), 1.0e-6, 1.0e-9);
         add_poly(&k, &mut tracer, &mut b);
-        let hit = tracer.fire_ray(&k, Vec3::new(5.0, 5.0, 4.0), Vec3::new(0.0, 0.0, -1.0), BIG_DOUBLE).unwrap();
+        let hit = tracer
+            .fire_ray(
+                &k,
+                Vec3::new(5.0, 5.0, 4.0),
+                Vec3::new(0.0, 0.0, -1.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(hit.hits_something);
-        assert_eq!(hit.solution.objects[0], Some(RayObject::PolyFace(0, faces[0])));
+        assert_eq!(
+            hit.solution.objects[0],
+            Some(RayObject::PolyFace(0, faces[0]))
+        );
         assert_eq!(hit.solution.start.parameters[0], 2.0);
     }
 
@@ -1622,13 +1853,29 @@ mod tests {
         let mut tracer = RayTracer::new(grid(), 1.0e-6, 1.0e-9);
         add_poly(&k, &mut tracer, &mut b);
         // through the faces' planes outside the squares
-        let miss = tracer.fire_ray(&k, Vec3::new(9.0, 5.0, 9.5), Vec3::new(0.0, 0.0, -1.0), BIG_DOUBLE).unwrap();
+        let miss = tracer
+            .fire_ray(
+                &k,
+                Vec3::new(9.0, 5.0, 9.5),
+                Vec3::new(0.0, 0.0, -1.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(!miss.hits_something);
         // parallel to the faces, between them
-        let along = tracer.fire_ray(&k, Vec3::new(0.5, 5.0, 4.0), Vec3::new(1.0, 0.0, 0.0), BIG_DOUBLE).unwrap();
+        let along = tracer
+            .fire_ray(
+                &k,
+                Vec3::new(0.5, 5.0, 4.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(!along.hits_something);
         // stopped before the first face
-        let short = tracer.fire_ray(&k, Vec3::new(5.0, 5.0, 9.5), Vec3::new(0.0, 0.0, -1.0), 3.0).unwrap();
+        let short = tracer
+            .fire_ray(&k, Vec3::new(5.0, 5.0, 9.5), Vec3::new(0.0, 0.0, -1.0), 3.0)
+            .unwrap();
         assert!(!short.hits_something);
     }
 
@@ -1639,16 +1886,28 @@ mod tests {
         let mut tracer = RayTracer::new(grid(), 1.0e-6, 1.0e-9);
         tracer.hit_any_thing = true;
         add_poly(&k, &mut tracer, &mut b);
-        let hit = tracer.fire_ray(&k, Vec3::new(5.0, 5.0, 9.5), Vec3::new(0.0, 0.0, -1.0), BIG_DOUBLE).unwrap();
+        let hit = tracer
+            .fire_ray(
+                &k,
+                Vec3::new(5.0, 5.0, 9.5),
+                Vec3::new(0.0, 0.0, -1.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(hit.hits_something);
-        assert!(faces.iter().any(|&f| hit.solution.objects[0] == Some(RayObject::PolyFace(0, f))));
+        assert!(faces
+            .iter()
+            .any(|&f| hit.solution.objects[0] == Some(RayObject::PolyFace(0, f))));
     }
 
     #[test]
     fn convert_to_parameter_delta_projects_on_the_tangent() {
         let d = convert_to_parameter_delta(Vec3::new(2.0, 0.0, 0.0), Vec3::new(3.0, 4.0, 0.0));
         assert!((d - 1.5).abs() < 1e-15);
-        assert_eq!(convert_to_parameter_delta(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0)), 0.0);
+        assert_eq!(
+            convert_to_parameter_delta(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0)),
+            0.0
+        );
     }
 
     #[test]
@@ -1668,7 +1927,14 @@ mod tests {
     fn a_ray_that_misses_the_grid_hits_nothing() {
         let k = &Kernel::default();
         let mut t = RayTracer::new(grid(), 1e-4, 1e-8);
-        let r = t.fire_ray(k, Vec3::new(-5.0, 20.0, 5.0), Vec3::new(1.0, 0.0, 0.0), BIG_DOUBLE).unwrap();
+        let r = t
+            .fire_ray(
+                k,
+                Vec3::new(-5.0, 20.0, 5.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(!r.hits_something);
         assert!(r.grid_elements.is_empty());
     }
@@ -1677,7 +1943,14 @@ mod tests {
     fn a_ray_through_an_empty_grid_walks_out() {
         let k = &Kernel::default();
         let mut t = RayTracer::new(grid(), 1e-4, 1e-8);
-        let r = t.fire_ray(k, Vec3::new(-5.0, 5.0, 5.0), Vec3::new(1.0, 0.0, 0.0), BIG_DOUBLE).unwrap();
+        let r = t
+            .fire_ray(
+                k,
+                Vec3::new(-5.0, 5.0, 5.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(!r.hits_something);
     }
 
@@ -1707,7 +1980,14 @@ mod tests {
             mid_normal: Vec3::new(0.0, 0.0, 1.0),
         };
         t.grid_mut().add_surface_element(leaf, &far).unwrap();
-        let r = t.fire_ray(k, Vec3::new(-5.0, 5.0, 1.0), Vec3::new(1.0, 0.0, 0.0), BIG_DOUBLE).unwrap();
+        let r = t
+            .fire_ray(
+                k,
+                Vec3::new(-5.0, 5.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                BIG_DOUBLE,
+            )
+            .unwrap();
         assert!(!r.hits_something);
     }
 
@@ -1734,7 +2014,9 @@ mod tests {
         assert!(!leaves.is_empty());
         assert!(leaves.iter().all(|l| l.surface == 0));
         // a plane's normals are one vector: the leaf's polar box has it
-        assert!(leaves.iter().all(|l| l.polar_box.state() == crate::geom::polar_box::PolarBoxState::SinglePoint));
+        assert!(leaves
+            .iter()
+            .all(|l| l.polar_box.state() == crate::geom::polar_box::PolarBoxState::SinglePoint));
     }
 
     #[test]
@@ -1748,9 +2030,15 @@ mod tests {
             Vec2::new(1.0, 1.0),
             &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
         ));
-        plane.set_owner(Some(ObjectRef { type_code: FACE_TYPE, key: ObjectKey(1) }));
+        plane.set_owner(Some(ObjectRef {
+            type_code: FACE_TYPE,
+            key: ObjectKey(1),
+        }));
         let mut t = RayTracer::new(grid(), 1e-4, 1e-8);
-        assert!(matches!(t.add_surface_to_grid(&Kernel::default(), &plane), Err(SolidError::Unported { .. })));
+        assert!(matches!(
+            t.add_surface_to_grid(&Kernel::default(), &plane),
+            Err(SolidError::Unported { .. })
+        ));
         // nothing was added: upstream's leaves would be the trimmed ones
         assert!(t.surfaces().is_empty());
         assert!(t.grid_mut().elements().is_empty());

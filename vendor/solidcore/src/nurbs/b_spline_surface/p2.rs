@@ -101,7 +101,9 @@ use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{EFF_ZERO, EFF_ZERO_SQRT};
-use crate::nurbs::b_spline_curve::{BSplineCurve, ControlPointForm, CurveCanonical, NurbCircleParam};
+use crate::nurbs::b_spline_curve::{
+    BSplineCurve, ControlPointForm, CurveCanonical, NurbCircleParam,
+};
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::nurbs::crv_basic::Curve as NlCurve;
@@ -115,7 +117,9 @@ use crate::surface::surf_of_extrusion::SurfOfExtrusion;
 use crate::surface::surf_of_revolution::SurfOfRevolution;
 use crate::surface::surface::Surface;
 
-use super::p1::{BSplineSurface, BSplineSurfaceForm, BoundingBoxRequest, CanonicalSurfaceData, SurfParamType};
+use super::p1::{
+    BSplineSurface, BSplineSurfaceForm, BoundingBoxRequest, CanonicalSurfaceData, SurfParamType,
+};
 
 /// The edit notification hook of [`BSplineSurface::set_canonical_notifying`]: called
 /// with `SM_NO_PRE_EDIT` / `SM_NO_POST_EDIT` where upstream's `SetCanonical` notifies.
@@ -128,9 +132,14 @@ const OP_REV: &str = "nurbs::b_spline_surface::p2::BSplineSurface::create_surf_o
 /// `CreateSurfOfRevolution`'s `SER(v.Unitize())` of a zero vector: the
 /// `SM_ERR_INVALID_INPUT` that `SmVector3d::Unitize` returns.
 const fn unitize_status() -> SolidError {
-    SolidError::Upstream { operation: OP_REV, code: SM_ERR_INVALID_INPUT, entity: None }
+    SolidError::Upstream {
+        operation: OP_REV,
+        code: SM_ERR_INVALID_INPUT,
+        entity: None,
+    }
 }
-const OP_PLANE: &str = "nurbs::b_spline_surface::p2::BSplineSurface::create_trimmed_plane_from_ruled";
+const OP_PLANE: &str =
+    "nurbs::b_spline_surface::p2::BSplineSurface::create_trimmed_plane_from_ruled";
 const OP_DEGEN: &str = "nurbs::b_spline_surface::p2::BSplineSurface::is_degenerate_point";
 const OP_EXPERT: &str = "nurbs::b_spline_surface::p2::BSplineSurface::control_points_expert";
 const OP_SET_CP: &str = "nurbs::b_spline_surface::p2::BSplineSurface::set_control_point";
@@ -218,7 +227,10 @@ fn transpose<T: Copy>(a: &mut [T], num_rows: usize) {
     let temp = a.to_vec();
     for ii in 0..num_rows {
         for jj in 0..num_columns {
-            if let (Some(dst), Some(&src)) = (a.get_mut(ii * num_columns + jj), temp.get(jj * num_rows + ii)) {
+            if let (Some(dst), Some(&src)) = (
+                a.get_mut(ii * num_columns + jj),
+                temp.get(jj * num_rows + ii),
+            ) {
                 *dst = src;
             }
         }
@@ -253,7 +265,12 @@ fn recognise_analytic(k: &Kernel, srf: &BSplineSurface) -> Result<Option<Surface
 /// line (never an arc); [`SmCurve::is_arc`].
 fn curve_is_arc(k: &Kernel, c: &SmCurve, num_samples: u64, tol: f64) -> Result<Option<ArcData>> {
     let arc = c.is_arc(k, num_samples, tol)?;
-    Ok(arc.map(|(frame, radius, start_deg, end_deg)| ArcData { frame, radius, start_deg, end_deg }))
+    Ok(arc.map(|(frame, radius, start_deg, end_deg)| ArcData {
+        frame,
+        radius,
+        start_deg,
+        end_deg,
+    }))
 }
 
 /// `pOptSweepCurve->SmBSplineCurve::GetCanonical(..)` and `GetNaturalInterval()` of
@@ -265,14 +282,29 @@ fn curve_is_arc(k: &Kernel, c: &SmCurve, num_samples: u64, tol: f64) -> Result<O
 /// `SmCircle*`); those of [`BSplineCurve::canonical`].
 fn sweep_circle(c: &SmCurve) -> Result<(CurveCanonical, Extent1d)> {
     match c.kind() {
-        CurveKind::Ellipse(e) if e.is_circle_class() => Ok((e.base().canonical()?, e.base().natural_interval())),
-        _ => Err(SolidError::invalid_input(OP_REV, "the sweep curve is not an SmCircle")),
+        CurveKind::Ellipse(e) if e.is_circle_class() => {
+            Ok((e.base().canonical()?, e.base().natural_interval()))
+        }
+        _ => Err(SolidError::invalid_input(
+            OP_REV,
+            "the sweep curve is not an SmCircle",
+        )),
     }
 }
 
 /// `SmSurface::Evaluate1stDerivatives(uv, TRUE, TRUE, ..)`: point, `S_u`, `S_v`.
-fn evaluate_1st_derivatives(k: &Kernel, srf: &BSplineSurface, uv: Point2) -> Result<(Point3, Vec3, Vec3)> {
-    crate::surface::surface::p1::evaluate_1st_derivatives(k, srf, uv, crate::nurbs::knots::Side::Left, crate::nurbs::knots::Side::Left)
+fn evaluate_1st_derivatives(
+    k: &Kernel,
+    srf: &BSplineSurface,
+    uv: Point2,
+) -> Result<(Point3, Vec3, Vec3)> {
+    crate::surface::surface::p1::evaluate_1st_derivatives(
+        k,
+        srf,
+        uv,
+        crate::nurbs::knots::Side::Left,
+        crate::nurbs::knots::Side::Left,
+    )
 }
 
 /// The parts of `SmPlane(point, x_dir, y_dir, (1, 1), domain)` that
@@ -303,14 +335,28 @@ fn new_plane(point: Point3, x_dir: Vec3, y_dir: Vec3, domain: &Extent2d) -> Plan
 
 /// `SmSurface::CreateNaturalUVTrimCurves(domain, SM_SP_U, FALSE, ..)`: the 3D trimming
 /// curves and their orientations.
-fn create_natural_uv_trim_curves(k: &Kernel, srf: &BSplineSurface, domain: &Extent2d) -> Result<(Vec<SmCurve>, Vec<OrientType>)> {
-    let t = Surface::from(srf.copy()).create_natural_uv_trim_curves(k, domain, SurfParamType::U, false)?;
+fn create_natural_uv_trim_curves(
+    k: &Kernel,
+    srf: &BSplineSurface,
+    domain: &Extent2d,
+) -> Result<(Vec<SmCurve>, Vec<OrientType>)> {
+    let t = Surface::from(srf.copy()).create_natural_uv_trim_curves(
+        k,
+        domain,
+        SurfParamType::U,
+        false,
+    )?;
     Ok((t.curves_3d, t.orients))
 }
 
 /// `SmSurface::IsDegeneratePoint(d3DTol, pUVDomain)` (the base body, on a copy of the
 /// B-spline as an [`SmSurface`](crate::surface::surface::Surface)).
-fn surface_is_degenerate_point(k: &Kernel, srf: &BSplineSurface, tol_3d: f64, uv_domain: Option<&Extent2d>) -> Result<bool> {
+fn surface_is_degenerate_point(
+    k: &Kernel,
+    srf: &BSplineSurface,
+    tol_3d: f64,
+    uv_domain: Option<&Extent2d>,
+) -> Result<bool> {
     let s = Surface::from(srf.clone());
     crate::surface::surface::p1::base_is_degenerate_point(k, &s, tol_3d, uv_domain)
 }
@@ -322,7 +368,12 @@ fn surface_is_planar(k: &Kernel, srf: &BSplineSurface) -> Result<bool> {
 }
 
 /// `SmSurface::IsClosed(domain, dir)`.
-fn surface_is_closed(k: &Kernel, srf: &BSplineSurface, domain: &Extent2d, dir: SurfParamType) -> Result<bool> {
+fn surface_is_closed(
+    k: &Kernel,
+    srf: &BSplineSurface,
+    domain: &Extent2d,
+    dir: SurfParamType,
+) -> Result<bool> {
     Ok(crate::surface::surface::p7::base_is_closed(k, srf, domain, dir, None, false)?.0)
 }
 
@@ -377,7 +428,8 @@ impl BSplineSurface {
         for i in 0..=6u8 {
             for j in 0..=6u8 {
                 let uv = domain.evaluate(f64::from(i) / steps, f64::from(j) / steps);
-                let (Ok(a), Ok(b)) = (self.evaluate_point(uv), analytic.evaluate_point(k, uv)) else {
+                let (Ok(a), Ok(b)) = (self.evaluate_point(uv), analytic.evaluate_point(k, uv))
+                else {
                     return Surface::from(self.copy());
                 };
                 bbox.add_point(a);
@@ -418,8 +470,11 @@ impl BSplineSurface {
 
         // get natural or optional domain min/max points
         let uv_domain = options.domain.unwrap_or_else(|| self.natural_uv_domain());
-        let (min_param, max_param) =
-            if surf_param == SurfParamType::U { (uv_domain.min().x, uv_domain.max().x) } else { (uv_domain.min().y, uv_domain.max().y) };
+        let (min_param, max_param) = if surf_param == SurfParamType::U {
+            (uv_domain.min().x, uv_domain.max().x)
+        } else {
+            (uv_domain.min().y, uv_domain.max().y)
+        };
 
         // Clamp ParamValues within Tolerance to interval boundaries
         if iso_parameter < min_param || iso_parameter > max_param {
@@ -444,7 +499,11 @@ impl BSplineSurface {
 
         let surface = self.nurb.as_ref().ok_or(SolidError::null_pointer(OP_ISO))?;
         // constant U curves go in V direction, constant V curves in U direction
-        let dir = if surf_param == SurfParamType::U { Direction::V } else { Direction::U };
+        let dir = if surf_param == SurfParamType::U {
+            Direction::V
+        } else {
+            Direction::U
+        };
 
         // build the isoParameter gw_CURVE: a knot of multiplicity above the degree makes
         // N_SrfExtractIsoCrv return NL_YES without writing; upstream only prints
@@ -453,8 +512,11 @@ impl BSplineSurface {
         let cur = match extract_iso_crv(surface, iso_parameter, dir) {
             Ok(cur) => cur,
             Err(SolidError::InvalidInput { reason, .. }) if reason == ISO_MULT_ABOVE_DEGREE => {
-                let (cpoint_highest, degree, knots_highest) =
-                    if surf_param == SurfParamType::U { (surface.m(), surface.q(), surface.s()) } else { (surface.n(), surface.p(), surface.r()) };
+                let (cpoint_highest, degree, knots_highest) = if surf_param == SurfParamType::U {
+                    (surface.m(), surface.q(), surface.s())
+                } else {
+                    (surface.n(), surface.p(), surface.r())
+                };
                 let mut pw = Vec::new();
                 pw.resize(cpoint_highest + 1, CPoint::ZERO);
                 let mut u = Vec::new();
@@ -469,8 +531,14 @@ impl BSplineSurface {
 
         // when asked - trim curve to optional domain limits
         if options.domain.is_some() {
-            let mut trim_ivl = if surf_param == SurfParamType::U { uv_domain.v_interval() } else { uv_domain.u_interval() };
-            if k.fixes.iso_curve_sliver_domain_is_degenerate && trim_ivl.max() - trim_ivl.min() < EFF_ZERO {
+            let mut trim_ivl = if surf_param == SurfParamType::U {
+                uv_domain.v_interval()
+            } else {
+                uv_domain.u_interval()
+            };
+            if k.fixes.iso_curve_sliver_domain_is_degenerate
+                && trim_ivl.max() - trim_ivl.min() < EFF_ZERO
+            {
                 // not upstream (WR-562, opt-in; fork tangency-labs/smlib 8088f5e): a domain
                 // of no length along the curve leaves of the iso curve only a point, a
                 // degenerate curve there (Trim refuses the interval, and upstream returns
@@ -483,7 +551,11 @@ impl BSplineSurface {
             }
         }
 
-        Ok(IsoParametricCurve { curve: new_iso_curve, max_gap_3d: 0.0, uv_iso_curve })
+        Ok(IsoParametricCurve {
+            curve: new_iso_curve,
+            max_gap_3d: 0.0,
+            uv_iso_curve,
+        })
     }
 
     /// The sphere through three arcs of a common center and radius (within `tol_3d`)
@@ -502,7 +574,11 @@ impl BSplineSurface {
     ///
     /// `SM_ERR` unless there are exactly three arcs of a common center and radius
     /// meeting at their ends; [`SolidError::Unported`] (`SmCurve::IsArc`).
-    pub fn create_sphere_from_arcs(k: &Kernel, arcs: &[SmCurve], tol_3d: f64) -> Result<SphereFromArcs> {
+    pub fn create_sphere_from_arcs(
+        k: &Kernel,
+        arcs: &[SmCurve],
+        tol_3d: f64,
+    ) -> Result<SphereFromArcs> {
         let total_curves = arcs.len();
 
         // no work - not given exactly 3 curves
@@ -542,7 +618,9 @@ impl BSplineSurface {
             // compares `sRefFrame.GetOriginRef()` with `rOrigin`, a reference to that same
             // origin, so the difference is zero and the check never fires (WR-103). The
             // opt-in check reads the centre copied before the loop.
-            if k.fixes.sphere_from_arcs_common_centre && (a.frame.origin() - first_centre).length() > tol_3d {
+            if k.fixes.sphere_from_arcs_common_centre
+                && (a.frame.origin() - first_centre).length() > tol_3d
+            {
                 return Err(SolidError::sm_err(OP_SPHERE));
             }
             ref_frame = a.frame;
@@ -594,7 +672,10 @@ impl BSplineSurface {
         // Now find the non common point between the second largest and the gen curve
         let ends = |c: &SmCurve| -> Result<(Point3, Point3)> {
             let ivl = c.natural_interval();
-            Ok((c.evaluate_point(k, ivl.min())?, c.evaluate_point(k, ivl.max())?))
+            Ok((
+                c.evaluate_point(k, ivl.min())?,
+                c.evaluate_point(k, ivl.max())?,
+            ))
         };
         let gen_curve = arc(gen_curve_index)?;
         let (st1, end1) = ends(gen_curve)?;
@@ -665,8 +746,20 @@ impl BSplineSurface {
             CurveKind::Ellipse(e) => e.base(),
             _ => return Err(SolidError::sm_err(OP_SPHERE)),
         };
-        let sphere = Self::create_surf_of_revolution(k, gen_nurb, ref_frame.origin(), z_axis, angle_span, false, None)?;
-        Ok(SphereFromArcs { ccw_arcs, orients, sphere })
+        let sphere = Self::create_surf_of_revolution(
+            k,
+            gen_nurb,
+            ref_frame.origin(),
+            z_axis,
+            angle_span,
+            false,
+            None,
+        )?;
+        Ok(SphereFromArcs {
+            ccw_arcs,
+            orients,
+            sphere,
+        })
     }
 
     /// [`Self::create_sphere_from_arcs`] for four arcs of one centre and radius that close a
@@ -688,7 +781,10 @@ impl BSplineSurface {
                 return Err(err());
             }
             let ivl = a.natural_interval();
-            let (s, e) = (a.evaluate_point(k, ivl.min())?, a.evaluate_point(k, ivl.max())?);
+            let (s, e) = (
+                a.evaluate_point(k, ivl.min())?,
+                a.evaluate_point(k, ivl.max())?,
+            );
             towards = towards + (s - centre) + (e - centre);
             ends.push((s, e));
         }
@@ -696,8 +792,13 @@ impl BSplineSurface {
         let mut open = [false; 4];
         for (i, (s, e)) in ends.iter().enumerate() {
             for p in [s, e] {
-                let others =
-                    ends.iter().enumerate().filter(|(j, (s2, e2))| *j != i && (p.distance(*s2) < tol_3d || p.distance(*e2) < tol_3d)).count();
+                let others = ends
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, (s2, e2))| {
+                        *j != i && (p.distance(*s2) < tol_3d || p.distance(*e2) < tol_3d)
+                    })
+                    .count();
                 if others != 1 {
                     *open.get_mut(i).ok_or_else(err)? = true;
                 }
@@ -714,9 +815,21 @@ impl BSplineSurface {
         let helper = if m.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
         let axis = m.cross(helper).unitize()?;
         let frame = Axis2Placement::new(centre, -m, axis);
-        let meridian = BSplineCurve::create_circle_segment(3, &frame, radius, -90.0, 90.0, NurbCircleParam::Quadratic)?;
-        let sphere = Self::create_surf_of_revolution(k, &meridian, centre, axis, 360.0, false, None)?;
-        Ok(SphereFromArcs { ccw_arcs: (0..4).collect(), orients: vec![OrientType::Same; 4], sphere })
+        let meridian = BSplineCurve::create_circle_segment(
+            3,
+            &frame,
+            radius,
+            -90.0,
+            90.0,
+            NurbCircleParam::Quadratic,
+        )?;
+        let sphere =
+            Self::create_surf_of_revolution(k, &meridian, centre, axis, 360.0, false, None)?;
+        Ok(SphereFromArcs {
+            ccw_arcs: (0..4).collect(),
+            orients: vec![OrientType::Same; 4],
+            sphere,
+        })
     }
 
     /// The surface of revolution of `gen_curve` about the axis through `origin` along
@@ -742,7 +855,16 @@ impl BSplineSurface {
         swap_uv: bool,
         opt_sweep_curve: Option<&SmCurve>,
     ) -> Result<Self> {
-        Self::create_surf_of_revolution_with_line_vector(k, gen_curve, None, origin, axis_dir, angle_span_deg, swap_uv, opt_sweep_curve)
+        Self::create_surf_of_revolution_with_line_vector(
+            k,
+            gen_curve,
+            None,
+            origin,
+            axis_dir,
+            angle_span_deg,
+            swap_uv,
+            opt_sweep_curve,
+        )
     }
 
     /// [`Self::create_surf_of_revolution`] of a generator that may be an `SmLine`
@@ -819,7 +941,14 @@ impl BSplineSurface {
                 let x_unit = x_vec / radius;
                 let y_vec = axis_dir.cross(x_unit);
                 let ref_frame = Axis2Placement::new(center, x_unit, y_vec);
-                let mut cir = BSplineCurve::create_circle_segment(3, &ref_frame, radius, 0.0, angle_span_deg, NurbCircleParam::Quadratic)?;
+                let mut cir = BSplineCurve::create_circle_segment(
+                    3,
+                    &ref_frame,
+                    radius,
+                    0.0,
+                    angle_span_deg,
+                    NurbCircleParam::Quadratic,
+                )?;
 
                 // If we have a cylinder, reparametrize it with arc length
                 if let Some(line_vec) = gen_line_vector {
@@ -856,9 +985,13 @@ impl BSplineSurface {
 
             // Calculate this sweep circles new controlPoint weights
             for ii in 0..num_cir_ctrl_pts {
-                let mut weight = *cir_weights.get(ii).ok_or_else(|| SolidError::invalid_input(OP_REV, "sweep circle without weights"))?;
+                let mut weight = *cir_weights.get(ii).ok_or_else(|| {
+                    SolidError::invalid_input(OP_REV, "sweep circle without weights")
+                })?;
                 if is_gen_crv_rational {
-                    weight *= *gen.weights.get(j).ok_or_else(|| SolidError::invalid_input(OP_REV, "generator weight missing"))?;
+                    weight *= *gen.weights.get(j).ok_or_else(|| {
+                        SolidError::invalid_input(OP_REV, "generator weight missing")
+                    })?;
                 }
                 weights.push(weight);
             }
@@ -885,7 +1018,10 @@ impl BSplineSurface {
                 // copy, scale, and move sweep circle to desired location: this lets
                 // the sweep curve specify the sweep parameterization of the surface
                 let CurveKind::Ellipse(sweep_ellipse) = sweep.kind() else {
-                    return Err(SolidError::invalid_input(OP_REV, "the sweep curve is not an SmCircle"));
+                    return Err(SolidError::invalid_input(
+                        OP_REV,
+                        "the sweep curve is not an SmCircle",
+                    ));
                 };
                 let mut cir = sweep_ellipse.clone();
 
@@ -915,18 +1051,31 @@ impl BSplineSurface {
                 // generate a sweep circle from scratch
                 x_vec /= radius; // Unitize.
                                  // (`SER(sYVec.Unitize())`: the exact status)
-                let y_vec = axis_dir.cross(x_vec).unitize().map_err(|_| unitize_status())?;
+                let y_vec = axis_dir
+                    .cross(x_vec)
+                    .unitize()
+                    .map_err(|_| unitize_status())?;
                 let ref_frame = Axis2Placement::new(center, x_vec, y_vec);
-                let cir = BSplineCurve::create_circle_segment(3, &ref_frame, radius, 0.0, angle_span_deg, NurbCircleParam::Quadratic)?;
+                let cir = BSplineCurve::create_circle_segment(
+                    3,
+                    &ref_frame,
+                    radius,
+                    0.0,
+                    angle_span_deg,
+                    NurbCircleParam::Quadratic,
+                )?;
                 cir.polygon(&cir.natural_interval())?
             };
-            let take = cir_ctrl_pts.get(..num_cir_ctrl_pts).ok_or_else(|| SolidError::invalid_input(OP_REV, "sweep circle polygon too short"))?;
+            let take = cir_ctrl_pts.get(..num_cir_ctrl_pts).ok_or_else(|| {
+                SolidError::invalid_input(OP_REV, "sweep circle polygon too short")
+            })?;
             ctrl_pts.extend_from_slice(take);
         }
 
         // create the rotational BSplineSurface
         let surf_form = BSplineSurfaceForm::SurfOfRevolution;
-        let uv_domain = Extent2d::from_bounds(crv_ivl.min(), cir_ivl.min(), crv_ivl.max(), cir_ivl.max());
+        let uv_domain =
+            Extent2d::from_bounds(crv_ivl.min(), cir_ivl.min(), crv_ivl.max(), cir_ivl.max());
 
         let mut new_surface = if swap_uv {
             // UV params are already set for SwapUV - just build the BSpline
@@ -947,7 +1096,12 @@ impl BSplineSurface {
             // SwapUV is not set - Transpose Weights and control points arrays
             transpose(&mut ctrl_pts, num_cir_ctrl_pts);
             transpose(&mut weights, num_cir_ctrl_pts);
-            let trans_domain = Extent2d::from_bounds(uv_domain.min().y, uv_domain.min().x, uv_domain.max().y, uv_domain.max().x);
+            let trans_domain = Extent2d::from_bounds(
+                uv_domain.min().y,
+                uv_domain.min().x,
+                uv_domain.max().y,
+                uv_domain.max().x,
+            );
             // then build the BSpline
             Self::create_canonical(&CanonicalSurfaceData {
                 u_degree: cir_deg,
@@ -979,18 +1133,35 @@ impl BSplineSurface {
     /// `SM_ERR` when a curve has no NURB or the surfaces cannot be built or the curves
     /// do not lie on one plane; those of `SmSurface::CreateNaturalUVTrimCurves` (the
     /// kernel builds its iso curves) for the non-rectangular case.
-    pub fn create_trimmed_plane_from_ruled(k: &Kernel, curve1: &BSplineCurve, curve2: &BSplineCurve) -> Result<TrimmedPlane> {
+    pub fn create_trimmed_plane_from_ruled(
+        k: &Kernel,
+        curve1: &BSplineCurve,
+        curve2: &BSplineCurve,
+    ) -> Result<TrimmedPlane> {
         let ends = curve1.ends()?;
         let (start, end) = (ends.start, ends.end);
         let tol = EFF_ZERO * 100.0 * (1.0 + start.max_dimension() + end.max_dimension());
 
-        if let (Some(_), Some((line_point2, line_vec2))) = (curve1.is_line(5, tol)?, curve2.is_line(5, tol)?) {
+        if let (Some(_), Some((line_point2, line_vec2))) =
+            (curve1.is_line(5, tol)?, curve2.is_line(5, tol)?)
+        {
             let param1 = line_closest_point(line_point2, line_vec2, start);
             let param2 = line_closest_point(line_point2, line_vec2, end);
-            if (param1 + param2 - 1.0).abs() < tol && ((param1 - 1.0).abs() < tol || (param2 - 1.0).abs() < tol) {
+            if (param1 + param2 - 1.0).abs() < tol
+                && ((param1 - 1.0).abs() < tol || (param2 - 1.0).abs() < tol)
+            {
                 // Square ruled surface - this is easy just create the nurb.
-                let plane = Self::create_bilinear_surface(start, end, line_point2 + param1 * line_vec2, line_point2 + param2 * line_vec2)?;
-                return Ok(TrimmedPlane { plane, trimming_curves: Vec::new(), trim_orientations: Vec::new() });
+                let plane = Self::create_bilinear_surface(
+                    start,
+                    end,
+                    line_point2 + param1 * line_vec2,
+                    line_point2 + param2 * line_vec2,
+                )?;
+                return Ok(TrimmedPlane {
+                    plane,
+                    trimming_curves: Vec::new(),
+                    trim_orientations: Vec::new(),
+                });
             }
         }
 
@@ -1003,7 +1174,15 @@ impl BSplineSurface {
         let dv = dv.unitize()?;
 
         let bbox = ruled_surface
-            .calculate_bounding_box(k, &domain, &BoundingBoxRequest { normal: true, expand_by_zone_tol: true, ..BoundingBoxRequest::default() })?
+            .calculate_bounding_box(
+                k,
+                &domain,
+                &BoundingBoxRequest {
+                    normal: true,
+                    expand_by_zone_tol: true,
+                    ..BoundingBoxRequest::default()
+                },
+            )?
             .normal
             .ok_or_else(|| SolidError::sm_err(OP_PLANE))?;
         let size = bbox.size();
@@ -1019,10 +1198,15 @@ impl BSplineSurface {
             return Err(SolidError::sm_err(OP_PLANE));
         }
 
-        let (trimming_curves, trim_orientations) = create_natural_uv_trim_curves(k, &ruled_surface, &domain)?;
+        let (trimming_curves, trim_orientations) =
+            create_natural_uv_trim_curves(k, &ruled_surface, &domain)?;
         let [c0, c1, c2, c3] = plane.corners;
         let plane = Self::create_bilinear_surface(c0, c1, c2, c3)?;
-        Ok(TrimmedPlane { plane, trimming_curves, trim_orientations })
+        Ok(TrimmedPlane {
+            plane,
+            trimming_curves,
+            trim_orientations,
+        })
     }
 
     /// Whether the surface is point sized within `tol_3d` (`IsDegeneratePoint`):
@@ -1033,15 +1217,25 @@ impl BSplineSurface {
     ///
     /// Those of `SmSurface::IsDegeneratePoint` for a domain other than the natural
     /// one; `SM_ERR` without NURB.
-    pub fn is_degenerate_point(&self, k: &Kernel, tol_3d: f64, uv_domain: Option<&Extent2d>) -> Result<bool> {
+    pub fn is_degenerate_point(
+        &self,
+        k: &Kernel,
+        tol_3d: f64,
+        uv_domain: Option<&Extent2d>,
+    ) -> Result<bool> {
         // low work - for nonNaturalUVInterval intervals pass the call
         //  along to the general SmSurface::IsDegenerate
-        if uv_domain.is_some_and(|d| !d.are_equal(&self.natural_uv_domain(), EFF_ZERO)) || self.is_kind_of(CRV_ON_SURF_TYPE)? {
+        if uv_domain.is_some_and(|d| !d.are_equal(&self.natural_uv_domain(), EFF_ZERO))
+            || self.is_kind_of(CRV_ON_SURF_TYPE)?
+        {
             return surface_is_degenerate_point(k, self, tol_3d, uv_domain);
         }
 
         // ensure existence of m_pNurb
-        let sur = self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_DEGEN))?;
+        let sur = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::sm_err(OP_DEGEN))?;
 
         // pass the call along
         is_nsrf_degenerate(sur, tol_3d)
@@ -1068,17 +1262,33 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `InvalidInput` for an index outside the net; `SM_ERR` without NURB.
-    pub fn control_point(&self, form: ControlPointForm, u_index: usize, v_index: usize) -> Result<(Point3, f64)> {
+    pub fn control_point(
+        &self,
+        form: ControlPointForm,
+        u_index: usize,
+        v_index: usize,
+    ) -> Result<(Point3, f64)> {
         // locals
         let mut tmp = [0.0, 0.0, 0.0, 1.0]; // Default for non-rational.
-        let pt_size = if form == ControlPointForm::NonRational { 3 } else { 4 };
+        let pt_size = if form == ControlPointForm::NonRational {
+            3
+        } else {
+            4
+        };
         let u_stride = pt_size; // M = 1
         let v_stride = u_stride; // N = 1
 
         // pass the call along
         let vals = self.control_points_expert(
             form,
-            &ControlPointBlock { start_u: u_index, end_u: u_index, start_v: v_index, end_v: v_index, u_stride, v_stride },
+            &ControlPointBlock {
+                start_u: u_index,
+                end_u: u_index,
+                start_v: v_index,
+                end_v: v_index,
+                u_stride,
+                v_stride,
+            },
         )?;
         for (slot, v) in tmp.iter_mut().zip(&vals) {
             *slot = *v;
@@ -1101,12 +1311,30 @@ impl BSplineSurface {
     /// point) a `v_stride` below the point size or a `u_stride` below `v_stride`
     /// times the v count, or an output above [`crate::limits::MAX_ALLOC_BYTES`];
     /// `SM_ERR` without NURB.
-    pub fn control_points_expert(&self, form: ControlPointForm, block: &ControlPointBlock) -> Result<Vec<f64>> {
-        let ControlPointBlock { start_u, end_u, start_v, end_v, u_stride, v_stride } = *block;
+    pub fn control_points_expert(
+        &self,
+        form: ControlPointForm,
+        block: &ControlPointBlock,
+    ) -> Result<Vec<f64>> {
+        let ControlPointBlock {
+            start_u,
+            end_u,
+            start_v,
+            end_v,
+            u_stride,
+            v_stride,
+        } = *block;
         // locals
-        let sur = self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_EXPERT))?;
+        let sur = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::sm_err(OP_EXPERT))?;
         let is_rational = self.is_rational();
-        let pt_size = if form == ControlPointForm::NonRational { 3 } else { 4 };
+        let pt_size = if form == ControlPointForm::NonRational {
+            3
+        } else {
+            4
+        };
 
         // when fetching just one point - don't need the stride info
         let need_stride = end_u > start_u || end_v > start_v;
@@ -1115,12 +1343,18 @@ impl BSplineSurface {
         if need_stride {
             // Criteria for not overwriting ourselves in the output array
             let ok_v_stride = v_stride >= pt_size;
-            let row_size = end_v.checked_add(1).and_then(|end| end.checked_sub(start_v)).and_then(|count| v_stride.checked_mul(count));
+            let row_size = end_v
+                .checked_add(1)
+                .and_then(|end| end.checked_sub(start_v))
+                .and_then(|count| v_stride.checked_mul(count));
             let ok_u_stride = row_size.is_some_and(|size| u_stride >= size);
 
             // check inputs - consistent indexing and strides
             if empty || outside || !ok_u_stride || !ok_v_stride {
-                return Err(SolidError::invalid_input(OP_EXPERT, "inconsistent input args"));
+                return Err(SolidError::invalid_input(
+                    OP_EXPERT,
+                    "inconsistent input args",
+                ));
             }
         }
         // nothing to copy (upstream's loops do not run)
@@ -1129,7 +1363,10 @@ impl BSplineSurface {
         }
         if outside {
             // upstream reads outside the net
-            return Err(SolidError::invalid_input(OP_EXPERT, "control point index outside the net"));
+            return Err(SolidError::invalid_input(
+                OP_EXPERT,
+                "control point index outside the net",
+            ));
         }
 
         let nu = end_u - start_u;
@@ -1141,7 +1378,8 @@ impl BSplineSurface {
             .ok_or_else(|| SolidError::invalid_input(OP_EXPERT, "output too large"))?;
         // the caller's output array upstream: allocated within limits::MAX_ALLOC_BYTES
         // here, so huge strides fail at once instead of zero-filling them
-        let mut out = crate::limits::try_filled(len, 0.0).ok_or_else(|| SolidError::invalid_input(OP_EXPERT, "output too large"))?;
+        let mut out = crate::limits::try_filled(len, 0.0)
+            .ok_or_else(|| SolidError::invalid_input(OP_EXPERT, "output too large"))?;
 
         // copy the requested array of control points into the requested output array
         for (u_cnt, i_u) in (start_u..=end_u).enumerate() {
@@ -1158,12 +1396,16 @@ impl BSplineSurface {
                         }
                     }
                     ControlPointForm::HomogeneousRational => [Some(x), Some(y), Some(z), Some(w)],
-                    ControlPointForm::EuclideanRational => [Some(x / w), Some(y / w), Some(z / w), Some(w)],
+                    ControlPointForm::EuclideanRational => {
+                        [Some(x / w), Some(y / w), Some(z / w), Some(w)]
+                    }
                 };
                 let base = u_cnt * u_stride + v_cnt * v_stride;
                 for (k, v) in vals.iter().enumerate() {
                     if let Some(v) = v {
-                        let slot = out.get_mut(base + k).ok_or_else(|| SolidError::invalid_input(OP_EXPERT, "output slot out of range"))?;
+                        let slot = out.get_mut(base + k).ok_or_else(|| {
+                            SolidError::invalid_input(OP_EXPERT, "output slot out of range")
+                        })?;
                         *slot = *v;
                     }
                 }
@@ -1223,9 +1465,16 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// Those of [`BSplineSurface::set_canonical`] and of `notify`.
-    pub(crate) fn set_canonical_notifying(&mut self, data: &CanonicalSurfaceData<'_>, notify: &mut EditNotify<'_>) -> Result<()> {
+    pub(crate) fn set_canonical_notifying(
+        &mut self,
+        data: &CanonicalSurfaceData<'_>,
+        notify: &mut EditNotify<'_>,
+    ) -> Result<()> {
         // Create a temporary one
-        let tmp = Self::create_canonical(&CanonicalSurfaceData { uv_domain: None, ..*data })?;
+        let tmp = Self::create_canonical(&CanonicalSurfaceData {
+            uv_domain: None,
+            ..*data
+        })?;
 
         notify(NotifyOperation::PreEdit)?;
 
@@ -1248,11 +1497,21 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR` for an index outside the net or without NURB.
-    pub fn set_control_point(&mut self, form: ControlPointForm, u_index: usize, v_index: usize, control_point: Point3, weight: f64) -> Result<()> {
+    pub fn set_control_point(
+        &mut self,
+        form: ControlPointForm,
+        u_index: usize,
+        v_index: usize,
+        control_point: Point3,
+        weight: f64,
+    ) -> Result<()> {
         // (analytic surfaces refuse control point moves: never here)
         let mut control_point = control_point;
         let mut weight = weight;
-        let sur = self.nurb.as_mut().ok_or_else(|| SolidError::sm_err(OP_SET_CP))?;
+        let sur = self
+            .nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::sm_err(OP_SET_CP))?;
 
         // error check - out of bounds indices
         if u_index > sur.n() || v_index > sur.m() {
@@ -1302,15 +1561,28 @@ impl BSplineSurface {
     /// from the natural one).
     pub fn copy_sub_patch(&self, uv_domain: &Extent2d) -> Result<Self> {
         // locals
-        let sur = self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_PATCH))?;
+        let sur = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::sm_err(OP_PATCH))?;
 
         // Trim crUVDomain to NaturalUVDomain (a disjoint domain gives the Init state)
         let nat_uv_domain = self.natural_uv_domain();
-        let uv = nat_uv_domain.intersect(uv_domain).unwrap_or_else(|_| Extent2d::new());
+        let uv = nat_uv_domain
+            .intersect(uv_domain)
+            .unwrap_or_else(|_| Extent2d::new());
 
         // pass the call along
-        let new_sur =
-            extract_patch(sur, Rectangle { ul: uv.min().x, ur: uv.max().x, vb: uv.min().y, vt: uv.max().y }).map_err(SolidError::nl_ser(OP_PATCH))?;
+        let new_sur = extract_patch(
+            sur,
+            Rectangle {
+                ul: uv.min().x,
+                ur: uv.max().x,
+                vb: uv.min().y,
+                vt: uv.max().y,
+            },
+        )
+        .map_err(SolidError::nl_ser(OP_PATCH))?;
 
         // copy sNewSur back into a SmBSplineSurface object
         Ok(Self::from_gw_nurb(&new_sur))
@@ -1329,7 +1601,9 @@ impl BSplineSurface {
         let tol = EFF_ZERO * 100.0 * (1.0 + param.abs());
 
         // If we are close to a knot then split at the knot (status ignored)
-        let knots = self.knots(surf_param, None).map_or_else(|_| Vec::new(), |k| k.0);
+        let knots = self
+            .knots(surf_param, None)
+            .map_or_else(|_| Vec::new(), |k| k.0);
         for &knot in &knots {
             if (knot - param).abs() < tol {
                 param = knot;
@@ -1337,7 +1611,10 @@ impl BSplineSurface {
         }
 
         // locals
-        let sur = self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_SPLIT))?;
+        let sur = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::sm_err(OP_SPLIT))?;
         let dir = match surf_param {
             SurfParamType::U => Direction::U,
             SurfParamType::V => Direction::V,
@@ -1437,8 +1714,13 @@ mod tests {
     /// A rational quadratic arc from `p0` to `p2` with tangent corner `c` and corner
     /// weight `w` (the cosine of half the arc angle).
     fn arc3(p0: [f64; 3], c: [f64; 3], w: f64, p2: [f64; 3]) -> SmCurve {
-        let pw = vec![CPoint::new(p0[0], p0[1], p0[2], 1.0), CPoint::new(c[0] * w, c[1] * w, c[2] * w, w), CPoint::new(p2[0], p2[1], p2[2], 1.0)];
-        let cur = crate::nurbs::crv_basic::Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).expect("curve");
+        let pw = vec![
+            CPoint::new(p0[0], p0[1], p0[2], 1.0),
+            CPoint::new(c[0] * w, c[1] * w, c[2] * w, w),
+            CPoint::new(p2[0], p2[1], p2[2], 1.0),
+        ];
+        let cur = crate::nurbs::crv_basic::Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+            .expect("curve");
         SmCurve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
 
@@ -1455,22 +1737,35 @@ mod tests {
             Vec3::new(4.0, 2.0, 1.0),
         )
         .unwrap();
-        let options = IsoCurveOptions { domain: Some(Extent2d::from_bounds(0.0, 0.5, 1.0, 0.5)), uv_iso_curve: false };
+        let options = IsoCurveOptions {
+            domain: Some(Extent2d::from_bounds(0.0, 0.5, 1.0, 0.5)),
+            uv_iso_curve: false,
+        };
         let ends = |c: &BSplineCurve| {
             let ivl = c.natural_interval();
-            (c.evaluate_point(ivl.min()).unwrap(), c.evaluate_point(ivl.max()).unwrap())
+            (
+                c.evaluate_point(ivl.min()).unwrap(),
+                c.evaluate_point(ivl.max()).unwrap(),
+            )
         };
 
         let mut k = Kernel::default();
-        let upstream = surface.create_iso_parametric_curve(&k, SurfParamType::U, 0.25, options).unwrap();
+        let upstream = surface
+            .create_iso_parametric_curve(&k, SurfParamType::U, 0.25, options)
+            .unwrap();
         let (a, b) = ends(&upstream.curve);
         assert!(a.distance(b) > 1.0, "{a:?} {b:?}");
 
         k.fixes.iso_curve_sliver_domain_is_degenerate = true;
-        let fixed = surface.create_iso_parametric_curve(&k, SurfParamType::U, 0.25, options).unwrap();
+        let fixed = surface
+            .create_iso_parametric_curve(&k, SurfParamType::U, 0.25, options)
+            .unwrap();
         let at = surface.evaluate_point(Point2::new(0.25, 0.5)).unwrap();
         let (a, b) = ends(&fixed.curve);
-        assert!(a.distance(at) < 1e-12 && b.distance(at) < 1e-12, "{a:?} {b:?} {at:?}");
+        assert!(
+            a.distance(at) < 1e-12 && b.distance(at) < 1e-12,
+            "{a:?} {b:?} {at:?}"
+        );
     }
 
     /// WR-103: arcs about two centres (the first two sharing their start point) build a
@@ -1479,9 +1774,24 @@ mod tests {
     fn sphere_from_arcs_about_two_centres() {
         let k = &Kernel::default();
         let arcs = [
-            arc3([5.0, 0.0, 0.0], [5.0, 8.660_254_037_844_386, 0.0], 0.5, [-2.5, 4.330_127_018_922_193, 0.0]),
-            arc3([5.0, 0.0, 0.0], [5.0, 0.0, 5.0], std::f64::consts::FRAC_1_SQRT_2, [10.0, 0.0, 5.0]),
-            arc3([10.0, 5.0, 0.0], [10.0, 5.0, 2.886_751_345_948_129], 0.866_025_403_784_438_6, [10.0, 2.5, 4.330_127_018_922_193]),
+            arc3(
+                [5.0, 0.0, 0.0],
+                [5.0, 8.660_254_037_844_386, 0.0],
+                0.5,
+                [-2.5, 4.330_127_018_922_193, 0.0],
+            ),
+            arc3(
+                [5.0, 0.0, 0.0],
+                [5.0, 0.0, 5.0],
+                std::f64::consts::FRAC_1_SQRT_2,
+                [10.0, 0.0, 5.0],
+            ),
+            arc3(
+                [10.0, 5.0, 0.0],
+                [10.0, 5.0, 2.886_751_345_948_129],
+                0.866_025_403_784_438_6,
+                [10.0, 2.5, 4.330_127_018_922_193],
+            ),
         ];
         let r = BSplineSurface::create_sphere_from_arcs(k, &arcs, 1e-6).unwrap();
         assert_eq!(r.ccw_arcs, vec![0, 1, 2]);
@@ -1517,8 +1827,18 @@ mod tests {
             assert_eq!(ra.len(), rb.len());
             for (pa, pb) in ra.iter().zip(rb) {
                 assert_eq!(
-                    [pa.x.to_bits(), pa.y.to_bits(), pa.z.to_bits(), pa.w.to_bits()],
-                    [pb.x.to_bits(), pb.y.to_bits(), pb.z.to_bits(), pb.w.to_bits()]
+                    [
+                        pa.x.to_bits(),
+                        pa.y.to_bits(),
+                        pa.z.to_bits(),
+                        pa.w.to_bits()
+                    ],
+                    [
+                        pb.x.to_bits(),
+                        pb.y.to_bits(),
+                        pb.z.to_bits(),
+                        pb.w.to_bits()
+                    ]
                 );
             }
         }
@@ -1533,12 +1853,31 @@ mod tests {
     #[test]
     fn sphere_from_arcs_common_centre_refuses_two_centres() {
         let arcs = [
-            arc3([5.0, 0.0, 0.0], [5.0, 8.660_254_037_844_386, 0.0], 0.5, [-2.5, 4.330_127_018_922_193, 0.0]),
-            arc3([5.0, 0.0, 0.0], [5.0, 0.0, 5.0], std::f64::consts::FRAC_1_SQRT_2, [10.0, 0.0, 5.0]),
-            arc3([10.0, 5.0, 0.0], [10.0, 5.0, 2.886_751_345_948_129], 0.866_025_403_784_438_6, [10.0, 2.5, 4.330_127_018_922_193]),
+            arc3(
+                [5.0, 0.0, 0.0],
+                [5.0, 8.660_254_037_844_386, 0.0],
+                0.5,
+                [-2.5, 4.330_127_018_922_193, 0.0],
+            ),
+            arc3(
+                [5.0, 0.0, 0.0],
+                [5.0, 0.0, 5.0],
+                std::f64::consts::FRAC_1_SQRT_2,
+                [10.0, 0.0, 5.0],
+            ),
+            arc3(
+                [10.0, 5.0, 0.0],
+                [10.0, 5.0, 2.886_751_345_948_129],
+                0.866_025_403_784_438_6,
+                [10.0, 2.5, 4.330_127_018_922_193],
+            ),
         ];
         let k = &Kernel::default();
-        let first_centre = curve_is_arc(k, &arcs[0], 5, 1e-6).unwrap().unwrap().frame.origin();
+        let first_centre = curve_is_arc(k, &arcs[0], 5, 1e-6)
+            .unwrap()
+            .unwrap()
+            .frame
+            .origin();
 
         // default: upstream's aliased check accepts the arcs
         let default_sphere = BSplineSurface::create_sphere_from_arcs(k, &arcs, 1e-6).unwrap();
@@ -1549,13 +1888,22 @@ mod tests {
         let mut max_deviation = 0.0_f64;
         for i in 0..=4 {
             for j in 0..=4 {
-                let uv = Point2::new(lo.x + (hi.x - lo.x) * f64::from(i) / 4.0, lo.y + (hi.y - lo.y) * f64::from(j) / 4.0);
-                let d = default_surface.evaluate_point(k, uv).unwrap().distance(first_centre);
+                let uv = Point2::new(
+                    lo.x + (hi.x - lo.x) * f64::from(i) / 4.0,
+                    lo.y + (hi.y - lo.y) * f64::from(j) / 4.0,
+                );
+                let d = default_surface
+                    .evaluate_point(k, uv)
+                    .unwrap()
+                    .distance(first_centre);
                 max_deviation = max_deviation.max((d - 5.0).abs());
             }
         }
         println!("WR-103 default max |distance(first centre) - 5| = {max_deviation:e}");
-        assert!(max_deviation > 0.1, "default sphere max |distance(first centre) - 5| = {max_deviation}");
+        assert!(
+            max_deviation > 0.1,
+            "default sphere max |distance(first centre) - 5| = {max_deviation}"
+        );
 
         // opt-in: the centres differ, so the arcs are refused
         let mut on = Kernel::default();
@@ -1568,7 +1916,8 @@ mod tests {
         // the new flag does not enable the four-arc feature
         let mut four_on = Kernel::default();
         four_on.fixes.sphere_from_arcs_common_centre = true;
-        let err4 = BSplineSurface::create_sphere_from_arcs(&four_on, &four_arcs(), 1e-6).unwrap_err();
+        let err4 =
+            BSplineSurface::create_sphere_from_arcs(&four_on, &four_arcs(), 1e-6).unwrap_err();
         assert_eq!(err4, SolidError::sm_err(OP_SPHERE));
     }
 
@@ -1588,15 +1937,28 @@ mod tests {
         let nb = b.sphere.gw_nurb().expect("nurb");
         assert_nurb_bits_eq(na, nb);
 
-        let first_centre = curve_is_arc(&off, &arcs[0], 5, 1e-6).unwrap().unwrap().frame.origin();
+        let first_centre = curve_is_arc(&off, &arcs[0], 5, 1e-6)
+            .unwrap()
+            .unwrap()
+            .frame
+            .origin();
         let surface = crate::surface::surface::Surface::from(a.sphere);
         let domain = surface.natural_uv_domain_with_nurb(&off).unwrap();
         let (lo, hi) = (domain.min(), domain.max());
         for i in 0..=4 {
             for j in 0..=4 {
-                let uv = Point2::new(lo.x + (hi.x - lo.x) * f64::from(i) / 4.0, lo.y + (hi.y - lo.y) * f64::from(j) / 4.0);
-                let d = surface.evaluate_point(&off, uv).unwrap().distance(first_centre);
-                assert!((d - 5.0).abs() <= 1e-9 * d.abs().max(5.0), "{uv:?}: {d} from {first_centre:?}");
+                let uv = Point2::new(
+                    lo.x + (hi.x - lo.x) * f64::from(i) / 4.0,
+                    lo.y + (hi.y - lo.y) * f64::from(j) / 4.0,
+                );
+                let d = surface
+                    .evaluate_point(&off, uv)
+                    .unwrap()
+                    .distance(first_centre);
+                assert!(
+                    (d - 5.0).abs() <= 1e-9 * d.abs().max(5.0),
+                    "{uv:?}: {d} from {first_centre:?}"
+                );
             }
         }
     }
@@ -1606,17 +1968,34 @@ mod tests {
     /// control point, weight and knot zero, sized like the surface's direction.
     #[test]
     fn iso_curve_at_knot_above_degree_is_the_zero_curve() {
-        let net = (0..4).map(|i| (0..2).map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW)).collect()).collect();
-        let sur = Surface::new(net, 1, 1, vec![0.0, 0.0, 0.5, 0.5, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).expect("surface");
+        let net = (0..4)
+            .map(|i| {
+                (0..2)
+                    .map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW))
+                    .collect()
+            })
+            .collect();
+        let sur = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 0.5, 0.5, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .expect("surface");
         let s = BSplineSurface::from_nurb(sur, false);
         let k = Kernel::default();
-        let iso = s.create_iso_parametric_curve(&k, SurfParamType::U, 0.5, IsoCurveOptions::default()).expect("iso curve");
+        let iso = s
+            .create_iso_parametric_curve(&k, SurfParamType::U, 0.5, IsoCurveOptions::default())
+            .expect("iso curve");
         let cur = iso.curve.gw_nurb().expect("nurb");
         assert_eq!((cur.n(), cur.degree(), cur.m()), (1, 1, 3));
         assert!(cur.cpts().iter().all(|c| *c == CPoint::ZERO));
         assert!(cur.knots().iter().all(|&u| u == 0.0));
         // a regular u gives the real curve
-        let iso = s.create_iso_parametric_curve(&k, SurfParamType::U, 0.25, IsoCurveOptions::default()).expect("iso curve");
+        let iso = s
+            .create_iso_parametric_curve(&k, SurfParamType::U, 0.25, IsoCurveOptions::default())
+            .expect("iso curve");
         let cur = iso.curve.gw_nurb().expect("nurb");
         assert!(cur.cpts().iter().all(|c| c.w == NOW));
     }
@@ -1627,14 +2006,23 @@ mod tests {
         let (r, theta) = (2.0_f64, 40.0_f64.to_radians());
         let u = |i: usize| {
             let phi = std::f64::consts::FRAC_PI_2 * i as f64;
-            [theta.sin() * phi.cos(), theta.sin() * phi.sin(), theta.cos()]
+            [
+                theta.sin() * phi.cos(),
+                theta.sin() * phi.sin(),
+                theta.cos(),
+            ]
         };
         (0..4)
             .map(|i| {
                 let (a, b) = (u(i), u((i + 1) % 4));
                 let cos = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
                 let c = [0, 1, 2].map(|j| r * (a[j] + b[j]) / (1.0 + cos));
-                arc3([0, 1, 2].map(|j| r * a[j]), c, (cos.acos() / 2.0).cos(), [0, 1, 2].map(|j| r * b[j]))
+                arc3(
+                    [0, 1, 2].map(|j| r * a[j]),
+                    c,
+                    (cos.acos() / 2.0).cos(),
+                    [0, 1, 2].map(|j| r * b[j]),
+                )
             })
             .collect()
     }
@@ -1647,13 +2035,18 @@ mod tests {
         let arcs = four_arcs();
         assert!(BSplineSurface::create_sphere_from_arcs(&k, &arcs, 1e-6).is_err());
         k.fixes.fillet_corner_sphere_from_four_arcs = true;
-        let sphere = BSplineSurface::create_sphere_from_arcs(&k, &arcs, 1e-6).unwrap().sphere;
+        let sphere = BSplineSurface::create_sphere_from_arcs(&k, &arcs, 1e-6)
+            .unwrap()
+            .sphere;
         let surface = crate::surface::surface::Surface::from(sphere);
         let domain = surface.natural_uv_domain_with_nurb(&k).unwrap();
         let (lo, hi) = (domain.min(), domain.max());
         for i in 0..=6 {
             for j in 0..=6 {
-                let uv = Point2::new(lo.x + (hi.x - lo.x) * f64::from(i) / 6.0, lo.y + (hi.y - lo.y) * f64::from(j) / 6.0);
+                let uv = Point2::new(
+                    lo.x + (hi.x - lo.x) * f64::from(i) / 6.0,
+                    lo.y + (hi.y - lo.y) * f64::from(j) / 6.0,
+                );
                 let d = surface.evaluate_point(&k, uv).unwrap().length();
                 assert!((d - 2.0).abs() < 1e-9, "{uv:?}: {d}");
             }
@@ -1681,7 +2074,14 @@ mod tests {
                     .collect()
             })
             .collect();
-        let sur = Surface::new(net, 2, 2, vec![0.0, 0.0, 0.0, 2.0, 2.0, 2.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).expect("surface");
+        let sur = Surface::new(
+            net,
+            2,
+            2,
+            vec![0.0, 0.0, 0.0, 2.0, 2.0, 2.0],
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .expect("surface");
         BSplineSurface::from_nurb(sur, false)
     }
 
@@ -1699,13 +2099,28 @@ mod tests {
     fn control_points_and_bilinear() {
         let s = patch(true);
         assert!(!s.is_bilinear());
-        let (p, w) = s.control_point(ControlPointForm::EuclideanRational, 1, 2).expect("cp");
+        let (p, w) = s
+            .control_point(ControlPointForm::EuclideanRational, 1, 2)
+            .expect("cp");
         assert_eq!((p, w), (Point3::new(1.0, 2.0, 0.5), 2.0));
-        let (p, w) = s.control_point(ControlPointForm::NonRational, 0, 0).expect("cp");
+        let (p, w) = s
+            .control_point(ControlPointForm::NonRational, 0, 0)
+            .expect("cp");
         assert_eq!((p, w), (Point3::new(0.0, 0.0, 0.0), 1.0));
-        assert!(s.control_point(ControlPointForm::NonRational, 3, 0).is_err());
-        let block = ControlPointBlock { start_u: 0, end_u: 1, start_v: 1, end_v: 2, u_stride: 8, v_stride: 4 };
-        let v = s.control_points_expert(ControlPointForm::HomogeneousRational, &block).expect("expert");
+        assert!(s
+            .control_point(ControlPointForm::NonRational, 3, 0)
+            .is_err());
+        let block = ControlPointBlock {
+            start_u: 0,
+            end_u: 1,
+            start_v: 1,
+            end_v: 2,
+            u_stride: 8,
+            v_stride: 4,
+        };
+        let v = s
+            .control_points_expert(ControlPointForm::HomogeneousRational, &block)
+            .expect("expert");
         assert_eq!(v.len(), 16);
         assert_eq!(v.get(12..16), Some(&[2.0, 4.0, 1.0, 2.0][..]));
     }
@@ -1713,10 +2128,20 @@ mod tests {
     #[test]
     fn control_points_expert_max_end_v_rejected() {
         let s = patch(true);
-        let block = ControlPointBlock { start_u: 0, end_u: 1, start_v: 0, end_v: usize::MAX, u_stride: 8, v_stride: 4 };
+        let block = ControlPointBlock {
+            start_u: 0,
+            end_u: 1,
+            start_v: 0,
+            end_v: usize::MAX,
+            u_stride: 8,
+            v_stride: 4,
+        };
         assert_eq!(
             s.control_points_expert(ControlPointForm::HomogeneousRational, &block),
-            Err(SolidError::invalid_input(OP_EXPERT, "inconsistent input args"))
+            Err(SolidError::invalid_input(
+                OP_EXPERT,
+                "inconsistent input args"
+            ))
         );
     }
 
@@ -1735,10 +2160,20 @@ mod tests {
             (0, 1, 0, 1, 8, 3),
             (0, 1, 0, 1, 7, 4),
         ] {
-            let block = ControlPointBlock { start_u, end_u, start_v, end_v, u_stride, v_stride };
+            let block = ControlPointBlock {
+                start_u,
+                end_u,
+                start_v,
+                end_v,
+                u_stride,
+                v_stride,
+            };
             assert_eq!(
                 s.control_points_expert(ControlPointForm::HomogeneousRational, &block),
-                Err(SolidError::invalid_input(OP_EXPERT, "inconsistent input args")),
+                Err(SolidError::invalid_input(
+                    OP_EXPERT,
+                    "inconsistent input args"
+                )),
                 "{block:?}"
             );
         }
@@ -1749,7 +2184,14 @@ mod tests {
     #[test]
     fn control_points_expert_huge_output_is_refused() {
         let s = patch(true);
-        let block = ControlPointBlock { start_u: 0, end_u: 1, start_v: 0, end_v: 1, u_stride: 1 << 31, v_stride: 4 };
+        let block = ControlPointBlock {
+            start_u: 0,
+            end_u: 1,
+            start_v: 0,
+            end_v: 1,
+            u_stride: 1 << 31,
+            v_stride: 4,
+        };
         assert_eq!(
             s.control_points_expert(ControlPointForm::HomogeneousRational, &block),
             Err(SolidError::invalid_input(OP_EXPERT, "output too large"))
@@ -1760,26 +2202,61 @@ mod tests {
     fn control_points_expert_single_point_ignores_strides() {
         let s = patch(true);
         for stride in [0, usize::MAX] {
-            let block = ControlPointBlock { start_u: 1, end_u: 1, start_v: 2, end_v: 2, u_stride: stride, v_stride: stride };
-            assert_eq!(s.control_points_expert(ControlPointForm::HomogeneousRational, &block), Ok(vec![2.0, 4.0, 1.0, 2.0]));
-            let outside = ControlPointBlock { start_v: usize::MAX, end_v: usize::MAX, ..block };
+            let block = ControlPointBlock {
+                start_u: 1,
+                end_u: 1,
+                start_v: 2,
+                end_v: 2,
+                u_stride: stride,
+                v_stride: stride,
+            };
+            assert_eq!(
+                s.control_points_expert(ControlPointForm::HomogeneousRational, &block),
+                Ok(vec![2.0, 4.0, 1.0, 2.0])
+            );
+            let outside = ControlPointBlock {
+                start_v: usize::MAX,
+                end_v: usize::MAX,
+                ..block
+            };
             assert_eq!(
                 s.control_points_expert(ControlPointForm::HomogeneousRational, &outside),
-                Err(SolidError::invalid_input(OP_EXPERT, "control point index outside the net"))
+                Err(SolidError::invalid_input(
+                    OP_EXPERT,
+                    "control point index outside the net"
+                ))
             );
-            let empty = ControlPointBlock { start_u: usize::MAX, end_u: 0, ..block };
-            assert_eq!(s.control_points_expert(ControlPointForm::HomogeneousRational, &empty), Ok(Vec::new()));
+            let empty = ControlPointBlock {
+                start_u: usize::MAX,
+                end_u: 0,
+                ..block
+            };
+            assert_eq!(
+                s.control_points_expert(ControlPointForm::HomogeneousRational, &empty),
+                Ok(Vec::new())
+            );
         }
     }
 
     #[test]
     fn set_control_point_euclidean_makes_rational() {
         let mut s = patch(false);
-        s.set_control_point(ControlPointForm::EuclideanRational, 1, 1, Point3::new(1.0, 1.0, 2.0), 0.5).expect("set");
+        s.set_control_point(
+            ControlPointForm::EuclideanRational,
+            1,
+            1,
+            Point3::new(1.0, 1.0, 2.0),
+            0.5,
+        )
+        .expect("set");
         assert!(s.is_rational());
-        let (p, w) = s.control_point(ControlPointForm::EuclideanRational, 1, 1).expect("cp");
+        let (p, w) = s
+            .control_point(ControlPointForm::EuclideanRational, 1, 1)
+            .expect("cp");
         assert_eq!((p, w), (Point3::new(1.0, 1.0, 2.0), 0.5));
-        assert!(s.set_control_point(ControlPointForm::NonRational, 5, 0, Point3::ZERO, 1.0).is_err());
+        assert!(s
+            .set_control_point(ControlPointForm::NonRational, 5, 0, Point3::ZERO, 1.0)
+            .is_err());
     }
 
     #[test]
@@ -1801,49 +2278,116 @@ mod tests {
         assert_eq!(r.natural_uv_domain().min().x, 1.0);
         assert!(s.split_at(0.0, SurfParamType::U).is_err());
         assert!(s.split_at(1.0, SurfParamType::Both).is_err());
-        let sub = s.copy_sub_patch(&Extent2d::from_bounds(0.5, 0.25, 5.0, 0.75)).expect("patch");
+        let sub = s
+            .copy_sub_patch(&Extent2d::from_bounds(0.5, 0.25, 5.0, 0.75))
+            .expect("patch");
         let d = sub.natural_uv_domain();
-        assert_eq!((d.min().x, d.max().x, d.min().y, d.max().y), (0.5, 2.0, 0.25, 0.75));
-        assert!(s.copy_sub_patch(&Extent2d::from_bounds(5.0, 5.0, 6.0, 6.0)).is_err());
+        assert_eq!(
+            (d.min().x, d.max().x, d.min().y, d.max().y),
+            (0.5, 2.0, 0.25, 0.75)
+        );
+        assert!(s
+            .copy_sub_patch(&Extent2d::from_bounds(5.0, 5.0, 6.0, 6.0))
+            .is_err());
     }
 
     #[test]
     fn iso_curve_clamps_and_trims() {
         let k = Kernel::default();
         let s = patch(false);
-        let c = s.create_iso_parametric_curve(&k, SurfParamType::U, 2.0 + 1e-9, IsoCurveOptions::default()).expect("iso");
+        let c = s
+            .create_iso_parametric_curve(
+                &k,
+                SurfParamType::U,
+                2.0 + 1e-9,
+                IsoCurveOptions::default(),
+            )
+            .expect("iso");
         let ivl = c.curve.natural_interval();
         assert_eq!((ivl.min(), ivl.max()), (0.0, 1.0));
-        assert!(s.create_iso_parametric_curve(&k, SurfParamType::U, 2.1, IsoCurveOptions::default()).is_err());
-        let opts = IsoCurveOptions { domain: Some(Extent2d::from_bounds(0.0, 0.25, 2.0, 0.75)), uv_iso_curve: false };
-        let c = s.create_iso_parametric_curve(&k, SurfParamType::U, 1.0, opts).expect("iso");
+        assert!(s
+            .create_iso_parametric_curve(&k, SurfParamType::U, 2.1, IsoCurveOptions::default())
+            .is_err());
+        let opts = IsoCurveOptions {
+            domain: Some(Extent2d::from_bounds(0.0, 0.25, 2.0, 0.75)),
+            uv_iso_curve: false,
+        };
+        let c = s
+            .create_iso_parametric_curve(&k, SurfParamType::U, 1.0, opts)
+            .expect("iso");
         let ivl = c.curve.natural_interval();
         assert_eq!((ivl.min(), ivl.max()), (0.25, 0.75));
-        let opts = IsoCurveOptions { domain: None, uv_iso_curve: true };
-        let c = s.create_iso_parametric_curve(&k, SurfParamType::U, 1.0, opts).expect("iso u");
+        let opts = IsoCurveOptions {
+            domain: None,
+            uv_iso_curve: true,
+        };
+        let c = s
+            .create_iso_parametric_curve(&k, SurfParamType::U, 1.0, opts)
+            .expect("iso u");
         assert!(c.uv_iso_curve.is_some());
-        let c = s.create_iso_parametric_curve(&k, SurfParamType::V, 0.5, opts).expect("iso v");
+        let c = s
+            .create_iso_parametric_curve(&k, SurfParamType::V, 0.5, opts)
+            .expect("iso v");
         assert!(c.uv_iso_curve.is_none());
         assert!(matches!(
-            BSplineSurface::new().create_iso_parametric_curve(&k, SurfParamType::U, 0.0, IsoCurveOptions::default()),
+            BSplineSurface::new().create_iso_parametric_curve(
+                &k,
+                SurfParamType::U,
+                0.0,
+                IsoCurveOptions::default()
+            ),
             Err(SolidError::Upstream { code: 1006, .. })
         ));
     }
 
     #[test]
     fn revolution_of_a_line() {
-        let line = BSplineCurve::create_line_segment(3, Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0)).expect("line");
-        let s = BSplineSurface::create_surf_of_revolution(&Kernel::default(), &line, Point3::ZERO, Vec3::new(0.0, 0.0, 3.0), 90.0, false, None)
-            .expect("rev");
+        let line = BSplineCurve::create_line_segment(
+            3,
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 2.0),
+        )
+        .expect("line");
+        let s = BSplineSurface::create_surf_of_revolution(
+            &Kernel::default(),
+            &line,
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 3.0),
+            90.0,
+            false,
+            None,
+        )
+        .expect("rev");
         assert_eq!(s.form(), BSplineSurfaceForm::SurfOfRevolution);
         assert_eq!(s.degree(SurfParamType::U), 2);
         assert_eq!(s.degree(SurfParamType::V), 1);
-        let on_axis = BSplineCurve::create_line_segment(3, Point3::ZERO, Point3::new(0.0, 0.0, 1.0)).expect("axis line");
-        assert!(BSplineSurface::create_surf_of_revolution(&Kernel::default(), &on_axis, Point3::ZERO, Vec3::new(0.0, 0.0, 1.0), 90.0, true, None)
-            .is_err());
+        let on_axis =
+            BSplineCurve::create_line_segment(3, Point3::ZERO, Point3::new(0.0, 0.0, 1.0))
+                .expect("axis line");
+        assert!(BSplineSurface::create_surf_of_revolution(
+            &Kernel::default(),
+            &on_axis,
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 1.0),
+            90.0,
+            true,
+            None
+        )
+        .is_err());
         // `SER(sAxisDir.Unitize())`: a zero axis is the exact `SM_ERR_INVALID_INPUT`
-        let r = BSplineSurface::create_surf_of_revolution(&Kernel::default(), &line, Point3::ZERO, Vec3::new(0.0, 0.0, -0.0), 90.0, false, None);
-        assert_eq!(r.err().and_then(|e| e.sm_status()), Some(SM_ERR_INVALID_INPUT));
+        let r = BSplineSurface::create_surf_of_revolution(
+            &Kernel::default(),
+            &line,
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, -0.0),
+            90.0,
+            false,
+            None,
+        );
+        assert_eq!(
+            r.err().and_then(|e| e.sm_status()),
+            Some(SM_ERR_INVALID_INPUT)
+        );
     }
 
     #[test]
@@ -1854,16 +2398,29 @@ mod tests {
                 .into_iter()
                 .map(|(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 2.0, NOW)])
                 .collect();
-            let nurb = Surface::new(net, 2, 1, vec![-1.0, -1.0, -1.0, 3.0, 3.0, 3.0], vec![2.0, 2.0, 4.0, 4.0]).unwrap();
+            let nurb = Surface::new(
+                net,
+                2,
+                1,
+                vec![-1.0, -1.0, -1.0, 3.0, 3.0, 3.0],
+                vec![2.0, 2.0, 4.0, 4.0],
+            )
+            .unwrap();
             let mut s = BSplineSurface::from_nurb(nurb, false);
             if swap_uv {
                 s.swap_uv().unwrap();
             }
             let domain = s.natural_uv_domain();
             let samples = [(0.0, 0.0), (0.25, 0.75), (0.5, 0.5), (1.0, 1.0)];
-            let before: Vec<_> = samples.iter().map(|&(u, v)| s.evaluate_point(domain.evaluate(u, v)).unwrap()).collect();
+            let before: Vec<_> = samples
+                .iter()
+                .map(|&(u, v)| s.evaluate_point(domain.evaluate(u, v)).unwrap())
+                .collect();
             let copy = s.copy_and_add_analytics(k).unwrap();
-            assert!(matches!(copy.kind(), crate::surface::surface::SurfaceKind::SurfOfExtrusion(_)));
+            assert!(matches!(
+                copy.kind(),
+                crate::surface::surface::SurfaceKind::SurfOfExtrusion(_)
+            ));
             if let crate::surface::surface::SurfaceKind::SurfOfExtrusion(extrusion) = copy.kind() {
                 // Only swapped, unequal domains make Reparameterize build the NURB.
                 assert_eq!(extrusion.base().gw_nurb().is_some(), swap_uv);
@@ -1881,7 +2438,7 @@ mod tests {
         }
     }
 
-    /// #387's half cylinder (centre (0,50), r 40, z -60..60) as upstream fork's record has
+    /// #387's half cylinder (centre (0,50), r 40, z -60..60) as SolidCraft's record has
     /// it: a rational quadratic in four equal spans (weights 1, .75, .5, .5, .75, 1).
     fn rational_half_cylinder() -> BSplineSurface {
         let ring = [
@@ -1893,7 +2450,15 @@ mod tests {
             (32.714_727_726_319_09, 73.016_224_490_406_96),
         ];
         let w = [1.0, 0.75, 0.5, 0.5, 0.75, 1.0];
-        let net = ring.iter().zip(w).map(|(&(x, y), w)| [-60.0, 60.0].map(|z| CPoint::new(w * x, w * y, w * z, w)).to_vec()).collect();
+        let net = ring
+            .iter()
+            .zip(w)
+            .map(|(&(x, y), w)| {
+                [-60.0, 60.0]
+                    .map(|z| CPoint::new(w * x, w * y, w * z, w))
+                    .to_vec()
+            })
+            .collect();
         let knots = vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0];
         let nurb = Surface::new(net, 2, 1, knots, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         BSplineSurface::from_nurb(nurb, false)
@@ -1919,13 +2484,19 @@ mod tests {
             }
             worst
         };
-        assert!(!matches!(off.kind(), crate::surface::surface::SurfaceKind::BSpline(_)), "recognised as analytic");
+        assert!(
+            !matches!(off.kind(), crate::surface::surface::SurfaceKind::BSpline(_)),
+            "recognised as analytic"
+        );
         let off_gap = worst(&k, &off);
         assert!(off_gap > 1e-3, "default copy is off by {off_gap}");
 
         k.fixes.analytic_copy_keeps_parameterization = true;
         let on = s.copy_and_add_analytics(&k).unwrap();
-        assert!(matches!(on.kind(), crate::surface::surface::SurfaceKind::BSpline(_)));
+        assert!(matches!(
+            on.kind(),
+            crate::surface::surface::SurfaceKind::BSpline(_)
+        ));
         assert!(worst(&k, &on) < 1e-12);
         // a surface whose analytic form shares its parameterization stays analytic
         let ext = {
@@ -1933,10 +2504,20 @@ mod tests {
                 .into_iter()
                 .map(|(x, y)| vec![CPoint::new(x, y, 0.0, NOW), CPoint::new(x, y, 2.0, NOW)])
                 .collect();
-            let nurb = Surface::new(net, 2, 1, vec![-1.0, -1.0, -1.0, 3.0, 3.0, 3.0], vec![2.0, 2.0, 4.0, 4.0]).unwrap();
+            let nurb = Surface::new(
+                net,
+                2,
+                1,
+                vec![-1.0, -1.0, -1.0, 3.0, 3.0, 3.0],
+                vec![2.0, 2.0, 4.0, 4.0],
+            )
+            .unwrap();
             BSplineSurface::from_nurb(nurb, false)
         };
-        assert!(!matches!(ext.copy_and_add_analytics(&k).unwrap().kind(), crate::surface::surface::SurfaceKind::BSpline(_)));
+        assert!(!matches!(
+            ext.copy_and_add_analytics(&k).unwrap().kind(),
+            crate::surface::surface::SurfaceKind::BSpline(_)
+        ));
     }
 
     #[test]
@@ -1945,19 +2526,31 @@ mod tests {
         let s = patch(false);
         // no recogniser takes the patch: a B-spline copy
         let copy = s.copy_and_add_analytics(k).unwrap();
-        assert!(matches!(copy.kind(), crate::surface::surface::SurfaceKind::BSpline(_)));
+        assert!(matches!(
+            copy.kind(),
+            crate::surface::surface::SurfaceKind::BSpline(_)
+        ));
         // (wired through surface.surface_p1 / surface.surface_p7)
         assert!(s.max_analytic_domain(k,).is_ok());
         assert!(s.is_degenerate_point(k, 1e-6, None).is_ok());
         let sub = Extent2d::from_bounds(0.0, 0.0, 0.5, 0.5);
         assert!(!s.is_degenerate_point(k, 1e-6, Some(&sub)).unwrap());
-        assert!(matches!(BSplineSurface::create_sphere_from_arcs(k, &[], 1e-6), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            BSplineSurface::create_sphere_from_arcs(k, &[], 1e-6),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
     fn trimmed_plane_from_rectangle() {
-        let c1 = BSplineCurve::create_line_segment(3, Point3::ZERO, Point3::new(1.0, 0.0, 0.0)).expect("c1");
-        let c2 = BSplineCurve::create_line_segment(3, Point3::new(0.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0)).expect("c2");
+        let c1 = BSplineCurve::create_line_segment(3, Point3::ZERO, Point3::new(1.0, 0.0, 0.0))
+            .expect("c1");
+        let c2 = BSplineCurve::create_line_segment(
+            3,
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+        )
+        .expect("c2");
         let r = BSplineSurface::create_trimmed_plane_from_ruled(&Kernel::default(), &c1, &c2);
         // the lines run the same way: param1 = 0, param2 = 1
         let t = r.expect("plane");

@@ -1,6 +1,6 @@
 //! The spring curve on a face at a setback corner: the curve from one round's rail end to the
 //! next one's, exactly on the face and tangent to both rails, built in the face's rational
-//! parameter plane (solidcore#2343, built in solidcore from the upstream fork's work in
+//! parameter plane (solidcore#2343, built in solidcore from the SolidCraft fork's work in
 //! progress on smlib#85 part C, `SmBlendSetback::SpringCurve` at tangency-labs/smlib
 //! 37c9e1d; no fork commit).
 //!
@@ -66,7 +66,12 @@ pub struct SpringCurve {
 /// The parameter-plane point and tangent of a point `x` with a tangent `t` on `face`, in the
 /// frame `(o, e1, e2, e3)` (the closure `toPlane`). `SM_ERR` where the point is on a
 /// quadric's axis or pole, or more than a half turn about a cylinder's or cone's axis.
-fn to_plane(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), x: Point3, t: Vec3) -> Result<([f64; 2], [f64; 2])> {
+fn to_plane(
+    face: &Face,
+    frame: (Vec3, Vec3, Vec3, Vec3),
+    x: Point3,
+    t: Vec3,
+) -> Result<([f64; 2], [f64; 2])> {
     let (o, e1, e2, e3) = frame;
     let r = face.radius;
     let u = x - o;
@@ -79,7 +84,13 @@ fn to_plane(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), x: Point3, t: Vec3) ->
             if !(den > EFF_ZERO * r) {
                 return Err(sm_err());
             }
-            Ok(([u1 / den, u2 / den], [(d1 * den - u1 * d3) / (den * den), (d2 * den - u2 * d3) / (den * den)]))
+            Ok((
+                [u1 / den, u2 / den],
+                [
+                    (d1 * den - u1 * d3) / (den * den),
+                    (d2 * den - u2 * d3) / (den * den),
+                ],
+            ))
         }
         FaceKind::Cylinder | FaceKind::Cone => {
             let rho = sqrt(u1 * u1 + u2 * u2);
@@ -99,7 +110,12 @@ fn to_plane(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), x: Point3, t: Vec3) ->
 
 /// The face's parametric partials along the parameter-plane parabola `(cu, cv)` (the closure
 /// `tangents`).
-fn partials(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), cu: &[f64], cv: &[f64]) -> Result<[Vec<Hom>; 2]> {
+fn partials(
+    face: &Face,
+    frame: (Vec3, Vec3, Vec3, Vec3),
+    cu: &[f64],
+    cv: &[f64],
+) -> Result<[Vec<Hom>; 2]> {
     let (o, e1, e2, e3) = frame;
     let r = face.radius;
     let mut xyz: [Vec<Vec3>; 2] = [Vec::new(), Vec::new()];
@@ -140,7 +156,11 @@ fn partials(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), cu: &[f64], cv: &[f64]
             } else {
                 let kk = face.slope;
                 for i in 0..5 {
-                    x1.push(e1 * (kk * (1.0 - el(&tt, i)?)) + e2 * (2.0 * kk * el(&t4, i)?) + e3 * (1.0 + el(&tt, i)?));
+                    x1.push(
+                        e1 * (kk * (1.0 - el(&tt, i)?))
+                            + e2 * (2.0 * kk * el(&t4, i)?)
+                            + e3 * (1.0 + el(&tt, i)?),
+                    );
                     w1.push(0.0);
                 }
             }
@@ -165,11 +185,21 @@ fn partials(face: &Face, frame: (Vec3, Vec3, Vec3, Vec3), cu: &[f64], cv: &[f64]
 /// run parallel or cross behind P or Q (no corner region between the rails), or a weight
 /// would not stay positive; `SM_ERR` (no reason) where the frame cannot be made, or a point
 /// lies on a quadric's axis or pole or more than a half turn about its axis from the other.
-pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> core::result::Result<SpringCurve, Refusal> {
+pub fn spring_curve(
+    face: &Face,
+    p: Point3,
+    tp: Vec3,
+    q: Point3,
+    tq: Vec3,
+) -> core::result::Result<SpringCurve, Refusal> {
     let o = face.point;
     // the frame: e3 the axis (a plane's normal), e1 radial halfway between P and Q (a
     // plane's: P to Q)
-    let mut e3 = if face.kind == FaceKind::Plane { face.normal } else { face.axis };
+    let mut e3 = if face.kind == FaceKind::Plane {
+        face.normal
+    } else {
+        face.axis
+    };
     e3 = e3.unitize()?;
     let mut e1 = match face.kind {
         FaceKind::Plane => q - p,
@@ -198,14 +228,18 @@ pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> co
     // X^: P^ + a dP^ = Q^ - b dQ^, i.e. a dP^ + b dQ^ = Q^ - P^
     let det = dp[0] * dq[1] - dp[1] * dq[0];
     if !(det.abs() > EFF_ZERO) {
-        return Err(Refusal::invalid("SmBlendSetback: two rails on a face run parallel (no corner region between them)"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: two rails on a face run parallel (no corner region between them)",
+        ));
     }
     let r0 = qq[0] - pp[0];
     let r1 = qq[1] - pp[1];
     let a = (r0 * dq[1] - r1 * dq[0]) / det;
     let b = (dp[0] * r1 - dp[1] * r0) / det;
     if !(a > 0.0) || !(b > 0.0) {
-        return Err(Refusal::invalid("SmBlendSetback: two rounds' rails on a face cross behind their ends (no corner region between them)"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: two rounds' rails on a face cross behind their ends (no corner region between them)",
+        ));
     }
     let su: Bern = vec![pp[0], pp[0] + a * dp[0], qq[0]];
     let sv: Bern = vec![pp[1], pp[1] + a * dp[1], qq[1]];
@@ -242,7 +276,10 @@ pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> co
                 *el_mut(&mut sw, i)? = 1.0 + el(&tt, i)?;
                 *el_mut(&mut one_minus, i)? = 1.0 - el(&tt, i)?;
             }
-            let two_t = bern_elevate(&[2.0 * el(&su, 0)?, 2.0 * el(&su, 1)?, 2.0 * el(&su, 2)?], 4)?;
+            let two_t = bern_elevate(
+                &[2.0 * el(&su, 0)?, 2.0 * el(&su, 1)?, 2.0 * el(&su, 2)?],
+                4,
+            )?;
             if face.kind == FaceKind::Cylinder {
                 let c1: Bern = one_minus.iter().map(|&x| x * r).collect();
                 let c2: Bern = two_t.iter().map(|&x| x * r).collect();
@@ -257,8 +294,17 @@ pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> co
                 *el_mut(&mut c3, 2)? = 0.5 * (el(&c3, 1)? + el(&c3, 3)?);
                 (c1, c2, c3, sw)
             } else {
-                let rho: Bern = vec![r + face.slope * el(&sv, 0)?, r + face.slope * el(&sv, 1)?, r + face.slope * el(&sv, 2)?];
-                (bern_mul(&rho, &one_minus)?, bern_mul(&rho, &two_t)?, bern_mul(&sv, &sw)?, bern_elevate(&sw, 6)?)
+                let rho: Bern = vec![
+                    r + face.slope * el(&sv, 0)?,
+                    r + face.slope * el(&sv, 1)?,
+                    r + face.slope * el(&sv, 2)?,
+                ];
+                (
+                    bern_mul(&rho, &one_minus)?,
+                    bern_mul(&rho, &two_t)?,
+                    bern_mul(&sv, &sw)?,
+                    bern_elevate(&sw, 6)?,
+                )
             }
         }
     };
@@ -269,7 +315,9 @@ pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> co
         let wi = el(&w, i)?;
         let x = o * wi + e1 * el(&c1, i)? + e2 * el(&c2, i)? + e3 * el(&c3, i)?;
         if !(wi > 0.0) {
-            return Err(Refusal::invalid("SmBlendSetback: a spring curve's weight would not stay positive"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: a spring curve's weight would not stay positive",
+            ));
         }
         *h = [x.x, x.y, x.z, wi];
     }
@@ -296,8 +344,14 @@ pub fn spring_curve(face: &Face, p: Point3, tp: Vec3, q: Point3, tq: Vec3) -> co
     let ur = [u2, 0.5 * (u1 + u2), ul[2]];
     let vr = [v2, 0.5 * (v1 + v2), vl[2]];
     Ok(SpringCurve {
-        from_p: SpringHalf { curve: left, partials: partials(face, frame, &ul, &vl)? },
-        from_q: SpringHalf { curve: right, partials: partials(face, frame, &ur, &vr)? },
+        from_p: SpringHalf {
+            curve: left,
+            partials: partials(face, frame, &ul, &vl)?,
+        },
+        from_q: SpringHalf {
+            curve: right,
+            partials: partials(face, frame, &ur, &vr)?,
+        },
     })
 }
 
@@ -341,7 +395,11 @@ mod tests {
         assert!(euclid_of(&fp[0]).distance(p) <= 1e-12 * size);
         assert!(euclid_of(&fq[0]).distance(q) <= 1e-12 * size);
         let (ep, eq) = (euclid_of(fp.last().unwrap()), euclid_of(fq.last().unwrap()));
-        assert!(ep.distance(eq) <= 1e-12 * size, "halves apart by {}", ep.distance(eq));
+        assert!(
+            ep.distance(eq) <= 1e-12 * size,
+            "halves apart by {}",
+            ep.distance(eq)
+        );
         let angle = |a: Vec3, b: Vec3| a.cross(b).length().atan2(a.dot(b));
         let leave_p = euclid_of(&fp[1]) - euclid_of(&fp[0]);
         let leave_q = euclid_of(&fq[1]) - euclid_of(&fq[0]);
@@ -351,7 +409,12 @@ mod tests {
 
     /// A point and the unit tangent of the curve `(theta, h)(s)` on a surface of revolution
     /// about z of radius `rho(h)`, at s (central differences of the closed form, 1e-6).
-    fn on_revolution(rho: impl Fn(f64) -> f64, theta: impl Fn(f64) -> f64, h: impl Fn(f64) -> f64, s: f64) -> (Point3, Vec3) {
+    fn on_revolution(
+        rho: impl Fn(f64) -> f64,
+        theta: impl Fn(f64) -> f64,
+        h: impl Fn(f64) -> f64,
+        s: f64,
+    ) -> (Point3, Vec3) {
         let x = |s: f64| {
             let (t, z) = (theta(s), h(s));
             Vec3::new(rho(z) * t.cos(), rho(z) * t.sin(), z)
@@ -362,8 +425,13 @@ mod tests {
 
     #[test]
     fn spring_curves_lie_on_a_cylinder_a_cone_and_a_sphere() {
-        let cylinder =
-            Face { point: Vec3::new(0.0, 0.0, 0.0), kind: FaceKind::Cylinder, axis: Vec3::new(0.0, 0.0, 1.0), radius: 10.0, ..Face::default() };
+        let cylinder = Face {
+            point: Vec3::new(0.0, 0.0, 0.0),
+            kind: FaceKind::Cylinder,
+            axis: Vec3::new(0.0, 0.0, 1.0),
+            radius: 10.0,
+            ..Face::default()
+        };
         let theta = |s: f64| 0.3 + 0.6 * s;
         let h = |s: f64| 2.0 + s + 0.5 * s * (1.0 - s);
         let (p, tp) = on_revolution(|_| 10.0, theta, h, 0.0);
@@ -385,10 +453,19 @@ mod tests {
         on_face(&cone, p, tp, q, tq, 8.0);
 
         // a sphere of radius 10: latitude phi, longitude theta
-        let sphere = Face { point: Vec3::new(0.0, 0.0, 0.0), kind: FaceKind::Sphere, radius: 10.0, ..Face::default() };
+        let sphere = Face {
+            point: Vec3::new(0.0, 0.0, 0.0),
+            kind: FaceKind::Sphere,
+            radius: 10.0,
+            ..Face::default()
+        };
         let x = |s: f64| {
             let (t, f) = (0.3 + 0.6 * s, 0.2 + 0.3 * s + 0.2 * s * (1.0 - s));
-            Vec3::new(10.0 * f.cos() * t.cos(), 10.0 * f.cos() * t.sin(), 10.0 * f.sin())
+            Vec3::new(
+                10.0 * f.cos() * t.cos(),
+                10.0 * f.cos() * t.sin(),
+                10.0 * f.sin(),
+            )
         };
         let d = 1e-6;
         let tan = |s: f64| (x(s + d) - x(s - d)).unitize().unwrap();

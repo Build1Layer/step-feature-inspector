@@ -93,7 +93,10 @@ pub(crate) use ray::solve_mutable_brep_point;
 pub(crate) use ray::PreparationRequest;
 pub use ray::RayPreparation;
 pub(crate) use ray::RaySurfaceContext;
-pub use ray::{BrepFaceServices, CurveFaceObject, CurveFaceServices, FaceCaches, LiveBrepObjects, SideObject, SidedFaceServices};
+pub use ray::{
+    BrepFaceServices, CurveFaceObject, CurveFaceServices, FaceCaches, LiveBrepObjects, SideObject,
+    SidedFaceServices,
+};
 
 use core::cell::OnceCell;
 
@@ -113,7 +116,9 @@ use crate::query::edge as qe;
 use crate::query::face::{p1 as qf1, p3 as qf3};
 use crate::surface::surface::Surface;
 use crate::topology::brep::{p1 as bp1, p2 as bp2};
-use crate::topology::brep_cache::{arena_identity, make_brep_cache, BrepCache, BrepObjects, CacheObject, CacheSource};
+use crate::topology::brep_cache::{
+    arena_identity, make_brep_cache, BrepCache, BrepObjects, CacheObject, CacheSource,
+};
 use crate::topology::{edge, face, vertex, Brep, BrepId, NamingScheme, RegionId};
 
 const OP_CLASSIFY: &str = "query::brep::BrepQuery::point_3d_classify";
@@ -122,7 +127,11 @@ const OP_EVAL_NORMAL: &str = "query::brep::evaluate_surface_normal";
 const OP_EVAL_DERIVS: &str = "query::brep::evaluate_surface_derivatives";
 
 /// The axis aligned box only (`CalculateBoundingBox(&box, NULL, NULL, ..)`).
-const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+const NORMAL_BOX: BoundingBoxRequest = BoundingBoxRequest {
+    normal: true,
+    pseudo: false,
+    polar: false,
+};
 
 // ---- bounding boxes -----------------------------------------------------------------
 
@@ -148,7 +157,11 @@ pub struct BoundingBoxOptions {
 
 impl Default for BoundingBoxOptions {
     fn default() -> Self {
-        Self { approx: false, tight: false, expand_by_zone_tol_3d: true }
+        Self {
+            approx: false,
+            tight: false,
+            expand_by_zone_tol_3d: true,
+        }
     }
 }
 
@@ -162,7 +175,11 @@ impl Default for BoundingBoxOptions {
 ///
 /// Those of the B-rep lists, [`qe::calculate_bounding_box`] and
 /// [`qf1::calculate_bounding_box`].
-pub fn calculate_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, opts: BoundingBoxOptions) -> Result<Extent3d> {
+pub fn calculate_bounding_box<'a>(
+    k: &Kernel,
+    b: impl Into<LazyBrep<'a>>,
+    opts: BoundingBoxOptions,
+) -> Result<Extent3d> {
     let mut lb = b.into();
     let b = lb.get();
     // when LockedBoundingBox exists - return that value
@@ -198,7 +215,9 @@ pub fn calculate_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, opts: 
     // for every edge - union together edge BBoxes
     for &e in &edges {
         if b.edge(e)?.curve.is_some() {
-            let mut e_bbox = qe::calculate_bounding_box(k, b, e, NORMAL_BOX, opts.tight)?.normal.unwrap_or_default();
+            let mut e_bbox = qe::calculate_bounding_box(k, b, e, NORMAL_BOX, opts.tight)?
+                .normal
+                .unwrap_or_default();
 
             if opts.expand_by_zone_tol_3d {
                 e_bbox.expand_absolute(edge::tolerance(b, e)?); // SM_USE_OLDTOL
@@ -236,7 +255,10 @@ pub fn calculate_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>, opts: 
 ///
 /// Those of the B-rep lists and vertex points; [`SolidError::Unported`] from the edge
 /// and face boxes.
-pub fn calculate_tight_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>) -> Result<Extent3d> {
+pub fn calculate_tight_bounding_box<'a>(
+    k: &Kernel,
+    b: impl Into<LazyBrep<'a>>,
+) -> Result<Extent3d> {
     let mut lb = b.into();
     let b = lb.get();
     let mut brep_bbox = Extent3d::new();
@@ -249,15 +271,20 @@ pub fn calculate_tight_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>) 
     // Union all of the Tight Edge bounding boxes.
     for e in bp1::edges(b, None)? {
         // (CalculateBoundingBox initialises the box first)
-        let mut edge_bbox =
-            ignored(crate::error::passed_on(qe::calculate_bounding_box(k, b, e, NORMAL_BOX, false), k.fixes.brep_edit_statuses_pass_on)?)?
-                .and_then(|boxes| boxes.normal)
-                .unwrap_or_default();
+        let mut edge_bbox = ignored(crate::error::passed_on(
+            qe::calculate_bounding_box(k, b, e, NORMAL_BOX, false),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?
+        .and_then(|boxes| boxes.normal)
+        .unwrap_or_default();
         if edge_bbox.is_contained_by(&brep_bbox, 0.0) {
             continue;
         }
         // (an edge without curve, or a failure, leaves the loose box)
-        if let Some(Some(tight)) = ignored(crate::error::passed_on(qe::calculate_tight_bounding_box(k, b, e), k.fixes.brep_edit_statuses_pass_on)?)? {
+        if let Some(Some(tight)) = ignored(crate::error::passed_on(
+            qe::calculate_tight_bounding_box(k, b, e),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)? {
             edge_bbox = tight;
         }
         brep_bbox = brep_bbox.union(&edge_bbox);
@@ -267,9 +294,10 @@ pub fn calculate_tight_bounding_box<'a>(k: &Kernel, b: impl Into<LazyBrep<'a>>) 
     // face).
     let mut face_bbox = Extent3d::new();
     for f in bp1::faces(b, None)? {
-        if let Some(loose) =
-            ignored(crate::error::passed_on(qf1::calculate_bounding_box(k, lb.get(), f, false), k.fixes.brep_edit_statuses_pass_on)?)?
-        {
+        if let Some(loose) = ignored(crate::error::passed_on(
+            qf1::calculate_bounding_box(k, lb.get(), f, false),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)? {
             face_bbox = loose;
         }
         if face_bbox.is_contained_by(&brep_bbox, 0.0) {
@@ -298,7 +326,11 @@ pub fn lock_bounding_box(k: &Kernel, b: &mut Brep, tight: bool) -> Result<()> {
         unlock_bounding_box(b);
     }
 
-    let bbox = if tight { calculate_tight_bounding_box(k, &mut *b)? } else { calculate_bounding_box(k, &mut *b, BoundingBoxOptions::default())? };
+    let bbox = if tight {
+        calculate_tight_bounding_box(k, &mut *b)?
+    } else {
+        calculate_bounding_box(k, &mut *b, BoundingBoxOptions::default())?
+    };
 
     // Okay, now lock it.
     b.set_locked_bounding_box(Some(bbox));
@@ -327,7 +359,9 @@ pub struct BrepIdentity<'a> {
 
 impl core::fmt::Debug for BrepIdentity<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("BrepIdentity").field("brep_id", &self.brep_id).finish_non_exhaustive()
+        f.debug_struct("BrepIdentity")
+            .field("brep_id", &self.brep_id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -342,7 +376,11 @@ impl BrepIdentity<'static> {
     /// B-rep whose naming scheme may be [`NamingScheme::Notify`], use [`Self::of_brep`].
     #[must_use]
     pub fn arena(brep_id: BrepId) -> Self {
-        Self { brep_id, keys: &arena_identity, owner_of: &no_owner }
+        Self {
+            brep_id,
+            keys: &arena_identity,
+            owner_of: &no_owner,
+        }
     }
 }
 
@@ -357,7 +395,11 @@ impl BrepIdentity<'static> {
     #[must_use]
     pub fn of_naming_with_id(brep_id: BrepId, b: &Brep) -> Self {
         match b.naming() {
-            NamingScheme::Notify => Self { brep_id, keys: &notify_identity, owner_of: &no_owner },
+            NamingScheme::Notify => Self {
+                brep_id,
+                keys: &notify_identity,
+                owner_of: &no_owner,
+            },
             _ => Self::arena(brep_id),
         }
     }
@@ -394,7 +436,10 @@ pub struct ProvenBrepIdentity<'a> {
 
 impl core::fmt::Debug for ProvenBrepIdentity<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ProvenBrepIdentity").field("base", &self.base).field("overridden", &self.proven_keys.is_some()).finish()
+        f.debug_struct("ProvenBrepIdentity")
+            .field("base", &self.base)
+            .field("overridden", &self.proven_keys.is_some())
+            .finish()
     }
 }
 
@@ -402,7 +447,10 @@ impl<'a> ProvenBrepIdentity<'a> {
     /// `base` without overrides.
     #[must_use]
     pub const fn plain(base: BrepIdentity<'a>) -> Self {
-        Self { base, proven_keys: None }
+        Self {
+            base,
+            proven_keys: None,
+        }
     }
 
     /// `base`, overriding edge/face keys where `b` records a proven producer
@@ -440,7 +488,9 @@ impl<'a> ProvenBrepIdentity<'a> {
                     CacheObject::Face(f) | CacheObject::Surface(f) => Some(EntityRef::Face(f)),
                     _ => None,
                 };
-                entity.and_then(|e| overrides.get(&e).copied()).unwrap_or_else(|| base_keys(object))
+                entity
+                    .and_then(|e| overrides.get(&e).copied())
+                    .unwrap_or_else(|| base_keys(object))
             }) as ProvenKeyFn<'a>
         });
         Self { base, proven_keys }
@@ -503,7 +553,10 @@ pub struct BrepQuery<'a> {
 
 impl core::fmt::Debug for BrepQuery<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("BrepQuery").field("identity", &self.identity).field("cache", &self.cache).finish_non_exhaustive()
+        f.debug_struct("BrepQuery")
+            .field("identity", &self.identity)
+            .field("cache", &self.cache)
+            .finish_non_exhaustive()
     }
 }
 
@@ -540,7 +593,12 @@ impl<'a> BrepQuery<'a> {
     /// The queries of the B-rep with `identity` (proven overrides included).
     #[must_use]
     pub const fn from_proven(identity: ProvenBrepIdentity<'a>) -> Self {
-        Self { identity, cache: OnceCell::new(), face_caches: ray::KeptFaceCaches::new(), bbox: OnceCell::new() }
+        Self {
+            identity,
+            cache: OnceCell::new(),
+            face_caches: ray::KeptFaceCaches::new(),
+            bbox: OnceCell::new(),
+        }
     }
 
     /// Queries of `b` with `identity` as the base naming, overriding edge/face keys where
@@ -623,9 +681,26 @@ impl<'a> BrepQuery<'a> {
         let identity = self.effective_identity();
         let cache = self.cache(k, b)?;
         let bbox = self.bounding_box(k, b)?;
-        crate::topology::brep::p2::ray_fire_with_bbox_and_solver(k, b, bbox, start, direction, tolerance, None, |b, point, options| {
-            ray::solve_mutable_brep_point_kept(k, b, &identity, cache, &self.face_caches, point, options)
-        })
+        crate::topology::brep::p2::ray_fire_with_bbox_and_solver(
+            k,
+            b,
+            bbox,
+            start,
+            direction,
+            tolerance,
+            None,
+            |b, point, options| {
+                ray::solve_mutable_brep_point_kept(
+                    k,
+                    b,
+                    &identity,
+                    cache,
+                    &self.face_caches,
+                    point,
+                    options,
+                )
+            },
+        )
     }
 
     /// `SmBrep::Point3DClassify`: classifies `point` (zone tolerance
@@ -652,7 +727,13 @@ impl<'a> BrepQuery<'a> {
         point_zone_tol_3d: f64,
         do_boundary_intersections: bool,
     ) -> Result<PointClassification<EntityRef>> {
-        self.classify(k, Target::Own(b), point, point_zone_tol_3d, do_boundary_intersections)
+        self.classify(
+            k,
+            Target::Own(b),
+            point,
+            point_zone_tol_3d,
+            do_boundary_intersections,
+        )
     }
 
     /// [`BrepQuery::point_3d_classify`] on `target`.
@@ -665,7 +746,11 @@ impl<'a> BrepQuery<'a> {
         do_boundary_intersections: bool,
     ) -> Result<PointClassification<EntityRef>> {
         let identity = self.effective_identity();
-        let BrepIdentity { brep_id, keys, owner_of } = identity;
+        let BrepIdentity {
+            brep_id,
+            keys,
+            owner_of,
+        } = identity;
 
         // init output
         let mut pc = PointClassification::new(point_zone_tol_3d);
@@ -686,21 +771,50 @@ impl<'a> BrepQuery<'a> {
             // A face-owned surface cache needs mutable access to its actual face.
             // A shared target without faces cannot reach that lookup and can use
             // the read-only solver without copying the B-rep.
-            let solutions = if matches!(&target, Target::Shared { .. }) && target.shared().faces().ids().next().is_none() {
+            let solutions = if matches!(&target, Target::Shared { .. })
+                && target.shared().faces().ids().next().is_none()
+            {
                 let b = target.shared();
-                let objects = BrepObjects { preparation: None, brep: b, brep_id, cache: Some(self.cache(k, b)?), keys, owner_of };
-                TopologySolver::brep_point_solve(k, &objects, Some(CacheObject::Brep), point, options)?
+                let objects = BrepObjects {
+                    preparation: None,
+                    brep: b,
+                    brep_id,
+                    cache: Some(self.cache(k, b)?),
+                    keys,
+                    owner_of,
+                };
+                TopologySolver::brep_point_solve(
+                    k,
+                    &objects,
+                    Some(CacheObject::Brep),
+                    point,
+                    options,
+                )?
             } else {
                 let b = target.mutable()?;
                 let cache = self.cache(k, b)?;
-                ray::solve_mutable_brep_point_kept(k, b, &identity, cache, &self.face_caches, point, options)?
+                ray::solve_mutable_brep_point_kept(
+                    k,
+                    b,
+                    &identity,
+                    cache,
+                    &self.face_caches,
+                    point,
+                    options,
+                )?
             };
 
             // when the point is on a Brep Face
             if let Some(sol) = solutions.get(0) {
                 // Just grab the first one -- we asked for Single.
                 let object = sol.objects[0].ok_or(SolidError::null_pointer(OP_CLASSIFY))?;
-                pc.load_from_intersection(point_zone_tol_3d, bp2::cache_entity(object)?, &sol.start, 0, BIG_DOUBLE)?;
+                pc.load_from_intersection(
+                    point_zone_tol_3d,
+                    bp2::cache_entity(object)?,
+                    &sol.start,
+                    0,
+                    BIG_DOUBLE,
+                )?;
                 return Ok(pc);
             }
         } // end bDoBoundaryIntersections check
@@ -726,9 +840,26 @@ impl<'a> BrepQuery<'a> {
             let b = target.mutable()?;
             let fired = self.cache(k, b).and_then(|cache| {
                 let bbox = self.bounding_box(k, b)?;
-                bp2::ray_fire_with_bbox_and_solver(k, b, bbox, point, direction, point_zone_tol_3d, None, |b, point, options| {
-                    ray::solve_mutable_brep_point_kept(k, b, &identity, cache, &self.face_caches, point, options)
-                })
+                bp2::ray_fire_with_bbox_and_solver(
+                    k,
+                    b,
+                    bbox,
+                    point,
+                    direction,
+                    point_zone_tol_3d,
+                    None,
+                    |b, point, options| {
+                        ray::solve_mutable_brep_point_kept(
+                            k,
+                            b,
+                            &identity,
+                            cache,
+                            &self.face_caches,
+                            point,
+                            options,
+                        )
+                    },
+                )
             });
             Ok(native_failure(fired)?.map(|r| r.region))
         };
@@ -766,12 +897,26 @@ impl crate::topology::shell::ShellRayWorld<CacheObject> for BrepQuery<'_> {
         let (brep_id, brep) = brep;
         let identity = self.effective_identity();
         if brep_id != identity.brep_id {
-            return Err(SolidError::invalid_input("query::brep::BrepQuery::objects", "ray fire on another B-rep than the query's"));
+            return Err(SolidError::invalid_input(
+                "query::brep::BrepQuery::objects",
+                "ray fire on another B-rep than the query's",
+            ));
         }
-        Ok(BrepObjects { preparation: None, brep, brep_id, cache: None, keys: identity.keys, owner_of: identity.owner_of })
+        Ok(BrepObjects {
+            preparation: None,
+            brep,
+            brep_id,
+            cache: None,
+            keys: identity.keys,
+            owner_of: identity.owner_of,
+        })
     }
 
-    fn objects_for_preparation<'a>(&'a self, brep: (BrepId, &'a Brep), preparation: &'a RayPreparation) -> Result<BrepObjects<'a>> {
+    fn objects_for_preparation<'a>(
+        &'a self,
+        brep: (BrepId, &'a Brep),
+        preparation: &'a RayPreparation,
+    ) -> Result<BrepObjects<'a>> {
         let mut objects = self.objects(brep)?;
         objects.preparation = Some(preparation);
         Ok(objects)
@@ -788,7 +933,10 @@ impl crate::topology::shell::ShellRayWorld<CacheObject> for BrepQuery<'_> {
     ) -> Result<crate::geom::solution_array::SolutionArray<CacheObject>> {
         let identity = self.effective_identity();
         if brep_id != identity.brep_id {
-            return Err(SolidError::invalid_input("query::brep::BrepQuery::solve_shape_ray", "ray fire on another B-rep"));
+            return Err(SolidError::invalid_input(
+                "query::brep::BrepQuery::solve_shape_ray",
+                "ray fire on another B-rep",
+            ));
         }
         ray::solve_mutable_ray(k, brep, &identity, shape, point, options)
     }
@@ -859,7 +1007,10 @@ impl LazyBrep<'_> {
 /// shared, copied when a face boundary solve or ray fire needs it mutably.
 enum Target<'t> {
     Own(&'t mut Brep),
-    Shared { source: &'t Brep, copy: &'t mut Option<Brep> },
+    Shared {
+        source: &'t Brep,
+        copy: &'t mut Option<Brep>,
+    },
 }
 
 impl Target<'_> {
@@ -910,7 +1061,11 @@ impl<'b> BrepClassifier<'static, 'b> {
     /// ([`BrepQuery::of_brep_with_id`]).
     #[must_use]
     pub fn of_brep_with_id(brep_id: BrepId, brep: &'b Brep) -> Self {
-        Self { query: BrepQuery::of_brep_with_id(brep_id, brep), source: brep, copy: None }
+        Self {
+            query: BrepQuery::of_brep_with_id(brep_id, brep),
+            source: brep,
+            copy: None,
+        }
     }
 }
 
@@ -918,7 +1073,11 @@ impl<'a, 'b> BrepClassifier<'a, 'b> {
     /// The classifier of `brep` with `identity` (nothing is copied or built yet).
     #[must_use]
     pub const fn new(brep: &'b Brep, identity: BrepIdentity<'a>) -> Self {
-        Self { query: BrepQuery::new(identity), source: brep, copy: None }
+        Self {
+            query: BrepQuery::new(identity),
+            source: brep,
+            copy: None,
+        }
     }
 
     /// The B-rep the classifications run on (the private copy once made; its regions
@@ -947,8 +1106,17 @@ impl<'a, 'b> BrepClassifier<'a, 'b> {
         point_zone_tol_3d: f64,
         do_boundary_intersections: bool,
     ) -> Result<PointClassification<EntityRef>> {
-        let target = Target::Shared { source: self.source, copy: &mut self.copy };
-        self.query.classify(k, target, point, point_zone_tol_3d, do_boundary_intersections)
+        let target = Target::Shared {
+            source: self.source,
+            copy: &mut self.copy,
+        };
+        self.query.classify(
+            k,
+            target,
+            point,
+            point_zone_tol_3d,
+            do_boundary_intersections,
+        )
     }
 }
 
@@ -957,7 +1125,12 @@ impl<'a, 'b> BrepClassifier<'a, 'b> {
 /// The input checks the three evaluation entry points share: a surface, and a
 /// parameter inside its natural domain (bounds included; `GetNaturalUVDomain`, which
 /// makes a lazy analytic's missing NURB).
-fn checked_surface<'s>(k: &Kernel, surface: Option<&'s Surface>, uv: Point2, op: &'static str) -> Result<&'s Surface> {
+fn checked_surface<'s>(
+    k: &Kernel,
+    surface: Option<&'s Surface>,
+    uv: Point2,
+    op: &'static str,
+) -> Result<&'s Surface> {
     let Some(surface) = surface else {
         return Err(SolidError::invalid_input(op, "no surface"));
     };
@@ -966,7 +1139,10 @@ fn checked_surface<'s>(k: &Kernel, surface: Option<&'s Surface>, uv: Point2, op:
     let domain = surface.natural_uv_domain_with_nurb(k)?;
     let (lo, hi) = (domain.min(), domain.max());
     if !(uv.x >= lo.x && uv.x <= hi.x && uv.y >= lo.y && uv.y <= hi.y) {
-        return Err(SolidError::invalid_input(op, "parameter outside the natural domain"));
+        return Err(SolidError::invalid_input(
+            op,
+            "parameter outside the natural domain",
+        ));
     }
     Ok(surface)
 }
@@ -1000,7 +1176,11 @@ pub fn evaluate_surface_normal(k: &Kernel, surface: Option<&Surface>, uv: Point2
 ///
 /// Those of [`evaluate_surface_point`]'s input checks; those of
 /// [`Surface::evaluate_1st_derivatives`].
-pub fn evaluate_surface_derivatives(k: &Kernel, surface: Option<&Surface>, uv: Point2) -> Result<(Point3, Vec3, Vec3)> {
+pub fn evaluate_surface_derivatives(
+    k: &Kernel,
+    surface: Option<&Surface>,
+    uv: Point2,
+) -> Result<(Point3, Vec3, Vec3)> {
     checked_surface(k, surface, uv, OP_EVAL_DERIVS)?.evaluate_1st_derivatives(k, uv, true, true)
 }
 
@@ -1026,7 +1206,14 @@ pub enum PolyVertexClass {
 
 impl PolyVertexClass {
     /// Every class, in discriminant order.
-    pub const ALL: [Self; 6] = [Self::NotComputed, Self::Unknown, Self::Simple, Self::Boundary, Self::Interior, Self::Corner];
+    pub const ALL: [Self; 6] = [
+        Self::NotComputed,
+        Self::Unknown,
+        Self::Simple,
+        Self::Boundary,
+        Self::Interior,
+        Self::Corner,
+    ];
 }
 
 /// The data of an `SmDecimateVertexAttr` (attribute id `SM_AI_VERTEX_DECIMATION_VALUES`).
@@ -1050,7 +1237,10 @@ impl DecimateVertexData {
     /// keeps the constructor's `0`.
     #[must_use]
     pub fn make_copy(&self) -> Self {
-        Self { sort_index: 0, ..self.clone() }
+        Self {
+            sort_index: 0,
+            ..self.clone()
+        }
     }
 }
 
@@ -1083,7 +1273,11 @@ impl QuadricEdgeData {
     /// `SmQuadricEdgeAttr::MakeCopy`'s data: the point and error, sort index `0`.
     #[must_use]
     pub fn make_copy(&self) -> Self {
-        Self { new_point: self.new_point, error: self.error, sort_index: Some(0) }
+        Self {
+            new_point: self.new_point,
+            error: self.error,
+            sort_index: Some(0),
+        }
     }
 }
 
@@ -1110,7 +1304,15 @@ pub fn decimate_vertex_attribute(attribute_id: u64, behavior: Behavior) -> Attri
 #[must_use]
 pub fn quadric_vertex_attribute(attribute_id: u64, behavior: Behavior) -> Attribute {
     let zero = Vec3::new(0.0, 0.0, 0.0);
-    Attribute::with_value(attribute_id, behavior, AttributeValue::QuadricVertex(QuadricVertexData { q: [zero, zero, zero], b: zero, c: 0.0 }))
+    Attribute::with_value(
+        attribute_id,
+        behavior,
+        AttributeValue::QuadricVertex(QuadricVertexData {
+            q: [zero, zero, zero],
+            b: zero,
+            c: 0.0,
+        }),
+    )
 }
 
 /// `SmQuadricEdgeAttr(lAttributeID, eBehavior)` (upstream default [`Behavior::Copy`]):
@@ -1120,7 +1322,11 @@ pub fn quadric_edge_attribute(attribute_id: u64, behavior: Behavior) -> Attribut
     Attribute::with_value(
         attribute_id,
         behavior,
-        AttributeValue::QuadricEdge(QuadricEdgeData { new_point: Vec3::new(0.0, 0.0, 0.0), error: 0.0, sort_index: None }),
+        AttributeValue::QuadricEdge(QuadricEdgeData {
+            new_point: Vec3::new(0.0, 0.0, 0.0),
+            error: 0.0,
+            sort_index: None,
+        }),
     )
 }
 
@@ -1147,8 +1353,16 @@ mod tests {
         let s = unit_plane();
         let bad = |r: Result<Point3>| matches!(r, Err(SolidError::InvalidInput { .. }));
         assert!(bad(evaluate_surface_point(&k, None, Point2::new(0.5, 0.5))));
-        assert!(bad(evaluate_surface_point(&k, Some(&s), Point2::new(1.5, 0.5))));
-        assert!(bad(evaluate_surface_point(&k, Some(&s), Point2::new(f64::NAN, 0.5))));
+        assert!(bad(evaluate_surface_point(
+            &k,
+            Some(&s),
+            Point2::new(1.5, 0.5)
+        )));
+        assert!(bad(evaluate_surface_point(
+            &k,
+            Some(&s),
+            Point2::new(f64::NAN, 0.5)
+        )));
         // the domain bounds are inside
         assert!(evaluate_surface_point(&k, Some(&s), Point2::new(1.0, 0.0)).is_ok());
     }
@@ -1163,7 +1377,10 @@ mod tests {
 
         let expanded = calculate_bounding_box(&k, &b, BoundingBoxOptions::default()).unwrap();
         assert_eq!(expanded.min().x, -0.5);
-        let plain = BoundingBoxOptions { expand_by_zone_tol_3d: false, ..BoundingBoxOptions::default() };
+        let plain = BoundingBoxOptions {
+            expand_by_zone_tol_3d: false,
+            ..BoundingBoxOptions::default()
+        };
         let bare = calculate_bounding_box(&k, &b, plain).unwrap();
         assert_eq!((bare.min().x, bare.max().z), (0.0, 3.0));
         assert_eq!(calculate_tight_bounding_box(&k, &b).unwrap(), bare);
@@ -1205,7 +1422,11 @@ mod tests {
     fn classifier_fires_rays_on_a_copy_and_leaves_the_callers_brep_alone() {
         let k = Kernel::default();
         let mut b = Brep::new_with_infinite_region().unwrap();
-        b.add_region_record(crate::topology::Region { in_brep: true, ..Default::default() }).unwrap();
+        b.add_region_record(crate::topology::Region {
+            in_brep: true,
+            ..Default::default()
+        })
+        .unwrap();
         let before = format!("{b:?}");
 
         let mut classifier = BrepClassifier::new(&b, BrepIdentity::default());
@@ -1235,25 +1456,39 @@ mod tests {
         fn no_owner(_: ObjectRef) -> Option<ObjectRef> {
             None
         }
-        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
         let uses: Vec<_> = b.edgeuses().ids().collect();
         for u in uses {
             b.edgeuse_mut(u).unwrap().uv_trim_curve = None;
         }
-        let query = BrepQuery::new(BrepIdentity { brep_id: BrepId::from_index(0), keys: &keys, owner_of: &no_owner });
+        let query = BrepQuery::new(BrepIdentity {
+            brep_id: BrepId::from_index(0),
+            keys: &keys,
+            owner_of: &no_owner,
+        });
         (b, query)
     }
 
     fn trim_count(b: &Brep) -> usize {
-        b.edgeuses().iter().filter(|(_, u)| u.uv_trim_curve.is_some()).count()
+        b.edgeuses()
+            .iter()
+            .filter(|(_, u)| u.uv_trim_curve.is_some())
+            .count()
     }
 
     #[test]
     fn ray_fires_make_missing_uv_trims_on_the_callers_brep() {
         let mut k = Kernel::default();
         let (mut b, query) = box_without_trims(&mut k);
-        let solid = b.regions().ids().find(|&r| Some(r) != b.infinite_region()).map(EntityRef::Region);
-        let inside = query.point_3d_classify(&k, &mut b, Point3::new(0.5, 0.5, 0.5), 1e-6, false).unwrap();
+        let solid = b
+            .regions()
+            .ids()
+            .find(|&r| Some(r) != b.infinite_region())
+            .map(EntityRef::Region);
+        let inside = query
+            .point_3d_classify(&k, &mut b, Point3::new(0.5, 0.5, 0.5), 1e-6, false)
+            .unwrap();
         assert_eq!(inside.object(), solid);
         assert!(trim_count(&b) > 0, "the trims are made on the box itself");
     }
@@ -1264,7 +1499,10 @@ mod tests {
     #[test]
     fn classifications_build_each_face_cache_once() {
         let mut k = Kernel::default();
-        let mut cylinder = || crate::primitive::api_primitives::create_cylinder(&mut k, Point3::ZERO, 5.0, 20.0).unwrap();
+        let mut cylinder = || {
+            crate::primitive::api_primitives::create_cylinder(&mut k, Point3::ZERO, 5.0, 20.0)
+                .unwrap()
+        };
         let (mut kept_brep, mut fresh_brep) = (cylinder(), cylinder());
         let points = [
             Point3::new(1.0, 1.0, 5.0),
@@ -1298,11 +1536,18 @@ mod tests {
             }
         }
         assert_eq!(kept, fresh);
-        assert!(fresh_builds > builds, "{fresh_builds} fresh vs {builds} kept");
+        assert!(
+            fresh_builds > builds,
+            "{fresh_builds} fresh vs {builds} kept"
+        );
         // what the solves may make on the B-rep: tolerances and UV trim curves
         let made = |b: &Brep| {
-            let tolerances: Vec<_> =
-                b.edges().iter().map(|(_, e)| e.tolerance.to_bits()).chain(b.vertices().iter().map(|(_, v)| v.tolerance.to_bits())).collect();
+            let tolerances: Vec<_> = b
+                .edges()
+                .iter()
+                .map(|(_, e)| e.tolerance.to_bits())
+                .chain(b.vertices().iter().map(|(_, v)| v.tolerance.to_bits()))
+                .collect();
             (tolerances, trim_count(b))
         };
         assert_eq!(made(&kept_brep), made(&fresh_brep));
@@ -1344,7 +1589,10 @@ mod tests {
         lock_bounding_box(&k, &mut b, false).unwrap();
         let locked = b.locked_bounding_box();
         assert!(locked.is_some());
-        assert_eq!(b.clone_standing_for_self().unwrap().locked_bounding_box(), locked);
+        assert_eq!(
+            b.clone_standing_for_self().unwrap().locked_bounding_box(),
+            locked
+        );
     }
 
     #[test]
@@ -1360,7 +1608,10 @@ mod tests {
         let AttributeValue::DecimateVertex(d) = c.value() else {
             panic!("class lost");
         };
-        assert_eq!((d.sort_index, d.vertex_class, d.max_face_error), (0, PolyVertexClass::Corner, 0.5));
+        assert_eq!(
+            (d.sort_index, d.vertex_class, d.max_face_error),
+            (0, PolyVertexClass::Corner, 0.5)
+        );
         assert_eq!(d.vertex_distance, -BIG_DOUBLE);
 
         let e = quadric_edge_attribute(8, Behavior::Copy);
@@ -1382,13 +1633,18 @@ mod tests {
         assert_eq!((n.x, n.y, n.z), (0.0, 0.0, 1.0));
         let (q, du, dv) = evaluate_surface_derivatives(&k, Some(&s), uv).unwrap();
         assert_eq!((q.x, q.y, q.z), (p.x, p.y, p.z));
-        assert_eq!((du.x, du.y, du.z, dv.x, dv.y, dv.z), (1.0, 0.0, 0.0, 0.0, 1.0, 0.0));
+        assert_eq!(
+            (du.x, du.y, du.z, dv.x, dv.y, dv.z),
+            (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        );
     }
 
     #[test]
     fn notify_named_primitive_box_builds_nonempty_trees_and_classifies_interior() {
         let mut k = Kernel::default();
-        let box_brep = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let box_brep =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0)
+                .unwrap();
         assert_eq!(box_brep.naming(), NamingScheme::Notify);
 
         let query = BrepQuery::of_brep(&box_brep);
@@ -1399,7 +1655,9 @@ mod tests {
 
         let inf = box_brep.infinite_region().unwrap();
         let mut classifier = BrepClassifier::of_brep(&box_brep);
-        let inside = classifier.point_3d_classify(&k, Point3::new(0.5, 0.5, 0.5), 1e-5, false).unwrap();
+        let inside = classifier
+            .point_3d_classify(&k, Point3::new(0.5, 0.5, 0.5), 1e-5, false)
+            .unwrap();
         assert_eq!(inside.point_class(), PointClassType::Region);
         let Some(EntityRef::Region(r_in)) = inside.object() else {
             panic!("expected region classification, got {inside:?}");
@@ -1407,7 +1665,9 @@ mod tests {
         assert_ne!(r_in, inf);
         assert_eq!(classifier.brep().region(r_in).unwrap().is_void(), 0);
 
-        let outside = classifier.point_3d_classify(&k, Point3::new(2.0, 2.0, 2.0), 1e-5, false).unwrap();
+        let outside = classifier
+            .point_3d_classify(&k, Point3::new(2.0, 2.0, 2.0), 1e-5, false)
+            .unwrap();
         assert_eq!(outside.point_class(), PointClassType::Region);
         assert_eq!(outside.object(), Some(EntityRef::Region(inf)));
     }

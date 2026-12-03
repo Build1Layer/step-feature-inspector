@@ -23,8 +23,8 @@ use crate::error::{EntityRef, Result, SolidError};
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::topology::shell::ShellMembers;
 use crate::topology::{
-    edge, Arena, ArenaId, Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopEdge, LoopId, LoopuseId, LoopuseStart, RegionId, ShellId,
-    VertexId, VertexuseId, VertexuseOwner,
+    edge, Arena, ArenaId, Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopEdge,
+    LoopId, LoopuseId, LoopuseStart, RegionId, ShellId, VertexId, VertexuseId, VertexuseOwner,
 };
 #[cfg(doc)]
 use crate::topology::{Edge, Face, Loop, Shell};
@@ -70,7 +70,10 @@ pub(crate) fn derived_loop_edges(b: &Brep, l: LoopId) -> Option<Vec<LoopEdge>> {
     let mut eu = first;
     for _ in 0..b.edgeuses().len() {
         let rec = b.edgeuses().get(eu)?;
-        out.push(LoopEdge { edge: rec.edge?, forward: rec.orientation == OrientType::Same });
+        out.push(LoopEdge {
+            edge: rec.edge?,
+            forward: rec.orientation == OrientType::Same,
+        });
         eu = rec.ccw?;
         if eu == first {
             return Some(out);
@@ -95,16 +98,29 @@ pub(crate) fn derived_shell_faces(b: &Brep, s: ShellId) -> Option<Vec<FaceId>> {
 
 /// `id` names a live record of `arena`, else [`SolidError::NotFound`] naming it, with
 /// `relation` (which link held it) as the operation.
-fn live<I: ArenaId, T>(arena: &Arena<I, T>, id: I, relation: &'static str, entity: impl Fn(I) -> EntityRef) -> Result<()> {
+fn live<I: ArenaId, T>(
+    arena: &Arena<I, T>,
+    id: I,
+    relation: &'static str,
+    entity: impl Fn(I) -> EntityRef,
+) -> Result<()> {
     if arena.get(id).is_some() {
         Ok(())
     } else {
-        Err(SolidError::NotFound { operation: relation, entity: entity(id) })
+        Err(SolidError::NotFound {
+            operation: relation,
+            entity: entity(id),
+        })
     }
 }
 
 /// [`live`] for an optional link (`None` is not checked).
-fn live_opt<I: ArenaId, T>(arena: &Arena<I, T>, id: Option<I>, relation: &'static str, entity: impl Fn(I) -> EntityRef) -> Result<()> {
+fn live_opt<I: ArenaId, T>(
+    arena: &Arena<I, T>,
+    id: Option<I>,
+    relation: &'static str,
+    entity: impl Fn(I) -> EntityRef,
+) -> Result<()> {
     match id {
         Some(id) => live(arena, id, relation, entity),
         None => Ok(()),
@@ -138,7 +154,8 @@ impl Reach {
         for (id, rec) in b.regions().iter() {
             if rec.in_brep || b.infinite_region() == Some(id) {
                 r.regions.insert(id);
-                r.shells.extend(rec.shells.iter().filter(|&&s| b.shells().get(s).is_some()));
+                r.shells
+                    .extend(rec.shells.iter().filter(|&&s| b.shells().get(s).is_some()));
             }
         }
         for &s in &r.shells {
@@ -236,12 +253,25 @@ impl Reach {
 /// [`edge::start_end_vertices`] for an edge whose uses cannot be read.
 pub fn check(b: &Brep) -> Result<()> {
     let reach = Reach::of(b);
-    for (_, r) in b.regions().iter().filter(|(id, _)| reach.regions.contains(id)) {
+    for (_, r) in b
+        .regions()
+        .iter()
+        .filter(|(id, _)| reach.regions.contains(id))
+    {
         for &s in &r.shells {
-            live(b.shells(), s, "topology::integrity::check: region shell", EntityRef::Shell)?;
+            live(
+                b.shells(),
+                s,
+                "topology::integrity::check: region shell",
+                EntityRef::Shell,
+            )?;
         }
     }
-    for (_, s) in b.shells().iter().filter(|(id, _)| reach.shells.contains(id)) {
+    for (_, s) in b
+        .shells()
+        .iter()
+        .filter(|(id, _)| reach.shells.contains(id))
+    {
         let rel = "topology::integrity::check: shell region";
         live_opt(b.regions(), s.region, rel, EntityRef::Region)?;
     }
@@ -249,7 +279,11 @@ pub fn check(b: &Brep) -> Result<()> {
         let rel = "topology::integrity::check: face use of a face";
         live_opt(b.faceuses(), f.faceuse, rel, EntityRef::Faceuse)?;
     }
-    for (_, fu) in b.faceuses().iter().filter(|(id, _)| reach.faceuses.contains(id)) {
+    for (_, fu) in b
+        .faceuses()
+        .iter()
+        .filter(|(id, _)| reach.faceuses.contains(id))
+    {
         let rel = "topology::integrity::check: face use shell";
         live_opt(b.shells(), fu.shell, rel, EntityRef::Shell)?;
         let rel = "topology::integrity::check: face use face";
@@ -265,7 +299,11 @@ pub fn check(b: &Brep) -> Result<()> {
         let rel = "topology::integrity::check: loop use of a loop";
         live_opt(b.loopuses(), l.loopuse, rel, EntityRef::Loopuse)?;
     }
-    for (_, lu) in b.loopuses().iter().filter(|(id, _)| reach.loopuses.contains(id)) {
+    for (_, lu) in b
+        .loopuses()
+        .iter()
+        .filter(|(id, _)| reach.loopuses.contains(id))
+    {
         let rel = "topology::integrity::check: loop use face use";
         live_opt(b.faceuses(), lu.faceuse, rel, EntityRef::Faceuse)?;
         let rel = "topology::integrity::check: loop use loop";
@@ -290,7 +328,11 @@ pub fn check(b: &Brep) -> Result<()> {
             live(b.edgeuses(), eu, rel, EntityRef::Edgeuse)?;
         }
     }
-    for (_, eu) in b.edgeuses().iter().filter(|(id, _)| reach.edgeuses.contains(id)) {
+    for (_, eu) in b
+        .edgeuses()
+        .iter()
+        .filter(|(id, _)| reach.edgeuses.contains(id))
+    {
         let rel = "topology::integrity::check: edge use edge";
         live_opt(b.edges(), eu.edge, rel, EntityRef::Edge)?;
         let rel = "topology::integrity::check: edge use ccw";
@@ -311,7 +353,11 @@ pub fn check(b: &Brep) -> Result<()> {
             EdgeuseOwner::Unknown => {}
         }
     }
-    for (_, vu) in b.vertexuses().iter().filter(|(id, _)| reach.vertexuses.contains(id)) {
+    for (_, vu) in b
+        .vertexuses()
+        .iter()
+        .filter(|(id, _)| reach.vertexuses.contains(id))
+    {
         let rel = "topology::integrity::check: vertex use vertex";
         live_opt(b.vertices(), vu.vertex, rel, EntityRef::Vertex)?;
         match vu.owner {
@@ -330,14 +376,19 @@ pub fn check(b: &Brep) -> Result<()> {
             VertexuseOwner::Unknown => {}
         }
     }
-    for (_, v) in b.vertices().iter().filter(|(id, _)| reach.vertices.contains(id)) {
+    for (_, v) in b
+        .vertices()
+        .iter()
+        .filter(|(id, _)| reach.vertices.contains(id))
+    {
         for &vu in &v.vertexuses {
             let rel = "topology::integrity::check: vertex's vertex use";
             live(b.vertexuses(), vu, rel, EntityRef::Vertexuse)?;
         }
     }
     // the port's cached fields against their derivations
-    let stale = |operation: &'static str, entity: EntityRef| SolidError::NotFound { operation, entity };
+    let stale =
+        |operation: &'static str, entity: EntityRef| SolidError::NotFound { operation, entity };
     for (f, rec) in b.faces().iter().filter(|(id, _)| reach.faces.contains(id)) {
         if derived_face_shell(b, f).is_some_and(|s| s != rec.shell) {
             let op = "topology::integrity::check: cached face shell";
@@ -358,7 +409,11 @@ pub fn check(b: &Brep) -> Result<()> {
             return Err(stale(op, EntityRef::Loop(l)));
         }
     }
-    for (s, rec) in b.shells().iter().filter(|(id, _)| reach.shells.contains(id)) {
+    for (s, rec) in b
+        .shells()
+        .iter()
+        .filter(|(id, _)| reach.shells.contains(id))
+    {
         if derived_shell_faces(b, s).is_some_and(|fs| fs != rec.faces) {
             let op = "topology::integrity::check: cached shell faces";
             return Err(stale(op, EntityRef::Shell(s)));
@@ -371,7 +426,10 @@ pub fn check(b: &Brep) -> Result<()> {
         let (start, end) = edge::start_end_vertices(b, e)?;
         if let (Some(start), Some(end)) = (start, end) {
             if rec.vertices != [start, end] {
-                return Err(SolidError::NotFound { operation: "topology::integrity::check: cached edge ends", entity: EntityRef::Edge(e) });
+                return Err(SolidError::NotFound {
+                    operation: "topology::integrity::check: cached edge ends",
+                    entity: EntityRef::Edge(e),
+                });
             }
         }
     }
@@ -394,7 +452,13 @@ mod tests {
         let (e, rec) = b.edges().iter().next().unwrap();
         let swapped = [rec.vertices[1], rec.vertices[0]];
         b.edge_mut(e).unwrap().vertices = swapped;
-        assert!(matches!(check(&b), Err(SolidError::NotFound { entity: EntityRef::Edge(_), .. })));
+        assert!(matches!(
+            check(&b),
+            Err(SolidError::NotFound {
+                entity: EntityRef::Edge(_),
+                ..
+            })
+        ));
         b.refresh_cached_topology();
         check(&b).unwrap();
     }

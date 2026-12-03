@@ -105,26 +105,53 @@ impl SurfPtSolveStepper<'_> {
             if pushing {
                 return Ok(true);
             }
-            bound = if self.uv().x < domain.u_interval().mid() { SurfParamType::UMin } else { SurfParamType::UMax };
+            bound = if self.uv().x < domain.u_interval().mid() {
+                SurfParamType::UMin
+            } else {
+                SurfParamType::UMax
+            };
         }
 
         let natural = self.base.surface().natural_uv_domain_with_nurb(k)?;
         let (param, iso, guess, iso_domain, cross_domain) = match bound {
-            SurfParamType::UMin => {
-                (SurfParamType::U, natural.u_interval().clamp_value(domain.min().x), self.uv().y, domain.v_interval(), domain.u_interval())
-            }
-            SurfParamType::UMax => {
-                (SurfParamType::U, natural.u_interval().clamp_value(domain.max().x), self.uv().y, domain.v_interval(), domain.u_interval())
-            }
-            SurfParamType::VMin => {
-                (SurfParamType::V, natural.v_interval().clamp_value(domain.min().y), self.uv().x, domain.u_interval(), domain.v_interval())
-            }
-            SurfParamType::VMax => {
-                (SurfParamType::V, natural.v_interval().clamp_value(domain.max().y), self.uv().x, domain.u_interval(), domain.v_interval())
-            }
+            SurfParamType::UMin => (
+                SurfParamType::U,
+                natural.u_interval().clamp_value(domain.min().x),
+                self.uv().y,
+                domain.v_interval(),
+                domain.u_interval(),
+            ),
+            SurfParamType::UMax => (
+                SurfParamType::U,
+                natural.u_interval().clamp_value(domain.max().x),
+                self.uv().y,
+                domain.v_interval(),
+                domain.u_interval(),
+            ),
+            SurfParamType::VMin => (
+                SurfParamType::V,
+                natural.v_interval().clamp_value(domain.min().y),
+                self.uv().x,
+                domain.u_interval(),
+                domain.v_interval(),
+            ),
+            SurfParamType::VMax => (
+                SurfParamType::V,
+                natural.v_interval().clamp_value(domain.max().y),
+                self.uv().x,
+                domain.u_interval(),
+                domain.v_interval(),
+            ),
             _ => return Ok(false),
         };
-        let curve = Curve::from(IsoCurve::from_surface(k, self.base.surface().clone_for_evaluation()?, param, iso, iso < cross_domain.mid(), true)?);
+        let curve = Curve::from(IsoCurve::from_surface(
+            k,
+            self.base.surface().clone_for_evaluation()?,
+            param,
+            iso,
+            iso < cross_domain.mid(),
+            true,
+        )?);
         let mut sol: Solution<()> = Solution::new();
         let found = if self.base.solver_op() == SolverOperation::Signed3dDirectedMaximize {
             boundary_or_false(local_property_analysis(
@@ -138,7 +165,14 @@ impl SurfPtSolveStepper<'_> {
                 &mut sol,
             ))?
         } else {
-            match curve.local_point_solve(k, &iso_domain, SolverOperation::Minimize, self.base.test_point(), &PointSolveOptions::default(), guess) {
+            match curve.local_point_solve(
+                k,
+                &iso_domain,
+                SolverOperation::Minimize,
+                self.base.test_point(),
+                &PointSolveOptions::default(),
+                guess,
+            ) {
                 Ok((found, solution)) => {
                     sol = solution;
                     found
@@ -180,7 +214,11 @@ impl SurfPtSolveStepper<'_> {
         if flip {
             error = -error;
         }
-        Ok(if iso < cross_domain.mid() { error > -tight } else { error < tight })
+        Ok(if iso < cross_domain.mid() {
+            error > -tight
+        } else {
+            error < tight
+        })
     }
 
     /// The disabled crease check (`CheckCrease`): `(processed, found)` is `(false, false)`.
@@ -195,7 +233,9 @@ impl SurfPtSolveStepper<'_> {
     /// Missing dependencies and evaluation errors. Ordinary iteration failure is
     /// represented by [`NextStep::status`] so its reason is retained.
     pub fn find_next_step(&mut self, k: &Kernel, previous: &mut Self) -> Result<NextStep> {
-        use TerminationReason::{FoundAnswerConverged as Converged, OutOfBounds, StillIterating, UnableToConverge};
+        use TerminationReason::{
+            FoundAnswerConverged as Converged, OutOfBounds, StillIterating, UnableToConverge,
+        };
         let tight = self.base.tight_tol();
         let (_, bound) = self.pushing_boundary(tight)?;
         if self.iter_count() > 0 || bound != SurfParamType::Neither {
@@ -203,7 +243,11 @@ impl SurfPtSolveStepper<'_> {
                 return Ok(NextStep::success(OutOfBounds));
             }
             if boundary_or_false(self.find_boundary_solution(k))? {
-                return Ok(NextStep::success(if self.pushing_boundary(tight)?.0 { OutOfBounds } else { Converged }));
+                return Ok(NextStep::success(if self.pushing_boundary(tight)?.0 {
+                    OutOfBounds
+                } else {
+                    Converged
+                }));
             }
         }
         self.set_nr_suspect(false);
@@ -239,12 +283,15 @@ impl SurfPtSolveStepper<'_> {
             let step = nr.uv() - self.uv();
             let factor = self.max_step() / 2.0;
             let domain = self.base.domain();
-            if step.x.abs() > factor * domain.u_interval().length() || step.y.abs() > factor * domain.v_interval().length() {
+            if step.x.abs() > factor * domain.u_interval().length()
+                || step.y.abs() > factor * domain.v_interval().length()
+            {
                 suspect = true;
             }
         }
         if !suspect
-            && nr.error_norm(ErrorNormType::SumAbs)? > previous.error_norm(ErrorNormType::SumAbs)? * 0.75
+            && nr.error_norm(ErrorNormType::SumAbs)?
+                > previous.error_norm(ErrorNormType::SumAbs)? * 0.75
             && nr.error_norm(ErrorNormType::SumAbs)? > self.base.loose_tol()
         {
             suspect = true;
@@ -283,14 +330,22 @@ impl SurfPtSolveStepper<'_> {
                 NextStep::failure(1022, UnableToConverge)
             });
         }
-        let norm = if self.base.solver_op() == SolverOperation::Normalize { ErrorNormType::SumAbs } else { ErrorNormType::Gap };
+        let norm = if self.base.solver_op() == SolverOperation::Normalize {
+            ErrorNormType::SumAbs
+        } else {
+            ErrorNormType::Gap
+        };
         if got_plane
             && boundary_or_false(plane.find_boundary_solution(k))?
             && plane.error_norm(norm)? <= previous.error_norm(norm)?
             && (!got_nr || plane.error_norm(norm)? <= nr.error_norm(norm)?)
         {
             self.assign(&plane);
-            return Ok(if self.pushing_boundary(tight)?.0 { NextStep::failure(1020, OutOfBounds) } else { NextStep::success(Converged) });
+            return Ok(if self.pushing_boundary(tight)?.0 {
+                NextStep::failure(1020, OutOfBounds)
+            } else {
+                NextStep::success(Converged)
+            });
         }
         // Both CheckCrease calls in upstream are disabled unconditionally.
         if got_nr
@@ -299,7 +354,11 @@ impl SurfPtSolveStepper<'_> {
             && (!got_plane || nr.error_norm(norm)? < plane.error_norm(norm)? + EFF_ZERO)
         {
             self.assign(&nr);
-            return Ok(if self.pushing_boundary(tight)?.0 { NextStep::failure(1020, OutOfBounds) } else { NextStep::success(Converged) });
+            return Ok(if self.pushing_boundary(tight)?.0 {
+                NextStep::failure(1020, OutOfBounds)
+            } else {
+                NextStep::success(Converged)
+            });
         }
         if got_nr {
             match nr.line_search(k, previous) {
@@ -321,12 +380,17 @@ impl SurfPtSolveStepper<'_> {
         if self.bound_hits_u().unsigned_abs() > 3 || self.bound_hits_v().unsigned_abs() > 3 {
             return Ok(NextStep::success(OutOfBounds));
         }
-        if self.error_norm(norm)? >= previous.error_norm(norm)? || (self.uv() - previous.uv()).length() < EFF_ZERO_SQ {
-            return Ok(if self.bound_hits_u().unsigned_abs() > 1 || self.bound_hits_v().unsigned_abs() > 1 {
-                NextStep::success(OutOfBounds)
-            } else {
-                NextStep::failure(1022, UnableToConverge)
-            });
+        if self.error_norm(norm)? >= previous.error_norm(norm)?
+            || (self.uv() - previous.uv()).length() < EFF_ZERO_SQ
+        {
+            return Ok(
+                if self.bound_hits_u().unsigned_abs() > 1 || self.bound_hits_v().unsigned_abs() > 1
+                {
+                    NextStep::success(OutOfBounds)
+                } else {
+                    NextStep::failure(1022, UnableToConverge)
+                },
+            );
         }
         Ok(NextStep::success(reason))
     }
@@ -349,7 +413,17 @@ impl Surface {
         requested: SolutionRequested,
         surface_object: Option<O>,
     ) -> Result<SolutionArray<O>> {
-        SurfPtGlobalSolver::new(k, self, domain, op, point, distance_tolerance, target_distance, requested)?.solve(k, surface_object)
+        SurfPtGlobalSolver::new(
+            k,
+            self,
+            domain,
+            op,
+            point,
+            distance_tolerance,
+            target_distance,
+            requested,
+        )?
+        .solve(k, surface_object)
     }
 
     /// The new bounded local surface-point solve (`LocalPointSolve_1`).
@@ -369,7 +443,9 @@ impl Surface {
         guess: Point2,
         surface_object: Option<O>,
     ) -> Result<LocalPointSolve<O>> {
-        with_out_of_bounds_enabled_in_place(self, || self.local_point_solve_1_body(k, domain, op, point, guess, surface_object))
+        with_out_of_bounds_enabled_in_place(self, || {
+            self.local_point_solve_1_body(k, domain, op, point, guess, surface_object)
+        })
     }
 
     fn local_point_solve_1_body<O: Copy>(
@@ -381,7 +457,9 @@ impl Surface {
         guess: Point2,
         surface_object: Option<O>,
     ) -> Result<LocalPointSolve<O>> {
-        use TerminationReason::{FoundAnswerConverged as Converged, OutOfBounds, StillIterating, UnableToConverge};
+        use TerminationReason::{
+            FoundAnswerConverged as Converged, OutOfBounds, StillIterating, UnableToConverge,
+        };
         let guess = domain.clamp_point(guess);
         let tight = EFF_ZERO * (1.0 + point.max_dimension());
         let loose = if self.owner().is_some() {
@@ -401,8 +479,15 @@ impl Surface {
         *solution.start.param_mut(0)? = guess.x;
         *solution.start.param_mut(1)? = guess.y;
         solution.start.solution_value = curr.gap_length()?;
-        if curr.converged(k, EFF_ZERO / 1000.0)? && (!curr.is_singular()?.0 || curr.gap_length()? < tight) {
-            return Ok(LocalPointSolve { found: true, solution, reason: Converged, iterations: 0 });
+        if curr.converged(k, EFF_ZERO / 1000.0)?
+            && (!curr.is_singular()?.0 || curr.gap_length()? < tight)
+        {
+            return Ok(LocalPointSolve {
+                found: true,
+                solution,
+                reason: Converged,
+                iterations: 0,
+            });
         }
         let mut next = SurfPtSolveStepper::copy_of(k, &curr);
         let mut reason = StillIterating;
@@ -427,7 +512,9 @@ impl Surface {
                     };
                     let mut new_uv = uv;
                     if seam.on_seam {
-                        let index = if seam.seam_dir != SurfParamType::Both && (seam.seam_dir == which || which == SurfParamType::Both) {
+                        let index = if seam.seam_dir != SurfParamType::Both
+                            && (seam.seam_dir == which || which == SurfParamType::Both)
+                        {
                             Some(0)
                         } else if seam.seam_dir != SurfParamType::Both && seam.seam_dir != which {
                             None
@@ -437,10 +524,12 @@ impl Surface {
                             Some(2)
                         };
                         if let Some(index) = index {
-                            new_uv = seam.cross_seam_uvs.get(index).copied().ok_or(SolidError::invalid_input(
-                                "surface::surface_point_solve::p3::local_point_solve_1",
-                                "missing across-seam point",
-                            ))?;
+                            new_uv = seam.cross_seam_uvs.get(index).copied().ok_or(
+                                SolidError::invalid_input(
+                                    "surface::surface_point_solve::p3::local_point_solve_1",
+                                    "missing across-seam point",
+                                ),
+                            )?;
                         }
                     }
                     // SmVector2d::operator!= scales its tolerance from the left operand.
@@ -465,16 +554,30 @@ impl Surface {
         *solution.start.param_mut(0)? = next.uv().x;
         *solution.start.param_mut(1)? = next.uv().y;
         solution.start.solution_value =
-            next.error_norm(if op == SolverOperation::Signed3dDirectedMaximize { ErrorNormType::SumAbs } else { ErrorNormType::Gap })?;
+            next.error_norm(if op == SolverOperation::Signed3dDirectedMaximize {
+                ErrorNormType::SumAbs
+            } else {
+                ErrorNormType::Gap
+            })?;
         let mut found = next.converged_with(k, false)?;
         if !found {
-            if matches!(op, SolverOperation::Minimize | SolverOperation::Maximize | SolverOperation::Signed3dDirectedMaximize) {
+            if matches!(
+                op,
+                SolverOperation::Minimize
+                    | SolverOperation::Maximize
+                    | SolverOperation::Signed3dDirectedMaximize
+            ) {
                 found = true;
             }
             if iterations >= 35 && reason != OutOfBounds {
                 reason = UnableToConverge;
             }
         }
-        Ok(LocalPointSolve { found, solution, reason, iterations })
+        Ok(LocalPointSolve {
+            found,
+            solution,
+            reason,
+            iterations,
+        })
     }
 }

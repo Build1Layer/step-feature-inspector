@@ -35,7 +35,9 @@ impl FilletSession<'_> {
     pub fn blendable_edgeuse(&mut self, k: &Kernel, edge: EdgeId) -> Result<EdgeuseId> {
         match edge::blend_edgeuse_or_why(k, self.objects.target, edge)? {
             Ok(eu) => Ok(eu),
-            Err(reason) => Err(BlendRefusal::EdgeNotBlendable { edge, reason }.error(OP, SM_ERR_INVALID_INPUT)),
+            Err(reason) => {
+                Err(BlendRefusal::EdgeNotBlendable { edge, reason }.error(OP, SM_ERR_INVALID_INPUT))
+            }
         }
     }
 
@@ -45,14 +47,20 @@ impl FilletSession<'_> {
         let Err(e) = result else {
             return result;
         };
-        if e.sm_status() != Some(SM_ERR_INVALID_INPUT) || self.executive.error.code != FilletErrorType::InvalidInput as i32 {
+        if e.sm_status() != Some(SM_ERR_INVALID_INPUT)
+            || self.executive.error.code != FilletErrorType::InvalidInput as i32
+        {
             return Err(e);
         }
-        let Some(FilletObject::Topology(FilletBody::Target, EntityRef::Edge(edge))) = self.executive.error.edge else {
+        let Some(FilletObject::Topology(FilletBody::Target, EntityRef::Edge(edge))) =
+            self.executive.error.edge
+        else {
             return Err(e);
         };
         match edge::blend_edgeuse_or_why(k, self.objects.target, edge)? {
-            Err(reason) => Err(BlendRefusal::EdgeNotBlendable { edge, reason }.error(OP, SM_ERR_INVALID_INPUT)),
+            Err(reason) => {
+                Err(BlendRefusal::EdgeNotBlendable { edge, reason }.error(OP, SM_ERR_INVALID_INPUT))
+            }
             Ok(_) => Err(e),
         }
     }
@@ -88,7 +96,9 @@ impl FilletSession<'_> {
                     let (Some(radius), Some(section)) = (radius, section) else {
                         continue; // a size list the preparation refuses
                     };
-                    if section != FilletSurfaceGeneratorType::Circular || !(radius.is_finite() && radius > 0.0) {
+                    if section != FilletSurfaceGeneratorType::Circular
+                        || !(radius.is_finite() && radius > 0.0)
+                    {
                         continue;
                     }
                     if let Some(refusal) = round_too_small(k, target, e, radius)? {
@@ -121,7 +131,9 @@ impl FilletSession<'_> {
         if let (Some(refusal), Some(code)) = (noted, e.sm_status()) {
             return Err(refusal.error(OP, code));
         }
-        if self.executive.error.no_room_reason() != Some(NoRoomReason::TangentContinuationEndUnsupported) {
+        if self.executive.error.no_room_reason()
+            != Some(NoRoomReason::TangentContinuationEndUnsupported)
+        {
             return Err(e);
         }
         let Some(code) = e.sm_status() else {
@@ -133,7 +145,13 @@ impl FilletSession<'_> {
                 blended.push(edge);
             }
         }
-        let ends: Vec<_> = self.executive.open_ends.iter().filter(|end| end.section).map(|end| (end.solver, end.vertex)).collect();
+        let ends: Vec<_> = self
+            .executive
+            .open_ends
+            .iter()
+            .filter(|end| end.section)
+            .map(|end| (end.solver, end.vertex))
+            .collect();
         for (solver, vertex) in ends {
             let FilletObject::Topology(FilletBody::Target, EntityRef::Vertex(v)) = vertex else {
                 continue;
@@ -147,7 +165,12 @@ impl FilletSession<'_> {
             };
             let next = continuation_at(k, self.objects.target, edge, v, tangency, &blended)?;
             if let Some(continues_into) = next {
-                return Err(BlendRefusal::ContinuesInto { edge, vertex: v, continues_into }.error(OP, code));
+                return Err(BlendRefusal::ContinuesInto {
+                    edge,
+                    vertex: v,
+                    continues_into,
+                }
+                .error(OP, code));
             }
         }
         Err(e)

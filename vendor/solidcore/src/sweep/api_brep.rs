@@ -14,7 +14,7 @@
 //! | [`create_pipe_sweep`]                        | `SmApiCreatePipeSweep`                         |
 //! | [`create_sweep_along_planar_path`]           | `SmApiCreateSweepAlongPlanarPath`              |
 //! | [`create_curve_sweep`], [`CurveSweep`]       | `SmApiCreateCurveSweep`                        |
-//! | [`create_curve_sweep_with_placements`], [`PlacedCurveSweep`] | `SmApiCreateCurveSweep` with the upstream fork's `pOptPlacements` |
+//! | [`create_curve_sweep_with_placements`], [`PlacedCurveSweep`] | `SmApiCreateCurveSweep` with the SolidCraft fork's `pOptPlacements` |
 //! | [`create_curve_sweep_from_faces`]            | `SmApiCreateCurveSweepFromFaces`               |
 //! | [`create_curve_sweep_from_edges`]            | `SmApiCreateCurveSweepFromEdges`               |
 //! | [`create_taper_extrude`]                     | `SmApiCreateTaperExtrude`                      |
@@ -72,7 +72,7 @@
 //!   [`PrimitiveModel`]. Path and scale curves become their `SmBSplineCurve` part.
 //!   The faces and edges of the curve sweeps are `(&Brep, id)` pairs: upstream
 //!   objects reach their own B-rep.
-//! - **upstream fork (tangency-labs/smlib 5d3939e, WR-523, #1450).** The fork's
+//! - **SolidCraft fork (tangency-labs/smlib 5d3939e, WR-523, #1450).** The fork's
 //!   optional `pOptPlacements` output of `SmApiCreateCurveSweep` is the sibling
 //!   [`create_curve_sweep_with_placements`], so [`create_curve_sweep`] keeps its
 //!   signature and does no extra work; the fork's `bProfileAtPathStart` is
@@ -117,7 +117,7 @@ const OP_NON_MANIFOLD: &str = "sweep::api_brep::non_manifold_sweep";
 pub use crate::curve::composite_curve::OffsetCornerType;
 
 /// Why a draft corner was refused, and where (`SmTaperCornerRefusal`,
-/// `pOptRefusedCorner`; upstream fork change).
+/// `pOptRefusedCorner`; SolidCraft change).
 pub use crate::primitive::primitive_creation::p2::{CornerRefusal, TaperCornerRefusal};
 
 /// The result of [`create_taper_extrude_with_corner`]: the solid, or the corner the
@@ -146,7 +146,7 @@ pub struct CurveSweep {
 }
 
 /// A curve sweep and where it placed the profile (the outputs of
-/// [`create_curve_sweep_with_placements`]; the upstream fork's `pOptPlacements`).
+/// [`create_curve_sweep_with_placements`]; the SolidCraft fork's `pOptPlacements`).
 #[derive(Debug)]
 pub struct PlacedCurveSweep {
     /// The swept solid and its faces, as [`create_curve_sweep`] returns them.
@@ -164,7 +164,10 @@ pub struct PlacedCurveSweep {
 ///
 /// `InvalidInput` for a `None` curve; the error of the first failing copy (`SM_ERR`
 /// for a curve kind without `Copy`). Curves after the first failure are not copied.
-fn copy_curves_for_consuming_sweep(k: &Kernel, input_curves: &[Option<&Curve>]) -> Result<Vec<Curve>> {
+fn copy_curves_for_consuming_sweep(
+    k: &Kernel,
+    input_curves: &[Option<&Curve>],
+) -> Result<Vec<Curve>> {
     let mut curve_copies = Vec::new();
     for input in input_curves {
         let Some(input) = input else {
@@ -183,14 +186,27 @@ fn copy_curves_for_consuming_sweep(k: &Kernel, input_curves: &[Option<&Curve>]) 
 ///
 /// `InvalidInput` for a `None` curve; the error of a failing curve copy;
 /// [`SolidError::Unported`] otherwise (`SmPrimitiveCreation::CreateLinearSweep`).
-pub fn create_linear_sweep(k: &mut Kernel, curves_to_sweep: &[Option<&Curve>], sweep_dir: Vec3, sweep_dist: f64, cap_ends: bool) -> Result<Brep> {
+pub fn create_linear_sweep(
+    k: &mut Kernel,
+    curves_to_sweep: &[Option<&Curve>],
+    sweep_dir: Vec3,
+    sweep_dist: f64,
+    cap_ends: bool,
+) -> Result<Brep> {
     crate::profile::profile_scope!(k, "sweep::linear");
     // Sweep copies of the inputs: CreateLinearSweep consumes the curves.
     let curve_copies = copy_curves_for_consuming_sweep(k, curves_to_sweep)?;
 
     let mut curve_copies: Vec<Option<Curve>> = curve_copies.into_iter().map(Some).collect();
     build(k, |pc, model| {
-        pc.create_repeated_linear_sweep(model, PrimitiveModel::MAIN, &mut curve_copies, sweep_dir, sweep_dist, repeated(1, cap_ends))
+        pc.create_repeated_linear_sweep(
+            model,
+            PrimitiveModel::MAIN,
+            &mut curve_copies,
+            sweep_dir,
+            sweep_dist,
+            repeated(1, cap_ends),
+        )
     })
 }
 
@@ -217,7 +233,15 @@ pub fn create_rotational_sweep(
 
     let mut curve_copies: Vec<Option<Curve>> = curve_copies.into_iter().map(Some).collect();
     build(k, |pc, model| {
-        pc.create_partial_rotational_sweep(model, PrimitiveModel::MAIN, &mut curve_copies, base_pt, axis, angle_deg, repeated(1, cap_ends))
+        pc.create_partial_rotational_sweep(
+            model,
+            PrimitiveModel::MAIN,
+            &mut curve_copies,
+            base_pt,
+            axis,
+            angle_deg,
+            repeated(1, cap_ends),
+        )
     })
 }
 
@@ -246,10 +270,25 @@ pub fn create_draft_sweep(
     // Let CreateTaperExtrude compute the normal
     let crv_normal = Vec3::new(0.0, 0.0, 0.0);
 
-    let corner = if corner_type { OffsetCornerType::FilletCorner } else { OffsetCornerType::LinearExtension };
+    let corner = if corner_type {
+        OffsetCornerType::FilletCorner
+    } else {
+        OffsetCornerType::LinearExtension
+    };
 
     let mut crv_normal = crv_normal;
-    build(k, |pc, model| pc.create_taper_extrude(model, PrimitiveModel::MAIN, curve_copies, height, angle_deg, cap_ends, &mut crv_normal, corner))
+    build(k, |pc, model| {
+        pc.create_taper_extrude(
+            model,
+            PrimitiveModel::MAIN,
+            curve_copies,
+            height,
+            angle_deg,
+            cap_ends,
+            &mut crv_normal,
+            corner,
+        )
+    })
 }
 
 /// The pipe of radius `pipe_radius` swept along `path_curve`
@@ -261,7 +300,12 @@ pub fn create_draft_sweep(
 /// `InvalidInput` for no path curve or a radius `<= 0` (a NaN radius passes, as
 /// upstream); [`SolidError::Unported`] otherwise
 /// (`SmBrep::SmBrep`, until the B-rep constructor is ported).
-pub fn create_pipe_sweep(k: &mut Kernel, pipe_radius: f64, path_curve: Option<&Curve>, cap_ends: bool) -> Result<Brep> {
+pub fn create_pipe_sweep(
+    k: &mut Kernel,
+    pipe_radius: f64,
+    path_curve: Option<&Curve>,
+    cap_ends: bool,
+) -> Result<Brep> {
     crate::profile::profile_scope!(k, "sweep::pipe");
     let Some(path_curve) = path_curve else {
         return Err(SolidError::invalid_input(OP_PIPE, "no path curve"));
@@ -309,10 +353,16 @@ pub fn create_sweep_along_planar_path(
     cap_ends: i32,
 ) -> Result<Brep> {
     if profile_curves.is_empty() || path_curves.is_empty() {
-        return Err(SolidError::invalid_input(OP_PLANAR_PATH, "no profile or path curves"));
+        return Err(SolidError::invalid_input(
+            OP_PLANAR_PATH,
+            "no profile or path curves",
+        ));
     }
     if !(0..=3).contains(&cap_ends) {
-        return Err(SolidError::invalid_input(OP_PLANAR_PATH, "cap selector outside 0..=3"));
+        return Err(SolidError::invalid_input(
+            OP_PLANAR_PATH,
+            "cap selector outside 0..=3",
+        ));
     }
 
     let tol = ZONE_TOL_3D;
@@ -323,8 +373,16 @@ pub fn create_sweep_along_planar_path(
     let paths: Vec<Curve> = path_curves.iter().map(|c| (*c).clone()).collect();
     // The static entry point makes its own B-rep in the context of the model's.
     let (_, mut result) = PrimitiveModel::build_new(k, |_, model| {
-        let id =
-            PrimitiveCreation::create_sweep_along_planar_path(model, PrimitiveModel::MAIN, &profiles, &paths, tol, cap_start, cap_end, move_profile)?;
+        let id = PrimitiveCreation::create_sweep_along_planar_path(
+            model,
+            PrimitiveModel::MAIN,
+            &profiles,
+            &paths,
+            tol,
+            cap_start,
+            cap_end,
+            move_profile,
+        )?;
         model.take_brep(id)
     })?;
     // (not upstream: the port's cached topology fields, true for the caller)
@@ -351,14 +409,19 @@ pub fn create_curve_sweep(
 ) -> Result<CurveSweep> {
     crate::profile::profile_scope!(k, "sweep::curve");
     let Some(path_curve) = path_curve.filter(|_| !profile_curves.is_empty()) else {
-        return Err(SolidError::invalid_input(OP_CURVE_SWEEP, "no profile curves or no path curve"));
+        return Err(SolidError::invalid_input(
+            OP_CURVE_SWEEP,
+            "no profile curves or no path curve",
+        ));
     };
 
     let options = options.copied().unwrap_or_default();
 
     let approx_tol = ZONE_TOL_3D;
     let path = bspline_of(path_curve, OP_CURVE_SWEEP)?;
-    let scale = scale_curve.map(|c| bspline_of(c, OP_CURVE_SWEEP)).transpose()?;
+    let scale = scale_curve
+        .map(|c| bspline_of(c, OP_CURVE_SWEEP))
+        .transpose()?;
     let profiles: Vec<Option<Curve>> = profile_curves.iter().map(|c| c.cloned()).collect();
     curve_sweep(k, |pc, model, faces| {
         pc.create_curve_sweep(
@@ -379,7 +442,7 @@ pub fn create_curve_sweep(
 }
 
 /// [`create_curve_sweep`] that also says where it placed the profile
-/// (`SmApiCreateCurveSweep` with the upstream fork's `pOptPlacements`,
+/// (`SmApiCreateCurveSweep` with the SolidCraft fork's `pOptPlacements`,
 /// tangency-labs/smlib 5d3939e, WR-523, #1450): the rigid motions carrying the profile
 /// curves as given onto the first, middle and last sections the sweep placed. Each
 /// placement maps the global system onto the motion's image (`transform_point` of a
@@ -399,14 +462,19 @@ pub fn create_curve_sweep_with_placements(
     options: Option<&SweepOptions>,
 ) -> Result<PlacedCurveSweep> {
     let Some(path_curve) = path_curve.filter(|_| !profile_curves.is_empty()) else {
-        return Err(SolidError::invalid_input(OP_CURVE_SWEEP, "no profile curves or no path curve"));
+        return Err(SolidError::invalid_input(
+            OP_CURVE_SWEEP,
+            "no profile curves or no path curve",
+        ));
     };
 
     let options = options.copied().unwrap_or_default();
 
     let approx_tol = ZONE_TOL_3D;
     let path = bspline_of(path_curve, OP_CURVE_SWEEP)?;
-    let scale = scale_curve.map(|c| bspline_of(c, OP_CURVE_SWEEP)).transpose()?;
+    let scale = scale_curve
+        .map(|c| bspline_of(c, OP_CURVE_SWEEP))
+        .transpose()?;
     let profiles: Vec<Option<Curve>> = profile_curves.iter().map(|c| c.cloned()).collect();
     let (sweep, placements) = curve_sweep_with(k, |pc, model, faces| {
         pc.create_curve_sweep_with_placements(
@@ -450,13 +518,17 @@ pub fn create_curve_sweep_from_faces(
     options: Option<&SweepOptions>,
 ) -> Result<CurveSweep> {
     let Some(path_curve) = path_curve.filter(|_| !faces.is_empty()) else {
-        return Err(SolidError::invalid_input(OP_FROM_FACES, "no faces or no path curve"));
+        return Err(SolidError::invalid_input(
+            OP_FROM_FACES,
+            "no faces or no path curve",
+        ));
     };
 
     let options = options.copied().unwrap_or_default();
 
     let approx_tol = ZONE_TOL_3D;
-    let (path, scale_reference, scale) = sweep_curves(path_curve, scale_reference, scale_curve, OP_FROM_FACES)?;
+    let (path, scale_reference, scale) =
+        sweep_curves(path_curve, scale_reference, scale_curve, OP_FROM_FACES)?;
     curve_sweep(k, |pc, model, out| {
         let input = model.add_owner_breps(faces)?;
         pc.create_curve_sweep_from_faces(
@@ -492,13 +564,17 @@ pub fn create_curve_sweep_from_edges(
     options: Option<&SweepOptions>,
 ) -> Result<CurveSweep> {
     let Some(path_curve) = path_curve.filter(|_| !edges.is_empty()) else {
-        return Err(SolidError::invalid_input(OP_FROM_EDGES, "no edges or no path curve"));
+        return Err(SolidError::invalid_input(
+            OP_FROM_EDGES,
+            "no edges or no path curve",
+        ));
     };
 
     let options = options.copied().unwrap_or_default();
 
     let approx_tol = ZONE_TOL_3D;
-    let (path, scale_reference, scale) = sweep_curves(path_curve, scale_reference, scale_curve, OP_FROM_EDGES)?;
+    let (path, scale_reference, scale) =
+        sweep_curves(path_curve, scale_reference, scale_curve, OP_FROM_EDGES)?;
     curve_sweep(k, |pc, model, out| {
         let input = model.add_owner_breps(edges)?;
         pc.create_curve_sweep_from_edges(
@@ -542,15 +618,21 @@ pub fn create_taper_extrude(
     end_caps: i32,
     fillet_corner: bool,
 ) -> Result<Brep> {
-    let corner = if fillet_corner { OffsetCornerType::FilletCorner } else { OffsetCornerType::LinearExtension };
+    let corner = if fillet_corner {
+        OffsetCornerType::FilletCorner
+    } else {
+        OffsetCornerType::LinearExtension
+    };
     match create_taper_extrude_with_corner(k, curves, height, draft_angle_deg, end_caps, corner)? {
         TaperExtrude::Solid(brep) => Ok(brep),
-        TaperExtrude::Refused(_) => Err(SolidError::invalid_input(OP_TAPER, "draft corner refused")),
+        TaperExtrude::Refused(_) => {
+            Err(SolidError::invalid_input(OP_TAPER, "draft corner refused"))
+        }
     }
 }
 
 /// [`create_taper_extrude`] with the corner rule as an argument and a refused corner
-/// as part of the result (upstream fork change, tangency-labs/smlib 54148db: the fork's
+/// as part of the result (SolidCraft change, tangency-labs/smlib 54148db: the fork's
 /// `SmApiCreateTaperExtrude(..., eCorner, rpResult, pOptRefusal, pOptRefusedCorner)`).
 ///
 /// - [`OffsetCornerType::LinearExtension`]: tangent lines across a corner's gap; with
@@ -587,7 +669,16 @@ pub fn create_taper_extrude_with_corner(
 
     let mut normal = Vec3::new(0.0, 0.0, 0.0);
     let (mut brep, refusal) = PrimitiveModel::build_new(k, |pc, model| {
-        pc.create_taper_extrude_with_refusal(model, PrimitiveModel::MAIN, curve_copies, height, draft_angle_deg, end_caps, &mut normal, corner)
+        pc.create_taper_extrude_with_refusal(
+            model,
+            PrimitiveModel::MAIN,
+            curve_copies,
+            height,
+            draft_angle_deg,
+            end_caps,
+            &mut normal,
+            corner,
+        )
     })?;
     if let Some(refusal) = refusal {
         return Ok(TaperExtrude::Refused(refusal));
@@ -623,7 +714,14 @@ pub fn create_linear_sweep_with_repetitions(
 
     let mut curve_copies: Vec<Option<Curve>> = curve_copies.into_iter().map(Some).collect();
     build(k, |pc, model| {
-        pc.create_repeated_linear_sweep(model, PrimitiveModel::MAIN, &mut curve_copies, sweep_dir, sweep_dist, repeated(repetitions, cap_ends))
+        pc.create_repeated_linear_sweep(
+            model,
+            PrimitiveModel::MAIN,
+            &mut curve_copies,
+            sweep_dir,
+            sweep_dist,
+            repeated(repetitions, cap_ends),
+        )
     })
 }
 
@@ -655,13 +753,25 @@ pub fn create_rotational_sweep_with_repetitions(
 
     let mut curve_copies: Vec<Option<Curve>> = curve_copies.into_iter().map(Some).collect();
     build(k, |pc, model| {
-        pc.create_partial_rotational_sweep(model, PrimitiveModel::MAIN, &mut curve_copies, base_pt, axis, angle_deg, repeated(repetitions, cap_ends))
+        pc.create_partial_rotational_sweep(
+            model,
+            PrimitiveModel::MAIN,
+            &mut curve_copies,
+            base_pt,
+            axis,
+            angle_deg,
+            repeated(repetitions, cap_ends),
+        )
     })
 }
 
 /// `nRepetitions` and `bCapEnds` with `bTestContinuity` at its default, `TRUE`.
 fn repeated(repetitions: u64, cap_ends: bool) -> RepeatedSweepOptions {
-    RepeatedSweepOptions { repetitions, cap_ends, test_continuity: true }
+    RepeatedSweepOptions {
+        repetitions,
+        cap_ends,
+        test_continuity: true,
+    }
 }
 
 /// The topology a non-manifold sweep sweeps one dimension higher (`pOptFaces`,
@@ -690,7 +800,10 @@ pub enum RegionBrep<'a> {
 fn check_region_brep(region: Option<RegionBrep<'_>>) -> Result<()> {
     match region {
         None | Some(RegionBrep::Swept) => Ok(()),
-        Some(RegionBrep::Other(_)) => Err(SolidError::invalid_input(OP_NON_MANIFOLD, "region B-rep other than the swept B-rep")),
+        Some(RegionBrep::Other(_)) => Err(SolidError::invalid_input(
+            OP_NON_MANIFOLD,
+            "region B-rep other than the swept B-rep",
+        )),
     }
 }
 
@@ -718,12 +831,22 @@ fn non_manifold_sweep_with(
     selection: SweepSelection<'_>,
 ) -> Result<()> {
     const MAIN: crate::topology::BrepId = PrimitiveModel::MAIN;
-    let mut sweep = TopologySweep::new(TopologySweepOptions { stitching: do_stitching, merge: do_merge, ..TopologySweepOptions::default() });
+    let mut sweep = TopologySweep::new(TopologySweepOptions {
+        stitching: do_stitching,
+        merge: do_merge,
+        ..TopologySweepOptions::default()
+    });
     let region = brep.infinite_region().map(|r| (MAIN, r));
     let mut targets = SweepTargets {
-        faces_higher: selection.faces.map(|l| l.iter().map(|f| f.map(|f| (MAIN, f))).collect()),
-        edges_higher: selection.edges.map(|l| l.iter().map(|e| e.map(|e| (MAIN, e))).collect()),
-        vertices_higher: selection.vertices.map(|l| l.iter().map(|v| v.map(|v| (MAIN, v))).collect()),
+        faces_higher: selection
+            .faces
+            .map(|l| l.iter().map(|f| f.map(|f| (MAIN, f))).collect()),
+        edges_higher: selection
+            .edges
+            .map(|l| l.iter().map(|e| e.map(|e| (MAIN, e))).collect()),
+        vertices_higher: selection
+            .vertices
+            .map(|l| l.iter().map(|v| v.map(|v| (MAIN, v))).collect()),
         ..SweepTargets::default()
     };
     let mut model = PrimitiveModel::new(k, core::mem::take(brep));
@@ -764,9 +887,15 @@ pub fn non_manifold_sweep(
     check_region_brep(region)?;
     // A null, foreign or stale handle crashes or silently corrupts the B-rep below.
     if !selection_is_owned_by(brep, &selection) {
-        return Err(SolidError::invalid_input(OP_NON_MANIFOLD, "selection entry not live topology of the B-rep"));
+        return Err(SolidError::invalid_input(
+            OP_NON_MANIFOLD,
+            "selection entry not live topology of the B-rep",
+        ));
     }
-    let sweep_vec = sweep_dir.unitize().map_err(|_| SolidError::invalid_input(OP_NON_MANIFOLD, "zero sweep direction"))? * sweep_dist;
+    let sweep_vec = sweep_dir
+        .unitize()
+        .map_err(|_| SolidError::invalid_input(OP_NON_MANIFOLD, "zero sweep direction"))?
+        * sweep_dist;
     let mut translation = TranslationalSweepGeometry::new(sweep_vec);
     translation.base.statuses_pass_on = k.fixes.sweep_statuses_pass_on;
     let geometry = SweepGeometry::Translation(translation);
@@ -797,7 +926,10 @@ pub fn non_manifold_rotational_sweep(
 ) -> Result<()> {
     check_region_brep(region)?;
     if !selection_is_owned_by(brep, &selection) {
-        return Err(SolidError::invalid_input(OP_NON_MANIFOLD, "selection entry not live topology of the B-rep"));
+        return Err(SolidError::invalid_input(
+            OP_NON_MANIFOLD,
+            "selection entry not live topology of the B-rep",
+        ));
     }
     let mut rotation = RotationalSweepGeometry::new(base_pt, axis, angle_deg, ZONE_TOL_3D);
     rotation.base.statuses_pass_on = k.fixes.sweep_statuses_pass_on;
@@ -806,7 +938,10 @@ pub fn non_manifold_rotational_sweep(
 }
 
 /// A new B-rep filled by `body` (`new SmBrep()`, `SmPrimitiveCreation`, the call).
-fn build(k: &mut Kernel, body: impl FnOnce(&mut PrimitiveCreation, &mut PrimitiveModel<'_>) -> Result<()>) -> Result<Brep> {
+fn build(
+    k: &mut Kernel,
+    body: impl FnOnce(&mut PrimitiveCreation, &mut PrimitiveModel<'_>) -> Result<()>,
+) -> Result<Brep> {
     let brep = PrimitiveModel::build_new(k, body).map(|(mut brep, ())| {
         // (not upstream: the port's cached topology fields, true for the caller)
         brep.refresh_cached_topology();
@@ -834,16 +969,25 @@ fn curve_sweep_with<R>(
     k: &mut Kernel,
     body: impl FnOnce(&mut PrimitiveCreation, &mut PrimitiveModel<'_>, &mut SweepFaces) -> Result<R>,
 ) -> Result<(CurveSweep, R)> {
-    let (mut brep, ((start_faces, side_faces, end_faces), extra)) = PrimitiveModel::build_new(k, |pc, model| {
-        let mut faces = SweepFaces::default();
-        let extra = body(pc, model, &mut faces)?;
-        Ok((faces, extra))
-    })?;
+    let (mut brep, ((start_faces, side_faces, end_faces), extra)) =
+        PrimitiveModel::build_new(k, |pc, model| {
+            let mut faces = SweepFaces::default();
+            let extra = body(pc, model, &mut faces)?;
+            Ok((faces, extra))
+        })?;
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
     // (not upstream, #2136 / #2372: as in `build`)
     k.check_cancelled(OP_SWEEP)?;
-    Ok((CurveSweep { brep, start_faces, side_faces, end_faces }, extra))
+    Ok((
+        CurveSweep {
+            brep,
+            start_faces,
+            side_faces,
+            end_faces,
+        },
+        extra,
+    ))
 }
 
 /// The `SmBSplineCurve` a path or scale curve is (upstream's parameter type): a
@@ -855,7 +999,10 @@ fn bspline_of(curve: &Curve, op: &'static str) -> Result<BSplineCurve> {
         CurveKind::Ellipse(e) => Ok(e.base().clone()),
         CurveKind::Hyperbola(h) => Ok(h.base().clone()),
         CurveKind::Parabola(p) => Ok(p.base().clone()),
-        _ => Err(SolidError::invalid_input(op, "curve is not an SmBSplineCurve")),
+        _ => Err(SolidError::invalid_input(
+            op,
+            "curve is not an SmBSplineCurve",
+        )),
     }
 }
 
@@ -867,7 +1014,11 @@ fn sweep_curves(
     scale: Option<&Curve>,
     op: &'static str,
 ) -> Result<(BSplineCurve, Option<BSplineCurve>, Option<BSplineCurve>)> {
-    Ok((bspline_of(path, op)?, scale_reference.map(|c| bspline_of(c, op)).transpose()?, scale.map(|c| bspline_of(c, op)).transpose()?))
+    Ok((
+        bspline_of(path, op)?,
+        scale_reference.map(|c| bspline_of(c, op)).transpose()?,
+        scale.map(|c| bspline_of(c, op)).transpose()?,
+    ))
 }
 
 #[cfg(test)]
@@ -882,7 +1033,10 @@ mod tests {
     }
 
     fn line() -> Curve {
-        Curve::from(api_curves::create_line_segment(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)).expect("line"))
+        Curve::from(
+            api_curves::create_line_segment(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0))
+                .expect("line"),
+        )
     }
 
     fn hermite() -> Curve {
@@ -909,33 +1063,112 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         // the copies are made and the sweep runs (topology.brep_p4 is ported)
         let b = create_linear_sweep(&mut k, &ok, z, 10.0, true).expect("linear sweep");
-        assert_eq!((b.face_list().len(), b.edge_list().len(), b.vertex_list().len()), (2, 7, 6));
+        assert_eq!(
+            (
+                b.face_list().len(),
+                b.edge_list().len(),
+                b.vertex_list().len()
+            ),
+            (2, 7, 6)
+        );
         // no profile curves: a successful empty sweep, as upstream
         let b = create_linear_sweep(&mut k, &[], z, 10.0, true).expect("empty sweep");
         assert!(b.face_list().is_empty());
         assert!(b.edge_list().is_empty());
         assert!(b.vertex_list().is_empty());
-        assert!(invalid(&create_linear_sweep(&mut k, &[Some(&c), None], z, 1.0, false)));
+        assert!(invalid(&create_linear_sweep(
+            &mut k,
+            &[Some(&c), None],
+            z,
+            1.0,
+            false
+        )));
         // the circle around the axis sweeps a surface degenerate to a curve
-        assert!(invalid(&create_rotational_sweep(&mut k, &ok, o, z, 90.0, false)));
+        assert!(invalid(&create_rotational_sweep(
+            &mut k, &ok, o, z, 90.0, false
+        )));
         // the draft runs through the taper's merges (boolean.merge_p2 is ported)
         let b = create_draft_sweep(&mut k, &ok, 10.0, -5.0, true, 3).expect("draft sweep");
-        assert_eq!((b.face_list().len(), b.edge_list().len(), b.vertex_list().len()), (2, 3, 2));
+        assert_eq!(
+            (
+                b.face_list().len(),
+                b.edge_list().len(),
+                b.vertex_list().len()
+            ),
+            (2, 3, 2)
+        );
         // no curves: CreateTaperExtrude's SM_ERR
-        assert!(create_draft_sweep(&mut k, &[], 10.0, -5.0, false, 3).is_err_and(|e| !e.is_unported()));
-        assert!(invalid(&create_draft_sweep(&mut k, &[None], 10.0, 5.0, false, 0)));
+        assert!(
+            create_draft_sweep(&mut k, &[], 10.0, -5.0, false, 3).is_err_and(|e| !e.is_unported())
+        );
+        assert!(invalid(&create_draft_sweep(
+            &mut k,
+            &[None],
+            10.0,
+            5.0,
+            false,
+            0
+        )));
         // SM_ERR of the Hermite curve's base Copy, before the later NULL is seen
-        let err = create_rotational_sweep(&mut k, &[Some(&h), None], o, z, 90.0, false).unwrap_err();
-        assert!(matches!(err, SolidError::Upstream { code: crate::error::SM_ERR, .. }));
-        assert!(invalid(&create_taper_extrude(&mut k, &[], 10.0, 5.0, 3, false)));
-        assert!(invalid(&create_taper_extrude(&mut k, &[Some(&l), None], 10.0, 5.0, 3, false)));
+        let err =
+            create_rotational_sweep(&mut k, &[Some(&h), None], o, z, 90.0, false).unwrap_err();
+        assert!(matches!(
+            err,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            }
+        ));
+        assert!(invalid(&create_taper_extrude(
+            &mut k,
+            &[],
+            10.0,
+            5.0,
+            3,
+            false
+        )));
+        assert!(invalid(&create_taper_extrude(
+            &mut k,
+            &[Some(&l), None],
+            10.0,
+            5.0,
+            3,
+            false
+        )));
         let b = create_taper_extrude(&mut k, &ok, 10.0, 5.0, 3, true).expect("taper extrude");
-        assert_eq!((b.face_list().len(), b.edge_list().len(), b.vertex_list().len()), (2, 3, 2));
-        assert!(invalid(&create_linear_sweep_with_repetitions(&mut k, &[], z, 5.0, 2, false)));
+        assert_eq!(
+            (
+                b.face_list().len(),
+                b.edge_list().len(),
+                b.vertex_list().len()
+            ),
+            (2, 3, 2)
+        );
+        assert!(invalid(&create_linear_sweep_with_repetitions(
+            &mut k,
+            &[],
+            z,
+            5.0,
+            2,
+            false
+        )));
         // capped repeated sweeps need exactly one repetition: SM_ERR
-        assert!(create_linear_sweep_with_repetitions(&mut k, &ok, z, 5.0, 0, true).is_err_and(|e| !e.is_unported()));
-        assert!(invalid(&create_rotational_sweep_with_repetitions(&mut k, &[], o, z, 5.0, 2, false)));
-        assert!(invalid(&create_rotational_sweep_with_repetitions(&mut k, &ok, o, z, 5.0, 2, false)));
+        assert!(
+            create_linear_sweep_with_repetitions(&mut k, &ok, z, 5.0, 0, true)
+                .is_err_and(|e| !e.is_unported())
+        );
+        assert!(invalid(&create_rotational_sweep_with_repetitions(
+            &mut k,
+            &[],
+            o,
+            z,
+            5.0,
+            2,
+            false
+        )));
+        assert!(invalid(&create_rotational_sweep_with_repetitions(
+            &mut k, &ok, o, z, 5.0, 2, false
+        )));
     }
 
     #[test]
@@ -956,15 +1189,50 @@ mod tests {
         assert!(crate::topology::brep::p2::is_manifold_solid(&capped).unwrap());
 
         let (c, l) = (circle(), line());
-        assert!(invalid(&create_sweep_along_planar_path(&mut k, &[], &[&l], true, 3)));
-        assert!(invalid(&create_sweep_along_planar_path(&mut k, &[&c], &[], true, 3)));
-        assert!(invalid(&create_sweep_along_planar_path(&mut k, &[&c], &[&l], true, -1)));
-        assert!(invalid(&create_sweep_along_planar_path(&mut k, &[&c], &[&l], true, 4)));
+        assert!(invalid(&create_sweep_along_planar_path(
+            &mut k,
+            &[],
+            &[&l],
+            true,
+            3
+        )));
+        assert!(invalid(&create_sweep_along_planar_path(
+            &mut k,
+            &[&c],
+            &[],
+            true,
+            3
+        )));
+        assert!(invalid(&create_sweep_along_planar_path(
+            &mut k,
+            &[&c],
+            &[&l],
+            true,
+            -1
+        )));
+        assert!(invalid(&create_sweep_along_planar_path(
+            &mut k,
+            &[&c],
+            &[&l],
+            true,
+            4
+        )));
         for caps in 0..=3 {
-            let result = create_sweep_along_planar_path(&mut k, &[&c], &[&l], false, caps).expect("planar path");
+            let result = create_sweep_along_planar_path(&mut k, &[&c], &[&l], false, caps)
+                .expect("planar path");
             let cap_count = (caps & 1) + ((caps >> 1) & 1);
-            assert_eq!((result.face_list().len(), result.edge_list().len(), result.vertex_list().len()), (1 + cap_count as usize, 3, 2));
-            assert_eq!(crate::topology::brep::p2::is_manifold_solid(&result).unwrap(), caps == 3);
+            assert_eq!(
+                (
+                    result.face_list().len(),
+                    result.edge_list().len(),
+                    result.vertex_list().len()
+                ),
+                (1 + cap_count as usize, 3, 2)
+            );
+            assert_eq!(
+                crate::topology::brep::p2::is_manifold_solid(&result).unwrap(),
+                caps == 3
+            );
         }
     }
 
@@ -973,15 +1241,54 @@ mod tests {
         let mut k = Kernel::default();
         let p = path();
         let c = circle();
-        let opts = SweepOptions { cap_ends: true, ..SweepOptions::default() };
-        assert!(invalid(&create_curve_sweep(&mut k, &[], Some(&p), None, None, None)));
-        assert!(invalid(&create_curve_sweep(&mut k, &[Some(&c)], None, None, None, None)));
-        let swept = create_curve_sweep(&mut k, &[Some(&c)], Some(&p), Some(&p), None, Some(&opts)).expect("capped curve sweep");
+        let opts = SweepOptions {
+            cap_ends: true,
+            ..SweepOptions::default()
+        };
+        assert!(invalid(&create_curve_sweep(
+            &mut k,
+            &[],
+            Some(&p),
+            None,
+            None,
+            None
+        )));
+        assert!(invalid(&create_curve_sweep(
+            &mut k,
+            &[Some(&c)],
+            None,
+            None,
+            None,
+            None
+        )));
+        let swept = create_curve_sweep(&mut k, &[Some(&c)], Some(&p), Some(&p), None, Some(&opts))
+            .expect("capped curve sweep");
         assert!(crate::topology::brep::p2::is_manifold_solid(&swept.brep).unwrap());
         // no B-spline profile left once the NULL entry is skipped
-        assert!(invalid(&create_curve_sweep(&mut k, &[None], Some(&p), None, None, None)));
-        assert!(invalid(&create_curve_sweep_from_faces(&mut k, &[], Some(&p), None, None, None)));
-        assert!(invalid(&create_curve_sweep_from_edges(&mut k, &[], Some(&p), None, None, None)));
+        assert!(invalid(&create_curve_sweep(
+            &mut k,
+            &[None],
+            Some(&p),
+            None,
+            None,
+            None
+        )));
+        assert!(invalid(&create_curve_sweep_from_faces(
+            &mut k,
+            &[],
+            Some(&p),
+            None,
+            None,
+            None
+        )));
+        assert!(invalid(&create_curve_sweep_from_edges(
+            &mut k,
+            &[],
+            Some(&p),
+            None,
+            None,
+            None
+        )));
     }
 
     /// The surface kinds of a B-rep's faces, in face order.
@@ -989,15 +1296,17 @@ mod tests {
         use crate::surface::surface::SurfaceKind;
         b.face_list()
             .iter()
-            .map(|&f| match b.face(f).unwrap().surface.as_ref().unwrap().kind() {
-                SurfaceKind::Cone(c) if c.is_cylinder_class() => "cylinder",
-                SurfaceKind::Cone(_) => "cone",
-                SurfaceKind::Sphere(_) => "sphere",
-                SurfaceKind::Torus(_) => "torus",
-                SurfaceKind::Plane(_) => "plane",
-                SurfaceKind::SurfOfRevolution(_) => "revolution",
-                _ => "other",
-            })
+            .map(
+                |&f| match b.face(f).unwrap().surface.as_ref().unwrap().kind() {
+                    SurfaceKind::Cone(c) if c.is_cylinder_class() => "cylinder",
+                    SurfaceKind::Cone(_) => "cone",
+                    SurfaceKind::Sphere(_) => "sphere",
+                    SurfaceKind::Torus(_) => "torus",
+                    SurfaceKind::Plane(_) => "plane",
+                    SurfaceKind::SurfOfRevolution(_) => "revolution",
+                    _ => "other",
+                },
+            )
             .collect()
     }
 
@@ -1006,7 +1315,8 @@ mod tests {
         // Not upstream (WR-448, #545, `fixes.revolve_analytic_profile_faces`): upstream
         // makes an SmSurfOfRevolution of every curve of a profile longer than one curve
         let mut k = Kernel::default();
-        let seg = |a: Vec3, b: Vec3| Curve::from(BSplineCurve::create_line_segment(3, a, b).unwrap());
+        let seg =
+            |a: Vec3, b: Vec3| Curve::from(BSplineCurve::create_line_segment(3, a, b).unwrap());
         let arc = |c: Vec3, x: Vec3, y: Vec3, r: f64, s: f64, e: f64| {
             Curve::from(
                 BSplineCurve::create_circle_segment(
@@ -1030,13 +1340,28 @@ mod tests {
         let outer = arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 1.0, 0.0, 180.0);
         let inner = arc(Vec3::new(5.0, 0.0, 0.0), Vec3::Z, -Vec3::X, 1.0, 0.0, 180.0);
         // by default (the fix off), upstream's surfaces of revolution
-        for (fix, expected) in [(false, ["revolution", "revolution"]), (true, ["cylinder", "cone"])] {
+        for (fix, expected) in [
+            (false, ["revolution", "revolution"]),
+            (true, ["cylinder", "cone"]),
+        ] {
             k.fixes.revolve_analytic_profile_faces = fix;
-            let b = create_rotational_sweep(&mut k, &[Some(&wall), Some(&point)], Vec3::ZERO, Vec3::Z, 360.0, false).unwrap();
+            let b = create_rotational_sweep(
+                &mut k,
+                &[Some(&wall), Some(&point)],
+                Vec3::ZERO,
+                Vec3::Z,
+                360.0,
+                false,
+            )
+            .unwrap();
             assert_eq!(face_kinds(&b), expected);
         }
-        for (curves, expected) in [([Some(&dome), Some(&rim)], ["sphere", "plane"]), ([Some(&outer), Some(&inner)], ["torus", "torus"])] {
-            let b = create_rotational_sweep(&mut k, &curves, Vec3::ZERO, Vec3::Z, 360.0, false).unwrap();
+        for (curves, expected) in [
+            ([Some(&dome), Some(&rim)], ["sphere", "plane"]),
+            ([Some(&outer), Some(&inner)], ["torus", "torus"]),
+        ] {
+            let b = create_rotational_sweep(&mut k, &curves, Vec3::ZERO, Vec3::Z, 360.0, false)
+                .unwrap();
             assert_eq!(face_kinds(&b), expected);
             assert!(crate::topology::brep::p2::is_manifold_solid(&b).unwrap());
         }
@@ -1045,11 +1370,15 @@ mod tests {
     /// A quarter disc of radius 20 turned a whole turn about z: a dome. Its arc is a
     /// sketch's arc through (20, 0), a rounded (14.142136, 14.142136) and (0, 20), whose
     /// centre (c, 0, c), c = 1.28e-6, is off the axis by far less than the B-rep
-    /// tolerance (upstream fork rig shell/4847, #1123).
+    /// tolerance (SolidCraft rig shell/4847, #1123).
     fn rounded_quarter_disc(k: &mut Kernel, fix: bool) -> Brep {
         k.fixes.revolve_analytic_profile_faces = true;
         k.fixes.revolve_arc_centre_near_axis_is_sphere = fix;
-        let (c, r, a0) = (1.2846627950203038e-06, 19.99999871533725, -6.42331438769116e-08);
+        let (c, r, a0) = (
+            1.2846627950203038e-06,
+            19.99999871533725,
+            -6.42331438769116e-08,
+        );
         let to_deg = 180.0 / std::f64::consts::PI;
         let arc = Curve::from(
             BSplineCurve::create_circle_segment(
@@ -1062,10 +1391,19 @@ mod tests {
             )
             .unwrap(),
         );
-        let seg = |a: Vec3, b: Vec3| Curve::from(BSplineCurve::create_line_segment(3, a, b).unwrap());
+        let seg =
+            |a: Vec3, b: Vec3| Curve::from(BSplineCurve::create_line_segment(3, a, b).unwrap());
         let rim = seg(Vec3::ZERO, Vec3::new(20.0, 0.0, 0.0));
         let axis = seg(Vec3::new(0.0, 0.0, 20.0), Vec3::ZERO);
-        create_rotational_sweep(k, &[Some(&rim), Some(&arc), Some(&axis)], Vec3::ZERO, Vec3::Z, 360.0, false).unwrap()
+        create_rotational_sweep(
+            k,
+            &[Some(&rim), Some(&arc), Some(&axis)],
+            Vec3::ZERO,
+            Vec3::Z,
+            360.0,
+            false,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1074,7 +1412,10 @@ mod tests {
         use crate::mass::integrator::properties::{brep_volume, PropertyAttributes};
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = PropertyAttributes { store: &store, key_of: &key_of };
+        let attributes = PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
         for fix in [false, true] {
             let mut k = Kernel::default();
             let mut b = rounded_quarter_disc(&mut k, fix);
@@ -1085,7 +1426,9 @@ mod tests {
             let mut stray = 0.0_f64;
             for i in 0..=8 {
                 for j in 0..=8 {
-                    let p = surface.evaluate_point(&k, d.evaluate(f64::from(i) / 8.0, f64::from(j) / 8.0)).unwrap();
+                    let p = surface
+                        .evaluate_point(&k, d.evaluate(f64::from(i) / 8.0, f64::from(j) / 8.0))
+                        .unwrap();
                     stray = stray.max((p.length() - 20.0).abs());
                 }
             }
@@ -1119,7 +1462,9 @@ mod tests {
                         }
                     };
                     let j = if point(0, 0).z > 10.0 { 0 } else { nurb.m() };
-                    (1..=nurb.n()).map(|i| (point(i, j) - point(0, j)).length()).fold(0.0, f64::max)
+                    (1..=nurb.n())
+                        .map(|i| (point(i, j) - point(0, j)).length())
+                        .fold(0.0, f64::max)
                 }
                 _ => f64::INFINITY,
             };
@@ -1162,7 +1507,8 @@ mod tests {
             )
             .unwrap(),
         );
-        let b = create_rotational_sweep(&mut k, &[Some(&half)], Vec3::ZERO, Vec3::Z, 360.0, false).unwrap();
+        let b = create_rotational_sweep(&mut k, &[Some(&half)], Vec3::ZERO, Vec3::Z, 360.0, false)
+            .unwrap();
         (k, b)
     }
 
@@ -1176,11 +1522,17 @@ mod tests {
         use crate::surface::surface::SurfaceKind;
         let (k, mut b) = wr471_whole_sphere();
         assert_eq!(face_kinds(&b), ["sphere"]);
-        let counts = (b.face_list().len(), b.edge_list().len(), crate::topology::brep::p1::vertices(&b, None).unwrap().len());
+        let counts = (
+            b.face_list().len(),
+            b.edge_list().len(),
+            crate::topology::brep::p1::vertices(&b, None).unwrap().len(),
+        );
         assert_eq!(counts, (1, 1, 2));
         let face = *b.face_list().first().unwrap();
         let surface = b.face(face).unwrap().surface.as_ref().unwrap();
-        let SurfaceKind::Sphere(sphere) = surface.kind() else { panic!("a sphere") };
+        let SurfaceKind::Sphere(sphere) = surface.kind() else {
+            panic!("a sphere")
+        };
         let d = sphere.step_uv_domain();
         assert_eq!((d.min().y, d.max().y), (-90.0, 90.0));
         // the surface's poles (its natural corners) on the axis
@@ -1193,7 +1545,10 @@ mod tests {
         for v in crate::topology::brep::p1::vertices(&b, None).unwrap() {
             let p = crate::topology::vertex::point(&b, v).unwrap();
             assert!(p.x.hypot(p.y) <= 1e-12, "vertex {p:?} off the axis");
-            assert!((p.z.abs() - 5.0).abs() <= 1e-12, "vertex {p:?} not at a pole");
+            assert!(
+                (p.z.abs() - 5.0).abs() <= 1e-12,
+                "vertex {p:?} not at a pole"
+            );
         }
         assert!(crate::topology::brep::p2::is_manifold_solid(&b).unwrap());
         let area = brep_area(&k, &mut b, 1e-8).unwrap();
@@ -1213,7 +1568,10 @@ mod tests {
         use crate::mass::integrator::properties::{brep_volume, PropertyAttributes};
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = PropertyAttributes { store: &store, key_of: &key_of };
+        let attributes = PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
         for accuracy in [1e-8, 1e-10] {
             for scaled in [false, true] {
                 let (mut k, mut b) = wr471_whole_sphere();
@@ -1222,12 +1580,19 @@ mod tests {
                 if scaled || accuracy >= 1e-8 {
                     let volume = result.unwrap();
                     let want = 4.0 / 3.0 * std::f64::consts::PI * 125.0;
-                    assert!((volume - want).abs() <= accuracy * want, "accuracy={accuracy}: {volume} vs {want}");
+                    assert!(
+                        (volume - want).abs() <= accuracy * want,
+                        "accuracy={accuracy}: {volume} vs {want}"
+                    );
                 } else {
                     assert!(
                         matches!(
                             result,
-                            Err(SolidError::Upstream { operation: crate::mass::integrator::OP_STEP_CONTROL, code: crate::error::SM_ERR, .. })
+                            Err(SolidError::Upstream {
+                                operation: crate::mass::integrator::OP_STEP_CONTROL,
+                                code: crate::error::SM_ERR,
+                                ..
+                            })
                         ),
                         "accuracy={accuracy}: {result:?}"
                     );

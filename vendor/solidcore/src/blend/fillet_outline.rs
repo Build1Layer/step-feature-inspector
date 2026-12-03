@@ -136,7 +136,11 @@ enum Section {
     Straight { origin: Point3, x: Vec3, y: Vec3 },
     /// Coordinates `(distance from the axis, height along it)`; `radial` the unit
     /// direction from the axis of the half-plane the section is drawn in.
-    Turned { origin: Point3, axis: Vec3, radial: Vec3 },
+    Turned {
+        origin: Point3,
+        axis: Vec3,
+        radial: Vec3,
+    },
 }
 
 impl Section {
@@ -144,7 +148,11 @@ impl Section {
     fn to3(&self, p: P2) -> Point3 {
         match *self {
             Self::Straight { origin, x, y } => origin + x * p.x + y * p.y,
-            Self::Turned { origin, axis, radial } => origin + radial * p.x + axis * p.y,
+            Self::Turned {
+                origin,
+                axis,
+                radial,
+            } => origin + radial * p.x + axis * p.y,
         }
     }
 
@@ -179,17 +187,27 @@ impl Section {
                     return None;
                 }
                 let n = n.scale(1.0 / len);
-                Some(Line2 { n, c: n.dot(self.to2(q.point)) })
+                Some(Line2 {
+                    n,
+                    c: n.dot(self.to2(q.point)),
+                })
             }
             (Self::Turned { axis, .. }, QuadricKind::Plane) => {
                 if !parallel(q.dir, axis) {
                     return None;
                 }
-                Some(Line2 { n: P2::new(0.0, 1.0), c: self.to2(q.point).y })
+                Some(Line2 {
+                    n: P2::new(0.0, 1.0),
+                    c: self.to2(q.point).y,
+                })
             }
             (Self::Turned { origin, axis, .. }, QuadricKind::Cylinder) => {
-                let coaxial = parallel(q.dir, axis) && across(q.point - origin, axis).length() <= tol;
-                coaxial.then_some(Line2 { n: P2::new(1.0, 0.0), c: q.radius })
+                let coaxial =
+                    parallel(q.dir, axis) && across(q.point - origin, axis).length() <= tol;
+                coaxial.then_some(Line2 {
+                    n: P2::new(1.0, 0.0),
+                    c: q.radius,
+                })
             }
             _ => None,
         }
@@ -199,9 +217,12 @@ impl Section {
     /// line along the spine (straight), a circle about the axis (turned).
     fn rim_point(&self, q: &BlendQuadric, tol: f64) -> Option<P2> {
         match (*self, q.kind) {
-            (Self::Straight { x, y, .. }, QuadricKind::Line) => parallel(q.dir, x.cross(y)).then(|| self.to2(q.point)),
+            (Self::Straight { x, y, .. }, QuadricKind::Line) => {
+                parallel(q.dir, x.cross(y)).then(|| self.to2(q.point))
+            }
             (Self::Turned { origin, axis, .. }, QuadricKind::Circle) => {
-                let coaxial = parallel(q.dir, axis) && across(q.point - origin, axis).length() <= tol;
+                let coaxial =
+                    parallel(q.dir, axis) && across(q.point - origin, axis).length() <= tol;
                 coaxial.then(|| P2::new(q.radius, (q.point - origin).dot(axis)))
             }
             _ => None,
@@ -232,18 +253,35 @@ fn cuts_face(side: &Side, e: P2, centre: P2, radius: f64, touch: P2, tol: f64) -
     let foot = side.line.foot(centre);
     let t = side.line.n.perp();
     let limit = side.rim.map_or(f64::INFINITY, |(_, s)| s);
-    [foot.add(t.scale(w)), foot.sub(t.scale(w))].into_iter().any(|p| {
-        let s = p.sub(e).dot(side.along);
-        p.distance(touch) > tol && s > tol && s < limit - tol
-    })
+    [foot.add(t.scale(w)), foot.sub(t.scale(w))]
+        .into_iter()
+        .any(|p| {
+            let s = p.sub(e).dot(side.along);
+            p.distance(touch) > tol && s > tol && s < limit - tol
+        })
 }
 
 /// The centre of the ball of `radius` tangent to `keep`'s line (on the side of `toward`)
 /// and passing through `rim`, whose foot on `keep`'s line lies on the face (past the edge
 /// `e`, not past its own rim) and which cuts neither face: of two, the one nearer `toward`.
-fn tangent_through_rim(keep: &Side, leave: &Side, rim: P2, e: P2, toward: P2, radius: f64, tol: f64) -> Option<P2> {
-    let side = if keep.line.signed(toward) >= 0.0 { 1.0 } else { -1.0 };
-    let offset = Line2 { n: keep.line.n, c: keep.line.c + side * radius };
+fn tangent_through_rim(
+    keep: &Side,
+    leave: &Side,
+    rim: P2,
+    e: P2,
+    toward: P2,
+    radius: f64,
+    tol: f64,
+) -> Option<P2> {
+    let side = if keep.line.signed(toward) >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let offset = Line2 {
+        n: keep.line.n,
+        c: keep.line.c + side * radius,
+    };
     let foot = offset.foot(rim);
     let h = foot.distance(rim);
     let w2 = radius * radius - h * h;
@@ -270,7 +308,14 @@ fn tangent_through_rim(keep: &Side, leave: &Side, rim: P2, e: P2, toward: P2, ra
 
 /// The centre of the ball of `radius` through both rims that cuts neither face: of two, the
 /// one nearer `toward`.
-fn through_both_rims(sides: &[Side; 2], rims: [P2; 2], e: P2, toward: P2, radius: f64, tol: f64) -> Option<P2> {
+fn through_both_rims(
+    sides: &[Side; 2],
+    rims: [P2; 2],
+    e: P2,
+    toward: P2,
+    radius: f64,
+    tol: f64,
+) -> Option<P2> {
     let [a, b] = rims;
     let half = a.distance(b) / 2.0;
     let w2 = radius * radius - half * half;
@@ -318,7 +363,10 @@ fn decide(lines: [Line2; 2], c2: P2, radius: f64, rims: [&[P2]; 2], tol: f64) ->
     if det.is_nan() || det.abs() <= DIR_TOL {
         return None;
     }
-    let e = P2::new((l0.c * l1.n.y - l0.n.y * l1.c) / det, (l0.n.x * l1.c - l0.c * l1.n.x) / det);
+    let e = P2::new(
+        (l0.c * l1.n.y - l0.n.y * l1.c) / det,
+        (l0.n.x * l1.c - l0.c * l1.n.x) / det,
+    );
     let mut sides = Vec::with_capacity(2);
     let mut passed = Vec::with_capacity(2);
     for (line, face_rims) in lines.into_iter().zip(rims) {
@@ -353,7 +401,14 @@ fn decide(lines: [Line2; 2], c2: P2, radius: f64, rims: [&[P2]; 2], tol: f64) ->
             continue;
         };
         if let Some(centre) = tangent_through_rim(keep, leave, rim, e, c2, radius, tol) {
-            found.push(Outline { centre, touches: if first { [Some(rim), None] } else { [None, Some(rim)] } });
+            found.push(Outline {
+                centre,
+                touches: if first {
+                    [Some(rim), None]
+                } else {
+                    [None, Some(rim)]
+                },
+            });
         }
     }
     match found.as_slice() {
@@ -361,7 +416,10 @@ fn decide(lines: [Line2; 2], c2: P2, radius: f64, rims: [&[P2]; 2], tol: f64) ->
         [] => {
             let ((r0, _), (r1, _)) = (s0.rim?, s1.rim?);
             let centre = through_both_rims(&[s0, s1], [r0, r1], e, c2, radius, tol)?;
-            Some(Outline { centre, touches: [Some(r0), Some(r1)] })
+            Some(Outline {
+                centre,
+                touches: [Some(r0), Some(r1)],
+            })
         }
         _ => None,
     }
@@ -380,15 +438,28 @@ fn decide(lines: [Line2; 2], c2: P2, radius: f64, rims: [&[P2]; 2], tol: f64) ->
 ///
 /// Those of the topology queries, the curves' recognisers and the convexity and tangency
 /// tests.
-pub fn rims_of_face(k: &Kernel, target: &mut Brep, filleted: EdgeId, face: FaceId, tangency_tol_rad: f64) -> Result<Vec<BlendQuadric>> {
+pub fn rims_of_face(
+    k: &Kernel,
+    target: &mut Brep,
+    filleted: EdgeId,
+    face: FaceId,
+    tangency_tol_rad: f64,
+) -> Result<Vec<BlendQuadric>> {
     let mut rims = Vec::new();
     let Some(curve) = edge::curve(target, filleted)? else {
         return Ok(rims);
     };
     let ivl = edge::interval(target, filleted)?;
-    let ends = [curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.max())?];
+    let ends = [
+        curve.evaluate_point(k, ivl.min())?,
+        curve.evaluate_point(k, ivl.max())?,
+    ];
     let straight = curve.is_line(k, 3, CURVE_TOL)?;
-    let circular = if straight.is_none() { curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)? } else { None };
+    let circular = if straight.is_none() {
+        curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)?
+    } else {
+        None
+    };
     if straight.is_none() && circular.is_none() {
         return Ok(rims);
     }
@@ -416,7 +487,10 @@ pub fn rims_of_face(k: &Kernel, target: &mut Brep, filleted: EdgeId, face: FaceI
             }
             // its span along the filleted edge covers the filleted edge's
             let along = |p: Point3| (p - point).dot(d);
-            let rim_ends = [along(rim_curve.evaluate_point(k, rim_ivl.min())?), along(rim_curve.evaluate_point(k, rim_ivl.max())?)];
+            let rim_ends = [
+                along(rim_curve.evaluate_point(k, rim_ivl.min())?),
+                along(rim_curve.evaluate_point(k, rim_ivl.max())?),
+            ];
             let [a0, a1] = ends.map(along);
             let lo = a0.min(a1);
             let hi = a0.max(a1);
@@ -425,24 +499,38 @@ pub fn rims_of_face(k: &Kernel, target: &mut Brep, filleted: EdgeId, face: FaceI
             if !covers {
                 continue;
             }
-            BlendQuadric { kind: QuadricKind::Line, point, dir: d, ..BlendQuadric::default() }
+            BlendQuadric {
+                kind: QuadricKind::Line,
+                point,
+                dir: d,
+                ..BlendQuadric::default()
+            }
         } else if let Some((frame, _, _, _)) = circular {
             let axis = frame.z_axis();
             let Ok(axis) = axis.unitize() else {
                 continue;
             };
-            let Some((rim_frame, rim_radius, _, _)) = rim_curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)? else {
+            let Some((rim_frame, rim_radius, _, _)) =
+                rim_curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)?
+            else {
                 continue;
             };
             let Ok(rim_axis) = rim_frame.z_axis().unitize() else {
                 continue;
             };
-            let coaxial = parallel(axis, rim_axis) && across(rim_frame.origin() - frame.origin(), axis).length() <= tol;
+            let coaxial = parallel(axis, rim_axis)
+                && across(rim_frame.origin() - frame.origin(), axis).length() <= tol;
             // a whole circle
             if !coaxial || !rim_curve.is_closed(k, &rim_ivl, 0.0)? {
                 continue;
             }
-            BlendQuadric { kind: QuadricKind::Circle, point: rim_frame.origin(), dir: axis, radius: rim_radius, ..BlendQuadric::default() }
+            BlendQuadric {
+                kind: QuadricKind::Circle,
+                point: rim_frame.origin(),
+                dir: axis,
+                radius: rim_radius,
+                ..BlendQuadric::default()
+            }
         } else {
             continue;
         };
@@ -498,12 +586,19 @@ pub fn outline_supports(
     let tol = target.tolerance();
     // the round's ends are cut by planes, as the cliff overflow's are (WR-631): every other
     // face at the filleted edge's ends is planar
-    for v in [edge::start_vertex(target, filleted)?, edge::end_vertex(target, filleted)?].into_iter().flatten() {
+    for v in [
+        edge::start_vertex(target, filleted)?,
+        edge::end_vertex(target, filleted)?,
+    ]
+    .into_iter()
+    .flatten()
+    {
         for f in crate::topology::vertex::faces(target, v)? {
             if faces.contains(&f) {
                 continue;
             }
-            let surface = crate::topology::face::p2::surface(target, f)?.ok_or_else(|| SolidError::sm_err(OP))?;
+            let surface = crate::topology::face::p2::surface(target, f)?
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             if !surface.is_planar(k, tol)?.is_planar {
                 return Ok(None);
             }
@@ -514,20 +609,35 @@ pub fn outline_supports(
     };
     let ivl = edge::interval(target, filleted)?;
     let straight = curve.is_line(k, 3, CURVE_TOL)?;
-    let circular = if straight.is_none() { curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)? } else { None };
+    let circular = if straight.is_none() {
+        curve.is_arc(k, ARC_SAMPLES, CURVE_TOL)?
+    } else {
+        None
+    };
     // the section: across the middle of a straight edge; through a circular edge's start,
     // where a closed edge's seam is
-    let m = curve.evaluate_point(k, if straight.is_some() { ivl.evaluate(0.5) } else { ivl.min() })?;
+    let m = curve.evaluate_point(
+        k,
+        if straight.is_some() {
+            ivl.evaluate(0.5)
+        } else {
+            ivl.min()
+        },
+    )?;
     // each face's surface, its normal at the section and its natural quadric
     let mut surfaces = Vec::with_capacity(2);
     for face in faces {
-        let surface = crate::topology::face::p2::surface(target, face)?.ok_or_else(|| SolidError::sm_err(OP))?.clone_for_evaluation()?;
+        let surface = crate::topology::face::p2::surface(target, face)?
+            .ok_or_else(|| SolidError::sm_err(OP))?
+            .clone_for_evaluation()?;
         // a plane or a cylinder, the only faces the section takes
-        if !matches!(surface.kind(), SurfaceKind::Cone(_)) && !surface.is_planar(k, tol)?.is_planar {
+        if !matches!(surface.kind(), SurfaceKind::Cone(_)) && !surface.is_planar(k, tol)?.is_planar
+        {
             return Ok(None);
         }
         let domain = surface.natural_uv_domain_with_nurb(k)?;
-        let dropped = surface.drop_point::<NoObject>(k, m, &domain, &DropPointOptions::default())?;
+        let dropped =
+            surface.drop_point::<NoObject>(k, m, &domain, &DropPointOptions::default())?;
         if !dropped.success {
             return Ok(None);
         }
@@ -536,17 +646,26 @@ pub fn outline_supports(
         let quadric = BlendQuadric::from_surface(k, &surface, uv, tol)?;
         surfaces.push((surface, normal, quadric));
     }
-    let [(s0, n0, q0), (s1, n1, q1)] = <[(Surface, Vec3, BlendQuadric); 2]>::try_from(surfaces).map_err(|_| SolidError::sm_err(OP))?;
+    let [(s0, n0, q0), (s1, n1, q1)] = <[(Surface, Vec3, BlendQuadric); 2]>::try_from(surfaces)
+        .map_err(|_| SolidError::sm_err(OP))?;
     let section = if let Some((_, vector)) = straight {
         let d = vector.unitize()?;
         let Ok(x) = across(n0, d).unitize() else {
             return Ok(None);
         };
-        Section::Straight { origin: m, x, y: d.cross(x) }
+        Section::Straight {
+            origin: m,
+            x,
+            y: d.cross(x),
+        }
     } else if let Some((frame, _, _, _)) = circular {
         let origin = frame.origin();
         let axis = frame.z_axis().unitize()?;
-        Section::Turned { origin, axis, radial: across(m - origin, axis).unitize()? }
+        Section::Turned {
+            origin,
+            axis,
+            radial: across(m - origin, axis).unitize()?,
+        }
     } else {
         return Ok(None);
     };
@@ -555,14 +674,20 @@ pub fn outline_supports(
     };
     // the ball's centre on the faces' continuations: where their offsets' lines meet
     let [d0, d1] = offsets;
-    let shifted = |l: Line2, n: Vec3, d: f64| Line2 { n: l.n, c: l.n.dot(section.to2(m + n * d)) };
+    let shifted = |l: Line2, n: Vec3, d: f64| Line2 {
+        n: l.n,
+        c: l.n.dot(section.to2(m + n * d)),
+    };
     let (o0, o1) = (shifted(l0, n0, d0), shifted(l1, n1, d1));
     // (the sine of the faces' angle)
     let det = o0.n.x * o1.n.y - o0.n.y * o1.n.x;
     if det.is_nan() || det.abs() <= DIR_TOL {
         return Ok(None);
     }
-    let c2 = P2::new((o0.c * o1.n.y - o0.n.y * o1.c) / det, (o0.n.x * o1.c - o0.c * o1.n.x) / det);
+    let c2 = P2::new(
+        (o0.c * o1.n.y - o0.n.y * o1.c) / det,
+        (o0.n.x * o1.c - o0.c * o1.n.x) / det,
+    );
     let radius = d0.abs();
     if !near(d1.abs(), radius, tol) {
         return Ok(None);
@@ -585,7 +710,13 @@ pub fn outline_supports(
         return Ok(None);
     }
     let mut supports = [None, None];
-    for ((((support, touch), surface), normal), d) in supports.iter_mut().zip(outline.touches).zip([s0, s1]).zip([n0, n1]).zip(offsets) {
+    for ((((support, touch), surface), normal), d) in supports
+        .iter_mut()
+        .zip(outline.touches)
+        .zip([s0, s1])
+        .zip([n0, n1])
+        .zip(offsets)
+    {
         let Some(rim) = touch else {
             continue;
         };
@@ -611,7 +742,14 @@ pub fn outline_supports(
 /// section) turned about the rim line, for a straight section; the wall's cylinder leaned
 /// into the cone through the rim along the line square to `to`, for a turned one (`None`
 /// for a face that is not a cylinder, or a line square to the axis).
-fn tangent_along_rim(k: &Kernel, section: &Section, mut surface: Surface, normal: Vec3, rim: P2, to: P2) -> Result<Option<Surface>> {
+fn tangent_along_rim(
+    k: &Kernel,
+    section: &Section,
+    mut surface: Surface,
+    normal: Vec3,
+    rim: P2,
+    to: P2,
+) -> Result<Option<Surface>> {
     match *section {
         Section::Straight { x, y, .. } => {
             let from = P2::new(normal.dot(x), normal.dot(y));
@@ -649,7 +787,9 @@ fn tangent_along_rim(k: &Kernel, section: &Section, mut surface: Surface, normal
                     return Ok(None);
                 }
             }
-            Ok(Some(Surface::from(cylinder.lean_cylinder(k, slope, neutral)?)))
+            Ok(Some(Surface::from(
+                cylinder.lean_cylinder(k, slope, neutral)?,
+            )))
         }
     }
 }

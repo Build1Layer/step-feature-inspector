@@ -72,18 +72,35 @@ pub fn contains_coincident_topology(
     if level > 4 {
         return Err(invalid("invalid assert test level"));
     }
-    let tol = if tolerance <= 0.0 { b.tolerance() } else { tolerance };
-    let mut r = Reports { array: reports, level };
-    let mut result = CoincidenceResult { found: true, pairs: Vec::new() };
+    let tol = if tolerance <= 0.0 {
+        b.tolerance()
+    } else {
+        tolerance
+    };
+    let mut r = Reports {
+        array: reports,
+        level,
+    };
+    let mut result = CoincidenceResult {
+        found: true,
+        pairs: Vec::new(),
+    };
     let vertices = p1::vertices(b, None)?;
-    let points = vertices.iter().map(|&v| Ok(b.vertex(v)?.point)).collect::<Result<Vec<_>>>()?;
+    let points = vertices
+        .iter()
+        .map(|&v| Ok(b.vertex(v)?.point))
+        .collect::<Result<Vec<_>>>()?;
     let point_index = SpatialIndex::new(points.iter().copied().map(Extent3d::from_point).map(Some));
     {
         profile_scope!(k, "validation::coincidence::vertex_vertex");
         for (i, &v) in vertices.iter().enumerate() {
             let point = b.vertex(v)?.point;
             let mut previous = i;
-            for j in point_index.near_point(point, tol).into_iter().filter(|&j| j > i) {
+            for j in point_index
+                .near_point(point, tol)
+                .into_iter()
+                .filter(|&j| j > i)
+            {
                 profile_count!(k, CoincidenceCandidates, 1);
                 if j > previous + 1 {
                     if let Some(a) = r.array.as_deref_mut() {
@@ -94,9 +111,19 @@ pub fn contains_coincident_topology(
                 let p = b.vertex(other)?.point;
                 profile_count!(k, CoincidenceQueries, 1);
                 let coincident = point.closer_than(tol, p);
-                r.pair(b, 0, !coincident, EntityRef::Vertex(v), EntityRef::Vertex(other), tol, point.distance(p))?;
+                r.pair(
+                    b,
+                    0,
+                    !coincident,
+                    EntityRef::Vertex(v),
+                    EntityRef::Vertex(other),
+                    tol,
+                    point.distance(p),
+                )?;
                 if coincident {
-                    result.pairs.push((EntityRef::Vertex(v), EntityRef::Vertex(other)));
+                    result
+                        .pairs
+                        .push((EntityRef::Vertex(v), EntityRef::Vertex(other)));
                     if !find_all {
                         return Ok(result);
                     }
@@ -111,7 +138,10 @@ pub fn contains_coincident_topology(
         }
     }
     let edges = p1::edges(b, None)?;
-    let owners: BTreeMap<_, _> = edges.iter().map(|&e| (keys(EntityRef::Edge(e)), e)).collect();
+    let owners: BTreeMap<_, _> = edges
+        .iter()
+        .map(|&e| (keys(EntityRef::Edge(e)), e))
+        .collect();
     if owners.len() != edges.len() {
         return Err(invalid("topology identities alias distinct edges"));
     }
@@ -119,15 +149,23 @@ pub fn contains_coincident_topology(
     for (i, &e) in edges.iter().enumerate() {
         let v1 = required(edge::vertex(b, e)?)?;
         let v2 = required(edge::other_vertex(b, e, Some(v1))?)?;
-        endpoint_groups.entry((v1.min(v2), v1.max(v2))).or_default().push((i, e));
+        endpoint_groups
+            .entry((v1.min(v2), v1.max(v2)))
+            .or_default()
+            .push((i, e));
     }
     {
         profile_scope!(k, "validation::coincidence::edge_edge");
         for (i, &e) in edges.iter().enumerate() {
             let v1 = required(edge::vertex(b, e)?)?;
             let v2 = required(edge::other_vertex(b, e, Some(v1))?)?;
-            let candidates: Vec<_> =
-                endpoint_groups.get(&(v1.min(v2), v1.max(v2))).into_iter().flatten().filter(|(j, _)| *j > i).map(|(_, e)| *e).collect();
+            let candidates: Vec<_> = endpoint_groups
+                .get(&(v1.min(v2), v1.max(v2)))
+                .into_iter()
+                .flatten()
+                .filter(|(j, _)| *j > i)
+                .map(|(_, e)| *e)
+                .collect();
             let curve = required(b.edge(e)?.curve.as_ref())?;
             let query = CoincidentEdgeQuery {
                 start_vertex: v1,
@@ -141,14 +179,34 @@ pub fn contains_coincident_topology(
             profile_count!(k, CoincidenceQueries, 1);
             let found = ignored(find_coincident_edge(k, b, &query, &candidates, 0))?.flatten();
             if let Some(found) = found.filter(|f| f.max_deviation < tol) {
-                let other = *candidates.get(found.index).ok_or_else(|| invalid("edge candidate"))?;
-                r.pair(b, 1, false, EntityRef::Edge(e), EntityRef::Edge(other), tol, found.max_deviation)?;
-                result.pairs.push((EntityRef::Edge(e), EntityRef::Edge(other)));
+                let other = *candidates
+                    .get(found.index)
+                    .ok_or_else(|| invalid("edge candidate"))?;
+                r.pair(
+                    b,
+                    1,
+                    false,
+                    EntityRef::Edge(e),
+                    EntityRef::Edge(other),
+                    tol,
+                    found.max_deviation,
+                )?;
+                result
+                    .pairs
+                    .push((EntityRef::Edge(e), EntityRef::Edge(other)));
                 if !find_all {
                     return Ok(result);
                 }
             } else {
-                r.pair(b, 1, true, EntityRef::Edge(e), EntityRef::Edge(e), tol, UNDEF_DOUBLE)?;
+                r.pair(
+                    b,
+                    1,
+                    true,
+                    EntityRef::Edge(e),
+                    EntityRef::Edge(e),
+                    tol,
+                    UNDEF_DOUBLE,
+                )?;
             }
         }
     }
@@ -156,7 +214,9 @@ pub fn contains_coincident_topology(
     let mut caches = FaceCaches::new();
     let mut face_boxes = Vec::new();
     for &f in &faces {
-        face_boxes.push(ignored(query_face::calculate_bounding_box(k, &mut *b, f, false))?);
+        face_boxes.push(ignored(query_face::calculate_bounding_box(
+            k, &mut *b, f, false,
+        ))?);
     }
     let mut outer_groups: BTreeMap<Vec<Option<EdgeId>>, Vec<usize>> = BTreeMap::new();
     let mut outer_keys = Vec::new();
@@ -174,11 +234,19 @@ pub fn contains_coincident_topology(
         for (i, &f) in faces.iter().enumerate() {
             let key = outer_keys.get(i).ok_or_else(|| invalid("face candidate"))?;
             let mut found = None;
-            for &j in outer_groups.get(key).into_iter().flatten().filter(|&&j| j > i) {
+            for &j in outer_groups
+                .get(key)
+                .into_iter()
+                .flatten()
+                .filter(|&&j| j > i)
+            {
                 profile_count!(k, CoincidenceCandidates, 1);
                 let other = *faces.get(j).ok_or_else(|| invalid("face candidate"))?;
                 let coin_tol = tol + b.face(other)?.tolerance;
-                if let (Some(a), Some(c)) = (face_boxes.get(i).copied().flatten(), face_boxes.get(j).copied().flatten()) {
+                if let (Some(a), Some(c)) = (
+                    face_boxes.get(i).copied().flatten(),
+                    face_boxes.get(j).copied().flatten(),
+                ) {
                     if a.are_disjoint(&c, coin_tol) {
                         continue;
                     }
@@ -194,24 +262,48 @@ pub fn contains_coincident_topology(
                 let uv = domain.evaluate(0.5, 0.5);
                 let point = required(b.face(other)?.surface.as_ref())?.evaluate_point(k, uv)?;
                 let domain = trim_domain(k, b, f)?;
-                let opts = DropPointOptions { guess_uv: Some(domain.evaluate(0.5, 0.5)), ..DropPointOptions::default() };
+                let opts = DropPointOptions {
+                    guess_uv: Some(domain.evaluate(0.5, 0.5)),
+                    ..DropPointOptions::default()
+                };
                 profile_count!(k, CoincidenceQueries, 1);
                 let drop = ignored(drop_face(k, b, f, point, &domain, &opts, &mut caches))?;
                 if let Some(drop) = drop {
-                    if drop.success && drop.gap < coin_tol && domain.contains_point(drop.result_uv, 0.0) {
+                    if drop.success
+                        && drop.gap < coin_tol
+                        && domain.contains_point(drop.result_uv, 0.0)
+                    {
                         found = Some((other, drop.gap));
                         break;
                     }
                 }
             }
             if let Some((other, gap)) = found.filter(|(_, gap)| *gap < tol) {
-                r.pair(b, 2, false, EntityRef::Face(f), EntityRef::Face(other), tol, gap)?;
-                result.pairs.push((EntityRef::Face(f), EntityRef::Face(other)));
+                r.pair(
+                    b,
+                    2,
+                    false,
+                    EntityRef::Face(f),
+                    EntityRef::Face(other),
+                    tol,
+                    gap,
+                )?;
+                result
+                    .pairs
+                    .push((EntityRef::Face(f), EntityRef::Face(other)));
                 if !find_all {
                     return Ok(result);
                 }
             } else {
-                r.pair(b, 2, true, EntityRef::Face(f), EntityRef::Face(f), tol, UNDEF_DOUBLE)?;
+                r.pair(
+                    b,
+                    2,
+                    true,
+                    EntityRef::Face(f),
+                    EntityRef::Face(f),
+                    tol,
+                    UNDEF_DOUBLE,
+                )?;
             }
         }
     }
@@ -224,7 +316,11 @@ pub fn contains_coincident_topology(
                 k,
                 b,
                 e,
-                BoundingBoxRequest { normal: true, pseudo: false, polar: false },
+                BoundingBoxRequest {
+                    normal: true,
+                    pseudo: false,
+                    polar: false,
+                },
                 false,
             ))?;
             if let Some(bbox) = bbox.and_then(|b| b.normal) {
@@ -251,13 +347,31 @@ pub fn contains_coincident_topology(
                     continue;
                 }
                 profile_count!(k, CoincidenceQueries, 1);
-                let drop = ignored(curve.drop_point(k, &data.interval, point, None, tol, None, SolverOperation::Intersect))?;
+                let drop = ignored(curve.drop_point(
+                    k,
+                    &data.interval,
+                    point,
+                    None,
+                    tol,
+                    None,
+                    SolverOperation::Intersect,
+                ))?;
                 if let Some(drop) = drop {
                     if !drop.success || drop.distance > tol {
                         continue;
                     }
-                    r.pair(b, 3, false, EntityRef::Vertex(v), EntityRef::Edge(e), tol, drop.distance)?;
-                    result.pairs.push((EntityRef::Vertex(v), EntityRef::Edge(e)));
+                    r.pair(
+                        b,
+                        3,
+                        false,
+                        EntityRef::Vertex(v),
+                        EntityRef::Edge(e),
+                        tol,
+                        drop.distance,
+                    )?;
+                    result
+                        .pairs
+                        .push((EntityRef::Vertex(v), EntityRef::Edge(e)));
                     if !find_all {
                         return Ok(result);
                     }
@@ -274,7 +388,9 @@ pub fn contains_coincident_topology(
             previous_face_box = bbox;
         }
         let domain = b.face(f)?.uv_domain;
-        let face_vertices: BTreeSet<_> = face4::vertices(b, f, None, false, None)?.into_iter().collect();
+        let face_vertices: BTreeSet<_> = face4::vertices(b, f, None, false, None)?
+            .into_iter()
+            .collect();
         let face_edges: BTreeSet<_> = face4::edges(b, f, None, false, None)?.into_iter().collect();
         {
             profile_scope!(k, "validation::coincidence::vertex_face");
@@ -289,7 +405,15 @@ pub fn contains_coincident_topology(
                     continue;
                 }
                 profile_count!(k, CoincidenceQueries, 1);
-                let drop = ignored(drop_face(k, b, f, point, &domain, &DropPointOptions::default(), &mut caches))?;
+                let drop = ignored(drop_face(
+                    k,
+                    b,
+                    f,
+                    point,
+                    &domain,
+                    &DropPointOptions::default(),
+                    &mut caches,
+                ))?;
                 let Some(drop) = drop else {
                     continue;
                 };
@@ -302,14 +426,36 @@ pub fn contains_coincident_topology(
                     ..classify_face::PointClassifyOptions::default()
                 };
                 profile_count!(k, CoincidenceClassifications, 1);
-                if ignored(classify_face::point_classify(k, b, f, drop.result_uv, &mut pc, opts))?.is_none() {
+                if ignored(classify_face::point_classify(
+                    k,
+                    b,
+                    f,
+                    drop.result_uv,
+                    &mut pc,
+                    opts,
+                ))?
+                .is_none()
+                {
                     continue;
                 }
-                if !matches!(pc.point_class(), PointClassType::Face | PointClassType::Edge | PointClassType::Vertex) {
+                if !matches!(
+                    pc.point_class(),
+                    PointClassType::Face | PointClassType::Edge | PointClassType::Vertex
+                ) {
                     continue;
                 }
-                r.pair(b, 4, false, EntityRef::Vertex(v), EntityRef::Face(f), tol, drop.gap)?;
-                result.pairs.push((EntityRef::Vertex(v), EntityRef::Face(f)));
+                r.pair(
+                    b,
+                    4,
+                    false,
+                    EntityRef::Vertex(v),
+                    EntityRef::Face(f),
+                    tol,
+                    drop.gap,
+                )?;
+                result
+                    .pairs
+                    .push((EntityRef::Vertex(v), EntityRef::Face(f)));
                 if !find_all {
                     return Ok(result);
                 }
@@ -349,7 +495,10 @@ pub fn contains_coincident_topology(
                 let Some(solution) = solution else {
                     continue;
                 };
-                if solution.solution_type != SolutionType::RangeOfValues || solution.start.solution_value > tol || solution.end.solution_value > tol {
+                if solution.solution_type != SolutionType::RangeOfValues
+                    || solution.start.solution_value > tol
+                    || solution.end.solution_value > tol
+                {
                     continue;
                 }
                 profile_count!(k, CoincidenceClassifications, 1);
@@ -357,7 +506,15 @@ pub fn contains_coincident_topology(
                     if !matches!(class, PointClassType::Face | PointClassType::Edge) {
                         continue;
                     }
-                    r.pair(b, 5, false, EntityRef::Edge(e), EntityRef::Face(f), tol, UNDEF_DOUBLE)?;
+                    r.pair(
+                        b,
+                        5,
+                        false,
+                        EntityRef::Edge(e),
+                        EntityRef::Face(f),
+                        tol,
+                        UNDEF_DOUBLE,
+                    )?;
                     result.pairs.push((EntityRef::Edge(e), EntityRef::Face(f)));
                     if !find_all {
                         return Ok(result);
@@ -370,7 +527,10 @@ pub fn contains_coincident_topology(
 }
 
 fn trim_domain(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<crate::geom::extent2d::Extent2d> {
-    Ok(ignored(face1::calculate_uv_domain_from_uv_trim_curves(k, b, f, true, false, false))?.map_or(b.face(f)?.uv_domain, |d| d.domain))
+    Ok(ignored(face1::calculate_uv_domain_from_uv_trim_curves(
+        k, b, f, true, false, false,
+    ))?
+    .map_or(b.face(f)?.uv_domain, |d| d.domain))
 }
 
 fn drop_face(
@@ -384,7 +544,14 @@ fn drop_face(
 ) -> Result<crate::surface::surface::p5::DropPoint<CacheObject>> {
     let surface = required(b.face(f)?.surface.as_ref())?.clone_for_evaluation()?;
     let mut services = BrepFaceServices::with_caches(b, std::mem::take(caches));
-    let result = surface.drop_point_with_context(k, point, domain, opts, Some(CacheObject::Surface(f)), &mut services);
+    let result = surface.drop_point_with_context(
+        k,
+        point,
+        domain,
+        opts,
+        Some(CacheObject::Surface(f)),
+        &mut services,
+    );
     *caches = services.into_caches();
     result
 }
@@ -399,7 +566,12 @@ mod profile_tests {
     /// Read a named counter from the single phase path expected by these fixtures.
     fn count(profile: &crate::profile::Profile, phase: &str, counter: &str) -> u64 {
         let scope = profile.scopes.iter().find(|s| s.name == phase).unwrap();
-        crate::profile::Counter::ALL.iter().zip(scope.counters).find(|(c, _)| c.name() == counter).unwrap().1
+        crate::profile::Counter::ALL
+            .iter()
+            .zip(scope.counters)
+            .find(|(c, _)| c.name() == counter)
+            .unwrap()
+            .1
     }
 
     /// Incident pairs contribute candidates but do not invoke geometric queries.
@@ -410,7 +582,8 @@ mod profile_tests {
         let identities = body.clone_standing_for_self().unwrap();
         let keys = |e| identities.owner_identity(e);
         let _ = k.take_profile();
-        let result = contains_coincident_topology(&k, &mut body, -1.0, false, None, 0, &keys).unwrap();
+        let result =
+            contains_coincident_topology(&k, &mut body, -1.0, false, None, 0, &keys).unwrap();
         assert!(result.pairs.is_empty());
         let profile = k.take_profile();
         // Twelve edges have two endpoint vertices each; six faces have four
@@ -438,12 +611,29 @@ mod profile_tests {
         let identities = body.clone_standing_for_self().unwrap();
         let keys = |e| identities.owner_identity(e);
         let _ = k.take_profile();
-        let result = contains_coincident_topology(&k, &mut body, -1.0, false, None, 0, &keys).unwrap();
-        assert_eq!(result.pairs, vec![(EntityRef::Vertex(vertices[0]), EntityRef::Vertex(vertices[1]))]);
+        let result =
+            contains_coincident_topology(&k, &mut body, -1.0, false, None, 0, &keys).unwrap();
+        assert_eq!(
+            result.pairs,
+            vec![(
+                EntityRef::Vertex(vertices[0]),
+                EntityRef::Vertex(vertices[1])
+            )]
+        );
         let profile = k.take_profile();
         assert_eq!(profile.scopes.len(), 2);
-        assert_eq!(count(&profile, "validation::coincidence", "coincidence_candidates"), 1);
-        assert_eq!(count(&profile, "validation::coincidence", "coincidence_queries"), 1);
+        assert_eq!(
+            count(
+                &profile,
+                "validation::coincidence",
+                "coincidence_candidates"
+            ),
+            1
+        );
+        assert_eq!(
+            count(&profile, "validation::coincidence", "coincidence_queries"),
+            1
+        );
         assert!(k.take_profile().scopes.is_empty());
     }
 }

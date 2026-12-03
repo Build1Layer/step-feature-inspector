@@ -82,7 +82,10 @@ pub struct OffsetOptions {
 }
 
 const fn invalid(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 /// `(NL_INDEX)del` of a sample count (`del >= 0`, already rounded up): errors where
@@ -90,7 +93,7 @@ const fn invalid(reason: &'static str) -> SolidError {
 /// `>= 2^63`). A count above `isize::MAX` (32-bit targets) saturates; every caller
 /// only compares such a count with [`SLM`].
 fn count(del: f64) -> Result<isize> {
-    if !(0.0..9.223_372_036_854_776e18).contains(&del) {
+    if !(0.0..9.223_372_036_854_775_808e18).contains(&del) {
         return Err(invalid("sample count not representable"));
     }
     Ok(del as isize)
@@ -193,7 +196,10 @@ fn pole_normal(sur: &Surface, u: f64, v: f64, ufl: Side, vfl: Side, n: Vec3) -> 
 fn unchecked_normal(sur: &Surface, u: f64, v: f64) -> (Result<()>, Vec3) {
     match sur.eval_pt_deriv_normal_fast(u, v, Side::Right, Side::Right) {
         Ok(e) => (Ok(()), e.n),
-        Err(e) => (Err(e), normal_left_by_failed_eval(sur, u, v, Side::Right, Side::Right)),
+        Err(e) => (
+            Err(e),
+            normal_left_by_failed_eval(sur, u, v, Side::Right, Side::Right),
+        ),
     }
 }
 
@@ -201,7 +207,9 @@ fn unchecked_normal(sur: &Surface, u: f64, v: f64) -> (Result<()>, Vec3) {
 /// error upstream does not check.
 fn start_tangent(cur: &Curve) -> Result<Vec3> {
     let (u0, _) = cur.param_bounds();
-    cur.eval_tangent(u0, Side::Right).map(|(_, t)| t).map_err(|_| invalid("generator tangent undefined (upstream reads an unset vector)"))
+    cur.eval_tangent(u0, Side::Right)
+        .map(|(_, t)| t)
+        .map_err(|_| invalid("generator tangent undefined (upstream reads an unset vector)"))
 }
 
 /// The common tail of the revolution and extrusion paths: swap u and v of `sur_q`
@@ -245,13 +253,30 @@ impl Surface {
     /// [`NlibCode::Numerical`] when `1 / tol` is not computable;
     /// [`SolidError::InvalidInput`] where upstream's behaviour is undefined (see the
     /// module docs).
-    pub fn offset(&self, d: f64, pp: usize, qq: usize, par: OffsetParam, eps: f64, tol: f64) -> Result<Surface> {
+    pub fn offset(
+        &self,
+        d: f64,
+        pp: usize,
+        qq: usize,
+        par: OffsetParam,
+        eps: f64,
+        tol: f64,
+    ) -> Result<Surface> {
         self.offset_with(d, pp, qq, par, eps, tol, OffsetOptions::default())
     }
 
     /// [`Surface::offset`] with explicit corrections to upstream's extrusion test
     /// and sliver-span sampling. See [`OffsetOptions`].
-    pub fn offset_with(&self, d: f64, pp: usize, qq: usize, par: OffsetParam, eps: f64, tol: f64, options: OffsetOptions) -> Result<Surface> {
+    pub fn offset_with(
+        &self,
+        d: f64,
+        pp: usize,
+        qq: usize,
+        par: OffsetParam,
+        eps: f64,
+        tol: f64,
+        options: OffsetOptions,
+    ) -> Result<Surface> {
         self.offset_cancellable(d, pp, qq, par, eps, tol, options, None)
     }
 
@@ -312,7 +337,14 @@ impl Surface {
         }
 
         // Offset surface of revolution.
-        let rev = matches!(stp, SurfaceKind::Sphere | SurfaceKind::Torus | SurfaceKind::Cone | SurfaceKind::Cylinder | SurfaceKind::Revolution);
+        let rev = matches!(
+            stp,
+            SurfaceKind::Sphere
+                | SurfaceKind::Torus
+                | SurfaceKind::Cone
+                | SurfaceKind::Cylinder
+                | SurfaceKind::Revolution
+        );
 
         if rev && flt {
             let pq = if matches!(stp, SurfaceKind::Cone | SurfaceKind::Cylinder) {
@@ -324,9 +356,14 @@ impl Surface {
             };
 
             let b = self.parameter_bounds();
-            let np = self.eval_pt_deriv_normal_fast(b.ul, b.vb, Side::Right, Side::Right)?.n;
+            let np = self
+                .eval_pt_deriv_normal_fast(b.ul, b.vb, Side::Right, Side::Right)?
+                .n;
 
-            let cur_a = st.cur_a.as_ref().ok_or_else(|| invalid("no generator curve"))?;
+            let cur_a = st
+                .cur_a
+                .as_ref()
+                .ok_or_else(|| invalid("no generator curve"))?;
             let ta = start_tangent(cur_a)?;
 
             let cross = cc.cross(ta);
@@ -335,18 +372,28 @@ impl Surface {
                 cc = -cc;
             }
 
-            let mut cur_p = cur_a.offset_pt_sampling_cancellable(cc, d, pq, false, par, tol, cancel)?;
+            let mut cur_p =
+                cur_a.offset_pt_sampling_cancellable(cc, d, pq, false, par, tol, cancel)?;
             let sur_q = revolved_srf(&mut cur_p, aa, bb, st.al, ConicType::Quadratic)?;
             return orient(sur_q, np);
         }
 
         // Offset extruded surface.
         if stp == SurfaceKind::Extrusion {
-            let cur_a = st.cur_a.as_ref().ok_or_else(|| invalid("no generator curve"))?;
+            let cur_a = st
+                .cur_a
+                .as_ref()
+                .ok_or_else(|| invalid("no generator curve"))?;
             let planarity = cur_a.is_planar(eps)?;
             if planarity.flat {
-                let (_, nn) = planarity.plane.ok_or_else(|| invalid("flat curve without a plane"))?;
-                let axis = if options.normalize_extrusion_direction { normalize(aa)?.0 } else { aa };
+                let (_, nn) = planarity
+                    .plane
+                    .ok_or_else(|| invalid("flat curve without a plane"))?;
+                let axis = if options.normalize_extrusion_direction {
+                    normalize(aa)?.0
+                } else {
+                    aa
+                };
                 let f1 = axis.cross(nn).length();
                 if f1 < MODEL_TOL {
                     let pq = if dir == Some(Direction::U) { qq } else { pp };
@@ -358,7 +405,8 @@ impl Surface {
                     let dot = np.dot(cross);
                     let nn = if dot < 0.0 { -nn } else { nn };
 
-                    let mut cur_p = cur_a.offset_pt_sampling_cancellable(nn, d, pq, false, par, tol, cancel)?;
+                    let mut cur_p =
+                        cur_a.offset_pt_sampling_cancellable(nn, d, pq, false, par, tol, cancel)?;
                     let dir = dir.ok_or(SolidError::nlib(OP, NlibCode::Call))?;
                     let sur_q = extrude_crv(&mut cur_p, aa, st.r1, dir)?;
                     let mut sur_q = orient(sur_q, np)?;
@@ -374,7 +422,15 @@ impl Surface {
     }
 
     /// The free-form path of [`Surface::offset`].
-    fn offset_general(&self, d: f64, pp: usize, qq: usize, par: OffsetParam, tol: f64, condition_sampling: bool) -> Result<Surface> {
+    fn offset_general(
+        &self,
+        d: f64,
+        pp: usize,
+        qq: usize,
+        par: OffsetParam,
+        tol: f64,
+        condition_sampling: bool,
+    ) -> Result<Surface> {
         // Offset general surface.
         let up = self.u_knots();
         let vp = self.v_knots();
@@ -441,7 +497,10 @@ impl Surface {
                         }
                         count(n.clamp(1.0, SLM))
                     };
-                    *npij = (samples(fu, md.muu, md.muv * fu / fv)?, samples(fv, md.mvv, md.muv * fv / fu)?);
+                    *npij = (
+                        samples(fu, md.muu, md.muv * fu / fv)?,
+                        samples(fv, md.mvv, md.muv * fv / fu)?,
+                    );
                     continue;
                 }
 
@@ -479,7 +538,9 @@ impl Surface {
                 }
             }
             nu.push(x);
-            mu = mu.checked_add(x).ok_or_else(|| invalid("too many samples"))?;
+            mu = mu
+                .checked_add(x)
+                .ok_or_else(|| invalid("too many samples"))?;
         }
         let mut nv: Vec<isize> = Vec::with_capacity(lv);
         let mut mv: isize = 0;
@@ -492,7 +553,9 @@ impl Surface {
                 }
             }
             nv.push(x);
-            mv = mv.checked_add(x).ok_or_else(|| invalid("too many samples"))?;
+            mv = mv
+                .checked_add(x)
+                .ok_or_else(|| invalid("too many samples"))?;
         }
 
         let total = (mu + 1).checked_mul(mv + 1);
@@ -525,8 +588,14 @@ impl Surface {
         }
 
         // Adjust output surface control point size (least-squares fit only).
-        if condition_sampling && ((mu + 1).checked_mul(mv + 1).is_none_or(|n| n > TOTAL_MAX) || mu < sx(pp, OP)? || mv < sx(qq, OP)?) {
-            return Err(invalid("sample budget cannot accommodate spans and degrees"));
+        if condition_sampling
+            && ((mu + 1).checked_mul(mv + 1).is_none_or(|n| n > TOTAL_MAX)
+                || mu < sx(pp, OP)?
+                || mv < sx(qq, OP)?)
+        {
+            return Err(invalid(
+                "sample budget cannot accommodate spans and degrees",
+            ));
         }
         if nnn > mu {
             nnn = mu;
@@ -545,8 +614,17 @@ impl Surface {
 
         // Sample surface.
         let g = grid_pts_normals(self, &u, &v, Side::Left, Side::Left)?;
-        let pts: Vec<Vec<Vec3>> =
-            g.points.iter().zip(&g.normals).map(|(pr, nr)| pr.iter().zip(nr).map(|(&pt, &n)| pt_along_vector(pt, d, n)).collect()).collect();
+        let pts: Vec<Vec<Vec3>> = g
+            .points
+            .iter()
+            .zip(&g.normals)
+            .map(|(pr, nr)| {
+                pr.iter()
+                    .zip(nr)
+                    .map(|(&pt, &n)| pt_along_vector(pt, d, n))
+                    .collect()
+            })
+            .collect();
 
         // Get knot vectors.
         let fit = match par {
@@ -585,8 +663,14 @@ impl Surface {
             let vq = sur_q.v_knots();
             let (up0, upr) = (get(up, 0, OP)?, get(up, rp, OP)?);
             let (vp0, vps) = (get(vp, 0, OP)?, get(vp, sp, OP)?);
-            let (uq0, uqr) = (uq.first().copied().ok_or_else(|| invalid("empty knots"))?, uq.last().copied().ok_or_else(|| invalid("empty knots"))?);
-            let (vq0, vqs) = (vq.first().copied().ok_or_else(|| invalid("empty knots"))?, vq.last().copied().ok_or_else(|| invalid("empty knots"))?);
+            let (uq0, uqr) = (
+                uq.first().copied().ok_or_else(|| invalid("empty knots"))?,
+                uq.last().copied().ok_or_else(|| invalid("empty knots"))?,
+            );
+            let (vq0, vqs) = (
+                vq.first().copied().ok_or_else(|| invalid("empty knots"))?,
+                vq.last().copied().ok_or_else(|| invalid("empty knots"))?,
+            );
 
             if up0 != uq0 || upr != uqr || vp0 != vq0 || vps != vqs {
                 let rect = Rectangle::new(up0, upr, vp0, vps);
@@ -607,7 +691,15 @@ impl Surface {
 
     /// Fit inherited parameters and refine only directions with measured error.
     /// This is a bounded sampling check, not a proof against offset singularities.
-    fn offset_refined(&self, d: f64, p: usize, q: usize, mut u: Vec<f64>, mut v: Vec<f64>, tol: f64) -> Result<Surface> {
+    fn offset_refined(
+        &self,
+        d: f64,
+        p: usize,
+        q: usize,
+        mut u: Vec<f64>,
+        mut v: Vec<f64>,
+        tol: f64,
+    ) -> Result<Surface> {
         const MAX_REFINEMENTS: u32 = 24;
         for _ in 0..MAX_REFINEMENTS {
             let grid = grid_pts_normals(self, &u, &v, Side::Left, Side::Left)?;
@@ -615,7 +707,12 @@ impl Surface {
                 .points
                 .iter()
                 .zip(&grid.normals)
-                .map(|(pr, nr)| pr.iter().zip(nr).map(|(&pt, &n)| pt_along_vector(pt, d, n)).collect())
+                .map(|(pr, nr)| {
+                    pr.iter()
+                        .zip(nr)
+                        .map(|(&pt, &n)| pt_along_vector(pt, d, n))
+                        .collect()
+                })
                 .collect();
             let ku = interp_knot_vector(&u, p)?;
             let kv = interp_knot_vector(&v, q)?;
@@ -672,7 +769,10 @@ impl Surface {
             u = refine_parameters(&u, &refine_u)?;
             v = refine_parameters(&v, &refine_v)?;
         }
-        Err(SolidError::NotConverged { operation: OP, iterations: MAX_REFINEMENTS })
+        Err(SolidError::NotConverged {
+            operation: OP,
+            iterations: MAX_REFINEMENTS,
+        })
     }
 
     /// The `del >= slm` branch of `N_SrfOffset` on this unit-square Bezier patch:
@@ -694,7 +794,10 @@ impl Surface {
                 }
                 *n = match self.eval_pt_deriv_normal_fast(ul, vl, Side::Left, Side::Left) {
                     Ok(e) => e.n,
-                    Err(_) => self.eval_pt_normal_at_pole(ul, vl, Side::Left, Side::Left)?.n,
+                    Err(_) => {
+                        self.eval_pt_normal_at_pole(ul, vl, Side::Left, Side::Left)?
+                            .n
+                    }
                 };
             }
         }
@@ -722,12 +825,18 @@ fn refine_parameters(parameters: &[f64], refine: &[bool]) -> Result<Vec<f64>> {
         if split {
             let mid = lo + 0.5 * (hi - lo);
             if !(lo < mid && mid < hi) {
-                return Err(invalid("offset samples cannot be refined at this precision"));
+                return Err(invalid(
+                    "offset samples cannot be refined at this precision",
+                ));
             }
             result.push(mid);
         }
     }
-    result.push(*parameters.last().ok_or_else(|| invalid("missing sample interval"))?);
+    result.push(
+        *parameters
+            .last()
+            .ok_or_else(|| invalid("missing sample interval"))?,
+    );
     Ok(result)
 }
 
@@ -775,7 +884,9 @@ mod tests {
             for j in 0..=20 {
                 let u = b.ul + (b.ur - b.ul) * (f64::from(i) / 40.0);
                 let v = b.vb + (b.vt - b.vb) * (f64::from(j) / 20.0);
-                let e = s.eval_pt_deriv_normal_fast(u, v, Side::Left, Side::Left).unwrap();
+                let e = s
+                    .eval_pt_deriv_normal_fast(u, v, Side::Left, Side::Left)
+                    .unwrap();
                 let p = q.eval(u, v, Side::Left, Side::Left).unwrap();
                 let error = (p - pt_along_vector(e.p, d, e.n)).length();
                 assert!(error <= tol, "u={u} v={v} error={error} tol={tol}");
@@ -789,7 +900,8 @@ mod tests {
             let s = grid(3, 3, |x, y| 0.2 * x * x - 0.1 * y * y + 0.05 * x * y);
             let s = insert_knot(&s, 0.5, 3, Direction::U).unwrap();
             let mut s = insert_knot(&s, 0.5 + width, 3, Direction::U).unwrap();
-            s.reparam_to_interval(Rectangle::new(20.0, 60.0, -2.0, 3.0), Direction::UV).unwrap();
+            s.reparam_to_interval(Rectangle::new(20.0, 60.0, -2.0, 3.0), Direction::UV)
+                .unwrap();
             for _ in 0..2 {
                 for d in [-0.25, 0.25] {
                     let q = s
@@ -800,11 +912,18 @@ mod tests {
                             OffsetParam::Inherited,
                             1e-6,
                             1e-4,
-                            OffsetOptions { condition_sampling: true, ..OffsetOptions::default() },
+                            OffsetOptions {
+                                condition_sampling: true,
+                                ..OffsetOptions::default()
+                            },
                         )
                         .unwrap();
                     check_offset(&s, &q, d, 1e-4);
-                    assert!(q.cpts().iter().flatten().all(|p| p.to_euclid().length() < 10.0));
+                    assert!(q
+                        .cpts()
+                        .iter()
+                        .flatten()
+                        .all(|p| p.to_euclid().length() < 10.0));
                 }
                 s.swap_uv();
             }
@@ -813,7 +932,10 @@ mod tests {
 
     #[test]
     fn extrusion_test_is_independent_of_length_and_rejects_oblique_axes() {
-        let options = OffsetOptions { normalize_extrusion_direction: true, ..OffsetOptions::default() };
+        let options = OffsetOptions {
+            normalize_extrusion_direction: true,
+            ..OffsetOptions::default()
+        };
         for length in [0.1, 100.0] {
             for tilt in [1e-8, 1e-3] {
                 for dir in [Direction::U, Direction::V] {
@@ -828,9 +950,13 @@ mod tests {
                         vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
                     )
                     .unwrap();
-                    let mut s = extrude_crv(&mut curve, Vec3::new(tilt, 0.0, 1.0), length, dir).unwrap();
-                    s.reparam_to_interval(Rectangle::new(20.0, 60.0, -2.0, 3.0), Direction::UV).unwrap();
-                    let q = s.offset_with(0.1, 3, 3, OffsetParam::Inherited, 1e-6, 1e-4, options).unwrap();
+                    let mut s =
+                        extrude_crv(&mut curve, Vec3::new(tilt, 0.0, 1.0), length, dir).unwrap();
+                    s.reparam_to_interval(Rectangle::new(20.0, 60.0, -2.0, 3.0), Direction::UV)
+                        .unwrap();
+                    let q = s
+                        .offset_with(0.1, 3, 3, OffsetParam::Inherited, 1e-6, 1e-4, options)
+                        .unwrap();
                     let expected = if tilt == 1e-3 {
                         (3, 3)
                     } else if dir == Direction::U {
@@ -870,13 +996,24 @@ mod tests {
     #[test]
     fn plane_offset_translates() {
         let s = grid(3, 3, |_, _| 0.0);
-        let q = s.offset(0.5, 3, 3, OffsetParam::Inherited, 1e-3, 1e-4).unwrap();
+        let q = s
+            .offset(0.5, 3, 3, OffsetParam::Inherited, 1e-3, 1e-4)
+            .unwrap();
         for row in q.cpts() {
             for pw in row {
                 assert!((pw.to_euclid().z.abs() - 0.5).abs() < 1e-12);
             }
         }
-        let q = s.offset(0.5, 3, 3, OffsetParam::Fit(ParamMethod::ChordLength), 1e-3, 1e-4).unwrap();
+        let q = s
+            .offset(
+                0.5,
+                3,
+                3,
+                OffsetParam::Fit(ParamMethod::ChordLength),
+                1e-3,
+                1e-4,
+            )
+            .unwrap();
         assert_eq!(q.degrees(), (1, 1));
     }
 
@@ -884,8 +1021,12 @@ mod tests {
     fn freeform_offset_is_at_distance() {
         let s = grid(4, 4, |x, y| 0.2 * x * x - 0.1 * y * y + 0.05 * x * y);
         let d = 0.25;
-        let q = s.offset(d, 3, 3, OffsetParam::Inherited, 1e-6, 1e-4).unwrap();
-        let e = s.eval_pt_deriv_normal_fast(0.0, 0.0, Side::Left, Side::Left).unwrap();
+        let q = s
+            .offset(d, 3, 3, OffsetParam::Inherited, 1e-6, 1e-4)
+            .unwrap();
+        let e = s
+            .eval_pt_deriv_normal_fast(0.0, 0.0, Side::Left, Side::Left)
+            .unwrap();
         let o = pt_along_vector(e.p, d, e.n);
         let a = q.cpt(0, 0).unwrap().to_euclid();
         assert!((a - o).length() < 1e-6);
@@ -905,7 +1046,9 @@ mod tests {
             (f1 * max2(6.0, num.sqrt())).ceil() >= SLM
         });
         assert!(big);
-        let q = s.offset(0.5, 3, 3, OffsetParam::Inherited, 1e-2, tol).unwrap();
+        let q = s
+            .offset(0.5, 3, 3, OffsetParam::Inherited, 1e-2, tol)
+            .unwrap();
         assert_eq!(q.degrees(), (3, 3));
     }
 
@@ -913,7 +1056,13 @@ mod tests {
     fn bad_tolerance() {
         let s = grid(4, 4, |x, y| 0.2 * x * x - 0.1 * y * y);
         let e = s.offset(0.1, 3, 3, OffsetParam::Inherited, 1e-6, 0.0);
-        assert!(matches!(e, Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            e,
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
     }
 
     #[test]

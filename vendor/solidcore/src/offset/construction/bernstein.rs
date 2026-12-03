@@ -24,7 +24,10 @@ const OP: &str = "offset::construction::bernstein";
 pub const MAX_DEGREE: usize = 96;
 
 fn invalid(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 /// Binomial coefficients `C(n, k)` for `n <= MAX_DEGREE * 2`, as `f64`.
@@ -62,7 +65,11 @@ impl Binomials {
     /// `C(n, k)`; zero for `k > n`.
     #[must_use]
     pub fn get(&self, n: usize, k: usize) -> f64 {
-        self.rows.get(n).and_then(|r| r.get(k)).copied().unwrap_or(0.0)
+        self.rows
+            .get(n)
+            .and_then(|r| r.get(k))
+            .copied()
+            .unwrap_or(0.0)
     }
 }
 
@@ -96,7 +103,11 @@ impl Bernstein2 {
     /// The constant `x`.
     #[must_use]
     pub fn constant(x: f64) -> Self {
-        Self { du: 0, dv: 0, c: vec![x] }
+        Self {
+            du: 0,
+            dv: 0,
+            c: vec![x],
+        }
     }
 
     /// The degrees `(du, dv)`.
@@ -136,7 +147,11 @@ impl Bernstein2 {
     /// `x * self`.
     #[must_use]
     pub fn scale(&self, x: f64) -> Self {
-        Self { du: self.du, dv: self.dv, c: self.c.iter().map(|c| c * x).collect() }
+        Self {
+            du: self.du,
+            dv: self.dv,
+            c: self.c.iter().map(|c| c * x).collect(),
+        }
     }
 
     /// The product `self * other`, of degrees the sums of theirs.
@@ -184,7 +199,11 @@ impl Bernstein2 {
         if du == self.du && dv == self.dv {
             return Ok(self.clone());
         }
-        let ones = Self::new(du - self.du, dv - self.dv, vec![1.0; (du - self.du + 1) * (dv - self.dv + 1)])?;
+        let ones = Self::new(
+            du - self.du,
+            dv - self.dv,
+            vec![1.0; (du - self.du + 1) * (dv - self.dv + 1)],
+        )?;
         self.mul(&ones, b)
     }
 
@@ -224,25 +243,41 @@ impl Bernstein2 {
     #[must_use]
     pub fn deriv_u(&self) -> Self {
         if self.du == 0 {
-            return Self { du: 0, dv: self.dv, c: vec![0.0; self.dv + 1] };
+            return Self {
+                du: 0,
+                dv: self.dv,
+                c: vec![0.0; self.dv + 1],
+            };
         }
         let k = self.du as f64;
         let rows: Vec<&[f64]> = self.rows().collect();
         let c = rows
             .windows(2)
             .flat_map(|w| match *w {
-                [a, b] => a.iter().zip(b.iter()).map(|(x, y)| k * (y - x)).collect::<Vec<_>>(),
+                [a, b] => a
+                    .iter()
+                    .zip(b.iter())
+                    .map(|(x, y)| k * (y - x))
+                    .collect::<Vec<_>>(),
                 _ => Vec::new(),
             })
             .collect();
-        Self { du: self.du - 1, dv: self.dv, c }
+        Self {
+            du: self.du - 1,
+            dv: self.dv,
+            c,
+        }
     }
 
     /// The partial derivative in the second parameter.
     #[must_use]
     pub fn deriv_v(&self) -> Self {
         if self.dv == 0 {
-            return Self { du: self.du, dv: 0, c: vec![0.0; self.du + 1] };
+            return Self {
+                du: self.du,
+                dv: 0,
+                c: vec![0.0; self.du + 1],
+            };
         }
         let k = self.dv as f64;
         let c = self
@@ -256,7 +291,11 @@ impl Bernstein2 {
                     .collect::<Vec<_>>()
             })
             .collect();
-        Self { du: self.du, dv: self.dv - 1, c }
+        Self {
+            du: self.du,
+            dv: self.dv - 1,
+            c,
+        }
     }
 
     fn transpose(&self) -> Self {
@@ -264,7 +303,11 @@ impl Bernstein2 {
         for j in 0..=self.dv {
             c.extend(self.c.iter().skip(j).step_by(self.dv + 1));
         }
-        Self { du: self.dv, dv: self.du, c }
+        Self {
+            du: self.dv,
+            dv: self.du,
+            c,
+        }
     }
 
     /// The two halves of the polynomial split at `t` of the second parameter, each
@@ -278,7 +321,18 @@ impl Bernstein2 {
             left.extend(l);
             right.extend(r);
         }
-        (Self { du: self.du, dv: self.dv, c: left }, Self { du: self.du, dv: self.dv, c: right })
+        (
+            Self {
+                du: self.du,
+                dv: self.dv,
+                c: left,
+            },
+            Self {
+                du: self.du,
+                dv: self.dv,
+                c: right,
+            },
+        )
     }
 
     /// The two halves split at `t` of the first parameter.
@@ -365,7 +419,9 @@ pub type Bernstein3 = [Bernstein2; 3];
 pub fn dot(a: &Bernstein3, b: &Bernstein3, bi: &Binomials) -> Result<Bernstein2> {
     let [ax, ay, az] = a;
     let [bx, by, bz] = b;
-    ax.mul(bx, bi)?.add(&ay.mul(by, bi)?, bi)?.add(&az.mul(bz, bi)?, bi)
+    ax.mul(bx, bi)?
+        .add(&ay.mul(by, bi)?, bi)?
+        .add(&az.mul(bz, bi)?, bi)
 }
 
 /// `a x b`.
@@ -376,7 +432,11 @@ pub fn dot(a: &Bernstein3, b: &Bernstein3, bi: &Binomials) -> Result<Bernstein2>
 pub fn cross(a: &Bernstein3, b: &Bernstein3, bi: &Binomials) -> Result<Bernstein3> {
     let [ax, ay, az] = a;
     let [bx, by, bz] = b;
-    Ok([ay.mul(bz, bi)?.sub(&az.mul(by, bi)?, bi)?, az.mul(bx, bi)?.sub(&ax.mul(bz, bi)?, bi)?, ax.mul(by, bi)?.sub(&ay.mul(bx, bi)?, bi)?])
+    Ok([
+        ay.mul(bz, bi)?.sub(&az.mul(by, bi)?, bi)?,
+        az.mul(bx, bi)?.sub(&ax.mul(bz, bi)?, bi)?,
+        ax.mul(by, bi)?.sub(&ay.mul(bx, bi)?, bi)?,
+    ])
 }
 
 /// `a - b`, componentwise.
@@ -418,7 +478,11 @@ pub fn deriv_v3(a: &Bernstein3) -> Bernstein3 {
 #[must_use]
 pub fn restrict3(a: &Bernstein3, u0: f64, u1: f64, v0: f64, v1: f64) -> Bernstein3 {
     let [x, y, z] = a;
-    [x.restrict(u0, u1, v0, v1), y.restrict(u0, u1, v0, v1), z.restrict(u0, u1, v0, v1)]
+    [
+        x.restrict(u0, u1, v0, v1),
+        y.restrict(u0, u1, v0, v1),
+        z.restrict(u0, u1, v0, v1),
+    ]
 }
 
 /// The componentwise value.
@@ -460,7 +524,8 @@ mod tests {
                 let want = p.eval(u, v) * q.eval(u, v);
                 assert!((pq.eval(u, v) - want).abs() < 1e-12);
                 assert!((e.eval(u, v) - p.eval(u, v)).abs() < 1e-12);
-                let fd = (pq.eval((u + h).min(1.0), v) - pq.eval((u - h).max(0.0), v)) / ((u + h).min(1.0) - (u - h).max(0.0));
+                let fd = (pq.eval((u + h).min(1.0), v) - pq.eval((u - h).max(0.0), v))
+                    / ((u + h).min(1.0) - (u - h).max(0.0));
                 assert!((du.eval(u, v) - fd).abs() < 1e-5, "{u} {v}");
                 let lv = l.eval(u, v);
                 assert!((lv - pq.eval(0.3 * u, v)).abs() < 1e-12);

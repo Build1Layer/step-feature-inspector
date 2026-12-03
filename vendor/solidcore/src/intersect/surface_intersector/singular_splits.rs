@@ -1,7 +1,7 @@
 //! Splits traced crossing curves where they pass through a singular point of the
 //! intersection (opt-in, WR-77).
 //!
-//! Upstream: the upstream fork's `source/SMLib/src/SmSurfaceIntersector.cpp`
+//! Upstream: the SolidCraft fork's `source/SMLib/src/SmSurfaceIntersector.cpp`
 //! (tangency-labs/smlib@3c9d1d3, replayed on 1.0.1 as 1ff9264; unchanged at 7ac037e);
 //! not in the pinned SMLib.
 //!
@@ -33,17 +33,28 @@ const OP: &str = "intersect::surface_intersector::split_curves_at_singular_point
 /// `sm_SingularSine`: `|n1 x n2|` (the sine of the angle between the unit surface
 /// normals) at the parameter `t` the 3D and UV curves share; `-1` when an evaluation
 /// fails or a normal is shorter than `SM_EFF_ZERO`.
-fn singular_sine(k: &Kernel, srf1: &Surface, srf2: &Surface, uv1: &Curve, uv2: &Curve, t: f64) -> Result<f64> {
+fn singular_sine(
+    k: &Kernel,
+    srf1: &Surface,
+    srf2: &Surface,
+    uv1: &Curve,
+    uv2: &Curve,
+    t: f64,
+) -> Result<f64> {
     let Some(p1) = ignored(uv1.evaluate_point(k, t))? else {
         return Ok(-1.0);
     };
     let Some(p2) = ignored(uv2.evaluate_point(k, t))? else {
         return Ok(-1.0);
     };
-    let Some(n1) = ignored(srf1.evaluate_normal(k, Point2::new(p1.x, p1.y), Side::Left, Side::Left))? else {
+    let Some(n1) =
+        ignored(srf1.evaluate_normal(k, Point2::new(p1.x, p1.y), Side::Left, Side::Left))?
+    else {
         return Ok(-1.0);
     };
-    let Some(n2) = ignored(srf2.evaluate_normal(k, Point2::new(p2.x, p2.y), Side::Left, Side::Left))? else {
+    let Some(n2) =
+        ignored(srf2.evaluate_normal(k, Point2::new(p2.x, p2.y), Side::Left, Side::Left))?
+    else {
         return Ok(-1.0);
     };
     let (l1, l2) = (n1.length(), n2.length());
@@ -54,7 +65,9 @@ fn singular_sine(k: &Kernel, srf1: &Surface, srf2: &Surface, uv1: &Curve, uv2: &
 }
 
 fn at(v: &[f64], i: usize) -> Result<f64> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP, "sample index out of range"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP, "sample index out of range"))
 }
 
 /// `sm_SplitCurvesAtSingularPoints`: splits every crossing or near-tangent B-spline
@@ -87,10 +100,15 @@ pub(crate) fn split_curves_at_singular_points(
 
     let count = curves_3d.len();
     for ii in 0..count {
-        let (Some(c3), Some(uv1), Some(uv2)) = (curves_3d.get(ii), uv1_curves.get(ii), uv2_curves.get(ii)) else {
+        let (Some(c3), Some(uv1), Some(uv2)) =
+            (curves_3d.get(ii), uv1_curves.get(ii), uv2_curves.get(ii))
+        else {
             continue;
         };
-        let curve_type = curve_types.get(ii).copied().ok_or_else(|| SolidError::invalid_input(OP, "curve types shorter than curves"))?;
+        let curve_type = curve_types
+            .get(ii)
+            .copied()
+            .ok_or_else(|| SolidError::invalid_input(OP, "curve types shorter than curves"))?;
         if curve_type != TsectCurveType::Crossing && curve_type != TsectCurveType::NearTangent {
             continue;
         }
@@ -159,7 +177,12 @@ pub(crate) fn split_curves_at_singular_points(
             // the curve must really cross the point: the intersection angle has to rise
             // again between the previous split (or the curve start) and this point and
             // between this point and the curve end
-            let rise = |range: core::ops::Range<usize>| ss.get(range).unwrap_or_default().iter().fold(0.0_f64, |m, &s| if s > m { s } else { m });
+            let rise = |range: core::ops::Range<usize>| {
+                ss.get(range)
+                    .unwrap_or_default()
+                    .iter()
+                    .fold(0.0_f64, |m, &s| if s > m { s } else { m })
+            };
             let rise_before = rise(last_split_index..kk);
             let rise_after = rise(kk + 1..ss.len());
             // parallel to numerical precision, a true crossing on both sides, away from
@@ -179,7 +202,11 @@ pub(crate) fn split_curves_at_singular_points(
         // curve is a tail
         let mut tails = Vec::new();
         for &split in splits.iter().rev() {
-            let (Some(c3), Some(uv1), Some(uv2)) = (curves_3d.get_mut(ii), uv1_curves.get_mut(ii), uv2_curves.get_mut(ii)) else {
+            let (Some(c3), Some(uv1), Some(uv2)) = (
+                curves_3d.get_mut(ii),
+                uv1_curves.get_mut(ii),
+                uv2_curves.get_mut(ii),
+            ) else {
                 break;
             };
             let Some(tail_3) = ignored(c3.create_by_split_curve(k, split))? else {
@@ -192,7 +219,10 @@ pub(crate) fn split_curves_at_singular_points(
         if tails.is_empty() {
             continue;
         }
-        let deviation = deviations.get(ii).copied().ok_or_else(|| SolidError::invalid_input(OP, "deviations shorter than curves"))?;
+        let deviation = deviations
+            .get(ii)
+            .copied()
+            .ok_or_else(|| SolidError::invalid_input(OP, "deviations shorter than curves"))?;
         for (tail_3, tail_uv1, tail_uv2) in tails {
             curves_3d.push(tail_3);
             uv1_curves.push(tail_uv1);

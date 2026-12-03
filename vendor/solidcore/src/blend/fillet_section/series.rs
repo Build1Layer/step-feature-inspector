@@ -28,7 +28,9 @@ pub const MAX_K: usize = MAX_S + MAX_E + 2;
 pub const STORE_E: usize = MAX_E + 1;
 
 /// The number type of the fork's templates (`double` or `sm_Ivl`).
-pub trait GnScalar: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> {
+pub trait GnScalar:
+    Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self>
+{
     /// `T(double)`.
     fn of(d: f64) -> Self;
     /// `sm_Positive`: (every number in) it is positive.
@@ -117,7 +119,11 @@ impl<T: GnScalar> Ser<T> {
     /// The coefficient of `sigma^i eps^k` (0 past the series' size).
     #[must_use]
     pub fn at(&self, i: usize, k: usize) -> T {
-        self.c.get(i).and_then(|row| row.get(k)).copied().unwrap_or_else(|| T::of(0.0))
+        self.c
+            .get(i)
+            .and_then(|row| row.get(k))
+            .copied()
+            .unwrap_or_else(|| T::of(0.0))
     }
 
     /// Sets the coefficient of `sigma^i eps^k` (ignored past the series' size).
@@ -210,39 +216,63 @@ impl<T: GnScalar> V3<T> {
     /// `sm_V3From`: `T(v.x), T(v.y), T(v.z)`.
     #[must_use]
     pub fn from_vec3(v: Vec3) -> Self {
-        Self { x: T::of(v.x), y: T::of(v.y), z: T::of(v.z) }
+        Self {
+            x: T::of(v.x),
+            y: T::of(v.y),
+            z: T::of(v.z),
+        }
     }
 }
 
 /// The zero interval vector `(0, 0, 0)`.
-pub const VZ: V3<Ivl> = V3 { x: Ivl::new(0.0, 0.0), y: Ivl::new(0.0, 0.0), z: Ivl::new(0.0, 0.0) };
+pub const VZ: V3<Ivl> = V3 {
+    x: Ivl::new(0.0, 0.0),
+    y: Ivl::new(0.0, 0.0),
+    z: Ivl::new(0.0, 0.0),
+};
 
 /// `a + b`, componentwise in rounded intervals.
 #[inline]
 #[must_use]
 pub fn v_add(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+    V3 {
+        x: a.x + b.x,
+        y: a.y + b.y,
+        z: a.z + b.z,
+    }
 }
 
 /// `a - b`, componentwise in rounded intervals.
 #[inline]
 #[must_use]
 pub fn v_sub(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+    V3 {
+        x: a.x - b.x,
+        y: a.y - b.y,
+        z: a.z - b.z,
+    }
 }
 
 /// `a s`, componentwise in rounded intervals.
 #[inline]
 #[must_use]
 pub fn v_scale(a: V3<Ivl>, s: Ivl) -> V3<Ivl> {
-    V3 { x: a.x * s, y: a.y * s, z: a.z * s }
+    V3 {
+        x: a.x * s,
+        y: a.y * s,
+        z: a.z * s,
+    }
 }
 
 /// Componentwise interval hull of `a` and `b`.
 #[inline]
 #[must_use]
 pub fn v_hull(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.x.hull(b.x), y: a.y.hull(b.y), z: a.z.hull(b.z) }
+    V3 {
+        x: a.x.hull(b.x),
+        y: a.y.hull(b.y),
+        z: a.z.hull(b.z),
+    }
 }
 
 /// `sm_VSer`: a vector of series.
@@ -256,7 +286,9 @@ impl<T: GnScalar> VSer<T> {
     /// `sm_VSerConst`.
     #[must_use]
     pub fn constant(v: V3<T>) -> Self {
-        Self { a: [Ser::constant(v.x), Ser::constant(v.y), Ser::constant(v.z)] }
+        Self {
+            a: [Ser::constant(v.x), Ser::constant(v.y), Ser::constant(v.z)],
+        }
     }
 
     /// `sm_VSerAdd`.
@@ -264,7 +296,9 @@ impl<T: GnScalar> VSer<T> {
     pub fn add(&self, q: &Self, tr: Trunc) -> Self {
         let [p0, p1, p2] = &self.a;
         let [q0, q1, q2] = &q.a;
-        Self { a: [p0.add(q0, tr), p1.add(q1, tr), p2.add(q2, tr)] }
+        Self {
+            a: [p0.add(q0, tr), p1.add(q1, tr), p2.add(q2, tr)],
+        }
     }
 
     /// `sm_VSerSub`.
@@ -272,14 +306,18 @@ impl<T: GnScalar> VSer<T> {
     pub fn sub(&self, q: &Self, tr: Trunc) -> Self {
         let [p0, p1, p2] = &self.a;
         let [q0, q1, q2] = &q.a;
-        Self { a: [p0.sub(q0, tr), p1.sub(q1, tr), p2.sub(q2, tr)] }
+        Self {
+            a: [p0.sub(q0, tr), p1.sub(q1, tr), p2.sub(q2, tr)],
+        }
     }
 
     /// `sm_VSerTimes`: each component times the series `s`.
     #[must_use]
     pub fn times(&self, s: &Ser<T>, tr: Trunc) -> Self {
         let [p0, p1, p2] = &self.a;
-        Self { a: [p0.mul(s, tr), p1.mul(s, tr), p2.mul(s, tr)] }
+        Self {
+            a: [p0.mul(s, tr), p1.mul(s, tr), p2.mul(s, tr)],
+        }
     }
 
     /// `sm_VSerDot`: `(p0 q0 + p1 q1) + p2 q2`.
@@ -297,7 +335,13 @@ impl<T: GnScalar> VSer<T> {
     pub fn cross(&self, q: &Self, tr: Trunc) -> Self {
         let [p0, p1, p2] = &self.a;
         let [q0, q1, q2] = &q.a;
-        Self { a: [p1.mul(q2, tr).sub(&p2.mul(q1, tr), tr), p2.mul(q0, tr).sub(&p0.mul(q2, tr), tr), p0.mul(q1, tr).sub(&p1.mul(q0, tr), tr)] }
+        Self {
+            a: [
+                p1.mul(q2, tr).sub(&p2.mul(q1, tr), tr),
+                p2.mul(q0, tr).sub(&p0.mul(q2, tr), tr),
+                p0.mul(q1, tr).sub(&p1.mul(q0, tr), tr),
+            ],
+        }
     }
 }
 
@@ -354,7 +398,11 @@ mod tests {
             for k in 0..=MAX_E {
                 let want = if i == 0 && k == 0 { 1.0 } else { 0.0 };
                 // the binomial sum stops at tr.s + tr.e terms, which covers every kept order
-                assert!((one.c[i][k] - want).abs() < 1e-12, "{i} {k} {}", one.c[i][k]);
+                assert!(
+                    (one.c[i][k] - want).abs() < 1e-12,
+                    "{i} {k} {}",
+                    one.c[i][k]
+                );
             }
         }
         assert_eq!(y.c[0][0], 0.5);

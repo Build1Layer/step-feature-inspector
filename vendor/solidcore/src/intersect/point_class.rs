@@ -167,7 +167,10 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::object::{self, ObjectRef};
 use crate::geom::solution_array::{ObjectKind, SolutionEnd, SolutionObject};
-use crate::geom::tol::{xsect_tol3d, xsect_tol_3d_from_zones, zone_tol3d, zone_tol_3d, SmallTopoType, UNINIT_TOL, ZONE_TOL_3D};
+use crate::geom::tol::{
+    xsect_tol3d, xsect_tol_3d_from_zones, zone_tol3d, zone_tol_3d, SmallTopoType, UNINIT_TOL,
+    ZONE_TOL_3D,
+};
 use crate::intersect::curve_class::p5::ClassGeometryMut;
 use crate::kernel::Kernel;
 use crate::math::{max2, Point2, Point3, Vec3, BIG_DOUBLE};
@@ -175,7 +178,9 @@ use crate::nurbs::knots::Side;
 use crate::surface::surface::p4::{global_point_solve_starts, NoObject};
 use crate::surface::surface::{Surface, TrimCacheSlot};
 use crate::surface::volume::Volume;
-use crate::topology::{edge, edgeuse, face, loopuse, vertex, vertexuse, Brep, BrepId, EdgeId, FaceId};
+use crate::topology::{
+    edge, edgeuse, face, loopuse, vertex, vertexuse, Brep, BrepId, EdgeId, FaceId,
+};
 
 /// Mutable topology and handle mapping for [`PointClassification::merge_into_brep`].
 /// The target belongs to `brep`; `handle` maps its arena ids back into the caller's
@@ -496,7 +501,10 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     ///
     /// Those of `f`.
-    pub fn map_objects<P: ClassObject>(&self, f: &mut dyn FnMut(O) -> Result<P>) -> Result<PointClassification<P>> {
+    pub fn map_objects<P: ClassObject>(
+        &self,
+        f: &mut dyn FnMut(O) -> Result<P>,
+    ) -> Result<PointClassification<P>> {
         Ok(PointClassification {
             src_zone_tol_3d: self.src_zone_tol_3d,
             point_class: self.point_class,
@@ -592,7 +600,11 @@ impl<O: ClassObject> PointClassification<O> {
     /// [`SolidError::Unported`] for topology objects and owned geometry (the
     /// topology units); [`SolidError::InvalidInput`] when `geometry` cannot resolve a
     /// curve or surface handle.
-    pub fn brep(&self, geometry: &impl ClassGeometry<O>, skip: Option<BrepId>) -> Result<Option<BrepId>> {
+    pub fn brep(
+        &self,
+        geometry: &impl ClassGeometry<O>,
+        skip: Option<BrepId>,
+    ) -> Result<Option<BrepId>> {
         let brep: Option<BrepId> = match self.point_class {
             PointClassType::Vertex => {
                 let o = self.object.ok_or_else(|| null_object(OP_GEOMETRY))?;
@@ -628,14 +640,18 @@ impl<O: ClassObject> PointClassification<O> {
                 match curve.edge(|r| geometry.owner_of(r))? {
                     None => None,
                     Some(edge_ref) => match geometry.owner_entity(edge_ref) {
-                        Some((b, EntityRef::Edge(e))) => brep_id_of(geometry, edgeuse::p1::edge_brep(b, e)?)?,
+                        Some((b, EntityRef::Edge(e))) => {
+                            brep_id_of(geometry, edgeuse::p1::edge_brep(b, e)?)?
+                        }
                         Some(_) => return Err(wrong_entity(OP_GEOMETRY)),
                         // UNPORTED(topology.edge): SmEdge::GetBrep (of SmCurve::GetEdge; an
                         // adapter that cannot resolve the owning edge)
                         // Proof (unreachable): fires only for an adapter whose owner_entity
                         // fails on this owner; the library adapters resolve it; 0 hits in
                         // the green difftest sweep.
-                        None => return Err(SolidError::unported("SmEdge::GetBrep", "topology.edge")),
+                        None => {
+                            return Err(SolidError::unported("SmEdge::GetBrep", "topology.edge"))
+                        }
                     },
                 }
             }
@@ -645,18 +661,26 @@ impl<O: ClassObject> PointClassification<O> {
                 match surface.face()? {
                     None => None,
                     Some(face_ref) => match geometry.owner_entity(face_ref) {
-                        Some((b, EntityRef::Face(f))) => brep_id_of(geometry, face::p4::brep(b, f)?)?,
+                        Some((b, EntityRef::Face(f))) => {
+                            brep_id_of(geometry, face::p4::brep(b, f)?)?
+                        }
                         Some(_) => return Err(wrong_entity(OP_GEOMETRY)),
                         // UNPORTED(topology.face_p4): SmFace::GetBrep (of SmSurface::GetFace;
                         // an adapter that cannot resolve the owning face)
                         // Proof (unreachable): fires only for an adapter whose owner_entity
                         // fails on this owner; the library adapters resolve it; 0 hits in
                         // the green difftest sweep.
-                        None => return Err(SolidError::unported("SmFace::GetBrep", "topology.face_p4")),
+                        None => {
+                            return Err(SolidError::unported("SmFace::GetBrep", "topology.face_p4"))
+                        }
                     },
                 }
             }
-            PointClassType::Volume | PointClassType::Point | PointClassType::Nothing | PointClassType::Unknown | PointClassType::Region => None,
+            PointClassType::Volume
+            | PointClassType::Point
+            | PointClassType::Nothing
+            | PointClassType::Unknown
+            | PointClassType::Region => None,
         };
 
         // skip specified breps
@@ -727,7 +751,10 @@ impl<O: ClassObject> PointClassification<O> {
     /// [`SolidError::Unported`] for edgeuses (`SmEdgeuse::GetEdge`) and edge handles
     /// `geometry` cannot resolve to its B-rep; [`SolidError::InvalidInput`] when
     /// `geometry` cannot resolve a curve handle.
-    pub fn curve_object<'g>(&self, geometry: &'g impl ClassGeometry<O>) -> Result<Option<&'g Curve>> {
+    pub fn curve_object<'g>(
+        &self,
+        geometry: &'g impl ClassGeometry<O>,
+    ) -> Result<Option<&'g Curve>> {
         match self.point_class {
             PointClassType::Edge | PointClassType::Edgeuse => match self.object {
                 Some(o) => {
@@ -737,7 +764,10 @@ impl<O: ClassObject> PointClassification<O> {
                 None => Ok(None),
             },
             PointClassType::Curve => match self.object {
-                Some(o) => geometry.curve(o).map(Some).ok_or_else(|| unresolved(OP_GEOMETRY)),
+                Some(o) => geometry
+                    .curve(o)
+                    .map(Some)
+                    .ok_or_else(|| unresolved(OP_GEOMETRY)),
                 None => Ok(None),
             },
             _ => Ok(None),
@@ -760,7 +790,12 @@ impl<O: ClassObject> PointClassification<O> {
     /// when `Kernel::fixes.point_class_gap_3d_propagates_no_drop_error` is enabled and
     /// no single drop point is found; [`SolidError::Unported`] for unported surface or
     /// topology callees.
-    pub fn gap_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>, opt_surface: Option<&Surface>) -> Result<f64> {
+    pub fn gap_3d(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        opt_surface: Option<&Surface>,
+    ) -> Result<f64> {
         // low work - full 3d gaps - no gap vector projection requested
         let Some(surface) = opt_surface else {
             return Ok(self.gap_3d);
@@ -771,19 +806,30 @@ impl<O: ClassObject> PointClassification<O> {
         // else - in surface gaps
         // Get Object Point
         let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
-        let obj_pt_3d = ignored_or_pass_on(self.find_obj_point_3d(k, geometry), propagate)?.unwrap_or(Vec3::UNDEF);
+        let obj_pt_3d = ignored_or_pass_on(self.find_obj_point_3d(k, geometry), propagate)?
+            .unwrap_or(Vec3::UNDEF);
         let obj_zone_tol_3d = self.obj_zone_tol_3d(k, geometry)?;
 
         // find SurfaceDropPt for ObjPt
         let owner = owner_face(geometry, surface);
-        let mut solutions =
-            ignored_or_pass_on(surface_global_point_solve(k, surface, owner, &uv_domain, obj_pt_3d, obj_zone_tol_3d), propagate)?.unwrap_or_default();
+        let mut solutions = ignored_or_pass_on(
+            surface_global_point_solve(k, surface, owner, &uv_domain, obj_pt_3d, obj_zone_tol_3d),
+            propagate,
+        )?
+        .unwrap_or_default();
 
         // when a distinct solution was not found
         if solutions.len() != 1 {
             // find point/face->surface intersection point to 100 * face->Tolerance
             solutions = ignored_or_pass_on(
-                surface_global_point_solve(k, surface, owner, &uv_domain, obj_pt_3d, zone_tol3d(k, obj_zone_tol_3d * 100.0)),
+                surface_global_point_solve(
+                    k,
+                    surface,
+                    owner,
+                    &uv_domain,
+                    obj_pt_3d,
+                    zone_tol3d(k, obj_zone_tol_3d * 100.0),
+                ),
                 propagate,
             )?
             .unwrap_or_default();
@@ -799,8 +845,10 @@ impl<O: ClassObject> PointClassification<O> {
 
         let first = solutions.first().ok_or_else(|| unresolved(OP_GAP))?;
         let uv = Point2::new(first.param(0)?, first.param(1)?);
-        let surf_pt_3d = ignored_or_pass_on(surface.evaluate_point(k, uv), propagate)?.unwrap_or(Vec3::UNDEF);
-        let surf_norm = ignored_or_pass_on(surface_evaluate_normal(k, surface, uv), propagate)?.unwrap_or(Vec3::UNDEF);
+        let surf_pt_3d =
+            ignored_or_pass_on(surface.evaluate_point(k, uv), propagate)?.unwrap_or(Vec3::UNDEF);
+        let surf_norm = ignored_or_pass_on(surface_evaluate_normal(k, surface, uv), propagate)?
+            .unwrap_or(Vec3::UNDEF);
 
         let gap_3d = obj_pt_3d - surf_pt_3d;
         let in_surf_gap_3d = gap_3d - gap_3d.dot(surf_norm) * surf_norm;
@@ -911,7 +959,11 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     ///
     /// Those of [`PointClassification::is_connected_to`].
-    pub fn is_connected_to_any(&self, geometry: &impl ClassGeometry<O>, targets: &[O]) -> Result<Option<usize>> {
+    pub fn is_connected_to_any(
+        &self,
+        geometry: &impl ClassGeometry<O>,
+        targets: &[O],
+    ) -> Result<Option<usize>> {
         for (ii, &t) in targets.iter().enumerate() {
             if self.is_connected_to(geometry, t)? {
                 return Ok(Some(ii));
@@ -1013,7 +1065,11 @@ impl<O: ClassObject> PointClassification<O> {
     ///
     /// Those of [`PointClassification::obj_zone_tol_3d`].
     pub fn xsect_tol_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>) -> Result<f64> {
-        Ok(xsect_tol_3d_from_zones(k, self.src_zone_tol_3d(), self.obj_zone_tol_3d(k, geometry)?))
+        Ok(xsect_tol_3d_from_zones(
+            k,
+            self.src_zone_tol_3d(),
+            self.obj_zone_tol_3d(k, geometry)?,
+        ))
     }
 
     /// Sets the zone tolerance of what was classified (`SetSrcZoneTol3d`).
@@ -1043,16 +1099,31 @@ impl<O: ClassObject> PointClassification<O> {
     ///
     /// Those of [`Self::combine`]; [`SolidError::InvalidInput`] when `target` is not a
     /// vertex; those of `SmVertex::SetPoint`.
-    pub fn combine_in_brep(&mut self, other: &Self, context: CombineBrep<'_, '_, O>) -> Result<Precedence> {
-        let CombineBrep { brep, target, handle, notifications } = context;
+    pub fn combine_in_brep(
+        &mut self,
+        other: &Self,
+        context: CombineBrep<'_, '_, O>,
+    ) -> Result<Precedence> {
+        let CombineBrep {
+            brep,
+            target,
+            handle,
+            notifications,
+        } = context;
         self.combine_with(
             other,
             Some(&mut |object: Option<O>, point: Point3| {
                 if object.is_some_and(|object| handle(target) != object) {
-                    return Err(SolidError::invalid_input(OP_COMBINE, "target does not resolve classification object"));
+                    return Err(SolidError::invalid_input(
+                        OP_COMBINE,
+                        "target does not resolve classification object",
+                    ));
                 }
                 let EntityRef::Vertex(v) = target else {
-                    return Err(SolidError::invalid_input(OP_COMBINE, "combine target is not a vertex"));
+                    return Err(SolidError::invalid_input(
+                        OP_COMBINE,
+                        "combine target is not a vertex",
+                    ));
                 };
                 let key_of = notifications.key_of;
                 let this = key_of(EntityRef::Vertex(v));
@@ -1089,7 +1160,11 @@ impl<O: ClassObject> PointClassification<O> {
 
     /// [`Self::combine`] with an optional `SmVertex::SetPoint` for the propagated vertex
     /// point.
-    fn combine_with(&mut self, other: &Self, set_vertex_point: Option<&mut dyn FnMut(Option<O>, Point3) -> Result<()>>) -> Result<Precedence> {
+    fn combine_with(
+        &mut self,
+        other: &Self,
+        set_vertex_point: Option<&mut dyn FnMut(Option<O>, Point3) -> Result<()>>,
+    ) -> Result<Precedence> {
         use PointClassType as Pc;
         let this_class = self.point_class;
         let other_class = other.point_class;
@@ -1098,20 +1173,35 @@ impl<O: ClassObject> PointClassification<O> {
         // be saved: 1. save the vertex with the smallest gap, 2. save the lowest dim
         // topology object seen, 3. ignore equal dim topology objects except vertices
         let mut new_point_flag = (this_class == Pc::Vertex
-            && (other_class == Pc::Vertex && other.object != self.object && other.gap_3d < self.gap_3d))
+            && (other_class == Pc::Vertex
+                && other.object != self.object
+                && other.gap_3d < self.gap_3d))
             || (this_class == Pc::Edgeuse && other_class == Pc::Vertex)
             || (this_class == Pc::Edge && other_class == Pc::Vertex)
-            || (this_class == Pc::Face && (other_class == Pc::Vertex || other_class == Pc::Edge || other_class == Pc::Edgeuse))
+            || (this_class == Pc::Face
+                && (other_class == Pc::Vertex
+                    || other_class == Pc::Edge
+                    || other_class == Pc::Edgeuse))
             || (this_class == Pc::Region
-                && (other_class == Pc::Vertex || other_class == Pc::Edge || other_class == Pc::Edgeuse || other_class == Pc::Face));
+                && (other_class == Pc::Vertex
+                    || other_class == Pc::Edge
+                    || other_class == Pc::Edgeuse
+                    || other_class == Pc::Face));
 
         // when PointClass is classified to a geometry object - see if new point values
         // should be saved
         new_point_flag |= this_class == Pc::Unknown
-            || (this_class == Pc::Point && (other_class == Pc::Point && other.object != self.object && other.gap_3d < self.gap_3d))
+            || (this_class == Pc::Point
+                && (other_class == Pc::Point
+                    && other.object != self.object
+                    && other.gap_3d < self.gap_3d))
             || (this_class == Pc::Curve && other_class == Pc::Point)
-            || (this_class == Pc::Surface && (other_class == Pc::Point || other_class == Pc::Curve))
-            || (this_class == Pc::Volume && (other_class == Pc::Point || other_class == Pc::Curve || other_class == Pc::Surface));
+            || (this_class == Pc::Surface
+                && (other_class == Pc::Point || other_class == Pc::Curve))
+            || (this_class == Pc::Volume
+                && (other_class == Pc::Point
+                    || other_class == Pc::Curve
+                    || other_class == Pc::Surface));
 
         // see if SSSPointData should be propagated
         if !new_point_flag && other.sss_point_flag && !self.sss_point_flag {
@@ -1125,13 +1215,20 @@ impl<O: ClassObject> PointClassification<O> {
                     // DISPATCH GAP: SmVertex::SetPoint (topology.vertex, green)
                     // Proof (unreachable): needs a None vertex setter with an SSS point on
                     // a vertex class; 0 hits in the green difftest sweep.
-                    return Err(SolidError::unported("SmVertex::SetPoint", "topology.vertex"));
+                    return Err(SolidError::unported(
+                        "SmVertex::SetPoint",
+                        "topology.vertex",
+                    ));
                 };
                 set_vertex_point(self.object, self.sss_point)?;
             }
         }
 
-        Ok(if new_point_flag { Precedence::Other } else { Precedence::This })
+        Ok(if new_point_flag {
+            Precedence::Other
+        } else {
+            Precedence::This
+        })
     }
 
     /// Projects `point` onto the classification object and stores the gap and the
@@ -1148,7 +1245,12 @@ impl<O: ClassObject> PointClassification<O> {
     /// volume; the errors of [`Curve::drop_point`] and [`Volume::global_point_solve`];
     /// [`SolidError::Unported`] for surfaces (their point solve, unit
     /// `surface.surface_p4`) and topology objects.
-    pub fn compute_point_parameters(&mut self, k: &Kernel, geometry: &impl ClassGeometry<O>, point: Point3) -> Result<()> {
+    pub fn compute_point_parameters(
+        &mut self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+        point: Point3,
+    ) -> Result<()> {
         self.compute_point_parameters_in(k, &mut ReadOnlyDrop(geometry), point)
     }
 
@@ -1163,11 +1265,21 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     ///
     /// Those of [`PointClassification::compute_point_parameters`].
-    pub fn compute_point_parameters_mut(&mut self, k: &Kernel, geometry: &mut impl ClassGeometryMut<O>, point: Point3) -> Result<()> {
+    pub fn compute_point_parameters_mut(
+        &mut self,
+        k: &Kernel,
+        geometry: &mut impl ClassGeometryMut<O>,
+        point: Point3,
+    ) -> Result<()> {
         self.compute_point_parameters_in(k, &mut MutableDrop(geometry), point)
     }
 
-    fn compute_point_parameters_in(&mut self, k: &Kernel, access: &mut impl SurfaceDrop<O>, point: Point3) -> Result<()> {
+    fn compute_point_parameters_in(
+        &mut self,
+        k: &Kernel,
+        access: &mut impl SurfaceDrop<O>,
+        point: Point3,
+    ) -> Result<()> {
         let geometry = access.geometry();
         // init side effect values
         self.gap_3d = 0.0;
@@ -1176,7 +1288,11 @@ impl<O: ClassObject> PointClassification<O> {
         self.uvw_param = Point3::new(0.0, 0.0, 0.0);
 
         // locals
-        let xsect_tol_3d = xsect_tol_3d_from_zones(k, object_zone_tol_3d(k, geometry, self.object)?, self.src_zone_tol_3d);
+        let xsect_tol_3d = xsect_tol_3d_from_zones(
+            k,
+            object_zone_tol_3d(k, geometry, self.object)?,
+            self.src_zone_tol_3d,
+        );
         let xsect_tol_3d_100 = xsect_tol3d(k, xsect_tol_3d * 100.0);
 
         // branch on m_ePointClass to get geometry object and domain for upcoming point
@@ -1197,7 +1313,11 @@ impl<O: ClassObject> PointClassification<O> {
                 obj_surface = Some((DropTarget::Surface(o), s.natural_uv_domain_with_nurb(k)?));
             }
             PointClassType::Volume => {
-                obj_volume = Some(self.object.and_then(|o| geometry.volume(o)).ok_or_else(|| unresolved(OP_COMPUTE))?);
+                obj_volume = Some(
+                    self.object
+                        .and_then(|o| geometry.volume(o))
+                        .ok_or_else(|| unresolved(OP_COMPUTE))?,
+                );
             }
             PointClassType::Edgeuse | PointClassType::Edge => {
                 let o = self.object.ok_or_else(|| null_object(OP_COMPUTE))?;
@@ -1213,13 +1333,25 @@ impl<O: ClassObject> PointClassification<O> {
                 face::p2::surface(b, f)?.ok_or_else(|| null_object(OP_COMPUTE))?;
                 obj_surface = Some((DropTarget::Face(o), face::p2::uv_domain(b, f)?));
             }
-            PointClassType::Point | PointClassType::Vertex | PointClassType::Unknown | PointClassType::Region | PointClassType::Nothing => {}
+            PointClassType::Point
+            | PointClassType::Vertex
+            | PointClassType::Unknown
+            | PointClassType::Region
+            | PointClassType::Nothing => {}
         }
 
         // when point classifies to an edge or curve branch
         if let Some((curve, ivl)) = obj_curve {
             // project point to edge->Curve to get dGap3d, dParam, and dDist
-            let dropped = curve.drop_point(k, &ivl, point, None, xsect_tol_3d_100, None, SolverOperation::Minimize)?;
+            let dropped = curve.drop_point(
+                k,
+                &ivl,
+                point,
+                None,
+                xsect_tol_3d_100,
+                None,
+                SolverOperation::Minimize,
+            )?;
 
             // If we fail then for now we'll error out
             if !dropped.success {
@@ -1234,18 +1366,37 @@ impl<O: ClassObject> PointClassification<O> {
         // when point classifies to a face or surface branch
         else if let Some((target, uv_domain)) = obj_surface {
             // find point/face->surface intersection point to face->Tolerance
-            let mut solutions = access.global_point_solve(k, target, &uv_domain, point, self.src_zone_tol_3d)?;
+            let mut solutions =
+                access.global_point_solve(k, target, &uv_domain, point, self.src_zone_tol_3d)?;
             // not upstream (WR-537, opt-in): solutions that are one point are one
             if k.fixes.seam_point_solutions_are_one {
-                one_point(k, access.geometry(), target, &mut solutions, self.src_zone_tol_3d)?;
+                one_point(
+                    k,
+                    access.geometry(),
+                    target,
+                    &mut solutions,
+                    self.src_zone_tol_3d,
+                )?;
             }
 
             // when a distinct solution was not found
             if solutions.len() != 1 {
                 // find point/face->surface intersection point to 100 * face->Tolerance
-                solutions = access.global_point_solve(k, target, &uv_domain, point, zone_tol3d(k, self.src_zone_tol_3d * 100.0))?;
+                solutions = access.global_point_solve(
+                    k,
+                    target,
+                    &uv_domain,
+                    point,
+                    zone_tol3d(k, self.src_zone_tol_3d * 100.0),
+                )?;
                 if k.fixes.seam_point_solutions_are_one {
-                    one_point(k, access.geometry(), target, &mut solutions, self.src_zone_tol_3d)?;
+                    one_point(
+                        k,
+                        access.geometry(),
+                        target,
+                        &mut solutions,
+                        self.src_zone_tol_3d,
+                    )?;
                 }
 
                 // still no solutions - return an error
@@ -1269,7 +1420,8 @@ impl<O: ClassObject> PointClassification<O> {
 
             // save param and deviation
             self.gap_3d = solution.solution_value;
-            self.uvw_param = Point3::new(solution.param(0)?, solution.param(1)?, solution.param(2)?);
+            self.uvw_param =
+                Point3::new(solution.param(0)?, solution.param(1)?, solution.param(2)?);
             self.param_set = true;
         }
 
@@ -1284,7 +1436,11 @@ impl<O: ClassObject> PointClassification<O> {
     /// (unknown, nothing, region); the errors of the evaluations;
     /// [`SolidError::Unported`] for edge uses, faces and vertex or edge handles
     /// `geometry` cannot resolve to its B-rep.
-    pub fn find_obj_point_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>) -> Result<Point3> {
+    pub fn find_obj_point_3d(
+        &self,
+        k: &Kernel,
+        geometry: &impl ClassGeometry<O>,
+    ) -> Result<Point3> {
         if !self.are_parameters_set() {
             return Err(SolidError::sm_err(OP_FIND));
         }
@@ -1322,7 +1478,11 @@ impl<O: ClassObject> PointClassification<O> {
                 }
             }
             PointClassType::Edge | PointClassType::Edgeuse => {
-                let o = self.cast(if self.point_class == PointClassType::Edge { ClassObjectKind::Edge } else { ClassObjectKind::Edgeuse })?;
+                let o = self.cast(if self.point_class == PointClassType::Edge {
+                    ClassObjectKind::Edge
+                } else {
+                    ClassObjectKind::Edgeuse
+                })?;
                 let (b, e) = topology_edge(geometry, o, OP_FIND)?;
                 let curve = edge::curve(b, e)?.ok_or_else(|| null_object(OP_FIND))?;
                 curve.evaluate_point(k, self.t_param)
@@ -1333,14 +1493,18 @@ impl<O: ClassObject> PointClassification<O> {
                 let surface = face::p2::surface(b, f)?.ok_or_else(|| null_object(OP_FIND))?;
                 surface.evaluate_point(k, self.uv_param)
             }
-            PointClassType::Unknown | PointClassType::Nothing | PointClassType::Region => Err(SolidError::sm_err(OP_FIND)),
+            PointClassType::Unknown | PointClassType::Nothing | PointClassType::Region => {
+                Err(SolidError::sm_err(OP_FIND))
+            }
         }
     }
 
     /// `SM_CAST_PTR(<kind>, m_pObject)` followed by `NER`: the object when it is of
     /// `kind`, else `SM_ERR_NULL_POINTER`.
     fn cast(&self, kind: ClassObjectKind) -> Result<O> {
-        self.object.filter(|o| o.class_kind() == kind).ok_or_else(|| null_object(OP_FIND))
+        self.object
+            .filter(|o| o.class_kind() == kind)
+            .ok_or_else(|| null_object(OP_FIND))
     }
 
     /// Inserts the classified point into its object (`MergeIntoObject`): a shell
@@ -1359,7 +1523,10 @@ impl<O: ClassObject> PointClassification<O> {
         let _ = k;
         let object = self.object.ok_or_else(|| null_object(OP_MERGE))?;
         let src_zone_tol_3d = self.src_zone_tol_3d();
-        let outputs = MergeOutputs { new_edges: Vec::new(), new_vertices: Vec::new() };
+        let outputs = MergeOutputs {
+            new_edges: Vec::new(),
+            new_vertices: Vec::new(),
+        };
 
         // the vertex the point merges into
         let new_v: O = match object.class_kind() {
@@ -1369,7 +1536,10 @@ impl<O: ClassObject> PointClassification<O> {
                 // reach mutably (the face's `GetBrep` itself is ported): the edit runs
                 // through merge_into_brep, which callers with the B-rep use.
                 // DISPATCH GAP: SmBrep mutable owning context (opaque handle without a Brep)
-                return Err(SolidError::unported("SmBrep mutable owning context", "topology.brep_p1"));
+                return Err(SolidError::unported(
+                    "SmBrep mutable owning context",
+                    "topology.brep_p1",
+                ));
             }
             // Almost no work to do. There is already a vertex here.
             ClassObjectKind::Vertex => object,
@@ -1402,7 +1572,13 @@ impl<O: ClassObject> PointClassification<O> {
         let new_v_point = vertex_point(new_v)?;
         let scaled_zero = vertex_scaled_zero(new_v)?;
         let new_v_zone_tol_3d = vertex_tolerance(new_v)?;
-        let merged = merge_vertex_neighborhood(src_point, src_zone_tol_3d, new_v_point, new_v_zone_tol_3d, scaled_zero);
+        let merged = merge_vertex_neighborhood(
+            src_point,
+            src_zone_tol_3d,
+            new_v_point,
+            new_v_zone_tol_3d,
+            scaled_zero,
+        );
 
         // remember when vertex is representing two different exact points
         set_vertex_exact(new_v, merged.exact)?;
@@ -1424,7 +1600,12 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     /// Mismatched target/handle, missing target records, native operation errors,
     /// notification failures and owned dependency deferrals.
-    pub fn merge_into_brep(&mut self, k: &mut Kernel, src_point: Point3, context: BrepMerge<'_, '_, O>) -> Result<MergeOutputs<O>> {
+    pub fn merge_into_brep(
+        &mut self,
+        k: &mut Kernel,
+        src_point: Point3,
+        context: BrepMerge<'_, '_, O>,
+    ) -> Result<MergeOutputs<O>> {
         self.merge_into_brep_with_curve_identity(k, src_point, context.into())
     }
 
@@ -1440,7 +1621,13 @@ impl<O: ClassObject> PointClassification<O> {
         use crate::error::EntityRef;
         use crate::geom::tol::ScaledZero;
         use crate::topology::{brep::p9, vertex};
-        let BrepMergeWithIdentity { brep: b, target, handle, notifications: env, curve_identity } = context;
+        let BrepMergeWithIdentity {
+            brep: b,
+            target,
+            handle,
+            notifications: env,
+            curve_identity,
+        } = context;
         let object = self.object.ok_or_else(|| null_object(OP_MERGE))?;
         let kind = match target {
             EntityRef::Region(_) => ClassObjectKind::Region,
@@ -1450,9 +1637,15 @@ impl<O: ClassObject> PointClassification<O> {
             _ => return Err(SolidError::sm_err(OP_MERGE)),
         };
         if object.class_kind() != kind || handle(target) != object {
-            return Err(SolidError::invalid_input(OP_MERGE, "target does not resolve classification object"));
+            return Err(SolidError::invalid_input(
+                OP_MERGE,
+                "target does not resolve classification object",
+            ));
         }
-        let mut outputs = MergeOutputs { new_edges: Vec::new(), new_vertices: Vec::new() };
+        let mut outputs = MergeOutputs {
+            new_edges: Vec::new(),
+            new_vertices: Vec::new(),
+        };
         let vertex_id = match target {
             EntityRef::Region(r) => {
                 let (_, v) = p9::make_shell_vertex(b, Some(r), src_point, env)?;
@@ -1460,14 +1653,27 @@ impl<O: ClassObject> PointClassification<O> {
                 v
             }
             EntityRef::Face(f) => {
-                let (_, v) = p9::make_vertex_loop(b, f, src_point, crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite, env)?;
+                let (_, v) = p9::make_vertex_loop(
+                    b,
+                    f,
+                    src_point,
+                    crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite,
+                    env,
+                )?;
                 outputs.new_vertices.push(handle(EntityRef::Vertex(v)));
                 v
             }
             EntityRef::Edge(e) => {
                 // Not upstream (#2621, WR-751): where the edge passes the point
                 let t = split_parameter(k, b, e, self.t_param(), src_point)?;
-                let split = p9::make_vertex_split_edge_with_curve_identity(k, b, e, t, env, curve_identity)?;
+                let split = p9::make_vertex_split_edge_with_curve_identity(
+                    k,
+                    b,
+                    e,
+                    t,
+                    env,
+                    curve_identity,
+                )?;
                 let v = split.vertex.ok_or_else(|| SolidError::sm_err(OP_MERGE))?;
                 if !split.split {
                     // Native assigns these two fields directly; in particular an
@@ -1476,7 +1682,9 @@ impl<O: ClassObject> PointClassification<O> {
                     self.object = Some(handle(EntityRef::Vertex(v)));
                     return Ok(outputs);
                 }
-                let edges = split.edges.ok_or_else(|| SolidError::invalid_input(OP_MERGE, "successful split has no edges"))?;
+                let edges = split.edges.ok_or_else(|| {
+                    SolidError::invalid_input(OP_MERGE, "successful split has no edges")
+                })?;
                 for edge in edges {
                     outputs.new_edges.push(handle(EntityRef::Edge(edge)));
                 }
@@ -1487,18 +1695,34 @@ impl<O: ClassObject> PointClassification<O> {
             _ => return Err(SolidError::sm_err(OP_MERGE)),
         };
         let _initial_point = b.vertex(vertex_id)?.point;
-        self.set_class_object(PointClassType::Vertex, Some(handle(EntityRef::Vertex(vertex_id))));
+        self.set_class_object(
+            PointClassType::Vertex,
+            Some(handle(EntityRef::Vertex(vertex_id))),
+        );
         let set_point = |b: &mut Brep, env: &mut edge::NotifyEnv<'_>, point| {
             let this = (env.key_of)(EntityRef::Vertex(vertex_id));
-            vertex::set_point(b, vertex_id, point, env.records, env.attributes, env.context.as_deref_mut(), this, &|vu| {
-                (env.key_of)(EntityRef::Vertexuse(vu))
-            })
+            vertex::set_point(
+                b,
+                vertex_id,
+                point,
+                env.records,
+                env.attributes,
+                env.context.as_deref_mut(),
+                this,
+                &|vu| (env.key_of)(EntityRef::Vertexuse(vu)),
+            )
         };
         if self.sss_point_flag {
             set_point(b, env, self.sss_point)?;
         }
         let point = b.vertex(vertex_id)?.point;
-        let merged = merge_vertex_neighborhood(src_point, self.src_zone_tol_3d(), point, vertex::tolerance(b, vertex_id)?, point.scaled_zero());
+        let merged = merge_vertex_neighborhood(
+            src_point,
+            self.src_zone_tol_3d(),
+            point,
+            vertex::tolerance(b, vertex_id)?,
+            point.scaled_zero(),
+        );
         vertex::set_exact(b, vertex_id, merged.exact)?;
         set_point(b, env, merged.position)?;
         vertex::set_tolerance(b, vertex_id, merged.zone_tol_3d, true, true)?;
@@ -1516,7 +1740,14 @@ impl<O: ClassObject> PointClassification<O> {
     /// `SM_ERR` for an object that is not a curve, surface, volume, vertex, edge or
     /// face (the source tolerance is set by then); [`SolidError::InvalidInput`] for a
     /// parameter index past the solution's parameters.
-    pub fn load_from_intersection(&mut self, src_zone_tol_3d: f64, object: O, end: &SolutionEnd, offset: usize, pre_snap_param: f64) -> Result<()> {
+    pub fn load_from_intersection(
+        &mut self,
+        src_zone_tol_3d: f64,
+        object: O,
+        end: &SolutionEnd,
+        offset: usize,
+        pre_snap_param: f64,
+    ) -> Result<()> {
         // tolerance copy
         self.set_src_zone_tol_3d(src_zone_tol_3d);
 
@@ -1529,12 +1760,19 @@ impl<O: ClassObject> PointClassification<O> {
             ClassObjectKind::Surface => {
                 self.set_class_object(PointClassType::Surface, Some(object));
                 self.set_gap_3d(end.solution_value);
-                self.set_uv_param(Point2::new(end.param(offset)?, end.param(param_index(offset, 1)?)?));
+                self.set_uv_param(Point2::new(
+                    end.param(offset)?,
+                    end.param(param_index(offset, 1)?)?,
+                ));
             }
             ClassObjectKind::Volume => {
                 self.set_class_object(PointClassType::Volume, Some(object));
                 self.set_gap_3d(end.solution_value);
-                self.set_uvw_param(Point3::new(end.param(offset)?, end.param(param_index(offset, 1)?)?, end.param(param_index(offset, 2)?)?));
+                self.set_uvw_param(Point3::new(
+                    end.param(offset)?,
+                    end.param(param_index(offset, 1)?)?,
+                    end.param(param_index(offset, 2)?)?,
+                ));
             }
             ClassObjectKind::Vertex => {
                 self.set_class_object(PointClassType::Vertex, Some(object));
@@ -1548,7 +1786,10 @@ impl<O: ClassObject> PointClassification<O> {
             ClassObjectKind::Face => {
                 self.set_class_object(PointClassType::Face, Some(object));
                 self.set_gap_3d(end.solution_value);
-                self.set_uv_param(Point2::new(end.param(offset)?, end.param(param_index(offset, 1)?)?));
+                self.set_uv_param(Point2::new(
+                    end.param(offset)?,
+                    end.param(param_index(offset, 1)?)?,
+                ));
             }
             ClassObjectKind::Point
             | ClassObjectKind::Loop
@@ -1568,51 +1809,88 @@ impl<O: ClassObject> PointClassification<O> {
     }
 
     /// The curve of a curve classification.
-    fn curve_of<'g>(&self, geometry: &'g impl ClassGeometry<O>, op: &'static str) -> Result<&'g Curve> {
-        self.object.and_then(|o| geometry.curve(o)).ok_or_else(|| unresolved(op))
+    fn curve_of<'g>(
+        &self,
+        geometry: &'g impl ClassGeometry<O>,
+        op: &'static str,
+    ) -> Result<&'g Curve> {
+        self.object
+            .and_then(|o| geometry.curve(o))
+            .ok_or_else(|| unresolved(op))
     }
 
     /// The surface of a surface classification.
-    fn surface_of<'g>(&self, geometry: &'g impl ClassGeometry<O>, op: &'static str) -> Result<&'g Surface> {
-        self.object.and_then(|o| geometry.surface(o)).ok_or_else(|| unresolved(op))
+    fn surface_of<'g>(
+        &self,
+        geometry: &'g impl ClassGeometry<O>,
+        op: &'static str,
+    ) -> Result<&'g Surface> {
+        self.object
+            .and_then(|o| geometry.surface(o))
+            .ok_or_else(|| unresolved(op))
     }
 }
 
 /// `SmTol::GetZoneTol3d(const SmObject*)` (with `SM_USE_OLDTOL`): the system zone
 /// tolerance for no object, a curve or surface that no edge or face owns, and every
 /// non-topology object; the topology object's own tolerance otherwise.
-pub fn object_zone_tol_3d<O: ClassObject>(k: &Kernel, geometry: &impl ClassGeometry<O>, object: Option<O>) -> Result<f64> {
+pub fn object_zone_tol_3d<O: ClassObject>(
+    k: &Kernel,
+    geometry: &impl ClassGeometry<O>,
+    object: Option<O>,
+) -> Result<f64> {
     let system = zone_tol_3d(k, SmallTopoType::NormalSize);
     let Some(o) = object else {
         return Ok(system);
     };
-    if matches!(o.class_kind(), ClassObjectKind::Vertex | ClassObjectKind::Edge | ClassObjectKind::Face | ClassObjectKind::Edgeuse) {
+    if matches!(
+        o.class_kind(),
+        ClassObjectKind::Vertex
+            | ClassObjectKind::Edge
+            | ClassObjectKind::Face
+            | ClassObjectKind::Edgeuse
+    ) {
         if let Some(tolerance) = geometry.topology_zone_tol_3d(o) {
             return Ok(tolerance);
         }
     }
     match o.class_kind() {
-        ClassObjectKind::Vertex => match topology_of(geometry, o, "SmVertex::GetTolerance", "topology.vertex")? {
-            (b, EntityRef::Vertex(v)) => vertex::tolerance(b, v),
-            _ => Err(wrong_entity(OP_GEOMETRY)),
-        },
-        ClassObjectKind::Edge => match topology_of(geometry, o, "SmEdge::GetTolerance", "topology.edge")? {
-            (b, EntityRef::Edge(e)) => edge::tolerance(b, e),
-            _ => Err(wrong_entity(OP_GEOMETRY)),
-        },
-        ClassObjectKind::Face => match topology_of(geometry, o, "SmFace::GetTolerance", "topology.face_p2")? {
-            (b, EntityRef::Face(f)) => face::p2::tolerance(b, f),
-            _ => Err(wrong_entity(OP_GEOMETRY)),
-        },
-        ClassObjectKind::Edgeuse => match topology_of(geometry, o, "SmEdgeuse::GetTolerance", "topology.edgeuse_p1")? {
-            (b, EntityRef::Edgeuse(eu)) => edgeuse::p1::tolerance(b, eu),
-            _ => Err(wrong_entity(OP_GEOMETRY)),
-        },
+        ClassObjectKind::Vertex => {
+            match topology_of(geometry, o, "SmVertex::GetTolerance", "topology.vertex")? {
+                (b, EntityRef::Vertex(v)) => vertex::tolerance(b, v),
+                _ => Err(wrong_entity(OP_GEOMETRY)),
+            }
+        }
+        ClassObjectKind::Edge => {
+            match topology_of(geometry, o, "SmEdge::GetTolerance", "topology.edge")? {
+                (b, EntityRef::Edge(e)) => edge::tolerance(b, e),
+                _ => Err(wrong_entity(OP_GEOMETRY)),
+            }
+        }
+        ClassObjectKind::Face => {
+            match topology_of(geometry, o, "SmFace::GetTolerance", "topology.face_p2")? {
+                (b, EntityRef::Face(f)) => face::p2::tolerance(b, f),
+                _ => Err(wrong_entity(OP_GEOMETRY)),
+            }
+        }
+        ClassObjectKind::Edgeuse => {
+            match topology_of(
+                geometry,
+                o,
+                "SmEdgeuse::GetTolerance",
+                "topology.edgeuse_p1",
+            )? {
+                (b, EntityRef::Edgeuse(eu)) => edgeuse::p1::tolerance(b, eu),
+                _ => Err(wrong_entity(OP_GEOMETRY)),
+            }
+        }
         // no GetTolerance override: SmTopology::GetTolerance, SM_ZONE_TOL_3D (unit
         // topology.topology, SM_USE_OLDTOL)
-        ClassObjectKind::Faceuse | ClassObjectKind::Loop | ClassObjectKind::Loopuse | ClassObjectKind::Vertexuse | ClassObjectKind::Region => {
-            Ok(ZONE_TOL_3D)
-        }
+        ClassObjectKind::Faceuse
+        | ClassObjectKind::Loop
+        | ClassObjectKind::Loopuse
+        | ClassObjectKind::Vertexuse
+        | ClassObjectKind::Region => Ok(ZONE_TOL_3D),
         ClassObjectKind::Surface => {
             let surface = geometry.surface(o).ok_or_else(|| unresolved(OP_GEOMETRY))?;
             // GetFace() ? its tolerance (cached on the surface by its B-rep, else read
@@ -1629,7 +1907,10 @@ pub fn object_zone_tol_3d<O: ClassObject>(k: &Kernel, geometry: &impl ClassGeome
                         // Proof (unreachable): a B-rep face's surface carries the face
                         // tolerance (Brep::sync_face_surface_tolerance invariant, see
                         // Surface::face_zone_tol_3d); 0 hits in the green difftest sweep.
-                        None => Err(SolidError::unported("SmFace::GetTolerance", "topology.face_p2")),
+                        None => Err(SolidError::unported(
+                            "SmFace::GetTolerance",
+                            "topology.face_p2",
+                        )),
                     },
                 },
             }
@@ -1647,7 +1928,10 @@ pub fn object_zone_tol_3d<O: ClassObject>(k: &Kernel, geometry: &impl ClassGeome
                     // Proof (unreachable): fires only when the adapter cannot resolve the
                     // curve's owning edge; the library adapters resolve it; 0 hits in the
                     // green difftest sweep.
-                    None => Err(SolidError::unported("SmEdge::GetTolerance", "topology.edge")),
+                    None => Err(SolidError::unported(
+                        "SmEdge::GetTolerance",
+                        "topology.edge",
+                    )),
                 },
             }
         }
@@ -1679,10 +1963,22 @@ fn split_parameter(k: &Kernel, b: &Brep, e: EdgeId, t: f64, src_point: Point3) -
     };
     let interval = edge::interval(b, e)?;
     let at_t = curve.evaluate_point(k, t)?.distance(src_point);
-    let nearest = curve.drop_point(k, &interval, src_point, None, 0.0, Some(t), SolverOperation::Minimize)?;
+    let nearest = curve.drop_point(
+        k,
+        &interval,
+        src_point,
+        None,
+        0.0,
+        Some(t),
+        SolverOperation::Minimize,
+    )?;
     // the point must lie on the edge (within its tolerance) for the edge to pass it
     let on_edge = nearest.distance <= edge::tolerance(b, e)?;
-    Ok(if nearest.success && on_edge && nearest.distance < at_t { nearest.parameter } else { t })
+    Ok(if nearest.success && on_edge && nearest.distance < at_t {
+        nearest.parameter
+    } else {
+        t
+    })
 }
 
 /// The position, tolerance and exactness of a merged vertex.
@@ -1696,7 +1992,13 @@ struct MergedVertex {
 /// The tail of `MergeIntoObject`: the vertex position (and tolerance) whose local
 /// neighbourhood includes both the vertex's (`v_point`, `v_zone_tol_3d`) and the
 /// source point's (`src_point`, `src_zone_tol_3d`), with the smallest tolerance.
-fn merge_vertex_neighborhood(src_point: Point3, src_zone_tol_3d: f64, v_point: Point3, v_zone_tol_3d: f64, scaled_zero: f64) -> MergedVertex {
+fn merge_vertex_neighborhood(
+    src_point: Point3,
+    src_zone_tol_3d: f64,
+    v_point: Point3,
+    v_zone_tol_3d: f64,
+    scaled_zero: f64,
+) -> MergedVertex {
     let mut gap_3d = v_point - src_point;
     let gap_size = gap_3d.length();
 
@@ -1716,9 +2018,16 @@ fn merge_vertex_neighborhood(src_point: Point3, src_zone_tol_3d: f64, v_point: P
         // place final vertex location to minimize final ZoneTol3d size while making
         // final local neighborhood include both input local neighborhoods
         gap_3d /= gap_size;
-        (0.5 * (src_point - src_zone_tol_3d * gap_3d + v_point + v_zone_tol_3d * gap_3d), 0.5 * (src_zone_tol_3d + gap_size + v_zone_tol_3d))
+        (
+            0.5 * (src_point - src_zone_tol_3d * gap_3d + v_point + v_zone_tol_3d * gap_3d),
+            0.5 * (src_zone_tol_3d + gap_size + v_zone_tol_3d),
+        )
     };
-    MergedVertex { position, zone_tol_3d, exact }
+    MergedVertex {
+        position,
+        zone_tol_3d,
+        exact,
+    }
 }
 
 /// `SmSurface::EvaluateNormal(uv, TRUE, TRUE, normal)` (virtual).
@@ -1747,7 +2056,15 @@ fn surface_global_point_solve(
     zone_tol_3d: f64,
 ) -> Result<Vec<SolutionEnd>> {
     let Some((b, f)) = owner else {
-        return global_point_solve_starts(k, surface, uv_domain, SolverOperation::Intersect, point, zone_tol_3d, SolutionRequested::Single);
+        return global_point_solve_starts(
+            k,
+            surface,
+            uv_domain,
+            SolverOperation::Intersect,
+            point,
+            zone_tol_3d,
+            SolutionRequested::Single,
+        );
     };
     // The fast drop's trim test: `smsurf_GetSurfaceCache(this)` is looked up when the
     // first solution is tested (upstream: once its solutions are in the domain), then
@@ -1765,7 +2082,14 @@ fn surface_global_point_solve(
             return Ok(true);
         }
         let mut pc = PointClassification::new(src_tol);
-        let status = crate::query::face::p2::point_classify_prepared(k, b, f, uv, &mut pc, fast_drop_classify_options(src_tol));
+        let status = crate::query::face::p2::point_classify_prepared(
+            k,
+            b,
+            f,
+            uv,
+            &mut pc,
+            fast_drop_classify_options(src_tol),
+        );
         fast_drop_good_point(status, &pc)
     };
     face_tested_point_solve(k, surface, uv_domain, point, zone_tol_3d, &mut classify)
@@ -1782,7 +2106,14 @@ fn surface_global_point_solve(
 /// # Errors
 ///
 /// Those of the cache lookup and the classification's [`SolidError::Unported`].
-pub(crate) fn live_face_fast_drop_test(k: &Kernel, b: &mut Brep, f: FaceId, test_on: &mut Option<bool>, uv: Point2, src_tol: f64) -> Result<bool> {
+pub(crate) fn live_face_fast_drop_test(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    test_on: &mut Option<bool>,
+    uv: Point2,
+    src_tol: f64,
+) -> Result<bool> {
     let on = if let Some(on) = *test_on {
         on
     } else {
@@ -1801,7 +2132,14 @@ pub(crate) fn live_face_fast_drop_test(k: &Kernel, b: &mut Brep, f: FaceId, test
         return Ok(true);
     }
     let mut pc = PointClassification::new(src_tol);
-    let status = crate::query::face::p2::point_classify(k, b, f, uv, &mut pc, fast_drop_classify_options(src_tol));
+    let status = crate::query::face::p2::point_classify(
+        k,
+        b,
+        f,
+        uv,
+        &mut pc,
+        fast_drop_classify_options(src_tol),
+    );
     fast_drop_good_point(status, &pc)
 }
 
@@ -1823,9 +2161,13 @@ fn live_surface_global_point_solve(
     point: Point3,
     zone_tol_3d: f64,
 ) -> Result<Vec<SolutionEnd>> {
-    let surface = face::p2::surface(b, f)?.ok_or_else(|| null_object(OP_COMPUTE))?.clone_for_evaluation()?;
+    let surface = face::p2::surface(b, f)?
+        .ok_or_else(|| null_object(OP_COMPUTE))?
+        .clone_for_evaluation()?;
     let mut test_on: Option<bool> = None;
-    let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> { live_face_fast_drop_test(k, b, f, &mut test_on, uv, src_tol) };
+    let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> {
+        live_face_fast_drop_test(k, b, f, &mut test_on, uv, src_tol)
+    };
     face_tested_point_solve(k, &surface, uv_domain, point, zone_tol_3d, &mut classify)
 }
 
@@ -1850,7 +2192,9 @@ pub(crate) fn live_owned_surface_global_point_solve(
     requested: SolutionRequested,
 ) -> Result<Vec<SolutionEnd>> {
     let mut test_on: Option<bool> = None;
-    let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> { live_face_fast_drop_test(k, b, f, &mut test_on, uv, src_tol) };
+    let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> {
+        live_face_fast_drop_test(k, b, f, &mut test_on, uv, src_tol)
+    };
     let solutions = surface.global_point_solve_face_tested::<NoObject>(
         k,
         Some(NoObject),
@@ -1892,7 +2236,9 @@ fn face_tested_point_solve(
 
 /// `pFace->PointClassify(uv, sSrcZoneTol3d, TRUE, FALSE, sPtClass)`'s arguments in the
 /// fast drop's trim test.
-fn fast_drop_classify_options(src_tol: f64) -> crate::query::face::p2::PointClassifyOptions<'static> {
+fn fast_drop_classify_options(
+    src_tol: f64,
+) -> crate::query::face::p2::PointClassifyOptions<'static> {
     crate::query::face::p2::PointClassifyOptions {
         src_zone_tol_3d: src_tol,
         do_boundary_intersections: true,
@@ -1907,7 +2253,10 @@ fn fast_drop_good_point(status: Result<()>, pc: &PointClassification<EntityRef>)
     match status {
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         Err(_) => Ok(false),
-        Ok(()) => Ok(matches!(pc.point_class(), PointClassType::Face | PointClassType::Edge | PointClassType::Vertex)),
+        Ok(()) => Ok(matches!(
+            pc.point_class(),
+            PointClassType::Face | PointClassType::Edge | PointClassType::Vertex
+        )),
     }
 }
 
@@ -2044,10 +2393,15 @@ impl<O: ClassObject, G: ClassGeometryMut<O>> SurfaceDrop<O> for MutableDrop<'_, 
             DropTarget::Face(o) => Some(o),
             DropTarget::Surface(o) => {
                 let geometry = &*self.0;
-                geometry.surface(o).and_then(|s| owner_face(geometry, s)).and_then(|(b, f)| geometry.topology_handle_in(b, EntityRef::Face(f)))
+                geometry
+                    .surface(o)
+                    .and_then(|s| owner_face(geometry, s))
+                    .and_then(|(b, f)| geometry.topology_handle_in(b, EntityRef::Face(f)))
             }
         };
-        if let Some((b, EntityRef::Face(f))) = face.and_then(|o| self.0.topology_entity_for_query(o)) {
+        if let Some((b, EntityRef::Face(f))) =
+            face.and_then(|o| self.0.topology_entity_for_query(o))
+        {
             return live_surface_global_point_solve(k, b, f, uv_domain, point, zone_tol_3d);
         }
         ReadOnlyDrop(&*self.0).global_point_solve(k, target, uv_domain, point, zone_tol_3d)
@@ -2056,7 +2410,10 @@ impl<O: ClassObject, G: ClassGeometryMut<O>> SurfaceDrop<O> for MutableDrop<'_, 
 
 /// The face owning `surface` (`SM_CAST_PTR(SmFace, GetOwner())`), when the adapter
 /// resolves the owner ([`ClassGeometry::owner_entity`]).
-fn owner_face<'g, O>(geometry: &'g impl ClassGeometry<O>, surface: &Surface) -> Option<(&'g Brep, FaceId)> {
+fn owner_face<'g, O>(
+    geometry: &'g impl ClassGeometry<O>,
+    surface: &Surface,
+) -> Option<(&'g Brep, FaceId)> {
     let owner = surface.owner().filter(|o| o.type_code == FACE_TYPE)?;
     match geometry.owner_entity(owner) {
         Some((b, EntityRef::Face(f))) => Some((b, f)),
@@ -2093,7 +2450,12 @@ fn face_point_test_on(b: &Brep, f: FaceId, surface: &Surface) -> Result<bool> {
     };
     // DISPATCH GAP: smsurf_GetSurfaceCache is ported (`query::face::p2::
     // face_surface_cache`), but making the cache needs the face's B-rep mutably.
-    kept.ok_or_else(|| SolidError::unported("smsurf_GetSurfaceCache (a face's new trimmed cache from read-only topology)", "query.face_p2"))
+    kept.ok_or_else(|| {
+        SolidError::unported(
+            "smsurf_GetSurfaceCache (a face's new trimmed cache from read-only topology)",
+            "query.face_p2",
+        )
+    })
 }
 
 /// The solution handle of the volume point solve, whose solutions never leave
@@ -2110,12 +2472,21 @@ impl SolutionObject for VolumeHandle {
 /// `SmVolume::GlobalPointSolve(point, bFoundAnswer, solutions, &domain)` (compounding,
 /// the default): the start of the first solution when one was found. A found answer
 /// without a solution (upstream then reads past the empty array) is `SM_ERR`.
-fn volume_global_point_solve(k: &Kernel, volume: &Volume, point: Point3, param_domain: &Extent3d) -> Result<Option<SolutionEnd>> {
-    let (found, solutions) = volume.global_point_solve(k, point, Some(param_domain), true, VolumeHandle)?;
+fn volume_global_point_solve(
+    k: &Kernel,
+    volume: &Volume,
+    point: Point3,
+    param_domain: &Extent3d,
+) -> Result<Option<SolutionEnd>> {
+    let (found, solutions) =
+        volume.global_point_solve(k, point, Some(param_domain), true, VolumeHandle)?;
     if !found {
         return Ok(None);
     }
-    solutions.get(0).map(|s| Some(s.start)).ok_or(SolidError::sm_err(OP_COMPUTE))
+    solutions
+        .get(0)
+        .map(|s| Some(s.start))
+        .ok_or(SolidError::sm_err(OP_COMPUTE))
 }
 
 /// `SmVolume::EvaluatePoint(uvw, point)` (compounding, the default).
@@ -2130,7 +2501,10 @@ fn vertex_point<O>(_vertex: O) -> Result<Point3> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::GetPoint", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::GetPoint",
+        "topology.vertex",
+    ))
 }
 
 /// `SmVertex::SetPoint`.
@@ -2140,7 +2514,10 @@ fn set_vertex_point<O>(_vertex: O, _point: Point3) -> Result<()> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::SetPoint", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::SetPoint",
+        "topology.vertex",
+    ))
 }
 
 /// `SmVertex::SetTolerance(zone_tol_3d)` (defaults `bUpdateOnlyIfLarger = TRUE`, ...).
@@ -2150,7 +2527,10 @@ fn set_vertex_tolerance<O>(_vertex: O, _zone_tol_3d: f64) -> Result<()> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::SetTolerance", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::SetTolerance",
+        "topology.vertex",
+    ))
 }
 
 /// `SmVertex::SetExact`.
@@ -2160,7 +2540,10 @@ fn set_vertex_exact<O>(_vertex: O, _exact: bool) -> Result<()> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::SetExact", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::SetExact",
+        "topology.vertex",
+    ))
 }
 
 /// `SmTol::GetScaledZero(const SmVertex&)`.
@@ -2171,7 +2554,10 @@ fn vertex_scaled_zero<O>(_vertex: O) -> Result<f64> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::GetPoint", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::GetPoint",
+        "topology.vertex",
+    ))
 }
 
 /// `SmTol::GetZoneTol3d(const SmVertex*)`.
@@ -2181,7 +2567,10 @@ fn vertex_tolerance<O>(_vertex: O) -> Result<f64> {
     // PointClassification::merge_into_object (Vertex arm); library callers use the
     // B-rep-carrying variants (merge_into_brep, Mutable); 0 hits in the green difftest
     // sweep.
-    Err(SolidError::unported("SmVertex::GetTolerance", "topology.vertex"))
+    Err(SolidError::unported(
+        "SmVertex::GetTolerance",
+        "topology.vertex",
+    ))
 }
 
 // ---- topology members, through the handle hooks ------------------------------------
@@ -2195,12 +2584,18 @@ fn topology_of<'g, O: ClassObject>(
     upstream: &'static str,
     unit: &'static str,
 ) -> Result<(&'g Brep, EntityRef)> {
-    geometry.topology_entity(o).ok_or_else(|| SolidError::unported(upstream, unit))
+    geometry
+        .topology_entity(o)
+        .ok_or_else(|| SolidError::unported(upstream, unit))
 }
 
 /// The edge of an edge handle, or `GetEdge()` of an edge use handle (whose `NULL` edge
 /// upstream dereferences).
-fn topology_edge<'g, O: ClassObject>(geometry: &'g impl ClassGeometry<O>, o: O, op: &'static str) -> Result<(&'g Brep, EdgeId)> {
+fn topology_edge<'g, O: ClassObject>(
+    geometry: &'g impl ClassGeometry<O>,
+    o: O,
+    op: &'static str,
+) -> Result<(&'g Brep, EdgeId)> {
     let (upstream, unit) = if o.class_kind() == ClassObjectKind::Edgeuse {
         ("SmEdgeuse::GetEdge", "topology.edgeuse_p1")
     } else {
@@ -2217,7 +2612,11 @@ fn topology_edge<'g, O: ClassObject>(geometry: &'g impl ClassGeometry<O>, o: O, 
 }
 
 /// The face of a face handle.
-fn topology_face<'g, O: ClassObject>(geometry: &'g impl ClassGeometry<O>, o: O, op: &'static str) -> Result<(&'g Brep, FaceId)> {
+fn topology_face<'g, O: ClassObject>(
+    geometry: &'g impl ClassGeometry<O>,
+    o: O,
+    op: &'static str,
+) -> Result<(&'g Brep, FaceId)> {
     match topology_of(geometry, o, "SmFace::GetSurface", "topology.face_p2")? {
         (b, EntityRef::Face(f)) => Ok((b, f)),
         _ => Err(wrong_entity(op)),
@@ -2252,7 +2651,9 @@ fn null_object(op: &'static str) -> SolidError {
 }
 
 fn param_index(offset: usize, i: usize) -> Result<usize> {
-    offset.checked_add(i).ok_or_else(|| SolidError::invalid_input(OP_LOAD, "parameter index overflow"))
+    offset
+        .checked_add(i)
+        .ok_or_else(|| SolidError::invalid_input(OP_LOAD, "parameter index overflow"))
 }
 
 // ---- SmSpaceBend / SmSpaceUnbend type queries --------------------------------------
@@ -2392,13 +2793,18 @@ mod tests {
         let mut p = pc();
         assert!(p.find_obj_point_3d(k, &NoGeometry).is_err());
         p.set_class_object(PointClassType::Point, Some(H(ClassObjectKind::Point, 3)));
-        assert_eq!(p.find_obj_point_3d(k, &NoGeometry).ok(), Some(Point3::new(1.0, 2.0, 3.0)));
+        assert_eq!(
+            p.find_obj_point_3d(k, &NoGeometry).ok(),
+            Some(Point3::new(1.0, 2.0, 3.0))
+        );
     }
 
     #[test]
     fn merge_rejects_geometry() {
         let mut p = pc();
-        assert!(p.merge_into_object(&Kernel::default(), Point3::new(0.0, 0.0, 0.0)).is_err());
+        assert!(p
+            .merge_into_object(&Kernel::default(), Point3::new(0.0, 0.0, 0.0))
+            .is_err());
         p.set_class_object(PointClassType::Curve, Some(H(ClassObjectKind::Curve, 4)));
         let e = p.merge_into_object(&Kernel::default(), Point3::new(0.0, 0.0, 0.0));
         assert!(matches!(e, Err(SolidError::Upstream { code: SM_ERR, .. })));
@@ -2412,7 +2818,10 @@ mod tests {
         p.set_t_param(0.25, false);
         assert!(matches!(
             p.merge_into_object(&Kernel::default(), Point3::new(0.25, 0.0, 0.0)),
-            Err(SolidError::Unported { upstream: "SmBrep mutable owning context", unit: "topology.brep_p1" })
+            Err(SolidError::Unported {
+                upstream: "SmBrep mutable owning context",
+                unit: "topology.brep_p1"
+            })
         ));
         assert_eq!(p.object(), Some(object));
         assert_eq!(p.point_class(), PointClassType::Edge);
@@ -2442,11 +2851,15 @@ mod tests {
         end.solution_value = 0.5;
         end.parameters[0] = 1.0;
         end.parameters[1] = 2.0;
-        assert!(p.load_from_intersection(0.1, H(ClassObjectKind::Surface, 1), &end, 0, 7.0).is_ok());
+        assert!(p
+            .load_from_intersection(0.1, H(ClassObjectKind::Surface, 1), &end, 0, 7.0)
+            .is_ok());
         assert_eq!(p.point_class(), PointClassType::Surface);
         assert_eq!(p.uv_param(), Point2::new(1.0, 2.0));
         assert_eq!(p.pre_snap_param(), 7.0);
-        assert!(p.load_from_intersection(0.3, H(ClassObjectKind::Region, 1), &end, 0, 7.0).is_err());
+        assert!(p
+            .load_from_intersection(0.3, H(ClassObjectKind::Region, 1), &end, 0, 7.0)
+            .is_err());
         assert_eq!(p.tolerance(), 0.3);
     }
 
@@ -2458,7 +2871,13 @@ mod tests {
     }
 
     fn bounded_unit_plane() -> Surface {
-        Surface::from(Plane::new(Point3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)))
+        Surface::from(Plane::new(
+            Point3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+        ))
     }
 
     fn bounded_unit_bspline() -> Surface {
@@ -2486,7 +2905,10 @@ mod tests {
         assert!(UpstreamFixes::all().point_class_gap_3d_propagates_no_drop_error);
         assert!(UpstreamFixes::NAMES.contains(&"point_class_gap_3d_propagates_no_drop_error"));
 
-        let slot = k.fixes.flag_mut("point_class_gap_3d_propagates_no_drop_error").expect("flag should be registered in UpstreamFixes");
+        let slot = k
+            .fixes
+            .flag_mut("point_class_gap_3d_propagates_no_drop_error")
+            .expect("flag should be registered in UpstreamFixes");
         *slot = true;
         assert!(k.fixes.point_class_gap_3d_propagates_no_drop_error);
     }
@@ -2504,9 +2926,21 @@ mod tests {
         for surface in [&plane, &bspline] {
             for pt in [Point3::new(0.0, 0.0, 50.0), Point3::new(50.0, 0.5, 0.0)] {
                 let geo = PointGeo(pt);
-                assert_eq!(p.gap_3d(&k_default, &geo, Some(surface)).unwrap(), f64::from(SM_ERR),);
-                let err = p.gap_3d(&k_fixed, &geo, Some(surface)).expect_err("opt-in WR-58 should return Err(SM_ERR) instead of 1001.0");
-                assert_eq!(err, SolidError::Upstream { operation: OP_GAP, code: SM_ERR, entity: None });
+                assert_eq!(
+                    p.gap_3d(&k_default, &geo, Some(surface)).unwrap(),
+                    f64::from(SM_ERR),
+                );
+                let err = p
+                    .gap_3d(&k_fixed, &geo, Some(surface))
+                    .expect_err("opt-in WR-58 should return Err(SM_ERR) instead of 1001.0");
+                assert_eq!(
+                    err,
+                    SolidError::Upstream {
+                        operation: OP_GAP,
+                        code: SM_ERR,
+                        entity: None,
+                    }
+                );
             }
         }
     }
@@ -2521,8 +2955,13 @@ mod tests {
         let p = classified_point();
         let empty_bspline = Surface::from(BSplineSurface::new());
         let geo = PointGeo(Point3::new(0.5, 0.5, 0.0));
-        assert_eq!(p.gap_3d(&k_default, &geo, Some(&empty_bspline)).unwrap(), f64::from(SM_ERR),);
-        let solve_err = p.gap_3d(&k_fixed, &geo, Some(&empty_bspline)).expect_err("opt-in WR-58 should propagate surface solve failure");
+        assert_eq!(
+            p.gap_3d(&k_default, &geo, Some(&empty_bspline)).unwrap(),
+            f64::from(SM_ERR),
+        );
+        let solve_err = p
+            .gap_3d(&k_fixed, &geo, Some(&empty_bspline))
+            .expect_err("opt-in WR-58 should propagate surface solve failure");
         assert_eq!(solve_err.sm_status(), Some(SM_ERR));
 
         // 2. Failing object-point lookup (unclassified PointClassification: default drops
@@ -2531,8 +2970,17 @@ mod tests {
         let unset = pc();
         let plane = bounded_unit_plane();
         assert!(unset.gap_3d(&k_default, &geo, Some(&plane)).unwrap() <= 1.0e-50);
-        let obj_err = unset.gap_3d(&k_fixed, &geo, Some(&plane)).expect_err("opt-in WR-58 should propagate find_obj_point_3d failure");
-        assert_eq!(obj_err, SolidError::Upstream { operation: OP_FIND, code: SM_ERR, entity: None });
+        let obj_err = unset
+            .gap_3d(&k_fixed, &geo, Some(&plane))
+            .expect_err("opt-in WR-58 should propagate find_obj_point_3d failure");
+        assert_eq!(
+            obj_err,
+            SolidError::Upstream {
+                operation: OP_FIND,
+                code: SM_ERR,
+                entity: None,
+            }
+        );
     }
 
     #[test]

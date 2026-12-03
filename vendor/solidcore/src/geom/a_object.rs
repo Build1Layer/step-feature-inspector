@@ -194,7 +194,10 @@ pub const fn assert_valid(level_given: bool) -> bool {
 /// The object an attribute handler needs, or the error upstream's null dereference
 /// becomes.
 fn need(o: Option<ObjectRef>, reason: &'static str) -> Result<ObjectKey> {
-    o.map(|r| r.key).ok_or(SolidError::InvalidInput { operation: "geom::a_object::notify", reason })
+    o.map(|r| r.key).ok_or(SolidError::InvalidInput {
+        operation: "geom::a_object::notify",
+        reason,
+    })
 }
 
 /// `pAttr->Merge(pOrig1, pOrig2, pMerged)`: the merge-region attribute's handler
@@ -227,7 +230,10 @@ fn merge_handler(
 
 /// The live attribute `h`, or the error upstream's dead-pointer read becomes.
 fn attribute_of(attributes: &AttributeStore, h: AttributeHandle) -> Result<&Attribute> {
-    attributes.get(h).ok_or(SolidError::InvalidInput { operation: "geom::a_object::notify", reason: "attribute was deleted" })
+    attributes.get(h).ok_or(SolidError::InvalidInput {
+        operation: "geom::a_object::notify",
+        reason: "attribute was deleted",
+    })
 }
 
 /// `SmAObject::Notify`: runs the attribute handler `operation` calls for on every
@@ -269,7 +275,9 @@ pub fn notify(
     data2: Option<ObjectRef>,
     data3: Option<ObjectRef>,
 ) -> Result<()> {
-    notify_with_regions(attributes, context, operation, this, data1, data2, data3, None)
+    notify_with_regions(
+        attributes, context, operation, this, data1, data2, data3, None,
+    )
 }
 
 /// Notify with an explicit borrowed lookup for region attribute handlers.
@@ -321,7 +329,11 @@ pub fn notify_with_regions(
         if operation == N::RegPropagation {
             reg_propagation(attributes, this, &attrs1, &mut attrs2, regions)?;
         } else {
-            let list = if use_second { attrs2.clone() } else { attrs1.clone() };
+            let list = if use_second {
+                attrs2.clone()
+            } else {
+                attrs1.clone()
+            };
             // call the operation action function on every attribute
             for h in list {
                 match operation {
@@ -381,7 +393,12 @@ pub fn notify_with_regions(
 
 /// The duplicate-call check of the two merges: on the second source (`ii == 1`), an
 /// attribute whose id is on the first source's list was already merged.
-fn do_merge_call(attributes: &AttributeStore, ii: usize, attrs1: &[AttributeHandle], h: AttributeHandle) -> Result<bool> {
+fn do_merge_call(
+    attributes: &AttributeStore,
+    ii: usize,
+    attrs1: &[AttributeHandle],
+    h: AttributeHandle,
+) -> Result<bool> {
     if ii != 1 {
         return Ok(true);
     }
@@ -426,10 +443,17 @@ fn reg_propagation(
     let region = this.key;
     let mr = attributes
         .find_attribute(region, ids::OTHER_REGION_ID)
-        .ok_or(SolidError::InvalidInput { operation: OP, reason: "region has no merge-region attribute" })?;
-    let data = attribute_of(attributes, mr)?
-        .merge_region_data()
-        .ok_or(SolidError::InvalidInput { operation: OP, reason: "SM_AI_OTHER_REGION_ID attribute is not a merge-region attribute" })?;
+        .ok_or(SolidError::InvalidInput {
+            operation: OP,
+            reason: "region has no merge-region attribute",
+        })?;
+    let data =
+        attribute_of(attributes, mr)?
+            .merge_region_data()
+            .ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "SM_AI_OTHER_REGION_ID attribute is not a merge-region attribute",
+            })?;
     let operation = BooleanOperation::from_code(data.operation());
     let other_regions = data.other_regions().to_vec();
 
@@ -459,7 +483,10 @@ fn reg_propagation(
         // for every TgtRegion and OtherSrcRegion Attribute
         for kk in 0..attrib1_size + attrib2_size {
             let (tgt_attrib, other_attrib) = if kk < attrs1.len() {
-                let tgt = attrs1.get(kk).copied().ok_or(SolidError::InvalidInput { operation: OP, reason: "attribute index out of range" })?;
+                let tgt = attrs1.get(kk).copied().ok_or(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "attribute index out of range",
+                })?;
                 let id = attribute_of(attributes, tgt)?.attribute_id();
                 let other = attributes.find_attribute(other_region, id);
                 // no work - not a propagated attribute
@@ -469,10 +496,14 @@ fn reg_propagation(
                 (Some(tgt), other)
             } else {
                 // upstream reads past the refilled list when it shrank
-                let other = attrs2
-                    .get(kk - attrib1_size)
-                    .copied()
-                    .ok_or(SolidError::InvalidInput { operation: OP, reason: "other region attribute index out of range" })?;
+                let other =
+                    attrs2
+                        .get(kk - attrib1_size)
+                        .copied()
+                        .ok_or(SolidError::InvalidInput {
+                            operation: OP,
+                            reason: "other region attribute index out of range",
+                        })?;
                 let id = attribute_of(attributes, other)?.attribute_id();
                 // skip cases where TgtRegion has this attribute
                 if attributes.find_attribute(tgt_region, id).is_some() {
@@ -556,12 +587,23 @@ fn reg_propagation(
                     if let Some(t) = tgt_attrib {
                         attributes.remove_attribute(region, t, false)?;
                     }
-                    let o = other_attrib.ok_or(SolidError::InvalidInput { operation: OP, reason: "no other attribute to set" })?;
+                    let o = other_attrib.ok_or(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "no other attribute to set",
+                    })?;
                     attributes.add_attribute(region, o)?;
                 }
                 Action::Merge => {
-                    let t = tgt_attrib.ok_or(SolidError::InvalidInput { operation: OP, reason: "no target attribute to merge" })?;
-                    attributes.propagate_regions_through_booleans(t, region, other_region, region)?;
+                    let t = tgt_attrib.ok_or(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "no target attribute to merge",
+                    })?;
+                    attributes.propagate_regions_through_booleans(
+                        t,
+                        region,
+                        other_region,
+                        region,
+                    )?;
                 }
                 Action::KeepThis | Action::None => {}
             }
@@ -571,7 +613,10 @@ fn reg_propagation(
 }
 
 /// Native truth of the actual region's raw void flag, including UNSURE.
-fn region_is_void(region: ObjectKey, regions: Option<&dyn topology::shell::RegionLookup>) -> Result<bool> {
+fn region_is_void(
+    region: ObjectKey,
+    regions: Option<&dyn topology::shell::RegionLookup>,
+) -> Result<bool> {
     // UNPORTED(topology.shell): SmRegion::IsVoid need a caller-supplied
     // `RegionLookup`; see plan/findings/topology.shell--borrowed-region-context-for-attribute-backedges-pr-80-issue.md.
     // Callers that pass no lookup (`a_object::notify` from change-owner / geometry edits in
@@ -581,7 +626,8 @@ fn region_is_void(region: ObjectKey, regions: Option<&dyn topology::shell::Regio
     // reached without a caller-supplied context defers here instead of inferring
     // region state. The owner of issue #86 replaces this with the real lookup
     // (grep REGION-LOOKUP).
-    let lookup = regions.ok_or_else(|| SolidError::unported("SmRegion::IsVoid", "topology.shell"))?;
+    let lookup =
+        regions.ok_or_else(|| SolidError::unported("SmRegion::IsVoid", "topology.shell"))?;
     Ok(lookup.resolve_region(region)?.void_state()? != 0)
 }
 
@@ -591,7 +637,11 @@ fn region_is_void(region: ObjectKey, regions: Option<&dyn topology::shell::Regio
 /// # Errors
 ///
 /// Errors of [`AttributeStore::copy`].
-pub fn copy_construct(attributes: &mut AttributeStore, from: ObjectKey, to: ObjectKey) -> Result<()> {
+pub fn copy_construct(
+    attributes: &mut AttributeStore,
+    from: ObjectKey,
+    to: ObjectKey,
+) -> Result<()> {
     for h in attributes.attributes(from) {
         attributes.copy(h, from, to)?;
     }
@@ -616,7 +666,9 @@ pub fn sag_notify<R: TopologyRecords + ?Sized>(
     data2: Option<ObjectRef>,
     data3: Option<ObjectRef>,
 ) -> Result<()> {
-    sag_notify_with_regions(records, attributes, context, operation, this, data1, data2, data3, None)
+    sag_notify_with_regions(
+        records, attributes, context, operation, this, data1, data2, data3, None,
+    )
 }
 
 /// SAG notification with the caller's actual region lookup.
@@ -634,7 +686,9 @@ pub fn sag_notify_with_regions<R: TopologyRecords + ?Sized>(
     data3: Option<ObjectRef>,
     regions: Option<&dyn topology::shell::RegionLookup>,
 ) -> Result<()> {
-    topology::topology::notify_with_regions(records, attributes, context, operation, this, data1, data2, data3, regions)
+    topology::topology::notify_with_regions(
+        records, attributes, context, operation, this, data1, data2, data3, regions,
+    )
 }
 
 // ---- caches ---------------------------------------------------------------------
@@ -695,7 +749,11 @@ pub struct CacheObj<T> {
 impl<T> CacheObj<T> {
     /// `SmCacheObj()`: not checked out, not deleted.
     pub const fn new(data: T) -> Self {
-        Self { use_count: 0, deleted: false, data }
+        Self {
+            use_count: 0,
+            deleted: false,
+            data,
+        }
     }
 
     /// `m_lUseCount`.
@@ -736,7 +794,10 @@ impl<T> Default for CacheStore<T> {
 }
 
 fn dead_cache(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "cache object was deleted" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "cache object was deleted",
+    }
 }
 
 impl<T> CacheStore<T> {
@@ -752,8 +813,10 @@ impl<T> CacheStore<T> {
     ///
     /// [`SolidError::InvalidInput`] when the store is full.
     pub fn insert(&mut self, data: T) -> Result<CacheId> {
-        let index = u32::try_from(self.slots.len())
-            .map_err(|_| SolidError::InvalidInput { operation: "geom::a_object::CacheStore::insert", reason: "too many cache objects" })?;
+        let index = u32::try_from(self.slots.len()).map_err(|_| SolidError::InvalidInput {
+            operation: "geom::a_object::CacheStore::insert",
+            reason: "too many cache objects",
+        })?;
         self.slots.push(Some(CacheObj::new(data)));
         Ok(CacheId(index))
     }
@@ -782,7 +845,9 @@ impl<T> CacheStore<T> {
     /// [`SolidError::InvalidInput`] for a deleted cache.
     pub fn check_out_cache(&mut self, cache: Option<CacheId>) -> Result<()> {
         if let Some(id) = cache {
-            let c = self.get_mut(id).ok_or_else(|| dead_cache("geom::a_object::CacheStore::check_out_cache"))?;
+            let c = self
+                .get_mut(id)
+                .ok_or_else(|| dead_cache("geom::a_object::CacheStore::check_out_cache"))?;
             c.use_count = c.use_count.wrapping_add(1);
         }
         Ok(())
@@ -797,7 +862,9 @@ impl<T> CacheStore<T> {
     /// [`SolidError::InvalidInput`] for a deleted cache.
     pub fn check_in_cache(&mut self, cache: Option<CacheId>) -> Result<()> {
         if let Some(id) = cache {
-            let c = self.get_mut(id).ok_or_else(|| dead_cache("geom::a_object::CacheStore::check_in_cache"))?;
+            let c = self
+                .get_mut(id)
+                .ok_or_else(|| dead_cache("geom::a_object::CacheStore::check_in_cache"))?;
             c.use_count = c.use_count.wrapping_sub(1);
             if c.deleted {
                 self.soft_delete(id)?;
@@ -813,7 +880,9 @@ impl<T> CacheStore<T> {
     ///
     /// [`SolidError::InvalidInput`] for a deleted cache.
     pub fn soft_delete(&mut self, cache: CacheId) -> Result<bool> {
-        let c = self.get_mut(cache).ok_or_else(|| dead_cache("geom::a_object::CacheStore::soft_delete"))?;
+        let c = self
+            .get_mut(cache)
+            .ok_or_else(|| dead_cache("geom::a_object::CacheStore::soft_delete"))?;
         if c.use_count == 0 {
             if let Some(slot) = self.slots.get_mut(cache.index()) {
                 *slot = None;
@@ -857,7 +926,12 @@ impl AObject {
     /// # Errors
     ///
     /// Errors of [`AttributeStore::clear_attributes`] and [`delete_objects_cache`].
-    pub fn destroy<T>(mut self, key: ObjectKey, attributes: &mut AttributeStore, caches: &mut CacheStore<T>) -> Result<()> {
+    pub fn destroy<T>(
+        mut self,
+        key: ObjectKey,
+        attributes: &mut AttributeStore,
+        caches: &mut CacheStore<T>,
+    ) -> Result<()> {
         attributes.clear_attributes(key)?;
         delete_objects_cache(caches, &mut self)
     }
@@ -900,7 +974,10 @@ pub enum CacheMaker {
 /// `SmAObject::CacheMakeOrValidate`: an object without a cache kind has no cache
 /// (success, `None`).
 #[must_use]
-pub const fn cache_make_or_validate(_cache_type: ObjectCacheType, _old: Option<CacheId>) -> Option<CacheId> {
+pub const fn cache_make_or_validate(
+    _cache_type: ObjectCacheType,
+    _old: Option<CacheId>,
+) -> Option<CacheId> {
     None
 }
 
@@ -912,16 +989,25 @@ pub const fn cache_make_or_validate(_cache_type: ObjectCacheType, _old: Option<C
 ///
 /// `SM_ERR` ([`SolidError::Upstream`]) when the target is neither a B-rep nor a poly
 /// B-rep; [`SolidError::InvalidInput`] when a new cache needs source geometry.
-pub fn sag_cache_make_or_validate(_cache_type: ObjectCacheType, target_type: i64, old: Option<CacheId>) -> Result<Option<CacheId>> {
+pub fn sag_cache_make_or_validate(
+    _cache_type: ObjectCacheType,
+    target_type: i64,
+    old: Option<CacheId>,
+) -> Result<Option<CacheId>> {
     // check that object is an SmBrep or SmPolyBrep object
     if target_type != BREP_TYPE && target_type != POLY_BREP_TYPE {
-        return Err(SolidError::sm_err("geom::a_object::sag_cache_make_or_validate"));
+        return Err(SolidError::sm_err(
+            "geom::a_object::sag_cache_make_or_validate",
+        ));
     }
     // low work - use OldCache when its given
     if let Some(old) = old {
         return Ok(Some(old));
     }
-    Err(SolidError::invalid_input("geom::a_object::sag_cache_make_or_validate", "new B-rep cache requires its geometry (make_brep_cache)"))
+    Err(SolidError::invalid_input(
+        "geom::a_object::sag_cache_make_or_validate",
+        "new B-rep cache requires its geometry (make_brep_cache)",
+    ))
 }
 
 /// `SmCacheMgr::GetOrCreateObjectCache`: the object's cache, validated or built by its
@@ -948,7 +1034,9 @@ pub fn get_or_create_object_cache(
         CacheMaker::AObject => Ok(cache_make_or_validate(cache_type, old)),
         CacheMaker::SagObject => match sag_cache_make_or_validate(cache_type, object_type, old) {
             // Like curve/surface factories, construction needs source geometry.
-            Err(e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. })) => return Err(e),
+            Err(e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. })) => {
+                return Err(e)
+            }
             made => made,
         },
         CacheMaker::Curve => match crate::curve::curve::p5::validate_curve_cache(cache_type, old) {
@@ -967,7 +1055,8 @@ pub fn get_or_create_object_cache(
             // m_bEditingEnabled) is not known here: an old cache is always reused. A
             // caller holding the cache and its face must pass that state to
             // validate_surface_cache itself (no caller yet).
-            match crate::surface::surface::p1::validate_surface_cache(cache_type, old, false, false) {
+            match crate::surface::surface::p1::validate_surface_cache(cache_type, old, false, false)
+            {
                 Ok(Some(old)) => Ok(Some(old)),
                 // a new surface cache needs the surface: built with make_trim_srf_cache /
                 // make_surface_cache
@@ -1047,7 +1136,13 @@ pub fn cpt_to_pt_euclid_specialized(noz: bool, now: bool, pw: CPoint) -> Vec3 {
 /// `NI_VectorBlendCPt_specialized`: `bw + alpha * aw`, with `z` / `w` set to
 /// [`NOZ`] / [`NOW`] when the flags say the point has none.
 #[must_use]
-pub fn vector_blend_cpt_specialized(noz: bool, now: bool, alpha: f64, aw: CPoint, bw: CPoint) -> CPoint {
+pub fn vector_blend_cpt_specialized(
+    noz: bool,
+    now: bool,
+    alpha: f64,
+    aw: CPoint,
+    bw: CPoint,
+) -> CPoint {
     let x = bw.x + alpha * aw.x;
     let y = bw.y + alpha * aw.y;
     let z = if noz { NOZ } else { bw.z + alpha * aw.z };
@@ -1098,27 +1193,45 @@ mod tests {
     use crate::geom::attribute::Behavior;
 
     fn region(k: u64) -> ObjectRef {
-        ObjectRef { type_code: REGION_TYPE, key: ObjectKey(k) }
+        ObjectRef {
+            type_code: REGION_TYPE,
+            key: ObjectKey(k),
+        }
     }
 
     fn plain(k: u64) -> ObjectRef {
-        ObjectRef { type_code: TYPE, key: ObjectKey(k) }
+        ObjectRef {
+            type_code: TYPE,
+            key: ObjectKey(k),
+        }
     }
 
-    fn long_on(store: &mut AttributeStore, obj: u64, id: u64, v: i64, b: Behavior) -> AttributeHandle {
+    fn long_on(
+        store: &mut AttributeStore,
+        obj: u64,
+        id: u64,
+        v: i64,
+        b: Behavior,
+    ) -> AttributeHandle {
         let h = store.insert(Attribute::long(id, v, b)).unwrap();
         store.add_attribute(ObjectKey(obj), h).unwrap();
         h
     }
 
     fn ids_of(store: &AttributeStore, obj: u64) -> Vec<u64> {
-        store.attributes(ObjectKey(obj)).into_iter().map(|h| store.get(h).unwrap().attribute_id()).collect()
+        store
+            .attributes(ObjectKey(obj))
+            .into_iter()
+            .map(|h| store.get(h).unwrap().attribute_id())
+            .collect()
     }
 
     #[test]
     fn type_chain() {
         assert!(is_kind_of(TYPE) && is_kind_of(object::OBJECT_TYPE) && !is_kind_of(SAG_TYPE));
-        assert!(sag_is_kind_of(SAG_TYPE) && sag_is_kind_of(TYPE) && sag_is_kind_of(object::OBJECT_TYPE));
+        assert!(
+            sag_is_kind_of(SAG_TYPE) && sag_is_kind_of(TYPE) && sag_is_kind_of(object::OBJECT_TYPE)
+        );
         assert!(!sag_is_kind_of(16000));
         assert!(assert_valid(false) && assert_valid(true));
     }
@@ -1127,11 +1240,28 @@ mod tests {
     fn split_copies_to_children() {
         let mut s = AttributeStore::new();
         long_on(&mut s, 0, 5, 7, Behavior::Copy);
-        notify(&mut s, None, NotifyOperation::Split, plain(0), Some(plain(1)), Some(plain(2)), None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::Split,
+            plain(0),
+            Some(plain(1)),
+            Some(plain(2)),
+            None,
+        )
+        .unwrap();
         assert_eq!(ids_of(&s, 1), vec![5]);
         assert_eq!(ids_of(&s, 2), vec![5]);
         // a missing child is upstream's null dereference
-        let e = notify(&mut s, None, NotifyOperation::Split, plain(0), Some(plain(1)), None, None);
+        let e = notify(
+            &mut s,
+            None,
+            NotifyOperation::Split,
+            plain(0),
+            Some(plain(1)),
+            None,
+            None,
+        );
         assert!(matches!(e, Err(SolidError::InvalidInput { .. })));
     }
 
@@ -1141,7 +1271,16 @@ mod tests {
         long_on(&mut s, 0, 5, 1, Behavior::Copy);
         long_on(&mut s, 1, 5, 2, Behavior::Copy);
         long_on(&mut s, 1, 6, 3, Behavior::Copy);
-        notify(&mut s, None, NotifyOperation::Merge, plain(2), Some(plain(0)), Some(plain(1)), None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::Merge,
+            plain(2),
+            Some(plain(0)),
+            Some(plain(1)),
+            None,
+        )
+        .unwrap();
         assert_eq!(ids_of(&s, 2), vec![5, 6]);
         let first = s.attributes(ObjectKey(2))[0];
         assert_eq!(s.get(first).unwrap().long_value(), Some(1));
@@ -1152,13 +1291,49 @@ mod tests {
         let mut s = AttributeStore::new();
         long_on(&mut s, 1, 5, 1, Behavior::Copy);
         // no copy-from object: nothing to copy
-        notify(&mut s, None, NotifyOperation::Construction, plain(0), Some(plain(0)), None, None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::Construction,
+            plain(0),
+            Some(plain(0)),
+            None,
+            None,
+        )
+        .unwrap();
         assert!(ids_of(&s, 0).is_empty());
-        notify(&mut s, None, NotifyOperation::Construction, plain(0), Some(plain(0)), Some(plain(1)), None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::Construction,
+            plain(0),
+            Some(plain(0)),
+            Some(plain(1)),
+            None,
+        )
+        .unwrap();
         assert_eq!(ids_of(&s, 0), vec![5]);
         // without new geometry the old geometry's attributes are not read
-        notify(&mut s, None, NotifyOperation::ChangeGeometry, plain(3), None, None, Some(plain(1))).unwrap();
-        notify(&mut s, None, NotifyOperation::ChangeGeometry, plain(3), Some(plain(4)), None, Some(plain(1))).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::ChangeGeometry,
+            plain(3),
+            None,
+            None,
+            Some(plain(1)),
+        )
+        .unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::ChangeGeometry,
+            plain(3),
+            Some(plain(4)),
+            None,
+            Some(plain(1)),
+        )
+        .unwrap();
         assert_eq!(ids_of(&s, 4), vec![5]);
     }
 
@@ -1166,20 +1341,68 @@ mod tests {
     fn region_propagation() {
         let mut s = AttributeStore::new();
         // not a region: nothing happens
-        notify(&mut s, None, NotifyOperation::RegPropagation, plain(0), None, None, None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::RegPropagation,
+            plain(0),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         // a region without merge-region attribute
-        let e = notify(&mut s, None, NotifyOperation::RegPropagation, region(0), None, None, None);
+        let e = notify(
+            &mut s,
+            None,
+            NotifyOperation::RegPropagation,
+            region(0),
+            None,
+            None,
+            None,
+        );
         assert!(matches!(e, Err(SolidError::InvalidInput { .. })));
-        let mr = s.insert(Attribute::merge_region(ObjectKey(0), 1, ObjectKey(1), 1)).unwrap();
+        let mr = s
+            .insert(Attribute::merge_region(ObjectKey(0), 1, ObjectKey(1), 1))
+            .unwrap();
         s.add_attribute(ObjectKey(0), mr).unwrap();
         // nothing propagated through Booleans: no region query
         long_on(&mut s, 1, 5, 1, Behavior::Copy);
-        notify(&mut s, None, NotifyOperation::RegPropagation, region(0), None, None, None).unwrap();
+        notify(
+            &mut s,
+            None,
+            NotifyOperation::RegPropagation,
+            region(0),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         // a colour on the other region needs SmRegion::IsVoid
-        let c = s.insert(Attribute::color(ids::COLOR, Vec3::new(1.0, 0.0, 0.0), Behavior::Copy)).unwrap();
+        let c = s
+            .insert(Attribute::color(
+                ids::COLOR,
+                Vec3::new(1.0, 0.0, 0.0),
+                Behavior::Copy,
+            ))
+            .unwrap();
         s.add_attribute(ObjectKey(1), c).unwrap();
-        let e = notify(&mut s, None, NotifyOperation::RegPropagation, region(0), None, None, None);
-        assert!(matches!(e, Err(SolidError::Unported { unit: "topology.shell", .. })));
+        let e = notify(
+            &mut s,
+            None,
+            NotifyOperation::RegPropagation,
+            region(0),
+            None,
+            None,
+            None,
+        );
+        assert!(matches!(
+            e,
+            Err(SolidError::Unported {
+                unit: "topology.shell",
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1225,19 +1448,60 @@ mod tests {
         assert_eq!(get_object_cache(ObjectCacheType::Brep, None), None);
         o.set_cache_obj(Some(id));
         assert_eq!(get_object_cache(ObjectCacheType::Curve, Some(&o)), Some(id));
-        let get = |m, t, o: &AObject, ctx: Option<&Context>| get_or_create_object_cache(ObjectCacheType::Brep, ctx, m, t, o);
-        assert_eq!(get(CacheMaker::AObject, REGION_TYPE, &o, Some(&ctx)).unwrap(), None);
-        assert_eq!(get(CacheMaker::SagObject, BREP_TYPE, &o, Some(&ctx)).unwrap(), Some(id));
-        assert_eq!(get(CacheMaker::SagObject, BREP_TYPE, &o, None).unwrap(), None);
-        assert_eq!(get(CacheMaker::SagObject, SAG_TYPE, &o, Some(&ctx)).unwrap(), None);
-        assert!(matches!(sag_cache_make_or_validate(ObjectCacheType::Brep, REGION_TYPE, Some(id)), Err(SolidError::Upstream { code: SM_ERR, .. })));
-        assert!(matches!(get(CacheMaker::SagObject, POLY_BREP_TYPE, &AObject::new(), Some(&ctx)), Err(SolidError::InvalidInput { .. })));
+        let get = |m, t, o: &AObject, ctx: Option<&Context>| {
+            get_or_create_object_cache(ObjectCacheType::Brep, ctx, m, t, o)
+        };
+        assert_eq!(
+            get(CacheMaker::AObject, REGION_TYPE, &o, Some(&ctx)).unwrap(),
+            None
+        );
+        assert_eq!(
+            get(CacheMaker::SagObject, BREP_TYPE, &o, Some(&ctx)).unwrap(),
+            Some(id)
+        );
+        assert_eq!(
+            get(CacheMaker::SagObject, BREP_TYPE, &o, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            get(CacheMaker::SagObject, SAG_TYPE, &o, Some(&ctx)).unwrap(),
+            None
+        );
+        assert!(matches!(
+            sag_cache_make_or_validate(ObjectCacheType::Brep, REGION_TYPE, Some(id)),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
+        assert!(matches!(
+            get(
+                CacheMaker::SagObject,
+                POLY_BREP_TYPE,
+                &AObject::new(),
+                Some(&ctx)
+            ),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // a curve cache of the wrong type: SM_ERR, so no cache
         assert_eq!(get(CacheMaker::Curve, 0, &o, Some(&ctx)).unwrap(), None);
         // a curve cache reuses the old one; a new one needs the curve
-        assert_eq!(get_or_create_object_cache(ObjectCacheType::Curve, Some(&ctx), CacheMaker::Curve, 0, &o).unwrap(), Some(id));
+        assert_eq!(
+            get_or_create_object_cache(
+                ObjectCacheType::Curve,
+                Some(&ctx),
+                CacheMaker::Curve,
+                0,
+                &o
+            )
+            .unwrap(),
+            Some(id)
+        );
         assert!(matches!(
-            get_or_create_object_cache(ObjectCacheType::Curve, Some(&ctx), CacheMaker::Curve, 0, &AObject::new()),
+            get_or_create_object_cache(
+                ObjectCacheType::Curve,
+                Some(&ctx),
+                CacheMaker::Curve,
+                0,
+                &AObject::new()
+            ),
             Err(SolidError::InvalidInput { .. })
         ));
         let mut s = AttributeStore::new();
@@ -1253,7 +1517,13 @@ mod tests {
         assert_eq!(p, Vec3::new(1.0, 2.0, 3.0));
         let p = cpt_to_pt_euclid_specialized(true, true, CPoint::new(2.0, 4.0, 6.0, 2.0));
         assert_eq!(p, Vec3::new(2.0, 4.0, 0.0));
-        let b = vector_blend_cpt_specialized(false, true, 2.0, CPoint::new(1.0, 1.0, 1.0, 1.0), CPoint::new(0.0, 1.0, 2.0, 3.0));
+        let b = vector_blend_cpt_specialized(
+            false,
+            true,
+            2.0,
+            CPoint::new(1.0, 1.0, 1.0, 1.0),
+            CPoint::new(0.0, 1.0, 2.0, 3.0),
+        );
         assert_eq!(b, CPoint::new(2.0, 3.0, 4.0, NOW));
     }
 }

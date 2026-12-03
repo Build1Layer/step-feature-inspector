@@ -34,7 +34,12 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
     /// Copy `faces` of `source` into `destination` face by face, without the merge
     /// (`SmBrep::CopyFaces(faces, destination, NULL, FALSE)`; its result is unused
     /// here). Implementations resolve both B-reps for `topology::brep::p7::copy_faces`.
-    fn copy_faces_into(&mut self, source: BrepId, faces: &[FaceId], destination: BrepId) -> Result<()>;
+    fn copy_faces_into(
+        &mut self,
+        source: BrepId,
+        faces: &[FaceId],
+        destination: BrepId,
+    ) -> Result<()>;
     /// Attach an offset map to the surface of `face` (`SmAObject::AddAttribute` of an
     /// `SM_AI_OFFSETMAP` attribute), in the caller's attribute store.
     fn attach_offset_map(&mut self, face: FaceRef, map: OffsetMapAttribute) -> Result<()>;
@@ -61,7 +66,9 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
     where
         Self: Sized,
     {
-        self.with_primitive_brep(brep, |k, b| crate::topology::brep::p2::set_tolerance(k, b, tolerance, true, true))
+        self.with_primitive_brep(brep, |k, b| {
+            crate::topology::brep::p2::set_tolerance(k, b, tolerance, true, true)
+        })
     }
     /// Shrink every face's surface to its UV trim curves and every edge's curve to
     /// the edge (`SmBrep::ShrinkGeometry`).
@@ -69,7 +76,9 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
     where
         Self: Sized,
     {
-        self.with_primitive_brep(brep, |k, b| crate::topology::brep::p4::shrink_geometry(k, b))
+        self.with_primitive_brep(brep, |k, b| {
+            crate::topology::brep::p4::shrink_geometry(k, b)
+        })
     }
     /// Whether two consecutive edges of the face's outer loop are lamina
     /// (`SmFace::HasConsecutiveLaminaEdges`).
@@ -87,7 +96,10 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
         Self: Sized,
     {
         use crate::topology::brep::p3 as brep_p3;
-        let options = brep_p3::DeleteFaceOptions { delete_edges_vertices: true, ..brep_p3::DeleteFaceOptions::default() };
+        let options = brep_p3::DeleteFaceOptions {
+            delete_edges_vertices: true,
+            ..brep_p3::DeleteFaceOptions::default()
+        };
         self.with_primitive_brep(face.0, |k, b| {
             brep_p3::with_kernel_callbacks(k, b, |k, b, env| {
                 let mut marks = crate::topology::topology_traverser::Marks::default();
@@ -115,8 +127,19 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
             // Not the fork (WR-722, opt-in): the walls' exact pcurves are their edge uses'
             // trims (`pbOptCrvOnSurf`), not projected again later
             let keep = (k.fixes.keep_exact_pcurves && curves.uv_curves.is_some()).then_some(true);
-            crate::topology::brep::p7::make_face_with_curves(k, b, None, curves, surface, &domain, orientation, keep, this_face, env)
-                .map(|made| made.face)
+            crate::topology::brep::p7::make_face_with_curves(
+                k,
+                b,
+                None,
+                curves,
+                surface,
+                &domain,
+                orientation,
+                keep,
+                this_face,
+                env,
+            )
+            .map(|made| made.face)
         })
     }
     /// Glue coincident boundary topology of the B-rep's faces within `tolerance`
@@ -126,7 +149,9 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
         Self: Sized,
     {
         // header defaults: pOptFaces = NULL, bAllowSpineEdges = FALSE
-        self.with_primitive_brep(brep, |k, b| crate::topology::brep::p4::stitch_faces(k, b, tolerance, None, false).map(drop))
+        self.with_primitive_brep(brep, |k, b| {
+            crate::topology::brep::p4::stitch_faces(k, b, tolerance, None, false).map(drop)
+        })
     }
     /// Remove edges and vertices that only split faces or edges
     /// (`SmBrep::RemoveTopologicalEdgesAndVertices`).
@@ -134,7 +159,9 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
     where
         Self: Sized,
     {
-        self.with_primitive_brep(brep, |k, b| crate::topology::brep::p5::remove_topological_edges_and_vertices(k, b, None, None))
+        self.with_primitive_brep(brep, |k, b| {
+            crate::topology::brep::p5::remove_topological_edges_and_vertices(k, b, None, None)
+        })
     }
     /// Whether the B-rep is a closed manifold solid (`SmBrep::IsManifoldSolid`).
     fn is_manifold_solid(&mut self, brep: BrepId) -> Result<bool> {
@@ -155,7 +182,9 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
     /// go on with a null `pSweepBrep`.
     fn boolean_trees(&mut self, breps: &mut Vec<BrepId>, tree: &[i64]) -> Result<()> {
         const OP: &str = "SmMerge::BooleanTrees";
-        let first = *breps.first().ok_or_else(|| SolidError::invalid_input(OP, "no B-reps to combine"))?;
+        let first = *breps
+            .first()
+            .ok_or_else(|| SolidError::invalid_input(OP, "no B-reps to combine"))?;
         for (i, id) in breps.iter().enumerate() {
             self.brep(*id)?;
             if breps.iter().take(i).any(|other| other == id) {
@@ -164,7 +193,10 @@ pub trait PrimitiveCreationAccess: PrimitiveAccess {
         }
         let mut operands: Vec<Option<crate::topology::Brep>> = Vec::with_capacity(breps.len());
         for &id in breps.iter() {
-            operands.push(Some(std::mem::replace(self.brep_mut(id)?, crate::topology::Brep::new())));
+            operands.push(Some(std::mem::replace(
+                self.brep_mut(id)?,
+                crate::topology::Brep::new(),
+            )));
         }
         let status = match self.kernel_mut(first) {
             Ok(k) => crate::boolean::api_brep::boolean_trees(k, &mut operands, tree),

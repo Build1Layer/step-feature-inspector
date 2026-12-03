@@ -96,8 +96,9 @@ use crate::topology::face::p4 as face4;
 use crate::topology::loopuse::{self, notify_ref};
 use crate::topology::shell::{self, ShellType};
 use crate::topology::{
-    face, Brep, Edge, EdgeId, Edgeuse, EdgeuseId, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId, Loop, LoopId, Loopuse, LoopuseId, LoopuseStart,
-    Region, RegionId, Shell, ShellId, Vertex, VertexId, Vertexuse, VertexuseId, VertexuseOwner,
+    face, Brep, Edge, EdgeId, Edgeuse, EdgeuseId, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId,
+    Loop, LoopId, Loopuse, LoopuseId, LoopuseStart, Region, RegionId, Shell, ShellId, Vertex,
+    VertexId, Vertexuse, VertexuseId, VertexuseOwner,
 };
 
 const OP: &str = "topology::brep_constructor";
@@ -120,7 +121,11 @@ pub struct VertexNode {
 impl Default for VertexNode {
     /// `SmVertexNode()`: type `SM_UNDEF_ULONG`, parameter `SM_UNDEF_DOUBLE`, the origin.
     fn default() -> Self {
-        Self { node_type: UNDEF_NODE_TYPE, parameter: UNDEF_DOUBLE, point: Point3::new(0.0, 0.0, 0.0) }
+        Self {
+            node_type: UNDEF_NODE_TYPE,
+            parameter: UNDEF_DOUBLE,
+            point: Point3::new(0.0, 0.0, 0.0),
+        }
     }
 }
 
@@ -128,19 +133,31 @@ impl VertexNode {
     /// `SmVertexNode(double)`: a curve parameter.
     #[must_use]
     pub const fn from_parameter(parameter: f64) -> Self {
-        Self { node_type: 1, parameter, point: Point3::new(0.0, 0.0, 0.0) }
+        Self {
+            node_type: 1,
+            parameter,
+            point: Point3::new(0.0, 0.0, 0.0),
+        }
     }
 
     /// `SmVertexNode(const SmPoint3d&)`: a 3D point.
     #[must_use]
     pub const fn from_point(point: Point3) -> Self {
-        Self { node_type: 0, parameter: 0.0, point }
+        Self {
+            node_type: 0,
+            parameter: 0.0,
+            point,
+        }
     }
 
     /// `SmVertexNode(const SmPoint2d&)`: a UV point (`z = 0`).
     #[must_use]
     pub const fn from_uv_point(uv: Point2) -> Self {
-        Self { node_type: 2, parameter: 0.0, point: Point3::new(uv.x, uv.y, 0.0) }
+        Self {
+            node_type: 2,
+            parameter: 0.0,
+            point: Point3::new(uv.x, uv.y, 0.0),
+        }
     }
 }
 
@@ -182,7 +199,8 @@ impl Default for BrepConstructor {
 
 /// The B-rep, or the error upstream's dereference of a `NULL` `m_pBrep` becomes.
 fn open<'a>(brep: &'a mut Option<Brep>, what: &'static str) -> Result<&'a mut Brep> {
-    brep.as_mut().ok_or_else(|| SolidError::invalid_input(OP, what))
+    brep.as_mut()
+        .ok_or_else(|| SolidError::invalid_input(OP, what))
 }
 
 fn null(what: &'static str) -> SolidError {
@@ -262,7 +280,11 @@ fn sync_edge_vertices(b: &mut Brep, e: EdgeId) -> Result<()> {
         })
     };
     let (p, m) = (vertex_of(prim)?, vertex_of(mate)?);
-    let (start, end) = if b.edgeuse(prim)?.orientation == OrientType::Same { (p, m) } else { (m, p) };
+    let (start, end) = if b.edgeuse(prim)?.orientation == OrientType::Same {
+        (p, m)
+    } else {
+        (m, p)
+    };
     let rec = b.edge_mut(e)?;
     if let Some(v) = start {
         rec.vertices[0] = v;
@@ -279,11 +301,34 @@ fn sync_edge_vertices(b: &mut Brep, e: EdgeId) -> Result<()> {
 /// curve point lies within the edge's zone tolerance of that end's. Also the vertex
 /// drop of [`crate::curve::step_edge::edge_interval`] on a closed curve, where `at_max`
 /// picks the end of the seam the edge's sense needs.
-pub(crate) fn drop_limit(k: &Kernel, curve: &Curve, point: Point3, tol: f64, zone_tol: f64, at_max: bool) -> Result<f64> {
+pub(crate) fn drop_limit(
+    k: &Kernel,
+    curve: &Curve,
+    point: Point3,
+    tol: f64,
+    zone_tol: f64,
+    at_max: bool,
+) -> Result<f64> {
     let natural = curve.natural_interval();
-    let mut dropped = curve.drop_point(k, &natural, point, None, tol, None, SolverOperation::Minimize)?;
+    let mut dropped = curve.drop_point(
+        k,
+        &natural,
+        point,
+        None,
+        tol,
+        None,
+        SolverOperation::Minimize,
+    )?;
     if !dropped.success {
-        dropped = curve.drop_point(k, &natural, point, None, tol * 100.0, None, SolverOperation::Minimize)?;
+        dropped = curve.drop_point(
+            k,
+            &natural,
+            point,
+            None,
+            tol * 100.0,
+            None,
+            SolverOperation::Minimize,
+        )?;
         if !dropped.success {
             return Err(SolidError::sm_err(OP));
         }
@@ -391,7 +436,11 @@ impl BrepConstructor {
     /// # Errors
     ///
     /// `SM_ERR_NULL_POINTER` without B-rep or while a region is open.
-    pub fn start_region(&mut self, is_solid_region: bool, outer_region: Option<RegionId>) -> Result<RegionId> {
+    pub fn start_region(
+        &mut self,
+        is_solid_region: bool,
+        outer_region: Option<RegionId>,
+    ) -> Result<RegionId> {
         let _ = is_solid_region; // not used
                                  // Make sure the brep is open and there are no open regions.
         if self.region.is_some() {
@@ -439,14 +488,17 @@ impl BrepConstructor {
         };
 
         let outer = b.add_shell_record(Shell::default())?;
-        b.shell_mut(outer)?.set_shell_type(ShellType::Faceuse.code());
+        b.shell_mut(outer)?
+            .set_shell_type(ShellType::Faceuse.code());
         self.outer_shell = Some(outer);
 
         // If m_pOuterRegion is NULL then everything goes into the infinite region.
         if self.outer_region.is_none() {
             self.outer_region = b.infinite_region();
         }
-        let outer_region = self.outer_region.ok_or_else(|| null("B-rep without infinite region"))?;
+        let outer_region = self
+            .outer_region
+            .ok_or_else(|| null("B-rep without infinite region"))?;
 
         // Test for open shell case
         post_insert_shell(b, outer_region, outer)?;
@@ -456,7 +508,8 @@ impl BrepConstructor {
             return Ok((outer, None));
         };
         let inner = b.add_shell_record(Shell::default())?;
-        b.shell_mut(inner)?.set_shell_type(ShellType::Faceuse.code());
+        b.shell_mut(inner)?
+            .set_shell_type(ShellType::Faceuse.code());
         post_insert_shell(b, region, inner)?;
         self.inner_shell = Some(inner);
         Ok((outer, Some(inner)))
@@ -483,14 +536,23 @@ impl BrepConstructor {
             let mut shell_edges: Vec<EdgeId> = Vec::new();
             let mut shell_vertices: Vec<VertexId> = Vec::new();
             for fu in b.shell(outer)?.get_faceuses()? {
-                let f = b.faceuse(fu)?.face.ok_or_else(|| null("face use without face"))?;
+                let f = b
+                    .faceuse(fu)?
+                    .face
+                    .ok_or_else(|| null("face use without face"))?;
                 shell_edges.extend(face4::edges(b, f, None, false, None)?);
                 shell_vertices.extend(face4::vertices(b, f, None, false, None)?);
             }
             let mut callback = DefaultStitchCallback;
             let tol = b.tolerance();
             let mut stitch = Stitch::new(&mut callback, tol, false, true);
-            stitch.do_stitching(k, b, Some(&shell_vertices), Some(&shell_edges), MinGapRequest::default())?;
+            stitch.do_stitching(
+                k,
+                b,
+                Some(&shell_vertices),
+                Some(&shell_edges),
+                MinGapRequest::default(),
+            )?;
         }
 
         self.outer_shell = None;
@@ -521,8 +583,18 @@ impl BrepConstructor {
         let fu2 = b.add_faceuse_record(Faceuse::default())?;
 
         // Connect faceuses with face, faceuses to each other, set orientations
-        *b.faceuse_mut(fu1)? = Faceuse { face: Some(f), mate: Some(fu2), orientation: OrientType::Same, ..Faceuse::default() };
-        *b.faceuse_mut(fu2)? = Faceuse { face: Some(f), mate: Some(fu1), orientation: OrientType::Opposite, ..Faceuse::default() };
+        *b.faceuse_mut(fu1)? = Faceuse {
+            face: Some(f),
+            mate: Some(fu2),
+            orientation: OrientType::Same,
+            ..Faceuse::default()
+        };
+        *b.faceuse_mut(fu2)? = Faceuse {
+            face: Some(f),
+            mate: Some(fu1),
+            orientation: OrientType::Opposite,
+            ..Faceuse::default()
+        };
         b.face_mut(f)?.faceuse = Some(fu1); // set pFU1 as the upward faceuse
 
         // Connect up to shells
@@ -561,14 +633,24 @@ impl BrepConstructor {
         }
         let l = self.start_loop(OrientType::Same)?; // default behavior
         let b = open(&mut self.brep, "no B-rep")?;
-        let lu1 = b.loop_(l)?.loopuse.ok_or_else(|| null("loop without loop use"))?;
-        let lu2 = b.loopuse(lu1)?.mate.ok_or_else(|| null("loop use without mate"))?;
+        let lu1 = b
+            .loop_(l)?
+            .loopuse
+            .ok_or_else(|| null("loop without loop use"))?;
+        let lu2 = b
+            .loopuse(lu1)?
+            .mate
+            .ok_or_else(|| null("loop use without mate"))?;
 
         let vu1 = b.add_vertexuse_record(Vertexuse::default())?;
         let vu2 = b.add_vertexuse_record(Vertexuse::default())?;
         let tol = b.tolerance();
         // Set Vertex data; add vertex to brep
-        let v = b.add_vertex_record(Vertex { point, tolerance: tol, ..Vertex::default() })?;
+        let v = b.add_vertex_record(Vertex {
+            point,
+            tolerance: tol,
+            ..Vertex::default()
+        })?;
 
         // Connect vertex and vertexuses
         post_insert_vertexuse(b, v, vu1)?;
@@ -592,7 +674,11 @@ impl BrepConstructor {
     pub fn start_vertex_of_loop(&mut self, point: Point3) -> Result<VertexId> {
         let b = open(&mut self.brep, "StartVertexOfLoop: no B-rep")?;
         let tolerance = b.tolerance();
-        b.add_vertex_record(Vertex { point, tolerance, ..Vertex::default() })
+        b.add_vertex_record(Vertex {
+            point,
+            tolerance,
+            ..Vertex::default()
+        })
     }
 
     /// `StartLoop`: a new loop in the open face. The first loop is the outer loop;
@@ -609,7 +695,11 @@ impl BrepConstructor {
         };
 
         self.edge = None;
-        let l = b.add_loop_record(Loop { face: f, edges: Vec::new(), loopuse: None })?;
+        let l = b.add_loop_record(Loop {
+            face: f,
+            edges: Vec::new(),
+            loopuse: None,
+        })?;
         self.loop_ = Some(l);
         let lu1 = b.add_loopuse_record(Loopuse::default())?;
         let lu2 = b.add_loopuse_record(Loopuse::default())?;
@@ -618,8 +708,14 @@ impl BrepConstructor {
         b.loopuse_mut(lu1)?.loop_ = Some(l);
         b.loopuse_mut(lu2)?.loop_ = Some(l);
 
-        let fu1 = b.face(f)?.faceuse.ok_or_else(|| null("face without face use"))?;
-        let fu2 = b.faceuse(fu1)?.mate.ok_or_else(|| null("face use without mate"))?;
+        let fu1 = b
+            .face(f)?
+            .faceuse
+            .ok_or_else(|| null("face without face use"))?;
+        let fu2 = b
+            .faceuse(fu1)?
+            .mate
+            .ok_or_else(|| null("face use without mate"))?;
         post_insert_loopuse(b, fu1, lu1)?; // connect pLU1 to upward faceuse
         post_insert_loopuse(b, fu2, lu2)?;
         b.face_mut(f)?.loops.push(l);
@@ -629,7 +725,11 @@ impl BrepConstructor {
         // cache the loop orientation relative to the surface
         self.loop_surface_orientation = orientation_to_surface;
         // Set loop orientation: the first loopuse must be the outer one
-        let orientation = if b.faceuse(fu1)?.loopuses.len() == 1 { OrientType::Same } else { OrientType::Opposite };
+        let orientation = if b.faceuse(fu1)?.loopuses.len() == 1 {
+            OrientType::Same
+        } else {
+            OrientType::Opposite
+        };
         b.loopuse_mut(lu1)?.orientation = orientation;
         b.loopuse_mut(lu2)?.orientation = orientation;
 
@@ -655,7 +755,10 @@ impl BrepConstructor {
         let b = open(&mut self.brep, "EndLoop: no B-rep")?;
 
         // Here we need to loop through and create vertices for each vertexuse.
-        let lu = b.loop_(l)?.loopuse.ok_or_else(|| null("loop without loop use"))?;
+        let lu = b
+            .loop_(l)?
+            .loopuse
+            .ok_or_else(|| null("loop without loop use"))?;
         let vertexuses = loopuse::vertexuses(b, lu, None)?;
 
         for vu in vertexuses {
@@ -665,14 +768,23 @@ impl BrepConstructor {
             };
             let e = eu1::edge(b, eu)?;
             let mate = eu1::mate(b, eu)?.ok_or_else(|| null("EndLoop: edge use without mate"))?;
-            let mate_ccw = b.edgeuse(mate)?.ccw.ok_or_else(|| null("EndLoop: null CCW link"))?;
-            let vu_mate_ccw = b.edgeuse(mate_ccw)?.vertexuse.ok_or_else(|| null("EndLoop: edge use without vertex use"))?;
+            let mate_ccw = b
+                .edgeuse(mate)?
+                .ccw
+                .ok_or_else(|| null("EndLoop: null CCW link"))?;
+            let vu_mate_ccw = b
+                .edgeuse(mate_ccw)?
+                .vertexuse
+                .ok_or_else(|| null("EndLoop: edge use without vertex use"))?;
             let radial = eu1::radial(b, eu)?;
 
             let mut vu_radial_ccw = None;
             if radial != Some(mate) {
                 let r = radial.ok_or_else(|| null("EndLoop: edge use without radial"))?;
-                let r_ccw = b.edgeuse(r)?.ccw.ok_or_else(|| null("EndLoop: null CCW link"))?;
+                let r_ccw = b
+                    .edgeuse(r)?
+                    .ccw
+                    .ok_or_else(|| null("EndLoop: null CCW link"))?;
                 vu_radial_ccw = b.edgeuse(r_ccw)?.vertexuse;
             }
 
@@ -688,11 +800,17 @@ impl BrepConstructor {
                 } {
                     found = Some(v);
                 } else if let Some(r) = radial {
-                    let r_vu = b.edgeuse(r)?.vertexuse.ok_or_else(|| null("EndLoop: edge use without vertex use"))?;
+                    let r_vu = b
+                        .edgeuse(r)?
+                        .vertexuse
+                        .ok_or_else(|| null("EndLoop: edge use without vertex use"))?;
                     if let Some(rv) = b.vertexuse(r_vu)?.vertex {
                         let e = e.ok_or_else(|| null("EndLoop: edge use without edge"))?;
                         let rec = b.edge(e)?;
-                        let curve = rec.curve.as_ref().ok_or_else(|| null("EndLoop: edge without curve"))?;
+                        let curve = rec
+                            .curve
+                            .as_ref()
+                            .ok_or_else(|| null("EndLoop: edge without curve"))?;
                         if curve.is_closed(k, &rec.interval, rec.tolerance)? {
                             found = Some(rv);
                         }
@@ -703,11 +821,21 @@ impl BrepConstructor {
                     v
                 } else {
                     let tolerance = b.tolerance();
-                    let v = b.add_vertex_record(Vertex { tolerance, ..Vertex::default() })?;
+                    let v = b.add_vertex_record(Vertex {
+                        tolerance,
+                        ..Vertex::default()
+                    })?;
                     let e = e.ok_or_else(|| null("EndLoop: edge use without edge"))?;
                     let rec = b.edge(e)?;
-                    let curve = rec.curve.as_ref().ok_or_else(|| null("EndLoop: edge without curve"))?;
-                    let t = if b.edgeuse(eu)?.orientation == OrientType::Opposite { rec.interval.max() } else { rec.interval.min() };
+                    let curve = rec
+                        .curve
+                        .as_ref()
+                        .ok_or_else(|| null("EndLoop: edge without curve"))?;
+                    let t = if b.edgeuse(eu)?.orientation == OrientType::Opposite {
+                        rec.interval.max()
+                    } else {
+                        rec.interval.min()
+                    };
                     let point = curve.evaluate_point(k, t)?;
                     b.vertex_mut(v)?.point = point;
                     v
@@ -769,7 +897,10 @@ impl BrepConstructor {
         let e = match existing_edge {
             None => {
                 let tolerance = b.tolerance();
-                b.add_edge_record(Edge { tolerance, ..Edge::new([VertexId::from_index(0); 2]) })?
+                b.add_edge_record(Edge {
+                    tolerance,
+                    ..Edge::new([VertexId::from_index(0); 2])
+                })?
             }
             Some(e) => {
                 b.edge(e)?;
@@ -798,8 +929,14 @@ impl BrepConstructor {
         b.edgeuse_mut(eu2_)?.orientation = o2;
 
         // Set Loopuse pointers (and the edgeuse and loopuse types)
-        let lu = b.loop_(l)?.loopuse.ok_or_else(|| null("loop without loop use"))?;
-        let lu_mate = b.loopuse(lu)?.mate.ok_or_else(|| null("loop use without mate"))?;
+        let lu = b
+            .loop_(l)?
+            .loopuse
+            .ok_or_else(|| null("loop without loop use"))?;
+        let lu_mate = b
+            .loopuse(lu)?
+            .mate
+            .ok_or_else(|| null("loop use without mate"))?;
         b.edgeuse_mut(eu1_)?.owner = EdgeuseOwner::Loopuse(Some(lu));
         b.loopuse_mut(lu)?.start = LoopuseStart::Edgeuse(Some(eu1_));
         b.edgeuse_mut(eu2_)?.owner = EdgeuseOwner::Loopuse(Some(lu_mate));
@@ -821,18 +958,27 @@ impl BrepConstructor {
             set_ccw(b, eu2_, Some(eu2_))?;
             set_cw(b, eu2_, Some(eu2_))?;
         } else {
-            let prev1 = self.edgeuse.ok_or_else(|| null("StartEdge: no previous edge use"))?;
-            let prev2 = eu1::mate(b, prev1)?.ok_or_else(|| null("StartEdge: previous edge use without mate"))?;
+            let prev1 = self
+                .edgeuse
+                .ok_or_else(|| null("StartEdge: no previous edge use"))?;
+            let prev2 = eu1::mate(b, prev1)?
+                .ok_or_else(|| null("StartEdge: previous edge use without mate"))?;
             if self.loop_surface_orientation == OrientType::Same {
                 // If we're walking the loop with the left hand rule for the upward side
                 // of the surface
-                let ccw = b.edgeuse(prev1)?.ccw.ok_or_else(|| null("StartEdge: null CCW link"))?;
+                let ccw = b
+                    .edgeuse(prev1)?
+                    .ccw
+                    .ok_or_else(|| null("StartEdge: null CCW link"))?;
                 set_ccw(b, eu1_, Some(ccw))?;
                 set_cw(b, ccw, Some(eu1_))?;
                 set_ccw(b, prev1, Some(eu1_))?;
                 set_cw(b, eu1_, Some(prev1))?;
 
-                let cw = b.edgeuse(prev2)?.cw.ok_or_else(|| null("StartEdge: null CW link"))?;
+                let cw = b
+                    .edgeuse(prev2)?
+                    .cw
+                    .ok_or_else(|| null("StartEdge: null CW link"))?;
                 set_cw(b, eu2_, Some(cw))?;
                 set_ccw(b, cw, Some(eu2_))?;
                 set_cw(b, prev2, Some(eu2_))?;
@@ -840,13 +986,19 @@ impl BrepConstructor {
             } else {
                 // If we're walking the loop with the left hand rule for the downward side
                 // of the surface
-                let cw = b.edgeuse(prev1)?.cw.ok_or_else(|| null("StartEdge: null CW link"))?;
+                let cw = b
+                    .edgeuse(prev1)?
+                    .cw
+                    .ok_or_else(|| null("StartEdge: null CW link"))?;
                 set_cw(b, eu1_, Some(cw))?;
                 set_ccw(b, cw, Some(eu1_))?;
                 set_cw(b, prev1, Some(eu1_))?;
                 set_ccw(b, eu1_, Some(prev1))?;
 
-                let ccw = b.edgeuse(prev2)?.ccw.ok_or_else(|| null("StartEdge: null CCW link"))?;
+                let ccw = b
+                    .edgeuse(prev2)?
+                    .ccw
+                    .ok_or_else(|| null("StartEdge: null CCW link"))?;
                 set_ccw(b, eu2_, Some(ccw))?;
                 set_cw(b, ccw, Some(eu2_))?;
                 set_ccw(b, prev2, Some(eu2_))?;
@@ -872,15 +1024,24 @@ impl BrepConstructor {
                 post_insert_edgeuse(b, e, eu1_)?;
             }
         } else {
-            let prim = eu1::primary_edgeuse(b, e)?.ok_or_else(|| null("StartEdge: edge without edge use"))?;
-            let prim_mate = eu1::mate(b, prim)?.ok_or_else(|| null("StartEdge: edge use without mate"))?;
+            let prim = eu1::primary_edgeuse(b, e)?
+                .ok_or_else(|| null("StartEdge: edge without edge use"))?;
+            let prim_mate =
+                eu1::mate(b, prim)?.ok_or_else(|| null("StartEdge: edge use without mate"))?;
             let vertex_of = |b: &Brep, eu: EdgeuseId| -> Result<Option<VertexId>> {
-                let vu = b.edgeuse(eu)?.vertexuse.ok_or_else(|| null("StartEdge: edge use without vertex use"))?;
+                let vu = b
+                    .edgeuse(eu)?
+                    .vertexuse
+                    .ok_or_else(|| null("StartEdge: edge use without vertex use"))?;
                 Ok(b.vertexuse(vu)?.vertex)
             };
 
             // Attach new EUs to existing VUs
-            let (to_prim, to_mate) = if b.edgeuse(prim)?.orientation == o1 { (vu1, vu2) } else { (vu2, vu1) };
+            let (to_prim, to_mate) = if b.edgeuse(prim)?.orientation == o1 {
+                (vu1, vu2)
+            } else {
+                (vu2, vu1)
+            };
             if let Some(v) = vertex_of(b, prim)? {
                 post_insert_vertexuse(b, v, to_prim)?;
             }
@@ -928,8 +1089,16 @@ impl BrepConstructor {
         let zone_tol = rec.tolerance;
 
         // Set the limits on the current edge.
-        let min = if start.node_type == 1 { start.parameter } else { drop_limit(k, curve, start.point, tol, zone_tol, false)? };
-        let max = if end.node_type == 1 { end.parameter } else { drop_limit(k, curve, end.point, tol, zone_tol, true)? };
+        let min = if start.node_type == 1 {
+            start.parameter
+        } else {
+            drop_limit(k, curve, start.point, tol, zone_tol, false)?
+        };
+        let max = if end.node_type == 1 {
+            end.parameter
+        } else {
+            drop_limit(k, curve, end.point, tol, zone_tol, true)?
+        };
         b.edge_mut(e)?.interval.set_min_max(min, max)
     }
 
@@ -952,11 +1121,18 @@ impl BrepConstructor {
     /// [`SolidError::InvalidInput`] without open face (upstream dereferences it) or
     /// for a surface a face already owns (see the module notes).
     pub fn set_face_surface(&mut self, mut surface: Surface, uv_domain: &Extent2d) -> Result<()> {
-        let f = self.face.ok_or_else(|| null("SetFaceSurface: no open face"))?;
+        let f = self
+            .face
+            .ok_or_else(|| null("SetFaceSurface: no open face"))?;
         let b = open(&mut self.brep, "SetFaceSurface: no B-rep")?;
         // copy surface when pSurface already has a Face owner
-        if surface.owner().is_some_and(|o| o.type_code == face::p2::TYPE) {
-            return Err(null("SetFaceSurface: surface owned by a face (upstream slices its copy)"));
+        if surface
+            .owner()
+            .is_some_and(|o| o.type_code == face::p2::TYPE)
+        {
+            return Err(null(
+                "SetFaceSurface: surface owned by a face (upstream slices its copy)",
+            ));
         }
 
         // set Face<->surface pointers
@@ -980,7 +1156,12 @@ impl BrepConstructor {
     /// one; `SM_ERR_NULL_POINTER` for a UV curve that is not a B-spline curve kind;
     /// [`SolidError::InvalidInput`] for a missing curve or face surface (upstream
     /// dereferences them); those of `LiftCurve`.
-    pub fn set_edge_curve(&mut self, k: &Kernel, curve: Option<Curve>, uv_curve: bool) -> Result<()> {
+    pub fn set_edge_curve(
+        &mut self,
+        k: &Kernel,
+        curve: Option<Curve>,
+        uv_curve: bool,
+    ) -> Result<()> {
         let (Some(b), Some(e), Some(eu)) = (self.brep.as_mut(), self.edge, self.edgeuse) else {
             return Err(SolidError::sm_err(OP));
         };
@@ -1016,7 +1197,10 @@ impl BrepConstructor {
         }
 
         let rec = b.face(f)?;
-        let surface = rec.surface.as_ref().ok_or_else(|| null("SetEdgeCurve: face without surface"))?;
+        let surface = rec
+            .surface
+            .as_ref()
+            .ok_or_else(|| null("SetEdgeCurve: face without surface"))?;
         // pSurf->SetOwner(NULL): To prevent trimmed surface cache
         let mut ownerless = surface.clone();
         let _ = ownerless.set_owner(None);
@@ -1064,7 +1248,14 @@ impl BrepConstructor {
 /// some, so it is not skipped. The constructor's B-rep names geometry owners by its
 /// notification identities ([`p3::new_brep`]), the keys of the owner checks.
 fn validate_pointers(k: &Kernel, b: &mut Brep) -> Result<()> {
-    ignored(crate::topology::brep::validation::validate_pointers(k, b, None, 0, false, &notify_ref))?;
+    ignored(crate::topology::brep::validation::validate_pointers(
+        k,
+        b,
+        None,
+        0,
+        false,
+        &notify_ref,
+    ))?;
     Ok(())
 }
 
@@ -1072,10 +1263,20 @@ fn validate_pointers(k: &Kernel, b: &mut Brep) -> Result<()> {
 /// curve and interval takes the new pair (same-oriented use first) while
 /// `FindRadialSector` classifies its face; the pair is then taken off it and it is
 /// deleted. `None` when no sector is found (status ignored upstream).
-fn non_manifold_sector(k: &mut Kernel, b: &mut Brep, e: EdgeId, eu1_: EdgeuseId, eu2_: EdgeuseId, o1: OrientType) -> Result<Option<EdgeuseId>> {
+fn non_manifold_sector(
+    k: &mut Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    eu1_: EdgeuseId,
+    eu2_: EdgeuseId,
+    o1: OrientType,
+) -> Result<Option<EdgeuseId>> {
     // Create a temporary edge
     let tolerance = b.tolerance();
-    let temp = b.add_edge_record(Edge { tolerance, ..Edge::new([VertexId::from_index(0); 2]) })?;
+    let temp = b.add_edge_record(Edge {
+        tolerance,
+        ..Edge::new([VertexId::from_index(0); 2])
+    })?;
     let interval: Extent1d = b.edge(e)?.interval;
     edge::set_interval(b, temp, &interval)?;
     if o1 == OrientType::Same {
@@ -1086,15 +1287,35 @@ fn non_manifold_sector(k: &mut Kernel, b: &mut Brep, e: EdgeId, eu1_: EdgeuseId,
         post_insert_edgeuse(b, temp, eu2_)?;
         post_insert_edgeuse(b, temp, eu1_)?;
     }
-    let copy = b.edge(e)?.curve.as_ref().ok_or_else(|| null("StartEdge: joined edge without curve"))?.copy(k)?;
+    let copy = b
+        .edge(e)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| null("StartEdge: joined edge without curve"))?
+        .copy(k)?;
     let mut state = ArenaNotifyState::new(b);
     {
         let mut env = state.env(None);
-        edge::set_curve(b, temp, Some(copy), SetCurveOptions::default(), &mut env, [None, None])?;
+        edge::set_curve(
+            b,
+            temp,
+            Some(copy),
+            SetCurveOptions::default(),
+            &mut env,
+            [None, None],
+        )?;
     }
 
     // This doesn't matter, as AddOrientedEUPair adjusts for either case
-    let found = ignored(edge::find_radial_sector(k, b, e, eu1_, None, OrientType::Same, None))?;
+    let found = ignored(edge::find_radial_sector(
+        k,
+        b,
+        e,
+        eu1_,
+        None,
+        OrientType::Same,
+        None,
+    ))?;
     // (a coincident face use is only asserted against upstream)
     let sector = found.and_then(|s| s.radial_edgeuse);
 
@@ -1141,24 +1362,39 @@ mod tests {
         c.start_brep(k, USE_DEFAULT).unwrap();
         c.start_region(true, None).unwrap();
         c.start_shell().unwrap();
-        let vs: Vec<VertexId> = (0..8).map(|i| c.start_vertex_of_loop(p(i)).unwrap()).collect();
+        let vs: Vec<VertexId> = (0..8)
+            .map(|i| c.start_vertex_of_loop(p(i)).unwrap())
+            .collect();
         let mut edges: Vec<((usize, usize), EdgeId)> = Vec::new();
         for f in faces {
             let (a, b0, c0) = (p(f[0]), p(f[1]), p(f[3]));
             let frame = Axis2Placement::new(a, b0 - a, c0 - a);
             let plane = Surface::from(Plane::create_canonical(&frame).unwrap());
             c.start_face(OrientType::Same).unwrap();
-            c.set_face_surface(plane, &Extent2d::from_bounds(-2.0, -2.0, 2.0, 2.0)).unwrap();
+            c.set_face_surface(plane, &Extent2d::from_bounds(-2.0, -2.0, 2.0, 2.0))
+                .unwrap();
             c.start_loop(OrientType::Same).unwrap();
             for j in 0..4 {
                 let (s, t) = (f[j], f[(j + 1) % 4]);
                 let key = (s.min(t), s.max(t));
                 let existing = edges.iter().find(|(x, _)| *x == key).map(|(_, e)| *e);
-                let orient = if s < t { OrientType::Same } else { OrientType::Opposite };
-                let e = c.start_edge(k, orient, existing, Some(vs[key.0]), Some(vs[key.1])).unwrap();
+                let orient = if s < t {
+                    OrientType::Same
+                } else {
+                    OrientType::Opposite
+                };
+                let e = c
+                    .start_edge(k, orient, existing, Some(vs[key.0]), Some(vs[key.1]))
+                    .unwrap();
                 if existing.is_none() {
-                    c.set_edge_curve(k, Some(line(p(key.0), p(key.1))), false).unwrap();
-                    c.set_limits(k, &VertexNode::from_point(p(key.0)), &VertexNode::from_point(p(key.1))).unwrap();
+                    c.set_edge_curve(k, Some(line(p(key.0), p(key.1))), false)
+                        .unwrap();
+                    c.set_limits(
+                        k,
+                        &VertexNode::from_point(p(key.0)),
+                        &VertexNode::from_point(p(key.1)),
+                    )
+                    .unwrap();
                     edges.push((key, e));
                 }
                 c.end_edge().unwrap();
@@ -1198,7 +1434,12 @@ mod tests {
         assert!(c.start_loop(OrientType::Same).is_err());
         assert!(c.end_loop(&k).is_err());
         assert!(c.end_edge().is_err());
-        assert!(c.set_face_surface(Surface::from(Plane::create_canonical(&Axis2Placement::default()).unwrap()), &Extent2d::new()).is_err());
+        assert!(c
+            .set_face_surface(
+                Surface::from(Plane::create_canonical(&Axis2Placement::default()).unwrap()),
+                &Extent2d::new()
+            )
+            .is_err());
         c.start_shell().unwrap();
         assert!(c.start_shell().is_err());
         assert!(c.end_brep().is_err());

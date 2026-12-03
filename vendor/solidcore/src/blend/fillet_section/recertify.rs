@@ -42,7 +42,10 @@ use core::cmp::Ordering;
 
 use super::certificate::{gn_certify_span, GnLaw, NurbsCurve};
 use super::continuation::{growth, section_degree, section_weight_range};
-use super::section::{certificate_faces, crosses_knot, inner_knots, net_of_spans, param, varying, NetForm, StationSystem, GN_THUMBWEIGHT_EQUAL_AREA};
+use super::section::{
+    certificate_faces, crosses_knot, inner_knots, net_of_spans, param, varying, NetForm,
+    StationSystem, GN_THUMBWEIGHT_EQUAL_AREA,
+};
 use super::series::Trunc;
 use super::station::{as_b_spline, GnStation, Nurbs, STATION_STEP};
 use crate::error::{Result, SolidError};
@@ -87,7 +90,9 @@ fn sub_curve(pts: &[Hpt], lo: f64, hi: f64) -> Vec<Hpt> {
             level = level
                 .windows(2)
                 .map(|w| match w {
-                    [(pa, wa), (pb, wb)] => (*pa * (1.0 - tau) + *pb * tau, wa * (1.0 - tau) + wb * tau),
+                    [(pa, wa), (pb, wb)] => {
+                        (*pa * (1.0 - tau) + *pb * tau, wa * (1.0 - tau) + wb * tau)
+                    }
                     _ => (Vec3::ZERO, 0.0),
                 })
                 .collect();
@@ -95,7 +100,11 @@ fn sub_curve(pts: &[Hpt], lo: f64, hi: f64) -> Vec<Hpt> {
         right.reverse();
         (left, right)
     };
-    let (left, _) = if hi < 1.0 { split(pts, hi) } else { (pts.to_vec(), Vec::new()) };
+    let (left, _) = if hi < 1.0 {
+        split(pts, hi)
+    } else {
+        (pts.to_vec(), Vec::new())
+    };
     if lo > 0.0 && hi > 0.0 {
         split(&left, lo / hi).1
     } else {
@@ -113,7 +122,10 @@ fn sub_curve(pts: &[Hpt], lo: f64, hi: f64) -> Vec<Hpt> {
 /// recurrence `e_(k+1) <= Lambda e_k + gamma_4 Lambda^(k+1) M` the d steps are within
 /// `d gamma_4 Lambda^d M`.
 fn extrapolate_curve(pts: &[Hpt], lo: f64, hi: f64) -> Result<(Vec<Hpt>, f64)> {
-    let d = pts.len().checked_sub(1).ok_or_else(|| SolidError::sm_err(OP))?;
+    let d = pts
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     let mut out = Vec::new();
     for i in 0..=d {
         let mut level: Vec<Hpt> = pts.to_vec();
@@ -122,22 +134,36 @@ fn extrapolate_curve(pts: &[Hpt], lo: f64, hi: f64) -> Result<(Vec<Hpt>, f64)> {
             level = level
                 .windows(2)
                 .map(|w| match w {
-                    [(pa, wa), (pb, wb)] => (*pa * (1.0 - tau) + *pb * tau, wa * (1.0 - tau) + wb * tau),
+                    [(pa, wa), (pb, wb)] => {
+                        (*pa * (1.0 - tau) + *pb * tau, wa * (1.0 - tau) + wb * tau)
+                    }
                     _ => (Vec3::ZERO, 0.0),
                 })
                 .collect();
         }
-        out.push(level.first().copied().ok_or_else(|| SolidError::sm_err(OP))?);
+        out.push(
+            level
+                .first()
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?,
+        );
     }
-    let size = pts.iter().fold(0.0_f64, |m, &(p, w)| m.max(p.length()).max(w.abs()));
-    let lambda = [lo, hi].iter().fold(1.0_f64, |m, &tau| m.max((1.0 - tau).abs() + tau.abs()));
+    let size = pts
+        .iter()
+        .fold(0.0_f64, |m, &(p, w)| m.max(p.length()).max(w.abs()));
+    let lambda = [lo, hi]
+        .iter()
+        .fold(1.0_f64, |m, &tau| m.max((1.0 - tau).abs() + tau.abs()));
     let exp = i32::try_from(d).map_err(|_| SolidError::sm_err(OP))?;
     #[allow(clippy::cast_precision_loss)]
     let err = d as f64 * gamma(4) * lambda.powi(exp) * size;
     if err.is_finite() {
         Ok((out, err))
     } else {
-        Err(SolidError::invalid_input(OP, "the definition's rows are not finite past the section"))
+        Err(SolidError::invalid_input(
+            OP,
+            "the definition's rows are not finite past the section",
+        ))
     }
 }
 
@@ -150,11 +176,17 @@ pub(crate) fn net_distance(b: &[Vec<Hpt>], h: &[Vec<Hpt>]) -> Result<f64> {
     let flat = |n: &[Vec<Hpt>]| -> Vec<Hpt> { n.iter().flatten().copied().collect() };
     let (pb, ph) = (flat(b), flat(h));
     if pb.len() != ph.len() || pb.is_empty() {
-        return Err(SolidError::invalid_input(OP, "the net is not of its definition's degrees"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the net is not of its definition's degrees",
+        ));
     }
     let positive = |p: &[Hpt]| p.iter().all(|&(_, w)| w > 0.0 && w.is_finite());
     if !positive(&pb) || !positive(&ph) {
-        return Err(SolidError::invalid_input(OP, "a weight of the net is not positive"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a weight of the net is not positive",
+        ));
     }
     let euclid = |(p, w): Hpt| p * (1.0 / w);
     let c = ph.first().map_or(Vec3::ZERO, |&q| euclid(q));
@@ -247,11 +279,22 @@ fn derivative_bounds(n: &Nurbs) -> (f64, f64) {
 /// # Errors
 ///
 /// `SM_ERR` for a support or net without NURBS data; those of [`Nurbs::of`].
-pub fn precision_floor(k: &Kernel, supports: [&Surface; 2], order: u32, net: &BSplineSurface) -> Result<f64> {
+pub fn precision_floor(
+    k: &Kernel,
+    supports: [&Surface; 2],
+    order: u32,
+    net: &BSplineSurface,
+) -> Result<f64> {
     // (in the round's own frame: M its size about its centre)
     let (points, weights, centre) = net_points(net)?;
-    let m = points.iter().fold(0.0_f64, |a, p| a.max((*p - centre).length()));
-    let (w_lo, w_hi) = weights.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| (lo.min(w), hi.max(w)));
+    let m = points
+        .iter()
+        .fold(0.0_f64, |a, p| a.max((*p - centre).length()));
+    let (w_lo, w_hi) = weights
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| {
+            (lo.min(w), hi.max(w))
+        });
     let g = w_hi / w_lo;
     let mut d = 0.0_f64;
     for s in supports {
@@ -259,7 +302,10 @@ pub fn precision_floor(k: &Kernel, supports: [&Surface; 2], order: u32, net: &BS
         let nf = Nurbs::of(&b)?;
         let (lu, lv) = derivative_bounds(&nf);
         let reach = |kv: &[f64]| kv.iter().fold(0.0_f64, |a, &x| a.max(x.abs()));
-        let (eu, ev) = (STATION_STEP * (1.0 + reach(&nf.u)), STATION_STEP * (1.0 + reach(&nf.v)));
+        let (eu, ev) = (
+            STATION_STEP * (1.0 + reach(&nf.u)),
+            STATION_STEP * (1.0 + reach(&nf.v)),
+        );
         d = d.max(lu * eu + lv * ev);
     }
     let n = order as usize;
@@ -275,8 +321,10 @@ pub fn precision_floor(k: &Kernel, supports: [&Surface; 2], order: u32, net: &BS
 /// reference point of the round's own frame.
 fn net_points(net: &BSplineSurface) -> Result<(Vec<Vec3>, Vec<f64>, Vec3)> {
     let (_, _, stored) = net.control_points()?;
-    let (mut lo, mut hi) =
-        (Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let (mut lo, mut hi) = (
+        Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
+        Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
     let mut points = Vec::new();
     let mut weights = Vec::new();
     for c in &stored {
@@ -311,7 +359,11 @@ pub(crate) fn frame_centre(net: &BSplineSurface) -> Result<Vec3> {
 pub(crate) fn transform_rounding(net: &BSplineSurface) -> Result<f64> {
     let (points, weights, _) = net_points(net)?;
     let m = points.iter().fold(0.0_f64, |a, p| a.max(p.length()));
-    let (w_lo, w_hi) = weights.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| (lo.min(w), hi.max(w)));
+    let (w_lo, w_hi) = weights
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| {
+            (lo.min(w), hi.max(w))
+        });
     Ok(gamma(6) * (w_hi / w_lo) * m)
 }
 
@@ -321,8 +373,14 @@ pub(crate) fn transform_rounding(net: &BSplineSurface) -> Result<f64> {
 /// least weight: twice that between them.
 fn frame_rounding(net: &BSplineSurface) -> Result<f64> {
     let (points, weights, centre) = net_points(net)?;
-    let m = points.iter().fold(0.0_f64, |a, p| a.max((*p - centre).length()));
-    let (w_lo, w_hi) = weights.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| (lo.min(w), hi.max(w)));
+    let m = points
+        .iter()
+        .fold(0.0_f64, |a, p| a.max((*p - centre).length()));
+    let (w_lo, w_hi) = weights
+        .iter()
+        .fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| {
+            (lo.min(w), hi.max(w))
+        });
     Ok(2.0 * gamma(1) * (w_hi / w_lo) * m)
 }
 
@@ -333,7 +391,10 @@ fn span_grid(homog: &[Vec3], w: &[f64], ld: usize) -> Vec<Vec<Hpt>> {
             (0..ld)
                 .map(|j| {
                     let at = i * ld + j;
-                    (homog.get(at).copied().unwrap_or(Vec3::ZERO), w.get(at).copied().unwrap_or(f64::NAN))
+                    (
+                        homog.get(at).copied().unwrap_or(Vec3::ZERO),
+                        w.get(at).copied().unwrap_or(f64::NAN),
+                    )
                 })
                 .collect()
         })
@@ -348,7 +409,11 @@ fn span_grid(homog: &[Vec3], w: &[f64], ld: usize) -> Vec<Vec<Hpt>> {
 /// # Errors
 ///
 /// `SM_ERR` where the net is not the spans' (its size); those of [`net_distance`].
-pub(crate) fn stored_net_distance(net: &BSplineSurface, spans: &[(Vec<Vec3>, Vec<f64>)], ld: usize) -> Result<f64> {
+pub(crate) fn stored_net_distance(
+    net: &BSplineSurface,
+    spans: &[(Vec<Vec3>, Vec<f64>)],
+    ld: usize,
+) -> Result<f64> {
     let (nu, nv, stored) = net.control_points()?;
     if nv != ld || nu != 3 * spans.len() + 1 {
         return Err(SolidError::sm_err(OP));
@@ -361,7 +426,9 @@ pub(crate) fn stored_net_distance(net: &BSplineSurface, spans: &[(Vec<Vec3>, Vec
                     .map(|j| {
                         stored
                             .get((3 * k + i) * ld + j)
-                            .map_or((Vec3::ZERO, f64::NAN), |c| (Vec3::new(c.x, c.y, c.z), if c.w == NOW { 1.0 } else { c.w }))
+                            .map_or((Vec3::ZERO, f64::NAN), |c| {
+                                (Vec3::new(c.x, c.y, c.z), if c.w == NOW { 1.0 } else { c.w })
+                            })
                     })
                     .collect()
             })
@@ -387,12 +454,19 @@ fn pieces(pb: &ProceduralBlend, ld: usize) -> Result<Vec<Piece>> {
             if ds != 3 || dt + 1 != ld {
                 return Err(not_its());
             }
-            let (Some(&u0), Some(&u1), Some(&v0), Some(&v1)) =
-                (patch.u_knots().first(), patch.u_knots().last(), patch.v_knots().first(), patch.v_knots().last())
-            else {
+            let (Some(&u0), Some(&u1), Some(&v0), Some(&v1)) = (
+                patch.u_knots().first(),
+                patch.u_knots().last(),
+                patch.v_knots().first(),
+                patch.v_knots().last(),
+            ) else {
                 return Err(SolidError::sm_err(OP));
             };
-            let (ps, pt) = if d.swapped { ([v0, v1], [u0, u1]) } else { ([u0, u1], [v0, v1]) };
+            let (ps, pt) = if d.swapped {
+                ([v0, v1], [u0, u1])
+            } else {
+                ([u0, u1], [v0, v1])
+            };
             let ([a0, a1], [b0, b1]) = (d.map_a, d.map_b);
             let mut s = [a0 + b0 * ps[0], a0 + b0 * ps[1]];
             let mut t = [a1 + b1 * pt[0], a1 + b1 * pt[1]];
@@ -452,7 +526,10 @@ pub fn recertify(k: &Kernel, pb: &ProceduralBlend) -> Result<f64> {
 /// # Errors
 ///
 /// Those of [`recertify`].
-pub fn recertify_with_thumbweight(k: &Kernel, pb: &ProceduralBlend) -> Result<(f64, Option<[f64; 2]>)> {
+pub fn recertify_with_thumbweight(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+) -> Result<(f64, Option<[f64; 2]>)> {
     crate::profile::profile_scope!(k, "blend::certificate::recertify");
     let centre = frame_centre(pb.net())?;
     let local = pb.translated(k, centre * -1.0)?;
@@ -462,11 +539,21 @@ pub fn recertify_with_thumbweight(k: &Kernel, pb: &ProceduralBlend) -> Result<(f
 /// [`recertify_with_thumbweight`] of a blend already in its own frame, against `bound`,
 /// its net's distance from its rows taken as at least `shift` more.
 #[allow(clippy::too_many_lines)]
-fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) -> Result<(f64, Option<[f64; 2]>)> {
+fn recertify_in_frame(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    bound: f64,
+    shift: f64,
+) -> Result<(f64, Option<[f64; 2]>)> {
     let d = pb.definition();
     let n = d.order as usize;
     let equal_area = n >= 2 && d.thumbweight == GN_THUMBWEIGHT_EQUAL_AREA;
-    let net_form = NetForm { n, thumbweight: d.thumbweight, equal_area, law: d.law.is_some() };
+    let net_form = NetForm {
+        n,
+        thumbweight: d.thumbweight,
+        equal_area,
+        law: d.law.is_some(),
+    };
     let ld = net_form.width();
     let [s0, s1] = pb.supports();
     let faces = [s0, s1];
@@ -483,7 +570,10 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
     let [seed0, seed1] = &d.seeds;
     let sigma = seed0.knots(None)?.0;
     if seed1.knots(None)?.0 != sigma || sigma.len() < 2 {
-        return Err(SolidError::invalid_input(OP, "the seeds are not on one set of stations"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the seeds are not on one set of stations",
+        ));
     }
     let r = match &law {
         Some(l) => {
@@ -493,8 +583,20 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
         }
         None => d.offsets,
     };
-    let tr = Trunc::new(if law.is_some() { 2 } else { 1 }, if n >= 2 { n } else { 0 })?;
-    let system = StationSystem { faces, leader: &d.leader, r, side: d.sides, tr, n, equal_area, law: law.as_ref() };
+    let tr = Trunc::new(
+        if law.is_some() { 2 } else { 1 },
+        if n >= 2 { n } else { 0 },
+    )?;
+    let system = StationSystem {
+        faces,
+        leader: &d.leader,
+        r,
+        side: d.sides,
+        tr,
+        n,
+        equal_area,
+        law: law.as_ref(),
+    };
 
     // each piece's span
     let pieces = pieces(pb, ld)?;
@@ -513,12 +615,18 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
         let room_s = |x: f64| map_rounding(d.map_a[0], d.map_b[0], (x - d.map_a[0]) / d.map_b[0]);
         let along = piece.s[0] >= a - room_s(a) && piece.s[1] <= b + room_s(b);
         if !along {
-            return Err(SolidError::invalid_input(OP, "a piece of the net runs across a station of its definition"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a piece of the net runs across a station of its definition",
+            ));
         }
         // (across, a piece may lie past the section's [0, 1]: the continued section's
         // growth covers it below; only an unbounded range is refused here)
         if !(piece.t[0].is_finite() && piece.t[1].is_finite() && piece.t[0] < piece.t[1]) {
-            return Err(SolidError::invalid_input(OP, "a piece of the net has no range across the section"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a piece of the net has no range across the section",
+            ));
         }
         span_of.push(span);
         for i in [span, span + 1] {
@@ -572,13 +680,19 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
             let grid = span_grid(&homog, &w, ld);
             let mut columns: Vec<Vec<Hpt>> = Vec::new();
             for j in 0..ld {
-                let col: Vec<Hpt> = grid.iter().map(|row| row.get(j).copied().unwrap_or((Vec3::ZERO, f64::NAN))).collect();
+                let col: Vec<Hpt> = grid
+                    .iter()
+                    .map(|row| row.get(j).copied().unwrap_or((Vec3::ZERO, f64::NAN)))
+                    .collect();
                 columns.push(sub_curve(&col, lo, hi));
             }
             let beyond = piece.t[0] < room_lo || piece.t[1] > room_hi;
             let mut rounding = 0.0_f64;
             for i in 0..4 {
-                let row: Vec<Hpt> = columns.iter().map(|c| c.get(i).copied().unwrap_or((Vec3::ZERO, f64::NAN))).collect();
+                let row: Vec<Hpt> = columns
+                    .iter()
+                    .map(|c| c.get(i).copied().unwrap_or((Vec3::ZERO, f64::NAN)))
+                    .collect();
                 if beyond {
                     let (x, e) = extrapolate_curve(&row, piece.t[0], piece.t[1])?;
                     rounding = rounding.max(e);
@@ -594,19 +708,32 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
                 // `(2 e + |P| e) / W_min`, `W` convex in the weights, `P` in the points
                 let flat: Vec<Hpt> = cut.iter().flatten().copied().collect();
                 let w_min = flat.iter().fold(f64::INFINITY, |m, q| m.min(q.1)) - rounding;
-                let reach_p = flat.iter().fold(0.0_f64, |m, &(p, wq)| m.max(p.length() / wq));
+                let reach_p = flat
+                    .iter()
+                    .fold(0.0_f64, |m, &(p, wq)| m.max(p.length() / wq));
                 if w_min.partial_cmp(&0.0) != Some(Ordering::Greater) {
-                    return Err(SolidError::invalid_input(OP, "a weight of the definition's rows past the section is not positive"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "a weight of the definition's rows past the section is not positive",
+                    ));
                 }
                 dist += rounding * (2.0 + reach_p) / w_min;
                 v_lo = v_lo.min(w_min);
-                reach = reach.max((2.0 * piece.t[0] - 1.0).abs().max((2.0 * piece.t[1] - 1.0).abs()));
+                reach = reach.max(
+                    (2.0 * piece.t[0] - 1.0)
+                        .abs()
+                        .max((2.0 * piece.t[1] - 1.0).abs()),
+                );
                 across = Some(match across {
                     Some([x, y]) => [x.min(piece.t[0]), y.max(piece.t[1])],
                     None => piece.t,
                 });
             }
-            let slot = if beyond { &mut delta_out } else { &mut delta_in };
+            let slot = if beyond {
+                &mut delta_out
+            } else {
+                &mut delta_in
+            };
             *slot = Some(slot.map_or(dist, |x| x.max(dist)));
         }
         // the bound proved: the certificate's, the net's distance from these rows, and how
@@ -622,7 +749,14 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
         // steers by the pieces in range, and a landing the growth takes over the bound is
         // refused below, never accepted)
         let early = match (across, equal_area) {
-            (Some(ext), false) => Some(section_growth(d.order, ld, reach, ext, [v_hi, v_lo], Some([d.thumbweight, d.thumbweight]))?),
+            (Some(ext), false) => Some(section_growth(
+                d.order,
+                ld,
+                reach,
+                ext,
+                [v_hi, v_lo],
+                Some([d.thumbweight, d.thumbweight]),
+            )?),
             _ => None,
         };
         let mut target = f64::INFINITY;
@@ -636,7 +770,10 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
             target = target.min(bound - delta_out.unwrap_or(0.0) - floor);
         }
         if target.partial_cmp(&0.0) != Some(Ordering::Greater) {
-            return Err(SolidError::invalid_input(OP, "the net is not within its bound of its definition"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the net is not within its bound of its definition",
+            ));
         }
         let certified = gn_certify_span(
             k,
@@ -655,7 +792,14 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
             if any_defs { Some(&mut defs) } else { None },
         )?;
         let late = match (across, early) {
-            (Some(ext), None) => Some(section_growth(d.order, ld, reach, ext, [v_hi, v_lo], Some(vary.w))?),
+            (Some(ext), None) => Some(section_growth(
+                d.order,
+                ld,
+                reach,
+                ext,
+                [v_hi, v_lo],
+                Some(vary.w),
+            )?),
             _ => early,
         };
         let mut total = 0.0_f64;
@@ -665,8 +809,14 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
         if let (Some(x), Some(g)) = (delta_out, late) {
             total = total.max(certified * g + x + floor);
         }
-        if !matches!(total.partial_cmp(&bound), Some(Ordering::Less | Ordering::Equal)) {
-            return Err(SolidError::invalid_input(OP, "the net is not within its bound of its definition"));
+        if !matches!(
+            total.partial_cmp(&bound),
+            Some(Ordering::Less | Ordering::Equal)
+        ) {
+            return Err(SolidError::invalid_input(
+                OP,
+                "the net is not within its bound of its definition",
+            ));
         }
         achieved = achieved.max(total);
     }
@@ -686,22 +836,40 @@ fn recertify_in_frame(k: &Kernel, pb: &ProceduralBlend, bound: f64, shift: f64) 
 /// `ExtendRefused` where the section's weight vanishes past `[0, 1]`; `InvalidInput` for rows
 /// not of the section's degree, a thumbweight not enclosed, a weight of the rows not
 /// positive or a growth not finite.
-fn section_growth(order: u32, ld: usize, reach: f64, ext: [f64; 2], [v_hi, v_lo]: [f64; 2], thumbweight: Option<[f64; 2]>) -> Result<f64> {
+fn section_growth(
+    order: u32,
+    ld: usize,
+    reach: f64,
+    ext: [f64; 2],
+    [v_hi, v_lo]: [f64; 2],
+    thumbweight: Option<[f64; 2]>,
+) -> Result<f64> {
     let degree = section_degree(order);
     if ld != degree + 1 {
-        return Err(SolidError::invalid_input(OP, "the net's rows are not of its section's degree"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the net's rows are not of its section's degree",
+        ));
     }
     let (w_hi, w_lo) = section_weight_range(order, [0.0, 1.0], ext, || {
-        thumbweight.ok_or_else(|| SolidError::invalid_input(OP, "the thumbweight is not enclosed over the section"))
+        thumbweight.ok_or_else(|| {
+            SolidError::invalid_input(OP, "the thumbweight is not enclosed over the section")
+        })
     })?;
     if !(v_lo > 0.0 && v_hi.is_finite()) {
-        return Err(SolidError::invalid_input(OP, "a weight of the definition's rows past the section is not positive"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a weight of the definition's rows past the section is not positive",
+        ));
     }
     let g = growth(2 * degree, reach, (w_hi, w_lo), (v_hi, v_lo));
     if g.is_finite() {
         Ok(g)
     } else {
-        Err(SolidError::invalid_input(OP, "the continued section's growth past its range is not finite"))
+        Err(SolidError::invalid_input(
+            OP,
+            "the continued section's growth past its range is not finite",
+        ))
     }
 }
 
@@ -735,9 +903,14 @@ fn definition_stations(
             let (Some(dr), Some(dl)) = (right.get(1), left.get(1)) else {
                 return Err(SolidError::sm_err(OP));
             };
-            for (c, (x, (r1, l1))) in [(p.x, (dr.x, dl.x)), (p.y, (dr.y, dl.y))].into_iter().enumerate() {
+            for (c, (x, (r1, l1))) in [(p.x, (dr.x, dl.x)), (p.y, (dr.y, dl.y))]
+                .into_iter()
+                .enumerate()
+            {
                 let q = 2 * f + c;
-                if let (Some(sq), Some(aq), Some(bq)) = (seed.get_mut(q), after.get_mut(q), before.get_mut(q)) {
+                if let (Some(sq), Some(aq), Some(bq)) =
+                    (seed.get_mut(q), after.get_mut(q), before.get_mut(q))
+                {
                     *sq = x;
                     *aq = sign(r1);
                     *bq = -sign(l1);
@@ -767,8 +940,14 @@ fn refuse_knot_crossing(face_n: [&Nurbs; 2], a: &GnStation, b: &GnStation) -> Re
         for c in 0..2 {
             let q = 2 * f + c;
             let (xa, xb) = (param(a, q, 0, 0), param(b, q, 0, 0));
-            if inner_knots(nf, c).iter().any(|&dk| crosses_knot(xa, xb, dk)) {
-                return Err(SolidError::invalid_input(OP, "a foot crosses a face's knot line between two stations"));
+            if inner_knots(nf, c)
+                .iter()
+                .any(|&dk| crosses_knot(xa, xb, dk))
+            {
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "a foot crosses a face's knot line between two stations",
+                ));
             }
         }
     }
@@ -788,11 +967,17 @@ fn refuse_knot_crossing(face_n: [&Nurbs; 2], a: &GnStation, b: &GnStation) -> Re
 /// `InvalidInput` for seeds on different stations, a foot crossing a face's knot line
 /// between two of them, or a span not proved; those of [`certificate_faces`] (a support the
 /// certificate does not enclose), the station solves and the net.
-pub(crate) fn net_of_definition(k: &Kernel, pb: &ProceduralBlend, target: f64) -> Result<(BSplineSurface, f64)> {
+pub(crate) fn net_of_definition(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    target: f64,
+) -> Result<(BSplineSurface, f64)> {
     let (ss, spans, certified, ld, _) = spans_of_definition(k, pb, target, None)?;
     let net = net_of_spans(&ss, &spans, ld)?;
     let faces = pb.supports();
-    let bound = certified + stored_net_distance(&net, &spans, ld)? + 3.0 * precision_floor(k, faces, pb.definition().order, &net)?;
+    let bound = certified
+        + stored_net_distance(&net, &spans, ld)?
+        + 3.0 * precision_floor(k, faces, pb.definition().order, &net)?;
     Ok((net, bound))
 }
 
@@ -814,22 +999,49 @@ pub(crate) struct DefinitionSpan {
 /// # Errors
 ///
 /// Those of [`net_of_definition`].
-pub(crate) fn span_of_definition(k: &Kernel, pb: &ProceduralBlend, first: usize, target: f64) -> Result<DefinitionSpan> {
+pub(crate) fn span_of_definition(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    first: usize,
+    target: f64,
+) -> Result<DefinitionSpan> {
     let (_, mut spans, certified, ld, stations) = spans_of_definition(k, pb, target, Some(first))?;
     let (homog, weights) = spans.pop().ok_or_else(|| SolidError::sm_err(OP))?;
-    Ok(DefinitionSpan { homog, weights, certified, ld, stations })
+    Ok(DefinitionSpan {
+        homog,
+        weights,
+        certified,
+        ld,
+        stations,
+    })
 }
 
 /// The stations' s, the spans, the largest certificate, the width across and the stations.
-type SpansOfDefinition = (Vec<f64>, Vec<(Vec<Vec3>, Vec<f64>)>, f64, usize, Vec<GnStation>);
+type SpansOfDefinition = (
+    Vec<f64>,
+    Vec<(Vec<Vec3>, Vec<f64>)>,
+    f64,
+    usize,
+    Vec<GnStation>,
+);
 
 /// The spans of a definition's net on its stations (all, or only the one from station
 /// `only`), each certified ([`SpansOfDefinition`]).
-fn spans_of_definition(k: &Kernel, pb: &ProceduralBlend, target: f64, only: Option<usize>) -> Result<SpansOfDefinition> {
+fn spans_of_definition(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    target: f64,
+    only: Option<usize>,
+) -> Result<SpansOfDefinition> {
     let d = pb.definition();
     let n = d.order as usize;
     let equal_area = n >= 2 && d.thumbweight == GN_THUMBWEIGHT_EQUAL_AREA;
-    let net_form = NetForm { n, thumbweight: d.thumbweight, equal_area, law: d.law.is_some() };
+    let net_form = NetForm {
+        n,
+        thumbweight: d.thumbweight,
+        equal_area,
+        law: d.law.is_some(),
+    };
     let ld = net_form.width();
     let faces = pb.supports();
     let ([n0, n1], mut defs) = certificate_faces(k, faces, n, d.law.is_some())?;
@@ -842,7 +1054,10 @@ fn spans_of_definition(k: &Kernel, pb: &ProceduralBlend, target: f64, only: Opti
     let [seed0, seed1] = &d.seeds;
     let sigma = seed0.knots(None)?.0;
     if seed1.knots(None)?.0 != sigma || sigma.len() < 2 {
-        return Err(SolidError::invalid_input(OP, "the seeds are not on one set of stations"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the seeds are not on one set of stations",
+        ));
     }
     let r = match &law {
         Some(l) => {
@@ -852,9 +1067,23 @@ fn spans_of_definition(k: &Kernel, pb: &ProceduralBlend, target: f64, only: Opti
         }
         None => d.offsets,
     };
-    let tr = Trunc::new(if law.is_some() { 2 } else { 1 }, if n >= 2 { n } else { 0 })?;
-    let system = StationSystem { faces, leader: &d.leader, r, side: d.sides, tr, n, equal_area, law: law.as_ref() };
-    let needed: Vec<bool> = (0..sigma.len()).map(|j| only.is_none_or(|i| j == i || Some(j) == i.checked_add(1))).collect();
+    let tr = Trunc::new(
+        if law.is_some() { 2 } else { 1 },
+        if n >= 2 { n } else { 0 },
+    )?;
+    let system = StationSystem {
+        faces,
+        leader: &d.leader,
+        r,
+        side: d.sides,
+        tr,
+        n,
+        equal_area,
+        law: law.as_ref(),
+    };
+    let needed: Vec<bool> = (0..sigma.len())
+        .map(|j| only.is_none_or(|i| j == i || Some(j) == i.checked_add(1)))
+        .collect();
     let stations = definition_stations(k, &system, [seed0, seed1], &sigma, &needed)?;
     let solved: Vec<GnStation> = stations.into_iter().flatten().collect();
     if solved.len() != needed.iter().filter(|&&x| x).count() || solved.len() < 2 {
@@ -888,7 +1117,10 @@ fn spans_of_definition(k: &Kernel, pb: &ProceduralBlend, target: f64, only: Opti
             if any_defs { Some(&mut defs) } else { None },
         )?;
         if !c.is_finite() {
-            return Err(SolidError::invalid_input(OP, "a span of the definition's net is not proved"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a span of the definition's net is not proved",
+            ));
         }
         certified = certified.max(c);
     }
@@ -928,7 +1160,10 @@ mod tests {
         let m = 2 * (ld - 1);
         let want = cheb(m, reach) * (1.0 * v[0]) / (1.0 * v[1]) * (1.0 + gamma(4 * m + 16));
         let got = section_growth(1, ld, reach, ext, v, None).unwrap();
-        assert!((got - want).abs() <= 1e-12 * want, "circle growth {got}, wanted {want}");
+        assert!(
+            (got - want).abs() <= 1e-12 * want,
+            "circle growth {got}, wanted {want}"
+        );
         let chord = section_growth(0, 2, reach, ext, v, None).unwrap();
         let want = cheb(2, reach) * v[0] / v[1] * (1.0 + gamma(4 * 2 + 16));
         assert!((chord - want).abs() <= 1e-12 * want, "chord growth {chord}");
@@ -939,8 +1174,12 @@ mod tests {
     #[test]
     fn the_circles_weight_past_its_arc_is_above_one() {
         let t = 0.697_676_318_880_472_2;
-        let (hi, lo) = section_weight_range(1, [-t, 0.0], [-2.0 * t, -t], || Ok([0.0, 0.0])).unwrap();
-        assert!((hi - (1.0 + 2.0 * t * (1.0 + t))).abs() <= 1e-15 * hi, "hi {hi}");
+        let (hi, lo) =
+            section_weight_range(1, [-t, 0.0], [-2.0 * t, -t], || Ok([0.0, 0.0])).unwrap();
+        assert!(
+            (hi - (1.0 + 2.0 * t * (1.0 + t))).abs() <= 1e-15 * hi,
+            "hi {hi}"
+        );
         assert_eq!(lo, 1.0);
         let chord = section_weight_range(0, [-t, 0.0], [-2.0 * t, -t], || Ok([0.0, 0.0]));
         assert_eq!(chord.unwrap(), (1.0, 1.0));
@@ -951,7 +1190,10 @@ mod tests {
         (0..8)
             .map(|i| {
                 let x = f64::from(i);
-                (Vec3::new(x, (0.7 * x).sin() * 3.0, (0.3 * x * x).cos()), 1.0 + 0.3 * (1.3 * x).sin())
+                (
+                    Vec3::new(x, (0.7 * x).sin() * 3.0, (0.3 * x * x).cos()),
+                    1.0 + 0.3 * (1.3 * x).sin(),
+                )
             })
             .collect()
     }
@@ -973,7 +1215,10 @@ mod tests {
 
     fn off(a: (Vec3, f64), b: (Vec3, f64)) -> f64 {
         let d = a.0 - b.0;
-        d.x.abs().max(d.y.abs()).max(d.z.abs()).max((a.1 - b.1).abs())
+        d.x.abs()
+            .max(d.y.abs())
+            .max(d.z.abs())
+            .max((a.1 - b.1).abs())
     }
 
     #[test]
@@ -999,7 +1244,10 @@ mod tests {
                 worst = worst.max(off(at(&cut, u), at(&c, lo + u * (hi - lo))));
             }
             assert!(worst > 0.0 || e > 0.0);
-            assert!(worst <= e, "[{lo}, {hi}]: observed {worst} over its bound {e}");
+            assert!(
+                worst <= e,
+                "[{lo}, {hi}]: observed {worst} over its bound {e}"
+            );
             assert!(worst < 1e-9, "[{lo}, {hi}]: {worst} is not the same curve");
         }
     }

@@ -4,10 +4,10 @@
 //! at the edge's ends. A taper (a variable radius following the room) is built on it, and a
 //! variable round whose radius is larger than the room at a station is refused there.
 //!
-//! Not upstream: upstream fork's `blend_variable.rs` (`EdgeSetup::{band_fits, room, end_room}`,
+//! Not upstream: SolidCraft's `blend_variable.rs` (`EdgeSetup::{band_fits, room, end_room}`,
 //! `extension_fits`, and the refusals of its `taper`), made the kernel's and certified.
 //!
-//! | Rust | upstream fork |
+//! | Rust | SolidCraft |
 //! |------|-----------|
 //! | [`band_room`], [`BandRoom`] | `taper`'s `end_room` at both ends, `room` at its stations, and its refusals |
 //! | [`law_fits_band`] | `taper`'s "the room runs out inside the edge", for any radius law |
@@ -30,7 +30,7 @@
 //! has lower end 0. An end of the edge is square, closes to a point, or leans as its side's
 //! far end lies within, before or past the plane square to the edge at the end vertex, by the
 //! edges' tolerance, proved ([`Bounded::at_most`]); where the bounds do not decide it the end
-//! is [`EndRoom::Undecided`]. Deviations from upstream fork: a curved side at an end is not
+//! is [`EndRoom::Undecided`]. Deviations from SolidCraft: a curved side at an end is not
 //! taken as closing to a point (its lean is not measured); the faces are the kernel's, not
 //! chorded polylines. No recursion.
 
@@ -51,7 +51,10 @@ use crate::{Brep, Kernel, Result, SolidError};
 const OP: &str = "blend::band_room";
 
 fn unsupported(reason: &'static str) -> SolidError {
-    SolidError::Unsupported { operation: OP, reason }
+    SolidError::Unsupported {
+        operation: OP,
+        reason,
+    }
 }
 
 /// A room as a radius, certified: every radius at most `lower` has its band inside both
@@ -179,7 +182,9 @@ fn straight(b: &Brep, x: EdgeId) -> Result<bool> {
         // component moves by 2 (|a| ed + ea) and rounds by gamma_2 of its terms
         let ea = gamma(2) * (max_abs(q) + max_abs(pa));
         let off = a.cross(d).length();
-        let bound = (4.0 * (ea + (max_abs(a) + ea) * ed) + 2.0 * gamma(2) * max_abs(a) + gamma(5) * off) * (1.0 + gamma(8));
+        let bound =
+            (4.0 * (ea + (max_abs(a) + ea) * ed) + 2.0 * gamma(2) * max_abs(a) + gamma(5) * off)
+                * (1.0 + gamma(8));
         if off > bound {
             return Ok(false);
         }
@@ -201,7 +206,10 @@ fn plane_normal(k: &Kernel, b: &Brep, f: FaceId) -> Result<Option<Vec3>> {
             let Some(normal) = unit(planar.normal) else {
                 return Ok(None);
             };
-            let plane = Implicit::Plane { origin: planar.point, normal };
+            let plane = Implicit::Plane {
+                origin: planar.point,
+                normal,
+            };
             Ok(lies_on(form, &plane)?.then_some(normal))
         }
         _ => Ok(None),
@@ -235,8 +243,16 @@ struct EdgeBand {
 
 /// The in-face direction of face `f` of edge `e`: `n x d` (`n` its plane's normal) signed to
 /// point into the face as the edge use's binormal does there.
-fn into_face(k: &Kernel, b: &mut Brep, e: EdgeId, f: FaceId, d: Vec3, ed: f64) -> Result<(Vec3, f64)> {
-    let normal = plane_normal(k, b, f)?.ok_or_else(|| unsupported("a face of the edge is not planar"))?;
+fn into_face(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    f: FaceId,
+    d: Vec3,
+    ed: f64,
+) -> Result<(Vec3, f64)> {
+    let normal =
+        plane_normal(k, b, f)?.ok_or_else(|| unsupported("a face of the edge is not planar"))?;
     let n = unit(normal).ok_or_else(|| unsupported("a face's plane has no normal"))?;
     let c = n.cross(d);
     let en = unit_error();
@@ -267,7 +283,10 @@ fn into_face(k: &Kernel, b: &mut Brep, e: EdgeId, f: FaceId, d: Vec3, ed: f64) -
     } else if along < -0.5 {
         Ok((t * -1.0, et))
     } else {
-        Err(SolidError::port_invariant(OP, "the edge use's binormal is not square to the edge in its face"))
+        Err(SolidError::port_invariant(
+            OP,
+            "the edge use's binormal is not square to the edge in its face",
+        ))
     }
 }
 
@@ -301,7 +320,13 @@ impl EdgeBand {
                 return Err(unsupported("the edge bounds a face twice"));
             }
             let (t, et) = into_face(k, b, e, f, d, ed)?;
-            sides.push((Side { t, others: edges.into_iter().filter(|&x| x != e).collect() }, et));
+            sides.push((
+                Side {
+                    t,
+                    others: edges.into_iter().filter(|&x| x != e).collect(),
+                },
+                et,
+            ));
         }
         let (Some((s1, et1)), Some((s0, et0))) = (sides.pop(), sides.pop()) else {
             return Err(SolidError::port_invariant(OP, "two sides were made"));
@@ -316,9 +341,23 @@ impl EdgeBand {
         // tan(phi / 2) = sqrt((1 - c) / (1 + c)), falling with c; the quotient and root
         // round three times
         let tan = |c: f64| ((1.0 - c) / (1.0 + c)).sqrt();
-        let tan_half = [tan((c + ec).min(1.0)) * (1.0 - gamma(4)), tan((c - ec).max(-1.0)) * (1.0 + gamma(4))];
+        let tan_half = [
+            tan((c + ec).min(1.0)) * (1.0 - gamma(4)),
+            tan((c - ec).max(-1.0)) * (1.0 + gamma(4)),
+        ];
         let tol = b.edge(e)?.tolerance;
-        Ok(Some(Self { edge: e, v: [v0, v1], p0, p1, d, ed, et, sides: [s0, s1], tan_half, tol }))
+        Ok(Some(Self {
+            edge: e,
+            v: [v0, v1],
+            p0,
+            p1,
+            d,
+            ed,
+            et,
+            sides: [s0, s1],
+            tan_half,
+            tol,
+        }))
     }
 
     /// The station at `u` (0 at the start, 1 at the end) and the error of its components.
@@ -335,7 +374,10 @@ impl EdgeBand {
         // a point's place: its height over the section plane, its reach along the face
         let place = |q: Point3| {
             let ea = ep + gamma(1) * (max_abs(q) + max_abs(p));
-            (dot_b(q - p, ea, self.d, self.ed), dot_b(q - p, ea, side.t, self.et))
+            (
+                dot_b(q - p, ea, self.d, self.ed),
+                dot_b(q - p, ea, side.t, self.et),
+            )
         };
         for &x in &side.others {
             let edge = b.edge(x)?;
@@ -381,7 +423,8 @@ impl EdgeBand {
                     // no control points to bound it by: no room proved here
                     return Ok([0.0, upper]);
                 };
-                let (mut above, mut below, mut least, mut behind) = (true, true, f64::INFINITY, true);
+                let (mut above, mut below, mut least, mut behind) =
+                    (true, true, f64::INFINITY, true);
                 for cp in base.control_points()? {
                     let w = if cp.w == NOW { 1.0 } else { cp.w };
                     if !(w > 0.0 && w.is_finite()) || cp.z == NOZ {
@@ -391,7 +434,10 @@ impl EdgeBand {
                     // the point divided out: one rounding per component
                     let q = Point3::new(cp.x / w, cp.y / w, cp.z / w);
                     let ea = ep + gamma(2) * (max_abs(q) + max_abs(p));
-                    let (h, s) = (dot_b(q - p, ea, self.d, self.ed), dot_b(q - p, ea, side.t, self.et));
+                    let (h, s) = (
+                        dot_b(q - p, ea, self.d, self.ed),
+                        dot_b(q - p, ea, side.t, self.et),
+                    );
                     above &= h.lo() > 0.0;
                     below &= h.hi() < 0.0;
                     behind &= s.hi() <= 0.0;
@@ -409,7 +455,10 @@ impl EdgeBand {
     /// The room at the station `u` strictly inside the edge.
     fn room_at(&self, b: &Brep, u: f64) -> Result<Room> {
         let (p, ep) = self.station(u);
-        let mut room = Room { lower: f64::INFINITY, upper: f64::INFINITY };
+        let mut room = Room {
+            lower: f64::INFINITY,
+            upper: f64::INFINITY,
+        };
         for side in &self.sides {
             let [lo, hi] = self.reach(b, side, p, ep)?;
             room.lower = room.lower.min(lo * self.tan_half[0] * (1.0 - gamma(1)));
@@ -420,9 +469,16 @@ impl EdgeBand {
 
     /// The room at end `which` (0 the start, 1 the end).
     fn end(&self, b: &Brep, which: usize) -> Result<End> {
-        let (v, out) = if which == 0 { (self.v[0], self.d * -1.0) } else { (self.v[1], self.d) };
+        let (v, out) = if which == 0 {
+            (self.v[0], self.d * -1.0)
+        } else {
+            (self.v[1], self.d)
+        };
         let pv = b.vertex(v)?.point;
-        let mut room = Room { lower: f64::INFINITY, upper: f64::INFINITY };
+        let mut room = Room {
+            lower: f64::INFINITY,
+            upper: f64::INFINITY,
+        };
         let mut undecided = false;
         for side in &self.sides {
             let mut at_v = Vec::new();
@@ -444,18 +500,31 @@ impl EdgeBand {
             let ea = gamma(1) * (max_abs(q) + max_abs(pv));
             let lean = dot_b(q - pv, ea, out, self.ed);
             let tol = self.tol.max(b.edge(x)?.tolerance);
-            match (Bounded { value: lean.value.abs(), bound: lean.bound }).at_most(tol) {
+            match (Bounded {
+                value: lean.value.abs(),
+                bound: lean.bound,
+            })
+            .at_most(tol)
+            {
                 Verdict::Yes => {
                     let reach = dot_b(q - pv, ea, side.t, self.et);
-                    room.lower = room.lower.min(reach.lo().max(0.0) * self.tan_half[0] * (1.0 - gamma(1)));
-                    room.upper = room.upper.min(reach.hi() * self.tan_half[1] * (1.0 + gamma(1)));
+                    room.lower = room
+                        .lower
+                        .min(reach.lo().max(0.0) * self.tan_half[0] * (1.0 - gamma(1)));
+                    room.upper = room
+                        .upper
+                        .min(reach.hi() * self.tan_half[1] * (1.0 + gamma(1)));
                 }
                 Verdict::No if lean.value < 0.0 => return Ok(End::Room(EndRoom::ClosesToPoint)),
                 Verdict::No => return Ok(End::Leans(Some(lean.value))),
                 Verdict::Undecided => undecided = true,
             }
         }
-        Ok(End::Room(if undecided { EndRoom::Undecided } else { EndRoom::Square(room) }))
+        Ok(End::Room(if undecided {
+            EndRoom::Undecided
+        } else {
+            EndRoom::Square(room)
+        }))
     }
 }
 
@@ -472,16 +541,24 @@ impl EdgeBand {
 /// for a station not strictly inside (0, 1); the evaluators' errors.
 pub fn band_room(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64]) -> Result<BandRoom> {
     if !stations.iter().all(|&u| u > 0.0 && u < 1.0) {
-        return Err(SolidError::invalid_input(OP, "a station lies strictly inside the edge"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a station lies strictly inside the edge",
+        ));
     }
-    let band = EdgeBand::of(k, b, e)?.ok_or_else(|| unsupported("a band's room is measured along a straight edge between two planar faces"))?;
+    let band = EdgeBand::of(k, b, e)?.ok_or_else(|| {
+        unsupported("a band's room is measured along a straight edge between two planar faces")
+    })?;
     let mut ends = [EndRoom::Undecided; 2];
     for (which, slot) in ends.iter_mut().enumerate() {
         *slot = match band.end(b, which)? {
             End::Room(r) => r,
             End::Leans(lean) => {
                 let vertex = if which == 0 { band.v[0] } else { band.v[1] };
-                return Err(refused(OP, RoundRefusal::TaperEndUnsupported { vertex, lean }));
+                return Err(refused(
+                    OP,
+                    RoundRefusal::TaperEndUnsupported { vertex, lean },
+                ));
             }
         };
     }
@@ -493,7 +570,13 @@ pub fn band_room(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64]) -> Resul
         rooms.push(band.room_at(b, u)?);
     }
     let [at_start, at_end] = ends;
-    Ok(BandRoom { start: band.v[0], end: band.v[1], at_start, at_end, stations: rooms })
+    Ok(BandRoom {
+        start: band.v[0],
+        end: band.v[1],
+        at_start,
+        at_end,
+        stations: rooms,
+    })
 }
 
 /// Whether the variable round of the edge `e` with the radius `law` fits its faces at each of
@@ -510,13 +593,24 @@ pub fn band_room(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64]) -> Resul
 /// for a station outside [0, 1] or a law that is not a B-spline radius; those of the room's
 /// measure (not [`band_room`]'s refusals: an end that leans is not judged) and of the law's
 /// evaluation.
-pub fn law_fits_band(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64], law: &FilletLaw) -> Result<()> {
+pub fn law_fits_band(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    stations: &[f64],
+    law: &FilletLaw,
+) -> Result<()> {
     if !stations.iter().all(|&u| (0.0..=1.0).contains(&u)) {
         return Err(SolidError::invalid_input(OP, "a station lies on the edge"));
     }
-    let curve = law.law_curve().ok_or_else(|| SolidError::invalid_input(OP, "the law is a B-spline radius"))?;
+    let curve = law
+        .law_curve()
+        .ok_or_else(|| SolidError::invalid_input(OP, "the law is a B-spline radius"))?;
     // de Boor's evaluation of the radius (x) rounds within gamma_{2p+2} of its control radii
-    let largest = curve.control_points()?.iter().fold(0.0_f64, |m, c| m.max(c.x.abs()));
+    let largest = curve
+        .control_points()?
+        .iter()
+        .fold(0.0_f64, |m, c| m.max(c.x.abs()));
     let radius_error = gamma(2 * curve.degree()? + 2) * largest;
     let Some(band) = EdgeBand::of(k, b, e)? else {
         return Ok(());
@@ -525,7 +619,10 @@ pub fn law_fits_band(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64], law:
         let room = if u == 0.0 || u == 1.0 {
             match band.end(b, usize::from(u == 1.0))? {
                 End::Room(EndRoom::Square(r)) => r,
-                End::Room(EndRoom::ClosesToPoint) => Room { lower: 0.0, upper: 0.0 },
+                End::Room(EndRoom::ClosesToPoint) => Room {
+                    lower: 0.0,
+                    upper: 0.0,
+                },
                 End::Room(EndRoom::Undecided) | End::Leans(_) => continue,
             }
         } else {
@@ -533,7 +630,14 @@ pub fn law_fits_band(k: &Kernel, b: &mut Brep, e: EdgeId, stations: &[f64], law:
         };
         let r = curve.evaluate_point(u)?.x;
         if r - radius_error > room.upper {
-            return Err(refused(OP, RoundRefusal::RoomRunsOut { edge: band.edge, at: u, largest: room.lower }));
+            return Err(refused(
+                OP,
+                RoundRefusal::RoomRunsOut {
+                    edge: band.edge,
+                    at: u,
+                    largest: room.lower,
+                },
+            ));
         }
     }
     Ok(())

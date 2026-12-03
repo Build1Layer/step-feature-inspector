@@ -19,7 +19,11 @@ pub struct CopyBrepMap<O> {
 
 impl<O> Default for CopyBrepMap<O> {
     fn default() -> Self {
-        Self { orig_brep: None, copy_brep: None, map: BTreeMap::new() }
+        Self {
+            orig_brep: None,
+            copy_brep: None,
+            map: BTreeMap::new(),
+        }
     }
 }
 
@@ -71,10 +75,14 @@ impl<O: Copy + Ord> CopyBrepMap<O> {
         let Some(c) = copy_obj else {
             return Ok(None);
         };
-        self.map.get(&c).copied().map(Some).ok_or(SolidError::InvalidInput {
-            operation: "topology::proto_topology::p1::CopyBrepMap::get_at",
-            reason: "object has no entry (upstream dereferences the null original)",
-        })
+        self.map
+            .get(&c)
+            .copied()
+            .map(Some)
+            .ok_or(SolidError::InvalidInput {
+                operation: "topology::proto_topology::p1::CopyBrepMap::get_at",
+                reason: "object has no entry (upstream dereferences the null original)",
+            })
     }
 
     /// The number of entries (`m_sMap.Count()`).

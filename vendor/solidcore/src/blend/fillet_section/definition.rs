@@ -5,7 +5,7 @@
 //! station memo, so a row of points at one s (a grid's row, quadrature, an isocurve)
 //! solves once.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/src/SmFilletSection.cpp`
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/src/SmFilletSection.cpp`
 //! (`SmProceduralBlend::EvaluateDefinition` and its helpers, tangency-labs/smlib@014f66f,
 //! c6d9b9a and 0136260, smlib#79 step 7, merged at 5e8c9c1).
 //!
@@ -47,7 +47,9 @@ use super::tay::{gn_area_sum, gn_half_angle, gn_invert, gn_target, gn_wedge_cos,
 use crate::error::{Result, SolidError};
 use crate::geom::vector3d::Vec3;
 use crate::kernel::Kernel;
-use crate::surface::procedural_blend::{count_evaluation, count_solve, DefinitionIdentity, ProceduralBlend};
+use crate::surface::procedural_blend::{
+    count_evaluation, count_solve, DefinitionIdentity, ProceduralBlend,
+};
 use std::sync::Arc;
 
 const OP: &str = "blend::fillet_section::definition::evaluate_definition";
@@ -127,7 +129,10 @@ impl<Z: Ring> T2Of<Z> {
         if i > self.s || j > self.e {
             return Z::lift(0.0);
         }
-        self.c.get(i * (self.e + 1) + j).copied().unwrap_or_else(|| Z::lift(0.0))
+        self.c
+            .get(i * (self.e + 1) + j)
+            .copied()
+            .unwrap_or_else(|| Z::lift(0.0))
     }
 
     /// Sets the coefficient of `sigma^i dt^j` (ignored past the orders).
@@ -252,7 +257,9 @@ impl<Z: Ring> TvOf<Z> {
     pub fn add(&self, q: &Self) -> Self {
         let [a0, a1, a2] = &self.a;
         let [b0, b1, b2] = &q.a;
-        Self { a: [a0.add(b0), a1.add(b1), a2.add(b2)] }
+        Self {
+            a: [a0.add(b0), a1.add(b1), a2.add(b2)],
+        }
     }
 
     /// `p - q`.
@@ -260,21 +267,27 @@ impl<Z: Ring> TvOf<Z> {
     pub fn sub(&self, q: &Self) -> Self {
         let [a0, a1, a2] = &self.a;
         let [b0, b1, b2] = &q.a;
-        Self { a: [a0.sub(b0), a1.sub(b1), a2.sub(b2)] }
+        Self {
+            a: [a0.sub(b0), a1.sub(b1), a2.sub(b2)],
+        }
     }
 
     /// `p * s`, s a series.
     #[must_use]
     pub fn times(&self, s: &T2Of<Z>) -> Self {
         let [a0, a1, a2] = &self.a;
-        Self { a: [a0.mul(s), a1.mul(s), a2.mul(s)] }
+        Self {
+            a: [a0.mul(s), a1.mul(s), a2.mul(s)],
+        }
     }
 
     /// `p * d` (`sm_TVScale`).
     #[must_use]
     pub fn scale(&self, d: Z) -> Self {
         let [a0, a1, a2] = &self.a;
-        Self { a: [a0.scale(d), a1.scale(d), a2.scale(d)] }
+        Self {
+            a: [a0.scale(d), a1.scale(d), a2.scale(d)],
+        }
     }
 }
 
@@ -407,7 +420,15 @@ pub struct StationMemo {
 /// radius law is not positive, the station does not solve, or the section degenerates;
 /// those of the seeds', the law's and the leader's evaluations.
 #[allow(clippy::too_many_lines)]
-pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls: usize, lt: usize, before: bool) -> Result<Vec<Vec<Vec3>>> {
+pub fn evaluate_definition(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    s: f64,
+    t: f64,
+    ls: usize,
+    lt: usize,
+    before: bool,
+) -> Result<Vec<Vec<Vec3>>> {
     let def = pb.definition();
     count_evaluation(k);
     let n = def.order as usize;
@@ -420,7 +441,10 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         _ => (ls, n),
     };
     if ls > 64 || lt > 64 || ts > MAX_S || te > MAX_E || ts + te + 1 > MAX_K {
-        return Err(SolidError::invalid_input(OP, "partials of this order are past what its definition's series hold"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "partials of this order are past what its definition's series hold",
+        ));
     }
     let tr = Trunc::new(ts, te)?;
     let mut seed = [0.0_f64; 4];
@@ -463,7 +487,10 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
     {
         let memo = k.blend_station_memo.borrow();
         for (m, e) in memo.slots.iter().enumerate() {
-            let same = e.identity.as_ref().is_some_and(|i| Arc::ptr_eq(i, identity));
+            let same = e
+                .identity
+                .as_ref()
+                .is_some_and(|i| Arc::ptr_eq(i, identity));
             if same && e.s == s && e.ts == ts && e.te == te && (!e.sided || e.before == before) {
                 at = e.station;
                 memo_w = e.w;
@@ -482,9 +509,19 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         // kept only once solved)
         let tol = 1.0e-9 * smax(1.0, l.length());
         // (its jets of order n and up the face curves' normal parts for n >= 2, 3bc54a4)
-        let top = if def.order >= 2 { def.order as usize } else { 0 };
-        let opts = StationOptions { law, top, sides: None, before };
-        let (solved, steps) = gn_solve_station_with(k, faces, &def.leader, s, seed, r, def.sides, tr, tol, opts);
+        let top = if def.order >= 2 {
+            def.order as usize
+        } else {
+            0
+        };
+        let opts = StationOptions {
+            law,
+            top,
+            sides: None,
+            before,
+        };
+        let (solved, steps) =
+            gn_solve_station_with(k, faces, &def.leader, s, seed, r, def.sides, tr, tol, opts);
         count_solve(k, steps);
         let mut st = solved?.0;
         // a foot on a knot line of its support: the support's partials there on the
@@ -505,8 +542,14 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         let on = st.x.map(|x| x.at(0, 0));
         let (sides, other) = feet_on_knots(k, faces, on, dir, before, tr.s() + tr.e() + 1)?;
         if other {
-            let opts = StationOptions { law, top, sides: Some(sides), before };
-            let (solved, steps) = gn_solve_station_with(k, faces, &def.leader, s, on, r, def.sides, tr, tol, opts);
+            let opts = StationOptions {
+                law,
+                top,
+                sides: Some(sides),
+                before,
+            };
+            let (solved, steps) =
+                gn_solve_station_with(k, faces, &def.leader, s, on, r, def.sides, tr, tol, opts);
             count_solve(k, steps);
             st = solved?.0;
         }
@@ -543,7 +586,16 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         let mut memo = k.blend_station_memo.borrow_mut();
         let m = memo.next;
         memo.next = (memo.next + 1) % STATION_MEMO;
-        let entry = MemoSlot { identity: Some(Arc::clone(identity)), s, ts, te, before, sided, station: Some(st), w: None };
+        let entry = MemoSlot {
+            identity: Some(Arc::clone(identity)),
+            s,
+            ts,
+            te,
+            before,
+            sided,
+            station: Some(st),
+            w: None,
+        };
         if let Some(e) = memo.slots.get_mut(m) {
             *e = entry;
         } else {
@@ -559,7 +611,10 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         // builder's rule, sm_GnStationThumbweight, to every order asked): w(s) solves
         // I(w) = target(u(s)), u half the angle between the ball's radii to its contacts
         if ls > TAY {
-            return Err(SolidError::invalid_input(OP, "partials of this order are past what its thumbweight's series holds"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "partials of this order are past what its thumbweight's series holds",
+            ));
         }
         // (kept with the station: the root is the costly part, and a row of points
         // shares it)
@@ -668,14 +723,26 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         let i1 = t2_pow(&tv_dot(&b1, &b1), -0.5)?;
         let i2 = t2_pow(&tv_dot(&b2, &b2), -0.5)?;
         // cos^2(theta / 2)
-        let half = tv_dot(&b1, &b2).mul(&i1).mul(&i2).add(&T2::new(ls, lt, 1.0)).scale(0.5);
+        let half = tv_dot(&b1, &b2)
+            .mul(&i1)
+            .mul(&i2)
+            .add(&T2::new(ls, lt, 1.0))
+            .scale(0.5);
         let w = t2_pow(&half, 0.5)?;
         let inv_w2 = t2_pow(&half, -1.0)?;
         // the middle control point, where the tangents at the rails meet
         let p1 = mc.add(&rho1.add(&rho2).scale(0.5).sub(&mc).times(&inv_w2));
         let t0 = t;
-        let table = [[(1.0 - t0) * (1.0 - t0), -2.0 * (1.0 - t0), 1.0], [2.0 * t0 * (1.0 - t0), 2.0 - 4.0 * t0, -2.0], [t0 * t0, 2.0 * t0, 1.0]];
-        let mut bs = [T2::new(ls, lt, 0.0), T2::new(ls, lt, 0.0), T2::new(ls, lt, 0.0)];
+        let table = [
+            [(1.0 - t0) * (1.0 - t0), -2.0 * (1.0 - t0), 1.0],
+            [2.0 * t0 * (1.0 - t0), 2.0 - 4.0 * t0, -2.0],
+            [t0 * t0, 2.0 * t0, 1.0],
+        ];
+        let mut bs = [
+            T2::new(ls, lt, 0.0),
+            T2::new(ls, lt, 0.0),
+            T2::new(ls, lt, 0.0),
+        ];
         for (b, row) in bs.iter_mut().zip(&table) {
             for (j, &x) in row.iter().enumerate().take(lt + 1) {
                 b.set(0, j, x);
@@ -684,7 +751,11 @@ pub fn evaluate_definition(k: &Kernel, pb: &ProceduralBlend, s: f64, t: f64, ls:
         let [b0, bm, b2s] = &bs;
         let wb1 = w.mul(bm);
         let inv_den = t2_pow(&b0.add(&wb1).add(b2s), -1.0)?;
-        sum = rho1.times(b0).add(&p1.times(&wb1)).add(&rho2.times(b2s)).times(&inv_den);
+        sum = rho1
+            .times(b0)
+            .add(&p1.times(&wb1))
+            .add(&rho2.times(b2s))
+            .times(&inv_den);
     }
     let mut out = vec![vec![Vec3::ZERO; lt + 1]; ls + 1];
     let mut fi = 1.0_f64;

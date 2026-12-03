@@ -2,7 +2,7 @@
 //! sphere's centre and radius. Every point of its net is on that sphere, so its offset
 //! is exact: the net scaled about the centre onto the concentric sphere.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/inc/SmBallPatch.h`,
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/inc/SmBallPatch.h`,
 //! `source/SMLib/src/SmBallPatch.cpp`, `SmSurfTypes.h`, `SmSurface::ReadFromDB`'s
 //! dispatch and `SmDatabaseIO::IsValidType` (tangency-labs/smlib@f8e6709, smlib#79 step
 //! 4c). The blend corner's Ball ([`crate::blend::blend_corner::ball`]) makes one (WR-697),
@@ -107,7 +107,10 @@ pub(crate) fn surface_form(net: &BSplineSurface) -> Option<eval::Surface> {
     Some(eval::Surface::RationalSpline {
         u_knots: n.u_knots().to_vec(),
         v_knots: n.v_knots().to_vec(),
-        homogeneous: n.rows().map(|r| r.iter().map(|c| [c.x, c.y, c.z, w(c)]).collect()).collect(),
+        homogeneous: n
+            .rows()
+            .map(|r| r.iter().map(|c| [c.x, c.y, c.z, w(c)]).collect())
+            .collect(),
     })
 }
 
@@ -142,17 +145,35 @@ impl BallPatch {
     /// finite and positive or a centre not finite, and for a net not rational or with a
     /// weight not positive; those of the net's control points.
     pub fn create(net: &BSplineSurface, centre: Point3, radius: f64) -> Result<Self> {
-        if !radius.is_finite() || !positive(radius) || !centre.x.is_finite() || !centre.y.is_finite() || !centre.z.is_finite() {
-            return Err(SolidError::invalid_input(OP_CREATE, "SmBallPatch: a sphere's centre is finite and its radius finite and positive"));
+        if !radius.is_finite()
+            || !positive(radius)
+            || !centre.x.is_finite()
+            || !centre.y.is_finite()
+            || !centre.z.is_finite()
+        {
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "SmBallPatch: a sphere's centre is finite and its radius finite and positive",
+            ));
         }
         let cpn = net.control_point_net()?;
         if !net.is_rational() || cpn.weights.len() != cpn.points.len() {
-            return Err(SolidError::invalid_input(OP_CREATE, "SmBallPatch: a patch on a sphere is rational"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "SmBallPatch: a patch on a sphere is rational",
+            ));
         }
         if cpn.weights.iter().any(|&w| !positive(w)) {
-            return Err(SolidError::invalid_input(OP_CREATE, "SmBallPatch: a patch on a sphere has positive weights"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "SmBallPatch: a patch on a sphere has positive weights",
+            ));
         }
-        Ok(Self { net: net.copy(), centre, radius })
+        Ok(Self {
+            net: net.copy(),
+            centre,
+            radius,
+        })
     }
 
     /// A patch from data that carries a net and its definition (the fork's capi import of
@@ -170,10 +191,15 @@ impl BallPatch {
         let refused = |reason: &'static str| SolidError::invalid_input(OP_CERTIFIED, reason);
         match Self::is_on_sphere(net, centre, radius, ON_SPHERE_REL_TOL) {
             Ok(true) => {}
-            Ok(false) => return Err(refused("SmBallPatch: the net is not on its definition's sphere")),
+            Ok(false) => {
+                return Err(refused(
+                    "SmBallPatch: the net is not on its definition's sphere",
+                ))
+            }
             Err(_) => return Err(refused("SmBallPatch: the net's sphere certificate failed")),
         }
-        Self::create(net, centre, radius).map_err(|_| refused("SmBallPatch: the definition is not a ball patch's"))
+        Self::create(net, centre, radius)
+            .map_err(|_| refused("SmBallPatch: the definition is not a ball patch's"))
     }
 
     /// `IsOnSphere` (the fork's efb8007): whether every point of `net` is on the sphere of
@@ -186,7 +212,12 @@ impl BallPatch {
     /// # Errors
     ///
     /// `SM_ERR` for a net without NURB data.
-    pub fn is_on_sphere(net: &BSplineSurface, centre: Point3, radius: f64, rel_tol: f64) -> Result<bool> {
+    pub fn is_on_sphere(
+        net: &BSplineSurface,
+        centre: Point3,
+        radius: f64,
+        rel_tol: f64,
+    ) -> Result<bool> {
         if !net.is_rational() {
             return Ok(false);
         }
@@ -201,7 +232,12 @@ impl BallPatch {
     /// # Errors
     ///
     /// `SM_ERR` for a curve without NURB data.
-    pub fn is_curve_on_sphere(curve: &BSplineCurve, centre: Point3, radius: f64, rel_tol: f64) -> Result<bool> {
+    pub fn is_curve_on_sphere(
+        curve: &BSplineCurve,
+        centre: Point3,
+        radius: f64,
+        rel_tol: f64,
+    ) -> Result<bool> {
         let form = curve_form(curve).ok_or_else(|| SolidError::sm_err(OP_CURVE_ON_SPHERE))?;
         Ok(eval::sphere::curve_on_sphere(&form, xyz(centre), radius, rel_tol).is_ok())
     }
@@ -244,13 +280,21 @@ impl BallPatch {
     /// `Copy`: a copy of the net with the same definition.
     #[must_use]
     pub fn copy(&self) -> Self {
-        Self { net: self.net.copy(), centre: self.centre, radius: self.radius }
+        Self {
+            net: self.net.copy(),
+            centre: self.centre,
+            radius: self.radius,
+        }
     }
 
     /// An exact copy whose net shares nothing with this one's (an evaluation copy).
     #[must_use]
     pub(crate) fn clone_exact(&self) -> Self {
-        Self { net: self.net.clone_exact(), centre: self.centre, radius: self.radius }
+        Self {
+            net: self.net.clone_exact(),
+            centre: self.centre,
+            radius: self.radius,
+        }
     }
 
     /// `SmBallPatch_TYPE`.
@@ -291,7 +335,11 @@ impl BallPatch {
         let net = Surface::from(self.net.clone());
         let at = net.evaluate_point(k, mid)?;
         let normal = net.evaluate_normal(k, mid, Side::Left, Side::Left)?;
-        Ok(if normal.dot(at - self.centre) >= 0.0 { 1.0 } else { -1.0 })
+        Ok(if normal.dot(at - self.centre) >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        })
     }
 
     /// `OffsetCollapses`: whether the offset by `signed_offset_distance` leaves a radius
@@ -317,14 +365,19 @@ impl BallPatch {
         let side = self.normal_side(k)?;
         let new_radius = self.radius + side * signed_offset_distance;
         if !positive(new_radius) {
-            return Err(SolidError::invalid_input(OP_OFFSET, "SmBallPatch: the offset passes the sphere's centre (SmSurface::OffsetCollapses)"));
+            return Err(SolidError::invalid_input(
+                OP_OFFSET,
+                "SmBallPatch: the offset passes the sphere's centre (SmSurface::OffsetCollapses)",
+            ));
         }
         let scale = new_radius / self.radius;
         // the net's B-spline part, its control points scaled about the centre
         let mut net = self.net.copy();
         let cpn = self.net.control_point_net()?;
         let (u_count, v_count) = (cpn.u_count, cpn.v_count);
-        let count = u_count.checked_mul(v_count).ok_or_else(|| SolidError::sm_err(OP_OFFSET))?;
+        let count = u_count
+            .checked_mul(v_count)
+            .ok_or_else(|| SolidError::sm_err(OP_OFFSET))?;
         if cpn.points.len() != count || cpn.weights.len() != cpn.points.len() {
             return Err(SolidError::sm_err(OP_OFFSET));
         }
@@ -358,7 +411,12 @@ impl BallPatch {
     /// # Errors
     ///
     /// Those of [`BallPatch::transform`] and of `notify`.
-    pub(crate) fn transform_notifying(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, notify: &mut EditNotify<'_>) -> Result<()> {
+    pub(crate) fn transform_notifying(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        notify: &mut EditNotify<'_>,
+    ) -> Result<()> {
         let mut factor = 1.0;
         if let Some(sc) = scale {
             #[allow(clippy::neg_cmp_op_on_partial_ord)] // the fork's NaN-refusing test
@@ -379,7 +437,11 @@ impl BallPatch {
     /// # Errors
     ///
     /// Those of the point curve's transform.
-    pub fn move_centre(centre: Point3, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<Point3> {
+    pub fn move_centre(
+        centre: Point3,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<Point3> {
         let mut c = BSplineCurve::create_point_curve(centre)?;
         c.transform(rotate_n_move, scale)?;
         c.evaluate_point(c.natural_interval().min())
@@ -395,7 +457,9 @@ impl BallPatch {
     pub fn read_from_db(db: &mut DatabaseReader, version: u64) -> Result<Self> {
         let mut values = [0.0_f64; 4];
         if db.file_type() == FileType::Ascii {
-            let st = db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_READ))?;
+            let st = db
+                .in_stream_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP_READ))?;
             let mut read = true;
             for v in &mut values {
                 match st.extract_double() {

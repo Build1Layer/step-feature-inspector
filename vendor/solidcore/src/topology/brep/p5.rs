@@ -44,7 +44,7 @@
 //! geometry by a fixed scheme (`Notify`, `Arena`): a plain entry point's kernel keys
 //! would otherwise leave the curve owned by no edge `ValidateGeometry` knows. Under a
 //! caller's naming (`Caller`, `Unknown`) the environment's key owns it, recorded on `b`.
-//! Not upstream: with `Kernel::fixes.glue_vertices_joins_every_region` (WR-607; upstream fork
+//! Not upstream: with `Kernel::fixes.glue_vertices_joins_every_region` (WR-607; SolidCraft
 //! change, tangency-labs/smlib 661f79c) [`glue_vertices`] joins the pair of shells of every
 //! region both vertices are in, not only the last pair its search finds.
 //! `SmBrep::Notify` is owned by `topology.brep_p2`, not this unit. Owning-list
@@ -99,7 +99,10 @@ pub struct PendingTopology<'a, T> {
 
 impl<'a, T> PendingTopology<'a, T> {
     /// Guards a pending allocation, or the native null-pointer case (`None`).
-    pub fn new(object: Option<(crate::geom::attribute::ObjectKey, T)>, attributes: &'a mut crate::geom::attribute::AttributeStore) -> Self {
+    pub fn new(
+        object: Option<(crate::geom::attribute::ObjectKey, T)>,
+        attributes: &'a mut crate::geom::attribute::AttributeStore,
+    ) -> Self {
         Self { object, attributes }
     }
 
@@ -141,7 +144,13 @@ pub const NO_VERTEX_SECTOR_OP: &str = "topology::brep::p5::make_edge_in_face";
 /// a failure that edited nothing.
 #[must_use]
 pub fn is_no_vertex_sector(error: &SolidError) -> bool {
-    matches!(error, SolidError::Upstream { operation: NO_VERTEX_SECTOR_OP, .. })
+    matches!(
+        error,
+        SolidError::Upstream {
+            operation: NO_VERTEX_SECTOR_OP,
+            ..
+        }
+    )
 }
 
 /// Runs `f` with the caller's notification environment, or, for a plain entry point
@@ -154,7 +163,11 @@ pub(super) fn with_notifications<R>(
     b: &mut Brep,
     notifications: Option<&mut EditNotifyEnv<'_>>,
     context: Option<&mut crate::geom::context::Context>,
-    f: impl FnOnce(&mut Brep, &mut EditNotifyEnv<'_>, Option<&mut crate::geom::context::Context>) -> Result<R>,
+    f: impl FnOnce(
+        &mut Brep,
+        &mut EditNotifyEnv<'_>,
+        Option<&mut crate::geom::context::Context>,
+    ) -> Result<R>,
 ) -> Result<R> {
     if let Some(env) = notifications {
         f(b, env, context)
@@ -222,7 +235,11 @@ pub struct CoincidentVertexTarget {
 /// Computes the initial old-tolerance stage of `CombineCoincidentVertices`.
 /// Does not edit either vertex. Distances and the strict edge-count/tolerance
 /// comparisons retain the native operation order.
-pub fn coincident_vertex_target(b: &Brep, survivor: VertexId, deleted: VertexId) -> Result<CoincidentVertexTarget> {
+pub fn coincident_vertex_target(
+    b: &Brep,
+    survivor: VertexId,
+    deleted: VertexId,
+) -> Result<CoincidentVertexTarget> {
     let edges = vertex::edges(b, survivor, None)?;
     let edges2 = vertex::edges(b, deleted, None)?;
     let s = b.vertex(survivor)?;
@@ -247,7 +264,11 @@ pub fn coincident_vertex_target(b: &Brep, survivor: VertexId, deleted: VertexId)
         point = d.point;
         tolerance = max2(d.tolerance, min_dist);
     }
-    Ok(CoincidentVertexTarget { point, tolerance, minimum_edge_length: min_dist })
+    Ok(CoincidentVertexTarget {
+        point,
+        tolerance,
+        minimum_edge_length: min_dist,
+    })
 }
 
 /// Combines coincident vertices. Clears the deleted-edge output before reading
@@ -279,7 +300,9 @@ pub fn combine_with_notifications(
     notifications: Option<&mut EditNotifyEnv<'_>>,
 ) -> Result<()> {
     let Some(env) = notifications else {
-        return plain_edit(k, b, |k, b, env| combine_with_notifications(k, b, survivor, deleted, deleted_edge, Some(env)));
+        return plain_edit(k, b, |k, b, env| {
+            combine_with_notifications(k, b, survivor, deleted, deleted_edge, Some(env))
+        });
     };
     let mut notifications = Some(env);
     *deleted_edge = None;
@@ -288,9 +311,21 @@ pub fn combine_with_notifications(
     let edges2 = vertex::edges(b, deleted, None)?;
     if edges2.is_empty() {
         // Upstream ignores Notify's status here.
-        crate::error::ignore_status(notify_merge(k, b, survivor, deleted, notifications.as_deref_mut()))?;
+        crate::error::ignore_status(notify_merge(
+            k,
+            b,
+            survivor,
+            deleted,
+            notifications.as_deref_mut(),
+        ))?;
         set_vertex_point(k, b, survivor, target.point, notifications.as_deref_mut())?;
-        crate::error::ignore_status(vertex::set_tolerance(b, survivor, target.tolerance, true, true))?;
+        crate::error::ignore_status(vertex::set_tolerance(
+            b,
+            survivor,
+            target.tolerance,
+            true,
+            true,
+        ))?;
         crate::error::ignore_status(crate::error::passed_on(
             delete_vertex(k, b, deleted, notifications.as_deref_mut()),
             k.fixes.brep_edit_statuses_pass_on,
@@ -300,17 +335,41 @@ pub fn combine_with_notifications(
         let first_uses = vertex::vertexuses(b, survivor)?;
         let last_uses = vertex::vertexuses(b, deleted)?;
         for vu in first_uses {
-            crate::error::ignore_status(crate::error::passed_on(remove_vertexuse(b, survivor, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
-            crate::error::ignore_status(crate::error::passed_on(post_insert_vertexuse(b, deleted, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
+            crate::error::ignore_status(crate::error::passed_on(
+                remove_vertexuse(b, survivor, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
+            crate::error::ignore_status(crate::error::passed_on(
+                post_insert_vertexuse(b, deleted, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
         for vu in last_uses {
-            crate::error::ignore_status(crate::error::passed_on(remove_vertexuse(b, deleted, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
-            crate::error::ignore_status(crate::error::passed_on(post_insert_vertexuse(b, survivor, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
+            crate::error::ignore_status(crate::error::passed_on(
+                remove_vertexuse(b, deleted, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
+            crate::error::ignore_status(crate::error::passed_on(
+                post_insert_vertexuse(b, survivor, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
         // Upstream ignores Notify's status here.
-        crate::error::ignore_status(notify_merge(k, b, survivor, deleted, notifications.as_deref_mut()))?;
+        crate::error::ignore_status(notify_merge(
+            k,
+            b,
+            survivor,
+            deleted,
+            notifications.as_deref_mut(),
+        ))?;
         set_vertex_point(k, b, survivor, target.point, notifications.as_deref_mut())?;
-        crate::error::ignore_status(vertex::set_tolerance(b, survivor, target.tolerance, true, true))?;
+        crate::error::ignore_status(vertex::set_tolerance(
+            b,
+            survivor,
+            target.tolerance,
+            true,
+            true,
+        ))?;
         crate::error::ignore_status(crate::error::passed_on(
             delete_vertex(k, b, deleted, notifications.as_deref_mut()),
             k.fixes.brep_edit_statuses_pass_on,
@@ -323,7 +382,11 @@ pub fn combine_with_notifications(
             continue;
         }
         let eus = &b.edge(e)?.edgeuses;
-        let lamina = if let [head, _] = eus.as_slice() { crate::topology::edgeuse::p1::is_loop_edgeuse(b, *head)? } else { false };
+        let lamina = if let [head, _] = eus.as_slice() {
+            crate::topology::edgeuse::p1::is_loop_edgeuse(b, *head)?
+        } else {
+            false
+        };
         if crate::topology::edge::is_manifold(b, e)? || lamina {
             common = Some(e);
             break;
@@ -331,9 +394,17 @@ pub fn combine_with_notifications(
     }
     if let Some(e) = common {
         let record = b.edge(e)?;
-        let curve = record.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "common edge without curve"))?;
+        let curve = record
+            .curve
+            .as_ref()
+            .ok_or_else(|| SolidError::invalid_input(OP, "common edge without curve"))?;
         let length = crate::error::ignored(crate::error::passed_on(
-            curve.length_with_zone_tol(k, &record.interval, target.tolerance, Some(record.tolerance)),
+            curve.length_with_zone_tol(
+                k,
+                &record.interval,
+                target.tolerance,
+                Some(record.tolerance),
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?
         .unwrap_or(0.0);
@@ -354,13 +425,21 @@ pub fn combine_with_notifications(
                     Some(fu) => b.faceuse(fu)?.face,
                     None => None,
                 };
-                if owning_face == Some(face) && matches!(b.vertexuse(vu)?.owner, crate::topology::VertexuseOwner::Loopuse(_)) {
+                if owning_face == Some(face)
+                    && matches!(
+                        b.vertexuse(vu)?.owner,
+                        crate::topology::VertexuseOwner::Loopuse(_)
+                    )
+                {
                     return Err(SolidError::sm_err(OP));
                 }
             }
             let start = b.vertex(survivor)?.point;
             let mut end = b.vertex(deleted)?.point;
-            if crate::geom::tol::in_tol(start.distance(end), crate::geom::tol::scaled_zero2(&start, &end)) {
+            if crate::geom::tol::in_tol(
+                start.distance(end),
+                crate::geom::tol::scaled_zero2(&start, &end),
+            ) {
                 end = start + Vec3::new(target.tolerance, target.tolerance, target.tolerance);
             }
             // Preserve failures from the temporary line before the edit metadata is
@@ -391,19 +470,38 @@ pub fn combine_with_notifications(
         squeeze_edge(k, b, notifications.as_deref_mut(), edge, survivor)?;
     } else {
         crate::error::ignore_status(crate::error::passed_on(
-            glue_with_notifications(k, b, Some(survivor), Some(deleted), None, notifications.as_deref_mut()),
+            glue_with_notifications(
+                k,
+                b,
+                Some(survivor),
+                Some(deleted),
+                None,
+                notifications.as_deref_mut(),
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
     }
     set_vertex_point(k, b, survivor, target.point, notifications.as_deref_mut())?;
-    crate::error::ignore_status(vertex::set_tolerance(b, survivor, target.tolerance, true, true))?;
+    crate::error::ignore_status(vertex::set_tolerance(
+        b,
+        survivor,
+        target.tolerance,
+        true,
+        true,
+    ))?;
     let env = notifications.ok_or_else(|| SolidError::null_pointer(OP))?;
     crate::topology::brep::p1::update_vertex_edge_intervals(k, b, env, survivor)
 }
 
 /// `Notify(SM_NO_MERGE_IN_BREP, pSurvivingVertex, pVertexToDelete, this)`
 /// ([`brep_p2::notify`], no B-rep cache held by the caller).
-fn notify_merge(k: &mut Kernel, b: &mut Brep, survivor: VertexId, deleted: VertexId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+fn notify_merge(
+    k: &mut Kernel,
+    b: &mut Brep,
+    survivor: VertexId,
+    deleted: VertexId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     notify_merge_with_body(k, b, survivor, deleted, notifications, None)
 }
 
@@ -416,19 +514,37 @@ fn notify_merge_with_body(
     body: Option<ObjectRef>,
 ) -> Result<()> {
     let data = [
-        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Vertex(survivor))),
-        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Vertex(deleted))),
-        Some(brep_p2::NotifyArg::Object(body.unwrap_or_else(|| brep_p2::brep_ref(b)))),
+        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Vertex(
+            survivor,
+        ))),
+        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Vertex(
+            deleted,
+        ))),
+        Some(brep_p2::NotifyArg::Object(
+            body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+        )),
     ];
     with_notifications(b, notifications, Some(&mut k.context), |b, env, _| {
-        brep_p2::notify_with_body_identity(b, env, None, NotifyOperation::MergeInBrep, data, body.unwrap_or_else(|| brep_p2::brep_ref(b)))
+        brep_p2::notify_with_body_identity(
+            b,
+            env,
+            None,
+            NotifyOperation::MergeInBrep,
+            data,
+            body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+        )
     })
 }
 
 /// `SmBrep::DeleteVertex(vertex)` with the caller's notification records, attributes
 /// and identities, or (without them) on call-local records
 /// ([`crate::topology::brep::p4::with_local_env`]). The context is the kernel's.
-fn delete_vertex(k: &mut Kernel, b: &mut Brep, vertex: VertexId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+fn delete_vertex(
+    k: &mut Kernel,
+    b: &mut Brep,
+    vertex: VertexId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     use crate::topology::brep::p4;
     match notifications {
         Some(env) => {
@@ -459,15 +575,28 @@ fn delete_edge_with(
 
 /// `SmBrep::SqueezeEdge(edge, survivor)` ([`crate::topology::brep::p3::squeeze_edge`]),
 /// notifying as [`with_p3_notifications`].
-fn squeeze_edge(k: &mut Kernel, b: &mut Brep, notifications: Option<&mut EditNotifyEnv<'_>>, edge: EdgeId, survivor: VertexId) -> Result<()> {
-    with_p3_notifications(k, b, notifications, |k, b, env| crate::topology::brep::p3::squeeze_edge(k, b, env, edge, survivor))
+fn squeeze_edge(
+    k: &mut Kernel,
+    b: &mut Brep,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+    edge: EdgeId,
+    survivor: VertexId,
+) -> Result<()> {
+    with_p3_notifications(k, b, notifications, |k, b, env| {
+        crate::topology::brep::p3::squeeze_edge(k, b, env, edge, survivor)
+    })
 }
 
 fn remove_vertexuse(b: &mut Brep, vertex: VertexId, vu: VertexuseId) -> Result<()> {
     if b.vertexuse(vu)?.vertex != Some(vertex) {
         return Err(SolidError::sm_err(OP));
     }
-    let index = b.vertex(vertex)?.vertexuses.iter().position(|&id| id == vu).ok_or_else(|| SolidError::sm_err(OP))?;
+    let index = b
+        .vertex(vertex)?
+        .vertexuses
+        .iter()
+        .position(|&id| id == vu)
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     b.vertex_mut(vertex)?.vertexuses.remove(index);
     b.vertexuse_mut(vu)?.vertex = None;
     Ok(())
@@ -490,25 +619,37 @@ pub(super) fn set_vertex_point(
     point: Point3,
     notifications: Option<&mut EditNotifyEnv<'_>>,
 ) -> Result<()> {
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, fallback| {
-        // `SmVertex::SetPoint` returns void: its notification statuses are dropped.
-        crate::error::ignore_status(vertex::set_point(
-            b,
-            vertex,
-            point,
-            env.records,
-            env.attributes,
-            env.context.as_deref_mut().or(fallback),
-            (env.key_of)(crate::error::EntityRef::Vertex(vertex)),
-            &|vu| (env.key_of)(crate::error::EntityRef::Vertexuse(vu)),
-        ))
-    })
+    with_notifications(
+        b,
+        notifications,
+        Some(&mut k.context),
+        |b, env, fallback| {
+            // `SmVertex::SetPoint` returns void: its notification statuses are dropped.
+            crate::error::ignore_status(vertex::set_point(
+                b,
+                vertex,
+                point,
+                env.records,
+                env.attributes,
+                env.context.as_deref_mut().or(fallback),
+                (env.key_of)(crate::error::EntityRef::Vertex(vertex)),
+                &|vu| (env.key_of)(crate::error::EntityRef::Vertexuse(vu)),
+            ))
+        },
+    )
 }
 
 /// Makes a wire edge over the caller's curve interval. Evaluates start before end,
 /// then needs the owning B-rep's infinite region; the owned curve drops on error.
-pub fn create_wire_edge_from_curve(k: &mut Kernel, b: &mut Brep, curve: Curve, interval: Extent1d) -> Result<EdgeId> {
-    plain_edit(k, b, |k, b, env| create_wire_edge_from_curve_in(k, b, curve, interval, env))
+pub fn create_wire_edge_from_curve(
+    k: &mut Kernel,
+    b: &mut Brep,
+    curve: Curve,
+    interval: Extent1d,
+) -> Result<EdgeId> {
+    plain_edit(k, b, |k, b, env| {
+        create_wire_edge_from_curve_in(k, b, curve, interval, env)
+    })
 }
 
 /// [`create_wire_edge_from_curve`] notifying through the caller's environment `env`
@@ -528,13 +669,31 @@ pub(crate) fn create_wire_edge_from_curve_notified(
 }
 
 /// [`create_wire_edge_from_curve`] under the edit's notification environment ([`plain_edit`]).
-fn create_wire_edge_from_curve_in(k: &mut Kernel, b: &mut Brep, curve: Curve, interval: Extent1d, env: &mut EditNotifyEnv<'_>) -> Result<EdgeId> {
+fn create_wire_edge_from_curve_in(
+    k: &mut Kernel,
+    b: &mut Brep,
+    curve: Curve,
+    interval: Extent1d,
+    env: &mut EditNotifyEnv<'_>,
+) -> Result<EdgeId> {
     let start = curve.evaluate_point(k, interval.min())?;
     let end = curve.evaluate_point(k, interval.max())?;
-    let region = b.infinite_region().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let region = b
+        .infinite_region()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let (first, edge, last) = with_p3_notifications(k, b, Some(&mut *env), |k, b, env| {
         let (_, first) = make_shell_vertex(b, region, start, env)?;
-        let (edge, last) = make_wire_edge_vertex(k, b, env, region, first, curve, interval, OrientType::Same, end)?;
+        let (edge, last) = make_wire_edge_vertex(
+            k,
+            b,
+            env,
+            region,
+            first,
+            curve,
+            interval,
+            OrientType::Same,
+            end,
+        )?;
         Ok((first, edge, last))
     })?;
     if start.distance(end) < b.tolerance() {
@@ -547,7 +706,12 @@ fn create_wire_edge_from_curve_in(k: &mut Kernel, b: &mut Brep, curve: Curve, in
 }
 
 /// `SmBrep::MakeShellVertex(region, point)` ([`super::p9::make_shell_vertex`]).
-fn make_shell_vertex(b: &mut Brep, r: RegionId, point: Point3, env: &mut EditNotifyEnv<'_>) -> Result<(ShellId, VertexId)> {
+fn make_shell_vertex(
+    b: &mut Brep,
+    r: RegionId,
+    point: Point3,
+    env: &mut EditNotifyEnv<'_>,
+) -> Result<(ShellId, VertexId)> {
     super::p9::make_shell_vertex(b, Some(r), point, env)
 }
 
@@ -565,12 +729,28 @@ fn make_wire_edge_vertex(
     orientation: OrientType,
     end: Point3,
 ) -> Result<(EdgeId, VertexId)> {
-    crate::topology::brep::p3::make_wire_edge_vertex(k, b, env, Some(r), first, curve, &interval, orientation, end)
+    crate::topology::brep::p3::make_wire_edge_vertex(
+        k,
+        b,
+        env,
+        Some(r),
+        first,
+        curve,
+        &interval,
+        orientation,
+        end,
+    )
 }
 
 /// Deletes a degree-two topological vertex, optionally selecting the shorter edge.
 /// The native editing-disabled refusal occurs before Notify and input checks.
-pub fn delete_topological_vertex(k: &mut Kernel, b: &mut Brep, editing_enabled: bool, vertex: Option<VertexId>, edge: Option<EdgeId>) -> Result<()> {
+pub fn delete_topological_vertex(
+    k: &mut Kernel,
+    b: &mut Brep,
+    editing_enabled: bool,
+    vertex: Option<VertexId>,
+    edge: Option<EdgeId>,
+) -> Result<()> {
     delete_topological_vertex_with_notifications(k, b, editing_enabled, vertex, edge, None)
 }
 
@@ -584,7 +764,16 @@ pub fn delete_topological_vertex_with_notifications(
     notifications: Option<&mut EditNotifyEnv<'_>>,
 ) -> Result<()> {
     let Some(env) = notifications else {
-        return plain_edit(k, b, |k, b, env| delete_topological_vertex_with_notifications(k, b, editing_enabled, vertex, edge, Some(env)));
+        return plain_edit(k, b, |k, b, env| {
+            delete_topological_vertex_with_notifications(
+                k,
+                b,
+                editing_enabled,
+                vertex,
+                edge,
+                Some(env),
+            )
+        });
     };
     let mut notifications = Some(env);
     require_editing(editing_enabled)?;
@@ -597,8 +786,12 @@ pub fn delete_topological_vertex_with_notifications(
     let deleted = if let Some(edge) = edge {
         edge
     } else {
-        let length1 = edge_curve(b, *first)?.approximate_length(k, &b.edge(*first)?.interval, 5, false)?.0;
-        let length2 = edge_curve(b, *last)?.approximate_length(k, &b.edge(*last)?.interval, 5, false)?.0;
+        let length1 = edge_curve(b, *first)?
+            .approximate_length(k, &b.edge(*first)?.interval, 5, false)?
+            .0;
+        let length2 = edge_curve(b, *last)?
+            .approximate_length(k, &b.edge(*last)?.interval, 5, false)?
+            .0;
         if length2 < length1 {
             *last
         } else {
@@ -611,7 +804,11 @@ pub fn delete_topological_vertex_with_notifications(
     let survivor = if *first == deleted { *last } else { *first };
     let join_survivor = crate::topology::edge::start_vertex(b, survivor)? != Some(vertex);
     let join_deleted = crate::topology::edge::start_vertex(b, deleted)? != Some(vertex);
-    let max_gap = crate::math::max3(b.edge(survivor)?.tolerance, b.edge(deleted)?.tolerance, b.vertex(vertex)?.tolerance);
+    let max_gap = crate::math::max3(
+        b.edge(survivor)?.tolerance,
+        b.edge(deleted)?.tolerance,
+        b.vertex(vertex)?.tolerance,
+    );
     let survivor_interval = b.edge(survivor)?.interval;
     let deleted_interval = b.edge(deleted)?.interval;
     // Curves in separate arena records are distinct owned values. Equal owner
@@ -634,22 +831,48 @@ pub fn delete_topological_vertex_with_notifications(
                 &survivor_range,
                 0.001,
                 true,
-                [Some(JoinCurve::Deleted(deleted_range)), Some(JoinCurve::Survivor(survivor_range))],
+                [
+                    Some(JoinCurve::Deleted(deleted_range)),
+                    Some(JoinCurve::Survivor(survivor_range)),
+                ],
             ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         if let Some(coincidence) = coincidence {
             if let [solution] = coincidence.solutions.as_slice() {
-                if solution.solution_type == crate::geom::solution_array::SolutionType::RangeOfValues {
-                    let ds0 = *solution.start.parameters.first().ok_or_else(|| SolidError::sm_err(OP))?;
-                    let ds1 = *solution.end.parameters.first().ok_or_else(|| SolidError::sm_err(OP))?;
-                    let ss0 = *solution.start.parameters.get(1).ok_or_else(|| SolidError::sm_err(OP))?;
-                    let ss1 = *solution.end.parameters.get(1).ok_or_else(|| SolidError::sm_err(OP))?;
+                if solution.solution_type
+                    == crate::geom::solution_array::SolutionType::RangeOfValues
+                {
+                    let ds0 = *solution
+                        .start
+                        .parameters
+                        .first()
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
+                    let ds1 = *solution
+                        .end
+                        .parameters
+                        .first()
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
+                    let ss0 = *solution
+                        .start
+                        .parameters
+                        .get(1)
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
+                    let ss1 = *solution
+                        .end
+                        .parameters
+                        .get(1)
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
                     if (ds1 - ds0) * (ss1 - ss0) > 0.0 {
-                        let far = if join_deleted { deleted_interval.min() } else { deleted_interval.max() };
+                        let far = if join_deleted {
+                            deleted_interval.min()
+                        } else {
+                            deleted_interval.max()
+                        };
                         if survivor_range.contains_value(far, crate::math::EFF_ZERO) {
                             let far_vertex =
-                                crate::topology::edge::other_vertex(b, deleted, Some(vertex))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                                crate::topology::edge::other_vertex(b, deleted, Some(vertex))?
+                                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                             let point = b.vertex(far_vertex)?.point;
                             // Native ignores EvaluatePoint's status. Its defined
                             // SM_UNDEF_DOUBLE sentinel remains explicit when an ordinary evaluation fails.
@@ -668,7 +891,11 @@ pub fn delete_topological_vertex_with_notifications(
         }
     }
     if same_geometry {
-        let far = if join_survivor { deleted_interval.max() } else { deleted_interval.min() };
+        let far = if join_survivor {
+            deleted_interval.max()
+        } else {
+            deleted_interval.min()
+        };
         b.edge_mut(survivor)?.interval.add_value(far);
     } else {
         // Upstream casts each copy to `SmBSplineCurve` and calls `Trim` through the
@@ -680,18 +907,37 @@ pub fn delete_topological_vertex_with_notifications(
         let Some(mut deleted_copy) = exact_bspline_of_edge(k, b, deleted, deleted_interval)? else {
             return Err(SolidError::sm_err(OP));
         };
-        let Some(mut surviving_copy) = exact_bspline_of_edge(k, b, survivor, survivor_interval)? else {
+        let Some(mut surviving_copy) = exact_bspline_of_edge(k, b, survivor, survivor_interval)?
+        else {
             return Err(SolidError::sm_err(OP));
         };
-        if crate::error::ignored(join_copied_curves(k, &mut surviving_copy, join_survivor, &mut deleted_copy, join_deleted, max_gap))?.is_none() {
+        if crate::error::ignored(join_copied_curves(
+            k,
+            &mut surviving_copy,
+            join_survivor,
+            &mut deleted_copy,
+            join_deleted,
+            max_gap,
+        ))?
+        .is_none()
+        {
             return Err(SolidError::sm_err(OP));
         }
-        if let Some(analytic) = surviving_copy.create_analytic_curve(k, &surviving_copy.natural_interval())? {
+        if let Some(analytic) =
+            surviving_copy.create_analytic_curve(k, &surviving_copy.natural_interval())?
+        {
             surviving_copy = analytic;
         }
         set_joined_edge_curve(k, b, survivor, None, true, notifications.as_deref_mut())?;
         let interval = surviving_copy.natural_interval();
-        set_joined_edge_curve(k, b, survivor, Some(surviving_copy), true, notifications.as_deref_mut())?;
+        set_joined_edge_curve(
+            k,
+            b,
+            survivor,
+            Some(surviving_copy),
+            true,
+            notifications.as_deref_mut(),
+        )?;
         b.edge_mut(survivor)?.interval = interval;
         set_edge_curve_owner(b, survivor, notifications.as_deref_mut())?;
     }
@@ -700,9 +946,22 @@ pub fn delete_topological_vertex_with_notifications(
         eu.uv_trim_curve = None;
         eu.drop_curve_fail = None;
     }
-    crate::error::ignore_status(notify_edge_merge(k, b, survivor, deleted, notifications.as_deref_mut()))?;
-    let surviving_vertex = crate::topology::edge::other_vertex(b, deleted, Some(vertex))?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    squeeze_edge(k, b, notifications.as_deref_mut(), deleted, surviving_vertex)?;
+    crate::error::ignore_status(notify_edge_merge(
+        k,
+        b,
+        survivor,
+        deleted,
+        notifications.as_deref_mut(),
+    ))?;
+    let surviving_vertex = crate::topology::edge::other_vertex(b, deleted, Some(vertex))?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
+    squeeze_edge(
+        k,
+        b,
+        notifications.as_deref_mut(),
+        deleted,
+        surviving_vertex,
+    )?;
     crate::error::ignore_status(notify_edge_pre_edit(k, b, survivor, notifications))?;
     if !crate::topology::edge::is_wire(b, survivor)? {
         for eu in crate::topology::edge::edgeuses(b, survivor, None, None)? {
@@ -720,7 +979,12 @@ pub fn delete_topological_vertex_with_notifications(
 /// B-spline-kind surface whose UV curve is a line of constant u or v (the seam an
 /// extrusion leaves on its wall) is that surface's iso curve over the stretch, which is
 /// the same curve exactly.
-fn exact_bspline_of_edge(k: &Kernel, b: &Brep, edge: EdgeId, interval: Extent1d) -> Result<Option<Curve>> {
+fn exact_bspline_of_edge(
+    k: &Kernel,
+    b: &Brep,
+    edge: EdgeId,
+    interval: Extent1d,
+) -> Result<Option<Curve>> {
     use crate::curve::curve::p2::{BSPLINE_CURVE_TYPE, LINE_TYPE};
     use crate::curve::curve::CurveKind;
     let curve = edge_curve(b, edge)?;
@@ -728,7 +992,11 @@ fn exact_bspline_of_edge(k: &Kernel, b: &Brep, edge: EdgeId, interval: Extent1d)
         let mut copy = curve.copy(k)?;
         let mut interval = interval;
         // may snap the interval by tol to existing knots
-        copy.trim(k, &mut interval, crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify)?;
+        copy.trim(
+            k,
+            &mut interval,
+            crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
+        )?;
         return Ok(Some(copy));
     }
     if !k.fixes.delete_vertex_joins_seam_iso_curve {
@@ -751,18 +1019,40 @@ fn exact_bspline_of_edge(k: &Kernel, b: &Brep, edge: EdgeId, interval: Extent1d)
     let zero_u = crate::math::EFF_ZERO * dom.u_interval().length();
     let zero_v = crate::math::EFF_ZERO * dom.v_interval().length();
     let (iso, iso_value, from, to) = if (a.x - bb.x).abs() <= zero_u {
-        (crate::nurbs::b_spline_surface::SurfParamType::U, a.x, a.y, bb.y)
+        (
+            crate::nurbs::b_spline_surface::SurfParamType::U,
+            a.x,
+            a.y,
+            bb.y,
+        )
     } else if (a.y - bb.y).abs() <= zero_v {
-        (crate::nurbs::b_spline_surface::SurfParamType::V, a.y, a.x, bb.x)
+        (
+            crate::nurbs::b_spline_surface::SurfParamType::V,
+            a.y,
+            a.x,
+            bb.x,
+        )
     } else {
         return Ok(None);
     };
     let trim = if iso == crate::nurbs::b_spline_surface::SurfParamType::U {
-        crate::geom::extent2d::Extent2d::from_bounds(iso_value, crate::math::min2(from, to), iso_value, max2(from, to))
+        crate::geom::extent2d::Extent2d::from_bounds(
+            iso_value,
+            crate::math::min2(from, to),
+            iso_value,
+            max2(from, to),
+        )
     } else {
-        crate::geom::extent2d::Extent2d::from_bounds(crate::math::min2(from, to), iso_value, max2(from, to), iso_value)
+        crate::geom::extent2d::Extent2d::from_bounds(
+            crate::math::min2(from, to),
+            iso_value,
+            max2(from, to),
+            iso_value,
+        )
     };
-    let mut iso_curve = surface.create_iso_parametric_curve(k, iso, iso_value, 0.0, Some(&trim), false)?.curve;
+    let mut iso_curve = surface
+        .create_iso_parametric_curve(k, iso, iso_value, 0.0, Some(&trim), false)?
+        .curve;
     if to < from {
         let natural = iso_curve.natural_interval();
         iso_curve.reverse_parameterization(k, &natural)?;
@@ -771,7 +1061,10 @@ fn exact_bspline_of_edge(k: &Kernel, b: &Brep, edge: EdgeId, interval: Extent1d)
 }
 
 fn edge_curve(b: &Brep, edge: EdgeId) -> Result<&Curve> {
-    b.edge(edge)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))
+    b.edge(edge)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 /// An evaluation copy of the edge's curve carrying the edge's tolerance
@@ -801,13 +1094,38 @@ impl crate::geom::solution_array::SolutionObject for JoinCurve {
         }
     }
 }
-fn join_copied_curves(k: &Kernel, survivor: &mut Curve, survivor_end: bool, deleted: &mut Curve, deleted_end: bool, gap: f64) -> Result<()> {
+fn join_copied_curves(
+    k: &Kernel,
+    survivor: &mut Curve,
+    survivor_end: bool,
+    deleted: &mut Curve,
+    deleted_end: bool,
+    gap: f64,
+) -> Result<()> {
     use crate::curve::curve::CurveKind;
     let owner = survivor.owner();
     match survivor.kind_mut() {
-        CurveKind::Line(line) => line.join_with(u64::from(survivor_end), deleted, u64::from(deleted_end), Some(gap)),
-        CurveKind::Ellipse(ellipse) => ellipse.join_with(k, u64::from(survivor_end), deleted, u64::from(deleted_end), Some(gap), owner),
-        _ => bspline_curve_base_mut(survivor)?.join_with(k, survivor_end, bspline_curve_base_mut(deleted)?, deleted_end, Some(gap)),
+        CurveKind::Line(line) => line.join_with(
+            u64::from(survivor_end),
+            deleted,
+            u64::from(deleted_end),
+            Some(gap),
+        ),
+        CurveKind::Ellipse(ellipse) => ellipse.join_with(
+            k,
+            u64::from(survivor_end),
+            deleted,
+            u64::from(deleted_end),
+            Some(gap),
+            owner,
+        ),
+        _ => bspline_curve_base_mut(survivor)?.join_with(
+            k,
+            survivor_end,
+            bspline_curve_base_mut(deleted)?,
+            deleted_end,
+            Some(gap),
+        ),
     }
 }
 /// The `SmBSplineCurve` part of a curve of that kind. A line's NURB is made first when it
@@ -838,16 +1156,31 @@ pub(super) fn set_joined_edge_curve(
     delete_old: bool,
     notifications: Option<&mut EditNotifyEnv<'_>>,
 ) -> Result<()> {
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, fallback| {
-        let mut forwarded = crate::topology::edge::NotifyEnv {
-            records: env.records,
-            attributes: env.attributes,
-            context: env.context.as_deref_mut().or(fallback),
-            key_of: env.key_of,
-        };
-        let options = crate::topology::edge::SetCurveOptions { delete_old_curve: delete_old, ..crate::topology::edge::SetCurveOptions::default() };
-        crate::error::ignore_status(crate::topology::edge::set_curve(b, edge, curve, options, &mut forwarded, [None, None]))
-    })
+    with_notifications(
+        b,
+        notifications,
+        Some(&mut k.context),
+        |b, env, fallback| {
+            let mut forwarded = crate::topology::edge::NotifyEnv {
+                records: env.records,
+                attributes: env.attributes,
+                context: env.context.as_deref_mut().or(fallback),
+                key_of: env.key_of,
+            };
+            let options = crate::topology::edge::SetCurveOptions {
+                delete_old_curve: delete_old,
+                ..crate::topology::edge::SetCurveOptions::default()
+            };
+            crate::error::ignore_status(crate::topology::edge::set_curve(
+                b,
+                edge,
+                curve,
+                options,
+                &mut forwarded,
+                [None, None],
+            ))
+        },
+    )
 }
 /// `pCurveSurviveCopy->SetOwner(pSurvivingEdge)`: the owner is the edge, named by `b`'s
 /// own scheme ([`Brep::owner_identity`]) when that is fixed (`Notify`, `Arena`), else by
@@ -855,15 +1188,30 @@ pub(super) fn set_joined_edge_curve(
 /// notification (`SmObject::Notify` on the curve) is not delivered: the curve has no
 /// identity to notify under (the module's Deviations; as `topology.brep_p2`'s `SetCurve`
 /// helpers).
-pub(super) fn set_edge_curve_owner(b: &mut Brep, edge: EdgeId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
-    let brep = ObjectRef { type_code: crate::geom::a_object::BREP_TYPE, key: b.key() };
+pub(super) fn set_edge_curve_owner(
+    b: &mut Brep,
+    edge: EdgeId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
+    let brep = ObjectRef {
+        type_code: crate::geom::a_object::BREP_TYPE,
+        key: b.key(),
+    };
     with_notifications(b, notifications, None, |b, env, _| {
         let entity = crate::error::EntityRef::Edge(edge);
         let owner = match b.naming() {
-            crate::topology::NamingScheme::Notify | crate::topology::NamingScheme::Arena => b.owner_identity(entity),
-            crate::topology::NamingScheme::Caller | crate::topology::NamingScheme::Unknown => (env.key_of)(entity),
+            crate::topology::NamingScheme::Notify | crate::topology::NamingScheme::Arena => {
+                b.owner_identity(entity)
+            }
+            crate::topology::NamingScheme::Caller | crate::topology::NamingScheme::Unknown => {
+                (env.key_of)(entity)
+            }
         };
-        let curve = b.edge_mut(edge)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let curve = b
+            .edge_mut(edge)?
+            .curve
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let _ = curve.set_owner(Some(owner), Some(brep));
         b.set_geometry_owner_key(crate::error::EntityRef::Edge(edge), Some(owner));
         Ok(())
@@ -872,17 +1220,33 @@ pub(super) fn set_edge_curve_owner(b: &mut Brep, edge: EdgeId, notifications: Op
 
 /// `Notify(SM_NO_MERGE_IN_BREP, pSurvivingEdge, pEdgeToDelete, this)`
 /// ([`brep_p2::notify`], no B-rep cache held by the caller).
-fn notify_edge_merge(k: &mut Kernel, b: &mut Brep, survivor: EdgeId, deleted: EdgeId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+fn notify_edge_merge(
+    k: &mut Kernel,
+    b: &mut Brep,
+    survivor: EdgeId,
+    deleted: EdgeId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     let data = [
-        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Edge(survivor))),
-        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Edge(deleted))),
+        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Edge(
+            survivor,
+        ))),
+        Some(brep_p2::NotifyArg::Entity(crate::error::EntityRef::Edge(
+            deleted,
+        ))),
         Some(brep_p2::NotifyArg::Object(brep_p2::brep_ref(b))),
     ];
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, _| brep_p2::notify(b, env, None, NotifyOperation::MergeInBrep, data))
+    with_notifications(b, notifications, Some(&mut k.context), |b, env, _| {
+        brep_p2::notify(b, env, None, NotifyOperation::MergeInBrep, data)
+    })
 }
 /// `SER(pEU->GetOrCreateUVTrimCurve(pNewCurve))` with the declaration's defaults:
 /// no distance or deviation outputs, `bOKToMakeUVTrimCurve = TRUE`.
-fn get_or_create_uv_trim_curve(k: &Kernel, b: &mut Brep, eu: crate::topology::EdgeuseId) -> Result<()> {
+fn get_or_create_uv_trim_curve(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: crate::topology::EdgeuseId,
+) -> Result<()> {
     crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(k, b, eu, false, false, true)?.status
 }
 
@@ -904,7 +1268,8 @@ pub fn find_and_set_infinite_region(
     mut void_setting: SetRegionVoidType,
     bbox: Option<&Extent3d>,
 ) -> Result<()> {
-    let region = crate::topology::brep::p9::find_infinite_region(k, b, query, shell, bbox)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let region = crate::topology::brep::p9::find_infinite_region(k, b, query, shell, bbox)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     if let Some(shell) = shell {
         if shell_is_faceuse_shell(b, shell)? {
             void_setting = SetRegionVoidType::InfiniteRegionSwap;
@@ -956,7 +1321,15 @@ pub fn glue_with_body_identity(
     notifications: &mut EditNotifyEnv<'_>,
     body: ObjectRef,
 ) -> Result<()> {
-    glue_with_notification_identity(k, b, survivor, deleted, wire_edges, Some(notifications), Some(body))
+    glue_with_notification_identity(
+        k,
+        b,
+        survivor,
+        deleted,
+        wire_edges,
+        Some(notifications),
+        Some(body),
+    )
 }
 
 fn glue_with_notification_identity(
@@ -969,7 +1342,9 @@ fn glue_with_notification_identity(
     body: Option<ObjectRef>,
 ) -> Result<()> {
     let Some(env) = notifications else {
-        return plain_edit(k, b, |k, b, env| glue_with_notification_identity(k, b, survivor, deleted, wire_edges, Some(env), body));
+        return plain_edit(k, b, |k, b, env| {
+            glue_with_notification_identity(k, b, survivor, deleted, wire_edges, Some(env), body)
+        });
     };
     let mut notifications = Some(env);
     if survivor == deleted {
@@ -977,15 +1352,39 @@ fn glue_with_notification_identity(
     }
     let survivor = survivor.ok_or_else(|| SolidError::null_pointer(OP))?;
     let deleted = deleted.ok_or_else(|| SolidError::null_pointer(OP))?;
-    crate::error::ignore_status(notify_pre_edit_with_body(k, b, notifications.as_deref_mut(), body))?;
-    crate::error::ignore_status(notify_vertex_pre_edit_with_body(k, b, survivor, notifications.as_deref_mut(), body))?;
-    crate::error::ignore_status(notify_merge_with_body(k, b, survivor, deleted, notifications.as_deref_mut(), body))?;
+    crate::error::ignore_status(notify_pre_edit_with_body(
+        k,
+        b,
+        notifications.as_deref_mut(),
+        body,
+    ))?;
+    crate::error::ignore_status(notify_vertex_pre_edit_with_body(
+        k,
+        b,
+        survivor,
+        notifications.as_deref_mut(),
+        body,
+    ))?;
+    crate::error::ignore_status(notify_merge_with_body(
+        k,
+        b,
+        survivor,
+        deleted,
+        notifications.as_deref_mut(),
+        body,
+    ))?;
     for face in vertex::faces(b, deleted)? {
-        crate::error::ignore_status(notify_face_pre_edit_with_body(k, b, face, notifications.as_deref_mut(), body))?;
+        crate::error::ignore_status(notify_face_pre_edit_with_body(
+            k,
+            b,
+            face,
+            notifications.as_deref_mut(),
+            body,
+        ))?;
     }
     let distance = b.vertex(survivor)?.point.distance(b.vertex(deleted)?.point);
     let mut pair = None;
-    // Not upstream (WR-607, `fixes.glue_vertices_joins_every_region`; upstream fork change,
+    // Not upstream (WR-607, `fixes.glue_vertices_joins_every_region`; SolidCraft change,
     // tangency-labs/smlib 661f79c): every region both vertices are in has its pair of
     // shells, all of which the glue joins (a solid's vertex is in a shell of the solid's
     // region and one of the infinite region's); one pair is kept apart below for the
@@ -1012,7 +1411,8 @@ fn glue_with_notification_identity(
         return Ok(());
     }
     if vertex::is_shell_vertex(b, survivor)? {
-        let vu = vertex::primary_vertexuse(b, survivor)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let vu =
+            vertex::primary_vertexuse(b, survivor)?.ok_or_else(|| SolidError::null_pointer(OP))?;
         let crate::topology::VertexuseOwner::Shell(shell) = b.vertexuse(vu)?.owner else {
             return Err(SolidError::sm_err(OP));
         };
@@ -1020,8 +1420,14 @@ fn glue_with_notification_identity(
         if shell_vertexuse(b, shell)? != Some(vu) {
             return Err(SolidError::sm_err(OP));
         }
-        let region = b.shell(shell)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
-        crate::error::ignore_status(crate::error::passed_on(remove_region_shell(b, region, shell), k.fixes.brep_edit_statuses_pass_on)?)?;
+        let region = b
+            .shell(shell)?
+            .region
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        crate::error::ignore_status(crate::error::passed_on(
+            remove_region_shell(b, region, shell),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         destroy_shell(k, b, notifications.as_deref_mut(), shell)?;
         first = None;
         remove_vertexuse(b, survivor, vu)?;
@@ -1042,7 +1448,11 @@ fn glue_with_notification_identity(
             if del == last || surv == del || b.shell(del)?.is_vertex_shell() {
                 continue;
             }
-            let other_wires = if let Some(given) = wire_edges { given.to_vec() } else { shell_wire_edges(k, b, del)? };
+            let other_wires = if let Some(given) = wire_edges {
+                given.to_vec()
+            } else {
+                shell_wire_edges(k, b, del)?
+            };
             others.push((surv, del, other_wires));
         }
     }
@@ -1054,21 +1464,36 @@ fn glue_with_notification_identity(
     destroy_topology_record(b, crate::error::EntityRef::Vertex(deleted))?;
     if let Some(first) = first.filter(|&first| first != last) {
         if let Some(vu) = shell_vertexuse(b, last)? {
-            let vertex = b.vertexuse(vu)?.vertex.ok_or_else(|| SolidError::null_pointer(OP))?;
-            crate::error::ignore_status(crate::error::passed_on(remove_vertexuse(b, vertex, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
+            let vertex = b
+                .vertexuse(vu)?
+                .vertex
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            crate::error::ignore_status(crate::error::passed_on(
+                remove_vertexuse(b, vertex, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
             clear_shell_list(b, last)?;
             destroy_topology_record(b, crate::error::EntityRef::Vertexuse(vu))?;
         } else {
             transfer_shell_children(k, b, last, first, &wires)?;
         }
-        let region = b.shell(last)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
-        crate::error::ignore_status(crate::error::passed_on(remove_region_shell(b, region, last), k.fixes.brep_edit_statuses_pass_on)?)?;
+        let region = b
+            .shell(last)?
+            .region
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        crate::error::ignore_status(crate::error::passed_on(
+            remove_region_shell(b, region, last),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         destroy_shell(k, b, notifications.as_deref_mut(), last)?;
     }
     // WR-607: join the other regions' pairs as well.
     for (surv, del, other_wires) in others {
         transfer_shell_children(k, b, del, surv, &other_wires)?;
-        let region = b.shell(del)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let region = b
+            .shell(del)?
+            .region
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         remove_region_shell(b, region, del)?;
         destroy_shell(k, b, notifications.as_deref_mut(), del)?;
     }
@@ -1077,17 +1502,44 @@ fn glue_with_notification_identity(
 
 /// `Notify(SM_NO_PRE_EDIT, this, NULL, NULL)` ([`brep_p2::notify`], no B-rep cache
 /// held by the caller).
-pub(super) fn notify_pre_edit(k: &mut Kernel, b: &mut Brep, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+pub(super) fn notify_pre_edit(
+    k: &mut Kernel,
+    b: &mut Brep,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     notify_pre_edit_with_body(k, b, notifications, None)
 }
 
-fn notify_pre_edit_with_body(k: &mut Kernel, b: &mut Brep, notifications: Option<&mut EditNotifyEnv<'_>>, body: Option<ObjectRef>) -> Result<()> {
-    let data = [Some(brep_p2::NotifyArg::Object(body.unwrap_or_else(|| brep_p2::brep_ref(b)))), None, None];
+fn notify_pre_edit_with_body(
+    k: &mut Kernel,
+    b: &mut Brep,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+    body: Option<ObjectRef>,
+) -> Result<()> {
+    let data = [
+        Some(brep_p2::NotifyArg::Object(
+            body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+        )),
+        None,
+        None,
+    ];
     with_notifications(b, notifications, Some(&mut k.context), |b, env, _| {
-        brep_p2::notify_with_body_identity(b, env, None, NotifyOperation::PreEdit, data, body.unwrap_or_else(|| brep_p2::brep_ref(b)))
+        brep_p2::notify_with_body_identity(
+            b,
+            env,
+            None,
+            NotifyOperation::PreEdit,
+            data,
+            body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+        )
     })
 }
-pub(super) fn notify_vertex_pre_edit(k: &mut Kernel, b: &mut Brep, vertex: VertexId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+pub(super) fn notify_vertex_pre_edit(
+    k: &mut Kernel,
+    b: &mut Brep,
+    vertex: VertexId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     notify_vertex_pre_edit_with_body(k, b, vertex, notifications, None)
 }
 
@@ -1099,24 +1551,34 @@ fn notify_vertex_pre_edit_with_body(
     body: Option<ObjectRef>,
 ) -> Result<()> {
     let brep = body.unwrap_or_else(|| brep_p2::brep_ref(b));
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, fallback| {
-        let this = (env.key_of)(crate::error::EntityRef::Vertex(vertex));
-        vertex::notify(
-            b,
-            vertex,
-            env.records,
-            env.attributes,
-            env.context.as_deref_mut().or(fallback),
-            NotifyOperation::PreEdit,
-            this,
-            [Some(this), Some(brep), None],
-            &|vu| (env.key_of)(crate::error::EntityRef::Vertexuse(vu)),
-        )
-    })
+    with_notifications(
+        b,
+        notifications,
+        Some(&mut k.context),
+        |b, env, fallback| {
+            let this = (env.key_of)(crate::error::EntityRef::Vertex(vertex));
+            vertex::notify(
+                b,
+                vertex,
+                env.records,
+                env.attributes,
+                env.context.as_deref_mut().or(fallback),
+                NotifyOperation::PreEdit,
+                this,
+                [Some(this), Some(brep), None],
+                &|vu| (env.key_of)(crate::error::EntityRef::Vertexuse(vu)),
+            )
+        },
+    )
 }
 /// `pFace->Notify(SM_NO_PRE_EDIT, pFace, this, NULL)` ([`crate::topology::face::p3::notify`]);
 /// no caller holds the surface's trimmed surface cache.
-pub(super) fn notify_face_pre_edit(k: &mut Kernel, b: &mut Brep, face: FaceId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+pub(super) fn notify_face_pre_edit(
+    k: &mut Kernel,
+    b: &mut Brep,
+    face: FaceId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     notify_face_pre_edit_with_body(k, b, face, notifications, None)
 }
 
@@ -1128,16 +1590,28 @@ fn notify_face_pre_edit_with_body(
     body: Option<ObjectRef>,
 ) -> Result<()> {
     let brep = body.unwrap_or_else(|| brep_p2::brep_ref(b));
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, fallback| {
-        let this = (env.key_of)(crate::error::EntityRef::Face(face));
-        let mut forwarded = crate::topology::edge::NotifyEnv {
-            records: env.records,
-            attributes: env.attributes,
-            context: env.context.as_deref_mut().or(fallback),
-            key_of: env.key_of,
-        };
-        crate::topology::face::p3::notify(b, face, &mut forwarded, None, NotifyOperation::PreEdit, [Some(this), Some(brep), None])
-    })
+    with_notifications(
+        b,
+        notifications,
+        Some(&mut k.context),
+        |b, env, fallback| {
+            let this = (env.key_of)(crate::error::EntityRef::Face(face));
+            let mut forwarded = crate::topology::edge::NotifyEnv {
+                records: env.records,
+                attributes: env.attributes,
+                context: env.context.as_deref_mut().or(fallback),
+                key_of: env.key_of,
+            };
+            crate::topology::face::p3::notify(
+                b,
+                face,
+                &mut forwarded,
+                None,
+                NotifyOperation::PreEdit,
+                [Some(this), Some(brep), None],
+            )
+        },
+    )
 }
 fn shell_vertexuse(b: &Brep, shell: ShellId) -> Result<Option<VertexuseId>> {
     let shell = b.shell(shell)?;
@@ -1156,7 +1630,12 @@ fn remove_region_shell(b: &mut Brep, region: RegionId, shell: ShellId) -> Result
 /// `delete pShell` after detachment from its region ([`crate::topology::shell::destroy`]:
 /// `~SmShell`'s `SM_NO_DESTRUCTION` and `~SmAObject`'s `ClearAttributes`) under the
 /// edit's notification environment.
-fn destroy_shell(k: &mut Kernel, b: &mut Brep, env: Option<&mut EditNotifyEnv<'_>>, shell: ShellId) -> Result<()> {
+fn destroy_shell(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: Option<&mut EditNotifyEnv<'_>>,
+    shell: ShellId,
+) -> Result<()> {
     let env = env.ok_or_else(|| SolidError::null_pointer(OP))?;
     crate::topology::shell::destroy(k, b, shell, env)
 }
@@ -1172,7 +1651,10 @@ fn destroy_topology_record(b: &mut Brep, entity: crate::error::EntityRef) -> Res
     match entity {
         E::Vertexuse(id) => b.remove_vertexuse_record(id).map(drop),
         E::Vertex(id) => b.remove_vertex_record(id).map(drop),
-        _ => Err(SolidError::invalid_input(OP, "unexpected record to destroy")),
+        _ => Err(SolidError::invalid_input(
+            OP,
+            "unexpected record to destroy",
+        )),
     }
 }
 fn clear_shell_list(b: &mut Brep, shell: ShellId) -> Result<()> {
@@ -1183,7 +1665,13 @@ fn clear_shell_list(b: &mut Brep, shell: ShellId) -> Result<()> {
 fn shell_wire_edges(k: &mut Kernel, b: &Brep, shell: ShellId) -> Result<Vec<EdgeId>> {
     crate::topology::shell::wire_edges(k, b, shell)
 }
-fn transfer_shell_children(k: &mut Kernel, b: &mut Brep, source: ShellId, target: ShellId, wire_edges: &[EdgeId]) -> Result<()> {
+fn transfer_shell_children(
+    k: &mut Kernel,
+    b: &mut Brep,
+    source: ShellId,
+    target: ShellId,
+    wire_edges: &[EdgeId],
+) -> Result<()> {
     let wires: Vec<_> = wire_edges.iter().copied().map(Some).collect();
     crate::topology::shell::transfer_children(k, b, source, target, Some(&wires))
 }
@@ -1258,7 +1746,12 @@ pub fn make_edge_in_face_with_uv_curve(
 ) -> Result<()> {
     with_p3_notifications(k, b, notifications, |k, b, env| {
         make_edge_with_backend(
-            &mut ArenaFaceEdge { k, b, env, curve_ref: &edge_curve_identity },
+            &mut ArenaFaceEdge {
+                k,
+                b,
+                env,
+                curve_ref: &edge_curve_identity,
+            },
             editing_enabled,
             face,
             start,
@@ -1298,7 +1791,12 @@ pub fn make_edge_in_face_in(
 ) -> Result<()> {
     let editing_enabled = b.editing_enabled();
     make_edge_with_backend(
-        &mut ArenaFaceEdge { k, b, env, curve_ref },
+        &mut ArenaFaceEdge {
+            k,
+            b,
+            env,
+            curve_ref,
+        },
         editing_enabled,
         face,
         start,
@@ -1372,12 +1870,42 @@ pub(crate) fn make_edge_with_backend<B: FaceEdgeBackend>(
         (interval.min(), interval.max(), OrientType::Opposite)
     };
     let first = b
-        .sector(f, start, &curve, uv_curve.as_ref(), t_start, t_end, orientation, b.tolerance()?, false)?
+        .sector(
+            f,
+            start,
+            &curve,
+            uv_curve.as_ref(),
+            t_start,
+            t_end,
+            orientation,
+            b.tolerance()?,
+            false,
+        )?
         .ok_or_else(|| SolidError::null_pointer(NO_VERTEX_SECTOR_OP))?;
     let last = b
-        .sector(f, end, &curve, uv_curve.as_ref(), t_end, t_start, end_orientation, b.tolerance()?, false)?
+        .sector(
+            f,
+            end,
+            &curve,
+            uv_curve.as_ref(),
+            t_end,
+            t_start,
+            end_orientation,
+            b.tolerance()?,
+            false,
+        )?
         .ok_or_else(|| SolidError::null_pointer(NO_VERTEX_SECTOR_OP))?;
-    b.insert(f, first, last, curve, uv_curve, interval, orientation, max_gap_3d, output)
+    b.insert(
+        f,
+        first,
+        last,
+        curve,
+        uv_curve,
+        interval,
+        orientation,
+        max_gap_3d,
+        output,
+    )
 }
 
 struct ArenaFaceEdge<'a, 'e> {
@@ -1411,7 +1939,19 @@ impl FaceEdgeBackend for ArenaFaceEdge<'_, '_> {
         tolerance: f64,
         all: bool,
     ) -> Result<Option<VertexuseId>> {
-        find_vertex_sector(self.k, self.b, f, v, c, uv, start, end, orientation, tolerance, all)
+        find_vertex_sector(
+            self.k,
+            self.b,
+            f,
+            v,
+            c,
+            uv,
+            start,
+            end,
+            orientation,
+            tolerance,
+            all,
+        )
     }
     fn insert(
         &mut self,
@@ -1425,7 +1965,21 @@ impl FaceEdgeBackend for ArenaFaceEdge<'_, '_> {
         gap: f64,
         out: &mut EdgeInFace,
     ) -> Result<()> {
-        make_edge_in_face_with_vu(self.k, self.b, self.env, f, first, last, c, uv, interval, orientation, gap, out, self.curve_ref)
+        make_edge_in_face_with_vu(
+            self.k,
+            self.b,
+            self.env,
+            f,
+            first,
+            last,
+            c,
+            uv,
+            interval,
+            orientation,
+            gap,
+            out,
+            self.curve_ref,
+        )
     }
 }
 
@@ -1503,20 +2057,36 @@ fn make_edge_in_face_with_vu(
         env,
         curve_ref,
     )?;
-    *output = EdgeInFace { edge: Some(made.edge), loop_: made.loop_, face: made.face };
+    *output = EdgeInFace {
+        edge: Some(made.edge),
+        loop_: made.loop_,
+        face: made.face,
+    };
     Ok(())
 }
 
 /// A call-local identity for an edge's curve: the type code above the edge index,
 /// outside the arena identities' key space (bare indices), as `heal::stitch` does.
 fn edge_curve_identity(edge: EdgeId, type_code: i64) -> ObjectRef {
-    ObjectRef { type_code, key: crate::geom::attribute::ObjectKey((type_code.unsigned_abs() << 32) | u64::from(edge.index())) }
+    ObjectRef {
+        type_code,
+        key: crate::geom::attribute::ObjectKey(
+            (type_code.unsigned_abs() << 32) | u64::from(edge.index()),
+        ),
+    }
 }
 
 /// Makes the selected regions manifold. `None` means all non-infinite regions;
 /// `Some(&[])` means no regions and returns the native `SM_ERR`.
-pub fn make_manifold(k: &mut Kernel, b: &mut Brep, regions_to_keep: Option<&[RegionId]>, keep_interior_faces: bool) -> Result<()> {
-    plain_edit(k, b, |k, b, env| make_manifold_in(k, b, regions_to_keep, keep_interior_faces, env))
+pub fn make_manifold(
+    k: &mut Kernel,
+    b: &mut Brep,
+    regions_to_keep: Option<&[RegionId]>,
+    keep_interior_faces: bool,
+) -> Result<()> {
+    plain_edit(k, b, |k, b, env| {
+        make_manifold_in(k, b, regions_to_keep, keep_interior_faces, env)
+    })
 }
 
 /// [`make_manifold`] under the edit's notification environment ([`plain_edit`]).
@@ -1548,8 +2118,14 @@ fn make_manifold_in(
         }
         for face in brep_faces(b)? {
             let (first, last) = face_shells(b, face)?;
-            let r1 = b.shell(first)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let r2 = b.shell(last)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let r1 = b
+                .shell(first)?
+                .region
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            let r2 = b
+                .shell(last)?
+                .region
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let keep1 = regions.contains(&r1);
             let keep2 = regions.contains(&r2);
             if r1 != r2 && (keep1 != keep2 || (keep_interior_faces && keep1)) {
@@ -1602,7 +2178,14 @@ fn face_shells(b: &Brep, face: FaceId) -> Result<(ShellId, ShellId)> {
     let (a, z) = crate::topology::face::p2::faceuses(b, face)?;
     let a = a.ok_or_else(|| SolidError::null_pointer(OP))?;
     let z = z.ok_or_else(|| SolidError::null_pointer(OP))?;
-    Ok((b.faceuse(a)?.shell.ok_or_else(|| SolidError::null_pointer(OP))?, b.faceuse(z)?.shell.ok_or_else(|| SolidError::null_pointer(OP))?))
+    Ok((
+        b.faceuse(a)?
+            .shell
+            .ok_or_else(|| SolidError::null_pointer(OP))?,
+        b.faceuse(z)?
+            .shell
+            .ok_or_else(|| SolidError::null_pointer(OP))?,
+    ))
 }
 /// `SmBrep::DeleteFace(face, bDeleteEdgesVertices, bDoRegionNesting, NULL,
 /// pOptRegionToKeep)` ([`crate::topology::brep::p3::delete_face`]), notifying as
@@ -1617,7 +2200,11 @@ fn delete_face(
     keep_region: Option<RegionId>,
 ) -> Result<()> {
     use crate::topology::brep::p3 as brep_p3;
-    let options = brep_p3::DeleteFaceOptions { delete_edges_vertices, do_region_nesting: nest, region_to_keep: keep_region };
+    let options = brep_p3::DeleteFaceOptions {
+        delete_edges_vertices,
+        do_region_nesting: nest,
+        region_to_keep: keep_region,
+    };
     with_p3_notifications(k, b, notifications, |k, b, env| {
         let mut marks = crate::topology::topology_traverser::Marks::default();
         brep_p3::delete_face(k, b, env, &mut marks, face, options).map(drop)
@@ -1648,7 +2235,9 @@ pub fn remove_topological_with_notifications(
     notifications: Option<&mut EditNotifyEnv<'_>>,
 ) -> Result<()> {
     let Some(env) = notifications else {
-        return plain_edit(k, b, |k, b, env| remove_topological_with_notifications(k, b, keep_edges, keep_vertices, Some(env)));
+        return plain_edit(k, b, |k, b, env| {
+            remove_topological_with_notifications(k, b, keep_edges, keep_vertices, Some(env))
+        });
     };
     let mut notifications = Some(env);
     let previous = set_editing_enabled(b, true);
@@ -1656,7 +2245,9 @@ pub fn remove_topological_with_notifications(
         for edge in brep_edges(b)? {
             // IsTopological can expand a surface even when this edge is on the
             // keep list. Do not move the keep-list test before this call.
-            let Some(topological) = crate::error::ignored(crate::topology::edge::is_topological(k, b, edge, 1.0))? else {
+            let Some(topological) =
+                crate::error::ignored(crate::topology::edge::is_topological(k, b, edge, 1.0))?
+            else {
                 continue;
             };
             if !topological.is_topological {
@@ -1665,17 +2256,26 @@ pub fn remove_topological_with_notifications(
             if keep_edges.is_some_and(|keep| keep.contains(&edge)) {
                 continue;
             }
-            let keep = topological.surf_to_keep.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let keep = topological
+                .surf_to_keep
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let edgeuses = crate::topology::edge::edgeuses(b, edge, None, None)?;
             let first = *edgeuses.first().ok_or_else(|| SolidError::sm_err(OP))?;
             let third = *edgeuses.get(2).ok_or_else(|| SolidError::sm_err(OP))?;
-            let face0 = crate::topology::edgeuse::p1::face(b, first)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let face1 = crate::topology::edgeuse::p1::face(b, third)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let face0 = crate::topology::edgeuse::p1::face(b, first)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            let face1 = crate::topology::edgeuse::p1::face(b, third)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             // A face owns one surface value. Equal owner metadata on two
             // values cannot establish pointer identity.
             let same_surface = face0 == face1;
             if !same_surface {
-                let domain = b.face(keep)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?.natural_uv_domain_with_nurb(k)?;
+                let domain = b
+                    .face(keep)?
+                    .surface
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP))?
+                    .natural_uv_domain_with_nurb(k)?;
                 crate::topology::face::p2::set_uv_domain(b, keep, &domain)?;
                 let tolerance = b.face(keep)?.tolerance;
                 if topological.dist_between > tolerance / 10.0 {
@@ -1684,7 +2284,8 @@ pub fn remove_topological_with_notifications(
             }
             // Return the kept surface's current owner after the deletion. Its
             // former face id can become stale when DeleteEdge merges the faces.
-            let current_face = delete_edge_keep_surface(k, b, edge, keep, notifications.as_deref_mut())?;
+            let current_face =
+                delete_edge_keep_surface(k, b, edge, keep, notifications.as_deref_mut())?;
             let domain = topological.merged_face_domain.unwrap_or_default();
             crate::topology::face::p2::set_uv_domain(b, current_face, &domain)?;
         }
@@ -1693,7 +2294,8 @@ pub fn remove_topological_with_notifications(
                 delete_vertex(k, b, vertex, notifications.as_deref_mut())?;
                 continue;
             }
-            if crate::error::ignored(vertex::is_topological_vertex(k, b, vertex))?.unwrap_or(false) {
+            if crate::error::ignored(vertex::is_topological_vertex(k, b, vertex))?.unwrap_or(false)
+            {
                 if keep_vertices.is_some_and(|keep| keep.contains(&vertex)) {
                     continue;
                 }
@@ -1738,14 +2340,24 @@ fn delete_edge_keep_surface(
     if b.face(surface_face).is_ok() {
         return Ok(surface_face);
     }
-    faces.into_iter().find(|&f| b.face(f).is_ok_and(|r| r.surface.is_some())).ok_or_else(|| SolidError::null_pointer(OP))
+    faces
+        .into_iter()
+        .find(|&f| b.face(f).is_ok_and(|r| r.surface.is_some()))
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 /// Removes the requested faces then their wire edges and shell vertices.
 /// Even an empty list advances and releases one unlocked context traversal mark.
 /// Editing-disabled refusal occurs before the mark is acquired.
-pub fn remove_faces(k: &mut Kernel, b: &mut Brep, editing_enabled: bool, faces: &[FaceId]) -> Result<()> {
-    plain_edit(k, b, |k, b, env| remove_faces_in(k, b, editing_enabled, faces, env))
+pub fn remove_faces(
+    k: &mut Kernel,
+    b: &mut Brep,
+    editing_enabled: bool,
+    faces: &[FaceId],
+) -> Result<()> {
+    plain_edit(k, b, |k, b, env| {
+        remove_faces_in(k, b, editing_enabled, faces, env)
+    })
 }
 
 /// [`remove_faces`] under the caller's notification environment `env` (the objects'
@@ -1754,12 +2366,24 @@ pub fn remove_faces(k: &mut Kernel, b: &mut Brep, editing_enabled: bool, faces: 
 /// # Errors
 ///
 /// Those of [`remove_faces`].
-pub fn remove_faces_notified(k: &mut Kernel, b: &mut Brep, editing_enabled: bool, faces: &[FaceId], env: &mut EditNotifyEnv<'_>) -> Result<()> {
+pub fn remove_faces_notified(
+    k: &mut Kernel,
+    b: &mut Brep,
+    editing_enabled: bool,
+    faces: &[FaceId],
+    env: &mut EditNotifyEnv<'_>,
+) -> Result<()> {
     remove_faces_in(k, b, editing_enabled, faces, env)
 }
 
 /// [`remove_faces`] under the edit's notification environment ([`plain_edit`]).
-fn remove_faces_in(k: &mut Kernel, b: &mut Brep, editing_enabled: bool, faces: &[FaceId], env: &mut EditNotifyEnv<'_>) -> Result<()> {
+fn remove_faces_in(
+    k: &mut Kernel,
+    b: &mut Brep,
+    editing_enabled: bool,
+    faces: &[FaceId],
+    env: &mut EditNotifyEnv<'_>,
+) -> Result<()> {
     require_editing(editing_enabled)?;
     let mut mark = MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS)?;
     let result = (|| {
@@ -1820,7 +2444,12 @@ pub struct StitchAndOrientOptions {
 
 impl Default for StitchAndOrientOptions {
     fn default() -> Self {
-        Self { stitch_tolerance: -0.1, allow_spine_edges: false, faces_to_swap: None, just_unify: None }
+        Self {
+            stitch_tolerance: -0.1,
+            allow_spine_edges: false,
+            faces_to_swap: None,
+            just_unify: None,
+        }
     }
 }
 
@@ -1847,7 +2476,11 @@ pub fn initial_stitch_tolerance(brep_tolerance: f64, requested: f64) -> f64 {
 /// ([`crate::topology::brep::p3::with_kernel_callbacks`]), which the guard refuses
 /// inside another edit, and upstream's `SmBrep::StitchFaces` has no edit scope to
 /// nest. Only the orientation pass needs the caller's notification environment.
-pub fn stitch_and_orient(k: &mut Kernel, b: &mut Brep, options: &StitchAndOrientOptions) -> Result<()> {
+pub fn stitch_and_orient(
+    k: &mut Kernel,
+    b: &mut Brep,
+    options: &StitchAndOrientOptions,
+) -> Result<()> {
     stitch_and_orient_with_identity(k, b, options, None)
 }
 
@@ -1869,19 +2502,44 @@ pub fn stitch_and_orient_with_identity(
     let mut lamina = 0;
     let mut tolerance = initial_stitch_tolerance(b.tolerance(), options.stitch_tolerance);
     crate::error::ignore_status(crate::error::passed_on(
-        stitch_faces(k, b, tolerance, options.allow_spine_edges, &mut lamina, identity),
+        stitch_faces(
+            k,
+            b,
+            tolerance,
+            options.allow_spine_edges,
+            &mut lamina,
+            identity,
+        ),
         k.fixes.brep_edit_statuses_pass_on,
     )?)?;
     if lamina > 1 {
-        tolerance = if options.stitch_tolerance <= 0.0 { tolerance * 20.0 } else { tolerance * 10.0 };
+        tolerance = if options.stitch_tolerance <= 0.0 {
+            tolerance * 20.0
+        } else {
+            tolerance * 10.0
+        };
         crate::error::ignore_status(crate::error::passed_on(
-            stitch_faces(k, b, tolerance, options.allow_spine_edges, &mut lamina, identity),
+            stitch_faces(
+                k,
+                b,
+                tolerance,
+                options.allow_spine_edges,
+                &mut lamina,
+                identity,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
     }
     plain_edit(k, b, |k, b, env| {
         crate::error::ignore_status(crate::error::passed_on(
-            orient_trimmed_surfaces(k, b, Some(env), true, options.just_unify.unwrap_or(lamina > 0), options.faces_to_swap.as_deref()),
+            orient_trimmed_surfaces(
+                k,
+                b,
+                Some(env),
+                true,
+                options.just_unify.unwrap_or(lamina > 0),
+                options.faces_to_swap.as_deref(),
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         Ok(())
@@ -1909,18 +2567,45 @@ pub(crate) fn stitch_and_orient_notified(
     let mut lamina = 0;
     let mut tolerance = initial_stitch_tolerance(b.tolerance(), options.stitch_tolerance);
     crate::error::ignore_status(crate::error::passed_on(
-        stitch_faces_notified(k, b, tolerance, options.allow_spine_edges, &mut lamina, env, curve_identity),
+        stitch_faces_notified(
+            k,
+            b,
+            tolerance,
+            options.allow_spine_edges,
+            &mut lamina,
+            env,
+            curve_identity,
+        ),
         k.fixes.brep_edit_statuses_pass_on,
     )?)?;
     if lamina > 1 {
-        tolerance = if options.stitch_tolerance <= 0.0 { tolerance * 20.0 } else { tolerance * 10.0 };
+        tolerance = if options.stitch_tolerance <= 0.0 {
+            tolerance * 20.0
+        } else {
+            tolerance * 10.0
+        };
         crate::error::ignore_status(crate::error::passed_on(
-            stitch_faces_notified(k, b, tolerance, options.allow_spine_edges, &mut lamina, env, curve_identity),
+            stitch_faces_notified(
+                k,
+                b,
+                tolerance,
+                options.allow_spine_edges,
+                &mut lamina,
+                env,
+                curve_identity,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
     }
     crate::error::ignore_status(crate::error::passed_on(
-        orient_trimmed_surfaces(k, b, Some(env), true, options.just_unify.unwrap_or(lamina > 0), options.faces_to_swap.as_deref()),
+        orient_trimmed_surfaces(
+            k,
+            b,
+            Some(env),
+            true,
+            options.just_unify.unwrap_or(lamina > 0),
+            options.faces_to_swap.as_deref(),
+        ),
         k.fixes.brep_edit_statuses_pass_on,
     )?)?;
     Ok(())
@@ -1936,9 +2621,21 @@ fn stitch_faces_notified(
     env: &mut EditNotifyEnv<'_>,
     curve_identity: crate::topology::brep::p9::CurveIdentity<'_>,
 ) -> Result<()> {
-    let mut edits = crate::heal::stitch::p1::BorrowedStitchEdits { env, curve_identity };
-    let out = crate::topology::brep::p4::stitch_faces_with_context(k, b, tolerance, None, allow_spine, None, Some(&mut edits))?;
-    *lamina = usize::try_from(out.lamina_edges).map_err(|_| SolidError::invalid_input(OP, "lamina edge count"))?;
+    let mut edits = crate::heal::stitch::p1::BorrowedStitchEdits {
+        env,
+        curve_identity,
+    };
+    let out = crate::topology::brep::p4::stitch_faces_with_context(
+        k,
+        b,
+        tolerance,
+        None,
+        allow_spine,
+        None,
+        Some(&mut edits),
+    )?;
+    *lamina = usize::try_from(out.lamina_edges)
+        .map_err(|_| SolidError::invalid_input(OP, "lamina edge count"))?;
     Ok(())
 }
 
@@ -1952,8 +2649,16 @@ fn stitch_faces(
     lamina: &mut usize,
     identity: Option<crate::query::brep::BrepIdentity<'_>>,
 ) -> Result<()> {
-    let out = crate::topology::brep::p4::stitch_faces_with_identity(k, b, tolerance, None, allow_spine, identity)?;
-    *lamina = usize::try_from(out.lamina_edges).map_err(|_| SolidError::invalid_input(OP, "lamina edge count"))?;
+    let out = crate::topology::brep::p4::stitch_faces_with_identity(
+        k,
+        b,
+        tolerance,
+        None,
+        allow_spine,
+        identity,
+    )?;
+    *lamina = usize::try_from(out.lamina_edges)
+        .map_err(|_| SolidError::invalid_input(OP, "lamina edge count"))?;
     Ok(())
 }
 
@@ -1970,7 +2675,16 @@ fn orient_trimmed_surfaces(
 ) -> Result<()> {
     with_p3_notifications(k, b, notifications, |k, b, env| {
         let mut marks = crate::topology::topology_traverser::Marks::default();
-        crate::topology::brep::p3::orient_trimmed_surfaces(k, b, env, &mut marks, normals_outward, just_unify, faces_to_swap).map(drop)
+        crate::topology::brep::p3::orient_trimmed_surfaces(
+            k,
+            b,
+            env,
+            &mut marks,
+            normals_outward,
+            just_unify,
+            faces_to_swap,
+        )
+        .map(drop)
     })
 }
 
@@ -1994,7 +2708,9 @@ pub fn squeeze_face(
     stitch_tolerance: Option<f64>,
     output: &mut SqueezedFace,
 ) -> Result<()> {
-    plain_edit(k, b, |k, b, env| squeeze_face_in(k, b, editing_enabled, face, stitch_tolerance, output, env))
+    plain_edit(k, b, |k, b, env| {
+        squeeze_face_in(k, b, editing_enabled, face, stitch_tolerance, output, env)
+    })
 }
 
 /// [`squeeze_face`] under the edit's notification environment ([`plain_edit`]).
@@ -2014,12 +2730,15 @@ pub(crate) fn squeeze_face_in(
     let mut lock = crate::topology::brep::p1::LockBrepBox::new(k, b)?;
     let b = lock.brep();
     let result = (|| {
-        let tolerance = stitch_tolerance.unwrap_or_else(|| crate::geom::tol::xsect_tol_3d_from_zones(k, b.tolerance(), b.tolerance()));
+        let tolerance = stitch_tolerance.unwrap_or_else(|| {
+            crate::geom::tol::xsect_tol_3d_from_zones(k, b.tolerance(), b.tolerance())
+        });
         // DoRegionNesting, FastEdgeCompare, IgnoreProblems, ValidateResult,
         // SqueezeSmallEdges, MakingManifoldSolid, RemoveLaminarSlivers.
         // SplitEdgesWithVertices retains the manager's native default TRUE.
         let mut callback = crate::heal::stitch::p1::DefaultStitchCallback::new();
-        let mut stitch = crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, false, false);
+        let mut stitch =
+            crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, false, false);
         stitch.fast_edge_compare = true;
         stitch.ignore_problems = true;
         stitch.squeeze_small_edges = true;
@@ -2031,8 +2750,14 @@ pub(crate) fn squeeze_face_in(
         let nest = (shell_size(b, shell1)? == 1 || shell_size(b, shell2)? == 1) && shell1 != shell2;
         let mut keep_region = None;
         if nest {
-            let r1 = b.shell(shell1)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let r2 = b.shell(shell2)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let r1 = b
+                .shell(shell1)?
+                .region
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            let r2 = b
+                .shell(shell2)?
+                .region
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let n1 = region_size(b, r1)?;
             let n2 = region_size(b, r2)?;
             let keep_first = if region_is_infinite(b, r1)? {
@@ -2055,7 +2780,9 @@ pub(crate) fn squeeze_face_in(
         // silent, and a sliver's two edges stayed apart where upstream glues them.
         let mut edits = crate::heal::stitch::p1::BorrowedStitchEdits {
             env: &mut *env,
-            curve_identity: crate::topology::brep::p9::CurveIdentity::Actual(&crate::topology::brep::p9::issue_curve_identity),
+            curve_identity: crate::topology::brep::p9::CurveIdentity::Actual(
+                &crate::topology::brep::p9::issue_curve_identity,
+            ),
         };
         stitch.edits = Some(&mut edits);
         // After face deletion, ordinary stitch failures record SM_ERR but do
@@ -2063,7 +2790,11 @@ pub(crate) fn squeeze_face_in(
         let mut failed = false;
         let vlist_opt = crate::error::ignored(stitch.stitch_vertex_list(k, b, &mut vertices))?;
         let (surviving, deleted_vertices, deleted_edges) = if let Some(vlist) = vlist_opt {
-            (vlist.surviving.into_iter().map(Some).collect::<Vec<_>>(), vlist.deleted, vlist.deleted_edges)
+            (
+                vlist.surviving.into_iter().map(Some).collect::<Vec<_>>(),
+                vlist.deleted,
+                vlist.deleted_edges,
+            )
         } else {
             failed = true;
             (Vec::new(), Vec::new(), Vec::new())
@@ -2072,7 +2803,12 @@ pub(crate) fn squeeze_face_in(
         output.deleted_edges.extend_from_slice(&deleted_edges);
         vertices.clone_from(&surviving);
 
-        let split_opt = crate::error::ignored(stitch.split_edges_with_vertices(k, b, &mut vertices, &mut edges))?;
+        let split_opt = crate::error::ignored(stitch.split_edges_with_vertices(
+            k,
+            b,
+            &mut vertices,
+            &mut edges,
+        ))?;
         let mut new_edges = if let Some(res) = split_opt {
             res.new_edges
         } else {
@@ -2088,7 +2824,11 @@ pub(crate) fn squeeze_face_in(
             Vec::new()
         };
 
-        let temporary: Vec<_> = new_edges.iter().copied().filter(|edge| deleted_edges.contains(edge)).collect();
+        let temporary: Vec<_> = new_edges
+            .iter()
+            .copied()
+            .filter(|edge| deleted_edges.contains(edge))
+            .collect();
         new_edges.retain(|edge| !temporary.contains(edge));
         deleted_edges.retain(|edge| !temporary.contains(edge));
         output.deleted_vertices.extend(deleted_vertices);
@@ -2127,7 +2867,13 @@ fn cleanup_status(result: Result<()>, failed: &mut bool) -> Result<()> {
 /// precedes notifications, geometry conversion and tolerance scaling, even with
 /// `scale_tolerances = true`. Nonidentity transformation requires part 2's Notify
 /// before any point or geometry is changed; those continuations are uncertified.
-pub fn transform(k: &mut Kernel, b: &mut Brep, placement: &Axis2Placement, scale: Option<Vec3>, scale_tolerances: bool) -> Result<()> {
+pub fn transform(
+    k: &mut Kernel,
+    b: &mut Brep,
+    placement: &Axis2Placement,
+    scale: Option<Vec3>,
+    scale_tolerances: bool,
+) -> Result<()> {
     transform_with_notifications(k, b, placement, scale, scale_tolerances, None)
 }
 
@@ -2143,7 +2889,9 @@ pub fn transform_with_notifications(
     if let Some(env) = notifications {
         transform_in(k, b, placement, scale, scale_tolerances, env)
     } else {
-        plain_edit(k, b, |k, b, env| transform_in(k, b, placement, scale, scale_tolerances, env))
+        plain_edit(k, b, |k, b, env| {
+            transform_in(k, b, placement, scale, scale_tolerances, env)
+        })
     }
 }
 
@@ -2157,18 +2905,32 @@ fn transform_in(
 ) -> Result<()> {
     let owner_keys = env.key_of;
     let mut notifications = Some(env);
-    if placement.is_identity(crate::math::EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(Vec3::new(1.0, 1.0, 1.0))) {
+    if placement.is_identity(crate::math::EFF_ZERO)
+        && scale.is_none_or(|s| s.approx_eq(Vec3::new(1.0, 1.0, 1.0)))
+    {
         return Ok(());
     }
     crate::error::ignore_status(notify_pre_edit(k, b, notifications.as_deref_mut()))?;
-    if scale.is_some_and(|s| !crate::geom::tol::are_same(s.x, s.y) || !crate::geom::tol::are_same(s.x, s.z) || s.x < crate::math::EFF_ZERO) {
-        crate::error::ignore_status(crate::error::passed_on(turn_to_nurbs(k, b, notifications.as_deref_mut()), k.fixes.brep_edit_statuses_pass_on)?)?;
+    if scale.is_some_and(|s| {
+        !crate::geom::tol::are_same(s.x, s.y)
+            || !crate::geom::tol::are_same(s.x, s.z)
+            || s.x < crate::math::EFF_ZERO
+    }) {
+        crate::error::ignore_status(crate::error::passed_on(
+            turn_to_nurbs(k, b, notifications.as_deref_mut()),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
     let mut bbox = Extent3d::new();
     let vertices = brep_vertices(b)?;
     for &vertex in &vertices {
         let mut point = b.vertex(vertex)?.point;
-        crate::error::ignore_status(notify_vertex_pre_edit(k, b, vertex, notifications.as_deref_mut()))?;
+        crate::error::ignore_status(notify_vertex_pre_edit(
+            k,
+            b,
+            vertex,
+            notifications.as_deref_mut(),
+        ))?;
         if let Some(scale) = scale {
             point.x *= scale.x;
             point.y *= scale.y;
@@ -2179,10 +2941,23 @@ fn transform_in(
         bbox.add_point(point);
     }
     for edge in crate::topology::brep::p1::curve_owners(b, None, &|e| {
-        transform_owner_key(b, crate::EntityRef::Edge(e), owner_keys(crate::EntityRef::Edge(e)))
+        transform_owner_key(
+            b,
+            crate::EntityRef::Edge(e),
+            owner_keys(crate::EntityRef::Edge(e)),
+        )
     })? {
-        crate::error::ignore_status(notify_edge_pre_edit(k, b, edge, notifications.as_deref_mut()))?;
-        let curve = b.edge_mut(edge)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+        crate::error::ignore_status(notify_edge_pre_edit(
+            k,
+            b,
+            edge,
+            notifications.as_deref_mut(),
+        ))?;
+        let curve = b
+            .edge_mut(edge)?
+            .curve
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         curve.transform(k, placement, scale)?;
     }
     let mut rectangular: Vec<_> = brep_faces(b)?.into_iter().map(Some).collect();
@@ -2194,17 +2969,44 @@ fn transform_in(
         }
     }
     for face in crate::topology::brep::p1::surface_owners(b, None, &|f| {
-        transform_owner_key(b, crate::EntityRef::Face(f), owner_keys(crate::EntityRef::Face(f)))
+        transform_owner_key(
+            b,
+            crate::EntityRef::Face(f),
+            owner_keys(crate::EntityRef::Face(f)),
+        )
     })? {
-        crate::error::ignore_status(notify_face_pre_edit(k, b, face, notifications.as_deref_mut()))?;
+        crate::error::ignore_status(notify_face_pre_edit(
+            k,
+            b,
+            face,
+            notifications.as_deref_mut(),
+        ))?;
         let transformed = {
-            let surface = b.face_mut(face)?.surface.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let surface = b
+                .face_mut(face)?
+                .surface
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             crate::error::ignored(surface.transform(k, placement, scale))?.is_some()
         };
         if !transformed {
-            let surface = b.face_mut(face)?.surface.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
-            let base = transformed_surface_base(k, surface)?.ok_or_else(|| SolidError::sm_err(OP))?;
-            replace_surface(k, b, face, crate::surface::surface::Surface::from(base), false, None, true, notifications.as_deref_mut())?;
+            let surface = b
+                .face_mut(face)?
+                .surface
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            let base =
+                transformed_surface_base(k, surface)?.ok_or_else(|| SolidError::sm_err(OP))?;
+            replace_surface(
+                k,
+                b,
+                face,
+                crate::surface::surface::Surface::from(base),
+                false,
+                None,
+                true,
+                notifications.as_deref_mut(),
+            )?;
         }
     }
     for face in rectangular.into_iter().flatten() {
@@ -2235,7 +3037,11 @@ fn transform_in(
             let model_box = crate::query::brep::calculate_bounding_box(
                 k,
                 &mut *b,
-                crate::query::brep::BoundingBoxOptions { approx: false, tight: false, expand_by_zone_tol_3d: false },
+                crate::query::brep::BoundingBoxOptions {
+                    approx: false,
+                    tight: false,
+                    expand_by_zone_tol_3d: false,
+                },
             )?;
             model_box.size().length()
         } else {
@@ -2244,16 +3050,32 @@ fn transform_in(
         let zone = b.set_this_model_size_estimate(k, size);
         crate::geom::tol::set_context_model_size_estimate(&mut k.context, size);
         for vertex in vertices {
-            let tol = if fixes.transform_scales_each_tolerance { max2(zone, vertex::tolerance(b, vertex)? * tol_scale) } else { zone };
+            let tol = if fixes.transform_scales_each_tolerance {
+                max2(zone, vertex::tolerance(b, vertex)? * tol_scale)
+            } else {
+                zone
+            };
             crate::error::ignore_status(vertex::set_tolerance(b, vertex, tol, false, false))?;
         }
         for edge in brep_edges(b)? {
-            let tol = if fixes.transform_scales_each_tolerance { max2(zone, crate::topology::edge::tolerance(b, edge)? * tol_scale) } else { zone };
-            crate::error::ignore_status(crate::topology::edge::set_tolerance(b, edge, tol, false, false))?;
+            let tol = if fixes.transform_scales_each_tolerance {
+                max2(zone, crate::topology::edge::tolerance(b, edge)? * tol_scale)
+            } else {
+                zone
+            };
+            crate::error::ignore_status(crate::topology::edge::set_tolerance(
+                b, edge, tol, false, false,
+            ))?;
         }
         for face in brep_faces(b)? {
-            let tol =
-                if fixes.transform_scales_each_tolerance { max2(zone, crate::topology::face::p2::tolerance(b, face)? * tol_scale) } else { zone };
+            let tol = if fixes.transform_scales_each_tolerance {
+                max2(
+                    zone,
+                    crate::topology::face::p2::tolerance(b, face)? * tol_scale,
+                )
+            } else {
+                zone
+            };
             set_face_tolerance(b, face, tol, false, false)?;
         }
     }
@@ -2274,40 +3096,82 @@ pub fn turn_to_nurbs_plain(k: &mut Kernel, b: &mut Brep) -> Result<()> {
 
 /// `SmBrep::TurnToNURBS()` ([`crate::topology::brep::p3::turn_to_nurbs`]), notifying as
 /// [`with_p3_notifications`].
-fn turn_to_nurbs(k: &mut Kernel, b: &mut Brep, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
+fn turn_to_nurbs(
+    k: &mut Kernel,
+    b: &mut Brep,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
     with_p3_notifications(k, b, notifications, |k, b, env| {
         let key_of = env.key_of;
         let mut selection = std::collections::BTreeMap::new();
-        for entity in brep_faces(b)?.into_iter().map(crate::EntityRef::Face).chain(brep_edges(b)?.into_iter().map(crate::EntityRef::Edge)) {
+        for entity in brep_faces(b)?
+            .into_iter()
+            .map(crate::EntityRef::Face)
+            .chain(brep_edges(b)?.into_iter().map(crate::EntityRef::Edge))
+        {
             selection.insert(entity, transform_owner_key(b, entity, key_of(entity)));
         }
         crate::topology::brep::p3::turn_to_nurbs_with_geometry_owners(k, b, env, &|entity| {
-            selection.get(&entity).copied().unwrap_or_else(|| key_of(entity))
+            selection
+                .get(&entity)
+                .copied()
+                .unwrap_or_else(|| key_of(entity))
         })
     })
 }
-pub(super) fn notify_edge_pre_edit(k: &mut Kernel, b: &mut Brep, edge: EdgeId, notifications: Option<&mut EditNotifyEnv<'_>>) -> Result<()> {
-    let brep = ObjectRef { type_code: crate::geom::a_object::BREP_TYPE, key: b.key() };
-    with_notifications(b, notifications, Some(&mut k.context), |b, env, fallback| {
-        let this = (env.key_of)(crate::error::EntityRef::Edge(edge));
-        let mut forwarded = crate::topology::edge::NotifyEnv {
-            records: env.records,
-            attributes: env.attributes,
-            context: env.context.as_deref_mut().or(fallback),
-            key_of: env.key_of,
-        };
-        crate::topology::edge::notify(b, edge, &mut forwarded, NotifyOperation::PreEdit, [Some(this), Some(brep), None])
-    })
+pub(super) fn notify_edge_pre_edit(
+    k: &mut Kernel,
+    b: &mut Brep,
+    edge: EdgeId,
+    notifications: Option<&mut EditNotifyEnv<'_>>,
+) -> Result<()> {
+    let brep = ObjectRef {
+        type_code: crate::geom::a_object::BREP_TYPE,
+        key: b.key(),
+    };
+    with_notifications(
+        b,
+        notifications,
+        Some(&mut k.context),
+        |b, env, fallback| {
+            let this = (env.key_of)(crate::error::EntityRef::Edge(edge));
+            let mut forwarded = crate::topology::edge::NotifyEnv {
+                records: env.records,
+                attributes: env.attributes,
+                context: env.context.as_deref_mut().or(fallback),
+                key_of: env.key_of,
+            };
+            crate::topology::edge::notify(
+                b,
+                edge,
+                &mut forwarded,
+                NotifyOperation::PreEdit,
+                [Some(this), Some(brep), None],
+            )
+        },
+    )
 }
 
 // Geometry may retain a constructor's caller keys while plain-edit or temporary
 // transform notifications use distinct identities. Match only a proven producer
 // key or the issued notification identity; foreign and unowned geometry keep the
 // native filter.
-pub(super) fn transform_owner_key(b: &Brep, entity: crate::EntityRef, kernel_key: ObjectRef) -> ObjectRef {
+pub(super) fn transform_owner_key(
+    b: &Brep,
+    entity: crate::EntityRef,
+    kernel_key: ObjectRef,
+) -> ObjectRef {
     let owner = match entity {
-        crate::EntityRef::Edge(edge) => b.edges().get(edge).and_then(|e| e.curve.as_ref()).and_then(Curve::owner),
-        crate::EntityRef::Face(face) => b.faces().get(face).and_then(|f| f.surface.as_ref()).and_then(crate::surface::surface::Surface::owner),
+        crate::EntityRef::Edge(edge) => b
+            .edges()
+            .get(edge)
+            .and_then(|e| e.curve.as_ref())
+            .and_then(Curve::owner),
+        crate::EntityRef::Face(face) => b
+            .faces()
+            .get(face)
+            .and_then(|f| f.surface.as_ref())
+            .and_then(crate::surface::surface::Surface::owner),
         _ => None,
     };
     if owner == Some(kernel_key) {
@@ -2365,7 +3229,10 @@ fn transformed_surface_base(
             }
             Some(extrusion.base().clone())
         }
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => None,
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => None,
     })
 }
 /// `SER(ReplaceSurface(pFace, pNewSurf, bAddToDeletedList, pOptFacesModified,
@@ -2386,7 +3253,11 @@ pub(super) fn replace_surface(
     if let Some(modified) = modified.as_deref_mut() {
         modified.clear();
     }
-    let old = if add_to_deleted { brep_p2::OldSurface::AddToDeletedList } else { brep_p2::OldSurface::Delete };
+    let old = if add_to_deleted {
+        brep_p2::OldSurface::AddToDeletedList
+    } else {
+        brep_p2::OldSurface::Delete
+    };
     // The kernel is held immutably here (`SmSurface` evaluation), so an arena-only
     // caller's notifications reach no context callbacks.
     let (_, faces) = with_notifications(b, notifications, None, |b, env, _| {
@@ -2404,7 +3275,13 @@ fn reverse_reflection_edgeuses(b: &mut Brep, edge: EdgeId) -> Result<()> {
 fn swap_reflection_shells(b: &mut Brep, face: FaceId) -> Result<()> {
     crate::topology::brep::p1::swap_reflection_shells(b, face)
 }
-fn set_face_tolerance(b: &mut Brep, face: FaceId, tolerance: f64, only_larger: bool, cascade: bool) -> Result<()> {
+fn set_face_tolerance(
+    b: &mut Brep,
+    face: FaceId,
+    tolerance: f64,
+    only_larger: bool,
+    cascade: bool,
+) -> Result<()> {
     crate::topology::face::p3::set_tolerance(b, face, tolerance, only_larger, cascade)
 }
 
@@ -2415,7 +3292,8 @@ mod tests {
 
     /// A closed 1 x 2 x 3 box (stitched, no lamina edges).
     fn status_box(k: &mut Kernel) -> Brep {
-        crate::primitive::api_primitives::create_box(k, Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).expect("box")
+        crate::primitive::api_primitives::create_box(k, Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0)
+            .expect("box")
     }
 
     /// fork 60a8a51 (`SmBrep::StitchAndOrient`, `SER(this->StitchFaces(..))`): an edge
@@ -2432,7 +3310,16 @@ mod tests {
             b.edge_mut(e).expect("edge").curve = None;
             let r = stitch_and_orient(&mut k, &mut b, &StitchAndOrientOptions::default());
             if pass_on {
-                assert!(matches!(r, Err(SolidError::InvalidInput { operation: "heal::stitch::p2", .. })), "{r:?}");
+                assert!(
+                    matches!(
+                        r,
+                        Err(SolidError::InvalidInput {
+                            operation: "heal::stitch::p2",
+                            ..
+                        })
+                    ),
+                    "{r:?}"
+                );
             } else {
                 assert!(r.is_ok(), "{r:?}");
             }
@@ -2454,14 +3341,38 @@ mod tests {
             b.face_mut(f).expect("face").surface = None;
             let mut lamina = 0;
             let tolerance = initial_stitch_tolerance(b.tolerance(), 0.0);
-            let stitched = stitch_faces(&mut k, &mut b.clone_standing_for_self().unwrap(), tolerance, false, &mut lamina, None);
+            let stitched = stitch_faces(
+                &mut k,
+                &mut b.clone_standing_for_self().unwrap(),
+                tolerance,
+                false,
+                &mut lamina,
+                None,
+            );
             let r = stitch_and_orient(&mut k, &mut b, &StitchAndOrientOptions::default());
-            let box_error = |r: &Result<()>| matches!(r, Err(SolidError::InvalidInput { operation: "query::face::p1::calculate_bounding_box", .. }));
+            let box_error = |r: &Result<()>| {
+                matches!(
+                    r,
+                    Err(SolidError::InvalidInput {
+                        operation: "query::face::p1::calculate_bounding_box",
+                        ..
+                    })
+                )
+            };
             if pass_on {
                 assert!(box_error(&stitched), "{stitched:?}");
                 assert!(box_error(&r), "{r:?}");
             } else {
-                assert!(matches!(stitched, Err(SolidError::Upstream { operation: "topology::brep::p9", .. })), "{stitched:?}");
+                assert!(
+                    matches!(
+                        stitched,
+                        Err(SolidError::Upstream {
+                            operation: "topology::brep::p9",
+                            ..
+                        })
+                    ),
+                    "{stitched:?}"
+                );
                 assert!(r.is_ok(), "{r:?}");
             }
         }
@@ -2522,7 +3433,9 @@ mod tests {
             }
         }
         for orientation in [OrientType::Same, OrientType::Opposite] {
-            let mut backend = Backend { sectors: std::cell::RefCell::new(Vec::new()) };
+            let mut backend = Backend {
+                sectors: std::cell::RefCell::new(Vec::new()),
+            };
             let mut output = None;
             make_edge_with_backend(
                 &mut backend,
@@ -2540,9 +3453,15 @@ mod tests {
             .unwrap();
             assert_eq!(output.as_deref(), Some("trace-489"));
             let expected = if orientation == OrientType::Same {
-                vec![(-3.0, 7.0, OrientType::Same), (7.0, -3.0, OrientType::Opposite)]
+                vec![
+                    (-3.0, 7.0, OrientType::Same),
+                    (7.0, -3.0, OrientType::Opposite),
+                ]
             } else {
-                vec![(7.0, -3.0, OrientType::Opposite), (-3.0, 7.0, OrientType::Same)]
+                vec![
+                    (7.0, -3.0, OrientType::Opposite),
+                    (-3.0, 7.0, OrientType::Same),
+                ]
             };
             assert_eq!(*backend.sectors.borrow(), expected);
         }
@@ -2552,8 +3471,14 @@ mod tests {
     fn squeeze_cleanup_continues_after_typed_native_failures() {
         let errors = [
             SolidError::sm_err("SmStitch::StitchVertexPairs"),
-            SolidError::NotFound { operation: "SmStitch::SplitEdgesWithVertices", entity: crate::error::EntityRef::Edge(EdgeId::from_index(2)) },
-            SolidError::Degenerate { operation: "SmStitch::StitchEdgesOfVertices", entity: None },
+            SolidError::NotFound {
+                operation: "SmStitch::SplitEdgesWithVertices",
+                entity: crate::error::EntityRef::Edge(EdgeId::from_index(2)),
+            },
+            SolidError::Degenerate {
+                operation: "SmStitch::StitchEdgesOfVertices",
+                entity: None,
+            },
         ];
         let mut failed = false;
         for error in errors {
@@ -2565,7 +3490,10 @@ mod tests {
 
         let mut failed = false;
         let missing = SolidError::unported("SmStitch::StitchVertexPairs", "heal.stitch_p2");
-        assert_eq!(cleanup_status(Err(missing.clone()), &mut failed), Err(missing));
+        assert_eq!(
+            cleanup_status(Err(missing.clone()), &mut failed),
+            Err(missing)
+        );
         assert!(!failed);
     }
 
@@ -2577,10 +3505,24 @@ mod tests {
         // With `SmBrep::DeleteVertex` (topology.brep_p4) and `Notify` ported, the
         // isolated-vertex branch completes (upstream ignores both statuses); the
         // deleted-edge output is still reset first.
-        assert!(combine_coincident_vertices(&mut Kernel::default(), &mut b, v, v, &mut edge).is_ok());
+        assert!(
+            combine_coincident_vertices(&mut Kernel::default(), &mut b, v, v, &mut edge).is_ok()
+        );
         assert!(edge.is_none());
-        let mut out = SqueezedFace { deleted_vertices: vec![v], new_edges: vec![EdgeId::from_index(1)], deleted_edges: vec![EdgeId::from_index(2)] };
-        assert!(squeeze_face(&mut Kernel::default(), &mut b, false, FaceId::from_index(0), None, &mut out).is_err());
+        let mut out = SqueezedFace {
+            deleted_vertices: vec![v],
+            new_edges: vec![EdgeId::from_index(1)],
+            deleted_edges: vec![EdgeId::from_index(2)],
+        };
+        assert!(squeeze_face(
+            &mut Kernel::default(),
+            &mut b,
+            false,
+            FaceId::from_index(0),
+            None,
+            &mut out
+        )
+        .is_err());
         assert_eq!(out, SqueezedFace::default());
     }
 
@@ -2588,7 +3530,13 @@ mod tests {
     fn identity_precedes_tolerance_update_and_notifications() {
         let mut b = Brep::new();
         let mut k = Kernel::default();
-        let v = b.add_vertex_record(Vertex { point: Vec3::new(1., 2., 3.), tolerance: 42., ..Vertex::default() }).unwrap();
+        let v = b
+            .add_vertex_record(Vertex {
+                point: Vec3::new(1., 2., 3.),
+                tolerance: 42.,
+                ..Vertex::default()
+            })
+            .unwrap();
         let original = b.vertex(v).unwrap().clone();
         transform(&mut k, &mut b, &Axis2Placement::IDENTITY, None, true).unwrap();
         assert_eq!(b.vertex(v).unwrap(), &original);
@@ -2600,7 +3548,8 @@ mod tests {
     /// A 10 x 20 x 30 box with the first vertex, the first face and the first edge at
     /// `1e-3`, and the second edge at `1e-7` (WR-507, #1520).
     fn box_with_tolerances(k: &mut Kernel) -> (Brep, [EdgeId; 2], VertexId, FaceId) {
-        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 10.0, 20.0, 30.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 10.0, 20.0, 30.0)
+            .unwrap();
         let edges = brep_edges(&b).unwrap();
         let (wide, narrow) = (edges[0], edges[1]);
         let v = brep_vertices(&b).unwrap()[0];
@@ -2614,7 +3563,10 @@ mod tests {
 
     /// Relative comparison: `got` must equal `want` to 1e-12 of `want`.
     fn assert_tol(what: &str, got: f64, want: f64) {
-        assert!((got - want).abs() <= 1e-12 * want, "{what}: tolerance {got:e}, want {want:e}");
+        assert!(
+            (got - want).abs() <= 1e-12 * want,
+            "{what}: tolerance {got:e}, want {want:e}"
+        );
     }
 
     /// WR-507 (#1520): the 4x4 overload of `SmBrep::Transform` passes a unit scale, so a
@@ -2626,9 +3578,21 @@ mod tests {
         let rotate = Axis2Placement::new(Point3::ZERO, Vec3::new(c, s, 0.0), Vec3::new(-s, c, 0.0));
         // (name, placement, scale, wide tolerance, narrow tolerance; `None` = body)
         let cases: [(&str, Axis2Placement, Vec3, f64, Option<f64>); 3] = [
-            ("mirror", Axis2Placement::IDENTITY, Vec3::new(-1.0, 1.0, 1.0), 1e-3, Some(1e-7)),
+            (
+                "mirror",
+                Axis2Placement::IDENTITY,
+                Vec3::new(-1.0, 1.0, 1.0),
+                1e-3,
+                Some(1e-7),
+            ),
             ("rotate", rotate, Vec3::new(1.0, 1.0, 1.0), 1e-3, Some(1e-7)),
-            ("scale 2", Axis2Placement::IDENTITY, Vec3::new(2.0, 2.0, 2.0), 2e-3, None),
+            (
+                "scale 2",
+                Axis2Placement::IDENTITY,
+                Vec3::new(2.0, 2.0, 2.0),
+                2e-3,
+                None,
+            ),
         ];
         for (name, placement, scale, wide, narrow) in cases {
             for fixed in [true, false] {
@@ -2639,13 +3603,33 @@ mod tests {
                 let body = b.tolerance();
                 let label = format!("{name} fixed={fixed}");
                 if fixed {
-                    assert_tol(&format!("{label}: wide edge"), crate::topology::edge::tolerance(&b, wide_edge).unwrap(), wide);
-                    assert_tol(&format!("{label}: vertex"), vertex::tolerance(&b, v).unwrap(), wide);
-                    assert_tol(&format!("{label}: face"), crate::topology::face::p2::tolerance(&b, f).unwrap(), wide);
-                    assert_tol(&format!("{label}: narrow edge"), crate::topology::edge::tolerance(&b, narrow_edge).unwrap(), narrow.unwrap_or(body));
+                    assert_tol(
+                        &format!("{label}: wide edge"),
+                        crate::topology::edge::tolerance(&b, wide_edge).unwrap(),
+                        wide,
+                    );
+                    assert_tol(
+                        &format!("{label}: vertex"),
+                        vertex::tolerance(&b, v).unwrap(),
+                        wide,
+                    );
+                    assert_tol(
+                        &format!("{label}: face"),
+                        crate::topology::face::p2::tolerance(&b, f).unwrap(),
+                        wide,
+                    );
+                    assert_tol(
+                        &format!("{label}: narrow edge"),
+                        crate::topology::edge::tolerance(&b, narrow_edge).unwrap(),
+                        narrow.unwrap_or(body),
+                    );
                 } else {
                     // upstream: every edge is set to the new body tolerance
-                    assert_tol(&format!("{label}: wide edge"), crate::topology::edge::tolerance(&b, wide_edge).unwrap(), body);
+                    assert_tol(
+                        &format!("{label}: wide edge"),
+                        crate::topology::edge::tolerance(&b, wide_edge).unwrap(),
+                        body,
+                    );
                 }
             }
         }
@@ -2661,12 +3645,20 @@ mod tests {
             for fixed in [true, false] {
                 let mut k = Kernel::default();
                 k.fixes.transform_model_size_from_body_box = fixed;
-                let mut torus = crate::primitive::api_primitives::create_torus(&mut k, Point3::ZERO, 6.0, 2.0).unwrap();
+                let mut torus =
+                    crate::primitive::api_primitives::create_torus(&mut k, Point3::ZERO, 6.0, 2.0)
+                        .unwrap();
                 assert_eq!(torus.vertices().len(), 1);
                 let s = Vec3::new(scale, scale, scale);
                 transform(&mut k, &mut torus, &Axis2Placement::IDENTITY, Some(s), true).unwrap();
                 let mut direct_k = Kernel::default();
-                let direct = crate::primitive::api_primitives::create_torus(&mut direct_k, Point3::ZERO, 6.0 * scale, 2.0 * scale).unwrap();
+                let direct = crate::primitive::api_primitives::create_torus(
+                    &mut direct_k,
+                    Point3::ZERO,
+                    6.0 * scale,
+                    2.0 * scale,
+                )
+                .unwrap();
                 let got = torus.tolerance();
                 if fixed {
                     assert!(
@@ -2688,11 +3680,21 @@ mod tests {
         let mut b = Brep::new();
         let mut outer = MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS).unwrap();
         let held = outer.mark_type();
-        let marks = [MarkType::Mark, MarkType::Mark2, MarkType::Mark3, MarkType::MarkIo, MarkType::MarkAssert];
+        let marks = [
+            MarkType::Mark,
+            MarkType::Mark2,
+            MarkType::Mark3,
+            MarkType::MarkIo,
+            MarkType::MarkAssert,
+        ];
         let before = marks.map(|m| k.context.current_mark(m));
         remove_faces(&mut k, &mut b, true, &[]).unwrap();
         assert!(k.context.is_mark_locked(held));
-        let advanced: Vec<_> = marks.into_iter().zip(before).filter(|(m, n)| k.context.current_mark(*m) != *n).collect();
+        let advanced: Vec<_> = marks
+            .into_iter()
+            .zip(before)
+            .filter(|(m, n)| k.context.current_mark(*m) != *n)
+            .collect();
         assert_eq!(advanced.len(), 1);
         assert_ne!(advanced[0].0, held);
         assert_eq!(k.context.current_mark(advanced[0].0), advanced[0].1 + 2);
@@ -2700,7 +3702,9 @@ mod tests {
         let before_refusal = marks.map(|m| k.context.current_mark(m));
         assert!(remove_faces(&mut k, &mut b, false, &[]).is_err());
         assert_eq!(marks.map(|m| k.context.current_mark(m)), before_refusal);
-        outer.release(core::slice::from_mut(&mut k.context)).unwrap();
+        outer
+            .release(core::slice::from_mut(&mut k.context))
+            .unwrap();
         assert!(!k.context.is_mark_locked(held));
     }
     #[test]
@@ -2708,7 +3712,9 @@ mod tests {
         use crate::geom::attribute::{Attribute, AttributeStore, Behavior, ObjectKey};
         let mut store = AttributeStore::new();
         let key = ObjectKey(91);
-        let attribute = store.insert(Attribute::long(10000, 12, Behavior::Copy)).unwrap();
+        let attribute = store
+            .insert(Attribute::long(10000, 12, Behavior::Copy))
+            .unwrap();
         store.add_attribute(key, attribute).unwrap();
         {
             let _pending = PendingTopology::new(Some((key, 7_u32)), &mut store);
@@ -2725,7 +3731,9 @@ mod tests {
         use crate::geom::attribute::{Attribute, AttributeStore, Behavior, ObjectKey};
         let mut store = AttributeStore::new();
         let key = ObjectKey(91);
-        let attribute = store.insert(Attribute::long(10000, 12, Behavior::Copy)).unwrap();
+        let attribute = store
+            .insert(Attribute::long(10000, 12, Behavior::Copy))
+            .unwrap();
         store.add_attribute(key, attribute).unwrap();
         let mut pending = PendingTopology::new(Some((key, 7_u32)), &mut store);
         *pending.object_mut().unwrap() = 8;
@@ -2740,15 +3748,26 @@ mod tests {
 
         for separate_region in [false, true] {
             let mut k = Kernel::default();
-            let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 20.0, 30.0).unwrap();
+            let mut b = crate::primitive::api_primitives::create_box(
+                &mut k,
+                Point3::ZERO,
+                10.0,
+                20.0,
+                30.0,
+            )
+            .unwrap();
             let original_key = b.key();
             let serial = b.notify_serial().unwrap();
             let key_of = |entity| crate::topology::brep::p3::topology_ref(serial, entity);
-            let body = key_of(crate::EntityRef::Brep(crate::topology::BrepId::from_index(0)));
+            let body = key_of(crate::EntityRef::Brep(crate::topology::BrepId::from_index(
+                0,
+            )));
             assert_ne!(body.key, original_key);
             let survivor = b.vertex_list()[0];
             let deleted = if separate_region {
-                let region = b.add_region_record(crate::topology::Region::default()).unwrap();
+                let region = b
+                    .add_region_record(crate::topology::Region::default())
+                    .unwrap();
                 let mut setup_records = crate::topology::topology::NotifyRecords::new();
                 crate::topology::brep::p3::seed_records(&mut setup_records, &b, &key_of);
                 let mut setup_attributes = AttributeStore::default();
@@ -2773,14 +3792,30 @@ mod tests {
             let mut records = crate::topology::topology::NotifyRecords::new();
             crate::topology::brep::p3::seed_records(&mut records, &b, &key_of);
             let mut attributes = AttributeStore::default();
-            let marker = attributes.insert(Attribute::long(ids::USER_1, 917, Behavior::Reference)).unwrap();
+            let marker = attributes
+                .insert(Attribute::long(ids::USER_1, 917, Behavior::Reference))
+                .unwrap();
             attributes.add_attribute(body.key, marker).unwrap();
             let events = callbacks::install(&mut k.context);
-            let result = crate::geom::context::Context::with_notification_context(&mut k, |k, context| {
-                let mut env = EditNotifyEnv { records: &mut records, attributes: &mut attributes, context: Some(context), key_of: &key_of };
-                glue_with_body_identity(k, &mut b, Some(survivor), Some(deleted), None, &mut env, body)
-            })
-            .unwrap();
+            let result =
+                crate::geom::context::Context::with_notification_context(&mut k, |k, context| {
+                    let mut env = EditNotifyEnv {
+                        records: &mut records,
+                        attributes: &mut attributes,
+                        context: Some(context),
+                        key_of: &key_of,
+                    };
+                    glue_with_body_identity(
+                        k,
+                        &mut b,
+                        Some(survivor),
+                        Some(deleted),
+                        None,
+                        &mut env,
+                        body,
+                    )
+                })
+                .unwrap();
             callbacks::assert_installed(&k.context, &events);
             assert_eq!(b.key(), original_key);
             assert_eq!(attributes.users(marker).unwrap(), &[body.key]);

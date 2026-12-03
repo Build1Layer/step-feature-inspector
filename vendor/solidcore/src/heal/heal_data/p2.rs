@@ -83,18 +83,27 @@
 use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::hash_table::{gap_histogram_index, FindPairsOptions, ObjsInVoxels, GAP_HISTOGRAM_BUCKETS};
-use crate::geom::tol::{
-    approx_tol_3d, brep_calc_edge_zone_tol_3d, brep_calc_face_zone_tol_3d, brep_calc_vertex_zone_tol_3d, brep_model_size_estimate,
-    calc_edge_zone_tol_3d, calc_vertex_zone_tol_3d, context_model_size_estimate, context_zone_tol_3d, set_brep_model_size_estimate,
-    size_estimate_to_zone_tol_3d, zone_tol3d, SmallTopoType, USE_DEFAULT,
+use crate::geom::hash_table::{
+    gap_histogram_index, FindPairsOptions, ObjsInVoxels, GAP_HISTOGRAM_BUCKETS,
 };
-use crate::heal::face_props::{FaceProps, HealerOpType, LoopObject, MixedLinkType, PropStage, Tri, TriedLinkType};
+use crate::geom::tol::{
+    approx_tol_3d, brep_calc_edge_zone_tol_3d, brep_calc_face_zone_tol_3d,
+    brep_calc_vertex_zone_tol_3d, brep_model_size_estimate, calc_edge_zone_tol_3d,
+    calc_vertex_zone_tol_3d, context_model_size_estimate, context_zone_tol_3d,
+    set_brep_model_size_estimate, size_estimate_to_zone_tol_3d, zone_tol3d, SmallTopoType,
+    USE_DEFAULT,
+};
+use crate::heal::face_props::{
+    FaceProps, HealerOpType, LoopObject, MixedLinkType, PropStage, Tri, TriedLinkType,
+};
 use crate::kernel::Kernel;
 use crate::math::{BIG_DOUBLE, EFF_ZERO, UNDEF_DOUBLE};
 use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::face::p2 as face_p2;
-use crate::topology::{edge, vertex, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, LoopId, RegionId, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    edge, vertex, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, LoopId, RegionId, ShellId, VertexId,
+    VertexuseId,
+};
 use crate::EntityRef;
 
 const OP: &str = "heal::heal_data::p2";
@@ -141,20 +150,27 @@ pub fn edge_len_histogram_index(a: f64) -> Result<usize> {
     } else {
         let f = a.log10().floor();
         if f.is_nan() {
-            return Err(SolidError::invalid_input(OP, "SM_HISTOGRAM_EDGELEN_INDEX of NaN indexes past the histogram"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "SM_HISTOGRAM_EDGELEN_INDEX of NaN indexes past the histogram",
+            ));
         }
         // (ULONG)(floor(log10(a)) + 6): a value in [1, 10]
         let idx = (f + 6.0) as u64;
         usize::try_from(idx)
             .ok()
             .filter(|&i| i < EDGELEN_BUCKET_CNT)
-            .ok_or_else(|| SolidError::invalid_input(OP, "SM_HISTOGRAM_EDGELEN_INDEX past the histogram"))
+            .ok_or_else(|| {
+                SolidError::invalid_input(OP, "SM_HISTOGRAM_EDGELEN_INDEX past the histogram")
+            })
     }
 }
 
 /// `(*histogram)[index]++` of an `SmTArray<ULONG>` histogram.
 fn bump(h: &mut [u64], index: usize) -> Result<()> {
-    let slot = h.get_mut(index).ok_or_else(|| SolidError::invalid_input(OP, "histogram index past the end"))?;
+    let slot = h
+        .get_mut(index)
+        .ok_or_else(|| SolidError::invalid_input(OP, "histogram index past the end"))?;
     *slot = slot.wrapping_add(1);
     Ok(())
 }
@@ -383,7 +399,8 @@ impl EdgeProps {
     ///
     /// [`SolidError::NotFound`] for a dangling edge use.
     pub fn max_edge_edge_gap_length(&self, b: &Brep) -> Result<f64> {
-        self.max_gap_3d_edge_edge.map_or(Ok(0.0), |eu| ee_gap_length(b, eu))
+        self.max_gap_3d_edge_edge
+            .map_or(Ok(0.0), |eu| ee_gap_length(b, eu))
     }
 
     /// The current length of the largest edge/face gap (`0` without one).
@@ -392,7 +409,8 @@ impl EdgeProps {
     ///
     /// [`SolidError::NotFound`] for a dangling edge use.
     pub fn max_edge_face_gap_length(&self, b: &Brep) -> Result<f64> {
-        self.max_gap_3d_edge_face.map_or(Ok(0.0), |eu| ef_gap_length(b, eu))
+        self.max_gap_3d_edge_face
+            .map_or(Ok(0.0), |eu| ef_gap_length(b, eu))
     }
 
     /// `SetProps`: sets the metadata through [`EdgeProps::set_props_metadata`] when it
@@ -471,14 +489,25 @@ impl EdgeProps {
         let edge_edge_max_gap_length_3d = self.max_edge_edge_gap_length(b)?;
         let edge_face_max_gap_length_3d = self.max_edge_face_gap_length(b)?;
         // Don't send MaxFaceZoneTol, as those Tols haven't been set yet.
-        let calc_zone_tol_3d = calc_edge_zone_tol_3d(k, edge_edge_max_gap_length_3d, edge_face_max_gap_length_3d, None, Some(&k.context));
+        let calc_zone_tol_3d = calc_edge_zone_tol_3d(
+            k,
+            edge_edge_max_gap_length_3d,
+            edge_face_max_gap_length_3d,
+            None,
+            Some(&k.context),
+        );
 
         // check - CalcZoneTol3d should = OrigZoneTol3d
-        self.bad_small_zone_tol_3d = Tri::from(self.orig_zone_tol_3d <= calc_zone_tol_3d - EFF_ZERO);
-        self.bad_large_zone_tol_3d = Tri::from(self.orig_zone_tol_3d >= calc_zone_tol_3d + EFF_ZERO);
+        self.bad_small_zone_tol_3d =
+            Tri::from(self.orig_zone_tol_3d <= calc_zone_tol_3d - EFF_ZERO);
+        self.bad_large_zone_tol_3d =
+            Tri::from(self.orig_zone_tol_3d >= calc_zone_tol_3d + EFF_ZERO);
 
         // remember when geometry gap is bigger than DefZoneTol3d
-        self.warn_large_gap_3d = Tri::from(edge_edge_max_gap_length_3d >= def_zone_tol_3d || edge_face_max_gap_length_3d >= def_zone_tol_3d);
+        self.warn_large_gap_3d = Tri::from(
+            edge_edge_max_gap_length_3d >= def_zone_tol_3d
+                || edge_face_max_gap_length_3d >= def_zone_tol_3d,
+        );
         Ok(())
     }
 
@@ -491,7 +520,13 @@ impl EdgeProps {
     /// [`SolidError::NotFound`] for a dangling edge; [`SolidError::InvalidInput`] for
     /// an edge without curve (upstream dereferences null); those of the curve's
     /// `ApproximateLength` and `IsDegenerate`.
-    pub fn set_props_metadata(&mut self, k: &Kernel, b: &Brep, edge_id: EdgeId, edge_index: u64) -> Result<()> {
+    pub fn set_props_metadata(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        edge_id: EdgeId,
+        edge_index: u64,
+    ) -> Result<()> {
         // locals
         let approx_tol_3d = approx_tol_3d(k, SmallTopoType::NormalSize);
 
@@ -507,16 +542,24 @@ impl EdgeProps {
 
         // Edge
         self.edge_interval = edge::interval(b, edge_id)?;
-        let curve = edge::curve(b, edge_id)?.ok_or_else(|| SolidError::invalid_input(OP_EDGE, "edge without curve"))?;
+        let curve = edge::curve(b, edge_id)?
+            .ok_or_else(|| SolidError::invalid_input(OP_EDGE, "edge without curve"))?;
         self.has_curve = true;
-        self.approx_edge_length_3d = curve.approximate_length(k, &self.edge_interval, 5, false)?.0;
+        self.approx_edge_length_3d = curve
+            .approximate_length(k, &self.edge_interval, 5, false)?
+            .0;
         self.natural_interval = curve.natural_interval();
 
         // Bad Degen Edge
-        self.bad_degen_edge = Tri::from(curve.is_degenerate(k, approx_tol_3d, Some(&self.edge_interval))?);
+        self.bad_degen_edge =
+            Tri::from(curve.is_degenerate(k, approx_tol_3d, Some(&self.edge_interval))?);
 
         // Bad UnContained Edge
-        self.bad_uncontained_edge = Tri::from(!self.edge_interval.is_contained_by(&self.natural_interval, 0.0));
+        self.bad_uncontained_edge = Tri::from(
+            !self
+                .edge_interval
+                .is_contained_by(&self.natural_interval, 0.0),
+        );
         Ok(())
     }
 }
@@ -605,7 +648,8 @@ impl VertexProps {
     ///
     /// [`SolidError::NotFound`] for a dangling vertex use.
     pub fn max_vtx_edge_gap_length(&self, b: &Brep) -> Result<f64> {
-        self.max_gap_3d_vtx_edge.map_or(Ok(0.0), |vu| ve_gap_length(b, vu))
+        self.max_gap_3d_vtx_edge
+            .map_or(Ok(0.0), |vu| ve_gap_length(b, vu))
     }
 
     /// The current length of the largest vertex/face gap (`0` without one).
@@ -614,7 +658,8 @@ impl VertexProps {
     ///
     /// [`SolidError::NotFound`] for a dangling vertex use.
     pub fn max_vtx_face_gap_length(&self, b: &Brep) -> Result<f64> {
-        self.max_gap_3d_vtx_face.map_or(Ok(0.0), |vu| vf_gap_length(b, vu))
+        self.max_gap_3d_vtx_face
+            .map_or(Ok(0.0), |vu| vf_gap_length(b, vu))
     }
 
     /// `SetProps`: resets the record, sets the vertex, its index and tolerances,
@@ -688,14 +733,25 @@ impl VertexProps {
         let vertex_edge_max_gap_length_3d = self.max_vtx_edge_gap_length(b)?;
         let vertex_face_max_gap_length_3d = self.max_vtx_face_gap_length(b)?;
         // EdgeTol not yet set, so unreliable for this test
-        let calc_zone_tol_3d = calc_vertex_zone_tol_3d(k, vertex_edge_max_gap_length_3d, vertex_face_max_gap_length_3d, None, Some(&k.context));
+        let calc_zone_tol_3d = calc_vertex_zone_tol_3d(
+            k,
+            vertex_edge_max_gap_length_3d,
+            vertex_face_max_gap_length_3d,
+            None,
+            Some(&k.context),
+        );
 
         // ZoneTol3d for current Gap3d sizes
-        self.bad_small_zone_tol_3d = Tri::from(self.orig_zone_tol_3d <= calc_zone_tol_3d - EFF_ZERO);
-        self.bad_large_zone_tol_3d = Tri::from(self.orig_zone_tol_3d >= calc_zone_tol_3d + EFF_ZERO);
+        self.bad_small_zone_tol_3d =
+            Tri::from(self.orig_zone_tol_3d <= calc_zone_tol_3d - EFF_ZERO);
+        self.bad_large_zone_tol_3d =
+            Tri::from(self.orig_zone_tol_3d >= calc_zone_tol_3d + EFF_ZERO);
 
         // large gaps
-        self.warn_large_gap_3d = Tri::from(vertex_edge_max_gap_length_3d >= def_zone_tol_3d || vertex_face_max_gap_length_3d >= def_zone_tol_3d);
+        self.warn_large_gap_3d = Tri::from(
+            vertex_edge_max_gap_length_3d >= def_zone_tol_3d
+                || vertex_face_max_gap_length_3d >= def_zone_tol_3d,
+        );
         Ok(())
     }
 
@@ -738,7 +794,10 @@ impl<O: LoopObject> FacePropsEntry<O> {
     /// `SmFaceProps(cpContext)`.
     #[must_use]
     pub fn new() -> Self {
-        Self { base: ObjProps::default(), props: FaceProps::new() }
+        Self {
+            base: ObjProps::default(),
+            props: FaceProps::new(),
+        }
     }
 }
 
@@ -789,7 +848,10 @@ pub struct PropsArena<I, T> {
 
 impl<I, T> Default for PropsArena<I, T> {
     fn default() -> Self {
-        Self { slots: Vec::new(), _id: core::marker::PhantomData }
+        Self {
+            slots: Vec::new(),
+            _id: core::marker::PhantomData,
+        }
     }
 }
 
@@ -826,7 +888,10 @@ impl<I: ArenaId, T> PropsArena<I, T> {
 
     /// `delete`: drops the record; returns whether it was alive.
     pub fn free(&mut self, id: I) -> bool {
-        self.slots.get_mut(id.slot()).and_then(Option::take).is_some()
+        self.slots
+            .get_mut(id.slot())
+            .and_then(Option::take)
+            .is_some()
     }
 
     /// The record of `id`, if alive.
@@ -848,7 +913,10 @@ impl<I: ArenaId, T> PropsArena<I, T> {
 
     /// The alive records in allocation order.
     pub fn alive(&self) -> impl Iterator<Item = (I, &T)> {
-        self.slots.iter().enumerate().filter_map(|(i, s)| s.as_ref().map(|t| (I::from_slot(i), t)))
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|t| (I::from_slot(i), t)))
     }
 }
 
@@ -1475,7 +1543,12 @@ impl<I: Copy + PartialEq, L: FlagLink> ProbArray<I, L> {
     /// # Errors
     ///
     /// Those of the store (a dangling element).
-    pub fn add<S: PropsStore<I, Props = L::Props>>(&mut self, store: &mut S, e: I, set_obj_prob_flag: bool) -> Result<usize> {
+    pub fn add<S: PropsStore<I, Props = L::Props>>(
+        &mut self,
+        store: &mut S,
+        e: I,
+        set_obj_prob_flag: bool,
+    ) -> Result<usize> {
         self.orig_prob_count = self.prob_array.len() as u64 + 1;
         if set_obj_prob_flag {
             if let Some(link) = self.obj_prob_flag {
@@ -1507,7 +1580,10 @@ impl<I, L> PairProbArray<I, L> {
     /// `SmPairProbArray(eGetHealerOp)`.
     #[must_use]
     pub const fn new(get_healer_op: HealerOpType) -> Self {
-        Self { base: ProbArray::new(get_healer_op), orig_coin_pair_cnt: 0 }
+        Self {
+            base: ProbArray::new(get_healer_op),
+            orig_coin_pair_cnt: 0,
+        }
     }
 
     /// `ReSet`: empties the list and clears the pair count.
@@ -1536,7 +1612,10 @@ impl<I: Copy + PartialEq, L: FlagLink> PairProbArray<I, L> {
     pub fn remove<S: PropsStore<I, Props = L::Props>>(&mut self, store: &S, e: I) -> Result<bool> {
         let flag = |store: &S, x: Option<I>| -> Result<u64> {
             let x = x.ok_or_else(|| SolidError::invalid_input(OP_PAIR, "read past the end"))?;
-            let link = self.base.obj_prob_flag.ok_or_else(|| SolidError::invalid_input(OP_PAIR, "no member flag"))?;
+            let link = self
+                .base
+                .obj_prob_flag
+                .ok_or_else(|| SolidError::invalid_input(OP_PAIR, "no member flag"))?;
             Ok(link.get(store.props(x)?))
         };
 
@@ -1561,7 +1640,9 @@ impl<I: Copy + PartialEq, L: FlagLink> PairProbArray<I, L> {
             curr_cnt += 1;
 
             // when this coincident pair contains the TgtElement
-            if self.base.prob_array.get(ii) == Some(&e) || self.base.prob_array.get(ii + 1) == Some(&e) {
+            if self.base.prob_array.get(ii) == Some(&e)
+                || self.base.prob_array.get(ii + 1) == Some(&e)
+            {
                 self.base.prob_array.drain(ii..ii + 2);
                 curr_cnt -= 1;
                 removed_pair = true;
@@ -1604,7 +1685,10 @@ impl<I, M> MixedProbArray<I, M> {
     /// `SmMixedProbArray(eGetHealerOp)`.
     #[must_use]
     pub const fn new(get_healer_op: HealerOpType) -> Self {
-        Self { base: ProbArray::new(get_healer_op), obj_prop: None }
+        Self {
+            base: ProbArray::new(get_healer_op),
+            obj_prop: None,
+        }
     }
 
     /// `ReSet`: empties the list and clears the original count.
@@ -1626,7 +1710,12 @@ impl<I: Copy, M: MixedLink> MixedProbArray<I, M> {
     /// # Errors
     ///
     /// Those of the store.
-    pub fn add<S: PropsStore<I, Props = M::Props>>(&mut self, store: &mut S, e: I, link_type: MixedLinkType) -> Result<usize> {
+    pub fn add<S: PropsStore<I, Props = M::Props>>(
+        &mut self,
+        store: &mut S,
+        e: I,
+        link_type: MixedLinkType,
+    ) -> Result<usize> {
         self.base.orig_prob_count = self.base.prob_array.len() as u64 + 1;
         if let Some(link) = self.obj_prop {
             link.set(store.props_mut(e)?, link_type);
@@ -1656,7 +1745,10 @@ impl<I, T> TriedProbArray<I, T> {
     /// `SmTriedProbArray(eGetHealerOp)`.
     #[must_use]
     pub const fn new(get_healer_op: HealerOpType) -> Self {
-        Self { base: ProbArray::new(get_healer_op), been_through_fix: None }
+        Self {
+            base: ProbArray::new(get_healer_op),
+            been_through_fix: None,
+        }
     }
 
     /// `ReSet` (the base's: the original count is kept).
@@ -1677,7 +1769,12 @@ impl<I: Copy, T: TriedLink> TriedProbArray<I, T> {
     /// # Errors
     ///
     /// Those of the store.
-    pub fn add<S: PropsStore<I, Props = T::Props>>(&mut self, store: &mut S, e: I, link_type: TriedLinkType) -> Result<usize> {
+    pub fn add<S: PropsStore<I, Props = T::Props>>(
+        &mut self,
+        store: &mut S,
+        e: I,
+        link_type: TriedLinkType,
+    ) -> Result<usize> {
         self.base.orig_prob_count = self.base.prob_array.len() as u64 + 1;
         if let Some(link) = self.been_through_fix {
             link.set(store.props_mut(e)?, link_type);
@@ -1883,7 +1980,12 @@ fn set_brep_tolerance(k: &Kernel, b: &mut Brep, zone_tol_3d: f64) -> Result<()> 
 
 /// `SmFace::SetTolerance(sNewZoneTol3d, bUpdateOnlyIfLarger)` (`bCascadeToBndries`
 /// default `TRUE`).
-fn set_face_tolerance(b: &mut Brep, f: FaceId, zone_tol_3d: f64, only_if_larger: bool) -> Result<()> {
+fn set_face_tolerance(
+    b: &mut Brep,
+    f: FaceId,
+    zone_tol_3d: f64,
+    only_if_larger: bool,
+) -> Result<()> {
     crate::topology::face::p3::set_tolerance(b, f, zone_tol_3d, only_if_larger, true)
 }
 
@@ -1910,7 +2012,9 @@ fn ignore_status(r: Result<()>) -> Result<()> {
 /// The element `i` of a target list, or [`SolidError::InvalidInput`] (upstream reads
 /// an `SmTArray` past its end).
 fn tgt<T: Copy>(v: &[T], i: usize) -> Result<T> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP, "target list read past its end"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP, "target list read past its end"))
 }
 
 impl<O: LoopObject> Default for HealData<O> {
@@ -2023,7 +2127,11 @@ impl<O: LoopObject> HealData<O> {
 
     /// The `SmObjProps` view of the three props arenas.
     pub fn obj_props_store(&mut self) -> ObjPropsStore<'_, O> {
-        ObjPropsStore { vertex: &mut self.vertex_props, edge: &mut self.edge_props, face: &mut self.face_props }
+        ObjPropsStore {
+            vertex: &mut self.vertex_props,
+            edge: &mut self.edge_props,
+            face: &mut self.face_props,
+        }
     }
 
     /// `LoadTargets`: copies the target lists and gives each target a new, reset props
@@ -2036,9 +2144,18 @@ impl<O: LoopObject> HealData<O> {
 
         // Size PropsArrays - allocate ObjProps array members (ReSet by the
         // constructors, as the explicit ReSet calls after them)
-        self.tgt_vertex_props = vertices.iter().map(|_| self.vertex_props.alloc(VertexProps::new())).collect();
-        self.tgt_edge_props = edges.iter().map(|_| self.edge_props.alloc(EdgeProps::new())).collect();
-        self.tgt_face_props = faces.iter().map(|_| self.face_props.alloc(FacePropsEntry::new())).collect();
+        self.tgt_vertex_props = vertices
+            .iter()
+            .map(|_| self.vertex_props.alloc(VertexProps::new()))
+            .collect();
+        self.tgt_edge_props = edges
+            .iter()
+            .map(|_| self.edge_props.alloc(EdgeProps::new()))
+            .collect();
+        self.tgt_face_props = faces
+            .iter()
+            .map(|_| self.face_props.alloc(FacePropsEntry::new()))
+            .collect();
 
         // Init PropArray elems
         for &id in &self.tgt_vertex_props {
@@ -2092,56 +2209,99 @@ impl<O: LoopObject> HealData<O> {
         let ff = |f: FaceFlag| Some(FaceFlagOf::<O>::new(f));
 
         // Section 1 Scope: Set ProbArray Links
-        self.not_yet_face_props.setup(H::None, ff(F::BadHasNotYetProb));
+        self.not_yet_face_props
+            .setup(H::None, ff(F::BadHasNotYetProb));
 
-        self.bad_obj_props_back_pointers.setup(H::FixBackpointers, Some(ObjFlag::BadBackPointer));
-        self.bad_edge_props_uncontained.setup(H::CacheEdgeprops, Some(EdgeFlag::BadUncontainedEdge));
-        self.bad_edge_props_small_zone_tol_3d.setup(H::CacheEdgeprops, Some(EdgeFlag::BadSmallZoneTol3d));
-        self.bad_edge_props_large_zone_tol_3d.setup(H::CacheEdgeprops, Some(EdgeFlag::BadLargeZoneTol3d));
-        self.warn_edge_props_large_gap_3d.setup(H::CacheEdgeprops, Some(EdgeFlag::WarnLargeGap3d));
-        self.bad_edge_props_degen_edges.setup(H::CacheEdgeprops, Some(EdgeFlag::BadDegenEdge));
+        self.bad_obj_props_back_pointers
+            .setup(H::FixBackpointers, Some(ObjFlag::BadBackPointer));
+        self.bad_edge_props_uncontained
+            .setup(H::CacheEdgeprops, Some(EdgeFlag::BadUncontainedEdge));
+        self.bad_edge_props_small_zone_tol_3d
+            .setup(H::CacheEdgeprops, Some(EdgeFlag::BadSmallZoneTol3d));
+        self.bad_edge_props_large_zone_tol_3d
+            .setup(H::CacheEdgeprops, Some(EdgeFlag::BadLargeZoneTol3d));
+        self.warn_edge_props_large_gap_3d
+            .setup(H::CacheEdgeprops, Some(EdgeFlag::WarnLargeGap3d));
+        self.bad_edge_props_degen_edges
+            .setup(H::CacheEdgeprops, Some(EdgeFlag::BadDegenEdge));
 
-        self.bad_vertex_props_small_zone_tol_3d.setup(H::CacheVertexprops, Some(VertexFlag::BadSmallZoneTol3d));
-        self.bad_vertex_props_large_zone_tol_3d.setup(H::CacheVertexprops, Some(VertexFlag::BadLargeZoneTol3d));
-        self.warn_vertex_props_large_gap_3d.setup(H::CacheVertexprops, Some(VertexFlag::WarnLargeGap3d));
+        self.bad_vertex_props_small_zone_tol_3d
+            .setup(H::CacheVertexprops, Some(VertexFlag::BadSmallZoneTol3d));
+        self.bad_vertex_props_large_zone_tol_3d
+            .setup(H::CacheVertexprops, Some(VertexFlag::BadLargeZoneTol3d));
+        self.warn_vertex_props_large_gap_3d
+            .setup(H::CacheVertexprops, Some(VertexFlag::WarnLargeGap3d));
 
-        self.bad_face_props_small_zone_tol_3d.setup(H::CacheFacepropsGaps, ff(F::BadSmallZoneTol3d));
-        self.bad_face_props_large_zone_tol_3d.setup(H::CacheFacepropsGaps, ff(F::BadLargeZoneTol3d));
+        self.bad_face_props_small_zone_tol_3d
+            .setup(H::CacheFacepropsGaps, ff(F::BadSmallZoneTol3d));
+        self.bad_face_props_large_zone_tol_3d
+            .setup(H::CacheFacepropsGaps, ff(F::BadLargeZoneTol3d));
 
-        self.bad_vertex_props_coin_vertices.base.setup(H::CacheCoinVertices, Some(VertexFlag::BadCoincidentVertex));
+        self.bad_vertex_props_coin_vertices
+            .base
+            .setup(H::CacheCoinVertices, Some(VertexFlag::BadCoincidentVertex));
 
-        self.bad_face_props_degen_faces.setup(H::CacheDegenFaces, ff(F::BadDegenFace));
+        self.bad_face_props_degen_faces
+            .setup(H::CacheDegenFaces, ff(F::BadDegenFace));
 
-        self.bad_edge_props_coin_edges.base.setup(H::CacheCoinEdges, Some(EdgeFlag::BadCoincidentEdge));
+        self.bad_edge_props_coin_edges
+            .base
+            .setup(H::CacheCoinEdges, Some(EdgeFlag::BadCoincidentEdge));
 
-        self.bad_edge_props_missed_edge_xsects.base.setup(H::CacheMissedEdgexsects, Some(EdgeFlag::BadMissedEdgeXSect));
+        self.bad_edge_props_missed_edge_xsects
+            .base
+            .setup(H::CacheMissedEdgexsects, Some(EdgeFlag::BadMissedEdgeXSect));
 
-        self.face_props_sheets.setup(H::CacheFaceprops2, Some(FaceMixedOf::new(FaceMixed::Sheet)));
-        self.face_props_no_vertex_pole.setup(H::CacheFaceprops2, Some(FaceMixedOf::new(FaceMixed::Poles)));
-        self.bad_face_props_flat_corner.setup(H::CacheFaceprops2, ff(F::BadFlatCorners));
+        self.face_props_sheets
+            .setup(H::CacheFaceprops2, Some(FaceMixedOf::new(FaceMixed::Sheet)));
+        self.face_props_no_vertex_pole
+            .setup(H::CacheFaceprops2, Some(FaceMixedOf::new(FaceMixed::Poles)));
+        self.bad_face_props_flat_corner
+            .setup(H::CacheFaceprops2, ff(F::BadFlatCorners));
 
-        self.bad_face_props_missing_seam.setup(H::CacheFaceprops2, ff(F::BadMissingSeam));
-        self.bad_face_props_crossed_pole.setup(H::CacheFaceprops2, ff(F::BadCrossedPole));
-        self.bad_face_props_crossed_seam.setup(H::CacheFaceprops2, ff(F::BadCrossedSeam));
-        self.bad_face_props_near_miss_seam.setup(H::CacheFaceprops2, ff(F::BadNearMissSeam));
+        self.bad_face_props_missing_seam
+            .setup(H::CacheFaceprops2, ff(F::BadMissingSeam));
+        self.bad_face_props_crossed_pole
+            .setup(H::CacheFaceprops2, ff(F::BadCrossedPole));
+        self.bad_face_props_crossed_seam
+            .setup(H::CacheFaceprops2, ff(F::BadCrossedSeam));
+        self.bad_face_props_near_miss_seam
+            .setup(H::CacheFaceprops2, ff(F::BadNearMissSeam));
 
-        self.ran_face_props_move_seam.setup(H::FixMoveseam, Some(FaceTriedOf::new(FaceTried::MoveSeam)));
+        self.ran_face_props_move_seam
+            .setup(H::FixMoveseam, Some(FaceTriedOf::new(FaceTried::MoveSeam)));
 
-        self.ran_face_props_split_edges_at_seam.setup(H::FixSplitedgeAtseam, Some(FaceTriedOf::new(FaceTried::SplitEdgesAtSeam)));
+        self.ran_face_props_split_edges_at_seam.setup(
+            H::FixSplitedgeAtseam,
+            Some(FaceTriedOf::new(FaceTried::SplitEdgesAtSeam)),
+        );
 
-        self.bad_face_props_loop_problems.setup(H::CacheFaceprops3, ff(F::BadLoopProblems));
-        self.bad_face_props_outer_loop_order.setup(H::CacheFaceprops3, ff(F::BadOuterLoopOrder));
-        self.bad_face_props_orient_loop.setup(H::CacheFaceprops3, ff(F::BadOrientLoopCnt));
-        self.bad_face_props_no_area_loop.setup(H::CacheFaceprops3, ff(F::BadNoAreaLoopCnt));
+        self.bad_face_props_loop_problems
+            .setup(H::CacheFaceprops3, ff(F::BadLoopProblems));
+        self.bad_face_props_outer_loop_order
+            .setup(H::CacheFaceprops3, ff(F::BadOuterLoopOrder));
+        self.bad_face_props_orient_loop
+            .setup(H::CacheFaceprops3, ff(F::BadOrientLoopCnt));
+        self.bad_face_props_no_area_loop
+            .setup(H::CacheFaceprops3, ff(F::BadNoAreaLoopCnt));
 
-        self.bad_face_props_multi_outer_loops.setup(H::CacheFaceprops3, ff(F::OuterLoopCnt));
-        self.bad_face_props_nested_outer_loops.setup(H::CacheFaceprops3, ff(F::BadNestedLoopCnt));
-        self.bad_face_props_unpaired_no_area_loop.setup(H::CacheFaceprops3, ff(F::BadUnpairedNoAreaLoop));
-        self.bad_face_props_closed_3d_loop.setup(H::CacheFaceprops3, ff(F::BadClosed3dLoopCnt));
-        self.bad_face_props_closed_ptr_loop.setup(H::CacheFaceprops3, ff(F::BadClosedPtrLoopCnt));
-        self.bad_face_props_missing_pole.setup(H::CacheFaceprops3, ff(F::BadMissingPoles));
+        self.bad_face_props_multi_outer_loops
+            .setup(H::CacheFaceprops3, ff(F::OuterLoopCnt));
+        self.bad_face_props_nested_outer_loops
+            .setup(H::CacheFaceprops3, ff(F::BadNestedLoopCnt));
+        self.bad_face_props_unpaired_no_area_loop
+            .setup(H::CacheFaceprops3, ff(F::BadUnpairedNoAreaLoop));
+        self.bad_face_props_closed_3d_loop
+            .setup(H::CacheFaceprops3, ff(F::BadClosed3dLoopCnt));
+        self.bad_face_props_closed_ptr_loop
+            .setup(H::CacheFaceprops3, ff(F::BadClosedPtrLoopCnt));
+        self.bad_face_props_missing_pole
+            .setup(H::CacheFaceprops3, ff(F::BadMissingPoles));
 
-        self.ran_face_props_split_face_at_seam.setup(H::FixSplitfaceAtseams, Some(FaceTriedOf::new(FaceTried::SplitFacesAtSeam)));
+        self.ran_face_props_split_face_at_seam.setup(
+            H::FixSplitfaceAtseams,
+            Some(FaceTriedOf::new(FaceTried::SplitFacesAtSeam)),
+        );
 
         // begin Section 2 Scope: Set ProbArray Labels
         let bad = " - Bad ";
@@ -2153,57 +2313,197 @@ impl<O: LoopObject> HealData<O> {
             "Warn - faces with probs not yet fixable",
         );
 
-        self.bad_obj_props_back_pointers.set_labels("Obj BackPointer Not Set", "BadBackPointer Cnt", bad);
+        self.bad_obj_props_back_pointers.set_labels(
+            "Obj BackPointer Not Set",
+            "BadBackPointer Cnt",
+            bad,
+        );
 
-        self.bad_edge_props_uncontained.set_labels("Edge ParamLength exceeds Crv ParamDomain", "Uncontained Cnt    ", bad);
-        self.bad_edge_props_small_zone_tol_3d.set_labels("Edge ZoneTol3d too small                ", "SmallTol Edge Cnt  ", bad);
+        self.bad_edge_props_uncontained.set_labels(
+            "Edge ParamLength exceeds Crv ParamDomain",
+            "Uncontained Cnt    ",
+            bad,
+        );
+        self.bad_edge_props_small_zone_tol_3d.set_labels(
+            "Edge ZoneTol3d too small                ",
+            "SmallTol Edge Cnt  ",
+            bad,
+        );
 
-        self.bad_edge_props_large_zone_tol_3d.set_labels("Edge ZoneTol3d too large                ", "LargeTol Edge Cnt  ", bad);
-        self.warn_edge_props_large_gap_3d.set_labels("Edge Gaps larger than def XSectTol3d    ", "LargeGap Edge Cnt  ", warn);
-        self.bad_edge_props_degen_edges.set_labels("Edges too short                         ", "Degen Edge Cnt     ", bad);
+        self.bad_edge_props_large_zone_tol_3d.set_labels(
+            "Edge ZoneTol3d too large                ",
+            "LargeTol Edge Cnt  ",
+            bad,
+        );
+        self.warn_edge_props_large_gap_3d.set_labels(
+            "Edge Gaps larger than def XSectTol3d    ",
+            "LargeGap Edge Cnt  ",
+            warn,
+        );
+        self.bad_edge_props_degen_edges.set_labels(
+            "Edges too short                         ",
+            "Degen Edge Cnt     ",
+            bad,
+        );
 
-        self.bad_vertex_props_small_zone_tol_3d.set_labels("Vertex ZoneTol3d too small              ", "SmallTol Vert Cnt  ", bad);
-        self.bad_vertex_props_large_zone_tol_3d.set_labels("Vertex ZoneTol3d too large              ", "LargeTol Vert Cnt  ", bad);
-        self.warn_vertex_props_large_gap_3d.set_labels("Vertex Gaps larger than def XSectTol3d  ", "LargeGap Vert Cnt  ", warn);
+        self.bad_vertex_props_small_zone_tol_3d.set_labels(
+            "Vertex ZoneTol3d too small              ",
+            "SmallTol Vert Cnt  ",
+            bad,
+        );
+        self.bad_vertex_props_large_zone_tol_3d.set_labels(
+            "Vertex ZoneTol3d too large              ",
+            "LargeTol Vert Cnt  ",
+            bad,
+        );
+        self.warn_vertex_props_large_gap_3d.set_labels(
+            "Vertex Gaps larger than def XSectTol3d  ",
+            "LargeGap Vert Cnt  ",
+            warn,
+        );
 
-        self.bad_face_props_small_zone_tol_3d.set_labels("Face ZoneTol3d too small                ", "SmallTol Face Cnt  ", bad);
-        self.bad_face_props_large_zone_tol_3d.set_labels("Face ZoneTol3d too large                ", "LargeTol Face Cnt  ", bad);
+        self.bad_face_props_small_zone_tol_3d.set_labels(
+            "Face ZoneTol3d too small                ",
+            "SmallTol Face Cnt  ",
+            bad,
+        );
+        self.bad_face_props_large_zone_tol_3d.set_labels(
+            "Face ZoneTol3d too large                ",
+            "LargeTol Face Cnt  ",
+            bad,
+        );
 
-        self.bad_vertex_props_coin_vertices.base.set_labels("Vertices too close to one another       ", "Coincident PairCnt ", bad);
+        self.bad_vertex_props_coin_vertices.base.set_labels(
+            "Vertices too close to one another       ",
+            "Coincident PairCnt ",
+            bad,
+        );
 
-        self.bad_face_props_degen_faces.set_labels("Faces too small                         ", "Degen Face Cnt     ", bad);
+        self.bad_face_props_degen_faces.set_labels(
+            "Faces too small                         ",
+            "Degen Face Cnt     ",
+            bad,
+        );
 
-        self.bad_edge_props_coin_edges.base.set_labels("Edges too close to one another          ", "Coincident PairCnt ", bad);
+        self.bad_edge_props_coin_edges.base.set_labels(
+            "Edges too close to one another          ",
+            "Coincident PairCnt ",
+            bad,
+        );
 
-        self.bad_edge_props_missed_edge_xsects.base.set_labels("Edge XSects missing Vertices            ", "Missed EdgeXSectCnt", bad);
+        self.bad_edge_props_missed_edge_xsects.base.set_labels(
+            "Edge XSects missing Vertices            ",
+            "Missed EdgeXSectCnt",
+            bad,
+        );
 
-        self.face_props_sheets.base.set_labels("Sheet Face counts                       ", "                   ", "");
-        self.face_props_no_vertex_pole.base.set_labels("Surface NoVertex Poles                  ", "                   ", "");
-        self.bad_face_props_flat_corner.set_labels("Surface Flat Corners (Su==Sv at corner) ", "Flat Corner Cnt    ", bad);
+        self.face_props_sheets.base.set_labels(
+            "Sheet Face counts                       ",
+            "                   ",
+            "",
+        );
+        self.face_props_no_vertex_pole.base.set_labels(
+            "Surface NoVertex Poles                  ",
+            "                   ",
+            "",
+        );
+        self.bad_face_props_flat_corner.set_labels(
+            "Surface Flat Corners (Su==Sv at corner) ",
+            "Flat Corner Cnt    ",
+            bad,
+        );
 
-        self.bad_face_props_missing_seam.set_labels("Face on closed srf missing a seam       ", "MissingSeam Cnt    ", bad);
-        self.bad_face_props_crossed_pole.set_labels("Face boundary crosses a pole            ", "CrossedPole Cnt    ", bad);
-        self.bad_face_props_crossed_seam.set_labels("Face on closed srf crosses a seam       ", "CrossedSeam Cnt    ", bad);
-        self.bad_face_props_near_miss_seam.set_labels("Face on closed srf comes close to a seam", "NearMissSeam Cnt   ", bad);
+        self.bad_face_props_missing_seam.set_labels(
+            "Face on closed srf missing a seam       ",
+            "MissingSeam Cnt    ",
+            bad,
+        );
+        self.bad_face_props_crossed_pole.set_labels(
+            "Face boundary crosses a pole            ",
+            "CrossedPole Cnt    ",
+            bad,
+        );
+        self.bad_face_props_crossed_seam.set_labels(
+            "Face on closed srf crosses a seam       ",
+            "CrossedSeam Cnt    ",
+            bad,
+        );
+        self.bad_face_props_near_miss_seam.set_labels(
+            "Face on closed srf comes close to a seam",
+            "NearMissSeam Cnt   ",
+            bad,
+        );
 
-        self.ran_face_props_move_seam.base.set_labels("Faces sent through Fix_MoveSeam         ", "                   ", "");
+        self.ran_face_props_move_seam.base.set_labels(
+            "Faces sent through Fix_MoveSeam         ",
+            "                   ",
+            "",
+        );
 
-        self.ran_face_props_split_edges_at_seam.base.set_labels("Faces sent through Fix_SplitEdgesAtSeam ", "                   ", "");
+        self.ran_face_props_split_edges_at_seam.base.set_labels(
+            "Faces sent through Fix_SplitEdgesAtSeam ",
+            "                   ",
+            "",
+        );
 
-        self.bad_face_props_loop_problems.set_labels("All Faces with any Loop Problems        ", "ProbLoop FaceCnt   ", bad);
+        self.bad_face_props_loop_problems.set_labels(
+            "All Faces with any Loop Problems        ",
+            "ProbLoop FaceCnt   ",
+            bad,
+        );
 
-        self.bad_face_props_outer_loop_order.set_labels("OuterLoop not 1st on Face LoopList      ", "Bad OuterLoop Face cnt           ", bad);
-        self.bad_face_props_orient_loop.set_labels("LoopOrient-outer/inner Loop conflict    ", "Bad OrientedLoop Face cnt        ", bad);
-        self.bad_face_props_no_area_loop.set_labels("Loop fails to enclose an area in UVSpace", "Bad NoAreaLoop Face cnt          ", bad);
-        self.bad_face_props_multi_outer_loops.set_labels("Multiple Outer Loops on Face            ", "Bad multiple OuterLoop Face cnt  ", bad);
-        self.bad_face_props_nested_outer_loops.set_labels("Nested OuterLoops on Face               ", "Bad nested OuterLoop Face cnt    ", bad);
+        self.bad_face_props_outer_loop_order.set_labels(
+            "OuterLoop not 1st on Face LoopList      ",
+            "Bad OuterLoop Face cnt           ",
+            bad,
+        );
+        self.bad_face_props_orient_loop.set_labels(
+            "LoopOrient-outer/inner Loop conflict    ",
+            "Bad OrientedLoop Face cnt        ",
+            bad,
+        );
+        self.bad_face_props_no_area_loop.set_labels(
+            "Loop fails to enclose an area in UVSpace",
+            "Bad NoAreaLoop Face cnt          ",
+            bad,
+        );
+        self.bad_face_props_multi_outer_loops.set_labels(
+            "Multiple Outer Loops on Face            ",
+            "Bad multiple OuterLoop Face cnt  ",
+            bad,
+        );
+        self.bad_face_props_nested_outer_loops.set_labels(
+            "Nested OuterLoops on Face               ",
+            "Bad nested OuterLoop Face cnt    ",
+            bad,
+        );
 
-        self.bad_face_props_unpaired_no_area_loop.set_labels("odd NoAreaLoopCnt on Face: no AddSeamFix", "Bad unpaired NoAreaLoop Face Cnt ", bad);
-        self.bad_face_props_closed_3d_loop.set_labels("FaceLoop Edge EndPts not closed in 3d   ", "Bad 3d UnclosedLoop Face Cnt     ", bad);
-        self.bad_face_props_closed_ptr_loop.set_labels("FaceLoop Edge EndPtrs not a closed loop ", "Bad ptr UnclosedLoop Face Cnt    ", bad);
-        self.bad_face_props_missing_pole.set_labels("Face contains an unmarked srf pole      ", "Bad Missing Vert on Pole Face Cnt", bad);
+        self.bad_face_props_unpaired_no_area_loop.set_labels(
+            "odd NoAreaLoopCnt on Face: no AddSeamFix",
+            "Bad unpaired NoAreaLoop Face Cnt ",
+            bad,
+        );
+        self.bad_face_props_closed_3d_loop.set_labels(
+            "FaceLoop Edge EndPts not closed in 3d   ",
+            "Bad 3d UnclosedLoop Face Cnt     ",
+            bad,
+        );
+        self.bad_face_props_closed_ptr_loop.set_labels(
+            "FaceLoop Edge EndPtrs not a closed loop ",
+            "Bad ptr UnclosedLoop Face Cnt    ",
+            bad,
+        );
+        self.bad_face_props_missing_pole.set_labels(
+            "Face contains an unmarked srf pole      ",
+            "Bad Missing Vert on Pole Face Cnt",
+            bad,
+        );
 
-        self.ran_face_props_split_face_at_seam.base.set_labels("Faces sent through Fix_SplitFaceAtSeam  ", "                   ", "");
+        self.ran_face_props_split_face_at_seam.base.set_labels(
+            "Faces sent through Fix_SplitFaceAtSeam  ",
+            "                   ",
+            "",
+        );
 
         // begin Section 3 Scope: Clear ProbArray ProbLists
         self.not_yet_face_props.reset();
@@ -2299,7 +2599,11 @@ impl<O: LoopObject> HealData<O> {
 
     /// `GetVertexProps_ForTgts`.
     #[must_use]
-    pub fn vertex_props_for_tgts(&self, tgts: &[EntityRef], stale_tgts: bool) -> Vec<VertexPropsId> {
+    pub fn vertex_props_for_tgts(
+        &self,
+        tgts: &[EntityRef],
+        stale_tgts: bool,
+    ) -> Vec<VertexPropsId> {
         let _ = stale_tgts;
         let mut out = Vec::new();
         for t in tgts {
@@ -2331,13 +2635,15 @@ impl<O: LoopObject> HealData<O> {
         let rm_from_tgt_vertex_props = remove_first(&mut self.tgt_vertex_props, &props);
 
         // Base class
-        self.bad_obj_props_back_pointers.remove(PropsRef::Vertex(props));
+        self.bad_obj_props_back_pointers
+            .remove(PropsRef::Vertex(props));
 
         // remove Tgt VertexProps Ptr from all the various Heal VertexProps Ptr lists
         self.bad_vertex_props_small_zone_tol_3d.remove(props);
         self.bad_vertex_props_large_zone_tol_3d.remove(props);
         self.warn_vertex_props_large_gap_3d.remove(props);
-        self.bad_vertex_props_coin_vertices.remove(&self.vertex_props, props)?;
+        self.bad_vertex_props_coin_vertices
+            .remove(&self.vertex_props, props)?;
         self.vertices_in_voxels.remove(props);
 
         Ok((rm_from_tgt_vertices, rm_from_tgt_vertex_props))
@@ -2356,7 +2662,8 @@ impl<O: LoopObject> HealData<O> {
         let rm_from_tgt_edge_props = remove_first(&mut self.tgt_edge_props, &props);
 
         // Base class
-        self.bad_obj_props_back_pointers.remove(PropsRef::Edge(props));
+        self.bad_obj_props_back_pointers
+            .remove(PropsRef::Edge(props));
 
         // remove Tgt EdgeProps Ptr from all the various Heal EdgeProps Ptr lists
         self.bad_edge_props_uncontained.remove(props);
@@ -2364,8 +2671,10 @@ impl<O: LoopObject> HealData<O> {
         self.bad_edge_props_large_zone_tol_3d.remove(props);
         self.warn_edge_props_large_gap_3d.remove(props);
         self.bad_edge_props_degen_edges.remove(props);
-        self.bad_edge_props_coin_edges.remove(&self.edge_props, props)?;
-        self.bad_edge_props_missed_edge_xsects.remove(&self.edge_props, props)?;
+        self.bad_edge_props_coin_edges
+            .remove(&self.edge_props, props)?;
+        self.bad_edge_props_missed_edge_xsects
+            .remove(&self.edge_props, props)?;
 
         Ok((rm_from_tgt_edges, rm_from_tgt_edge_props))
     }
@@ -2383,7 +2692,8 @@ impl<O: LoopObject> HealData<O> {
         let rm_from_tgt_face_props = remove_first(&mut self.tgt_face_props, &props);
 
         // Base class
-        self.bad_obj_props_back_pointers.remove(PropsRef::Face(props));
+        self.bad_obj_props_back_pointers
+            .remove(PropsRef::Face(props));
 
         // remove Tgt FaceProps Ptr from all the various Heal FaceProps Ptr lists
         self.not_yet_face_props.remove(props);
@@ -2423,7 +2733,12 @@ impl<O: LoopObject> HealData<O> {
     /// Those of [`EdgeProps::set_props`] that upstream would not survive (unported
     /// callees, null and dangling pointers); [`SolidError::InvalidInput`] when the
     /// target edge list is shorter than the props list where it is read.
-    pub fn cache_edge_props(&mut self, k: &Kernel, b: &mut Brep, this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_edge_props(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         let _ = this_healer_op;
         let mut new_probs = false;
 
@@ -2474,33 +2789,41 @@ impl<O: LoopObject> HealData<O> {
 
             // m_sBadEdgeProps_Uncontained
             if p.bad_uncontained_edge == Tri::True {
-                self.bad_edge_props_uncontained.add(&mut self.edge_props, id, true)?;
+                self.bad_edge_props_uncontained
+                    .add(&mut self.edge_props, id, true)?;
                 new_probs = true;
             }
 
             // m_sBadEdgeProps_SmallZoneTol3d
             if p.bad_small_zone_tol_3d == Tri::True {
-                self.bad_edge_props_small_zone_tol_3d.add(&mut self.edge_props, id, true)?;
+                self.bad_edge_props_small_zone_tol_3d
+                    .add(&mut self.edge_props, id, true)?;
                 new_probs = true;
             }
 
             // m_sBadEdgeProps_LargeZoneTol3d
             if p.bad_large_zone_tol_3d == Tri::True {
-                self.bad_edge_props_large_zone_tol_3d.add(&mut self.edge_props, id, true)?;
+                self.bad_edge_props_large_zone_tol_3d
+                    .add(&mut self.edge_props, id, true)?;
                 new_probs = true;
             }
 
             // m_sWarnEdgeProps_LargeGap3d
             if p.warn_large_gap_3d == Tri::True {
-                self.warn_edge_props_large_gap_3d.add(&mut self.edge_props, id, true)?;
+                self.warn_edge_props_large_gap_3d
+                    .add(&mut self.edge_props, id, true)?;
             }
 
             // EdgeLength Histogram
-            bump(&mut self.edge_len_3d_histogram, edge_len_histogram_index(p.approx_edge_length_3d)?)?;
+            bump(
+                &mut self.edge_len_3d_histogram,
+                edge_len_histogram_index(p.approx_edge_length_3d)?,
+            )?;
 
             // BadDegen EdgeList
             if p.bad_degen_edge == Tri::True {
-                self.bad_edge_props_degen_edges.add(&mut self.edge_props, id, true)?;
+                self.bad_edge_props_degen_edges
+                    .add(&mut self.edge_props, id, true)?;
                 new_probs = true;
             } else {
                 // accumulate m_dMaxEdgeLength statistics
@@ -2533,7 +2856,12 @@ impl<O: LoopObject> HealData<O> {
     /// # Errors
     ///
     /// As [`HealData::cache_edge_props`].
-    pub fn cache_vertex_props(&mut self, k: &Kernel, b: &mut Brep, this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_vertex_props(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         let _ = this_healer_op;
         let mut new_probs = false;
 
@@ -2557,8 +2885,14 @@ impl<O: LoopObject> HealData<O> {
             if !self.vertex_props.props(id)?.is_set() {
                 let vertex_id = tgt(&self.tgt_vertices, ii)?;
                 let mut p = self.vertex_props.props(id)?.clone();
-                let r =
-                    p.set_props(k, b, vertex_id, ii as u64, Some(&mut self.vert_edge_gap_3d_histogram), Some(&mut self.vert_face_gap_3d_histogram));
+                let r = p.set_props(
+                    k,
+                    b,
+                    vertex_id,
+                    ii as u64,
+                    Some(&mut self.vert_edge_gap_3d_histogram),
+                    Some(&mut self.vert_face_gap_3d_histogram),
+                );
                 *self.vertex_props.props_mut(id)? = p;
                 ignore_status(r)?;
             }
@@ -2566,19 +2900,22 @@ impl<O: LoopObject> HealData<O> {
 
             // m_bBadSmallZoneTol3d
             if p.bad_small_zone_tol_3d == Tri::True {
-                self.bad_vertex_props_small_zone_tol_3d.add(&mut self.vertex_props, id, true)?;
+                self.bad_vertex_props_small_zone_tol_3d
+                    .add(&mut self.vertex_props, id, true)?;
                 new_probs = true;
             }
 
             // m_bBadLargeZoneTol3d
             if p.bad_large_zone_tol_3d == Tri::True {
-                self.bad_vertex_props_large_zone_tol_3d.add(&mut self.vertex_props, id, true)?;
+                self.bad_vertex_props_large_zone_tol_3d
+                    .add(&mut self.vertex_props, id, true)?;
                 new_probs = true;
             }
 
             // m_bWarnLargeGap3d
             if p.warn_large_gap_3d == Tri::True {
-                self.warn_vertex_props_large_gap_3d.add(&mut self.vertex_props, id, true)?;
+                self.warn_vertex_props_large_gap_3d
+                    .add(&mut self.vertex_props, id, true)?;
             }
             ii += 1;
         }
@@ -2592,7 +2929,12 @@ impl<O: LoopObject> HealData<O> {
     /// # Errors
     ///
     /// As [`HealData::cache_edge_props`].
-    pub fn cache_face_props_gaps(&mut self, k: &Kernel, b: &mut Brep, this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_face_props_gaps(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         let _ = this_healer_op;
         let mut new_probs = false;
 
@@ -2612,20 +2954,25 @@ impl<O: LoopObject> HealData<O> {
                 let face = tgt(&self.tgt_faces, ii)?;
                 let done = self.done_heal_op;
                 let e = self.face_props.props_mut(id)?;
-                ignore_status(e.props.set_props(k, b, PropStage::Gaps, face, ii as u64, done))?;
+                ignore_status(
+                    e.props
+                        .set_props(k, b, PropStage::Gaps, face, ii as u64, done),
+                )?;
             }
             let p = &self.face_props.props(id)?.props;
             let (small, large) = (p.bad_small_zone_tol_3d, p.bad_large_zone_tol_3d);
 
             // m_sBadFaceProps_SmallZoneTol3d
             if small == Tri::True {
-                self.bad_face_props_small_zone_tol_3d.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_small_zone_tol_3d
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
 
             // m_sBadFaceProps_LargeZoneTol3d
             if large == Tri::True {
-                self.bad_face_props_large_zone_tol_3d.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_large_zone_tol_3d
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
             ii += 1;
@@ -2643,7 +2990,12 @@ impl<O: LoopObject> HealData<O> {
     /// setter reach; [`SolidError::InvalidInput`] for a dangling props record
     /// or one without its topology.
     #[allow(clippy::too_many_lines)]
-    pub fn fix_tol_sizes(&mut self, k: &mut Kernel, b: &mut Brep, this_healer_op: HealerOpType) -> Result<()> {
+    pub fn fix_tol_sizes(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<()> {
         let _ = this_healer_op;
 
         // Single list of problem Vertex objs
@@ -2659,7 +3011,11 @@ impl<O: LoopObject> HealData<O> {
         bad_tol_face_props.extend_from_slice(&self.bad_face_props_large_zone_tol_3d.prob_array);
 
         // Set Context default ZoneTol3d based on Part size
-        let mut this_model_size = if self.tgt_edges.is_empty() { 50.0 } else { self.max_edge_length };
+        let mut this_model_size = if self.tgt_edges.is_empty() {
+            50.0
+        } else {
+            self.max_edge_length
+        };
 
         // ModelSize picks Working tolerance values
         let s = this_model_size;
@@ -2701,7 +3057,9 @@ impl<O: LoopObject> HealData<O> {
             if p.bad_small_zone_tol_3d == Tri::False && p.bad_large_zone_tol_3d == Tri::False {
                 continue;
             }
-            let face = p.face.ok_or_else(|| SolidError::invalid_input(OP, "Fix_TolSizes: face props without face"))?;
+            let face = p.face.ok_or_else(|| {
+                SolidError::invalid_input(OP, "Fix_TolSizes: face props without face")
+            })?;
 
             // update the tolerance (SmTol::CalcFaceZoneTol3d(pBrep))
             let zone_tol_3d = brep_calc_face_zone_tol_3d(k, b);
@@ -2727,19 +3085,31 @@ impl<O: LoopObject> HealData<O> {
             if p.bad_small_zone_tol_3d == Tri::False && p.bad_large_zone_tol_3d == Tri::False {
                 continue;
             }
-            let bad_tol_edge = p.edge.ok_or_else(|| SolidError::invalid_input(OP, "Fix_TolSizes: edge props without edge"))?;
+            let bad_tol_edge = p.edge.ok_or_else(|| {
+                SolidError::invalid_input(OP, "Fix_TolSizes: edge props without edge")
+            })?;
 
             // Get the largest FaceTol connected to this Edge
             let mut max_face_tol = zone_tol3d(k, 0.0);
             for f in edge::faces(b, bad_tol_edge, None)? {
                 let face_zone_tol_3d = face_p2::tolerance(b, f)?;
-                max_face_tol = if face_zone_tol_3d > max_face_tol { face_zone_tol_3d } else { max_face_tol };
+                max_face_tol = if face_zone_tol_3d > max_face_tol {
+                    face_zone_tol_3d
+                } else {
+                    max_face_tol
+                };
             }
 
             // update the tolerance
             let max_edge_edge_gap_3d_length = p.max_edge_edge_gap_length(b)?;
             let max_edge_face_gap_3d_length = p.max_edge_face_gap_length(b)?;
-            let zone_tol_3d = brep_calc_edge_zone_tol_3d(k, max_edge_edge_gap_3d_length, max_edge_face_gap_3d_length, b, Some(max_face_tol));
+            let zone_tol_3d = brep_calc_edge_zone_tol_3d(
+                k,
+                max_edge_edge_gap_3d_length,
+                max_edge_face_gap_3d_length,
+                b,
+                Some(max_face_tol),
+            );
             if p.orig_zone_tol_3d == UNDEF_DOUBLE {
                 let t = edge::tolerance(b, bad_tol_edge)?;
                 self.edge_props.props_mut(id)?.orig_zone_tol_3d = t;
@@ -2761,19 +3131,31 @@ impl<O: LoopObject> HealData<O> {
             if p.bad_small_zone_tol_3d == Tri::False && p.bad_large_zone_tol_3d == Tri::False {
                 continue;
             }
-            let bad_tol_vertex = p.vertex.ok_or_else(|| SolidError::invalid_input(OP, "Fix_TolSizes: vertex props without vertex"))?;
+            let bad_tol_vertex = p.vertex.ok_or_else(|| {
+                SolidError::invalid_input(OP, "Fix_TolSizes: vertex props without vertex")
+            })?;
 
             // Get the largest EdgeTol connected to this vertex
             let mut max_edge_tol_3d = zone_tol3d(k, 0.0);
             for e in vertex::edges(b, bad_tol_vertex, None)? {
                 let edge_zone_tol_3d = edge::tolerance(b, e)?;
-                max_edge_tol_3d = if edge_zone_tol_3d > max_edge_tol_3d { edge_zone_tol_3d } else { max_edge_tol_3d };
+                max_edge_tol_3d = if edge_zone_tol_3d > max_edge_tol_3d {
+                    edge_zone_tol_3d
+                } else {
+                    max_edge_tol_3d
+                };
             }
 
             // update the tolerance
             let max_vertex_edge_gap_3d_length = p.max_vtx_edge_gap_length(b)?;
             let max_vertex_face_gap_3d_length = p.max_vtx_face_gap_length(b)?;
-            let zone_tol_3d = brep_calc_vertex_zone_tol_3d(k, max_vertex_edge_gap_3d_length, max_vertex_face_gap_3d_length, b, Some(max_edge_tol_3d));
+            let zone_tol_3d = brep_calc_vertex_zone_tol_3d(
+                k,
+                max_vertex_edge_gap_3d_length,
+                max_vertex_face_gap_3d_length,
+                b,
+                Some(max_edge_tol_3d),
+            );
             if p.orig_zone_tol_3d == UNDEF_DOUBLE {
                 let t = vertex::tolerance(b, bad_tol_vertex)?;
                 self.vertex_props.props_mut(id)?.orig_zone_tol_3d = t;
@@ -2801,7 +3183,12 @@ impl<O: LoopObject> HealData<O> {
     /// into a voxel (upstream reads the first bucket index of the empty list), for a
     /// dangling record or one without vertex, and from the voxel model;
     /// [`SolidError::NotFound`] for a dangling vertex.
-    pub fn cache_coin_vertices(&mut self, k: &Kernel, b: &Brep, this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_coin_vertices(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         let _ = this_healer_op;
 
         // no work - no vertices or no new vertices
@@ -2812,8 +3199,12 @@ impl<O: LoopObject> HealData<O> {
         // init output
         let mut new_probs = false;
 
-        let vertex_of = |store: &PropsArena<VertexPropsId, VertexProps>, id: VertexPropsId| -> Result<VertexId> {
-            store.props(id)?.vertex.ok_or_else(|| SolidError::invalid_input(OP, "Cache_CoinVertices: vertex props without vertex"))
+        let vertex_of = |store: &PropsArena<VertexPropsId, VertexProps>,
+                         id: VertexPropsId|
+         -> Result<VertexId> {
+            store.props(id)?.vertex.ok_or_else(|| {
+                SolidError::invalid_input(OP, "Cache_CoinVertices: vertex props without vertex")
+            })
         };
 
         // On the first call or when asked to recheck all the vertices
@@ -2831,9 +3222,16 @@ impl<O: LoopObject> HealData<O> {
             }
 
             // set the voxel model size
-            let estimate =
-                self.tgt_vertex_props.len().checked_mul(7).ok_or_else(|| SolidError::invalid_input(OP, "Cache_CoinVertices: too many vertices"))?;
-            self.vertices_in_voxels.set_size(self.x_cnt, self.y_cnt, self.z_cnt, Some(&self.vertex_bbox), estimate)?;
+            let estimate = self.tgt_vertex_props.len().checked_mul(7).ok_or_else(|| {
+                SolidError::invalid_input(OP, "Cache_CoinVertices: too many vertices")
+            })?;
+            self.vertices_in_voxels.set_size(
+                self.x_cnt,
+                self.y_cnt,
+                self.z_cnt,
+                Some(&self.vertex_bbox),
+                estimate,
+            )?;
         }
 
         // When adding more points to the voxels - keep track of the updated buckets
@@ -2849,13 +3247,25 @@ impl<O: LoopObject> HealData<O> {
             let zone_tol_3d = vertex::tolerance(b, v)?;
 
             // Create and Add SmPointItem obj to m_pVerticesInVoxels
-            let _voxel = self.vertices_in_voxels.add(id, point, zone_tol_3d, if track { Some(&mut updated_buckets) } else { None })?;
+            let _voxel = self.vertices_in_voxels.add(
+                id,
+                point,
+                zone_tol_3d,
+                if track {
+                    Some(&mut updated_buckets)
+                } else {
+                    None
+                },
+            )?;
             ii += 1;
         }
 
         // next - check for coincidence
         if track && updated_buckets.is_empty() {
-            return Err(SolidError::invalid_input(OP, "Cache_CoinVertices: no updated bucket (upstream reads past the empty list)"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Cache_CoinVertices: no updated bucket (upstream reads past the empty list)",
+            ));
         }
         let mut hist = [0u64; GAPSIZE_BUCKET_CNT];
         for (h, &x) in hist.iter_mut().zip(&self.vert_vert_gap_3d_histogram) {
@@ -2871,14 +3281,21 @@ impl<O: LoopObject> HealData<O> {
             },
         )?;
         if self.vert_vert_gap_3d_histogram.len() != GAPSIZE_BUCKET_CNT {
-            return Err(SolidError::invalid_input(OP, "Cache_CoinVertices: histogram size"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Cache_CoinVertices: histogram size",
+            ));
         }
         self.vert_vert_gap_3d_histogram.copy_from_slice(&hist);
 
         // for every coincident pair - add entry pair to the problem array
         let items = self.vertices_in_voxels.point_items();
-        let item =
-            |i: usize| -> Result<VertexPropsId> { items.get(i).map(|p| p.item).ok_or_else(|| SolidError::invalid_input(OP, "coincident pair item")) };
+        let item = |i: usize| -> Result<VertexPropsId> {
+            items
+                .get(i)
+                .map(|p| p.item)
+                .ok_or_else(|| SolidError::invalid_input(OP, "coincident pair item"))
+        };
         let mut found: Vec<(VertexPropsId, VertexPropsId)> = Vec::new();
         for (&a, &c) in pairs.first.iter().zip(&pairs.second) {
             found.push((item(a)?, item(c)?));
@@ -2890,10 +3307,17 @@ impl<O: LoopObject> HealData<O> {
             }
 
             // add coincident pair Props to prob array and set the linked flags
-            self.bad_vertex_props_coin_vertices.base.add(&mut self.vertex_props, p1, true)?;
-            self.bad_vertex_props_coin_vertices.base.add(&mut self.vertex_props, p2, true)?;
+            self.bad_vertex_props_coin_vertices
+                .base
+                .add(&mut self.vertex_props, p1, true)?;
+            self.bad_vertex_props_coin_vertices
+                .base
+                .add(&mut self.vertex_props, p2, true)?;
 
-            self.bad_vertex_props_coin_vertices.orig_coin_pair_cnt = self.bad_vertex_props_coin_vertices.orig_coin_pair_cnt.wrapping_add(1);
+            self.bad_vertex_props_coin_vertices.orig_coin_pair_cnt = self
+                .bad_vertex_props_coin_vertices
+                .orig_coin_pair_cnt
+                .wrapping_add(1);
 
             // set output
             new_probs = true;
@@ -2909,7 +3333,12 @@ impl<O: LoopObject> HealData<O> {
     /// Those of `SmFace::IsDegenerate` (`topology.face_p3`);
     /// [`SolidError::InvalidInput`] when the target face list is shorter than the
     /// props list or for a dangling record.
-    pub fn cache_degen_faces(&mut self, k: &Kernel, b: &mut Brep, this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_degen_faces(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         let _ = this_healer_op;
         let mut new_probs = false;
 
@@ -2925,7 +3354,8 @@ impl<O: LoopObject> HealData<O> {
 
             if face_is_degenerate(k, b, face, skip_quick_check)? {
                 // side effects: marks the flag, counts orig problems
-                self.bad_face_props_degen_faces.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_degen_faces
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
         }
@@ -2948,7 +3378,9 @@ impl<O: LoopObject> HealData<O> {
     pub fn fix_coin_edges(&self, this_healer_op: HealerOpType) -> Result<()> {
         let _ = this_healer_op;
         if !self.bad_edge_props_coin_edges.base.is_empty() {
-            return Err(SolidError::sm_err("heal::heal_data::p2::HealData::fix_coin_edges"));
+            return Err(SolidError::sm_err(
+                "heal::heal_data::p2::HealData::fix_coin_edges",
+            ));
         }
         Ok(())
     }
@@ -2968,7 +3400,9 @@ impl<O: LoopObject> HealData<O> {
     pub fn fix_missed_edge_xsects(&self, this_healer_op: HealerOpType) -> Result<()> {
         let _ = this_healer_op;
         if !self.bad_edge_props_missed_edge_xsects.base.is_empty() {
-            return Err(SolidError::sm_err("heal::heal_data::p2::HealData::fix_missed_edge_xsects"));
+            return Err(SolidError::sm_err(
+                "heal::heal_data::p2::HealData::fix_missed_edge_xsects",
+            ));
         }
         Ok(())
     }
@@ -3047,16 +3481,22 @@ mod tests {
     fn pair_remove_keeps_upstream_skip() {
         let mut arena: PropsArena<VertexPropsId, VertexProps> = PropsArena::default();
         let ids: Vec<_> = (0..4).map(|_| arena.alloc(VertexProps::new())).collect();
-        let mut a: PairProbArray<VertexPropsId, VertexFlag> = PairProbArray::new(HealerOpType::None);
-        a.base.setup(HealerOpType::CacheCoinVertices, Some(VertexFlag::BadCoincidentVertex));
+        let mut a: PairProbArray<VertexPropsId, VertexFlag> =
+            PairProbArray::new(HealerOpType::None);
+        a.base.setup(
+            HealerOpType::CacheCoinVertices,
+            Some(VertexFlag::BadCoincidentVertex),
+        );
         for &i in &ids {
             a.base.add(&mut arena, i, true).unwrap();
         }
         assert!(a.remove(&arena, ids[2]).unwrap());
         assert_eq!(a.base.prob_array, vec![ids[0], ids[1]]);
         // a single trailing TRUE member of an odd list reads past the end upstream
-        let mut b: PairProbArray<VertexPropsId, VertexFlag> = PairProbArray::new(HealerOpType::None);
-        b.base.setup(HealerOpType::None, Some(VertexFlag::BadCoincidentVertex));
+        let mut b: PairProbArray<VertexPropsId, VertexFlag> =
+            PairProbArray::new(HealerOpType::None);
+        b.base
+            .setup(HealerOpType::None, Some(VertexFlag::BadCoincidentVertex));
         b.base.add(&mut arena, ids[0], true).unwrap();
         assert!(b.remove(&arena, ids[1]).is_err());
     }
@@ -3064,7 +3504,10 @@ mod tests {
     #[test]
     fn fresh_heal_data_is_set_up() {
         let h: HealData<H> = HealData::with_targets(&[], &[], &[]);
-        assert_eq!(h.bad_edge_props_degen_edges.get_healer_op, HealerOpType::CacheEdgeprops);
+        assert_eq!(
+            h.bad_edge_props_degen_edges.get_healer_op,
+            HealerOpType::CacheEdgeprops
+        );
         assert_eq!(h.non_degen_min_edge_length, BIG_DOUBLE);
         assert_eq!(h.edge_len_3d_histogram.len(), EDGELEN_BUCKET_CNT);
         assert_eq!(h.bad_face_props_missing_pole.prob_label, " - Bad ");

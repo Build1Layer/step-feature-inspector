@@ -2,7 +2,7 @@
 //! they roll on across cliffs (an opening's rim, the body's outline) is built as if those
 //! faces went on past the cliffs, and the material it removes is subtracted from the body.
 //!
-//! Not upstream: the upstream fork's `source/SMLib/src/SmFilletCliffOverflow.cpp`
+//! Not upstream: the SolidCraft fork's `source/SMLib/src/SmFilletCliffOverflow.cpp`
 //! (tangency-labs/smlib `8ba4667` and `ae2a6de`, rev `68fb9162`; `eddf0ed` and `bba9914`,
 //! branch `replay/1.0.1`), behind `fixes.fillet_cliff_overflow` (WR-631, WR-638, WR-635,
 //! WR-636). The executive computes the fillet on the
@@ -128,11 +128,19 @@ pub struct Refusal {
 
 impl Refusal {
     const fn no_room(reason: NoRoomReason, comment: &'static str) -> Self {
-        Self { code: FilletErrorType::NoRoom, reason: Some(reason), comment }
+        Self {
+            code: FilletErrorType::NoRoom,
+            reason: Some(reason),
+            comment,
+        }
     }
 
     const fn not_exact(comment: &'static str) -> Self {
-        Self { code: FilletErrorType::NotExact, reason: None, comment }
+        Self {
+            code: FilletErrorType::NotExact,
+            reason: None,
+            comment,
+        }
     }
 }
 
@@ -142,15 +150,20 @@ fn refuse<T>(note: &mut Option<Refusal>, refusal: Refusal) -> Result<T> {
     Err(SolidError::sm_err(OP))
 }
 
-const BRANCHES: Refusal =
-    Refusal::no_room(NoRoomReason::CliffBoundaryBranches, "Fillet Error: a cliff overflow's fillet boundary branches on a face");
+const BRANCHES: Refusal = Refusal::no_room(
+    NoRoomReason::CliffBoundaryBranches,
+    "Fillet Error: a cliff overflow's fillet boundary branches on a face",
+);
 
 // ---- helpers ------------------------------------------------------------------------------
 
 /// `sm_CurveEnds`: the two ends of a curve over its natural interval.
 fn curve_ends(k: &Kernel, curve: &Curve) -> Result<(Point3, Point3)> {
     let ivl = curve.natural_interval();
-    Ok((curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.max())?))
+    Ok((
+        curve.evaluate_point(k, ivl.min())?,
+        curve.evaluate_point(k, ivl.max())?,
+    ))
 }
 
 /// A curve of a closing face's loop and its orientation (`sm_LoopCurve`).
@@ -161,11 +174,21 @@ struct LoopCurve {
 }
 
 /// `sm_AddCurve`: adds `curve` to `lp`, oriented to run from `from` to `to`.
-fn add_curve(k: &Kernel, lp: &mut Vec<LoopCurve>, curve: Curve, from: Point3, to: Point3) -> Result<()> {
+fn add_curve(
+    k: &Kernel,
+    lp: &mut Vec<LoopCurve>,
+    curve: Curve,
+    from: Point3,
+    to: Point3,
+) -> Result<()> {
     let (start, end) = curve_ends(k, &curve)?;
     let same = start.distance(from) + end.distance(to);
     let opposite = start.distance(to) + end.distance(from);
-    let orient = if same <= opposite { OrientType::Same } else { OrientType::Opposite };
+    let orient = if same <= opposite {
+        OrientType::Same
+    } else {
+        OrientType::Opposite
+    };
     lp.push(LoopCurve { curve, orient });
     Ok(())
 }
@@ -205,13 +228,21 @@ pub struct PlaneFrame {
 pub fn plane_of(k: &Kernel, surface: &Surface) -> Result<Option<PlaneFrame>> {
     if let SurfaceKind::Plane(plane) = surface.kind() {
         let frame = plane.position();
-        return Ok(Some(PlaneFrame { origin: frame.origin(), x: frame.x_axis(), y: frame.y_axis(), z: frame.z_axis() }));
+        return Ok(Some(PlaneFrame {
+            origin: frame.origin(),
+            x: frame.x_axis(),
+            y: frame.y_axis(),
+            z: frame.z_axis(),
+        }));
     }
     let planar = surface.is_planar(k, EFF_ZERO)?;
     if !planar.is_planar {
         return Ok(None);
     }
-    let normal = planar.normal.unitize().map_err(|_| SolidError::sm_err(OP))?;
+    let normal = planar
+        .normal
+        .unitize()
+        .map_err(|_| SolidError::sm_err(OP))?;
     // an axis in the plane: the normal crossed with the coordinate axis it leans on least
     let mut axis = Vec3::new(1.0, 0.0, 0.0);
     if normal.y.abs() < normal.x.abs() && normal.y.abs() <= normal.z.abs() {
@@ -219,9 +250,17 @@ pub fn plane_of(k: &Kernel, surface: &Surface) -> Result<Option<PlaneFrame>> {
     } else if normal.z.abs() < normal.x.abs() {
         axis = Vec3::new(0.0, 0.0, 1.0);
     }
-    let x = normal.cross(axis).unitize().map_err(|_| SolidError::sm_err(OP))?;
+    let x = normal
+        .cross(axis)
+        .unitize()
+        .map_err(|_| SolidError::sm_err(OP))?;
     let y = normal.cross(x);
-    Ok(Some(PlaneFrame { origin: planar.point, x, y, z: normal }))
+    Ok(Some(PlaneFrame {
+        origin: planar.point,
+        x,
+        y,
+        z: normal,
+    }))
 }
 
 /// The fork's `sm_ContinuedSurface` (tangency-labs/smlib@db4a655): the surface of `f`
@@ -271,7 +310,13 @@ fn rotation_of(rev: &SurfOfRevolution) -> (usize, bool) {
 /// # Errors
 /// `SM_ERR_NULL_POINTER` for a face without surface; those of the copies, the
 /// continuations and the drops.
-pub fn continued_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol: f64) -> Result<ContinuedSurface> {
+pub fn continued_surface(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    points: &[Point3],
+    tol: f64,
+) -> Result<ContinuedSurface> {
     let base = face::p2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let domain = base.natural_uv_domain_with_nurb(k)?;
     let size = domain.size();
@@ -290,14 +335,26 @@ pub fn continued_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol
     }
     let (mut lo, mut hi) = (domain.min(), domain.max());
     for round in 0..32u32 {
-        let surface = if round == 0 { base.copy(k)? } else { OffsetSurface::continue_as_itself(k, base, lo, hi)? };
+        let surface = if round == 0 {
+            base.copy(k)?
+        } else {
+            OffsetSurface::continue_as_itself(k, base, lo, hi)?
+        };
         let have = surface.natural_uv_domain_with_nurb(k)?;
-        let edge = [1.0e-9 * smos_max(have.size().x, 1.0), 1.0e-9 * smos_max(have.size().y, 1.0)];
+        let edge = [
+            1.0e-9 * smos_max(have.size().x, 1.0),
+            1.0e-9 * smos_max(have.size().y, 1.0),
+        ];
         let (mut low, mut high, mut on_side) = ([false, false], [false, false], false);
         let mut gap = 0.0;
         for &p in points {
-            let dropped = surface.drop_point::<NoObject>(k, p, &have, &DropPointOptions::default())?;
-            let dist = if dropped.success { dropped.gap } else { BIG_DOUBLE };
+            let dropped =
+                surface.drop_point::<NoObject>(k, p, &have, &DropPointOptions::default())?;
+            let dist = if dropped.success {
+                dropped.gap
+            } else {
+                BIG_DOUBLE
+            };
             gap = smos_max(gap, dist);
             if !dropped.success || dist <= tol {
                 continue;
@@ -305,7 +362,9 @@ pub fn continued_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol
             let uv = [dropped.result_uv.x, dropped.result_uv.y];
             let (min, max) = ([have.min().x, have.min().y], [have.max().x, have.max().y]);
             for d in 0..2 {
-                let (Some(&u), Some(&a), Some(&z), Some(&e)) = (uv.get(d), min.get(d), max.get(d), edge.get(d)) else {
+                let (Some(&u), Some(&a), Some(&z), Some(&e)) =
+                    (uv.get(d), min.get(d), max.get(d), edge.get(d))
+                else {
                     continue;
                 };
                 if u <= a + e {
@@ -322,9 +381,14 @@ pub fn continued_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol
                 }
             }
         }
-        let grow = on_side && ((grows[0] && (low[0] || high[0])) || (grows[1] && (low[1] || high[1])));
+        let grow =
+            on_side && ((grows[0] && (low[0] || high[0])) || (grows[1] && (low[1] || high[1])));
         if !grow || !as_itself {
-            return Ok(ContinuedSurface { surface, gap, exact: !grow || as_itself });
+            return Ok(ContinuedSurface {
+                surface,
+                gap,
+                exact: !grow || as_itself,
+            });
         }
         let factor = f64::from(1u32 << round.min(20));
         if grows[0] && low[0] {
@@ -341,7 +405,11 @@ pub fn continued_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol
         }
     }
     // no foot comes off the sides: the points are not on the surface's continuation
-    Ok(ContinuedSurface { surface: base.copy(k)?, gap: BIG_DOUBLE, exact: true })
+    Ok(ContinuedSurface {
+        surface: base.copy(k)?,
+        gap: BIG_DOUBLE,
+        exact: true,
+    })
 }
 
 /// `sm_DistanceToSurface`: the distance from `point` to the surface of `f` continued, as far
@@ -380,7 +448,13 @@ fn samples(k: &Kernel, curve: &Curve, count: u32, points: &mut Vec<Point3>) -> R
 /// # Errors
 /// `SM_ERR` for no points on a plane; `SM_ERR_NULL_POINTER` for a face without surface;
 /// those of the distances and the copy.
-pub fn covering_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol: f64) -> Result<Option<Surface>> {
+pub fn covering_surface(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    points: &[Point3],
+    tol: f64,
+) -> Result<Option<Surface>> {
     let surface = face::p2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     if let Some(frame) = plane_of(k, surface)? {
         // the plane through that origin along those axes, at unit scale: the same points
@@ -399,8 +473,19 @@ pub fn covering_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol:
             return Err(SolidError::sm_err(OP));
         };
         let margin = 0.01 * bbox.size().length() + 10.0 * tol;
-        let domain = Extent2d::from_bounds(bbox.min().x - margin, bbox.min().y - margin, bbox.max().x + margin, bbox.max().y + margin);
-        return Ok(Some(Surface::from(Plane::new(origin, x, y, Vec2::new(1.0, 1.0), &domain))));
+        let domain = Extent2d::from_bounds(
+            bbox.min().x - margin,
+            bbox.min().y - margin,
+            bbox.max().x + margin,
+            bbox.max().y + margin,
+        );
+        return Ok(Some(Surface::from(Plane::new(
+            origin,
+            x,
+            y,
+            Vec2::new(1.0, 1.0),
+            &domain,
+        ))));
     }
     // Continued as itself, or within its own domain, or not exactly (tangency-labs/smlib@db4a655).
     let continued = continued_surface(k, b, f, points, tol)?;
@@ -418,8 +503,16 @@ pub fn covering_surface(k: &Kernel, b: &Brep, f: FaceId, points: &[Point3], tol:
 /// # Errors
 /// `SM_ERR_NULL_POINTER` for a face without surface; those of the evaluations and
 /// distances.
-pub fn lies_on_surface(k: &Kernel, region: &Brep, sheet_face: FaceId, target: &Brep, f: FaceId, tol: f64) -> Result<bool> {
-    let surface = face::p2::surface(region, sheet_face)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+pub fn lies_on_surface(
+    k: &Kernel,
+    region: &Brep,
+    sheet_face: FaceId,
+    target: &Brep,
+    f: FaceId,
+    tol: f64,
+) -> Result<bool> {
+    let surface =
+        face::p2::surface(region, sheet_face)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let bbox = face::p2::uv_domain(region, sheet_face)?;
     let size = bbox.size();
     let mut on = true;
@@ -431,7 +524,10 @@ pub fn lies_on_surface(k: &Kernel, region: &Brep, sheet_face: FaceId, target: &B
             if !on {
                 break;
             }
-            let uv = Point2::new(bbox.min().x + size.x * f64::from(i) / 4.0, bbox.min().y + size.y * f64::from(j) / 4.0);
+            let uv = Point2::new(
+                bbox.min().x + size.x * f64::from(i) / 4.0,
+                bbox.min().y + size.y * f64::from(j) / 4.0,
+            );
             let pnt = surface.evaluate_point(k, uv)?;
             on = distance_to_surface(k, target, f, pnt)? <= tol;
         }
@@ -490,16 +586,33 @@ pub fn cut_fillet_at_open_end(
         let Some(f) = *slot else {
             continue;
         };
-        let surface = face::p2::surface(region, f)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone_for_evaluation()?;
+        let surface = face::p2::surface(region, f)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .clone_for_evaluation()?;
         let uv_domain = face::p2::uv_domain(region, f)?;
-        let dropped = surface.drop_point::<NoObject>(k, edge_mid, &uv_domain, &DropPointOptions::default())?;
+        let dropped = surface.drop_point::<NoObject>(
+            k,
+            edge_mid,
+            &uv_domain,
+            &DropPointOptions::default(),
+        )?;
         if !dropped.success {
             return Err(SolidError::sm_err(OP));
         }
         let keep = surface.evaluate_point(k, dropped.result_uv)?;
 
         // section the face by the end's plane, and split it there
-        let section = face_planar_section_curves(k, region, f, &surface, &uv_domain, at, normal, Some(tol), None)?;
+        let section = face_planar_section_curves(
+            k,
+            region,
+            f,
+            &surface,
+            &uv_domain,
+            at,
+            normal,
+            Some(tol),
+            None,
+        )?;
         if section.curves_3d.is_empty() {
             continue; // this face does not reach the end
         }
@@ -508,15 +621,24 @@ pub fn cut_fillet_at_open_end(
         let mut rib = 0;
         let mut nearest = BIG_DOUBLE;
         for (c, curve) in section.curves_3d.iter().enumerate() {
-            let on = curve.drop_point(k, &curve.natural_interval(), vertex_point, None, BIG_DOUBLE, None, SolverOperation::Minimize)?;
+            let on = curve.drop_point(
+                k,
+                &curve.natural_interval(),
+                vertex_point,
+                None,
+                BIG_DOUBLE,
+                None,
+                SolverOperation::Minimize,
+            )?;
             if on.success && on.distance < nearest {
                 nearest = on.distance;
                 rib = c;
             }
         }
         let mut rib_3d: Vec<Curve> = section.curves_3d.get(rib).cloned().into_iter().collect();
-        let rib_uv: Option<Vec<Option<Curve>>> =
-            (section.uv_curves.len() == section.curves_3d.len()).then(|| vec![section.uv_curves.get(rib).cloned().flatten()]);
+        let rib_uv: Option<Vec<Option<Curve>>> = (section.uv_curves.len()
+            == section.curves_3d.len())
+        .then(|| vec![section.uv_curves.get(rib).cloned().flatten()]);
         let (new_faces, _) = with_kernel_callbacks(k, region, |k, b, env| {
             let serial = b.notify_serial();
             let curve_ref = |e: EdgeId, kind: i64| crate::geom::object::ObjectRef {
@@ -556,7 +678,16 @@ pub fn cut_fillet_at_open_end(
         for (piece, held) in pieces.iter().zip(holds.iter_mut()) {
             let zone = face::p2::tolerance(region, *piece)?;
             let mut class = PointClassification::new(zone);
-            point_3d_classify(k, region, *piece, keep, zone, true, &mut class, Point3dClassifyOptions::default())?;
+            point_3d_classify(
+                k,
+                region,
+                *piece,
+                keep,
+                zone,
+                true,
+                &mut class,
+                Point3dClassifyOptions::default(),
+            )?;
             *held = class.point_class() != PointClassType::Unknown;
         }
         let [held_first, held_new] = holds;
@@ -576,7 +707,17 @@ pub fn cut_fillet_at_open_end(
         }
         with_kernel_callbacks(k, region, |k, b, env| {
             let mut marks = Marks::default();
-            delete_face(k, b, env, &mut marks, beyond, DeleteFaceOptions { delete_edges_vertices: true, ..DeleteFaceOptions::default() })
+            delete_face(
+                k,
+                b,
+                env,
+                &mut marks,
+                beyond,
+                DeleteFaceOptions {
+                    delete_edges_vertices: true,
+                    ..DeleteFaceOptions::default()
+                },
+            )
         })?;
     }
     Ok(())
@@ -640,7 +781,10 @@ pub struct LaminaHosts {
 
 impl LaminaHosts {
     fn host(&self, e: EdgeId) -> Result<FaceId> {
-        self.host_of.get(&e).copied().ok_or_else(|| SolidError::null_pointer(OP))
+        self.host_of
+            .get(&e)
+            .copied()
+            .ok_or_else(|| SolidError::null_pointer(OP))
     }
 
     fn at(&self, v: VertexId) -> &[EdgeId] {
@@ -654,7 +798,14 @@ impl LaminaHosts {
 ///
 /// # Errors
 /// The refusals as `SM_ERR`; those of the curves, samples and distances.
-pub fn lamina_hosts(k: &Kernel, region: &Brep, target: &Brep, hosts: &[FaceId], on_tol: f64, note: &mut Option<Refusal>) -> Result<LaminaHosts> {
+pub fn lamina_hosts(
+    k: &Kernel,
+    region: &Brep,
+    target: &Brep,
+    hosts: &[FaceId],
+    on_tol: f64,
+    note: &mut Option<Refusal>,
+) -> Result<LaminaHosts> {
     let mut out = LaminaHosts::default();
     for e in crate::topology::brep::p1::edges(region, None)? {
         if !edge::is_lamina(region, e)? {
@@ -699,7 +850,12 @@ pub fn lamina_hosts(k: &Kernel, region: &Brep, target: &Brep, hosts: &[FaceId], 
             host = Some(f);
         }
         let Some(host) = host else {
-            return refuse(note, Refusal::not_exact("Fillet Error: a cliff overflow's fillet boundary lies on no face's exact continuation"));
+            return refuse(
+                note,
+                Refusal::not_exact(
+                    "Fillet Error: a cliff overflow's fillet boundary lies on no face's exact continuation",
+                ),
+            );
         };
         out.lamina.push(e);
         out.host_of.insert(e, host);
@@ -735,7 +891,11 @@ pub struct Chain {
 /// # Errors
 /// The refusals as `SM_ERR`; `SM_ERR` past the walk's bound (the lamina edge count);
 /// those of the lookups.
-pub fn lamina_chains(region: &Brep, hosts: &LaminaHosts, note: &mut Option<Refusal>) -> Result<Vec<Chain>> {
+pub fn lamina_chains(
+    region: &Brep,
+    hosts: &LaminaHosts,
+    note: &mut Option<Refusal>,
+) -> Result<Vec<Chain>> {
     let bound = hosts.lamina.len();
     let mut chains = Vec::new();
     let mut done: BTreeSet<EdgeId> = BTreeSet::new();
@@ -762,7 +922,12 @@ pub fn lamina_chains(region: &Brep, hosts: &LaminaHosts, note: &mut Option<Refus
         let (start, end) = edge::start_end_vertices(region, first)?;
         let start = start.ok_or_else(|| SolidError::null_pointer(OP))?;
         let end = end.ok_or_else(|| SolidError::null_pointer(OP))?;
-        let mut chain = Chain { host, edges: vec![first], vertices: vec![start, end], closed: false };
+        let mut chain = Chain {
+            host,
+            edges: vec![first],
+            vertices: vec![start, end],
+            closed: false,
+        };
         done.insert(first);
         // forward from the first edge's end vertex; a closed edge alone (a closed rim's
         // rail, one circle) closes its chain at once (tangency-labs/smlib@db4a655)
@@ -786,7 +951,8 @@ pub fn lamina_chains(region: &Brep, hosts: &LaminaHosts, note: &mut Option<Refus
                 closed = true;
                 break;
             }
-            let other = edge::other_vertex(region, found, Some(at))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let other = edge::other_vertex(region, found, Some(at))?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             chain.edges.push(found);
             chain.vertices.push(other);
             done.insert(found);
@@ -812,7 +978,8 @@ pub fn lamina_chains(region: &Brep, hosts: &LaminaHosts, note: &mut Option<Refus
             let Some(found) = found else {
                 break;
             };
-            let other = edge::other_vertex(region, found, Some(at))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let other = edge::other_vertex(region, found, Some(at))?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             chain.edges.insert(0, found);
             chain.vertices.insert(0, other);
             done.insert(found);
@@ -872,7 +1039,10 @@ fn side_end(
             break;
         }
         if blended.vertices.contains(&v) && same(vertex::point(target, v)?, p, on_tol) {
-            found = Some(SideEnd { vertex: v, connector: None });
+            found = Some(SideEnd {
+                vertex: v,
+                connector: None,
+            });
         }
     }
     for side in face::p4::edges(target, host, None, false, None)? {
@@ -896,27 +1066,53 @@ fn side_end(
             let pv = vertex::point(target, v)?;
             if same(pv, p, on_tol) {
                 // the chain ends at the vertex itself: no connector
-                found = Some(SideEnd { vertex: v, connector: None });
+                found = Some(SideEnd {
+                    vertex: v,
+                    connector: None,
+                });
                 continue;
             }
             // on the side edge itself
-            let side_curve = edge::curve(target, side)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let side_curve =
+                edge::curve(target, side)?.ok_or_else(|| SolidError::null_pointer(OP))?;
             let side_ivl = edge::interval(target, side)?;
-            let on = side_curve.drop_point(k, &side_ivl, p, None, BIG_DOUBLE, None, SolverOperation::Minimize)?;
+            let on = side_curve.drop_point(
+                k,
+                &side_ivl,
+                p,
+                None,
+                BIG_DOUBLE,
+                None,
+                SolverOperation::Minimize,
+            )?;
             if on.success && on.distance <= on_tol {
-                let on_v = side_curve.drop_point(k, &side_ivl, pv, None, BIG_DOUBLE, None, SolverOperation::Minimize)?;
+                let on_v = side_curve.drop_point(
+                    k,
+                    &side_ivl,
+                    pv,
+                    None,
+                    BIG_DOUBLE,
+                    None,
+                    SolverOperation::Minimize,
+                )?;
                 if !on_v.success || on_v.distance > on_tol {
                     return Err(SolidError::sm_err(OP));
                 }
                 let mut piece = side_curve.copy(k)?;
-                let mut part =
-                    crate::geom::extent1d::Extent1d::from_min_max(smos_min(on.parameter, on_v.parameter), smos_max(on.parameter, on_v.parameter));
+                let mut part = crate::geom::extent1d::Extent1d::from_min_max(
+                    smos_min(on.parameter, on_v.parameter),
+                    smos_max(on.parameter, on_v.parameter),
+                );
                 piece.trim(k, &mut part, TrimMode::Notify)?;
-                found = Some(SideEnd { vertex: v, connector: Some(piece) });
+                found = Some(SideEnd {
+                    vertex: v,
+                    connector: Some(piece),
+                });
                 continue;
             }
             // on its line past its other end
-            let w = edge::other_vertex(target, side, Some(v))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let w = edge::other_vertex(target, side, Some(v))?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let along = vertex::point(target, w)? - pv;
             let out = p - pv;
             let len = along.length();
@@ -931,14 +1127,20 @@ fn side_end(
                 inexact = true; // the chain's end lies along it, but it is no line
                 continue;
             }
-            found = Some(SideEnd { vertex: v, connector: Some(Curve::from(Line::from_points(pv, p, 3))) });
+            found = Some(SideEnd {
+                vertex: v,
+                connector: Some(Curve::from(Line::from_points(pv, p, 3))),
+            });
         }
     }
     match found {
         Some(found) => Ok(found),
-        None if inexact => {
-            refuse(note, Refusal::not_exact("Fillet Error: a cliff overflow needs a side edge continued past its end that is not a line"))
-        }
+        None if inexact => refuse(
+            note,
+            Refusal::not_exact(
+                "Fillet Error: a cliff overflow needs a side edge continued past its end that is not a line",
+            ),
+        ),
         None => refuse(
             note,
             Refusal::no_room(
@@ -978,22 +1180,41 @@ pub fn closing_face(
             return Err(SolidError::null_pointer(OP));
         };
         let curve = edge_curve(k, region, *e)?;
-        add_curve(k, &mut lp, curve, vertex::point(region, *from)?, vertex::point(region, *to)?)?;
+        add_curve(
+            k,
+            &mut lp,
+            curve,
+            vertex::point(region, *from)?,
+            vertex::point(region, *to)?,
+        )?;
     }
 
     // At each end of the chain, the side edge the sheet's boundary passes along onto the
     // next host, and the filleted edges' vertex it starts at.
-    let (Some(&front_v), Some(&back_v), Some(&front_e), Some(&back_e)) =
-        (chain.vertices.first(), chain.vertices.last(), chain.edges.first(), chain.edges.last())
-    else {
+    let (Some(&front_v), Some(&back_v), Some(&front_e), Some(&back_e)) = (
+        chain.vertices.first(),
+        chain.vertices.last(),
+        chain.edges.first(),
+        chain.edges.last(),
+    ) else {
         return Err(SolidError::null_pointer(OP));
     };
-    let start_side = side_end(k, region, target, blended, hosts, host, front_v, front_e, on_tol, note)?;
-    let end_side = side_end(k, region, target, blended, hosts, host, back_v, back_e, on_tol, note)?;
+    let start_side = side_end(
+        k, region, target, blended, hosts, host, front_v, front_e, on_tol, note,
+    )?;
+    let end_side = side_end(
+        k, region, target, blended, hosts, host, back_v, back_e, on_tol, note,
+    )?;
 
     // from the chain's end back along its side edge to the vertex
     if let Some(connector) = end_side.connector {
-        add_curve(k, &mut lp, connector, vertex::point(region, back_v)?, vertex::point(target, end_side.vertex)?)?;
+        add_curve(
+            k,
+            &mut lp,
+            connector,
+            vertex::point(region, back_v)?,
+            vertex::point(target, end_side.vertex)?,
+        )?;
     }
     // along the filleted edges of the host from there to the other end's vertex
     let host_edges = face::p4::edges(target, host, None, false, None)?;
@@ -1034,15 +1255,28 @@ pub fn closing_face(
                 ),
             );
         };
-        let other = edge::other_vertex(target, found, Some(at))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let other = edge::other_vertex(target, found, Some(at))?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let curve = edge_curve(k, target, found)?;
-        add_curve(k, &mut lp, curve, vertex::point(target, at)?, vertex::point(target, other)?)?;
+        add_curve(
+            k,
+            &mut lp,
+            curve,
+            vertex::point(target, at)?,
+            vertex::point(target, other)?,
+        )?;
         from = Some(found);
         at = other;
     }
     // out along the start's side edge to the chain's start
     if let Some(connector) = start_side.connector {
-        add_curve(k, &mut lp, connector, vertex::point(target, start_side.vertex)?, vertex::point(region, front_v)?)?;
+        add_curve(
+            k,
+            &mut lp,
+            connector,
+            vertex::point(target, start_side.vertex)?,
+            vertex::point(region, front_v)?,
+        )?;
     }
 
     // the host's surface over the loop, exactly
@@ -1053,7 +1287,9 @@ pub fn closing_face(
     let Some(surface) = covering_surface(k, target, host, &points, on_tol)? else {
         return refuse(
             note,
-            Refusal::not_exact("Fillet Error: a cliff overflow needs a face's surface continued past its domain, which is not a plane"),
+            Refusal::not_exact(
+                "Fillet Error: a cliff overflow needs a face's surface continued past its domain, which is not a plane",
+            ),
         );
     };
     face_of_loop(k, region, surface, lp)
@@ -1065,7 +1301,12 @@ pub fn closing_face(
 ///
 /// # Errors
 /// `SM_ERR` for a failed drop; those of the samples and the face construction.
-fn face_of_loop(k: &mut Kernel, region: &mut Brep, surface: Surface, mut lp: Vec<LoopCurve>) -> Result<FaceId> {
+fn face_of_loop(
+    k: &mut Kernel,
+    region: &mut Brep,
+    surface: Surface,
+    mut lp: Vec<LoopCurve>,
+) -> Result<FaceId> {
     // anticlockwise on the surface: the loop's points in its parameters, by their signed
     // area
     let domain = surface.natural_uv_domain_with_nurb(k)?;
@@ -1078,7 +1319,8 @@ fn face_of_loop(k: &mut Kernel, region: &mut Brep, surface: Surface, mut lp: Vec
         }
         let count = along.len().saturating_sub(1);
         for &p in along.iter().take(count) {
-            let dropped = surface.drop_point::<NoObject>(k, p, &domain, &DropPointOptions::default())?;
+            let dropped =
+                surface.drop_point::<NoObject>(k, p, &domain, &DropPointOptions::default())?;
             if !dropped.success {
                 return Err(SolidError::sm_err(OP));
             }
@@ -1095,7 +1337,11 @@ fn face_of_loop(k: &mut Kernel, region: &mut Brep, surface: Surface, mut lp: Vec
     if area < 0.0 {
         lp.reverse();
         for c in &mut lp {
-            c.orient = if c.orient == OrientType::Same { OrientType::Opposite } else { OrientType::Same };
+            c.orient = if c.orient == OrientType::Same {
+                OrientType::Opposite
+            } else {
+                OrientType::Same
+            };
         }
     }
 
@@ -1110,7 +1356,18 @@ fn face_of_loop(k: &mut Kernel, region: &mut Brep, surface: Surface, mut lp: Vec
         let region_id = b.infinite_region();
         let key_of = env.key_of;
         let face_ref = |f: FaceId| key_of(EntityRef::Face(f));
-        make_face_with_curves(k, b, region_id, input, surface, &domain, OrientType::Same, None, &face_ref, env)
+        make_face_with_curves(
+            k,
+            b,
+            region_id,
+            input,
+            surface,
+            &domain,
+            OrientType::Same,
+            None,
+            &face_ref,
+            env,
+        )
     })?;
     made.face.ok_or_else(|| SolidError::null_pointer(OP))
 }
@@ -1131,7 +1388,14 @@ fn face_of_loop(k: &mut Kernel, region: &mut Brep, surface: Surface, mut lp: Vec
 ///
 /// # Errors
 /// The refusals as `SM_ERR`, noted in `note`; those of the steps.
-pub fn close_removal_region(k: &mut Kernel, region: &mut Brep, target: &Brep, blended: &Blended, tol: f64, note: &mut Option<Refusal>) -> Result<()> {
+pub fn close_removal_region(
+    k: &mut Kernel,
+    region: &mut Brep,
+    target: &Brep,
+    blended: &Blended,
+    tol: f64,
+    note: &mut Option<Refusal>,
+) -> Result<()> {
     let on_tol = 10.0 * tol;
     let hosts = lamina_hosts(k, region, target, &blended.hosts, on_tol, note)?;
     let chains = lamina_chains(region, &hosts, note)?;
@@ -1139,7 +1403,8 @@ pub fn close_removal_region(k: &mut Kernel, region: &mut Brep, target: &Brep, bl
         if chain.closed {
             // on a plane, round a loop of blended edges; on a full turn of a surface of
             // revolution, the band from its blended rim (tangency-labs/smlib@db4a655)
-            let host_surface = face::p2::surface(target, chain.host)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let host_surface = face::p2::surface(target, chain.host)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             if plane_of(k, host_surface)?.is_some() {
                 close_round_loop(k, region, target, blended, chain, on_tol, note)?;
             } else {
@@ -1182,7 +1447,11 @@ fn loop_area(k: &Kernel, lp: &[LoopCurve], frame: &PlaneFrame) -> Result<f64> {
 fn reverse_loop(lp: &mut [LoopCurve]) {
     lp.reverse();
     for c in lp {
-        c.orient = if c.orient == OrientType::Same { OrientType::Opposite } else { OrientType::Same };
+        c.orient = if c.orient == OrientType::Same {
+            OrientType::Opposite
+        } else {
+            OrientType::Same
+        };
     }
 }
 
@@ -1261,7 +1530,8 @@ pub fn close_round_loop(
             ),
         );
     };
-    let host_surface = face::p2::surface(target, host)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let host_surface =
+        face::p2::surface(target, host)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let Some(frame) = plane_of(k, host_surface)? else {
         return refuse(
             note,
@@ -1279,7 +1549,13 @@ pub fn close_round_loop(
             return Err(SolidError::null_pointer(OP));
         };
         let curve = edge_curve(k, region, *e)?;
-        add_curve(k, &mut loops[0], curve, vertex::point(region, *from)?, vertex::point(region, *to)?)?;
+        add_curve(
+            k,
+            &mut loops[0],
+            curve,
+            vertex::point(region, *from)?,
+            vertex::point(region, *to)?,
+        )?;
     }
     let mut left: Vec<EdgeId> = Vec::new();
     for e in crate::topology::loopuse::loop_edges(target, round)? {
@@ -1288,7 +1564,9 @@ pub fn close_round_loop(
     let Some(&first) = left.first() else {
         return Err(SolidError::sm_err(OP));
     };
-    let mut at = edge::start_end_vertices(target, first)?.0.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let mut at = edge::start_end_vertices(target, first)?
+        .0
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     while !left.is_empty() {
         let mut found = None;
         for (i, &e) in left.iter().enumerate() {
@@ -1302,9 +1580,16 @@ pub fn close_round_loop(
             return Err(SolidError::sm_err(OP));
         };
         let e = left.remove(i);
-        let other = edge::other_vertex(target, e, Some(at))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let other =
+            edge::other_vertex(target, e, Some(at))?.ok_or_else(|| SolidError::null_pointer(OP))?;
         let curve = edge_curve(k, target, e)?;
-        add_curve(k, &mut loops[1], curve, vertex::point(target, at)?, vertex::point(target, other)?)?;
+        add_curve(
+            k,
+            &mut loops[1],
+            curve,
+            vertex::point(target, at)?,
+            vertex::point(target, other)?,
+        )?;
         at = other;
     }
 
@@ -1315,8 +1600,12 @@ pub fn close_round_loop(
             samples(k, &c.curve, 8, &mut points)?;
         }
     }
-    let surface = covering_surface(k, target, host, &points, on_tol)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let areas = [loop_area(k, &loops[0], &frame)?, loop_area(k, &loops[1], &frame)?];
+    let surface = covering_surface(k, target, host, &points, on_tol)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
+    let areas = [
+        loop_area(k, &loops[0], &frame)?,
+        loop_area(k, &loops[1], &frame)?,
+    ];
     let outer = usize::from(areas[0].abs() < areas[1].abs());
     let inner = 1 - outer;
     if areas.get(outer).is_some_and(|&a| a < 0.0) {
@@ -1334,7 +1623,9 @@ pub fn close_round_loop(
     let mut curves = Vec::new();
     let mut orientations = Vec::new();
     for index in [outer, inner] {
-        let lp = loops.get(index).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let lp = loops
+            .get(index)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         counts.push(lp.len());
         for c in lp {
             curves.push(Some(c.curve.clone()));
@@ -1342,12 +1633,29 @@ pub fn close_round_loop(
         }
     }
     let domain = surface.natural_uv_domain_with_nurb(k)?;
-    let input = FaceCurvesInput { loops: counts, curves_3d: Some(curves), uv_curves: None, orientations, loop_points: Vec::new() };
+    let input = FaceCurvesInput {
+        loops: counts,
+        curves_3d: Some(curves),
+        uv_curves: None,
+        orientations,
+        loop_points: Vec::new(),
+    };
     let made = with_kernel_callbacks(k, region, |k, b, env| {
         let region_id = b.infinite_region();
         let key_of = env.key_of;
         let face_ref = |f: FaceId| key_of(EntityRef::Face(f));
-        make_face_with_curves(k, b, region_id, input, surface, &domain, OrientType::Same, None, &face_ref, env)
+        make_face_with_curves(
+            k,
+            b,
+            region_id,
+            input,
+            surface,
+            &domain,
+            OrientType::Same,
+            None,
+            &face_ref,
+            env,
+        )
     })?;
     made.face.ok_or_else(|| SolidError::null_pointer(OP))
 }
@@ -1451,7 +1759,9 @@ pub fn close_band(
     let Some(surface) = covering_surface(k, target, host, &all, on_tol)? else {
         return refuse(
             note,
-            Refusal::not_exact("Fillet Error: a cliff overflow's fillet boundary closes on one face's surface continued, which does not hold it"),
+            Refusal::not_exact(
+                "Fillet Error: a cliff overflow's fillet boundary closes on one face's surface continued, which does not hold it",
+            ),
         );
     };
     let domain = surface.natural_uv_domain_with_nurb(k)?;
@@ -1462,7 +1772,8 @@ pub fn close_band(
         // round the axis
         let mut uvs = Vec::new();
         for &p in run {
-            let dropped = surface.drop_point::<NoObject>(k, p, &domain, &DropPointOptions::default())?;
+            let dropped =
+                surface.drop_point::<NoObject>(k, p, &domain, &DropPointOptions::default())?;
             if !dropped.success {
                 return Err(SolidError::sm_err(OP));
             }
@@ -1511,7 +1822,11 @@ pub fn close_band(
         let this_face = |f: FaceId| key_of(EntityRef::Face(f));
         let mut marks = Marks::default();
         let region_id = b.infinite_region();
-        let mut fenv = FaceBuildEnv { env, marks: &mut marks, this_face: &this_face };
+        let mut fenv = FaceBuildEnv {
+            env,
+            marks: &mut marks,
+            this_face: &this_face,
+        };
         create_face_in_region_from_surface(k, b, region_id, Some(surface), &band, &mut fenv)
     })?;
     Ok(made.face)
@@ -1587,7 +1902,10 @@ pub fn close_section_ended_round(
         samples(k, &curve, 4, &mut points)?;
         let mut slot = None;
         for (i, end) in ends.iter().enumerate() {
-            if points.iter().all(|&p| on_section_plane(p, end.at, end.normal, on_tol)) {
+            if points
+                .iter()
+                .all(|&p| on_section_plane(p, end.at, end.normal, on_tol))
+            {
                 slot = Some((&mut sections, i));
                 break;
             }
@@ -1628,9 +1946,13 @@ pub fn close_section_ended_round(
         let a = vertex::point(region, a.ok_or_else(|| SolidError::null_pointer(OP))?)?;
         let b = vertex::point(region, b.ok_or_else(|| SolidError::null_pointer(OP))?)?;
         let [e0, e1] = ends;
-        if on_section_plane(a, e0.at, e0.normal, on_tol) && on_section_plane(b, e1.at, e1.normal, on_tol) {
+        if on_section_plane(a, e0.at, e0.normal, on_tol)
+            && on_section_plane(b, e1.at, e1.normal, on_tol)
+        {
             Ok(Some([a, b]))
-        } else if on_section_plane(b, e0.at, e0.normal, on_tol) && on_section_plane(a, e1.at, e1.normal, on_tol) {
+        } else if on_section_plane(b, e0.at, e0.normal, on_tol)
+            && on_section_plane(a, e1.at, e1.normal, on_tol)
+        {
             Ok(Some([b, a]))
         } else {
             Ok(None)
@@ -1644,7 +1966,10 @@ pub fn close_section_ended_round(
     let line = |from: Point3, to: Point3| Curve::from(Line::from_points(from, to, 3));
 
     // a closing face on each face of the filleted edge
-    for (f, rail, [p0, p1]) in [(host_faces[0], r0, rail_points0), (host_faces[1], r1, rail_points1)] {
+    for (f, rail, [p0, p1]) in [
+        (host_faces[0], r0, rail_points0),
+        (host_faces[1], r1, rail_points1),
+    ] {
         let mut lp: Vec<LoopCurve> = Vec::new();
         add_curve(k, &mut lp, edge_curve(k, region, rail)?, p0, p1)?;
         for (from, to) in [(p1, v1), (v1, v0), (v0, p0)] {
@@ -1692,7 +2017,13 @@ pub fn close_section_ended_round(
 ///
 /// # Errors
 /// Those of the samples and the face construction.
-pub fn section_end_face(k: &mut Kernel, region: &mut Brep, end: &SectionEnd, section: EdgeId, on_tol: f64) -> Result<()> {
+pub fn section_end_face(
+    k: &mut Kernel,
+    region: &mut Brep,
+    end: &SectionEnd,
+    section: EdgeId,
+    on_tol: f64,
+) -> Result<()> {
     let line = |from: Point3, to: Point3| Curve::from(Line::from_points(from, to, 3));
     let (a, b) = edge::start_end_vertices(region, section)?;
     let a = vertex::point(region, a.ok_or_else(|| SolidError::null_pointer(OP))?)?;
@@ -1722,7 +2053,12 @@ pub fn section_end_face(k: &mut Kernel, region: &mut Brep, end: &SectionEnd, sec
         return Err(SolidError::sm_err(OP));
     };
     let margin = 0.01 * bbox.size().length() + on_tol;
-    let domain = Extent2d::from_bounds(bbox.min().x - margin, bbox.min().y - margin, bbox.max().x + margin, bbox.max().y + margin);
+    let domain = Extent2d::from_bounds(
+        bbox.min().x - margin,
+        bbox.min().y - margin,
+        bbox.max().x + margin,
+        bbox.max().y + margin,
+    );
     let plane = Surface::from(Plane::new(end.at, x, y, Vec2::new(1.0, 1.0), &domain));
     face_of_loop(k, region, plane, lp)?;
     Ok(())
@@ -1734,17 +2070,35 @@ pub fn section_end_face(k: &mut Kernel, region: &mut Brep, end: &SectionEnd, sec
 ///
 /// # Errors
 /// Those of the evaluation.
-pub fn section_end(k: &Kernel, target: &Brep, fil_edge: EdgeId, v: VertexId) -> Result<Option<SectionEnd>> {
+pub fn section_end(
+    k: &Kernel,
+    target: &Brep,
+    fil_edge: EdgeId,
+    v: VertexId,
+) -> Result<Option<SectionEnd>> {
     let vertex_point = vertex::point(target, v)?;
     let interval = edge::interval(target, fil_edge)?;
-    let t = if edge::start_vertex(target, fil_edge)? == Some(v) { interval.min() } else { interval.max() };
-    let derivs = edge::curve(target, fil_edge)?.ok_or_else(|| SolidError::null_pointer(OP))?.evaluate(k, t, 1, true, true)?;
-    let tangent = derivs.get(1).copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let t = if edge::start_vertex(target, fil_edge)? == Some(v) {
+        interval.min()
+    } else {
+        interval.max()
+    };
+    let derivs = edge::curve(target, fil_edge)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .evaluate(k, t, 1, true, true)?;
+    let tangent = derivs
+        .get(1)
+        .copied()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let length = tangent.length();
     if length <= EFF_ZERO {
         return Ok(None);
     }
-    Ok(Some(SectionEnd { vertex: v, at: vertex_point, normal: tangent * (1.0 / length) }))
+    Ok(Some(SectionEnd {
+        vertex: v,
+        at: vertex_point,
+        normal: tangent * (1.0 / length),
+    }))
 }
 
 /// The lamina edge of the round's faces `faces` (of `region`) that lies on the plane of
@@ -1757,7 +2111,13 @@ pub fn section_end(k: &Kernel, target: &Brep, fil_edge: EdgeId, v: VertexId) -> 
 ///
 /// # Errors
 /// Those of the samples.
-pub fn section_edge(k: &Kernel, region: &Brep, end: &SectionEnd, faces: &[FaceId], on_tol: f64) -> Result<Option<EdgeId>> {
+pub fn section_edge(
+    k: &Kernel,
+    region: &Brep,
+    end: &SectionEnd,
+    faces: &[FaceId],
+    on_tol: f64,
+) -> Result<Option<EdgeId>> {
     let mut found = None;
     let mut seen: BTreeSet<EdgeId> = BTreeSet::new();
     for &f in faces {
@@ -1768,7 +2128,10 @@ pub fn section_edge(k: &Kernel, region: &Brep, end: &SectionEnd, faces: &[FaceId
             let curve = edge_curve(k, region, e)?;
             let mut points = Vec::new();
             samples(k, &curve, 4, &mut points)?;
-            if points.iter().all(|&p| on_section_plane(p, end.at, end.normal, on_tol)) {
+            if points
+                .iter()
+                .all(|&p| on_section_plane(p, end.at, end.normal, on_tol))
+            {
                 if found.is_some() {
                     return Ok(None);
                 }

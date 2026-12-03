@@ -77,7 +77,12 @@ pub fn write_curve(c: &Curve, db: &mut DatabaseWriter, version: u64) -> Result<(
 ///
 /// Those of [`write_curve`]; [`SolidError::InvalidInput`] past
 /// [`MAX_GEOMETRY_NESTING`].
-pub fn write_curve_at(c: &Curve, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+pub fn write_curve_at(
+    c: &Curve,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     check_depth(depth)?;
     match c.kind() {
         CurveKind::BSpline(b) => b.write_to_db(db, version),
@@ -114,7 +119,12 @@ pub fn write_surface(s: &Surface, db: &mut DatabaseWriter, version: u64) -> Resu
 ///
 /// Those of [`write_surface`]; [`SolidError::InvalidInput`] past
 /// [`MAX_GEOMETRY_NESTING`].
-pub fn write_surface_at(s: &Surface, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+pub fn write_surface_at(
+    s: &Surface,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     check_depth(depth)?;
     match s.kind() {
         SurfaceKind::BSpline(b) => b.write_to_db(db, version),
@@ -157,7 +167,12 @@ fn write_ball_patch(bp: &BallPatch, db: &mut DatabaseWriter, version: u64) -> Re
 /// bound and map; the two supports (each with its type header), the leader, the two
 /// seeds and the law (each with its type header and dimension); then the net's
 /// `SmBSplineSurface` record.
-fn write_procedural_blend(pb: &ProceduralBlend, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+fn write_procedural_blend(
+    pb: &ProceduralBlend,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     let def = pb.definition();
     let ascii = is_ascii(db);
     let has_law = i32::from(def.law.is_some());
@@ -166,7 +181,18 @@ fn write_procedural_blend(pb: &ProceduralBlend, db: &mut DatabaseWriter, version
     let [r0, r1] = def.offsets;
     let [a0, a1] = def.map_a;
     let [b0, b1] = def.map_b;
-    let values = [side0, side1, r0, r1, def.thumbweight, def.bound, a0, b0, a1, b1];
+    let values = [
+        side0,
+        side1,
+        r0,
+        r1,
+        def.thumbweight,
+        def.bound,
+        a0,
+        b0,
+        a1,
+        b1,
+    ];
     if ascii {
         db.out_u64(u64::from(def.order));
         db.out_str(" ");
@@ -237,7 +263,12 @@ fn write_definition_curve(c: &BSplineCurve, db: &mut DatabaseWriter, version: u6
 /// `SmCrvOnSurf::WriteToDB`: the domain of interest and the breaks flag, the UV curve
 /// (type header with its dimension, then its record), the surface (type header, then
 /// its record) and, when the breaks are cached, their count and values.
-fn write_crv_on_surf(c: &CrvOnSurf, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+fn write_crv_on_surf(
+    c: &CrvOnSurf,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     let dom = c.uv_domain();
     let need_breaks = i32::from(c.need_breaks());
     if is_ascii(db) {
@@ -301,7 +332,12 @@ fn write_crv_on_surf(c: &CrvOnSurf, db: &mut DatabaseWriter, version: u64, depth
 
 /// `SmTangentField::WriteToDB`: the interpolation type and the start and end tangents,
 /// then the `SmCrvOnSurf` part (whose status upstream ignores: the write succeeds).
-fn write_tangent_field(t: &TangentFieldCurve, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+fn write_tangent_field(
+    t: &TangentFieldCurve,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     let (s, e) = (t.start_tangent(), t.end_tangent());
     if is_ascii(db) {
         db.out_u64(t.dir_type_code());
@@ -335,7 +371,10 @@ fn unported(symbol: &'static str) -> SolidError {
 
 fn check_depth(depth: usize) -> Result<()> {
     if depth > MAX_GEOMETRY_NESTING {
-        return Err(SolidError::invalid_input(OP_WRITE, "geometry nested too deeply"));
+        return Err(SolidError::invalid_input(
+            OP_WRITE,
+            "geometry nested too deeply",
+        ));
     }
     Ok(())
 }
@@ -403,7 +442,12 @@ fn write_torus(t: &Torus, db: &mut DatabaseWriter, version: u64, depth: usize) -
 /// `SmSurfOfRevolution::WriteToDB`: the flags, the placement, the analytic UV domain
 /// and the swap flag; then the generator curve with its type header, the polar
 /// converter and the B-spline surface part.
-fn write_surf_of_revolution(r: &SurfOfRevolution, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+fn write_surf_of_revolution(
+    r: &SurfOfRevolution,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     let ascii = is_ascii(db);
     let o = r.position.origin();
     let x = r.position.x_axis();
@@ -439,7 +483,10 @@ fn write_surf_of_revolution(r: &SurfOfRevolution, db: &mut DatabaseWriter, versi
     }
 
     // the generator curve (upstream dereferences a null one)
-    let gen = r.gen_curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
+    let gen = r
+        .gen_curve
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
     if ascii {
         db.out_str(" SmSurfOfRevolution->GenCurve \n");
     }
@@ -450,7 +497,8 @@ fn write_surf_of_revolution(r: &SurfOfRevolution, db: &mut DatabaseWriter, versi
     if ascii {
         db.out_str(" SmSurfOfRevolution->PolarConverter \n");
     }
-    r.polar.write_to_db(db, version, r.polar_curve.as_ref(), depth + 1)?;
+    r.polar
+        .write_to_db(db, version, r.polar_curve.as_ref(), depth + 1)?;
 
     r.base.write_to_db(db, version)
 }
@@ -459,7 +507,12 @@ fn write_surf_of_revolution(r: &SurfOfRevolution, db: &mut DatabaseWriter, versi
 /// domain, the generator's orientation type, the swap flag and the generator's point
 /// and vector; then the generator curve with its type header and the B-spline surface
 /// part.
-fn write_surf_of_extrusion(e: &SurfOfExtrusion, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
+fn write_surf_of_extrusion(
+    e: &SurfOfExtrusion,
+    db: &mut DatabaseWriter,
+    version: u64,
+    depth: usize,
+) -> Result<()> {
     let ascii = is_ascii(db);
     let (o, v) = (e.origin, e.extrusion_vec);
     let (lo, hi) = (e.anal_uv_domain.min(), e.anal_uv_domain.max());
@@ -478,9 +531,13 @@ fn write_surf_of_extrusion(e: &SurfOfExtrusion, db: &mut DatabaseWriter, version
         db.out_i64(swap_uv.into());
         db.out_str(" SmSurfOfExtrusion SwapUV Boolean \n");
         db.out_reals(&[cp.x, cp.y, cp.z]);
-        db.out_str(" SmSurfOfExtrusion When GenCurve is planar or linear - point on plane or line\n");
+        db.out_str(
+            " SmSurfOfExtrusion When GenCurve is planar or linear - point on plane or line\n",
+        );
         db.out_reals(&[cv.x, cv.y, cv.z]);
-        db.out_str(" SmSurfOfExtrusion When GenCurve is planar or linear - plane normal or line vec \n");
+        db.out_str(
+            " SmSurfOfExtrusion When GenCurve is planar or linear - plane normal or line vec \n",
+        );
     } else {
         db.write_doubles(&[o.x, o.y, o.z, v.x, v.y, v.z]);
         db.write_doubles(&[lo.x, lo.y, hi.x, hi.y]);
@@ -490,7 +547,10 @@ fn write_surf_of_extrusion(e: &SurfOfExtrusion, db: &mut DatabaseWriter, version
     }
 
     // the generator curve (upstream dereferences a null one)
-    let gen = e.gen_curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
+    let gen = e
+        .gen_curve
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
     if ascii {
         db.out_str(" SmSurfOfExtrusion->GenCurve \n");
     }

@@ -181,7 +181,12 @@ impl<O: Copy> SurfaceGridElement<O> {
     ) -> Result<Self> {
         // Precomputation of derivative information for this little patch
         let uv_mid = uv_domain.evaluate(0.5, 0.5);
-        let eval_flags = |non_zero_tangents: bool| EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents };
+        let eval_flags = |non_zero_tangents: bool| EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: true,
+            non_zero_tangents,
+        };
         // `SE(Evaluate)` signals the error and carries on. Asking for (1,1) derivatives
         // makes `SmBSplineSurface::Evaluate` take its "not enough derivatives" branch,
         // `SER(Evaluate(crUV, 2, 2, ...))` (SmBSplineSurfaceNLib.cpp:8335), which returns
@@ -193,7 +198,10 @@ impl<O: Copy> SurfaceGridElement<O> {
             Err(_) => surface.evaluate(k, uv_mid, 1, 1, eval_flags(false))?,
         };
         let at = |i: usize, j: usize| -> Result<Vec3> {
-            eval.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| SolidError::sm_err("geom::grid::SurfaceGridElement::from_leaf_data"))
+            eval.get(i)
+                .and_then(|r| r.get(j))
+                .copied()
+                .ok_or_else(|| SolidError::sm_err("geom::grid::SurfaceGridElement::from_leaf_data"))
         };
         let mid_point = at(0, 0)?;
         let mid_du = at(1, 0)?;
@@ -241,8 +249,15 @@ impl<O: Copy + PartialEq> SurfaceGridElement<O> {
     /// [`SurfaceGridElement::from_leaf_data`].
     pub fn init(k: &Kernel, cache: &mut SurfaceCache<O>, node: NodeId) -> Result<Self> {
         const OP: &str = "geom::grid::SurfaceGridElement::init";
-        let no_tree = || SolidError::InvalidInput { operation: OP, reason: "surface cache has no tree" };
-        let owner = cache.tree().ok_or_else(no_tree)?.node_owner_object(node)?.ok_or(SolidError::sm_err(OP))?;
+        let no_tree = || SolidError::InvalidInput {
+            operation: OP,
+            reason: "surface cache has no tree",
+        };
+        let owner = cache
+            .tree()
+            .ok_or_else(no_tree)?
+            .node_owner_object(node)?
+            .ok_or(SolidError::sm_err(OP))?;
         let (uv_domain, pseudo_box) = {
             let patch = cache.patch(node)?;
             (patch.aux.uv_domain, *patch.pseudo_box())
@@ -250,7 +265,15 @@ impl<O: Copy + PartialEq> SurfaceGridElement<O> {
         let bbox = cache.tree().ok_or_else(no_tree)?.node(node)?.bbox;
         let polar_box = cache.polar_box(k, node)?;
         let surface = cache.node_surface(Some(owner))?;
-        Self::from_leaf_data(k, owner, surface, &uv_domain, &bbox, &pseudo_box, &polar_box)
+        Self::from_leaf_data(
+            k,
+            owner,
+            surface,
+            &uv_domain,
+            &bbox,
+            &pseudo_box,
+            &polar_box,
+        )
     }
 }
 
@@ -290,7 +313,13 @@ impl<O: Copy> GridElement<O> {
     /// A fresh element as left by an `Init` (upstream pool memory: mark 0, the
     /// rest set by the caller).
     const fn init(item: GridItem<O>) -> Self {
-        Self { mark: 0, item, sphere_center: Vec3::UNDEF, sphere_radius: 0.0, bbox: Extent3d::new() }
+        Self {
+            mark: 0,
+            item,
+            sphere_center: Vec3::UNDEF,
+            sphere_radius: 0.0,
+            bbox: Extent3d::new(),
+        }
     }
 
     /// `SmPolygonGridElement::Init`.
@@ -368,14 +397,22 @@ impl<O: Copy> HierarchyElement<O> {
     /// expanding it fails, as upstream's "pure virtual" body.
     #[must_use]
     pub const fn new(expansion_tolerance: f64) -> Self {
-        Self { grid_element: GridElement::hierarchy(None), expansion_tolerance, surface: None }
+        Self {
+            grid_element: GridElement::hierarchy(None),
+            expansion_tolerance,
+            surface: None,
+        }
     }
 
     /// A surface hierarchy element
     /// (`SmSurfaceHierarchyElement(pSurface, dExpansionTolerance)`).
     #[must_use]
     pub const fn new_surface(surface: O, expansion_tolerance: f64) -> Self {
-        Self { grid_element: GridElement::hierarchy(None), expansion_tolerance, surface: Some(surface) }
+        Self {
+            grid_element: GridElement::hierarchy(None),
+            expansion_tolerance,
+            surface: Some(surface),
+        }
     }
 
     /// The embedded grid element (`GetHierarchyGridElement`).
@@ -533,11 +570,17 @@ fn insertion_sort(elem: ElementId, t_enter: f64, t_exit: f64, hits: &mut StepHit
 }
 
 fn bad_address(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "voxel address outside the grid" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "voxel address outside the grid",
+    }
 }
 
 fn bad_id(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "unknown grid element id" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "unknown grid element id",
+    }
 }
 
 impl<O: Copy> Grid<O> {
@@ -550,10 +593,18 @@ impl<O: Copy> Grid<O> {
         const OP: &str = "geom::grid::Grid::new";
         let [nx, ny, nz] = size;
         if nx == 0 || ny == 0 || nz == 0 {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "zero voxel count" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "zero voxel count",
+            });
         }
         let total =
-            nx.checked_mul(ny).and_then(|n| n.checked_mul(nz)).ok_or(SolidError::InvalidInput { operation: OP, reason: "voxel count overflows" })?;
+            nx.checked_mul(ny)
+                .and_then(|n| n.checked_mul(nz))
+                .ok_or(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "voxel count overflows",
+                })?;
 
         let mut voxel_size = bbox.size();
         voxel_size.x /= nx as f64;
@@ -629,12 +680,16 @@ impl<O: Copy> Grid<O> {
 
     /// The grid element `id`.
     pub fn element(&self, id: ElementId) -> Result<&GridElement<O>> {
-        self.elements.get(id.0).ok_or_else(|| bad_id("geom::grid::Grid::element"))
+        self.elements
+            .get(id.0)
+            .ok_or_else(|| bad_id("geom::grid::Grid::element"))
     }
 
     /// The hierarchy element `id`.
     pub fn hierarchy_element(&self, id: HierarchyId) -> Result<&HierarchyElement<O>> {
-        self.hierarchy.get(id.0).ok_or_else(|| bad_id("geom::grid::Grid::hierarchy_element"))
+        self.hierarchy
+            .get(id.0)
+            .ok_or_else(|| bad_id("geom::grid::Grid::hierarchy_element"))
     }
 
     /// Flat index of a signed voxel address, if it is inside the grid.
@@ -653,7 +708,9 @@ impl<O: Copy> Grid<O> {
     pub fn voxel(&self, address: VoxelAddress) -> Result<&Voxel> {
         const OP: &str = "geom::grid::Grid::voxel";
         let a = signed(address).ok_or_else(|| bad_address(OP))?;
-        self.voxel_index(a).and_then(|i| self.voxels.get(i)).ok_or_else(|| bad_address(OP))
+        self.voxel_index(a)
+            .and_then(|i| self.voxels.get(i))
+            .ok_or_else(|| bad_address(OP))
     }
 
     /// The box of the voxel at `address` (`GetVoxelBBox`); any address is
@@ -696,7 +753,11 @@ impl<O: Copy> Grid<O> {
             n.z -= EFF_ZERO;
         }
         let [nx, ny, nz] = self.size;
-        let mut a = [(n.x * nx as f64) as usize, (n.y * ny as f64) as usize, (n.z * nz as f64) as usize];
+        let mut a = [
+            (n.x * nx as f64) as usize,
+            (n.y * ny as f64) as usize,
+            (n.z * nz as f64) as usize,
+        ];
         for (ai, ni) in a.iter_mut().zip(self.size) {
             if *ai == ni {
                 *ai -= 1;
@@ -724,14 +785,20 @@ impl<O: Copy> Grid<O> {
 
     /// Mutable voxel at a valid address.
     fn voxel_mut(&mut self, address: VoxelAddress, op: &'static str) -> Result<&mut Voxel> {
-        let i = signed(address).and_then(|a| self.voxel_index(a)).ok_or_else(|| bad_address(op))?;
+        let i = signed(address)
+            .and_then(|a| self.voxel_index(a))
+            .ok_or_else(|| bad_address(op))?;
         self.voxels.get_mut(i).ok_or_else(|| bad_address(op))
     }
 
     /// Takes ownership of `element`, sets its grid element's box (`bbox` grown by
     /// the expansion tolerance) and bounding sphere, and lists it in every voxel
     /// that `bbox` meets (`AddHierarchyElement`).
-    pub fn add_hierarchy_element(&mut self, mut element: HierarchyElement<O>, bbox: &Extent3d) -> Result<HierarchyId> {
+    pub fn add_hierarchy_element(
+        &mut self,
+        mut element: HierarchyElement<O>,
+        bbox: &Extent3d,
+    ) -> Result<HierarchyId> {
         const OP: &str = "geom::grid::Grid::add_hierarchy_element";
         let id = HierarchyId(self.hierarchy.len());
         let ge = &mut element.grid_element;
@@ -744,7 +811,10 @@ impl<O: Copy> Grid<O> {
         self.hierarchy.push(element);
 
         for a in self.find_voxels_in_box(bbox) {
-            self.voxel_mut(a, OP)?.hierarchy_elements.get_or_insert_with(Vec::new).push(id);
+            self.voxel_mut(a, OP)?
+                .hierarchy_elements
+                .get_or_insert_with(Vec::new)
+                .push(id);
         }
         Ok(id)
     }
@@ -764,13 +834,22 @@ impl<O: Copy> Grid<O> {
     /// of computed by `SmSurfaceGridElement::Init` from a subdivision tree node (see
     /// [`Grid::add_surface_node`] for that): lists the element in every voxel that
     /// `bbox` meets.
-    pub fn add_surface_element(&mut self, leaf: SurfaceGridElement<O>, bbox: &Extent3d) -> Result<ElementId> {
+    pub fn add_surface_element(
+        &mut self,
+        leaf: SurfaceGridElement<O>,
+        bbox: &Extent3d,
+    ) -> Result<ElementId> {
         let mut ge = GridElement::init(GridItem::Surface(leaf));
         self.register_element(&mut ge, bbox, "geom::grid::Grid::add_surface_element")
     }
 
     /// The tail of `AddElement`: sphere bound, box, pool entry and voxel lists.
-    fn register_element(&mut self, ge: &mut GridElement<O>, bbox: &Extent3d, op: &'static str) -> Result<ElementId> {
+    fn register_element(
+        &mut self,
+        ge: &mut GridElement<O>,
+        bbox: &Extent3d,
+        op: &'static str,
+    ) -> Result<ElementId> {
         let sb = bbox.sphere_bound();
         ge.sphere_center = sb.center;
         ge.sphere_radius = sb.radius;
@@ -779,7 +858,10 @@ impl<O: Copy> Grid<O> {
         self.elements.push(*ge);
 
         for a in self.find_voxels_in_box(bbox) {
-            self.voxel_mut(a, op)?.elements.get_or_insert_with(Vec::new).push(id);
+            self.voxel_mut(a, op)?
+                .elements
+                .get_or_insert_with(Vec::new)
+                .push(id);
         }
         Ok(id)
     }
@@ -945,15 +1027,23 @@ impl<O: Copy> Grid<O> {
         // walk that advances leaves the grid within nx + ny + nz steps. Upstream
         // loops forever when the chosen axis does not move (step 0, e.g. all
         // plane parameters at SM_BIG_DOUBLE on a grid with huge voxels).
-        let max_steps = self.size.iter().fold(1usize, |acc, &n| acc.saturating_add(n));
+        let max_steps = self
+            .size
+            .iter()
+            .fold(1usize, |acc, &n| acc.saturating_add(n));
         let mut steps = 0usize;
 
         loop {
             steps += 1;
             if steps > max_steps {
-                return Err(SolidError::InvalidInput { operation: OP, reason: "3DDDA ray walk does not advance" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "3DDDA ray walk does not advance",
+                });
             }
-            let vi = self.voxel_index(self.dda.address).ok_or_else(|| bad_address(OP))?;
+            let vi = self
+                .voxel_index(self.dda.address)
+                .ok_or_else(|| bad_address(OP))?;
             let voxel = self.voxels.get(vi).ok_or_else(|| bad_address(OP))?;
 
             if let Some(list) = &voxel.elements {
@@ -1048,11 +1138,23 @@ impl AxisStep {
     /// `cur` (ray parameter `ray_t`), with voxel size `vs` and `n` voxels.
     fn new(ray_t: f64, rv: f64, vmin: f64, vmax: f64, cur: f64, vs: f64, n: i64) -> Self {
         if rv.abs() < EFF_ZERO {
-            Self { next_t: BIG_DOUBLE, delta_t: 0.0, step_out: None }
+            Self {
+                next_t: BIG_DOUBLE,
+                delta_t: 0.0,
+                step_out: None,
+            }
         } else if rv < 0.0 {
-            Self { next_t: ray_t + (vmin - cur) / rv, delta_t: vs / -rv, step_out: Some((-1, -1)) }
+            Self {
+                next_t: ray_t + (vmin - cur) / rv,
+                delta_t: vs / -rv,
+                step_out: Some((-1, -1)),
+            }
         } else {
-            Self { next_t: ray_t + (vmax - cur) / rv, delta_t: vs / rv, step_out: Some((1, n)) }
+            Self {
+                next_t: ray_t + (vmax - cur) / rv,
+                delta_t: vs / rv,
+                step_out: Some((1, n)),
+            }
         }
     }
 }
@@ -1073,7 +1175,12 @@ impl<O: Copy + PartialEq> Grid<O> {
     /// always fetches the cache of `m_pSurface`); `SM_ERR` for a base-class element,
     /// before the cache is touched; those of [`Grid::expand_hierarchy_with`] and of
     /// the cache's tree build.
-    pub fn expand_hierarchy(&mut self, k: &Kernel, id: HierarchyId, cache: &mut SurfaceCache<O>) -> Result<()> {
+    pub fn expand_hierarchy(
+        &mut self,
+        k: &Kernel,
+        id: HierarchyId,
+        cache: &mut SurfaceCache<O>,
+    ) -> Result<()> {
         self.expand_hierarchy_in(k, id, cache, true)
     }
 
@@ -1085,24 +1192,46 @@ impl<O: Copy + PartialEq> Grid<O> {
     /// # Errors
     ///
     /// As [`Grid::expand_hierarchy`]; `InvalidInput` when the cache has no tree.
-    pub fn expand_hierarchy_fetched(&mut self, k: &Kernel, id: HierarchyId, cache: &mut SurfaceCache<O>) -> Result<()> {
+    pub fn expand_hierarchy_fetched(
+        &mut self,
+        k: &Kernel,
+        id: HierarchyId,
+        cache: &mut SurfaceCache<O>,
+    ) -> Result<()> {
         self.expand_hierarchy_in(k, id, cache, false)
     }
 
-    fn expand_hierarchy_in(&mut self, k: &Kernel, id: HierarchyId, cache: &mut SurfaceCache<O>, fetch: bool) -> Result<()> {
+    fn expand_hierarchy_in(
+        &mut self,
+        k: &Kernel,
+        id: HierarchyId,
+        cache: &mut SurfaceCache<O>,
+        fetch: bool,
+    ) -> Result<()> {
         const OP: &str = "geom::grid::Grid::expand_hierarchy";
         let element = self.hierarchy.get(id.0).ok_or_else(|| bad_id(OP))?;
         let surface = element.surface.ok_or(SolidError::sm_err(OP))?;
         if cache.surface_handle() != Some(surface) {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "surface cache is not the cache of the element's surface" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "surface cache is not the cache of the element's surface",
+            });
         }
         // The clone lets `init` borrow the cache mutably (it builds polar boxes).
         let tree = if fetch {
             cache.get_tree(k)?.clone()
         } else {
-            cache.tree().ok_or(SolidError::InvalidInput { operation: OP, reason: "surface cache has no tree" })?.clone()
+            cache
+                .tree()
+                .ok_or(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "surface cache has no tree",
+                })?
+                .clone()
         };
-        self.expand_hierarchy_with(id, &tree, |_, node| SurfaceGridElement::init(k, cache, node))
+        self.expand_hierarchy_with(id, &tree, |_, node| {
+            SurfaceGridElement::init(k, cache, node)
+        })
     }
 
     /// `AddElement(pNode, SM_GE_SURFACE, bbox)`: `SmSurfaceGridElement::Init` of the
@@ -1112,7 +1241,13 @@ impl<O: Copy + PartialEq> Grid<O> {
     /// # Errors
     ///
     /// Those of [`SurfaceGridElement::init`] and of the voxel lookup.
-    pub fn add_surface_node(&mut self, k: &Kernel, cache: &mut SurfaceCache<O>, node: NodeId, bbox: &Extent3d) -> Result<ElementId> {
+    pub fn add_surface_node(
+        &mut self,
+        k: &Kernel,
+        cache: &mut SurfaceCache<O>,
+        node: NodeId,
+        bbox: &Extent3d,
+    ) -> Result<ElementId> {
         let leaf = SurfaceGridElement::init(k, cache, node)?;
         self.add_surface_element(leaf, bbox)
     }
@@ -1120,7 +1255,11 @@ impl<O: Copy + PartialEq> Grid<O> {
 
 /// A voxel address (or count triple) as upstream `long`s.
 fn signed(a: [usize; 3]) -> Option<[i64; 3]> {
-    Some([i64::try_from(a[0]).ok()?, i64::try_from(a[1]).ok()?, i64::try_from(a[2]).ok()?])
+    Some([
+        i64::try_from(a[0]).ok()?,
+        i64::try_from(a[1]).ok()?,
+        i64::try_from(a[2]).ok()?,
+    ])
 }
 
 #[cfg(test)]
@@ -1161,15 +1300,27 @@ mod tests {
         let mut g: Grid<u32> = Grid::new(&bbox, [10, 10, 10]).unwrap();
         let start = Point3::new(1.000003, 0.5, 0.5);
         assert!(!g.setup_3ddda(start, Vec3::new(1.0, 0.0, 0.0)).unwrap());
-        assert!(matches!(g.step_3ddda(1e20), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            g.step_3ddda(1e20),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn voxel_address_and_box() {
         let g = unit_grid(4);
-        assert_eq!(g.voxel_address(Point3::new(0.3, 0.6, 0.99)), ([1, 2, 3], false));
-        assert_eq!(g.voxel_address(Point3::new(1.0, 1.0, 1.0)), ([3, 3, 3], false));
-        assert_eq!(g.voxel_address(Point3::new(-5.0, 2.0, 0.5)), ([0, 3, 2], true));
+        assert_eq!(
+            g.voxel_address(Point3::new(0.3, 0.6, 0.99)),
+            ([1, 2, 3], false)
+        );
+        assert_eq!(
+            g.voxel_address(Point3::new(1.0, 1.0, 1.0)),
+            ([3, 3, 3], false)
+        );
+        assert_eq!(
+            g.voxel_address(Point3::new(-5.0, 2.0, 0.5)),
+            ([0, 3, 2], true)
+        );
         let b = g.voxel_bbox([1, 2, 3]);
         assert_eq!(b.min(), Point3::new(0.25, 0.5, 0.75));
         assert_eq!(b.max(), Point3::new(0.5, 0.75, 1.0));
@@ -1186,15 +1337,26 @@ mod tests {
         assert_eq!(g.element(id).unwrap().type_code(), USER_GRID_ELEMENT_TYPE);
         assert_eq!(g.element(id).unwrap().item(), GridItem::User(7));
 
-        let h = g.add_hierarchy_element(HierarchyElement::new(0.01), &b).unwrap();
+        let h = g
+            .add_hierarchy_element(HierarchyElement::new(0.01), &b)
+            .unwrap();
         let he = g.hierarchy_element(h).unwrap();
         assert_eq!(he.grid_element().item(), GridItem::Hierarchy(Some(h)));
         assert_eq!(he.grid_element().bounding_box().min().x, 0.1 - 0.01);
         // a base-class element fails before the cache is touched
         let k = &Kernel::default();
         let mut cache = plane_cache(k, Some(3));
-        assert!(matches!(g.expand_hierarchy(k, h, &mut cache), Err(SolidError::Upstream { code: crate::error::SM_ERR, .. })));
-        assert!(matches!(g.expand_hierarchy(k, HierarchyId(99), &mut cache), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            g.expand_hierarchy(k, h, &mut cache),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            })
+        ));
+        assert!(matches!(
+            g.expand_hierarchy(k, HierarchyId(99), &mut cache),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     fn unit_plane() -> Surface {
@@ -1221,7 +1383,9 @@ mod tests {
             .filter(|&n| {
                 let node = tree.node(n).unwrap();
                 node.aux_type == AuxDataType::BezierSurface
-                    && node.child1.is_none_or(|c| tree.node(c).unwrap().aux_type != AuxDataType::BezierSurface)
+                    && node.child1.is_none_or(|c| {
+                        tree.node(c).unwrap().aux_type != AuxDataType::BezierSurface
+                    })
             })
             .collect();
         (top_box, leaves)
@@ -1244,7 +1408,9 @@ mod tests {
         let mut g = unit_grid(4);
         let mut cache = plane_cache(k, Some(3));
         let (top_box, leaves) = top_box_and_leaves(k, &mut cache);
-        let h = g.add_hierarchy_element(HierarchyElement::new_surface(3, 0.05), &top_box).unwrap();
+        let h = g
+            .add_hierarchy_element(HierarchyElement::new_surface(3, 0.05), &top_box)
+            .unwrap();
         g.expand_hierarchy(k, h, &mut cache).unwrap();
 
         let added = surface_leaves(&g);
@@ -1274,11 +1440,18 @@ mod tests {
         let k = &Kernel::default();
         let mut g = unit_grid(4);
         // a cache whose tree is not built (a node can only come from a built tree)
-        let mut cache = SurfaceCache::<u32>::new(unit_plane(), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), SurfaceCacheOptions::default());
+        let mut cache = SurfaceCache::<u32>::new(
+            unit_plane(),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            SurfaceCacheOptions::default(),
+        );
         cache.set_surface_handle(Some(3));
         assert!(cache.tree().is_none());
         let b = Extent3d::from_bounds(0.1, 0.1, 0.1, 0.4, 0.2, 0.1);
-        assert!(matches!(g.add_surface_node(k, &mut cache, NodeId(0), &b), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            g.add_surface_node(k, &mut cache, NodeId(0), &b),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(cache.tree().is_none());
         assert!(g.elements().is_empty());
     }
@@ -1289,9 +1462,14 @@ mod tests {
         let mut g = unit_grid(4);
         let mut cache = plane_cache(k, Some(3));
         let (top_box, _) = top_box_and_leaves(k, &mut cache);
-        let h = g.add_hierarchy_element(HierarchyElement::new_surface(3, 0.0), &top_box).unwrap();
+        let h = g
+            .add_hierarchy_element(HierarchyElement::new_surface(3, 0.0), &top_box)
+            .unwrap();
         let mut other = plane_cache(k, Some(4));
-        assert!(matches!(g.expand_hierarchy(k, h, &mut other), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            g.expand_hierarchy(k, h, &mut other),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(g.elements().is_empty());
     }
 
@@ -1307,7 +1485,9 @@ mod tests {
         let e = g.element(id).unwrap();
         assert_eq!(e.type_code(), SURFACE_GRID_ELEMENT_TYPE);
         assert_eq!(e.bounding_box(), &node_box);
-        let GridItem::Surface(leaf) = e.item() else { panic!("not a surface element") };
+        let GridItem::Surface(leaf) = e.item() else {
+            panic!("not a surface element")
+        };
         assert_eq!(leaf.surface, 3);
         assert_eq!(leaf.bbox, node_box);
         // the sphere bound and voxel lists are those of `register_element`
@@ -1328,18 +1508,35 @@ mod tests {
         // `SM_AD_AUX_DATA` children
         let top = cache.get_tree(k).unwrap().top_node().unwrap();
         cache.set_subdivision_handles(Some(|n| 100 + n as u32));
-        cache.subdivide_node(k, top, SurfParamType::U, true).unwrap();
+        cache
+            .subdivide_node(k, top, SurfParamType::U, true)
+            .unwrap();
         let aux = cache.tree().unwrap().node(top).unwrap().child1.unwrap();
-        assert_eq!(cache.tree().unwrap().node(aux).unwrap().aux_type, AuxDataType::AuxData);
-        assert!(matches!(g.add_surface_node(k, &mut cache, aux, &b), Err(SolidError::InvalidInput { .. })));
+        assert_eq!(
+            cache.tree().unwrap().node(aux).unwrap().aux_type,
+            AuxDataType::AuxData
+        );
+        assert!(matches!(
+            g.add_surface_node(k, &mut cache, aux, &b),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // a node the tree does not have
-        assert!(matches!(g.add_surface_node(k, &mut cache, NodeId(usize::MAX), &b), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            g.add_surface_node(k, &mut cache, NodeId(usize::MAX), &b),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(g.elements().is_empty());
         // a cache without a surface handle: the node has no owner object
         // (upstream `SM_ASSERT`)
         let mut anonymous = plane_cache(k, None);
         let (_, leaves) = top_box_and_leaves(k, &mut anonymous);
-        assert!(matches!(g.add_surface_node(k, &mut anonymous, leaves[0], &b), Err(SolidError::Upstream { code: crate::error::SM_ERR, .. })));
+        assert!(matches!(
+            g.add_surface_node(k, &mut anonymous, leaves[0], &b),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            })
+        ));
         assert!(g.elements().is_empty());
     }
 
@@ -1353,24 +1550,51 @@ mod tests {
                 parent,
                 aux_type,
                 bbox,
-                data: NodeData::Surface(SurfaceAux { node_class: class, ..SurfaceAux::default() }),
+                data: NodeData::Surface(SurfaceAux {
+                    node_class: class,
+                    ..SurfaceAux::default()
+                }),
                 ..TreeNode::new()
             })
         };
         let left = Extent3d::from_bounds(0.1, 0.1, 0.1, 0.2, 0.2, 0.2);
         let right = Extent3d::from_bounds(0.6, 0.6, 0.6, 0.7, 0.7, 0.7);
         let all = Extent3d::from_bounds(0.1, 0.1, 0.1, 0.7, 0.7, 0.7);
-        let root = mk(&mut t, None, AuxDataType::BezierSurface, NodeClass::Unknown, all);
-        let a = mk(&mut t, Some(root), AuxDataType::BezierSurface, NodeClass::Inside, left);
-        let b = mk(&mut t, Some(root), AuxDataType::BezierSurface, NodeClass::Outside, right);
+        let root = mk(
+            &mut t,
+            None,
+            AuxDataType::BezierSurface,
+            NodeClass::Unknown,
+            all,
+        );
+        let a = mk(
+            &mut t,
+            Some(root),
+            AuxDataType::BezierSurface,
+            NodeClass::Inside,
+            left,
+        );
+        let b = mk(
+            &mut t,
+            Some(root),
+            AuxDataType::BezierSurface,
+            NodeClass::Outside,
+            right,
+        );
         t.node_mut(root).unwrap().child1 = Some(a);
         t.node_mut(root).unwrap().child2 = Some(b);
         t.set_top_node(Some(root));
 
-        let base = g.add_hierarchy_element(HierarchyElement::new(0.0), &all).unwrap();
-        assert!(g.expand_hierarchy_with(base, &t, |_, _| unreachable!()).is_err());
+        let base = g
+            .add_hierarchy_element(HierarchyElement::new(0.0), &all)
+            .unwrap();
+        assert!(g
+            .expand_hierarchy_with(base, &t, |_, _| unreachable!())
+            .is_err());
 
-        let h = g.add_hierarchy_element(HierarchyElement::new_surface(9, 0.05), &all).unwrap();
+        let h = g
+            .add_hierarchy_element(HierarchyElement::new_surface(9, 0.05), &all)
+            .unwrap();
         let mut seen = Vec::new();
         g.expand_hierarchy_with(h, &t, |s, n| {
             seen.push((s, n));
@@ -1404,7 +1628,9 @@ mod tests {
         let a = g.add_element(ElementSource::UserData(1), &far).unwrap();
         let b = g.add_element(ElementSource::UserData(2), &near).unwrap();
         // Ray along -x through the middle.
-        assert!(!g.setup_3ddda(Point3::new(2.0, 0.5, 0.5), Vec3::new(-1.0, 0.0, 0.0)).unwrap());
+        assert!(!g
+            .setup_3ddda(Point3::new(2.0, 0.5, 0.5), Vec3::new(-1.0, 0.0, 0.0))
+            .unwrap());
         assert_eq!(g.dda().ray_t, 1.0);
         assert_eq!(g.dda().address, [3, 2, 2]);
         let h = g.step_3ddda(BIG_DOUBLE).unwrap();
@@ -1418,8 +1644,12 @@ mod tests {
         assert!(g.step_3ddda(BIG_DOUBLE).is_err());
 
         // Misses and bad directions.
-        assert!(g.setup_3ddda(Point3::new(2.0, 2.0, 2.0), Vec3::new(1.0, 0.0, 0.0)).unwrap());
-        assert!(g.setup_3ddda(Point3::ZERO, Vec3::new(1e-7, 0.0, 0.0)).is_err());
+        assert!(g
+            .setup_3ddda(Point3::new(2.0, 2.0, 2.0), Vec3::new(1.0, 0.0, 0.0))
+            .unwrap());
+        assert!(g
+            .setup_3ddda(Point3::ZERO, Vec3::new(1e-7, 0.0, 0.0))
+            .is_err());
     }
 
     #[test]

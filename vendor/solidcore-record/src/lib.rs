@@ -1,5 +1,4 @@
 //! Geometry as data (docs/layers.md, "Record"): the portable B-rep record with its serde form
-#![allow(clippy::all)]
 //! and structural validation ([`brep`]), its history and metadata records, the native body
 //! file ([`native`]), and the plain data of vectors ([`Vec2`], [`Vec3`]), sketch planes
 //! ([`Plane`]) and planar profiles ([`Seg2`], [`Loop2`], [`Region2`]), and STEP's Part 21
@@ -12,15 +11,15 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::disallowed_methods)]
 
-// The record's types are B-rep's wire format, carried over as it is: each type says what it
+// The record's types are SolidCraft's wire format, carried over as it is: each type says what it
 // is, its formula and its SMLib and STEP counterparts, and its fields are the names in that
-// formula (B-rep's docs/native-brep.md), so fields and variants are not documented one by
+// formula (SolidCraft's docs/native-brep.md), so fields and variants are not documented one by
 // one.
 #[allow(missing_docs)]
 pub mod brep;
 pub mod native;
 pub mod plane;
-// Profiles are B-rep's sketch wire format, carried over as it is: each variant says what it
+// Profiles are SolidCraft's sketch wire format, carried over as it is: each variant says what it
 // is and its fields are the names in its formula.
 #[allow(missing_docs)]
 pub mod profile;

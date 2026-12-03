@@ -79,7 +79,10 @@ pub struct EdgeSweep {
 impl TranslationalSweepGeometry {
     /// Construct with the upstream defaults (`SM_ZONE_TOL_3D`, analytics enabled).
     pub fn new(sweep_vector: Vec3) -> Self {
-        Self { sweep_vector, base: SweepGeometryCreation::default() }
+        Self {
+            sweep_vector,
+            base: SweepGeometryCreation::default(),
+        }
     }
 
     /// Starting coordinate frame, choosing the least-aligned global axis.
@@ -143,7 +146,10 @@ impl TranslationalSweepGeometry {
     /// Those of [`Self::vertex_sweep_same`] and the line-segment constructor.
     pub fn vertex_sweep_higher(&self, b: &Brep, v: VertexId) -> Result<(Line, f64)> {
         let (swept, tol) = self.vertex_sweep_same(b, v)?;
-        Ok((Line::create_line_segment(3, vertex::point(b, v)?, swept, None)?, tol))
+        Ok((
+            Line::create_line_segment(3, vertex::point(b, v)?, swept, None)?,
+            tol,
+        ))
     }
 
     /// Copy, trim and translate an edge curve (`EdgeSweepSame`).
@@ -186,15 +192,39 @@ impl TranslationalSweepGeometry {
     ///
     /// # Errors
     /// `Unported` from property-analysis callees; other analysis statuses are ignored.
-    pub fn check_curve_sweep(&self, k: &Kernel, curve: &Curve, interval: &Extent1d, dist_tol: f64, sweep_vector: Vec3) -> Result<SweepCheckType> {
+    pub fn check_curve_sweep(
+        &self,
+        k: &Kernel,
+        curve: &Curve,
+        interval: &Extent1d,
+        dist_tol: f64,
+        sweep_vector: Vec3,
+    ) -> Result<SweepCheckType> {
         let vectors = [sweep_vector];
-        let options = PropertyAnalysisOptions::<ObjectHandle> { opt_vectors: &vectors, ..Default::default() };
-        let mut analysis = PropertyAnalysis { solutions: SolutionArray::new(), comb_points: Vec::new(), comb_vecs: Vec::new() };
+        let options = PropertyAnalysisOptions::<ObjectHandle> {
+            opt_vectors: &vectors,
+            ..Default::default()
+        };
+        let mut analysis = PropertyAnalysis {
+            solutions: SolutionArray::new(),
+            comb_points: Vec::new(),
+            comb_vecs: Vec::new(),
+        };
         // fork c8f6a31 (WR-662): SER(crCurve.GlobalPropertyAnalysis(..)).
-        let analysis_status =
-            curve.global_property_analysis_into(k, interval, CurvePropertyType::ParallelToVector, dist_tol, &options, &mut analysis);
+        let analysis_status = curve.global_property_analysis_into(
+            k,
+            interval,
+            CurvePropertyType::ParallelToVector,
+            dist_tol,
+            &options,
+            &mut analysis,
+        );
         ignore_status(passed_on(analysis_status, k.fixes.sweep_statuses_pass_on)?)?;
-        Ok(if analysis.solutions.is_empty() { SweepCheckType::Okay } else { SweepCheckType::SweepAlongLength })
+        Ok(if analysis.solutions.is_empty() {
+            SweepCheckType::Okay
+        } else {
+            SweepCheckType::SweepAlongLength
+        })
     }
 
     /// Sweep an edge into a surface, with ordered 3D/UV boundaries and tolerances.
@@ -209,22 +239,33 @@ impl TranslationalSweepGeometry {
         let direction = self.sweep_vector / length;
         gen_base(original).map_err(|_| SolidError::null_pointer(OP))?;
         let brep_tol = b.tolerance();
-        if self.check_curve_sweep(k, original, &interval, self.base.eps, direction)? != SweepCheckType::Okay {
+        if self.check_curve_sweep(k, original, &interval, self.base.eps, direction)?
+            != SweepCheckType::Okay
+        {
             return Err(SolidError::sm_err(OP));
         }
         let mut start = original.copy(k)?;
         start.trim(k, &mut interval, TrimMode::Notify)?;
         let start_id = edge::start_vertex(b, e)?.ok_or(SolidError::null_pointer(OP))?;
-        let end_id = edge::other_vertex(b, e, Some(start_id))?.ok_or(SolidError::null_pointer(OP))?;
+        let end_id =
+            edge::other_vertex(b, e, Some(start_id))?.ok_or(SolidError::null_pointer(OP))?;
         let start_tol = vertex::tolerance(b, start_id)?;
-        let end_tol = if end_id == start_id { 0.0 } else { vertex::tolerance(b, end_id)? };
+        let end_tol = if end_id == start_id {
+            0.0
+        } else {
+            vertex::tolerance(b, end_id)?
+        };
         let tol = edge::tolerance(b, e)?;
         if !(length > 2.0 * start_tol && length > 2.0 * end_tol && length > 2.0 * tol) {
             return Err(SolidError::sm_err(OP));
         }
         let base = gen_base_mut(&mut start).ok_or(SolidError::null_pointer(OP))?;
         let surface = BSplineSurface::create_linear_sweep(base, self.sweep_vector)?;
-        let output_surface = if self.base.make_analytics { surface.copy_and_add_analytics(k)? } else { Surface::from(surface) };
+        let output_surface = if self.base.make_analytics {
+            surface.copy_and_add_analytics(k)?
+        } else {
+            Surface::from(surface)
+        };
         let domain = output_surface.natural_uv_domain_with_nurb(k)?;
         let p00 = output_surface.evaluate_point(k, domain.min())?;
         let p01 = output_surface.evaluate_point(k, domain.evaluate(0.0, 1.0))?;
@@ -233,12 +274,20 @@ impl TranslationalSweepGeometry {
         let d01 = (p01 - start_point).length();
         let closed = edge::is_closed(b, e)?;
         let swap = d01 < d00 && !closed;
-        let (distance, uv) = if swap { (d01, domain.evaluate(0.0, 1.0)) } else { (d00, domain.min()) };
+        let (distance, uv) = if swap {
+            (d01, domain.evaluate(0.0, 1.0))
+        } else {
+            (d00, domain.min())
+        };
         if distance > brep_tol {
             return Err(SolidError::sm_err(OP));
         }
         let normal = output_surface.evaluate_normal(k, uv, Side::Left, Side::Left)?;
-        let iso = |param, value| output_surface.create_iso_parametric_curve(k, param, value, tol, None, false).map(|i| i.curve);
+        let iso = |param, value| {
+            output_surface
+                .create_iso_parametric_curve(k, param, value, tol, None, false)
+                .map(|i| i.curve)
+        };
         let uv_line = |u0, v0, u1, v1| {
             let a = domain.evaluate(u0, v0);
             let z = domain.evaluate(u1, v1);
@@ -256,10 +305,24 @@ impl TranslationalSweepGeometry {
             face_tolerance: tol,
             curves: [start, side0, far, side1],
             uv_curves: [uv_start, uv_side0, uv_far, uv_side1],
-            orientations: [OrientType::Opposite, OrientType::Same, OrientType::Same, OrientType::Opposite],
-            curve_tolerances: [tol, if swap { end_tol } else { start_tol }, tol, if swap { start_tol } else { end_tol }],
+            orientations: [
+                OrientType::Opposite,
+                OrientType::Same,
+                OrientType::Same,
+                OrientType::Opposite,
+            ],
+            curve_tolerances: [
+                tol,
+                if swap { end_tol } else { start_tol },
+                tol,
+                if swap { start_tol } else { end_tol },
+            ],
             start_vertex_curve: if swap { 3 } else { 1 },
-            end_vertex_curve: if closed { None } else { Some(if swap { 1 } else { 3 }) },
+            end_vertex_curve: if closed {
+                None
+            } else {
+                Some(if swap { 1 } else { 3 })
+            },
             start_normal: normal,
         })
     }
@@ -277,7 +340,10 @@ mod tests {
         let short = TranslationalSweepGeometry::new(Vec3::new(0.0, 0.0, 1.0 - 1e-12));
         assert!(short.vertex_sweep_same(&b, v).is_err());
         let exact = TranslationalSweepGeometry::new(Vec3::Z);
-        assert_eq!(exact.vertex_sweep_same(&b, v).unwrap(), (Vec3::new(3.0, -2.0, 2.0), 0.5));
+        assert_eq!(
+            exact.vertex_sweep_same(&b, v).unwrap(),
+            (Vec3::new(3.0, -2.0, 2.0), 0.5)
+        );
         let (line, tolerance) = exact.vertex_sweep_higher(&b, v).unwrap();
         assert_eq!(line.evaluate(0.0, 0)[0], b.vertex(v).unwrap().point);
         assert_eq!(line.evaluate(1.0, 0)[0], Vec3::new(3.0, -2.0, 2.0));
@@ -302,7 +368,9 @@ mod tests {
         let e = b.add_edge(v, z).unwrap();
         assert!(sweep.edge_sweep_same(&k, &b, e).is_err());
         assert!(sweep.edge_sweep_higher(&k, &b, e).is_err());
-        b.edge_mut(e).unwrap().curve = Some(Curve::from(Line::create_line_segment(3, Vec3::ZERO, Vec3::X, None).unwrap()));
+        b.edge_mut(e).unwrap().curve = Some(Curve::from(
+            Line::create_line_segment(3, Vec3::ZERO, Vec3::X, None).unwrap(),
+        ));
         b.edge_mut(e).unwrap().interval = Extent1d::from_min_max(0.0, 1.0);
         // Geometry exists, but there are no edgeuses / vertexuses to traverse.
         assert!(sweep.edge_sweep_higher(&k, &b, e).is_err());
@@ -315,7 +383,9 @@ mod tests {
         let bad_edge = EdgeId::from_index(u32::MAX);
         assert!(sweep.edge_sweep_same(&k, &b, bad_edge).is_err());
         assert!(sweep.edge_sweep_higher(&k, &b, bad_edge).is_err());
-        assert!(sweep.face_sweep_same(&k, &b, FaceId::from_index(u32::MAX)).is_err());
+        assert!(sweep
+            .face_sweep_same(&k, &b, FaceId::from_index(u32::MAX))
+            .is_err());
     }
 
     #[test]

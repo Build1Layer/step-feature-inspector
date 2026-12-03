@@ -2,7 +2,7 @@
 //! encloses the ball, and every point of its section is progressive; where it is not,
 //! the radius that works.
 //!
-//! Upstream: not in SMLib at the pinned commit. upstream fork's fork (tangency-labs/smlib#79,
+//! Upstream: not in SMLib at the pinned commit. SolidCraft's fork (tangency-labs/smlib#79,
 //! merged at 5e8c9c1) adds `SmBallStation` and `SmFilletSolver::JudgeBallAt` /
 //! `BallIsRegular` (`SmFilletSolver.cpp`, `SmFilletSolver.h`) and the virtuals
 //! `GetBallLaw`, `SetBallRadius` and `RollsABall` (`SmFilletStandardSolver.h/.cpp`) in
@@ -184,7 +184,12 @@ pub fn rolls_a_ball(solver: &SolverObject) -> (bool, bool) {
 ///
 /// Those of the law's and the base curve's evaluations.
 pub fn ball_law(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> Result<BallLaw> {
-    let mut law = BallLaw { ball: false, on_edge: false, r: [0.0; 3], c: [Vec3::UNDEF; 4] };
+    let mut law = BallLaw {
+        ball: false,
+        on_edge: false,
+        r: [0.0; 3],
+        c: [Vec3::UNDEF; 4],
+    };
     if let Some([r0, r1]) = constant_radii(solver) {
         // SmConstantRadiusFS::GetBallLaw
         let d_r = r0;
@@ -222,7 +227,9 @@ pub fn set_ball_radius(solver: &mut SolverObject, radius: f64) -> Result<bool> {
     *radii = [radius, radius];
     let orientations = base.orientations;
     for (rail, orientation) in orientations.into_iter().enumerate() {
-        let slot = base.surface_mut(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let slot = base
+            .surface_mut(rail)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         slot.surface.set_offset_distance(radius * orientation);
     }
     Ok(true)
@@ -254,14 +261,22 @@ struct FaceJet {
 
 /// `D[i][j]` of an evaluation, `Vec3::UNDEF` where it is missing.
 fn d_at(d: &[Vec<Vec3>], i: usize, j: usize) -> Vec3 {
-    d.get(i).and_then(|row| row.get(j)).copied().unwrap_or(Vec3::UNDEF)
+    d.get(i)
+        .and_then(|row| row.get(j))
+        .copied()
+        .unwrap_or(Vec3::UNDEF)
 }
 
 /// `sm_FaceJetAt`: the face's jet at `uv` with its normal toward `centre`; `None` at a
 /// pole (`Su x Sv = 0`).
 fn face_jet_at(k: &Kernel, surface: &Surface, uv: Point2, centre: Vec3) -> Result<Option<FaceJet>> {
     // Evaluate with three derivatives each way, upper half
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: false,
+    };
     let d = surface.evaluate(k, uv, 3, 3, flags)?;
     let s = d_at(&d, 0, 0);
     let sv = d_at(&d, 0, 1);
@@ -353,7 +368,9 @@ fn solve4(a: &[[f64; 4]; 4], b: &[f64; 4]) -> Option<[f64; 4]> {
             *last = bi;
         }
     }
-    let at = |mm: &[[f64; 5]; 4], i: usize, j: usize| -> f64 { mm.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0.0) };
+    let at = |mm: &[[f64; 5]; 4], i: usize, j: usize| -> f64 {
+        mm.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0.0)
+    };
     let mut det = 1.0;
     for kk in 0..4 {
         let mut pivot = kk;
@@ -407,8 +424,10 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
     let mut station = BallStation::default();
     let law = ball_law(k, solver, pnt)?;
     let (ball, on_edge, ar, ac) = (law.ball, law.on_edge, law.r, law.c);
-    let fsg_circular =
-        solver.base().fillet_surface_generator().is_some_and(|g| g.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Circular);
+    let fsg_circular = solver
+        .base()
+        .fillet_surface_generator()
+        .is_some_and(|g| g.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Circular);
     let approx_tol = solver.base().this_approx_tol_3d();
     let ops = ops_of(solver);
     if ops.solver().surface(0)?.is_none() || ops.solver().surface(1)?.is_none() {
@@ -427,7 +446,10 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
     let on = (|| -> Result<[Point3; 2]> {
         let mut on = [Point3::UNDEF; 2];
         for (rail, (dst, uv)) in on.iter_mut().zip(uvs).enumerate() {
-            let slot = ops.solver_mut().surface_mut(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let slot = ops
+                .solver_mut()
+                .surface_mut(rail)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             *dst = slot.surface.surface.evaluate_point_extending(k, uv)?;
         }
         Ok(on)
@@ -443,25 +465,40 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
     let mut jets: [Option<FaceJet>; 2] = [None, None];
     let mut offsets = [0.0_f64; 2];
     for rail in 0..2 {
-        let slot = ops.solver().surface(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let slot = ops
+            .solver()
+            .surface(rail)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let offset: &OffsetSurface = &slot.surface.surface;
         let uv = uvs.get(rail).copied().unwrap_or(Point2::UNDEF);
         let base = offset.base_surface();
         let mut acting = base;
         if let Some(extended) = offset.extended_base_surface() {
-            if !base.natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0) && extended.natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0) {
+            if !base.natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0)
+                && extended
+                    .natural_uv_domain_with_nurb(k)?
+                    .contains_point(uv, 0.0)
+            {
                 acting = extended;
             }
         }
         // a ball's centre is the first face's offset point, for both faces
-        let own = if ball { c } else { on.get(rail).copied().unwrap_or(Point3::UNDEF) };
+        let own = if ball {
+            c
+        } else {
+            on.get(rail).copied().unwrap_or(Point3::UNDEF)
+        };
         let Some(jet) = face_jet_at(k, acting, uv, own)? else {
             return Ok(station);
         };
         // a ball's radius is the solver's there (the law's, or its constant), for both faces
         let r0 = ar.first().copied().unwrap_or(0.0);
         if let (Some(dst), Some(o)) = (jets.get_mut(rail), offsets.get_mut(rail)) {
-            *o = if ball && r0 > 0.0 { r0 } else { (own - jet.s).length() };
+            *o = if ball && r0 > 0.0 {
+                r0
+            } else {
+                (own - jet.s).length()
+            };
             *dst = Some(jet);
         }
     }
@@ -471,7 +508,11 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
     let jets = [j0, j1];
     let d_r = offsets[0];
     let chord = j1.s - j0.s;
-    station.radius = if ball { d_r } else { smos_max(offsets[0], offsets[1]) };
+    station.radius = if ball {
+        d_r
+    } else {
+        smos_max(offsets[0], offsets[1])
+    };
     if !(station.radius > EFF_ZERO) {
         return Ok(station);
     }
@@ -522,7 +563,12 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
     let mut a = [[0.0_f64; 4]; 4];
     let mut b = [0.0_f64; 4];
     for (i, (row, bi)) in a.iter_mut().zip(b.iter_mut()).take(3).enumerate() {
-        *row = [ou[0].component(i), ov[0].component(i), -ou[1].component(i), -ov[1].component(i)];
+        *row = [
+            ou[0].component(i),
+            ov[0].component(i),
+            -ou[1].component(i),
+            -ov[1].component(i),
+        ];
         *bi = -rp * (j0.n.component(i) - j1.n.component(i));
     }
     a[3] = [w.dot(ou[0]), w.dot(ov[0]), 0.0, 0.0];
@@ -542,7 +588,11 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
         let ouu = jet.suu + jet.nuu * d_r;
         let ouv = jet.suv + jet.nuv * d_r;
         let ovv = jet.svv + jet.nvv * d_r;
-        *dst = ouu * (du * du) + ouv * (2.0 * du * dv) + ovv * (dv * dv) + (jet.nu * du + jet.nv * dv) * (2.0 * rp) + jet.n * rpp;
+        *dst = ouu * (du * du)
+            + ouv * (2.0 * du * dv)
+            + ovv * (dv * dv)
+            + (jet.nu * du + jet.nv * dv) * (2.0 * rp)
+            + jet.n * rpp;
     }
     let mut a2 = 0.0;
     if on_edge {
@@ -576,7 +626,11 @@ pub fn judge_ball_at(k: &Kernel, solver: &mut SolverObject, pnt: &TsectPnt) -> R
             let q = j1.s - mm;
             let e2_raw = q - e1 * q.dot(e1);
             let de2 = e2_raw.length();
-            let e2 = if de2 > EFF_ZERO * d_r { e2_raw / de2 } else { cp.cross(e1).unitize()? };
+            let e2 = if de2 > EFF_ZERO * d_r {
+                e2_raw / de2
+            } else {
+                cp.cross(e1).unitize()?
+            };
             let phi = f64::atan2(q.dot(e2), q.dot(e1));
             // the most of a cos(phi) + b sin(phi) over [0, phi]
             let da = e1.dot(cpp);
@@ -616,12 +670,24 @@ pub(crate) fn ball_section_at(
 ) -> Result<Option<TsectPnt>> {
     let ops = ops_of(solver);
     let bases: [Surface; 2] = {
-        let s0 = ops.solver().surface(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-        let s1 = ops.solver().surface(1)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-        [s0.surface.base_surface().clone(), s1.surface.base_surface().clone()]
+        let s0 = ops
+            .solver()
+            .surface(0)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let s1 = ops
+            .solver()
+            .surface(1)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        [
+            s0.surface.base_surface().clone(),
+            s1.surface.base_surface().clone(),
+        ]
     };
     // the domains the trace solves on: the natural ones, extended as for the trace
-    let mut domains: [Extent2d; 2] = [bases[0].natural_uv_domain_with_nurb(k)?, bases[1].natural_uv_domain_with_nurb(k)?];
+    let mut domains: [Extent2d; 2] = [
+        bases[0].natural_uv_domain_with_nurb(k)?,
+        bases[1].natural_uv_domain_with_nurb(k)?,
+    ];
     for (base, domain) in bases.iter().zip(domains.iter_mut()) {
         ops.setup_offset_extension(k, base, domain)?;
     }
@@ -646,7 +712,17 @@ pub(crate) fn ball_section_at(
     let mut found = false;
     let mut section = TsectPnt::new();
     if dropped {
-        found = ops.point_on_plane_solve(k, Some(&mut *target), point, normal, &domains[0], &domains[1], guesses[0], guesses[1], &mut section)?;
+        found = ops.point_on_plane_solve(
+            k,
+            Some(&mut *target),
+            point,
+            normal,
+            &domains[0],
+            &domains[1],
+            guesses[0],
+            guesses[1],
+            &mut section,
+        )?;
     }
     if !found {
         if let Some(g) = guess {
@@ -734,8 +810,15 @@ fn regular_at(
 ///
 /// Those of the section solves and the evaluations; `SM_ERR_NULL_POINTER` for an edge
 /// without a curve.
-pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject) -> Result<BallStation> {
-    let mut first = BallStation { check: BallCheck::Regular, ..BallStation::default() };
+pub fn ball_is_regular(
+    k: &Kernel,
+    target: &mut Brep,
+    solver: &mut SolverObject,
+) -> Result<BallStation> {
+    let mut first = BallStation {
+        check: BallCheck::Regular,
+        ..BallStation::default()
+    };
     let base = solver.base();
     if base.surface(0)?.is_none() || base.surface(1)?.is_none() {
         return Ok(first);
@@ -744,7 +827,9 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
         return Ok(first);
     };
     let edge_id = eu::edge(target, edgeuse)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let curve = edge::evaluation_curve(target, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
+    let curve = edge::evaluation_curve(target, edge_id)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone();
     let ivl = edge::interval(target, edge_id)?;
     let closed = edge::is_closed(target, edge_id)?;
     // a solver that rolls no ball (unequal offsets) has only its offsets judged (check 1)
@@ -753,7 +838,12 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
 
     // a constant ball's largest regular radius at the section t (judged `at` at the ball's
     // own radius)
-    let limit_at = |solver: &mut SolverObject, target: &mut Brep, t: f64, at: &BallStation, near: &mut Near| -> Result<f64> {
+    let limit_at = |solver: &mut SolverObject,
+                    target: &mut Brep,
+                    t: f64,
+                    at: &BallStation,
+                    near: &mut Near|
+     -> Result<f64> {
         let radius = at.radius;
         if at.check == BallCheck::Regular || at.check == BallCheck::Unjudged {
             return Ok(radius);
@@ -829,7 +919,9 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
         if !rolls {
             // unequal offsets: the offset that folds must stay below the face's radius of
             // curvature
-            if fail.check == BallCheck::NotEnclosed && (first.check == BallCheck::Regular || fail.fits < first.works) {
+            if fail.check == BallCheck::NotEnclosed
+                && (first.check == BallCheck::Regular || fail.fits < first.works)
+            {
                 *first = *fail;
                 first.works = fail.fits;
             }
@@ -845,7 +937,12 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
         Ok(())
     };
 
-    let refine = |solver: &mut SolverObject, target: &mut Brep, first: &mut BallStation, worst_t: f64, worst_near: &Near| -> Result<()> {
+    let refine = |solver: &mut SolverObject,
+                  target: &mut Brep,
+                  first: &mut BallStation,
+                  worst_t: f64,
+                  worst_near: &Near|
+     -> Result<()> {
         // a constant ball: its limit's least along the edge, about the failing section
         if !rolls || first.law || !(first.works > 0.0) {
             return Ok(());
@@ -871,7 +968,11 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
         for side in 0..2 {
             let mut step = length / (64.0 * STEPS as f64);
             for _ in 0..24 {
-                let next = if side == 0 { worst_t - step } else { worst_t + step };
+                let next = if side == 0 {
+                    worst_t - step
+                } else {
+                    worst_t + step
+                };
                 let end = if side == 0 { &mut da } else { &mut db };
                 if !closed && (next < ivl.min() || next > ivl.max()) {
                     *end = if side == 0 { ivl.min() } else { ivl.max() };
@@ -929,7 +1030,18 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
             passed_t = t;
             continue;
         }
-        fail_at(solver, target, &mut first, &mut worst_t, &mut worst_near, t, &station, passed, passed_t, &near)?;
+        fail_at(
+            solver,
+            target,
+            &mut first,
+            &mut worst_t,
+            &mut worst_near,
+            t,
+            &station,
+            passed,
+            passed_t,
+            &near,
+        )?;
         if station.law {
             return Ok(first); // a law: the first failing section along the edge
         }
@@ -952,18 +1064,31 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
             continue;
         }
         let t_at = |j: usize| ts.get(j).copied().unwrap_or(0.0);
-        let mut da = if least_idx > 0 { t_at(least_idx - 1) } else { ivl.min() };
-        let mut db = if least_idx + 1 < ts.len() { t_at(least_idx + 1) } else { ivl.max() };
+        let mut da = if least_idx > 0 {
+            t_at(least_idx - 1)
+        } else {
+            ivl.min()
+        };
+        let mut db = if least_idx + 1 < ts.len() {
+            t_at(least_idx + 1)
+        } else {
+            ivl.max()
+        };
         let golden = 0.5 * (f64::sqrt(5.0) - 1.0);
         let mut near = sections.get(least_idx).cloned().unwrap_or_default();
-        let mut margin = |solver: &mut SolverObject, target: &mut Brep, t: f64| -> Result<(f64, BallStation)> {
-            let (regular, station) = regular_at(k, target, solver, &curve, t, 0.0, &mut near)?;
-            let mut v = if m == 0 { station.enclosed } else { station.progress };
-            if !regular {
-                v = -BIG_DOUBLE; // failing: as low as it gets
-            }
-            Ok((v, station))
-        };
+        let mut margin =
+            |solver: &mut SolverObject, target: &mut Brep, t: f64| -> Result<(f64, BallStation)> {
+                let (regular, station) = regular_at(k, target, solver, &curve, t, 0.0, &mut near)?;
+                let mut v = if m == 0 {
+                    station.enclosed
+                } else {
+                    station.progress
+                };
+                if !regular {
+                    v = -BIG_DOUBLE; // failing: as low as it gets
+                }
+                Ok((v, station))
+            };
         let mut x1 = db - golden * (db - da);
         let mut x2 = da + golden * (db - da);
         let (mut f1, mut s1) = margin(solver, target, x1)?;
@@ -1004,7 +1129,18 @@ pub fn ball_is_regular(k: &Kernel, target: &mut Brep, solver: &mut SolverObject)
         };
         let pass = t_least < fail_t || least_idx > 0;
         let near_least = sections.get(least_idx).cloned().unwrap_or_default();
-        fail_at(solver, target, &mut first, &mut worst_t, &mut worst_near, fail_t, &fail, pass, pass_t, &near_least)?;
+        fail_at(
+            solver,
+            target,
+            &mut first,
+            &mut worst_t,
+            &mut worst_near,
+            fail_t,
+            &fail,
+            pass,
+            pass_t,
+            &near_least,
+        )?;
     }
     if first.check != BallCheck::Regular {
         refine(solver, target, &mut first, worst_t, &worst_near)?;
@@ -1018,12 +1154,22 @@ mod tests {
 
     #[test]
     fn solve4_solves_and_flags_singular() {
-        let a = [[2.0, 0.0, 0.0, 1.0], [0.0, 3.0, 0.0, 0.0], [0.0, 0.0, 4.0, 0.0], [1.0, 0.0, 0.0, 5.0]];
+        let a = [
+            [2.0, 0.0, 0.0, 1.0],
+            [0.0, 3.0, 0.0, 0.0],
+            [0.0, 0.0, 4.0, 0.0],
+            [1.0, 0.0, 0.0, 5.0],
+        ];
         let x = solve4(&a, &[3.0, 3.0, 4.0, 6.0]).unwrap();
         for v in x {
             assert!((v - 1.0).abs() < 1e-14);
         }
-        let s = [[1.0, 2.0, 0.0, 0.0], [2.0, 4.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+        let s = [
+            [1.0, 2.0, 0.0, 0.0],
+            [2.0, 4.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
         assert!(solve4(&s, &[1.0; 4]).is_none());
     }
 }

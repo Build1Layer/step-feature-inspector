@@ -43,7 +43,8 @@ use crate::nurbs::crv_adv::p2::ConstrainedEnds;
 use crate::nurbs::crv_basic::{ConicType, Curve};
 use crate::nurbs::crv_common::{circ_arc, Arc};
 use crate::nurbs::crv_fit::p1::{
-    interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs, param_values, ParamMethod,
+    interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs,
+    param_values, ParamMethod,
 };
 use crate::nurbs::crv_nurb::{line_from_pt_and_vector, CurveType};
 use crate::nurbs::geom::{dist_polygon, normalize, pt_along_vector, Interval};
@@ -80,8 +81,11 @@ pub const MAX_OFFSET_SAMPLES_ANY: isize = 1 << 17;
 /// offset drives `Muu`, and so the count, far beyond it.
 #[must_use]
 pub fn offset_sample_bound(segments: usize, floor: isize) -> isize {
-    let scaled =
-        isize::try_from(segments).ok().and_then(|n| n.checked_mul(floor)).and_then(|n| n.checked_mul(OFFSET_SAMPLE_SLACK)).unwrap_or(isize::MAX);
+    let scaled = isize::try_from(segments)
+        .ok()
+        .and_then(|n| n.checked_mul(floor))
+        .and_then(|n| n.checked_mul(OFFSET_SAMPLE_SLACK))
+        .unwrap_or(isize::MAX);
     scaled.clamp(MAX_OFFSET_SAMPLES, MAX_OFFSET_SAMPLES_ANY)
 }
 
@@ -112,7 +116,10 @@ impl OffsetParam {
 
 /// A sample count upstream's `NL_INDEX` arithmetic cannot represent.
 const fn unrepresentable() -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason: "sample count not representable" }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason: "sample count not representable",
+    }
 }
 
 /// `(NL_INDEX)del` of a sample count: errors where upstream's cast is undefined.
@@ -145,7 +152,15 @@ impl Curve {
     /// [`Curve::offset_max_2nd_deriv`], [`Curve::eval_tangent`], [`Curve::derivs`], the
     /// interpolation routines and knot removal; [`SolidError::InvalidInput`] where
     /// upstream's behaviour is undefined (see the module docs).
-    pub fn offset_pt_sampling(&self, b: Vec3, d: f64, deg: usize, tangents: bool, par: OffsetParam, tol: f64) -> Result<Curve> {
+    pub fn offset_pt_sampling(
+        &self,
+        b: Vec3,
+        d: f64,
+        deg: usize,
+        tangents: bool,
+        par: OffsetParam,
+        tol: f64,
+    ) -> Result<Curve> {
         self.offset_pt_sampling_cancellable(b, d, deg, tangents, par, tol, None)
     }
 
@@ -188,13 +203,27 @@ impl Curve {
                 return Ok(cur_q);
             }
             // Offset circle.
-            CurveType::Circle { center, x_axis, y_axis, radius, angle, .. } => {
+            CurveType::Circle {
+                center,
+                x_axis,
+                y_axis,
+                radius,
+                angle,
+                ..
+            } => {
                 let ctp = match deg {
                     4 => ConicType::Quartic,
                     5 => ConicType::Quintic,
                     _ => ConicType::Quadratic,
                 };
-                let arc = Arc { center, x: x_axis, y: y_axis, r: radius + d, start: 0.0, end: angle };
+                let arc = Arc {
+                    center,
+                    x: x_axis,
+                    y: y_axis,
+                    r: radius + d,
+                    start: 0.0,
+                    end: angle,
+                };
                 let mut cur_q = circ_arc(&arc, ctp)?;
                 if twod {
                     cur_q.to_2d();
@@ -242,8 +271,12 @@ impl Curve {
             mu = mu.checked_add(c).ok_or_else(unrepresentable)?;
         }
         // HANG-44: the input-scaled bound, from `del` without the curvature term.
-        if mu > MAX_OFFSET_SAMPLES && mu > offset_sample_bound(bez.len(), count((f1 * f2).ceil())?) {
-            return Err(SolidError::InvalidInput { operation: OP, reason: TOO_MANY_SAMPLES_REASON });
+        if mu > MAX_OFFSET_SAMPLES && mu > offset_sample_bound(bez.len(), count((f1 * f2).ceil())?)
+        {
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: TOO_MANY_SAMPLES_REASON,
+            });
         }
 
         // Compute parameters.
@@ -287,7 +320,11 @@ impl Curve {
         if let OffsetParam::Fit(m) = par {
             u = param_values(&pts, m)?;
         }
-        let knu = if tangents { knot_vector_end_derivs(&u, deg)? } else { interp_knot_vector(&u, deg)? };
+        let knu = if tangents {
+            knot_vector_end_derivs(&u, deg)?
+        } else {
+            interp_knot_vector(&u, deg)?
+        };
         let knt = KnotVector::from_slice(&knu)?;
 
         // Interpolate points.
@@ -320,7 +357,12 @@ impl Curve {
 
         // Remove knots.
         let der = usize::from(tangents && deg == 2);
-        cur_q = cur_q.remove_knots_deriv_constraints_cancellable(tol, ConstrainedEnds::Both, der, cancel)?;
+        cur_q = cur_q.remove_knots_deriv_constraints_cancellable(
+            tol,
+            ConstrainedEnds::Both,
+            der,
+            cancel,
+        )?;
 
         // Compact output curve.
         let (n, _) = cur_q.array_sizes();
@@ -360,9 +402,21 @@ mod tests {
 
     #[test]
     fn line_offset_is_exact() {
-        let pw = vec![CPoint::new(0.0, 0.0, 0.0, crate::nurbs::math::NOW), CPoint::new(2.0, 0.0, 0.0, crate::nurbs::math::NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, crate::nurbs::math::NOW),
+            CPoint::new(2.0, 0.0, 0.0, crate::nurbs::math::NOW),
+        ];
         let c = Curve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        let q = c.offset_pt_sampling(Vec3::new(0.0, 0.0, 1.0), 0.5, 3, false, OffsetParam::Inherited, 1e-4).unwrap();
+        let q = c
+            .offset_pt_sampling(
+                Vec3::new(0.0, 0.0, 1.0),
+                0.5,
+                3,
+                false,
+                OffsetParam::Inherited,
+                1e-4,
+            )
+            .unwrap();
         let e = q.cpts()[0].to_euclid();
         assert_eq!((e.x, e.y), (0.0, 0.5));
     }
@@ -371,7 +425,11 @@ mod tests {
     fn freeform_offset_stays_at_distance() {
         let c = cubic();
         let b = Vec3::new(0.0, 0.0, 1.0);
-        for par in [OffsetParam::Inherited, OffsetParam::Fit(ParamMethod::ChordLength), OffsetParam::Fit(ParamMethod::Uniform)] {
+        for par in [
+            OffsetParam::Inherited,
+            OffsetParam::Fit(ParamMethod::ChordLength),
+            OffsetParam::Fit(ParamMethod::Uniform),
+        ] {
             for tan in [false, true] {
                 let q = c.offset_pt_sampling(b, 0.1, 3, tan, par, 1e-4).unwrap();
                 assert_eq!(q.knots()[0], 0.0);
@@ -390,11 +448,30 @@ mod tests {
         let c = cubic();
         let b = Vec3::new(0.0, 0.0, 1.0);
         let e = c.offset_pt_sampling(b, 0.1, 3, false, OffsetParam::Inherited, 0.0);
-        assert!(matches!(e, Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            e,
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
         let e = c.offset_pt_sampling(b, 0.1, 3, false, OffsetParam::Inherited, -1.0);
         assert!(matches!(e, Err(SolidError::InvalidInput { .. })));
-        let e = c.offset_pt_sampling(Vec3::new(0.0, 0.0, 0.0), 0.1, 3, false, OffsetParam::Inherited, 1e-3);
-        assert!(matches!(e, Err(SolidError::Nlib { code: NlibCode::Geometry, .. })));
+        let e = c.offset_pt_sampling(
+            Vec3::new(0.0, 0.0, 0.0),
+            0.1,
+            3,
+            false,
+            OffsetParam::Inherited,
+            1e-3,
+        );
+        assert!(matches!(
+            e,
+            Err(SolidError::Nlib {
+                code: NlibCode::Geometry,
+                ..
+            })
+        ));
     }
 
     /// Fuzz regression: a negative weight (a pole) asked for 727 541 samples, and the
@@ -415,17 +492,44 @@ mod tests {
         .iter()
         .map(|&[x, y, w]| CPoint::new(x, y, 0.0, w))
         .collect();
-        let u = vec![0.0, 0.0, 0.0, 0.0, 0.28545366853925924, 0.5532644864792337, 0.7403247015519675, 0.8424203210022205, 1.0, 1.0, 1.0, 1.0];
+        let u = vec![
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.28545366853925924,
+            0.5532644864792337,
+            0.7403247015519675,
+            0.8424203210022205,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+        ];
         let c = Curve::new(pw, 3, u).unwrap();
         // HANG-44 addendum 2026-10-29: still refused under the input-scaled bound (5
         // segments, floor 13 each, so the bound is 16 384), before any sampling.
         let clock = std::time::Instant::now();
-        let r = c.offset_pt_sampling(Vec3::new(0.0, 0.0, 1.0), 0.0, 3, false, OffsetParam::Inherited, 0.11799393559359235);
+        let r = c.offset_pt_sampling(
+            Vec3::new(0.0, 0.0, 1.0),
+            0.0,
+            3,
+            false,
+            OffsetParam::Inherited,
+            0.11799393559359235,
+        );
         let took = clock.elapsed();
         eprintln!("fuzz00366 refused in {took:?}");
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
         assert!(took < std::time::Duration::from_secs(2), "{took:?}");
-        let r = cubic().offset_pt_sampling(Vec3::new(0.0, 0.0, 1.0), 0.1, 1 << 32, false, OffsetParam::Inherited, 0.01);
+        let r = cubic().offset_pt_sampling(
+            Vec3::new(0.0, 0.0, 1.0),
+            0.1,
+            1 << 32,
+            false,
+            OffsetParam::Inherited,
+            0.01,
+        );
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
     }
 
@@ -435,15 +539,24 @@ mod tests {
     fn a_cancel_token_ends_the_offset_and_an_unfired_one_changes_nothing() {
         let b = Vec3::new(0.0, 0.0, 1.0);
         let par = OffsetParam::Inherited;
-        let plain = cubic().offset_pt_sampling(b, 0.1, 3, false, par, 1e-4).unwrap();
+        let plain = cubic()
+            .offset_pt_sampling(b, 0.1, 3, false, par, 1e-4)
+            .unwrap();
         let token = crate::kernel::CancelToken::new();
-        let unfired = cubic().offset_pt_sampling_cancellable(b, 0.1, 3, false, par, 1e-4, Some(&token)).unwrap();
+        let unfired = cubic()
+            .offset_pt_sampling_cancellable(b, 0.1, 3, false, par, 1e-4, Some(&token))
+            .unwrap();
         assert_eq!(plain, unfired);
         token.cancel();
         let r = cubic().offset_pt_sampling_cancellable(b, 0.1, 3, false, par, 1e-4, Some(&token));
         assert!(matches!(r, Err(SolidError::Cancelled { .. })), "{r:?}");
         // the knot removal on its own
-        let r = plain.remove_knots_deriv_constraints_cancellable(1e-4, ConstrainedEnds::Both, 0, Some(&token));
+        let r = plain.remove_knots_deriv_constraints_cancellable(
+            1e-4,
+            ConstrainedEnds::Both,
+            0,
+            Some(&token),
+        );
         assert!(matches!(r, Err(SolidError::Cancelled { .. })), "{r:?}");
     }
 
@@ -454,7 +567,10 @@ mod tests {
         assert_eq!(offset_sample_bound(5, 13), MAX_OFFSET_SAMPLES);
         assert_eq!(offset_sample_bound(60, 301), 4 * 60 * 301);
         assert_eq!(offset_sample_bound(127, 301), MAX_OFFSET_SAMPLES_ANY);
-        assert_eq!(offset_sample_bound(usize::MAX, isize::MAX), MAX_OFFSET_SAMPLES_ANY);
+        assert_eq!(
+            offset_sample_bound(usize::MAX, isize::MAX),
+            MAX_OFFSET_SAMPLES_ANY
+        );
         assert_eq!(offset_sample_bound(0, 0), MAX_OFFSET_SAMPLES);
     }
 
@@ -463,7 +579,14 @@ mod tests {
     #[test]
     fn tiny_tolerance_is_refused_quickly() {
         let clock = std::time::Instant::now();
-        let r = cubic().offset_pt_sampling(Vec3::new(0.0, 0.0, 1.0), 0.1, 3, false, OffsetParam::Inherited, 1e-12);
+        let r = cubic().offset_pt_sampling(
+            Vec3::new(0.0, 0.0, 1.0),
+            0.1,
+            3,
+            false,
+            OffsetParam::Inherited,
+            1e-12,
+        );
         let took = clock.elapsed();
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
         assert!(took < std::time::Duration::from_secs(2), "{took:?}");
@@ -492,7 +615,9 @@ mod tests {
     fn many_segments_at_a_tight_tolerance_are_offset() {
         let c = wavy(60);
         let b = Vec3::new(0.0, 0.0, 1.0);
-        let q = c.offset_pt_sampling(b, 0.5, 3, false, OffsetParam::Inherited, 1e-5).unwrap();
+        let q = c
+            .offset_pt_sampling(b, 0.5, 3, false, OffsetParam::Inherited, 1e-5)
+            .unwrap();
         let (p0, t0) = c.eval_tangent(0.0, Side::Left).unwrap();
         let o = pt_along_vector(p0, 0.5, b.cross(t0));
         assert!((q.cpts()[0].to_euclid() - o).length() < 1e-5);

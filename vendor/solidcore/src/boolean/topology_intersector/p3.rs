@@ -81,7 +81,9 @@ use crate::geom::tol::zone_tol3d;
 use crate::intersect::curve_class::p1::CurveClassification;
 use crate::intersect::curve_class::p4::ClassificationInit;
 use crate::intersect::curve_class::p6::{merge_into_object_mut, MergeIntervalBrep};
-use crate::intersect::point_class::{ClassObject, ClassObjectKind, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassObject, ClassObjectKind, PointClassType, PointClassification,
+};
 use crate::kernel::Kernel;
 use crate::math::{max2, BIG_DOUBLE};
 use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
@@ -89,7 +91,10 @@ use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::surface::surface::SurfaceKind;
 
-use super::p1::{add_unique, contains, dangling, ignore_soft, set_edge_class, IntersectorBrep, TopologyIntersector};
+use super::p1::{
+    add_unique, contains, dangling, ignore_soft, set_edge_class, IntersectorBrep,
+    TopologyIntersector,
+};
 use super::p2::{IntersectorBrepP2, SqueezeVertices};
 
 /// Whether a pair is backed by caller metadata or the actual two local records.
@@ -135,7 +140,11 @@ pub trait IntersectorBrepP3<O>: IntersectorBrepP2<O> + MergeIntervalBrep<O> {
     /// # Errors
     ///
     /// Those of the cache lookup.
-    fn face_surface_trace_cache(&mut self, k: &Kernel, surface: O) -> Result<Option<crate::surface::surface_cache::SurfaceCache<O>>>
+    fn face_surface_trace_cache(
+        &mut self,
+        k: &Kernel,
+        surface: O,
+    ) -> Result<Option<crate::surface::surface_cache::SurfaceCache<O>>>
     where
         O: Copy + PartialEq,
     {
@@ -231,19 +240,29 @@ fn or_sm_err(r: Result<()>, op: &'static str) -> Result<()> {
 
 /// The topology tolerance of a handle (`GetTolerance`).
 fn tol_of<O: Copy>(brep: &impl IntersectorBrep<O>, topo: O) -> Result<f64> {
-    brep.topology_tolerance(topo).ok_or(dangling("topology handle is unknown"))
+    brep.topology_tolerance(topo)
+        .ok_or(dangling("topology handle is unknown"))
 }
 
 /// The curve behind a handle (a null dereference upstream for none).
 fn curve_of<O: Copy>(brep: &impl IntersectorBrep<O>, curve: Option<O>) -> Result<&Curve> {
-    curve.and_then(|c| brep.curve(c)).ok_or(dangling("curve handle cannot be resolved"))
+    curve
+        .and_then(|c| brep.curve(c))
+        .ok_or(dangling("curve handle cannot be resolved"))
 }
 
 /// `pEdge->GetCurve()` and `pEdge->GetInterval()`.
-fn edge_curve_interval<O: Copy>(brep: &impl IntersectorBrep<O>, edge: O) -> Result<(&Curve, Extent1d)> {
-    let curve_h = brep.edge_curve(edge).ok_or(dangling("edge handle is unknown"))?;
+fn edge_curve_interval<O: Copy>(
+    brep: &impl IntersectorBrep<O>,
+    edge: O,
+) -> Result<(&Curve, Extent1d)> {
+    let curve_h = brep
+        .edge_curve(edge)
+        .ok_or(dangling("edge handle is unknown"))?;
     let curve = curve_of(brep, curve_h)?;
-    let interval = brep.edge_interval(edge).ok_or(dangling("edge handle is unknown"))?;
+    let interval = brep
+        .edge_interval(edge)
+        .ok_or(dangling("edge handle is unknown"))?;
     Ok((curve, interval))
 }
 
@@ -256,17 +275,25 @@ fn edge_length<O: Copy>(k: &Kernel, brep: &impl IntersectorBrep<O>, edge: O) -> 
 /// `(SmEdge*)` / `(SmVertex*)` of a classification object: the object when it is of
 /// `kind` (upstream uses whatever is there; another kind or none is undefined).
 fn object_of<O: ClassObject>(pc: &PointClassification<O>, kind: ClassObjectKind) -> Result<O> {
-    pc.object().filter(|o| o.class_kind() == kind).ok_or(dangling("classification object is not of the expected kind"))
+    pc.object()
+        .filter(|o| o.class_kind() == kind)
+        .ok_or(dangling(
+            "classification object is not of the expected kind",
+        ))
 }
 
 /// `pFace->GetSurface()`.
 fn face_surface_of<O: Copy>(brep: &impl IntersectorBrep<O>, face: O) -> Result<Option<O>> {
-    brep.face_surface(face).ok_or(dangling("face handle is unknown"))
+    brep.face_surface(face)
+        .ok_or(dangling("face handle is unknown"))
 }
 
 /// `sFaces.GetSize() > 1 && sFaces[0]->GetSurface() == sFaces[1]->GetSurface()` for the
 /// faces of a manifold edge.
-fn faces_share_surface<O: Copy + PartialEq>(brep: &impl IntersectorBrep<O>, edge: O) -> Result<bool> {
+fn faces_share_surface<O: Copy + PartialEq>(
+    brep: &impl IntersectorBrep<O>,
+    edge: O,
+) -> Result<bool> {
     let faces = brep.edge_faces(edge)?;
     if let [f0, f1, ..] = faces.as_slice() {
         Ok(face_surface_of(brep, *f0)? == face_surface_of(brep, *f1)?)
@@ -304,7 +331,9 @@ fn new_classification<O: ClassObject>(
 
 /// `IsKindOf(SmPlane_TYPE)` of a surface handle.
 fn is_plane<O: Copy>(brep: &impl IntersectorBrep<O>, surface: O) -> Result<bool> {
-    let s = brep.surface(surface).ok_or(dangling("surface handle cannot be resolved"))?;
+    let s = brep
+        .surface(surface)
+        .ok_or(dangling("surface handle cannot be resolved"))?;
     Ok(matches!(s.kind(), SurfaceKind::Plane(_)))
 }
 
@@ -326,7 +355,11 @@ pub struct CurveClassesMerge<O> {
 impl<O> CurveClassesMerge<O> {
     /// The outputs as set on entry (`rbTopologyWasDeleted = FALSE`, lists untouched).
     const fn untouched() -> Self {
-        Self { topology_was_deleted: false, deleted_edges: None, deleted_vertices: None }
+        Self {
+            topology_was_deleted: false,
+            deleted_edges: None,
+            deleted_vertices: None,
+        }
     }
 }
 
@@ -383,7 +416,12 @@ pub struct CurveOnSurfacesAttempt<O> {
 
 impl<O> CurveOnSurfacesMerge<O> {
     fn untouched() -> Self {
-        Self { deleted_topology: false, deleted_edges: None, deleted_vertices: None, deleted_curves: Vec::new() }
+        Self {
+            deleted_topology: false,
+            deleted_edges: None,
+            deleted_vertices: None,
+            deleted_curves: Vec::new(),
+        }
     }
 
     /// Takes the outputs of one `MergeCurveClasses` call: its flag replaces the last,
@@ -447,7 +485,14 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         crv_class2: &mut CurveClassification<O>,
         merge_singularities: bool,
     ) -> Result<CurveClassesMerge<O>> {
-        self.merge_curve_classes_using(k, brep, crv_class1, crv_class2, merge_singularities, PairLink::Metadata)
+        self.merge_curve_classes_using(
+            k,
+            brep,
+            crv_class1,
+            crv_class2,
+            merge_singularities,
+            PairLink::Metadata,
+        )
     }
 
     fn merge_curve_classes_using(
@@ -463,7 +508,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         self.merge_curve_classes_into_using(
             k,
             brep,
-            ClassificationPair { first: crv_class1, second: crv_class2, link: pair },
+            ClassificationPair {
+                first: crv_class1,
+                second: crv_class2,
+                link: pair,
+            },
             merge_singularities,
             &mut out,
         )?;
@@ -478,7 +527,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         merge_singularities: bool,
         out: &mut CurveClassesMerge<O>,
     ) -> Result<()> {
-        let ClassificationPair { first: crv_class1, second: crv_class2, link: pair } = curves;
+        let ClassificationPair {
+            first: crv_class1,
+            second: crv_class2,
+            link: pair,
+        } = curves;
         out.topology_was_deleted = false;
 
         // For endPointClassifications
@@ -493,11 +546,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
         // Remove all intervals that pass the AreCoincidentMaybe() test -
         //   Short intervals whose mid and end-pt both classify to an edge.
-        or_sm_err(crv_class1.cleanup_and_validate(k, &*brep, crv_class2), OP_CLASSES)?;
+        or_sm_err(
+            crv_class1.cleanup_and_validate(k, &*brep, crv_class2),
+            OP_CLASSES,
+        )?;
 
         // For every classification PointPair: when one Point classifies to a mated
         // object, verify the other Point classifies to the mate.
-        or_sm_err(self.fixup_class_mates(k, &*brep, crv_class1, crv_class2), OP_CLASSES)?;
+        or_sm_err(
+            self.fixup_class_mates(k, &*brep, crv_class1, crv_class2),
+            OP_CLASSES,
+        )?;
 
         // special case crvClass1 has 1 interval and m_vMid:[EDGE] and either m_vStart or
         // m_vEnd:[EDGE] (curve coincident to EDGE): skip curves much smaller than EDGE
@@ -507,10 +566,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
             // when crvClass1 interval mid and at least one endPoint map to Edge
             if ivl1.mid.point_class() == PointClassType::Edge
-                && (ivl1.start.point_class() == PointClassType::Edge || ivl1.end.point_class() == PointClassType::Edge)
+                && (ivl1.start.point_class() == PointClassType::Edge
+                    || ivl1.end.point_class() == PointClassType::Edge)
             {
                 // when either crvClass2 interval endPoints are not vertices
-                if ivl2.start.point_class() != PointClassType::Vertex || ivl2.end.point_class() != PointClassType::Vertex {
+                if ivl2.start.point_class() != PointClassType::Vertex
+                    || ivl2.end.point_class() != PointClassType::Vertex
+                {
                     // get curve length
                     let curve = curve_of(brep, crv_class1.curve())?;
                     let leng = curve.approximate_length(k, &ivl1.interval, 5, false)?.0;
@@ -546,10 +608,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
             // when crvClass2 interval mid and at least one endPoint map to Edge
             if ivl2.mid.point_class() == PointClassType::Edge
-                && (ivl2.start.point_class() == PointClassType::Edge || ivl2.end.point_class() == PointClassType::Edge)
+                && (ivl2.start.point_class() == PointClassType::Edge
+                    || ivl2.end.point_class() == PointClassType::Edge)
             {
                 // when either crvClass1 interval endPoints are not vertices
-                if !(ivl1.start.point_class() == PointClassType::Vertex && ivl1.end.point_class() == PointClassType::Vertex) {
+                if !(ivl1.start.point_class() == PointClassType::Vertex
+                    && ivl1.end.point_class() == PointClassType::Vertex)
+                {
                     let curve = curve_of(brep, crv_class2.curve())?;
                     let leng = curve.approximate_length(k, &ivl2.interval, 5, false)?.0;
                     let e = object_of(&ivl2.mid, ClassObjectKind::Edge)?;
@@ -572,8 +637,15 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // Merge results of two classifications into the SmBrep topology graphs.
         //    Only intervals classified to topology in both SmBreps will be inserted.
         let (merged, merged_other) = match pair {
-            PairLink::Metadata => crv_class1.merge_classifications_mut(k, brep, crv_class2, merge_singularities)?,
-            PairLink::LocalLinked => crv_class1.merge_classifications_linked_mut(k, brep, crv_class2, merge_singularities)?,
+            PairLink::Metadata => {
+                crv_class1.merge_classifications_mut(k, brep, crv_class2, merge_singularities)?
+            }
+            PairLink::LocalLinked => crv_class1.merge_classifications_linked_mut(
+                k,
+                brep,
+                crv_class2,
+                merge_singularities,
+            )?,
         };
         let new_edges = merged.edges;
         let new_edges_other = merged_other.edges;
@@ -583,18 +655,23 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // valid). First remove any existing relationships from all new edges.
         for ii in 0..new_edges.len() + new_edges_other.len() {
             // look for a ThisEdge<->OtherEdge mapping for current target edge
-            let (new_e, other_new_e) = self.new_edge_pair(ii, &new_edges, &new_edges_other, true)?;
+            let (new_e, other_new_e) =
+                self.new_edge_pair(ii, &new_edges, &new_edges_other, true)?;
 
             // when old pNewE<->pOtherNewE mapping exists remove it (status unchecked)
             if new_e.is_some() && other_new_e.is_some() {
-                ignore_soft(crate::error::passed_on(self.remove_relationship(new_e, other_new_e), k.fixes.brep_edit_statuses_pass_on)?)?;
+                ignore_soft(crate::error::passed_on(
+                    self.remove_relationship(new_e, other_new_e),
+                    k.fixes.brep_edit_statuses_pass_on,
+                )?)?;
             }
         }
 
         // Now update Relationships on all new edges.
         for ii in 0..new_edges.len() + new_edges_other.len() {
             // look for a ThisNewEdge<->OtherNewEdge mappings
-            let (new_e, other_new_e) = self.new_edge_pair(ii, &new_edges, &new_edges_other, false)?;
+            let (new_e, other_new_e) =
+                self.new_edge_pair(ii, &new_edges, &new_edges_other, false)?;
 
             // skip NewE/OtherNewE referenced in the classifications - they're handled later
             let ref1 = crv_class1.is_referenced(new_e);
@@ -635,8 +712,9 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // for every classification interval
         for ii in 0..crv_class1.size() {
             // See about relating Starts: Vertices.
-            let start_both_vertices =
-                crv_class1.at(ii)?.start.point_class() == PointClassType::Vertex && crv_class2.at(ii)?.start.point_class() == PointClassType::Vertex;
+            let start_both_vertices = crv_class1.at(ii)?.start.point_class()
+                == PointClassType::Vertex
+                && crv_class2.at(ii)?.start.point_class() == PointClassType::Vertex;
             if start_both_vertices && !did_last_end {
                 let v1 = Self::surviving_vertex(&squeezed, &mut crv_class1.at_mut(ii)?.start)?;
                 let v2 = Self::surviving_vertex(&squeezed, &mut crv_class2.at_mut(ii)?.start)?;
@@ -644,7 +722,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 // when both this and other Brep are present (the usual case): if
                 // vertices have old mates - squeeze old and new mates
                 if self.brep.is_some() && self.other.is_some() {
-                    squeeze_ok = succeeded(self.check_for_squeeze_vertices_into(k, brep, v1, v2, &mut squeezed))?;
+                    squeeze_ok = succeeded(self.check_for_squeeze_vertices_into(
+                        k,
+                        brep,
+                        v1,
+                        v2,
+                        &mut squeezed,
+                    ))?;
                 }
 
                 // remember if any edges were deleted by squeeze
@@ -659,14 +743,16 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             }
 
             // See about relating Mids: Edges.
-            let mid_both_edges =
-                crv_class1.at(ii)?.mid.point_class() == PointClassType::Edge && crv_class2.at(ii)?.mid.point_class() == PointClassType::Edge;
+            let mid_both_edges = crv_class1.at(ii)?.mid.point_class() == PointClassType::Edge
+                && crv_class2.at(ii)?.mid.point_class() == PointClassType::Edge;
             if mid_both_edges {
                 let e1 = object_of(&crv_class1.at(ii)?.mid, ClassObjectKind::Edge)?;
                 let e2 = object_of(&crv_class2.at(ii)?.mid, ClassObjectKind::Edge)?;
 
                 // when neither edge has been deleted
-                if !contains(&squeezed.deleted_edges, &e1) && !contains(&squeezed.deleted_edges, &e2) {
+                if !contains(&squeezed.deleted_edges, &e1)
+                    && !contains(&squeezed.deleted_edges, &e2)
+                {
                     // create the Edge/Edge mate relationship
                     if !succeeded(self.relate(k, brep, Some(e1), Some(e2)))? {
                         self.repair_edge_relation(k, brep, e1, e2, &mut squeezed, out)?;
@@ -675,15 +761,21 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             }
 
             // See about relating Ends: Vertices.
-            let end_both_vertices =
-                crv_class1.at(ii)?.end.point_class() == PointClassType::Vertex && crv_class2.at(ii)?.end.point_class() == PointClassType::Vertex;
+            let end_both_vertices = crv_class1.at(ii)?.end.point_class() == PointClassType::Vertex
+                && crv_class2.at(ii)?.end.point_class() == PointClassType::Vertex;
             if end_both_vertices {
                 let v1 = Self::surviving_vertex(&squeezed, &mut crv_class1.at_mut(ii)?.end)?;
                 let v2 = Self::surviving_vertex(&squeezed, &mut crv_class2.at_mut(ii)?.end)?;
 
                 // when both Brep and OtherBrep are present (the usual case)
                 if self.brep.is_some() && self.other.is_some() {
-                    squeeze_ok = succeeded(self.check_for_squeeze_vertices_into(k, brep, v1, v2, &mut squeezed))?;
+                    squeeze_ok = succeeded(self.check_for_squeeze_vertices_into(
+                        k,
+                        brep,
+                        v1,
+                        v2,
+                        &mut squeezed,
+                    ))?;
                 }
 
                 // remember if edges were deleted by Squeeze
@@ -719,7 +811,8 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         out: &mut CurveOnSurfacesMerge<O>,
     ) -> Result<()> {
         let mut output = CurveClassesMerge::untouched();
-        let status = self.merge_curve_classes_into_using(k, brep, curves, merge_singularities, &mut output);
+        let status =
+            self.merge_curve_classes_into_using(k, brep, curves, merge_singularities, &mut output);
         out.take(output);
         status
     }
@@ -729,12 +822,25 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
     /// (`mate_brep_edges`) or with none, then each other edge with its B-rep mate. The
     /// mates are looked up when the loop reaches the index, after the edits of the
     /// earlier indices, as upstream.
-    fn new_edge_pair(&self, ii: usize, new_edges: &[O], new_edges_other: &[O], mate_brep_edges: bool) -> Result<(Option<O>, Option<O>)> {
+    fn new_edge_pair(
+        &self,
+        ii: usize,
+        new_edges: &[O],
+        new_edges_other: &[O],
+        mate_brep_edges: bool,
+    ) -> Result<(Option<O>, Option<O>)> {
         if let Some(&e) = new_edges.get(ii) {
-            let other = if mate_brep_edges { self.other_mate(Some(e)) } else { None };
+            let other = if mate_brep_edges {
+                self.other_mate(Some(e))
+            } else {
+                None
+            };
             Ok((Some(e), other))
         } else {
-            let o = *ii.checked_sub(new_edges.len()).and_then(|j| new_edges_other.get(j)).ok_or(dangling("new edge index past the lists"))?;
+            let o = *ii
+                .checked_sub(new_edges.len())
+                .and_then(|j| new_edges_other.get(j))
+                .ok_or(dangling("new edge index past the lists"))?;
             Ok((self.brep_mate(Some(o)), Some(o)))
         }
     }
@@ -767,7 +873,15 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             // drop edge->midPoint to candidate->Curve
             let (cand_curve, cand_ivl) = edge_curve_interval(brep, cand)?;
             let dist_tol = 10.0 * (self.this_approx_tol_3d + tol_of(brep, cand)?);
-            let drop = cand_curve.drop_point(k, &cand_ivl, mid_pnt, None, dist_tol, None, SolverOperation::Minimize)?;
+            let drop = cand_curve.drop_point(
+                k,
+                &cand_ivl,
+                mid_pnt,
+                None,
+                dist_tol,
+                None,
+                SolverOperation::Minimize,
+            )?;
 
             // skip candidates too far away
             if !drop.success || drop.distance > best_dist {
@@ -776,7 +890,15 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
             // drop the candidate->MidPoint back onto edge->Curve
             let mid_pnt2 = cand_curve.evaluate_point(k, cand_ivl.evaluate(0.5))?;
-            let drop2 = curve.drop_point(k, &ivl, mid_pnt2, None, dist_tol, None, SolverOperation::Minimize)?;
+            let drop2 = curve.drop_point(
+                k,
+                &ivl,
+                mid_pnt2,
+                None,
+                dist_tol,
+                None,
+                SolverOperation::Minimize,
+            )?;
 
             // when candidate->MidPoint is closer to edge than all others
             if drop2.success && drop2.distance < best_dist {
@@ -797,10 +919,16 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
     /// Replaces a deleted vertex of a classification end by its surviving vertex
     /// (`sDeletedV.FindElement`, `SetClassObject(SM_PC_VERTEX, ..)`) and returns the
     /// end's vertex.
-    fn surviving_vertex(squeezed: &SqueezeVertices<O>, pc: &mut PointClassification<O>) -> Result<O> {
+    fn surviving_vertex(
+        squeezed: &SqueezeVertices<O>,
+        pc: &mut PointClassification<O>,
+    ) -> Result<O> {
         let mut v = object_of(pc, ClassObjectKind::Vertex)?;
         if let Some(found) = squeezed.deleted_vertices.iter().position(|&d| d == v) {
-            v = *squeezed.surviving_vertices.get(found).ok_or(dangling("deleted vertex without survivor"))?;
+            v = *squeezed
+                .surviving_vertices
+                .get(found)
+                .ok_or(dangling("deleted vertex without survivor"))?;
             pc.set_class_object(PointClassType::Vertex, Some(v));
         }
         Ok(v)
@@ -822,7 +950,9 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // when pE2 has a mate but pE1 does not - try to fix things by removing unneeded
         // edges
         if self.brep_mate(Some(e2)).is_some() && self.other_mate(Some(e1)).is_none() {
-            let brep_h = brep.edge_brep_handle(e1)?.ok_or(dangling("edge without B-rep"))?;
+            let brep_h = brep
+                .edge_brep_handle(e1)?
+                .ok_or(dangling("edge without B-rep"))?;
             let mut fixed = false;
 
             // when pE1 is manifold and both its faces share the same surface
@@ -842,7 +972,10 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                     if brep.edge_is_manifold(e1o)? && faces_share_surface(brep, e1o)? {
                         // remove the unneeded edge
                         fixed = true;
-                        ignore_soft(crate::error::passed_on(self.remove_relationship(Some(e1o), Some(e2)), k.fixes.brep_edit_statuses_pass_on)?)?;
+                        ignore_soft(crate::error::passed_on(
+                            self.remove_relationship(Some(e1o), Some(e2)),
+                            k.fixes.brep_edit_statuses_pass_on,
+                        )?)?;
                         squeezed.deleted_edges.push(e1o);
                         brep.brep_delete_edge(k, brep_h, e1o)?;
                         out.topology_was_deleted = true;
@@ -859,7 +992,9 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // when pE1 has a mate but pE2 does not - try to fix things by deleting unneeded
         // edges
         else if self.brep_mate(Some(e2)).is_none() && self.other_mate(Some(e1)).is_some() {
-            let brep_h = brep.edge_brep_handle(e2)?.ok_or(dangling("edge without B-rep"))?;
+            let brep_h = brep
+                .edge_brep_handle(e2)?
+                .ok_or(dangling("edge without B-rep"))?;
             let mut fixed = false;
             if brep.edge_is_manifold(e2)? && faces_share_surface(brep, e2)? {
                 fixed = true;
@@ -873,7 +1008,10 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 if let Some(e2o) = e2_other {
                     if brep.edge_is_manifold(e2o)? && faces_share_surface(brep, e2o)? {
                         fixed = true;
-                        ignore_soft(crate::error::passed_on(self.remove_relationship(Some(e1), Some(e2o)), k.fixes.brep_edit_statuses_pass_on)?)?;
+                        ignore_soft(crate::error::passed_on(
+                            self.remove_relationship(Some(e1), Some(e2o)),
+                            k.fixes.brep_edit_statuses_pass_on,
+                        )?)?;
                         squeezed.deleted_edges.push(e2o);
                         brep.brep_delete_edge(k, brep_h, e2o)?;
                         out.topology_was_deleted = true;
@@ -976,11 +1114,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
         // Get the face or composite face from the surface.
         let this_face = match input.surface {
-            Some(s) => Some(brep.surface_face(s)?.ok_or(SolidError::null_pointer(OP_ON_SURFACES))?),
+            Some(s) => Some(
+                brep.surface_face(s)?
+                    .ok_or(SolidError::null_pointer(OP_ON_SURFACES))?,
+            ),
             None => None,
         };
         let other_face = match input.other_surface {
-            Some(s) => Some(brep.surface_face(s)?.ok_or(SolidError::null_pointer(OP_ON_SURFACES))?),
+            Some(s) => Some(
+                brep.surface_face(s)?
+                    .ok_or(SolidError::null_pointer(OP_ON_SURFACES))?,
+            ),
             None => None,
         };
 
@@ -1006,7 +1150,9 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             brep.face_point_3d_classify(k, of, pnt, curve_zone_tol, true, &mut point_class2, None)?;
 
             // when point was classified on both faces
-            if point_class1.point_class() != PointClassType::Unknown && point_class2.point_class() != PointClassType::Unknown {
+            if point_class1.point_class() != PointClassType::Unknown
+                && point_class2.point_class() != PointClassType::Unknown
+            {
                 // merge the point classification (not the curve) onto both faces
                 merge_into_object_mut(k, brep, &mut point_class1, pnt)?;
                 merge_into_object_mut(k, brep, &mut point_class2, pnt)?;
@@ -1021,14 +1167,28 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
         // next: Classify curve against thisFace (get curve segments inside trimmed face
         // boundaries)
-        let mut crv_class1 = new_classification(k, input.curve, natural, input.uv_curve1, input.curve_tolerance)?;
-        let mut crv_class2 = new_classification(k, input.curve, natural, input.uv_curve2, input.curve_tolerance)?;
+        let mut crv_class1 = new_classification(
+            k,
+            input.curve,
+            natural,
+            input.uv_curve1,
+            input.curve_tolerance,
+        )?;
+        let mut crv_class2 = new_classification(
+            k,
+            input.curve,
+            natural,
+            input.uv_curve2,
+            input.curve_tolerance,
+        )?;
 
         // when asked - set up fillet data
         if self.doing_fillets {
             match pair {
                 PairLink::Metadata => {
-                    let (h1, h2) = input.classifications.ok_or(dangling("fillet merge without classification handles"))?;
+                    let (h1, h2) = input
+                        .classifications
+                        .ok_or(dangling("fillet merge without classification handles"))?;
                     crv_class1.set_fillet_data(Some(h2), true);
                     crv_class2.set_fillet_data(Some(h1), true);
                 }
@@ -1043,7 +1203,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // Assume this is an intersection curve only when both pBrepEdge and pOtherEdge
         // are NULL (GWC:CHANGE_SSS)
         if both_edges_null {
-            crv_class1.set_intersect_data(input.surface, input.other_surface, input.uv_curve2, true, input.ti);
+            crv_class1.set_intersect_data(
+                input.surface,
+                input.other_surface,
+                input.uv_curve2,
+                true,
+                input.ti,
+            );
         } else {
             crv_class1.set_surface1(input.surface);
         }
@@ -1069,7 +1235,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
         // next: Classify the curve against otherFace
         if both_edges_null {
-            crv_class2.set_intersect_data(input.other_surface, input.surface, input.uv_curve1, crv_class1.is_curve_current(), input.ti);
+            crv_class2.set_intersect_data(
+                input.other_surface,
+                input.surface,
+                input.uv_curve1,
+                crv_class1.is_curve_current(),
+                input.ti,
+            );
         } else {
             crv_class2.set_surface1(input.other_surface);
         }
@@ -1106,12 +1278,22 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
         // when a coincident sub-interval curve was made
         if let Some(new_bsc) = partial.new_curve_to_test {
-            let new_curve = brep.insert_curve(Curve::from(new_bsc)).ok_or(dangling("curve store is full"))?;
+            let new_curve = brep
+                .insert_curve(Curve::from(new_bsc))
+                .ok_or(dangling("curve store is full"))?;
             // (sCleanBSC: the curve is deleted on return)
             out.deleted_curves.push(new_curve);
 
             if input.surface.is_some() && input.other_surface.is_some() {
-                self.merge_partial_coincidence(k, brep, input, new_curve, new_tol, &crv_class1, out)?;
+                self.merge_partial_coincidence(
+                    k,
+                    brep,
+                    input,
+                    new_curve,
+                    new_tol,
+                    &crv_class1,
+                    out,
+                )?;
                 return Ok(());
             }
         }
@@ -1121,7 +1303,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         //    each interval classified to geometry in both Breps.
         // 2. Create a mate relationship between the objects of every matching end-point
         //    and mid-point CurveClassification.
-        self.capture_curve_classes(k, brep, ClassificationPair { first: &mut crv_class1, second: &mut crv_class2, link: pair }, false, out)?;
+        self.capture_curve_classes(
+            k,
+            brep,
+            ClassificationPair {
+                first: &mut crv_class1,
+                second: &mut crv_class2,
+                link: pair,
+            },
+            false,
+            out,
+        )?;
         Ok(())
     }
 
@@ -1167,7 +1359,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         let new_natural = curve_of(brep, Some(new_curve))?.natural_interval();
         let mut new_class1 = new_classification(k, new_curve, new_natural, None, new_tol)?;
         if both_edges_null {
-            new_class1.set_intersect_data(input.surface, input.other_surface, input.uv_curve2, true, input.ti);
+            new_class1.set_intersect_data(
+                input.surface,
+                input.other_surface,
+                input.uv_curve2,
+                true,
+                input.ti,
+            );
         } else {
             new_class1.set_surface1(input.surface);
         }
@@ -1176,7 +1374,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         // classify the coincident curve against face2
         let mut new_class2 = new_classification(k, new_curve, new_natural, None, new_tol)?;
         if both_edges_null {
-            new_class2.set_intersect_data(input.other_surface, input.surface, input.uv_curve1, crv_class1.is_curve_current(), input.ti);
+            new_class2.set_intersect_data(
+                input.other_surface,
+                input.surface,
+                input.uv_curve1,
+                crv_class1.is_curve_current(),
+                input.ti,
+            );
         } else {
             new_class2.set_surface1(input.other_surface);
         }
@@ -1186,7 +1390,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         self.capture_curve_classes(
             k,
             brep,
-            ClassificationPair { first: &mut new_class1, second: &mut new_class2, link: PairLink::Metadata },
+            ClassificationPair {
+                first: &mut new_class1,
+                second: &mut new_class2,
+                link: PairLink::Metadata,
+            },
             false,
             out,
         )?;
@@ -1195,9 +1403,21 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         let natural = curve_of(brep, Some(input.curve))?.natural_interval();
 
         // classify the curve against face 1 for the 2nd time
-        let mut crv_class12 = new_classification(k, input.curve, natural, input.uv_curve1, input.curve_tolerance)?;
+        let mut crv_class12 = new_classification(
+            k,
+            input.curve,
+            natural,
+            input.uv_curve1,
+            input.curve_tolerance,
+        )?;
         if both_edges_null {
-            crv_class12.set_intersect_data(input.surface, input.other_surface, input.uv_curve2, true, input.ti);
+            crv_class12.set_intersect_data(
+                input.surface,
+                input.other_surface,
+                input.uv_curve2,
+                true,
+                input.ti,
+            );
         } else {
             crv_class12.set_surface1(input.surface);
         }
@@ -1208,9 +1428,21 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         }
 
         // classify the curve against face 2 for the 2nd time
-        let mut crv_class22 = new_classification(k, input.curve, natural, input.uv_curve2, input.curve_tolerance)?;
+        let mut crv_class22 = new_classification(
+            k,
+            input.curve,
+            natural,
+            input.uv_curve2,
+            input.curve_tolerance,
+        )?;
         if both_edges_null {
-            crv_class22.set_intersect_data(input.other_surface, input.surface, input.uv_curve1, crv_class1.is_curve_current(), input.ti);
+            crv_class22.set_intersect_data(
+                input.other_surface,
+                input.surface,
+                input.uv_curve1,
+                crv_class1.is_curve_current(),
+                input.ti,
+            );
         } else {
             crv_class22.set_surface1(input.other_surface);
         }
@@ -1223,7 +1455,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         self.capture_curve_classes(
             k,
             brep,
-            ClassificationPair { first: &mut crv_class12, second: &mut crv_class22, link: PairLink::Metadata },
+            ClassificationPair {
+                first: &mut crv_class12,
+                second: &mut crv_class22,
+                link: PairLink::Metadata,
+            },
             false,
             out,
         )?;
@@ -1256,7 +1492,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
         ti: Option<O>,
     ) -> Result<CoincidentSurfacesMerge<O>> {
         // init output
-        let mut out = CoincidentSurfacesMerge { faces: Vec::new(), other_faces: Vec::new(), deleted_curves: Vec::new() };
+        let mut out = CoincidentSurfacesMerge {
+            faces: Vec::new(),
+            other_faces: Vec::new(),
+            deleted_curves: Vec::new(),
+        };
 
         let b_face = Self::face_of_surface(brep, b_surface)?;
         let o_face = Self::face_of_surface(brep, o_surface)?;
@@ -1289,8 +1529,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             }
             // step 1 project and merge BFace->edges into OFace (bTopologyChanged is
             // reset to FALSE, then set by the step)
-            topology_changed =
-                self.merge_face_edges(k, brep, Side::Brep, b_surface, o_surface, both_planes, &intersection_box, ti, &mut out.deleted_curves)?;
+            topology_changed = self.merge_face_edges(
+                k,
+                brep,
+                Side::Brep,
+                b_surface,
+                o_surface,
+                both_planes,
+                &intersection_box,
+                ti,
+                &mut out.deleted_curves,
+            )?;
 
             // when topology changed -- restart the outer loop
             if topology_changed {
@@ -1298,8 +1547,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             }
 
             // step 2 project and merge OFace->edges into BFace
-            topology_changed =
-                self.merge_face_edges(k, brep, Side::Other, b_surface, o_surface, both_planes, &intersection_box, ti, &mut out.deleted_curves)?;
+            topology_changed = self.merge_face_edges(
+                k,
+                brep,
+                Side::Other,
+                b_surface,
+                o_surface,
+                both_planes,
+                &intersection_box,
+                ti,
+                &mut out.deleted_curves,
+            )?;
         }
 
         // arrive here after all edges on faces within the surf/surf bounding box
@@ -1319,14 +1577,17 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             // Brep Edge that can classify
             for eu in brep.loopuse_edgeuses(lu)? {
                 // get Edgeuse's Edge and its matched Edge partner
-                let b_edge = brep.edgeuse_edge(eu)?.ok_or(dangling("edge use without edge"))?;
+                let b_edge = brep
+                    .edgeuse_edge(eu)?
+                    .ok_or(dangling("edge use without edge"))?;
                 let Some(o_edge) = self.other_mate(Some(b_edge)) else {
                     // skip cases where edges don't match
                     continue;
                 };
 
                 // Classify this edgeuse (face) against the matching other Edge
-                let sector = ignore_soft(brep.edge_find_radial_sector(k, o_edge, eu, OrientType::Same))?;
+                let sector =
+                    ignore_soft(brep.edge_find_radial_sector(k, o_edge, eu, OrientType::Same))?;
                 let Some((_found_eu, found_fu)) = sector else {
                     // too difficult an edge to sector - let it choose a different one
                     continue;
@@ -1336,8 +1597,12 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 // check to see if all their edges match
                 if let Some(fu) = found_fu {
                     // get the coincident matching faces
-                    let o_face_match = brep.faceuse_face(fu)?.ok_or(SolidError::null_pointer(OP_COINCIDENT))?;
-                    let b_face_match = brep.edgeuse_face(eu)?.ok_or(SolidError::null_pointer(OP_COINCIDENT))?;
+                    let o_face_match = brep
+                        .faceuse_face(fu)?
+                        .ok_or(SolidError::null_pointer(OP_COINCIDENT))?;
+                    let b_face_match = brep
+                        .edgeuse_face(eu)?
+                        .ok_or(SolidError::null_pointer(OP_COINCIDENT))?;
 
                     // get face->edges
                     let edges_o = brep.face_edges(o_face_match)?;
@@ -1345,7 +1610,10 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
                     // when edge counts are the same - note if any edges don't have a match
                     if edges_o.len() == edges_b.len() {
-                        let all_edges_match = edges_b.iter().all(|&be| self.other_mate(Some(be)).is_some_and(|eo| contains(&edges_o, &eo)));
+                        let all_edges_match = edges_b.iter().all(|&be| {
+                            self.other_mate(Some(be))
+                                .is_some_and(|eo| contains(&edges_o, &eo))
+                        });
 
                         // when all edges match - add the face pair to the coincident list
                         if all_edges_match {
@@ -1366,7 +1634,8 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
     /// `pSurface->GetFace()` where upstream then uses the face unchecked.
     fn face_of_surface(brep: &impl IntersectorBrepP3<O>, surface: O) -> Result<O> {
-        brep.surface_face(surface)?.ok_or(dangling("surface without face"))
+        brep.surface_face(surface)?
+            .ok_or(dangling("surface without face"))
     }
 
     /// One step of the `MergeCoincidentSurfaces` loop: merges each unmated edge of one
@@ -1401,7 +1670,8 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             Side::Other => o,
         };
 
-        let mut edges = brep.face_edges(this_face_of(b_face, o_face).ok_or(dangling("no face"))?)?;
+        let mut edges =
+            brep.face_edges(this_face_of(b_face, o_face).ok_or(dangling("no face"))?)?;
         let num_edges = edges.len();
         for ii in 0..num_edges {
             // skip edges already mated to the other side
@@ -1416,8 +1686,19 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
             // Get the edge's curve and bounding box
             let (edge_curve, edge_ivl) = edge_curve_interval(brep, edge)?;
-            let boxes = edge_curve.calculate_bounding_box(k, &edge_ivl, BoundingBoxRequest { normal: true, pseudo: false, polar: false }, true)?;
-            let mut edge_box = boxes.normal.ok_or(dangling("curve bounding box without the normal box"))?;
+            let boxes = edge_curve.calculate_bounding_box(
+                k,
+                &edge_ivl,
+                BoundingBoxRequest {
+                    normal: true,
+                    pseudo: false,
+                    polar: false,
+                },
+                true,
+            )?;
+            let mut edge_box = boxes
+                .normal
+                .ok_or(dangling("curve bounding box without the normal box"))?;
             edge_box.expand_absolute(tol_of(brep, edge)?);
 
             // no work - EdgeBBox does not intersect FaceBBox/FaceBBox intersectionBBox
@@ -1455,7 +1736,9 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             // when surfaces are planar - merge curve into Breps without making
             // UVTrimCurves first
             if both_planes {
-                let copy_h = brep.insert_curve(copy).ok_or(dangling("curve store is full"))?;
+                let copy_h = brep
+                    .insert_curve(copy)
+                    .ok_or(dangling("curve store is full"))?;
                 deleted_curves.push(copy_h);
 
                 // merge the EdgeCurve into both surfaces
@@ -1493,8 +1776,13 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
             } else {
                 // else for general surfaces - get the target surface's UVTrimCurves 1st,
                 // then merge those into Breps
-                let target_uv_domain = brep.face_uv_domain(target_face).ok_or(dangling("face handle is unknown"))?;
-                let mut target = brep.surface(target_surface).ok_or(dangling("surface handle cannot be resolved"))?.clone_for_evaluation()?;
+                let target_uv_domain = brep
+                    .face_uv_domain(target_face)
+                    .ok_or(dangling("face handle is unknown"))?;
+                let mut target = brep
+                    .surface(target_surface)
+                    .ok_or(dangling("surface handle cannot be resolved"))?
+                    .clone_for_evaluation()?;
                 let _ = target.set_owner(None::<crate::geom::object::ObjectRef>);
                 // DoTrace traces on the surface's cache (smsurf_GetSurfaceCache: the
                 // face's trimmed cache); a cache that cannot be had fails the drop
@@ -1532,14 +1820,18 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 // for every target-surface UVTrimCurve
                 for uv_curve in dropped.uv_curves {
                     let mut ivl = uv_curve.natural_interval();
-                    let uv_h = brep.insert_curve(uv_curve).ok_or(dangling("curve store is full"))?;
+                    let uv_h = brep
+                        .insert_curve(uv_curve)
+                        .ok_or(dangling("curve store is full"))?;
                     deleted_curves.push(uv_h);
 
                     // get temporary curve copy trimmed to UVTrimCurve extents
                     let (edge_curve, _) = edge_curve_interval(brep, edge)?;
                     let mut copy2 = edge_curve.clone();
                     copy2.trim(k, &mut ivl, TrimMode::Notify)?;
-                    let copy2_h = brep.insert_curve(copy2).ok_or(dangling("curve store is full"))?;
+                    let copy2_h = brep
+                        .insert_curve(copy2)
+                        .ok_or(dangling("curve store is full"))?;
                     deleted_curves.push(copy2_h);
 
                     // merge the Projected Curve into both surfaces with tol set large

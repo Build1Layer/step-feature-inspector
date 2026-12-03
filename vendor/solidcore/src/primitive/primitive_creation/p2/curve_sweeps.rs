@@ -37,10 +37,15 @@ const OP: &str = "primitive::primitive_creation::p2::curve_sweeps";
 
 /// Copy an edge's curve in the target context and trim the copy to the edge's
 /// interval, ignoring the trim status (`Trim(sInterval, FALSE)`).
-fn trimmed_edge_curve(a: &impl PrimitiveCreationAccess, target: BrepId, edge: EdgeRef) -> Result<Curve> {
+fn trimmed_edge_curve(
+    a: &impl PrimitiveCreationAccess,
+    target: BrepId,
+    edge: EdgeRef,
+) -> Result<Curve> {
     let k = a.kernel(target)?;
     let source = a.brep(edge.0)?;
-    let curve = crate::topology::edge::curve(source, edge.1)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let curve = crate::topology::edge::curve(source, edge.1)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let mut copy = curve.copy(k)?;
     let mut interval = crate::topology::edge::interval(source, edge.1)?;
     // fork c8f6a31 (WR-662): SER(pCrv->Trim(sInterval, FALSE)).
@@ -185,12 +190,21 @@ impl PrimitiveCreation {
         // fork c8f6a31 (WR-662): SER(SmCircle::CreateCanonical(..)) and
         // SER(pPathCurve->CalculateBoundingBox(..)).
         let p = a.kernel(brep)?.fixes.sweep_statuses_pass_on;
-        let circle = ignored(passed_on(Ellipse::create_canonical_circle(a.kernel(brep)?, &place, radius, Some(&domain), None), p)?)?;
+        let circle = ignored(passed_on(
+            Ellipse::create_canonical_circle(a.kernel(brep)?, &place, radius, Some(&domain), None),
+            p,
+        )?)?;
         let shape = vec![circle.map(Curve::from)];
 
         let mut bounds = Extent3d::new();
         if let Some(boxes) = ignored(passed_on(
-            path.calculate_bounding_box(&path.natural_interval(), BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() }),
+            path.calculate_bounding_box(
+                &path.natural_interval(),
+                BoundingBoxRequest {
+                    normal: true,
+                    ..BoundingBoxRequest::default()
+                },
+            ),
             p,
         )?)? {
             if let Some(normal) = boxes.normal {
@@ -209,6 +223,19 @@ impl PrimitiveCreation {
             move_to_profile: false,
             profile_at_path_start: false,
         };
-        self.create_curve_sweep(a, brep, &shape, path, None, None, tolerance * 100.0, options, true, start_faces, side_faces, end_faces)
+        self.create_curve_sweep(
+            a,
+            brep,
+            &shape,
+            path,
+            None,
+            None,
+            tolerance * 100.0,
+            options,
+            true,
+            start_faces,
+            side_faces,
+            end_faces,
+        )
     }
 }

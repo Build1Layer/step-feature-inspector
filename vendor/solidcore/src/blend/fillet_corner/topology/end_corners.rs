@@ -23,7 +23,10 @@ use super::{find_side_edgeuse, need, new_corner_vertex, radial};
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::{FilletCorner, FilletCornerKind};
 use crate::blend::fillet_executive::session::SolverObject;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilStatus, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilStatus, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId,
+    FilletVertexType,
+};
 use crate::blend::fillet_solver::p1::FilletSolver;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
@@ -65,11 +68,18 @@ pub struct EndCornerTopologyEnv<'a> {
 /// The live solver `id` (`NULL`: `SM_ERR_NULL_POINTER`).
 fn live(solvers: &[Option<SolverObject>], id: Option<FilletSolverId>) -> Result<&FilletSolver> {
     let id = id.ok_or_else(|| SolidError::null_pointer(OP))?;
-    solvers.get(id.0 as usize).and_then(Option::as_ref).map(SolverObject::base).ok_or_else(|| invalid("corner solver is not live"))
+    solvers
+        .get(id.0 as usize)
+        .and_then(Option::as_ref)
+        .map(SolverObject::base)
+        .ok_or_else(|| invalid("corner solver is not live"))
 }
 
 fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-    CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+    CornerLookup {
+        this: Some((Some(corner), this)),
+        ..Default::default()
+    }
 }
 
 /// `SrfIndex` of a rail index (`0` or `1`).
@@ -83,7 +93,13 @@ fn srf(i: usize) -> Result<SrfIndex> {
 
 impl FilletCorner {
     fn filleted_eu(&self, index: usize) -> Result<EdgeuseId> {
-        need(self.solver_eus.as_deref().and_then(|eus| eus.get(index)).copied(), "corner without filleted edge use")
+        need(
+            self.solver_eus
+                .as_deref()
+                .and_then(|eus| eus.get(index))
+                .copied(),
+            "corner without filleted edge use",
+        )
     }
 
     /// `SmFillet4x3Corner::MakeCornerTopology`: one fillet vertex per filleted edge use
@@ -103,15 +119,31 @@ impl FilletCorner {
         if self.kind != FilletCornerKind::FourByThree {
             return Err(invalid("requires a 4x3 corner"));
         }
-        let EndCornerTopologyEnv { k, target, pseudo, corner, solvers, all_eu_solvers, .. } = env;
+        let EndCornerTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+            all_eu_solvers,
+            ..
+        } = env;
         let all = need(self.all_eus.clone(), "corner without outward edge uses")?;
         let total_eus = all.len();
-        let total_solver_eus = need(self.solver_eus.as_deref().map(<[EdgeuseId]>::len), "corner without filleted edge uses")?;
+        let total_solver_eus = need(
+            self.solver_eus.as_deref().map(<[EdgeuseId]>::len),
+            "corner without filleted edge uses",
+        )?;
         if total_eus == 0 || total_solver_eus == 0 || all_eu_solvers.len() != total_eus {
             return Err(invalid("4x3 corner without matching edge uses"));
         }
         let solver_of = |i: usize| all_eu_solvers.get(i % total_eus).copied().flatten();
-        let eu_at = |i: usize| -> Result<EdgeuseId> { need(all.get(i % total_eus).copied(), "corner edge use out of range") };
+        let eu_at = |i: usize| -> Result<EdgeuseId> {
+            need(
+                all.get(i % total_eus).copied(),
+                "corner edge use out of range",
+            )
+        };
 
         // Allocate three Fillet Vertices
         for _ in 0..total_solver_eus {
@@ -150,8 +182,26 @@ impl FilletCorner {
                 let curr_fillet_geom = curr.first_fillet_geom()?;
                 let rail = curr.find_index_of_rail_on_face(target, common_face)?;
                 let other_rail = next_solver.find_index_of_rail_on_face(target, common_face)?;
-                pseudo.make_rail_edgeuse_on(curr_fillet_geom, rail, Some(curr_fv), unknown, None, lookup(corner, self), curr, target)?;
-                pseudo.make_rail_edgeuse_on(next_fillet_geom, other_rail, Some(curr_fv), unknown, None, lookup(corner, self), next_solver, target)?;
+                pseudo.make_rail_edgeuse_on(
+                    curr_fillet_geom,
+                    rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    curr,
+                    target,
+                )?;
+                pseudo.make_rail_edgeuse_on(
+                    next_fillet_geom,
+                    other_rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    next_solver,
+                    target,
+                )?;
             } else {
                 let prev_eu = eu_at(ii + total_eus - 1)?;
                 let prev_solver = live(solvers, solver_of(ii + total_eus - 1))?;
@@ -166,17 +216,45 @@ impl FilletCorner {
                 // Create rail edgeuses
                 let side = need(side_eu, "no side edge use intersects rail")?;
                 let rail = prev_solver.find_index_of_rail_x_side_edgeuse(target, side)?;
-                let other_rail = next_solver.find_index_of_rail_x_side_edgeuse(target, radial(target, side)?)?;
-                pseudo.make_rail_edgeuse_on(prev_fillet_geom, rail, Some(curr_fv), unknown, None, lookup(corner, self), prev_solver, target)?;
-                pseudo.make_rail_edgeuse_on(next_fillet_geom, other_rail, Some(curr_fv), unknown, None, lookup(corner, self), next_solver, target)?;
+                let other_rail =
+                    next_solver.find_index_of_rail_x_side_edgeuse(target, radial(target, side)?)?;
+                pseudo.make_rail_edgeuse_on(
+                    prev_fillet_geom,
+                    rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    prev_solver,
+                    target,
+                )?;
+                pseudo.make_rail_edgeuse_on(
+                    next_fillet_geom,
+                    other_rail,
+                    Some(curr_fv),
+                    unknown,
+                    None,
+                    lookup(corner, self),
+                    next_solver,
+                    target,
+                )?;
             }
 
             // Make fillet edge
             curr_index += 1;
-            let next_fv = need(self.vertices.get(curr_index % total_solver_eus).copied(), "corner vertex out of range")?;
-            let fillet_edge = pseudo.make_fillet_edge(Some(curr_fv), Some(next_fv), Some(corner))?;
-            pseudo.fillet_edge_mut(fillet_edge)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
-            let prim = need(eu1::primary_edgeuse(pseudo.brep(), fillet_edge)?, "fillet edge without primary edge use")?;
+            let next_fv = need(
+                self.vertices.get(curr_index % total_solver_eus).copied(),
+                "corner vertex out of range",
+            )?;
+            let fillet_edge =
+                pseudo.make_fillet_edge(Some(curr_fv), Some(next_fv), Some(corner))?;
+            pseudo
+                .fillet_edge_mut(fillet_edge)?
+                .set_fillet_edge_type(FilletEdgeType::CrossSection);
+            let prim = need(
+                eu1::primary_edgeuse(pseudo.brep(), fillet_edge)?,
+                "fillet edge without primary edge use",
+            )?;
             pseudo.set_edgeuse_fillet_geom(prim, Some(next_fillet_geom))?;
             self.edges.push(fillet_edge);
 
@@ -201,10 +279,21 @@ impl FilletCorner {
         if self.kind != FilletCornerKind::Open {
             return Err(invalid("requires an open corner"));
         }
-        let EndCornerTopologyEnv { k, target, pseudo, corner, solvers, solver_eu_solvers, .. } = env;
+        let EndCornerTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+            solver_eu_solvers,
+            ..
+        } = env;
         let fil_edgeuse = self.filleted_eu(0)?;
         // Adjacent edgeuses of filleted edgeuse
-        let eus = [eu1::cw_edgeuse(target, fil_edgeuse)?, eu1::ccw_edgeuse(target, radial(target, fil_edgeuse)?)?];
+        let eus = [
+            eu1::cw_edgeuse(target, fil_edgeuse)?,
+            eu1::ccw_edgeuse(target, radial(target, fil_edgeuse)?)?,
+        ];
         let solver = live(solvers, solver_eu_solvers.first().copied().flatten())?;
         let fillet_geom = solver.first_fillet_geom()?;
         for eu in eus {
@@ -218,13 +307,27 @@ impl FilletCorner {
             let eu = need(eu, "filleted edge use without neighbour")?;
             let rail = solver.find_index_of_rail_x_side_edgeuse(target, eu)?;
             // Create rail-edgeuse using this vertex
-            pseudo.make_rail_edgeuse_on(fillet_geom, rail, Some(fv), OrientType::Unknown, None, lookup(corner, self), solver, target)?;
+            pseudo.make_rail_edgeuse_on(
+                fillet_geom,
+                rail,
+                Some(fv),
+                OrientType::Unknown,
+                None,
+                lookup(corner, self),
+                solver,
+                target,
+            )?;
         }
         let fv0 = self.vertices.first().copied();
         let fv1 = self.vertices.get(1).copied();
         let fillet_edge = pseudo.make_fillet_edge(fv0, fv1, Some(corner))?;
-        pseudo.fillet_edge_mut(fillet_edge)?.set_fillet_edge_type(FilletEdgeType::FilletEnd);
-        let prim = need(eu1::primary_edgeuse(pseudo.brep(), fillet_edge)?, "fillet edge without primary edge use")?;
+        pseudo
+            .fillet_edge_mut(fillet_edge)?
+            .set_fillet_edge_type(FilletEdgeType::FilletEnd);
+        let prim = need(
+            eu1::primary_edgeuse(pseudo.brep(), fillet_edge)?,
+            "fillet edge without primary edge use",
+        )?;
         pseudo.set_edgeuse_fillet_geom(prim, Some(fillet_geom))?;
         self.edges.push(fillet_edge);
         Ok(())
@@ -246,10 +349,21 @@ impl FilletCorner {
         if self.kind != FilletCornerKind::Degenerate {
             return Err(invalid("requires a degenerate corner"));
         }
-        let EndCornerTopologyEnv { k, target, pseudo, corner, solvers, solver_eu_solvers, .. } = env;
+        let EndCornerTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+            solver_eu_solvers,
+            ..
+        } = env;
         let fil_edgeuse = self.filleted_eu(0)?;
         // Adjacent edgeuses of filleted edgeuse
-        let eus = [eu1::cw_edgeuse(target, fil_edgeuse)?, eu1::ccw_edgeuse(target, radial(target, fil_edgeuse)?)?];
+        let eus = [
+            eu1::cw_edgeuse(target, fil_edgeuse)?,
+            eu1::ccw_edgeuse(target, radial(target, fil_edgeuse)?)?,
+        ];
         let solver_id = solver_eu_solvers.first().copied().flatten();
         let cp_vertex = need(self.vertex, "corner without vertex")?;
         let fv = new_corner_vertex(k, pseudo, corner)?;
@@ -260,7 +374,9 @@ impl FilletCorner {
             v.set_fillet_vertex_type(FilletVertexType::OnVertex);
         }
         pseudo.set_vertex_point(fv, corner_pnt)?;
-        pseudo.fillet_vertex_mut(fv)?.set_status(FilStatus::Processed);
+        pseudo
+            .fillet_vertex_mut(fv)?
+            .set_status(FilStatus::Processed);
         self.vertices.push(fv);
 
         // Drop sCornerPnt onto 2 surfaces
@@ -268,7 +384,11 @@ impl FilletCorner {
         let tol = vertex::tolerance(target, cp_vertex)? * 10.0;
         let mut uv = [Point2::ZERO; 2];
         for (ii, slot) in uv.iter_mut().enumerate() {
-            let base = solver.surface(ii)?.ok_or_else(|| SolidError::null_pointer(OP))?.surface.base_surface();
+            let base = solver
+                .surface(ii)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?
+                .surface
+                .base_surface();
             // Point testing off: GlobalPointSolve keeps every point solution.
             let solutions = base.global_point_solve_point_test_off::<ObjectHandle>(
                 k,
@@ -290,14 +410,28 @@ impl FilletCorner {
         for eu in eus {
             let eu = need(eu, "filleted edge use without neighbour")?;
             let rail = solver.find_index_of_rail_x_side_edgeuse(target, eu)?;
-            let other = 1usize.checked_sub(rail).ok_or_else(|| invalid("rail index past 1"))?;
+            let other = 1usize
+                .checked_sub(rail)
+                .ok_or_else(|| invalid("rail index past 1"))?;
             // Create rail-edgeuse using this vertex
-            let new_edgeuse =
-                pseudo.make_rail_edgeuse_on(fillet_geom, rail, Some(fv), OrientType::Unknown, None, lookup(corner, self), solver, target)?;
-            let vu = need(eu1::vertexuse(pseudo.brep(), new_edgeuse)?, "rail edge use without vertex use")?;
+            let new_edgeuse = pseudo.make_rail_edgeuse_on(
+                fillet_geom,
+                rail,
+                Some(fv),
+                OrientType::Unknown,
+                None,
+                lookup(corner, self),
+                solver,
+                target,
+            )?;
+            let vu = need(
+                eu1::vertexuse(pseudo.brep(), new_edgeuse)?,
+                "rail edge use without vertex use",
+            )?;
             let mut tsect = pseudo.fillet_vertexuse(vu)?.tsect_pnt().clone();
             for i in [rail, other] {
-                *tsect.uv_pos_mut(srf(i)?) = *uv.get(i).ok_or_else(|| invalid("rail index past 1"))?;
+                *tsect.uv_pos_mut(srf(i)?) =
+                    *uv.get(i).ok_or_else(|| invalid("rail index past 1"))?;
             }
             tsect.point_type = IntersectionPointType::TangentPoint;
             pseudo.fillet_vertexuse_mut(vu)?.set_tsect_pnt(&tsect);

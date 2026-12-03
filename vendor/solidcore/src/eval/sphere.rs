@@ -1,5 +1,5 @@
 //! Whether a NURBS surface or curve lies on a sphere, certified on its control points: the
-//! certificate a ball patch's net and loop are read with (#2357; the upstream fork's
+//! certificate a ball patch's net and loop are read with (#2357; the SolidCraft fork's
 //! `SmBallPatch::IsOnSphere`, efb8007, whose tolerance this does not keep).
 //!
 //! A rational B-spline with homogeneous control points `(H, W)` lies on the sphere of centre
@@ -74,9 +74,13 @@ fn cuts(knots: &[f64], p: usize) -> Result<Vec<f64>, EvalError> {
     if !knots.iter().all(|k| k.is_finite()) || knots.windows(2).any(|w| w.first() > w.last()) {
         return Err(invalid("knots are finite and non-decreasing"));
     }
-    let clamped = knots.iter().take(p + 1).all(|k| k == first) && knots.iter().skip(n - (p + 1)).all(|k| k == last) && first < last;
+    let clamped = knots.iter().take(p + 1).all(|k| k == first)
+        && knots.iter().skip(n - (p + 1)).all(|k| k == last)
+        && first < last;
     if !clamped {
-        return Err(EvalError::Unsupported("on-sphere certificate: a spline with unclamped knots".into()));
+        return Err(EvalError::Unsupported(
+            "on-sphere certificate: a spline with unclamped knots".into(),
+        ));
     }
     let mut add = Vec::new();
     let interior = knots.get(p + 1..n - (p + 1)).unwrap_or(&[]);
@@ -91,9 +95,17 @@ fn cuts(knots: &[f64], p: usize) -> Result<Vec<f64>, EvalError> {
 
 /// Inserts `t` once into the spline of degree `p` with `knots` and control points `pts`
 /// (Boehm). `t` is an interior knot value of the clamped vector.
-fn insert(knots: &mut Vec<f64>, pts: &mut Vec<[f64; 4]>, p: usize, t: f64) -> Result<(), EvalError> {
+fn insert(
+    knots: &mut Vec<f64>,
+    pts: &mut Vec<[f64; 4]>,
+    p: usize,
+    t: f64,
+) -> Result<(), EvalError> {
     // k: the last knot index with knots[k] <= t; s: t's multiplicity
-    let k = knots.iter().rposition(|&u| u <= t).ok_or_else(|| invalid("a knot off the range"))?;
+    let k = knots
+        .iter()
+        .rposition(|&u| u <= t)
+        .ok_or_else(|| invalid("a knot off the range"))?;
     let s = knots.iter().filter(|&&u| u == t).count();
     if k < p || k + 1 >= knots.len() || s >= p {
         return Err(invalid("a knot off the range"));
@@ -103,7 +115,9 @@ fn insert(knots: &mut Vec<f64>, pts: &mut Vec<[f64; 4]>, p: usize, t: f64) -> Re
         let q = if i + p <= k {
             pts.get(i).copied()
         } else if i + s <= k {
-            let (Some(&a), Some(&b), Some(&ui), Some(&uip)) = (pts.get(i - 1), pts.get(i), knots.get(i), knots.get(i + p)) else {
+            let (Some(&a), Some(&b), Some(&ui), Some(&uip)) =
+                (pts.get(i - 1), pts.get(i), knots.get(i), knots.get(i + p))
+            else {
                 return Err(invalid("knots and points do not fit"));
             };
             let den = uip - ui;
@@ -128,9 +142,14 @@ fn insert(knots: &mut Vec<f64>, pts: &mut Vec<[f64; 4]>, p: usize, t: f64) -> Re
 
 /// The degree of a spline of `count` control points over `knots`.
 fn degree(knots: &[f64], count: usize) -> Result<usize, EvalError> {
-    let p = knots.len().checked_sub(count + 1).ok_or_else(|| invalid("knots and points do not fit"))?;
+    let p = knots
+        .len()
+        .checked_sub(count + 1)
+        .ok_or_else(|| invalid("knots and points do not fit"))?;
     if !basis_check(p, count, knots) {
-        return Err(invalid("a degree from 1 to 16 and points + degree + 1 knots"));
+        return Err(invalid(
+            "a degree from 1 to 16 and points + degree + 1 knots",
+        ));
     }
     Ok(p)
 }
@@ -138,7 +157,9 @@ fn degree(knots: &[f64], count: usize) -> Result<usize, EvalError> {
 /// The control points' check: finite, and positive weights.
 fn check_points<'a>(mut pts: impl Iterator<Item = &'a [f64; 4]>) -> Result<(), EvalError> {
     if pts.any(|h| !h.iter().all(|c| c.is_finite()) || !(h[3] > 0.0)) {
-        return Err(EvalError::Unevaluable("on-sphere certificate: a control point is not finite or a weight not positive".into()));
+        return Err(EvalError::Unevaluable(
+            "on-sphere certificate: a control point is not finite or a weight not positive".into(),
+        ));
     }
     Ok(())
 }
@@ -162,7 +183,12 @@ struct Sphere {
 
 impl Coefficient {
     const fn new() -> Self {
-        Coefficient { f: 0.0, err: 0.0, mag: 0.0, terms: 0 }
+        Coefficient {
+            f: 0.0,
+            err: 0.0,
+            mag: 0.0,
+            terms: 0,
+        }
     }
 
     /// Adds `b (h1 . h2 - R^2 W1 W2)`, `h = H - C W`.
@@ -206,13 +232,17 @@ fn within(f: f64, bound: f64) -> bool {
 }
 
 fn off(what: &str, f: f64, bound: f64) -> EvalError {
-    EvalError::Invalid(format!("on-sphere certificate: {what} is {f:e} off the sphere, past its bound {bound:e}"))
+    EvalError::Invalid(format!(
+        "on-sphere certificate: {what} is {f:e} off the sphere, past its bound {bound:e}"
+    ))
 }
 
 /// The sphere's check of its own numbers.
 fn sphere(centre: [f64; 3], radius: f64) -> Result<(), EvalError> {
     if !(centre.iter().all(|c| c.is_finite()) && radius.is_finite() && radius > 0.0) {
-        return Err(invalid("a sphere has a finite centre and a finite, positive radius"));
+        return Err(invalid(
+            "a sphere has a finite centre and a finite, positive radius",
+        ));
     }
     Ok(())
 }
@@ -226,14 +256,36 @@ fn sphere(centre: [f64; 3], radius: f64) -> Result<(), EvalError> {
 /// or knots that are not well formed; `Unevaluable` for a control point that is not finite or
 /// a weight not positive; `Unsupported` for another kind of surface or unclamped knots;
 /// `TooLarge` past the evaluator's control point limit.
-pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f64) -> Result<(), EvalError> {
+pub fn surface_on_sphere(
+    s: &Surface,
+    centre: [f64; 3],
+    radius: f64,
+    rel_tol: f64,
+) -> Result<(), EvalError> {
     sphere(centre, radius)?;
     let (u_knots, v_knots, grid): (&[f64], &[f64], Grid) = match s {
-        Surface::Spline { u_knots, v_knots, points } => {
-            (u_knots, v_knots, points.iter().map(|r| r.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect()).collect())
+        Surface::Spline {
+            u_knots,
+            v_knots,
+            points,
+        } => (
+            u_knots,
+            v_knots,
+            points
+                .iter()
+                .map(|r| r.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect())
+                .collect(),
+        ),
+        Surface::RationalSpline {
+            u_knots,
+            v_knots,
+            homogeneous,
+        } => (u_knots, v_knots, homogeneous.clone()),
+        _ => {
+            return Err(EvalError::Unsupported(
+                "on-sphere certificate: a surface that is not a NURBS".into(),
+            ))
         }
-        Surface::RationalSpline { u_knots, v_knots, homogeneous } => (u_knots, v_knots, homogeneous.clone()),
-        _ => return Err(EvalError::Unsupported("on-sphere certificate: a surface that is not a NURBS".into())),
     };
     let nu = grid.len();
     let nv = grid.first().map_or(0, Vec::len);
@@ -241,17 +293,23 @@ pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f6
         return Err(invalid("rows of one length"));
     }
     if nu.saturating_mul(nv) > MAX_EVAL_POINTS {
-        return Err(EvalError::TooLarge("on-sphere certificate: control points".into()));
+        return Err(EvalError::TooLarge(
+            "on-sphere certificate: control points".into(),
+        ));
     }
     check_points(grid.iter().flatten())?;
     let (p, q) = (degree(u_knots, nu)?, degree(v_knots, nv)?);
     let (add_u, add_v) = (cuts(u_knots, p)?, cuts(v_knots, q)?);
     if (nu + add_u.len()).saturating_mul(nv + add_v.len()) > MAX_EVAL_POINTS {
-        return Err(EvalError::TooLarge("on-sphere certificate: Bezier pieces".into()));
+        return Err(EvalError::TooLarge(
+            "on-sphere certificate: Bezier pieces".into(),
+        ));
     }
     let (mx, mw) = magnitudes(grid.iter().flatten());
     // columns (along u) first, then rows (along v)
-    let mut cols: Vec<Vec<[f64; 4]>> = (0..nv).map(|j| grid.iter().filter_map(|r| r.get(j).copied()).collect()).collect();
+    let mut cols: Vec<Vec<[f64; 4]>> = (0..nv)
+        .map(|j| grid.iter().filter_map(|r| r.get(j).copied()).collect())
+        .collect();
     for col in &mut cols {
         let mut knots = u_knots.to_vec();
         for &t in &add_u {
@@ -259,7 +317,9 @@ pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f6
         }
     }
     let lu = nu + add_u.len();
-    let mut rows: Vec<Vec<[f64; 4]>> = (0..lu).map(|i| cols.iter().filter_map(|c| c.get(i).copied()).collect()).collect();
+    let mut rows: Vec<Vec<[f64; 4]>> = (0..lu)
+        .map(|i| cols.iter().filter_map(|c| c.get(i).copied()).collect())
+        .collect();
     for row in &mut rows {
         let mut knots = v_knots.to_vec();
         for &t in &add_v {
@@ -272,9 +332,16 @@ pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f6
     let passes = add_u.len() + add_v.len();
     let w_max = magnitudes(rows.iter().flatten()).1;
     let geometric = rel_tol * (radius * w_max) * (radius * w_max);
-    let s = Sphere { c: centre, r2: radius * radius, ex: gamma(6 * passes) * mx, ew: gamma(6 * passes) * mw };
+    let s = Sphere {
+        c: centre,
+        r2: radius * radius,
+        ex: gamma(6 * passes) * mx,
+        ew: gamma(6 * passes) * mw,
+    };
     let at = |i: usize, j: usize| -> Result<&[f64; 4], EvalError> {
-        rows.get(i).and_then(|r| r.get(j)).ok_or_else(|| invalid("the cut is not whole Bezier pieces"))
+        rows.get(i)
+            .and_then(|r| r.get(j))
+            .ok_or_else(|| invalid("the cut is not whole Bezier pieces"))
     };
     if (lu - 1) % p != 0 || (lv - 1) % q != 0 {
         return Err(invalid("the cut is not whole Bezier pieces"));
@@ -288,13 +355,24 @@ pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f6
                     let mut f = Coefficient::new();
                     for a in i.saturating_sub(p)..=i.min(p) {
                         for b in j.saturating_sub(q)..=j.min(q) {
-                            let c = binomial(p, a) * binomial(p, i - a) * binomial(q, b) * binomial(q, j - b);
+                            let c = binomial(p, a)
+                                * binomial(p, i - a)
+                                * binomial(q, b)
+                                * binomial(q, j - b);
                             f.add(c, at(bu + a, bv + b)?, at(bu + i - a, bv + j - b)?, &s);
                         }
                     }
                     let (f, e) = f.finish(binomial(2 * p, i) * binomial(2 * q, j), 2 * p.max(q));
                     if !within(f, geometric + e) {
-                        return Err(off(&format!("the net's coefficient ({i}, {j}) of piece ({}, {})", bu / p, bv / q), f, geometric + e));
+                        return Err(off(
+                            &format!(
+                                "the net's coefficient ({i}, {j}) of piece ({}, {})",
+                                bu / p,
+                                bv / q
+                            ),
+                            f,
+                            geometric + e,
+                        ));
                     }
                 }
             }
@@ -312,21 +390,37 @@ pub fn surface_on_sphere(s: &Surface, centre: [f64; 3], radius: f64, rel_tol: f6
 ///
 /// As [`surface_on_sphere`]'s; `Unsupported` for a curve that is not a NURBS (an analytic
 /// curve is read by its NURBS form).
-pub fn curve_on_sphere(c: &Curve, centre: [f64; 3], radius: f64, rel_tol: f64) -> Result<(), EvalError> {
+pub fn curve_on_sphere(
+    c: &Curve,
+    centre: [f64; 3],
+    radius: f64,
+    rel_tol: f64,
+) -> Result<(), EvalError> {
     sphere(centre, radius)?;
     let (knots, mut pts): (&[f64], Vec<[f64; 4]>) = match c {
-        Curve::Spline { knots, points } => (knots, points.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect()),
+        Curve::Spline { knots, points } => (
+            knots,
+            points.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect(),
+        ),
         Curve::RationalSpline { knots, homogeneous } => (knots, homogeneous.clone()),
-        _ => return Err(EvalError::Unsupported("on-sphere certificate: a curve that is not a NURBS".into())),
+        _ => {
+            return Err(EvalError::Unsupported(
+                "on-sphere certificate: a curve that is not a NURBS".into(),
+            ))
+        }
     };
     if pts.len() > MAX_EVAL_POINTS {
-        return Err(EvalError::TooLarge("on-sphere certificate: control points".into()));
+        return Err(EvalError::TooLarge(
+            "on-sphere certificate: control points".into(),
+        ));
     }
     check_points(pts.iter())?;
     let p = degree(knots, pts.len())?;
     let add = cuts(knots, p)?;
     if pts.len() + add.len() > MAX_EVAL_POINTS {
-        return Err(EvalError::TooLarge("on-sphere certificate: Bezier pieces".into()));
+        return Err(EvalError::TooLarge(
+            "on-sphere certificate: Bezier pieces".into(),
+        ));
     }
     let (mx, mw) = magnitudes(pts.iter());
     let mut k = knots.to_vec();
@@ -337,20 +431,37 @@ pub fn curve_on_sphere(c: &Curve, centre: [f64; 3], radius: f64, rel_tol: f64) -
     if (n - 1) % p != 0 {
         return Err(invalid("the cut is not whole Bezier pieces"));
     }
-    let s = Sphere { c: centre, r2: radius * radius, ex: gamma(6 * add.len()) * mx, ew: gamma(6 * add.len()) * mw };
+    let s = Sphere {
+        c: centre,
+        r2: radius * radius,
+        ex: gamma(6 * add.len()) * mx,
+        ew: gamma(6 * add.len()) * mw,
+    };
     let w_max = magnitudes(pts.iter()).1;
     let geometric = rel_tol * (radius * w_max) * (radius * w_max);
-    let at = |i: usize| pts.get(i).ok_or_else(|| invalid("the cut is not whole Bezier pieces"));
+    let at = |i: usize| {
+        pts.get(i)
+            .ok_or_else(|| invalid("the cut is not whole Bezier pieces"))
+    };
     let mut b = 0;
     while b + 1 < n {
         for i in 0..=2 * p {
             let mut f = Coefficient::new();
             for a in i.saturating_sub(p)..=i.min(p) {
-                f.add(binomial(p, a) * binomial(p, i - a), at(b + a)?, at(b + i - a)?, &s);
+                f.add(
+                    binomial(p, a) * binomial(p, i - a),
+                    at(b + a)?,
+                    at(b + i - a)?,
+                    &s,
+                );
             }
             let (f, e) = f.finish(binomial(2 * p, i), 2 * p);
             if !within(f, geometric + e) {
-                return Err(off(&format!("the curve's coefficient {i} of piece {}", b / p), f, geometric + e));
+                return Err(off(
+                    &format!("the curve's coefficient {i} of piece {}", b / p),
+                    f,
+                    geometric + e,
+                ));
             }
         }
         b += p;
@@ -367,7 +478,11 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         Curve::RationalSpline {
             knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            homogeneous: vec![[o[0] + 1.0, o[1], o[2], 1.0], [(o[0] + 1.0) * h, (o[1] + 1.0) * h, o[2] * h, h], [o[0], o[1] + 1.0, o[2], 1.0]],
+            homogeneous: vec![
+                [o[0] + 1.0, o[1], o[2], 1.0],
+                [(o[0] + 1.0) * h, (o[1] + 1.0) * h, o[2] * h, h],
+                [o[0], o[1] + 1.0, o[2], 1.0],
+            ],
         }
     }
 
@@ -386,7 +501,19 @@ mod tests {
             homogeneous[1][3] = f64::NAN;
         }
         assert!(curve_on_sphere(&c, [0.0; 3], 1.0, ON_SPHERE_REL_TOL).is_err());
-        assert!(curve_on_sphere(&quarter([0.0; 3]), [f64::NAN, 0.0, 0.0], 1.0, ON_SPHERE_REL_TOL).is_err());
-        assert!(curve_on_sphere(&quarter([0.0; 3]), [0.0; 3], f64::INFINITY, ON_SPHERE_REL_TOL).is_err());
+        assert!(curve_on_sphere(
+            &quarter([0.0; 3]),
+            [f64::NAN, 0.0, 0.0],
+            1.0,
+            ON_SPHERE_REL_TOL
+        )
+        .is_err());
+        assert!(curve_on_sphere(
+            &quarter([0.0; 3]),
+            [0.0; 3],
+            f64::INFINITY,
+            ON_SPHERE_REL_TOL
+        )
+        .is_err());
     }
 }

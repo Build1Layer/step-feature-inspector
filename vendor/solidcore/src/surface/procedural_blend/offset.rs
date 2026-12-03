@@ -69,7 +69,12 @@ pub enum BlendOffset {
 /// of radius `r` there); those of the evaluation.
 fn ball_side(k: &Kernel, s: &Surface, uv: Point2, r: f64) -> Result<f64> {
     let d = s.evaluate(k, uv, 2, 2, EvaluateFlags::default())?;
-    let at = |i: usize, j: usize| -> Vec3 { d.get(i).and_then(|row| row.get(j)).copied().unwrap_or(Vec3::new(f64::NAN, f64::NAN, f64::NAN)) };
+    let at = |i: usize, j: usize| -> Vec3 {
+        d.get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .unwrap_or(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
+    };
     let (su, sv) = (at(1, 0), at(0, 1));
     let n = su.cross(sv);
     let len = n.length();
@@ -86,8 +91,12 @@ fn ball_side(k: &Kernel, s: &Surface, uv: Point2, r: f64) -> Result<f64> {
     let disc = (mean * mean - gauss).max(0.0).sqrt();
     let curvatures = [mean + disc, mean - disc];
     // tau = -sign of the ball's curvature: the one of +-1/r nearest a principal curvature
-    let away = curvatures.iter().fold(f64::INFINITY, |a, &c| a.min((c + 1.0 / r).abs()));
-    let toward = curvatures.iter().fold(f64::INFINITY, |a, &c| a.min((c - 1.0 / r).abs()));
+    let away = curvatures
+        .iter()
+        .fold(f64::INFINITY, |a, &c| a.min((c + 1.0 / r).abs()));
+    let toward = curvatures
+        .iter()
+        .fold(f64::INFINITY, |a, &c| a.min((c - 1.0 / r).abs()));
     // (the ball's curvature is one of them to rounding; the other sign is 2 / r off)
     let near = 0.5 / r;
     if away < near && away < toward {
@@ -111,7 +120,9 @@ fn middle(k: &Kernel, s: &Surface) -> Result<Point2> {
 /// `InvalidInput` where the support collapses (a cylinder offset onto its axis); those of
 /// its offset.
 fn offset_support(k: &Kernel, s: &Surface, distance: f64, tol: f64) -> Result<Surface> {
-    s.create_offset_surface(k, distance, tol)?.ok_or_else(|| SolidError::invalid_input(OP, "a support of the round collapses at this offset"))
+    s.create_offset_surface(k, distance, tol)?.ok_or_else(|| {
+        SolidError::invalid_input(OP, "a support of the round collapses at this offset")
+    })
 }
 
 /// The new radius `r + tau d`, or `None` where the round collapses (at most `tol`).
@@ -127,7 +138,13 @@ fn moved_radius(r: f64, tau: f64, distance: f64, tol: f64) -> Option<f64> {
 /// # Errors
 ///
 /// `InvalidInput` for a surface that is not its round's ball's; those of the evaluation.
-pub fn procedural_collapses(k: &Kernel, surface: &Surface, p: &ProceduralBlend, distance: f64, tol: f64) -> Result<Option<bool>> {
+pub fn procedural_collapses(
+    k: &Kernel,
+    surface: &Surface,
+    p: &ProceduralBlend,
+    distance: f64,
+    tol: f64,
+) -> Result<Option<bool>> {
     if !(p.order() == 1 && p.law().is_none()) {
         return Ok(None);
     }
@@ -144,7 +161,13 @@ pub fn procedural_collapses(k: &Kernel, surface: &Surface, p: &ProceduralBlend, 
 /// `InvalidInput` for a surface that is not its round's ball's, a support that collapses
 /// and a net not certified; those of the supports' offsets, the net's construction and the
 /// re-certification.
-pub fn procedural_offset(k: &Kernel, surface: &Surface, p: &ProceduralBlend, distance: f64, tol: f64) -> Result<Option<BlendOffset>> {
+pub fn procedural_offset(
+    k: &Kernel,
+    surface: &Surface,
+    p: &ProceduralBlend,
+    distance: f64,
+    tol: f64,
+) -> Result<Option<BlendOffset>> {
     if !(p.order() == 1 && p.law().is_none()) {
         return Ok(None);
     }
@@ -155,7 +178,10 @@ pub fn procedural_offset(k: &Kernel, surface: &Surface, p: &ProceduralBlend, dis
         return Ok(Some(BlendOffset::Collapsed));
     };
     let [s0, s1] = p.supports();
-    let supports = [offset_support(k, s0, -tau * def.sides[0] * distance, tol)?, offset_support(k, s1, -tau * def.sides[1] * distance, tol)?];
+    let supports = [
+        offset_support(k, s0, -tau * def.sides[0] * distance, tol)?,
+        offset_support(k, s1, -tau * def.sides[1] * distance, tol)?,
+    ];
     // the certificate encloses NURBS supports only: a B-spline support's offset is an
     // offset surface, on which the round of r' is not certified (its offset is then the
     // offset surface of S itself, evaluated from the definition)
@@ -183,7 +209,12 @@ pub fn procedural_offset(k: &Kernel, surface: &Surface, p: &ProceduralBlend, dis
     // its own net, over its own (s, t)
     let draft = ProceduralBlend::create(k, &p.net, &input, valid)?;
     let (net, bound) = net_of_definition(k, &draft, def.bound)?;
-    let mut made = Surface::from(ProceduralBlend::create(k, &net, &BlendDefinitionInput { bound, ..input }, valid)?);
+    let mut made = Surface::from(ProceduralBlend::create(
+        k,
+        &net,
+        &BlendDefinitionInput { bound, ..input },
+        valid,
+    )?);
     into_parameters_of(k, &mut made, p)?;
     match made.procedural_blend() {
         Some(b) => {
@@ -210,7 +241,11 @@ fn into_parameters_of(k: &Kernel, made: &mut Surface, like: &ProceduralBlend) ->
     // (p, q) drive (s, t): u and v, or v and u when swapped
     for (c, (&ac, &bc)) in a.iter().zip(&b).enumerate() {
         let drives_u = (c == 0) != swapped;
-        let param = if drives_u { SurfParamType::U } else { SurfParamType::V };
+        let param = if drives_u {
+            SurfParamType::U
+        } else {
+            SurfParamType::V
+        };
         let (_, now_b, _) = pb.definition_map();
         let now_bc = now_b.get(c).copied().unwrap_or(f64::NAN);
         if (now_bc > 0.0) != (bc > 0.0) {
@@ -222,7 +257,11 @@ fn into_parameters_of(k: &Kernel, made: &mut Surface, like: &ProceduralBlend) ->
         };
         // the net's range in this parameter, then the same s in like's parameter
         let dom = pb.net().natural_uv_domain();
-        let (p0, p1) = if drives_u { (dom.min().x, dom.max().x) } else { (dom.min().y, dom.max().y) };
+        let (p0, p1) = if drives_u {
+            (dom.min().x, dom.max().x)
+        } else {
+            (dom.min().y, dom.max().y)
+        };
         let to_like = |p: f64| (na + nb * p - ac) / bc;
         let (l0, l1) = (to_like(p0), to_like(p1));
         let (lo, hi) = if l0 <= l1 { (l0, l1) } else { (l1, l0) };
@@ -248,7 +287,14 @@ fn into_parameters_of(k: &Kernel, made: &mut Surface, like: &ProceduralBlend) ->
 /// `InvalidInput` for a surface that is not its round's ball's, a support that collapses
 /// and an offset not on the class's surface of the offset supports; those of the
 /// supports' offsets and the re-certification.
-pub fn exact_offset(k: &Kernel, surface: &Surface, round: &ExactRound, offset: Option<Surface>, distance: f64, tol: f64) -> Result<BlendOffset> {
+pub fn exact_offset(
+    k: &Kernel,
+    surface: &Surface,
+    round: &ExactRound,
+    offset: Option<Surface>,
+    distance: f64,
+    tol: f64,
+) -> Result<BlendOffset> {
     let r = round.radius();
     let tau = ball_side(k, surface, middle(k, surface)?, r)?;
     let (Some(moved), Some(mut offset)) = (moved_radius(r, tau, distance, tol), offset) else {
@@ -267,7 +313,8 @@ pub fn exact_offset(k: &Kernel, surface: &Surface, round: &ExactRound, offset: O
     let (Some(s0), Some(s1)) = (supports.first(), supports.get(1)) else {
         return Err(SolidError::sm_err(OP));
     };
-    let moved_round = ExactRound::create(k, round.class(), [s0, s1], moved, round.leader(), inputs)?;
+    let moved_round =
+        ExactRound::create(k, round.class(), [s0, s1], moved, round.leader(), inputs)?;
     moved_round.recertify(k, &offset)?;
     offset.set_exact_round(Some(moved_round));
     Ok(BlendOffset::Round(Box::new(offset)))

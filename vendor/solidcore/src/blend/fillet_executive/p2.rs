@@ -65,11 +65,15 @@
 //!   adapter defaults of [`ExecutiveAccess`].
 
 use crate::blend::fillet_executive::p1::{SmoothSequenceAccess, SolverLoadingAccess};
-use crate::blend::fillet_executive::p3::{ContextMark, ErrorInfo, ExecutionOptions, ExecutiveAccess, FilletExecutive};
+use crate::blend::fillet_executive::p3::{
+    ContextMark, ErrorInfo, ExecutionOptions, ExecutiveAccess, FilletExecutive,
+};
 use crate::blend::fillet_geom::p1::{FilStatus, FilletEdgeType, FilletErrorType};
 use crate::blend::fillet_section::section::{GnSectionFsg, OperationScope};
 use crate::blend::fillet_solver::p1::FilletSurfaceGenerator;
-use crate::blend::fillet_standard_solver::p1::{BoundaryTrimmingType, FilletLaw, FilletLawKind, FilletSolverType, FilletSurfaceGeneratorType};
+use crate::blend::fillet_standard_solver::p1::{
+    BoundaryTrimmingType, FilletLaw, FilletLawKind, FilletSolverType, FilletSurfaceGeneratorType,
+};
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::Curve;
 use crate::error::{ignored, Result, SolidError, SM_ERR, SM_ERR_INVALID_INPUT};
@@ -130,7 +134,13 @@ pub trait EdgeMapAccess<O: ClassObject + SolutionObject + Ord> {
     /// Map the actual pseudo edge to the actual intermediate candidate edges.
     /// # Errors
     /// Native lookup/evaluation errors, retaining earlier mapped edges.
-    fn mapping_find(&mut self, k: &mut Kernel, edge: O, candidates: &[O], multiple: bool) -> Result<()>;
+    fn mapping_find(
+        &mut self,
+        k: &mut Kernel,
+        edge: O,
+        candidates: &[O],
+        multiple: bool,
+    ) -> Result<()>;
 }
 impl<O, A> EdgeMapAccess<O> for A
 where
@@ -167,13 +177,20 @@ where
     fn mapping_note(&self, edge: O) -> Result<(Option<&'static str>, FilletEdgeType, FilStatus)> {
         ExecutiveAccess::fillet_edge_note(self, edge)
     }
-    fn mapping_find(&mut self, k: &mut Kernel, edge: O, candidates: &[O], multiple: bool) -> Result<()> {
+    fn mapping_find(
+        &mut self,
+        k: &mut Kernel,
+        edge: O,
+        candidates: &[O],
+        multiple: bool,
+    ) -> Result<()> {
         ExecutiveAccess::find_fillet_brep_edge(self, k, edge, candidates, multiple)
     }
 }
 
 /// `SetFilletParameters`' note for a G^n section of another order or thumbweight (WR-685).
-const GN_INVALID: &str = "SetFilletParameters: a G^n section's order must be 2 to 4 and its thumbweight below 1.";
+const GN_INVALID: &str =
+    "SetFilletParameters: a G^n section's order must be 2 to 4 and its thumbweight below 1.";
 
 const OP: &str = "blend::fillet_executive::p2";
 
@@ -186,7 +203,11 @@ macro_rules! null {
 }
 
 fn status(code: i32) -> SolidError {
-    SolidError::Upstream { operation: OP, code, entity: None }
+    SolidError::Upstream {
+        operation: OP,
+        code,
+        entity: None,
+    }
 }
 
 fn invalid(reason: &'static str) -> SolidError {
@@ -206,7 +227,10 @@ impl FilletLaw {
     /// given, and `[0, 1]` when absent or shorter than `SM_EFF_ZERO`.
     #[must_use]
     pub fn linear(start_value: f64, end_value: f64, edge_map: Option<&Extent1d>) -> Self {
-        let mut law = Self::new(FilletLawKind::Linear { start_radius: start_value, end_radius: end_value });
+        let mut law = Self::new(FilletLawKind::Linear {
+            start_radius: start_value,
+            end_radius: end_value,
+        });
         if let Some(map) = edge_map {
             law.edge_map = *map;
         }
@@ -222,7 +246,10 @@ impl FilletLaw {
     /// than `SM_EFF_ZERO`.
     #[must_use]
     pub fn bspline(law_curve: BSplineCurve, edge_map: &Extent1d) -> Self {
-        let mut law = Self::new(FilletLawKind::BSpline { law_curve, extended_law: None });
+        let mut law = Self::new(FilletLawKind::BSpline {
+            law_curve,
+            extended_law: None,
+        });
         law.edge_map = *edge_map;
         if law.edge_map.length() < EFF_ZERO {
             law.edge_map = Extent1d::from_raw(0.0, 1.0);
@@ -287,8 +314,19 @@ impl FilletLaw {
             params.push(t);
         }
 
-        let law_curve = BSplineCurve::interpolate_points(&points, Some(&params), 2, None, None, false, ParamMethod::ChordLength)?;
-        let mut law = Self::new(FilletLawKind::BSpline { law_curve, extended_law: None });
+        let law_curve = BSplineCurve::interpolate_points(
+            &points,
+            Some(&params),
+            2,
+            None,
+            None,
+            false,
+            ParamMethod::ChordLength,
+        )?;
+        let mut law = Self::new(FilletLawKind::BSpline {
+            law_curve,
+            extended_law: None,
+        });
         law.edge_map = map;
         Ok(law)
     }
@@ -296,7 +334,12 @@ impl FilletLaw {
 
 /// `SmFilletLaw::Evaluate(dParameter, crCurveInterval, bReverseOrientation, dValues)`
 /// (`blend::fillet_executive::p1`).
-fn law_evaluate(law: &mut FilletLaw, parameter: f64, interval: &Extent1d, reverse: bool) -> Result<[f64; 3]> {
+fn law_evaluate(
+    law: &mut FilletLaw,
+    parameter: f64,
+    interval: &Extent1d,
+    reverse: bool,
+) -> Result<[f64; 3]> {
     law.evaluate(parameter, interval, reverse)
 }
 
@@ -383,7 +426,9 @@ pub enum SolverSpec<'a, O> {
 
 /// Live construction and topology operations used by `SetFilletParameters`.
 /// Full executive adapters retain their behavior through exact delegation.
-pub trait FilletParametersAccess<O: ClassObject + SolutionObject + Ord>: SolverLoadingAccess<O> {
+pub trait FilletParametersAccess<O: ClassObject + SolutionObject + Ord>:
+    SolverLoadingAccess<O>
+{
     /// The actual B-rep tolerance (or its approximation tolerance).
     ///
     /// # Errors
@@ -393,7 +438,11 @@ pub trait FilletParametersAccess<O: ClassObject + SolutionObject + Ord>: SolverL
     ///
     /// # Errors
     /// Allocation or identity exhaustion.
-    fn parameters_new_generator(&mut self, k: &mut Kernel, generator: FilletSurfaceGenerator) -> Result<O>;
+    fn parameters_new_generator(
+        &mut self,
+        k: &mut Kernel,
+        generator: FilletSurfaceGenerator,
+    ) -> Result<O>;
     /// The actual solid-sector edge use selected by `GetBlendEdgeuse`.
     ///
     /// # Errors
@@ -428,7 +477,12 @@ pub trait FilletParametersAccess<O: ClassObject + SolutionObject + Ord>: SolverL
     ///
     /// # Errors
     /// Those of the split.
-    fn parameters_split_blended_vertex_fans(&mut self, k: &Kernel, brep: O, edges: &[O]) -> Result<Vec<Point3>> {
+    fn parameters_split_blended_vertex_fans(
+        &mut self,
+        k: &Kernel,
+        brep: O,
+        edges: &[O],
+    ) -> Result<Vec<Point3>> {
         let _ = (k, brep, edges);
         Ok(Vec::new())
     }
@@ -442,7 +496,11 @@ where
     fn parameters_tolerance(&self, k: &Kernel, brep: O, approx: bool) -> Result<f64> {
         ExecutiveAccess::tolerance(self, k, brep, approx)
     }
-    fn parameters_new_generator(&mut self, k: &mut Kernel, generator: FilletSurfaceGenerator) -> Result<O> {
+    fn parameters_new_generator(
+        &mut self,
+        k: &mut Kernel,
+        generator: FilletSurfaceGenerator,
+    ) -> Result<O> {
         ExecutiveAccess::new_surface_generator(self, k, generator)
     }
     fn parameters_blend_edgeuse(&mut self, k: &mut Kernel, edge: O) -> Result<Option<O>> {
@@ -527,12 +585,18 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         A: FilletParametersAccess<O> + ?Sized,
     {
         let Some(brep) = brep else {
-            self.error.note_error(FilletErrorType::InvalidInput, Some("SetFilletParameters: Null target Brep.\n"));
+            self.error.note_error(
+                FilletErrorType::InvalidInput,
+                Some("SetFilletParameters: Null target Brep.\n"),
+            );
             return Err(status(SM_ERR_INVALID_INPUT));
         };
         for (ie, &edge) in edges.iter().enumerate() {
             if !access.parameters_edge_is_live(brep, edge)? {
-                self.error.note_error(FilletErrorType::InvalidInput, Some(&format!("Edge[ {ie:2} ]: not an edge of the target Brep\n")));
+                self.error.note_error(
+                    FilletErrorType::InvalidInput,
+                    Some(&format!("Edge[ {ie:2} ]: not an edge of the target Brep\n")),
+                );
                 return Err(status(SM_ERR_INVALID_INPUT));
             }
         }
@@ -543,8 +607,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// native parameter setup and the session's two-offset convenience setup.
     pub(crate) fn reset_parameter_state(&mut self) {
         // First set some standard flags.
-        self.options =
-            ExecutionOptions { piecewise_merge: false, topology_insertion: true, global_merge: false, trimming: true, classification: true };
+        self.options = ExecutionOptions {
+            piecewise_merge: false,
+            topology_insertion: true,
+            global_merge: false,
+            trimming: true,
+            classification: true,
+        };
         // the fork's (WR-631): no cliff overflow, no open ends yet
         self.cliff_overflow = false;
         self.open_ends.clear();
@@ -570,7 +639,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// `SM_ERR_NULL_POINTER` for a null law list upstream dereferences; those of the
     /// adapter calls.
     #[allow(clippy::too_many_lines)] // one upstream routine
-    pub fn set_fillet_parameters<A>(&mut self, k: &mut Kernel, access: &mut A, params: &FilletParameters<'_, O>) -> Result<()>
+    pub fn set_fillet_parameters<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        params: &FilletParameters<'_, O>,
+    ) -> Result<()>
     where
         A: FilletParametersAccess<O> + ?Sized,
     {
@@ -602,7 +676,10 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         let (Some(single_xsect_type), Some(single_radius_type), Some(single_radius_value)) =
             (single_xsect_type, single_radius_type, single_radius_value)
         else {
-            self.error.note_error(FilletErrorType::InvalidInput, Some("SetFilletParameters: Input array size mismatch."));
+            self.error.note_error(
+                FilletErrorType::InvalidInput,
+                Some("SetFilletParameters: Input array size mismatch."),
+            );
             return Err(status(SM_ERR_INVALID_INPUT));
         };
 
@@ -631,9 +708,18 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
         // We will use these values throughout, if Single is requested.
         let first = |what| invalid(what);
-        let mut radius_type = *params.radius_types.first().ok_or_else(|| first("no radius type"))?;
-        let mut xsect_type = *params.xsect_types.first().ok_or_else(|| first("no cross-section type"))?;
-        let mut radius = *params.radius_values.first().ok_or_else(|| first("no radius"))?;
+        let mut radius_type = *params
+            .radius_types
+            .first()
+            .ok_or_else(|| first("no radius type"))?;
+        let mut xsect_type = *params
+            .xsect_types
+            .first()
+            .ok_or_else(|| first("no cross-section type"))?;
+        let mut radius = *params
+            .radius_values
+            .first()
+            .ok_or_else(|| first("no radius"))?;
         let mut generator: Option<O> = None;
 
         let at_thirds = self.blend_curve_at_thirds;
@@ -642,26 +728,42 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         let exact_arcs = k.fixes.fillet_exact_arc_sections;
         let gn_order = params.continuity as usize;
         let gn_invalid = |kind: FilletSurfaceGeneratorType| {
-            gn && kind == FilletSurfaceGeneratorType::BlendCurve && !GnSectionFsg::is_valid(gn_order, params.thumbweight)
+            gn && kind == FilletSurfaceGeneratorType::BlendCurve
+                && !GnSectionFsg::is_valid(gn_order, params.thumbweight)
         };
         let generator_spec = |kind: FilletSurfaceGeneratorType, circular_tol: f64| match kind {
             FilletSurfaceGeneratorType::Linear => Some(FilletSurfaceGenerator::Linear),
             // the fork's exact circle (WR-708, tangency-labs/smlib@523bc25)
-            FilletSurfaceGeneratorType::Circular => Some(FilletSurfaceGenerator::circular(!exact_arcs, circular_tol, false, false)),
-            FilletSurfaceGeneratorType::BlendCurve if gn => Some(FilletSurfaceGenerator::GnSection(GnSectionFsg::new(gn_order, params.thumbweight))),
+            FilletSurfaceGeneratorType::Circular => Some(FilletSurfaceGenerator::circular(
+                !exact_arcs,
+                circular_tol,
+                false,
+                false,
+            )),
+            FilletSurfaceGeneratorType::BlendCurve if gn => Some(
+                FilletSurfaceGenerator::GnSection(GnSectionFsg::new(gn_order, params.thumbweight)),
+            ),
             FilletSurfaceGeneratorType::BlendCurve => {
-                Some(FilletSurfaceGenerator::blend_curve_at_thirds(params.thumbweight, params.continuity, at_thirds))
+                Some(FilletSurfaceGenerator::blend_curve_at_thirds(
+                    params.thumbweight,
+                    params.continuity,
+                    at_thirds,
+                ))
             }
             FilletSurfaceGeneratorType::Unknown => None,
         };
 
         if single_xsect_type {
             if gn_invalid(xsect_type) {
-                self.error.note_error(FilletErrorType::InvalidInput, Some(GN_INVALID));
+                self.error
+                    .note_error(FilletErrorType::InvalidInput, Some(GN_INVALID));
                 return Err(status(SM_ERR_INVALID_INPUT));
             }
             let Some(spec) = generator_spec(xsect_type, xsect_tol) else {
-                self.error.note_error(FilletErrorType::InvalidInput, Some("SetFilletParameters: Invalid Fillet Surface Generator type."));
+                self.error.note_error(
+                    FilletErrorType::InvalidInput,
+                    Some("SetFilletParameters: Invalid Fillet Surface Generator type."),
+                );
                 return Err(status(SM_ERR_INVALID_INPUT));
             };
             let fsg = access.parameters_new_generator(k, spec)?;
@@ -686,10 +788,16 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
             // 2. Fillet Solver: switch on radius type.
             if !single_radius_type {
-                radius_type = *params.radius_types.get(ii).ok_or_else(|| first("radius type list too short"))?;
+                radius_type = *params
+                    .radius_types
+                    .get(ii)
+                    .ok_or_else(|| first("radius type list too short"))?;
             }
             if !single_radius_value {
-                radius = *params.radius_values.get(ii).ok_or_else(|| first("radius list too short"))?;
+                radius = *params
+                    .radius_values
+                    .get(ii)
+                    .ok_or_else(|| first("radius list too short"))?;
             }
 
             // Note, this works well in practice.  [B332]
@@ -701,36 +809,69 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                     let mut second_radius = None;
                     if let Some(second_radii) = params.second_radii {
                         if second_radii.len() != num_filleted_edges {
-                            self.error.note_error(FilletErrorType::InvalidInput, Some("SetFilletParameters: second radii size mismatch."));
+                            self.error.note_error(
+                                FilletErrorType::InvalidInput,
+                                Some("SetFilletParameters: second radii size mismatch."),
+                            );
                             return Err(status(SM_ERR_INVALID_INPUT));
                         }
                         second_radius = second_radii.get(ii).copied();
                     }
-                    Some(SolverSpec::ConstantRadius { approx_tol, ang_tol_rad, tan_tol_rad, radius, edgeuse: eu, second_radius })
+                    Some(SolverSpec::ConstantRadius {
+                        approx_tol,
+                        ang_tol_rad,
+                        tan_tol_rad,
+                        radius,
+                        edgeuse: eu,
+                        second_radius,
+                    })
                 }
-                FilletSolverType::ConstDist => Some(SolverSpec::ConstantDistance { approx_tol, ang_tol_rad, tan_tol_rad, radius, edgeuse: eu }),
+                FilletSolverType::ConstDist => Some(SolverSpec::ConstantDistance {
+                    approx_tol,
+                    ang_tol_rad,
+                    tan_tol_rad,
+                    radius,
+                    edgeuse: eu,
+                }),
                 FilletSolverType::VariableRadius => {
-                    let laws = params.var_rad_laws.ok_or_else(|| null!("null variable-radius law list"))?;
+                    let laws = params
+                        .var_rad_laws
+                        .ok_or_else(|| null!("null variable-radius law list"))?;
                     let Some(law) = laws.get(ii).copied().flatten() else {
                         self.error.note_edge_error(
                             Some(edge),
                             FilStatus::Failure,
                             FilletErrorType::InvalidInput,
-                            Some(&format!("Edge[ {ii:2} ]: no variable-radius law specified\n")),
+                            Some(&format!(
+                                "Edge[ {ii:2} ]: no variable-radius law specified\n"
+                            )),
                         );
                         return Err(status(SM_ERR_INVALID_INPUT));
                     };
-                    Some(SolverSpec::VariableRadius { approx_tol, ang_tol_rad, tan_tol_rad, radius, edgeuse: eu, law, reverse: false })
+                    Some(SolverSpec::VariableRadius {
+                        approx_tol,
+                        ang_tol_rad,
+                        tan_tol_rad,
+                        radius,
+                        edgeuse: eu,
+                        law,
+                        reverse: false,
+                    })
                 }
                 // Not set up for these yet (they fall through to SM_FS_UNKNOWN).
-                FilletSolverType::SurfSurf | FilletSolverType::CurveBased | FilletSolverType::ConstRadiusAssisted | FilletSolverType::Unknown => None,
+                FilletSolverType::SurfSurf
+                | FilletSolverType::CurveBased
+                | FilletSolverType::ConstRadiusAssisted
+                | FilletSolverType::Unknown => None,
             };
             let Some(spec) = spec else {
                 self.error.note_edge_error(
                     Some(edge),
                     FilStatus::Failure,
                     FilletErrorType::InvalidInput,
-                    Some(&format!("Edge[ {ii:2} ]: invalid radius type (Fillet Solver)\n")),
+                    Some(&format!(
+                        "Edge[ {ii:2} ]: invalid radius type (Fillet Solver)\n"
+                    )),
                 );
                 return Err(status(SM_ERR_INVALID_INPUT));
             };
@@ -739,13 +880,20 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
             // 3. Fillet Surface Generator: switch on cross-section type.
             if !single_xsect_type {
-                xsect_type = *params.xsect_types.get(ii).ok_or_else(|| first("cross-section type list too short"))?;
+                xsect_type = *params
+                    .xsect_types
+                    .get(ii)
+                    .ok_or_else(|| first("cross-section type list too short"))?;
                 if gn_invalid(xsect_type) {
-                    self.error.note_error(FilletErrorType::InvalidInput, Some(GN_INVALID));
+                    self.error
+                        .note_error(FilletErrorType::InvalidInput, Some(GN_INVALID));
                     return Err(status(SM_ERR_INVALID_INPUT));
                 }
                 let Some(spec) = generator_spec(xsect_type, 0.1) else {
-                    self.error.note_error(FilletErrorType::InvalidInput, Some("SetFilletParameters: Invalid Fillet Surface Generator type."));
+                    self.error.note_error(
+                        FilletErrorType::InvalidInput,
+                        Some("SetFilletParameters: Invalid Fillet Surface Generator type."),
+                    );
                     return Err(status(SM_ERR_INVALID_INPUT));
                 };
                 let fsg = access.parameters_new_generator(k, spec)?;
@@ -774,7 +922,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// Those of the geometry, topology, stitching and trimming calls upstream checks
     /// (`SER`); a solver whose geometry fails is skipped.
-    pub fn do_surface_filleting<A>(&mut self, k: &mut Kernel, access: &mut A, error_out: Option<&mut ErrorInfo<O>>) -> Result<()>
+    pub fn do_surface_filleting<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        error_out: Option<&mut ErrorInfo<O>>,
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -785,7 +938,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         result
     }
 
-    fn do_surface_filleting_body<A>(&mut self, k: &mut Kernel, access: &mut A, error_out: Option<&mut ErrorInfo<O>>) -> Result<()>
+    fn do_surface_filleting_body<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        error_out: Option<&mut ErrorInfo<O>>,
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -801,7 +959,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         result.and(restore)
     }
 
-    fn surface_fillet_body<A>(&mut self, k: &mut Kernel, access: &mut A, fillet: O, error_out: Option<&mut ErrorInfo<O>>) -> Result<()>
+    fn surface_fillet_body<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        fillet: O,
+        error_out: Option<&mut ErrorInfo<O>>,
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -882,7 +1046,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             // There is no target B-rep: the original surfaces may come from several
             // B-reps, so the fillet B-rep stands for both and every original object's
             // context is resolved from the object.
-            access.with_marks(k, fillet, fillet, &mates, |access, k, marks| self.trim_surface_fillets(k, access, marks))?;
+            access.with_marks(k, fillet, fillet, &mates, |access, k, marks| {
+                self.trim_surface_fillets(k, access, marks)
+            })?;
         }
 
         if let Some(output) = error_out {
@@ -891,7 +1057,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         Ok(())
     }
 
-    fn trim_surface_fillets<A>(&mut self, k: &mut Kernel, access: &mut A, marks: &[ContextMark]) -> Result<()>
+    fn trim_surface_fillets<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        marks: &[ContextMark],
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -943,7 +1114,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
                 // set every non-rail fillet edge's fillet B-rep edge
                 for eu in access.mapping_side_edgeuses(geom)? {
-                    let fe = access.mapping_edgeuse_edge(eu)?.ok_or_else(|| null!("null side edge"))?;
+                    let fe = access
+                        .mapping_edgeuse_edge(eu)?
+                        .ok_or_else(|| null!("null side edge"))?;
                     if access.mapping_original_face(fe)?.is_none() {
                         continue;
                     }
@@ -970,7 +1143,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             // Setback corner might have split the edge
             let find_multiple_edges = access.mapping_setback(corner)? > EFF_ZERO;
             for fe in access.mapping_corner_edges(corner)?.into_iter().flatten() {
-                if access.mapping_original_face(fe)?.is_some() || access.mapping_original_edge(fe)?.is_some() {
+                if access.mapping_original_face(fe)?.is_some()
+                    || access.mapping_original_edge(fe)?.is_some()
+                {
                     access.mapping_find(k, fe, &edges, find_multiple_edges)?;
                 }
             }
@@ -1002,7 +1177,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// Those of [`FilletExecutive::collect_tangent_edge_sequence_narrow`] and
     /// [`FilletExecutive::create_smooth_edge_sequence`].
-    pub fn process_smooth_edge_sequences_narrow<A>(&mut self, k: &mut Kernel, access: &mut A) -> Result<()>
+    pub fn process_smooth_edge_sequences_narrow<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+    ) -> Result<()>
     where
         A: SmoothSequenceAccess<O> + ?Sized,
     {
@@ -1031,7 +1210,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// solver for the law sequence's first edge; [`SolidError::InvalidInput`] when a
     /// tangent chain is longer than the solver list (a defensive bound: adapters
     /// pairing tangent solvers asymmetrically); those of the adapter calls.
-    pub fn collect_tangent_edge_sequence<A>(&self, access: &A, solvers: &mut Vec<Option<O>>, sequence: &mut Vec<O>) -> Result<()>
+    pub fn collect_tangent_edge_sequence<A>(
+        &self,
+        access: &A,
+        solvers: &mut Vec<Option<O>>,
+        sequence: &mut Vec<O>,
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -1045,7 +1229,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     ///
     /// Those of [`FilletExecutive::collect_tangent_edge_sequence`].
-    pub fn collect_tangent_edge_sequence_narrow<A>(&self, k: &Kernel, access: &A, solvers: &mut Vec<Option<O>>, sequence: &mut Vec<O>) -> Result<()>
+    pub fn collect_tangent_edge_sequence_narrow<A>(
+        &self,
+        k: &Kernel,
+        access: &A,
+        solvers: &mut Vec<Option<O>>,
+        sequence: &mut Vec<O>,
+    ) -> Result<()>
     where
         A: SmoothSequenceAccess<O> + ?Sized,
     {
@@ -1087,7 +1277,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
             // Traverse backwards, unless the start edge is given.
             if start_edge.is_none() {
-                let corner0 = access.smooth_solver_corner(self, fs, 0)?.ok_or_else(|| null!("solver without corner"))?;
+                let corner0 = access
+                    .smooth_solver_corner(self, fs, 0)?
+                    .ok_or_else(|| null!("solver without corner"))?;
 
                 let mut curr_fs = fs;
                 let mut prev_fs = access.smooth_corner_tangent_solver(k, self, corner0, fs)?;
@@ -1117,8 +1309,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                         *slot = None;
                     }
 
-                    let prev_corner =
-                        access.smooth_solver_other_corner(self, prev, curr_corner)?.ok_or_else(|| null!("solver without other corner"))?;
+                    let prev_corner = access
+                        .smooth_solver_other_corner(self, prev, curr_corner)?
+                        .ok_or_else(|| null!("solver without other corner"))?;
                     curr_fs = prev;
                     prev_fs = access.smooth_corner_tangent_solver(k, self, prev_corner, curr_fs)?;
                     curr_corner = prev_corner;
@@ -1127,7 +1320,7 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
             // Traverse forwards.
             if let Some(edge) = start_edge {
-                // fork 873c7c9 (upstream fork change): GetFilletSolverOfEdge returns NULL
+                // fork 873c7c9 (SolidCraft change): GetFilletSolverOfEdge returns NULL
                 // when GetEdgeuses fails
                 let pass_on = k.fixes.fillet_statuses_pass_on;
                 fs = self
@@ -1139,7 +1332,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             }
 
             let corner0 = access.smooth_solver_corner(self, fs, 0)?;
-            let corner1 = access.smooth_solver_corner(self, fs, 1)?.ok_or_else(|| null!("solver without end corner"))?;
+            let corner1 = access
+                .smooth_solver_corner(self, fs, 1)?
+                .ok_or_else(|| null!("solver without end corner"))?;
 
             if Some(corner1) == corner0 {
                 continue; // Single closed loop.
@@ -1175,7 +1370,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                     *slot = None;
                 }
 
-                let next_corner = access.smooth_solver_other_corner(self, next, curr_corner)?.ok_or_else(|| null!("solver without other corner"))?;
+                let next_corner = access
+                    .smooth_solver_other_corner(self, next, curr_corner)?
+                    .ok_or_else(|| null!("solver without other corner"))?;
                 let curr_fs = next;
                 next_fs = access.smooth_corner_tangent_solver(k, self, next_corner, curr_fs)?;
                 curr_corner = next_corner;
@@ -1215,14 +1412,23 @@ pub struct SurfaceFilletOptions {
 impl Default for SurfaceFilletOptions {
     /// The header defaults.
     fn default() -> Self {
-        Self { xsect_type: 2, xsect_accuracy: 0.1, trim_type: BoundaryTrimmingType::Maximal, base_trim_type: 0, mirror: false, complement: false }
+        Self {
+            xsect_type: 2,
+            xsect_accuracy: 0.1,
+            trim_type: BoundaryTrimmingType::Maximal,
+            base_trim_type: 0,
+            mirror: false,
+            complement: false,
+        }
     }
 }
 
 /// Entry `i` of an intersection's UV curve list (`SM_ERR_NULL_POINTER` for a null
 /// curve, which upstream dereferences).
 fn uv(list: &[Option<Curve>], i: usize) -> Result<&Curve> {
-    list.get(i).and_then(Option::as_ref).ok_or_else(|| null!("null intersection UV curve"))
+    list.get(i)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| null!("null intersection UV curve"))
 }
 
 /// `SmFilletExecutive::SurfaceSurfaceFillet`: fillets two surfaces with signed radii
@@ -1253,8 +1459,20 @@ where
     A: ExecutiveAccess<O> + ?Sized,
 {
     // Create temporary offset surfaces
-    let off1 = Surface::from(OffsetSurface::new(k, fillet_radius1, sur1.clone(), false, SS_UNKNOWN)?);
-    let off2 = Surface::from(OffsetSurface::new(k, fillet_radius2, sur2.clone(), false, SS_UNKNOWN)?);
+    let off1 = Surface::from(OffsetSurface::new(
+        k,
+        fillet_radius1,
+        sur1.clone(),
+        false,
+        SS_UNKNOWN,
+    )?);
+    let off2 = Surface::from(OffsetSurface::new(
+        k,
+        fillet_radius2,
+        sur2.clone(),
+        false,
+        SS_UNKNOWN,
+    )?);
 
     // Intersect the offset surfaces. We will use only the two uv curves.
     let use_surface_edges = [true, true];
@@ -1285,7 +1503,14 @@ where
             for jjj in ii + 1..uv_curves1.len() {
                 let uv_curve2 = uv(&uv_curves1, jjj)?;
                 let ivl2 = uv_curve2.natural_interval();
-                let solutions = uv_curve1.global_curve_intersect(k, &ivl1, uv_curve2, &ivl2, tol, &CurveIntersectOptions::<O>::default())?;
+                let solutions = uv_curve1.global_curve_intersect(
+                    k,
+                    &ivl1,
+                    uv_curve2,
+                    &ivl2,
+                    tol,
+                    &CurveIntersectOptions::<O>::default(),
+                )?;
                 // Self-intersecting fillets are not yet handled
                 if !solutions.is_empty() {
                     return Err(status(SM_ERR));
@@ -1307,7 +1532,12 @@ where
     } else {
         access.new_surface_generator(
             k,
-            FilletSurfaceGenerator::circular(options.xsect_type == 1, options.xsect_accuracy, options.mirror, options.complement),
+            FilletSurfaceGenerator::circular(
+                options.xsect_type == 1,
+                options.xsect_accuracy,
+                options.mirror,
+                options.complement,
+            ),
         )?
     };
 
@@ -1403,18 +1633,37 @@ impl<O: ClassObject + SolutionObject + Ord> TemporaryRadiusChange<O> {
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
-        Self::new_with_fixes(access, fs, rail_index, side_eu, &crate::kernel::UpstreamFixes::default())
+        Self::new_with_fixes(
+            access,
+            fs,
+            rail_index,
+            side_eu,
+            &crate::kernel::UpstreamFixes::default(),
+        )
     }
 
     /// Constructs a radius change with the caller's opt-in upstream policy.
     /// `temporary_radius_setup_errors` reports a failed setup before the caller
     /// starts filleting; the original constructor keeps its default call shape.
     /// Unported dependencies still propagate under either policy.
-    pub fn new_with_fixes<A>(access: &mut A, fs: O, rail_index: usize, side_eu: O, fixes: &crate::kernel::UpstreamFixes) -> Result<Self>
+    pub fn new_with_fixes<A>(
+        access: &mut A,
+        fs: O,
+        rail_index: usize,
+        side_eu: O,
+        fixes: &crate::kernel::UpstreamFixes,
+    ) -> Result<Self>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
-        let mut change = Self { saved_bsp: None, start_rad: 0.0, end_rad: 0.0, side_eu, fs, rail_idx: rail_index };
+        let mut change = Self {
+            saved_bsp: None,
+            start_rad: 0.0,
+            end_rad: 0.0,
+            side_eu,
+            fs,
+            rail_idx: rail_index,
+        };
         // fork 873c7c9 SERs inside SetUp (its constructor still cannot report, so the
         // status reaches the caller only with temporary_radius_setup_errors)
         let setup = change.set_up_with(access, fixes.fillet_statuses_pass_on);
@@ -1472,11 +1721,17 @@ impl<O: ClassObject + SolutionObject + Ord> TemporaryRadiusChange<O> {
 
         // Find which end (an SmBoolean that may stay UNSURE).
         let mut at_start = crate::topology::brep_data::UNSURE;
-        let eu = access.solver_edgeuse(self.fs, self.rail_idx)?.ok_or_else(|| null!("no rail edge use"))?;
-        let e = access.edgeuse_edge(eu)?.ok_or_else(|| null!("edge use without edge"))?;
+        let eu = access
+            .solver_edgeuse(self.fs, self.rail_idx)?
+            .ok_or_else(|| null!("no rail edge use"))?;
+        let e = access
+            .edgeuse_edge(eu)?
+            .ok_or_else(|| null!("edge use without edge"))?;
         let (edge_v1, edge_v2) = access.edge_vertices(e)?;
 
-        let side_edge = access.edgeuse_edge(self.side_eu)?.ok_or_else(|| null!("side edge use without edge"))?;
+        let side_edge = access
+            .edgeuse_edge(self.side_eu)?
+            .ok_or_else(|| null!("side edge use without edge"))?;
         let (side_v1, side_v2) = access.edge_vertices(side_edge)?;
 
         if edge_v1 == edge_v2 {
@@ -1497,7 +1752,11 @@ impl<O: ClassObject + SolutionObject + Ord> TemporaryRadiusChange<O> {
         }
 
         // Don't do anything if this is an interior location.  [B570]
-        let law_t = if at_start != 0 { edge_map.min() } else { edge_map.max() };
+        let law_t = if at_start != 0 {
+            edge_map.min()
+        } else {
+            edge_map.max()
+        };
         let unit_ivl = Extent1d::from_min_max(0.0, 1.0);
         if !unit_ivl.is_value_on_boundary(law_t, EFF_ZERO).0 {
             return Ok(());
@@ -1508,28 +1767,53 @@ impl<O: ClassObject + SolutionObject + Ord> TemporaryRadiusChange<O> {
             return Ok(());
         }
 
-        let edge_t = if at_start != 0 { edge_ivl.min() } else { edge_ivl.max() };
+        let edge_t = if at_start != 0 {
+            edge_ivl.min()
+        } else {
+            edge_ivl.max()
+        };
 
         // Evaluate the radius at the proper end (no reversal: already checked).
-        let vrfs = access.variable_radius_solver_mut(self.fs)?.ok_or_else(|| null!("solver is no longer variable-radius"))?;
+        let vrfs = access
+            .variable_radius_solver_mut(self.fs)?
+            .ok_or_else(|| null!("solver is no longer variable-radius"))?;
         let values = law_evaluate(&mut vrfs.law, edge_t, &edge_ivl, false)?;
         let [end_rad, _, _] = values;
 
         if is_bspline {
             // Create a law curve that's constant at that value, on [0, 1].
-            let mut const_bsp = BSplineCurve::create_line_segment(3, Point3::new(end_rad, 1.0, 0.0), Point3::new(end_rad, 2.0, 0.0))?;
+            let mut const_bsp = BSplineCurve::create_line_segment(
+                3,
+                Point3::new(end_rad, 1.0, 0.0),
+                Point3::new(end_rad, 2.0, 0.0),
+            )?;
             // fork 873c7c9 passes this on (SER)
-            ignored(crate::error::passed_on(const_bsp.edit_parameterization(&unit_ivl), pass_on)?)?;
+            ignored(crate::error::passed_on(
+                const_bsp.edit_parameterization(&unit_ivl),
+                pass_on,
+            )?)?;
 
-            let vrfs = access.variable_radius_solver_mut(self.fs)?.ok_or_else(|| null!("solver is no longer variable-radius"))?;
-            if let FilletLawKind::BSpline { law_curve, extended_law } = &mut vrfs.law.kind {
+            let vrfs = access
+                .variable_radius_solver_mut(self.fs)?
+                .ok_or_else(|| null!("solver is no longer variable-radius"))?;
+            if let FilletLawKind::BSpline {
+                law_curve,
+                extended_law,
+            } = &mut vrfs.law.kind
+            {
                 // Swap the new radius function info in; drop the old extension.
                 self.saved_bsp = Some(core::mem::replace(law_curve, const_bsp));
                 *extended_law = None;
             }
         } else {
-            let vrfs = access.variable_radius_solver_mut(self.fs)?.ok_or_else(|| null!("solver is no longer variable-radius"))?;
-            if let FilletLawKind::Linear { start_radius, end_radius } = &mut vrfs.law.kind {
+            let vrfs = access
+                .variable_radius_solver_mut(self.fs)?
+                .ok_or_else(|| null!("solver is no longer variable-radius"))?;
+            if let FilletLawKind::Linear {
+                start_radius,
+                end_radius,
+            } = &mut vrfs.law.kind
+            {
                 self.start_rad = *start_radius;
                 self.end_rad = *end_radius;
                 *start_radius = end_rad;
@@ -1561,14 +1845,22 @@ impl<O: ClassObject + SolutionObject + Ord> TemporaryRadiusChange<O> {
             return Ok(());
         };
         if let Some(saved) = self.saved_bsp.take() {
-            let FilletLawKind::BSpline { law_curve, extended_law } = &mut vrfs.law.kind else {
+            let FilletLawKind::BSpline {
+                law_curve,
+                extended_law,
+            } = &mut vrfs.law.kind
+            else {
                 return Ok(());
             };
             *law_curve = saved;
             *extended_law = None;
         } else if self.start_rad > -EFF_ZERO && self.end_rad > -EFF_ZERO {
             // 0.0 is ok...
-            let FilletLawKind::Linear { start_radius, end_radius } = &mut vrfs.law.kind else {
+            let FilletLawKind::Linear {
+                start_radius,
+                end_radius,
+            } = &mut vrfs.law.kind
+            else {
                 return Ok(());
             };
             *start_radius = self.start_rad;
@@ -1596,7 +1888,14 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    with_temporary_radius_change_with_fixes(access, fs, rail_index, side_eu, &crate::kernel::UpstreamFixes::default(), body)
+    with_temporary_radius_change_with_fixes(
+        access,
+        fs,
+        rail_index,
+        side_eu,
+        &crate::kernel::UpstreamFixes::default(),
+        body,
+    )
 }
 
 /// Runs a temporary radius scope using the caller's upstream fix policy.
@@ -1634,7 +1933,11 @@ pub struct DirectTemporaryRadiusChange {
 
 impl Default for DirectTemporaryRadiusChange {
     fn default() -> Self {
-        Self { saved_bsp: None, start_rad: -1.0, end_rad: -1.0 }
+        Self {
+            saved_bsp: None,
+            start_rad: -1.0,
+            end_rad: -1.0,
+        }
     }
 }
 
@@ -1684,7 +1987,11 @@ impl DirectTemporaryRadiusChange {
         let edge_ivl = vrfs.fillet_law_interval();
 
         let mut at_start = crate::topology::brep_data::UNSURE;
-        let eu = vrfs.curve_based.solver.edgeuse(rail_index)?.ok_or_else(|| null!("no rail edge use"))?;
+        let eu = vrfs
+            .curve_based
+            .solver
+            .edgeuse(rail_index)?
+            .ok_or_else(|| null!("no rail edge use"))?;
         let e = edgeuse::p1::edge(target, eu)?.ok_or_else(|| null!("edge use without edge"))?;
         let edge_v1 = edge::start_vertex(target, e)?;
         let edge_v2 = match edge_v1 {
@@ -1692,7 +1999,8 @@ impl DirectTemporaryRadiusChange {
             None => None,
         };
 
-        let side_edge = edgeuse::p1::edge(target, side_eu)?.ok_or_else(|| null!("side edge use without edge"))?;
+        let side_edge = edgeuse::p1::edge(target, side_eu)?
+            .ok_or_else(|| null!("side edge use without edge"))?;
         let side_v1 = edge::start_vertex(target, side_edge)?;
         let side_v2 = match side_v1 {
             Some(v1) => edge::other_vertex(target, side_edge, Some(v1))?,
@@ -1714,7 +2022,11 @@ impl DirectTemporaryRadiusChange {
             at_start = i32::from(at_start == 0);
         }
 
-        let law_t = if at_start != 0 { edge_map.min() } else { edge_map.max() };
+        let law_t = if at_start != 0 {
+            edge_map.min()
+        } else {
+            edge_map.max()
+        };
         let unit_ivl = Extent1d::from_min_max(0.0, 1.0);
         if !unit_ivl.is_value_on_boundary(law_t, EFF_ZERO).0 {
             return Ok(());
@@ -1724,20 +2036,36 @@ impl DirectTemporaryRadiusChange {
             return Ok(());
         }
 
-        let edge_t = if at_start != 0 { edge_ivl.min() } else { edge_ivl.max() };
+        let edge_t = if at_start != 0 {
+            edge_ivl.min()
+        } else {
+            edge_ivl.max()
+        };
 
         let values = law_evaluate(&mut vrfs.law, edge_t, &edge_ivl, false)?;
         let [end_rad, _, _] = values;
 
         if is_bspline {
-            let mut const_bsp = BSplineCurve::create_line_segment(3, Point3::new(end_rad, 1.0, 0.0), Point3::new(end_rad, 2.0, 0.0))?;
+            let mut const_bsp = BSplineCurve::create_line_segment(
+                3,
+                Point3::new(end_rad, 1.0, 0.0),
+                Point3::new(end_rad, 2.0, 0.0),
+            )?;
             ignored(const_bsp.edit_parameterization(&unit_ivl))?;
 
-            if let FilletLawKind::BSpline { law_curve, extended_law } = &mut vrfs.law.kind {
+            if let FilletLawKind::BSpline {
+                law_curve,
+                extended_law,
+            } = &mut vrfs.law.kind
+            {
                 self.saved_bsp = Some(core::mem::replace(law_curve, const_bsp));
                 *extended_law = None;
             }
-        } else if let FilletLawKind::Linear { start_radius, end_radius } = &mut vrfs.law.kind {
+        } else if let FilletLawKind::Linear {
+            start_radius,
+            end_radius,
+        } = &mut vrfs.law.kind
+        {
             self.start_rad = *start_radius;
             self.end_rad = *end_radius;
             *start_radius = end_rad;
@@ -1747,17 +2075,28 @@ impl DirectTemporaryRadiusChange {
     }
 
     /// Restore the law curve or linear radii (`SmTemporaryRadiusChange::Revert`).
-    pub fn revert(mut self, vrfs: Option<&mut crate::blend::fillet_standard_solver::p1::VariableRadiusFs>) {
+    pub fn revert(
+        mut self,
+        vrfs: Option<&mut crate::blend::fillet_standard_solver::p1::VariableRadiusFs>,
+    ) {
         let Some(vrfs) = vrfs else {
             return;
         };
         if let Some(saved) = self.saved_bsp.take() {
-            if let FilletLawKind::BSpline { law_curve, extended_law } = &mut vrfs.law.kind {
+            if let FilletLawKind::BSpline {
+                law_curve,
+                extended_law,
+            } = &mut vrfs.law.kind
+            {
                 *law_curve = saved;
                 *extended_law = None;
             }
         } else if self.start_rad > -EFF_ZERO && self.end_rad > -EFF_ZERO {
-            if let FilletLawKind::Linear { start_radius, end_radius } = &mut vrfs.law.kind {
+            if let FilletLawKind::Linear {
+                start_radius,
+                end_radius,
+            } = &mut vrfs.law.kind
+            {
                 *start_radius = self.start_rad;
                 *end_radius = self.end_rad;
             }
@@ -1783,10 +2122,23 @@ mod tests {
 
     #[test]
     fn bspline_law_keeps_curve_and_edge_map() {
-        let curve = || BSplineCurve::create_line_segment(3, Point3::new(2.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0)).unwrap();
+        let curve = || {
+            BSplineCurve::create_line_segment(
+                3,
+                Point3::new(2.0, 0.0, 0.0),
+                Point3::new(4.0, 0.0, 0.0),
+            )
+            .unwrap()
+        };
         let map = Extent1d::from_min_max(0.25, 0.75);
         let law = FilletLaw::bspline(curve(), &map);
-        assert!(matches!(law.kind, FilletLawKind::BSpline { extended_law: None, .. }));
+        assert!(matches!(
+            law.kind,
+            FilletLawKind::BSpline {
+                extended_law: None,
+                ..
+            }
+        ));
         assert_eq!((law.edge_map.min(), law.edge_map.max()), (0.25, 0.75));
         let short = Extent1d::from_min_max(0.5, 0.5);
         let law = FilletLaw::bspline(curve(), &short);

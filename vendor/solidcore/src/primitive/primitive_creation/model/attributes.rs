@@ -36,7 +36,10 @@ const SOURCE_NAMESPACE: u32 = 1;
 
 /// The store key of object `e` of model B-rep `id` (`None` past the namespace range).
 pub(super) fn model_key(id: BrepId, e: EntityRef) -> Option<ObjectKey> {
-    let namespace = id.index().checked_add(MODEL_NAMESPACE).filter(|n| *n <= MAX_NAMESPACE)?;
+    let namespace = id
+        .index()
+        .checked_add(MODEL_NAMESPACE)
+        .filter(|n| *n <= MAX_NAMESPACE)?;
     Some(notification_key(namespace, false, e).key)
 }
 
@@ -79,7 +82,9 @@ pub(super) fn engine_entity(other: bool, key: ObjectKey) -> Option<EntityRef> {
 
 /// Whether `key` names an object of a model B-rep or of a merge operand.
 pub(super) fn is_object_key(key: ObjectKey) -> bool {
-    model_entity(key).is_some() || engine_entity(false, key).is_some() || engine_entity(true, key).is_some()
+    model_entity(key).is_some()
+        || engine_entity(false, key).is_some()
+        || engine_entity(true, key).is_some()
 }
 
 /// Moves `b`'s own attributes (keyed by [`notify_ref`]) into `store` under B-rep `id`'s
@@ -91,7 +96,11 @@ pub(super) fn adopt(store: &mut AttributeStore, id: BrepId, b: &mut Brep) -> Res
 }
 
 /// Renames, in place, the lists of B-rep `id`'s objects to `view`'s identities.
-pub(super) fn enter(store: &mut AttributeStore, id: BrepId, view: &dyn Fn(EntityRef) -> ObjectRef) -> Result<()> {
+pub(super) fn enter(
+    store: &mut AttributeStore,
+    id: BrepId,
+    view: &dyn Fn(EntityRef) -> ObjectRef,
+) -> Result<()> {
     store.retain_rekeyed(&|key| match model_entity(key) {
         Some((b, e)) if b == id => Some(view(e).key),
         _ => Some(key),
@@ -101,9 +110,16 @@ pub(super) fn enter(store: &mut AttributeStore, id: BrepId, view: &dyn Fn(Entity
 /// Renames, in place, the lists `decode` recognises (an edit's identities of B-rep
 /// `id`'s objects) back to [`model_key`]s; the lists of objects that are no longer
 /// live objects of `b` (or of a B-rep that is gone, `None`) are cleared.
-pub(super) fn leave(store: &mut AttributeStore, id: BrepId, b: Option<&Brep>, decode: &dyn Fn(ObjectKey) -> Option<EntityRef>) -> Result<()> {
+pub(super) fn leave(
+    store: &mut AttributeStore,
+    id: BrepId,
+    b: Option<&Brep>,
+    decode: &dyn Fn(ObjectKey) -> Option<EntityRef>,
+) -> Result<()> {
     store.retain_rekeyed(&|key| match decode(key) {
-        Some(e) => b.filter(|b| b.is_live_entity(e)).and_then(|_| model_key(id, e)),
+        Some(e) => b
+            .filter(|b| b.is_live_entity(e))
+            .and_then(|_| model_key(id, e)),
         None => Some(key),
     })
 }

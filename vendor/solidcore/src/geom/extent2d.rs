@@ -165,7 +165,10 @@ impl Extent2d {
     /// An "inside out" extent ready for [`Extent2d::add_point`] (`SmExtent2d()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { min: Vec2::new(BIG_DOUBLE, BIG_DOUBLE), max: Vec2::new(-BIG_DOUBLE, -BIG_DOUBLE) }
+        Self {
+            min: Vec2::new(BIG_DOUBLE, BIG_DOUBLE),
+            max: Vec2::new(-BIG_DOUBLE, -BIG_DOUBLE),
+        }
     }
 
     /// The point-sized extent at `p` (`SmExtent2d(rMinAndMax)`).
@@ -192,14 +195,20 @@ impl Extent2d {
     /// (`SmExtent2d(UMin, VMin, UMax, VMax)`).
     #[must_use]
     pub const fn from_bounds(u_min: f64, v_min: f64, u_max: f64, v_max: f64) -> Self {
-        Self { min: Vec2::new(u_min, v_min), max: Vec2::new(u_max, v_max) }
+        Self {
+            min: Vec2::new(u_min, v_min),
+            max: Vec2::new(u_max, v_max),
+        }
     }
 
     /// The x/y part of a 3D extent (`SmExtent2d(const SmExtent3d&)`).
     #[must_use]
     pub fn from_extent3d(e: &Extent3d) -> Self {
         let (a, b) = (e.min(), e.max());
-        Self { min: Vec2::new(a.x, a.y), max: Vec2::new(b.x, b.y) }
+        Self {
+            min: Vec2::new(a.x, a.y),
+            max: Vec2::new(b.x, b.y),
+        }
     }
 
     /// Resets to the "inside out" state of [`Extent2d::new`] (`Init`).
@@ -236,7 +245,10 @@ impl Extent2d {
     /// `min > max` in either coordinate (`SetMinMax(rMin, rMax)`).
     pub fn set_min_max(&mut self, min: Point2, max: Point2) -> Result<()> {
         if min.x > max.x || min.y > max.y {
-            return Err(SolidError::InvalidInput { operation: "geom::extent2d::Extent2d::set_min_max", reason: "min > max" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent2d::Extent2d::set_min_max",
+                reason: "min > max",
+            });
         }
         self.min = min;
         self.max = max;
@@ -245,9 +257,18 @@ impl Extent2d {
 
     /// Sets the four bounds; [`SolidError::InvalidInput`] (extent unchanged) when
     /// `min > max` in either coordinate (`SetMinMax(dMinX, dMinY, dMaxX, dMaxY)`).
-    pub fn set_min_max_coords(&mut self, min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Result<()> {
+    pub fn set_min_max_coords(
+        &mut self,
+        min_x: f64,
+        min_y: f64,
+        max_x: f64,
+        max_y: f64,
+    ) -> Result<()> {
         if min_x > max_x || min_y > max_y {
-            return Err(SolidError::InvalidInput { operation: "geom::extent2d::Extent2d::set_min_max_coords", reason: "min > max" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent2d::Extent2d::set_min_max_coords",
+                reason: "min > max",
+            });
         }
         self.min = Vec2::new(min_x, min_y);
         self.max = Vec2::new(max_x, max_y);
@@ -308,7 +329,10 @@ impl Extent2d {
 
     /// The `SM_ERR_INVALID_INPUT` of the single-bound setters.
     const fn bad_bound(operation: &'static str) -> SolidError {
-        SolidError::InvalidInput { operation, reason: "bound crosses the opposite bound" }
+        SolidError::InvalidInput {
+            operation,
+            reason: "bound crosses the opposite bound",
+        }
     }
 
     /// Swaps the u and v intervals (`Transpose`).
@@ -348,11 +372,27 @@ impl Extent2d {
     pub fn scale(&mut self, scale: f64, scale_v: Option<f64>) -> &mut Self {
         let scale_v = scale_v.unwrap_or(scale);
 
-        self.min.x *= if is_infinite_param(self.min.x) { 1.0 } else { scale };
-        self.max.x *= if is_infinite_param(self.max.x) { 1.0 } else { scale };
+        self.min.x *= if is_infinite_param(self.min.x) {
+            1.0
+        } else {
+            scale
+        };
+        self.max.x *= if is_infinite_param(self.max.x) {
+            1.0
+        } else {
+            scale
+        };
 
-        self.min.y *= if is_infinite_param(self.min.y) { 1.0 } else { scale_v };
-        self.max.y *= if is_infinite_param(self.max.y) { 1.0 } else { scale_v };
+        self.min.y *= if is_infinite_param(self.min.y) {
+            1.0
+        } else {
+            scale_v
+        };
+        self.max.y *= if is_infinite_param(self.max.y) {
+            1.0
+        } else {
+            scale_v
+        };
 
         self
     }
@@ -448,7 +488,10 @@ impl Extent2d {
     /// disjoint (`Intersect`).
     pub fn intersect(&self, other: &Self) -> Result<Self> {
         if self.are_disjoint(other, 0.0) {
-            return Err(SolidError::InvalidInput { operation: "geom::extent2d::Extent2d::intersect", reason: "disjoint extents" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent2d::Extent2d::intersect",
+                reason: "disjoint extents",
+            });
         }
         Ok(Self {
             min: Vec2::new(max2(self.min.x, other.min.x), max2(self.min.y, other.min.y)),
@@ -460,9 +503,12 @@ impl Extent2d {
     #[must_use]
     pub fn max_boundary_dist(&self, other: &Self) -> f64 {
         let mut d = 0.0;
-        for t in
-            [(self.min.x - other.min.x).abs(), (self.max.x - other.max.x).abs(), (self.min.y - other.min.y).abs(), (self.max.y - other.max.y).abs()]
-        {
+        for t in [
+            (self.min.x - other.min.x).abs(),
+            (self.max.x - other.max.x).abs(),
+            (self.min.y - other.min.y).abs(),
+            (self.max.y - other.max.y).abs(),
+        ] {
             if t > d {
                 d = t;
             }
@@ -474,7 +520,10 @@ impl Extent2d {
     /// not disjoint (`AreDisjoint`, upstream default `tol = 0`).
     #[must_use]
     pub fn are_disjoint(&self, other: &Self, tol: f64) -> bool {
-        self.min.x > other.max.x + tol || self.min.y > other.max.y + tol || self.max.x < other.min.x - tol || self.max.y < other.min.y - tol
+        self.min.x > other.max.x + tol
+            || self.min.y > other.max.y + tol
+            || self.max.x < other.min.x - tol
+            || self.max.y < other.min.y - tol
     }
 
     /// True when all four bounds agree within `|tol|` (`AreEqual`, upstream default
@@ -503,13 +552,19 @@ impl Extent2d {
     /// True for the exact "inside out" state of [`Extent2d::new`] (`IsInit`).
     #[must_use]
     pub fn is_init(&self) -> bool {
-        self.min.x == BIG_DOUBLE && self.min.y == BIG_DOUBLE && self.max.x == -BIG_DOUBLE && self.max.y == -BIG_DOUBLE
+        self.min.x == BIG_DOUBLE
+            && self.min.y == BIG_DOUBLE
+            && self.max.x == -BIG_DOUBLE
+            && self.max.y == -BIG_DOUBLE
     }
 
     /// Classification of the u and v intervals (`IsBounded`'s optional output).
     #[must_use]
     pub fn boundary_types(&self) -> [BoundaryType; 2] {
-        [Extent1d::from_raw(self.min.x, self.max.x).boundary_type(), Extent1d::from_raw(self.min.y, self.max.y).boundary_type()]
+        [
+            Extent1d::from_raw(self.min.x, self.max.x).boundary_type(),
+            Extent1d::from_raw(self.min.y, self.max.y).boundary_type(),
+        ]
     }
 
     /// True when no end is an unbounded marker (`IsBounded`).
@@ -522,14 +577,20 @@ impl Extent2d {
     /// upstream default `tol = 0`).
     #[must_use]
     pub fn is_contained_by(&self, other: &Self, tol: f64) -> bool {
-        !(self.min.x < other.min.x - tol || self.min.y < other.min.y - tol || self.max.x > other.max.x + tol || self.max.y > other.max.y + tol)
+        !(self.min.x < other.min.x - tol
+            || self.min.y < other.min.y - tol
+            || self.max.x > other.max.x + tol
+            || self.max.y > other.max.y + tol)
     }
 
     /// True when `p` lies in the extent enlarged by `tol` (`ContainsPoint2d` without
     /// the distance output; upstream default `tol = 0`).
     #[must_use]
     pub fn contains_point(&self, p: Point2, tol: f64) -> bool {
-        !(p.x + tol < self.min.x || p.x - tol > self.max.x || p.y + tol < self.min.y || p.y - tol > self.max.y)
+        !(p.x + tol < self.min.x
+            || p.x - tol > self.max.x
+            || p.y + tol < self.min.y
+            || p.y - tol > self.max.y)
     }
 
     /// [`Extent2d::contains_point`] plus, for points outside, the distance to the
@@ -559,9 +620,17 @@ impl Extent2d {
     /// tolerance `tol_u` for u and `tol_v` (default `tol_u`) for v
     /// (`ClassifyPoint2d`; upstream default `tol_u = SM_EFF_ZERO`).
     #[must_use]
-    pub fn classify_point(&self, p: Point2, tol_u: f64, tol_v: Option<f64>) -> (ExtentPointType, ExtentPointType) {
+    pub fn classify_point(
+        &self,
+        p: Point2,
+        tol_u: f64,
+        tol_v: Option<f64>,
+    ) -> (ExtentPointType, ExtentPointType) {
         let tol_v = tol_v.unwrap_or(tol_u);
-        (Extent1d::from_raw(self.min.x, self.max.x).classify_point(p.x, tol_u), Extent1d::from_raw(self.min.y, self.max.y).classify_point(p.y, tol_v))
+        (
+            Extent1d::from_raw(self.min.x, self.max.x).classify_point(p.x, tol_u),
+            Extent1d::from_raw(self.min.y, self.max.y).classify_point(p.y, tol_v),
+        )
     }
 
     /// Whether `p` is within `tol` of a boundary, and a vector pointing inward from
@@ -614,17 +683,33 @@ impl Extent2d {
     /// (`ContainsPeriodicPoint2d`; `tol <= 0` means `SM_EFF_ZERO_DEG`, upstream
     /// default `tol = 0`).
     #[must_use]
-    pub fn contains_periodic_point(&self, p: Point2, u_period: f64, v_period: f64, tol: f64) -> (bool, Point2) {
-        let u = self.u_interval().contains_periodic_value(p.x, u_period, tol);
-        let v = self.v_interval().contains_periodic_value(p.y, v_period, tol);
-        (u.contained && v.contained, Vec2::new(u.periodic_value, v.periodic_value))
+    pub fn contains_periodic_point(
+        &self,
+        p: Point2,
+        u_period: f64,
+        v_period: f64,
+        tol: f64,
+    ) -> (bool, Point2) {
+        let u = self
+            .u_interval()
+            .contains_periodic_value(p.x, u_period, tol);
+        let v = self
+            .v_interval()
+            .contains_periodic_value(p.y, v_period, tol);
+        (
+            u.contained && v.contained,
+            Vec2::new(u.periodic_value, v.periodic_value),
+        )
     }
 
     /// The point at normalised coordinates `(nx, ny)` (`(0, 0)` = min, `(1, 1)` =
     /// max), clamped to the extent (`Evaluate`).
     #[must_use]
     pub fn evaluate(&self, nx: f64, ny: f64) -> Point2 {
-        self.clamp_point(Vec2::new(Extent1d::from_raw(self.min.x, self.max.x).evaluate(nx), Extent1d::from_raw(self.min.y, self.max.y).evaluate(ny)))
+        self.clamp_point(Vec2::new(
+            Extent1d::from_raw(self.min.x, self.max.x).evaluate(nx),
+            Extent1d::from_raw(self.min.y, self.max.y).evaluate(ny),
+        ))
     }
 
     /// Normalised coordinates of `p` (snapped to the boundary when within `tol` of
@@ -632,7 +717,11 @@ impl Extent2d {
     /// outside or a side is degenerate and `p` is off it (`Inversion`; upstream
     /// default `tol = SM_EFF_ZERO`).
     pub fn inversion(&self, p: Point2, tol: f64) -> Result<Point2> {
-        let err = || SolidError::Upstream { operation: "geom::extent2d::Extent2d::inversion", code: SM_ERR, entity: None };
+        let err = || SolidError::Upstream {
+            operation: "geom::extent2d::Extent2d::inversion",
+            code: SM_ERR,
+            entity: None,
+        };
         let mut pnt = p;
         if self.is_point_on_boundary(pnt, tol).0 {
             pnt = self.clamp_point(pnt);
@@ -640,7 +729,10 @@ impl Extent2d {
         if !self.contains_point(pnt, tol) {
             return Err(err());
         }
-        let n = Vec2::new(normalise(pnt.x - self.min.x, self.max.x - self.min.x), normalise(pnt.y - self.min.y, self.max.y - self.min.y));
+        let n = Vec2::new(
+            normalise(pnt.x - self.min.x, self.max.x - self.min.x),
+            normalise(pnt.y - self.min.y, self.max.y - self.min.y),
+        );
         if n.x == -1.0 || n.y == -1.0 {
             return Err(err());
         }
@@ -721,7 +813,13 @@ impl Extent2d {
     /// enlarged by `tol_u` / `tol_v` (defaults `100 SM_EFF_ZERO` and `tol_u`);
     /// `None` when the line misses it (`IntersectWithInfiniteLine`).
     #[must_use]
-    pub fn intersect_with_infinite_line(&self, p: Point2, v: Vec2, tol_u: Option<f64>, tol_v: Option<f64>) -> Option<Extent1d> {
+    pub fn intersect_with_infinite_line(
+        &self,
+        p: Point2,
+        v: Vec2,
+        tol_u: Option<f64>,
+        tol_v: Option<f64>,
+    ) -> Option<Extent1d> {
         let mut ivl = Extent1d::new();
         let tol_u = tol_u.unwrap_or(EFF_ZERO * 100.0);
         let tol_v = tol_v.unwrap_or(tol_u);
@@ -770,13 +868,24 @@ impl Extent2d {
     /// Maps `p` from this domain to `other` through normalised coordinates,
     /// swapping u and v when `switch_params`; [`SolidError::Upstream`] `SM_ERR` when
     /// [`Extent2d::inversion`] fails (`Point2dMapToDomain`).
-    pub fn point_map_to_domain(&self, p: Point2, other: &Self, switch_params: bool) -> Result<Point2> {
-        let n = self.inversion(p, EFF_ZERO).map_err(|_| SolidError::Upstream {
-            operation: "geom::extent2d::Extent2d::point_map_to_domain",
-            code: SM_ERR,
-            entity: None,
-        })?;
-        Ok(if switch_params { other.evaluate(n.y, n.x) } else { other.evaluate(n.x, n.y) })
+    pub fn point_map_to_domain(
+        &self,
+        p: Point2,
+        other: &Self,
+        switch_params: bool,
+    ) -> Result<Point2> {
+        let n = self
+            .inversion(p, EFF_ZERO)
+            .map_err(|_| SolidError::Upstream {
+                operation: "geom::extent2d::Extent2d::point_map_to_domain",
+                code: SM_ERR,
+                entity: None,
+            })?;
+        Ok(if switch_params {
+            other.evaluate(n.y, n.x)
+        } else {
+            other.evaluate(n.x, n.y)
+        })
     }
 }
 
@@ -800,7 +909,10 @@ mod tests {
         assert_eq!((e.min(), e.max()), (p(-1.0, -4.0), p(3.0, -8.0)));
         let mut u = Extent2d::from_bounds(-2.0, 1.0, INFINITE_PARAMETER, INFINITE_PARAMETER);
         u.scale(3.0, Some(2.0));
-        assert_eq!((u.min(), u.max()), (p(-6.0, 2.0), p(INFINITE_PARAMETER, INFINITE_PARAMETER)));
+        assert_eq!(
+            (u.min(), u.max()),
+            (p(-6.0, 2.0), p(INFINITE_PARAMETER, INFINITE_PARAMETER))
+        );
     }
 
     /// `my_test_extent2d` (`tests/prog_test/src/smCurveTest.cpp:2688`), owned parts.
@@ -832,7 +944,9 @@ mod tests {
         let e6 = Extent2d::from_bounds(-4.0, -2.0, -3.0, -1.0);
         let u = e1.union(&e6);
         assert_eq!((u.min(), u.max()), (p(-4.0, -2.0), p(3.0, 4.0)));
-        let i = e1.intersect(&Extent2d::from_bounds(0.0, 0.0, 4.0, 3.0)).unwrap();
+        let i = e1
+            .intersect(&Extent2d::from_bounds(0.0, 0.0, 4.0, 3.0))
+            .unwrap();
         assert_eq!(i.max(), p(3.0, 3.0));
         assert!(e1.intersect(&e6).is_err());
 
@@ -875,16 +989,25 @@ mod tests {
 
         let e2 = Extent2d::from_bounds(4.0, 5.0, 4.1, 5.1);
         let (cu, cv) = e2.classify_point(p(1.1, 2.1), 0.2, None);
-        assert_eq!((cu, cv), (ExtentPointType::Outside, ExtentPointType::Outside));
+        assert_eq!(
+            (cu, cv),
+            (ExtentPointType::Outside, ExtentPointType::Outside)
+        );
         let (cu, cv) = e1.classify_point(p(1.1, 2.1), 0.2, None);
         assert_eq!((cu, cv), (ExtentPointType::Start, ExtentPointType::Start));
         let (cu, cv) = e1.classify_point(p(1.1, 2.1), EFF_ZERO, None);
         assert_eq!((cu, cv), (ExtentPointType::Inside, ExtentPointType::Inside));
 
-        assert_eq!(e1.is_point_on_boundary(p(1.1, 2.1), 0.2), (true, p(1.0, 1.0)));
+        assert_eq!(
+            e1.is_point_on_boundary(p(1.1, 2.1), 0.2),
+            (true, p(1.0, 1.0))
+        );
         assert!(!e1.is_point_on_boundary(p(1.1, 2.1), EFF_ZERO).0);
 
-        assert_eq!(e1.contains_periodic_point(p(8.9, 3.0), 4.0, 0.0, 0.2), (true, p(1.0, 3.0)));
+        assert_eq!(
+            e1.contains_periodic_point(p(8.9, 3.0), 4.0, 0.0, 0.2),
+            (true, p(1.0, 3.0))
+        );
         assert!(!e1.contains_periodic_point(p(8.9, 3.0), 4.0, 0.0, 0.0).0);
 
         assert_eq!(e1.evaluate(0.5, 0.5), p(2.0, 3.0));
@@ -893,16 +1016,23 @@ mod tests {
         assert_eq!(e1.clamp_point(p(0.0, 0.0)), p(1.0, 2.0));
         assert_eq!(e1.clip_line(p(2.0, 3.0), p(0.0, 1.0), 4.0), 1.0);
 
-        let ivl = e1.intersect_with_infinite_line(p(0.0, 3.1), p(1.0, 1.0), Some(0.2), None).unwrap();
+        let ivl = e1
+            .intersect_with_infinite_line(p(0.0, 3.1), p(1.0, 1.0), Some(0.2), None)
+            .unwrap();
         assert!((ivl.min() - 0.9).abs() <= EFF_ZERO);
         assert_eq!(ivl.max(), 1.0);
-        assert!(e1.intersect_with_infinite_line(p(0.0, 3.1), p(1.0, 1.0), None, None).is_none());
+        assert!(e1
+            .intersect_with_infinite_line(p(0.0, 3.1), p(1.0, 1.0), None, None)
+            .is_none());
 
         assert!(!e1.u_left_eval(2.5));
         assert!(e1.v_left_eval(2.5));
 
         let e2 = Extent2d::from_bounds(4.0, 0.0, 10.0, 8.0);
-        assert_eq!(e1.point_map_to_domain(p(2.0, 3.0), &e2, false).unwrap(), p(7.0, 4.0));
+        assert_eq!(
+            e1.point_map_to_domain(p(2.0, 3.0), &e2, false).unwrap(),
+            p(7.0, 4.0)
+        );
     }
 
     #[test]
@@ -916,10 +1046,16 @@ mod tests {
     #[test]
     fn unbounded_ends_do_not_expand() {
         let mut e = Extent2d::from_bounds(-INFINITE_PARAMETER, 0.0, 1.0, INFINITE_PARAMETER);
-        assert_eq!(e.boundary_types(), [BoundaryType::UnboundedMin, BoundaryType::UnboundedMax]);
+        assert_eq!(
+            e.boundary_types(),
+            [BoundaryType::UnboundedMin, BoundaryType::UnboundedMax]
+        );
         assert!(!e.is_bounded());
         e.expand_absolute(1.0);
-        assert_eq!(e, Extent2d::from_bounds(-INFINITE_PARAMETER, -1.0, 2.0, INFINITE_PARAMETER));
+        assert_eq!(
+            e,
+            Extent2d::from_bounds(-INFINITE_PARAMETER, -1.0, 2.0, INFINITE_PARAMETER)
+        );
     }
 
     #[test]

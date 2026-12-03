@@ -67,10 +67,12 @@ use super::form::{binom, gn_form_normalized, GnSectionFormT};
 use super::interval::{cmax, cmin, round_down, round_up, Ivl};
 use super::series::{v_hull, GnScalar, Ser, Trunc, VSer, MAX_E, MAX_S, TAYLOR, V3, VZ};
 use super::station::{
-    ders_basis, gn_evaluate, gn_evaluate_vn, gn_jacobian, gn_solve_station_counted, gn_top_jets, knot, smax, solve4, span, GnStation, GnSystem,
-    Nurbs, Partials,
+    ders_basis, gn_evaluate, gn_evaluate_vn, gn_jacobian, gn_solve_station_counted, gn_top_jets,
+    knot, smax, solve4, span, GnStation, GnSystem, Nurbs, Partials,
 };
-use super::tay::{gn_half_angle, gn_invert, gn_target, tay_sqrt, GnAreaCells, Ring, Tay, TayScalar, TAY};
+use super::tay::{
+    gn_half_angle, gn_invert, gn_target, tay_sqrt, GnAreaCells, Ring, Tay, TayScalar, TAY,
+};
 use crate::error::{Result, SolidError};
 use crate::kernel::Kernel;
 use crate::nurbs::b_spline_curve::BSplineCurve;
@@ -130,7 +132,11 @@ impl NurbsCurve {
         let rational = ws.len() == cps.len();
         let mut pw = Vec::new();
         for (i, cp) in cps.iter().enumerate() {
-            let w = if rational { ws.get(i).copied().unwrap_or(f64::NAN) } else { 1.0 };
+            let w = if rational {
+                ws.get(i).copied().unwrap_or(f64::NAN)
+            } else {
+                1.0
+            };
             let positive = w > 0.0;
             if !positive {
                 return Err(SolidError::sm_err(OP));
@@ -168,7 +174,12 @@ const IZ: Ivl = Ivl::new(0.0, 0.0);
 /// # Errors
 ///
 /// `SM_ERR` when no piece covers `s`.
-pub fn curve_derivs_over(cn: &NurbsCurve, s: Ivl, ld: usize, piece: Option<usize>) -> Result<Vec<V3<Ivl>>> {
+pub fn curve_derivs_over(
+    cn: &NurbsCurve,
+    s: Ivl,
+    ld: usize,
+    piece: Option<usize>,
+) -> Result<Vec<V3<Ivl>>> {
     let k0 = piece.unwrap_or_else(|| span(&cn.u, cn.p, cn.n, s.lo));
     let k1 = piece.unwrap_or_else(|| span(&cn.u, cn.p, cn.n, s.hi));
     let fixed = piece.is_some();
@@ -181,8 +192,16 @@ pub fn curve_derivs_over(cn: &NurbsCurve, s: Ivl, ld: usize, piece: Option<usize
         if !has_span {
             continue; // a knot repeated: no span
         }
-        let a = if k == p || fixed { s.lo } else { cmax(s.lo, knot(&cn.u, ki)) };
-        let b = if k + 1 == cn.n || fixed { s.hi } else { cmin(s.hi, knot(&cn.u, ki + 1)) };
+        let a = if k == p || fixed {
+            s.lo
+        } else {
+            cmax(s.lo, knot(&cn.u, ki))
+        };
+        let b = if k + 1 == cn.n || fixed {
+            s.hi
+        } else {
+            cmin(s.hi, knot(&cn.u, ki + 1))
+        };
         // an interval that ends on a knot is the span it lies in, not also the next one's
         // end point
         if a > b || (a == b && s.lo < s.hi) {
@@ -248,7 +267,11 @@ pub fn curve_derivs_over(cn: &NurbsCurve, s: Ivl, ld: usize, piece: Option<usize
                 v.z = v.z - Ivl::from(c) * wi * cdi.z;
             }
             if let Some(cd) = cv.get_mut(d) {
-                *cd = V3 { x: v.x / w0, y: v.y / w0, z: v.z / w0 };
+                *cd = V3 {
+                    x: v.x / w0,
+                    y: v.y / w0,
+                    z: v.z / w0,
+                };
             }
         }
         for (r, c) in rd.iter_mut().zip(&cv) {
@@ -276,7 +299,16 @@ pub fn curve_derivs_over(cn: &NurbsCurve, s: Ivl, ld: usize, piece: Option<usize
 /// `SM_ERR` where the weights are not proved positive over the box ("a face's weights are
 /// not positive over a box").
 #[allow(clippy::too_many_arguments)]
-pub fn nurbs_partials_over_piece(cn: &Nurbs, ku: usize, kv: usize, ua: f64, ub: f64, va: f64, vb: f64, lk: usize) -> Result<Partials<Ivl>> {
+pub fn nurbs_partials_over_piece(
+    cn: &Nurbs,
+    ku: usize,
+    kv: usize,
+    ua: f64,
+    ub: f64,
+    va: f64,
+    vb: f64,
+    lk: usize,
+) -> Result<Partials<Ivl>> {
     let um = 0.5 * (ua + ub);
     let vm = 0.5 * (va + vb);
     let nu = ders_basis(&cn.u, ku, cn.p, Ivl::from(um), cn.p);
@@ -334,7 +366,10 @@ pub fn nurbs_partials_over_piece(cn: &Nurbs, ku: usize, kv: usize, ua: f64, ub: 
                     }
                 }
             }
-            if let (Some(ab), Some(wab)) = (av.get_mut(a).and_then(|r| r.get_mut(b)), wv.get_mut(a).and_then(|r| r.get_mut(b))) {
+            if let (Some(ab), Some(wab)) = (
+                av.get_mut(a).and_then(|r| r.get_mut(b)),
+                wv.get_mut(a).and_then(|r| r.get_mut(b)),
+            ) {
                 let [x, y, z, w] = h;
                 *ab = V3 { x, y, z };
                 *wab = w;
@@ -371,7 +406,15 @@ pub fn nurbs_partials_over_piece(cn: &Nurbs, ku: usize, kv: usize, ua: f64, ub: 
                     v3.z = v3.z - c * pij.z;
                 }
             }
-            out.set(a, b, V3 { x: v3.x / w00, y: v3.y / w00, z: v3.z / w00 });
+            out.set(
+                a,
+                b,
+                V3 {
+                    x: v3.x / w00,
+                    y: v3.y / w00,
+                    z: v3.z / w00,
+                },
+            );
         }
     }
     Ok(out)
@@ -385,7 +428,12 @@ pub fn nurbs_partials_over_piece(cn: &Nurbs, ku: usize, kv: usize, ua: f64, ub: 
 /// # Errors
 ///
 /// Those of [`curve_derivs_over`]; `SM_ERR` where the tangent is not proved non-zero.
-pub fn leader_series_over(leader: &NurbsCurve, s: Ivl, tr: Trunc, piece: Option<usize>) -> Result<(VSer<Ivl>, VSer<Ivl>)> {
+pub fn leader_series_over(
+    leader: &NurbsCurve,
+    s: Ivl,
+    tr: Trunc,
+    piece: Option<usize>,
+) -> Result<(VSer<Ivl>, VSer<Ivl>)> {
     let sigma = Trunc::new(tr.s(), 0)?;
     let piece = piece.unwrap_or_else(|| span(&leader.u, leader.p, leader.n, s.mid()));
     let d = curve_derivs_over(leader, s, tr.s() + 1, Some(piece))?;
@@ -423,7 +471,11 @@ pub fn leader_series_over(leader: &NurbsCurve, s: Ivl, tr: Trunc, piece: Option<
 /// # Errors
 ///
 /// [`SolidError::Unsupported`] for such a knot or `s`; those of [`leader_series_over`].
-pub fn leader_series_piecewise(leader: &NurbsCurve, s: Ivl, tr: Trunc) -> Result<(VSer<Ivl>, VSer<Ivl>)> {
+pub fn leader_series_piecewise(
+    leader: &NurbsCurve,
+    s: Ivl,
+    tr: Trunc,
+) -> Result<(VSer<Ivl>, VSer<Ivl>)> {
     let hull = |a: &mut VSer<Ivl>, b: &VSer<Ivl>| {
         for (sa, sb) in a.a.iter_mut().zip(&b.a) {
             for (ra, rb) in sa.c.iter_mut().zip(&sb.c) {
@@ -465,7 +517,10 @@ impl<'a> GnLaw<'a> {
     ///
     /// Those of [`NurbsCurve::of`].
     pub fn of(curve: &'a BSplineCurve) -> Result<Self> {
-        Ok(Self { curve, n: NurbsCurve::of(curve)? })
+        Ok(Self {
+            curve,
+            n: NurbsCurve::of(curve)?,
+        })
     }
 }
 
@@ -477,7 +532,12 @@ impl<'a> GnLaw<'a> {
 ///
 /// Those of the law's evaluation; `SM_ERR` where the radius is not positive ("the radius
 /// law is not positive").
-pub fn law_series(law: Option<&GnLaw<'_>>, s: f64, order: usize, before: bool) -> Result<Option<Ser<f64>>> {
+pub fn law_series(
+    law: Option<&GnLaw<'_>>,
+    s: f64,
+    order: usize,
+    before: bool,
+) -> Result<Option<Ser<f64>>> {
     let Some(law) = law else {
         return Ok(None);
     };
@@ -586,7 +646,15 @@ fn system<'a>(
     law: Option<&'a Ser<Ivl>>,
 ) -> GnSystem<'a, Ivl> {
     let [p0, p1] = p;
-    GnSystem { p: [p0, p1], leader: *leader, tangent: *tangent, r, side, hold: false, law }
+    GnSystem {
+        p: [p0, p1],
+        leader: *leader,
+        tangent: *tangent,
+        r,
+        side,
+        hold: false,
+        law,
+    }
 }
 
 /// A face's partials over `[ua, ub] x [va, vb]`, enclosed (`sm_FacePartialsOver`,
@@ -623,8 +691,18 @@ pub fn face_partials_over(
 /// knots' range (the face or curve is not defined there). A point `lo = hi` on an inner
 /// knot lies in both spans' closed intervals: it is returned twice, once with each, so a
 /// hull over the parts holds both one-sided values there (#2570).
-pub(crate) fn knot_cuts(knots: &[f64], p: usize, n: usize, lo: f64, hi: f64, continuity: usize) -> Result<Vec<(f64, f64, usize)>> {
-    let refused = |reason| SolidError::Unsupported { operation: OP, reason };
+pub(crate) fn knot_cuts(
+    knots: &[f64],
+    p: usize,
+    n: usize,
+    lo: f64,
+    hi: f64,
+    continuity: usize,
+) -> Result<Vec<(f64, f64, usize)>> {
+    let refused = |reason| SolidError::Unsupported {
+        operation: OP,
+        reason,
+    };
     let (first, last) = (knot(knots, p as isize), knot(knots, n as isize));
     if !(lo >= first && hi <= last && lo <= hi) {
         return Err(refused("a box past the face's knots"));
@@ -644,14 +722,20 @@ pub(crate) fn knot_cuts(knots: &[f64], p: usize, n: usize, lo: f64, hi: f64, con
         if x > lo && x < hi && x != prev {
             let m = knots.iter().filter(|&&y| y == x).count();
             if p.checked_sub(m).is_none_or(|c| c < continuity) {
-                return Err(refused("a box crosses a knot line where the face or curve is not continuous enough"));
+                return Err(refused(
+                    "a box crosses a knot line where the face or curve is not continuous enough",
+                ));
             }
             at.push(x);
         }
         prev = x;
     }
     at.push(hi);
-    Ok(at.iter().zip(at.iter().skip(1)).map(|(&a, &b)| (a, b, span(knots, p, n, 0.5 * (a + b)))).collect())
+    Ok(at
+        .iter()
+        .zip(at.iter().skip(1))
+        .map(|(&a, &b)| (a, b, span(knots, p, n, 0.5 * (a + b))))
+        .collect())
 }
 
 /// Whether `[lo, hi]` lies on more than one piece of `knots` (it crosses an inner knot, or
@@ -683,7 +767,15 @@ pub const FEET_BOX_CONTINUITY: usize = 2;
 /// [`SolidError::Unsupported`] for a crossed knot line of too low a continuity or a box
 /// past the knots; those of [`nurbs_partials_over_piece`].
 #[allow(clippy::too_many_arguments)]
-pub fn nurbs_partials_over_box(cn: &Nurbs, ua: f64, ub: f64, va: f64, vb: f64, lk: usize, continuity: usize) -> Result<Partials<Ivl>> {
+pub fn nurbs_partials_over_box(
+    cn: &Nurbs,
+    ua: f64,
+    ub: f64,
+    va: f64,
+    vb: f64,
+    lk: usize,
+    continuity: usize,
+) -> Result<Partials<Ivl>> {
     let us = knot_cuts(&cn.u, cn.p, cn.nu, ua, ub, continuity)?;
     let vs = knot_cuts(&cn.v, cn.q, cn.nv, va, vb, continuity)?;
     let mut out: Option<Partials<Ivl>> = None;
@@ -776,7 +868,12 @@ pub fn gn_enclose(
     // pieces the ones the faces under it have there)
     for (f, face) in faces_n.iter().enumerate() {
         let su = span(&face.u, face.p, face.nu, 0.5 * (ax(2 * f) + bx(2 * f)));
-        let sv = span(&face.v, face.q, face.nv, 0.5 * (ax(2 * f + 1) + bx(2 * f + 1)));
+        let sv = span(
+            &face.v,
+            face.q,
+            face.nv,
+            0.5 * (ax(2 * f + 1) + bx(2 * f + 1)),
+        );
         if let (Some(u), Some(v)) = (at.ku.get_mut(f), at.kv.get_mut(f)) {
             *u = su;
             *v = sv;
@@ -842,7 +939,10 @@ pub fn gn_enclose_over(
                 nurbs_partials_over_box(n1, l2, h2, l3, h3, lk, FEET_BOX_CONTINUITY)?,
             ]);
         }
-        Ok([face_partials_over(k, n0, d0, ku0, kv0, l0, h0, l1, h1, lk)?, face_partials_over(k, n1, d1, ku1, kv1, l2, h2, l3, h3, lk)?])
+        Ok([
+            face_partials_over(k, n0, d0, ku0, kv0, l0, h0, l1, h1, lk)?,
+            face_partials_over(k, n1, d1, ku1, kv1, l2, h2, l3, h3, lk)?,
+        ])
     };
 
     // the feet's box: Krawczyk's operator from the guesses' hull
@@ -863,7 +963,10 @@ pub fn gn_enclose_over(
     let sg = {
         let pc = gn_try!(partials_over(xm, xm, 2), None);
         let sxc = xm.map(|x| Ser::constant(Ivl::from(x)));
-        let (sg, _) = gn_try!(gn_evaluate(&system(&pc, &leader, &tangent, r, side, law_r), &sxc, point), None);
+        let (sg, _) = gn_try!(
+            gn_evaluate(&system(&pc, &leader, &tangent, r, side, law_r), &sxc, point),
+            None
+        );
         sg
     };
     let mut it = 0;
@@ -872,7 +975,10 @@ pub fn gn_enclose_over(
         // the Jacobian over the box
         let pb = gn_try!(partials_over(bx_.map(|x| x.lo), bx_.map(|x| x.hi), 2), None);
         let sxb = bx_.map(Ser::constant);
-        let jac = gn_try!(gn_jacobian(&system(&pb, &leader, &tangent, r, side, law_r), &sxb), None);
+        let jac = gn_try!(
+            gn_jacobian(&system(&pb, &leader, &tangent, r, side, law_r), &sxb),
+            None
+        );
         let jm = jac.map(|row| row.map(Ivl::mid));
         y = gn_try!(inverse4(&jm), None);
         q = 0.0;
@@ -953,7 +1059,10 @@ pub fn gn_enclose_over(
     // the feet's Taylor coefficients over the span, order by order: x = -Y R + C x,
     // |x| <= rho
     let lk = tr.s() + tr.e() + 1;
-    let pk = gn_try!(partials_over(bx_.map(|x| x.lo), bx_.map(|x| x.hi), lk), None);
+    let pk = gn_try!(
+        partials_over(bx_.map(|x| x.lo), bx_.map(|x| x.hi), lk),
+        None
+    );
     let sysk = system(&pk, &leader, &tangent, r, side, law_r);
     let mut sx = bx_.map(Ser::constant);
     for tot in 1..=(tr.s() + tr.e()) {
@@ -1001,14 +1110,28 @@ pub fn gn_enclose_over(
     for ((dsf, dsl), pf) in ds.iter_mut().zip(ds_lo.iter_mut()).zip(&pk) {
         let su = pf.at(1, 0);
         let sv = pf.at(0, 1);
-        let du = crate::geom::vector3d::sqrt(su.x.mag() * su.x.mag() + su.y.mag() * su.y.mag() + su.z.mag() * su.z.mag());
-        let dv = crate::geom::vector3d::sqrt(sv.x.mag() * sv.x.mag() + sv.y.mag() * sv.y.mag() + sv.z.mag() * sv.z.mag());
+        let du = crate::geom::vector3d::sqrt(
+            su.x.mag() * su.x.mag() + su.y.mag() * su.y.mag() + su.z.mag() * su.z.mag(),
+        );
+        let dv = crate::geom::vector3d::sqrt(
+            sv.x.mag() * sv.x.mag() + sv.y.mag() * sv.y.mag() + sv.z.mag() * sv.z.mag(),
+        );
         *dsf = [du, dv];
-        let lu = crate::geom::vector3d::sqrt(su.x.mig() * su.x.mig() + su.y.mig() * su.y.mig() + su.z.mig() * su.z.mig());
-        let lv = crate::geom::vector3d::sqrt(sv.x.mig() * sv.x.mig() + sv.y.mig() * sv.y.mig() + sv.z.mig() * sv.z.mig());
+        let lu = crate::geom::vector3d::sqrt(
+            su.x.mig() * su.x.mig() + su.y.mig() * su.y.mig() + su.z.mig() * su.z.mig(),
+        );
+        let lv = crate::geom::vector3d::sqrt(
+            sv.x.mig() * sv.x.mig() + sv.y.mig() * sv.y.mig() + sv.z.mig() * sv.z.mig(),
+        );
         *dsl = [lu, lv];
     }
-    Ok(Some(Enclosure { f, x: sx, ds, ds_lo, v }))
+    Ok(Some(Enclosure {
+        f,
+        x: sx,
+        ds,
+        ds_lo,
+        v,
+    }))
 }
 
 /// `std::min` of the loop bound `i <= tr.s && i <= lTot`.
@@ -1027,7 +1150,14 @@ fn cmin_usize(a: usize, b: usize) -> usize {
 /// the uv curves' bound and least value as the fork takes them,
 /// `(|S_u| + |S_v|) max(|u''''|, |v''''|)` (#2690: `gn_certify_span` steers its levels by
 /// these, and certifies by `uv4`).
-pub type Fourth = ([[f64; MAX_E + 1]; 2], [f64; 2], [[f64; MAX_E + 1]; 2], [f64; 2], [f64; 2], [f64; 2]);
+pub type Fourth = (
+    [[f64; MAX_E + 1]; 2],
+    [f64; 2],
+    [[f64; MAX_E + 1]; 2],
+    [f64; 2],
+    [f64; 2],
+    [f64; 2],
+);
 
 /// The Taylor-form bound `sum_{j<M} (4+j)! |c[4+j](m)| (h/2)^j / j!` plus the remainder
 /// `(4+M)! |c[4+M](box)| (h/2)^M / M!`, `M = SM_GN_TAYLOR`, of one coefficient row.
@@ -1076,7 +1206,9 @@ pub fn gn_fourth_over(
     side: [f64; 2],
     n: usize,
 ) -> Result<Fourth> {
-    let (fourth, _) = gn_fourth_over_series(k, faces_n, leader_n, faces, center, a, b, r, side, n, None, 0, None)?;
+    let (fourth, _) = gn_fourth_over_series(
+        k, faces_n, leader_n, faces, center, a, b, r, side, n, None, 0, None,
+    )?;
     Ok(fourth)
 }
 
@@ -1123,10 +1255,32 @@ pub fn gn_fourth_over_series(
     defs: Option<&mut GnDefs<'_>>,
 ) -> Result<(Fourth, Option<PieceSeries>)> {
     let mut defs = defs;
-    let none: (Fourth, Option<PieceSeries>) =
-        (([[f64::INFINITY; MAX_E + 1]; 2], [f64::INFINITY; 2], [[0.0; MAX_E + 1]; 2], [0.0; 2], [f64::INFINITY; 2], [0.0; 2]), None);
+    let none: (Fourth, Option<PieceSeries>) = (
+        (
+            [[f64::INFINITY; MAX_E + 1]; 2],
+            [f64::INFINITY; 2],
+            [[0.0; MAX_E + 1]; 2],
+            [0.0; 2],
+            [f64::INFINITY; 2],
+            [0.0; 2],
+        ),
+        None,
+    );
     let h = b.s - a.s;
-    let Some(e5) = gn_enclose(k, faces_n, leader_n, a, b, r, side, n, 4 + TAYLOR + extra, law, defs.as_deref_mut())? else {
+    let Some(e5) = gn_enclose(
+        k,
+        faces_n,
+        leader_n,
+        a,
+        b,
+        r,
+        side,
+        n,
+        4 + TAYLOR + extra,
+        law,
+        defs.as_deref_mut(),
+    )?
+    else {
         return Ok(none);
     };
     // the middle's station, and the series there
@@ -1141,15 +1295,54 @@ pub fn gn_fourth_over_series(
     let point = Trunc::new(0, 0)?;
     let tol = 1.0e-9 * smax(1.0, sm.length());
     let mid_r = gn_try!(law_series(law, mid, 0, false), none);
-    let smid = gn_try!(gn_solve_station_counted(k, faces, center, mid, seed, r, side, point, tol, mid_r.as_ref()).0, none);
-    let Some(e4) = gn_enclose(k, faces_n, leader_n, &smid, &smid, r, side, n, 4 + TAYLOR - 1 + extra, law, defs)? else {
+    let smid = gn_try!(
+        gn_solve_station_counted(
+            k,
+            faces,
+            center,
+            mid,
+            seed,
+            r,
+            side,
+            point,
+            tol,
+            mid_r.as_ref()
+        )
+        .0,
+        none
+    );
+    let Some(e4) = gn_enclose(
+        k,
+        faces_n,
+        leader_n,
+        &smid,
+        &smid,
+        r,
+        side,
+        n,
+        4 + TAYLOR - 1 + extra,
+        law,
+        defs,
+    )?
+    else {
         return Ok(none);
     };
-    let series = PieceSeries { f: e5.f, v: e5.v, fm: e4.f, vm: e4.v, mid };
+    let series = PieceSeries {
+        f: e5.f,
+        v: e5.v,
+        fm: e4.f,
+        vm: e4.v,
+        mid,
+    };
     let (mut m4, mut uv4, mut m4_lo, mut uv4_lo, mut uv4_fork, mut uv4_lo_fork) = none.0;
     // the uv curves' fourth derivatives, in the same Taylor form, each times the face's
     // partial in its parameter over the span's box (#2690)
-    for (f, ((uvf, uvk), dsf)) in uv4.iter_mut().zip(uv4_fork.iter_mut()).zip(&e5.ds).enumerate() {
+    for (f, ((uvf, uvk), dsf)) in uv4
+        .iter_mut()
+        .zip(uv4_fork.iter_mut())
+        .zip(&e5.ds)
+        .enumerate()
+    {
         let (mut sum, mut dmax) = (0.0_f64, 0.0_f64);
         for (c, &dsc) in ((2 * f)..(2 * f + 2)).zip(dsf) {
             let (Some(x4), Some(x5)) = (e4.x.get(c), e5.x.get(c)) else {
@@ -1164,7 +1357,12 @@ pub fn gn_fourth_over_series(
         *uvk = dmax * dsf.iter().sum::<f64>();
     }
     // the same, least: the middle's 4! c[4] alone, each times the face's least partial
-    for (f, ((uvl, uvk), dsl)) in uv4_lo.iter_mut().zip(uv4_lo_fork.iter_mut()).zip(&e4.ds_lo).enumerate() {
+    for (f, ((uvl, uvk), dsl)) in uv4_lo
+        .iter_mut()
+        .zip(uv4_lo_fork.iter_mut())
+        .zip(&e4.ds_lo)
+        .enumerate()
+    {
         let (mut sum, mut dlo) = (0.0_f64, 0.0_f64);
         for (c, &dsc) in ((2 * f)..(2 * f + 2)).zip(dsl) {
             let Some(x4) = e4.x.get(c) else {
@@ -1198,7 +1396,10 @@ pub fn gn_fourth_over_series(
             *m4lfk = crate::geom::vector3d::sqrt(sq);
         }
     }
-    Ok(((m4, uv4, m4_lo, uv4_lo, uv4_fork, uv4_lo_fork), Some(series)))
+    Ok((
+        (m4, uv4, m4_lo, uv4_lo, uv4_fork, uv4_lo_fork),
+        Some(series),
+    ))
 }
 
 /// `sm_GnVarying`: a section whose thumbweight varies along s (the equal area one,
@@ -1297,12 +1498,15 @@ pub fn gn_row_terms_over(
         for i in 0..=K {
             for l in 0..=i {
                 if i < K {
-                    let t = (vat(fm0, q, l, 0) - vat(cm, q, l, 0)) * (vat(fm1, q, i - l, 0) - vat(cm, q, i - l, 0));
+                    let t = (vat(fm0, q, l, 0) - vat(cm, q, l, 0))
+                        * (vat(fm1, q, i - l, 0) - vat(cm, q, i - l, 0));
                     if let Some(xi) = x_mid.get_mut(i) {
                         *xi = *xi + t;
                     }
                 } else {
-                    x_top = x_top + (vat(f0, q, l, 0) - vat(centre, q, l, 0)) * (vat(f1, q, i - l, 0) - vat(centre, q, i - l, 0));
+                    x_top = x_top
+                        + (vat(f0, q, l, 0) - vat(centre, q, l, 0))
+                            * (vat(f1, q, i - l, 0) - vat(centre, q, i - l, 0));
                 }
             }
         }
@@ -1393,7 +1597,8 @@ pub fn gn_row_terms_over(
         if !(dx.is_finite() && dy.is_finite() && dwlo > 0.0) {
             return false;
         }
-        let (Some(xj), Some(yj), Some(lj)) = (rt.x.get_mut(j), rt.y.get_mut(j), rt.w_lo.get_mut(j)) else {
+        let (Some(xj), Some(yj), Some(lj)) = (rt.x.get_mut(j), rt.y.get_mut(j), rt.w_lo.get_mut(j))
+        else {
             return false;
         };
         *xj = cmax(*xj, dx);
@@ -1418,7 +1623,12 @@ pub type ArcRows<S> = ([[Tay<S>; 3]; 3], [Tay<S>; 3]);
 /// over a ring S (`f64`, or intervals). `None` where a radius is not positive or the arc
 /// is a half turn or more (no single arc).
 #[must_use]
-pub fn arc_rows<S: TayScalar + GnScalar>(rho1: &[Tay<S>; 3], rho2: &[Tay<S>; 3], m: &[Tay<S>; 3], o: [f64; 3]) -> Option<ArcRows<S>> {
+pub fn arc_rows<S: TayScalar + GnScalar>(
+    rho1: &[Tay<S>; 3],
+    rho2: &[Tay<S>; 3],
+    m: &[Tay<S>; 3],
+    o: [f64; 3],
+) -> Option<ArcRows<S>> {
     let mut b11 = Tay::<S>::zero();
     let mut b22 = Tay::<S>::zero();
     let mut b12 = Tay::<S>::zero();
@@ -1501,7 +1711,12 @@ pub fn arc_row_terms_over(
             for (i, a) in ac_mid.iter_mut().enumerate() {
                 *a = vat(cm, q, i + 1, 0) * Ivl::from((i + 1) as f64);
             }
-            *dq = centred(&ac_mid, vat(centre, q, K + 1, 0) * Ivl::from((K + 1) as f64), K, d);
+            *dq = centred(
+                &ac_mid,
+                vat(centre, q, K + 1, 0) * Ivl::from((K + 1) as f64),
+                K,
+                d,
+            );
         }
         let mut dd = Tay::<Ivl>::zero();
         let mut bd = Tay::<Ivl>::zero();
@@ -1542,7 +1757,8 @@ pub fn arc_row_terms_over(
         if !(dx.is_finite() && dy.is_finite() && dwlo > 0.0) {
             return false;
         }
-        let (Some(xj), Some(yj), Some(lj)) = (rt.x.get_mut(j), rt.y.get_mut(j), rt.w_lo.get_mut(j)) else {
+        let (Some(xj), Some(yj), Some(lj)) = (rt.x.get_mut(j), rt.y.get_mut(j), rt.w_lo.get_mut(j))
+        else {
             return false;
         };
         *xj = cmax(*xj, dx);
@@ -1604,7 +1820,10 @@ pub fn gn_certify_span(
     let h = b.s - a.s;
     let mut last = f64::INFINITY;
     // the varying thumbweight's fixed one wb and point O: the first station's
-    let mut bar = GnSectionFormT::<Ivl> { w: Vec::new(), g: [Vec::new(), Vec::new()] };
+    let mut bar = GnSectionFormT::<Ivl> {
+        w: Vec::new(),
+        g: [Vec::new(), Vec::new()],
+    };
     let mut o = [0.0_f64; 3];
     // the ball's circle (n = 1, cc08236): its arc's rows all vary along s, about the first
     // station's centre
@@ -1648,7 +1867,20 @@ pub fn gn_certify_span(
             let point = Trunc::new(0, 0)?;
             let tol = 1.0e-9 * smax(1.0, sm.length());
             let end_r = gn_try!(law_series(law, s, 0, false), bound_out);
-            match gn_solve_station_counted(k, faces, center, s, seed, r, side, point, tol, end_r.as_ref()).0 {
+            match gn_solve_station_counted(
+                k,
+                faces,
+                center,
+                s,
+                seed,
+                r,
+                side,
+                point,
+                tol,
+                end_r.as_ref(),
+            )
+            .0
+            {
                 Ok(st) => ends.push(st),
                 // a cancel (#2136) is not an unsolved piece: it ends the operation
                 Err(e @ SolidError::Cancelled { .. }) => return Err(e),
@@ -1667,8 +1899,13 @@ pub fn gn_certify_span(
         let mut uv4_lo_fork = [0.0_f64; 2];
         let mut proved = true;
         let ld = bar.w.len();
-        let mut rows =
-            GnRowTerms { x: vec![0.0; ld], y: vec![0.0; ld], w_lo: vec![f64::INFINITY; ld], r: 0.0, w: [f64::INFINITY, f64::NEG_INFINITY] };
+        let mut rows = GnRowTerms {
+            x: vec![0.0; ld],
+            y: vec![0.0; ld],
+            w_lo: vec![f64::INFINITY; ld],
+            r: 0.0,
+            w: [f64::INFINITY, f64::NEG_INFINITY],
+        };
         for pair in ends.windows(2) {
             if !proved {
                 break;
@@ -1731,7 +1968,9 @@ pub fn gn_certify_span(
                             let t = (ps.mid - a.s) / h;
                             let d = Ivl::new(ea.s, eb.s) - Ivl::from(ps.mid);
                             let guess = (1.0 - t) * a.w + t * b.w;
-                            gn_row_terms_over(k, v, &ps.f, &ps.v, &ps.fm, &ps.vm, d, guess, &bar, o, &mut rows)
+                            gn_row_terms_over(
+                                k, v, &ps.f, &ps.v, &ps.fm, &ps.vm, d, guess, &bar, o, &mut rows,
+                            )
                         }
                         None => false,
                     };
@@ -1741,7 +1980,16 @@ pub fn gn_certify_span(
                 proved = match series {
                     Some(ps) => {
                         let d = Ivl::new(ea.s, eb.s) - Ivl::from(ps.mid);
-                        arc_row_terms_over(&ps.f, &ps.v, &ps.fm, &ps.vm, d, o, &mut rows, law.is_some())
+                        arc_row_terms_over(
+                            &ps.f,
+                            &ps.v,
+                            &ps.fm,
+                            &ps.vm,
+                            d,
+                            o,
+                            &mut rows,
+                            law.is_some(),
+                        )
                     }
                     None => false,
                 };
@@ -1763,7 +2011,13 @@ pub fn gn_certify_span(
                     sum += h * h * h * h / 384.0 * m4fk;
                 }
                 da = cmax(da, sum);
-                bound = cmax(bound, cmax(if rows_vary { 0.0 } else { sum }, h * h * h * h / 384.0 * uvf));
+                bound = cmax(
+                    bound,
+                    cmax(
+                        if rows_vary { 0.0 } else { sum },
+                        h * h * h * h / 384.0 * uvf,
+                    ),
+                );
             }
             // the arc: no fixed section, every row's remainder (the varying rows' bound with
             // A = 0)
@@ -1773,13 +2027,19 @@ pub fn gn_certify_span(
             if rows_vary {
                 let kh = h * h * h * h / 384.0;
                 for (j, wj) in bar.w.iter().enumerate() {
-                    let (Some(&lj), Some(&yj), Some(&xj)) = (rows.w_lo.get(j), rows.y.get(j), rows.x.get(j)) else {
+                    let (Some(&lj), Some(&yj), Some(&xj)) =
+                        (rows.w_lo.get(j), rows.y.get(j), rows.x.get(j))
+                    else {
                         break;
                     };
                     let den = lj - kh * yj;
                     let num = wj.hi * da + kh * xj + kh * yj * rows.r;
                     let positive = den > 0.0;
-                    bound = if positive { cmax(bound, num / den) } else { f64::INFINITY };
+                    bound = if positive {
+                        cmax(bound, num / den)
+                    } else {
+                        f64::INFINITY
+                    };
                     if !positive {
                         break;
                     }
@@ -1841,16 +2101,31 @@ mod tests {
     use crate::surface::plane::Plane;
 
     fn plane(origin: Vec3, x_axis: Vec3, y_axis: Vec3) -> Surface {
-        Surface::from(Plane::new(origin, x_axis, y_axis, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0)))
+        Surface::from(Plane::new(
+            origin,
+            x_axis,
+            y_axis,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0),
+        ))
     }
 
     fn nurbs(k: &Kernel, s: &Surface) -> Nurbs {
         Nurbs::of(&as_b_spline(k, s).unwrap().unwrap()).unwrap()
     }
 
-    fn station(k: &Kernel, faces: [&Surface; 2], leader: &BSplineCurve, s: f64, seed: [f64; 4], r: [f64; 2], side: [f64; 2]) -> GnStation {
+    fn station(
+        k: &Kernel,
+        faces: [&Surface; 2],
+        leader: &BSplineCurve,
+        s: f64,
+        seed: [f64; 4],
+        r: [f64; 2],
+        side: [f64; 2],
+    ) -> GnStation {
         let tr = Trunc::new(0, 0).unwrap();
-        super::super::station::gn_solve_station(k, faces, leader, s, seed, r, side, tr, 1e-12).unwrap()
+        super::super::station::gn_solve_station(k, faces, leader, s, seed, r, side, tr, 1e-12)
+            .unwrap()
     }
 
     fn contains(i: Ivl, x: f64) -> bool {
@@ -1871,7 +2146,15 @@ mod tests {
                 pw.extend([i as f64, y, z + 0.25 * y, 1.0]);
             }
         }
-        Nurbs { p: 3, q: 1, nu, nv: 2, u, v: vec![0.0, 0.0, 1.0, 1.0], pw }
+        Nurbs {
+            p: 3,
+            q: 1,
+            nu,
+            nv: 2,
+            u,
+            v: vec![0.0, 0.0, 1.0, 1.0],
+            pw,
+        }
     }
 
     /// A box across a knot line: the piecewise enclosure holds every partial of the face on
@@ -1887,7 +2170,11 @@ mod tests {
         for &u in &[0.9, 0.95, 1.0, 1.05, 1.1] {
             for &v in &[0.2, 0.25, 0.3] {
                 // at the knot itself, either side's piece
-                let spans = if u == 1.0 { vec![3, 4] } else { vec![span(&n.u, 3, n.nu, u)] };
+                let spans = if u == 1.0 {
+                    vec![3, 4]
+                } else {
+                    vec![span(&n.u, 3, n.nu, u)]
+                };
                 for ku in spans {
                     let x = nurbs_partials::<f64>(&n, ku, 1, u, v, 3);
                     for a in 0..=3 {
@@ -1895,7 +2182,10 @@ mod tests {
                             let (p, q) = (x.at(a, b), e.at(a, b));
                             for (c, i) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
                                 let slack = 1e-9 * (1.0 + c.abs());
-                                assert!(i.lo - slack <= c && c <= i.hi + slack, "P[{a}][{b}] at ({u}, {v}): {c} not in {i:?}");
+                                assert!(
+                                    i.lo - slack <= c && c <= i.hi + slack,
+                                    "P[{a}][{b}] at ({u}, {v}): {c} not in {i:?}"
+                                );
                             }
                         }
                     }
@@ -1904,7 +2194,10 @@ mod tests {
                 }
             }
         }
-        assert!(continued_misses, "the left piece continued is not the face past the knot");
+        assert!(
+            continued_misses,
+            "the left piece continued is not the face past the knot"
+        );
         // a point on the knot: both sides' partials (the third u-partial jumps there)
         let at = nurbs_partials_over_box(&n, 1.0, 1.0, 0.25, 0.25, 3, FEET_BOX_CONTINUITY).unwrap();
         let sides = [3, 4].map(|ku| nurbs_partials::<f64>(&n, ku, 1, 1.0, 0.25, 3).at(3, 0).z);
@@ -1914,10 +2207,16 @@ mod tests {
         }
         // a double knot (C^1) crossed by a feet's box is refused; at C^1 asked, enclosed
         let d = cubic_with_knot(2);
-        assert!(matches!(nurbs_partials_over_box(&d, ua, ub, va, vb, 3, FEET_BOX_CONTINUITY), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            nurbs_partials_over_box(&d, ua, ub, va, vb, 3, FEET_BOX_CONTINUITY),
+            Err(SolidError::Unsupported { .. })
+        ));
         assert!(nurbs_partials_over_box(&d, ua, ub, va, vb, 3, 1).is_ok());
         // past the knots
-        assert!(matches!(nurbs_partials_over_box(&n, 1.9, 2.1, va, vb, 2, FEET_BOX_CONTINUITY), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            nurbs_partials_over_box(&n, 1.9, 2.1, va, vb, 2, FEET_BOX_CONTINUITY),
+            Err(SolidError::Unsupported { .. })
+        ));
     }
 
     /// Two planes at a square corner, the ball of radius r on the edge along y (the
@@ -1933,7 +2232,9 @@ mod tests {
         let f1 = plane(Vec3::ZERO, Vec3::X, Vec3::Y); // z = 0, (u, v) = (x, y)
         let f2 = plane(Vec3::ZERO, Vec3::Y, Vec3::Z); // x = 0, (u, v) = (y, z)
         let (r, len) = (2.0, 5.0);
-        let leader = BSplineCurve::create_line_segment(3, Vec3::new(r, 0.0, r), Vec3::new(r, len, r)).unwrap();
+        let leader =
+            BSplineCurve::create_line_segment(3, Vec3::new(r, 0.0, r), Vec3::new(r, len, r))
+                .unwrap();
         let ln = NurbsCurve::of(&leader).unwrap();
         assert_eq!((ln.p, ln.n, ln.u.len()), (1, 2, 4));
         let (n1, n2) = (nurbs(&k, &f1), nurbs(&k, &f2));
@@ -1943,7 +2244,21 @@ mod tests {
         let a = station(&k, faces, &leader, sa, [r, len * sa, len * sa, r], rr, side);
         let b = station(&k, faces, &leader, sb, [r, len * sb, len * sb, r], rr, side);
         let n = 2;
-        let e = gn_enclose(&k, [&n1, &n2], &ln, &a, &b, rr, side, n, 4 + TAYLOR, None, None).unwrap().expect("proved");
+        let e = gn_enclose(
+            &k,
+            [&n1, &n2],
+            &ln,
+            &a,
+            &b,
+            rr,
+            side,
+            n,
+            4 + TAYLOR,
+            None,
+            None,
+        )
+        .unwrap()
+        .expect("proved");
         assert!(contains(e.x[0].c[0][0], r) && contains(e.x[3].c[0][0], r));
         for q in [1, 2] {
             let x = e.x[q].c[0][0];
@@ -1955,14 +2270,31 @@ mod tests {
         for dsf in e.ds {
             assert!(dsf.iter().all(|d| (d - 1.0).abs() < 1e-12), "{dsf:?}");
         }
-        let (m4, uv4, ..) = gn_fourth_over(&k, [&n1, &n2], &ln, faces, &leader, &a, &b, rr, side, n).unwrap();
+        let (m4, uv4, ..) =
+            gn_fourth_over(&k, [&n1, &n2], &ln, faces, &leader, &a, &b, rr, side, n).unwrap();
         for f in 0..2 {
             assert!(uv4[f] >= 0.0 && uv4[f] < 1e-9, "{uv4:?}");
             for kk in 0..=n {
                 assert!(m4[f][kk] >= 0.0 && m4[f][kk] < 1e-9, "{m4:?}");
             }
         }
-        let bound = gn_certify_span(&k, [&n1, &n2], &ln, faces, &leader, &a, &b, rr, side, n, 1e-6, None, None, None).unwrap();
+        let bound = gn_certify_span(
+            &k,
+            [&n1, &n2],
+            &ln,
+            faces,
+            &leader,
+            &a,
+            &b,
+            rr,
+            side,
+            n,
+            1e-6,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         assert!((0.0..1e-9).contains(&bound), "{bound}");
     }
 
@@ -2009,11 +2341,30 @@ mod tests {
         let k = Kernel::default();
         let (big_r, r) = (3.0, 1.0);
         let fp = plane(Vec3::ZERO, Vec3::X, Vec3::Y);
-        let mut cyl = Cone::new_cylinder_bounded(Vec3::new(0.0, 0.0, -2.0), Vec3::X, Vec3::Y, big_r, 0.0, 360.0, 10.0, false, false, false);
+        let mut cyl = Cone::new_cylinder_bounded(
+            Vec3::new(0.0, 0.0, -2.0),
+            Vec3::X,
+            Vec3::Y,
+            big_r,
+            0.0,
+            360.0,
+            10.0,
+            false,
+            false,
+            false,
+        );
         cyl.make_nurb(&k).unwrap();
         let fc = Surface::from(cyl);
         let frame = Axis2Placement::new(Vec3::new(0.0, 0.0, r), Vec3::X, Vec3::Y);
-        let leader = BSplineCurve::create_circle_segment(3, &frame, big_r + r, 10.0, 80.0, NurbCircleParam::Quadratic).unwrap();
+        let leader = BSplineCurve::create_circle_segment(
+            3,
+            &frame,
+            big_r + r,
+            10.0,
+            80.0,
+            NurbCircleParam::Quadratic,
+        )
+        .unwrap();
         let ln = NurbsCurve::of(&leader).unwrap();
         let (np, nc) = (nurbs(&k, &fp), nurbs(&k, &fc));
         let faces = [&fp, &fc];
@@ -2025,7 +2376,14 @@ mod tests {
             Vec3::new(l.x * q, l.y * q, r)
         };
         let (cu, cv) = nearest_uv(&nc, foot_c(0.45));
-        let pc = nurbs_partials(&nc, span(&nc.u, nc.p, nc.nu, cu), span(&nc.v, nc.q, nc.nv, cv), cu, cv, 1);
+        let pc = nurbs_partials(
+            &nc,
+            span(&nc.u, nc.p, nc.nu, cu),
+            span(&nc.v, nc.q, nc.nv, cv),
+            cu,
+            cv,
+            1,
+        );
         let nrm = vec3(pc.at(1, 0)).cross(vec3(pc.at(0, 1)));
         let out = foot_c(0.45) - Vec3::new(0.0, 0.0, r);
         let side_c = if nrm.dot(out) > 0.0 { 1.0 } else { -1.0 };
@@ -2038,7 +2396,11 @@ mod tests {
         let (sa, sb) = (0.4, 0.42);
         let (a, b) = (st(sa), st(sb));
         // the stations are the closed form's
-        let fa = vec3(V3 { x: a.f[1].a[0].c[0][0], y: a.f[1].a[1].c[0][0], z: a.f[1].a[2].c[0][0] });
+        let fa = vec3(V3 {
+            x: a.f[1].a[0].c[0][0],
+            y: a.f[1].a[1].c[0][0],
+            z: a.f[1].a[2].c[0][0],
+        });
         assert!((fa - foot_c(sa)).length() < 1e-9);
         assert!((a.x[0].c[0][0] - lpt(sa).x).abs() < 1e-9);
 
@@ -2059,7 +2421,21 @@ mod tests {
         // hold the closed form's, `(4! c[4][k])`
         let sm = 0.5 * (sa + sb);
         let ms = st(sm);
-        let em = gn_enclose(&k, [&np, &nc], &ln, &ms, &ms, rr, side, n, 4 + TAYLOR - 1, None, None).unwrap().expect("proved at a point");
+        let em = gn_enclose(
+            &k,
+            [&np, &nc],
+            &ln,
+            &ms,
+            &ms,
+            rr,
+            side,
+            n,
+            4 + TAYLOR - 1,
+            None,
+            None,
+        )
+        .unwrap()
+        .expect("proved at a point");
         let dm = leader.evaluate(sm, 4, true, false).unwrap()[4];
         let holds = |i: Ivl, x: f64| {
             let j = Ivl::from(24.0) * i;
@@ -2075,8 +2451,12 @@ mod tests {
         }
         // the plane's (u, v) is the foot's (x, y)
         assert!(holds(em.x[0].c[4][0], dm.x) && holds(em.x[1].c[4][0], dm.y));
-        let (m4, uv4, ..) = gn_fourth_over(&k, [&np, &nc], &ln, faces, &leader, &a, &b, rr, side, n).unwrap();
-        let want = [[l4, r / (big_r + r) * l4, 0.0], [big_r / (big_r + r) * l4, 0.0, 0.0]];
+        let (m4, uv4, ..) =
+            gn_fourth_over(&k, [&np, &nc], &ln, faces, &leader, &a, &b, rr, side, n).unwrap();
+        let want = [
+            [l4, r / (big_r + r) * l4, 0.0],
+            [big_r / (big_r + r) * l4, 0.0, 0.0],
+        ];
         for f in 0..2 {
             for kk in 0..=n {
                 let (got, w) = (m4[f][kk], want[f][kk]);
@@ -2089,12 +2469,35 @@ mod tests {
 
         let h = sb - sa;
         let target = 1e-3;
-        let bound = gn_certify_span(&k, [&np, &nc], &ln, faces, &leader, &a, &b, rr, side, n, target, None, None, None).unwrap();
+        let bound = gn_certify_span(
+            &k,
+            [&np, &nc],
+            &ln,
+            faces,
+            &leader,
+            &a,
+            &b,
+            rr,
+            side,
+            n,
+            target,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         let jets = h * h * h * h / 384.0 * (want[0][0] + want[0][1]);
         assert!(bound.is_finite() && bound < target, "{bound}");
-        assert!(bound >= jets && bound >= h * h * h * h / 384.0 * wuv, "{bound} {jets}");
+        assert!(
+            bound >= jets && bound >= h * h * h * h / 384.0 * wuv,
+            "{bound} {jets}"
+        );
         // below the target at level 0: the bound is that level's, the pieces' maximum
-        let lvl0 = h * h * h * h / 384.0 * (m4[0][0] + m4[0][1] + m4[0][2]).max(m4[1][0] + m4[1][1] + m4[1][2]).max(uv4[0]).max(uv4[1]);
+        let lvl0 = h * h * h * h / 384.0
+            * (m4[0][0] + m4[0][1] + m4[0][2])
+                .max(m4[1][0] + m4[1][1] + m4[1][2])
+                .max(uv4[0])
+                .max(uv4[1]);
         assert!((bound - lvl0).abs() <= 1e-9 * lvl0, "{bound} {lvl0}");
 
         // a span five times as long: one enclosure over it fails Krawczyk's test, the
@@ -2102,13 +2505,47 @@ mod tests {
         let (lb, hl) = (st(0.5), 0.1);
         let mut l4l = 0.0_f64;
         for i in 0..=500 {
-            let d = leader.evaluate(sa + hl * f64::from(i) / 500.0, 4, true, false).unwrap();
+            let d = leader
+                .evaluate(sa + hl * f64::from(i) / 500.0, 4, true, false)
+                .unwrap();
             l4l = l4l.max(Vec3::new(d[4].x, d[4].y, 0.0).length());
         }
-        let one = gn_enclose(&k, [&np, &nc], &ln, &a, &lb, rr, side, n, 4 + TAYLOR, None, None).unwrap();
+        let one = gn_enclose(
+            &k,
+            [&np, &nc],
+            &ln,
+            &a,
+            &lb,
+            rr,
+            side,
+            n,
+            4 + TAYLOR,
+            None,
+            None,
+        )
+        .unwrap();
         assert!(one.is_none());
-        let long = gn_certify_span(&k, [&np, &nc], &ln, faces, &leader, &a, &lb, rr, side, n, target, None, None, None).unwrap();
+        let long = gn_certify_span(
+            &k,
+            [&np, &nc],
+            &ln,
+            faces,
+            &leader,
+            &a,
+            &lb,
+            rr,
+            side,
+            n,
+            target,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         let jl = hl * hl * hl * hl / 384.0 * (1.0 + r / (big_r + r)) * l4l;
-        assert!(long.is_finite() && long < target && long >= jl, "{long} {jl}");
+        assert!(
+            long.is_finite() && long < target && long >= jl,
+            "{long} {jl}"
+        );
     }
 }

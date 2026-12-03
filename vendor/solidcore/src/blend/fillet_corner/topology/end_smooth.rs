@@ -17,7 +17,9 @@
 use super::{need, new_corner_vertex, radial};
 use crate::blend::fillet_corner::p3::FilletCorner;
 use crate::blend::fillet_executive::session::SolverObject;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletSolverId, FilletVertexType,
+};
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::extent2d::Extent2d;
 use crate::intersect::point_class::PointClassType;
@@ -68,12 +70,32 @@ impl FilletCorner {
     /// boxes, the plane's NURB and the pseudo-topology operations.
     #[allow(clippy::too_many_lines)] // one fork routine
     pub fn make_end_at_smooth_vertex(&mut self, env: EndAtSmoothTopologyEnv<'_>) -> Result<()> {
-        let EndAtSmoothTopologyEnv { k, target, pseudo, corner, solvers, solver_eu_solver } = env;
+        let EndAtSmoothTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+            solver_eu_solver,
+        } = env;
         let nul = || SolidError::null_pointer(OP);
-        let fil_eu = need(self.solver_eus.as_deref().and_then(|eus| eus.first()).copied(), "corner without blended edge use")?;
-        let solver = solver_eu_solver.and_then(|id| solvers.get(id.0 as usize)).and_then(Option::as_ref).map(SolverObject::base).ok_or_else(nul)?;
+        let fil_eu = need(
+            self.solver_eus
+                .as_deref()
+                .and_then(|eus| eus.first())
+                .copied(),
+            "corner without blended edge use",
+        )?;
+        let solver = solver_eu_solver
+            .and_then(|id| solvers.get(id.0 as usize))
+            .and_then(Option::as_ref)
+            .map(SolverObject::base)
+            .ok_or_else(nul)?;
         let geom = solver.first_fillet_geom()?;
-        let faces = [eu1::face(target, fil_eu)?.ok_or_else(nul)?, eu1::face(target, radial(target, fil_eu)?)?.ok_or_else(nul)?];
+        let faces = [
+            eu1::face(target, fil_eu)?.ok_or_else(nul)?,
+            eu1::face(target, radial(target, fil_eu)?)?.ok_or_else(nul)?,
+        ];
         let corner_vertex = need(self.vertex, "corner without vertex")?;
 
         // P: through the vertex, square to the edge
@@ -81,10 +103,20 @@ impl FilletCorner {
         let ivl = edge::interval(target, e)?;
         let at_start = edge::start_vertex(target, e)? == Some(corner_vertex);
         let curve = edge::curve(target, e)?.ok_or_else(nul)?;
-        let pv = curve.evaluate(k, if at_start { ivl.min() } else { ivl.max() }, 1, true, true)?;
+        let pv = curve.evaluate(
+            k,
+            if at_start { ivl.min() } else { ivl.max() },
+            1,
+            true,
+            true,
+        )?;
         let origin = vertex::point(target, corner_vertex)?;
         let normal = pv.get(1).copied().ok_or_else(nul)?.unitize()?;
-        let mut x = if normal.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+        let mut x = if normal.x.abs() < 0.9 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, 1.0, 0.0)
+        };
         x = x - normal * x.dot(normal);
         x = x.unitize()?;
         let y = normal.cross(x).unitize()?;
@@ -120,7 +152,10 @@ impl FilletCorner {
                 Some(fv),
                 OrientType::Unknown,
                 None,
-                CornerLookup { this: Some((Some(corner), self)), ..Default::default() },
+                CornerLookup {
+                    this: Some((Some(corner), self)),
+                    ..Default::default()
+                },
                 solver,
                 target,
             )?;
@@ -133,14 +168,22 @@ impl FilletCorner {
         };
         let on_vertex = new_corner_vertex(k, pseudo, corner)?;
         let v = pseudo.fillet_vertex_mut(on_vertex)?;
-        v.set_point_class(PointClassType::Vertex, Some(EntityRef::Vertex(corner_vertex)));
+        v.set_point_class(
+            PointClassType::Vertex,
+            Some(EntityRef::Vertex(corner_vertex)),
+        );
         v.set_fillet_vertex_type(FilletVertexType::OnVertex);
         self.vertices.push(on_vertex);
 
         // the end rib, then the cap's edges on the side faces: a loop of the cap
         let rib = pseudo.make_fillet_edge(Some(end0), Some(end1), Some(corner))?;
-        pseudo.fillet_edge_mut(rib)?.set_fillet_edge_type(FilletEdgeType::FilletXSideFace);
-        let prim = need(eu1::primary_edgeuse(pseudo.brep(), rib)?, "fillet edge without primary edge use")?;
+        pseudo
+            .fillet_edge_mut(rib)?
+            .set_fillet_edge_type(FilletEdgeType::FilletXSideFace);
+        let prim = need(
+            eu1::primary_edgeuse(pseudo.brep(), rib)?,
+            "fillet edge without primary edge use",
+        )?;
         pseudo.set_edgeuse_fillet_geom(prim, Some(geom))?;
         self.edges.push(rib);
         let [face0, face1] = faces;

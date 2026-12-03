@@ -18,7 +18,11 @@ use crate::math::Vec3;
 
 /// The interval cross product `a x b`.
 fn cross(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+    V3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
 }
 
 /// `N x V x N`, the projected difference in the queries' metric.
@@ -43,7 +47,12 @@ fn norm_squared(v: V3<Ivl>) -> Ivl {
 pub(super) fn projected_box_distance(a: &Extent3d, b: &Extent3d, normal: Vec3) -> Ivl {
     if [a, b].iter().any(|extent| {
         let (lo, hi) = (extent.min(), extent.max());
-        ![lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].iter().all(|x| x.is_finite()) || lo.x > hi.x || lo.y > hi.y || lo.z > hi.z
+        ![lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+            .iter()
+            .all(|x| x.is_finite())
+            || lo.x > hi.x
+            || lo.y > hi.y
+            || lo.z > hi.z
     }) {
         return Ivl::whole();
     }

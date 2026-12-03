@@ -73,12 +73,18 @@ pub(crate) fn head<'a, T>(a: &'a [T], n: i64, op: &'static str) -> Result<&'a [T
 
 /// `a[i]`.
 pub(crate) fn at<T: Copy>(a: &[T], i: i64, op: &'static str) -> Result<T> {
-    usize::try_from(i).ok().and_then(|i| a.get(i).copied()).ok_or_else(|| out_of_range(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i).copied())
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// `&mut a[i]`.
 pub(crate) fn at_mut<'a, T>(a: &'a mut [T], i: i64, op: &'static str) -> Result<&'a mut T> {
-    usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| out_of_range(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// `a[i] = v`.
@@ -89,13 +95,19 @@ pub(crate) fn put<T>(a: &mut [T], i: i64, v: T, op: &'static str) -> Result<()> 
 
 /// `a[i][j]` of a grid.
 pub(crate) fn at2<T: Copy>(a: &[Vec<T>], i: i64, j: i64, op: &'static str) -> Result<T> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get(i)).ok_or_else(|| out_of_range(op))?;
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .ok_or_else(|| out_of_range(op))?;
     at(row, j, op)
 }
 
 /// `a[i][j] = v` of a grid.
 pub(crate) fn put2<T>(a: &mut [Vec<T>], i: i64, j: i64, v: T, op: &'static str) -> Result<()> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| out_of_range(op))?;
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| out_of_range(op))?;
     put(row, j, v, op)
 }
 
@@ -106,19 +118,24 @@ pub(crate) fn put2<T>(a: &mut [Vec<T>], i: i64, j: i64, v: T, op: &'static str) 
 /// storage cannot be reserved or would take more than [`limits::MAX_ALLOC_BYTES`],
 /// instead of an allocation abort.
 pub(crate) fn alloc<T: Clone>(n: i64, v: T, op: &'static str) -> Result<Vec<T>> {
-    let len = n.checked_add(1).and_then(|l| usize::try_from(l).ok()).ok_or_else(|| out_of_range(op))?;
+    let len = n
+        .checked_add(1)
+        .and_then(|l| usize::try_from(l).ok())
+        .ok_or_else(|| out_of_range(op))?;
     limits::try_filled(len, v).ok_or_else(|| SolidError::nlib(op, NlibCode::Memory))
 }
 
 /// `a + b` on upstream `NL_INDEX` values, `InvalidInput` where the sum overflows
 /// (signed overflow is undefined behaviour upstream).
 pub(crate) fn add(a: i64, b: i64, op: &'static str) -> Result<i64> {
-    a.checked_add(b).ok_or_else(|| invalid(op, "index arithmetic overflow"))
+    a.checked_add(b)
+        .ok_or_else(|| invalid(op, "index arithmetic overflow"))
 }
 
 /// `a * b` on upstream `NL_INDEX` values, `InvalidInput` where the product overflows.
 pub(crate) fn mul(a: i64, b: i64, op: &'static str) -> Result<i64> {
-    a.checked_mul(b).ok_or_else(|| invalid(op, "index arithmetic overflow"))
+    a.checked_mul(b)
+        .ok_or_else(|| invalid(op, "index arithmetic overflow"))
 }
 
 /// An `(n+1) x (m+1)` grid of `v`; [`NlibCode::Memory`] also when the whole grid
@@ -126,7 +143,10 @@ pub(crate) fn mul(a: i64, b: i64, op: &'static str) -> Result<i64> {
 /// block).
 pub(crate) fn alloc2<T: Clone>(n: i64, m: i64, v: T, op: &'static str) -> Result<Vec<Vec<T>>> {
     let row = alloc(m, v, op)?;
-    let rows = n.checked_add(1).and_then(|l| usize::try_from(l).ok()).ok_or_else(|| out_of_range(op))?;
+    let rows = n
+        .checked_add(1)
+        .and_then(|l| usize::try_from(l).ok())
+        .ok_or_else(|| out_of_range(op))?;
     if !rows.checked_mul(row.len()).is_some_and(limits::fits::<T>) {
         return Err(SolidError::nlib(op, NlibCode::Memory));
     }
@@ -144,12 +164,20 @@ impl Block {
     /// Block for highest indexes `n`, `m` (`(n+1) x (m+1)`), zero-filled.
     pub(crate) fn new(n: i64, m: i64, op: &'static str) -> Result<Self> {
         let cols = m.checked_add(1).ok_or_else(|| out_of_range(op))?;
-        let len = n.checked_add(1).and_then(|r| r.checked_mul(cols)).ok_or_else(|| out_of_range(op))?;
-        Ok(Self { cols, data: alloc(len - 1, 0.0, op)? })
+        let len = n
+            .checked_add(1)
+            .and_then(|r| r.checked_mul(cols))
+            .ok_or_else(|| out_of_range(op))?;
+        Ok(Self {
+            cols,
+            data: alloc(len - 1, 0.0, op)?,
+        })
     }
 
     fn flat(&self, i: i64, j: i64, op: &'static str) -> Result<i64> {
-        i.checked_mul(self.cols).and_then(|r| r.checked_add(j)).ok_or_else(|| out_of_range(op))
+        i.checked_mul(self.cols)
+            .and_then(|r| r.checked_add(j))
+            .ok_or_else(|| out_of_range(op))
     }
 
     /// `B[i][j]`.
@@ -169,7 +197,10 @@ impl Block {
 fn mat_slot(cm: &RealMatrix, i: i64, j: i64, op: &'static str) -> Result<(usize, usize)> {
     let (_, cols) = cm.storage_shape().ok_or_else(|| out_of_range(op))?;
     let cols = sg(cols, op)?;
-    let k = i.checked_mul(cols).and_then(|r| r.checked_add(j)).ok_or_else(|| out_of_range(op))?;
+    let k = i
+        .checked_mul(cols)
+        .and_then(|r| r.checked_add(j))
+        .ok_or_else(|| out_of_range(op))?;
     if k < 0 || cols == 0 {
         return Err(out_of_range(op));
     }
@@ -215,7 +246,12 @@ pub(crate) fn curve(pw: Vec<CPoint>, p: i64, uc: Vec<f64>, op: &'static str) -> 
 }
 
 /// Basis functions `N[0..=p]` at `u` and the span index (`N_BasisEval`, `NL_LEFT`).
-pub(crate) fn basis(knt: &KnotVector<'_>, p: i64, u: f64, op: &'static str) -> Result<(i64, Vec<f64>)> {
+pub(crate) fn basis(
+    knt: &KnotVector<'_>,
+    p: i64,
+    u: f64,
+    op: &'static str,
+) -> Result<(i64, Vec<f64>)> {
     let b = knt.basis_eval(idx(p, op)?, u, Side::Left)?;
     Ok((sg(b.span, op)?, b.values))
 }
@@ -257,7 +293,13 @@ mod tests {
     #[test]
     fn huge_sizes_fail_softly() {
         // Upstream's failed N_Malloc is NL_MEM_ERR; the port must not abort.
-        assert!(matches!(alloc(1_i64 << 61, 0.0, "t"), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+        assert!(matches!(
+            alloc(1_i64 << 61, 0.0, "t"),
+            Err(SolidError::Nlib {
+                code: NlibCode::Memory,
+                ..
+            })
+        ));
         assert!(add(i64::MAX, 1, "t").is_err());
         assert!(mul(2, i64::MAX, "t").is_err());
         assert_eq!(add(2, 3, "t").unwrap(), 5);

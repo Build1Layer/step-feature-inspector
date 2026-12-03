@@ -79,7 +79,10 @@
 use crate::error::{Result, SolidError};
 use crate::geom::extent3d::BoundaryType;
 use crate::geom::tol::{are_same, are_same_to_tol};
-use crate::math::{is_infinite_param, max2, min2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_DEG, INFINITE_PARAMETER, UNDEF_DOUBLE};
+use crate::math::{
+    is_infinite_param, max2, min2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_DEG, INFINITE_PARAMETER,
+    UNDEF_DOUBLE,
+};
 
 // Upstream status `SM_ERR`.
 use crate::error::SM_ERR;
@@ -172,7 +175,10 @@ impl Extent1d {
     /// An "inside out" interval ready for [`Extent1d::add_value`] (`SmExtent1d()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { min: BIG_DOUBLE, max: -BIG_DOUBLE }
+        Self {
+            min: BIG_DOUBLE,
+            max: -BIG_DOUBLE,
+        }
     }
 
     /// The degenerate interval `[v, v]` (`SmExtent1d(double)`).
@@ -226,8 +232,16 @@ impl Extent1d {
 
     /// Shifts both ends by `v`, leaving unbounded markers in place (`Translate`).
     pub fn translate(&mut self, v: f64) -> &mut Self {
-        self.min = if is_infinite_param(self.min) { self.min } else { self.min + v };
-        self.max = if is_infinite_param(self.max) { self.max } else { self.max + v };
+        self.min = if is_infinite_param(self.min) {
+            self.min
+        } else {
+            self.min + v
+        };
+        self.max = if is_infinite_param(self.max) {
+            self.max
+        } else {
+            self.max + v
+        };
         self
     }
 
@@ -318,14 +332,19 @@ impl Extent1d {
     }
 
     fn negative_interval(operation: &'static str) -> SolidError {
-        SolidError::InvalidInput { operation, reason: "assignment would make a negative interval" }
+        SolidError::InvalidInput {
+            operation,
+            reason: "assignment would make a negative interval",
+        }
     }
 
     /// Sets both ends; fails (leaving the interval unchanged) when `min > max`
     /// (`SetMinMax`).
     pub fn set_min_max(&mut self, min: f64, max: f64) -> Result<()> {
         if min > max {
-            return Err(Self::negative_interval("geom::extent1d::Extent1d::set_min_max"));
+            return Err(Self::negative_interval(
+                "geom::extent1d::Extent1d::set_min_max",
+            ));
         }
         self.min = min;
         self.max = max;
@@ -353,7 +372,10 @@ impl Extent1d {
     /// The smallest interval containing both (`Union`).
     #[must_use]
     pub fn union(&self, other: &Self) -> Self {
-        Self { min: min2(self.min, other.min), max: max2(self.max, other.max) }
+        Self {
+            min: min2(self.min, other.min),
+            max: max2(self.max, other.max),
+        }
     }
 
     /// Distance from `v` to the interval, `0` inside (`DistanceFrom`).
@@ -372,9 +394,16 @@ impl Extent1d {
     /// (`Intersect`; upstream then sets the result to `Init()`).
     pub fn intersect(&self, other: &Self) -> Result<Self> {
         if self.are_disjoint(other, 0.0) {
-            return Err(SolidError::Upstream { operation: "geom::extent1d::Extent1d::intersect", code: SM_ERR, entity: None });
+            return Err(SolidError::Upstream {
+                operation: "geom::extent1d::Extent1d::intersect",
+                code: SM_ERR,
+                entity: None,
+            });
         }
-        Ok(Self { min: max2(self.min, other.min), max: min2(self.max, other.max) })
+        Ok(Self {
+            min: max2(self.min, other.min),
+            max: min2(self.max, other.max),
+        })
     }
 
     /// Moves both bounded ends outwards by `d` (inwards when negative)
@@ -388,8 +417,16 @@ impl Extent1d {
     /// Moves both bounded ends outwards by `factor * length` (`ExpandRelative`).
     pub fn expand_relative(&mut self, factor: f64) -> &mut Self {
         let inc = (self.max - self.min) * factor;
-        self.min -= if is_infinite_param(self.min) { 0.0 } else { inc };
-        self.max += if is_infinite_param(self.max) { 0.0 } else { inc };
+        self.min -= if is_infinite_param(self.min) {
+            0.0
+        } else {
+            inc
+        };
+        self.max += if is_infinite_param(self.max) {
+            0.0
+        } else {
+            inc
+        };
         self
     }
 
@@ -411,8 +448,15 @@ impl Extent1d {
         let contained = self.contains_value(v, 0.0);
         let numer = v - self.min;
         let denom = self.max - self.min;
-        let parameter = if denom < numer.abs() * EFF_ZERO { None } else { Some(numer / denom) };
-        Inversion { parameter, contained }
+        let parameter = if denom < numer.abs() * EFF_ZERO {
+            None
+        } else {
+            Some(numer / denom)
+        };
+        Inversion {
+            parameter,
+            contained,
+        }
     }
 
     /// True when the intervals are separated by more than `-tol` (touching intervals
@@ -599,7 +643,10 @@ impl Extent1d {
             }
         }
         let mut expanded = Self::new();
-        let expanded = expanded.set_min_max(min_inc, max_inc).ok().map(|()| expanded);
+        let expanded = expanded
+            .set_min_max(min_inc, max_inc)
+            .ok()
+            .map(|()| expanded);
         (Self::from_min_max(min, max), expanded)
     }
 
@@ -614,10 +661,18 @@ impl Extent1d {
     /// meaning `EFF_ZERO_DEG`).
     #[must_use]
     pub fn are_disjoint_periodic(&self, other: &Self, period: f64, tol: f64) -> bool {
-        !self.contains_periodic_value(other.min, period, tol).contained
-            && !self.contains_periodic_value(other.max, period, tol).contained
-            && !other.contains_periodic_value(self.min, period, tol).contained
-            && !other.contains_periodic_value(self.max, period, tol).contained
+        !self
+            .contains_periodic_value(other.min, period, tol)
+            .contained
+            && !self
+                .contains_periodic_value(other.max, period, tol)
+                .contained
+            && !other
+                .contains_periodic_value(self.min, period, tol)
+                .contained
+            && !other
+                .contains_periodic_value(self.max, period, tol)
+                .contained
     }
 
     /// `v` wrapped into the interval, treating its length as the period; values
@@ -679,7 +734,12 @@ impl Extent1d {
     ///
     /// Fails (`SM_ERR`) only for `period == 0` and disjoint intervals (upstream's
     /// result is then one `Init()` interval).
-    pub fn intersect_periodic(&self, other: &Self, period: f64, dont_cross: bool) -> Result<Vec<Self>> {
+    pub fn intersect_periodic(
+        &self,
+        other: &Self,
+        period: f64,
+        dont_cross: bool,
+    ) -> Result<Vec<Self>> {
         let mut out = Vec::new();
         if period == 0.0 {
             out.push(self.intersect(other)?);
@@ -701,7 +761,10 @@ impl Extent1d {
                 }
                 out.push(Self::from_min_max(min, max));
             }
-            if !self.is_closed(period) && !other.is_closed(period) && are_same(other_max, this_min + period) {
+            if !self.is_closed(period)
+                && !other.is_closed(period)
+                && are_same(other_max, this_min + period)
+            {
                 out.push(Self::from_min_max(this_min, this_min));
             }
         } else if other_min > other_max + EFF_ZERO {
@@ -765,7 +828,12 @@ impl Extent1d {
         let zero = if tol > 0.0 { tol } else { EFF_ZERO_DEG };
         let mut contained = self.contains_value(v, zero);
         if contained || period == 0.0 {
-            return PeriodicContainment { contained, periodic_value: v, dist_to_min: (v - self.min).abs(), dist_to_max: (v - self.max).abs() };
+            return PeriodicContainment {
+                contained,
+                periodic_value: v,
+                dist_to_min: (v - self.min).abs(),
+                dist_to_max: (v - self.max).abs(),
+            };
         }
 
         let ivl = Self::from_min_max(self.min, self.min + period);
@@ -776,18 +844,22 @@ impl Extent1d {
 
         contained = map > self.min - zero && map < self.max + zero;
 
-        if !contained && are_same_to_tol(map, ivl.max(), zero) && are_same_to_tol(map - period, self.min, zero) {
+        if !contained
+            && are_same_to_tol(map, ivl.max(), zero)
+            && are_same_to_tol(map - period, self.min, zero)
+        {
             map = self.min;
             contained = true;
         }
 
-        let periodic_value = if contained && ((v - self.min).abs() < zero || (v - self.max).abs() < zero) {
-            v
-        } else if contained && map > self.max + zero {
-            map - period
-        } else {
-            map
-        };
+        let periodic_value =
+            if contained && ((v - self.min).abs() < zero || (v - self.max).abs() < zero) {
+                v
+            } else if contained && map > self.max + zero {
+                map - period
+            } else {
+                map
+            };
         let mut dist_to_min = map - self.min;
         if dist_to_min > period / 2.0 {
             dist_to_min = period - dist_to_min;
@@ -796,7 +868,12 @@ impl Extent1d {
         if dist_to_max > period / 2.0 {
             dist_to_max = period - dist_to_max;
         }
-        PeriodicContainment { contained, periodic_value, dist_to_min, dist_to_max }
+        PeriodicContainment {
+            contained,
+            periodic_value,
+            dist_to_min,
+            dist_to_max,
+        }
     }
 
     /// True when the interval covers a whole period (`IsClosed`).
@@ -826,7 +903,9 @@ impl ExtentNd {
     /// `dim` intervals, each in the [`Extent1d::new`] state (`SmExtentNd(ULONG)`).
     #[must_use]
     pub fn new(dim: usize) -> Self {
-        Self { extents: vec![Extent1d::new(); dim] }
+        Self {
+            extents: vec![Extent1d::new(); dim],
+        }
     }
 
     /// Number of dimensions.
@@ -854,7 +933,13 @@ impl ExtentNd {
     /// intervals, and `counts[i]` is incremented when a non-periodic value moved by
     /// more than `EFF_ZERO`. Returns true when at least one value was clamped.
     /// Fails when `values` or `periodic` is shorter than the dimension.
-    pub fn clamp_vector(&self, values: &[f64], periodic: Option<&[bool]>, clamped: &mut Vec<f64>, mut counts: Option<&mut Vec<u64>>) -> Result<bool> {
+    pub fn clamp_vector(
+        &self,
+        values: &[f64],
+        periodic: Option<&[bool]>,
+        clamped: &mut Vec<f64>,
+        mut counts: Option<&mut Vec<u64>>,
+    ) -> Result<bool> {
         let dim = self.extents.len();
         if values.len() < dim || periodic.is_some_and(|p| p.len() < dim) {
             return Err(SolidError::InvalidInput {
@@ -999,7 +1084,10 @@ mod tests {
         assert_eq!(e.classify_point(1.0, EFF_ZERO), ExtentPointType::End);
         assert_eq!(e.classify_point(0.5, EFF_ZERO), ExtentPointType::Inside);
         assert_eq!(e.classify_point(2.0, EFF_ZERO), ExtentPointType::Outside);
-        assert_eq!(Extent1d::from_value(0.0).classify_point(0.0, EFF_ZERO), ExtentPointType::Both);
+        assert_eq!(
+            Extent1d::from_value(0.0).classify_point(0.0, EFF_ZERO),
+            ExtentPointType::Both
+        );
         assert_eq!(e.is_value_on_boundary(1.0, EFF_ZERO), (true, 0.0));
         assert!(Extent1d::from_value(1.0).is_degenerate(0.0));
     }
@@ -1035,10 +1123,20 @@ mod tests {
             assert!((0.0..=1e-6).contains(&w), "{v} wrapped to {w}");
         }
         let full = Extent1d::from_min_max(0.0, 360.0);
-        let r = full.intersect_periodic(&Extent1d::from_min_max(-90.0, 90.0), 360.0, false).unwrap_or_default();
+        let r = full
+            .intersect_periodic(&Extent1d::from_min_max(-90.0, 90.0), 360.0, false)
+            .unwrap_or_default();
         assert_eq!(r, vec![Extent1d::from_min_max(-90.0, 90.0)]);
-        let r = full.intersect_periodic(&Extent1d::from_min_max(-90.0, 90.0), 360.0, true).unwrap_or_default();
-        assert_eq!(r, vec![Extent1d::from_min_max(0.0, 90.0), Extent1d::from_min_max(270.0, 360.0)]);
+        let r = full
+            .intersect_periodic(&Extent1d::from_min_max(-90.0, 90.0), 360.0, true)
+            .unwrap_or_default();
+        assert_eq!(
+            r,
+            vec![
+                Extent1d::from_min_max(0.0, 90.0),
+                Extent1d::from_min_max(270.0, 360.0)
+            ]
+        );
         let q = Extent1d::from_min_max(0.0, 90.0);
         let c = q.contains_periodic_value(370.0, 360.0, -1.0);
         assert!(c.contained);
@@ -1047,7 +1145,9 @@ mod tests {
         assert!(full.is_closed(360.0));
         assert!(q.is_value_on_periodic_boundary(360.0, 360.0, EFF_ZERO).0);
         assert!(q.are_disjoint_periodic(&Extent1d::from_min_max(100.0, 200.0), 360.0, -1.0));
-        assert!(q.intersect_periodic(&Extent1d::from_min_max(100.0, 200.0), 0.0, false).is_err());
+        assert!(q
+            .intersect_periodic(&Extent1d::from_min_max(100.0, 200.0), 0.0, false)
+            .is_err());
     }
 
     #[test]
@@ -1064,7 +1164,12 @@ mod tests {
         }
         let mut out = vec![9.0];
         let mut counts = vec![5];
-        let r = nd.clamp_vector(&[2.0, 3.0, 7.0], Some(&[false, true, false]), &mut out, Some(&mut counts));
+        let r = nd.clamp_vector(
+            &[2.0, 3.0, 7.0],
+            Some(&[false, true, false]),
+            &mut out,
+            Some(&mut counts),
+        );
         assert_eq!(r.ok(), Some(true));
         assert_eq!(out, vec![1.0, 1.0, 0.0]);
         assert_eq!(counts, vec![6, 0, 0]);

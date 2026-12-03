@@ -117,7 +117,13 @@ impl Surface {
     /// (it stands on the sides extended before it, so far out that nothing there is measured
     /// to the stop) is refused naming the longest of `distance / 2^i` at which every side
     /// extends, if any.
-    pub fn extended_sides(&self, k: &Kernel, asked: &[BoxSide], how: Continuity, distance: f64) -> Result<ExtendedSides> {
+    pub fn extended_sides(
+        &self,
+        k: &Kernel,
+        asked: &[BoxSide],
+        how: Continuity,
+        distance: f64,
+    ) -> Result<ExtendedSides> {
         self.extended_sides_with(k, asked, how, distance, false)
     }
 
@@ -130,18 +136,32 @@ impl Surface {
     /// # Errors
     ///
     /// As [`Surface::extended_sides`].
-    pub fn extended_sides_keeping_parameters(&self, k: &Kernel, asked: &[BoxSide], how: Continuity, distance: f64) -> Result<ExtendedSides> {
+    pub fn extended_sides_keeping_parameters(
+        &self,
+        k: &Kernel,
+        asked: &[BoxSide],
+        how: Continuity,
+        distance: f64,
+    ) -> Result<ExtendedSides> {
         self.extended_sides_with(k, asked, how, distance, true)
     }
 
-    fn extended_sides_with(&self, k: &Kernel, asked: &[BoxSide], how: Continuity, distance: f64, keeping: bool) -> Result<ExtendedSides> {
+    fn extended_sides_with(
+        &self,
+        k: &Kernel,
+        asked: &[BoxSide],
+        how: Continuity,
+        distance: f64,
+        keeping: bool,
+    ) -> Result<ExtendedSides> {
         // a label its form does not prove is dropped (owner 22254, as a face's read label is,
         // `face_surface::labelled`): the surface is its exact NURBS, extended as one. A body
         // can carry such a label from recognition, rounding in its frame (an axis 1.4e-13 off
         // straight rows 94 long). The form has no label, so this goes one level down.
         if !AnalyticSupport::label_stands(k, self)? {
             if let Some(form) = crate::blend::fillet_section::station::as_b_spline(k, self)? {
-                return Surface::from(form.into_owned()).extended_sides_with(k, asked, how, distance, keeping);
+                return Surface::from(form.into_owned())
+                    .extended_sides_with(k, asked, how, distance, keeping);
             }
         }
         // a ball patch as its sphere (`ball`)
@@ -151,11 +171,17 @@ impl Surface {
             }
         }
         // a cone, sphere or torus (a plane too when keeping) by its own net (`analytic`)
-        if let Some(e) = super::analytic::analytic_extended_sides(k, self, asked, distance, keeping)? {
+        if let Some(e) =
+            super::analytic::analytic_extended_sides(k, self, asked, distance, keeping)?
+        {
             return Ok(e);
         }
         match self.extended_in_turn(k, asked, how, distance) {
-            Err(SolidError::ExtendRefused { operation, refusal: ExtendRefusal::NotExact, distance: None }) => {
+            Err(SolidError::ExtendRefused {
+                operation,
+                refusal: ExtendRefusal::NotExact,
+                distance: None,
+            }) => {
                 let mut tried = distance;
                 let mut named = None;
                 for _ in 0..NAMING_HALVINGS {
@@ -163,13 +189,19 @@ impl Surface {
                     // a distance works when some side extends at it: one below every side's
                     // resolution leaves them all unchanged and extends nothing
                     if let Ok(e) = self.extended_in_turn(k, asked, how, tried) {
-                        if e.sides.iter().any(|s| matches!(s, SideExtension::Extended(_) | SideExtension::UpToLimit(_))) {
+                        if e.sides.iter().any(|s| {
+                            matches!(s, SideExtension::Extended(_) | SideExtension::UpToLimit(_))
+                        }) {
                             named = Some(tried);
                         }
                         break;
                     }
                 }
-                Err(SolidError::ExtendRefused { operation, refusal: ExtendRefusal::NotExact, distance: named })
+                Err(SolidError::ExtendRefused {
+                    operation,
+                    refusal: ExtendRefusal::NotExact,
+                    distance: named,
+                })
             }
             other => other,
         }
@@ -177,7 +209,13 @@ impl Surface {
 
     /// The sides of `asked` extended `distance` in turn, each on the box the sides before it
     /// left.
-    fn extended_in_turn(&self, k: &Kernel, asked: &[BoxSide], how: Continuity, distance: f64) -> Result<ExtendedSides> {
+    fn extended_in_turn(
+        &self,
+        k: &Kernel,
+        asked: &[BoxSide],
+        how: Continuity,
+        distance: f64,
+    ) -> Result<ExtendedSides> {
         let mut current: Option<Extended> = None;
         // the face: the source's own box. Every extension keeps the source's net bit for bit,
         // so each side of the face is the source's side whatever the sides before it grew:
@@ -199,7 +237,11 @@ impl Surface {
             let side = *on.get(at).ok_or_else(|| SolidError::sm_err(OP))?;
             let surface = current.as_ref().map_or(self, |e| &e.surface);
             let dom = surface.natural_uv_domain_with_nurb(k)?;
-            let param = if source_side.is_u() { SurfParamType::U } else { SurfParamType::V };
+            let param = if source_side.is_u() {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
             // an offset surface closes and collapses where its base does
             if own.is_closed(k, &face, param, None, false)?.0 {
                 *done = SideExtension::Closed;
@@ -209,7 +251,9 @@ impl Surface {
                 *done = SideExtension::Collapsed;
                 continue;
             }
-            if matches!(own.kind(), SurfaceKind::Plane(_)) && source_side.at(&face).abs() >= INFINITE_PARAMETER {
+            if matches!(own.kind(), SurfaceKind::Plane(_))
+                && source_side.at(&face).abs() >= INFINITE_PARAMETER
+            {
                 *done = SideExtension::Unbounded;
                 continue;
             }
@@ -227,7 +271,8 @@ impl Surface {
             } else {
                 Extent2d::from_bounds(face.min().x, dom.min().y, face.max().x, dom.max().y)
             };
-            let Some(grown) = surface.extended_by_distance_at(k, &dom, &at, side, how, distance)? else {
+            let Some(grown) = surface.extended_by_distance_at(k, &dom, &at, side, how, distance)?
+            else {
                 *done = SideExtension::Unchanged;
                 continue;
             };
@@ -257,8 +302,15 @@ impl Surface {
                     }
                     let side = *on.get(at).ok_or_else(|| SolidError::sm_err(OP))?;
                     let across = measured.length_across_side(k, &face, side, super::REL)?;
-                    if !across.converged || across.enclosure.lower < distance - super::stop_allowance(&across, distance) {
-                        return Err(SolidError::ExtendRefused { operation: OP, refusal: ExtendRefusal::NotExact, distance: None });
+                    if !across.converged
+                        || across.enclosure.lower
+                            < distance - super::stop_allowance(&across, distance)
+                    {
+                        return Err(SolidError::ExtendRefused {
+                            operation: OP,
+                            refusal: ExtendRefusal::NotExact,
+                            distance: None,
+                        });
                     }
                     *done = SideExtension::Extended(across);
                 }
@@ -270,6 +322,11 @@ impl Surface {
             Some(e) => e.surface,
             None => self.copy(k)?,
         };
-        Ok(ExtendedSides { surface, sides, source, extension })
+        Ok(ExtendedSides {
+            surface,
+            sides,
+            source,
+            extension,
+        })
     }
 }

@@ -1,6 +1,6 @@
 //! The end rib of a fillet at a tangent end, solved from the tangent end outward.
 //!
-//! Upstream: the upstream fork's `source/SMLib/src/SmFilletGeom.cpp`
+//! Upstream: the SolidCraft fork's `source/SMLib/src/SmFilletGeom.cpp`
 //! (tangency-labs/smlib@856b54e; the zero-speed rib in `t` of an odd order past 1,
 //! tangency-labs/smlib@cd47efd; WR-600).
 //!
@@ -16,7 +16,9 @@
 //! Newton solve takes at most 40 steps.
 
 use crate::blend::fillet_section::section::GnSectionFsg;
-use crate::blend::fillet_solver::p1::{FilletSolver, FilletSurfaceGenerator, FilletSurfaceGeneratorType};
+use crate::blend::fillet_solver::p1::{
+    FilletSolver, FilletSurfaceGenerator, FilletSurfaceGeneratorType,
+};
 use crate::curve::curve::Curve;
 use crate::error::{Result, SolidError};
 use crate::geom::global_solver::SolverOperation;
@@ -54,13 +56,18 @@ fn smax(a: f64, b: f64) -> f64 {
 ///
 /// `SM_ERR_NULL_POINTER` without surface generator; `SM_ERR` for an unknown one.
 pub fn section_contact_order(solver: &FilletSolver) -> Result<u32> {
-    let fsg = solver.fillet_surface_generator().ok_or_else(|| SolidError::null_pointer(OP_ORDER))?;
+    let fsg = solver
+        .fillet_surface_generator()
+        .ok_or_else(|| SolidError::null_pointer(OP_ORDER))?;
     match fsg.fillet_surface_generator_type() {
         FilletSurfaceGeneratorType::Linear => Ok(1),
         FilletSurfaceGeneratorType::Circular => Ok(2),
         // ((SmBlendCurveCrossSectionFSG*)pFSG)->GetContinuity() + 1
         FilletSurfaceGeneratorType::BlendCurve => match fsg {
-            FilletSurfaceGenerator::BlendCurve(g) => g.continuity.checked_add(1).ok_or_else(|| SolidError::sm_err(OP_ORDER)),
+            FilletSurfaceGenerator::BlendCurve(g) => g
+                .continuity
+                .checked_add(1)
+                .ok_or_else(|| SolidError::sm_err(OP_ORDER)),
             _ => Err(SolidError::sm_err(OP_ORDER)),
         },
         FilletSurfaceGeneratorType::Unknown => Err(SolidError::sm_err(OP_ORDER)),
@@ -94,7 +101,15 @@ pub fn gn_section_contact_order(
     let mut s = 0.0;
     let mut best = BIG_DOUBLE;
     for (r, c) in rails.iter().enumerate() {
-        let d = c.drop_point(k, &c.natural_interval(), at, None, tol, None, SolverOperation::Minimize)?;
+        let d = c.drop_point(
+            k,
+            &c.natural_interval(),
+            at,
+            None,
+            tol,
+            None,
+            SolverOperation::Minimize,
+        )?;
         if d.success && d.distance < best {
             best = d.distance;
             rail = r;
@@ -118,9 +133,19 @@ pub fn gn_section_contact_order(
 /// `D[0][0]`, `D[1][0]` (u) and `D[0][1]` (v) of `surface` at `uv`
 /// (`Evaluate(uv, 1, 1, TRUE, TRUE, TRUE, .., FALSE)`).
 fn first_derivs(k: &Kernel, surface: &Surface, uv: Point2) -> Result<(Vec3, Vec3, Vec3)> {
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: false,
+    };
     let d = surface.evaluate(k, uv, 1, 1, flags)?;
-    let at = |i: usize, j: usize| d.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| SolidError::sm_err(OP_RIB));
+    let at = |i: usize, j: usize| {
+        d.get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP_RIB))
+    };
     Ok((at(0, 0)?, at(1, 0)?, at(0, 1)?))
 }
 
@@ -142,7 +167,11 @@ fn tangent_end_rib_point(
     let mut alpha = alpha;
     let mut end_uv = end_uv;
     for iter in 0..40 {
-        let fil_uv = if section == 0 { Point2::new(sigma, alpha) } else { Point2::new(alpha, sigma) };
+        let fil_uv = if section == 0 {
+            Point2::new(sigma, alpha)
+        } else {
+            Point2::new(alpha, sigma)
+        };
         let (f, f_u, f_v) = first_derivs(k, fillet, fil_uv)?;
         let (e, e_u, e_v) = first_derivs(k, end, end_uv)?;
         let r = f - e;
@@ -226,7 +255,8 @@ pub fn tangent_end_rib(
     let mut fil_uv = [Point2::new(0.0, 0.0); 2];
     let mut end_uv = [Point2::new(0.0, 0.0); 2];
     for (kk, p) in [tangent_end, other_end].into_iter().enumerate() {
-        let d = fillet.drop_point::<crate::surface::surface::p4::NoObject>(k, p, &fil_dom, &opts)?;
+        let d =
+            fillet.drop_point::<crate::surface::surface::p4::NoObject>(k, p, &fil_dom, &opts)?;
         if !d.success || d.gap > approx_tol {
             // an end of the rib is off the fillet surface
             return Err(fail());
@@ -250,7 +280,8 @@ pub fn tangent_end_rib(
     let tol_u = EFF_ZERO_SQRT * smax(1.0, u_ivl.length());
     let tol_v = EFF_ZERO_SQRT * smax(1.0, v_ivl.length());
     let across = |a: f64, b: f64, ivl: crate::geom::extent1d::Extent1d, tol: f64| {
-        ((a - ivl.min()).abs() <= tol && (b - ivl.max()).abs() <= tol) || ((a - ivl.max()).abs() <= tol && (b - ivl.min()).abs() <= tol)
+        ((a - ivl.min()).abs() <= tol && (b - ivl.max()).abs() <= tol)
+            || ((a - ivl.max()).abs() <= tol && (b - ivl.min()).abs() <= tol)
     };
     let section = if across(fil0.x, fil1.x, u_ivl, tol_u) {
         0
@@ -260,7 +291,11 @@ pub fn tangent_end_rib(
         // the rib's ends are not on the fillet surface's two rails
         return Err(fail());
     };
-    let (sigma0, sigma1, alpha0, alpha1) = if section == 0 { (fil0.x, fil1.x, fil0.y, fil1.y) } else { (fil0.y, fil1.y, fil0.x, fil1.x) };
+    let (sigma0, sigma1, alpha0, alpha1) = if section == 0 {
+        (fil0.x, fil1.x, fil0.y, fil1.y)
+    } else {
+        (fil0.y, fil1.y, fil0.x, fil1.x)
+    };
     if (alpha1 - alpha0).abs() <= EFF_ZERO_SQRT * smax(1.0, alpha0.abs()) {
         // the rib's ends lie on one section
         return Err(fail());
@@ -279,7 +314,11 @@ pub fn tangent_end_rib(
         let (_, e_u, e_v) = first_derivs(k, end, end0)?;
         let two_d_sigma = 2.0 * (sigma1 - sigma0);
         let d2_x = (if section == 0 { f_u } else { f_v }) * two_d_sigma;
-        let d2_fil = if section == 0 { Vec3::new(two_d_sigma, 0.0, 0.0) } else { Vec3::new(0.0, two_d_sigma, 0.0) };
+        let d2_fil = if section == 0 {
+            Vec3::new(two_d_sigma, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, two_d_sigma, 0.0)
+        };
         // E_u u'' + E_v v'' = X'': the normal equations of the end surface's tangent plane
         let a = e_u.dot(e_u);
         let b = e_u.dot(e_v);
@@ -307,8 +346,16 @@ pub fn tangent_end_rib(
     // those end conditions.
     let interpolate = |pts: &[Point3], ts: &[f64], d2: Vec3| -> Result<BSplineCurve> {
         if zero_speed {
-            let mut c =
-                BSplineCurve::create_interpolating_curve_with_params(ParamMethod::Uniform, 3, 3, pts, &[Vec3::ZERO], Some(&[d2]), false, Some(ts))?;
+            let mut c = BSplineCurve::create_interpolating_curve_with_params(
+                ParamMethod::Uniform,
+                3,
+                3,
+                pts,
+                &[Vec3::ZERO],
+                Some(&[d2]),
+                false,
+                Some(ts),
+            )?;
             // The zero first derivative is the first two control points' coincidence:
             // the interpolation's solve gives the second to rounding, and it is the
             // first.
@@ -365,13 +412,26 @@ pub fn tangent_end_rib(
                 // guess: the chord to the other end first, then the last two points
                 // carried on
                 let (mut alpha, mut uv) = if jj == 1 {
-                    (alpha0 + (alpha1 - alpha0) * t, Point2::new(end0.x + (end1.x - end0.x) * t, end0.y + (end1.y - end0.y) * t))
+                    (
+                        alpha0 + (alpha1 - alpha0) * t,
+                        Point2::new(
+                            end0.x + (end1.x - end0.x) * t,
+                            end0.y + (end1.y - end0.y) * t,
+                        ),
+                    )
                 } else {
-                    let (Some(&a1), Some(&a2), Some(&e1), Some(&e2)) = (alphas.get(jj - 1), alphas.get(jj - 2), es.get(jj - 1), es.get(jj - 2))
-                    else {
+                    let (Some(&a1), Some(&a2), Some(&e1), Some(&e2)) = (
+                        alphas.get(jj - 1),
+                        alphas.get(jj - 2),
+                        es.get(jj - 1),
+                        es.get(jj - 2),
+                    ) else {
                         return Err(fail());
                     };
-                    (2.0 * a1 - a2, Point2::new(2.0 * e1.x - e2.x, 2.0 * e1.y - e2.y))
+                    (
+                        2.0 * a1 - a2,
+                        Point2::new(2.0 * e1.x - e2.x, 2.0 * e1.y - e2.y),
+                    )
                 };
                 if jj == spans {
                     alpha = alpha1;
@@ -404,7 +464,11 @@ pub fn tangent_end_rib(
         let mut end_pts = Vec::new();
         for ((&t, &a), e) in ts.iter().zip(&alphas).zip(&es) {
             let sig = sigma_at(t);
-            fil_pts.push(if section == 0 { Point3::new(sig, a, 0.0) } else { Point3::new(a, sig, 0.0) });
+            fil_pts.push(if section == 0 {
+                Point3::new(sig, a, 0.0)
+            } else {
+                Point3::new(a, sig, 0.0)
+            });
             end_pts.push(Point3::new(e.x, e.y, 0.0));
         }
         let mut c3d = interpolate(&xs, &ts, d2_x)?;
@@ -419,9 +483,14 @@ pub fn tangent_end_rib(
             if !(zero_speed || off.is_empty()) {
                 break;
             }
-            let (Some(&t0), Some(&t1), Some(&a0), Some(&a1), Some(&e0), Some(&e1)) =
-                (ts.get(jj), ts.get(jj + 1), alphas.get(jj), alphas.get(jj + 1), es.get(jj), es.get(jj + 1))
-            else {
+            let (Some(&t0), Some(&t1), Some(&a0), Some(&a1), Some(&e0), Some(&e1)) = (
+                ts.get(jj),
+                ts.get(jj + 1),
+                alphas.get(jj),
+                alphas.get(jj + 1),
+                es.get(jj),
+                es.get(jj + 1),
+            ) else {
                 return Err(fail());
             };
             let t = 0.5 * (t0 + t1);
@@ -436,7 +505,10 @@ pub fn tangent_end_rib(
             let on_end_uv = c_end.evaluate_point(t)?;
             let on_fil = fillet.evaluate_point(k, Point2::new(on_fil_uv.x, on_fil_uv.y))?;
             let on_end = end.evaluate_point(k, Point2::new(on_end_uv.x, on_end_uv.y))?;
-            if on_3d.distance(exact) > approx_tol || on_fil.distance(exact) > approx_tol || on_end.distance(exact) > approx_tol {
+            if on_3d.distance(exact) > approx_tol
+                || on_fil.distance(exact) > approx_tol
+                || on_end.distance(exact) > approx_tol
+            {
                 off.push((jj, alpha, uv, exact));
             }
         }
@@ -450,7 +522,11 @@ pub fn tangent_end_rib(
                 c_fil.reverse_parameterization(&ivl)?;
                 c_end.reverse_parameterization(&ivl)?;
             }
-            return Ok(TangentEndRib { curve_3d: c3d, fillet_uv: c_fil, end_uv: c_end });
+            return Ok(TangentEndRib {
+                curve_3d: c3d,
+                fillet_uv: c_fil,
+                end_uv: c_end,
+            });
         }
 
         if !zero_speed {

@@ -2,7 +2,7 @@
 //! surface's STEP (u, v) parameters that the face's bounding edges span on it, each
 //! edge's extremes found exactly, unwound along the surface's periodic directions.
 //!
-//! Upstream: none (solidcore's STEP reader, #2578). The idea is upstream fork's reader
+//! Upstream: none (solidcore's STEP reader, #2578). The idea is SolidCraft's reader
 //! (`crates/step/src/topology/swept.rs` `span`, `range`, `trimmed_range`,
 //! `widest_gap`, `common_angle`, `crates/step/src/topology.rs` `Builder::extent` and
 //! `face_extent`, and `crates/geom/src/brep/form.rs` `extent`, at a5b71ca2; MIT OR
@@ -16,7 +16,7 @@
 //! without a closed form are certified roots solved by
 //! [`LocalSolve1d::solve_by_bisection`].
 //!
-//! | Rust                 | upstream fork                                                  |
+//! | Rust                 | SolidCraft                                                  |
 //! |----------------------|-------------------------------------------------------------|
 //! | [`face_window`]      | `form::extent`, `Builder::extent`, `face_extent`; `swept::span`, `range`, `trimmed_range`, `widest_gap`, `common_angle` (a swept surface's profile range is its window's v) |
 //! | [`BoundaryEdge`]     | `form::extent`'s `(&Curve, [f64; 2], bool)` loop entries    |
@@ -188,10 +188,16 @@ pub fn face_window(
     tol: f64,
 ) -> Result<Extent2d> {
     if !(tol.is_finite() && tol >= 0.0) {
-        return Err(SolidError::invalid_input(OP, "tolerance negative or not finite"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "tolerance negative or not finite",
+        ));
     }
     if !(margin.u.is_finite() && margin.u >= 0.0 && margin.v.is_finite() && margin.v >= 0.0) {
-        return Err(SolidError::invalid_input(OP, "margin negative or not finite"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "margin negative or not finite",
+        ));
     }
     let map = Map::of(surface, tol)?;
     if loops.is_empty() {
@@ -209,7 +215,11 @@ pub fn face_window(
             let Some(r) = b.ranges.get(d).copied().flatten() else {
                 continue;
             };
-            *range = if map.periodic(d) && range.is_set() { range.union(&r.shifted_beside(range)) } else { range.union(&r) };
+            *range = if map.periodic(d) && range.is_set() {
+                range.union(&r.shifted_beside(range))
+            } else {
+                range.union(&r)
+            };
         }
     }
     for &p in vertices {
@@ -237,7 +247,10 @@ pub fn face_window(
             continue;
         }
         if net.abs() > 1 {
-            return Err(SolidError::invalid_input(OP, "loops winding round the surface more than once"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "loops winding round the surface more than once",
+            ));
         }
         // the left of a loop running up u is above it; of one running up v, below u
         let other = 1 - d;
@@ -305,7 +318,10 @@ impl Default for Range {
 
 impl Range {
     const fn empty() -> Self {
-        Self { lo: f64::INFINITY, hi: f64::NEG_INFINITY }
+        Self {
+            lo: f64::INFINITY,
+            hi: f64::NEG_INFINITY,
+        }
     }
 
     fn is_set(&self) -> bool {
@@ -318,7 +334,10 @@ impl Range {
     }
 
     fn union(&self, other: &Self) -> Self {
-        Self { lo: self.lo.min(other.lo), hi: self.hi.max(other.hi) }
+        Self {
+            lo: self.lo.min(other.lo),
+            hi: self.hi.max(other.hi),
+        }
     }
 
     fn length(&self) -> f64 {
@@ -334,7 +353,10 @@ impl Range {
     }
 
     fn shift(&self, by: f64) -> Self {
-        Self { lo: self.lo + by, hi: self.hi + by }
+        Self {
+            lo: self.lo + by,
+            hi: self.hi + by,
+        }
     }
 
     /// This range moved by the whole periods that make the box over it and `other`
@@ -380,7 +402,12 @@ struct Frame {
 
 impl Frame {
     fn of(p: &Axis2Placement) -> Self {
-        Self { o: p.origin(), x: p.x_axis(), y: p.y_axis(), z: p.z_axis() }
+        Self {
+            o: p.origin(),
+            x: p.x_axis(),
+            y: p.y_axis(),
+            z: p.z_axis(),
+        }
     }
 
     /// A frame about the origin whose Z is the unit `z`.
@@ -394,7 +421,12 @@ impl Frame {
             Vec3::Z
         };
         let x = (pick - pick.dot(z) * z).unitize().unwrap_or(Vec3::X);
-        Self { o: Vec3::ZERO, x, y: z.cross(x), z }
+        Self {
+            o: Vec3::ZERO,
+            x,
+            y: z.cross(x),
+            z,
+        }
     }
 
     /// The angle of `w` about Z from X, in degrees.
@@ -433,7 +465,11 @@ enum Shape {
     /// A linear extrusion along the unit `dir`: u the profile's parameter (periodic
     /// for a conic profile), v along `dir`; `flat` when the profile lies in a plane
     /// across `dir`.
-    Extruded { dir: Vec3, flat: bool, periodic: bool },
+    Extruded {
+        dir: Vec3,
+        flat: bool,
+        periodic: bool,
+    },
     /// Any other kind: no polynomial for its parameters' stationary points.
     Other,
 }
@@ -452,31 +488,64 @@ struct Map<'a> {
 impl<'a> Map<'a> {
     fn of(surface: &'a Surface, tol: f64) -> Result<Self> {
         let shape = match surface.kind() {
-            SurfaceKind::Plane(s) => Shape::Plane { frame: Frame::of(s.position()) },
+            SurfaceKind::Plane(s) => Shape::Plane {
+                frame: Frame::of(s.position()),
+            },
             SurfaceKind::Cone(s) => {
                 let c = s.canonical();
-                Shape::Revolved { frame: Frame::of(&c.origin), along: Along::Height { radius: c.radius, tan: c.semi_angle_deg.to_radians().tan() } }
+                Shape::Revolved {
+                    frame: Frame::of(&c.origin),
+                    along: Along::Height {
+                        radius: c.radius,
+                        tan: c.semi_angle_deg.to_radians().tan(),
+                    },
+                }
             }
-            SurfaceKind::Sphere(s) => Shape::Revolved { frame: Frame::of(s.base().position()), along: Along::Latitude },
-            SurfaceKind::Torus(s) => Shape::Revolved { frame: Frame::of(s.base().position()), along: Along::Tube { major: s.major_radius() } },
+            SurfaceKind::Sphere(s) => Shape::Revolved {
+                frame: Frame::of(s.base().position()),
+                along: Along::Latitude,
+            },
+            SurfaceKind::Torus(s) => Shape::Revolved {
+                frame: Frame::of(s.base().position()),
+                along: Along::Tube {
+                    major: s.major_radius(),
+                },
+            },
             SurfaceKind::SurfOfRevolution(s) => Shape::Revolved {
                 frame: Frame::of(s.position()),
-                along: Along::Profile { periodic: matches!(s.gen_curve().map(Curve::kind), Some(CurveKind::Ellipse(_))) },
+                along: Along::Profile {
+                    periodic: matches!(s.gen_curve().map(Curve::kind), Some(CurveKind::Ellipse(_))),
+                },
             },
-            SurfaceKind::SurfOfExtrusion(s) => match (s.gen_curve(), s.extrusion_vector().unitize()) {
-                (Some(profile), Ok(dir)) => {
-                    Shape::Extruded { dir, flat: across(profile, dir), periodic: matches!(profile.kind(), CurveKind::Ellipse(_)) }
+            SurfaceKind::SurfOfExtrusion(s) => {
+                match (s.gen_curve(), s.extrusion_vector().unitize()) {
+                    (Some(profile), Ok(dir)) => Shape::Extruded {
+                        dir,
+                        flat: across(profile, dir),
+                        periodic: matches!(profile.kind(), CurveKind::Ellipse(_)),
+                    },
+                    _ => Shape::Other,
                 }
-                _ => Shape::Other,
-            },
+            }
             _ => Shape::Other,
         };
-        Ok(Self { surface, unclamped: with_out_of_bounds_enabled(surface)?, tol, shape })
+        Ok(Self {
+            surface,
+            unclamped: with_out_of_bounds_enabled(surface)?,
+            tol,
+            shape,
+        })
     }
 
     const fn periodic(&self, d: usize) -> bool {
         match &self.shape {
-            Shape::Revolved { along, .. } => d == 0 || matches!(along, Along::Tube { .. } | Along::Profile { periodic: true }),
+            Shape::Revolved { along, .. } => {
+                d == 0
+                    || matches!(
+                        along,
+                        Along::Tube { .. } | Along::Profile { periodic: true }
+                    )
+            }
             Shape::Extruded { periodic, .. } => d == 0 && *periodic,
             Shape::Plane { .. } | Shape::Other => false,
         }
@@ -485,9 +554,18 @@ impl<'a> Map<'a> {
     /// The window of a face without edge loops: the whole of a closed surface.
     fn whole(&self) -> Result<Extent2d> {
         match &self.shape {
-            Shape::Revolved { along: Along::Latitude, .. } => Ok(Extent2d::from_bounds(0.0, -90.0, PERIOD, 90.0)),
-            Shape::Revolved { along: Along::Tube { .. }, .. } => Ok(Extent2d::from_bounds(0.0, 0.0, PERIOD, PERIOD)),
-            _ => Err(SolidError::invalid_input(OP, "no edge loop on a surface that is not closed")),
+            Shape::Revolved {
+                along: Along::Latitude,
+                ..
+            } => Ok(Extent2d::from_bounds(0.0, -90.0, PERIOD, 90.0)),
+            Shape::Revolved {
+                along: Along::Tube { .. },
+                ..
+            } => Ok(Extent2d::from_bounds(0.0, 0.0, PERIOD, PERIOD)),
+            _ => Err(SolidError::invalid_input(
+                OP,
+                "no edge loop on a surface that is not closed",
+            )),
         }
     }
 
@@ -495,8 +573,14 @@ impl<'a> Map<'a> {
     fn limits(&self, k: &Kernel, d: usize) -> Result<(f64, f64)> {
         Ok(match &self.shape {
             Shape::Plane { .. } => (f64::NEG_INFINITY, f64::INFINITY),
-            Shape::Revolved { along: Along::Latitude, .. } => (-90.0, 90.0),
-            Shape::Revolved { along: Along::Height { radius, tan }, .. } => {
+            Shape::Revolved {
+                along: Along::Latitude,
+                ..
+            } => (-90.0, 90.0),
+            Shape::Revolved {
+                along: Along::Height { radius, tan },
+                ..
+            } => {
                 if *tan == 0.0 {
                     (f64::NEG_INFINITY, f64::INFINITY)
                 } else if *tan > 0.0 {
@@ -508,7 +592,11 @@ impl<'a> Map<'a> {
             }
             _ => {
                 let m = self.surface.max_analytic_domain(k)?;
-                let ivl = if d == 0 { m.u_interval() } else { m.v_interval() };
+                let ivl = if d == 0 {
+                    m.u_interval()
+                } else {
+                    m.v_interval()
+                };
                 (ivl.min(), ivl.max())
             }
         })
@@ -518,23 +606,35 @@ impl<'a> Map<'a> {
     /// `up` (towards larger values): a sphere's pole, a cone's apex, the end of a
     /// revolution's profile on its axis.
     fn closing_bound(&self, k: &Kernel, d: usize, up: bool) -> Result<f64> {
-        let open = || SolidError::invalid_input(OP, "a face reaching a side its surface does not close");
+        let open =
+            || SolidError::invalid_input(OP, "a face reaching a side its surface does not close");
         if d != 1 {
             return Err(open());
         }
         match &self.shape {
-            Shape::Revolved { along: Along::Latitude, .. } => Ok(if up { 90.0 } else { -90.0 }),
-            Shape::Revolved { along: Along::Height { radius, tan }, .. } => {
+            Shape::Revolved {
+                along: Along::Latitude,
+                ..
+            } => Ok(if up { 90.0 } else { -90.0 }),
+            Shape::Revolved {
+                along: Along::Height { radius, tan },
+                ..
+            } => {
                 // the apex is above where the radius shrinks upwards
                 if *tan == 0.0 || (*tan < 0.0) != up {
                     return Err(open());
                 }
                 Ok(-radius / tan)
             }
-            Shape::Revolved { frame, along: Along::Profile { .. } } => {
+            Shape::Revolved {
+                frame,
+                along: Along::Profile { .. },
+            } => {
                 let m = self.surface.max_analytic_domain(k)?;
                 let v = if up { m.v_max() } else { m.v_min() };
-                let p = self.surface.evaluate_step_point(k, Point2::new(m.u_min(), v))?;
+                let p = self
+                    .surface
+                    .evaluate_step_point(k, Point2::new(m.u_min(), v))?;
                 if frame.radial(p - frame.o).length() <= self.tol {
                     Ok(v)
                 } else {
@@ -551,12 +651,20 @@ impl<'a> Map<'a> {
     fn params(&self, k: &Kernel, p: Point3) -> Result<Params> {
         match self.surface.step_inversion_unbounded(k, p, self.tol) {
             Ok((uv, location)) => {
-                let pole = matches!(self.shape, Shape::Revolved { .. }) && location == LocationType::Pole;
-                Ok(Params { u: (!pole).then_some(uv.x), v: uv.y })
+                let pole =
+                    matches!(self.shape, Shape::Revolved { .. }) && location == LocationType::Pole;
+                Ok(Params {
+                    u: (!pole).then_some(uv.x),
+                    v: uv.y,
+                })
             }
-            Err(SolidError::Upstream { code: SM_ERR_NOT_WITHIN_TOLERANCE, .. }) => {
-                Err(SolidError::invalid_input(OP, "a boundary point off its surface"))
-            }
+            Err(SolidError::Upstream {
+                code: SM_ERR_NOT_WITHIN_TOLERANCE,
+                ..
+            }) => Err(SolidError::invalid_input(
+                OP,
+                "a boundary point off its surface",
+            )),
             Err(e) => Err(e),
         }
     }
@@ -591,7 +699,11 @@ impl<'a> Map<'a> {
     fn chain(&self, k: &Kernel, dp: Vec3, q: &Params) -> Result<[f64; 2]> {
         let none = || SolidError::invalid_input(OP, "no surface derivative");
         let uv = Point2::new(q.u.unwrap_or(0.0), q.v);
-        let d = self.unclamped.as_ref().unwrap_or(self.surface).evaluate_step(k, uv, 1, 1, EvaluateFlags::default())?;
+        let d = self
+            .unclamped
+            .as_ref()
+            .unwrap_or(self.surface)
+            .evaluate_step(k, uv, 1, 1, EvaluateFlags::default())?;
         let su = d.get(1).and_then(|r| r.first()).copied().ok_or_else(none)?;
         let sv = d.first().and_then(|r| r.get(1)).copied().ok_or_else(none)?;
         let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
@@ -612,7 +724,11 @@ fn across(profile: &Curve, dir: Vec3) -> bool {
         return false;
     };
     let points: Vec<Vec3> = pieces.iter().flat_map(Bezier::points).collect();
-    let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.dot(dir)), b.max(p.dot(dir))));
+    let (lo, hi) = points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+            (a.min(p.dot(dir)), b.max(p.dot(dir)))
+        });
     let size = points.iter().fold(0.0_f64, |m, p| m.max(p.length()));
     !points.is_empty() && hi - lo <= EFF_ZERO * (1.0 + size)
 }
@@ -647,15 +763,25 @@ impl<'a> EdgeCurve<'a> {
     fn new(k: &Kernel, e: &BoundaryEdge<'a>) -> Result<Self> {
         let (lo, hi) = (e.interval.min(), e.interval.max());
         if !(lo.is_finite() && hi.is_finite() && lo <= hi) {
-            return Err(SolidError::invalid_input(OP, "an edge interval not finite or ending below its start"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "an edge interval not finite or ending below its start",
+            ));
         }
         let (a, b) = if e.forward { (lo, hi) } else { (hi, lo) };
         let (from, to) = if matches!(e.curve.kind(), CurveKind::Line(_) | CurveKind::Ellipse(_)) {
             (a, b)
         } else {
-            (e.curve.convert_t_from_step_to_nurbs(k, a)?, e.curve.convert_t_from_step_to_nurbs(k, b)?)
+            (
+                e.curve.convert_t_from_step_to_nurbs(k, a)?,
+                e.curve.convert_t_from_step_to_nurbs(k, b)?,
+            )
         };
-        Ok(Self { curve: e.curve, from, to })
+        Ok(Self {
+            curve: e.curve,
+            from,
+            to,
+        })
     }
 
     /// The point and the tangent along the parameter at `t` (from the left when
@@ -719,11 +845,16 @@ impl<'a> EdgeCurve<'a> {
     /// ([`roots`]) of [`candidates`] on each exact Bezier piece of the curve, and the
     /// pieces' ends.
     fn certified(&self, k: &Kernel, map: &Map<'_>, d: usize, lo: f64, hi: f64) -> Result<Vec<f64>> {
-        let step = matches!(self.curve.kind(), CurveKind::Line(_) | CurveKind::Ellipse(_));
+        let step = matches!(
+            self.curve.kind(),
+            CurveKind::Line(_) | CurveKind::Ellipse(_)
+        );
         let mut ts = Vec::new();
         for piece in Bezier::pieces(self.curve, lo, hi, step)? {
-            let c = candidates(map, &piece, d)
-                .ok_or(SolidError::Unsupported { operation: OP, reason: "stationary points on this kind of surface (no polynomial for them)" })?;
+            let c = candidates(map, &piece, d).ok_or(SolidError::Unsupported {
+                operation: OP,
+                reason: "stationary points on this kind of surface (no polynomial for them)",
+            })?;
             // the piece's ends too: a root on a knot is no piece's interior root
             for s in [0.0, 1.0].into_iter().chain(roots(k, &c)?) {
                 let t = piece.param(s);
@@ -766,11 +897,18 @@ impl Bezier {
             (true, CurveKind::Line(l)) => {
                 let c = l.canonical();
                 let at = |t: f64| c.point + t * c.vector;
-                Ok(vec![Self { cp: vec![homogeneous(at(lo), 1.0), homogeneous(at(hi), 1.0)], param: PieceParam::Linear { t0: lo, t1: hi } }])
+                Ok(vec![Self {
+                    cp: vec![homogeneous(at(lo), 1.0), homogeneous(at(hi), 1.0)],
+                    param: PieceParam::Linear { t0: lo, t1: hi },
+                }])
             }
             (true, CurveKind::Ellipse(e)) => {
                 let c = e.canonical();
-                let (o, x, y) = (c.position.origin(), c.position.x_axis(), c.position.y_axis());
+                let (o, x, y) = (
+                    c.position.origin(),
+                    c.position.x_axis(),
+                    c.position.y_axis(),
+                );
                 let at = |deg: f64| {
                     let r = deg.to_radians();
                     o + c.radius_x * r.cos() * x + c.radius_y * r.sin() * y
@@ -784,9 +922,16 @@ impl Bezier {
                     let half = 0.5 * step;
                     let mid = a + half;
                     let w = half.to_radians().cos();
-                    let corner = o + (c.radius_x * mid.to_radians().cos() * x + c.radius_y * mid.to_radians().sin() * y) / w;
+                    let corner = o
+                        + (c.radius_x * mid.to_radians().cos() * x
+                            + c.radius_y * mid.to_radians().sin() * y)
+                            / w;
                     out.push(Self {
-                        cp: vec![homogeneous(at(a), 1.0), homogeneous(corner, w), homogeneous(at(a + step), 1.0)],
+                        cp: vec![
+                            homogeneous(at(a), 1.0),
+                            homogeneous(corner, w),
+                            homogeneous(at(a + step), 1.0),
+                        ],
                         param: PieceParam::Arc { mid, half },
                     });
                 }
@@ -805,7 +950,10 @@ impl Bezier {
                     }
                     let cp: Vec<[f64; 4]> = seg.cpts().iter().map(|p| control(*p)).collect();
                     let cp = cut(&cp, (a - k0) / (k1 - k0), (b - k0) / (k1 - k0));
-                    out.push(Self { cp, param: PieceParam::Linear { t0: a, t1: b } });
+                    out.push(Self {
+                        cp,
+                        param: PieceParam::Linear { t0: a, t1: b },
+                    });
                 }
                 Ok(out)
             }
@@ -814,7 +962,9 @@ impl Bezier {
 
     /// The piece's Euclidean control points (they bound it: its weights are positive).
     fn points(&self) -> impl Iterator<Item = Vec3> + '_ {
-        self.cp.iter().map(|c| Vec3::new(c[0] / c[3], c[1] / c[3], c[2] / c[3]))
+        self.cp
+            .iter()
+            .map(|c| Vec3::new(c[0] / c[3], c[1] / c[3], c[2] / c[3]))
     }
 
     /// The edge's parameter at the piece's `s`.
@@ -833,11 +983,18 @@ impl Bezier {
     /// its tangent (`P' = D / w^2`, the same direction) along X, Y and Z.
     fn coordinates(&self, frame: &Frame) -> Coordinates {
         let w: Vec<f64> = self.cp.iter().map(|c| c[3]).collect();
-        let along = |axis: Vec3| -> Vec<f64> { self.cp.iter().map(|c| (Vec3::new(c[0], c[1], c[2]) - c[3] * frame.o).dot(axis)).collect() };
+        let along = |axis: Vec3| -> Vec<f64> {
+            self.cp
+                .iter()
+                .map(|c| (Vec3::new(c[0], c[1], c[2]) - c[3] * frame.o).dot(axis))
+                .collect()
+        };
         let q = [along(frame.x), along(frame.y), along(frame.z)];
         // the tangent's numerator is independent of the origin: Q - w O has it too
         let dw = derivative(&w);
-        let d = q.clone().map(|qi| sub(&product(&w, &derivative(&qi)), &product(&dw, &qi)));
+        let d = q
+            .clone()
+            .map(|qi| sub(&product(&w, &derivative(&qi)), &product(&dw, &qi)));
         Coordinates { w, q, d }
     }
 }
@@ -865,7 +1022,10 @@ fn control(c: CPoint) -> [f64; 4] {
 
 /// The NURB of a curve that has one exactly.
 fn curve_nurb(curve: &Curve) -> Result<NurbCurve> {
-    let none = || SolidError::Unsupported { operation: OP, reason: "an edge curve without an exact NURB" };
+    let none = || SolidError::Unsupported {
+        operation: OP,
+        reason: "an edge curve without an exact NURB",
+    };
     let nurb = match curve.kind() {
         CurveKind::BSpline(b) => b.gw_nurb().cloned(),
         CurveKind::Ellipse(e) => e.base().gw_nurb().cloned(),
@@ -961,7 +1121,10 @@ fn product(a: &[f64], b: &[f64]) -> Vec<f64> {
             let hi = k.min(m);
             (lo..=hi)
                 .map(|i| {
-                    let (x, y) = (a.get(i).copied().unwrap_or(0.0), b.get(k - i).copied().unwrap_or(0.0));
+                    let (x, y) = (
+                        a.get(i).copied().unwrap_or(0.0),
+                        b.get(k - i).copied().unwrap_or(0.0),
+                    );
                     binomial(m, i) * binomial(n, k - i) * x * y
                 })
                 .sum::<f64>()
@@ -1054,7 +1217,10 @@ fn roots(k: &Kernel, c: &[f64]) -> Result<Vec<f64>> {
     while let Some((b, s0, s1, depth)) = stack.pop() {
         brackets += 1;
         if brackets > MAX_ISOLATION_BRACKETS {
-            return Err(SolidError::Unsupported { operation: OP, reason: "the stationary points of an edge did not separate" });
+            return Err(SolidError::Unsupported {
+                operation: OP,
+                reason: "the stationary points of an edge did not separate",
+            });
         }
         let mid = 0.5 * (s0 + s1);
         if size(&b) <= zero {
@@ -1065,11 +1231,18 @@ fn roots(k: &Kernel, c: &[f64]) -> Result<Vec<f64>> {
         if changes == 0 {
             continue;
         }
-        let (first, last) = (b.first().copied().unwrap_or(0.0), b.last().copied().unwrap_or(0.0));
+        let (first, last) = (
+            b.first().copied().unwrap_or(0.0),
+            b.last().copied().unwrap_or(0.0),
+        );
         if changes == 1 && first.abs() > zero && last.abs() > zero {
-            let mut f = PolyValue { c, sign: if first < 0.0 { 1.0 } else { -1.0 } };
+            let mut f = PolyValue {
+                c,
+                sign: if first < 0.0 { 1.0 } else { -1.0 },
+            };
             let (fl, fu) = (f.sign * first, f.sign * last);
-            let (s, _) = LocalSolve1d::new_with_kernel(k).solve_by_bisection(&mut f, ROOT_STEPS, s0, s1, fl, fu)?;
+            let (s, _) = LocalSolve1d::new_with_kernel(k)
+                .solve_by_bisection(&mut f, ROOT_STEPS, s0, s1, fl, fu)?;
             out.push(s);
             continue;
         }
@@ -1134,7 +1307,10 @@ fn candidates(map: &Map<'_>, piece: &Bezier, d: usize) -> Option<Vec<f64>> {
             // those of E^2 - R^2 w^2 rho^2 h'^2
             Along::Tube { major } => {
                 let rho2 = add(&product(qx, qx), &product(qy, qy));
-                let e = sub(&product(&rho2, tz), &product(qz, &add(&product(qx, tx), &product(qy, ty))));
+                let e = sub(
+                    &product(&rho2, tz),
+                    &product(qz, &add(&product(qx, tx), &product(qy, ty))),
+                );
                 let f = product(&product(&product(&w, &w), &rho2), &product(tz, tz));
                 sub(&product(&e, &e), &scaled(&f, major * major))
             }
@@ -1193,7 +1369,8 @@ fn closed_form(curve: &Curve, map: &Map<'_>, d: usize) -> Option<Roots> {
                     let w = p - frame.o;
                     // ((P - O) x V) . Z is constant along the line: zero when it lies in
                     // a plane through the axis
-                    let through = w.cross(v).dot(frame.z).abs() <= EFF_ZERO * w.length().max(1.0) * v.length();
+                    let through = w.cross(v).dot(frame.z).abs()
+                        <= EFF_ZERO * w.length().max(1.0) * v.length();
                     if d == 0 {
                         if !through {
                             return Some(Roots::Monotone);
@@ -1220,7 +1397,11 @@ fn closed_form(curve: &Curve, map: &Map<'_>, d: usize) -> Option<Roots> {
         }
         CurveKind::Ellipse(e) => {
             let c = e.canonical();
-            let (cx, xa, ya) = (c.position.origin(), c.position.x_axis(), c.position.y_axis());
+            let (cx, xa, ya) = (
+                c.position.origin(),
+                c.position.x_axis(),
+                c.position.y_axis(),
+            );
             let (a, b) = (c.radius_x, c.radius_y);
             let size = a.max(b);
             // the extremes of (P - O) . w: -a sin t (X . w) + b cos t (Y . w) = 0
@@ -1229,7 +1410,10 @@ fn closed_form(curve: &Curve, map: &Map<'_>, d: usize) -> Option<Roots> {
                 if s.hypot(t) <= EFF_ZERO * size {
                     Roots::Monotone
                 } else {
-                    Roots::Every { base: t.atan2(s).to_degrees(), step: PERIOD / 2.0 }
+                    Roots::Every {
+                        base: t.atan2(s).to_degrees(),
+                        step: PERIOD / 2.0,
+                    }
                 }
             };
             match &map.shape {
@@ -1243,7 +1427,8 @@ fn closed_form(curve: &Curve, map: &Map<'_>, d: usize) -> Option<Roots> {
                     let ga = a * b * n.dot(frame.z);
                     let scale = size * (w.length() + size);
                     let through = al.hypot(be) <= EFF_ZERO * scale && ga.abs() <= EFF_ZERO * scale;
-                    let about = frame.radial(w).length() <= EFF_ZERO * (w.length() + size) && frame.radial(n).length() <= EFF_ZERO;
+                    let about = frame.radial(w).length() <= EFF_ZERO * (w.length() + size)
+                        && frame.radial(n).length() <= EFF_ZERO;
                     if d == 0 {
                         if through {
                             // in a plane through the axis its angle is constant, but where
@@ -1256,7 +1441,9 @@ fn closed_form(curve: &Curve, map: &Map<'_>, d: usize) -> Option<Roots> {
                     match along {
                         Along::Height { .. } | Along::Latitude => Some(linear(frame.z)),
                         // an iso circle, or the profile (the tube) itself
-                        Along::Tube { .. } | Along::Profile { .. } if about || through => Some(Roots::Monotone),
+                        Along::Tube { .. } | Along::Profile { .. } if about || through => {
+                            Some(Roots::Monotone)
+                        }
                         _ => None,
                     }
                 }
@@ -1305,7 +1492,11 @@ fn loop_box(k: &Kernel, map: &Map<'_>, edges: &[BoundaryEdge<'_>]) -> Result<Loo
         ts.push(c.to);
         for t in ts {
             let (p, _) = c.at(k, t, false)?;
-            nodes.push(Node { edge: i, t, params: map.params(k, p)? });
+            nodes.push(Node {
+                edge: i,
+                t,
+                params: map.params(k, p)?,
+            });
         }
         curves.push(c);
     }
@@ -1330,12 +1521,21 @@ fn loop_box(k: &Kernel, map: &Map<'_>, edges: &[BoundaryEdge<'_>]) -> Result<Loo
 
 /// The values of periodic direction `d` along a loop, unwound, and how many periods
 /// the loop goes round.
-fn unwind(k: &Kernel, map: &Map<'_>, curves: &[EdgeCurve<'_>], nodes: &[Node], d: usize) -> Result<(Range, i64)> {
+fn unwind(
+    k: &Kernel,
+    map: &Map<'_>,
+    curves: &[EdgeCurve<'_>],
+    nodes: &[Node],
+    d: usize,
+) -> Result<(Range, i64)> {
     let n = nodes.len();
     let Some(start) = nodes.iter().position(|x| x.params.get(d).is_some()) else {
         return Ok((Range::empty(), 0));
     };
-    let mut c = nodes.get(start).and_then(|x| x.params.get(d)).unwrap_or(0.0);
+    let mut c = nodes
+        .get(start)
+        .and_then(|x| x.params.get(d))
+        .unwrap_or(0.0);
     let origin = c;
     let mut range = Range::empty();
     range.add(c);
@@ -1349,7 +1549,9 @@ fn unwind(k: &Kernel, map: &Map<'_>, curves: &[EdgeCurve<'_>], nodes: &[Node], d
         };
         // a piece along one edge (the next node on it), or the join of two edges (also
         // the end of a loop's only edge back to its start)
-        let edge = curves.get(a.edge).filter(|_| ib == ia + 1 && a.edge == b.edge && a.t != b.t);
+        let edge = curves
+            .get(a.edge)
+            .filter(|_| ib == ia + 1 && a.edge == b.edge && a.t != b.t);
         match (a.params.get(d), b.params.get(d), edge) {
             (Some(x), Some(y), Some(e)) => {
                 c += turn(k, map, e, (a.t, x), (b.t, y), d, 0)?;
@@ -1374,7 +1576,12 @@ fn unwind(k: &Kernel, map: &Map<'_>, curves: &[EdgeCurve<'_>], nodes: &[Node], d
                 if let Some((arrived, top)) = pole.take() {
                     // round the axis point on the face's side, the loop's left: down the
                     // angle at the top of v, up it at the bottom
-                    c = arrived + if top { -(arrived - departure).rem_euclid(PERIOD) } else { (departure - arrived).rem_euclid(PERIOD) };
+                    c = arrived
+                        + if top {
+                            -(arrived - departure).rem_euclid(PERIOD)
+                        } else {
+                            (departure - arrived).rem_euclid(PERIOD)
+                        };
                     range.add(c);
                 }
                 if let Some(y) = y {
@@ -1408,11 +1615,17 @@ fn nearest(x: f64) -> f64 {
 /// axis, pointing into the piece).
 fn limit(map: &Map<'_>, w: Vec3) -> Result<f64> {
     let Shape::Revolved { frame, .. } = &map.shape else {
-        return Err(SolidError::invalid_input(OP, "an axis point on a surface without axis"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "an axis point on a surface without axis",
+        ));
     };
     let r = frame.radial(w);
     if r.length() <= EFF_ZERO * w.length() {
-        return Err(SolidError::Unsupported { operation: OP, reason: "a loop through a point on the axis along the axis" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "a loop through a point on the axis along the axis",
+        });
     }
     Ok(frame.angle(r))
 }
@@ -1422,7 +1635,15 @@ fn limit(map: &Map<'_>, w: Vec3) -> Result<f64> {
 /// way the rate at the middle runs, over the piece's quarters ([`MIN_SPLIT_DEPTH`]
 /// halvings), each halved further until it turns by at most half a period (past
 /// [`MAX_SPLIT_DEPTH`] halvings, the nearest way).
-fn turn(k: &Kernel, map: &Map<'_>, e: &EdgeCurve<'_>, (ta, xa): (f64, f64), (tb, xb): (f64, f64), d: usize, depth: usize) -> Result<f64> {
+fn turn(
+    k: &Kernel,
+    map: &Map<'_>,
+    e: &EdgeCurve<'_>,
+    (ta, xa): (f64, f64),
+    (tb, xb): (f64, f64),
+    d: usize,
+    depth: usize,
+) -> Result<f64> {
     let tm = 0.5 * (ta + tb);
     let (p, dp) = e.at(k, tm, false)?;
     let q = map.params(k, p)?;
@@ -1439,11 +1660,17 @@ fn turn(k: &Kernel, map: &Map<'_>, e: &EdgeCurve<'_>, (ta, xa): (f64, f64), (tb,
     let (Some(xm), true) = (q.get(d), depth < MAX_SPLIT_DEPTH) else {
         return Ok(nearest(xb - xa));
     };
-    Ok(turn(k, map, e, (ta, xa), (tm, xm), d, depth + 1)? + turn(k, map, e, (tm, xm), (tb, xb), d, depth + 1)?)
+    Ok(turn(k, map, e, (ta, xa), (tm, xm), d, depth + 1)?
+        + turn(k, map, e, (tm, xm), (tb, xb), d, depth + 1)?)
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests {
     use super::*;
     use crate::curve::ellipse::Ellipse;
@@ -1472,7 +1699,11 @@ mod tests {
     /// `a` equals the closed form `b` to rounding.
     #[track_caller]
     fn assert_close(a: f64, b: f64) {
-        assert!((a - b).abs() <= 1e-12 * (1.0 + b.abs()), "{a} is not {b} (difference {})", a - b);
+        assert!(
+            (a - b).abs() <= 1e-12 * (1.0 + b.abs()),
+            "{a} is not {b} (difference {})",
+            a - b
+        );
     }
 
     #[track_caller]
@@ -1506,7 +1737,11 @@ mod tests {
     }
 
     fn edge(curve: &Curve, lo: f64, hi: f64, forward: bool) -> BoundaryEdge<'_> {
-        BoundaryEdge { curve, interval: Extent1d::from_min_max(lo, hi), forward }
+        BoundaryEdge {
+            curve,
+            interval: Extent1d::from_min_max(lo, hi),
+            forward,
+        }
     }
 
     /// A segment used from its start to its end.
@@ -1547,7 +1782,12 @@ mod tests {
 
         /// Counterclockwise in (u, v): along the bottom, up, back along the top, down.
         fn outer(&self) -> Vec<BoundaryEdge<'_>> {
-            vec![edge(&self.bottom, self.a, self.b, true), along(&self.up), edge(&self.top, self.a, self.b, false), along(&self.down)]
+            vec![
+                edge(&self.bottom, self.a, self.b, true),
+                along(&self.up),
+                edge(&self.top, self.a, self.b, false),
+                along(&self.down),
+            ]
         }
     }
 
@@ -1589,9 +1829,18 @@ mod tests {
         let k = k();
         let s = cylinder(&k);
         let (bottom, top) = (level(&k, 0.0, 1.0), level(&k, 3.0, 1.0));
-        let full = |lo: f64, hi: f64| vec![vec![edge(&bottom, lo, hi, true)], vec![edge(&top, lo, hi, false)]];
+        let full = |lo: f64, hi: f64| {
+            vec![
+                vec![edge(&bottom, lo, hi, true)],
+                vec![edge(&top, lo, hi, false)],
+            ]
+        };
         assert_window(&window(&k, &s, &full(0.0, 360.0)), [0.0, 360.0], [0.0, 3.0]);
-        assert_window(&window(&k, &s, &full(-270.0, 90.0)), [-270.0, 90.0], [0.0, 3.0]);
+        assert_window(
+            &window(&k, &s, &full(-270.0, 90.0)),
+            [-270.0, 90.0],
+            [0.0, 3.0],
+        );
     }
 
     /// A rectangle on a plane whose frame is moved and turned: its box exactly.
@@ -1622,7 +1871,8 @@ mod tests {
         let k = k();
         let h = 0.5f64.sqrt();
         let (x, y) = (Vec3::new(h, 0.0, h), Vec3::Y);
-        let s = Surface::from(Plane::create_canonical(&Axis2Placement::new(Vec3::ZERO, x, y)).unwrap());
+        let s =
+            Surface::from(Plane::create_canonical(&Axis2Placement::new(Vec3::ZERO, x, y)).unwrap());
         let (c30, s30) = (rad(30.0).cos(), rad(30.0).sin());
         let (ex, ey) = (c30 * x + s30 * y, -s30 * x + c30 * y);
         let centre = 2.0 * x + y;
@@ -1637,7 +1887,11 @@ mod tests {
         let w = window(&k, &s, &[vec![edge(&e, -45.0, 135.0, true), along(&chord)]]);
         let u = |t: f64| at(t).dot(x);
         let v = |t: f64| at(t).dot(y);
-        assert_window(&w, [u(135.0).min(u(-45.0)), 2.0 + r7], [v(135.0).min(v(-45.0)), 1.0 + r3]);
+        assert_window(
+            &w,
+            [u(135.0).min(u(-45.0)), 2.0 + r7],
+            [v(135.0).min(v(-45.0)), 1.0 + r3],
+        );
     }
 
     fn sphere(k: &Kernel) -> Surface {
@@ -1660,7 +1914,11 @@ mod tests {
 
         let east = circle(&k, Vec3::ZERO, Vec3::Y, Vec3::Z, 2.0);
         let west = circle(&k, Vec3::ZERO, Vec3::X, Vec3::Z, 2.0);
-        let quarter = vec![edge(&rim, 0.0, 90.0, true), edge(&east, 30.0, 90.0, true), edge(&west, 30.0, 90.0, false)];
+        let quarter = vec![
+            edge(&rim, 0.0, 90.0, true),
+            edge(&east, 30.0, 90.0, true),
+            edge(&west, 30.0, 90.0, false),
+        ];
         assert_window(&window(&k, &s, &[quarter]), [0.0, 90.0], [30.0, 90.0]);
 
         let south = level(&k, -z, r);
@@ -1688,12 +1946,22 @@ mod tests {
         let k = k();
         let east = circle(&k, Vec3::ZERO, Vec3::Y, Vec3::Z, 2.0);
         let west = circle(&k, Vec3::ZERO, Vec3::X, Vec3::Z, 2.0);
-        let lune = vec![edge(&east, -90.0, 90.0, true), edge(&west, -90.0, 90.0, false)];
-        assert_window(&window(&k, &sphere(&k), &[lune]), [0.0, 90.0], [-90.0, 90.0]);
+        let lune = vec![
+            edge(&east, -90.0, 90.0, true),
+            edge(&west, -90.0, 90.0, false),
+        ];
+        assert_window(
+            &window(&k, &sphere(&k), &[lune]),
+            [0.0, 90.0],
+            [-90.0, 90.0],
+        );
     }
 
     fn frustum(k: &Kernel) -> Surface {
-        Surface::from(Cone::create_canonical(k, &Axis2Placement::IDENTITY, 2.0, 1.0, 2.0, false, false).unwrap())
+        Surface::from(
+            Cone::create_canonical(k, &Axis2Placement::IDENTITY, 2.0, 1.0, 2.0, false, false)
+                .unwrap(),
+        )
     }
 
     /// The cone from radius 2 at z = 0 to radius 1 at z = 2 (apex at z = 4): the band
@@ -1705,12 +1973,24 @@ mod tests {
         let k = k();
         let s = frustum(&k);
         let (bottom, top) = (level(&k, 0.0, 2.0), level(&k, 2.0, 1.0));
-        let w = window(&k, &s, &[vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, false)]]);
+        let w = window(
+            &k,
+            &s,
+            &[
+                vec![edge(&bottom, 0.0, 360.0, true)],
+                vec![edge(&top, 0.0, 360.0, false)],
+            ],
+        );
         assert_window(&w, [0.0, 360.0], [0.0, 2.0]);
 
         let up = segment(round(2.0, 120.0, 0.0), round(1.0, 120.0, 2.0));
         let down = segment(round(1.0, 0.0, 2.0), round(2.0, 0.0, 0.0));
-        let part = vec![edge(&bottom, 0.0, 120.0, true), along(&up), edge(&top, 0.0, 120.0, false), along(&down)];
+        let part = vec![
+            edge(&bottom, 0.0, 120.0, true),
+            along(&up),
+            edge(&top, 0.0, 120.0, false),
+            along(&down),
+        ];
         assert_window(&window(&k, &s, &[part]), [0.0, 120.0], [0.0, 2.0]);
 
         let w = window(&k, &s, &[vec![edge(&bottom, 0.0, 360.0, true)]]);
@@ -1719,7 +1999,9 @@ mod tests {
 
     fn torus(k: &Kernel) -> Surface {
         let opts = TorusOptions::default();
-        Surface::from(Torus::create_canonical(k, &Axis2Placement::IDENTITY, 3.0, 1.0, opts, None).unwrap())
+        Surface::from(
+            Torus::create_canonical(k, &Axis2Placement::IDENTITY, 3.0, 1.0, opts, None).unwrap(),
+        )
     }
 
     /// The tube circle of the torus (R = 3, r = 1) at `deg` degrees about Z, its angle
@@ -1739,11 +2021,21 @@ mod tests {
         let s = torus(&k);
         let (outer, inner) = (level(&k, 0.0, 4.0), level(&k, 0.0, 2.0));
         let (t0, t90) = (tube(&k, 0.0), tube(&k, 90.0));
-        let upper = vec![edge(&outer, 0.0, 90.0, true), edge(&t90, 0.0, 180.0, true), edge(&inner, 0.0, 90.0, false), edge(&t0, 0.0, 180.0, false)];
+        let upper = vec![
+            edge(&outer, 0.0, 90.0, true),
+            edge(&t90, 0.0, 180.0, true),
+            edge(&inner, 0.0, 90.0, false),
+            edge(&t0, 0.0, 180.0, false),
+        ];
         assert_window(&window(&k, &s, &[upper]), [0.0, 90.0], [0.0, 180.0]);
 
         let (low, high) = (level(&k, -1.0, 3.0), level(&k, 1.0, 3.0));
-        let outside = vec![edge(&low, 0.0, 90.0, true), edge(&t90, -90.0, 90.0, true), edge(&high, 0.0, 90.0, false), edge(&t0, -90.0, 90.0, false)];
+        let outside = vec![
+            edge(&low, 0.0, 90.0, true),
+            edge(&t90, -90.0, 90.0, true),
+            edge(&high, 0.0, 90.0, false),
+            edge(&t0, -90.0, 90.0, false),
+        ];
         assert_window(&window(&k, &s, &[outside]), [0.0, 90.0], [-90.0, 90.0]);
     }
 
@@ -1753,11 +2045,18 @@ mod tests {
     fn a_revolution_of_a_line() {
         let k = k();
         let profile = segment(p(1.0, 0.0, 0.0), p(2.0, 0.0, 1.0));
-        let s = Surface::from(SurfOfRevolution::create_canonical(&k, profile, Vec3::ZERO, Vec3::Z, false).unwrap());
+        let s = Surface::from(
+            SurfOfRevolution::create_canonical(&k, profile, Vec3::ZERO, Vec3::Z, false).unwrap(),
+        );
         let (bottom, top) = (level(&k, 0.0, 1.0), level(&k, 1.0, 2.0));
         let up = segment(round(1.0, 90.0, 0.0), round(2.0, 90.0, 1.0));
         let down = segment(round(2.0, 0.0, 1.0), round(1.0, 0.0, 0.0));
-        let l = vec![edge(&bottom, 0.0, 90.0, true), along(&up), edge(&top, 0.0, 90.0, false), along(&down)];
+        let l = vec![
+            edge(&bottom, 0.0, 90.0, true),
+            along(&up),
+            edge(&top, 0.0, 90.0, false),
+            along(&down),
+        ];
         assert_window(&window(&k, &s, &[l]), [0.0, 90.0], [0.0, 1.0]);
     }
 
@@ -1774,7 +2073,12 @@ mod tests {
         let left = segment(round(1.0, 200.0, 1.0), round(1.0, 200.0, 2.0));
         let right = segment(round(1.0, 220.0, 2.0), round(1.0, 220.0, 1.0));
         // clockwise in (u, v): the face on its left is outside it
-        let hole = vec![along(&left), edge(&upper, 200.0, 220.0, true), along(&right), edge(&lower, 200.0, 220.0, false)];
+        let hole = vec![
+            along(&left),
+            edge(&upper, 200.0, 220.0, true),
+            along(&right),
+            edge(&lower, 200.0, 220.0, false),
+        ];
         let w = window(&k, &s, &[band.outer(), hole.clone()]);
         assert_window(&w, [150.0, 270.0], [0.0, 3.0]);
         assert_window(&window(&k, &s, &[hole]), [200.0, 220.0], [1.0, 2.0]);
@@ -1815,7 +2119,10 @@ mod tests {
         assert_window(&window(&k, &sphere(&k), &[]), [0.0, 360.0], [-90.0, 90.0]);
         assert_window(&window(&k, &torus(&k), &[]), [0.0, 360.0], [0.0, 360.0]);
         let plane = Surface::from(Plane::create_canonical(&Axis2Placement::IDENTITY).unwrap());
-        assert!(matches!(face_window(&k, &plane, &[], &[], WindowMargin::default(), TOL), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            face_window(&k, &plane, &[], &[], WindowMargin::default(), TOL),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     /// The quadratic Bezier from (0, 0) over (1, 2) to (2, 0) on the XY plane, closed
@@ -1860,9 +2167,20 @@ mod tests {
         let power = [0.0, big * s3, -big * s2 / 2.0, big * s1 / 3.0, -big / 4.0];
         let y = |t: f64| power.iter().rev().fold(0.0, |acc, q| acc * t + q);
         // the Bernstein coefficients of the power form
-        let choose = |n: usize, r: usize| (0..r).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64);
-        let bernstein: Vec<f64> = (0..=4).map(|i| (0..=i).map(|j| choose(i, j) / choose(4, j) * power[j]).sum()).collect();
-        let points: Vec<Point3> = bernstein.iter().enumerate().map(|(i, &yi)| p(i as f64 / 4.0, yi, 0.0)).collect();
+        let choose =
+            |n: usize, r: usize| (0..r).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64);
+        let bernstein: Vec<f64> = (0..=4)
+            .map(|i| {
+                (0..=i)
+                    .map(|j| choose(i, j) / choose(4, j) * power[j])
+                    .sum()
+            })
+            .collect();
+        let points: Vec<Point3> = bernstein
+            .iter()
+            .enumerate()
+            .map(|(i, &yi)| p(i as f64 / 4.0, yi, 0.0))
+            .collect();
         let bump = Curve::from(
             BSplineCurve::create_canonical(&CanonicalData {
                 dim: 3,
@@ -1904,14 +2222,22 @@ mod tests {
         let (bottom, bi) = as_spline(&level(&k, 0.0, 1.0));
         let (top, ti) = as_spline(&level(&k, 3.0, 1.0));
         let spline = |c, i: Extent1d, forward| edge(c, i.min(), i.max(), forward);
-        let band = [vec![spline(&bottom, bi, true)], vec![spline(&top, ti, false)]];
+        let band = [
+            vec![spline(&bottom, bi, true)],
+            vec![spline(&top, ti, false)],
+        ];
         assert_window(&window(&k, &cylinder(&k), &band), [0.0, 360.0], [0.0, 3.0]);
 
         // the upper quarter of `a_torus_section`, its tube circles' halves 0..180 as
         // the splines' 0..0.5 (their knots at the quarter turns)
         let (outer, inner) = (level(&k, 0.0, 4.0), level(&k, 0.0, 2.0));
         let ((t0, _), (t90, _)) = (as_spline(&tube(&k, 0.0)), as_spline(&tube(&k, 90.0)));
-        let upper = vec![edge(&outer, 0.0, 90.0, true), edge(&t90, 0.0, 0.5, true), edge(&inner, 0.0, 90.0, false), edge(&t0, 0.0, 0.5, false)];
+        let upper = vec![
+            edge(&outer, 0.0, 90.0, true),
+            edge(&t90, 0.0, 0.5, true),
+            edge(&inner, 0.0, 90.0, false),
+            edge(&t0, 0.0, 0.5, false),
+        ];
         assert_window(&window(&k, &torus(&k), &[upper]), [0.0, 90.0], [0.0, 180.0]);
 
         let tilt = Vec3::new(rad(20.0).cos(), 0.0, rad(20.0).sin());
@@ -1927,17 +2253,36 @@ mod tests {
     #[test]
     fn the_unbounded_inversion_inverts_the_step_evaluation() {
         let k = k();
-        let frame = Axis2Placement::new(p(1.0, 2.0, 3.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(-1.0, 0.0, 0.0));
-        let mut plane =
-            Plane::new(frame.origin(), frame.x_axis(), frame.y_axis(), Point2::new(2.0, 0.5), &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0));
+        let frame = Axis2Placement::new(
+            p(1.0, 2.0, 3.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(-1.0, 0.0, 0.0),
+        );
+        let mut plane = Plane::new(
+            frame.origin(),
+            frame.x_axis(),
+            frame.y_axis(),
+            Point2::new(2.0, 0.5),
+            &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0),
+        );
         plane.make_nurb().unwrap();
-        let revolution = SurfOfRevolution::create_canonical(&k, segment(p(1.0, 0.0, 0.0), p(2.0, 0.0, 1.0)), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let revolution = SurfOfRevolution::create_canonical(
+            &k,
+            segment(p(1.0, 0.0, 0.0), p(2.0, 0.0, 1.0)),
+            Vec3::ZERO,
+            Vec3::Z,
+            false,
+        )
+        .unwrap();
         let surfaces = [
             Surface::from(plane),
             Surface::from(Cone::create_canonical(&k, &frame, 2.0, 1.0, 2.0, false, false).unwrap()),
             Surface::from(Cone::create_canonical_cylinder(&k, &frame, 1.5).unwrap()),
             Surface::from(Sphere::create_canonical(&k, &frame, 2.0).unwrap()),
-            Surface::from(Torus::create_canonical(&k, &frame, 3.0, 1.0, TorusOptions::default(), None).unwrap()),
+            Surface::from(
+                Torus::create_canonical(&k, &frame, 3.0, 1.0, TorusOptions::default(), None)
+                    .unwrap(),
+            ),
             Surface::from(revolution),
         ];
         for (i, s) in surfaces.iter().enumerate() {
@@ -1948,10 +2293,24 @@ mod tests {
                 let v = dom.v_min().max(-1e3) + fv * (dom.v_max().min(1e3) - dom.v_min().max(-1e3));
                 let point = s.evaluate_step_point(&k, Point2::new(u, v)).unwrap();
                 let (q, _) = s.step_inversion_unbounded(&k, point, TOL).unwrap();
-                let du = if map.periodic(0) { nearest(q.x - u) } else { q.x - u };
-                assert!(du.abs() <= 1e-12 * (1.0 + u.abs()), "surface {i}: u {u} -> {q:?}");
-                let dv = if map.periodic(1) { nearest(q.y - v) } else { q.y - v };
-                assert!(dv.abs() <= 1e-12 * (1.0 + v.abs()), "surface {i}: v {v} -> {q:?}");
+                let du = if map.periodic(0) {
+                    nearest(q.x - u)
+                } else {
+                    q.x - u
+                };
+                assert!(
+                    du.abs() <= 1e-12 * (1.0 + u.abs()),
+                    "surface {i}: u {u} -> {q:?}"
+                );
+                let dv = if map.periodic(1) {
+                    nearest(q.y - v)
+                } else {
+                    q.y - v
+                };
+                assert!(
+                    dv.abs() <= 1e-12 * (1.0 + v.abs()),
+                    "surface {i}: v {v} -> {q:?}"
+                );
             }
         }
     }
@@ -1965,7 +2324,8 @@ mod tests {
     fn the_unbounded_inversion_answers_outside_the_domain() {
         let k = k();
         let mut cyl = Cone::create_canonical_cylinder(&k, &Axis2Placement::IDENTITY, 1.0).unwrap();
-        cyl.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 360.0, 3.0)).unwrap();
+        cyl.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 360.0, 3.0))
+            .unwrap();
         let cyl = Surface::from(cyl);
         let far = p(-1.0, 0.0, 5.0);
         let dom = cyl.step_uv_domain();
@@ -1975,31 +2335,53 @@ mod tests {
         assert_close(uv.y, 5.0);
 
         let cone = frustum(&k);
-        let (uv, _) = cone.step_inversion_unbounded(&k, round(0.5, 90.0, 3.0), TOL).unwrap();
+        let (uv, _) = cone
+            .step_inversion_unbounded(&k, round(0.5, 90.0, 3.0), TOL)
+            .unwrap();
         assert_close(uv.x, 90.0);
         assert_close(uv.y, 3.0);
-        let (uv, _) = cone.step_inversion_unbounded(&k, round(1.0, 0.0, 6.0), TOL).unwrap();
+        let (uv, _) = cone
+            .step_inversion_unbounded(&k, round(1.0, 0.0, 6.0), TOL)
+            .unwrap();
         assert_close(uv.y, 6.0);
 
         let quarter = Extent2d::from_bounds(0.0, 0.0, 90.0, 360.0);
-        let torus = Surface::from(Torus::create_canonical(&k, &Axis2Placement::IDENTITY, 3.0, 1.0, TorusOptions::default(), Some(&quarter)).unwrap());
-        let (uv, _) = torus.step_inversion_unbounded(&k, p(-4.0, 0.0, 0.0), TOL).unwrap();
+        let torus = Surface::from(
+            Torus::create_canonical(
+                &k,
+                &Axis2Placement::IDENTITY,
+                3.0,
+                1.0,
+                TorusOptions::default(),
+                Some(&quarter),
+            )
+            .unwrap(),
+        );
+        let (uv, _) = torus
+            .step_inversion_unbounded(&k, p(-4.0, 0.0, 0.0), TOL)
+            .unwrap();
         assert_close(nearest(uv.x - 180.0), 0.0);
         assert_close(nearest(uv.y), 0.0);
 
         let plane = Surface::from(Plane::create_canonical(&Axis2Placement::IDENTITY).unwrap());
-        let (uv, _) = plane.step_inversion_unbounded(&k, p(3e6, -2.0, 0.0), TOL).unwrap();
+        let (uv, _) = plane
+            .step_inversion_unbounded(&k, p(3e6, -2.0, 0.0), TOL)
+            .unwrap();
         assert_close(uv.x, 3e6);
         assert_close(uv.y, -2.0);
-        assert!(plane.step_inversion_unbounded(&k, p(0.0, 0.0, 1.0), TOL).is_err());
+        assert!(plane
+            .step_inversion_unbounded(&k, p(0.0, 0.0, 1.0), TOL)
+            .is_err());
     }
 
     /// The circle about (3, 0, 0) of radius 1 in the XZ plane (`tube(0)`) turned about
     /// Z, a surface of revolution (not a torus), its sweep set to `[0, 90]` (its
     /// profile keeps `[0, 360]`).
     fn quarter_revolution_of_a_circle(k: &Kernel) -> Surface {
-        let mut s = SurfOfRevolution::create_canonical(k, tube(k, 0.0), Vec3::ZERO, Vec3::Z, false).unwrap();
-        s.adjust_step_uv_domain(k, &Extent2d::from_bounds(0.0, 0.0, 90.0, 360.0)).unwrap();
+        let mut s = SurfOfRevolution::create_canonical(k, tube(k, 0.0), Vec3::ZERO, Vec3::Z, false)
+            .unwrap();
+        s.adjust_step_uv_domain(k, &Extent2d::from_bounds(0.0, 0.0, 90.0, 360.0))
+            .unwrap();
         Surface::from(s)
     }
 
@@ -2041,7 +2423,10 @@ mod tests {
         let k = k();
         let s = quarter_revolution_of_a_circle(&k);
         let (a, b) = (tube(&k, 200.0), tube(&k, 220.0));
-        let band = [vec![edge(&b, 0.0, 360.0, true)], vec![edge(&a, 0.0, 360.0, false)]];
+        let band = [
+            vec![edge(&b, 0.0, 360.0, true)],
+            vec![edge(&a, 0.0, 360.0, false)],
+        ];
         assert_window(&window(&k, &s, &band), [200.0, 220.0], [0.0, 360.0]);
     }
 
@@ -2051,7 +2436,12 @@ mod tests {
     fn an_extrusion_of_a_circle() {
         let k = k();
         let s = Surface::from(
-            crate::surface::surf_of_extrusion::SurfOfExtrusion::create_canonical(&k, level(&k, 0.0, 1.0), Vec3::new(0.0, 0.0, 3.0)).unwrap(),
+            crate::surface::surf_of_extrusion::SurfOfExtrusion::create_canonical(
+                &k,
+                level(&k, 0.0, 1.0),
+                Vec3::new(0.0, 0.0, 3.0),
+            )
+            .unwrap(),
         );
         let band = Band::new(&k, 0.0, 90.0);
         assert_window(&window(&k, &s, &[band.outer()]), [0.0, 90.0], [0.0, 1.0]);
@@ -2062,19 +2452,40 @@ mod tests {
         let k = k();
         let s = cylinder(&k);
         let (bottom, top) = (level(&k, 0.0, 1.0), level(&k, 3.0, 1.0));
-        let band = vec![vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, false)]];
+        let band = vec![
+            vec![edge(&bottom, 0.0, 360.0, true)],
+            vec![edge(&top, 0.0, 360.0, false)],
+        ];
         let refused = |loops: &[Vec<BoundaryEdge<'_>>], m: WindowMargin, tol: f64| {
-            matches!(face_window(&k, &s, loops, &[], m, tol), Err(SolidError::InvalidInput { .. }))
+            matches!(
+                face_window(&k, &s, loops, &[], m, tol),
+                Err(SolidError::InvalidInput { .. })
+            )
         };
         let none = WindowMargin::default();
         assert!(refused(&band, none, -1.0));
         assert!(refused(&band, none, f64::NAN));
         assert!(refused(&band, WindowMargin { u: -1.0, v: 0.0 }, TOL));
-        assert!(refused(&band, WindowMargin { u: 0.0, v: f64::INFINITY }, TOL));
+        assert!(refused(
+            &band,
+            WindowMargin {
+                u: 0.0,
+                v: f64::INFINITY
+            },
+            TOL
+        ));
         assert!(refused(&[vec![]], none, TOL));
-        let not_finite = BoundaryEdge { curve: &bottom, interval: Extent1d::from_raw(0.0, f64::NAN), forward: true };
+        let not_finite = BoundaryEdge {
+            curve: &bottom,
+            interval: Extent1d::from_raw(0.0, f64::NAN),
+            forward: true,
+        };
         assert!(refused(&[vec![not_finite]], none, TOL));
-        let reversed = BoundaryEdge { curve: &bottom, interval: Extent1d::from_raw(90.0, 0.0), forward: true };
+        let reversed = BoundaryEdge {
+            curve: &bottom,
+            interval: Extent1d::from_raw(90.0, 0.0),
+            forward: true,
+        };
         assert!(refused(&[vec![reversed]], none, TOL));
         // a circle off the cylinder
         let off = level(&k, 0.0, 1.5);
@@ -2082,7 +2493,10 @@ mod tests {
         // one circle does not bound a cylinder
         assert!(refused(&[vec![edge(&bottom, 0.0, 360.0, true)]], none, TOL));
         // both circles round the same way
-        let twice = vec![vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, true)]];
+        let twice = vec![
+            vec![edge(&bottom, 0.0, 360.0, true)],
+            vec![edge(&top, 0.0, 360.0, true)],
+        ];
         assert!(refused(&twice, none, TOL));
     }
 }

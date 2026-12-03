@@ -71,7 +71,7 @@
 //!   edge uses, the G1 knots and points, ten trace passes, twenty cusp skips, three
 //!   drop tolerances.
 //! - **Exact round classes (WR-669, #2085).** With `fixes.fillet_exact_round_classes`, the
-//!   try-chain (`c3_try_analytic`) is replaced by the upstream fork's classification
+//!   try-chain (`c3_try_analytic`) is replaced by the SolidCraft fork's classification
 //!   (tangency-labs/smlib@b5f2867, 7ac037e): `ClassifyExactBlend` and
 //!   `CalcExactFilletGeom` (`blend::fillet_exact`), whose failures are errors.
 
@@ -79,7 +79,9 @@ use super::p1::{FilletSolver, FilletSolverOps};
 use super::p2::SolverErrorObject;
 use crate::blend::fillet_custom_solver::OffsetSurface;
 use crate::blend::fillet_executive::p3::ErrorInfo;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletErrorType, FilletGeomId, FilletGeomType, FilletSolverId};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletErrorType, FilletGeomId, FilletGeomType, FilletSolverId,
+};
 use crate::blend::fillet_geom::p3::{NoCorners, SplitCorners};
 use crate::blend::fillet_intersector::{FilletIntersector, StepSolve as StepSolveFlags};
 use crate::blend::fillet_solver::p1::NoExtensionCorners;
@@ -139,29 +141,46 @@ impl TsectStore {
     fn get<'a>(&'a self, fillets: &'a FilletBrep, r: TsRef) -> Result<&'a TsectPnt> {
         match r {
             TsRef::Vertexuse(vu) => Ok(fillets.fillet_vertexuse(vu)?.tsect_pnt()),
-            TsRef::Local(i) => self.local.get(i).ok_or_else(|| invalid("local intersection point out of range")),
+            TsRef::Local(i) => self
+                .local
+                .get(i)
+                .ok_or_else(|| invalid("local intersection point out of range")),
         }
     }
 
     /// `*pTsectPnt`, for an in-place write (it lands in the vertex use for a rail-end
     /// point, as upstream's write through the pointer does).
-    fn get_mut<'a>(&'a mut self, fillets: &'a mut FilletBrep, r: TsRef) -> Result<&'a mut TsectPnt> {
+    fn get_mut<'a>(
+        &'a mut self,
+        fillets: &'a mut FilletBrep,
+        r: TsRef,
+    ) -> Result<&'a mut TsectPnt> {
         match r {
             TsRef::Vertexuse(vu) => Ok(fillets.fillet_vertexuse_mut(vu)?.tsect_pnt_mut()),
-            TsRef::Local(i) => self.local.get_mut(i).ok_or_else(|| invalid("local intersection point out of range")),
+            TsRef::Local(i) => self
+                .local
+                .get_mut(i)
+                .ok_or_else(|| invalid("local intersection point out of range")),
         }
     }
 
     /// Copies of the points `refs` names, in order (for a callee that takes the array
     /// of points; write them back with [`TsectStore::write_back`]).
     fn snapshot(&self, fillets: &FilletBrep, refs: &[TsRef]) -> Result<Vec<TsectPnt>> {
-        refs.iter().map(|r| self.get(fillets, *r).cloned()).collect()
+        refs.iter()
+            .map(|r| self.get(fillets, *r).cloned())
+            .collect()
     }
 
     /// Writes `points` (a [`TsectStore::snapshot`] of `refs`, possibly changed) back
     /// to the storage each handle names, in order (a handle listed twice gets its last
     /// value; upstream's two pointers would alias one point).
-    fn write_back(&mut self, fillets: &mut FilletBrep, refs: &[TsRef], points: &[TsectPnt]) -> Result<()> {
+    fn write_back(
+        &mut self,
+        fillets: &mut FilletBrep,
+        refs: &[TsRef],
+        points: &[TsectPnt],
+    ) -> Result<()> {
         if refs.len() != points.len() {
             return Err(invalid("intersection point snapshot length changed"));
         }
@@ -179,13 +198,22 @@ pub trait FilletGeometryContext {
     ///
     /// # Errors
     /// Actual corner resolution or preparation failures.
-    fn set_extension_flags(&self, solver: &mut dyn FilletSolverOps, k: &Kernel, target: &Brep) -> Result<()>;
+    fn set_extension_flags(
+        &self,
+        solver: &mut dyn FilletSolverOps,
+        k: &Kernel,
+        target: &Brep,
+    ) -> Result<()>;
 
     /// Resolve an actual solver ID; borrow `current` only for this lookup's use.
     ///
     /// # Errors
     /// An unresolved solver identity or missing actual record.
-    fn solver<'s>(&'s self, id: FilletSolverId, current: &'s FilletSolver) -> Result<&'s FilletSolver>;
+    fn solver<'s>(
+        &'s self,
+        id: FilletSolverId,
+        current: &'s FilletSolver,
+    ) -> Result<&'s FilletSolver>;
 
     /// The executive's corner table (`m_vFilletCorners`), which the pseudo-B-rep
     /// edge calculations read.
@@ -310,7 +338,10 @@ impl CalcState {
 
     /// `*sTsectPnts[i]`.
     fn point<'a>(&'a self, fillets: &'a FilletBrep, i: usize) -> Result<&'a TsectPnt> {
-        let r = *self.tsect_pnts.get(i).ok_or_else(|| invalid("intersection point index out of range"))?;
+        let r = *self
+            .tsect_pnts
+            .get(i)
+            .ok_or_else(|| invalid("intersection point index out of range"))?;
         self.store.get(fillets, r)
     }
 }
@@ -355,7 +386,14 @@ impl FilletSolver {
         fillets: &mut FilletBrep,
         solvers: &[FilletSolver],
     ) -> Result<()> {
-        Self::calc_fillet_geom_resolved(ops, k, target, fillets, GeometrySolvers::Indexed(solvers), None)
+        Self::calc_fillet_geom_resolved(
+            ops,
+            k,
+            target,
+            fillets,
+            GeometrySolvers::Indexed(solvers),
+            None,
+        )
     }
 
     /// Calculate geometry using the executive's actual corner and solver context.
@@ -371,7 +409,14 @@ impl FilletSolver {
         context: &mut impl FilletGeometryContext,
         error_info: &mut ErrorInfo<SolverErrorObject>,
     ) -> Result<()> {
-        Self::calc_fillet_geom_resolved(ops, k, target, fillets, GeometrySolvers::Live(context), Some(error_info))
+        Self::calc_fillet_geom_resolved(
+            ops,
+            k,
+            target,
+            fillets,
+            GeometrySolvers::Live(context),
+            Some(error_info),
+        )
     }
 
     fn calc_fillet_geom_resolved<'a>(
@@ -383,7 +428,13 @@ impl FilletSolver {
         error_info: Option<&'a mut ErrorInfo<SolverErrorObject>>,
     ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::solver::calc_fillet_geom");
-        let mut cx = Cx { k, target, fillets, solvers, error_info };
+        let mut cx = Cx {
+            k,
+            target,
+            fillets,
+            solvers,
+            error_info,
+        };
 
         // :1495-1553 SetExtensionFlags, edge, curve end points, surfaces, geometry 0
         let mut st = c1_setup(ops, &mut cx)?;
@@ -416,8 +467,11 @@ impl FilletSolver {
         c2_clean_ends(ops, &mut cx, &mut st)?;
 
         // :1955-2011 analytic fillet (WR-669, opt-in: the round's exact class instead)
-        let exact =
-            if cx.k.fixes.fillet_exact_round_classes { c3_exact_by_class(ops, &mut cx, &mut st)? } else { c3_try_analytic(ops, &mut cx, &mut st)? };
+        let exact = if cx.k.fixes.fillet_exact_round_classes {
+            c3_exact_by_class(ops, &mut cx, &mut st)?
+        } else {
+            c3_try_analytic(ops, &mut cx, &mut st)?
+        };
         if exact {
             return Ok(());
         }
@@ -459,7 +513,17 @@ impl FilletSolver {
         point: &mut TsectPnt,
         previous: Option<&TsectPnt>,
     ) -> Result<()> {
-        c6_compute_point_values(ops, k, None, uv_values, uv_domain1, uv_domain2, curve_trace_direction, point, previous)
+        c6_compute_point_values(
+            ops,
+            k,
+            None,
+            uv_values,
+            uv_domain1,
+            uv_domain2,
+            curve_trace_direction,
+            point,
+            previous,
+        )
     }
 }
 
@@ -469,23 +533,43 @@ impl FilletSolver {
 
 /// `GetSurface(rail)` (an `SmOffsetSurface*`; upstream dereferences it unchecked).
 fn offset_surface(ops: &dyn FilletSolverOps, rail: usize) -> Result<&OffsetSurface> {
-    ops.solver().surface(rail)?.map(|slot| &slot.surface).ok_or_else(|| invalid("no offset surface"))
+    ops.solver()
+        .surface(rail)?
+        .map(|slot| &slot.surface)
+        .ok_or_else(|| invalid("no offset surface"))
 }
 
 /// `GetSurface(rail)`, mutable (offset distance changes, stored extensions).
 fn offset_surface_mut(ops: &mut dyn FilletSolverOps, rail: usize) -> Result<&mut OffsetSurface> {
-    ops.solver_mut().surface_mut(rail)?.map(|slot| &mut slot.surface).ok_or_else(|| invalid("no offset surface"))
+    ops.solver_mut()
+        .surface_mut(rail)?
+        .map(|slot| &mut slot.surface)
+        .ok_or_else(|| invalid("no offset surface"))
 }
 
 /// `GetSurface(rail)->EvaluatePoint(uv, pnt)` on the solver's own surface (an
 /// extended base it builds is stored, as upstream's `const` cast does).
-fn offset_evaluate_point(k: &Kernel, ops: &mut dyn FilletSolverOps, rail: usize, uv: Point2) -> Result<Point3> {
-    offset_surface_mut(ops, rail)?.surface.evaluate_point_extending(k, uv)
+fn offset_evaluate_point(
+    k: &Kernel,
+    ops: &mut dyn FilletSolverOps,
+    rail: usize,
+    uv: Point2,
+) -> Result<Point3> {
+    offset_surface_mut(ops, rail)?
+        .surface
+        .evaluate_point_extending(k, uv)
 }
 
 /// `GetSurface(rail)->EvaluateNormal(uv, TRUE, TRUE, n)` on the solver's own surface.
-fn offset_evaluate_normal(k: &Kernel, ops: &mut dyn FilletSolverOps, rail: usize, uv: Point2) -> Result<Vec3> {
-    offset_surface_mut(ops, rail)?.surface.evaluate_normal_extending(k, uv, Side::Left, Side::Left)
+fn offset_evaluate_normal(
+    k: &Kernel,
+    ops: &mut dyn FilletSolverOps,
+    rail: usize,
+    uv: Point2,
+) -> Result<Vec3> {
+    offset_surface_mut(ops, rail)?
+        .surface
+        .evaluate_normal_extending(k, uv, Side::Left, Side::Left)
 }
 
 /// `SM_CAST_PTR(SmBSplineCurve, pCurve)`: the B-spline part of the kinds derived from
@@ -544,16 +628,27 @@ fn add_fillet_geom(ops: &mut dyn FilletSolverOps, id: FilletGeomId) {
 /// `base0` (`pBaseSrf1->DropVectors(uv, TRUE, TRUE, ..)`) from the binormal's UV
 /// point, evaluated on `GetSurface(0)`. Returns the guess point and the edge-use
 /// tangent (`sTangent`).
-fn binormal_guess_point(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, base0: &Surface, t: f64, half: bool) -> Result<(Point3, Vec3)> {
-    let eu0 = ops.solver().edgeuse(0)?.ok_or_else(|| invalid("no edge use 0"))?;
+fn binormal_guess_point(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    base0: &Surface,
+    t: f64,
+    half: bool,
+) -> Result<(Point3, Vec3)> {
+    let eu0 = ops
+        .solver()
+        .edgeuse(0)?
+        .ok_or_else(|| invalid("no edge use 0"))?;
     let b = evaluate_binormal(cx.k, cx.target, eu0, t)?;
     let offset = offset_surface(ops, 1)?.offset_distance().abs();
     let mut bin_vec = b.binormal * offset;
     if half {
         bin_vec *= 0.5;
     }
-    let uv_dir =
-        drop_vectors_at(cx.k, base0, b.uv, Side::Left, Side::Left, &[bin_vec])?.first().copied().ok_or_else(|| invalid("short drop result"))?;
+    let uv_dir = drop_vectors_at(cx.k, base0, b.uv, Side::Left, Side::Left, &[bin_vec])?
+        .first()
+        .copied()
+        .ok_or_else(|| invalid("short drop result"))?;
     let uv = b.uv + uv_dir;
     let pnt = offset_evaluate_point(cx.k, ops, 0, uv)?;
     Ok((pnt, b.tangent))
@@ -581,7 +676,10 @@ fn c1_setup(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>) -> Result<CalcState>
 
     // local to-be-filleted edge data
     // GetEdgeuse(0) is dereferenced unchecked upstream
-    let eu0 = ops.solver().edgeuse(0)?.ok_or_else(|| invalid("no edge use 0"))?;
+    let eu0 = ops
+        .solver()
+        .edgeuse(0)?
+        .ok_or_else(|| invalid("no edge use 0"))?;
     let edge = eu::edge(cx.target, eu0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     // SM_CAST_PTR(SmBSplineCurve, pEdge->GetCurve()): NULL for a missing curve or a
     // kind not derived from SmBSplineCurve
@@ -602,10 +700,23 @@ fn c1_setup(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>) -> Result<CalcState>
 
     // get fillet geometry pointer and locals (m_vFilletGeoms[0] of an empty array
     // reads out of bounds upstream)
-    let geom0 = ops.solver().fillet_geoms.first().copied().ok_or_else(|| invalid("no fillet geometry"))?;
+    let geom0 = ops
+        .solver()
+        .fillet_geoms
+        .first()
+        .copied()
+        .ok_or_else(|| invalid("no fillet geometry"))?;
     let split_original_fillet = cx.fillets.geom(geom0)?.split_flag();
 
-    Ok(CalcState::new(edge_curve, ivl, pv_start, pv_end, [base1, base2], geom0, split_original_fillet))
+    Ok(CalcState::new(
+        edge_curve,
+        ivl,
+        pv_start,
+        pv_end,
+        [base1, base2],
+        geom0,
+        split_original_fillet,
+    ))
 }
 
 /// The `aPointAndDerivatives[2]` of an `Evaluate(t, 1, ..)` call.
@@ -626,7 +737,12 @@ fn c1_pos_and_tangent(pv: &[Vec3]) -> Result<[Vec3; 2]> {
 ///
 /// As upstream, an error inside the G1-knot loop returns before the temporary split
 /// knot is removed from `m_vG1Knots`.
-fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, which_surf: usize) -> Result<Option<SurfPass>> {
+fn c1_collect_points(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+    which_surf: usize,
+) -> Result<Option<SurfPass>> {
     use crate::blend::fillet_geom::p1::{clean_up_noise, FilletVertexType};
     use crate::intersect::surface_intersector::p1::SrfIndex;
     use crate::math::EFF_ZERO;
@@ -634,7 +750,10 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
     use crate::topology::{edge as topo_edge, vertexuse as topo_vu};
 
     // get edgeuse->UVTrimCurve marking a rail curve and bracketing sector to be filleted
-    let eu_filleted_edge = ops.solver().edgeuse(which_surf)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let eu_filleted_edge = ops
+        .solver()
+        .edgeuse(which_surf)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let uv_curve = get_or_create_uv_trim_curve(cx.k, cx.target, eu_filleted_edge)?;
 
     // special case: don't sort SmTsectPnts on closed UVTrimCurves
@@ -658,7 +777,12 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
         let total_g1_knots = ops.solver().g1_knots.len();
         if total_g1_knots > 0 {
             // Pick a middle G1 knot and split it right there
-            split_param = ops.solver().g1_knots.get(total_g1_knots / 2).copied().ok_or_else(|| invalid("G1 knot index out of range"))?;
+            split_param = ops
+                .solver()
+                .g1_knots
+                .get(total_g1_knots / 2)
+                .copied()
+                .ok_or_else(|| invalid("G1 knot index out of range"))?;
             found_split_knot = true;
         } else {
             ops.solver_mut().g1_knots.push(split_param);
@@ -667,7 +791,7 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
 
     // Now, compute 'through points' from all internal G1 knots
     // (the size is re-read every iteration, as upstream's GetSize())
-    // upstream fork (the fork's 6eecf04, under `fillet_gn_section_generator`): the corners of
+    // SolidCraft (the fork's 6eecf04, under `fillet_gn_section_generator`): the corners of
     // the radius law are through points too, after the G1 knots, so the trace has a point
     // where the fillet turns (a failed one fails the trace, as a G1 knot's does).
     let corner_knots = ops.radius_corner_parameters(cx.k)?;
@@ -676,7 +800,10 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
         // get position and tangent at G1 knot (status checked, values unused)
         let knot = match ops.solver().g1_knots.get(k) {
             Some(&knot) => knot,
-            None => corner_knots.get(k - ops.solver().g1_knots.len()).copied().ok_or_else(|| invalid("G1 knot index out of range"))?,
+            None => corner_knots
+                .get(k - ops.solver().g1_knots.len())
+                .copied()
+                .ok_or_else(|| invalid("G1 knot index out of range"))?,
         };
         st.edge_curve.evaluate(cx.k, knot, 1, true, false)?;
 
@@ -686,7 +813,16 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
 
         // Build a SmTsectPnt for each to-be-filleted curve g1 points.
         let mut new_pnt = TsectPnt::new();
-        match find_fillet_tsect_pnt(ops, cx.k, cx.target, &st.base_surfaces[0], &st.base_surfaces[1], pnt, tangent, &mut new_pnt) {
+        match find_fillet_tsect_pnt(
+            ops,
+            cx.k,
+            cx.target,
+            &st.base_surfaces[0],
+            &st.base_surfaces[1],
+            pnt,
+            tangent,
+            &mut new_pnt,
+        ) {
             Ok(()) => {}
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Err(SolidError::sm_err(OP)),
@@ -710,7 +846,11 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
     // Process rail_ends: rail[i]->edgeuse[jj]->FilletVertexuse->TsectPnt
     let geom0 = st.geom0;
     for which_rail in 0..2 {
-        let this_rail = cx.fillets.geom(geom0)?.rail(which_rail).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let this_rail = cx
+            .fillets
+            .geom(geom0)?
+            .rail(which_rail)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let fil_edgeuses = topo_edge::edgeuses(cx.fillets.brep(), this_rail, None, None)?;
         if fil_edgeuses.len() != 2 {
             return Err(SolidError::sm_err(OP));
@@ -721,13 +861,17 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
             // from edgeuse get FilletVertexuse and FilletVertex (unchecked casts and
             // dereferences upstream)
             let brep = cx.fillets.brep();
-            let vu = eu::vertexuse(brep, eu_rail)?.ok_or_else(|| invalid("rail edge use without vertex use"))?;
-            let v = topo_vu::vertex(brep, vu)?.ok_or_else(|| invalid("rail vertex use without vertex"))?;
+            let vu = eu::vertexuse(brep, eu_rail)?
+                .ok_or_else(|| invalid("rail edge use without vertex use"))?;
+            let v = topo_vu::vertex(brep, vu)?
+                .ok_or_else(|| invalid("rail vertex use without vertex"))?;
             let orientation = eu::orientation(brep, eu_rail)?;
 
             // skip: mates just tag along with their mates, same param value.
             let vertex_type = cx.fillets.fillet_vertex(v)?.fillet_vertex_type();
-            if vertex_type == FilletVertexType::Mate || vertex_type == FilletVertexType::RailXExtendedEdgeuse {
+            if vertex_type == FilletVertexType::Mate
+                || vertex_type == FilletVertexType::RailXExtendedEdgeuse
+            {
                 continue;
             }
 
@@ -757,7 +901,9 @@ fn c1_collect_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
 mod tests_c1 {
     use super::*;
     use crate::blend::fillet_custom_solver::SurfaceId;
-    use crate::blend::fillet_geom::p1::{FilletGeom, FilletVertex, FilletVertexType, FilletVertexuse};
+    use crate::blend::fillet_geom::p1::{
+        FilletGeom, FilletVertex, FilletVertexType, FilletVertexuse,
+    };
     use crate::blend::fillet_solver::p1::OffsetSurfaceSlot;
     use crate::curve::line::Line;
     use crate::geom::vector2d::Vec2;
@@ -776,7 +922,12 @@ mod tests_c1 {
         fn solver_mut(&mut self) -> &mut FilletSolver {
             &mut self.0
         }
-        fn set_extension_flags(&mut self, _k: &Kernel, _b: &Brep, _corners: &dyn crate::blend::fillet_solver::p1::ExtensionCorners) -> Result<()> {
+        fn set_extension_flags(
+            &mut self,
+            _k: &Kernel,
+            _b: &Brep,
+            _corners: &dyn crate::blend::fillet_solver::p1::ExtensionCorners,
+        ) -> Result<()> {
             Ok(())
         }
     }
@@ -792,7 +943,11 @@ mod tests_c1 {
     }
 
     fn line_curve(a: [f64; 3], b: [f64; 3], dim: u64) -> Curve {
-        Curve::from(Line::from_points(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), dim))
+        Curve::from(Line::from_points(
+            Point3::new(a[0], a[1], a[2]),
+            Point3::new(b[0], b[1], b[2]),
+            dim,
+        ))
     }
 
     /// Target B-rep: one edge (curve `curve`, interval [0,1]) with two edge uses,
@@ -823,7 +978,10 @@ mod tests_c1 {
     /// Pseudo B-rep with geometry 0 whose two rails each have two edge uses, the
     /// vertex types and orientations given per rail edge use, and rail-end points with
     /// noisy UVs (`base + 1e-13`).
-    fn fillets(k: &Kernel, spec: [[(FilletVertexType, OrientType, f64); 2]; 2]) -> (FilletBrep, FilletGeomId, Vec<VertexuseId>) {
+    fn fillets(
+        k: &Kernel,
+        spec: [[(FilletVertexType, OrientType, f64); 2]; 2],
+    ) -> (FilletBrep, FilletGeomId, Vec<VertexuseId>) {
         let mut f = FilletBrep::new();
         let mut geom = FilletGeom::new(k, None, FilletGeomType::Default).unwrap();
         let mut vus = Vec::new();
@@ -834,18 +992,31 @@ mod tests_c1 {
             let mut eus = Vec::new();
             for (j, (vtype, orient, base)) in rail_spec.iter().enumerate() {
                 let v = if j == 0 { va } else { vb };
-                let vu = f.brep_mut().add_vertexuse_record(Vertexuse { vertex: Some(v), ..Vertexuse::default() }).unwrap();
+                let vu = f
+                    .brep_mut()
+                    .add_vertexuse_record(Vertexuse {
+                        vertex: Some(v),
+                        ..Vertexuse::default()
+                    })
+                    .unwrap();
                 let eu = f
                     .brep_mut()
-                    .add_edgeuse_record(Edgeuse { edge: Some(rail), orientation: *orient, vertexuse: Some(vu), ..Edgeuse::default() })
+                    .add_edgeuse_record(Edgeuse {
+                        edge: Some(rail),
+                        orientation: *orient,
+                        vertexuse: Some(vu),
+                        ..Edgeuse::default()
+                    })
                     .unwrap();
                 eus.push(eu);
                 let mut fv = FilletVertex::new(k, None);
                 fv.set_fillet_vertex_type(*vtype);
                 f.insert_fillet_vertex(v, fv);
                 let mut fvu = FilletVertexuse::new();
-                *fvu.tsect_pnt_mut().uv_pos_mut(SrfIndex::First) = Point2::new(base + 1.0e-13, base + 0.25);
-                *fvu.tsect_pnt_mut().uv_pos_mut(SrfIndex::Second) = Point2::new(base + 0.5 - 1.0e-13, 0.123_456_789);
+                *fvu.tsect_pnt_mut().uv_pos_mut(SrfIndex::First) =
+                    Point2::new(base + 1.0e-13, base + 0.25);
+                *fvu.tsect_pnt_mut().uv_pos_mut(SrfIndex::Second) =
+                    Point2::new(base + 0.5 - 1.0e-13, 0.123_456_789);
                 f.insert_fillet_vertexuse(vu, fvu);
                 vus.push(vu);
             }
@@ -860,16 +1031,34 @@ mod tests_c1 {
         let mut s = FilletSolver::new(1.0e-5, 0.01, 0.01);
         s.edgeuses = [Some(eus[0]), Some(eus[1])];
         for (i, z) in [(0usize, 0.0), (1, 1.0)] {
-            let surface = OffsetSurface::new(k, 0.5, plane(z), SurfaceId::Free(i as u32), 0).unwrap();
-            s.set_surface(i, Some(OffsetSurfaceSlot { key: i as u64, surface })).unwrap();
+            let surface =
+                OffsetSurface::new(k, 0.5, plane(z), SurfaceId::Free(i as u32), 0).unwrap();
+            s.set_surface(
+                i,
+                Some(OffsetSurfaceSlot {
+                    key: i as u64,
+                    surface,
+                }),
+            )
+            .unwrap();
         }
         s.fillet_geoms.push(FilletGeomId(0));
         C1Ops(s)
     }
 
     const ROWS: [[(FilletVertexType, OrientType, f64); 2]; 2] = [
-        [(FilletVertexType::Unknown, OrientType::Same, 1.0), (FilletVertexType::Mate, OrientType::Opposite, 2.0)],
-        [(FilletVertexType::RailXExtendedEdgeuse, OrientType::Same, 3.0), (FilletVertexType::Unknown, OrientType::Opposite, 4.0)],
+        [
+            (FilletVertexType::Unknown, OrientType::Same, 1.0),
+            (FilletVertexType::Mate, OrientType::Opposite, 2.0),
+        ],
+        [
+            (
+                FilletVertexType::RailXExtendedEdgeuse,
+                OrientType::Same,
+                3.0,
+            ),
+            (FilletVertexType::Unknown, OrientType::Opposite, 4.0),
+        ],
     ];
 
     #[test]
@@ -878,7 +1067,13 @@ mod tests_c1 {
         let (mut tb, eus) = target(Some(line_curve([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], 3)));
         let (mut fb, g, _) = fillets(&k, ROWS);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let st = c1_setup(&mut ops, &mut cx).unwrap();
         assert_eq!(st.ivl.min(), 0.0);
         assert_eq!(st.ivl.max(), 1.0);
@@ -898,7 +1093,13 @@ mod tests_c1 {
         // no edge curve: SM_ERR_NULL_POINTER
         let (mut tb, eus) = target(None);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let e = c1_setup(&mut ops, &mut cx).unwrap_err();
         assert_eq!(e, SolidError::null_pointer(OP));
 
@@ -918,9 +1119,17 @@ mod tests_c1 {
         let (mut tb, eus) = target(Some(line_curve([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], 3)));
         let (mut fb, _g, vus) = fillets(&k, ROWS);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
-        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 0).unwrap().unwrap();
+        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 0)
+            .unwrap()
+            .unwrap();
         // rail 0: VU0 (SAME, front); VU1 mate skipped; rail 1: VU2 extended skipped,
         // VU3 (OPPOSITE, back)
         let order: Vec<TsRef> = vec![TsRef::Vertexuse(vus[0]), TsRef::Vertexuse(vus[3])];
@@ -942,15 +1151,29 @@ mod tests_c1 {
     fn same_orientation_inserts_in_front() {
         let k = Kernel::default();
         let rows = [
-            [(FilletVertexType::Unknown, OrientType::Opposite, 1.0), (FilletVertexType::Unknown, OrientType::Same, 2.0)],
-            [(FilletVertexType::Unknown, OrientType::Same, 3.0), (FilletVertexType::Unknown, OrientType::Unknown, 4.0)],
+            [
+                (FilletVertexType::Unknown, OrientType::Opposite, 1.0),
+                (FilletVertexType::Unknown, OrientType::Same, 2.0),
+            ],
+            [
+                (FilletVertexType::Unknown, OrientType::Same, 3.0),
+                (FilletVertexType::Unknown, OrientType::Unknown, 4.0),
+            ],
         ];
         let (mut tb, eus) = target(Some(line_curve([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], 3)));
         let (mut fb, _g, vus) = fillets(&k, rows);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
-        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 1).unwrap().unwrap();
+        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 1)
+            .unwrap()
+            .unwrap();
         let v = |i: usize| TsRef::Vertexuse(vus[i]);
         assert_eq!(pass.all, vec![v(2), v(1), v(0), v(3)]);
     }
@@ -963,7 +1186,13 @@ mod tests_c1 {
         let rail = fb.geom(g).unwrap().rail(1).unwrap();
         fb.brep_mut().edge_mut(rail).unwrap().edgeuses.pop();
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
         let e = c1_collect_points(&mut ops, &mut cx, &mut st, 0).unwrap_err();
         assert_eq!(e, SolidError::sm_err(OP));
@@ -976,14 +1205,27 @@ mod tests_c1 {
         let (mut fb, g, _) = fillets(&k, ROWS);
         fb.geom_mut(g).unwrap().need_split = true;
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
         assert!(st.split_original_fillet);
         // split without G1 knots: sIvl.Evaluate(0.5) is pushed, then the knot loop's
         // EvaluateBinormal fails (the edge use is in no loop: SM_ERR_INVALID_INPUT) and
         // returns before RemoveLast
         let e = c1_collect_points(&mut ops, &mut cx, &mut st, 0).unwrap_err();
-        assert_eq!(e, SolidError::Upstream { operation: "topology::edgeuse::p3", code: crate::error::SM_ERR_INVALID_INPUT, entity: None });
+        assert_eq!(
+            e,
+            SolidError::Upstream {
+                operation: "topology::edgeuse::p3",
+                code: crate::error::SM_ERR_INVALID_INPUT,
+                entity: None,
+            }
+        );
         assert_eq!(ops.0.g1_knots, vec![0.5]);
         assert_eq!(st.split_tsect_pnt, None);
     }
@@ -991,7 +1233,12 @@ mod tests_c1 {
     /// A closed degree-1 B-spline triangle over [0,1] in the UV plane.
     fn closed_uv_curve() -> Curve {
         use crate::nurbs::math::CPoint;
-        let pw = [CPoint::new(0.0, 0.0, 0.0, 1.0), CPoint::new(1.0, 0.0, 0.0, 1.0), CPoint::new(1.0, 1.0, 0.0, 1.0), CPoint::new(0.0, 0.0, 0.0, 1.0)];
+        let pw = [
+            CPoint::new(0.0, 0.0, 0.0, 1.0),
+            CPoint::new(1.0, 0.0, 0.0, 1.0),
+            CPoint::new(1.0, 1.0, 0.0, 1.0),
+            CPoint::new(0.0, 0.0, 0.0, 1.0),
+        ];
         let u = [0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0];
         Curve::from(BSplineCurve::from_data(2, 3, 5, 1, &pw, &u).unwrap())
     }
@@ -1005,15 +1252,25 @@ mod tests_c1 {
         }
         let (mut fb, _g, vus) = fillets(&k, ROWS);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
         // pass 0 closed: continue (nothing collected, nothing cleaned)
-        assert!(c1_collect_points(&mut ops, &mut cx, &mut st, 0).unwrap().is_none());
+        assert!(c1_collect_points(&mut ops, &mut cx, &mut st, 0)
+            .unwrap()
+            .is_none());
         assert!(st.do_sorting);
         let p0 = cx.fillets.fillet_vertexuse(vus[0]).unwrap().tsect_pnt();
         assert_eq!(p0.uv_pos(SrfIndex::First).x, 1.0 + 1.0e-13);
         // pass 1 closed: no sorting, collection goes on
-        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 1).unwrap().unwrap();
+        let pass = c1_collect_points(&mut ops, &mut cx, &mut st, 1)
+            .unwrap()
+            .unwrap();
         assert!(!st.do_sorting);
         assert_eq!(pass.all.len(), 2);
     }
@@ -1027,12 +1284,25 @@ mod tests_c1 {
         }
         let (mut fb, _g, _) = fillets(&k, ROWS);
         let mut ops = solver(&k, eus);
-        let mut cx = Cx { k: &k, target: &mut tb, fillets: &mut fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut tb,
+            fillets: &mut fb,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = c1_setup(&mut ops, &mut cx).unwrap();
         // GetOrCreateUVTrimCurve builds the missing curve; CreateUVTrimCurve's failing
         // status (here NER) is SER'd
         let e = c1_collect_points(&mut ops, &mut cx, &mut st, 0).unwrap_err();
-        assert_eq!(e, SolidError::Upstream { operation: "topology::edgeuse::p3", code: crate::error::SM_ERR_NULL_POINTER, entity: None });
+        assert_eq!(
+            e,
+            SolidError::Upstream {
+                operation: "topology::edgeuse::p3",
+                code: crate::error::SM_ERR_NULL_POINTER,
+                entity: None,
+            }
+        );
     }
 }
 
@@ -1048,7 +1318,13 @@ mod tests_c1 {
 /// boundary adjustment along the tangent line, and the deduplicating insertion sort
 /// into `st.tsect_pnts` that marks each inserted point's `curve_parameter` with
 /// `-SM_BIG_DOUBLE` (written back through its handle).
-fn c2_sort_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, which_surf: usize, pass: &SurfPass) -> Result<()> {
+fn c2_sort_points(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+    which_surf: usize,
+    pass: &SurfPass,
+) -> Result<()> {
     use crate::curve::curve::p1::GlobalPointSolveOptions;
     use crate::geom::geom_utility::p1::line_closest_point;
     use crate::geom::global_solver::{SolutionRequested, SolverOperation};
@@ -1086,13 +1362,19 @@ fn c2_sort_points(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcS
         if solutions.len() != 1 {
             return Err(SolidError::sm_err(OP));
         }
-        let mut t = solutions.get(0).ok_or_else(|| SolidError::sm_err(OP))?.start.param(0)?;
+        let mut t = solutions
+            .get(0)
+            .ok_or_else(|| SolidError::sm_err(OP))?
+            .start
+            .param(0)?;
 
         // a drop to the edge's end point may lie beyond it (the edge needs extending):
         // drop to the tangent extension line instead
         if st.ivl.is_value_on_boundary(t, EFF_ZERO).0 {
             let pv = pass.uv_curve.evaluate(cx.k, t, 1, true, false)?;
-            let p0 = *pv.first().ok_or_else(|| invalid("short curve evaluation"))?;
+            let p0 = *pv
+                .first()
+                .ok_or_else(|| invalid("short curve evaluation"))?;
             let p1 = *pv.get(1).ok_or_else(|| invalid("short curve evaluation"))?;
             let adjustment = line_closest_point(p0, p1, uv_pnt);
             t += adjustment;
@@ -1143,11 +1425,18 @@ fn c2_insert_index(proj_params: &[f64], t: f64, d_scale: f64) -> Option<usize> {
 /// evaluation leaves the fresh `SmPoint3d` at `SM_UNDEF_DOUBLE` ([`Vec3::UNDEF`]);
 /// `Unported` still propagates. A missing `GetSurface(0)` (a `NULL` dereference
 /// upstream, ruled out by setup) is `invalid`, not ignored.
-fn c2_offset_point_ignored(k: &Kernel, ops: &mut dyn FilletSolverOps, uv: Point2) -> Result<Point3> {
+fn c2_offset_point_ignored(
+    k: &Kernel,
+    ops: &mut dyn FilletSolverOps,
+    uv: Point2,
+) -> Result<Point3> {
     let surface = offset_surface_mut(ops, 0)?;
     // fork 66b02de passes this on (SER)
-    Ok(crate::error::ignored(crate::error::passed_on(surface.surface.evaluate_point_extending(k, uv), k.fixes.fillet_statuses_pass_on)?)?
-        .unwrap_or(Vec3::UNDEF))
+    Ok(crate::error::ignored(crate::error::passed_on(
+        surface.surface.evaluate_point_extending(k, uv),
+        k.fixes.fillet_statuses_pass_on,
+    )?)?
+    .unwrap_or(Vec3::UNDEF))
 }
 
 /// From smlib#82 (the fork's cc0e23f, 47b5471; WR-697): a rail
@@ -1166,14 +1455,23 @@ fn c2_offset_point_ignored(k: &Kernel, ops: &mut dyn FilletSolverOps, uv: Point2
 /// from the edge's sections at those ends on the faces themselves (a section solved on the
 /// faces' extensions, past a tangent edge the ball has rolled over, is no point of the
 /// round), an end without one skipped.
-fn c2_trace_to_edge_ends(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<()> {
+fn c2_trace_to_edge_ends(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<()> {
     use crate::geom::global_solver::{SolutionRequested, SolverOperation};
     use crate::intersect::surface_intersector::p1::SrfIndex;
     use crate::topology::edge as topo_edge;
 
-    let eu0 = ops.solver().edgeuse(0)?.ok_or_else(|| invalid("no edge use 0"))?;
+    let eu0 = ops
+        .solver()
+        .edgeuse(0)?
+        .ok_or_else(|| invalid("no edge use 0"))?;
     let edge = eu::edge(cx.target, eu0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    if !st.do_sorting || topo_edge::start_vertex(cx.target, edge)? == topo_edge::end_vertex(cx.target, edge)? {
+    if !st.do_sorting
+        || topo_edge::start_vertex(cx.target, edge)? == topo_edge::end_vertex(cx.target, edge)?
+    {
         return Ok(());
     }
     let extended = [ops.solver().extend_before, ops.solver().extend_after];
@@ -1189,7 +1487,13 @@ fn c2_trace_to_edge_ends(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mu
     let tol = ops.solver().this_approx_tol_3d();
     for (end, _) in extended.iter().enumerate().filter(|(_, &e)| e) {
         // the trace's point nearest that end: its ball's centre dropped to the edge
-        let near = if end == 0 { st.tsect_pnts.first() } else { st.tsect_pnts.last() }.copied().ok_or_else(|| invalid("no trace point"))?;
+        let near = if end == 0 {
+            st.tsect_pnts.first()
+        } else {
+            st.tsect_pnts.last()
+        }
+        .copied()
+        .ok_or_else(|| invalid("no trace point"))?;
         let near_pnt = st.store.get(cx.fillets, near)?.clone();
         ops.setup_offset_values(&near_pnt, None)?;
         let centre = offset_evaluate_point(cx.k, ops, 0, near_pnt.uv_pos(SrfIndex::First))?;
@@ -1230,7 +1534,13 @@ fn c2_trace_to_edge_ends(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mu
 /// # Errors
 ///
 /// Those of the guess, the domains and the section's solve elsewhere.
-fn c2_edge_end_section(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, end: usize, on_extended: bool) -> Result<Option<TsRef>> {
+fn c2_edge_end_section(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+    end: usize,
+    on_extended: bool,
+) -> Result<Option<TsRef>> {
     use crate::math::BIG_DOUBLE;
 
     let end_param = if end == 0 { st.ivl.min() } else { st.ivl.max() };
@@ -1247,8 +1557,10 @@ fn c2_edge_end_section(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut 
     let mut domain1 = st.base_surfaces[0].natural_uv_domain_if_built();
     let mut domain2 = st.base_surfaces[1].natural_uv_domain_if_built();
     if on_extended {
-        ops.solver().setup_offset_extension(cx.k, &st.base_surfaces[0], &mut domain1)?;
-        ops.solver().setup_offset_extension(cx.k, &st.base_surfaces[1], &mut domain2)?;
+        ops.solver()
+            .setup_offset_extension(cx.k, &st.base_surfaces[0], &mut domain1)?;
+        ops.solver()
+            .setup_offset_extension(cx.k, &st.base_surfaces[1], &mut domain2)?;
     }
     let mut end_tsect = TsectPnt::new();
     match super::p3::find_fillet_tsect_pnt_in(
@@ -1273,7 +1585,10 @@ fn c2_edge_end_section(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut 
         // its section there not on these faces: the trace goes on without it, out to
         // its extended domains, and the rails' rollover traces it again on the face
         // beyond (the End's rail ends then found on its plane)
-        Err(e) if !e.is_unported_or_cancelled() && c2_end_past_tangent_edge(ops, cx, st, end == 1)? => {
+        Err(e)
+            if !e.is_unported_or_cancelled()
+                && c2_end_past_tangent_edge(ops, cx, st, end == 1)? =>
+        {
             return Ok(None);
         }
         Err(e) => return Err(e),
@@ -1292,7 +1607,12 @@ fn c2_edge_end_section(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut 
 ///
 /// `SM_ERR_NULL_POINTER` for a missing edge use, edge or rail; those of the corner lookup
 /// and the tangency test.
-fn c2_end_past_tangent_edge(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, st: &CalcState, at_end: bool) -> Result<bool> {
+fn c2_end_past_tangent_edge(
+    ops: &dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &CalcState,
+    at_end: bool,
+) -> Result<bool> {
     use crate::blend::fillet_geom::p1::FilletVertexType;
     use crate::topology::edge as topo_edge;
 
@@ -1300,11 +1620,22 @@ fn c2_end_past_tangent_edge(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, st: &Cal
         return Ok(false);
     };
     let corners = context.corners();
-    let eu0 = ops.solver().edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let eu0 = ops
+        .solver()
+        .edgeuse(0)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let edge = eu::edge(cx.target, eu0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let corner_vertex = if at_end { topo_edge::end_vertex(cx.target, edge)? } else { topo_edge::start_vertex(cx.target, edge)? };
+    let corner_vertex = if at_end {
+        topo_edge::end_vertex(cx.target, edge)?
+    } else {
+        topo_edge::start_vertex(cx.target, edge)?
+    };
     for which_rail in 0..2 {
-        let rail = cx.fillets.geom(st.geom0)?.rail(which_rail).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let rail = cx
+            .fillets
+            .geom(st.geom0)?
+            .rail(which_rail)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let brep = cx.fillets.brep();
         let first = topo_edge::vertex(brep, rail)?;
         let second = match first {
@@ -1323,7 +1654,14 @@ fn c2_end_past_tangent_edge(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, st: &Cal
             if corner.filleted_vertex() != corner_vertex {
                 continue;
             }
-            return crate::blend::blend_corner::end::end_past_tangent_edge(cx.k, cx.target, cx.fillets, corner, eu0, ops.solver().tangency_tolerance);
+            return crate::blend::blend_corner::end::end_past_tangent_edge(
+                cx.k,
+                cx.target,
+                cx.fillets,
+                corner,
+                eu0,
+                ops.solver().tangency_tolerance,
+            );
         }
     }
     Ok(false)
@@ -1344,17 +1682,27 @@ fn c2_clean_ends(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcSt
 
     // the last two points very close to each other: remove the next to last one
     if total_tsects > 2 {
-        let uv1 = st.point(cx.fillets, total_tsects - 1)?.uv_pos(SrfIndex::First);
+        let uv1 = st
+            .point(cx.fillets, total_tsects - 1)?
+            .uv_pos(SrfIndex::First);
         let pnt1 = c2_offset_point_ignored(cx.k, ops, uv1)?;
-        let uv2 = st.point(cx.fillets, total_tsects - 2)?.uv_pos(SrfIndex::First);
+        let uv2 = st
+            .point(cx.fillets, total_tsects - 2)?
+            .uv_pos(SrfIndex::First);
         let pnt2 = c2_offset_point_ignored(cx.k, ops, uv2)?;
         let v = pnt1 - pnt2;
         let len = v.length();
 
         if len < approx_tol_3d {
             // sTsectPnts[n-2] = sTsectPnts[n-1]; sTsectPnts.RemoveLast()
-            let last = st.tsect_pnts.pop().ok_or_else(|| invalid("intersection point index out of range"))?;
-            let penultimate = st.tsect_pnts.last_mut().ok_or_else(|| invalid("intersection point index out of range"))?;
+            let last = st
+                .tsect_pnts
+                .pop()
+                .ok_or_else(|| invalid("intersection point index out of range"))?;
+            let penultimate = st
+                .tsect_pnts
+                .last_mut()
+                .ok_or_else(|| invalid("intersection point index out of range"))?;
             *penultimate = last;
             total_tsects -= 1;
         }
@@ -1397,14 +1745,30 @@ mod tests_c2 {
     }
 
     fn solver(k: &Kernel, tol: f64) -> ConstantRadiusAssistedFs {
-        let off = |d: f64, id: u32| OffsetSurface::new(k, d, plane(), SurfaceId::Free(id), 0).unwrap();
-        ConstantRadiusAssistedFs::from_parts(tol, 1e-3, 1e-6, [0.25, 0.25], [Some(off(0.25, 0)), Some(off(0.25, 1))], [1.0, 1.0], [None, None])
+        let off =
+            |d: f64, id: u32| OffsetSurface::new(k, d, plane(), SurfaceId::Free(id), 0).unwrap();
+        ConstantRadiusAssistedFs::from_parts(
+            tol,
+            1e-3,
+            1e-6,
+            [0.25, 0.25],
+            [Some(off(0.25, 0)), Some(off(0.25, 1))],
+            [1.0, 1.0],
+            [None, None],
+        )
     }
 
     /// Setup state over the edge interval `[0,1]` with local points at `uvs` (UV of
     /// both surfaces) in that order.
     fn state(uvs: &[(f64, f64)]) -> (CalcState, Vec<TsRef>) {
-        let line = Curve::from(BSplineCurve::create_line_segment(3, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)).unwrap());
+        let line = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+        );
         let mut st = CalcState::new(
             line,
             Extent1d::from_min_max(0.0, 1.0),
@@ -1429,7 +1793,14 @@ mod tests_c2 {
 
     /// The UV trim curve of the edge: u from 0 to 1 at v = 0.5 (z = 0).
     fn uv_line() -> Curve {
-        Curve::from(BSplineCurve::create_line_segment(3, Point3::new(0.0, 0.5, 0.0), Point3::new(1.0, 0.5, 0.0)).unwrap())
+        Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Point3::new(0.0, 0.5, 0.0),
+                Point3::new(1.0, 0.5, 0.0),
+            )
+            .unwrap(),
+        )
     }
 
     #[test]
@@ -1453,7 +1824,13 @@ mod tests_c2 {
         let mut fs = solver(&k, 1e-6);
         let mut target = Brep::new();
         let mut fillets = FilletBrep::new();
-        let mut cx = Cx { k: &k, target: &mut target, fillets: &mut fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut target,
+            fillets: &mut fillets,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let (mut st, refs) = state(&[
             (0.7, 0.4),
             (-BIG_DOUBLE, 0.5), // skipped
@@ -1461,7 +1838,10 @@ mod tests_c2 {
             (0.2 + 1.0e-8, 0.5), // duplicate of the previous drop
             (1.25, 0.5),         // beyond the edge end: tangent-line drop
         ]);
-        let pass = SurfPass { uv_curve: uv_line(), all: refs.clone() };
+        let pass = SurfPass {
+            uv_curve: uv_line(),
+            all: refs.clone(),
+        };
         c2_sort_points(&mut fs, &mut cx, &mut st, 1, &pass).unwrap();
         assert_eq!(st.tsect_pnts, vec![refs[2], refs[0], refs[4]]);
         for (i, r) in refs.iter().enumerate() {
@@ -1478,7 +1858,13 @@ mod tests_c2 {
         let mut fs = solver(&k, 1e-3);
         let mut target = Brep::new();
         let mut fillets = FilletBrep::new();
-        let mut cx = Cx { k: &k, target: &mut target, fillets: &mut fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut target,
+            fillets: &mut fillets,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
 
         // no points
         let (mut st, _) = state(&[]);
@@ -1492,7 +1878,13 @@ mod tests_c2 {
         assert_eq!(st.tsect_pnts, refs);
 
         // close at both ends: the penultimate goes (the last stays), then the second
-        let (mut st, refs) = state(&[(0.1, 0.5), (0.1, 0.5001), (0.5, 0.5), (0.9, 0.5001), (0.9, 0.5)]);
+        let (mut st, refs) = state(&[
+            (0.1, 0.5),
+            (0.1, 0.5001),
+            (0.5, 0.5),
+            (0.9, 0.5001),
+            (0.9, 0.5),
+        ]);
         st.tsect_pnts = refs.clone();
         c2_clean_ends(&mut fs, &mut cx, &mut st).unwrap();
         assert_eq!(st.tsect_pnts, vec![refs[0], refs[2], refs[4]]);
@@ -1522,7 +1914,11 @@ mod tests_c2 {
 /// level unwrapped, `NER`), `sm_TestAnalyticSurface` on both, then
 /// `CalcCylinderFilletGeom` and `CalcTorusFilletGeom`. `true` when one succeeded
 /// (`return SM_SUCCESS`); their failures fall through to the trace.
-fn c3_try_analytic(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<bool> {
+fn c3_try_analytic(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<bool> {
     use super::p1::{test_analytic_surface, AnalyticTestSurface};
 
     // when building a fillet that can be analytic
@@ -1536,8 +1932,8 @@ fn c3_try_analytic(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Calc
 
     // when both surfaces are analytic (planes or cones); `&&` short-circuits as
     // upstream's does (the second test only runs when the first passes)
-    let both_analytic =
-        test_analytic_surface(cx.k, AnalyticTestSurface::Surface(base1))? && test_analytic_surface(cx.k, AnalyticTestSurface::Surface(base2))?;
+    let both_analytic = test_analytic_surface(cx.k, AnalyticTestSurface::Surface(base1))?
+        && test_analytic_surface(cx.k, AnalyticTestSurface::Surface(base2))?;
     if !both_analytic {
         return Ok(false);
     }
@@ -1570,13 +1966,17 @@ fn c3_try_analytic(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Calc
     }
 }
 
-/// Not upstream (WR-669, the upstream fork's tangency-labs/smlib@b5f2867 and 7ac037e,
+/// Not upstream (WR-669, the SolidCraft fork's tangency-labs/smlib@b5f2867 and 7ac037e,
 /// opt-in `fixes.fillet_exact_round_classes`): in place of the try-chain, the round's exact
 /// class from its faces' kinds and placement at the first point
 /// (`ClassifyExactBlend(*sTsectPnts[0])`), and its exact surface by that class
 /// (`CalcExactFilletGeom(.., NULL, FALSE)`); a round of no exact class is traced. Every
 /// failure is an error, not a fall-through to the trace.
-fn c3_exact_by_class(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<bool> {
+fn c3_exact_by_class(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<bool> {
     use crate::blend::fillet_exact::{calc_exact_fillet_geom, classify_exact_blend};
     if st.tsect_pnts.is_empty() {
         return Ok(false);
@@ -1586,7 +1986,9 @@ fn c3_exact_by_class(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Ca
         return Ok(false);
     };
     let blend = classify_exact_blend(ops, cx.k, cx.target, first)?;
-    calc_exact_fillet_geom(ops, cx.k, cx.target, cx.fillets, &blend, &tsects, None, false)
+    calc_exact_fillet_geom(
+        ops, cx.k, cx.target, cx.fillets, &blend, &tsects, None, false,
+    )
 }
 
 /// :1960-1977: `SM_CAST_PTR(SmBSplineSurface, pBaseSrf)`, else (another level of
@@ -1612,7 +2014,11 @@ fn c3_bspline_base(base: &Surface) -> Result<&Surface> {
 /// :2028-2034: `st.trace.domains` = the base surfaces' natural domains after
 /// `SetupOffsetExtension`; returns the solver's offset surfaces as [`Surface`]s for
 /// the intersector.
-fn c3_trace_setup(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<[Surface; 2]> {
+fn c3_trace_setup(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<[Surface; 2]> {
     crate::profile::profile_scope!(cx.k, "blend::solver::trace_setup");
     // get fillet baseSurface domains
     let mut domain1 = st.base_surfaces[0].natural_uv_domain_if_built();
@@ -1620,8 +2026,10 @@ fn c3_trace_setup(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcS
 
     // extend baseSurface domains by m_dSurfaceExtensionFactor * rDomain.GetSize();
     // don't extend in periodic directions nor through singular boundaries
-    ops.solver().setup_offset_extension(cx.k, &st.base_surfaces[0], &mut domain1)?;
-    ops.solver().setup_offset_extension(cx.k, &st.base_surfaces[1], &mut domain2)?;
+    ops.solver()
+        .setup_offset_extension(cx.k, &st.base_surfaces[0], &mut domain1)?;
+    ops.solver()
+        .setup_offset_extension(cx.k, &st.base_surfaces[1], &mut domain2)?;
     st.trace.domains = [domain1, domain2];
 
     // *pOffsetSrf1, *pOffsetSrf2 (copies the intersector borrows)
@@ -1633,7 +2041,12 @@ fn c3_trace_setup(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcS
 /// :2037-2052: `SmFilletIntersector sFI(*pOffsetSrf1, sDomain1, *pOffsetSrf2,
 /// sDomain2, *this)`; with an extension flag set and an arc edge curve
 /// (`IsArc(5, m_dThisApproxTol3d, ..)`), `SetExtensionDistance(|5 * offset 0|)`.
-fn c3_make_intersector<'s>(ops: &mut dyn FilletSolverOps, k: &'s Kernel, st: &CalcState, surfaces: &'s [Surface; 2]) -> Result<TraceIntersector<'s>> {
+fn c3_make_intersector<'s>(
+    ops: &mut dyn FilletSolverOps,
+    k: &'s Kernel,
+    st: &CalcState,
+    surfaces: &'s [Surface; 2],
+) -> Result<TraceIntersector<'s>> {
     let [surface1, surface2] = surfaces;
     let [domain1, domain2] = &st.trace.domains;
     // the solver (`*this`) is passed to each intersector call instead
@@ -1650,7 +2063,9 @@ fn c3_make_intersector<'s>(ops: &mut dyn FilletSolverOps, k: &'s Kernel, st: &Ca
     // tracing criterion to avoid possible infinite looping (`IsArc` only runs when an
     // extension flag is set, as upstream's `&&`).
     let solver = ops.solver();
-    if (solver.extend_after || solver.extend_before) && st.edge_curve.is_arc(k, 5, solver.approx_tol_3d)?.is_some() {
+    if (solver.extend_after || solver.extend_before)
+        && st.edge_curve.is_arc(k, 5, solver.approx_tol_3d)?.is_some()
+    {
         // set max extension distance
         let offset = offset_surface(ops, 0)?.offset_distance();
         fi.base.base.set_extension_distance((5.0 * offset).abs());
@@ -1663,7 +2078,11 @@ fn c3_make_intersector<'s>(ops: &mut dyn FilletSolverOps, k: &'s Kernel, st: &Ca
 /// extension flags from the solver's. With
 /// `Kernel::fixes.fillet_trace_from_tangent_point_toward_next` (WR-603) a TANGENT first
 /// point starts the trace toward the next point.
-fn c3_trace_start(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<()> {
+fn c3_trace_start(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<()> {
     use crate::intersect::surface_intersector::p1::{IntersectionPointType, SrfIndex};
 
     let solver = ops.solver();
@@ -1728,8 +2147,18 @@ mod tests_c3 {
     /// The plane z = 0 and the plane x = 0 over the unit square.
     fn planes() -> (Surface, Surface) {
         (
-            bilinear([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]),
-            bilinear([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ]),
         )
     }
 
@@ -1740,9 +2169,18 @@ mod tests_c3 {
         use crate::surface::plane::Plane;
         let domain = planes().0.natural_uv_domain_if_built();
         let plane = |x: [f64; 3], y: [f64; 3]| {
-            Surface::from(Plane::new(Vec3::new(0.0, 0.0, 0.0), Vec3::from(x), Vec3::from(y), Vec2::new(1.0, 1.0), &domain))
+            Surface::from(Plane::new(
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::from(x),
+                Vec3::from(y),
+                Vec2::new(1.0, 1.0),
+                &domain,
+            ))
         };
-        (plane([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), plane([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]))
+        (
+            plane([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            plane([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        )
     }
 
     fn offset(k: &Kernel, d: f64, base: &Surface) -> Surface {
@@ -1777,7 +2215,11 @@ mod tests_c3 {
     }
 
     fn line() -> Curve {
-        Curve::from(Line::from_points(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 3))
+        Curve::from(Line::from_points(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            3,
+        ))
     }
 
     fn arc(k: &Kernel) -> Curve {
@@ -1798,7 +2240,13 @@ mod tests_c3 {
     fn with_cx<R>(k: &Kernel, f: impl FnOnce(&mut Cx<'_>) -> R) -> R {
         let mut target = Brep::new();
         let mut fillets = FilletBrep::new();
-        let mut cx = Cx { k, target: &mut target, fillets: &mut fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k,
+            target: &mut target,
+            fillets: &mut fillets,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         f(&mut cx)
     }
 
@@ -1830,7 +2278,10 @@ mod tests_c3 {
     fn bspline_base_unwraps_one_offset_level() {
         let k = Kernel::default();
         let (a, _) = planes();
-        assert!(std::ptr::eq(c3_bspline_base(&a).unwrap(), std::ptr::from_ref(&a)));
+        assert!(std::ptr::eq(
+            c3_bspline_base(&a).unwrap(),
+            std::ptr::from_ref(&a)
+        ));
 
         let once = offset(&k, 0.5, &a);
         let inner = c3_bspline_base(&once).unwrap();
@@ -1838,7 +2289,13 @@ mod tests_c3 {
 
         let twice = offset(&k, 0.5, &once);
         let e = c3_bspline_base(&twice).unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -1854,7 +2311,13 @@ mod tests_c3 {
         let (pa, pb) = analytic_planes();
         let mut st = state(line(), [pa, offset(&k, 0.5, &offset(&k, 0.5, &pb))]);
         let r = with_cx(&k, |cx| c3_try_analytic(&mut fs, cx, &mut st));
-        assert!(matches!(r, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1901,7 +2364,11 @@ mod tests_c3 {
         };
         with_cx(&k, |cx| {
             let surfaces = c3_trace_setup(&mut fs, cx, &mut st).unwrap();
-            let mut solver = IntersectorSolver { ops: &mut fs, trace: [&surfaces[0], &surfaces[1]], brep: None };
+            let mut solver = IntersectorSolver {
+                ops: &mut fs,
+                trace: [&surfaces[0], &surfaces[1]],
+                brep: None,
+            };
             solver.set_surfaces_to_zero_offset().unwrap();
             assert_eq!(dist(&surfaces[0]), 0.0);
             assert_eq!(dist(&surfaces[1]), 0.0);
@@ -2043,7 +2510,12 @@ mod tests_c3 {
 /// cusp branch (centre-line end, `GlobalPointSolve`, twenty skips with
 /// `binormal_guess_point(.., half = false)`, `sm_FindFilletTsectPnt`,
 /// `IsPointOnCurve`, insert in front).
-fn c4_trace(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, fi: &mut TraceIntersector<'_>) -> Result<()> {
+fn c4_trace(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+    fi: &mut TraceIntersector<'_>,
+) -> Result<()> {
     use super::p1::FilStatus;
     crate::profile::profile_scope!(cx.k, "blend::solver::trace");
 
@@ -2061,7 +2533,14 @@ fn c4_trace(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, 
             // Either too many self-intersections or other
             // suspicious situations might have happened
             ops.solver_mut().set_status(FilStatus::SurfTracingFailure);
-            crate::error::ignore_status(record_fillet_error(ops, cx, &st.store, &st.tsect_pnts, FilletErrorType::BadInt, C4_RADIUS_TOO_LARGE))?;
+            crate::error::ignore_status(record_fillet_error(
+                ops,
+                cx,
+                &st.store,
+                &st.tsect_pnts,
+                FilletErrorType::BadInt,
+                C4_RADIUS_TOO_LARGE,
+            ))?;
             // SER_MSG(SM_ERR, "CalcFilletGeom(): Ran into too many self-intersections ..")
             return Err(SolidError::sm_err(OP));
         }
@@ -2140,7 +2619,11 @@ const C4_RADIUS_TOO_LARGE: &str = "Offset surface intersection failed, probably 
 
 /// :2242-2275: the index `ii >= 1` of the first point `DoPointIntersection` missed
 /// (`m_dCurveParameter < 0.0`), if any. The first point is never checked.
-fn c4_first_missed_point(store: &TsectStore, fillets: &FilletBrep, refs: &[TsRef]) -> Result<Option<usize>> {
+fn c4_first_missed_point(
+    store: &TsectStore,
+    fillets: &FilletBrep,
+    refs: &[TsRef],
+) -> Result<Option<usize>> {
     for (ii, r) in refs.iter().enumerate().skip(1) {
         if store.get(fillets, *r)?.curve_parameter < 0.0 {
             return Ok(Some(ii));
@@ -2160,7 +2643,12 @@ fn c4_next_t(t: f64, skip_size: f64, ii: u32) -> f64 {
 /// set to the edge-use tangent, and `sm_FindFilletTsectPnt` into one point allocated
 /// for the branch; the first success is put in front of `sTsectPnts` unless it lies
 /// on a centre line already traced.
-fn c4_cusp_recovery(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState, fi: &mut TraceIntersector<'_>) -> Result<()> {
+fn c4_cusp_recovery(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+    fi: &mut TraceIntersector<'_>,
+) -> Result<()> {
     use super::p1::FilStatus;
     use crate::curve::curve::p1::GlobalPointSolveOptions;
     use crate::geom::global_solver::{SolutionRequested, SolverOperation};
@@ -2172,13 +2660,22 @@ fn c4_cusp_recovery(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Cal
     let last = ops.solver().last_fillet_geom()?;
     let end_pnt = match cx.fillets.geom(last)?.center_line_geometry() {
         // get centerline's endPoint - it's located very near a surface cusp
-        Some(center_line) => Some(center_line.evaluate_point(cx.k, center_line.natural_interval().max())?),
+        Some(center_line) => {
+            Some(center_line.evaluate_point(cx.k, center_line.natural_interval().max())?)
+        }
         None => None,
     };
     let Some(end_pnt) = end_pnt else {
         // remember when none of fillet centerline curve has been stepped
         ops.solver_mut().set_status(FilStatus::SurfTracingFailure);
-        crate::error::ignore_status(record_fillet_error(ops, cx, &st.store, &st.tsect_pnts, FilletErrorType::BadInt, C4_RADIUS_TOO_LARGE))?;
+        crate::error::ignore_status(record_fillet_error(
+            ops,
+            cx,
+            &st.store,
+            &st.tsect_pnts,
+            FilletErrorType::BadInt,
+            C4_RADIUS_TOO_LARGE,
+        ))?;
         return Err(SolidError::null_pointer(OP));
     };
 
@@ -2199,7 +2696,11 @@ fn c4_cusp_recovery(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Cal
     }
 
     // dT = param at which last centerline step ran into trouble (probable cusp)
-    let t = solutions.get(0).ok_or_else(|| SolidError::sm_err(OP))?.start.param(0)?;
+    let t = solutions
+        .get(0)
+        .ok_or_else(|| SolidError::sm_err(OP))?
+        .start
+        .param(0)?;
 
     // pick initial skip size
     let mut skip_size = 0.1 * st.ivl.length();
@@ -2227,7 +2728,16 @@ fn c4_cusp_recovery(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Cal
         st.trace.dir = tangent;
 
         // Solve the point on the cross-section plane
-        let found = find_fillet_tsect_pnt(ops, cx.k, cx.target, base1, base2, pt, tangent, st.store.get_mut(cx.fillets, new_pnt)?);
+        let found = find_fillet_tsect_pnt(
+            ops,
+            cx.k,
+            cx.target,
+            base1,
+            base2,
+            pt,
+            tangent,
+            st.store.get_mut(cx.fillets, new_pnt)?,
+        );
         match found {
             Ok(()) => {}
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -2268,15 +2778,33 @@ mod tests_c4 {
 
     fn surfaces() -> [Surface; 2] {
         [
-            bilinear([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]),
-            bilinear([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0],
+            ]),
         ]
     }
 
     fn state(params: &[f64]) -> CalcState {
         let line = Line::from_points(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3);
         let pv = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)];
-        let mut st = CalcState::new(Curve::from(line), Extent1d::from_min_max(0.0, 1.0), pv, pv, surfaces(), FilletGeomId(0), false);
+        let mut st = CalcState::new(
+            Curve::from(line),
+            Extent1d::from_min_max(0.0, 1.0),
+            pv,
+            pv,
+            surfaces(),
+            FilletGeomId(0),
+            false,
+        );
         for &t in params {
             let mut p = TsectPnt::new();
             p.curve_parameter = t;
@@ -2290,13 +2818,25 @@ mod tests_c4 {
     fn missed_point_skips_the_first_and_finds_the_first_negative() {
         let fillets = FilletBrep::new();
         let st = state(&[-1.0, 0.5, -BIG, 2.0, -3.0]);
-        assert_eq!(c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(), Some(2));
+        assert_eq!(
+            c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(),
+            Some(2)
+        );
         let st = state(&[-1.0, 0.0, 2.0]);
-        assert_eq!(c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(), None);
+        assert_eq!(
+            c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(),
+            None
+        );
         let st = state(&[]);
-        assert_eq!(c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(), None);
+        assert_eq!(
+            c4_first_missed_point(&st.store, &fillets, &st.tsect_pnts).unwrap(),
+            None
+        );
         // a dangling handle is reported, not skipped
-        assert!(c4_first_missed_point(&st.store, &fillets, &[TsRef::Local(0), TsRef::Local(9)]).is_err());
+        assert!(
+            c4_first_missed_point(&st.store, &fillets, &[TsRef::Local(0), TsRef::Local(9)])
+                .is_err()
+        );
     }
 
     const BIG: f64 = crate::math::BIG_DOUBLE;
@@ -2323,26 +2863,45 @@ mod tests_c4 {
         let mut fillets = FilletBrep::new();
         let g = fillets.add_geom(FilletGeom::new(&k, None, FilletGeomType::Default).unwrap());
         solver.fillet_geoms.push(g);
-        let mut cx = Cx { k: &k, target: &mut target, fillets: &mut fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut target,
+            fillets: &mut fillets,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut st = state(&[0.0, -1.0, 1.0]);
         st.trace.reverse_tracing = true;
         st.trace.extend_before = true;
         st.trace.extend_after = false;
         let s = surfaces();
         let d = Extent2d::from_bounds(-1.0, -1.0, 2.0, 2.0);
-        let mut fi: TraceIntersector<'_> = FilletIntersector::new(&k, &s[0], &d, &s[1], &d, None).unwrap();
+        let mut fi: TraceIntersector<'_> =
+            FilletIntersector::new(&k, &s[0], &d, &s[1], &d, None).unwrap();
 
         // DoPointIntersection fails on these unprepared points (a tracing failure, not
         // a return), point 1 stays missed, and the cusp recovery finds no centre line
         // on the last geometry: RecordFilletError's status is ignored, then
         // SM_ERR_NULL_POINTER.
         let e = c4_trace(&mut solver, &mut cx, &mut st, &mut fi).unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. }), "{e:?}");
+        assert!(
+            matches!(
+                e,
+                SolidError::Upstream {
+                    code: crate::error::SM_ERR_NULL_POINTER,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
         // bExtendBefore = m_bExtendAfter, then TRUE for the missed point;
         // bExtendAfter = m_bExtendBefore
         assert!(st.trace.extend_before);
         assert!(st.trace.extend_after);
-        assert_eq!(solver.status, super::super::p1::FilStatus::SurfTracingFailure);
+        assert_eq!(
+            solver.status,
+            super::super::p1::FilStatus::SurfTracingFailure
+        );
         // RemoveAt(0, 1)
         assert_eq!(st.tsect_pnts.len(), 2);
         assert!(fi.self_intersect());
@@ -2362,7 +2921,11 @@ mod tests_c4 {
 /// geometries, `CalcCrossSection` of their cross-section edges and
 /// `CalcBlendingGeom` of the blends; after a reversed trace, the rails' 3D and UV
 /// curves, the centre line and the fillet surface reversed.
-fn c5_post_process(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut CalcState) -> Result<()> {
+fn c5_post_process(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &mut CalcState,
+) -> Result<()> {
     crate::profile::profile_scope!(cx.k, "blend::solver::post_process");
     // when just one filletGeom was created (no selfIntersections), see if we are
     // required to split FG
@@ -2389,7 +2952,11 @@ fn c5_post_process(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &mut Calc
 /// :2473-2587: `TopologySplit` of geometry 0, the new geometry's rails (copies of
 /// the old rails and their mate UV trim curves, trimmed at the split parameter), its
 /// start vertex, and the fillet surface split in two at the rail-0 parameter.
-fn c5_split_original_fillet(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: &CalcState) -> Result<()> {
+fn c5_split_original_fillet(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    st: &CalcState,
+) -> Result<()> {
     use crate::nurbs::b_spline_surface::SurfParamType;
 
     let geom0 = st.geom0;
@@ -2404,12 +2971,20 @@ fn c5_split_original_fillet(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, st: 
 
     // Split fillet into two
     let (sur_l, sur_r) = {
-        let fillet_surface = cx.fillets.geom(geom0)?.fillet_surface(None)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let fillet_surface = cx
+            .fillets
+            .geom(geom0)?
+            .fillet_surface(None)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         fillet_surface.split_at(cx.k, split_at_param, SurfParamType::U)?
     };
     // delete pFilletSurface; m_pFilletSurface = SM_CAST_PTR(SmBSplineSurface, ..)
-    cx.fillets.geom_mut(geom0)?.set_fillet_surface(c5_bspline_surface_cast(sur_l));
-    cx.fillets.geom_mut(new_geom)?.set_fillet_surface(c5_bspline_surface_cast(sur_r));
+    cx.fillets
+        .geom_mut(geom0)?
+        .set_fillet_surface(c5_bspline_surface_cast(sur_l));
+    cx.fillets
+        .geom_mut(new_geom)?
+        .set_fillet_surface(c5_bspline_surface_cast(sur_r));
     Ok(())
 }
 
@@ -2423,7 +2998,13 @@ fn c5_bspline_surface_cast(surface: Surface) -> Option<Surface> {
 /// curve onto the new geometry's rail, finds the split parameter on rail 0 (the
 /// `DropPoint` ladder; rail 1 reuses rail 0's parameter), trims both rails, and moves
 /// the new rail's start vertex to the split point. Returns `dSplitAtParam`.
-fn c5_split_rail(cx: &mut Cx<'_>, st: &CalcState, new_geom: FilletGeomId, mm: usize, split_at_param: f64) -> Result<f64> {
+fn c5_split_rail(
+    cx: &mut Cx<'_>,
+    st: &CalcState,
+    new_geom: FilletGeomId,
+    mm: usize,
+    split_at_param: f64,
+) -> Result<f64> {
     use crate::blend::fillet_geom::p1::{FilStatus, FilletEdgeType};
     use crate::error::ignore_status;
     use crate::intersect::surface_intersector::p1::SrfIndex;
@@ -2432,15 +3013,27 @@ fn c5_split_rail(cx: &mut Cx<'_>, st: &CalcState, new_geom: FilletGeomId, mm: us
 
     let mut split_at_param = split_at_param;
     let brep = cx.fillets.brep();
-    let rail = cx.fillets.geom(st.geom0)?.rail(mm).ok_or_else(|| invalid("split: geometry 0 has no rail"))?;
+    let rail = cx
+        .fillets
+        .geom(st.geom0)?
+        .rail(mm)
+        .ok_or_else(|| invalid("split: geometry 0 has no rail"))?;
     let rail_curve = edge_unit::curve(brep, rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let mut trim_ivl = rail_curve.natural_interval();
     let mut new_trim_ivl = trim_ivl;
-    let prim_eu = eu::primary_edgeuse(brep, rail)?.ok_or_else(|| invalid("split: rail without primary edge use"))?;
-    let mate_eu = eu::mate(brep, prim_eu)?.ok_or_else(|| invalid("split: rail edge use without mate"))?;
-    let uv_curve = eu::uv_trim_curve_pointer(brep, mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let new_rail = cx.fillets.geom(new_geom)?.rail(mm).ok_or_else(|| invalid("split: new geometry has no rail"))?;
-    let new_prim_eu = eu::primary_edgeuse(brep, new_rail)?.ok_or_else(|| invalid("split: new rail without primary edge use"))?;
+    let prim_eu = eu::primary_edgeuse(brep, rail)?
+        .ok_or_else(|| invalid("split: rail without primary edge use"))?;
+    let mate_eu =
+        eu::mate(brep, prim_eu)?.ok_or_else(|| invalid("split: rail edge use without mate"))?;
+    let uv_curve =
+        eu::uv_trim_curve_pointer(brep, mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let new_rail = cx
+        .fillets
+        .geom(new_geom)?
+        .rail(mm)
+        .ok_or_else(|| invalid("split: new geometry has no rail"))?;
+    let new_prim_eu = eu::primary_edgeuse(brep, new_rail)?
+        .ok_or_else(|| invalid("split: new rail without primary edge use"))?;
     let new_mate_eu = eu::mate(brep, new_prim_eu)?;
 
     // Copy the original rail curve and UVTrimCurve
@@ -2453,50 +3046,86 @@ fn c5_split_rail(cx: &mut Cx<'_>, st: &CalcState, new_geom: FilletGeomId, mm: us
     // pNewRailCurve->SetOwner(pNewRail): owner identities are not modelled here
 
     // Set NewRail->UVTrimCurve = Rail->UVTrimCurveCopy
-    let new_mate_eu = new_mate_eu.ok_or_else(|| invalid("split: new rail edge use without mate"))?;
-    cx.fillets.set_edgeuse_uv_curve(new_mate_eu, Some(new_rail_uv_curve), true, true)?;
+    let new_mate_eu =
+        new_mate_eu.ok_or_else(|| invalid("split: new rail edge use without mate"))?;
+    cx.fillets
+        .set_edgeuse_uv_curve(new_mate_eu, Some(new_rail_uv_curve), true, true)?;
 
     // SM_USE_OLDTOL
     let rail_tol = edge_unit::tolerance(cx.fillets.brep(), rail)?;
     edge_unit::set_tolerance(cx.fillets.brep_mut(), new_rail, rail_tol, true, true)?;
 
-    let split_ref = st.split_tsect_pnt.ok_or_else(|| invalid("split: pSplitTsectPnt is NULL"))?;
+    let split_ref = st
+        .split_tsect_pnt
+        .ok_or_else(|| invalid("split: pSplitTsectPnt is NULL"))?;
     let split_pnt = st.store.get(cx.fillets, split_ref)?.clone();
-    let uv = split_pnt.uv_pos(if mm == 0 { SrfIndex::First } else { SrfIndex::Second });
+    let uv = split_pnt.uv_pos(if mm == 0 {
+        SrfIndex::First
+    } else {
+        SrfIndex::Second
+    });
     let pnt = if mm == 0 {
         let pnt = st.base_surfaces[0].evaluate_point(cx.k, uv)?;
         // Find the split-at parameter (i.e. -u) of the fillet
-        let rail_curve = edge_unit::curve(cx.fillets.brep(), rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-        split_at_param = c5_drop_split_param(cx.k, rail_curve, &trim_ivl, pnt, st.trace.approx_tol_3d, split_at_param)?;
+        let rail_curve = edge_unit::curve(cx.fillets.brep(), rail)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        split_at_param = c5_drop_split_param(
+            cx.k,
+            rail_curve,
+            &trim_ivl,
+            pnt,
+            st.trace.approx_tol_3d,
+            split_at_param,
+        )?;
         pnt
     } else {
         st.base_surfaces[1].evaluate_point(cx.k, uv)?
     };
 
     // fork 66b02de passes this on (SER)
-    ignore_status(crate::error::passed_on(trim_ivl.set_min_max(trim_ivl.min(), split_at_param), cx.k.fixes.fillet_statuses_pass_on)?)?;
-    cx.fillets.brep_mut().edge_mut(rail)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?.trim(cx.k, &mut trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
+    ignore_status(crate::error::passed_on(
+        trim_ivl.set_min_max(trim_ivl.min(), split_at_param),
+        cx.k.fixes.fillet_statuses_pass_on,
+    )?)?;
+    cx.fillets
+        .brep_mut()
+        .edge_mut(rail)?
+        .curve
+        .as_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .trim(cx.k, &mut trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
 
     // fork 66b02de passes this on (SER)
-    ignore_status(crate::error::passed_on(new_trim_ivl.set_min_max(split_at_param, new_trim_ivl.max()), cx.k.fixes.fillet_statuses_pass_on)?)?;
-    cx.fillets.brep_mut().edge_mut(new_rail)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?.trim(
-        cx.k,
-        &mut new_trim_ivl,
-        TrimMode::Notify,
-    )?; // may snap sIvl by tol to existing knots
+    ignore_status(crate::error::passed_on(
+        new_trim_ivl.set_min_max(split_at_param, new_trim_ivl.max()),
+        cx.k.fixes.fillet_statuses_pass_on,
+    )?)?;
+    cx.fillets
+        .brep_mut()
+        .edge_mut(new_rail)?
+        .curve
+        .as_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .trim(cx.k, &mut new_trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
 
-    let new_vert = vertex_unit::edge_start_vertex(cx.fillets.brep(), new_rail)?.ok_or_else(|| invalid("split: new rail without start vertex"))?;
+    let new_vert = vertex_unit::edge_start_vertex(cx.fillets.brep(), new_rail)?
+        .ok_or_else(|| invalid("split: new rail without start vertex"))?;
     cx.fillets.set_vertex_point(new_vert, pnt)?;
-    cx.fillets.fillet_vertex_mut(new_vert)?.set_status(FilStatus::Processed);
+    cx.fillets
+        .fillet_vertex_mut(new_vert)?
+        .set_status(FilStatus::Processed);
     let vus = vertex_unit::vertexuses(cx.fillets.brep(), new_vert)?;
     for vu in vus {
         let b = cx.fillets.brep();
-        let vu_eu = vu_unit::edgeuse(b, vu)?.ok_or_else(|| invalid("split: vertex use without edge use"))?;
+        let vu_eu = vu_unit::edgeuse(b, vu)?
+            .ok_or_else(|| invalid("split: vertex use without edge use"))?;
         let e = eu::edge(b, vu_eu)?.ok_or_else(|| invalid("split: edge use without edge"))?;
         if cx.fillets.fillet_edge(e)?.fillet_edge_type() != FilletEdgeType::Rail {
             continue;
         }
-        cx.fillets.fillet_vertexuse_mut(vu)?.set_tsect_pnt(&split_pnt);
+        cx.fillets
+            .fillet_vertexuse_mut(vu)?
+            .set_tsect_pnt(&split_pnt);
     }
     Ok(split_at_param)
 }
@@ -2506,7 +3135,14 @@ fn c5_split_rail(cx: &mut Cx<'_>, st: &CalcState, new_geom: FilletGeomId, mm: us
 /// `20*tol` (the double loop counter runs 10, 20, 30; the tolerance is updated after
 /// each drop, so `30*tol` is never used). Returns the last dropped parameter
 /// (`dSplitAtParam`, which every drop writes); `SM_ERR` when no drop succeeds.
-fn c5_drop_split_param(k: &Kernel, rail_curve: &Curve, trim_ivl: &Extent1d, pnt: Point3, approx_tol_3d: f64, split_at_param: f64) -> Result<f64> {
+fn c5_drop_split_param(
+    k: &Kernel,
+    rail_curve: &Curve,
+    trim_ivl: &Extent1d,
+    pnt: Point3,
+    approx_tol_3d: f64,
+    split_at_param: f64,
+) -> Result<f64> {
     use crate::geom::global_solver::SolverOperation;
 
     let mut split_at_param = split_at_param;
@@ -2514,7 +3150,15 @@ fn c5_drop_split_param(k: &Kernel, rail_curve: &Curve, trim_ivl: &Extent1d, pnt:
     let mut success = false;
     let mut scale = 10.0;
     while scale < 39.0 {
-        let dropped = rail_curve.drop_point(k, trim_ivl, pnt, None, dropping_tol, None, SolverOperation::Minimize)?;
+        let dropped = rail_curve.drop_point(
+            k,
+            trim_ivl,
+            pnt,
+            None,
+            dropping_tol,
+            None,
+            SolverOperation::Minimize,
+        )?;
         success = dropped.success;
         split_at_param = dropped.parameter;
         dropping_tol = approx_tol_3d * scale;
@@ -2566,18 +3210,35 @@ fn c5_undo_reversal(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>) -> Result<()
     // Reverse the fillet surface & rails
     for g in fillet_geom_ids(ops) {
         for kk in 0..2usize {
-            let rail = cx.fillets.geom(g)?.rail(kk).ok_or_else(|| invalid("reverse: geometry has no rail"))?;
+            let rail = cx
+                .fillets
+                .geom(g)?
+                .rail(kk)
+                .ok_or_else(|| invalid("reverse: geometry has no rail"))?;
             let b = cx.fillets.brep();
-            if edge_unit::curve(b, rail)?.and_then(bspline_curve_cast).is_none() {
+            if edge_unit::curve(b, rail)?
+                .and_then(bspline_curve_cast)
+                .is_none()
+            {
                 return Err(SolidError::null_pointer(OP));
             }
-            let prim_eu = eu::primary_edgeuse(b, rail)?.ok_or_else(|| invalid("reverse: rail without primary edge use"))?;
-            let mate_eu = eu::mate(b, prim_eu)?.ok_or_else(|| invalid("reverse: rail edge use without mate"))?;
+            let prim_eu = eu::primary_edgeuse(b, rail)?
+                .ok_or_else(|| invalid("reverse: rail without primary edge use"))?;
+            let mate_eu = eu::mate(b, prim_eu)?
+                .ok_or_else(|| invalid("reverse: rail edge use without mate"))?;
             // pMateEU->GetOrCreateUVTrimCurve(pUVCurve) (defaults): status ignored; the
             // curve attached to the edge use or its mate is reversed in place
             // fork 66b02de passes this on (SER)
             let _ = crate::error::passed_on(
-                edgeuse_p3::get_or_create_uv_trim_curve(cx.k, cx.fillets.brep_mut(), mate_eu, false, false, true)?.status,
+                edgeuse_p3::get_or_create_uv_trim_curve(
+                    cx.k,
+                    cx.fillets.brep_mut(),
+                    mate_eu,
+                    false,
+                    false,
+                    true,
+                )?
+                .status,
                 cx.k.fixes.fillet_statuses_pass_on,
             )?;
             let (uv_curve, uv_owner) = eu::uv_trim_curve(cx.fillets.brep(), mate_eu)?;
@@ -2586,10 +3247,18 @@ fn c5_undo_reversal(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>) -> Result<()
             };
             let k = cx.k;
             let b = cx.fillets.brep_mut();
-            let curve_3d = b.edge_mut(rail)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let curve_3d = b
+                .edge_mut(rail)?
+                .curve
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let mut ivl1 = curve_3d.natural_interval();
             ivl1 = curve_3d.reverse_parameterization(k, &ivl1)?;
-            let uv_curve = b.edgeuse_mut(uv_owner)?.uv_trim_curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let uv_curve = b
+                .edgeuse_mut(uv_owner)?
+                .uv_trim_curve
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             uv_curve.reverse_parameterization(k, &ivl1)?;
         }
 
@@ -2612,7 +3281,9 @@ fn c5_undo_reversal(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>) -> Result<()
 #[cfg(test)]
 mod tests_c5 {
     use super::*;
-    use crate::blend::fillet_geom::p1::{FilletEdgeType, FilletEdgeuse, FilletGeom, FilletVertex, FilletVertexuse};
+    use crate::blend::fillet_geom::p1::{
+        FilletEdgeType, FilletEdgeuse, FilletGeom, FilletVertex, FilletVertexuse,
+    };
     use crate::error::SM_ERR_NULL_POINTER;
     use crate::nurbs::b_spline_surface::BSplineSurface;
     use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
@@ -2622,7 +3293,15 @@ mod tests_c5 {
     use crate::topology::{Edgeuse, Vertexuse, VertexuseOwner};
 
     fn line_bspline(a: Point3, b: Point3) -> BSplineCurve {
-        let nurb = NurbCurve::new(vec![CPoint::new(a.x, a.y, a.z, NOW), CPoint::new(b.x, b.y, b.z, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let nurb = NurbCurve::new(
+            vec![
+                CPoint::new(a.x, a.y, a.z, NOW),
+                CPoint::new(b.x, b.y, b.z, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         BSplineCurve::from_nurb(nurb, 3, false)
     }
 
@@ -2638,7 +3317,14 @@ mod tests_c5 {
                 vec![CPoint::new(x, 0.0, 0.0, NOW), CPoint::new(x, 2.0, 0.0, NOW)]
             })
             .collect();
-        let nurb = NurbSurface::new(net, 3, 1, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let nurb = NurbSurface::new(
+            net,
+            3,
+            1,
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         Surface::from(BSplineSurface::from_nurb(nurb, false))
     }
 
@@ -2653,7 +3339,9 @@ mod tests_c5 {
         fb.insert_fillet_vertex(v0, FilletVertex::new(k, None));
         fb.insert_fillet_vertex(v1, FilletVertex::new(k, None));
         let e = fb.new_fillet_edge(v0, v1, None).unwrap();
-        fb.fillet_edge_mut(e).unwrap().set_fillet_edge_type(FilletEdgeType::Rail);
+        fb.fillet_edge_mut(e)
+            .unwrap()
+            .set_fillet_edge_type(FilletEdgeType::Rail);
         let mut uses = Vec::new();
         for (v, o) in [(v0, OrientType::Same), (v1, OrientType::Opposite)] {
             let b = fb.brep_mut();
@@ -2673,7 +3361,8 @@ mod tests_c5 {
         fb.brep_mut().edge_mut(e).unwrap().curve = Some(line(p0, p1));
         let mate_eu = eu::mate(fb.brep(), uses[0]).unwrap().unwrap();
         assert_eq!(mate_eu, uses[1]);
-        fb.brep_mut().edgeuse_mut(mate_eu).unwrap().uv_trim_curve = Some(line(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)));
+        fb.brep_mut().edgeuse_mut(mate_eu).unwrap().uv_trim_curve =
+            Some(line(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)));
         (e, mate_eu)
     }
 
@@ -2696,7 +3385,8 @@ mod tests_c5 {
             let (r1, m1) = add_rail(&k, &mut fb, 1.0);
             let mut geom = FilletGeom::new(&k, None, FilletGeomType::Default).unwrap();
             geom.rails = [Some(r0), Some(r1)];
-            geom.center_line_curve = Some(line_bspline(Point3::new(0.0, 0.5, 0.5), Point3::new(1.0, 0.5, 0.5)).into());
+            geom.center_line_curve =
+                Some(line_bspline(Point3::new(0.0, 0.5, 0.5), Point3::new(1.0, 0.5, 0.5)).into());
             geom.set_fillet_surface(Some(strip()));
             let g = fb.add_geom(geom);
 
@@ -2715,22 +3405,53 @@ mod tests_c5 {
             );
             let mut solver = FilletSolver::new(1.0e-5, 0.01, 0.01);
             solver.fillet_geoms = vec![g];
-            Self { k, fb, g, rails: [r0, r1], mates: [m0, m1], solver, target, st }
+            Self {
+                k,
+                fb,
+                g,
+                rails: [r0, r1],
+                mates: [m0, m1],
+                solver,
+                target,
+                st,
+            }
         }
 
         fn run(&mut self) -> Result<()> {
-            let mut cx = Cx { k: &self.k, target: &mut self.target, fillets: &mut self.fb, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+            let mut cx = Cx {
+                k: &self.k,
+                target: &mut self.target,
+                fillets: &mut self.fb,
+                solvers: GeometrySolvers::Indexed(&[]),
+                error_info: None,
+            };
             c5_post_process(&mut self.solver, &mut cx, &mut self.st)
         }
 
         fn rail_start(&self, i: usize) -> Point3 {
-            let c = self.fb.brep().edge(self.rails[i]).unwrap().curve.as_ref().unwrap();
-            c.evaluate_point(&Kernel::default(), c.natural_interval().min()).unwrap()
+            let c = self
+                .fb
+                .brep()
+                .edge(self.rails[i])
+                .unwrap()
+                .curve
+                .as_ref()
+                .unwrap();
+            c.evaluate_point(&Kernel::default(), c.natural_interval().min())
+                .unwrap()
         }
 
         fn uv_start(&self, i: usize) -> Point3 {
-            let c = self.fb.brep().edgeuse(self.mates[i]).unwrap().uv_trim_curve.as_ref().unwrap();
-            c.evaluate_point(&Kernel::default(), c.natural_interval().min()).unwrap()
+            let c = self
+                .fb
+                .brep()
+                .edgeuse(self.mates[i])
+                .unwrap()
+                .uv_trim_curve
+                .as_ref()
+                .unwrap();
+            c.evaluate_point(&Kernel::default(), c.natural_interval().min())
+                .unwrap()
         }
 
         fn centre_start(&self) -> Point3 {
@@ -2739,12 +3460,21 @@ mod tests_c5 {
         }
 
         fn surface_at(&self, uv: Point2) -> Point3 {
-            self.fb.geom(self.g).unwrap().fillet_surface(None).unwrap().unwrap().evaluate_point(&Kernel::default(), uv).unwrap()
+            self.fb
+                .geom(self.g)
+                .unwrap()
+                .fillet_surface(None)
+                .unwrap()
+                .unwrap()
+                .evaluate_point(&Kernel::default(), uv)
+                .unwrap()
         }
 
         /// A second geometry of `geom_type` in `m_vFilletGeoms`.
         fn add_geom(&mut self, geom_type: FilletGeomType) -> FilletGeomId {
-            let g = self.fb.add_geom(FilletGeom::new(&self.k, None, geom_type).unwrap());
+            let g = self
+                .fb
+                .add_geom(FilletGeom::new(&self.k, None, geom_type).unwrap());
             self.solver.fillet_geoms.push(g);
             g
         }
@@ -2762,7 +3492,10 @@ mod tests_c5 {
         assert_close(f.rail_start(1), Point3::new(0.0, 1.0, 0.0));
         assert_close(f.uv_start(0), Point3::new(0.0, 0.0, 0.0));
         assert_close(f.centre_start(), Point3::new(0.0, 0.5, 0.5));
-        assert_close(f.surface_at(Point2::new(0.0, 0.25)), Point3::new(0.0, 0.5, 0.0));
+        assert_close(
+            f.surface_at(Point2::new(0.0, 0.25)),
+            Point3::new(0.0, 0.5, 0.0),
+        );
         assert_eq!(f.solver.fillet_geoms.len(), 1);
     }
 
@@ -2776,7 +3509,10 @@ mod tests_c5 {
             assert_close(f.uv_start(i), Point3::new(1.0, 0.0, 0.0));
         }
         assert_close(f.centre_start(), Point3::new(1.0, 0.5, 0.5));
-        assert_close(f.surface_at(Point2::new(0.0, 0.25)), Point3::new(3.0, 0.5, 0.0));
+        assert_close(
+            f.surface_at(Point2::new(0.0, 0.25)),
+            Point3::new(3.0, 0.5, 0.0),
+        );
     }
 
     #[test]
@@ -2785,16 +3521,28 @@ mod tests_c5 {
         f.st.trace.reverse_tracing = true;
         f.fb.geom_mut(f.g).unwrap().center_line_curve = None;
         let e = f.run().unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Upstream {
+                code: SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
         assert_close(f.rail_start(0), Point3::new(1.0, 0.0, 0.0));
-        assert_close(f.surface_at(Point2::new(0.0, 0.25)), Point3::new(0.0, 0.5, 0.0));
+        assert_close(
+            f.surface_at(Point2::new(0.0, 0.25)),
+            Point3::new(0.0, 0.5, 0.0),
+        );
     }
 
     #[test]
     fn reversed_trace_ignores_a_failed_uv_trim_curve_creation() {
         let mut f = Fixture::new();
         f.st.trace.reverse_tracing = true;
-        f.fb.brep_mut().edgeuse_mut(f.mates[0]).unwrap().uv_trim_curve = None;
+        f.fb.brep_mut()
+            .edgeuse_mut(f.mates[0])
+            .unwrap()
+            .uv_trim_curve = None;
         // the creation's status is ignored; NER(pUVCurve) then fails
         let e = f.run().unwrap_err();
         assert_eq!(e, SolidError::null_pointer(OP));
@@ -2806,7 +3554,13 @@ mod tests_c5 {
         f.st.trace.reverse_tracing = true;
         f.fb.brep_mut().edge_mut(f.rails[1]).unwrap().curve = None;
         let e = f.run().unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Upstream {
+                code: SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -2816,7 +3570,16 @@ mod tests_c5 {
         // TopologySplit (blend.fillet_geom_p3) needs the geometry's solver, which the
         // fixture's geometry does not name: SM_ERR_NULL_POINTER
         let e = f.run().unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. }), "{e:?}");
+        assert!(
+            matches!(
+                e,
+                SolidError::Upstream {
+                    code: SM_ERR_NULL_POINTER,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
     }
 
     #[test]
@@ -2839,24 +3602,40 @@ mod tests_c5 {
         let mut f = Fixture::new();
         f.add_geom(FilletGeomType::Blends);
         let e = f.run().unwrap_err();
-        assert_eq!(e, SolidError::null_pointer("blend::fillet_geom::p4::FilletBrep::calc_blending_geom"));
+        assert_eq!(
+            e,
+            SolidError::null_pointer("blend::fillet_geom::p4::FilletBrep::calc_blending_geom")
+        );
 
         // a cross-section edge of a default geometry comes first: CalcCrossSection
         let mut f = Fixture::new();
         f.add_geom(FilletGeomType::Blends);
         let rail = f.rails[0];
-        f.fb.fillet_edge_mut(rail).unwrap().set_fillet_edge_type(FilletEdgeType::CrossSection);
+        f.fb.fillet_edge_mut(rail)
+            .unwrap()
+            .set_fillet_edge_type(FilletEdgeType::CrossSection);
         f.fb.geom_mut(f.g).unwrap().edges.push(rail);
         // CalcCrossSection (blend.fillet_geom_p5) runs: no fillet surface on the
         // edge's geometry, SM_ERR_NULL_POINTER
         let e = f.run().unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. }), "{e:?}");
+        assert!(
+            matches!(
+                e,
+                SolidError::Upstream {
+                    code: SM_ERR_NULL_POINTER,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
 
         // a cross-section edge of a blends geometry is not calculated
         let mut f = Fixture::new();
         let g2 = f.add_geom(FilletGeomType::CliffRollover);
         let rail = f.rails[0];
-        f.fb.fillet_edge_mut(rail).unwrap().set_fillet_edge_type(FilletEdgeType::CrossSection);
+        f.fb.fillet_edge_mut(rail)
+            .unwrap()
+            .set_fillet_edge_type(FilletEdgeType::CrossSection);
         f.fb.geom_mut(g2).unwrap().edges.push(rail);
         f.run().unwrap();
     }
@@ -2866,7 +3645,8 @@ mod tests_c5 {
         let k = Kernel::default();
         let rail = line(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0));
         let ivl = rail.natural_interval();
-        let t = c5_drop_split_param(&k, &rail, &ivl, Point3::new(1.0, 0.5, 0.0), 1.0e-5, 0.0).unwrap();
+        let t =
+            c5_drop_split_param(&k, &rail, &ivl, Point3::new(1.0, 0.5, 0.0), 1.0e-5, 0.0).unwrap();
         assert!((t - 0.25).abs() < 1.0e-12, "{t}");
     }
 
@@ -2906,7 +3686,10 @@ fn c6_compute_point_values(
     FilletSolver::compute_surface_values(k, ops, uv_values, point)?;
 
     // :3568 intersection curve tangent: (SrfNorm(0) * SrfNorm(1)) * dCurveTraceDirection
-    *point.crv_deriv_mut() = point.srf_norm(SrfIndex::First).cross(point.srf_norm(SrfIndex::Second)) * curve_trace_direction;
+    *point.crv_deriv_mut() = point
+        .srf_norm(SrfIndex::First)
+        .cross(point.srf_norm(SrfIndex::Second))
+        * curve_trace_direction;
 
     // :3571 surfaces tangent to within tolerance
     if point.crv_deriv().length_squared() < 10000.0 * EFF_ZERO_SQ {
@@ -2928,14 +3711,32 @@ fn c6_compute_point_values(
 
         // :3604 static double sdStaticStep = TANGENT ? 1e-3 : 1e-5 (latched once; with
         // `fixes.fillet_point_step_per_point` chosen for this point, ND-3)
-        let first = if point.point_type == IntersectionPointType::TangentPoint { 1.0e-3 } else { 1.0e-5 };
-        let mut step = if k.fixes.fillet_point_step_per_point { first } else { k.latch_fillet_point_step(first) };
+        let first = if point.point_type == IntersectionPointType::TangentPoint {
+            1.0e-3
+        } else {
+            1.0e-5
+        };
+        let mut step = if k.fixes.fillet_point_step_per_point {
+            first
+        } else {
+            k.latch_fillet_point_step(first)
+        };
 
         // :3615 forward step (StepSolve may shorten `dStep`, passed by reference)
         let mut step_forw = TsectPnt::new();
         // bFoundForw, bClipped, bBoundaryHit
         let mut flags = StepSolveFlags::default();
-        step_solve(ops, k, brep.as_deref_mut(), point, &mut step, uv_domain1, uv_domain2, &mut flags, &mut step_forw)?;
+        step_solve(
+            ops,
+            k,
+            brep.as_deref_mut(),
+            point,
+            &mut step,
+            uv_domain1,
+            uv_domain2,
+            &mut flags,
+            &mut step_forw,
+        )?;
         let mut found_forw = flags.found_answer;
 
         // :3619 bigger step in the small-step case, into the same `sStepForw`; upstream
@@ -2943,7 +3744,17 @@ fn c6_compute_point_values(
         if !found_forw && step < 1.0e-4 {
             let big_step = 1.0e-3;
             let mut big = big_step;
-            step_solve(ops, k, brep.as_deref_mut(), point, &mut big, uv_domain1, uv_domain2, &mut flags, &mut step_forw)?;
+            step_solve(
+                ops,
+                k,
+                brep.as_deref_mut(),
+                point,
+                &mut big,
+                uv_domain1,
+                uv_domain2,
+                &mut flags,
+                &mut step_forw,
+            )?;
             found_forw = flags.found_answer;
             if found_forw {
                 step = big_step;
@@ -2963,8 +3774,21 @@ fn c6_compute_point_values(
         step = -step;
         let mut step_back = TsectPnt::new();
         // bFoundBack (a new local), and the same bClipped, bBoundaryHit
-        let mut back_flags = StepSolveFlags { found_answer: false, ..flags };
-        step_solve(ops, k, brep, point, &mut step, uv_domain1, uv_domain2, &mut back_flags, &mut step_back)?;
+        let mut back_flags = StepSolveFlags {
+            found_answer: false,
+            ..flags
+        };
+        step_solve(
+            ops,
+            k,
+            brep,
+            point,
+            &mut step,
+            uv_domain1,
+            uv_domain2,
+            &mut back_flags,
+            &mut step_back,
+        )?;
         let found_back = back_flags.found_answer;
 
         let back_pts = if found_back {
@@ -2979,7 +3803,8 @@ fn c6_compute_point_values(
         // `fixes.fillet_tangent_point_one_sided_step` (WR-595) a tangent point, where the
         // intersection curve ends or branches, takes the forward step alone when it found
         // one (`bFoundForw && bFoundBack && !bTangentPoint`).
-        let tangent_point = k.fixes.fillet_tangent_point_one_sided_step && point.point_type == IntersectionPointType::TangentPoint;
+        let tangent_point = k.fixes.fillet_tangent_point_one_sided_step
+            && point.point_type == IntersectionPointType::TangentPoint;
         let (step_pt_forw, step_pt_back) = match (forw_pts, back_pts) {
             (Some((f0, f1)), Some((b0, b1))) if !tangent_point => {
                 let fw = (f0 + f1) / 2.0;
@@ -3020,7 +3845,10 @@ fn c6_compute_point_values(
 
     // :3764 ComputeUVVectors, status ignored
     // fork 66b02de passes this on (SER)
-    ignore_status(crate::error::passed_on(compute_uv_vectors(point), k.fixes.fillet_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        compute_uv_vectors(point),
+        k.fixes.fillet_statuses_pass_on,
+    )?)?;
 
     Ok(())
 }
@@ -3060,7 +3888,12 @@ mod tests_c6 {
 
     /// The XZ plane, `u` along z and `v` along x (normal +y).
     fn xz() -> Surface {
-        bilinear([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]])
+        bilinear([
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+        ])
     }
 
     fn solver(k: &Kernel, a: &Surface, b: &Surface) -> ConstantRadiusAssistedFs {
@@ -3088,7 +3921,11 @@ mod tests_c6 {
         fn solver_mut(&mut self) -> &mut FilletSolver {
             &mut self.0.solver
         }
-        fn setup_offset_values(&mut self, tsect: &TsectPnt, offset_dist: Option<&mut f64>) -> Result<()> {
+        fn setup_offset_values(
+            &mut self,
+            tsect: &TsectPnt,
+            offset_dist: Option<&mut f64>,
+        ) -> Result<()> {
             FilletSolverOps::setup_offset_values(&mut self.0, tsect, offset_dist)
         }
     }
@@ -3097,7 +3934,13 @@ mod tests_c6 {
         Extent2d::from_bounds(-1.0, -1.0, 2.0, 2.0)
     }
 
-    fn run(ops: &mut dyn FilletSolverOps, k: &Kernel, dir: f64, point: &mut TsectPnt, previous: Option<&TsectPnt>) -> Result<()> {
+    fn run(
+        ops: &mut dyn FilletSolverOps,
+        k: &Kernel,
+        dir: f64,
+        point: &mut TsectPnt,
+        previous: Option<&TsectPnt>,
+    ) -> Result<()> {
         let uv = [Point2::new(0.5, 0.25), Point2::new(0.25, 0.5)];
         FilletSolver::compute_point_values(ops, k, uv, &dom(), &dom(), dir, point, previous)
     }
@@ -3160,7 +4003,10 @@ mod tests_c6 {
         let mut p = TsectPnt::new();
         // StepSolve (blend.fillet_solver_p3) finds no step on these planes: SM_ERR
         let err = run(&mut fs, &k, 1.0, &mut p, Some(&prev)).unwrap_err();
-        assert!(matches!(err, SolidError::Upstream { code: 1001, .. }), "{err:?}");
+        assert!(
+            matches!(err, SolidError::Upstream { code: 1001, .. }),
+            "{err:?}"
+        );
         assert_eq!(p.curve_pv[1], Vec3::new(0.0, 1.0, 0.0));
         // the tangent point latches the larger step
         assert_eq!(k.fillet_point_step.get(), Some(1.0e-3));
@@ -3198,7 +4044,11 @@ mod tests_c6 {
         fn solver_mut(&mut self) -> &mut FilletSolver {
             self.inner.solver_mut()
         }
-        fn setup_offset_values(&mut self, tsect: &TsectPnt, offset_dist: Option<&mut f64>) -> Result<()> {
+        fn setup_offset_values(
+            &mut self,
+            tsect: &TsectPnt,
+            offset_dist: Option<&mut f64>,
+        ) -> Result<()> {
             self.inner.setup_offset_values(tsect, offset_dist)
         }
         fn jacobian_size(&self) -> Result<usize> {
@@ -3213,7 +4063,15 @@ mod tests_c6 {
             f: &mut [f64],
             jacobian: Option<&mut crate::geom::matrix::Matrix>,
         ) -> Result<bool> {
-            let found = FilletSolverOps::load_jacobian(&mut self.inner.0, k, num_equations, num_parameters, load, f, jacobian)?;
+            let found = FilletSolverOps::load_jacobian(
+                &mut self.inner.0,
+                k,
+                num_equations,
+                num_parameters,
+                load,
+                f,
+                jacobian,
+            )?;
             if self.guesses.len() == 1 {
                 // no root: the first solve ends without a point
                 for v in f.iter_mut() {
@@ -3245,7 +4103,10 @@ mod tests_c6 {
     fn bigger_step_retry_uses_the_bigger_step() {
         let (a, b) = (xy(0.0), xz());
         let k = Kernel::default();
-        let mut ops = Probe { inner: Variable(solver(&k, &a, &b)), guesses: Vec::new() };
+        let mut ops = Probe {
+            inner: Variable(solver(&k, &a, &b)),
+            guesses: Vec::new(),
+        };
         let mut p = TsectPnt::new();
         let r = run(&mut ops, &k, 1.0, &mut p, None);
         assert!(ops.guesses.len() >= 2, "{r:?} {:?}", ops.guesses);
@@ -3269,9 +4130,19 @@ mod tests_c6 {
             let mut k = Kernel::default();
             k.fixes.fillet_point_step_per_point = fixed;
             k.fillet_point_step.set(latched);
-            let mut ops = Probe { inner: Variable(solver(&k, &a, &b)), guesses: Vec::new() };
+            let mut ops = Probe {
+                inner: Variable(solver(&k, &a, &b)),
+                guesses: Vec::new(),
+            };
             let _ = run(&mut ops, &k, 1.0, &mut TsectPnt::new(), Some(&prev));
-            assert_eq!(k.fillet_point_step.get(), if fixed { latched } else { latched.or(Some(1.0e-3)) });
+            assert_eq!(
+                k.fillet_point_step.get(),
+                if fixed {
+                    latched
+                } else {
+                    latched.or(Some(1.0e-3))
+                }
+            );
             let g = ops.guesses.first().expect("a finite-difference solve ran");
             (g[0] - 0.5).hypot(g[1] - 0.25)
         };
@@ -3301,7 +4172,10 @@ mod tests_c6 {
         c6_unitize(&mut v).unwrap();
         assert_eq!(v, Vec3::new(0.0, 0.6, 0.8));
         let mut z = Vec3::new(1e-13, 0.0, 0.0);
-        assert!(matches!(c6_unitize(&mut z), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            c6_unitize(&mut z),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(z, Vec3::Z);
     }
 }
@@ -3313,14 +4187,24 @@ mod tests_c6 {
 // =====================================================================================
 
 /// `CalcCylinderFilletGeom(sTsectPnts)` (default `pFG = NULL`).
-fn calc_cylinder_fillet_geom(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, store: &mut TsectStore, points: &[TsRef]) -> Result<()> {
+fn calc_cylinder_fillet_geom(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    store: &mut TsectStore,
+    points: &[TsRef],
+) -> Result<()> {
     // the points are read only (a snapshot of sTsectPnts)
     let tsects = store.snapshot(cx.fillets, points)?;
     FilletSolver::calc_cylinder_fillet_geom(ops, cx.k, cx.target, cx.fillets, &tsects, None)
 }
 
 /// `CalcTorusFilletGeom(sTsectPnts)` (default `pFG = NULL`).
-fn calc_torus_fillet_geom(ops: &mut dyn FilletSolverOps, cx: &mut Cx<'_>, store: &mut TsectStore, points: &[TsRef]) -> Result<()> {
+fn calc_torus_fillet_geom(
+    ops: &mut dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    store: &mut TsectStore,
+    points: &[TsRef],
+) -> Result<()> {
     let tsects = store.snapshot(cx.fillets, points)?;
     FilletSolver::calc_torus_fillet_geom(ops, cx.k, cx.target, cx.fillets, &tsects, None)
 }
@@ -3336,7 +4220,14 @@ fn record_fillet_error(
     message: &'static str,
 ) -> Result<()> {
     let tsects = store.snapshot(cx.fillets, points)?;
-    ops.solver().record_fillet_error_in(cx.target, cx.fillets, error_type, &tsects, Some(message), cx.error_info.as_deref_mut())
+    ops.solver().record_fillet_error_in(
+        cx.target,
+        cx.fillets,
+        error_type,
+        &tsects,
+        Some(message),
+        cx.error_info.as_deref_mut(),
+    )
 }
 
 /// `sm_FindFilletTsectPnt(this, pBaseSrf1, pBaseSrf2, rPnt, rTangent, rTsectPnt)`:
@@ -3376,7 +4267,9 @@ fn step_solve(
     // `LoadInitialValues`) when the caller has it; the flags are copied back on an
     // error too
     let mut out = super::p3::StepSolveOutcome::default();
-    let r = FilletSolver::step_solve(ops, k, brep, point, step, uv_domain1, uv_domain2, next, &mut out);
+    let r = FilletSolver::step_solve(
+        ops, k, brep, point, step, uv_domain1, uv_domain2, next, &mut out,
+    );
     flags.found_answer = out.found_good_point;
     flags.clipped = out.clipped;
     flags.boundary_hit = out.boundary_hit;
@@ -3384,31 +4277,65 @@ fn step_solve(
 }
 
 /// `pFilletGeom->TopologySplit(rpNewFilletGeom, eType)`: the new geometry.
-fn topology_split(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, geom: FilletGeomId, geom_type: FilletGeomType) -> Result<FilletGeomId> {
+fn topology_split(
+    ops: &dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    geom: FilletGeomId,
+    geom_type: FilletGeomType,
+) -> Result<FilletGeomId> {
     // the geometry's GetFilletSolver() is this solver
-    let solver_id = cx.fillets.geom(geom)?.fillet_solver().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let solver_id = cx
+        .fillets
+        .geom(geom)?
+        .fillet_solver()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     // a standalone entry point holds no executive: no corner of any vertex
     let corners: &mut dyn SplitCorners = match &mut cx.solvers {
         GeometrySolvers::Indexed(_) => &mut NoCorners,
         GeometrySolvers::Live(context) => context.split_corners(),
     };
-    cx.fillets.topology_split(cx.k, geom, geom_type, solver_id, ops.solver(), cx.target, corners)
+    cx.fillets.topology_split(
+        cx.k,
+        geom,
+        geom_type,
+        solver_id,
+        ops.solver(),
+        cx.target,
+        corners,
+    )
 }
 
 /// `pFilletGeom->CalcBlendingGeom()` ([`FilletBrep::calc_blending_geom_of_solver`],
 /// unit `blend.fillet_geom_p4`): the geometry's `GetFilletSolver()` is this solver
 /// (every geometry of `m_vFilletGeoms` is made by it or split from one of its own).
-fn calc_blending_geom(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, geom: FilletGeomId) -> Result<()> {
-    cx.fillets.calc_blending_geom_of_solver(cx.k, geom, ops.solver(), cx.target)
+fn calc_blending_geom(
+    ops: &dyn FilletSolverOps,
+    cx: &mut Cx<'_>,
+    geom: FilletGeomId,
+) -> Result<()> {
+    cx.fillets
+        .calc_blending_geom_of_solver(cx.k, geom, ops.solver(), cx.target)
 }
 
 /// `pFilletEdge->CalcCrossSection(m_crContext)` (a pseudo-B-rep edge).
 fn calc_cross_section(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, edge: EdgeId) -> Result<()> {
     match &cx.solvers {
-        GeometrySolvers::Indexed(solvers) => cx.fillets.calc_cross_section(cx.k, edge, None, CornerLookup::default(), solvers, cx.target),
-        GeometrySolvers::Live(context) => {
-            cx.fillets.calc_cross_section_with_lookup_live(cx.k, edge, None, context.corners(), &|id| context.solver(id, ops.solver()), cx.target)
-        }
+        GeometrySolvers::Indexed(solvers) => cx.fillets.calc_cross_section(
+            cx.k,
+            edge,
+            None,
+            CornerLookup::default(),
+            solvers,
+            cx.target,
+        ),
+        GeometrySolvers::Live(context) => cx.fillets.calc_cross_section_with_lookup_live(
+            cx.k,
+            edge,
+            None,
+            context.corners(),
+            &|id| context.solver(id, ops.solver()),
+            cx.target,
+        ),
     }
 }
 
@@ -3424,13 +4351,21 @@ fn calc_cross_section(ops: &dyn FilletSolverOps, cx: &mut Cx<'_>, edge: EdgeId) 
 fn get_or_create_uv_trim_curve(k: &Kernel, brep: &mut Brep, edgeuse: EdgeuseId) -> Result<Curve> {
     edgeuse_p3::get_or_create_uv_trim_curve(k, brep, edgeuse, false, false, true)?.status?;
     // a successful fetch with bOKToMakeUVTrimCurve = TRUE always leaves a curve
-    eu::uv_trim_curve(brep, edgeuse)?.0.cloned().ok_or_else(|| SolidError::null_pointer(OP))
+    eu::uv_trim_curve(brep, edgeuse)?
+        .0
+        .cloned()
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 /// `SmEdgeuse::EvaluateBinormal(t, FALSE, rPnt, rBinVec, &sTangent, NULL, &sUVParameter)`
 /// ([`edgeuse_p3::evaluate_binormal`]; `bUse3DOnly = FALSE`: get or create the UV trim
 /// curve, so the target B-rep may change; no `pOptUVDir`).
-fn evaluate_binormal(k: &Kernel, brep: &mut Brep, edgeuse: EdgeuseId, t: f64) -> Result<BinormalEval> {
+fn evaluate_binormal(
+    k: &Kernel,
+    brep: &mut Brep,
+    edgeuse: EdgeuseId,
+    t: f64,
+) -> Result<BinormalEval> {
     edgeuse_p3::evaluate_binormal(k, brep, edgeuse, t, false, &BinormalOptions::default())
 }
 
@@ -3470,7 +4405,10 @@ fn do_point_intersection(
     use crate::intersect::surface_intersector::p1::SrfIndex;
     use crate::intersect::surface_intersector::p4::PointIntersectionOptions;
 
-    let ids: Vec<_> = points.iter().map(|p| fi.base.base.alloc_point(p.clone())).collect();
+    let ids: Vec<_> = points
+        .iter()
+        .map(|p| fi.base.base.alloc_point(p.clone()))
+        .collect();
     let opts = PointIntersectionOptions {
         extend_before_start: args.extend_before,
         extend_after_end: args.extend_after,
@@ -3480,12 +4418,19 @@ fn do_point_intersection(
         ang_tol_rad: Some(args.ang_tol_rad),
     };
     let k = cx.k;
-    let trace = [fi.base.base.surface(SrfIndex::First), fi.base.base.surface(SrfIndex::Second)];
+    let trace = [
+        fi.base.base.surface(SrfIndex::First),
+        fi.base.base.surface(SrfIndex::Second),
+    ];
     // offsets the solver set since the last call (`DoPointIntersection` evaluates the
     // surfaces before its first solver call)
     sync_solver_extensions(&*ops, trace)?;
     sync_trace_offsets(&*ops, trace)?;
-    let mut solver = IntersectorSolver { ops, trace, brep: Some(&mut *cx.target) };
+    let mut solver = IntersectorSolver {
+        ops,
+        trace,
+        brep: Some(&mut *cx.target),
+    };
     let r = fi.do_point_intersection(&mut solver, &mut *cx.fillets, k, &ids, &opts);
     for (p, &id) in points.iter_mut().zip(&ids) {
         p.clone_from(fi.base.base.point(id)?);
@@ -3526,9 +4471,21 @@ pub(crate) fn point_intersection_on_surfaces(
     // the curve traced, compared in 3D, or it runs round past the trace's own span and the
     // fillet surface covers that span twice.
     fi.base.base.extension_stops_on_closure = k.fixes.offset_extension_as_itself;
-    let mut cx = Cx { k, target, fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+    let mut cx = Cx {
+        k,
+        target,
+        fillets,
+        solvers: GeometrySolvers::Indexed(&[]),
+        error_info: None,
+    };
     let [extend_before, extend_after] = extend;
-    let args = PointIntersectionArgs { extend_before, extend_after, start_dir: None, approx_tol_3d, ang_tol_rad };
+    let args = PointIntersectionArgs {
+        extend_before,
+        extend_after,
+        start_dir: None,
+        approx_tol_3d,
+        ang_tol_rad,
+    };
     do_point_intersection(&mut fi, ops, &mut cx, points, args)
 }
 
@@ -3593,7 +4550,11 @@ impl<'b> IntersectorSolver<'b> {
     pub(crate) fn new(ops: &'b mut dyn FilletSolverOps, trace: [&'b Surface; 2]) -> Result<Self> {
         sync_solver_extensions(&*ops, trace)?;
         sync_trace_offsets(&*ops, trace)?;
-        Ok(Self { ops, trace, brep: None })
+        Ok(Self {
+            ops,
+            trace,
+            brep: None,
+        })
     }
 
     /// [`sync_solver_extensions`] before a solver call.
@@ -3612,7 +4573,10 @@ impl<'b> IntersectorSolver<'b> {
 
 /// The rail edge `rail` of geometry `geom` of the pseudo B-rep.
 fn geom_rail(pseudo: &FilletBrep, geom: FilletGeomId, rail: usize) -> Result<EdgeId> {
-    pseudo.geom(geom)?.rail(rail).ok_or_else(|| invalid("fillet geometry without the rail"))
+    pseudo
+        .geom(geom)?
+        .rail(rail)
+        .ok_or_else(|| invalid("fillet geometry without the rail"))
 }
 
 impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_> {
@@ -3645,7 +4609,12 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
     }
 
     /// [`FilletSolver::compute_surface_values`].
-    fn compute_surface_values(&mut self, k: &Kernel, uv_values: [Point2; 2], point: &mut TsectPnt) -> Result<()> {
+    fn compute_surface_values(
+        &mut self,
+        k: &Kernel,
+        uv_values: [Point2; 2],
+        point: &mut TsectPnt,
+    ) -> Result<()> {
         self.pre()?;
         let r = FilletSolver::compute_surface_values(k, &mut *self.ops, uv_values, point);
         self.synced(r)
@@ -3670,7 +4639,17 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
         next: &mut TsectPnt,
     ) -> Result<()> {
         self.pre()?;
-        let r = step_solve(&mut *self.ops, k, self.brep.as_deref_mut(), point, step_size, uv_domain1, uv_domain2, flags, next);
+        let r = step_solve(
+            &mut *self.ops,
+            k,
+            self.brep.as_deref_mut(),
+            point,
+            step_size,
+            uv_domain1,
+            uv_domain2,
+            flags,
+            next,
+        );
         self.synced(r)
     }
 
@@ -3709,9 +4688,18 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
     /// `GetSurface(rail)->Evaluate1stDerivatives(uv, TRUE, TRUE, ..)` on the solver's
     /// own offset surface (a base extension the evaluation makes is kept, as
     /// upstream's `const` evaluators store it), as `ComputeSurfaceValues` evaluates it.
-    fn rail_surface_evaluate_1st_derivatives(&mut self, k: &Kernel, rail: usize, uv: Point2) -> Result<(Point3, Vec3, Vec3)> {
+    fn rail_surface_evaluate_1st_derivatives(
+        &mut self,
+        k: &Kernel,
+        rail: usize,
+        uv: Point2,
+    ) -> Result<(Point3, Vec3, Vec3)> {
         self.pre()?;
-        let r = crate::blend::fillet_custom_solver::offset_evaluate_1st(k, offset_surface_mut(&mut *self.ops, rail)?, uv);
+        let r = crate::blend::fillet_custom_solver::offset_evaluate_1st(
+            k,
+            offset_surface_mut(&mut *self.ops, rail)?,
+            uv,
+        );
         self.synced(r)
     }
 
@@ -3730,7 +4718,17 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
         point: &mut TsectPnt,
     ) -> Result<bool> {
         self.pre()?;
-        let r = self.ops.point_on_plane_solve(k, self.brep.as_deref_mut(), plane_origin, plane_normal, uv_domain1, uv_domain2, uv1, uv2, point);
+        let r = self.ops.point_on_plane_solve(
+            k,
+            self.brep.as_deref_mut(),
+            plane_origin,
+            plane_normal,
+            uv_domain1,
+            uv_domain2,
+            uv1,
+            uv2,
+            point,
+        );
         self.synced(r)
     }
 
@@ -3743,7 +4741,9 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
         self.ops.solver().last_fillet_geom()
     }
 
-    fn self_intersection_handler(&self) -> Result<Option<crate::blend::fillet_intersector::HandlingAlgorithmType>> {
+    fn self_intersection_handler(
+        &self,
+    ) -> Result<Option<crate::blend::fillet_intersector::HandlingAlgorithmType>> {
         // the handler is the executive's member: the base reports the missing
         // executive (a NULL dereference upstream)
         self.ops.solver().self_intersection_handler()
@@ -3760,7 +4760,11 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
     ) -> Result<()> {
         // the executive's handler (FlushCurve calls this for a smoothing one, which
         // only SmMakeCurveBlendSIH is)
-        let handler = self.ops.solver().executive_curve_blend_sih.ok_or_else(|| invalid("no smoothing self-intersection handler"))?;
+        let handler = self
+            .ops
+            .solver()
+            .executive_curve_blend_sih
+            .ok_or_else(|| invalid("no smoothing self-intersection handler"))?;
         handler.smooth_out_intersection(self, k, pseudo, *geom, curves_3d, uv_curves1, uv_curves2)
     }
 
@@ -3807,19 +4811,30 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
             None
         };
         // a chamfer's chord and sizes, for the linear generator's definition (#2486)
-        let chord =
-            if solver_type == crate::blend::fillet_solver::p1::FilletSolverType::ConstDist { self.ops.constant_distance().ok() } else { None };
+        let chord = if solver_type == crate::blend::fillet_solver::p1::FilletSolverType::ConstDist {
+            self.ops.constant_distance().ok()
+        } else {
+            None
+        };
         let chamfer = self.ops.solver().chamfer;
         let solver = self.ops.solver_mut();
         let approx_tol_3d = solver.approx_tol_3d;
         let this_ang_tol_rad = solver.this_ang_tol_rad();
-        let generator = solver.fillet_surface_generator_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let generator = solver
+            .fillet_surface_generator_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         // The fork's `SmGnSectionFSG::CircleSurface` folded-balls check (`sm_BallsFold`,
         // WR-685, d01d7b0's 2714d37) is gone since tangency-labs/smlib#79's 410dfe1: with
         // `fixes.fillet_gn_section_generator` a round whose balls fold is refused before the
         // corners by `BallIsRegular` (`blend::fillet_executive::session::ball_regular`).
         // (a constant round between NURBS faces is its definition, the fork's cc08236)
-        let ball = crate::blend::fillet_standard_solver::p2::CircleBall { radii, chord, chamfer, ang_tol_rad: this_ang_tol_rad, law };
+        let ball = crate::blend::fillet_standard_solver::p2::CircleBall {
+            radii,
+            chord,
+            chamfer,
+            ang_tol_rad: this_ang_tol_rad,
+            law,
+        };
         let (surface, kept) = generator.create_surface_replacing_uv(
             k,
             approx_tol_3d,
@@ -3839,31 +4854,59 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
         Ok(Some(surface))
     }
 
-    fn set_fillet_surface(&mut self, pseudo: &mut FilletBrep, geom: &FilletGeomId, surface: Option<Surface>) -> Result<()> {
+    fn set_fillet_surface(
+        &mut self,
+        pseudo: &mut FilletBrep,
+        geom: &FilletGeomId,
+        surface: Option<Surface>,
+    ) -> Result<()> {
         pseudo.geom_mut(*geom)?.set_fillet_surface(surface);
         Ok(())
     }
 
-    fn set_center_line_curve(&mut self, pseudo: &mut FilletBrep, geom: &FilletGeomId, center_line: BSplineCurve) -> Result<()> {
+    fn set_center_line_curve(
+        &mut self,
+        pseudo: &mut FilletBrep,
+        geom: &FilletGeomId,
+        center_line: BSplineCurve,
+    ) -> Result<()> {
         pseudo.geom_mut(*geom)?.center_line_curve = Some(Curve::from(center_line));
         Ok(())
     }
 
-    fn set_rail_curve(&mut self, pseudo: &mut FilletBrep, geom: &FilletGeomId, rail: usize, curve: BSplineCurve) -> Result<()> {
+    fn set_rail_curve(
+        &mut self,
+        pseudo: &mut FilletBrep,
+        geom: &FilletGeomId,
+        rail: usize,
+        curve: BSplineCurve,
+    ) -> Result<()> {
         use crate::topology::edge as edge_unit;
 
         let rail_edge = geom_rail(pseudo, *geom, rail)?;
         let interval = curve.natural_interval();
         // SetCurve(curve, TRUE): the old curve is deleted and the change notification
         // clears the edge uses' UV trim curves and cached gaps
-        crate::blend::fillet_geom::p1::set_rail_curve(pseudo.brep_mut(), rail_edge, Curve::from(curve))?;
+        crate::blend::fillet_geom::p1::set_rail_curve(
+            pseudo.brep_mut(),
+            rail_edge,
+            Curve::from(curve),
+        )?;
         edge_unit::set_interval(pseudo.brep_mut(), rail_edge, &interval)
     }
 
-    fn set_rail_mate_uv_curve(&mut self, pseudo: &mut FilletBrep, geom: &FilletGeomId, rail: usize, uv_curve: BSplineCurve) -> Result<()> {
+    fn set_rail_mate_uv_curve(
+        &mut self,
+        pseudo: &mut FilletBrep,
+        geom: &FilletGeomId,
+        rail: usize,
+        uv_curve: BSplineCurve,
+    ) -> Result<()> {
         let rail_edge = geom_rail(pseudo, *geom, rail)?;
-        let primary = eu::primary_edgeuse(pseudo.brep(), rail_edge)?.ok_or_else(|| invalid("rail without an edge use"))?;
-        let mate = eu::mate(pseudo.brep(), primary)?.ok_or_else(|| invalid("rail edge use without a mate"))?;
+        let primary = eu::primary_edgeuse(pseudo.brep(), rail_edge)?
+            .ok_or_else(|| invalid("rail without an edge use"))?;
+        let mate = eu::mate(pseudo.brep(), primary)?
+            .ok_or_else(|| invalid("rail edge use without a mate"))?;
         pseudo.set_edgeuse_uv_curve(mate, Some(Curve::from(uv_curve)), true, true)
     }
 }
@@ -3871,7 +4914,10 @@ impl crate::blend::fillet_intersector::FilletSolverOps for IntersectorSolver<'_>
 /// The solver members `SmMakeCurveBlendSIH::SmoothOutIntersection` reaches.
 impl crate::blend::fillet_solver::curve_blend_sih::SmoothingSolver for IntersectorSolver<'_> {
     fn original_face_has_surface(&self, face: crate::topology::FaceId) -> Result<bool> {
-        let target = self.brep.as_deref().ok_or_else(|| invalid("no target B-rep for the rail faces"))?;
+        let target = self
+            .brep
+            .as_deref()
+            .ok_or_else(|| invalid("no target B-rep for the rail faces"))?;
         Ok(target.face(face)?.surface.is_some())
     }
 
@@ -3883,11 +4929,15 @@ impl crate::blend::fillet_solver::curve_blend_sih::SmoothingSolver for Intersect
     }
 
     fn base_natural_uv_domain(&self, rail: usize) -> Result<Extent2d> {
-        Ok(offset_surface(&*self.ops, rail)?.base_surface().natural_uv_domain_if_built())
+        Ok(offset_surface(&*self.ops, rail)?
+            .base_surface()
+            .natural_uv_domain_if_built())
     }
 
     fn rail_surface(&self, rail: usize) -> Result<Surface> {
-        Ok(Surface::from(offset_surface(&*self.ops, rail)?.surface.clone()))
+        Ok(Surface::from(
+            offset_surface(&*self.ops, rail)?.surface.clone(),
+        ))
     }
 
     fn this_approx_tol_3d(&self) -> f64 {
@@ -3910,15 +4960,32 @@ mod c7_tests {
     fn point_intersection_runs_the_fillet_driver_and_copies_back() {
         let k = Kernel::default();
         let surfaces = [
-            bilinear([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]),
-            bilinear([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ]),
+            bilinear([
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0],
+            ]),
         ];
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let mut fi: TraceIntersector<'_> = FilletIntersector::new(&k, &surfaces[0], &d, &surfaces[1], &d, None).unwrap();
+        let mut fi: TraceIntersector<'_> =
+            FilletIntersector::new(&k, &surfaces[0], &d, &surfaces[1], &d, None).unwrap();
         let mut solver = FilletSolver::new(1.0e-5, 0.01, 0.01);
         let mut target = Brep::new();
         let mut fillets = FilletBrep::new();
-        let mut cx = Cx { k: &k, target: &mut target, fillets: &mut fillets, solvers: GeometrySolvers::Indexed(&[]), error_info: None };
+        let mut cx = Cx {
+            k: &k,
+            target: &mut target,
+            fillets: &mut fillets,
+            solvers: GeometrySolvers::Indexed(&[]),
+            error_info: None,
+        };
         let mut points = vec![TsectPnt::new(), TsectPnt::new()];
         points[0].curve_parameter = 5.0;
         points[0].point_type = IntersectionPointType::Crossing;
@@ -3929,10 +4996,17 @@ mod c7_tests {
             approx_tol_3d: 1.0e-3,
             ang_tol_rad: 0.1,
         };
-        let e = do_point_intersection(&mut fi, &mut solver, &mut cx, &mut points, args).unwrap_err();
+        let e =
+            do_point_intersection(&mut fi, &mut solver, &mut cx, &mut points, args).unwrap_err();
         // the base solver cannot evaluate the first point (no surfaces / chunk C6),
         // which the fillet ComputePointValues reports; no dispatch gap any more
-        assert!(!matches!(e, SolidError::Unported { unit: "intersect.surface_intersector_p4", .. }));
+        assert!(!matches!(
+            e,
+            SolidError::Unported {
+                unit: "intersect.surface_intersector_p4",
+                ..
+            }
+        ));
         // DoPointIntersection's writes to the first point came back
         assert_eq!(points[0].curve_parameter, -1.0);
         assert_eq!(points[0].point_type, IntersectionPointType::Unknown);

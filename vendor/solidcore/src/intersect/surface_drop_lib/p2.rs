@@ -134,7 +134,11 @@ impl DropOffset {
     /// `SmOffsetSurface(dOffsetDistance, crSurface, FALSE, lSingularities)`.
     #[must_use]
     pub const fn new(offset_distance: f64, singularities: u32) -> Self {
-        Self { offset_distance, singularities, surface: None }
+        Self {
+            offset_distance,
+            singularities,
+            surface: None,
+        }
     }
 
     /// `SetOffsetDistance`.
@@ -156,7 +160,13 @@ impl DropOffset {
     fn offset_of(&mut self, k: &Kernel, surface: &Surface) -> Result<&Surface> {
         let built = match self.surface.take() {
             Some(built) => built,
-            None => Surface::from(OffsetSurface::new(k, self.offset_distance, surface.clone_for_evaluation()?, false, self.singularities)?),
+            None => Surface::from(OffsetSurface::new(
+                k,
+                self.offset_distance,
+                surface.clone_for_evaluation()?,
+                false,
+                self.singularities,
+            )?),
         };
         if let SurfaceKind::OffsetSurface(off) = built.kind() {
             off.set_offset_distance(self.offset_distance);
@@ -177,7 +187,10 @@ impl DropOffset {
         vector: Vec3,
     ) -> Result<Vec2> {
         let off = offset.offset_of(k, surface)?;
-        drop_vectors_at(k, off, uv, side(from_left_u), side(from_left_v), &[vector])?.first().copied().ok_or_else(|| SolidError::sm_err(OP_SET))
+        drop_vectors_at(k, off, uv, side(from_left_u), side(from_left_v), &[vector])?
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP_SET))
     }
 
     /// `rOffset.EvaluateDirectionalDerivs(uv, uv_dir, 1, pd, bFromLeftU, bFromLeftV)`
@@ -224,7 +237,12 @@ fn is_between(c: f64, a: f64, b: f64) -> bool {
 
 /// `crSurface.IsSingularity(uv, eSingularDirection, dTol3d)` (virtual: the plane
 /// override, the base body otherwise; `bPtTestOnly` defaults to `FALSE`).
-fn is_singularity(k: &Kernel, surface: &Surface, uv: Point2, tol: f64) -> Result<(bool, SurfParamType)> {
+fn is_singularity(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    tol: f64,
+) -> Result<(bool, SurfParamType)> {
     let r = surface.is_singularity(k, uv, tol, false)?;
     Ok((r.singular, r.direction))
 }
@@ -239,7 +257,14 @@ fn is_singularity_with_poles(
     pole_points: &[Point3],
     tol: f64,
 ) -> Result<(bool, SurfParamType)> {
-    let r = surface.is_singularity_with_poles(k, uv, u64::from(singularities), Some(pole_points), tol, false)?;
+    let r = surface.is_singularity_with_poles(
+        k,
+        uv,
+        u64::from(singularities),
+        Some(pole_points),
+        tol,
+        false,
+    )?;
     Ok((r.singular, r.direction))
 }
 
@@ -254,23 +279,58 @@ fn is_on_seam(k: &Kernel, surface: &Surface, uv: Point2, tol: f64) -> Result<boo
 
 /// `crSurface.LocalPointSolve(domain, SM_SO_MINIMIZE, point, guess, bFound, sol)`:
 /// whether a solution was found and its UV point.
-fn local_point_solve(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, point: Point3, guess: Point2) -> Result<(bool, Point2)> {
-    let r = surface.local_point_solve::<ObjectHandle>(k, uv_domain, SolverOperation::Minimize, point, guess)?;
+fn local_point_solve(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    point: Point3,
+    guess: Point2,
+) -> Result<(bool, Point2)> {
+    let r = surface.local_point_solve::<ObjectHandle>(
+        k,
+        uv_domain,
+        SolverOperation::Minimize,
+        point,
+        guess,
+    )?;
     let s = &r.solution.start;
-    Ok((r.found, Point2::new(s.parameters.first().copied().unwrap_or(0.0), s.parameters.get(1).copied().unwrap_or(0.0))))
+    Ok((
+        r.found,
+        Point2::new(
+            s.parameters.first().copied().unwrap_or(0.0),
+            s.parameters.get(1).copied().unwrap_or(0.0),
+        ),
+    ))
 }
 
 /// `SmSurface::EvaluateGeometric(uv, bFromLeftU, bFromLeftV, ..)`: the two principal
 /// curvatures. Upstream ignores the status; the caller's locals start at `0.0`, so a
 /// failed evaluation gives `(0.0, 0.0)`.
-fn evaluate_principal_curvatures(k: &Kernel, surface: &Surface, uv: Point2, from_left_u: bool, from_left_v: bool) -> Result<(f64, f64)> {
-    Ok(ignored(surface.evaluate_geometric(k, uv, side(from_left_u), side(from_left_v)))?
-        .map_or((0.0, 0.0), |g| (g.principle_curvature1, g.principle_curvature2)))
+fn evaluate_principal_curvatures(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    from_left_u: bool,
+    from_left_v: bool,
+) -> Result<(f64, f64)> {
+    Ok(
+        ignored(surface.evaluate_geometric(k, uv, side(from_left_u), side(from_left_v)))?
+            .map_or((0.0, 0.0), |g| {
+                (g.principle_curvature1, g.principle_curvature2)
+            }),
+    )
 }
 
 /// `crSurface.FindDegenParamForDirection(uv, dir, bDirFromPole, eDir, 0.0001)` with
 /// its status ignored: the moved point, or `uv` when the call fails before moving it.
-fn find_degen_param(k: &Kernel, surface: &Surface, uv: Point2, dir: Vec3, dir_from_pole: bool, singular_dir: SurfParamType) -> Result<Point2> {
+fn find_degen_param(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    dir: Vec3,
+    dir_from_pole: bool,
+    singular_dir: SurfParamType,
+) -> Result<Point2> {
     match surface.find_degen_param_for_direction(k, uv, dir, dir_from_pole, singular_dir, 0.0001) {
         Ok(d) => Ok(d.uv),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
@@ -326,11 +386,19 @@ impl DropPt {
         if on_pole && self.degen_curve != Some(true) && adjust_pole_pt {
             // find degenParam value at a singularity that matches the dropCurve UV
             // direction
-            self.uv_pd[0] = find_degen_param(k, surface, self.uv_pd[0], self.crv_pd[1], true, singular_direction)?;
+            self.uv_pd[0] = find_degen_param(
+                k,
+                surface,
+                self.uv_pd[0],
+                self.crv_pd[1],
+                true,
+                singular_direction,
+            )?;
         }
 
         // Surface pos and Srf U and V Derivs
-        let (mut p3d, mut srf_du, mut srf_dv) = surface.evaluate_1st_derivatives(k, self.uv_pd[0], true, true)?;
+        let (mut p3d, mut srf_du, mut srf_dv) =
+            surface.evaluate_1st_derivatives(k, self.uv_pd[0], true, true)?;
 
         // set m_bFromLeftU and m_bFromLeftV
         let from_left_u = srf_du.dot(self.crv_pd[1]) >= 0.0;
@@ -341,20 +409,24 @@ impl DropPt {
 
         // reevaluate when on knot boundaries as needed
         if !from_left_u || !from_left_v {
-            (p3d, srf_du, srf_dv) = surface.evaluate_1st_derivatives(k, self.uv_pd[0], from_left_u, from_left_v)?;
+            (p3d, srf_du, srf_dv) =
+                surface.evaluate_1st_derivatives(k, self.uv_pd[0], from_left_u, from_left_v)?;
             self.pd_3d[0] = p3d;
         }
 
         // SurfaceNormal at DropPoint
-        self.srf_normal = surface.evaluate_normal(k, self.uv_pd[0], side(from_left_u), side(from_left_v))?;
+        self.srf_normal =
+            surface.evaluate_normal(k, self.uv_pd[0], side(from_left_u), side(from_left_v))?;
         let start_gap = self.crv_pd[0] - self.pd_3d[0];
 
         // UDir tolerance
         let interval_u = uv_domain.u_interval();
         let interval_v = uv_domain.v_interval();
         let zone_tol = zone_tol_3d(k, surface)?;
-        let zone_tol_2d_u = map_to_2d_dir(k, zone_tol, self.uv_pd[0], Vec2::new(1.0, 0.0), surface)?;
-        let zone_tol_2d_v = map_to_2d_dir(k, zone_tol, self.uv_pd[0], Vec2::new(0.0, 1.0), surface)?;
+        let zone_tol_2d_u =
+            map_to_2d_dir(k, zone_tol, self.uv_pd[0], Vec2::new(1.0, 0.0), surface)?;
+        let zone_tol_2d_v =
+            map_to_2d_dir(k, zone_tol, self.uv_pd[0], Vec2::new(0.0, 1.0), surface)?;
         let limit_rad = deg_to_rad(30.0);
 
         // Classify DropPoint against UVDomain
@@ -364,7 +436,9 @@ impl DropPt {
         self.on_seam = Some(false);
 
         // When on U Boundary - set DropPoint Boundary State
-        if self.uv_pd[0].x < interval_u.min() + zone_tol_2d_u || self.uv_pd[0].x > interval_u.max() - zone_tol_2d_u {
+        if self.uv_pd[0].x < interval_u.min() + zone_tol_2d_u
+            || self.uv_pd[0].x > interval_u.max() - zone_tol_2d_u
+        {
             // remember on boundary
             self.on_boundary = Some(true);
             let seam = is_on_seam(k, surface, self.uv_pd[0], approx_tol_3d)?;
@@ -375,7 +449,9 @@ impl DropPt {
             let crv_len_sq = self.crv_pd[1].length_squared();
 
             // when 1st derivs are nonZero
-            if !(on_pole && (singularities & (SS_VMIN | SS_VMAX)) != 0) && (srf_len_sq * crv_len_sq > EFF_ZERO_SQ) {
+            if !(on_pole && (singularities & (SS_VMIN | SS_VMAX)) != 0)
+                && (srf_len_sq * crv_len_sq > EFF_ZERO_SQ)
+            {
                 let mut ccw_rad = self.srf_normal.ccw_angle_between(srf_dv, self.crv_pd[1])?;
                 if ccw_rad < 0.0 {
                     // This returns [-Pi, Pi]. [B260]
@@ -385,17 +461,21 @@ impl DropPt {
                 // when on min boundary (dU points into surf)
                 if self.uv_pd[0].x < interval_u.min() + zone_tol_2d_u {
                     self.leaving_domain = Some(is_between(ccw_rad, limit_rad, PI - limit_rad));
-                    self.entering_domain = Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
+                    self.entering_domain =
+                        Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
                 } else {
                     // on max boundary (dU points out of surf)
-                    self.leaving_domain = Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
+                    self.leaving_domain =
+                        Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
                     self.entering_domain = Some(is_between(ccw_rad, limit_rad, PI - limit_rad));
                 }
             }
         }
 
         // When On V Boundary - set DropPoint Boundary State
-        if (self.uv_pd[0].y < interval_v.min() + zone_tol_2d_v) || (self.uv_pd[0].y > interval_v.max() - zone_tol_2d_v) {
+        if (self.uv_pd[0].y < interval_v.min() + zone_tol_2d_v)
+            || (self.uv_pd[0].y > interval_v.max() - zone_tol_2d_v)
+        {
             // remember on boundary
             self.on_boundary = Some(true);
             let seam = is_on_seam(k, surface, self.uv_pd[0], approx_tol_3d)?;
@@ -405,7 +485,9 @@ impl DropPt {
             let srf_len_sq = srf_dv.length_squared();
             let crv_len_sq = self.crv_pd[1].length_squared();
 
-            if !(on_pole && (singularities & (SS_UMIN | SS_UMAX)) != 0) && (srf_len_sq * crv_len_sq > EFF_ZERO_SQ) {
+            if !(on_pole && (singularities & (SS_UMIN | SS_UMAX)) != 0)
+                && (srf_len_sq * crv_len_sq > EFF_ZERO_SQ)
+            {
                 let mut ccw_rad = self.srf_normal.ccw_angle_between(srf_du, self.crv_pd[1])?;
                 if ccw_rad < 0.0 {
                     // This returns [-Pi, Pi]. [B260]
@@ -414,12 +496,14 @@ impl DropPt {
 
                 // when on min boundary (dV points into surf)
                 if self.uv_pd[0].y < interval_v.min() + zone_tol_2d_v {
-                    self.leaving_domain = Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
+                    self.leaving_domain =
+                        Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
                     self.entering_domain = Some(is_between(ccw_rad, limit_rad, PI - limit_rad));
                 } else {
                     // on max boundary (dV points out of surf)
                     self.leaving_domain = Some(is_between(ccw_rad, limit_rad, PI - limit_rad));
-                    self.entering_domain = Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
+                    self.entering_domain =
+                        Some(is_between(ccw_rad, PI + limit_rad, 2.0 * PI - limit_rad));
                 }
             }
         }
@@ -427,13 +511,18 @@ impl DropPt {
 
         // save the curve/Surface drop distance and deviation (distance from
         // SurfNormalLine to CurvePoint)
-        let (approx_dev, drop_param) = line_point_distance(self.pd_3d[0], self.srf_normal, self.crv_pd[0]);
+        let (approx_dev, drop_param) =
+            line_point_distance(self.pd_3d[0], self.srf_normal, self.crv_pd[0]);
         self.approx_dev = approx_dev;
         self.drop_to_surf = drop_param; // was:   sStartGap.Length()   [B488]
 
         // A drop is good if the original point being dropped is within a tolerant shape
         // of the SrfNormalLine
-        let scaled_tol = (if self.drop_to_surf < 1.0 { 1.0 } else { self.drop_to_surf }) * approx_tol_3d;
+        let scaled_tol = (if self.drop_to_surf < 1.0 {
+            1.0
+        } else {
+            self.drop_to_surf
+        }) * approx_tol_3d;
         let mut good_drop = self.approx_dev < scaled_tol;
 
         // when the Drop is not good and not on the boundary
@@ -441,7 +530,13 @@ impl DropPt {
             // when drop deviation is huge - don't bother with this check
             if self.approx_dev < 1000.0 * scaled_tol {
                 // get the surface principle curvatures (status ignored upstream)
-                let (curv1, curv2) = evaluate_principal_curvatures(k, surface, self.uv_pd[0], from_left_u, from_left_v)?;
+                let (curv1, curv2) = evaluate_principal_curvatures(
+                    k,
+                    surface,
+                    self.uv_pd[0],
+                    from_left_u,
+                    from_left_v,
+                )?;
 
                 // center of curvature for both principle curvatures
                 let center1 = self.pd_3d[0] + self.srf_normal * curv1;
@@ -450,7 +545,11 @@ impl DropPt {
                 let pt_to_center2 = (center2 - self.crv_pd[0]).length();
 
                 // get max scaling due to surface curvature
-                let curv_scaling = max3(curv1.abs() * pt_to_center1, curv2.abs() * pt_to_center2, 5.0);
+                let curv_scaling = max3(
+                    curv1.abs() * pt_to_center1,
+                    curv2.abs() * pt_to_center2,
+                    5.0,
+                );
 
                 // reevaluate the quality of the drop
                 good_drop = self.approx_dev < curv_scaling * approx_tol_3d;
@@ -469,7 +568,8 @@ impl DropPt {
         // when m_bDegenCurve != TRUE
         if self.degen_curve != Some(true) {
             // can't drop Crv1stDeriv vectors parallel to m_SrfNormal (degenerate case)
-            let srf_norm_crv_tan_ang_rad = self.srf_normal.angle_between(self.crv_pd[1]).unwrap_or(0.0);
+            let srf_norm_crv_tan_ang_rad =
+                self.srf_normal.angle_between(self.crv_pd[1]).unwrap_or(0.0);
             if rad_to_deg(srf_norm_crv_tan_ang_rad) < 3.0 {
                 self.good_drop = Some(false);
                 return Err(SolidError::sm_err(OP_SET));
@@ -484,7 +584,15 @@ impl DropPt {
         // TangentPlane at m_UVPD (For NonDegenCurve)
         if self.degen_curve == Some(false) {
             self.uv_pd[0] = uv_domain.clamp_point(self.uv_pd[0]); // note: perhaps no longer needed. [061001]
-            self.uv_pd[1] = DropOffset::drop_vectors(offset, k, surface, self.uv_pd[0], from_left_u, from_left_v, self.crv_pd[1])?;
+            self.uv_pd[1] = DropOffset::drop_vectors(
+                offset,
+                k,
+                surface,
+                self.uv_pd[0],
+                from_left_u,
+                from_left_v,
+                self.crv_pd[1],
+            )?;
         }
 
         // when DropPoint is on a pole - set DropPoint[UV 1stDeriv] Degen Param to 0
@@ -503,9 +611,16 @@ impl DropPt {
             if !self.uv_pd[1].is_zero(EFF_ZERO) {
                 // (status ignored upstream: a failed evaluation, e.g. the offset at a
                 // pole, leaves `sOffsetPD` at its default `SM_UNDEF_DOUBLE` values)
-                let [_, mut offset_d1] =
-                    ignored(DropOffset::evaluate_directional_derivs(offset, k, surface, self.uv_pd[0], self.uv_pd[1], from_left_u, from_left_v))?
-                        .unwrap_or([Point3::UNDEF; 2]);
+                let [_, mut offset_d1] = ignored(DropOffset::evaluate_directional_derivs(
+                    offset,
+                    k,
+                    surface,
+                    self.uv_pd[0],
+                    self.uv_pd[1],
+                    from_left_u,
+                    from_left_v,
+                ))?
+                .unwrap_or([Point3::UNDEF; 2]);
                 let uv_speed = self.uv_pd[1].length();
                 offset_d1 = uv_speed * offset_d1;
 
@@ -513,11 +628,13 @@ impl DropPt {
                 let crv_proj_1st_deriv = self.crv_pd[1].project_to_plane(self.srf_normal);
 
                 // angle between Crv and SrfNormal
-                let normal_to_crv_ang_rad = self.crv_pd[1].angle_between(self.srf_normal).unwrap_or(0.0);
+                let normal_to_crv_ang_rad =
+                    self.crv_pd[1].angle_between(self.srf_normal).unwrap_or(0.0);
                 self.normal_to_crv_ang_deg = rad_to_deg(normal_to_crv_ang_rad);
 
                 // angle between Crv and Srf 1stDerivs
-                let offset_to_crv_ang_rad = crv_proj_1st_deriv.angle_between(offset_d1).unwrap_or(0.0);
+                let offset_to_crv_ang_rad =
+                    crv_proj_1st_deriv.angle_between(offset_d1).unwrap_or(0.0);
                 self.srf_to_crv_ang_deg = rad_to_deg(offset_to_crv_ang_rad);
 
                 // size ratios
@@ -535,11 +652,19 @@ impl DropPt {
                 self.pd_3d[1] = srf_du * self.uv_pd[1].x + srf_dv * self.uv_pd[1].y;
             }
 
-            self.drop_deriv_rtn = if self.is_good_tangent_drop(Some(on_pole)) { SM_SUCCESS } else { SM_ERR_BAD_TANGENT_DROP };
+            self.drop_deriv_rtn = if self.is_good_tangent_drop(Some(on_pole)) {
+                SM_SUCCESS
+            } else {
+                SM_ERR_BAD_TANGENT_DROP
+            };
         }
 
         // all done
-        Ok(if good_drop { self.drop_deriv_rtn } else { SM_ERR_NOT_WITHIN_TOLERANCE })
+        Ok(if good_drop {
+            self.drop_deriv_rtn
+        } else {
+            SM_ERR_NOT_WITHIN_TOLERANCE
+        })
     }
 
     /// Finds the span end drop point `end` at curve parameter `end_t` from this span
@@ -599,8 +724,12 @@ impl DropPt {
         }
 
         // get StartPoint Surf DU, DV, DUU, DVV, DUV values (status ignored upstream)
-        let [_, srf_u, srf_v, srf_uv, srf_uu, srf_vv] =
-            surface.evaluate_2nd_derivatives(k, start.uv_pd[0], start.from_left_u != Some(false), start.from_left_v != Some(false))?;
+        let [_, srf_u, srf_v, srf_uv, srf_uu, srf_vv] = surface.evaluate_2nd_derivatives(
+            k,
+            start.uv_pd[0],
+            start.from_left_u != Some(false),
+            start.from_left_v != Some(false),
+        )?;
 
         // Guess SpanEnd[UV] with quadratic Taylor step
         let ut = start.uv_pd[1].x; // just renaming...
@@ -635,7 +764,8 @@ impl DropPt {
 
         // find SpanEnd[UV] by dropping SpanEnd[CrvPt] to Surface starting iter at
         // GuessSpanEnd[UV].
-        let (found_answer, local_uv) = local_point_solve(k, surface, uv_domain, end.crv_pd[0], end.uv_pd[0])?;
+        let (found_answer, local_uv) =
+            local_point_solve(k, surface, uv_domain, end.crv_pd[0], end.uv_pd[0])?;
 
         // MINIMIZE should always find some solution.
         if !found_answer {
@@ -678,7 +808,9 @@ impl DropPt {
                     let diff = (su - end.uv_pd[0].x).abs() + (sv - end.uv_pd[0].y).abs();
 
                     // save best solution
-                    if jj == 0 || (diff < small_diff && tmp_sol.start.solution_value < approx_tol_3d) {
+                    if jj == 0
+                        || (diff < small_diff && tmp_sol.start.solution_value < approx_tol_3d)
+                    {
                         small_diff = diff;
                         solution = Point2::new(su, sv);
                     }
@@ -695,24 +827,49 @@ impl DropPt {
 
             // When SpanEnd[UV] is on a pole - adjust it's singular param value [061001]
             let (singular, singular_direction) = match pole_points {
-                Some(poles) => is_singularity_with_poles(k, surface, end.uv_pd[0], singularities, poles, approx_tol_3d)?,
+                Some(poles) => is_singularity_with_poles(
+                    k,
+                    surface,
+                    end.uv_pd[0],
+                    singularities,
+                    poles,
+                    approx_tol_3d,
+                )?,
                 None => is_singularity(k, surface, end.uv_pd[0], approx_tol_3d)?,
             };
             if singular {
-                end.uv_pd[0] = find_degen_param(k, surface, end.uv_pd[0], end.crv_pd[1], false, singular_direction)?;
+                end.uv_pd[0] = find_degen_param(
+                    k,
+                    surface,
+                    end.uv_pd[0],
+                    end.crv_pd[1],
+                    false,
+                    singular_direction,
+                )?;
             }
 
             // Correct an ambiguous seam-side choice only within the 3D tolerance.
             // A larger correction rejects this candidate without moving the endpoint.
             match start.check_seam_jump(k, surface, srf_closure, approx_tol_3d, end) {
                 Ok(()) => {}
-                Err(SolidError::Upstream { code: SM_ERR_OUTSIDE_OF_DOMAIN, .. }) => return Ok(SM_ERR_OUTSIDE_OF_DOMAIN),
+                Err(SolidError::Upstream {
+                    code: SM_ERR_OUTSIDE_OF_DOMAIN,
+                    ..
+                }) => return Ok(SM_ERR_OUTSIDE_OF_DOMAIN),
                 Err(e) => return Err(e),
             }
 
             // get SpanEnd[OtherValues] from SpanEnd[CrvPD and UV[0]]
             end.crv_pd[1] = -end.crv_pd[1];
-            ret = match end.set_properties(k, surface, offset, singularities, approx_tol_3d, uv_domain, false) {
+            ret = match end.set_properties(
+                k,
+                surface,
+                offset,
+                singularities,
+                approx_tol_3d,
+                uv_domain,
+                false,
+            ) {
                 Ok(code) => code,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 Err(e) => status_of(&e),
@@ -846,11 +1003,18 @@ pub fn add_to_curve(
 
     // when beg/end pt is on a pole - straighten out dog-leg shapes
     let start_on_pole = start.on_pole != Some(false);
-    let dog_leg = if start_on_pole || end.on_pole != Some(false) { is_dog_leg(p1, p2, p3, p4, 35.0, 45.0) } else { false };
+    let dog_leg = if start_on_pole || end.on_pole != Some(false) {
+        is_dog_leg(p1, p2, p3, p4, 35.0, 45.0)
+    } else {
+        false
+    };
     if dog_leg {
         // fetch the singularity direction
-        let (_, singular_direction) =
-            if start_on_pole { is_singularity(k, surface, p1, approx_tol_3d)? } else { is_singularity(k, surface, p4, approx_tol_3d)? };
+        let (_, singular_direction) = if start_on_pole {
+            is_singularity(k, surface, p1, approx_tol_3d)?
+        } else {
+            is_singularity(k, surface, p4, approx_tol_3d)?
+        };
 
         // straighten out pole by moving Pt on Singularity in line with End of segment
         // not on singularity
@@ -884,11 +1048,22 @@ pub fn add_to_curve(
         {
             // span is notC0 or zeroLength - create current curve, restart lists, and
             // carry on.
-            flush_curve(uv_domain, ctrl_poly, knots, uv_tol_x, uv_tol_y, curves, fix_bc_change)?;
+            flush_curve(
+                uv_domain,
+                ctrl_poly,
+                knots,
+                uv_tol_x,
+                uv_tol_y,
+                curves,
+                fix_bc_change,
+            )?;
         }
     } else if !knots.is_empty() {
         // knots without a polygon (upstream would read past the empty polygon)
-        return Err(SolidError::invalid_input(OP_ADD, "knots without control points"));
+        return Err(SolidError::invalid_input(
+            OP_ADD,
+            "knots without control points",
+        ));
     }
 
     // skip zero length spans
@@ -956,7 +1131,20 @@ mod tests {
         let b = pt(1.0, Point2::new(0.6, 0.1), Vec2::new(0.5, 0.0));
         let c = pt(2.0, Point2::new(0.6, 0.6), Vec2::new(0.0, 0.5));
         let mut add = |p: &DropPt, q: &DropPt, poly: &mut Vec<Point3>, knots: &mut Vec<f64>| {
-            add_to_curve(&Kernel::default(), &s, &d, p, q, poly, knots, 1e-6, 1e-9, 1e-9, &mut curves, &mut ch)
+            add_to_curve(
+                &Kernel::default(),
+                &s,
+                &d,
+                p,
+                q,
+                poly,
+                knots,
+                1e-6,
+                1e-9,
+                1e-9,
+                &mut curves,
+                &mut ch,
+            )
         };
         add(&a, &b, &mut poly, &mut knots).unwrap();
         assert_eq!(poly.len(), 4);
@@ -978,7 +1166,16 @@ mod tests {
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let mut curves = Vec::new();
         let mut ch = false;
-        flush_curve(&d, &mut Vec::new(), &mut Vec::new(), 0.0, 0.0, &mut curves, &mut ch).unwrap();
+        flush_curve(
+            &d,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            0.0,
+            0.0,
+            &mut curves,
+            &mut ch,
+        )
+        .unwrap();
         assert!(curves.is_empty() && !ch);
     }
 
@@ -987,18 +1184,50 @@ mod tests {
         let k = Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let c = Curve::from(crate::curve::line::Line::from_points(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3));
+        let c = Curve::from(crate::curve::line::Line::from_points(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         let mut off = DropOffset::new(1.0, SS_NONE);
         let mut end = DropPt::new(0.0, None);
         let outside = pt(0.0, Point2::new(2.0, 0.5), Vec2::new(1.0, 0.0));
-        let r = outside.get_next_point(&k, &s, &mut off, SS_NONE, None, &d, SurfParamType::Neither, &c, 1e-6, 0.5, &mut end).unwrap();
+        let r = outside
+            .get_next_point(
+                &k,
+                &s,
+                &mut off,
+                SS_NONE,
+                None,
+                &d,
+                SurfParamType::Neither,
+                &c,
+                1e-6,
+                0.5,
+                &mut end,
+            )
+            .unwrap();
         assert_eq!(r, SM_ERR_BAD_SURFACE_POINT);
         assert_eq!(end.t, 0.5);
         assert_eq!(end.degen_curve, Some(false));
         let mut leaving = pt(0.0, Point2::new(0.0, 0.5), Vec2::new(1.0, 0.0));
         leaving.on_boundary = Some(true);
         leaving.leaving_domain = Some(true);
-        let r = leaving.get_next_point(&k, &s, &mut off, SS_NONE, None, &d, SurfParamType::Neither, &c, 1e-6, 0.5, &mut end).unwrap();
+        let r = leaving
+            .get_next_point(
+                &k,
+                &s,
+                &mut off,
+                SS_NONE,
+                None,
+                &d,
+                SurfParamType::Neither,
+                &c,
+                1e-6,
+                0.5,
+                &mut end,
+            )
+            .unwrap();
         assert_eq!(r, SM_ERR_OUTSIDE_OF_DOMAIN);
     }
 
@@ -1009,9 +1238,15 @@ mod tests {
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let mut p = DropPt::new(0.0, Some(true));
         p.uv_pd = [Point2::new(0.5, 0.5), Vec2::new(0.0, 0.0)];
-        p.crv_pd = [Vec3::new(0.5, 0.5, 2.0), Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0)];
+        p.crv_pd = [
+            Vec3::new(0.5, 0.5, 2.0),
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 0.0),
+        ];
         let mut off = DropOffset::new(1.0, SS_NONE);
-        let r = p.set_properties(&k, &s, &mut off, SS_NONE, 1e-6, &d, true).unwrap();
+        let r = p
+            .set_properties(&k, &s, &mut off, SS_NONE, 1e-6, &d, true)
+            .unwrap();
         assert_eq!(r, p.drop_deriv_rtn);
         assert_eq!(off.offset_distance, 2.0);
         assert_eq!(p.good_drop, Some(true));
@@ -1026,9 +1261,15 @@ mod tests {
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let mut p = DropPt::new(0.0, Some(false));
         p.uv_pd = [Point2::new(0.5, 0.5), Vec2::new(0.0, 0.0)];
-        p.crv_pd = [Vec3::new(0.5, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 0.0)];
+        p.crv_pd = [
+            Vec3::new(0.5, 0.5, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 0.0),
+        ];
         let mut off = DropOffset::new(1.0, SS_NONE);
-        assert!(p.set_properties(&k, &s, &mut off, SS_NONE, 1e-6, &d, true).is_err());
+        assert!(p
+            .set_properties(&k, &s, &mut off, SS_NONE, 1e-6, &d, true)
+            .is_err());
         assert_eq!(p.good_drop, Some(false));
     }
 }

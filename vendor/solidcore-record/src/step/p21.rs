@@ -9,11 +9,11 @@
 //! capped, nothing is allocated from a count read out of the file (lists grow as their items are
 //! read), and every refusal is an [`Error`], never a panic.
 //!
-//! Origin: B-rep's `crates/step/src/p21.rs` at `a5b71ca2` (MIT OR Apache-2.0). With the STEP
+//! Origin: SolidCraft's `crates/step/src/p21.rs` at `a5b71ca2` (MIT OR Apache-2.0). With the STEP
 //! merge (#2577) this becomes solidcore's one Part 21 implementation; `step-import`'s `part21.rs`
 //! goes with #2585.
 //!
-//! Deviations from B-rep: [`Exchange::entities`] is a `BTreeMap` (was a `HashMap`), so
+//! Deviations from SolidCraft: [`Exchange::entities`] is a `BTreeMap` (was a `HashMap`), so
 //! iterating it is in id order on every platform; what is stored and which definition wins a
 //! duplicate id are unchanged. The complex-instance part limit is the named `MAX_COMPLEX_PARTS`
 //! (was the literal 64). Otherwise only lint-driven rewrites that keep the same result (`map_or`,
@@ -21,7 +21,7 @@
 //! comments on every public item.
 //!
 //! Changed in review (#2591): a parse refuses with a typed [`Error`] (the messages are
-//! B-rep's); unterminated `\X2\`/`\X4\` runs decode in linear time; the parameter count is
+//! SolidCraft's); unterminated `\X2\`/`\X4\` runs decode in linear time; the parameter count is
 //! capped ([`MAX_PARAMS`]), so is the record count ([`MAX_RECORDS`]), and a repeated id counts
 //! against [`MAX_ENTITIES`]; a number with no digit and an integer beyond i64 are refused; a
 //! leading byte order mark is skipped; `\S\` before a UTF-8 character is kept as written.
@@ -68,7 +68,11 @@ struct Limits {
     params: usize,
 }
 
-const LIMITS: Limits = Limits { entities: MAX_ENTITIES, records: MAX_RECORDS, params: MAX_PARAMS };
+const LIMITS: Limits = Limits {
+    entities: MAX_ENTITIES,
+    records: MAX_RECORDS,
+    params: MAX_PARAMS,
+};
 
 /// A parameter value.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,7 +182,10 @@ impl Entity {
     }
     /// Parameters of the record called `name`.
     pub fn record(&self, name: &str) -> Option<&[Param]> {
-        self.records.iter().find(|r| r.name == name).map(|r| r.params.as_slice())
+        self.records
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.params.as_slice())
     }
     /// Whether the instance has a record called `name`.
     pub fn has(&self, name: &str) -> bool {
@@ -282,10 +289,15 @@ impl From<Error> for String {
 
 impl Lexer<'_> {
     fn line(&self) -> usize {
-        self.s.get(..self.i).map_or(0, |b| b.split(|c| *c == b'\n').count())
+        self.s
+            .get(..self.i)
+            .map_or(0, |b| b.split(|c| *c == b'\n').count())
     }
     fn fail<T>(&self, msg: &str) -> Result<T, Error> {
-        Err(Error::Syntax { line: self.line(), message: msg.to_string() })
+        Err(Error::Syntax {
+            line: self.line(),
+            message: msg.to_string(),
+        })
     }
     fn peek(&self) -> Option<u8> {
         self.s.get(self.i).copied()
@@ -316,7 +328,11 @@ impl Lexer<'_> {
         }
     }
     fn expect(&mut self, c: u8) -> Result<(), Error> {
-        if self.eat(c)? { Ok(()) } else { self.fail(&format!("expected `{}`", c as char)) }
+        if self.eat(c)? {
+            Ok(())
+        } else {
+            self.fail(&format!("expected `{}`", c as char))
+        }
     }
     fn keyword(&mut self) -> Result<String, Error> {
         self.ws()?;
@@ -357,7 +373,12 @@ impl Lexer<'_> {
                 Ok(i) => Ok(Param::Int(i)),
                 // An integer is a count or an index: one beyond i64 is refused, not rounded
                 // into a real.
-                Err(e) if matches!(e.kind(), IntErrorKind::PosOverflow | IntErrorKind::NegOverflow) => {
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        IntErrorKind::PosOverflow | IntErrorKind::NegOverflow
+                    ) =>
+                {
                     self.fail(&format!("integer `{t}` out of range"))
                 }
                 Err(_) => self.fail(&format!("bad number `{t}`")),
@@ -365,7 +386,11 @@ impl Lexer<'_> {
         }
         // STEP allows `1.` and `1.E-3`.
         let fixed = t.replace(".E", ".0E").replace(".e", ".0e");
-        let fixed = if fixed.ends_with('.') { format!("{fixed}0") } else { fixed };
+        let fixed = if fixed.ends_with('.') {
+            format!("{fixed}0")
+        } else {
+            fixed
+        };
         match fixed.parse::<f64>() {
             Ok(x) => Ok(Param::Real(x)),
             Err(_) => self.fail(&format!("bad number `{t}`")),
@@ -400,7 +425,9 @@ impl Lexer<'_> {
             return self.fail("parameters nested too deeply");
         }
         if self.params >= self.max_params {
-            return Err(Error::TooManyParams { limit: self.max_params });
+            return Err(Error::TooManyParams {
+                limit: self.max_params,
+            });
         }
         self.params += 1;
         self.ws()?;
@@ -437,15 +464,23 @@ impl Lexer<'_> {
                     self.i += 1;
                 }
                 let t = std::str::from_utf8(self.s.get(st..self.i).unwrap_or(&[])).unwrap_or("");
-                t.parse::<u64>().map(Param::Ref).or_else(|_| self.fail("bad entity reference"))
+                t.parse::<u64>()
+                    .map(Param::Ref)
+                    .or_else(|_| self.fail("bad entity reference"))
             }
-            b'.' if self.s.get(self.i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') => {
+            b'.' if self
+                .s
+                .get(self.i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') =>
+            {
                 self.i += 1;
                 let st = self.i;
                 while self.peek().is_some_and(|c| c != b'.') {
                     self.i += 1;
                 }
-                let v = String::from_utf8_lossy(self.s.get(st..self.i).unwrap_or(&[])).trim().to_ascii_uppercase();
+                let v = String::from_utf8_lossy(self.s.get(st..self.i).unwrap_or(&[]))
+                    .trim()
+                    .to_ascii_uppercase();
                 self.expect(b'.')?;
                 Ok(Param::Enum(v))
             }
@@ -479,12 +514,17 @@ impl Lexer<'_> {
     }
     fn record(&mut self) -> Result<Record, Error> {
         if self.records >= self.max_records {
-            return Err(Error::TooManyRecords { limit: self.max_records });
+            return Err(Error::TooManyRecords {
+                limit: self.max_records,
+            });
         }
         self.records += 1;
         let name = self.keyword()?;
         self.expect(b'(')?;
-        Ok(Record { name, params: self.list_rest(1)? })
+        Ok(Record {
+            name,
+            params: self.list_rest(1)?,
+        })
     }
 }
 
@@ -508,7 +548,11 @@ fn decode_string_with(raw: &[u8], mut find_end: impl FnMut(&[u8]) -> Option<usiz
     // The last search's answer: the position in `raw` of the first `\X0\` it found (`None`:
     // none to the end). `None` outside: no search yet.
     let mut next_end: Option<Option<usize>> = None;
-    let hex = |b: &[u8]| std::str::from_utf8(b).ok().and_then(|t| u32::from_str_radix(t, 16).ok());
+    let hex = |b: &[u8]| {
+        std::str::from_utf8(b)
+            .ok()
+            .and_then(|t| u32::from_str_radix(t, 16).ok())
+    };
     while let Some(&c) = raw.get(i) {
         if c == b'\\' {
             let rest = raw.get(i..).unwrap_or(&[]);
@@ -553,7 +597,7 @@ fn decode_string_with(raw: &[u8], mut find_end: impl FnMut(&[u8]) -> Option<usiz
                 }
             }
             // A run may be followed straight away by the backslash of the next escape
-            // (B-rep #2344).
+            // (SolidCraft #2344).
             if run {
                 continue;
             }
@@ -601,13 +645,24 @@ pub fn parse_with(text: &str, watch: Option<&dyn Progress>) -> Result<Exchange, 
 }
 
 /// [`parse_with`] with the counts it refuses beyond given.
-fn parse_limited(text: &str, watch: Option<&dyn Progress>, limits: Limits) -> Result<Exchange, Error> {
+fn parse_limited(
+    text: &str,
+    watch: Option<&dyn Progress>,
+    limits: Limits,
+) -> Result<Exchange, Error> {
     if text.len() > MAX_BYTES {
         return Err(Error::TooLarge { bytes: text.len() });
     }
     // Some writers start the file with a UTF-8 byte order mark.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut lx = Lexer { s: text.as_bytes(), i: 0, params: 0, max_params: limits.params, records: 0, max_records: limits.records };
+    let mut lx = Lexer {
+        s: text.as_bytes(),
+        i: 0,
+        params: 0,
+        max_params: limits.params,
+        records: 0,
+        max_records: limits.records,
+    };
     let magic = lx.keyword()?;
     if magic != "ISO-10303-21" {
         return Err(Error::NotStep);
@@ -635,17 +690,32 @@ fn parse_limited(text: &str, watch: Option<&dyn Progress>, limits: Limits) -> Re
                     match k.as_str() {
                         "FILE_SCHEMA" => {
                             if let Some(Param::List(v)) = params.first() {
-                                ex.schemas = v.iter().filter_map(|p| p.as_str().map(str::to_string)).collect();
+                                ex.schemas = v
+                                    .iter()
+                                    .filter_map(|p| p.as_str().map(str::to_string))
+                                    .collect();
                             }
                         }
                         "FILE_DESCRIPTION" => {
                             if let Some(Param::List(v)) = params.first() {
-                                ex.description = v.iter().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(" ");
+                                ex.description = v
+                                    .iter()
+                                    .filter_map(|p| p.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
                             }
                         }
                         "FILE_NAME" => {
-                            ex.preprocessor = params.get(4).and_then(Param::as_str).unwrap_or("").to_string();
-                            ex.originating_system = params.get(5).and_then(Param::as_str).unwrap_or("").to_string();
+                            ex.preprocessor = params
+                                .get(4)
+                                .and_then(Param::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            ex.originating_system = params
+                                .get(5)
+                                .and_then(Param::as_str)
+                                .unwrap_or("")
+                                .to_string();
                         }
                         _ => {}
                     }
@@ -672,7 +742,10 @@ fn parse_limited(text: &str, watch: Option<&dyn Progress>, limits: Limits) -> Re
                     while lx.peek().is_some_and(|c| c.is_ascii_digit()) {
                         lx.i += 1;
                     }
-                    let id: u64 = match std::str::from_utf8(lx.s.get(st..lx.i).unwrap_or(&[])).ok().and_then(|t| t.parse().ok()) {
+                    let id: u64 = match std::str::from_utf8(lx.s.get(st..lx.i).unwrap_or(&[]))
+                        .ok()
+                        .and_then(|t| t.parse().ok())
+                    {
                         Some(id) => id,
                         None => return lx.fail("bad entity id"),
                     };
@@ -700,7 +773,9 @@ fn parse_limited(text: &str, watch: Option<&dyn Progress>, limits: Limits) -> Re
                     }
                     // A duplicate's records were read too, so it counts as an instance.
                     if ex.entities.len() + ex.duplicates.len() >= limits.entities {
-                        return Err(Error::TooManyEntities { limit: limits.entities });
+                        return Err(Error::TooManyEntities {
+                            limit: limits.entities,
+                        });
                     }
                     // A duplicate id is invalid; some writers emit them for geometry nobody
                     // reads. Keep the first definition and report it.
@@ -742,7 +817,12 @@ mod tests {
         assert_eq!(ex.originating_system, "sys");
         let p = ex.get(1).unwrap();
         assert_eq!(p.name(), "CARTESIAN_POINT");
-        let xyz: Vec<f64> = p.params()[1].as_list().unwrap().iter().filter_map(Param::as_f64).collect();
+        let xyz: Vec<f64> = p.params()[1]
+            .as_list()
+            .unwrap()
+            .iter()
+            .filter_map(Param::as_f64)
+            .collect();
         assert_eq!(xyz, vec![0.0, 15.0, -2.0]);
         let u = ex.get(2).unwrap();
         assert!(u.is_complex() && u.has("SI_UNIT"));
@@ -789,7 +869,11 @@ mod tests {
         assert_eq!(p.as_f64(), None);
         // A byte order mark before the header is skipped.
         assert!(parse(&format!("\u{feff}{}", data(""))).is_ok());
-        let deep = format!("ISO-10303-21;DATA;#1=A({}{});ENDSEC;END-ISO-10303-21;", "(".repeat(10_000), ")".repeat(10_000));
+        let deep = format!(
+            "ISO-10303-21;DATA;#1=A({}{});ENDSEC;END-ISO-10303-21;",
+            "(".repeat(10_000),
+            ")".repeat(10_000)
+        );
         assert!(parse(&deep).is_err());
         let dup = parse("ISO-10303-21;DATA;#1=A(1);#1=B();ENDSEC;END-ISO-10303-21;").unwrap();
         assert_eq!(dup.duplicates, vec![1]);
@@ -797,9 +881,15 @@ mod tests {
         assert_eq!(decode_string(b"\\X\\E9"), "\u{e9}");
         assert_eq!(decode_string(b"a\\X2\\00E900E8\\X0\\b"), "a\u{e9}\u{e8}b");
         assert_eq!(decode_string(b"\\"), "\\");
-        // One run per character, as B-rep's `step_out` writes them (B-rep #2344).
-        assert_eq!(decode_string(b"\\X2\\5706\\X0\\\\X2\\89D2\\X0\\20"), "\u{5706}\u{89d2}20");
-        assert_eq!(decode_string(b"\\X4\\0001F600\\X0\\\\X2\\00E9\\X0\\\\S\\a"), "\u{1f600}\u{e9}\u{e1}");
+        // One run per character, as SolidCraft's `step_out` writes them (SolidCraft #2344).
+        assert_eq!(
+            decode_string(b"\\X2\\5706\\X0\\\\X2\\89D2\\X0\\20"),
+            "\u{5706}\u{89d2}20"
+        );
+        assert_eq!(
+            decode_string(b"\\X4\\0001F600\\X0\\\\X2\\00E9\\X0\\\\S\\a"),
+            "\u{1f600}\u{e9}\u{e1}"
+        );
         // `\S\` takes a basic-alphabet character; before a UTF-8 one it is kept as written.
         assert_eq!(decode_string("\\S\\\u{e9}".as_bytes()), "\\S\\\u{e9}");
     }
@@ -812,7 +902,11 @@ mod tests {
         decode_string_with(raw, |rest| {
             rest.windows(4).position(|w| {
                 steps += 1;
-                assert!(steps <= raw.len(), "more search steps than {} bytes", raw.len());
+                assert!(
+                    steps <= raw.len(),
+                    "more search steps than {} bytes",
+                    raw.len()
+                );
                 w == b"\\X0\\"
             })
         })
@@ -840,7 +934,18 @@ mod tests {
         assert_eq!(at(4).unwrap_err(), Error::TooManyParams { limit: 4 });
         // The count runs over the whole file, not one entity.
         let two = data("#1=A($,$);#2=A($,$);");
-        assert_eq!(parse_limited(&two, None, Limits { params: 3, ..LIMITS }).unwrap_err(), Error::TooManyParams { limit: 3 });
+        assert_eq!(
+            parse_limited(
+                &two,
+                None,
+                Limits {
+                    params: 3,
+                    ..LIMITS
+                }
+            )
+            .unwrap_err(),
+            Error::TooManyParams { limit: 3 }
+        );
     }
 
     #[test]
@@ -852,13 +957,30 @@ mod tests {
         assert_eq!(at(2).unwrap_err(), Error::TooManyRecords { limit: 2 });
         // The count runs over the whole file, simple instances included.
         let two = data("#1=(A()B());#2=C();");
-        assert_eq!(parse_limited(&two, None, Limits { records: 2, ..LIMITS }).unwrap_err(), Error::TooManyRecords { limit: 2 });
+        assert_eq!(
+            parse_limited(
+                &two,
+                None,
+                Limits {
+                    records: 2,
+                    ..LIMITS
+                }
+            )
+            .unwrap_err(),
+            Error::TooManyRecords { limit: 2 }
+        );
     }
 
     #[test]
     fn duplicate_instances_count_against_the_entity_limit() {
-        let limits = Limits { entities: 2, ..LIMITS };
+        let limits = Limits {
+            entities: 2,
+            ..LIMITS
+        };
         assert!(parse_limited(&data("#1=A();#2=A();"), None, limits).is_ok());
-        assert_eq!(parse_limited(&data("#1=A();#1=A();#1=A();"), None, limits).unwrap_err(), Error::TooManyEntities { limit: 2 });
+        assert_eq!(
+            parse_limited(&data("#1=A();#1=A();#1=A();"), None, limits).unwrap_err(),
+            Error::TooManyEntities { limit: 2 }
+        );
     }
 }

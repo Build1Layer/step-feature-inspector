@@ -73,13 +73,29 @@ impl Vec2 {
 
 impl Vec3 {
     /// The origin.
-    pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+    pub const ZERO: Vec3 = Vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
     /// Unit X.
-    pub const X: Vec3 = Vec3 { x: 1.0, y: 0.0, z: 0.0 };
+    pub const X: Vec3 = Vec3 {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    };
     /// Unit Y.
-    pub const Y: Vec3 = Vec3 { x: 0.0, y: 1.0, z: 0.0 };
+    pub const Y: Vec3 = Vec3 {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    };
     /// Unit Z.
-    pub const Z: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+    pub const Z: Vec3 = Vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
     /// `(x, y, z)`.
     #[must_use]
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
@@ -126,7 +142,10 @@ mod tests {
         c -= a;
         assert_eq!(c, b);
         assert_eq!(serde_json::to_string(&a).unwrap(), "[1.0,2.0,3.0]");
-        assert_eq!(serde_json::from_str::<Vec2>("[0.5,-1.0]").unwrap(), Vec2::new(0.5, -1.));
+        assert_eq!(
+            serde_json::from_str::<Vec2>("[0.5,-1.0]").unwrap(),
+            Vec2::new(0.5, -1.)
+        );
         assert_eq!(Vec2::new(1., 2.).extend(3.), a);
         assert!(!Vec3::new(f64::NAN, 0., 0.).is_finite());
     }

@@ -45,7 +45,9 @@
 
 use crate::curve::curve::p2::FindCurveDistanceExtrema;
 use crate::curve::curve::Curve;
-use crate::error::{ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, Result, SolidError};
+use crate::error::{
+    ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, Result, SolidError,
+};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::global_solver::SolverOperation;
@@ -119,9 +121,20 @@ pub struct CircleFromPointsTangents {
 /// [`SolidError::InvalidInput`] for the unit vector of the chord-side direction or of
 /// the centre-to-`p2` direction of zero length, and from their angle (upstream
 /// `SER`).
-pub fn circle_from_points_tangents(p1: Point3, tan1: Vec3, p2: Point3, tan2: Vec3, angle_tol_deg: f64) -> Result<CircleFromPointsTangents> {
-    let mut out =
-        CircleFromPointsTangents { is_circle: false, placement: Axis2Placement::default(), radius: 0.0, start_angle_deg: 0.0, end_angle_deg: 0.0 };
+pub fn circle_from_points_tangents(
+    p1: Point3,
+    tan1: Vec3,
+    p2: Point3,
+    tan2: Vec3,
+    angle_tol_deg: f64,
+) -> Result<CircleFromPointsTangents> {
+    let mut out = CircleFromPointsTangents {
+        is_circle: false,
+        placement: Axis2Placement::default(),
+        radius: 0.0,
+        start_angle_deg: 0.0,
+        end_angle_deg: 0.0,
+    };
 
     let mut norm = tan1.cross(tan2);
     if norm.length_squared() < EFF_ZERO_SQ {
@@ -221,8 +234,18 @@ pub struct FilletCrossSection {
 ///
 /// Those of the evaluations, of [`circle_from_points_tangents`], of the interpolations
 /// and of [`Curve::curve_max_distance_between`] (upstream `SER`).
-pub fn test_for_fillet_cross_section(k: &Kernel, c: &Curve, tol3d: f64) -> Result<FilletCrossSection> {
-    let mut out = FilletCrossSection { is_fillet_cross_section: false, cross_section: None, distance: None, radius: 0.0, blend_scale: 1.0 };
+pub fn test_for_fillet_cross_section(
+    k: &Kernel,
+    c: &Curve,
+    tol3d: f64,
+) -> Result<FilletCrossSection> {
+    let mut out = FilletCrossSection {
+        is_fillet_cross_section: false,
+        cross_section: None,
+        distance: None,
+        radius: 0.0,
+        blend_scale: 1.0,
+    };
 
     if c.is_degenerate(k, EFF_ZERO, None)? {
         out.is_fillet_cross_section = true;
@@ -256,23 +279,48 @@ pub fn test_for_fillet_cross_section(k: &Kernel, c: &Curve, tol3d: f64) -> Resul
     let higher = [nth(&pvvv, 2)?, nth(&pvvv2, 2)?];
 
     let crv_angle_tol_deg = 1.0;
-    let circle = circle_from_points_tangents(pnts[0], tangents[0], pnts[1], tangents[1], crv_angle_tol_deg)?;
+    let circle = circle_from_points_tangents(
+        pnts[0],
+        tangents[0],
+        pnts[1],
+        tangents[1],
+        crv_angle_tol_deg,
+    )?;
     if circle.is_circle {
         out.radius = circle.radius;
     }
 
     // the G1 (degree 3), G2 (degree 5) and G3 (degree 7) end interpolants
-    let g3 = [nth(&pvvv, 2)?, nth(&pvvv2, 2)?, nth(&pvvv, 3)?, nth(&pvvv2, 3)?];
-    let blends: [(usize, Option<&[Vec3]>, u32); 3] = [(3, None, 3), (5, Some(&higher[..]), 4), (7, Some(&g3[..]), 5)];
+    let g3 = [
+        nth(&pvvv, 2)?,
+        nth(&pvvv2, 2)?,
+        nth(&pvvv, 3)?,
+        nth(&pvvv2, 3)?,
+    ];
+    let blends: [(usize, Option<&[Vec3]>, u32); 3] = [
+        (3, None, 3),
+        (5, Some(&higher[..]), 4),
+        (7, Some(&g3[..]), 5),
+    ];
     for (degree, more, kind) in blends {
-        let blend = Curve::from(BSplineCurve::create_interpolating_curve(ParamMethod::Uniform, 3, degree, &pnts, &tangents, more, false)?);
+        let blend = Curve::from(BSplineCurve::create_interpolating_curve(
+            ParamMethod::Uniform,
+            3,
+            degree,
+            &pnts,
+            &tangents,
+            more,
+            false,
+        )?);
         let b_ivl = blend.natural_interval();
 
         let mid_pnt = blend.evaluate_point(k, b_ivl.evaluate(0.5))?;
         let my_mid_pnt = c.evaluate_point(k, ivl.evaluate(0.5))?;
 
         if my_mid_pnt.distance(mid_pnt) < tol3d {
-            let max_dist = c.curve_max_distance_between(k, &ivl, &blend, b_ivl.min(), b_ivl.max(), 10, None)?.distance;
+            let max_dist = c
+                .curve_max_distance_between(k, &ivl, &blend, b_ivl.min(), b_ivl.max(), 10, None)?
+                .distance;
 
             if max_dist < tol3d {
                 out.is_fillet_cross_section = true;
@@ -384,13 +432,17 @@ pub fn test_for_fillet_surface_u_or_v(
     }
 
     // Test at every knot in rib direction (status ignored).
-    let knots = ignored(s.knots_with_nurb(k, which_dir, None))?.map(|(knots, _)| knots).unwrap_or_default();
+    let knots = ignored(s.knots_with_nurb(k, which_dir, None))?
+        .map(|(knots, _)| knots)
+        .unwrap_or_default();
 
     // for every knot value
     let mut good_cross_sections = true;
     for &knot in knots.get(1..knots.len().saturating_sub(1)).unwrap_or(&[]) {
         // create fillet crossSection direction isoParameter curve
-        let rib = s.create_iso_parametric_curve(k, which_dir, knot, EFF_ZERO, None, false)?.curve;
+        let rib = s
+            .create_iso_parametric_curve(k, which_dir, knot, EFF_ZERO, None, false)?
+            .curve;
 
         // test the internal isoParameter for a fillet CrossSection shape
         let t = test_for_fillet_cross_section(k, &rib, tol3d)?;
@@ -485,12 +537,22 @@ pub fn calculate_fillet_radius(
     let mut is_circular = want_circular.then_some(true);
 
     let domain = s.natural_uv_domain_with_nurb(k)?;
-    let cross_domain = if rail_dir == SurfParamType::U { domain.v_interval() } else { domain.u_interval() };
+    let cross_domain = if rail_dir == SurfParamType::U {
+        domain.v_interval()
+    } else {
+        domain.u_interval()
+    };
 
     let (uv1, uv2) = if rail_dir == SurfParamType::U {
-        (Point2::new(param, cross_domain.min()), Point2::new(param, cross_domain.max()))
+        (
+            Point2::new(param, cross_domain.min()),
+            Point2::new(param, cross_domain.max()),
+        )
     } else {
-        (Point2::new(cross_domain.min(), param), Point2::new(cross_domain.max(), param))
+        (
+            Point2::new(cross_domain.min(), param),
+            Point2::new(cross_domain.max(), param),
+        )
     };
 
     // nonZeroTangent evals
@@ -535,9 +597,18 @@ pub fn calculate_fillet_radius(
 /// The radius of [`calculate_fillet_radius`] as its ignoring callers see it: the `0`
 /// it starts with when it fails (passed on with the opt-in
 /// `Kernel::fixes.query_statuses_pass_on`, WR-663; tangency-labs/smlib 21dcf69).
-fn fillet_radius_or_zero(k: &Kernel, s: &Surface, rail_dir: SurfParamType, param: f64, want_circular: bool) -> Result<f64> {
-    Ok(ignored_or_pass_on(calculate_fillet_radius(k, s, rail_dir, param, want_circular, None), k.fixes.query_statuses_pass_on)?
-        .map_or(0.0, |(r, _)| r))
+fn fillet_radius_or_zero(
+    k: &Kernel,
+    s: &Surface,
+    rail_dir: SurfParamType,
+    param: f64,
+    want_circular: bool,
+) -> Result<f64> {
+    Ok(ignored_or_pass_on(
+        calculate_fillet_radius(k, s, rail_dir, param, want_circular, None),
+        k.fixes.query_statuses_pass_on,
+    )?
+    .map_or(0.0, |(r, _)| r))
 }
 
 /// The extrema function at `t` with its status ignored: a failed evaluation leaves the
@@ -545,7 +616,10 @@ fn fillet_radius_or_zero(k: &Kernel, s: &Surface, rail_dir: SurfParamType, param
 /// `Kernel::fixes.query_statuses_pass_on`, WR-663; tangency-labs/smlib 21dcf69).
 fn sample(k: &Kernel, efo: &mut FindCurveDistanceExtrema<'_>, t: f64) -> Result<FunctionValue> {
     let mut v = FunctionValue::default();
-    ignore_or_pass_on(efo.evaluate(t, &mut v, true), k.fixes.query_statuses_pass_on)?;
+    ignore_or_pass_on(
+        efo.evaluate(t, &mut v, true),
+        k.fixes.query_statuses_pass_on,
+    )?;
     Ok(v)
 }
 
@@ -559,7 +633,13 @@ fn sample(k: &Kernel, efo: &mut FindCurveDistanceExtrema<'_>, t: f64) -> Result<
 ///
 /// `SM_ERR_NULL_POINTER` without the rails; those of the rail construction (upstream
 /// `SER`); [`SolidError::Unported`] from the ignored evaluations.
-pub fn find_fillet_min_max_radii(k: &Kernel, s: &Surface, rail_dir: SurfParamType, radii: &mut Extent1d, tol: f64) -> Result<()> {
+pub fn find_fillet_min_max_radii(
+    k: &Kernel,
+    s: &Surface,
+    rail_dir: SurfParamType,
+    radii: &mut Extent1d,
+    tol: f64,
+) -> Result<()> {
     radii.init();
 
     let rib_dir = other_dir(rail_dir);
@@ -638,7 +718,13 @@ pub struct IdentifyFilletOptions {
 
 impl Default for IdentifyFilletOptions {
     fn default() -> Self {
-        Self { tol_3d: ZONE_TOL_3D, tangency_tol_deg: 5.0, require_tangent: true, require_manifold: false, want_min_max_radii: false }
+        Self {
+            tol_3d: ZONE_TOL_3D,
+            tangency_tol_deg: 5.0,
+            require_tangent: true,
+            require_manifold: false,
+            want_min_max_radii: false,
+        }
     }
 }
 
@@ -706,10 +792,19 @@ pub fn identify_fillet_u_or_v(
     rail_dir: SurfParamType,
     options: &IdentifyFilletOptions,
 ) -> Result<FilletIdentification> {
-    let IdentifyFilletOptions { tol_3d: tol3d, tangency_tol_deg, require_tangent, require_manifold, want_min_max_radii } = *options;
+    let IdentifyFilletOptions {
+        tol_3d: tol3d,
+        tangency_tol_deg,
+        require_tangent,
+        require_manifold,
+        want_min_max_radii,
+    } = *options;
 
     // init output
-    let mut out = FilletIdentification { min_max_radii: want_min_max_radii.then(Extent1d::new), ..FilletIdentification::default() };
+    let mut out = FilletIdentification {
+        min_max_radii: want_min_max_radii.then(Extent1d::new),
+        ..FilletIdentification::default()
+    };
 
     // locals: get surface pointer
     let Some(surface) = face::p2::surface(b, f)? else {
@@ -743,7 +838,15 @@ pub fn identify_fillet_u_or_v(
     // (the evaluation's status is ignored; its point is then unset upstream)
     let rail_pt = ignored(min_rail.evaluate_point(k, param_guess_min))?;
     if let Some(rail_pt) = rail_pt {
-        let drop = max_rail.drop_point(k, &min_rail_domain, rail_pt, None, tol3d, Some(param_guess_max), SolverOperation::Minimize);
+        let drop = max_rail.drop_point(
+            k,
+            &min_rail_domain,
+            rail_pt,
+            None,
+            tol3d,
+            Some(param_guess_max),
+            SolverOperation::Minimize,
+        );
         match drop {
             Ok(d) if d.success && d.distance < tol3d => return Ok(out),
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -772,7 +875,10 @@ pub fn identify_fillet_u_or_v(
         // If the caller does not require Manifold, then tangency should
         // not be checked on a nonmanifold edge.  So, we reject a non-tangent
         // edge only if it is also manifold.
-        if require_tangent && edge::is_manifold(b, e)? && !edge::is_tangent_edge(k, b, e, tangency_tol_deg, false)? {
+        if require_tangent
+            && edge::is_manifold(b, e)?
+            && !edge::is_tangent_edge(k, b, e, tangency_tol_deg, false)?
+        {
             continue;
         }
 
@@ -785,13 +891,29 @@ pub fn identify_fillet_u_or_v(
 
         // when midPoint drops to MinRail within 10*tolerance this is the minRail Edge
         let ten_tol = edge::tolerance(b, e)? * 10.0;
-        let d = min_rail.drop_point(k, &min_rail.natural_interval(), mid_pnt, None, ten_tol, Some(param_guess_min), SolverOperation::Minimize)?;
+        let d = min_rail.drop_point(
+            k,
+            &min_rail.natural_interval(),
+            mid_pnt,
+            None,
+            ten_tol,
+            Some(param_guess_min),
+            SolverOperation::Minimize,
+        )?;
         if d.success && d.distance < ten_tol {
             out.rail_edges_min.push(e);
         }
 
         // when midPoint drops to MaxRail within 10*tolerance this is the minRail Edge
-        let d = max_rail.drop_point(k, &max_rail.natural_interval(), mid_pnt, None, ten_tol, Some(param_guess_max), SolverOperation::Minimize)?;
+        let d = max_rail.drop_point(
+            k,
+            &max_rail.natural_interval(),
+            mid_pnt,
+            None,
+            ten_tol,
+            Some(param_guess_max),
+            SolverOperation::Minimize,
+        )?;
         if d.success && d.distance < ten_tol {
             out.rail_edges_max.push(e);
         }
@@ -831,11 +953,19 @@ pub fn identify_fillet_u_or_v(
 ///
 /// Those of [`identify_fillet_u_or_v`] (upstream `SER`); [`SolidError::Unported`] from
 /// the ignored size estimate.
-pub fn identify_fillet(k: &Kernel, b: &mut Brep, f: FaceId, options: &IdentifyFilletOptions) -> Result<FilletIdentification> {
+pub fn identify_fillet(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    options: &IdentifyFilletOptions,
+) -> Result<FilletIdentification> {
     let want_min_max_radii = options.want_min_max_radii;
 
     // init output
-    let mut out = FilletIdentification { min_max_radii: want_min_max_radii.then(Extent1d::new), ..FilletIdentification::default() };
+    let mut out = FilletIdentification {
+        min_max_radii: want_min_max_radii.then(Extent1d::new),
+        ..FilletIdentification::default()
+    };
 
     // Check both directions.
     let u = identify_fillet_u_or_v(k, b, f, SurfParamType::U, options)?;
@@ -948,11 +1078,18 @@ mod tests {
     #[test]
     fn issue_2009_radii_solve_takes_no_value_from_a_failed_guess() {
         let domain = Extent1d::from_min_max(-3.0, 3.0);
-        let r = radii_solver(domain).solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9).unwrap();
+        let r = radii_solver(domain)
+            .solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9)
+            .unwrap();
         assert!(!r.found, "{r:?}");
         assert_ne!(r.t.to_bits(), LAST_GUESS.to_bits());
 
         // the clean function has no root either
-        assert!(!radii_solver(domain).solve_it(&mut Cycle, 0.0, 1e-9).unwrap().found);
+        assert!(
+            !radii_solver(domain)
+                .solve_it(&mut Cycle, 0.0, 1e-9)
+                .unwrap()
+                .found
+        );
     }
 }

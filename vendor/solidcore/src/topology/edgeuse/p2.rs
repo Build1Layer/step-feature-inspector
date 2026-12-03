@@ -87,8 +87,8 @@ use crate::surface::surface::p2::DropCurveFail;
 use crate::surface::surface::p7::drop_points_to_tangent_plane;
 use crate::surface::surface::Surface;
 use crate::topology::edgeuse::p1::{
-    brep_handle, drop_curve_fail, edge, edge_brep, edge_is_lamina, face, faceuse, mate, orientation, radial, set_uv_trim_curve, uv_trim_curve,
-    FindStepOff, UvTrimCurveArg,
+    brep_handle, drop_curve_fail, edge, edge_brep, edge_is_lamina, face, faceuse, mate,
+    orientation, radial, set_uv_trim_curve, uv_trim_curve, FindStepOff, UvTrimCurveArg,
 };
 use crate::topology::edgeuse::p3::{create_uv_trim_curve, evaluate_binormal, BinormalOptions};
 use crate::topology::topology::{self as topo, TopologyRecords};
@@ -129,7 +129,15 @@ fn surface_global_point_solve(
     distance_tolerance: f64,
     requested: SolutionRequested,
 ) -> Result<Vec<SolutionEnd>> {
-    crate::surface::surface::p4::global_point_solve_starts(k, surface, uv_domain, op, test_point, distance_tolerance, requested)
+    crate::surface::surface::p4::global_point_solve_starts(
+        k,
+        surface,
+        uv_domain,
+        op,
+        test_point,
+        distance_tolerance,
+        requested,
+    )
 }
 
 /// `pE->SetTolerance(tolerance)` of the edge use's edge (`SmEdge::SetTolerance` with
@@ -162,8 +170,21 @@ fn ser_as_true(e: &SolidError) -> bool {
 /// default-construct to them; a failure partway through `EvaluateBinormal`, which
 /// has written some outputs already, is not modelled). [`SolidError::Unported`], null
 /// dereferences and dangling ids propagate.
-pub(crate) fn binormal_ignoring_status(k: &Kernel, b: &mut Brep, eu: EdgeuseId, parameter: f64, use_3d_only: bool) -> Result<BinormalEval> {
-    match evaluate_binormal(k, b, eu, parameter, use_3d_only, &BinormalOptions::default()) {
+pub(crate) fn binormal_ignoring_status(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    parameter: f64,
+    use_3d_only: bool,
+) -> Result<BinormalEval> {
+    match evaluate_binormal(
+        k,
+        b,
+        eu,
+        parameter,
+        use_3d_only,
+        &BinormalOptions::default(),
+    ) {
         Err(
             e @ (SolidError::Unported { .. }
             | SolidError::Cancelled { .. }
@@ -171,7 +192,13 @@ pub(crate) fn binormal_ignoring_status(k: &Kernel, b: &mut Brep, eu: EdgeuseId, 
             | SolidError::PortInvariant { .. }
             | SolidError::NotFound { .. }),
         ) => Err(e),
-        Err(_) => Ok(BinormalEval { point: Point3::UNDEF, binormal: Vec3::UNDEF, tangent: Vec3::UNDEF, face_normal: Vec3::UNDEF, uv: Point2::UNDEF }),
+        Err(_) => Ok(BinormalEval {
+            point: Point3::UNDEF,
+            binormal: Vec3::UNDEF,
+            tangent: Vec3::UNDEF,
+            face_normal: Vec3::UNDEF,
+            uv: Point2::UNDEF,
+        }),
         Ok(r) => Ok(r),
     }
 }
@@ -275,7 +302,11 @@ pub struct StepOffOptions {
 
 impl Default for StepOffOptions {
     fn default() -> Self {
-        Self { center_point: None, plane_normal: None, ok_to_make_uv_trim_curve: true }
+        Self {
+            center_point: None,
+            plane_normal: None,
+            ok_to_make_uv_trim_curve: true,
+        }
     }
 }
 
@@ -301,7 +332,13 @@ pub fn evaluate_binormal_step_off(
     step_off_distance: f64,
     options: &StepOffOptions,
 ) -> Result<BinormalEval> {
-    let mut out = BinormalEval { point: Point3::UNDEF, binormal: Vec3::UNDEF, tangent: Vec3::UNDEF, face_normal: Vec3::UNDEF, uv: Point2::UNDEF };
+    let mut out = BinormalEval {
+        point: Point3::UNDEF,
+        binormal: Vec3::UNDEF,
+        tangent: Vec3::UNDEF,
+        face_normal: Vec3::UNDEF,
+        uv: Point2::UNDEF,
+    };
     evaluate_binormal_step_off_into(k, b, eu, parameter, step_off_distance, options, &mut out)?;
     Ok(out)
 }
@@ -330,7 +367,14 @@ pub fn evaluate_binormal_step_off_into(
     out: &mut BinormalEval,
 ) -> Result<()> {
     // evaluate binormal at the edge - set outputs for stepOffDistance = 0.0
-    let at_edge = evaluate_binormal(k, b, eu, parameter, !options.ok_to_make_uv_trim_curve, &BinormalOptions::default())?;
+    let at_edge = evaluate_binormal(
+        k,
+        b,
+        eu,
+        parameter,
+        !options.ok_to_make_uv_trim_curve,
+        &BinormalOptions::default(),
+    )?;
     *out = at_edge;
     let uv = at_edge.uv;
     let tangent = at_edge.tangent;
@@ -343,7 +387,10 @@ pub fn evaluate_binormal_step_off_into(
     // edgeuse locals
     let f = face(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let face_rec = b.face(f)?;
-    let surface = face_rec.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let surface = face_rec
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let uv_domain = face_rec.uv_domain;
 
     // evaluate surface at edge point
@@ -361,16 +408,27 @@ pub fn evaluate_binormal_step_off_into(
     let start_point = surf_point + step_off_distance * binormal;
 
     // drop start point to surface to get a guess point
-    let dropped = drop_points_to_tangent_plane(k, surface, uv, Side::Left, Side::Left, &[start_point])?;
-    let mut uv_guess = dropped.first().copied().ok_or_else(|| null("DropPointsToTangentPlane: no point"))?;
+    let dropped =
+        drop_points_to_tangent_plane(k, surface, uv, Side::Left, Side::Left, &[start_point])?;
+    let mut uv_guess = dropped
+        .first()
+        .copied()
+        .ok_or_else(|| null("DropPointsToTangentPlane: no point"))?;
 
     // Return an error if we step off the face UVDomain.
     if !uv_domain.contains_point(uv_guess, 0.0) {
         // Use NORMALIZE here: if the point is past the end of the Face, we don't want
         // it returning success with a boundary point with large deviation from the
         // normal [B579]
-        let solutions =
-            surface_global_point_solve(k, surface, &uv_domain, SolverOperation::Normalize, start_point, face_rec.tolerance, SolutionRequested::All)?;
+        let solutions = surface_global_point_solve(
+            k,
+            surface,
+            &uv_domain,
+            SolverOperation::Normalize,
+            start_point,
+            face_rec.tolerance,
+            SolutionRequested::All,
+        )?;
         let Some(first) = solutions.first() else {
             // stepoffdistance stepped off face UVDomain
             return Err(SolidError::sm_err(OP));
@@ -409,7 +467,10 @@ pub fn evaluate_binormal_step_off_into(
 
     // intersect: plane, surface and sphere
     let sol = ls.solve_it(&guess_t, EFF_ZERO_SQRT * 100.0)?;
-    let mut solution_vector = [sol.x.first().copied().unwrap_or(0.0), sol.x.get(1).copied().unwrap_or(0.0)];
+    let mut solution_vector = [
+        sol.x.first().copied().unwrap_or(0.0),
+        sol.x.get(1).copied().unwrap_or(0.0),
+    ];
 
     // If we didn't converge just take the guess point as good enough.
     if !sol.found {
@@ -450,15 +511,30 @@ pub fn evaluate_binormal_step_off_into(
 /// as upstream's `SER` (`WR-84`); with
 /// [`crate::kernel::UpstreamFixes::edgeuse_convexity_propagates_step_off_failure`]
 /// enabled, every [`evaluate_binormal_step_off`] error on either edge use propagates.
-pub fn is_convex_radial_sector(k: &Kernel, b: &mut Brep, eu: EdgeuseId, num_samples: u64, opt_step_off: bool, tol_deg: f64) -> Result<bool> {
+pub fn is_convex_radial_sector(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    num_samples: u64,
+    opt_step_off: bool,
+    tol_deg: f64,
+) -> Result<bool> {
     // locals: radial partner, edge->Interval
     let radial_eu = radial(b, eu)?;
     let e = edge(b, eu)?.ok_or_else(|| null("IsConvexRadialSector: edge use without edge"))?;
     let ivl = b.edge(e)?.interval;
-    let step_off_dist = if opt_step_off { 20.0 * b.edge(e)?.tolerance } else { 0.0 };
+    let step_off_dist = if opt_step_off {
+        20.0 * b.edge(e)?.tolerance
+    } else {
+        0.0
+    };
 
     // convert to radians
-    let dot_product_limit = if tol_deg == 0.0 { -EFF_ZERO } else { (PI * (90.0 - tol_deg) / 180.0).cos() };
+    let dot_product_limit = if tol_deg == 0.0 {
+        -EFF_ZERO
+    } else {
+        (PI * (90.0 - tol_deg) / 180.0).cos()
+    };
 
     let propagate_step_off_err = k.fixes.edgeuse_convexity_propagates_step_off_failure;
     let options = StepOffOptions::default();
@@ -469,18 +545,28 @@ pub fn is_convex_radial_sector(k: &Kernel, b: &mut Brep, eu: EdgeuseId, num_samp
 
         // SER in an SmBoolean function: a failing status is returned as TRUE unless
         // `edgeuse_convexity_propagates_step_off_failure` is enabled (WR-84).
-        let r = match evaluate_binormal_step_off(k, b, eu, ivl.evaluate(t), step_off_dist, &options) {
+        let r = match evaluate_binormal_step_off(k, b, eu, ivl.evaluate(t), step_off_dist, &options)
+        {
             Ok(r) => r,
             Err(e) if !propagate_step_off_err && ser_as_true(&e) => return Ok(true),
             Err(e) => return Err(e),
         };
-        let radial_eu = radial_eu.ok_or_else(|| null("IsConvexRadialSector: edge use without radial"))?;
-        let r2 = match evaluate_binormal_step_off(k, b, radial_eu, ivl.evaluate(t), step_off_dist, &options) {
+        let radial_eu =
+            radial_eu.ok_or_else(|| null("IsConvexRadialSector: edge use without radial"))?;
+        let r2 = match evaluate_binormal_step_off(
+            k,
+            b,
+            radial_eu,
+            ivl.evaluate(t),
+            step_off_dist,
+            &options,
+        ) {
             Ok(r) => r,
             Err(e) if !propagate_step_off_err && ser_as_true(&e) => return Ok(true),
             Err(e) => return Err(e),
         };
-        let (mut bin, mut norm, mut bin2, mut norm2) = (r.binormal, r.face_normal, r2.binormal, r2.face_normal);
+        let (mut bin, mut norm, mut bin2, mut norm2) =
+            (r.binormal, r.face_normal, r2.binormal, r2.face_normal);
         if tol_deg != 0.0 {
             bin = bin.unitize_or_z();
             norm = norm.unitize_or_z();
@@ -513,7 +599,14 @@ pub fn rebuild_uv_trim_curve(k: &Kernel, b: &mut Brep, eu: EdgeuseId) -> Result<
     let (max_distance_to_surface, new_uv_trim_curve) = (created.max_dist_to_surf, created.curve);
 
     // Attach to Edgeuse - replace existing data when needed
-    set_uv_trim_curve(b, eu, UvTrimCurveArg::New(Box::new(new_uv_trim_curve)), max_distance_to_surface, true, None)?;
+    set_uv_trim_curve(
+        b,
+        eu,
+        UvTrimCurveArg::New(Box::new(new_uv_trim_curve)),
+        max_distance_to_surface,
+        true,
+        None,
+    )?;
     Ok(())
 }
 
@@ -553,7 +646,10 @@ pub fn check_and_set_uv_trim_curve(
     opt_drop_curve_fail: Option<&mut DropCurveFail<ObjectHandle>>,
 ) -> Result<CheckAndSetUvTrimCurve> {
     // init output
-    let mut out = CheckAndSetUvTrimCurve { max_dist_to_surf: None, trim_replaced: false };
+    let mut out = CheckAndSetUvTrimCurve {
+        max_dist_to_surf: None,
+        trim_replaced: false,
+    };
 
     // locals
     uv_trim_curve(b, eu)?;
@@ -572,21 +668,46 @@ pub fn check_and_set_uv_trim_curve(
     };
 
     // attach pUVTrimCurve to this Edgeuse (FALSE = don't delete existing UVTrimCurve)
-    let old_uv_trim_curve = set_uv_trim_curve(b, eu, UvTrimCurveArg::New(Box::new(uv_trim_curve_in)), 0.0, false, opt_drop_curve_fail)?;
-    let uv_copy = uv_trim_curve(b, eu)?.0.ok_or_else(|| null("CheckAndSetUVTrimCurve: attached curve missing"))?.clone_for_evaluation()?;
+    let old_uv_trim_curve = set_uv_trim_curve(
+        b,
+        eu,
+        UvTrimCurveArg::New(Box::new(uv_trim_curve_in)),
+        0.0,
+        false,
+        opt_drop_curve_fail,
+    )?;
+    let uv_copy = uv_trim_curve(b, eu)?
+        .0
+        .ok_or_else(|| null("CheckAndSetUVTrimCurve: attached curve missing"))?
+        .clone_for_evaluation()?;
 
     // define the 3D curve for the UVCurve projected through the Surface
-    let surface = b.face(f)?.surface.as_ref().ok_or_else(|| null("CheckAndSetUVTrimCurve: face without surface"))?;
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null("CheckAndSetUVTrimCurve: face without surface"))?;
     let map_3d = CrvOnSurf::new(k, uv_copy, surface.clone_for_evaluation()?, None, 0)?;
     let natural = map_3d.natural_interval();
     let map_3d = Curve::from(map_3d);
     let edge_rec = b.edge(e)?;
     let interval = edge_rec.interval;
-    let edge_curve = edge_rec.curve.as_ref().ok_or_else(|| null("CheckAndSetUVTrimCurve: edge without curve"))?;
+    let edge_curve = edge_rec
+        .curve
+        .as_ref()
+        .ok_or_else(|| null("CheckAndSetUVTrimCurve: edge without curve"))?;
 
     // find approx max dist between edge and 3d Projection of UVCurve through the
     // Surface using 8 sample points
-    let rtn = edge_curve.curve_max_distance_between(k, &interval, &map_3d, natural.min(), natural.max(), 8, None);
+    let rtn = edge_curve.curve_max_distance_between(
+        k,
+        &interval,
+        &map_3d,
+        natural.min(),
+        natural.max(),
+        8,
+        None,
+    );
     let mut first_err = None;
     match rtn {
         Err(err) if err.is_unported_or_cancelled() => return Err(err),
@@ -595,7 +716,9 @@ pub fn check_and_set_uv_trim_curve(
         // set on every path a sampled measurement takes)
         Ok(md) if md.incorrect_dir == Some(false) => {
             let mut max_dist_to_surf = md.distance;
-            let brep_tol = edge_brep(b, e)?.ok_or_else(|| null("CheckAndSetUVTrimCurve: edge without B-rep"))?.tolerance();
+            let brep_tol = edge_brep(b, e)?
+                .ok_or_else(|| null("CheckAndSetUVTrimCurve: edge without B-rep"))?
+                .tolerance();
 
             // remember when EdgeCurve/UVTrimcurve distance is very close
             let precise_curve = max_dist_to_surf < brep_tol / 1000.00;
@@ -617,7 +740,15 @@ pub fn check_and_set_uv_trim_curve(
             // when this UVCurve is GoodEnough and the curve is not Precise
             if uv_good_enough && !precise_curve {
                 // find accurate max dist between edge and projected UVCurve
-                let md2 = edge_curve.curve_max_distance_between(k, &interval, &map_3d, natural.min(), natural.max(), 0, None)?;
+                let md2 = edge_curve.curve_max_distance_between(
+                    k,
+                    &interval,
+                    &map_3d,
+                    natural.min(),
+                    natural.max(),
+                    0,
+                    None,
+                )?;
                 max_dist_to_surf = md2.distance;
                 if md2.incorrect_dir != Some(false) {
                     uv_good_enough = false;
@@ -637,13 +768,21 @@ pub fn check_and_set_uv_trim_curve(
                     if curr_tol < 2.0 * max_dist_to_surf {
                         // Try reprojecting to get a better UV curve
                         let created = create_uv_trim_curve(k, b, eu, false, None)?;
-                        let (mut tmp_max_dist_to_surf, tmp_uv_crv) = (created.max_dist_to_surf, created.curve);
+                        let (mut tmp_max_dist_to_surf, tmp_uv_crv) =
+                            (created.max_dist_to_surf, created.curve);
                         if max_dist_to_surf > tmp_max_dist_to_surf * 2.0 {
                             out.max_dist_to_surf = Some(max_dist_to_surf);
                             if !adjust_tolerances {
                                 tmp_max_dist_to_surf = 0.0;
                             }
-                            set_uv_trim_curve(b, eu, UvTrimCurveArg::New(Box::new(tmp_uv_crv)), tmp_max_dist_to_surf, true, None)?;
+                            set_uv_trim_curve(
+                                b,
+                                eu,
+                                UvTrimCurveArg::New(Box::new(tmp_uv_crv)),
+                                tmp_max_dist_to_surf,
+                                true,
+                                None,
+                            )?;
                         } else {
                             edge_set_tolerance(b, eu, 2.0 * max_dist_to_surf)?;
                         }
@@ -686,7 +825,12 @@ pub fn check_and_set_uv_trim_curve(
 ///
 /// [`SolidError::NotFound`] for a dangling id; the notification's
 /// [`SolidError::Unported`]; those of `ClearAttributes`.
-pub fn destroy(k: &mut Kernel, b: &mut Brep, eu: EdgeuseId, env: &mut crate::topology::edge::NotifyEnv<'_>) -> Result<()> {
+pub fn destroy(
+    k: &mut Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    env: &mut crate::topology::edge::NotifyEnv<'_>,
+) -> Result<()> {
     b.edgeuse(eu)?;
     let this = (env.key_of)(crate::error::EntityRef::Edgeuse(eu));
     crate::topology::edge::with_object_context(k, env, |n| {
@@ -739,7 +883,9 @@ pub fn notify<R: TopologyRecords + ?Sized>(
 
     // Propagate notification up hierarchy
     let [data1, data2, data3] = data;
-    topo::notify(records, attributes, context, operation, this, data1, data2, data3)
+    topo::notify(
+        records, attributes, context, operation, this, data1, data2, data3,
+    )
 }
 
 // ---- side and pole checks (SmEdgeuse::IsEdgeuseSideInSurface, HasDogLegNearPole) ----------
@@ -803,7 +949,10 @@ pub fn is_edgeuse_side_in_surface(
 
     // init return and ouput vals
     let mut rtn = true;
-    let mut out = EdgeuseSide { in_surface: true, on_natural_boundary: true };
+    let mut out = EdgeuseSide {
+        in_surface: true,
+        on_natural_boundary: true,
+    };
 
     // locals
     let f = face(b, eu)?;
@@ -831,7 +980,10 @@ pub fn is_edgeuse_side_in_surface(
 
     // locals
     let edge_rec = b.edge(e)?;
-    let edge_curve = edge_rec.curve.as_ref().ok_or_else(|| null("IsEdgeuseSideInSurface: edge without curve"))?;
+    let edge_curve = edge_rec
+        .curve
+        .as_ref()
+        .ok_or_else(|| null("IsEdgeuseSideInSurface: edge without curve"))?;
     let edge_interval = edge_rec.interval;
     let same = orientation(b, eu)? == OrientType::Same;
     let mut uv_drop_points: Vec<Point2> = Vec::new();
@@ -896,8 +1048,13 @@ pub fn is_edgeuse_side_in_surface(
         }
 
         // Drop Point (status ignored)
-        let opts = DropPointOptions { guess_uv: guess, operation: SolverOperation::Minimize, ..DropPointOptions::default() };
-        let drop = surface.drop_point::<crate::surface::surface::p4::NoObject>(k, edge_point, &uv_domain, &opts);
+        let opts = DropPointOptions {
+            guess_uv: guess,
+            operation: SolverOperation::Minimize,
+            ..DropPointOptions::default()
+        };
+        let drop = surface
+            .drop_point::<crate::surface::surface::p4::NoObject>(k, edge_point, &uv_domain, &opts);
         match ignored(drop)? {
             // with a guess `rResultUV` starts as the guess; without one it is written
             // only by a successful drop
@@ -917,8 +1074,10 @@ pub fn is_edgeuse_side_in_surface(
 
         // classify sUVPoint - to XSectTol3d numerical tolerances mapped to 2d (diff in U
         // and V directions)
-        let uv_loc_u = uv_domain.point_boundaries(uv_drop_point, 2.0 * tol_2d_u) & (SS_UMIN | SS_UMAX);
-        let uv_loc_v = uv_domain.point_boundaries(uv_drop_point, 2.0 * tol_2d_v) & (SS_VMIN | SS_VMAX);
+        let uv_loc_u =
+            uv_domain.point_boundaries(uv_drop_point, 2.0 * tol_2d_u) & (SS_UMIN | SS_UMAX);
+        let uv_loc_v =
+            uv_domain.point_boundaries(uv_drop_point, 2.0 * tol_2d_v) & (SS_VMIN | SS_VMAX);
         let uv_loc = uv_loc_u | uv_loc_v;
 
         // save the drop and classify data per sample point
@@ -927,7 +1086,8 @@ pub fn is_edgeuse_side_in_surface(
 
         // accumulate the classifications and the UV incremental step directions
         uv_classify &= uv_loc;
-        if let (Some(prev), Some(cur)) = (uv_drop_points.iter().rev().nth(1), uv_drop_points.last()) {
+        if let (Some(prev), Some(cur)) = (uv_drop_points.iter().rev().nth(1), uv_drop_points.last())
+        {
             if prev.x < cur.x {
                 up_u += 1;
             }
@@ -1010,7 +1170,10 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
     use crate::math::rad_to_deg;
     use std::borrow::Cow;
 
-    let mut out = DogLeg { has_dog_leg: false, index: None };
+    let mut out = DogLeg {
+        has_dog_leg: false,
+        index: None,
+    };
 
     // no work - no UVTrimCurve to check
     let Some(uv_trim_curve) = uv_trim_curve(b, eu)?.0 else {
@@ -1026,7 +1189,9 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
     };
 
     // rtn: SM_SS_NONE or an orof: SM_SS_UMIN, SM_SS_VMIN, SM_SS_UMAX, SM_SS_VMAX
-    let sing = surface.get_singularities_of_face(k, crate::topology::face::p2::tolerance(b, f)?, false, false)?.singular;
+    let sing = surface
+        .get_singularities_of_face(k, crate::topology::face::p2::tolerance(b, f)?, false, false)?
+        .singular;
 
     // no work - no Singularities to check
     if sing == SS_NONE {
@@ -1049,7 +1214,11 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
         CurveKind::Ellipse(c) => Cow::Borrowed(c.base()),
         CurveKind::Parabola(c) => Cow::Borrowed(c.base()),
         CurveKind::Hyperbola(c) => Cow::Borrowed(c.base()),
-        _ => return Err(null("HasDogLegNearPole: UV trim curve is not an SmBSplineCurve")),
+        _ => {
+            return Err(null(
+                "HasDogLegNearPole: UV trim curve is not an SmBSplineCurve",
+            ))
+        }
     };
     // with the opt-in fix, without the polygon or the angles the edge use is not shown
     // to dog-leg (tangency-labs/smlib 666242b); upstream's polygon error is the port's
@@ -1060,11 +1229,16 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
     };
     let num = control_points.len();
     let uv = |i: usize| -> Result<Vec2> {
-        control_points.get(i).map(|p| Vec2::new(p.x, p.y)).ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))
+        control_points
+            .get(i)
+            .map(|p| Vec2::new(p.x, p.y))
+            .ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))
     };
     let on_sing = |p: &Point3| {
-        let on_u = ((sing & SS_UMIN) != 0 && (p.x - u_min).abs() < tol_dist_u) || ((sing & SS_UMAX) != 0 && (p.x - u_max).abs() < tol_dist_u);
-        let on_v = ((sing & SS_VMIN) != 0 && (p.y - v_min).abs() < tol_dist_v) || ((sing & SS_VMAX) != 0 && (p.y - v_max).abs() < tol_dist_v);
+        let on_u = ((sing & SS_UMIN) != 0 && (p.x - u_min).abs() < tol_dist_u)
+            || ((sing & SS_UMAX) != 0 && (p.x - u_max).abs() < tol_dist_u);
+        let on_v = ((sing & SS_VMIN) != 0 && (p.y - v_min).abs() < tol_dist_v)
+            || ((sing & SS_VMAX) != 0 && (p.y - v_max).abs() < tol_dist_v);
         (on_u, on_v)
     };
 
@@ -1078,16 +1252,32 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
         // see if start/end is on a singularity
         for ii in 0..2usize {
             // iter 0=Start Seg, 1=End Seg (`lNum - 4` is unsigned upstream)
-            let indx = if ii == 0 { 0 } else { num.checked_sub(4).ok_or_else(|| null("HasDogLegNearPole: fewer than four control points"))? };
+            let indx = if ii == 0 {
+                0
+            } else {
+                num.checked_sub(4)
+                    .ok_or_else(|| null("HasDogLegNearPole: fewer than four control points"))?
+            };
 
             // beg/end ControlPoint
-            let cpt = control_points.get(indx + ii * 3).ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
+            let cpt = control_points
+                .get(indx + ii * 3)
+                .ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
 
             // check for control points near constant U / V Singularity boundaries
             let (on_sing_u, on_sing_v) = on_sing(cpt);
 
             // when start/end UVTrimCurve segment starts/ends on Pole and has a dog-leg shape
-            if (on_sing_u || on_sing_v) && is_dog_leg(uv(indx)?, uv(indx + 1)?, uv(indx + 2)?, uv(indx + 3)?, perp_vec_deg, parallel_vec_deg) {
+            if (on_sing_u || on_sing_v)
+                && is_dog_leg(
+                    uv(indx)?,
+                    uv(indx + 1)?,
+                    uv(indx + 2)?,
+                    uv(indx + 3)?,
+                    perp_vec_deg,
+                    parallel_vec_deg,
+                )
+            {
                 // set optional output
                 out.index = Some(indx + 1);
                 out.has_dog_leg = true;
@@ -1100,7 +1290,9 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
         // for every control point - see if its near the singularity boundary
         let mut ii = 0usize;
         while ii < num && !out.has_dog_leg {
-            let cpt = *control_points.get(ii).ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
+            let cpt = *control_points
+                .get(ii)
+                .ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
 
             // check for control points near constant U / V Singularity boundaries
             let (do_u_check, do_v_check) = on_sing(&cpt);
@@ -1119,8 +1311,12 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
 
                     // when control point is an interior control point
                     if ii != 0 && ii + 1 < num {
-                        let last_cpt = *control_points.get(ii - 1).ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
-                        let next_cpt = *control_points.get(ii + 1).ok_or_else(|| null("HasDogLegNearPole: control point index out of range"))?;
+                        let last_cpt = *control_points.get(ii - 1).ok_or_else(|| {
+                            null("HasDogLegNearPole: control point index out of range")
+                        })?;
+                        let next_cpt = *control_points.get(ii + 1).ok_or_else(|| {
+                            null("HasDogLegNearPole: control point index out of range")
+                        })?;
                         let last_vec = cpt - last_cpt;
                         let next_vec = next_cpt - cpt;
 
@@ -1149,9 +1345,11 @@ pub fn has_dog_leg_near_pole(k: &Kernel, b: &Brep, eu: EdgeuseId) -> Result<DogL
                         // when ControlPolygon turns and one CtrlPolygon segment runs along
                         // the singularity and one does not
                         if ang_vec_rad > deg_to_rad(50.0)
-                            && (((is_contained(ang_last_pole_deg, 0.0, 10.0) || is_contained(ang_last_pole_deg, 170.0, 180.0))
+                            && (((is_contained(ang_last_pole_deg, 0.0, 10.0)
+                                || is_contained(ang_last_pole_deg, 170.0, 180.0))
                                 && is_contained(ang_next_pole_deg, 35.0, 145.0))
-                                || ((is_contained(ang_next_pole_deg, 0.0, 10.0) || is_contained(ang_next_pole_deg, 170.0, 180.0))
+                                || ((is_contained(ang_next_pole_deg, 0.0, 10.0)
+                                    || is_contained(ang_next_pole_deg, 170.0, 180.0))
                                     && is_contained(ang_last_pole_deg, 35.0, 145.0)))
                         {
                             // call it a turn and quit
@@ -1187,12 +1385,30 @@ mod tests {
     /// A B-rep with one edge holding a single loop-less edge use.
     fn lone_edgeuse() -> (Brep, EdgeuseId) {
         let mut b = Brep::new();
-        let v = b.add_vertex_record(Vertex { point: Point3::new(0.0, 0.0, 0.0), tolerance: 0.0, ..Vertex::default() }).unwrap();
+        let v = b
+            .add_vertex_record(Vertex {
+                point: Point3::new(0.0, 0.0, 0.0),
+                tolerance: 0.0,
+                ..Vertex::default()
+            })
+            .unwrap();
         let eu = EdgeuseId::from_index(0);
         let e = b
-            .add_edge_record(Edge { vertices: [v, v], edgeuses: vec![eu], interval: Extent1d::from_min_max(0.0, 1.0), tolerance: 1e-6, curve: None })
+            .add_edge_record(Edge {
+                vertices: [v, v],
+                edgeuses: vec![eu],
+                interval: Extent1d::from_min_max(0.0, 1.0),
+                tolerance: 1e-6,
+                curve: None,
+            })
             .unwrap();
-        let id = b.add_edgeuse_record(Edgeuse { edge: Some(e), owner: EdgeuseOwner::Unknown, ..Edgeuse::default() }).unwrap();
+        let id = b
+            .add_edgeuse_record(Edgeuse {
+                edge: Some(e),
+                owner: EdgeuseOwner::Unknown,
+                ..Edgeuse::default()
+            })
+            .unwrap();
         (b, id)
     }
 
@@ -1203,7 +1419,8 @@ mod tests {
     #[test]
     fn issue_2009_side_in_surface_without_sample_points_is_true() {
         let mut k = Kernel::default();
-        let b0 = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let b0 = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         let mut on_k = Kernel::default();
         on_k.fixes.query_statuses_pass_on = true;
         for eu in b0.edgeuses().ids() {
@@ -1212,10 +1429,21 @@ mod tests {
             }
             let mut b = b0.clone_standing_for_self().unwrap();
             let e = edge(&b, eu).unwrap().unwrap();
-            b.edge_mut(e).unwrap().curve = Some(Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::new(3)));
+            b.edge_mut(e).unwrap().curve = Some(Curve::from(
+                crate::nurbs::b_spline_curve::BSplineCurve::new(3),
+            ));
             let on = is_edgeuse_side_in_surface(&on_k, &b, eu, 5, None, None).unwrap();
-            assert_eq!(on, EdgeuseSide { in_surface: true, on_natural_boundary: true });
-            assert_eq!(is_edgeuse_side_in_surface(&k, &b, eu, 5, None, None).unwrap(), on);
+            assert_eq!(
+                on,
+                EdgeuseSide {
+                    in_surface: true,
+                    on_natural_boundary: true
+                }
+            );
+            assert_eq!(
+                is_edgeuse_side_in_surface(&k, &b, eu, 5, None, None).unwrap(),
+                on
+            );
         }
     }
 
@@ -1245,7 +1473,15 @@ mod tests {
     fn step_off_needs_a_loop_edge_use() {
         // EvaluateBinormal rejects an edge use that is not in a loop (SM_ERR_INVALID_INPUT)
         let (mut b, eu) = lone_edgeuse();
-        let e = evaluate_binormal_step_off(&Kernel::default(), &mut b, eu, 0.5, 0.1, &StepOffOptions::default()).unwrap_err();
+        let e = evaluate_binormal_step_off(
+            &Kernel::default(),
+            &mut b,
+            eu,
+            0.5,
+            0.1,
+            &StepOffOptions::default(),
+        )
+        .unwrap_err();
         assert!(matches!(e, SolidError::Upstream { code: 1007, .. }));
     }
 
@@ -1262,8 +1498,21 @@ mod tests {
         let (mut b, eu) = lone_edgeuse();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attrs = AttributeStore::default();
-        let this = ObjectRef { type_code: super::super::p1::TYPE, key: crate::geom::attribute::ObjectKey(7) };
-        notify(&mut b, eu, &mut records, &mut attrs, None, NotifyOperation::PreEdit, this, [None, None, None]).unwrap();
+        let this = ObjectRef {
+            type_code: super::super::p1::TYPE,
+            key: crate::geom::attribute::ObjectKey(7),
+        };
+        notify(
+            &mut b,
+            eu,
+            &mut records,
+            &mut attrs,
+            None,
+            NotifyOperation::PreEdit,
+            this,
+            [None, None, None],
+        )
+        .unwrap();
         assert!(b.edgeuse(eu).unwrap().uv_trim_curve.is_none());
     }
 
@@ -1271,7 +1520,8 @@ mod tests {
     fn check_and_set_needs_a_face() {
         let (mut b, eu) = lone_edgeuse();
         let c = Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::new(2));
-        let e = check_and_set_uv_trim_curve(&Kernel::default(), &mut b, eu, c, false, None).unwrap_err();
+        let e = check_and_set_uv_trim_curve(&Kernel::default(), &mut b, eu, c, false, None)
+            .unwrap_err();
         assert!(matches!(e, SolidError::InvalidInput { .. }));
     }
 
@@ -1287,14 +1537,19 @@ mod tests {
     /// (`IsConvexRadialSector == false`), with UV trim curves populated on the valid box.
     fn box_convex_and_concave_edgeuses() -> (Brep, EdgeId, EdgeuseId, EdgeuseId) {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         let e = b.edges().ids().next().unwrap();
         let first = *b.edge(e).unwrap().edgeuses.first().unwrap();
         let other = mate(&b, first).unwrap().unwrap();
         let first_convex = is_convex_radial_sector(&k, &mut b, first, 3, false, 0.0).unwrap();
         let other_convex = is_convex_radial_sector(&k, &mut b, other, 3, false, 0.0).unwrap();
         assert_ne!(first_convex, other_convex);
-        let (convex_eu, concave_eu) = if first_convex { (first, other) } else { (other, first) };
+        let (convex_eu, concave_eu) = if first_convex {
+            (first, other)
+        } else {
+            (other, first)
+        };
         (b, e, convex_eu, concave_eu)
     }
 
@@ -1302,7 +1557,10 @@ mod tests {
     fn wr84_flag_default_off_and_lookup_by_name() {
         let mut k = Kernel::default();
         assert!(!k.fixes.edgeuse_convexity_propagates_step_off_failure);
-        let slot = k.fixes.flag_mut("edgeuse_convexity_propagates_step_off_failure").unwrap();
+        let slot = k
+            .fixes
+            .flag_mut("edgeuse_convexity_propagates_step_off_failure")
+            .unwrap();
         assert!(!*slot);
         *slot = true;
         assert!(k.fixes.edgeuse_convexity_propagates_step_off_failure);
@@ -1318,10 +1576,22 @@ mod tests {
             for tol_deg in [0.0, 2.0] {
                 let mut b_def = b0.clone_standing_for_self().unwrap();
                 let mut b_opt = b0.clone_standing_for_self().unwrap();
-                assert!(is_convex_radial_sector(&default_k, &mut b_def, convex_eu, 3, step_off, tol_deg).unwrap());
-                assert!(is_convex_radial_sector(&opt_in_k, &mut b_opt, convex_eu, 3, step_off, tol_deg).unwrap());
-                assert!(!is_convex_radial_sector(&default_k, &mut b_def, concave_eu, 3, step_off, tol_deg).unwrap());
-                assert!(!is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 3, step_off, tol_deg).unwrap());
+                assert!(is_convex_radial_sector(
+                    &default_k, &mut b_def, convex_eu, 3, step_off, tol_deg
+                )
+                .unwrap());
+                assert!(is_convex_radial_sector(
+                    &opt_in_k, &mut b_opt, convex_eu, 3, step_off, tol_deg
+                )
+                .unwrap());
+                assert!(!is_convex_radial_sector(
+                    &default_k, &mut b_def, concave_eu, 3, step_off, tol_deg
+                )
+                .unwrap());
+                assert!(!is_convex_radial_sector(
+                    &opt_in_k, &mut b_opt, concave_eu, 3, step_off, tol_deg
+                )
+                .unwrap());
             }
         }
     }
@@ -1336,9 +1606,15 @@ mod tests {
         // `1 x 2 x 3` box face's UV domain (`EvaluateBinormalStepOff` -> `SM_ERR` 1001).
         b0.edge_mut(e).unwrap().tolerance = 1.0;
         let mid_t = b0.edge(e).unwrap().interval.evaluate(0.5);
-        let step_err =
-            evaluate_binormal_step_off(&default_k, &mut b0.clone_standing_for_self().unwrap(), concave_eu, mid_t, 20.0, &StepOffOptions::default())
-                .unwrap_err();
+        let step_err = evaluate_binormal_step_off(
+            &default_k,
+            &mut b0.clone_standing_for_self().unwrap(),
+            concave_eu,
+            mid_t,
+            20.0,
+            &StepOffOptions::default(),
+        )
+        .unwrap_err();
         assert!(matches!(step_err, SolidError::Upstream { code: 1001, .. }));
 
         // Default (`false`): `SER` inside `SmBoolean` falsely classifies the concave
@@ -1348,13 +1624,18 @@ mod tests {
 
         // Opt-in (`true`): propagates the step-off `Err` instead of reporting convex.
         let mut b_opt = b0;
-        let err = is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 3, true, 0.0).unwrap_err();
+        let err =
+            is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 3, true, 0.0).unwrap_err();
         assert!(matches!(err, SolidError::Upstream { code: 1001, .. }));
 
         // Without step-off (`step_off_dist == 0.0`), the concave sector still evaluates
         // as `false` under both modes, and `num_samples == 0` stays `true`.
-        assert!(!is_convex_radial_sector(&default_k, &mut b_def, concave_eu, 3, false, 0.0).unwrap());
-        assert!(!is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 3, false, 0.0).unwrap());
+        assert!(
+            !is_convex_radial_sector(&default_k, &mut b_def, concave_eu, 3, false, 0.0).unwrap()
+        );
+        assert!(
+            !is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 3, false, 0.0).unwrap()
+        );
         assert!(is_convex_radial_sector(&default_k, &mut b_def, concave_eu, 0, true, 0.0).unwrap());
         assert!(is_convex_radial_sector(&opt_in_k, &mut b_opt, concave_eu, 0, true, 0.0).unwrap());
     }
@@ -1371,7 +1652,15 @@ mod tests {
         assert_ne!(f_self, f_radial);
 
         let mid_t = b0.edge(e).unwrap().interval.evaluate(0.5);
-        let radial_at_edge = evaluate_binormal(&default_k, &mut b0, radial_eu, mid_t, false, &BinormalOptions::default()).unwrap();
+        let radial_at_edge = evaluate_binormal(
+            &default_k,
+            &mut b0,
+            radial_eu,
+            mid_t,
+            false,
+            &BinormalOptions::default(),
+        )
+        .unwrap();
 
         // Shrink only the radial partner's face UV domain around its midpoint UV so a
         // `0.2` step (`20 * 0.01`) succeeds on `concave_eu` (`1 x 2 x 3` face) and fails
@@ -1393,13 +1682,31 @@ mod tests {
             &StepOffOptions::default(),
         )
         .is_ok());
-        let radial_err =
-            evaluate_binormal_step_off(&default_k, &mut b0.clone_standing_for_self().unwrap(), radial_eu, mid_t, 0.2, &StepOffOptions::default())
-                .unwrap_err();
-        assert!(matches!(radial_err, SolidError::Upstream { code: 1001, .. }));
+        let radial_err = evaluate_binormal_step_off(
+            &default_k,
+            &mut b0.clone_standing_for_self().unwrap(),
+            radial_eu,
+            mid_t,
+            0.2,
+            &StepOffOptions::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            radial_err,
+            SolidError::Upstream { code: 1001, .. }
+        ));
 
-        assert!(is_convex_radial_sector(&default_k, &mut b0.clone_standing_for_self().unwrap(), concave_eu, 1, true, 2.0).unwrap());
-        let err = is_convex_radial_sector(&opt_in_k, &mut b0, concave_eu, 1, true, 2.0).unwrap_err();
+        assert!(is_convex_radial_sector(
+            &default_k,
+            &mut b0.clone_standing_for_self().unwrap(),
+            concave_eu,
+            1,
+            true,
+            2.0
+        )
+        .unwrap());
+        let err =
+            is_convex_radial_sector(&opt_in_k, &mut b0, concave_eu, 1, true, 2.0).unwrap_err();
         assert!(matches!(err, SolidError::Upstream { code: 1001, .. }));
     }
 
@@ -1414,41 +1721,90 @@ mod tests {
 
         let ivl = b0.edge(e).unwrap().interval;
         let mid_t = ivl.evaluate(0.5);
-        let mid_pt = b0.edge(e).unwrap().curve.as_ref().unwrap().evaluate_point(&default_k, mid_t).unwrap();
+        let mid_pt = b0
+            .edge(e)
+            .unwrap()
+            .curve
+            .as_ref()
+            .unwrap()
+            .evaluate_point(&default_k, mid_t)
+            .unwrap();
 
         // Replace the edge's 3D curve with a constant B-spline at `mid_pt` whose tangent
         // vanishes everywhere (`EvaluateBinormal` fails with `SM_ERR` 1001 even when
         // `opt_step_off == false`).
-        let pw = vec![CPoint::new(mid_pt.x, mid_pt.y, mid_pt.z, NOW), CPoint::new(mid_pt.x, mid_pt.y, mid_pt.z, NOW)];
+        let pw = vec![
+            CPoint::new(mid_pt.x, mid_pt.y, mid_pt.z, NOW),
+            CPoint::new(mid_pt.x, mid_pt.y, mid_pt.z, NOW),
+        ];
         let nl = NlCurve::new(pw, 1, vec![ivl.min(), ivl.min(), ivl.max(), ivl.max()]).unwrap();
         let mut b_const = b0.clone_standing_for_self().unwrap();
-        b_const.edge_mut(e).unwrap().curve = Some(Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::from_nurb(nl, 3, false)));
+        b_const.edge_mut(e).unwrap().curve = Some(Curve::from(
+            crate::nurbs::b_spline_curve::BSplineCurve::from_nurb(nl, 3, false),
+        ));
 
-        assert!(is_convex_radial_sector(&default_k, &mut b_const.clone_standing_for_self().unwrap(), concave_eu, 1, false, 0.0).unwrap());
-        let err = is_convex_radial_sector(&opt_in_k, &mut b_const, concave_eu, 1, false, 0.0).unwrap_err();
+        assert!(is_convex_radial_sector(
+            &default_k,
+            &mut b_const.clone_standing_for_self().unwrap(),
+            concave_eu,
+            1,
+            false,
+            0.0
+        )
+        .unwrap());
+        let err = is_convex_radial_sector(&opt_in_k, &mut b_const, concave_eu, 1, false, 0.0)
+            .unwrap_err();
         assert!(matches!(err, SolidError::Upstream { code: 1001, .. }));
 
         // Uninitialised 3D B-spline curve (`nurb == None` -> `SM_ERR` 1001) also masks as
         // `Ok(true)` by default and propagates as `Err` under opt-in.
         let mut b_uninit = b0;
-        b_uninit.edge_mut(e).unwrap().curve = Some(Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::new(3)));
-        assert!(is_convex_radial_sector(&default_k, &mut b_uninit.clone_standing_for_self().unwrap(), concave_eu, 1, false, 0.0).unwrap());
-        let uninit_err = is_convex_radial_sector(&opt_in_k, &mut b_uninit, concave_eu, 1, false, 0.0).unwrap_err();
-        assert!(matches!(uninit_err, SolidError::Upstream { code: 1001, .. }));
+        b_uninit.edge_mut(e).unwrap().curve = Some(Curve::from(
+            crate::nurbs::b_spline_curve::BSplineCurve::new(3),
+        ));
+        assert!(is_convex_radial_sector(
+            &default_k,
+            &mut b_uninit.clone_standing_for_self().unwrap(),
+            concave_eu,
+            1,
+            false,
+            0.0
+        )
+        .unwrap());
+        let uninit_err =
+            is_convex_radial_sector(&opt_in_k, &mut b_uninit, concave_eu, 1, false, 0.0)
+                .unwrap_err();
+        assert!(matches!(
+            uninit_err,
+            SolidError::Upstream { code: 1001, .. }
+        ));
 
         // Loop-less edge use (`EvaluateBinormal` -> `SM_ERR_INVALID_INPUT` 1007): `Ok(true)`
         // by default, `Err(Upstream { code: 1007 })` under opt-in.
         let (mut lone_b, lone_eu) = lone_edgeuse();
         assert!(is_convex_radial_sector(&default_k, &mut lone_b, lone_eu, 1, false, 0.0).unwrap());
-        let lone_err = is_convex_radial_sector(&opt_in_k, &mut lone_b, lone_eu, 1, false, 0.0).unwrap_err();
+        let lone_err =
+            is_convex_radial_sector(&opt_in_k, &mut lone_b, lone_eu, 1, false, 0.0).unwrap_err();
         assert!(matches!(lone_err, SolidError::Upstream { code: 1007, .. }));
 
         // Null-dereference (`edge: None`) and dangling-id errors propagate under both modes.
         let edgeless = lone_b.add_edgeuse_record(Edgeuse::default()).unwrap();
-        assert!(matches!(is_convex_radial_sector(&default_k, &mut lone_b, edgeless, 1, false, 0.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(is_convex_radial_sector(&opt_in_k, &mut lone_b, edgeless, 1, false, 0.0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            is_convex_radial_sector(&default_k, &mut lone_b, edgeless, 1, false, 0.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            is_convex_radial_sector(&opt_in_k, &mut lone_b, edgeless, 1, false, 0.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let dangling = EdgeuseId::from_index(999);
-        assert!(matches!(is_convex_radial_sector(&default_k, &mut lone_b, dangling, 1, false, 0.0), Err(SolidError::NotFound { .. })));
-        assert!(matches!(is_convex_radial_sector(&opt_in_k, &mut lone_b, dangling, 1, false, 0.0), Err(SolidError::NotFound { .. })));
+        assert!(matches!(
+            is_convex_radial_sector(&default_k, &mut lone_b, dangling, 1, false, 0.0),
+            Err(SolidError::NotFound { .. })
+        ));
+        assert!(matches!(
+            is_convex_radial_sector(&opt_in_k, &mut lone_b, dangling, 1, false, 0.0),
+            Err(SolidError::NotFound { .. })
+        ));
     }
 }

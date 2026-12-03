@@ -56,7 +56,10 @@ impl FilletSession<'_> {
         let tolerance = self.objects.target.tolerance();
         for a in &rails {
             for b in &rails {
-                if a.face != b.face || a.edge == b.edge || shares_vertex(self.objects.target, a.edge, b.edge)? {
+                if a.face != b.face
+                    || a.edge == b.edge
+                    || shares_vertex(self.objects.target, a.edge, b.edge)?
+                {
                     continue;
                 }
                 let along = edge::interval(self.objects.target, b.edge)?;
@@ -67,12 +70,23 @@ impl FilletSession<'_> {
                     };
                     // At an end of the edge, the point is beside the strip, not across it.
                     let across = closest.parameter > along.min() && closest.parameter < along.max();
-                    if across && closest.distance + tolerance < b.width && on_face(k, self.objects.target, a.face, p)? {
+                    if across
+                        && closest.distance + tolerance < b.width
+                        && on_face(k, self.objects.target, a.face, p)?
+                    {
                         self.executive.error.code = 4; // SM_FILERR_EDGE_PROBLEM
                         self.executive.error.status = 2; // SM_FIL_FAILURE
-                        self.executive.error.edge = Some(FilletObject::Topology(FilletBody::Target, EntityRef::Edge(a.edge)));
-                        self.executive.error.comment = "Fillet Solver Error: Rounds Of Two Edges Cross On A Face".into();
-                        return Err(SolidError::Upstream { operation: OP, code: 1001, entity: Some(EntityRef::Edge(a.edge)) });
+                        self.executive.error.edge = Some(FilletObject::Topology(
+                            FilletBody::Target,
+                            EntityRef::Edge(a.edge),
+                        ));
+                        self.executive.error.comment =
+                            "Fillet Solver Error: Rounds Of Two Edges Cross On A Face".into();
+                        return Err(SolidError::Upstream {
+                            operation: OP,
+                            code: 1001,
+                            entity: Some(EntityRef::Edge(a.edge)),
+                        });
                     }
                 }
             }
@@ -106,7 +120,11 @@ impl FilletSession<'_> {
                     };
                     // The rails are not trimmed yet: their interval is still
                     // the inside-out `Extent1d::new()`, whose samples lie ~1e21 away.
-                    let span = if record.interval.is_init() { curve.natural_interval() } else { record.interval };
+                    let span = if record.interval.is_init() {
+                        curve.natural_interval()
+                    } else {
+                        record.interval
+                    };
                     let (lo, hi) = (span.min(), span.max());
                     let mut points = Vec::with_capacity(SAMPLES);
                     let mut width = f64::INFINITY;
@@ -123,7 +141,12 @@ impl FilletSession<'_> {
                         // an infinite width would refuse every point tested against it.
                         continue;
                     }
-                    rails.push(Rail { edge, face, width, points });
+                    rails.push(Rail {
+                        edge,
+                        face,
+                        width,
+                        points,
+                    });
                 }
             }
         }
@@ -135,12 +158,24 @@ impl FilletSession<'_> {
 fn on_face(k: &Kernel, target: &mut Brep, face: FaceId, p: Point3) -> Result<bool> {
     let zone = zone_tol3d(k, fp2::tolerance(target, face)?);
     let mut on = PointClassification::<EntityRef>::new(zone);
-    point_3d_classify(k, target, face, p, zone, true, &mut on, Point3dClassifyOptions::default())?;
+    point_3d_classify(
+        k,
+        target,
+        face,
+        p,
+        zone,
+        true,
+        &mut on,
+        Point3dClassifyOptions::default(),
+    )?;
     Ok(on.point_class() != PointClassType::Unknown)
 }
 
 fn shares_vertex(target: &Brep, a: EdgeId, b: EdgeId) -> Result<bool> {
     let (a0, a1) = edge::start_end_vertices(target, a)?;
     let (b0, b1) = edge::start_end_vertices(target, b)?;
-    Ok([a0, a1].into_iter().flatten().any(|v| Some(v) == b0 || Some(v) == b1))
+    Ok([a0, a1]
+        .into_iter()
+        .flatten()
+        .any(|v| Some(v) == b0 || Some(v) == b1))
 }

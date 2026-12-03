@@ -87,7 +87,10 @@ fn invalid(operation: &'static str, reason: &'static str) -> SolidError {
 }
 
 fn out_of_range(operation: &'static str) -> SolidError {
-    invalid(operation, "index out of range (value array too short for the knot vector?)")
+    invalid(
+        operation,
+        "index out of range (value array too short for the knot vector?)",
+    )
 }
 
 /// `a[i]`, or `InvalidInput` when out of range.
@@ -117,12 +120,16 @@ fn rows_hold(rows: &[Vec<f64>], n: usize, m: usize) -> bool {
 
 /// Checks the byte layout before any allocation from caller-supplied dimensions.
 fn array_layout<T>(count: usize, op: &'static str) -> Result<()> {
-    std::alloc::Layout::array::<T>(count).map(|_| ()).map_err(|_| nlib(op, NlibCode::Memory))
+    std::alloc::Layout::array::<T>(count)
+        .map(|_| ())
+        .map_err(|_| nlib(op, NlibCode::Memory))
 }
 
 /// Converts a highest index to an array length without saturation or overflow.
 fn array_len<T>(last: usize, op: &'static str) -> Result<usize> {
-    let count = last.checked_add(1).ok_or_else(|| nlib(op, NlibCode::Memory))?;
+    let count = last
+        .checked_add(1)
+        .ok_or_else(|| nlib(op, NlibCode::Memory))?;
     array_layout::<T>(count, op)?;
     Ok(count)
 }
@@ -130,7 +137,9 @@ fn array_len<T>(last: usize, op: &'static str) -> Result<usize> {
 /// Reserves before zero-filling so allocation failures return through the kernel API.
 fn zeros(count: usize, op: &'static str) -> Result<Vec<f64>> {
     let mut values = Vec::new();
-    values.try_reserve_exact(count).map_err(|_| nlib(op, NlibCode::Memory))?;
+    values
+        .try_reserve_exact(count)
+        .map_err(|_| nlib(op, NlibCode::Memory))?;
     values.resize(count, 0.0);
     Ok(values)
 }
@@ -167,7 +176,13 @@ impl CurveFunction {
     /// Curve function using `fu[0..=n]` and `knots[0..=m]` of possibly larger storage.
     ///
     /// Errors with `InvalidInput` when the storage is smaller than the indices.
-    pub fn with_indices(fu: Vec<f64>, n: usize, p: usize, knots: Vec<f64>, m: usize) -> Result<Self> {
+    pub fn with_indices(
+        fu: Vec<f64>,
+        n: usize,
+        p: usize,
+        knots: Vec<f64>,
+        m: usize,
+    ) -> Result<Self> {
         if fu.len() <= n || knots.len() <= m {
             return Err(invalid(OP_CRV_WITH, "storage smaller than (n, m)"));
         }
@@ -279,7 +294,13 @@ impl CurveFunction {
         } else {
             let values_len = array_len::<f64>(n, OP_CRV_SIZE_ARRAYS)?;
             let knots_len = array_len::<f64>(m, OP_CRV_SIZE_ARRAYS)?;
-            Ok(slot.insert(Self { fu: zeros(values_len, OP_CRV_SIZE_ARRAYS)?, n, p, knots: zeros(knots_len, OP_CRV_SIZE_ARRAYS)?, m }))
+            Ok(slot.insert(Self {
+                fu: zeros(values_len, OP_CRV_SIZE_ARRAYS)?,
+                n,
+                p,
+                knots: zeros(knots_len, OP_CRV_SIZE_ARRAYS)?,
+                m,
+            }))
         }
     }
 
@@ -401,29 +422,64 @@ impl SurfaceFunction {
     /// Errors with `InvalidInput` for an empty value array, rows of different
     /// lengths, or an empty knot array. Nothing else is checked.
     pub fn new(fuv: Vec<Vec<f64>>, p: usize, q: usize, u: Vec<f64>, v: Vec<f64>) -> Result<Self> {
-        let n = fuv.len().checked_sub(1).ok_or_else(|| invalid(OP_SRF_NEW, "empty value array"))?;
+        let n = fuv
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_SRF_NEW, "empty value array"))?;
         let cols = fuv.first().map_or(0, Vec::len);
-        let m = cols.checked_sub(1).ok_or_else(|| invalid(OP_SRF_NEW, "empty value row"))?;
+        let m = cols
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_SRF_NEW, "empty value row"))?;
         if fuv.iter().any(|row| row.len() != cols) {
             return Err(invalid(OP_SRF_NEW, "value rows differ in length"));
         }
         let r = last_index(&u, OP_SRF_NEW, "empty u knot vector")?;
         let s = last_index(&v, OP_SRF_NEW, "empty v knot vector")?;
-        Ok(Self { fuv, n, m, p, q, u, r, v, s })
+        Ok(Self {
+            fuv,
+            n,
+            m,
+            p,
+            q,
+            u,
+            r,
+            v,
+            s,
+        })
     }
 
     /// Surface function using `fuv[0..=n][0..=m]`, `u[0..=r]` and `v[0..=s]` of
     /// possibly larger storage.
     ///
     /// Errors with `InvalidInput` when the storage is smaller than the indices.
-    pub fn with_indices(fuv: Vec<Vec<f64>>, n: usize, m: usize, p: usize, q: usize, u: Vec<f64>, r: usize, v: Vec<f64>, s: usize) -> Result<Self> {
+    pub fn with_indices(
+        fuv: Vec<Vec<f64>>,
+        n: usize,
+        m: usize,
+        p: usize,
+        q: usize,
+        u: Vec<f64>,
+        r: usize,
+        v: Vec<f64>,
+        s: usize,
+    ) -> Result<Self> {
         if !rows_hold(&fuv, n, m) {
             return Err(invalid(OP_SRF_WITH, "value array smaller than (n, m)"));
         }
         if u.len() <= r || v.len() <= s {
             return Err(invalid(OP_SRF_WITH, "knot array smaller than (r, s)"));
         }
-        Ok(Self { fuv, n, m, p, q, u, r, v, s })
+        Ok(Self {
+            fuv,
+            n,
+            m,
+            p,
+            q,
+            u,
+            r,
+            v,
+            s,
+        })
     }
 
     /// `(n, m, r, s)` (`N_SFuncGetArraySizes`).
@@ -441,7 +497,10 @@ impl SurfaceFunction {
     /// The value rows in use, `fuv[i][0..=m]` for `i = 0..=n` (`N_SrfFuncCntrlVal`).
     pub fn rows(&self) -> impl Iterator<Item = &[f64]> + '_ {
         let m = self.m;
-        self.fuv.iter().take(self.n.saturating_add(1)).map(move |row| row.get(..=m).unwrap_or(row))
+        self.fuv
+            .iter()
+            .take(self.n.saturating_add(1))
+            .map(move |row| row.get(..=m).unwrap_or(row))
     }
 
     /// `fuv[i][j]`, or `InvalidInput` outside the indices in use.
@@ -449,7 +508,11 @@ impl SurfaceFunction {
         if i > self.n || j > self.m {
             return Err(out_of_range(OP_SRF_VALUE));
         }
-        self.fuv.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| out_of_range(OP_SRF_VALUE))
+        self.fuv
+            .get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or_else(|| out_of_range(OP_SRF_VALUE))
     }
 
     /// The u knots in use, `U[0..=r]` (`N_SFuncGetKnots`).
@@ -466,7 +529,10 @@ impl SurfaceFunction {
 
     /// The u and v knot vectors (`N_SFuncGetKnotVectors`).
     pub fn knot_vectors(&self) -> Result<(KnotVector<'_>, KnotVector<'_>)> {
-        Ok((KnotVector::new(&self.u, self.r)?, KnotVector::new(&self.v, self.s)?))
+        Ok((
+            KnotVector::new(&self.u, self.r)?,
+            KnotVector::new(&self.v, self.s)?,
+        ))
     }
 
     /// Checks that the indices in use are at least `(nf, mf, rk, sk)`
@@ -484,7 +550,15 @@ impl SurfaceFunction {
     ///
     /// Errors with `InvalidInput` (changing nothing) when the storage cannot hold
     /// the indices.
-    pub fn set_size_indices(&mut self, n: usize, m: usize, p: usize, q: usize, r: usize, s: usize) -> Result<()> {
+    pub fn set_size_indices(
+        &mut self,
+        n: usize,
+        m: usize,
+        p: usize,
+        q: usize,
+        r: usize,
+        s: usize,
+    ) -> Result<()> {
         if !rows_hold(&self.fuv, n, m) || self.u.len() <= r || self.v.len() <= s {
             return Err(invalid(OP_SRF_SET_SIZE, "storage smaller than the indices"));
         }
@@ -509,7 +583,15 @@ impl SurfaceFunction {
     /// or [`NlibCode::Memory`] when new storage cannot be represented or reserved.
     /// The complete grid size is checked before allocating any rows; the slot is
     /// left unchanged on error.
-    pub fn size_arrays(slot: &mut Option<Self>, n: usize, m: usize, p: usize, q: usize, r: usize, s: usize) -> Result<&mut Self> {
+    pub fn size_arrays(
+        slot: &mut Option<Self>,
+        n: usize,
+        m: usize,
+        p: usize,
+        q: usize,
+        r: usize,
+        s: usize,
+    ) -> Result<&mut Self> {
         if let Some(sfn) = slot {
             sfn.is_sized(n, m, r, s)?;
             sfn.set_size_indices(n, m, p, q, r, s)?;
@@ -520,15 +602,28 @@ impl SurfaceFunction {
             let cols = array_len::<f64>(m, OP)?;
             let u_len = array_len::<f64>(r, OP)?;
             let v_len = array_len::<f64>(s, OP)?;
-            let cells = rows.checked_mul(cols).ok_or_else(|| nlib(OP, NlibCode::Memory))?;
+            let cells = rows
+                .checked_mul(cols)
+                .ok_or_else(|| nlib(OP, NlibCode::Memory))?;
             array_layout::<f64>(cells, OP)?;
 
             let mut fuv = Vec::new();
-            fuv.try_reserve_exact(rows).map_err(|_| nlib(OP, NlibCode::Memory))?;
+            fuv.try_reserve_exact(rows)
+                .map_err(|_| nlib(OP, NlibCode::Memory))?;
             for _ in 0..rows {
                 fuv.push(zeros(cols, OP)?);
             }
-            Ok(slot.insert(Self { fuv, n, m, p, q, u: zeros(u_len, OP)?, r, v: zeros(v_len, OP)?, s }))
+            Ok(slot.insert(Self {
+                fuv,
+                n,
+                m,
+                p,
+                q,
+                u: zeros(u_len, OP)?,
+                r,
+                v: zeros(v_len, OP)?,
+                s,
+            }))
         }
     }
 
@@ -561,7 +656,12 @@ impl SurfaceFunction {
             let mut t = 0.0;
             for (j, &bv) in nv.values.iter().enumerate() {
                 // Upstream reads the value storage directly.
-                let f = self.fuv.get(tmp).and_then(|row| row.get(vfirst + j)).copied().ok_or_else(|| out_of_range(OP))?;
+                let f = self
+                    .fuv
+                    .get(tmp)
+                    .and_then(|row| row.get(vfirst + j))
+                    .copied()
+                    .ok_or_else(|| out_of_range(OP))?;
                 t += bv * f;
             }
             tu.push(t);
@@ -609,14 +709,29 @@ mod tests {
     #[test]
     fn curve_param_out_of_bounds() {
         let c = quad();
-        assert!(matches!(c.eval(1.5, Side::Left), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
-        assert!(matches!(c.derivs(-0.1, Side::Right, 1), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
+        assert!(matches!(
+            c.eval(1.5, Side::Left),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
+        assert!(matches!(
+            c.derivs(-0.1, Side::Right, 1),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn curve_short_values_is_invalid_input() {
         let c = CurveFunction::new(vec![1.0], 1, vec![0.0, 0.0, 0.5, 1.0, 1.0]).unwrap();
-        assert!(matches!(c.eval(0.75, Side::Left), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            c.eval(0.75, Side::Left),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -631,7 +746,13 @@ mod tests {
         assert_eq!(c.array_sizes(), (2, 4));
         assert_eq!(c.storage(), (4, 7));
         // Grow beyond the indices in use: storage error.
-        assert!(matches!(CurveFunction::size_arrays(&mut slot, 3, 1, 4), Err(SolidError::Nlib { code: NlibCode::Storage, .. })));
+        assert!(matches!(
+            CurveFunction::size_arrays(&mut slot, 3, 1, 4),
+            Err(SolidError::Nlib {
+                code: NlibCode::Storage,
+                ..
+            })
+        ));
         let c = slot.as_mut().unwrap();
         c.compact();
         assert_eq!(c.storage(), (3, 5));
@@ -645,12 +766,25 @@ mod tests {
 
     #[test]
     fn surface_eval_bilinear() {
-        let s = SurfaceFunction::new(vec![vec![0.0, 1.0], vec![2.0, 4.0]], 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let s = SurfaceFunction::new(
+            vec![vec![0.0, 1.0], vec![2.0, 4.0]],
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let f = s.eval(0.5, 0.25, Side::Left, Side::Right).unwrap();
         // (1-u)(1-v)*0 + (1-u)v*1 + u(1-v)*2 + uv*4
         let want = 0.5 * 0.25 * 1.0 + 0.5 * 0.75 * 2.0 + 0.5 * 0.25 * 4.0;
         assert!((f - want).abs() < 1e-14);
-        assert!(matches!(s.eval(0.5, 2.0, Side::Left, Side::Left), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
+        assert!(matches!(
+            s.eval(0.5, 2.0, Side::Left, Side::Left),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -675,7 +809,13 @@ mod tests {
         for last in [usize::MAX, isize::MAX as usize / size_of::<f64>()] {
             for (n, m) in [(last, 0), (0, last)] {
                 let mut slot = None;
-                assert!(matches!(CurveFunction::size_arrays(&mut slot, n, 1, m), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+                assert!(matches!(
+                    CurveFunction::size_arrays(&mut slot, n, 1, m),
+                    Err(SolidError::Nlib {
+                        code: NlibCode::Memory,
+                        ..
+                    })
+                ));
                 assert!(slot.is_none());
             }
         }
@@ -684,9 +824,20 @@ mod tests {
     #[test]
     fn surface_sizing_rejects_unrepresentable_allocations_without_changing_slot() {
         for last in [usize::MAX, isize::MAX as usize / size_of::<f64>()] {
-            for (n, m, r, s) in [(last, 0, 0, 0), (0, last, 0, 0), (0, 0, last, 0), (0, 0, 0, last)] {
+            for (n, m, r, s) in [
+                (last, 0, 0, 0),
+                (0, last, 0, 0),
+                (0, 0, last, 0),
+                (0, 0, 0, last),
+            ] {
                 let mut slot = None;
-                assert!(matches!(SurfaceFunction::size_arrays(&mut slot, n, m, 1, 1, r, s), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+                assert!(matches!(
+                    SurfaceFunction::size_arrays(&mut slot, n, m, 1, 1, r, s),
+                    Err(SolidError::Nlib {
+                        code: NlibCode::Memory,
+                        ..
+                    })
+                ));
                 assert!(slot.is_none());
             }
         }
@@ -700,7 +851,10 @@ mod tests {
             let mut slot = None;
             assert!(matches!(
                 SurfaceFunction::size_arrays(&mut slot, n, m, 1, 1, 0, 0),
-                Err(SolidError::Nlib { operation: OP_SRF_SIZE_ARRAYS, code: NlibCode::Memory })
+                Err(SolidError::Nlib {
+                    operation: OP_SRF_SIZE_ARRAYS,
+                    code: NlibCode::Memory,
+                })
             ));
             assert!(slot.is_none());
         }
@@ -710,7 +864,13 @@ mod tests {
     fn oversized_requests_preserve_existing_functions_and_storage_errors() {
         let mut curve = Some(quad());
         let original_curve = curve.clone();
-        assert!(matches!(CurveFunction::size_arrays(&mut curve, usize::MAX, 0, 0), Err(SolidError::Nlib { code: NlibCode::Storage, .. })));
+        assert!(matches!(
+            CurveFunction::size_arrays(&mut curve, usize::MAX, 0, 0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Storage,
+                ..
+            })
+        ));
         assert_eq!(curve, original_curve);
 
         let mut surface = None;
@@ -718,7 +878,10 @@ mod tests {
         let original_surface = surface.clone();
         assert!(matches!(
             SurfaceFunction::size_arrays(&mut surface, 0, 0, 0, 0, usize::MAX, 0),
-            Err(SolidError::Nlib { code: NlibCode::Storage, .. })
+            Err(SolidError::Nlib {
+                code: NlibCode::Storage,
+                ..
+            })
         ));
         assert_eq!(surface, original_surface);
     }

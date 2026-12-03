@@ -130,9 +130,13 @@ use crate::error::{ignore_status, ignored, Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::geom_utility::p1::{line_closest_point, line_line_closest_point, line_plane_intersect};
+use crate::geom::geom_utility::p1::{
+    line_closest_point, line_line_closest_point, line_plane_intersect,
+};
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+};
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -141,7 +145,9 @@ use crate::math::{EFF_ZERO, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, INFINITE_P
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::b_spline_surface::p2::EditNotify;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, LocationType, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, LocationType, SurfParamType,
+};
 use crate::nurbs::geom::Rectangle;
 use crate::nurbs::srf_basic::Direction;
 use crate::surface::surface::p2::{TsectCurveType, SURF_OF_EXTRUSION_TYPE};
@@ -151,7 +157,8 @@ const OP_COPY: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::copy";
 const OP_REPARAM: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::reparameterize";
 const OP_STEP_INV: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::step_inversion";
 const OP_EVAL_STEP: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::evaluate_step";
-const OP_DIRECTRIX: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::create_directrix_from_point";
+const OP_DIRECTRIX: &str =
+    "surface::surf_of_extrusion::p1::SurfOfExtrusion::create_directrix_from_point";
 const OP_CONVERT: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::convert_uv";
 const OP_DROP: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::drop_point_fast";
 const OP_XFORM: &str = "surface::surf_of_extrusion::p1::SurfOfExtrusion::transform";
@@ -247,7 +254,9 @@ pub(super) fn gen_with_out_of_bounds(c: &Curve, enabled: bool) -> Option<Curve> 
 
 /// The first entry of an evaluation.
 fn first(v: &[Vec3]) -> Result<Vec3> {
-    v.first().copied().ok_or(SolidError::sm_err("surface::surf_of_extrusion::p1::first"))
+    v.first()
+        .copied()
+        .ok_or(SolidError::sm_err("surface::surf_of_extrusion::p1::first"))
 }
 
 /// A handle naming a curve in the curve solves' solutions (upstream's curve
@@ -340,7 +349,11 @@ impl SurfOfExtrusion {
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
         Ok(Self {
             base: self.base.clone_exact(),
-            gen_curve: self.gen_curve.as_ref().map(|c| c.clone_for_evaluation_depth(depth)).transpose()?,
+            gen_curve: self
+                .gen_curve
+                .as_ref()
+                .map(|c| c.clone_for_evaluation_depth(depth))
+                .transpose()?,
             origin: self.origin,
             extrusion_vec: self.extrusion_vec,
             anal_uv_domain: self.anal_uv_domain,
@@ -401,14 +414,22 @@ impl SurfOfExtrusion {
     ///
     /// `InvalidInput` for a generator not derived from `SmBSplineCurve`; those of the
     /// generator's evaluation and tests (see `Self::classify`).
-    pub fn new(k: &Kernel, gen_curve: Curve, origin: Point3, extrusion_vec: Vec3, anal_uv_domain: Extent2d, swap_uv: bool) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        gen_curve: Curve,
+        origin: Point3,
+        extrusion_vec: Vec3,
+        anal_uv_domain: Extent2d,
+        swap_uv: bool,
+    ) -> Result<Self> {
         gen_base(&gen_curve)?;
 
         // (the inside-out and STEP interval checks only log upstream)
 
         // select tol based on origin and mid Point evaluation locations
         let pnt = gen_curve.evaluate_point(k, gen_curve.natural_interval().evaluate(0.45678))?;
-        let tol = ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + origin.max_dimension() + pnt.max_dimension());
+        let tol =
+            ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + origin.max_dimension() + pnt.max_dimension());
 
         let mut surf = Self {
             base: BSplineSurface::new(),
@@ -437,19 +458,33 @@ impl SurfOfExtrusion {
     ///
     /// `InvalidInput` for a generator not derived from `SmBSplineCurve`; those of the
     /// generator's evaluations and tests (see `Self::classify`).
-    pub fn new_infinite(k: &Kernel, gen_curve: Curve, extrusion_vec: Vec3, swap_uv: bool) -> Result<Self> {
+    pub fn new_infinite(
+        k: &Kernel,
+        gen_curve: Curve,
+        extrusion_vec: Vec3,
+        swap_uv: bool,
+    ) -> Result<Self> {
         // (the inside-out check only logs upstream)
 
         // set m_vOrigin
         let crv_ivl = gen_step_interval(&gen_curve)?;
-        let origin = first(&gen_evaluate_step(k, &gen_curve, crv_ivl.evaluate(0.45678), 0)?)?;
+        let origin = first(&gen_evaluate_step(
+            k,
+            &gen_curve,
+            crv_ivl.evaluate(0.45678),
+            0,
+        )?)?;
 
         // set m_vAnalUVDomain for an infinitely long extrusion
-        let anal_uv_domain = Extent2d::from_points(Point2::new(crv_ivl.min(), -INFINITE_PARAMETER), Point2::new(crv_ivl.max(), INFINITE_PARAMETER));
+        let anal_uv_domain = Extent2d::from_points(
+            Point2::new(crv_ivl.min(), -INFINITE_PARAMETER),
+            Point2::new(crv_ivl.max(), INFINITE_PARAMETER),
+        );
 
         // select tol based on origin and mid Point evaluation locations
         let pnt = gen_curve.evaluate_point(k, gen_curve.natural_interval().evaluate(0.0))?;
-        let tol = ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + origin.max_dimension() + pnt.max_dimension());
+        let tol =
+            ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + origin.max_dimension() + pnt.max_dimension());
 
         let mut surf = Self {
             base: BSplineSurface::new(),
@@ -468,15 +503,26 @@ impl SurfOfExtrusion {
 
     /// `GetEnds` in `IsLinear` materializes a lazy line's NURB. Its owner call
     /// builds this surface, possibly adjusting the line's STEP interval first.
-    fn classify_generator(&mut self, k: &Kernel, mut gen: Curve, tol: f64, plane_point: Point3) -> Result<()> {
-        let lazy_line = matches!(gen.kind(), CurveKind::Line(line) if line.base().gw_nurb().is_none());
+    fn classify_generator(
+        &mut self,
+        k: &Kernel,
+        mut gen: Curve,
+        tol: f64,
+        plane_point: Point3,
+    ) -> Result<()> {
+        let lazy_line =
+            matches!(gen.kind(), CurveKind::Line(line) if line.base().gw_nurb().is_none());
         let linearity = if lazy_line {
             // IsLinear snapshots the domain before its virtual GetEnds call.
             let domain = gen.natural_interval();
             self.gen_curve = Some(gen);
             ignore_status(self.make_nurb(k))?;
-            gen = self.gen_curve.take().ok_or(SolidError::null_pointer(OP_GEN))?;
-            let (start, end) = ignored(gen.ends(k))?.map_or((Vec3::UNDEF, Vec3::UNDEF), |ends| (ends.start, ends.end));
+            gen = self
+                .gen_curve
+                .take()
+                .ok_or(SolidError::null_pointer(OP_GEN))?;
+            let (start, end) = ignored(gen.ends(k))?
+                .map_or((Vec3::UNDEF, Vec3::UNDEF), |ends| (ends.start, ends.end));
             Some(gen.is_linear_after_ends(k, tol, false, domain, start, end)?)
         } else {
             None
@@ -529,7 +575,10 @@ impl SurfOfExtrusion {
         }
 
         // get angle between curve planeNormal and ExtrusionVec (status ignored)
-        let angle_rad = self.curve_vec.angle_between(self.extrusion_vec).unwrap_or(0.0);
+        let angle_rad = self
+            .curve_vec
+            .angle_between(self.extrusion_vec)
+            .unwrap_or(0.0);
 
         // When close to perpendicular check by testing curve against plane perp to
         // extrusion vector
@@ -539,7 +588,11 @@ impl SurfOfExtrusion {
 
             // see if the curve lies on the plane perpendicular to the extrusion vec
             let on = gen_base(gen)?.is_on_plane(plane_point, extrusion_normal, tol, None)?;
-            self.orientation = if on.on_plane { CurveOrientType::Perpendicular } else { CurveOrientType::Independent };
+            self.orientation = if on.on_plane {
+                CurveOrientType::Perpendicular
+            } else {
+                CurveOrientType::Independent
+            };
         } else if is_zero_to_tol(angle_rad - PI / 2.0, EFF_ZERO_RAD) {
             // ExtrusionVec is in plane of ExtrusionVec
             self.orientation = CurveOrientType::Coplanar;
@@ -623,7 +676,10 @@ impl SurfOfExtrusion {
         // NewNurbSurface control points
         let mut ctrl_pts: Vec<Point3> = Vec::new();
         let mut weights: Vec<f64> = Vec::new();
-        let extrusion = [self.extrusion_vec * v_knots[0], self.extrusion_vec * v_knots[1]];
+        let extrusion = [
+            self.extrusion_vec * v_knots[0],
+            self.extrusion_vec * v_knots[1],
+        ];
         for (ii, &cp) in canon.control_points.iter().enumerate() {
             for e in extrusion {
                 ctrl_pts.push(cp + e);
@@ -634,7 +690,10 @@ impl SurfOfExtrusion {
         }
 
         // NewNurbSurface UVDomain: UInterval = Curve Interval, VInterval = Extrusion
-        let uv_domain = Extent2d::from_points(Point2::new(crv_ivl.min(), v_knots[0]), Point2::new(crv_ivl.max(), v_knots[1]));
+        let uv_domain = Extent2d::from_points(
+            Point2::new(crv_ivl.min(), v_knots[0]),
+            Point2::new(crv_ivl.max(), v_knots[1]),
+        );
 
         // Build NewNurbSurface
         let mut tmp = BSplineSurface::create_canonical(&CanonicalSurfaceData {
@@ -670,14 +729,20 @@ impl SurfOfExtrusion {
     /// reparameterises it to its own interval).
     fn adjust_gen_step_interval(&mut self, k: &Kernel, ivl: &Extent1d) -> Result<()> {
         let owner_ivl = self.owner_ivl();
-        let gen = self.gen_curve.as_mut().ok_or(SolidError::null_pointer(OP_GEN))?;
+        let gen = self
+            .gen_curve
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_GEN))?;
         adjust_generator_interval(k, gen, ivl, owner_ivl)
     }
 
     /// The interval an owned generator's `MakeNurb` reparameterises its NURB to
     /// ([`Self::gen_dir_param_extent`]); `None` while the surface has no NURB.
     fn owner_ivl(&self) -> Option<Extent1d> {
-        self.base.gw_nurb().is_some().then(|| self.gen_dir_param_extent().0)
+        self.base
+            .gw_nurb()
+            .is_some()
+            .then(|| self.gen_dir_param_extent().0)
     }
 
     // ---- access ---------------------------------------------------------------------
@@ -725,10 +790,19 @@ impl SurfOfExtrusion {
     /// The recogniser's lazy B-spline generator has the STEP interval as its NURB
     /// interval. Read that domain without making a NURB or choosing a kernel.
     pub(crate) fn natural_uv_domain_for_query(&self) -> Extent2d {
-        if self.base.gw_nurb().is_none() && matches!(self.gen_curve.as_ref().map(Curve::kind), Some(CurveKind::BSpline(_))) {
+        if self.base.gw_nurb().is_none()
+            && matches!(
+                self.gen_curve.as_ref().map(Curve::kind),
+                Some(CurveKind::BSpline(_))
+            )
+        {
             let min = self.anal_uv_domain.min();
             let max = self.anal_uv_domain.max();
-            return if self.swap_uv { Extent2d::from_bounds(min.y, min.x, max.y, max.x) } else { self.anal_uv_domain };
+            return if self.swap_uv {
+                Extent2d::from_bounds(min.y, min.x, max.y, max.x)
+            } else {
+                self.anal_uv_domain
+            };
         }
         self.base.natural_uv_domain()
     }
@@ -738,17 +812,23 @@ impl SurfOfExtrusion {
     /// [`crate::surface::surf_of_revolution::SurfOfRevolution::clone_exact`].
     #[must_use]
     pub fn clone_exact(&self) -> Self {
-        let mut copy = Self { base: self.base.clone_exact(), ..self.clone() };
-        if let (Some(dst), Some(src)) =
-            (copy.gen_curve.as_mut().and_then(|g| gen_base_mut(g).ok()), self.gen_curve.as_ref().and_then(|g| gen_base(g).ok()))
-        {
+        let mut copy = Self {
+            base: self.base.clone_exact(),
+            ..self.clone()
+        };
+        if let (Some(dst), Some(src)) = (
+            copy.gen_curve.as_mut().and_then(|g| gen_base_mut(g).ok()),
+            self.gen_curve.as_ref().and_then(|g| gen_base(g).ok()),
+        ) {
             *dst = src.clone_exact();
         }
         copy
     }
 
     fn gen(&self) -> Result<&Curve> {
-        self.gen_curve.as_ref().ok_or(SolidError::null_pointer(OP_GEN))
+        self.gen_curve
+            .as_ref()
+            .ok_or(SolidError::null_pointer(OP_GEN))
     }
 
     /// The generating curve (`GetGenCurve`).
@@ -959,7 +1039,9 @@ impl SurfOfExtrusion {
     /// Those of the generator's interval adjustment and [`Self::make_nurb`].
     pub fn adjust_step_uv_domain(&mut self, k: &Kernel, new_domain: &Extent2d) -> Result<()> {
         // no work - new UVDomain == current UVDomain
-        if new_domain.is_contained_by(&self.anal_uv_domain, EFF_ZERO) && self.anal_uv_domain.is_contained_by(new_domain, EFF_ZERO) {
+        if new_domain.is_contained_by(&self.anal_uv_domain, EFF_ZERO)
+            && self.anal_uv_domain.is_contained_by(new_domain, EFF_ZERO)
+        {
             return Ok(());
         }
 
@@ -994,7 +1076,11 @@ impl SurfOfExtrusion {
     ///
     /// Those of the corner conversions (upstream ignores them and reads the unset
     /// points) and of the generator's interval adjustment.
-    pub fn update_analytical_domain(&mut self, k: &Kernel, new_nurbs_domain: &Extent2d) -> Result<()> {
+    pub fn update_analytical_domain(
+        &mut self,
+        k: &Kernel,
+        new_nurbs_domain: &Extent2d,
+    ) -> Result<()> {
         // convert given NurbUVDomain corners into STEPUVPoints
         let min_anal_uv = self.convert_uv_from_nurbs_to_step(k, new_nurbs_domain.min())?;
         let max_anal_uv = self.convert_uv_from_nurbs_to_step(k, new_nurbs_domain.max())?;
@@ -1009,8 +1095,15 @@ impl SurfOfExtrusion {
         self.adjust_gen_step_interval(k, &u_ivl)?;
 
         // make sure m_pGenCurve Nurb domain matches crNewNurbsDomain (status ignored)
-        let gen_ivl = if self.swap_uv { new_nurbs_domain.v_interval() } else { new_nurbs_domain.u_interval() };
-        let gen = self.gen_curve.as_mut().ok_or(SolidError::null_pointer(OP_GEN))?;
+        let gen_ivl = if self.swap_uv {
+            new_nurbs_domain.v_interval()
+        } else {
+            new_nurbs_domain.u_interval()
+        };
+        let gen = self
+            .gen_curve
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_GEN))?;
         ignore_status(gen_base_mut(gen)?.scale_knot_vector(gen_ivl.min(), gen_ivl.max()))?;
 
         // recompute a m_vOrigin point to ensure that the origin is still on the genCurve
@@ -1030,25 +1123,43 @@ impl SurfOfExtrusion {
     ///
     /// `SM_ERR_NULL_POINTER` when there is no NURB to reparameterise.
     pub fn reparameterize(&mut self, k: &Kernel, trim_domain: &Extent2d) -> Result<()> {
-        if self.anal_uv_domain.is_contained_by(trim_domain, 0.0) && trim_domain.is_contained_by(&self.anal_uv_domain, 0.0) {
+        if self.anal_uv_domain.is_contained_by(trim_domain, 0.0)
+            && trim_domain.is_contained_by(&self.anal_uv_domain, 0.0)
+        {
             return Ok(());
         }
 
         // new NURB locals
-        let rect = Rectangle { ul: trim_domain.min().x, ur: trim_domain.max().x, vb: trim_domain.min().y, vt: trim_domain.max().y };
+        let rect = Rectangle {
+            ul: trim_domain.min().x,
+            ur: trim_domain.max().x,
+            vb: trim_domain.min().y,
+            vt: trim_domain.max().y,
+        };
 
         // GetOrCreateGwNurbPointer: the virtual MakeNurb (status unchecked upstream)
         if self.base.nurb.is_none() {
             ignore_status(self.make_nurb(k))?;
         }
-        let sur = self.base.nurb.as_mut().ok_or(SolidError::null_pointer(OP_REPARAM))?;
+        let sur = self
+            .base
+            .nurb
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_REPARAM))?;
 
         // set NURB Surface domain parameterization - no change in shape
         let _ = sur.reparam_to_interval(rect, Direction::UV);
 
         // Rule 2 (status ignored)
-        let gen_ivl = if self.swap_uv { trim_domain.v_interval() } else { trim_domain.u_interval() };
-        let gen = self.gen_curve.as_mut().ok_or(SolidError::null_pointer(OP_GEN))?;
+        let gen_ivl = if self.swap_uv {
+            trim_domain.v_interval()
+        } else {
+            trim_domain.u_interval()
+        };
+        let gen = self
+            .gen_curve
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_GEN))?;
         ignore_status(gen.edit_parameterization(k, &gen_ivl))?;
         Ok(())
     }
@@ -1084,7 +1195,11 @@ impl SurfOfExtrusion {
 
         // Map the STEP v-param to Nurbs v: a linear mapping
         let fraction = (step_uv.y - step_uv_domain.min().y) / step_uv_domain.y_length();
-        let nurbs_extrusion_domain = if self.swap_uv { natural_uv_domain.u_interval() } else { natural_uv_domain.v_interval() };
+        let nurbs_extrusion_domain = if self.swap_uv {
+            natural_uv_domain.u_interval()
+        } else {
+            natural_uv_domain.v_interval()
+        };
         nurbs_uv.y = nurbs_extrusion_domain.evaluate(fraction);
 
         // when SwapUV is true, remember to swap the NurbsUV values
@@ -1118,7 +1233,11 @@ impl SurfOfExtrusion {
         // STEP v-param: linear mapping:
         let step_uv_domain = self.anal_uv_domain.v_interval();
         let natural_uv_domain = self.nurb_uv_domain(OP_CONVERT)?;
-        let nurb_uv_domain = if self.swap_uv { natural_uv_domain.u_interval() } else { natural_uv_domain.v_interval() };
+        let nurb_uv_domain = if self.swap_uv {
+            natural_uv_domain.u_interval()
+        } else {
+            natural_uv_domain.v_interval()
+        };
         let fraction = (s_nurbs_uv.y - nurb_uv_domain.min()) / nurb_uv_domain.length();
         step_uv.y = step_uv_domain.evaluate(fraction);
         Ok(step_uv)
@@ -1133,7 +1252,10 @@ impl SurfOfExtrusion {
     /// outside by that comparison) stays unclamped. Both upstream bodies clamp in
     /// `m_vAnalUVDomain` and neither reads `SwapUV`.
     fn step_eval_uv(&self, k: &Kernel, uv: Point2) -> Point2 {
-        if k.fixes.extrusion_step_uses_clamped_uv && !self.is_out_of_bounds_enabled() && !self.anal_uv_domain.contains_point(uv, 0.0) {
+        if k.fixes.extrusion_step_uses_clamped_uv
+            && !self.is_out_of_bounds_enabled()
+            && !self.anal_uv_domain.contains_point(uv, 0.0)
+        {
             self.anal_uv_domain.clamp_point(uv)
         } else {
             uv
@@ -1155,7 +1277,11 @@ impl SurfOfExtrusion {
     /// generator; those of the generator's evaluation.
     pub fn evaluate_step(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize) -> Result<Vec<Vec3>> {
         // (an order above the limit is refused before the array is read)
-        let n = if hu <= 5 && hv <= 5 { (hu + 1) * (hv + 1) } else { 0 };
+        let n = if hu <= 5 && hv <= 5 {
+            (hu + 1) * (hv + 1)
+        } else {
+            0
+        };
         let mut d = vec![Vec3::ZERO; n];
         self.evaluate_step_into(k, uv, hu, hv, &mut d)?;
         Ok(d)
@@ -1168,14 +1294,23 @@ impl SurfOfExtrusion {
     /// # Errors
     ///
     /// As [`Self::evaluate_step`]; `InvalidInput` when `d` is too short.
-    pub(crate) fn evaluate_step_into(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize, d: &mut [Vec3]) -> Result<()> {
+    pub(crate) fn evaluate_step_into(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        d: &mut [Vec3],
+    ) -> Result<()> {
         // check state:
         if hu > MAX_DERIV || hv > MAX_DERIV {
             return Err(SolidError::sm_err(OP_EVAL_STEP));
         }
 
         let n = (hu + 1) * (hv + 1);
-        let d = d.get_mut(..n).ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
+        let d = d
+            .get_mut(..n)
+            .ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
 
         // Set zero derivative values - anything with a partial V term (only those to
         // be set: the rest of the caller's array is left untouched)
@@ -1273,7 +1408,9 @@ impl SurfOfExtrusion {
             let nurbs_domain = Extent2d::from_points(nurbs_uv_min, nurbs_uv_max);
 
             // map 3dPoint to NurbUV parameter
-            let (nurbs_param, location) = self.base.step_inversion(k, &nurbs_domain, point_on_surf, tol_3d, uv_guess)?;
+            let (nurbs_param, location) =
+                self.base
+                    .step_inversion(k, &nurbs_domain, point_on_surf, tol_3d, uv_guess)?;
 
             // convert NurbUV point to StepUV point
             let uv = self.convert_uv_from_nurbs_to_step(k, nurbs_param)?;
@@ -1337,7 +1474,10 @@ impl SurfOfExtrusion {
         uv.x = sol.start.parameters[0];
 
         // when point falls on a seam - remember that in the output
-        if solutions.len() > 1 && gen.is_closed(k, &ivl, tol_3d)? && ivl.is_value_on_boundary(uv.x, EFF_ZERO).0 {
+        if solutions.len() > 1
+            && gen.is_closed(k, &ivl, tol_3d)?
+            && ivl.is_value_on_boundary(uv.x, EFF_ZERO).0
+        {
             if location == LocationType::Interior {
                 location = LocationType::USeam;
             }
@@ -1396,7 +1536,17 @@ impl SurfOfExtrusion {
             if copy.base.gw_nurb().is_none() {
                 return Err(SolidError::sm_err(OP_DROP));
             }
-            return copy.drop_point_fast(k, uv_domain, op, test_point, in_pointing_vector, dist_tol, target_distance, requested, this);
+            return copy.drop_point_fast(
+                k,
+                uv_domain,
+                op,
+                test_point,
+                in_pointing_vector,
+                dist_tol,
+                target_distance,
+                requested,
+                this,
+            );
         }
 
         // init output
@@ -1406,7 +1556,11 @@ impl SurfOfExtrusion {
         let nat_domain = self.nurb_uv_domain(OP_DROP)?;
         let line_vec = self.anal_uv_domain.y_length() * self.extrusion_vec;
         let line_origin = self.origin + self.anal_uv_domain.min().y * self.extrusion_vec;
-        let ivl = if self.swap_uv { uv_domain.v_interval() } else { uv_domain.u_interval() };
+        let ivl = if self.swap_uv {
+            uv_domain.v_interval()
+        } else {
+            uv_domain.u_interval()
+        };
 
         // If we are allowing out-of-bounds eval, then the gen curve needs to too.
         let gen_own = self.gen()?;
@@ -1511,22 +1665,39 @@ impl SurfOfExtrusion {
     ///
     /// `SM_ERR` when the line misses the generator; those of the closest-point and
     /// plane computations and of [`BSplineCurve::create_line_segment`].
-    pub fn create_directrix_from_point(&self, k: &Kernel, point_on_surface: Point3, tol: f64) -> Result<BSplineCurve> {
+    pub fn create_directrix_from_point(
+        &self,
+        k: &Kernel,
+        point_on_surface: Point3,
+        tol: f64,
+    ) -> Result<BSplineCurve> {
         let mut current_height = 0.0;
 
         // switch on GenCurve Orientation
         match self.orientation {
             CurveOrientType::Linear => {
                 // get distance along line:[m_vOrigin, ExtrusionVec] to the curve line
-                current_height = line_line_closest_point(self.origin, self.extrusion_vec, self.curve_point, self.curve_vec)?.0;
+                current_height = line_line_closest_point(
+                    self.origin,
+                    self.extrusion_vec,
+                    self.curve_point,
+                    self.curve_vec,
+                )?
+                .0;
             }
             CurveOrientType::Perpendicular => {
                 // get closest point on line:[origin, ExtrusionVec] to rPointOnSurface
-                current_height = line_closest_point(self.origin, self.extrusion_vec, point_on_surface);
+                current_height =
+                    line_closest_point(self.origin, self.extrusion_vec, point_on_surface);
             }
             CurveOrientType::Independent => {
                 // Intersect line:[PointOnSurface,ExtrusionVec] with plane containing curve.
-                let line_param = line_plane_intersect(point_on_surface, self.extrusion_vec, self.origin, self.curve_vec)?;
+                let line_param = line_plane_intersect(
+                    point_on_surface,
+                    self.extrusion_vec,
+                    self.origin,
+                    self.curve_vec,
+                )?;
                 current_height = -line_param;
             }
             CurveOrientType::Coplanar | CurveOrientType::NotPlanar => {
@@ -1537,8 +1708,20 @@ impl SurfOfExtrusion {
                 let gen = self.gen()?;
 
                 // Get Curve/Line intersection (status ignored)
-                let (needs_more, mut params) = match ignored(gen.intersect_with_line(k, &curve_domain, &line, &line_domain, tol))? {
-                    Some(r) => (r.needs_more_intersections, r.solutions.iter().map(|s| s.start.parameters[1]).collect::<Vec<f64>>()),
+                let (needs_more, mut params) = match ignored(gen.intersect_with_line(
+                    k,
+                    &curve_domain,
+                    &line,
+                    &line_domain,
+                    tol,
+                ))? {
+                    Some(r) => (
+                        r.needs_more_intersections,
+                        r.solutions
+                            .iter()
+                            .map(|s| s.start.parameters[1])
+                            .collect::<Vec<f64>>(),
+                    ),
                     None => (true, Vec::new()),
                 };
 
@@ -1546,8 +1729,14 @@ impl SurfOfExtrusion {
                     let line_curve = Curve::from(line);
                     let (gen_handle, gen_analytic) = CurveHandle::gen_pair(gen);
                     let line_ivl = line_curve.natural_interval();
-                    let line_handle = CurveHandle { id: 2, ivl: line_ivl };
-                    let line_analytic = CurveHandle { id: 3, ivl: line_ivl };
+                    let line_handle = CurveHandle {
+                        id: 2,
+                        ivl: line_ivl,
+                    };
+                    let line_analytic = CurveHandle {
+                        id: 3,
+                        ivl: line_ivl,
+                    };
                     params = match ignored(gen.global_curve_intersect::<CurveHandle>(
                         k,
                         &curve_domain,
@@ -1560,7 +1749,11 @@ impl SurfOfExtrusion {
                             analytic_handles: [Some(gen_analytic), Some(line_analytic)],
                         },
                     ))? {
-                        Some(sols) => sols.as_slice().iter().map(|s| s.start.parameters[1]).collect(),
+                        Some(sols) => sols
+                            .as_slice()
+                            .iter()
+                            .map(|s| s.start.parameters[1])
+                            .collect(),
                         None => Vec::new(),
                     };
                 }
@@ -1600,7 +1793,12 @@ impl SurfOfExtrusion {
     ///
     /// `SM_ERR` for a non-isotropic scale (nothing changed); those of
     /// [`BSplineSurface::transform`].
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0, &mut |_| Ok(()))
     }
 
@@ -1618,7 +1816,8 @@ impl SurfOfExtrusion {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1639,7 +1838,8 @@ impl SurfOfExtrusion {
         if self.base.gw_nurb().is_none() {
             ignore_status(self.make_nurb(k))?;
         }
-        self.base.transform_notifying(rotate_n_move, scale, notify)?;
+        self.base
+            .transform_notifying(rotate_n_move, scale, notify)?;
 
         // transform the rest of the 3d data (status ignored)
         if let Some(gen) = self.gen_curve.as_mut() {
@@ -1665,13 +1865,19 @@ impl SurfOfExtrusion {
 /// generator-direction NURB interval is `owner_ivl` (`None` while it has no NURB): the
 /// `SmLine`, `SmHyperbola` and `SmParabola` `MakeNurb` run by the adjustment then
 /// reparameterise the rebuilt NURB to that interval (status ignored).
-fn adjust_generator_interval(k: &Kernel, gen: &mut Curve, ivl: &Extent1d, owner_ivl: Option<Extent1d>) -> Result<()> {
+fn adjust_generator_interval(
+    k: &Kernel,
+    gen: &mut Curve,
+    ivl: &Extent1d,
+    owner_ivl: Option<Extent1d>,
+) -> Result<()> {
     match gen.kind_mut() {
         CurveKind::BSpline(b) => b.adjust_step_interval(k, ivl),
         CurveKind::Ellipse(e) => e.adjust_step_interval(k, ivl, None),
         CurveKind::Hyperbola(h) => {
             let anal = h.step_interval();
-            let no_work = ivl.is_contained_by(&anal, EFF_ZERO) && anal.is_contained_by(ivl, EFF_ZERO);
+            let no_work =
+                ivl.is_contained_by(&anal, EFF_ZERO) && anal.is_contained_by(ivl, EFF_ZERO);
             h.adjust_step_interval(ivl, None)?;
             if !no_work {
                 if let Some(nurb_ivl) = owner_ivl {
@@ -1697,7 +1903,8 @@ fn adjust_generator_interval(k: &Kernel, gen: &mut Curve, ivl: &Extent1d, owner_
         }
         CurveKind::Line(l) => {
             let anal = l.step_interval();
-            let no_work = ivl.is_contained_by(&anal, EFF_ZERO) && anal.is_contained_by(ivl, EFF_ZERO);
+            let no_work =
+                ivl.is_contained_by(&anal, EFF_ZERO) && anal.is_contained_by(ivl, EFF_ZERO);
             let rebuilds = !no_work && l.base().gw_nurb().is_some();
             l.adjust_step_interval(ivl)?;
             if rebuilds {
@@ -1735,7 +1942,10 @@ fn global_curve_solve_projected(
     unit_vec: Vec3,
 ) -> Result<SolutionArray<CurveHandle>> {
     let (gen_handle, _) = CurveHandle::gen_pair(gen);
-    let other_handle = CurveHandle { id: 4, ivl: other.natural_interval() };
+    let other_handle = CurveHandle {
+        id: 4,
+        ivl: other.natural_interval(),
+    };
     let vecs = [unit_vec];
     gen.global_curve_solve::<CurveHandle>(
         k,
@@ -1744,7 +1954,11 @@ fn global_curve_solve_projected(
         other_ivl,
         SolverOperation::ProjectedIntersect,
         tol,
-        &CurveSolveOptions { target_distance: None, opt_vectors: Some(&vecs), handles: [Some(gen_handle), Some(other_handle)] },
+        &CurveSolveOptions {
+            target_distance: None,
+            opt_vectors: Some(&vecs),
+            handles: [Some(gen_handle), Some(other_handle)],
+        },
         SolutionRequested::All,
     )
 }
@@ -1784,7 +1998,9 @@ pub fn intersect_generators(
 
     // check parallel extrusion vectors
     if !other_vec.is_parallel_to(extrusion_vec, EFF_ZERO_RAD) {
-        return Ok(GeneratorIntersection { needs_more_intersections: true });
+        return Ok(GeneratorIntersection {
+            needs_more_intersections: true,
+        });
     }
 
     // locals for range solutions: which generator defines the top and bottom of the
@@ -1799,12 +2015,22 @@ pub fn intersect_generators(
     if let Some(t) = types.as_deref_mut() {
         t.clear();
     }
-    let mut result = GeneratorIntersection { needs_more_intersections: false };
+    let mut result = GeneratorIntersection {
+        needs_more_intersections: false,
+    };
 
     // Intersect 2 genCurves along a projection of the of sExtrusionVec (Unitize status
     // ignored)
     let unit_extrusion_vec = extrusion_vec.unitize_or_z();
-    let solutions = global_curve_solve_projected(k, ext_gen, &ext_gen_ivl, other_gen, &other_gen.natural_interval(), tol, unit_extrusion_vec)?;
+    let solutions = global_curve_solve_projected(
+        k,
+        ext_gen,
+        &ext_gen_ivl,
+        other_gen,
+        &other_gen.natural_interval(),
+        tol,
+        unit_extrusion_vec,
+    )?;
 
     // all done - no solutions
     if solutions.is_empty() {
@@ -1814,9 +2040,15 @@ pub fn intersect_generators(
     // map OtherIvl range onto line=OtherGenCurvePoint + param * ThisExtrusionVec
     let same_extrusion_dir = other_vec.dot(extrusion_vec) > 0.0;
     let other_line_ivl = if same_extrusion_dir {
-        Extent1d::from_min_max(other_ivl.min() * other_length / extrusion_length, other_ivl.max() * other_length / extrusion_length)
+        Extent1d::from_min_max(
+            other_ivl.min() * other_length / extrusion_length,
+            other_ivl.max() * other_length / extrusion_length,
+        )
     } else {
-        Extent1d::from_min_max(other_ivl.max() * -other_length / extrusion_length, other_ivl.min() * -other_length / extrusion_length)
+        Extent1d::from_min_max(
+            other_ivl.max() * -other_length / extrusion_length,
+            other_ivl.min() * -other_length / extrusion_length,
+        )
     };
 
     // for every curve/curve intersection solution
@@ -1839,10 +2071,15 @@ pub fn intersect_generators(
             let line_param = line_closest_point(ep, extrusion_vec, op);
 
             // map the other line interval onto the extrusion generator's line
-            let other_mapped_ivl = Extent1d::from_min_max(other_line_ivl.min() + line_param, other_line_ivl.max() + line_param);
+            let other_mapped_ivl = Extent1d::from_min_max(
+                other_line_ivl.min() + line_param,
+                other_line_ivl.max() + line_param,
+            );
 
             // intersect the MappedIvl with the ExtrusionIvl to get overlapIvl
-            let xsect_ivl = extrusion_ivl.intersect(&other_mapped_ivl).unwrap_or_else(|_| Extent1d::new());
+            let xsect_ivl = extrusion_ivl
+                .intersect(&other_mapped_ivl)
+                .unwrap_or_else(|_| Extent1d::new());
 
             // no overlap - no output curve
             if xsect_ivl.is_init() {
@@ -1858,9 +2095,23 @@ pub fn intersect_generators(
                     } else if value == extrusion_ivl.max() {
                         Some((Which::This, extrusion_ivl.max()))
                     } else if value == other_mapped_ivl.min() {
-                        Some((Which::Other, if same_extrusion_dir { other_ivl.min() } else { other_ivl.max() }))
+                        Some((
+                            Which::Other,
+                            if same_extrusion_dir {
+                                other_ivl.min()
+                            } else {
+                                other_ivl.max()
+                            },
+                        ))
                     } else if value == other_mapped_ivl.max() {
-                        Some((Which::Other, if same_extrusion_dir { other_ivl.max() } else { other_ivl.min() }))
+                        Some((
+                            Which::Other,
+                            if same_extrusion_dir {
+                                other_ivl.max()
+                            } else {
+                                other_ivl.min()
+                            },
+                        ))
                     } else {
                         None
                     }
@@ -1885,13 +2136,24 @@ pub fn intersect_generators(
             let (line_or_degenerate, tsect_type) = if xsect_ivl.length() * extrusion_length < tol {
                 // single point of contact: build degenerate curve
                 new_curve_count += 1;
-                (BSplineCurve::create_degenerate_curve(3, ep + xsect_ivl.mid() * extrusion_vec)?, TsectCurveType::Touching)
+                (
+                    BSplineCurve::create_degenerate_curve(3, ep + xsect_ivl.mid() * extrusion_vec)?,
+                    TsectCurveType::Touching,
+                )
             } else {
                 // overlap: build line
                 new_curve_count += 1;
                 (
-                    BSplineCurve::create_line_segment(3, ep + xsect_ivl.min() * extrusion_vec, ep + xsect_ivl.max() * extrusion_vec)?,
-                    if sol.solution_type == SolutionType::SingleValue { TsectCurveType::Crossing } else { TsectCurveType::RegionBoundary },
+                    BSplineCurve::create_line_segment(
+                        3,
+                        ep + xsect_ivl.min() * extrusion_vec,
+                        ep + xsect_ivl.max() * extrusion_vec,
+                    )?,
+                    if sol.solution_type == SolutionType::SingleValue {
+                        TsectCurveType::Crossing
+                    } else {
+                        TsectCurveType::RegionBoundary
+                    },
                 )
             };
 
@@ -1909,14 +2171,34 @@ pub fn intersect_generators(
         if is_range {
             let size = curves.as_deref().map_or(0, Vec::len);
             let type_at = |types: &Option<&mut Vec<TsectCurveType>>, back: usize| {
-                types.as_deref().and_then(|t| size.checked_sub(back).and_then(|i| t.get(i).copied()))
+                types
+                    .as_deref()
+                    .and_then(|t| size.checked_sub(back).and_then(|i| t.get(i).copied()))
             };
-            let both = |want: TsectCurveType| type_at(&types, 1) == Some(want) && type_at(&types, 2) == Some(want);
+            let both = |want: TsectCurveType| {
+                type_at(&types, 1) == Some(want) && type_at(&types, 2) == Some(want)
+            };
             let same_offset = |kk: usize| {
-                let c0 = offset_curve.first().and_then(|r| r.get(kk)).copied().flatten();
-                let c1 = offset_curve.get(1).and_then(|r| r.get(kk)).copied().flatten();
-                let l0 = offset_length.first().and_then(|r| r.get(kk)).copied().flatten();
-                let l1 = offset_length.get(1).and_then(|r| r.get(kk)).copied().flatten();
+                let c0 = offset_curve
+                    .first()
+                    .and_then(|r| r.get(kk))
+                    .copied()
+                    .flatten();
+                let c1 = offset_curve
+                    .get(1)
+                    .and_then(|r| r.get(kk))
+                    .copied()
+                    .flatten();
+                let l0 = offset_length
+                    .first()
+                    .and_then(|r| r.get(kk))
+                    .copied()
+                    .flatten();
+                let l1 = offset_length
+                    .get(1)
+                    .and_then(|r| r.get(kk))
+                    .copied()
+                    .flatten();
                 match (c0, c1, l0, l1) {
                     (Some(a), Some(b), Some(x), Some(y)) => a == b && is_zero(x - y),
                     _ => false,
@@ -1924,20 +2206,45 @@ pub fn intersect_generators(
             };
 
             // first simple case - coincident region bounded by 4 curves
-            if curves.is_some() && new_curve_count == 2 && both(TsectCurveType::RegionBoundary) && same_offset(0) && same_offset(1) {
+            if curves.is_some()
+                && new_curve_count == 2
+                && both(TsectCurveType::RegionBoundary)
+                && same_offset(0)
+                && same_offset(1)
+            {
                 // Add translated and trimmed copy of the appropriate GenCurve for the
                 // bottom (kk=0) and top (kk==1) boundary
                 for kk in 0..2 {
-                    let which = offset_curve.first().and_then(|r| r.get(kk)).copied().flatten().unwrap_or(Which::This);
-                    let len = offset_length.first().and_then(|r| r.get(kk)).copied().flatten().unwrap_or(0.0);
+                    let which = offset_curve
+                        .first()
+                        .and_then(|r| r.get(kk))
+                        .copied()
+                        .flatten()
+                        .unwrap_or(Which::This);
+                    let len = offset_length
+                        .first()
+                        .and_then(|r| r.get(kk))
+                        .copied()
+                        .flatten()
+                        .unwrap_or(0.0);
                     let tgt_index = usize::from(which == Which::Other);
-                    let (s, e) =
-                        (sol.start.parameters.get(tgt_index).copied().unwrap_or(0.0), sol.end.parameters.get(tgt_index).copied().unwrap_or(0.0));
+                    let (s, e) = (
+                        sol.start.parameters.get(tgt_index).copied().unwrap_or(0.0),
+                        sol.end.parameters.get(tgt_index).copied().unwrap_or(0.0),
+                    );
                     let mut trim = Extent1d::from_min_max(s.min(e), s.max(e));
                     let copied = translated_trimmed(
                         k,
-                        if which == Which::Other { other_gen } else { ext_gen },
-                        len * if tgt_index == 0 { extrusion_vec } else { other_vec },
+                        if which == Which::Other {
+                            other_gen
+                        } else {
+                            ext_gen
+                        },
+                        len * if tgt_index == 0 {
+                            extrusion_vec
+                        } else {
+                            other_vec
+                        },
                         &mut trim,
                     )?;
                     if let Some(c) = curves.as_deref_mut() {
@@ -1961,8 +2268,18 @@ pub fn intersect_generators(
                 }
 
                 // add in one translated and trimmed copy of the bottom GenCurve
-                let which = offset_curve.first().and_then(|r| r.first()).copied().flatten().unwrap_or(Which::This);
-                let len = offset_length.first().and_then(|r| r.first()).copied().flatten().unwrap_or(0.0);
+                let which = offset_curve
+                    .first()
+                    .and_then(|r| r.first())
+                    .copied()
+                    .flatten()
+                    .unwrap_or(Which::This);
+                let len = offset_length
+                    .first()
+                    .and_then(|r| r.first())
+                    .copied()
+                    .flatten()
+                    .unwrap_or(0.0);
                 let tgt_index = usize::from(which == Which::Other);
                 let mut trim = Extent1d::from_min_max(
                     sol.start.parameters.get(tgt_index).copied().unwrap_or(0.0),
@@ -1970,8 +2287,16 @@ pub fn intersect_generators(
                 );
                 let copied = translated_trimmed(
                     k,
-                    if which == Which::Other { other_gen } else { ext_gen },
-                    len * if tgt_index == 0 { extrusion_vec } else { other_vec },
+                    if which == Which::Other {
+                        other_gen
+                    } else {
+                        ext_gen
+                    },
+                    len * if tgt_index == 0 {
+                        extrusion_vec
+                    } else {
+                        other_vec
+                    },
                     &mut trim,
                 )?;
                 if let Some(c) = curves.as_deref_mut() {
@@ -2001,7 +2326,12 @@ pub fn intersect_generators(
 
 /// A copy of `curve` translated by `shift` and trimmed to `trim` (`Copy`,
 /// `Transform`, `Trim`; the last two statuses ignored).
-fn translated_trimmed(k: &Kernel, curve: &Curve, shift: Vec3, trim: &mut Extent1d) -> Result<Curve> {
+fn translated_trimmed(
+    k: &Kernel,
+    curve: &Curve,
+    shift: Vec3,
+    trim: &mut Extent1d,
+) -> Result<Curve> {
     let mut shift_rf = Axis2Placement::IDENTITY;
     shift_rf.translate(shift);
     let mut copied = curve.clone();
@@ -2023,12 +2353,25 @@ mod tests {
     #[test]
     fn lazy_transform_matches_materialized_transform() {
         let k = k();
-        let mut lazy =
-            SurfOfExtrusion::new(&k, arc_gen(), Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
+        let mut lazy = SurfOfExtrusion::new(
+            &k,
+            arc_gen(),
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         assert!(lazy.base().gw_nurb().is_none());
         lazy.transform(&k, &Axis2Placement::IDENTITY, None).unwrap();
         assert!(lazy.base().gw_nurb().is_none());
-        assert!(lazy.transform(&k, &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 3.0, 2.0))).is_err());
+        assert!(lazy
+            .transform(
+                &k,
+                &Axis2Placement::IDENTITY,
+                Some(Vec3::new(2.0, 3.0, 2.0))
+            )
+            .is_err());
         assert!(lazy.base().gw_nurb().is_none());
 
         let mut ready = lazy.clone_exact();
@@ -2039,8 +2382,15 @@ mod tests {
         ready.transform(&k, &transform, None).unwrap();
         assert!(lazy.base().gw_nurb().is_some());
         assert_eq!(lazy.origin(), ready.origin());
-        for uv in [Point2::new(0.0, 0.0), Point2::new(0.25, 0.75), Point2::new(1.0, 1.0)] {
-            assert_eq!(lazy.base().evaluate_point(uv).unwrap(), ready.base().evaluate_point(uv).unwrap());
+        for uv in [
+            Point2::new(0.0, 0.0),
+            Point2::new(0.25, 0.75),
+            Point2::new(1.0, 1.0),
+        ] {
+            assert_eq!(
+                lazy.base().evaluate_point(uv).unwrap(),
+                ready.base().evaluate_point(uv).unwrap()
+            );
         }
     }
 
@@ -2049,8 +2399,15 @@ mod tests {
         use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
         use crate::surface::surface::{Surface, SurfaceKind};
         let k = k();
-        let lazy =
-            SurfOfExtrusion::new(&k, arc_gen(), Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
+        let lazy = SurfOfExtrusion::new(
+            &k,
+            arc_gen(),
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         assert!(lazy.base().gw_nurb().is_none());
         let surf = Surface::from(lazy);
         // a lazy exact copy: makes its own NURB afresh
@@ -2074,10 +2431,19 @@ mod tests {
             }
             out
         };
-        let uvs = [Point2::new(0.0, 0.0), Point2::new(0.25, 0.75), Point2::new(0.6, 0.1), Point2::new(1.0, 1.0)];
+        let uvs = [
+            Point2::new(0.0, 0.0),
+            Point2::new(0.25, 0.75),
+            Point2::new(0.6, 0.1),
+            Point2::new(1.0, 1.0),
+        ];
         for round in 0..2 {
             for &uv in &uvs {
-                assert_eq!(eval(&surf, uv), eval(&fresh(&surf), uv), "round {round} at {uv:?}");
+                assert_eq!(
+                    eval(&surf, uv),
+                    eval(&fresh(&surf), uv),
+                    "round {round} at {uv:?}"
+                );
             }
         }
         // the made NURB is kept on the extrusion itself (no side memo), as upstream
@@ -2096,7 +2462,11 @@ mod tests {
 
     /// A planar quadratic B-spline in the z = 0 plane.
     fn arc_gen() -> Curve {
-        let pw = vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 1.0, 0.0, NOW),
+            CPoint::new(2.0, 0.0, 0.0, NOW),
+        ];
         let cur = NurbCurve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
@@ -2109,12 +2479,21 @@ mod tests {
         let mut s = SurfOfExtrusion::create_canonical(&k, Curve::from(line), Vec3::Z).unwrap();
         assert!(s.base().gw_nurb().is_some());
         assert!(gen_base(s.gen().unwrap()).unwrap().gw_nurb().is_some());
-        s.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, -2.0, 1.0, 3.0)).unwrap();
+        s.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, -2.0, 1.0, 3.0))
+            .unwrap();
         let p = s.evaluate_step_point(&k, Point2::new(0.25, 0.5)).unwrap();
         assert!((p - Vec3::new(0.25, 0.0, 0.75)).length() < 1e-12);
 
         let line = Line::from_points(Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0), 3);
-        let s = SurfOfExtrusion::new(&k, Curve::from(line), Vec3::ZERO, Vec3::Z, Extent2d::from_bounds(-0.5, -2.0, 2.0, 3.0), true).unwrap();
+        let s = SurfOfExtrusion::new(
+            &k,
+            Curve::from(line),
+            Vec3::ZERO,
+            Vec3::Z,
+            Extent2d::from_bounds(-0.5, -2.0, 2.0, 3.0),
+            true,
+        )
+        .unwrap();
         assert!(s.base().gw_nurb().is_some());
         assert!((s.curve_point - Vec3::new(-0.5, 0.0, -0.5)).length() < 1e-12);
     }
@@ -2151,7 +2530,8 @@ mod tests {
     /// constructor does not trim the generator's own STEP interval to the surface's U
     /// interval: the surface can hold a U domain that is a strict subset of `[0, 1]`.
     fn step_clamp_owned_line_surface(k: &Kernel, domain: Extent2d) -> SurfOfExtrusion {
-        let line = Line::create_line_segment(3, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), None).unwrap();
+        let line =
+            Line::create_line_segment(3, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), None).unwrap();
         SurfOfExtrusion::new(k, Curve::from(line), Point3::ZERO, Vec3::Z, domain, false).unwrap()
     }
 
@@ -2165,35 +2545,64 @@ mod tests {
         let s = step_clamp_line_surface(&k, Extent2d::from_bounds(0.0, 0.0, 1.0, 3.0), false);
         assert_eq!(s.anal_uv_domain, Extent2d::from_bounds(0.0, 0.0, 1.0, 3.0));
         assert_eq!(s.step_uv_domain(), s.anal_uv_domain);
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(0.5, 4.0)).unwrap(), Vec3::new(0.5, 0.0, 4.0));
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(0.5, 4.0)).unwrap(),
+            Vec3::new(0.5, 0.0, 4.0)
+        );
 
         // A generator whose own STEP interval is [0, 1] under a surface U domain of
         // [0.2, 0.8]: u = 0.9 is inside the generator and outside the surface.
         let s = step_clamp_owned_line_surface(&k, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
         assert_eq!(s.anal_uv_domain, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
-        assert_eq!(gen_step_interval(s.gen().unwrap()).unwrap(), Extent1d::from_min_max(0.0, 1.0));
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(0.9, 1.0)).unwrap(), Vec3::new(0.9, 0.0, 1.0));
+        assert_eq!(
+            gen_step_interval(s.gen().unwrap()).unwrap(),
+            Extent1d::from_min_max(0.0, 1.0)
+        );
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(0.9, 1.0)).unwrap(),
+            Vec3::new(0.9, 0.0, 1.0)
+        );
 
         // The matrix: position and the pure derivatives; an entry upstream does not
         // write keeps the caller's value and a short array is refused.
         let mut d = vec![Vec3::new(9.0, 9.0, 9.0); 4];
-        s.evaluate_step_into(&k, Point2::new(0.9, 4.0), 1, 1, &mut d).unwrap();
+        s.evaluate_step_into(&k, Point2::new(0.9, 4.0), 1, 1, &mut d)
+            .unwrap();
         assert_eq!(d[0], Vec3::new(0.9, 0.0, 4.0));
         assert_eq!(d[1], Vec3::Z);
         assert_eq!(d[2], Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(d[3], Vec3::new(9.0, 9.0, 9.0), "untouched entry");
         let mut short = [Vec3::ZERO; 3];
         assert_eq!(
-            s.evaluate_step_into(&k, Point2::new(0.9, 4.0), 2, 2, &mut short).unwrap_err(),
+            s.evaluate_step_into(&k, Point2::new(0.9, 4.0), 2, 2, &mut short)
+                .unwrap_err(),
             SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short")
         );
 
         // A missing generator and an order above the limit keep their exact errors.
         let empty = SurfOfExtrusion::empty();
-        assert_eq!(empty.evaluate_step_point(&k, Point2::new(0.5, 0.5)).unwrap_err(), SolidError::null_pointer(OP_GEN));
-        assert_eq!(empty.evaluate_step(&k, Point2::new(0.5, 0.5), 0, 0).unwrap_err(), SolidError::null_pointer(OP_GEN));
-        assert_eq!(s.evaluate_step(&k, Point2::new(0.5, 0.5), 6, 0).unwrap_err(), SolidError::sm_err(OP_EVAL_STEP));
-        assert_eq!(s.evaluate_step(&k, Point2::new(0.5, 0.5), 0, 6).unwrap_err(), SolidError::sm_err(OP_EVAL_STEP));
+        assert_eq!(
+            empty
+                .evaluate_step_point(&k, Point2::new(0.5, 0.5))
+                .unwrap_err(),
+            SolidError::null_pointer(OP_GEN)
+        );
+        assert_eq!(
+            empty
+                .evaluate_step(&k, Point2::new(0.5, 0.5), 0, 0)
+                .unwrap_err(),
+            SolidError::null_pointer(OP_GEN)
+        );
+        assert_eq!(
+            s.evaluate_step(&k, Point2::new(0.5, 0.5), 6, 0)
+                .unwrap_err(),
+            SolidError::sm_err(OP_EVAL_STEP)
+        );
+        assert_eq!(
+            s.evaluate_step(&k, Point2::new(0.5, 0.5), 0, 6)
+                .unwrap_err(),
+            SolidError::sm_err(OP_EVAL_STEP)
+        );
     }
 
     #[test]
@@ -2203,15 +2612,27 @@ mod tests {
 
         // V outside [0, 3] on the unit X line swept along Z.
         let s = step_clamp_line_surface(&k, Extent2d::from_bounds(0.0, 0.0, 1.0, 3.0), false);
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(0.5, 4.0)).unwrap(), Vec3::new(0.5, 0.0, 3.0));
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(0.5, 4.0)).unwrap(),
+            Vec3::new(0.5, 0.0, 3.0)
+        );
 
         // U outside the surface's [0.2, 0.8] but inside the generator's [0, 1]: the
         // clamp is the surface's.
         let s = step_clamp_owned_line_surface(&k, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
         assert_eq!(s.anal_uv_domain, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
-        assert_eq!(gen_step_interval(s.gen().unwrap()).unwrap(), Extent1d::from_min_max(0.0, 1.0));
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(0.9, 1.0)).unwrap(), Vec3::new(0.8, 0.0, 1.0));
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(0.9, 4.0)).unwrap(), Vec3::new(0.8, 0.0, 3.0));
+        assert_eq!(
+            gen_step_interval(s.gen().unwrap()).unwrap(),
+            Extent1d::from_min_max(0.0, 1.0)
+        );
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(0.9, 1.0)).unwrap(),
+            Vec3::new(0.8, 0.0, 1.0)
+        );
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(0.9, 4.0)).unwrap(),
+            Vec3::new(0.8, 0.0, 3.0)
+        );
 
         // The matrix: position and the pure derivatives, both coordinates clamped.
         let d = s.evaluate_step(&k, Point2::new(0.9, 4.0), 2, 2).unwrap();
@@ -2226,28 +2647,58 @@ mod tests {
         // `SwapUV` does not decide which domain the clamp reads (upstream ignores it
         // in both bodies).
         let swapped = step_clamp_line_surface(&k, Extent2d::from_bounds(0.0, 0.0, 1.0, 3.0), true);
-        assert_eq!(swapped.evaluate_step_point(&k, Point2::new(0.5, 4.0)).unwrap(), Vec3::new(0.5, 0.0, 3.0));
+        assert_eq!(
+            swapped
+                .evaluate_step_point(&k, Point2::new(0.5, 4.0))
+                .unwrap(),
+            Vec3::new(0.5, 0.0, 3.0)
+        );
 
         // In-domain and exact-boundary parameters are bit-identical with the fix off
         // and on.
         let off = Kernel::default();
         let inside = step_clamp_owned_line_surface(&off, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
         let on = step_clamp_owned_line_surface(&k, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
-        for uv in
-            [Point2::new(0.5, 1.5), Point2::new(0.2, 0.0), Point2::new(0.8, 3.0), Point2::new(0.2, 3.0), Point2::new(0.8, 0.0), Point2::new(0.5, 3.0)]
-        {
-            assert_eq!(on.evaluate_step_point(&k, uv).unwrap(), inside.evaluate_step_point(&off, uv).unwrap(), "point at {uv:?}");
-            assert_eq!(on.evaluate_step(&k, uv, 2, 2).unwrap(), inside.evaluate_step(&off, uv, 2, 2).unwrap(), "matrix at {uv:?}");
+        for uv in [
+            Point2::new(0.5, 1.5),
+            Point2::new(0.2, 0.0),
+            Point2::new(0.8, 3.0),
+            Point2::new(0.2, 3.0),
+            Point2::new(0.8, 0.0),
+            Point2::new(0.5, 3.0),
+        ] {
+            assert_eq!(
+                on.evaluate_step_point(&k, uv).unwrap(),
+                inside.evaluate_step_point(&off, uv).unwrap(),
+                "point at {uv:?}"
+            );
+            assert_eq!(
+                on.evaluate_step(&k, uv, 2, 2).unwrap(),
+                inside.evaluate_step(&off, uv, 2, 2).unwrap(),
+                "matrix at {uv:?}"
+            );
         }
 
         // Out-of-bounds evaluation stays the old extrapolation with the fix either
         // way.
-        let mut off_oob = step_clamp_owned_line_surface(&off, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
+        let mut off_oob =
+            step_clamp_owned_line_surface(&off, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
         off_oob.set_out_of_bounds_enabled(true);
-        let mut on_oob = step_clamp_owned_line_surface(&k, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
+        let mut on_oob =
+            step_clamp_owned_line_surface(&k, Extent2d::from_bounds(0.2, 0.0, 0.8, 3.0));
         on_oob.set_out_of_bounds_enabled(true);
-        assert_eq!(off_oob.evaluate_step_point(&off, Point2::new(0.9, 4.0)).unwrap(), Vec3::new(0.9, 0.0, 4.0));
-        assert_eq!(on_oob.evaluate_step_point(&k, Point2::new(0.9, 4.0)).unwrap(), Vec3::new(0.9, 0.0, 4.0));
+        assert_eq!(
+            off_oob
+                .evaluate_step_point(&off, Point2::new(0.9, 4.0))
+                .unwrap(),
+            Vec3::new(0.9, 0.0, 4.0)
+        );
+        assert_eq!(
+            on_oob
+                .evaluate_step_point(&k, Point2::new(0.9, 4.0))
+                .unwrap(),
+            Vec3::new(0.9, 0.0, 4.0)
+        );
     }
 
     #[test]
@@ -2256,31 +2707,69 @@ mod tests {
         // whose flag is off: `EvaluateSTEP` evaluates a copy with the surface's flag,
         // `EvaluateSTEPPoint` the generator itself.
         let mut g = arc_gen();
-        gen_base_mut(&mut g).unwrap().set_out_of_bounds_enabled(true);
+        gen_base_mut(&mut g)
+            .unwrap()
+            .set_out_of_bounds_enabled(true);
         let k = k();
-        let s = SurfOfExtrusion::new(&k, g, Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
-        assert!(gen_base(s.gen().unwrap()).unwrap().is_out_of_bounds_enabled());
+        let s = SurfOfExtrusion::new(
+            &k,
+            g,
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
+        assert!(gen_base(s.gen().unwrap())
+            .unwrap()
+            .is_out_of_bounds_enabled());
         assert!(!s.is_out_of_bounds_enabled());
         // u = 1.5 is outside both domains: the generator extrapolates for the point
         // (the quadratic's Bernstein form at 1.5 is (3, -1.5, 0)), the STEP copy
         // clamps to u = 1.
-        assert_eq!(s.evaluate_step_point(&k, Point2::new(1.5, 0.5)).unwrap(), Vec3::new(3.0, -1.5, 1.0));
-        assert_eq!(s.evaluate_step(&k, Point2::new(1.5, 0.5), 1, 1).unwrap()[0], Vec3::new(2.0, 0.0, 1.0));
+        assert_eq!(
+            s.evaluate_step_point(&k, Point2::new(1.5, 0.5)).unwrap(),
+            Vec3::new(3.0, -1.5, 1.0)
+        );
+        assert_eq!(
+            s.evaluate_step(&k, Point2::new(1.5, 0.5), 1, 1).unwrap()[0],
+            Vec3::new(2.0, 0.0, 1.0)
+        );
 
         // With the fix both clamp the parameters, so the generator's flag no longer
         // changes the point.
         let mut k_on = Kernel::default();
         k_on.fixes.extrusion_step_uses_clamped_uv = true;
-        assert_eq!(s.evaluate_step_point(&k_on, Point2::new(1.5, 0.5)).unwrap(), Vec3::new(2.0, 0.0, 1.0));
-        assert_eq!(s.evaluate_step(&k_on, Point2::new(1.5, 0.5), 1, 1).unwrap()[0], Vec3::new(2.0, 0.0, 1.0));
+        assert_eq!(
+            s.evaluate_step_point(&k_on, Point2::new(1.5, 0.5)).unwrap(),
+            Vec3::new(2.0, 0.0, 1.0)
+        );
+        assert_eq!(
+            s.evaluate_step(&k_on, Point2::new(1.5, 0.5), 1, 1).unwrap()[0],
+            Vec3::new(2.0, 0.0, 1.0)
+        );
 
         // The same generator with its flag off clamps for the point too: only the
         // generator's own flag decides `EvaluateSTEPPoint`.
         let k_off = Kernel::default();
-        let s_off = SurfOfExtrusion::new(&k_off, arc_gen(), Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false)
-            .unwrap();
-        assert!(!gen_base(s_off.gen().unwrap()).unwrap().is_out_of_bounds_enabled());
-        assert_eq!(s_off.evaluate_step_point(&k_off, Point2::new(1.5, 0.5)).unwrap(), Vec3::new(2.0, 0.0, 1.0));
+        let s_off = SurfOfExtrusion::new(
+            &k_off,
+            arc_gen(),
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
+        assert!(!gen_base(s_off.gen().unwrap())
+            .unwrap()
+            .is_out_of_bounds_enabled());
+        assert_eq!(
+            s_off
+                .evaluate_step_point(&k_off, Point2::new(1.5, 0.5))
+                .unwrap(),
+            Vec3::new(2.0, 0.0, 1.0)
+        );
     }
 
     #[test]
@@ -2297,7 +2786,9 @@ mod tests {
         .unwrap();
         s.make_nurb(&k).unwrap();
         assert_eq!(s.orientation(), CurveOrientType::Independent);
-        let n = s.convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5)).unwrap();
+        let n = s
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5))
+            .unwrap();
         let back = s.convert_uv_from_nurbs_to_step(&k, n).unwrap();
         assert!((back.x - 0.25).abs() < 1e-12 && (back.y - 1.5).abs() < 1e-12);
         assert!(s.approx_eq(&k, &s.copy().unwrap()).unwrap());
@@ -2315,10 +2806,16 @@ mod tests {
             false,
         )
         .unwrap();
-        assert!(s.convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5)).is_err());
-        assert!(s.convert_uv_from_nurbs_to_step(&k, Point2::new(0.25, 1.5)).is_err());
+        assert!(s
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5))
+            .is_err());
+        assert!(s
+            .convert_uv_from_nurbs_to_step(&k, Point2::new(0.25, 1.5))
+            .is_err());
         s.make_nurb(&k).unwrap();
-        assert!(s.convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5)).is_ok());
+        assert!(s
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(0.25, 1.5))
+            .is_ok());
     }
 
     #[test]
@@ -2365,14 +2862,22 @@ mod tests {
             let dom = s.step_uv_domain();
             let p = Point3::new(1.0, 0.0, 0.5);
             let (uv, loc) = s.step_inversion(&k, &dom, p, 1e-6, None).unwrap();
-            let want = if seam { LocationType::USeam } else { LocationType::Interior };
+            let want = if seam {
+                LocationType::USeam
+            } else {
+                LocationType::Interior
+            };
             assert_eq!(loc, want);
             assert!((uv.y - 0.25).abs() < 1e-9);
-            let (uv, _) = s.step_inversion(&k, &dom, p, 1e-6, Some(Point2::new(300.0, 0.0))).unwrap();
+            let (uv, _) = s
+                .step_inversion(&k, &dom, p, 1e-6, Some(Point2::new(300.0, 0.0)))
+                .unwrap();
             if seam {
                 assert_eq!(uv.x, dom.max().x);
             }
-            assert!(s.step_inversion(&k, &dom, Point3::new(2.0, 0.0, 0.5), 1e-6, None).is_err());
+            assert!(s
+                .step_inversion(&k, &dom, Point3::new(2.0, 0.0, 0.5), 1e-6, None)
+                .is_err());
         }
     }
 
@@ -2389,13 +2894,26 @@ mod tests {
         )
         .unwrap();
         s.make_nurb(&k).unwrap();
-        let d = s.create_directrix_from_point(&k, Point3::new(1.0, 0.5, 0.25), 1e-6).unwrap();
+        let d = s
+            .create_directrix_from_point(&k, Point3::new(1.0, 0.5, 0.25), 1e-6)
+            .unwrap();
         let a = d.evaluate_point(d.natural_interval().min()).unwrap();
         let b = d.evaluate_point(d.natural_interval().max()).unwrap();
         assert!((a.z + 1.0).abs() < 1e-12 && (b.z - 2.0).abs() < 1e-12);
         // a non-isotropic scale is refused, an isotropic one scales the vector
-        assert!(s.transform(&k, &Axis2Placement::IDENTITY, Some(Vec3::new(1.0, 2.0, 1.0))).is_err());
-        s.transform(&k, &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
+        assert!(s
+            .transform(
+                &k,
+                &Axis2Placement::IDENTITY,
+                Some(Vec3::new(1.0, 2.0, 1.0))
+            )
+            .is_err());
+        s.transform(
+            &k,
+            &Axis2Placement::IDENTITY,
+            Some(Vec3::new(2.0, 2.0, 2.0)),
+        )
+        .unwrap();
         assert_eq!(s.extrusion_vector(), Vec3::new(0.0, 0.0, 2.0));
     }
 
@@ -2422,17 +2940,39 @@ mod tests {
         use crate::surface::surface::p1::crossed_seam_or_pole;
         use crate::surface::surface::Surface;
         let k = k();
-        let pw = vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(2.0, 1.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(2.0, 1.0, 0.0, NOW),
+        ];
         let line = NurbCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         let gen = Curve::from(BSplineCurve::from_nurb(line, 1, false));
-        let lazy = SurfOfExtrusion::new(&k, gen, Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
+        let lazy = SurfOfExtrusion::new(
+            &k,
+            gen,
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         assert!(lazy.base().gw_nurb().is_none());
         let surf = Surface::from(lazy);
-        assert_eq!(surf.degree(SurfParamType::U), 0, "the stored base has no NURB");
+        assert_eq!(
+            surf.degree(SurfParamType::U),
+            0,
+            "the stored base has no NURB"
+        );
         assert_eq!(surf.degree_with_nurb(&k, SurfParamType::U).unwrap(), 1);
         assert_eq!(surf.degree_with_nurb(&k, SurfParamType::V).unwrap(), 1);
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let crossed = crossed_seam_or_pole(&k, &surf, Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), &dom).unwrap();
+        let crossed = crossed_seam_or_pole(
+            &k,
+            &surf,
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 1.0),
+            &dom,
+        )
+        .unwrap();
         assert!(!crossed, "bilinear: never a seam");
     }
 
@@ -2442,8 +2982,15 @@ mod tests {
     fn lazy_extrusion_knots_read_the_made_nurb() {
         use crate::surface::surface::{StepSurface, Surface};
         let k = k();
-        let lazy =
-            SurfOfExtrusion::new(&k, arc_gen(), Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
+        let lazy = SurfOfExtrusion::new(
+            &k,
+            arc_gen(),
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         assert!(lazy.base().gw_nurb().is_none());
         let made = lazy.clone_exact().base_with_nurb(&k).unwrap().into_owned();
         let surf = Surface::from(lazy.clone_exact());
@@ -2474,28 +3021,51 @@ mod tests {
         use crate::surface::surface::p2::SurfaceEvaluate;
         use crate::surface::surface::Surface;
         let k = k();
-        let lazy =
-            SurfOfExtrusion::new(&k, arc_gen(), Point3::ZERO, Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false).unwrap();
+        let lazy = SurfOfExtrusion::new(
+            &k,
+            arc_gen(),
+            Point3::ZERO,
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         assert!(lazy.base().gw_nurb().is_none());
         let made = lazy.clone_exact().base_with_nurb(&k).unwrap().into_owned();
         let surf = Surface::from(lazy.clone_exact());
-        assert!(surf.knots(SurfParamType::U, None).is_err(), "the stored base has none");
+        assert!(
+            surf.knots(SurfParamType::U, None).is_err(),
+            "the stored base has none"
+        );
         for param in [SurfParamType::U, SurfParamType::V] {
             let want = made.knots(param, None).unwrap();
-            assert_eq!(SurfaceEvaluate::knots(&surf, &k, param, None).unwrap(), want);
+            assert_eq!(
+                SurfaceEvaluate::knots(&surf, &k, param, None).unwrap(),
+                want
+            );
         }
         let (u_knots, _) = made.knots(SurfParamType::U, None).unwrap();
         let first = u_knots[0];
-        let snapped = surf.snap_to_knots(&k, Point2::new(first + 1e-12, 0.5), 1e-9).unwrap();
+        let snapped = surf
+            .snap_to_knots(&k, Point2::new(first + 1e-12, 0.5), 1e-9)
+            .unwrap();
         assert_eq!(snapped.x, first);
-        let dom = surf.domain_with_continuity(&k, ContinuityType::G1, Point2::new(0.5, 0.5), Vec2::new(1.0, 0.0)).unwrap();
+        let dom = surf
+            .domain_with_continuity(
+                &k,
+                ContinuityType::G1,
+                Point2::new(0.5, 0.5),
+                Vec2::new(1.0, 0.0),
+            )
+            .unwrap();
         assert!(dom.min().x <= 0.5 && dom.max().x >= 0.5, "{dom:?}");
     }
 
     #[test]
     fn seam_drop_keeps_the_inward_end() {
         let k = k();
-        let s = SurfOfExtrusion::create_canonical(&k, periodic_gen(), Vec3::new(0.0, 0.0, 2.0)).unwrap();
+        let s = SurfOfExtrusion::create_canonical(&k, periodic_gen(), Vec3::new(0.0, 0.0, 2.0))
+            .unwrap();
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let drop = |v: Option<Vec3>| {
             s.drop_point_fast::<CurveHandle>(

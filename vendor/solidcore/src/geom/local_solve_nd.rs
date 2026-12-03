@@ -70,7 +70,11 @@ use crate::math::{BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT};
 use crate::error::SM_ERR;
 
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 /// How [`LocalSolveNd::solve_it`] treats next guesses that leave the parameter
@@ -152,15 +156,22 @@ pub trait EvalNFunctions {
 
     /// Receives the solver's intervals and periodicities before solving
     /// (`SetIntervals`; the default fails with `SM_ERR`).
-    fn set_intervals(&mut self, _intervals: Option<&ExtentNd>, _periodicities: Option<&[bool]>) -> Result<()> {
-        Err(sm_err("geom::local_solve_nd::EvalNFunctions::set_intervals"))
+    fn set_intervals(
+        &mut self,
+        _intervals: Option<&ExtentNd>,
+        _periodicities: Option<&[bool]>,
+    ) -> Result<()> {
+        Err(sm_err(
+            "geom::local_solve_nd::EvalNFunctions::set_intervals",
+        ))
     }
 
     /// Evaluates the equations at `x` into `f` (same length as `x`) and, when
     /// `jacobian` is given, their partial derivatives (`jacobian[i][j] = dF_i/dx_j`).
     /// Returns true when the equation set itself decides `x` is a solution
     /// (`Evaluate`'s `rbFoundAnswer`). An `Err` is a failed evaluation.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool>;
+    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>)
+        -> Result<bool>;
 }
 
 /// Finite-difference Jacobian of `eval` at `x` with current values `f`, by central
@@ -183,7 +194,10 @@ pub fn compute_jacobian<E: EvalNFunctions + ?Sized>(
     intervals: Option<&[Extent1d]>,
 ) -> Result<()> {
     const OP: &str = "geom::local_solve_nd::compute_jacobian";
-    let short = || SolidError::InvalidInput { operation: OP, reason: "parameter array shorter than the equation count" };
+    let short = || SolidError::InvalidInput {
+        operation: OP,
+        reason: "parameter array shorter than the equation count",
+    };
     let num_eqns = f.len();
     let mut f_lo = vec![0.0; num_eqns];
     let mut f_hi = vec![0.0; num_eqns];
@@ -227,7 +241,10 @@ pub fn compute_jacobian<E: EvalNFunctions + ?Sized>(
 }
 
 fn set(v: &mut [f64], i: usize, value: f64, operation: &'static str) -> Result<()> {
-    *v.get_mut(i).ok_or(SolidError::InvalidInput { operation, reason: "index out of range" })? = value;
+    *v.get_mut(i).ok_or(SolidError::InvalidInput {
+        operation,
+        reason: "index out of range",
+    })? = value;
     Ok(())
 }
 
@@ -285,7 +302,11 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
     /// desired accuracy `SM_EFF_ZERO / 10`, 100 iterations,
     /// [`BoundaryHandler::HitsAllBoundaries`] with 3 hits, no step cutting
     /// (`SmLocalSolveNd::SmLocalSolveNd`).
-    pub fn new(evaluator: &'a mut E, intervals: Option<&'a ExtentNd>, periodicities: Option<&'a [bool]>) -> Self {
+    pub fn new(
+        evaluator: &'a mut E,
+        intervals: Option<&'a ExtentNd>,
+        periodicities: Option<&'a [bool]>,
+    ) -> Self {
         Self {
             evaluator,
             desired_accuracy: EFF_ZERO / 10.0,
@@ -392,7 +413,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
     /// be allocated (see [`Matrix::try_new`]).
     pub fn solve_it(&mut self, guess: &[f64], acceptable_accuracy: f64) -> Result<NdSolution> {
         const OP: &str = "geom::local_solve_nd::LocalSolveNd::solve_it";
-        let invalid = |reason| SolidError::InvalidInput { operation: OP, reason };
+        let invalid = |reason| SolidError::InvalidInput {
+            operation: OP,
+            reason,
+        };
         // init output
         self.termination_reason = TerminationReason::UnableToConverge;
 
@@ -411,7 +435,8 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
 
         // for function evaluators that want to look at the current intervals
         if self.evaluator.has_intervals() {
-            self.evaluator.set_intervals(self.intervals, self.periodicities)?;
+            self.evaluator
+                .set_intervals(self.intervals, self.periodicities)?;
         }
 
         // additional state for checking two kinds of clamping
@@ -427,7 +452,12 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
         equation_values.fill(BIG_DOUBLE);
 
         // first evaluation: equation values and gradients at the guess
-        let Some(mut found_answer) = eval_outcome(self.evaluator.evaluate(&solution, &mut equation_values, Some(&mut jacobian)))? else {
+        let Some(mut found_answer) = eval_outcome(self.evaluator.evaluate(
+            &solution,
+            &mut equation_values,
+            Some(&mut jacobian),
+        ))?
+        else {
             // exit case - the evaluation failed. Upstream reports the unevaluated guess as
             // found; with `skips_failed_evaluations` (WR-20; the fork's
             // tangency-labs/smlib@d5c5cfd) it is no solution, as when an evaluation fails
@@ -485,7 +515,8 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                 have_good_step = true;
 
                 // next guess and step size
-                for ((ng, &step), &cur) in next_guess.iter_mut().zip(&step_unclamped).zip(&solution) {
+                for ((ng, &step), &cur) in next_guess.iter_mut().zip(&step_unclamped).zip(&solution)
+                {
                     let this_step = step_scale * step;
                     step_size += this_step.abs();
                     *ng = cur + this_step;
@@ -498,19 +529,31 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                         return Ok(self.done(true, TerminationReason::FoundAnswerClose, solution));
                     }
                     // failure - function values are not small
-                    let reason = if clamped { TerminationReason::OutOfBounds } else { TerminationReason::UnableToConverge };
+                    let reason = if clamped {
+                        TerminationReason::OutOfBounds
+                    } else {
+                        TerminationReason::UnableToConverge
+                    };
                     return Ok(self.done(false, reason, solution));
                 }
 
                 // clamp the next guess to the parameter bounds
                 next_guess_clamped.clone_from(&next_guess);
                 if self.intervals.is_some() {
-                    clamped = self.clamp(&next_guess, &mut next_guess_clamped, &mut out_of_bounds_counts)?;
+                    clamped = self.clamp(
+                        &next_guess,
+                        &mut next_guess_clamped,
+                        &mut out_of_bounds_counts,
+                    )?;
                 }
 
                 // evaluate the equations at the next guess
                 let mut first_failed = false;
-                if let Some(found) = eval_outcome(self.evaluator.evaluate(&next_guess_clamped, &mut equation_values, Some(&mut jacobian)))? {
+                if let Some(found) = eval_outcome(self.evaluator.evaluate(
+                    &next_guess_clamped,
+                    &mut equation_values,
+                    Some(&mut jacobian),
+                ))? {
                     found_answer = found;
                 } else {
                     // exit case - the evaluation failed
@@ -523,13 +566,19 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
 
                 // accumulate the errors (with the fork's fix: a failed evaluation has no
                 // equation values)
-                next_sum_f = if self.skips_failed_evaluations && first_failed { 0.0 } else { sum_abs(&equation_values) };
+                next_sum_f = if self.skips_failed_evaluations && first_failed {
+                    0.0
+                } else {
+                    sum_abs(&equation_values)
+                };
 
                 // if clamped, compare the unscaled and scaled locations
                 if clamped {
                     // scale the step by the most severe clamping
                     let mut scale_factor = 1.0;
-                    for ((&ng, &ngc), &cur) in next_guess.iter().zip(&next_guess_clamped).zip(&solution) {
+                    for ((&ng, &ngc), &cur) in
+                        next_guess.iter().zip(&next_guess_clamped).zip(&solution)
+                    {
                         let base_step = ng - cur;
                         if base_step.abs() > EFF_ZERO {
                             let this_scale = (ngc - cur) / base_step;
@@ -542,7 +591,11 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                     // clamped noticeably (not completely truncated)?
                     if scale_factor < 1.0 - EFF_ZERO && scale_factor > 0.0 {
                         // the clamped-and-scaled location
-                        for ((ncs, &step), &cur) in next_guess_clamped_scaled.iter_mut().zip(&step_unclamped).zip(&solution) {
+                        for ((ncs, &step), &cur) in next_guess_clamped_scaled
+                            .iter_mut()
+                            .zip(&step_unclamped)
+                            .zip(&solution)
+                        {
                             let this_step = step_scale * step;
                             *ncs = cur + scale_factor * this_step;
                         }
@@ -550,11 +603,19 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                         // fix round-off over the boundary by clamping again
                         if self.intervals.is_some() {
                             let raw = next_guess_clamped_scaled.clone();
-                            self.clamp(&raw, &mut next_guess_clamped_scaled, &mut out_of_bounds_counts)?;
+                            self.clamp(
+                                &raw,
+                                &mut next_guess_clamped_scaled,
+                                &mut out_of_bounds_counts,
+                            )?;
                         }
 
                         // evaluate there
-                        let second = eval_outcome(self.evaluator.evaluate(&next_guess_clamped_scaled, &mut equation_values2, Some(&mut jacobian2)))?;
+                        let second = eval_outcome(self.evaluator.evaluate(
+                            &next_guess_clamped_scaled,
+                            &mut equation_values2,
+                            Some(&mut jacobian2),
+                        ))?;
                         if second.is_none() && first_failed {
                             // exit case - both evaluations failed
                             self.termination_reason = TerminationReason::UnableToConverge;
@@ -563,7 +624,11 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
 
                         // and see how good it is
                         let fixed = self.skips_failed_evaluations;
-                        let next_sum_f2 = if fixed && second.is_none() { 0.0 } else { sum_abs(&equation_values2) };
+                        let next_sum_f2 = if fixed && second.is_none() {
+                            0.0
+                        } else {
+                            sum_abs(&equation_values2)
+                        };
 
                         // take the scaled step if it is better (or the first failed); with
                         // the fork's fix only when it evaluated, and with its own Jacobian
@@ -606,7 +671,11 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                 }
 
                 // the error grew: try smaller steps, then the opposite direction
-                if next_sum_f >= sum_f && self.step_cutting_enabled && sum_f > self.acceptable_accuracy && step_scale.abs() > 0.0001 {
+                if next_sum_f >= sum_f
+                    && self.step_cutting_enabled
+                    && sum_f > self.acceptable_accuracy
+                    && step_scale.abs() > 0.0001
+                {
                     step_scale /= 10.0;
                     // failing miserably: perhaps a delta has the wrong sign
                     if step_scale > 0.0 && step_scale < 0.001 {
@@ -618,7 +687,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
 
             // stop when the error grows after 2 iterations but the last was good
             // enough (round-off noise after convergence)
-            if self.current_iteration > 2 && next_sum_f >= sum_f && sum_f < self.acceptable_accuracy / 100.0 {
+            if self.current_iteration > 2
+                && next_sum_f >= sum_f
+                && sum_f < self.acceptable_accuracy / 100.0
+            {
                 self.termination_reason = TerminationReason::FoundAnswerClose;
                 break;
             }
@@ -626,7 +698,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
             // stop when the error stops changing after 2 iterations and might not be
             // good enough
             let change_factor = 0.000001;
-            if self.current_iteration > 2 && (next_sum_f - sum_f).abs() < sum_f * change_factor && sum_f > self.acceptable_accuracy / 100.0 {
+            if self.current_iteration > 2
+                && (next_sum_f - sum_f).abs() < sum_f * change_factor
+                && sum_f > self.acceptable_accuracy / 100.0
+            {
                 self.termination_reason = TerminationReason::UnableToConverge;
                 break;
             }
@@ -660,7 +735,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
             }
 
             // out-of-bounds exit criteria
-            if matches!(self.boundary_handler, BoundaryHandler::TotalBoundaryHits | BoundaryHandler::HitsAllBoundaries) {
+            if matches!(
+                self.boundary_handler,
+                BoundaryHandler::TotalBoundaryHits | BoundaryHandler::HitsAllBoundaries
+            ) {
                 let mut hits_all_boundaries = true;
 
                 for (ii, count) in out_of_bounds_counts.iter_mut().enumerate() {
@@ -668,7 +746,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                         *count = 0;
                         // count a hit only when the step is large compared to the
                         // parameter's range (.001 of the span)
-                        let ext = self.intervals.and_then(|iv| iv.get(ii)).ok_or_else(|| invalid("out-of-bounds count without an interval"))?;
+                        let ext = self
+                            .intervals
+                            .and_then(|iv| iv.get(ii))
+                            .ok_or_else(|| invalid("out-of-bounds count without an interval"))?;
                         let step = step_unclamped.get(ii).copied().unwrap_or(0.0);
                         if step.abs() > 1.0e-3 * ext.length() {
                             boundary_hits += 1;
@@ -687,8 +768,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
                 }
 
                 // exit criteria - stepped out of bounds repeatedly
-                if (self.boundary_handler == BoundaryHandler::TotalBoundaryHits && boundary_hits > self.max_boundary_hits)
-                    || (self.boundary_handler == BoundaryHandler::HitsAllBoundaries && hit_all_bounds_count > 2)
+                if (self.boundary_handler == BoundaryHandler::TotalBoundaryHits
+                    && boundary_hits > self.max_boundary_hits)
+                    || (self.boundary_handler == BoundaryHandler::HitsAllBoundaries
+                        && hit_all_bounds_count > 2)
                 {
                     self.termination_reason = TerminationReason::OutOfBounds;
                     solution.clone_from(&next_guess);
@@ -705,7 +788,11 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
             solution = best_guess;
             // upstream ignores this evaluation's status; with the fork's fix a best
             // guess that cannot be evaluated is no solution (not converged)
-            let reevaluated = eval_outcome(self.evaluator.evaluate(&solution, &mut equation_values, Some(&mut jacobian)))?;
+            let reevaluated = eval_outcome(self.evaluator.evaluate(
+                &solution,
+                &mut equation_values,
+                Some(&mut jacobian),
+            ))?;
             if self.skips_failed_evaluations && reevaluated.is_none() {
                 return Ok(self.done(false, TerminationReason::UnableToConverge, solution));
             }
@@ -722,7 +809,10 @@ impl<'a, E: EvalNFunctions + ?Sized> LocalSolveNd<'a, E> {
         }
 
         // failed to converge; the termination reason was already set
-        Ok(NdSolution { found: false, x: solution })
+        Ok(NdSolution {
+            found: false,
+            x: solution,
+        })
     }
 }
 
@@ -741,7 +831,12 @@ mod tests {
     }
 
     impl EvalNFunctions for Cubic {
-        fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+        fn evaluate(
+            &mut self,
+            x: &[f64],
+            f: &mut [f64],
+            jacobian: Option<&mut Matrix>,
+        ) -> Result<bool> {
             self.calls += 1;
             let n = x.len();
             for i in 0..n {
@@ -774,7 +869,13 @@ mod tests {
     }
 
     fn cubic(fd: bool) -> Cubic {
-        Cubic { a: vec![4.0, 1.0, 1.0, 3.0], c: vec![0.5, 0.25], b: vec![1.0, 2.0], calls: 0, fd }
+        Cubic {
+            a: vec![4.0, 1.0, 1.0, 3.0],
+            c: vec![0.5, 0.25],
+            b: vec![1.0, 2.0],
+            calls: 0,
+            fd,
+        }
     }
 
     #[test]
@@ -784,7 +885,10 @@ mod tests {
         let guess = vec![0.0; 65_536];
         assert!(matches!(
             s.solve_it(&guess, EFF_ZERO_SQRT),
-            Err(SolidError::InvalidInput { operation: "geom::matrix::Matrix::try_new", reason: "matrix too large to allocate" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::matrix::Matrix::try_new",
+                reason: "matrix too large to allocate",
+            })
         ));
         assert_eq!(s.evaluator().calls, 0);
     }
@@ -796,7 +900,10 @@ mod tests {
             let mut s = LocalSolveNd::new(&mut e, None, None);
             let r = s.solve_it(&[0.0, 0.0], EFF_ZERO_SQRT).unwrap();
             assert!(r.found);
-            assert_eq!(s.termination_reason(), TerminationReason::FoundAnswerConverged);
+            assert_eq!(
+                s.termination_reason(),
+                TerminationReason::FoundAnswerConverged
+            );
             let mut f = [0.0; 2];
             cubic(false).evaluate(&r.x, &mut f, None).unwrap();
             assert!(f[0].abs() + f[1].abs() < 1e-9);
@@ -805,12 +912,21 @@ mod tests {
 
     #[test]
     fn tol_scaled_zero_of_equations() {
-        assert_eq!(crate::geom::tol::scaled_zero_of_equations(&cubic(false)), 1.0);
+        assert_eq!(
+            crate::geom::tol::scaled_zero_of_equations(&cubic(false)),
+            1.0
+        );
     }
 
     #[test]
     fn singular_jacobian_is_bad_jacobian() {
-        let mut e = Cubic { a: vec![1.0, 1.0, 0.0, 0.0], c: vec![0.0, 0.0], b: vec![1.0, 2.0], calls: 0, fd: false };
+        let mut e = Cubic {
+            a: vec![1.0, 1.0, 0.0, 0.0],
+            c: vec![0.0, 0.0],
+            b: vec![1.0, 2.0],
+            calls: 0,
+            fd: false,
+        };
         let mut s = LocalSolveNd::new(&mut e, None, None);
         let r = s.solve_it(&[0.0, 0.0], EFF_ZERO_SQRT).unwrap();
         assert!(!r.found);
@@ -821,11 +937,20 @@ mod tests {
 
     #[test]
     fn exact_guess_returns_immediately() {
-        let mut e = Cubic { a: vec![1.0], c: vec![0.0], b: vec![0.0], calls: 0, fd: false };
+        let mut e = Cubic {
+            a: vec![1.0],
+            c: vec![0.0],
+            b: vec![0.0],
+            calls: 0,
+            fd: false,
+        };
         let mut s = LocalSolveNd::new(&mut e, None, None);
         let r = s.solve_it(&[0.0], EFF_ZERO).unwrap();
         assert!(r.found);
-        assert_eq!(s.termination_reason(), TerminationReason::FoundAnswerConverged);
+        assert_eq!(
+            s.termination_reason(),
+            TerminationReason::FoundAnswerConverged
+        );
         assert_eq!(s.current_iteration(), 0);
     }
 
@@ -862,7 +987,10 @@ mod tests {
     struct Unported;
     impl EvalNFunctions for Unported {
         fn evaluate(&mut self, _: &[f64], _: &mut [f64], _: Option<&mut Matrix>) -> Result<bool> {
-            Err(SolidError::Unported { upstream: "X", unit: "y" })
+            Err(SolidError::Unported {
+                upstream: "X",
+                unit: "y",
+            })
         }
     }
 
@@ -870,7 +998,10 @@ mod tests {
     fn unported_propagates() {
         let mut e = Unported;
         let mut s = LocalSolveNd::new(&mut e, None, None);
-        assert!(matches!(s.solve_it(&[1.0], EFF_ZERO), Err(SolidError::Unported { .. })));
+        assert!(matches!(
+            s.solve_it(&[1.0], EFF_ZERO),
+            Err(SolidError::Unported { .. })
+        ));
     }
 
     #[test]
@@ -880,14 +1011,22 @@ mod tests {
             fn has_intervals(&self) -> bool {
                 true
             }
-            fn evaluate(&mut self, _: &[f64], f: &mut [f64], _: Option<&mut Matrix>) -> Result<bool> {
+            fn evaluate(
+                &mut self,
+                _: &[f64],
+                f: &mut [f64],
+                _: Option<&mut Matrix>,
+            ) -> Result<bool> {
                 f.fill(0.0);
                 Ok(true)
             }
         }
         let mut e = WantsIntervals;
         let mut s = LocalSolveNd::new(&mut e, None, None);
-        assert!(matches!(s.solve_it(&[1.0], EFF_ZERO), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            s.solve_it(&[1.0], EFF_ZERO),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
     }
 
     #[test]

@@ -18,7 +18,7 @@
 //! - **The volume:** the section's area interval, widened by the strip the corridor allows,
 //!   times the height's interval.
 //!
-//! Not upstream: upstream fork's `prism_measure.rs`, read off the kernel's body instead of a record
+//! Not upstream: SolidCraft's `prism_measure.rs`, read off the kernel's body instead of a record
 //! (docs/layers.md §1).
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
@@ -56,11 +56,17 @@ impl Interval {
         }
         // the extra allowance covers the subtraction and accumulation; never inward
         let padding = 16.0 * f64::EPSILON * (value.abs() + error + 1.0);
-        Some(Self { lo: value - error - padding, hi: value + error + padding })
+        Some(Self {
+            lo: value - error - padding,
+            hi: value + error + padding,
+        })
     }
 
     fn add(self, other: Self) -> Option<Self> {
-        Self::enclosing((self.lo + self.hi + other.lo + other.hi) * 0.5, (self.hi - self.lo + other.hi - other.lo) * 0.5)
+        Self::enclosing(
+            (self.lo + self.hi + other.lo + other.hi) * 0.5,
+            (self.hi - self.lo + other.hi - other.lo) * 0.5,
+        )
     }
 }
 
@@ -71,12 +77,20 @@ fn green_interval(segment: &Seg2, tolerance: f64) -> Option<Interval> {
     let (a, b) = (segment.start(), segment.end());
     let (length, extra) = match *segment {
         Seg2::Line { .. } => (a.distance(b), 0.0),
-        Seg2::Arc { center, radius, sweep, .. } => (radius * sweep.abs(), center.length() + radius),
+        Seg2::Arc {
+            center,
+            radius,
+            sweep,
+            ..
+        } => (radius * sweep.abs(), center.length() + radius),
         _ => return None,
     };
     let (term, bound) = segment.area_term()?;
     let scale = length + a.length() + b.length() + extra;
-    let error = 8.0 * tolerance * scale + 64.0 * tolerance * tolerance + bound + 1024.0 * f64::EPSILON * (1.0 + scale * scale);
+    let error = 8.0 * tolerance * scale
+        + 64.0 * tolerance * tolerance
+        + bound
+        + 1024.0 * f64::EPSILON * (1.0 + scale * scale);
     Interval::enclosing(term, error)
 }
 
@@ -104,7 +118,11 @@ fn cylinder_of(s: &Surface) -> Option<(Point3, Vec3, f64)> {
         SurfaceKind::Cone(c) if c.is_cylinder() => {
             let can = c.canonical();
             let a = can.origin.z_axis();
-            ((a.length() - 1.0).abs() <= 1e-12 && can.radius > 0.0).then_some((can.origin.origin(), a, can.radius))
+            ((a.length() - 1.0).abs() <= 1e-12 && can.radius > 0.0).then_some((
+                can.origin.origin(),
+                a,
+                can.radius,
+            ))
         }
         _ => None,
     }
@@ -138,7 +156,9 @@ fn net_of(s: &Surface) -> Option<Net> {
 /// weights make the hull a bound on the surface). `None` where none is proved.
 fn wall_error(surface: &Surface, d: Vec3, height: f64, work: &mut usize) -> Option<f64> {
     if let Some((_, n)) = plane_of(surface) {
-        let error = 1024.0 * f64::EPSILON * ((n.x * d.x).abs() + (n.y * d.y).abs() + (n.z * d.z).abs() + 1.0);
+        let error = 1024.0
+            * f64::EPSILON
+            * ((n.x * d.x).abs() + (n.y * d.y).abs() + (n.z * d.z).abs() + 1.0);
         return Some((n.dot(d).abs() + error) * height * 2.0);
     }
     if let Some((_, a, _)) = cylinder_of(surface) {
@@ -151,15 +171,25 @@ fn wall_error(surface: &Surface, d: Vec3, height: f64, work: &mut usize) -> Opti
         return None;
     }
     *work = work.checked_sub(count.checked_mul(4)?)?;
-    if points.iter().flatten().any(|(p, w)| !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() || !w.is_finite() || *w <= 0.0) {
+    if points.iter().flatten().any(|(p, w)| {
+        !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() || !w.is_finite() || *w <= 0.0
+    }) {
         return None;
     }
     let max_w = points.iter().flatten().map(|p| p.1).fold(0.0, f64::max);
-    let min_w = points.iter().flatten().map(|p| p.1 / max_w).fold(1.0, f64::min);
+    let min_w = points
+        .iter()
+        .flatten()
+        .map(|p| p.1 / max_w)
+        .fold(1.0, f64::min);
     if min_w < 1e-6 {
         return None;
     }
-    let magnitude = points.iter().flatten().map(|p| p.0.length()).fold(1.0, f64::max);
+    let magnitude = points
+        .iter()
+        .flatten()
+        .map(|p| p.0.length())
+        .fold(1.0, f64::max);
     let mut best = f64::INFINITY;
     for transpose in [false, true] {
         let at = |i: usize, j: usize| {
@@ -169,7 +199,11 @@ fn wall_error(surface: &Surface, d: Vec3, height: f64, work: &mut usize) -> Opti
                 points.get(i)?.get(j).copied()
             }
         };
-        let (groups, length) = if transpose { (cols, rows) } else { (rows, cols) };
+        let (groups, length) = if transpose {
+            (cols, rows)
+        } else {
+            (rows, cols)
+        };
         let mut variation: f64 = 0.0;
         let mut rank_error: f64 = 0.0;
         let mut monotone = true;
@@ -201,7 +235,9 @@ fn wall_error(surface: &Surface, d: Vec3, height: f64, work: &mut usize) -> Opti
         }
         // rank-one weights keep the normalized convex coefficients; their error is bounded by the
         // positive least weight
-        let error = 2.0 * variation + 8.0 * magnitude * rank_error / min_w.powi(2) + 2048.0 * f64::EPSILON * magnitude / min_w.powi(2);
+        let error = 2.0 * variation
+            + 8.0 * magnitude * rank_error / min_w.powi(2)
+            + 2048.0 * f64::EPSILON * magnitude / min_w.powi(2);
         best = best.min(error);
     }
     best.is_finite().then_some(best)
@@ -210,14 +246,29 @@ fn wall_error(surface: &Surface, d: Vec3, height: f64, work: &mut usize) -> Opti
 fn segment_same(a: &Seg2, b: &Seg2, tolerance: f64) -> bool {
     match (*a, *b) {
         (Seg2::Line { a, b }, Seg2::Line { a: c, b: d }) => {
-            (a.distance(c) <= tolerance && b.distance(d) <= tolerance) || (a.distance(d) <= tolerance && b.distance(c) <= tolerance)
+            (a.distance(c) <= tolerance && b.distance(d) <= tolerance)
+                || (a.distance(d) <= tolerance && b.distance(c) <= tolerance)
         }
-        (Seg2::Arc { center, radius, start, sweep }, Seg2::Arc { center: c, radius: r, start: t, sweep: s }) => {
+        (
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            },
+            Seg2::Arc {
+                center: c,
+                radius: r,
+                start: t,
+                sweep: s,
+            },
+        ) => {
             let at = |angle: f64, radius: f64| Vec2::new(angle.cos(), angle.sin()) * radius;
             center.distance(c) <= tolerance
                 && (radius - r).abs() <= tolerance
                 && (sweep.abs() - s.abs()).abs() * radius <= tolerance
-                && (at(start, radius).distance(at(t, r)) <= tolerance || at(start, radius).distance(at(t + s, r)) <= tolerance)
+                && (at(start, radius).distance(at(t, r)) <= tolerance
+                    || at(start, radius).distance(at(t + s, r)) <= tolerance)
         }
         _ => false,
     }
@@ -225,12 +276,24 @@ fn segment_same(a: &Seg2, b: &Seg2, tolerance: f64) -> bool {
 
 /// The circle a loop of arcs makes: one centre and radius, one way round, a whole turn.
 fn circle(segments: &[Seg2], tolerance: f64) -> Option<(Point2, f64)> {
-    let Seg2::Arc { center, radius, sweep: first, .. } = *segments.first()? else {
+    let Seg2::Arc {
+        center,
+        radius,
+        sweep: first,
+        ..
+    } = *segments.first()?
+    else {
         return None;
     };
     let mut sweep = 0.0;
     for s in segments {
-        let Seg2::Arc { center: c, radius: r, sweep: a, .. } = *s else {
+        let Seg2::Arc {
+            center: c,
+            radius: r,
+            sweep: a,
+            ..
+        } = *s
+        else {
             return None;
         };
         if c.distance(center) > tolerance || (r - radius).abs() > tolerance || a * first <= 0.0 {
@@ -248,7 +311,10 @@ fn loops_same(a: &CapLoop, b: &CapLoop, tolerance: f64, work: &mut usize) -> Opt
     if (a.area.lo > 0.0) != (b.area.lo > 0.0) {
         return Some(false);
     }
-    if let (Some((ca, ra)), Some((cb, rb))) = (circle(&a.segments, tolerance), circle(&b.segments, tolerance)) {
+    if let (Some((ca, ra)), Some((cb, rb))) = (
+        circle(&a.segments, tolerance),
+        circle(&b.segments, tolerance),
+    ) {
         return Some(ca.distance(cb) + (ra - rb).abs() <= tolerance);
     }
     if a.segments.len() != b.segments.len() {
@@ -290,7 +356,11 @@ fn walk(b: &Brep, f: FaceId, natural: bool) -> Option<Walk> {
     let mut uses = loops.edges.iter().zip(&loops.orientations);
     let mut out = Vec::new();
     for &count in &loops.edge_counts {
-        let mut lp: Vec<(EdgeId, bool)> = uses.by_ref().take(count).map(|(e, o)| (*e, matches!(o, OrientType::Same) == natural)).collect();
+        let mut lp: Vec<(EdgeId, bool)> = uses
+            .by_ref()
+            .take(count)
+            .map(|(e, o)| (*e, matches!(o, OrientType::Same) == natural))
+            .collect();
         if !natural {
             lp.reverse();
         }
@@ -304,11 +374,20 @@ fn face_edges(w: &Walk) -> impl Iterator<Item = EdgeId> + '_ {
 }
 
 fn face_points<'a>(b: &'a Brep, w: &'a Walk) -> impl Iterator<Item = Point3> + 'a {
-    face_edges(w).filter_map(|e| edge_run(b, e, true)).flat_map(|r| r.ends)
+    face_edges(w)
+        .filter_map(|e| edge_run(b, e, true))
+        .flat_map(|r| r.ends)
 }
 
 /// A cap's loop from its edges in order, read segment by segment, with its area enclosed.
-fn cap_loop(k: &Kernel, b: &Brep, edges: &[(EdgeId, bool)], frame: &Frame, tol: f64, work: &mut usize) -> Option<CapLoop> {
+fn cap_loop(
+    k: &Kernel,
+    b: &Brep,
+    edges: &[(EdgeId, bool)],
+    frame: &Frame,
+    tol: f64,
+    work: &mut usize,
+) -> Option<CapLoop> {
     let mut segments = Vec::new();
     let mut area = Interval::enclosing(0.0, 0.0)?;
     let mut ids = BTreeSet::new();
@@ -329,8 +408,14 @@ fn cap_loop(k: &Kernel, b: &Brep, edges: &[(EdgeId, bool)], frame: &Frame, tol: 
         runs.push(run);
     }
     // the edges run end to end round the loop, and so do the segments read off them
-    let closed = runs.iter().zip(runs.iter().cycle().skip(1)).all(|(a, b)| a.ends[1].distance(b.ends[0]) <= 2.0 * tol);
-    let joined = segments.iter().zip(segments.iter().cycle().skip(1)).all(|(a, b)| a.end().distance(b.start()) <= 2.0 * tol);
+    let closed = runs
+        .iter()
+        .zip(runs.iter().cycle().skip(1))
+        .all(|(a, b)| a.ends[1].distance(b.ends[0]) <= 2.0 * tol);
+    let joined = segments
+        .iter()
+        .zip(segments.iter().cycle().skip(1))
+        .all(|(a, b)| a.end().distance(b.start()) <= 2.0 * tol);
     (!segments.is_empty() && closed && joined).then_some(CapLoop { segments, area })
 }
 
@@ -348,7 +433,9 @@ fn wall_supports_cap(
     tol: f64,
     work: &mut usize,
 ) -> Option<bool> {
-    let spans = |ha: f64, hb: f64| !(ha.min(hb) > levels.0 + tol * 8.0 || ha.max(hb) < levels.1 - tol * 8.0);
+    let spans = |ha: f64, hb: f64| {
+        !(ha.min(hb) > levels.0 + tol * 8.0 || ha.max(hb) < levels.1 - tol * 8.0)
+    };
     if !spans(wall_levels.0, wall_levels.1) {
         return Some(false);
     }
@@ -369,7 +456,8 @@ fn wall_supports_cap(
         return Some(true);
     }
     let on_circle = |center: Point2, radius: f64| {
-        cap.iter().all(|s| matches!(*s, Seg2::Arc { center: c, radius: r, .. } if c.distance(center) + (r - radius).abs() <= tol * 8.0))
+        cap.iter()
+            .all(|s| matches!(*s, Seg2::Arc { center: c, radius: r, .. } if c.distance(center) + (r - radius).abs() <= tol * 8.0))
     };
     if let Some((o, axis, radius)) = cylinder_of(surface) {
         let (_, _, _, n) = axes(frame);
@@ -389,7 +477,11 @@ fn wall_supports_cap(
                 points.get(i)?.get(j).copied()
             }
         };
-        let (groups, length) = if transpose { (cols, rows) } else { (rows, cols) };
+        let (groups, length) = if transpose {
+            (cols, rows)
+        } else {
+            (rows, cols)
+        };
         // a degree-one ruling across: its positive rational interpolation is monotone and reaches
         // both caps
         let axial = if transpose { &u_knots } else { &v_knots };
@@ -435,8 +527,16 @@ fn wall_supports_cap(
         }
         let curve = super::profile::rational_curve(knots, &projected).ok()?;
         let iv = curve.natural_interval();
-        let ends = [curve.evaluate_point(k, iv.min()).ok()?, curve.evaluate_point(k, iv.max()).ok()?];
-        let run = Run { curve: &curve, interval: iv, forward: true, ends };
+        let ends = [
+            curve.evaluate_point(k, iv.min()).ok()?,
+            curve.evaluate_point(k, iv.max()).ok()?,
+        ];
+        let run = Run {
+            curve: &curve,
+            interval: iv,
+            forward: true,
+            ends,
+        };
         let Some(fit) = planar_pieces(k, &run, frame, tol, work, false) else {
             continue;
         };
@@ -446,7 +546,18 @@ fn wall_supports_cap(
             }
         }
         let zero = Interval::enclosing(0.0, 0.0)?;
-        let same = loops_same(&CapLoop { segments: cap.to_vec(), area: zero }, &CapLoop { segments: fit, area: zero }, tol * 8.0, work)?;
+        let same = loops_same(
+            &CapLoop {
+                segments: cap.to_vec(),
+                area: zero,
+            },
+            &CapLoop {
+                segments: fit,
+                area: zero,
+            },
+            tol * 8.0,
+            work,
+        )?;
         if same {
             return Some(true);
         }
@@ -518,15 +629,27 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
         let (origin, n) = plane_of(b.face(info.id).ok()?.surface.as_ref()?)?;
         for point in face_points(b, &info.walk) {
             let delta = point - origin;
-            let error = 1024.0 * f64::EPSILON * ((delta.x * n.x).abs() + (delta.y * n.y).abs() + (delta.z * n.z).abs() + delta.length());
-            if delta.dot(n).abs() + error > tol * 2.0 || (height(frame, point) - cap.1).abs() > tol * 2.0 {
+            let error = 1024.0
+                * f64::EPSILON
+                * ((delta.x * n.x).abs()
+                    + (delta.y * n.y).abs()
+                    + (delta.z * n.z).abs()
+                    + delta.length());
+            if delta.dot(n).abs() + error > tol * 2.0
+                || (height(frame, point) - cap.1).abs() > tol * 2.0
+            {
                 return None;
             }
         }
     }
     let mut work = 2_000_000usize;
     let cap_loops = |cap: usize, work: &mut usize| -> Option<Vec<CapLoop>> {
-        faces.get(cap)?.walk.iter().map(|lp| cap_loop(k, b, lp, frame, tol, work)).collect()
+        faces
+            .get(cap)?
+            .walk
+            .iter()
+            .map(|lp| cap_loop(k, b, lp, frame, tol, work))
+            .collect()
     };
     let loops = cap_loops(top.0, &mut work)?;
     let lower = cap_loops(bottom.0, &mut work)?;
@@ -536,7 +659,13 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
     let mut pair_work = 16_000_000usize;
     for a in &loops {
         // the bottom cap has the opposite material orientation
-        let reverse = CapLoop { segments: a.segments.clone(), area: Interval { lo: -a.area.hi, hi: -a.area.lo } };
+        let reverse = CapLoop {
+            segments: a.segments.clone(),
+            area: Interval {
+                lo: -a.area.hi,
+                hi: -a.area.lo,
+            },
+        };
         let mut matches = 0usize;
         for l in &lower {
             if loops_same(&reverse, l, tol * 8.0, &mut pair_work)? {
@@ -564,7 +693,9 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
             return None;
         }
         let heights = face_points(b, &info.walk).map(|p| height(frame, p));
-        let wall_levels = heights.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), h| (lo.min(h), hi.max(h)));
+        let wall_levels = heights.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), h| {
+            (lo.min(h), hi.max(h))
+        });
         // every wall ends on the caps' own edges: their topology, not the nearest geometry
         let (mut upper, mut lower_count) = (0usize, 0usize);
         for e in face_edges(&info.walk) {
@@ -572,7 +703,17 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
             let (on_top, on_bottom) = (top_edges.contains(&e), bottom_edges.contains(&e));
             if on_top || on_bottom {
                 let cap = planar_pieces(k, &run, frame, tol, &mut work, false)?;
-                if !wall_supports_cap(k, surface, wall_levels, &cap, height(frame, run.ends[0]), frame, (bottom.1, top.1), tol, &mut work)? {
+                if !wall_supports_cap(
+                    k,
+                    surface,
+                    wall_levels,
+                    &cap,
+                    height(frame, run.ends[0]),
+                    frame,
+                    (bottom.1, top.1),
+                    tol,
+                    &mut work,
+                )? {
                     return None;
                 }
                 if on_top {
@@ -585,7 +726,10 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
             if !matches!(run.curve.kind(), crate::curve::curve::CurveKind::Line(_)) {
                 return None;
             }
-            let (p, q) = (run.curve.evaluate_point(k, run.interval.min()).ok()?, run.curve.evaluate_point(k, run.interval.max()).ok()?);
+            let (p, q) = (
+                run.curve.evaluate_point(k, run.interval.min()).ok()?,
+                run.curve.evaluate_point(k, run.interval.max()).ok()?,
+            );
             if p.distance(run.ends[0]) > tol || q.distance(run.ends[1]) > tol {
                 return None;
             }
@@ -628,7 +772,12 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
     if volume.lo <= 0.0 || volume.hi - volume.lo > 0.001 {
         return None;
     }
-    Some(Certificate { loops, volume, lo: bottom.1, hi: top.1 })
+    Some(Certificate {
+        loops,
+        volume,
+        lo: bottom.1,
+        hi: top.1,
+    })
 }
 
 /// The material the separation proof covers: one outer loop, a convex straight outline or a
@@ -696,7 +845,10 @@ fn separated_material(loops: &[CapLoop], clearance: f64, work: &mut usize) -> Op
             }
         }
         *work = work.checked_sub(holes.len())?;
-        if holes.iter().any(|(c, r)| center.distance(*c) <= radius + r + clearance) {
+        if holes
+            .iter()
+            .any(|(c, r)| center.distance(*c) <= radius + r + clearance)
+        {
             return None;
         }
         holes.push((center, radius));
@@ -766,8 +918,18 @@ pub fn section(k: &Kernel, b: &Brep, frame: &Frame) -> Option<PrismSection> {
     }
     let o = Vec3::new(frame.origin[0], frame.origin[1], frame.origin[2]);
     // cap vertices within twice the tolerance of their levels, the levels worked from the origin
-    let tolerance = 2.0 * tol + 128.0 * f64::EPSILON * (o.length() + c.lo.abs() + c.hi.abs()).max(1.0);
-    Some(PrismSection { lo: c.lo, hi: c.hi, region: Region2 { outer: outer?, holes }, tolerance, volume: c.volume })
+    let tolerance =
+        2.0 * tol + 128.0 * f64::EPSILON * (o.length() + c.lo.abs() + c.hi.abs()).max(1.0);
+    Some(PrismSection {
+        lo: c.lo,
+        hi: c.hi,
+        region: Region2 {
+            outer: outer?,
+            holes,
+        },
+        tolerance,
+        volume: c.volume,
+    })
 }
 
 /// Whether `a` and `b` are proved the same uniform prism: along a direction one of `a`'s planar
@@ -802,7 +964,10 @@ pub fn equivalent(k: &Kernel, a: &Brep, b: &Brep) -> Option<bool> {
         let Some(cb) = certificate(k, b, size_b, &frame, tol) else {
             continue;
         };
-        if (ca.lo - cb.lo).abs() > identity_tol || (ca.hi - cb.hi).abs() > identity_tol || ca.loops.len() != cb.loops.len() {
+        if (ca.lo - cb.lo).abs() > identity_tol
+            || (ca.hi - cb.hi).abs() > identity_tol
+            || ca.loops.len() != cb.loops.len()
+        {
             return Some(false);
         }
         let mut work = 16_000_000usize;
@@ -820,7 +985,9 @@ pub fn equivalent(k: &Kernel, a: &Brep, b: &Brep) -> Option<bool> {
             let Some(i) = matched else { return Some(false) };
             *used.get_mut(i)? = true;
         }
-        let delta = (ca.volume.hi - cb.volume.lo).abs().max((cb.volume.hi - ca.volume.lo).abs());
+        let delta = (ca.volume.hi - cb.volume.lo)
+            .abs()
+            .max((cb.volume.hi - ca.volume.lo).abs());
         return Some(delta <= 1e-5 * (1.0 + ca.volume.lo.abs()));
     }
     None
@@ -850,7 +1017,11 @@ fn frame_from_normal(origin: Point3, n: Vec3) -> Option<Frame> {
     };
     let x = (axis - n * axis.dot(n)).unitize().ok()?;
     let y = n.cross(x);
-    Some(Frame { origin: [origin.x, origin.y, origin.z], x_axis: [x.x, x.y, x.z], y_axis: [y.x, y.y, y.z] })
+    Some(Frame {
+        origin: [origin.x, origin.y, origin.z],
+        x_axis: [x.x, x.y, x.z],
+        y_axis: [y.x, y.y, y.z],
+    })
 }
 
 #[cfg(test)]
@@ -862,15 +1033,30 @@ mod tests {
     /// A circle retraced is no circle, and a square run twice is no separated material.
     #[test]
     fn winding_retracing_and_uncertain_material_do_not_get_certificates() {
-        let arc = Seg2::Arc { center: Vec2::ZERO, radius: 6.0, start: 0.0, sweep: TAU };
+        let arc = Seg2::Arc {
+            center: Vec2::ZERO,
+            radius: 6.0,
+            start: 0.0,
+            sweep: TAU,
+        };
         assert!(circle(&[arc, arc.reversed(), arc], 1e-6).is_none());
         assert!(circle(&[arc], 1e-6).is_some());
         let p = |x: f64, y: f64| Vec2::new(x, y);
         let corners = [p(0.0, 0.0), p(20.0, 0.0), p(20.0, 20.0), p(0.0, 20.0)];
-        let square: Vec<Seg2> = corners.iter().zip(corners.iter().cycle().skip(1)).map(|(a, b)| Seg2::Line { a: *a, b: *b }).collect();
-        let once = CapLoop { segments: square.clone(), area: Interval::enclosing(400.0, 1e-8).unwrap() };
+        let square: Vec<Seg2> = corners
+            .iter()
+            .zip(corners.iter().cycle().skip(1))
+            .map(|(a, b)| Seg2::Line { a: *a, b: *b })
+            .collect();
+        let once = CapLoop {
+            segments: square.clone(),
+            area: Interval::enclosing(400.0, 1e-8).unwrap(),
+        };
         assert!(separated_material(std::slice::from_ref(&once), 1e-6, &mut 16_000_000).is_some());
-        let doubled = CapLoop { segments: square.iter().chain(&square).copied().collect(), area: Interval::enclosing(800.0, 1e-8).unwrap() };
+        let doubled = CapLoop {
+            segments: square.iter().chain(&square).copied().collect(),
+            area: Interval::enclosing(800.0, 1e-8).unwrap(),
+        };
         assert!(separated_material(&[doubled], 1e-6, &mut 16_000_000).is_none());
     }
 }

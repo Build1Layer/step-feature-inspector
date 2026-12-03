@@ -147,7 +147,9 @@ pub fn create_plane(k: &mut Kernel, origin: Point3, x: f64, y: f64) -> Result<Br
     let frame = xy_frame(origin);
     let mut brep = p1::create_rectangle(k, 1.0e-5, x, y, &frame)?;
     if brep.face_list().is_empty() {
-        return Err(SolidError::sm_err("primitive::api_primitives::create_plane"));
+        return Err(SolidError::sm_err(
+            "primitive::api_primitives::create_plane",
+        ));
     }
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
@@ -179,7 +181,9 @@ pub fn create_planar_circle(k: &mut Kernel, origin: Point3, radius: f64) -> Resu
     let frame = xy_frame(origin);
     let mut brep = p1::create_circle(k, 1.0e-5, radius, &frame)?;
     if brep.face_list().is_empty() {
-        return Err(SolidError::sm_err("primitive::api_primitives::create_planar_circle"));
+        return Err(SolidError::sm_err(
+            "primitive::api_primitives::create_planar_circle",
+        ));
     }
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
@@ -193,7 +197,13 @@ pub fn create_planar_circle(k: &mut Kernel, origin: Point3, radius: f64) -> Resu
 ///
 /// [`SolidError::InvalidInput`] unless every size is finite and above
 /// `SM_EFF_ZERO`; then [`SolidError::Unported`] (`SmBrep::SmBrep`).
-pub fn create_box(k: &mut Kernel, origin: Point3, length: f64, width: f64, height: f64) -> Result<Brep> {
+pub fn create_box(
+    k: &mut Kernel,
+    origin: Point3,
+    length: f64,
+    width: f64,
+    height: f64,
+) -> Result<Brep> {
     if !is_positive_dim(length) || !is_positive_dim(width) || !is_positive_dim(height) {
         return Err(SolidError::invalid_input(OP_BOX, "non-positive size"));
     }
@@ -229,7 +239,10 @@ pub fn create_sphere(k: &mut Kernel, origin: Point3, radius: f64) -> Result<Brep
 /// `SM_EFF_ZERO`; those of [`PrimitiveCreation::create_cylinder`].
 pub fn create_cylinder(k: &mut Kernel, origin: Point3, radius: f64, height: f64) -> Result<Brep> {
     if !is_positive_dim(radius) || !is_positive_dim(height) {
-        return Err(SolidError::invalid_input(OP_CYLINDER_SOLID, "non-positive radius or height"));
+        return Err(SolidError::invalid_input(
+            OP_CYLINDER_SOLID,
+            "non-positive radius or height",
+        ));
     }
     let frame = xy_frame(origin);
     let (mut pc, mut brep) = new_primitive(k)?;
@@ -248,9 +261,17 @@ pub fn create_cylinder(k: &mut Kernel, origin: Point3, radius: f64, height: f64)
 /// [`SolidError::InvalidInput`] unless the radius and height are finite and above
 /// `SM_EFF_ZERO`; those of [`Cone::create_canonical_cylinder`] and
 /// [`Cone::adjust_step_uv_domain`].
-pub fn create_cylinder_surface(k: &Kernel, origin: Point3, radius: f64, height: f64) -> Result<Cone> {
+pub fn create_cylinder_surface(
+    k: &Kernel,
+    origin: Point3,
+    radius: f64,
+    height: f64,
+) -> Result<Cone> {
     if !is_positive_dim(radius) || !is_positive_dim(height) {
-        return Err(SolidError::invalid_input(OP_CYLINDER, "non-positive radius or height"));
+        return Err(SolidError::invalid_input(
+            OP_CYLINDER,
+            "non-positive radius or height",
+        ));
     }
     let frame = xy_frame(origin);
     let mut cylinder = Cone::create_canonical_cylinder(k, &frame, radius)?;
@@ -267,9 +288,18 @@ pub fn create_cylinder_surface(k: &Kernel, origin: Point3, radius: f64, height: 
 /// [`SolidError::InvalidInput`] for a non-finite or negative radius, both radii not
 /// above `SM_EFF_ZERO`, or a height not finite and above `SM_EFF_ZERO`; then
 /// [`SolidError::Unported`] (`SmBrep::SmBrep`).
-pub fn create_cone(k: &mut Kernel, origin: Point3, radius_base: f64, radius_top: f64, height: f64) -> Result<Brep> {
+pub fn create_cone(
+    k: &mut Kernel,
+    origin: Point3,
+    radius_base: f64,
+    radius_top: f64,
+    height: f64,
+) -> Result<Brep> {
     if !cone_dims_valid(radius_base, radius_top, height) {
-        return Err(SolidError::invalid_input(OP_CONE, "invalid cone dimensions"));
+        return Err(SolidError::invalid_input(
+            OP_CONE,
+            "invalid cone dimensions",
+        ));
     }
     partial_cone(k, origin, radius_base, radius_top, height, 0.0, 360.0)
 }
@@ -282,12 +312,22 @@ pub fn create_cone(k: &mut Kernel, origin: Point3, radius_base: f64, radius_top:
 ///
 /// [`SolidError::InvalidInput`] as [`create_cone`]; those of [`Cone::create_canonical`]
 /// and [`Cone::adjust_step_uv_domain`].
-pub fn create_cone_surface(k: &Kernel, origin: Point3, radius_base: f64, radius_top: f64, height: f64) -> Result<Cone> {
+pub fn create_cone_surface(
+    k: &Kernel,
+    origin: Point3,
+    radius_base: f64,
+    radius_top: f64,
+    height: f64,
+) -> Result<Cone> {
     if !cone_dims_valid(radius_base, radius_top, height) {
-        return Err(SolidError::invalid_input(OP_CONE_SURFACE, "invalid cone dimensions"));
+        return Err(SolidError::invalid_input(
+            OP_CONE_SURFACE,
+            "invalid cone dimensions",
+        ));
     }
     let frame = xy_frame(origin);
-    let mut cone = Cone::create_canonical(k, &frame, radius_base, radius_top, height, false, false)?;
+    let mut cone =
+        Cone::create_canonical(k, &frame, radius_base, radius_top, height, false, false)?;
     cone.adjust_step_uv_domain(k, &extent_from_zero(360.0, height))?;
     Ok(cone)
 }
@@ -299,7 +339,12 @@ pub fn create_cone_surface(k: &Kernel, origin: Point3, radius_base: f64, radius_
 /// # Errors
 ///
 /// [`SolidError::Unported`] (`SmBrep::SmBrep`).
-pub fn create_torus(k: &mut Kernel, origin: Point3, radius_major: f64, radius_minor: f64) -> Result<Brep> {
+pub fn create_torus(
+    k: &mut Kernel,
+    origin: Point3,
+    radius_major: f64,
+    radius_minor: f64,
+) -> Result<Brep> {
     partial_torus(k, origin, radius_major, radius_minor, 0.0, 360.0)
 }
 
@@ -311,9 +356,21 @@ pub fn create_torus(k: &mut Kernel, origin: Point3, radius_major: f64, radius_mi
 ///
 /// Those of [`Torus::create_canonical`] (`SM_ERR` for a radius not above
 /// `SM_EFF_ZERO`).
-pub fn create_torus_surface(k: &Kernel, origin: Point3, radius_major: f64, radius_minor: f64) -> Result<Torus> {
+pub fn create_torus_surface(
+    k: &Kernel,
+    origin: Point3,
+    radius_major: f64,
+    radius_minor: f64,
+) -> Result<Torus> {
     let frame = xy_frame(origin);
-    Torus::create_canonical(k, &frame, radius_major, radius_minor, TorusOptions::default(), None)
+    Torus::create_canonical(
+        k,
+        &frame,
+        radius_major,
+        radius_minor,
+        TorusOptions::default(),
+        None,
+    )
 }
 
 /// The solid pyramid on the square base of side `length` centred at `base_center` in
@@ -330,9 +387,17 @@ pub fn create_torus_surface(k: &Kernel, origin: Point3, radius_major: f64, radiu
 /// [`SolidError::InvalidInput`] for a length or height not above `0` (NaN passes, as
 /// upstream); those of [`Line::create_line_segment`] for the edges (corners that
 /// coincide), of the face builder and of the stitching.
-pub fn create_pyramid(k: &mut Kernel, base_center: Point3, length: f64, height: f64) -> Result<Brep> {
+pub fn create_pyramid(
+    k: &mut Kernel,
+    base_center: Point3,
+    length: f64,
+    height: f64,
+) -> Result<Brep> {
     if length <= 0.0 || height <= 0.0 {
-        return Err(SolidError::invalid_input(OP_PYRAMID, "non-positive length or height"));
+        return Err(SolidError::invalid_input(
+            OP_PYRAMID,
+            "non-positive length or height",
+        ));
     }
 
     let half = length / 2.0;
@@ -354,27 +419,42 @@ pub fn create_pyramid(k: &mut Kernel, base_center: Point3, length: f64, height: 
     let mut state = ArenaNotifyState::new(&brep);
     let mut env = state.env(None);
     let mut marks = crate::topology::topology_traverser::Marks::default();
-    let this_face = |f: FaceId| crate::topology::loopuse::notify_ref(crate::error::EntityRef::Face(f));
-    let mut fenv = crate::topology::brep::p8::FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+    let this_face =
+        |f: FaceId| crate::topology::loopuse::notify_ref(crate::error::EntityRef::Face(f));
+    let mut fenv = crate::topology::brep::p8::FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
 
     // Square base face: c0 -> c1 -> c2 -> c3.
     let mut base_loop: Vec<Curve> = Vec::new();
     for (ii, start) in base.iter().enumerate() {
         let end = base.get((ii + 1) % 4).copied().unwrap_or(*start);
-        base_loop.push(Curve::from(Line::create_line_segment(3, *start, end, None)?));
+        base_loop.push(Curve::from(Line::create_line_segment(
+            3, *start, end, None,
+        )?));
     }
-    crate::topology::brep::p8::create_planar_face_with_3d_curves(k, &mut brep, region, &base_loop, tol, &mut fenv)?;
+    crate::topology::brep::p8::create_planar_face_with_3d_curves(
+        k, &mut brep, region, &base_loop, tol, &mut fenv,
+    )?;
 
     // Four triangular side faces: c_i -> c_{i+1} -> apex.
     for ii in 0..4 {
-        let p0 = *base.get(ii).ok_or(SolidError::invalid_input(OP_PYRAMID, "corner"))?;
-        let p1 = *base.get((ii + 1) % 4).ok_or(SolidError::invalid_input(OP_PYRAMID, "corner"))?;
+        let p0 = *base
+            .get(ii)
+            .ok_or(SolidError::invalid_input(OP_PYRAMID, "corner"))?;
+        let p1 = *base
+            .get((ii + 1) % 4)
+            .ok_or(SolidError::invalid_input(OP_PYRAMID, "corner"))?;
         let side = vec![
             Curve::from(Line::create_line_segment(3, p0, p1, None)?),
             Curve::from(Line::create_line_segment(3, p1, apex, None)?),
             Curve::from(Line::create_line_segment(3, apex, p0, None)?),
         ];
-        crate::topology::brep::p8::create_planar_face_with_3d_curves(k, &mut brep, region, &side, tol, &mut fenv)?;
+        crate::topology::brep::p8::create_planar_face_with_3d_curves(
+            k, &mut brep, region, &side, tol, &mut fenv,
+        )?;
     }
 
     let keys = |object| crate::topology::brep::p2::caller_cache_key(env.key_of, object);
@@ -382,7 +462,10 @@ pub fn create_pyramid(k: &mut Kernel, base_center: Point3, length: f64, height: 
         k,
         &mut brep,
         &crate::topology::brep::p5::StitchAndOrientOptions::default(),
-        Some(crate::query::brep::BrepIdentity { keys: &keys, ..crate::query::brep::BrepIdentity::default() }),
+        Some(crate::query::brep::BrepIdentity {
+            keys: &keys,
+            ..crate::query::brep::BrepIdentity::default()
+        }),
     )?;
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
@@ -420,13 +503,28 @@ pub fn create_cylindrical_box(
         || end_angle_deg <= start_angle_deg + EFF_ZERO
         || end_angle_deg - start_angle_deg > 360.0
     {
-        return Err(SolidError::invalid_input(OP_CYLINDRICAL_BOX, "invalid cylindrical box dimensions"));
+        return Err(SolidError::invalid_input(
+            OP_CYLINDRICAL_BOX,
+            "invalid cylindrical box dimensions",
+        ));
     }
     let frame = xy_frame(origin);
     let (mut pc, mut brep) = new_primitive(k)?;
     let mut state = ArenaNotifyState::new(&brep);
     let mut env = state.env(None);
-    pc.create_cylindrical_box(k, &mut brep, [length, inside_radius, outside_radius, start_angle_deg, end_angle_deg], &frame, &mut env)?;
+    pc.create_cylindrical_box(
+        k,
+        &mut brep,
+        [
+            length,
+            inside_radius,
+            outside_radius,
+            start_angle_deg,
+            end_angle_deg,
+        ],
+        &frame,
+        &mut env,
+    )?;
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
     Ok(brep)
@@ -435,9 +533,24 @@ pub fn create_cylindrical_box(
 /// `SmPrimitiveCreation::CreateSphere(radius, start, end, frame)` into a new B-rep at
 /// the XY frame of `origin` (the body shared by [`create_sphere`] and
 /// [`create_partial_sphere`]).
-fn partial_sphere(k: &mut Kernel, origin: Point3, radius: f64, start_angle_deg: f64, end_angle_deg: f64) -> Result<Brep> {
+fn partial_sphere(
+    k: &mut Kernel,
+    origin: Point3,
+    radius: f64,
+    start_angle_deg: f64,
+    end_angle_deg: f64,
+) -> Result<Brep> {
     let frame = xy_frame(origin);
-    with_model(k, |pc, model| pc.create_partial_sphere(model, PrimitiveModel::MAIN, radius, start_angle_deg, end_angle_deg, &frame))
+    with_model(k, |pc, model| {
+        pc.create_partial_sphere(
+            model,
+            PrimitiveModel::MAIN,
+            radius,
+            start_angle_deg,
+            end_angle_deg,
+            &frame,
+        )
+    })
 }
 
 /// The solid sphere sector of `radius` centred at `origin` from `start_angle_deg` to
@@ -446,7 +559,13 @@ fn partial_sphere(k: &mut Kernel, origin: Point3, radius: f64, start_angle_deg: 
 /// # Errors
 ///
 /// [`SolidError::Unported`] (`SmBrep::SmBrep`).
-pub fn create_partial_sphere(k: &mut Kernel, origin: Point3, radius: f64, start_angle_deg: f64, end_angle_deg: f64) -> Result<Brep> {
+pub fn create_partial_sphere(
+    k: &mut Kernel,
+    origin: Point3,
+    radius: f64,
+    start_angle_deg: f64,
+    end_angle_deg: f64,
+) -> Result<Brep> {
     partial_sphere(k, origin, radius, start_angle_deg, end_angle_deg)
 }
 
@@ -470,14 +589,27 @@ pub fn create_sphere_no_pole(k: &mut Kernel, center: Point3, radius: f64) -> Res
 ///
 /// # Errors
 /// Invalid radius or tolerance, or an error constructing or stitching the patches.
-pub fn create_sphere_no_pole_with_tolerance(k: &mut Kernel, center: Point3, radius: f64, tolerance: f64) -> Result<Brep> {
+pub fn create_sphere_no_pole_with_tolerance(
+    k: &mut Kernel,
+    center: Point3,
+    radius: f64,
+    tolerance: f64,
+) -> Result<Brep> {
     if !is_positive_dim(tolerance) {
-        return Err(SolidError::invalid_input(OP_SPHERE_NO_POLE, "invalid construction tolerance"));
+        return Err(SolidError::invalid_input(
+            OP_SPHERE_NO_POLE,
+            "invalid construction tolerance",
+        ));
     }
     sphere_no_pole(k, center, radius, Some(tolerance))
 }
 
-fn sphere_no_pole(k: &mut Kernel, center: Point3, radius: f64, tolerance: Option<f64>) -> Result<Brep> {
+fn sphere_no_pole(
+    k: &mut Kernel,
+    center: Point3,
+    radius: f64,
+    tolerance: Option<f64>,
+) -> Result<Brep> {
     if !is_non_zero_radius(radius) {
         return Err(SolidError::invalid_input(OP_SPHERE_NO_POLE, "zero radius"));
     }
@@ -487,7 +619,14 @@ fn sphere_no_pole(k: &mut Kernel, center: Point3, radius: f64, tolerance: Option
     }
     let mut state = ArenaNotifyState::new(&brep);
     let mut env = state.env(None);
-    PrimitiveCreation::create_sphere_no_pole(k, &mut brep, radius, center, tolerance.unwrap_or(ZONE_TOL_3D), &mut env)?;
+    PrimitiveCreation::create_sphere_no_pole(
+        k,
+        &mut brep,
+        radius,
+        center,
+        tolerance.unwrap_or(ZONE_TOL_3D),
+        &mut env,
+    )?;
     // (not upstream: the port's cached topology fields, true for the caller)
     brep.refresh_cached_topology();
     Ok(brep)
@@ -507,7 +646,16 @@ fn partial_cone(
 ) -> Result<Brep> {
     let frame = xy_frame(origin);
     with_model(k, |pc, model| {
-        pc.create_partial_cone(model, PrimitiveModel::MAIN, height, radius_base, radius_top, start_angle_deg, end_angle_deg, &frame)?;
+        pc.create_partial_cone(
+            model,
+            PrimitiveModel::MAIN,
+            height,
+            radius_base,
+            radius_top,
+            start_angle_deg,
+            end_angle_deg,
+            &frame,
+        )?;
         // CreateCone leaves edit mode on, in which face caches ignore the trim loops
         model.set_editing(PrimitiveModel::MAIN, false)?;
         Ok(())
@@ -530,7 +678,15 @@ pub fn create_partial_cone(
     start_angle_deg: f64,
     end_angle_deg: f64,
 ) -> Result<Brep> {
-    partial_cone(k, origin, radius_base, radius_top, height, start_angle_deg, end_angle_deg)
+    partial_cone(
+        k,
+        origin,
+        radius_base,
+        radius_top,
+        height,
+        start_angle_deg,
+        end_angle_deg,
+    )
 }
 
 /// The arguments of [`create_cone_elliptic_ends`] (`SmApiCreateConeEllipticEnds`).
@@ -588,17 +744,47 @@ pub fn create_cone_elliptic_ends(k: &mut Kernel, params: &ConeEllipticEnds) -> R
 /// # Errors
 ///
 /// Those of [`create_partial_cone`].
-pub fn create_partial_cylinder(k: &mut Kernel, origin: Point3, radius: f64, height: f64, start_angle_deg: f64, end_angle_deg: f64) -> Result<Brep> {
-    create_partial_cone(k, origin, radius, radius, height, start_angle_deg, end_angle_deg)
+pub fn create_partial_cylinder(
+    k: &mut Kernel,
+    origin: Point3,
+    radius: f64,
+    height: f64,
+    start_angle_deg: f64,
+    end_angle_deg: f64,
+) -> Result<Brep> {
+    create_partial_cone(
+        k,
+        origin,
+        radius,
+        radius,
+        height,
+        start_angle_deg,
+        end_angle_deg,
+    )
 }
 
 /// `SmPrimitiveCreation::CreateTorus(major, minor, start, end, frame)` into a new B-rep
 /// at the XY frame of `origin` (the body shared by [`create_torus`] and
 /// [`create_partial_torus`]).
-fn partial_torus(k: &mut Kernel, origin: Point3, radius_major: f64, radius_minor: f64, start_angle_deg: f64, end_angle_deg: f64) -> Result<Brep> {
+fn partial_torus(
+    k: &mut Kernel,
+    origin: Point3,
+    radius_major: f64,
+    radius_minor: f64,
+    start_angle_deg: f64,
+    end_angle_deg: f64,
+) -> Result<Brep> {
     let frame = xy_frame(origin);
     with_model(k, |pc, model| {
-        pc.create_partial_torus(model, PrimitiveModel::MAIN, radius_major, radius_minor, start_angle_deg, end_angle_deg, &frame)
+        pc.create_partial_torus(
+            model,
+            PrimitiveModel::MAIN,
+            radius_major,
+            radius_minor,
+            start_angle_deg,
+            end_angle_deg,
+            &frame,
+        )
     })
 }
 
@@ -617,7 +803,14 @@ pub fn create_partial_torus(
     start_angle_deg: f64,
     end_angle_deg: f64,
 ) -> Result<Brep> {
-    partial_torus(k, origin, radius_major, radius_minor, start_angle_deg, end_angle_deg)
+    partial_torus(
+        k,
+        origin,
+        radius_major,
+        radius_minor,
+        start_angle_deg,
+        end_angle_deg,
+    )
 }
 
 /// The blend face between the boundary edges `edge1` (of `face1`) and `edge2` (of
@@ -664,10 +857,24 @@ pub fn create_blend_primitive(
 /// # Errors
 ///
 /// [`SolidError::Unported`] (`SmBrep::SmBrep`).
-pub fn create_swung_primitive(k: &mut Kernel, xy_curves: &[Curve], xz_curves: &[Curve], scale: f64) -> Result<Brep> {
+pub fn create_swung_primitive(
+    k: &mut Kernel,
+    xy_curves: &[Curve],
+    xz_curves: &[Curve],
+    scale: f64,
+) -> Result<Brep> {
     let paths: Vec<Option<Curve>> = xy_curves.iter().cloned().map(Some).collect();
     let profiles: Vec<Option<Curve>> = xz_curves.iter().cloned().map(Some).collect();
-    with_model(k, |pc, model| pc.create_swung_primitive(model, PrimitiveModel::MAIN, &paths, &profiles, scale, ZONE_TOL_3D))
+    with_model(k, |pc, model| {
+        pc.create_swung_primitive(
+            model,
+            PrimitiveModel::MAIN,
+            &paths,
+            &profiles,
+            scale,
+            ZONE_TOL_3D,
+        )
+    })
 }
 
 /// The offset of the closed planar profile `curves` by `offset_distance`
@@ -696,7 +903,15 @@ pub fn create_offset_profile(
         };
         copies.push(curve.copy(k)?);
     }
-    let mut result = p1::offset_profile(k, &copies, ZONE_TOL_3D, offset_distance, offset_type, round_corners, shell_result)?;
+    let mut result = p1::offset_profile(
+        k,
+        &copies,
+        ZONE_TOL_3D,
+        offset_distance,
+        offset_type,
+        round_corners,
+        shell_result,
+    )?;
     // (not upstream: the port's cached topology fields, true for the caller)
     result.refresh_cached_topology();
     Ok(result)
@@ -710,12 +925,18 @@ fn new_brep(k: &mut Kernel) -> Result<Brep> {
 /// `new SmBrep()` and `SmPrimitiveCreation sPC(pBrep->GetInfiniteRegion())`.
 fn new_primitive(k: &mut Kernel) -> Result<(PrimitiveCreation, Brep)> {
     let brep = new_brep(k)?;
-    Ok((PrimitiveCreation::new(brep.infinite_region(), 0, true), brep))
+    Ok((
+        PrimitiveCreation::new(brep.infinite_region(), 0, true),
+        brep,
+    ))
 }
 
 /// Runs `body` on a new B-rep's [`PrimitiveCreation`] through a [`PrimitiveModel`] and
 /// returns the B-rep.
-fn with_model(k: &mut Kernel, body: impl FnOnce(&mut PrimitiveCreation, &mut PrimitiveModel<'_>) -> Result<()>) -> Result<Brep> {
+fn with_model(
+    k: &mut Kernel,
+    body: impl FnOnce(&mut PrimitiveCreation, &mut PrimitiveModel<'_>) -> Result<()>,
+) -> Result<Brep> {
     // (PrimitiveModel::build_new refreshes the port's cached topology fields)
     PrimitiveModel::build_new(k, body).map(|(brep, ())| brep)
 }
@@ -745,16 +966,40 @@ mod tests {
     #[test]
     fn invalid_inputs_are_rejected_before_the_kernel() {
         let k = &mut Kernel::default();
-        assert!(matches!(create_box(k, o(), 0.0, 10.0, 20.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_sphere(k, o(), 0.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_cylinder(k, o(), -1.0, 20.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_cylinder_surface(k, o(), 5.0, -20.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_cone_surface(k, o(), 5.0, 10.0, -20.0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_pyramid(k, o(), 0.0, 1.0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_box(k, o(), 0.0, 10.0, 20.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_sphere(k, o(), 0.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_cylinder(k, o(), -1.0, 20.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_cylinder_surface(k, o(), 5.0, -20.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_cone_surface(k, o(), 5.0, 10.0, -20.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_pyramid(k, o(), 0.0, 1.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
         for (a0, a1) in [(400.0, 450.0), (90.0, 10.0), (45.0, 45.0), (0.0, 400.0)] {
-            assert!(matches!(create_cylindrical_box(k, o(), 10.0, 2.0, 5.0, a0, a1), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                create_cylindrical_box(k, o(), 10.0, 2.0, 5.0, a0, a1),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
-        assert!(matches!(create_sphere_no_pole(k, o(), 0.0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_sphere_no_pole(k, o(), 0.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -769,7 +1014,10 @@ mod tests {
             (create_sphere_no_pole(k, o(), 5.0), (4, 6, 4)),
             (create_sphere_no_pole(k, o(), -5.0), (4, 6, 4)),
             (create_torus(k, o(), 10.0, 2.0), (1, 2, 1)),
-            (create_cylindrical_box(k, o(), 10.0, 2.0, 5.0, 0.0, 90.0), (6, 12, 8)),
+            (
+                create_cylindrical_box(k, o(), 10.0, 2.0, 5.0, 0.0, 90.0),
+                (6, 12, 8),
+            ),
         ] {
             let b = built.unwrap();
             let faces = crate::topology::brep::p1::faces(&b, None).unwrap().len();
@@ -793,7 +1041,10 @@ mod tests {
                 .iter()
                 .filter(|&&f| {
                     let surface = torus.face(f).unwrap().surface.as_ref().unwrap();
-                    matches!(surface.kind(), crate::surface::surface::SurfaceKind::Torus(_))
+                    matches!(
+                        surface.kind(),
+                        crate::surface::surface::SurfaceKind::Torus(_)
+                    )
                 })
                 .count();
             assert_eq!(tori, expected, "{fix}");
@@ -812,7 +1063,16 @@ mod tests {
             let mut brep = create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0).unwrap();
             let edges = crate::topology::brep::p1::edges(&brep, None).unwrap();
             let faces = crate::topology::brep::p1::faces(&brep, None).unwrap();
-            let blend = create_blend_primitive(&mut k, &mut brep, edges[0], faces[1], edges[edge2_index], faces[face2_index], true).unwrap();
+            let blend = create_blend_primitive(
+                &mut k,
+                &mut brep,
+                edges[0],
+                faces[1],
+                edges[edge2_index],
+                faces[face2_index],
+                true,
+            )
+            .unwrap();
             assert_eq!(blend.is_some(), has_face);
             let after_faces = crate::topology::brep::p1::faces(&brep, None).unwrap();
             assert_eq!(after_faces.len(), faces.len() + usize::from(has_face));
@@ -820,7 +1080,10 @@ mod tests {
                 assert!(after_faces.contains(&face));
                 assert!(brep.face(face).unwrap().surface.is_some());
             } else {
-                assert_eq!(crate::topology::brep::p1::edges(&brep, None).unwrap(), edges);
+                assert_eq!(
+                    crate::topology::brep::p1::edges(&brep, None).unwrap(),
+                    edges
+                );
             }
         }
 
@@ -828,8 +1091,14 @@ mod tests {
         let mut brep = create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0).unwrap();
         let edges = crate::topology::brep::p1::edges(&brep, None).unwrap();
         let faces = crate::topology::brep::p1::faces(&brep, None).unwrap();
-        assert!(create_blend_primitive(&mut k, &mut brep, edges[0], faces[0], edges[1], faces[1], true,).is_err());
-        assert_eq!(crate::topology::brep::p1::faces(&brep, None).unwrap(), faces);
+        assert!(create_blend_primitive(
+            &mut k, &mut brep, edges[0], faces[0], edges[1], faces[1], true,
+        )
+        .is_err());
+        assert_eq!(
+            crate::topology::brep::p1::faces(&brep, None).unwrap(),
+            faces
+        );
     }
 
     #[test]
@@ -838,23 +1107,42 @@ mod tests {
         let center = Vec3::new(1.0, -2.0, 0.5);
         let source = create_sphere_no_pole(&mut k, Vec3::ZERO, 3.0).unwrap();
         let moved = create_sphere_no_pole(&mut k, center, 3.0).unwrap();
-        for (a, b) in
-            crate::topology::brep::p1::faces(&source, None).unwrap().into_iter().zip(crate::topology::brep::p1::faces(&moved, None).unwrap())
+        for (a, b) in crate::topology::brep::p1::faces(&source, None)
+            .unwrap()
+            .into_iter()
+            .zip(crate::topology::brep::p1::faces(&moved, None).unwrap())
         {
             let before = source.face(a).unwrap();
             let after = moved.face(b).unwrap();
             let uv = before.uv_domain.evaluate(0.37, 0.61);
-            let before = before.surface.as_ref().unwrap().evaluate_point(&k, uv).unwrap();
-            let after = after.surface.as_ref().unwrap().evaluate_point(&k, uv).unwrap();
+            let before = before
+                .surface
+                .as_ref()
+                .unwrap()
+                .evaluate_point(&k, uv)
+                .unwrap();
+            let after = after
+                .surface
+                .as_ref()
+                .unwrap()
+                .evaluate_point(&k, uv)
+                .unwrap();
             assert!(after.distance(before + center) < 1e-12);
         }
-        for (a, b) in
-            crate::topology::brep::p1::edges(&source, None).unwrap().into_iter().zip(crate::topology::brep::p1::edges(&moved, None).unwrap())
+        for (a, b) in crate::topology::brep::p1::edges(&source, None)
+            .unwrap()
+            .into_iter()
+            .zip(crate::topology::brep::p1::edges(&moved, None).unwrap())
         {
             let before = source.edge(a).unwrap();
             let after = moved.edge(b).unwrap();
             let t = before.interval.evaluate(0.37);
-            let before = before.curve.as_ref().unwrap().evaluate_point(&k, t).unwrap();
+            let before = before
+                .curve
+                .as_ref()
+                .unwrap()
+                .evaluate_point(&k, t)
+                .unwrap();
             let after = after.curve.as_ref().unwrap().evaluate_point(&k, t).unwrap();
             assert!(after.distance(before + center) < 1e-12);
         }
@@ -870,7 +1158,12 @@ mod tests {
 
         let mut k = Kernel::default();
         let mut b = create_pyramid(&mut k, o(), 5.0, 20.0).unwrap();
-        let trims = |b: &Brep| b.edgeuses().iter().filter(|(_, eu)| eu.uv_trim_curve.is_some()).count();
+        let trims = |b: &Brep| {
+            b.edgeuses()
+                .iter()
+                .filter(|(_, eu)| eu.uv_trim_curve.is_some())
+                .count()
+        };
         // The native constructor leaves two of the sixteen face trims uncreated.
         // Preparing every face before the solve would create all sixteen.
         assert_eq!(trims(&b), 14);
@@ -878,13 +1171,27 @@ mod tests {
 
         let keys = |object| bp2::caller_cache_key(&crate::topology::loopuse::notify_ref, object);
         let brep_id = BrepId::from_index(0);
-        let world = BrepQuery::new(BrepIdentity { brep_id, keys: &keys, owner_of: &|_| None });
+        let world = BrepQuery::new(BrepIdentity {
+            brep_id,
+            keys: &keys,
+            owner_of: &|_| None,
+        });
         let shell = bp1::shells(&mut k, &b, None).unwrap()[0];
         // A miss and side hit leave the trims lazy; the apex needs the last two.
         for (start, direction, class, count) in [
-            (Vec3::new(1000.0, 1000.0, 1000.0), Vec3::X, PointClassType::Unknown, 14),
+            (
+                Vec3::new(1000.0, 1000.0, 1000.0),
+                Vec3::X,
+                PointClassType::Unknown,
+                14,
+            ),
             (Vec3::new(0.0, 0.0, 5.0), Vec3::X, PointClassType::Face, 14),
-            (Vec3::new(0.0, 0.0, 40.0), -Vec3::Z, PointClassType::Vertex, 16),
+            (
+                Vec3::new(0.0, 0.0, 40.0),
+                -Vec3::Z,
+                PointClassType::Vertex,
+                16,
+            ),
         ] {
             let result = ray_fire(
                 &mut k,
@@ -897,12 +1204,20 @@ mod tests {
                     direction,
                     zone_tolerance: 1e-5,
                     sphere_bound: None,
-                    state: ShellRayState { region: None, classification: crate::intersect::point_class::PointClassification::new(1e-5) },
+                    state: ShellRayState {
+                        region: None,
+                        classification: crate::intersect::point_class::PointClassification::new(
+                            1e-5,
+                        ),
+                    },
                 },
             );
             result.status.unwrap();
             assert_eq!(result.state.classification.point_class(), class);
-            assert_eq!(result.state.region.is_some(), class != PointClassType::Unknown);
+            assert_eq!(
+                result.state.region.is_some(),
+                class != PointClassType::Unknown
+            );
             assert_eq!(trims(&b), count);
         }
     }
@@ -910,7 +1225,10 @@ mod tests {
     #[test]
     fn static_sheets_build_one_face() {
         let k = &mut Kernel::default();
-        for r in [create_plane(k, o(), 2.0, 3.0), create_planar_circle(k, o(), 2.0)] {
+        for r in [
+            create_plane(k, o(), 2.0, 3.0),
+            create_planar_circle(k, o(), 2.0),
+        ] {
             assert_eq!(r.map(|b| b.face_list().len()).ok(), Some(1));
         }
     }
@@ -952,7 +1270,12 @@ mod tests {
         let _ = create_cylinder_surface(&k, Point3::new(nan, inf, 0.0), 1.0, 1.0e17);
         let _ = create_cone_surface(&k, Point3::new(1.0e300, 0.0, 0.0), 1.0e17, 0.0, 1.0e-11);
         let _ = create_pyramid(&mut Kernel::default(), Point3::new(nan, 0.0, 0.0), nan, 1.0);
-        let _ = create_pyramid(&mut Kernel::default(), Point3::new(1.0e17, 0.0, 0.0), 1.0, 1.0);
+        let _ = create_pyramid(
+            &mut Kernel::default(),
+            Point3::new(1.0e17, 0.0, 0.0),
+            1.0,
+            1.0,
+        );
         let _ = create_cylindrical_box(&mut Kernel::default(), o(), 1.0, 1.0, 2.0, 0.0, 360.0);
         let _ = create_sphere_no_pole(&mut Kernel::default(), o(), 1.0e18);
     }

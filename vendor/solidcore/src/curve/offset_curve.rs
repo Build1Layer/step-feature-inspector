@@ -170,7 +170,10 @@ impl OffsetCurve {
     pub(crate) fn clone_exact_bounded(&self) -> Self {
         Self {
             dim: self.dim,
-            base: self.base.as_deref().map(|c| Box::new(c.clone_exact_bounded())),
+            base: self
+                .base
+                .as_deref()
+                .map(|c| Box::new(c.clone_exact_bounded())),
             normal: self.normal,
             distance: self.distance,
             interval: self.interval,
@@ -185,7 +188,11 @@ impl OffsetCurve {
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
         Ok(Self {
             dim: self.dim,
-            base: self.base.as_deref().map(|c| c.clone_for_evaluation_depth(depth).map(Box::new)).transpose()?,
+            base: self
+                .base
+                .as_deref()
+                .map(|c| c.clone_for_evaluation_depth(depth).map(Box::new))
+                .transpose()?,
             normal: self.normal,
             distance: self.distance,
             interval: self.interval,
@@ -206,7 +213,14 @@ impl OffsetCurve {
     ///
     /// `InvalidInput` when `base` nests deeper than
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING) - 1.
-    pub fn new(dim: u64, base: Curve, interval: Extent1d, normal: Vec3, distance: f64, owns_curve: bool) -> Result<Self> {
+    pub fn new(
+        dim: u64,
+        base: Curve,
+        interval: Extent1d,
+        normal: Vec3,
+        distance: f64,
+        owns_curve: bool,
+    ) -> Result<Self> {
         check_geometry_nesting(NestedGeometry::Curve(&base), 1, OP_BASE)?;
         Ok(Self {
             dim,
@@ -317,7 +331,9 @@ impl OffsetCurve {
     /// The base curve, or `SM_ERR_NULL_POINTER` for an empty curve (upstream
     /// dereferences a null pointer).
     fn base(&self) -> Result<&Curve> {
-        self.base.as_deref().ok_or(SolidError::null_pointer(OP_BASE))
+        self.base
+            .as_deref()
+            .ok_or(SolidError::null_pointer(OP_BASE))
     }
 
     /// `operator==`: same dimension, equal base curves, normals and intervals, offset
@@ -377,7 +393,14 @@ impl OffsetCurve {
     /// finite-difference retry; `SM_ERR_INVALID_INPUT` when the binormal is zero;
     /// `SM_ERR` from the unit binormal derivatives; those of the base curve's
     /// evaluator.
-    pub fn evaluate(&self, k: &Kernel, input_t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        input_t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // The output holds `num_derivs + 1` vectors: bound the caller's order.
         crate::curve::check_eval_derivs(num_derivs, OP_EVAL)?;
         let base = self.base()?;
@@ -462,14 +485,18 @@ impl OffsetCurve {
         } else if num_calc == 2 {
             let bin_t = pv[2].cross(self.normal);
             let bin_tt = pv[3].cross(self.normal);
-            let [a, b] = bin.unitized_derivative2(bin_t, bin_tt).map_err(|_| SolidError::sm_err(OP_EVAL))?;
+            let [a, b] = bin
+                .unitized_derivative2(bin_t, bin_tt)
+                .map_err(|_| SolidError::sm_err(OP_EVAL))?;
             ubin_t = a;
             ubin_tt = b;
         } else if num_calc == 3 {
             let bin_t = pv[2].cross(self.normal);
             let bin_tt = pv[3].cross(self.normal);
             let bin_ttt = pv[4].cross(self.normal);
-            let [a, b, c] = bin.unitized_derivative3(bin_t, bin_tt, bin_ttt).map_err(|_| SolidError::sm_err(OP_EVAL))?;
+            let [a, b, c] = bin
+                .unitized_derivative3(bin_t, bin_tt, bin_ttt)
+                .map_err(|_| SolidError::sm_err(OP_EVAL))?;
             ubin_t = a;
             ubin_tt = b;
             ubin_ttt = c;
@@ -517,7 +544,9 @@ impl OffsetCurve {
                     // derivative (status ignored upstream)
                     let vals = match self.evaluate(k, t, 2, from_left, true) {
                         Ok(v) => v,
-                        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+                        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                            return Err(e)
+                        }
                         // (fork 4803d6d passes this status on: `SER`)
                         Err(e) if k.fixes.brep_edit_statuses_pass_on => return Err(e),
                         Err(_) => vec![Vec3::UNDEF; 3],
@@ -628,7 +657,11 @@ impl OffsetCurve {
     /// # Errors
     ///
     /// Those of the base curve.
-    pub fn calculate_continuities(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         self.base()?.calculate_continuities(k, angle_tol)
     }
 
@@ -767,7 +800,10 @@ impl OffsetCurve {
     /// `SM_ERR_NULL_POINTER` for the empty curve (upstream dereferences its null
     /// base); those of [`write_curve_at`] for the base.
     pub fn write_to_db(&self, db: &mut DatabaseWriter, version: u64, depth: usize) -> Result<()> {
-        let base = self.base.as_deref().ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
+        let base = self
+            .base
+            .as_deref()
+            .ok_or_else(|| SolidError::null_pointer(OP_WRITE))?;
         let n = self.normal;
         let (lo, hi) = (self.interval.min(), self.interval.max());
         let ascii = db.file_type() == FileType::Ascii;
@@ -824,11 +860,25 @@ mod tests {
     use crate::curve::hermite_curve::HermiteCurve;
 
     fn line() -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ))
     }
 
     fn offset(d: f64) -> OffsetCurve {
-        OffsetCurve::new(3, line(), Extent1d::from_min_max(0.0, 1.0), Vec3::new(0.0, 0.0, 2.0), d, true).unwrap()
+        OffsetCurve::new(
+            3,
+            line(),
+            Extent1d::from_min_max(0.0, 1.0),
+            Vec3::new(0.0, 0.0, 2.0),
+            d,
+            true,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -836,9 +886,20 @@ mod tests {
         // fuzz: `n = 2^31` / `usize::MAX` sized the output allocation (abort)
         let c = offset(0.5);
         for n in [crate::curve::MAX_EVAL_DERIVS + 1, 1 << 31, usize::MAX] {
-            assert!(matches!(c.evaluate(&Kernel::default(), 0.25, n, true, true), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.evaluate(&Kernel::default(), 0.25, n, true, true),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
-        let e = c.evaluate(&Kernel::default(), 0.25, crate::curve::MAX_EVAL_DERIVS, true, true).unwrap();
+        let e = c
+            .evaluate(
+                &Kernel::default(),
+                0.25,
+                crate::curve::MAX_EVAL_DERIVS,
+                true,
+                true,
+            )
+            .unwrap();
         assert_eq!(e.len(), crate::curve::MAX_EVAL_DERIVS + 1);
     }
 
@@ -896,15 +957,30 @@ mod tests {
         let k = &Kernel::default();
         // y = x^2 as a quadratic Bezier; at x = 0.5 the radius of curvature is sqrt(2)
         let mut cur = crate::nurbs::nurbs_crv::allocate_nurb_curve(2, 2, 5).unwrap();
-        for (d, s) in cur.cpts_mut().iter_mut().zip([[-1.0, 1.0], [0.0, -1.0], [1.0, 1.0]]) {
+        for (d, s) in cur
+            .cpts_mut()
+            .iter_mut()
+            .zip([[-1.0, 1.0], [0.0, -1.0], [1.0, 1.0]])
+        {
             d.x = s[0];
             d.y = s[1];
             d.z = 0.0;
             d.w = crate::nurbs::math::NOW;
         }
-        cur.knots_mut().copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-        let base = Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::from_nurb(cur, 3, false));
-        let c = OffsetCurve::new(3, base, Extent1d::from_min_max(0.0, 1.0), Vec3::new(0.0, 0.0, 1.0), -core::f64::consts::SQRT_2, false).unwrap();
+        cur.knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        let base = Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::from_nurb(
+            cur, 3, false,
+        ));
+        let c = OffsetCurve::new(
+            3,
+            base,
+            Extent1d::from_min_max(0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            -core::f64::consts::SQRT_2,
+            false,
+        )
+        .unwrap();
         let exact = c.evaluate(k, 0.75, 2, true, false).unwrap();
         assert!(exact[1].length() < 1e-13);
         let fixed = c.evaluate(k, 0.75, 2, true, true).unwrap();
@@ -920,7 +996,15 @@ mod tests {
     #[test]
     fn parallel_normal_fails() {
         let k = &Kernel::default();
-        let c = OffsetCurve::new(3, line(), Extent1d::from_min_max(0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 0.5, false).unwrap();
+        let c = OffsetCurve::new(
+            3,
+            line(),
+            Extent1d::from_min_max(0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            0.5,
+            false,
+        )
+        .unwrap();
         assert!(c.evaluate_point(k, 0.5).is_err());
         assert!(c.evaluate(k, 0.5, 2, true, true).is_err());
     }

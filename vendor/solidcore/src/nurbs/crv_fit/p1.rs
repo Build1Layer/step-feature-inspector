@@ -63,7 +63,10 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::basis_basic::{basis_derivs, PTOL};
 use crate::nurbs::crv_basic::Curve;
-use crate::nurbs::fit_arrays::{add, alloc, at, at_mut, banded, basis, copy_knots, curve, hi, idx, mget, mset, out_of_range, put, sg, Block};
+use crate::nurbs::fit_arrays::{
+    add, alloc, at, at_mut, banded, basis, copy_knots, curve, hi, idx, mget, mset, out_of_range,
+    put, sg, Block,
+};
 use crate::nurbs::geom::{dist_cpt_cpt_homo, dist_pt_pt};
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{blend_pt, translate_sum2_pts, CPoint, RealMatrix};
@@ -479,7 +482,12 @@ pub fn knot_vector_approx(u: &[f64], n: usize, p: usize) -> Result<Vec<f64>> {
 /// falls outside the matrix band; errors of [`KnotVector::basis_eval`] and of the
 /// LU decomposition and solve (`NL_NUM_ERR` for a singular system); `InvalidInput`
 /// for empty `a` or too few parameters.
-pub fn interp_given_params<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, p: usize) -> Result<Curve> {
+pub fn interp_given_params<P: FitPoint>(
+    a: &[P],
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    p: usize,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p1::interp_given_params";
     let n = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -503,7 +511,11 @@ pub fn interp_given_params<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>
     }
 
     // Compute coefficient matrix.
-    let (bw, sbw) = if 2 * p <= n { (2 * p + 1, p) } else { (2 * p - 1, p - 1) };
+    let (bw, sbw) = if 2 * p <= n {
+        (2 * p + 1, p)
+    } else {
+        (2 * p - 1, p - 1)
+    };
     // This must be non-positive.
     let sp = sbw - p;
     let mut cm = banded(n, bw, OP)?;
@@ -539,7 +551,14 @@ pub fn interp_given_params<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>
 /// knots or a basis span falls outside the matrix band; errors of
 /// [`KnotVector::basis_eval`] and of the LU decomposition and solve; `InvalidInput`
 /// for empty `a` or too few parameters.
-pub fn interp_knots_and_derivs<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, p: usize, ds: P, de: P) -> Result<Curve> {
+pub fn interp_knots_and_derivs<P: FitPoint>(
+    a: &[P],
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    p: usize,
+    ds: P,
+    de: P,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p1::interp_knots_and_derivs";
     let kk = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -558,7 +577,11 @@ pub fn interp_knots_and_derivs<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector
     let uc = copy_knots(knt, m, OP)?;
 
     // Compute coefficient matrix.
-    let (bw, sbw) = if 2 * p <= n { (2 * p + 1, p) } else { (2 * p - 1, p - 1) };
+    let (bw, sbw) = if 2 * p <= n {
+        (2 * p + 1, p)
+    } else {
+        (2 * p - 1, p - 1)
+    };
     // This must be non-positive.
     let sp = sbw - p;
     let mut cm = banded(n, bw, OP)?;
@@ -607,7 +630,14 @@ pub fn interp_knots_and_derivs<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector
 /// knots or a basis span falls outside the matrix band; errors of
 /// [`KnotVector::basis_eval`] and of the LU decomposition and solve; `InvalidInput`
 /// for empty `a` or too few parameters.
-pub fn interp_knots_and_deriv<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, p: usize, t: P, whr: DerivEnd) -> Result<Curve> {
+pub fn interp_knots_and_deriv<P: FitPoint>(
+    a: &[P],
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    p: usize,
+    t: P,
+    whr: DerivEnd,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p1::interp_knots_and_deriv";
     let kk = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -698,7 +728,13 @@ pub fn interp_knots_and_deriv<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<
 /// not have `2*kk + p + 3` knots or a basis span falls outside the matrix band;
 /// errors of [`basis_derivs`] and of the LU decomposition and solve; `InvalidInput`
 /// for empty `a`, too few derivatives or parameters.
-pub fn interp_first_derivs_and_knots<P: FitPoint>(a: &[P], d: &[P], u: &[f64], knt: &KnotVector<'_>, p: usize) -> Result<Curve> {
+pub fn interp_first_derivs_and_knots<P: FitPoint>(
+    a: &[P],
+    d: &[P],
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    p: usize,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p1::interp_first_derivs_and_knots";
     let kk = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -778,7 +814,13 @@ pub fn interp_first_derivs_and_knots<P: FitPoint>(a: &[P], d: &[P], u: &[f64], k
 /// [`KnotVector::basis_eval`], [`KnotVector::basis_i_eval`] and of the LU
 /// decomposition and solve; `InvalidInput` for empty `a`, too few knots (upstream
 /// copies `n + p + 2` knots first), `n == 0`, or too few parameters.
-pub fn approx_knots<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, n: usize, p: usize) -> Result<Curve> {
+pub fn approx_knots<P: FitPoint>(
+    a: &[P],
+    u: &[f64],
+    knt: &KnotVector<'_>,
+    n: usize,
+    p: usize,
+) -> Result<Curve> {
     const OP: &str = "nurbs::crv_fit::p1::approx_knots";
     let m = hi(a, OP, "no data points")?;
     let n = sg(n, OP)?;
@@ -865,7 +907,8 @@ pub fn approx_knots<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, n: us
             let hk = at(&end, i, OP)?.min(at(&end, j, OP)?);
             for k in lk..=hk {
                 let ik = at(&index, k, OP)?;
-                let v = mget(&cm, i, j - i + sbw, OP)? + b.get(k, i - ik, OP)? * b.get(k, j - ik, OP)?;
+                let v = mget(&cm, i, j - i + sbw, OP)?
+                    + b.get(k, i - ik, OP)? * b.get(k, j - ik, OP)?;
                 mset(&mut cm, i, j - i + sbw, v, OP)?;
             }
         }
@@ -884,7 +927,12 @@ pub fn approx_knots<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, n: us
         let ui = at(u, i, OP)?;
         let n0 = knt.basis_i_eval(0, pi, ui, Side::Left)?;
         let np = knt.basis_i_eval(ni, pi, ui, Side::Left)?;
-        put(&mut rk, i - 1, P::translate_sum2(at(a, i, OP)?, -n0, q0, -np, qm), OP)?;
+        put(
+            &mut rk,
+            i - 1,
+            P::translate_sum2(at(a, i, OP)?, -n0, q0, -np, qm),
+            OP,
+        )?;
     }
     let mut r = alloc(n - 2, P::ZERO, OP)?;
     for i in 1..n {
@@ -915,7 +963,12 @@ pub fn approx_knots<P: FitPoint>(a: &[P], u: &[f64], knt: &KnotVector<'_>, n: us
 ///
 /// Errors of the solve; `InvalidInput` when the row or column is missing or shorter
 /// than `cm.n() + 1` (upstream reads uninitialised or foreign memory).
-pub fn cpts_from_srf_data<P: FitPoint>(a: &[Vec<P>], k: usize, dir: DataDir, cm: &RealMatrix) -> Result<Vec<CPoint>> {
+pub fn cpts_from_srf_data<P: FitPoint>(
+    a: &[Vec<P>],
+    k: usize,
+    dir: DataDir,
+    cm: &RealMatrix,
+) -> Result<Vec<CPoint>> {
     const OP: &str = "nurbs::crv_fit::p1::cpts_from_srf_data";
     let k = sg(k, OP)?;
     let r: Vec<P> = match dir {
@@ -937,7 +990,14 @@ pub fn cpts_from_srf_data<P: FitPoint>(a: &[Vec<P>], k: usize, dir: DataDir, cm:
 ///
 /// Errors of the solve; `InvalidInput` for empty `a`, too few knots, or a matrix
 /// larger than `k + 3` rows.
-pub fn derivs_matrix<P: FitPoint>(a: &[P], p: usize, knt: &KnotVector<'_>, ds: P, de: P, cm: &RealMatrix) -> Result<Vec<CPoint>> {
+pub fn derivs_matrix<P: FitPoint>(
+    a: &[P],
+    p: usize,
+    knt: &KnotVector<'_>,
+    ds: P,
+    de: P,
+    cm: &RealMatrix,
+) -> Result<Vec<CPoint>> {
     const OP: &str = "nurbs::crv_fit::p1::derivs_matrix";
     let k = hi(a, OP, "no data points")?;
     let p = sg(p, OP)?;
@@ -990,8 +1050,14 @@ mod tests {
         assert_eq!(u, vec![0.0, 1.0 / s, 1.0]);
         // Coincident points: interior parameters stay 0.
         let z = pts(&[[1.0, 1.0, 1.0]; 3]);
-        assert_eq!(param_values(&z, ParamMethod::ChordLength).unwrap(), vec![0.0, 0.0, 1.0]);
-        assert_eq!(param_values(&z[..1], ParamMethod::Uniform).unwrap(), vec![1.0]);
+        assert_eq!(
+            param_values(&z, ParamMethod::ChordLength).unwrap(),
+            vec![0.0, 0.0, 1.0]
+        );
+        assert_eq!(
+            param_values(&z[..1], ParamMethod::Uniform).unwrap(),
+            vec![1.0]
+        );
         assert!(param_values::<Vec3>(&[], ParamMethod::Uniform).is_err());
     }
 
@@ -1009,7 +1075,13 @@ mod tests {
         assert_eq!(k[4], (0.0 + 0.2 + 0.5) / 3.0);
         let k = knot_vector_deriv(&u, 3, DerivEnd::Start).unwrap();
         assert_eq!(k.len(), 10);
-        assert!(matches!(knot_vector_deriv(&u, 6, DerivEnd::End), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            knot_vector_deriv(&u, 6, DerivEnd::End),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let k = knot_vector_approx(&u, 3, 2).unwrap();
         assert_eq!(k.len(), 7);
         assert!(knot_vector_approx(&u, 5, 2).is_err());
@@ -1017,7 +1089,13 @@ mod tests {
 
     #[test]
     fn interpolation_hits_points() {
-        let a = pts(&[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 3.0, 1.0], [4.0, 1.0, 0.0], [6.0, 0.0, 2.0]]);
+        let a = pts(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [3.0, 3.0, 1.0],
+            [4.0, 1.0, 0.0],
+            [6.0, 0.0, 2.0],
+        ]);
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
         let kv = interp_knot_vector(&u, 3).unwrap();
         let knt = KnotVector::from_slice(&kv).unwrap();
@@ -1026,13 +1104,19 @@ mod tests {
             let e = eval(&c, *t);
             assert!((e - *q).length() < 1e-9, "{e:?} vs {q:?}");
         }
-        let lin = interp_given_params(&a, &u, &KnotVector::from_slice(&[0.0; 7]).unwrap(), 1).unwrap();
+        let lin =
+            interp_given_params(&a, &u, &KnotVector::from_slice(&[0.0; 7]).unwrap(), 1).unwrap();
         assert_eq!(lin.cpts()[2], CPoint::from_point(a[2]));
     }
 
     #[test]
     fn interpolation_with_derivs() {
-        let a = pts(&[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 3.0, 1.0], [4.0, 1.0, 0.0]]);
+        let a = pts(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [3.0, 3.0, 1.0],
+            [4.0, 1.0, 0.0],
+        ]);
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
         let kv = knot_vector_end_derivs(&u, 3).unwrap();
         let knt = KnotVector::from_slice(&kv).unwrap();
@@ -1062,12 +1146,20 @@ mod tests {
         let c = interp_first_derivs_and_knots(&a, &d, &u, &knt, 3).unwrap();
         assert_eq!(c.n(), 5);
         assert!((eval(&c, 0.5) - a[1]).length() < 1e-9);
-        assert!(matches!(interp_first_derivs_and_knots(&a, &d, &u, &knt, 4), Err(SolidError::Nlib { code: NlibCode::Degree, .. })));
+        assert!(matches!(
+            interp_first_derivs_and_knots(&a, &d, &u, &knt, 4),
+            Err(SolidError::Nlib {
+                code: NlibCode::Degree,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn approximation_reproduces_line_data() {
-        let a: Vec<Vec3> = (0..=10).map(|i| Vec3::new(f64::from(i), 2.0, 0.0)).collect();
+        let a: Vec<Vec3> = (0..=10)
+            .map(|i| Vec3::new(f64::from(i), 2.0, 0.0))
+            .collect();
         let u = param_values(&a, ParamMethod::ChordLength).unwrap();
         let kv = knot_vector_approx(&u, 5, 3).unwrap();
         let knt = KnotVector::from_slice(&kv).unwrap();
@@ -1108,13 +1200,31 @@ mod tests {
         assert!(knot_vector_end_derivs(&u, big).is_err());
         assert!(knot_vector_deriv(&u, big, DerivEnd::Start).is_err());
         assert!(knot_vector_approx(&u, 2, big).is_err());
-        assert!(matches!(interp_knot_vector(&u, 1 << 61), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+        assert!(matches!(
+            interp_knot_vector(&u, 1 << 61),
+            Err(SolidError::Nlib {
+                code: NlibCode::Memory,
+                ..
+            })
+        ));
         let a = pts(&[[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]]);
         let kv = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
         let knt = KnotVector::from_slice(&kv).unwrap();
         // An overflowing n + p + 1 never matches the knot count: NL_INP_ERR.
-        assert!(matches!(interp_given_params(&a, &u, &knt, big), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
-        assert!(matches!(interp_knots_and_derivs(&a, &u, &knt, big, a[0], a[1]), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            interp_given_params(&a, &u, &knt, big),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
+        assert!(matches!(
+            interp_knots_and_derivs(&a, &u, &knt, big, a[0], a[1]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         assert!(approx_knots(&a, &u, &knt, big, big).is_err());
         let cm = RealMatrix::new(4, 4, MatrixType::Full, 0).unwrap();
         assert!(derivs_matrix(&a, big, &knt, a[0], a[1], &cm).is_err());

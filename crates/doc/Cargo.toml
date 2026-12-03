@@ -1,0 +1,25 @@
+[package]
+name = "inspector-doc"
+description = "SolidCraft document model: parameters and expressions, sketches and features on a parametric timeline, incremental evaluation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+solidcore-record = { workspace = true }
+inspector-color = { workspace = true }
+inspector-geom = { workspace = true }
+inspector-sketch = { workspace = true }
+inspector-kernel = { workspace = true }
+inspector-profile = { workspace = true }
+inspector-render = { workspace = true }
+inspector-derive = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror = { workspace = true }
+log = { workspace = true }
+sha2 = { workspace = true }
+web-time = { workspace = true }

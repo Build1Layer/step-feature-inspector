@@ -119,7 +119,13 @@ pub fn surface_normal(k: &Kernel, surface: &Surface, uv: Point2) -> Result<UnitV
 ///
 /// As [`surface_normal`], without the evaluator's; [`SolidError::InvalidInput`] for a
 /// non-finite value or `uv`.
-pub fn certify(k: &Kernel, surface: &Surface, uv: Point2, value: Vec3, sense: Sense) -> Result<UnitVector> {
+pub fn certify(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    value: Vec3,
+    sense: Sense,
+) -> Result<UnitVector> {
     if !(value.x.is_finite() && value.y.is_finite() && value.z.is_finite()) {
         return Err(SolidError::invalid_input(OP, "non-finite normal"));
     }
@@ -132,11 +138,21 @@ pub fn certify(k: &Kernel, surface: &Surface, uv: Point2, value: Vec3, sense: Se
         Sense::Reversed => -1.0,
     });
     let d = |v: f64, c: Ivl| square(Ivl::from(v) - s * c);
-    let bound = round_up((d(value.x, n[0]) + d(value.y, n[1]) + d(value.z, n[2])).sqrt().hi);
+    let bound = round_up(
+        (d(value.x, n[0]) + d(value.y, n[1]) + d(value.z, n[2]))
+            .sqrt()
+            .hi,
+    );
     if bound.partial_cmp(&1.0) != Some(core::cmp::Ordering::Less) {
-        return Err(SolidError::Unsupported { operation: OP, reason: "the value is not within 1 of the exact normal in the sense asked" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "the value is not within 1 of the exact normal in the sense asked",
+        });
     }
-    Ok(UnitVector { value, bound: if bound > 0.0 { bound } else { 0.0 } })
+    Ok(UnitVector {
+        value,
+        bound: if bound > 0.0 { bound } else { 0.0 },
+    })
 }
 
 /// The exact point S(`uv`) of `surface` (module docs), each coordinate enclosed.
@@ -167,22 +183,34 @@ enum Exact<'a> {
     /// A plane's placement.
     Plane(&'a Plane),
     /// A sphere's net, its centre and whether its normal is reversed.
-    Sphere { net: &'a Net, centre: crate::math::Point3, reversed: bool },
+    Sphere {
+        net: &'a Net,
+        centre: crate::math::Point3,
+        reversed: bool,
+    },
     /// A procedural blend's definition.
     Definition(&'a Surface),
 }
 
 fn unsupported(reason: &'static str) -> SolidError {
-    SolidError::Unsupported { operation: OP, reason }
+    SolidError::Unsupported {
+        operation: OP,
+        reason,
+    }
 }
 
 fn degenerate() -> SolidError {
-    SolidError::Degenerate { operation: OP, entity: None }
+    SolidError::Degenerate {
+        operation: OP,
+        entity: None,
+    }
 }
 
 /// What S is for `surface`, following curve-bounded surfaces to their basis.
 fn exact_of<'a>(k: &Kernel, surface: &'a Surface) -> Result<Exact<'a>> {
-    let net = |b: &'a crate::nurbs::b_spline_surface::BSplineSurface| b.gw_nurb().ok_or_else(|| SolidError::sm_err(OP));
+    let net = |b: &'a crate::nurbs::b_spline_surface::BSplineSurface| {
+        b.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))
+    };
     let mut s = surface;
     for _ in 0..MAX_HOPS {
         let b = match s.kind_with_nurb(k)? {
@@ -205,8 +233,14 @@ fn exact_of<'a>(k: &Kernel, surface: &'a Surface) -> Result<Exact<'a>> {
                 s = c.basis();
                 continue;
             }
-            SurfaceKind::OffsetSurface(_) => return Err(unsupported("an offset surface's normal is its base's only where it does not fold")),
-            SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => return Err(unsupported("no control net to enclose the surface on")),
+            SurfaceKind::OffsetSurface(_) => {
+                return Err(unsupported(
+                    "an offset surface's normal is its base's only where it does not fold",
+                ))
+            }
+            SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => {
+                return Err(unsupported("no control net to enclose the surface on"))
+            }
         };
         return Ok(Exact::Net(net(b)?));
     }
@@ -224,7 +258,11 @@ fn exact_normal(k: &Kernel, surface: &Surface, uv: Point2) -> Result<[Ivl; 3]> {
             let (x, y) = (p.position().x_axis(), p.position().y_axis());
             unit(cross(ivl3(x), ivl3(y)))
         }
-        Exact::Sphere { net, centre, reversed } => {
+        Exact::Sphere {
+            net,
+            centre,
+            reversed,
+        } => {
             let pt = net_jet(net, uv)?.point()?;
             let c = ivl3(centre);
             let radial = [pt[0] - c[0], pt[1] - c[1], pt[2] - c[2]];
@@ -247,7 +285,11 @@ fn ivl3(v: Vec3) -> [Ivl; 3] {
 }
 
 fn cross(a: [Ivl; 3], b: [Ivl; 3]) -> [Ivl; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 /// `c / |c|`; [`SolidError::Degenerate`] where the enclosure of `|c|` holds 0.
@@ -262,17 +304,33 @@ fn unit(c: [Ivl; 3]) -> Result<[Ivl; 3]> {
 /// A plane's point at `uv`, clamped to its domain as [`Plane::evaluate_point`] clamps it.
 fn plane_point(p: &Plane, uv: Point2) -> [Ivl; 3] {
     let d = p.step_uv_domain();
-    let uv = if !p.is_out_of_bounds_enabled() && !d.contains_point(uv, 0.0) { d.clamp_point(uv) } else { uv };
+    let uv = if !p.is_out_of_bounds_enabled() && !d.contains_point(uv, 0.0) {
+        d.clamp_point(uv)
+    } else {
+        uv
+    };
     let pos = p.position();
     let (o, x, y) = (ivl3(pos.origin()), ivl3(pos.x_axis()), ivl3(pos.y_axis()));
     let scale = p.uv_scale();
-    let (u, v) = (Ivl::from(uv.x) * Ivl::from(scale.x), Ivl::from(uv.y) * Ivl::from(scale.y));
-    [o[0] + u * x[0] + v * y[0], o[1] + u * x[1] + v * y[1], o[2] + u * x[2] + v * y[2]]
+    let (u, v) = (
+        Ivl::from(uv.x) * Ivl::from(scale.x),
+        Ivl::from(uv.y) * Ivl::from(scale.y),
+    );
+    [
+        o[0] + u * x[0] + v * y[0],
+        o[1] + u * x[1] + v * y[1],
+        o[2] + u * x[2] + v * y[2],
+    ]
 }
 
 /// A procedural blend's definition at `uv` to total order `lk` (0 or 1): its point and,
 /// for order 1, its first partials, enclosed.
-fn definition_jet(k: &Kernel, s: &Surface, uv: Point2, lk: usize) -> Result<([Ivl; 3], [Ivl; 3], [Ivl; 3])> {
+fn definition_jet(
+    k: &Kernel,
+    s: &Surface,
+    uv: Point2,
+    lk: usize,
+) -> Result<([Ivl; 3], [Ivl; 3], [Ivl; 3])> {
     let refused = || unsupported("a blend's definition that is not enclosed at this point");
     let mut d = gn_def_face_of(k, s).map_err(|e| {
         if e.is_unported_or_cancelled() {
@@ -283,15 +341,18 @@ fn definition_jet(k: &Kernel, s: &Surface, uv: Point2, lk: usize) -> Result<([Iv
     })?;
     let bs = as_b_spline(k, s)?.ok_or_else(|| SolidError::sm_err(OP))?;
     let net = Nurbs::of(&bs)?;
-    let ku = span(&net.u, net.p, net.nu.saturating_sub(1), uv.x).ok_or_else(|| unsupported("(u, v) outside the blend's net"))?;
-    let kv = span(&net.v, net.q, net.nv.saturating_sub(1), uv.y).ok_or_else(|| unsupported("(u, v) outside the blend's net"))?;
-    let p = definition_partials_naive(k, &mut d, &net, ku, kv, uv.x, uv.x, uv.y, uv.y, lk).map_err(|e| {
-        if e.is_unported_or_cancelled() {
-            e
-        } else {
-            refused()
-        }
-    })?;
+    let ku = span(&net.u, net.p, net.nu.saturating_sub(1), uv.x)
+        .ok_or_else(|| unsupported("(u, v) outside the blend's net"))?;
+    let kv = span(&net.v, net.q, net.nv.saturating_sub(1), uv.y)
+        .ok_or_else(|| unsupported("(u, v) outside the blend's net"))?;
+    let p = definition_partials_naive(k, &mut d, &net, ku, kv, uv.x, uv.x, uv.y, uv.y, lk)
+        .map_err(|e| {
+            if e.is_unported_or_cancelled() {
+                e
+            } else {
+                refused()
+            }
+        })?;
     let v = |a, b| {
         let x = p.at(a, b);
         [x.x, x.y, x.z]
@@ -335,7 +396,11 @@ impl NetJet {
     fn tangent(&self, d: [Ivl; 4]) -> [Ivl; 3] {
         let h = self.h;
         if self.rational {
-            [d[0] * h[3] - h[0] * d[3], d[1] * h[3] - h[1] * d[3], d[2] * h[3] - h[2] * d[3]]
+            [
+                d[0] * h[3] - h[0] * d[3],
+                d[1] * h[3] - h[1] * d[3],
+                d[2] * h[3] - h[2] * d[3],
+            ]
         } else {
             [d[0], d[1], d[2]]
         }
@@ -426,8 +491,10 @@ fn net_jet(net: &Net, uv: Point2) -> Result<NetJet> {
         span(uk, p, net.n(), uv.x).ok_or_else(|| refuse("(u, v) outside the net"))?,
         span(vk, q, net.m(), uv.y).ok_or_else(|| refuse("(u, v) outside the net"))?,
     );
-    let ((nu, du), (nv, dv)) =
-        (basis(uk, ku, p, uv.x).ok_or_else(|| refuse("degenerate knots"))?, basis(vk, kv, q, uv.y).ok_or_else(|| refuse("degenerate knots"))?);
+    let ((nu, du), (nv, dv)) = (
+        basis(uk, ku, p, uv.x).ok_or_else(|| refuse("degenerate knots"))?,
+        basis(vk, kv, q, uv.y).ok_or_else(|| refuse("degenerate knots"))?,
+    );
     let zero = Ivl::from(0.0);
     // homogeneous point and partials: [x, y, z, w]
     let (mut h, mut hu, mut hv) = ([zero; 4], [zero; 4], [zero; 4]);
@@ -435,8 +502,12 @@ fn net_jet(net: &Net, uv: Point2) -> Result<NetJet> {
     for (a, (bu, bdu)) in nu.iter().zip(&du).enumerate() {
         for (b, (bv, bdv)) in nv.iter().zip(&dv).enumerate() {
             let (i, j) = (
-                (ku + a).checked_sub(p).ok_or_else(|| refuse("degenerate knots"))?,
-                (kv + b).checked_sub(q).ok_or_else(|| refuse("degenerate knots"))?,
+                (ku + a)
+                    .checked_sub(p)
+                    .ok_or_else(|| refuse("degenerate knots"))?,
+                (kv + b)
+                    .checked_sub(q)
+                    .ok_or_else(|| refuse("degenerate knots"))?,
             );
             let c = net.cpt(i, j)?;
             let w = if c.w == NOW {
@@ -455,7 +526,12 @@ fn net_jet(net: &Net, uv: Point2) -> Result<NetJet> {
             }
         }
     }
-    Ok(NetJet { h, hu, hv, rational })
+    Ok(NetJet {
+        h,
+        hu,
+        hv,
+        rational,
+    })
 }
 
 #[cfg(test)]
@@ -480,7 +556,10 @@ mod tests {
     /// A point inside `s`'s natural domain, off its middle and off its knots.
     fn inside(k: &Kernel, s: &Surface) -> Point2 {
         let d = s.natural_uv_domain_with_nurb(k).unwrap();
-        Point2::new(d.min().x + 0.537 * (d.max().x - d.min().x), d.min().y + 0.419 * (d.max().y - d.min().y))
+        Point2::new(
+            d.min().x + 0.537 * (d.max().x - d.min().x),
+            d.min().y + 0.419 * (d.max().y - d.min().y),
+        )
     }
 
     /// The normal at `uv` is proved within `tight` and the closed form `exact` (in the
@@ -492,7 +571,10 @@ mod tests {
         assert!(off <= n.bound + 1e-15, "off {off} bound {}", n.bound);
         assert!(n.bound <= tight, "bound {}", n.bound);
         let flipped = certify(k, s, uv, -n.value, Sense::Surface);
-        assert!(matches!(flipped, Err(SolidError::Unsupported { .. })), "{flipped:?}");
+        assert!(
+            matches!(flipped, Err(SolidError::Unsupported { .. })),
+            "{flipped:?}"
+        );
         let r = certify(k, s, uv, -n.value, Sense::Reversed).unwrap();
         assert_eq!(r.bound, n.bound);
         // the point: S(uv) enclosed, the evaluator's point inside its box widened by rounding
@@ -509,13 +591,22 @@ mod tests {
     #[test]
     fn a_box_faces_normals_are_their_axes_in_their_sense() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
-            let SurfaceKind::Plane(p) = s.kind() else { panic!("a box face is a plane") };
+            let SurfaceKind::Plane(p) = s.kind() else {
+                panic!("a box face is a plane")
+            };
             // the plane's normal is its placement's axis, X x Y: one of the box's axes
             let z = p.position().z_axis();
-            assert_eq!([z.x.abs(), z.y.abs(), z.z.abs()].iter().filter(|&&v| v == 1.0).count(), 1);
+            assert_eq!(
+                [z.x.abs(), z.y.abs(), z.z.abs()]
+                    .iter()
+                    .filter(|&&v| v == 1.0)
+                    .count(),
+                1
+            );
             check_at(&k, s, inside(&k, s), z, 1e-14);
         }
     }
@@ -527,8 +618,14 @@ mod tests {
         let b = crate::primitive::api_primitives::create_sphere(&mut k, c, 3.0).unwrap();
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
-            let SurfaceKind::Sphere(sp) = s.kind() else { panic!("a sphere's face") };
-            let sigma = if sp.base().swap_uv() == sp.inside_out() { 1.0 } else { -1.0 };
+            let SurfaceKind::Sphere(sp) = s.kind() else {
+                panic!("a sphere's face")
+            };
+            let sigma = if sp.base().swap_uv() == sp.inside_out() {
+                1.0
+            } else {
+                -1.0
+            };
             let uv = inside(&k, s);
             let p = s.evaluate_point(&k, uv).unwrap();
             check_at(&k, s, uv, (p - c) * (sigma / 3.0), 1e-12);
@@ -559,7 +656,8 @@ mod tests {
         // patch takes S_u x S_v, which vanishes there: refused as degenerate, not guessed
         let k = Kernel::default();
         let c = Point3::new(0.0, 0.0, 1.0);
-        let sp = Sphere::create_canonical(&k, &Axis2Placement::new(c, Vec3::X, Vec3::Y), 1.0).unwrap();
+        let sp =
+            Sphere::create_canonical(&k, &Axis2Placement::new(c, Vec3::X, Vec3::Y), 1.0).unwrap();
         let ball = Surface::from(BallPatch::create(sp.base().base(), c, 1.0).unwrap());
         let sp = Surface::from(sp);
         let d = sp.natural_uv_domain_with_nurb(&k).unwrap();
@@ -580,7 +678,10 @@ mod tests {
             assert!(n.bound <= 1e-12, "{n:?}");
             assert!((n.value.z.abs() - 1.0).abs() <= n.bound, "{n:?}");
             let on_net = surface_normal(&k, &ball, uv);
-            assert!(matches!(on_net, Err(SolidError::Degenerate { .. })), "{on_net:?}");
+            assert!(
+                matches!(on_net, Err(SolidError::Degenerate { .. })),
+                "{on_net:?}"
+            );
         }
         assert_eq!(poles, 2);
     }
@@ -588,7 +689,8 @@ mod tests {
     #[test]
     fn a_cylinder_normal_is_radial_to_its_axis() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_cylinder(&mut k, Point3::ZERO, 2.0, 5.0).unwrap();
+        let b = crate::primitive::api_primitives::create_cylinder(&mut k, Point3::ZERO, 2.0, 5.0)
+            .unwrap();
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
             let uv = inside(&k, s);
@@ -608,7 +710,8 @@ mod tests {
         // a cone of base radius 2, apex 4 up: the side's normal leans out by the half angle,
         // and the apex has none
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_cone(&mut k, Point3::ZERO, 2.0, 0.0, 4.0).unwrap();
+        let b = crate::primitive::api_primitives::create_cone(&mut k, Point3::ZERO, 2.0, 0.0, 4.0)
+            .unwrap();
         let mut sides = 0;
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
@@ -633,8 +736,14 @@ mod tests {
                 Point2::new(d.min().x, 0.5 * (d.min().y + d.max().y)),
                 Point2::new(d.max().x, 0.5 * (d.min().y + d.max().y)),
             ];
-            let apex = ends.into_iter().find(|&uv| (s.evaluate_point(&k, uv).unwrap().z - 4.0).abs() < 1e-12).unwrap();
-            assert!(matches!(surface_normal(&k, s, apex), Err(SolidError::Degenerate { .. })));
+            let apex = ends
+                .into_iter()
+                .find(|&uv| (s.evaluate_point(&k, uv).unwrap().z - 4.0).abs() < 1e-12)
+                .unwrap();
+            assert!(matches!(
+                surface_normal(&k, s, apex),
+                Err(SolidError::Degenerate { .. })
+            ));
         }
         assert_eq!(sides, 1);
     }
@@ -642,7 +751,8 @@ mod tests {
     #[test]
     fn a_torus_normal_points_from_its_tube_centre() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_torus(&mut k, Point3::ZERO, 4.0, 1.0).unwrap();
+        let b =
+            crate::primitive::api_primitives::create_torus(&mut k, Point3::ZERO, 4.0, 1.0).unwrap();
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
             let uv = inside(&k, s);
@@ -669,14 +779,23 @@ mod tests {
         // x - z = 0, its normal (1, 0, -1) / sqrt 2 in one sense or the other
         let k = Kernel::default();
         let gen = line(Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0));
-        let rev = Surface::from(SurfOfRevolution::create_canonical(&k, gen, Vec3::ZERO, Vec3::Z, false).unwrap());
+        let rev = Surface::from(
+            SurfOfRevolution::create_canonical(&k, gen, Vec3::ZERO, Vec3::Z, false).unwrap(),
+        );
         assert!(matches!(rev.kind(), SurfaceKind::SurfOfRevolution(_)));
         let uv = inside(&k, &rev);
         let n = surface_normal(&k, &rev, uv).unwrap();
         let p = rev.evaluate_point(&k, uv).unwrap();
         let out = Vec3::new(p.x, p.y, 0.0);
         check_at(&k, &rev, uv, out * n.value.dot(out).signum(), 1e-12);
-        let ext = Surface::from(SurfOfExtrusion::create_canonical(&k, line(Point3::ZERO, Point3::new(1.0, 0.0, 1.0)), Vec3::Y).unwrap());
+        let ext = Surface::from(
+            SurfOfExtrusion::create_canonical(
+                &k,
+                line(Point3::ZERO, Point3::new(1.0, 0.0, 1.0)),
+                Vec3::Y,
+            )
+            .unwrap(),
+        );
         assert!(matches!(ext.kind(), SurfaceKind::SurfOfExtrusion(_)));
         let uv = inside(&k, &ext);
         let n = surface_normal(&k, &ext, uv).unwrap();
@@ -694,7 +813,10 @@ mod tests {
         let a = surface_normal(&k, &s, uv).unwrap();
         let c = surface_normal(&k, &cb, uv).unwrap();
         assert_eq!(a, c);
-        assert_eq!(surface_point(&k, &s, uv).unwrap(), surface_point(&k, &cb, uv).unwrap());
+        assert_eq!(
+            surface_point(&k, &s, uv).unwrap(),
+            surface_point(&k, &cb, uv).unwrap()
+        );
     }
 
     #[test]
@@ -702,7 +824,8 @@ mod tests {
         // the sphere's net as a ball patch: the same net, its sense the net's S_u x S_v
         let k = Kernel::default();
         let c = Point3::new(0.0, 1.0, 0.0);
-        let sp = Sphere::create_canonical(&k, &Axis2Placement::new(c, Vec3::X, Vec3::Y), 1.5).unwrap();
+        let sp =
+            Sphere::create_canonical(&k, &Axis2Placement::new(c, Vec3::X, Vec3::Y), 1.5).unwrap();
         let s = Surface::from(BallPatch::create(sp.base().base(), c, 1.5).unwrap());
         assert!(matches!(s.kind(), SurfaceKind::BallPatch(_)));
         let uv = inside(&k, &s);
@@ -715,10 +838,20 @@ mod tests {
     #[test]
     fn an_offset_surface_and_a_value_off_the_normal_are_refused() {
         let k = Kernel::default();
-        let sp = Surface::from(Sphere::create_canonical(&k, &Axis2Placement::new(Point3::ZERO, Vec3::X, Vec3::Y), 1.0).unwrap());
+        let sp = Surface::from(
+            Sphere::create_canonical(
+                &k,
+                &Axis2Placement::new(Point3::ZERO, Vec3::X, Vec3::Y),
+                1.0,
+            )
+            .unwrap(),
+        );
         let uv = inside(&k, &sp);
         let off = Surface::from(OffsetSurface::new(&k, 0.5, sp.clone(), true, 0).unwrap());
-        assert!(matches!(surface_normal(&k, &off, uv), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            surface_normal(&k, &off, uv),
+            Err(SolidError::Unsupported { .. })
+        ));
         // a value at right angles to the normal is about sqrt 2 off: refused either way
         let n = surface_normal(&k, &sp, uv).unwrap().value;
         let other = n.cross(Vec3::Z).unitize().unwrap();
@@ -733,13 +866,18 @@ mod tests {
         // certify a value turned by a known angle off the exact normal: the bound covers
         // it and is no smaller than the chord
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0)
+            .unwrap();
         let f = faces_of(&b)[0];
         let s = b.face(f).unwrap().surface.as_ref().unwrap();
         let uv = inside(&k, s);
         let n = surface_normal(&k, s, uv).unwrap();
         let t = 1e-3_f64;
-        let other = if n.value.x.abs() < 0.5 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+        let other = if n.value.x.abs() < 0.5 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, 1.0, 0.0)
+        };
         let moved = n.value * t.cos() + other * t.sin();
         let m = certify(&k, s, uv, moved, Sense::Surface).unwrap();
         let chord = 2.0 * (t / 2.0).sin();
@@ -751,7 +889,8 @@ mod tests {
     fn a_rounded_net_normal_on_a_rational_patch_is_enclosed() {
         // the sphere's net is rational: its knots and weights not powers of two
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_sphere(&mut k, Point3::ZERO, 1.0 / 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_sphere(&mut k, Point3::ZERO, 1.0 / 3.0)
+            .unwrap();
         for f in faces_of(&b) {
             let s = b.face(f).unwrap().surface.as_ref().unwrap();
             let uv = inside(&k, s);

@@ -2,7 +2,7 @@
 //! curves along which the two surfaces touch, and the crossing branches through the
 //! contact points where crossing curves meet (opt-in, WR-75).
 //!
-//! Upstream: the upstream fork's `source/SMLib/src/SmTangentCurveTracer.cpp`
+//! Upstream: the SolidCraft fork's `source/SMLib/src/SmTangentCurveTracer.cpp`
 //! (tangency-labs/smlib ef4ab25, e9fde8f, d8c61db, 1693c9d; not in the pinned SMLib).
 //! The solver core (`TcTracer` and its helpers) is
 //! [`crate::intersect::surface_intersector::tangent_tracer`].
@@ -31,9 +31,13 @@ use crate::error::{ignored, Result};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::vector2d::Vec2;
-use crate::intersect::surface_intersector::p1::{IntersectionPointType, SrfIndex, SurfaceIntersector, TsectPnt};
+use crate::intersect::surface_intersector::p1::{
+    IntersectionPointType, SrfIndex, SurfaceIntersector, TsectPnt,
+};
 use crate::intersect::surface_intersector::p2::TsectCurves;
-use crate::intersect::surface_intersector::tangent_tracer::{tc_near_poly, tc_poly_dist, tc_tangents, tc_uv_der, SolveMode, TangentTracer, TcPt};
+use crate::intersect::surface_intersector::tangent_tracer::{
+    tc_near_poly, tc_poly_dist, tc_tangents, tc_uv_der, SolveMode, TangentTracer, TcPt,
+};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec3, EFF_ZERO, PI};
 use crate::nurbs::b_spline_curve::BSplineCurve;
@@ -85,7 +89,15 @@ fn smin(a: f64, b: f64) -> f64 {
 /// distance of a found drop, `None` when the drop fails or finds nothing
 /// ([`crate::SolidError::Unported`] propagates).
 fn drop_distance(k: &Kernel, c: &Curve, x: Vec3, tol: f64) -> Result<Option<f64>> {
-    match c.drop_point(k, &c.natural_interval(), x, None, tol, None, SolverOperation::Minimize) {
+    match c.drop_point(
+        k,
+        &c.natural_interval(),
+        x,
+        None,
+        tol,
+        None,
+        SolverOperation::Minimize,
+    ) {
         Ok(d) if d.success => Ok(Some(d.distance)),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         Ok(_) | Err(_) => Ok(None),
@@ -125,7 +137,14 @@ fn covers(k: &Kernel, c: &Curve, rc: &[TcPt], tol: f64, cov_tol: f64) -> Result<
 /// `0.02 * size` (`20 tol / sin(angle) >= 0.02 size`). There the branch's course is
 /// not determined by the surfaces, and the marcher stops where they turn tangent. At
 /// least one sample outside that band must lie on `c`.
-fn covers_crossing(k: &Kernel, c: &Curve, rc: &[TcPt], tol: f64, cov_tol: f64, size: f64) -> Result<bool> {
+fn covers_crossing(
+    k: &Kernel,
+    c: &Curve,
+    rc: &[TcPt],
+    tol: f64,
+    cov_tol: f64,
+    size: f64,
+) -> Result<bool> {
     let stride = (rc.len() / 40).max(1);
     let mut on = false;
     let mut i = 0;
@@ -205,13 +224,21 @@ pub(crate) fn find_tangent_curves(
     }
     let tol = si.this_approx_tol_3d;
     let uv_domains: [Extent2d; 2] = si.uv_domains;
-    let mut tr = TangentTracer::new([si.surface(SrfIndex::First), si.surface(SrfIndex::Second)], uv_domains, tol, size);
+    let mut tr = TangentTracer::new(
+        [si.surface(SrfIndex::First), si.surface(SrfIndex::Second)],
+        uv_domains,
+        tol,
+        size,
+    );
 
     // --- collect seeds (pairs: uv1, uv2)
     let mut seeds: Vec<[Point2; 2]> = Vec::new();
     let num_orig_curves = out.curves_3d.len();
     for ii in 0..num_orig_curves {
-        let (Some(uv1), Some(uv2)) = (out.uv_curves[0].get(ii).cloned(), out.uv_curves[1].get(ii).cloned()) else {
+        let (Some(uv1), Some(uv2)) = (
+            out.uv_curves[0].get(ii).cloned(),
+            out.uv_curves[1].get(ii).cloned(),
+        ) else {
             break;
         };
         let i1 = uv1.natural_interval();
@@ -280,14 +307,30 @@ pub(crate) fn find_tangent_curves(
 
         // skip seeds on tangential curves found already
         let mid = (e1.p + e2.p) * 0.5;
-        if new_curves.iter().any(|c| tc_near_poly(mid, &c.pts, near_tol)) {
+        if new_curves
+            .iter()
+            .any(|c| tc_near_poly(mid, &c.pts, near_tol))
+        {
             continue;
         }
 
-        let Some(p) = tr.solve(k, &mut x, SolveMode::Free, Vec3::ZERO, Vec3::ZERO, None, 0.0)? else {
+        let Some(p) = tr.solve(
+            k,
+            &mut x,
+            SolveMode::Free,
+            Vec3::ZERO,
+            Vec3::ZERO,
+            None,
+            0.0,
+        )?
+        else {
             continue;
         };
-        if new_curves.iter().any(|c| tc_near_poly(p.p, &c.pts, near_tol)) || contacts.iter().any(|&c| len(c - p.p) < near_tol) {
+        if new_curves
+            .iter()
+            .any(|c| tc_near_poly(p.p, &c.pts, near_tol))
+            || contacts.iter().any(|&c| len(c - p.p) < near_tol)
+        {
             continue;
         }
         contacts.push(p.p);
@@ -332,7 +375,12 @@ pub(crate) fn find_tangent_curves(
             if all.len() < 3 {
                 continue;
             }
-            new_curves.push(NewCurve { pts: all, closed, sign: tr.sign, cross: false });
+            new_curves.push(NewCurve {
+                pts: all,
+                closed,
+                sign: tr.sign,
+                cross: false,
+            });
         } else {
             // a node of several tangential branches: trace each branch from it
             for &dir in &dirs {
@@ -343,7 +391,12 @@ pub(crate) fn find_tangent_curves(
                 }
                 let mut all = vec![p];
                 all.extend(fwd);
-                new_curves.push(NewCurve { pts: all, closed: false, sign: tr.sign, cross: false });
+                new_curves.push(NewCurve {
+                    pts: all,
+                    closed: false,
+                    sign: tr.sign,
+                    cross: false,
+                });
             }
         }
     }
@@ -354,7 +407,9 @@ pub(crate) fn find_tangent_curves(
     tr.tangent = false;
     let mut in_ = 0;
     while in_ < nodes.len() && in_ < 50 {
-        let node = *nodes.get(in_).ok_or_else(|| crate::SolidError::invalid_input(OP, "node index"))?;
+        let node = *nodes
+            .get(in_)
+            .ok_or_else(|| crate::SolidError::invalid_input(OP, "node index"))?;
         // the node, and the node in other parameter charts: a surface corner can map to
         // the same point as another corner (folded/collapsed edges)
         let mut charts = vec![node];
@@ -363,7 +418,12 @@ pub(crate) fn find_tangent_curves(
             for (s, (alt_s, &dom)) in alt.iter_mut().zip(uv_domains.iter()).enumerate() {
                 let own = Point2::new(at4(&node.x, 2 * s), at4(&node.x, 2 * s + 1));
                 alt_s.push(own);
-                let corners = [dom.min(), dom.max(), Point2::new(dom.min().x, dom.max().y), Point2::new(dom.max().x, dom.min().y)];
+                let corners = [
+                    dom.min(),
+                    dom.max(),
+                    Point2::new(dom.min().x, dom.max().y),
+                    Point2::new(dom.max().x, dom.min().y),
+                ];
                 for c in corners {
                     if c.distance(own) < 1e-9 * (1.0 + dom.max_dimension()) {
                         continue;
@@ -419,7 +479,10 @@ pub(crate) fn find_tangent_curves(
             };
             for &dir in &dirs {
                 let pr = n.p + dir * probe_r;
-                if new_curves.iter().any(|c| tc_poly_dist(pr, &c.pts).0 < 0.05 * probe_r) {
+                if new_curves
+                    .iter()
+                    .any(|c| tc_poly_dist(pr, &c.pts).0 < 0.05 * probe_r)
+                {
                     continue;
                 }
                 let mut fwd = Vec::new();
@@ -446,7 +509,12 @@ pub(crate) fn find_tangent_curves(
                 let mut all: Vec<TcPt> = bwd.into_iter().rev().collect();
                 all.push(n);
                 all.extend(fwd);
-                new_curves.push(NewCurve { pts: all, closed, sign: 1.0, cross: true });
+                new_curves.push(NewCurve {
+                    pts: all,
+                    closed,
+                    sign: 1.0,
+                    cross: true,
+                });
             }
         }
         in_ += 1;
@@ -503,8 +571,10 @@ pub(crate) fn find_tangent_curves(
                     let d1 = tc_uv_der(&tr, k, rc, &tan, &fd, i + 1)?;
                     for s in 0..2 {
                         let (iu, iv) = (2 * s, 2 * s + 1);
-                        let um = 0.5 * (at4(&a.x, iu) + at4(&b.x, iu)) + (at4(&d0, iu) - at4(&d1, iu)) * (h / 8.0);
-                        let vm = 0.5 * (at4(&a.x, iv) + at4(&b.x, iv)) + (at4(&d0, iv) - at4(&d1, iv)) * (h / 8.0);
+                        let um = 0.5 * (at4(&a.x, iu) + at4(&b.x, iu))
+                            + (at4(&d0, iu) - at4(&d1, iu)) * (h / 8.0);
+                        let vm = 0.5 * (at4(&a.x, iv) + at4(&b.x, iv))
+                            + (at4(&d0, iv) - at4(&d1, iv)) * (h / 8.0);
                         if let Some(em) = tr.eval(k, s, um, vm)? {
                             err = smax(err, len(em.p - q.p));
                         }
@@ -541,7 +611,10 @@ pub(crate) fn find_tangent_curves(
                 let t2 = t * t;
                 let t3 = t2 * t;
                 let mut q = a;
-                q.p = a.p * (2.0 * t3 - 3.0 * t2 + 1.0) + ta * (h * (t3 - 2.0 * t2 + t)) + b.p * (-2.0 * t3 + 3.0 * t2) + tb * (h * (t3 - t2));
+                q.p = a.p * (2.0 * t3 - 3.0 * t2 + 1.0)
+                    + ta * (h * (t3 - 2.0 * t2 + t))
+                    + b.p * (-2.0 * t3 + 3.0 * t2)
+                    + tb * (h * (t3 - t2));
                 q.ang = (1.0 - t) * a.ang + t * b.ang;
                 d.push(q);
             }
@@ -567,7 +640,9 @@ pub(crate) fn find_tangent_curves(
             if ignored(c.is_degenerate(k, EFF_ZERO, None))?.unwrap_or(false) {
                 continue;
             }
-            if covers(k, c, &nc.pts, tol, near_tol)? || covers_crossing(k, c, &nc.pts, tol, near_tol, size)? {
+            if covers(k, c, &nc.pts, tol, near_tol)?
+                || covers_crossing(k, c, &nc.pts, tol, near_tol, size)?
+            {
                 *kp = false;
             }
         }
@@ -597,7 +672,9 @@ pub(crate) fn find_tangent_curves(
                     // where the surfaces cross at a small angle a curve traced to
                     // tolerance can stray across by tolerance / sin(angle)
                     let a0 = rb.get(seg).map_or(0.0, |p| p.ang);
-                    let a1 = rb.get(seg.saturating_add(1).min(rb.len().saturating_sub(1))).map_or(0.0, |p| p.ang);
+                    let a1 = rb
+                        .get(seg.saturating_add(1).min(rb.len().saturating_sub(1)))
+                        .map_or(0.0, |p| p.ang);
                     let sin = smin(a0, a1).sin();
                     let band = smax(near_tol, 20.0 * tol / smax(sin, 1e-12));
                     if dist < smin(band, 0.02 * size) {
@@ -623,7 +700,9 @@ pub(crate) fn find_tangent_curves(
         if !keep.get(kk).copied().unwrap_or(false) {
             continue;
         }
-        let (Some(tan), Some(uv_der), Some(dn)) = (new_tan.get(kk), new_uv_der.get(kk), dense.get(kk)) else {
+        let (Some(tan), Some(uv_der), Some(dn)) =
+            (new_tan.get(kk), new_uv_der.get(kk), dense.get(kk))
+        else {
             break;
         };
         tr.tangent = !nc.cross;
@@ -649,7 +728,12 @@ pub(crate) fn find_tangent_curves(
             // a tangential curve traced by the regular marcher can lie across anywhere
             // in the band where the surfaces are within tolerance of each other, which
             // is wide for high order contact
-            let cov_tol = if !nc.cross && out.curve_types.get(ii) == Some(&TsectCurveType::Tangent) { 0.02 * size } else { near_tol };
+            let cov_tol = if !nc.cross && out.curve_types.get(ii) == Some(&TsectCurveType::Tangent)
+            {
+                0.02 * size
+            } else {
+                near_tol
+            };
             if covers(k, c, rc, tol, cov_tol)? {
                 covered = true;
                 break;
@@ -695,7 +779,11 @@ pub(crate) fn find_tangent_curves(
             let t = tan.get(i).copied().unwrap_or(Vec3::ZERO);
             let duv = tc_uv_der(&tr, k, rc, tan, uv_der, i)?;
             let mut tp = TsectPnt::zeroed();
-            tp.point_type = if nc.cross { IntersectionPointType::Crossing } else { IntersectionPointType::TangentCurve };
+            tp.point_type = if nc.cross {
+                IntersectionPointType::Crossing
+            } else {
+                IntersectionPointType::TangentCurve
+            };
             *tp.uv_pos_mut(SrfIndex::First) = Point2::new(p.x[0], p.x[1]);
             *tp.uv_pos_mut(SrfIndex::Second) = Point2::new(p.x[2], p.x[3]);
             *tp.uv_deriv_mut(SrfIndex::First) = Vec2::new(duv[0], duv[1]);
@@ -735,10 +823,20 @@ pub(crate) fn add_tangent_nodes(
     for &[uv1, uv2] in tangent_nodes {
         let p1 = si.surface(SrfIndex::First).evaluate_point(k, uv1)?;
         let p2 = si.surface(SrfIndex::Second).evaluate_point(k, uv2)?;
-        let p = Point3::new((p1.x + p2.x) / 2.0, (p1.y + p2.y) / 2.0, (p1.z + p2.z) / 2.0);
+        let p = Point3::new(
+            (p1.x + p2.x) / 2.0,
+            (p1.y + p2.y) / 2.0,
+            (p1.z + p2.z) / 2.0,
+        );
         curves_3d.push(Curve::from(BSplineCurve::create_degenerate_curve(3, p)?));
-        surface1_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(2, Point3::new(uv1.x, uv1.y, 0.0))?));
-        surface2_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(2, Point3::new(uv2.x, uv2.y, 0.0))?));
+        surface1_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(
+            2,
+            Point3::new(uv1.x, uv1.y, 0.0),
+        )?));
+        surface2_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(
+            2,
+            Point3::new(uv2.x, uv2.y, 0.0),
+        )?));
         deviations.push(p1.distance(p2));
         curve_types.push(TsectCurveType::Touching);
     }

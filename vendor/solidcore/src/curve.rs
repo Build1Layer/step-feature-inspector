@@ -53,7 +53,10 @@ pub const MAX_EVAL_DERIVS: usize = 64;
 /// [`SolidError::InvalidInput`] with `operation` for an order above the bound.
 pub fn check_eval_derivs(num_derivs: usize, operation: &'static str) -> Result<()> {
     if num_derivs > MAX_EVAL_DERIVS {
-        return Err(SolidError::invalid_input(operation, "derivative order above MAX_EVAL_DERIVS"));
+        return Err(SolidError::invalid_input(
+            operation,
+            "derivative order above MAX_EVAL_DERIVS",
+        ));
     }
     Ok(())
 }

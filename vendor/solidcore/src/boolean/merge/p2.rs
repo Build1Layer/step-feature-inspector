@@ -102,7 +102,9 @@
 
 use crate::boolean::merge::p1::{self, MergeOptions, MergeState, VertexCopy};
 use crate::boolean::topology_intersector::p1::{IntersectorBrep, Relations, TopologyIntersector};
-use crate::boolean::topology_intersector::p2::{EdgeEdgeIntersect, EdgeFaceCoincidence, IntersectorBrepP2};
+use crate::boolean::topology_intersector::p2::{
+    EdgeEdgeIntersect, EdgeFaceCoincidence, IntersectorBrepP2,
+};
 use crate::curve::curve::p2::Curve;
 use crate::error::{Result, SolidError};
 use crate::geom::context::Context;
@@ -117,7 +119,10 @@ use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::topology::brep::p7::{self as brep_p7, MakeFaceOptions};
 use crate::topology::edgeuse::{p1 as eu, p3 as eu3};
 use crate::topology::topology as topo;
-use crate::topology::{edge, loopuse, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, RegionId, ShellId, VertexId};
+use crate::topology::{
+    edge, loopuse, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, RegionId, ShellId,
+    VertexId,
+};
 
 const OP: &str = "boolean::merge::p2";
 const OP_EDGE: &str = "boolean::merge::p2::merge_edge";
@@ -167,7 +172,8 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         ang_tol_rad: f64,
         options: Option<&MergeOptions>,
     ) -> Result<Self> {
-        let intersector = TopologyIntersector::new(Some(brep.1), other.map(|o| o.1), approx_tol_3d, ang_tol_rad);
+        let intersector =
+            TopologyIntersector::new(Some(brep.1), other.map(|o| o.1), approx_tol_3d, ang_tol_rad);
         // m_bManifoldBoolean(TRUE), m_bCookieCutter(FALSE), m_bImprinting(FALSE),
         // m_bBooleanPostProcess(TRUE), m_bIntersectionLoopClosed(TRUE),
         // m_bImprintAndClassifyFaces(FALSE), m_bKeepOtherBrep(FALSE), m_lTagID(0)
@@ -181,14 +187,17 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         if approx_tol_3d < EFF_ZERO {
             // Get the minimum Edge length.
             let edge1_size = min_edge_bbox_size(k, brep.0)?;
-            let (other_brep, _) = other.ok_or(dangling(OP, "computed tolerance without other B-rep"))?;
+            let (other_brep, _) =
+                other.ok_or(dangling(OP, "computed tolerance without other B-rep"))?;
             let edge2_size = min_edge_bbox_size(k, other_brep)?;
             let edge_size = min2(edge1_size, edge2_size);
 
             // siWhichTol == 3: 1/2 of Min of two Brep's tols.
             let brep_tol = 0.5 * min2(brep.0.tolerance(), other_brep.tolerance());
 
-            state.intersector.set_this_approx_tol_3d(min2(brep_tol, edge_size * 0.33));
+            state
+                .intersector
+                .set_this_approx_tol_3d(min2(brep_tol, edge_size * 0.33));
         }
 
         // Use 20 degrees as a default angle tolerance
@@ -252,14 +261,28 @@ pub struct TopologyCopy<'a> {
 impl TopologyCopy<'_> {
     /// `pSource->Notify(SM_NO_COPY, pCopy, SM_NO_GET_BREP(pCopy),
     /// SM_NO_GET_BREP(pSource))`: `SM_NO_GET_BREP` is null in the pinned source.
-    fn notify(&mut self, context: Option<&mut Context>, source: ObjectRef, copy: ObjectRef) -> Result<()> {
+    fn notify(
+        &mut self,
+        context: Option<&mut Context>,
+        source: ObjectRef,
+        copy: ObjectRef,
+    ) -> Result<()> {
         // Both objects are SmTopology objects upstream, each with the default record its
         // constructor gives it; a record this crate has not made yet (a source the
         // caller seeded no record for, or an edge or face the merge just created) is
         // that default one, as in `p1::merge_vertex` (#1869).
         self.vertices.records.or_default(source.key);
         self.vertices.records.or_default(copy.key);
-        topo::notify(self.vertices.records, self.vertices.attributes, context, NotifyOperation::Copy, source, Some(copy), None, None)
+        topo::notify(
+            self.vertices.records,
+            self.vertices.attributes,
+            context,
+            NotifyOperation::Copy,
+            source,
+            Some(copy),
+            None,
+            None,
+        )
     }
 }
 
@@ -288,11 +311,23 @@ fn make_wire_edge(
             context: Some(context),
             key_of: &key_of,
         };
-        crate::topology::brep::p3::make_wire_edge(k, brep, &mut env, region, start, end, curve, &interval, OrientType::Same)
+        crate::topology::brep::p3::make_wire_edge(
+            k,
+            brep,
+            &mut env,
+            region,
+            start,
+            end,
+            curve,
+            &interval,
+            OrientType::Same,
+        )
     };
     match ctx {
         MergeContext::Lent(k, context) => construct(k, context),
-        MergeContext::Split(k, _) | MergeContext::Shared(k) => Context::with_notification_context(k, construct)?,
+        MergeContext::Split(k, _) | MergeContext::Shared(k) => {
+            Context::with_notification_context(k, construct)?
+        }
     }
 }
 
@@ -319,7 +354,15 @@ pub fn merge_edge(
     copy: &mut TopologyCopy<'_>,
     context: Option<&mut Context>,
 ) -> Result<Option<EdgeId>> {
-    merge_edge_with(MergeContext::Split(k, context), brep, other, edgeuse, region, relations, copy)
+    merge_edge_with(
+        MergeContext::Split(k, context),
+        brep,
+        other,
+        edgeuse,
+        region,
+        relations,
+        copy,
+    )
 }
 
 /// The kernel `MergeEdge` copies the curve with (the primary B-rep's context) and the
@@ -394,10 +437,15 @@ pub fn merge_edge_with(
         // copy the curve (its Brep mate is always NULL; module docs)
         let source = other.edge(other_edge)?;
         let interval = source.interval;
-        let new_curve = source.curve.as_ref().ok_or(dangling(OP_EDGE, "edge without curve"))?.copy(ctx.kernel())?;
+        let new_curve = source
+            .curve
+            .as_ref()
+            .ok_or(dangling(OP_EDGE, "edge without curve"))?
+            .copy(ctx.kernel())?;
 
         // get OtherBrep edge->vertices
-        let vu = eu::vertexuse(other, edgeuse)?.ok_or(dangling(OP_EDGE, "edge use without vertex use"))?;
+        let vu = eu::vertexuse(other, edgeuse)?
+            .ok_or(dangling(OP_EDGE, "edge use without vertex use"))?;
         let mut v = vertexuse::vertex(other, vu)?;
         let mut v2 = edge::other_vertex(other, other_edge, v)?;
 
@@ -411,7 +459,15 @@ pub fn merge_edge_with(
         for (slot, v) in mates.iter_mut().zip([v, v2]) {
             let mut mate = v.and_then(|v| relations.vertices.primary(v));
             if mate.is_none() {
-                mate = p1::merge_vertex(brep, other, v, region, relations, &mut copy.vertices, ctx.context())?;
+                mate = p1::merge_vertex(
+                    brep,
+                    other,
+                    v,
+                    region,
+                    relations,
+                    &mut copy.vertices,
+                    ctx.context(),
+                )?;
             }
             *slot = Some(mate.ok_or(SolidError::null_pointer(OP_EDGE))?);
         }
@@ -420,7 +476,8 @@ pub fn merge_edge_with(
         };
 
         // make the new Brep wire edge
-        let brep_edge = make_wire_edge(&mut ctx, brep, region, [bv, bv2], new_curve, interval, copy)?;
+        let brep_edge =
+            make_wire_edge(&mut ctx, brep, region, [bv, bv2], new_curve, interval, copy)?;
 
         // mate new edge with input otherBrep edge
         relations.relate_edges(brep, brep_edge, other, other_edge)?;
@@ -434,7 +491,10 @@ pub fn merge_edge_with(
     }
 
     // notify OtherBrepEdge of the copy (so it can propagate attributes as needed)
-    let (source, dest) = ((copy.edge_source_key)(other_edge), (copy.edge_destination_key)(brep_edge));
+    let (source, dest) = (
+        (copy.edge_source_key)(other_edge),
+        (copy.edge_destination_key)(brep_edge),
+    );
     copy.notify(ctx.context(), source, dest)?;
 
     Ok(Some(brep_edge))
@@ -463,7 +523,8 @@ pub struct MakeFaceuseAttempt {
 }
 
 fn shell_region_of(b: &Brep, fu: FaceuseId) -> Result<Option<RegionId>> {
-    let shell: ShellId = eu::faceuse_shell(b, fu)?.ok_or(dangling(OP_FACEUSE, "face use without shell"))?;
+    let shell: ShellId =
+        eu::faceuse_shell(b, fu)?.ok_or(dangling(OP_FACEUSE, "face use without shell"))?;
     eu::shell_region(b, shell)
 }
 
@@ -486,13 +547,16 @@ fn orientation_to_find(
 ) -> Result<OrientType> {
     let v = vertex_of_vertexuse(other, eu::vertexuse(other, edgeuse)?)?;
     let v2 = edge::other_vertex(other, other_edge, Some(v))?;
-    let prim = eu::primary_edgeuse(brep, brep_edge)?.ok_or(dangling(OP_FACEUSE, "edge without primary edge use"))?;
+    let prim = eu::primary_edgeuse(brep, brep_edge)?
+        .ok_or(dangling(OP_FACEUSE, "edge without primary edge use"))?;
     let vb = vertex_of_vertexuse(brep, eu::vertexuse(brep, prim)?)?;
     let vb2 = edge::other_vertex(brep, brep_edge, Some(vb))?;
     if Some(v) == v2 {
         // Here need to do additional work for closed loop stuff
         let tangent = |k: &Kernel, b: &mut Brep, use_: EdgeuseId, t: f64| -> Result<_> {
-            eu3::normalized_evaluate(k, b, use_, t, false, true, true)?.first_deriv.ok_or(dangling(OP_FACEUSE, "no first derivative"))
+            eu3::normalized_evaluate(k, b, use_, t, false, true, true)?
+                .first_deriv
+                .ok_or(dangling(OP_FACEUSE, "no first derivative"))
         };
         let tan1 = tangent(k, other, edgeuse, 0.0)?;
         // Pointing from the vertex into the curve...
@@ -508,7 +572,10 @@ fn orientation_to_find(
             Ok(reverse_orientation(orient))
         }
     } else {
-        let vb_rel = relations.vertices.primary(v).ok_or(SolidError::null_pointer(OP_FACEUSE))?;
+        let vb_rel = relations
+            .vertices
+            .primary(v)
+            .ok_or(SolidError::null_pointer(OP_FACEUSE))?;
         if vb == vb_rel {
             eu::orientation(brep, prim)
         } else if vb2 == Some(vb_rel) {
@@ -546,7 +613,16 @@ pub fn make_faceuse(
     context: Option<&mut Context>,
     new_faces: Option<&mut Vec<FaceId>>,
 ) -> Result<MadeFaceuse> {
-    make_faceuse_with(MergeContext::Split(k, context), brep, other, faceuse, region, relations, copy, new_faces)
+    make_faceuse_with(
+        MergeContext::Split(k, context),
+        brep,
+        other,
+        faceuse,
+        region,
+        relations,
+        copy,
+        new_faces,
+    )
 }
 
 /// [`make_faceuse`] attempt variant preserving partial outputs (such as `new_region` on split).
@@ -561,7 +637,16 @@ pub fn make_faceuse_attempt(
     context: Option<&mut Context>,
     new_faces: Option<&mut Vec<FaceId>>,
 ) -> Result<MakeFaceuseAttempt> {
-    make_faceuse_attempt_with(MergeContext::Split(k, context), brep, other, faceuse, region, relations, copy, new_faces)
+    make_faceuse_attempt_with(
+        MergeContext::Split(k, context),
+        brep,
+        other,
+        faceuse,
+        region,
+        relations,
+        copy,
+        new_faces,
+    )
 }
 
 /// The attributes of the copy `MakeFaceuse` makes of a face's surface: upstream's
@@ -580,7 +665,11 @@ fn copy_surface_attributes(
     let surface_key = |b: &Brep, f: FaceId| -> Result<ObjectRef> {
         let surface = b.face(f)?.surface.as_ref();
         let surface = surface.ok_or(dangling(OP_FACEUSE, "face without surface"))?;
-        Ok(surface.owner().unwrap_or_else(|| crate::topology::brep_cache::arena_identity(crate::topology::brep_cache::CacheObject::Face(f))))
+        Ok(surface.owner().unwrap_or_else(|| {
+            crate::topology::brep_cache::arena_identity(
+                crate::topology::brep_cache::CacheObject::Face(f),
+            )
+        }))
     };
     let (from, to) = (surface_key(other, from_face)?, surface_key(brep, to_face)?);
     for h in attributes.attributes(from.key) {
@@ -605,9 +694,14 @@ pub fn make_faceuse_with(
     copy: &mut TopologyCopy<'_>,
     new_faces: Option<&mut Vec<FaceId>>,
 ) -> Result<MadeFaceuse> {
-    let attempt = make_faceuse_attempt_with(ctx, brep, other, faceuse, region, relations, copy, new_faces)?;
+    let attempt = make_faceuse_attempt_with(
+        ctx, brep, other, faceuse, region, relations, copy, new_faces,
+    )?;
     attempt.status?;
-    Ok(MadeFaceuse { old_region: attempt.old_region, new_region: attempt.new_region })
+    Ok(MadeFaceuse {
+        old_region: attempt.old_region,
+        new_region: attempt.new_region,
+    })
 }
 
 /// [`make_faceuse_with`] attempt variant preserving partial outputs.
@@ -629,25 +723,40 @@ pub fn make_faceuse_attempt_with(
     // If the Face of the input Faceuse bounds the other Brep's infinite region, then
     // set it up so that the face use is the one on the side of the infinite region.
     let mut faceuse = faceuse;
-    let mate = eu::faceuse_mate(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without mate"))?;
+    let mate =
+        eu::faceuse_mate(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without mate"))?;
     let other_inf = other.infinite_region();
     if shell_region_of(other, mate)? == other_inf && shell_region_of(other, faceuse)? != other_inf {
         faceuse = mate;
     }
 
     // Check to see if face is already mated to a Brep face
-    let face_to_make = eu::faceuse_face(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without face"))?;
+    let face_to_make =
+        eu::faceuse_face(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without face"))?;
     if let Some(face) = relations.faces.primary(face_to_make) {
         // low work - notify of copy to propagate attributes and return
-        let (source, dest) = ((copy.face_source_key)(face_to_make), (copy.face_destination_key)(face));
+        let (source, dest) = (
+            (copy.face_source_key)(face_to_make),
+            (copy.face_destination_key)(face),
+        );
         copy.notify(ctx.context(), source, dest)?;
-        return Ok(MakeFaceuseAttempt { status: Ok(()), old_region: None, new_region: None });
+        return Ok(MakeFaceuseAttempt {
+            status: Ok(()),
+            old_region: None,
+            new_region: None,
+        });
     }
 
     // when not given a Brep Region try to find the containing Brep Region
     let region = match region {
         Some(r) => Some(r),
-        None => p1::find_brep_region_of_other_face(ctx.kernel(), brep, other, faceuse, relations.edges.other_to_primary())?,
+        None => p1::find_brep_region_of_other_face(
+            ctx.kernel(),
+            brep,
+            other,
+            faceuse,
+            relations.edges.other_to_primary(),
+        )?,
     };
     // error - unable to classify input OtherBrep faceuse into a Brep region
     let region = region.ok_or(SolidError::sm_err(OP_FACEUSE))?;
@@ -670,11 +779,22 @@ pub fn make_faceuse_attempt_with(
         }
 
         // for every Loopuse->Vertexuse
-        for (kk, vu) in loopuse::vertexuses(other, lu, None)?.into_iter().enumerate() {
+        for (kk, vu) in loopuse::vertexuses(other, lu, None)?
+            .into_iter()
+            .enumerate()
+        {
             let v = vertex_of_vertexuse(other, vu)?;
 
             // Merge the Vertex
-            let brep_vertex = p1::merge_vertex(brep, other, Some(v), Some(region), relations, &mut copy.vertices, ctx.context())?;
+            let brep_vertex = p1::merge_vertex(
+                brep,
+                other,
+                Some(v),
+                Some(region),
+                relations,
+                &mut copy.vertices,
+                ctx.context(),
+            )?;
 
             // load VertexLoopuses into sLoopVertices
             if kk == 0 && vertex_loop {
@@ -684,18 +804,43 @@ pub fn make_faceuse_attempt_with(
 
         // for every Loopuse->Edgeuse
         for eu_other in edgeuses {
-            let other_edge = eu::edge(other, eu_other)?.ok_or(dangling(OP_FACEUSE, "edge use without edge"))?;
+            let other_edge =
+                eu::edge(other, eu_other)?.ok_or(dangling(OP_FACEUSE, "edge use without edge"))?;
 
             // merge the edge
-            let brep_edge = merge_edge_with(ctx.reborrow(), brep, other, Some(eu_other), Some(region), relations, copy)?
-                .ok_or(dangling(OP_FACEUSE, "merged edge use without edge"))?;
+            let brep_edge = merge_edge_with(
+                ctx.reborrow(),
+                brep,
+                other,
+                Some(eu_other),
+                Some(region),
+                relations,
+                copy,
+            )?
+            .ok_or(dangling(OP_FACEUSE, "merged edge use without edge"))?;
 
             // Find the orientation of the Edgeuse to look for in the radial sector.
-            let orient = orientation_to_find(ctx.kernel(), brep, other, eu_other, other_edge, brep_edge, relations)?;
+            let orient = orientation_to_find(
+                ctx.kernel(),
+                brep,
+                other,
+                eu_other,
+                other_edge,
+                brep_edge,
+                relations,
+            )?;
 
             // classify Edgeuse->Face against BrepEdge
-            let found = match edge::find_radial_sector_between(ctx.kernel(), brep, brep_edge, Some(&mut *other), eu_other, Some(region), orient, None)
-            {
+            let found = match edge::find_radial_sector_between(
+                ctx.kernel(),
+                brep,
+                brep_edge,
+                Some(&mut *other),
+                eu_other,
+                Some(region),
+                orient,
+                None,
+            ) {
                 Ok(sector) => sector.radial_edgeuse,
                 Err(
                     e @ (SolidError::Unported { .. }
@@ -714,20 +859,27 @@ pub fn make_faceuse_attempt_with(
     // NULL; module docs)
     let face_record = other.face(face_to_make)?;
     let uv_domain = face_record.uv_domain;
-    let new_surface = face_record.surface.as_ref().ok_or(dangling(OP_FACEUSE, "face without surface"))?.copy_and_add_analytics(ctx.kernel())?;
+    let new_surface = face_record
+        .surface
+        .as_ref()
+        .ok_or(dangling(OP_FACEUSE, "face without surface"))?
+        .copy_and_add_analytics(ctx.kernel())?;
 
     // If we have the case of a faceuse bordering an infinite region in the other
     // brep being merged into the infinite region in this brep, temporarily set Brep's
     // infinite region to NULL.
     let brep_inf = brep.infinite_region();
-    let mate = eu::faceuse_mate(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without mate"))?;
-    let saved_infinite_region =
-        if Some(region) == brep_inf && shell_region_of(other, faceuse)? == other_inf && shell_region_of(other, mate)? != other_inf {
-            brep.set_infinite_region_record(None);
-            brep_inf
-        } else {
-            None
-        };
+    let mate =
+        eu::faceuse_mate(other, faceuse)?.ok_or(dangling(OP_FACEUSE, "face use without mate"))?;
+    let saved_infinite_region = if Some(region) == brep_inf
+        && shell_region_of(other, faceuse)? == other_inf
+        && shell_region_of(other, mate)? != other_inf
+    {
+        brep.set_infinite_region_record(None);
+        brep_inf
+    } else {
+        None
+    };
 
     // make the new Brep Face within the classified Brep region
     let orientation = other.faceuse(faceuse)?.orientation;
@@ -735,14 +887,22 @@ pub fn make_faceuse_attempt_with(
     // MakeFace's own topology records and notifications under the primary
     // identities: the copy's face and edge keys, its entity keys for the rest (no
     // context callbacks: the kernel is borrowed for the face's mark lock)
-    let (face_key, edge_key, entity_key) = (copy.face_destination_key, copy.edge_destination_key, copy.vertices.destination_key);
+    let (face_key, edge_key, entity_key) = (
+        copy.face_destination_key,
+        copy.edge_destination_key,
+        copy.vertices.destination_key,
+    );
     let key_of = |e: crate::EntityRef| match e {
         crate::EntityRef::Face(f) => face_key(f),
         crate::EntityRef::Edge(x) => edge_key(x),
         other => entity_key(other),
     };
-    let mut env =
-        edge::NotifyEnv { records: &mut *copy.vertices.records, attributes: &mut *copy.vertices.attributes, context: None, key_of: &key_of };
+    let mut env = edge::NotifyEnv {
+        records: &mut *copy.vertices.records,
+        attributes: &mut *copy.vertices.attributes,
+        context: None,
+        key_of: &key_of,
+    };
     let attempt = brep_p7::make_face_attempt(
         ctx.kernel_mut(),
         brep,
@@ -761,15 +921,27 @@ pub fn make_faceuse_attempt_with(
         brep.set_infinite_region_record(saved_infinite_region);
     }
     if let Err(err) = attempt.status {
-        return Ok(MakeFaceuseAttempt { status: Err(err), old_region: None, new_region: attempt.region });
+        return Ok(MakeFaceuseAttempt {
+            status: Err(err),
+            old_region: None,
+            new_region: attempt.region,
+        });
     }
     let new_region = attempt.region;
     // SER(m_vTI.Relate(pNewFace, ...)) dereferences a null new face.
-    let new_face = attempt.face.ok_or(dangling(OP_FACEUSE, "MakeFace made no face"))?;
+    let new_face = attempt
+        .face
+        .ok_or(dangling(OP_FACEUSE, "MakeFace made no face"))?;
 
     // the surface copy's attributes (`CopyAndAddAnalytics`)
     if copy.surface_attributes {
-        copy_surface_attributes(&mut *copy.vertices.attributes, other, face_to_make, brep, new_face)?;
+        copy_surface_attributes(
+            &mut *copy.vertices.attributes,
+            other,
+            face_to_make,
+            brep,
+            new_face,
+        )?;
     }
 
     relations.relate_faces(brep, new_face, other, face_to_make)?;
@@ -779,14 +951,21 @@ pub fn make_faceuse_attempt_with(
     if ctx.kernel().fixes.keep_operand_uv_trims {
         copy_uv_trim_curves_of_other_face(ctx.kernel(), brep, other, faceuse, new_face, relations)?;
     }
-    let (source, dest) = ((copy.face_source_key)(face_to_make), (copy.face_destination_key)(new_face));
+    let (source, dest) = (
+        (copy.face_source_key)(face_to_make),
+        (copy.face_destination_key)(new_face),
+    );
     copy.notify(ctx.context(), source, dest)?;
 
     // set output
     if let Some(list) = new_faces {
         list.push(new_face);
     }
-    Ok(MakeFaceuseAttempt { status: Ok(()), old_region: Some(region), new_region })
+    Ok(MakeFaceuseAttempt {
+        status: Ok(()),
+        old_region: Some(region),
+        new_region,
+    })
 }
 
 /// Not upstream (tangency-labs/solidcore#488, the fork's
@@ -819,7 +998,11 @@ fn copy_uv_trim_curves_of_other_face(
         return Err(SolidError::null_pointer(OP_FACEUSE));
     };
     let orientation = other.faceuse(other_fu)?.orientation;
-    let new_fu = if brep.faceuse(fu1)?.orientation == orientation { fu1 } else { fu2 };
+    let new_fu = if brep.faceuse(fu1)?.orientation == orientation {
+        fu1
+    } else {
+        fu2
+    };
     let other_uses = eu::faceuse_edgeuses(other, other_fu, false, None)?;
     let new_uses = eu::faceuse_edgeuses(brep, new_fu, false, None)?;
     if other_uses.len() != new_uses.len() {
@@ -843,11 +1026,14 @@ fn copy_uv_trim_curves_of_other_face(
         if new_interval.min() != interval.min() || new_interval.max() != interval.max() {
             continue;
         }
-        let (Some(other_curve), Some(new_curve)) = (other_record.curve.as_ref(), new_record.curve.as_ref()) else {
+        let (Some(other_curve), Some(new_curve)) =
+            (other_record.curve.as_ref(), new_record.curve.as_ref())
+        else {
             continue;
         };
         // (MergeEdge's copy of the other edge's curve: the same points)
-        let mut same = other_curve.dim() == new_curve.dim() && other_curve.natural_interval() == new_curve.natural_interval();
+        let mut same = other_curve.dim() == new_curve.dim()
+            && other_curve.natural_interval() == new_curve.natural_interval();
         for t in [interval.min(), interval.mid(), interval.max()] {
             if !same {
                 break;
@@ -859,7 +1045,14 @@ fn copy_uv_trim_curves_of_other_face(
         }
         let copy = trim.copy(k)?;
         // TRUE = delete a trim MakeFace made for sectoring
-        eu::set_uv_trim_curve(brep, new_eu, eu::UvTrimCurveArg::New(Box::new(copy)), 0.0, true, None)?;
+        eu::set_uv_trim_curve(
+            brep,
+            new_eu,
+            eu::UvTrimCurveArg::New(Box::new(copy)),
+            0.0,
+            true,
+            None,
+        )?;
     }
     Ok(())
 }
@@ -884,7 +1077,12 @@ impl<O> StitchedVertices<O> {
     /// The outputs as initialised on entry (what an ignored failure leaves).
     #[must_use]
     pub const fn initial() -> Self {
-        Self { processed: Vec::new(), deleted: Vec::new(), max_vertex_gap: 0.0, min_unstitched_vert_gap: BIG_DOUBLE }
+        Self {
+            processed: Vec::new(),
+            deleted: Vec::new(),
+            max_vertex_gap: 0.0,
+            min_unstitched_vert_gap: BIG_DOUBLE,
+        }
     }
 }
 
@@ -908,7 +1106,13 @@ impl<O> SplitEdges<O> {
     /// The outputs as initialised on entry (what an ignored failure leaves).
     #[must_use]
     pub const fn initial() -> Self {
-        Self { processed_verts: Vec::new(), split_edges: Vec::new(), new_edges: Vec::new(), max_vertex_gap: 0.0, min_unstitched_vert_gap: BIG_DOUBLE }
+        Self {
+            processed_verts: Vec::new(),
+            split_edges: Vec::new(),
+            new_edges: Vec::new(),
+            max_vertex_gap: 0.0,
+            min_unstitched_vert_gap: BIG_DOUBLE,
+        }
     }
 }
 
@@ -931,7 +1135,12 @@ impl<O> StitchedEdges<O> {
     /// caller's glued and deleted lists start empty).
     #[must_use]
     pub const fn initial() -> Self {
-        Self { glued: Vec::new(), deleted: Vec::new(), max_edge_gap: 0.0, min_unstitched_edge_gap: BIG_DOUBLE }
+        Self {
+            glued: Vec::new(),
+            deleted: Vec::new(),
+            max_edge_gap: 0.0,
+            min_unstitched_edge_gap: BIG_DOUBLE,
+        }
     }
 }
 
@@ -1039,7 +1248,13 @@ pub trait MergeBrep<O>: IntersectorBrepP2<O> {
     /// # Errors
     ///
     /// Those of the stitch.
-    fn stitch_edges_of_vertices(&mut self, k: &mut Kernel, brep: O, stitch: &StitchSettings, verts: &[Option<O>]) -> Result<StitchedEdges<O>>;
+    fn stitch_edges_of_vertices(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        stitch: &StitchSettings,
+        verts: &[Option<O>],
+    ) -> Result<StitchedEdges<O>>;
 
     /// `SmBrep::TestClosureSplitRegion(bTestClosure, pFaceuse, rpNewShell,
     /// rpNewRegion)` (`topology::brep::p6::test_closure_split_region`): the new shell
@@ -1048,7 +1263,13 @@ pub trait MergeBrep<O>: IntersectorBrepP2<O> {
     /// # Errors
     ///
     /// Those of the region split.
-    fn test_closure_split_region(&mut self, k: &mut Kernel, brep: O, test_closure: bool, faceuse: O) -> Result<(Option<O>, Option<O>)>;
+    fn test_closure_split_region(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        test_closure: bool,
+        faceuse: O,
+    ) -> Result<(Option<O>, Option<O>)>;
 
     /// `SmBrep::FindAndSetInfiniteRegion()` with its defaults: no shell to test,
     /// `SM_VS_INFINITEREGION_SWAP`, no bounding box
@@ -1083,7 +1304,13 @@ pub trait MergeBrep<O>: IntersectorBrepP2<O> {
     /// # Errors
     ///
     /// Those of the orientation.
-    fn orient_trimmed_surfaces(&mut self, k: &mut Kernel, brep: O, arg1: bool, arg3: bool) -> Result<bool>;
+    fn orient_trimmed_surfaces(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        arg1: bool,
+        arg3: bool,
+    ) -> Result<bool>;
 }
 
 /// The four flags of [`MergeState::merge_added_topology`], in the order of
@@ -1111,13 +1338,22 @@ impl Default for MergeAddedOptions {
     /// The declared defaults as the definition receives them: `(TRUE, FALSE, TRUE,
     /// TRUE)`.
     fn default() -> Self {
-        Self { making_manifold_solid: true, fast_edge_compare: false, do_region_nesting: true, ignore_problems: true }
+        Self {
+            making_manifold_solid: true,
+            fast_edge_compare: false,
+            do_region_nesting: true,
+            ignore_problems: true,
+        }
     }
 }
 
 /// `MergeAddedFace`'s fixed flags: `(FALSE, TRUE, TRUE, TRUE)`.
-pub const MERGE_ADDED_FACE_OPTIONS: MergeAddedOptions =
-    MergeAddedOptions { making_manifold_solid: false, fast_edge_compare: true, do_region_nesting: true, ignore_problems: true };
+pub const MERGE_ADDED_FACE_OPTIONS: MergeAddedOptions = MergeAddedOptions {
+    making_manifold_solid: false,
+    fast_edge_compare: true,
+    do_region_nesting: true,
+    ignore_problems: true,
+};
 
 /// What [`MergeState::merge_added_topology`] returns.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1156,19 +1392,28 @@ fn ignore_soft<T>(r: Result<T>) -> Result<Option<T>> {
     match r {
         Ok(v) => Ok(Some(v)),
         Err(
-            e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. } | SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }),
+            e @ (SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }
+            | SolidError::InvalidInput { .. }
+            | SolidError::PortInvariant { .. }),
         ) => Err(e),
         Err(_) => Ok(None),
     }
 }
 
 fn tolerance_of<O, B: IntersectorBrep<O>>(brep: &B, topo: O) -> Result<f64> {
-    brep.topology_tolerance(topo).ok_or(dangling(OP_ADDED, "topology handle is unknown"))
+    brep.topology_tolerance(topo)
+        .ok_or(dangling(OP_ADDED, "topology handle is unknown"))
 }
 
 /// The other mate of `entity` when it is of `kind` (`SM_CAST_PTR`).
-fn other_mate_of_kind<O: ClassObject + SolutionObject + Ord>(ti: &TopologyIntersector<O>, entity: O, kind: ClassObjectKind) -> Option<O> {
-    ti.other_mate(Some(entity)).filter(|o| o.class_kind() == kind)
+fn other_mate_of_kind<O: ClassObject + SolutionObject + Ord>(
+    ti: &TopologyIntersector<O>,
+    entity: O,
+    kind: ClassObjectKind,
+) -> Option<O> {
+    ti.other_mate(Some(entity))
+        .filter(|o| o.class_kind() == kind)
 }
 
 impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
@@ -1179,12 +1424,24 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
     /// # Errors
     ///
     /// Those of [`MergeState::merge_added_topology`] and of the face queries.
-    pub fn merge_added_face<B: MergeBrep<O>>(&mut self, k: &mut Kernel, brep: &mut B, face: O) -> Result<MergedTopology> {
+    pub fn merge_added_face<B: MergeBrep<O>>(
+        &mut self,
+        k: &mut Kernel,
+        brep: &mut B,
+        face: O,
+    ) -> Result<MergedTopology> {
         // Wrap up a call to MergeAddedTopology().
         let faces = [face];
         let edges = brep.face_edges(face)?;
         let vertices = brep.face_vertices(face)?;
-        self.merge_added_topology(k, brep, Some(&faces), Some(&edges), Some(&vertices), MERGE_ADDED_FACE_OPTIONS)
+        self.merge_added_topology(
+            k,
+            brep,
+            Some(&faces),
+            Some(&edges),
+            Some(&vertices),
+            MERGE_ADDED_FACE_OPTIONS,
+        )
     }
 
     /// `MergeAddedTopology`: glue topology just added to the primary B-rep to the
@@ -1214,7 +1471,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         vertices: Option<&[O]>,
         options: MergeAddedOptions,
     ) -> Result<MergedTopology> {
-        let master = self.intersector.primary_brep().ok_or(dangling(OP_ADDED, "no primary B-rep"))?;
+        let master = self
+            .intersector
+            .primary_brep()
+            .ok_or(dangling(OP_ADDED, "no primary B-rep"))?;
 
         // We reset our tol in this method. Make sure it ends up where it started.
         let tol = self.intersector.this_approx_tol_3d();
@@ -1289,17 +1549,26 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         // Double check that all added topology is in pMasterBrep.
         for &f in &added_faces {
             if brep.face_brep(f)? != Some(master) {
-                return Err(SolidError::invalid_input(OP_ADDED, "added face not in the B-rep"));
+                return Err(SolidError::invalid_input(
+                    OP_ADDED,
+                    "added face not in the B-rep",
+                ));
             }
         }
         for &e in &added_edges {
             if brep.edge_brep_handle(e)? != Some(master) {
-                return Err(SolidError::invalid_input(OP_ADDED, "added edge not in the B-rep"));
+                return Err(SolidError::invalid_input(
+                    OP_ADDED,
+                    "added edge not in the B-rep",
+                ));
             }
         }
         for &v in &added_verts {
             if brep.vertex_brep(v)? != Some(master) {
-                return Err(SolidError::invalid_input(OP_ADDED, "added vertex not in the B-rep"));
+                return Err(SolidError::invalid_input(
+                    OP_ADDED,
+                    "added vertex not in the B-rep",
+                ));
             }
         }
 
@@ -1321,17 +1590,24 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         let mut master_box = Extent3d::default();
         let mut this_box = Extent3d::default();
         let mut temp_box = Extent3d::default();
-        for (faces, edges, verts, bx) in
-            [(&master_faces, &master_edges, &master_verts, &mut master_box), (&added_faces, &added_edges, &added_verts, &mut this_box)]
-        {
+        for (faces, edges, verts, bx) in [
+            (&master_faces, &master_edges, &master_verts, &mut master_box),
+            (&added_faces, &added_edges, &added_verts, &mut this_box),
+        ] {
             for &f in faces {
-                if let Some(b) = ignore_soft(crate::error::passed_on(brep.face_bounding_box(k, f), k.fixes.brep_edit_statuses_pass_on)?)? {
+                if let Some(b) = ignore_soft(crate::error::passed_on(
+                    brep.face_bounding_box(k, f),
+                    k.fixes.brep_edit_statuses_pass_on,
+                )?)? {
                     temp_box = b;
                 }
                 *bx = bx.union(&temp_box);
             }
             for &e in edges {
-                if let Some(b) = ignore_soft(crate::error::passed_on(brep.edge_bounding_box(k, e), k.fixes.brep_edit_statuses_pass_on)?)? {
+                if let Some(b) = ignore_soft(crate::error::passed_on(
+                    brep.edge_bounding_box(k, e),
+                    k.fixes.brep_edit_statuses_pass_on,
+                )?)? {
                     temp_box = b;
                 }
                 *bx = bx.union(&temp_box);
@@ -1363,7 +1639,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         let added_verts = cull_verts(brep, added_verts, &master_box)?;
         let mut added_e = Vec::new();
         for e in added_edges {
-            if let Some(b) = ignore_soft(crate::error::passed_on(brep.edge_bounding_box(k, e), k.fixes.brep_edit_statuses_pass_on)?)? {
+            if let Some(b) = ignore_soft(crate::error::passed_on(
+                brep.edge_bounding_box(k, e),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)? {
                 bbox = b;
             }
             if !master_box.are_disjoint(&bbox, tolerance_of(brep, e)?) {
@@ -1372,7 +1651,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         }
         let mut kept = Vec::new();
         for f in added_faces {
-            if let Some(b) = ignore_soft(crate::error::passed_on(brep.face_bounding_box(k, f), k.fixes.brep_edit_statuses_pass_on)?)? {
+            if let Some(b) = ignore_soft(crate::error::passed_on(
+                brep.face_bounding_box(k, f),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)? {
                 bbox = b;
             }
             if !master_box.are_disjoint(&bbox, tolerance_of(brep, f)?) {
@@ -1383,7 +1665,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         let master_verts = cull_verts(brep, master_verts, &this_box)?;
         let mut master_e = Vec::new();
         for e in master_edges {
-            if let Some(b) = ignore_soft(crate::error::passed_on(brep.edge_bounding_box(k, e), k.fixes.brep_edit_statuses_pass_on)?)? {
+            if let Some(b) = ignore_soft(crate::error::passed_on(
+                brep.edge_bounding_box(k, e),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)? {
                 bbox = b;
             }
             if !this_box.are_disjoint(&bbox, tolerance_of(brep, e)?) {
@@ -1392,7 +1677,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         }
         let mut kept = Vec::new();
         for f in master_faces {
-            if let Some(b) = ignore_soft(crate::error::passed_on(brep.face_bounding_box(k, f), k.fixes.brep_edit_statuses_pass_on)?)? {
+            if let Some(b) = ignore_soft(crate::error::passed_on(
+                brep.face_bounding_box(k, f),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)? {
                 bbox = b;
             }
             if !this_box.are_disjoint(&bbox, tolerance_of(brep, f)?) {
@@ -1426,19 +1714,27 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         out.max_vert_gap = pairs.max_vertex_gap;
         out.min_unstitched_vert_gap = pairs.min_unstitched_vert_gap;
         // sProcessedVerts (upstream appends null entries the intersectors return).
-        let mut processed_verts: Vec<Option<O>> = pairs.processed.iter().copied().map(Some).collect();
+        let mut processed_verts: Vec<Option<O>> =
+            pairs.processed.iter().copied().map(Some).collect();
 
         // A glued New vertex has been deleted: switch its mapping to the vertex (in
         // Master) that it was glued to.
         for (ii, &del) in pairs.deleted.iter().enumerate() {
-            if let Some(this_v) = other_mate_of_kind(&self.intersector, del, ClassObjectKind::Vertex) {
+            if let Some(this_v) =
+                other_mate_of_kind(&self.intersector, del, ClassObjectKind::Vertex)
+            {
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.remove_relationship(Some(del), Some(this_v)),
+                    self.intersector
+                        .remove_relationship(Some(del), Some(this_v)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
-                let survivor = *pairs.processed.get(ii).ok_or(dangling(OP_ADDED, "fewer processed than deleted vertices"))?;
+                let survivor = *pairs
+                    .processed
+                    .get(ii)
+                    .ok_or(dangling(OP_ADDED, "fewer processed than deleted vertices"))?;
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.relate(k, brep, Some(survivor), Some(this_v)),
+                    self.intersector
+                        .relate(k, brep, Some(survivor), Some(this_v)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
             }
@@ -1453,7 +1749,8 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         )?)?
         .unwrap_or_else(SplitEdges::initial);
         out.max_vert_gap = max2(out.max_vert_gap, split.max_vertex_gap);
-        out.min_unstitched_vert_gap = min2(out.min_unstitched_vert_gap, split.min_unstitched_vert_gap);
+        out.min_unstitched_vert_gap =
+            min2(out.min_unstitched_vert_gap, split.min_unstitched_vert_gap);
         processed_verts.extend(split.processed_verts.into_iter().map(Some));
 
         // Now see about Master vertices splitting This edges (the new edges are added
@@ -1464,7 +1761,8 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         )?)?
         .unwrap_or_else(SplitEdges::initial);
         out.max_vert_gap = max2(out.max_vert_gap, split.max_vertex_gap);
-        out.min_unstitched_vert_gap = min2(out.min_unstitched_vert_gap, split.min_unstitched_vert_gap);
+        out.min_unstitched_vert_gap =
+            min2(out.min_unstitched_vert_gap, split.min_unstitched_vert_gap);
         processed_verts.extend(split.processed_verts.into_iter().map(Some));
 
         // ****    Edge-Edge Coinc:    ****
@@ -1476,19 +1774,26 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         )?)?
         .unwrap_or_else(StitchedEdges::initial);
         out.max_edge_gap = max2(out.max_edge_gap, glued.max_edge_gap);
-        out.min_unstitched_edge_gap = min2(out.min_unstitched_edge_gap, glued.min_unstitched_edge_gap);
+        out.min_unstitched_edge_gap =
+            min2(out.min_unstitched_edge_gap, glued.min_unstitched_edge_gap);
 
         // Re-mate deleted edges, and take deleted and glued edges out of the
         // Master/Added lists.
         for (ii, &del) in glued.deleted.iter().enumerate() {
-            let survivor = *glued.glued.get(ii).ok_or(dangling(OP_ADDED, "fewer glued than deleted edges"))?;
-            if let Some(this_e) = other_mate_of_kind(&self.intersector, del, ClassObjectKind::Edge) {
+            let survivor = *glued
+                .glued
+                .get(ii)
+                .ok_or(dangling(OP_ADDED, "fewer glued than deleted edges"))?;
+            if let Some(this_e) = other_mate_of_kind(&self.intersector, del, ClassObjectKind::Edge)
+            {
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.remove_relationship(Some(del), Some(this_e)),
+                    self.intersector
+                        .remove_relationship(Some(del), Some(this_e)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.relate(k, brep, Some(survivor), Some(this_e)),
+                    self.intersector
+                        .relate(k, brep, Some(survivor), Some(this_e)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
             }
@@ -1505,10 +1810,21 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         self.intersector.set_this_approx_tol_3d(small_tol);
         for (verts, faces) in [(&mut added_v, &master_f), (&mut master_v, &added_f)] {
             let (gap, min_unstitched, processed) = match ignore_soft(crate::error::passed_on(
-                self.intersector.vertex_face_intersect(k, brep, verts, faces, options.making_manifold_solid, options.ignore_problems),
+                self.intersector.vertex_face_intersect(
+                    k,
+                    brep,
+                    verts,
+                    faces,
+                    options.making_manifold_solid,
+                    options.ignore_problems,
+                ),
                 k.fixes.brep_edit_statuses_pass_on,
             )?)? {
-                Some(vf) => (vf.max_vertex_gap, vf.min_unstitched_vert_gap, vf.processed_verts),
+                Some(vf) => (
+                    vf.max_vertex_gap,
+                    vf.min_unstitched_vert_gap,
+                    vf.processed_verts,
+                ),
                 None => (0.0, BIG_DOUBLE, Vec::new()),
             };
             out.max_vert_gap = max2(out.max_vert_gap, gap);
@@ -1521,7 +1837,14 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         // ****    Edge-Edge xSect:    ****
         self.intersector.set_this_approx_tol_3d(small_tol);
         let ee = ignore_soft(crate::error::passed_on(
-            self.intersector.edge_edge_intersect(k, brep, &master_e, &added_e, options.making_manifold_solid, options.ignore_problems),
+            self.intersector.edge_edge_intersect(
+                k,
+                brep,
+                &master_e,
+                &added_e,
+                options.making_manifold_solid,
+                options.ignore_problems,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?
         .unwrap_or(EdgeEdgeIntersect {
@@ -1544,11 +1867,23 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         self.intersector.set_this_approx_tol_3d(small_tol);
         // First, Added edges intersecting Master faces.
         let ef = ignore_soft(crate::error::passed_on(
-            self.intersector.edge_face_intersect(k, brep, &added_e, &master_f, options.making_manifold_solid, options.ignore_problems),
+            self.intersector.edge_face_intersect(
+                k,
+                brep,
+                &added_e,
+                &master_f,
+                options.making_manifold_solid,
+                options.ignore_problems,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         let (gap, min_unstitched, new_verts, new_edges) = match ef {
-            Some(ef) => (ef.max_vertex_gap, ef.min_unstitched_vert_gap, ef.new_verts, ef.new_edges),
+            Some(ef) => (
+                ef.max_vertex_gap,
+                ef.min_unstitched_vert_gap,
+                ef.new_verts,
+                ef.new_edges,
+            ),
             None => (0.0, BIG_DOUBLE, Vec::new(), Vec::new()),
         };
         out.max_edge_gap = max2(out.max_edge_gap, gap);
@@ -1559,11 +1894,23 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
 
         // Now, original Master edges intersecting Added faces.
         let ef = ignore_soft(crate::error::passed_on(
-            self.intersector.edge_face_intersect(k, brep, &master_e, &added_f, options.making_manifold_solid, options.ignore_problems),
+            self.intersector.edge_face_intersect(
+                k,
+                brep,
+                &master_e,
+                &added_f,
+                options.making_manifold_solid,
+                options.ignore_problems,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         let (gap, min_unstitched, new_verts, new_edges) = match ef {
-            Some(ef) => (ef.max_vertex_gap, ef.min_unstitched_vert_gap, ef.new_verts, ef.new_edges),
+            Some(ef) => (
+                ef.max_vertex_gap,
+                ef.min_unstitched_vert_gap,
+                ef.new_verts,
+                ef.new_edges,
+            ),
             None => (0.0, BIG_DOUBLE, Vec::new(), Vec::new()),
         };
         out.max_edge_gap = max2(out.max_edge_gap, gap);
@@ -1578,7 +1925,14 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         // ****    Edge-Face Coinc:    ****
         self.intersector.set_this_approx_tol_3d(big_tol);
         let efc = ignore_soft(crate::error::passed_on(
-            self.intersector.edge_face_coincidence(k, brep, &processed_verts, &glued_edges, options.ignore_problems, options.do_region_nesting),
+            self.intersector.edge_face_coincidence(
+                k,
+                brep,
+                &processed_verts,
+                &glued_edges,
+                options.ignore_problems,
+                options.do_region_nesting,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?
         .unwrap_or(EdgeFaceCoincidence {
@@ -1596,7 +1950,10 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         let mut imprinted_faces = efc.processed_faces;
         // If a face was split, add the new face to sMasterFaces or sAddedFaces.
         for (ii, split_face) in efc.split_faces.iter().enumerate() {
-            let new_face = *efc.new_faces.get(ii).ok_or(dangling(OP_ADDED, "fewer new than split faces"))?;
+            let new_face = *efc
+                .new_faces
+                .get(ii)
+                .ok_or(dangling(OP_ADDED, "fewer new than split faces"))?;
             if master_faces.contains(split_face) {
                 master_faces.push(new_face);
             } else if added_faces.contains(split_face) {
@@ -1622,7 +1979,13 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         let (gap, min_unstitched, mut processed_faces, new_faces, new_edges) = match ff {
-            Some(ff) => (ff.max_gap, ff.min_unstitched, ff.processed_faces, ff.new_faces, ff.new_edges),
+            Some(ff) => (
+                ff.max_gap,
+                ff.min_unstitched,
+                ff.processed_faces,
+                ff.new_faces,
+                ff.new_edges,
+            ),
             None => (0.0, BIG_DOUBLE, Vec::new(), Vec::new(), Vec::new()),
         };
         out.max_edge_gap = max2(out.max_edge_gap, gap);
@@ -1637,11 +2000,23 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         // ****    Face-Face Coinc:    ****
         self.intersector.set_this_approx_tol_3d(big_tol);
         let fc = ignore_soft(crate::error::passed_on(
-            self.intersector.face_face_coincidence(k, brep, &glued_edges, &added_faces, options.ignore_problems, options.do_region_nesting),
+            self.intersector.face_face_coincidence(
+                k,
+                brep,
+                &glued_edges,
+                &added_faces,
+                options.ignore_problems,
+                options.do_region_nesting,
+            ),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
         let (gap, min_unstitched, surviving, deleted) = match fc {
-            Some(fc) => (fc.max_gap, fc.min_unstitched, fc.processed_faces, fc.deleted_faces),
+            Some(fc) => (
+                fc.max_gap,
+                fc.min_unstitched,
+                fc.processed_faces,
+                fc.deleted_faces,
+            ),
             None => (0.0, BIG_DOUBLE, Vec::new(), Vec::new()),
         };
         out.max_edge_gap = max2(out.max_edge_gap, gap);
@@ -1657,15 +2032,22 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
         }
         // Update mapping: if the deleted and surviving sizes differ, skip the loop
         // (upstream asserts).
-        let num_deleted = if deleted.len() == surviving.len() { deleted.len() } else { 0 };
+        let num_deleted = if deleted.len() == surviving.len() {
+            deleted.len()
+        } else {
+            0
+        };
         for (&del, &survivor) in deleted.iter().zip(&surviving).take(num_deleted) {
-            if let Some(this_f) = other_mate_of_kind(&self.intersector, del, ClassObjectKind::Face) {
+            if let Some(this_f) = other_mate_of_kind(&self.intersector, del, ClassObjectKind::Face)
+            {
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.remove_relationship(Some(del), Some(this_f)),
+                    self.intersector
+                        .remove_relationship(Some(del), Some(this_f)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
                 ignore_soft(crate::error::passed_on(
-                    self.intersector.relate(k, brep, Some(survivor), Some(this_f)),
+                    self.intersector
+                        .relate(k, brep, Some(survivor), Some(this_f)),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
             }
@@ -1680,14 +2062,23 @@ impl<O: ClassObject + SolutionObject + Ord> MergeState<TopologyIntersector<O>> {
             let fu2 = fu2.ok_or(dangling(OP_ADDED, "face without mate face use"))?;
             // If they don't already separate two regions:
             if brep.faceuse_shell(fu1)? == brep.faceuse_shell(fu2)? {
-                ignore_soft(crate::error::passed_on(brep.test_closure_split_region(k, master, true, fu1), k.fixes.brep_edit_statuses_pass_on)?)?;
+                ignore_soft(crate::error::passed_on(
+                    brep.test_closure_split_region(k, master, true, fu1),
+                    k.fixes.brep_edit_statuses_pass_on,
+                )?)?;
             }
         }
-        ignore_soft(crate::error::passed_on(brep.find_and_set_infinite_region(k, master), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_soft(crate::error::passed_on(
+            brep.find_and_set_infinite_region(k, master),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
 
         // If the resulting Brep is Manifold, orient its faces.
         if brep.is_manifold_solid(master)? {
-            ignore_soft(crate::error::passed_on(brep.orient_trimmed_surfaces(k, master, true, true), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_soft(crate::error::passed_on(
+                brep.orient_trimmed_surfaces(k, master, true, true),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
 
         out.num_edges_stitched = glued_edges.len();
@@ -1742,10 +2133,21 @@ mod tests {
         let brep = Brep::new();
         let other = Brep::new();
         let options = MergeOptions::new(true, false, false, true, true);
-        let m = MergeState::with_breps(&Kernel::default(), (&brep, B), Some((&other, OTHER)), 0.25, 0.5, Some(&options)).unwrap();
+        let m = MergeState::with_breps(
+            &Kernel::default(),
+            (&brep, B),
+            Some((&other, OTHER)),
+            0.25,
+            0.5,
+            Some(&options),
+        )
+        .unwrap();
         assert_eq!(m.intersector.primary_brep(), Some(B));
         assert_eq!(m.intersector.other_brep(), Some(OTHER));
-        assert_eq!(m.intersector.this_approx_tol_3d().to_bits(), 0.25f64.to_bits());
+        assert_eq!(
+            m.intersector.this_approx_tol_3d().to_bits(),
+            0.25f64.to_bits()
+        );
         assert_eq!(m.intersector.this_ang_tol_rad().to_bits(), 0.5f64.to_bits());
         assert_eq!(m.options, options);
         assert_eq!(m.tag_id, 0);
@@ -1758,15 +2160,27 @@ mod tests {
 
         // A zero angle tolerance becomes 20 degrees; a null options pointer keeps the
         // defaults; the other B-rep may be null (the stitch entry points).
-        let m = MergeState::with_breps(&Kernel::default(), (&brep, B), None, EFF_ZERO, 0.0, None).unwrap();
+        let m = MergeState::with_breps(&Kernel::default(), (&brep, B), None, EFF_ZERO, 0.0, None)
+            .unwrap();
         assert_eq!(m.intersector.other_brep(), None);
-        assert_eq!(m.intersector.this_ang_tol_rad().to_bits(), (20.0 * (PI / 180.0)).to_bits());
+        assert_eq!(
+            m.intersector.this_ang_tol_rad().to_bits(),
+            (20.0 * (PI / 180.0)).to_bits()
+        );
         assert_eq!(m.options, MergeOptions::default());
         // `-0.0 == 0.0`, so a negative zero is replaced too; other angles are kept.
-        let m = MergeState::with_breps(&Kernel::default(), (&brep, B), None, 1.0, -0.0, None).unwrap();
-        assert_eq!(m.intersector.this_ang_tol_rad().to_bits(), (20.0 * (PI / 180.0)).to_bits());
-        let m = MergeState::with_breps(&Kernel::default(), (&brep, B), None, 1.0, -1.0, None).unwrap();
-        assert_eq!(m.intersector.this_ang_tol_rad().to_bits(), (-1.0f64).to_bits());
+        let m =
+            MergeState::with_breps(&Kernel::default(), (&brep, B), None, 1.0, -0.0, None).unwrap();
+        assert_eq!(
+            m.intersector.this_ang_tol_rad().to_bits(),
+            (20.0 * (PI / 180.0)).to_bits()
+        );
+        let m =
+            MergeState::with_breps(&Kernel::default(), (&brep, B), None, 1.0, -1.0, None).unwrap();
+        assert_eq!(
+            m.intersector.this_ang_tol_rad().to_bits(),
+            (-1.0f64).to_bits()
+        );
     }
 
     #[test]
@@ -1775,10 +2189,29 @@ mod tests {
         let brep = Brep::new();
         let expected = min2(0.5 * min2(brep.tolerance(), brep.tolerance()), 0.001 * 0.33);
         for tol in [0.0, -1.0, EFF_ZERO / 2.0] {
-            let m = MergeState::<TopologyIntersector<H>>::with_breps(&Kernel::default(), (&brep, B), Some((&brep, OTHER)), tol, 0.0, None).unwrap();
-            assert_eq!(m.intersector.this_approx_tol_3d().to_bits(), expected.to_bits());
+            let m = MergeState::<TopologyIntersector<H>>::with_breps(
+                &Kernel::default(),
+                (&brep, B),
+                Some((&brep, OTHER)),
+                tol,
+                0.0,
+                None,
+            )
+            .unwrap();
+            assert_eq!(
+                m.intersector.this_approx_tol_3d().to_bits(),
+                expected.to_bits()
+            );
             // Without other B-rep upstream dereferences null.
-            let e = MergeState::<TopologyIntersector<H>>::with_breps(&Kernel::default(), (&brep, B), None, tol, 0.0, None).unwrap_err();
+            let e = MergeState::<TopologyIntersector<H>>::with_breps(
+                &Kernel::default(),
+                (&brep, B),
+                None,
+                tol,
+                0.0,
+                None,
+            )
+            .unwrap_err();
             assert!(matches!(e, SolidError::InvalidInput { .. }));
         }
     }
@@ -1793,7 +2226,8 @@ mod tests {
 
         let mut k = Kernel::default();
         let mut b = Brep::new_with_infinite_region().unwrap();
-        let (_, start) = crate::topology::brep::p2::make_shell_vertex_topology(&mut b, None).unwrap();
+        let (_, start) =
+            crate::topology::brep::p2::make_shell_vertex_topology(&mut b, None).unwrap();
         let (_, end) = crate::topology::brep::p2::make_shell_vertex_topology(&mut b, None).unwrap();
         b.vertex_mut(end).unwrap().point = Vec3::X;
         let vertex_key = |e| ObjectRef {
@@ -1804,17 +2238,34 @@ mod tests {
             }),
             type_code: crate::topology::topology::TYPE,
         };
-        let source_key = |_: VertexId| ObjectRef { key: ObjectKey(1_000_000), type_code: vertex::TYPE };
-        let edge_key = |e: EdgeId| ObjectRef { key: ObjectKey(2_000_000 + u64::from(e.index())), type_code: edge::TYPE };
-        let face_key = |_: FaceId| ObjectRef { key: ObjectKey(4_000_000), type_code: crate::topology::face::p2::TYPE };
+        let source_key = |_: VertexId| ObjectRef {
+            key: ObjectKey(1_000_000),
+            type_code: vertex::TYPE,
+        };
+        let edge_key = |e: EdgeId| ObjectRef {
+            key: ObjectKey(2_000_000 + u64::from(e.index())),
+            type_code: edge::TYPE,
+        };
+        let face_key = |_: FaceId| ObjectRef {
+            key: ObjectKey(4_000_000),
+            type_code: crate::topology::face::p2::TYPE,
+        };
         let mut records = crate::topology::topology::NotifyRecords::new();
-        let source = ObjectRef { key: ObjectKey(3_000_000), type_code: edge::TYPE };
+        let source = ObjectRef {
+            key: ObjectKey(3_000_000),
+            type_code: edge::TYPE,
+        };
         let mut state = Topology::new();
         state.set_all_flags(17);
         records.insert(source.key, state);
         let mut attributes = AttributeStore::new();
         let mut copy = TopologyCopy {
-            vertices: VertexCopy { records: &mut records, attributes: &mut attributes, source_key: &source_key, destination_key: &vertex_key },
+            vertices: VertexCopy {
+                records: &mut records,
+                attributes: &mut attributes,
+                source_key: &source_key,
+                destination_key: &vertex_key,
+            },
             edge_source_key: &edge_key,
             edge_destination_key: &edge_key,
             face_source_key: &face_key,
@@ -1853,17 +2304,40 @@ mod tests {
         let from_face = other.faces().ids().next().unwrap();
         let to_face = brep.faces().ids().nth(1).unwrap();
         let face_type = crate::topology::face::p2::TYPE;
-        let from = ObjectRef { key: ObjectKey(7_000_001), type_code: face_type };
-        let to = ObjectRef { key: ObjectKey(8_000_002), type_code: face_type };
-        let _ = other.face_mut(from_face).unwrap().surface.as_mut().unwrap().set_owner(Some(from));
-        let _ = brep.face_mut(to_face).unwrap().surface.as_mut().unwrap().set_owner(Some(to));
+        let from = ObjectRef {
+            key: ObjectKey(7_000_001),
+            type_code: face_type,
+        };
+        let to = ObjectRef {
+            key: ObjectKey(8_000_002),
+            type_code: face_type,
+        };
+        let _ = other
+            .face_mut(from_face)
+            .unwrap()
+            .surface
+            .as_mut()
+            .unwrap()
+            .set_owner(Some(from));
+        let _ = brep
+            .face_mut(to_face)
+            .unwrap()
+            .surface
+            .as_mut()
+            .unwrap()
+            .set_owner(Some(to));
 
         let mut attributes = AttributeStore::new();
-        let map = attributes.insert(Attribute::pointer(ids::SURFACEMAP, 0, Behavior::Reference)).unwrap();
+        let map = attributes
+            .insert(Attribute::pointer(ids::SURFACEMAP, 0, Behavior::Reference))
+            .unwrap();
         attributes.add_attribute(from.key, map).unwrap();
 
         copy_surface_attributes(&mut attributes, &other, from_face, &brep, to_face).unwrap();
-        assert_eq!(attributes.find_attribute(to.key, ids::SURFACEMAP), Some(map));
+        assert_eq!(
+            attributes.find_attribute(to.key, ids::SURFACEMAP),
+            Some(map)
+        );
         assert_eq!(attributes.users(map).unwrap(), vec![from.key, to.key]);
         // a second copy onto the same surface (the face notification under the same
         // name) adds no second reference
@@ -1871,11 +2345,23 @@ mod tests {
         assert_eq!(attributes.users(map).unwrap(), vec![from.key, to.key]);
 
         // an owner-less copy goes by its face's arena name
-        let _ = brep.face_mut(to_face).unwrap().surface.as_mut().unwrap().set_owner(None);
+        let _ = brep
+            .face_mut(to_face)
+            .unwrap()
+            .surface
+            .as_mut()
+            .unwrap()
+            .set_owner(None);
         copy_surface_attributes(&mut attributes, &other, from_face, &brep, to_face).unwrap();
         let arena = arena_identity(CacheObject::Face(to_face));
-        assert_eq!(attributes.find_attribute(arena.key, ids::SURFACEMAP), Some(map));
-        assert_eq!(attributes.users(map).unwrap(), vec![from.key, to.key, arena.key]);
+        assert_eq!(
+            attributes.find_attribute(arena.key, ids::SURFACEMAP),
+            Some(map)
+        );
+        assert_eq!(
+            attributes.users(map).unwrap(),
+            vec![from.key, to.key, arena.key]
+        );
     }
 
     #[test]
@@ -1884,15 +2370,27 @@ mod tests {
         let mut other = Brep::new();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = crate::geom::attribute::AttributeStore::new();
-        let key = |_: VertexId| ObjectRef { key: crate::geom::attribute::ObjectKey(1), type_code: 0 };
-        let edge_key = |_: EdgeId| ObjectRef { key: crate::geom::attribute::ObjectKey(2), type_code: 0 };
-        let face_key = |_: FaceId| ObjectRef { key: crate::geom::attribute::ObjectKey(3), type_code: 0 };
+        let key = |_: VertexId| ObjectRef {
+            key: crate::geom::attribute::ObjectKey(1),
+            type_code: 0,
+        };
+        let edge_key = |_: EdgeId| ObjectRef {
+            key: crate::geom::attribute::ObjectKey(2),
+            type_code: 0,
+        };
+        let face_key = |_: FaceId| ObjectRef {
+            key: crate::geom::attribute::ObjectKey(3),
+            type_code: 0,
+        };
         let mut copy = TopologyCopy {
             vertices: VertexCopy {
                 records: &mut records,
                 attributes: &mut attributes,
                 source_key: &key,
-                destination_key: &|_| ObjectRef { key: crate::geom::attribute::ObjectKey(1), type_code: 0 },
+                destination_key: &|_| ObjectRef {
+                    key: crate::geom::attribute::ObjectKey(1),
+                    type_code: 0,
+                },
             },
             edge_source_key: &edge_key,
             edge_destination_key: &edge_key,
@@ -1900,7 +2398,17 @@ mod tests {
             surface_attributes: true,
             face_destination_key: &face_key,
         };
-        let r = merge_edge(&mut Kernel::default(), &mut brep, &mut other, None, None, &mut Relations::default(), &mut copy, None).unwrap();
+        let r = merge_edge(
+            &mut Kernel::default(),
+            &mut brep,
+            &mut other,
+            None,
+            None,
+            &mut Relations::default(),
+            &mut copy,
+            None,
+        )
+        .unwrap();
         assert_eq!(r, None);
     }
 }

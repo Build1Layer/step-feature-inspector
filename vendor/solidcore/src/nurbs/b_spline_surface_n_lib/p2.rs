@@ -78,7 +78,9 @@
 
 use crate::curve::curve::p1::{SpanAccuracy, MAX_APPROX_SPANS};
 use crate::curve::curve::p2::Curve as SmCurve;
-use crate::curve::curve::p2::{add_to_curve, flush_crv, pop_stack, push_point, stack_look, CurveEvaluate, CurveKind};
+use crate::curve::curve::p2::{
+    add_to_curve, flush_crv, pop_stack, push_point, stack_look, CurveEvaluate, CurveKind,
+};
 use crate::curve::curve::p3::PointSolveOptions;
 use crate::curve::curve::p4::is_degenerate_base;
 use crate::curve::hermite_curve::HermiteCurve;
@@ -93,8 +95,12 @@ use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::acos;
 use crate::geom::vector3d::Point3;
 use crate::geom::vector3d::Vec3;
-use crate::math::{max2, min2, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
-use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, BoundingBoxRequest, CanonicalData, ControlPointForm, KnotType};
+use crate::math::{
+    max2, min2, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE,
+};
+use crate::nurbs::b_spline_curve::{
+    BSplineCurve, BSplineCurveForm, BoundingBoxRequest, CanonicalData, ControlPointForm, KnotType,
+};
 use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, SurfParamType};
 use crate::nurbs::crv_basic::Boundary;
 use crate::nurbs::crv_basic::Curve;
@@ -103,14 +109,16 @@ use crate::nurbs::index::at;
 use crate::nurbs::knots::Side;
 use crate::nurbs::math::{srf_power_basis_eval_derivs, MAX_DERIVATIVE};
 use crate::nurbs::srf_adv::p1::{create_skin_spine, SkinDerivs, SkinSpineOptions, SpineAlignment};
-use crate::nurbs::srf_adv::p5::{create_skin_srf_boundary_continuity, BoundaryContinuity, SkinBoundaryOptions};
+use crate::nurbs::srf_adv::p5::{
+    create_skin_srf_boundary_continuity, BoundaryContinuity, SkinBoundaryOptions,
+};
 use crate::nurbs::srf_basic::{Direction, Surface};
 use crate::nurbs::srf_tool::p1::extract_patch;
 use crate::surface::surface::Surface as SmSurface;
 
 use super::p1::{
-    create_nlib_curve, create_nlib_surface, create_non_rational_curve_with_context, make_knots, COONS_FACE_BOTTOM, COONS_FACE_LEFT, COONS_FACE_RIGHT,
-    COONS_FACE_TOP,
+    create_nlib_curve, create_nlib_surface, create_non_rational_curve_with_context, make_knots,
+    COONS_FACE_BOTTOM, COONS_FACE_LEFT, COONS_FACE_RIGHT, COONS_FACE_TOP,
 };
 use crate::intersect::surface_drop_lib::p3::DropSolveContext;
 
@@ -177,7 +185,12 @@ pub struct EvaluateFlags {
 impl Default for EvaluateFlags {
     /// From the left in both directions, full matrix, non-zero tangents.
     fn default() -> Self {
-        Self { u_side: Side::Left, v_side: Side::Left, only_upper_half: false, non_zero_tangents: true }
+        Self {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: false,
+            non_zero_tangents: true,
+        }
     }
 }
 
@@ -256,7 +269,14 @@ impl CurveEvaluate for FieldCurve<'_, '_> {
         self.0.natural_interval()
     }
 
-    fn evaluate(&self, k: &crate::kernel::Kernel, t: f64, num_derivs: usize, _from_left: bool, _non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &crate::kernel::Kernel,
+        t: f64,
+        num_derivs: usize,
+        _from_left: bool,
+        _non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         self.0.evaluate(k, t, num_derivs)
     }
 
@@ -266,7 +286,12 @@ impl CurveEvaluate for FieldCurve<'_, '_> {
 }
 
 /// `Evaluate(t, pv, 1, bFromLeft, bNonZeroTangents)` into a position/tangent pair.
-fn field_eval2(k: &crate::kernel::Kernel, curve: &FieldCurve<'_, '_>, t: f64, from_left: bool) -> Result<[Vec3; 2]> {
+fn field_eval2(
+    k: &crate::kernel::Kernel,
+    curve: &FieldCurve<'_, '_>,
+    t: f64,
+    from_left: bool,
+) -> Result<[Vec3; 2]> {
     let v = curve.evaluate(k, t, 1, from_left, true)?;
     let mut out = [Vec3::UNDEF; 2];
     for (d, s) in out.iter_mut().zip(v) {
@@ -292,7 +317,10 @@ fn field_span_accuracy(
     match_parameterization: bool,
 ) -> Result<SpanAccuracy> {
     // init output
-    let mut out = SpanAccuracy { passes: false, max_dist: 0.0 };
+    let mut out = SpanAccuracy {
+        passes: false,
+        max_dist: 0.0,
+    };
 
     // locals
     let mut force_pass = false;
@@ -313,7 +341,13 @@ fn field_span_accuracy(
     }
 
     // hermite cuve between interval end points
-    let hermite = HermiteCurve::new(last_pv[0], last_pv[1] * this_span, curr_pv[0], curr_pv[1] * this_span, 3);
+    let hermite = HermiteCurve::new(
+        last_pv[0],
+        last_pv[1] * this_span,
+        curr_pv[0],
+        curr_pv[1] * this_span,
+        3,
+    );
     let hermite_curve = SmCurve::from(hermite);
 
     if force_pass {
@@ -401,9 +435,15 @@ fn approximate_tangent_field(
         let ivl = Extent1d::from_min_max(first, last);
         // (status ignored; passed on with the opt-in fix, as SmCurve::ApproximateCurve
         // in tangency-labs/smlib 8311f8e)
-        ignore_or_pass_on(c.edit_parameterization(k, &ivl), k.fixes.query_statuses_pass_on)?;
+        ignore_or_pass_on(
+            c.edit_parameterization(k, &ivl),
+            k.fixes.query_statuses_pass_on,
+        )?;
         let CurveKind::BSpline(bs) = c.into_kind() else {
-            return Err(SolidError::invalid_input(OP_APPROX_FIELD, "the approximation is not an SmBSplineCurve"));
+            return Err(SolidError::invalid_input(
+                OP_APPROX_FIELD,
+                "the approximation is not an SmBSplineCurve",
+            ));
         };
         return Ok(bs.copy());
     }
@@ -462,13 +502,25 @@ fn approximate_tangent_field(
             (curr_t, curr_pv) = stack_look(&stack)?;
 
             // Test if HermiteSpan is within ApproxTol of thisCurve interval
-            let acc = field_span_accuracy(k, &curve, last_t, last_pv, curr_t, curr_pv, approx_tol_3d, match_parameterization)?;
+            let acc = field_span_accuracy(
+                k,
+                &curve,
+                last_t,
+                last_pv,
+                curr_t,
+                curr_pv,
+                approx_tol_3d,
+                match_parameterization,
+            )?;
 
             // When Span passes test (or If step size gets real small just accept it)
             if acc.passes || (last_t - curr_t).abs() < EFF_ZERO {
                 // (not upstream) bound the growing curve: see MAX_APPROX_SPANS
                 if knots.len() > MAX_APPROX_SPANS {
-                    return Err(SolidError::invalid_input(OP_APPROX_FIELD, "approximation needs more than MAX_APPROX_SPANS spans"));
+                    return Err(SolidError::invalid_input(
+                        OP_APPROX_FIELD,
+                        "approximation needs more than MAX_APPROX_SPANS spans",
+                    ));
                 }
 
                 // Append Hermite interval to end of growing piecewise cubic bezier
@@ -502,8 +554,17 @@ fn approximate_tangent_field(
     }
 
     // create pBSC curve from control polygon
-    let bsc = flush_crv(approx_tol_3d, &mut ctrl_poly, &mut knots, create_analytics, k.fixes.query_statuses_pass_on)?
-        .ok_or(SolidError::invalid_input(OP_APPROX_FIELD, "no approximating curve built"))?;
+    let bsc = flush_crv(
+        approx_tol_3d,
+        &mut ctrl_poly,
+        &mut knots,
+        create_analytics,
+        k.fixes.query_statuses_pass_on,
+    )?
+    .ok_or(SolidError::invalid_input(
+        OP_APPROX_FIELD,
+        "no approximating curve built",
+    ))?;
 
     // pBSCurve->Copy(crContext, rpNewBSplineCurve)
     Ok(bsc.copy())
@@ -532,8 +593,16 @@ fn tangent_field_curve(
         &base_3d,
         &base_uv,
         surface,
-        TangentFieldEnd { curve: &start_crv, param: start_param, opposite: false },
-        TangentFieldEnd { curve: &end_crv, param: end_param, opposite: false },
+        TangentFieldEnd {
+            curve: &start_crv,
+            param: start_param,
+            opposite: false,
+        },
+        TangentFieldEnd {
+            curve: &end_crv,
+            param: end_param,
+            opposite: false,
+        },
     )?;
 
     // build an approximate piecewise hermite curve to the crossTangent curve
@@ -553,7 +622,15 @@ fn interpolated_tangent_field_curve(
     ang_tol: f64,
 ) -> Result<BSplineCurve> {
     let base_uv = as_sm_curve(uv_curve);
-    let field = TangentField::new(k, &base_uv, surface, TangentDirType::Interpolate, start, end, None)?;
+    let field = TangentField::new(
+        k,
+        &base_uv,
+        surface,
+        TangentDirType::Interpolate,
+        start,
+        end,
+        None,
+    )?;
     approximate_tangent_field(k, &field, knots, ang_tol)
 }
 
@@ -564,13 +641,30 @@ fn evaluate_normal(k: &crate::kernel::Kernel, surface: &SmSurface, uv: Point2) -
 
 /// `SmSurface::EvaluateNormalSection(uv, TRUE, TRUE, direction, ..)`: the cross
 /// tangent (the unit projection of `direction` into the tangent plane).
-fn evaluate_normal_section(k: &crate::kernel::Kernel, surface: &SmSurface, uv: Point2, dir: Vec3) -> Result<Vec3> {
-    Ok(surface.evaluate_normal_section(k, uv, Side::Left, Side::Left, dir)?.tangent)
+fn evaluate_normal_section(
+    k: &crate::kernel::Kernel,
+    surface: &SmSurface,
+    uv: Point2,
+    dir: Vec3,
+) -> Result<Vec3> {
+    Ok(surface
+        .evaluate_normal_section(k, uv, Side::Left, Side::Left, dir)?
+        .tangent)
 }
 
 /// `SmSurface::Evaluate1stDerivatives(uv, TRUE, TRUE, ..)`: `(Su, Sv)`.
-fn evaluate_1st_derivatives(k: &crate::kernel::Kernel, surface: &SmSurface, uv: Point2) -> Result<(Vec3, Vec3)> {
-    let (_, du, dv) = crate::surface::surface::p1::evaluate_1st_derivatives(k, surface, uv, Side::Left, Side::Left)?;
+fn evaluate_1st_derivatives(
+    k: &crate::kernel::Kernel,
+    surface: &SmSurface,
+    uv: Point2,
+) -> Result<(Vec3, Vec3)> {
+    let (_, du, dv) = crate::surface::surface::p1::evaluate_1st_derivatives(
+        k,
+        surface,
+        uv,
+        Side::Left,
+        Side::Left,
+    )?;
     Ok((du, dv))
 }
 
@@ -587,7 +681,16 @@ fn local_curve_intersect(
     guess: f64,
     other_guess: f64,
 ) -> Result<(bool, f64)> {
-    let r = ignored(crate::curve::curve::p3::local_curve_intersect(k, rail, domain, other, other_domain, tol, guess, other_guess))?;
+    let r = ignored(crate::curve::curve::p3::local_curve_intersect(
+        k,
+        rail,
+        domain,
+        other,
+        other_domain,
+        tol,
+        guess,
+        other_guess,
+    ))?;
     Ok(match r.flatten() {
         Some(i) => (true, i.my_param),
         None => (false, UNDEF_DOUBLE),
@@ -598,7 +701,12 @@ fn local_curve_intersect(
 
 /// Runs `f` on the two curves `curves[a]` and `curves[b]` as one slice (upstream's
 /// array of pointers to them).
-fn with_pair<R>(curves: &mut [BSplineCurve], a: usize, b: usize, f: impl FnOnce(&mut [BSplineCurve]) -> R) -> Result<R> {
+fn with_pair<R>(
+    curves: &mut [BSplineCurve],
+    a: usize,
+    b: usize,
+    f: impl FnOnce(&mut [BSplineCurve]) -> R,
+) -> Result<R> {
     let oob = || SolidError::invalid_input(OP_CORNER, "curve index out of range");
     let first = core::mem::take(curves.get_mut(a).ok_or_else(oob)?);
     let second = core::mem::take(curves.get_mut(b).ok_or_else(oob)?);
@@ -721,7 +829,10 @@ impl BSplineSurface {
         approx_tol: f64,
         tangency_tol_radians: f64,
         create_bilinear_patch: bool,
-        context: Option<(&mut dyn crate::surface::surface::p1::SurfaceSolveContext<O>, &[Option<O>])>,
+        context: Option<(
+            &mut dyn crate::surface::surface::p1::SurfaceSolveContext<O>,
+            &[Option<O>],
+        )>,
     ) -> Result<Vec<Self>> {
         let refs: Vec<Option<&BSplineCurve>> = curves_3d
             .iter()
@@ -758,7 +869,10 @@ impl BSplineSurface {
         approx_tol: f64,
         tangency_tol_radians: f64,
         create_bilinear_patch: bool,
-        mut context: Option<(&mut dyn crate::surface::surface::p1::SurfaceSolveContext<O>, &[Option<O>])>,
+        mut context: Option<(
+            &mut dyn crate::surface::surface::p1::SurfaceSolveContext<O>,
+            &[Option<O>],
+        )>,
         face_sides: u32,
     ) -> Result<Vec<Self>> {
         const OP: &str = OP_CORNER;
@@ -768,10 +882,14 @@ impl BSplineSurface {
             return Err(SolidError::sm_err(OP));
         }
         let curve_cnt = curves_3d.len();
-        let surfaces: Vec<Option<&SmSurface>> = neighbours.iter().map(|n| n.map(|n| n.surface)).collect();
+        let surfaces: Vec<Option<&SmSurface>> =
+            neighbours.iter().map(|n| n.map(|n| n.surface)).collect();
         let surfaces = surfaces.as_slice();
         if uv_curves.len() < curve_cnt || surfaces.len() < curve_cnt {
-            return Err(SolidError::invalid_input(OP, "fewer UV curves or surfaces than curves"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "fewer UV curves or surfaces than curves",
+            ));
         }
 
         // check state - when bCreateBilinearPatch == FALSE, UVCurves and surfaces are
@@ -788,7 +906,9 @@ impl BSplineSurface {
                 }
 
                 // Check inputs for triangle, 4 sided and NSided cases
-                if ((curve_cnt == 4 && null_count > 1) || (curve_cnt > 4 && null_count > 0)) && (uv.is_none() || srf.is_none()) {
+                if ((curve_cnt == 4 && null_count > 1) || (curve_cnt > 4 && null_count > 0))
+                    && (uv.is_none() || srf.is_none())
+                {
                     return Err(SolidError::null_pointer(OP));
                 }
             }
@@ -803,8 +923,18 @@ impl BSplineSurface {
             // copy NUBs and their UVTrimCurves, approx NURBs and drop them to make their
             // UVTrimCurves
             let base = srf.map(|n| n.surface);
-            let ctx = context.as_mut().map(|(solver, handles)| DropSolveContext { solver: &mut **solver, handle: handles.get(i).copied().flatten() });
-            let (boundary, ps_curve) = create_non_rational_curve_with_context(k, curve, uv.as_ref(), base, approx_tol / 2.0, ctx)?;
+            let ctx = context.as_mut().map(|(solver, handles)| DropSolveContext {
+                solver: &mut **solver,
+                handle: handles.get(i).copied().flatten(),
+            });
+            let (boundary, ps_curve) = create_non_rational_curve_with_context(
+                k,
+                curve,
+                uv.as_ref(),
+                base,
+                approx_tol / 2.0,
+                ctx,
+            )?;
             boundaries.push(boundary); // cleaned up 3d boundary curves
             uv_crvs.push(ps_curve); // associated UVTrimCurves
         }
@@ -825,7 +955,15 @@ impl BSplineSurface {
             );
         }
 
-        corner_blend_n(k, boundaries, uv_crvs, curve_orients, surfaces, approx_tol, tangency_tol_radians)
+        corner_blend_n(
+            k,
+            boundaries,
+            uv_crvs,
+            curve_orients,
+            surfaces,
+            approx_tol,
+            tangency_tol_radians,
+        )
     }
 
     // ---- CreateSkinnedSurface -------------------------------------------------------
@@ -848,7 +986,11 @@ impl BSplineSurface {
     /// NURB, or when the skinning fails; `InvalidInput` for no cross sections or too
     /// few intersection parameters; [`SolidError::Unported`] when two rails change
     /// their domains (`SmCurve::LocalCurveIntersect`).
-    pub fn create_skinned_surface(k: &crate::kernel::Kernel, cross_sections: &[BSplineCurve], opts: SkinnedSurfaceOptions<'_>) -> Result<Self> {
+    pub fn create_skinned_surface(
+        k: &crate::kernel::Kernel,
+        cross_sections: &[BSplineCurve],
+        opts: SkinnedSurfaceOptions<'_>,
+    ) -> Result<Self> {
         const OP: &str = OP_SKIN;
         let SkinnedSurfaceOptions {
             synchronized,
@@ -903,36 +1045,73 @@ impl BSplineSurface {
             let domain2_after = r2.natural_interval();
 
             if let Some(params) = int_params.as_mut() {
-                let tol = 0.001 * crate::curve::curve::p2::approximate_length(k, &*r1, &domain1_after, 6, false)?.0;
+                let tol = 0.001
+                    * crate::curve::curve::p2::approximate_length(
+                        k,
+                        &*r1,
+                        &domain1_after,
+                        6,
+                        false,
+                    )?
+                    .0;
 
                 // Check rail 1.
-                if (domain1_after.min() - domain1_before.min()).abs() > EFF_ZERO || (domain1_after.max() - domain1_before.max()).abs() > EFF_ZERO {
+                if (domain1_after.min() - domain1_before.min()).abs() > EFF_ZERO
+                    || (domain1_after.max() - domain1_before.max()).abs() > EFF_ZERO
+                {
                     for (ii, sect_crv) in cross_sections.iter().enumerate() {
                         // Map the parameter from the old domain to the new one.
-                        let fraction = domain1_before.inversion(at(params, ii, OP)?).parameter.unwrap_or(UNDEF_DOUBLE);
+                        let fraction = domain1_before
+                            .inversion(at(params, ii, OP)?)
+                            .parameter
+                            .unwrap_or(UNDEF_DOUBLE);
                         let new_param = domain1_after.evaluate(fraction);
 
                         // reintersect, to be safe
                         let cross_domain = sect_crv.natural_interval();
-                        let (found, t_rail) =
-                            local_curve_intersect(k, r1, &domain1_after, sect_crv, &cross_domain, tol, new_param, cross_domain.min())?;
-                        let slot = params.get_mut(ii).ok_or_else(|| SolidError::invalid_input(OP, "too few intersection parameters"))?;
+                        let (found, t_rail) = local_curve_intersect(
+                            k,
+                            r1,
+                            &domain1_after,
+                            sect_crv,
+                            &cross_domain,
+                            tol,
+                            new_param,
+                            cross_domain.min(),
+                        )?;
+                        let slot = params.get_mut(ii).ok_or_else(|| {
+                            SolidError::invalid_input(OP, "too few intersection parameters")
+                        })?;
                         *slot = if found { t_rail } else { new_param };
                     }
                 }
 
                 // Check rail 2.
-                if (domain2_after.min() - domain2_before.min()).abs() > EFF_ZERO || (domain2_after.max() - domain2_before.max()).abs() > EFF_ZERO {
+                if (domain2_after.min() - domain2_before.min()).abs() > EFF_ZERO
+                    || (domain2_after.max() - domain2_before.max()).abs() > EFF_ZERO
+                {
                     for (ii, sect_crv) in cross_sections.iter().enumerate() {
                         // Map the parameter from the old domain to the new one.
-                        let fraction = domain2_before.inversion(at(params, num_sections + ii, OP)?).parameter.unwrap_or(UNDEF_DOUBLE);
+                        let fraction = domain2_before
+                            .inversion(at(params, num_sections + ii, OP)?)
+                            .parameter
+                            .unwrap_or(UNDEF_DOUBLE);
                         let new_param = domain2_after.evaluate(fraction);
 
                         let cross_domain = sect_crv.natural_interval();
-                        let (found, t_rail) =
-                            local_curve_intersect(k, r2, &domain2_after, sect_crv, &cross_domain, tol, new_param, cross_domain.max())?;
-                        let slot =
-                            params.get_mut(num_sections + ii).ok_or_else(|| SolidError::invalid_input(OP, "too few intersection parameters"))?;
+                        let (found, t_rail) = local_curve_intersect(
+                            k,
+                            r2,
+                            &domain2_after,
+                            sect_crv,
+                            &cross_domain,
+                            tol,
+                            new_param,
+                            cross_domain.max(),
+                        )?;
+                        let slot = params.get_mut(num_sections + ii).ok_or_else(|| {
+                            SolidError::invalid_input(OP, "too few intersection parameters")
+                        })?;
                         *slot = if found { t_rail } else { new_param };
                     }
                 }
@@ -972,7 +1151,10 @@ impl BSplineSurface {
         }
 
         // iter every crossSection curve building the cross sections array
-        let mut curves: Vec<Curve> = cross_sections.iter().map(create_nlib_curve).collect::<Result<_>>()?;
+        let mut curves: Vec<Curve> = cross_sections
+            .iter()
+            .map(create_nlib_curve)
+            .collect::<Result<_>>()?;
 
         // load start and end skin surface Cross-boundary derivatives
         let mut dir_array: Option<[Option<Surface>; 2]> = None;
@@ -990,7 +1172,11 @@ impl BSplineSurface {
 
         // NLib locals
         let num_cross_curves = num_sections;
-        let nl_dir = if cross_section_surf_param == SurfParamType::U { Direction::U } else { Direction::V };
+        let nl_dir = if cross_section_surf_param == SurfParamType::U {
+            Direction::U
+        } else {
+            Direction::V
+        };
         let has_rails = rail1.is_some() || rail2.is_some();
         let mut nl_deg = degree;
 
@@ -1030,21 +1216,34 @@ impl BSplineSurface {
 
             // evaluate rail curve start and use the tangent to build a orthonormal
             // vector set
-            let r1 = rail1.as_deref().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let r1 = rail1
+                .as_deref()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let pv = r1.evaluate(r1.natural_interval().min(), 1, true, false)?;
             let tangent = pv.get(1).copied().ok_or_else(|| SolidError::sm_err(OP))?;
             let [_, _, z_axis] = tangent.make_unit_ortho_vectors(None)?;
 
-            let spine = rails[0].as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-            let params = int_params.as_deref().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let spine = rails[0]
+                .as_ref()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            let params = int_params
+                .as_deref()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             create_skin_spine(
                 &mut curves,
                 spine,
                 params,
                 &SkinSpineOptions {
                     make_compatible: !synchronized,
-                    align: Some(SpineAlignment { z0: z_axis, subdiv: sub }),
-                    derivs: if nl_deg < 2 { SkinDerivs::None } else { SkinDerivs::Ends },
+                    align: Some(SpineAlignment {
+                        z0: z_axis,
+                        subdiv: sub,
+                    }),
+                    derivs: if nl_deg < 2 {
+                        SkinDerivs::None
+                    } else {
+                        SkinDerivs::Ends
+                    },
                     degree: nl_deg,
                     dir: nl_dir,
                 },
@@ -1068,18 +1267,23 @@ impl BSplineSurface {
             };
             match create_skin_srf_boundary_continuity(&mut curves, &mut sk) {
                 Ok(s) => s,
-                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                    return Err(e)
+                }
                 Err(_) => {
                     // If not successful try without knots.
                     sk.kns = None;
                     match create_skin_srf_boundary_continuity(&mut curves, &mut sk) {
                         Ok(s) => s,
-                        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+                        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                            return Err(e)
+                        }
                         Err(_) => {
                             // It failed with derivative fields try it without them
                             if has_dir_array {
                                 sk.der = None;
-                                create_skin_srf_boundary_continuity(&mut curves, &mut sk).map_err(SolidError::nl_ser(OP))?
+                                create_skin_srf_boundary_continuity(&mut curves, &mut sk)
+                                    .map_err(SolidError::nl_ser(OP))?
                             } else {
                                 // its not working - signal an error
                                 return Err(SolidError::sm_err(OP));
@@ -1117,7 +1321,11 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// Those of [`BSplineSurface::trim_with_domain`].
-    pub fn trim_with_domain_with(&mut self, trim_domain: &mut Extent2d, options: TrimOptions) -> Result<()> {
+    pub fn trim_with_domain_with(
+        &mut self,
+        trim_domain: &mut Extent2d,
+        options: TrimOptions,
+    ) -> Result<()> {
         const OP: &str = OP_TRIM;
         let snap = options.snap_roundoff_to_knots;
         // get current natural boundary
@@ -1153,7 +1361,10 @@ impl BSplineSurface {
             let mut idx_max: Option<usize> = None;
 
             // get current U knots
-            let knots: Vec<f64> = self.knots(SurfParamType::U, None).map(|k| k.0).unwrap_or_default();
+            let knots: Vec<f64> = self
+                .knots(SurfParamType::U, None)
+                .map(|k| k.0)
+                .unwrap_or_default();
             let last = knots.len().saturating_sub(1);
 
             // for every U knot - looking to snap trim boundaries
@@ -1214,7 +1425,10 @@ impl BSplineSurface {
             // no work - snapped trim boundaries are within tolerance of one another
             if (ur - ul).abs() < tol_min + tol_max {
                 // Error here because trim points are too close together
-                return Err(SolidError::invalid_input(OP, "trim boundaries too close together"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "trim boundaries too close together",
+                ));
             }
         }
 
@@ -1226,7 +1440,10 @@ impl BSplineSurface {
             let mut idx_min: Option<usize> = None;
             let mut idx_max: Option<usize> = None;
 
-            let knots: Vec<f64> = self.knots(SurfParamType::V, None).map(|k| k.0).unwrap_or_default();
+            let knots: Vec<f64> = self
+                .knots(SurfParamType::V, None)
+                .map(|k| k.0)
+                .unwrap_or_default();
             let last = knots.len().saturating_sub(1);
             for (i, &knot) in knots.iter().enumerate() {
                 // snap lower V Trim boundaries as appropriate
@@ -1284,10 +1501,14 @@ impl BSplineSurface {
         let _ = trim_domain.set_min_max(Point2::new(ul, vl), Point2::new(ur, vr));
 
         // local surface pointer
-        let sur_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let sur_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
 
         // extract patch defined by trim boundaries from surP into sur1
-        let sur1 = extract_patch(sur_p, Rectangle::new(ul, ur, vl, vr)).map_err(SolidError::nl_ser(OP))?;
+        let sur1 =
+            extract_patch(sur_p, Rectangle::new(ul, ur, vl, vr)).map_err(SolidError::nl_ser(OP))?;
 
         // build SMLib surface from NLib sur1 and swap the NURBs
         self.nurb = Self::from_gw_nurb(&sur1).nurb;
@@ -1312,13 +1533,23 @@ impl BSplineSurface {
     /// `InvalidInput` for `only_upper_half` with different orders or an order above
     /// `NL_MAXDER` (4); `SM_ERR` without NURB, when NLib fails, or when no
     /// replacement for a zero first derivative is found.
-    pub fn evaluate(&self, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate(
+        &self,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
         self.evaluate_impl(uv, highest_u_deriv, highest_v_deriv, flags, true, None)
     }
 
     /// Preserve the output written before zero-tangent correction reports failure.
     /// `SmSurfaceEval` accessors deliberately read that output after a failed eval.
-    pub(crate) fn evaluate_with_partial_output(&self, uv: Point2, flags: EvaluateFlags) -> (Result<()>, Vec<Vec<Vec3>>) {
+    pub(crate) fn evaluate_with_partial_output(
+        &self,
+        uv: Point2,
+        flags: EvaluateFlags,
+    ) -> (Result<()>, Vec<Vec<Vec3>>) {
         let mut partial = Vec::new();
         match self.evaluate_impl(uv, 2, 2, flags, true, Some(&mut partial)) {
             Ok(values) => (Ok(()), values),
@@ -1352,7 +1583,14 @@ impl BSplineSurface {
             return Ok(None);
         }
         let mut written = Vec::new();
-        match self.evaluate_impl(uv, highest_u_deriv, highest_v_deriv, flags, true, Some(&mut written)) {
+        match self.evaluate_impl(
+            uv,
+            highest_u_deriv,
+            highest_v_deriv,
+            flags,
+            true,
+            Some(&mut written),
+        ) {
             Ok(d) => Ok(Some(d)),
             Err(_) if !written.is_empty() => Ok(Some(written)),
             Err(e) => Err(e),
@@ -1370,20 +1608,34 @@ impl BSplineSurface {
         failed_output: Option<&mut Vec<Vec<Vec3>>>,
     ) -> Result<Vec<Vec<Vec3>>> {
         const OP: &str = OP_EVAL;
-        let EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents } = flags;
+        let EvaluateFlags {
+            u_side,
+            v_side,
+            only_upper_half,
+            non_zero_tangents,
+        } = flags;
 
         // check input - bOnlyUpperHalf can be TRUE only if deriv requests are equal.
         if only_upper_half && highest_u_deriv != highest_v_deriv {
-            return Err(SolidError::invalid_input(OP, "only upper half with different orders"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "only upper half with different orders",
+            ));
         }
         if highest_u_deriv > MAX_DERIVATIVE || highest_v_deriv > MAX_DERIVATIVE {
-            return Err(SolidError::invalid_input(OP, "derivative order above NL_MAXDER"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "derivative order above NL_MAXDER",
+            ));
         }
 
         // When appropriate, clamp input parameters to surface domain
         let mut s_uv = cr_uv;
         let natural_uv_domain = self.natural_uv_domain();
-        if self.form != BSplineSurfaceForm::Polynomial && !natural_uv_domain.contains_point(s_uv, 0.0) && !self.is_out_of_bounds_enabled() {
+        if self.form != BSplineSurfaceForm::Polynomial
+            && !natural_uv_domain.contains_point(s_uv, 0.0)
+            && !self.is_out_of_bounds_enabled()
+        {
             s_uv = natural_uv_domain.clamp_point(s_uv);
         }
 
@@ -1392,9 +1644,26 @@ impl BSplineSurface {
 
         let sur = self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP))?;
         let mut d = if self.form == BSplineSurfaceForm::Polynomial {
-            srf_power_basis_eval_derivs(&sur.cpts(), sur.p(), sur.q(), s_uv.x, s_uv.y, only_upper_half, highest_u_deriv, highest_v_deriv)
+            srf_power_basis_eval_derivs(
+                &sur.cpts(),
+                sur.p(),
+                sur.q(),
+                s_uv.x,
+                s_uv.y,
+                only_upper_half,
+                highest_u_deriv,
+                highest_v_deriv,
+            )
         } else {
-            sur.derivs(s_uv.x, s_uv.y, uflg, vflg, only_upper_half, highest_u_deriv, highest_v_deriv)
+            sur.derivs(
+                s_uv.x,
+                s_uv.y,
+                uflg,
+                vflg,
+                only_upper_half,
+                highest_u_deriv,
+                highest_v_deriv,
+            )
         }
         .map_err(SolidError::nl_ser(OP))?;
 
@@ -1414,18 +1683,32 @@ impl BSplineSurface {
             // flat index `k` of the upstream array: D[k / (nv + 1)][k % (nv + 1)]
             let nv1 = highest_v_deriv + 1;
             let at = |d: &[Vec<Vec3>], k: usize| -> Result<Vec3> {
-                d.get(k / nv1).and_then(|row| row.get(k % nv1)).copied().ok_or_else(|| SolidError::sm_err(OP))
+                d.get(k / nv1)
+                    .and_then(|row| row.get(k % nv1))
+                    .copied()
+                    .ok_or_else(|| SolidError::sm_err(OP))
             };
             let set = |d: &mut [Vec<Vec3>], k: usize, v: Vec3| -> Result<()> {
-                let slot = d.get_mut(k / nv1).and_then(|row| row.get_mut(k % nv1)).ok_or_else(|| SolidError::sm_err(OP))?;
+                let slot = d
+                    .get_mut(k / nv1)
+                    .and_then(|row| row.get_mut(k % nv1))
+                    .ok_or_else(|| SolidError::sm_err(OP))?;
                 *slot = v;
                 Ok(())
             };
 
             // position and tangents
             let orig_pnt = at(d, 0)?;
-            let orig_du = if highest_u_deriv >= 1 { at(d, nv1)? } else { at(d, 1)? };
-            let orig_dv = if highest_v_deriv >= 1 { at(d, 1)? } else { at(d, nv1)? };
+            let orig_du = if highest_u_deriv >= 1 {
+                at(d, nv1)?
+            } else {
+                at(d, 1)?
+            };
+            let orig_dv = if highest_v_deriv >= 1 {
+                at(d, 1)?
+            } else {
+                at(d, nv1)?
+            };
 
             // tangent sizes
             let orig_du_len = orig_du.length();
@@ -1444,10 +1727,25 @@ impl BSplineSurface {
 
             // when not enough derivatives were asked for - recurse to this function
             if highest_u_deriv < 2 || highest_v_deriv < 2 {
-                let re =
-                    self.evaluate_impl(cr_uv, 2, 2, EvaluateFlags { u_side, v_side, only_upper_half: true, non_zero_tangents: true }, true, None)?;
-                let re_at =
-                    |i: usize, j: usize| -> Result<Vec3> { re.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| SolidError::sm_err(OP)) };
+                let re = self.evaluate_impl(
+                    cr_uv,
+                    2,
+                    2,
+                    EvaluateFlags {
+                        u_side,
+                        v_side,
+                        only_upper_half: true,
+                        non_zero_tangents: true,
+                    },
+                    true,
+                    None,
+                )?;
+                let re_at = |i: usize, j: usize| -> Result<Vec3> {
+                    re.get(i)
+                        .and_then(|row| row.get(j))
+                        .copied()
+                        .ok_or_else(|| SolidError::sm_err(OP))
+                };
 
                 // save the kluged tangent values (aReDer[3] = Su, aReDer[1] = Sv)
                 if highest_u_deriv >= 1 {
@@ -1483,8 +1781,16 @@ impl BSplineSurface {
 
             // Try finding a nonZeroTangent value with a more brute-force method: step
             // towards the center of the domain.
-            let step_dir_u = if s_uv.x > natural_uv_domain.u_interval().mid() { -1.0 } else { 1.0 };
-            let step_dir_v = if s_uv.y > natural_uv_domain.v_interval().mid() { -1.0 } else { 1.0 };
+            let step_dir_u = if s_uv.x > natural_uv_domain.u_interval().mid() {
+                -1.0
+            } else {
+                1.0
+            };
+            let step_dir_v = if s_uv.y > natural_uv_domain.v_interval().mid() {
+                -1.0
+            } else {
+                1.0
+            };
 
             let mut step = ZONE_TOL_3D / 10.0; // works well in practice.
 
@@ -1519,15 +1825,28 @@ impl BSplineSurface {
                         t_uv,
                         1,
                         1,
-                        EvaluateFlags { u_side, v_side, only_upper_half: true, non_zero_tangents: false },
+                        EvaluateFlags {
+                            u_side,
+                            v_side,
+                            only_upper_half: true,
+                            non_zero_tangents: false,
+                        },
                         false,
                         None,
                     ) else {
                         continue;
                     };
                     // aReDer[2] = Su, aReDer[1] = Sv
-                    let mut re_su = re.get(1).and_then(|r| r.first()).copied().ok_or_else(|| SolidError::sm_err(OP))?;
-                    let mut re_sv = re.first().and_then(|r| r.get(1)).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+                    let mut re_su = re
+                        .get(1)
+                        .and_then(|r| r.first())
+                        .copied()
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
+                    let mut re_sv = re
+                        .first()
+                        .and_then(|r| r.get(1))
+                        .copied()
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
 
                     // Save the nearby tangent values, if they're good enough.
                     if re_su.length() >= deriv_lim && re_sv.length() >= deriv_lim {
@@ -1593,7 +1912,9 @@ fn corner_blend_4(
     for ii in 0..4 {
         // make bot & right orientation = Same, top & left orientation = Opposite
         let orient = at(curve_orients, ii, OP)?;
-        if ((ii == TOP || ii == LEFT) && orient == OrientType::Same) || ((ii == BOT || ii == RIGHT) && orient != OrientType::Same) {
+        if ((ii == TOP || ii == LEFT) && orient == OrientType::Same)
+            || ((ii == BOT || ii == RIGHT) && orient != OrientType::Same)
+        {
             let b = boundaries.get_mut(ii).ok_or_else(oob)?;
             let ivl = b.natural_interval();
             b.reverse_parameterization(&ivl)?;
@@ -1618,7 +1939,9 @@ fn corner_blend_4(
     })??;
 
     // make top/bot curve pair compatible (union knot vectors)
-    with_pair(&mut boundaries, BOT, TOP, |pair| BSplineCurve::make_curves_compatible(pair, knot_tol))??;
+    with_pair(&mut boundaries, BOT, TOP, |pair| {
+        BSplineCurve::make_curves_compatible(pair, knot_tol)
+    })??;
 
     let mut tans: Vec<BSplineCurve> = Vec::new();
 
@@ -1634,7 +1957,11 @@ fn corner_blend_4(
         // for every boundary curve - Create Tangent Fields
         let mut tan_curves: Vec<BSplineCurve> = Vec::with_capacity(4);
         for ii in 0..4 {
-            let (start_idx, end_idx) = if ii % 2 == 1 { (LEFT, RIGHT) } else { (BOT, TOP) };
+            let (start_idx, end_idx) = if ii % 2 == 1 {
+                (LEFT, RIGHT)
+            } else {
+                (BOT, TOP)
+            };
             let start_curve = boundaries.get(start_idx).ok_or_else(oob)?;
             let end_curve = boundaries.get(end_idx).ok_or_else(oob)?;
             let normalized = if ii >= 2 { 1.0 } else { 0.0 };
@@ -1646,7 +1973,10 @@ fn corner_blend_4(
             let tan_curve = if let Some(srf) = at(surfaces, ii, OP)? {
                 // build temporary crossTangent curve function and an approximate
                 // piecewise hermite curve to it
-                let uv = uv_crvs.get(ii).and_then(Option::as_ref).ok_or_else(|| SolidError::invalid_input(OP, "missing UV curve"))?;
+                let uv = uv_crvs
+                    .get(ii)
+                    .and_then(Option::as_ref)
+                    .ok_or_else(|| SolidError::invalid_input(OP, "missing UV curve"))?;
                 tangent_field_curve(
                     k,
                     2.0 * approx_tol,
@@ -1705,7 +2035,14 @@ fn corner_blend_4(
     let mut bbox = Extent3d::new();
     for b in &boundaries {
         let ivl = b.natural_interval();
-        let boxes = b.calculate_bounding_box(&ivl, BoundingBoxRequest { normal: true, pseudo: false, polar: false })?;
+        let boxes = b.calculate_bounding_box(
+            &ivl,
+            BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            },
+        )?;
         let cbox = boxes.normal.unwrap_or_default();
         bbox = bbox.union(&cbox);
     }
@@ -1735,12 +2072,20 @@ fn corner_blend_4(
     if face_sides & (1 << TOP) != 0 {
         coons_face_sides |= COONS_FACE_TOP;
     }
-    let coons = BSplineSurface::create_coons_patch_on_faces(tol, create_bilinear_patch, &mut bounds, &mut tans, coons_face_sides)?;
+    let coons = BSplineSurface::create_coons_patch_on_faces(
+        tol,
+        create_bilinear_patch,
+        &mut bounds,
+        &mut tans,
+        coons_face_sides,
+    )?;
 
     // Not upstream (WR-547; tangency-labs/smlib@cae8618): the patch tangent to its sides'
     // surfaces
     if k.fixes.corner_blend_coons_patch_tangent_to_sides && !create_bilinear_patch {
-        if let Some(tangent) = make_coons_patch_tangent_to_sides(k, &coons, &uv_crvs, surfaces, tangency_tol_radians)? {
+        if let Some(tangent) =
+            make_coons_patch_tangent_to_sides(k, &coons, &uv_crvs, surfaces, tangency_tol_radians)?
+        {
             return Ok(vec![tangent]);
         }
     }
@@ -1752,7 +2097,13 @@ fn corner_blend_4(
 /// The fork's `sm_CoonsSideNormal`: the unit normal of `surface` along a Coons patch's
 /// side, at patch parameter `s` along that side (`patch_ivl`: the side's interval in
 /// the patch's parameters), found through the side's UV curve.
-fn coons_side_normal(k: &crate::kernel::Kernel, uv_curve: &BSplineCurve, surface: &SmSurface, patch_ivl: &Extent1d, s: f64) -> Result<Vec3> {
+fn coons_side_normal(
+    k: &crate::kernel::Kernel,
+    uv_curve: &BSplineCurve,
+    surface: &SmSurface,
+    patch_ivl: &Extent1d,
+    s: f64,
+) -> Result<Vec3> {
     let ivl = uv_curve.natural_interval();
     let t = ivl.evaluate((s - patch_ivl.min()) / patch_ivl.length());
     let uv = uv_curve.evaluate_point(t)?;
@@ -1760,7 +2111,11 @@ fn coons_side_normal(k: &crate::kernel::Kernel, uv_curve: &BSplineCurve, surface
 }
 
 /// Side `ii`'s UV curve and surface, `None` when either is missing.
-fn coons_side<'a>(uv_curves: &'a [Option<BSplineCurve>], surfaces: &[Option<&'a SmSurface>], ii: usize) -> Option<(&'a BSplineCurve, &'a SmSurface)> {
+fn coons_side<'a>(
+    uv_curves: &'a [Option<BSplineCurve>],
+    surfaces: &[Option<&'a SmSurface>],
+    ii: usize,
+) -> Option<(&'a BSplineCurve, &'a SmSurface)> {
     let uv = uv_curves.get(ii)?.as_ref()?;
     let srf = (*surfaces.get(ii)?)?;
     Some((uv, srf))
@@ -1787,9 +2142,15 @@ fn coons_side_angle(
         };
         let along_u = ii == BOT || ii == TOP;
         let along = if along_u { &su } else { &sv };
-        let dir = if along_u { SurfParamType::U } else { SurfParamType::V };
+        let dir = if along_u {
+            SurfParamType::U
+        } else {
+            SurfParamType::V
+        };
         // four stations a knot span, so a miss between control points is seen
-        let spans = patch.number_control_points(dir).saturating_sub(patch.degree(dir));
+        let spans = patch
+            .number_control_points(dir)
+            .saturating_sub(patch.degree(dir));
         let stations = (4 * spans + 1).max(33);
         for kk in 0..stations {
             let s = along.evaluate(kk as f64 / (stations - 1) as f64);
@@ -1800,7 +2161,13 @@ fn coons_side_angle(
                 _ => Point2::new(s, sv.max()),
             };
             let side = |below_max: bool| if below_max { Side::Left } else { Side::Right };
-            let (_, du, dv) = crate::surface::surface::p1::evaluate_1st_derivatives(k, patch, uv, side(uv.x < su.max()), side(uv.y < sv.max()))?;
+            let (_, du, dv) = crate::surface::surface::p1::evaluate_1st_derivatives(
+                k,
+                patch,
+                uv,
+                side(uv.x < su.max()),
+                side(uv.y < sv.max()),
+            )?;
             let mut normal = du.cross(dv);
             let scale = du.length() * dv.length();
             // No normal where the derivatives are (near) parallel, measured against their
@@ -1877,7 +2244,9 @@ fn project_coons_side_rows(
     if ku.len() != nu + pu + 1 || kv.len() != nv + pv + 1 {
         return Err(SolidError::sm_err(OP));
     }
-    let (Some(&ku_first), Some(&ku_last), Some(&kv_first), Some(&kv_last)) = (ku.first(), ku.last(), kv.first(), kv.last()) else {
+    let (Some(&ku_first), Some(&ku_last), Some(&kv_first), Some(&kv_last)) =
+        (ku.first(), ku.last(), kv.first(), kv.last())
+    else {
         return Err(SolidError::sm_err(OP));
     };
     let su = Extent1d::from_min_max(ku_first, ku_last);
@@ -1922,9 +2291,15 @@ fn project_coons_side_rows(
                     continue;
                 };
                 let along_u = side == BOT || side == TOP;
-                let s = if along_u { greville(&ku, pu, i)? } else { greville(&kv, pv, j)? };
-                let (anchor, _) = patch.control_point(ControlPointForm::NonRational, anchor_u, anchor_v)?;
-                let normal = coons_side_normal(k, uv_curve, surface, if along_u { &su } else { &sv }, s)?;
+                let s = if along_u {
+                    greville(&ku, pu, i)?
+                } else {
+                    greville(&kv, pv, j)?
+                };
+                let (anchor, _) =
+                    patch.control_point(ControlPointForm::NonRational, anchor_u, anchor_v)?;
+                let normal =
+                    coons_side_normal(k, uv_curve, surface, if along_u { &su } else { &sv }, s)?;
                 planes.push((normal, normal.dot(pnt - anchor)));
             }
             match planes.as_slice() {
@@ -1934,7 +2309,11 @@ fn project_coons_side_rows(
                     // next to two sides at a corner: both planes are near the corner's
                     // tangent plane, their line far off; onto their mean plane, which
                     // leaves each a second-order miss
-                    let mean = if normal0.dot(*normal1) < 0.0 { *normal0 - *normal1 } else { *normal0 + *normal1 };
+                    let mean = if normal0.dot(*normal1) < 0.0 {
+                        *normal0 - *normal1
+                    } else {
+                        *normal0 + *normal1
+                    };
                     let Ok(mean) = mean.unitize() else {
                         continue;
                     };
@@ -2058,10 +2437,18 @@ fn corner_blend_n(
 
         // 3d Boundary end Curve Points and tangents (statuses ignored upstream)
         let undef = || vec![Vec3::UNDEF; 2];
-        let prev_end_pv = prev.evaluate(prev_end_param, 1, true, false).unwrap_or_else(|_| undef());
-        let curr_start_pv = curr.evaluate(curr_start_param, 1, true, false).unwrap_or_else(|_| undef());
-        let curr_end_pv = curr.evaluate(curr_end_param, 1, true, false).unwrap_or_else(|_| undef());
-        let next_start_pv = next.evaluate(next_start_param, 1, true, false).unwrap_or_else(|_| undef());
+        let prev_end_pv = prev
+            .evaluate(prev_end_param, 1, true, false)
+            .unwrap_or_else(|_| undef());
+        let curr_start_pv = curr
+            .evaluate(curr_start_param, 1, true, false)
+            .unwrap_or_else(|_| undef());
+        let curr_end_pv = curr
+            .evaluate(curr_end_param, 1, true, false)
+            .unwrap_or_else(|_| undef());
+        let next_start_pv = next
+            .evaluate(next_start_param, 1, true, false)
+            .unwrap_or_else(|_| undef());
 
         // 2d Boundary end UV Points
         let uv2 = |c: &BSplineCurve, t: f64| {
@@ -2102,7 +2489,8 @@ fn corner_blend_n(
         }
 
         // get ready for next iteration
-        negate_curr_normal = (negate_curr_normal && next_normal_same) || (!negate_curr_normal && !next_normal_same);
+        negate_curr_normal =
+            (negate_curr_normal && next_normal_same) || (!negate_curr_normal && !next_normal_same);
 
         let pv1 = |pv: &[Vec3]| pv.get(1).copied().unwrap_or(Vec3::UNDEF);
         let pv0 = |pv: &[Vec3]| pv.first().copied().unwrap_or(Vec3::UNDEF);
@@ -2146,10 +2534,14 @@ fn corner_blend_n(
         }
 
         // Surface CrossTangents at boundary endPoints
-        let prev_end_cross_tang = evaluate_normal_section(k, prev_srf, prev_end_uv, prev_end_cross_vec)?;
-        let curr_start_cross_tang = evaluate_normal_section(k, curr_srf, curr_start_uv, curr_start_cross_vec)?;
-        let curr_end_cross_tang = evaluate_normal_section(k, curr_srf, curr_end_uv, curr_end_cross_vec)?;
-        let next_start_cross_tang = evaluate_normal_section(k, next_srf, next_start_uv, next_start_cross_vec)?;
+        let prev_end_cross_tang =
+            evaluate_normal_section(k, prev_srf, prev_end_uv, prev_end_cross_vec)?;
+        let curr_start_cross_tang =
+            evaluate_normal_section(k, curr_srf, curr_start_uv, curr_start_cross_vec)?;
+        let curr_end_cross_tang =
+            evaluate_normal_section(k, curr_srf, curr_end_uv, curr_end_cross_vec)?;
+        let next_start_cross_tang =
+            evaluate_normal_section(k, next_srf, next_start_uv, next_start_cross_vec)?;
 
         // check boundary curve gap sizes
         let dist_prev = pv0(&prev_end_pv).distance(pv0(&curr_start_pv));
@@ -2164,7 +2556,15 @@ fn corner_blend_n(
 
         // use pCurr knot vector and build a curve approximation to the tangent field
         let knots = unique_knots(curr);
-        let tan_curve = interpolated_tangent_field_curve(k, curr_uv, curr_srf, start_tf, end_tf, &knots, tangency_tol_radians)?;
+        let tan_curve = interpolated_tangent_field_curve(
+            k,
+            curr_uv,
+            curr_srf,
+            start_tf,
+            end_tf,
+            &knots,
+            tangency_tol_radians,
+        )?;
         tan_curves.push(tan_curve);
     }
 
@@ -2177,7 +2577,13 @@ fn corner_blend_n(
 
     // pass the call along to create the NSidedPatch
     let mut ders: Vec<Option<BSplineCurve>> = tan_curves.into_iter().map(Some).collect();
-    BSplineSurface::create_n_sided_patch_with(&mut boundaries, &mut ders, tangency_tol_radians, None, k.fixes.corner_blend_stays_inside_neighbours)
+    BSplineSurface::create_n_sided_patch_with(
+        &mut boundaries,
+        &mut ders,
+        tangency_tol_radians,
+        None,
+        k.fixes.corner_blend_stays_inside_neighbours,
+    )
 }
 
 #[cfg(test)]
@@ -2189,8 +2595,13 @@ mod tests {
     fn plane(p: usize, q: usize, z: impl Fn(usize, usize) -> f64) -> BSplineSurface {
         let n = p;
         let m = q;
-        let net: Vec<Vec<CPoint>> =
-            (0..=n).map(|i| (0..=m).map(|j| CPoint::new(i as f64 / n as f64, j as f64 / m as f64, z(i, j), NOW)).collect()).collect();
+        let net: Vec<Vec<CPoint>> = (0..=n)
+            .map(|i| {
+                (0..=m)
+                    .map(|j| CPoint::new(i as f64 / n as f64, j as f64 / m as f64, z(i, j), NOW))
+                    .collect()
+            })
+            .collect();
         let mut u = vec![0.0; p + 1];
         u.extend(vec![1.0; p + 1]);
         let mut v = vec![0.0; q + 1];
@@ -2212,9 +2623,18 @@ mod tests {
     fn evaluate_rejects_bad_orders() {
         let s = plane(1, 1, |_, _| 0.0);
         let uv = Point2::new(0.5, 0.5);
-        let flags = EvaluateFlags { only_upper_half: true, ..EvaluateFlags::default() };
-        assert!(matches!(s.evaluate(uv, 1, 2, flags), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(s.evaluate(uv, 5, 0, EvaluateFlags::default()), Err(SolidError::InvalidInput { .. })));
+        let flags = EvaluateFlags {
+            only_upper_half: true,
+            ..EvaluateFlags::default()
+        };
+        assert!(matches!(
+            s.evaluate(uv, 1, 2, flags),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            s.evaluate(uv, 5, 0, EvaluateFlags::default()),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -2252,7 +2672,13 @@ mod tests {
         let (p, q) = (3, 1);
         let nu = u.len() - p - 1;
         let nv = v.len() - q - 1;
-        let net: Vec<Vec<CPoint>> = (0..nu).map(|i| (0..nv).map(|j| CPoint::new(i as f64, j as f64, 0.0, NOW)).collect()).collect();
+        let net: Vec<Vec<CPoint>> = (0..nu)
+            .map(|i| {
+                (0..nv)
+                    .map(|j| CPoint::new(i as f64, j as f64, 0.0, NOW))
+                    .collect()
+            })
+            .collect();
         let s = Surface::new(net, p, q, u.to_vec(), v.to_vec()).unwrap();
         BSplineSurface::from_nurb(s, false)
     }
@@ -2275,7 +2701,7 @@ mod tests {
         let v = [0.0, 0.0, 0.5, 1.0, 1.0];
         let below = f64::from_bits(k.to_bits() - 1);
         assert!(below < k && k - below < 4e-15);
-        let ur = 60.601_175_783_809_22;
+        let ur = 60.601175783809218;
 
         // on the knot: no sliver
         let mut s = net_with_knots(&u, &v);
@@ -2293,7 +2719,9 @@ mod tests {
         assert!((k - sliver - 2.115e-4).abs() < 1e-6);
 
         // with snapping: the boundary goes onto the knot, as for the face on it
-        let snap = TrimOptions { snap_roundoff_to_knots: true };
+        let snap = TrimOptions {
+            snap_roundoff_to_knots: true,
+        };
         let mut s = net_with_knots(&u, &v);
         let mut dom = Extent2d::from_bounds(below, 0.0, ur, 1.0);
         s.trim_with_domain_with(&mut dom, snap).unwrap();
@@ -2306,7 +2734,9 @@ mod tests {
     fn snapping_covers_upper_and_v_boundaries() {
         let u = [0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0];
         let v = [0.0, 0.0, 0.5, 1.0, 1.0];
-        let snap = TrimOptions { snap_roundoff_to_knots: true };
+        let snap = TrimOptions {
+            snap_roundoff_to_knots: true,
+        };
         let above = 2.0 + 1e-12;
         let v_above = 0.5 + 1e-13;
 
@@ -2338,7 +2768,9 @@ mod tests {
     fn snapping_leaves_boundaries_beyond_eff_zero_param_to_upstream() {
         let u = [0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0];
         let v = [0.0, 0.0, 1.0, 1.0];
-        let snap = TrimOptions { snap_roundoff_to_knots: true };
+        let snap = TrimOptions {
+            snap_roundoff_to_knots: true,
+        };
         for ul in [2.0 - 3e-8, 2.0 - 1e-6, 2.0 + 1e-9, 1.0] {
             let mut a = net_with_knots(&u, &v);
             let mut b = a.clone();

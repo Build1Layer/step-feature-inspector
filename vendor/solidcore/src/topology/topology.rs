@@ -169,7 +169,17 @@ impl Topology {
     /// `SmTopology()`: unlinked, every mark, flag and user value zero.
     #[must_use]
     pub const fn new() -> Self {
-        Self { list_owner: None, next: None, last: None, marks: [0; 5], flags: 0, user_index1: 0, user_index2: 0, user_ptr1: 0, small: false }
+        Self {
+            list_owner: None,
+            next: None,
+            last: None,
+            marks: [0; 5],
+            flags: 0,
+            user_index1: 0,
+            user_index2: 0,
+            user_ptr1: 0,
+            small: false,
+        }
     }
 
     /// The owner of the list this object is on (`GetOwner`).
@@ -192,7 +202,12 @@ impl Topology {
 
     /// Sets the list owner and neighbours (what `SmOwningTopology`, a friend class,
     /// writes when it links or unlinks the object).
-    pub fn set_list_links(&mut self, owner: Option<ObjectKey>, next: Option<ObjectKey>, last: Option<ObjectKey>) {
+    pub fn set_list_links(
+        &mut self,
+        owner: Option<ObjectKey>,
+        next: Option<ObjectKey>,
+        last: Option<ObjectKey>,
+    ) {
         self.list_owner = owner;
         self.next = next;
         self.last = last;
@@ -378,7 +393,12 @@ impl PartialEq for NotifyRecords {
 impl From<BTreeMap<ObjectKey, Topology>> for NotifyRecords {
     fn from(map: BTreeMap<ObjectKey, Topology>) -> Self {
         let all_changed = !map.is_empty();
-        Self { map, progress: Vec::new(), changed: Vec::new(), all_changed }
+        Self {
+            map,
+            progress: Vec::new(),
+            changed: Vec::new(),
+            all_changed,
+        }
     }
 }
 
@@ -428,7 +448,9 @@ impl NotifyRecords {
     }
 
     /// Mutable access to every record, in key order.
-    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, ObjectKey, Topology> {
+    pub fn values_mut(
+        &mut self,
+    ) -> std::collections::btree_map::ValuesMut<'_, ObjectKey, Topology> {
         self.all_changed = true;
         self.map.values_mut()
     }
@@ -497,15 +519,26 @@ impl NotifyRecords {
     /// The records and the progress kept for `id` on the B-rep value `instance` (made
     /// empty if there is none), for `topology::brep::p3`'s per-edit check and seeding,
     /// which only adds records.
-    pub(crate) fn progress_for(&mut self, id: Vec<u64>, instance: Arc<()>) -> Option<(&mut BTreeMap<ObjectKey, Topology>, &mut SeedProgress)> {
+    pub(crate) fn progress_for(
+        &mut self,
+        id: Vec<u64>,
+        instance: Arc<()>,
+    ) -> Option<(&mut BTreeMap<ObjectKey, Topology>, &mut SeedProgress)> {
         // (a value only the store still names is gone: its progress is never used again)
         self.progress.retain(|p| Arc::strong_count(&p.instance) > 1);
-        let at = self.progress.iter().position(|p| p.id == id && Arc::ptr_eq(&p.instance, &instance));
+        let at = self
+            .progress
+            .iter()
+            .position(|p| p.id == id && Arc::ptr_eq(&p.instance, &instance));
         let Self { map, progress, .. } = self;
         let p = if let Some(at) = at {
             progress.get_mut(at)
         } else {
-            progress.push(SeedProgress { id, instance, ..SeedProgress::default() });
+            progress.push(SeedProgress {
+                id,
+                instance,
+                ..SeedProgress::default()
+            });
             progress.last_mut()
         };
         Some((map, p?))
@@ -534,14 +567,19 @@ impl TopologyRecords for BTreeMap<ObjectKey, Topology> {
 }
 
 /// The error of a notified object that has no [`Topology`] record.
-const NOT_TOPOLOGY: SolidError =
-    SolidError::InvalidInput { operation: "topology::topology::notify", reason: "notified object is not a topology object" };
+const NOT_TOPOLOGY: SolidError = SolidError::InvalidInput {
+    operation: "topology::topology::notify",
+    reason: "notified object is not a topology object",
+};
 
 fn record<R: TopologyRecords + ?Sized>(records: &R, key: ObjectKey) -> Result<Topology> {
     records.topology(key).copied().ok_or(NOT_TOPOLOGY)
 }
 
-fn record_mut<R: TopologyRecords + ?Sized>(records: &mut R, key: ObjectKey) -> Result<&mut Topology> {
+fn record_mut<R: TopologyRecords + ?Sized>(
+    records: &mut R,
+    key: ObjectKey,
+) -> Result<&mut Topology> {
     records.topology_mut(key).ok_or(NOT_TOPOLOGY)
 }
 
@@ -596,7 +634,9 @@ pub fn notify<R: TopologyRecords + ?Sized>(
     data2: Option<ObjectRef>,
     data3: Option<ObjectRef>,
 ) -> Result<()> {
-    notify_with_regions(records, attributes, context, operation, this, data1, data2, data3, None)
+    notify_with_regions(
+        records, attributes, context, operation, this, data1, data2, data3, None,
+    )
 }
 
 /// Propagate topology marks, then notify attributes with an actual region lookup.
@@ -668,7 +708,9 @@ pub fn notify_with_regions<R: TopologyRecords + ?Sized>(
     }
 
     // pass the call along to the base class
-    a_object::notify_with_regions(attributes, context, operation, this, data1, data2, data3, regions)
+    a_object::notify_with_regions(
+        attributes, context, operation, this, data1, data2, data3, regions,
+    )
 }
 
 // ---- change tracking ---------------------------------------------------------------
@@ -812,7 +854,13 @@ impl TopologyChangeCallback {
     /// caller's object store. Keys must be the keys used by notifications.
     #[must_use]
     pub fn with_owners(tracker: u64, owners: BTreeMap<ObjectKey, Option<ObjectRef>>) -> Self {
-        Self { tracker, state: Arc::new(Mutex::new(ChangeState { owners, ..ChangeState::default() })) }
+        Self {
+            tracker,
+            state: Arc::new(Mutex::new(ChangeState {
+                owners,
+                ..ChangeState::default()
+            })),
+        }
     }
 
     /// Key of the tracker that installed this callback.
@@ -843,8 +891,8 @@ impl TopologyChangeCallback {
         data3: Option<ObjectRef>,
     ) -> Result<()> {
         use NotifyOperation::{
-            AddToBrep, ChangeGeometry, ChangeOwner, Destruction, Merge, MergeInBrep, PostEdit, RegPropagation, RmFromBrep, Split, SplitInBrep,
-            TrimNoSplitInBrep,
+            AddToBrep, ChangeGeometry, ChangeOwner, Destruction, Merge, MergeInBrep, PostEdit,
+            RegPropagation, RmFromBrep, Split, SplitInBrep, TrimNoSplitInBrep,
         };
         let mut state = change_state(&self.state);
         if operation == RegPropagation {
@@ -855,7 +903,9 @@ impl TopologyChangeCallback {
             Split | Merge => data3,
             _ => data1,
         };
-        if (operation == PostEdit && geometry_type(caller.type_code)) || matches!(operation, Split | Merge) {
+        if (operation == PostEdit && geometry_type(caller.type_code))
+            || matches!(operation, Split | Merge)
+        {
             // wasm has no stack guard; a finite loop also bounds corrupt cycles.
             let mut depth = 0;
             while let Some(object) = tracked {
@@ -863,13 +913,19 @@ impl TopologyChangeCallback {
                     break;
                 }
                 if depth >= 64 {
-                    return Err(SolidError::invalid_input("topology::topology::track_changes", "geometry owner chain exceeds 64"));
+                    return Err(SolidError::invalid_input(
+                        "topology::topology::track_changes",
+                        "geometry owner chain exceeds 64",
+                    ));
                 }
                 depth += 1;
-                tracked = *state.owners.get(&object.key).ok_or(SolidError::Unsupported {
-                    operation: "topology::topology::track_changes",
-                    reason: "actual geometry owner or edgeuse-to-edge mapping is required",
-                })?;
+                tracked = *state
+                    .owners
+                    .get(&object.key)
+                    .ok_or(SolidError::Unsupported {
+                        operation: "topology::topology::track_changes",
+                        reason: "actual geometry owner or edgeuse-to-edge mapping is required",
+                    })?;
             }
         }
         // Maintain actual metadata for later callbacks, without adding events.
@@ -881,11 +937,30 @@ impl TopologyChangeCallback {
                 state.owners.remove(&object.key);
             }
         }
-        let Some(tracked) = tracked.filter(|o| matches!(o.type_code, 16002 | 16016 | 16021 | 16033 | 16034)) else {
+        let Some(tracked) =
+            tracked.filter(|o| matches!(o.type_code, 16002 | 16016 | 16021 | 16033 | 16034))
+        else {
             return Ok(());
         };
-        if matches!(operation, AddToBrep | SplitInBrep | MergeInBrep | TrimNoSplitInBrep | RmFromBrep | ChangeGeometry | PostEdit | Split | Merge) {
-            state.lists.notify_events.push(NotifyEvent { operation, caller: Some(caller), data1, data2, data3 });
+        if matches!(
+            operation,
+            AddToBrep
+                | SplitInBrep
+                | MergeInBrep
+                | TrimNoSplitInBrep
+                | RmFromBrep
+                | ChangeGeometry
+                | PostEdit
+                | Split
+                | Merge
+        ) {
+            state.lists.notify_events.push(NotifyEvent {
+                operation,
+                caller: Some(caller),
+                data1,
+                data2,
+                data3,
+            });
         }
         let lists = &mut state.lists;
         match operation {
@@ -1035,18 +1110,47 @@ impl TrackTopologyChanges {
     /// callback is recognised by `key` (unique among live trackers of a context).
     /// `context` is the B-rep's context. Starts tracking when `start_now`, else just
     /// empties the lists.
-    pub fn new(brep: Option<BrepId>, key: u64, start_now: bool, context: Option<&mut Context>) -> Self {
+    pub fn new(
+        brep: Option<BrepId>,
+        key: u64,
+        start_now: bool,
+        context: Option<&mut Context>,
+    ) -> Self {
         Self::new_inner(brep, key, start_now, false, context)
     }
 
     /// [`TrackTopologyChanges::new`] configured from `k.fixes`
     /// ([`crate::kernel::UpstreamFixes::stop_tracking_checks_own_callback`], WR-17).
-    pub fn new_with_kernel(k: &Kernel, brep: Option<BrepId>, key: u64, start_now: bool, context: Option<&mut Context>) -> Self {
-        Self::new_inner(brep, key, start_now, k.fixes.stop_tracking_checks_own_callback, context)
+    pub fn new_with_kernel(
+        k: &Kernel,
+        brep: Option<BrepId>,
+        key: u64,
+        start_now: bool,
+        context: Option<&mut Context>,
+    ) -> Self {
+        Self::new_inner(
+            brep,
+            key,
+            start_now,
+            k.fixes.stop_tracking_checks_own_callback,
+            context,
+        )
     }
 
-    fn new_inner(brep: Option<BrepId>, key: u64, start_now: bool, stop_checks_own_callback: bool, context: Option<&mut Context>) -> Self {
-        let mut t = Self { brep, key, state: Arc::new(Mutex::new(ChangeState::default())), last_notify_callback: false, stop_checks_own_callback };
+    fn new_inner(
+        brep: Option<BrepId>,
+        key: u64,
+        start_now: bool,
+        stop_checks_own_callback: bool,
+        context: Option<&mut Context>,
+    ) -> Self {
+        let mut t = Self {
+            brep,
+            key,
+            state: Arc::new(Mutex::new(ChangeState::default())),
+            last_notify_callback: false,
+            stop_checks_own_callback,
+        };
         // when asked start tracking now - else just init the Rm and Add arrays.
         if start_now {
             t.start_tracking(context);
@@ -1107,7 +1211,10 @@ impl TrackTopologyChanges {
             // start TopoGraph Change Tracking
             self.last_notify_callback = context.sys_notify_callback().is_some();
             if !self.last_notify_callback {
-                context.set_sys_notify_callback(Some(Box::new(TopologyChangeCallback { tracker: self.key, state: Arc::clone(&self.state) })));
+                context.set_sys_notify_callback(Some(Box::new(TopologyChangeCallback {
+                    tracker: self.key,
+                    state: Arc::clone(&self.state),
+                })));
             }
         }
     }
@@ -1177,7 +1284,9 @@ impl TrackTopologyChanges {
             if was_tracking {
                 // Notifications can occur midway through rewiring edgeuses. Traverse
                 // dependencies only now, after the caller has completed its edit.
-                change_state(&self.state).lists.record_dependencies(b, entity_of, key_of)?;
+                change_state(&self.state)
+                    .lists
+                    .record_dependencies(b, entity_of, key_of)?;
             }
             return Ok(());
         }
@@ -1190,7 +1299,9 @@ impl TrackTopologyChanges {
 
                 // Notifications can occur midway through rewiring edgeuses. Traverse
                 // dependencies only now, after the caller has completed its edit.
-                change_state(&self.state).lists.record_dependencies(b, entity_of, key_of)?;
+                change_state(&self.state)
+                    .lists
+                    .record_dependencies(b, entity_of, key_of)?;
             }
         }
         Ok(())
@@ -1252,7 +1363,11 @@ mod tests {
     /// removed before it.
     #[test]
     fn reset_to_keys_matches_a_fresh_seeding() {
-        let fresh = |keys: &[u64]| -> BTreeMap<ObjectKey, Topology> { keys.iter().map(|&k| (ObjectKey(k), Topology::default())).collect() };
+        let fresh = |keys: &[u64]| -> BTreeMap<ObjectKey, Topology> {
+            keys.iter()
+                .map(|&k| (ObjectKey(k), Topology::default()))
+                .collect()
+        };
         let keys = |ks: &[u64]| -> Vec<ObjectKey> { ks.iter().map(|&k| ObjectKey(k)).collect() };
         let mut r = NotifyRecords::from(fresh(&[1, 2, 3, 5]));
         r.reset_to_keys(&keys(&[1, 2, 3, 5]));
@@ -1312,7 +1427,14 @@ mod tests {
         use crate::topology::brep::p3 as brep_p3;
         use crate::topology::brep::p9;
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         b.set_editing_enabled(true);
         let e = b.edge_list()[0];
         let ivl = b.edge(e).unwrap().interval;
@@ -1320,14 +1442,27 @@ mod tests {
         assert_eq!(faces.len(), 2);
 
         let (split, lists, failure) = brep_p3::with_lent_context(&mut k, |k, ctx| {
-            let mut tracker = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 7, true, Some(&mut *ctx));
+            let mut tracker =
+                TrackTopologyChanges::new(Some(BrepId::from_index(0)), 7, true, Some(&mut *ctx));
             let split = brep_p3::kernel_named_edit(k, ctx, &mut b, |k, b, env| {
-                p9::make_vertex_split_edge_with_curve_identity(k, b, e, ivl.mid(), env, p9::CurveIdentity::Actual(&p9::issue_curve_identity))
+                p9::make_vertex_split_edge_with_curve_identity(
+                    k,
+                    b,
+                    e,
+                    ivl.mid(),
+                    env,
+                    p9::CurveIdentity::Actual(&p9::issue_curve_identity),
+                )
             })
             .unwrap();
             let serial = b.notify_serial().unwrap();
             tracker
-                .stop_tracking_with_brep(Some(&mut *ctx), &b, &|key| brep_p3::topology_entity(serial, key), &|x| brep_p3::topology_ref(serial, x).key)
+                .stop_tracking_with_brep(
+                    Some(&mut *ctx),
+                    &b,
+                    &|key| brep_p3::topology_entity(serial, key),
+                    &|x| brep_p3::topology_ref(serial, x).key,
+                )
                 .unwrap();
             let lists = tracker.lists();
             let failure = tracker.failure();
@@ -1340,7 +1475,10 @@ mod tests {
         let serial = b.notify_serial().unwrap();
         let key = |x| brep_p3::topology_ref(serial, x).key;
         let [e1, e2] = split.edges.unwrap();
-        for x in [EntityRef::Edge(e1), EntityRef::Edge(e2)].into_iter().chain(faces.iter().map(|&f| EntityRef::Face(f))) {
+        for x in [EntityRef::Edge(e1), EntityRef::Edge(e2)]
+            .into_iter()
+            .chain(faces.iter().map(|&f| EntityRef::Face(f)))
+        {
             assert!(lists.rm_list.contains(&key(x)), "{x:?} not removed");
             assert!(lists.add_list.contains(&key(x)), "{x:?} not added");
         }
@@ -1349,7 +1487,14 @@ mod tests {
     #[test]
     fn record_dependencies_adds_a_box_vertex_s_edges_and_faces() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let v = b.vertex_list()[0];
         let edges = vertex::edges(&b, v, None).unwrap();
         let faces = vertex::faces(&b, v).unwrap();
@@ -1357,11 +1502,17 @@ mod tests {
 
         // an added vertex and a stale key (no live entity)
         let stale = ObjectKey(9_000_000);
-        let mut lists = TopologyChangeLists { add_list: vec![dep_key(EntityRef::Vertex(v)), stale], ..TopologyChangeLists::default() };
-        lists.record_dependencies(&b, &dep_entity, &dep_key).unwrap();
+        let mut lists = TopologyChangeLists {
+            add_list: vec![dep_key(EntityRef::Vertex(v)), stale],
+            ..TopologyChangeLists::default()
+        };
+        lists
+            .record_dependencies(&b, &dep_entity, &dep_key)
+            .unwrap();
 
         // edges first (each also a target, whose faces are already listed), then faces
-        let mut expected: Vec<ObjectKey> = edges.iter().map(|&e| dep_key(EntityRef::Edge(e))).collect();
+        let mut expected: Vec<ObjectKey> =
+            edges.iter().map(|&e| dep_key(EntityRef::Edge(e))).collect();
         expected.extend(faces.iter().map(|&f| dep_key(EntityRef::Face(f))));
         assert_eq!(lists.rm_list, expected);
         let mut added = vec![dep_key(EntityRef::Vertex(v)), stale];
@@ -1371,15 +1522,27 @@ mod tests {
 
         // an added edge records only its two faces
         let e = edges[0];
-        let mut lists = TopologyChangeLists { add_list: vec![dep_key(EntityRef::Edge(e))], ..TopologyChangeLists::default() };
-        lists.record_dependencies(&b, &dep_entity, &dep_key).unwrap();
-        let edge_faces: Vec<ObjectKey> = edge::faces(&b, e, None).unwrap().into_iter().map(|f| dep_key(EntityRef::Face(f))).collect();
+        let mut lists = TopologyChangeLists {
+            add_list: vec![dep_key(EntityRef::Edge(e))],
+            ..TopologyChangeLists::default()
+        };
+        lists
+            .record_dependencies(&b, &dep_entity, &dep_key)
+            .unwrap();
+        let edge_faces: Vec<ObjectKey> = edge::faces(&b, e, None)
+            .unwrap()
+            .into_iter()
+            .map(|f| dep_key(EntityRef::Face(f)))
+            .collect();
         assert_eq!(edge_faces.len(), 2);
         assert_eq!(lists.rm_list, edge_faces);
     }
 
     fn r(k: u64) -> ObjectRef {
-        ObjectRef { type_code: TYPE, key: ObjectKey(k) }
+        ObjectRef {
+            type_code: TYPE,
+            key: ObjectKey(k),
+        }
     }
 
     fn pool(n: u64) -> NotifyRecords {
@@ -1405,9 +1568,15 @@ mod tests {
         assert!(!t.is_marked(&ctx, MarkType::Mark));
         t.mark(Some(&ctx), MarkType::Mark2);
         assert!(t.is_marked(&ctx, MarkType::Mark2));
-        assert_eq!(t.get_mark(MarkType::Mark2), ctx.current_mark(MarkType::Mark2));
+        assert_eq!(
+            t.get_mark(MarkType::Mark2),
+            ctx.current_mark(MarkType::Mark2)
+        );
         t.mark(Some(&ctx), MarkType::AllMarks);
-        assert_eq!(t.get_mark(MarkType::MarkIo), ctx.current_mark(MarkType::AllMarks));
+        assert_eq!(
+            t.get_mark(MarkType::MarkIo),
+            ctx.current_mark(MarkType::AllMarks)
+        );
         let before = t;
         t.mark(None, MarkType::Mark);
         t.mark(Some(&ctx), MarkType::NoMark);
@@ -1422,7 +1591,17 @@ mod tests {
         src.set_all_flags(5);
         src.set_user_index1(7);
         src.marks = [1, 2, 3, 4, 5];
-        notify(&mut recs, &mut attrs, None, NotifyOperation::Split, r(0), Some(r(1)), Some(r(2)), None).unwrap();
+        notify(
+            &mut recs,
+            &mut attrs,
+            None,
+            NotifyOperation::Split,
+            r(0),
+            Some(r(1)),
+            Some(r(2)),
+            None,
+        )
+        .unwrap();
         for k in [1, 2] {
             let t = recs[&ObjectKey(k)];
             assert_eq!(t.all_flags(), 5);
@@ -1430,13 +1609,42 @@ mod tests {
             assert_eq!(t.marks, [1, 2, 3, 0, 0]);
         }
         recs.get_mut(&ObjectKey(2)).unwrap().set_all_flags(8);
-        notify(&mut recs, &mut attrs, None, NotifyOperation::Merge, r(0), Some(r(1)), Some(r(2)), None).unwrap();
+        notify(
+            &mut recs,
+            &mut attrs,
+            None,
+            NotifyOperation::Merge,
+            r(0),
+            Some(r(1)),
+            Some(r(2)),
+            None,
+        )
+        .unwrap();
         assert_eq!(recs[&ObjectKey(1)].all_flags(), 13);
         assert_eq!(recs[&ObjectKey(2)].all_flags(), 13);
-        notify(&mut recs, &mut attrs, None, NotifyOperation::Copy, r(0), Some(r(1)), None, None).unwrap();
+        notify(
+            &mut recs,
+            &mut attrs,
+            None,
+            NotifyOperation::Copy,
+            r(0),
+            Some(r(1)),
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(recs[&ObjectKey(1)].all_flags(), 5);
         assert_eq!(recs[&ObjectKey(1)].marks, [0, 0, 0, 0, 0]);
-        let missing = notify(&mut recs, &mut attrs, None, NotifyOperation::Copy, r(0), Some(r(9)), None, None);
+        let missing = notify(
+            &mut recs,
+            &mut attrs,
+            None,
+            NotifyOperation::Copy,
+            r(0),
+            Some(r(9)),
+            None,
+            None,
+        );
         assert!(matches!(missing, Err(SolidError::InvalidInput { .. })));
     }
 
@@ -1451,7 +1659,10 @@ mod tests {
         if let Some(r) = recs.get_mut(&ObjectKey(0)) {
             r.set_list_links(Some(ObjectKey(1)), None, None);
         }
-        assert!(matches!(destroy_topology(&mut recs, ObjectKey(0)), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            destroy_topology(&mut recs, ObjectKey(0)),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1473,9 +1684,17 @@ mod tests {
     #[test]
     fn tracker_snapshots_real_callback_changes_on_stop() {
         let mut context = Context::default();
-        let mut tracker = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 91, true, Some(&mut context));
-        let vertex = ObjectRef { type_code: 16021, key: ObjectKey(77) };
-        context.sys_notify_callback_mut().unwrap().execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None).unwrap();
+        let mut tracker =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 91, true, Some(&mut context));
+        let vertex = ObjectRef {
+            type_code: 16021,
+            key: ObjectKey(77),
+        };
+        context
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None)
+            .unwrap();
         tracker.stop_tracking(Some(&mut context));
         assert_eq!(tracker.rm_list(), &[vertex.key]);
         assert_eq!(tracker.add_list(), &[vertex.key]);
@@ -1485,27 +1704,46 @@ mod tests {
 
     #[test]
     fn geometry_tracking_requires_real_owner_metadata_and_bounds_cycles() {
-        let curve = ObjectRef { type_code: crate::curve::curve::p2::LINE_TYPE, key: ObjectKey(77) };
+        let curve = ObjectRef {
+            type_code: crate::curve::curve::p2::LINE_TYPE,
+            key: ObjectKey(77),
+        };
         let mut callback = TopologyChangeCallback::new(1);
-        assert!(callback.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).is_err());
+        assert!(callback
+            .execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .is_err());
         assert!(callback.failure().is_some());
         assert!(callback.lists().chg_list.is_empty());
         let mut owners = BTreeMap::new();
         owners.insert(curve.key, Some(curve));
         let mut callback = TopologyChangeCallback::with_owners(1, owners);
-        assert!(callback.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).is_err());
+        assert!(callback
+            .execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .is_err());
         assert!(callback.lists().notify_events.is_empty());
     }
     #[test]
     fn captured_lists_survive_callback_replacement_and_active_reset() {
         let mut context = Context::default();
-        let mut tracker = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 91, true, Some(&mut context));
-        let vertex = ObjectRef { type_code: 16021, key: ObjectKey(77) };
-        context.sys_notify_callback_mut().unwrap().execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None).unwrap();
+        let mut tracker =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 91, true, Some(&mut context));
+        let vertex = ObjectRef {
+            type_code: 16021,
+            key: ObjectKey(77),
+        };
+        context
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None)
+            .unwrap();
         assert_eq!(tracker.add_list(), vec![vertex.key]);
         tracker.reset_arrays();
         assert!(tracker.add_list().is_empty());
-        context.sys_notify_callback_mut().unwrap().execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None).unwrap();
+        context
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(NotifyOperation::PostEdit, vertex, Some(vertex), None, None)
+            .unwrap();
         context.set_sys_notify_callback(Some(Box::new(TopologyChangeCallback::new(92))));
         tracker.stop_tracking(Some(&mut context));
         assert_eq!(tracker.rm_list(), vec![vertex.key]);
@@ -1514,7 +1752,10 @@ mod tests {
     }
 
     fn topo(kind: i64, k: u64) -> ObjectRef {
-        ObjectRef { type_code: kind, key: ObjectKey(k) }
+        ObjectRef {
+            type_code: kind,
+            key: ObjectKey(k),
+        }
     }
 
     /// The base constructor has no upstream `bSmall` argument — nothing in the port
@@ -1543,7 +1784,8 @@ mod tests {
         let mut owners = BTreeMap::new();
         owners.insert(curve.key, Some(owner));
         let mut cb = TopologyChangeCallback::with_owners(1, owners);
-        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).unwrap();
+        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .unwrap();
         assert!(cb.failure().is_none());
         let lists = cb.lists();
         assert_eq!(lists.chg_list, vec![owner.key]);
@@ -1564,13 +1806,22 @@ mod tests {
         let mut cb = TopologyChangeCallback::new(1);
         cb.owner_link(curve.key, Some(edgeuse));
         cb.owner_link(edgeuse.key, Some(edge));
-        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).unwrap();
+        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .unwrap();
         assert!(cb.failure().is_none());
         let lists = cb.lists();
         assert_eq!(lists.chg_list, vec![edge.key]);
         assert_eq!(lists.notify_events.len(), 1);
         let unlinked = topo(crate::curve::curve::p2::BSPLINE_CURVE_TYPE, 78);
-        assert!(cb.execute(NotifyOperation::PostEdit, unlinked, Some(unlinked), None, None).is_err());
+        assert!(cb
+            .execute(
+                NotifyOperation::PostEdit,
+                unlinked,
+                Some(unlinked),
+                None,
+                None
+            )
+            .is_err());
     }
 
     /// `ChangeOwner` maintains the owner map; other events must not invent entries.
@@ -1579,17 +1830,35 @@ mod tests {
         let mut cb = TopologyChangeCallback::new(1);
         let curve = topo(crate::curve::curve::p2::LINE_TYPE, 77);
         let owner = topo(16021, 5);
-        cb.execute(NotifyOperation::ChangeOwner, curve, Some(owner), None, None).unwrap();
-        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).unwrap();
+        cb.execute(NotifyOperation::ChangeOwner, curve, Some(owner), None, None)
+            .unwrap();
+        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .unwrap();
         assert_eq!(cb.lists().chg_list, vec![owner.key]);
         // the walk must not consume the owner entry
-        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).unwrap();
+        cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .unwrap();
         assert_eq!(cb.lists().notify_events.len(), 2);
         // an unrelated event does not invent metadata for its caller
         let other_curve = topo(crate::curve::curve::p2::LINE_TYPE, 78);
         let other_owner = topo(16021, 6);
-        cb.execute(NotifyOperation::RmFromBrep, other_curve, Some(other_owner), None, None).unwrap();
-        assert!(cb.execute(NotifyOperation::PostEdit, other_curve, Some(other_curve), None, None,).is_err());
+        cb.execute(
+            NotifyOperation::RmFromBrep,
+            other_curve,
+            Some(other_owner),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(cb
+            .execute(
+                NotifyOperation::PostEdit,
+                other_curve,
+                Some(other_curve),
+                None,
+                None,
+            )
+            .is_err());
     }
 
     /// `Destruction` drops the destroyed object's owner entry; a later walk needs it.
@@ -1600,8 +1869,11 @@ mod tests {
         let mut owners = BTreeMap::new();
         owners.insert(curve.key, Some(owner));
         let mut cb = TopologyChangeCallback::with_owners(1, owners);
-        cb.execute(NotifyOperation::Destruction, curve, Some(curve), None, None).unwrap();
-        assert!(cb.execute(NotifyOperation::PostEdit, curve, Some(curve), None, None).is_err());
+        cb.execute(NotifyOperation::Destruction, curve, Some(curve), None, None)
+            .unwrap();
+        assert!(cb
+            .execute(NotifyOperation::PostEdit, curve, Some(curve), None, None)
+            .is_err());
     }
 
     /// Every tracked operation maintains the lists and the event history.
@@ -1614,36 +1886,53 @@ mod tests {
         let e3 = topo(16016, 4);
 
         // PostEdit/ChangeGeometry track the caller, not data1.
-        cb.execute(NotifyOperation::PostEdit, face, None, None, None).unwrap();
+        cb.execute(NotifyOperation::PostEdit, face, None, None, None)
+            .unwrap();
         assert_eq!(cb.lists().rm_list, vec![face.key]);
         assert_eq!(cb.lists().add_list, vec![face.key]);
-        cb.execute(NotifyOperation::ChangeGeometry, e1, None, None, None).unwrap();
+        cb.execute(NotifyOperation::ChangeGeometry, e1, None, None, None)
+            .unwrap();
         assert_eq!(cb.lists().chg_list, vec![e1.key]);
         assert_eq!(cb.lists().notify_events.len(), 2);
 
         // SplitInBrep: remove data1 from add/chg, add data2/data3.
-        cb.execute(NotifyOperation::AddToBrep, e1, Some(e1), None, None).unwrap();
+        cb.execute(NotifyOperation::AddToBrep, e1, Some(e1), None, None)
+            .unwrap();
         assert!(cb.lists().add_list.contains(&e1.key));
-        cb.execute(NotifyOperation::SplitInBrep, e2, Some(e1), Some(e2), Some(e3)).unwrap();
+        cb.execute(
+            NotifyOperation::SplitInBrep,
+            e2,
+            Some(e1),
+            Some(e2),
+            Some(e3),
+        )
+        .unwrap();
         let lists = cb.lists();
         assert!(lists.rm_list.contains(&e1.key));
         assert!(!lists.add_list.contains(&e1.key));
         assert!(!lists.chg_list.contains(&e1.key));
         assert!(lists.add_list.contains(&e2.key) && lists.add_list.contains(&e3.key));
-        assert!(lists.notify_events.iter().any(|ev| ev.operation == NotifyOperation::SplitInBrep && ev.data1 == Some(e1)));
+        assert!(lists
+            .notify_events
+            .iter()
+            .any(|ev| ev.operation == NotifyOperation::SplitInBrep && ev.data1 == Some(e1)));
 
         // TrimNoSplitInBrep: remove from chg, add it back.
-        cb.execute(NotifyOperation::ChangeGeometry, e2, None, None, None).unwrap();
+        cb.execute(NotifyOperation::ChangeGeometry, e2, None, None, None)
+            .unwrap();
         assert!(cb.lists().chg_list.contains(&e2.key));
-        cb.execute(NotifyOperation::TrimNoSplitInBrep, e2, Some(e2), None, None).unwrap();
+        cb.execute(NotifyOperation::TrimNoSplitInBrep, e2, Some(e2), None, None)
+            .unwrap();
         let lists = cb.lists();
         assert!(!lists.chg_list.contains(&e2.key));
         assert!(lists.add_list.contains(&e2.key));
 
         // Destruction: drop the object from the add and change lists.
-        cb.execute(NotifyOperation::ChangeGeometry, e3, None, None, None).unwrap();
+        cb.execute(NotifyOperation::ChangeGeometry, e3, None, None, None)
+            .unwrap();
         assert!(cb.lists().add_list.contains(&e3.key) && cb.lists().chg_list.contains(&e3.key));
-        cb.execute(NotifyOperation::Destruction, e3, Some(e3), None, None).unwrap();
+        cb.execute(NotifyOperation::Destruction, e3, Some(e3), None, None)
+            .unwrap();
         let lists = cb.lists();
         assert!(!lists.add_list.contains(&e3.key));
         assert!(!lists.chg_list.contains(&e3.key));
@@ -1656,11 +1945,16 @@ mod tests {
         let start = topo(crate::curve::curve::p2::LINE_TYPE, 1000);
         let mut owners = BTreeMap::new();
         for i in 0..70u64 {
-            owners.insert(ObjectKey(1000 + i), Some(topo(crate::curve::curve::p2::LINE_TYPE, 1001 + i)));
+            owners.insert(
+                ObjectKey(1000 + i),
+                Some(topo(crate::curve::curve::p2::LINE_TYPE, 1001 + i)),
+            );
         }
         owners.insert(ObjectKey(1070), Some(topo(16021, 2000)));
         let mut cb = TopologyChangeCallback::with_owners(1, owners);
-        let err = cb.execute(NotifyOperation::PostEdit, start, Some(start), None, None).unwrap_err();
+        let err = cb
+            .execute(NotifyOperation::PostEdit, start, Some(start), None, None)
+            .unwrap_err();
         assert!(matches!(err, SolidError::InvalidInput { .. }));
         assert!(cb.failure().is_some());
     }
@@ -1688,17 +1982,26 @@ mod tests {
     #[test]
     fn wr17_unstarted_tracker_preserves_foreign_callback() {
         let mut k = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let v_key = dep_key(EntityRef::Vertex(brep.vertex_list()[0]));
         let v_ref = topo(16021, v_key.0);
 
         // Default C++ parity: `a` was never started (`last_notify_callback == false`), so
         // `a.stop_tracking` clears `b`'s callback.
         let mut ctx_def = Context::default();
-        let mut a_def = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 1, false, Some(&mut ctx_def));
+        let mut a_def =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 1, false, Some(&mut ctx_def));
         assert!(!a_def.last_notify_callback());
         assert!(!a_def.stop_checks_own_callback());
-        let b_def = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 2, true, Some(&mut ctx_def));
+        let b_def =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 2, true, Some(&mut ctx_def));
         assert!(b_def.is_tracking(Some(&ctx_def)));
         a_def.stop_tracking(Some(&mut ctx_def));
         assert!(ctx_def.sys_notify_callback().is_none());
@@ -1709,16 +2012,40 @@ mod tests {
         let mut k_on = Kernel::default();
         k_on.fixes.stop_tracking_checks_own_callback = true;
         let mut ctx_opt = Context::default();
-        let mut a_opt = TrackTopologyChanges::new_with_kernel(&k_on, Some(BrepId::from_index(0)), 1, false, Some(&mut ctx_opt));
+        let mut a_opt = TrackTopologyChanges::new_with_kernel(
+            &k_on,
+            Some(BrepId::from_index(0)),
+            1,
+            false,
+            Some(&mut ctx_opt),
+        );
         assert!(!a_opt.last_notify_callback());
         assert!(a_opt.stop_checks_own_callback());
-        let b_opt = TrackTopologyChanges::new_with_kernel(&k_on, Some(BrepId::from_index(0)), 2, true, Some(&mut ctx_opt));
+        let b_opt = TrackTopologyChanges::new_with_kernel(
+            &k_on,
+            Some(BrepId::from_index(0)),
+            2,
+            true,
+            Some(&mut ctx_opt),
+        );
         assert!(b_opt.is_tracking(Some(&ctx_opt)));
         a_opt.stop_tracking(Some(&mut ctx_opt));
         assert!(b_opt.is_tracking(Some(&ctx_opt)));
-        a_opt.stop_tracking_with_brep(Some(&mut ctx_opt), &brep, &dep_entity, &dep_key).unwrap();
+        a_opt
+            .stop_tracking_with_brep(Some(&mut ctx_opt), &brep, &dep_entity, &dep_key)
+            .unwrap();
         assert!(b_opt.is_tracking(Some(&ctx_opt)));
-        ctx_opt.sys_notify_callback_mut().unwrap().execute(NotifyOperation::AddToBrep, topo(16001, 1), Some(v_ref), None, None).unwrap();
+        ctx_opt
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(
+                NotifyOperation::AddToBrep,
+                topo(16001, 1),
+                Some(v_ref),
+                None,
+                None,
+            )
+            .unwrap();
         assert_eq!(b_opt.add_list(), vec![v_key]);
 
         // Also holds when the installed callback is a custom `NotifyCallback` rather than
@@ -1727,7 +2054,11 @@ mod tests {
         ctx_opt.set_sys_notify_callback(Some(Box::new(ForeignCb(Arc::clone(&hits)))));
         a_opt.stop_tracking(Some(&mut ctx_opt));
         assert!(ctx_opt.sys_notify_callback().is_some());
-        ctx_opt.sys_notify_callback_mut().unwrap().execute(NotifyOperation::PostEdit, v_ref, Some(v_ref), None, None).unwrap();
+        ctx_opt
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(NotifyOperation::PostEdit, v_ref, Some(v_ref), None, None)
+            .unwrap();
         assert_eq!(*hits.lock().unwrap(), 1);
     }
 
@@ -1738,21 +2069,41 @@ mod tests {
     #[test]
     fn wr17_replaced_callback_preserved_on_stop() {
         let mut k = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let v = brep.vertex_list()[0];
         let v_key = dep_key(EntityRef::Vertex(v));
         let v_ref = topo(16021, v_key.0);
 
         // Default C++ parity: `a_def` clears foreign callback and records 3 edges + 3 faces.
         let mut ctx_def = Context::default();
-        let mut a_def = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 10, true, Some(&mut ctx_def));
+        let mut a_def =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 10, true, Some(&mut ctx_def));
         assert!(a_def.is_tracking(Some(&ctx_def)));
         assert!(!a_def.last_notify_callback());
-        ctx_def.sys_notify_callback_mut().unwrap().execute(NotifyOperation::AddToBrep, topo(16001, 1), Some(v_ref), None, None).unwrap();
+        ctx_def
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(
+                NotifyOperation::AddToBrep,
+                topo(16001, 1),
+                Some(v_ref),
+                None,
+                None,
+            )
+            .unwrap();
         let hits_def = Arc::new(Mutex::new(0usize));
         ctx_def.set_sys_notify_callback(Some(Box::new(ForeignCb(Arc::clone(&hits_def)))));
         assert!(!a_def.is_tracking(Some(&ctx_def)));
-        a_def.stop_tracking_with_brep(Some(&mut ctx_def), &brep, &dep_entity, &dep_key).unwrap();
+        a_def
+            .stop_tracking_with_brep(Some(&mut ctx_def), &brep, &dep_entity, &dep_key)
+            .unwrap();
         assert!(ctx_def.sys_notify_callback().is_none());
         assert_eq!(a_def.rm_list().len(), 6);
         assert_eq!(a_def.add_list().len(), 7);
@@ -1762,31 +2113,69 @@ mod tests {
         let mut k_on = Kernel::default();
         k_on.fixes.stop_tracking_checks_own_callback = true;
         let mut ctx_opt = Context::default();
-        let mut a_opt = TrackTopologyChanges::new_with_kernel(&k_on, Some(BrepId::from_index(0)), 10, true, Some(&mut ctx_opt));
+        let mut a_opt = TrackTopologyChanges::new_with_kernel(
+            &k_on,
+            Some(BrepId::from_index(0)),
+            10,
+            true,
+            Some(&mut ctx_opt),
+        );
         assert!(a_opt.is_tracking(Some(&ctx_opt)));
         assert!(!a_opt.last_notify_callback());
-        ctx_opt.sys_notify_callback_mut().unwrap().execute(NotifyOperation::AddToBrep, topo(16001, 1), Some(v_ref), None, None).unwrap();
+        ctx_opt
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(
+                NotifyOperation::AddToBrep,
+                topo(16001, 1),
+                Some(v_ref),
+                None,
+                None,
+            )
+            .unwrap();
         let hits_opt = Arc::new(Mutex::new(0usize));
         ctx_opt.set_sys_notify_callback(Some(Box::new(ForeignCb(Arc::clone(&hits_opt)))));
         assert!(!a_opt.is_tracking(Some(&ctx_opt)));
-        a_opt.stop_tracking_with_brep(Some(&mut ctx_opt), &brep, &dep_entity, &dep_key).unwrap();
+        a_opt
+            .stop_tracking_with_brep(Some(&mut ctx_opt), &brep, &dep_entity, &dep_key)
+            .unwrap();
         assert!(ctx_opt.sys_notify_callback().is_some());
         assert!(a_opt.rm_list().is_empty());
         assert_eq!(a_opt.add_list(), vec![v_key]);
-        ctx_opt.sys_notify_callback_mut().unwrap().execute(NotifyOperation::PostEdit, v_ref, Some(v_ref), None, None).unwrap();
+        ctx_opt
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(NotifyOperation::PostEdit, v_ref, Some(v_ref), None, None)
+            .unwrap();
         assert_eq!(*hits_opt.lock().unwrap(), 1);
 
         // Opt-in via `set_stop_checks_own_callback` when replaced by another tracker's callback.
         let mut ctx_set = Context::default();
-        let mut a_set = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 11, true, Some(&mut ctx_set));
+        let mut a_set =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 11, true, Some(&mut ctx_set));
         a_set.set_stop_checks_own_callback(true);
         assert!(a_set.stop_checks_own_callback());
-        ctx_set.sys_notify_callback_mut().unwrap().execute(NotifyOperation::AddToBrep, topo(16001, 1), Some(v_ref), None, None).unwrap();
+        ctx_set
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(
+                NotifyOperation::AddToBrep,
+                topo(16001, 1),
+                Some(v_ref),
+                None,
+                None,
+            )
+            .unwrap();
         ctx_set.set_sys_notify_callback(Some(Box::new(TopologyChangeCallback::new(99))));
         assert!(!a_set.is_tracking(Some(&ctx_set)));
-        a_set.stop_tracking_with_brep(Some(&mut ctx_set), &brep, &dep_entity, &dep_key).unwrap();
-        let installed =
-            ctx_set.sys_notify_callback().and_then(NotifyCallback::as_any).and_then(|any| any.downcast_ref::<TopologyChangeCallback>()).unwrap();
+        a_set
+            .stop_tracking_with_brep(Some(&mut ctx_set), &brep, &dep_entity, &dep_key)
+            .unwrap();
+        let installed = ctx_set
+            .sys_notify_callback()
+            .and_then(NotifyCallback::as_any)
+            .and_then(|any| any.downcast_ref::<TopologyChangeCallback>())
+            .unwrap();
         assert_eq!(installed.tracker(), 99);
         assert!(a_set.rm_list().is_empty());
         assert_eq!(a_set.add_list(), vec![v_key]);
@@ -1800,34 +2189,69 @@ mod tests {
     fn wr17_active_tracker_still_clears_and_records_dependencies() {
         let mut k_on = Kernel::default();
         k_on.fixes.stop_tracking_checks_own_callback = true;
-        let brep = crate::primitive::api_primitives::create_box(&mut k_on, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut k_on,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let v = brep.vertex_list()[0];
         let v_key = dep_key(EntityRef::Vertex(v));
         let v_ref = topo(16021, v_key.0);
         let edges = vertex::edges(&brep, v, None).unwrap();
         let faces = vertex::faces(&brep, v).unwrap();
-        let mut expected_deps: Vec<ObjectKey> = edges.iter().map(|&e| dep_key(EntityRef::Edge(e))).collect();
+        let mut expected_deps: Vec<ObjectKey> =
+            edges.iter().map(|&e| dep_key(EntityRef::Edge(e))).collect();
         expected_deps.extend(faces.iter().map(|&f| dep_key(EntityRef::Face(f))));
 
         let mut context = Context::default();
-        let mut outer = TrackTopologyChanges::new_with_kernel(&k_on, Some(BrepId::from_index(0)), 21, true, Some(&mut context));
+        let mut outer = TrackTopologyChanges::new_with_kernel(
+            &k_on,
+            Some(BrepId::from_index(0)),
+            21,
+            true,
+            Some(&mut context),
+        );
         assert!(outer.is_tracking(Some(&context)));
 
         // Nested trackers leave `outer` active when stopped under both default and opt-in.
-        let mut nested_def = TrackTopologyChanges::new(Some(BrepId::from_index(0)), 22, true, Some(&mut context));
+        let mut nested_def =
+            TrackTopologyChanges::new(Some(BrepId::from_index(0)), 22, true, Some(&mut context));
         assert!(nested_def.last_notify_callback());
         assert!(!nested_def.is_tracking(Some(&context)));
         nested_def.stop_tracking(Some(&mut context));
         assert!(outer.is_tracking(Some(&context)));
 
-        let mut nested_opt = TrackTopologyChanges::new_with_kernel(&k_on, Some(BrepId::from_index(0)), 23, true, Some(&mut context));
+        let mut nested_opt = TrackTopologyChanges::new_with_kernel(
+            &k_on,
+            Some(BrepId::from_index(0)),
+            23,
+            true,
+            Some(&mut context),
+        );
         assert!(nested_opt.last_notify_callback());
         assert!(!nested_opt.is_tracking(Some(&context)));
-        nested_opt.stop_tracking_with_brep(Some(&mut context), &brep, &dep_entity, &dep_key).unwrap();
+        nested_opt
+            .stop_tracking_with_brep(Some(&mut context), &brep, &dep_entity, &dep_key)
+            .unwrap();
         assert!(outer.is_tracking(Some(&context)));
 
-        context.sys_notify_callback_mut().unwrap().execute(NotifyOperation::AddToBrep, topo(16001, 1), Some(v_ref), None, None).unwrap();
-        outer.stop_tracking_with_brep(Some(&mut context), &brep, &dep_entity, &dep_key).unwrap();
+        context
+            .sys_notify_callback_mut()
+            .unwrap()
+            .execute(
+                NotifyOperation::AddToBrep,
+                topo(16001, 1),
+                Some(v_ref),
+                None,
+                None,
+            )
+            .unwrap();
+        outer
+            .stop_tracking_with_brep(Some(&mut context), &brep, &dep_entity, &dep_key)
+            .unwrap();
         assert!(context.sys_notify_callback().is_none());
         assert!(!outer.is_tracking(Some(&context)));
         assert_eq!(outer.rm_list(), expected_deps);
@@ -1840,10 +2264,21 @@ mod tests {
     fn wr17_flag_lookup() {
         let mut k = Kernel::default();
         assert!(!k.fixes.stop_tracking_checks_own_callback);
-        assert!(!k.fixes.flags().any(|f| f == ("stop_tracking_checks_own_callback", true)));
-        assert!(k.fixes.flags().any(|f| f == ("stop_tracking_checks_own_callback", false)));
-        *k.fixes.flag_mut("stop_tracking_checks_own_callback").unwrap() = true;
+        assert!(!k
+            .fixes
+            .flags()
+            .any(|f| f == ("stop_tracking_checks_own_callback", true)));
+        assert!(k
+            .fixes
+            .flags()
+            .any(|f| f == ("stop_tracking_checks_own_callback", false)));
+        *k.fixes
+            .flag_mut("stop_tracking_checks_own_callback")
+            .unwrap() = true;
         assert!(k.fixes.stop_tracking_checks_own_callback);
-        assert!(k.fixes.flags().any(|f| f == ("stop_tracking_checks_own_callback", true)));
+        assert!(k
+            .fixes
+            .flags()
+            .any(|f| f == ("stop_tracking_checks_own_callback", true)));
     }
 }

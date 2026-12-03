@@ -81,7 +81,10 @@ fn null(operation: &'static str, reason: &'static str) -> SolidError {
 
 /// The edge's curve (`GetCurve`), which upstream dereferences.
 fn curve_of<'b>(brep: &'b Brep, edge: EdgeId, operation: &'static str) -> Result<&'b Curve> {
-    brep.edge(edge)?.curve.as_ref().ok_or_else(|| null(operation, "edge without curve"))
+    brep.edge(edge)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| null(operation, "edge without curve"))
 }
 
 /// The handle naming an edge's curve (`id` 0) or its cache's analytic replacement
@@ -119,12 +122,16 @@ pub fn edge_vertices(brep: &Brep, edge: EdgeId) -> Result<Vec<VertexId>> {
         return Ok(out);
     };
     let vertex_of = |eu: EdgeuseId| -> Result<Option<VertexId>> {
-        let vu = eu1::vertexuse(brep, eu)?.ok_or_else(|| null(OP_VERTICES, "edge use without vertex use"))?;
+        let vu = eu1::vertexuse(brep, eu)?
+            .ok_or_else(|| null(OP_VERTICES, "edge use without vertex use"))?;
         Ok(brep.vertexuse(vu)?.vertex)
     };
     let mate = eu1::mate(brep, prim)?.ok_or_else(|| null(OP_VERTICES, "edge use without mate"))?;
-    let (v1, v2) =
-        if eu1::orientation(brep, prim)? == OrientType::Same { (vertex_of(prim)?, vertex_of(mate)?) } else { (vertex_of(mate)?, vertex_of(prim)?) };
+    let (v1, v2) = if eu1::orientation(brep, prim)? == OrientType::Same {
+        (vertex_of(prim)?, vertex_of(mate)?)
+    } else {
+        (vertex_of(mate)?, vertex_of(prim)?)
+    };
     // upstream adds a NULL start vertex, which every caller dereferences
     let v1 = v1.ok_or_else(|| null(OP_VERTICES, "vertex use without vertex"))?;
     out.push(v1);
@@ -170,7 +177,13 @@ pub fn edge_faces(brep: &Brep, edge: EdgeId) -> Result<Vec<FaceId>> {
 ///
 /// Those of [`Curve::calculate_bounding_box`]; with `tight`, `SM_ERR` when either call
 /// fails; [`SolidError::Unported`] from unported callees.
-pub fn calculate_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId, req: BoundingBoxRequest, tight: bool) -> Result<BoundingBoxes> {
+pub fn calculate_bounding_box(
+    k: &Kernel,
+    brep: &Brep,
+    edge: EdgeId,
+    req: BoundingBoxRequest,
+    tight: bool,
+) -> Result<BoundingBoxes> {
     // init the asked-for boxes (the pseudo box keeps its basis, the polar box its
     // basis and domain)
     let mut out = BoundingBoxes {
@@ -208,7 +221,11 @@ pub fn calculate_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId, req: Boundi
         }
 
         if req.pseudo || req.polar {
-            let sub = BoundingBoxRequest { normal: false, pseudo: req.pseudo, polar: req.polar };
+            let sub = BoundingBoxRequest {
+                normal: false,
+                pseudo: req.pseudo,
+                polar: req.polar,
+            };
             match curve.calculate_bounding_box(k, &e.interval, sub, true) {
                 Ok(b) => {
                     out.pseudo = b.pseudo;
@@ -239,7 +256,11 @@ pub fn calculate_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId, req: Boundi
 ///
 /// Those of [`edge_vertices`], [`Curve::calculate_bounding_box`] and
 /// [`Curve::calculate_tight_bounding_box`].
-pub fn calculate_tight_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId) -> Result<Option<Extent3d>> {
+pub fn calculate_tight_bounding_box(
+    k: &Kernel,
+    brep: &Brep,
+    edge: EdgeId,
+) -> Result<Option<Extent3d>> {
     // Method: get the BBox of the vertices.
     // Then get the loose BBox of the curve.
     // If it's within the BBox so far (from the vertices),
@@ -256,8 +277,15 @@ pub fn calculate_tight_bounding_box(k: &Kernel, brep: &Brep, edge: EdgeId) -> Re
         return Ok(None);
     };
 
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
-    let curve_bbox = curve.calculate_bounding_box(k, &e.interval, req, true)?.normal.ok_or_else(|| SolidError::sm_err(OP_TIGHT))?;
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
+    let curve_bbox = curve
+        .calculate_bounding_box(k, &e.interval, req, true)?
+        .normal
+        .ok_or_else(|| SolidError::sm_err(OP_TIGHT))?;
 
     let tol = EFF_ZERO * (1.0 + curve_bbox.max_dimension());
 
@@ -290,7 +318,12 @@ pub struct ClosestPoint {
 ///
 /// [`SolidError::InvalidInput`] for an edge without curve (upstream dereferences it);
 /// those of [`Curve::global_point_solve`].
-pub fn closest_point(k: &Kernel, brep: &Brep, edge: EdgeId, point: Point3) -> Result<Option<ClosestPoint>> {
+pub fn closest_point(
+    k: &Kernel,
+    brep: &Brep,
+    edge: EdgeId,
+    point: Point3,
+) -> Result<Option<ClosestPoint>> {
     let curve = curve_of(brep, edge, OP_CLOSEST)?;
     let e = brep.edge(edge)?;
     let ivl = curve.natural_interval();
@@ -301,7 +334,15 @@ pub fn closest_point(k: &Kernel, brep: &Brep, edge: EdgeId, point: Point3) -> Re
     };
 
     // global point solve
-    let solutions = curve.global_point_solve(k, &e.interval, SolverOperation::Minimize, point, e.tolerance, SolutionRequested::All, &opts)?;
+    let solutions = curve.global_point_solve(
+        k,
+        &e.interval,
+        SolverOperation::Minimize,
+        point,
+        e.tolerance,
+        SolutionRequested::All,
+        &opts,
+    )?;
 
     // no solutions
     let Some(sol) = solutions.get(0) else {
@@ -309,7 +350,10 @@ pub fn closest_point(k: &Kernel, brep: &Brep, edge: EdgeId, point: Point3) -> Re
     };
 
     // found a closest point
-    Ok(Some(ClosestPoint { parameter: sol.start.param(0)?, distance: sol.start.solution_value }))
+    Ok(Some(ClosestPoint {
+        parameter: sol.start.param(0)?,
+        distance: sol.start.solution_value,
+    }))
 }
 
 // ---- radial sectors ---------------------------------------------------------------------
@@ -390,7 +434,11 @@ struct StepOffVectors {
 /// Upstream's default-constructed `SmVector3d` / `SmPoint3d` locals (`SM_UNDEF_DOUBLE`).
 impl Default for StepOffVectors {
     fn default() -> Self {
-        Self { point: Point3::UNDEF, binormal: Vec3::UNDEF, tangent: Vec3::UNDEF }
+        Self {
+            point: Point3::UNDEF,
+            binormal: Vec3::UNDEF,
+            tangent: Vec3::UNDEF,
+        }
     }
 }
 
@@ -409,10 +457,20 @@ fn evaluate_binormal_step_off(
     center: Option<Point3>,
     plane_normal: Option<Vec3>,
 ) -> Result<()> {
-    let mut eval =
-        BinormalEval { point: out.point, binormal: out.binormal, tangent: out.tangent, face_normal: Vec3::UNDEF, uv: crate::math::Point2::UNDEF };
-    let options = StepOffOptions { center_point: center, plane_normal, ok_to_make_uv_trim_curve: true };
-    let r = evaluate_binormal_step_off_into(k, brep, eu, param, step_off_distance, &options, &mut eval);
+    let mut eval = BinormalEval {
+        point: out.point,
+        binormal: out.binormal,
+        tangent: out.tangent,
+        face_normal: Vec3::UNDEF,
+        uv: crate::math::Point2::UNDEF,
+    };
+    let options = StepOffOptions {
+        center_point: center,
+        plane_normal,
+        ok_to_make_uv_trim_curve: true,
+    };
+    let r =
+        evaluate_binormal_step_off_into(k, brep, eu, param, step_off_distance, &options, &mut eval);
     out.point = eval.point;
     out.binormal = eval.binormal;
     out.tangent = eval.tangent;
@@ -425,7 +483,11 @@ fn evaluate_binormal_step_off(
 fn vec_status<T>(r: Result<T>, operation: &'static str) -> Result<T> {
     r.map_err(|e| match e {
         SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => {
-            SolidError::Upstream { operation, code: SM_ERR_INVALID_INPUT, entity: None }
+            SolidError::Upstream {
+                operation,
+                code: SM_ERR_INVALID_INPUT,
+                entity: None,
+            }
         }
         e => e,
     })
@@ -450,7 +512,11 @@ fn deg2rad(x: f64) -> f64 {
 /// IsKindOf(SmPlane_TYPE)`, both pointers dereferenced).
 fn on_plane(brep: &Brep, eu: EdgeuseId) -> Result<bool> {
     let face = eu1::face(brep, eu)?.ok_or_else(|| null(OP_RADIAL, "edge use without face"))?;
-    brep.face(face)?.surface.as_ref().ok_or_else(|| null(OP_RADIAL, "face without surface"))?.is_kind_of(PLANE_TYPE)
+    brep.face(face)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null(OP_RADIAL, "face without surface"))?
+        .is_kind_of(PLANE_TYPE)
 }
 
 /// `SmEdge::RadialSectorClassify`: where the face of `classify_eu` lies relative to
@@ -479,7 +545,15 @@ pub fn radial_sector_classify(
     sector_eu: EdgeuseId,
     classify_eu: EdgeuseId,
 ) -> Result<RadialSectorClass> {
-    radial_sector_classify_between(k, brep, edge, normalized_param, sector_eu, None, classify_eu)
+    radial_sector_classify_between(
+        k,
+        brep,
+        edge,
+        normalized_param,
+        sector_eu,
+        None,
+        classify_eu,
+    )
 }
 
 /// `RadialSectorClassify` with the classified edge use in a second B-rep
@@ -500,7 +574,8 @@ pub fn radial_sector_classify_between(
     classify_eu: EdgeuseId,
 ) -> Result<RadialSectorClass> {
     // locals
-    let eu_radial = eu1::radial(brep, sector_eu)?.ok_or_else(|| null(OP_RADIAL, "edge use without radial"))?;
+    let eu_radial =
+        eu1::radial(brep, sector_eu)?.ok_or_else(|| null(OP_RADIAL, "edge use without radial"))?;
     let this = brep.edge(edge)?;
     let lamina_edge = eu1::edge_is_lamina(brep, edge)?;
 
@@ -511,9 +586,15 @@ pub fn radial_sector_classify_between(
     // classify edge locals
     let same_brep = other_brep.is_none();
     let other_ref: &Brep = other_brep.as_deref().unwrap_or(&*brep);
-    let other_edge = other_ref.edgeuse(classify_eu)?.edge.ok_or(SolidError::null_pointer(OP_RADIAL))?;
+    let other_edge = other_ref
+        .edgeuse(classify_eu)?
+        .edge
+        .ok_or(SolidError::null_pointer(OP_RADIAL))?;
     let other = other_ref.edge(other_edge)?;
-    let other_curve = other.curve.as_ref().ok_or(SolidError::null_pointer(OP_RADIAL))?;
+    let other_curve = other
+        .curve
+        .as_ref()
+        .ok_or(SolidError::null_pointer(OP_RADIAL))?;
     let tolerance = other.tolerance + this.tolerance;
 
     // get the corresponding classify edge parameter value
@@ -527,7 +608,15 @@ pub fn radial_sector_classify_between(
         let mut scale = 1.0;
         // try a sequence of drop distances
         while !success && scale < 1_000_000.0 {
-            let d = other_curve.drop_point(k, &other.interval, start_point, None, tolerance * scale, None, SolverOperation::Minimize)?;
+            let d = other_curve.drop_point(
+                k,
+                &other.interval,
+                start_point,
+                None,
+                tolerance * scale,
+                None,
+                SolverOperation::Minimize,
+            )?;
             success = d.success;
             param = d.parameter;
             scale *= 10.0;
@@ -553,7 +642,9 @@ pub fn radial_sector_classify_between(
     let mut last_step_off_distance = 0.0;
 
     // detect special case: all planar surfaces
-    let all_planes = on_plane(brep, sector_eu)? && on_plane(brep, eu_radial)? && on_plane(other_brep.as_deref().unwrap_or(&*brep), classify_eu)?;
+    let all_planes = on_plane(brep, sector_eu)?
+        && on_plane(brep, eu_radial)?
+        && on_plane(other_brep.as_deref().unwrap_or(&*brep), classify_eu)?;
 
     let mut num_consecutive_coincidences: u32 = 0;
 
@@ -564,12 +655,29 @@ pub fn radial_sector_classify_between(
 
     while !done {
         // 1. get Edgeuse->Face stepoff binormal
-        let mut stepped_off_surface =
-            stepped_off(evaluate_binormal_step_off(k, brep, sector_eu, this_param, step_off_distance, &mut s1, Some(start_point), None))?;
+        let mut stepped_off_surface = stepped_off(evaluate_binormal_step_off(
+            k,
+            brep,
+            sector_eu,
+            this_param,
+            step_off_distance,
+            &mut s1,
+            Some(start_point),
+            None,
+        ))?;
         let norm1 = s1.tangent.cross(s1.binormal);
 
         // 2. get Edgeuse->RadialPartner->face stepoff binormal
-        if stepped_off(evaluate_binormal_step_off(k, brep, eu_radial, this_param, step_off_distance, &mut s2, Some(start_point), Some(s1.tangent)))? {
+        if stepped_off(evaluate_binormal_step_off(
+            k,
+            brep,
+            eu_radial,
+            this_param,
+            step_off_distance,
+            &mut s2,
+            Some(start_point),
+            Some(s1.tangent),
+        ))? {
             stepped_off_surface = true;
         }
         let norm2 = s2.tangent.cross(s2.binormal);
@@ -606,20 +714,40 @@ pub fn radial_sector_classify_between(
 
             // (the angle values are from the previous iteration)
             if ang2 <= ang3 + EFF_ZERO && ang2 < 0.5 * PI / 180.0 {
-                return Ok(if norm2.dot(norm3) > 0.0 { RadialSectorClass::CoincidentSector } else { RadialSectorClass::CoincidentSectorMate });
+                return Ok(if norm2.dot(norm3) > 0.0 {
+                    RadialSectorClass::CoincidentSector
+                } else {
+                    RadialSectorClass::CoincidentSectorMate
+                });
             } else if ang3 <= ang2 + EFF_ZERO && ang3 < 0.5 * PI / 180.0 {
-                return Ok(if norm2.dot(norm3) > 0.0 { RadialSectorClass::CoincidentRadial } else { RadialSectorClass::CoincidentRadialMate });
+                return Ok(if norm2.dot(norm3) > 0.0 {
+                    RadialSectorClass::CoincidentRadial
+                } else {
+                    RadialSectorClass::CoincidentRadialMate
+                });
             } else if ang1 < 0.5 * PI / 180.0 {
                 // Zero sector.
-                return Ok(if bin3.dot(norm1) > 0.0 { RadialSectorClass::ZeroSector } else { RadialSectorClass::ZeroSectorMate });
+                return Ok(if bin3.dot(norm1) > 0.0 {
+                    RadialSectorClass::ZeroSector
+                } else {
+                    RadialSectorClass::ZeroSectorMate
+                });
             }
 
             // Just take the best answer that we could find.
-            return Ok(if inside { RadialSectorClass::Inside } else { RadialSectorClass::Outside });
+            return Ok(if inside {
+                RadialSectorClass::Inside
+            } else {
+                RadialSectorClass::Outside
+            });
         }
 
         // classify the binormal vector set
-        inside = if lamina_edge { true } else { bin3.is_inside_sector(s1.binormal, norm1, s2.binormal) };
+        inside = if lamina_edge {
+            true
+        } else {
+            bin3.is_inside_sector(s1.binormal, norm1, s2.binormal)
+        };
 
         done = true;
 
@@ -709,7 +837,10 @@ pub fn radial_sector_classify_between(
         let mut coincidence = false;
 
         // when minDist is not changing over several iterations
-        if count > 2 && (min_dist - last_min).abs() < min_dist / 100.0 + EFF_ZERO && (min_dist - last2_min).abs() < min_dist / 100.0 + EFF_ZERO {
+        if count > 2
+            && (min_dist - last_min).abs() < min_dist / 100.0 + EFF_ZERO
+            && (min_dist - last2_min).abs() < min_dist / 100.0 + EFF_ZERO
+        {
             coincidence = true;
         }
 
@@ -736,14 +867,22 @@ pub fn radial_sector_classify_between(
         if coincidence {
             // when ang2 (TargetFaceuse/ClassifyFaceuse angle) is small and less than ang3
             if ang2 <= ang3 + EFF_ZERO && ang2 < 0.5 * PI / 180.0 {
-                return Ok(if norm1.dot(norm3) < 0.0 { RadialSectorClass::CoincidentSectorMate } else { RadialSectorClass::CoincidentSector });
+                return Ok(if norm1.dot(norm3) < 0.0 {
+                    RadialSectorClass::CoincidentSectorMate
+                } else {
+                    RadialSectorClass::CoincidentSector
+                });
             }
             // else when ang3 (RadialMateFaceuse/ClassifyFaceuse angle) is small and less
             // than ang2
             else if ang3 <= ang2 + EFF_ZERO && ang3 < 0.5 * PI / 180.0 {
                 let norm4 = s2.tangent.cross(s2.binormal);
                 let norm5 = s3.tangent.cross(bin3);
-                return Ok(if norm4.dot(norm5) < 0.0 { RadialSectorClass::CoincidentRadialMate } else { RadialSectorClass::CoincidentRadial });
+                return Ok(if norm4.dot(norm5) < 0.0 {
+                    RadialSectorClass::CoincidentRadialMate
+                } else {
+                    RadialSectorClass::CoincidentRadial
+                });
             }
         }
 
@@ -758,7 +897,11 @@ pub fn radial_sector_classify_between(
     if lamina_edge {
         return Ok(RadialSectorClass::Inside);
     }
-    Ok(if inside { RadialSectorClass::Inside } else { RadialSectorClass::Outside })
+    Ok(if inside {
+        RadialSectorClass::Inside
+    } else {
+        RadialSectorClass::Outside
+    })
 }
 
 /// `SmEdge::RadialSectorOfCurveClassify`: where `curve` (over `interval`, starting at
@@ -789,7 +932,8 @@ pub fn radial_sector_of_curve_classify(
     force_sectoring: bool,
 ) -> Result<CurveSectorClass> {
     // locals
-    let eu_radial = eu1::radial(brep, sector_eu)?.ok_or_else(|| null(OP_RADIAL_CURVE, "edge use without radial"))?;
+    let eu_radial = eu1::radial(brep, sector_eu)?
+        .ok_or_else(|| null(OP_RADIAL_CURVE, "edge use without radial"))?;
     let tolerance = brep.edge(edge)?.tolerance;
     let same = orientation == OrientType::Same;
     let start_param = if same { interval.min() } else { interval.max() };
@@ -805,21 +949,51 @@ pub fn radial_sector_of_curve_classify(
         let mut s2 = StepOffVectors::default();
 
         // calculate this faceuse stepOff, binormal and normal vectors.
-        evaluate_binormal_step_off(k, brep, sector_eu, edge_param, step_off_distance, &mut s1, None, None)?;
+        evaluate_binormal_step_off(
+            k,
+            brep,
+            sector_eu,
+            edge_param,
+            step_off_distance,
+            &mut s1,
+            None,
+            None,
+        )?;
         let norm1 = s1.tangent.cross(s1.binormal);
 
         // calculate radialMate faceuse stepOff and binormal vector positions.
-        evaluate_binormal_step_off(k, brep, eu_radial, edge_param, step_off_distance, &mut s2, None, None)?;
+        evaluate_binormal_step_off(
+            k,
+            brep,
+            eu_radial,
+            edge_param,
+            step_off_distance,
+            &mut s2,
+            None,
+            None,
+        )?;
 
         // calculate ClassificationCurve stepOff point and tangent (status ignored: a
         // failure leaves the start parameter)
-        let step_param = ignored(euclid_step_off(k, curve, interval, start_param, same, step_off_distance))?.unwrap_or(start_param);
+        let step_param = ignored(euclid_step_off(
+            k,
+            curve,
+            interval,
+            start_param,
+            same,
+            step_off_distance,
+        ))?
+        .unwrap_or(start_param);
         let pv = curve.evaluate(k, step_param, 1, true, true)?;
-        let mut tan = *pv.get(1).ok_or_else(|| SolidError::sm_err(OP_RADIAL_CURVE))?;
+        let mut tan = *pv
+            .get(1)
+            .ok_or_else(|| SolidError::sm_err(OP_RADIAL_CURVE))?;
         if orientation == OrientType::Opposite {
             tan = -tan;
         }
-        let pnt3 = *pv.first().ok_or_else(|| SolidError::sm_err(OP_RADIAL_CURVE))?;
+        let pnt3 = *pv
+            .first()
+            .ok_or_else(|| SolidError::sm_err(OP_RADIAL_CURVE))?;
 
         // Project binormals into plane which is perpendicular to edge
         let tan1 = vec_status(s1.tangent.unitize(), OP_RADIAL_CURVE)?;
@@ -872,7 +1046,10 @@ pub fn radial_sector_of_curve_classify(
 
         // Check for coincidence
         let mut coincidence = false;
-        if count > 2 && (min_dist - last_min).abs() < min_dist / 100.0 + EFF_ZERO && (min_dist - last2_min).abs() < min_dist / 100.0 + EFF_ZERO {
+        if count > 2
+            && (min_dist - last_min).abs() < min_dist / 100.0 + EFF_ZERO
+            && (min_dist - last2_min).abs() < min_dist / 100.0 + EFF_ZERO
+        {
             coincidence = true;
         }
         if count > 2 && (ang2 < EFF_ZERO || ang3 < EFF_ZERO) {
@@ -898,27 +1075,54 @@ pub fn radial_sector_of_curve_classify(
         last_min = min_dist;
     }
 
-    Ok(if inside { CurveSectorClass::Inside } else { CurveSectorClass::Outside })
+    Ok(if inside {
+        CurveSectorClass::Inside
+    } else {
+        CurveSectorClass::Outside
+    })
 }
 
 /// `crCurve.EuclidianStepOff(crInterval, dStartParam, eOrientation, dist, dist/100,
 /// bClampped, dStepParam)`: the step parameter.
-fn euclid_step_off(k: &Kernel, curve: &Curve, interval: &Extent1d, start_param: f64, forward: bool, step_off_distance: f64) -> Result<f64> {
-    Ok(euclidian_step_off(k, curve, interval, start_param, forward, step_off_distance, step_off_distance / 100.0)?.end_param)
+fn euclid_step_off(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    start_param: f64,
+    forward: bool,
+    step_off_distance: f64,
+) -> Result<f64> {
+    Ok(euclidian_step_off(
+        k,
+        curve,
+        interval,
+        start_param,
+        forward,
+        step_off_distance,
+        step_off_distance / 100.0,
+    )?
+    .end_param)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::curve::line::{BoundedLineOptions, Line};
-    use crate::topology::{Edge, Edgeuse, EdgeuseOwner, Region, Shell, Vertex, Vertexuse, VertexuseOwner};
+    use crate::topology::{
+        Edge, Edgeuse, EdgeuseOwner, Region, Shell, Vertex, Vertexuse, VertexuseOwner,
+    };
 
     /// A wire edge along a line from `a` to `b` over `[0, 1]`, as
     /// `SmBrep::CreateWireEdgeFromCurve` links it (two shell edge uses, the first
     /// running with the curve).
     fn wire(a: Point3, b: Point3, with_curve: bool) -> (Brep, EdgeId) {
         let mut br = Brep::new();
-        let r = br.add_region_record(Region { in_brep: true, ..Region::new() }).unwrap();
+        let r = br
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::new()
+            })
+            .unwrap();
         let s = br
             .add_shell_record(Shell {
                 faces: Vec::new(),
@@ -928,11 +1132,28 @@ mod tests {
             })
             .unwrap();
         br.region_mut(r).unwrap().shells.push(s);
-        let v0 = br.add_vertex_record(Vertex { point: a, tolerance: 1e-6, ..Vertex::default() }).unwrap();
-        let v1 = br.add_vertex_record(Vertex { point: b, tolerance: 1e-6, ..Vertex::default() }).unwrap();
+        let v0 = br
+            .add_vertex_record(Vertex {
+                point: a,
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
+        let v1 = br
+            .add_vertex_record(Vertex {
+                point: b,
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
         let eu0 = EdgeuseId::from_index(0);
         let eu1_ = EdgeuseId::from_index(1);
-        let line = Line::bounded(a, b - a, &Extent1d::from_min_max(0.0, 1.0), &BoundedLineOptions::default());
+        let line = Line::bounded(
+            a,
+            b - a,
+            &Extent1d::from_min_max(0.0, 1.0),
+            &BoundedLineOptions::default(),
+        );
         let e = br
             .add_edge_record(Edge {
                 vertices: [v0, v1],
@@ -944,14 +1165,23 @@ mod tests {
             .unwrap();
         for (i, v) in [v0, v1].into_iter().enumerate() {
             let eu = EdgeuseId::from_index(i as u32);
-            let vu =
-                br.add_vertexuse_record(Vertexuse { vertex: Some(v), owner: VertexuseOwner::Edgeuse(Some(eu)), ..Vertexuse::default() }).unwrap();
+            let vu = br
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v),
+                    owner: VertexuseOwner::Edgeuse(Some(eu)),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             br.vertex_mut(v).unwrap().vertexuses.push(vu);
             br.add_edgeuse_record(Edgeuse {
                 edge: Some(e),
                 owner: EdgeuseOwner::Shell(Some(s)),
                 vertexuse: Some(vu),
-                orientation: if i == 0 { OrientType::Same } else { OrientType::Opposite },
+                orientation: if i == 0 {
+                    OrientType::Same
+                } else {
+                    OrientType::Opposite
+                },
                 ..Edgeuse::default()
             })
             .unwrap();
@@ -968,7 +1198,11 @@ mod tests {
         let bb = calculate_tight_bounding_box(&k, &b, e).unwrap().unwrap();
         assert_eq!(bb.min(), Vec3::ZERO);
         assert_eq!(bb.max(), Vec3::new(1.0, 2.0, 3.0));
-        let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+        let req = BoundingBoxRequest {
+            normal: true,
+            pseudo: false,
+            polar: false,
+        };
         let tight = calculate_bounding_box(&k, &b, e, req, true).unwrap();
         assert_eq!(tight.normal, Some(bb));
     }
@@ -978,18 +1212,34 @@ mod tests {
         let k = Kernel::default();
         let (b, e) = wire(Vec3::ZERO, Vec3::X, false);
         assert_eq!(calculate_tight_bounding_box(&k, &b, e).unwrap(), None);
-        let req = BoundingBoxRequest { normal: true, pseudo: true, polar: true };
+        let req = BoundingBoxRequest {
+            normal: true,
+            pseudo: true,
+            polar: true,
+        };
         let boxes = calculate_bounding_box(&k, &b, e, req, false).unwrap();
         assert_eq!(boxes.normal, Some(Extent3d::new()));
-        assert!(matches!(closest_point(&k, &b, e, Vec3::ZERO), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            closest_point(&k, &b, e, Vec3::ZERO),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn closest_point_on_a_line() {
         let k = Kernel::default();
         let (b, e) = wire(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), true);
-        let cp = closest_point(&k, &b, e, Vec3::new(1.0, 1.0, 0.0)).unwrap().unwrap();
-        let at = b.edge(e).unwrap().curve.as_ref().unwrap().evaluate_point(&k, cp.parameter).unwrap();
+        let cp = closest_point(&k, &b, e, Vec3::new(1.0, 1.0, 0.0))
+            .unwrap()
+            .unwrap();
+        let at = b
+            .edge(e)
+            .unwrap()
+            .curve
+            .as_ref()
+            .unwrap()
+            .evaluate_point(&k, cp.parameter)
+            .unwrap();
         assert!(at.distance(Vec3::X) < 1e-12);
         assert!((cp.distance - 1.0).abs() < 1e-12);
     }
@@ -1002,7 +1252,10 @@ mod tests {
         let eu = EdgeuseId::from_index(0);
         // The primary has eu 0; the other operand does not. Reading the primary
         // for both operands would reach the plane check instead of rejecting it.
-        assert!(matches!(radial_sector_classify_between(&k, &mut b, e, 0.5, eu, Some(&mut other), eu), Err(SolidError::NotFound { .. })));
+        assert!(matches!(
+            radial_sector_classify_between(&k, &mut b, e, 0.5, eu, Some(&mut other), eu),
+            Err(SolidError::NotFound { .. })
+        ));
     }
 
     #[test]
@@ -1011,12 +1264,28 @@ mod tests {
         let (mut b, e) = wire(Vec3::ZERO, Vec3::X, true);
         let eu = EdgeuseId::from_index(0);
         // a wire edge use has no face: upstream dereferences it
-        assert!(matches!(radial_sector_classify(&k, &mut b, e, 0.5, eu, eu), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            radial_sector_classify(&k, &mut b, e, 0.5, eu, eu),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let c = b.edge(e).unwrap().curve.clone().unwrap();
-        let r = radial_sector_of_curve_classify(&k, &mut b, e, eu, 0.5, &c, &Extent1d::from_min_max(0.0, 1.0), OrientType::Same, false);
+        let r = radial_sector_of_curve_classify(
+            &k,
+            &mut b,
+            e,
+            eu,
+            0.5,
+            &c,
+            &Extent1d::from_min_max(0.0, 1.0),
+            OrientType::Same,
+            false,
+        );
         // the step-off reaches `EvaluateBinormal`, which returns `SM_ERR_INVALID_INPUT`
         // for an edge use outside a loop (without dereferencing it)
-        assert!(matches!(r, Err(SolidError::Upstream { code: 1007, .. })), "{r:?}");
+        assert!(
+            matches!(r, Err(SolidError::Upstream { code: 1007, .. })),
+            "{r:?}"
+        );
         assert_eq!(RadialSectorClass::ZeroSectorMate.code(), 7);
         assert_eq!(CurveSectorClass::CoincidentRadial.code(), 3);
     }

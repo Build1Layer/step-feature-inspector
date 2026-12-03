@@ -4,7 +4,7 @@
 //! surface as its definition, the wall its certified net (#2572,
 //! [`crate::surface::procedural_sweep::ProceduralSweep`]).
 //!
-//! Source: the upstream fork's C API, `capi/src/smlib_sweeps.cpp` of
+//! Source: the SolidCraft fork's C API, `capi/src/smlib_sweeps.cpp` of
 //! tangency-labs/smlib at `83748ba` (Apache-2.0), commits `d6d44b4` (the screw sweep),
 //! `9ddb350` (walls within the tolerance asked, end spans included, #1162), `a19e7bf`
 //! (a profile line along the axis sweeps an exact cylinder, #1163), `9354003`
@@ -191,7 +191,9 @@ impl Screw {
     /// `p -> o + R (p - o + e offset) + k lift`, its origin
     /// `o - R o + R e offset + k lift`.
     fn placement(&self, a: f64) -> Axis2Placement {
-        let origin = self.o - self.turn(Vec3::new(self.o.x, self.o.y, self.o.z), a) + self.turn(self.shift(a), a) + self.k * self.lift(a);
+        let origin = self.o - self.turn(Vec3::new(self.o.x, self.o.y, self.o.z), a)
+            + self.turn(self.shift(a), a)
+            + self.k * self.lift(a);
         Axis2Placement::new(origin, self.turn(Vec3::X, a), self.turn(Vec3::Y, a))
     }
 }
@@ -215,9 +217,16 @@ impl Stations {
     fn new(from: f64, to: f64, n: usize) -> Self {
         let mut t = Vec::new();
         for i in 0..=n {
-            t.push(if i == n { to } else { from + (to - from) * i as f64 / n as f64 });
+            t.push(if i == n {
+                to
+            } else {
+                from + (to - from) * i as f64 / n as f64
+            });
         }
-        Self { t, half: 0.5 * (to - from) / n as f64 }
+        Self {
+            t,
+            half: 0.5 * (to - from) / n as f64,
+        }
     }
 
     fn spans(&self) -> usize {
@@ -228,7 +237,9 @@ impl Stations {
     /// inside (the arcs meet tangent), triple at the ends.
     fn knots(&self) -> (Vec<f64>, Vec<usize>) {
         let n = self.t.len();
-        let mult = (0..n).map(|i| if i == 0 || i + 1 == n { 3 } else { 2 }).collect();
+        let mult = (0..n)
+            .map(|i| if i == 0 || i + 1 == n { 3 } else { 2 })
+            .collect();
         (self.t.clone(), mult)
     }
 
@@ -272,7 +283,10 @@ fn offset_error(half: f64) -> f64 {
         let ax = 0.5 * (b2 - b0) * c / den;
         let ay = 0.5 * (b2 + b0) * half.sin() / den;
         let phi = 2.0 * ((half / 2.0).tan() * s).atan();
-        worst = max2(worst, (ax - phi / h * phi.cos()).hypot(ay - phi / h * phi.sin()));
+        worst = max2(
+            worst,
+            (ax - phi / h * phi.cos()).hypot(ay - phi / h * phi.sin()),
+        );
     }
     worst
 }
@@ -288,7 +302,10 @@ fn path(m: &Screw, p: Point3, st: &Stations) -> Vec<Point3> {
         if let [t0, t1] = *pair {
             d.push(m.at(p, t0));
             let mid = 0.5 * (t0 + t1);
-            d.push(m.o + m.turn(radial + m.shift(mid), mid) * (1.0 / st.half.cos()) + m.k * (axial + m.lift(mid)));
+            d.push(
+                m.o + m.turn(radial + m.shift(mid), mid) * (1.0 / st.half.cos())
+                    + m.k * (axial + m.lift(mid)),
+            );
         }
     }
     if let Some(&last) = st.t.last() {
@@ -319,14 +336,25 @@ fn bspline_of(curve: &Curve) -> Result<BSplineCurve> {
 }
 
 fn nurbs_of(curve: &Curve) -> Result<Nurbs> {
-    let c = bspline_of(curve)?.canonical().map_err(|_| SolidError::sm_err(OP))?;
+    let c = bspline_of(curve)?
+        .canonical()
+        .map_err(|_| SolidError::sm_err(OP))?;
     if c.dim != 3 {
         return Err(SolidError::sm_err(OP));
     }
-    if c.control_points.iter().any(|p| !(p.x.abs() <= MAX_COORD && p.y.abs() <= MAX_COORD && p.z.abs() <= MAX_COORD)) {
+    if c.control_points
+        .iter()
+        .any(|p| !(p.x.abs() <= MAX_COORD && p.y.abs() <= MAX_COORD && p.z.abs() <= MAX_COORD))
+    {
         return Err(bad("a profile control point is not finite or out of range"));
     }
-    Ok(Nurbs { degree: c.degree, points: c.control_points, mult: c.knot_multiplicities, unique: c.knots, weights: c.weights })
+    Ok(Nurbs {
+        degree: c.degree,
+        points: c.control_points,
+        mult: c.knot_multiplicities,
+        unique: c.knots,
+        weights: c.weights,
+    })
 }
 
 /// The path of `p` over `st` as a curve: the edge a profile vertex traces, exactly as
@@ -364,7 +392,11 @@ fn axial_radius(k: &Kernel, m: &Screw, line: &Curve, tolerance: f64) -> Result<f
     let d = b - a;
     let wp = w - m.k * w.dot(m.k);
     let dp = d - m.k * d.dot(m.k);
-    let t = if dp.dot(dp) > 0.0 { (-wp.dot(dp) / dp.dot(dp)).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if dp.dot(dp) > 0.0 {
+        (-wp.dot(dp) / dp.dot(dp)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let ra = m.reach(a);
     let rb = m.reach(b);
     let nearest = (wp + dp * t).length();
@@ -378,12 +410,20 @@ fn axial_radius(k: &Kernel, m: &Screw, line: &Curve, tolerance: f64) -> Result<f
 
 /// Runs `body` with a face-construction environment over an arena-only notification
 /// store, as the kernel's primitives build their faces.
-fn with_face_env<T>(k: &mut Kernel, b: &mut Brep, body: impl FnOnce(&mut Kernel, &mut Brep, &mut FaceBuildEnv<'_, '_>) -> Result<T>) -> Result<T> {
+fn with_face_env<T>(
+    k: &mut Kernel,
+    b: &mut Brep,
+    body: impl FnOnce(&mut Kernel, &mut Brep, &mut FaceBuildEnv<'_, '_>) -> Result<T>,
+) -> Result<T> {
     let mut state = crate::topology::brep::p2::ArenaNotifyState::new(b);
     let mut env = state.env(None);
     let mut marks = crate::topology::topology_traverser::Marks::default();
     let this_face = |f: FaceId| crate::topology::loopuse::notify_ref(EntityRef::Face(f));
-    let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+    let mut fenv = FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
     body(k, b, &mut fenv)
 }
 
@@ -392,7 +432,15 @@ fn with_face_env<T>(k: &mut Kernel, b: &mut Brep, body: impl FnOnce(&mut Kernel,
 /// axis, bounded by the line placed at both ends of the piece and its ends' paths. The
 /// cylinder's own turn starts a quarter turn before the piece and its height runs past
 /// it, so the piece lies inside its domain.
-fn cylinder_piece(k: &mut Kernel, brep: &mut Brep, m: &Screw, a: Point3, b: Point3, radius: f64, st: &Stations) -> Result<()> {
+fn cylinder_piece(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    m: &Screw,
+    a: Point3,
+    b: Point3,
+    radius: f64,
+    st: &Stations,
+) -> Result<()> {
     let (Some(&a0), Some(&a1)) = (st.t.first(), st.t.last()) else {
         return Err(SolidError::sm_err(OP));
     };
@@ -405,13 +453,50 @@ fn cylinder_piece(k: &mut Kernel, brep: &mut Brep, m: &Screw, a: Point3, b: Poin
     let z1 = max2((a - m.o).dot(m.k), (b - m.o).dot(m.k)) + max2(m.lift(a0), m.lift(a1));
     let margin = 0.25 * (z1 - z0) + 1e-3;
     let base = m.o + m.k * (z0 - margin);
-    let cylinder = Cone::new_cylinder_bounded(base, x, y, radius, 0.0, 360.0, z1 - z0 + 2.0 * margin, false, false, false);
-    let line = |at: f64| -> Result<Curve> { Ok(Curve::from(Line::create_line_segment(3, m.at(a, at), m.at(b, at), None)?)) };
-    let curves = vec![Some(line(a0)?), Some(path_curve(m, b, st)?), Some(line(a1)?), Some(path_curve(m, a, st)?)];
-    let orient = [OrientType::Same, OrientType::Same, OrientType::Opposite, OrientType::Opposite];
+    let cylinder = Cone::new_cylinder_bounded(
+        base,
+        x,
+        y,
+        radius,
+        0.0,
+        360.0,
+        z1 - z0 + 2.0 * margin,
+        false,
+        false,
+        false,
+    );
+    let line = |at: f64| -> Result<Curve> {
+        Ok(Curve::from(Line::create_line_segment(
+            3,
+            m.at(a, at),
+            m.at(b, at),
+            None,
+        )?))
+    };
+    let curves = vec![
+        Some(line(a0)?),
+        Some(path_curve(m, b, st)?),
+        Some(line(a1)?),
+        Some(path_curve(m, a, st)?),
+    ];
+    let orient = [
+        OrientType::Same,
+        OrientType::Same,
+        OrientType::Opposite,
+        OrientType::Opposite,
+    ];
     let made = with_face_env(k, brep, |k, brep, fenv| {
         let region = brep.infinite_region();
-        p8::create_faces_with_curves(k, brep, region, &[4], Some(curves), &orient, Some(Surface::from(cylinder)), fenv)
+        p8::create_faces_with_curves(
+            k,
+            brep,
+            region,
+            &[4],
+            Some(curves),
+            &orient,
+            Some(Surface::from(cylinder)),
+            fenv,
+        )
     })?;
     if made.faces.len() != 1 {
         return Err(SolidError::sm_err(OP));
@@ -427,7 +512,10 @@ fn cylinder_piece(k: &mut Kernel, brep: &mut Brep, m: &Screw, a: Point3, b: Poin
 fn screw_wall(m: &Screw, c: &Nurbs, st: &Stations) -> Result<BSplineSurface> {
     let count = c.points.len();
     let across = 2 * st.spans() + 1;
-    let size = count.checked_mul(across).filter(|&n| n <= MAX_NET_POINTS).ok_or_else(|| bad("a wall's control net is too large"))?;
+    let size = count
+        .checked_mul(across)
+        .filter(|&n| n <= MAX_NET_POINTS)
+        .ok_or_else(|| bad("a wall's control net is too large"))?;
     let mut net = Vec::new();
     let mut weights = Vec::new();
     for (l, &p) in c.points.iter().enumerate() {
@@ -460,14 +548,24 @@ fn screw_wall(m: &Screw, c: &Nurbs, st: &Stations) -> Result<BSplineSurface> {
 fn stitch(k: &mut Kernel, b: &mut Brep) -> Result<()> {
     use crate::query::brep::BrepIdentity;
     use crate::topology::brep::p5::{stitch_and_orient_with_identity, StitchAndOrientOptions};
-    let key_of: &dyn Fn(EntityRef) -> crate::geom::object::ObjectRef = &crate::topology::loopuse::notify_ref;
+    let key_of: &dyn Fn(EntityRef) -> crate::geom::object::ObjectRef =
+        &crate::topology::loopuse::notify_ref;
     let keys = |object| crate::topology::brep::p2::caller_cache_key(key_of, object);
-    stitch_and_orient_with_identity(k, b, &StitchAndOrientOptions::default(), Some(BrepIdentity { keys: &keys, ..BrepIdentity::default() }))
+    stitch_and_orient_with_identity(
+        k,
+        b,
+        &StitchAndOrientOptions::default(),
+        Some(BrepIdentity {
+            keys: &keys,
+            ..BrepIdentity::default()
+        }),
+    )
 }
 
 /// The common checks of both entry points; the unit axis.
 fn screw_of(origin: Point3, axis: Vec3, pitch: f64, turns: f64, tolerance: f64) -> Result<Screw> {
-    let coord_ok = |v: Point3| v.x.abs() <= MAX_COORD && v.y.abs() <= MAX_COORD && v.z.abs() <= MAX_COORD;
+    let coord_ok =
+        |v: Point3| v.x.abs() <= MAX_COORD && v.y.abs() <= MAX_COORD && v.z.abs() <= MAX_COORD;
     let in_range = coord_ok(origin)
         && pitch.is_finite()
         && pitch.abs() > 1e-6
@@ -512,8 +610,18 @@ fn screw_of(origin: Point3, axis: Vec3, pitch: f64, turns: f64, tolerance: f64) 
 /// `SMLIB_ERR_ARG`), a profile on the axis or too many spans; `SM_ERR` for a profile
 /// curve that is not a 3D `SmBSplineCurve` or a result that is not a closed manifold
 /// solid; those of the face construction and the stitch.
-pub fn screw_sweep(k: &mut Kernel, profile: &[Curve], origin: Point3, axis: Vec3, pitch: f64, turns: f64, tolerance: f64) -> Result<Brep> {
-    solid(screw_sweep_body(k, profile, origin, axis, pitch, turns, tolerance)?)
+pub fn screw_sweep(
+    k: &mut Kernel,
+    profile: &[Curve],
+    origin: Point3,
+    axis: Vec3,
+    pitch: f64,
+    turns: f64,
+    tolerance: f64,
+) -> Result<Brep> {
+    solid(screw_sweep_body(
+        k, profile, origin, axis, pitch, turns, tolerance,
+    )?)
 }
 
 /// [`screw_sweep`] up to the fork's `finish`: the stitched and oriented body, its cached
@@ -523,7 +631,15 @@ pub fn screw_sweep(k: &mut Kernel, profile: &[Curve], origin: Point3, axis: Vec3
 /// # Errors
 ///
 /// Those of [`screw_sweep`] but the closed-solid check.
-pub fn screw_sweep_body(k: &mut Kernel, profile: &[Curve], origin: Point3, axis: Vec3, pitch: f64, turns: f64, tolerance: f64) -> Result<Brep> {
+pub fn screw_sweep_body(
+    k: &mut Kernel,
+    profile: &[Curve],
+    origin: Point3,
+    axis: Vec3,
+    pitch: f64,
+    turns: f64,
+    tolerance: f64,
+) -> Result<Brep> {
     let mut m = screw_of(origin, axis, pitch, turns, tolerance)?;
     sweep(k, profile, &mut m, tolerance)
 }
@@ -551,7 +667,9 @@ pub fn screw_sweep_radial(
     law: &[(f64, f64)],
     tolerance: f64,
 ) -> Result<Brep> {
-    solid(screw_sweep_radial_body(k, profile, origin, axis, pitch, turns, law, tolerance)?)
+    solid(screw_sweep_radial_body(
+        k, profile, origin, axis, pitch, turns, law, tolerance,
+    )?)
 }
 
 /// [`screw_sweep_radial`] up to the fork's `finish`, as [`screw_sweep_body`].
@@ -578,7 +696,10 @@ pub fn screw_sweep_radial_body(
         if !(turn.is_finite() && offset.is_finite()) {
             return Err(bad("radial law is not finite"));
         }
-        if !(0.0..=turns).contains(&turn) || prev.is_some_and(|p| !(turn > p)) || !(offset.abs() < MAX_COORD) {
+        if !(0.0..=turns).contains(&turn)
+            || prev.is_some_and(|p| !(turn > p))
+            || !(offset.abs() < MAX_COORD)
+        {
             return Err(bad("radial law out of range"));
         }
         prev = Some(turn);
@@ -628,7 +749,9 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
                 let mut v = p - m.o;
                 v -= m.k * v.dot(m.k);
                 let along = v.dot(m.e);
-                if !((v - m.e * along).length() <= 1e-9 * (1.0 + reach) && along >= -1e-9 * (1.0 + reach)) {
+                if !((v - m.e * along).length() <= 1e-9 * (1.0 + reach)
+                    && along >= -1e-9 * (1.0 + reach))
+                {
                     return Err(bad("the profile is not within one half-plane of the axis"));
                 }
                 nearest = min2(nearest, along);
@@ -689,7 +812,9 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
         // Where the offset changes, its spans are narrower still.
         let rate = (m.offset(b1) - m.offset(b0)).abs() / (b1 - b0);
         let mut piece = h;
-        while rise * lift_error(0.5 * piece) + rate * piece * offset_error(0.5 * piece) > tolerance && piece > 1e-4 {
+        while rise * lift_error(0.5 * piece) + rate * piece * offset_error(0.5 * piece) > tolerance
+            && piece > 1e-4
+        {
             piece *= 0.99;
         }
         let n = ((b1 - b0) / piece).ceil();
@@ -701,10 +826,18 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
     }
     // The walls' definition: the motion, and each profile curve as the NURBS its wall
     // runs on across.
-    let law = if m.offsets.is_empty() { None } else { Some(RadialLaw::new(m.e, m.angles.clone(), m.offsets.clone())?) };
+    let law = if m.offsets.is_empty() {
+        None
+    } else {
+        Some(RadialLaw::new(m.e, m.angles.clone(), m.offsets.clone())?)
+    };
     let motion = ScrewMotion::new(m.o, m.k, m.pitch, law)?;
     let curves = profile.iter().map(bspline_of).collect::<Result<Vec<_>>>()?;
-    let mut brep = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+    let mut brep = crate::topology::brep::p3::new_brep(
+        k,
+        crate::geom::tol::USE_DEFAULT,
+        crate::geom::tol::USE_DEFAULT,
+    )?;
     for st in &pieces {
         let (Some(&t0), Some(&t1)) = (st.t.first(), st.t.last()) else {
             return Err(SolidError::sm_err(OP));
@@ -718,8 +851,15 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
             let net = screw_wall(m, wall, st)?;
             let domain: Extent2d = net.natural_uv_domain();
             let mut surface = Surface::from(net);
-            surface.set_sweep_definition(ProceduralSweep::create(nurbs, motion.clone(), &st.t, st.half)?);
-            with_face_env(k, &mut brep, |k, brep, fenv| p8::create_face_from_surface(k, brep, Some(surface), &domain, fenv))?;
+            surface.set_sweep_definition(ProceduralSweep::create(
+                nurbs,
+                motion.clone(),
+                &st.t,
+                st.half,
+            )?);
+            with_face_env(k, &mut brep, |k, brep, fenv| {
+                p8::create_face_from_surface(k, brep, Some(surface), &domain, fenv)
+            })?;
         }
     }
     // The caps: the profile where the motion starts and where it ends, placed exactly.
@@ -728,7 +868,8 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
         let mut cap = Vec::new();
         for src in profile {
             let mut copy = src.copy(k).map_err(|_| SolidError::sm_err(OP))?;
-            copy.transform(k, &placement, None).map_err(|_| SolidError::sm_err(OP))?;
+            copy.transform(k, &placement, None)
+                .map_err(|_| SolidError::sm_err(OP))?;
             cap.push(copy);
         }
         with_face_env(k, &mut brep, |k, brep, fenv| {
@@ -745,7 +886,9 @@ fn sweep(k: &mut Kernel, profile: &[Curve], m: &mut Screw, tolerance: f64) -> Re
 /// The fork's `finish` for a solid: the body must have faces and be a closed manifold
 /// solid (`SM_ERR` otherwise).
 fn solid(brep: Brep) -> Result<Brep> {
-    if crate::topology::brep::p1::faces(&brep, None)?.is_empty() || !crate::topology::brep::p2::is_manifold_solid(&brep)? {
+    if crate::topology::brep::p1::faces(&brep, None)?.is_empty()
+        || !crate::topology::brep::p2::is_manifold_solid(&brep)?
+    {
         return Err(SolidError::sm_err(OP));
     }
     Ok(brep)
@@ -760,7 +903,12 @@ mod tests {
     fn screw_off_zero() -> (Screw, Vec<Point3>) {
         let o = Point3::new(0.1, 0.7, 0.3);
         let m = screw_of(o, Vec3::new(0.0, 0.0, 1.0), 1.5, 2.0, 1e-4).unwrap();
-        let corners = vec![Point3::new(5.3, 0.7, 0.1), Point3::new(6.1, 0.7, 0.1), Point3::new(6.1, 0.7, 0.9), Point3::new(5.3, 0.7, 0.9)];
+        let corners = vec![
+            Point3::new(5.3, 0.7, 0.1),
+            Point3::new(6.1, 0.7, 0.1),
+            Point3::new(6.1, 0.7, 0.9),
+            Point3::new(5.3, 0.7, 0.9),
+        ];
         (m, corners)
     }
 
@@ -781,7 +929,9 @@ mod tests {
             for &p in &corners {
                 let first = path(&m, p, &st).first().copied().unwrap();
                 assert_eq!(first, p + m.shift(0.0), "the wall's first station");
-                let mut edge = Curve::from(Line::create_line_segment(3, p, p + Vec3::new(0.0, 0.0, 1.0), None).unwrap());
+                let mut edge = Curve::from(
+                    Line::create_line_segment(3, p, p + Vec3::new(0.0, 0.0, 1.0), None).unwrap(),
+                );
                 edge.transform(&k, &cap, None).unwrap();
                 assert_eq!(edge.ends(&k).unwrap().start, first, "the start cap's point");
             }
@@ -795,8 +945,12 @@ mod tests {
         // Some corner must be one where the motion's own formula is not the cap's, or the
         // test proves nothing.
         let end = m.placement(m.total);
-        let formula = |m: &Screw, p: Point3| m.o + m.turn(p - m.o + m.shift(m.total), m.total) + m.k * m.lift(m.total);
-        assert!(corners.iter().any(|&p| formula(&m, p) != end.transform_point(p)));
+        let formula = |m: &Screw, p: Point3| {
+            m.o + m.turn(p - m.o + m.shift(m.total), m.total) + m.k * m.lift(m.total)
+        };
+        assert!(corners
+            .iter()
+            .any(|&p| formula(&m, p) != end.transform_point(p)));
         for law in [None, Some(0.25)] {
             if let Some(offset) = law {
                 m.e = Vec3::new(1.0, 0.0, 0.0);
@@ -807,7 +961,9 @@ mod tests {
             let cap = m.placement(m.total);
             for &p in &corners {
                 let last = path(&m, p, &st).last().copied().unwrap();
-                let mut edge = Curve::from(Line::create_line_segment(3, p, p + Vec3::new(0.0, 0.0, 1.0), None).unwrap());
+                let mut edge = Curve::from(
+                    Line::create_line_segment(3, p, p + Vec3::new(0.0, 0.0, 1.0), None).unwrap(),
+                );
                 edge.transform(&k, &cap, None).unwrap();
                 assert_eq!(edge.ends(&k).unwrap().start, last, "the end cap's point");
             }

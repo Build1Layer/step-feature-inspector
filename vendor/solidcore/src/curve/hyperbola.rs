@@ -151,8 +151,22 @@ impl Hyperbola {
     /// dimension `dim` (constructor). The NURB is made at once (`MakeNurb`, status
     /// ignored: a failure leaves no NURB) and the form is `SM_CF_HYPERBOLIC_ARC`.
     #[must_use]
-    pub fn new(center: Point3, x_axis: Vec3, y_axis: Vec3, anal_domain: Extent1d, semi_axis: f64, semi_image_axis: f64, dim: u64) -> Self {
-        let mut h = Self { base: BSplineCurve::new(dim), position: Axis2Placement::IDENTITY, anal_domain, semi_axis, semi_image_axis };
+    pub fn new(
+        center: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        anal_domain: Extent1d,
+        semi_axis: f64,
+        semi_image_axis: f64,
+        dim: u64,
+    ) -> Self {
+        let mut h = Self {
+            base: BSplineCurve::new(dim),
+            position: Axis2Placement::IDENTITY,
+            anal_domain,
+            semi_axis,
+            semi_image_axis,
+        };
 
         // set m_vPosition
         let _ = h.position.set_canonical(center, x_axis, y_axis);
@@ -169,7 +183,13 @@ impl Hyperbola {
     /// the lengths uninitialised).
     #[must_use]
     pub const fn empty() -> Self {
-        Self { base: BSplineCurve::new(3), position: Axis2Placement::IDENTITY, anal_domain: Extent1d::new(), semi_axis: 0.0, semi_image_axis: 0.0 }
+        Self {
+            base: BSplineCurve::new(3),
+            position: Axis2Placement::IDENTITY,
+            anal_domain: Extent1d::new(),
+            semi_axis: 0.0,
+            semi_image_axis: 0.0,
+        }
     }
 
     // ---- access -----------------------------------------------------------------------
@@ -342,7 +362,11 @@ impl Hyperbola {
     /// # Errors
     ///
     /// None in practice: the STEP evaluation's status is ignored, as upstream.
-    pub fn step_inversion(&self, point: Point3, classify: bool) -> Result<(f64, Option<CurveLocation>)> {
+    pub fn step_inversion(
+        &self,
+        point: Point3,
+        classify: bool,
+    ) -> Result<(f64, Option<CurveLocation>)> {
         let center = self.position.origin();
         let y_axis = self.position.y_axis();
 
@@ -358,14 +382,20 @@ impl Hyperbola {
         let mut loc = None;
         if classify {
             // check that point maps to inside of line
-            let l = if self.anal_domain.contains_value(param, 0.0) { CurveLocation::Interior } else { CurveLocation::Exterior };
+            let l = if self.anal_domain.contains_value(param, 0.0) {
+                CurveLocation::Interior
+            } else {
+                CurveLocation::Exterior
+            };
 
             // check distance to point
             let mut l = l;
             if l == CurveLocation::Interior {
                 // SmCurve::EvaluateSTEPPoint: EvaluateSTEP without derivatives
                 // (status ignored)
-                let point_at = ignored(self.evaluate_step(param, 0))?.and_then(|v| v.first().copied()).unwrap_or(Vec3::UNDEF);
+                let point_at = ignored(self.evaluate_step(param, 0))?
+                    .and_then(|v| v.first().copied())
+                    .unwrap_or(Vec3::UNDEF);
                 let dist = point_at.distance(point);
                 let scaled_zero = EFF_ZERO * (1.0 + point_at.max_dimension());
 
@@ -412,8 +442,20 @@ impl Hyperbola {
 
         let curve = Curve::from(self.clone());
         let ivl = curve.natural_interval();
-        let opts = GlobalPointSolveOptions { target_distance, handle: Some(SelfHandle(ivl)), ..GlobalPointSolveOptions::default() };
-        let sols = curve.global_point_solve(k, &ivl, operation, test_point, distance_tol, requested, &opts)?;
+        let opts = GlobalPointSolveOptions {
+            target_distance,
+            handle: Some(SelfHandle(ivl)),
+            ..GlobalPointSolveOptions::default()
+        };
+        let sols = curve.global_point_solve(
+            k,
+            &ivl,
+            operation,
+            test_point,
+            distance_tol,
+            requested,
+            &opts,
+        )?;
 
         let mut out = Vec::new();
         for sol in sols.as_slice() {
@@ -441,8 +483,14 @@ impl Hyperbola {
     /// # Errors
     ///
     /// Those of [`Hyperbola::make_nurb`] (the new domain is kept).
-    pub fn adjust_step_interval(&mut self, new_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<()> {
-        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO) && self.anal_domain.is_contained_by(new_interval, EFF_ZERO) {
+    pub fn adjust_step_interval(
+        &mut self,
+        new_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<()> {
+        if new_interval.is_contained_by(&self.anal_domain, EFF_ZERO)
+            && self.anal_domain.is_contained_by(new_interval, EFF_ZERO)
+        {
             return Ok(());
         }
 
@@ -534,7 +582,10 @@ impl Hyperbola {
             // ported as SurfOfExtrusion::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning extrusion does this step itself (adjust_generator_interval,
             // SurfOfExtrusion::make_nurb) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfExtrusion::GetGenDirParamExtent", unit: "surface.surf_of_extrusion_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfExtrusion::GetGenDirParamExtent",
+                unit: "surface.surf_of_extrusion_p1",
+            });
         }
 
         // when a SmSurfOfRevolution GenCurve, look for Parent Surface NURB Interval constraint
@@ -543,7 +594,10 @@ impl Hyperbola {
             // ported as SurfOfRevolution::gen_dir_param_extent; no UNPORTED marker: the owner is an
             // opaque ObjectRef. An owning revolution does this step itself (e.g. the cone's
             // adjust_gen_line_with_owner) and never sets its generator's owner, so nothing reaches here)
-            return Err(SolidError::Unported { upstream: "SmSurfOfRevolution::GetGenDirParamExtent", unit: "surface.surf_of_revolution_p1" });
+            return Err(SolidError::Unported {
+                upstream: "SmSurfOfRevolution::GetGenDirParamExtent",
+                unit: "surface.surf_of_revolution_p1",
+            });
         }
 
         // all done
@@ -558,7 +612,11 @@ impl Hyperbola {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from rebuilding the NURB of a surface generator.
-    pub fn reverse_parameterization(&mut self, old_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        old_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<Extent1d> {
         // remove existing hyperbola representation
         self.base.nurb = None;
 
@@ -588,7 +646,8 @@ impl Hyperbola {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -603,7 +662,11 @@ impl Hyperbola {
         let d_scale = scale.map_or(1.0, |s| s.x); // Uniform scaling
 
         let mut place = Axis2Placement::IDENTITY;
-        place.set_canonical(self.position.origin() * d_scale, self.position.x_axis(), self.position.y_axis())?;
+        place.set_canonical(
+            self.position.origin() * d_scale,
+            self.position.x_axis(),
+            self.position.y_axis(),
+        )?;
         self.position = place.transform_axis2_placement(rotate_n_move);
 
         self.semi_axis *= d_scale;
@@ -753,7 +816,8 @@ mod tests {
     #[test]
     fn nurb_matches_analytic_curve() {
         let mut h = canonical();
-        h.adjust_step_interval(&Extent1d::from_min_max(-1.0, 2.0), None).unwrap();
+        h.adjust_step_interval(&Extent1d::from_min_max(-1.0, 2.0), None)
+            .unwrap();
         assert_eq!(h.base.form(), BSplineCurveForm::HyperbolicArc);
         assert_eq!(h.base.natural_interval(), Extent1d::from_min_max(-1.0, 2.0));
         for t in [-1.0, 0.5, 2.0] {
@@ -796,7 +860,9 @@ mod tests {
         let h = canonical();
         let mut c = h.copy();
         assert!(h.approx_eq(&c));
-        let r = c.reverse_parameterization(&Extent1d::from_min_max(-1.0, 1.0), None).unwrap();
+        let r = c
+            .reverse_parameterization(&Extent1d::from_min_max(-1.0, 1.0), None)
+            .unwrap();
         assert_eq!(r, Extent1d::from_min_max(-1.0, 1.0));
         assert_eq!(c.position.y_axis(), Vec3::new(0.0, 0.0, -1.0));
         assert!(c.base.gw_nurb().is_some());
@@ -809,13 +875,24 @@ mod tests {
     #[test]
     fn transform_and_failures() {
         let mut h = canonical();
-        let mv = Axis2Placement::new(Point3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(-1.0, 0.0, 0.0));
+        let mv = Axis2Placement::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(-1.0, 0.0, 0.0),
+        );
         h.transform(&mv, Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
         assert_eq!(h.semi_axis(), 2.0);
         assert!(h.transform(&mv, Some(Vec3::new(1.0, 2.0, 2.0))).is_err());
         // a degenerate domain has parallel end tangents: no NURB
-        let d =
-            Hyperbola::new(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Extent1d::from_value(0.5), 1.0, 2.0, 3);
+        let d = Hyperbola::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Extent1d::from_value(0.5),
+            1.0,
+            2.0,
+            3,
+        );
         assert!(d.base.gw_nurb().is_none());
     }
 
@@ -827,7 +904,10 @@ mod tests {
         assert!(t.abs() < 1e-12);
         assert_eq!(loc, Some(CurveLocation::Interior));
         let far = Point3::new(0.0, 0.0, 100.0);
-        assert_eq!(h.step_inversion(far, true).unwrap().1, Some(CurveLocation::Exterior));
+        assert_eq!(
+            h.step_inversion(far, true).unwrap().1,
+            Some(CurveLocation::Exterior)
+        );
         let r = h.global_point_solve_step(
             &Kernel::default(),
             &Extent1d::from_min_max(-1.0, 1.0),
@@ -843,8 +923,14 @@ mod tests {
         assert_eq!(sols.len(), 1);
         assert!(sols[0].start.parameters[0].abs() < 1e-9);
         assert!(sols[0].start.solution_value < 1e-9);
-        let owner = ObjectRef { type_code: SURF_OF_EXTRUSION_TYPE, key: crate::geom::attribute::ObjectKey(0) };
-        assert!(matches!(h.adjust_step_interval(&Extent1d::from_min_max(0.0, 1.0), Some(owner)), Err(SolidError::Unported { .. })));
+        let owner = ObjectRef {
+            type_code: SURF_OF_EXTRUSION_TYPE,
+            key: crate::geom::attribute::ObjectKey(0),
+        };
+        assert!(matches!(
+            h.adjust_step_interval(&Extent1d::from_min_max(0.0, 1.0), Some(owner)),
+            Err(SolidError::Unported { .. })
+        ));
     }
 
     #[test]
@@ -853,7 +939,10 @@ mod tests {
                     2\n2\n1\n3\n1\n4\n\
                     1 2 3 1\n4 5 6 0.5\n7 8 9 1\n\
                     0\n0\n0\n1\n1\n1\n";
-        let mut db = DatabaseReader::with_stream(FileType::Ascii, InputStream::new(text.as_bytes().to_vec()));
+        let mut db = DatabaseReader::with_stream(
+            FileType::Ascii,
+            InputStream::new(text.as_bytes().to_vec()),
+        );
         let h = Hyperbola::read_from_db(&mut db, 3, 33).unwrap();
         assert_eq!(h.semi_axis(), 2.0);
         assert_eq!(h.semi_image_axis(), 3.0);

@@ -18,8 +18,8 @@ pub mod p8;
 pub mod p9;
 
 pub use p2::{
-    knots_ignoring_status, Curve, CurveEvaluate, CurveKind, CurvePropertyType, KnotsWithStatus, LineIntersection, OwnerChange, StepOff,
-    TessStepResult,
+    knots_ignoring_status, Curve, CurveEvaluate, CurveKind, CurvePropertyType, KnotsWithStatus,
+    LineIntersection, OwnerChange, StepOff, TessStepResult,
 };
 
 // Supported public paths; numbered modules are implementation partitions.

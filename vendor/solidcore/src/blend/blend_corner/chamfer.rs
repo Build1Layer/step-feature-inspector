@@ -143,7 +143,11 @@ pub trait ChamferSolvers {
     /// # Errors
     ///
     /// Where the lookup is not available.
-    fn chamfer_solver(&self, b: &Brep, eu: EdgeuseId) -> Result<Option<(&FilletSolver, Option<ChamferSizeKind>)>>;
+    fn chamfer_solver(
+        &self,
+        b: &Brep,
+        eu: EdgeuseId,
+    ) -> Result<Option<(&FilletSolver, Option<ChamferSizeKind>)>>;
 }
 
 /// What a solver's constant chamfer width is.
@@ -332,11 +336,16 @@ fn square_to(v: Vec3, t: Vec3) -> Option<Vec3> {
 
 /// The ring's chamfer planes relative to V, from the edges' unit directions `t` and the
 /// widths; with each, its setbacks on `F_i` and `F_(i+1)`. `Err` names why there is none.
-fn chamfer_planes(t: &[Vec3], widths: &[ChamferWidth]) -> core::result::Result<Vec<(ChamferPlane, [f64; 2])>, &'static str> {
+fn chamfer_planes(
+    t: &[Vec3],
+    widths: &[ChamferWidth],
+) -> core::result::Result<Vec<(ChamferPlane, [f64; 2])>, &'static str> {
     let n = t.len();
     let mut out = Vec::new();
     for (i, width) in widths.iter().enumerate() {
-        let (Some(&ti), Some(&tp), Some(&tn)) = (t.get(i), t.get((i + n - 1) % n), t.get((i + 1) % n)) else {
+        let (Some(&ti), Some(&tp), Some(&tn)) =
+            (t.get(i), t.get((i + n - 1) % n), t.get((i + 1) % n))
+        else {
             return Err("the ring is incomplete");
         };
         // into each face, away from the edge: towards the face's other edge
@@ -349,7 +358,9 @@ fn chamfer_planes(t: &[Vec3], widths: &[ChamferWidth]) -> core::result::Result<V
             return Err("two faces at a chamfered edge are tangent");
         }
         let (sa, sb) = match *width {
-            ChamferWidth::Offsets { prev, next } => ((next + prev * cos) / sin, (prev + next * cos) / sin),
+            ChamferWidth::Offsets { prev, next } => {
+                ((next + prev * cos) / sin, (prev + next * cos) / sin)
+            }
             ChamferWidth::Chord(d) => {
                 // sin(phi / 2) from the half-angle formula
                 let half = (0.5 * (1.0 - cos)).max(0.0).sqrt();
@@ -385,7 +396,10 @@ fn crossings(mu: &[Vec3], planes: &[ChamferPlane], scale: &[f64]) -> Option<Vec<
         let p = (i + n - 1) % n;
         let (cp, ci) = (planes.get(p)?, planes.get(i)?);
         let (sp, si) = (scale.get(p)?, scale.get(i)?);
-        out.push(solve3(crossing_rows(mu, planes, i)?, [0.0, sp * cp.h, si * ci.h])?);
+        out.push(solve3(
+            crossing_rows(mu, planes, i)?,
+            [0.0, sp * cp.h, si * ci.h],
+        )?);
     }
     Some(out)
 }
@@ -402,11 +416,17 @@ fn mitre_point(planes: &[ChamferPlane], scale: &[f64]) -> Option<Vec3> {
 fn points_error(mu: &[Vec3], planes: &[ChamferPlane], xs: &[Vec3], s: f64) -> f64 {
     let mut worst = 0.0_f64;
     for (i, &x) in xs.iter().enumerate() {
-        worst = worst.max(crossing_rows(mu, planes, i).map_or(f64::INFINITY, |rows| solve3_error(rows, x, s)));
+        worst = worst.max(
+            crossing_rows(mu, planes, i).map_or(f64::INFINITY, |rows| solve3_error(rows, x, s)),
+        );
     }
     if planes.len() == 3 {
         let ones = [1.0; 3];
-        worst = worst.max(mitre_rows(planes).zip(mitre_point(planes, &ones)).map_or(f64::INFINITY, |(rows, m)| solve3_error(rows, m, s)));
+        worst = worst.max(
+            mitre_rows(planes)
+                .zip(mitre_point(planes, &ones))
+                .map_or(f64::INFINITY, |(rows, m)| solve3_error(rows, m, s)),
+        );
     }
     worst
 }
@@ -491,7 +511,13 @@ fn facet_plane(xs: &[Vec3], gate: f64) -> Option<(Vec3, f64)> {
 /// plane (`spread`, at four or more), a crossing on the removed side of a chamfer not
 /// through it, or the line of a crossing's two chamfers running from it away from the
 /// vertex's side of the plane (at three: M off the vertex's side).
-fn facet_fails(mu: &[Vec3], planes: &[ChamferPlane], xs: &[Vec3], plane: (Vec3, f64), gate: f64) -> Option<&'static str> {
+fn facet_fails(
+    mu: &[Vec3],
+    planes: &[ChamferPlane],
+    xs: &[Vec3],
+    plane: (Vec3, f64),
+    gate: f64,
+) -> Option<&'static str> {
     let n = xs.len();
     let (pn, pd) = plane;
     let ones = vec![1.0; n];
@@ -536,14 +562,24 @@ fn ring_faces(b: &Brep, all_eus: &[EdgeuseId]) -> Result<Vec<Option<crate::topol
     let mut out = Vec::new();
     for i in 0..n {
         let prev = all_eus.get((i + n - 1) % n).copied();
-        out.push(face_by_two_edgeuses(b, prev, all_eus.get(i).copied(), None)?);
+        out.push(face_by_two_edgeuses(
+            b,
+            prev,
+            all_eus.get(i).copied(),
+            None,
+        )?);
     }
     Ok(out)
 }
 
 /// The refusal of a chamfer too wide for the corner: its edge and its fit, the bound
 /// `hi` on its size factor less the fit margin.
-fn too_wide_refusal(b: &Brep, kind: BlendChamferCorner, edge_of: Option<(EdgeId, ChamferWidth)>, hi: f64) -> Result<ChamferRefusal> {
+fn too_wide_refusal(
+    b: &Brep,
+    kind: BlendChamferCorner,
+    edge_of: Option<(EdgeId, ChamferWidth)>,
+    hi: f64,
+) -> Result<ChamferRefusal> {
     let what = match kind {
         BlendChamferCorner::Mitre => "the chamfers' mitre point falls outside the corner",
         BlendChamferCorner::Facet => {
@@ -560,7 +596,11 @@ fn too_wide_refusal(b: &Brep, kind: BlendChamferCorner, edge_of: Option<(EdgeId,
     };
     let margin = 1000.0 * edge::tolerance(b, e)?;
     let (size, fit_kind) = match width {
-        ChamferWidth::Offsets { prev, next } if (prev - next).abs() <= EFF_ZERO * prev.max(next) => (hi * prev - margin, FitKind::Radius),
+        ChamferWidth::Offsets { prev, next }
+            if (prev - next).abs() <= EFF_ZERO * prev.max(next) =>
+        {
+            (hi * prev - margin, FitKind::Radius)
+        }
         ChamferWidth::Offsets { prev, next } => (hi - margin / prev.max(next), FitKind::Scale),
         ChamferWidth::Chord(d) => (hi * d - margin, FitKind::Chord),
     };
@@ -578,7 +618,12 @@ fn too_wide_refusal(b: &Brep, kind: BlendChamferCorner, edge_of: Option<(EdgeId,
 }
 
 fn unsupported(why: String) -> ChamferClass {
-    ChamferClass::Refused(ChamferRefusal { error: FilletErrorType::CornerUnsupported, comment: why, fit_edge: None, fit: None })
+    ChamferClass::Refused(ChamferRefusal {
+        error: FilletErrorType::CornerUnsupported,
+        comment: why,
+        fit_edge: None,
+        fit: None,
+    })
 }
 
 /// Classify: whether the chamfer corner at `vertex` (every edge there chamfered: the
@@ -610,7 +655,9 @@ pub fn classify_chamfer(
     let nul = || SolidError::null_pointer(OP_CLASSIFY);
     let n = all_eus.len();
     if !(3..=MAX_CHAMFERS).contains(&n) {
-        return Ok(ChamferClass::Declined("fewer than three or too many chamfers"));
+        return Ok(ChamferClass::Declined(
+            "fewer than three or too many chamfers",
+        ));
     }
     let v = vertex::point(b, vertex)?;
 
@@ -622,19 +669,29 @@ pub fn classify_chamfer(
         let e = eu1::edge(b, eu)?.ok_or_else(nul)?;
         let curve = edge::curve(b, e)?.ok_or_else(nul)?;
         let Some((_, dir)) = curve.is_line(k, 10, tol)? else {
-            return Ok(ChamferClass::Declined("an edge at the vertex is not a straight line"));
+            return Ok(ChamferClass::Declined(
+                "an edge at the vertex is not a straight line",
+            ));
         };
         let Ok(mut dir) = dir.unitize() else {
-            return Ok(ChamferClass::Declined("an edge at the vertex has no direction"));
+            return Ok(ChamferClass::Declined(
+                "an edge at the vertex has no direction",
+            ));
         };
         let start = edge::vertex(b, e)?.ok_or_else(nul)?;
-        let other = if start == vertex { edge::other_vertex(b, e, Some(start))?.ok_or_else(nul)? } else { start };
+        let other = if start == vertex {
+            edge::other_vertex(b, e, Some(start))?.ok_or_else(nul)?
+        } else {
+            start
+        };
         if dir.dot(vertex::point(b, other)? - v) < 0.0 {
             dir = -dir;
         }
         let concave = is_concave_edge(k, b, e)?;
         if concave0.is_some_and(|c| c != concave) {
-            return Ok(ChamferClass::Declined("chamfers of both convexities meet at the vertex"));
+            return Ok(ChamferClass::Declined(
+                "chamfers of both convexities meet at the vertex",
+            ));
         }
         concave0 = Some(concave);
         t.push(dir);
@@ -646,7 +703,9 @@ pub fn classify_chamfer(
     let mut mu = Vec::new();
     for (i, face) in faces.iter().enumerate() {
         let Some(face) = *face else {
-            return Ok(ChamferClass::Declined("two edges at the vertex share no face"));
+            return Ok(ChamferClass::Declined(
+                "two edges at the vertex share no face",
+            ));
         };
         if faces.iter().filter(|f| **f == Some(face)).count() > 1 {
             return Ok(ChamferClass::Declined("a face meets the vertex twice"));
@@ -654,7 +713,9 @@ pub fn classify_chamfer(
         let surface = face2::surface(b, face)?.ok_or_else(nul)?;
         let planar = surface.is_planar(k, tol)?;
         if !planar.is_planar {
-            return Ok(ChamferClass::Declined("a face at the vertex is not a plane"));
+            return Ok(ChamferClass::Declined(
+                "a face at the vertex is not a plane",
+            ));
         }
         let Ok(mut m) = planar.normal.unitize() else {
             return Ok(ChamferClass::Declined("a face at the vertex has no normal"));
@@ -673,7 +734,9 @@ pub fn classify_chamfer(
     }
     if let (3, Some(&m0), Some(&m1), Some(&m2)) = (n, mu.first(), mu.get(1), mu.get(2)) {
         if m0.dot(m1.cross(m2)).abs() <= EFF_ZERO_SQRT {
-            return Ok(ChamferClass::Declined("the three faces do not meet at one point"));
+            return Ok(ChamferClass::Declined(
+                "the three faces do not meet at one point",
+            ));
         }
     }
 
@@ -681,15 +744,27 @@ pub fn classify_chamfer(
     let mut widths = Vec::new();
     for (i, &eu) in all_eus.iter().enumerate() {
         let Some((solver, Some(size))) = solvers.chamfer_solver(b, eu)? else {
-            return Ok(ChamferClass::Declined("a chamfer's width varies along its edge"));
+            return Ok(ChamferClass::Declined(
+                "a chamfer's width varies along its edge",
+            ));
         };
         widths.push(match size {
             ChamferSizeKind::Chord(d) => ChamferWidth::Chord(d),
             ChamferSizeKind::Offsets => {
                 let face = faces.get(i).copied().flatten();
                 let rail = solver.find_index_of_rail_on_face(b, face)?;
-                let offset = |r: usize| -> Result<f64> { Ok(solver.surface(r)?.ok_or_else(nul)?.surface.offset_distance().abs()) };
-                ChamferWidth::Offsets { prev: offset(rail)?, next: offset(1 - rail.min(1))? }
+                let offset = |r: usize| -> Result<f64> {
+                    Ok(solver
+                        .surface(r)?
+                        .ok_or_else(nul)?
+                        .surface
+                        .offset_distance()
+                        .abs())
+                };
+                ChamferWidth::Offsets {
+                    prev: offset(rail)?,
+                    next: offset(1 - rail.min(1))?,
+                }
             }
         });
     }
@@ -697,12 +772,17 @@ pub fn classify_chamfer(
         Ok(planes) => planes,
         Err(why) => return Ok(ChamferClass::Declined(why)),
     };
-    let setback = planes.iter().flat_map(|(_, s)| s.iter().copied()).fold(0.0_f64, f64::max);
+    let setback = planes
+        .iter()
+        .flat_map(|(_, s)| s.iter().copied())
+        .fold(0.0_f64, f64::max);
     let planes: Vec<ChamferPlane> = planes.into_iter().map(|(p, _)| p).collect();
     let gate = GATE * (1.0 + v.max_dimension() + setback);
     let ones = vec![1.0; n];
     let Some(xs) = crossings(&mu, &planes, &ones) else {
-        return Ok(ChamferClass::Declined("a face and its two chamfers do not meet at one point"));
+        return Ok(ChamferClass::Declined(
+            "a face and its two chamfers do not meet at one point",
+        ));
     };
     // The chamfer planes nearly coplanar (a very flat corner: the faces' normals
     // independent, but only just): the points where they meet are not determined to the
@@ -718,17 +798,27 @@ pub fn classify_chamfer(
 
     if n == 3 {
         let Some(tests) = mitre_tests(&mu, &planes, &ones) else {
-            return Ok(ChamferClass::Declined("the three chamfers do not meet at one point"));
+            return Ok(ChamferClass::Declined(
+                "the three chamfers do not meet at one point",
+            ));
         };
         if tests.iter().any(|&g| g <= gate) {
-            let edge_of = too_wide(&mu, &planes).and_then(|(i, hi)| Some(((*edges.get(i)?, *widths.get(i)?), hi)));
+            let edge_of = too_wide(&mu, &planes)
+                .and_then(|(i, hi)| Some(((*edges.get(i)?, *widths.get(i)?), hi)));
             let hi = edge_of.map_or(0.0, |(_, hi)| hi);
-            return Ok(ChamferClass::Refused(too_wide_refusal(b, kind, edge_of.map(|(e, _)| e), hi)?));
+            return Ok(ChamferClass::Refused(too_wide_refusal(
+                b,
+                kind,
+                edge_of.map(|(e, _)| e),
+                hi,
+            )?));
         }
     } else if spread(&xs).is_none_or(|s| s > gate) {
         // four or more whose crossings are not in one plane: the corner patch
         let convex = concave0 != Some(true);
-        return Ok(corner_patch(kind, v, &planes, xs, &edges, &widths, convex, gate));
+        return Ok(corner_patch(
+            kind, v, &planes, xs, &edges, &widths, convex, gate,
+        ));
     } else if kind == BlendChamferCorner::Mitre {
         return Ok(unsupported(
             "Fillet Error: a mitre of four or more chamfers at a vertex is not built yet; their rails' crossings lie in one plane, which the facet closes"
@@ -744,17 +834,26 @@ pub fn classify_chamfer(
                 let fails = facet_fails(&mu, &planes, &xs, plane, gate);
                 // out of the material: towards V at a convex corner (the chamfers remove
                 // material), away from it at a concave one (they add it)
-                facet_normal = Some(if concave0 == Some(true) { plane.0 } else { -plane.0 });
+                facet_normal = Some(if concave0 == Some(true) {
+                    plane.0
+                } else {
+                    -plane.0
+                });
                 fails
             }
         };
         if fails.is_some() {
             return Ok(unsupported(
-                "Fillet Error: the facet through the chamfers' rail crossings would cut the chamfers instead of closing them".to_owned(),
+                "Fillet Error: the facet through the chamfers' rail crossings would cut the chamfers instead of closing them"
+                    .to_owned(),
             ));
         }
     }
-    let mitre = if n == 3 && kind == BlendChamferCorner::Mitre { mitre_point(&planes, &ones).map(|m| v + m) } else { None };
+    let mitre = if n == 3 && kind == BlendChamferCorner::Mitre {
+        mitre_point(&planes, &ones).map(|m| v + m)
+    } else {
+        None
+    };
     Ok(ChamferClass::Event(Box::new(ChamferCorner {
         definition: ChamferCornerDefinition {
             kind,
@@ -770,12 +869,22 @@ pub fn classify_chamfer(
 }
 
 /// The ring's chamfers as the definition keeps them.
-fn corner_chamfers(v: Point3, edges: &[EdgeId], widths: &[ChamferWidth], planes: &[ChamferPlane]) -> Vec<CornerChamfer> {
+fn corner_chamfers(
+    v: Point3,
+    edges: &[EdgeId],
+    widths: &[ChamferWidth],
+    planes: &[ChamferPlane],
+) -> Vec<CornerChamfer> {
     edges
         .iter()
         .zip(widths)
         .zip(planes)
-        .map(|((&edge, &width), plane)| CornerChamfer { edge, width, normal: plane.n, offset: plane.n.dot(v) + plane.h })
+        .map(|((&edge, &width), plane)| CornerChamfer {
+            edge,
+            width,
+            normal: plane.n,
+            offset: plane.n.dot(v) + plane.h,
+        })
         .collect()
 }
 
@@ -801,7 +910,11 @@ fn spread(xs: &[Vec3]) -> Option<f64> {
         centre += *x;
     }
     let centre = centre * (1.0 / xs.len() as f64);
-    Some(xs.iter().map(|x| nrm.dot(*x - centre).abs()).fold(0.0, f64::max))
+    Some(
+        xs.iter()
+            .map(|x| nrm.dot(*x - centre).abs())
+            .fold(0.0, f64::max),
+    )
 }
 
 /// The corner patch of four or more chamfers whose crossings `xs` (relative to V) are not
@@ -823,7 +936,11 @@ fn corner_patch(
     // facet's): else the chamfers' ends overlap, and no patch closes them
     for (i, x) in xs.iter().enumerate() {
         let p = (i + n - 1) % n;
-        if planes.iter().enumerate().any(|(j, c)| j != i && j != p && c.n.dot(*x) - c.h <= gate) {
+        if planes
+            .iter()
+            .enumerate()
+            .any(|(j, c)| j != i && j != p && c.n.dot(*x) - c.h <= gate)
+        {
             return unsupported(
                 "Fillet Error: a rail crossing of the chamfers at the vertex lies past another chamfer, so their ends overlap and no corner patch closes them"
                     .to_owned(),
@@ -849,7 +966,10 @@ fn corner_patch(
             crossings: xs.into_iter().map(|x| v + x).collect(),
             mitre: None,
             facet_normal: None,
-            patch: Some(ChamferPatch { centre: v + sum * (1.0 / n as f64), around }),
+            patch: Some(ChamferPatch {
+                centre: v + sum * (1.0 / n as f64),
+                around,
+            }),
         },
         faces: Vec::new(),
     }))
@@ -870,20 +990,28 @@ fn corner_patch(
 /// at its exact point; [`SolidError::null_pointer`] without the event.
 pub fn place_chamfer_vertices(pseudo: &mut FilletBrep, corner: &FilletCorner) -> Result<()> {
     let err = || SolidError::sm_err(OP_PLACE);
-    let event = &corner.chamfer_corner.as_ref().ok_or_else(|| SolidError::null_pointer(OP_PLACE))?.definition;
+    let event = &corner
+        .chamfer_corner
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP_PLACE))?
+        .definition;
     let count = event.crossings.len();
     if corner.vertices.len() != count + usize::from(event.mitre.is_some()) {
         return Err(err());
     }
     for (&fv, &x) in corner.vertices.iter().zip(&event.crossings) {
-        if !pseudo.fillet_vertex(fv)?.is_processed() || pseudo.vertex_point(fv)?.distance(x) > corner.approx_tol_3d {
+        if !pseudo.fillet_vertex(fv)?.is_processed()
+            || pseudo.vertex_point(fv)?.distance(x) > corner.approx_tol_3d
+        {
             return Err(err());
         }
         pseudo.set_vertex_point(fv, x)?;
     }
     if let (Some(m), Some(&fv)) = (event.mitre, corner.vertices.get(count)) {
         pseudo.set_vertex_point(fv, m)?;
-        pseudo.fillet_vertex_mut(fv)?.set_status(FilStatus::Processed);
+        pseudo
+            .fillet_vertex_mut(fv)?
+            .set_status(FilStatus::Processed);
     }
     Ok(())
 }
@@ -891,9 +1019,19 @@ pub fn place_chamfer_vertices(pseudo: &mut FilletBrep, corner: &FilletCorner) ->
 /// The straight UV line on `surface` from `p` to `q` over `ivl`, exact where the surface
 /// is affine in its parameters (a plane): `None` unless the surface holds both ends and
 /// their middle within `tol`.
-fn uv_line(k: &Kernel, surface: &Surface, p: Point3, q: Point3, ivl: [f64; 2], tol: f64) -> Result<Option<Curve>> {
+fn uv_line(
+    k: &Kernel,
+    surface: &Surface,
+    p: Point3,
+    q: Point3,
+    ivl: [f64; 2],
+    tol: f64,
+) -> Result<Option<Curve>> {
     let mid = surface.natural_uv_domain_with_nurb(k)?.mid();
-    let (Some(a), Some(b)) = (foot_on_surface(k, surface, p, mid)?, foot_on_surface(k, surface, q, mid)?) else {
+    let (Some(a), Some(b)) = (
+        foot_on_surface(k, surface, p, mid)?,
+        foot_on_surface(k, surface, q, mid)?,
+    ) else {
         return Ok(None);
     };
     let half = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
@@ -930,7 +1068,11 @@ fn uv_line(k: &Kernel, surface: &Surface, p: Point3, q: Point3, ivl: [f64; 2], t
 /// affine in its parameters along an edge; [`SolidError::null_pointer`] for missing
 /// topology or geometry; those of the curve and surface constructions.
 #[allow(clippy::too_many_lines)] // one construction
-pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mut FilletCorner) -> Result<()> {
+pub fn chamfer_corner_edge_geom(
+    k: &Kernel,
+    pseudo: &mut FilletBrep,
+    corner: &mut FilletCorner,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_EDGES);
     let err = || SolidError::sm_err(OP_EDGES);
     let event = &corner.chamfer_corner.as_ref().ok_or_else(nul)?.definition;
@@ -944,7 +1086,11 @@ pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mu
     // place_chamfer_vertices holds to the same)
     let exact = GATE * size;
     let solved = corner.approx_tol_3d.max(exact);
-    let edge_type = if mitre { FilletEdgeType::FilletXFillet } else { FilletEdgeType::CrossSection };
+    let edge_type = if mitre {
+        FilletEdgeType::FilletXFillet
+    } else {
+        FilletEdgeType::CrossSection
+    };
     for &e in &corner.edges {
         if pseudo.fillet_edge(e)?.fillet_edge_type() != edge_type {
             return Err(err());
@@ -961,13 +1107,19 @@ pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mu
             let Some(g) = pseudo.fillet_edgeuse(eu)?.fillet_geom() else {
                 continue; // the facet's side of a facet edge: the patch's own loop
             };
-            let surface = pseudo.geom(g)?.fillet_surface(None)?.ok_or_else(nul)?.clone();
+            let surface = pseudo
+                .geom(g)?
+                .fillet_surface(None)?
+                .ok_or_else(nul)?
+                .clone();
             let uv = uv_line(k, &surface, p, q, span, solved)?.ok_or_else(err)?;
             pseudo.set_edgeuse_uv_curve(eu, Some(uv), true, true)?;
             pseudo.geom_mut(g)?.add_side_fillet_edgeuse(eu);
         }
         set_edge_curve(pseudo.brep_mut(), e, Some(line))?;
-        pseudo.fillet_edge_mut(e)?.set_fillet_edge_type(FilletEdgeType::Precomputed);
+        pseudo
+            .fillet_edge_mut(e)?
+            .set_fillet_edge_type(FilletEdgeType::Precomputed);
     }
     if mitre {
         return Ok(());
@@ -980,7 +1132,12 @@ pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mu
     // the facet: its plane through the crossings, its normal out of the material, the
     // loop counterclockwise about it
     let xs = &event.definition.crossings;
-    let normal = event.definition.facet_normal.ok_or_else(err)?.unitize().map_err(|_| err())?;
+    let normal = event
+        .definition
+        .facet_normal
+        .ok_or_else(err)?
+        .unitize()
+        .map_err(|_| err())?;
     let count = xs.len();
     let mut centre = Vec3::default();
     for x in xs {
@@ -988,10 +1145,15 @@ pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mu
     }
     let centre = centre * (1.0 / count as f64);
     let first = xs.first().copied().ok_or_else(err)?;
-    let x_axis = (first - centre - normal * (first - centre).dot(normal)).unitize().map_err(|_| err())?;
+    let x_axis = (first - centre - normal * (first - centre).dot(normal))
+        .unitize()
+        .map_err(|_| err())?;
     let y_axis = normal.cross(x_axis);
     let uv_of = |p: Point3| Point2::new((p - centre).dot(x_axis), (p - centre).dot(y_axis));
-    let (mut lo, mut hi) = (Point2::new(f64::MAX, f64::MAX), Point2::new(f64::MIN, f64::MIN));
+    let (mut lo, mut hi) = (
+        Point2::new(f64::MAX, f64::MAX),
+        Point2::new(f64::MIN, f64::MIN),
+    );
     for x in xs {
         let w = uv_of(*x);
         lo = Point2::new(lo.x.min(w.x), lo.y.min(w.y));
@@ -1027,31 +1189,44 @@ pub fn chamfer_corner_edge_geom(k: &Kernel, pseudo: &mut FilletBrep, corner: &mu
         uv_curves.push(uv);
         orients.push(OrientType::Same);
     }
-    event.faces = vec![CornerFace { surface, curves_3d, uv_curves, orients }];
+    event.faces = vec![CornerFace {
+        surface,
+        curves_3d,
+        uv_curves,
+        orients,
+    }];
     Ok(())
 }
 
 /// A straight UV line from `a` to `b` over `ivl`.
 fn uv_segment(a: Point2, b: Point2, ivl: [f64; 2]) -> Result<Curve> {
     let points = [Point3::new(a.x, a.y, 0.0), Point3::new(b.x, b.y, 0.0)];
-    Ok(Curve::from(BSplineCurve::create_canonical(&CanonicalData {
-        dim: 2,
-        degree: 1,
-        control_points: &points,
-        form: BSplineCurveForm::Unspecified,
-        knot_multiplicities: &[2, 2],
-        knots: &ivl,
-        knot_type: KnotType::Unspecified,
-        weights: None,
-        trim: None,
-    })?))
+    Ok(Curve::from(BSplineCurve::create_canonical(
+        &CanonicalData {
+            dim: 2,
+            degree: 1,
+            control_points: &points,
+            form: BSplineCurveForm::Unspecified,
+            knot_multiplicities: &[2, 2],
+            knots: &ivl,
+            knot_type: KnotType::Unspecified,
+            weights: None,
+            trim: None,
+        },
+    )?))
 }
 
 /// The bilinear patch over `span x span` with corners `p00` (`(lo, lo)`), `p10` (u at its
 /// top), `p11` and `p01` (v at its top), bounded by its four sides counterclockwise in its
 /// parameters from `p00`: each side the line between its corners and, in the parameters,
 /// the straight side of the square (exact: a bilinear patch is linear along its sides).
-fn bilinear_face(p00: Point3, p10: Point3, p11: Point3, p01: Point3, span: [f64; 2]) -> Result<CornerFace> {
+fn bilinear_face(
+    p00: Point3,
+    p10: Point3,
+    p11: Point3,
+    p01: Point3,
+    span: [f64; 2],
+) -> Result<CornerFace> {
     let (lo, hi) = (span[0], span[1]);
     let net = BSplineSurface::create_canonical(&CanonicalSurfaceData {
         u_degree: 1,
@@ -1066,17 +1241,29 @@ fn bilinear_face(p00: Point3, p10: Point3, p11: Point3, p01: Point3, span: [f64;
         weights: None,
         uv_domain: None,
     })?;
-    let corners = [(p00, Point2::new(lo, lo)), (p10, Point2::new(hi, lo)), (p11, Point2::new(hi, hi)), (p01, Point2::new(lo, hi))];
+    let corners = [
+        (p00, Point2::new(lo, lo)),
+        (p10, Point2::new(hi, lo)),
+        (p11, Point2::new(hi, hi)),
+        (p01, Point2::new(lo, hi)),
+    ];
     let mut curves_3d = Vec::new();
     let mut uv_curves = Vec::new();
     for (i, &(p, a)) in corners.iter().enumerate() {
-        let (q, b) = *corners.get((i + 1) % 4).ok_or_else(|| SolidError::sm_err(OP_EDGES))?;
+        let (q, b) = *corners
+            .get((i + 1) % 4)
+            .ok_or_else(|| SolidError::sm_err(OP_EDGES))?;
         let curve = Curve::from(Line::create_line_segment(3, p, q, None)?);
         let ivl = curve.natural_interval();
         uv_curves.push(uv_segment(a, b, [ivl.min(), ivl.max()])?);
         curves_3d.push(curve);
     }
-    Ok(CornerFace { surface: Surface::from(net), curves_3d, uv_curves, orients: vec![OrientType::Same; 4] })
+    Ok(CornerFace {
+        surface: Surface::from(net),
+        curves_3d,
+        uv_curves,
+        orients: vec![OrientType::Same; 4],
+    })
 }
 
 /// The corner patch's faces (module docs): n bilinear quadrilaterals round the crossings'
@@ -1097,14 +1284,27 @@ fn patch_faces(event: &mut ChamferCorner, patch: &ChamferPatch) -> Result<()> {
     if n != xs.len() || n < 4 {
         return Err(err());
     }
-    let at = |m: usize| -> Result<Point3> { patch.around.get(m % n).and_then(|&i| xs.get(i)).copied().ok_or_else(err) };
+    let at = |m: usize| -> Result<Point3> {
+        patch
+            .around
+            .get(m % n)
+            .and_then(|&i| xs.get(i))
+            .copied()
+            .ok_or_else(err)
+    };
     let mut faces = Vec::new();
     if n == 4 {
         faces.push(bilinear_face(at(0)?, at(1)?, at(2)?, at(3)?, [-1.0, 1.0])?);
     } else {
         for m in 0..n {
             let (prev, x, next) = (at(m + n - 1)?, at(m)?, at(m + 1)?);
-            faces.push(bilinear_face(patch.centre, (prev + x) * 0.5, x, (x + next) * 0.5, [0.0, 1.0])?);
+            faces.push(bilinear_face(
+                patch.centre,
+                (prev + x) * 0.5,
+                x,
+                (x + next) * 0.5,
+                [0.0, 1.0],
+            )?);
         }
     }
     event.faces = faces;
@@ -1121,7 +1321,10 @@ fn patch_faces(event: &mut ChamferCorner, patch: &ChamferPatch) -> Result<()> {
 ///
 /// [`SolidError::null_pointer`] without a face, the fillet B-rep or a new face; those of the
 /// face construction.
-pub fn create_chamfer_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_, '_>) -> Result<()> {
+pub fn create_chamfer_patch(
+    corner: &mut FilletCorner,
+    env: &mut CornerPatchEnv<'_, '_>,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_PATCH);
     let event = corner.chamfer_corner.as_mut().ok_or_else(nul)?;
     let faces = std::mem::take(&mut event.faces);
@@ -1169,12 +1372,21 @@ mod tests {
     /// u = 0, each normal positive into the corner.
     fn square(widths: [f64; 3]) -> (Vec<Vec3>, Vec<ChamferPlane>) {
         let t = [Vec3::X, Vec3::Y, Vec3::Z];
-        let w: Vec<ChamferWidth> = widths.iter().map(|&d| ChamferWidth::Offsets { prev: d, next: d }).collect();
+        let w: Vec<ChamferWidth> = widths
+            .iter()
+            .map(|&d| ChamferWidth::Offsets { prev: d, next: d })
+            .collect();
         let planes = chamfer_planes(&t, &w).unwrap();
         for ((_, s), d) in planes.iter().zip(widths) {
-            assert!((s[0] - d).abs() < 1e-15 && (s[1] - d).abs() < 1e-15, "{s:?}");
+            assert!(
+                (s[0] - d).abs() < 1e-15 && (s[1] - d).abs() < 1e-15,
+                "{s:?}"
+            );
         }
-        (vec![Vec3::Y, Vec3::Z, Vec3::X], planes.into_iter().map(|(p, _)| p).collect())
+        (
+            vec![Vec3::Y, Vec3::Z, Vec3::X],
+            planes.into_iter().map(|(p, _)| p).collect(),
+        )
     }
 
     /// `unequal_chamfers_at_a_corner`: setbacks a = 2 (along u), b = 3 (v), c = 4 (w):
@@ -1187,11 +1399,18 @@ mod tests {
         // X on v = 0 (chamfers w: u + v = 4 and u: v + w = 2): (4, 0, 2); on w = 0:
         // (3, 2, 0); on u = 0: (0, 4, 3)
         let xs = crossings(&mu, &planes, &[1.0; 3]).unwrap();
-        let want = [Vec3::new(4.0, 0.0, 2.0), Vec3::new(3.0, 2.0, 0.0), Vec3::new(0.0, 4.0, 3.0)];
+        let want = [
+            Vec3::new(4.0, 0.0, 2.0),
+            Vec3::new(3.0, 2.0, 0.0),
+            Vec3::new(0.0, 4.0, 3.0),
+        ];
         for (x, w) in xs.iter().zip(want) {
             assert!((*x - w).length() < 1e-14, "{x:?} {w:?}");
         }
-        assert!(mitre_tests(&mu, &planes, &[1.0; 3]).unwrap().iter().all(|&g| g > 0.0));
+        assert!(mitre_tests(&mu, &planes, &[1.0; 3])
+            .unwrap()
+            .iter()
+            .all(|&g| g > 0.0));
         // the facet 10u + 9v + 4w = 48 holds V on its negative side and M on V's side
         let (n, d) = facet_plane(&xs, 1e-12).unwrap();
         let want = Vec3::new(10.0, 9.0, 4.0) * (1.0 / 197.0_f64.sqrt());
@@ -1204,7 +1423,10 @@ mod tests {
     #[test]
     fn a_chamfer_too_wide_has_its_bound() {
         let (mu, planes) = square([1.0, 1.0, 3.0]);
-        assert!(mitre_tests(&mu, &planes, &[1.0; 3]).unwrap().iter().any(|&g| g < 0.0));
+        assert!(mitre_tests(&mu, &planes, &[1.0; 3])
+            .unwrap()
+            .iter()
+            .any(|&g| g < 0.0));
         let (i, hi) = too_wide(&mu, &planes).unwrap();
         assert_eq!(i, 2);
         assert!((hi - 2.0 / 3.0).abs() < 1e-15, "{hi}");
@@ -1227,7 +1449,14 @@ mod tests {
         let qa = Vec3::new(1.0, 0.0, 0.0);
         let qb = Vec3::new(phi.cos(), phi.sin(), 0.0);
         let t = [qa, Vec3::Z, qb];
-        let planes = chamfer_planes(&t, &[ChamferWidth::Offsets { prev: 2.0, next: 2.0 }; 3]).unwrap();
+        let planes = chamfer_planes(
+            &t,
+            &[ChamferWidth::Offsets {
+                prev: 2.0,
+                next: 2.0,
+            }; 3],
+        )
+        .unwrap();
         let s = planes.get(1).unwrap().1;
         assert!((s[0] - 2.0 / 3.0_f64.sqrt()).abs() < 1e-14, "{s:?}");
     }
@@ -1273,13 +1502,18 @@ mod tests {
                 Vec3::new(a.cos(), a.sin(), 0.0)
             })
             .collect();
-        let t: Vec<Vec3> = u.iter().map(|uk| Vec3::new(-uk.x, -uk.y, -eps / 2.0).unitize().unwrap()).collect();
+        let t: Vec<Vec3> = u
+            .iter()
+            .map(|uk| Vec3::new(-uk.x, -uk.y, -eps / 2.0).unitize().unwrap())
+            .collect();
         let planes = chamfer_planes(&t, &[ChamferWidth::Offsets { prev: r, next: r }; 3]).unwrap();
         let s = planes[0].1[0];
         let mu = (0..3)
             .map(|i| {
                 let k = (i + 1) % 3;
-                let m = Vec3::new(eps * u[k].x, eps * u[k].y, 1.0).unitize().unwrap();
+                let m = Vec3::new(eps * u[k].x, eps * u[k].y, 1.0)
+                    .unitize()
+                    .unwrap();
                 // the ridge not in face k is ridge k
                 if m.dot(t[k]) < 0.0 {
                     -m
@@ -1318,6 +1552,9 @@ mod tests {
         let error = points_error(&mu, &planes, &xs, s);
         assert!(error < 0.5 * GATE * (1.0 + s), "{error}");
         let m = mitre_point(&planes, &ones).unwrap();
-        assert!((m - Vec3::new(0.0, 0.0, -5.0 / 16.0)).length() < 1e-14, "{m:?}");
+        assert!(
+            (m - Vec3::new(0.0, 0.0, -5.0 / 16.0)).length() < 1e-14,
+            "{m:?}"
+        );
     }
 }

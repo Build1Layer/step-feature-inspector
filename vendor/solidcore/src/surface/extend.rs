@@ -202,7 +202,12 @@ impl Extended {
     /// The side of the result's box that side `s` of the source's is on.
     #[must_use]
     pub fn side_of(&self, s: BoxSide) -> BoxSide {
-        BoxSide::ALL.iter().position(|&x| x == s).and_then(|i| self.sides.get(i)).copied().unwrap_or(s)
+        BoxSide::ALL
+            .iter()
+            .position(|&x| x == s)
+            .and_then(|i| self.sides.get(i))
+            .copied()
+            .unwrap_or(s)
     }
 }
 
@@ -215,7 +220,10 @@ impl Surface {
     /// Those of the natural box query.
     pub fn is_whole_box(&self, k: &Kernel, dom: &Extent2d) -> Result<bool> {
         let n = self.natural_uv_domain_with_nurb(k)?;
-        Ok(n.min().x == dom.min().x && n.min().y == dom.min().y && n.max().x == dom.max().x && n.max().y == dom.max().y)
+        Ok(n.min().x == dom.min().x
+            && n.min().y == dom.min().y
+            && n.max().x == dom.max().x
+            && n.max().y == dom.max().y)
     }
 }
 
@@ -249,7 +257,14 @@ impl Surface {
     ///   ([`ExtendRefusal::NotExact`]);
     /// - `NotConverged`: the distance not bracketed or not met;
     /// - those of [`Surface::continued`], [`Surface::length_across_side`] and knot insertion.
-    pub fn extended_by_distance(&self, k: &Kernel, dom: &Extent2d, side: BoxSide, how: Continuity, distance: f64) -> Result<Option<Extended>> {
+    pub fn extended_by_distance(
+        &self,
+        k: &Kernel,
+        dom: &Extent2d,
+        side: BoxSide,
+        how: Continuity,
+        distance: f64,
+    ) -> Result<Option<Extended>> {
         self.extended_by_distance_at(k, dom, dom, side, how, distance)
     }
 
@@ -267,7 +282,10 @@ impl Surface {
         distance: f64,
     ) -> Result<Option<Extended>> {
         if !(distance.is_finite() && distance > 0.0) {
-            return Err(SolidError::invalid_input(OP, "the distance is not finite and positive"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the distance is not finite and positive",
+            ));
         }
         if let SurfaceKind::OffsetSurface(o) = self.kind() {
             return offset_extended(k, o, dom, at, side, how, distance);
@@ -276,14 +294,22 @@ impl Surface {
             return blend::blend_extended(k, pb, dom, at, side, distance);
         }
         let analytic = AnalyticSupport::of(self).is_some();
-        let form = crate::blend::fillet_section::station::as_b_spline(k, self)?
-            .ok_or(SolidError::Unsupported { operation: OP, reason: "the surface has no exact B-spline form" })?;
+        let form = crate::blend::fillet_section::station::as_b_spline(k, self)?.ok_or(
+            SolidError::Unsupported {
+                operation: OP,
+                reason: "the surface has no exact B-spline form",
+            },
+        )?;
         let net = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
         let degree = if side.is_u() { net.p() } else { net.q() };
         let local = Local::of(net, side);
         let fixed = side.at(dom);
         let made = |source: &Local, product: bool, e: f64| -> Result<Option<Made>> {
-            let grown = if product { Some(source.ruled_product(e)?).filter(Local::is_positive) } else { source.extended(how, e)? };
+            let grown = if product {
+                Some(source.ruled_product(e)?).filter(Local::is_positive)
+            } else {
+                source.extended(how, e)?
+            };
             let Some(grown) = grown else {
                 return Ok(None);
             };
@@ -293,10 +319,16 @@ impl Surface {
             }
             let bound = grown.bound();
             let out = grown.surface(side)?;
-            Ok(Some((Some(Surface::from(BSplineSurface::from_gw_nurb(&out))), bound)))
+            Ok(Some((
+                Some(Surface::from(BSplineSurface::from_gw_nurb(&out))),
+                bound,
+            )))
         };
         // a length past the measure's leaf budget is no measurement, as a leaf not converged
-        let across = |m: &Option<Surface>| match m.as_ref().map(|s| s.length_across_side(k, at, side, REL)) {
+        let across = |m: &Option<Surface>| match m
+            .as_ref()
+            .map(|s| s.length_across_side(k, at, side, REL))
+        {
             None | Some(Err(SolidError::NotConverged { .. })) => Ok(None),
             Some(Ok(a)) => Ok(Some(a)),
             Some(Err(e)) => Err(e),
@@ -309,8 +341,14 @@ impl Surface {
             // view of the side (not clamped there), there is no such step to test, and the
             // widening needs none.
             if let Ok(source) = &local {
-                let end = if side.is_high() { source.end()? } else { -source.end()? };
-                if fixed == end && below_least_step(&|e| made(source, false, e), &across, source, distance)? {
+                let end = if side.is_high() {
+                    source.end()?
+                } else {
+                    -source.end()?
+                };
+                if fixed == end
+                    && below_least_step(&|e| made(source, false, e), &across, source, distance)?
+                {
                     return Ok(None);
                 }
             }
@@ -318,26 +356,37 @@ impl Surface {
             return widened(k, self, dom, side, distance).map(Some);
         }
         let source = local?;
-        let end = if side.is_high() { source.end()? } else { -source.end()? };
+        let end = if side.is_high() {
+            source.end()?
+        } else {
+            -source.end()?
+        };
         if analytic {
             AnalyticSupport::check(k, self)?;
         }
         if fixed != end {
-            return Err(SolidError::invalid_input(OP, "the side is not the end of the surface's B-spline form"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the side is not the end of the surface's B-spline form",
+            ));
         }
         let solved = match solve(&|e| made(&source, false, e), &across, &source, distance) {
             // past the rows' reach: the ruled surface itself (#2878), or the refusal naming
             // the longer of the two forms' distances
-            Err(SolidError::ExtendRefused { refusal: ExtendRefusal::NotExact, distance: named, .. })
-                if how == Continuity::Ruled && source.has_product_form() =>
-            {
+            Err(SolidError::ExtendRefused {
+                refusal: ExtendRefusal::NotExact,
+                distance: named,
+                ..
+            }) if how == Continuity::Ruled && source.has_product_form() => {
                 match solve(&|e| made(&source, true, e), &across, &source, distance) {
-                    Err(SolidError::ExtendRefused { refusal: ExtendRefusal::NotExact, distance: reached, .. }) => {
-                        Err(not_exact(match (named, reached) {
-                            (Some(x), Some(y)) => Some(x.max(y)),
-                            (x, y) => x.or(y),
-                        }))
-                    }
+                    Err(SolidError::ExtendRefused {
+                        refusal: ExtendRefusal::NotExact,
+                        distance: reached,
+                        ..
+                    }) => Err(not_exact(match (named, reached) {
+                        (Some(x), Some(y)) => Some(x.max(y)),
+                        (x, y) => x.or(y),
+                    })),
                     other => other,
                 }
             }
@@ -355,16 +404,30 @@ impl Surface {
         // (a): the source's net and knots, bit for bit, over its box; the Ruled product form
         // writes the source of degree 2 q across, within its rounding bound (#2878)
         let SurfaceKind::BSpline(b) = surface.kind() else {
-            return Err(SolidError::port_invariant(OP, "the extension is not a B-spline"));
+            return Err(SolidError::port_invariant(
+                OP,
+                "the extension is not a B-spline",
+            ));
         };
         let out = b.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
-        let regraded = if side.is_u() { out.q() != net.q() } else { out.p() != net.p() };
+        let regraded = if side.is_u() {
+            out.q() != net.q()
+        } else {
+            out.p() != net.p()
+        };
         if !regraded && !keeps(net, out, side)? {
-            return Err(SolidError::port_invariant(OP, "the extension moved the source's net"));
+            return Err(SolidError::port_invariant(
+                OP,
+                "the extension moved the source's net",
+            ));
         }
         Ok(Some(Extended {
             surface,
-            source: if regraded { source.product_source_bound()? } else { 0.0 },
+            source: if regraded {
+                source.product_source_bound()?
+            } else {
+                0.0
+            },
             extension,
             across: enclosure,
             dom: *dom,
@@ -390,18 +453,35 @@ fn offset_extended(
     how: Continuity,
     distance: f64,
 ) -> Result<Option<Extended>> {
-    let Some(base) = o.base_surface().extended_by_distance_at(k, dom, at, side, how, distance)? else {
+    let Some(base) = o
+        .base_surface()
+        .extended_by_distance_at(k, dom, at, side, how, distance)?
+    else {
         return Ok(None);
     };
-    let surface = Surface::from(OffsetSurface::new(k, o.offset_distance(), base.surface, true, SS_UNKNOWN)?);
+    let surface = Surface::from(OffsetSurface::new(
+        k,
+        o.offset_distance(),
+        base.surface,
+        true,
+        SS_UNKNOWN,
+    )?);
     Ok(Some(Extended { surface, ..base }))
 }
 
 /// Natural on an analytic: the same surface widened, its face box on its own parameters and
 /// the across length measured there.
-fn widened(k: &Kernel, s: &Surface, dom: &Extent2d, side: BoxSide, distance: f64) -> Result<Extended> {
+fn widened(
+    k: &Kernel,
+    s: &Surface,
+    dom: &Extent2d,
+    side: BoxSide,
+    distance: f64,
+) -> Result<Extended> {
     let grown = s.continued(k, dom, side, distance)?;
-    let map = |uv: Point2| -> Result<Point2> { grown.convert_uv_from_step_to_nurbs(k, s.convert_uv_from_nurbs_to_step(k, uv)?) };
+    let map = |uv: Point2| -> Result<Point2> {
+        grown.convert_uv_from_step_to_nurbs(k, s.convert_uv_from_nurbs_to_step(k, uv)?)
+    };
     let (a, b) = (map(dom.min())?, map(dom.max())?);
     let on = Extent2d::from_bounds(a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y));
     // the side each side of the face maps to: the one of the same direction nearer its middle
@@ -409,17 +489,37 @@ fn widened(k: &Kernel, s: &Surface, dom: &Extent2d, side: BoxSide, distance: f64
     for (to, from) in sides.iter_mut().zip(BoxSide::ALL) {
         let mid = map(from.point(dom, 0.5))?;
         let at = if from.is_u() { mid.x } else { mid.y };
-        let (lo, hi) = if from.is_u() { (BoxSide::UMin, BoxSide::UMax) } else { (BoxSide::VMin, BoxSide::VMax) };
-        *to = if (at - hi.at(&on)).abs() <= (at - lo.at(&on)).abs() { hi } else { lo };
+        let (lo, hi) = if from.is_u() {
+            (BoxSide::UMin, BoxSide::UMax)
+        } else {
+            (BoxSide::VMin, BoxSide::VMax)
+        };
+        *to = if (at - hi.at(&on)).abs() <= (at - lo.at(&on)).abs() {
+            hi
+        } else {
+            lo
+        };
     }
-    let to = BoxSide::ALL.iter().position(|&x| x == side).and_then(|i| sides.get(i)).copied().ok_or_else(op_err)?;
+    let to = BoxSide::ALL
+        .iter()
+        .position(|&x| x == side)
+        .and_then(|i| sides.get(i))
+        .copied()
+        .ok_or_else(op_err)?;
     let across = grown.length_across_side(k, &on, to, REL)?;
     // the widened's length across is the distance, by its closed form: checked as any
     // extension's is
     if !matches!(says(Some(&across), 0.0, distance), Says::Met) {
         return Err(not_exact(None));
     }
-    Ok(Extended { surface: grown, source: 0.0, extension: 0.0, across, dom: on, sides })
+    Ok(Extended {
+        surface: grown,
+        source: 0.0,
+        extension: 0.0,
+        across,
+        dom: on,
+        sides,
+    })
 }
 
 /// Whether the across length `b` of an extension whose construction bound is `extension` is
@@ -427,7 +527,10 @@ fn widened(k: &Kernel, s: &Surface, dom: &Extent2d, side: BoxSide, distance: f64
 /// `1e-9 d`, and its rounding part and the extension's rounding bound each at most `1e-6 d`
 /// (owner).
 fn exact(b: &Across, extension: f64, d: f64) -> bool {
-    b.converged && b.truncation <= STOP * d && b.rounding <= ROUNDING * d && extension <= ROUNDING * d
+    b.converged
+        && b.truncation <= STOP * d
+        && b.rounding <= ROUNDING * d
+        && extension <= ROUNDING * d
 }
 
 /// What an ask's across length proves of the distance `d`.
@@ -511,7 +614,11 @@ fn below_least_step(
 }
 
 fn not_exact(distance: Option<f64>) -> SolidError {
-    SolidError::ExtendRefused { operation: OP, refusal: ExtendRefusal::NotExact, distance }
+    SolidError::ExtendRefused {
+        operation: OP,
+        refusal: ExtendRefusal::NotExact,
+        distance,
+    }
 }
 
 /// The extension parameter solved for the distance `d`: bracketed by scaling the ask by `d`
@@ -586,7 +693,12 @@ fn solve(
     // an ask, or the longest positive one below it when its weights are not: the ask made,
     // its surface and its across length
     let try_ask = |e: f64| -> Result<Option<Asked>> {
-        let e = if e >= bad.get() { 0.5 * (good.get() + bad.get()) } else { e }.max(least);
+        let e = if e >= bad.get() {
+            0.5 * (good.get() + bad.get())
+        } else {
+            e
+        }
+        .max(least);
         if let Some(s) = made(e)? {
             good.set(good.get().max(e));
             let b = across(&s.0)?;
@@ -610,7 +722,11 @@ fn solve(
         bad.set(hi);
         let longest = if lo > 0.0 { made(lo)? } else { None };
         let Some(s) = longest else {
-            return Err(SolidError::ExtendRefused { operation: OP, refusal: ExtendRefusal::WeightVanishes, distance: None });
+            return Err(SolidError::ExtendRefused {
+                operation: OP,
+                refusal: ExtendRefusal::WeightVanishes,
+                distance: None,
+            });
         };
         let b = across(&s.0)?;
         if matches!(says(b.as_ref(), s.1, d), Says::Met | Says::Past(_)) {
@@ -631,7 +747,10 @@ fn solve(
                 let b = across(&s.0)?;
                 if let Some(l) = workable(b.as_ref(), s.1) {
                     longest = Some(longest.map_or(l, |x| x.max(l)));
-                    let tighter = reaching.as_ref().and_then(|r| r.2.as_ref()).is_none_or(|r| l < r.enclosure.lower);
+                    let tighter = reaching
+                        .as_ref()
+                        .and_then(|r| r.2.as_ref())
+                        .is_none_or(|r| l < r.enclosure.lower);
                     // reaching d: past it, or meeting it to the stop (a back-off from a
                     // longest positive ask a few ulps off the one a distance was named
                     // from measures that distance to the stop, not always past it)
@@ -658,7 +777,11 @@ fn solve(
                 longest = Some(l);
             }
         }
-        Err(SolidError::ExtendRefused { operation: OP, refusal: ExtendRefusal::WeightVanishes, distance: longest })
+        Err(SolidError::ExtendRefused {
+            operation: OP,
+            refusal: ExtendRefusal::WeightVanishes,
+            distance: longest,
+        })
     };
     // an ask whose length is not measured to the stop: the longest ask below it that is, by
     // halving (`made` and the measure at each). Reaching d, it bounds the bracket from above;
@@ -682,7 +805,9 @@ fn solve(
         ask = made_ask;
         let f = match says(b.as_ref(), s.1, d) {
             Says::Met => return finish(s, b),
-            Says::Past(_) | Says::Unproved if ask <= least && reaches(b.as_ref(), s.1, d) => return finish(s, b),
+            Says::Past(_) | Says::Unproved if ask <= least && reaches(b.as_ref(), s.1, d) => {
+                return finish(s, b)
+            }
             Says::Short(f) => {
                 short = Some((ask, f));
                 if let Some(l) = workable(b.as_ref(), s.1) {
@@ -728,7 +853,10 @@ fn solve(
         if past.is_none() && reach.is_some() {
             return Err(not_exact(reach));
         }
-        return Err(SolidError::NotConverged { operation: OP, iterations: u32::try_from(BRACKET_TRIES).unwrap_or(u32::MAX) });
+        return Err(SolidError::NotConverged {
+            operation: OP,
+            iterations: u32::try_from(BRACKET_TRIES).unwrap_or(u32::MAX),
+        });
     };
     let mut moved = Moved::Neither;
     // the bracket closed on two neighbouring asks, one short of d and one past it, none
@@ -737,7 +865,11 @@ fn solve(
     let mut closed = false;
     for _ in 0..SOLVE_TRIES {
         let x = hi - fhi * (hi - lo) / (fhi - flo);
-        let x = if x > lo.min(hi) && x < lo.max(hi) { x } else { 0.5 * (lo + hi) };
+        let x = if x > lo.min(hi) && x < lo.max(hi) {
+            x
+        } else {
+            0.5 * (lo + hi)
+        };
         if !(x > lo.min(hi) && x < lo.max(hi)) {
             closed = true;
             break;
@@ -773,7 +905,10 @@ fn solve(
     if closed {
         return Err(not_exact(reach));
     }
-    Err(SolidError::NotConverged { operation: OP, iterations: u32::try_from(SOLVE_TRIES).unwrap_or(u32::MAX) })
+    Err(SolidError::NotConverged {
+        operation: OP,
+        iterations: u32::try_from(SOLVE_TRIES).unwrap_or(u32::MAX),
+    })
 }
 
 /// Whether the across length `b` of an extension whose bound is `extension` is measured
@@ -782,7 +917,9 @@ fn solve(
 /// that reaches `d` is the shortest the side carries; one whose enclosure merely holds `d`
 /// may be short of it, and is not accepted there.
 fn reaches(b: Option<&Across>, extension: f64, d: f64) -> bool {
-    b.is_some_and(|b| b.converged && extension.is_finite() && b.enclosure.lower >= d - stop_allowance(b, d))
+    b.is_some_and(|b| {
+        b.converged && extension.is_finite() && b.enclosure.lower >= d - stop_allowance(b, d)
+    })
 }
 
 /// A met ask's extension and its length (met implies a length).
@@ -813,7 +950,12 @@ type Try = Option<(f64, f64)>;
 type H = [f64; 4];
 
 fn lin(a: f64, x: H, b: f64, y: H) -> H {
-    [a * x[0] + b * y[0], a * x[1] + b * y[1], a * x[2] + b * y[2], a * x[3] + b * y[3]]
+    [
+        a * x[0] + b * y[0],
+        a * x[1] + b * y[1],
+        a * x[2] + b * y[2],
+        a * x[3] + b * y[3],
+    ]
 }
 
 fn sub(x: H, y: H) -> H {
@@ -866,27 +1008,49 @@ impl Local {
                 [c.x, c.y, c.z, c.w]
             }
         };
-        let (q, across) = if side.is_u() { (net.q(), net.v_knots()) } else { (net.p(), net.u_knots()) };
+        let (q, across) = if side.is_u() {
+            (net.q(), net.v_knots())
+        } else {
+            (net.p(), net.u_knots())
+        };
         let (rows, knots, p): (Vec<Vec<H>>, &[f64], usize) = if side.is_u() {
             let cols = cpts.first().map_or(0, Vec::len);
-            let rows = (0..cols).map(|j| cpts.iter().filter_map(|r| r.get(j)).map(h).collect()).collect();
+            let rows = (0..cols)
+                .map(|j| cpts.iter().filter_map(|r| r.get(j)).map(h).collect())
+                .collect();
             (rows, net.u_knots(), net.p())
         } else {
             let rows = cpts.iter().map(|r| r.iter().map(h).collect()).collect();
             (rows, net.v_knots(), net.q())
         };
-        let mut l = Self { rows, knots: knots.to_vec(), p, rational, err: 0.0, err_w: 0.0, q, frame: None, across: across.to_vec() };
+        let mut l = Self {
+            rows,
+            knots: knots.to_vec(),
+            p,
+            rational,
+            err: 0.0,
+            err_w: 0.0,
+            q,
+            frame: None,
+            across: across.to_vec(),
+        };
         if !side.is_high() {
             l.reverse();
         }
         if l.p == 0 || l.rows.iter().any(|r| r.len() <= l.p) {
-            return Err(SolidError::invalid_input(OP, "the net is too small to extend"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the net is too small to extend",
+            ));
         }
         // clamped at the side: the end knot p + 1 times
         let b = l.end()?;
         let clamped = l.knots.iter().rev().take(l.p + 1).all(|&x| x == b);
         if !clamped {
-            return Err(SolidError::invalid_input(OP, "the surface's form is not clamped at the side"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the surface's form is not clamped at the side",
+            ));
         }
         Ok(l)
     }
@@ -977,14 +1141,22 @@ impl Local {
         }
         let below = at.checked_sub(1).and_then(|i| self.knots.get(i)).copied();
         let above = self.knots.get(at).copied().filter(|&x| x < b);
-        let near =
-            [below, above].into_iter().flatten().filter(|&x| (x - refl).abs() < need).min_by(|&x, &y| (x - refl).abs().total_cmp(&(y - refl).abs()));
+        let near = [below, above]
+            .into_iter()
+            .flatten()
+            .filter(|&x| (x - refl).abs() < need)
+            .min_by(|&x, &y| (x - refl).abs().total_cmp(&(y - refl).abs()));
         Ok(near.map_or((refl, false), |x| (x, true)))
     }
 
     /// The knot `back` places before the end's `p + 1` copies (`u_n` for 0).
     fn before_end(&self, back: usize) -> Result<f64> {
-        self.knots.iter().rev().nth(self.p + 1 + back).copied().ok_or_else(op_err)
+        self.knots
+            .iter()
+            .rev()
+            .nth(self.p + 1 + back)
+            .copied()
+            .ok_or_else(op_err)
     }
 
     /// As a B-spline net.
@@ -1002,10 +1174,16 @@ impl Local {
         let across = std::mem::take(&mut self.across);
         if side.is_u() {
             let len = self.rows.first().map_or(0, Vec::len);
-            let net: Vec<Vec<CPoint>> = (0..len).map(|i| self.rows.iter().filter_map(|r| r.get(i)).map(c).collect()).collect();
+            let net: Vec<Vec<CPoint>> = (0..len)
+                .map(|i| self.rows.iter().filter_map(|r| r.get(i)).map(c).collect())
+                .collect();
             Net::new(net, self.p, self.q, self.knots, across)
         } else {
-            let net: Vec<Vec<CPoint>> = self.rows.iter().map(|r| r.iter().map(c).collect()).collect();
+            let net: Vec<Vec<CPoint>> = self
+                .rows
+                .iter()
+                .map(|r| r.iter().map(c).collect())
+                .collect();
             Net::new(net, self.q, self.p, across, self.knots)
         }
     }
@@ -1013,8 +1191,15 @@ impl Local {
     /// As a net extended in its own u, for knot insertion.
     fn as_net(&self) -> Result<Net> {
         let len = self.rows.first().map_or(0, Vec::len);
-        let net: Vec<Vec<CPoint>> =
-            (0..len).map(|i| self.rows.iter().filter_map(|r| r.get(i)).map(|x| CPoint::new(x[0], x[1], x[2], x[3])).collect()).collect();
+        let net: Vec<Vec<CPoint>> = (0..len)
+            .map(|i| {
+                self.rows
+                    .iter()
+                    .filter_map(|r| r.get(i))
+                    .map(|x| CPoint::new(x[0], x[1], x[2], x[3]))
+                    .collect()
+            })
+            .collect();
         let cols = self.rows.len();
         // a linear other direction over [0, 1] when the rows are two or more, else constant
         let (q, v) = if cols >= 2 {
@@ -1040,13 +1225,24 @@ impl Local {
         let net = insert_knot(&self.as_net()?, t, self.p - mult, Direction::U)?;
         let cpts = net.cpts();
         let cols = self.rows.len();
-        let rows = (0..cols).map(|j| cpts.iter().filter_map(|r| r.get(j)).map(|c| [c.x, c.y, c.z, c.w]).collect()).collect();
+        let rows = (0..cols)
+            .map(|j| {
+                cpts.iter()
+                    .filter_map(|r| r.get(j))
+                    .map(|c| [c.x, c.y, c.z, c.w])
+                    .collect()
+            })
+            .collect();
         // each inserted point a convex combination of two, `p - mult` times over: the
         // points' rounding, gamma_(3 (p - mult)) of the largest coordinate, on top of theirs
         let err = self.err + gamma(3 * (self.p - mult)) * self.size();
         // the weights the same way, of the largest weight: a weight's combination is made of
         // weights alone
-        let err_w = if self.rational { self.err_w + gamma(3 * (self.p - mult)) * self.weight_size() } else { 0.0 };
+        let err_w = if self.rational {
+            self.err_w + gamma(3 * (self.p - mult)) * self.weight_size()
+        } else {
+            0.0
+        };
         Ok(Self {
             rows,
             knots: net.u_knots().to_vec(),
@@ -1070,12 +1266,19 @@ impl Local {
         if !self.rational {
             return 0.0;
         }
-        self.rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x[3].abs()))
+        self.rows
+            .iter()
+            .flatten()
+            .fold(0.0_f64, |m, x| m.max(x[3].abs()))
     }
 
     /// The largest homogeneous coordinate.
     fn size(&self) -> f64 {
-        self.rows.iter().flatten().flatten().fold(0.0_f64, |m, x| m.max(x.abs()))
+        self.rows
+            .iter()
+            .flatten()
+            .flatten()
+            .fold(0.0_f64, |m, x| m.max(x.abs()))
     }
 
     /// A bound on the 3D distance of the surface of these rows from the exact construction's,
@@ -1107,13 +1310,21 @@ impl Local {
     /// Bernstein product's sum of at most `q + 1` terms, its coefficient of exact integers
     /// rounding three times, each term twice more.
     fn product_rounding(&self) -> Result<f64> {
-        let inserted: usize = interior_knots(&self.across, self.q)?.iter().map(|&(_, mult)| self.q.saturating_sub(mult)).sum();
+        let inserted: usize = interior_knots(&self.across, self.q)?
+            .iter()
+            .map(|&(_, mult)| self.q.saturating_sub(mult))
+            .sum();
         Ok(2.0 * gamma(6 * inserted) + gamma(self.q + 6))
     }
 
     /// Whether every weight is positive.
     fn is_positive(&self) -> bool {
-        !self.rational || self.rows.iter().flatten().all(|x| x[3] > 0.0 && x[3].is_finite())
+        !self.rational
+            || self
+                .rows
+                .iter()
+                .flatten()
+                .all(|x| x[3] > 0.0 && x[3].is_finite())
     }
 
     /// Whether Ruled has a form past the rows' reach: their end weight ratios differ past
@@ -1136,31 +1347,47 @@ impl Local {
     fn product_source_bound(&self) -> Result<f64> {
         let a = self.product_rounding()?;
         // each coordinate of a product is at most `s w`, `s` the largest of `H`, `w` of `W`
-        let w = self.rows.iter().filter_map(|r| r.last()).fold(0.0_f64, |m, x| m.max(x[3].abs()));
+        let w = self
+            .rows
+            .iter()
+            .filter_map(|r| r.last())
+            .fold(0.0_f64, |m, x| m.max(x[3].abs()));
         let m = self.size() * w;
         let (mut wmin, mut pmax) = (f64::INFINITY, 0.0_f64);
         for x in self.rows.iter().flatten() {
             wmin = wmin.min(x[3]);
             pmax = pmax.max((x[0].abs() + x[1].abs() + x[2].abs()) / x[3].abs());
         }
-        let wend = self.rows.iter().filter_map(|r| r.last()).fold(f64::INFINITY, |m, x| m.min(x[3]));
+        let wend = self
+            .rows
+            .iter()
+            .filter_map(|r| r.last())
+            .fold(f64::INFINITY, |m, x| m.min(x[3]));
         Ok(a * m * (2.0 + pmax) / (wmin * wend) * (1.0 + gamma(8)))
     }
 
     /// The extension by the parameter `e`, or `None` when a weight is not positive.
     fn extended(&self, how: Continuity, e: f64) -> Result<Option<Self>> {
         if !(e.is_finite() && e > 0.0) {
-            return Err(SolidError::invalid_input(OP, "the extension is not positive"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the extension is not positive",
+            ));
         }
         // a new end knot the knot fixup merges onto the side's or spreads (a span of no
         // length, or the joint moved), whatever the continuity
         if e < self.least_step()? {
-            return Err(SolidError::invalid_input(OP, "the extension is shorter than the side's knot can carry"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the extension is shorter than the side's knot can carry",
+            ));
         }
         let grown = match how {
             Continuity::Natural => self.natural(e)?,
             Continuity::Ruled => self.ruled(e)?,
-            Continuity::Tangent | Continuity::Curvature => self.mirrored_by(how == Continuity::Curvature, e)?,
+            Continuity::Tangent | Continuity::Curvature => {
+                self.mirrored_by(how == Continuity::Curvature, e)?
+            }
         };
         Ok(Some(grown).filter(Self::is_positive))
     }
@@ -1172,7 +1399,12 @@ impl Local {
         let keep = self.knots.len().checked_sub(1).ok_or_else(op_err)?;
         let mut all: Vec<f64> = self.knots.iter().take(keep).copied().collect();
         all.extend_from_slice(knots);
-        let rows = self.rows.iter().zip(ext).map(|(r, x)| r.iter().copied().chain(x).collect()).collect();
+        let rows = self
+            .rows
+            .iter()
+            .zip(ext)
+            .map(|(r, x)| r.iter().copied().chain(x).collect())
+            .collect();
         Ok(Self {
             rows,
             knots: all,
@@ -1195,7 +1427,10 @@ impl Local {
                 let x = r.last().ok_or_else(op_err)?;
                 let w = if self.rational { x[3] } else { 1.0 };
                 if !(w.is_finite() && w > 0.0) {
-                    return Err(SolidError::invalid_input(OP, "a weight that is not positive"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "a weight that is not positive",
+                    ));
                 }
                 Ok([x[0] / w, x[1] / w, x[2] / w])
             })
@@ -1233,12 +1468,19 @@ impl Local {
         while left > 0.0 {
             steps += 1;
             if steps > MAX_STEPS {
-                return Err(SolidError::Unsupported { operation: OP, reason: "the extension needs more mirror steps than its budget" });
+                return Err(SolidError::Unsupported {
+                    operation: OP,
+                    reason: "the extension needs more mirror steps than its budget",
+                });
             }
             // Curvature mirrors at most the last Bezier span a step, so its C2 point is
             // that span's end and the extension is continuous in e; Tangent mirrors
             // the whole piece (a prefix family in e either way)
-            let most = if curvature { cur.end()? - cur.before_end(0)? } else { cur.range()? };
+            let most = if curvature {
+                cur.end()? - cur.before_end(0)?
+            } else {
+                cur.range()?
+            };
             let least = cur.least_step()?;
             let b = cur.end()?;
             let wanted = left.min(most);
@@ -1325,7 +1567,11 @@ impl Local {
             }
         }
         local.err = self.err + gamma(2) * moved;
-        let span = if c > local.start()? { local.with_knot(c)? } else { local.clone() };
+        let span = if c > local.start()? {
+            local.with_knot(c)?
+        } else {
+            local.clone()
+        };
         let t = 1.0 + e / (b - c);
         let ext_local: Vec<Vec<H>> = span
             .rows
@@ -1334,7 +1580,11 @@ impl Local {
                 let mut level: Vec<H> = r.iter().rev().take(p + 1).rev().copied().collect();
                 let mut out = Vec::new();
                 while level.len() > 1 {
-                    level = level.iter().zip(level.iter().skip(1)).map(|(x, y)| lin(1.0 - t, *x, t, *y)).collect();
+                    level = level
+                        .iter()
+                        .zip(level.iter().skip(1))
+                        .map(|(x, y)| lin(1.0 - t, *x, t, *y))
+                        .collect();
                     if let Some(&last) = level.last() {
                         out.push(last);
                     }
@@ -1351,12 +1601,21 @@ impl Local {
         let err_local = amp * (span.err + gamma(3 * p + 3) * span.size());
         // the weights' own: not translated, combined of weights alone (none on a polynomial
         // net, its weights stored as exactly 1)
-        let err_local_w = if self.rational { amp * (span.err_w + gamma(3 * p + 3) * span.weight_size()) } else { 0.0 };
+        let err_local_w = if self.rational {
+            amp * (span.err_w + gamma(3 * p + 3) * span.weight_size())
+        } else {
+            0.0
+        };
         // the local frame's extent: its points' largest l1 size over their weight, the
         // smallest weight (the source's rows and the new ones), and the new rows translated
         // back, each coordinate one product and one sum
         let (mut wmin, mut pmax, mut back) = (f64::INFINITY, 0.0_f64, 0.0_f64);
-        for x in local.rows.iter().flatten().chain(ext_local.iter().flatten()) {
+        for x in local
+            .rows
+            .iter()
+            .flatten()
+            .chain(ext_local.iter().flatten())
+        {
             let w = if self.rational { x[3] } else { 1.0 };
             wmin = wmin.min(w);
             pmax = pmax.max((x[0].abs() + x[1].abs() + x[2].abs()) / w.abs());
@@ -1412,7 +1671,12 @@ impl Local {
         }
         // one rho for every row (any one keeps the surface C1); the largest keeps every
         // weight at least its row's end weight: w_n (1 + (i e / h) (rho - rho_j))
-        let rho = if self.rational { ends.iter().fold(f64::NEG_INFINITY, |m, (pn, pn1)| m.max(pn1[3] / pn[3])) } else { 1.0 };
+        let rho = if self.rational {
+            ends.iter()
+                .fold(f64::NEG_INFINITY, |m, (pn, pn1)| m.max(pn1[3] / pn[3]))
+        } else {
+            1.0
+        };
         let (mut err, mut err_w, mut ext) = (0.0_f64, 0.0_f64, Vec::new());
         for (pn, pn1) in ends {
             let leg = lin(rho, pn, -1.0, pn1);
@@ -1428,13 +1692,18 @@ impl Local {
             let m = |x: H| x.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
             err = err.max(gamma(6) * (m(pn) + c * pf * (rho.abs() * m(pn) + m(pn1))));
             // the weight coordinate the same way, of the weights alone
-            err_w = err_w.max(gamma(6) * (pn[3].abs() + c * pf * (rho.abs() * pn[3].abs() + pn1[3].abs())));
+            err_w = err_w
+                .max(gamma(6) * (pn[3].abs() + c * pf * (rho.abs() * pn[3].abs() + pn1[3].abs())));
             ext.push(q);
         }
         let knots = vec![b + e; p + 1];
         let mut out = self.joined(ext, &knots)?;
         out.err = self.err.max(err);
-        out.err_w = if self.rational { self.err_w.max(err_w) } else { 0.0 };
+        out.err_w = if self.rational {
+            self.err_w.max(err_w)
+        } else {
+            0.0
+        };
         Ok(out)
     }
 
@@ -1461,16 +1730,27 @@ impl Local {
             return Err(op_err());
         }
         let joints = interior_knots(&self.across, q)?;
-        let column = |i: usize| -> Result<Vec<H>> { self.rows.iter().map(|r| r.get(i).copied().ok_or_else(op_err)).collect() };
+        let column = |i: usize| -> Result<Vec<H>> {
+            self.rows
+                .iter()
+                .map(|r| r.get(i).copied().ok_or_else(op_err))
+                .collect()
+        };
         let end = column(n - 1)?;
         let before = column(n - 2)?;
-        let derivative: Vec<H> = end.iter().zip(&before).map(|(x, y)| lin(pf / h, *x, -pf / h, *y)).collect();
+        let derivative: Vec<H> = end
+            .iter()
+            .zip(&before)
+            .map(|(x, y)| lin(pf / h, *x, -pf / h, *y))
+            .collect();
         let hu = bezier_pieces(&derivative, &self.across, q)?;
         let end = bezier_pieces(&end, &self.across, q)?;
         let w: Vec<f64> = end.iter().map(|x| x[3]).collect();
         let wu: Vec<f64> = hu.iter().map(|x| x[3]).collect();
         let pm = product_matrix(q, q)?;
-        let written = (0..n).map(|i| times(&bezier_pieces(&column(i)?, &self.across, q)?, &w, &pm, q)).collect::<Result<Vec<Vec<H>>>>()?;
+        let written = (0..n)
+            .map(|i| times(&bezier_pieces(&column(i)?, &self.across, q)?, &w, &pm, q))
+            .collect::<Result<Vec<Vec<H>>>>()?;
         // past the joint: X1 + s X2, X1 = H W (the last column), X2 = H_u W - H W_u, whose
         // weight is exactly 0
         let x1 = written.last().ok_or_else(op_err)?;
@@ -1496,10 +1776,19 @@ impl Local {
             })
             .collect();
         let rows = (0..x1.len())
-            .map(|j| written.iter().map(|c| c.get(j).copied().ok_or_else(op_err)).collect::<Result<Vec<H>>>())
+            .map(|j| {
+                written
+                    .iter()
+                    .map(|c| c.get(j).copied().ok_or_else(op_err))
+                    .collect::<Result<Vec<H>>>()
+            })
             .collect::<Result<Vec<Vec<H>>>>()?;
         let a = self.product_rounding()? + gamma(8);
-        let wmax = self.rows.iter().flat_map(|r| r.iter().rev().take(2)).fold(0.0_f64, |m, x| m.max(x[3].abs()));
+        let wmax = self
+            .rows
+            .iter()
+            .flat_map(|r| r.iter().rev().take(2))
+            .fold(0.0_f64, |m, x| m.max(x[3].abs()));
         let m = self.size() * wmax;
         let form = Self {
             rows,
@@ -1527,8 +1816,17 @@ impl Local {
         let b = self.end()?;
         let a = self.start()?;
         let p = self.p;
-        let piece_src = if refl > a { self.with_knot(refl)? } else { self.clone() };
-        let inner: Vec<f64> = self.knots.iter().copied().filter(|&x| x > refl && x < b).collect();
+        let piece_src = if refl > a {
+            self.with_knot(refl)?
+        } else {
+            self.clone()
+        };
+        let inner: Vec<f64> = self
+            .knots
+            .iter()
+            .copied()
+            .filter(|&x| x > refl && x < b)
+            .collect();
         let len = inner.len() + p + 1;
         // the extension's knots after the joint: the inner knots mirrored, then the new end
         let mut knots: Vec<f64> = inner.iter().rev().map(|&x| 2.0 * b - x).collect();
@@ -1568,7 +1866,8 @@ impl Local {
             let (g1, g2) = (v1 - b, v2 - b);
             for (row, q) in self.rows.iter().zip(ext.iter_mut()) {
                 let mut back = row.iter().rev();
-                let (Some(&pn), Some(&pn1), Some(&pn2)) = (back.next(), back.next(), back.next()) else {
+                let (Some(&pn), Some(&pn1), Some(&pn2)) = (back.next(), back.next(), back.next())
+                else {
                     return Err(op_err());
                 };
                 let Some(&q1) = q.first() else {
@@ -1582,7 +1881,10 @@ impl Local {
                 }
                 // its rounding: gamma_12 of its terms' magnitudes, and q1's and the rows'
                 // errors carried by the formula's coefficients
-                let m = [pn, pn1, pn2, q1].iter().flatten().fold(0.0_f64, |m, c| m.max(c.abs()));
+                let m = [pn, pn1, pn2, q1]
+                    .iter()
+                    .flatten()
+                    .fold(0.0_f64, |m, c| m.max(c.abs()));
                 let gain = 1.0 + g2 * (2.0 * g1 / h1 * (1.0 / h1 + 1.0 / h2) + 2.0 / g1);
                 err = err.max(gain * (err + self.err) + gamma(12) * gain * m);
             }
@@ -1615,7 +1917,8 @@ fn origin_diameter(origins: &[[f64; 3]], q: usize) -> f64 {
 /// back's rounding `gamma_2 back` in each coordinate moves it at most `sqrt 3` of that; all over
 /// the least weight `wmin`.
 fn frame_bound(err: f64, err_w: f64, reach: f64, back: f64, wmin: f64) -> f64 {
-    ((2.0 * err + reach * err_w) * (1.0 + gamma(4)) + 2.0 * gamma(2) * back) / wmin * (1.0 + gamma(8))
+    ((2.0 * err + reach * err_w) * (1.0 + gamma(4)) + 2.0 * gamma(2) * back) / wmin
+        * (1.0 + gamma(8))
 }
 
 /// The map of the mirror at a row's end `pn` with the point `pn1` before it: the linear map of
@@ -1626,14 +1929,26 @@ fn frame_bound(err: f64, err_w: f64, reach: f64, back: f64, wmin: f64) -> f64 {
 /// leaves no tangent: the point reflection `2 pn - x` there.
 fn mirror(pn: H, pn1: H) -> (impl Fn(H) -> H, f64, f64) {
     let (wn, w1) = (pn[3], pn1[3]);
-    let nu = [w1 * pn[0] - wn * pn1[0], w1 * pn[1] - wn * pn1[1], w1 * pn[2] - wn * pn1[2]];
+    let nu = [
+        w1 * pn[0] - wn * pn1[0],
+        w1 * pn[1] - wn * pn1[1],
+        w1 * pn[2] - wn * pn1[2],
+    ];
     let rounding = |i: usize| {
-        let (a, b) = (pn.get(i).copied().unwrap_or(0.0), pn1.get(i).copied().unwrap_or(0.0));
+        let (a, b) = (
+            pn.get(i).copied().unwrap_or(0.0),
+            pn1.get(i).copied().unwrap_or(0.0),
+        );
         gamma(3) * ((w1 * a).abs() + (wn * b).abs())
     };
     let tangent = nu.iter().enumerate().any(|(i, x)| x.abs() > rounding(i));
     let nd = nu[0] * nu[0] + nu[1] * nu[1] + nu[2] * nu[2];
-    let n: H = [wn * nu[0], wn * nu[1], wn * nu[2], -(pn[0] * nu[0] + pn[1] * nu[1] + pn[2] * nu[2])];
+    let n: H = [
+        wn * nu[0],
+        wn * nu[1],
+        wn * nu[2],
+        -(pn[0] * nu[0] + pn[1] * nu[1] + pn[2] * nu[2]),
+    ];
     let d = sub(pn, pn1);
     let reflect = tangent && nd > 0.0;
     // how much L can grow an error (`1 + 2 |D| |n|_1 / nd` in the largest coordinate), and its
@@ -1680,7 +1995,10 @@ fn interior_knots(knots: &[f64], q: usize) -> Result<Vec<(f64, usize)>> {
     };
     let copies = |t: f64| knots.iter().filter(|&&x| x == t).count();
     if copies(lo) != q + 1 || copies(hi) != q + 1 {
-        return Err(SolidError::invalid_input(OP, "the surface's form is not clamped across the side"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the surface's form is not clamped across the side",
+        ));
     }
     let mut out: Vec<(f64, usize)> = Vec::new();
     for &t in knots.iter().filter(|&&x| x > lo && x < hi) {
@@ -1690,7 +2008,10 @@ fn interior_knots(knots: &[f64], q: usize) -> Result<Vec<(f64, usize)>> {
         }
     }
     if out.iter().any(|&(_, mult)| mult > q) {
-        return Err(SolidError::invalid_input(OP, "the surface's form is not continuous across the side"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the surface's form is not continuous across the side",
+        ));
     }
     Ok(out)
 }
@@ -1698,9 +2019,16 @@ fn interior_knots(knots: &[f64], q: usize) -> Result<Vec<(f64, usize)>> {
 /// (#2878) The curve of degree `q` over the clamped `knots` cut into its Bezier pieces: their
 /// points in order, `q + 1` a piece, consecutive pieces sharing their joint point.
 fn bezier_pieces(curve: &[H], knots: &[f64], q: usize) -> Result<Vec<H>> {
-    let pw = curve.iter().map(|x| CPoint::new(x[0], x[1], x[2], x[3])).collect();
+    let pw = curve
+        .iter()
+        .map(|x| CPoint::new(x[0], x[1], x[2], x[3]))
+        .collect();
     let mut out = Vec::new();
-    for (i, piece) in Curve::new(pw, q, knots.to_vec())?.decompose_bez()?.iter().enumerate() {
+    for (i, piece) in Curve::new(pw, q, knots.to_vec())?
+        .decompose_bez()?
+        .iter()
+        .enumerate()
+    {
         let points = piece.cpts().iter().copied().map(CPoint::to_array);
         out.extend(points.skip(usize::from(i > 0)));
     }
@@ -1764,7 +2092,11 @@ fn keeps(net: &Net, out: &Net, side: BoxSide) -> Result<bool> {
     // the source's knots but its end's last copy, at the kept end of the result's
     let keep = ka.len().checked_sub(1).ok_or_else(op_err)?;
     let shift = kb.len().checked_sub(ka.len()).ok_or_else(op_err)?;
-    let knots_kept = if side.is_high() { ka.iter().take(keep).eq(kb.iter().take(keep)) } else { ka.iter().skip(1).eq(kb.iter().skip(shift + 1)) };
+    let knots_kept = if side.is_high() {
+        ka.iter().take(keep).eq(kb.iter().take(keep))
+    } else {
+        ka.iter().skip(1).eq(kb.iter().skip(shift + 1))
+    };
     if !knots_kept {
         return Ok(false);
     }
@@ -1773,7 +2105,9 @@ fn keeps(net: &Net, out: &Net, side: BoxSide) -> Result<bool> {
     let points_kept = if side.is_u() {
         let shift = b.len().checked_sub(a.len()).ok_or_else(op_err)?;
         let skip = if side.is_high() { 0 } else { shift };
-        a.iter().zip(b.iter().skip(skip)).all(|(ra, rb)| ra.len() == rb.len() && ra.iter().zip(rb).all(|(x, y)| same(x, y)))
+        a.iter()
+            .zip(b.iter().skip(skip))
+            .all(|(ra, rb)| ra.len() == rb.len() && ra.iter().zip(rb).all(|(x, y)| same(x, y)))
     } else {
         a.iter().zip(&b).all(|(ra, rb)| {
             let shift = rb.len().saturating_sub(ra.len());

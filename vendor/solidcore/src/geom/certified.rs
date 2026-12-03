@@ -106,14 +106,20 @@ pub const UNDERFLOW_ROOT: f64 = 1e-161;
 #[must_use]
 pub fn distance(a: Point3, b: Point3) -> Bounded {
     let value = (a - b).length();
-    Bounded { value, bound: gamma(5) * value + UNDERFLOW_ROOT }
+    Bounded {
+        value,
+        bound: gamma(5) * value + UNDERFLOW_ROOT,
+    }
 }
 
 /// `|a - b|` for two given numbers: one rounding.
 #[must_use]
 pub fn difference(a: f64, b: f64) -> Bounded {
     let value = (a - b).abs();
-    Bounded { value, bound: gamma(1) * value }
+    Bounded {
+        value,
+        bound: gamma(1) * value,
+    }
 }
 
 /// `v` made unit by [`Vec3::unitize`], or `None` for a vector not finite or one it refuses
@@ -155,7 +161,10 @@ pub fn dot_error(ea: f64, eb: f64) -> f64 {
 /// `a . b`, certified, for vectors as [`dot_error`] takes them.
 #[must_use]
 pub fn dot(a: Vec3, b: Vec3, ea: f64, eb: f64) -> Bounded {
-    Bounded { value: a.dot(b), bound: dot_error(ea, eb) }
+    Bounded {
+        value: a.dot(b),
+        bound: dot_error(ea, eb),
+    }
 }
 
 /// `1 - a . b`, certified, for vectors as [`dot_error`] takes them: the subtraction
@@ -163,7 +172,10 @@ pub fn dot(a: Vec3, b: Vec3, ea: f64, eb: f64) -> Bounded {
 #[must_use]
 pub fn one_minus_dot(a: Vec3, b: Vec3, ea: f64, eb: f64) -> Bounded {
     let value = 1.0 - a.dot(b);
-    Bounded { value, bound: dot_error(ea, eb) * (1.0 + gamma(1)) + gamma(1) * value.abs() }
+    Bounded {
+        value,
+        bound: dot_error(ea, eb) * (1.0 + gamma(1)) + gamma(1) * value.abs(),
+    }
 }
 
 /// `|a x b|`, certified, for vectors as [`dot_error`] takes them: the inputs move the
@@ -175,7 +187,10 @@ pub fn cross_length(a: Vec3, b: Vec3, ea: f64, eb: f64) -> Bounded {
     let value = a.cross(b).length();
     let input = 2.0 * (ea + eb) + 4.0 * ea * eb;
     let rounding = 4.0 * gamma(2) * (1.0 + 2.0 * ea) * (1.0 + 2.0 * eb);
-    Bounded { value, bound: (input + rounding) * (1.0 + gamma(4)) + gamma(4) * value }
+    Bounded {
+        value,
+        bound: (input + rounding) * (1.0 + gamma(4)) + gamma(4) * value,
+    }
 }
 
 /// `x * s` for a bounded `x` and a given non-negative `s`: the bound scaled, plus
@@ -183,7 +198,10 @@ pub fn cross_length(a: Vec3, b: Vec3, ea: f64, eb: f64) -> Bounded {
 #[must_use]
 pub fn scaled(x: Bounded, s: f64) -> Bounded {
     let value = x.value * s;
-    Bounded { value, bound: x.bound * s * (1.0 + gamma(1)) + gamma(1) * value.abs() + f64::from_bits(1) }
+    Bounded {
+        value,
+        bound: x.bound * s * (1.0 + gamma(1)) + gamma(1) * value.abs() + f64::from_bits(1),
+    }
 }
 
 #[cfg(test)]
@@ -194,7 +212,10 @@ mod tests {
     /// may be above it, so it is not proved at most the value (it was `Yes`).
     #[test]
     fn a_sum_that_rounds_down_onto_the_tolerance_is_undecided() {
-        let b = Bounded { value: 1.0, bound: 1e-17 };
+        let b = Bounded {
+            value: 1.0,
+            bound: 1e-17,
+        };
         assert_eq!(b.at_most(1.0), Verdict::Undecided);
         assert_eq!(b.at_most(1.0 + f64::EPSILON), Verdict::Yes);
         assert_eq!(b.above(1.0 - f64::EPSILON), Verdict::Yes);
@@ -202,13 +223,19 @@ mod tests {
 
     #[test]
     fn a_bound_decides_only_what_it_proves() {
-        let x = Bounded { value: 1.0, bound: 0.1 };
+        let x = Bounded {
+            value: 1.0,
+            bound: 0.1,
+        };
         assert_eq!(x.at_most(1.2), Verdict::Yes);
         assert_eq!(x.at_most(0.8), Verdict::No);
         assert_eq!(x.at_most(1.05), Verdict::Undecided);
         assert_eq!(x.above(0.8), Verdict::Yes);
         assert_eq!(x.above(1.05), Verdict::Undecided);
-        let nan = Bounded { value: f64::NAN, bound: 0.0 };
+        let nan = Bounded {
+            value: f64::NAN,
+            bound: 0.0,
+        };
         assert_eq!(nan.at_most(1.0), Verdict::Undecided);
     }
 
@@ -234,7 +261,10 @@ mod tests {
         let d = distance(Point3::new(1e-160, 1e-160, 0.0), Point3::ZERO);
         assert!((d.value - 2.0_f64.sqrt() * 1e-160).abs() <= d.bound);
         assert_eq!(d.above(0.0), Verdict::Yes);
-        assert_eq!(distance(Point3::new(1.0, 0.0, 0.0), Point3::ZERO).above(0.5), Verdict::Yes);
+        assert_eq!(
+            distance(Point3::new(1.0, 0.0, 0.0), Point3::ZERO).above(0.5),
+            Verdict::Yes
+        );
     }
 
     #[test]
@@ -254,8 +284,14 @@ mod tests {
 
     #[test]
     fn a_unit_vector_is_the_kernel_s_and_refuses_what_it_cannot_make() {
-        assert_eq!(unit(Vec3::new(3.0, 4.0, 0.0)), Some(Vec3::new(0.6, 0.8, 0.0)));
-        assert_eq!(unit(Vec3::new(3.0, 4.0, 0.0)), Vec3::new(3.0, 4.0, 0.0).unitize().ok());
+        assert_eq!(
+            unit(Vec3::new(3.0, 4.0, 0.0)),
+            Some(Vec3::new(0.6, 0.8, 0.0))
+        );
+        assert_eq!(
+            unit(Vec3::new(3.0, 4.0, 0.0)),
+            Vec3::new(3.0, 4.0, 0.0).unitize().ok()
+        );
         assert_eq!(unit(Vec3::new(f64::NAN, 0.0, 1.0)), None);
         assert_eq!(unit(Vec3::new(f64::INFINITY, 0.0, 1.0)), None);
         assert_eq!(unit(Vec3::new(1e-13, 0.0, 0.0)), None);

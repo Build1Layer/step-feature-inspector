@@ -21,7 +21,10 @@ use crate::error::{Result, SolidError};
 
 /// The error of an access outside the arrays upstream would use.
 pub(crate) const fn oob(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (malformed input or arguments)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (malformed input or arguments)",
+    }
 }
 
 /// `usize` -> signed index.
@@ -37,28 +40,52 @@ pub(crate) fn ux(i: isize, op: &'static str) -> Result<usize> {
 /// `a[i]`.
 #[inline]
 pub(crate) fn get<T: Copy>(a: &[T], i: isize, op: &'static str) -> Result<T> {
-    usize::try_from(i).ok().and_then(|i| a.get(i)).copied().ok_or_else(|| oob(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .copied()
+        .ok_or_else(|| oob(op))
 }
 
 /// `a[i] = v`.
 #[inline]
 pub(crate) fn set<T>(a: &mut [T], i: isize, v: T, op: &'static str) -> Result<()> {
-    let slot = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))?;
+    let slot = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))?;
     *slot = v;
     Ok(())
 }
 
 /// `a[i][j]` of fixed-size rows.
 #[inline]
-pub(crate) fn get2<T: Copy, const N: usize>(a: &[[T; N]], i: isize, j: isize, op: &'static str) -> Result<T> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get(i)).ok_or_else(|| oob(op))?;
+pub(crate) fn get2<T: Copy, const N: usize>(
+    a: &[[T; N]],
+    i: isize,
+    j: isize,
+    op: &'static str,
+) -> Result<T> {
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .ok_or_else(|| oob(op))?;
     get(row, j, op)
 }
 
 /// `a[i][j] = v` of fixed-size rows.
 #[inline]
-pub(crate) fn set2<T, const N: usize>(a: &mut [[T; N]], i: isize, j: isize, v: T, op: &'static str) -> Result<()> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))?;
+pub(crate) fn set2<T, const N: usize>(
+    a: &mut [[T; N]],
+    i: isize,
+    j: isize,
+    v: T,
+    op: &'static str,
+) -> Result<()> {
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))?;
     set(row, j, v, op)
 }
 

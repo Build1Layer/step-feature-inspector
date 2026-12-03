@@ -34,7 +34,10 @@
 use std::collections::BTreeMap;
 
 use super::{invalid, FilletBody, FilletObject, FilletSession, SolverObject};
-use crate::blend::fillet_cliff_overflow::{close_removal_region, close_section_ended_round, cut_fillet_at_open_end, section_end, Blended, Refusal};
+use crate::blend::fillet_cliff_overflow::{
+    close_removal_region, close_section_ended_round, cut_fillet_at_open_end, section_end, Blended,
+    Refusal,
+};
 use crate::blend::fillet_executive::p3::NoRoomReason;
 use crate::blend::fillet_geom::p1::{FilletErrorType, FilletGeomId, FilletSurfaceStorage};
 use crate::blend::fillet_solver::p1::FilletSurfaceGeneratorType;
@@ -115,14 +118,17 @@ impl FilletSession<'_> {
             return Ok(true);
         };
         let base = object.base();
-        if base.fsg.as_ref().map(crate::blend::fillet_solver::p1::FilletSurfaceGenerator::fillet_surface_generator_type)
-            != Some(FilletSurfaceGeneratorType::Circular)
+        if base.fsg.as_ref().map(
+            crate::blend::fillet_solver::p1::FilletSurfaceGenerator::fillet_surface_generator_type,
+        ) != Some(FilletSurfaceGeneratorType::Circular)
         {
             return Ok(true);
         }
         let mut normals = [Vec3::UNDEF; 2];
         for (rail, normal) in normals.iter_mut().enumerate() {
-            let offset = base.surface(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let offset = base
+                .surface(rail)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let planar = offset.surface.base_surface().is_planar(k, EFF_ZERO)?;
             if !planar.is_planar {
                 return Ok(true);
@@ -138,7 +144,9 @@ impl FilletSession<'_> {
             return Ok(true);
         };
         let fillet = fillet.clone_for_evaluation()?;
-        let eu = base.edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let eu = base
+            .edgeuse(0)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let target = &*self.objects.target;
         let e = eu1::edge(target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
         let curve = edge::curve(target, e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
@@ -199,8 +207,15 @@ impl FilletSession<'_> {
                     if to_edge_len <= EFF_ZERO {
                         continue;
                     }
-                    let middle = centre + along * (-radius * rate) + to_edge * (radius * (1.0 - rate * rate).sqrt() / to_edge_len);
-                    let dropped = fillet.drop_point::<NoObject>(k, middle, &domain, &DropPointOptions::default())?;
+                    let middle = centre
+                        + along * (-radius * rate)
+                        + to_edge * (radius * (1.0 - rate * rate).sqrt() / to_edge_len);
+                    let dropped = fillet.drop_point::<NoObject>(
+                        k,
+                        middle,
+                        &domain,
+                        &DropPointOptions::default(),
+                    )?;
                     fits = dropped.success && dropped.gap <= tol + 1.0e-4 * radius;
                 }
                 holds = fits;
@@ -210,7 +225,9 @@ impl FilletSession<'_> {
             // SmVariableRadiusFS::GetFilletRadius: SER inside a `double` function, but a law
             // continued past its curve to an unusable radius stays refused (a corner may
             // have narrowed the law to its setback, putting this station past its curve)
-            let radius = law.fillet_radius(t, &vr.law_interval, vr.law_orientation)?.abs();
+            let radius = law
+                .fillet_radius(t, &vr.law_interval, vr.law_orientation)?
+                .abs();
             // The section's middle: along the wedge's bisector, r (1 / sin(a/2) - 1) off the
             // edge. The planes' normals are both outward (or inward), the bisector along
             // their sum and the angle pi less theirs, or one of each, the bisector along
@@ -228,7 +245,12 @@ impl FilletSession<'_> {
                 }
                 let stand_off = radius * (1.0 / (angle / 2.0).sin() - 1.0);
                 let middle = pnt + bisector * (sign * stand_off / len);
-                let dropped = fillet.drop_point::<NoObject>(k, middle, &domain, &DropPointOptions::default())?;
+                let dropped = fillet.drop_point::<NoObject>(
+                    k,
+                    middle,
+                    &domain,
+                    &DropPointOptions::default(),
+                )?;
                 // the solver's tolerance, and its circular sections' relative accuracy (a
                 // non-rational cubic across the round, within about 2e-5 of the radius)
                 fits = dropped.success && dropped.gap <= tol + 1.0e-4 * radius;
@@ -240,15 +262,22 @@ impl FilletSession<'_> {
 
     /// The face of the intermediate body each of `solver`'s fillet geometries' surfaces is
     /// on (`pFG->GetFilletSurface()->GetOwner()` in `m_pFilletBrep`), `None` for none.
-    pub(super) fn fillet_faces(&self, solver: FilletObject) -> Result<Vec<(FilletGeomId, Option<FaceId>)>> {
+    pub(super) fn fillet_faces(
+        &self,
+        solver: FilletObject,
+    ) -> Result<Vec<(FilletGeomId, Option<FaceId>)>> {
         let FilletObject::Solver(id) = solver else {
             return Err(invalid("object is not a solver"));
         };
-        let body = self.objects.intermediate_identity(EntityRef::Brep(crate::topology::BrepId::from_index(0)))?;
+        let body = self
+            .objects
+            .intermediate_identity(EntityRef::Brep(crate::topology::BrepId::from_index(0)))?;
         let mut out = Vec::new();
         for &g in &self.objects.solver(id)?.base().fillet_geoms {
             let face = match self.objects.pseudo.geom(g)?.fillet_surface {
-                Some(FilletSurfaceStorage::ManagedFace { body: owner, face }) if owner == body => Some(face),
+                Some(FilletSurfaceStorage::ManagedFace { body: owner, face }) if owner == body => {
+                    Some(face)
+                }
                 _ => None,
             };
             out.push((g, face));
@@ -290,7 +319,8 @@ impl FilletSession<'_> {
         }
 
         // What the cuts and the closing read of the solvers, before the region leaves.
-        let mut faces_of: BTreeMap<FilletObject, Vec<(FilletGeomId, Option<FaceId>)>> = BTreeMap::new();
+        let mut faces_of: BTreeMap<FilletObject, Vec<(FilletGeomId, Option<FaceId>)>> =
+            BTreeMap::new();
         let mut tol = 0.0;
         let mut blended_edges = Vec::new();
         for &solver in &solvers {
@@ -299,13 +329,21 @@ impl FilletSession<'_> {
             };
             let base = self.objects.solver(id)?.base();
             tol = smos_max(tol, base.approx_tol_3d);
-            let eu = base.edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            blended_edges.push(eu1::edge(self.objects.target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?);
+            let eu = base
+                .edgeuse(0)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
+            blended_edges.push(
+                eu1::edge(self.objects.target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?,
+            );
             faces_of.insert(solver, self.fillet_faces(solver)?);
         }
         let open_ends = self.executive.open_ends.clone();
 
-        let mut region = self.objects.intermediate.take().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let mut region = self
+            .objects
+            .intermediate
+            .take()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
 
         // WR-674: a round left open where its edge runs on tangentially is built alone, both
         // its ends such ends, and not with a cliff overflow
@@ -315,7 +353,8 @@ impl FilletSession<'_> {
                 || solvers.len() != 1
                 || open_ends.len() != 2
                 || !open_ends.iter().all(|end| end.section)
-                || open_ends.first().map(|end| end.vertex) == open_ends.get(1).map(|end| end.vertex))
+                || open_ends.first().map(|end| end.vertex)
+                    == open_ends.get(1).map(|end| end.vertex))
         {
             self.objects.intermediate = Some(region);
             self.note_refusal(Refusal {
@@ -343,7 +382,9 @@ impl FilletSession<'_> {
             let solver_tol = base.approx_tol_3d;
             let target = &*self.objects.target;
             // the fillet's point nearest the middle of the filleted edge
-            let eu = base.edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let eu = base
+                .edgeuse(0)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let fil_edge = eu1::edge(target, eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
             let edge_mid = edge::curve(target, fil_edge)?
                 .ok_or_else(|| SolidError::null_pointer(OP))?
@@ -351,16 +392,30 @@ impl FilletSession<'_> {
             let vertex_point = vertex::point(target, v)?;
             let end_surface = if end.section {
                 // WR-674: the section through the vertex, normal to the filleted edge
-                let end = section_end(k, target, fil_edge, v)?.ok_or_else(|| SolidError::sm_err(OP))?;
+                let end =
+                    section_end(k, target, fil_edge, v)?.ok_or_else(|| SolidError::sm_err(OP))?;
                 let normal = end.normal;
                 section_ends.push(end);
                 Surface::from(Plane::from_normal(vertex_point, normal))
             } else {
-                face::p2::surface(target, end_face)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone_for_evaluation()?
+                face::p2::surface(target, end_face)?
+                    .ok_or_else(|| SolidError::null_pointer(OP))?
+                    .clone_for_evaluation()?
             };
-            let entry = faces_of.get_mut(&end.solver).ok_or_else(|| SolidError::null_pointer(OP))?;
+            let entry = faces_of
+                .get_mut(&end.solver)
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let mut faces: Vec<Option<FaceId>> = entry.iter().map(|&(_, f)| f).collect();
-            let cut = cut_fillet_at_open_end(k, &mut region, &mut faces, &end_surface, vertex_point, edge_mid, solver_tol, &mut note);
+            let cut = cut_fillet_at_open_end(
+                k,
+                &mut region,
+                &mut faces,
+                &end_surface,
+                vertex_point,
+                edge_mid,
+                solver_tol,
+                &mut note,
+            );
             for (slot, f) in entry.iter_mut().zip(faces) {
                 slot.1 = f;
             }
@@ -377,17 +432,31 @@ impl FilletSession<'_> {
             }
         }
         let closed = match (sectioned, section_ends.as_slice(), blended_edges.first()) {
-            (true, &[first, second], Some(&fil_edge)) => {
-                close_section_ended_round(k, &mut region, self.objects.target, fil_edge, [first, second], tol, &mut note)
-            }
+            (true, &[first, second], Some(&fil_edge)) => close_section_ended_round(
+                k,
+                &mut region,
+                self.objects.target,
+                fil_edge,
+                [first, second],
+                tol,
+                &mut note,
+            ),
             (true, _, _) => Err(SolidError::null_pointer(OP)),
-            (false, _, _) => close_removal_region(k, &mut region, self.objects.target, &blended, tol, &mut note),
+            (false, _, _) => close_removal_region(
+                k,
+                &mut region,
+                self.objects.target,
+                &blended,
+                tol,
+                &mut note,
+            ),
         };
         self.noted(note.take(), closed)?;
 
         // stitch the closing faces to the sheet, and orient the closed shell as a solid
         let tolerance = region.tolerance();
-        let stitched = crate::topology::brep::p4::stitch_faces(k, &mut region, tolerance, None, false)?;
+        let stitched =
+            crate::topology::brep::p4::stitch_faces(k, &mut region, tolerance, None, false)?;
         let mut maybe_open = false;
         if stitched.lamina_edges == 0 {
             let oriented = with_kernel_callbacks(k, &mut region, |k, b, env| {
@@ -396,21 +465,34 @@ impl FilletSession<'_> {
             })?;
             maybe_open = oriented.maybe_not_closed_solid;
         }
-        if stitched.lamina_edges != 0 || maybe_open || !crate::topology::brep::p2::is_manifold_solid(&region)? {
+        if stitched.lamina_edges != 0
+            || maybe_open
+            || !crate::topology::brep::p2::is_manifold_solid(&region)?
+        {
             self.note_refusal(Refusal {
                 code: FilletErrorType::BadMerge,
                 reason: None,
-                comment: "Fillet Error: a cliff overflow's removal region does not close into a solid",
+                comment:
+                    "Fillet Error: a cliff overflow's removal region does not close into a solid",
             });
             return Err(SolidError::sm_err(OP));
         }
 
         // the fillet edges' attribute stays with the executive's own B-reps
-        if let (Some(serial), Some(FilletObject::Attribute(handle))) = (region.notify_serial(), self.executive.edge_attribute) {
+        if let (Some(serial), Some(FilletObject::Attribute(handle))) =
+            (region.notify_serial(), self.executive.edge_attribute)
+        {
             for e in crate::topology::brep::p1::edges(&region, None)? {
                 let key = crate::topology::brep::p3::topology_ref(serial, EntityRef::Edge(e)).key;
-                if self.objects.attributes.find_attribute(key, ids::ALL_FILLET_EDGES) == Some(handle) {
-                    self.objects.attributes.remove_attribute(key, handle, false)?;
+                if self
+                    .objects
+                    .attributes
+                    .find_attribute(key, ids::ALL_FILLET_EDGES)
+                    == Some(handle)
+                {
+                    self.objects
+                        .attributes
+                        .remove_attribute(key, handle, false)?;
                 }
             }
         }
@@ -425,7 +507,11 @@ impl FilletSession<'_> {
         // (not upstream) the target's application attributes ride on its objects through
         // the Boolean, as the fork's live on them, so a split, merged or copied edge keeps
         // them (#1980); the session store takes the result's back once it succeeds
-        let carried = super::body_application_attributes(&self.objects.attributes, self.objects.target, serial)?;
+        let carried = super::body_application_attributes(
+            &self.objects.attributes,
+            self.objects.target,
+            serial,
+        )?;
         let mut taken: Brep = std::mem::take(&mut *self.objects.target);
         taken.set_attributes(carried);
         match boolean(k, taken, region, BooleanOperation::Difference) {
@@ -456,7 +542,11 @@ impl FilletSession<'_> {
                     return Err(SolidError::sm_err(OP));
                 }
                 let mut result = outcome.result;
-                if let Err(e) = super::replace_application_attributes(&mut self.objects.attributes, &mut result, serial) {
+                if let Err(e) = super::replace_application_attributes(
+                    &mut self.objects.attributes,
+                    &mut result,
+                    serial,
+                ) {
                     self.objects.target.restore(kept);
                     return Err(e);
                 }

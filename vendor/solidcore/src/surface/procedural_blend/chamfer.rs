@@ -79,15 +79,23 @@ impl ChamferDefinition {
     /// `(0, pi)`, or an angle outside `(0, pi - wedge)`.
     pub fn new(size: ChamferSize, wedge: f64) -> Result<Self> {
         if !(wedge.is_finite() && wedge > 0.0 && wedge < PI) {
-            return Err(SolidError::invalid_input(OP, "a chamfer's wedge angle is between 0 and pi"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a chamfer's wedge angle is between 0 and pi",
+            ));
         }
         let sizes_ok = match size {
             ChamferSize::Distances([a, b]) => positive(a) && positive(b),
-            ChamferSize::DistanceAngle { distance, angle } => positive(distance) && positive(angle) && angle + wedge < PI,
+            ChamferSize::DistanceAngle { distance, angle } => {
+                positive(distance) && positive(angle) && angle + wedge < PI
+            }
             ChamferSize::Chord(c) => positive(c),
         };
         if !sizes_ok {
-            return Err(SolidError::invalid_input(OP, "a chamfer's sizes are finite and positive, its angle less than pi less the wedge's"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a chamfer's sizes are finite and positive, its angle less than pi less the wedge's",
+            ));
         }
         Ok(Self { size, wedge })
     }
@@ -101,7 +109,10 @@ impl ChamferDefinition {
     pub fn of_offsets(offsets: [f64; 2], wedge: f64) -> Result<Self> {
         let [r1, r2] = offsets;
         let (s, c) = wedge.sin_cos();
-        Self::new(ChamferSize::Distances([(r2 + r1 * c) / s, (r1 + r2 * c) / s]), wedge)
+        Self::new(
+            ChamferSize::Distances([(r2 + r1 * c) / s, (r1 + r2 * c) / s]),
+            wedge,
+        )
     }
 
     /// The setbacks from the edge along supports 1 and 2.
@@ -109,7 +120,10 @@ impl ChamferDefinition {
     pub fn setbacks(&self) -> [f64; 2] {
         match self.size {
             ChamferSize::Distances(d) => d,
-            ChamferSize::DistanceAngle { distance, angle } => [distance, distance * angle.sin() / (self.wedge + angle).sin()],
+            ChamferSize::DistanceAngle { distance, angle } => [
+                distance,
+                distance * angle.sin() / (self.wedge + angle).sin(),
+            ],
             ChamferSize::Chord(c) => {
                 let d = c / (2.0 * (0.5 * self.wedge).sin());
                 [d, d]
@@ -128,7 +142,10 @@ impl ChamferDefinition {
         let (s, c) = self.wedge.sin_cos();
         let r = [(d2 - d1 * c) / s, (d1 - d2 * c) / s];
         if !(positive(r[0]) && positive(r[1])) {
-            return Err(SolidError::invalid_input(OP, "the chamfer's distances fold: each must be more than the other's cosine of the wedge"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the chamfer's distances fold: each must be more than the other's cosine of the wedge",
+            ));
         }
         Ok(r)
     }
@@ -151,10 +168,16 @@ impl ChamferDefinition {
     pub fn scaled(&self, factor: f64) -> Self {
         let size = match self.size {
             ChamferSize::Distances([a, b]) => ChamferSize::Distances([a * factor, b * factor]),
-            ChamferSize::DistanceAngle { distance, angle } => ChamferSize::DistanceAngle { distance: distance * factor, angle },
+            ChamferSize::DistanceAngle { distance, angle } => ChamferSize::DistanceAngle {
+                distance: distance * factor,
+                angle,
+            },
             ChamferSize::Chord(c) => ChamferSize::Chord(c * factor),
         };
-        Self { size, wedge: self.wedge }
+        Self {
+            size,
+            wedge: self.wedge,
+        }
     }
 }
 
@@ -191,11 +214,25 @@ mod tests {
     #[test]
     fn a_distance_and_angle_on_a_square_edge() {
         // 45 degrees on a square edge: the second setback is the first
-        let c = ChamferDefinition::new(ChamferSize::DistanceAngle { distance: 2.0, angle: 0.25 * PI }, 0.5 * PI).unwrap();
+        let c = ChamferDefinition::new(
+            ChamferSize::DistanceAngle {
+                distance: 2.0,
+                angle: 0.25 * PI,
+            },
+            0.5 * PI,
+        )
+        .unwrap();
         let [d1, d2] = c.setbacks();
         assert!(close(d1, 2.0) && close(d2, 2.0), "{d1} {d2}");
         // 30 degrees: tan 30 times the first
-        let c = ChamferDefinition::new(ChamferSize::DistanceAngle { distance: 3.0, angle: PI / 6.0 }, 0.5 * PI).unwrap();
+        let c = ChamferDefinition::new(
+            ChamferSize::DistanceAngle {
+                distance: 3.0,
+                angle: PI / 6.0,
+            },
+            0.5 * PI,
+        )
+        .unwrap();
         assert!(close(c.setbacks()[1], 3.0 * (PI / 6.0).tan()));
     }
 
@@ -216,7 +253,13 @@ mod tests {
             (ChamferSize::Chord(0.0), 1.0),
             (ChamferSize::Chord(1.0), PI),
             (ChamferSize::Chord(1.0), f64::INFINITY),
-            (ChamferSize::DistanceAngle { distance: 1.0, angle: 2.0 }, 2.0),
+            (
+                ChamferSize::DistanceAngle {
+                    distance: 1.0,
+                    angle: 2.0,
+                },
+                2.0,
+            ),
         ] {
             assert!(ChamferDefinition::new(size, wedge).is_err(), "{size:?}");
         }

@@ -17,7 +17,9 @@ use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::kernel::Kernel;
 use crate::math::Vec3;
-use crate::offset::offset_geometry_creation::{OffsetGeometryCreation, VertexOffsetBrep, VertexOffsetGeometry};
+use crate::offset::offset_geometry_creation::{
+    OffsetGeometryCreation, VertexOffsetBrep, VertexOffsetGeometry,
+};
 use crate::surface::surface::Surface;
 use crate::topology::{edge, vertex, Brep, EdgeId, FaceId, VertexId};
 
@@ -36,7 +38,10 @@ enum Handle {
 }
 
 fn invalid_handle() -> SolidError {
-    SolidError::invalid_input(OP, "vertex creator handle does not resolve to the requested kind")
+    SolidError::invalid_input(
+        OP,
+        "vertex creator handle does not resolve to the requested kind",
+    )
 }
 
 struct VertexBrep<'a> {
@@ -58,9 +63,18 @@ impl VertexBrep<'_> {
             let Handle::NewCurve(index) = handle else {
                 return Err(invalid_handle());
             };
-            trim_curves.push(self.curves.get_mut(index).and_then(Option::take).ok_or_else(invalid_handle)?);
+            trim_curves.push(
+                self.curves
+                    .get_mut(index)
+                    .and_then(Option::take)
+                    .ok_or_else(invalid_handle)?,
+            );
         }
-        Ok(VertexOffset { surface, trim_curves, curve_orientations: made.orients })
+        Ok(VertexOffset {
+            surface,
+            trim_curves,
+            curve_orientations: made.orients,
+        })
     }
 }
 
@@ -91,7 +105,10 @@ impl VertexOffsetBrep<Handle> for VertexBrep<'_> {
         let Handle::OffsetEdge(e) = e else {
             return Err(invalid_handle());
         };
-        Ok(edge::faces(self.offset, e, None)?.into_iter().map(Handle::OffsetFace).collect())
+        Ok(edge::faces(self.offset, e, None)?
+            .into_iter()
+            .map(Handle::OffsetFace)
+            .collect())
     }
 
     fn edge_is_seam_of_face_surface(&mut self, k: &Kernel, e: Handle, f: Handle) -> Result<bool> {
@@ -105,7 +122,12 @@ impl VertexOffsetBrep<Handle> for VertexBrep<'_> {
         let Handle::OffsetEdge(e) = e else {
             return Err(invalid_handle());
         };
-        Ok(self.offset.edge(e)?.curve.as_ref().map(|_| Handle::OffsetCurve(e)))
+        Ok(self
+            .offset
+            .edge(e)?
+            .curve
+            .as_ref()
+            .map(|_| Handle::OffsetCurve(e)))
     }
 
     fn edge_interval(&self, e: Handle) -> Result<Extent1d> {
@@ -119,7 +141,11 @@ impl VertexOffsetBrep<Handle> for VertexBrep<'_> {
         let Handle::OffsetCurve(edge) = curve else {
             return Err(invalid_handle());
         };
-        self.offset.edge(edge)?.curve.as_ref().ok_or_else(invalid_handle)
+        self.offset
+            .edge(edge)?
+            .curve
+            .as_ref()
+            .ok_or_else(invalid_handle)
     }
 
     fn insert_curve(&mut self, curve: Curve) -> Result<Handle> {
@@ -142,8 +168,22 @@ pub(super) fn build(
     offset: &mut Brep,
     bounding_edges: &[EdgeId],
 ) -> Result<VertexOffset> {
-    let mut backend = VertexBrep { original, offset, curves: Vec::new(), surface: None };
-    let edges: Vec<_> = bounding_edges.iter().copied().map(Handle::OffsetEdge).collect();
-    let made = creator.vertex_offset_with_backend(kernel, &mut backend, Some(Handle::OriginalVertex(vertex)), &edges)?;
+    let mut backend = VertexBrep {
+        original,
+        offset,
+        curves: Vec::new(),
+        surface: None,
+    };
+    let edges: Vec<_> = bounding_edges
+        .iter()
+        .copied()
+        .map(Handle::OffsetEdge)
+        .collect();
+    let made = creator.vertex_offset_with_backend(
+        kernel,
+        &mut backend,
+        Some(Handle::OriginalVertex(vertex)),
+        &edges,
+    )?;
     backend.take_output(made)
 }

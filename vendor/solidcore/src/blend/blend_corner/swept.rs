@@ -34,7 +34,9 @@
 
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::{CornerPatchEnv, FilletCorner};
-use crate::blend::fillet_corner::topology::{check_tangential_edgeuse_at_vertex, find_side_edgeuse};
+use crate::blend::fillet_corner::topology::{
+    check_tangential_edgeuse_at_vertex, find_side_edgeuse,
+};
 use crate::blend::fillet_geom::p1::{FilletBrep, FilletErrorType, FilletSolverId};
 use crate::blend::fillet_geom::p4::set_edge_curve;
 use crate::blend::fillet_solver::p1::{FilletSolver, FilletSurfaceGeneratorType};
@@ -81,7 +83,13 @@ impl SweptTurn {
     /// A Swept turn at `side_eu` with no surface yet.
     #[must_use]
     pub const fn new(side_eu: EdgeuseId) -> Self {
-        Self { side_eu, surface: None, curves_3d: Vec::new(), uv_curves: Vec::new(), orients: Vec::new() }
+        Self {
+            side_eu,
+            surface: None,
+            curves_3d: Vec::new(),
+            uv_curves: Vec::new(),
+            orients: Vec::new(),
+        }
     }
 
     /// `DeleteSweptSurface`.
@@ -179,7 +187,11 @@ fn tangent_at_vertex(k: &Kernel, b: &Brep, e: EdgeId, vertex: VertexId) -> Resul
     let nul = || SolidError::null_pointer(OP_CLASSIFY);
     let curve = edge::curve(b, e)?.ok_or_else(nul)?;
     let ivl = edge::interval(b, e)?;
-    let t = if edge::start_vertex(b, e)? == Some(vertex) { ivl.min() } else { ivl.max() };
+    let t = if edge::start_vertex(b, e)? == Some(vertex) {
+        ivl.min()
+    } else {
+        ivl.max()
+    };
     let pv = curve.evaluate(k, t, 1, true, true)?;
     pv.get(1).copied().ok_or_else(nul)?.unitize()
 }
@@ -193,7 +205,9 @@ fn meridian_angle_deg(w: Vec3, x: Vec3, z: Vec3) -> f64 {
 /// The radius of `solver`'s offset surface `rail` (`GetSurface(rail)->GetOffsetDistance()`,
 /// absolute; `NER` on none).
 fn offset_radius(solver: &FilletSolver, rail: usize, op: &'static str) -> Result<f64> {
-    let slot = solver.surface(rail)?.ok_or_else(|| SolidError::null_pointer(op))?;
+    let slot = solver
+        .surface(rail)?
+        .ok_or_else(|| SolidError::null_pointer(op))?;
     Ok(slot.surface.offset_distance().abs())
 }
 
@@ -222,7 +236,13 @@ pub fn classify_swept(
     solvers: &dyn SweptSolvers,
 ) -> Result<Option<TurnRefusal>> {
     let nul = || SolidError::null_pointer(OP_CLASSIFY);
-    let refuse = |error: FilletErrorType, why: &str| Ok(Some(TurnRefusal { error, comment: why.to_owned(), fit_edge: None }));
+    let refuse = |error: FilletErrorType, why: &str| {
+        Ok(Some(TurnRefusal {
+            error,
+            comment: why.to_owned(),
+            fit_edge: None,
+        }))
+    };
     let (Some(&eu1_), Some(&eu2_)) = (solver_eus.first(), solver_eus.get(1)) else {
         return Err(nul());
     };
@@ -246,10 +266,16 @@ pub fn classify_swept(
         None => None,
     };
     let (Some(side), Some(common)) = (side, common) else {
-        return refuse(FilletErrorType::CornerUnsupported, "Fillet Error: a swept turn is built where the two rounds share a face");
+        return refuse(
+            FilletErrorType::CornerUnsupported,
+            "Fillet Error: a swept turn is built where the two rounds share a face",
+        );
     };
 
-    let fs = [solvers.solver_of_edgeuse(eu1_)?, solvers.solver_of_edgeuse(eu2_)?];
+    let fs = [
+        solvers.solver_of_edgeuse(eu1_)?,
+        solvers.solver_of_edgeuse(eu2_)?,
+    ];
     let side_edge = eu1::edge(b, side)?.ok_or_else(nul)?;
     if is_concave_edge(k, b, side_edge)? {
         let radius = offset_radius(fs[0], 0, OP_CLASSIFY)?;
@@ -285,7 +311,10 @@ pub fn classify_swept(
         radius = r0;
     }
     if check_tangential_edgeuse_at_vertex(k, b, side, vertex, tangency_tol_deg)? {
-        return refuse(FilletErrorType::CornerUnsupported, "Fillet Error: a swept turn is built at a sharp side edge (not at a tangent seam)");
+        return refuse(
+            FilletErrorType::CornerUnsupported,
+            "Fillet Error: a swept turn is built at a sharp side edge (not at a tangent seam)",
+        );
     }
     // each round's end section (square to its edge) holds the side edge where the edge is
     // square to it: off square by an angle whose sine is s, the section's arc of radius r
@@ -300,7 +329,11 @@ pub fn classify_swept(
             None => false,
             Some((_, axis)) => match axis.unitize() {
                 Err(_) => false,
-                Ok(axis) => axis.dot(t1).abs() <= sin_tol && axis.dot(t2).abs() <= sin_tol && common_surface.is_planar(k, tol)?.is_planar,
+                Ok(axis) => {
+                    axis.dot(t1).abs() <= sin_tol
+                        && axis.dot(t2).abs() <= sin_tol
+                        && common_surface.is_planar(k, tol)?.is_planar
+                }
             },
         },
     };
@@ -360,14 +393,19 @@ pub fn swept_corner_edge_geom(
         let &[g] = geoms.as_slice() else {
             return Err(err());
         };
-        let vu = pseudo.vu_at_rail_end(s, Some(g), None, None)?.ok_or_else(nul)?;
+        let vu = pseudo
+            .vu_at_rail_end(s, Some(g), None, None)?
+            .ok_or_else(nul)?;
         let tsect = pseudo.fillet_vertexuse(vu)?.tsect_pnt().clone();
         let solver_id = pseudo.geom(g)?.fillet_solver().ok_or_else(nul)?;
         let solver = solvers.solver(solver_id)?;
         let mut on = [Point3::default(); 2];
         for (p, side) in on.iter_mut().zip([SrfIndex::First, SrfIndex::Second]) {
             let rail = usize::from(side == SrfIndex::Second);
-            let offset = pseudo.geom(g)?.offset_surface(rail, Some(solver))?.ok_or_else(nul)?;
+            let offset = pseudo
+                .geom(g)?
+                .offset_surface(rail, Some(solver))?
+                .ok_or_else(nul)?;
             *p = offset.surface.evaluate_point(k, tsect.uv_pos(side))?;
         }
         let [on0, on1] = on;
@@ -434,7 +472,12 @@ pub fn swept_corner_edge_geom(
     // The face's normal is its surface's: out of the material, towards the ball where the
     // rounds add material (concave), away from it where they remove it. The torus's normal
     // points out of its tube unless its NURB parameters are swapped.
-    let first = corner.solver_eus.as_deref().and_then(<[EdgeuseId]>::first).copied().ok_or_else(nul)?;
+    let first = corner
+        .solver_eus
+        .as_deref()
+        .and_then(<[EdgeuseId]>::first)
+        .copied()
+        .ok_or_else(nul)?;
     let first_edge = eu1::edge(target, first)?.ok_or_else(nul)?;
     let adds_material = is_concave_edge(k, target, first_edge)?;
     let torus = Torus::create_canonical(
@@ -442,19 +485,36 @@ pub fn swept_corner_edge_geom(
         &frame,
         major,
         minor,
-        TorusOptions { swap_uv: adds_material, inside_out: false, circle_nurb: None },
+        TorusOptions {
+            swap_uv: adds_material,
+            inside_out: false,
+            circle_nurb: None,
+        },
         Some(&domain),
     )?;
 
     // its corners are the corner's vertices: A and S at u = 0, B at u = theta
-    for (uv, want) in [(Point2::new(0.0, va), a_pnt), (Point2::new(turn_deg, va), b_pnt), (Point2::new(0.0, vs), s_pnt)] {
+    for (uv, want) in [
+        (Point2::new(0.0, va), a_pnt),
+        (Point2::new(turn_deg, va), b_pnt),
+        (Point2::new(0.0, vs), s_pnt),
+    ] {
         if torus.evaluate_step_point(uv)?.distance(want) > tol {
             return Err(err());
         }
     }
     let mut surface = Surface::from(torus);
     if k.fixes.fillet_round_as_definition {
-        keep_definition(k, target, corner, &mut surface, (line_pt, axis), centre, minor, tol)?;
+        keep_definition(
+            k,
+            target,
+            corner,
+            &mut surface,
+            (line_pt, axis),
+            centre,
+            minor,
+            tol,
+        )?;
     }
     let natural = surface.natural_uv_domain_with_nurb(k)?;
     let trims = surface.create_natural_uv_trim_curves(k, &natural, SurfParamType::V, true)?;
@@ -525,7 +585,8 @@ fn keep_definition(
     let (Some(&eu1_), Some(&eu2_)) = (eus.first(), eus.get(1)) else {
         return Err(nul());
     };
-    let common = face_by_two_edgeuses(target, Some(eu1_), Some(eu2_), Some(swept.side_eu))?.ok_or_else(nul)?;
+    let common = face_by_two_edgeuses(target, Some(eu1_), Some(eu2_), Some(swept.side_eu))?
+        .ok_or_else(nul)?;
     let common = face2::surface(target, common)?.ok_or_else(nul)?;
     let definition = CornerDefinition::swept(k, common, axis_point, axis, centres, radius, tol)?;
     definition.recertify(k, surface)?;
@@ -542,7 +603,10 @@ fn keep_definition(
 ///
 /// [`SolidError::null_pointer`] without the torus, the fillet B-rep or a new face
 /// (`NER`); those of the face construction.
-pub fn create_swept_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_, '_>) -> Result<()> {
+pub fn create_swept_patch(
+    corner: &mut FilletCorner,
+    env: &mut CornerPatchEnv<'_, '_>,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_PATCH);
     let swept = corner.swept.as_mut().ok_or_else(nul)?;
     let surface = swept.surface.take().ok_or_else(nul)?;
@@ -562,8 +626,18 @@ pub fn create_swept_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_
     let region = fillet.brep.infinite_region();
     let key_of = fillet.notify.key_of;
     let face_ref = |f| key_of(EntityRef::Face(f));
-    let made =
-        make_face_with_curves(env.k, fillet.brep, region, input, surface.clone(), &uv_domain, OrientType::Same, None, &face_ref, &mut fillet.notify)?;
+    let made = make_face_with_curves(
+        env.k,
+        fillet.brep,
+        region,
+        input,
+        surface.clone(),
+        &uv_domain,
+        OrientType::Same,
+        None,
+        &face_ref,
+        &mut fillet.notify,
+    )?;
     let face = made.face.ok_or_else(nul)?;
     // the corner's patch face (SmFilletCorner::GetPatchFaces, the stitch)
     corner.surfaces.push(surface);

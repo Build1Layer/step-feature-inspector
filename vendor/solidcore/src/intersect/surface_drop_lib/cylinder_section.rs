@@ -113,7 +113,12 @@ fn lerp(a: f64, x: H4, y: H4) -> H4 {
     let [x0, x1, x2, x3] = x;
     let [y0, y1, y2, y3] = y;
     let b = 1.0 - a;
-    [b * x0 + a * y0, b * x1 + a * y1, b * x2 + a * y2, b * x3 + a * y3]
+    [
+        b * x0 + a * y0,
+        b * x1 + a * y1,
+        b * x2 + a * y2,
+        b * x3 + a * y3,
+    ]
 }
 
 /// The blossom of the B-spline of degree `p` with control points `pw` and `knots` at
@@ -216,16 +221,29 @@ impl Segment {
     fn new(knots: [f64; 2], q: [[f64; 2]; 3], w: [f64; 3]) -> Option<Self> {
         let [q0, q1, q2] = q;
         let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
-        let area = cross([q1[0] - q0[0], q1[1] - q0[1]], [q2[0] - q0[0], q2[1] - q0[1]]);
+        let area = cross(
+            [q1[0] - q0[0], q1[1] - q0[1]],
+            [q2[0] - q0[0], q2[1] - q0[1]],
+        );
         if area.abs() <= f64::EPSILON * (q0[0].abs() + q0[1].abs() + 1.0).powi(2) {
             return None;
         }
         // b_i = cross(q_{i+1} - X, q_{i+2} - X) / area
-        let map = |b: [f64; 2], c: [f64; 2]| ([(b[1] - c[1]) / area, (c[0] - b[0]) / area], cross(b, c) / area);
+        let map = |b: [f64; 2], c: [f64; 2]| {
+            (
+                [(b[1] - c[1]) / area, (c[0] - b[0]) / area],
+                cross(b, c) / area,
+            )
+        };
         let (g0, h0) = map(q1, q2);
         let (g1, h1) = map(q2, q0);
         let (g2, h2) = map(q0, q1);
-        Some(Self { knots, w, g: [g0, g1, g2], h: [h0, h1, h2] })
+        Some(Self {
+            knots,
+            w,
+            g: [g0, g1, g2],
+            h: [h0, h1, h2],
+        })
     }
 
     /// The barycentric coordinate `b1` of `(x, y)`: not negative exactly on the
@@ -241,7 +259,11 @@ impl Segment {
     fn weighted_bary(&self, xyw: &[[f64; 3]], i: usize) -> Option<Vec<f64>> {
         let g = *self.g.get(i)?;
         let h = *self.h.get(i)?;
-        Some(xyw.iter().map(|&[x, y, w]| g[0] * x + g[1] * y + h * w).collect())
+        Some(
+            xyw.iter()
+                .map(|&[x, y, w]| g[0] * x + g[1] * y + h * w)
+                .collect(),
+        )
     }
 }
 
@@ -294,7 +316,8 @@ impl Section {
         let origin = position.origin();
 
         let (p, q) = nurb.degrees();
-        let (circle_degree, linear_degree, circle_knots, linear_knots, n_circle, n_linear) = if swap {
+        let (circle_degree, linear_degree, circle_knots, linear_knots, n_circle, n_linear) = if swap
+        {
             (q, p, nurb.v_knots(), nurb.u_knots(), nurb.m(), nurb.n())
         } else {
             (p, q, nurb.u_knots(), nurb.v_knots(), nurb.n(), nurb.m())
@@ -314,7 +337,19 @@ impl Section {
                 return None;
             }
         }
-        let mut section = Self { origin, axis, e1, e2, radius: 0.0, segments: Vec::new(), joints: Vec::new(), v0: 0.0, h0: 0.0, dv: 0.0, swap };
+        let mut section = Self {
+            origin,
+            axis,
+            e1,
+            e2,
+            radius: 0.0,
+            segments: Vec::new(),
+            joints: Vec::new(),
+            v0: 0.0,
+            h0: 0.0,
+            dv: 0.0,
+            swap,
+        };
         let height = |p: H4| {
             let [_, _, h, w] = section.local(p);
             h / w
@@ -437,7 +472,11 @@ impl Section {
         let (xs, ys, ws) = (coef(|l| l[0]), coef(|l| l[1]), coef(|l| l[3]));
         let w_mid = casteljau(&ws, 0.5)?;
         let (x_mid, y_mid) = (casteljau(&xs, 0.5)? / w_mid, casteljau(&ys, 0.5)? / w_mid);
-        let (index, segment) = self.segments.iter().enumerate().max_by(|(_, a), (_, b)| a.b1(x_mid, y_mid).total_cmp(&b.b1(x_mid, y_mid)))?;
+        let (index, segment) = self
+            .segments
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.b1(x_mid, y_mid).total_cmp(&b.b1(x_mid, y_mid)))?;
         if segment.b1(x_mid, y_mid) < -1e-9 {
             return None;
         }
@@ -446,11 +485,26 @@ impl Section {
         let b1 = segment.weighted_bary(&xyw, 1)?;
         let b2 = segment.weighted_bary(&xyw, 2)?;
         // s = n / d on the segment
-        let n: Vec<f64> = b1.iter().zip(&b2).map(|(b1, b2)| w0 * b1 + 2.0 * w1 * b2).collect();
-        let d: Vec<f64> = n.iter().zip(b0.iter().zip(&b1)).map(|(n, (b0, b1))| n + 2.0 * w1 * b0 + w2 * b1).collect();
+        let n: Vec<f64> = b1
+            .iter()
+            .zip(&b2)
+            .map(|(b1, b2)| w0 * b1 + 2.0 * w1 * b2)
+            .collect();
+        let d: Vec<f64> = n
+            .iter()
+            .zip(b0.iter().zip(&b1))
+            .map(|(n, (b0, b1))| n + 2.0 * w1 * b0 + w2 * b1)
+            .collect();
         let [k0, k1] = segment.knots;
-        let circle: Vec<f64> = d.iter().zip(&n).map(|(d, n)| k0 * d + (k1 - k0) * n).collect();
-        let linear: Vec<f64> = local.iter().map(|&[_, _, h, w]| self.v0 * w + (h - self.h0 * w) * self.dv).collect();
+        let circle: Vec<f64> = d
+            .iter()
+            .zip(&n)
+            .map(|(d, n)| k0 * d + (k1 - k0) * n)
+            .collect();
+        let linear: Vec<f64> = local
+            .iter()
+            .map(|&[_, _, h, w]| self.v0 * w + (h - self.h0 * w) * self.dv)
+            .collect();
         // over the common denominator d W
         let weight = product(&d, &ws)?;
         let circle = product(&circle, &ws)?;
@@ -458,7 +512,11 @@ impl Section {
         if weight.iter().any(|&w| !w.is_finite() || w <= 0.0) {
             return None;
         }
-        let ctrl = weight.iter().zip(circle.iter().zip(&linear)).map(|(&w, (&c, &l))| if self.swap { [l, c, w] } else { [c, l, w] }).collect();
+        let ctrl = weight
+            .iter()
+            .zip(circle.iter().zip(&linear))
+            .map(|(&w, (&c, &l))| if self.swap { [l, c, w] } else { [c, l, w] })
+            .collect();
         Some((index, ctrl))
     }
 }
@@ -499,7 +557,11 @@ fn is_pole(pw: &[H4], knots: &[f64], p: usize, span: usize, a: f64, b: f64) -> O
 /// the curve's knots and its crossings of the circle's segment joints, a crossing
 /// within a pole of a knot, an end or another crossing left out.
 fn pieces(section: &Section, nurb: &NurbCurve, interval: &Extent1d) -> Option<Vec<Piece>> {
-    let pw: Vec<H4> = nurb.cpts().iter().map(|&c| homogeneous(c)).collect::<Option<_>>()?;
+    let pw: Vec<H4> = nurb
+        .cpts()
+        .iter()
+        .map(|&c| homogeneous(c))
+        .collect::<Option<_>>()?;
     if pw.iter().any(|p| p[3] <= 0.0) {
         return None;
     }
@@ -566,7 +628,11 @@ fn pieces(section: &Section, nurb: &NurbCurve, interval: &Extent1d) -> Option<Ve
     while let Some(([a, b], halvings)) = todo.pop() {
         let bez = bezier(&pw, knots, p, span_of(knots, p, n, a, b)?, a, b)?;
         if let Some((segment, ctrl)) = section.uv_piece(&bez) {
-            out.push(Piece { t: [a, b], segment, ctrl });
+            out.push(Piece {
+                t: [a, b],
+                segment,
+                ctrl,
+            });
         } else if halvings < MAX_HALVINGS {
             let m = 0.5 * (a + b);
             todo.push(([m, b], halvings + 1));
@@ -604,7 +670,13 @@ fn join(pieces: &[Piece], uv_domain: &Extent2d, uv_tol: f64) -> Result<Option<Uv
     if degree == 0 {
         return Ok(None);
     }
-    let mut data = UvData { knots: vec![first.t[0]], multiplicities: vec![degree + 1], points: Vec::new(), weights: Vec::new(), degree };
+    let mut data = UvData {
+        knots: vec![first.t[0]],
+        multiplicities: vec![degree + 1],
+        points: Vec::new(),
+        weights: Vec::new(),
+        degree,
+    };
     let mut prev: Option<(usize, [f64; 3])> = None;
     for piece in pieces {
         if piece.ctrl.len() != degree + 1 {
@@ -626,13 +698,17 @@ fn join(pieces: &[Piece], uv_domain: &Extent2d, uv_tol: f64) -> Result<Option<Uv
         let skip = usize::from(prev.is_some());
         for &[u, v, w] in piece.ctrl.iter().skip(skip) {
             let w = w * scale;
-            data.points.push(Point3::new(u * scale / w, v * scale / w, 0.0));
+            data.points
+                .push(Point3::new(u * scale / w, v * scale / w, 0.0));
             data.weights.push(w);
         }
         let Some(&last) = piece.ctrl.last() else {
             return Ok(None);
         };
-        prev = Some((piece.segment, [last[0] * scale, last[1] * scale, last[2] * scale]));
+        prev = Some((
+            piece.segment,
+            [last[0] * scale, last[1] * scale, last[2] * scale],
+        ));
         if let Some(m) = data.multiplicities.last_mut() {
             if data.knots.len() > 1 {
                 *m = degree;
@@ -650,13 +726,23 @@ fn join(pieces: &[Piece], uv_domain: &Extent2d, uv_tol: f64) -> Result<Option<Uv
                 return Ok(None);
             }
             if ivl.min().is_nan() || ivl.max().is_nan() {
-                return Err(SolidError::invalid_input("intersect::surface_drop_lib::cylinder_section::join", "NaN UV domain bound"));
+                return Err(SolidError::invalid_input(
+                    "intersect::surface_drop_lib::cylinder_section::join",
+                    "NaN UV domain bound",
+                ));
             }
             *c = c.clamp(ivl.min(), ivl.max());
         }
     }
     // an iso-parameter line is the drop's own
-    let range = |f: fn(&Point3) -> f64| data.points.iter().map(f).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
+    let range = |f: fn(&Point3) -> f64| {
+        data.points
+            .iter()
+            .map(f)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                (lo.min(x), hi.max(x))
+            })
+    };
     let (u_lo, u_hi) = range(|p| p.x);
     let (v_lo, v_hi) = range(|p| p.y);
     if u_hi - u_lo <= uv_tol || v_hi - v_lo <= uv_tol {
@@ -703,7 +789,12 @@ pub(crate) fn exact_uv_curve(
     let Some(pieces) = pieces(&section, nurb, interval) else {
         return Ok(None);
     };
-    let uv_tol = EFF_ZERO_PARAM * (1.0 + uv_domain.u_interval().length().min(uv_domain.v_interval().length()));
+    let uv_tol = EFF_ZERO_PARAM
+        * (1.0
+            + uv_domain
+                .u_interval()
+                .length()
+                .min(uv_domain.v_interval().length()));
     let Some(data) = join(&pieces, uv_domain, uv_tol)? else {
         return Ok(None);
     };
@@ -765,14 +856,21 @@ mod tests {
 
     #[test]
     fn join_rejects_nan_domain_bounds() {
-        let pieces = [Piece { t: [0.0, 1.0], segment: 0, ctrl: vec![[0.0, 0.0, 1.0], [1.0, 1.0, 1.0]] }];
+        let pieces = [Piece {
+            t: [0.0, 1.0],
+            segment: 0,
+            ctrl: vec![[0.0, 0.0, 1.0], [1.0, 1.0, 1.0]],
+        }];
         for domain in [
             Extent2d::from_bounds(f64::NAN, 0.0, 1.0, 1.0),
             Extent2d::from_bounds(0.0, 0.0, f64::NAN, 1.0),
             Extent2d::from_bounds(0.0, f64::NAN, 1.0, 1.0),
             Extent2d::from_bounds(0.0, 0.0, 1.0, f64::NAN),
         ] {
-            assert!(matches!(join(&pieces, &domain, 0.0), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                join(&pieces, &domain, 0.0),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
@@ -787,7 +885,18 @@ mod tests {
 
     /// The cylinder of radius [`R`] about z from 0 to 20, with its NURB, and its domain.
     fn cylinder(k: &Kernel) -> (Surface, Extent2d) {
-        let mut c = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, R, 0.0, 360.0, 20.0, false, false, false);
+        let mut c = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            R,
+            0.0,
+            360.0,
+            20.0,
+            false,
+            false,
+            false,
+        );
         c.make_nurb(k).unwrap();
         let s = Surface::from(c);
         let d = s.natural_uv_domain_with_nurb(k).unwrap();
@@ -801,9 +910,22 @@ mod tests {
     /// joint crossing.
     fn section(k: &Kernel, turn: f64, tilt: f64) -> Curve {
         let x = Vec3::new(turn.cos(), turn.sin(), 0.0);
-        let y = Vec3::new(-turn.sin() * tilt.cos(), turn.cos() * tilt.cos(), tilt.sin());
-        let e = Ellipse::new(k, Point3::new(0.0, 0.0, 10.0), x, y, Extent1d::from_min_max(0.0, 360.0), R, R / tilt.cos(), &EllipseOptions::default())
-            .unwrap();
+        let y = Vec3::new(
+            -turn.sin() * tilt.cos(),
+            turn.cos() * tilt.cos(),
+            tilt.sin(),
+        );
+        let e = Ellipse::new(
+            k,
+            Point3::new(0.0, 0.0, 10.0),
+            x,
+            y,
+            Extent1d::from_min_max(0.0, 360.0),
+            R,
+            R / tilt.cos(),
+            &EllipseOptions::default(),
+        )
+        .unwrap();
         Curve::from(e)
     }
 
@@ -848,7 +970,10 @@ mod tests {
                 s.evaluate_point(k, Point2::new(p.x, p.y)).unwrap()
             })
             .collect();
-        lifted.windows(2).map(|w| w[0].distance(w[1])).fold(f64::INFINITY, f64::min)
+        lifted
+            .windows(2)
+            .map(|w| w[0].distance(w[1]))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// #2427: a section whose knots fall `R * 1e-8` (1.6e-7) from the joint crossings,
@@ -864,7 +989,11 @@ mod tests {
         assert!(gap < EXACT_GAP, "{gap} off the curve");
         let shortest = shortest_span(&k, &s, &uv);
         assert!(shortest > CHECK_POLE, "a span {shortest} long");
-        assert!(!uv.has_internal_pole(&k, CHECK_POLE).unwrap(), "{:?}", uv.knots(None));
+        assert!(
+            !uv.has_internal_pole(&k, CHECK_POLE).unwrap(),
+            "{:?}",
+            uv.knots(None)
+        );
     }
 
     /// The control for the test above: knots 1.6e-2 from the joint crossings, far more
@@ -893,7 +1022,9 @@ mod tests {
         let (s, domain) = cylinder(&k);
         let curve = degree_zero_curve();
         let interval = Extent1d::from_min_max(0.0, 1.0);
-        assert!(exact_uv_curve(&k, &s, &domain, &curve, &interval).unwrap().is_none());
+        assert!(exact_uv_curve(&k, &s, &domain, &curve, &interval)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -913,7 +1044,11 @@ mod tests {
             let curve = degree_zero_curve();
             let interval = Extent1d::from_min_max(0.0, 1.0);
             let out = s.drop_curve_base::<Obj>(&k, &domain, &curve, &interval, 1e-6, false, None);
-            assert_eq!(out.as_ref().err().and_then(SolidError::sm_status), Some(crate::error::SM_ERR_NULL_POINTER), "exact UV enabled: {enabled}");
+            assert_eq!(
+                out.as_ref().err().and_then(SolidError::sm_status),
+                Some(crate::error::SM_ERR_NULL_POINTER),
+                "exact UV enabled: {enabled}"
+            );
         }
     }
 }

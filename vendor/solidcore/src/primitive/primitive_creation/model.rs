@@ -42,7 +42,9 @@ use crate::nurbs::b_spline_curve::p1::BSplineCurve;
 use crate::primitive::primitive_creation::p1::PrimitiveCreation;
 use crate::primitive::primitive_creation::p2::PrimitiveCreationAccess;
 use crate::primitive::primitive_creation::p3::PrimitiveAccess;
-use crate::sweep::topology_sweep::access::{BTreeEdgeMap, EdgeRef, FaceRef, SweepAccess, SweepMergeId};
+use crate::sweep::topology_sweep::access::{
+    BTreeEdgeMap, EdgeRef, FaceRef, SweepAccess, SweepMergeId,
+};
 use crate::sweep::topology_sweep::SweepEntity;
 use crate::topology::brep::p10::TrimType;
 use crate::topology::brep::p2::ArenaNotifyState;
@@ -120,7 +122,8 @@ impl<'k> PrimitiveModel<'k> {
     ///
     /// `SM_ERR_INVALID_INPUT` past `u32::MAX` B-reps.
     pub fn add_brep(&mut self, brep: Brep) -> Result<BrepId> {
-        let index = u32::try_from(self.breps.len()).map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?;
+        let index = u32::try_from(self.breps.len())
+            .map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?;
         self.breps.push(Some(brep));
         self.marks.push(Marks::default());
         Ok(BrepId::from_index(index))
@@ -156,8 +159,15 @@ impl<'k> PrimitiveModel<'k> {
     /// # Errors
     ///
     /// Those of the B-rep constructor and of `body`.
-    pub fn build_new<T>(k: &'k mut Kernel, body: impl FnOnce(&mut PrimitiveCreation, &mut Self) -> Result<T>) -> Result<(Brep, T)> {
-        let brep = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+    pub fn build_new<T>(
+        k: &'k mut Kernel,
+        body: impl FnOnce(&mut PrimitiveCreation, &mut Self) -> Result<T>,
+    ) -> Result<(Brep, T)> {
+        let brep = crate::topology::brep::p3::new_brep(
+            k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )?;
         let mut pc = PrimitiveCreation::new(brep.infinite_region(), 0, true);
         let mut model = Self::new(k, brep);
         let value = body(&mut pc, &mut model)?;
@@ -173,7 +183,11 @@ impl<'k> PrimitiveModel<'k> {
     ///
     /// `SM_ERR_NULL_POINTER` for an unknown or deleted B-rep.
     pub fn take_brep(&mut self, id: BrepId) -> Result<Brep> {
-        let mut b = self.breps.get_mut(id.index() as usize).and_then(Option::take).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let mut b = self
+            .breps
+            .get_mut(id.index() as usize)
+            .and_then(Option::take)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         // (not upstream) its objects take their attributes with them
         attributes::write_back(&mut self.attributes, id, &mut b)?;
         Ok(b)
@@ -182,14 +196,22 @@ impl<'k> PrimitiveModel<'k> {
     /// (not upstream) Readies B-rep `id`'s attributes for an edit that notifies its
     /// objects under `view`'s identities (`model/attributes.rs`).
     fn enter_view(&mut self, id: BrepId, view: &dyn Fn(EntityRef) -> ObjectRef) -> Result<()> {
-        let b = self.breps.get_mut(id.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let b = self
+            .breps
+            .get_mut(id.index() as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         attributes::adopt(&mut self.attributes, id, b)?;
         attributes::enter(&mut self.attributes, id, view)
     }
 
     /// (not upstream) Ends [`Self::enter_view`]: `decode` recognises the edit's
     /// identities of B-rep `id`'s objects.
-    fn leave_view(&mut self, id: BrepId, decode: &dyn Fn(crate::geom::attribute::ObjectKey) -> Option<EntityRef>) -> Result<()> {
+    fn leave_view(
+        &mut self,
+        id: BrepId,
+        decode: &dyn Fn(crate::geom::attribute::ObjectKey) -> Option<EntityRef>,
+    ) -> Result<()> {
         let b = self.breps.get(id.index() as usize).and_then(Option::as_ref);
         attributes::leave(&mut self.attributes, id, b, decode)
     }
@@ -205,15 +227,26 @@ impl<'k> PrimitiveModel<'k> {
     ) -> Result<T> {
         self.enter_view(id, &notify_ref)?;
         let result = (|| {
-            let b = self.breps.get_mut(id.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+            let b = self
+                .breps
+                .get_mut(id.index() as usize)
+                .and_then(Option::as_mut)
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let mut state = ArenaNotifyState::new(b);
             let attributes = &mut self.attributes;
             let run = |k: &mut Kernel, context: Option<&mut crate::geom::context::Context>| {
-                let mut env = NotifyEnv { records: &mut state.records, attributes: &mut *attributes, context, key_of: &notify_ref };
+                let mut env = NotifyEnv {
+                    records: &mut state.records,
+                    attributes: &mut *attributes,
+                    context,
+                    key_of: &notify_ref,
+                };
                 body(k, b, &mut env)
             };
             if with_context {
-                crate::geom::context::Context::with_notification_context(self.k, |k, context| run(k, Some(context)))?
+                crate::geom::context::Context::with_notification_context(self.k, |k, context| {
+                    run(k, Some(context))
+                })?
             } else {
                 run(self.k, None)
             }
@@ -226,9 +259,18 @@ impl<'k> PrimitiveModel<'k> {
 
     /// Runs `action` on merge `id` with the model's kernel; the session returns to its
     /// slot afterwards, also on error.
-    fn run_merge<T>(&mut self, id: SweepMergeId, action: impl FnOnce(&mut Kernel, &mut merge::Driver<'_>) -> Result<T>) -> Result<T> {
-        let slot = self.merges.get_mut(id.0 as usize).ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?;
-        let mut session = slot.take().ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?;
+    fn run_merge<T>(
+        &mut self,
+        id: SweepMergeId,
+        action: impl FnOnce(&mut Kernel, &mut merge::Driver<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let slot = self
+            .merges
+            .get_mut(id.0 as usize)
+            .ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?;
+        let mut session = slot
+            .take()
+            .ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?;
         let mut driver = merge::Driver {
             breps: &mut self.breps,
             marks: &mut self.marks,
@@ -244,7 +286,10 @@ impl<'k> PrimitiveModel<'k> {
     }
 
     fn slot(&mut self, id: BrepId) -> Result<&mut Brep> {
-        self.breps.get_mut(id.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))
+        self.breps
+            .get_mut(id.index() as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))
     }
 }
 
@@ -259,7 +304,10 @@ fn entity(e: SweepEntity) -> Result<(BrepId, Entity)> {
 
 impl SweepAccess for PrimitiveModel<'_> {
     fn brep(&self, id: BrepId) -> Result<&Brep> {
-        self.breps.get(id.index() as usize).and_then(Option::as_ref).ok_or_else(|| SolidError::null_pointer(OP))
+        self.breps
+            .get(id.index() as usize)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| SolidError::null_pointer(OP))
     }
     fn brep_mut(&mut self, id: BrepId) -> Result<&mut Brep> {
         self.slot(id)
@@ -273,7 +321,12 @@ impl SweepAccess for PrimitiveModel<'_> {
     fn with_brep_mut<T>(
         &mut self,
         brep: BrepId,
-        body: impl FnOnce(&mut Kernel, &mut Brep, &dyn Fn(FaceId) -> ObjectRef, &mut NotifyEnv<'_>) -> Result<T>,
+        body: impl FnOnce(
+            &mut Kernel,
+            &mut Brep,
+            &dyn Fn(FaceId) -> ObjectRef,
+            &mut NotifyEnv<'_>,
+        ) -> Result<T>,
     ) -> Result<T> {
         // the model's attributes ride the edit's notifications (`SmAObject`)
         self.notified(brep, false, |k, b, env| body(k, b, &face_ref, env))
@@ -297,10 +350,21 @@ impl SweepAccess for PrimitiveModel<'_> {
         if si == di {
             return Err(SolidError::invalid_input(OP, "aliased B-reps"));
         }
-        let (left, right) = self.breps.split_at_mut_checked(si.max(di)).ok_or_else(|| SolidError::null_pointer(OP))?;
-        let (src, dst) = if si < di { (left.get_mut(si), right.first_mut()) } else { (right.first_mut(), left.get_mut(di)) };
-        let src = src.and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
-        let dst = dst.and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let (left, right) = self
+            .breps
+            .split_at_mut_checked(si.max(di))
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let (src, dst) = if si < di {
+            (left.get_mut(si), right.first_mut())
+        } else {
+            (right.first_mut(), left.get_mut(di))
+        };
+        let src = src
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let dst = dst
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let mut state = ArenaNotifyState::new(dst);
         // (not upstream) The model's attributes ride the edit's notifications: the
         // destination's objects under their identities (`notify_ref`), the source's
@@ -312,22 +376,46 @@ impl SweepAccess for PrimitiveModel<'_> {
             .and_then(|()| attributes::enter(&mut self.attributes, source, &source_ref))
             .and_then(|()| attributes::enter(&mut self.attributes, destination, &notify_ref));
         let result = entered.and_then(|()| {
-            let mut env = NotifyEnv { records: &mut state.records, attributes: &mut self.attributes, context: None, key_of: &notify_ref };
+            let mut env = NotifyEnv {
+                records: &mut state.records,
+                attributes: &mut self.attributes,
+                context: None,
+                key_of: &notify_ref,
+            };
             body(self.k, src, dst, &source_ref, &face_ref, None, &mut env)
         });
         let left = attributes::leave(&mut self.attributes, source, Some(&*src), &source_entity)
-            .and_then(|()| attributes::leave(&mut self.attributes, destination, Some(&*dst), &notify_entity));
+            .and_then(|()| {
+                attributes::leave(
+                    &mut self.attributes,
+                    destination,
+                    Some(&*dst),
+                    &notify_entity,
+                )
+            });
         let value = result?;
         left?;
         Ok(value)
     }
-    fn with_brep_notifications<T>(&mut self, brep: BrepId, body: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    fn with_brep_notifications<T>(
+        &mut self,
+        brep: BrepId,
+        body: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         self.enter_view(brep, &notify_ref)?;
         let result = (|| {
-            let b = self.breps.get_mut(brep.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+            let b = self
+                .breps
+                .get_mut(brep.index() as usize)
+                .and_then(Option::as_mut)
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let mut state = ArenaNotifyState::new(b);
-            let mut env =
-                NotifyEnv { records: &mut state.records, attributes: &mut self.attributes, context: Some(&mut self.k.context), key_of: &notify_ref };
+            let mut env = NotifyEnv {
+                records: &mut state.records,
+                attributes: &mut self.attributes,
+                context: Some(&mut self.k.context),
+                key_of: &notify_ref,
+            };
             body(b, &mut env)
         })();
         let left = self.leave_view(brep, &notify_entity);
@@ -339,11 +427,15 @@ impl SweepAccess for PrimitiveModel<'_> {
     /// default notifies call-local ones), so the removed faces' lists are cleared as
     /// upstream's destructors do; the kernel's notification context sees the events.
     fn remove_faces(&mut self, brep: BrepId, faces: &[FaceId]) -> Result<()> {
-        self.notified(brep, true, |k, b, env| crate::topology::brep::p5::remove_faces_notified(k, b, b.editing_enabled(), faces, env))
+        self.notified(brep, true, |k, b, env| {
+            crate::topology::brep::p5::remove_faces_notified(k, b, b.editing_enabled(), faces, env)
+        })
     }
     /// `SmBrep::RemoveAllTopology`, notifying as [`Self::remove_faces`].
     fn remove_all_topology(&mut self, brep: BrepId) -> Result<()> {
-        self.notified(brep, true, crate::topology::brep::p10::remove_all_topology_notified)
+        self.notified(brep, true, |k, b, env| {
+            crate::topology::brep::p10::remove_all_topology_notified(k, b, env)
+        })
     }
     /// The sweep stitch, editing through the B-rep's own records and attributes (the
     /// default stitch edits through call-local stores), so its splits, glues and
@@ -359,16 +451,30 @@ impl SweepAccess for PrimitiveModel<'_> {
     ) -> Result<()> {
         let new_curve = |edge: crate::topology::EdgeId, type_code: i64| ObjectRef {
             type_code,
-            key: crate::geom::attribute::ObjectKey((type_code.unsigned_abs() << 32) | u64::from(edge.index())),
+            key: crate::geom::attribute::ObjectKey(
+                (type_code.unsigned_abs() << 32) | u64::from(edge.index()),
+            ),
         };
         self.notified(brep, true, |k, b, env| {
-            let mut edits =
-                crate::heal::stitch::p1::BorrowedStitchEdits { env, curve_identity: crate::topology::brep::p9::CurveIdentity::Legacy(&new_curve) };
-            let mut callback = crate::sweep::topology_sweep::access::SweepStitchCallback { brep, sweep };
-            let mut stitch = crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, true, true);
+            let mut edits = crate::heal::stitch::p1::BorrowedStitchEdits {
+                env,
+                curve_identity: crate::topology::brep::p9::CurveIdentity::Legacy(&new_curve),
+            };
+            let mut callback =
+                crate::sweep::topology_sweep::access::SweepStitchCallback { brep, sweep };
+            let mut stitch =
+                crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, true, true);
             stitch.making_manifold_solid = making_manifold_solid;
             stitch.edits = Some(&mut edits);
-            stitch.do_stitching(k, b, None, None, crate::heal::stitch::p2::MinGapRequest::default()).map(|_| ())
+            stitch
+                .do_stitching(
+                    k,
+                    b,
+                    None,
+                    None,
+                    crate::heal::stitch::p2::MinGapRequest::default(),
+                )
+                .map(|_| ())
         })
     }
     /// The trait's HCR scene, whose copy of the B-rep also copies its attributes (the
@@ -383,23 +489,45 @@ impl SweepAccess for PrimitiveModel<'_> {
         smooth: bool,
         silhouettes: bool,
     ) -> Result<crate::sweep::topology_sweep::access::SweepScene> {
-        let opts = crate::blend::hcr::HcrOptions { approx_tol_3d: tolerance, ang_tol_rad: angle, display_seams: seams, display_smooth_edges: smooth };
+        let opts = crate::blend::hcr::HcrOptions {
+            approx_tol_3d: tolerance,
+            ang_tol_rad: angle,
+            display_seams: seams,
+            display_smooth_edges: smooth,
+        };
         // (not upstream) the scene copy's notifications carry the attributes: the
         // original's objects under `source_ref`, the scene's (the next model B-rep)
         // under `notify_ref`
-        let scene = BrepId::from_index(u32::try_from(self.breps.len()).map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?);
+        let scene = BrepId::from_index(
+            u32::try_from(self.breps.len())
+                .map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?,
+        );
         self.enter_view(brep, &source_ref)?;
         let made = (|| {
-            let model = self.breps.get(brep.index() as usize).and_then(Option::as_ref).ok_or_else(|| SolidError::null_pointer(OP))?;
+            let model = self
+                .breps
+                .get(brep.index() as usize)
+                .and_then(Option::as_ref)
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let mut state = ArenaNotifyState::default();
             crate::topology::brep::p3::seed_records(&mut state.records, model, &source_ref);
-            let mut env = NotifyEnv { records: &mut state.records, attributes: &mut self.attributes, context: None, key_of: &notify_ref };
+            let mut env = NotifyEnv {
+                records: &mut state.records,
+                attributes: &mut self.attributes,
+                context: None,
+                key_of: &notify_ref,
+            };
             Hcr::with_transform(self.k, &mut env, model, &source_ref, &inverse, opts)
         })();
         let left = self.leave_view(brep, &source_entity);
         let mut hcr = made?;
         left?;
-        attributes::leave(&mut self.attributes, scene, Some(hcr.scene_brep_mut()), &notify_entity)?;
+        attributes::leave(
+            &mut self.attributes,
+            scene,
+            Some(hcr.scene_brep_mut()),
+            &notify_entity,
+        )?;
         hcr.set_hcr_for_silhouettes(silhouettes);
         // fork c8f6a31 (WR-662): SER(sHCR.ComputeGlobalVisibility()).
         let p = self.k.fixes.sweep_statuses_pass_on;
@@ -418,10 +546,16 @@ impl SweepAccess for PrimitiveModel<'_> {
         Ok(id)
     }
     fn hcr_session(&self, scene: BrepId) -> Result<&Hcr> {
-        self.hcrs.get(&scene.index()).ok_or_else(|| SolidError::invalid_input(OP, "B-rep is not an HCR session"))
+        self.hcrs
+            .get(&scene.index())
+            .ok_or_else(|| SolidError::invalid_input(OP, "B-rep is not an HCR session"))
     }
     fn new_brep(&mut self, _: BrepId) -> Result<BrepId> {
-        let b = crate::topology::brep::p3::new_brep(self.k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+        let b = crate::topology::brep::p3::new_brep(
+            self.k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )?;
         self.add_brep(b)
     }
     fn delete_brep(&mut self, id: BrepId) {
@@ -443,19 +577,39 @@ impl SweepAccess for PrimitiveModel<'_> {
             }
         }
     }
-    fn new_merge(&mut self, _context_of: BrepId, destination: BrepId, source: BrepId, tolerance: f64, angle: f64) -> Result<SweepMergeId> {
+    fn new_merge(
+        &mut self,
+        _context_of: BrepId,
+        destination: BrepId,
+        source: BrepId,
+        tolerance: f64,
+        angle: f64,
+    ) -> Result<SweepMergeId> {
         // SmMerge(*pContext, destination, source, tolerance, angle): the model has one
         // context.
-        let session = merge::Session::new(self.k, &self.breps, destination, source, tolerance, angle)?;
-        let id = SweepMergeId(u32::try_from(self.merges.len()).map_err(|_| SolidError::invalid_input(OP, "too many merges"))?);
+        let session =
+            merge::Session::new(self.k, &self.breps, destination, source, tolerance, angle)?;
+        let id = SweepMergeId(
+            u32::try_from(self.merges.len())
+                .map_err(|_| SolidError::invalid_input(OP, "too many merges"))?,
+        );
         self.merges.push(Some(session));
         Ok(id)
     }
     fn merge_operands(&self, merge: SweepMergeId) -> Result<(BrepId, BrepId)> {
-        self.merges.get(merge.0 as usize).and_then(Option::as_ref).ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?.operands()
+        self.merges
+            .get(merge.0 as usize)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?
+            .operands()
     }
     fn merge_relations(&mut self, merge: SweepMergeId) -> Result<&mut Relations> {
-        Ok(self.merges.get_mut(merge.0 as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?.relations())
+        Ok(self
+            .merges
+            .get_mut(merge.0 as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::invalid_input(OP, "unknown merge"))?
+            .relations())
     }
     fn copy_faces(
         &mut self,
@@ -465,14 +619,27 @@ impl SweepAccess for PrimitiveModel<'_> {
         merge: SweepMergeId,
         edge_mates: &mut BTreeEdgeMap,
     ) -> Result<()> {
-        let result = self.run_merge(merge, |k, driver| driver.copy_faces(k, source, faces, destination));
+        let result = self.run_merge(merge, |k, driver| {
+            driver.copy_faces(k, source, faces, destination)
+        });
         edge_mates.extend(self.merge_relations(merge)?.edges.other_to_primary());
         result
     }
-    fn piecewise_merge(&mut self, merge: SweepMergeId, use_existing_topology: bool, create_new_breps_for_faces: bool) -> Result<BrepId> {
+    fn piecewise_merge(
+        &mut self,
+        merge: SweepMergeId,
+        use_existing_topology: bool,
+        create_new_breps_for_faces: bool,
+    ) -> Result<BrepId> {
         self.run_merge(merge, |k, driver| {
-            crate::boolean::merge::p3::piecewise_merge(k, driver, None, use_existing_topology, create_new_breps_for_faces)?
-                .ok_or_else(|| SolidError::null_pointer(OP))
+            crate::boolean::merge::p3::piecewise_merge(
+                k,
+                driver,
+                None,
+                use_existing_topology,
+                create_new_breps_for_faces,
+            )?
+            .ok_or_else(|| SolidError::null_pointer(OP))
         })
     }
     fn union(&mut self, merge: SweepMergeId) -> Result<BrepId> {
@@ -496,23 +663,41 @@ impl SweepAccess for PrimitiveModel<'_> {
         let Some(key) = attributes::model_key(id, entity) else {
             return Ok(None);
         };
-        Ok(self.attributes.find_attribute(key, ids::TAG).and_then(|h| self.attributes.get(h)).and_then(value))
+        Ok(self
+            .attributes
+            .find_attribute(key, ids::TAG)
+            .and_then(|h| self.attributes.get(h))
+            .and_then(value))
     }
     fn add_tag(&mut self, e: SweepEntity, tag: TagData) -> Result<()> {
         // `AddAttribute(new SmTagAttribute(SM_AI_TAG, ...))`: an `SmAObject` attribute
         // (copy behaviour), so later edits carry it as upstream's notifications do
         let (id, entity) = sweep_entity_ref(e);
-        let b = self.breps.get_mut(id.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let b = self
+            .breps
+            .get_mut(id.index() as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         if !b.is_live_entity(entity) {
-            return Err(SolidError::NotFound { operation: OP, entity });
+            return Err(SolidError::NotFound {
+                operation: OP,
+                entity,
+            });
         }
         attributes::adopt(&mut self.attributes, id, b)?;
-        let key = attributes::model_key(id, entity).ok_or_else(|| SolidError::invalid_input(OP, "too many B-reps"))?;
-        let h = self.attributes.insert(Attribute::tag(ids::TAG, tag, Behavior::Copy))?;
+        let key = attributes::model_key(id, entity)
+            .ok_or_else(|| SolidError::invalid_input(OP, "too many B-reps"))?;
+        let h = self
+            .attributes
+            .insert(Attribute::tag(ids::TAG, tag, Behavior::Copy))?;
         self.attributes.add_attribute(key, h)
     }
     fn curve_tag(&self, edge: EdgeRef) -> Result<Option<TagData>> {
-        self.brep(edge.0)?.edge(edge.1)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        self.brep(edge.0)?
+            .edge(edge.1)?
+            .curve
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         Ok(None)
     }
     fn set_editing(&mut self, brep: BrepId, editing: bool) -> Result<bool> {
@@ -536,26 +721,61 @@ impl SweepAccess for PrimitiveModel<'_> {
     }
     fn is_marked(&self, e: SweepEntity, mark: MarkType) -> Result<bool> {
         let (b, x) = entity(e)?;
-        let marks = self.marks.get(b.index() as usize).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let marks = self
+            .marks
+            .get(b.index() as usize)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         Ok(marks.is_marked(self.k, x, mark))
     }
     fn mark(&mut self, e: SweepEntity, mark: MarkType) -> Result<()> {
         let (b, x) = entity(e)?;
-        let marks = self.marks.get_mut(b.index() as usize).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let marks = self
+            .marks
+            .get_mut(b.index() as usize)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         marks.mark(self.k, x, mark);
         Ok(())
     }
-    fn collect_faces(&mut self, face: FaceRef, mark: MarkType, faces: &mut Vec<FaceId>) -> Result<()> {
+    fn collect_faces(
+        &mut self,
+        face: FaceRef,
+        mark: MarkType,
+        faces: &mut Vec<FaceId>,
+    ) -> Result<()> {
         let index = face.0.index() as usize;
-        let b = self.breps.get(index).and_then(Option::as_ref).ok_or_else(|| SolidError::null_pointer(OP))?;
-        let marks = self.marks.get_mut(index).ok_or_else(|| SolidError::null_pointer(OP))?;
-        crate::topology::topology_traverser::collect_faces(self.k, b, marks, Some(face.1), mark, faces, None, None)
+        let b = self
+            .breps
+            .get(index)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let marks = self
+            .marks
+            .get_mut(index)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        crate::topology::topology_traverser::collect_faces(
+            self.k,
+            b,
+            marks,
+            Some(face.1),
+            mark,
+            faces,
+            None,
+            None,
+        )
     }
 }
 
 impl PrimitiveAccess for PrimitiveModel<'_> {
-    fn with_primitive_brep<T>(&mut self, brep: BrepId, body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>) -> Result<T> {
-        let b = self.breps.get_mut(brep.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+    fn with_primitive_brep<T>(
+        &mut self,
+        brep: BrepId,
+        body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>,
+    ) -> Result<T> {
+        let b = self
+            .breps
+            .get_mut(brep.index() as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         body(self.k, b)
     }
     fn delete_primitive_faces(&mut self, brep: BrepId, faces: &[FaceId]) -> Result<()> {
@@ -563,18 +783,37 @@ impl PrimitiveAccess for PrimitiveModel<'_> {
         // intersector (SmPrimitiveCreation.cpp:2982), with no retained mates.
         // Reuse this model's actual notification records and object identities.
         self.with_brep_mut(brep, |k, b, _, env| {
-            crate::boolean::merge::p4::KernelManifoldIntersector::delete_faces_with_keys(k, b, faces, env.records, env.attributes, env.key_of)
+            crate::boolean::merge::p4::KernelManifoldIntersector::delete_faces_with_keys(
+                k,
+                b,
+                faces,
+                env.records,
+                env.attributes,
+                env.key_of,
+            )
         })
     }
 }
 
 impl PrimitiveCreationAccess for PrimitiveModel<'_> {
-    fn copy_faces_into(&mut self, source: BrepId, faces: &[FaceId], destination: BrepId) -> Result<()> {
+    fn copy_faces_into(
+        &mut self,
+        source: BrepId,
+        faces: &[FaceId],
+        destination: BrepId,
+    ) -> Result<()> {
         // `SmBrep::CopyFaces(faces, destination, NULL, FALSE)`; its result is unused.
         // (the source under `source_ref`, where the model entered its attributes)
-        self.with_breps_mut(source, destination, |k, src, dst, source_key, this_face, _, env| {
-            crate::topology::brep::p7::copy_faces_from(k, src, faces, dst, false, source_key, this_face, env).map(drop)
-        })
+        self.with_breps_mut(
+            source,
+            destination,
+            |k, src, dst, source_key, this_face, _, env| {
+                crate::topology::brep::p7::copy_faces_from(
+                    k, src, faces, dst, false, source_key, this_face, env,
+                )
+                .map(drop)
+            },
+        )
     }
     fn attach_offset_map(&mut self, face: FaceRef, map: OffsetMapAttribute) -> Result<()> {
         self.brep(face.0)?.face(face.1)?;
@@ -596,7 +835,11 @@ impl PrimitiveCreationAccess for PrimitiveModel<'_> {
         // `ProjectAndTrim(curve, direction, reference, type, &tol, NULL, NULL)`: the
         // B-rep's objects keep the model's identities (`loopuse::notify_ref`).
         let keys = |object| crate::topology::brep::p2::caller_cache_key(&notify_ref, object);
-        let env = crate::topology::brep::p10::ProjectEnv { brep_id: brep, keys: &keys, owner_of: &|_| None };
+        let env = crate::topology::brep::p10::ProjectEnv {
+            brep_id: brep,
+            keys: &keys,
+            owner_of: &|_| None,
+        };
         // the merges' edits notify the B-rep's records under the same identities
         // `const SmBSplineCurve&` of the B-spline class itself (its knots untouched)
         let curve = crate::curve::curve::Curve::from(curve.clone_exact());
@@ -610,7 +853,10 @@ impl PrimitiveCreationAccess for PrimitiveModel<'_> {
                 direction,
                 reference,
                 trim_type,
-                &crate::topology::brep::p10::ProjectAndTrimOptions { approximation_tol_3d: Some(approx_tol), ..Default::default() },
+                &crate::topology::brep::p10::ProjectAndTrimOptions {
+                    approximation_tol_3d: Some(approx_tol),
+                    ..Default::default()
+                },
             )
         })
     }
@@ -628,19 +874,41 @@ mod tests {
     fn plane_face(model: &mut PrimitiveModel<'_>, brep: BrepId) -> FaceId {
         let plane = Plane::create_canonical(&Axis2Placement::IDENTITY).unwrap();
         let mut face = None;
-        model.surface_face(brep, Surface::from(plane), Extent2d::from_points(Point2::ZERO, Point2::new(1.0, 1.0)), &mut face).unwrap();
+        model
+            .surface_face(
+                brep,
+                Surface::from(plane),
+                Extent2d::from_points(Point2::ZERO, Point2::new(1.0, 1.0)),
+                &mut face,
+            )
+            .unwrap();
         face.unwrap()
     }
 
     #[test]
     fn hcr_scene_is_a_model_brep_until_deleted() {
         let mut kernel = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut kernel, Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut kernel,
+            Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let mut model = PrimitiveModel::new(&mut kernel, brep);
-        let scene =
-            SweepAccess::hcr(&mut model, PrimitiveModel::MAIN, Axis2Placement::IDENTITY, 0.001, 5.0 * crate::math::PI / 180.0, false, false, true)
-                .unwrap()
-                .brep;
+        let scene = SweepAccess::hcr(
+            &mut model,
+            PrimitiveModel::MAIN,
+            Axis2Placement::IDENTITY,
+            0.001,
+            5.0 * crate::math::PI / 180.0,
+            false,
+            false,
+            true,
+        )
+        .unwrap()
+        .brep;
         assert_ne!(scene, PrimitiveModel::MAIN);
         assert!(!SweepAccess::faces(&mut model, scene).unwrap().is_empty());
         assert!(model.hcr_session(scene).is_ok());
@@ -654,7 +922,12 @@ mod tests {
     #[test]
     fn delete_brep_refuses_the_main_brep() {
         let mut kernel = Kernel::default();
-        let brep = crate::topology::brep::p3::new_brep(&mut kernel, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let brep = crate::topology::brep::p3::new_brep(
+            &mut kernel,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let mut model = PrimitiveModel::new(&mut kernel, brep);
         let other = SweepAccess::new_brep(&mut model, PrimitiveModel::MAIN).unwrap();
         SweepAccess::delete_brep(&mut model, PrimitiveModel::MAIN);
@@ -666,7 +939,12 @@ mod tests {
     #[test]
     fn rotational_face_deletion_edits_only_the_selected_model_brep() {
         let mut kernel = Kernel::default();
-        let brep = crate::topology::brep::p3::new_brep(&mut kernel, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let brep = crate::topology::brep::p3::new_brep(
+            &mut kernel,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let mut model = PrimitiveModel::new(&mut kernel, brep);
         let main_face = plane_face(&mut model, PrimitiveModel::MAIN);
         let second = model.new_brep(PrimitiveModel::MAIN).unwrap();
@@ -674,7 +952,9 @@ mod tests {
         // Stable arena indices overlap across these two distinct B-reps.
         assert_eq!(main_face, second_face);
         model.set_editing(second, true).unwrap();
-        model.delete_primitive_faces(second, &[second_face]).unwrap();
+        model
+            .delete_primitive_faces(second, &[second_face])
+            .unwrap();
         let selected = model.brep(second).unwrap();
         assert!(selected.face_list().is_empty());
         assert!(selected.edge_list().is_empty());
@@ -683,20 +963,38 @@ mod tests {
         assert_eq!(main.face_list(), &[main_face]);
         assert_eq!(main.edge_list().len(), 4);
         assert_eq!(main.vertex_list().len(), 4);
-        assert!(model.delete_primitive_faces(BrepId::from_index(99), &[main_face]).is_err());
-        assert_eq!(model.brep(PrimitiveModel::MAIN).unwrap().face_list(), &[main_face]);
+        assert!(model
+            .delete_primitive_faces(BrepId::from_index(99), &[main_face])
+            .is_err());
+        assert_eq!(
+            model.brep(PrimitiveModel::MAIN).unwrap().face_list(),
+            &[main_face]
+        );
     }
 
     #[test]
     fn unlock_mark_with_nonexistent_or_multiple_locks() {
         let mut kernel = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut kernel, Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut kernel,
+            Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let mut model = PrimitiveModel::new(&mut kernel, brep);
 
-        assert!(model.unlock_mark(PrimitiveModel::MAIN, MarkType::Mark).is_ok());
+        assert!(model
+            .unlock_mark(PrimitiveModel::MAIN, MarkType::Mark)
+            .is_ok());
 
-        let m1 = model.lock_mark(PrimitiveModel::MAIN, MarkType::Mark.code()).unwrap();
-        let m2 = model.lock_mark(PrimitiveModel::MAIN, MarkType::Mark2.code()).unwrap();
+        let m1 = model
+            .lock_mark(PrimitiveModel::MAIN, MarkType::Mark.code())
+            .unwrap();
+        let m2 = model
+            .lock_mark(PrimitiveModel::MAIN, MarkType::Mark2.code())
+            .unwrap();
         assert_ne!(m1, m2);
         assert!(model.k.context.is_mark_locked(m1));
         assert!(model.k.context.is_mark_locked(m2));

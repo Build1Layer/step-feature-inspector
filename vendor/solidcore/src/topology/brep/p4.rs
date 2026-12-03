@@ -114,8 +114,9 @@ use crate::topology::face::p3 as face3;
 use crate::topology::shell::{self, ShellMembers, ShellType};
 use crate::topology::topology_traverser::{self, Entity, Marks};
 use crate::topology::{
-    loopuse, vertex, vertexuse, Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, Loop, LoopId, Loopuse, LoopuseId, LoopuseStart, RegionId,
-    Shell, ShellId, VertexId, VertexuseId, VertexuseOwner,
+    loopuse, vertex, vertexuse, Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, Loop,
+    LoopId, Loopuse, LoopuseId, LoopuseStart, RegionId, Shell, ShellId, VertexId, VertexuseId,
+    VertexuseOwner,
 };
 
 const OP_DELETE_EDGE: &str = "topology::brep::p4::delete_edge";
@@ -140,13 +141,20 @@ pub struct DeleteEnv<'a> {
 impl<'a> DeleteEnv<'a> {
     /// The [`DeleteEnv`] over a [`NotifyEnv`]'s records, attributes and identities.
     pub fn from_notify(env: &'a mut NotifyEnv<'_>) -> Self {
-        DeleteEnv { records: &mut *env.records, attributes: &mut *env.attributes, key_of: env.key_of, context: env.context.as_deref_mut() }
+        DeleteEnv {
+            records: &mut *env.records,
+            attributes: &mut *env.attributes,
+            key_of: env.key_of,
+            context: env.context.as_deref_mut(),
+        }
     }
 }
 
 impl core::fmt::Debug for DeleteEnv<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("DeleteEnv").field("records", &self.records.len()).finish_non_exhaustive()
+        f.debug_struct("DeleteEnv")
+            .field("records", &self.records.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -158,7 +166,12 @@ impl core::fmt::Debug for DeleteEnv<'_> {
 pub(crate) fn with_local_env<T>(f: impl FnOnce(&mut DeleteEnv<'_>) -> Result<T>) -> Result<T> {
     let mut records = crate::topology::topology::NotifyRecords::new();
     let mut attributes = AttributeStore::default();
-    let mut env = DeleteEnv { records: &mut records, attributes: &mut attributes, key_of: &loopuse::notify_ref, context: None };
+    let mut env = DeleteEnv {
+        records: &mut records,
+        attributes: &mut attributes,
+        key_of: &loopuse::notify_ref,
+        context: None,
+    };
     f(&mut env)
 }
 
@@ -166,14 +179,23 @@ pub(crate) fn with_local_env<T>(f: impl FnOnce(&mut DeleteEnv<'_>) -> Result<T>)
 
 /// The B-rep's own identity (`this`) as a notification argument ([`Brep::key`]).
 fn brep_ref(b: &Brep) -> ObjectRef {
-    ObjectRef { type_code: BREP_TYPE, key: b.key() }
+    ObjectRef {
+        type_code: BREP_TYPE,
+        key: b.key(),
+    }
 }
 
 /// `SmBrep::Notify(op, data1, data2, data3)` (unit `topology.brep_p2`,
 /// [`brep2::notify`]) with upstream's data arguments, the caller's records, attributes
 /// and identities and the kernel's context. The B-rep's spatial cache is not part of
 /// the arena model (`None`: the B-rep has none, as for [`loopuse`]'s notifications).
-fn brep_notify(k: &mut Kernel, b: &Brep, env: &mut DeleteEnv<'_>, operation: NotifyOperation, data: [Option<NotifyArg>; 3]) -> Result<()> {
+fn brep_notify(
+    k: &mut Kernel,
+    b: &Brep,
+    env: &mut DeleteEnv<'_>,
+    operation: NotifyOperation,
+    data: [Option<NotifyArg>; 3],
+) -> Result<()> {
     brep_notify_with_identity(k, b, env, operation, data, None)
 }
 
@@ -186,8 +208,12 @@ fn brep_notify_with_identity(
     body: Option<ObjectRef>,
 ) -> Result<()> {
     let key_of = env.key_of;
-    let mut n =
-        NotifyEnv { records: env.records, attributes: env.attributes, context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)), key_of };
+    let mut n = NotifyEnv {
+        records: env.records,
+        attributes: env.attributes,
+        context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)),
+        key_of,
+    };
     match body {
         Some(body) => brep2::notify_with_body_identity(b, &mut n, None, operation, data, body),
         None => brep2::notify(b, &mut n, None, operation, data),
@@ -206,15 +232,36 @@ fn brep_arg_with_identity(b: &Brep, body: Option<ObjectRef>) -> NotifyArg {
 /// `pFace->Notify(op, pFace, this, NULL)`: [`face3::notify`] with the caller's records,
 /// attributes and identities and the kernel's context. The trimmed-surface cache is
 /// not part of the arena model (`None`, as in [`crate::topology::loopuse`]).
-fn face_notify(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, f: FaceId, operation: NotifyOperation, body: Option<ObjectRef>) -> Result<()> {
+fn face_notify(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    f: FaceId,
+    operation: NotifyOperation,
+    body: Option<ObjectRef>,
+) -> Result<()> {
     let key_of = env.key_of;
-    let data = [Some(key_of(EntityRef::Face(f))), Some(body.unwrap_or_else(|| brep_ref(b))), None];
-    let mut n =
-        NotifyEnv { records: env.records, attributes: env.attributes, context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)), key_of };
+    let data = [
+        Some(key_of(EntityRef::Face(f))),
+        Some(body.unwrap_or_else(|| brep_ref(b))),
+        None,
+    ];
+    let mut n = NotifyEnv {
+        records: env.records,
+        attributes: env.attributes,
+        context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)),
+        key_of,
+    };
     face3::notify(b, f, &mut n, None, operation, data)
 }
 
-fn remove_uv_trim_curves(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, face: FaceId, body: Option<ObjectRef>) -> Result<()> {
+fn remove_uv_trim_curves(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    face: FaceId,
+    body: Option<ObjectRef>,
+) -> Result<()> {
     if body.is_none() {
         return face1::remove_uv_trim_curves(b, face);
     }
@@ -229,7 +276,12 @@ fn remove_uv_trim_curves(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, 
 
 /// `SmFace::ComputeLoopOrientation(pLoop, eOrient)` (default `pUVBounds = NULL`,
 /// `bDo3dLoopComputation = FALSE`). A null loop is dereferenced upstream.
-fn face_compute_loop_orientation(k: &Kernel, b: &mut Brep, f: FaceId, l: Option<LoopId>) -> Result<OrientType> {
+fn face_compute_loop_orientation(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    l: Option<LoopId>,
+) -> Result<OrientType> {
     let l = deref(l, OP_DELETE_EDGE)?;
     face3::compute_loop_orientation(k, b, f, l, None, false)
 }
@@ -269,7 +321,12 @@ fn shell_head(b: &Brep, s: ShellId) -> Result<Option<EntityRef>> {
 
 /// `pShell->m_pList = head; pShell->UpdateListSize()` (the list size is not a record
 /// of the arena model), then `pShell->m_tShellType = ty` when given.
-fn set_shell_head(b: &mut Brep, s: ShellId, head: ShellMembers, ty: Option<ShellType>) -> Result<()> {
+fn set_shell_head(
+    b: &mut Brep,
+    s: ShellId,
+    head: ShellMembers,
+    ty: Option<ShellType>,
+) -> Result<()> {
     let shell = b.shell_mut(s)?;
     shell.members = head;
     if let Some(ty) = ty {
@@ -330,7 +387,12 @@ fn shell_post_insert_faceuse(b: &mut Brep, s: ShellId, fu: FaceuseId) -> Result<
         ShellMembers::Empty => *members = ShellMembers::Faceuses(vec![fu]),
         ShellMembers::Faceuses(list) => list.push(fu),
         // upstream would splice the face use into the edge-use / vertex-use ring
-        _ => return Err(SolidError::invalid_input(OP_DELETE_EDGE, "face use inserted into a wire or vertex shell list")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP_DELETE_EDGE,
+                "face use inserted into a wire or vertex shell list",
+            ))
+        }
     }
     let face = b.faceuse(fu)?.face;
     b.faceuse_mut(fu)?.shell = Some(s);
@@ -350,7 +412,11 @@ fn brep_get_surfaces(b: &Brep) -> Result<Vec<FaceId>> {
     let mut out = Vec::new();
     for s in surfaces {
         for &f in &faces {
-            if b.face(f)?.surface.as_ref().is_some_and(|x| core::ptr::eq(x, s)) {
+            if b.face(f)?
+                .surface
+                .as_ref()
+                .is_some_and(|x| core::ptr::eq(x, s))
+            {
                 out.push(f);
                 break;
             }
@@ -367,7 +433,11 @@ fn brep_get_curves(b: &Brep) -> Result<Vec<EdgeId>> {
     let mut out = Vec::new();
     for c in curves {
         for &e in &edges {
-            if b.edge(e)?.curve.as_ref().is_some_and(|x| core::ptr::eq(x, c)) {
+            if b.edge(e)?
+                .curve
+                .as_ref()
+                .is_some_and(|x| core::ptr::eq(x, c))
+            {
                 out.push(e);
                 break;
             }
@@ -398,7 +468,10 @@ fn face_remove_loop(b: &mut Brep, f: FaceId, l: Option<LoopId>) -> Result<()> {
         return face1::remove_loop(b, f, l);
     }
     ignore_status(loopuse::face_notify_edit(b, f, NotifyOperation::PreEdit))?;
-    Err(SolidError::invalid_input(OP_DELETE_EDGE, "null pointer dereference"))
+    Err(SolidError::invalid_input(
+        OP_DELETE_EDGE,
+        "null pointer dereference",
+    ))
 }
 
 /// The surface swap of `DeleteEdge`:
@@ -412,7 +485,13 @@ fn face_remove_loop(b: &mut Brep, f: FaceId, l: Option<LoopId>) -> Result<()> {
 /// (`SetSurface` hands back the one it replaces, without deleting it) and gives that
 /// one to `del_f`. `SetSurface` is `void` upstream; the only failure the port can
 /// raise is [`SolidError::Unported`] from its notification.
-fn swap_face_surfaces(k: &Kernel, b: &mut Brep, key_of: &dyn Fn(EntityRef) -> ObjectRef, surv_f: FaceId, del_f: FaceId) -> Result<()> {
+fn swap_face_surfaces(
+    k: &Kernel,
+    b: &mut Brep,
+    key_of: &dyn Fn(EntityRef) -> ObjectRef,
+    surv_f: FaceId,
+    del_f: FaceId,
+) -> Result<()> {
     // pSurvF->GetSurface()->GetFace(), pDelF->GetSurface()->GetFace()
     deref(b.face(surv_f)?.surface.as_ref(), OP_DELETE_EDGE)?;
     let del_surface = deref(b.face_mut(del_f)?.surface.take(), OP_DELETE_EDGE)?;
@@ -559,7 +638,13 @@ fn make_vertex_loop(b: &mut Brep, vu: VertexuseId, lu: LoopuseId) -> Result<()> 
 }
 
 /// `SmVertex::Notify(SM_NO_PRE_EDIT, vertex, NULL, NULL)`.
-fn notify_vertex(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: VertexId, body: Option<ObjectRef>) -> Result<()> {
+fn notify_vertex(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    v: VertexId,
+    body: Option<ObjectRef>,
+) -> Result<()> {
     let key_of = env.key_of;
     let this = key_of(EntityRef::Vertex(v));
     vertex::notify(
@@ -567,7 +652,11 @@ fn notify_vertex(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Verte
         v,
         env.records,
         env.attributes,
-        Some(if body.is_some() { env.context.as_deref_mut().unwrap_or(&mut k.context) } else { &mut k.context }),
+        Some(if body.is_some() {
+            env.context.as_deref_mut().unwrap_or(&mut k.context)
+        } else {
+            &mut k.context
+        }),
         NotifyOperation::PreEdit,
         this,
         [Some(this), None, None],
@@ -579,36 +668,71 @@ fn notify_vertex(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Verte
 fn notify_edge(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, e: EdgeId) -> Result<()> {
     let key_of = env.key_of;
     let this = key_of(EntityRef::Edge(e));
-    let mut n =
-        NotifyEnv { records: env.records, attributes: env.attributes, context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)), key_of };
-    edge::notify(b, e, &mut n, NotifyOperation::PreEdit, [Some(this), None, None])
+    let mut n = NotifyEnv {
+        records: env.records,
+        attributes: env.attributes,
+        context: Some(env.context.as_deref_mut().unwrap_or(&mut k.context)),
+        key_of,
+    };
+    edge::notify(
+        b,
+        e,
+        &mut n,
+        NotifyOperation::PreEdit,
+        [Some(this), None, None],
+    )
 }
 
 /// `delete pEdge` ([`edge::destroy`]) under the deletion's notification records,
 /// attributes and identities.
 fn destroy_edge(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, e: EdgeId) -> Result<()> {
-    let mut n = NotifyEnv { records: &mut *env.records, attributes: &mut *env.attributes, context: env.context.as_deref_mut(), key_of: env.key_of };
+    let mut n = NotifyEnv {
+        records: &mut *env.records,
+        attributes: &mut *env.attributes,
+        context: env.context.as_deref_mut(),
+        key_of: env.key_of,
+    };
     edge::destroy(k, b, e, &mut n)
 }
 
 /// `delete pFace` ([`face3::destroy`]) under the deletion's notification records,
 /// attributes and identities.
 fn destroy_face(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, f: FaceId) -> Result<()> {
-    let mut n = NotifyEnv { records: &mut *env.records, attributes: &mut *env.attributes, context: env.context.as_deref_mut(), key_of: env.key_of };
+    let mut n = NotifyEnv {
+        records: &mut *env.records,
+        attributes: &mut *env.attributes,
+        context: env.context.as_deref_mut(),
+        key_of: env.key_of,
+    };
     face3::destroy(k, b, f, &mut n)
 }
 
 /// `delete pShell` ([`shell::destroy`]) under the deletion's notification records,
 /// attributes and identities.
 fn destroy_shell(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, s: ShellId) -> Result<()> {
-    let mut n = NotifyEnv { records: &mut *env.records, attributes: &mut *env.attributes, context: env.context.as_deref_mut(), key_of: env.key_of };
+    let mut n = NotifyEnv {
+        records: &mut *env.records,
+        attributes: &mut *env.attributes,
+        context: env.context.as_deref_mut(),
+        key_of: env.key_of,
+    };
     shell::destroy(k, b, s, &mut n)
 }
 
 /// `delete pEU` ([`eu2::destroy`]) under the deletion's notification records,
 /// attributes and identities.
-fn delete_edgeuse(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, eu: EdgeuseId) -> Result<()> {
-    let mut n = NotifyEnv { records: &mut *env.records, attributes: &mut *env.attributes, context: env.context.as_deref_mut(), key_of: env.key_of };
+fn delete_edgeuse(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    eu: EdgeuseId,
+) -> Result<()> {
+    let mut n = NotifyEnv {
+        records: &mut *env.records,
+        attributes: &mut *env.attributes,
+        context: env.context.as_deref_mut(),
+        key_of: env.key_of,
+    };
     eu2::destroy(k, b, eu, &mut n)
 }
 
@@ -628,7 +752,13 @@ fn delete_edgeuse(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, eu: Edg
 /// statuses of `CollectEdgeuses` and the other checked calls;
 /// [`SolidError::InvalidInput`] where upstream dereferences null;
 /// [`SolidError::Unported`] from the callees not ported yet (see the module docs).
-pub fn delete_edge(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, e: EdgeId, surface_to_keep: Option<FaceId>) -> Result<()> {
+pub fn delete_edge(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    e: EdgeId,
+    surface_to_keep: Option<FaceId>,
+) -> Result<()> {
     delete_edge_in(k, b, env, e, surface_to_keep, None)
 }
 
@@ -670,9 +800,23 @@ fn delete_edge_in(
     // prepare the public - notify the Brep it's about to be edited
     let this = brep_arg_with_identity(b, body);
     let edge_arg = NotifyArg::Entity(EntityRef::Edge(e));
-    ignore_status(brep_notify_with_identity(k, b, env, NotifyOperation::PreEdit, [Some(this), None, None], body))?;
+    ignore_status(brep_notify_with_identity(
+        k,
+        b,
+        env,
+        NotifyOperation::PreEdit,
+        [Some(this), None, None],
+        body,
+    ))?;
     ignore_status(notify_edge(k, b, env, e))?;
-    ignore_status(brep_notify_with_identity(k, b, env, NotifyOperation::RmFromBrep, [Some(edge_arg), Some(this), None], body))?;
+    ignore_status(brep_notify_with_identity(
+        k,
+        b,
+        env,
+        NotifyOperation::RmFromBrep,
+        [Some(edge_arg), Some(this), None],
+        body,
+    ))?;
 
     // get radial/mate list starters
     let eu = deref(eu1::primary_edgeuse(b, e)?, OP)?;
@@ -741,13 +885,15 @@ fn delete_manifold_edge(
     let split_loop = lu == lu_rad;
 
     // mark when face and radial face have same orientation
-    let same_orientation_faces = eu1::faceuse_orientation(b, faceuse)? == eu1::faceuse_orientation(b, fu_rad)?;
+    let same_orientation_faces =
+        eu1::faceuse_orientation(b, faceuse)? == eu1::faceuse_orientation(b, fu_rad)?;
 
     // Determine if either end of edge is a strut end
     let v_is_strut = eu1::is_strut(b, eu)?;
     let v_rad_is_strut = eu1::is_strut(b, eu_rad)?;
 
-    let both_inner = loopuse::orientation(b, lu)? == OrientType::Opposite && loopuse::orientation(b, lu_rad)? == OrientType::Opposite;
+    let both_inner = loopuse::orientation(b, lu)? == OrientType::Opposite
+        && loopuse::orientation(b, lu_rad)? == OrientType::Opposite;
 
     // determine when faces are to be merged
     let merge_face = !split_loop && !v_is_strut && !v_rad_is_strut && !both_inner;
@@ -766,7 +912,11 @@ fn delete_manifold_edge(
         } else {
             false
         };
-        let (s, d) = if swap_del_face { (lu_rad, lu) } else { (lu, lu_rad) };
+        let (s, d) = if swap_del_face {
+            (lu_rad, lu)
+        } else {
+            (lu, lu_rad)
+        };
         surv_lu = Some(s);
         del_lu = Some(d);
         let s_fu = deref(loopuse::faceuse(b, s)?, OP)?;
@@ -788,7 +938,14 @@ fn delete_manifold_edge(
 
     // notify the face and the radial face of the upcoming edit
     ignore_status(face_notify(k, b, env, face, NotifyOperation::PreEdit, body))?;
-    ignore_status(face_notify(k, b, env, face_rad, NotifyOperation::PreEdit, body))?;
+    ignore_status(face_notify(
+        k,
+        b,
+        env,
+        face_rad,
+        NotifyOperation::PreEdit,
+        body,
+    ))?;
 
     if merge_face {
         // inform the public about this upcoming merge in Brep
@@ -797,7 +954,14 @@ fn delete_manifold_edge(
             del_f.map(|f| NotifyArg::Entity(EntityRef::Face(f))),
             Some(brep_arg_with_identity(b, body)),
         ];
-        ignore_status(brep_notify_with_identity(k, b, env, NotifyOperation::MergeInBrep, data, body))?;
+        ignore_status(brep_notify_with_identity(
+            k,
+            b,
+            env,
+            NotifyOperation::MergeInBrep,
+            data,
+            body,
+        ))?;
     }
 
     // Remove parameter space curves from both faces if they do not have the same
@@ -821,7 +985,10 @@ fn delete_manifold_edge(
                     // swap the surfaces between the faces
                     swap_face_surfaces(k, b, env.key_of, sf, df)?;
                     if flip_face {
-                        ignore_status(crate::error::passed_on(face1::flip_face_orientation(b, sf), k.fixes.brep_edit_statuses_pass_on)?)?;
+                        ignore_status(crate::error::passed_on(
+                            face1::flip_face_orientation(b, sf),
+                            k.fixes.brep_edit_statuses_pass_on,
+                        )?)?;
                     }
                 }
                 // else: WARN (asked to keep a surface not used by the faces)
@@ -851,7 +1018,11 @@ fn delete_manifold_edge(
     }
 
     if split_loop && !single_closed_loop {
-        let new_l = b.add_loop_record(Loop { face, edges: Vec::new(), loopuse: None })?;
+        let new_l = b.add_loop_record(Loop {
+            face,
+            edges: Vec::new(),
+            loopuse: None,
+        })?;
         lu = b.add_loopuse_record(Loopuse::default())?;
         lu_rad_mate = b.add_loopuse_record(Loopuse::default())?;
         {
@@ -888,7 +1059,8 @@ fn delete_manifold_edge(
             make_vertex_loop(b, vu, lu)?;
         }
         let vu_rad_mate = ner(eu1::vertexuse(b, eu_rad_mate)?, OP)?;
-        if single_closed_loop_isolated && loopuse::orientation(b, lu_rad_mate)? == OrientType::Same {
+        if single_closed_loop_isolated && loopuse::orientation(b, lu_rad_mate)? == OrientType::Same
+        {
             make_vertex_loop(b, vu_rad_mate, lu_mate)?;
         } else {
             make_vertex_loop(b, vu_rad_mate, lu_rad_mate)?;
@@ -897,10 +1069,16 @@ fn delete_manifold_edge(
         // Normal case: need to remove vertexuses.
         let vu = ner(eu1::vertexuse(b, eu)?, OP)?;
         let v = ner(vertexuse::vertex(b, vu)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu)?;
         let vu_rad_mate = ner(eu1::vertexuse(b, eu_rad_mate)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu_rad_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu_rad_mate, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu_rad_mate)?;
     }
 
@@ -920,21 +1098,40 @@ fn delete_manifold_edge(
         // remove pMate Vertex vertex uses
         let vu_mate = ner(eu1::vertexuse(b, eu_mate)?, OP)?;
         let v_mate = ner(vertexuse::vertex(b, vu_mate)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v_mate, vu_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v_mate, vu_mate, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu_mate)?;
         let vu_rad = ner(eu1::vertexuse(b, eu_rad)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v_mate, vu_rad, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v_mate, vu_rad, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu_rad)?;
     }
 
     for x in [eu, eu_mate, eu_rad, eu_rad_mate] {
-        ignore_status(crate::error::passed_on(edge_remove(b, e, x, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            edge_remove(b, e, x, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
 
-    for (l, x) in [(lu, eu), (lu_mate, eu_mate), (lu_rad, eu_rad), (lu_rad_mate, eu_rad_mate)] {
-        if loopuse::is_edge_loopuse(b, l)? && loopuse::eu_or_vu(b, l)? == Some(EntityRef::Edgeuse(x)) {
+    for (l, x) in [
+        (lu, eu),
+        (lu_mate, eu_mate),
+        (lu_rad, eu_rad),
+        (lu_rad_mate, eu_rad_mate),
+    ] {
+        if loopuse::is_edge_loopuse(b, l)?
+            && loopuse::eu_or_vu(b, l)? == Some(EntityRef::Edgeuse(x))
+        {
             let c = ccw(b, x)?;
-            ignore_status(crate::error::passed_on(loopuse::set_edgeuse(b, l, c), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                loopuse::set_edgeuse(b, l, c),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
     }
 
@@ -1043,9 +1240,15 @@ fn delete_manifold_edge(
     let fu_del = deref(fu_del, OP)?;
     let fu_del_mate = deref(fu_del_mate, OP)?;
     let s = deref(eu1::faceuse_shell(b, fu_del)?, OP)?;
-    ignore_status(crate::error::passed_on(shell_remove_faceuse(b, s, fu_del, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        shell_remove_faceuse(b, s, fu_del, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
     let s = deref(eu1::faceuse_shell(b, fu_del_mate)?, OP)?;
-    ignore_status(crate::error::passed_on(shell_remove_faceuse(b, s, fu_del_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        shell_remove_faceuse(b, s, fu_del_mate, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
     b.remove_faceuse_record(fu_del)?;
     b.remove_faceuse_record(fu_del_mate)?;
     destroy_face(k, b, env, del_f)?;
@@ -1058,17 +1261,28 @@ fn delete_manifold_edge(
 /// `sUV3d` is shared by the two calls of `DeleteEdge`, so a failed evaluation leaves
 /// the previous point (undefined before the first); a failed normal is the undefined
 /// vector.
-fn edgeuse_normal(k: &Kernel, b: &mut Brep, eu: EdgeuseId, srf: Option<FaceId>, uv3: &mut Vec3, op: &'static str) -> Result<Vec3> {
-    if let Some(e) =
-        ignored(crate::error::passed_on(eu3::normalized_evaluate(k, b, eu, 0.5, true, false, true), k.fixes.brep_edit_statuses_pass_on)?)?
-    {
+fn edgeuse_normal(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    srf: Option<FaceId>,
+    uv3: &mut Vec3,
+    op: &'static str,
+) -> Result<Vec3> {
+    if let Some(e) = ignored(crate::error::passed_on(
+        eu3::normalized_evaluate(k, b, eu, 0.5, true, false, true),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)? {
         *uv3 = e.point;
     }
     let uv = Point2::new(uv3.x, uv3.y);
     let f = deref(srf, op)?;
     let s = deref(b.face(f)?.surface.as_ref(), op)?;
-    Ok(ignored(crate::error::passed_on(s.evaluate_normal(k, uv, Side::Right, Side::Right), k.fixes.brep_edit_statuses_pass_on)?)?
-        .unwrap_or(Vec3::UNDEF))
+    Ok(ignored(crate::error::passed_on(
+        s.evaluate_normal(k, uv, Side::Right, Side::Right),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?
+    .unwrap_or(Vec3::UNDEF))
 }
 
 /// The lamina branch of [`delete_edge`].
@@ -1115,24 +1329,42 @@ fn delete_lamina_edge(
         // Normal case: need to remove two vertexuses.
         let vu = ner(eu1::vertexuse(b, eu)?, OP)?;
         let v = ner(vertexuse::vertex(b, vu)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu)?;
         let vu_mate = ner(eu1::vertexuse(b, eu_mate)?, OP)?;
         let v_mate = ner(vertexuse::vertex(b, vu_mate)?, OP)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v_mate, vu_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v_mate, vu_mate, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu_mate)?;
     }
 
-    ignore_status(crate::error::passed_on(edge_remove(b, e, eu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
-    ignore_status(crate::error::passed_on(edge_remove(b, e, eu_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        edge_remove(b, e, eu, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
+    ignore_status(crate::error::passed_on(
+        edge_remove(b, e, eu_mate, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
 
     if loopuse::eu_or_vu(b, lu)? == Some(EntityRef::Edgeuse(eu)) {
         let c = ccw(b, eu)?;
-        ignore_status(crate::error::passed_on(loopuse::set_edgeuse(b, lu, c), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            loopuse::set_edgeuse(b, lu, c),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
     if loopuse::eu_or_vu(b, lu_mate)? == Some(EntityRef::Edgeuse(eu_mate)) {
         let c = ccw(b, eu_mate)?;
-        ignore_status(crate::error::passed_on(loopuse::set_edgeuse(b, lu_mate, c), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            loopuse::set_edgeuse(b, lu_mate, c),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
 
     delete_edgeuse(k, b, env, eu)?;
@@ -1168,23 +1400,38 @@ fn delete_wire_edge(
     const OP: &str = OP_DELETE_EDGE;
     let shell = ner(eu1::shell(b, eu)?, OP)?;
 
-    ignore_status(crate::error::passed_on(edge_remove(b, e, eu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
-    ignore_status(crate::error::passed_on(edge_remove(b, e, eu_mate, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        edge_remove(b, e, eu, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
+    ignore_status(crate::error::passed_on(
+        edge_remove(b, e, eu_mate, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
 
     let vu1 = ner(eu1::vertexuse(b, eu)?, OP)?;
     let v1 = ner(vertexuse::vertex(b, vu1)?, OP)?;
-    ignore_status(crate::error::passed_on(vertex_remove(b, v1, vu1, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        vertex_remove(b, v1, vu1, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
 
     let vu2 = ner(eu1::vertexuse(b, eu_mate)?, OP)?;
     let v2 = ner(vertexuse::vertex(b, vu2)?, OP)?;
-    ignore_status(crate::error::passed_on(vertex_remove(b, v2, vu2, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        vertex_remove(b, v2, vu2, OP),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
 
     let mut vu1 = Some(vu1);
     let mut vu2 = Some(vu2);
     for (v, slot) in [(v1, &mut vu1), (v2, &mut vu2)] {
         let Some(vu) = *slot else { continue };
         if vertex::vertexuses(b, v)?.is_empty() {
-            ignore_status(crate::error::passed_on(vertex_post_insert(b, v, vu), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                vertex_post_insert(b, v, vu),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
             b.vertexuse_mut(vu)?.owner = VertexuseOwner::Shell(Some(shell));
         } else {
             // the vertex is connected to some other edges: delete the vertex use
@@ -1268,9 +1515,20 @@ fn wire_split_shell(
     let mut edgeuses1 = Vec::new();
     let mut faceuses1 = Vec::new();
     marks.with_marks(env.records, env.key_of, |marks| {
-        topology_traverser::shell_traversal_with_marks(k, b, marks, v1, shell, Some(&mut edgeuses1), Some(&mut faceuses1), lock)
+        topology_traverser::shell_traversal_with_marks(
+            k,
+            b,
+            marks,
+            v1,
+            shell,
+            Some(&mut edgeuses1),
+            Some(&mut faceuses1),
+            lock,
+        )
     })?;
-    let split_shell = !marks.with_marks(env.records, env.key_of, |marks| marks.is_marked(k, Entity::Vertex(v2), lock.mark_type()));
+    let split_shell = !marks.with_marks(env.records, env.key_of, |marks| {
+        marks.is_marked(k, Entity::Vertex(v2), lock.mark_type())
+    });
     if split_shell {
         let new_shell = b.add_shell_record(Shell::default())?;
         let region = shell_region(b, shell)?;
@@ -1278,7 +1536,16 @@ fn wire_split_shell(
         let mut edgeuses2 = Vec::new();
         let mut faceuses2 = Vec::new();
         marks.with_marks(env.records, env.key_of, |marks| {
-            topology_traverser::shell_traversal_with_marks(k, b, marks, v2, shell, Some(&mut edgeuses2), Some(&mut faceuses2), lock)
+            topology_traverser::shell_traversal_with_marks(
+                k,
+                b,
+                marks,
+                v2,
+                shell,
+                Some(&mut edgeuses2),
+                Some(&mut faceuses2),
+                lock,
+            )
         })?;
         if faceuses2.is_empty() {
             // NewShell is a wireShell - set first edge and ShellType (an empty
@@ -1298,14 +1565,20 @@ fn wire_split_shell(
         }
         // transfer faceuses from the old shell to the new shell
         for &fu in &faceuses2 {
-            ignore_status(crate::error::passed_on(shell_remove_faceuse(b, shell, fu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                shell_remove_faceuse(b, shell, fu, OP),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
             shell_post_insert_faceuse(b, new_shell, fu)?;
         }
     }
     // when pShell points to a deleted edgeuse (wireshell case) or is a wireshell
     // after a shell split, ensure it has a valid first edge
     let head = shell_head(b, shell)?;
-    if head == Some(EntityRef::Edgeuse(eu)) || head == Some(EntityRef::Edgeuse(eu_mate)) || (faceuses1.is_empty() && split_shell) {
+    if head == Some(EntityRef::Edgeuse(eu))
+        || head == Some(EntityRef::Edgeuse(eu_mate))
+        || (faceuses1.is_empty() && split_shell)
+    {
         if let Some(&first) = edgeuses1.first() {
             set_shell_head(b, shell, ShellMembers::Edgeuse(first), None)?;
         }
@@ -1329,7 +1602,12 @@ fn wire_split_shell(
 /// [`SolidError::InvalidInput`] where upstream dereferences null, casts a vertex use's
 /// owner to a loop use it is not, or reads past its vertex use pairs;
 /// [`SolidError::Unported`] from the callees not ported yet.
-pub fn delete_vertex(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: VertexId) -> Result<()> {
+pub fn delete_vertex(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    v: VertexId,
+) -> Result<()> {
     delete_vertex_in(k, b, env, v, None)
 }
 
@@ -1337,11 +1615,23 @@ pub fn delete_vertex(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: V
 ///
 /// # Errors
 /// Those of [`delete_vertex`]; completed edits and marks remain on failure.
-pub fn delete_vertex_with_body_identity(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: VertexId, body: ObjectRef) -> Result<()> {
+pub fn delete_vertex_with_body_identity(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    v: VertexId,
+    body: ObjectRef,
+) -> Result<()> {
     delete_vertex_in(k, b, env, v, Some(body))
 }
 
-fn delete_vertex_in(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: VertexId, body: Option<ObjectRef>) -> Result<()> {
+fn delete_vertex_in(
+    k: &mut Kernel,
+    b: &mut Brep,
+    env: &mut DeleteEnv<'_>,
+    v: VertexId,
+    body: Option<ObjectRef>,
+) -> Result<()> {
     const OP: &str = OP_DELETE_VERTEX;
     // check state - m_bEditingEnabled must be on
     if !b.editing_enabled() {
@@ -1351,9 +1641,23 @@ fn delete_vertex_in(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Ve
     // inform the public of upcoming change
     let this = brep_arg_with_identity(b, body);
     let vertex_arg = NotifyArg::Entity(EntityRef::Vertex(v));
-    ignore_status(brep_notify_with_identity(k, b, env, NotifyOperation::PreEdit, [Some(this), None, None], body))?;
+    ignore_status(brep_notify_with_identity(
+        k,
+        b,
+        env,
+        NotifyOperation::PreEdit,
+        [Some(this), None, None],
+        body,
+    ))?;
     ignore_status(notify_vertex(k, b, env, v, body))?;
-    ignore_status(brep_notify_with_identity(k, b, env, NotifyOperation::RmFromBrep, [Some(vertex_arg), Some(this), None], body))?;
+    ignore_status(brep_notify_with_identity(
+        k,
+        b,
+        env,
+        NotifyOperation::RmFromBrep,
+        [Some(vertex_arg), Some(this), None],
+        body,
+    ))?;
 
     // vertices should be disconnected from edges prior to delete
     if !vertex::edges(b, v, None)?.is_empty() {
@@ -1370,16 +1674,27 @@ fn delete_vertex_in(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Ve
     if vertex::is_shell_vertex(b, v)? {
         let vu = deref(vertexuses.first().copied(), OP)?;
         let VertexuseOwner::Shell(shell) = b.vertexuse(vu)?.owner else {
-            return Err(SolidError::invalid_input(OP, "shell vertex use without a shell"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "shell vertex use without a shell",
+            ));
         };
         let shell = deref(shell, OP)?;
         // The vertex to delete may not actually own a shell.
-        if b.shell(shell)?.is_vertex_shell() && shell_head(b, shell)? == Some(EntityRef::Vertexuse(vu)) {
+        if b.shell(shell)?.is_vertex_shell()
+            && shell_head(b, shell)? == Some(EntityRef::Vertexuse(vu))
+        {
             let region = deref(shell_region(b, shell)?, OP)?;
-            ignore_status(crate::error::passed_on(shell::region_remove_shell(b, region, shell), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                shell::region_remove_shell(b, region, shell),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
             destroy_shell(k, b, env, shell)?;
         }
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertex_record(v)?;
         b.remove_vertexuse_record(vu)?;
         return Ok(());
@@ -1393,7 +1708,10 @@ fn delete_vertex_in(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Ve
         let lu_of = |b: &Brep, vu: VertexuseId| -> Result<LoopuseId> {
             match b.vertexuse(vu)?.owner {
                 VertexuseOwner::Loopuse(lu) => deref(lu, OP),
-                _ => Err(SolidError::invalid_input(OP, "vertex use owner is not a loop use")),
+                _ => Err(SolidError::invalid_input(
+                    OP,
+                    "vertex use owner is not a loop use",
+                )),
             }
         };
         let lu1 = lu_of(b, vu1)?;
@@ -1404,17 +1722,29 @@ fn delete_vertex_in(k: &mut Kernel, b: &mut Brep, env: &mut DeleteEnv<'_>, v: Ve
         ignore_status(face_notify(k, b, env, f, NotifyOperation::PreEdit, body))?;
 
         // remove and delete vertex to loop connections
-        ignore_status(crate::error::passed_on(faceuse_remove(b, fu1, lu1, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            faceuse_remove(b, fu1, lu1, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         let fu2 = deref(loopuse::faceuse(b, lu2)?, OP)?;
-        ignore_status(crate::error::passed_on(faceuse_remove(b, fu2, lu2, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            faceuse_remove(b, fu2, lu2, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         if let Some(l) = loopuse::loop_(b, lu1)? {
             b.remove_loop_record(l)?;
         }
         loopuse::set_loop(b, lu1, None)?;
         b.remove_loopuse_record(lu1)?;
         b.remove_loopuse_record(lu2)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu1, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
-        ignore_status(crate::error::passed_on(vertex_remove(b, v, vu2, OP), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu1, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
+        ignore_status(crate::error::passed_on(
+            vertex_remove(b, v, vu2, OP),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         b.remove_vertexuse_record(vu1)?;
         b.remove_vertexuse_record(vu2)?;
     }
@@ -1449,7 +1779,9 @@ fn do_stitching(
 ) -> Result<StitchOutcome> {
     // the min-gap outputs are not requested (NULL)
     let r = stitch.do_stitching(k, b, vertices, edges, MinGapRequest::default())?;
-    let count = |n: u64| u32::try_from(n).map_err(|_| SolidError::invalid_input(OP_STITCH, "edge count overflow"));
+    let count = |n: u64| {
+        u32::try_from(n).map_err(|_| SolidError::invalid_input(OP_STITCH, "edge count overflow"))
+    };
     Ok(StitchOutcome {
         stitched_edges: count(r.stitched_edges)?,
         lamina_edges: count(r.lamina_edges)?,
@@ -1501,7 +1833,16 @@ pub(crate) fn stitch_faces_with_context<'a>(
 ) -> Result<StitchOutcome> {
     // StitchCallback has SelectTopologyToKeep(): pick KeepItem and DeleteItem
     let mut callback = DefaultStitchCallback::new();
-    stitch_faces_with_callback(k, b, xsect_tol_3d, faces, allow_spine_edges, identity, edits, &mut callback)
+    stitch_faces_with_callback(
+        k,
+        b,
+        xsect_tol_3d,
+        faces,
+        allow_spine_edges,
+        identity,
+        edits,
+        &mut callback,
+    )
 }
 
 /// [`stitch_faces_with_context`] with the caller's keep/delete choice for the glued
@@ -1530,7 +1871,9 @@ pub(crate) fn stitch_faces_with_callback<'a, C: StitchCallback>(
     // construct Stitch manager using the caller's keep/delete logic for glue pairs
     let mut stitch = Stitch::new(callback, xsect_tol_3d, true, true);
     stitch.query_identity = identity;
-    stitch.edits = edits.as_mut().map(|edits| &mut **edits as &mut dyn crate::heal::stitch::p1::StitchEditContext);
+    stitch.edits = edits
+        .as_mut()
+        .map(|edits| &mut **edits as &mut dyn crate::heal::stitch::p1::StitchEditContext);
     stitch.fast_edge_compare = true;
     stitch.ignore_problems = true;
     stitch.squeeze_small_edges = true;
@@ -1548,7 +1891,13 @@ pub(crate) fn stitch_faces_with_callback<'a, C: StitchCallback>(
         lists = Some((vertices, edges));
     }
     // pass the stitch call along (SER: its status is returned as is)
-    do_stitching(k, b, &mut stitch, lists.as_ref().map(|(v, _)| v.as_slice()), lists.as_ref().map(|(_, e)| e.as_slice()))
+    do_stitching(
+        k,
+        b,
+        &mut stitch,
+        lists.as_ref().map(|(v, _)| v.as_slice()),
+        lists.as_ref().map(|(_, e)| e.as_slice()),
+    )
 }
 
 // ---- ShrinkGeometry ------------------------------------------------------------------------
@@ -1566,7 +1915,8 @@ pub fn shrink_geometry(k: &Kernel, b: &mut Brep) -> Result<()> {
         let Some(face_domain) = ignored(face_calculate_uv_domain(k, b, f))? else {
             continue;
         };
-        let surf_domain = deref(face2::surface(b, f)?, OP_SHRINK)?.natural_uv_domain_with_nurb(k)?;
+        let surf_domain =
+            deref(face2::surface(b, f)?, OP_SHRINK)?.natural_uv_domain_with_nurb(k)?;
         let tol = face_domain.size().length() / 1000.0;
         let mut min = face_domain.min();
         let mut max = face_domain.max();
@@ -1588,7 +1938,8 @@ pub fn shrink_geometry(k: &Kernel, b: &mut Brep) -> Result<()> {
 
     for face in brep_get_surfaces(b)? {
         let mut face_domain = face2::uv_domain(b, face)?;
-        let surf_domain = deref(face2::surface(b, face)?, OP_SHRINK)?.natural_uv_domain_with_nurb(k)?;
+        let surf_domain =
+            deref(face2::surface(b, face)?, OP_SHRINK)?.natural_uv_domain_with_nurb(k)?;
         // The status of `Intersect` is dropped upstream, but on disjoint domains it has
         // `Init()`ed the result (SmExtent2d.cpp:414-418), and that undefined extent is
         // the face domain from here on (`AreEqual`, `TrimWithDomain`, `SetUVDomain`).
@@ -1604,9 +1955,15 @@ pub fn shrink_geometry(k: &Kernel, b: &mut Brep) -> Result<()> {
             // the trimmed surface's natural domain), and the snapped value is the one
             // `SetUVDomain` gets below
             if let Some(s) = b.face_mut(face)?.surface.as_mut() {
-                ignore_status(crate::error::passed_on(s.trim_with_domain(k, &mut face_domain), pass_on)?)?;
+                ignore_status(crate::error::passed_on(
+                    s.trim_with_domain(k, &mut face_domain),
+                    pass_on,
+                )?)?;
             }
-            ignore_status(crate::error::passed_on(face1::remove_uv_trim_curves(b, face), pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                face1::remove_uv_trim_curves(b, face),
+                pass_on,
+            )?)?;
         }
         face2::set_uv_domain(b, face, &face_domain)?;
     }
@@ -1645,7 +2002,15 @@ fn destroy_records(k: &mut Kernel, b: &mut Brep) -> Result<()> {
     const OP: &str = OP_DESTROY;
     let this = brep_arg(b);
     // no caller state: the notification goes through call-local records
-    with_local_env(|env| ignore_status(brep_notify(k, b, env, NotifyOperation::Destruction, [Some(this), None, None])))?;
+    with_local_env(|env| {
+        ignore_status(brep_notify(
+            k,
+            b,
+            env,
+            NotifyOperation::Destruction,
+            [Some(this), None, None],
+        ))
+    })?;
 
     // faces
     for f in brep1::faces(b, None)? {
@@ -1713,7 +2078,14 @@ mod tests {
 
         for delete_connected_vertex in [true, false] {
             let mut k = Kernel::default();
-            let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 20.0, 30.0).unwrap();
+            let mut b = crate::primitive::api_primitives::create_box(
+                &mut k,
+                Point3::ZERO,
+                10.0,
+                20.0,
+                30.0,
+            )
+            .unwrap();
             let serial = b.notify_serial().unwrap();
             b.set_editing_enabled(true);
             let legacy_key = b.key();
@@ -1725,12 +2097,19 @@ mod tests {
             let mut records = crate::topology::topology::NotifyRecords::new();
             super::super::p3::seed_records(&mut records, &b, &key_of);
             let mut attributes = AttributeStore::default();
-            let marker = attributes.insert(Attribute::long(ids::USER_1, 917, Behavior::Reference)).unwrap();
+            let marker = attributes
+                .insert(Attribute::long(ids::USER_1, 917, Behavior::Reference))
+                .unwrap();
             attributes.add_attribute(body.key, marker).unwrap();
             let events = callbacks::install(&mut k.context);
             k.context.set_doing_boolean(true);
             let result = Context::with_notification_context(&mut k, |k, context| {
-                let mut env = DeleteEnv { records: &mut records, attributes: &mut attributes, key_of: &key_of, context: Some(context) };
+                let mut env = DeleteEnv {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    key_of: &key_of,
+                    context: Some(context),
+                };
                 if delete_connected_vertex {
                     delete_vertex_with_body_identity(k, &mut b, &mut env, vertex, body)
                 } else {
@@ -1738,9 +2117,15 @@ mod tests {
                 }
             })
             .unwrap();
-            let entity = if delete_connected_vertex { EntityRef::Vertex(vertex) } else { EntityRef::Edge(edge) };
+            let entity = if delete_connected_vertex {
+                EntityRef::Vertex(vertex)
+            } else {
+                EntityRef::Edge(edge)
+            };
             if delete_connected_vertex {
-                assert!(matches!(result, Err(SolidError::Upstream { code, .. }) if code == crate::error::SM_ERR));
+                assert!(
+                    matches!(result, Err(SolidError::Upstream { code, .. }) if code == crate::error::SM_ERR)
+                );
                 b.vertex(vertex).unwrap();
             } else {
                 result.unwrap();
@@ -1754,8 +2139,12 @@ mod tests {
             assert_eq!(events[0].caller, body);
             assert_eq!(events[0].operation, NotifyOperation::PreEdit);
             assert_eq!(events[0].data, [Some(body), None, None]);
-            assert!(events.iter().any(|event| event.caller == key_of(entity) && event.operation == NotifyOperation::PreEdit));
-            for event in events.iter().filter(|event| event.caller.type_code == body.type_code) {
+            assert!(events.iter().any(|event| event.caller == key_of(entity)
+                && event.operation == NotifyOperation::PreEdit));
+            for event in events
+                .iter()
+                .filter(|event| event.caller.type_code == body.type_code)
+            {
                 assert_eq!(event.caller, body);
                 match event.operation {
                     NotifyOperation::PreEdit => assert_eq!(event.data[0], Some(body)),
@@ -1781,18 +2170,36 @@ mod tests {
         b.set_editing_enabled(true);
         let line = crate::curve::line::Line::from_points(Vec3::ZERO, Vec3::X, 3);
         let interval = line.natural_interval();
-        let e = crate::topology::brep::p5::create_wire_edge_from_curve(&mut k, &mut b, Curve::from(line), interval).unwrap();
+        let e = crate::topology::brep::p5::create_wire_edge_from_curve(
+            &mut k,
+            &mut b,
+            Curve::from(line),
+            interval,
+        )
+        .unwrap();
         let eu = b.edge(e).unwrap().edgeuses[0];
         let shell = eu1::shell(&b, eu).unwrap().unwrap();
         let domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let plane = crate::surface::plane::Plane::create_canonical(&crate::geom::axis2_placement::Axis2Placement::IDENTITY).unwrap();
+        let plane = crate::surface::plane::Plane::create_canonical(
+            &crate::geom::axis2_placement::Axis2Placement::IDENTITY,
+        )
+        .unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
         let face = {
             let mut marks = Marks::default();
             let this_face = |f: FaceId| key_of(EntityRef::Face(f));
-            let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
-            let mut fenv = crate::topology::brep::p8::FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+            let mut env = NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: None,
+                key_of: &key_of,
+            };
+            let mut fenv = crate::topology::brep::p8::FaceBuildEnv {
+                env: &mut env,
+                marks: &mut marks,
+                this_face: &this_face,
+            };
             crate::topology::brep::p8::create_face_from_surface(
                 &mut k,
                 &mut b,
@@ -1802,21 +2209,38 @@ mod tests {
             )
             .unwrap()
         };
-        let targets = [key_of(EntityRef::Edgeuse(eu)), key_of(EntityRef::Shell(shell)), key_of(EntityRef::Face(face))];
+        let targets = [
+            key_of(EntityRef::Edgeuse(eu)),
+            key_of(EntityRef::Shell(shell)),
+            key_of(EntityRef::Face(face)),
+        ];
         let survivor = key_of(EntityRef::Edge(e));
-        let shared = attributes.insert(Attribute::long(81, 912, Behavior::Reference)).unwrap();
+        let shared = attributes
+            .insert(Attribute::long(81, 912, Behavior::Reference))
+            .unwrap();
         attributes.add_attribute(survivor.key, shared).unwrap();
         for t in targets {
             attributes.add_attribute(t.key, shared).unwrap();
         }
         events.lock().unwrap().clear();
-        let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+        let mut env = NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key_of,
+        };
         eu2::destroy(&mut k, &mut b, eu, &mut env).unwrap();
         shell::destroy(&mut k, &mut b, shell, &mut env).unwrap();
         face3::destroy(&mut k, &mut b, face, &mut env).unwrap();
         assert!(b.edgeuse(eu).is_err() && b.shell(shell).is_err() && b.face(face).is_err());
         assert_eq!(attributes.users(shared).unwrap(), vec![survivor.key]);
-        let destroyed: Vec<_> = events.lock().unwrap().iter().filter(|ev| ev.operation == NotifyOperation::Destruction).map(|ev| ev.caller).collect();
+        let destroyed: Vec<_> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|ev| ev.operation == NotifyOperation::Destruction)
+            .map(|ev| ev.caller)
+            .collect();
         // (the user and the system callback, in that order, for each object)
         let expected: Vec<_> = targets.iter().flat_map(|&t| [t, t]).collect();
         assert_eq!(destroyed, expected);
@@ -1841,7 +2265,9 @@ mod tests {
         let mut fus = Vec::new();
         for _ in 0..3 {
             let f = b.add_face_record(crate::topology::Face::new(s)).unwrap();
-            let fu = b.add_faceuse_record(crate::topology::Faceuse::default()).unwrap();
+            let fu = b
+                .add_faceuse_record(crate::topology::Faceuse::default())
+                .unwrap();
             b.faceuse_mut(fu).unwrap().face = Some(f);
             b.shell_mut(s).unwrap().shell_type = ShellType::Faceuse;
             shell_post_insert_faceuse(&mut b, s, fu).unwrap();
@@ -1854,7 +2280,10 @@ mod tests {
         assert_eq!(b.faceuse(fus[0]).unwrap().shell, None);
         // not on the list any more: SM_ERR, nothing changed
         assert!(shell_remove_faceuse(&mut b, s, fus[0], OP_DELETE_EDGE).is_err());
-        assert_eq!(b.shell(s).unwrap().get_faceuses().unwrap(), vec![fus[1], fus[2]]);
+        assert_eq!(
+            b.shell(s).unwrap().get_faceuses().unwrap(),
+            vec![fus[1], fus[2]]
+        );
     }
 
     #[test]

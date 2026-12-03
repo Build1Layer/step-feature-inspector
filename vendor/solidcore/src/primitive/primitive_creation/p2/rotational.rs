@@ -31,7 +31,11 @@ fn full_rotation(rotation_deg: f64) -> bool {
 /// One revolution of the profile, capped unless it is a full turn
 /// (`CreateRotationalSweep(curves, origin, axis, angle, 1, cap)`, testing continuity).
 fn sweep_options(full: bool) -> RepeatedSweepOptions {
-    RepeatedSweepOptions { repetitions: 1, cap_ends: !full, test_continuity: true }
+    RepeatedSweepOptions {
+        repetitions: 1,
+        cap_ends: !full,
+        test_continuity: true,
+    }
 }
 
 impl PrimitiveCreation {
@@ -69,7 +73,9 @@ impl PrimitiveCreation {
         }
         let full = full_rotation(rotation);
         if full {
-            return a.with_primitive_brep(brep, |k, b| self.create_cone(k, b, height, base_radius, top_radius, frame));
+            return a.with_primitive_brep(brep, |k, b| {
+                self.create_cone(k, b, height, base_radius, top_radius, frame)
+            });
         }
 
         // Construct partial cone
@@ -94,29 +100,45 @@ impl PrimitiveCreation {
         let tol = EFF_ZERO * (1.0 + end.max_dimension() + start.max_dimension());
 
         if end.distance(start) > tol {
-            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(3, start, end)?)));
+            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(
+                3, start, end,
+            )?)));
         } else {
             // Zero length side of a cone is not legal
             return Err(SolidError::sm_err(OP));
         }
         if origin.distance(start) > tol {
-            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(3, origin, start)?)));
+            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(
+                3, origin, start,
+            )?)));
         }
         if origin.distance(top_base) > tol {
-            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(3, origin, top_base)?)));
+            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(
+                3, origin, top_base,
+            )?)));
         } else {
             // Zero length side of a cone is not legal
             return Err(SolidError::sm_err(OP));
         }
         if end.distance(top_base) > tol {
-            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(3, end, top_base)?)));
+            curves.push(Some(Curve::from(BSplineCurve::create_line_segment(
+                3, end, top_base,
+            )?)));
         }
         if curves.len() < 3 {
             // Some problem here with not enough curves
             return Err(SolidError::sm_err(OP));
         }
 
-        self.create_partial_rotational_sweep(a, brep, &mut curves, origin, axis, rotation, sweep_options(full))?;
+        self.create_partial_rotational_sweep(
+            a,
+            brep,
+            &mut curves,
+            origin,
+            axis,
+            rotation,
+            sweep_options(full),
+        )?;
         a.set_editing(brep, false)?;
         Ok(())
     }
@@ -166,15 +188,33 @@ impl PrimitiveCreation {
 
         // We need a frame for the circle: its X is -Axis, its Z is the Y of RefFrame1
         let mut ref_frame3 = Axis2Placement::IDENTITY;
-        if ref_frame3.set_canonical(origin, -axis, y_rf1.cross(axis)).is_err() {
+        if ref_frame3
+            .set_canonical(origin, -axis, y_rf1.cross(axis))
+            .is_err()
+        {
             return Err(SolidError::sm_err(OP));
         }
 
         // The circle generator can cope all angles.
-        let circle = BSplineCurve::create_circle_segment(3, &ref_frame3, radius, 0.0, 180.0, NurbCircleParam::Quadratic)?;
+        let circle = BSplineCurve::create_circle_segment(
+            3,
+            &ref_frame3,
+            radius,
+            0.0,
+            180.0,
+            NurbCircleParam::Quadratic,
+        )?;
 
         let mut curves = vec![Some(Curve::from(line)), Some(Curve::from(circle))];
-        self.create_partial_rotational_sweep(a, brep, &mut curves, origin, axis, rotation, sweep_options(full))?;
+        self.create_partial_rotational_sweep(
+            a,
+            brep,
+            &mut curves,
+            origin,
+            axis,
+            rotation,
+            sweep_options(full),
+        )?;
         a.set_editing(brep, false)?;
         Ok(())
     }
@@ -204,7 +244,8 @@ impl PrimitiveCreation {
         let rotation = end_deg - start_deg;
         let full = full_rotation(rotation);
         if full {
-            return a.with_primitive_brep(brep, |k, b| self.create_torus(k, b, major, minor, frame));
+            return a
+                .with_primitive_brep(brep, |k, b| self.create_torus(k, b, major, minor, frame));
         }
 
         // Construct partial torus
@@ -225,16 +266,38 @@ impl PrimitiveCreation {
 
         // We need a frame for the full circle: its x is the -axis, its Z is YRF1
         let mut ref_frame3 = Axis2Placement::IDENTITY;
-        if ref_frame3.set_canonical(center, -axis, (-y_rf1).cross(axis)).is_err() {
+        if ref_frame3
+            .set_canonical(center, -axis, (-y_rf1).cross(axis))
+            .is_err()
+        {
             return Err(SolidError::sm_err(OP));
         }
 
         // if minor radius = major radius, adjust start and end angle -180 to 180
-        let (circle_start, circle_end) = if minor == major { (-180.0, 180.0) } else { (0.0, 360.0) };
-        let circle = BSplineCurve::create_circle_segment(3, &ref_frame3, minor, circle_start, circle_end, NurbCircleParam::Quadratic)?;
+        let (circle_start, circle_end) = if minor == major {
+            (-180.0, 180.0)
+        } else {
+            (0.0, 360.0)
+        };
+        let circle = BSplineCurve::create_circle_segment(
+            3,
+            &ref_frame3,
+            minor,
+            circle_start,
+            circle_end,
+            NurbCircleParam::Quadratic,
+        )?;
 
         let mut curves = vec![Some(Curve::from(circle))];
-        self.create_partial_rotational_sweep(a, brep, &mut curves, origin, axis, rotation, sweep_options(full))?;
+        self.create_partial_rotational_sweep(
+            a,
+            brep,
+            &mut curves,
+            origin,
+            axis,
+            rotation,
+            sweep_options(full),
+        )?;
         a.set_editing(brep, false)?;
         Ok(())
     }
@@ -257,7 +320,14 @@ mod tests {
     #[test]
     fn one_revolution_is_capped_unless_it_is_a_full_turn() {
         let partial = sweep_options(false);
-        assert_eq!((partial.repetitions, partial.cap_ends, partial.test_continuity), (1, true, true));
+        assert_eq!(
+            (
+                partial.repetitions,
+                partial.cap_ends,
+                partial.test_continuity
+            ),
+            (1, true, true)
+        );
         assert!(!sweep_options(true).cap_ends);
     }
 }

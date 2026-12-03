@@ -76,7 +76,8 @@ use crate::surface::volume::VolumeKind;
 
 const OP_EVAL: &str = "surface::b_spline_volume::BSplineVolume::evaluate_simple";
 const OP_BOX: &str = "surface::b_spline_volume::BSplineVolume::evaluate_bounding_box_simple";
-const OP_ISO: &str = "surface::b_spline_volume::BSplineVolume::evaluate_iso_parametric_curve_simple";
+const OP_ISO: &str =
+    "surface::b_spline_volume::BSplineVolume::evaluate_iso_parametric_curve_simple";
 const OP_GUESS: &str = "surface::b_spline_volume::BSplineVolume::inv_evaluate_guess_point_simple";
 const OP_READ: &str = "surface::b_spline_volume::BSplineVolume::read_from_db";
 const OP_LOAD: &str = "surface::b_spline_volume::load_nlib_transform";
@@ -106,7 +107,17 @@ pub enum VolumeParam {
 
 impl VolumeParam {
     /// Every value, in upstream's enum order (`code` = index).
-    pub const ALL_VALUES: [Self; 9] = [Self::XIn, Self::YIn, Self::ZIn, Self::U, Self::V, Self::W, Self::Unknown, Self::All, Self::None];
+    pub const ALL_VALUES: [Self; 9] = [
+        Self::XIn,
+        Self::YIn,
+        Self::ZIn,
+        Self::U,
+        Self::V,
+        Self::W,
+        Self::Unknown,
+        Self::All,
+        Self::None,
+    ];
 
     /// The value with upstream enum code `code`.
     #[must_use]
@@ -160,7 +171,12 @@ fn fixup_knots(nurb: &mut NurbVolume) {
 /// Equivalence of two NURBS volume records (`AreEqual_gw_VOLUME`): always `false`
 /// in upstream's build (`N_VolumesAreEqual` needs `USE_VOLUMES`).
 #[must_use]
-pub const fn are_equal_nurb_volumes(vol1: &NurbVolume, vol2: &NurbVolume, tol3d: f64, tol1d: f64) -> bool {
+pub const fn are_equal_nurb_volumes(
+    vol1: &NurbVolume,
+    vol2: &NurbVolume,
+    tol3d: f64,
+    tol1d: f64,
+) -> bool {
     let _ = (vol1, vol2, tol3d, tol1d);
     false
 }
@@ -184,7 +200,10 @@ impl BSplineVolume {
     pub fn new(nurb: NurbVolume) -> Self {
         let mut nurb = nurb;
         fixup_knots(&mut nurb);
-        Self { nurb, out_of_bounds_enabled: false }
+        Self {
+            nurb,
+            out_of_bounds_enabled: false,
+        }
     }
 
     /// The copy constructor's own part (`SmBSplineVolume(const SmBSplineVolume&,
@@ -195,7 +214,10 @@ impl BSplineVolume {
         // fetch the source NurbVolume, copy and store m_pNurb
         let mut nurb = self.nurb.clone();
         fixup_knots(&mut nurb);
-        Self { nurb, out_of_bounds_enabled: self.out_of_bounds_enabled }
+        Self {
+            nurb,
+            out_of_bounds_enabled: self.out_of_bounds_enabled,
+        }
     }
 
     /// The NURBS record (`GetGwNurbPointer`, `GetOrCreateGwNurbPointer`,
@@ -244,7 +266,10 @@ impl BSplineVolume {
     pub fn natural_param_domain(&self) -> Extent3d {
         let ends = |dir: usize| {
             let k = self.nurb.knots(dir);
-            (k.first().copied().unwrap_or(0.0), k.last().copied().unwrap_or(0.0))
+            (
+                k.first().copied().unwrap_or(0.0),
+                k.last().copied().unwrap_or(0.0),
+            )
         };
         let (u0, u1) = ends(0);
         let (v0, v1) = ends(1);
@@ -260,7 +285,11 @@ impl BSplineVolume {
     /// # Errors
     ///
     /// `InvalidInput` for an empty knot vector.
-    pub fn knots(&self, param: VolumeParam, ivl: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots(
+        &self,
+        param: VolumeParam,
+        ivl: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         let dir = match param {
             VolumeParam::U => 0,
             VolumeParam::V => 1,
@@ -277,7 +306,12 @@ impl BSplineVolume {
     /// # Errors
     ///
     /// Always `SM_ERR`.
-    pub fn evaluate_simple(&self, param_point: Point3, n: usize, opts: &EvalOptions) -> Result<Vec<Vec3>> {
+    pub fn evaluate_simple(
+        &self,
+        param_point: Point3,
+        n: usize,
+        opts: &EvalOptions,
+    ) -> Result<Vec<Vec3>> {
         let _ = (param_point, n, opts);
         Err(SolidError::sm_err(OP_EVAL))
     }
@@ -310,7 +344,10 @@ impl BSplineVolume {
 
         // First make sure interval sent in is valid
         if !param_box.is_contained_by(&natural_uvw_domain, EFF_ZERO) {
-            return Err(SolidError::InvalidInput { operation: OP_BOX, reason: "parameter box outside the natural domain" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_BOX,
+                reason: "parameter box outside the natural domain",
+            });
         }
 
         // initialize pProjBox
@@ -321,7 +358,13 @@ impl BSplineVolume {
         // Compute the basis vectors of the PseudoBox using the control polygon
         if let Some(pb) = proj_pseudo_box.as_deref_mut() {
             let cp = |i: usize, j: usize| {
-                self.nurb.cpt(i, j, 0).map(to_euclid).ok_or(SolidError::InvalidInput { operation: OP_BOX, reason: "control point outside the mesh" })
+                self.nurb
+                    .cpt(i, j, 0)
+                    .map(to_euclid)
+                    .ok_or(SolidError::InvalidInput {
+                        operation: OP_BOX,
+                        reason: "control point outside the mesh",
+                    })
             };
             let p000 = cp(0, 0)?;
             let p100 = cp(m, 0)?;
@@ -428,7 +471,10 @@ impl BSplineVolume {
                     .checked_add(i)
                     .and_then(|x| knots.get(x))
                     .copied()
-                    .ok_or(SolidError::InvalidInput { operation: OP_GUESS, reason: "knot vector shorter than the control mesh" })?;
+                    .ok_or(SolidError::InvalidInput {
+                        operation: OP_GUESS,
+                        reason: "knot vector shorter than the control mesh",
+                    })?;
             }
             Ok(sum / (deg as f64 + 1.0))
         };
@@ -537,7 +583,8 @@ mod tests {
         for i in 0..=1 {
             for j in 0..=2 {
                 for k in 0..=1 {
-                    *v.cpt_mut(i, j, k).unwrap() = CPoint::new(i as f64, j as f64 * 0.5, k as f64 + 0.25 * j as f64, 1.0);
+                    *v.cpt_mut(i, j, k).unwrap() =
+                        CPoint::new(i as f64, j as f64 * 0.5, k as f64 + 0.25 * j as f64, 1.0);
                 }
             }
         }
@@ -568,8 +615,12 @@ mod tests {
     #[test]
     fn failing_upstream_paths() {
         let mut b = BSplineVolume::new(sample());
-        assert!(b.evaluate_simple(Vec3::new(0., 0., 0.), 0, &EvalOptions::default()).is_err());
-        assert!(b.evaluate_iso_parametric_curve_simple(VolumeParams::Uv, 0., 0., 1e-3, None).is_err());
+        assert!(b
+            .evaluate_simple(Vec3::new(0., 0., 0.), 0, &EvalOptions::default())
+            .is_err());
+        assert!(b
+            .evaluate_iso_parametric_curve_simple(VolumeParams::Uv, 0., 0., 1e-3, None)
+            .is_err());
         assert!(BSplineVolume::read_from_db(1).is_err());
         let before = b.clone();
         let a = Axis2Placement::default();
@@ -580,17 +631,29 @@ mod tests {
     #[test]
     fn guess_and_boxes() {
         let b = BSplineVolume::new(sample());
-        let g = b.inv_evaluate_guess_point_simple(Vec3::new(1., 1., 1.5)).unwrap();
+        let g = b
+            .inv_evaluate_guess_point_simple(Vec3::new(1., 1., 1.5))
+            .unwrap();
         // closest control point (1, 2, 1): u knots 0+1 / 2, v 0+2+2 / 3, w -1+3 / 2...
         assert_eq!(g.len(), 1);
         let mut e = Extent3d::new();
         let mut pb = PseudoBox::new();
-        b.evaluate_bounding_box_simple(&b.natural_param_domain(), None, Some(&mut e), Some(&mut pb)).unwrap();
+        b.evaluate_bounding_box_simple(
+            &b.natural_param_domain(),
+            None,
+            Some(&mut e),
+            Some(&mut pb),
+        )
+        .unwrap();
         assert_eq!(e.u_max(), 1.0);
         assert_eq!(e.w_max(), 1.5);
         let outside = Extent3d::from_points(Vec3::new(-1., 0., 0.), Vec3::new(0., 0., 0.));
-        assert!(b.evaluate_bounding_box_simple(&outside, None, Some(&mut e), None).is_err());
-        assert!(b.evaluate_bounding_box_simple(&outside, None, None, None).is_ok());
+        assert!(b
+            .evaluate_bounding_box_simple(&outside, None, Some(&mut e), None)
+            .is_err());
+        assert!(b
+            .evaluate_bounding_box_simple(&outside, None, None, None)
+            .is_ok());
     }
 
     #[test]

@@ -74,7 +74,11 @@ pub fn soundness(k: &mut Kernel, b: &mut Brep) -> Result<Soundness> {
         }
     }
     for (id, f) in b.faces().iter() {
-        if let Some(o) = f.surface.as_ref().and_then(crate::surface::surface::Surface::owner) {
+        if let Some(o) = f
+            .surface
+            .as_ref()
+            .and_then(crate::surface::surface::Surface::owner)
+        {
             owners.insert(EntityRef::Face(id), o);
         }
     }
@@ -87,11 +91,20 @@ pub fn soundness(k: &mut Kernel, b: &mut Brep) -> Result<Soundness> {
             owners.insert(EntityRef::Edgeuse(id), o);
         }
     }
-    let keys = |e: EntityRef| owners.get(&e).copied().unwrap_or(ObjectRef { type_code: 0, key: ObjectKey(0) });
+    let keys = |e: EntityRef| {
+        owners.get(&e).copied().unwrap_or(ObjectRef {
+            type_code: 0,
+            key: ObjectKey(0),
+        })
+    };
     let check = check_brep_with_keys(k, b, CheckLevel::Level2, &keys)?;
     let manifold = crate::topology::brep::p2::is_manifold_solid(b)?;
     let volume = if manifold { Some(volume(k, b)?) } else { None };
-    Ok(Soundness { check, manifold, volume })
+    Ok(Soundness {
+        check,
+        manifold,
+        volume,
+    })
 }
 
 /// Measures `b`'s standing: [`check_brep_with_keys`] at [`CheckLevel::Level2`], each
@@ -109,7 +122,8 @@ pub fn standing(k: &mut Kernel, b: &mut Brep) -> Result<Standing> {
     // the B-rep is borrowed mutably by the check: its naming and recorded keys are copied
     let naming = b.naming();
     let recorded = b.geometry_owner_keys().clone();
-    let keys = |e: EntityRef| crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e);
+    let keys =
+        |e: EntityRef| crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e);
     let check = check_brep_with_keys(k, b, CheckLevel::Level2, &keys)?;
     let manifold = crate::topology::brep::p2::is_manifold_solid(b)?;
     Ok(Standing { check, manifold })
@@ -127,7 +141,10 @@ pub fn standing(k: &mut Kernel, b: &mut Brep) -> Result<Standing> {
 /// # Errors
 ///
 /// Those of `input`.
-pub(crate) fn lost_manifold(result_manifold: bool, input: impl FnOnce() -> Result<bool>) -> Result<Option<crate::error::offset::Unsoundness>> {
+pub(crate) fn lost_manifold(
+    result_manifold: bool,
+    input: impl FnOnce() -> Result<bool>,
+) -> Result<Option<crate::error::offset::Unsoundness>> {
     if result_manifold || !input()? {
         return Ok(None);
     }

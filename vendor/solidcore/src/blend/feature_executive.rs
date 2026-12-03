@@ -115,7 +115,11 @@ use crate::error::SM_ERR_ASSERT_FAILURE;
 fn assert_failure(reason: &'static str) -> SolidError {
     // (upstream logs `reason`)
     let _ = reason;
-    SolidError::Upstream { code: SM_ERR_ASSERT_FAILURE, operation: OP, entity: None }
+    SolidError::Upstream {
+        code: SM_ERR_ASSERT_FAILURE,
+        operation: OP,
+        entity: None,
+    }
 }
 
 fn sm_err() -> SolidError {
@@ -175,7 +179,11 @@ impl FeatureLoop {
     /// `SmFeatureLoop(rBaseEdges, eBaseRBType, eFeatRBType)` (also its private copy
     /// constructor, which copies these three only).
     #[must_use]
-    pub fn new(base_edges: Vec<EdgeId>, base_rb_type: RebuildBrepType, feat_rb_type: RebuildBrepType) -> Self {
+    pub fn new(
+        base_edges: Vec<EdgeId>,
+        base_rb_type: RebuildBrepType,
+        feat_rb_type: RebuildBrepType,
+    ) -> Self {
         Self {
             base_edges,
             feat_edges: Vec::new(),
@@ -268,7 +276,10 @@ impl Feature {
     /// `SM_ERR_INVALID_INPUT` without one distance per loop.
     pub fn set_base_ext_dists(&mut self, ext_distances: &[f64]) -> Result<()> {
         if ext_distances.len() != self.loops.len() {
-            return Err(SolidError::invalid_input(OP, "Need a 1-1 correspondance for FeatureLoops and dExtDistances"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Need a 1-1 correspondance for FeatureLoops and dExtDistances",
+            ));
         }
         for (l, &d) in self.loops.iter_mut().zip(ext_distances) {
             l.base_ext_dist = d;
@@ -290,7 +301,10 @@ impl Feature {
     /// `SM_ERR_INVALID_INPUT` without one distance per loop.
     pub fn set_feature_ext_dists(&mut self, ext_distances: &[f64]) -> Result<()> {
         if ext_distances.len() != self.loops.len() {
-            return Err(SolidError::invalid_input(OP, "Need a 1-1 correspondance for FeatureLoops and dExtDistances"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Need a 1-1 correspondance for FeatureLoops and dExtDistances",
+            ));
         }
         for (l, &d) in self.loops.iter_mut().zip(ext_distances) {
             l.feat_ext_dist = d;
@@ -312,7 +326,10 @@ impl Feature {
     /// `SM_ERR_INVALID_INPUT` without one type per loop.
     pub fn set_base_rb_types(&mut self, rb_types: &[RebuildBrepType]) -> Result<()> {
         if rb_types.len() != self.loops.len() {
-            return Err(SolidError::invalid_input(OP, "Need a 1-1 correspondance for FeatureLoops and sRBTypes"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Need a 1-1 correspondance for FeatureLoops and sRBTypes",
+            ));
         }
         for (l, &t) in self.loops.iter_mut().zip(rb_types) {
             l.base_rb_type = t;
@@ -334,7 +351,10 @@ impl Feature {
     /// `SM_ERR_INVALID_INPUT` without one type per loop.
     pub fn set_feature_rb_types(&mut self, rb_types: &[RebuildBrepType]) -> Result<()> {
         if rb_types.len() != self.loops.len() {
-            return Err(SolidError::invalid_input(OP, "Need a 1-1 correspondance for FeatureLoops and sRBTypes"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "Need a 1-1 correspondance for FeatureLoops and sRBTypes",
+            ));
         }
         for (l, &t) in self.loops.iter_mut().zip(rb_types) {
             l.feat_rb_type = t;
@@ -368,7 +388,13 @@ impl<'a> FeatureExecutive<'a> {
     pub fn new(k: &mut Kernel, original: &'a mut Brep) -> Result<Self> {
         // increment and lock an unlocked mark
         let mark = with_mark_lock(k, ALL_MARKS, |_, m| m)?;
-        Ok(Self { base: original, features: Vec::new(), mark, marks: Marks::default(), patches: Vec::new() })
+        Ok(Self {
+            base: original,
+            features: Vec::new(),
+            mark,
+            marks: Marks::default(),
+            patches: Vec::new(),
+        })
     }
 
     /// `GetBaseBrep`.
@@ -436,9 +462,17 @@ impl<'a> FeatureExecutive<'a> {
 
     /// `AddFeatureInternal`: a feature of `loops` collected from `face`; `None` when the
     /// loops do not partition the B-rep.
-    fn add_feature_internal(&mut self, k: &mut Kernel, face: FaceId, loops: Vec<FeatureLoop>) -> Result<Option<usize>> {
+    fn add_feature_internal(
+        &mut self,
+        k: &mut Kernel,
+        face: FaceId,
+        loops: Vec<FeatureLoop>,
+    ) -> Result<Option<usize>> {
         // Create the feature and add the loops
-        let mut feature = Feature { loops, ..Feature::default() };
+        let mut feature = Feature {
+            loops,
+            ..Feature::default()
+        };
         let stat = collect_faces(k, self.base, &mut self.marks, self.mark, &mut feature, face);
         match stat {
             Ok(()) => {}
@@ -457,8 +491,16 @@ impl<'a> FeatureExecutive<'a> {
     /// # Errors
     ///
     /// [`SolidError::Unported`] and dangling ids.
-    pub fn add_feature_with_loops(&mut self, k: &mut Kernel, face: FaceId, loops: &[FeatureLoop]) -> Result<Option<usize>> {
-        let copies = loops.iter().map(|l| FeatureLoop::new(l.base_edges.clone(), l.base_rb_type, l.feat_rb_type)).collect();
+    pub fn add_feature_with_loops(
+        &mut self,
+        k: &mut Kernel,
+        face: FaceId,
+        loops: &[FeatureLoop],
+    ) -> Result<Option<usize>> {
+        let copies = loops
+            .iter()
+            .map(|l| FeatureLoop::new(l.base_edges.clone(), l.base_rb_type, l.feat_rb_type))
+            .collect();
         self.add_feature_internal(k, face, copies)
     }
 
@@ -486,7 +528,11 @@ impl<'a> FeatureExecutive<'a> {
             Ok(()) => {
                 let n_chains = chain_start.len();
                 for ii in 0..n_chains {
-                    let end = if ii + 1 == n_chains { sorted.len() } else { *chain_start.get(ii + 1).ok_or_else(sm_err)? };
+                    let end = if ii + 1 == n_chains {
+                        sorted.len()
+                    } else {
+                        *chain_start.get(ii + 1).ok_or_else(sm_err)?
+                    };
                     let start = *chain_start.get(ii).ok_or_else(sm_err)?;
                     let edges = sorted.get(start..end).ok_or_else(sm_err)?.to_vec();
                     floops.push(FeatureLoop::new(edges, base_rb_type, feature_rb_type));
@@ -495,7 +541,11 @@ impl<'a> FeatureExecutive<'a> {
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => {
                 // Treat edge loops as a single SmFeatureLoop
-                floops.push(FeatureLoop::new(loop_edges.to_vec(), base_rb_type, feature_rb_type));
+                floops.push(FeatureLoop::new(
+                    loop_edges.to_vec(),
+                    base_rb_type,
+                    feature_rb_type,
+                ));
             }
         }
         // Pass the call along and return
@@ -556,7 +606,11 @@ impl<'a> FeatureExecutive<'a> {
     /// [`SolidError::Unported`] from a callee; dangling ids; with the fix, `SM_ERR` at a
     /// loop edge of the base for a feature whose hole in the base stays open.
     pub fn do_defeature(&mut self, k: &mut Kernel) -> Result<()> {
-        let mut saved = if k.fixes.defeature_refuses_open_base { Some(self.base.snapshot()?) } else { None };
+        let mut saved = if k.fixes.defeature_refuses_open_base {
+            Some(self.base.snapshot()?)
+        } else {
+            None
+        };
         for i in 0..self.features.len() {
             let Some(feature) = self.features.get_mut(i) else {
                 continue;
@@ -570,7 +624,11 @@ impl<'a> FeatureExecutive<'a> {
                     self.features.clear();
                     self.patches.clear();
                     self.marks = Marks::default();
-                    return Err(SolidError::Upstream { code: SM_ERR, operation: OP, entity: edge.map(EntityRef::Edge) });
+                    return Err(SolidError::Upstream {
+                        code: SM_ERR,
+                        operation: OP,
+                        entity: edge.map(EntityRef::Edge),
+                    });
                 }
             }
             keep_unported(apply_patches(k, self.base, feature, &mut self.patches))?;
@@ -661,14 +719,25 @@ fn keep_unported(r: Result<()>) -> Result<()> {
 /// Not upstream (WR-656): the first base loop edge of the first loop whose base patch is
 /// not used, the place of the hole a refused feature would leave open.
 fn open_loop_edge(feature: &Feature) -> Option<EdgeId> {
-    let l = feature.loops.iter().find(|l| !l.use_b_patch).or_else(|| feature.loops.first())?;
+    let l = feature
+        .loops
+        .iter()
+        .find(|l| !l.use_b_patch)
+        .or_else(|| feature.loops.first())?;
     l.base_edges.first().copied()
 }
 
 /// Whether `error` is the refusal of `fixes.defeature_refuses_open_base` (not upstream,
 /// WR-656) from [`FeatureExecutive::do_defeature`].
 pub(crate) fn is_open_base_refusal(error: &SolidError) -> bool {
-    matches!(error, SolidError::Upstream { operation: OP, code: SM_ERR, entity: Some(EntityRef::Edge(_)) })
+    matches!(
+        error,
+        SolidError::Upstream {
+            operation: OP,
+            code: SM_ERR,
+            entity: Some(EntityRef::Edge(_)),
+        }
+    )
 }
 
 // ---- SmFeature -----------------------------------------------------------------------
@@ -676,7 +745,14 @@ pub(crate) fn is_open_base_refusal(error: &SolidError) -> bool {
 /// `SmFeature::CollectFaces`: marks the loop edges, collects the faces connected to
 /// `face` across unmarked edges, and checks that every loop edge has exactly two faces,
 /// one of them in the feature.
-fn collect_faces(k: &Kernel, base: &Brep, marks: &mut Marks, mark: MarkType, feature: &mut Feature, face: FaceId) -> Result<()> {
+fn collect_faces(
+    k: &Kernel,
+    base: &Brep,
+    marks: &mut Marks,
+    mark: MarkType,
+    feature: &mut Feature,
+    face: FaceId,
+) -> Result<()> {
     // Mark the loop edges
     for l in &feature.loops {
         for &e in &l.base_edges {
@@ -782,21 +858,37 @@ fn partition_feature(k: &mut Kernel, base: &mut Brep, feature: &mut Feature) -> 
 /// `SmFeature::BuildPatches`: a base patch for every loop that has none (joined when
 /// some fail and there are several loops), then the feature patches: the joined base
 /// patch when every loop rebuilds the feature from the base, else one per loop.
-fn build_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: &mut Vec<Option<Brep>>) -> Result<()> {
+fn build_patches(
+    k: &mut Kernel,
+    base: &mut Brep,
+    feature: &mut Feature,
+    patches: &mut Vec<Option<Brep>>,
+) -> Result<()> {
     feature.base_rebuilt = true;
     feature.feat_rebuilt = true;
 
     // Feature must have been partitioned
     if !feature.is_partitioned {
-        return Err(assert_failure("Trying to build patch for feature that wasn't partitioned."));
+        return Err(assert_failure(
+            "Trying to build patch for feature that wasn't partitioned.",
+        ));
     }
     let n_loops = feature.loops.len();
 
     // Rebuild for the base
     for ii in 0..n_loops {
-        let has_patch = feature.loops.get(ii).ok_or_else(sm_err)?.base_patch.is_some();
+        let has_patch = feature
+            .loops
+            .get(ii)
+            .ok_or_else(sm_err)?
+            .base_patch
+            .is_some();
         // Skip loops that already have patches
-        let stat = if has_patch { Ok(()) } else { build_patch(k, base, feature, patches, true, ii) };
+        let stat = if has_patch {
+            Ok(())
+        } else {
+            build_patch(k, base, feature, patches, true, ii)
+        };
         keep_unported(stat.clone())?;
         let ok = stat.is_ok();
         let l = feature.loops.get_mut(ii).ok_or_else(sm_err)?;
@@ -852,8 +944,17 @@ fn build_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches
     } else {
         // Rebuild for the feature
         for ii in 0..n_loops {
-            let has_patch = feature.loops.get(ii).ok_or_else(sm_err)?.feat_patch.is_some();
-            let stat = if has_patch { Ok(()) } else { build_patch(k, base, feature, patches, false, ii) };
+            let has_patch = feature
+                .loops
+                .get(ii)
+                .ok_or_else(sm_err)?
+                .feat_patch
+                .is_some();
+            let stat = if has_patch {
+                Ok(())
+            } else {
+                build_patch(k, base, feature, patches, false, ii)
+            };
             keep_unported(stat.clone())?;
             let ok = stat.is_ok();
             let l = feature.loops.get_mut(ii).ok_or_else(sm_err)?;
@@ -882,15 +983,25 @@ enum Side {
 fn side_brep<'b>(base: &'b Brep, feature: &'b Feature, side: Side) -> Result<&'b Brep> {
     match side {
         Side::Base => Ok(base),
-        Side::Feature => feature.fbrep.as_ref().ok_or_else(|| SolidError::null_pointer(OP)),
+        Side::Feature => feature
+            .fbrep
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP)),
     }
 }
 
 /// The B-rep of `side`, mutably.
-fn side_brep_mut<'b>(base: &'b mut Brep, feature: &'b mut Feature, side: Side) -> Result<&'b mut Brep> {
+fn side_brep_mut<'b>(
+    base: &'b mut Brep,
+    feature: &'b mut Feature,
+    side: Side,
+) -> Result<&'b mut Brep> {
     match side {
         Side::Base => Ok(base),
-        Side::Feature => feature.fbrep.as_mut().ok_or_else(|| SolidError::null_pointer(OP)),
+        Side::Feature => feature
+            .fbrep
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP)),
     }
 }
 
@@ -899,7 +1010,14 @@ fn side_brep_mut<'b>(base: &'b mut Brep, feature: &'b mut Feature, side: Side) -
 /// the source B-rep (itself, or a copy when the base patch is not reused for the
 /// feature), else a new one ([`rebuild_brep`]); it is saved, then validated against the
 /// target (the validation's status is returned).
-fn build_patch(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: &mut Vec<Option<Brep>>, base_brep: bool, li: usize) -> Result<()> {
+fn build_patch(
+    k: &mut Kernel,
+    base: &mut Brep,
+    feature: &mut Feature,
+    patches: &mut Vec<Option<Brep>>,
+    base_brep: bool,
+    li: usize,
+) -> Result<()> {
     let l = feature.loops.get(li).ok_or_else(sm_err)?;
     let base_edges = l.base_edges.clone();
     let feature_edges = l.feat_edges.clone();
@@ -907,19 +1025,37 @@ fn build_patch(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: 
     let feature_ext_dist = l.feat_ext_dist;
 
     // set the rebuild method
-    let rebuild_type = if base_brep { l.base_rb_type } else { l.feat_rb_type };
+    let rebuild_type = if base_brep {
+        l.base_rb_type
+    } else {
+        l.feat_rb_type
+    };
 
     // Confirm we have bisected the brep
     if !feature.is_partitioned {
-        return Err(assert_failure("Cannot rebuild the brep before partitioning"));
+        return Err(assert_failure(
+            "Cannot rebuild the brep before partitioning",
+        ));
     }
 
     // Get the pointer to the brep we are operating on
     let target = if base_brep { Side::Base } else { Side::Feature };
     let base_is_source = base_brep ^ (rebuild_type == RebuildBrepType::FromOtherBrep);
-    let source = if base_is_source { Side::Base } else { Side::Feature };
-    let ext_dist = if base_is_source { base_ext_dist } else { feature_ext_dist };
-    let op_edges = if base_is_source { base_edges } else { feature_edges };
+    let source = if base_is_source {
+        Side::Base
+    } else {
+        Side::Feature
+    };
+    let ext_dist = if base_is_source {
+        base_ext_dist
+    } else {
+        feature_ext_dist
+    };
+    let op_edges = if base_is_source {
+        base_edges
+    } else {
+        feature_edges
+    };
 
     // No work
     if rebuild_type == RebuildBrepType::None {
@@ -952,10 +1088,15 @@ fn build_patch(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: 
 
     // Have we already built and cached this patch?
     let l = feature.loops.get(li).ok_or_else(sm_err)?;
-    let ext_rebuild = rebuild_type == RebuildBrepType::FromOtherBrep || rebuild_type == RebuildBrepType::ExtendSurface;
+    let ext_rebuild = rebuild_type == RebuildBrepType::FromOtherBrep
+        || rebuild_type == RebuildBrepType::ExtendSurface;
     let use_b_patch = base_is_source && l.base_patch.is_some() && ext_rebuild;
     let use_f_patch = !base_is_source && l.feat_patch.is_some() && ext_rebuild;
-    let cached = if use_b_patch { l.base_patch } else { l.feat_patch };
+    let cached = if use_b_patch {
+        l.base_patch
+    } else {
+        l.feat_patch
+    };
 
     let pid = if (use_b_patch || use_f_patch) && feature.use_b_patch_for_f {
         // If the patch we want has already been built.
@@ -973,7 +1114,11 @@ fn build_patch(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: 
         if let Some(l) = feature.loops.get_mut(li) {
             l.tried_ext_surf |= ext_rebuild;
         }
-        let tol = tol::brep_zone_tol_3d(k, side_brep(base, feature, target)?, SmallTopoType::default());
+        let tol = tol::brep_zone_tol_3d(
+            k,
+            side_brep(base, feature, target)?,
+            SmallTopoType::default(),
+        );
         let mut patch = new_brep(k)?;
         crate::topology::brep::p2::set_tolerance(k, &mut patch, tol, true, true)?;
         let save_patch = patch.editing_enabled();
@@ -1010,7 +1155,12 @@ fn build_patch(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: 
 /// `SmFeature::ApplyPatches`: copies the faces of every usable patch into the base
 /// (when rebuilt and not yet applied) and stitches it, then likewise for the feature
 /// B-rep.
-fn apply_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: &mut [Option<Brep>]) -> Result<()> {
+fn apply_patches(
+    k: &mut Kernel,
+    base: &mut Brep,
+    feature: &mut Feature,
+    patches: &mut [Option<Brep>],
+) -> Result<()> {
     if feature.base_rebuilt && !feature.base_was_applied {
         for l in &feature.loops {
             let Some(pid) = l.base_patch else {
@@ -1019,7 +1169,10 @@ fn apply_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches
             if !l.use_b_patch {
                 continue;
             }
-            let patch = patches.get_mut(pid.0).and_then(Option::as_mut).ok_or_else(sm_err)?;
+            let patch = patches
+                .get_mut(pid.0)
+                .and_then(Option::as_mut)
+                .ok_or_else(sm_err)?;
             let faces = bp1::faces(patch, None)?;
             if !faces.is_empty() {
                 keep_unported(copy_faces_carrying(k, patch, &faces, base, true).map(drop))?;
@@ -1031,7 +1184,10 @@ fn apply_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches
     }
 
     if feature.feat_rebuilt && !feature.feat_was_applied {
-        let fbrep = feature.fbrep.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let fbrep = feature
+            .fbrep
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         for l in &feature.loops {
             let Some(pid) = l.feat_patch else {
                 continue;
@@ -1039,7 +1195,10 @@ fn apply_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches
             if !l.use_f_patch {
                 continue;
             }
-            let patch = patches.get_mut(pid.0).and_then(Option::as_mut).ok_or_else(sm_err)?;
+            let patch = patches
+                .get_mut(pid.0)
+                .and_then(Option::as_mut)
+                .ok_or_else(sm_err)?;
             let faces = bp1::faces(patch, None)?;
             if !faces.is_empty() {
                 keep_unported(copy_faces_carrying(k, patch, &faces, fbrep, true).map(drop))?;
@@ -1056,7 +1215,10 @@ fn apply_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches
 /// stitches it and deletes the feature B-rep; `SM_ERR` unless restorable.
 fn restore_feature(k: &mut Kernel, base: &mut Brep, feature: &mut Feature) -> Result<()> {
     if feature.can_restore {
-        let mut fbrep = feature.fbrep.take().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let mut fbrep = feature
+            .fbrep
+            .take()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let faces = bp1::faces(&fbrep, None)?;
         keep_unported(copy_faces_carrying(k, &mut fbrep, &faces, base, true).map(drop))?;
         ignore_status(stitch_and_orient(k, base))?;
@@ -1072,13 +1234,23 @@ fn restore_feature(k: &mut Kernel, base: &mut Brep, feature: &mut Feature) -> Re
 
 /// `SmFeature::JoinPatches`: piecewise-merges the loops' patches (of the base or of the
 /// feature) into one, trims it, and when it validates makes it the first loop's patch.
-fn join_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches: &mut Vec<Option<Brep>>, base_loops: bool) -> Result<()> {
+fn join_patches(
+    k: &mut Kernel,
+    base: &mut Brep,
+    feature: &mut Feature,
+    patches: &mut Vec<Option<Brep>>,
+    base_loops: bool,
+) -> Result<()> {
     let mut loop_edges: Vec<EdgeId> = Vec::new();
     let mut faces: Vec<FaceId> = Vec::new();
     let mut patch = new_brep(k)?;
 
     for l in &mut feature.loops {
-        let this_patch = if base_loops { l.base_patch } else { l.feat_patch };
+        let this_patch = if base_loops {
+            l.base_patch
+        } else {
+            l.feat_patch
+        };
         if base_loops {
             l.use_b_patch = false;
         } else {
@@ -1099,7 +1271,11 @@ fn join_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches:
             continue;
         }
         // Save edges
-        let edges = if base_loops { &l.base_edges } else { &l.feat_edges };
+        let edges = if base_loops {
+            &l.base_edges
+        } else {
+            &l.feat_edges
+        };
         loop_edges.extend_from_slice(edges);
         for &f in &l.b_source_faces {
             if !faces.contains(&f) {
@@ -1109,7 +1285,11 @@ fn join_patches(k: &mut Kernel, base: &mut Brep, feature: &mut Feature, patches:
     }
 
     // Get the pointer to the brep we are operating on
-    let target = if base_loops { Side::Base } else { Side::Feature };
+    let target = if base_loops {
+        Side::Base
+    } else {
+        Side::Feature
+    };
     let curves = edge_curves(side_brep(base, feature, target)?, &loop_edges)?;
     {
         let tgt = side_brep_mut(base, feature, target)?;
@@ -1149,7 +1329,10 @@ fn edge_curves(b: &Brep, edges: &[EdgeId]) -> Result<Vec<LoopCurve>> {
     let mut out = Vec::new();
     for &e in edges {
         let r = b.edge(e)?;
-        let c = r.curve.clone().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let c = r
+            .curve
+            .clone()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         out.push((c, r.interval));
     }
     Ok(out)
@@ -1159,7 +1342,10 @@ fn edge_curves(b: &Brep, edges: &[EdgeId]) -> Result<Vec<LoopCurve>> {
 /// (`DropPoint(.., SM_SO_INTERSECT)` within `tol`).
 fn on_loop_curve(k: &Kernel, b: &Brep, e: EdgeId, curves: &[LoopCurve], tol: f64) -> Result<bool> {
     let r = b.edge(e)?;
-    let curve = r.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let curve = r
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let crv_pt = curve.evaluate_point(k, r.interval.mid())?;
     for (orig, ivl) in curves {
         let drop = orig.drop_point(k, ivl, crv_pt, None, tol, None, SolverOperation::Intersect)?;
@@ -1173,14 +1359,21 @@ fn on_loop_curve(k: &Kernel, b: &Brep, e: EdgeId, curves: &[LoopCurve], tol: f64
 /// `SmFeatureExecutive::ValidatePatch`: the patch has faces, its only lamina edges lie
 /// on the loop curves, and no face intersection with the target lies inside a target
 /// face.
-fn validate_patch(k: &mut Kernel, target: &mut Brep, patch: &mut Brep, loop_curves: &[LoopCurve]) -> Result<()> {
+fn validate_patch(
+    k: &mut Kernel,
+    target: &mut Brep,
+    patch: &mut Brep,
+    loop_curves: &[LoopCurve],
+) -> Result<()> {
     let patch_faces = bp1::faces(patch, None)?;
     let tol = tol::brep_zone_tol_3d(k, target, SmallTopoType::default());
 
     // Quality test 0: Existence check
     let mut good_patch = !patch_faces.is_empty();
     if !good_patch {
-        return Err(assert_failure("No Surfaces available to connect Loop Edges"));
+        return Err(assert_failure(
+            "No Surfaces available to connect Loop Edges",
+        ));
     }
 
     // Quality test 1: Check that each face is only lamina along rLoopEdges
@@ -1189,14 +1382,18 @@ fn validate_patch(k: &mut Kernel, target: &mut Brep, patch: &mut Brep, loop_curv
             break;
         }
         for e in face_edges(patch, pf, false)? {
-            if crate::topology::edgeuse::p1::edge_is_lamina(patch, e)? && !on_loop_curve(k, patch, e, loop_curves, tol)? {
+            if crate::topology::edgeuse::p1::edge_is_lamina(patch, e)?
+                && !on_loop_curve(k, patch, e, loop_curves, tol)?
+            {
                 good_patch = false;
                 break;
             }
         }
     }
     if !good_patch {
-        return Err(assert_failure("Patch has unexpected lamina edges. Could be too small or trimmed incorrectly."));
+        return Err(assert_failure(
+            "Patch has unexpected lamina edges. Could be too small or trimmed incorrectly.",
+        ));
     }
 
     // Get bounding boxes of Faces in sFaces
@@ -1216,12 +1413,31 @@ fn validate_patch(k: &mut Kernel, target: &mut Brep, patch: &mut Brep, loop_curv
                 continue;
             }
             // intersect the faces (Method shouldn't force ApproxTol3d)
-            let options = FaceIntersectOptions { want_this_classes: true, want_cc_curves: true, ..FaceIntersectOptions::default() };
+            let options = FaceIntersectOptions {
+                want_this_classes: true,
+                want_cc_curves: true,
+                ..FaceIntersectOptions::default()
+            };
             let approx = tol::approx_tol3d(k, tol);
-            let out = crate::topology::face::p3::face_intersect_breps(k, FaceBreps::Two(patch, target), pf, f, approx, 20.0, &options)?;
+            let out = crate::topology::face::p3::face_intersect_breps(
+                k,
+                FaceBreps::Two(patch, target),
+                pf,
+                f,
+                approx,
+                20.0,
+                &options,
+            )?;
             let cc_curves = out.cc_curves_3d.unwrap_or_default();
             let uv1 = out.cc_this_uv_curves.unwrap_or_default();
-            let geometry = IntersectObjects { b: patch, other: target, side: false, curves_3d: &cc_curves, uv1: &uv1, uv2: &[] };
+            let geometry = IntersectObjects {
+                b: patch,
+                other: target,
+                side: false,
+                curves_3d: &cc_curves,
+                uv1: &uv1,
+                uv2: &[],
+            };
             // Check the midpoint of each curve classification
             for cc in out.this_classes.unwrap_or_default() {
                 let curve = cc_curve(&geometry, &cc)?;
@@ -1252,13 +1468,19 @@ fn rebuild_brep(
     source: &mut Brep,
 ) -> Result<()> {
     // If rebuilding from surface, use the InnerLoop method if possible
-    let rebuild_type = if rebuild_type == RebuildBrepType::FromOtherBrep { RebuildBrepType::ExtendSurface } else { rebuild_type };
+    let rebuild_type = if rebuild_type == RebuildBrepType::FromOtherBrep {
+        RebuildBrepType::ExtendSurface
+    } else {
+        rebuild_type
+    };
     match rebuild_type {
         RebuildBrepType::PlanarCap => {
             let curves = edge_curves(source, loop_edges)?;
             planar_cap_rebuild(k, patch, &curves)
         }
-        RebuildBrepType::ExtendSurface => ext_surface_rebuild(k, patch, source, loop_edges, ext_dist),
+        RebuildBrepType::ExtendSurface => {
+            ext_surface_rebuild(k, patch, source, loop_edges, ext_dist)
+        }
         RebuildBrepType::None | RebuildBrepType::FromOtherBrep => Ok(()),
     }
 }
@@ -1275,7 +1497,11 @@ fn planar_cap_rebuild(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve
     let n_chains = chained.chain_starts.len();
     for ii in 0..n_chains {
         let start = *chained.chain_starts.get(ii).ok_or_else(sm_err)?;
-        let end = if ii + 1 < n_chains { *chained.chain_starts.get(ii + 1).ok_or_else(sm_err)? } else { chained.curves.len() };
+        let end = if ii + 1 < n_chains {
+            *chained.chain_starts.get(ii + 1).ok_or_else(sm_err)?
+        } else {
+            chained.curves.len()
+        };
         // do { .. } while (sIndexStart < sIndexEnd): at least one curve
         let end = end.max(start + 1);
         let lp = chained.curves.get(start..end).ok_or_else(sm_err)?;
@@ -1289,7 +1515,11 @@ fn planar_cap_rebuild(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve
                     SolidError::Upstream { code, .. } => code,
                     _ => SM_ERR,
                 };
-                SolidError::Upstream { code, operation: OP, entity: None }
+                SolidError::Upstream {
+                    code,
+                    operation: OP,
+                    entity: None,
+                }
             }
         })?;
     }
@@ -1301,7 +1531,13 @@ fn planar_cap_rebuild(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve
 /// loop edges are not on its outer loop, else its surface extended by `ext_dist` (or
 /// twice the loop's box size) less the face; the faces are merged into `patch`,
 /// trimmed ([`trim_patches`]), stitched and shrunk.
-fn ext_surface_rebuild(k: &mut Kernel, patch: &mut Brep, source: &mut Brep, loop_edges: &[EdgeId], ext_dist: f64) -> Result<()> {
+fn ext_surface_rebuild(
+    k: &mut Kernel,
+    patch: &mut Brep,
+    source: &mut Brep,
+    loop_edges: &[EdgeId],
+    ext_dist: f64,
+) -> Result<()> {
     let tol = source.tolerance();
     let mut faces: Vec<FaceId> = Vec::new();
     let mut test_merge_at_end = false;
@@ -1337,12 +1573,20 @@ fn ext_surface_rebuild(k: &mut Kernel, patch: &mut Brep, source: &mut Brep, loop
 
         // Check if this is part of inner loop
         let outer_edges = face_edges(source, face, true)?;
-        let common: Vec<EdgeId> = loop_edges.iter().copied().filter(|e| outer_edges.contains(e)).collect();
+        let common: Vec<EdgeId> = loop_edges
+            .iter()
+            .copied()
+            .filter(|e| outer_edges.contains(e))
+            .collect();
 
         if common.is_empty() {
             // Get an edge on this face that is part of crLoopEdges
             let f_edges = face_edges(source, face, false)?;
-            let common: Vec<EdgeId> = loop_edges.iter().copied().filter(|e| f_edges.contains(e)).collect();
+            let common: Vec<EdgeId> = loop_edges
+                .iter()
+                .copied()
+                .filter(|e| f_edges.contains(e))
+                .collect();
             let pe = *common.first().ok_or_else(|| SolidError::null_pointer(OP))?;
 
             // Get the loops of the face to copy
@@ -1373,24 +1617,50 @@ fn ext_surface_rebuild(k: &mut Kernel, patch: &mut Brep, source: &mut Brep, loop
             }
         } else {
             // Extend the surface (status ignored; upstream dereferences the NULL result)
-            let surface = source.face(face)?.surface.clone().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let surface = source
+                .face(face)?
+                .surface
+                .clone()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let new_surf = surface
-                .extended_sides(k, &crate::surface::side::BoxSide::ALL, crate::surface::extend::Continuity::Tangent, ext)
+                .extended_sides(
+                    k,
+                    &crate::surface::side::BoxSide::ALL,
+                    crate::surface::extend::Continuity::Tangent,
+                    ext,
+                )
                 .map(|e| e.surface)
-                .map_err(|e| if e.is_unported_or_cancelled() { e } else { SolidError::null_pointer(OP) })?;
+                .map_err(|e| {
+                    if e.is_unported_or_cancelled() {
+                        e
+                    } else {
+                        SolidError::null_pointer(OP)
+                    }
+                })?;
 
             // Make a face from pSurface
-            keep_unported(crate::blend::fillet_executive::api::create_face_from_surface(k, &mut face_brep, &new_surf).map(drop))?;
+            keep_unported(
+                crate::blend::fillet_executive::api::create_face_from_surface(
+                    k,
+                    &mut face_brep,
+                    &new_surf,
+                )
+                .map(drop),
+            )?;
 
             // Make the outer loop of pFace into an inner loop of pNewFace
             let mut remove_brep = new_brep(k)?;
-            keep_unported(copy_faces_carrying(k, source, &[face], &mut remove_brep, true).map(drop))?;
+            keep_unported(
+                copy_faces_carrying(k, source, &[face], &mut remove_brep, true).map(drop),
+            )?;
             face_brep = manifold_xor(k, face_brep, remove_brep)?;
         }
 
         // Copy faces from pFaceBrep to pTempPatch
         let these = bp1::faces(&face_brep, None)?;
-        keep_unported(copy_faces_carrying(k, &mut face_brep, &these, &mut temp_patch, true).map(drop))?;
+        keep_unported(
+            copy_faces_carrying(k, &mut face_brep, &these, &mut temp_patch, true).map(drop),
+        )?;
         test_merge_at_end = true;
     }
 
@@ -1415,7 +1685,13 @@ fn ext_surface_rebuild(k: &mut Kernel, patch: &mut Brep, source: &mut Brep, loop
 
 /// `sm_TrimPatches`: removes the patch faces that use no loop curve and those whose
 /// interior point lies in one of `faces` of `source` (or that contain one of theirs).
-fn trim_patches(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve], source: &mut Brep, faces: &[FaceId]) -> Result<()> {
+fn trim_patches(
+    k: &mut Kernel,
+    patch: &mut Brep,
+    loop_curves: &[LoopCurve],
+    source: &mut Brep,
+    faces: &[FaceId],
+) -> Result<()> {
     let tol = tol::brep_zone_tol_3d(k, patch, SmallTopoType::default());
     let patch_faces = bp1::faces(patch, None)?;
     let mut to_delete = Vec::new();
@@ -1463,14 +1739,15 @@ fn trim_patches(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve], sou
                     break;
                 }
                 // Get a point in the face in pBrep
-                let (tuv, tpt) = match crate::topology::face::p2::points_in_face(k, source, this_face, 1) {
-                    Ok(p) => match (p.uv.first(), p.pv.first()) {
-                        (Some(&uv), Some(&pt)) => (uv, pt),
-                        _ => continue,
-                    },
-                    Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                    Err(_) => continue,
-                };
+                let (tuv, tpt) =
+                    match crate::topology::face::p2::points_in_face(k, source, this_face, 1) {
+                        Ok(p) => match (p.uv.first(), p.pv.first()) {
+                            (Some(&uv), Some(&pt)) => (uv, pt),
+                            _ => continue,
+                        },
+                        Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                        Err(_) => continue,
+                    };
                 if point_in_face(k, patch, pf, tpt, tol, tuv)? {
                     delete_face = true;
                     break;
@@ -1489,10 +1766,22 @@ fn trim_patches(k: &mut Kernel, patch: &mut Brep, loop_curves: &[LoopCurve], sou
 }
 
 /// `Point3DClassify(pt, tol, FALSE, pc, &uv)` gives `SM_PC_FACE` (its status ignored).
-fn point_in_face(k: &mut Kernel, b: &mut Brep, f: FaceId, pt: Point3, tol: f64, uv: crate::geom::vector2d::Point2) -> Result<bool> {
+fn point_in_face(
+    k: &mut Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    pt: Point3,
+    tol: f64,
+    uv: crate::geom::vector2d::Point2,
+) -> Result<bool> {
     let mut pc = PointClassification::new(tol);
-    let opts = crate::query::face::p1::Point3dClassifyOptions { guess_uv: Some(uv), ..Default::default() };
-    ignore_status(crate::query::face::p1::point_3d_classify(k, b, f, pt, tol, false, &mut pc, opts))?;
+    let opts = crate::query::face::p1::Point3dClassifyOptions {
+        guess_uv: Some(uv),
+        ..Default::default()
+    };
+    ignore_status(crate::query::face::p1::point_3d_classify(
+        k, b, f, pt, tol, false, &mut pc, opts,
+    ))?;
     Ok(pc.point_class() == PointClassType::Face)
 }
 
@@ -1504,7 +1793,11 @@ fn point_in_face(k: &mut Kernel, b: &mut Brep, f: FaceId, pt: Point3, tol: f64, 
 /// # Errors
 ///
 /// `SM_ERR` when edges of the list cross at a vertex (a figure 8); dangling ids.
-pub fn fix_edge_chain_list(b: &Brep, edges: &mut Vec<EdgeId>, chain_start: &mut Vec<usize>) -> Result<()> {
+pub fn fix_edge_chain_list(
+    b: &Brep,
+    edges: &mut Vec<EdgeId>,
+    chain_start: &mut Vec<usize>,
+) -> Result<()> {
     // No work
     if edges.is_empty() {
         chain_start.clear();
@@ -1512,7 +1805,13 @@ pub fn fix_edge_chain_list(b: &Brep, edges: &mut Vec<EdgeId>, chain_start: &mut 
     }
     // SER_MSG(SM_ERR, "Edge chains cannot intersect (e.g., no figure-8 allowed)")
     let figure8 = sm_err;
-    let common = |unused: &[EdgeId], local: &[EdgeId]| -> Vec<EdgeId> { local.iter().copied().filter(|e| unused.contains(e)).collect() };
+    let common = |unused: &[EdgeId], local: &[EdgeId]| -> Vec<EdgeId> {
+        local
+            .iter()
+            .copied()
+            .filter(|e| unused.contains(e))
+            .collect()
+    };
 
     let mut chain_start_count = 0usize;
     let mut unused = edges.clone();
@@ -1588,7 +1887,10 @@ pub fn fix_edge_chain_list(b: &Brep, edges: &mut Vec<EdgeId>, chain_start: &mut 
 ///
 /// Those of the edge list.
 pub fn edge_number_in_brep(b: &Brep, e: EdgeId) -> Result<usize> {
-    Ok(bp1::edges(b, None)?.iter().position(|&x| x == e).unwrap_or(0))
+    Ok(bp1::edges(b, None)?
+        .iter()
+        .position(|&x| x == e)
+        .unwrap_or(0))
 }
 
 /// `SmEdge::GetVertices(pV1, pV2)`.
@@ -1612,7 +1914,10 @@ fn add_patch(patches: &mut Vec<Option<Brep>>, patch: Brep) -> PatchId {
 }
 
 fn take_patch(patches: &mut [Option<Brep>], id: PatchId) -> Result<Brep> {
-    patches.get_mut(id.0).and_then(Option::take).ok_or_else(|| SolidError::null_pointer(OP))
+    patches
+        .get_mut(id.0)
+        .and_then(Option::take)
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 fn put_patch(patches: &mut [Option<Brep>], id: PatchId, patch: Brep) -> Result<()> {
@@ -1627,7 +1932,16 @@ fn copy_patch(k: &mut Kernel, patches: &mut [Option<Brep>], id: PatchId) -> Resu
     // SmBrep(crBrepToCopy, NULL, NULL, bCopyAttributes = TRUE, bAddAnalytics = TRUE)
     let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&src);
     let mut env = state.env(None);
-    let r = crate::topology::brep::p3::copy_brep(k, &mut env, &src, &crate::topology::loopuse::notify_ref, None, None, true, true);
+    let r = crate::topology::brep::p3::copy_brep(
+        k,
+        &mut env,
+        &src,
+        &crate::topology::loopuse::notify_ref,
+        None,
+        None,
+        true,
+        true,
+    );
     put_patch(patches, id, src)?;
     r
 }
@@ -1639,35 +1953,61 @@ fn face_edges(b: &Brep, f: FaceId, outer_only: bool) -> Result<Vec<EdgeId>> {
 
 /// `SmFace::CalculateBoundingBox` (status ignored: the initialised box).
 fn face_box(k: &Kernel, b: &Brep, f: FaceId) -> Extent3d {
-    crate::query::face::p1::calculate_bounding_box(k, b, f, false).unwrap_or_else(|_| Extent3d::new())
+    crate::query::face::p1::calculate_bounding_box(k, b, f, false)
+        .unwrap_or_else(|_| Extent3d::new())
 }
 
 /// `SmEdge::CalculateBoundingBox(&box)` (status ignored: the initialised box).
 fn edge_box(k: &Kernel, b: &Brep, e: EdgeId) -> Extent3d {
-    let req = crate::nurbs::b_spline_curve::BoundingBoxRequest { normal: true, ..Default::default() };
-    crate::query::edge::calculate_bounding_box(k, b, e, req, false).ok().and_then(|bb| bb.normal).unwrap_or_default()
+    let req = crate::nurbs::b_spline_curve::BoundingBoxRequest {
+        normal: true,
+        ..Default::default()
+    };
+    crate::query::edge::calculate_bounding_box(k, b, e, req, false)
+        .ok()
+        .and_then(|bb| bb.normal)
+        .unwrap_or_default()
 }
 
 /// The curve a face-intersection classification classifies (`GetCurve`).
 fn cc_curve<'c>(
     geometry: &'c IntersectObjects<'_>,
-    cc: &crate::intersect::curve_class::p1::CurveClassification<crate::topology::face::p3::IntersectObject>,
+    cc: &crate::intersect::curve_class::p1::CurveClassification<
+        crate::topology::face::p3::IntersectObject,
+    >,
 ) -> Result<&'c Curve> {
     use crate::intersect::point_class::ClassGeometry;
     let handle = cc.curve().ok_or_else(|| SolidError::null_pointer(OP))?;
-    geometry.curve(handle).ok_or_else(|| SolidError::null_pointer(OP))
+    geometry
+        .curve(handle)
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 /// `CopyFaces` from one B-rep into another with both B-reps' own attributes
 /// ([`crate::topology::brep::p2::CopyNotifyState`]): each attribute goes to the new
 /// objects as its behaviour says (`SM_NO_COPY`), as upstream's live on the objects.
-pub(crate) fn copy_faces_carrying(k: &mut Kernel, src: &mut Brep, faces: &[FaceId], dest: &mut Brep, use_merge: bool) -> Result<(Vec<FaceId>, bool)> {
+pub(crate) fn copy_faces_carrying(
+    k: &mut Kernel,
+    src: &mut Brep,
+    faces: &[FaceId],
+    dest: &mut Brep,
+    use_merge: bool,
+) -> Result<(Vec<FaceId>, bool)> {
     use crate::topology::brep::p2::{copy_source_ref, CopyNotifyState};
     // (arena-only notification records for both B-reps' objects, holding both B-reps'
     // attributes: SM_NO_COPY gives each new object its source's, as upstream)
     let mut state = CopyNotifyState::with_attributes_of(src, dest)?;
     let face_ref = |f: FaceId| crate::topology::loopuse::notify_ref(EntityRef::Face(f));
-    let r = crate::topology::brep::p7::copy_faces_between_stores(k, src, faces, dest, use_merge, &copy_source_ref, &face_ref, &mut state.env(None));
+    let r = crate::topology::brep::p7::copy_faces_between_stores(
+        k,
+        src,
+        faces,
+        dest,
+        use_merge,
+        &copy_source_ref,
+        &face_ref,
+        &mut state.env(None),
+    );
     let restored = state.restore_attributes(src, dest);
     let r = r?;
     restored?;
@@ -1682,7 +2022,11 @@ fn remove_faces(k: &mut Kernel, b: &mut Brep, faces: &[FaceId]) -> Result<()> {
 
 /// `SmBrep::StitchAndOrient()` (defaults).
 fn stitch_and_orient(k: &mut Kernel, b: &mut Brep) -> Result<()> {
-    crate::topology::brep::p5::stitch_and_orient(k, b, &crate::topology::brep::p5::StitchAndOrientOptions::default())
+    crate::topology::brep::p5::stitch_and_orient(
+        k,
+        b,
+        &crate::topology::brep::p5::StitchAndOrientOptions::default(),
+    )
 }
 
 /// `CreatePlanarFaceWith3DCurves(NULL, curves, tol, pNewFace)`.
@@ -1691,8 +2035,13 @@ fn planar_face(k: &mut Kernel, b: &mut Brep, curves: &[Curve], tol: f64) -> Resu
     let mut env = state.env(None);
     let mut marks = Marks::default();
     let this_face = |f: FaceId| crate::topology::loopuse::notify_ref(EntityRef::Face(f));
-    let mut fenv = crate::topology::brep::p8::FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
-    crate::topology::brep::p8::create_planar_face_with_3d_curves(k, b, None, curves, tol, &mut fenv).map(drop)
+    let mut fenv = crate::topology::brep::p8::FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
+    crate::topology::brep::p8::create_planar_face_with_3d_curves(k, b, None, curves, tol, &mut fenv)
+        .map(drop)
 }
 
 /// `SmMerge(ctx, a, b, tol).PiecewiseMerge(NULL, FALSE, TRUE, ..)`: `a` with `b`'s
@@ -1702,7 +2051,13 @@ fn piecewise_merge(k: &mut Kernel, a: Brep, b: Brep, tol: f64) -> Result<(Brep, 
     use crate::sweep::topology_sweep::access::SweepAccess;
     let mut model = PrimitiveModel::new(k, a);
     let other_id = model.add_brep(b)?;
-    let merge = model.new_merge(PrimitiveModel::MAIN, PrimitiveModel::MAIN, other_id, tol, 0.0)?;
+    let merge = model.new_merge(
+        PrimitiveModel::MAIN,
+        PrimitiveModel::MAIN,
+        other_id,
+        tol,
+        0.0,
+    )?;
     let merged = model.piecewise_merge(merge, false, true);
     model.delete_merge(merge);
     let stat = match merged {
@@ -1727,7 +2082,15 @@ fn manifold_xor(k: &mut Kernel, a: Brep, b: Brep) -> Result<Brep> {
     driver.construct(k, &mut primary, &mut other, 0.0, 0.0, None)?;
     let mut manifold = true;
     let mut lamina_edges = 0;
-    let r = driver.manifold_boolean(k, &mut primary, &mut other, &mut manifold, &mut lamina_edges, BooleanOperation::ExclusiveOr, None);
+    let r = driver.manifold_boolean(
+        k,
+        &mut primary,
+        &mut other,
+        &mut manifold,
+        &mut lamina_edges,
+        BooleanOperation::ExclusiveOr,
+        None,
+    );
     let result = match r {
         Ok(Some(b)) => b,
         Ok(None) => primary.take().ok_or_else(|| SolidError::null_pointer(OP))?,
@@ -1822,14 +2185,19 @@ mod tests {
         let mut dest = create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
         let dest_faces = bp1::faces(&dest, None).unwrap();
         for &f in &dest_faces {
-            dest.add_attribute(EntityRef::Face(f), Attribute::new(30001, Behavior::Copy)).unwrap();
+            dest.add_attribute(EntityRef::Face(f), Attribute::new(30001, Behavior::Copy))
+                .unwrap();
         }
         let mut src = create_box(&mut k, Point3::new(10.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
         let src_face = bp1::faces(&src, None).unwrap()[0];
-        let (made, _) = copy_faces_carrying(&mut k, &mut src, &[src_face], &mut dest, true).unwrap();
+        let (made, _) =
+            copy_faces_carrying(&mut k, &mut src, &[src_face], &mut dest, true).unwrap();
         assert!(!made.is_empty(), "the face is copied");
         for &f in &made {
-            assert!(dest.find_attribute(EntityRef::Face(f), 30001).is_none(), "a new face took a destination face's attribute");
+            assert!(
+                dest.find_attribute(EntityRef::Face(f), 30001).is_none(),
+                "a new face took a destination face's attribute"
+            );
         }
         for &f in &dest_faces {
             assert!(dest.find_attribute(EntityRef::Face(f), 30001).is_some());
@@ -1845,25 +2213,55 @@ mod tests {
         let f0 = faces[0];
         let other = faces[1];
         let e0 = face_edges(&b, f0, false).unwrap()[0];
-        b.add_attribute(EntityRef::Face(f0), Attribute::new(20001, Behavior::Copy)).unwrap();
-        b.add_attribute(EntityRef::Edge(e0), Attribute::new(20002, Behavior::Copy)).unwrap();
-        b.add_attribute(EntityRef::Face(other), Attribute::new(20003, Behavior::Copy)).unwrap();
-        b.add_attribute(EntityRef::Face(f0), Attribute::new(20004, Behavior::Temp)).unwrap();
+        b.add_attribute(EntityRef::Face(f0), Attribute::new(20001, Behavior::Copy))
+            .unwrap();
+        b.add_attribute(EntityRef::Edge(e0), Attribute::new(20002, Behavior::Copy))
+            .unwrap();
+        b.add_attribute(
+            EntityRef::Face(other),
+            Attribute::new(20003, Behavior::Copy),
+        )
+        .unwrap();
+        b.add_attribute(EntityRef::Face(f0), Attribute::new(20004, Behavior::Temp))
+            .unwrap();
         let fbrep = {
             let mut ex = FeatureExecutive::new(&mut k, &mut b).unwrap();
-            ex.add_feature(&mut k, &[f0], RebuildBrepType::ExtendSurface, RebuildBrepType::FromOtherBrep).unwrap().unwrap();
+            ex.add_feature(
+                &mut k,
+                &[f0],
+                RebuildBrepType::ExtendSurface,
+                RebuildBrepType::FromOtherBrep,
+            )
+            .unwrap()
+            .unwrap();
             ex.do_defeature(&mut k).unwrap();
-            ex.into_feature_breps().into_iter().next().flatten().unwrap()
+            ex.into_feature_breps()
+                .into_iter()
+                .next()
+                .flatten()
+                .unwrap()
         };
         let has = |br: &Brep, id: u64, face: bool| {
             if face {
-                bp1::faces(br, None).unwrap().into_iter().any(|f| br.find_attribute(EntityRef::Face(f), id).is_some())
+                bp1::faces(br, None)
+                    .unwrap()
+                    .into_iter()
+                    .any(|f| br.find_attribute(EntityRef::Face(f), id).is_some())
             } else {
-                bp1::edges(br, None).unwrap().into_iter().any(|e| br.find_attribute(EntityRef::Edge(e), id).is_some())
+                bp1::edges(br, None)
+                    .unwrap()
+                    .into_iter()
+                    .any(|e| br.find_attribute(EntityRef::Edge(e), id).is_some())
             }
         };
-        assert!(has(&fbrep, 20001, true), "copy face attribute on the feature");
-        assert!(has(&fbrep, 20002, false), "copy edge attribute on the feature");
+        assert!(
+            has(&fbrep, 20001, true),
+            "copy face attribute on the feature"
+        );
+        assert!(
+            has(&fbrep, 20002, false),
+            "copy edge attribute on the feature"
+        );
         assert!(!has(&fbrep, 20004, true), "temporary attribute not copied");
         assert!(!has(&fbrep, 20003, true), "other faces stay in the base");
         assert!(b.find_attribute(EntityRef::Face(other), 20003).is_some());
@@ -1874,7 +2272,14 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
         let mut ex = FeatureExecutive::new(&mut k, &mut b).unwrap();
-        let made = ex.add_feature(&mut k, &[], RebuildBrepType::ExtendSurface, RebuildBrepType::FromOtherBrep).unwrap();
+        let made = ex
+            .add_feature(
+                &mut k,
+                &[],
+                RebuildBrepType::ExtendSurface,
+                RebuildBrepType::FromOtherBrep,
+            )
+            .unwrap();
         assert!(made.is_none());
         assert!(ex.features().is_empty());
     }

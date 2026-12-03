@@ -81,7 +81,9 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::kernel::Kernel;
 use crate::limits;
 use crate::math::Vec3;
-use crate::nurbs::geom::{dist_pt_pt, dist_signed_pt_plane, plane_pt_normal_to_implicit, Rectangle};
+use crate::nurbs::geom::{
+    dist_pt_pt, dist_signed_pt_plane, plane_pt_normal_to_implicit, Rectangle,
+};
 use crate::nurbs::knots::{KnotVector, MAX_DEGREE};
 use crate::nurbs::math::{combine2_pts, combine4_pts, CPoint, MODEL_TOL, NOW};
 
@@ -230,16 +232,43 @@ impl Surface {
     ///
     /// Errors with `InvalidInput` for an empty net, rows of different lengths, or an
     /// empty knot array. Nothing else is checked (see [`Surface::is_valid`]).
-    pub fn new(net: Vec<Vec<CPoint>>, p: usize, q: usize, u: Vec<f64>, v: Vec<f64>) -> Result<Self> {
-        let n = net.len().checked_sub(1).ok_or_else(|| invalid(OP_NEW, "empty control net"))?;
+    pub fn new(
+        net: Vec<Vec<CPoint>>,
+        p: usize,
+        q: usize,
+        u: Vec<f64>,
+        v: Vec<f64>,
+    ) -> Result<Self> {
+        let n = net
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_NEW, "empty control net"))?;
         let cols = net.first().map_or(0, Vec::len);
-        let m = cols.checked_sub(1).ok_or_else(|| invalid(OP_NEW, "empty control net row"))?;
+        let m = cols
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_NEW, "empty control net row"))?;
         if net.iter().any(|row| row.len() != cols) {
             return Err(invalid(OP_NEW, "control net rows differ in length"));
         }
-        let r = u.len().checked_sub(1).ok_or_else(|| invalid(OP_NEW, "empty u knot vector"))?;
-        let s = v.len().checked_sub(1).ok_or_else(|| invalid(OP_NEW, "empty v knot vector"))?;
-        Ok(Self { net: Arc::new(net), n, m, p, q, u: Arc::new(u), r, v: Arc::new(v), s })
+        let r = u
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_NEW, "empty u knot vector"))?;
+        let s = v
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_NEW, "empty v knot vector"))?;
+        Ok(Self {
+            net: Arc::new(net),
+            n,
+            m,
+            p,
+            q,
+            u: Arc::new(u),
+            r,
+            v: Arc::new(v),
+            s,
+        })
     }
 
     /// Surface over the first `n + 1` rows / `m + 1` columns of `net` and the first
@@ -247,7 +276,12 @@ impl Surface {
     /// with a net and knot vectors whose indices may be below their storage).
     ///
     /// Errors with `InvalidInput` when the storage does not hold the indices.
-    pub fn with_indices(net: Vec<Vec<CPoint>>, u: Vec<f64>, v: Vec<f64>, idx: SurfaceIndices) -> Result<Self> {
+    pub fn with_indices(
+        net: Vec<Vec<CPoint>>,
+        u: Vec<f64>,
+        v: Vec<f64>,
+        idx: SurfaceIndices,
+    ) -> Result<Self> {
         let SurfaceIndices { n, m, p, q, r, s } = idx;
         if !net_holds(&net, n, m) {
             return Err(invalid(OP_WITH_INDICES, "control net smaller than (n, m)"));
@@ -255,13 +289,30 @@ impl Surface {
         if u.len() <= r || v.len() <= s {
             return Err(invalid(OP_WITH_INDICES, "knot array smaller than (r, s)"));
         }
-        Ok(Self { net: Arc::new(net), n, m, p, q, u: Arc::new(u), r, v: Arc::new(v), s })
+        Ok(Self {
+            net: Arc::new(net),
+            n,
+            m,
+            p,
+            q,
+            u: Arc::new(u),
+            r,
+            v: Arc::new(v),
+            s,
+        })
     }
 
     /// All indices and degrees.
     #[must_use]
     pub fn indices(&self) -> SurfaceIndices {
-        SurfaceIndices { n: self.n, m: self.m, p: self.p, q: self.q, r: self.r, s: self.s }
+        SurfaceIndices {
+            n: self.n,
+            m: self.m,
+            p: self.p,
+            q: self.q,
+            r: self.r,
+            s: self.s,
+        }
     }
 
     /// Highest u index of the control net.
@@ -317,7 +368,11 @@ impl Surface {
         if i > self.n || j > self.m {
             return Err(invalid(OP_CPT, "control point index out of range"));
         }
-        self.net.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| invalid(OP_CPT, "control point index out of range"))
+        self.net
+            .get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or_else(|| invalid(OP_CPT, "control point index out of range"))
     }
 
     /// Mutable control point `Pw[i][j]`; `InvalidInput` for `i > n` or `j > m`.
@@ -325,7 +380,10 @@ impl Surface {
         if i > self.n || j > self.m {
             return Err(invalid(OP_CPT, "control point index out of range"));
         }
-        Arc::make_mut(&mut self.net).get_mut(i).and_then(|row| row.get_mut(j)).ok_or_else(|| invalid(OP_CPT, "control point index out of range"))
+        Arc::make_mut(&mut self.net)
+            .get_mut(i)
+            .and_then(|row| row.get_mut(j))
+            .ok_or_else(|| invalid(OP_CPT, "control point index out of range"))
     }
 
     /// Row `Pw[i][0..=m]`; `InvalidInput` for `i > n`.
@@ -333,19 +391,28 @@ impl Surface {
         if i > self.n {
             return Err(invalid(OP_CPT, "control net row out of range"));
         }
-        self.net.get(i).and_then(|row| row.get(..=self.m)).ok_or_else(|| invalid(OP_CPT, "control net row out of range"))
+        self.net
+            .get(i)
+            .and_then(|row| row.get(..=self.m))
+            .ok_or_else(|| invalid(OP_CPT, "control net row out of range"))
     }
 
     /// The rows `Pw[0..=n][0..=m]` in use.
     pub fn rows(&self) -> impl Iterator<Item = &[CPoint]> + '_ {
         let m = self.m;
-        self.net.iter().take(self.n.saturating_add(1)).map(move |row| row.get(..=m).unwrap_or(&[]))
+        self.net
+            .iter()
+            .take(self.n.saturating_add(1))
+            .map(move |row| row.get(..=m).unwrap_or(&[]))
     }
 
     /// Mutable rows `Pw[0..=n][0..=m]` in use.
     fn rows_mut(&mut self) -> impl Iterator<Item = &mut [CPoint]> + '_ {
         let m = self.m;
-        Arc::make_mut(&mut self.net).iter_mut().take(self.n.saturating_add(1)).map(move |row| row.get_mut(..=m).unwrap_or(&mut []))
+        Arc::make_mut(&mut self.net)
+            .iter_mut()
+            .take(self.n.saturating_add(1))
+            .map(move |row| row.get_mut(..=m).unwrap_or(&mut []))
     }
 
     /// Copy of the control net in use (`(n+1) x (m+1)`).
@@ -368,17 +435,24 @@ impl Surface {
 
     /// Mutable u knots `U[0..=r]`.
     pub fn u_knots_mut(&mut self) -> &mut [f64] {
-        Arc::make_mut(&mut self.u).get_mut(..=self.r).unwrap_or(&mut [])
+        Arc::make_mut(&mut self.u)
+            .get_mut(..=self.r)
+            .unwrap_or(&mut [])
     }
 
     /// Mutable v knots `V[0..=s]`.
     pub fn v_knots_mut(&mut self) -> &mut [f64] {
-        Arc::make_mut(&mut self.v).get_mut(..=self.s).unwrap_or(&mut [])
+        Arc::make_mut(&mut self.v)
+            .get_mut(..=self.s)
+            .unwrap_or(&mut [])
     }
 
     /// The knot vectors over the knot storage (`N_SrfGetKnotVectors`).
     pub fn knot_vectors(&self) -> Result<(KnotVector<'_>, KnotVector<'_>)> {
-        Ok((KnotVector::new(&self.u, self.r)?, KnotVector::new(&self.v, self.s)?))
+        Ok((
+            KnotVector::new(&self.u, self.r)?,
+            KnotVector::new(&self.v, self.s)?,
+        ))
     }
 
     /// Replaces the net and knot storage, keeping the indices
@@ -386,7 +460,12 @@ impl Surface {
     ///
     /// Errors with `InvalidInput` (and changes nothing) when the new storage does not
     /// hold the current indices.
-    pub fn set_cpts_and_knots(&mut self, net: Vec<Vec<CPoint>>, u: Vec<f64>, v: Vec<f64>) -> Result<()> {
+    pub fn set_cpts_and_knots(
+        &mut self,
+        net: Vec<Vec<CPoint>>,
+        u: Vec<f64>,
+        v: Vec<f64>,
+    ) -> Result<()> {
         if !net_holds(&net, self.n, self.m) || u.len() <= self.r || v.len() <= self.s {
             return Err(invalid(OP_SET_CPTS, "storage smaller than the indices"));
         }
@@ -446,7 +525,10 @@ impl Surface {
     /// [`Surface::compress`] leaves).
     fn is_compact(&self) -> bool {
         self.net.len() == self.n.saturating_add(1)
-            && self.net.iter().all(|row| row.len() == self.m.saturating_add(1))
+            && self
+                .net
+                .iter()
+                .all(|row| row.len() == self.m.saturating_add(1))
             && self.u.len() == self.r.saturating_add(1)
             && self.v.len() == self.s.saturating_add(1)
     }
@@ -543,7 +625,9 @@ impl Surface {
         let (n, m, p, q, r, s) = (self.n, self.m, self.p, self.q, self.r, self.s);
 
         // Check definition and degrees.
-        if n.checked_add(p).and_then(|k| k.checked_add(1)) != Some(r) || m.checked_add(q).and_then(|k| k.checked_add(1)) != Some(s) {
+        if n.checked_add(p).and_then(|k| k.checked_add(1)) != Some(r)
+            || m.checked_add(q).and_then(|k| k.checked_add(1)) != Some(s)
+        {
             return Err(nlib(OP_COUNTS, NlibCode::Surface));
         }
         if p > MAX_DEGREE || q > MAX_DEGREE {
@@ -676,7 +760,12 @@ impl Surface {
     /// within `tol1d` (`N_SrfsAreEqual`).
     #[must_use]
     pub fn equals(&self, other: &Surface, tol3d: f64, tol1d: f64) -> bool {
-        let mut b_rtn = self.p == other.p && self.q == other.q && self.n == other.n && self.m == other.m && self.r == other.r && self.s == other.s;
+        let mut b_rtn = self.p == other.p
+            && self.q == other.q
+            && self.n == other.n
+            && self.m == other.m
+            && self.r == other.r
+            && self.s == other.s;
         if b_rtn {
             'net: for (prow, qrow) in self.rows().zip(other.rows()) {
                 for (pw, qw) in prow.iter().zip(qrow) {
@@ -743,7 +832,9 @@ impl Surface {
         (ku..=lu)
             .map(|i| {
                 let row = self.row(i)?;
-                let part = row.get(kv..=lv).ok_or_else(|| nlib(OP_ENET, NlibCode::Index))?;
+                let part = row
+                    .get(kv..=lv)
+                    .ok_or_else(|| nlib(OP_ENET, NlibCode::Index))?;
                 Ok(part.iter().map(|pw| pw.to_euclid()).collect())
             })
             .collect()
@@ -798,10 +889,22 @@ impl Surface {
             return Err(invalid(OP_REPARAM, "knot vector shorter than the degree"));
         }
         if needs_u {
-            rescale(Arc::make_mut(&mut self.u).as_mut_slice(), self.r, self.p, a, b)?;
+            rescale(
+                Arc::make_mut(&mut self.u).as_mut_slice(),
+                self.r,
+                self.p,
+                a,
+                b,
+            )?;
         }
         if needs_v {
-            rescale(Arc::make_mut(&mut self.v).as_mut_slice(), self.s, self.q, c, d)?;
+            rescale(
+                Arc::make_mut(&mut self.v).as_mut_slice(),
+                self.s,
+                self.q,
+                c,
+                d,
+            )?;
         }
         Ok(())
     }
@@ -817,10 +920,16 @@ impl Surface {
     pub fn is_flat_cheap(&self, eps: f64) -> Result<Flatness> {
         // Check if surface is closed.
         if self.is_closed(Direction::U) {
-            return Ok(Flatness { flat: false, dir: Direction::V });
+            return Ok(Flatness {
+                flat: false,
+                dir: Direction::V,
+            });
         }
         if self.is_closed(Direction::V) {
-            return Ok(Flatness { flat: false, dir: Direction::U });
+            return Ok(Flatness {
+                flat: false,
+                dir: Direction::U,
+            });
         }
 
         // Get approximating plane.
@@ -840,9 +949,13 @@ impl Surface {
         let ln = nrm.length();
         let split = if lu > lv { Direction::V } else { Direction::U };
         if ln < MODEL_TOL {
-            return Ok(Flatness { flat: false, dir: split });
+            return Ok(Flatness {
+                flat: false,
+                dir: split,
+            });
         }
-        let [pa, pb, pc, pd] = plane_pt_normal_to_implicit(p, nrm).map_err(|_| nlib(OP_FLAT, NlibCode::Geometry))?;
+        let [pa, pb, pc, pd] =
+            plane_pt_normal_to_implicit(p, nrm).map_err(|_| nlib(OP_FLAT, NlibCode::Geometry))?;
 
         // Check flatness.
         let mut flat = true;
@@ -897,12 +1010,17 @@ impl Surface {
         }
 
         // Estimate area and length.
-        AverageLen { area: maxu * maxv, lu: sumu / (m as f64 + 1.0), lv: sumv / (n as f64 + 1.0) }
+        AverageLen {
+            area: maxu * maxv,
+            lu: sumu / (m as f64 + 1.0),
+            lv: sumv / (n as f64 + 1.0),
+        }
     }
 
     /// Euclidean image of `Pw[i][j]` (in range by construction; NaN otherwise).
     fn euclid(&self, i: usize, j: usize) -> Vec3 {
-        self.cpt(i, j).map_or(Vec3::new(f64::NAN, f64::NAN, f64::NAN), CPoint::to_euclid)
+        self.cpt(i, j)
+            .map_or(Vec3::new(f64::NAN, f64::NAN, f64::NAN), CPoint::to_euclid)
     }
 }
 
@@ -974,7 +1092,10 @@ pub fn size_arrays(slot: &mut Option<Surface>, idx: SurfaceIndices) -> Result<&m
     let SurfaceIndices { n, m, p, q, r, s } = idx;
     let fresh = || -> Result<Surface> {
         // The whole net counts against the bound, not just one row of it.
-        let points = n.checked_add(1).zip(m.checked_add(1)).and_then(|(rows, cols)| rows.checked_mul(cols));
+        let points = n
+            .checked_add(1)
+            .zip(m.checked_add(1))
+            .and_then(|(rows, cols)| rows.checked_mul(cols));
         if !points.is_some_and(limits::fits::<CPoint>) {
             return Err(SolidError::nlib(OP_SIZE_ARRAYS, NlibCode::Memory));
         }
@@ -982,11 +1103,22 @@ pub fn size_arrays(slot: &mut Option<Surface>, idx: SurfaceIndices) -> Result<&m
         let mut net = try_filled(n, Vec::new())?;
         for r in &mut net {
             let mut copy = Vec::new();
-            copy.try_reserve_exact(row.len()).map_err(|_| SolidError::nlib(OP_SIZE_ARRAYS, NlibCode::Memory))?;
+            copy.try_reserve_exact(row.len())
+                .map_err(|_| SolidError::nlib(OP_SIZE_ARRAYS, NlibCode::Memory))?;
             copy.extend_from_slice(&row);
             *r = copy;
         }
-        Ok(Surface { net: Arc::new(net), n, m, p, q, u: Arc::new(try_filled(r, 0.0)?), r, v: Arc::new(try_filled(s, 0.0)?), s })
+        Ok(Surface {
+            net: Arc::new(net),
+            n,
+            m,
+            p,
+            q,
+            u: Arc::new(try_filled(r, 0.0)?),
+            r,
+            v: Arc::new(try_filled(s, 0.0)?),
+            s,
+        })
     };
     let sur = match slot {
         Some(sur) => {
@@ -1027,10 +1159,23 @@ mod tests {
 
     fn bilinear() -> Surface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 1.0, 0.0, NOW),
+            ],
         ];
-        Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap()
+        Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1043,23 +1188,51 @@ mod tests {
         assert_eq!(s.parameter_bounds(), Rectangle::new(0.0, 1.0, 0.0, 1.0));
         assert!(s.cpt(2, 0).is_err());
         assert!(Surface::new(vec![], 1, 1, vec![0.0], vec![0.0]).is_err());
-        assert!(Surface::new(vec![vec![CPoint::ZERO], vec![]], 1, 1, vec![0.0], vec![0.0]).is_err());
+        assert!(
+            Surface::new(vec![vec![CPoint::ZERO], vec![]], 1, 1, vec![0.0], vec![0.0]).is_err()
+        );
     }
 
     #[test]
     fn counts_and_weights() {
         let mut s = bilinear();
-        s.set_size_indices(SurfaceIndices { n: 1, m: 1, p: 2, q: 1, r: 3, s: 3 }).unwrap();
-        assert!(matches!(s.counts_are_valid(), Err(SolidError::Nlib { code: NlibCode::Surface, .. })));
+        s.set_size_indices(SurfaceIndices {
+            n: 1,
+            m: 1,
+            p: 2,
+            q: 1,
+            r: 3,
+            s: 3,
+        })
+        .unwrap();
+        assert!(matches!(
+            s.counts_are_valid(),
+            Err(SolidError::Nlib {
+                code: NlibCode::Surface,
+                ..
+            })
+        ));
         let mut s = bilinear();
         s.cpt_mut(1, 1).unwrap().w = 2.0;
-        assert!(matches!(s.counts_are_valid(), Err(SolidError::Nlib { code: NlibCode::Surface, .. })));
+        assert!(matches!(
+            s.counts_are_valid(),
+            Err(SolidError::Nlib {
+                code: NlibCode::Surface,
+                ..
+            })
+        ));
         let mut s = bilinear();
         s.non_rat_to_rat();
         assert!(s.is_rational());
         assert!(s.weights_are_valid().is_ok());
         s.cpt_mut(0, 1).unwrap().w = 1.0e-4;
-        assert!(matches!(s.weights_are_valid(), Err(SolidError::Nlib { code: NlibCode::Weight, .. })));
+        assert!(matches!(
+            s.weights_are_valid(),
+            Err(SolidError::Nlib {
+                code: NlibCode::Weight,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1082,14 +1255,17 @@ mod tests {
     #[test]
     fn reparam_and_size_arrays() {
         let mut s = bilinear();
-        s.reparam_to_interval(Rectangle::new(2.0, 4.0, -1.0, 1.0), Direction::UV).unwrap();
+        s.reparam_to_interval(Rectangle::new(2.0, 4.0, -1.0, 1.0), Direction::UV)
+            .unwrap();
         assert_eq!(s.u_knots(), &[2.0, 2.0, 4.0, 4.0]);
         assert_eq!(s.v_knots(), &[-1.0, -1.0, 1.0, 1.0]);
         let mut slot = None;
         s.copy_into(&mut slot);
         assert_eq!(slot.as_ref(), Some(&s));
         let mut short = Surface::new(vec![vec![CPoint::ZERO]], 1, 1, vec![0.0], vec![0.0]).unwrap();
-        assert!(short.reparam_to_interval(Rectangle::new(2.0, 4.0, 0.0, 0.0), Direction::U).is_err());
+        assert!(short
+            .reparam_to_interval(Rectangle::new(2.0, 4.0, 0.0, 0.0), Direction::U)
+            .is_err());
         let len = s.average_len();
         assert_eq!((len.area, len.lu, len.lv), (1.0, 1.0, 1.0));
         assert!(s.equals(&slot.unwrap(), 0.0, 0.0));
@@ -1099,7 +1275,14 @@ mod tests {
     /// `i64::MAX` / `2^32` are a memory error, not an allocation abort or panic.
     #[test]
     fn size_arrays_huge_is_a_memory_error() {
-        let idx = |n| SurfaceIndices { n, m: 1, p: 1, q: 1, r: 3, s: 3 };
+        let idx = |n| SurfaceIndices {
+            n,
+            m: 1,
+            p: 1,
+            q: 1,
+            r: 3,
+            s: 3,
+        };
         let mut slot = None;
         assert!(size_arrays(&mut slot, idx(usize::MAX)).is_err());
         assert!(slot.is_none());
@@ -1121,8 +1304,18 @@ mod tests {
             (1.0, -1.0, w),
             (1.0, 0.0, 1.0),
         ];
-        let net = circ.iter().map(|&(x, y, w)| vec![CPoint::new(x * w, y * w, 0.0, w), CPoint::new(x * w, y * w, 3.0 * w, w)]).collect();
-        let u = vec![0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+        let net = circ
+            .iter()
+            .map(|&(x, y, w)| {
+                vec![
+                    CPoint::new(x * w, y * w, 0.0, w),
+                    CPoint::new(x * w, y * w, 3.0 * w, w),
+                ]
+            })
+            .collect();
+        let u = vec![
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
         let s = Surface::new(net, 2, 1, u, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         assert!(s.is_valid().is_ok());
         assert!(s.is_closed(Direction::U));
@@ -1132,6 +1325,12 @@ mod tests {
         assert_eq!((f.flat, f.dir), (false, Direction::V));
         let e = s.enet(0, 1, 1, 1).unwrap();
         assert_eq!(e[1][0], Vec3::new(1.0, 1.0, 3.0));
-        assert!(matches!(s.enet(0, 9, 0, 0), Err(SolidError::Nlib { code: NlibCode::Index, .. })));
+        assert!(matches!(
+            s.enet(0, 9, 0, 0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Index,
+                ..
+            })
+        ));
     }
 }

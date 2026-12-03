@@ -5,7 +5,7 @@
 //! one order more is held. Only a round of the ball's circle (a constant radius) between
 //! NURBS faces is enclosed.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/src/SmFilletSection.cpp`
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/src/SmFilletSection.cpp`
 //! (tangency-labs/smlib@c5b6bb7, smlib#101, merged at 852dd8c). A round of one radius
 //! is built on such a face as its definition (WR-714) where
 //! [`crate::kernel::UpstreamFixes::fillet_round_as_definition`] builds the inner one.
@@ -39,7 +39,9 @@
 //!   definition piecewise, whatever the net. A part whose feet cross a knot line takes
 //!   the direct enclosure, not the centred form. The net's piece only seeds the feet.
 
-use super::certificate::{crosses_a_knot, gn_enclose_over, knot_cuts, partials_hull, NurbsCurve, SpanAt};
+use super::certificate::{
+    crosses_a_knot, gn_enclose_over, knot_cuts, partials_hull, NurbsCurve, SpanAt,
+};
 use super::definition::{t2_pow, tv_dot, T2Of, TvOf};
 use super::interval::{cmax, cmin, Ivl};
 use super::series::{Trunc, MAX_S, V3};
@@ -72,7 +74,11 @@ pub struct DefPiece {
 
 impl DefPiece {
     /// Not solved yet.
-    const NONE: Self = Self { state: 0, s: 0.0, ax: [[0.0; 4]; 3] };
+    const NONE: Self = Self {
+        state: 0,
+        s: 0.0,
+        ax: [[0.0; 4]; 3],
+    };
 }
 
 /// `sm_GnDefFace`: a face that is a blend by its definition, for the certificate of a
@@ -164,8 +170,14 @@ pub fn gn_def_face_of<'a>(k: &Kernel, surface: &'a Surface) -> Result<GnDefFace<
         sup: [s0, s1],
         sup_n,
         leader: NurbsCurve::of(def.leader())?,
-        r: [def.offset(0).unwrap_or(f64::NAN), def.offset(1).unwrap_or(f64::NAN)],
-        side: [def.side(0).unwrap_or(f64::NAN), def.side(1).unwrap_or(f64::NAN)],
+        r: [
+            def.offset(0).unwrap_or(f64::NAN),
+            def.offset(1).unwrap_or(f64::NAN),
+        ],
+        side: [
+            def.side(0).unwrap_or(f64::NAN),
+            def.side(1).unwrap_or(f64::NAN),
+        ],
         a,
         b,
         swapped,
@@ -204,7 +216,10 @@ fn def_piece_at(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize) -> Re
         p.s = d.a[0] + d.b[0] * 0.5 * (k0 + k1);
         let mut seed = [0.0_f64; 4];
         for f in 0..2 {
-            let w = def.seed(f).ok_or_else(|| SolidError::sm_err(OP))?.evaluate_point(p.s)?;
+            let w = def
+                .seed(f)
+                .ok_or_else(|| SolidError::sm_err(OP))?
+                .evaluate_point(p.s)?;
             if let Some(x) = seed.get_mut(2 * f) {
                 *x = w.x;
             }
@@ -279,7 +294,11 @@ pub fn bern_taylor_over(b: &[f64], t: Ivl, lj: usize) -> Vec<Ivl> {
 
 /// The box `[ua, ub] x [va, vb]` of the definition's `(u, v)` in its `(s, t)`.
 fn box_st(d: &GnDefFace<'_>, ua: f64, ub: f64, va: f64, vb: f64) -> Result<(Ivl, Ivl)> {
-    let (ps, pt) = if d.swapped { (Ivl::new(va, vb), Ivl::new(ua, ub)) } else { (Ivl::new(ua, ub), Ivl::new(va, vb)) };
+    let (ps, pt) = if d.swapped {
+        (Ivl::new(va, vb), Ivl::new(ua, ub))
+    } else {
+        (Ivl::new(ua, ub), Ivl::new(va, vb))
+    };
     let s = Ivl::from(d.a[0]) + Ivl::from(d.b[0]) * ps;
     let t = Ivl::from(d.a[1]) + Ivl::from(d.b[1]) * pt;
     let finite = s.lo.is_finite() && s.hi.is_finite() && t.lo.is_finite() && t.hi.is_finite();
@@ -294,7 +313,10 @@ fn box_st(d: &GnDefFace<'_>, ua: f64, ub: f64, va: f64, vb: f64) -> Result<(Ivl,
 /// that of one polynomial piece of the leader, exact (#2570).
 fn leader_parts(d: &GnDefFace<'_>, s: Ivl) -> Result<Vec<(Ivl, usize)>> {
     let l = &d.leader;
-    Ok(knot_cuts(&l.u, l.p, l.n, s.lo, s.hi, 0)?.into_iter().map(|(a, b, k)| (Ivl::new(a, b), k)).collect())
+    Ok(knot_cuts(&l.u, l.p, l.n, s.lo, s.hi, 0)?
+        .into_iter()
+        .map(|(a, b, k)| (Ivl::new(a, b), k))
+        .collect())
 }
 
 /// `sm_DefinitionPartialsNaive`: the definition's partials over the box
@@ -352,31 +374,54 @@ pub fn definition_partials_naive(
 ///
 /// `SM_ERR` where an enclosure is not proved, or `lk` is past `SM_GN_MAXS`.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-fn partials_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl, leader: usize, t: Ivl, lk: usize) -> Result<(Partials<Ivl>, bool)> {
+fn partials_on(
+    k: &Kernel,
+    d: &mut GnDefFace<'_>,
+    net: &Nurbs,
+    kk: usize,
+    s: Ivl,
+    leader: usize,
+    t: Ivl,
+    lk: usize,
+) -> Result<(Partials<Ivl>, bool)> {
     if lk > MAX_S {
         return Err(SolidError::sm_err(OP));
     }
     let piece = def_piece_at(k, d, net, kk)?;
     // the feet over s, guessed at its ends from the piece's middle
     let [x0, x1, x2] = piece.ax;
-    let mut at = SpanAt { s, xa: [0.0; 4], xb: [0.0; 4], ku: [0; 2], kv: [0; 2], leader: Some(leader), piecewise: true };
+    let mut at = SpanAt {
+        s,
+        xa: [0.0; 4],
+        xb: [0.0; 4],
+        ku: [0; 2],
+        kv: [0; 2],
+        leader: Some(leader),
+        piecewise: true,
+    };
 
     let da = s.lo - piece.s;
     let db = s.hi - piece.s;
     for (q, (xa, xb)) in at.xa.iter_mut().zip(at.xb.iter_mut()).enumerate() {
-        let (c0, c1, c2) = (x0.get(q).copied().unwrap_or(f64::NAN), x1.get(q).copied().unwrap_or(f64::NAN), x2.get(q).copied().unwrap_or(f64::NAN));
+        let (c0, c1, c2) = (
+            x0.get(q).copied().unwrap_or(f64::NAN),
+            x1.get(q).copied().unwrap_or(f64::NAN),
+            x2.get(q).copied().unwrap_or(f64::NAN),
+        );
         *xa = c0 + da * (c1 + da * c2);
         *xb = c0 + db * (c1 + db * c2);
     }
     let [n0, n1] = &d.sup_n;
-    let Ok(Some(e)) = gn_enclose_over(k, [n0, n1], &d.leader, &at, d.r, d.side, 0, lk, None, None) else {
+    let Ok(Some(e)) = gn_enclose_over(k, [n0, n1], &d.leader, &at, d.r, d.side, 0, lk, None, None)
+    else {
         return Err(SolidError::sm_err(OP));
     };
     let mut crossed = false;
     for (f, n) in d.sup_n.iter().enumerate() {
         let xu = e.x.get(2 * f).map_or_else(Ivl::whole, |x| x.at(0, 0));
         let xv = e.x.get(2 * f + 1).map_or_else(Ivl::whole, |x| x.at(0, 0));
-        crossed |= crosses_a_knot(&n.u, n.p, n.nu, xu.lo, xu.hi) || crosses_a_knot(&n.v, n.q, n.nv, xv.lo, xv.hi);
+        crossed |= crosses_a_knot(&n.u, n.p, n.nu, xu.lo, xu.hi)
+            || crosses_a_knot(&n.v, n.q, n.nv, xv.lo, xv.hi);
     }
 
     // the arc from the first rail to the second about the ball's centre, weights 1,
@@ -388,8 +433,12 @@ fn partials_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl
     let [f0, f1] = &e.f;
     for c in 0..3 {
         for i in 0..=lk {
-            let get = |v: &super::series::VSer<Ivl>| v.a.get(c).map_or_else(|| Ivl::from(0.0), |x| x.at(i, 0));
-            if let (Some(r1), Some(r2), Some(mc)) = (rho1.a.get_mut(c), rho2.a.get_mut(c), m.a.get_mut(c)) {
+            let get = |v: &super::series::VSer<Ivl>| {
+                v.a.get(c).map_or_else(|| Ivl::from(0.0), |x| x.at(i, 0))
+            };
+            if let (Some(r1), Some(r2), Some(mc)) =
+                (rho1.a.get_mut(c), rho2.a.get_mut(c), m.a.get_mut(c))
+            {
                 r1.set(i, 0, get(f0));
                 r2.set(i, 0, get(f1));
                 mc.set(i, 0, get(&e.v));
@@ -401,7 +450,11 @@ fn partials_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl
     let i1 = t2_pow(&tv_dot(&b1, &b1), -0.5)?;
     let i2 = t2_pow(&tv_dot(&b2, &b2), -0.5)?;
     // cos^2(theta / 2)
-    let half = tv_dot(&b1, &b2).mul(&i1).mul(&i2).add(&T2::with_order(lk, lk, one, lk)).scale(Ivl::from(0.5));
+    let half = tv_dot(&b1, &b2)
+        .mul(&i1)
+        .mul(&i2)
+        .add(&T2::with_order(lk, lk, one, lk))
+        .scale(Ivl::from(0.5));
     let w = t2_pow(&half, 0.5)?;
     let inv_w2 = t2_pow(&half, -1.0)?;
     let p1 = m.add(&rho1.add(&rho2).scale(Ivl::from(0.5)).sub(&m).times(&inv_w2));
@@ -419,7 +472,11 @@ fn partials_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl
     let [bs0, bs1, bs2] = &basis;
     let wb1 = w.mul(bs1);
     let inv_den = t2_pow(&bs0.add(&wb1).add(bs2), -1.0)?;
-    let sum = rho1.times(bs0).add(&p1.times(&wb1)).add(&rho2.times(bs2)).times(&inv_den);
+    let sum = rho1
+        .times(bs0)
+        .add(&p1.times(&wb1))
+        .add(&rho2.times(bs2))
+        .times(&inv_den);
 
     // to the surface's (u, v): d/du = b_s d/ds (b_t d/dt when swapped), d/dv the other
     let mut out = Partials::default();
@@ -442,7 +499,15 @@ fn partials_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl
                 scale = scale * Ivl::from(d.b[1]);
             }
             let [sx, sy, sz] = &sum.a;
-            out.set(a, b, V3 { x: sx.at(i, j) * scale, y: sy.at(i, j) * scale, z: sz.at(i, j) * scale });
+            out.set(
+                a,
+                b,
+                V3 {
+                    x: sx.at(i, j) * scale,
+                    y: sy.at(i, j) * scale,
+                    z: sz.at(i, j) * scale,
+                },
+            );
         }
     }
     Ok((out, crossed))
@@ -493,7 +558,16 @@ pub fn definition_partials_over_box(
 /// [`definition_partials_over_box`] on one part `s x t` (`s` on the leader's piece
 /// `leader`).
 #[allow(clippy::too_many_arguments)]
-fn centred_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl, leader: usize, t: Ivl, lk: usize) -> Result<Partials<Ivl>> {
+fn centred_on(
+    k: &Kernel,
+    d: &mut GnDefFace<'_>,
+    net: &Nurbs,
+    kk: usize,
+    s: Ivl,
+    leader: usize,
+    t: Ivl,
+    lk: usize,
+) -> Result<Partials<Ivl>> {
     let (wide, crossed) = partials_on(k, d, net, kk, s, leader, t, lk + 1)?;
     if crossed {
         return Ok(wide);
@@ -507,8 +581,17 @@ fn centred_on(k: &Kernel, d: &mut GnDefFace<'_>, net: &Nurbs, kk: usize, s: Ivl,
     let mut out = Partials::default();
     for a in 0..=lk {
         for b in 0..=(lk - a) {
-            let (cm, cu, cv, cw) = (mid.at(a, b), wide.at(a + 1, b), wide.at(a, b + 1), wide.at(a, b));
-            let comps = [(cm.x, cu.x, cv.x, cw.x), (cm.y, cu.y, cv.y, cw.y), (cm.z, cu.z, cv.z, cw.z)];
+            let (cm, cu, cv, cw) = (
+                mid.at(a, b),
+                wide.at(a + 1, b),
+                wide.at(a, b + 1),
+                wide.at(a, b),
+            );
+            let comps = [
+                (cm.x, cu.x, cv.x, cw.x),
+                (cm.y, cu.y, cv.y, cw.y),
+                (cm.z, cu.z, cv.z, cw.z),
+            ];
             let mut got = [Ivl::from(0.0); 3];
             for (g, (m, u, v, w)) in got.iter_mut().zip(comps) {
                 let c = m + u * du + v * dv;

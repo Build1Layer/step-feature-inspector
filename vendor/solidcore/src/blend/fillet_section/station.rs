@@ -46,7 +46,10 @@ pub(crate) struct Mat<T> {
 
 impl<T: GnScalar> Mat<T> {
     pub(crate) fn zeros(rows: usize, cols: usize) -> Self {
-        Self { cols, data: vec![T::of(0.0); rows * cols] }
+        Self {
+            cols,
+            data: vec![T::of(0.0); rows * cols],
+        }
     }
 
     fn index(&self, i: isize, j: isize) -> Option<usize> {
@@ -59,7 +62,10 @@ impl<T: GnScalar> Mat<T> {
     }
 
     pub(crate) fn at(&self, i: isize, j: isize) -> T {
-        self.index(i, j).and_then(|x| self.data.get(x)).copied().unwrap_or_else(|| T::of(0.0))
+        self.index(i, j)
+            .and_then(|x| self.data.get(x))
+            .copied()
+            .unwrap_or_else(|| T::of(0.0))
     }
 
     pub(crate) fn set(&mut self, i: isize, j: isize, v: T) {
@@ -73,7 +79,11 @@ impl<T: GnScalar> Mat<T> {
 /// indices, and a NaN shows in the result if it did).
 #[inline]
 pub(crate) fn knot(u: &[f64], i: isize) -> f64 {
-    usize::try_from(i).ok().and_then(|i| u.get(i)).copied().unwrap_or(f64::NAN)
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| u.get(i))
+        .copied()
+        .unwrap_or(f64::NAN)
 }
 
 /// `sm_Partials`: a face's partial derivatives at a point, `P[a][b] = d^(a+b) S / du^a dv^b`
@@ -85,8 +95,14 @@ pub struct Partials<T> {
 
 impl<T: GnScalar> Default for Partials<T> {
     fn default() -> Self {
-        let z = V3 { x: T::of(0.0), y: T::of(0.0), z: T::of(0.0) };
-        Self { p: vec![z; (MAX_K + 1) * (MAX_K + 1)] }
+        let z = V3 {
+            x: T::of(0.0),
+            y: T::of(0.0),
+            z: T::of(0.0),
+        };
+        Self {
+            p: vec![z; (MAX_K + 1) * (MAX_K + 1)],
+        }
     }
 }
 
@@ -94,7 +110,11 @@ impl<T: GnScalar> Partials<T> {
     /// `P[a][b]` (0 past `MAX_K`).
     #[must_use]
     pub fn at(&self, a: usize, b: usize) -> V3<T> {
-        let z = V3 { x: T::of(0.0), y: T::of(0.0), z: T::of(0.0) };
+        let z = V3 {
+            x: T::of(0.0),
+            y: T::of(0.0),
+            z: T::of(0.0),
+        };
         if a > MAX_K || b > MAX_K {
             return z;
         }
@@ -177,7 +197,15 @@ impl Nurbs {
                 return Err(SolidError::sm_err(OP));
             }
         }
-        Ok(Self { p, q, nu: lnu, nv: lnv, u, v, pw })
+        Ok(Self {
+            p,
+            q,
+            nu: lnu,
+            nv: lnv,
+            u,
+            v,
+            pw,
+        })
     }
 
     fn pw_at(&self, i: usize) -> f64 {
@@ -233,7 +261,13 @@ pub fn ders_basis<T: GnScalar>(u: &[f64], k: usize, p: usize, x: T, d: usize) ->
     let mut ndu = Mat::zeros(pu + 1, pu + 1);
     let mut left = vec![T::of(0.0); pu + 1];
     let mut right = vec![T::of(0.0); pu + 1];
-    let at = |v: &[T], i: isize| usize::try_from(i).ok().and_then(|i| v.get(i)).copied().unwrap_or_else(|| T::of(0.0));
+    let at = |v: &[T], i: isize| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| v.get(i))
+            .copied()
+            .unwrap_or_else(|| T::of(0.0))
+    };
     let put = |v: &mut [T], i: isize, x: T| {
         if let Some(y) = usize::try_from(i).ok().and_then(|i| v.get_mut(i)) {
             *y = x;
@@ -247,7 +281,11 @@ pub fn ders_basis<T: GnScalar>(u: &[f64], k: usize, p: usize, x: T, d: usize) ->
         for r in 0..j {
             // the knots are exact: their difference is rounded in T (outward for an
             // interval), never as a double first (#2559)
-            ndu.set(j, r, T::of(knot(u, k + r + 1)) - T::of(knot(u, k + 1 - j + r)));
+            ndu.set(
+                j,
+                r,
+                T::of(knot(u, k + r + 1)) - T::of(knot(u, k + 1 - j + r)),
+            );
             let temp = ndu.at(r, j - 1) / ndu.at(j, r);
             ndu.set(r, j, saved + at(&right, r + 1) * temp);
             saved = at(&left, j - r) * temp;
@@ -274,7 +312,11 @@ pub fn ders_basis<T: GnScalar>(u: &[f64], k: usize, p: usize, x: T, d: usize) ->
             let j1 = if rk >= -1 { 1 } else { -rk };
             let j2 = if r - 1 <= pk { kk - 1 } else { p - r };
             for j in j1..=j2 {
-                a.set(s2, j, (a.at(s1, j) - a.at(s1, j - 1)) / ndu.at(pk + 1, rk + j));
+                a.set(
+                    s2,
+                    j,
+                    (a.at(s1, j) - a.at(s1, j - 1)) / ndu.at(pk + 1, rk + j),
+                );
                 dd = dd + a.at(s2, j) * ndu.at(rk + j, pk);
             }
             if r <= pk {
@@ -292,17 +334,31 @@ pub fn ders_basis<T: GnScalar>(u: &[f64], k: usize, p: usize, x: T, d: usize) ->
         }
         f *= (p - kk) as f64;
     }
-    (0..=d as isize).map(|i| (0..=p).map(|j| ders.at(i, j)).collect()).collect()
+    (0..=d as isize)
+        .map(|i| (0..=p).map(|j| ders.at(i, j)).collect())
+        .collect()
 }
 
 /// `sm_NurbsPartials`: the partials `P[a][b]`, `a + b <= lk`, of the NURBS at `(u, v)` in
 /// the spans `(ku, kv)` (the NURBS book's A4.4).
 #[must_use]
-pub fn nurbs_partials<T: GnScalar>(n: &Nurbs, ku: usize, kv: usize, u: T, v: T, lk: usize) -> Partials<T> {
+pub fn nurbs_partials<T: GnScalar>(
+    n: &Nurbs,
+    ku: usize,
+    kv: usize,
+    u: T,
+    v: T,
+    lk: usize,
+) -> Partials<T> {
     let mut out = Partials::default();
     let nu = ders_basis(&n.u, ku, n.p, u, lk);
     let nv = ders_basis(&n.v, kv, n.q, v, lk);
-    let get = |m: &[Vec<T>], i: usize, j: usize| m.get(i).and_then(|r| r.get(j)).copied().unwrap_or_else(|| T::of(0.0));
+    let get = |m: &[Vec<T>], i: usize, j: usize| {
+        m.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .unwrap_or_else(|| T::of(0.0))
+    };
     // the homogeneous partials A (x, y, z) and w
     let mut ax = Mat::zeros(lk + 1, lk + 1);
     let mut ay = Mat::zeros(lk + 1, lk + 1);
@@ -332,7 +388,11 @@ pub fn nurbs_partials<T: GnScalar>(n: &Nurbs, ku: usize, kv: usize, u: T, v: T, 
     for a in 0..=lk {
         for b in 0..=(lk - a) {
             let (ia, ib) = (a as isize, b as isize);
-            let mut v3 = V3 { x: ax.at(ia, ib), y: ay.at(ia, ib), z: az.at(ia, ib) };
+            let mut v3 = V3 {
+                x: ax.at(ia, ib),
+                y: ay.at(ia, ib),
+                z: az.at(ia, ib),
+            };
             let mut cka = 1.0_f64;
             for i in 0..=a {
                 if i > 0 {
@@ -354,7 +414,15 @@ pub fn nurbs_partials<T: GnScalar>(n: &Nurbs, ku: usize, kv: usize, u: T, v: T, 
                 }
             }
             let w00 = w.at(0, 0);
-            out.set(a, b, V3 { x: v3.x / w00, y: v3.y / w00, z: v3.z / w00 });
+            out.set(
+                a,
+                b,
+                V3 {
+                    x: v3.x / w00,
+                    y: v3.y / w00,
+                    z: v3.z / w00,
+                },
+            );
         }
     }
     out
@@ -384,7 +452,10 @@ pub fn as_b_spline<'a>(k: &Kernel, s: &'a Surface) -> Result<Option<Cow<'a, BSpl
         SurfaceKind::Sphere(sp) => Some(Cow::Borrowed(sp.base().base())),
         SurfaceKind::Torus(t) => Some(Cow::Borrowed(t.base().base())),
         SurfaceKind::SurfOfExtrusion(e) => Some(e.base_with_nurb(k)?),
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => None,
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => None,
     })
 }
 
@@ -413,7 +484,13 @@ pub fn surface_partials(k: &Kernel, s: &Surface, uv: Point2, lk: usize) -> Resul
 /// # Errors
 ///
 /// As [`surface_partials`].
-pub fn surface_partials_sided(k: &Kernel, s: &Surface, uv: Point2, lk: usize, sides: [i32; 2]) -> Result<Partials<f64>> {
+pub fn surface_partials_sided(
+    k: &Kernel,
+    s: &Surface,
+    uv: Point2,
+    lk: usize,
+    sides: [i32; 2],
+) -> Result<Partials<f64>> {
     if lk > MAX_K {
         return Err(SolidError::sm_err(OP));
     }
@@ -428,7 +505,12 @@ pub fn surface_partials_sided(k: &Kernel, s: &Surface, uv: Point2, lk: usize, si
     // Evaluate(crUV, lK, lK, lSideU >= 0, lSideV >= 0, TRUE, sD, FALSE): a side, the upper
     // interval of a parameter (FromLeft TRUE) or the lower one (c5b6bb7)
     let side_of = |q: i32| if q < 0 { Side::Right } else { Side::Left };
-    let flags = EvaluateFlags { u_side: side_of(sides[0]), v_side: side_of(sides[1]), only_upper_half: true, non_zero_tangents: false };
+    let flags = EvaluateFlags {
+        u_side: side_of(sides[0]),
+        v_side: side_of(sides[1]),
+        only_upper_half: true,
+        non_zero_tangents: false,
+    };
     // a station is its definition's, exact to rounding inside any caller's scope: a face
     // that is a definition is solved on S, never its net (#2510)
     let d = {
@@ -438,7 +520,11 @@ pub fn surface_partials_sided(k: &Kernel, s: &Surface, uv: Point2, lk: usize, si
     let mut out = Partials::default();
     for a in 0..=lk {
         for b in 0..=(lk - a) {
-            let v = d.get(a).and_then(|r| r.get(b)).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+            let v = d
+                .get(a)
+                .and_then(|r| r.get(b))
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             out.set(a, b, V3::from_vec3(v));
         }
     }
@@ -480,7 +566,11 @@ pub type GnValuesV<T> = ([Ser<T>; 4], [VSer<T>; 2], VSer<T>);
 /// # Errors
 ///
 /// `SM_ERR` where a face's normal vanishes at a foot.
-pub fn gn_evaluate<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: Trunc) -> Result<GnValues<T>> {
+pub fn gn_evaluate<T: GnScalar>(
+    sys: &GnSystem<'_, T>,
+    x: &[Ser<T>; 4],
+    tr: Trunc,
+) -> Result<GnValues<T>> {
     let (g, f, _) = gn_evaluate_v(sys, x, tr)?;
     Ok((g, f))
 }
@@ -491,7 +581,11 @@ pub fn gn_evaluate<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: Trun
 /// # Errors
 ///
 /// `SM_ERR` where a face's normal vanishes at a foot.
-pub fn gn_evaluate_v<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: Trunc) -> Result<GnValuesV<T>> {
+pub fn gn_evaluate_v<T: GnScalar>(
+    sys: &GnSystem<'_, T>,
+    x: &[Ser<T>; 4],
+    tr: Trunc,
+) -> Result<GnValuesV<T>> {
     let (g, f, v, _) = gn_evaluate_vn(sys, x, tr)?;
     Ok((g, f, v))
 }
@@ -503,8 +597,16 @@ pub fn gn_evaluate_v<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: Tr
 ///
 /// `SM_ERR` where a face's normal vanishes at a foot.
 #[allow(clippy::type_complexity)]
-pub fn gn_evaluate_vn<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: Trunc) -> Result<([Ser<T>; 4], [VSer<T>; 2], VSer<T>, [VSer<T>; 2])> {
-    let zero = V3 { x: T::of(0.0), y: T::of(0.0), z: T::of(0.0) };
+pub fn gn_evaluate_vn<T: GnScalar>(
+    sys: &GnSystem<'_, T>,
+    x: &[Ser<T>; 4],
+    tr: Trunc,
+) -> Result<([Ser<T>; 4], [VSer<T>; 2], VSer<T>, [VSer<T>; 2])> {
+    let zero = V3 {
+        x: T::of(0.0),
+        y: T::of(0.0),
+        z: T::of(0.0),
+    };
     let lm = tr.s() + tr.e();
     let mut v_out = [VSer::constant(zero), VSer::constant(zero)];
     let mut f_out = [VSer::constant(zero), VSer::constant(zero)];
@@ -569,7 +671,9 @@ pub fn gn_evaluate_vn<T: GnScalar>(sys: &GnSystem<'_, T>, x: &[Ser<T>; 4], tr: T
             }
         }
         let vf = s.add(&nrm.times(&inv_len.mul(&d, tr), tr), tr);
-        if let (Some(vo), Some(fo), Some(no)) = (v_out.get_mut(f), f_out.get_mut(f), n_out.get_mut(f)) {
+        if let (Some(vo), Some(fo), Some(no)) =
+            (v_out.get_mut(f), f_out.get_mut(f), n_out.get_mut(f))
+        {
             *vo = vf;
             *no = nrm.times(&inv_len, tr);
             *fo = s;
@@ -609,7 +713,11 @@ pub fn gn_top_jets<T: GnScalar>(top: usize, tr: Trunc, n: &[VSer<T>; 2], f: &mut
             for (cc, fc) in sc.a.iter_mut().zip(&ff.a) {
                 for i in 0..=MAX_S {
                     for k2 in 0..=MAX_E {
-                        let v = if k2 == 0 && i <= tr.s() { fc.at(i, kk) } else { T::of(0.0) };
+                        let v = if k2 == 0 && i <= tr.s() {
+                            fc.at(i, kk)
+                        } else {
+                            T::of(0.0)
+                        };
                         cc.set(i, k2, v);
                     }
                 }
@@ -820,7 +928,12 @@ pub fn leader_series(c: &BSplineCurve, s: f64, tr: Trunc) -> Result<(VSer<f64>, 
 /// # Errors
 ///
 /// As [`leader_series`].
-pub fn leader_series_sided(c: &BSplineCurve, s: f64, tr: Trunc, before: bool) -> Result<(VSer<f64>, VSer<f64>)> {
+pub fn leader_series_sided(
+    c: &BSplineCurve,
+    s: f64,
+    tr: Trunc,
+    before: bool,
+) -> Result<(VSer<f64>, VSer<f64>)> {
     let sigma = Trunc::new(tr.s(), 0)?;
     // a polynomial leader's derivatives past its degree are zero; a rational one's are
     // evaluated (014f66f)
@@ -829,9 +942,15 @@ pub fn leader_series_sided(c: &BSplineCurve, s: f64, tr: Trunc, before: bool) ->
         derivs = derivs.min(c.degree()?);
     }
     // "SmGnSectionFSG: the leader's derivatives of this order are not evaluated"
-    let mut d = c.evaluate(s, derivs, !before, false).map_err(|_| SolidError::sm_err(OP))?;
+    let mut d = c
+        .evaluate(s, derivs, !before, false)
+        .map_err(|_| SolidError::sm_err(OP))?;
     d.resize(tr.s() + 2, Vec3::ZERO);
-    let zero = V3 { x: 0.0, y: 0.0, z: 0.0 };
+    let zero = V3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
     let mut l = VSer::constant(zero);
     let mut d1 = l;
     let mut fact = 1.0_f64;
@@ -892,7 +1011,10 @@ pub fn gn_solve_station_counted(
     tol: f64,
     law: Option<&Ser<f64>>,
 ) -> (Result<GnStation>, u32) {
-    let opts = StationOptions { law, ..StationOptions::default() };
+    let opts = StationOptions {
+        law,
+        ..StationOptions::default()
+    };
     let (st, steps) = gn_solve_station_with(k, faces, leader, s, seed, r, side, tr, tol, opts);
     (st.map(|(st, _)| st), steps)
 }
@@ -913,7 +1035,9 @@ pub fn gn_solve_station_with(
     opts: StationOptions<'_>,
 ) -> (Result<(GnStation, StationCurves)>, u32) {
     let mut steps = 0_u32;
-    let st = solve_station_body(k, faces, leader, s, seed, r, side, tr, tol, opts, &mut steps);
+    let st = solve_station_body(
+        k, faces, leader, s, seed, r, side, tr, tol, opts, &mut steps,
+    );
     (st, steps)
 }
 
@@ -956,7 +1080,15 @@ fn solve_station_body(
         *steps += 1;
         let pp = partials_at(&x, 2)?;
         let [p0, p1] = &pp;
-        let sys = GnSystem { p: [p0, p1], leader: l, tangent: t, r, side, hold: false, law };
+        let sys = GnSystem {
+            p: [p0, p1],
+            leader: l,
+            tangent: t,
+            r,
+            side,
+            hold: false,
+            law,
+        };
         let sx = x.map(Ser::constant);
         let (g, _) = gn_evaluate(&sys, &sx, point)?;
         let jac = gn_jacobian(&sys, &sx)?;
@@ -985,7 +1117,15 @@ fn solve_station_body(
     // the series, order by order: each coefficient of G is J x[i][k] plus the lower ones'
     let pp = partials_at(&x, lk)?;
     let [p0, p1] = &pp;
-    let sys = GnSystem { p: [p0, p1], leader: l, tangent: t, r, side, hold: false, law };
+    let sys = GnSystem {
+        p: [p0, p1],
+        leader: l,
+        tangent: t,
+        r,
+        side,
+        hold: false,
+        law,
+    };
     let mut sx = x.map(Ser::constant);
     let jac = gn_jacobian(&sys, &sx)?;
     // (the coefficients of one total degree do not enter each other's: one evaluation
@@ -998,7 +1138,13 @@ fn solve_station_body(
             if kk > tr.e() || (opts.top >= 1 && kk >= opts.top) {
                 continue;
             }
-            let b = [g[0].at(i, kk), g[1].at(i, kk), g[2].at(i, kk), g[3].at(i, kk)].map(|v| -v);
+            let b = [
+                g[0].at(i, kk),
+                g[1].at(i, kk),
+                g[2].at(i, kk),
+                g[3].at(i, kk),
+            ]
+            .map(|v| -v);
             let y = solve4(&jac, &b)?;
             for (sq, &yq) in sx.iter_mut().zip(&y) {
                 sq.set(i, kk, yq);
@@ -1008,7 +1154,11 @@ fn solve_station_body(
     let (_, mut f, v, n) = gn_evaluate_vn(&sys, &sx, tr)?;
     let curves = StationCurves { c: f, n };
     gn_top_jets(opts.top, tr, &n, &mut f);
-    let zero = V3 { x: 0.0, y: 0.0, z: 0.0 };
+    let zero = V3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
     Ok((
         GnStation {
             s,
@@ -1041,7 +1191,14 @@ fn solve_station_body(
 /// # Errors
 ///
 /// Those of a face's NURB and its knots.
-pub fn feet_on_knots(k: &Kernel, faces: [&Surface; 2], x: [f64; 4], dir: [f64; 4], before: bool, partials: usize) -> Result<([i32; 4], bool)> {
+pub fn feet_on_knots(
+    k: &Kernel,
+    faces: [&Surface; 2],
+    x: [f64; 4],
+    dir: [f64; 4],
+    before: bool,
+    partials: usize,
+) -> Result<([i32; 4], bool)> {
     let mut sides = [0_i32; 4];
     let mut other = false;
     for (f, face) in faces.into_iter().enumerate() {
@@ -1050,7 +1207,11 @@ pub fn feet_on_knots(k: &Kernel, faces: [&Surface; 2], x: [f64; 4], dir: [f64; 4
             continue;
         };
         for c in 0..2 {
-            let param = if c == 0 { SurfParamType::U } else { SurfParamType::V };
+            let param = if c == 0 {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
             // GetKnotsPointers' full knot vector
             let (knots, mult) = bs.knots(param, None)?;
             let kv = full_knots(&knots, &mult);
@@ -1104,7 +1265,13 @@ mod tests {
     use crate::surface::plane::Plane;
 
     fn plane(x_axis: Vec3, y_axis: Vec3) -> Surface {
-        Surface::from(Plane::new(Vec3::ZERO, x_axis, y_axis, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0)))
+        Surface::from(Plane::new(
+            Vec3::ZERO,
+            x_axis,
+            y_axis,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0),
+        ))
     }
 
     #[test]
@@ -1159,11 +1326,24 @@ mod tests {
         let f1 = plane(Vec3::X, Vec3::Y); // z = 0, (u, v) = (x, y), normal +z
         let f2 = plane(Vec3::Y, Vec3::Z); // x = 0, (u, v) = (y, z), normal +x
         let (r, len) = (2.0, 5.0);
-        let leader = BSplineCurve::create_line_segment(3, Vec3::new(r, 0.0, r), Vec3::new(r, len, r)).unwrap();
+        let leader =
+            BSplineCurve::create_line_segment(3, Vec3::new(r, 0.0, r), Vec3::new(r, len, r))
+                .unwrap();
         let s = 0.3;
         let y = len * s;
         let tr = Trunc::new(1, 3).unwrap();
-        let st = gn_solve_station(&k, [&f1, &f2], &leader, s, [r + 0.1, y - 0.2, y + 0.1, r - 0.3], [r, r], [1.0, 1.0], tr, 1e-12).unwrap();
+        let st = gn_solve_station(
+            &k,
+            [&f1, &f2],
+            &leader,
+            s,
+            [r + 0.1, y - 0.2, y + 0.1, r - 0.3],
+            [r, r],
+            [1.0, 1.0],
+            tr,
+            1e-12,
+        )
+        .unwrap();
         let want_x = [r, y, y, r];
         for q in 0..4 {
             assert!((st.x[q].c[0][0] - want_x[q]).abs() < 1e-12, "{q}");
@@ -1184,7 +1364,13 @@ mod tests {
             }
         }
         // the feet: F1 = (tau r, y, 0), F2 = (0, y, tau r)
-        let f = |face: usize, i: usize, e: usize| Vec3::new(st.f[face].a[0].c[i][e], st.f[face].a[1].c[i][e], st.f[face].a[2].c[i][e]);
+        let f = |face: usize, i: usize, e: usize| {
+            Vec3::new(
+                st.f[face].a[0].c[i][e],
+                st.f[face].a[1].c[i][e],
+                st.f[face].a[2].c[i][e],
+            )
+        };
         assert!((f(0, 0, 0) - Vec3::new(r, y, 0.0)).length() < 1e-12);
         assert!((f(1, 0, 0) - Vec3::new(0.0, y, r)).length() < 1e-12);
         assert!((f(0, 0, 1) - Vec3::new(r, 0.0, 0.0)).length() < 1e-12);
@@ -1195,9 +1381,19 @@ mod tests {
 
     #[test]
     fn singular_system_is_refused() {
-        let a = [[1.0, 2.0, 0.0, 0.0], [2.0, 4.0, 0.0, 0.0], [0.0; 4], [0.0; 4]];
+        let a = [
+            [1.0, 2.0, 0.0, 0.0],
+            [2.0, 4.0, 0.0, 0.0],
+            [0.0; 4],
+            [0.0; 4],
+        ];
         assert!(solve4(&a, &[1.0; 4]).is_err());
-        let a = [[2.0, 0.0, 0.0, 1.0], [0.0, 3.0, 0.0, 0.0], [0.0, 0.0, 4.0, 0.0], [1.0, 0.0, 0.0, 1.0]];
+        let a = [
+            [2.0, 0.0, 0.0, 1.0],
+            [0.0, 3.0, 0.0, 0.0],
+            [0.0, 0.0, 4.0, 0.0],
+            [1.0, 0.0, 0.0, 1.0],
+        ];
         let y = solve4(&a, &[3.0, 3.0, 4.0, 2.0]).unwrap();
         for (yi, w) in y.iter().zip([1.0, 1.0, 1.0, 1.0]) {
             assert!((yi - w).abs() < 1e-15);
@@ -1286,14 +1482,20 @@ mod tests {
     impl core::ops::Add for Directed {
         type Output = Self;
         fn add(self, b: Self) -> Self {
-            Self { lo: sum(self.lo, b.lo).0, hi: sum(self.hi, b.hi).1 }
+            Self {
+                lo: sum(self.lo, b.lo).0,
+                hi: sum(self.hi, b.hi).1,
+            }
         }
     }
 
     impl core::ops::Sub for Directed {
         type Output = Self;
         fn sub(self, b: Self) -> Self {
-            Self { lo: sum(self.lo, -b.hi).0, hi: sum(self.hi, -b.lo).1 }
+            Self {
+                lo: sum(self.lo, -b.hi).0,
+                hi: sum(self.hi, -b.lo).1,
+            }
         }
     }
 
@@ -1301,7 +1503,12 @@ mod tests {
         type Output = Self;
         fn mul(self, b: Self) -> Self {
             let (a, c) = (self, b);
-            Self::hull([product(a.lo, c.lo), product(a.lo, c.hi), product(a.hi, c.lo), product(a.hi, c.hi)])
+            Self::hull([
+                product(a.lo, c.lo),
+                product(a.lo, c.hi),
+                product(a.hi, c.lo),
+                product(a.hi, c.hi),
+            ])
         }
     }
 
@@ -1310,7 +1517,12 @@ mod tests {
         fn div(self, b: Self) -> Self {
             assert!(b.lo > 0.0 || b.hi < 0.0, "a divisor holding 0");
             let a = self;
-            Self::hull([quotient(a.lo, b.lo), quotient(a.lo, b.hi), quotient(a.hi, b.lo), quotient(a.hi, b.hi)])
+            Self::hull([
+                quotient(a.lo, b.lo),
+                quotient(a.lo, b.hi),
+                quotient(a.hi, b.lo),
+                quotient(a.hi, b.hi),
+            ])
         }
     }
 
@@ -1323,7 +1535,10 @@ mod tests {
         }
         fn sqrt(self) -> Self {
             // sqrt is correctly rounded: a step outward holds the exact root
-            Self { lo: next_down(self.lo.max(0.0).sqrt()), hi: next_up(self.hi.sqrt()) }
+            Self {
+                lo: next_down(self.lo.max(0.0).sqrt()),
+                hi: next_up(self.hi.sqrt()),
+            }
         }
     }
 
@@ -1341,13 +1556,20 @@ mod tests {
             let bits = x.to_bits();
             let biased = ((bits >> 52) & 0x7ff) as i32;
             let frac = i128::from(bits & ((1_u64 << 52) - 1));
-            let (m, e) = if biased == 0 { (frac, -1074) } else { (frac | (1_i128 << 52), biased - 1075) };
+            let (m, e) = if biased == 0 {
+                (frac, -1074)
+            } else {
+                (frac | (1_i128 << 52), biased - 1075)
+            };
             if m == 0 {
                 return Self { m: 0, e: 0 };
             }
             // odd m: the least exponent for the number
             let z = m.trailing_zeros();
-            Self { m: if bits >> 63 == 1 { -(m >> z) } else { m >> z }, e: e + z as i32 }
+            Self {
+                m: if bits >> 63 == 1 { -(m >> z) } else { m >> z },
+                e: e + z as i32,
+            }
         }
 
         /// `m 2^(self.e - e)`, for `e <= self.e`.
@@ -1366,11 +1588,17 @@ mod tests {
                 (_, 0) => self.e,
                 _ => self.e.min(b.e),
             };
-            Self { m: self.scaled(e).checked_sub(b.scaled(e)).unwrap(), e }
+            Self {
+                m: self.scaled(e).checked_sub(b.scaled(e)).unwrap(),
+                e,
+            }
         }
 
         fn mul(self, b: Self) -> Self {
-            Self { m: self.m.checked_mul(b.m).unwrap(), e: self.e + b.e }
+            Self {
+                m: self.m.checked_mul(b.m).unwrap(),
+                e: self.e + b.e,
+            }
         }
     }
 
@@ -1397,11 +1625,20 @@ mod tests {
             let n = ders_basis(&u, k, 1, T::of(x), 1);
             let d = Dyadic::of(b).sub(Dyadic::of(a));
             let one = Dyadic::of(1.0);
-            let want = [[Dyadic::of(b).sub(Dyadic::of(x)), Dyadic::of(x).sub(Dyadic::of(a))], [Dyadic::of(0.0).sub(one), one]];
+            let want = [
+                [
+                    Dyadic::of(b).sub(Dyadic::of(x)),
+                    Dyadic::of(x).sub(Dyadic::of(a)),
+                ],
+                [Dyadic::of(0.0).sub(one), one],
+            ];
             for (r, (row, want_row)) in n.iter().zip(&want).enumerate() {
                 for (j, (&v, &w)) in row.iter().zip(want_row).enumerate() {
                     let (lo, hi) = ends(v);
-                    assert!(holds(lo, hi, w, d), "a = {a:?}, b = {b:?}, x = {x:?}: N^({r})_{j} = [{lo:?}, {hi:?}]");
+                    assert!(
+                        holds(lo, hi, w, d),
+                        "a = {a:?}, b = {b:?}, x = {x:?}: N^({r})_{j} = [{lo:?}, {hi:?}]"
+                    );
                 }
             }
         }
@@ -1409,7 +1646,9 @@ mod tests {
         let mut cases = vec![(0.7, 3.47)];
         let mut state = 0x2559_u64;
         let mut unit = || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (state >> 11) as f64 / (1_u64 << 53) as f64
         };
         for _ in 0..2000 {

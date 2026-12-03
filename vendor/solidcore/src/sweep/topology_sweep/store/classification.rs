@@ -22,7 +22,9 @@ use crate::intersect::curve_class::p5::ClassGeometryMut;
 use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType};
 use crate::kernel::Kernel;
 use crate::math::Point3;
-use crate::query::face::p2::{curve_on_classify_mut, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep};
+use crate::query::face::p2::{
+    curve_on_classify_mut, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep,
+};
 use crate::surface::surface::Surface;
 use crate::surface::volume::Volume;
 use crate::topology::{Brep, EdgeId, EdgeuseId, FaceId, LoopId, VertexId, VertexuseId};
@@ -57,7 +59,11 @@ impl ClassGeometry<Handle> for Geometry<'_> {
         match o {
             Handle::Axis => Some(self.axis),
             Handle::EdgeCurve(e) => self.brep.edge(e).ok()?.curve.as_ref(),
-            Handle::Trim(eu) => crate::topology::edgeuse::p1::uv_trim_curve(&*self.brep, eu).ok()?.0,
+            Handle::Trim(eu) => {
+                crate::topology::edgeuse::p1::uv_trim_curve(&*self.brep, eu)
+                    .ok()?
+                    .0
+            }
             _ => None,
         }
     }
@@ -122,7 +128,14 @@ impl ClassGeometry<Handle> for Geometry<'_> {
             // As query::face's boundary views do, retain lazy gap mutations in a
             // private topology snapshot while evaluating under the real kernel.
             let mut snapshot = self.brep.clone_standing_for_self().ok()?;
-            return crate::topology::vertexuse::vertex_face_gap(self.kernel, &mut snapshot, vu, false).ok().map(|gap| gap.map_or(0.0, |g| g.gap_3d));
+            return crate::topology::vertexuse::vertex_face_gap(
+                self.kernel,
+                &mut snapshot,
+                vu,
+                false,
+            )
+            .ok()
+            .map(|gap| gap.map_or(0.0, |g| g.gap_3d));
         }
         None
     }
@@ -151,7 +164,12 @@ impl CurveOnClassifyObjects<Handle> for Geometry<'_> {
         Handle::Trim(e)
     }
     fn face_surface(&self, f: FaceId) -> Option<Handle> {
-        self.brep.face(f).ok()?.surface.as_ref().map(|_| Handle::Surface(f))
+        self.brep
+            .face(f)
+            .ok()?
+            .surface
+            .as_ref()
+            .map(|_| Handle::Surface(f))
     }
     fn loop_id(&self, o: Handle) -> Option<LoopId> {
         if let Handle::Topology(EntityRef::Loop(l)) = o {
@@ -185,10 +203,27 @@ impl CurveOnClassifyBrep<Handle> for Geometry<'_> {
     }
 }
 
-pub(crate) fn axis_inside_face(k: &Kernel, b: &mut Brep, face: FaceId, axis: &Curve) -> Result<bool> {
+pub(crate) fn axis_inside_face(
+    k: &Kernel,
+    b: &mut Brep,
+    face: FaceId,
+    axis: &Curve,
+) -> Result<bool> {
     let tolerance = b.face(face)?.tolerance;
-    let mut geometry = Geometry { kernel: k, brep: b, axis };
-    let mut cc = CurveClassification::with_curve_interval(k, Handle::Axis, axis.natural_interval(), tolerance);
+    let mut geometry = Geometry {
+        kernel: k,
+        brep: b,
+        axis,
+    };
+    let mut cc = CurveClassification::with_curve_interval(
+        k,
+        Handle::Axis,
+        axis.natural_interval(),
+        tolerance,
+    );
     curve_on_classify_mut(k, face, &mut geometry, true, &mut cc, false, true, true)?;
-    Ok(cc.intervals().iter().any(|i| i.mid.point_class() == PointClassType::Face))
+    Ok(cc
+        .intervals()
+        .iter()
+        .any(|i| i.mid.point_class() == PointClassType::Face))
 }

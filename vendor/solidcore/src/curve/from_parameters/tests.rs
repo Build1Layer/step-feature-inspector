@@ -6,7 +6,11 @@ fn k() -> Kernel {
 }
 
 fn frame(o: [f64; 3]) -> Frame {
-    Frame { origin: o, x_axis: [1.0, 0.0, 0.0], y_axis: [0.0, 1.0, 0.0] }
+    Frame {
+        origin: o,
+        x_axis: [1.0, 0.0, 0.0],
+        y_axis: [0.0, 1.0, 0.0],
+    }
 }
 
 fn at(k: &Kernel, c: &Curve, t: f64) -> Vec3 {
@@ -20,7 +24,15 @@ fn near(a: Vec3, b: [f64; 3], tol: f64) {
 #[test]
 fn a_line_runs_through_its_two_points() {
     let k = k();
-    let e = from_parameters(&k, &Record::Line { start: [1.0, 2.0, 3.0], end: [4.0, 6.0, 3.0] }, [0.0, 1.0]).unwrap();
+    let e = from_parameters(
+        &k,
+        &Record::Line {
+            start: [1.0, 2.0, 3.0],
+            end: [4.0, 6.0, 3.0],
+        },
+        [0.0, 1.0],
+    )
+    .unwrap();
     near(at(&k, &e.curve, 0.0), [1.0, 2.0, 3.0], 0.0);
     near(at(&k, &e.curve, 1.0), [4.0, 6.0, 3.0], 0.0);
     assert_eq!((e.interval.min(), e.interval.max()), (0.0, 1.0));
@@ -34,23 +46,55 @@ fn a_line_runs_through_its_two_points() {
 fn a_circle_is_its_closed_form_in_degrees() {
     let k = k();
     let r = 3.0;
-    let e = from_parameters(&k, &Record::Circle { frame: frame([1.0, 1.0, 2.0]), radius: r }, [0.0, FRAC_PI_2 * 3.0]).unwrap();
+    let e = from_parameters(
+        &k,
+        &Record::Circle {
+            frame: frame([1.0, 1.0, 2.0]),
+            radius: r,
+        },
+        [0.0, FRAC_PI_2 * 3.0],
+    )
+    .unwrap();
     assert_eq!((e.interval.min(), e.interval.max()), (0.0, 270.0));
-    for (deg, want) in [(0.0, [4.0, 1.0, 2.0]), (90.0, [1.0, 4.0, 2.0]), (180.0, [-2.0, 1.0, 2.0]), (270.0, [1.0, -2.0, 2.0])] {
+    for (deg, want) in [
+        (0.0, [4.0, 1.0, 2.0]),
+        (90.0, [1.0, 4.0, 2.0]),
+        (180.0, [-2.0, 1.0, 2.0]),
+        (270.0, [1.0, -2.0, 2.0]),
+    ] {
         near(at(&k, &e.curve, deg), want, 1e-15 * 8.0);
     }
     for deg in [30.0, 200.0] {
         let p = at(&k, &e.curve, deg);
-        assert!((p.distance(Point3::new(1.0, 1.0, 2.0)) - r).abs() <= 1e-15 * 8.0 && p.z == 2.0, "{p:?}");
+        assert!(
+            (p.distance(Point3::new(1.0, 1.0, 2.0)) - r).abs() <= 1e-15 * 8.0 && p.z == 2.0,
+            "{p:?}"
+        );
     }
 }
 
 #[test]
 fn an_arc_past_a_turn_moves_back_by_whole_turns() {
     let k = k();
-    let e = from_parameters(&k, &Record::Circle { frame: frame([0.0; 3]), radius: 1.0 }, [TAU, TAU + FRAC_PI_2]).unwrap();
+    let e = from_parameters(
+        &k,
+        &Record::Circle {
+            frame: frame([0.0; 3]),
+            radius: 1.0,
+        },
+        [TAU, TAU + FRAC_PI_2],
+    )
+    .unwrap();
     assert_eq!((e.interval.min(), e.interval.max()), (0.0, 90.0));
-    let e = from_parameters(&k, &Record::Ellipse { frame: frame([0.0; 3]), radii: [2.0, 1.0] }, [-TAU - PI, -TAU]).unwrap();
+    let e = from_parameters(
+        &k,
+        &Record::Ellipse {
+            frame: frame([0.0; 3]),
+            radii: [2.0, 1.0],
+        },
+        [-TAU - PI, -TAU],
+    )
+    .unwrap();
     assert_eq!((e.interval.min(), e.interval.max()), (-180.0, 0.0));
     near(at(&k, &e.curve, -90.0), [0.0, -1.0, 0.0], 1e-15 * 8.0);
 }
@@ -60,10 +104,38 @@ fn an_arc_past_a_turn_moves_back_by_whole_turns() {
 #[test]
 fn a_skew_frame_or_no_radius_is_refused() {
     let k = k();
-    let skew = Frame { origin: [0.0; 3], x_axis: [1.0, 0.0, 0.0], y_axis: [0.1, 1.0, 0.0] };
-    assert!(from_parameters(&k, &Record::Circle { frame: skew, radius: 1.0 }, [0.0, 1.0]).is_err());
-    assert!(from_parameters(&k, &Record::Circle { frame: frame([0.0; 3]), radius: 0.0 }, [0.0, 1.0]).is_err());
-    assert!(from_parameters(&k, &Record::Line { start: [0.0; 3], end: [1.0, 0.0, 0.0] }, [1.0, 0.0]).is_err());
+    let skew = Frame {
+        origin: [0.0; 3],
+        x_axis: [1.0, 0.0, 0.0],
+        y_axis: [0.1, 1.0, 0.0],
+    };
+    assert!(from_parameters(
+        &k,
+        &Record::Circle {
+            frame: skew,
+            radius: 1.0
+        },
+        [0.0, 1.0]
+    )
+    .is_err());
+    assert!(from_parameters(
+        &k,
+        &Record::Circle {
+            frame: frame([0.0; 3]),
+            radius: 0.0
+        },
+        [0.0, 1.0]
+    )
+    .is_err());
+    assert!(from_parameters(
+        &k,
+        &Record::Line {
+            start: [0.0; 3],
+            end: [1.0, 0.0, 0.0]
+        },
+        [1.0, 0.0]
+    )
+    .is_err());
 }
 
 /// A rational spline keeps the record's homogeneous points as they are.
@@ -72,9 +144,25 @@ fn a_rational_spline_keeps_its_homogeneous_points() {
     let k = k();
     let w = core::f64::consts::FRAC_1_SQRT_2;
     let h = vec![[1.0, 0.0, 0.0, 1.0], [w, w, 0.0, w], [0.0, 1.0, 0.0, 1.0]];
-    let e = from_parameters(&k, &Record::RationalSpline { knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], homogeneous: h.clone() }, [0.0, 1.0]).unwrap();
-    let crate::curve::curve::CurveKind::BSpline(b) = e.curve.kind() else { panic!("not a B-spline") };
-    let got: Vec<[f64; 4]> = b.gw_nurb().unwrap().cpts().iter().map(|c| [c.x, c.y, c.z, c.w]).collect();
+    let e = from_parameters(
+        &k,
+        &Record::RationalSpline {
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            homogeneous: h.clone(),
+        },
+        [0.0, 1.0],
+    )
+    .unwrap();
+    let crate::curve::curve::CurveKind::BSpline(b) = e.curve.kind() else {
+        panic!("not a B-spline")
+    };
+    let got: Vec<[f64; 4]> = b
+        .gw_nurb()
+        .unwrap()
+        .cpts()
+        .iter()
+        .map(|c| [c.x, c.y, c.z, c.w])
+        .collect();
     assert_eq!(got, h);
     near(at(&k, &e.curve, 0.5), [w, w, 0.0], 1e-15 * 4.0);
 }
@@ -82,15 +170,29 @@ fn a_rational_spline_keeps_its_homogeneous_points() {
 #[test]
 fn a_polyline_has_a_segment_per_unit() {
     let k = k();
-    let e = from_parameters(&k, &Record::Polyline { points: vec![[0.0; 3], [1.0, 0.0, 0.0], [1.0, 2.0, 0.0]] }, [0.0, 2.0]).unwrap();
+    let e = from_parameters(
+        &k,
+        &Record::Polyline {
+            points: vec![[0.0; 3], [1.0, 0.0, 0.0], [1.0, 2.0, 0.0]],
+        },
+        [0.0, 2.0],
+    )
+    .unwrap();
     near(at(&k, &e.curve, 1.0), [1.0, 0.0, 0.0], 0.0);
     near(at(&k, &e.curve, 1.5), [1.0, 1.0, 0.0], 0.0);
 }
 
 fn quarter_form(o: [f64; 3], r: f64) -> Record {
     let w = core::f64::consts::FRAC_1_SQRT_2;
-    let h = vec![[o[0] + r, o[1], o[2], 1.0], [(o[0] + r) * w, (o[1] + r) * w, o[2] * w, w], [o[0], o[1] + r, o[2], 1.0]];
-    Record::RationalSpline { knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], homogeneous: h }
+    let h = vec![
+        [o[0] + r, o[1], o[2], 1.0],
+        [(o[0] + r) * w, (o[1] + r) * w, o[2] * w, w],
+        [o[0], o[1] + r, o[2], 1.0],
+    ];
+    Record::RationalSpline {
+        knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        homogeneous: h,
+    }
 }
 
 /// A circle on its NURBS form keeps that NURBS, over the angles of its ends; the bound is 0
@@ -98,9 +200,14 @@ fn quarter_form(o: [f64; 3], r: f64) -> Record {
 #[test]
 fn a_circle_on_its_form_keeps_it_and_a_moved_form_is_refused() {
     let k = k();
-    let circle = Record::Circle { frame: frame([1.0, 2.0, 0.0]), radius: 2.0 };
+    let circle = Record::Circle {
+        frame: frame([1.0, 2.0, 0.0]),
+        radius: 2.0,
+    };
     let c = conic_on_form(&k, &circle, &quarter_form([1.0, 2.0, 0.0], 2.0)).unwrap();
-    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else { panic!("not a conic") };
+    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else {
+        panic!("not a conic")
+    };
     let ivl = e.base().natural_interval();
     near(at(&k, &c, ivl.min()), [3.0, 2.0, 0.0], 1e-15 * 8.0);
     near(at(&k, &c, ivl.max()), [1.0, 4.0, 0.0], 1e-15 * 8.0);
@@ -112,9 +219,14 @@ fn a_circle_on_its_form_keeps_it_and_a_moved_form_is_refused() {
 #[test]
 fn a_trim_runs_over_its_edges_kernel_interval() {
     let k = k();
-    let c = Record2::Spline { knots: vec![1.0, 1.0, 3.0, 3.0], points: vec![[0.0, 0.0], [2.0, 4.0]] };
+    let c = Record2::Spline {
+        knots: vec![1.0, 1.0, 3.0, 3.0],
+        points: vec![[0.0, 0.0], [2.0, 4.0]],
+    };
     let t = uv_trim(&c, &Extent1d::from_raw(0.0, 90.0), [1.0, 1.0]).unwrap();
-    let crate::curve::curve::CurveKind::BSpline(b) = t.kind() else { panic!("not a B-spline") };
+    let crate::curve::curve::CurveKind::BSpline(b) = t.kind() else {
+        panic!("not a B-spline")
+    };
     assert_eq!(b.gw_nurb().unwrap().knots(), &[0.0, 0.0, 90.0, 90.0]);
     let p = at(&k, &t, 45.0);
     assert_eq!((p.x, p.y), (1.0, 2.0));
@@ -125,9 +237,18 @@ fn a_trim_runs_over_its_edges_kernel_interval() {
 #[test]
 fn a_line_goes_back_by_its_two_end_points() {
     let k = k();
-    let line = Curve::from(Line::create_canonical(Point3::new(1.0, 2.0, 3.0), Vec3::new(2.0, 0.0, 0.0)));
+    let line = Curve::from(Line::create_canonical(
+        Point3::new(1.0, 2.0, 3.0),
+        Vec3::new(2.0, 0.0, 0.0),
+    ));
     let r = record_of(&k, &line, &Extent1d::from_raw(0.5, 2.0)).unwrap();
-    assert_eq!(r.curve, Record::Line { start: [2.0, 2.0, 3.0], end: [5.0, 2.0, 3.0] });
+    assert_eq!(
+        r.curve,
+        Record::Line {
+            start: [2.0, 2.0, 3.0],
+            end: [5.0, 2.0, 3.0],
+        }
+    );
     assert_eq!((&r.nurbs, r.interval), (&None, [0.0, 1.0]));
     let back = from_parameters(&k, &r.curve, r.interval).unwrap();
     assert_eq!(record_of(&k, &back.curve, &back.interval).unwrap(), r);
@@ -140,9 +261,14 @@ fn a_line_goes_back_by_its_two_end_points() {
 #[test]
 fn a_circle_goes_back_as_its_label_on_its_form() {
     let k = k();
-    let circle = Record::Circle { frame: frame([1.0, 2.0, 0.0]), radius: 2.0 };
+    let circle = Record::Circle {
+        frame: frame([1.0, 2.0, 0.0]),
+        radius: 2.0,
+    };
     let c = conic_on_form(&k, &circle, &quarter_form([1.0, 2.0, 0.0], 2.0)).unwrap();
-    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else { panic!("not a conic") };
+    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else {
+        panic!("not a conic")
+    };
     let ivl = e.base().natural_interval();
     let r = record_of(&k, &c, &ivl).unwrap();
     assert_eq!(r.curve, circle);
@@ -152,22 +278,54 @@ fn a_circle_goes_back_as_its_label_on_its_form() {
     assert_eq!(record_of(&k, &again, &ivl).unwrap(), r);
 
     // the same quarter, its NURBS running clockwise about the frame's z
-    let opts = EllipseOptions { dim: 3, nurb: None, inside_out: true };
+    let opts = EllipseOptions {
+        dim: 3,
+        nurb: None,
+        inside_out: true,
+    };
     let x = Vec3::new(1.0, 0.0, 0.0);
     let y = Vec3::new(0.0, 1.0, 0.0);
-    let turned = Ellipse::new_circle(&k, Point3::new(1.0, 2.0, 0.0), x, y, Extent1d::from_raw(0.0, 90.0), 2.0, &opts).unwrap();
+    let turned = Ellipse::new_circle(
+        &k,
+        Point3::new(1.0, 2.0, 0.0),
+        x,
+        y,
+        Extent1d::from_raw(0.0, 90.0),
+        2.0,
+        &opts,
+    )
+    .unwrap();
     let turned = Curve::from(turned);
-    let crate::curve::curve::CurveKind::Ellipse(e) = turned.kind() else { panic!("not a conic") };
+    let crate::curve::curve::CurveKind::Ellipse(e) = turned.kind() else {
+        panic!("not a conic")
+    };
     let r = record_of(&k, &turned, &e.base().natural_interval()).unwrap();
-    let Record::Circle { frame: f, .. } = &r.curve else { panic!("{:?}", r.curve) };
+    let Record::Circle { frame: f, .. } = &r.curve else {
+        panic!("{:?}", r.curve)
+    };
     assert_eq!(f.y_axis, [-0.0, -1.0, -0.0]);
     conic_on_form(&k, &r.curve, r.nurbs.as_ref().unwrap()).unwrap();
 
     // a NURBS 1e-9 off the circle's plane
-    let Record::RationalSpline { knots, homogeneous } = quarter_form([1.0, 2.0, 1e-9], 2.0) else { unreachable!() };
+    let Record::RationalSpline { knots, homogeneous } = quarter_form([1.0, 2.0, 1e-9], 2.0) else {
+        unreachable!()
+    };
     let moved = spline(&knots, &homogeneous, 3, OP).unwrap();
-    let opts = EllipseOptions { dim: 3, nurb: Some(&moved), inside_out: false };
-    let off = Ellipse::new_circle(&k, Point3::new(1.0, 2.0, 0.0), x, y, Extent1d::from_raw(0.0, 90.0), 2.0, &opts).unwrap();
+    let opts = EllipseOptions {
+        dim: 3,
+        nurb: Some(&moved),
+        inside_out: false,
+    };
+    let off = Ellipse::new_circle(
+        &k,
+        Point3::new(1.0, 2.0, 0.0),
+        x,
+        y,
+        Extent1d::from_raw(0.0, 90.0),
+        2.0,
+        &opts,
+    )
+    .unwrap();
     let off = Curve::from(off);
     assert!(record_of(&k, &off, &moved.natural_interval()).is_err());
 }
@@ -178,14 +336,29 @@ fn a_circle_goes_back_as_its_label_on_its_form() {
 #[test]
 fn a_trim_goes_back_onto_its_edges_record_interval() {
     let k = k();
-    let c = Record2::Spline { knots: vec![0.0, 0.0, 4.0, 4.0], points: vec![[0.0, 0.0], [2.0, 4.0]] };
+    let c = Record2::Spline {
+        knots: vec![0.0, 0.0, 4.0, 4.0],
+        points: vec![[0.0, 0.0], [2.0, 4.0]],
+    };
     let kernel = Extent1d::from_raw(0.0, 4.0);
     let t = uv_trim(&c, &kernel, [1.0, 1.0]).unwrap();
-    assert_eq!(record_trim(&k, &t, &kernel, [0.0, 4.0], [1.0, 1.0]).unwrap(), c);
+    assert_eq!(
+        record_trim(&k, &t, &kernel, [0.0, 4.0], [1.0, 1.0]).unwrap(),
+        c
+    );
     let on_line = record_trim(&k, &t, &kernel, [0.0, 1.0], [2.0, 0.5]).unwrap();
-    assert_eq!(on_line, Record2::Spline { knots: vec![0.0, 0.0, 1.0, 1.0], points: vec![[0.0, 0.0], [4.0, 2.0]] });
+    assert_eq!(
+        on_line,
+        Record2::Spline {
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            points: vec![[0.0, 0.0], [4.0, 2.0]],
+        }
+    );
     let back = uv_trim(&on_line, &kernel, [0.5, 2.0]).unwrap();
-    assert_eq!(record_trim(&k, &back, &kernel, [0.0, 4.0], [1.0, 1.0]).unwrap(), c);
+    assert_eq!(
+        record_trim(&k, &back, &kernel, [0.0, 4.0], [1.0, 1.0]).unwrap(),
+        c
+    );
 }
 
 /// The unit circle about the origin of `frame([0, 0, 0])`, as the rational form of
@@ -205,15 +378,25 @@ fn backtracking_form(a: f64) -> Record {
         r
     };
     let s2 = mul(&s, &s);
-    let pad = |p: &[f64]| (0..5).map(|i| p.get(i).copied().unwrap_or(0.0)).collect::<Vec<_>>();
+    let pad = |p: &[f64]| {
+        (0..5)
+            .map(|i| p.get(i).copied().unwrap_or(0.0))
+            .collect::<Vec<_>>()
+    };
     let one = pad(&[1.0]);
     let (s2, s1) = (pad(&s2), pad(&s));
     let xh: Vec<f64> = one.iter().zip(&s2).map(|(o, q)| o - q).collect();
     let yh: Vec<f64> = s1.iter().map(|v| 2.0 * v).collect();
     let wh: Vec<f64> = one.iter().zip(&s2).map(|(o, q)| o + q).collect();
     // power to Bernstein of degree 4: b_i = sum_{j<=i} C(i, j) / C(4, j) a_j
-    let c = |n: usize, k: usize| -> f64 { (0..k).fold(1.0, |r, i| r * (n - i) as f64 / (i + 1) as f64) };
-    let bern = |p: &[f64]| -> Vec<f64> { (0..5).map(|i| (0..=i).map(|j| c(i, j) / c(4, j) * p[j]).sum()).collect() };
+    let c = |n: usize, k: usize| -> f64 {
+        (0..k).fold(1.0, |r, i| r * (n - i) as f64 / (i + 1) as f64)
+    };
+    let bern = |p: &[f64]| -> Vec<f64> {
+        (0..5)
+            .map(|i| (0..=i).map(|j| c(i, j) / c(4, j) * p[j]).sum())
+            .collect()
+    };
     let (bx, by, bw) = (bern(&xh), bern(&yh), bern(&wh));
     Record::RationalSpline {
         knots: vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
@@ -242,11 +425,17 @@ fn arcs_form(deg: f64, breaks: &[f64]) -> Record {
         knots.extend([*b, *b]);
     }
     knots.extend([breaks[arcs]; 3]);
-    Record::RationalSpline { knots, homogeneous: h }
+    Record::RationalSpline {
+        knots,
+        homogeneous: h,
+    }
 }
 
 fn unit_circle() -> Record {
-    Record::Circle { frame: frame([0.0, 0.0, 0.0]), radius: 1.0 }
+    Record::Circle {
+        frame: frame([0.0, 0.0, 0.0]),
+        radius: 1.0,
+    }
 }
 
 /// B1: a form that turns back between two of sixteen even samples of its parameter (on
@@ -257,7 +446,9 @@ fn unit_circle() -> Record {
 fn a_form_that_turns_back_between_samples_is_refused() {
     let k = k();
     let form = backtracking_form(0.02);
-    let Record::RationalSpline { knots, homogeneous } = &form else { unreachable!() };
+    let Record::RationalSpline { knots, homogeneous } = &form else {
+        unreachable!()
+    };
     let nurbs = spline(knots, homogeneous, 3, OP).unwrap();
     let (o, x, y) = axes(&frame([0.0, 0.0, 0.0])).unwrap();
     assert!(curve_on_quadrics(&nurbs, &quadrics(o, x, y, 1.0, 1.0, true)).unwrap());
@@ -275,7 +466,9 @@ fn a_form_past_a_whole_turn_is_refused() {
     assert!(err.to_string().contains("anticlockwise"), "{err}");
     // three of them, 240°, go
     let c = conic_on_form(&k, &unit_circle(), &arcs_form(80.0, &[0.0, 1.0, 2.0, 3.0])).unwrap();
-    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else { panic!("not a conic") };
+    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else {
+        panic!("not a conic")
+    };
     let d = e.step_interval();
     assert!((d.max() - d.min() - 240.0).abs() < 1e-9, "{d:?}");
 }
@@ -287,7 +480,9 @@ fn an_unevenly_parameterised_closed_form_is_the_whole_turn() {
     let k = k();
     let form = arcs_form(90.0, &[0.0, 0.01, 0.02, 0.03, 1.0]);
     let c = conic_on_form(&k, &unit_circle(), &form).unwrap();
-    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else { panic!("not a conic") };
+    let crate::curve::curve::CurveKind::Ellipse(e) = c.kind() else {
+        panic!("not a conic")
+    };
     let d = e.step_interval();
     assert_eq!(d.max() - d.min(), 360.0, "{d:?}");
 }

@@ -90,9 +90,16 @@ pub struct SkinFromFaces {
 /// (`SmApiValidateSkinPrimitiveInputs`): at least two profiles, a degree of 1 to 3,
 /// every profile non-empty, the profile counts adding up to the curve count and no
 /// `NULL` curve.
-fn validate_skin_primitive_inputs(curves_in_each_profile: &[usize], curves_3d: &[Option<&Curve>], degree: usize) -> Result<()> {
+fn validate_skin_primitive_inputs(
+    curves_in_each_profile: &[usize],
+    curves_3d: &[Option<&Curve>],
+    degree: usize,
+) -> Result<()> {
     if curves_in_each_profile.len() < 2 || !(1..=3).contains(&degree) {
-        return Err(SolidError::invalid_input(OP_SKIN_PRIMITIVE, "fewer than two profiles or degree outside 1..=3"));
+        return Err(SolidError::invalid_input(
+            OP_SKIN_PRIMITIVE,
+            "fewer than two profiles or degree outside 1..=3",
+        ));
     }
 
     let mut curve_count: usize = 0;
@@ -100,17 +107,26 @@ fn validate_skin_primitive_inputs(curves_in_each_profile: &[usize], curves_3d: &
         // curve_count never exceeds the curve count (checked below on every step)
         let remaining = curves_3d.len().saturating_sub(curve_count);
         if profile_curve_count == 0 || profile_curve_count > remaining {
-            return Err(SolidError::invalid_input(OP_SKIN_PRIMITIVE, "empty profile or more profile curves than curves"));
+            return Err(SolidError::invalid_input(
+                OP_SKIN_PRIMITIVE,
+                "empty profile or more profile curves than curves",
+            ));
         }
         curve_count += profile_curve_count;
     }
 
     if curve_count != curves_3d.len() {
-        return Err(SolidError::invalid_input(OP_SKIN_PRIMITIVE, "profile curve counts do not add up to the curve count"));
+        return Err(SolidError::invalid_input(
+            OP_SKIN_PRIMITIVE,
+            "profile curve counts do not add up to the curve count",
+        ));
     }
 
     if curves_3d.iter().any(Option::is_none) {
-        return Err(SolidError::invalid_input(OP_SKIN_PRIMITIVE, "NULL profile curve"));
+        return Err(SolidError::invalid_input(
+            OP_SKIN_PRIMITIVE,
+            "NULL profile curve",
+        ));
     }
 
     Ok(())
@@ -156,33 +172,39 @@ pub fn create_skin_primitive(
 
     let mut curves: Vec<Option<Curve>> = curve_copies.into_iter().map(Some).collect();
     let copy_count = curves.len();
-    let (brep, (start_faces, side_faces, end_faces)) = PrimitiveModel::build_new(k, |pc, model| {
-        let (mut start, mut side, mut end) = (Vec::new(), Vec::new(), Vec::new());
-        let mut transferred = Vec::new();
-        let status = pc.create_skin_primitive(
-            model,
-            PrimitiveModel::MAIN,
-            curves_in_each_profile,
-            &mut curves,
-            0.0,
-            degree,
-            cap_ends,
-            &mut start,
-            &mut side,
-            &mut end,
-            &mut transferred,
-        );
-        match status {
-            Err(e) if e.is_unported_or_cancelled() => return Err(e),
-            // Ownership is indeterminate for copies without a report entry.
-            _ if transferred.len() != copy_count => {
-                return Err(SolidError::sm_err(OP_SKIN_PRIMITIVE));
+    let (brep, (start_faces, side_faces, end_faces)) =
+        PrimitiveModel::build_new(k, |pc, model| {
+            let (mut start, mut side, mut end) = (Vec::new(), Vec::new(), Vec::new());
+            let mut transferred = Vec::new();
+            let status = pc.create_skin_primitive(
+                model,
+                PrimitiveModel::MAIN,
+                curves_in_each_profile,
+                &mut curves,
+                0.0,
+                degree,
+                cap_ends,
+                &mut start,
+                &mut side,
+                &mut end,
+                &mut transferred,
+            );
+            match status {
+                Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                // Ownership is indeterminate for copies without a report entry.
+                _ if transferred.len() != copy_count => {
+                    return Err(SolidError::sm_err(OP_SKIN_PRIMITIVE));
+                }
+                other => other?,
             }
-            other => other?,
-        }
-        Ok((start, side, end))
-    })?;
-    Ok(SkinPrimitive { brep, start_faces, side_faces, end_faces })
+            Ok((start, side, end))
+        })?;
+    Ok(SkinPrimitive {
+        brep,
+        start_faces,
+        side_faces,
+        end_faces,
+    })
 }
 
 /// A solid lofted between the matching loops of the face sequence `faces` (each with
@@ -193,16 +215,31 @@ pub fn create_skin_primitive(
 /// [`SolidError::InvalidInput`] for a degree outside `1..=NL_MAXDEG` (NLib's surface
 /// evaluators size their basis-function arrays by `NL_MAXDEG`); those of
 /// `SmPrimitiveCreation::CreateSkinFromFaces`.
-pub fn create_skin_from_faces(k: &mut Kernel, faces: &[(&Brep, FaceId)], degree: usize) -> Result<SkinFromFaces> {
+pub fn create_skin_from_faces(
+    k: &mut Kernel,
+    faces: &[(&Brep, FaceId)],
+    degree: usize,
+) -> Result<SkinFromFaces> {
     // NLib's surface evaluators size their basis-function stack arrays by
     // NL_MAXDEG, so evaluating a loft of higher degree overflows the stack.
     if !(1..=MAX_DEGREE).contains(&degree) {
-        return Err(SolidError::invalid_input(OP_SKIN_FROM_FACES, "loft degree outside 1..=NL_MAXDEG"));
+        return Err(SolidError::invalid_input(
+            OP_SKIN_FROM_FACES,
+            "loft degree outside 1..=NL_MAXDEG",
+        ));
     }
     let (brep, new_faces) = PrimitiveModel::build_new(k, |pc, model| {
         let input = model.add_owner_breps(faces)?;
         let mut new_faces = Vec::new();
-        pc.create_skin_from_faces(model, PrimitiveModel::MAIN, &input, &[], 0.0, degree, &mut new_faces)?;
+        pc.create_skin_from_faces(
+            model,
+            PrimitiveModel::MAIN,
+            &input,
+            &[],
+            0.0,
+            degree,
+            &mut new_faces,
+        )?;
         Ok(new_faces)
     })?;
     Ok(SkinFromFaces { brep, new_faces })
@@ -239,7 +276,10 @@ pub fn create_sweep(curve: &BSplineCurve, path: &BSplineCurve) -> Result<BSpline
 /// # Errors
 ///
 /// Those of [`BSplineSurface::create_ruled_surface`].
-pub fn create_ruled_surface(curve1: &BSplineCurve, curve2: &BSplineCurve) -> Result<BSplineSurface> {
+pub fn create_ruled_surface(
+    curve1: &BSplineCurve,
+    curve2: &BSplineCurve,
+) -> Result<BSplineSurface> {
     BSplineSurface::create_ruled_surface(curve1, curve2, SurfParamType::Unknown)
 }
 
@@ -251,7 +291,13 @@ pub fn create_ruled_surface(curve1: &BSplineCurve, curve2: &BSplineCurve) -> Res
 ///
 /// `InvalidInput` for no curve; errors from the rotational construction or
 /// `SM_ERR` if the constructed B-rep has no standalone owned surface.
-pub fn create_surface_revolution(k: &mut Kernel, curve: Option<&BSplineCurve>, origin: Point3, axis_dir: Vec3, angle_deg: f64) -> Result<Surface> {
+pub fn create_surface_revolution(
+    k: &mut Kernel,
+    curve: Option<&BSplineCurve>,
+    origin: Point3,
+    axis_dir: Vec3,
+    angle_deg: f64,
+) -> Result<Surface> {
     let Some(curve) = curve else {
         return Err(SolidError::invalid_input(OP_REVOLUTION, "no curve"));
     };
@@ -269,17 +315,27 @@ pub fn create_surface_revolution(k: &mut Kernel, curve: Option<&BSplineCurve>, o
             origin,
             axis_dir,
             angle_deg,
-            RepeatedSweepOptions { repetitions: 1, cap_ends: false, test_continuity: true },
+            RepeatedSweepOptions {
+                repetitions: 1,
+                cap_ends: false,
+                test_continuity: true,
+            },
         )
     })?;
     // GetSurfaces uses this production model's actual face-owner identities.
     // SmApiSurfaces.cpp:434-442 detaches the first owned surface, rather than
     // making a base or derived copy that could reset its evaluation metadata.
-    let face = crate::topology::brep::p1::surface_owners(&brep, None, &|id| crate::topology::loopuse::notify_ref(EntityRef::Face(id)))?
-        .first()
-        .copied()
+    let face = crate::topology::brep::p1::surface_owners(&brep, None, &|id| {
+        crate::topology::loopuse::notify_ref(EntityRef::Face(id))
+    })?
+    .first()
+    .copied()
+    .ok_or_else(|| SolidError::sm_err(OP_REVOLUTION))?;
+    let mut surface = brep
+        .face_mut(face)?
+        .surface
+        .take()
         .ok_or_else(|| SolidError::sm_err(OP_REVOLUTION))?;
-    let mut surface = brep.face_mut(face)?.surface.take().ok_or_else(|| SolidError::sm_err(OP_REVOLUTION))?;
     surface.set_owner(None);
     Ok(surface)
 }
@@ -296,7 +352,10 @@ pub fn create_surface_revolution(k: &mut Kernel, curve: Option<&BSplineCurve>, o
 pub fn create_skin(k: &Kernel, profiles: &[BSplineCurve]) -> Result<BSplineSurface> {
     crate::profile::profile_scope!(k, "sweep::skin");
     if profiles.len() < 2 {
-        return Err(SolidError::invalid_input(OP_SKIN, "fewer than two profiles"));
+        return Err(SolidError::invalid_input(
+            OP_SKIN,
+            "fewer than two profiles",
+        ));
     }
 
     BSplineSurface::create_skinned_surface(
@@ -322,7 +381,15 @@ mod tests {
     use crate::primitive::api_curves;
 
     fn wave(z: f64) -> BSplineCurve {
-        let pts = [[0.0, 0.0], [4.0, 2.0], [6.0, -2.0], [8.0, 2.0], [10.0, 4.0], [12.0, 0.0]].map(|[x, y]| Point3::new(x, y, z));
+        let pts = [
+            [0.0, 0.0],
+            [4.0, 2.0],
+            [6.0, -2.0],
+            [8.0, 2.0],
+            [10.0, 4.0],
+            [12.0, 0.0],
+        ]
+        .map(|[x, y]| Point3::new(x, y, z));
         api_curves::create_curve(&pts).expect("curve")
     }
 
@@ -341,8 +408,13 @@ mod tests {
     fn skin_needs_two_profiles() {
         let k = &Kernel::default();
         let one = [api_curves::create_circle(Point3::new(0.0, 0.0, 0.0), 5.0).expect("c")];
-        assert!(matches!(create_skin(k, &one), Err(SolidError::InvalidInput { .. })));
-        let three = [0.0, 5.0, 10.0].map(|z| api_curves::create_circle(Point3::new(0.0, 0.0, z), 5.0 - z / 5.0).expect("c"));
+        assert!(matches!(
+            create_skin(k, &one),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        let three = [0.0, 5.0, 10.0].map(|z| {
+            api_curves::create_circle(Point3::new(0.0, 0.0, z), 5.0 - z / 5.0).expect("c")
+        });
         assert!(create_skin(k, &three).is_ok());
     }
 
@@ -350,12 +422,24 @@ mod tests {
     fn revolution_and_skin_primitive_validate_and_construct() {
         let o = Point3::new(0.0, 0.0, 0.0);
         let x = Vec3::new(1.0, 0.0, 0.0);
-        assert!(matches!(create_surface_revolution(&mut Kernel::default(), None, o, x, 180.0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_surface_revolution(&mut Kernel::default(), None, o, x, 180.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let c = wave(0.0);
         let mut revolution_kernel = Kernel::default();
-        let surface = create_surface_revolution(&mut revolution_kernel, Some(&c), o, x, 180.0).unwrap();
+        let surface =
+            create_surface_revolution(&mut revolution_kernel, Some(&c), o, x, 180.0).unwrap();
         assert_eq!(surface.owner(), None);
-        assert_eq!(surface.evaluate_point(&revolution_kernel, surface.natural_uv_domain_if_built().min()).unwrap(), Point3::ZERO,);
+        assert_eq!(
+            surface
+                .evaluate_point(
+                    &revolution_kernel,
+                    surface.natural_uv_domain_if_built().min()
+                )
+                .unwrap(),
+            Point3::ZERO,
+        );
 
         let mut k = Kernel::default();
         let a = Curve::from(wave(0.0));
@@ -366,11 +450,23 @@ mod tests {
         assert_eq!(skin.side_faces.len(), 1);
         assert_eq!(skin.brep.edge_list().len(), 4);
         for (counts, degree) in [(&[1usize, 1][..], 0), (&[1, 1], 4), (&[2], 1), (&[1, 0], 1)] {
-            assert!(matches!(create_skin_primitive(&mut k, counts, &ok, degree, true), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                create_skin_primitive(&mut k, counts, &ok, degree, true),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
-        assert!(matches!(create_skin_primitive(&mut k, &[1, 1], &[Some(&a), None], 1, false), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_skin_primitive(&mut k, &[1, 2], &ok, 1, false), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_skin_primitive(&mut k, &[1, 1], &[Some(&a), None], 1, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_skin_primitive(&mut k, &[1, 2], &ok, 1, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // no faces: no cross sections to skin
-        assert!(matches!(create_skin_from_faces(&mut k, &[], 3), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_skin_from_faces(&mut k, &[], 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 }

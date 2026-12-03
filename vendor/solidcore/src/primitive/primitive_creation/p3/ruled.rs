@@ -67,20 +67,33 @@ pub fn ruled_surface_from_offset(
 ) -> Result<(BSplineSurface, Option<OffsetMapAttribute>)> {
     // fork c8f6a31 (WR-662): the statuses below are passed on (`SER`).
     let p = k.fixes.sweep_statuses_pass_on;
-    ignore_status(passed_on(offset_curve.degree_reduction(options.tolerance, true), p)?)?;
+    ignore_status(passed_on(
+        offset_curve.degree_reduction(options.tolerance, true),
+        p,
+    )?)?;
     let map = map.ok_or_else(|| SolidError::sm_err(OP))?;
     let index = usize::try_from(map.curve).map_err(|_| SolidError::sm_err(OP))?;
-    if !options.surface_intersection && !map.corner_offset && !unmarried.get(index).copied().ok_or_else(|| SolidError::sm_err(OP))? {
+    if !options.surface_intersection
+        && !map.corner_offset
+        && !unmarried
+            .get(index)
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP))?
+    {
         *missing_faces = true;
     }
-    let source = generators.get(index).ok_or_else(|| SolidError::sm_err(OP))?;
+    let source = generators
+        .get(index)
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     let mut second = source.clone();
     let mut first = offset_curve.clone();
     let mut first_is_offset = true;
     let mut second_is_generator = true;
     if map.corner_offset {
         let other = usize::try_from(map.other_curve).map_err(|_| SolidError::sm_err(OP))?;
-        let other = generators.get(other).ok_or_else(|| SolidError::sm_err(OP))?;
+        let other = generators
+            .get(other)
+            .ok_or_else(|| SolidError::sm_err(OP))?;
         let pivot = if k.fixes.taper_pivot_nearest_corner {
             pivot_nearest_corner(k, source, other, options.same_point_tolerance, &first)?
         } else {
@@ -93,11 +106,15 @@ pub fn ruled_surface_from_offset(
         if source.form() == BSplineCurveForm::CircularArc {
             let interval = source.natural_interval();
             let oi = first.natural_interval();
-            let start = ignored(passed_on(source.evaluate_point(interval.min()), p)?)?.unwrap_or(Vec3::UNDEF);
-            let end = ignored(passed_on(source.evaluate_point(interval.max()), p)?)?.unwrap_or(Vec3::UNDEF);
-            let offset_start = ignored(passed_on(first.evaluate_point(oi.min()), p)?)?.unwrap_or(Vec3::UNDEF);
+            let start = ignored(passed_on(source.evaluate_point(interval.min()), p)?)?
+                .unwrap_or(Vec3::UNDEF);
+            let end = ignored(passed_on(source.evaluate_point(interval.max()), p)?)?
+                .unwrap_or(Vec3::UNDEF);
+            let offset_start =
+                ignored(passed_on(first.evaluate_point(oi.min()), p)?)?.unwrap_or(Vec3::UNDEF);
             if start.distance_squared(offset_start) > end.distance_squared(offset_start) {
-                let mid = ignored(passed_on(source.evaluate_point(interval.mid()), p)?)?.unwrap_or(Vec3::UNDEF);
+                let mid = ignored(passed_on(source.evaluate_point(interval.mid()), p)?)?
+                    .unwrap_or(Vec3::UNDEF);
                 // The upstream ignores this status. Undefined circle outputs on
                 // a failed three-point construction cannot safely form a NURB.
                 let circle = circle_from_3_points(start, mid, end, 3, false)?;
@@ -109,7 +126,11 @@ pub fn ruled_surface_from_offset(
                     circle.radius / options.offset * origin.y,
                     circle.radius / options.offset * origin.z,
                 );
-                let movement = Axis2Placement::new(origin, options.movement.x_axis(), options.movement.y_axis());
+                let movement = Axis2Placement::new(
+                    origin,
+                    options.movement.x_axis(),
+                    options.movement.y_axis(),
+                );
                 ignore_status(passed_on(first.transform(&movement, None), p)?)?;
             } else {
                 ignore_status(passed_on(first.transform(&options.movement, None), p)?)?;
@@ -117,7 +138,9 @@ pub fn ruled_surface_from_offset(
         } else {
             ignore_status(passed_on(first.transform(&options.movement, None), p)?)?;
         }
-        *unmarried.get_mut(index).ok_or_else(|| SolidError::sm_err(OP))? = false;
+        *unmarried
+            .get_mut(index)
+            .ok_or_else(|| SolidError::sm_err(OP))? = false;
     }
     // Transform precedes the missing-face early return upstream.
     if first_is_offset {
@@ -127,8 +150,15 @@ pub fn ruled_surface_from_offset(
         return Err(SolidError::sm_err(OP));
     }
     let [domain0, domain1] = intervals;
-    let length0 = Curve::from(first.clone()).approximate_length(k, &domain0, 3, false)?.0;
-    if length0 < 2.0 * options.tolerance && Curve::from(second.clone()).approximate_length(k, &domain1, 3, false)?.0 < 2.0 * options.tolerance {
+    let length0 = Curve::from(first.clone())
+        .approximate_length(k, &domain0, 3, false)?
+        .0;
+    if length0 < 2.0 * options.tolerance
+        && Curve::from(second.clone())
+            .approximate_length(k, &domain1, 3, false)?
+            .0
+            < 2.0 * options.tolerance
+    {
         return Err(SolidError::sm_err(OP));
     }
     let mut rules = [first, second];
@@ -137,7 +167,10 @@ pub fn ruled_surface_from_offset(
     if let Some(first) = rules.first().filter(|_| first_is_offset) {
         *offset_curve = first.clone();
     }
-    if let (Some(second), Some(target)) = (rules.get(1).filter(|_| second_is_generator), generators.get_mut(index)) {
+    if let (Some(second), Some(target)) = (
+        rules.get(1).filter(|_| second_is_generator),
+        generators.get_mut(index),
+    ) {
         *target = second.clone();
     }
     compatible?;
@@ -160,18 +193,36 @@ pub fn ruled_surface_from_offset(
 /// `corner` curve (WR-402). Two links closing a loop meet at both ends, and
 /// `find_pivot_point` gives both corners the same joint; with one joint this is
 /// `find_pivot_point`. Coincidence uses its squared-distance test.
-fn pivot_nearest_corner(k: &Kernel, first: &BSplineCurve, second: &BSplineCurve, tol: f64, corner: &BSplineCurve) -> Result<Vec3> {
+fn pivot_nearest_corner(
+    k: &Kernel,
+    first: &BSplineCurve,
+    second: &BSplineCurve,
+    tol: f64,
+    corner: &BSplineCurve,
+) -> Result<Vec3> {
     let point = |c: &BSplineCurve, t: f64| -> Result<Vec3> {
-        Ok(checked_or_ignored(c.evaluate_point(t), k.fixes.primitive_path_curve_statuses)?.unwrap_or(Vec3::UNDEF))
+        Ok(
+            checked_or_ignored(c.evaluate_point(t), k.fixes.primitive_path_curve_statuses)?
+                .unwrap_or(Vec3::UNDEF),
+        )
     };
-    let (a, b, c) = (first.natural_interval(), second.natural_interval(), corner.natural_interval());
+    let (a, b, c) = (
+        first.natural_interval(),
+        second.natural_interval(),
+        corner.natural_interval(),
+    );
     let (start1, end1) = (point(first, a.min())?, point(first, a.max())?);
     let (start2, end2) = (point(second, b.min())?, point(second, b.max())?);
-    let joints: Vec<Vec3> = [(start1, start2), (end1, start2), (start1, end2), (end1, end2)]
-        .into_iter()
-        .filter(|(p, q)| (*p - *q).length_squared() < tol)
-        .map(|(_, q)| q)
-        .collect();
+    let joints: Vec<Vec3> = [
+        (start1, start2),
+        (end1, start2),
+        (start1, end2),
+        (end1, end2),
+    ]
+    .into_iter()
+    .filter(|(p, q)| (*p - *q).length_squared() < tol)
+    .map(|(_, q)| q)
+    .collect();
     if joints.len() < 2 {
         return find_pivot_point_with_kernel(k, first, second, tol);
     }
@@ -197,8 +248,10 @@ mod tests {
     #[test]
     fn missing_face_keeps_the_transform_and_marriage_side_effect() -> Result<()> {
         let mut offset = BSplineCurve::create_line_segment(3, Vec3::Y, Vec3::X + Vec3::Y)?;
-        let mut generators =
-            [BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X)?, BSplineCurve::create_line_segment(3, Vec3::X, Vec3::X + Vec3::Y)?];
+        let mut generators = [
+            BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X)?,
+            BSplineCurve::create_line_segment(3, Vec3::X, Vec3::X + Vec3::Y)?,
+        ];
         let map = OffsetMapAttribute::new(0, false, false, 0, 0, 1, None, 0.0);
         let mut unmarried = [false, true];
         let mut missing = false;
@@ -214,7 +267,13 @@ mod tests {
             false,
             &mut unmarried,
             &mut missing,
-            OffsetRuleOptions { tolerance: 1e-5, same_point_tolerance: 1e-8, offset: 1.0, movement, surface_intersection: false },
+            OffsetRuleOptions {
+                tolerance: 1e-5,
+                same_point_tolerance: 1e-8,
+                offset: 1.0,
+                movement,
+                surface_intersection: false,
+            },
         );
         assert!(result.is_err());
         assert!(missing);
@@ -234,7 +293,9 @@ mod tests {
         use crate::sweep::api_brep::create_taper_extrude;
         use crate::topology::brep::p2::is_manifold_solid;
 
-        let line = Curve::from(create_line_segment(Vec3::new(-20.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 0.0)).unwrap());
+        let line = Curve::from(
+            create_line_segment(Vec3::new(-20.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 0.0)).unwrap(),
+        );
         let arc = Curve::from(create_arc(Vec3::ZERO, 20.0, 0.0, 180.0).unwrap());
         let curves = [Some(&line), Some(&arc)];
 
@@ -244,7 +305,10 @@ mod tests {
         assert!(is_manifold_solid(&solid).unwrap());
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = PropertyAttributes { store: &store, key_of: &key_of };
+        let attributes = PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
         let volume = brep_volume(&k, &mut solid, 1e-6, &attributes).unwrap();
         // pi (20 + t)^2 / 2 + 2 (20 + t) t integrated over the draft
         assert!((volume - 6555.9139).abs() < 1e-2, "volume {volume}");

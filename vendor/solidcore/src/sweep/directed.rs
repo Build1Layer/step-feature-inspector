@@ -2,7 +2,7 @@
 //! about an axis, a projection along a direction and a section square to a normal, each
 //! vector of any length, and a line segment whose ends must be proved apart.
 //!
-//! Not upstream: upstream fork's sweep entries made the vectors unit and compared the ends
+//! Not upstream: SolidCraft's sweep entries made the vectors unit and compared the ends
 //! themselves; that is geometry, so it is the kernel's ([`unit`], [`distance`]), and the
 //! application layer only passes the numbers on. Each refusal of a number here is
 //! `InvalidInput` with this module's operation name ([`OP`]), so a caller tells it from
@@ -16,8 +16,12 @@ use crate::geom::certified::{distance, unit};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::sweep::api_brep::create_rotational_sweep;
-use crate::topology::brep::p1::{create_parallel_projection_curves, ParallelProjectionCurves, ParallelProjectionOptions};
-use crate::topology::brep::planar_section::{create_planar_section_curves, PlanarSection, PlanarSectionOptions};
+use crate::topology::brep::p1::{
+    create_parallel_projection_curves, ParallelProjectionCurves, ParallelProjectionOptions,
+};
+use crate::topology::brep::planar_section::{
+    create_planar_section_curves, PlanarSection, PlanarSectionOptions,
+};
 use crate::topology::Brep;
 
 /// The operation name of every refusal of this module's own checks.
@@ -39,7 +43,10 @@ fn direction(v: Vec3, what: &'static str) -> Result<Vec3> {
 /// too); those of [`Line::create_line_segment`].
 pub fn segment_apart(start: Point3, end: Point3, apart: f64) -> Result<Line> {
     if !distance(end, start).above(apart).is_yes() {
-        return Err(SolidError::invalid_input(OP, "the segment's ends are not proved apart"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the segment's ends are not proved apart",
+        ));
     }
     Line::create_line_segment(3, start, end, None)
 }
@@ -51,7 +58,14 @@ pub fn segment_apart(start: Point3, end: Point3, apart: f64) -> Result<Line> {
 ///
 /// `InvalidInput` ([`OP`]) for an axis not finite or not longer than `1e-12`; those of
 /// [`create_rotational_sweep`].
-pub fn revolve(k: &mut Kernel, curves: &[Option<&Curve>], base_pt: Point3, axis: Vec3, angle_deg: f64, cap_ends: bool) -> Result<Brep> {
+pub fn revolve(
+    k: &mut Kernel,
+    curves: &[Option<&Curve>],
+    base_pt: Point3,
+    axis: Vec3,
+    angle_deg: f64,
+    cap_ends: bool,
+) -> Result<Brep> {
     let axis = direction(axis, "an axis not finite or not longer than 1e-12")?;
     create_rotational_sweep(k, curves, base_pt, axis, angle_deg, cap_ends)
 }
@@ -69,7 +83,10 @@ pub fn project_along(
     direction_: Vec3,
     opts: &ParallelProjectionOptions<'_>,
 ) -> Result<ParallelProjectionCurves> {
-    let dir = direction(direction_, "a projection direction not finite or not longer than 1e-12")?;
+    let dir = direction(
+        direction_,
+        "a projection direction not finite or not longer than 1e-12",
+    )?;
     create_parallel_projection_curves(k, b, curve, dir, opts)
 }
 
@@ -80,8 +97,17 @@ pub fn project_along(
 ///
 /// `InvalidInput` ([`OP`]) for a normal not finite or not longer than `1e-12`; those of
 /// [`create_planar_section_curves`].
-pub fn section_square_to(k: &Kernel, b: &mut Brep, plane_point: Point3, plane_normal: Vec3, opts: &PlanarSectionOptions) -> Result<PlanarSection> {
-    let normal = direction(plane_normal, "a plane normal not finite or not longer than 1e-12")?;
+pub fn section_square_to(
+    k: &Kernel,
+    b: &mut Brep,
+    plane_point: Point3,
+    plane_normal: Vec3,
+    opts: &PlanarSectionOptions,
+) -> Result<PlanarSection> {
+    let normal = direction(
+        plane_normal,
+        "a plane normal not finite or not longer than 1e-12",
+    )?;
     create_planar_section_curves(k, b, plane_point, normal, opts)
 }
 
@@ -101,9 +127,17 @@ mod tests {
         let b = Point3::new(4.0, 6.0, 3.0);
         let l = segment_apart(a, b, 1e-9).unwrap();
         assert_eq!(l.line_point(), a);
-        assert!(refused_here(&segment_apart(a, Point3::new(1.0 + 1e-10, 2.0, 3.0), 1e-9)));
+        assert!(refused_here(&segment_apart(
+            a,
+            Point3::new(1.0 + 1e-10, 2.0, 3.0),
+            1e-9
+        )));
         assert!(refused_here(&segment_apart(a, a, 1e-9)));
-        assert!(refused_here(&segment_apart(a, Point3::new(f64::NAN, 0.0, 0.0), 1e-9)));
+        assert!(refused_here(&segment_apart(
+            a,
+            Point3::new(f64::NAN, 0.0, 0.0),
+            1e-9
+        )));
     }
 
     /// A direction of length 5 is made unit; zero, too short and NaN directions are
@@ -111,13 +145,27 @@ mod tests {
     #[test]
     fn a_direction_is_made_unit_or_refused() {
         let d = direction(Vec3::new(3.0, 4.0, 0.0), "x").unwrap();
-        assert!((d - Vec3::new(0.6, 0.8, 0.0)).length() <= 4.0 * f64::EPSILON, "{d:?}");
-        for v in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1e-13, 0.0, 0.0), Vec3::new(f64::NAN, 1.0, 0.0)] {
+        assert!(
+            (d - Vec3::new(0.6, 0.8, 0.0)).length() <= 4.0 * f64::EPSILON,
+            "{d:?}"
+        );
+        for v in [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1e-13, 0.0, 0.0),
+            Vec3::new(f64::NAN, 1.0, 0.0),
+        ] {
             assert!(refused_here(&direction(v, "x")), "{v:?}");
         }
         let mut k = Kernel::default();
         let mut b = Brep::new_with_infinite_region().unwrap();
-        assert!(refused_here(&revolve(&mut k, &[], Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), 90.0, false)));
+        assert!(refused_here(&revolve(
+            &mut k,
+            &[],
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 0.0),
+            90.0,
+            false
+        )));
         assert!(refused_here(&section_square_to(
             &k,
             &mut b,

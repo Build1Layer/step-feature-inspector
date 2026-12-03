@@ -69,9 +69,10 @@
 
 use crate::error::{ignore_status, Result, SolidError};
 use crate::geom::geom_utility::p1::{
-    self, add_point, determinant_3_vectors, determinate_4x4, intersect_three_planes, line_closest_point, line_coplanar_circle_intersect,
-    line_line_closest_point, line_point_distance, point_perspective_to_plane, point_project_to_plane, segment_point_distance,
-    vec_lin_comb_two_vectors,
+    self, add_point, determinant_3_vectors, determinate_4x4, intersect_three_planes,
+    line_closest_point, line_coplanar_circle_intersect, line_line_closest_point,
+    line_point_distance, point_perspective_to_plane, point_project_to_plane,
+    segment_point_distance, vec_lin_comb_two_vectors,
 };
 use crate::geom::matrix::Matrix;
 use crate::geom::tol::{in_tol, is_zero, tol3d, ZONE_TOL_3D};
@@ -84,7 +85,11 @@ use crate::error::SM_ERR;
 
 /// `SM_ERR` from `operation`.
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 // ---- types ---------------------------------------------------------------------------
@@ -167,7 +172,11 @@ pub struct SegmentHits {
 
 impl SegmentHits {
     fn set(&mut self, i: usize, p1: f64, p2: f64, dist: f64) {
-        if let (Some(a), Some(b), Some(d)) = (self.params1.get_mut(i), self.params2.get_mut(i), self.distances.get_mut(i)) {
+        if let (Some(a), Some(b), Some(d)) = (
+            self.params1.get_mut(i),
+            self.params2.get_mut(i),
+            self.distances.get_mut(i),
+        ) {
             *a = p1;
             *b = p2;
             *d = dist;
@@ -274,7 +283,11 @@ struct BestFitLine {
 }
 
 /// `smgu_BestFitLineToPoints` with `pOptM`.
-fn best_fit_line_to_points(points: &[Point3], tol: f64, use_scatter_eigenvector: bool) -> Result<BestFitLine> {
+fn best_fit_line_to_points(
+    points: &[Point3],
+    tol: f64,
+    use_scatter_eigenvector: bool,
+) -> Result<BestFitLine> {
     let r = p1::best_fit_line_to_points_opt_in(points, tol, use_scatter_eigenvector)?;
     Ok(BestFitLine {
         set_type: r.set_type,
@@ -288,7 +301,12 @@ fn best_fit_line_to_points(points: &[Point3], tol: f64, use_scatter_eigenvector:
 
 /// `sm_AddClosestPoint` on the arrays of a [`SegmentHits`].
 fn add_closest_point(dist: f64, param1: f64, param2: f64, tol: f64, hits: &mut SegmentHits) {
-    let mut cp = p1::ClosestPoints { count: hits.count, params1: hits.params1, params2: hits.params2, distances: hits.distances };
+    let mut cp = p1::ClosestPoints {
+        count: hits.count,
+        params1: hits.params1,
+        params2: hits.params2,
+        distances: hits.distances,
+    };
     cp.add(dist, param1, param2, tol);
     hits.count = cp.count;
     hits.params1 = cp.params1;
@@ -297,13 +315,21 @@ fn add_closest_point(dist: f64, param1: f64, param2: f64, tol: f64, hits: &mut S
 }
 
 /// `smgu_LineIntersectSphere` as upstream's `(rlNumberResults, adResults[3])`.
-fn line_intersect_sphere(line_pnt: Point3, line_vec: Vec3, center: Point3, radius: f64, tol: f64) -> Result<(usize, [f64; 3])> {
-    Ok(match p1::line_intersect_sphere(line_pnt, line_vec, center, radius, tol)? {
-        p1::LineSphere::Miss => (0, [0.0; 3]),
-        p1::LineSphere::Touch(t) => (1, [t, 0.0, 0.0]),
-        p1::LineSphere::Through(t0, t1) => (2, [t0, t1, 0.0]),
-        p1::LineSphere::Grazing(t0, t1, t2) => (3, [t0, t1, t2]),
-    })
+fn line_intersect_sphere(
+    line_pnt: Point3,
+    line_vec: Vec3,
+    center: Point3,
+    radius: f64,
+    tol: f64,
+) -> Result<(usize, [f64; 3])> {
+    Ok(
+        match p1::line_intersect_sphere(line_pnt, line_vec, center, radius, tol)? {
+            p1::LineSphere::Miss => (0, [0.0; 3]),
+            p1::LineSphere::Touch(t) => (1, [t, 0.0, 0.0]),
+            p1::LineSphere::Through(t0, t1) => (2, [t0, t1, 0.0]),
+            p1::LineSphere::Grazing(t0, t1, t2) => (3, [t0, t1, t2]),
+        },
+    )
 }
 
 /// `smgu_3x3Determinate` (coefficient overload) called with the nine entries of `m`
@@ -323,7 +349,12 @@ fn determinant_3x3(m: &[[f64; 3]; 3]) -> f64 {
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn triangle_point_distance(p0: Point3, p1: Point3, p2: Point3, test: Point3) -> Result<TriangleDistance> {
+pub fn triangle_point_distance(
+    p0: Point3,
+    p1: Point3,
+    p2: Point3,
+    test: Point3,
+) -> Result<TriangleDistance> {
     let vec_x = p1 - p0;
     let vec_y = p2 - p0;
     let test_vec = test - p0;
@@ -335,8 +366,17 @@ pub fn triangle_point_distance(p0: Point3, p1: Point3, p2: Point3, test: Point3)
             // collinear points: nearest of the two edges from p0
             let (dist1, u) = segment_point_distance(p0, p1, test);
             let (dist2, v) = segment_point_distance(p0, p2, test);
-            let (distance, closest) = if dist1 <= dist2 { (dist1, p0 + u * vec_x) } else { (dist2, p0 + v * vec_y) };
-            return Ok(TriangleDistance { distance, closest, u, v });
+            let (distance, closest) = if dist1 <= dist2 {
+                (dist1, p0 + u * vec_x)
+            } else {
+                (dist2, p0 + v * vec_y)
+            };
+            return Ok(TriangleDistance {
+                distance,
+                closest,
+                u,
+                v,
+            });
         }
     };
 
@@ -353,7 +393,12 @@ pub fn triangle_point_distance(p0: Point3, p1: Point3, p2: Point3, test: Point3)
     }
 
     let closest = p0 + u * vec_x + v * vec_y;
-    Ok(TriangleDistance { distance: test.distance(closest), closest, u, v })
+    Ok(TriangleDistance {
+        distance: test.distance(closest),
+        closest,
+        u,
+        v,
+    })
 }
 
 /// The four parameter pairs on two lines whose points are `at_distance` apart with
@@ -394,7 +439,10 @@ pub fn line_line_at_distance(
     let a_on2 = dist_along_a * scale2;
     let b_on2 = dist_along_b * scale2;
 
-    Ok(([cl1 + a_on1, cl1 - a_on1, cl1 + b_on1, cl1 - b_on1], [cl2 + a_on2, cl2 - a_on2, cl2 + b_on2, cl2 - b_on2]))
+    Ok((
+        [cl1 + a_on1, cl1 - a_on1, cl1 + b_on1, cl1 - b_on1],
+        [cl2 + a_on2, cl2 - a_on2, cl2 + b_on2, cl2 - b_on2],
+    ))
 }
 
 /// Whether `test` lies within `tolerance` of the segment `[start, end]`, with the
@@ -404,16 +452,31 @@ pub fn line_line_at_distance(
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn is_point_on_segment(start: Point3, end: Point3, test: Point3, tolerance: f64) -> Result<PointOnSegment> {
+pub fn is_point_on_segment(
+    start: Point3,
+    end: Point3,
+    test: Point3,
+    tolerance: f64,
+) -> Result<PointOnSegment> {
     let (distance, parameter) = segment_point_distance(start, end, test);
-    Ok(PointOnSegment { on: distance <= tolerance, distance, parameter })
+    Ok(PointOnSegment {
+        on: distance <= tolerance,
+        distance,
+        parameter,
+    })
 }
 
 // ---- segment / segment ---------------------------------------------------------------
 
 /// Shared tail of the projected and perspective segment intersections (upstream
 /// duplicates it in both functions) on segments already mapped into one plane.
-fn intersect_mapped_segments(start1: Point3, end1: Point3, start2: Point3, end2: Point3, tol: f64) -> Result<SegmentHits> {
+fn intersect_mapped_segments(
+    start1: Point3,
+    end1: Point3,
+    start2: Point3,
+    end2: Point3,
+    tol: f64,
+) -> Result<SegmentHits> {
     let tol2 = tol * tol;
     let mut hits = SegmentHits::default();
 
@@ -560,12 +623,13 @@ pub fn segment_segment_intersect(
     // interior intersection
     let line_vec = line_end - line_start;
     let other_vec = other_end - other_start;
-    let (mut param1, mut param2) = match line_line_closest_point(line_start, line_vec, other_start, other_vec) {
-        Ok(v) => v,
-        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
-        // parallel lines
-        Err(_) => return Ok(points),
-    };
+    let (mut param1, mut param2) =
+        match line_line_closest_point(line_start, line_vec, other_start, other_vec) {
+            Ok(v) => v,
+            Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+            // parallel lines
+            Err(_) => return Ok(points),
+        };
 
     let mut trunc1 = false;
     if param1 < 0.0 {
@@ -663,12 +727,13 @@ pub fn segment_segment_closest_point(
     add_closest_point(dist, 1.0, param, tolerance, &mut hits);
 
     // interior closest point
-    let (mut param1, mut param2) = match line_line_closest_point(line_start, line_vec, other_start, other_vec) {
-        Ok(v) => v,
-        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
-        // parallel lines
-        Err(_) => return Ok(hits),
-    };
+    let (mut param1, mut param2) =
+        match line_line_closest_point(line_start, line_vec, other_start, other_vec) {
+            Ok(v) => v,
+            Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+            // parallel lines
+            Err(_) => return Ok(hits),
+        };
     param1 = param1.clamp(0.0, 1.0);
     param2 = param2.clamp(0.0, 1.0);
     let pnt = line_start + param1 * line_vec;
@@ -700,16 +765,30 @@ pub fn circle_plane_intersect(
     let cross = circle_normal.cross(plane_normal);
     if cross.length_squared() < EFF_ZERO {
         let on_pt = point_project_to_plane(circle_origin, plane_point, plane_normal);
-        return Ok(if on_pt.distance(circle_origin) < tolerance { CurveIntersection::Coincident } else { CurveIntersection::Points(Vec::new()) });
+        return Ok(if on_pt.distance(circle_origin) < tolerance {
+            CurveIntersection::Coincident
+        } else {
+            CurveIntersection::Points(Vec::new())
+        });
     }
 
-    let (line_pt, line_vec) = match intersect_two_planes(circle_origin, circle_normal, plane_point, plane_normal)? {
-        PlanesIntersection::Line { point, direction } => (point, direction),
-        PlanesIntersection::Parallel { .. } => return Err(sm_err(OP)),
-    };
+    let (line_pt, line_vec) =
+        match intersect_two_planes(circle_origin, circle_normal, plane_point, plane_normal)? {
+            PlanesIntersection::Line { point, direction } => (point, direction),
+            PlanesIntersection::Parallel { .. } => return Err(sm_err(OP)),
+        };
 
-    let params = line_coplanar_circle_intersect(line_pt, line_vec, circle_origin, circle_normal, radius, tolerance)?;
-    Ok(CurveIntersection::Points(params.iter().map(|&t| line_pt + t * line_vec).collect()))
+    let params = line_coplanar_circle_intersect(
+        line_pt,
+        line_vec,
+        circle_origin,
+        circle_normal,
+        radius,
+        tolerance,
+    )?;
+    Ok(CurveIntersection::Points(
+        params.iter().map(|&t| line_pt + t * line_vec).collect(),
+    ))
 }
 
 /// Intersects a line with a coplanar ellipse as line parameters
@@ -719,8 +798,19 @@ pub fn circle_plane_intersect(
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn line_coplanar_ellipse_intersect(line_pnt: Point3, line_vec: Vec3, ellipse: &CoplanarEllipse, tolerance: f64) -> Result<Vec<f64>> {
-    let CoplanarEllipse { center, x_axis, x_radius, y_axis, y_radius } = *ellipse;
+pub fn line_coplanar_ellipse_intersect(
+    line_pnt: Point3,
+    line_vec: Vec3,
+    ellipse: &CoplanarEllipse,
+    tolerance: f64,
+) -> Result<Vec<f64>> {
+    let CoplanarEllipse {
+        center,
+        x_axis,
+        x_radius,
+        y_axis,
+        y_radius,
+    } = *ellipse;
     let normal = x_axis.cross(y_axis).unitize_or_z();
 
     // upstream also projects the line to the ellipse plane (always SM_SUCCESS; the
@@ -762,15 +852,20 @@ pub fn sphere_circle_sphere_circle_intersect(
     let Some((line_pt, line_vec)) = planes else {
         // parallel planes: coincident or disjoint
         let dot = (cir1_center - cir2_center).dot(cir1_normal);
-        return Ok(if dot.abs() < tol3d { CurveIntersection::Coincident } else { CurveIntersection::Points(Vec::new()) });
+        return Ok(if dot.abs() < tol3d {
+            CurveIntersection::Coincident
+        } else {
+            CurveIntersection::Points(Vec::new())
+        });
     };
 
-    let (mut count, mut params) = match line_intersect_sphere(line_pt, line_vec, sphere_center, sphere_radius, tol3d) {
-        Ok(v) => v,
-        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
-        // only for a zero line vector, which cannot happen here
-        Err(_) => return Ok(CurveIntersection::Points(Vec::new())),
-    };
+    let (mut count, mut params) =
+        match line_intersect_sphere(line_pt, line_vec, sphere_center, sphere_radius, tol3d) {
+            Ok(v) => v,
+            Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+            // only for a zero line vector, which cannot happen here
+            Err(_) => return Ok(CurveIntersection::Points(Vec::new())),
+        };
 
     if count == 3 {
         // grazing: [first, mid, second] -> drop the mid point
@@ -811,11 +906,22 @@ pub fn sphere_circle_sphere_circle_intersect(
             }
         }
         let best_len = sqrt(best_len);
-        return Ok(if best_len > tol3d { CurveIntersection::Points(Vec::new()) } else { CurveIntersection::Points(vec![best_p1]) });
+        return Ok(if best_len > tol3d {
+            CurveIntersection::Points(Vec::new())
+        } else {
+            CurveIntersection::Points(vec![best_p1])
+        });
     }
 
     // two crossing points, stored in reverse order as upstream does
-    Ok(CurveIntersection::Points(params.iter().take(count).rev().map(|&t| line_pt + t * line_vec).collect()))
+    Ok(CurveIntersection::Points(
+        params
+            .iter()
+            .take(count)
+            .rev()
+            .map(|&t| line_pt + t * line_vec)
+            .collect(),
+    ))
 }
 
 /// Intersects the planes `(p1, unit v1)` and `(p2, unit v2)`
@@ -826,7 +932,12 @@ pub fn sphere_circle_sphere_circle_intersect(
 ///
 /// [`SolidError::InvalidInput`] when a normal is not unit length (within
 /// `SM_EFF_ZERO` on its squared length); propagates the three-plane intersection.
-pub fn intersect_two_planes(p1: Point3, v1: Vec3, p2: Point3, v2: Vec3) -> Result<PlanesIntersection> {
+pub fn intersect_two_planes(
+    p1: Point3,
+    v1: Vec3,
+    p2: Point3,
+    v2: Vec3,
+) -> Result<PlanesIntersection> {
     if (v1.dot(v1) - 1.0).abs() > EFF_ZERO || (v2.dot(v2) - 1.0).abs() > EFF_ZERO {
         return Err(SolidError::InvalidInput {
             operation: "geom::geom_utility::p2::intersect_two_planes",
@@ -842,12 +953,17 @@ pub fn intersect_two_planes(p1: Point3, v1: Vec3, p2: Point3, v2: Vec3) -> Resul
         let scaled_zero = EFF_ZERO * (1.0 + max2(p1.max_dimension(), p2.max_dimension()));
         let dist1 = (p2 - p1).dot(v1);
         let dist2 = (p1 - p2).dot(v2);
-        return Ok(PlanesIntersection::Parallel { coincident: dist1 < scaled_zero && dist2 < scaled_zero });
+        return Ok(PlanesIntersection::Parallel {
+            coincident: dist1 < scaled_zero && dist2 < scaled_zero,
+        });
     }
     let plane3_norm = plane3_norm.unitize()?;
 
     let point = intersect_three_planes(p1, v1, p2, v2, plane3_pnt, plane3_norm)?;
-    Ok(PlanesIntersection::Line { point, direction: plane3_norm })
+    Ok(PlanesIntersection::Line {
+        point,
+        direction: plane3_norm,
+    })
 }
 
 // ---- best fit ------------------------------------------------------------------------
@@ -870,8 +986,16 @@ pub fn best_fit_plane_to_points(points: &[Point3], tol3d: f64) -> Result<BestFit
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn best_fit_plane_to_points_with_kernel(k: &Kernel, points: &[Point3], tol3d: f64) -> Result<BestFitPlane> {
-    best_fit_plane_to_points_opt_in(points, tol3d, k.fixes.best_fit_line_largest_scatter_eigenvector)
+pub fn best_fit_plane_to_points_with_kernel(
+    k: &Kernel,
+    points: &[Point3],
+    tol3d: f64,
+) -> Result<BestFitPlane> {
+    best_fit_plane_to_points_opt_in(
+        points,
+        tol3d,
+        k.fixes.best_fit_line_largest_scatter_eigenvector,
+    )
 }
 
 /// [`best_fit_plane_to_points`] with an explicit opt-in (`use_scatter_eigenvector`) for
@@ -881,7 +1005,11 @@ pub fn best_fit_plane_to_points_with_kernel(k: &Kernel, points: &[Point3], tol3d
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn best_fit_plane_to_points_opt_in(points: &[Point3], tol3d: f64, use_scatter_eigenvector: bool) -> Result<BestFitPlane> {
+pub fn best_fit_plane_to_points_opt_in(
+    points: &[Point3],
+    tol3d: f64,
+    use_scatter_eigenvector: bool,
+) -> Result<BestFitPlane> {
     // upstream ignores this status
     let line = best_fit_line_to_points(points, tol3d, use_scatter_eigenvector)?;
     let mut fit = BestFitPlane {
@@ -909,7 +1037,11 @@ pub fn best_fit_plane_to_points_opt_in(points: &[Point3], tol3d: f64, use_scatte
         }
     }
     fit.max_plane_gap = max_gap;
-    fit.set_type = if max_gap <= tol3d { PointSetType::Planar } else { PointSetType::Scattered };
+    fit.set_type = if max_gap <= tol3d {
+        PointSetType::Planar
+    } else {
+        PointSetType::Scattered
+    };
     Ok(fit)
 }
 
@@ -950,7 +1082,11 @@ pub fn inverse_4x4(a: &[[f64; 4]; 4]) -> Result<[[f64; 4]; 4]> {
         for (c, cell) in inv_row.iter_mut().enumerate() {
             let minor = minor_3x3(a, c, r);
             let cofactor = determinant_3x3(&minor);
-            let signed = if (r + c) % 2 == 1 { -cofactor } else { cofactor };
+            let signed = if (r + c) % 2 == 1 {
+                -cofactor
+            } else {
+                cofactor
+            };
             *cell = signed / det;
         }
     }
@@ -986,7 +1122,10 @@ fn minor_3x3(a: &[[f64; 4]; 4], row: usize, col: usize) -> [[f64; 3]; 3] {
 pub fn frenet_from_derivatives(vals: &[Vec3], n: usize) -> Result<Vec<Vec3>> {
     const OP: &str = "geom::geom_utility::p2::frenet_from_derivatives";
     if n > 3 || vals.len() <= n {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "need n <= 3 and n + 1 derivative vectors" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "need n <= 3 and n + 1 derivative vectors",
+        });
     }
     let get = |i: usize| vals.get(i).copied().unwrap_or(Vec3::ZERO);
     let mut out = vec![get(0)];
@@ -1041,8 +1180,17 @@ pub fn frenet_from_derivatives(vals: &[Vec3], n: usize) -> Result<Vec<Vec3>> {
 /// # Errors
 ///
 /// Only propagates errors of its callees.
-pub fn evaluate_curve_continuity(eval1: &CurveEval, eval2: &CurveEval, continuity_angle_deg: f64) -> Result<ContinuityType> {
-    evaluate_curve_continuity_with(eval1, eval2, continuity_angle_deg, &ContinuityOptions::default())
+pub fn evaluate_curve_continuity(
+    eval1: &CurveEval,
+    eval2: &CurveEval,
+    continuity_angle_deg: f64,
+) -> Result<ContinuityType> {
+    evaluate_curve_continuity_with(
+        eval1,
+        eval2,
+        continuity_angle_deg,
+        &ContinuityOptions::default(),
+    )
 }
 
 /// Options of [`evaluate_curve_continuity_with`]; the default is upstream's test.
@@ -1070,8 +1218,18 @@ pub fn evaluate_curve_continuity_with(
     continuity_angle_deg: f64,
     options: &ContinuityOptions,
 ) -> Result<ContinuityType> {
-    let CurveEval { position: pos1, first: vec1, second: second1, third: third1 } = *eval1;
-    let CurveEval { position: pos2, first: vec2, second: second2, third: third2 } = *eval2;
+    let CurveEval {
+        position: pos1,
+        first: vec1,
+        second: second1,
+        third: third1,
+    } = *eval1;
+    let CurveEval {
+        position: pos2,
+        first: vec2,
+        second: second2,
+        third: third2,
+    } = *eval2;
     let param_eff_zero = ZONE_TOL_3D / 10.0;
 
     let pos1_max = pos1.max_dimension();
@@ -1124,8 +1282,14 @@ pub fn evaluate_curve_continuity_with(
     // G2 (upstream measures the angle of normal 1 with itself)
     let not_g2 = if options.geometric_g2 {
         // the Frenet curvature vectors (both tangents are non-zero here)
-        let k1 = frenet_from_derivatives(&[pos1, vec1, second1], 2)?.get(2).copied().unwrap_or(Vec3::ZERO);
-        let k2 = frenet_from_derivatives(&[pos2, vec2, second2], 2)?.get(2).copied().unwrap_or(Vec3::ZERO);
+        let k1 = frenet_from_derivatives(&[pos1, vec1, second1], 2)?
+            .get(2)
+            .copied()
+            .unwrap_or(Vec3::ZERO);
+        let k2 = frenet_from_derivatives(&[pos2, vec2, second2], 2)?
+            .get(2)
+            .copied()
+            .unwrap_or(Vec3::ZERO);
         let curvature1 = k1.length();
         let curvature2 = k2.length();
         let gap_tol = EFF_ZERO_SQRT / 10.0 * (1.0 + max2(curvature1, curvature2));
@@ -1149,15 +1313,22 @@ pub fn evaluate_curve_continuity_with(
             ang_rad = normal1.angle_between(normal1).unwrap_or(0.0);
         }
         // (as upstream's condition, NaN included)
-        !in_tol(curvature_gap, tol3d(EFF_ZERO_SQRT / 10.0)) || rad_to_deg(ang_rad) > continuity_angle_deg
+        !in_tol(curvature_gap, tol3d(EFF_ZERO_SQRT / 10.0))
+            || rad_to_deg(ang_rad) > continuity_angle_deg
     };
     if not_g2 {
         return Ok(kind);
     }
-    kind = if kind == ContinuityType::G1 { ContinuityType::G1G2 } else { ContinuityType::C1G2 };
+    kind = if kind == ContinuityType::G1 {
+        ContinuityType::G1G2
+    } else {
+        ContinuityType::C1G2
+    };
 
     // C2
-    if kind == ContinuityType::C1G2 && second1.distance(second2) < param_eff_zero * (1.0 + second12_max) {
+    if kind == ContinuityType::C1G2
+        && second1.distance(second2) < param_eff_zero * (1.0 + second12_max)
+    {
         kind = ContinuityType::C1C2;
     }
 
@@ -1175,7 +1346,8 @@ pub fn evaluate_curve_continuity_with(
             scaled_zero = g2_gap;
         }
 
-        let this_scaled_zero = ZONE_TOL_3D / 10.0 * (1.0 + max3(vec12_max, second12_max, third12_max));
+        let this_scaled_zero =
+            ZONE_TOL_3D / 10.0 * (1.0 + max3(vec12_max, second12_max, third12_max));
         scaled_zero = max2(scaled_zero, this_scaled_zero);
         let g3_target = t1 - a1 * a1 * a1 * t2 - 3.0 * a1 * a2 * second2;
         let (g3_gap, _) = line_point_distance(Point3::ZERO, vec2, g3_target);
@@ -1188,7 +1360,8 @@ pub fn evaluate_curve_continuity_with(
             _ => ContinuityType::G1G2G3,
         };
 
-        if kind == ContinuityType::C1C2G3 && t1.distance(t2) < param_eff_zero * (1.0 + third12_max) {
+        if kind == ContinuityType::C1C2G3 && t1.distance(t2) < param_eff_zero * (1.0 + third12_max)
+        {
             kind = ContinuityType::C1C2C3;
         }
     }
@@ -1205,8 +1378,18 @@ mod tests {
 
     #[test]
     fn mult_4x4_identity_and_product() {
-        let id = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
-        let a = [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0], [13.0, 14.0, 15.0, 16.0]];
+        let id = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let a = [
+            [1.0, 2.0, 3.0, 4.0],
+            [5.0, 6.0, 7.0, 8.0],
+            [9.0, 10.0, 11.0, 12.0],
+            [13.0, 14.0, 15.0, 16.0],
+        ];
         assert_eq!(mult_4x4(&a, &id), a);
         assert_eq!(mult_4x4(&id, &a), a);
         let sq = mult_4x4(&a, &a);
@@ -1216,31 +1399,56 @@ mod tests {
 
     #[test]
     fn minor_skips_row_and_column() {
-        let a = [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0], [13.0, 14.0, 15.0, 16.0]];
-        assert_eq!(minor_3x3(&a, 1, 0), [[2.0, 3.0, 4.0], [10.0, 11.0, 12.0], [14.0, 15.0, 16.0]]);
-        assert_eq!(minor_3x3(&a, 3, 2), [[1.0, 2.0, 4.0], [5.0, 6.0, 8.0], [9.0, 10.0, 12.0]]);
+        let a = [
+            [1.0, 2.0, 3.0, 4.0],
+            [5.0, 6.0, 7.0, 8.0],
+            [9.0, 10.0, 11.0, 12.0],
+            [13.0, 14.0, 15.0, 16.0],
+        ];
+        assert_eq!(
+            minor_3x3(&a, 1, 0),
+            [[2.0, 3.0, 4.0], [10.0, 11.0, 12.0], [14.0, 15.0, 16.0]]
+        );
+        assert_eq!(
+            minor_3x3(&a, 3, 2),
+            [[1.0, 2.0, 4.0], [5.0, 6.0, 8.0], [9.0, 10.0, 12.0]]
+        );
     }
 
     #[test]
     fn frenet_low_orders() {
         let vals = [v(1.0, 2.0, 3.0), v(2.0, 0.0, 0.0), v(0.0, 4.0, 0.0)];
         assert_eq!(frenet_from_derivatives(&vals, 0).unwrap(), vec![vals[0]]);
-        assert_eq!(frenet_from_derivatives(&vals, 1).unwrap(), vec![vals[0], vals[1]]);
+        assert_eq!(
+            frenet_from_derivatives(&vals, 1).unwrap(),
+            vec![vals[0], vals[1]]
+        );
         let f = frenet_from_derivatives(&vals, 2).unwrap();
         // ((2,0,0) x (0,4,0)) x (2,0,0) / 16 = (0,16,0)/16
         assert_eq!(f[2], v(0.0, 1.0, 0.0));
         assert!(frenet_from_derivatives(&vals, 3).is_err());
         assert!(frenet_from_derivatives(&vals, 4).is_err());
         let flat = [Vec3::ZERO, Vec3::ZERO, v(1.0, 0.0, 0.0)];
-        assert!(matches!(frenet_from_derivatives(&flat, 2), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            frenet_from_derivatives(&flat, 2),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
     fn frenet_torsion() {
         // straight curve: zero second derivative -> SM_ERR
         let vals = [Vec3::ZERO, v(1.0, 0.0, 0.0), Vec3::ZERO, v(0.0, 0.0, 1.0)];
-        assert!(matches!(frenet_from_derivatives(&vals, 3), Err(SolidError::Upstream { code: 1001, .. })));
-        let vals = [Vec3::ZERO, v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)];
+        assert!(matches!(
+            frenet_from_derivatives(&vals, 3),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
+        let vals = [
+            Vec3::ZERO,
+            v(1.0, 0.0, 0.0),
+            v(0.0, 1.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        ];
         let f = frenet_from_derivatives(&vals, 3).unwrap();
         assert_eq!(f.len(), 4);
     }
@@ -1250,10 +1458,18 @@ mod tests {
         let p = v(1.0, 1.0, 0.0);
         let t = v(1.0, 0.0, 0.0);
         let k = v(0.0, 2.0, 0.0);
-        let ev = |position, first, second, third| CurveEval { position, first, second, third };
+        let ev = |position, first, second, third| CurveEval {
+            position,
+            first,
+            second,
+            third,
+        };
         let e1 = ev(p, t, k, None);
         let c = |p2, t2, k2| evaluate_curve_continuity(&e1, &ev(p2, t2, k2, None), 1.0);
-        assert_eq!(c(v(2.0, 1.0, 0.0), t, k).unwrap(), ContinuityType::Discontinuous);
+        assert_eq!(
+            c(v(2.0, 1.0, 0.0), t, k).unwrap(),
+            ContinuityType::Discontinuous
+        );
         assert_eq!(c(p, Vec3::ZERO, k).unwrap(), ContinuityType::C0);
         assert_eq!(c(p, v(0.0, 1.0, 0.0), k).unwrap(), ContinuityType::C0);
         assert_eq!(c(p, t * 2.0, k * 3.0).unwrap(), ContinuityType::G1);
@@ -1267,18 +1483,46 @@ mod tests {
     #[test]
     fn two_planes_parallel_and_invalid() {
         let z = v(0.0, 0.0, 1.0);
-        assert_eq!(intersect_two_planes(Point3::ZERO, z, v(5.0, 0.0, 0.0), z).unwrap(), PlanesIntersection::Parallel { coincident: true });
-        assert_eq!(intersect_two_planes(Point3::ZERO, z, v(0.0, 0.0, 1.0), -z).unwrap(), PlanesIntersection::Parallel { coincident: false });
-        assert!(matches!(intersect_two_planes(Point3::ZERO, z * 2.0, Point3::ZERO, z), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(intersect_two_planes(Point3::ZERO, z, Point3::ZERO, v(1.0, 0.0, 0.0)).unwrap(), PlanesIntersection::Line { .. }));
+        assert_eq!(
+            intersect_two_planes(Point3::ZERO, z, v(5.0, 0.0, 0.0), z).unwrap(),
+            PlanesIntersection::Parallel { coincident: true }
+        );
+        assert_eq!(
+            intersect_two_planes(Point3::ZERO, z, v(0.0, 0.0, 1.0), -z).unwrap(),
+            PlanesIntersection::Parallel { coincident: false }
+        );
+        assert!(matches!(
+            intersect_two_planes(Point3::ZERO, z * 2.0, Point3::ZERO, z),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            intersect_two_planes(Point3::ZERO, z, Point3::ZERO, v(1.0, 0.0, 0.0)).unwrap(),
+            PlanesIntersection::Line { .. }
+        ));
     }
 
     #[test]
     fn sphere_circles_parallel() {
         let z = v(0.0, 0.0, 1.0);
-        let r = sphere_circle_sphere_circle_intersect(Point3::ZERO, 2.0, v(0.0, 0.0, 1.0), z, v(0.0, 0.0, 1.0), z, 1e-6);
+        let r = sphere_circle_sphere_circle_intersect(
+            Point3::ZERO,
+            2.0,
+            v(0.0, 0.0, 1.0),
+            z,
+            v(0.0, 0.0, 1.0),
+            z,
+            1e-6,
+        );
         assert_eq!(r.unwrap(), CurveIntersection::Coincident);
-        let r = sphere_circle_sphere_circle_intersect(Point3::ZERO, 2.0, v(0.0, 0.0, 1.0), z, v(0.0, 0.0, -1.0), z, 1e-6);
+        let r = sphere_circle_sphere_circle_intersect(
+            Point3::ZERO,
+            2.0,
+            v(0.0, 0.0, 1.0),
+            z,
+            v(0.0, 0.0, -1.0),
+            z,
+            1e-6,
+        );
         assert_eq!(r.unwrap(), CurveIntersection::Points(Vec::new()));
     }
 
@@ -1288,7 +1532,10 @@ mod tests {
         let x = v(1.0, 0.0, 0.0);
         let y = v(0.0, 1.0, 0.0);
         assert_eq!(triangle_point_distance(p, x, y, p).unwrap().distance, 0.0);
-        assert_eq!(segment_segment_intersect(p, x, p, y, 1e-6).unwrap(), vec![p]);
+        assert_eq!(
+            segment_segment_intersect(p, x, p, y, 1e-6).unwrap(),
+            vec![p]
+        );
         let fit = best_fit_plane_to_points(&[p, x, y, v(1.0, 1.0, 0.0)], 1e-6).unwrap();
         assert_eq!(fit.set_type, PointSetType::Planar);
         let zero = mult_4x4(&[[1.0; 4]; 4], &[[0.0; 4]; 4]);
@@ -1300,17 +1547,27 @@ mod tests {
     /// Frenet curvatures and the two normals.
     #[test]
     fn issue_933_geometric_g2_continuity() {
-        let ev = |first, second| CurveEval { position: v(1.0, 1.0, 0.0), first, second, third: None };
+        let ev = |first, second| CurveEval {
+            position: v(1.0, 1.0, 0.0),
+            first,
+            second,
+            third: None,
+        };
         let on = ContinuityOptions { geometric_g2: true };
         let off = ContinuityOptions::default();
-        let c = |a: &CurveEval, b: &CurveEval, o: &ContinuityOptions| evaluate_curve_continuity_with(a, b, 1.0, o).unwrap();
+        let c = |a: &CurveEval, b: &CurveEval, o: &ContinuityOptions| {
+            evaluate_curve_continuity_with(a, b, 1.0, o).unwrap()
+        };
 
         // #933: equal tangents and curvatures, opposite normals: not G2
         let up = ev(v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0));
         let down = ev(v(1.0, 0.0, 0.0), v(0.0, -1.0, 0.0));
         assert_eq!(c(&up, &down, &off), ContinuityType::C1G2);
         assert_eq!(c(&up, &down, &on), ContinuityType::C1);
-        assert_eq!(evaluate_curve_continuity(&up, &down, 1.0).unwrap(), ContinuityType::C1G2);
+        assert_eq!(
+            evaluate_curve_continuity(&up, &down, 1.0).unwrap(),
+            ContinuityType::C1G2
+        );
 
         // #838: the same circle of radius 1 at twice the parameter speed (|P''| = 4):
         // geometrically G2
@@ -1334,11 +1591,17 @@ mod tests {
         let col = [-3.0, -1.0, 0.5, 3.5].map(|t| v(-1.0, 2.0, 0.5) + t * dir);
 
         let def_col = best_fit_plane_to_points(&col, 1e-6).unwrap();
-        assert_eq!(best_fit_plane_to_points_with_kernel(&k_def, &col, 1e-6).unwrap(), def_col);
+        assert_eq!(
+            best_fit_plane_to_points_with_kernel(&k_def, &col, 1e-6).unwrap(),
+            def_col
+        );
         assert_eq!(def_col.set_type, PointSetType::Planar);
 
         let opt_col = best_fit_plane_to_points_with_kernel(&k_opt, &col, 1e-6).unwrap();
-        assert_eq!(best_fit_plane_to_points_opt_in(&col, 1e-6, true).unwrap(), opt_col);
+        assert_eq!(
+            best_fit_plane_to_points_opt_in(&col, 1e-6, true).unwrap(),
+            opt_col
+        );
         assert_eq!(opt_col.set_type, PointSetType::Linear);
         assert!(opt_col.normal.dot(unit_dir).abs() > 1.0 - 1e-12);
         assert!(opt_col.max_plane_gap < 1e-14);
@@ -1348,7 +1611,12 @@ mod tests {
         let u1 = v(2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0);
         let u2 = n_unit.cross(u1);
         let c0 = v(1.0, 0.0, 2.0);
-        let planar = [c0 - 3.0 * u1 - 1.0 * u2, c0 + 3.0 * u1 - 1.0 * u2, c0 + 3.0 * u1 + 1.0 * u2, c0 - 3.0 * u1 + 1.0 * u2];
+        let planar = [
+            c0 - 3.0 * u1 - 1.0 * u2,
+            c0 + 3.0 * u1 - 1.0 * u2,
+            c0 + 3.0 * u1 + 1.0 * u2,
+            c0 - 3.0 * u1 + 1.0 * u2,
+        ];
         let p_def = best_fit_plane_to_points(&planar, 1e-6).unwrap();
         let p_opt = best_fit_plane_to_points_with_kernel(&k_opt, &planar, 1e-6).unwrap();
         assert_eq!(p_def.set_type, PointSetType::Planar);
@@ -1357,7 +1625,12 @@ mod tests {
         assert!(p_opt.max_plane_gap < 1e-13);
 
         // Non-coplanar 3D tetrahedron stays Scattered in both modes.
-        let tetra = [v(0.0, 0.0, 0.0), v(4.0, 0.0, 0.0), v(0.0, 3.0, 0.0), v(0.0, 0.0, 2.0)];
+        let tetra = [
+            v(0.0, 0.0, 0.0),
+            v(4.0, 0.0, 0.0),
+            v(0.0, 3.0, 0.0),
+            v(0.0, 0.0, 2.0),
+        ];
         let s_def = best_fit_plane_to_points(&tetra, 1e-6).unwrap();
         let s_opt = best_fit_plane_to_points_with_kernel(&k_opt, &tetra, 1e-6).unwrap();
         assert_eq!(s_def.set_type, PointSetType::Scattered);

@@ -1,7 +1,7 @@
 //! The side walls of a draft extrusion that keep their curvature at the profile's
-//! corners, or continue as their tangent planes there (upstream fork change).
+//! corners, or continue as their tangent planes there (SolidCraft change).
 //!
-//! Upstream: none at the pin. Ported from the upstream fork of SMLib
+//! Upstream: none at the pin. Ported from the SolidCraft fork of SMLib
 //! (tangency-labs/smlib 54148db "draft corners that keep the curves' curvature" and
 //! e8f23e0 "the tangent draft corner continues lines' and arcs' walls as their
 //! tangent planes"), `source/SMLib/src/SmPrimitiveCreation.cpp`.
@@ -83,7 +83,7 @@ use crate::topology::BrepId;
 
 const OP: &str = "primitive::primitive_creation::p2::taper_walls";
 
-/// Why a draft corner could not be closed (`SmTaperCornerRefusal`, upstream fork change).
+/// Why a draft corner could not be closed (`SmTaperCornerRefusal`, SolidCraft change).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TaperCornerRefusal {
     /// `SM_TCR_APART`: the continued curves do not meet.
@@ -347,7 +347,15 @@ fn wall_curve(w: &Wall, f: f64, h: Vec3) -> Result<BSplineCurve> {
         mults.push(2);
         knots.push(w.lo);
         knots.push(w.hi);
-        return canonical(3, 1, &points, BSplineCurveForm::PolylineForm, &mults, &knots, None);
+        return canonical(
+            3,
+            1,
+            &points,
+            BSplineCurveForm::PolylineForm,
+            &mults,
+            &knots,
+            None,
+        );
     }
     let r = w.radius - f * w.shrink;
     let c = w.center + f * h;
@@ -372,7 +380,15 @@ fn wall_curve(w: &Wall, f: f64, h: Vec3) -> Result<BSplineCurve> {
     }
     knots.push(at(&w.breaks, n.wrapping_sub(1))?);
     mults.push(3);
-    canonical(3, 2, &points, BSplineCurveForm::CircularArc, &mults, &knots, Some(&weights))
+    canonical(
+        3,
+        2,
+        &points,
+        BSplineCurveForm::CircularArc,
+        &mults,
+        &knots,
+        Some(&weights),
+    )
 }
 
 /// Bernstein coefficients of the product of two quadratics (`sm_Quartic`).
@@ -437,7 +453,10 @@ fn seam_angles(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, near: f64) -> (f64, f64)
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     let turns = half_quadratic_roots(qa, qb, qc, qa.abs() + qb.abs() + qc.abs());
-    for t in [0.0, 1.0].into_iter().chain(turns.into_iter().filter(|t| *t > 0.0 && *t < 1.0)) {
+    for t in [0.0, 1.0]
+        .into_iter()
+        .chain(turns.into_iter().filter(|t| *t > 0.0 && *t < 1.0))
+    {
         let ang = angle(w, in_plane(seam_point(seam, t)), near);
         lo = min2(lo, ang);
         hi = max2(hi, ang);
@@ -451,7 +470,17 @@ fn seam_angles(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, near: f64) -> (f64, f64)
 /// crosses from one span to the next, each piece the rational quartic of its span.
 /// `SM_ERR` when a piece leaves its span or a weight is not positive.
 #[allow(clippy::too_many_arguments)] // the fork's arguments, and the WR-571 mode
-fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: f64, v0: f64, v_scale: f64, apex: bool) -> Result<BSplineCurve> {
+fn seam_pcurve(
+    w: &Wall,
+    seam: &Seam,
+    n: Vec3,
+    h: Vec3,
+    [u0, u1]: [f64; 2],
+    t0: f64,
+    v0: f64,
+    v_scale: f64,
+    apex: bool,
+) -> Result<BSplineCurve> {
     let cp = [seam.p, seam.s, seam.x];
     let sw = [1.0, seam.weight, 1.0];
     let height = h.dot(n);
@@ -467,10 +496,22 @@ fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: 
         for ((c, f), wk) in cp.iter().zip(sf).zip(sw) {
             let q = *c - f * h;
             let t = (q - w.start - f * w.offset).dot(w.dir);
-            points.push(Point3::new(u0 + f * (u1 - u0), v0 + (t - t0) * v_scale, 0.0));
+            points.push(Point3::new(
+                u0 + f * (u1 - u0),
+                v0 + (t - t0) * v_scale,
+                0.0,
+            ));
             weights.push(wk);
         }
-        return canonical(2, 2, &points, BSplineCurveForm::Unspecified, &[3, 3], &knots, Some(&weights));
+        return canonical(
+            2,
+            2,
+            &points,
+            BSplineCurveForm::Unspecified,
+            &[3, 3],
+            &knots,
+            Some(&weights),
+        );
     }
     // a cone: in each span of the wall's surface the seam crosses, its piece's pcurve is a
     // rational quartic (the span's parameter is a Moebius map of tan of the half angle, a
@@ -496,7 +537,11 @@ fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: 
             let dir = db_ang.cos() * w.x + db_ang.sin() * w.y;
             let mut c = [0.0; 3];
             let mut d = [0.0; 3];
-            for ((ck, dk), ((p, f), wk)) in c.iter_mut().zip(d.iter_mut()).zip(cp.iter().zip(sf).zip(sw)) {
+            for ((ck, dk), ((p, f), wk)) in c
+                .iter_mut()
+                .zip(d.iter_mut())
+                .zip(cp.iter().zip(sf).zip(sw))
+            {
                 let r = *p - f * h - w.center;
                 *ck = wk * r.dot(nrm);
                 *dk = wk * r.dot(dir);
@@ -577,7 +622,9 @@ fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: 
             let rho = w.radius - f * w.shrink;
             let dx = r.dot(xm);
             let dy = r.dot(ym);
-            if let (Some(nk), Some(dk), Some(uk), Some(tk)) = (num.get_mut(k), den.get_mut(k), su.get_mut(k), wt.get_mut(k)) {
+            if let (Some(nk), Some(dk), Some(uk), Some(tk)) =
+                (num.get_mut(k), den.get_mut(k), su.get_mut(k), wt.get_mut(k))
+            {
                 *nk = qw * (dy + tan_q * (rho + dx));
                 *dk = qw * 2.0 * tan_q * (rho + dx);
                 *uk = qw * (u0 + f * (u1 - u0));
@@ -588,7 +635,11 @@ fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: 
         let u4 = quartic(su, den);
         let t4 = quartic(num, wt);
         // the pieces join with one weight: scale this piece's to the last one's end
-        let scale = if piece == 0 || !(d4[0] > 0.0) { 1.0 } else { prev_w / d4[0] };
+        let scale = if piece == 0 || !(d4[0] > 0.0) {
+            1.0
+        } else {
+            prev_w / d4[0]
+        };
         for (k, ((dk, uk), tk)) in d4.iter().zip(u4).zip(t4).enumerate() {
             if !(*dk > 0.0) {
                 return Err(SolidError::sm_err(OP));
@@ -609,18 +660,44 @@ fn seam_pcurve(w: &Wall, seam: &Seam, n: Vec3, h: Vec3, [u0, u1]: [f64; 2], t0: 
         prev_w = d4[4] * scale;
     }
     let last = cuts.len().saturating_sub(1);
-    let mults: Vec<usize> = (0..cuts.len()).map(|k| if k == 0 || k == last { 5 } else { 4 }).collect();
-    canonical(2, 4, &points, BSplineCurveForm::Unspecified, &mults, &cuts, Some(&weights))
+    let mults: Vec<usize> = (0..cuts.len())
+        .map(|k| if k == 0 || k == last { 5 } else { 4 })
+        .collect();
+    canonical(
+        2,
+        4,
+        &points,
+        BSplineCurveForm::Unspecified,
+        &mults,
+        &cuts,
+        Some(&weights),
+    )
 }
 
 /// A 2D line from `(ua, va)` to `(ub, vb)` over `[t0, t1]` (`sm_DraftIsoPcurve`).
 fn iso_pcurve(ua: f64, va: f64, ub: f64, vb: f64, t0: f64, t1: f64) -> Result<BSplineCurve> {
-    canonical(2, 1, &[Point3::new(ua, va, 0.0), Point3::new(ub, vb, 0.0)], BSplineCurveForm::PolylineForm, &[2, 2], &[t0, t1], None)
+    canonical(
+        2,
+        1,
+        &[Point3::new(ua, va, 0.0), Point3::new(ub, vb, 0.0)],
+        BSplineCurveForm::PolylineForm,
+        &[2, 2],
+        &[t0, t1],
+        None,
+    )
 }
 
 /// The seam as a curve: the rational quadratic on `[0, 1]` (`sm_DraftSeamCurve`).
 fn seam_curve(seam: &Seam) -> Result<BSplineCurve> {
-    canonical(3, 2, &[seam.p, seam.s, seam.x], BSplineCurveForm::Unspecified, &[3, 3], &[0.0, 1.0], Some(&[1.0, seam.weight, 1.0]))
+    canonical(
+        3,
+        2,
+        &[seam.p, seam.s, seam.x],
+        BSplineCurveForm::Unspecified,
+        &[3, 3],
+        &[0.0, 1.0],
+        Some(&[1.0, seam.weight, 1.0]),
+    )
 }
 
 /// An arc's wall as its exact cone, in the cone's own parametrization (`sm_DraftCone`,
@@ -641,8 +718,19 @@ fn draft_cone(k: &Kernel, w: &Wall, h: Vec3) -> Result<Option<Cone>> {
     // the top with the linear direction run top to bottom (the cone's `inside_out`)
     let down = along < 0.0;
     let origin = Axis2Placement::new(if down { w.center + h } else { w.center }, w.x, w.y);
-    let mut cone = Cone::create_canonical(k, &origin, if down { r1 } else { r0 }, if down { r0 } else { r1 }, along.abs(), true, down)?;
-    cone.adjust_step_uv_domain(k, &Extent2d::from_bounds(rad_to_deg(w.lo), 0.0, rad_to_deg(w.hi), along.abs()))?;
+    let mut cone = Cone::create_canonical(
+        k,
+        &origin,
+        if down { r1 } else { r0 },
+        if down { r0 } else { r1 },
+        along.abs(),
+        true,
+        down,
+    )?;
+    cone.adjust_step_uv_domain(
+        k,
+        &Extent2d::from_bounds(rad_to_deg(w.lo), 0.0, rad_to_deg(w.hi), along.abs()),
+    )?;
     Ok(Some(cone))
 }
 
@@ -659,7 +747,13 @@ fn on_cone(w: &Wall, h: Vec3) -> bool {
 /// finds the face's domain its surface's and keeps its exact pcurves. The reach padded
 /// past the seams leaves the face short of its surface, which `ShrinkGeometry` trims,
 /// removing every trim curve to project the edges again (#2497). `None` otherwise.
-fn cone_face_angles<'s>(k: &Kernel, w: &Wall, seams: impl IntoIterator<Item = (&'s Seam, f64)>, n: Vec3, h: Vec3) -> Option<(f64, f64)> {
+fn cone_face_angles<'s>(
+    k: &Kernel,
+    w: &Wall,
+    seams: impl IntoIterator<Item = (&'s Seam, f64)>,
+    n: Vec3,
+    h: Vec3,
+) -> Option<(f64, f64)> {
     if !k.fixes.keep_exact_pcurves || !on_cone(w, h) {
         return None;
     }
@@ -675,7 +769,9 @@ fn cone_face_angles<'s>(k: &Kernel, w: &Wall, seams: impl IntoIterator<Item = (&
 
 /// The tangent at `t` (`Evaluate(t, 1, TRUE, v)`), `None` when it fails.
 fn tangent(k: &Kernel, c: &Curve, t: f64) -> Option<Vec3> {
-    c.evaluate(k, t, 1, true, true).ok().and_then(|v| v.get(1).copied())
+    c.evaluate(k, t, 1, true, true)
+        .ok()
+        .and_then(|v| v.get(1).copied())
 }
 
 /// Whether the profile, its segments in `composite`, has a sharp corner
@@ -685,8 +781,12 @@ pub(super) fn has_corner(k: &Kernel, composite: &CompositeCurve, n: Vec3) -> boo
     let count = canon.curves.len();
     for i in 0..count {
         let prev = (i + count - 1) % count;
-        let (Some(a), Some(b), Some(&sa), Some(&sb)) = (canon.curves.get(prev), canon.curves.get(i), canon.senses.get(prev), canon.senses.get(i))
-        else {
+        let (Some(a), Some(b), Some(&sa), Some(&sb)) = (
+            canon.curves.get(prev),
+            canon.curves.get(i),
+            canon.senses.get(prev),
+            canon.senses.get(i),
+        ) else {
             return false;
         };
         let (ia, ib) = (a.natural_interval(), b.natural_interval());
@@ -715,7 +815,12 @@ pub(super) fn has_corner(k: &Kernel, composite: &CompositeCurve, n: Vec3) -> boo
 /// The line or circle among `inputs` that the profile's segment `c` is (its copy,
 /// split at tangent breaks, is a plain B-spline; a line or a circle has none, so it is
 /// the one with the same ends and middle), or `None` (`sm_DraftInput`).
-fn draft_input<'a>(k: &Kernel, c: &Curve, inputs: &'a [Curve], tol: f64) -> Result<Option<&'a Curve>> {
+fn draft_input<'a>(
+    k: &Kernel,
+    c: &Curve,
+    inputs: &'a [Curve],
+    tol: f64,
+) -> Result<Option<&'a Curve>> {
     let ivl = c.natural_interval();
     let start = c.evaluate_point(k, ivl.min())?;
     let end = c.evaluate_point(k, ivl.max())?;
@@ -726,9 +831,12 @@ fn draft_input<'a>(k: &Kernel, c: &Curve, inputs: &'a [Curve], tol: f64) -> Resu
         }
         let j = input.natural_interval();
         // (GetEnds' status is ignored)
-        let (a, b) = input.ends(k).map_or((Point3::ZERO, Point3::ZERO), |e| (e.start, e.end));
+        let (a, b) = input
+            .ends(k)
+            .map_or((Point3::ZERO, Point3::ZERO), |e| (e.start, e.end));
         let m = input.evaluate_point(k, j.mid())?;
-        let ends = (a.distance(start) <= tol && b.distance(end) <= tol) || (b.distance(start) <= tol && a.distance(end) <= tol);
+        let ends = (a.distance(start) <= tol && b.distance(end) <= tol)
+            || (b.distance(start) <= tol && a.distance(end) <= tol);
         if ends && m.distance(mid) <= tol {
             return Ok(Some(input));
         }
@@ -738,7 +846,12 @@ fn draft_input<'a>(k: &Kernel, c: &Curve, inputs: &'a [Curve], tol: f64) -> Resu
 
 /// Whether every segment of the profile `composite` is a line or an arc among
 /// `inputs` (`sm_DraftLinesAndArcs`).
-pub(super) fn lines_and_arcs(k: &Kernel, composite: &CompositeCurve, inputs: &[Curve], tol: f64) -> Result<bool> {
+pub(super) fn lines_and_arcs(
+    k: &Kernel,
+    composite: &CompositeCurve,
+    inputs: &[Curve],
+    tol: f64,
+) -> Result<bool> {
     for c in composite.canonical().curves {
         if draft_input(k, c, inputs, tol)?.is_none() {
             return Ok(false);
@@ -779,9 +892,24 @@ pub(super) struct WallsInput<'a> {
 
 /// The walls of the profile, read from its segments (the first loop of
 /// `sm_CreateCurvatureKeepingWalls`).
-fn read_walls(k: &Kernel, input: &WallsInput<'_>) -> Result<core::result::Result<Vec<Wall>, CornerRefusal>> {
-    let WallsInput { composite, inputs, normal: n, offset, side, tol, .. } = *input;
-    let side = if side == OffsetDirection::LeftHandSide { 1.0 } else { -1.0 };
+fn read_walls(
+    k: &Kernel,
+    input: &WallsInput<'_>,
+) -> Result<core::result::Result<Vec<Wall>, CornerRefusal>> {
+    let WallsInput {
+        composite,
+        inputs,
+        normal: n,
+        offset,
+        side,
+        tol,
+        ..
+    } = *input;
+    let side = if side == OffsetDirection::LeftHandSide {
+        1.0
+    } else {
+        -1.0
+    };
     let canon = composite.canonical();
     let mut walls = Vec::new();
     for (pc, &sense) in canon.curves.iter().zip(&canon.senses) {
@@ -794,7 +922,9 @@ fn read_walls(k: &Kernel, input: &WallsInput<'_>) -> Result<core::result::Result
         let t = if sense { v1 } else { -v1 };
         let found = draft_input(k, pc, inputs, tol)?;
         match found.map(Curve::kind) {
-            Some(CurveKind::Ellipse(circle)) if found.is_some_and(|c| c.is_kind_of(CIRCLE_TYPE)) => {
+            Some(CurveKind::Ellipse(circle))
+                if found.is_some_and(|c| c.is_kind_of(CIRCLE_TYPE)) =>
+            {
                 let frame = circle.position();
                 w.arc = true;
                 w.center = frame.origin();
@@ -802,7 +932,11 @@ fn read_walls(k: &Kernel, input: &WallsInput<'_>) -> Result<core::result::Result
                 w.x = frame.x_axis().unitize()?;
                 let kk = w.x.cross(frame.y_axis()).unitize()?;
                 // counterclockwise about the axis it is run along
-                w.axis = if kk.cross(w.start - w.center).dot(t) >= 0.0 { kk } else { -kk };
+                w.axis = if kk.cross(w.start - w.center).dot(t) >= 0.0 {
+                    kk
+                } else {
+                    -kk
+                };
                 w.y = w.axis.cross(w.x);
                 w.shrink = side * n.dot(w.axis) * offset;
                 w.start_ang = angle(&w, w.start, 0.0);
@@ -812,7 +946,10 @@ fn read_walls(k: &Kernel, input: &WallsInput<'_>) -> Result<core::result::Result
                 }
                 if w.radius - w.shrink <= tol {
                     let corner = pc.evaluate_point(k, ivl.mid())?;
-                    return Ok(Err(CornerRefusal { reason: TaperCornerRefusal::WallCloses, corner }));
+                    return Ok(Err(CornerRefusal {
+                        reason: TaperCornerRefusal::WallCloses,
+                        corner,
+                    }));
                 }
             }
             Some(_) => {
@@ -821,7 +958,10 @@ fn read_walls(k: &Kernel, input: &WallsInput<'_>) -> Result<core::result::Result
                 w.offset = side * offset * n.cross(w.dir);
             }
             None => {
-                return Ok(Err(CornerRefusal { reason: TaperCornerRefusal::NotExact, corner: w.start }));
+                return Ok(Err(CornerRefusal {
+                    reason: TaperCornerRefusal::NotExact,
+                    corner: w.start,
+                }));
             }
         }
         walls.push(w);
@@ -885,14 +1025,28 @@ fn lean_offsets(walls: &mut [Wall], n: Vec3, d: Vec3) {
 /// Tangent planes: where a corner opens a gap, an arc's end continues along its
 /// tangent line, a wall of no length on the profile (a line's wall continues as
 /// itself) (the `bTangent` step of `sm_CreateCurvatureKeepingWalls`).
-fn with_tangent_planes(walls: &[Wall], n: Vec3, d: Vec3, offset: f64, side: f64) -> Result<Vec<Wall>> {
+fn with_tangent_planes(
+    walls: &[Wall],
+    n: Vec3,
+    d: Vec3,
+    offset: f64,
+    side: f64,
+) -> Result<Vec<Wall>> {
     let count = walls.len();
     let mut out = Vec::new();
     for i in 0..count {
         let a = at_ref(walls, (i + count - 1) % count)?;
         let b = at_ref(walls, i)?;
-        let ta = if a.arc { a.axis.cross(b.start - a.center) } else { a.dir };
-        let tb = if b.arc { b.axis.cross(b.start - b.center) } else { b.dir };
+        let ta = if a.arc {
+            a.axis.cross(b.start - a.center)
+        } else {
+            a.dir
+        };
+        let tb = if b.arc {
+            b.axis.cross(b.start - b.center)
+        } else {
+            b.dir
+        };
         let ta = ta.unitize()?;
         let tb = tb.unitize()?;
         let turn = n.ccw_angle_between(ta, tb)?;
@@ -925,7 +1079,11 @@ fn with_tangent_planes(walls: &[Wall], n: Vec3, d: Vec3, offset: f64, side: f64)
 /// The unit tangent of `w`'s section at `q` (in the profile's plane), the way the
 /// profile runs (`sm_DraftTangent`).
 fn tangent_at(w: &Wall, q: Point3) -> Result<Vec3> {
-    let t = if w.arc { w.axis.cross(q - w.center) } else { w.dir };
+    let t = if w.arc {
+        w.axis.cross(q - w.center)
+    } else {
+        w.dir
+    };
     t.unitize()
 }
 
@@ -934,7 +1092,14 @@ fn tangent_at(w: &Wall, q: Point3) -> Result<Vec3> {
 /// through them with the walls' common tangents there, through their crossing halfway
 /// up. A seam that is not that conic (checked on both walls) is refused
 /// (`sm_DraftSharpSeam`).
-fn sharp_seam(a: &Wall, b: &Wall, n: Vec3, h: Vec3, tol: f64, seam: &mut Seam) -> Result<core::result::Result<(), CornerRefusal>> {
+fn sharp_seam(
+    a: &Wall,
+    b: &Wall,
+    n: Vec3,
+    h: Vec3,
+    tol: f64,
+    seam: &mut Seam,
+) -> Result<core::result::Result<(), CornerRefusal>> {
     let height = h.dot(n);
     let p2 = seam.p - seam.f0 * h;
     let x2 = seam.x - seam.f1 * h;
@@ -1037,7 +1202,13 @@ struct Piece {
 fn piece_at(walls: &[Wall], piece: &Piece, n: Vec3, h: Vec3, f: f64) -> Result<Option<Point3>> {
     let base = piece.seam.p - piece.seam.f0 * h;
     match piece.kind {
-        PieceKind::Crossing => Ok(crossing(at_ref(walls, piece.a)?, at_ref(walls, piece.b)?, f, n, base)),
+        PieceKind::Crossing => Ok(crossing(
+            at_ref(walls, piece.a)?,
+            at_ref(walls, piece.b)?,
+            f,
+            n,
+            base,
+        )),
         PieceKind::Ridge => Ok(Some(base)),
         PieceKind::Ruling => {
             let wb = at_ref(walls, piece.b)?;
@@ -1072,7 +1243,10 @@ impl Sections<'_> {
     /// Piece `p` ends at `f`, at the point `q` of the profile's plane.
     fn end(&mut self, p: usize, f: f64, q: Point3) -> Result<()> {
         let h = self.h;
-        let piece = self.pieces.get_mut(p).ok_or_else(|| SolidError::sm_err(OP))?;
+        let piece = self
+            .pieces
+            .get_mut(p)
+            .ok_or_else(|| SolidError::sm_err(OP))?;
         piece.seam.x = q + f * h;
         piece.seam.f1 = f;
         Ok(())
@@ -1084,12 +1258,17 @@ impl Sections<'_> {
     /// `None` when a crossing is missing.
     fn length(&self, w: usize, f: f64, start: &mut f64, hint: f64) -> Result<Option<f64>> {
         let wall = at_ref(self.walls, w)?;
-        let (Some(xa), Some(xb)) = (self.at(at(&self.ins, w)?, f)?, self.at(at(&self.outs, w)?, f)?) else {
+        let (Some(xa), Some(xb)) = (
+            self.at(at(&self.ins, w)?, f)?,
+            self.at(at(&self.outs, w)?, f)?,
+        ) else {
             return Ok(None);
         };
         if !wall.arc {
             *start = (xa - wall.start - f * wall.offset).dot(wall.dir);
-            return Ok(Some((xb - wall.start - f * wall.offset).dot(wall.dir) - *start));
+            return Ok(Some(
+                (xb - wall.start - f * wall.offset).dot(wall.dir) - *start,
+            ));
         }
         *start = angle(wall, xa, *start);
         Ok(Some(angle(wall, xb, *start + hint) - *start))
@@ -1138,9 +1317,25 @@ impl EdgeLoop {
 
     /// A seam's curve and pcurve on wall `w`; `Some(corner)` when the pcurve cannot be
     /// made (refused at the seam's low end, in the profile's plane).
-    fn seam(&mut self, w: &Wall, seam: &Seam, frame: &PcurveFrame, orient: OrientType) -> Result<Option<Point3>> {
+    fn seam(
+        &mut self,
+        w: &Wall,
+        seam: &Seam,
+        frame: &PcurveFrame,
+        orient: OrientType,
+    ) -> Result<Option<Point3>> {
         let curve = seam_curve(seam)?;
-        let pcurve = match seam_pcurve(w, seam, frame.n, frame.h, frame.u, w.lo, frame.v0, frame.v_scale, true) {
+        let pcurve = match seam_pcurve(
+            w,
+            seam,
+            frame.n,
+            frame.h,
+            frame.u,
+            w.lo,
+            frame.v0,
+            frame.v_scale,
+            true,
+        ) {
             Ok(pc) => pc,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Ok(Some(seam.p - seam.f0 * frame.h)),
@@ -1175,7 +1370,14 @@ fn walls_closing_at_apexes(
     // The section at every height is the walls' sections, each from where it crosses the
     // wall before to where it crosses the wall after. Piece i starts at the profile's
     // corner where wall i-1 ends and wall i starts; each event ends pieces and starts one.
-    let mut sections = Sections { walls: &walls, pieces: Vec::new(), ins: vec![0; count], outs: vec![0; count], n, h };
+    let mut sections = Sections {
+        walls: &walls,
+        pieces: Vec::new(),
+        ins: vec![0; count],
+        outs: vec![0; count],
+        n,
+        h,
+    };
     let mut prev = vec![0; count];
     let mut next = vec![0; count];
     let mut live = vec![true; count];
@@ -1190,12 +1392,26 @@ fn walls_closing_at_apexes(
         sections.pieces.push(Piece {
             a: before,
             b: i,
-            kind: if turn.abs() > EFF_ZERO_SQRT { PieceKind::Crossing } else { PieceKind::Ruling },
-            seam: Seam { p: wb.start, f0: 0.0, ..Seam::default() },
+            kind: if turn.abs() > EFF_ZERO_SQRT {
+                PieceKind::Crossing
+            } else {
+                PieceKind::Ruling
+            },
+            seam: Seam {
+                p: wb.start,
+                f0: 0.0,
+                ..Seam::default()
+            },
             none: false,
         });
-        *sections.ins.get_mut(i).ok_or_else(|| SolidError::sm_err(OP))? = i;
-        *sections.outs.get_mut(before).ok_or_else(|| SolidError::sm_err(OP))? = i;
+        *sections
+            .ins
+            .get_mut(i)
+            .ok_or_else(|| SolidError::sm_err(OP))? = i;
+        *sections
+            .outs
+            .get_mut(before)
+            .ok_or_else(|| SolidError::sm_err(OP))? = i;
         *prev.get_mut(i).ok_or_else(|| SolidError::sm_err(OP))? = before;
         *next.get_mut(i).ok_or_else(|| SolidError::sm_err(OP))? = (i + 1) % count;
     }
@@ -1216,7 +1432,11 @@ fn walls_closing_at_apexes(
             }
             let wall = at_ref(&walls, w)?;
             let mut start = if wall.arc { wall.start_ang } else { 0.0 };
-            let hint = if wall.arc { wall.end_ang - wall.start_ang } else { 0.0 };
+            let hint = if wall.arc {
+                wall.end_ang - wall.start_ang
+            } else {
+                0.0
+            };
             let Some(mut len) = sections.length(w, f_cur, &mut start, hint)? else {
                 return sections.refuse(TaperCornerRefusal::Apart, at(&sections.ins, w)?);
             };
@@ -1288,7 +1508,10 @@ fn walls_closing_at_apexes(
             return sections.refuse(TaperCornerRefusal::WallCloses, w_in);
         }
         // the wall ends at its apex
-        let (Some(xa), Some(xb)) = (sections.at(w_in, f)?, sections.at(at(&sections.outs, w)?, f)?) else {
+        let (Some(xa), Some(xb)) = (
+            sections.at(w_in, f)?,
+            sections.at(at(&sections.outs, w)?, f)?,
+        ) else {
             return sections.refuse(TaperCornerRefusal::Apart, w_in);
         };
         let mut apex = 0.5 * (xa + xb);
@@ -1313,7 +1536,10 @@ fn walls_closing_at_apexes(
             if lines && ta.dot(tb) < -1.0 + EFF_ZERO_SQRT {
                 // face to face: both close along their common line, to where the walls
                 // beyond meet them
-                let (Some(ea), Some(eb)) = (sections.at(at(&sections.ins, wa)?, f)?, sections.at(at(&sections.outs, wb)?, f)?) else {
+                let (Some(ea), Some(eb)) = (
+                    sections.at(at(&sections.ins, wa)?, f)?,
+                    sections.at(at(&sections.outs, wb)?, f)?,
+                ) else {
                     return sections.refuse(TaperCornerRefusal::Apart, at(&sections.ins, wa)?);
                 };
                 if ea.distance(eb) > tol {
@@ -1324,7 +1550,11 @@ fn walls_closing_at_apexes(
                     a: wa,
                     b: wb,
                     kind: PieceKind::Ridge,
-                    seam: Seam { p: apex + f * h, f0: f, ..Seam::default() },
+                    seam: Seam {
+                        p: apex + f * h,
+                        f0: f,
+                        ..Seam::default()
+                    },
                     none: false,
                 });
                 sections.end(sections.pieces.len() - 1, f, end)?;
@@ -1349,8 +1579,16 @@ fn walls_closing_at_apexes(
             sections.pieces.push(Piece {
                 a: wa,
                 b: wb,
-                kind: if turn.abs() > EFF_ZERO_SQRT { PieceKind::Crossing } else { PieceKind::Ruling },
-                seam: Seam { p: apex + f * h, f0: f, ..Seam::default() },
+                kind: if turn.abs() > EFF_ZERO_SQRT {
+                    PieceKind::Crossing
+                } else {
+                    PieceKind::Ruling
+                },
+                seam: Seam {
+                    p: apex + f * h,
+                    f0: f,
+                    ..Seam::default()
+                },
                 none: false,
             });
             let p = sections.pieces.len() - 1;
@@ -1360,7 +1598,10 @@ fn walls_closing_at_apexes(
             break;
         }
         if !met {
-            return Err(SolidError::invalid_input(OP, "draft wall closing bound exceeded"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "draft wall closing bound exceeded",
+            ));
         }
         f_cur = f;
     }
@@ -1402,12 +1643,20 @@ fn walls_closing_at_apexes(
         if piece.none {
             continue;
         }
-        ends.get_mut(piece.a).ok_or_else(|| SolidError::sm_err(OP))?.push(piece.seam);
-        starts.get_mut(piece.b).ok_or_else(|| SolidError::sm_err(OP))?.push(piece.seam);
+        ends.get_mut(piece.a)
+            .ok_or_else(|| SolidError::sm_err(OP))?
+            .push(piece.seam);
+        starts
+            .get_mut(piece.b)
+            .ok_or_else(|| SolidError::sm_err(OP))?
+            .push(piece.seam);
     }
     for (i, (s, e)) in starts.iter().zip(&ends).enumerate() {
         if s.is_empty() || e.is_empty() {
-            return Ok(refuse(TaperCornerRefusal::WallCloses, at_ref(&walls, i)?.start));
+            return Ok(refuse(
+                TaperCornerRefusal::WallCloses,
+                at_ref(&walls, i)?.start,
+            ));
         }
     }
 
@@ -1417,7 +1666,11 @@ fn walls_closing_at_apexes(
     for (i, w) in walls.iter_mut().enumerate() {
         let chains = [at_ref(&starts, i)?, at_ref(&ends, i)?];
         let ref0 = if w.arc { w.start_ang } else { 0.0 };
-        let ref1 = if w.arc { w.end_ang } else { (w.end - w.start).dot(w.dir) };
+        let ref1 = if w.arc {
+            w.end_ang
+        } else {
+            (w.end - w.start).dot(w.dir)
+        };
         let mut reach = [(0.0, 0.0); 2];
         for (slot, (chain, rf)) in reach.iter_mut().zip(chains.into_iter().zip([ref0, ref1])) {
             let mut lo = rf;
@@ -1427,7 +1680,11 @@ fn walls_closing_at_apexes(
                     let q = seam_point(seam, f64::from(k) / 8.0);
                     let f = seam.f0 + (q - seam.p).dot(n) / h2;
                     let qp = q - f * h;
-                    let t = if w.arc { angle(w, qp, rf) } else { (qp - w.start - f * w.offset).dot(w.dir) };
+                    let t = if w.arc {
+                        angle(w, qp, rf)
+                    } else {
+                        (qp - w.start - f * w.offset).dot(w.dir)
+                    };
                     lo = min2(lo, t);
                     hi = max2(hi, t);
                 }
@@ -1438,20 +1695,33 @@ fn walls_closing_at_apexes(
         let [(lo0, hi0), (lo1, hi1)] = reach;
         let first_start = at(at_ref(&starts, i)?, 0)?.p;
         let first_end = at(at_ref(&ends, i)?, 0)?.p;
-        let chains = at_ref(&starts, i)?.iter().map(|seam| (seam, ref0)).chain(at_ref(&ends, i)?.iter().map(|seam| (seam, ref1)));
-        (w.lo, w.hi) = cone_face_angles(a.kernel(kernel_brep)?, w, chains, n, h).unwrap_or((lo0, hi1));
+        let chains = at_ref(&starts, i)?
+            .iter()
+            .map(|seam| (seam, ref0))
+            .chain(at_ref(&ends, i)?.iter().map(|seam| (seam, ref1)));
+        (w.lo, w.hi) =
+            cone_face_angles(a.kernel(kernel_brep)?, w, chains, n, h).unwrap_or((lo0, hi1));
         w.breaks.clear();
         // an arc's wall on its cone: the cone's own equal spans (its seams' pcurves are cut
         // where they cross from one to the next) (the fork's tangency-labs/smlib@3ae7bfa)
-        let wall_cone = if w.arc { draft_cone(a.kernel(kernel_brep)?, w, h)? } else { None };
+        let wall_cone = if w.arc {
+            draft_cone(a.kernel(kernel_brep)?, w, h)?
+        } else {
+            None
+        };
         if let Some(cone) = wall_cone {
-            let (v_knots, _) = Surface::from(cone).knots_with_nurb(a.kernel(kernel_brep)?, SurfParamType::V, None)?;
+            let (v_knots, _) = Surface::from(cone).knots_with_nurb(
+                a.kernel(kernel_brep)?,
+                SurfParamType::V,
+                None,
+            )?;
             if v_knots.len() < 2 {
                 return Err(SolidError::sm_err(OP));
             }
             let spans = v_knots.len() - 1;
             for k in 0..=spans {
-                w.breaks.push(w.lo + (w.hi - w.lo) * k as f64 / spans as f64);
+                w.breaks
+                    .push(w.lo + (w.hi - w.lo) * k as f64 / spans as f64);
             }
         } else if w.arc {
             let quarter = 0.5 * PI;
@@ -1471,7 +1741,11 @@ fn walls_closing_at_apexes(
                 }
                 w.breaks.push(lo1);
                 if hi0 - lo0 >= PI - EFF_ZERO_SQRT || hi1 - lo1 >= PI - EFF_ZERO_SQRT {
-                    let corner = if hi0 - lo0 >= hi1 - lo1 { first_start } else { first_end };
+                    let corner = if hi0 - lo0 >= hi1 - lo1 {
+                        first_start
+                    } else {
+                        first_end
+                    };
                     return Ok(refuse(TaperCornerRefusal::NotExact, corner));
                 }
             }
@@ -1505,13 +1779,23 @@ fn walls_closing_at_apexes(
             let u1 = domain.u_max();
             let v_scale = (domain.v_max() - domain.v_min()) / (w.hi - w.lo);
             let v0 = domain.v_min();
-            let mid = if w.arc { 0.5 * (w.start_ang + w.end_ang) } else { 0.0 };
+            let mid = if w.arc {
+                0.5 * (w.start_ang + w.end_ang)
+            } else {
+                0.0
+            };
             let near0 = if w.arc { w.start_ang } else { mid };
             let near1 = if w.arc { w.end_ang } else { mid };
             // the loop: the profile's curve (none for a tangent plane's piece), the end
             // seams up, the far end's curve back (none for a wall that closes), the start
             // seams down; each edge's seam, for a refusal's corner
-            let frame = PcurveFrame { n, h, u: [u0, u1], v0, v_scale };
+            let frame = PcurveFrame {
+                n,
+                h,
+                u: [u0, u1],
+                v0,
+                v_scale,
+            };
             let mut edges = EdgeLoop::default();
             if !w.point {
                 let s0 = *w_starts.first().ok_or_else(|| SolidError::sm_err(OP))?;
@@ -1521,7 +1805,14 @@ fn walls_closing_at_apexes(
                 let mut bottom = low.copy();
                 bottom.trim(k, &mut Extent1d::from_min_max(tp0, tp1), TrimMode::Notify)?;
                 let now = bottom.natural_interval();
-                let pc_bottom = iso_pcurve(u0, v0 + (now.min() - w.lo) * v_scale, u0, v0 + (now.max() - w.lo) * v_scale, now.min(), now.max())?;
+                let pc_bottom = iso_pcurve(
+                    u0,
+                    v0 + (now.min() - w.lo) * v_scale,
+                    u0,
+                    v0 + (now.max() - w.lo) * v_scale,
+                    now.min(),
+                    now.max(),
+                )?;
                 edges.push(bottom, pc_bottom, OrientType::Same, s0);
             }
             for seam in w_ends {
@@ -1538,8 +1829,14 @@ fn walls_closing_at_apexes(
                 let mut top = high.copy();
                 top.trim(k, &mut Extent1d::from_min_max(tx0, tx1), TrimMode::Notify)?;
                 let top_now = top.natural_interval();
-                let pc_top =
-                    iso_pcurve(u1, v0 + (top_now.min() - w.lo) * v_scale, u1, v0 + (top_now.max() - w.lo) * v_scale, top_now.min(), top_now.max())?;
+                let pc_top = iso_pcurve(
+                    u1,
+                    v0 + (top_now.min() - w.lo) * v_scale,
+                    u1,
+                    v0 + (top_now.max() - w.lo) * v_scale,
+                    top_now.min(),
+                    top_now.max(),
+                )?;
                 top_curve = Some(top.copy());
                 edges.push(top, pc_top, OrientType::Opposite, last_end);
             }
@@ -1548,7 +1845,12 @@ fn walls_closing_at_apexes(
                     return Ok(refuse(TaperCornerRefusal::NotExact, corner));
                 }
             }
-            let EdgeLoop { curves, pcurves, orientations, of } = edges;
+            let EdgeLoop {
+                curves,
+                pcurves,
+                orientations,
+                of,
+            } = edges;
             // every pcurve must lift onto its curve
             for ((c, pc), seam) in curves.iter().zip(&pcurves).zip(&of) {
                 let ivl = c.natural_interval();
@@ -1602,7 +1904,11 @@ pub(super) fn curvature_keeping_walls(
         return Err(SolidError::invalid_input(OP, "the profile has no curves"));
     }
     let h = input.height * n;
-    let side = if input.side == OffsetDirection::LeftHandSide { 1.0 } else { -1.0 };
+    let side = if input.side == OffsetDirection::LeftHandSide {
+        1.0
+    } else {
+        -1.0
+    };
 
     // the walls, and the plane they lie in (`n` from here on; the height `h` runs along
     // the draft's normal, `d`)
@@ -1626,13 +1932,24 @@ pub(super) fn curvature_keeping_walls(
     for i in 0..count {
         let wa = at_ref(&walls, (i + count - 1) % count)?;
         let wb = at_ref(&walls, i)?;
-        let mut seam = Seam { p: wb.start, ..Seam::default() };
+        let mut seam = Seam {
+            p: wb.start,
+            ..Seam::default()
+        };
         let p = seam.p;
         // the walls' normals at the corner
         let na = wall_normal(wa, p, h)?;
         let nb = wall_normal(wb, p, h)?;
-        let ta = if wa.arc { wa.axis.cross(p - wa.center) } else { wa.dir };
-        let tb = if wb.arc { wb.axis.cross(p - wb.center) } else { wb.dir };
+        let ta = if wa.arc {
+            wa.axis.cross(p - wa.center)
+        } else {
+            wa.dir
+        };
+        let tb = if wb.arc {
+            wb.axis.cross(p - wb.center)
+        } else {
+            wb.dir
+        };
         let turn = n.ccw_angle_between(ta, tb)?;
         let sharp = turn.abs() > EFF_ZERO_SQRT;
         if !sharp {
@@ -1648,7 +1965,8 @@ pub(super) fn curvature_keeping_walls(
             seams.push(seam);
             continue;
         }
-        let (Some(mut mid), Some(far)) = (crossing(wa, wb, 0.5, n, p), crossing(wa, wb, 1.0, n, p)) else {
+        let (Some(mut mid), Some(far)) = (crossing(wa, wb, 0.5, n, p), crossing(wa, wb, 1.0, n, p))
+        else {
             return Ok(refuse(TaperCornerRefusal::Apart, p));
         };
         let na1 = wall_normal(wa, far, h)?;
@@ -1718,7 +2036,11 @@ pub(super) fn curvature_keeping_walls(
         let s1 = at(&seams, (i + 1) % count)?;
         let w = walls.get_mut(i).ok_or_else(|| SolidError::sm_err(OP))?;
         let ref0 = if w.arc { w.start_ang } else { 0.0 };
-        let ref1 = if w.arc { w.end_ang } else { (w.end - w.start).dot(w.dir) };
+        let ref1 = if w.arc {
+            w.end_ang
+        } else {
+            (w.end - w.start).dot(w.dir)
+        };
         let mut reach = [(0.0, 0.0); 2];
         for (slot, (seam, rf)) in reach.iter_mut().zip([(s0, ref0), (s1, ref1)]) {
             let mut lo = rf;
@@ -1727,7 +2049,11 @@ pub(super) fn curvature_keeping_walls(
                 let q = seam_point(&seam, f64::from(k) / 8.0);
                 let f = (q - seam.p).dot(n) / h.dot(n);
                 let qp = q - f * h;
-                let t = if w.arc { angle(w, qp, rf) } else { (qp - w.start - f * w.offset).dot(w.dir) };
+                let t = if w.arc {
+                    angle(w, qp, rf)
+                } else {
+                    (qp - w.start - f * w.offset).dot(w.dir)
+                };
                 lo = min2(lo, t);
                 hi = max2(hi, t);
             }
@@ -1738,25 +2064,43 @@ pub(super) fn curvature_keeping_walls(
         // the far end must stay longer than nothing
         let q0 = s0.x - h;
         let q1 = s1.x - h;
-        let far0 = if w.arc { angle(w, q0, ref0) } else { (q0 - w.start - w.offset).dot(w.dir) };
-        let far1 = if w.arc { angle(w, q1, ref1) } else { (q1 - w.start - w.offset).dot(w.dir) };
+        let far0 = if w.arc {
+            angle(w, q0, ref0)
+        } else {
+            (q0 - w.start - w.offset).dot(w.dir)
+        };
+        let far1 = if w.arc {
+            angle(w, q1, ref1)
+        } else {
+            (q1 - w.start - w.offset).dot(w.dir)
+        };
         if !(far1 > far0 + tol / if w.arc { w.radius } else { 1.0 }) {
             return Ok(refuse(TaperCornerRefusal::WallCloses, s0.p));
         }
         let seams_of_wall = [(&s0, ref0), (&s1, ref1)];
-        (w.lo, w.hi) = cone_face_angles(a.kernel(kernel_brep)?, w, seams_of_wall, n, h).unwrap_or((lo0, hi1));
+        (w.lo, w.hi) =
+            cone_face_angles(a.kernel(kernel_brep)?, w, seams_of_wall, n, h).unwrap_or((lo0, hi1));
         w.breaks.clear();
         // an arc's wall on its cone: the cone's own equal spans (its seams' pcurves are cut
         // where they cross from one to the next) (the fork's tangency-labs/smlib@3ae7bfa)
-        let wall_cone = if w.arc { draft_cone(a.kernel(kernel_brep)?, w, h)? } else { None };
+        let wall_cone = if w.arc {
+            draft_cone(a.kernel(kernel_brep)?, w, h)?
+        } else {
+            None
+        };
         if let Some(cone) = wall_cone {
-            let (v_knots, _) = Surface::from(cone).knots_with_nurb(a.kernel(kernel_brep)?, SurfParamType::V, None)?;
+            let (v_knots, _) = Surface::from(cone).knots_with_nurb(
+                a.kernel(kernel_brep)?,
+                SurfParamType::V,
+                None,
+            )?;
             if v_knots.len() < 2 {
                 return Err(SolidError::sm_err(OP));
             }
             let spans = v_knots.len() - 1;
             for k in 0..=spans {
-                w.breaks.push(w.lo + (w.hi - w.lo) * k as f64 / spans as f64);
+                w.breaks
+                    .push(w.lo + (w.hi - w.lo) * k as f64 / spans as f64);
             }
         } else if w.arc {
             let quarter = 0.5 * PI;
@@ -1811,7 +2155,11 @@ pub(super) fn curvature_keeping_walls(
             let v_scale = (domain.v_max() - domain.v_min()) / (w.hi - w.lo);
             let v0 = domain.v_min();
             // the corners' parameters on the wall: at the profile and at the far end
-            let mid = if w.arc { 0.5 * (w.start_ang + w.end_ang) } else { 0.0 };
+            let mid = if w.arc {
+                0.5 * (w.start_ang + w.end_ang)
+            } else {
+                0.0
+            };
             let near0 = if w.arc { w.start_ang } else { mid };
             let near1 = if w.arc { w.end_ang } else { mid };
             let tp0 = param(w, s0.p, 0.0, near0)?;
@@ -1825,8 +2173,14 @@ pub(super) fn curvature_keeping_walls(
             let mut top = high.copy();
             top.trim(k, &mut Extent1d::from_min_max(tx0, tx1), TrimMode::Notify)?;
             let top_now = top.natural_interval();
-            let pc_top =
-                iso_pcurve(u1, v0 + (top_now.min() - w.lo) * v_scale, u1, v0 + (top_now.max() - w.lo) * v_scale, top_now.min(), top_now.max())?;
+            let pc_top = iso_pcurve(
+                u1,
+                v0 + (top_now.min() - w.lo) * v_scale,
+                u1,
+                v0 + (top_now.max() - w.lo) * v_scale,
+                top_now.min(),
+                top_now.max(),
+            )?;
             let pc_seam1 = match seam_pcurve(w, &s1, n, h, [u0, u1], w.lo, v0, v_scale, false) {
                 Ok(pc) => pc,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -1844,7 +2198,14 @@ pub(super) fn curvature_keeping_walls(
                 let mut bottom = low.copy();
                 bottom.trim(k, &mut Extent1d::from_min_max(tp0, tp1), TrimMode::Notify)?;
                 let now = bottom.natural_interval();
-                let pc_bottom = iso_pcurve(u0, v0 + (now.min() - w.lo) * v_scale, u0, v0 + (now.max() - w.lo) * v_scale, now.min(), now.max())?;
+                let pc_bottom = iso_pcurve(
+                    u0,
+                    v0 + (now.min() - w.lo) * v_scale,
+                    u0,
+                    v0 + (now.max() - w.lo) * v_scale,
+                    now.min(),
+                    now.max(),
+                )?;
                 curves.push(bottom);
                 pcurves.push(pc_bottom);
                 orientations.push(OrientType::Same);
@@ -1906,8 +2267,13 @@ mod tests {
 
     #[test]
     fn seam_point_interpolates_the_conic() {
-        let seam =
-            Seam { p: Point3::new(0.0, 0.0, 0.0), s: Point3::new(1.0, 1.0, 0.0), x: Point3::new(2.0, 0.0, 0.0), weight: 1.0, ..Seam::default() };
+        let seam = Seam {
+            p: Point3::new(0.0, 0.0, 0.0),
+            s: Point3::new(1.0, 1.0, 0.0),
+            x: Point3::new(2.0, 0.0, 0.0),
+            weight: 1.0,
+            ..Seam::default()
+        };
         assert_eq!(seam_point(&seam, 0.0), seam.p);
         assert_eq!(seam_point(&seam, 1.0), seam.x);
         assert_eq!(seam_point(&seam, 0.5), Point3::new(1.0, 0.5, 0.0));
@@ -1916,8 +2282,18 @@ mod tests {
     #[test]
     fn two_lines_cross_at_their_offset_corner() {
         let n = Vec3::Z;
-        let a = Wall { start: Point3::new(0.0, 0.0, 0.0), dir: Vec3::X, offset: Vec3::new(0.0, 1.0, 0.0), ..Wall::default() };
-        let b = Wall { start: Point3::new(10.0, 0.0, 0.0), dir: Vec3::Y, offset: Vec3::new(-1.0, 0.0, 0.0), ..Wall::default() };
+        let a = Wall {
+            start: Point3::new(0.0, 0.0, 0.0),
+            dir: Vec3::X,
+            offset: Vec3::new(0.0, 1.0, 0.0),
+            ..Wall::default()
+        };
+        let b = Wall {
+            start: Point3::new(10.0, 0.0, 0.0),
+            dir: Vec3::Y,
+            offset: Vec3::new(-1.0, 0.0, 0.0),
+            ..Wall::default()
+        };
         let x = crossing(&a, &b, 1.0, n, b.start);
         assert_eq!(x, Some(Point3::new(9.0, 1.0, 0.0)));
         // parallel lines do not cross

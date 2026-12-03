@@ -55,7 +55,8 @@ use crate::nurbs::b_spline_curve::BoundingBoxRequest;
 use crate::surface::b_spline_volume::{BSplineVolume, VolumeParam, VolumeParams};
 use crate::surface::volume::p1::{DirectionDiscontinuities, Discontinuities3d};
 
-const OP_CONTS: &str = "surface::b_spline_volume_n_lib::BSplineVolume::calculate_continuities_simple";
+const OP_CONTS: &str =
+    "surface::b_spline_volume_n_lib::BSplineVolume::calculate_continuities_simple";
 
 /// `SM_CONTINUITY_ANGLE` (degrees): the default angle tolerance of
 /// `SmCurve::CalculateContinuities`.
@@ -82,9 +83,10 @@ fn knot_continuity(degree: usize, mult: usize) -> ContinuityType {
 
 /// `sKnots[i]`, or `InvalidInput` where upstream reads past the array.
 fn knot(k: &[f64], i: usize) -> Result<f64> {
-    k.get(i)
-        .copied()
-        .ok_or(SolidError::InvalidInput { operation: OP_CONTS, reason: "sample knot index past the knot list (upstream reads stale memory)" })
+    k.get(i).copied().ok_or(SolidError::InvalidInput {
+        operation: OP_CONTS,
+        reason: "sample knot index past the knot list (upstream reads stale memory)",
+    })
 }
 
 /// Pads a single-span sample list with its midpoint and reduces a long one to five
@@ -158,7 +160,13 @@ impl BSplineVolume {
             if k.fixes.volume_representational_end_continuities {
                 out.conts = vec![ContinuityType::Discontinuous; knot_cnt];
                 let interior_cnt = knot_cnt.saturating_sub(2);
-                for (c, &mult) in out.conts.iter_mut().skip(1).zip(mults.iter().skip(1)).take(interior_cnt) {
+                for (c, &mult) in out
+                    .conts
+                    .iter_mut()
+                    .skip(1)
+                    .zip(mults.iter().skip(1))
+                    .take(interior_cnt)
+                {
                     *c = knot_continuity(degree, mult);
                     if lower(*c, out.min_cont) {
                         out.min_cont = *c;
@@ -181,9 +189,21 @@ impl BSplineVolume {
 
         // Get the knots going in the other (u/v/w) directions.
         let (constant_params, mut knots1, mut knots2) = match param {
-            VolumeParam::U => (VolumeParams::Vw, self.knots(VolumeParam::V, None)?.0, self.knots(VolumeParam::W, None)?.0),
-            VolumeParam::V => (VolumeParams::Uw, self.knots(VolumeParam::U, None)?.0, self.knots(VolumeParam::W, None)?.0),
-            _ => (VolumeParams::Uv, self.knots(VolumeParam::U, None)?.0, self.knots(VolumeParam::V, None)?.0),
+            VolumeParam::U => (
+                VolumeParams::Vw,
+                self.knots(VolumeParam::V, None)?.0,
+                self.knots(VolumeParam::W, None)?.0,
+            ),
+            VolumeParam::V => (
+                VolumeParams::Uw,
+                self.knots(VolumeParam::U, None)?.0,
+                self.knots(VolumeParam::W, None)?.0,
+            ),
+            _ => (
+                VolumeParams::Uv,
+                self.knots(VolumeParam::U, None)?.0,
+                self.knots(VolumeParam::V, None)?.0,
+            ),
         };
         sample_knots(&mut knots1);
         sample_knots(&mut knots2);
@@ -199,7 +219,13 @@ impl BSplineVolume {
                 let mut param2 = knot(&knots2, ii)?;
 
                 // make temp isoParameter curve for this knot sample value
-                let mut iso = self.evaluate_iso_parametric_curve_simple(constant_params, param1, param2, 0.0, None)?;
+                let mut iso = self.evaluate_iso_parametric_curve_simple(
+                    constant_params,
+                    param1,
+                    param2,
+                    0.0,
+                    None,
+                )?;
                 // (the knots are fetched and never used; status ignored)
                 let _ = ignored(iso.knots(k, None))?;
 
@@ -210,7 +236,13 @@ impl BSplineVolume {
                     if ii > 0 && jj > 0 && first {
                         param1 = (knot(&knots1, ii - 1)? + knot(&knots1, ii)?) / 2.0;
                         param2 = (knot(&knots2, ii - 1)? + knot(&knots2, ii)?) / 2.0;
-                        iso = self.evaluate_iso_parametric_curve_simple(constant_params, param1, param2, 0.0, None)?;
+                        iso = self.evaluate_iso_parametric_curve_simple(
+                            constant_params,
+                            param1,
+                            param2,
+                            0.0,
+                            None,
+                        )?;
                     }
                     if iso.is_degenerate(k, EFF_ZERO, None)? {
                         continue;
@@ -232,10 +264,10 @@ impl BSplineVolume {
                     }
                     // for every knot - save min continuity seen
                     for (kk, &t) in tmp_conts.iter().enumerate() {
-                        let c = out
-                            .conts
-                            .get_mut(kk)
-                            .ok_or(SolidError::InvalidInput { operation: OP_CONTS, reason: "iso-curve knot past the continuity list" })?;
+                        let c = out.conts.get_mut(kk).ok_or(SolidError::InvalidInput {
+                            operation: OP_CONTS,
+                            reason: "iso-curve knot past the continuity list",
+                        })?;
                         if lower(t, *c) {
                             *c = t;
                         }
@@ -265,7 +297,12 @@ impl BSplineVolume {
     /// # Errors
     ///
     /// Only [`SolidError::Unported`] (from a callee of the geometric path).
-    pub fn has_discontinuities_simple(&self, k: &Kernel, disconts: Option<&mut Discontinuities3d>, calc_geometric: bool) -> Result<bool> {
+    pub fn has_discontinuities_simple(
+        &self,
+        k: &Kernel,
+        disconts: Option<&mut Discontinuities3d>,
+        calc_geometric: bool,
+    ) -> Result<bool> {
         // locals - and optional indirection
         let mut local = Discontinuities3d::new();
         let d = disconts.unwrap_or(&mut local);
@@ -279,7 +316,9 @@ impl BSplineVolume {
         ignored(self.calculate_continuities_simple(k, VolumeParam::W, &mut d.w, calc_geometric))?;
 
         // all done
-        Ok(lower(d.u.min_cont, ContinuityType::G1) || lower(d.v.min_cont, ContinuityType::G1) || lower(d.w.min_cont, ContinuityType::G1))
+        Ok(lower(d.u.min_cont, ContinuityType::G1)
+            || lower(d.v.min_cont, ContinuityType::G1)
+            || lower(d.w.min_cont, ContinuityType::G1))
     }
 
     /// Whether the parameter-space `curve` stays inside the natural parameter domain
@@ -299,7 +338,11 @@ impl BSplineVolume {
         let curve_interval = curve.natural_interval();
 
         // low work - check BBoxes for gross inside/outside classifications
-        let req = BoundingBoxRequest { normal: true, pseudo: true, polar: false };
+        let req = BoundingBoxRequest {
+            normal: true,
+            pseudo: true,
+            polar: false,
+        };
         let boxes = ignored(curve.calculate_bounding_box(k, &curve_interval, req, true))?;
         let (normal, pseudo) = boxes.map_or((None, None), |b| (b.normal, b.pseudo));
         let mut curve_bbox = normal.unwrap_or_else(Extent3d::new);
@@ -381,11 +424,25 @@ mod tests {
         let ku: &[f64] = &[0.0, 0.0, 0.0, 0.0, 0.25, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0];
         let k: &[f64] = &[0.0, 0.0, 1.0, 1.0];
         let v = volume([3, 1, 1], [ku, k, k]);
-        let mut d = DirectionDiscontinuities { unaligned: true, min_cont: ContinuityType::G1, params: vec![9.0], conts: vec![] };
-        v.calculate_continuities_simple(&Kernel::default(), VolumeParam::U, &mut d, false).unwrap();
+        let mut d = DirectionDiscontinuities {
+            unaligned: true,
+            min_cont: ContinuityType::G1,
+            params: vec![9.0],
+            conts: vec![],
+        };
+        v.calculate_continuities_simple(&Kernel::default(), VolumeParam::U, &mut d, false)
+            .unwrap();
         assert!(d.unaligned);
         assert_eq!(d.params, vec![0.0, 0.25, 0.5, 1.0]);
-        assert_eq!(d.conts, vec![ContinuityType::C0, ContinuityType::C1C2, ContinuityType::C1, ContinuityType::Undefined,]);
+        assert_eq!(
+            d.conts,
+            vec![
+                ContinuityType::C0,
+                ContinuityType::C1C2,
+                ContinuityType::C1,
+                ContinuityType::Undefined,
+            ]
+        );
         assert_eq!(d.min_cont, ContinuityType::C0);
     }
 
@@ -393,8 +450,15 @@ mod tests {
     fn geometric_path_fails_after_setting_params() {
         let k = &Kernel::default();
         let v = unit_cube();
-        let mut d = DirectionDiscontinuities { unaligned: false, min_cont: ContinuityType::C0, params: vec![], conts: vec![ContinuityType::C0] };
-        assert!(v.calculate_continuities_simple(k, VolumeParam::V, &mut d, true).is_err());
+        let mut d = DirectionDiscontinuities {
+            unaligned: false,
+            min_cont: ContinuityType::C0,
+            params: vec![],
+            conts: vec![ContinuityType::C0],
+        };
+        assert!(v
+            .calculate_continuities_simple(k, VolumeParam::V, &mut d, true)
+            .is_err());
         assert_eq!(d.params, vec![0.0, 1.0]);
         assert!(d.conts.is_empty());
         assert_eq!(d.min_cont, ContinuityType::CInfinity);
@@ -405,7 +469,12 @@ mod tests {
         let k: &[f64] = &[0.0, 0.0, 1.0, 1.0];
         let z: &[f64] = &[2.0, 2.0, 2.0, 2.0];
         let v = volume([1, 1, 1], [k, k, z]);
-        let mut d = DirectionDiscontinuities { unaligned: false, min_cont: ContinuityType::C0, params: vec![], conts: vec![] };
+        let mut d = DirectionDiscontinuities {
+            unaligned: false,
+            min_cont: ContinuityType::C0,
+            params: vec![],
+            conts: vec![],
+        };
         let r = v.calculate_continuities_simple(&Kernel::default(), VolumeParam::W, &mut d, false);
         assert!(r.is_err());
         assert_eq!(d.params.len(), 1);
@@ -418,7 +487,9 @@ mod tests {
         let v = unit_cube();
         let mut d = Discontinuities3d::new();
         // representational: the end knots are C0
-        assert!(v.has_discontinuities_simple(k, Some(&mut d), false).unwrap());
+        assert!(v
+            .has_discontinuities_simple(k, Some(&mut d), false)
+            .unwrap());
         assert_eq!(d.u.conts.len(), 2);
         // geometric: every direction fails, nothing below G1 is reported
         assert!(!v.has_discontinuities_simple(k, Some(&mut d), true).unwrap());
@@ -442,11 +513,23 @@ mod tests {
     fn curve_in_domain() {
         let k = Kernel::default();
         let v = unit_cube();
-        let seg = |a: [f64; 3], b: [f64; 3]| Curve::from(Line::from_points(Vec3::from_array(a), Vec3::from_array(b), 3));
-        assert!(v.is_curve_in_param_domain_simple(&k, &seg([0.1, 0.2, 0.3], [0.9, 0.8, 0.7])).unwrap());
-        assert!(!v.is_curve_in_param_domain_simple(&k, &seg([2.0, 2.0, 2.0], [3.0, 3.0, 3.0])).unwrap());
+        let seg = |a: [f64; 3], b: [f64; 3]| {
+            Curve::from(Line::from_points(
+                Vec3::from_array(a),
+                Vec3::from_array(b),
+                3,
+            ))
+        };
+        assert!(v
+            .is_curve_in_param_domain_simple(&k, &seg([0.1, 0.2, 0.3], [0.9, 0.8, 0.7]))
+            .unwrap());
+        assert!(!v
+            .is_curve_in_param_domain_simple(&k, &seg([2.0, 2.0, 2.0], [3.0, 3.0, 3.0]))
+            .unwrap());
         // crossing the boundary: the plane classification says outside
-        assert!(!v.is_curve_in_param_domain_simple(&k, &seg([0.5, 0.5, 0.5], [1.5, 0.5, 0.5])).unwrap());
+        assert!(!v
+            .is_curve_in_param_domain_simple(&k, &seg([0.5, 0.5, 0.5], [1.5, 0.5, 0.5]))
+            .unwrap());
     }
 
     #[test]
@@ -460,29 +543,54 @@ mod tests {
 
         for v in [unit_cube(), tricubic] {
             for dir in [VolumeParam::U, VolumeParam::V, VolumeParam::W] {
-                let mut out_def = DirectionDiscontinuities { unaligned: true, min_cont: ContinuityType::G1, params: vec![9.0], conts: vec![] };
-                v.calculate_continuities_simple(&k_def, dir, &mut out_def, false).unwrap();
+                let mut out_def = DirectionDiscontinuities {
+                    unaligned: true,
+                    min_cont: ContinuityType::G1,
+                    params: vec![9.0],
+                    conts: vec![],
+                };
+                v.calculate_continuities_simple(&k_def, dir, &mut out_def, false)
+                    .unwrap();
                 assert!(out_def.unaligned);
                 assert_eq!(out_def.params, vec![0.0, 1.0]);
-                assert_eq!(out_def.conts, vec![ContinuityType::C0, ContinuityType::Undefined]);
+                assert_eq!(
+                    out_def.conts,
+                    vec![ContinuityType::C0, ContinuityType::Undefined]
+                );
                 assert_eq!(out_def.min_cont, ContinuityType::C0);
 
-                let mut out_on = DirectionDiscontinuities { unaligned: true, min_cont: ContinuityType::G1, params: vec![9.0], conts: vec![] };
-                v.calculate_continuities_simple(&k_on, dir, &mut out_on, false).unwrap();
+                let mut out_on = DirectionDiscontinuities {
+                    unaligned: true,
+                    min_cont: ContinuityType::G1,
+                    params: vec![9.0],
+                    conts: vec![],
+                };
+                v.calculate_continuities_simple(&k_on, dir, &mut out_on, false)
+                    .unwrap();
                 assert!(out_on.unaligned);
                 assert_eq!(out_on.params, vec![0.0, 1.0]);
-                assert_eq!(out_on.conts, vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous]);
+                assert_eq!(
+                    out_on.conts,
+                    vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous]
+                );
                 assert_eq!(out_on.min_cont, ContinuityType::CInfinity);
             }
 
             let mut disc_def = Discontinuities3d::new();
-            assert!(v.has_discontinuities_simple(&k_def, Some(&mut disc_def), false).unwrap());
+            assert!(v
+                .has_discontinuities_simple(&k_def, Some(&mut disc_def), false)
+                .unwrap());
 
             let mut disc_on = Discontinuities3d::new();
-            assert!(!v.has_discontinuities_simple(&k_on, Some(&mut disc_on), false).unwrap());
+            assert!(!v
+                .has_discontinuities_simple(&k_on, Some(&mut disc_on), false)
+                .unwrap());
             for dir_disc in [&disc_on.u, &disc_on.v, &disc_on.w] {
                 assert_eq!(dir_disc.params, vec![0.0, 1.0]);
-                assert_eq!(dir_disc.conts, vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous]);
+                assert_eq!(
+                    dir_disc.conts,
+                    vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous]
+                );
                 assert_eq!(dir_disc.min_cont, ContinuityType::CInfinity);
             }
         }
@@ -498,28 +606,67 @@ mod tests {
         let ku_smooth: &[f64] = &[0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0];
         let v_smooth = volume([3, 1, 1], [ku_smooth, klin, klin]);
 
-        let mut out = DirectionDiscontinuities { unaligned: false, min_cont: ContinuityType::C0, params: vec![], conts: vec![] };
-        v_smooth.calculate_continuities_simple(&k_def, VolumeParam::U, &mut out, false).unwrap();
+        let mut out = DirectionDiscontinuities {
+            unaligned: false,
+            min_cont: ContinuityType::C0,
+            params: vec![],
+            conts: vec![],
+        };
+        v_smooth
+            .calculate_continuities_simple(&k_def, VolumeParam::U, &mut out, false)
+            .unwrap();
         assert_eq!(out.params, vec![0.0, 1.0, 2.0, 3.0]);
-        assert_eq!(out.conts, vec![ContinuityType::C0, ContinuityType::C1C2, ContinuityType::C1, ContinuityType::Undefined,]);
+        assert_eq!(
+            out.conts,
+            vec![
+                ContinuityType::C0,
+                ContinuityType::C1C2,
+                ContinuityType::C1,
+                ContinuityType::Undefined,
+            ]
+        );
         assert_eq!(out.min_cont, ContinuityType::C0);
-        assert!(v_smooth.has_discontinuities_simple(&k_def, None, false).unwrap());
+        assert!(v_smooth
+            .has_discontinuities_simple(&k_def, None, false)
+            .unwrap());
 
-        v_smooth.calculate_continuities_simple(&k_on, VolumeParam::U, &mut out, false).unwrap();
+        v_smooth
+            .calculate_continuities_simple(&k_on, VolumeParam::U, &mut out, false)
+            .unwrap();
         assert_eq!(out.params, vec![0.0, 1.0, 2.0, 3.0]);
-        assert_eq!(out.conts, vec![ContinuityType::Discontinuous, ContinuityType::C1C2, ContinuityType::C1, ContinuityType::Discontinuous,]);
+        assert_eq!(
+            out.conts,
+            vec![
+                ContinuityType::Discontinuous,
+                ContinuityType::C1C2,
+                ContinuityType::C1,
+                ContinuityType::Discontinuous,
+            ]
+        );
         assert_eq!(out.min_cont, ContinuityType::C1);
-        assert!(!v_smooth.has_discontinuities_simple(&k_on, None, false).unwrap());
+        assert!(!v_smooth
+            .has_discontinuities_simple(&k_on, None, false)
+            .unwrap());
 
         // Triple interior knot at u = 3.0 in degree 3 -> true C0 interior crease
-        let ku_c0: &[f64] = &[0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0];
+        let ku_c0: &[f64] = &[
+            0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0,
+        ];
         let v_c0 = volume([3, 1, 1], [ku_c0, klin, klin]);
         let mut disc = Discontinuities3d::new();
-        assert!(v_c0.has_discontinuities_simple(&k_on, Some(&mut disc), false).unwrap());
+        assert!(v_c0
+            .has_discontinuities_simple(&k_on, Some(&mut disc), false)
+            .unwrap());
         assert_eq!(disc.u.params, vec![0.0, 1.0, 2.0, 3.0, 4.0]);
         assert_eq!(
             disc.u.conts,
-            vec![ContinuityType::Discontinuous, ContinuityType::C1C2, ContinuityType::C1, ContinuityType::C0, ContinuityType::Discontinuous,]
+            vec![
+                ContinuityType::Discontinuous,
+                ContinuityType::C1C2,
+                ContinuityType::C1,
+                ContinuityType::C0,
+                ContinuityType::Discontinuous,
+            ]
         );
         assert_eq!(disc.u.min_cont, ContinuityType::C0);
     }
@@ -530,30 +677,68 @@ mod tests {
         assert!(!k_def.fixes.volume_representational_end_continuities);
 
         let mut k_on = Kernel::default();
-        *k_on.fixes.flag_mut("volume_representational_end_continuities").unwrap() = true;
+        *k_on
+            .fixes
+            .flag_mut("volume_representational_end_continuities")
+            .unwrap() = true;
         assert!(k_on.fixes.volume_representational_end_continuities);
-        assert!(k_on.fixes.flags().any(|f| f == ("volume_representational_end_continuities", true)));
+        assert!(k_on
+            .fixes
+            .flags()
+            .any(|f| f == ("volume_representational_end_continuities", true)));
 
         let klin: &[f64] = &[0.0, 0.0, 1.0, 1.0];
         let ku_smooth: &[f64] = &[0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0];
-        let vol = Volume::new(VolumeKind::BSpline(volume([3, 1, 1], [ku_smooth, klin, klin])));
+        let vol = Volume::new(VolumeKind::BSpline(volume(
+            [3, 1, 1],
+            [ku_smooth, klin, klin],
+        )));
 
-        let mut out = DirectionDiscontinuities { unaligned: false, min_cont: ContinuityType::C0, params: vec![], conts: vec![] };
-        vol.calculate_continuities_simple(&k_on, VolumeParam::U, &mut out, false).unwrap();
-        assert_eq!(out.conts, vec![ContinuityType::Discontinuous, ContinuityType::C1C2, ContinuityType::C1, ContinuityType::Discontinuous,]);
+        let mut out = DirectionDiscontinuities {
+            unaligned: false,
+            min_cont: ContinuityType::C0,
+            params: vec![],
+            conts: vec![],
+        };
+        vol.calculate_continuities_simple(&k_on, VolumeParam::U, &mut out, false)
+            .unwrap();
+        assert_eq!(
+            out.conts,
+            vec![
+                ContinuityType::Discontinuous,
+                ContinuityType::C1C2,
+                ContinuityType::C1,
+                ContinuityType::Discontinuous,
+            ]
+        );
         assert_eq!(out.min_cont, ContinuityType::C1);
 
         let mut disc = Discontinuities3d::new();
-        assert!(vol.has_discontinuities_simple(&k_def, Some(&mut disc), false).unwrap());
-        assert!(!vol.has_discontinuities_simple(&k_on, Some(&mut disc), false).unwrap());
-        assert!(vol.has_discontinuities(&k_def, Some(&mut disc), false).unwrap());
-        assert!(!vol.has_discontinuities(&k_on, Some(&mut disc), false).unwrap());
+        assert!(vol
+            .has_discontinuities_simple(&k_def, Some(&mut disc), false)
+            .unwrap());
+        assert!(!vol
+            .has_discontinuities_simple(&k_on, Some(&mut disc), false)
+            .unwrap());
+        assert!(vol
+            .has_discontinuities(&k_def, Some(&mut disc), false)
+            .unwrap());
+        assert!(!vol
+            .has_discontinuities(&k_on, Some(&mut disc), false)
+            .unwrap());
 
         // Single unique knot in W still fails with SM_ERR under opt-in after writing params
         let kz: &[f64] = &[2.0, 2.0, 2.0, 2.0];
         let v_deg = volume([1, 1, 1], [klin, klin, kz]);
-        let mut out_deg = DirectionDiscontinuities { unaligned: true, min_cont: ContinuityType::C0, params: vec![], conts: vec![ContinuityType::C0] };
-        let err = v_deg.calculate_continuities_simple(&k_on, VolumeParam::W, &mut out_deg, false).unwrap_err();
+        let mut out_deg = DirectionDiscontinuities {
+            unaligned: true,
+            min_cont: ContinuityType::C0,
+            params: vec![],
+            conts: vec![ContinuityType::C0],
+        };
+        let err = v_deg
+            .calculate_continuities_simple(&k_on, VolumeParam::W, &mut out_deg, false)
+            .unwrap_err();
         assert_eq!(err.sm_status(), Some(SM_ERR));
         assert!(out_deg.unaligned);
         assert_eq!(out_deg.params, vec![2.0]);

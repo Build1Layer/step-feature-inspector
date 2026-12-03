@@ -27,7 +27,9 @@
 //!
 //! Cancellation: the sweep polls the cancel token (#2136, #2372) of the source's kernel per repetition, vertex, edge and face.
 
-use super::access::{EdgeRef, EdgeuseRef, FaceBuild, FaceInput, FaceRef, RegionRef, SweepAccess, VertexRef};
+use super::access::{
+    EdgeRef, EdgeuseRef, FaceBuild, FaceInput, FaceRef, RegionRef, SweepAccess, VertexRef,
+};
 use super::geometry::SweepGeometry;
 use super::{SweepEntity as E, TopologySweep, OP};
 use crate::curve::curve::Curve;
@@ -37,7 +39,9 @@ use crate::geom::tol::ZONE_TOL_3D;
 use crate::math::Point3;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::surface::surface::SurfaceKind;
-use crate::topology::{edge, edgeuse::p1 as eu, face::p2 as face, loopuse, vertex, vertexuse, LoopuseStart};
+use crate::topology::{
+    edge, edgeuse::p1 as eu, face::p2 as face, loopuse, vertex, vertexuse, LoopuseStart,
+};
 
 /// Most repetitions one [`TopologySweep::do_sweep`] executes (not upstream).
 pub const MAX_SWEEP_REPETITIONS: u64 = 4096;
@@ -50,7 +54,10 @@ pub const MAX_SWEEP_REPETITIONS: u64 = 4096;
 /// `InvalidInput` for more than [`MAX_SWEEP_REPETITIONS`] repetitions.
 pub fn check_sweep_repetitions(repetitions: u64) -> Result<()> {
     if repetitions > MAX_SWEEP_REPETITIONS {
-        return Err(SolidError::invalid_input(OP, "sweep repetitions exceed 4096"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "sweep repetitions exceed 4096",
+        ));
     }
     Ok(())
 }
@@ -220,7 +227,11 @@ impl TopologySweep {
         if let Some(list) = &targets.edges_same {
             edges.extend(list.iter().copied());
         }
-        let faces = targets.faces_higher.iter().flatten().chain(targets.faces_same.iter().flatten());
+        let faces = targets
+            .faces_higher
+            .iter()
+            .flatten()
+            .chain(targets.faces_same.iter().flatten());
         for (i, id) in faces.copied().enumerate() {
             let id = required(id)?;
             for edge in a.face_edges(id)? {
@@ -231,7 +242,9 @@ impl TopologySweep {
                     f(id),
                     TagData {
                         primary_id: self.tag_id,
-                        primary_ordinal: tag_ids::START_OF_SWEEP.wrapping_sub(i as i64).wrapping_sub(1),
+                        primary_ordinal: tag_ids::START_OF_SWEEP
+                            .wrapping_sub(i as i64)
+                            .wrapping_sub(1),
                         ..TagData::default()
                     },
                 )?;
@@ -250,7 +263,11 @@ impl TopologySweep {
                         ..TagData::default()
                     }
                 } else {
-                    TagData { primary_id: self.tag_id, primary_ordinal: (i as i64).wrapping_add(1), ..TagData::default() }
+                    TagData {
+                        primary_id: self.tag_id,
+                        primary_ordinal: (i as i64).wrapping_add(1),
+                        ..TagData::default()
+                    }
                 };
                 a.add_tag(e(id), tag)?;
             }
@@ -259,7 +276,13 @@ impl TopologySweep {
     }
 
     /// `SweepVertexSame` (the caller records the relationship).
-    pub fn sweep_vertex_same(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, original: VertexRef) -> Result<VertexRef> {
+    pub fn sweep_vertex_same(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        original: VertexRef,
+    ) -> Result<VertexRef> {
         let (point, tolerance) = g.vertex_sweep_same(a.brep(original.0)?, original.1)?;
         let (_, new) = a.make_shell_vertex(region, point)?;
         set_vertex_tolerance(a, new, tolerance)?;
@@ -298,7 +321,9 @@ impl TopologySweep {
             if self.get_to_higher(Some(v(original))).is_some() {
                 continue;
             }
-            let Some((curve, tolerance)) = g.vertex_sweep_higher(a.brep(original.0)?, original.1)? else {
+            let Some((curve, tolerance)) =
+                g.vertex_sweep_higher(a.brep(original.0)?, original.1)?
+            else {
                 self.set_same(Some(v(original)), Some(v(original)));
                 continue;
             };
@@ -307,7 +332,8 @@ impl TopologySweep {
             // bNewVtxNeeded is unconditionally TRUE in the active upstream code.
             let point0 = vertex::point(a.brep(original.0)?, original.1)?;
             let (_, start) = a.make_shell_vertex(region, point0)?;
-            let (new_edge, new_vertex) = a.make_wire_edge_vertex(region, start, curve, interval, OrientType::Same, point)?;
+            let (new_edge, new_vertex) =
+                a.make_wire_edge_vertex(region, start, curve, interval, OrientType::Same, point)?;
             set_edge_tolerance(a, new_edge, tolerance)?;
             set_vertex_tolerance(a, new_vertex, tolerance)?;
             self.set_same(Some(v(original)), Some(v(new_vertex)));
@@ -334,7 +360,11 @@ impl TopologySweep {
         let first = required(a.brep(original.0)?.vertexuse(vu)?.vertex)?;
         let second = required(edge::other_vertex(a.brep(old.0)?, old.1, Some(first))?)?;
         let orientation = eu::orientation(a.brep(original.0)?, original.1)?;
-        let (first, second) = if orientation == OrientType::Opposite { (second, first) } else { (first, second) };
+        let (first, second) = if orientation == OrientType::Opposite {
+            (second, first)
+        } else {
+            (first, second)
+        };
         let first = (old.0, first);
         let second = (old.0, second);
         let mut new_first = mapped_vertex(self.get_to_same(Some(v(first))))?;
@@ -355,16 +385,33 @@ impl TopologySweep {
             return Err(SolidError::sm_err(OP));
         };
         let interval = curve.natural_interval();
-        let new = a.make_wire_edge(region, new_first, new_second, curve, interval, OrientType::Same)?;
+        let new = a.make_wire_edge(
+            region,
+            new_first,
+            new_second,
+            curve,
+            interval,
+            OrientType::Same,
+        )?;
         let peu = required(eu::primary_edgeuse(a.brep(new.0)?, new.1)?)?;
-        let result = if orientation == OrientType::Same { peu } else { required(eu::mate(a.brep(new.0)?, peu)?)? };
+        let result = if orientation == OrientType::Same {
+            peu
+        } else {
+            required(eu::mate(a.brep(new.0)?, peu)?)?
+        };
         self.set_same(Some(e(old)), Some(e(new)));
         set_edge_tolerance(a, new, tolerance)?;
         Ok((new.0, result))
     }
 
     /// `DoSweepEdgesSame`.
-    pub fn sweep_edges_same(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, edges: &[Option<EdgeRef>]) -> Result<()> {
+    pub fn sweep_edges_same(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        edges: &[Option<EdgeRef>],
+    ) -> Result<()> {
         a.brep(region.0)?.region(region.1)?;
         for original in edges.iter().flatten().copied() {
             check_cancelled(a, original.0)?;
@@ -413,7 +460,10 @@ impl TopologySweep {
         if surface.is_degenerate_curve(a.kernel(region.0)?, 1.0e-4, None, ZONE_TOL_3D / 10.0)?
             || surface.is_degenerate_point(a.kernel(region.0)?, ZONE_TOL_3D / 10.0, None)?
         {
-            return Err(SolidError::invalid_input(OP, "swept surface degenerates to a curve or point"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "swept surface degenerates to a curve or point",
+            ));
         }
         let curve_count = swept.trim_curves.len();
         let domain = surface.natural_uv_domain_with_nurb(a.kernel(region.0)?)?;
@@ -421,7 +471,11 @@ impl TopologySweep {
             region,
             loop_counts: vec![curve_count],
             curves: swept.trim_curves,
-            uv_curves: if swept.uv_trim_curves.is_empty() { None } else { Some(swept.uv_trim_curves.into_iter().map(Curve::from).collect()) },
+            uv_curves: if swept.uv_trim_curves.is_empty() {
+                None
+            } else {
+                Some(swept.uv_trim_curves.into_iter().map(Curve::from).collect())
+            },
             orientations: swept.orients,
             loop_points: Vec::new(),
             surface,
@@ -445,7 +499,10 @@ impl TopologySweep {
         } else {
             self.set_same(Some(e(original)), Some(e(original)));
         }
-        if let Some(index) = swept.start_vert_curve.filter(|&i| i < curve_count && live(i)) {
+        if let Some(index) = swept
+            .start_vert_curve
+            .filter(|&i| i < curve_count && live(i))
+        {
             let new = owner(index)?;
             set_edge_tolerance(a, new, swept.start_vert_edge_tol)?;
             let (s, t) = endpoints(a, new)?;
@@ -494,7 +551,13 @@ impl TopologySweep {
     }
 
     /// `DoSweepEdgesHigher`, copying source tags to the far edge and swept face.
-    pub fn sweep_edges_higher(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, edges: &[Option<EdgeRef>]) -> Result<()> {
+    pub fn sweep_edges_higher(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        edges: &[Option<EdgeRef>],
+    ) -> Result<()> {
         for original in edges.iter().flatten().copied() {
             check_cancelled(a, original.0)?;
             if self.get_to_higher(Some(e(original))).is_some() {
@@ -506,7 +569,8 @@ impl TopologySweep {
                 let tag = a.tag(e(original))?;
                 for entity in result.far_edge.map(e).into_iter().chain(result.face.map(f)) {
                     let mut tag = required(tag)?;
-                    tag.primary_ordinal = tag.primary_ordinal.wrapping_add(tag_ids::SWEEP_STEP_DELTA);
+                    tag.primary_ordinal =
+                        tag.primary_ordinal.wrapping_add(tag_ids::SWEEP_STEP_DELTA);
                     a.add_tag(entity, tag)?;
                 }
             }
@@ -515,7 +579,13 @@ impl TopologySweep {
     }
 
     /// `SweepFaceSame`: the complete loop/edge/vertex construction and mapping.
-    pub fn sweep_face_same(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, original: Option<FaceRef>) -> Result<()> {
+    pub fn sweep_face_same(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        original: Option<FaceRef>,
+    ) -> Result<()> {
         let Some(original) = original else {
             return Ok(());
         };
@@ -532,14 +602,18 @@ impl TopologySweep {
         let mut curves = Vec::new();
         let mut tolerances = Vec::new();
         for lu in loops {
-            let is_vertex = matches!(a.brep(original.0)?.loopuse(lu)?.start, LoopuseStart::Vertexuse(_));
+            let is_vertex = matches!(
+                a.brep(original.0)?.loopuse(lu)?.start,
+                LoopuseStart::Vertexuse(_)
+            );
             let edges = loopuse::edgeuses(a.brep(original.0)?, lu, None, None)?;
             if !is_vertex {
                 loop_counts.push(edges.len());
             }
             for edgeuse in edges {
                 let edge = required(eu::edge(a.brep(original.0)?, edgeuse)?)?;
-                let (curve, tolerance) = g.edge_sweep_same(a.kernel(region.0)?, a.brep(original.0)?, edge)?;
+                let (curve, tolerance) =
+                    g.edge_sweep_same(a.kernel(region.0)?, a.brep(original.0)?, edge)?;
                 originals.push((original.0, edge));
                 curves.push(curve);
                 tolerances.push(tolerance);
@@ -558,7 +632,8 @@ impl TopologySweep {
                 loop_points.push(point);
             }
         }
-        let (surface, tolerance) = required(g.face_sweep_same(a.kernel(region.0)?, a.brep(original.0)?, original.1)?)?;
+        let (surface, tolerance) =
+            required(g.face_sweep_same(a.kernel(region.0)?, a.brep(original.0)?, original.1)?)?;
         let domain = surface.natural_uv_domain_with_nurb(a.kernel(region.0)?)?;
         let built = a.make_face(FaceInput {
             region,
@@ -595,36 +670,63 @@ impl TopologySweep {
         Ok(())
     }
 
-    fn map_vertex_loops(&mut self, a: &impl SweepAccess, original: FaceRef, built: &FaceBuild) -> Result<()> {
+    fn map_vertex_loops(
+        &mut self,
+        a: &impl SweepAccess,
+        original: FaceRef,
+        built: &FaceBuild,
+    ) -> Result<()> {
         let old_fu = required(face::upward_faceuse(a.brep(original.0)?, original.1)?)?;
         let new_fu = required(face::upward_faceuse(a.brep(built.face.0)?, built.face.1)?)?;
         let new_loops = eu::faceuse_loopuses(a.brep(built.face.0)?, new_fu, false, None)?;
         let mut first = None;
         for (index, &lu) in new_loops.iter().enumerate() {
-            if matches!(a.brep(built.face.0)?.loopuse(lu)?.start, LoopuseStart::Vertexuse(_)) {
+            if matches!(
+                a.brep(built.face.0)?.loopuse(lu)?.start,
+                LoopuseStart::Vertexuse(_)
+            ) {
                 first = Some(index);
                 break;
             }
         }
         let mut offset = 0;
         for old_lu in eu::faceuse_loopuses(a.brep(original.0)?, old_fu, false, None)? {
-            if !matches!(a.brep(original.0)?.loopuse(old_lu)?.start, LoopuseStart::Vertexuse(_)) {
+            if !matches!(
+                a.brep(original.0)?.loopuse(old_lu)?.start,
+                LoopuseStart::Vertexuse(_)
+            ) {
                 continue;
             }
-            let index = required(first)?.checked_add(offset).ok_or_else(|| SolidError::sm_err(OP))?;
+            let index = required(first)?
+                .checked_add(offset)
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             let new_lu = required(new_loops.get(index).copied())?;
             offset += 1;
             let old_uses = loopuse::vertexuses(a.brep(original.0)?, old_lu, None)?;
             let new_uses = loopuse::vertexuses(a.brep(built.face.0)?, new_lu, None)?;
-            let old = required(a.brep(original.0)?.vertexuse(required(old_uses.first().copied().flatten())?)?.vertex)?;
-            let new = required(a.brep(built.face.0)?.vertexuse(required(new_uses.first().copied().flatten())?)?.vertex)?;
+            let old = required(
+                a.brep(original.0)?
+                    .vertexuse(required(old_uses.first().copied().flatten())?)?
+                    .vertex,
+            )?;
+            let new = required(
+                a.brep(built.face.0)?
+                    .vertexuse(required(new_uses.first().copied().flatten())?)?
+                    .vertex,
+            )?;
             self.set_same(Some(v((original.0, old))), Some(v((built.face.0, new))));
         }
         Ok(())
     }
 
     /// Both `DoSweepFacesSame` and `DoSweepFacesHigher` use this loop upstream.
-    pub fn sweep_faces_same(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, faces: &[Option<FaceRef>]) -> Result<()> {
+    pub fn sweep_faces_same(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        faces: &[Option<FaceRef>],
+    ) -> Result<()> {
         for face in faces {
             check_cancelled(a, region.0)?;
             self.sweep_face_same(a, g, region, *face)?;
@@ -677,7 +779,16 @@ impl TopologySweep {
             Some(v) => v,
             None => a.make_vertex_loop(face, end)?,
         };
-        a.make_edge_in_face(face, start, end, curve, uv_curve, interval, OrientType::Same, tolerance)
+        a.make_edge_in_face(
+            face,
+            start,
+            end,
+            curve,
+            uv_curve,
+            interval,
+            OrientType::Same,
+            tolerance,
+        )
     }
 }
 
@@ -704,18 +815,24 @@ impl TopologySweep {
         let destination_brep = destination.0;
         let into_infinite = destination.1 == a.infinite_region(destination_brep)?;
         let old_dest = a.kernel(destination_brep)?.context.doing_boolean();
-        a.kernel_mut(destination_brep)?.context.set_doing_boolean(true);
+        a.kernel_mut(destination_brep)?
+            .context
+            .set_doing_boolean(true);
         let old_source = match a.kernel(original) {
             Ok(k) => k.context.doing_boolean(),
             Err(err) => {
-                a.kernel_mut(destination_brep)?.context.set_doing_boolean(old_dest);
+                a.kernel_mut(destination_brep)?
+                    .context
+                    .set_doing_boolean(old_dest);
                 return Err(err);
             }
         };
         match a.kernel_mut(original) {
             Ok(kernel) => kernel.context.set_doing_boolean(true),
             Err(err) => {
-                a.kernel_mut(destination_brep)?.context.set_doing_boolean(old_dest);
+                a.kernel_mut(destination_brep)?
+                    .context
+                    .set_doing_boolean(old_dest);
                 return Err(err);
             }
         }
@@ -741,7 +858,17 @@ impl TopologySweep {
                 };
                 let closed = g.is_sweep_closed(repetition + 1)?;
                 if whole {
-                    self.sweep_whole(a, g, original, &mut destination, &mut region, temporary, closed, &mut wire, &mut wire_temporaries)?;
+                    self.sweep_whole(
+                        a,
+                        g,
+                        original,
+                        &mut destination,
+                        &mut region,
+                        temporary,
+                        closed,
+                        &mut wire,
+                        &mut wire_temporaries,
+                    )?;
                     // The upstream early return for an empty silhouette also skips
                     // stitching, merging and all later repetitions.
                     if wire == WireSweep::Empty {
@@ -753,9 +880,14 @@ impl TopologySweep {
                 if self.do_merge {
                     let _ = a.set_editing(destination_brep, true)?;
                     let tolerance = a.brep(destination_brep)?.tolerance();
-                    a.with_merge(destination_brep, destination_brep, required(temporary)?, tolerance, 20.0 * crate::math::PI / 180.0, |a, merge| {
-                        a.piecewise_merge(merge, true, true)
-                    })?;
+                    a.with_merge(
+                        destination_brep,
+                        destination_brep,
+                        required(temporary)?,
+                        tolerance,
+                        20.0 * crate::math::PI / 180.0,
+                        |a, merge| a.piecewise_merge(merge, true, true),
+                    )?;
                 } else if self.do_stitching {
                     let tolerance = a.brep(original)?.tolerance();
                     a.stitch(original, self, tolerance, false)?;
@@ -787,13 +919,38 @@ impl TopologySweep {
                         tag_id: self.tag_id,
                         self_intersection: self.do_self_intersection,
                     });
-                    let edges = a.wire_edges(wire_brep)?.into_iter().map(|i| Some((wire_brep, i))).collect();
-                    let vertices = a.shell_vertices(wire_brep)?.into_iter().map(|i| Some((wire_brep, i))).collect();
-                    let mut wire_targets = SweepTargets { edges_higher: Some(edges), vertices_higher: Some(vertices), ..SweepTargets::default() };
+                    let edges = a
+                        .wire_edges(wire_brep)?
+                        .into_iter()
+                        .map(|i| Some((wire_brep, i)))
+                        .collect();
+                    let vertices = a
+                        .shell_vertices(wire_brep)?
+                        .into_iter()
+                        .map(|i| Some((wire_brep, i)))
+                        .collect();
+                    let mut wire_targets = SweepTargets {
+                        edges_higher: Some(edges),
+                        vertices_higher: Some(vertices),
+                        ..SweepTargets::default()
+                    };
                     let region = (wire_brep, a.infinite_region(wire_brep)?);
-                    sweeper.do_sweep(a, &geometry_copy, Some(wire_brep), Some(region), &mut wire_targets)?;
+                    sweeper.do_sweep(
+                        a,
+                        &geometry_copy,
+                        Some(wire_brep),
+                        Some(region),
+                        &mut wire_targets,
+                    )?;
                     let tolerance = a.brep(original)?.tolerance();
-                    a.with_merge(destination_brep, original, wire_brep, tolerance, 20.0 * (crate::math::PI / 180.0), SweepAccess::union)?;
+                    a.with_merge(
+                        destination_brep,
+                        original,
+                        wire_brep,
+                        tolerance,
+                        20.0 * (crate::math::PI / 180.0),
+                        SweepAccess::union,
+                    )?;
                     // Successful ManifoldBoolean deletes its other B-rep. Do not
                     // delete it again or reuse its stale id on the next repetition.
                     wire_temporaries.retain(|&id| id != wire_brep);
@@ -828,7 +985,14 @@ impl TopologySweep {
         result.and(source_restore).and(destination_restore)
     }
 
-    fn sweep_selected(&mut self, a: &mut impl SweepAccess, g: &SweepGeometry, region: RegionRef, closed: bool, targets: &SweepTargets) -> Result<()> {
+    fn sweep_selected(
+        &mut self,
+        a: &mut impl SweepAccess,
+        g: &SweepGeometry,
+        region: RegionRef,
+        closed: bool,
+        targets: &SweepTargets,
+    ) -> Result<()> {
         // This call is unconditional upstream, even when m_bDoTagging is FALSE.
         self.tag_profile(a, targets)?;
         let mut edges = targets.edges_higher.clone().unwrap_or_default();
@@ -896,7 +1060,10 @@ impl TopologySweep {
         ignore_status(passed_on(a.bounding_box(original, &mut bbox), p)?)?;
         let start = g.start_coord_system(bbox.mid())?;
         let mut frame = crate::geom::axis2_placement::Axis2Placement::IDENTITY;
-        ignore_status(passed_on(frame.set_canonical(Point3::ZERO, start.x_axis(), start.y_axis()), p)?)?;
+        ignore_status(passed_on(
+            frame.set_canonical(Point3::ZERO, start.x_axis(), start.y_axis()),
+            p,
+        )?)?;
         let inverse = frame.invert();
         let infinite = (original, a.infinite_region(original)?);
         let shells = a.region_shells(infinite)?;
@@ -927,7 +1094,15 @@ impl TopologySweep {
         removal?;
         // The HCR service retains its complete constructor configuration and
         // ignores ComputeGlobalVisibility's soft status before reading its scene.
-        let scene = a.hcr(original, inverse, 0.001, 5.0 * (crate::math::PI / 180.0), false, false, true)?;
+        let scene = a.hcr(
+            original,
+            inverse,
+            0.001,
+            5.0 * (crate::math::PI / 180.0),
+            false,
+            false,
+            true,
+        )?;
         let result = (|| {
             let scene_faces = a.faces(scene.brep)?;
             let wires = a.wire_edges(original)?;
@@ -950,37 +1125,53 @@ impl TopologySweep {
                     }
                 }
                 let tolerance = a.brep(original)?.tolerance();
-                a.with_merge(destination.0, original, scene.brep, tolerance, 20.0 * crate::math::PI / 180.0, |a, merge| {
-                    let mut mates = super::access::BTreeEdgeMap::new();
-                    ignore_status(passed_on(a.copy_faces(scene.brep, &scene_faces, original, merge, &mut mates), p)?)?;
-                    ignore_status(passed_on(a.transform(original, frame), p)?)?;
-                    // GetThisMate's null result is retained and skipped by the edge sweep.
-                    let silhouette_edges = a.silhouette_edges(scene.brep)?;
-                    let edges: Vec<_> = silhouette_edges.iter().map(|id| mates.get(id).copied().map(|id| (original, id))).collect();
-                    if edges.is_empty() && wires.is_empty() && vertices.is_empty() {
-                        *wire = WireSweep::Empty;
-                        return Ok(());
-                    }
-                    if self.do_tagging {
-                        // Upstream appends the wire-edge list to itself here.
-                        let mut all: Vec<_> = wires.iter().map(|&id| Some((original, id))).collect();
-                        all.extend(wires.iter().map(|&id| Some((original, id))));
-                        let targets = SweepTargets {
-                            edges_higher: Some(all),
-                            vertices_higher: Some(vertices.iter().map(|&id| Some((original, id))).collect()),
-                            ..SweepTargets::default()
-                        };
-                        self.tag_profile(a, &targets)?;
-                    }
-                    self.sweep_edges_higher(a, g, *region, &edges)?;
-                    if closed {
-                        let faces = a.faces(original)?;
-                        ignore_status(passed_on(a.remove_faces(original, &faces), p)?)?;
-                    } else if !edges.is_empty() {
-                        Self::move_back_faces(a, g, original, destination.0, frame, &edges)?;
-                    }
-                    Ok(())
-                })
+                a.with_merge(
+                    destination.0,
+                    original,
+                    scene.brep,
+                    tolerance,
+                    20.0 * crate::math::PI / 180.0,
+                    |a, merge| {
+                        let mut mates = super::access::BTreeEdgeMap::new();
+                        ignore_status(passed_on(
+                            a.copy_faces(scene.brep, &scene_faces, original, merge, &mut mates),
+                            p,
+                        )?)?;
+                        ignore_status(passed_on(a.transform(original, frame), p)?)?;
+                        // GetThisMate's null result is retained and skipped by the edge sweep.
+                        let silhouette_edges = a.silhouette_edges(scene.brep)?;
+                        let edges: Vec<_> = silhouette_edges
+                            .iter()
+                            .map(|id| mates.get(id).copied().map(|id| (original, id)))
+                            .collect();
+                        if edges.is_empty() && wires.is_empty() && vertices.is_empty() {
+                            *wire = WireSweep::Empty;
+                            return Ok(());
+                        }
+                        if self.do_tagging {
+                            // Upstream appends the wire-edge list to itself here.
+                            let mut all: Vec<_> =
+                                wires.iter().map(|&id| Some((original, id))).collect();
+                            all.extend(wires.iter().map(|&id| Some((original, id))));
+                            let targets = SweepTargets {
+                                edges_higher: Some(all),
+                                vertices_higher: Some(
+                                    vertices.iter().map(|&id| Some((original, id))).collect(),
+                                ),
+                                ..SweepTargets::default()
+                            };
+                            self.tag_profile(a, &targets)?;
+                        }
+                        self.sweep_edges_higher(a, g, *region, &edges)?;
+                        if closed {
+                            let faces = a.faces(original)?;
+                            ignore_status(passed_on(a.remove_faces(original, &faces), p)?)?;
+                        } else if !edges.is_empty() {
+                            Self::move_back_faces(a, g, original, destination.0, frame, &edges)?;
+                        }
+                        Ok(())
+                    },
+                )
             })();
             a.set_editing(original, old)?;
             part
@@ -1001,7 +1192,10 @@ impl TopologySweep {
         // CollectFaces marks before walking. Without this invariant, upstream
         // retries the same face indefinitely after ignoring a soft failure.
         if !a.is_marked(f(start), mark)? {
-            return Err(SolidError::invalid_input(OP, "back-face traversal made no progress"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "back-face traversal made no progress",
+            ));
         }
         backs.extend(faces);
         Ok(())
@@ -1030,7 +1224,13 @@ impl TopologySweep {
                     let interval = edge::interval(a.brep(edge.0)?, edge.1)?;
                     let mut point = Point3::ZERO;
                     let mut binormal = Point3::ZERO;
-                    let binormal_status = a.binormal((edge.0, peu), interval.mid(), false, &mut point, &mut binormal);
+                    let binormal_status = a.binormal(
+                        (edge.0, peu),
+                        interval.mid(),
+                        false,
+                        &mut point,
+                        &mut binormal,
+                    );
                     ignore_status(passed_on(binormal_status, pass_on(a, edge.0)?)?)?;
                     let face = if binormal.dot(frame.z_axis()) >= 0.0 {
                         eu::face(a.brep(edge.0)?, peu)?
@@ -1053,26 +1253,36 @@ impl TopologySweep {
             let p = pass_on(a, original)?;
             let moved = (|| {
                 let tolerance = a.brep(original)?.tolerance();
-                a.with_merge(context_of, back, original, tolerance, 20.0 * crate::math::PI / 180.0, |a, merge| {
-                    a.set_editing(back, true)?;
-                    let mut mates = super::access::BTreeEdgeMap::new();
-                    ignore_status(passed_on(a.copy_faces(original, &backs, back, merge, &mut mates), p)?)?;
-                    let mut remove = Vec::new();
-                    for face in backs {
-                        if !a.has_lamina_edge((original, face))? {
-                            remove.push(face);
+                a.with_merge(
+                    context_of,
+                    back,
+                    original,
+                    tolerance,
+                    20.0 * crate::math::PI / 180.0,
+                    |a, merge| {
+                        a.set_editing(back, true)?;
+                        let mut mates = super::access::BTreeEdgeMap::new();
+                        ignore_status(passed_on(
+                            a.copy_faces(original, &backs, back, merge, &mut mates),
+                            p,
+                        )?)?;
+                        let mut remove = Vec::new();
+                        for face in backs {
+                            if !a.has_lamina_edge((original, face))? {
+                                remove.push(face);
+                            }
                         }
-                    }
-                    ignore_status(passed_on(a.remove_faces(original, &remove), p)?)?;
-                    let mut transform = crate::geom::axis2_placement::Axis2Placement::IDENTITY;
-                    match g.sweep_transform() {
-                        Ok(frame) => transform = frame,
-                        Err(err) => ignore_status::<()>(passed_on(Err(err), p)?)?,
-                    }
-                    ignore_status(passed_on(a.transform(back, transform), p)?)?;
-                    ignore_status(passed_on(a.merge_brep(original, back), p)?)?;
-                    Ok(())
-                })
+                        ignore_status(passed_on(a.remove_faces(original, &remove), p)?)?;
+                        let mut transform = crate::geom::axis2_placement::Axis2Placement::IDENTITY;
+                        match g.sweep_transform() {
+                            Ok(frame) => transform = frame,
+                            Err(err) => ignore_status::<()>(passed_on(Err(err), p)?)?,
+                        }
+                        ignore_status(passed_on(a.transform(back, transform), p)?)?;
+                        ignore_status(passed_on(a.merge_brep(original, back), p)?)?;
+                        Ok(())
+                    },
+                )
             })();
             a.delete_brep(back);
             moved
@@ -1122,7 +1332,10 @@ mod tests {
             access
         }
     }
-    fn service_object(brep: BrepId, entity: crate::error::EntityRef) -> crate::geom::object::ObjectRef {
+    fn service_object(
+        brep: BrepId,
+        entity: crate::error::EntityRef,
+    ) -> crate::geom::object::ObjectRef {
         use crate::error::EntityRef as R;
         use crate::geom::assert_array::labels;
         let (type_code, index) = match entity {
@@ -1140,15 +1353,24 @@ mod tests {
         };
         crate::geom::object::ObjectRef {
             type_code,
-            key: crate::geom::attribute::ObjectKey(1_000_000 + u64::from(brep.index()) * 100_000 + (type_code as u64) * 1000 + u64::from(index)),
+            key: crate::geom::attribute::ObjectKey(
+                1_000_000
+                    + u64::from(brep.index()) * 100_000
+                    + (type_code as u64) * 1000
+                    + u64::from(index),
+            ),
         }
     }
     impl SweepAccess for Access {
         fn brep(&self, id: BrepId) -> Result<&Brep> {
-            self.breps.get(id.index() as usize).ok_or(SolidError::sm_err(OP))
+            self.breps
+                .get(id.index() as usize)
+                .ok_or(SolidError::sm_err(OP))
         }
         fn brep_mut(&mut self, id: BrepId) -> Result<&mut Brep> {
-            self.breps.get_mut(id.index() as usize).ok_or(SolidError::sm_err(OP))
+            self.breps
+                .get_mut(id.index() as usize)
+                .ok_or(SolidError::sm_err(OP))
         }
         fn kernel(&self, _: BrepId) -> Result<&Kernel> {
             Ok(&self.kernel)
@@ -1163,12 +1385,26 @@ mod tests {
         fn with_brep_mut<T>(
             &mut self,
             id: BrepId,
-            body: impl FnOnce(&mut Kernel, &mut Brep, &dyn Fn(FaceId) -> crate::geom::object::ObjectRef, &mut edge::NotifyEnv<'_>) -> Result<T>,
+            body: impl FnOnce(
+                &mut Kernel,
+                &mut Brep,
+                &dyn Fn(FaceId) -> crate::geom::object::ObjectRef,
+                &mut edge::NotifyEnv<'_>,
+            ) -> Result<T>,
         ) -> Result<T> {
-            let brep = self.breps.get_mut(id.index() as usize).ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
-            let face_objects = |face: FaceId| service_object(id, crate::error::EntityRef::Face(face));
+            let brep = self
+                .breps
+                .get_mut(id.index() as usize)
+                .ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
+            let face_objects =
+                |face: FaceId| service_object(id, crate::error::EntityRef::Face(face));
             let key_of = |entity| service_object(id, entity);
-            let mut env = edge::NotifyEnv { records: &mut self.records, attributes: &mut self.attributes, context: None, key_of: &key_of };
+            let mut env = edge::NotifyEnv {
+                records: &mut self.records,
+                attributes: &mut self.attributes,
+                context: None,
+                key_of: &key_of,
+            };
             body(&mut self.kernel, brep, &face_objects, &mut env)
         }
         fn with_breps_mut<T>(
@@ -1188,19 +1424,50 @@ mod tests {
             let si = source.index() as usize;
             let di = destination.index() as usize;
             if si == di {
-                return Err(SolidError::invalid_input("sweep test model", "aliased B-reps"));
+                return Err(SolidError::invalid_input(
+                    "sweep test model",
+                    "aliased B-reps",
+                ));
             }
-            let (left, right) = self.breps.split_at_mut_checked(si.max(di)).ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
-            let (src, dst) = if si < di { (left.get_mut(si), right.first_mut()) } else { (right.first_mut(), left.get_mut(di)) };
+            let (left, right) = self
+                .breps
+                .split_at_mut_checked(si.max(di))
+                .ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
+            let (src, dst) = if si < di {
+                (left.get_mut(si), right.first_mut())
+            } else {
+                (right.first_mut(), left.get_mut(di))
+            };
             let src = src.ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
             let dst = dst.ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
-            let face_objects = |face: FaceId| service_object(destination, crate::error::EntityRef::Face(face));
+            let face_objects =
+                |face: FaceId| service_object(destination, crate::error::EntityRef::Face(face));
             let key_of = |entity| service_object(destination, entity);
-            let mut env = edge::NotifyEnv { records: &mut self.records, attributes: &mut self.attributes, context: None, key_of: &key_of };
-            body(&mut self.kernel, src, dst, &|e| service_object(source, e), &face_objects, None, &mut env)
+            let mut env = edge::NotifyEnv {
+                records: &mut self.records,
+                attributes: &mut self.attributes,
+                context: None,
+                key_of: &key_of,
+            };
+            body(
+                &mut self.kernel,
+                src,
+                dst,
+                &|e| service_object(source, e),
+                &face_objects,
+                None,
+                &mut env,
+            )
         }
-        fn with_brep_notifications<T>(&mut self, id: BrepId, body: impl FnOnce(&mut Brep, &mut edge::NotifyEnv<'_>) -> Result<T>) -> Result<T> {
-            let brep = self.breps.get_mut(id.index() as usize).ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
+        fn with_brep_notifications<T>(
+            &mut self,
+            id: BrepId,
+            body: impl FnOnce(&mut Brep, &mut edge::NotifyEnv<'_>) -> Result<T>,
+        ) -> Result<T> {
+            let brep = self
+                .breps
+                .get_mut(id.index() as usize)
+                .ok_or_else(|| SolidError::null_pointer("sweep test model"))?;
             let key_of = |entity| service_object(id, entity);
             let mut env = edge::NotifyEnv {
                 records: &mut self.records,
@@ -1211,15 +1478,24 @@ mod tests {
             body(brep, &mut env)
         }
         fn retain_hcr(&mut self, _: BrepId, _: crate::blend::hcr::Hcr) -> Result<BrepId> {
-            Err(SolidError::invalid_input("sweep test model", "fixture has no retained HCR service"))
+            Err(SolidError::invalid_input(
+                "sweep test model",
+                "fixture has no retained HCR service",
+            ))
         }
         fn hcr_session(&self, _: BrepId) -> Result<&crate::blend::hcr::Hcr> {
-            Err(SolidError::invalid_input("sweep test model", "fixture has no retained HCR service"))
+            Err(SolidError::invalid_input(
+                "sweep test model",
+                "fixture has no retained HCR service",
+            ))
         }
         fn new_brep(&mut self, _: BrepId) -> Result<BrepId> {
             let id = BrepId::from_index(self.breps.len() as u32);
             let mut brep = Brep::new();
-            let region = brep.add_region_record(Region { in_brep: true, ..Region::default() })?;
+            let region = brep.add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })?;
             brep.set_infinite_region(Some(region));
             self.breps.push(brep);
             Ok(id)
@@ -1242,18 +1518,37 @@ mod tests {
         fn delete_merge(&mut self, _: SweepMergeId) {
             self.deleted_merges += 1;
         }
-        fn new_merge(&mut self, _: BrepId, _: BrepId, source: BrepId, _: f64, _: f64) -> Result<SweepMergeId> {
+        fn new_merge(
+            &mut self,
+            _: BrepId,
+            _: BrepId,
+            source: BrepId,
+            _: f64,
+            _: f64,
+        ) -> Result<SweepMergeId> {
             self.merge_source = Some(source);
             Ok(SweepMergeId(0))
         }
         fn merge_operands(&self, _: SweepMergeId) -> Result<(BrepId, BrepId)> {
-            Err(SolidError::invalid_input(OP, "fixture has no retained merge"))
+            Err(SolidError::invalid_input(
+                OP,
+                "fixture has no retained merge",
+            ))
         }
-        fn merge_relations(&mut self, _: SweepMergeId) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
-            Err(SolidError::invalid_input(OP, "fixture has no retained merge"))
+        fn merge_relations(
+            &mut self,
+            _: SweepMergeId,
+        ) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
+            Err(SolidError::invalid_input(
+                OP,
+                "fixture has no retained merge",
+            ))
         }
         fn piecewise_merge(&mut self, _: SweepMergeId, _: bool, _: bool) -> Result<BrepId> {
-            Err(SolidError::invalid_input(OP, "fixture has no piecewise service"))
+            Err(SolidError::invalid_input(
+                OP,
+                "fixture has no piecewise service",
+            ))
         }
         fn lock_mark(&mut self, _: BrepId, _: i32) -> Result<MarkType> {
             Ok(MarkType::Mark)
@@ -1268,7 +1563,12 @@ mod tests {
             self.marked = true;
             Ok(())
         }
-        fn collect_faces(&mut self, face: FaceRef, _: MarkType, faces: &mut Vec<FaceId>) -> Result<()> {
+        fn collect_faces(
+            &mut self,
+            face: FaceRef,
+            _: MarkType,
+            faces: &mut Vec<FaceId>,
+        ) -> Result<()> {
             self.marked = self.collect_marks;
             faces.push(face.1);
             // Upstream ignores soft errors, but retains partial outputs/marks.
@@ -1300,11 +1600,17 @@ mod tests {
             _: bool,
             _: bool,
         ) -> Result<SweepScene> {
-            Ok(SweepScene { brep: self.new_brep(brep)? })
+            Ok(SweepScene {
+                brep: self.new_brep(brep)?,
+            })
         }
         fn wire_edges(&mut self, brep: BrepId) -> Result<Vec<EdgeId>> {
             assert!(!self.deleted.contains(&brep), "access to deleted B-rep");
-            let edges = if self.wire_queries == 0 { vec![EdgeId::from_index(0)] } else { Vec::new() };
+            let edges = if self.wire_queries == 0 {
+                vec![EdgeId::from_index(0)]
+            } else {
+                Vec::new()
+            };
             self.wire_queries += 1;
             Ok(edges)
         }
@@ -1312,10 +1618,18 @@ mod tests {
             if self.complete_whole {
                 Ok(Vec::new())
             } else {
-                Err(SolidError::Unported { unit: "topology.brep_p5", upstream: "SmBrep::CreateWireEdgeFromCurve" })
+                Err(SolidError::Unported {
+                    unit: "topology.brep_p5",
+                    upstream: "SmBrep::CreateWireEdgeFromCurve",
+                })
             }
         }
-        fn copy_vertices(&mut self, _: BrepId, _: &[crate::topology::VertexId], _: BrepId) -> Result<Vec<crate::topology::VertexId>> {
+        fn copy_vertices(
+            &mut self,
+            _: BrepId,
+            _: &[crate::topology::VertexId],
+            _: BrepId,
+        ) -> Result<Vec<crate::topology::VertexId>> {
             Ok(Vec::new())
         }
         fn remove_all_topology(&mut self, _: BrepId) -> Result<()> {
@@ -1332,16 +1646,27 @@ mod tests {
             mates.insert(EdgeId::from_index(0), EdgeId::from_index(0));
             Ok(())
         }
-        fn transform(&mut self, _: BrepId, _: crate::geom::axis2_placement::Axis2Placement) -> Result<()> {
+        fn transform(
+            &mut self,
+            _: BrepId,
+            _: crate::geom::axis2_placement::Axis2Placement,
+        ) -> Result<()> {
             Ok(())
         }
         fn silhouette_edges(&mut self, _: BrepId) -> Result<Vec<EdgeId>> {
             self.silhouette_calls += 1;
-            Ok(if self.silhouette_calls > 1 { vec![EdgeId::from_index(0)] } else { Vec::new() })
+            Ok(if self.silhouette_calls > 1 {
+                vec![EdgeId::from_index(0)]
+            } else {
+                Vec::new()
+            })
         }
         fn union(&mut self, _: SweepMergeId) -> Result<BrepId> {
             let source = self.merge_source.take().unwrap();
-            assert!(!self.deleted.contains(&source), "source deleted before union");
+            assert!(
+                !self.deleted.contains(&source),
+                "source deleted before union"
+            );
             self.delete_brep(source);
             Ok(BrepId::from_index(0))
         }
@@ -1356,29 +1681,56 @@ mod tests {
     fn error_releases_scene_and_wire_breps_and_restores_shared_context() {
         let mut access = Access::new();
         let mut sweep = TopologySweep::default();
-        let result = sweep.do_sweep(&mut access, &geometry(), Some(BrepId::from_index(0)), None, &mut SweepTargets::default());
-        assert!(matches!(result, Err(SolidError::Unported { unit: "topology.brep_p5", .. })));
-        assert_eq!(access.deleted, vec![BrepId::from_index(1), BrepId::from_index(2)]);
+        let result = sweep.do_sweep(
+            &mut access,
+            &geometry(),
+            Some(BrepId::from_index(0)),
+            None,
+            &mut SweepTargets::default(),
+        );
+        assert!(matches!(
+            result,
+            Err(SolidError::Unported {
+                unit: "topology.brep_p5",
+                ..
+            })
+        ));
+        assert_eq!(
+            access.deleted,
+            vec![BrepId::from_index(1), BrepId::from_index(2)]
+        );
         assert!(!access.kernel.context.doing_boolean());
     }
     #[test]
     fn failed_second_context_guard_restores_first() {
         let mut access = Access::new();
         access.fail_mutable_call = Some(2);
-        let result = TopologySweep::default().do_sweep(&mut access, &geometry(), Some(BrepId::from_index(0)), None, &mut SweepTargets::default());
+        let result = TopologySweep::default().do_sweep(
+            &mut access,
+            &geometry(),
+            Some(BrepId::from_index(0)),
+            None,
+            &mut SweepTargets::default(),
+        );
         assert!(result.is_err());
         assert!(!access.kernel.context.doing_boolean());
     }
     #[test]
     fn extreme_repetitions_fail_before_allocating_or_mutating_context() {
         let mut access = Access::new();
-        let mut sweep = TopologySweep { repetitions: u64::MAX, ..TopologySweep::default() };
+        let mut sweep = TopologySweep {
+            repetitions: u64::MAX,
+            ..TopologySweep::default()
+        };
         let result = sweep.do_sweep(
             &mut access,
             &geometry(),
             Some(BrepId::from_index(0)),
             None,
-            &mut SweepTargets { vertices_same: Some(Vec::new()), ..SweepTargets::default() },
+            &mut SweepTargets {
+                vertices_same: Some(Vec::new()),
+                ..SweepTargets::default()
+            },
         );
         assert!(matches!(result, Err(SolidError::InvalidInput { .. })));
         assert_eq!(access.breps.len(), 1);
@@ -1389,7 +1741,10 @@ mod tests {
         let mut access = Access::new();
         let mut backs = Vec::new();
         let face = (BrepId::from_index(0), FaceId::from_index(0));
-        assert!(TopologySweep::collect_back_faces(&mut access, face, MarkType::Mark, &mut backs).is_err());
+        assert!(
+            TopologySweep::collect_back_faces(&mut access, face, MarkType::Mark, &mut backs)
+                .is_err()
+        );
         assert!(backs.is_empty());
         access.collect_marks = true;
         TopologySweep::collect_back_faces(&mut access, face, MarkType::Mark, &mut backs).unwrap();
@@ -1399,18 +1754,50 @@ mod tests {
     fn consuming_union_is_not_deleted_twice_or_reused_on_next_repetition() {
         let mut access = Access::new();
         access.complete_whole = true;
-        let mut sweep = TopologySweep { do_stitching: false, repetitions: 2, ..TopologySweep::default() };
-        sweep.set_higher(Some(e((BrepId::from_index(0), EdgeId::from_index(0)))), Some(f((BrepId::from_index(0), FaceId::from_index(0)))));
-        let rotation =
-            SweepGeometry::Rotation(crate::sweep::rotational_sweep_geometry::RotationalSweepGeometry::new(Point3::ZERO, Point3::Z, 180.0, 1e-5));
-        sweep.do_sweep(&mut access, &rotation, Some(BrepId::from_index(0)), None, &mut SweepTargets::default()).unwrap();
-        assert_eq!(access.deleted, vec![BrepId::from_index(1), BrepId::from_index(2), BrepId::from_index(3)]);
+        let mut sweep = TopologySweep {
+            do_stitching: false,
+            repetitions: 2,
+            ..TopologySweep::default()
+        };
+        sweep.set_higher(
+            Some(e((BrepId::from_index(0), EdgeId::from_index(0)))),
+            Some(f((BrepId::from_index(0), FaceId::from_index(0)))),
+        );
+        let rotation = SweepGeometry::Rotation(
+            crate::sweep::rotational_sweep_geometry::RotationalSweepGeometry::new(
+                Point3::ZERO,
+                Point3::Z,
+                180.0,
+                1e-5,
+            ),
+        );
+        sweep
+            .do_sweep(
+                &mut access,
+                &rotation,
+                Some(BrepId::from_index(0)),
+                None,
+                &mut SweepTargets::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            access.deleted,
+            vec![
+                BrepId::from_index(1),
+                BrepId::from_index(2),
+                BrepId::from_index(3)
+            ]
+        );
         assert!(!access.kernel.context.doing_boolean());
     }
     #[test]
     fn tolerance_helpers_apply_zone_conversion_in_the_entity_context() {
         use crate::topology::{Edge, Edgeuse, Vertex, Vertexuse};
-        for (input, expected) in [(-0.25, 0.25), (crate::geom::tol::USE_DEFAULT, 0.125), (0.03125, 0.03125)] {
+        for (input, expected) in [
+            (-0.25, 0.25),
+            (crate::geom::tol::USE_DEFAULT, 0.125),
+            (0.03125, 0.03125),
+        ] {
             let mut access = Access::new();
             access.kernel.tolerances.zone_tol_3d = 0.125;
             let b = BrepId::from_index(0);
@@ -1418,12 +1805,40 @@ mod tests {
             let v1 = brep.add_vertex_record(Vertex::default()).unwrap();
             let v2 = brep.add_vertex_record(Vertex::default()).unwrap();
             let v3 = brep.add_vertex_record(Vertex::default()).unwrap();
-            let vu1 = brep.add_vertexuse_record(Vertexuse { vertex: Some(v1), ..Vertexuse::default() }).unwrap();
-            let vu2 = brep.add_vertexuse_record(Vertexuse { vertex: Some(v2), ..Vertexuse::default() }).unwrap();
+            let vu1 = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v1),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
+            let vu2 = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v2),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             let e = EdgeId::from_index(0);
-            let eu1 = brep.add_edgeuse_record(Edgeuse { edge: Some(e), vertexuse: Some(vu1), ..Edgeuse::default() }).unwrap();
-            let eu2 = brep.add_edgeuse_record(Edgeuse { edge: Some(e), vertexuse: Some(vu2), ..Edgeuse::default() }).unwrap();
-            brep.add_edge_record(Edge { vertices: [v1, v2], edgeuses: vec![eu1, eu2], tolerance: 0.0, ..Edge::new([v1, v2]) }).unwrap();
+            let eu1 = brep
+                .add_edgeuse_record(Edgeuse {
+                    edge: Some(e),
+                    vertexuse: Some(vu1),
+                    ..Edgeuse::default()
+                })
+                .unwrap();
+            let eu2 = brep
+                .add_edgeuse_record(Edgeuse {
+                    edge: Some(e),
+                    vertexuse: Some(vu2),
+                    ..Edgeuse::default()
+                })
+                .unwrap();
+            brep.add_edge_record(Edge {
+                vertices: [v1, v2],
+                edgeuses: vec![eu1, eu2],
+                tolerance: 0.0,
+                ..Edge::new([v1, v2])
+            })
+            .unwrap();
             set_edge_tolerance(&mut access, (b, e), input).unwrap();
             set_vertex_tolerance(&mut access, (b, v3), input).unwrap();
             let brep = access.brep(b).unwrap();
@@ -1437,7 +1852,8 @@ mod tests {
     fn merge_notifications_are_released_after_an_error() {
         let mut access = Access::new();
         let b = BrepId::from_index(0);
-        let result: Result<()> = access.with_merge(b, b, b, 1e-5, 0.1, |_, _| Err(SolidError::sm_err(OP)));
+        let result: Result<()> =
+            access.with_merge(b, b, b, 1e-5, 0.1, |_, _| Err(SolidError::sm_err(OP)));
         assert!(result.is_err());
         assert_eq!(access.deleted_merges, 1);
     }

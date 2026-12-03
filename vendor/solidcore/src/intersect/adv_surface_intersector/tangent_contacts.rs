@@ -1,7 +1,7 @@
 //! Opt-in search for isolated tangential contact points inside both surfaces
 //! (`Kernel::fixes.ssi_tangent_contact_points`, WR-74, tangency-labs/solidcore#394).
 //!
-//! Not upstream: the upstream fork's change to `SmAdvSurfaceIntersector.cpp`
+//! Not upstream: the SolidCraft fork's change to `SmAdvSurfaceIntersector.cpp`
 //! (tangency-labs/smlib@c26edbc). `FindInteriorCurves` only traces crossing curves:
 //! a leaf pair whose normals are within 5 degrees at the seed, whose local
 //! intersection finds nothing, or whose normals are within 2 degrees at the solution
@@ -20,7 +20,7 @@
 //! normals agree to `1e-4` rad and the point is not on a curve found already. Poles
 //! (collapsed domain edges), where the system degenerates, are tested directly.
 //!
-//! | Rust                              | upstream fork (`SmAdvSurfaceIntersector.cpp`) |
+//! | Rust                              | SolidCraft fork (`SmAdvSurfaceIntersector.cpp`) |
 //! |-----------------------------------|--------------------------------------------------|
 //! | [`find_tangent_contact_points`]   | `sm_FindTangentContactPoints` (static)           |
 //! | `TpEval`, `tp_evaluate` (private) | `SmTpEval`, `tp_Evaluate`                        |
@@ -39,7 +39,9 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
-use crate::intersect::surface_intersector::p1::{surface_evaluate_normal, SrfIndex, SurfaceIntersector};
+use crate::intersect::surface_intersector::p1::{
+    surface_evaluate_normal, SrfIndex, SurfaceIntersector,
+};
 use crate::kernel::Kernel;
 use crate::math::{BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, PI};
 use crate::nurbs::b_spline_curve::BSplineCurve;
@@ -78,7 +80,11 @@ fn tp_dot(a: Vec3, b: Vec3) -> f64 {
 
 /// `tp_cross`.
 fn tp_cross(a: Vec3, b: Vec3) -> Vec3 {
-    Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+    Vec3::new(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )
 }
 
 /// `tp_add`: component sums (as the fork writes them out).
@@ -104,11 +110,32 @@ struct TpEval {
 
 /// `tp_Evaluate`: `Evaluate(uv, 2, 2, TRUE, TRUE, TRUE, aD, FALSE)`.
 fn tp_evaluate(k: &Kernel, srf: &Surface, uv: Point2) -> Result<TpEval> {
-    let d = srf.evaluate(k, uv, 2, 2, EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false })?;
+    let d = srf.evaluate(
+        k,
+        uv,
+        2,
+        2,
+        EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: true,
+            non_zero_tangents: false,
+        },
+    )?;
     let at = |i: usize, j: usize| -> Result<Vec3> {
-        d.get(i).and_then(|row| row.get(j)).copied().ok_or(SolidError::invalid_input(OP, "short evaluation"))
+        d.get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or(SolidError::invalid_input(OP, "short evaluation"))
     };
-    Ok(TpEval { p: at(0, 0)?, pu: at(1, 0)?, pv: at(0, 1)?, puu: at(2, 0)?, puv: at(1, 1)?, pvv: at(0, 2)? })
+    Ok(TpEval {
+        p: at(0, 0)?,
+        pu: at(1, 0)?,
+        pv: at(0, 1)?,
+        puu: at(2, 0)?,
+        puv: at(1, 1)?,
+        pvv: at(0, 2)?,
+    })
 }
 
 /// `tp_Solve4`: solves `a x = b` by Gaussian elimination with partial pivoting;
@@ -174,8 +201,12 @@ fn grown(seed: &Extent2d, pass_on: bool) -> Result<Extent2d> {
     let mut loc = *seed;
     let grow = seed.size();
     // (the status is ignored: the extent is kept; fork e7ebc8d passes it on: `SER`)
-    let set =
-        loc.set_min_max_coords(seed.min().x - 0.5 * grow.x, seed.min().y - 0.5 * grow.y, seed.max().x + 0.5 * grow.x, seed.max().y + 0.5 * grow.y);
+    let set = loc.set_min_max_coords(
+        seed.min().x - 0.5 * grow.x,
+        seed.min().y - 0.5 * grow.y,
+        seed.max().x + 0.5 * grow.x,
+        seed.max().y + 0.5 * grow.y,
+    );
     if pass_on {
         set?;
     }
@@ -206,7 +237,12 @@ fn tp_newton(
     let mut converged = false;
     let size_a = dom_a.size();
     let size_b = dom_b.size();
-    let max_step = [0.25 * size_a.x, 0.25 * size_a.y, 0.25 * size_b.x, 0.25 * size_b.y];
+    let max_step = [
+        0.25 * size_a.x,
+        0.25 * size_a.y,
+        0.25 * size_b.x,
+        0.25 * size_b.y,
+    ];
     let mut par = [uv_a.x, uv_a.y, uv_b.x, uv_b.y];
 
     // a few Gauss-Newton projection steps first so (s,t) starts at the foot of Sa(u,v)
@@ -228,7 +264,8 @@ fn tp_newton(
         ds = cpp_max(-max_step[2], cpp_min(max_step[2], ds));
         dt = cpp_max(-max_step[3], cpp_min(max_step[3], dt));
         let new = dom_b.clamp_point(Point2::new(par[2] + ds, par[3] + dt));
-        let d_move = (new.x - par[2]).abs() / cpp_max(size_b.x, EFF_ZERO) + (new.y - par[3]).abs() / cpp_max(size_b.y, EFF_ZERO);
+        let d_move = (new.x - par[2]).abs() / cpp_max(size_b.x, EFF_ZERO)
+            + (new.y - par[3]).abs() / cpp_max(size_b.y, EFF_ZERO);
         par[2] = new.x;
         par[3] = new.y;
         if d_move < 1.0e-12 {
@@ -244,12 +281,37 @@ fn tp_newton(
         let ms = tp_add(tp_cross(b.puu, b.pv), tp_cross(b.pu, b.puv));
         let mt = tp_add(tp_cross(b.puv, b.pv), tp_cross(b.pu, b.pvv));
 
-        let f = [tp_dot(d, b.pu), tp_dot(d, b.pv), tp_dot(a.pu, m), tp_dot(a.pv, m)];
+        let f = [
+            tp_dot(d, b.pu),
+            tp_dot(d, b.pv),
+            tp_dot(a.pu, m),
+            tp_dot(a.pv, m),
+        ];
         let j = [
-            [tp_dot(a.pu, b.pu), tp_dot(a.pv, b.pu), -tp_dot(b.pu, b.pu) + tp_dot(d, b.puu), -tp_dot(b.pv, b.pu) + tp_dot(d, b.puv)],
-            [tp_dot(a.pu, b.pv), tp_dot(a.pv, b.pv), -tp_dot(b.pu, b.pv) + tp_dot(d, b.puv), -tp_dot(b.pv, b.pv) + tp_dot(d, b.pvv)],
-            [tp_dot(a.puu, m), tp_dot(a.puv, m), tp_dot(a.pu, ms), tp_dot(a.pu, mt)],
-            [tp_dot(a.puv, m), tp_dot(a.pvv, m), tp_dot(a.pv, ms), tp_dot(a.pv, mt)],
+            [
+                tp_dot(a.pu, b.pu),
+                tp_dot(a.pv, b.pu),
+                -tp_dot(b.pu, b.pu) + tp_dot(d, b.puu),
+                -tp_dot(b.pv, b.pu) + tp_dot(d, b.puv),
+            ],
+            [
+                tp_dot(a.pu, b.pv),
+                tp_dot(a.pv, b.pv),
+                -tp_dot(b.pu, b.pv) + tp_dot(d, b.puv),
+                -tp_dot(b.pv, b.pv) + tp_dot(d, b.pvv),
+            ],
+            [
+                tp_dot(a.puu, m),
+                tp_dot(a.puv, m),
+                tp_dot(a.pu, ms),
+                tp_dot(a.pu, mt),
+            ],
+            [
+                tp_dot(a.puv, m),
+                tp_dot(a.pvv, m),
+                tp_dot(a.pv, ms),
+                tp_dot(a.pv, mt),
+            ],
         ];
         let rhs = [-f[0], -f[1], -f[2], -f[3]];
         let Some(mut dx) = tp_solve4(j, rhs) else {
@@ -281,7 +343,11 @@ fn tp_newton(
     let uv_b = Point2::new(par[2], par[3]);
     let pa = sa.evaluate_point(k, uv_a)?;
     let pb = sb.evaluate_point(k, uv_b)?;
-    Ok(Some(NewtonResult { uv_a, uv_b, gap: pa.distance(pb) }))
+    Ok(Some(NewtonResult {
+        uv_a,
+        uv_b,
+        gap: pa.distance(pb),
+    }))
 }
 
 /// The state of one [`find_tangent_contact_points`] run (the fork's lambdas'
@@ -307,7 +373,15 @@ impl Search<'_, '_> {
     /// `Accept`: adds the candidate `(uv1, uv2)` as a degenerate `TOUCHING` curve
     /// when its gap is numerically zero, it is new, the normals are parallel and it is
     /// not on a curve found already.
-    fn accept(&mut self, k: &Kernel, uv1: Point2, uv2: Point2, gap: f64, out: &mut InteriorCurves, caches: &mut DropPointCaches) -> Result<()> {
+    fn accept(
+        &mut self,
+        k: &Kernel,
+        uv1: Point2,
+        uv2: Point2,
+        gap: f64,
+        out: &mut InteriorCurves,
+        caches: &mut DropPointCaches,
+    ) -> Result<()> {
         let srf1 = self.si.surface(SrfIndex::First);
         let srf2 = self.si.surface(SrfIndex::Second);
         let p1 = srf1.evaluate_point(k, uv1)?;
@@ -317,7 +391,11 @@ impl Search<'_, '_> {
             return Ok(());
         }
 
-        if self.tried.iter().any(|t| t.distance(pnt) < 100.0 * self.tol_3d) {
+        if self
+            .tried
+            .iter()
+            .any(|t| t.distance(pnt) < 100.0 * self.tol_3d)
+        {
             return Ok(());
         }
         self.tried.push(pnt);
@@ -337,20 +415,42 @@ impl Search<'_, '_> {
         }
 
         // skip points on curves already found
-        if self.si.is_point_on_curve_cached(k, pnt, &out.curves_3d, None, caches)? {
+        if self
+            .si
+            .is_point_on_curve_cached(k, pnt, &out.curves_3d, None, caches)?
+        {
             return Ok(());
         }
         for (index, curve) in out.curves_3d.iter().enumerate().take(self.num_curves_in) {
             let ivl = curve.natural_interval();
-            let drop = curve.drop_point_in(k, &ivl, pnt, None, 100.0 * self.tol_3d, None, SolverOperation::Intersect, caches, index)?;
+            let drop = curve.drop_point_in(
+                k,
+                &ivl,
+                pnt,
+                None,
+                100.0 * self.tol_3d,
+                None,
+                SolverOperation::Intersect,
+                caches,
+                index,
+            )?;
             if drop.success && drop.distance < 100.0 * self.tol_3d {
                 return Ok(());
             }
         }
 
-        out.curves_3d.push(Curve::from(BSplineCurve::create_degenerate_curve(3, pnt)?));
-        out.surface1_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(2, Point3::new(uv1.x, uv1.y, 0.0))?));
-        out.surface2_uv_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(2, Point3::new(uv2.x, uv2.y, 0.0))?));
+        out.curves_3d
+            .push(Curve::from(BSplineCurve::create_degenerate_curve(3, pnt)?));
+        out.surface1_uv_curves
+            .push(Curve::from(BSplineCurve::create_degenerate_curve(
+                2,
+                Point3::new(uv1.x, uv1.y, 0.0),
+            )?));
+        out.surface2_uv_curves
+            .push(Curve::from(BSplineCurve::create_degenerate_curve(
+                2,
+                Point3::new(uv2.x, uv2.y, 0.0),
+            )?));
         out.deviations.push(gap);
         out.curve_types.push(TsectCurveType::Touching);
         Ok(())
@@ -386,13 +486,23 @@ pub(super) fn find_tangent_contact_points(
     // parallel-normal point means a near miss or a small intersection loop of radius
     // ~sqrt(gap/curvature), which must not be reported as a point; the gap limit
     // keeps such loops below the approximation tolerance.
-    let mut search = Search { si, tried: Vec::new(), num_curves_in: out.curves_3d.len(), gap_tol: 1.0e-7 * tol_3d, tol_3d };
+    let mut search = Search {
+        si,
+        tried: Vec::new(),
+        num_curves_in: out.curves_3d.len(),
+        gap_tol: 1.0e-7 * tol_3d,
+        tol_3d,
+    };
 
     // Poles: the Newton system degenerates where a surface's partials vanish, so
     // test each collapsed domain edge (pole) of either surface directly: a pole lying
     // on the other surface with parallel normals is a contact point.
     for i_srf in 0..2 {
-        let (srf, dom, oth, o_dom) = if i_srf == 0 { (srf1, &dom1, srf2, &dom2) } else { (srf2, &dom2, srf1, &dom1) };
+        let (srf, dom, oth, o_dom) = if i_srf == 0 {
+            (srf1, &dom1, srf2, &dom2)
+        } else {
+            (srf2, &dom2, srf1, &dom1)
+        };
         for i_edge in 0..4 {
             let uvs = [1.0, 2.0, 3.0].map(|n: f64| {
                 let f = 0.25 * n;
@@ -410,7 +520,8 @@ pub(super) fn find_tangent_contact_points(
             if !search.gap_ok(p0.distance(p1), p1) || !search.gap_ok(p1.distance(p2), p1) {
                 continue; // not a pole
             }
-            let drop = oth.drop_point::<NoSurfaceHandle>(k, p1, o_dom, &DropPointOptions::default())?;
+            let drop =
+                oth.drop_point::<NoSurfaceHandle>(k, p1, o_dom, &DropPointOptions::default())?;
             if !drop.success {
                 continue;
             }
@@ -429,11 +540,13 @@ pub(super) fn find_tangent_contact_points(
                 let found = if i_role == 0 {
                     let uv1 = d1.evaluate(fr[0], fr[1]);
                     let uv2 = d2.evaluate(0.5, 0.5);
-                    tp_newton(k, srf1, &dom1, srf2, &dom2, d1, d2, uv1, uv2)?.map(|r| (r.uv_a, r.uv_b, r.gap))
+                    tp_newton(k, srf1, &dom1, srf2, &dom2, d1, d2, uv1, uv2)?
+                        .map(|r| (r.uv_a, r.uv_b, r.gap))
                 } else {
                     let uv2 = d2.evaluate(fr[0], fr[1]);
                     let uv1 = d1.evaluate(0.5, 0.5);
-                    tp_newton(k, srf2, &dom2, srf1, &dom1, d2, d1, uv2, uv1)?.map(|r| (r.uv_b, r.uv_a, r.gap))
+                    tp_newton(k, srf2, &dom2, srf1, &dom1, d2, d1, uv2, uv1)?
+                        .map(|r| (r.uv_b, r.uv_a, r.gap))
                 };
                 let Some((uv1, uv2, gap)) = found else {
                     continue;
@@ -451,7 +564,12 @@ mod tests {
 
     #[test]
     fn solve4_solves_and_rejects_singular() {
-        let a = [[4.0, 1.0, 0.0, 0.0], [1.0, 3.0, 1.0, 0.0], [0.0, 1.0, 2.0, 1.0], [0.0, 0.0, 1.0, 5.0]];
+        let a = [
+            [4.0, 1.0, 0.0, 0.0],
+            [1.0, 3.0, 1.0, 0.0],
+            [0.0, 1.0, 2.0, 1.0],
+            [0.0, 0.0, 1.0, 5.0],
+        ];
         let x = tp_solve4(a, [1.0, 2.0, 3.0, 4.0]).unwrap();
         for (row, b) in a.iter().zip([1.0, 2.0, 3.0, 4.0]) {
             let r: f64 = row.iter().zip(&x).map(|(a, x)| a * x).sum();

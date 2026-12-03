@@ -88,14 +88,26 @@ pub fn gn_form_t<Z: Ring>(n: usize, w: Z) -> GnSectionFormT<Z> {
     let minus_t = [zero, Z::lift(-1.0)]; // -t
     let t_minus_1 = [Z::lift(-1.0), zero]; // t - 1
     let ab: Vec<Z> = a.iter().zip(&b).map(|(&x, &y)| x + y).collect();
-    let weights = bern_mul(&bern_mul(&ab, &bern_pow(&one_minus_w_p_wt, n)), &bern_pow(&one_minus_wt, n));
+    let weights = bern_mul(
+        &bern_mul(&ab, &bern_pow(&one_minus_w_p_wt, n)),
+        &bern_pow(&one_minus_wt, n),
+    );
     let mut g0 = Vec::new();
     let mut g1 = Vec::new();
     for k in 0..=n {
-        g0.push(bern_mul(&bern_mul(&a, &bern_pow(&one_minus_wt, n)), &bern_mul(&bern_pow(&minus_t, k), &bern_pow(&one_minus_w_p_wt, n - k))));
-        g1.push(bern_mul(&bern_mul(&b, &bern_pow(&one_minus_w_p_wt, n)), &bern_mul(&bern_pow(&t_minus_1, k), &bern_pow(&one_minus_wt, n - k))));
+        g0.push(bern_mul(
+            &bern_mul(&a, &bern_pow(&one_minus_wt, n)),
+            &bern_mul(&bern_pow(&minus_t, k), &bern_pow(&one_minus_w_p_wt, n - k)),
+        ));
+        g1.push(bern_mul(
+            &bern_mul(&b, &bern_pow(&one_minus_w_p_wt, n)),
+            &bern_mul(&bern_pow(&t_minus_1, k), &bern_pow(&one_minus_wt, n - k)),
+        ));
     }
-    GnSectionFormT { w: weights, g: [g0, g1] }
+    GnSectionFormT {
+        w: weights,
+        g: [g0, g1],
+    }
 }
 
 /// `sm_GnForm`: [`gn_form_t`] in doubles.
@@ -137,7 +149,10 @@ pub fn gn_form_normalized<Z: Ring>(n: usize, w: Z) -> GnSectionFormT<Z> {
 #[must_use]
 pub fn hermite_points_sided(s: &[f64], v: &[Vec3], d: &[Vec3], d_in: &[Vec3]) -> Vec<Vec3> {
     let mut cps = Vec::new();
-    let rows = s.windows(2).zip(v.windows(2)).zip(d.iter().zip(d_in.iter().skip(1)));
+    let rows = s
+        .windows(2)
+        .zip(v.windows(2))
+        .zip(d.iter().zip(d_in.iter().skip(1)));
     for (j, ((sw, vw), (&d0, &d1))) in rows.enumerate() {
         let (&[s0, s1], &[v0, v1]) = (sw, vw) else {
             continue;
@@ -158,7 +173,9 @@ pub fn hermite_points_sided(s: &[f64], v: &[Vec3], d: &[Vec3], d_in: &[Vec3]) ->
 #[must_use]
 pub fn hermite_knots(s: &[f64]) -> (Vec<f64>, Vec<usize>) {
     let last = s.len().saturating_sub(1);
-    let mult = (0..s.len()).map(|j| if j == 0 || j == last { 4 } else { 3 }).collect();
+    let mult = (0..s.len())
+        .map(|j| if j == 0 || j == last { 4 } else { 3 })
+        .collect();
     (s.to_vec(), mult)
 }
 
@@ -216,8 +233,14 @@ mod tests {
                         let g0 = eval(&form.g[0][k], t) / ww;
                         let g1 = eval(&form.g[1][k], t) / ww;
                         // T1(1 - p1) has (u - 1)^k = (-p1)^k; T2(p2) has (p2 - 1)^k
-                        assert!((g0 - f * (-p1).powi(k as i32)).abs() < 1e-13, "{n} {w} {t} {k}");
-                        assert!((g1 - (1.0 - f) * (p2 - 1.0).powi(k as i32)).abs() < 1e-13, "{n} {w} {t} {k}");
+                        assert!(
+                            (g0 - f * (-p1).powi(k as i32)).abs() < 1e-13,
+                            "{n} {w} {t} {k}"
+                        );
+                        assert!(
+                            (g1 - (1.0 - f) * (p2 - 1.0).powi(k as i32)).abs() < 1e-13,
+                            "{n} {w} {t} {k}"
+                        );
                     }
                 }
             }
@@ -227,8 +250,16 @@ mod tests {
     #[test]
     fn hermite_points_sided_interpolate_values_and_derivatives() {
         let s = [0.0, 1.0, 3.0];
-        let v = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(3.0, 0.0, 0.0)];
-        let d = [Vec3::new(3.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), Vec3::new(1.5, 0.0, 0.0)];
+        let v = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(3.0, 0.0, 0.0),
+        ];
+        let d = [
+            Vec3::new(3.0, 0.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::new(1.5, 0.0, 0.0),
+        ];
         let cps = hermite_points_sided(&s, &v, &d, &d);
         assert_eq!(cps.len(), 3 * (s.len() - 1) + 1);
         assert_eq!(cps[0], v[0]);
@@ -245,7 +276,10 @@ mod tests {
         let kinked = hermite_points_sided(&s, &v, &d, &d_in);
         assert_eq!(kinked[2], Vec3::new(-1.0, 1.0, 0.0));
         assert_eq!(kinked[4], cps[4]);
-        assert_eq!([kinked[0], kinked[1], kinked[3], kinked[5], kinked[6]], [cps[0], cps[1], cps[3], cps[5], cps[6]]);
+        assert_eq!(
+            [kinked[0], kinked[1], kinked[3], kinked[5], kinked[6]],
+            [cps[0], cps[1], cps[3], cps[5], cps[6]]
+        );
         let (knots, mult) = hermite_knots(&s);
         assert_eq!(knots, s.to_vec());
         assert_eq!(mult, vec![4, 3, 4]);

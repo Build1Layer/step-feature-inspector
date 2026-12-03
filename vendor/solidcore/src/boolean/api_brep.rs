@@ -186,7 +186,10 @@ fn merge_breps_kernel_operation(operation: BooleanOperation) -> Option<u32> {
 /// and the same B-rep twice, which owned values cannot be.
 fn validate_boolean_operands(operation: BooleanOperation) -> Result<()> {
     if operation == BooleanOperation::ExtractSeparate {
-        return Err(SolidError::invalid_input(OP_BOOLEAN, "SM_BO_EXTRACT_SEPARATE has no single result"));
+        return Err(SolidError::invalid_input(
+            OP_BOOLEAN,
+            "SM_BO_EXTRACT_SEPARATE has no single result",
+        ));
     }
     Ok(())
 }
@@ -205,8 +208,15 @@ enum MergeMethod {
 /// (`SmMerge sMerge(*pContext, pBrep1, pBrep2)`, or with `0, 0, &sOptions` when
 /// `options` is given), then run `ManifoldBoolean` when both operands are manifold
 /// solids (`SmBrep::IsManifoldSolid`) and `NonManifoldBoolean` otherwise.
-fn merge_boolean(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: BooleanOperation, options: Option<MergeOptions>) -> Result<BooleanOutcome> {
-    merge_boolean_by(k, brep1, brep2, operation, options, MergeMethod::ByOperands).map(|(outcome, _)| outcome)
+fn merge_boolean(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: BooleanOperation,
+    options: Option<MergeOptions>,
+) -> Result<BooleanOutcome> {
+    merge_boolean_by(k, brep1, brep2, operation, options, MergeMethod::ByOperands)
+        .map(|(outcome, _)| outcome)
 }
 
 /// [`merge_boolean`] running `method`, with the merge's common edges on the first
@@ -237,9 +247,25 @@ fn merge_boolean_by(
     let mut manifold = true;
     let mut lamina_edges = 0;
     let result = if manifold_solids {
-        driver.manifold_boolean(k, &mut primary, &mut other, &mut manifold, &mut lamina_edges, operation, None)?
+        driver.manifold_boolean(
+            k,
+            &mut primary,
+            &mut other,
+            &mut manifold,
+            &mut lamina_edges,
+            operation,
+            None,
+        )?
     } else {
-        crate::boolean::merge::p3::non_manifold_boolean(k, &mut driver, &mut primary, &mut other, &mut manifold, &mut lamina_edges, operation)?
+        crate::boolean::merge::p3::non_manifold_boolean(
+            k,
+            &mut driver,
+            &mut primary,
+            &mut other,
+            &mut manifold,
+            &mut lamina_edges,
+            operation,
+        )?
     };
     let mut result = result.ok_or_else(|| SolidError::null_pointer(OP_BOOLEAN))?;
     // (not upstream: the port's cached topology fields, true again for the caller)
@@ -247,7 +273,10 @@ fn merge_boolean_by(
     if let Some(o) = other.as_mut() {
         o.refresh_cached_topology();
     }
-    let edges = driver.engine().map(|engine| engine.state.edges.clone()).unwrap_or_default();
+    let edges = driver
+        .engine()
+        .map(|engine| engine.state.edges.clone())
+        .unwrap_or_default();
     Ok((BooleanOutcome { result, other }, edges))
 }
 
@@ -263,7 +292,12 @@ fn is_manifold_solid(brep: &Brep) -> Result<bool> {
 ///
 /// [`SolidError::InvalidInput`] for `SM_BO_EXTRACT_SEPARATE`; otherwise the merge's
 /// error ([`SolidError::Unported`] until `SmMerge` is ported).
-pub fn boolean(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: BooleanOperation) -> Result<BooleanOutcome> {
+pub fn boolean(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: BooleanOperation,
+) -> Result<BooleanOutcome> {
     validate_boolean_operands(operation)?;
     merge_boolean(k, brep1, brep2, operation, None)
 }
@@ -318,7 +352,11 @@ pub fn boolean_merge(k: &mut Kernel, brep1: Brep, brep2: Brep) -> Result<Brep> {
 /// union, intersection, difference or merge; otherwise the merge's error
 /// (including [`SolidError::Unported`] for missing merge-engine dependencies).
 #[allow(clippy::ptr_arg)] // the list is drained on success, as upstream consumes it
-pub fn merge_breps(k: &mut Kernel, breps: &mut Vec<Brep>, operation: BooleanOperation) -> Result<Brep> {
+pub fn merge_breps(
+    k: &mut Kernel,
+    breps: &mut Vec<Brep>,
+    operation: BooleanOperation,
+) -> Result<Brep> {
     // The output is valid only on success. Reject every unsafe list shape before the
     // kernel has a chance to consume it.
     let kernel_operation = match merge_breps_kernel_operation(operation) {
@@ -352,7 +390,13 @@ pub fn merge_breps(k: &mut Kernel, breps: &mut Vec<Brep>, operation: BooleanOper
 ///
 /// [`SolidError::InvalidInput`] for `SM_BO_EXTRACT_SEPARATE`; otherwise the merge's
 /// error ([`SolidError::Unported`] until `SmMerge` is ported).
-pub fn boolean_with_options(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: BooleanOperation, options: MergeOptions) -> Result<BooleanOutcome> {
+pub fn boolean_with_options(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: BooleanOperation,
+    options: MergeOptions,
+) -> Result<BooleanOutcome> {
     validate_boolean_operands(operation)?;
     merge_boolean(k, brep1, brep2, operation, Some(options))
 }
@@ -365,10 +409,19 @@ pub fn boolean_with_options(k: &mut Kernel, brep1: Brep, brep2: Brep, operation:
 ///
 /// [`SolidError::InvalidInput`] for `SM_BO_EXTRACT_SEPARATE`; otherwise the merge's
 /// error.
-pub fn boolean_with_curves(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: BooleanOperation) -> Result<BooleanWithCurves> {
+pub fn boolean_with_curves(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: BooleanOperation,
+) -> Result<BooleanWithCurves> {
     validate_boolean_operands(operation)?;
-    let (outcome, edges) = merge_boolean_by(k, brep1, brep2, operation, None, MergeMethod::ByOperands)?;
-    Ok(BooleanWithCurves { outcome, intersection_edges: edges })
+    let (outcome, edges) =
+        merge_boolean_by(k, brep1, brep2, operation, None, MergeMethod::ByOperands)?;
+    Ok(BooleanWithCurves {
+        outcome,
+        intersection_edges: edges,
+    })
 }
 
 /// Booleans two B-reps with `NonManifoldBoolean` whatever their kind
@@ -380,9 +433,15 @@ pub fn boolean_with_curves(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: 
 ///
 /// [`SolidError::InvalidInput`] for `SM_BO_EXTRACT_SEPARATE`; otherwise the merge's
 /// error.
-pub fn non_manifold_boolean(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: BooleanOperation) -> Result<BooleanOutcome> {
+pub fn non_manifold_boolean(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: BooleanOperation,
+) -> Result<BooleanOutcome> {
     validate_boolean_operands(operation)?;
-    merge_boolean_by(k, brep1, brep2, operation, None, MergeMethod::NonManifold).map(|(outcome, _)| outcome)
+    merge_boolean_by(k, brep1, brep2, operation, None, MergeMethod::NonManifold)
+        .map(|(outcome, _)| outcome)
 }
 
 /// Merges each face of `brep2` into `brep1` in turn (`SmApiPiecewiseMerge`,
@@ -394,13 +453,24 @@ pub fn non_manifold_boolean(k: &mut Kernel, brep1: Brep, brep2: Brep, operation:
 ///
 /// The merge's error; `SM_ERR` if the merge's result were not `brep1` (upstream's
 /// `PiecewiseMerge` always returns its first operand, so this does not happen).
-pub fn piecewise_merge(k: &mut Kernel, brep1: Brep, brep2: Brep, create_new_breps_for_faces: bool) -> Result<PiecewiseMergeOutcome> {
+pub fn piecewise_merge(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    create_new_breps_for_faces: bool,
+) -> Result<PiecewiseMergeOutcome> {
     use crate::sweep::topology_sweep::access::SweepAccess;
     validate_boolean_operands(BooleanOperation::PartialMerge)?;
     let mut model = PrimitiveModel::new(k, brep1);
     let other_id = model.add_brep(brep2)?;
     // SmMerge sMerge(*pContext, pBrep1, pBrep2): tolerance and angle 0, both computed
-    let merge = model.new_merge(PrimitiveModel::MAIN, PrimitiveModel::MAIN, other_id, 0.0, 0.0)?;
+    let merge = model.new_merge(
+        PrimitiveModel::MAIN,
+        PrimitiveModel::MAIN,
+        other_id,
+        0.0,
+        0.0,
+    )?;
     let merged = model.piecewise_merge(merge, false, create_new_breps_for_faces);
     model.delete_merge(merge);
     let result_id = merged?;
@@ -427,7 +497,12 @@ pub fn piecewise_merge(k: &mut Kernel, brep1: Brep, brep2: Brep, create_new_brep
 ///
 /// [`SolidError::InvalidInput`] for surfaces that are not coincident planes; those of
 /// the boolean.
-pub fn boolean_2d(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: Boolean2d) -> Result<Boolean2dOutcome> {
+pub fn boolean_2d(
+    k: &mut Kernel,
+    brep1: Brep,
+    brep2: Brep,
+    operation: Boolean2d,
+) -> Result<Boolean2dOutcome> {
     use crate::topology::topology_traverser::Marks;
     let mut primary = brep1;
     let mut other = brep2;
@@ -461,7 +536,10 @@ pub fn boolean_2d(k: &mut Kernel, brep1: Brep, brep2: Brep, operation: Boolean2d
             result.refresh_cached_topology();
             Boolean2dOutcome::Result(result)
         }
-        None => Boolean2dOutcome::Unassigned { brep1: primary, brep2: Box::new(other) },
+        None => Boolean2dOutcome::Unassigned {
+            brep1: primary,
+            brep2: Box::new(other),
+        },
     })
 }
 
@@ -480,7 +558,9 @@ pub fn boolean_lists(
     surfaces2: &[Surface],
     operation: i32,
 ) -> Result<BooleanListsResult> {
-    let mut out = crate::boolean::merge::p3::boolean_lists(k, breps1, surfaces1, breps2, surfaces2, operation, None)?;
+    let mut out = crate::boolean::merge::p3::boolean_lists(
+        k, breps1, surfaces1, breps2, surfaces2, operation, None,
+    )?;
     // (not upstream: the port's cached topology fields, true again for the caller)
     for b in &mut out.breps {
         b.refresh_cached_topology();
@@ -497,8 +577,18 @@ pub fn boolean_lists(
 ///
 /// Dependency errors, or `InvalidInput` for an out-of-range executed leaf or
 /// a binary operation that would dereference a null operand upstream.
-pub fn boolean_trees(k: &mut Kernel, breps: &mut Vec<Option<Brep>>, post_fix_trees: &[i64]) -> Result<()> {
-    crate::boolean::merge::p3::boolean_trees(k, breps, post_fix_trees, None, &mut crate::boolean::merge::p3::DependencyMerge::carrying_attributes())?;
+pub fn boolean_trees(
+    k: &mut Kernel,
+    breps: &mut Vec<Option<Brep>>,
+    post_fix_trees: &[i64],
+) -> Result<()> {
+    crate::boolean::merge::p3::boolean_trees(
+        k,
+        breps,
+        post_fix_trees,
+        None,
+        &mut crate::boolean::merge::p3::DependencyMerge::carrying_attributes(),
+    )?;
     // (not upstream: the port's cached topology fields, true again for the caller)
     for b in breps.iter_mut().flatten() {
         b.refresh_cached_topology();
@@ -512,7 +602,11 @@ pub fn boolean_trees(k: &mut Kernel, breps: &mut Vec<Option<Brep>>, post_fix_tre
 /// # Errors
 ///
 /// Those of [`brep_p1::tessellate_boundaries`].
-pub fn tessellate_boundaries(k: &Kernel, b: &Brep, angle_tol_deg: f64) -> Result<BoundaryTessellation> {
+pub fn tessellate_boundaries(
+    k: &Kernel,
+    b: &Brep,
+    angle_tol_deg: f64,
+) -> Result<BoundaryTessellation> {
     brep_p1::tessellate_boundaries(k, b, angle_tol_deg)
 }
 
@@ -527,7 +621,14 @@ mod tests {
     #[test]
     fn tessellate_boundaries_of_a_box() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::ZERO, 10.0, 10.0, 10.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::ZERO,
+            10.0,
+            10.0,
+            10.0,
+        )
+        .unwrap();
         let t = tessellate_boundaries(&k, &b, 5.0).unwrap();
         assert!(t.complete);
         assert_eq!(t.edges.len(), 12);
@@ -542,7 +643,10 @@ mod tests {
         assert_eq!(t.points.len(), 22);
 
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            assert!(matches!(tessellate_boundaries(&k, &b, bad), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                tessellate_boundaries(&k, &b, bad),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
@@ -577,9 +681,22 @@ mod tests {
     #[test]
     fn extract_separate_is_rejected() {
         let mut k = Kernel::default();
-        let e = boolean(&mut k, Brep::new(), Brep::new(), BooleanOperation::ExtractSeparate).unwrap_err();
+        let e = boolean(
+            &mut k,
+            Brep::new(),
+            Brep::new(),
+            BooleanOperation::ExtractSeparate,
+        )
+        .unwrap_err();
         assert!(matches!(e, SolidError::InvalidInput { .. }));
-        let e = boolean_with_options(&mut k, Brep::new(), Brep::new(), BooleanOperation::ExtractSeparate, MergeOptions::default()).unwrap_err();
+        let e = boolean_with_options(
+            &mut k,
+            Brep::new(),
+            Brep::new(),
+            BooleanOperation::ExtractSeparate,
+            MergeOptions::default(),
+        )
+        .unwrap_err();
         assert!(matches!(e, SolidError::InvalidInput { .. }));
     }
 
@@ -602,12 +719,31 @@ mod tests {
             // The merge is built with a computed tolerance; the empty operands are not
             // manifold solids, and NonManifoldBoolean runs merge_p4's ManifoldBoolean on
             // the constructed engine.
-            assert!(reaches_merge(&mut k, |k| boolean(k, Brep::new(), Brep::new(), op)), "{op:?}");
+            assert!(
+                reaches_merge(&mut k, |k| boolean(k, Brep::new(), Brep::new(), op)),
+                "{op:?}"
+            );
         }
-        assert!(reaches_merge(&mut k, |k| boolean_union(k, Brep::new(), Brep::new())));
-        assert!(reaches_merge(&mut k, |k| boolean_difference(k, Brep::new(), Brep::new())));
-        assert!(reaches_merge(&mut k, |k| boolean_intersection(k, Brep::new(), Brep::new())));
-        assert!(reaches_merge(&mut k, |k| boolean_merge(k, Brep::new(), Brep::new())));
+        assert!(reaches_merge(&mut k, |k| boolean_union(
+            k,
+            Brep::new(),
+            Brep::new()
+        )));
+        assert!(reaches_merge(&mut k, |k| boolean_difference(
+            k,
+            Brep::new(),
+            Brep::new()
+        )));
+        assert!(reaches_merge(&mut k, |k| boolean_intersection(
+            k,
+            Brep::new(),
+            Brep::new()
+        )));
+        assert!(reaches_merge(&mut k, |k| boolean_merge(
+            k,
+            Brep::new(),
+            Brep::new()
+        )));
     }
 
     #[test]
@@ -623,7 +759,10 @@ mod tests {
             let mut breps: Vec<Brep> = (0..3).map(|_| Brep::new()).collect();
             if merge_breps_kernel_operation(op).is_some() {
                 // The merge is constructed and runs.
-                assert!(reaches_merge(&mut k, |k| merge_breps(k, &mut breps, op)), "{op:?}");
+                assert!(
+                    reaches_merge(&mut k, |k| merge_breps(k, &mut breps, op)),
+                    "{op:?}"
+                );
             } else {
                 let e = merge_breps(&mut k, &mut breps, op).unwrap_err();
                 assert!(matches!(e, SolidError::InvalidInput { .. }), "{op:?}");
@@ -638,11 +777,16 @@ mod tests {
         let e = boolean_lists(&mut k, &[Brep::new()], &[], &[Brep::new()], &[], 1).unwrap_err();
         // the list operands are copied (topology.brep_p3) and the merge engine runs
         // (topology.brep_p4 is ported); on empty operands it fails in the engine
-        assert!(!e.is_unported() && e.operation().starts_with("boolean::merge"), "{e:?}");
+        assert!(
+            !e.is_unported() && e.operation().starts_with("boolean::merge"),
+            "{e:?}"
+        );
         let mut breps = vec![Some(Brep::new()), Some(Brep::new())];
         let tree = vec![0, 1, -1];
         // The merge is constructed and runs.
-        assert!(reaches_merge(&mut k, |k| boolean_trees(k, &mut breps, &tree)));
+        assert!(reaches_merge(&mut k, |k| boolean_trees(
+            k, &mut breps, &tree
+        )));
     }
     #[test]
     fn tree_api_preserves_defined_null_outputs_and_failure_slots() {

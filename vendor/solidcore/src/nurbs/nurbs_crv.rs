@@ -147,16 +147,25 @@ fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
 }
 
 fn degenerate(operation: &'static str) -> SolidError {
-    SolidError::Degenerate { operation, entity: None }
+    SolidError::Degenerate {
+        operation,
+        entity: None,
+    }
 }
 
 /// The error flag `sm_BasisEval` returns at the ends of the domain.
 fn at_domain_end(operation: &'static str) -> SolidError {
-    SolidError::Unsupported { operation, reason: "parameter at a domain end (upstream fills N but returns its error flag)" }
+    SolidError::Unsupported {
+        operation,
+        reason: "parameter at a domain end (upstream fills N but returns its error flag)",
+    }
 }
 
 fn oob(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (malformed curve, degree or arguments)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (malformed curve, degree or arguments)",
+    }
 }
 
 /// `usize` -> signed index.
@@ -172,13 +181,20 @@ fn ux(i: isize, op: &'static str) -> Result<usize> {
 /// `a[i]`.
 #[inline]
 fn get<T: Copy>(a: &[T], i: isize, op: &'static str) -> Result<T> {
-    usize::try_from(i).ok().and_then(|i| a.get(i)).copied().ok_or_else(|| oob(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .copied()
+        .ok_or_else(|| oob(op))
 }
 
 /// `a[i] = v`.
 #[inline]
 fn set<T>(a: &mut [T], i: isize, v: T, op: &'static str) -> Result<()> {
-    let slot = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))?;
+    let slot = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))?;
     *slot = v;
     Ok(())
 }
@@ -186,21 +202,36 @@ fn set<T>(a: &mut [T], i: isize, v: T, op: &'static str) -> Result<()> {
 /// `a[i][j]`.
 #[inline]
 fn get2<const N: usize>(a: &[[f64; N]], i: isize, j: isize, op: &'static str) -> Result<f64> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get(i)).ok_or_else(|| oob(op))?;
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .ok_or_else(|| oob(op))?;
     get(row, j, op)
 }
 
 /// `a[i][j] = v`.
 #[inline]
-fn set2<const N: usize>(a: &mut [[f64; N]], i: isize, j: isize, v: f64, op: &'static str) -> Result<()> {
-    let row = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))?;
+fn set2<const N: usize>(
+    a: &mut [[f64; N]],
+    i: isize,
+    j: isize,
+    v: f64,
+    op: &'static str,
+) -> Result<()> {
+    let row = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))?;
     set(row, j, v, op)
 }
 
 /// Rejects degrees at or above [`MAX_DEGREE`] (upstream's scratch arrays).
 fn check_degree(p: usize, op: &'static str) -> Result<()> {
     if p >= MAX_DEGREE {
-        return Err(SolidError::InvalidInput { operation: op, reason: "degree at or above GW_MAX_DEGREE (upstream scratch array size)" });
+        return Err(SolidError::InvalidInput {
+            operation: op,
+            reason: "degree at or above GW_MAX_DEGREE (upstream scratch array size)",
+        });
     }
     Ok(())
 }
@@ -253,7 +284,10 @@ pub fn get_knots(knt: &KnotVector<'_>, ivl: Option<&Extent1d>) -> (Vec<f64>, Vec
 /// allocation abort when a caller-given count (derivative order, array size) makes
 /// the array too large for memory or larger than [`limits::MAX_ALLOC_BYTES`].
 fn filled<T: Clone>(len: usize, value: T, op: &'static str) -> Result<Vec<T>> {
-    limits::try_filled(len, value).ok_or(SolidError::InvalidInput { operation: op, reason: "array too large for memory" })
+    limits::try_filled(len, value).ok_or(SolidError::InvalidInput {
+        operation: op,
+        reason: "array too large for memory",
+    })
 }
 
 /// A zero-filled curve with highest control point index `n`, degree `p` and highest
@@ -261,9 +295,16 @@ fn filled<T: Clone>(len: usize, value: T, op: &'static str) -> Result<Vec<T>> {
 ///
 /// Errors with `InvalidInput` when `n` or `m` is `usize::MAX` (no storage size).
 pub fn allocate_nurb_curve(n: usize, p: usize, m: usize) -> Result<Curve> {
-    let too_big = || SolidError::InvalidInput { operation: OP_ALLOC, reason: "index too large" };
+    let too_big = || SolidError::InvalidInput {
+        operation: OP_ALLOC,
+        reason: "index too large",
+    };
     // smos_Calloc failing makes upstream return NULL (NERN): allocate fallibly
-    let pw = filled(n.checked_add(1).ok_or_else(too_big)?, CPoint::default(), OP_ALLOC)?;
+    let pw = filled(
+        n.checked_add(1).ok_or_else(too_big)?,
+        CPoint::default(),
+        OP_ALLOC,
+    )?;
     let u = filled(m.checked_add(1).ok_or_else(too_big)?, 0.0, OP_ALLOC)?;
     Curve::new(pw, p, u)
 }
@@ -390,7 +431,9 @@ pub fn create_bez_segments(cur: &Curve) -> Result<Vec<Curve>> {
     if nsp == 0 {
         return Err(oob(OP));
     }
-    let mut segs: Vec<Curve> = (0..nsp).map(|_| allocate_nurb_curve(pu, pu, 2 * pu + 1)).collect::<Result<_>>()?;
+    let mut segs: Vec<Curve> = (0..nsp)
+        .map(|_| allocate_nurb_curve(pu, pu, 2 * pu + 1))
+        .collect::<Result<_>>()?;
     let nsp = sx(nsp, OP)?;
 
     let mut alfs = [0.0_f64; MAX_DEGREE];
@@ -449,8 +492,12 @@ pub fn create_bez_segments(cur: &Curve) -> Result<Vec<Curve>> {
                 let save = r - i;
                 let mut j = p;
                 while j >= s {
-                    let v =
-                        CPoint::combine2(get(&alfs, j - s, OP)?, seg_get(&segs, q, j, OP)?, get(&omas, j - s, OP)?, seg_get(&segs, q, j - 1, OP)?);
+                    let v = CPoint::combine2(
+                        get(&alfs, j - s, OP)?,
+                        seg_get(&segs, q, j, OP)?,
+                        get(&omas, j - s, OP)?,
+                        seg_get(&segs, q, j - 1, OP)?,
+                    );
                     seg_set(&mut segs, q, j, v, OP)?;
                     j -= 1;
                 }
@@ -534,7 +581,8 @@ pub fn crv_split(cur: &Curve, u: f64) -> Result<(Curve, Curve)> {
         for i in 1..=p - mlt {
             let k = spn - p + i;
             for j in 0..=p - i - mlt {
-                let alf = (u - get(uk, k + j, OP)?) / (get(uk, spn + j + 1, OP)? - get(uk, k + j, OP)?);
+                let alf =
+                    (u - get(uk, k + j, OP)?) / (get(uk, spn + j + 1, OP)? - get(uk, k + j, OP)?);
                 let oma = 1.0 - alf;
                 let v = CPoint::combine2(alf, get(&sw, j + 1, OP)?, oma, get(&sw, j, OP)?);
                 set(&mut sw, j, v, OP)?;
@@ -691,7 +739,14 @@ pub struct BasisDerivs {
 /// [`SMALL_DEGREE`] for degrees below it. Only rows `s1`, `s2` (0 and 1) of
 /// upstream's `a[GW_MAX_DEGREE][GW_MAX_DEGREE]` are ever used, so `a` has two rows.
 #[allow(clippy::range_plus_one)] // exclusive ranges: `RangeInclusive` is measurably slower here
-fn basis_derivs_into<const N: usize>(knt: &KnotVector<'_>, pu: usize, u: f64, side: Side, der: usize, nd: &mut [[f64; N]]) -> Result<usize> {
+fn basis_derivs_into<const N: usize>(
+    knt: &KnotVector<'_>,
+    pu: usize,
+    u: f64,
+    side: Side,
+    der: usize,
+    nd: &mut [[f64; N]],
+) -> Result<usize> {
     const OP: &str = OP_BDERIVS;
     check_degree(pu, OP)?;
     if pu >= N {
@@ -805,7 +860,11 @@ fn basis_derivs_into<const N: usize>(knt: &KnotVector<'_>, pu: usize, u: f64, si
 
 /// Rows `0..=der` of `nd`, `p + 1` values each.
 fn rows(nd: &[[f64; MAX_DEGREE]], der: usize, p: usize, op: &'static str) -> Result<Vec<Vec<f64>>> {
-    nd.get(..=der).ok_or_else(|| oob(op))?.iter().map(|row| row.get(..=p).map(<[f64]>::to_vec).ok_or_else(|| oob(op))).collect()
+    nd.get(..=der)
+        .ok_or_else(|| oob(op))?
+        .iter()
+        .map(|row| row.get(..=p).map(<[f64]>::to_vec).ok_or_else(|| oob(op)))
+        .collect()
 }
 
 /// All non-vanishing basis functions of degree `p` and their derivatives up to `der`
@@ -814,15 +873,30 @@ fn rows(nd: &[[f64; MAX_DEGREE]], der: usize, p: usize, op: &'static str) -> Res
 /// Errors with [`SolidError::Degenerate`] when a knot difference is within
 /// `SM_EFF_ZERO_SQ` of zero, and with `InvalidInput` for `p >= MAX_DEGREE` or where
 /// upstream would index out of bounds.
-pub fn basis_derivs(knt: &KnotVector<'_>, p: usize, u: f64, side: Side, der: usize) -> Result<BasisDerivs> {
+pub fn basis_derivs(
+    knt: &KnotVector<'_>,
+    p: usize,
+    u: f64,
+    side: Side,
+    der: usize,
+) -> Result<BasisDerivs> {
     let mut nd = filled(der.saturating_add(1), [0.0_f64; MAX_DEGREE], OP_BDERIVS)?;
     let span = basis_derivs_into(knt, p, u, side, der, &mut nd)?;
-    Ok(BasisDerivs { span, values: rows(&nd, der, p, OP_BDERIVS)? })
+    Ok(BasisDerivs {
+        span,
+        values: rows(&nd, der, p, OP_BDERIVS)?,
+    })
 }
 
 /// Rational basis derivatives into `rd` (rows `0..=der`, already sized); `N` as in
 /// [`basis_derivs_into`].
-fn rational_basis_derivs_into<const N: usize>(cur: &Curve, u: f64, side: Side, der: usize, rd: &mut [[f64; N]]) -> Result<usize> {
+fn rational_basis_derivs_into<const N: usize>(
+    cur: &Curve,
+    u: f64,
+    side: Side,
+    der: usize,
+    rd: &mut [[f64; N]],
+) -> Result<usize> {
     const OP: &str = OP_RBDERIVS;
     let pw = cur.cpts();
     let pu = cur.degree();
@@ -856,11 +930,19 @@ fn rational_basis_derivs_into<const N: usize>(cur: &Curve, u: f64, side: Side, d
 
     // Compute derivatives of rational basis function. Rows up to `KNOT_MAX_DEGREE`
     // come from the constant table (no allocation); larger `der` builds them as before.
-    let tri = if der_u > KNOT_MAX_DEGREE { Some(pascal_triangle(der_u)?) } else { None };
+    let tri = if der_u > KNOT_MAX_DEGREE {
+        Some(pascal_triangle(der_u)?)
+    } else {
+        None
+    };
     let tri_at = |k: isize, j: isize| -> Result<f64> {
         let (k, j) = (ux(k, OP)?, ux(j, OP)?);
         match &tri {
-            Some(t) => t.get(k).and_then(|row| row.get(j)).map(|&b| b as f64).ok_or_else(|| oob(OP)),
+            Some(t) => t
+                .get(k)
+                .and_then(|row| row.get(j))
+                .map(|&b| b as f64)
+                .ok_or_else(|| oob(OP)),
             None => pascal_entry(k, j).ok_or_else(|| oob(OP)),
         }
     };
@@ -882,10 +964,18 @@ fn rational_basis_derivs_into<const N: usize>(cur: &Curve, u: f64, side: Side, d
 /// derivatives up to `der` at `u` (`sm_CrvRationalBasisDerivs`).
 ///
 /// Errors with the errors of [`basis_derivs`].
-pub fn crv_rational_basis_derivs(cur: &Curve, u: f64, side: Side, der: usize) -> Result<BasisDerivs> {
+pub fn crv_rational_basis_derivs(
+    cur: &Curve,
+    u: f64,
+    side: Side,
+    der: usize,
+) -> Result<BasisDerivs> {
     let mut rd = filled(der.saturating_add(1), [0.0_f64; MAX_DEGREE], OP_RBDERIVS)?;
     let span = rational_basis_derivs_into(cur, u, side, der, &mut rd)?;
-    Ok(BasisDerivs { span, values: rows(&rd, der, cur.degree(), OP_RBDERIVS)? })
+    Ok(BasisDerivs {
+        span,
+        values: rows(&rd, der, cur.degree(), OP_RBDERIVS)?,
+    })
 }
 
 /// The point and derivatives `C^(k)(u)`, `k = 0..=der`, of a curve
@@ -923,7 +1013,13 @@ pub fn crv_derivs_into(cur: &Curve, u: f64, side: Side, out: &mut [Vec3]) -> Res
 
 /// [`crv_derivs_into`] with scratch width `N` (see [`basis_derivs_into`]);
 /// `der <= MAX_DERIV`, `out.len() == der + 1`.
-fn crv_derivs_n<const N: usize>(cur: &Curve, u: f64, side: Side, der: usize, out: &mut [Vec3]) -> Result<()> {
+fn crv_derivs_n<const N: usize>(
+    cur: &Curve,
+    u: f64,
+    side: Side,
+    der: usize,
+    out: &mut [Vec3],
+) -> Result<()> {
     const OP: &str = OP_CDERIVS;
     let pu = cur.degree();
     let mut bd = [[0.0_f64; N]; MAX_DERIV + 1];
@@ -936,7 +1032,9 @@ fn crv_derivs_n<const N: usize>(cur: &Curve, u: f64, side: Side, der: usize, out
         basis_derivs_into(&cur.knot_vector()?, pu, u, side, der, rows_bd)?
     };
 
-    let k0 = spn.checked_sub(pu).ok_or_else(|| nlib(OP, NlibCode::Index))?;
+    let k0 = spn
+        .checked_sub(pu)
+        .ok_or_else(|| nlib(OP, NlibCode::Index))?;
     // `crv_get_epolygon` into a stack array (`pu < N`, so `pu + 1` points fit).
     let mut pts = [Vec3::ZERO; N];
     let mut npts = 0;
@@ -982,7 +1080,13 @@ pub fn basis_eval(knt: &KnotVector<'_>, p: usize, u: f64, side: Side) -> Result<
 ///
 /// Those of [`basis_eval`]; an index error when `n` is shorter than `p + 1`.
 #[allow(clippy::range_plus_one)] // exclusive ranges: `RangeInclusive` is measurably slower here
-pub fn basis_eval_into(knt: &KnotVector<'_>, p: usize, u: f64, side: Side, n: &mut [f64]) -> Result<usize> {
+pub fn basis_eval_into(
+    knt: &KnotVector<'_>,
+    p: usize,
+    u: f64,
+    side: Side,
+    n: &mut [f64],
+) -> Result<usize> {
     const OP: &str = OP_BEVAL;
     check_degree(p, OP)?;
     let knot_tol = EFF_ZERO_SQ;
@@ -1060,7 +1164,10 @@ pub fn crv_eval(cur: &Curve, u: f64, side: Side) -> Result<Vec3> {
     // with fewer than p + 1 control points) reads before Pw (UB-288): SM_ERR instead.
     let spn_p = span.checked_sub(p).ok_or_else(|| SolidError::sm_err(OP))?;
     for (i, &alpha) in values.iter().enumerate().take(p + 1) {
-        let aw = pw.get(spn_p + i).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+        let aw = pw
+            .get(spn_p + i)
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP))?;
         // MAC_A_updcpt: skip zero weights, add without multiplying for one.
         if alpha == 1.0 {
             cw.x += aw.x;
@@ -1131,7 +1238,10 @@ fn remove_knot_max_err(pw: &[CPoint], p: isize, u: &[f64], r: isize, s: isize) -
 
     // Compute error bound.
     if j - i < 0 {
-        Ok(dist_cpt_cpt_homo(get(&rw, ii - 1, OP)?, get(&rw, jj + 1, OP)?))
+        Ok(dist_cpt_cpt_homo(
+            get(&rw, ii - 1, OP)?,
+            get(&rw, jj + 1, OP)?,
+        ))
     } else {
         let ui = get(u, i, OP)?;
         let alf = (get(u, r, OP)? - ui) / (get(u, i + p + 1, OP)? - ui);
@@ -1248,22 +1358,31 @@ pub fn crv_remove_knots(cur: &mut Curve, tol: f64) -> Result<bool> {
         if (p + s) % 2 != 0 {
             // Compute maximums of basis functions over each span.
             k = (p + s + 1) / 2;
-            let alf = (get(&uq, r, OP)? - get(&uq, r - k, OP)?) / (get(&uq, r - k + p + 1, OP)? - get(&uq, r - k, OP)?);
-            let bet = (get(&uq, r, OP)? - get(&uq, r - k + 1, OP)?) / (get(&uq, r - k + p + 2, OP)? - get(&uq, r - k + 1, OP)?);
+            let alf = (get(&uq, r, OP)? - get(&uq, r - k, OP)?)
+                / (get(&uq, r - k + p + 1, OP)? - get(&uq, r - k, OP)?);
+            let bet = (get(&uq, r, OP)? - get(&uq, r - k + 1, OP)?)
+                / (get(&uq, r - k + p + 2, OP)? - get(&uq, r - k + 1, OP)?);
             let omb = 1.0 - bet;
             lam = alf / (alf + bet);
             oml = 1.0 - lam;
 
             let knt = KnotVector::new(&uq, ux(m, OP)?)?;
             // (The flag of this search is overwritten by the next one.)
-            if let Some(sm) = span_maxima_result(basis_find_all_span_maxima(&knt, ux(r - k, OP)?, pu, lto))? {
+            if let Some(sm) =
+                span_maxima_result(basis_find_all_span_maxima(&knt, ux(r - k, OP)?, pu, lto))?
+            {
                 copy_into(&mut minl, &sm.min, OP)?;
                 copy_into(&mut maxl, &sm.max, OP)?;
             } else {
                 minl.fill(0.0);
                 maxl.fill(1.0);
             }
-            if let Some(sm) = span_maxima_result(basis_find_all_span_maxima(&knt, ux(r - k + 1, OP)?, pu, lto))? {
+            if let Some(sm) = span_maxima_result(basis_find_all_span_maxima(
+                &knt,
+                ux(r - k + 1, OP)?,
+                pu,
+                lto,
+            ))? {
                 copy_into(&mut minr, &sm.min, OP)?;
                 copy_into(&mut maxr, &sm.max, OP)?;
                 error = false;
@@ -1305,7 +1424,9 @@ pub fn crv_remove_knots(cur: &mut Curve, tol: f64) -> Result<bool> {
             // Compute maximum of basis function.
             k = (p + s) / 2;
             let knt = KnotVector::new(&uq, ux(m, OP)?)?;
-            if let Some(sm) = span_maxima_result(basis_find_all_span_maxima(&knt, ux(r - k, OP)?, pu, lto))? {
+            if let Some(sm) =
+                span_maxima_result(basis_find_all_span_maxima(&knt, ux(r - k, OP)?, pu, lto))?
+            {
                 copy_into(&mut minl, &sm.min, OP)?;
                 copy_into(&mut max, &sm.max, OP)?;
                 error = false;
@@ -1336,7 +1457,11 @@ pub fn crv_remove_knots(cur: &mut Curve, tol: f64) -> Result<bool> {
         }
 
         // Error test passed -> update error vector.
-        let l = if (p + s) % 2 != 0 { r - k + p + 1 } else { r - k + p };
+        let l = if (p + s) % 2 != 0 {
+            r - k + p + 1
+        } else {
+            r - k + p
+        };
         for i in r - k..=l {
             if get(&uq, i, OP)? != get(&uq, i + 1, OP)? {
                 set(&mut er, i, get(&te, i, OP)?, OP)?;
@@ -1482,7 +1607,10 @@ fn span_maxima_result(r: Result<SpanMaxima>) -> Result<Option<SpanMaxima>> {
     match r {
         Ok(sm) => Ok(Some(sm)),
         Err(
-            e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } | SolidError::Unported { .. } | SolidError::Cancelled { .. }),
+            e @ (SolidError::InvalidInput { .. }
+            | SolidError::PortInvariant { .. }
+            | SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }),
         ) => Err(e),
         Err(_) => Ok(None),
     }
@@ -1490,7 +1618,9 @@ fn span_maxima_result(r: Result<SpanMaxima>) -> Result<Option<SpanMaxima>> {
 
 /// Copies `src` over the start of `dst`.
 fn copy_into(dst: &mut [f64], src: &[f64], op: &'static str) -> Result<()> {
-    dst.get_mut(..src.len()).ok_or_else(|| oob(op))?.copy_from_slice(src);
+    dst.get_mut(..src.len())
+        .ok_or_else(|| oob(op))?
+        .copy_from_slice(src);
     Ok(())
 }
 
@@ -1510,7 +1640,12 @@ fn check_basis_index(m: usize, i: usize, p: usize, op: &'static str) -> Result<(
 /// Errors with [`NlibCode::Index`] when `i > m - p - 1`, with
 /// [`NlibCode::Convergence`] when the global maximum lies in no span of the support,
 /// and with the errors of [`basis_find_global_max`] and [`basis_i_eval`].
-pub fn basis_find_all_span_maxima(knt: &KnotVector<'_>, i: usize, p: usize, tol: f64) -> Result<SpanMaxima> {
+pub fn basis_find_all_span_maxima(
+    knt: &KnotVector<'_>,
+    i: usize,
+    p: usize,
+    tol: f64,
+) -> Result<SpanMaxima> {
     const OP: &str = OP_MAXIMA;
     let uk = knt.knots();
     check_basis_index(knt.last_index(), i, p, OP)?;
@@ -1539,9 +1674,17 @@ pub fn basis_find_all_span_maxima(knt: &KnotVector<'_>, i: usize, p: usize, tol:
         for k in 1..pi {
             set(&mut min, k, 1.0, OP)?;
         }
-        let v0 = if get(uk, ii, OP)? == get(uk, ii + 1, OP)? { 1.0 } else { 0.0 };
+        let v0 = if get(uk, ii, OP)? == get(uk, ii + 1, OP)? {
+            1.0
+        } else {
+            0.0
+        };
         set(&mut min, 0, v0, OP)?;
-        let vp = if get(uk, ii + pi, OP)? == get(uk, ii + pi + 1, OP)? { 1.0 } else { 0.0 };
+        let vp = if get(uk, ii + pi, OP)? == get(uk, ii + pi + 1, OP)? {
+            1.0
+        } else {
+            0.0
+        };
         set(&mut min, pi, vp, OP)?;
         let u = get(uk, ii + 1, OP)?;
         return Ok(SpanMaxima { min, max, u });
@@ -1614,7 +1757,11 @@ pub fn basis_i_eval(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Side
                 return Ok(0.0);
             }
             for j in 0..=pi {
-                let v = if u >= get(uk, ii + j, OP)? && u < get(uk, ii + j + 1, OP)? { 1.0 } else { 0.0 };
+                let v = if u >= get(uk, ii + j, OP)? && u < get(uk, ii + j + 1, OP)? {
+                    1.0
+                } else {
+                    0.0
+                };
                 set(&mut na, j, v, OP)?;
             }
         }
@@ -1623,7 +1770,11 @@ pub fn basis_i_eval(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Side
                 return Ok(0.0);
             }
             for j in 0..=pi {
-                let v = if u > get(uk, ii + j, OP)? && u <= get(uk, ii + j + 1, OP)? { 1.0 } else { 0.0 };
+                let v = if u > get(uk, ii + j, OP)? && u <= get(uk, ii + j + 1, OP)? {
+                    1.0
+                } else {
+                    0.0
+                };
                 set(&mut na, j, v, OP)?;
             }
         }
@@ -1632,7 +1783,11 @@ pub fn basis_i_eval(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Side
     // Compute the i-th B-spline using a triangular array.
     let ui = get(uk, ii, OP)?;
     for k in 1..=pi {
-        let mut saved = if get(&na, 0, OP)? == 0.0 { 0.0 } else { ((u - ui) * get(&na, 0, OP)?) / (get(uk, ii + k, OP)? - ui) };
+        let mut saved = if get(&na, 0, OP)? == 0.0 {
+            0.0
+        } else {
+            ((u - ui) * get(&na, 0, OP)?) / (get(uk, ii + k, OP)? - ui)
+        };
         for j in 0..=pi - k {
             let ur = get(uk, ii + j + k + 1, OP)?;
             let ul = get(uk, ii + j + 1, OP)?;
@@ -1654,7 +1809,14 @@ pub fn basis_i_eval(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Side
 /// derivatives at knots, [`Side::Right`] left derivatives.
 ///
 /// Errors with [`NlibCode::Index`] when `i > m - p - 1`.
-pub fn basis_i_derivs(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Side, der: usize) -> Result<Vec<f64>> {
+pub fn basis_i_derivs(
+    knt: &KnotVector<'_>,
+    i: usize,
+    p: usize,
+    u: f64,
+    side: Side,
+    der: usize,
+) -> Result<Vec<f64>> {
     const OP: &str = OP_IDERIVS;
     const NT: usize = MAX_DEGREE + 1;
     check_degree(p, OP)?;
@@ -1675,8 +1837,12 @@ pub fn basis_i_derivs(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Si
     let mut nd = [0.0_f64; NT];
 
     // Compute the degree zero B-splines.
-    let inside_left = |u: f64, j: isize| -> Result<bool> { Ok(u >= get(uk, ii + j, OP)? && u < get(uk, ii + j + 1, OP)?) };
-    let inside_right = |u: f64, j: isize| -> Result<bool> { Ok(u > get(uk, ii + j, OP)? && u <= get(uk, ii + j + 1, OP)?) };
+    let inside_left = |u: f64, j: isize| -> Result<bool> {
+        Ok(u >= get(uk, ii + j, OP)? && u < get(uk, ii + j + 1, OP)?)
+    };
+    let inside_right = |u: f64, j: isize| -> Result<bool> {
+        Ok(u > get(uk, ii + j, OP)? && u <= get(uk, ii + j + 1, OP)?)
+    };
     match side {
         Side::Left => {
             if u == get(uk, m - pi, OP)? && ii >= n - pi {
@@ -1715,7 +1881,11 @@ pub fn basis_i_derivs(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Si
     // Compute the full triangular array.
     let ui = get(uk, ii, OP)?;
     for k in 1..=pi {
-        let mut saved = if get2(&nt, 0, k - 1, OP)? == 0.0 { 0.0 } else { ((u - ui) * get2(&nt, 0, k - 1, OP)?) / (get(uk, ii + k, OP)? - ui) };
+        let mut saved = if get2(&nt, 0, k - 1, OP)? == 0.0 {
+            0.0
+        } else {
+            ((u - ui) * get2(&nt, 0, k - 1, OP)?) / (get(uk, ii + k, OP)? - ui)
+        };
         for j in 0..=pi - k {
             let ur = get(uk, ii + j + k + 1, OP)?;
             let ul = get(uk, ii + j + 1, OP)?;
@@ -1744,7 +1914,11 @@ pub fn basis_i_derivs(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Si
 
         // Compute the triangular table of width k.
         for l in 1..=k {
-            let mut saved = if get(&nd, 0, OP)? == 0.0 { 0.0 } else { get(&nd, 0, OP)? / (get(uk, ii + pi - k + l, OP)? - ui) };
+            let mut saved = if get(&nd, 0, OP)? == 0.0 {
+                0.0
+            } else {
+                get(&nd, 0, OP)? / (get(uk, ii + pi - k + l, OP)? - ui)
+            };
             let f = (pi - k + l) as f64;
             for j in 0..=k - l {
                 let ur = get(uk, pi - k + l + ii + j + 1, OP)?;
@@ -1773,7 +1947,12 @@ pub fn basis_i_derivs(knt: &KnotVector<'_>, i: usize, p: usize, u: f64, side: Si
 /// Errors with [`NlibCode::Index`] when `i > m - p - 1`, with [`NlibCode::Numerical`]
 /// when `N'' == 0` in a Newton step, with [`SolidError::NotConverged`] after 20
 /// re-brackets, and with `InvalidInput` where upstream would loop forever.
-pub fn basis_find_global_max(knt: &KnotVector<'_>, i: usize, p: usize, tol: f64) -> Result<(f64, f64)> {
+pub fn basis_find_global_max(
+    knt: &KnotVector<'_>,
+    i: usize,
+    p: usize,
+    tol: f64,
+) -> Result<(f64, f64)> {
     const OP: &str = OP_GMAX;
     let uk = knt.knots();
     check_basis_index(knt.last_index(), i, p, OP)?;
@@ -1824,7 +2003,10 @@ pub fn basis_find_global_max(knt: &KnotVector<'_>, i: usize, p: usize, tol: f64)
         }
         if ur == ul {
             // The step no longer advances: upstream repeats this iteration forever.
-            return Err(SolidError::InvalidInput { operation: OP, reason: "bracketing step does not advance (upstream loops forever)" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "bracketing step does not advance (upstream loops forever)",
+            });
         }
     }
 
@@ -1872,7 +2054,10 @@ pub fn basis_find_global_max(knt: &KnotVector<'_>, i: usize, p: usize, tol: f64)
 
     // If no convergence, quit.
     if it >= ITL {
-        return Err(SolidError::NotConverged { operation: OP, iterations: ITL as u32 });
+        return Err(SolidError::NotConverged {
+            operation: OP,
+            iterations: ITL as u32,
+        });
     }
 
     // Convergence reached -> get maximum.
@@ -1902,7 +2087,9 @@ mod tests {
 
     fn line(p: usize) -> Curve {
         // Degree p Bezier along x from 0 to p.
-        let pw = (0..=p).map(|i| CPoint::new(i as f64, 0.0, 0.0, NOW)).collect();
+        let pw = (0..=p)
+            .map(|i| CPoint::new(i as f64, 0.0, 0.0, NOW))
+            .collect();
         let mut u = vec![0.0; p + 1];
         u.extend(vec![1.0; p + 1]);
         Curve::new(pw, p, u).unwrap()
@@ -1950,7 +2137,9 @@ mod tests {
     fn derivs_up_to_max_deriv_fit_their_rows() {
         // Homogeneous points `(w X, w)`: a constant weight 2 is rational, the same curve.
         let mk = |w: f64| {
-            let pw: Vec<CPoint> = (0..6).map(|i| CPoint::new(if i == 5 { w.max(1.0) } else { 0.0 }, 0.0, 0.0, w)).collect();
+            let pw: Vec<CPoint> = (0..6)
+                .map(|i| CPoint::new(if i == 5 { w.max(1.0) } else { 0.0 }, 0.0, 0.0, w))
+                .collect();
             let knots = vec![0.0; 6].into_iter().chain(vec![1.0; 6]).collect();
             Curve::new(pw, 5, knots).unwrap()
         };
@@ -1971,13 +2160,20 @@ mod tests {
         // An edge whose limits were never set: degree 3, 2 control points, every
         // knot 1e20. At u = NaN the span search stops at span 2 < p, where upstream
         // reads Pw[-1].
-        let pw = vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 0.0, 0.0, NOW),
+        ];
         let c = Curve::new(pw, 3, vec![1e20; 6]).unwrap();
         let knt = c.knot_vector().unwrap();
         assert_eq!(basis_eval(&knt, 3, f64::NAN, Side::Left).unwrap().span, 2);
         for side in [Side::Left, Side::Right] {
             match crv_eval(&c, f64::NAN, side) {
-                Err(SolidError::Upstream { operation, code, entity: None }) => {
+                Err(SolidError::Upstream {
+                    operation,
+                    code,
+                    entity: None,
+                }) => {
                     assert_eq!(operation, OP_CEVAL);
                     assert_eq!(code, crate::error::SM_ERR);
                 }
@@ -2023,8 +2219,20 @@ mod tests {
             let b = crv_eval(&c, u, Side::Left).unwrap();
             assert!((a - b).length() < 1e-12);
         }
-        assert!(matches!(crv_split(&c, 0.0), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
-        assert!(matches!(crv_trim(&c, 0.5, 0.5), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            crv_split(&c, 0.0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
+        assert!(matches!(
+            crv_trim(&c, 0.5, 0.5),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2125,7 +2333,9 @@ mod tests {
         // a fixed-seed LCG: deterministic control points, weights and knots
         let mut state = 0x2545_f491_4f6c_dd1d_u64;
         let mut rnd = move || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (state >> 11) as f64 / (1u64 << 53) as f64
         };
         let mut compared = 0;

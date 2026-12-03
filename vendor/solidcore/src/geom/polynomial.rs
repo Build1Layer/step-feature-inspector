@@ -39,7 +39,10 @@ impl Roots {
     /// No roots.
     #[must_use]
     pub const fn new() -> Self {
-        Self { values: [0.0; 4], len: 0 }
+        Self {
+            values: [0.0; 4],
+            len: 0,
+        }
     }
 
     /// The roots as a slice.
@@ -221,8 +224,16 @@ pub fn solve_quartic(coefficients: &[f64; 5], zero_tol: f64) -> Roots {
         add_solution(&mut roots, 0.0, zero_tol);
     } else {
         // One real root of the resolvent cubic builds two quadratics.
-        let resolvent = [1.0 / 2.0 * r * p - 1.0 / 8.0 * q * q, -r, -1.0 / 2.0 * p, 1.0];
-        let z = solve_cubic(&resolvent, zero_tol).first().copied().unwrap_or(0.0);
+        let resolvent = [
+            1.0 / 2.0 * r * p - 1.0 / 8.0 * q * q,
+            -r,
+            -1.0 / 2.0 * p,
+            1.0,
+        ];
+        let z = solve_cubic(&resolvent, zero_tol)
+            .first()
+            .copied()
+            .unwrap_or(0.0);
         let mut u = z * z - r;
         let mut v = 2.0 * z - p;
 
@@ -289,9 +300,18 @@ mod tests {
     #[test]
     fn quadratic_degenerate() {
         assert!(solve_quadratic(&[1.0, 0.0, 0.0], EFF_ZERO).is_empty());
-        assert_eq!(solve_quadratic(&[2.0, 4.0, 0.0], EFF_ZERO).as_slice(), &[-0.5]);
-        assert_eq!(solve_quadratic(&[0.0, 0.0, 3.0], EFF_ZERO).as_slice(), &[0.0]);
-        assert_eq!(solve_quadratic(&[0.0, 2.0, 1.0], EFF_ZERO).as_slice(), &[0.0, -2.0]);
+        assert_eq!(
+            solve_quadratic(&[2.0, 4.0, 0.0], EFF_ZERO).as_slice(),
+            &[-0.5]
+        );
+        assert_eq!(
+            solve_quadratic(&[0.0, 0.0, 3.0], EFF_ZERO).as_slice(),
+            &[0.0]
+        );
+        assert_eq!(
+            solve_quadratic(&[0.0, 2.0, 1.0], EFF_ZERO).as_slice(),
+            &[0.0, -2.0]
+        );
         // Slightly negative discriminant above the tolerance but below sqrt(eff zero).
         assert_eq!(solve_quadratic(&[1.0 + 1e-8, 2.0, 1.0], EFF_ZERO).len(), 1);
     }

@@ -40,7 +40,9 @@
 use super::p1::{self, MergeOptions};
 use crate::error::{Result, SolidError, SM_ERR};
 use crate::geom::a_object::BooleanOperation;
-use crate::geom::attribute::{ids, Attribute, AttributeStore, Behavior, MergeRegionData, ObjectKey};
+use crate::geom::attribute::{
+    ids, Attribute, AttributeStore, Behavior, MergeRegionData, ObjectKey,
+};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::context::{MarkLock, MarkType};
 use crate::intersect::point_class::PointClassType;
@@ -58,7 +60,9 @@ use crate::EntityRef;
 mod arena_pair;
 mod kernel_adapter;
 mod notification_keys;
-pub(crate) use kernel_adapter::{adopt_namespace_owners, entity_of_notification_key, notification_key};
+pub(crate) use kernel_adapter::{
+    adopt_namespace_owners, entity_of_notification_key, notification_key,
+};
 pub use kernel_adapter::{KernelManifoldIntersector, ManifoldKernelAdapter};
 pub use notification_keys::ManifoldNotificationKeys;
 
@@ -122,9 +126,15 @@ impl BooleanKernels<'_> {
         self.other.as_deref().unwrap_or(self.primary)
     }
 
-    pub(crate) fn mark_action<T>(&mut self, action: impl FnOnce(&mut [crate::geom::context::Context]) -> Result<T>) -> Result<T> {
+    pub(crate) fn mark_action<T>(
+        &mut self,
+        action: impl FnOnce(&mut [crate::geom::context::Context]) -> Result<T>,
+    ) -> Result<T> {
         if let Some(other) = self.other.as_deref_mut() {
-            let mut contexts = [std::mem::take(&mut self.primary.context), std::mem::take(&mut other.context)];
+            let mut contexts = [
+                std::mem::take(&mut self.primary.context),
+                std::mem::take(&mut other.context),
+            ];
             let result = action(&mut contexts);
             let [first, second] = contexts;
             self.primary.context = first;
@@ -202,13 +212,23 @@ pub trait ManifoldIntersector {
     /// `GetCommonEdges`, in primary B-rep list order, paired with other mates.
     fn common_edges(&self, primary: &Brep, other: &Brep) -> Result<(Vec<EdgeId>, Vec<EdgeId>)>;
     /// `GetCommonVertices`, in primary B-rep list order.
-    fn common_vertices(&self, primary: &Brep, other: &Brep) -> Result<(Vec<VertexId>, Vec<VertexId>)>;
+    fn common_vertices(
+        &self,
+        primary: &Brep,
+        other: &Brep,
+    ) -> Result<(Vec<VertexId>, Vec<VertexId>)>;
     /// `GetOtherMate` for a primary edge.
     fn edge_mate(&self, edge: EdgeId) -> Option<EdgeId>;
     /// `GetOtherMate` for a primary face.
     fn face_mate(&self, face: FaceId) -> Option<FaceId>;
     /// `Relate` for coincident faces (the `topology_intersector_p1` port).
-    fn relate_faces(&mut self, primary: &mut Brep, face: FaceId, other: &mut Brep, other_face: FaceId) -> Result<()>;
+    fn relate_faces(
+        &mut self,
+        primary: &mut Brep,
+        face: FaceId,
+        other: &mut Brep,
+        other_face: FaceId,
+    ) -> Result<()>;
     /// `FixFoundFaceCoincidence`: adapter target is `merge_p1` with the live edge maps;
     /// a mismatch runs `MergeCoincidentSurfaces` on the operands with these kernels and
     /// the attributes its edits notify.
@@ -237,7 +257,13 @@ pub trait ManifoldIntersector {
         keep: &mut Vec<EdgeId>,
     ) -> Result<()>;
     /// `sm_FindBrepRegionOfOtherFace`: adapter target is `merge_p1` with live edge maps.
-    fn find_region_of_other_face(&mut self, k: &Kernel, primary: &mut Brep, other: &mut Brep, faceuse: FaceuseId) -> Result<Option<RegionId>>;
+    fn find_region_of_other_face(
+        &mut self,
+        k: &Kernel,
+        primary: &mut Brep,
+        other: &mut Brep,
+        faceuse: FaceuseId,
+    ) -> Result<Option<RegionId>>;
     /// `PropagateOtherSrcRegionAttribs`: adapter target is `merge_p1` with source lookups
     /// and the contexts' notification handlers. Its ordinary status is ignored.
     fn propagate_regions(
@@ -356,7 +382,10 @@ fn ignored<T>(result: Result<T>) -> Result<Option<T>> {
 
 fn pairs<A>(a: &[A], b: &[A]) -> Result<()> {
     if a.len() != b.len() {
-        return Err(SolidError::invalid_input(OP, "unpaired common/coincident objects"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "unpaired common/coincident objects",
+        ));
     }
     Ok(())
 }
@@ -378,7 +407,12 @@ struct Faces {
 // both sides), so a face lying in the slicing sheet is kept in both parts (issue #528,
 // WR-254). The fix keeps such a pair on the sheet's same side only, the rule step 7.4d
 // uses for radial sectors; other primary faces keep the difference rule.
-fn coincident_keep(operation: BooleanOperation, same_side: bool, non_solid: bool, slice_same: Option<bool>) -> Option<bool> {
+fn coincident_keep(
+    operation: BooleanOperation,
+    same_side: bool,
+    non_solid: bool,
+    slice_same: Option<bool>,
+) -> Option<bool> {
     match operation {
         BooleanOperation::Union | BooleanOperation::Intersection => Some(same_side || non_solid),
         BooleanOperation::Difference => Some(!same_side || non_solid),
@@ -389,19 +423,33 @@ fn coincident_keep(operation: BooleanOperation, same_side: bool, non_solid: bool
     }
 }
 
-fn region_keep(operation: BooleanOperation, other: bool, is_void: bool, slice_same: Option<bool>) -> Option<bool> {
+fn region_keep(
+    operation: BooleanOperation,
+    other: bool,
+    is_void: bool,
+    slice_same: Option<bool>,
+) -> Option<bool> {
     match operation {
         BooleanOperation::Union => Some(is_void),
         BooleanOperation::Difference => Some(if other { !is_void } else { is_void }),
-        BooleanOperation::Slice => Some(if other { !is_void } else { slice_same.unwrap_or(is_void) }),
+        BooleanOperation::Slice => Some(if other {
+            !is_void
+        } else {
+            slice_same.unwrap_or(is_void)
+        }),
         BooleanOperation::Intersection => Some(!is_void),
-        BooleanOperation::ExclusiveOr | BooleanOperation::Merge | BooleanOperation::PartialMerge => Some(true),
+        BooleanOperation::ExclusiveOr
+        | BooleanOperation::Merge
+        | BooleanOperation::PartialMerge => Some(true),
         _ => None,
     }
 }
 
 fn region_pair(b: &Brep, fu: FaceuseId) -> Result<(RegionId, RegionId)> {
-    Ok((required(eu::faceuse_region(b, fu)?)?, required(eu::faceuse_region(b, required(eu::faceuse_mate(b, fu)?)?)?)?))
+    Ok((
+        required(eu::faceuse_region(b, fu)?)?,
+        required(eu::faceuse_region(b, required(eu::faceuse_mate(b, fu)?)?)?)?,
+    ))
 }
 
 /// Not upstream (WR-619): the first of `delete` with the infinite region on one side and a
@@ -431,7 +479,11 @@ fn void(b: &Brep, r: RegionId) -> Result<i32> {
     Ok(b.region(r)?.is_void())
 }
 
-fn common_count(intersector: &impl ManifoldIntersector, b: &Brep, v: VertexId) -> Result<(usize, bool)> {
+fn common_count(
+    intersector: &impl ManifoldIntersector,
+    b: &Brep,
+    v: VertexId,
+) -> Result<(usize, bool)> {
     let mut count = 0;
     let mut lamina = false;
     for e in vertex::edges(b, v, None)? {
@@ -446,7 +498,12 @@ fn common_count(intersector: &impl ManifoldIntersector, b: &Brep, v: VertexId) -
     Ok((count, lamina))
 }
 
-fn refresh_common(intersector: &impl ManifoldIntersector, primary: &Brep, other: &Brep, state: &mut ManifoldState) -> Result<()> {
+fn refresh_common(
+    intersector: &impl ManifoldIntersector,
+    primary: &Brep,
+    other: &Brep,
+    state: &mut ManifoldState,
+) -> Result<()> {
     (state.edges, state.other_edges) = intersector.common_edges(primary, other)?;
     (state.vertices, state.other_vertices) = intersector.common_vertices(primary, other)?;
     pairs(&state.edges, &state.other_edges)?;
@@ -469,14 +526,22 @@ fn mark_common(
         kernels.mark_action(|contexts| lock.new_mark(contexts))?;
         refresh_common(intersector, primary, other, state)?;
         for (&e, &oe) in state.edges.iter().zip(&state.other_edges) {
-            state.primary_marks.mark(kernels.primary, Entity::Edge(e), mark);
-            state.other_marks.mark(kernels.other(), Entity::Edge(oe), other_mark);
+            state
+                .primary_marks
+                .mark(kernels.primary, Entity::Edge(e), mark);
+            state
+                .other_marks
+                .mark(kernels.other(), Entity::Edge(oe), other_mark);
         }
         let mut single = Vec::new();
         let mut done = true;
         for (&v, &ov) in state.vertices.iter().zip(&state.other_vertices) {
-            state.primary_marks.mark(kernels.primary, Entity::Vertex(v), mark);
-            state.other_marks.mark(kernels.other(), Entity::Vertex(ov), other_mark);
+            state
+                .primary_marks
+                .mark(kernels.primary, Entity::Vertex(v), mark);
+            state
+                .other_marks
+                .mark(kernels.other(), Entity::Vertex(ov), other_mark);
             let (count, lamina) = common_count(intersector, primary, v)?;
             if count != 1 || lamina {
                 continue;
@@ -486,8 +551,18 @@ fn mark_common(
             if manifold {
                 // This could delete entities in our stored pointers:
                 let mut deleted = (Vec::new(), Vec::new());
-                let status = ignored(intersector.close_intersection_loop(kernels, primary, other, attributes, v, &mut made, &mut deleted));
-                state.intersection_vertices.retain(|x| !deleted.0.contains(x));
+                let status = ignored(intersector.close_intersection_loop(
+                    kernels,
+                    primary,
+                    other,
+                    attributes,
+                    v,
+                    &mut made,
+                    &mut deleted,
+                ));
+                state
+                    .intersection_vertices
+                    .retain(|x| !deleted.0.contains(x));
                 state.intersection_edges.retain(|x| !deleted.1.contains(x));
                 if status?.is_none() {
                     made = false;
@@ -501,8 +576,12 @@ fn mark_common(
         }
         if done && single.len() > 1 && manifold {
             let fixed = intersector.fix_gaps(kernels, primary, other, attributes, &single)?;
-            state.intersection_vertices.retain(|v| !fixed.deleted_vertices.contains(v));
-            state.intersection_edges.retain(|e| !fixed.deleted_edges.contains(e));
+            state
+                .intersection_vertices
+                .retain(|v| !fixed.deleted_vertices.contains(v));
+            state
+                .intersection_edges
+                .retain(|e| !fixed.deleted_edges.contains(e));
             if fixed.modified_topology {
                 done = false;
             }
@@ -539,7 +618,11 @@ fn classify_edge_faces(
     reverse: bool,
     faces: &mut Faces,
 ) -> Result<bool> {
-    let edgeuses = if reverse { edge::edgeuses(other, other_edge, None, None)? } else { edge::edgeuses(primary, edge_id, None, None)? };
+    let edgeuses = if reverse {
+        edge::edgeuses(other, other_edge, None, None)?
+    } else {
+        edge::edgeuses(primary, edge_id, None, None)?
+    };
     for &edgeuse in edgeuses.iter().step_by(2) {
         let (source, source_marks, source_k, mark) = if reverse {
             (&*other, &state.other_marks, kernels.other(), marks.1)
@@ -554,9 +637,27 @@ fn classify_edge_faces(
             continue;
         }
         let sector = if reverse {
-            ignored(edge::find_radial_sector_between(kernels.primary, primary, edge_id, Some(&mut *other), edgeuse, None, OrientType::Same, None))?
+            ignored(edge::find_radial_sector_between(
+                kernels.primary,
+                primary,
+                edge_id,
+                Some(&mut *other),
+                edgeuse,
+                None,
+                OrientType::Same,
+                None,
+            ))?
         } else {
-            ignored(edge::find_radial_sector_between(kernels.other(), other, other_edge, Some(&mut *primary), edgeuse, None, OrientType::Same, None))?
+            ignored(edge::find_radial_sector_between(
+                kernels.other(),
+                other,
+                other_edge,
+                Some(&mut *primary),
+                edgeuse,
+                None,
+                OrientType::Same,
+                None,
+            ))?
         };
         let Some(sector) = sector else {
             continue;
@@ -564,12 +665,23 @@ fn classify_edge_faces(
         if let Some(found) = sector.coincident_faceuse {
             let source_fu = required(eu::faceuse(if reverse { other } else { primary }, edgeuse)?)?;
             let (pf, of, pf_regions, of_regions) = if reverse {
-                (required(eu::faceuse_face(primary, found)?)?, source_face, region_pair(primary, found)?, region_pair(other, source_fu)?)
+                (
+                    required(eu::faceuse_face(primary, found)?)?,
+                    source_face,
+                    region_pair(primary, found)?,
+                    region_pair(other, source_fu)?,
+                )
             } else {
-                (source_face, required(eu::faceuse_face(other, found)?)?, region_pair(primary, source_fu)?, region_pair(other, found)?)
+                (
+                    source_face,
+                    required(eu::faceuse_face(other, found)?)?,
+                    region_pair(primary, source_fu)?,
+                    region_pair(other, found)?,
+                )
             };
             // tangent faces only meet at the edge: coincident when their surfaces are (WR-755)
-            if !sector.zero_sector && !p1::faces_coincide(kernels.primary, primary, pf, other, of)? {
+            if !sector.zero_sector && !p1::faces_coincide(kernels.primary, primary, pf, other, of)?
+            {
                 continue;
             }
             let first_equal = void(primary, pf_regions.0)? == void(other, of_regions.0)?;
@@ -578,7 +690,9 @@ fn classify_edge_faces(
             let non_solid = first_equal && !second_equal;
             // the coincident faceuses point the same way (FindRadialSector): when the
             // primary face bounds material, its faceuse faces it if its region is solid
-            let slice_same = if operation == BooleanOperation::Slice && kernels.primary.fixes.slice_coincident_faces_sheet_side {
+            let slice_same = if operation == BooleanOperation::Slice
+                && kernels.primary.fixes.slice_coincident_faces_sheet_side
+            {
                 let solid = void(primary, pf_regions.0)? == 0;
                 if solid == (void(primary, pf_regions.1)? == 0) {
                     None
@@ -590,13 +704,18 @@ fn classify_edge_faces(
                 None
             };
             if if reverse {
-                state.primary_marks.is_marked(kernels.primary, Entity::Face(pf), marks.0)
+                state
+                    .primary_marks
+                    .is_marked(kernels.primary, Entity::Face(pf), marks.0)
             } else {
-                state.other_marks.is_marked(kernels.other(), Entity::Face(of), marks.1)
+                state
+                    .other_marks
+                    .is_marked(kernels.other(), Entity::Face(of), marks.1)
             } {
                 continue;
             }
-            let (compatible, other_compatible, modified) = intersector.fix_face_coincidence(kernels, primary, other, attributes, pf, of)?;
+            let (compatible, other_compatible, modified) =
+                intersector.fix_face_coincidence(kernels, primary, other, attributes, pf, of)?;
             if modified {
                 return Ok(false);
             }
@@ -606,8 +725,12 @@ fn classify_edge_faces(
             }
             for (&pf, &of) in compatible.iter().zip(&other_compatible) {
                 intersector.relate_faces(primary, pf, other, of)?;
-                state.primary_marks.mark(kernels.primary, Entity::Face(pf), marks.0);
-                state.other_marks.mark(kernels.other(), Entity::Face(of), marks.1);
+                state
+                    .primary_marks
+                    .mark(kernels.primary, Entity::Face(pf), marks.0);
+                state
+                    .other_marks
+                    .mark(kernels.other(), Entity::Face(of), marks.1);
                 if let Some(keep) = coincident_keep(operation, same_side, non_solid, slice_same) {
                     if keep {
                         faces.keep.push(pf);
@@ -623,9 +746,23 @@ fn classify_edge_faces(
             let (source, source_marks, source_k, mark) = if reverse {
                 (&*other, &mut state.other_marks, kernels.other(), marks.1)
             } else {
-                (&*primary, &mut state.primary_marks, &*kernels.primary, marks.0)
+                (
+                    &*primary,
+                    &mut state.primary_marks,
+                    &*kernels.primary,
+                    marks.0,
+                )
             };
-            traverser::collect_faces(source_k, source, source_marks, Some(source_face), mark, &mut collected, None, None)?;
+            traverser::collect_faces(
+                source_k,
+                source,
+                source_marks,
+                Some(source_face),
+                mark,
+                &mut collected,
+                None,
+                None,
+            )?;
             if operation == BooleanOperation::ExtractSeparate {
                 if reverse {
                     faces.other_sets.push(collected.clone());
@@ -634,13 +771,20 @@ fn classify_edge_faces(
                 }
             }
             let opposite = if reverse { &*primary } else { &*other };
-            let r = required(eu::shell_region(opposite, required(eu::shell(opposite, found)?)?)?)?;
+            let r = required(eu::shell_region(
+                opposite,
+                required(eu::shell(opposite, found)?)?,
+            )?)?;
             let slice_same = if !reverse && operation == BooleanOperation::Slice {
-                Some(eu::faceuse_orientation(opposite, required(eu::faceuse(opposite, found)?)?)? == OrientType::Same)
+                Some(
+                    eu::faceuse_orientation(opposite, required(eu::faceuse(opposite, found)?)?)?
+                        == OrientType::Same,
+                )
             } else {
                 None
             };
-            if let Some(keep) = region_keep(operation, reverse, void(opposite, r)? != 0, slice_same) {
+            if let Some(keep) = region_keep(operation, reverse, void(opposite, r)? != 0, slice_same)
+            {
                 match (reverse, keep) {
                     (false, true) => faces.keep.extend(collected),
                     (false, false) => faces.delete.extend(collected),
@@ -666,9 +810,23 @@ fn classify_remaining(
 ) -> Result<()> {
     for reverse in [false, true] {
         let (source, opposite, source_marks, source_k, opposite_k, mark) = if reverse {
-            (&*other, &mut *primary, &mut state.other_marks, kernels.other(), &*kernels.primary, marks.1)
+            (
+                &*other,
+                &mut *primary,
+                &mut state.other_marks,
+                kernels.other(),
+                &*kernels.primary,
+                marks.1,
+            )
         } else {
-            (&*primary, &mut *other, &mut state.primary_marks, &*kernels.primary, kernels.other(), marks.0)
+            (
+                &*primary,
+                &mut *other,
+                &mut state.primary_marks,
+                &*kernels.primary,
+                kernels.other(),
+                marks.0,
+            )
         };
         // The pass only reads `opposite`, so one query (and its cache) serves every face;
         // its geometry owners named by `opposite`'s naming scheme and proven owners.
@@ -677,13 +835,29 @@ fn classify_remaining(
             if source_marks.is_marked(source_k, Entity::Face(f), mark) {
                 continue;
             }
-            if !reverse && matches!(operation, BooleanOperation::ExclusiveOr | BooleanOperation::Merge | BooleanOperation::PartialMerge) {
+            if !reverse
+                && matches!(
+                    operation,
+                    BooleanOperation::ExclusiveOr
+                        | BooleanOperation::Merge
+                        | BooleanOperation::PartialMerge
+                )
+            {
                 faces.keep.push(f);
                 continue;
             }
             let mut collected = Vec::new();
             if !reverse {
-                traverser::collect_faces(source_k, source, source_marks, Some(f), mark, &mut collected, None, None)?;
+                traverser::collect_faces(
+                    source_k,
+                    source,
+                    source_marks,
+                    Some(f),
+                    mark,
+                    &mut collected,
+                    None,
+                    None,
+                )?;
                 if operation == BooleanOperation::ExtractSeparate {
                     faces.primary_sets.push(collected);
                     continue;
@@ -694,12 +868,27 @@ fn classify_remaining(
             for &edge_id in &edges {
                 // Upstream deliberately/repeatedly uses sFaceEdges[0] in the
                 // primary pass; the other pass uses j and a different fraction.
-                let selected = if reverse { edge_id } else { *edges.first().ok_or_else(|| SolidError::null_pointer(OP))? };
+                let selected = if reverse {
+                    edge_id
+                } else {
+                    *edges.first().ok_or_else(|| SolidError::null_pointer(OP))?
+                };
                 let e = source.edge(selected)?;
                 let curve = required(e.curve.as_ref())?;
-                let point = curve.evaluate_point(source_k, e.interval.evaluate(if reverse { 0.456789 } else { 0.45678 }))?;
+                let point = curve.evaluate_point(
+                    source_k,
+                    e.interval
+                        .evaluate(if reverse { 0.456789 } else { 0.45678 }),
+                )?;
                 // Upstream ignores a failed `Point3DClassify` and tries the next edge.
-                let located = ignored(p1::classify_point_editing_disabled(opposite_k, &query, opposite, point, crate::math::EFF_ZERO, false))?;
+                let located = ignored(p1::classify_point_editing_disabled(
+                    opposite_k,
+                    &query,
+                    opposite,
+                    point,
+                    crate::math::EFF_ZERO,
+                    false,
+                ))?;
                 let Some(classification) = located else {
                     continue;
                 };
@@ -717,12 +906,22 @@ fn classify_remaining(
                 continue;
             };
             if reverse {
-                traverser::collect_faces(source_k, source, source_marks, Some(f), mark, &mut collected, None, None)?;
+                traverser::collect_faces(
+                    source_k,
+                    source,
+                    source_marks,
+                    Some(f),
+                    mark,
+                    &mut collected,
+                    None,
+                    None,
+                )?;
                 if operation == BooleanOperation::ExtractSeparate {
                     faces.other_sets.push(collected.clone());
                 }
             }
-            if let Some(keep) = region_keep(operation, reverse, void(opposite, region)? != 0, None) {
+            if let Some(keep) = region_keep(operation, reverse, void(opposite, region)? != 0, None)
+            {
                 match (reverse, keep) {
                     (false, true) => faces.keep.extend(collected),
                     (false, false) => faces.delete.extend(collected),
@@ -751,8 +950,18 @@ fn unique<T: Copy + PartialEq>(values: &mut Vec<T>) {
     values.reverse();
 }
 
-fn repair_lists(primary: &Brep, other: &Brep, operation: BooleanOperation, faces: &mut Faces) -> Result<()> {
-    for list in [&mut faces.keep, &mut faces.delete, &mut faces.other_keep, &mut faces.other_delete] {
+fn repair_lists(
+    primary: &Brep,
+    other: &Brep,
+    operation: BooleanOperation,
+    faces: &mut Faces,
+) -> Result<()> {
+    for list in [
+        &mut faces.keep,
+        &mut faces.delete,
+        &mut faces.other_keep,
+        &mut faces.other_delete,
+    ] {
         unique(list);
     }
     let actual = bp::faces(primary, None)?;
@@ -761,7 +970,10 @@ fn repair_lists(primary: &Brep, other: &Brep, operation: BooleanOperation, faces
         faces.delete.retain(|f| actual.contains(f));
     }
     let actual = bp::faces(other, None)?;
-    if operation != BooleanOperation::PartialMerge && actual.len() as i128 - faces.other_keep.len() as i128 - faces.other_delete.len() as i128 != 0 {
+    if operation != BooleanOperation::PartialMerge
+        && actual.len() as i128 - faces.other_keep.len() as i128 - faces.other_delete.len() as i128
+            != 0
+    {
         faces.other_keep.retain(|f| actual.contains(f));
         faces.other_delete.retain(|f| actual.contains(f));
     }
@@ -782,9 +994,23 @@ fn label(attributes: &mut AttributeStore, keys: &[ObjectKey], attribute_id: u64)
     Ok(())
 }
 
-fn label_classification(state: &ManifoldState, intersector: &impl ManifoldIntersector, faces: &Faces, attributes: &mut AttributeStore) -> Result<()> {
-    let mut intersection: Vec<_> = state.intersection_edges.iter().map(|&e| intersector.object_key(false, MergeEntity::Edge(e))).collect();
-    intersection.extend(state.intersection_vertices.iter().map(|&v| intersector.object_key(false, MergeEntity::Vertex(v))));
+fn label_classification(
+    state: &ManifoldState,
+    intersector: &impl ManifoldIntersector,
+    faces: &Faces,
+    attributes: &mut AttributeStore,
+) -> Result<()> {
+    let mut intersection: Vec<_> = state
+        .intersection_edges
+        .iter()
+        .map(|&e| intersector.object_key(false, MergeEntity::Edge(e)))
+        .collect();
+    intersection.extend(
+        state
+            .intersection_vertices
+            .iter()
+            .map(|&v| intersector.object_key(false, MergeEntity::Vertex(v))),
+    );
     label(attributes, &intersection, ids::BOOLEAN_INTERSECT)?;
     for (other, list, id) in [
         (false, &faces.delete, ids::BOOLEAN_DELETE),
@@ -792,18 +1018,28 @@ fn label_classification(state: &ManifoldState, intersector: &impl ManifoldInters
         (true, &faces.other_delete, ids::BOOLEAN_DELETE),
         (true, &faces.other_keep, ids::BOOLEAN_SAVE),
     ] {
-        let keys: Vec<_> = list.iter().map(|&f| intersector.object_key(other, MergeEntity::Face(f))).collect();
+        let keys: Vec<_> = list
+            .iter()
+            .map(|&f| intersector.object_key(other, MergeEntity::Face(f)))
+            .collect();
         label(attributes, &keys, id)?;
     }
     Ok(())
 }
 
 fn merge_data(attributes: &AttributeStore, key: ObjectKey) -> Option<&MergeRegionData> {
-    attributes.find_attribute(key, ids::OTHER_REGION_ID).and_then(|h| attributes.get(h)).and_then(Attribute::merge_region_data)
+    attributes
+        .find_attribute(key, ids::OTHER_REGION_ID)
+        .and_then(|h| attributes.get(h))
+        .and_then(Attribute::merge_region_data)
 }
 
 fn source_type(b: &Brep, r: RegionId, infinite: bool) -> Result<i64> {
-    Ok(if infinite { 2 } else { i64::from(void(b, r)? != 0) })
+    Ok(if infinite {
+        2
+    } else {
+        i64::from(void(b, r)? != 0)
+    })
 }
 
 fn remember_split(
@@ -823,10 +1059,13 @@ fn remember_split(
     let handle1 = attributes.find_attribute(key(r1), ids::OTHER_REGION_ID);
     let handle2 = attributes.find_attribute(key(r2), ids::OTHER_REGION_ID);
     let old_handle = if r1 == original { handle1 } else { handle2 };
-    let old_infinite =
-        old_handle.and_then(|h| attributes.get(h)).and_then(Attribute::merge_region_data).is_some_and(MergeRegionData::has_this_infinite_region)
-            || Some(original) == primary.infinite_region();
-    let this_infinite = merge_data(attributes, key(r1)).is_some_and(MergeRegionData::has_this_infinite_region)
+    let old_infinite = old_handle
+        .and_then(|h| attributes.get(h))
+        .and_then(Attribute::merge_region_data)
+        .is_some_and(MergeRegionData::has_this_infinite_region)
+        || Some(original) == primary.infinite_region();
+    let this_infinite = merge_data(attributes, key(r1))
+        .is_some_and(MergeRegionData::has_this_infinite_region)
         || merge_data(attributes, key(r2)).is_some_and(MergeRegionData::has_this_infinite_region)
         || Some(r1) == primary.infinite_region()
         || Some(r2) == primary.infinite_region();
@@ -836,12 +1075,24 @@ fn remember_split(
         let this_type = source_type(primary, r, this_infinite)?;
         let other_type = source_type(other, o, Some(o) == other.infinite_region())?;
         if let Some(handle) = handle {
-            let data = required(attributes.get_mut(handle).and_then(Attribute::merge_region_data_mut))?;
+            let data = required(
+                attributes
+                    .get_mut(handle)
+                    .and_then(Attribute::merge_region_data_mut),
+            )?;
             let first = required(data.this_region(0))?;
             // (fork e7ebc8d passes this status on: `SER`)
-            ignored(crate::error::passed_on(data.set_regions(0, first, this_type, other_key, other_type), pass_on)?)?;
+            ignored(crate::error::passed_on(
+                data.set_regions(0, first, this_type, other_key, other_type),
+                pass_on,
+            )?)?;
         } else {
-            let h = attributes.insert(Attribute::merge_region(key(original), old_type, other_key, other_type))?;
+            let h = attributes.insert(Attribute::merge_region(
+                key(original),
+                old_type,
+                other_key,
+                other_type,
+            ))?;
             attributes.add_attribute(key(r), h)?;
         }
     }
@@ -861,8 +1112,13 @@ fn make_other_faces(
         let (fu1, fu2) = face::faceuses(other, f)?;
         let fu1 = required(fu1)?;
         let fu2 = required(fu2)?;
-        let original = intersector.find_region_of_other_face(kernels.primary, primary, other, fu1)?;
-        let original_void = if let Some(r) = original { void(primary, r)? } else { 0 };
+        let original =
+            intersector.find_region_of_other_face(kernels.primary, primary, other, fu1)?;
+        let original_void = if let Some(r) = original {
+            void(primary, r)?
+        } else {
+            0
+        };
         let made = if matches!(
             operation,
             BooleanOperation::Union
@@ -880,7 +1136,11 @@ fn make_other_faces(
         if let (Some(new_region), Some(_)) = (made.new_region, original) {
             let old = required(made.old_region)?;
             if void(primary, new_region)? != original_void || void(primary, old)? != original_void {
-                let changed = if void(primary, old)? == original_void { new_region } else { old };
+                let changed = if void(primary, old)? == original_void {
+                    new_region
+                } else {
+                    old
+                };
                 let other_void1 = void(other, required(eu::faceuse_region(other, fu1)?)?)?;
                 let other_void2 = void(other, required(eu::faceuse_region(other, fu2)?)?)?;
                 if other_void1 != other_void2 || (other_void1 == 1 && other_void2 == 1) {
@@ -906,15 +1166,27 @@ fn make_other_faces(
     Ok(())
 }
 
-fn update_infinite(primary: &mut Brep, intersector: &impl ManifoldIntersector, attributes: &AttributeStore) -> Result<bool> {
+fn update_infinite(
+    primary: &mut Brep,
+    intersector: &impl ManifoldIntersector,
+    attributes: &AttributeStore,
+) -> Result<bool> {
     let infinite = required(primary.infinite_region())?;
-    if merge_data(attributes, intersector.object_key(false, MergeEntity::Region(infinite))).is_none() {
+    if merge_data(
+        attributes,
+        intersector.object_key(false, MergeEntity::Region(infinite)),
+    )
+    .is_none()
+    {
         return Ok(true);
     }
     let mut count = 0;
     for r in bp::regions(primary, None)? {
-        if merge_data(attributes, intersector.object_key(false, MergeEntity::Region(r)))
-            .is_some_and(|data| data.has_this_infinite_region() && data.has_other_infinite_region())
+        if merge_data(
+            attributes,
+            intersector.object_key(false, MergeEntity::Region(r)),
+        )
+        .is_some_and(|data| data.has_this_infinite_region() && data.has_other_infinite_region())
         {
             primary.set_infinite_region(Some(r));
             count += 1;
@@ -925,8 +1197,12 @@ fn update_infinite(primary: &mut Brep, intersector: &impl ManifoldIntersector, a
 
 fn result_solid(operation: BooleanOperation, data: &MergeRegionData, was_solid: bool) -> bool {
     match operation {
-        BooleanOperation::Union | BooleanOperation::Merge | BooleanOperation::PartialMerge => data.has_any_solid(3),
-        BooleanOperation::Difference | BooleanOperation::Slice => data.has_any_solid(1) && !data.has_any_solid(2),
+        BooleanOperation::Union | BooleanOperation::Merge | BooleanOperation::PartialMerge => {
+            data.has_any_solid(3)
+        }
+        BooleanOperation::Difference | BooleanOperation::Slice => {
+            data.has_any_solid(1) && !data.has_any_solid(2)
+        }
         BooleanOperation::Intersection => data.has_any_solid(1) && data.has_any_solid(2),
         BooleanOperation::ExclusiveOr => data.has_any_solid(1) != data.has_any_solid(2),
         _ => was_solid,
@@ -943,14 +1219,24 @@ fn result_solid(operation: BooleanOperation, data: &MergeRegionData, was_solid: 
 /// walks the nesting from the infinite region and makes each nested region's outer
 /// shell its list head. It also sets every region's void flag from that nesting, which
 /// differs from step 7's flags where those disagree with the nesting.
-fn put_outer_shells_first(kernels: &mut BooleanKernels<'_>, primary: &mut Brep, operation: BooleanOperation) -> Result<()> {
+fn put_outer_shells_first(
+    kernels: &mut BooleanKernels<'_>,
+    primary: &mut Brep,
+    operation: BooleanOperation,
+) -> Result<()> {
     if !kernels.primary.fixes.boolean_outer_shell_first
-        || !matches!(operation, BooleanOperation::Union | BooleanOperation::Difference | BooleanOperation::Intersection)
+        || !matches!(
+            operation,
+            BooleanOperation::Union | BooleanOperation::Difference | BooleanOperation::Intersection
+        )
     {
         return Ok(());
     }
     let regions = bp::regions(primary, None)?;
-    if regions.len() > 2 && regions.first() == primary.infinite_region().as_ref() && crate::topology::brep::p2::is_manifold_solid(primary)? {
+    if regions.len() > 2
+        && regions.first() == primary.infinite_region().as_ref()
+        && crate::topology::brep::p2::is_manifold_solid(primary)?
+    {
         bp::set_region_is_void_flags_for_nested_solids(kernels.primary, primary)?;
     }
     Ok(())
@@ -965,7 +1251,14 @@ fn find_and_set_infinite(
 ) -> Result<()> {
     // (the query's geometry owners named by `primary`'s naming scheme and proven owners)
     let query = BrepQuery::of_brep(primary);
-    crate::topology::brep::p5::find_and_set_infinite_region(kernels.primary, primary, &query, shell, void_setting, bounding_box)
+    crate::topology::brep::p5::find_and_set_infinite_region(
+        kernels.primary,
+        primary,
+        &query,
+        shell,
+        void_setting,
+        bounding_box,
+    )
 }
 
 /// `m_pOther->IsSheet()` (`topology.brep_p2`), in the other B-rep's context as
@@ -987,12 +1280,21 @@ fn is_oriented_sheet(kernels: &mut BooleanKernels<'_>, other: &Brep) -> Result<b
 /// slit-loop removal below), and without a context: the boolean holds no notification
 /// state for the other B-rep, so its attributes and the context's callbacks see none
 /// of these edits (upstream's do).
-fn orient_sheet_surfaces(kernels: &mut BooleanKernels<'_>, other: &mut Brep, face: FaceId, same: bool) -> Result<()> {
+fn orient_sheet_surfaces(
+    kernels: &mut BooleanKernels<'_>,
+    other: &mut Brep,
+    face: FaceId,
+    same: bool,
+) -> Result<()> {
     let k = kernels.other.as_deref_mut().unwrap_or(kernels.primary);
     let mut records = crate::topology::topology::NotifyRecords::new();
     let mut attributes = AttributeStore::default();
-    let mut env =
-        edge::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &crate::topology::loopuse::notify_ref };
+    let mut env = edge::NotifyEnv {
+        records: &mut records,
+        attributes: &mut attributes,
+        context: None,
+        key_of: &crate::topology::loopuse::notify_ref,
+    };
     crate::topology::brep::p9::orient_sheet_surfaces(k, other, Some(face), same, &mut env)
 }
 
@@ -1015,7 +1317,10 @@ fn new_component_brep(
 /// caches are held by their Rust callers, not by the B-rep, and the merge holds none, so
 /// none is stale.
 fn delete_stale_caches(primary: &mut Brep) -> Result<()> {
-    crate::topology::brep::p2::delete_stale_caches::<()>(primary, &mut std::collections::BTreeMap::new())
+    crate::topology::brep::p2::delete_stale_caches::<()>(
+        primary,
+        &mut std::collections::BTreeMap::new(),
+    )
 }
 
 // true means imprint-only or imprint/classify: preserve normal topology and exit.
@@ -1036,21 +1341,35 @@ fn editing_stages(
     for _ in 0..10 {
         for &f in faces.keep.iter().chain(&faces.delete) {
             if let Some(of) = intersector.face_mate(f) {
-                ignored(crate::error::passed_on(intersector.remove_relationship(f, of), kernels.primary.fixes.brep_edit_statuses_pass_on)?)?;
+                ignored(crate::error::passed_on(
+                    intersector.remove_relationship(f, of),
+                    kernels.primary.fixes.brep_edit_statuses_pass_on,
+                )?)?;
             }
         }
         faces.keep.clear();
         faces.other_keep.clear();
         faces.delete.clear();
         faces.other_delete.clear();
-        mark_common(kernels, primary, other, state, intersector, lock, manifold, attributes)?;
+        mark_common(
+            kernels,
+            primary,
+            other,
+            state,
+            intersector,
+            lock,
+            manifold,
+            attributes,
+        )?;
         if operation == BooleanOperation::Imprint || options.imprinting {
             return Ok(true);
         }
         if operation == BooleanOperation::PartialMerge {
             for f in bp::faces(other, None)? {
                 if intersector.excluded_surface(other, f)? {
-                    state.other_marks.mark(kernels.other(), Entity::Face(f), marks.1);
+                    state
+                        .other_marks
+                        .mark(kernels.other(), Entity::Face(f), marks.1);
                 }
             }
         }
@@ -1058,11 +1377,40 @@ fn editing_stages(
         let mut done = true;
         // A snapshot is required: coincidence repair can invalidate the current
         // common-edge lists and forces a new outer iteration before continuing.
-        let edge_pairs: Vec<_> = state.edges.iter().copied().zip(state.other_edges.iter().copied()).collect();
+        let edge_pairs: Vec<_> = state
+            .edges
+            .iter()
+            .copied()
+            .zip(state.other_edges.iter().copied())
+            .collect();
         for (e, oe) in edge_pairs {
-            if !classify_edge_faces(kernels, primary, other, attributes, state, intersector, operation, marks, e, oe, false, faces)?
-                || !classify_edge_faces(kernels, primary, other, attributes, state, intersector, operation, marks, e, oe, true, faces)?
-            {
+            if !classify_edge_faces(
+                kernels,
+                primary,
+                other,
+                attributes,
+                state,
+                intersector,
+                operation,
+                marks,
+                e,
+                oe,
+                false,
+                faces,
+            )? || !classify_edge_faces(
+                kernels,
+                primary,
+                other,
+                attributes,
+                state,
+                intersector,
+                operation,
+                marks,
+                e,
+                oe,
+                true,
+                faces,
+            )? {
                 done = false;
                 break;
             }
@@ -1081,10 +1429,28 @@ fn editing_stages(
     }
     let mut keep_wires = Vec::new();
     if !options.cookie_cutter && operation != BooleanOperation::PartialMerge {
-        intersector.process_wires(kernels, primary, other, state, attributes, operation, marks.0, marks.1, &mut keep_wires)?;
+        intersector.process_wires(
+            kernels,
+            primary,
+            other,
+            state,
+            attributes,
+            operation,
+            marks.0,
+            marks.1,
+            &mut keep_wires,
+        )?;
     }
     if !options.cookie_cutter && operation != BooleanOperation::ExtractSeparate {
-        make_other_faces(kernels, primary, other, intersector, attributes, operation, faces)?;
+        make_other_faces(
+            kernels,
+            primary,
+            other,
+            intersector,
+            attributes,
+            operation,
+            faces,
+        )?;
     }
     let infinite_current = update_infinite(primary, intersector, attributes)?;
     if operation == BooleanOperation::Intersection {
@@ -1097,21 +1463,42 @@ fn editing_stages(
     }
     // Not upstream unless opted in (`fixes.boolean_union_refuses_solid_leak`, WR-619): a
     // union never deletes a face that bounds a solid against the outside.
-    if kernels.primary.fixes.boolean_union_refuses_solid_leak && operation == BooleanOperation::Union {
+    if kernels.primary.fixes.boolean_union_refuses_solid_leak
+        && operation == BooleanOperation::Union
+    {
         if let Some(f) = face_leaking_solid(primary, &faces.delete)? {
-            return Err(SolidError::Upstream { operation: OP, code: SM_ERR, entity: Some(EntityRef::Face(f)) });
+            return Err(SolidError::Upstream {
+                operation: OP,
+                code: SM_ERR,
+                entity: Some(EntityRef::Face(f)),
+            });
         }
     }
-    intersector.delete_faces(kernels, primary, attributes, &faces.delete, Some(&keep_wires))?;
+    intersector.delete_faces(
+        kernels,
+        primary,
+        attributes,
+        &faces.delete,
+        Some(&keep_wires),
+    )?;
     for r in bp::regions(primary, None)? {
-        if let Some(data) = merge_data(attributes, intersector.object_key(false, MergeEntity::Region(r))) {
+        if let Some(data) = merge_data(
+            attributes,
+            intersector.object_key(false, MergeEntity::Region(r)),
+        ) {
             let solid = result_solid(operation, data, void(primary, r)? == 0);
             primary.region_mut(r)?.set_is_void(i32::from(!solid));
         }
     }
     if !infinite_current || void(primary, required(primary.infinite_region())?)? == 0 {
         ignored(crate::error::passed_on(
-            find_and_set_infinite(kernels, primary, None, bp::SetRegionVoidType::InfiniteRegionSwap, None),
+            find_and_set_infinite(
+                kernels,
+                primary,
+                None,
+                bp::SetRegionVoidType::InfiniteRegionSwap,
+                None,
+            ),
             kernels.primary.fixes.brep_edit_statuses_pass_on,
         )?)?;
     }
@@ -1164,7 +1551,18 @@ pub fn manifold_boolean(
     caller_lock: Option<&mut MarkLock>,
 ) -> Result<bool> {
     crate::profile::profile_scope!(kernels.primary, "boolean::manifold_boolean");
-    manifold_boolean_transformed(kernels, primary, other, intersector, state, attributes, options, manifold, operation, caller_lock)
+    manifold_boolean_transformed(
+        kernels,
+        primary,
+        other,
+        intersector,
+        state,
+        attributes,
+        options,
+        manifold,
+        operation,
+        caller_lock,
+    )
 }
 
 /// The body of [`manifold_boolean`].
@@ -1186,9 +1584,13 @@ fn manifold_boolean_transformed(
     if let Some(other_kernel) = kernels.other.as_deref() {
         other_kernel.check_cancelled(OP)?;
     }
-    let transform = p1::temporary_brep_transform(kernels.primary, kernels.other(), a, b)?.apply(a, b, |brep, is_other, xfm, scale, scale_tol| {
-        intersector.transform_brep(kernels, brep, is_other, attributes, xfm, scale, scale_tol)
-    })?;
+    let transform = p1::temporary_brep_transform(kernels.primary, kernels.other(), a, b)?.apply(
+        a,
+        b,
+        |brep, is_other, xfm, scale, scale_tol| {
+            intersector.transform_brep(kernels, brep, is_other, attributes, xfm, scale, scale_tol)
+        },
+    )?;
     // This outer scope matches sTempXfm's lifetime: every Result exit from the
     // complete operation (including imprint, extraction and deletion) first
     // leaves its mark/edit scopes, then restores only surviving operands.
@@ -1198,7 +1600,18 @@ fn manifold_boolean_transformed(
         other,
         &mut environment,
         |(kernels, intersector, attributes), primary, other| {
-            manifold_boolean_translated(kernels, primary, other, *intersector, state, attributes, options, manifold, operation, caller_lock)
+            manifold_boolean_translated(
+                kernels,
+                primary,
+                other,
+                *intersector,
+                state,
+                attributes,
+                options,
+                manifold,
+                operation,
+                caller_lock,
+            )
         },
         |(kernels, intersector, attributes), brep, is_other, xfm, scale, scale_tol| {
             intersector.transform_brep(kernels, brep, is_other, attributes, xfm, scale, scale_tol)
@@ -1230,7 +1643,10 @@ fn manifold_boolean_translated(
         }
         if !is_oriented_sheet(kernels, b)? {
             let first = required(bp::faces(b, None)?.first().copied())?;
-            ignored(crate::error::passed_on(orient_sheet_surfaces(kernels, b, first, true), kernels.primary.fixes.brep_edit_statuses_pass_on)?)?;
+            ignored(crate::error::passed_on(
+                orient_sheet_surfaces(kernels, b, first, true),
+                kernels.primary.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
     }
     kernels.doing_boolean(true);
@@ -1243,11 +1659,15 @@ fn manifold_boolean_translated(
     let lock = caller_lock.unwrap_or(&mut local_lock);
     let second = usize::from(kernels.other.is_some());
     // Intersections precede binding the classification mark lock upstream.
-    let intersect = intersector.intersect_insert_relate(kernels, a, b, attributes).and_then(|()| {
-        state.intersection_edges.extend(intersector.mapped_edges()?);
-        state.intersection_vertices.extend(intersector.mapped_vertices()?);
-        Ok(())
-    });
+    let intersect = intersector
+        .intersect_insert_relate(kernels, a, b, attributes)
+        .and_then(|()| {
+            state.intersection_edges.extend(intersector.mapped_edges()?);
+            state
+                .intersection_vertices
+                .extend(intersector.mapped_vertices()?);
+            Ok(())
+        });
     if let Err(error) = intersect {
         a.set_editing_enabled(edit_a);
         b.set_editing_enabled(edit_b);
@@ -1260,42 +1680,85 @@ fn manifold_boolean_translated(
         return Err(error);
     }
     let mut faces = Faces::default();
-    let result = editing_stages(kernels, a, b, intersector, state, attributes, options, manifold, operation, lock, &mut faces);
+    let result = editing_stages(
+        kernels,
+        a,
+        b,
+        intersector,
+        state,
+        attributes,
+        options,
+        manifold,
+        operation,
+        lock,
+        &mut faces,
+    );
     if matches!(result, Ok(true)) {
         // Clear() disables restoring the other's editing flag. Deletion and
         // context resets happen while the primary is still editing-enabled,
         // before the native stack guards leave scope.
-        if (operation == BooleanOperation::Imprint || options.imprinting) && !options.keep_other_brep {
+        if (operation == BooleanOperation::Imprint || options.imprinting)
+            && !options.keep_other_brep
+        {
             *other = None;
         }
         kernels.doing_boolean(false);
-        let released = if caller_owned { Ok(()) } else { kernels.mark_action(|contexts| lock.release(contexts)) };
+        let released = if caller_owned {
+            Ok(())
+        } else {
+            kernels.mark_action(|contexts| lock.release(contexts))
+        };
         required(primary.as_mut())?.set_editing_enabled(edit_a);
         released?;
         return Ok(true);
     }
     // The local mark lock belongs to the editing scope. It is destroyed
     // before the earlier-declared editing guards; extraction follows both.
-    let released = if caller_owned { Ok(()) } else { kernels.mark_action(|contexts| lock.release(contexts)) };
+    let released = if caller_owned {
+        Ok(())
+    } else {
+        kernels.mark_action(|contexts| lock.release(contexts))
+    };
     a.set_editing_enabled(edit_a);
     b.set_editing_enabled(edit_b);
     released?;
     result?;
     if operation == BooleanOperation::ExtractSeparate {
         for (source, reverse, sets, components) in [
-            (required(primary.as_mut())?, false, &faces.primary_sets, &mut state.primary_components),
-            (required(other.as_mut())?, true, &faces.other_sets, &mut state.other_components),
+            (
+                required(primary.as_mut())?,
+                false,
+                &faces.primary_sets,
+                &mut state.primary_components,
+            ),
+            (
+                required(other.as_mut())?,
+                true,
+                &faces.other_sets,
+                &mut state.other_components,
+            ),
         ] {
             for set in sets {
                 let mut component = new_component_brep(
-                    if reverse { kernels.other() } else { kernels.primary },
+                    if reverse {
+                        kernels.other()
+                    } else {
+                        kernels.primary
+                    },
                     crate::geom::tol::USE_DEFAULT,
                     crate::geom::tol::USE_DEFAULT,
                     None,
                 )?;
                 // Native defaults: new_faces=NULL, use_merge=TRUE, merge_object=NULL.
                 ignored(crate::error::passed_on(
-                    intersector.copy_component_faces(kernels, source, reverse, set, &mut component, attributes),
+                    intersector.copy_component_faces(
+                        kernels,
+                        source,
+                        reverse,
+                        set,
+                        &mut component,
+                        attributes,
+                    ),
                     kernels.primary.fixes.brep_edit_statuses_pass_on,
                 )?)?;
                 components.push(component);
@@ -1312,20 +1775,38 @@ fn manifold_boolean_translated(
     // before `rpResult = m_vTI.m_pBrep`). The destroyed edge uses notify on call-local
     // records under their type code and arena index.
     if kernels.primary.fixes.remove_slit_loops_where_solids_touch
-        && matches!(operation, BooleanOperation::Union | BooleanOperation::Intersection | BooleanOperation::Difference)
+        && matches!(
+            operation,
+            BooleanOperation::Union | BooleanOperation::Intersection | BooleanOperation::Difference
+        )
     {
         if let Some(a) = primary.as_mut() {
             let editing = a.editing_enabled();
             a.set_editing_enabled(true);
             let mut records = crate::topology::topology::NotifyRecords::new();
-            let mut env =
-                edge::NotifyEnv { records: &mut records, attributes: &mut *attributes, context: None, key_of: &crate::topology::loopuse::notify_ref };
-            let removed = crate::topology::brep::p3::remove_slit_loops_where_solids_touch(&mut *kernels.primary, a, &mut env);
+            let mut env = edge::NotifyEnv {
+                records: &mut records,
+                attributes: &mut *attributes,
+                context: None,
+                key_of: &crate::topology::loopuse::notify_ref,
+            };
+            let removed = crate::topology::brep::p3::remove_slit_loops_where_solids_touch(
+                &mut *kernels.primary,
+                a,
+                &mut env,
+            );
             a.set_editing_enabled(editing);
             removed?;
         }
     }
-    finish_boolean(kernels, primary, other, options, operation, delete_stale_caches)
+    finish_boolean(
+        kernels,
+        primary,
+        other,
+        options,
+        operation,
+        delete_stale_caches,
+    )
 }
 
 // SmMerge.cpp:5059–5097 deletes other BEFORE the ignored cache status. An
@@ -1344,7 +1825,10 @@ fn finish_boolean(
         *other = None;
     }
     if let Some(a) = primary.as_mut() {
-        ignored(crate::error::passed_on(delete_caches(a), kernels.primary.fixes.brep_edit_statuses_pass_on)?)?;
+        ignored(crate::error::passed_on(
+            delete_caches(a),
+            kernels.primary.fixes.brep_edit_statuses_pass_on,
+        )?)?;
     }
     kernels.doing_boolean(false);
     Ok(operation != BooleanOperation::ExtractSeparate)
@@ -1361,11 +1845,19 @@ mod tests {
             let mut second = Kernel::default();
             first.fixes.mark_lock_pair_advances_and_locks_second_context = opt_in;
             first.context.set_doing_boolean(true);
-            let mut kernels = BooleanKernels { primary: &mut first, other: Some(&mut second) };
+            let mut kernels = BooleanKernels {
+                primary: &mut first,
+                other: Some(&mut second),
+            };
             let fixes = kernels.primary.fixes;
-            let mut lock = kernels.mark_action(|contexts| MarkLock::new_pair_with_fixes(contexts, 0, 1, &fixes)).unwrap();
+            let mut lock = kernels
+                .mark_action(|contexts| MarkLock::new_pair_with_fixes(contexts, 0, 1, &fixes))
+                .unwrap();
             let marks = (lock.mark_type1(), lock.mark_type2());
-            let before = (kernels.primary.context.current_mark(marks.0), kernels.other().context.current_mark(marks.1));
+            let before = (
+                kernels.primary.context.current_mark(marks.0),
+                kernels.other().context.current_mark(marks.1),
+            );
             let result: Result<()> = kernels.mark_action(|contexts| {
                 lock.new_mark(contexts)?;
                 Err(SolidError::sm_err("test"))
@@ -1375,7 +1867,9 @@ mod tests {
             assert!(!kernels.other().context.doing_boolean());
             assert_ne!(kernels.primary.context.current_mark(marks.0), before.0);
             assert_ne!(kernels.other().context.current_mark(marks.1), before.1);
-            kernels.mark_action(|contexts| lock.release(contexts)).unwrap();
+            kernels
+                .mark_action(|contexts| lock.release(contexts))
+                .unwrap();
             assert!(!kernels.primary.context.is_mark_locked(marks.0));
             assert!(!kernels.other().context.is_mark_locked(marks.1));
         }
@@ -1388,22 +1882,41 @@ mod tests {
                 for late in [0, 1, 2] {
                     let mut kernel = Kernel::default();
                     kernel.context.set_doing_boolean(true);
-                    let mut kernels = BooleanKernels { primary: &mut kernel, other: None };
+                    let mut kernels = BooleanKernels {
+                        primary: &mut kernel,
+                        other: None,
+                    };
                     let mut primary = Some(Brep::new());
                     let mut other = Some(Brep::new());
-                    let options = MergeOptions { keep_other_brep: keep, ..MergeOptions::default() };
+                    let options = MergeOptions {
+                        keep_other_brep: keep,
+                        ..MergeOptions::default()
+                    };
                     let mut called = false;
-                    let result = finish_boolean(&mut kernels, &mut primary, &mut other, options, operation, |_| {
-                        called = true;
-                        match late {
-                            0 => Ok(()),
-                            1 => Err(SolidError::sm_err("test::cache")),
-                            _ => Err(SolidError::unported("SmBrep::DeleteStaleCaches", "topology.brep_p2")),
-                        }
-                    });
+                    let result = finish_boolean(
+                        &mut kernels,
+                        &mut primary,
+                        &mut other,
+                        options,
+                        operation,
+                        |_| {
+                            called = true;
+                            match late {
+                                0 => Ok(()),
+                                1 => Err(SolidError::sm_err("test::cache")),
+                                _ => Err(SolidError::unported(
+                                    "SmBrep::DeleteStaleCaches",
+                                    "topology.brep_p2",
+                                )),
+                            }
+                        },
+                    );
                     assert!(called);
                     assert!(primary.is_some());
-                    assert_eq!(other.is_none(), !keep && operation != BooleanOperation::PartialMerge);
+                    assert_eq!(
+                        other.is_none(),
+                        !keep && operation != BooleanOperation::PartialMerge
+                    );
                     assert_eq!(result.is_err(), late == 2);
                     assert_eq!(kernels.primary.context.doing_boolean(), late == 2);
                 }
@@ -1417,11 +1930,20 @@ mod tests {
         // non-solid or on opposite sides, which the difference rule always keeps
         for (same_side, non_solid) in [(false, false), (false, true), (true, false)] {
             let difference = Some(!same_side || non_solid);
-            assert_eq!(coincident_keep(BooleanOperation::Difference, same_side, non_solid, None), difference);
+            assert_eq!(
+                coincident_keep(BooleanOperation::Difference, same_side, non_solid, None),
+                difference
+            );
             // a primary face not bounding material keeps the difference rule
-            assert_eq!(coincident_keep(BooleanOperation::Slice, same_side, non_solid, None), difference);
+            assert_eq!(
+                coincident_keep(BooleanOperation::Slice, same_side, non_solid, None),
+                difference
+            );
             for slice_same in [Some(false), Some(true)] {
-                assert_eq!(coincident_keep(BooleanOperation::Slice, same_side, non_solid, slice_same), slice_same);
+                assert_eq!(
+                    coincident_keep(BooleanOperation::Slice, same_side, non_solid, slice_same),
+                    slice_same
+                );
                 for operation in [
                     BooleanOperation::Union,
                     BooleanOperation::Intersection,
@@ -1431,7 +1953,10 @@ mod tests {
                     BooleanOperation::PartialMerge,
                     BooleanOperation::ExtractSeparate,
                 ] {
-                    assert_eq!(coincident_keep(operation, same_side, non_solid, slice_same), coincident_keep(operation, same_side, non_solid, None));
+                    assert_eq!(
+                        coincident_keep(operation, same_side, non_solid, slice_same),
+                        coincident_keep(operation, same_side, non_solid, None)
+                    );
                 }
             }
         }
@@ -1442,14 +1967,27 @@ mod tests {
         let mut attributes = AttributeStore::new();
         let a = ObjectKey(11);
         let b = ObjectKey(12);
-        let original = attributes.insert(Attribute::long(ids::BOOLEAN_SAVE, 7, Behavior::Reference)).unwrap();
+        let original = attributes
+            .insert(Attribute::long(ids::BOOLEAN_SAVE, 7, Behavior::Reference))
+            .unwrap();
         attributes.add_attribute(a, original).unwrap();
         label(&mut attributes, &[a, b], ids::BOOLEAN_SAVE).unwrap();
-        assert_eq!(attributes.find_attribute(a, ids::BOOLEAN_SAVE), Some(original));
+        assert_eq!(
+            attributes.find_attribute(a, ids::BOOLEAN_SAVE),
+            Some(original)
+        );
         let added = attributes.find_attribute(b, ids::BOOLEAN_SAVE).unwrap();
-        label(&mut attributes, &[ObjectKey(13), ObjectKey(14)], ids::BOOLEAN_DELETE).unwrap();
+        label(
+            &mut attributes,
+            &[ObjectKey(13), ObjectKey(14)],
+            ids::BOOLEAN_DELETE,
+        )
+        .unwrap();
         assert_ne!(added, original);
-        assert_eq!(attributes.find_attribute(ObjectKey(13), ids::BOOLEAN_DELETE), attributes.find_attribute(ObjectKey(14), ids::BOOLEAN_DELETE));
+        assert_eq!(
+            attributes.find_attribute(ObjectKey(13), ids::BOOLEAN_DELETE),
+            attributes.find_attribute(ObjectKey(14), ids::BOOLEAN_DELETE)
+        );
     }
 
     /// The cup and lid of WR-265 (#388): a cube 100 hollowed to an open cup (walls and
@@ -1465,13 +2003,22 @@ mod tests {
             let mut k = Kernel::default();
             k.fixes.boolean_outer_shell_first = fix;
             let cube = create_box(&mut k, Point3::new(0.0, 0.0, 0.0), 100.0, 100.0, 100.0).unwrap();
-            let hollow = create_box(&mut k, Point3::new(10.0, 10.0, 10.0), 80.0, 80.0, 100.0).unwrap();
+            let hollow =
+                create_box(&mut k, Point3::new(10.0, 10.0, 10.0), 80.0, 80.0, 100.0).unwrap();
             let lid = create_box(&mut k, Point3::new(0.0, 0.0, 90.0), 100.0, 100.0, 10.0).unwrap();
-            let cup = boolean(&mut k, cube, hollow, BooleanOperation::Difference).unwrap().result;
+            let cup = boolean(&mut k, cube, hollow, BooleanOperation::Difference)
+                .unwrap()
+                .result;
             let (a, b) = if lid_first { (lid, cup) } else { (cup, lid) };
-            let r = boolean(&mut k, a, b, BooleanOperation::Union).unwrap().result;
+            let r = boolean(&mut k, a, b, BooleanOperation::Union)
+                .unwrap()
+                .result;
             let infinite = r.infinite_region().unwrap();
-            let solids: Vec<RegionId> = bp::regions(&r, None).unwrap().into_iter().filter(|&g| r.region(g).unwrap().is_void() == 0).collect();
+            let solids: Vec<RegionId> = bp::regions(&r, None)
+                .unwrap()
+                .into_iter()
+                .filter(|&g| r.region(g).unwrap().is_void() == 0)
+                .collect();
             assert_eq!(solids.len(), 1, "lid first: {lid_first}");
             let shells = r.region(solids[0]).unwrap().shells.clone();
             out.push(
@@ -1479,7 +2026,9 @@ mod tests {
                     .iter()
                     .map(|&shell| {
                         let mated = r.shell(shell).unwrap().mated_shells(&mut k, &r).unwrap();
-                        mated.iter().all(|&m| r.shell(m).unwrap().region == Some(infinite))
+                        mated
+                            .iter()
+                            .all(|&m| r.shell(m).unwrap().region == Some(infinite))
                     })
                     .collect(),
             );
@@ -1491,13 +2040,19 @@ mod tests {
     /// first, as `SmBrep::AssertValid` test 12 wants.
     #[test]
     fn issue_388_union_sealing_a_void_puts_the_outer_shell_first() {
-        assert_eq!(cup_and_lid_outer_shells(true), [vec![true, false], vec![true, false]]);
+        assert_eq!(
+            cup_and_lid_outer_shells(true),
+            [vec![true, false], vec![true, false]]
+        );
     }
 
     /// WR-265 by default (SMLib): step 6 leaves the cavity's shell first, as the C++
     /// build does (`boolean.api_brep` cases `cup_lid_*`).
     #[test]
     fn union_sealing_a_void_leaves_the_cavity_shell_first_by_default() {
-        assert_eq!(cup_and_lid_outer_shells(false), [vec![false, true], vec![false, true]]);
+        assert_eq!(
+            cup_and_lid_outer_shells(false),
+            [vec![false, true], vec![false, true]]
+        );
     }
 }

@@ -15,7 +15,7 @@
 //! on the circle's plane and sphere by `surface::implicit::curve_on_quadrics` (PR 1,
 //! layer-ops-convert d0b44726f); after the rebase onto it, [`Ellipse::arc`] proves it.
 //!
-//! Not upstream: upstream fork's sweep profiles (`arc`, `FlatArc`, `one_circle`,
+//! Not upstream: SolidCraft's sweep profiles (`arc`, `FlatArc`, `one_circle`,
 //! `angle_on` and the arc join of its one-wall-per-circle rule). Deviations: none (no
 //! upstream counterpart). No recursion.
 
@@ -26,7 +26,9 @@ use crate::curve::ellipse::Ellipse;
 use crate::curve::path::PathPiece;
 use crate::error::{Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
-use crate::geom::certified::{difference, distance, dot, gamma, scaled, unit, unit_error, Bounded, Verdict};
+use crate::geom::certified::{
+    difference, distance, dot, gamma, scaled, unit, unit_error, Bounded, Verdict,
+};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
@@ -94,13 +96,22 @@ impl ArcDefinition {
             return Err(SolidError::invalid_input(OP_DEFINITION, "not finite"));
         }
         let (Some(k), Some(r)) = (unit(self.axis), unit(self.reference)) else {
-            return Err(SolidError::invalid_input(OP_DEFINITION, "axis or reference without a length"));
+            return Err(SolidError::invalid_input(
+                OP_DEFINITION,
+                "axis or reference without a length",
+            ));
         };
         // |k . r| of two made unit vectors.
         let square = dot(k, r, unit_error(), unit_error());
-        let square = Bounded { value: square.value.abs(), ..square };
+        let square = Bounded {
+            value: square.value.abs(),
+            ..square
+        };
         if !square.at_most(SQUARE_TOL).is_yes() {
-            return Err(SolidError::invalid_input(OP_DEFINITION, "reference not square to the axis"));
+            return Err(SolidError::invalid_input(
+                OP_DEFINITION,
+                "reference not square to the axis",
+            ));
         }
         let mut placement = Axis2Placement::IDENTITY;
         placement.set_step_canonical(c, self.axis, self.reference)?;
@@ -132,7 +143,11 @@ impl ArcDefinition {
         let p = placement.transform_point(Point3::new(r * t.cos(), r * t.sin(), 0.0));
         let c = self.centre;
         let size = c.x.abs().max(c.y.abs()).max(c.z.abs()) + 2.0 * r.abs();
-        let bound = (2.0 * gamma(4) * size + 2.0 * gamma(3) * r.abs() + 2.0 * r.abs() * frame_error() + r.abs() * t_bound) * (1.0 + gamma(2));
+        let bound = (2.0 * gamma(4) * size
+            + 2.0 * gamma(3) * r.abs()
+            + 2.0 * r.abs() * frame_error()
+            + r.abs() * t_bound)
+            * (1.0 + gamma(2));
         Ok((p, bound))
     }
 
@@ -166,7 +181,10 @@ impl Ellipse {
     /// [`MIN_ARC`], or a sweep not in `(MIN_ARC, 2 pi]` (to a relative `1e-12`); those
     /// of [`ArcDefinition::placement`] and [`Ellipse::create_canonical_circle`].
     pub fn arc(k: &Kernel, arc: &ArcDefinition) -> Result<Self> {
-        if ![arc.radius, arc.start, arc.end].iter().all(|x| x.is_finite()) {
+        if ![arc.radius, arc.start, arc.end]
+            .iter()
+            .all(|x| x.is_finite())
+        {
             return Err(SolidError::invalid_input(OP_ARC, "not finite"));
         }
         let placement = arc.placement()?;
@@ -174,7 +192,10 @@ impl Ellipse {
         let radius_ok = arc.radius > MIN_ARC;
         let sweep_ok = sweep > MIN_ARC && sweep <= TAU * (1.0 + 1e-12);
         if !(radius_ok && sweep_ok) {
-            return Err(SolidError::invalid_input(OP_ARC, "radius or sweep out of range"));
+            return Err(SolidError::invalid_input(
+                OP_ARC,
+                "radius or sweep out of range",
+            ));
         }
         // The circle's own parameter starts at the arc's start: the kernel takes
         // intervals in degrees within [-360, 360]. Both axes stay in the placement's
@@ -221,14 +242,23 @@ pub fn arcs_on_one_circle(a: &ArcDefinition, b: &ArcDefinition, tol: f64) -> Res
     // within ez, the difference rounding once per component (2 gamma_1 over the vector),
     // then the length's rounding.
     let turn = (kb - ka).length();
-    let rim = Bounded { value: turn, bound: (2.0 * ez + 2.0 * gamma(1)) * (1.0 + gamma(5)) + gamma(5) * turn };
+    let rim = Bounded {
+        value: turn,
+        bound: (2.0 * ez + 2.0 * gamma(1)) * (1.0 + gamma(5)) + gamma(5) * turn,
+    };
     let tilt = scaled(rim, a.radius.max(b.radius)).at_most(tol);
     // |X_b - X_a| of the placements' references: each within the frame error, the
     // difference rounding once per component (2 gamma_1 over the vector), then the
     // length's rounding.
     let gap = (pb.x_axis() - pa.x_axis()).length();
-    let references = Bounded { value: gap, bound: (2.0 * frame_error() + 2.0 * gamma(1)) * (1.0 + gamma(5)) + gamma(5) * gap };
-    Ok(OnOneCircle { circle: centres.and(radii).and(same_way).and(tilt), frame: scaled(references, a.radius).at_most(tol) })
+    let references = Bounded {
+        value: gap,
+        bound: (2.0 * frame_error() + 2.0 * gamma(1)) * (1.0 + gamma(5)) + gamma(5) * gap,
+    };
+    Ok(OnOneCircle {
+        circle: centres.and(radii).and(same_way).and(tilt),
+        frame: scaled(references, a.radius).at_most(tol),
+    })
 }
 
 /// Whether the end of curve `a` meets the start of curve `b` to `tol`: the distance
@@ -249,10 +279,20 @@ pub fn curves_meet(k: &Kernel, a: &Curve, b: &Curve, tol: f64) -> Result<Verdict
 /// # Errors
 ///
 /// Those of [`ArcDefinition::placement`].
-pub fn at_angle(circle: &ArcDefinition, t: f64, t_bound: f64, p: Point3, tol: f64) -> Result<Verdict> {
+pub fn at_angle(
+    circle: &ArcDefinition,
+    t: f64,
+    t_bound: f64,
+    p: Point3,
+    tol: f64,
+) -> Result<Verdict> {
     let (q, bound) = circle.point_at_bounded(t, t_bound)?;
     let d = distance(p, q);
-    Ok(Bounded { value: d.value, bound: d.bound + bound }.at_most(tol))
+    Ok(Bounded {
+        value: d.value,
+        bound: d.bound + bound,
+    }
+    .at_most(tol))
 }
 
 /// The running angles of a run of arcs on the frame of the first: the first's start
@@ -303,7 +343,12 @@ pub enum Join {
 ///
 /// `InvalidInput` for an empty run, a piece without an arc's definition, or a run not
 /// proved as above; those of [`Ellipse::arc`].
-pub fn join_arcs(k: &Kernel, run: &[PathPiece], join: Join, tol: f64) -> Result<(ArcDefinition, Ellipse)> {
+pub fn join_arcs(
+    k: &Kernel,
+    run: &[PathPiece],
+    join: Join,
+    tol: f64,
+) -> Result<(ArcDefinition, Ellipse)> {
     let refuse = |why| Err(SolidError::invalid_input(OP_JOIN, why));
     let mut arcs = Vec::new();
     for p in run {
@@ -344,7 +389,10 @@ pub fn join_arcs(k: &Kernel, run: &[PathPiece], join: Join, tol: f64) -> Result<
     };
     let sweep = total - first.start;
     if join != Join::Open {
-        let turn = Bounded { value: (sweep - TAU).abs(), bound: total_bound + gamma(2) * (total.abs() + first.start.abs() + TAU) };
+        let turn = Bounded {
+            value: (sweep - TAU).abs(),
+            bound: total_bound + gamma(2) * (total.abs() + first.start.abs() + TAU),
+        };
         if !turn.at_most(PI).is_yes() {
             return refuse("a closed run that does not turn once");
         }
@@ -360,7 +408,10 @@ pub fn join_arcs(k: &Kernel, run: &[PathPiece], join: Join, tol: f64) -> Result<
                 let Some(l) = arcs.get(longest) else {
                     return refuse("a run out of range");
                 };
-                let longer = Bounded { value: a.sweep() - l.sweep(), bound: gamma(2) * (a.sweep().abs() + l.sweep().abs()) };
+                let longer = Bounded {
+                    value: a.sweep() - l.sweep(),
+                    bound: gamma(2) * (a.sweep().abs() + l.sweep().abs()),
+                };
                 if scaled(longer, first.radius).above(tol).is_yes() {
                     longest = i;
                 }
@@ -376,7 +427,11 @@ pub fn join_arcs(k: &Kernel, run: &[PathPiece], join: Join, tol: f64) -> Result<
             (seam, seam + TAU)
         }
     };
-    let joined = ArcDefinition { start, end, ..*first };
+    let joined = ArcDefinition {
+        start,
+        end,
+        ..*first
+    };
     let curve = Ellipse::arc(k, &joined)?;
     Ok((joined, curve))
 }
@@ -401,7 +456,9 @@ mod tests {
     }
 
     fn pieces(k: &Kernel, defs: &[ArcDefinition]) -> Vec<PathPiece> {
-        defs.iter().map(|a| PathPiece::of_arc(k, a).unwrap()).collect()
+        defs.iter()
+            .map(|a| PathPiece::of_arc(k, a).unwrap())
+            .collect()
     }
 
     #[test]
@@ -423,7 +480,10 @@ mod tests {
             assert!((0.5 * PI - 1e-12..=PI + 1e-12).contains(&angle));
         }
         assert!(e.is_circle_class());
-        assert!(near(a.point_at(0.75 * PI).unwrap(), Point3::new(1.0 - 2.0_f64.sqrt(), 2.0 + 2.0_f64.sqrt(), 3.0)));
+        assert!(near(
+            a.point_at(0.75 * PI).unwrap(),
+            Point3::new(1.0 - 2.0_f64.sqrt(), 2.0 + 2.0_f64.sqrt(), 3.0)
+        ));
     }
 
     #[test]
@@ -432,8 +492,14 @@ mod tests {
         // the axis, not tilted by the reference's axial component (5e-7 at this radius
         // without the projection).
         let k = Kernel::default();
-        let a =
-            ArcDefinition { centre: Point3::ZERO, axis: Vec3::Z, reference: Vec3::new(1.0, 0.0, 5e-10), radius: 1000.0, start: 0.3, end: 0.3 + TAU };
+        let a = ArcDefinition {
+            centre: Point3::ZERO,
+            axis: Vec3::Z,
+            reference: Vec3::new(1.0, 0.0, 5e-10),
+            radius: 1000.0,
+            start: 0.3,
+            end: 0.3 + TAU,
+        };
         let e = Ellipse::arc(&k, &a).unwrap();
         let iv = e.base().natural_interval();
         for i in 0..=16 {
@@ -457,7 +523,10 @@ mod tests {
 
     #[test]
     fn an_angle_just_below_a_whole_turn_is_in_range() {
-        let a = ArcDefinition { centre: Point3::ZERO, ..def(0.0, 1.0) };
+        let a = ArcDefinition {
+            centre: Point3::ZERO,
+            ..def(0.0, 1.0)
+        };
         // atan2 gives -1e-20, which rounds to 2 pi when moved up a turn.
         let p = Point3::new(1.0, -1e-20, 0.0);
         let t = a.angle_of(p).unwrap();
@@ -477,19 +546,37 @@ mod tests {
     fn bad_definitions_are_refused() {
         let k = Kernel::default();
         let bad = [
-            ArcDefinition { axis: Vec3::ZERO, ..def(0.0, 1.0) },
-            ArcDefinition { reference: Vec3::new(1.0, 0.0, 1e-6), ..def(0.0, 1.0) },
-            ArcDefinition { axis: Vec3::new(f64::NAN, 0.0, 1.0), ..def(0.0, 1.0) },
-            ArcDefinition { radius: 0.0, ..def(0.0, 1.0) },
+            ArcDefinition {
+                axis: Vec3::ZERO,
+                ..def(0.0, 1.0)
+            },
+            ArcDefinition {
+                reference: Vec3::new(1.0, 0.0, 1e-6),
+                ..def(0.0, 1.0)
+            },
+            ArcDefinition {
+                axis: Vec3::new(f64::NAN, 0.0, 1.0),
+                ..def(0.0, 1.0)
+            },
+            ArcDefinition {
+                radius: 0.0,
+                ..def(0.0, 1.0)
+            },
             def(1.0, 1.0),
             def(0.0, TAU + 1e-6),
             def(0.0, f64::NAN),
         ];
         for a in bad {
-            assert!(matches!(Ellipse::arc(&k, &a), Err(SolidError::InvalidInput { .. })), "{a:?}");
+            assert!(
+                matches!(Ellipse::arc(&k, &a), Err(SolidError::InvalidInput { .. })),
+                "{a:?}"
+            );
         }
         // No axis: no point and no angle either (no fallback to the given axis).
-        let none = ArcDefinition { axis: Vec3::ZERO, ..def(0.0, 1.0) };
+        let none = ArcDefinition {
+            axis: Vec3::ZERO,
+            ..def(0.0, 1.0)
+        };
         assert!(none.point_at(0.5).is_err());
         assert!(none.angle_of(Point3::ZERO).is_err());
     }
@@ -501,7 +588,10 @@ mod tests {
         assert_eq!(one.circle, Verdict::Yes);
         assert_eq!(one.frame, Verdict::Yes);
         // Another reference: the same circle, another frame.
-        let turned = ArcDefinition { reference: Vec3::new(0.0, 1.0, 0.0), ..def(0.0, 1.0) };
+        let turned = ArcDefinition {
+            reference: Vec3::new(0.0, 1.0, 0.0),
+            ..def(0.0, 1.0)
+        };
         let other = arcs_on_one_circle(&def(0.0, 1.0), &turned, tol).unwrap();
         assert_eq!(other.circle, Verdict::Yes);
         assert_eq!(other.frame, Verdict::No);
@@ -511,31 +601,75 @@ mod tests {
     fn a_moved_arc_is_on_another_circle() {
         let tol = 1e-6;
         let a = def(0.0, 1.0);
-        let moved = |d: Vec3| ArcDefinition { centre: a.centre + d, ..a };
+        let moved = |d: Vec3| ArcDefinition {
+            centre: a.centre + d,
+            ..a
+        };
         let far = arcs_on_one_circle(&a, &moved(Vec3::new(2e-6, 0.0, 0.0)), tol).unwrap();
         assert_eq!(far.circle, Verdict::No);
         // A centre exactly the tolerance away is not decided.
-        let edge = ArcDefinition { centre: Point3::ZERO, ..a };
-        let at = ArcDefinition { centre: Point3::new(tol, 0.0, 0.0), ..a };
-        assert_eq!(arcs_on_one_circle(&edge, &at, tol).unwrap().circle, Verdict::Undecided);
-        let bigger = ArcDefinition { radius: 2.0 + 2e-6, ..a };
-        assert_eq!(arcs_on_one_circle(&a, &bigger, tol).unwrap().circle, Verdict::No);
-        let reversed = ArcDefinition { axis: Vec3::new(0.0, 0.0, -1.0), ..a };
-        assert_eq!(arcs_on_one_circle(&a, &reversed, tol).unwrap().circle, Verdict::No);
+        let edge = ArcDefinition {
+            centre: Point3::ZERO,
+            ..a
+        };
+        let at = ArcDefinition {
+            centre: Point3::new(tol, 0.0, 0.0),
+            ..a
+        };
+        assert_eq!(
+            arcs_on_one_circle(&edge, &at, tol).unwrap().circle,
+            Verdict::Undecided
+        );
+        let bigger = ArcDefinition {
+            radius: 2.0 + 2e-6,
+            ..a
+        };
+        assert_eq!(
+            arcs_on_one_circle(&a, &bigger, tol).unwrap().circle,
+            Verdict::No
+        );
+        let reversed = ArcDefinition {
+            axis: Vec3::new(0.0, 0.0, -1.0),
+            ..a
+        };
+        assert_eq!(
+            arcs_on_one_circle(&a, &reversed, tol).unwrap().circle,
+            Verdict::No
+        );
         // Tilted by 1e-6 radians: 2e-6 at the rim.
-        let tilted = ArcDefinition { axis: Vec3::new(1e-6, 0.0, 1.0), reference: Vec3::new(1.0, 0.0, -1e-6), ..a };
-        assert_eq!(arcs_on_one_circle(&a, &tilted, tol).unwrap().circle, Verdict::No);
+        let tilted = ArcDefinition {
+            axis: Vec3::new(1e-6, 0.0, 1.0),
+            reference: Vec3::new(1.0, 0.0, -1e-6),
+            ..a
+        };
+        assert_eq!(
+            arcs_on_one_circle(&a, &tilted, tol).unwrap().circle,
+            Verdict::No
+        );
     }
 
     #[test]
     fn the_tilt_is_measured_by_the_rim_s_move() {
         // Axes 60 degrees apart, radius 1: the rim moves 2 sin 30 = 1, more than the
         // 0.9 allowed, though R sin 60 = 0.87 is not.
-        let a = ArcDefinition { centre: Point3::ZERO, axis: Vec3::Z, reference: Vec3::X, radius: 1.0, start: 0.0, end: 1.0 };
+        let a = ArcDefinition {
+            centre: Point3::ZERO,
+            axis: Vec3::Z,
+            reference: Vec3::X,
+            radius: 1.0,
+            start: 0.0,
+            end: 1.0,
+        };
         let (s, c) = (PI / 3.0).sin_cos();
-        let b = ArcDefinition { axis: Vec3::new(0.0, s, c), ..a };
+        let b = ArcDefinition {
+            axis: Vec3::new(0.0, s, c),
+            ..a
+        };
         assert_eq!(arcs_on_one_circle(&a, &b, 0.9).unwrap().circle, Verdict::No);
-        assert_eq!(arcs_on_one_circle(&a, &b, 1.1).unwrap().circle, Verdict::Yes);
+        assert_eq!(
+            arcs_on_one_circle(&a, &b, 1.1).unwrap().circle,
+            Verdict::Yes
+        );
     }
 
     #[test]
@@ -587,16 +721,25 @@ mod tests {
     #[test]
     fn a_run_off_one_circle_or_apart_is_refused() {
         let k = Kernel::default();
-        let moved = ArcDefinition { centre: Point3::new(1.0, 2.0, 3.1), ..def(1.0, 2.0) };
+        let moved = ArcDefinition {
+            centre: Point3::new(1.0, 2.0, 3.1),
+            ..def(1.0, 2.0)
+        };
         let gap = def(1.1, 2.0);
         for second in [moved, gap] {
             let run = pieces(&k, &[def(0.0, 1.0), second]);
-            assert!(matches!(join_arcs(&k, &run, Join::Open, 1e-6), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                join_arcs(&k, &run, Join::Open, 1e-6),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
         assert!(join_arcs(&k, &[], Join::Open, 1e-6).is_err());
         // A piece that is a curve, not an arc's definition.
         let arc = Curve::from(Ellipse::arc(&k, &def(1.0, 2.0)).unwrap());
-        let run = [PathPiece::of_arc(&k, &def(0.0, 1.0)).unwrap(), PathPiece::of_curve(arc)];
+        let run = [
+            PathPiece::of_arc(&k, &def(0.0, 1.0)).unwrap(),
+            PathPiece::of_curve(arc),
+        ];
         assert!(join_arcs(&k, &run, Join::Open, 1e-6).is_err());
     }
 
@@ -616,7 +759,10 @@ mod tests {
             })
             .collect();
         let run = pieces(&k, &defs);
-        assert!(matches!(join_arcs(&k, &run, Join::Open, 1e-6), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            join_arcs(&k, &run, Join::Open, 1e-6),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // The first two alone are within the tolerance.
         assert!(join_arcs(&k, &run[..2], Join::Open, 1e-6).is_ok());
     }
@@ -625,10 +771,18 @@ mod tests {
     fn a_closed_run_of_two_turns_is_refused() {
         // Four half arcs meet end to end round the run, but turn twice.
         let k = Kernel::default();
-        let defs = [def(0.0, PI), def(PI, TAU), def(TAU, 3.0 * PI), def(3.0 * PI, 2.0 * TAU)];
+        let defs = [
+            def(0.0, PI),
+            def(PI, TAU),
+            def(TAU, 3.0 * PI),
+            def(3.0 * PI, 2.0 * TAU),
+        ];
         let run = pieces(&k, &defs);
         for join in [Join::ClosedAtFrameStart, Join::ClosedAtMiddleOfLongest] {
-            assert!(matches!(join_arcs(&k, &run, join, 1e-6), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                join_arcs(&k, &run, join, 1e-6),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
         // Two halves turn once.
         assert!(join_arcs(&k, &run[..2], Join::ClosedAtFrameStart, 1e-6).is_ok());

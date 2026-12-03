@@ -79,7 +79,10 @@
 
 #[cfg(doc)]
 use crate::curve::curve::p2::FindCurveDistanceExtrema;
-use crate::curve::curve::p2::{at, ignored_or_soft, unitize_or_pass_on, unitize_tangent, Curve, CurveEvaluate, CurveKind, CurvePropertyType, Soft};
+use crate::curve::curve::p2::{
+    at, ignored_or_soft, unitize_or_pass_on, unitize_tangent, Curve, CurveEvaluate, CurveKind,
+    CurvePropertyType, Soft,
+};
 use crate::curve::curve::p3::eval_n;
 use crate::curve::ellipse::Ellipse;
 use crate::curve::line::Line;
@@ -96,7 +99,9 @@ use crate::geom::local_solve_nd::EvalNFunctions;
 use crate::geom::matrix::Matrix;
 use crate::geom::object::ObjectRef;
 use crate::geom::polar_box::PolarBox;
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType,
+};
 use crate::geom::tol::{are_same, is_zero, tol3d};
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
 use crate::kernel::Kernel;
@@ -114,15 +119,26 @@ const OP_DIST_AT: &str = "curve::curve::p4::CpDistAtEnfo::evaluate";
 /// (`SER`, tangency-labs/smlib 8311f8e): with the opt-in
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`] a failed evaluation is
 /// returned.
-pub(crate) fn point_or_pass_on<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64) -> Result<Point3> {
-    Ok(ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)?.unwrap_or(Vec3::UNDEF))
+pub(crate) fn point_or_pass_on<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+) -> Result<Point3> {
+    Ok(
+        ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)?
+            .unwrap_or(Vec3::UNDEF),
+    )
 }
 
 /// `EvaluatePoint` whose status upstream ignores ([`Vec3::UNDEF`] on failure), or
 /// `None` when, with the opt-in
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`], the point cannot be
 /// evaluated (the fork's predicates then show nothing, tangency-labs/smlib 8311f8e).
-fn point_or_none<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64) -> Result<Option<Point3>> {
+fn point_or_none<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+) -> Result<Option<Point3>> {
     match ignored(curve.evaluate_point(k, t))? {
         None if k.fixes.query_statuses_pass_on => Ok(None),
         p => Ok(Some(p.unwrap_or(Vec3::UNDEF))),
@@ -132,7 +148,14 @@ fn point_or_none<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64) -> Re
 /// `Evaluate` whose status upstream ignores into `pv` (entries not written keep
 /// their values); [`SolidError::Unported`] is propagated. `false` when, with the
 /// opt-in [`crate::kernel::UpstreamFixes::query_statuses_pass_on`], it fails.
-fn eval_into<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64, num_derivs: usize, non_zero_tangents: bool, pv: &mut [Vec3]) -> Result<bool> {
+fn eval_into<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+    num_derivs: usize,
+    non_zero_tangents: bool,
+    pv: &mut [Vec3],
+) -> Result<bool> {
     match ignored(curve.evaluate(k, t, num_derivs, true, non_zero_tangents))? {
         Some(v) => {
             for (d, s) in pv.iter_mut().zip(v) {
@@ -220,7 +243,12 @@ fn ends_and_mid(k: &Kernel, curve: &Curve) -> Result<Option<(Point3, Point3, Poi
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the evaluators.
-pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f64, delete_duplicates: bool) -> Result<ChainedCurves> {
+pub fn fix_chain_curves_list(
+    k: &Kernel,
+    mut curves: Vec<Option<Curve>>,
+    tol: f64,
+    delete_duplicates: bool,
+) -> Result<ChainedCurves> {
     // prepare output
     let mut chain_starts = Vec::new();
 
@@ -292,7 +320,10 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
                 // when links connects 1 of 4, (ThisLinkStart == LastLinkEnd to tol2)
                 if d_s1e < dtol2 && d_s1e < dist2 {
                     // when deleting duplicates and next link is a duplicate
-                    if delete_duplicates && d_e1s < dtol2 && (mid_end_point - mid_point).length_squared() < dtol2 {
+                    if delete_duplicates
+                        && d_e1s < dtol2
+                        && (mid_end_point - mid_point).length_squared() < dtol2
+                    {
                         delete(&mut curves);
                         continue;
                     }
@@ -306,7 +337,10 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
 
                 // when links connects 2 of 4, (ThisLinkEnd == LastLinkEnd to tol2)
                 if d_e1e < dtol2 && d_e1e < dist2 {
-                    if delete_duplicates && d_s1s < dtol2 && (mid_end_point - mid_point).length_squared() < dtol2 {
+                    if delete_duplicates
+                        && d_s1s < dtol2
+                        && (mid_end_point - mid_point).length_squared() < dtol2
+                    {
                         delete(&mut curves);
                         continue;
                     }
@@ -320,7 +354,10 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
 
                 // when links connects 3 of 4, (ThisLinkEnd == LastLinkStart to tol2)
                 if d_e1s < dtol2 && d_e1s < dist2 {
-                    if delete_duplicates && d_s1e < dtol2 && (mid_start_point - mid_point).length_squared() < dtol2 {
+                    if delete_duplicates
+                        && d_s1e < dtol2
+                        && (mid_start_point - mid_point).length_squared() < dtol2
+                    {
                         delete(&mut curves);
                         continue;
                     }
@@ -334,7 +371,10 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
 
                 // when links connects 4 of 4, (ThisLinkStart == LastLinkStart to tol2)
                 if d_s1s < dtol2 && d_s1s < dist2 {
-                    if delete_duplicates && d_e1e < dtol2 && (mid_start_point - mid_point).length_squared() < dtol2 {
+                    if delete_duplicates
+                        && d_e1e < dtol2
+                        && (mid_start_point - mid_point).length_squared() < dtol2
+                    {
                         delete(&mut curves);
                     } else {
                         // reverse and insert at start
@@ -353,12 +393,19 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
             }
             let Link::Index(idx) = next else {
                 // (a case is set only with a link)
-                return Err(SolidError::InvalidInput { operation: OP_CHAIN, reason: "a link case without a link" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP_CHAIN,
+                    reason: "a link case without a link",
+                });
             };
-            let mut next_crv = curves
-                .get_mut(idx)
-                .and_then(Option::take)
-                .ok_or(SolidError::InvalidInput { operation: OP_CHAIN, reason: "chosen link already used" })?;
+            let mut next_crv =
+                curves
+                    .get_mut(idx)
+                    .and_then(Option::take)
+                    .ok_or(SolidError::InvalidInput {
+                        operation: OP_CHAIN,
+                        reason: "chosen link already used",
+                    })?;
             match case {
                 1 => {
                     chained.push(next_crv);
@@ -407,7 +454,12 @@ pub fn fix_chain_curves_list(k: &Kernel, mut curves: Vec<Option<Curve>>, tol: f6
     } // end iter kk looking for an available start chain curve
 
     // all done
-    Ok(ChainedCurves { curves: chained, chain_starts, origin, deleted })
+    Ok(ChainedCurves {
+        curves: chained,
+        chain_starts,
+        origin,
+        deleted,
+    })
 }
 
 /// `ReverseParameterization(domain, domain)` with its status ignored; `false` when,
@@ -460,7 +512,8 @@ where
     }
 
     // Eliminate adjacency cases when doing self intersection
-    if (adjacency == 1 && are_same(ivl1.min(), s0)) || (adjacency == 2 && are_same(ivl1.max(), s0)) {
+    if (adjacency == 1 && are_same(ivl1.min(), s0)) || (adjacency == 2 && are_same(ivl1.max(), s0))
+    {
         return Ok(false);
     }
 
@@ -471,7 +524,14 @@ where
     let [p2, t2] = pv2;
 
     // keep answers good to ScaledZero (sensitive to parameter values [B628])
-    let scaled_zero = EFF_ZERO * (1.0 + max4(max2(p1.max_dimension(), t1.max_dimension()), max2(p2.max_dimension(), t2.max_dimension()), s0, s1));
+    let scaled_zero = EFF_ZERO
+        * (1.0
+            + max4(
+                max2(p1.max_dimension(), t1.max_dimension()),
+                max2(p2.max_dimension(), t2.max_dimension()),
+                s0,
+                s1,
+            ));
     if value < scaled_zero {
         return Ok(true);
     }
@@ -513,7 +573,9 @@ where
 
         let dot_limit = EFF_ZERO_SQRT; // Can't be smaller than this.  [B139 B175 B452]
 
-        if (!mid1 && next1 && t1_gap > dot_limit && !perp1) || (!mid2 && next2 && t2_gap < -dot_limit && !perp2) {
+        if (!mid1 && next1 && t1_gap > dot_limit && !perp1)
+            || (!mid2 && next2 && t2_gap < -dot_limit && !perp2)
+        {
             return Ok(false);
         }
 
@@ -554,7 +616,11 @@ where
     }
 
     // keep intersections on Curve Boundaries (not interval boundaries)
-    if (c1_lo <= c0 && start1) || (c1_hi <= c0 && end1) || (c2_lo <= c0 && start2) || (c2_hi <= c0 && end2) {
+    if (c1_lo <= c0 && start1)
+        || (c1_hi <= c0 && end1)
+        || (c2_lo <= c0 && start2)
+        || (c2_hi <= c0 && end2)
+    {
         return Ok(true);
     }
 
@@ -599,7 +665,11 @@ pub fn proj_dist<C: CurveEvaluate + ?Sized>(
             if reverse_order {
                 vec_proj = -vec_proj;
             }
-            Ok(if dir_vector.dot(vec_proj) >= 0.0 { dist } else { -dist })
+            Ok(if dir_vector.dot(vec_proj) >= 0.0 {
+                dist
+            } else {
+                -dist
+            })
         }
     }
 }
@@ -669,20 +739,44 @@ pub fn analytic_curve_intersect<O: Copy>(
     other_obj: Option<O>,
 ) -> Result<AnalyticIntersection<O>> {
     // init output
-    let none = AnalyticIntersection { solutions: Vec::new(), needs_more_intersections: true };
+    let none = AnalyticIntersection {
+        solutions: Vec::new(),
+        needs_more_intersections: true,
+    };
 
     // when thisCurve is a line
     if let Some(this_line) = this.line() {
         // when otherCurve is a line try line/line intersection
         if let Some(line) = other.line() {
-            let r = this_line.intersect_with_line(interval, line, other_interval, tol, this_obj, other_obj)?;
-            return Ok(AnalyticIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections });
+            let r = this_line.intersect_with_line(
+                interval,
+                line,
+                other_interval,
+                tol,
+                this_obj,
+                other_obj,
+            )?;
+            return Ok(AnalyticIntersection {
+                solutions: r.solutions,
+                needs_more_intersections: r.needs_more_intersections,
+            });
         }
 
         // when otherCurve is an ellipse try line/ellipse intersection
         if let Some(ellipse) = other.ellipse() {
-            let r = this_line.intersect_with_ellipse(k, interval, ellipse, other_interval, tol, this_obj, other_obj)?;
-            return Ok(AnalyticIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections });
+            let r = this_line.intersect_with_ellipse(
+                k,
+                interval,
+                ellipse,
+                other_interval,
+                tol,
+                this_obj,
+                other_obj,
+            )?;
+            return Ok(AnalyticIntersection {
+                solutions: r.solutions,
+                needs_more_intersections: r.needs_more_intersections,
+            });
         }
         return Ok(none);
     }
@@ -691,14 +785,36 @@ pub fn analytic_curve_intersect<O: Copy>(
     if let Some(this_ellipse) = this.ellipse() {
         // when OtherCurve is a line - try ellipse/line intersection
         if let Some(line) = other.line() {
-            let r = this_ellipse.intersect_with_line(k, interval, line, other_interval, tol, this_obj, other_obj)?;
-            return Ok(AnalyticIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections });
+            let r = this_ellipse.intersect_with_line(
+                k,
+                interval,
+                line,
+                other_interval,
+                tol,
+                this_obj,
+                other_obj,
+            )?;
+            return Ok(AnalyticIntersection {
+                solutions: r.solutions,
+                needs_more_intersections: r.needs_more_intersections,
+            });
         }
 
         // when OtherCurve is an ellipse - try ellipse/ellipse intersection
         if let Some(ellipse) = other.ellipse() {
-            let r = this_ellipse.intersect_with_ellipse(k, interval, ellipse, other_interval, tol, this_obj, other_obj)?;
-            return Ok(AnalyticIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections });
+            let r = this_ellipse.intersect_with_ellipse(
+                k,
+                interval,
+                ellipse,
+                other_interval,
+                tol,
+                this_obj,
+                other_obj,
+            )?;
+            return Ok(AnalyticIntersection {
+                solutions: r.solutions,
+                needs_more_intersections: r.needs_more_intersections,
+            });
         }
         return Ok(none);
     }
@@ -717,13 +833,25 @@ pub fn analytic_curve_intersect<O: Copy>(
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the evaluator.
-pub fn approximate_polar_box<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval: &Extent1d, point_count: u64) -> Result<PolarBox> {
+pub fn approximate_polar_box<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    interval: &Extent1d,
+    point_count: u64,
+) -> Result<PolarBox> {
     // make point_count odd
-    let point_count = if point_count % 2 == 0 { point_count + 1 } else { point_count };
+    let point_count = if point_count % 2 == 0 {
+        point_count + 1
+    } else {
+        point_count
+    };
 
     // bound interval to curve's natural interval
     let nat_int = curve.natural_interval();
-    let ivl = Extent1d::from_min_max(nat_int.clamp_value(interval.min()), nat_int.clamp_value(interval.max()));
+    let ivl = Extent1d::from_min_max(
+        nat_int.clamp_value(interval.min()),
+        nat_int.clamp_value(interval.max()),
+    );
 
     // init polarBox - set polar axis by adding 1st vector taken as curve's mid tangent
     let mut pv = [Vec3::UNDEF; 2];
@@ -758,7 +886,12 @@ pub fn approximate_polar_box<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, i
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the evaluator.
-pub fn is_closed_base<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval: &Extent1d, tol: f64) -> Result<bool> {
+pub fn is_closed_base<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    interval: &Extent1d,
+    tol: f64,
+) -> Result<bool> {
     // get curve start, end, and mid 3d Points (with the opt-in fix, ends that cannot be
     // evaluated do not show it closed, tangency-labs/smlib 8311f8e)
     let Some(p1) = point_or_none(k, curve, interval.min())? else {
@@ -772,7 +905,11 @@ pub fn is_closed_base<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval
     };
 
     // let dTol = dTolerance (when given) or dScaledZero
-    let tol = if tol == 0.0 { EFF_ZERO * (1.0 + p1.max_dimension()) } else { tol };
+    let tol = if tol == 0.0 {
+        EFF_ZERO * (1.0 + p1.max_dimension())
+    } else {
+        tol
+    };
 
     // curve is closed when startPt is within tolerance of endPoint
     // and out of tolerance of midPoint
@@ -788,9 +925,16 @@ pub fn is_closed_base<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the evaluator.
-pub fn is_degenerate_base<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, tol3d: f64, interval: Option<&Extent1d>) -> Result<bool> {
+pub fn is_degenerate_base<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    tol3d: f64,
+    interval: Option<&Extent1d>,
+) -> Result<bool> {
     // evaluate interval start and end points
-    let ivl = interval.copied().unwrap_or_else(|| curve.natural_interval());
+    let ivl = interval
+        .copied()
+        .unwrap_or_else(|| curve.natural_interval());
 
     // degenerate if no effective domain
     if ivl.min() == ivl.max() {
@@ -867,7 +1011,10 @@ pub fn has_plane_crossings(k: &Kernel, curve: &Curve, planes: &[Plane]) -> Resul
         // find all Curve/Plane intersections
         // (status ignored: an error leaves the solution array empty; with the opt-in
         // fix a crossing cannot be ruled out then, tangency-labs/smlib 8311f8e)
-        let Soft::Kept(solutions) = ignored_or_soft(plane_global_curve_intersect(k, plane, curve, &ivl, EFF_ZERO), k.fixes.query_statuses_pass_on)?
+        let Soft::Kept(solutions) = ignored_or_soft(
+            plane_global_curve_intersect(k, plane, curve, &ivl, EFF_ZERO),
+            k.fixes.query_statuses_pass_on,
+        )?
         else {
             return Ok(true);
         };
@@ -878,9 +1025,11 @@ pub fn has_plane_crossings(k: &Kernel, curve: &Curve, planes: &[Plane]) -> Resul
             let s0 = start.parameters.first().copied().unwrap_or(0.0);
             let e0 = end.parameters.first().copied().unwrap_or(0.0);
             // when curve intersections mark Curve/DiscontinuityPlane crossings
-            if (*solution_type == SolutionType::SingleValue && !ivl.is_value_on_boundary(s0, EFF_ZERO).0)
+            if (*solution_type == SolutionType::SingleValue
+                && !ivl.is_value_on_boundary(s0, EFF_ZERO).0)
                 || (*solution_type == SolutionType::RangeOfValues
-                    && (!ivl.is_value_on_boundary(s0, EFF_ZERO).0 || !ivl.is_value_on_boundary(e0, EFF_ZERO).0))
+                    && (!ivl.is_value_on_boundary(s0, EFF_ZERO).0
+                        || !ivl.is_value_on_boundary(e0, EFF_ZERO).0))
             {
                 return Ok(true);
             }
@@ -936,13 +1085,20 @@ fn plane_global_curve_intersect(
     let surface = Surface::from(plane.clone());
     let sols = surface.global_curve_intersect::<PlaneHandle>(
         k,
-        [PlaneHandle::Curve(curve.natural_interval()), PlaneHandle::Plane(surface.natural_uv_domain_with_nurb(k)?)],
+        [
+            PlaneHandle::Curve(curve.natural_interval()),
+            PlaneHandle::Plane(surface.natural_uv_domain_with_nurb(k)?),
+        ],
         &surface.natural_uv_domain_with_nurb(k)?,
         curve,
         ivl,
         tol,
     )?;
-    Ok(sols.as_slice().iter().map(|s| (s.solution_type, s.start, s.end)).collect())
+    Ok(sols
+        .as_slice()
+        .iter()
+        .map(|s| (s.solution_type, s.start, s.end))
+        .collect())
 }
 
 // ---- validity -----------------------------------------------------------------------------
@@ -968,7 +1124,11 @@ pub fn assert_valid_base(
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if level_given { true } else { a_object::assert_valid(false) };
+    rtn &= if level_given {
+        true
+    } else {
+        a_object::assert_valid(false)
+    };
 
     // check type of SmCurve::m_pOwner
     let owner_ok = owner.is_none_or(|o| {
@@ -1036,7 +1196,12 @@ impl Curve {
     ///
     /// Those of [`crate::nurbs::b_spline_curve::BSplineCurve::is_degenerate`];
     /// [`SolidError::Unported`] from the evaluator.
-    pub fn is_degenerate(&self, k: &Kernel, tol3d: f64, interval: Option<&Extent1d>) -> Result<bool> {
+    pub fn is_degenerate(
+        &self,
+        k: &Kernel,
+        tol3d: f64,
+        interval: Option<&Extent1d>,
+    ) -> Result<bool> {
         match self.kind() {
             CurveKind::BSpline(c) => c.is_degenerate(k, tol3d, interval),
             CurveKind::Hyperbola(c) => c.base().is_degenerate(k, tol3d, interval),
@@ -1052,7 +1217,12 @@ impl Curve {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the evaluator.
-    pub fn approximate_polar_box(&self, k: &Kernel, interval: &Extent1d, point_count: u64) -> Result<PolarBox> {
+    pub fn approximate_polar_box(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        point_count: u64,
+    ) -> Result<PolarBox> {
         approximate_polar_box(k, self, interval, point_count)
     }
 
@@ -1094,8 +1264,20 @@ impl Curve {
     /// # Errors
     ///
     /// Those of [`assert_valid_base`].
-    pub fn assert_valid(&self, list: Option<&mut AssertArray>, level_given: bool, key: ObjectKey) -> Result<bool> {
-        assert_valid_base(self.owner(), self.dim(), self.class_string(), list, level_given, key)
+    pub fn assert_valid(
+        &self,
+        list: Option<&mut AssertArray>,
+        level_given: bool,
+        key: ObjectKey,
+    ) -> Result<bool> {
+        assert_valid_base(
+            self.owner(),
+            self.dim(),
+            self.class_string(),
+            list,
+            level_given,
+            key,
+        )
     }
 
     /// `AnalyticCurveIntersect` of this curve ([`analytic_curve_intersect`]).
@@ -1113,7 +1295,16 @@ impl Curve {
         this_obj: Option<O>,
         other_obj: Option<O>,
     ) -> Result<AnalyticIntersection<O>> {
-        analytic_curve_intersect(k, AnalyticOperand::Curve(self), interval, other, other_interval, tol, this_obj, other_obj)
+        analytic_curve_intersect(
+            k,
+            AnalyticOperand::Curve(self),
+            interval,
+            other,
+            other_interval,
+            tol,
+            this_obj,
+            other_obj,
+        )
     }
 }
 
@@ -1152,14 +1343,24 @@ impl<'a, C: CurveEvaluate + ?Sized> CurvePropertyEfo<'a, C> {
         opt_vectors: Option<&'a [Vec3]>,
         squared_tolerance: f64,
     ) -> Self {
-        Self { kernel: k, curve, property, property_value, opt_vectors, squared_tolerance }
+        Self {
+            kernel: k,
+            curve,
+            property,
+            property_value,
+            opt_vectors,
+            squared_tolerance,
+        }
     }
 
     /// Vector `i` of the option vectors upstream reads without a check.
     fn vec(&self, i: usize) -> Result<Vec3> {
         self.opt_vectors
             .and_then(|v| v.get(i).copied())
-            .ok_or(SolidError::InvalidInput { operation: OP_EFO, reason: "property needs more option vectors" })
+            .ok_or(SolidError::InvalidInput {
+                operation: OP_EFO,
+                reason: "property needs more option vectors",
+            })
     }
 
     /// The option vectors after upstream's `NULL` check (`SER(SM_ERR)`).
@@ -1172,12 +1373,16 @@ impl<'a, C: CurveEvaluate + ?Sized> CurvePropertyEfo<'a, C> {
 
     /// The property value upstream reads without a check.
     fn value(&self) -> Result<f64> {
-        self.property_value.ok_or(SolidError::InvalidInput { operation: OP_EFO, reason: "property needs a property value" })
+        self.property_value.ok_or(SolidError::InvalidInput {
+            operation: OP_EFO,
+            reason: "property needs a property value",
+        })
     }
 
     /// The property value after upstream's `NULL` check (`SER(SM_ERR)`).
     fn checked_value(&self) -> Result<f64> {
-        self.property_value.ok_or_else(|| SolidError::sm_err(OP_EFO))
+        self.property_value
+            .ok_or_else(|| SolidError::sm_err(OP_EFO))
     }
 
     /// `m_crCurve.Evaluate(dT, n, TRUE, sC, non_zero)` into four entries.
@@ -1399,7 +1604,8 @@ impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
                 let c = self.eval(self.kernel, t, 2, true)?;
                 // F = C'.x * C'.y * C'.z
                 out.f = c[1].x * c[1].y * c[1].z;
-                out.f_prime = c[2].x * (c[1].y * c[1].z) + c[1].x * (c[2].y * c[1].z + c[1].y * c[2].z);
+                out.f_prime =
+                    c[2].x * (c[1].y * c[1].z) + c[1].x * (c[2].y * c[1].z + c[1].y * c[2].z);
                 if is_zero(c[1].x) && is_zero(c[2].x) {
                     out.f = c[1].y * c[1].z;
                     out.f_prime = c[2].y * c[1].z + c[1].y * c[2].z;
@@ -1527,7 +1733,9 @@ impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
                 out.f = cf.dot(cf) - cyl_radius * cyl_radius;
                 out.f_prime = 2.0 * cf.dot(fp);
             }
-            CurvePropertyType::MinimizeCcwAngle | CurvePropertyType::MinimizeAngleToPlane | CurvePropertyType::MinimizeDirectedAngle => {
+            CurvePropertyType::MinimizeCcwAngle
+            | CurvePropertyType::MinimizeAngleToPlane
+            | CurvePropertyType::MinimizeDirectedAngle => {
                 if self.opt_vectors.is_none() {
                     return Err(err());
                 }
@@ -1541,7 +1749,8 @@ impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
                 let cpxnp = c[1].derivative_of_cross_product(n, c[2], Vec3::new(0.0, 0.0, 0.0));
                 out.f_prime = cpxnp.dot(c_orig) + cpxn.dot(c[1]);
             }
-            CurvePropertyType::ProjectedPointMinimize | CurvePropertyType::ProjectedPointMaximize => {
+            CurvePropertyType::ProjectedPointMinimize
+            | CurvePropertyType::ProjectedPointMaximize => {
                 // evaluate current guess
                 let c = self.eval(self.kernel, t, 2, true)?;
                 let p = self.vec(0)?;
@@ -1566,7 +1775,9 @@ impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
 
                 if tan_len > EFF_ZERO {
                     out.f = v_dot_tan / tan_len;
-                    out.f_prime = ((v_dot_sec + tan_dot_tan) * tan_len - (tan_dot_sec * v_dot_tan) / tan_len) / tan_dot_tan;
+                    out.f_prime = ((v_dot_sec + tan_dot_tan) * tan_len
+                        - (tan_dot_sec * v_dot_tan) / tan_len)
+                        / tan_dot_tan;
                 } else {
                     out.f = 0.0;
                     out.f_prime = 0.0;
@@ -1576,7 +1787,8 @@ impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
                     out.f = -out.f; // [B543]
                 }
 
-                out.found_answer = (v_dot_v < (EFF_ZERO_SQ * 100.0)) || ((v_dot_tan / tan_len / v_len).abs() < EFF_ZERO);
+                out.found_answer = (v_dot_v < (EFF_ZERO_SQ * 100.0))
+                    || ((v_dot_tan / tan_len / v_len).abs() < EFF_ZERO);
             }
             CurvePropertyType::TangentToCircle => {
                 if self.opt_vectors.is_none() {
@@ -1687,8 +1899,18 @@ pub struct CcTangentIntEnfo<'a, C1: ?Sized, C2: ?Sized> {
 impl<'a, C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcTangentIntEnfo<'a, C1, C2> {
     /// `SmCCTangentIntENFO(crCurve1, crCurve2, dSquaredTolerance)`.
     #[must_use]
-    pub const fn new(k: &'a Kernel, curve1: &'a C1, curve2: &'a C2, squared_tolerance: f64) -> Self {
-        Self { kernel: k, curve1, curve2, squared_tolerance }
+    pub const fn new(
+        k: &'a Kernel,
+        curve1: &'a C1,
+        curve2: &'a C2,
+        squared_tolerance: f64,
+    ) -> Self {
+        Self {
+            kernel: k,
+            curve1,
+            curve2,
+            squared_tolerance,
+        }
     }
 
     /// `StaticEvaluate`: at `x = [t1, t2]`, `f = [u1.u2 - sign(u1.u2), gap.gap]` with
@@ -1701,12 +1923,25 @@ impl<'a, C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcTangentIntEnf
     /// `SM_ERR` for a (nearly) zero tangent; `InvalidInput` for `x` or `f` shorter
     /// than 2 (upstream asserts their size); those of the evaluations and of the
     /// Jacobian writes (a matrix smaller than 2x2).
-    pub fn static_evaluate(k: &Kernel, curve1: &C1, curve2: &C2, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    pub fn static_evaluate(
+        k: &Kernel,
+        curve1: &C1,
+        curve2: &C2,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let (Some(&x0), Some(&x1)) = (x.first(), x.get(1)) else {
-            return Err(SolidError::InvalidInput { operation: OP_TAN, reason: "need two parameters" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_TAN,
+                reason: "need two parameters",
+            });
         };
         if f.len() < 2 {
-            return Err(SolidError::InvalidInput { operation: OP_TAN, reason: "need two function values" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_TAN,
+                reason: "need two function values",
+            });
         }
 
         // init output
@@ -1777,8 +2012,22 @@ impl<'a, C1: ?Sized, C2: ?Sized> CcIntersectEnfo<'a, C1, C2> {
     /// `SmCCIntersectENFO(crCurve1, crCurve2, dSquaredTolerance)`: no intervals or
     /// periodicities; the base class's solution size `0` and scaled zero `1`.
     #[must_use]
-    pub const fn new(k: &'a Kernel, curve1: &'a C1, curve2: &'a C2, squared_tolerance: f64) -> Self {
-        Self { kernel: k, curve1, curve2, intervals: None, periodicities: None, squared_tolerance, solution_size: 0.0, scaled_zero: 1.0 }
+    pub const fn new(
+        k: &'a Kernel,
+        curve1: &'a C1,
+        curve2: &'a C2,
+        squared_tolerance: f64,
+    ) -> Self {
+        Self {
+            kernel: k,
+            curve1,
+            curve2,
+            intervals: None,
+            periodicities: None,
+            squared_tolerance,
+            solution_size: 0.0,
+            scaled_zero: 1.0,
+        }
     }
 
     /// `HasIntervals`: always true.
@@ -1832,7 +2081,17 @@ impl<'a, C1: ?Sized, C2: ?Sized> FindCcNormalEnfo<'a, C1, C2> {
         solver_operation: SolverOperation,
         opt_vectors: Option<&'a [Vec3]>,
     ) -> Self {
-        Self { kernel: k, curve1, curve2, squared_tolerance, squared_at_distance, solver_operation, opt_vectors, count: 0, step_back: false }
+        Self {
+            kernel: k,
+            curve1,
+            curve2,
+            squared_tolerance,
+            squared_at_distance,
+            solver_operation,
+            opt_vectors,
+            count: 0,
+            step_back: false,
+        }
     }
 }
 
@@ -1871,7 +2130,16 @@ impl<'a, C: ?Sized> FindPcExtremaEfo<'a, C> {
         squared_tolerance: f64,
         solver_operation: SolverOperation,
     ) -> Self {
-        Self { kernel: k, curve, test_point, domain, squared_tolerance, solver_operation, have_scale: false, num_scale: 0 }
+        Self {
+            kernel: k,
+            curve,
+            test_point,
+            domain,
+            squared_tolerance,
+            solver_operation,
+            have_scale: false,
+            num_scale: 0,
+        }
     }
 }
 
@@ -1895,8 +2163,20 @@ pub struct CpDistAtEnfo<'a, C: ?Sized> {
 impl<'a, C: CurveEvaluate + ?Sized> CpDistAtEnfo<'a, C> {
     /// `SmCPDistAtENFO(crCurve, crPoint, dTargetDistanceSq, dSquaredTolerance)`.
     #[must_use]
-    pub const fn new(k: &'a Kernel, curve: &'a C, point: Point3, target_distance_sq: f64, squared_tolerance: f64) -> Self {
-        Self { kernel: k, curve, point, target_distance_sq, squared_tolerance }
+    pub const fn new(
+        k: &'a Kernel,
+        curve: &'a C,
+        point: Point3,
+        target_distance_sq: f64,
+        squared_tolerance: f64,
+    ) -> Self {
+        Self {
+            kernel: k,
+            curve,
+            point,
+            target_distance_sq,
+            squared_tolerance,
+        }
     }
 }
 
@@ -1905,14 +2185,27 @@ impl<C: CurveEvaluate + ?Sized> EvalNFunctions for CpDistAtEnfo<'_, C> {
     /// `[[2X'(X-Xp), -1, 0, 0], [2Y'(Y-Yp), 0, -1, 0], [2Z'(Z-Zp), 0, 0, -1],
     /// [0, 1, 1, 1]]`; `rbFoundAnswer` is always false. `SM_ERR` for a (nearly) zero
     /// tangent; `InvalidInput` for `x` or `f` shorter than 4.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         let [x0, x1, x2, x3] = match x {
             [a, b, c, d, ..] => [*a, *b, *c, *d],
-            _ => return Err(SolidError::InvalidInput { operation: OP_DIST_AT, reason: "need four unknowns" }),
+            _ => {
+                return Err(SolidError::InvalidInput {
+                    operation: OP_DIST_AT,
+                    reason: "need four unknowns",
+                })
+            }
         };
         let [f0, f1, f2, f3, ..] = f else {
-            return Err(SolidError::InvalidInput { operation: OP_DIST_AT, reason: "need four function values" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_DIST_AT,
+                reason: "need four function values",
+            });
         };
 
         // init output
@@ -1963,7 +2256,13 @@ mod tests {
     use crate::curve::hermite_curve::HermiteCurve;
 
     fn hermite(p1: [f64; 3], d1: [f64; 3], p2: [f64; 3], d2: [f64; 3]) -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::from_array(p1), Vec3::from_array(d1), Vec3::from_array(p2), Vec3::from_array(d2), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::from_array(p1),
+            Vec3::from_array(d1),
+            Vec3::from_array(p2),
+            Vec3::from_array(d2),
+            3,
+        ))
     }
 
     fn seg(a: [f64; 3], b: [f64; 3]) -> Curve {
@@ -1993,7 +2292,12 @@ mod tests {
         // cannot be reversed ends the chain and stays in the list (it starts the next
         // one); upstream chains it unreversed. A Hermite curve cannot be reversed.
         // Discriminating.
-        let curves = || vec![Some(seg([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])), Some(seg([2.0, 0.0, 0.0], [1.0, 0.0, 0.0]))];
+        let curves = || {
+            vec![
+                Some(seg([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+                Some(seg([2.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+            ]
+        };
         let off = fix_chain_curves_list(&Kernel::default(), curves(), 1e-6, true).unwrap();
         assert_eq!(off.chain_starts, vec![0]);
         assert_eq!(off.origin, vec![0, 1]);
@@ -2014,9 +2318,11 @@ mod tests {
         let off = Kernel::default();
         let mut on = Kernel::default();
         on.fixes.query_statuses_pass_on = true;
-        let r_off = fix_chain_curves_list(&off, vec![Some(empty()), Some(empty())], 1e-6, true).unwrap();
+        let r_off =
+            fix_chain_curves_list(&off, vec![Some(empty()), Some(empty())], 1e-6, true).unwrap();
         assert_eq!(r_off.deleted, 1);
-        let r_on = fix_chain_curves_list(&on, vec![Some(empty()), Some(empty())], 1e-6, true).unwrap();
+        let r_on =
+            fix_chain_curves_list(&on, vec![Some(empty()), Some(empty())], 1e-6, true).unwrap();
         assert_eq!((r_on.deleted, r_on.chain_starts.len()), (0, 2));
 
         let ivl = Extent1d::from_min_max(0.0, 1.0);
@@ -2026,7 +2332,10 @@ mod tests {
 
     #[test]
     fn chain_deletes_duplicates() {
-        let curves = vec![Some(seg([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])), Some(seg([1.0, 0.0, 0.0], [0.0, 0.0, 0.0]))];
+        let curves = vec![
+            Some(seg([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+            Some(seg([1.0, 0.0, 0.0], [0.0, 0.0, 0.0])),
+        ];
         let r = fix_chain_curves_list(&Kernel::default(), curves, 1e-6, true).unwrap();
         assert_eq!(r.deleted, 1);
         assert_eq!(r.origin, vec![0]);
@@ -2072,12 +2381,20 @@ mod tests {
         assert_eq!(c.snap_to_knots(k, 0.999, 0.01).unwrap(), 1.0);
         assert_eq!(c.snap_to_knots(k, 0.5, 0.01).unwrap(), 0.5);
         let p = [Vec3::new(1.0, 1.0, 0.0)];
-        let mut efo = CurvePropertyEfo::new(k, &c, CurvePropertyType::PointInversion, None, Some(&p), 0.0);
+        let mut efo = CurvePropertyEfo::new(
+            k,
+            &c,
+            CurvePropertyType::PointInversion,
+            None,
+            Some(&p),
+            0.0,
+        );
         let mut out = FunctionValue::default();
         efo.evaluate(0.5, &mut out, true).unwrap();
         assert!((out.f - 1.0).abs() < 1e-12);
         assert!(out.f_prime.abs() < 1e-12);
-        let mut none = CurvePropertyEfo::new(k, &c, CurvePropertyType::PlaneClassify, None, None, 0.0);
+        let mut none =
+            CurvePropertyEfo::new(k, &c, CurvePropertyType::PlaneClassify, None, None, 0.0);
         assert!(none.evaluate(0.5, &mut out, true).is_err());
     }
 
@@ -2085,10 +2402,23 @@ mod tests {
     fn assert_valid_owner_types() {
         let c = seg([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         let mut list = AssertArray::new();
-        assert!(c.assert_valid(Some(&mut list), false, ObjectKey(1)).unwrap());
+        assert!(c
+            .assert_valid(Some(&mut list), false, ObjectKey(1))
+            .unwrap());
         assert!(list.is_empty());
-        let bad = ObjectRef { type_code: super::super::p2::LINE_TYPE, key: crate::geom::attribute::ObjectKey(2) };
-        assert!(!assert_valid_base(Some(bad), 3, "SmHermiteCurve", Some(&mut list), false, ObjectKey(1)).unwrap());
+        let bad = ObjectRef {
+            type_code: super::super::p2::LINE_TYPE,
+            key: crate::geom::attribute::ObjectKey(2),
+        };
+        assert!(!assert_valid_base(
+            Some(bad),
+            3,
+            "SmHermiteCurve",
+            Some(&mut list),
+            false,
+            ObjectKey(1)
+        )
+        .unwrap());
         assert_eq!(list.len(), 1);
     }
 
@@ -2099,7 +2429,8 @@ mod tests {
         let mut e = CpDistAtEnfo::new(k, &c, Vec3::new(1.0, 1.0, 0.0), 1.0, 0.0);
         let mut f = [0.0; 4];
         let mut j = Matrix::new(4, 4);
-        e.evaluate(&[0.5, 0.0, 1.0, 0.0], &mut f, Some(&mut j)).unwrap();
+        e.evaluate(&[0.5, 0.0, 1.0, 0.0], &mut f, Some(&mut j))
+            .unwrap();
         assert!(f.iter().all(|v| v.abs() < 1e-12));
         let d = seg([1.0, -1.0, 0.0], [1.0, 1.0, 0.0]);
         let mut f2 = [0.0; 2];

@@ -58,7 +58,12 @@ pub trait PolyBrepTransform {
     /// # Errors
     ///
     /// Those of [`PolyBrep::transform`].
-    fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()>;
+    fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()>;
 }
 
 /// A [`PolyBrep`] with the environment its edit notifications go to.
@@ -70,14 +75,22 @@ pub struct PolyBrepTarget<'a, 'e, R: ?Sized, T> {
 }
 
 impl<R: TopologyRecords + ?Sized, T> PolyBrepTransform for PolyBrepTarget<'_, '_, R, T> {
-    fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.brep.transform(k, self.env, rotate_n_move, scale)
     }
 }
 
 /// `SM_ERR_INVALID_INPUT` as returned by the API functions.
 const fn invalid(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 /// `sm_IsUniformPositiveScale`: equal components (to the scaled zero), positive.
@@ -98,7 +111,12 @@ fn is_uniform_positive_scale(scale: Vec3) -> bool {
 /// a scale a specialised kind does not take, or any other object; those of
 /// [`Curve::transform`], [`Surface::transform`] and [`PolyBrep::transform`];
 /// those of `SmBrep::Transform` (`topology::brep::p5::transform`) for B-reps.
-pub fn transform_independent_object(k: &mut Kernel, obj: Option<TransformObject<'_>>, transform: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+pub fn transform_independent_object(
+    k: &mut Kernel,
+    obj: Option<TransformObject<'_>>,
+    transform: &Axis2Placement,
+    scale: Option<Vec3>,
+) -> Result<()> {
     let Some(obj) = obj else {
         return Err(invalid("no object"));
     };
@@ -110,7 +128,9 @@ pub fn transform_independent_object(k: &mut Kernel, obj: Option<TransformObject<
     }
 
     match obj {
-        TransformObject::Brep(brep) => crate::topology::brep::p5::transform(k, brep, transform, scale, true),
+        TransformObject::Brep(brep) => {
+            crate::topology::brep::p5::transform(k, brep, transform, scale, true)
+        }
         TransformObject::PolyBrep(poly) => {
             // The stable API publishes only positive, non-degenerate PolyBrep scales.
             if let Some(s) = scale {
@@ -140,7 +160,10 @@ pub fn transform_independent_object(k: &mut Kernel, obj: Option<TransformObject<
             // Specialized curve representations receive only positive, uniform
             // scaling through this API.
             if let Some(s) = scale {
-                if curve_type != BSplineCurve::TYPE && curve_type != Line::TYPE && !is_uniform_positive_scale(s) {
+                if curve_type != BSplineCurve::TYPE
+                    && curve_type != Line::TYPE
+                    && !is_uniform_positive_scale(s)
+                {
                     return Err(invalid(
                         "Cannot transform this standalone Curve in place with these scale \
                          factors",
@@ -184,7 +207,11 @@ pub fn transform_independent_object(k: &mut Kernel, obj: Option<TransformObject<
 /// # Errors
 ///
 /// Those of [`transform_independent_object`].
-pub fn api_transform(k: &mut Kernel, obj: Option<TransformObject<'_>>, rotate_move: &Axis2Placement) -> Result<()> {
+pub fn api_transform(
+    k: &mut Kernel,
+    obj: Option<TransformObject<'_>>,
+    rotate_move: &Axis2Placement,
+) -> Result<()> {
     transform_independent_object(k, obj, rotate_move, None)
 }
 
@@ -205,7 +232,12 @@ pub fn api_scale(k: &mut Kernel, obj: Option<TransformObject<'_>>, scale: Vec3) 
 ///
 /// [`SolidError::InvalidInput`] for an undefined or near-zero scale; those of
 /// [`transform_independent_object`].
-pub fn api_scale_by_pt(k: &mut Kernel, obj: Option<TransformObject<'_>>, ref_pt: Point3, scale: Vec3) -> Result<()> {
+pub fn api_scale_by_pt(
+    k: &mut Kernel,
+    obj: Option<TransformObject<'_>>,
+    ref_pt: Point3,
+    scale: Vec3,
+) -> Result<()> {
     if scale.is_undef() || scale.min_dimension() <= EFF_ZERO {
         return Err(invalid("scale is undefined or near zero"));
     }
@@ -213,7 +245,11 @@ pub fn api_scale_by_pt(k: &mut Kernel, obj: Option<TransformObject<'_>>, ref_pt:
     // Transform applies scale before placement. Compose x' = scale*x + ref*(1-scale)
     // into one operation so a rejected scale cannot leave the object partially
     // translated.
-    let translate = Vec3::new(ref_pt.x * (1.0 - scale.x), ref_pt.y * (1.0 - scale.y), ref_pt.z * (1.0 - scale.z));
+    let translate = Vec3::new(
+        ref_pt.x * (1.0 - scale.x),
+        ref_pt.y * (1.0 - scale.y),
+        ref_pt.z * (1.0 - scale.z),
+    );
     let mut transform = Axis2Placement::default();
     transform.translate(translate);
     transform_independent_object(k, obj, &transform, Some(scale))
@@ -224,7 +260,11 @@ pub fn api_scale_by_pt(k: &mut Kernel, obj: Option<TransformObject<'_>>, ref_pt:
 /// # Errors
 ///
 /// Those of [`transform_independent_object`].
-pub fn api_translate(k: &mut Kernel, obj: Option<TransformObject<'_>>, translate: Vec3) -> Result<()> {
+pub fn api_translate(
+    k: &mut Kernel,
+    obj: Option<TransformObject<'_>>,
+    translate: Vec3,
+) -> Result<()> {
     let mut transform = Axis2Placement::default();
     transform.translate(translate);
     transform_independent_object(k, obj, &transform, None)
@@ -237,13 +277,25 @@ pub fn api_translate(k: &mut Kernel, obj: Option<TransformObject<'_>>, translate
 ///
 /// [`SolidError::InvalidInput`] for no object or a zero-length axis; those of
 /// [`transform_independent_object`].
-pub fn api_rotate(k: &mut Kernel, obj: Option<TransformObject<'_>>, ref_pt: Point3, axis: Vec3, angle_deg: f64) -> Result<()> {
+pub fn api_rotate(
+    k: &mut Kernel,
+    obj: Option<TransformObject<'_>>,
+    ref_pt: Point3,
+    axis: Vec3,
+    angle_deg: f64,
+) -> Result<()> {
     if obj.is_none() {
-        return Err(SolidError::InvalidInput { operation: OP_ROTATE, reason: "no object" });
+        return Err(SolidError::InvalidInput {
+            operation: OP_ROTATE,
+            reason: "no object",
+        });
     }
 
     // Normalize the rotation axis, failing gracefully on a zero vector.
-    let axis = axis.unitize().map_err(|_| SolidError::InvalidInput { operation: OP_ROTATE, reason: "rotation axis has zero length" })?;
+    let axis = axis.unitize().map_err(|_| SolidError::InvalidInput {
+        operation: OP_ROTATE,
+        reason: "rotation axis has zero length",
+    })?;
 
     let mut transform = Axis2Placement::default();
     transform.rotate_about_axis_at_point(angle_deg * (PI / 180.0), ref_pt, axis);

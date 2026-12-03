@@ -32,9 +32,18 @@ const OP: &str = "offset::offset_executive::cavity::is_cavity_region";
 
 /// Whether the body's boundary lies within `hit` of `point` (`sOnBody`): the body's
 /// nearest point (`BrepPointSolve`, minimize, a single answer, at the body's tolerance).
-fn on_body(kernel: &Kernel, body: &mut Brep, cache: &(BrepCache, OriginalKeys), point: Point3, hit: f64) -> Result<bool> {
+fn on_body(
+    kernel: &Kernel,
+    body: &mut Brep,
+    cache: &(BrepCache, OriginalKeys),
+    point: Point3,
+    hit: f64,
+) -> Result<bool> {
     let solutions = solve_original_brep_point(kernel, body, &cache.0, &cache.1, point)?;
-    Ok(solutions.as_slice().first().is_some_and(|s| s.start.solution_value <= hit))
+    Ok(solutions
+        .as_slice()
+        .first()
+        .is_some_and(|s| s.start.solution_value <= hit))
 }
 
 /// `sm_IsCavityRegion` (fork): whether finite region `region` of the merged offset

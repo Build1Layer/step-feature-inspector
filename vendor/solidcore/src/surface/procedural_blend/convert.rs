@@ -15,10 +15,12 @@ use super::chamfer::{ChamferDefinition, ChamferSize};
 use super::corner::{CornerDefinition, SetbackFill};
 use super::exact::{ExactClass, ExactRound};
 use super::record::{
-    BezierCurveRecord, BlendDefinitionRecord, ChamferRecord, ChamferSizeRecord, ClassInputsRecord, CornerRecord, DraftRecord, EndCornerRecord,
-    ExactClassRecord, ExactNetKindRecord, ExactNetRecord, ExactRoundRecord, LeaderMapRecord, MixedCornerRecord, MixedSideRecord, NurbsCurveRecord,
-    NurbsSurfaceRecord, ParameterMapRecord, PlaneRecord, ProceduralBlendRecord, QuadricKindRecord, QuadricRecord, RadiusRecord, SetbackCornerRecord,
-    SetbackRoundRecord, SupportKindRecord, SupportRecord, SweptCornerRecord,
+    BezierCurveRecord, BlendDefinitionRecord, ChamferRecord, ChamferSizeRecord, ClassInputsRecord,
+    CornerRecord, DraftRecord, EndCornerRecord, ExactClassRecord, ExactNetKindRecord,
+    ExactNetRecord, ExactRoundRecord, LeaderMapRecord, MixedCornerRecord, MixedSideRecord,
+    NurbsCurveRecord, NurbsSurfaceRecord, ParameterMapRecord, PlaneRecord, ProceduralBlendRecord,
+    QuadricKindRecord, QuadricRecord, RadiusRecord, SetbackCornerRecord, SetbackRoundRecord,
+    SupportKindRecord, SupportRecord, SweptCornerRecord,
 };
 use super::{BlendDefinitionInput, BlendRef, ProceduralBlend, BLEND_MAX_DEPTH};
 use crate::blend::blend_corner::mixed::algebra::{Crv, Side};
@@ -61,7 +63,10 @@ pub fn to_record(k: &Kernel, pb: &ProceduralBlend) -> Result<ProceduralBlendReco
 
 fn to_record_at(k: &Kernel, pb: &ProceduralBlend, depth: u32) -> Result<ProceduralBlendRecord> {
     if depth > BLEND_MAX_DEPTH {
-        return Err(SolidError::invalid_input(OP_TO, "blends nest at most 3 definitions deep"));
+        return Err(SolidError::invalid_input(
+            OP_TO,
+            "blends nest at most 3 definitions deep",
+        ));
     }
     let d = pb.definition();
     let [s0, s1] = pb.supports();
@@ -81,7 +86,11 @@ fn to_record_at(k: &Kernel, pb: &ProceduralBlend, depth: u32) -> Result<Procedur
             leader: curve_record(&d.leader)?,
             seeds: [curve_record(seed0)?, curve_record(seed1)?],
             bound: d.bound,
-            map: ParameterMapRecord { a: d.map_a, b: d.map_b, swapped: d.swapped },
+            map: ParameterMapRecord {
+                a: d.map_a,
+                b: d.map_b,
+                swapped: d.swapped,
+            },
             chamfer: d.chamfer.map(chamfer_record),
         },
         net: surface_record(pb.net())?,
@@ -92,10 +101,17 @@ fn to_record_at(k: &Kernel, pb: &ProceduralBlend, depth: u32) -> Result<Procedur
 /// solved on ([`as_b_spline`]: an analytic support is evaluated as its net).
 fn support_record(k: &Kernel, s: &Surface, depth: u32) -> Result<SupportRecord> {
     if let SurfaceKind::ProceduralBlend(inner) = s.kind() {
-        return Ok(SupportRecord::Blend(Box::new(to_record_at(k, inner, depth + 1)?)));
+        return Ok(SupportRecord::Blend(Box::new(to_record_at(
+            k,
+            inner,
+            depth + 1,
+        )?)));
     }
     let Some(b) = as_b_spline(k, s)? else {
-        return Err(SolidError::Unsupported { operation: OP_TO, reason: "a support that is not a NURBS surface has no record" });
+        return Err(SolidError::Unsupported {
+            operation: OP_TO,
+            reason: "a support that is not a NURBS surface has no record",
+        });
     };
     let kind = match AnalyticSupport::of(s).map(|a| a.kind()) {
         None => SupportKindRecord::Free,
@@ -105,7 +121,10 @@ fn support_record(k: &Kernel, s: &Surface, depth: u32) -> Result<SupportRecord> 
         Some(SupportKind::Sphere) => SupportKindRecord::Sphere,
         Some(SupportKind::Torus) => SupportKindRecord::Torus,
     };
-    Ok(SupportRecord::Nurbs { kind, form: surface_record(&b)? })
+    Ok(SupportRecord::Nurbs {
+        kind,
+        form: surface_record(&b)?,
+    })
 }
 
 /// The kernel's kind a record's label names.
@@ -135,7 +154,10 @@ fn curve_record(c: &BSplineCurve) -> Result<NurbsCurveRecord> {
         points_3d,
         degree: to_u32(nurb.degree())?,
         knots: nurb.knots().to_vec(),
-        points: cpts.iter().map(|p| [p.x, p.y, if points_3d { p.z } else { 0.0 }]).collect(),
+        points: cpts
+            .iter()
+            .map(|p| [p.x, p.y, if points_3d { p.z } else { 0.0 }])
+            .collect(),
         weights: rational.then(|| cpts.iter().map(|p| p.w).collect()),
     })
 }
@@ -176,7 +198,8 @@ fn surface_record(s: &BSplineSurface) -> Result<NurbsSurfaceRecord> {
 /// a weight that is not positive, or a singular map; those of
 /// [`ProceduralBlend::create`].
 pub fn from_record(k: &Kernel, rec: &ProceduralBlendRecord) -> Result<ProceduralBlend> {
-    rec.validate().map_err(|e| SolidError::invalid_input(OP_FROM, e.reason))?;
+    rec.validate()
+        .map_err(|e| SolidError::invalid_input(OP_FROM, e.reason))?;
     from_record_at(k, rec, 1)
 }
 
@@ -200,19 +223,30 @@ pub fn rebuild(k: &Kernel, rec: &ProceduralBlendRecord) -> Result<ProceduralBlen
 /// # Errors
 ///
 /// Those of [`rebuild`], naming `face`.
-pub fn rebuild_for_face(k: &Kernel, face: FaceId, rec: &ProceduralBlendRecord) -> Result<ProceduralBlend> {
+pub fn rebuild_for_face(
+    k: &Kernel,
+    face: FaceId,
+    rec: &ProceduralBlendRecord,
+) -> Result<ProceduralBlend> {
     rebuild(k, rec).map_err(|e| {
         // (a cancel ends the operation; it is no refusal of the face)
         if e.is_cancelled() {
             return e;
         }
-        SolidError::Upstream { operation: OP_FACE, code: SM_ERR_INVALID_INPUT, entity: Some(EntityRef::Face(face)) }
+        SolidError::Upstream {
+            operation: OP_FACE,
+            code: SM_ERR_INVALID_INPUT,
+            entity: Some(EntityRef::Face(face)),
+        }
     })
 }
 
 fn from_record_at(k: &Kernel, rec: &ProceduralBlendRecord, depth: u32) -> Result<ProceduralBlend> {
     if depth > BLEND_MAX_DEPTH {
-        return Err(SolidError::invalid_input(OP_FROM, "blends nest at most 3 definitions deep"));
+        return Err(SolidError::invalid_input(
+            OP_FROM,
+            "blends nest at most 3 definitions deep",
+        ));
     }
     let d = &rec.definition;
     let mut supports = Vec::new();
@@ -223,13 +257,19 @@ fn from_record_at(k: &Kernel, rec: &ProceduralBlendRecord, depth: u32) -> Result
                 match kind_of(*kind) {
                     None => Surface::from(form),
                     // the analytic surface derived from the form, the form checked on it
-                    Some(kind) => AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form)).map_err(|e| match e {
-                        SolidError::InvalidInput { .. } => SolidError::invalid_input(
-                            OP_FROM,
-                            if i == 0 { "support 1's NURBS form is not of its kind" } else { "support 2's NURBS form is not of its kind" },
-                        ),
-                        other => other,
-                    })?,
+                    Some(kind) => AnalyticSupport::derive(k, kind, &form)
+                        .and_then(|a| a.build(k, form))
+                        .map_err(|e| match e {
+                            SolidError::InvalidInput { .. } => SolidError::invalid_input(
+                                OP_FROM,
+                                if i == 0 {
+                                    "support 1's NURBS form is not of its kind"
+                                } else {
+                                    "support 2's NURBS form is not of its kind"
+                                },
+                            ),
+                            other => other,
+                        })?,
                 }
             }
             SupportRecord::Blend(b) => Surface::from(from_record_at(k, b, depth + 1)?),
@@ -248,7 +288,10 @@ fn from_record_at(k: &Kernel, rec: &ProceduralBlendRecord, depth: u32) -> Result
         return Err(SolidError::sm_err(OP_FROM));
     };
     if !(d.map.b[0] != 0.0 && d.map.b[1] != 0.0) {
-        return Err(SolidError::invalid_input(OP_FROM, "its parametrization is singular"));
+        return Err(SolidError::invalid_input(
+            OP_FROM,
+            "its parametrization is singular",
+        ));
     }
     let input = BlendDefinitionInput {
         supports: [s0, s1],
@@ -262,7 +305,9 @@ fn from_record_at(k: &Kernel, rec: &ProceduralBlendRecord, depth: u32) -> Result
         bound: d.bound,
         chamfer,
     };
-    let mut pb = ProceduralBlend::create(k, &net, &input, |n, w| GnSectionFsg::is_valid(n as usize, w))?;
+    let mut pb = ProceduralBlend::create(k, &net, &input, |n, w| {
+        GnSectionFsg::is_valid(n as usize, w)
+    })?;
     pb.def.map_a = d.map.a;
     pb.def.map_b = d.map.b;
     pb.def.swapped = d.map.swapped;
@@ -274,7 +319,10 @@ fn from_record_at(k: &Kernel, rec: &ProceduralBlendRecord, depth: u32) -> Result
 fn degree_of(degree: u32) -> Result<usize> {
     let p = degree as usize;
     if !(1..=MAX_DEGREE).contains(&p) {
-        return Err(SolidError::invalid_input(OP_FROM, "a degree is 1 to the kernel's highest"));
+        return Err(SolidError::invalid_input(
+            OP_FROM,
+            "a degree is 1 to the kernel's highest",
+        ));
     }
     Ok(p)
 }
@@ -283,18 +331,29 @@ fn non_decreasing(knots: &[f64]) -> Result<()> {
     if knots.windows(2).all(|w| matches!(w, [a, b] if a <= b)) {
         Ok(())
     } else {
-        Err(SolidError::invalid_input(OP_FROM, "a knot vector decreases"))
+        Err(SolidError::invalid_input(
+            OP_FROM,
+            "a knot vector decreases",
+        ))
     }
 }
 
 /// The stored point `i` of a record (weighted when rational).
-fn stored_point(points: &[[f64; 3]], weights: Option<&Vec<f64>>, i: usize, z: bool) -> Result<CPoint> {
+fn stored_point(
+    points: &[[f64; 3]],
+    weights: Option<&Vec<f64>>,
+    i: usize,
+    z: bool,
+) -> Result<CPoint> {
     let [x, y, pz] = *points.get(i).ok_or_else(|| SolidError::sm_err(OP_FROM))?;
     let w = match weights {
         Some(ws) => {
             let w = *ws.get(i).ok_or_else(|| SolidError::sm_err(OP_FROM))?;
             if w.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
-                return Err(SolidError::invalid_input(OP_FROM, "a weight is not positive"));
+                return Err(SolidError::invalid_input(
+                    OP_FROM,
+                    "a weight is not positive",
+                ));
             }
             w
         }
@@ -313,7 +372,10 @@ fn curve_of(r: &NurbsCurveRecord) -> Result<BSplineCurve> {
     }
     let nurb = NurbCurve::new(pw, p, r.knots.clone())?;
     let dim = u64::from(r.dim);
-    Ok(BSplineCurve { nurb: Some(nurb), ..BSplineCurve::new(dim) })
+    Ok(BSplineCurve {
+        nurb: Some(nurb),
+        ..BSplineCurve::new(dim)
+    })
 }
 
 /// The surface a record holds, its NURB as stored (no knot fix-up).
@@ -327,13 +389,19 @@ fn surface_of(r: &NurbsSurfaceRecord) -> Result<BSplineSurface> {
     for i in 0..nu {
         let mut row = Vec::new();
         for j in 0..nv {
-            let at = i.checked_mul(nv).and_then(|x| x.checked_add(j)).ok_or_else(|| SolidError::sm_err(OP_FROM))?;
+            let at = i
+                .checked_mul(nv)
+                .and_then(|x| x.checked_add(j))
+                .ok_or_else(|| SolidError::sm_err(OP_FROM))?;
             row.push(stored_point(&r.points, r.weights.as_ref(), at, true)?);
         }
         net.push(row);
     }
     let nurb = NurbSurface::new(net, p, q, r.u_knots.clone(), r.v_knots.clone())?;
-    Ok(BSplineSurface { nurb: Some(nurb).into(), ..BSplineSurface::new() })
+    Ok(BSplineSurface {
+        nurb: Some(nurb).into(),
+        ..BSplineSurface::new()
+    })
 }
 
 const OP_EXACT_TO: &str = "surface::procedural_blend::convert::exact_to_record";
@@ -348,7 +416,10 @@ const OP_EXACT_FROM: &str = "surface::procedural_blend::convert::exact_from_reco
 /// kind with no label; those of [`to_record`]'s supports and forms.
 pub fn exact_to_record(k: &Kernel, surface: &Surface) -> Result<ExactRoundRecord> {
     let Some(BlendRef::Exact { round, net }) = surface.procedural_blend() else {
-        return Err(SolidError::invalid_input(OP_EXACT_TO, "the surface is not an exact round"));
+        return Err(SolidError::invalid_input(
+            OP_EXACT_TO,
+            "the surface is not an exact round",
+        ));
     };
     let [s0, s1] = &round.supports;
     let supports = [support_record(k, s0, 1)?, support_record(k, s1, 1)?];
@@ -361,7 +432,12 @@ pub fn exact_to_record(k: &Kernel, surface: &Surface) -> Result<ExactRoundRecord
         SurfaceKind::SurfOfRevolution(_) => ExactNetKindRecord::Revolution,
         SurfaceKind::BallPatch(_) => ExactNetKindRecord::BallPatch,
         SurfaceKind::BSpline(_) => ExactNetKindRecord::BSpline,
-        _ => return Err(SolidError::Unsupported { operation: OP_EXACT_TO, reason: "an exact net of this kind has no label" }),
+        _ => {
+            return Err(SolidError::Unsupported {
+                operation: OP_EXACT_TO,
+                reason: "an exact net of this kind has no label",
+            })
+        }
     };
     let Some(form) = as_b_spline(k, net)? else {
         return Err(SolidError::sm_err(OP_EXACT_TO));
@@ -390,8 +466,15 @@ pub fn exact_to_record(k: &Kernel, surface: &Surface) -> Result<ExactRoundRecord
             radii_can_change: i.radii_can_change,
         },
         chamfer: round.chamfer.map(chamfer_record),
-        leader_map: LeaderMapRecord { a: round.map.a, b: round.map.b, along_v: round.map.along_v },
-        net: ExactNetRecord { kind, form: surface_record(&form)? },
+        leader_map: LeaderMapRecord {
+            a: round.map.a,
+            b: round.map.b,
+            along_v: round.map.along_v,
+        },
+        net: ExactNetRecord {
+            kind,
+            form: surface_record(&form)?,
+        },
     })
 }
 
@@ -406,7 +489,8 @@ pub fn exact_to_record(k: &Kernel, surface: &Surface) -> Result<ExactRoundRecord
 /// ([`ExactRoundRecord::validate`]) or a form not of its label's kind; those of making the
 /// supports, the leader and the net.
 pub fn exact_from_record(k: &Kernel, rec: &ExactRoundRecord) -> Result<Surface> {
-    rec.validate().map_err(|e| SolidError::invalid_input(OP_EXACT_FROM, e.reason))?;
+    rec.validate()
+        .map_err(|e| SolidError::invalid_input(OP_EXACT_FROM, e.reason))?;
     let mut supports = Vec::new();
     for s in &rec.supports {
         supports.push(match s {
@@ -414,14 +498,23 @@ pub fn exact_from_record(k: &Kernel, rec: &ExactRoundRecord) -> Result<Surface> 
                 let form = surface_of(form)?;
                 match kind_of(*kind) {
                     None => Surface::from(form),
-                    Some(kind) => AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form))?,
+                    Some(kind) => {
+                        AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form))?
+                    }
                 }
             }
-            SupportRecord::Blend(_) => return Err(SolidError::invalid_input(OP_EXACT_FROM, "an exact round's supports are faces")),
+            SupportRecord::Blend(_) => {
+                return Err(SolidError::invalid_input(
+                    OP_EXACT_FROM,
+                    "an exact round's supports are faces",
+                ))
+            }
         });
     }
     let form = surface_of(&rec.net.form)?;
-    let analytic = |kind: SupportKind, form: BSplineSurface| AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form));
+    let analytic = |kind: SupportKind, form: BSplineSurface| {
+        AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form))
+    };
     let mut net = match rec.net.kind {
         ExactNetKindRecord::Plane => analytic(SupportKind::Plane, form)?,
         ExactNetKindRecord::Cylinder => analytic(SupportKind::Cylinder, form)?,
@@ -434,7 +527,10 @@ pub fn exact_from_record(k: &Kernel, rec: &ExactRoundRecord) -> Result<Surface> 
     };
     let i = &rec.inputs;
     let inputs = ClassInputs {
-        uv: [Point2::new(i.uv[0][0], i.uv[0][1]), Point2::new(i.uv[1][0], i.uv[1][1])],
+        uv: [
+            Point2::new(i.uv[0][0], i.uv[0][1]),
+            Point2::new(i.uv[1][0], i.uv[1][1]),
+        ],
         offsets: i.offsets,
         centre: Point3::new(i.centre[0], i.centre[1], i.centre[2]),
         tol: i.tol,
@@ -458,7 +554,10 @@ pub fn exact_from_record(k: &Kernel, rec: &ExactRoundRecord) -> Result<Surface> 
         // a ball patch's sphere: the ball of its point class, from its supports
         let blend = classify_supports(k, [s0, s1], &inputs)?;
         if class != ExactClass::Point || blend.spine != BlendSpine::Point {
-            return Err(SolidError::invalid_input(OP_EXACT_FROM, "a ball patch is the net of a point class"));
+            return Err(SolidError::invalid_input(
+                OP_EXACT_FROM,
+                "a ball patch is the net of a point class",
+            ));
         }
         let SurfaceKind::BSpline(form) = net.kind() else {
             return Err(SolidError::sm_err(OP_EXACT_FROM));
@@ -466,10 +565,16 @@ pub fn exact_from_record(k: &Kernel, rec: &ExactRoundRecord) -> Result<Surface> 
         net = Surface::from(BallPatch::create(form, blend.point, blend.radius)?);
     }
     let mut round = match (class, &rec.chamfer) {
-        (ExactClass::Chord, Some(c)) => ExactRound::chord(k, [s0, s1], chamfer_of(c)?, leader.as_ref(), inputs)?,
+        (ExactClass::Chord, Some(c)) => {
+            ExactRound::chord(k, [s0, s1], chamfer_of(c)?, leader.as_ref(), inputs)?
+        }
         _ => ExactRound::create(k, class, [s0, s1], rec.radius, leader.as_ref(), inputs)?,
     };
-    round.map = LeaderMap { a: rec.leader_map.a, b: rec.leader_map.b, along_v: rec.leader_map.along_v };
+    round.map = LeaderMap {
+        a: rec.leader_map.a,
+        b: rec.leader_map.b,
+        along_v: rec.leader_map.along_v,
+    };
     net.set_exact_round(Some(round));
     Ok(net)
 }
@@ -494,7 +599,9 @@ fn chamfer_record(c: ChamferDefinition) -> ChamferRecord {
     ChamferRecord {
         size: match c.size {
             ChamferSize::Distances(x) => ChamferSizeRecord::Distances(x),
-            ChamferSize::DistanceAngle { distance, angle } => ChamferSizeRecord::DistanceAngle { distance, angle },
+            ChamferSize::DistanceAngle { distance, angle } => {
+                ChamferSizeRecord::DistanceAngle { distance, angle }
+            }
             ChamferSize::Chord(l) => ChamferSizeRecord::Chord(l),
         },
         wedge: c.wedge,
@@ -506,7 +613,9 @@ fn chamfer_of(c: &ChamferRecord) -> Result<ChamferDefinition> {
     ChamferDefinition::new(
         match c.size {
             ChamferSizeRecord::Distances(x) => ChamferSize::Distances(x),
-            ChamferSizeRecord::DistanceAngle { distance, angle } => ChamferSize::DistanceAngle { distance, angle },
+            ChamferSizeRecord::DistanceAngle { distance, angle } => {
+                ChamferSize::DistanceAngle { distance, angle }
+            }
             ChamferSizeRecord::Chord(l) => ChamferSize::Chord(l),
         },
         c.wedge,
@@ -525,7 +634,10 @@ const OP_CORNER_FROM: &str = "surface::procedural_blend::convert::corner_from_re
 /// supports and forms.
 pub fn corner_to_record(k: &Kernel, surface: &Surface) -> Result<CornerRecord> {
     let Some(BlendRef::Corner { corner, net }) = surface.procedural_blend() else {
-        return Err(SolidError::invalid_input(OP_CORNER_TO, "the surface is not a corner's face"));
+        return Err(SolidError::invalid_input(
+            OP_CORNER_TO,
+            "the surface is not a corner's face",
+        ));
     };
     let xyz = |p: Point3| [p.x, p.y, p.z];
     let face_net = || support_record(k, net, 1);
@@ -533,7 +645,10 @@ pub fn corner_to_record(k: &Kernel, surface: &Surface) -> Result<CornerRecord> {
         // the Ball's patch is recorded as its B-rep face, its sphere the face's `BallPatch`
         // label over its net, and read back certified by solidcore-convert's `ball_patch`
         CornerDefinition::Ball(_) => {
-            return Err(SolidError::invalid_input(OP_CORNER_TO, "a ball's patch is recorded as its B-rep face, not as a corner record"))
+            return Err(SolidError::invalid_input(
+                OP_CORNER_TO,
+                "a ball's patch is recorded as its B-rep face, not as a corner record",
+            ))
         }
         CornerDefinition::Swept(d) => CornerRecord::Swept(SweptCornerRecord {
             common: support_record(k, &d.common, 1)?,
@@ -555,7 +670,15 @@ pub fn corner_to_record(k: &Kernel, surface: &Surface) -> Result<CornerRecord> {
                 return Err(SolidError::sm_err(OP_CORNER_TO));
             };
             CornerRecord::Setback(SetbackCornerRecord {
-                faces: fill.faces.iter().map(|f| PlaneRecord { point: xyz(f.point), normal: xyz(f.normal), quadric: quadric_record(f) }).collect(),
+                faces: fill
+                    .faces
+                    .iter()
+                    .map(|f| PlaneRecord {
+                        point: xyz(f.point),
+                        normal: xyz(f.normal),
+                        quadric: quadric_record(f),
+                    })
+                    .collect(),
                 rounds: fill
                     .rounds
                     .iter()
@@ -606,10 +729,15 @@ fn corner_surface_of(k: &Kernel, s: &SupportRecord) -> Result<Surface> {
             let form = surface_of(form)?;
             match kind_of(*kind) {
                 None => Ok(Surface::from(form)),
-                Some(kind) => AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form)),
+                Some(kind) => {
+                    AnalyticSupport::derive(k, kind, &form).and_then(|a| a.build(k, form))
+                }
             }
         }
-        SupportRecord::Blend(_) => Err(SolidError::invalid_input(OP_CORNER_FROM, "a corner's face is a NURBS form")),
+        SupportRecord::Blend(_) => Err(SolidError::invalid_input(
+            OP_CORNER_FROM,
+            "a corner's face is a NURBS form",
+        )),
     }
 }
 
@@ -622,7 +750,8 @@ fn corner_surface_of(k: &Kernel, s: &SupportRecord) -> Result<Surface> {
 /// `InvalidInput` for a record its structural check refuses ([`CornerRecord::validate`])
 /// or a form not of its label's kind; those of making the supports, curves and net.
 pub fn corner_from_record(k: &Kernel, rec: &CornerRecord) -> Result<Surface> {
-    rec.validate().map_err(|e| SolidError::invalid_input(OP_CORNER_FROM, e.reason))?;
+    rec.validate()
+        .map_err(|e| SolidError::invalid_input(OP_CORNER_FROM, e.reason))?;
     let p = |a: [f64; 3]| Point3::new(a[0], a[1], a[2]);
     let (net, definition) = match rec {
         CornerRecord::Swept(r) => (
@@ -637,9 +766,14 @@ pub fn corner_from_record(k: &Kernel, rec: &CornerRecord) -> Result<Surface> {
                 r.tol,
             )?,
         ),
-        CornerRecord::End(r) => {
-            (&r.net, CornerDefinition::end(k, &corner_surface_of(k, &r.support)?, r.boundary.iter().map(curve_of).collect::<Result<_>>()?)?)
-        }
+        CornerRecord::End(r) => (
+            &r.net,
+            CornerDefinition::end(
+                k,
+                &corner_surface_of(k, &r.support)?,
+                r.boundary.iter().map(curve_of).collect::<Result<_>>()?,
+            )?,
+        ),
         CornerRecord::Setback(r) => {
             let mut surfaces = Vec::with_capacity(r.rounds.len());
             for round in &r.rounds {
@@ -654,15 +788,30 @@ pub fn corner_from_record(k: &Kernel, rec: &CornerRecord) -> Result<Surface> {
                 .zip(&surfaces)
                 .map(|(round, surface)| Round {
                     surface,
-                    along: if round.along_u { SurfParamType::U } else { SurfParamType::V },
+                    along: if round.along_u {
+                        SurfParamType::U
+                    } else {
+                        SurfParamType::V
+                    },
                     end: round.end,
                     corner_above: round.corner_above,
                 })
                 .collect();
             let faces: Vec<Face> = r.faces.iter().map(setback_face_of).collect();
-            let fill = SetbackFill::create(k, &faces, &rounds, r.order as usize, r.tol, r.convex, r.containment)?;
+            let fill = SetbackFill::create(
+                k,
+                &faces,
+                &rounds,
+                r.order as usize,
+                r.tol,
+                r.convex,
+                r.containment,
+            )?;
             let mut net = Surface::from(surface_of(&r.net)?);
-            net.set_corner_definition(CornerDefinition::setback(std::sync::Arc::new(fill), r.patch as usize)?);
+            net.set_corner_definition(CornerDefinition::setback(
+                std::sync::Arc::new(fill),
+                r.patch as usize,
+            )?);
             return Ok(net);
         }
         CornerRecord::Mixed(r) => {
@@ -673,7 +822,10 @@ pub fn corner_from_record(k: &Kernel, rec: &CornerRecord) -> Result<Surface> {
             let blends = [blend(&r.blends[0])?, blend(&r.blends[1])?];
             let sides: Vec<Side> = r.sides.iter().map(side_of).collect();
             let Ok(sides) = <[Side; 4]>::try_from(sides) else {
-                return Err(SolidError::invalid_input(OP_CORNER_FROM, "a mixed face has four sides"));
+                return Err(SolidError::invalid_input(
+                    OP_CORNER_FROM,
+                    "a mixed face has four sides",
+                ));
             };
             let mut net = Surface::from(surface_of(&r.net)?);
             net.set_corner_definition(CornerDefinition::mixed(
@@ -682,7 +834,11 @@ pub fn corner_from_record(k: &Kernel, rec: &CornerRecord) -> Result<Surface> {
                 &corner_surface_of(k, &r.common)?,
                 sides,
                 (r.bilinear, r.transposed),
-                (r.blend as usize, r.trim_side as usize, bezier_of(&r.trim_uv)),
+                (
+                    r.blend as usize,
+                    r.trim_side as usize,
+                    bezier_of(&r.trim_uv),
+                ),
                 r.conic_side as usize,
                 r.tol,
             )?);
@@ -717,7 +873,13 @@ fn quadric_record(f: &Face) -> Option<QuadricRecord> {
         FaceKind::Cone => QuadricKindRecord::Cone,
         FaceKind::Sphere => QuadricKindRecord::Sphere,
     };
-    Some(QuadricRecord { kind, axis: [f.axis.x, f.axis.y, f.axis.z], radius: f.radius, slope: f.slope, side: f.side })
+    Some(QuadricRecord {
+        kind,
+        axis: [f.axis.x, f.axis.y, f.axis.z],
+        radius: f.radius,
+        slope: f.slope,
+        side: f.side,
+    })
 }
 
 /// A Setback face from its record: its plane, or the quadric it is (#2343).
@@ -742,12 +904,18 @@ fn setback_face_of(f: &PlaneRecord) -> Face {
 }
 
 fn bezier_record(c: &Crv) -> BezierCurveRecord {
-    BezierCurveRecord { brk: c.brk.clone(), seg: c.seg.clone() }
+    BezierCurveRecord {
+        brk: c.brk.clone(),
+        seg: c.seg.clone(),
+    }
 }
 
 /// The piecewise Bezier curve a record holds.
 fn bezier_of(r: &BezierCurveRecord) -> Crv {
-    Crv { brk: r.brk.clone(), seg: r.seg.clone() }
+    Crv {
+        brk: r.brk.clone(),
+        seg: r.seg.clone(),
+    }
 }
 
 /// A Mixed side's record.
@@ -792,7 +960,10 @@ const OP_DRAFT_TO: &str = "surface::procedural_blend::convert::draft_to_record";
 /// `InvalidInput` for a surface that is not a drafted face's; those of the forms.
 pub fn draft_to_record(k: &Kernel, surface: &Surface) -> Result<DraftRecord> {
     let Some(BlendRef::Draft { draft, net }) = surface.procedural_blend() else {
-        return Err(SolidError::invalid_input(OP_DRAFT_TO, "the surface is not a drafted face's"));
+        return Err(SolidError::invalid_input(
+            OP_DRAFT_TO,
+            "the surface is not a drafted face's",
+        ));
     };
     let xyz = |p: Point3| [p.x, p.y, p.z];
     let d = draft.draft();
@@ -815,9 +986,19 @@ pub fn draft_to_record(k: &Kernel, surface: &Surface) -> Result<DraftRecord> {
 /// `InvalidInput` for a record its structural check refuses ([`DraftRecord::validate`]) or
 /// a form not of its label's kind; those of making the surfaces.
 pub fn draft_from_record(k: &Kernel, rec: &DraftRecord) -> Result<Surface> {
-    rec.validate().map_err(|e| SolidError::invalid_input("surface::procedural_blend::convert::draft_from_record", e.reason))?;
+    rec.validate().map_err(|e| {
+        SolidError::invalid_input(
+            "surface::procedural_blend::convert::draft_from_record",
+            e.reason,
+        )
+    })?;
     let p = |a: [f64; 3]| Point3::new(a[0], a[1], a[2]);
-    let draft = crate::offset::draft::Draft::from_parts(p(rec.neutral_origin), p(rec.neutral_normal), p(rec.pull), rec.angle)?;
+    let draft = crate::offset::draft::Draft::from_parts(
+        p(rec.neutral_origin),
+        p(rec.neutral_normal),
+        p(rec.pull),
+        rec.angle,
+    )?;
     let source = corner_surface_of(k, &rec.source)?;
     let definition = crate::offset::draft::DraftDefinition::create(k, &source, rec.outward, draft)?;
     let mut net = corner_surface_of(k, &rec.net)?;

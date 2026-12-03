@@ -94,7 +94,11 @@ fn deref(what: &'static str) -> SolidError {
 }
 
 fn sm_err() -> SolidError {
-    SolidError::Upstream { code: SM_ERR, operation: OP, entity: None }
+    SolidError::Upstream {
+        code: SM_ERR,
+        operation: OP,
+        entity: None,
+    }
 }
 
 /// The edge's curve; upstream dereferences a null curve pointer.
@@ -108,12 +112,16 @@ fn tangent(pv: &[Vec3]) -> Result<Vec3> {
 }
 
 fn set_none<T>(list: &mut [Option<T>], i: usize) -> Result<()> {
-    *list.get_mut(i).ok_or_else(|| SolidError::invalid_input(OP, "index outside the list"))? = None;
+    *list
+        .get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(OP, "index outside the list"))? = None;
     Ok(())
 }
 
 fn at<T: Copy>(list: &[T], i: usize) -> Result<T> {
-    list.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP, "index outside the list"))
+    list.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP, "index outside the list"))
 }
 
 /// (not upstream, #2506) A lamina edge pair the edge gluing is about to glue, seen round
@@ -150,7 +158,14 @@ impl RadialGlue {
     /// coincident with `first` ([`Self::coincident`]) are not on it and are left out;
     /// with none left the pair is the only one there and does not cross. Nor does it
     /// when two of the edges on the curve belong to one face (see [`RadialGlue`]).
-    fn crosses(&self, k: &mut Kernel, b: &mut Brep, first: (EdgeId, f64), second: (EdgeId, f64), others: &[EdgeId]) -> Result<bool> {
+    fn crosses(
+        &self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        first: (EdgeId, f64),
+        second: (EdgeId, f64),
+        others: &[EdgeId],
+    ) -> Result<bool> {
         let mut on_curve = Vec::new();
         for &o in others {
             if let Some(t) = self.coincident(k, b, first, o)? {
@@ -161,7 +176,10 @@ impl RadialGlue {
             return Ok(false);
         }
         let mut faces = Vec::new();
-        for e in [first.0, second.0].into_iter().chain(on_curve.iter().map(|&(o, _)| o)) {
+        for e in [first.0, second.0]
+            .into_iter()
+            .chain(on_curve.iter().map(|&(o, _)| o))
+        {
             for f in edge::faces(b, e, None)? {
                 if faces.contains(&f) {
                     return Ok(false);
@@ -195,11 +213,28 @@ impl RadialGlue {
     /// and, unless both are lines between the same vertices, stays within it over the
     /// whole edge (five samples, then the precise distance unless [`Self::fast`]). A
     /// curve that only touches `e`'s at the point is not on it.
-    fn coincident(&self, k: &mut Kernel, b: &Brep, (e, t): (EdgeId, f64), o: EdgeId) -> Result<Option<f64>> {
-        let tol = smos_max(self.tolerance, edge::tolerance(b, o)? + edge::tolerance(b, e)?);
+    fn coincident(
+        &self,
+        k: &mut Kernel,
+        b: &Brep,
+        (e, t): (EdgeId, f64),
+        o: EdgeId,
+    ) -> Result<Option<f64>> {
+        let tol = smos_max(
+            self.tolerance,
+            edge::tolerance(b, o)? + edge::tolerance(b, e)?,
+        );
         let o_ivl = edge::interval(b, o)?;
         let o_curve = curve_of(b, o)?;
-        let dropped = match o_curve.drop_point(k, &o_ivl, self.point, None, tol, Some(o_ivl.mid()), SolverOperation::Minimize) {
+        let dropped = match o_curve.drop_point(
+            k,
+            &o_ivl,
+            self.point,
+            None,
+            tol,
+            Some(o_ivl.mid()),
+            SolverOperation::Minimize,
+        ) {
             Ok(d) if d.success && d.distance <= tol => d,
             Err(err) if err.is_unported_or_cancelled() => return Err(err),
             // no drop point within the tolerance: not on the curve
@@ -207,7 +242,11 @@ impl RadialGlue {
         };
         let e_ivl = edge::interval(b, e)?;
         let e_curve = curve_of(b, e)?;
-        if e_curve.degree()? == 1 && e_curve.number_natural_knots(k)? == 4 && o_curve.degree()? == 1 && o_curve.number_natural_knots(k)? == 4 {
+        if e_curve.degree()? == 1
+            && e_curve.number_natural_knots(k)? == 4
+            && o_curve.degree()? == 1
+            && o_curve.number_natural_knots(k)? == 4
+        {
             return Ok(Some(dropped.parameter));
         }
         let (mut o_start, mut o_end) = (o_ivl.min(), o_ivl.max());
@@ -218,7 +257,9 @@ impl RadialGlue {
         }
         let samples: &[u64] = if self.fast { &[5] } else { &[5, 0] };
         for &n in samples {
-            let d = e_curve.curve_max_distance_between(k, &e_ivl, o_curve, o_start, o_end, n, Some(tol))?.distance;
+            let d = e_curve
+                .curve_max_distance_between(k, &e_ivl, o_curve, o_start, o_end, n, Some(tol))?
+                .distance;
             if d > tol {
                 return Ok(None);
             }
@@ -230,7 +271,10 @@ impl RadialGlue {
     /// binormal of the edge's first edge use, which points into the face whichever face
     /// use it is in.
     fn leaving(k: &Kernel, b: &mut Brep, (e, t): (EdgeId, f64)) -> Result<Vec3> {
-        let eu = edge::edgeuses(b, e, None, None)?.first().copied().ok_or_else(|| deref("lamina edge without edge use"))?;
+        let eu = edge::edgeuses(b, e, None, None)?
+            .first()
+            .copied()
+            .ok_or_else(|| deref("lamina edge without edge use"))?;
         Ok(evaluate_binormal(k, b, eu, t, true, &BinormalOptions::default())?.binormal)
     }
 }
@@ -238,14 +282,24 @@ impl RadialGlue {
 /// `SmCurve::CalculateBoundingBox(ivl, &box)` of the edge's curve over its interval.
 fn edge_box(k: &Kernel, b: &Brep, e: EdgeId) -> Result<Extent3d> {
     curve_of(b, e)?
-        .calculate_bounding_box(k, &edge::interval(b, e)?, BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() }, true)?
+        .calculate_bounding_box(
+            k,
+            &edge::interval(b, e)?,
+            BoundingBoxRequest {
+                normal: true,
+                ..BoundingBoxRequest::default()
+            },
+            true,
+        )?
         .normal
         .ok_or_else(sm_err)
 }
 
 /// `SmCurve::ApproximateLength(edge interval, samples)` of the edge's curve.
 fn edge_length(k: &Kernel, b: &Brep, e: EdgeId, samples: usize) -> Result<f64> {
-    Ok(curve_of(b, e)?.approximate_length(k, &edge::interval(b, e)?, samples, false)?.0)
+    Ok(curve_of(b, e)?
+        .approximate_length(k, &edge::interval(b, e)?, samples, false)?
+        .0)
 }
 
 fn add_unique<T: PartialEq>(list: &mut Vec<T>, item: T) {
@@ -385,8 +439,11 @@ impl Stitch<'_> {
         }
 
         // (the candidate marking upstream is commented out)
-        let mut cand_edges: Vec<EdgeId> = candidate_edges.map(<[EdgeId]>::to_vec).unwrap_or_default();
-        let mut cand_vertices: Vec<VertexId> = candidate_vertices.map(<[VertexId]>::to_vec).unwrap_or_default();
+        let mut cand_edges: Vec<EdgeId> =
+            candidate_edges.map(<[EdgeId]>::to_vec).unwrap_or_default();
+        let mut cand_vertices: Vec<VertexId> = candidate_vertices
+            .map(<[VertexId]>::to_vec)
+            .unwrap_or_default();
         let mut modified_faces: Vec<FaceId> = Vec::new();
         let mut has_wire_vertex = false;
 
@@ -469,7 +526,9 @@ impl Stitch<'_> {
                 for &v in &vertices {
                     // If we are making a manifold solid only stitch lamina and wire
                     // topology. [B311]
-                    if self.making_manifold_solid && !(vertex::is_lamina_vertex(b, v)? || vertex::is_wire_vertex(b, v)?) {
+                    if self.making_manifold_solid
+                        && !(vertex::is_lamina_vertex(b, v)? || vertex::is_wire_vertex(b, v)?)
+                    {
                         continue;
                     }
 
@@ -485,7 +544,9 @@ impl Stitch<'_> {
 
                         // If we are making a manifold solid only stitch lamina and wire
                         // topology. [B311]
-                        if self.making_manifold_solid && !(edge::is_lamina(b, e)? || edge::is_wire(b, e)?) {
+                        if self.making_manifold_solid
+                            && !(edge::is_lamina(b, e)? || edge::is_wire(b, e)?)
+                        {
                             continue;
                         }
 
@@ -498,14 +559,17 @@ impl Stitch<'_> {
                         }
 
                         // split edges when vertex is within tolerance
-                        let this_tol = smos_max(tol_3d, vertex::tolerance(b, v)? + edge::tolerance(b, e)?);
-                        let split = self.edit_test_and_split_edge(k, b, e, vertex::point(b, v)?, this_tol)?;
+                        let this_tol =
+                            smos_max(tol_3d, vertex::tolerance(b, v)? + edge::tolerance(b, e)?);
+                        let split =
+                            self.edit_test_and_split_edge(k, b, e, vertex::point(b, v)?, this_tol)?;
 
                         // when split created a new vertex
                         if let Some(new_v) = split.new_vertex {
                             // set new vertex tolerance (SM_USE_OLDTOL) and add it to the
                             // candidates
-                            let new_tol = smos_max(vertex::tolerance(b, v)?, vertex::tolerance(b, new_v)?);
+                            let new_tol =
+                                smos_max(vertex::tolerance(b, v)?, vertex::tolerance(b, new_v)?);
                             vertex::set_tolerance(b, new_v, zone_tol3d(k, new_tol), true, true)?;
                             more_work_needed = true;
 
@@ -519,7 +583,11 @@ impl Stitch<'_> {
                         if let Some(new_e) = split.new_edge {
                             // add new edge->curve to edge spatial tree
                             let ebox = edge_box(k, b, new_e)?;
-                            edge_tree.add_to_spatial_tree(&ebox, Some(new_e), NodeGeomType::default())?;
+                            edge_tree.add_to_spatial_tree(
+                                &ebox,
+                                Some(new_e),
+                                NodeGeomType::default(),
+                            )?;
 
                             cand_edges.push(new_e);
                             if !candidate_edge {
@@ -539,7 +607,8 @@ impl Stitch<'_> {
 
             // for every vertex - label lamina vertices and store common line
             // projection parameter for later sorting
-            let mut vertices: Vec<Option<VertexId>> = bp1::vertices(b, None)?.into_iter().map(Some).collect();
+            let mut vertices: Vec<Option<VertexId>> =
+                bp1::vertices(b, None)?.into_iter().map(Some).collect();
             let mut is_lamina_vertex: Vec<bool> = Vec::new();
             let mut sort_param: Vec<f64> = Vec::new();
             for &v in vertices.iter().flatten() {
@@ -555,7 +624,11 @@ impl Stitch<'_> {
             // sorted index of the vertices by projection parameter; sort only lamina
             // vertices when making manifold solids, unless there's a wire vertex
             let skip_non_lamina = !has_wire_vertex && self.making_manifold_solid;
-            let sorted = sort_by_param(vertices.len(), |ii| skip_non_lamina && !is_lamina_vertex.get(ii).copied().unwrap_or(false), &sort_param)?;
+            let sorted = sort_by_param(
+                vertices.len(),
+                |ii| skip_non_lamina && !is_lamina_vertex.get(ii).copied().unwrap_or(false),
+                &sort_param,
+            )?;
 
             // for every vertex - build list of coincident vertices, then stitch (glue
             // or squeeze) them
@@ -581,7 +654,10 @@ impl Stitch<'_> {
                         continue;
                     };
 
-                    let test_tol = smos_max(tol_3d, vertex::tolerance(b, test_v)? + vertex::tolerance(b, v)?);
+                    let test_tol = smos_max(
+                        tol_3d,
+                        vertex::tolerance(b, test_v)? + vertex::tolerance(b, v)?,
+                    );
 
                     // done looking when pTestV is too far along the vector
                     if tv_param - v_param > test_tol {
@@ -606,7 +682,10 @@ impl Stitch<'_> {
 
                 // when stitching is restricted to a candidate list and pV is not on it,
                 // keep only the coincident vertices on the list
-                if candidate_vertices.is_some() && !coin_vertices.is_empty() && !cand_vertices.contains(&v) {
+                if candidate_vertices.is_some()
+                    && !coin_vertices.is_empty()
+                    && !cand_vertices.contains(&v)
+                {
                     coin_vertices.retain(|cv| cand_vertices.contains(cv));
                 }
 
@@ -626,11 +705,18 @@ impl Stitch<'_> {
                     let dist_to_v = vertex::point(b, v)?.distance(vertex::point(b, cv)?);
 
                     // select the vertex to keep
-                    let choice = self.callback().select_topology_to_keep(k, b, EntityRef::Vertex(v), EntityRef::Vertex(cv), dist_to_v)?;
+                    let choice = self.callback().select_topology_to_keep(
+                        k,
+                        b,
+                        EntityRef::Vertex(v),
+                        EntityRef::Vertex(cv),
+                        dist_to_v,
+                    )?;
 
                     // skip vertices farther apart than allowed stitching tolerance +
                     // vertex tolerances
-                    let this_tol = smos_max(tol_3d, vertex::tolerance(b, v)? + vertex::tolerance(b, cv)?);
+                    let this_tol =
+                        smos_max(tol_3d, vertex::tolerance(b, v)? + vertex::tolerance(b, cv)?);
                     if choice.max_distance > this_tol {
                         if let Some(min_gap) = out.min_unstitched_vert_gap.as_mut() {
                             if dist_to_v < *min_gap {
@@ -640,7 +726,8 @@ impl Stitch<'_> {
                         continue; // Don't stitch it if distance gets too big.
                     }
 
-                    let (do_glue, do_squeeze, squeeze_edge) = glue_or_squeeze(k, b, v, cv, dist_to_v)?;
+                    let (do_glue, do_squeeze, squeeze_edge) =
+                        glue_or_squeeze(k, b, v, cv, dist_to_v)?;
 
                     // skip squeezing vertices when m_bSqueezeSmallEdges is FALSE
                     if do_squeeze && !self.squeeze_small_edges {
@@ -673,7 +760,15 @@ impl Stitch<'_> {
             // next: glue edges; because vertices have been glued, all edge pairs to be
             // glued are connected to common vertices at both their ends.
             for v in bp1::vertices(b, None)? {
-                self.glue_edges_at_vertex(k, b, v, candidate_edges.is_some(), &mut cand_edges, &mut modified_faces, out)?;
+                self.glue_edges_at_vertex(
+                    k,
+                    b,
+                    v,
+                    candidate_edges.is_some(),
+                    &mut cand_edges,
+                    &mut modified_faces,
+                    out,
+                )?;
             }
         }
 
@@ -688,7 +783,13 @@ impl Stitch<'_> {
         if out.stitched_edges > 0 {
             ignore_status(self.edit_brep_pre_edit(k, b))?;
             for f in bp1::faces(b, None)? {
-                ignore_status(self.edit_face_notify(b, f, NotifyOperation::PreEdit, Some(EntityRef::Face(f)), None))?;
+                ignore_status(self.edit_face_notify(
+                    b,
+                    f,
+                    NotifyOperation::PreEdit,
+                    Some(EntityRef::Face(f)),
+                    None,
+                ))?;
             }
         }
 
@@ -697,7 +798,14 @@ impl Stitch<'_> {
         if self.do_region_nesting && bp1::regions(b, None)?.len() > 1 {
             let old = b.editing_enabled();
             b.set_editing_enabled(false);
-            let r = find_and_set_infinite_region_with_identity(k, b, self.query_identity, None, SetRegionVoidType::InfiniteRegionSwap, None);
+            let r = find_and_set_infinite_region_with_identity(
+                k,
+                b,
+                self.query_identity,
+                None,
+                SetRegionVoidType::InfiniteRegionSwap,
+                None,
+            );
             b.set_editing_enabled(old);
             r?;
         }
@@ -730,12 +838,16 @@ impl Stitch<'_> {
         while !done_with_vertex {
             passes += 1;
             if passes > bound {
-                return Err(SolidError::invalid_input(OP, "edge glue rescan bound exceeded"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "edge glue rescan bound exceeded",
+                ));
             }
             done_with_vertex = true;
 
             // get all edges connected to this vertex
-            let mut v_edges: Vec<Option<EdgeId>> = vertex::edges(b, v, None)?.into_iter().map(Some).collect();
+            let mut v_edges: Vec<Option<EdgeId>> =
+                vertex::edges(b, v, None)?.into_iter().map(Some).collect();
 
             // for every vertex->edge[jj]
             for jj in 0..v_edges.len() {
@@ -756,12 +868,15 @@ impl Stitch<'_> {
                         continue;
                     };
 
-                    if self.making_manifold_solid && !(edge::is_lamina(b, test_e)? || edge::is_wire(b, test_e)?) {
+                    if self.making_manifold_solid
+                        && !(edge::is_lamina(b, test_e)? || edge::is_wire(b, test_e)?)
+                    {
                         continue;
                     }
 
                     // skip edges that don't share common vertices on both ends
-                    if edge::other_vertex(b, e, Some(v))? != edge::other_vertex(b, test_e, Some(v))? {
+                    if edge::other_vertex(b, e, Some(v))? != edge::other_vertex(b, test_e, Some(v))?
+                    {
                         continue;
                     }
 
@@ -777,16 +892,29 @@ impl Stitch<'_> {
                     let te_curve = curve_of(b, test_e)?;
 
                     // select new tolerance
-                    let this_tol = smos_max(tol_3d, edge::tolerance(b, test_e)? + edge::tolerance(b, e)?);
+                    let this_tol =
+                        smos_max(tol_3d, edge::tolerance(b, test_e)? + edge::tolerance(b, e)?);
 
                     let mid_pnt = e_curve.evaluate_point(k, e_ivl.evaluate(0.5))?;
 
                     // If we're finding pdMinUnstitchedEdgeGap, collect every solution.
                     let guess = te_ivl.mid();
-                    let drop_tol = if out.min_unstitched_edge_gap.is_none() { this_tol } else { BIG_DOUBLE };
+                    let drop_tol = if out.min_unstitched_edge_gap.is_none() {
+                        this_tol
+                    } else {
+                        BIG_DOUBLE
+                    };
 
                     // skip edge pair if pE->midPoint is not within tolerance of pTestE
-                    let dropped = match te_curve.drop_point(k, &te_ivl, mid_pnt, None, drop_tol, Some(guess), SolverOperation::Minimize) {
+                    let dropped = match te_curve.drop_point(
+                        k,
+                        &te_ivl,
+                        mid_pnt,
+                        None,
+                        drop_tol,
+                        Some(guess),
+                        SolverOperation::Minimize,
+                    ) {
                         Ok(d) if d.success => d,
                         Err(err) if err.is_unported_or_cancelled() => return Err(err),
                         // no drop point, or a failing status
@@ -816,12 +944,23 @@ impl Stitch<'_> {
                     }
 
                     // skip edge pairs not within tolerance of one another
-                    let edges_are_lines = (e_curve.degree()? == 1 && e_curve.number_natural_knots(k)? == 4)
+                    let edges_are_lines = (e_curve.degree()? == 1
+                        && e_curve.number_natural_knots(k)? == 4)
                         && (te_curve.degree()? == 1 && te_curve.number_natural_knots(k)? == 4);
                     dist_to_curve = 0.0;
                     if !edges_are_lines {
                         // do a quick 5 point distance check
-                        dist_to_curve = e_curve.curve_max_distance_between(k, &e_ivl, te_curve, t_start, t_end, 5, Some(this_tol))?.distance;
+                        dist_to_curve = e_curve
+                            .curve_max_distance_between(
+                                k,
+                                &e_ivl,
+                                te_curve,
+                                t_start,
+                                t_end,
+                                5,
+                                Some(this_tol),
+                            )?
+                            .distance;
                         if dist_to_curve > this_tol {
                             if let Some(min_gap) = out.min_unstitched_edge_gap.as_mut() {
                                 if dist_to_curve < *min_gap {
@@ -833,7 +972,17 @@ impl Stitch<'_> {
 
                         // when asked - do a precise distance check
                         if !self.fast_edge_compare {
-                            dist_to_curve = e_curve.curve_max_distance_between(k, &e_ivl, te_curve, t_start, t_end, 0, Some(this_tol))?.distance;
+                            dist_to_curve = e_curve
+                                .curve_max_distance_between(
+                                    k,
+                                    &e_ivl,
+                                    te_curve,
+                                    t_start,
+                                    t_end,
+                                    0,
+                                    Some(this_tol),
+                                )?
+                                .distance;
                             if dist_to_curve > this_tol {
                                 if let Some(min_gap) = out.min_unstitched_edge_gap.as_mut() {
                                     if dist_to_curve < *min_gap {
@@ -853,13 +1002,25 @@ impl Stitch<'_> {
                             if o != e
                                 && o != test_e
                                 && edge::is_lamina(b, o)?
-                                && edge::other_vertex(b, o, Some(v))? == edge::other_vertex(b, e, Some(v))?
+                                && edge::other_vertex(b, o, Some(v))?
+                                    == edge::other_vertex(b, e, Some(v))?
                             {
                                 others.push(o);
                             }
                         }
-                        let glue = RadialGlue { point: mid_pnt, axis: tangent(&pv)?, tolerance: tol_3d, fast: self.fast_edge_compare };
-                        if glue.crosses(k, b, (e, e_ivl.evaluate(0.5)), (test_e, dropped.parameter), &others)? {
+                        let glue = RadialGlue {
+                            point: mid_pnt,
+                            axis: tangent(&pv)?,
+                            tolerance: tol_3d,
+                            fast: self.fast_edge_compare,
+                        };
+                        if glue.crosses(
+                            k,
+                            b,
+                            (e, e_ivl.evaluate(0.5)),
+                            (test_e, dropped.parameter),
+                            &others,
+                        )? {
                             continue;
                         }
                     }
@@ -870,7 +1031,13 @@ impl Stitch<'_> {
                     }
 
                     // skip edges farther apart than the dMaxDistance
-                    let choice = self.callback().select_topology_to_keep(k, b, EntityRef::Edge(e), EntityRef::Edge(test_e), this_tol)?;
+                    let choice = self.callback().select_topology_to_keep(
+                        k,
+                        b,
+                        EntityRef::Edge(e),
+                        EntityRef::Edge(test_e),
+                        this_tol,
+                    )?;
                     if choice.max_distance > this_tol {
                         if let Some(min_gap) = out.min_unstitched_edge_gap.as_mut() {
                             if choice.max_distance < *min_gap {
@@ -881,7 +1048,11 @@ impl Stitch<'_> {
                     }
 
                     // branch on which edge to keep
-                    let (keep, delete, deleted_slot) = if choice.keep_first { (e, test_e, kk) } else { (test_e, e, jj) };
+                    let (keep, delete, deleted_slot) = if choice.keep_first {
+                        (e, test_e, kk)
+                    } else {
+                        (test_e, e, jj)
+                    };
                     // place every deleted edge's face on ModifiedFaces list
                     for f in edge::faces(b, delete, None)? {
                         add_unique(modified_faces, f);
@@ -898,7 +1069,9 @@ impl Stitch<'_> {
                     ) {
                         Ok(()) => {
                             if !choice.keep_first {
-                                *v_edges.get_mut(jj).ok_or_else(|| deref("index outside the list"))? = Some(test_e);
+                                *v_edges
+                                    .get_mut(jj)
+                                    .ok_or_else(|| deref("index outside the list"))? = Some(test_e);
                                 e = test_e;
                             }
                             set_none(&mut v_edges, kk)?;
@@ -947,7 +1120,12 @@ impl Stitch<'_> {
     ///
     /// `SM_ERR` when `list` holds no vertex with a B-rep; those of the callback and
     /// the gluing (`SER`).
-    pub fn stitch_vertex_list(&mut self, k: &mut Kernel, b: &mut Brep, list: &mut [Option<VertexId>]) -> Result<VertexList> {
+    pub fn stitch_vertex_list(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        list: &mut [Option<VertexId>],
+    ) -> Result<VertexList> {
         // Init outputs.
         let mut out = VertexList {
             surviving: Vec::new(),
@@ -974,7 +1152,8 @@ impl Stitch<'_> {
 
         // Sort on (1,2,3), unitized so that parameter differences are 3d distances.
         // (upstream ignores Unitize's status here)
-        let s_vec = ignored(Vec3::new(1.0, 2.0, 3.0).unitize())?.unwrap_or(Vec3::new(1.0, 2.0, 3.0));
+        let s_vec =
+            ignored(Vec3::new(1.0, 2.0, 3.0).unitize())?.unwrap_or(Vec3::new(1.0, 2.0, 3.0));
 
         // Precompute lamina flag (read by nothing) and sort value; the min/max
         // parameters upstream keeps for boxing are never read either.
@@ -989,7 +1168,11 @@ impl Stitch<'_> {
         }
 
         // Now sort the list by projection param.
-        let sorted = sort_by_param(n, |ii| list.get(ii).copied().flatten().is_none(), &sort_param)?;
+        let sorted = sort_by_param(
+            n,
+            |ii| list.get(ii).copied().flatten().is_none(),
+            &sort_param,
+        )?;
 
         let mut coin_vertices: Vec<VertexId> = Vec::new();
         for ii in 0..sorted.len() {
@@ -1009,7 +1192,10 @@ impl Stitch<'_> {
                 };
                 let tv_param = at(&sort_param, s_jj)?;
 
-                let test_tol = smos_max(tol_3d, vertex::tolerance(b, test_v)? + vertex::tolerance(b, v)?);
+                let test_tol = smos_max(
+                    tol_3d,
+                    vertex::tolerance(b, test_v)? + vertex::tolerance(b, v)?,
+                );
 
                 // done looking when pTestV is too far along the vector; since the
                 // params are projected to (1,2,3), need 3x tol to ensure no coincidence
@@ -1051,11 +1237,18 @@ impl Stitch<'_> {
 
                 // select the vertex to keep
                 let dist_to_v = vertex::point(b, v)?.distance(vertex::point(b, cv)?);
-                let choice = self.callback().select_topology_to_keep(k, b, EntityRef::Vertex(v), EntityRef::Vertex(cv), dist_to_v)?;
+                let choice = self.callback().select_topology_to_keep(
+                    k,
+                    b,
+                    EntityRef::Vertex(v),
+                    EntityRef::Vertex(cv),
+                    dist_to_v,
+                )?;
 
                 // skip vertices farther apart than allowed stitching tolerance + vertex
                 // tolerances
-                let this_tol = smos_max(tol_3d, vertex::tolerance(b, v)? + vertex::tolerance(b, cv)?);
+                let this_tol =
+                    smos_max(tol_3d, vertex::tolerance(b, v)? + vertex::tolerance(b, cv)?);
                 if choice.max_distance > this_tol {
                     if dist_to_v < out.min_unstitched_vert_gap {
                         out.min_unstitched_vert_gap = dist_to_v;
@@ -1121,8 +1314,13 @@ impl Stitch<'_> {
         edges: &mut Vec<Option<EdgeId>>,
     ) -> Result<SplitEdges> {
         // Init outputs.
-        let mut out =
-            SplitEdges { processed: Vec::new(), split: Vec::new(), new_edges: Vec::new(), max_vertex_gap: 0.0, min_unstitched_vert_gap: BIG_DOUBLE };
+        let mut out = SplitEdges {
+            processed: Vec::new(),
+            split: Vec::new(),
+            new_edges: Vec::new(),
+            max_vertex_gap: 0.0,
+            min_unstitched_vert_gap: BIG_DOUBLE,
+        };
         let tol_3d = self.stitch_tol_3d();
 
         let n_verts = verts.len();
@@ -1140,7 +1338,10 @@ impl Stitch<'_> {
             };
 
             // Do not do Manifold vertices if indicated. We do allow Wire vertices though.
-            if self.making_manifold_solid && !vertex::is_lamina_vertex(b, v)? && !vertex::is_wire_vertex(b, v)? {
+            if self.making_manifold_solid
+                && !vertex::is_lamina_vertex(b, v)?
+                && !vertex::is_wire_vertex(b, v)?
+            {
                 continue;
             }
 
@@ -1194,7 +1395,10 @@ impl Stitch<'_> {
                     self.edit_set_point(k, b, v, mid)?;
 
                     // (status not checked)
-                    ignore_status(crate::error::passed_on(self.edit_glue_vertices(k, b, v, new_v, None), k.fixes.brep_edit_statuses_pass_on)?)?;
+                    ignore_status(crate::error::passed_on(
+                        self.edit_glue_vertices(k, b, v, new_v, None),
+                        k.fixes.brep_edit_statuses_pass_on,
+                    )?)?;
                     out.processed.push(v);
                     set_none(verts, ii)?;
 
@@ -1203,17 +1407,32 @@ impl Stitch<'_> {
 
                     // (statuses not checked)
                     ignore_status(crate::error::passed_on(
-                        update_object_tolerance(k, b, Some(TopologyToUpdate::Vertex(v)), dist_to_edge, 0.0, false),
+                        update_object_tolerance(
+                            k,
+                            b,
+                            Some(TopologyToUpdate::Vertex(v)),
+                            dist_to_edge,
+                            0.0,
+                            false,
+                        ),
                         k.fixes.brep_edit_statuses_pass_on,
                     )?)?;
                     ignore_status(crate::error::passed_on(
-                        update_object_tolerance(k, b, Some(TopologyToUpdate::Edge(e)), dist_to_edge, 0.0, false),
+                        update_object_tolerance(
+                            k,
+                            b,
+                            Some(TopologyToUpdate::Edge(e)),
+                            dist_to_edge,
+                            0.0,
+                            false,
+                        ),
                         k.fixes.brep_edit_statuses_pass_on,
                     )?)?;
                 } else if split.reason == SplitReason::FarFromGeom {
                     // Set min distance, if it didn't split due to being too far away
                     // (as opposed to being at a vertex).
-                    out.min_unstitched_vert_gap = smos_min(out.min_unstitched_vert_gap, dist_to_edge);
+                    out.min_unstitched_vert_gap =
+                        smos_min(out.min_unstitched_vert_gap, dist_to_edge);
                 }
 
                 // Add the split edge and the new edge to the output lists.
@@ -1223,7 +1442,14 @@ impl Stitch<'_> {
 
                     let e_tol = edge::tolerance(b, e)?;
                     ignore_status(crate::error::passed_on(
-                        update_object_tolerance(k, b, Some(TopologyToUpdate::Edge(new_e)), dist_to_edge, e_tol, false),
+                        update_object_tolerance(
+                            k,
+                            b,
+                            Some(TopologyToUpdate::Edge(new_e)),
+                            dist_to_edge,
+                            e_tol,
+                            false,
+                        ),
                         k.fixes.brep_edit_statuses_pass_on,
                     )?)?;
 
@@ -1241,7 +1467,13 @@ impl Stitch<'_> {
 /// `2 * dist`) edge; squeeze that edge when it is the only short one and lamina or
 /// wire; neither when it is manifold or a second short edge exists. Returns
 /// `(glue, squeeze, first short lamina/wire edge)`.
-fn glue_or_squeeze(k: &Kernel, b: &Brep, v: VertexId, other: VertexId, dist: f64) -> Result<(bool, bool, Option<EdgeId>)> {
+fn glue_or_squeeze(
+    k: &Kernel,
+    b: &Brep,
+    v: VertexId,
+    other: VertexId,
+    dist: f64,
+) -> Result<(bool, bool, Option<EdgeId>)> {
     let mut do_glue = true;
     let mut do_squeeze = false;
     let mut squeeze_edge = None;
@@ -1282,7 +1514,14 @@ fn glue_or_squeeze(k: &Kernel, b: &Brep, v: VertexId, other: VertexId, dist: f64
 ///
 /// Those of `CalculateBoundingBox`.
 pub fn solid_stitch_start(k: &Kernel, b: &Brep) -> Result<(f64, f64)> {
-    let bbox = qbrep::calculate_bounding_box(k, b, BoundingBoxOptions { approx: true, ..BoundingBoxOptions::default() })?; // TRUE: Approx is fine [B259]
+    let bbox = qbrep::calculate_bounding_box(
+        k,
+        b,
+        BoundingBoxOptions {
+            approx: true,
+            ..BoundingBoxOptions::default()
+        },
+    )?; // TRUE: Approx is fine [B259]
     let dist = bbox.size().length();
     // This tol will be iteratively increased:
     Ok((b.tolerance() / 10.0, dist))
@@ -1318,7 +1557,13 @@ pub(crate) fn stitch_into_solid_with(
     b: &mut Brep,
     mut edits: Option<&mut dyn super::p1::StitchEditContext>,
 ) -> Result<AdvancedStitch> {
-    let mut out = AdvancedStitch { produces_a_solid: false, stitched_edges: 0, lamina_edges: 0, max_vertex_gap: 0.0, max_edge_gap: 0.0 };
+    let mut out = AdvancedStitch {
+        produces_a_solid: false,
+        stitched_edges: 0,
+        lamina_edges: 0,
+        max_vertex_gap: 0.0,
+        max_edge_gap: 0.0,
+    };
 
     let (mut stitch_tol_3d, dist) = solid_stitch_start(k, b)?;
 
@@ -1328,14 +1573,19 @@ pub(crate) fn stitch_into_solid_with(
     while stitch_tol_3d < dist / 200.0 {
         doublings += 1;
         if doublings > MAX_TOL_DOUBLINGS {
-            return Err(SolidError::invalid_input(OP, "stitch tolerance doubling bound exceeded"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "stitch tolerance doubling bound exceeded",
+            ));
         }
         let mut callback = DefaultStitchCallback::new();
         let mut stitch = Stitch::new(&mut callback, stitch_tol_3d, true, false);
         stitch.fast_edge_compare = true;
         stitch.split_edges_with_vertices = false;
         stitch.making_manifold_solid = true;
-        stitch.edits = edits.as_mut().map(|e| &mut **e as &mut dyn super::p1::StitchEditContext);
+        stitch.edits = edits
+            .as_mut()
+            .map(|e| &mut **e as &mut dyn super::p1::StitchEditContext);
         let r = stitch.do_stitching(k, b, None, None, MinGapRequest::default())?;
         if r.max_vertex_gap > out.max_vertex_gap {
             out.max_vertex_gap = r.max_vertex_gap;
@@ -1378,7 +1628,12 @@ pub(crate) fn stitch_into_solid_with(
 ///
 /// Those of [`Stitch::do_stitching`]; [`SolidError::InvalidInput`] past
 /// [`MAX_TOL_DOUBLINGS`].
-pub fn stitch_into_shell(k: &mut Kernel, b: &mut Brep, shell_is_well_formed: bool, max_stitch_tol_3d: f64) -> Result<AdvancedStitch> {
+pub fn stitch_into_shell(
+    k: &mut Kernel,
+    b: &mut Brep,
+    shell_is_well_formed: bool,
+    max_stitch_tol_3d: f64,
+) -> Result<AdvancedStitch> {
     stitch_into_shell_with(k, b, shell_is_well_formed, max_stitch_tol_3d, None)
 }
 
@@ -1396,7 +1651,13 @@ pub(crate) fn stitch_into_shell_with(
     mut edits: Option<&mut dyn super::p1::StitchEditContext>,
 ) -> Result<AdvancedStitch> {
     // init output
-    let mut out = AdvancedStitch { produces_a_solid: false, stitched_edges: 0, lamina_edges: 0, max_vertex_gap: 0.0, max_edge_gap: 0.0 };
+    let mut out = AdvancedStitch {
+        produces_a_solid: false,
+        stitched_edges: 0,
+        lamina_edges: 0,
+        max_vertex_gap: 0.0,
+        max_edge_gap: 0.0,
+    };
 
     // First stitch with tighter tolerances: start with 1/100 and double each time.
     let mut stitch_tol_3d = max_stitch_tol_3d / 100.0;
@@ -1408,13 +1669,18 @@ pub(crate) fn stitch_into_shell_with(
     stitch.ignore_problems = !shell_is_well_formed;
     stitch.validate_result = false;
     stitch.squeeze_small_edges = true;
-    stitch.edits = edits.as_mut().map(|e| &mut **e as &mut dyn super::p1::StitchEditContext);
+    stitch.edits = edits
+        .as_mut()
+        .map(|e| &mut **e as &mut dyn super::p1::StitchEditContext);
 
     let mut doublings = 0u32;
     while stitch_tol_3d < max_stitch_tol_3d {
         doublings += 1;
         if doublings > MAX_TOL_DOUBLINGS {
-            return Err(SolidError::invalid_input(OP, "stitch tolerance doubling bound exceeded"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "stitch tolerance doubling bound exceeded",
+            ));
         }
         if stitch_tol_3d > max_stitch_tol_3d / 2.0 {
             stitch_tol_3d = max_stitch_tol_3d;
@@ -1458,7 +1724,11 @@ pub(super) fn delete_face(
     region_to_keep: Option<RegionId>,
 ) -> Result<()> {
     use crate::topology::brep::p3 as brep_p3;
-    let options = brep_p3::DeleteFaceOptions { delete_edges_vertices, do_region_nesting, region_to_keep };
+    let options = brep_p3::DeleteFaceOptions {
+        delete_edges_vertices,
+        do_region_nesting,
+        region_to_keep,
+    };
     let mut out = deleted_edges_vertices;
     if let Some(out) = out.as_deref_mut() {
         out.clear();
@@ -1498,7 +1768,14 @@ fn find_and_set_infinite_region_with_identity(
         Some(identity) => crate::query::brep::BrepQuery::with_proven_owners(identity, b),
         None => crate::query::brep::BrepQuery::of_brep(b),
     };
-    crate::topology::brep::p5::find_and_set_infinite_region(k, b, &query, shell_to_test, void_setting, brep_bbox)
+    crate::topology::brep::p5::find_and_set_infinite_region(
+        k,
+        b,
+        &query,
+        shell_to_test,
+        void_setting,
+        brep_bbox,
+    )
 }
 
 /// `SmFace::IsLamina` (unit `topology.face_p3`).
@@ -1508,14 +1785,26 @@ fn face_is_lamina(b: &Brep, f: FaceId) -> Result<bool> {
 
 /// `SmFace::IsDegenerate(bSkipQuickCheck, pOptZoneTol3d)` (unit `topology.face_p3`;
 /// upstream defaults `FALSE`, `NULL`).
-fn face_is_degenerate(k: &Kernel, b: &mut Brep, f: FaceId, skip_quick_check: bool, zone_tol_3d: Option<f64>) -> Result<bool> {
+fn face_is_degenerate(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    skip_quick_check: bool,
+    zone_tol_3d: Option<f64>,
+) -> Result<bool> {
     crate::topology::face::p3::is_degenerate(k, b, f, skip_quick_check, zone_tol_3d)
 }
 
 /// `SmFace::Notify(eNotifyOperation, pData1, pData2, pData3)` (unit
 /// `topology.face_p3`) with `pData2 = SM_NO_GET_BREP(pF)` (null), the only form used
 /// here.
-pub(super) fn face_notify(b: &mut Brep, f: FaceId, operation: NotifyOperation, data1: Option<EntityRef>, data3: Option<EntityRef>) -> Result<()> {
+pub(super) fn face_notify(
+    b: &mut Brep,
+    f: FaceId,
+    operation: NotifyOperation,
+    data1: Option<EntityRef>,
+    data3: Option<EntityRef>,
+) -> Result<()> {
     crate::topology::loopuse::face_notify_data(b, f, operation, [data1, None, data3])
 }
 
@@ -1528,8 +1817,12 @@ mod tests {
         let k = &Kernel::default();
         // no common edge: glue
         let mut b = Brep::new();
-        let v1 = b.add_vertex(crate::math::Point3::new(0.0, 0.0, 0.0)).unwrap();
-        let v2 = b.add_vertex(crate::math::Point3::new(1.0, 0.0, 0.0)).unwrap();
+        let v1 = b
+            .add_vertex(crate::math::Point3::new(0.0, 0.0, 0.0))
+            .unwrap();
+        let v2 = b
+            .add_vertex(crate::math::Point3::new(1.0, 0.0, 0.0))
+            .unwrap();
         let (glue, squeeze, e) = glue_or_squeeze(k, &b, v1, v2, 1.0).unwrap();
         assert!(glue && !squeeze && e.is_none());
     }
@@ -1542,7 +1835,9 @@ mod tests {
         let mut s = Stitch::new(&mut cb, 0.01, true, true);
         let r = s.stitch_vertex_list(&mut k, &mut b, &mut []).unwrap();
         assert!(r.surviving.is_empty() && r.min_unstitched_vert_gap == BIG_DOUBLE);
-        let r = s.split_edges_with_vertices(&mut k, &mut b, &mut [], &mut Vec::new()).unwrap();
+        let r = s
+            .split_edges_with_vertices(&mut k, &mut b, &mut [], &mut Vec::new())
+            .unwrap();
         assert!(r.processed.is_empty() && r.max_vertex_gap == 0.0);
     }
 
@@ -1557,7 +1852,11 @@ mod tests {
         let mut env = state.env(None);
         let mut marks = Marks::default();
         let this_face = |f: FaceId| notify_ref(EntityRef::Face(f));
-        let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+        let mut fenv = FaceBuildEnv {
+            env: &mut env,
+            marks: &mut marks,
+            this_face: &this_face,
+        };
         let region = b.infinite_region();
         create_planar_faces_with_3d_curves(k, b, region, curves, 0.01, &mut fenv).unwrap();
     }
@@ -1600,7 +1899,11 @@ mod tests {
 
     /// The number of `b`'s regions that are voids (`is_void == 1`).
     fn void_count(b: &Brep) -> usize {
-        bp1::regions(b, None).unwrap().into_iter().filter(|&r| b.region(r).unwrap().is_void == 1).count()
+        bp1::regions(b, None)
+            .unwrap()
+            .into_iter()
+            .filter(|&r| b.region(r).unwrap().is_void == 1)
+            .count()
     }
 
     /// A cube of side 10 with a cube cavity of side 4, as twelve loose faces: the stitch
@@ -1612,7 +1915,12 @@ mod tests {
         let build = |fix: bool| {
             let mut k = Kernel::default();
             k.fixes.stitch_solid_nests_cavities = fix;
-            let mut b = crate::topology::brep::p3::new_brep(&mut k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+            let mut b = crate::topology::brep::p3::new_brep(
+                &mut k,
+                crate::geom::tol::USE_DEFAULT,
+                crate::geom::tol::USE_DEFAULT,
+            )
+            .unwrap();
             add_cube_faces(&mut k, &mut b, 0.0, 10.0, false);
             add_cube_faces(&mut k, &mut b, 3.0, 7.0, true);
             let r = stitch_into_solid(&mut k, &mut b).unwrap();
@@ -1645,18 +1953,38 @@ mod tests {
 
         let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
         let mut k = Kernel::default();
-        let mut b = crate::topology::brep::p3::new_brep(&mut k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let mut b = crate::topology::brep::p3::new_brep(
+            &mut k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let (o, top) = (p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0));
-        add_planar_face(&mut k, &mut b, &polygon(&[o, p(1.0, 0.0, 0.0), p(1.0, 0.0, 1.0), top]));
-        add_planar_face(&mut k, &mut b, &polygon(&[o, top, p(-1.0, 0.0, 1.0), p(-1.0, 0.0, 0.0)]));
+        add_planar_face(
+            &mut k,
+            &mut b,
+            &polygon(&[o, p(1.0, 0.0, 0.0), p(1.0, 0.0, 1.0), top]),
+        );
+        add_planar_face(
+            &mut k,
+            &mut b,
+            &polygon(&[o, top, p(-1.0, 0.0, 1.0), p(-1.0, 0.0, 0.0)]),
+        );
         for side in [1.0, -1.0] {
             // 8 t (1 - t) (t - 1/2)^2 in the Bernstein basis of degree 4, z = t
             let y = [0.0, 0.5, -2.0 / 3.0, 0.5, 0.0];
-            let pw = (0..5).map(|i| CPoint::new(0.0, side * y[i], i as f64 / 4.0, NOW)).collect();
+            let pw = (0..5)
+                .map(|i| CPoint::new(0.0, side * y[i], i as f64 / 4.0, NOW))
+                .collect();
             let knots = vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0];
             let bump = BSplineCurve::from_nurb(NurbCurve::new(pw, 4, knots).unwrap(), 3, false);
             let line = |a: Point3, c: Point3| Curve::from(create_line_segment(a, c).unwrap());
-            let curves = [Curve::from(bump), line(top, p(0.0, side, 1.0)), line(p(0.0, side, 1.0), p(0.0, side, 0.0)), line(p(0.0, side, 0.0), o)];
+            let curves = [
+                Curve::from(bump),
+                line(top, p(0.0, side, 1.0)),
+                line(p(0.0, side, 1.0), p(0.0, side, 0.0)),
+                line(p(0.0, side, 0.0), o),
+            ];
             add_planar_face(&mut k, &mut b, &curves);
         }
         let r = stitch_into_shell(&mut k, &mut b, true, 0.01).unwrap();
@@ -1682,11 +2010,31 @@ mod tests {
 
         let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
         let mut k = Kernel::default();
-        let mut b = crate::topology::brep::p3::new_brep(&mut k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let mut b = crate::topology::brep::p3::new_brep(
+            &mut k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let faces = [
-            [p(0.0, 0.0, 0.0), p(0.02, 0.0, 0.0), p(0.02, 0.0, 1.0), p(0.0, 0.0, 1.0)],
-            [p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0), p(-1.0, 0.01, 1.0), p(-1.0, 0.01, 0.0)],
-            [p(0.02, 0.0, 0.0), p(1.02, -0.01, 0.0), p(1.02, -0.01, 1.0), p(0.02, 0.0, 1.0)],
+            [
+                p(0.0, 0.0, 0.0),
+                p(0.02, 0.0, 0.0),
+                p(0.02, 0.0, 1.0),
+                p(0.0, 0.0, 1.0),
+            ],
+            [
+                p(0.0, 0.0, 0.0),
+                p(0.0, 0.0, 1.0),
+                p(-1.0, 0.01, 1.0),
+                p(-1.0, 0.01, 0.0),
+            ],
+            [
+                p(0.02, 0.0, 0.0),
+                p(1.02, -0.01, 0.0),
+                p(1.02, -0.01, 1.0),
+                p(0.02, 0.0, 1.0),
+            ],
         ];
         for corners in &faces {
             add_planar_face(&mut k, &mut b, &polygon(corners));
@@ -1699,8 +2047,15 @@ mod tests {
                 .filter(|&e| {
                     let ivl = edge::interval(b, e).unwrap();
                     let c = curve_of(b, e).unwrap();
-                    let (s, t) = (c.evaluate_point(k, ivl.min()).unwrap(), c.evaluate_point(k, ivl.max()).unwrap());
-                    edge::faces(b, e, None).unwrap() == [f] && s.y == 0.0 && t.y == 0.0 && s.x == t.x && s.z != t.z
+                    let (s, t) = (
+                        c.evaluate_point(k, ivl.min()).unwrap(),
+                        c.evaluate_point(k, ivl.max()).unwrap(),
+                    );
+                    edge::faces(b, e, None).unwrap() == [f]
+                        && s.y == 0.0
+                        && t.y == 0.0
+                        && s.x == t.x
+                        && s.z != t.z
                 })
                 .collect()
         };
@@ -1709,10 +2064,26 @@ mod tests {
         let others: Vec<EdgeId> = all[1..].iter().flat_map(|&f| on_line(&k, &b, f)).collect();
         assert_eq!((strip.len(), others.len()), (2, 2));
         let ivl = edge::interval(&b, strip[0]).unwrap();
-        let pv = curve_of(&b, strip[0]).unwrap().evaluate(&k, ivl.mid(), 1, true, true).unwrap();
+        let pv = curve_of(&b, strip[0])
+            .unwrap()
+            .evaluate(&k, ivl.mid(), 1, true, true)
+            .unwrap();
         let second = edge::interval(&b, strip[1]).unwrap().mid();
-        let glue = RadialGlue { point: pv[0], axis: pv[1], tolerance: 0.1, fast: true };
-        let crosses = glue.crosses(&mut k, &mut b, (strip[0], ivl.mid()), (strip[1], second), &others).unwrap();
+        let glue = RadialGlue {
+            point: pv[0],
+            axis: pv[1],
+            tolerance: 0.1,
+            fast: true,
+        };
+        let crosses = glue
+            .crosses(
+                &mut k,
+                &mut b,
+                (strip[0], ivl.mid()),
+                (strip[1], second),
+                &others,
+            )
+            .unwrap();
         assert!(!crosses);
     }
 
@@ -1730,13 +2101,23 @@ mod tests {
 
         let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
         let mut k = Kernel::default();
-        let mut b = crate::topology::brep::p3::new_brep(&mut k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let mut b = crate::topology::brep::p3::new_brep(
+            &mut k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let (o, top) = (p(0.0, 0.0, 0.0), p(0.0, 0.0, 1.0));
         let faces = [
             [o, p(1.0, 0.0, 0.0), p(1.0, 0.0, 1.0), top],
             [o, top, p(0.0, 1.0, 1.0), p(0.0, 1.0, 0.0)],
             [o, top, p(-1.0, 0.0, 1.0), p(-1.0, 0.0, 0.0)],
-            [p(0.05, 0.0, 0.0), p(0.05, -1.0, 0.0), p(0.05, -1.0, 1.0), p(0.05, 0.0, 1.0)],
+            [
+                p(0.05, 0.0, 0.0),
+                p(0.05, -1.0, 0.0),
+                p(0.05, -1.0, 1.0),
+                p(0.05, 0.0, 1.0),
+            ],
         ];
         for corners in &faces {
             add_planar_face(&mut k, &mut b, &polygon(corners));
@@ -1753,8 +2134,16 @@ mod tests {
                     .filter(|&e| {
                         let ivl = edge::interval(&b, e).unwrap();
                         let c = curve_of(&b, e).unwrap();
-                        let (s, t) = (c.evaluate_point(&k, ivl.min()).unwrap(), c.evaluate_point(&k, ivl.max()).unwrap());
-                        edge::faces(&b, e, None).unwrap() == [f] && s.y == 0.0 && t.y == 0.0 && s.x == t.x && s.x.abs() < 0.1 && s.z != t.z
+                        let (s, t) = (
+                            c.evaluate_point(&k, ivl.min()).unwrap(),
+                            c.evaluate_point(&k, ivl.max()).unwrap(),
+                        );
+                        edge::faces(&b, e, None).unwrap() == [f]
+                            && s.y == 0.0
+                            && t.y == 0.0
+                            && s.x == t.x
+                            && s.x.abs() < 0.1
+                            && s.z != t.z
                     })
                     .collect();
                 assert_eq!(found.len(), 1);
@@ -1762,13 +2151,30 @@ mod tests {
             })
             .collect();
         edge::set_tolerance(&mut b, on_line[3], 0.1, false, false).unwrap();
-        let pair_tolerance = edge::tolerance(&b, on_line[0]).unwrap() + edge::tolerance(&b, on_line[2]).unwrap();
+        let pair_tolerance =
+            edge::tolerance(&b, on_line[0]).unwrap() + edge::tolerance(&b, on_line[2]).unwrap();
         assert!(pair_tolerance < 0.01, "{pair_tolerance}");
         let ivl = edge::interval(&b, on_line[0]).unwrap();
-        let pv = curve_of(&b, on_line[0]).unwrap().evaluate(&k, ivl.mid(), 1, true, true).unwrap();
+        let pv = curve_of(&b, on_line[0])
+            .unwrap()
+            .evaluate(&k, ivl.mid(), 1, true, true)
+            .unwrap();
         let second = edge::interval(&b, on_line[2]).unwrap().mid();
-        let glue = RadialGlue { point: pv[0], axis: pv[1], tolerance: 0.01, fast: true };
-        let crosses = glue.crosses(&mut k, &mut b, (on_line[0], ivl.mid()), (on_line[2], second), &[on_line[1], on_line[3]]).unwrap();
+        let glue = RadialGlue {
+            point: pv[0],
+            axis: pv[1],
+            tolerance: 0.01,
+            fast: true,
+        };
+        let crosses = glue
+            .crosses(
+                &mut k,
+                &mut b,
+                (on_line[0], ivl.mid()),
+                (on_line[2], second),
+                &[on_line[1], on_line[3]],
+            )
+            .unwrap();
         assert!(crosses);
     }
 

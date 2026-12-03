@@ -147,7 +147,10 @@ impl FileType {
             1 => Ok(Self::Binary),
             2 => Ok(Self::ByteSwap),
             3 => Ok(Self::Unknown),
-            _ => Err(SolidError::InvalidInput { operation: "topology::database_io::FileType::from_code", reason: "not an SmFileType value" }),
+            _ => Err(SolidError::InvalidInput {
+                operation: "topology::database_io::FileType::from_code",
+                reason: "not an SmFileType value",
+            }),
         }
     }
 
@@ -204,7 +207,10 @@ pub const fn byte_swap_u16(x: u16) -> u16 {
 pub const fn byte_swap_32_u16(x: u16) -> u16 {
     let [b0, b1] = x.to_le_bytes();
     let n = u32::from_le_bytes([b0, b1, 0, 0]);
-    (((n & 0x0000_00FF) << 24).wrapping_add((n & 0x0000_FF00) << 8).wrapping_add((n & 0x00FF_0000) >> 8).wrapping_add((n & 0xFF00_0000) >> 24)) as u16
+    (((n & 0x0000_00FF) << 24)
+        .wrapping_add((n & 0x0000_FF00) << 8)
+        .wrapping_add((n & 0x00FF_0000) >> 8)
+        .wrapping_add((n & 0xFF00_0000) >> 24)) as u16
 }
 
 /// Swaps a 16-bit integer through `SmDatabaseIO::ByteSwap32(unsigned short)`
@@ -281,7 +287,11 @@ impl InputStream {
     /// A stream over `data`, positioned at its start, in the good state.
     #[must_use]
     pub fn new(data: Vec<u8>) -> Self {
-        Self { data, pos: 0, state: IoState::GOOD }
+        Self {
+            data,
+            pos: 0,
+            state: IoState::GOOD,
+        }
     }
 
     /// Current state bits (`rdstate()`).
@@ -531,12 +541,23 @@ impl InputStream {
             }
             self.pos += 1;
         }
-        IntScan { negative, result, overflow, no_digits: sep_pos == 0 && !found_zero }
+        IntScan {
+            negative,
+            result,
+            overflow,
+            no_digits: sep_pos == 0 && !found_zero,
+        }
     }
 
     /// `num_get::get(long&)` after a successful sentry.
     fn num_get_long(&mut self) -> i64 {
-        let scan = self.scan_int(|negative| if negative { 1u64 << 63 } else { i64::MAX as u64 });
+        let scan = self.scan_int(|negative| {
+            if negative {
+                1u64 << 63
+            } else {
+                i64::MAX as u64
+            }
+        });
         let value = if scan.no_digits {
             self.set_state(IoState::FAIL);
             0
@@ -743,7 +764,10 @@ impl Default for DatabaseReader {
 
 /// Error for a binary read that ran past the end of the data.
 fn short_read(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "database stream ended before the value was read" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "database stream ended before the value was read",
+    }
 }
 
 impl DatabaseReader {
@@ -777,7 +801,10 @@ impl DatabaseReader {
     /// A reader of `file_type` over `stream` (`SmDatabaseIO(SmFileType, istream*)`).
     #[must_use]
     pub fn with_stream(file_type: FileType, stream: InputStream) -> Self {
-        Self { stream: Some(stream), ..Self::with_file_type(file_type) }
+        Self {
+            stream: Some(stream),
+            ..Self::with_file_type(file_type)
+        }
     }
 
     /// Configures this reader with `fixes` (not upstream: enables [`Self::read_boolean`]
@@ -822,11 +849,19 @@ impl DatabaseReader {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] when there is no stream or the items cannot fit.
-    pub fn ensure_available(&self, count: usize, min_bytes_each: usize, operation: &'static str) -> Result<()> {
+    pub fn ensure_available(
+        &self,
+        count: usize,
+        min_bytes_each: usize,
+        operation: &'static str,
+    ) -> Result<()> {
         let left = self.stream.as_ref().map_or(0, InputStream::remaining);
         match count.checked_mul(min_bytes_each) {
             Some(need) if need <= left => Ok(()),
-            _ => Err(SolidError::InvalidInput { operation, reason: "header-declared size exceeds the remaining input" }),
+            _ => Err(SolidError::InvalidInput {
+                operation,
+                reason: "header-declared size exceeds the remaining input",
+            }),
         }
     }
 
@@ -841,7 +876,10 @@ impl DatabaseReader {
     /// [`SolidError::InvalidInput`] when the nesting limit is reached.
     pub fn enter_nested(&mut self, operation: &'static str) -> Result<()> {
         if self.nesting >= MAX_READ_NESTING {
-            return Err(SolidError::InvalidInput { operation, reason: NESTING_LIMIT_REASON });
+            return Err(SolidError::InvalidInput {
+                operation,
+                reason: NESTING_LIMIT_REASON,
+            });
         }
         self.nesting += 1;
         Ok(())
@@ -921,14 +959,24 @@ impl DatabaseReader {
 
     /// Reads exactly `N` raw bytes.
     fn read_raw<const N: usize>(&mut self, operation: &'static str) -> Result<[u8; N]> {
-        let s = self.stream.as_mut().ok_or_else(|| SolidError::null_pointer(operation))?;
+        let s = self
+            .stream
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(operation))?;
         let bytes = s.read_bytes(N);
         <[u8; N]>::try_from(bytes).map_err(|_| short_read(operation))
     }
 
     /// Reads `n` items of `N` raw bytes each.
-    fn read_raw_items<const N: usize>(&mut self, n: usize, operation: &'static str) -> Result<Vec<[u8; N]>> {
-        let s = self.stream.as_mut().ok_or_else(|| SolidError::null_pointer(operation))?;
+    fn read_raw_items<const N: usize>(
+        &mut self,
+        n: usize,
+        operation: &'static str,
+    ) -> Result<Vec<[u8; N]>> {
+        let s = self
+            .stream
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(operation))?;
         let total = n.checked_mul(N).ok_or_else(|| short_read(operation))?;
         let bytes = s.read_bytes(total);
         if bytes.len() != total {
@@ -946,19 +994,32 @@ impl DatabaseReader {
 
     /// Reads a signed 8-byte integer (`ReadLong(long&)`).
     pub fn read_long(&mut self) -> Result<i64> {
-        let raw = u64::from_ne_bytes(self.read_raw::<8>("topology::database_io::DatabaseReader::read_long")?);
-        Ok(if self.byte_swap { byte_swap_u64(raw) as i64 } else { raw as i64 })
+        let raw = u64::from_ne_bytes(
+            self.read_raw::<8>("topology::database_io::DatabaseReader::read_long")?,
+        );
+        Ok(if self.byte_swap {
+            byte_swap_u64(raw) as i64
+        } else {
+            raw as i64
+        })
     }
 
     /// Reads an unsigned 8-byte integer (`ReadLong(ULONG&)`).
     pub fn read_ulong(&mut self) -> Result<u64> {
-        let raw = u64::from_ne_bytes(self.read_raw::<8>("topology::database_io::DatabaseReader::read_ulong")?);
-        Ok(if self.byte_swap { byte_swap_u64(raw) } else { raw })
+        let raw = u64::from_ne_bytes(
+            self.read_raw::<8>("topology::database_io::DatabaseReader::read_ulong")?,
+        );
+        Ok(if self.byte_swap {
+            byte_swap_u64(raw)
+        } else {
+            raw
+        })
     }
 
     /// Reads `n` unsigned 8-byte integers (`ReadLongs`).
     pub fn read_longs(&mut self, n: usize) -> Result<Vec<u64>> {
-        let items = self.read_raw_items::<8>(n, "topology::database_io::DatabaseReader::read_longs")?;
+        let items =
+            self.read_raw_items::<8>(n, "topology::database_io::DatabaseReader::read_longs")?;
         let swap = self.byte_swap;
         Ok(items
             .into_iter()
@@ -975,13 +1036,20 @@ impl DatabaseReader {
 
     /// Reads a double (`ReadDouble`).
     pub fn read_double(&mut self) -> Result<f64> {
-        let raw = f64::from_ne_bytes(self.read_raw::<8>("topology::database_io::DatabaseReader::read_double")?);
-        Ok(if self.byte_swap { byte_swap_f64(raw) } else { raw })
+        let raw = f64::from_ne_bytes(
+            self.read_raw::<8>("topology::database_io::DatabaseReader::read_double")?,
+        );
+        Ok(if self.byte_swap {
+            byte_swap_f64(raw)
+        } else {
+            raw
+        })
     }
 
     /// Reads `n` doubles (`ReadDoubles`).
     pub fn read_doubles(&mut self, n: usize) -> Result<Vec<f64>> {
-        let items = self.read_raw_items::<8>(n, "topology::database_io::DatabaseReader::read_doubles")?;
+        let items =
+            self.read_raw_items::<8>(n, "topology::database_io::DatabaseReader::read_doubles")?;
         let swap = self.byte_swap;
         Ok(items
             .into_iter()
@@ -1004,13 +1072,20 @@ impl DatabaseReader {
     /// [`UpstreamFixes::database_io_byte_swaps_read_boolean_and_u16`] (via
     /// [`Self::with_fixes`] or [`Self::set_fixes`]) are both active.
     pub fn read_boolean(&mut self) -> Result<i32> {
-        let raw = u32::from_ne_bytes(self.read_raw::<4>("topology::database_io::DatabaseReader::read_boolean")?);
-        Ok(if self.byte_swap && self.byte_swap_read_boolean { byte_swap_u32(raw) as i32 } else { raw as i32 })
+        let raw = u32::from_ne_bytes(
+            self.read_raw::<4>("topology::database_io::DatabaseReader::read_boolean")?,
+        );
+        Ok(if self.byte_swap && self.byte_swap_read_boolean {
+            byte_swap_u32(raw) as i32
+        } else {
+            raw as i32
+        })
     }
 
     /// Reads `n` 4-byte `SmBoolean`s (`ReadBooleans`), byte-swapped when enabled.
     pub fn read_booleans(&mut self, n: usize) -> Result<Vec<i32>> {
-        let items = self.read_raw_items::<4>(n, "topology::database_io::DatabaseReader::read_booleans")?;
+        let items =
+            self.read_raw_items::<4>(n, "topology::database_io::DatabaseReader::read_booleans")?;
         let swap = self.byte_swap;
         Ok(items
             .into_iter()
@@ -1027,8 +1102,14 @@ impl DatabaseReader {
 
     /// Reads a 2-byte `short` (`ReadShort`).
     pub fn read_short(&mut self) -> Result<i16> {
-        let raw = u16::from_ne_bytes(self.read_raw::<2>("topology::database_io::DatabaseReader::read_short")?);
-        Ok(if self.byte_swap { byte_swap_u16(raw) as i16 } else { raw as i16 })
+        let raw = u16::from_ne_bytes(
+            self.read_raw::<2>("topology::database_io::DatabaseReader::read_short")?,
+        );
+        Ok(if self.byte_swap {
+            byte_swap_u16(raw) as i16
+        } else {
+            raw as i16
+        })
     }
 
     /// Reads one byte (`ReadChar`; never swapped).
@@ -1039,7 +1120,8 @@ impl DatabaseReader {
 
     /// Reads `n` bytes (`ReadCharacters`; never swapped: `char` is one byte).
     pub fn read_characters(&mut self, n: usize) -> Result<Vec<u8>> {
-        let items = self.read_raw_items::<1>(n, "topology::database_io::DatabaseReader::read_characters")?;
+        let items =
+            self.read_raw_items::<1>(n, "topology::database_io::DatabaseReader::read_characters")?;
         Ok(items.into_iter().map(|[c]| c).collect())
     }
 
@@ -1049,7 +1131,10 @@ impl DatabaseReader {
     pub fn read_type(&mut self, with_dim: bool) -> Result<TypeHeader> {
         const OP: &str = "topology::database_io::DatabaseReader::read_type";
         if self.file_type == FileType::Ascii {
-            let s = self.stream.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let s = self
+                .stream
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             // `char sBuff[SM_MAXSIZE]`: words longer than 255 bytes are split.
             let _ = s.extract_word_limited(MAX_LINE);
             let _ = s.extract_word_limited(MAX_LINE);
@@ -1065,8 +1150,15 @@ impl DatabaseReader {
             Ok(TypeHeader { type_code, dim })
         } else {
             let type_code = self.read_long()?;
-            let dim = if with_dim { Some(self.read_ulong()?) } else { None };
-            Ok(TypeHeader { type_code: Some(type_code), dim })
+            let dim = if with_dim {
+                Some(self.read_ulong()?)
+            } else {
+                None
+            };
+            Ok(TypeHeader {
+                type_code: Some(type_code),
+                dim,
+            })
         }
     }
 }
@@ -1124,7 +1216,12 @@ impl DatabaseWriter {
     /// An ASCII stream writes doubles `fixed` with precision 16 ([`fixed16`]).
     #[must_use]
     pub fn open_for_write(file_type: FileType) -> Self {
-        Self { file_type, byte_swap: file_type.default_byte_swap(), out: Vec::new(), round_trip_doubles: false }
+        Self {
+            file_type,
+            byte_swap: file_type.default_byte_swap(),
+            out: Vec::new(),
+            round_trip_doubles: false,
+        }
     }
 
     /// This writer, writing ASCII doubles with [`round_trip`] instead of [`fixed16`]
@@ -1233,7 +1330,11 @@ impl DatabaseWriter {
 
     /// Writes a signed 8-byte integer (`WriteLong`).
     pub fn write_long(&mut self, v: i64) {
-        let v = if self.byte_swap { byte_swap_u64(v as u64) as i64 } else { v };
+        let v = if self.byte_swap {
+            byte_swap_u64(v as u64) as i64
+        } else {
+            v
+        };
         self.put(&v.to_ne_bytes());
     }
 
@@ -1281,7 +1382,11 @@ impl DatabaseWriter {
 
     /// Writes a 2-byte `short` (`WriteShort`).
     pub fn write_short(&mut self, v: i16) {
-        let v = if self.byte_swap { byte_swap_u16(v as u16) as i16 } else { v };
+        let v = if self.byte_swap {
+            byte_swap_u16(v as u16) as i16
+        } else {
+            v
+        };
         self.put(&v.to_ne_bytes());
     }
 
@@ -1326,7 +1431,8 @@ mod tests {
 
     /// Bilinear B-spline surface record (version 30), the innermost surface of the
     /// nesting chains below; it does not count a nesting level.
-    const BSPLINE_SURFACE: &str = "Object Type 15002\n1 1\n1 1\n0\n0 0 0\n0 3 0\n2 0 0\n2 3 1\n0\n0\n1\n1\n0\n0\n1\n1\n";
+    const BSPLINE_SURFACE: &str =
+        "Object Type 15002\n1 1\n1 1\n0\n0 0 0\n0 3 0\n2 0 0\n2 3 1\n0\n0\n1\n1\n0\n0\n1\n1\n";
     /// One offset surface wrapper (one nesting level), as the reader fuzz builds it.
     const OFFSET_WRAPPER: &str = "Object Type 15400\n0.1\n0\n0\n0\n0\n//base\n";
     /// A surface of revolution whose generator is an iso curve on the next surface
@@ -1391,11 +1497,20 @@ mod tests {
         // pairs fit in the bound and 11 do not.
         for (offsets, pairs) in [(0, 1), (0, 9), (0, 10)] {
             let s = read_surface(&rev_iso_chain(offsets, pairs));
-            assert_eq!(s.as_ref().err(), Some(&not_b_spline), "{} levels", offsets + 2 * pairs);
+            assert_eq!(
+                s.as_ref().err(),
+                Some(&not_b_spline),
+                "{} levels",
+                offsets + 2 * pairs
+            );
         }
         for (offsets, pairs) in [(0, 11), (0, 17), (0, 32), (0, 500)] {
             let s = read_surface(&rev_iso_chain(offsets, pairs));
-            assert!(is_nesting_error(&s), "{} levels: {s:?}", offsets + 2 * pairs);
+            assert!(
+                is_nesting_error(&s),
+                "{} levels: {s:?}",
+                offsets + 2 * pairs
+            );
         }
     }
 
@@ -1445,15 +1560,27 @@ mod tests {
     #[test]
     fn no_stream_is_null_pointer() {
         let mut r = DatabaseReader::new();
-        assert!(matches!(r.read_long(), Err(SolidError::Upstream { code: 1006, .. })));
+        assert!(matches!(
+            r.read_long(),
+            Err(SolidError::Upstream { code: 1006, .. })
+        ));
         r.go_to_next_line();
     }
 
     #[test]
     fn ascii_type_header() {
-        let mut r = DatabaseReader::with_stream(FileType::Ascii, ascii("Object Type 14010\r\nCurve Dim 2\r\n0.5\n"));
+        let mut r = DatabaseReader::with_stream(
+            FileType::Ascii,
+            ascii("Object Type 14010\r\nCurve Dim 2\r\n0.5\n"),
+        );
         let h = r.read_type(true);
-        assert_eq!(h, Ok(TypeHeader { type_code: Some(14010), dim: Some(2) }));
+        assert_eq!(
+            h,
+            Ok(TypeHeader {
+                type_code: Some(14010),
+                dim: Some(2)
+            })
+        );
         let v = r.in_stream_mut().and_then(InputStream::extract_double);
         assert_eq!(v, Some(0.5));
     }
@@ -1519,7 +1646,10 @@ mod tests {
     fn wr47_flag_lookup_and_reader_configuration() {
         let mut k = crate::kernel::Kernel::default();
         assert!(!k.fixes.database_io_byte_swaps_read_boolean_and_u16);
-        let slot = k.fixes.flag_mut("database_io_byte_swaps_read_boolean_and_u16").expect("flag exists in UpstreamFixes");
+        let slot = k
+            .fixes
+            .flag_mut("database_io_byte_swaps_read_boolean_and_u16")
+            .expect("flag exists in UpstreamFixes");
         assert!(!*slot);
         *slot = true;
         assert!(k.fixes.database_io_byte_swaps_read_boolean_and_u16);
@@ -1550,12 +1680,17 @@ mod tests {
         assert_eq!(&be_bytes[..4], &[0, 0, 0, 1]);
 
         let default_fixes = UpstreamFixes::default();
-        let opt_in_fixes = UpstreamFixes { database_io_byte_swaps_read_boolean_and_u16: true, ..Default::default() };
+        let opt_in_fixes = UpstreamFixes {
+            database_io_byte_swaps_read_boolean_and_u16: true,
+            ..Default::default()
+        };
 
         // Foreign-endian binary stream (`FileType::ByteSwap`):
         // Default (`false`): `read_boolean` leaves bytes unswapped (`0x0100_0000` for `1`),
         // while `read_booleans` byte-swaps to `1`.
-        let mut r_default_single = DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone())).with_fixes(&default_fixes);
+        let mut r_default_single =
+            DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone()))
+                .with_fixes(&default_fixes);
         assert!(r_default_single.byte_swap());
         let single_default = [
             r_default_single.read_boolean().unwrap(),
@@ -1564,14 +1699,24 @@ mod tests {
             r_default_single.read_boolean().unwrap(),
             r_default_single.read_boolean().unwrap(),
         ];
-        assert_eq!(single_default, [0x0100_0000, 0, 0x0200_0000, -1, 0x7856_3412]);
+        assert_eq!(
+            single_default,
+            [0x0100_0000, 0, 0x0200_0000, -1, 0x7856_3412]
+        );
 
-        let mut r_default_batch = DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone())).with_fixes(&default_fixes);
-        assert_eq!(r_default_batch.read_booleans(values.len()), Ok(values.to_vec()));
+        let mut r_default_batch =
+            DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone()))
+                .with_fixes(&default_fixes);
+        assert_eq!(
+            r_default_batch.read_booleans(values.len()),
+            Ok(values.to_vec())
+        );
 
         // Opt-in (`true`): `read_boolean` byte-swaps when `byte_swap` is active, matching
         // `read_booleans`.
-        let mut r_opt_in_single = DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone())).with_fixes(&opt_in_fixes);
+        let mut r_opt_in_single =
+            DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes.clone()))
+                .with_fixes(&opt_in_fixes);
         let single_opt_in = [
             r_opt_in_single.read_boolean().unwrap(),
             r_opt_in_single.read_boolean().unwrap(),
@@ -1581,13 +1726,20 @@ mod tests {
         ];
         assert_eq!(single_opt_in, values);
 
-        let mut r_opt_in_batch = DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes)).with_fixes(&opt_in_fixes);
-        assert_eq!(r_opt_in_batch.read_booleans(values.len()), Ok(values.to_vec()));
+        let mut r_opt_in_batch =
+            DatabaseReader::with_stream(FileType::ByteSwap, InputStream::new(be_bytes))
+                .with_fixes(&opt_in_fixes);
+        assert_eq!(
+            r_opt_in_batch.read_booleans(values.len()),
+            Ok(values.to_vec())
+        );
 
         // Native-endian binary stream (`FileType::Binary`, `byte_swap == false`):
         // Unaffected in both modes.
         for fixes in [&default_fixes, &opt_in_fixes] {
-            let mut r_native = DatabaseReader::with_stream(FileType::Binary, InputStream::new(le_bytes.clone())).with_fixes(fixes);
+            let mut r_native =
+                DatabaseReader::with_stream(FileType::Binary, InputStream::new(le_bytes.clone()))
+                    .with_fixes(fixes);
             assert!(!r_native.byte_swap());
             let got = [
                 r_native.read_boolean().unwrap(),
@@ -1602,9 +1754,17 @@ mod tests {
         // ASCII mode (`FileType::Ascii`): unaffected in both modes, even if `set_byte_swap`
         // is toggled on the reader.
         for fixes in [&default_fixes, &opt_in_fixes] {
-            let mut r_ascii = DatabaseReader::with_stream(FileType::Ascii, ascii("Object Type 15002\n1\n0\n2\n")).with_fixes(fixes);
+            let mut r_ascii =
+                DatabaseReader::with_stream(FileType::Ascii, ascii("Object Type 15002\n1\n0\n2\n"))
+                    .with_fixes(fixes);
             r_ascii.set_byte_swap(true);
-            assert_eq!(r_ascii.read_type(false), Ok(TypeHeader { type_code: Some(15002), dim: None }));
+            assert_eq!(
+                r_ascii.read_type(false),
+                Ok(TypeHeader {
+                    type_code: Some(15002),
+                    dim: None,
+                })
+            );
             assert_eq!(r_ascii.in_stream_mut().unwrap().extract_int(), Some(1));
             assert_eq!(r_ascii.in_stream_mut().unwrap().extract_int(), Some(0));
             assert_eq!(r_ascii.in_stream_mut().unwrap().extract_int(), Some(2));
@@ -1624,7 +1784,9 @@ mod tests {
         let mut reg_default = crate::topology::brep_data::RegionData::zeroed();
         let mut db_reg_default = DatabaseReader::new();
         db_reg_default.open_for_read(region_bytes.clone(), FileType::ByteSwap);
-        reg_default.read_from_db(30, &mut attrs, &mut db_reg_default, false).unwrap();
+        reg_default
+            .read_from_db(30, &mut attrs, &mut db_reg_default, false)
+            .unwrap();
         assert_eq!(reg_default.num_shells, 1);
         assert_eq!(reg_default.start_shell, 0);
         assert_eq!(reg_default.is_void, 0x0100_0000);
@@ -1633,7 +1795,9 @@ mod tests {
         let mut db_reg_opt_in = DatabaseReader::new();
         db_reg_opt_in.open_for_read(region_bytes, FileType::ByteSwap);
         db_reg_opt_in.set_fixes(&opt_in_fixes);
-        reg_opt_in.read_from_db(30, &mut attrs, &mut db_reg_opt_in, false).unwrap();
+        reg_opt_in
+            .read_from_db(30, &mut attrs, &mut db_reg_opt_in, false)
+            .unwrap();
         assert_eq!(reg_opt_in.num_shells, 1);
         assert_eq!(reg_opt_in.start_shell, 0);
         assert_eq!(reg_opt_in.is_void, 1);
@@ -1642,7 +1806,10 @@ mod tests {
     #[test]
     fn wr47_byte_swap_32_u16_default_zero_vs_opt_in_swap() {
         let default_fixes = UpstreamFixes::default();
-        let opt_in_fixes = UpstreamFixes { database_io_byte_swaps_read_boolean_and_u16: true, ..Default::default() };
+        let opt_in_fixes = UpstreamFixes {
+            database_io_byte_swaps_read_boolean_and_u16: true,
+            ..Default::default()
+        };
 
         assert_eq!(byte_swap_32_u16(0x1234), 0);
         assert_eq!(byte_swap_32_u16_with_fixes(0x1234, &default_fixes), 0);
@@ -1660,8 +1827,17 @@ mod tests {
             assert_eq!(byte_swap_32_u16(input), 0);
             assert_eq!(byte_swap_32_u16_with_fixes(input, &default_fixes), 0);
             assert_eq!(byte_swap_32_u16_with_fixes(input, &opt_in_fixes), swapped);
-            assert_eq!(byte_swap_32_u16_with_fixes(input, &opt_in_fixes), byte_swap_u16(input));
-            assert_eq!(byte_swap_32_u16_with_fixes(byte_swap_32_u16_with_fixes(input, &opt_in_fixes), &opt_in_fixes,), input);
+            assert_eq!(
+                byte_swap_32_u16_with_fixes(input, &opt_in_fixes),
+                byte_swap_u16(input)
+            );
+            assert_eq!(
+                byte_swap_32_u16_with_fixes(
+                    byte_swap_32_u16_with_fixes(input, &opt_in_fixes),
+                    &opt_in_fixes,
+                ),
+                input
+            );
         }
     }
 }

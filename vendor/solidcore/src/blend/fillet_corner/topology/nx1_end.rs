@@ -24,7 +24,9 @@ use std::collections::BTreeMap;
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::FilletCorner;
 use crate::blend::fillet_executive::session::{FilletBody, FilletObject, SolverObject};
-use crate::blend::fillet_geom::p1::{FilletBrep, FilletCornerId, FilletEdgeType, FilletGeomId, FilletVertex, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    FilletBrep, FilletCornerId, FilletEdgeType, FilletGeomId, FilletVertex, FilletVertexType,
+};
 use crate::blend::fillet_standard_solver::p1::VariableRadiusFs;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::intersect::point_class::PointClassType;
@@ -100,13 +102,22 @@ pub fn find_surface_extension_dist_at_corner(
 /// have narrowed the law to its setback, so the edge's end can be past the law's curve).
 ///
 /// [`FilletLaw::fillet_radius`]: crate::blend::fillet_executive::p1::FilletLaw::fillet_radius
-pub fn variable_radius_at_vertex(target: &Brep, fillet_edgeuse: EdgeuseId, vr: &VariableRadiusFs, corner_vertex: VertexId) -> Result<f64> {
+pub fn variable_radius_at_vertex(
+    target: &Brep,
+    fillet_edgeuse: EdgeuseId,
+    vr: &VariableRadiusFs,
+    corner_vertex: VertexId,
+) -> Result<f64> {
     let e = need(eu1::edge(target, fillet_edgeuse)?, "edge use without edge")?;
     let ivl = edge::interval(target, e)?;
-    let vu = need(eu1::vertexuse(target, fillet_edgeuse)?, "edge use without vertex use")?;
+    let vu = need(
+        eu1::vertexuse(target, fillet_edgeuse)?,
+        "edge use without vertex use",
+    )?;
     let vert = target.vertexuse(vu)?.vertex;
     let orient = eu1::orientation(target, fillet_edgeuse)?;
-    let parameter = if (vert == Some(corner_vertex) && orient == OrientType::Opposite) || (vert != Some(corner_vertex) && orient == OrientType::Same)
+    let parameter = if (vert == Some(corner_vertex) && orient == OrientType::Opposite)
+        || (vert != Some(corner_vertex) && orient == OrientType::Same)
     {
         ivl.max()
     } else {
@@ -114,7 +125,9 @@ pub fn variable_radius_at_vertex(target: &Brep, fillet_edgeuse: EdgeuseId, vr: &
     };
     // a copy: the evaluation may build the law's extension (`m_pExtendedLaw`), the solver's
     // own law keeps building it when it evaluates
-    vr.law.clone().fillet_radius(parameter, &vr.law_interval, vr.law_orientation)
+    vr.law
+        .clone()
+        .fillet_radius(parameter, &vr.law_interval, vr.law_orientation)
 }
 
 /// The live objects of the end of `SmFilletNx1Corner::MakeCornerTopology`.
@@ -192,13 +205,22 @@ impl FilletCorner {
         } = env;
 
         // compute how much to extend the endSurface to make sure it covers the 'hole'
-        let mut ext_dist = if mixed { find_surface_extension_dist_at_corner(target, filleted, solver, vertex)? } else { 0.0 };
+        let mut ext_dist = if mixed {
+            find_surface_extension_dist_at_corner(target, filleted, solver, vertex)?
+        } else {
+            0.0
+        };
 
         let start = self.vertices.first().copied();
         let end = self.vertices.get(1).copied();
         let rib = pseudo.make_fillet_edge(start, end, Some(corner))?;
-        pseudo.fillet_edge_mut(rib)?.set_fillet_edge_type(FilletEdgeType::FilletXSideFace);
-        let primary = need(eu1::primary_edgeuse(pseudo.brep(), rib)?, "end rib without primary edge use")?;
+        pseudo
+            .fillet_edge_mut(rib)?
+            .set_fillet_edge_type(FilletEdgeType::FilletXSideFace);
+        let primary = need(
+            eu1::primary_edgeuse(pseudo.brep(), rib)?,
+            "end rib without primary edge use",
+        )?;
         pseudo.set_edgeuse_fillet_geom(primary, Some(geometry))?;
         self.edges.push(rib);
 
@@ -244,7 +266,10 @@ impl FilletCorner {
         let mut new_extend_face = None;
         if do_extend {
             let face = need(end_face, "extended end face is null")?;
-            let surface = need(target.face(face)?.surface.as_ref(), "end face without surface")?;
+            let surface = need(
+                target.face(face)?.surface.as_ref(),
+                "end face without surface",
+            )?;
             // create an extended surface large enough to fill in the endCap requirements
             // At a tangent end the end face is continued as itself: the end rib's shape
             // there depends on how its curvature differs from the rail's face across the
@@ -254,13 +279,19 @@ impl FilletCorner {
             } else {
                 crate::surface::extend::Continuity::Tangent
             };
-            let new_surface = surface.extended_sides(k, &crate::surface::side::BoxSide::ALL, extension, ext_dist)?.surface;
+            let new_surface = surface
+                .extended_sides(k, &crate::surface::side::BoxSide::ALL, extension, ext_dist)?
+                .surface;
             // Copy pNewSurface, when possible as an analytic surface
             let new_extend_surface = new_surface.copy_and_add_analytics(k)?;
             // If AddExtendedOriginalSurface() deleted pNewExtendSurface, then
             // pEndFace already had an extended surface, and we don't have to
             // deal with it anymore.
-            if Self::add_extended_original_surface_with_map(extended_surfaces, face, new_extend_surface) {
+            if Self::add_extended_original_surface_with_map(
+                extended_surfaces,
+                face,
+                new_extend_surface,
+            ) {
                 new_extend_face = Some(face);
             }
         }
@@ -269,23 +300,38 @@ impl FilletCorner {
         // set up the topology for the end cap.
         if mixed {
             // add a filletVertex at the origVertex location
-            let fv = pseudo.brep_mut().add_unlinked_vertex_record(Vertex { point: Point3::ZERO, tolerance: 0.0, ..Vertex::default() })?;
+            let fv = pseudo.brep_mut().add_unlinked_vertex_record(Vertex {
+                point: Point3::ZERO,
+                tolerance: 0.0,
+                ..Vertex::default()
+            })?;
             pseudo.insert_fillet_vertex(fv, FilletVertex::new(k, Some(corner)));
-            pseudo.fillet_vertex_mut(fv)?.set_point_class(PointClassType::Vertex, Some(EntityRef::Vertex(vertex)));
-            pseudo.fillet_vertex_mut(fv)?.set_fillet_vertex_type(FilletVertexType::OnVertex);
+            pseudo
+                .fillet_vertex_mut(fv)?
+                .set_point_class(PointClassType::Vertex, Some(EntityRef::Vertex(vertex)));
+            pseudo
+                .fillet_vertex_mut(fv)?
+                .set_fillet_vertex_type(FilletVertexType::OnVertex);
             self.vertices.push(fv);
 
-            let v = |i: usize| -> Result<VertexId> { need(self.vertices.get(i).copied(), "corner vertex index") };
+            let v = |i: usize| -> Result<VertexId> {
+                need(self.vertices.get(i).copied(), "corner vertex index")
+            };
             let (v0, v1, v2) = (v(0)?, v(1)?, v(2)?);
 
             // Add 1st fillet edge from expected rail2/sideEdge2 intersection to origVertex
             let edge2 = pseudo.make_fillet_edge(Some(v1), Some(v2), Some(corner))?;
-            if pseudo.fillet_vertex(v1)?.fillet_vertex_type() == FilletVertexType::RailXExtendedEdgeuse || tangent_side[1] {
+            if pseudo.fillet_vertex(v1)?.fillet_vertex_type()
+                == FilletVertexType::RailXExtendedEdgeuse
+                || tangent_side[1]
+            {
                 let fe = pseudo.fillet_edge_mut(edge2)?;
                 fe.set_fillet_edge_type(FilletEdgeType::OnExtendEdge);
                 fe.set_original_edge(extend_edge);
             } else {
-                pseudo.fillet_edge_mut(edge2)?.set_fillet_edge_type(FilletEdgeType::OnEdge);
+                pseudo
+                    .fillet_edge_mut(edge2)?
+                    .set_fillet_edge_type(FilletEdgeType::OnEdge);
                 if total <= 3 {
                     // Register this edge and process it later
                     // when removing topological vertices
@@ -300,12 +346,17 @@ impl FilletCorner {
 
             // Add 2nd fillet edge from origVertex to other expected rail1/sideEdge intersection
             let edge1 = pseudo.make_fillet_edge(Some(v2), Some(v0), Some(corner))?;
-            if pseudo.fillet_vertex(v0)?.fillet_vertex_type() == FilletVertexType::RailXExtendedEdgeuse || tangent_side[0] {
+            if pseudo.fillet_vertex(v0)?.fillet_vertex_type()
+                == FilletVertexType::RailXExtendedEdgeuse
+                || tangent_side[0]
+            {
                 let fe = pseudo.fillet_edge_mut(edge1)?;
                 fe.set_fillet_edge_type(FilletEdgeType::OnExtendEdge);
                 fe.set_original_edge(extend_edge);
             } else {
-                pseudo.fillet_edge_mut(edge1)?.set_fillet_edge_type(FilletEdgeType::OnEdge);
+                pseudo
+                    .fillet_edge_mut(edge1)?
+                    .set_fillet_edge_type(FilletEdgeType::OnEdge);
                 if total <= 3 {
                     topo_edges.push(Some(pseudo_edge(edge1)));
                 }
@@ -319,7 +370,12 @@ impl FilletCorner {
             // When endFace connects to more than the filletSurface and 1 other Face,
             // check for gaps
             if multi_neighbor_end_face {
-                return Ok(Some(Nx1GapCheck { edge1, edge2, extended_face: new_extend_face, other_side_edgeuse }));
+                return Ok(Some(Nx1GapCheck {
+                    edge1,
+                    edge2,
+                    extended_face: new_extend_face,
+                    other_side_edgeuse,
+                }));
             }
         }
         Ok(None)

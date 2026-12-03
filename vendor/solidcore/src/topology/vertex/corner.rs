@@ -84,7 +84,10 @@ fn vertexuse_face(b: &Brep, vu: VertexuseId) -> Result<Option<FaceId>> {
 
 /// The surface of face `f`; upstream dereferences a null one.
 fn face_surface(b: &Brep, f: FaceId) -> Result<&Surface> {
-    b.face(f)?.surface.as_ref().ok_or_else(|| null("face without surface"))
+    b.face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null("face without surface"))
 }
 
 /// `SmTol::GetScaledZero(const SmVertex&)` = `SM_EFF_ZERO * (1 + |point|max)`.
@@ -117,7 +120,12 @@ pub fn xsect_tol_3d_of_brep(k: &Kernel, brep: &Brep) -> f64 {
 ///
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] for a vertex
 /// outside a B-rep; those of [`vertexuse::vertex_face_gap`].
-pub fn is_within_xsect_tol_3d_of_faces(k: &Kernel, b: &mut Brep, v: VertexId, force_calc: bool) -> Result<(bool, f64, Option<FaceId>)> {
+pub fn is_within_xsect_tol_3d_of_faces(
+    k: &Kernel,
+    b: &mut Brep,
+    v: VertexId,
+    force_calc: bool,
+) -> Result<(bool, f64, Option<FaceId>)> {
     // return value
     let mut rtn = true;
 
@@ -142,7 +150,8 @@ pub fn is_within_xsect_tol_3d_of_faces(k: &Kernel, b: &mut Brep, v: VertexId, fo
         // look for Vertex/Face gaps that exceed XSectTol3d
         if vertexuse::has_vertex_face_gap(b, vu)? {
             // side effect: Calc Vertex/Face gap on 1st fetch
-            let gap = vertexuse::vertex_face_gap(k, b, vu, false)?.ok_or_else(|| null("vertex use without vertex/face gap"))?;
+            let gap = vertexuse::vertex_face_gap(k, b, vu, false)?
+                .ok_or_else(|| null("vertex use without vertex/face gap"))?;
             let gap_3d = gap.gap_3d;
 
             // check for gaps that exceed XSectTol3d
@@ -211,7 +220,12 @@ fn gap_point_normal(k: &Kernel, surface: &Surface, uv: Point2, pn: &mut [Vec3; 2
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] for a vertex
 /// without faces or a face without surface (upstream dereferences them); those of
 /// [`vertexuse::vertex_face_gap`].
-pub fn has_parallel_faces(k: &Kernel, b: &mut Brep, v: VertexId, ang_tol_deg: Option<f64>) -> Result<ParallelFaces> {
+pub fn has_parallel_faces(
+    k: &Kernel,
+    b: &mut Brep,
+    v: VertexId,
+    ang_tol_deg: Option<f64>,
+) -> Result<ParallelFaces> {
     let mut out = ParallelFaces {
         parallel: false,
         min_dihedral_ang_deg: BIG_DOUBLE,
@@ -230,7 +244,10 @@ pub fn has_parallel_faces(k: &Kernel, b: &mut Brep, v: VertexId, ang_tol_deg: Op
 
     let mut vertexuses = Vec::new();
     for &f in &faces {
-        vertexuses.push(super::vertexuse_of_face(b, v, Some(f))?.ok_or_else(|| null("HasParallelFaces: face without vertex use"))?);
+        vertexuses.push(
+            super::vertexuse_of_face(b, v, Some(f))?
+                .ok_or_else(|| null("HasParallelFaces: face without vertex use"))?,
+        );
     }
 
     // ii < GetSize()-1 reads past an empty array upstream
@@ -315,7 +332,12 @@ pub struct FaceCorner {
 /// and solves.
 #[allow(clippy::too_many_lines)] // one upstream routine
 pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<FaceCorner> {
-    let mut out = FaceCorner { found_point: false, max_gap_3d: -1.0, max_gap_face: None, best_point: Vec3::UNDEF };
+    let mut out = FaceCorner {
+        found_point: false,
+        max_gap_3d: -1.0,
+        max_gap_face: None,
+        best_point: Vec3::UNDEF,
+    };
 
     let mut uv = Point2::UNDEF;
     let mut tgt_faces: Vec<FaceId> = Vec::new();
@@ -329,19 +351,30 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
         return Ok(out);
     }
 
-    let approx_tol_3d = tol::context_approx_tol_3d(k, Some(&k.context), tol::SmallTopoType::NormalSize);
+    let approx_tol_3d =
+        tol::context_approx_tol_3d(k, Some(&k.context), tol::SmallTopoType::NormalSize);
 
     let parallel = has_parallel_faces(k, b, v, Some(tol::ANG_TOL_DEG))?;
 
     if parallel.parallel && parallel.max_parallel_face_gap > approx_tol_3d {
-        let f1 = parallel.face1.ok_or_else(|| null("parallel faces without face1"))?;
-        let f2 = parallel.face2.ok_or_else(|| null("parallel faces without face2"))?;
+        let f1 = parallel
+            .face1
+            .ok_or_else(|| null("parallel faces without face1"))?;
+        let f2 = parallel
+            .face2
+            .ok_or_else(|| null("parallel faces without face2"))?;
         let mut pt1 = Vec3::UNDEF;
         let mut pt2 = Vec3::UNDEF;
-        if let Some(p) = ignored(pass(k, face_surface(b, f1)?.evaluate_point(k, parallel.uv1))?)? {
+        if let Some(p) = ignored(pass(
+            k,
+            face_surface(b, f1)?.evaluate_point(k, parallel.uv1),
+        )?)? {
             pt1 = p;
         }
-        if let Some(p) = ignored(pass(k, face_surface(b, f2)?.evaluate_point(k, parallel.uv2))?)? {
+        if let Some(p) = ignored(pass(
+            k,
+            face_surface(b, f2)?.evaluate_point(k, parallel.uv2),
+        )?)? {
             pt2 = p;
         }
 
@@ -385,7 +418,10 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
                 uv = p;
             }
         }
-        let face = b.faceuse(fu)?.face.ok_or_else(|| null("face use without face"))?;
+        let face = b
+            .faceuse(fu)?
+            .face
+            .ok_or_else(|| null("face use without face"))?;
         if b.face(face)?.surface.is_none() {
             continue;
         }
@@ -396,7 +432,8 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
             continue;
         };
 
-        let Some(surface_normal) = ignored(surface.evaluate_normal(k, uv, Side::Left, Side::Left))? else {
+        let Some(surface_normal) = ignored(surface.evaluate_normal(k, uv, Side::Left, Side::Left))?
+        else {
             continue;
         };
 
@@ -413,9 +450,16 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
         let n = tgt_faces.len();
         if n <= 2 {
             // case 2: skip surfaces with normals parallel to 2nd target
-            let skip2 = n == 2 && tgt_normals.get(1).is_some_and(|&t| surface_normal.is_parallel_to(t, 1.0));
+            let skip2 = n == 2
+                && tgt_normals
+                    .get(1)
+                    .is_some_and(|&t| surface_normal.is_parallel_to(t, 1.0));
             // case 1: skip surfaces with normals parallel to 1st target
-            let skip1 = !skip2 && n >= 1 && tgt_normals.first().is_some_and(|&t| surface_normal.is_parallel_to(t, 1.0));
+            let skip1 = !skip2
+                && n >= 1
+                && tgt_normals
+                    .first()
+                    .is_some_and(|&t| surface_normal.is_parallel_to(t, 1.0));
             // case 0: arrive here - save the face as next target
             if !skip2 && !skip1 {
                 tgt_faces.push(face);
@@ -436,9 +480,15 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
             // Drop Current Vertex->Point to Face->Surface
             let surface = face_surface(b, *f0)?;
             let point = b.vertex(v)?.point;
-            let opts = DropPointOptions { guess_uv: Some(*uv0), ..Default::default() };
+            let opts = DropPointOptions {
+                guess_uv: Some(*uv0),
+                ..Default::default()
+            };
             let domain = surface.natural_uv_domain_with_nurb(k)?;
-            let found_answer = match ignored(pass(k, surface.drop_point::<NoObject>(k, point, &domain, &opts))?)? {
+            let found_answer = match ignored(pass(
+                k,
+                surface.drop_point::<NoObject>(k, point, &domain, &opts),
+            )?)? {
                 Some(d) => {
                     uv = d.result_uv;
                     out.max_gap_3d = d.gap;
@@ -465,7 +515,15 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
                 false,
             )?;
             // CROSSING here works for Tangent curve cases as well
-            let r = ssi.refine_point(k, *uv0, *uv1, IntersectionPointType::Crossing, None, None, false);
+            let r = ssi.refine_point(
+                k,
+                *uv0,
+                *uv1,
+                IntersectionPointType::Crossing,
+                None,
+                None,
+                false,
+            );
             let (found_answer, uvs) = match ignored(pass(k, r)?)? {
                 Some(Some(uvs)) => (true, uvs),
                 Some(None) => (false, [Point2::UNDEF; 2]),
@@ -487,7 +545,11 @@ pub fn calc_corner_from_faces(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<F
             let s0 = face_surface(b, *f0)?;
             let s1 = face_surface(b, *f1)?;
             let s2 = face_surface(b, *f2)?;
-            let sol = ignored(pass(k, s0.local_surface_surface_intersect(k, &d0, s1, &d1, s2, &d2, *uv0, *uv1, *uv2))?)?.flatten();
+            let sol = ignored(pass(
+                k,
+                s0.local_surface_surface_intersect(k, &d0, s1, &d1, s2, &d2, *uv0, *uv1, *uv2),
+            )?)?
+            .flatten();
             let Some(s) = sol else {
                 return Ok(out);
             };
@@ -529,8 +591,16 @@ pub fn is_on_face_corner(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<(bool,
         Ok(c) => c,
         // the SM_ERR of more than three target faces leaves the initial outputs; with
         // the opt-in fix any failure is no best point (tangency-labs/smlib 7a35f33)
-        Err(e) if matches!(e, SolidError::Upstream { operation: OP, .. }) || (k.fixes.query_statuses_pass_on && !e.is_unported_or_cancelled()) => {
-            FaceCorner { found_point: false, max_gap_3d: -1.0, max_gap_face: None, best_point: Vec3::UNDEF }
+        Err(e)
+            if matches!(e, SolidError::Upstream { operation: OP, .. })
+                || (k.fixes.query_statuses_pass_on && !e.is_unported_or_cancelled()) =>
+        {
+            FaceCorner {
+                found_point: false,
+                max_gap_3d: -1.0,
+                max_gap_face: None,
+                best_point: Vec3::UNDEF,
+            }
         }
         Err(e) => return Err(e),
     };
@@ -551,7 +621,11 @@ pub fn is_on_face_corner(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<(bool,
 /// # Errors
 ///
 /// Those of [`is_within_xsect_tol_3d_of_faces`] and [`is_on_face_corner`].
-pub fn assert_test_vertex1(k: &Kernel, b: &mut Brep, v: VertexId) -> Result<(bool, f64, Option<FaceId>)> {
+pub fn assert_test_vertex1(
+    k: &Kernel,
+    b: &mut Brep,
+    v: VertexId,
+) -> Result<(bool, f64, Option<FaceId>)> {
     // Vertex/Face gaps <= XSectTol3d
     let (mut rtn, max_gap_3d, max_gap_face) = is_within_xsect_tol_3d_of_faces(k, b, v, false)?;
 
@@ -574,7 +648,11 @@ mod tests {
     fn box_corner() -> (Kernel, Brep, VertexId) {
         let mut k = Kernel::default();
         let b = create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
-        let v = b.vertices().ids().find(|&v| b.vertex(v).unwrap().point.distance(Vec3::ZERO) == 0.0).unwrap();
+        let v = b
+            .vertices()
+            .ids()
+            .find(|&v| b.vertex(v).unwrap().point.distance(Vec3::ZERO) == 0.0)
+            .unwrap();
         (k, b, v)
     }
 
@@ -613,7 +691,9 @@ mod tests {
         let (k, mut b, v) = box_corner();
         let _ = is_within_xsect_tol_3d_of_faces(&k, &mut b, v, false).unwrap();
         let f = super::super::faces(&b, v).unwrap()[0];
-        b.face_mut(f).unwrap().surface = Some(Surface::from(crate::nurbs::b_spline_surface::BSplineSurface::default()));
+        b.face_mut(f).unwrap().surface = Some(Surface::from(
+            crate::nurbs::b_spline_surface::BSplineSurface::default(),
+        ));
         let off = has_parallel_faces(&k, &mut b, v, None).unwrap();
         let mut on_k = Kernel::default();
         on_k.fixes.query_statuses_pass_on = true;
@@ -647,7 +727,11 @@ mod tests {
         let (on, corner) = is_on_face_corner(&k, &mut b, v).unwrap();
         assert!(!on);
         assert!(corner.found_point);
-        assert!((corner.max_gap_3d - 1.0e-7).abs() <= 1e-15, "{}", corner.max_gap_3d);
+        assert!(
+            (corner.max_gap_3d - 1.0e-7).abs() <= 1e-15,
+            "{}",
+            corner.max_gap_3d
+        );
         assert!(corner.best_point.distance(Vec3::ZERO) <= 1e-12);
         let (passed, gap, _) = assert_test_vertex1(&k, &mut b, v).unwrap();
         assert!(!passed);

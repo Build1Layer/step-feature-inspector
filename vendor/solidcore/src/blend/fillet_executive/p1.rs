@@ -121,7 +121,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::blend::fillet_executive::p3::{ErrorInfo, ExecutionOptions, ExecutiveAccess, FilletExecutive};
+use crate::blend::fillet_executive::p3::{
+    ErrorInfo, ExecutionOptions, ExecutiveAccess, FilletExecutive,
+};
 use crate::blend::fillet_geom::p1::{FilStatus, FilletCornerType, FilletEdgeType, FilletErrorType};
 pub use crate::blend::fillet_standard_solver::p1::{FilletLaw, FilletLawKind};
 use crate::blend::round_room::{self, RoundRefusal};
@@ -219,14 +221,37 @@ impl FilletLaw {
     /// [`SolidError::RoundRefused`] ([`RoundRefusal::LawRadiusUnusable`]) where a B-spline
     /// law continued past its curve gives a radius or slope that is not finite; the errors of [`BSplineCurve::create_continued_curve`]
     /// and [`BSplineCurve::evaluate`].
-    pub fn evaluate(&mut self, parameter: f64, interval: &Extent1d, reverse: bool) -> Result<[f64; 3]> {
+    pub fn evaluate(
+        &mut self,
+        parameter: f64,
+        interval: &Extent1d,
+        reverse: bool,
+    ) -> Result<[f64; 3]> {
         let edge_map = self.edge_map;
         match &mut self.kind {
             FilletLawKind::Base => Err(SolidError::sm_err(OP_EVAL)),
-            FilletLawKind::Linear { start_radius, end_radius } => {
-                Ok(linear_evaluate(*start_radius, *end_radius, &edge_map, parameter, interval, reverse))
-            }
-            FilletLawKind::BSpline { law_curve, extended_law } => bspline_evaluate(law_curve, extended_law, &edge_map, parameter, interval, reverse),
+            FilletLawKind::Linear {
+                start_radius,
+                end_radius,
+            } => Ok(linear_evaluate(
+                *start_radius,
+                *end_radius,
+                &edge_map,
+                parameter,
+                interval,
+                reverse,
+            )),
+            FilletLawKind::BSpline {
+                law_curve,
+                extended_law,
+            } => bspline_evaluate(
+                law_curve,
+                extended_law,
+                &edge_map,
+                parameter,
+                interval,
+                reverse,
+            ),
         }
     }
 
@@ -243,11 +268,21 @@ impl FilletLaw {
     /// [`SolidError::Unported`], [`SolidError::Cancelled`] and
     /// [`SolidError::RoundRefused`] ([`RoundRefusal::LawRadiusUnusable`]) from
     /// [`FilletLaw::evaluate`].
-    pub fn fillet_radius(&mut self, parameter: f64, interval: &Extent1d, reverse: bool) -> Result<f64> {
+    pub fn fillet_radius(
+        &mut self,
+        parameter: f64,
+        interval: &Extent1d,
+        reverse: bool,
+    ) -> Result<f64> {
         match self.evaluate(parameter, interval, reverse) {
             Ok([radius, _, _]) => Ok(radius),
             Err(e) if e.is_unported_or_cancelled() => Err(e),
-            Err(e @ SolidError::RoundRefused { refusal: RoundRefusal::LawRadiusUnusable { .. }, .. }) => Err(e),
+            Err(
+                e @ SolidError::RoundRefused {
+                    refusal: RoundRefusal::LawRadiusUnusable { .. },
+                    ..
+                },
+            ) => Err(e),
             Err(e) => Ok(f64::from(status_of(&e))),
         }
     }
@@ -257,17 +292,30 @@ impl FilletLaw {
 fn status_of(e: &SolidError) -> i32 {
     match e {
         SolidError::Upstream { code, .. } => *code,
-        SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => crate::error::SM_ERR_INVALID_INPUT,
+        SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => {
+            crate::error::SM_ERR_INVALID_INPUT
+        }
         _ => crate::error::SM_ERR,
     }
 }
 
 /// `SmLinearFilletLaw::Evaluate`.
-fn linear_evaluate(start_value: f64, end_value: f64, edge_map: &Extent1d, parameter: f64, interval: &Extent1d, reverse: bool) -> [f64; 3] {
+fn linear_evaluate(
+    start_value: f64,
+    end_value: f64,
+    edge_map: &Extent1d,
+    parameter: f64,
+    interval: &Extent1d,
+    reverse: bool,
+) -> [f64; 3] {
     // Map dParameter into domain of Law which is contained in the edge map.
     let d_min = interval.min();
     let d_max = interval.max();
-    let t_norm = if reverse { (d_max - parameter) / (d_max - d_min) } else { (parameter - d_min) / (d_max - d_min) };
+    let t_norm = if reverse {
+        (d_max - parameter) / (d_max - d_min)
+    } else {
+        (parameter - d_min) / (d_max - d_min)
+    };
     let t = edge_map.min() + t_norm * (edge_map.max() - edge_map.min());
 
     // evaluate function, 1st, and 2nd derivatives at param = dParameter
@@ -311,7 +359,11 @@ fn bspline_evaluate(
     let d_min = interval.min();
     let d_max = interval.max();
 
-    let t = if reverse { (d_max - parameter) / (d_max - d_min) } else { (parameter - d_min) / (d_max - d_min) };
+    let t = if reverse {
+        (d_max - parameter) / (d_max - d_min)
+    } else {
+        (parameter - d_min) / (d_max - d_min)
+    };
 
     // Map parameter back to interval of the curve.
     let mut law_t = edge_map.evaluate(t);
@@ -358,7 +410,11 @@ fn bspline_evaluate(
             // create an extension of the curve to the requested param point
             // But extend farther than requested, so that we won't have to do this too often.
             // This doubles the extension distance:
-            let mut ext_param = if law_t < ivl.min() { law_t - (ivl.min() - law_t) } else { law_t + (law_t - ivl.max()) };
+            let mut ext_param = if law_t < ivl.min() {
+                law_t - (ivl.min() - law_t)
+            } else {
+                law_t + (law_t - ivl.max())
+            };
             // But never do a really tiny extension: it might get snapped to the end,
             // and therefor not extended at all.  [Fillet 308]
             let len = ivl.length();
@@ -401,7 +457,13 @@ fn bspline_evaluate(
     let continued = !curve_ivl.contains_value(law_t, 0.0);
     if continued && !values.iter().all(|v| v.is_finite()) {
         let [radius, _, _] = values;
-        return Err(round_room::refused(OP_EVAL, RoundRefusal::LawRadiusUnusable { at: (parameter - d_min) / (d_max - d_min), radius }));
+        return Err(round_room::refused(
+            OP_EVAL,
+            RoundRefusal::LawRadiusUnusable {
+                at: (parameter - d_min) / (d_max - d_min),
+                radius,
+            },
+        ));
     }
     Ok(values)
 }
@@ -411,7 +473,11 @@ fn bspline_evaluate(
 /// from the interval's end).
 fn law_values(law: &BSplineCurve, law_t: f64, param_scale: f64, reverse: bool) -> Result<[f64; 3]> {
     let pv = law.evaluate(law_t, 2, true, true)?;
-    let x = |i: usize| pv.get(i).map(|v| v.x).ok_or_else(|| SolidError::sm_err(OP_EVAL));
+    let x = |i: usize| {
+        pv.get(i)
+            .map(|v| v.x)
+            .ok_or_else(|| SolidError::sm_err(OP_EVAL))
+    };
 
     let value = x(0)?;
     let mut deriv1 = x(1)? / param_scale;
@@ -451,7 +517,10 @@ impl<O: Copy + PartialEq> ErrorInfo<O> {
     /// `SmFilletErrorInfo(pFilletExec)`: the `set()` defaults with the executive.
     #[must_use]
     pub fn new(executive: Option<O>) -> Self {
-        Self { executive, ..Self::default() }
+        Self {
+            executive,
+            ..Self::default()
+        }
     }
 
     /// `NoteError(eErrorCode, cComment)`: a generic error; a null comment keeps the old
@@ -465,7 +534,13 @@ impl<O: Copy + PartialEq> ErrorInfo<O> {
 
     /// `NoteError(pBadEdge, eStatus, eErrorCode, cComment)`: an error at a filleted edge;
     /// nothing for a null edge.
-    pub fn note_edge_error(&mut self, edge: Option<O>, status: FilStatus, code: FilletErrorType, comment: Option<&str>) {
+    pub fn note_edge_error(
+        &mut self,
+        edge: Option<O>,
+        status: FilStatus,
+        code: FilletErrorType,
+        comment: Option<&str>,
+    ) {
         if edge.is_none() {
             return;
         }
@@ -617,7 +692,10 @@ pub trait SolverLoadingAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Caller object resolution or the delegated native query failure.
-    fn load_solver_base_mut(&mut self, solver: O) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver>;
+    fn load_solver_base_mut(
+        &mut self,
+        solver: O,
+    ) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver>;
     /// Actual `GetSurface(rail)`, including geometry-backed surfaces.
     ///
     /// # Errors
@@ -650,7 +728,10 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn load_solver_base_mut(&mut self, solver: O) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver> {
+    fn load_solver_base_mut(
+        &mut self,
+        solver: O,
+    ) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver> {
         ExecutiveAccess::solver_base_mut(self, solver)
     }
     fn load_solver_has_surface(&self, solver: O, rail: usize) -> Result<bool> {
@@ -698,7 +779,8 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// back at the executive.
     #[must_use]
     pub fn new(target: Option<O>, objects: ExecutiveObjects<O>) -> Self {
-        let mut intersector = TopologyIntersector::new(None, None, EFF_ZERO_SQ, 30.0 * (PI / 180.0));
+        let mut intersector =
+            TopologyIntersector::new(None, None, EFF_ZERO_SQ, 30.0 * (PI / 180.0));
         intersector.ignore_tangency = true;
         Self {
             target,
@@ -744,7 +826,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// Missing offset surfaces, unresolved caller objects, or a native undefined
     /// vertex-array read when an absent rail reaches an existing vertex entry.
     /// Earlier native mutations remain visible on a later error.
-    pub fn load_fillet_solver<A: SolverLoadingAccess<O> + ?Sized>(&mut self, k: &Kernel, access: &mut A, solver: O) -> Result<()> {
+    pub fn load_fillet_solver<A: SolverLoadingAccess<O> + ?Sized>(
+        &mut self,
+        k: &Kernel,
+        access: &mut A,
+        solver: O,
+    ) -> Result<()> {
         const OP: &str = "blend::fillet_executive::p1::load_fillet_solver";
         for rail in 0..2 {
             if !access.load_solver_has_surface(solver, rail)? {
@@ -752,17 +839,23 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             }
         }
         if let Some(edgeuse) = access.load_solver_edgeuse(solver, 0)? {
-            let edge = access.load_edgeuse_edge(edgeuse)?.ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
+            let edge = access
+                .load_edgeuse_edge(edgeuse)?
+                .ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
             for knot in access.load_edge_g1_knots(k, edge)? {
                 access.load_solver_base_mut(solver)?.g1_knots.push(knot);
             }
         }
         self.solvers.push(solver);
-        access.load_solver_base_mut(solver)?.set_fillet_executive(Some(crate::blend::fillet_solver::p1::FilletExecutiveRef));
+        access
+            .load_solver_base_mut(solver)?
+            .set_fillet_executive(Some(crate::blend::fillet_solver::p1::FilletExecutiveRef));
         let mut edgeuses = [None; 2];
         // Outer None is an unwritten native pVerts entry; inner None is a null vertex.
         let mut vertices = [None; 2];
-        for (rail, (edgeuse_slot, vertex_slot)) in edgeuses.iter_mut().zip(vertices.iter_mut()).enumerate() {
+        for (rail, (edgeuse_slot, vertex_slot)) in
+            edgeuses.iter_mut().zip(vertices.iter_mut()).enumerate()
+        {
             let edgeuse = access.load_solver_edgeuse(solver, rail)?;
             if let Some(edgeuse) = edgeuse {
                 self.edgeuse_solver_map.insert(edgeuse, solver);
@@ -774,15 +867,30 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         for (edgeuse, vertex_entry) in edgeuses.into_iter().zip(vertices) {
             let mut found = false;
             for &vertex in &self.filleted_vertices {
-                let current =
-                    vertex_entry.ok_or_else(|| SolidError::invalid_input(OP, "native pVerts entry is uninitialized (absent solver rail)"))?;
+                let current = vertex_entry.ok_or_else(|| {
+                    SolidError::invalid_input(
+                        OP,
+                        "native pVerts entry is uninitialized (absent solver rail)",
+                    )
+                })?;
                 if current == vertex {
                     found = true;
-                    let entry = self.vertex_corner_map.get_mut(&vertex).ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let entry = self
+                        .vertex_corner_map
+                        .get_mut(&vertex)
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     let super::p3::VertexEntry::SolverEdgeuses(pending) = entry else {
-                        return Err(SolidError::invalid_input(OP, "native pending list has already been replaced by a corner"));
+                        return Err(SolidError::invalid_input(
+                            OP,
+                            "native pending list has already been replaced by a corner",
+                        ));
                     };
-                    let edgeuse = edgeuse.ok_or_else(|| SolidError::invalid_input(OP, "native pending array would read an absent edge use"))?;
+                    let edgeuse = edgeuse.ok_or_else(|| {
+                        SolidError::invalid_input(
+                            OP,
+                            "native pending array would read an absent edge use",
+                        )
+                    })?;
                     let edge = access.load_edgeuse_edge(edgeuse)?;
                     let mut coincident = false;
                     for &pending_edgeuse in pending.iter() {
@@ -798,11 +906,23 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                 }
             }
             if !found && first_edgeuse_present {
-                let vertex =
-                    vertex_entry.ok_or_else(|| SolidError::invalid_input(OP, "native pVerts entry is uninitialized (absent solver rail)"))?;
-                let edgeuse = edgeuse.ok_or_else(|| SolidError::invalid_input(OP, "native pending array would store an absent edge use"))?;
+                let vertex = vertex_entry.ok_or_else(|| {
+                    SolidError::invalid_input(
+                        OP,
+                        "native pVerts entry is uninitialized (absent solver rail)",
+                    )
+                })?;
+                let edgeuse = edgeuse.ok_or_else(|| {
+                    SolidError::invalid_input(
+                        OP,
+                        "native pending array would store an absent edge use",
+                    )
+                })?;
                 self.filleted_vertices.push(vertex);
-                self.vertex_corner_map.insert(vertex, super::p3::VertexEntry::SolverEdgeuses(vec![edgeuse]));
+                self.vertex_corner_map.insert(
+                    vertex,
+                    super::p3::VertexEntry::SolverEdgeuses(vec![edgeuse]),
+                );
             }
         }
         Ok(())
@@ -896,9 +1016,10 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         match self.vertex_corner_map.get(&Some(vertex)) {
             None => Ok(None),
             Some(super::p3::VertexEntry::Corner(corner)) => Ok(Some(*corner)),
-            Some(super::p3::VertexEntry::SolverEdgeuses(_)) => {
-                Err(SolidError::invalid_input("blend::fillet_executive::p1::fillet_corner_of_vertex", "vertex still contains a pending solver list"))
-            }
+            Some(super::p3::VertexEntry::SolverEdgeuses(_)) => Err(SolidError::invalid_input(
+                "blend::fillet_executive::p1::fillet_corner_of_vertex",
+                "vertex still contains a pending solver list",
+            )),
         }
     }
 
@@ -927,8 +1048,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     ///
     /// Those of `edgeuses_of`.
-    pub fn fillet_solver_of_edge_with(&self, edge: O, mut edgeuses_of: impl FnMut(O) -> Result<Vec<O>>) -> Result<Option<O>> {
-        Ok(edgeuses_of(edge)?.into_iter().find_map(|eu| self.fillet_solver_of_edgeuse(eu)))
+    pub fn fillet_solver_of_edge_with(
+        &self,
+        edge: O,
+        mut edgeuses_of: impl FnMut(O) -> Result<Vec<O>>,
+    ) -> Result<Option<O>> {
+        Ok(edgeuses_of(edge)?
+            .into_iter()
+            .find_map(|eu| self.fillet_solver_of_edgeuse(eu)))
     }
 
     /// `NoteFilletError(eErrorType, pFilletEdge, cComment)`: an error at a fillet edge,
@@ -938,7 +1065,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// Those of [`ExecutiveAccess::fillet_edge_note`] and
     /// [`FilletExecutive::note_fillet_edge`].
-    pub fn note_fillet_error<A>(&mut self, access: &A, code: FilletErrorType, fillet_edge: O, comment: Option<&str>) -> Result<()>
+    pub fn note_fillet_error<A>(
+        &mut self,
+        access: &A,
+        code: FilletErrorType,
+        fillet_edge: O,
+        comment: Option<&str>,
+    ) -> Result<()>
     where
         A: ExecutiveAccess<O> + ?Sized,
     {
@@ -960,9 +1093,18 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         (name, edge_type, status): (Option<&'static str>, FilletEdgeType, FilStatus),
         comment: Option<&str>,
     ) -> Result<()> {
-        let name =
-            name.ok_or(SolidError::InvalidInput { operation: OP_NOTE, reason: "fillet edge type without a name (uninitialised name upstream)" })?;
-        self.error.note_fillet_edge_error(code, status, edge_type, Some(fillet_edge), Some(name), comment);
+        let name = name.ok_or(SolidError::InvalidInput {
+            operation: OP_NOTE,
+            reason: "fillet edge type without a name (uninitialised name upstream)",
+        })?;
+        self.error.note_fillet_edge_error(
+            code,
+            status,
+            edge_type,
+            Some(fillet_edge),
+            Some(name),
+            comment,
+        );
         Ok(())
     }
 
@@ -979,7 +1121,15 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         surface: Option<O>,
         comment: Option<&str>,
     ) {
-        self.error.note_merge_error(code, status, filleted_edge, target_face, fillet_edge, surface, comment);
+        self.error.note_merge_error(
+            code,
+            status,
+            filleted_edge,
+            target_face,
+            fillet_edge,
+            surface,
+            comment,
+        );
     }
 
     /// `NoteFilletError(eErrorType, eCornerType, eFilletStat, sCornerName, ...)`:
@@ -996,7 +1146,16 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         fillet_vertices: [Option<O>; 2],
         comment: Option<&str>,
     ) {
-        self.error.note_corner_error(code, corner_type, status, corner_name, vertex, surfaces, fillet_vertices, comment);
+        self.error.note_corner_error(
+            code,
+            corner_type,
+            status,
+            corner_name,
+            vertex,
+            surfaces,
+            fillet_vertices,
+            comment,
+        );
     }
 
     /// `NoteFilletError(eErrorType, eFilletStat, pFilletedEdge, rapFilSurfs, ...)`:
@@ -1013,7 +1172,16 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         location: Point3,
         comment: Option<&str>,
     ) {
-        self.error.note_intersection_error(code, status, filleted_edge, surfaces, curves, fillet_edges, location, comment);
+        self.error.note_intersection_error(
+            code,
+            status,
+            filleted_edge,
+            surfaces,
+            curves,
+            fillet_edges,
+            location,
+            comment,
+        );
     }
 }
 
@@ -1129,17 +1297,31 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             match create(k, self, vertex, pending)? {
                 CornerCreation::Created(corner) => {
                     self.corners.push(corner);
-                    self.vertex_corner_map.insert(vertex, VertexEntry::Corner(corner));
+                    self.vertex_corner_map
+                        .insert(vertex, VertexEntry::Corner(corner));
                 }
-                CornerCreation::Refused { location, error, comment, fit_edge, fit } => {
+                CornerCreation::Refused {
+                    location,
+                    error,
+                    comment,
+                    fit_edge,
+                    fit,
+                } => {
                     // NoteFitRadius(0.0, edge), or the size that builds where one does
                     if let Some(edge) = fit_edge {
-                        let (size, kind) = fit.unwrap_or((0.0, crate::blend::fillet_executive::FitKind::Radius));
+                        let (size, kind) =
+                            fit.unwrap_or((0.0, crate::blend::fillet_executive::FitKind::Radius));
                         self.fit_radius = size;
                         self.fit_edge = Some(edge);
                         self.fit_kind = kind;
                     }
-                    self.error.note_vertex_error(vertex, location, FilStatus::Failure, error, Some(&comment));
+                    self.error.note_vertex_error(
+                        vertex,
+                        location,
+                        FilStatus::Failure,
+                        error,
+                        Some(&comment),
+                    );
                     refused = true;
                 }
                 CornerCreation::Unsupported { location } => {
@@ -1173,13 +1355,20 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// `SM_ERR_NULL_POINTER` ([`SolidError::null_pointer`]) when `vertex` has no entry
     /// (`NER`); [`SolidError::InvalidInput`] when its entry is still the pending
     /// edge-use list (upstream casts the list to a corner); those of `set_bevel`.
-    pub fn set_bevel_corner(&self, vertex: Option<O>, set_bevel: impl FnOnce(O) -> Result<()>) -> Result<()> {
+    pub fn set_bevel_corner(
+        &self,
+        vertex: Option<O>,
+        set_bevel: impl FnOnce(O) -> Result<()>,
+    ) -> Result<()> {
         use crate::blend::fillet_executive::p3::VertexEntry;
 
         const OP: &str = "blend::fillet_executive::p1::FilletExecutive::set_bevel_corner";
         match self.vertex_corner_map.get(&vertex) {
             Some(VertexEntry::Corner(corner)) => set_bevel(*corner),
-            Some(VertexEntry::SolverEdgeuses(_)) => Err(SolidError::invalid_input(OP, "no corner created for the vertex")),
+            Some(VertexEntry::SolverEdgeuses(_)) => Err(SolidError::invalid_input(
+                OP,
+                "no corner created for the vertex",
+            )),
             None => Err(SolidError::null_pointer(OP)),
         }
     }
@@ -1196,11 +1385,17 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// `SM_ERR_NULL_POINTER` when a solver has no primary edge use, an edge has no curve
     /// derived from `SmBSplineCurve`, or `CreateByJoining` fails (`NER(pCompCurve)`);
     /// those of the adapter and B-rep operations.
-    pub fn create_smooth_edge_sequence<A>(&mut self, k: &mut Kernel, access: &mut A, sequence: &[O]) -> Result<()>
+    pub fn create_smooth_edge_sequence<A>(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut A,
+        sequence: &[O],
+    ) -> Result<()>
     where
         A: SmoothSequenceAccess<O> + ?Sized,
     {
-        const OP: &str = "blend::fillet_executive::p1::FilletExecutive::create_smooth_edge_sequence";
+        const OP: &str =
+            "blend::fillet_executive::p1::FilletExecutive::create_smooth_edge_sequence";
         if sequence.len() < 2 {
             return Ok(());
         }
@@ -1209,7 +1404,10 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         let mut shares_edge_curve = Vec::new();
         for &fs in sequence {
             let edge_id = access.smooth_solver_edge0_id(fs)?;
-            let shares = match (access.smooth_solver_original_curve(fs)?, access.smooth_target_brep()?.edge(edge_id)?.curve.as_ref()) {
+            let shares = match (
+                access.smooth_solver_original_curve(fs)?,
+                access.smooth_target_brep()?.edge(edge_id)?.curve.as_ref(),
+            ) {
                 (Some(orig), Some(edge_crv)) => orig.approx_eq(k, edge_crv)?,
                 _ => false,
             };
@@ -1220,7 +1418,10 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         let pass_on = k.fixes.fillet_statuses_pass_on;
         let mut bs_curves = access.smooth_with_target_mut(&edges, |target| {
             // fork 873c7c9 passes this on (SER)
-            crate::error::ignore_status(crate::error::passed_on(topo_edge::orient_edge_sequence(k, target, &edges), pass_on)?)?;
+            crate::error::ignore_status(crate::error::passed_on(
+                topo_edge::orient_edge_sequence(k, target, &edges),
+                pass_on,
+            )?)?;
 
             let mut prev_ivl = Extent1d::new();
             let mut curves = Vec::new();
@@ -1228,25 +1429,46 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                 let mut edge_ivl = topo_edge::interval(target, edge_id)?;
                 let edge_tol = topo_edge::tolerance(target, edge_id)?;
                 let mut tk = Kernel::new(&crate::kernel::KernelOptions {
-                    tolerances: crate::kernel::Tolerances { zone_tol_3d: edge_tol, ..k.tolerances },
+                    tolerances: crate::kernel::Tolerances {
+                        zone_tol_3d: edge_tol,
+                        ..k.tolerances
+                    },
                     ..crate::kernel::KernelOptions::default()
                 });
                 tk.rng = k.rng.clone();
                 tk.cancel.clone_from(&k.cancel);
                 let mut trim_ivl = edge_ivl;
-                let crv = target.edge_mut(edge_id)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+                let crv = target
+                    .edge_mut(edge_id)?
+                    .curve
+                    .as_mut()
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 // fork 873c7c9 passes this on (SER)
                 crate::error::ignore_status(crate::error::passed_on(
-                    crv.trim(&tk, &mut trim_ivl, crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify),
+                    crv.trim(
+                        &tk,
+                        &mut trim_ivl,
+                        crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
+                    ),
                     pass_on,
                 )?)?;
 
                 if ii > 0 {
-                    let prev_edge_id = *edges.get(ii - 1).ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let prev_edge_id = *edges
+                        .get(ii - 1)
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     let prev_param1 = prev_ivl.max();
                     let curr_param0 = edge_ivl.min();
-                    let prev_crv = target.edge(prev_edge_id)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-                    let curr_crv = target.edge(edge_id)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let prev_crv = target
+                        .edge(prev_edge_id)?
+                        .curve
+                        .as_ref()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let curr_crv = target
+                        .edge(edge_id)?
+                        .curve
+                        .as_ref()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     // fork 873c7c9 passes these on (SER)
                     let prev_deriv = eval_first_deriv_ignored(k, prev_crv, prev_param1, pass_on)?;
                     let curr_deriv = eval_first_deriv_ignored(k, curr_crv, curr_param0, pass_on)?;
@@ -1257,20 +1479,34 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                     let scale = curr_len / prev_len;
                     let scaled_end = edge_ivl.min() + scale * edge_ivl.length();
                     // fork 873c7c9 passes this on (SER)
-                    crate::error::ignore_status(crate::error::passed_on(edge_ivl.set_min_max(edge_ivl.min(), scaled_end), pass_on)?)?;
+                    crate::error::ignore_status(crate::error::passed_on(
+                        edge_ivl.set_min_max(edge_ivl.min(), scaled_end),
+                        pass_on,
+                    )?)?;
 
                     // Domains are the right lengths, make sure they're consecutive.
                     if !crate::geom::tol::are_same(edge_ivl.min(), prev_ivl.max()) {
                         edge_ivl.translate(prev_ivl.max() - edge_ivl.min());
                     }
 
-                    let crv = target.edge_mut(edge_id)?.curve.as_mut().ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let crv = target
+                        .edge_mut(edge_id)?
+                        .curve
+                        .as_mut()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     // fork 873c7c9 passes this on (SER)
-                    crate::error::ignore_status(crate::error::passed_on(crv.edit_parameterization(k, &edge_ivl), pass_on)?)?;
+                    crate::error::ignore_status(crate::error::passed_on(
+                        crv.edit_parameterization(k, &edge_ivl),
+                        pass_on,
+                    )?)?;
                     target.edge_mut(edge_id)?.interval = edge_ivl;
                 }
 
-                let curr_crv = target.edge(edge_id)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                let curr_crv = target
+                    .edge(edge_id)?
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 curves.push(curve_as_bspline(curr_crv, OP)?);
                 prev_ivl = edge_ivl;
             }
@@ -1286,15 +1522,26 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         }
 
         // fork 873c7c9 passes this on (SER) before the NER
-        let comp_curve = match crate::error::passed_on(BSplineCurve::create_by_joining(&mut bs_curves, None), pass_on)? {
+        let comp_curve = match crate::error::passed_on(
+            BSplineCurve::create_by_joining(&mut bs_curves, None),
+            pass_on,
+        )? {
             Ok(c) => c,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Err(SolidError::null_pointer(OP)),
         };
 
-        for (ii, ((&fs, &edge_id), &shares)) in sequence.iter().zip(&edges).zip(&shares_edge_curve).enumerate() {
-            let new_curve =
-                if ii == 0 { crate::curve::curve::Curve::from(comp_curve.clone()) } else { crate::curve::curve::Curve::from(comp_curve.copy()) };
+        for (ii, ((&fs, &edge_id), &shares)) in sequence
+            .iter()
+            .zip(&edges)
+            .zip(&shares_edge_curve)
+            .enumerate()
+        {
+            let new_curve = if ii == 0 {
+                crate::curve::curve::Curve::from(comp_curve.clone())
+            } else {
+                crate::curve::curve::Curve::from(comp_curve.copy())
+            };
             if shares {
                 access.smooth_set_solver_original_curve(fs, new_curve.clone())?;
             }
@@ -1307,7 +1554,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     }
 }
 
-fn eval_first_deriv_ignored(k: &Kernel, crv: &crate::curve::curve::Curve, param: f64, pass_on: bool) -> Result<crate::math::Vec3> {
+fn eval_first_deriv_ignored(
+    k: &Kernel,
+    crv: &crate::curve::curve::Curve,
+    param: f64,
+    pass_on: bool,
+) -> Result<crate::math::Vec3> {
     match crate::error::passed_on(crv.evaluate(k, param, 1, false, true), pass_on)? {
         Ok(vals) => Ok(vals.get(1).copied().unwrap_or(crate::math::Vec3::UNDEF)),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
@@ -1344,12 +1596,22 @@ pub trait SmoothSequenceAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Object resolution or pending corner-map failures.
-    fn smooth_solver_corner(&self, executive: &FilletExecutive<O>, solver: O, index: usize) -> Result<Option<O>>;
+    fn smooth_solver_corner(
+        &self,
+        executive: &FilletExecutive<O>,
+        solver: O,
+        index: usize,
+    ) -> Result<Option<O>>;
     /// `pFS->GetOtherFilletCorner(corner)`: the corner at the opposite end of `solver`.
     ///
     /// # Errors
     /// Those of [`SmoothSequenceAccess::smooth_solver_corner`].
-    fn smooth_solver_other_corner(&self, executive: &FilletExecutive<O>, solver: O, corner: O) -> Result<Option<O>> {
+    fn smooth_solver_other_corner(
+        &self,
+        executive: &FilletExecutive<O>,
+        solver: O,
+        corner: O,
+    ) -> Result<Option<O>> {
         let c0 = self.smooth_solver_corner(executive, solver, 0)?;
         let c1 = self.smooth_solver_corner(executive, solver, 1)?;
         if c0 == Some(corner) {
@@ -1364,7 +1626,13 @@ pub trait SmoothSequenceAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Object resolution or continuity evaluation failures.
-    fn smooth_corner_tangent_solver(&self, k: &Kernel, executive: &FilletExecutive<O>, corner: O, solver: O) -> Result<Option<O>>;
+    fn smooth_corner_tangent_solver(
+        &self,
+        k: &Kernel,
+        executive: &FilletExecutive<O>,
+        corner: O,
+        solver: O,
+    ) -> Result<Option<O>>;
     /// Target `EdgeId` of `pFS->GetEdgeuse(0)->GetEdge()` for `CreateSmoothEdgeSequence`.
     ///
     /// # Errors
@@ -1380,22 +1648,38 @@ pub trait SmoothSequenceAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Missing target B-rep or callback errors.
-    fn smooth_with_target_mut<T>(&mut self, edges: &[EdgeId], f: impl FnOnce(&mut Brep) -> Result<T>) -> Result<T>;
+    fn smooth_with_target_mut<T>(
+        &mut self,
+        edges: &[EdgeId],
+        f: impl FnOnce(&mut Brep) -> Result<T>,
+    ) -> Result<T>;
     /// Set a joined curve on `edge` (`pE->SetCurve(pNewCurve, TRUE)`) and invalidate caches.
     ///
     /// # Errors
     /// Topology notification or B-rep mutation failures.
-    fn smooth_set_edge_curve(&mut self, k: &mut Kernel, edge: EdgeId, curve: crate::curve::curve::Curve) -> Result<()>;
+    fn smooth_set_edge_curve(
+        &mut self,
+        k: &mut Kernel,
+        edge: EdgeId,
+        curve: crate::curve::curve::Curve,
+    ) -> Result<()>;
     /// `SM_CAST_PTR(SmCurveBasedFS, solver)->GetOriginalCurve()`.
     ///
     /// # Errors
     /// Solver lookup failure.
-    fn smooth_solver_original_curve(&self, solver: O) -> Result<Option<&crate::curve::curve::Curve>>;
+    fn smooth_solver_original_curve(
+        &self,
+        solver: O,
+    ) -> Result<Option<&crate::curve::curve::Curve>>;
     /// `SM_CAST_PTR(SmCurveBasedFS, solver)->SetOriginalCurve(curve)`.
     ///
     /// # Errors
     /// Solver lookup failure.
-    fn smooth_set_solver_original_curve(&mut self, solver: O, curve: crate::curve::curve::Curve) -> Result<()>;
+    fn smooth_set_solver_original_curve(
+        &mut self,
+        solver: O,
+        curve: crate::curve::curve::Curve,
+    ) -> Result<()>;
     /// `SM_CAST_PTR(SmVariableRadiusFS, solver)->SetFilletLawInterval(interval)`.
     ///
     /// # Errors
@@ -1459,12 +1743,19 @@ pub(crate) fn remove_topo_edges_with_notifications(
         if let [f0, f1] = faces[..] {
             let domains = match (face_p2::surface(b, f0)?, face_p2::surface(b, f1)?) {
                 (None, None) => None,
-                (Some(s0), Some(s1)) => Some((s0.natural_uv_domain_with_nurb(k)?, s1.natural_uv_domain_with_nurb(k)?)),
+                (Some(s0), Some(s1)) => Some((
+                    s0.natural_uv_domain_with_nurb(k)?,
+                    s1.natural_uv_domain_with_nurb(k)?,
+                )),
                 _ => return Err(SolidError::invalid_input(OP, "face without surface")),
             };
             if let Some((domain0, domain1)) = domains {
                 // pick a surface to delete
-                let (kept_face, delete_face) = if domain0.is_contained_by(&domain1, EFF_ZERO) { (f1, f0) } else { (f0, f1) };
+                let (kept_face, delete_face) = if domain0.is_contained_by(&domain1, EFF_ZERO) {
+                    (f1, f0)
+                } else {
+                    (f0, f1)
+                };
 
                 // Copy the KeptSurface, when possible as an analytic surface
                 let new_surface = face_p2::surface(b, kept_face)?
@@ -1474,8 +1765,9 @@ pub(crate) fn remove_topo_edges_with_notifications(
                 face_p2::set_uv_domain(b, delete_face, &face_domain)?;
                 // the face owns the copy (under the identity the DeleteSurface names it
                 // by); the DeleteSurface is deleted
-                let this =
-                    face_p2::surface(b, delete_face)?.and_then(Surface::owner).unwrap_or_else(|| loopuse::notify_ref(EntityRef::Face(delete_face)));
+                let this = face_p2::surface(b, delete_face)?
+                    .and_then(Surface::owner)
+                    .unwrap_or_else(|| loopuse::notify_ref(EntityRef::Face(delete_face)));
                 face_p1::set_surface(k, b, delete_face, this, new_surface, true)?;
             }
         }
@@ -1494,7 +1786,12 @@ pub(crate) fn remove_topo_edges_with_notifications(
             match vertex::edges(b, vertex, None)?[..] {
                 [] => match notifications.as_deref_mut() {
                     Some(env) => {
-                        brep_p4::delete_vertex(k, b, &mut brep_p4::DeleteEnv::from_notify(env), vertex)?;
+                        brep_p4::delete_vertex(
+                            k,
+                            b,
+                            &mut brep_p4::DeleteEnv::from_notify(env),
+                            vertex,
+                        )?;
                     }
                     None => {
                         brep_p4::with_local_env(|d| brep_p4::delete_vertex(k, b, d, vertex))?;
@@ -1502,7 +1799,10 @@ pub(crate) fn remove_topo_edges_with_notifications(
                 },
                 // when vertex is connected to just two different manifold edges
                 [e1, e2]
-                    if vertex::vertexuses(b, vertex)?.len() == 4 && topo_edge::is_manifold(b, e1)? && topo_edge::is_manifold(b, e2)? && e1 != e2 =>
+                    if vertex::vertexuses(b, vertex)?.len() == 4
+                        && topo_edge::is_manifold(b, e1)?
+                        && topo_edge::is_manifold(b, e2)?
+                        && e1 != e2 =>
                 {
                     // Not passing in an edge to delete will remove the shorter edge;
                     // when unable to really combine edges, go on
@@ -1513,8 +1813,14 @@ pub(crate) fn remove_topo_edges_with_notifications(
                         | SolidError::InvalidInput { .. }
                         | SolidError::PortInvariant { .. }
                         | SolidError::NotFound { .. }),
-                    ) = brep_p5::delete_topological_vertex_with_notifications(k, b, editing, Some(vertex), None, notifications.as_deref_mut())
-                    {
+                    ) = brep_p5::delete_topological_vertex_with_notifications(
+                        k,
+                        b,
+                        editing,
+                        Some(vertex),
+                        None,
+                        notifications.as_deref_mut(),
+                    ) {
                         // the port's own failures (a dangling id, a modelled null
                         // dereference) are not upstream statuses
                         return Err(e);
@@ -1550,11 +1856,17 @@ mod tests {
     }
 
     fn linear(r0: f64, r1: f64) -> FilletLaw {
-        FilletLaw::new(FilletLawKind::Linear { start_radius: r0, end_radius: r1 })
+        FilletLaw::new(FilletLawKind::Linear {
+            start_radius: r0,
+            end_radius: r1,
+        })
     }
 
     fn bspline(law_curve: BSplineCurve, map: Extent1d) -> FilletLaw {
-        let mut law = FilletLaw::new(FilletLawKind::BSpline { law_curve, extended_law: None });
+        let mut law = FilletLaw::new(FilletLawKind::BSpline {
+            law_curve,
+            extended_law: None,
+        });
         law.edge_map = map;
         law
     }
@@ -1566,12 +1878,21 @@ mod tests {
         assert_eq!(law.edge_map.max(), 1.0);
         assert_eq!(law.edge_arc_length, 0.0);
         let ivl = Extent1d::from_min_max(0.0, 10.0);
-        assert_eq!(law.evaluate(2.5, &ivl, false).expect("eval"), [1.5, -0.2, 0.0]);
-        assert_eq!(law.evaluate(2.5, &ivl, true).expect("eval"), [0.5, 0.2, 0.0]);
+        assert_eq!(
+            law.evaluate(2.5, &ivl, false).expect("eval"),
+            [1.5, -0.2, 0.0]
+        );
+        assert_eq!(
+            law.evaluate(2.5, &ivl, true).expect("eval"),
+            [0.5, 0.2, 0.0]
+        );
         // a sub-map: only [0.5, 1] of the function maps to the edge
         let mut law = linear(2.0, 0.0);
         law.edge_map = Extent1d::from_min_max(0.5, 1.0);
-        assert_eq!(law.evaluate(0.0, &ivl, false).expect("eval"), [1.0, -0.1, 0.0]);
+        assert_eq!(
+            law.evaluate(0.0, &ivl, false).expect("eval"),
+            [1.0, -0.1, 0.0]
+        );
         // a zero-length map means none
         assert!(law.is_linear_law().expect("linear"));
         assert_eq!(law.type_code(), LINEAR_FILLET_LAW_TYPE);
@@ -1583,7 +1904,9 @@ mod tests {
     #[test]
     fn base_law_errors() {
         let mut law = FilletLaw::new(FilletLawKind::Base);
-        assert!(law.evaluate(0.5, &Extent1d::from_min_max(0.0, 1.0), false).is_err());
+        assert!(law
+            .evaluate(0.5, &Extent1d::from_min_max(0.0, 1.0), false)
+            .is_err());
         assert_eq!(law.type_string(), "SmFilletLaw_TYPE");
         assert!(law.is_kind_of(FILLET_LAW_TYPE));
         assert!(!law.is_linear_law().expect("linear"));
@@ -1592,12 +1915,18 @@ mod tests {
     #[test]
     fn bspline_law_inside_snap_and_extension() {
         // a degree-1 law from 1 to 3 over [0, 2], mapped onto the edge interval [10, 14]
-        let mut law = bspline(radius_curve(&[1.0, 3.0], 1, 0.0, 2.0), Extent1d::from_min_max(0.0, 2.0));
+        let mut law = bspline(
+            radius_curve(&[1.0, 3.0], 1, 0.0, 2.0),
+            Extent1d::from_min_max(0.0, 2.0),
+        );
         assert!(law.is_linear_law().expect("linear"));
         assert_eq!(law.type_code(), BSPLINE_FILLET_LAW_TYPE);
         let ivl = Extent1d::from_min_max(10.0, 14.0);
         let v = law.evaluate(11.0, &ivl, false).expect("eval");
-        assert!(close(v[0], 1.5) && close(v[1], 0.5) && close(v[2], 0.0), "{v:?}");
+        assert!(
+            close(v[0], 1.5) && close(v[1], 0.5) && close(v[2], 0.0),
+            "{v:?}"
+        );
         let v = law.evaluate(11.0, &ivl, true).expect("eval");
         assert!(close(v[0], 2.5) && close(v[1], -0.5), "{v:?}");
         assert!(law.extended_curve().is_none());
@@ -1611,7 +1940,9 @@ mod tests {
         let ext = law.extended_curve().expect("extended").natural_interval();
         assert!(ext.max() >= 3.0 && ext.min() <= 0.0, "{ext:?}");
         // zero-length interval
-        assert!(law.evaluate(1.0, &Extent1d::from_min_max(3.0, 3.0), false).is_err());
+        assert!(law
+            .evaluate(1.0, &Extent1d::from_min_max(3.0, 3.0), false)
+            .is_err());
     }
 
     #[test]
@@ -1622,7 +1953,9 @@ mod tests {
         // continued as its cubic, the radius the same radii give with a curve that is not
         // closed, its control points' y the Greville abscissae (#2706).
         let closed = radius_curve(&[1.0, 1.2, 0.8, 1.0], 3, 0.0, 10.0);
-        let pw = [(1.0, 0.0), (1.2, 1.0 / 3.0), (0.8, 2.0 / 3.0), (1.0, 1.0)].map(|(x, y)| CPoint::new(x, y, 0.0, NOW)).to_vec();
+        let pw = [(1.0, 0.0), (1.2, 1.0 / 3.0), (0.8, 2.0 / 3.0), (1.0, 1.0)]
+            .map(|(x, y)| CPoint::new(x, y, 0.0, NOW))
+            .to_vec();
         let u = [0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0].to_vec();
         let open = BSplineCurve::from_nurb(NurbCurve::new(pw, 3, u).expect("curve"), 3, false);
         let mut law = bspline(closed, Extent1d::from_min_max(0.0, 10.0));
@@ -1638,7 +1971,10 @@ mod tests {
         for t in [-3.0, 5.0, 12.0] {
             let a = law.evaluate(t, &ivl, false).expect("eval");
             let b = graded.evaluate(t, &ivl, false).expect("eval");
-            assert!(a.iter().zip(b).all(|(&a, b)| close(a, b)), "at {t}: {a:?} {b:?}");
+            assert!(
+                a.iter().zip(b).all(|(&a, b)| close(a, b)),
+                "at {t}: {a:?} {b:?}"
+            );
         }
     }
 
@@ -1646,7 +1982,10 @@ mod tests {
     fn single_point_law_curve_is_continued_as_its_constant() {
         // #2706: every control point (3, 0, 0), so the curve is one point and its end
         // derivatives vanish; the law is the constant 3 on and past the curve
-        let mut law = bspline(radius_curve(&[3.0, 3.0], 1, 0.0, 1.0), Extent1d::from_min_max(0.0, 1.0));
+        let mut law = bspline(
+            radius_curve(&[3.0, 3.0], 1, 0.0, 1.0),
+            Extent1d::from_min_max(0.0, 1.0),
+        );
         let ivl = Extent1d::from_min_max(0.0, 20.0);
         for t in [-5.0, 0.0, 10.0, 20.0, 25.0] {
             assert_eq!(law.evaluate(t, &ivl, false).expect("eval"), [3.0, 0.0, 0.0]);
@@ -1655,17 +1994,26 @@ mod tests {
         // is the constant 2 with no slope on and past the curve, both ways (to rounding: the
         // start's continuation is 2 + 4e-16), and its continuation is that point over the
         // longer interval
-        let mut law = bspline(radius_curve(&[2.0; 4], 3, 0.0, 1.0), Extent1d::from_min_max(0.0, 1.0));
+        let mut law = bspline(
+            radius_curve(&[2.0; 4], 3, 0.0, 1.0),
+            Extent1d::from_min_max(0.0, 1.0),
+        );
         let ivl = Extent1d::from_min_max(0.0, 1.0);
         for t in [-0.5, 0.0, 0.5, 1.0, 1.5] {
             for reverse in [false, true] {
                 let v = law.evaluate(t, &ivl, reverse).expect("eval");
-                assert!(close(v[0], 2.0) && close(v[1], 0.0) && close(v[2], 0.0), "at {t}: {v:?}");
+                assert!(
+                    close(v[0], 2.0) && close(v[1], 0.0) && close(v[2], 0.0),
+                    "at {t}: {v:?}"
+                );
             }
         }
         let ext = law.extended_curve().expect("continued");
         let nurb = ext.gw_nurb().expect("nurb");
-        assert!(nurb.cpts().iter().all(|p| close(p.x, 2.0) && p.y == 0.0 && p.z == 0.0));
+        assert!(nurb
+            .cpts()
+            .iter()
+            .all(|p| close(p.x, 2.0) && p.y == 0.0 && p.z == 0.0));
     }
 
     #[test]
@@ -1673,18 +2021,30 @@ mod tests {
         // r from 1 to 1e308 over the edge: continued as its line, 1 + (1e308 - 1) u
         // overflows past u = 1.8, so at the station 2 (law parameter 2) the radius is
         // infinite: refused, naming the station
-        let mut law = bspline(radius_curve(&[1.0, 1e308], 1, 0.0, 1.0), Extent1d::from_min_max(0.0, 1.0));
+        let mut law = bspline(
+            radius_curve(&[1.0, 1e308], 1, 0.0, 1.0),
+            Extent1d::from_min_max(0.0, 1.0),
+        );
         let ivl = Extent1d::from_min_max(0.0, 10.0);
         assert!(law.evaluate(5.0, &ivl, false).is_ok());
         match law.evaluate(20.0, &ivl, false) {
-            Err(SolidError::RoundRefused { refusal: RoundRefusal::LawRadiusUnusable { at, radius }, .. }) => {
+            Err(SolidError::RoundRefused {
+                refusal: RoundRefusal::LawRadiusUnusable { at, radius },
+                ..
+            }) => {
                 assert!(close(at, 2.0), "{at}");
                 assert!(!radius.is_finite(), "{radius}");
             }
             other => panic!("{other:?}"),
         }
         // reversed, the station -1 of the edge is the law's 2
-        assert!(matches!(law.evaluate(-10.0, &ivl, true), Err(SolidError::RoundRefused { refusal: RoundRefusal::LawRadiusUnusable { .. }, .. })));
+        assert!(matches!(
+            law.evaluate(-10.0, &ivl, true),
+            Err(SolidError::RoundRefused {
+                refusal: RoundRefusal::LawRadiusUnusable { .. },
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1693,16 +2053,28 @@ mod tests {
         // corner whose setback is at 5: the edge's end, 10, is the law's parameter 2, past
         // its curve, where the continued radius overflows. GetFilletRadius's SER would read
         // the failure as a status radius (1001); the refusal naming the station stays.
-        let mut law = bspline(radius_curve(&[1.0, 1e308], 1, 0.0, 1.0), Extent1d::from_min_max(0.0, 1.0));
+        let mut law = bspline(
+            radius_curve(&[1.0, 1e308], 1, 0.0, 1.0),
+            Extent1d::from_min_max(0.0, 1.0),
+        );
         let narrowed = Extent1d::from_min_max(0.0, 5.0);
-        assert!(close(law.fillet_radius(0.0, &narrowed, false).expect("r"), 1.0));
+        assert!(close(
+            law.fillet_radius(0.0, &narrowed, false).expect("r"),
+            1.0
+        ));
         match law.fillet_radius(10.0, &narrowed, false) {
-            Err(SolidError::RoundRefused { refusal: RoundRefusal::LawRadiusUnusable { at, .. }, .. }) => assert!(close(at, 2.0), "{at}"),
+            Err(SolidError::RoundRefused {
+                refusal: RoundRefusal::LawRadiusUnusable { at, .. },
+                ..
+            }) => assert!(close(at, 2.0), "{at}"),
             other => panic!("{other:?}"),
         }
         // any other failed evaluation is still its status as the radius
         let mut base = FilletLaw::new(FilletLawKind::Base);
-        assert_eq!(base.fillet_radius(0.0, &narrowed, false).expect("status"), f64::from(crate::error::SM_ERR));
+        assert_eq!(
+            base.fillet_radius(0.0, &narrowed, false).expect("status"),
+            f64::from(crate::error::SM_ERR)
+        );
     }
 
     #[test]
@@ -1710,10 +2082,16 @@ mod tests {
         // r from 1 to 0.1 over the edge, continued as its line 1 - 0.9 u: zero at u = 1.11
         // and -0.08 at the station 1.2. The solver traces the round's run-on there, which
         // the end faces trim away, so the value is the line's, not a refusal.
-        let mut law = bspline(radius_curve(&[1.0, 0.1], 1, 0.0, 1.0), Extent1d::from_min_max(0.0, 1.0));
+        let mut law = bspline(
+            radius_curve(&[1.0, 0.1], 1, 0.0, 1.0),
+            Extent1d::from_min_max(0.0, 1.0),
+        );
         let ivl = Extent1d::from_min_max(0.0, 10.0);
         let v = law.evaluate(12.0, &ivl, false).expect("eval");
-        assert!(close(v[0], -0.08) && close(v[1], -0.09) && v[2] == 0.0, "{v:?}");
+        assert!(
+            close(v[0], -0.08) && close(v[1], -0.09) && v[2] == 0.0,
+            "{v:?}"
+        );
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1742,24 +2120,58 @@ mod tests {
         let mut e = ErrorInfo::<H>::new(Some(H(9)));
         e.note_error(FilletErrorType::BadInt, None);
         assert_eq!((e.code, e.comment.as_str()), (5, "<no comment>\n"));
-        e.note_edge_error(None, FilStatus::Failure, FilletErrorType::BadMerge, Some("ignored"));
+        e.note_edge_error(
+            None,
+            FilStatus::Failure,
+            FilletErrorType::BadMerge,
+            Some("ignored"),
+        );
         assert_eq!((e.code, e.edge), (5, None));
-        e.note_merge_error(FilletErrorType::EdgeProblem, FilStatus::Failure, Some(H(1)), Some(H(2)), None, Some(H(3)), None);
-        e.note_merge_error(FilletErrorType::EdgeProblem, FilStatus::Failure, Some(H(1)), Some(H(2)), None, Some(H(3)), Some("again"));
+        e.note_merge_error(
+            FilletErrorType::EdgeProblem,
+            FilStatus::Failure,
+            Some(H(1)),
+            Some(H(2)),
+            None,
+            Some(H(3)),
+            None,
+        );
+        e.note_merge_error(
+            FilletErrorType::EdgeProblem,
+            FilStatus::Failure,
+            Some(H(1)),
+            Some(H(2)),
+            None,
+            Some(H(3)),
+            Some("again"),
+        );
         assert_eq!(e.edges, vec![None]);
         assert_eq!(e.surfaces, vec![Some(H(3))]);
         assert_eq!(e.comment, "again");
-        let objects = ExecutiveObjects { executive: H(9), pseudo_brep: H(10), edge_attribute: H(11) };
+        let objects = ExecutiveObjects {
+            executive: H(9),
+            pseudo_brep: H(10),
+            edge_attribute: H(11),
+        };
         let x = FilletExecutive::new(Some(H(1)), objects);
         assert!(x.intersector.ignore_tangency && !x.initialized);
-        assert_eq!((x.error.executive, x.pseudo_brep), (Some(H(9)), Some(H(10))));
+        assert_eq!(
+            (x.error.executive, x.pseudo_brep),
+            (Some(H(9)), Some(H(10)))
+        );
     }
 
     #[test]
     fn vertex_error_note_retains_all_fields_and_keeps_a_null_comment() {
         let mut e = ErrorInfo::<H>::new(Some(H(9)));
         let first = Point3::new(1.0, 2.0, 3.0);
-        e.note_vertex_error(Some(H(4)), Some(first), FilStatus::Failure, FilletErrorType::CornerUnsupported, Some("Corner case not implemented"));
+        e.note_vertex_error(
+            Some(H(4)),
+            Some(first),
+            FilStatus::Failure,
+            FilletErrorType::CornerUnsupported,
+            Some("Corner case not implemented"),
+        );
         assert_eq!(e.vertex, Some(H(4)));
         assert_eq!(e.location, Some(first));
         assert_eq!((e.status, e.code), (2, 9));
@@ -1774,14 +2186,26 @@ mod tests {
         // A null comment keeps the old text (the fork's `if (cComment != NULL)`), but
         // every other field is replaced.
         let second = Point3::new(-1.0, 0.5, 7.0);
-        e.note_vertex_error(Some(H(5)), Some(second), FilStatus::Processed, FilletErrorType::BadTrim, None);
+        e.note_vertex_error(
+            Some(H(5)),
+            Some(second),
+            FilStatus::Processed,
+            FilletErrorType::BadTrim,
+            None,
+        );
         assert_eq!(e.vertex, Some(H(5)));
         assert_eq!(e.location, Some(second));
         assert_eq!((e.status, e.code), (1, 6));
         assert_eq!(e.comment, "Corner case not implemented");
 
         // A null vertex records nothing, as the pinned overload returns early.
-        e.note_vertex_error(None, Some(first), FilStatus::Failure, FilletErrorType::BadMerge, Some("ignored"));
+        e.note_vertex_error(
+            None,
+            Some(first),
+            FilStatus::Failure,
+            FilletErrorType::BadMerge,
+            Some("ignored"),
+        );
         assert_eq!(e.vertex, Some(H(5)));
         assert_eq!(e.location, Some(second));
         assert_eq!((e.status, e.code), (1, 6));
@@ -1798,7 +2222,9 @@ mod tests {
             k.fixes.fillet_vertex_error_diagnostics = fix;
             let mut executive = corner_creation_executive();
             executive.filleted_vertices = vec![Some(H(3))];
-            executive.vertex_corner_map.insert(Some(H(3)), VertexEntry::SolverEdgeuses(vec![H(20)]));
+            executive
+                .vertex_corner_map
+                .insert(Some(H(3)), VertexEntry::SolverEdgeuses(vec![H(20)]));
             let mut info = ErrorInfo::new(None);
             info.code = 99;
             executive
@@ -1806,7 +2232,9 @@ mod tests {
                     &k,
                     |_, _, vertex, _| {
                         assert_eq!(vertex, Some(H(3)));
-                        Ok(CornerCreation::Unsupported { location: Some(point) })
+                        Ok(CornerCreation::Unsupported {
+                            location: Some(point),
+                        })
                     },
                     Some(&mut info),
                 )
@@ -1822,12 +2250,23 @@ mod tests {
                 assert_eq!(executive.error.comment, "Corner case not implemented");
             } else {
                 // The pinned default: no note, so the executive's own info is untouched.
-                assert_eq!((executive.error.code, executive.error.status, executive.error.vertex, executive.error.location), (0, 0, None, None));
+                assert_eq!(
+                    (
+                        executive.error.code,
+                        executive.error.status,
+                        executive.error.vertex,
+                        executive.error.location
+                    ),
+                    (0, 0, None, None)
+                );
                 assert_eq!(executive.error.comment, "<no comment>\n");
             }
             // Diagnostics only: the pending entry and the corner list are unchanged.
             assert!(executive.corners.is_empty());
-            assert_eq!(executive.vertex_corner_map.get(&Some(H(3))), Some(&VertexEntry::SolverEdgeuses(vec![H(20)])));
+            assert_eq!(
+                executive.vertex_corner_map.get(&Some(H(3))),
+                Some(&VertexEntry::SolverEdgeuses(vec![H(20)]))
+            );
         }
     }
 
@@ -1839,9 +2278,20 @@ mod tests {
         k.fixes.fillet_vertex_error_diagnostics = true;
         let mut executive = corner_creation_executive();
         executive.filleted_vertices = vec![Some(H(3))];
-        executive.vertex_corner_map.insert(Some(H(3)), VertexEntry::SolverEdgeuses(vec![H(20)]));
-        executive.create_fillet_corners(&k, |_, _, _, _| Ok(None), None).unwrap();
-        assert_eq!((executive.error.code, executive.error.vertex, executive.error.location), (9, Some(H(3)), None));
+        executive
+            .vertex_corner_map
+            .insert(Some(H(3)), VertexEntry::SolverEdgeuses(vec![H(20)]));
+        executive
+            .create_fillet_corners(&k, |_, _, _, _| Ok(None), None)
+            .unwrap();
+        assert_eq!(
+            (
+                executive.error.code,
+                executive.error.vertex,
+                executive.error.location
+            ),
+            (9, Some(H(3)), None)
+        );
         // The `None` error-info argument still leaves the executive's own record
         // readable, with the fork's status and comment.
         assert_eq!(executive.error.status, 2);
@@ -1849,7 +2299,14 @@ mod tests {
     }
 
     fn corner_creation_executive() -> FilletExecutive<H> {
-        FilletExecutive::new(Some(H(1)), ExecutiveObjects { executive: H(9), pseudo_brep: H(10), edge_attribute: H(11) })
+        FilletExecutive::new(
+            Some(H(1)),
+            ExecutiveObjects {
+                executive: H(9),
+                pseudo_brep: H(10),
+                edge_attribute: H(11),
+            },
+        )
     }
 
     #[test]
@@ -1860,7 +2317,9 @@ mod tests {
         let mut executive = corner_creation_executive();
         executive.filleted_vertices = vec![Some(H(3)), Some(H(2)), Some(H(4))];
         for &vertex in &executive.filleted_vertices {
-            executive.vertex_corner_map.insert(vertex, VertexEntry::SolverEdgeuses(vec![H(20), H(21)]));
+            executive
+                .vertex_corner_map
+                .insert(vertex, VertexEntry::SolverEdgeuses(vec![H(20), H(21)]));
         }
         executive.error.code = 17;
         let mut info = ErrorInfo::new(None);
@@ -1883,8 +2342,14 @@ mod tests {
             .unwrap();
         assert_eq!(seen, executive.filleted_vertices);
         assert_eq!(executive.corners, vec![H(30), H(40)]);
-        assert_eq!(executive.vertex_corner_map.get(&Some(H(2))), Some(&VertexEntry::SolverEdgeuses(vec![H(20), H(21)])));
-        assert_eq!(executive.vertex_corner_map.get(&Some(H(3))), Some(&VertexEntry::Corner(H(30))));
+        assert_eq!(
+            executive.vertex_corner_map.get(&Some(H(2))),
+            Some(&VertexEntry::SolverEdgeuses(vec![H(20), H(21)]))
+        );
+        assert_eq!(
+            executive.vertex_corner_map.get(&Some(H(3))),
+            Some(&VertexEntry::Corner(H(30)))
+        );
         assert_eq!(info.code, 17);
     }
 
@@ -1896,7 +2361,9 @@ mod tests {
         let mut executive = corner_creation_executive();
         executive.filleted_vertices = vec![Some(H(2)), Some(H(3)), Some(H(4))];
         for &vertex in &executive.filleted_vertices {
-            executive.vertex_corner_map.insert(vertex, VertexEntry::SolverEdgeuses(vec![H(20)]));
+            executive
+                .vertex_corner_map
+                .insert(vertex, VertexEntry::SolverEdgeuses(vec![H(20)]));
         }
         executive.error.code = 17;
         let mut info = ErrorInfo::new(None);
@@ -1918,8 +2385,14 @@ mod tests {
         assert_eq!(result.unwrap_err(), failure);
         assert_eq!(seen, vec![Some(H(2)), Some(H(3))]);
         assert_eq!(executive.corners, vec![H(30)]);
-        assert_eq!(executive.vertex_corner_map.get(&Some(H(2))), Some(&VertexEntry::Corner(H(30))));
-        assert_eq!(executive.vertex_corner_map.get(&Some(H(3))), Some(&VertexEntry::SolverEdgeuses(vec![H(20)])));
+        assert_eq!(
+            executive.vertex_corner_map.get(&Some(H(2))),
+            Some(&VertexEntry::Corner(H(30)))
+        );
+        assert_eq!(
+            executive.vertex_corner_map.get(&Some(H(3))),
+            Some(&VertexEntry::SolverEdgeuses(vec![H(20)]))
+        );
         assert_eq!(info.code, 99);
     }
 
@@ -1931,24 +2404,37 @@ mod tests {
         let mut executive = corner_creation_executive();
         executive.filleted_vertices.push(Some(H(2)));
         let result = executive.create_fillet_corners(&k, |_, _, _, _| unreachable!(), None);
-        assert!(matches!(result, Err(SolidError::Upstream { code: 1006, .. })));
-        executive.vertex_corner_map.insert(Some(H(2)), VertexEntry::Corner(H(30)));
+        assert!(matches!(
+            result,
+            Err(SolidError::Upstream { code: 1006, .. })
+        ));
+        executive
+            .vertex_corner_map
+            .insert(Some(H(2)), VertexEntry::Corner(H(30)));
         let result = executive.create_fillet_corners(&k, |_, _, _, _| unreachable!(), None);
         assert!(matches!(result, Err(SolidError::InvalidInput { .. })));
 
         // Rust-only lifecycle guard: never pass null vertices to the native factory.
         executive.filleted_vertices = vec![None];
-        executive.vertex_corner_map.insert(None, VertexEntry::SolverEdgeuses(vec![H(20)]));
+        executive
+            .vertex_corner_map
+            .insert(None, VertexEntry::SolverEdgeuses(vec![H(20)]));
         let result = executive.create_fillet_corners(
             &k,
             |_, _, vertex, _| {
                 assert!(vertex.is_none());
-                Err(SolidError::invalid_input("corner_creation_test", "null vertex"))
+                Err(SolidError::invalid_input(
+                    "corner_creation_test",
+                    "null vertex",
+                ))
             },
             None,
         );
         assert!(matches!(result, Err(SolidError::InvalidInput { .. })));
         assert!(executive.corners.is_empty());
-        assert!(matches!(executive.vertex_corner_map.get(&None), Some(VertexEntry::SolverEdgeuses(_))));
+        assert!(matches!(
+            executive.vertex_corner_map.get(&None),
+            Some(VertexEntry::SolverEdgeuses(_))
+        ));
     }
 }

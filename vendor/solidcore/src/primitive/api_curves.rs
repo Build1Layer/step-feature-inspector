@@ -63,7 +63,9 @@ use crate::geom::vector3d::{is_valid_double, Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::limits::try_reserve_total;
 use crate::math::{BIG_DOUBLE, EFF_ZERO, PI};
-use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, CanonicalData, KnotType, NurbCircleParam};
+use crate::nurbs::b_spline_curve::{
+    BSplineCurve, BSplineCurveForm, CanonicalData, KnotType, NurbCircleParam,
+};
 use crate::nurbs::b_spline_curve_n_lib::HelixSpec;
 use crate::nurbs::crv_fit::p1::ParamMethod;
 
@@ -110,7 +112,11 @@ pub fn create_line_segment(start: Point3, end: Point3) -> Result<Line> {
 /// `InvalidInput` for a direction with a non-finite or out-of-range component, or
 /// of length below `SM_EFF_ZERO`.
 pub fn create_line(start: Point3, direction: Vec3) -> Result<Line> {
-    if !is_valid_double(direction.x) || !is_valid_double(direction.y) || !is_valid_double(direction.z) || direction.is_zero(EFF_ZERO) {
+    if !is_valid_double(direction.x)
+        || !is_valid_double(direction.y)
+        || !is_valid_double(direction.z)
+        || direction.is_zero(EFF_ZERO)
+    {
         return Err(SolidError::invalid_input(OP_LINE, "invalid direction"));
     }
 
@@ -147,10 +153,18 @@ fn conic_inputs_valid(center: Point3, radius_x: f64, radius_y: f64) -> bool {
     let extent_x_lo = center.x - radius_x;
     let extent_y_hi = center.y + radius_y;
     let extent_y_lo = center.y - radius_y;
-    if !is_valid_double(extent_x_hi) || !is_valid_double(extent_x_lo) || !is_valid_double(extent_y_hi) || !is_valid_double(extent_y_lo) {
+    if !is_valid_double(extent_x_hi)
+        || !is_valid_double(extent_x_lo)
+        || !is_valid_double(extent_y_hi)
+        || !is_valid_double(extent_y_lo)
+    {
         return false;
     }
-    if extent_x_hi == center.x || extent_x_lo == center.x || extent_y_hi == center.y || extent_y_lo == center.y {
+    if extent_x_hi == center.x
+        || extent_x_lo == center.x
+        || extent_y_hi == center.y
+        || extent_y_lo == center.y
+    {
         return false;
     }
 
@@ -187,7 +201,10 @@ pub fn create_circle(center: Point3, radius: f64) -> Result<BSplineCurve> {
 /// [`Ellipse::create_canonical_circle`].
 pub fn create_analytic_circle(k: &Kernel, center: Point3, radius: f64) -> Result<Ellipse> {
     if !circle_inputs_valid(center, radius) {
-        return Err(SolidError::invalid_input(OP_ANALYTIC_CIRCLE, "invalid circle"));
+        return Err(SolidError::invalid_input(
+            OP_ANALYTIC_CIRCLE,
+            "invalid circle",
+        ));
     }
 
     let frame = xy_frame(center);
@@ -216,9 +233,21 @@ pub fn create_ellipse(k: &Kernel, origin: Point3, radius1: f64, radius2: f64) ->
 /// # Errors
 ///
 /// Those of [`BSplineCurve::create_circle_segment`].
-pub fn create_arc(center: Point3, radius: f64, start_deg: f64, end_deg: f64) -> Result<BSplineCurve> {
+pub fn create_arc(
+    center: Point3,
+    radius: f64,
+    start_deg: f64,
+    end_deg: f64,
+) -> Result<BSplineCurve> {
     let frame = xy_frame(center);
-    BSplineCurve::create_circle_segment(3, &frame, radius, start_deg, end_deg, NurbCircleParam::Quadratic)
+    BSplineCurve::create_circle_segment(
+        3,
+        &frame,
+        radius,
+        start_deg,
+        end_deg,
+        NurbCircleParam::Quadratic,
+    )
 }
 
 /// The inputs of [`create_helix`] (`SmApiCreateHelix`).
@@ -253,7 +282,15 @@ pub struct HelixParams {
 /// [`BSplineCurve::create_helix_segment`]; `SM_ERR` when a point evaluation fails;
 /// `SM_ERR_NOT_WITHIN_TOLERANCE` when the measured deviation exceeds `tolerance`.
 pub fn create_helix(params: &HelixParams) -> Result<BSplineCurve> {
-    let HelixParams { origin, height, radius_start, radius_end, num_turns, right_handed, tolerance } = *params;
+    let HelixParams {
+        origin,
+        height,
+        radius_start,
+        radius_end,
+        num_turns,
+        right_handed,
+        tolerance,
+    } = *params;
     let bad = || SolidError::invalid_input(OP_HELIX, "helix input outside its domain");
 
     let min_height = 1.0e-7; // model tol; height must be positive
@@ -279,7 +316,11 @@ pub fn create_helix(params: &HelixParams) -> Result<BSplineCurve> {
     }
 
     // Reject inputs whose derived extents are not finite before any placement math.
-    let max_radius = if radius_start > radius_end { radius_start } else { radius_end };
+    let max_radius = if radius_start > radius_end {
+        radius_start
+    } else {
+        radius_end
+    };
     if !is_valid_double(origin.z + height)
         || !is_valid_double(origin.x + max_radius)
         || !is_valid_double(origin.x - max_radius)
@@ -290,8 +331,15 @@ pub fn create_helix(params: &HelixParams) -> Result<BSplineCurve> {
     }
 
     let frame = xy_frame(origin);
-    let helix =
-        BSplineCurve::create_helix_segment(&HelixSpec { frame, height, radius_start, radius_end, num_turns, right_handed, approx_tol: tolerance })?;
+    let helix = BSplineCurve::create_helix_segment(&HelixSpec {
+        frame,
+        height,
+        radius_start,
+        radius_end,
+        num_turns,
+        right_handed,
+        approx_tol: tolerance,
+    })?;
 
     // Enforce tolerance as a hard contract: measure the 3D deviation of the
     // fitted curve from the analytic helix.
@@ -309,7 +357,13 @@ pub fn create_helix(params: &HelixParams) -> Result<BSplineCurve> {
     let mut max_dev = 0.0;
     for i in 0..=num_samples {
         let u = param_min + param_span * (i as f64 / num_samples as f64);
-        let on_curve = helix.evaluate_point(u).map_err(|e| if e.is_unported_or_cancelled() { e } else { SolidError::sm_err(OP_HELIX) })?;
+        let on_curve = helix.evaluate_point(u).map_err(|e| {
+            if e.is_unported_or_cancelled() {
+                e
+            } else {
+                SolidError::sm_err(OP_HELIX)
+            }
+        })?;
 
         // Pair each curve point with the analytic helix point at the same
         // axial height.
@@ -336,7 +390,11 @@ pub fn create_helix(params: &HelixParams) -> Result<BSplineCurve> {
     }
 
     if max_dev > tolerance {
-        return Err(SolidError::Upstream { operation: OP_HELIX, code: SM_ERR_NOT_WITHIN_TOLERANCE, entity: None });
+        return Err(SolidError::Upstream {
+            operation: OP_HELIX,
+            code: SM_ERR_NOT_WITHIN_TOLERANCE,
+            entity: None,
+        });
     }
 
     Ok(helix)
@@ -355,7 +413,10 @@ pub fn create_rectangle(center: Point3, length: f64, width: f64) -> Result<Vec<L
     // Negated test so a NaN size is rejected too.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !(length > 0.0) || !(width > 0.0) {
-        return Err(SolidError::invalid_input(OP_RECTANGLE, "size not above zero"));
+        return Err(SolidError::invalid_input(
+            OP_RECTANGLE,
+            "size not above zero",
+        ));
     }
 
     let half_l = length * 0.5;
@@ -385,7 +446,10 @@ pub fn create_rectangle(center: Point3, length: f64, width: f64) -> Result<Vec<L
 fn segments(points: &[Point3], operation: &'static str) -> Result<Vec<Line>> {
     let mut result = Vec::with_capacity(points.len());
     for (ii, &p0) in points.iter().enumerate() {
-        let p1 = points.get((ii + 1) % points.len()).copied().ok_or_else(|| SolidError::sm_err(operation))?;
+        let p1 = points
+            .get((ii + 1) % points.len())
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(operation))?;
         match Line::create_line_segment(3, p0, p1, None) {
             Ok(seg) => result.push(seg),
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -411,7 +475,10 @@ pub fn create_regular_polygon(center: Point3, num_sides: u64, radius: f64) -> Re
     // Negated test so a NaN radius is rejected too.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if num_sides < 3 || !(radius > 0.0) {
-        return Err(SolidError::invalid_input(OP_POLYGON, "bad side count or radius"));
+        return Err(SolidError::invalid_input(
+            OP_POLYGON,
+            "bad side count or radius",
+        ));
     }
 
     // Rejects a NaN or infinite center or radius, and vertices outside the
@@ -422,7 +489,10 @@ pub fn create_regular_polygon(center: Point3, num_sides: u64, radius: f64) -> Re
         || !is_valid_double(center.y + radius)
         || !is_valid_double(center.z)
     {
-        return Err(SolidError::invalid_input(OP_POLYGON, "invalid center or radius"));
+        return Err(SolidError::invalid_input(
+            OP_POLYGON,
+            "invalid center or radius",
+        ));
     }
 
     let angle_step = 2.0 * PI / num_sides as f64;
@@ -432,15 +502,26 @@ pub fn create_regular_polygon(center: Point3, num_sides: u64, radius: f64) -> Re
     // count is an error.
     let too_many = || SolidError::invalid_input(OP_POLYGON, "too many sides for memory");
     let mut result = Vec::new();
-    if !try_reserve_total(&mut result, usize::try_from(num_sides).map_err(|_| too_many())?) {
+    if !try_reserve_total(
+        &mut result,
+        usize::try_from(num_sides).map_err(|_| too_many())?,
+    ) {
         return Err(too_many());
     }
     for ii in 0..num_sides {
         let a0 = angle_step * ii as f64;
         let a1 = angle_step * (ii + 1) as f64;
 
-        let pt0 = Point3::new(center.x + radius * a0.cos(), center.y + radius * a0.sin(), center.z);
-        let pt1 = Point3::new(center.x + radius * a1.cos(), center.y + radius * a1.sin(), center.z);
+        let pt0 = Point3::new(
+            center.x + radius * a0.cos(),
+            center.y + radius * a0.sin(),
+            center.z,
+        );
+        let pt1 = Point3::new(
+            center.x + radius * a1.cos(),
+            center.y + radius * a1.sin(),
+            center.z,
+        );
 
         match Line::create_line_segment(3, pt0, pt1, None) {
             Ok(seg) => result.push(seg),
@@ -551,7 +632,15 @@ pub fn create_curve_approx_points(points: &[Point3]) -> Result<BSplineCurve> {
         max_cntrl_pts = points.len() / 4; // increase relative to number of input points
     }
 
-    BSplineCurve::create_approximating_curve(max_cntrl_pts, ParamMethod::Uniform, 3, 3, points, &[], None)
+    BSplineCurve::create_approximating_curve(
+        max_cntrl_pts,
+        ParamMethod::Uniform,
+        3,
+        3,
+        points,
+        &[],
+        None,
+    )
 }
 
 /// Removes the knots of a curve's NURB that can go within its approximation tolerance,
@@ -647,7 +736,10 @@ mod tests {
     #[test]
     fn line_segment_and_zero_direction() {
         assert!(create_line_segment(p(0.0, 0.0, 0.0), p(10.0, 10.0, 0.0)).is_ok());
-        assert!(matches!(create_line(p(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0)), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_line(p(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0)),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(create_line(p(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 0.0)).is_ok());
     }
 
@@ -657,7 +749,10 @@ mod tests {
         assert!(create_ellipse(&k, p(0.0, 0.0, 0.0), -2.0, 1.0).is_err());
         let far = p(0.0, 1.0e16, 0.0);
         assert!(create_ellipse(&k, far, 0.5, 1.0e10).is_ok());
-        assert!(matches!(create_ellipse(&k, far, 1.0e10, 0.5), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_ellipse(&k, far, 1.0e10, 0.5),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -676,17 +771,37 @@ mod tests {
     #[test]
     fn rectangle_and_polygon() {
         let c = p(0.0, 0.0, 0.0);
-        assert_eq!(create_rectangle(c, 10.0, 6.0).map(|v| v.len()).ok(), Some(4));
-        assert!(matches!(create_rectangle(p(0.0, 1.0e10, 0.0), 10.0, 1.0e-9), Err(SolidError::Upstream { code: SM_ERR, .. })));
-        assert!(matches!(create_rectangle(c, f64::NAN, 6.0), Err(SolidError::InvalidInput { .. })));
-        assert_eq!(create_regular_polygon(c, 6, 5.0).map(|v| v.len()).ok(), Some(6));
-        assert!(matches!(create_regular_polygon(p(1.0e10, 1.0e10, 0.0), 5, 1.5e-6), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert_eq!(
+            create_rectangle(c, 10.0, 6.0).map(|v| v.len()).ok(),
+            Some(4)
+        );
+        assert!(matches!(
+            create_rectangle(p(0.0, 1.0e10, 0.0), 10.0, 1.0e-9),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
+        assert!(matches!(
+            create_rectangle(c, f64::NAN, 6.0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert_eq!(
+            create_regular_polygon(c, 6, 5.0).map(|v| v.len()).ok(),
+            Some(6)
+        );
+        assert!(matches!(
+            create_regular_polygon(p(1.0e10, 1.0e10, 0.0), 5, 1.5e-6),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
         assert!(create_regular_polygon(c, 6, f64::INFINITY).is_err());
     }
 
     #[test]
     fn curves() {
-        let pts = [p(0.0, 0.0, 0.0), p(10.0, -3.0, 0.0), p(20.0, 3.0, 0.0), p(30.0, -6.0, 0.0)];
+        let pts = [
+            p(0.0, 0.0, 0.0),
+            p(10.0, -3.0, 0.0),
+            p(20.0, 3.0, 0.0),
+            p(30.0, -6.0, 0.0),
+        ];
         let c = create_curve(&pts).unwrap();
         assert_eq!(c.knot_type(), KnotType::Unspecified);
         for keep in 0..4 {
@@ -717,13 +832,31 @@ mod tests {
         };
         assert!(create_helix(&base).is_ok());
         for bad in [
-            HelixParams { height: 0.0, ..base },
-            HelixParams { radius_start: f64::NAN, ..base },
-            HelixParams { num_turns: 125.0, ..base },
-            HelixParams { tolerance: 1.0e-9, ..base },
-            HelixParams { origin: p(1.0e19, 0.0, 0.0), ..base },
+            HelixParams {
+                height: 0.0,
+                ..base
+            },
+            HelixParams {
+                radius_start: f64::NAN,
+                ..base
+            },
+            HelixParams {
+                num_turns: 125.0,
+                ..base
+            },
+            HelixParams {
+                tolerance: 1.0e-9,
+                ..base
+            },
+            HelixParams {
+                origin: p(1.0e19, 0.0, 0.0),
+                ..base
+            },
         ] {
-            assert!(matches!(create_helix(&bad), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                create_helix(&bad),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
@@ -739,9 +872,18 @@ mod tests {
 
     #[test]
     fn create_curve_and_segments_degenerate_inputs_do_not_panic() {
-        assert!(matches!(create_curve(&[]), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_curve(&[p(0.0, 0.0, 0.0)]), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(create_curve(&[p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(2.0, 0.0, 0.0)]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            create_curve(&[]),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_curve(&[p(0.0, 0.0, 0.0)]),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            create_curve(&[p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(2.0, 0.0, 0.0)]),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         assert_eq!(segments(&[], "test_op").unwrap().len(), 0);
 

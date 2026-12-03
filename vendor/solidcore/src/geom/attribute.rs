@@ -310,7 +310,10 @@ impl Behavior {
             2 => Ok(Self::StandaloneCopy),
             3 => Ok(Self::StandaloneReference),
             4 => Ok(Self::Temp),
-            _ => Err(SolidError::InvalidInput { operation: "geom::attribute::Behavior::from_code", reason: "not an SmAttributeBehaviorType value" }),
+            _ => Err(SolidError::InvalidInput {
+                operation: "geom::attribute::Behavior::from_code",
+                reason: "not an SmAttributeBehaviorType value",
+            }),
         }
     }
 
@@ -491,15 +494,32 @@ impl MergeRegionData {
     /// `SM_ERR` ([`SolidError::Upstream`]) when `index` is not below the number of
     /// "this" regions. [`SolidError::InvalidInput`] (upstream writes past the array)
     /// when it is, but one of the other lists is shorter.
-    pub fn set_regions(&mut self, index: usize, this_region: ObjectKey, this_type: i64, other_region: ObjectKey, other_type: i64) -> Result<()> {
+    pub fn set_regions(
+        &mut self,
+        index: usize,
+        this_region: ObjectKey,
+        this_type: i64,
+        other_region: ObjectKey,
+        other_type: i64,
+    ) -> Result<()> {
         const OP: &str = "geom::attribute::MergeRegionData::set_regions";
         if index >= self.this_regions.len() {
-            return Err(SolidError::Upstream { operation: OP, code: SM_ERR, entity: None });
+            return Err(SolidError::Upstream {
+                operation: OP,
+                code: SM_ERR,
+                entity: None,
+            });
         }
-        let (Some(tr), Some(tt), Some(or), Some(ot)) =
-            (self.this_regions.get_mut(index), self.this_types.get_mut(index), self.other_regions.get_mut(index), self.other_types.get_mut(index))
-        else {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "index past the end of a parallel region list" });
+        let (Some(tr), Some(tt), Some(or), Some(ot)) = (
+            self.this_regions.get_mut(index),
+            self.this_types.get_mut(index),
+            self.other_regions.get_mut(index),
+            self.other_types.get_mut(index),
+        ) else {
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "index past the end of a parallel region list",
+            });
         };
         *tr = this_region;
         *tt = this_type;
@@ -591,7 +611,13 @@ pub trait AttributeHandlers: AttributeHandlersBase {
     ///
     /// # Errors
     /// The application's own failures.
-    fn split(&self, view: &AttributeView<'_>, split_object: ObjectKey, child1: ObjectKey, child2: ObjectKey) -> Result<Vec<Placement>> {
+    fn split(
+        &self,
+        view: &AttributeView<'_>,
+        split_object: ObjectKey,
+        child1: ObjectKey,
+        child2: ObjectKey,
+    ) -> Result<Vec<Placement>> {
         let _ = view;
         let mut out = Vec::new();
         if child1 != split_object {
@@ -608,7 +634,13 @@ pub trait AttributeHandlers: AttributeHandlersBase {
     ///
     /// # Errors
     /// The application's own failures.
-    fn merge(&self, view: &AttributeView<'_>, orig1: ObjectKey, orig2: ObjectKey, merged: ObjectKey) -> Result<Vec<Placement>> {
+    fn merge(
+        &self,
+        view: &AttributeView<'_>,
+        orig1: ObjectKey,
+        orig2: ObjectKey,
+        merged: ObjectKey,
+    ) -> Result<Vec<Placement>> {
         let _ = (view, orig1, orig2);
         Ok(vec![Placement::Propagate { on: merged }])
     }
@@ -617,7 +649,12 @@ pub trait AttributeHandlers: AttributeHandlersBase {
     ///
     /// # Errors
     /// The application's own failures.
-    fn coincident(&self, view: &AttributeView<'_>, from: ObjectKey, to: ObjectKey) -> Result<Vec<Placement>> {
+    fn coincident(
+        &self,
+        view: &AttributeView<'_>,
+        from: ObjectKey,
+        to: ObjectKey,
+    ) -> Result<Vec<Placement>> {
         let _ = (view, from);
         Ok(vec![Placement::Propagate { on: to }])
     }
@@ -626,7 +663,12 @@ pub trait AttributeHandlers: AttributeHandlersBase {
     ///
     /// # Errors
     /// The application's own failures.
-    fn copy(&self, view: &AttributeView<'_>, from: ObjectKey, to: ObjectKey) -> Result<Vec<Placement>> {
+    fn copy(
+        &self,
+        view: &AttributeView<'_>,
+        from: ObjectKey,
+        to: ObjectKey,
+    ) -> Result<Vec<Placement>> {
         let _ = (view, from);
         Ok(vec![Placement::Propagate { on: to }])
     }
@@ -671,7 +713,10 @@ impl<T: AttributeHandlers + Clone + PartialEq> AttributeHandlersBase for T {
     }
 
     fn eq_dyn(&self, other: &dyn AttributeHandlers) -> bool {
-        other.as_any().downcast_ref::<T>().is_some_and(|o| o == self)
+        other
+            .as_any()
+            .downcast_ref::<T>()
+            .is_some_and(|o| o == self)
     }
 }
 
@@ -789,12 +834,20 @@ impl<'a> AttributeView<'a> {
     /// `pObj->GetAttributes()`: the object's attributes, in list order.
     #[must_use]
     pub fn attributes(&self, obj: ObjectKey) -> Vec<(AttributeHandle, &'a Attribute)> {
-        self.store.attributes(obj).into_iter().filter_map(|h| self.store.get(h).map(|a| (h, a))).collect()
+        self.store
+            .attributes(obj)
+            .into_iter()
+            .filter_map(|h| self.store.get(h).map(|a| (h, a)))
+            .collect()
     }
 
     /// `pObj->FindAttribute(lAttributeID)`.
     #[must_use]
-    pub fn find_attribute(&self, obj: ObjectKey, attribute_id: u64) -> Option<(AttributeHandle, &'a Attribute)> {
+    pub fn find_attribute(
+        &self,
+        obj: ObjectKey,
+        attribute_id: u64,
+    ) -> Option<(AttributeHandle, &'a Attribute)> {
         let h = self.store.find_attribute(obj, attribute_id)?;
         self.store.get(h).map(|a| (h, a))
     }
@@ -829,13 +882,32 @@ impl Attribute {
     }
 
     pub(crate) fn with_value(attribute_id: u64, behavior: Behavior, value: AttributeValue) -> Self {
-        Self { id: attribute_id, behavior, users: Vec::new(), value }
+        Self {
+            id: attribute_id,
+            behavior,
+            users: Vec::new(),
+            value,
+        }
     }
 
     /// `SmGenericAttribute(lAttributeID, eBehavior, rLongs, rDoubles, rChars)`.
     #[must_use]
-    pub fn generic(attribute_id: u64, behavior: Behavior, longs: &[i64], doubles: &[f64], chars: &[u8]) -> Self {
-        Self::with_value(attribute_id, behavior, AttributeValue::Generic { longs: longs.to_vec(), doubles: doubles.to_vec(), chars: chars.to_vec() })
+    pub fn generic(
+        attribute_id: u64,
+        behavior: Behavior,
+        longs: &[i64],
+        doubles: &[f64],
+        chars: &[u8],
+    ) -> Self {
+        Self::with_value(
+            attribute_id,
+            behavior,
+            AttributeValue::Generic {
+                longs: longs.to_vec(),
+                doubles: doubles.to_vec(),
+                chars: chars.to_vec(),
+            },
+        )
     }
 
     /// `SmLongAttribute(lAttributeID, lValue, eBehavior)`.
@@ -853,7 +925,11 @@ impl Attribute {
     /// `SmPointerListAttribute(lAttributeID, pOptListToCopy, eBehavior)`.
     #[must_use]
     pub fn pointer_list(attribute_id: u64, list: Option<&[u64]>, behavior: Behavior) -> Self {
-        Self::with_value(attribute_id, behavior, AttributeValue::PointerList(list.map(<[u64]>::to_vec).unwrap_or_default()))
+        Self::with_value(
+            attribute_id,
+            behavior,
+            AttributeValue::PointerList(list.map(<[u64]>::to_vec).unwrap_or_default()),
+        )
     }
 
     /// `SmVector3dAttribute(lAttributeID, rValue, eBehavior)`.
@@ -879,7 +955,12 @@ impl Attribute {
     /// pOtherSourceRegion, lOtherSourceType)`: id [`ids::OTHER_REGION_ID`],
     /// [`Behavior::Copy`], operation `SM_BO_UNKNOWN`, one entry per list.
     #[must_use]
-    pub fn merge_region(this_region: ObjectKey, this_type: i64, other_region: ObjectKey, other_type: i64) -> Self {
+    pub fn merge_region(
+        this_region: ObjectKey,
+        this_type: i64,
+        other_region: ObjectKey,
+        other_type: i64,
+    ) -> Self {
         Self::with_value(
             ids::OTHER_REGION_ID,
             Behavior::Copy,
@@ -907,9 +988,21 @@ impl Attribute {
             AttributeValue::Long(v) => Self::long(id, *v, Behavior::Copy),
             AttributeValue::Vector3d(v) => Self::vector3d(id, *v, Behavior::Copy),
             AttributeValue::Color(v) => Self::color(id, *v, Behavior::Copy),
-            AttributeValue::DecimateVertex(d) => Self::with_value(id, self.behavior, AttributeValue::DecimateVertex(d.make_copy())),
-            AttributeValue::QuadricEdge(d) => Self::with_value(id, self.behavior, AttributeValue::QuadricEdge(d.make_copy())),
-            AttributeValue::Application(v) => Self::with_value(id, self.behavior, AttributeValue::Application(ApplicationValue(v.0.make_copy()))),
+            AttributeValue::DecimateVertex(d) => Self::with_value(
+                id,
+                self.behavior,
+                AttributeValue::DecimateVertex(d.make_copy()),
+            ),
+            AttributeValue::QuadricEdge(d) => Self::with_value(
+                id,
+                self.behavior,
+                AttributeValue::QuadricEdge(d.make_copy()),
+            ),
+            AttributeValue::Application(v) => Self::with_value(
+                id,
+                self.behavior,
+                AttributeValue::Application(ApplicationValue(v.0.make_copy())),
+            ),
             other => Self::with_value(id, self.behavior, other.clone()),
         }
     }
@@ -917,8 +1010,16 @@ impl Attribute {
     /// An application-defined attribute (`new (crContext) MyAttribute(...)`): its
     /// propagation runs `handlers`' overrides ([`AttributeHandlers`]).
     #[must_use]
-    pub fn application(attribute_id: u64, behavior: Behavior, handlers: impl AttributeHandlers) -> Self {
-        Self::with_value(attribute_id, behavior, AttributeValue::Application(ApplicationValue::new(handlers)))
+    pub fn application(
+        attribute_id: u64,
+        behavior: Behavior,
+        handlers: impl AttributeHandlers,
+    ) -> Self {
+        Self::with_value(
+            attribute_id,
+            behavior,
+            AttributeValue::Application(ApplicationValue::new(handlers)),
+        )
     }
 
     /// The application data as a `T`, if this is an application attribute of that
@@ -995,7 +1096,9 @@ impl Attribute {
             | AttributeValue::Application(_) => "SmAttribute_TYPE",
             AttributeValue::Generic { .. } => "SmGenericAttribute_TYPE",
             AttributeValue::Long(_) => "SmLongAttribute_TYPE",
-            AttributeValue::Pointer(_) | AttributeValue::MergeRegion(_) => "SmPointerAttribute_TYPE",
+            AttributeValue::Pointer(_) | AttributeValue::MergeRegion(_) => {
+                "SmPointerAttribute_TYPE"
+            }
             AttributeValue::PointerList(_) => "SmPointerListAttribute_TYPE",
             AttributeValue::Vector3d(_) | AttributeValue::Color(_) => "SmVector3dAttribute_TYPE",
             AttributeValue::Tag(_) => "SmTagAttribute_TYPE",
@@ -1062,7 +1165,10 @@ impl Attribute {
                 *x = v;
                 Ok(())
             }
-            _ => Err(SolidError::InvalidInput { operation: "geom::attribute::Attribute::set_vector3d_value", reason: "not a vector attribute" }),
+            _ => Err(SolidError::InvalidInput {
+                operation: "geom::attribute::Attribute::set_vector3d_value",
+                reason: "not a vector attribute",
+            }),
         }
     }
 
@@ -1085,7 +1191,10 @@ impl Attribute {
 }
 
 fn not_live(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "attribute handle is not live" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "attribute handle is not live",
+    }
 }
 
 /// Owner of attributes and of the attribute lists of attributed objects: the
@@ -1109,12 +1218,17 @@ impl AttributeStore {
     /// Takes ownership of a new attribute (upstream `new (crContext) Sm...Attribute`).
     /// It has no users until added to an object.
     pub fn insert(&mut self, attribute: Attribute) -> Result<AttributeHandle> {
-        let index = u32::try_from(self.slots.len())
-            .map_err(|_| SolidError::InvalidInput { operation: "geom::attribute::AttributeStore::insert", reason: "too many attributes" })?;
+        let index = u32::try_from(self.slots.len()).map_err(|_| SolidError::InvalidInput {
+            operation: "geom::attribute::AttributeStore::insert",
+            reason: "too many attributes",
+        })?;
         // upstream's `new` of an attribute fails on memory exhaustion; never abort
         self.slots
             .try_reserve(1)
-            .map_err(|_| SolidError::InvalidInput { operation: "geom::attribute::AttributeStore::insert", reason: "attribute store cannot grow" })?;
+            .map_err(|_| SolidError::InvalidInput {
+                operation: "geom::attribute::AttributeStore::insert",
+                reason: "attribute store cannot grow",
+            })?;
         self.slots.push(Some(attribute));
         Ok(AttributeHandle(index))
     }
@@ -1155,7 +1269,10 @@ impl AttributeStore {
 
     /// `GetUsers`: copy of the user list.
     pub fn users(&self, h: AttributeHandle) -> Result<Vec<ObjectKey>> {
-        Ok(self.attr(h, "geom::attribute::AttributeStore::users")?.users.clone())
+        Ok(self
+            .attr(h, "geom::attribute::AttributeStore::users")?
+            .users
+            .clone())
     }
 
     /// `AddUser`: appends `user` to the user list (also when it is already there;
@@ -1170,7 +1287,12 @@ impl AttributeStore {
     /// when that empties the list, deletes the attribute unless `do_not_delete` or
     /// the behaviour is standalone. Returns whether it was deleted. Removing a user
     /// that is not on the list does nothing (upstream warns).
-    pub fn remove_user(&mut self, h: AttributeHandle, user: ObjectKey, do_not_delete: bool) -> Result<bool> {
+    pub fn remove_user(
+        &mut self,
+        h: AttributeHandle,
+        user: ObjectKey,
+        do_not_delete: bool,
+    ) -> Result<bool> {
         let a = self.attr_mut(h, "geom::attribute::AttributeStore::remove_user")?;
         let Some(pos) = a.users.iter().position(|&u| u == user) else {
             return Ok(false);
@@ -1237,7 +1359,11 @@ impl AttributeStore {
     #[must_use]
     pub fn find_attribute(&self, obj: ObjectKey, attribute_id: u64) -> Option<AttributeHandle> {
         // CO-PORT(geom.a_object): SmAObject::FindAttribute
-        self.lists.get(&obj)?.iter().copied().find(|&h| self.get(h).is_some_and(|a| a.id == attribute_id))
+        self.lists
+            .get(&obj)?
+            .iter()
+            .copied()
+            .find(|&h| self.get(h).is_some_and(|a| a.id == attribute_id))
     }
 
     /// `AddAttribute(pAttribute)`: appends the attribute to the object's list and
@@ -1245,7 +1371,9 @@ impl AttributeStore {
     /// is this very attribute. A *different* attribute with the same id is added.
     pub fn add_attribute(&mut self, obj: ObjectKey, h: AttributeHandle) -> Result<()> {
         // CO-PORT(geom.a_object): SmAObject::AddAttribute
-        let id = self.attr(h, "geom::attribute::AttributeStore::add_attribute")?.id;
+        let id = self
+            .attr(h, "geom::attribute::AttributeStore::add_attribute")?
+            .id;
         if self.find_attribute(obj, id) == Some(h) {
             return Ok(());
         }
@@ -1257,7 +1385,12 @@ impl AttributeStore {
     /// from the object's list, then `RemoveUser(obj, bDoNotDelete)`. Returns whether
     /// the attribute was deleted; an attribute not on the list is left alone
     /// (upstream signals `SM_ERR`).
-    pub fn remove_attribute(&mut self, obj: ObjectKey, h: AttributeHandle, do_not_delete: bool) -> Result<bool> {
+    pub fn remove_attribute(
+        &mut self,
+        obj: ObjectKey,
+        h: AttributeHandle,
+        do_not_delete: bool,
+    ) -> Result<bool> {
         // CO-PORT(geom.a_object): SmAObject::RemoveAttribute
         let Some(list) = self.lists.get_mut(&obj) else {
             return Ok(false);
@@ -1287,7 +1420,11 @@ impl AttributeStore {
     /// Every object with a non-empty attribute list, in key order.
     #[must_use]
     pub fn attributed_objects(&self) -> Vec<ObjectKey> {
-        self.lists.iter().filter(|(_, list)| !list.is_empty()).map(|(&key, _)| key).collect()
+        self.lists
+            .iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(&key, _)| key)
+            .collect()
     }
 
     /// (not upstream: upstream attributes live on the objects, so handing an object to
@@ -1299,12 +1436,20 @@ impl AttributeStore {
     ///
     /// # Errors
     /// `rekey`'s error (an object key with no name here), or a store that cannot grow.
-    pub(crate) fn absorb(&mut self, source: AttributeStore, rekey: &dyn Fn(ObjectKey) -> Result<ObjectKey>) -> Result<()> {
+    pub(crate) fn absorb(
+        &mut self,
+        source: AttributeStore,
+        rekey: &dyn Fn(ObjectKey) -> Result<ObjectKey>,
+    ) -> Result<()> {
         let mut handles = Vec::new();
         for slot in source.slots {
             let new = match slot {
                 Some(mut attribute) => {
-                    attribute.users = attribute.users.iter().map(|&user| rekey(user)).collect::<Result<_>>()?;
+                    attribute.users = attribute
+                        .users
+                        .iter()
+                        .map(|&user| rekey(user))
+                        .collect::<Result<_>>()?;
                     Some(self.insert(attribute)?)
                 }
                 None => None,
@@ -1312,7 +1457,10 @@ impl AttributeStore {
             handles.push(new);
         }
         for (key, list) in source.lists {
-            let renamed: Vec<AttributeHandle> = list.iter().filter_map(|h| handles.get(h.index()).copied().flatten()).collect();
+            let renamed: Vec<AttributeHandle> = list
+                .iter()
+                .filter_map(|h| handles.get(h.index()).copied().flatten())
+                .collect();
             if renamed.is_empty() {
                 continue;
             }
@@ -1330,8 +1478,16 @@ impl AttributeStore {
     ///
     /// # Errors
     /// None in practice (every listed handle is live).
-    pub(crate) fn retain_rekeyed(&mut self, keep: &dyn Fn(ObjectKey) -> Option<ObjectKey>) -> Result<()> {
-        let gone: Vec<ObjectKey> = self.lists.keys().copied().filter(|&key| keep(key).is_none()).collect();
+    pub(crate) fn retain_rekeyed(
+        &mut self,
+        keep: &dyn Fn(ObjectKey) -> Option<ObjectKey>,
+    ) -> Result<()> {
+        let gone: Vec<ObjectKey> = self
+            .lists
+            .keys()
+            .copied()
+            .filter(|&key| keep(key).is_none())
+            .collect();
         for key in gone {
             self.clear_attributes(key)?;
         }
@@ -1371,7 +1527,12 @@ impl AttributeStore {
     /// attribute of its id: a deep copy (copy behaviours) or the attribute itself
     /// (reference behaviours); temporary attributes are not propagated. The common
     /// body of `Split`, `Copy`, `Merge` and `Coincident`.
-    fn propagate_to(&mut self, h: AttributeHandle, target: ObjectKey, op: &'static str) -> Result<()> {
+    fn propagate_to(
+        &mut self,
+        h: AttributeHandle,
+        target: ObjectKey,
+        op: &'static str,
+    ) -> Result<()> {
         let a = self.attr(h, op)?;
         if self.find_attribute(target, a.id).is_some() {
             return Ok(());
@@ -1396,7 +1557,13 @@ impl AttributeStore {
     /// `Split(pSplitObject, pChild1, pChild2)`: each child other than the split
     /// object itself that has no attribute of this id gets a copy of (or a reference
     /// to) this attribute.
-    pub fn split(&mut self, h: AttributeHandle, split_object: ObjectKey, child1: ObjectKey, child2: ObjectKey) -> Result<()> {
+    pub fn split(
+        &mut self,
+        h: AttributeHandle,
+        split_object: ObjectKey,
+        child1: ObjectKey,
+        child2: ObjectKey,
+    ) -> Result<()> {
         const OP: &str = "geom::attribute::AttributeStore::split";
         if self.run_application(h, AppHandler::Split(split_object, child1, child2), OP)? {
             return Ok(());
@@ -1425,7 +1592,13 @@ impl AttributeStore {
     /// or a reference to this attribute unless it has one of its id).
     /// Merge-region attributes require [`Self::merge_with_regions`]; this legacy
     /// entry point has no topology lookup and returns an explicit context error.
-    pub fn merge(&mut self, h: AttributeHandle, orig1: ObjectKey, orig2: ObjectKey, merged: ObjectKey) -> Result<()> {
+    pub fn merge(
+        &mut self,
+        h: AttributeHandle,
+        orig1: ObjectKey,
+        orig2: ObjectKey,
+        merged: ObjectKey,
+    ) -> Result<()> {
         self.merge_using_regions(h, orig1, orig2, merged, None)
     }
 
@@ -1479,26 +1652,37 @@ impl AttributeStore {
     /// attribute runs [`AttributeHandlers::edit`]).
     pub fn edit(&mut self, h: AttributeHandle, edited: ObjectKey) -> Result<()> {
         const OP: &str = "geom::attribute::AttributeStore::edit";
-        self.run_application(h, AppHandler::Edit(edited), OP).map(|_| ())
+        self.run_application(h, AppHandler::Edit(edited), OP)
+            .map(|_| ())
     }
 
     /// `Destruction(pToBeDeleted)`: the default handler does nothing (an application
     /// attribute runs [`AttributeHandlers::destruction`]).
     pub fn destruction(&mut self, h: AttributeHandle, deleted: ObjectKey) -> Result<()> {
         const OP: &str = "geom::attribute::AttributeStore::destruction";
-        self.run_application(h, AppHandler::Destruction(deleted), OP).map(|_| ())
+        self.run_application(h, AppHandler::Destruction(deleted), OP)
+            .map(|_| ())
     }
 
     /// The virtual dispatch of an application attribute's handler: runs it with a
     /// read-only view and applies the placements it returns, in order. Returns
     /// whether `h` is an application attribute (`false`: the caller runs the base
     /// handler; nothing was done).
-    fn run_application(&mut self, h: AttributeHandle, handler: AppHandler, op: &'static str) -> Result<bool> {
+    fn run_application(
+        &mut self,
+        h: AttributeHandle,
+        handler: AppHandler,
+        op: &'static str,
+    ) -> Result<bool> {
         let attribute = self.attr(h, op)?;
         let AttributeValue::Application(app) = &attribute.value else {
             return Ok(false);
         };
-        let view = AttributeView { store: self, handle: h, attribute };
+        let view = AttributeView {
+            store: self,
+            handle: h,
+            attribute,
+        };
         let handlers = app.handlers();
         let placements = match handler {
             AppHandler::Split(s, c1, c2) => handlers.split(&view, s, c1, c2)?,
@@ -1513,7 +1697,12 @@ impl AttributeStore {
     }
 
     /// Applies an application handler's placements for attribute `h`, in order.
-    fn apply_placements(&mut self, h: AttributeHandle, placements: Vec<Placement>, op: &'static str) -> Result<()> {
+    fn apply_placements(
+        &mut self,
+        h: AttributeHandle,
+        placements: Vec<Placement>,
+        op: &'static str,
+    ) -> Result<()> {
         for placement in placements {
             match placement {
                 Placement::Propagate { on } => self.propagate_to(h, on, op)?,
@@ -1537,7 +1726,13 @@ impl AttributeStore {
     /// (virtual): colour attributes average or carry over the colours of the two
     /// regions; every other class runs the *default* `Merge` (also the merge-region
     /// attribute, whose own `Merge` is not called).
-    pub fn propagate_regions_through_booleans(&mut self, h: AttributeHandle, orig1: ObjectKey, orig2: ObjectKey, merged: ObjectKey) -> Result<()> {
+    pub fn propagate_regions_through_booleans(
+        &mut self,
+        h: AttributeHandle,
+        orig1: ObjectKey,
+        orig2: ObjectKey,
+        merged: ObjectKey,
+    ) -> Result<()> {
         const OP: &str = "geom::attribute::AttributeStore::propagate_regions_through_booleans";
         if matches!(self.attr(h, OP)?.value, AttributeValue::Color(_)) {
             return self.color_propagate(h, orig1, orig2, merged);
@@ -1546,7 +1741,13 @@ impl AttributeStore {
     }
 
     /// `SmColorAttribute::PropagateRegionsThroughBooleans`.
-    fn color_propagate(&mut self, h: AttributeHandle, orig1: ObjectKey, orig2: ObjectKey, merged: ObjectKey) -> Result<()> {
+    fn color_propagate(
+        &mut self,
+        h: AttributeHandle,
+        orig1: ObjectKey,
+        orig2: ObjectKey,
+        merged: ObjectKey,
+    ) -> Result<()> {
         const OP: &str = "geom::attribute::AttributeStore::propagate_regions_through_booleans";
         let c1 = self.find_attribute(orig1, ids::COLOR);
         let c2 = self.find_attribute(orig2, ids::COLOR);
@@ -1564,11 +1765,17 @@ impl AttributeStore {
                 let colour = |s: &Self, c| {
                     s.attr(c, OP)?
                         .vector3d_value()
-                        .ok_or(SolidError::InvalidInput { operation: OP, reason: "colour attribute is not a vector attribute" })
+                        .ok_or(SolidError::InvalidInput {
+                            operation: OP,
+                            reason: "colour attribute is not a vector attribute",
+                        })
                 };
                 let a = colour(self, c1)?;
                 let b = colour(self, c2)?;
-                let cm = cm.ok_or(SolidError::InvalidInput { operation: OP, reason: "merged object has no colour attribute" })?;
+                let cm = cm.ok_or(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "merged object has no colour attribute",
+                })?;
                 self.attr_mut(cm, OP)?.set_vector3d_value((a + b) / 2.0)
             }
         }
@@ -1581,7 +1788,10 @@ impl AttributeStore {
             return Ok(None);
         };
         if self.attr(h, op)?.merge_region_data().is_none() {
-            return Err(SolidError::InvalidInput { operation: op, reason: "SM_AI_OTHER_REGION_ID attribute is not a merge-region attribute" });
+            return Err(SolidError::InvalidInput {
+                operation: op,
+                reason: "SM_AI_OTHER_REGION_ID attribute is not a merge-region attribute",
+            });
         }
         Ok(Some(h))
     }
@@ -1606,11 +1816,31 @@ impl AttributeStore {
         let in2 = self.merge_region_on(orig2, OP)?;
         if let (Some(in1), Some(in2)) = (in1, in2) {
             let add = if orig1 == merged { in2 } else { in1 };
-            let src = self.attr(add, OP)?.merge_region_data().cloned().ok_or_else(|| not_live(OP))?;
-            let out = out.ok_or(SolidError::InvalidInput { operation: OP, reason: "merged region has no merge-region attribute" })?;
-            let dst = self.attr_mut(out, OP)?.merge_region_data_mut().ok_or_else(|| not_live(OP))?;
-            append_new_regions(&mut dst.this_regions, &mut dst.this_types, &src.this_regions, &src.this_types)?;
-            append_new_regions(&mut dst.other_regions, &mut dst.other_types, &src.other_regions, &src.other_types)?;
+            let src = self
+                .attr(add, OP)?
+                .merge_region_data()
+                .cloned()
+                .ok_or_else(|| not_live(OP))?;
+            let out = out.ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "merged region has no merge-region attribute",
+            })?;
+            let dst = self
+                .attr_mut(out, OP)?
+                .merge_region_data_mut()
+                .ok_or_else(|| not_live(OP))?;
+            append_new_regions(
+                &mut dst.this_regions,
+                &mut dst.this_types,
+                &src.this_regions,
+                &src.this_types,
+            )?;
+            append_new_regions(
+                &mut dst.other_regions,
+                &mut dst.other_types,
+                &src.other_regions,
+                &src.other_types,
+            )?;
             return Ok(());
         }
         let out = if let Some(out) = out {
@@ -1629,7 +1859,10 @@ impl AttributeStore {
         } else {
             region_type::SOLID
         };
-        let dst = self.attr_mut(out, OP)?.merge_region_data_mut().ok_or_else(|| not_live(OP))?;
+        let dst = self
+            .attr_mut(out, OP)?
+            .merge_region_data_mut()
+            .ok_or_else(|| not_live(OP))?;
         dst.this_regions.push(add_region);
         dst.this_types.push(add_type);
         Ok(())
@@ -1639,7 +1872,13 @@ impl AttributeStore {
     /// region carries an attribute that is propagated through Booleans.
     pub fn has_any_other_propagated_attribs(&self, h: AttributeHandle) -> Result<bool> {
         const OP: &str = "geom::attribute::AttributeStore::has_any_other_propagated_attribs";
-        let d = self.attr(h, OP)?.merge_region_data().ok_or(SolidError::InvalidInput { operation: OP, reason: "not a merge-region attribute" })?;
+        let d = self
+            .attr(h, OP)?
+            .merge_region_data()
+            .ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "not a merge-region attribute",
+            })?;
         for &r in &d.other_regions {
             for a in self.attributes(r) {
                 if self.attr(a, OP)?.is_propagated_through_booleans() {
@@ -1689,10 +1928,16 @@ impl AttributeStore {
     ) -> Result<IndexedAttributes> {
         const OP: &str = "geom::attribute::AttributeStore::read_indexed_attributes_from_db";
         let ascii = db.file_type() == FileType::Ascii;
-        let no_stream = || SolidError::InvalidInput { operation: OP, reason: "reader has no stream" };
+        let no_stream = || SolidError::InvalidInput {
+            operation: OP,
+            reason: "reader has no stream",
+        };
         let count = if ascii {
             let s = db.in_stream_mut().ok_or_else(no_stream)?;
-            s.extract_ulong().ok_or(SolidError::InvalidInput { operation: OP, reason: "attribute count could not be extracted" })?
+            s.extract_ulong().ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "attribute count could not be extracted",
+            })?
         } else {
             db.read_ulong()?
         };
@@ -1701,9 +1946,15 @@ impl AttributeStore {
             if ascii {
                 status = goto_next_attline(db.in_stream_mut().ok_or_else(no_stream)?).err();
             }
-            return Ok(IndexedAttributes { indices: Vec::new(), status });
+            return Ok(IndexedAttributes {
+                indices: Vec::new(),
+                status,
+            });
         }
-        let too_big = || SolidError::InvalidInput { operation: OP, reason: "attribute count or index too large" };
+        let too_big = || SolidError::InvalidInput {
+            operation: OP,
+            reason: "attribute count or index too large",
+        };
         if count > MAX_INDEXED_ATTRIBUTES {
             return Err(too_big());
         }
@@ -1713,14 +1964,20 @@ impl AttributeStore {
             let s = db.in_stream_mut().ok_or_else(no_stream)?;
             let mut v = Vec::new();
             for _ in 0..n {
-                let value = s
-                    .extract_ulong()
-                    .filter(|_| !s.fail())
-                    .ok_or(SolidError::InvalidInput { operation: OP, reason: "attribute index could not be extracted" })?;
+                let value =
+                    s.extract_ulong()
+                        .filter(|_| !s.fail())
+                        .ok_or(SolidError::InvalidInput {
+                            operation: OP,
+                            reason: "attribute index could not be extracted",
+                        })?;
                 v.push(value);
             }
             if let Err(e) = goto_next_attline(s) {
-                return Ok(IndexedAttributes { indices: v, status: Some(e) });
+                return Ok(IndexedAttributes {
+                    indices: v,
+                    status: Some(e),
+                });
             }
             v
         } else {
@@ -1736,12 +1993,16 @@ impl AttributeStore {
             }
             if let Some(slot) = all_attributes.get_mut(i) {
                 if slot.is_none() {
-                    let h = self.insert(Attribute::new(ids::UNKNOWN, Behavior::StandaloneReference))?;
+                    let h =
+                        self.insert(Attribute::new(ids::UNKNOWN, Behavior::StandaloneReference))?;
                     *slot = Some(h);
                 }
             }
         }
-        Ok(IndexedAttributes { indices, status: None })
+        Ok(IndexedAttributes {
+            indices,
+            status: None,
+        })
     }
 }
 
@@ -1757,7 +2018,12 @@ pub struct IndexedAttributes {
 
 /// One half of `SmMergeRegionAttribute::Merge`'s accumulation: appends each source
 /// region not yet in `dst_regions`, with its type, in source order.
-fn append_new_regions(dst_regions: &mut Vec<ObjectKey>, dst_types: &mut Vec<i64>, src_regions: &[ObjectKey], src_types: &[i64]) -> Result<()> {
+fn append_new_regions(
+    dst_regions: &mut Vec<ObjectKey>,
+    dst_types: &mut Vec<i64>,
+    src_regions: &[ObjectKey],
+    src_types: &[i64],
+) -> Result<()> {
     for (i, &r) in src_regions.iter().enumerate() {
         if !dst_regions.contains(&r) {
             let t = src_types.get(i).copied().ok_or(SolidError::InvalidInput {
@@ -1773,7 +2039,11 @@ fn append_new_regions(dst_regions: &mut Vec<ObjectKey>, dst_types: &mut Vec<i64>
 
 /// `GOTO_NEXT_ATTLINE`: consume through the next `'\n'`.
 fn goto_next_attline(s: &mut InputStream) -> Result<()> {
-    let err = || SolidError::Upstream { operation: "geom::attribute::AttributeStore::read_indexed_attributes_from_db", code: SM_ERR, entity: None };
+    let err = || SolidError::Upstream {
+        operation: "geom::attribute::AttributeStore::read_indexed_attributes_from_db",
+        code: SM_ERR,
+        entity: None,
+    };
     let mut count = 0u32;
     loop {
         // `(signed char)rFileIn.get()`: EOF and a 0xFF byte both become -1.
@@ -1808,21 +2078,32 @@ fn resolve_region<'a>(
     // reached without a caller-supplied context defers here instead of inferring
     // region state. The owner of issue #86 replaces this with the real lookup
     // (grep REGION-LOOKUP).
-    regions.ok_or_else(|| SolidError::unported(symbol, "topology.shell"))?.resolve_region(region)
+    regions
+        .ok_or_else(|| SolidError::unported(symbol, "topology.shell"))?
+        .resolve_region(region)
 }
 
 /// `SmRegion::GetBrep`, preserving NULL owner identity.
-fn region_brep(region: ObjectKey, regions: Option<&dyn crate::topology::shell::RegionLookup>) -> Result<Option<crate::topology::BrepId>> {
+fn region_brep(
+    region: ObjectKey,
+    regions: Option<&dyn crate::topology::shell::RegionLookup>,
+) -> Result<Option<crate::topology::BrepId>> {
     resolve_region(region, regions, "SmRegion::GetBrep")?.owning_brep()
 }
 
 /// `SmRegion::IsInfiniteRegion` on the actual arena record.
-fn region_is_infinite(region: ObjectKey, regions: Option<&dyn crate::topology::shell::RegionLookup>) -> Result<bool> {
+fn region_is_infinite(
+    region: ObjectKey,
+    regions: Option<&dyn crate::topology::shell::RegionLookup>,
+) -> Result<bool> {
     resolve_region(region, regions, "SmRegion::IsInfiniteRegion")?.is_infinite()
 }
 
 /// Native truth semantics: every nonzero `SmBoolean`, including `UNSURE`, is true.
-fn region_is_void(region: ObjectKey, regions: Option<&dyn crate::topology::shell::RegionLookup>) -> Result<bool> {
+fn region_is_void(
+    region: ObjectKey,
+    regions: Option<&dyn crate::topology::shell::RegionLookup>,
+) -> Result<bool> {
     Ok(resolve_region(region, regions, "SmRegion::IsVoid")?.void_state()? != 0)
 }
 
@@ -1852,7 +2133,10 @@ mod tests {
         assert_eq!(t.behavior(), Behavior::StandaloneCopy);
         let c = Attribute::color(ids::COLOR, Vec3::new(1.0, 0.0, 0.0), Behavior::Reference);
         assert_eq!(c.make_copy().behavior(), Behavior::Copy);
-        assert_eq!(c.make_copy().vector3d_value(), Some(Vec3::new(1.0, 0.0, 0.0)));
+        assert_eq!(
+            c.make_copy().vector3d_value(),
+            Some(Vec3::new(1.0, 0.0, 0.0))
+        );
     }
 
     #[test]
@@ -1885,7 +2169,9 @@ mod tests {
     fn standalone_survives_and_duplicates_are_added() {
         let mut s = AttributeStore::new();
         let a1 = s.insert(Attribute::new(9, Behavior::Copy)).unwrap();
-        let a2 = s.insert(Attribute::new(9, Behavior::StandaloneReference)).unwrap();
+        let a2 = s
+            .insert(Attribute::new(9, Behavior::StandaloneReference))
+            .unwrap();
         s.add_attribute(O1, a1).unwrap();
         s.add_attribute(O1, a2).unwrap();
         s.add_attribute(O1, a2).unwrap(); // find(9) is a1, so a2 goes in twice
@@ -1921,14 +2207,31 @@ mod tests {
     #[test]
     fn color_average() {
         let mut s = AttributeStore::new();
-        let c1 = s.insert(Attribute::color(ids::COLOR, Vec3::new(1.0, 0.0, 0.5), Behavior::Copy)).unwrap();
-        let c2 = s.insert(Attribute::vector3d(ids::COLOR, Vec3::new(0.0, 1.0, 0.5), Behavior::Copy)).unwrap();
+        let c1 = s
+            .insert(Attribute::color(
+                ids::COLOR,
+                Vec3::new(1.0, 0.0, 0.5),
+                Behavior::Copy,
+            ))
+            .unwrap();
+        let c2 = s
+            .insert(Attribute::vector3d(
+                ids::COLOR,
+                Vec3::new(0.0, 1.0, 0.5),
+                Behavior::Copy,
+            ))
+            .unwrap();
         s.add_attribute(O1, c1).unwrap();
         s.add_attribute(O2, c2).unwrap();
-        s.propagate_regions_through_booleans(c1, O1, O2, O1).unwrap();
-        assert_eq!(s.get(c1).unwrap().vector3d_value(), Some(Vec3::new(0.5, 0.5, 0.5)));
+        s.propagate_regions_through_booleans(c1, O1, O2, O1)
+            .unwrap();
+        assert_eq!(
+            s.get(c1).unwrap().vector3d_value(),
+            Some(Vec3::new(0.5, 0.5, 0.5))
+        );
         // only one colour: copied onto the result
-        s.propagate_regions_through_booleans(c1, O1, O3, O3).unwrap();
+        s.propagate_regions_through_booleans(c1, O1, O3, O3)
+            .unwrap();
         assert!(s.find_attribute(O3, ids::COLOR).is_some());
     }
 
@@ -1948,25 +2251,67 @@ mod tests {
                     1 => (&self.left, BrepId::from_index(0), RegionId::from_index(0)),
                     2 => (&self.right, BrepId::from_index(1), RegionId::from_index(0)),
                     3 => (&self.left, BrepId::from_index(0), self.void),
-                    4 => (&self.detached, BrepId::from_index(2), RegionId::from_index(0)),
+                    4 => (
+                        &self.detached,
+                        BrepId::from_index(2),
+                        RegionId::from_index(0),
+                    ),
                     _ => return Err(SolidError::invalid_input("test::regions", "unknown object")),
                 };
-                Ok(RegionRef { brep, brep_id, region_id })
+                Ok(RegionRef {
+                    brep,
+                    brep_id,
+                    region_id,
+                })
             }
         }
         let mut left = Brep::new();
-        let inf = left.add_region_record(Region { in_brep: true, ..Region::new() }).unwrap();
+        let inf = left
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::new()
+            })
+            .unwrap();
         left.set_infinite_region_record(Some(inf));
-        let void = left.add_region_record(Region { in_brep: true, is_void: 2, ..Region::new() }).unwrap();
+        let void = left
+            .add_region_record(Region {
+                in_brep: true,
+                is_void: 2,
+                ..Region::new()
+            })
+            .unwrap();
         let mut right = Brep::new();
-        let right_inf = right.add_region_record(Region { in_brep: true, ..Region::new() }).unwrap();
+        let right_inf = right
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::new()
+            })
+            .unwrap();
         right.set_infinite_region_record(Some(right_inf));
-        assert_eq!(inf, right_inf, "identical scoped indices belong to distinct B-reps");
+        assert_eq!(
+            inf, right_inf,
+            "identical scoped indices belong to distinct B-reps"
+        );
         let mut detached = Brep::new();
         detached.add_region_record(Region::new()).unwrap();
-        let lookup = Lookup { left, right, detached, void };
-        assert_eq!(lookup.resolve_region(O1).unwrap().owning_brep().unwrap(), Some(BrepId::from_index(0)));
-        assert_eq!(lookup.resolve_region(ObjectKey(4)).unwrap().owning_brep().unwrap(), None);
+        let lookup = Lookup {
+            left,
+            right,
+            detached,
+            void,
+        };
+        assert_eq!(
+            lookup.resolve_region(O1).unwrap().owning_brep().unwrap(),
+            Some(BrepId::from_index(0))
+        );
+        assert_eq!(
+            lookup
+                .resolve_region(ObjectKey(4))
+                .unwrap()
+                .owning_brep()
+                .unwrap(),
+            None
+        );
         assert!(lookup.resolve_region(O1).unwrap().is_infinite().unwrap());
         assert!(!lookup.resolve_region(O3).unwrap().is_infinite().unwrap());
         assert_eq!(lookup.resolve_region(O3).unwrap().void_state().unwrap(), 2);
@@ -1976,12 +2321,20 @@ mod tests {
         let before = store.clone();
         store.merge_with_regions(h, O1, O2, O3, &lookup).unwrap();
         assert_eq!(store, before, "different owner identities do not merge");
-        store.merge_with_regions(h, O1, ObjectKey(4), O3, &lookup).unwrap();
-        assert_eq!(store, before, "NULL must differ from valid B-rep identity zero");
+        store
+            .merge_with_regions(h, O1, ObjectKey(4), O3, &lookup)
+            .unwrap();
+        assert_eq!(
+            store, before,
+            "NULL must differ from valid B-rep identity zero"
+        );
         store.merge_with_regions(h, O1, O3, O1, &lookup).unwrap();
         let data = store.get(h).unwrap().merge_region_data().unwrap();
         assert_eq!(data.this_regions().last().copied(), Some(O3));
-        assert_eq!(data.this_region_types().last().copied(), Some(region_type::VOID));
+        assert_eq!(
+            data.this_region_types().last().copied(),
+            Some(region_type::VOID)
+        );
     }
 
     #[test]
@@ -1989,19 +2342,37 @@ mod tests {
         let mut s = AttributeStore::new();
         let m = s.insert(Attribute::merge_region(O1, 0, O2, 1)).unwrap();
         s.add_attribute(O1, m).unwrap();
-        assert!(matches!(s.merge(m, O1, O3, O1), Err(SolidError::Unported { unit: "topology.shell", .. })));
+        assert!(matches!(
+            s.merge(m, O1, O3, O1),
+            Err(SolidError::Unported {
+                unit: "topology.shell",
+                ..
+            })
+        ));
         assert!(!s.has_any_other_propagated_attribs(m).unwrap());
-        let c = s.insert(Attribute::color(ids::COLOR, Vec3::new(0.0, 0.0, 0.0), Behavior::Copy)).unwrap();
+        let c = s
+            .insert(Attribute::color(
+                ids::COLOR,
+                Vec3::new(0.0, 0.0, 0.0),
+                Behavior::Copy,
+            ))
+            .unwrap();
         s.add_attribute(O2, c).unwrap();
         assert!(s.has_any_other_propagated_attribs(m).unwrap());
     }
 
     #[test]
     fn merge_region_queries() {
-        let mut d = Attribute::merge_region(O1, 0, O2, 2).merge_region_data().cloned().unwrap();
+        let mut d = Attribute::merge_region(O1, 0, O2, 2)
+            .merge_region_data()
+            .cloned()
+            .unwrap();
         assert!(d.has_other_infinite_region() && !d.has_this_infinite_region());
         assert!(d.has_any_solid(1) && !d.has_any_solid(2));
-        assert!(matches!(d.set_regions(1, O1, 1, O2, 1), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            d.set_regions(1, O1, 1, O2, 1),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
         d.set_regions(0, O3, 1, O1, 0).unwrap();
         assert_eq!(d.this_region(0), Some(O3));
         assert!(d.has_any_solid(2));
@@ -2010,7 +2381,9 @@ mod tests {
     #[test]
     fn destroy_standalone_with_users() {
         let mut s = AttributeStore::new();
-        let a = s.insert(Attribute::new(1, Behavior::StandaloneCopy)).unwrap();
+        let a = s
+            .insert(Attribute::new(1, Behavior::StandaloneCopy))
+            .unwrap();
         s.add_attribute(O1, a).unwrap();
         s.add_attribute(O2, a).unwrap();
         s.destroy(a).unwrap();
@@ -2022,17 +2395,30 @@ mod tests {
     fn read_indexed_ascii() {
         let mut s = AttributeStore::new();
         let mut all = Vec::new();
-        let mut db = DatabaseReader::with_stream(FileType::Ascii, InputStream::new(b"  2 3 1 tail\n 0\nx".to_vec()));
-        assert_eq!(s.read_indexed_attributes_from_db(&mut all, &mut db).unwrap(), vec![3, 1]);
+        let mut db = DatabaseReader::with_stream(
+            FileType::Ascii,
+            InputStream::new(b"  2 3 1 tail\n 0\nx".to_vec()),
+        );
+        assert_eq!(
+            s.read_indexed_attributes_from_db(&mut all, &mut db)
+                .unwrap(),
+            vec![3, 1]
+        );
         assert_eq!(all.len(), 4);
         assert!(all[0].is_none() && all[1].is_some() && all[3].is_some());
         assert_eq!(s.get(all[1].unwrap()).unwrap().attribute_id(), ids::UNKNOWN);
         let before_store = s.clone();
         let before_all = all.clone();
-        assert!(s.read_indexed_attributes_from_db(&mut all, &mut db).unwrap().is_empty());
+        assert!(s
+            .read_indexed_attributes_from_db(&mut all, &mut db)
+            .unwrap()
+            .is_empty());
         assert_eq!(s, before_store);
         assert_eq!(all, before_all);
-        assert!(matches!(s.read_indexed_attributes_from_db(&mut all, &mut db), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            s.read_indexed_attributes_from_db(&mut all, &mut db),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
@@ -2042,8 +2428,14 @@ mod tests {
         let mut all = vec![Some(h), None];
         let before_store = s.clone();
         let before_all = all.clone();
-        let mut db = DatabaseReader::with_stream(FileType::Ascii, InputStream::new(format!("{MAX_INDEXED_ATTRIBUTES}\n").into_bytes()));
-        assert!(matches!(s.read_indexed_attributes_from_db_partial(&mut all, &mut db), Err(SolidError::InvalidInput { .. })));
+        let mut db = DatabaseReader::with_stream(
+            FileType::Ascii,
+            InputStream::new(format!("{MAX_INDEXED_ATTRIBUTES}\n").into_bytes()),
+        );
+        assert!(matches!(
+            s.read_indexed_attributes_from_db_partial(&mut all, &mut db),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(s, before_store);
         assert_eq!(all, before_all);
     }
@@ -2055,8 +2447,14 @@ mod tests {
             let mut all = vec![None];
             let before_store = s.clone();
             let before_all = all.clone();
-            let mut db = DatabaseReader::with_stream(FileType::Ascii, InputStream::new(data.as_bytes().to_vec()));
-            assert!(matches!(s.read_indexed_attributes_from_db_partial(&mut all, &mut db), Err(SolidError::InvalidInput { .. })));
+            let mut db = DatabaseReader::with_stream(
+                FileType::Ascii,
+                InputStream::new(data.as_bytes().to_vec()),
+            );
+            assert!(matches!(
+                s.read_indexed_attributes_from_db_partial(&mut all, &mut db),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(s, before_store);
             assert_eq!(all, before_all);
         }
@@ -2068,10 +2466,16 @@ mod tests {
         let mut all = vec![None];
         let before_store = s.clone();
         let before_all = all.clone();
-        let mut db = DatabaseReader::with_stream(FileType::Ascii, InputStream::new(b"2 3 1".to_vec()));
-        let read = s.read_indexed_attributes_from_db_partial(&mut all, &mut db).unwrap();
+        let mut db =
+            DatabaseReader::with_stream(FileType::Ascii, InputStream::new(b"2 3 1".to_vec()));
+        let read = s
+            .read_indexed_attributes_from_db_partial(&mut all, &mut db)
+            .unwrap();
         assert_eq!(read.indices, vec![3, 1]);
-        assert!(matches!(read.status, Some(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            read.status,
+            Some(SolidError::Upstream { code: 1001, .. })
+        ));
         assert_eq!(s, before_store);
         assert_eq!(all, before_all);
     }
@@ -2085,7 +2489,11 @@ mod tests {
             data.extend_from_slice(&v.to_le_bytes());
         }
         let mut db = DatabaseReader::with_stream(FileType::Binary, InputStream::new(data));
-        assert_eq!(s.read_indexed_attributes_from_db(&mut all, &mut db).unwrap(), vec![0, 2]);
+        assert_eq!(
+            s.read_indexed_attributes_from_db(&mut all, &mut db)
+                .unwrap(),
+            vec![0, 2]
+        );
         assert_eq!(all.len(), 3);
         assert!(all[1].is_none());
     }
@@ -2093,9 +2501,15 @@ mod tests {
     #[test]
     fn retain_listed_drops_unlisted_attributes_and_keeps_handles() {
         let mut s = AttributeStore::new();
-        let listed = s.insert(Attribute::long(10_007, 1, Behavior::Reference)).unwrap();
-        let orphan = s.insert(Attribute::long(10_008, 2, Behavior::StandaloneCopy)).unwrap();
-        let shared = s.insert(Attribute::long(10_009, 3, Behavior::Reference)).unwrap();
+        let listed = s
+            .insert(Attribute::long(10_007, 1, Behavior::Reference))
+            .unwrap();
+        let orphan = s
+            .insert(Attribute::long(10_008, 2, Behavior::StandaloneCopy))
+            .unwrap();
+        let shared = s
+            .insert(Attribute::long(10_009, 3, Behavior::Reference))
+            .unwrap();
         s.add_attribute(O1, listed).unwrap();
         s.add_attribute(O1, shared).unwrap();
         s.add_attribute(O2, shared).unwrap();

@@ -97,7 +97,10 @@ impl Ivl {
         if !has_non_negative {
             return Self::whole();
         }
-        Self::checked(crate::geom::vector3d::sqrt(cmax(self.lo, 0.0)), crate::geom::vector3d::sqrt(self.hi))
+        Self::checked(
+            crate::geom::vector3d::sqrt(cmax(self.lo, 0.0)),
+            crate::geom::vector3d::sqrt(self.hi),
+        )
     }
 
     /// `sm_Mag`: the largest magnitude in it.
@@ -211,6 +214,9 @@ mod tests {
         assert!(r.lo < 0.0 && r.lo > -1e-299 && r.hi > 2.0 && r.hi < 2.0 + 1e-15);
         assert_eq!(Ivl::new(-3.0, 2.0).mag(), 3.0);
         assert_eq!(Ivl::new(-3.0, 2.0).mid(), -0.5);
-        assert_eq!(Ivl::new(0.0, 1.0).hull(Ivl::new(-1.0, 0.5)), Ivl::new(-1.0, 1.0));
+        assert_eq!(
+            Ivl::new(0.0, 1.0).hull(Ivl::new(-1.0, 0.5)),
+            Ivl::new(-1.0, 1.0)
+        );
     }
 }

@@ -8,7 +8,7 @@
 //! [`crate::curve::ellipse::Ellipse::arc`], at bound 0 by its label until the rebase
 //! onto d0b44726f proves it (`implicit::curve_on_quadrics`).
 //!
-//! Not upstream: upstream fork's `piecewise` sweep (with `turned`, `Rigid`, `Segment` and
+//! Not upstream: SolidCraft's `piecewise` sweep (with `turned`, `Rigid`, `Segment` and
 //! `carried`). The path's segments come from [`crate::curve::path::path_as_segments`].
 //! Deviations: none (no upstream counterpart). No recursion.
 
@@ -40,7 +40,12 @@ const OP: &str = "sweep::segments::sweep_along_segments";
 fn carry(g: &Segment, m: &Axis2Placement, f: f64) -> Axis2Placement {
     let mut out = *m;
     match *g {
-        Segment::Arc { centre, axis, angle, .. } => out.rotate_about_axis_at_point(angle * f, centre, axis),
+        Segment::Arc {
+            centre,
+            axis,
+            angle,
+            ..
+        } => out.rotate_about_axis_at_point(angle * f, centre, axis),
         Segment::Line { start, end } => out.translate((end - start) * f),
     }
     out
@@ -59,13 +64,20 @@ fn carried(k: &Kernel, profile: &[Curve], m: &Axis2Placement) -> Result<Vec<Curv
 
 /// Runs `f` with a face-construction environment whose faces are known by their arena
 /// identity (as the sweeps' caps and loft faces are built).
-pub fn build_faces<T>(b: &mut Brep, f: impl FnOnce(&mut Brep, &mut FaceBuildEnv<'_, '_>) -> T) -> T {
+pub fn build_faces<T>(
+    b: &mut Brep,
+    f: impl FnOnce(&mut Brep, &mut FaceBuildEnv<'_, '_>) -> T,
+) -> T {
     let mut state = ArenaNotifyState::new(b);
     let mut env = state.env(None);
     let key_of = env.key_of;
     let this_face = |f: FaceId| key_of(EntityRef::Face(f));
     let mut marks = Marks::default();
-    let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
+    let mut fenv = FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
     f(b, &mut fenv)
 }
 
@@ -87,7 +99,10 @@ pub fn line_placements(direction: Vec3, distance: f64) -> [Transform; 3] {
 /// `InvalidInput` for an axis not finite or without a length.
 pub fn turn_placements(centre: Point3, axis: Vec3, angle_deg: f64) -> Result<[Transform; 3]> {
     if unit(axis).is_none() {
-        return Err(SolidError::invalid_input("sweep::segments::turn_placements", "an axis without a length"));
+        return Err(SolidError::invalid_input(
+            "sweep::segments::turn_placements",
+            "an axis without a length",
+        ));
     }
     let turn = angle_deg * PI / 180.0;
     let at = |j: u32| Transform::of_placement(&rotation(centre, axis, turn * 0.5 * f64::from(j)));
@@ -113,7 +128,10 @@ pub fn sweep_along_segments(
     tol: &PathTolerances,
 ) -> Result<(Brep, [Transform; 3])> {
     if segments_join(segments, tol) != PathShape::Is(()) {
-        return Err(SolidError::invalid_input(OP, "segments not proved to make one path"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "segments not proved to make one path",
+        ));
     }
     let mut b = new_brep(k, USE_DEFAULT, USE_DEFAULT)?;
     // The path starts where the profile lies: the identity.
@@ -130,7 +148,12 @@ pub fn sweep_along_segments(
         let section = carried(k, profile, &m)?;
         let refs: Vec<Option<&Curve>> = section.iter().map(Some).collect();
         let mut piece = match *g {
-            Segment::Arc { centre, axis, angle, .. } => create_rotational_sweep(k, &refs, centre, axis, angle * 180.0 / PI, false)?,
+            Segment::Arc {
+                centre,
+                axis,
+                angle,
+                ..
+            } => create_rotational_sweep(k, &refs, centre, axis, angle * 180.0 / PI, false)?,
             Segment::Line { start, end } => {
                 let Some(direction) = unit(end - start) else {
                     return Err(SolidError::invalid_input(OP, "a line without a length"));
@@ -155,7 +178,9 @@ pub fn sweep_along_segments(
         for at in [start, m] {
             let section = carried(k, profile, &at)?;
             let (region, tol) = (b.infinite_region(), b.tolerance());
-            build_faces(&mut b, |b, fenv| create_planar_faces_with_3d_curves(k, b, region, &section, tol, fenv))?;
+            build_faces(&mut b, |b, fenv| {
+                create_planar_faces_with_3d_curves(k, b, region, &section, tol, fenv)
+            })?;
         }
     }
     stitch_and_orient(k, &mut b, &StitchAndOrientOptions::default())?;
@@ -182,19 +207,39 @@ mod tests {
     use crate::curve::ellipse::Ellipse;
     use crate::topology::brep::p2::is_manifold_solid;
 
-    const TOL: PathTolerances = PathTolerances { gap: 1e-9, turn: 1e-12, length: 1e-12, closed: 1e-6 };
+    const TOL: PathTolerances = PathTolerances {
+        gap: 1e-9,
+        turn: 1e-12,
+        length: 1e-12,
+        closed: 1e-6,
+    };
 
     /// A circle of radius `r` about the origin in the plane x = 0.
     fn disc(k: &Kernel, r: f64) -> Vec<Curve> {
-        let d = ArcDefinition { centre: Point3::ZERO, axis: Vec3::X, reference: Vec3::Y, radius: r, start: 0.0, end: std::f64::consts::TAU };
+        let d = ArcDefinition {
+            centre: Point3::ZERO,
+            axis: Vec3::X,
+            reference: Vec3::Y,
+            radius: r,
+            start: 0.0,
+            end: std::f64::consts::TAU,
+        };
         vec![Curve::from(Ellipse::arc(k, &d).unwrap())]
     }
 
     /// Along x for 4, then a turn of `angle` about z through (4, 2, 0), radius 2.
     fn bent(angle: f64) -> [Segment; 2] {
         [
-            Segment::Line { start: Point3::ZERO, end: Point3::new(4.0, 0.0, 0.0) },
-            Segment::Arc { start: Point3::new(4.0, 0.0, 0.0), centre: Point3::new(4.0, 2.0, 0.0), axis: Vec3::Z, angle },
+            Segment::Line {
+                start: Point3::ZERO,
+                end: Point3::new(4.0, 0.0, 0.0),
+            },
+            Segment::Arc {
+                start: Point3::new(4.0, 0.0, 0.0),
+                centre: Point3::new(4.0, 2.0, 0.0),
+                axis: Vec3::Z,
+                angle,
+            },
         ]
     }
 
@@ -222,12 +267,21 @@ mod tests {
     #[test]
     fn placements_of_a_straight_sweep_and_a_turn() {
         let l = line_placements(Vec3::new(0.0, 0.6, 0.8), 10.0);
-        assert_eq!(l[1].transform_point(Point3::ZERO), Point3::new(0.0, 3.0, 4.0));
-        assert_eq!(l[2].transform_point(Point3::ZERO), Point3::new(0.0, 6.0, 8.0));
+        assert_eq!(
+            l[1].transform_point(Point3::ZERO),
+            Point3::new(0.0, 3.0, 4.0)
+        );
+        assert_eq!(
+            l[2].transform_point(Point3::ZERO),
+            Point3::new(0.0, 6.0, 8.0)
+        );
         // A half turn about z through (1, 0, 0): the origin goes to (2, 0, 0), a quarter
         // turn half way to (1, -1, 0).
-        let t = turn_placements(Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 3.0), 180.0).unwrap();
-        assert!((t[1].transform_point(Point3::ZERO) - Point3::new(1.0, -1.0, 0.0)).length() < 1e-15);
+        let t =
+            turn_placements(Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 3.0), 180.0).unwrap();
+        assert!(
+            (t[1].transform_point(Point3::ZERO) - Point3::new(1.0, -1.0, 0.0)).length() < 1e-15
+        );
         assert!((t[2].transform_point(Point3::ZERO) - Point3::new(2.0, 0.0, 0.0)).length() < 1e-15);
         assert!((t[2].transform_vector(Vec3::X) + Vec3::X).length() < 1e-15);
         assert!(turn_placements(Point3::ZERO, Vec3::ZERO, 90.0).is_err());
@@ -238,25 +292,53 @@ mod tests {
         let mut k = Kernel::default();
         let profile = disc(&k, 0.5);
         let refused = |k: &mut Kernel, segments: &[Segment]| {
-            matches!(sweep_along_segments(k, &profile, segments, true, &TOL), Err(SolidError::InvalidInput { .. }))
+            matches!(
+                sweep_along_segments(k, &profile, segments, true, &TOL),
+                Err(SolidError::InvalidInput { .. })
+            )
         };
         assert!(refused(&mut k, &[]));
         // A kink: along x, then along y (the second leg would sweep the disc in its own
         // plane).
         let kink = [
-            Segment::Line { start: Point3::ZERO, end: Point3::new(4.0, 0.0, 0.0) },
-            Segment::Line { start: Point3::new(4.0, 0.0, 0.0), end: Point3::new(4.0, 4.0, 0.0) },
+            Segment::Line {
+                start: Point3::ZERO,
+                end: Point3::new(4.0, 0.0, 0.0),
+            },
+            Segment::Line {
+                start: Point3::new(4.0, 0.0, 0.0),
+                end: Point3::new(4.0, 4.0, 0.0),
+            },
         ];
         assert!(refused(&mut k, &kink));
         // An arc turning backwards into the line's wall.
         assert!(refused(&mut k, &bent(-FRAC_PI_2)));
         // A line of no length.
-        let zero = [Segment::Line { start: Point3::ZERO, end: Point3::ZERO }];
+        let zero = [Segment::Line {
+            start: Point3::ZERO,
+            end: Point3::ZERO,
+        }];
         assert!(refused(&mut k, &zero));
         // The arc starting off the line's end.
         let [l, a] = bent(FRAC_PI_2);
-        let Segment::Arc { centre, axis, angle, .. } = a else { panic!() };
-        let apart = [l, Segment::Arc { start: Point3::new(4.0, 1e-6, 0.0), centre, axis, angle }];
+        let Segment::Arc {
+            centre,
+            axis,
+            angle,
+            ..
+        } = a
+        else {
+            panic!()
+        };
+        let apart = [
+            l,
+            Segment::Arc {
+                start: Point3::new(4.0, 1e-6, 0.0),
+                centre,
+                axis,
+                angle,
+            },
+        ];
         assert!(refused(&mut k, &apart));
     }
 }

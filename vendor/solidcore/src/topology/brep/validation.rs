@@ -27,8 +27,8 @@ mod soundness;
 pub(crate) mod spatial;
 
 pub use assert_valid::{
-    assert_valid, check_brep, check_brep_with_keys, curve_assert_valid, validate_and_update_tolerances, BrepCheck, CheckLevel, FailureClass,
-    ToleranceGaps,
+    assert_valid, check_brep, check_brep_with_keys, curve_assert_valid,
+    validate_and_update_tolerances, BrepCheck, CheckLevel, FailureClass, ToleranceGaps,
 };
 pub use coincidence::{contains_coincident_topology, CoincidenceResult};
 pub(crate) use pointers::validate_geometry;
@@ -110,19 +110,70 @@ struct Reports<'a> {
 }
 
 impl Reports<'_> {
-    fn check(&mut self, b: &Brep, index: u64, passed: bool, owner: impl Into<Object>) -> Result<bool> {
-        self.record(b, 1, index, passed, owner.into(), None, UNDEF_DOUBLE, UNDEF_DOUBLE)
+    fn check(
+        &mut self,
+        b: &Brep,
+        index: u64,
+        passed: bool,
+        owner: impl Into<Object>,
+    ) -> Result<bool> {
+        self.record(
+            b,
+            1,
+            index,
+            passed,
+            owner.into(),
+            None,
+            UNDEF_DOUBLE,
+            UNDEF_DOUBLE,
+        )
     }
 
-    fn value(&mut self, b: &Brep, index: u64, passed: bool, owner: impl Into<Object>, tol: f64, value: f64) -> Result<bool> {
+    fn value(
+        &mut self,
+        b: &Brep,
+        index: u64,
+        passed: bool,
+        owner: impl Into<Object>,
+        tol: f64,
+        value: f64,
+    ) -> Result<bool> {
         self.record(b, 1, index, passed, owner.into(), None, tol, value)
     }
 
-    fn pair(&mut self, b: &Brep, index: u64, passed: bool, owner: EntityRef, other: EntityRef, tol: f64, value: f64) -> Result<bool> {
-        self.record(b, 3, index, self.level < 2 || passed, owner.into(), Some(other.into()), tol, value)
+    fn pair(
+        &mut self,
+        b: &Brep,
+        index: u64,
+        passed: bool,
+        owner: EntityRef,
+        other: EntityRef,
+        tol: f64,
+        value: f64,
+    ) -> Result<bool> {
+        self.record(
+            b,
+            3,
+            index,
+            self.level < 2 || passed,
+            owner.into(),
+            Some(other.into()),
+            tol,
+            value,
+        )
     }
 
-    fn record(&mut self, b: &Brep, list: u64, index: u64, passed: bool, owner: Object, other: Option<Object>, tol: f64, value: f64) -> Result<bool> {
+    fn record(
+        &mut self,
+        b: &Brep,
+        list: u64,
+        index: u64,
+        passed: bool,
+        owner: Object,
+        other: Option<Object>,
+        tol: f64,
+        value: f64,
+    ) -> Result<bool> {
         let Some(array) = self.array.as_deref_mut() else {
             return Ok(passed);
         };
@@ -139,7 +190,9 @@ impl Reports<'_> {
             None => (None, 0, "NULL"),
         };
         array.add_unique_delete_duplicate(AssertReport::new(ReportSpec {
-            reporter: Some(object_info(b, Object::Topology(EntityRef::Brep(BrepId::from_index(0))))?.0),
+            reporter: Some(
+                object_info(b, Object::Topology(EntityRef::Brep(BrepId::from_index(0))))?.0,
+            ),
             test_index: index,
             test_class: BREP_TYPE,
             owner: Some(owner),

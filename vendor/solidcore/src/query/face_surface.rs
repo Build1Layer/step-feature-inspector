@@ -38,7 +38,9 @@ pub fn face_surface_intersect(
     tool_domain: &Extent2d,
     approx_tol: Option<f64>,
 ) -> Result<SurfaceIntersection> {
-    let surface = face::surface(brep, id)?.ok_or_else(|| SolidError::null_pointer("query::face_surface_intersect"))?.clone_for_evaluation()?;
+    let surface = face::surface(brep, id)?
+        .ok_or_else(|| SolidError::null_pointer("query::face_surface_intersect"))?
+        .clone_for_evaluation()?;
     let domain = face::uv_domain(brep, id)?;
     let mut services = BrepFaceServices::new(brep);
     surface.global_surface_intersect_with_context(

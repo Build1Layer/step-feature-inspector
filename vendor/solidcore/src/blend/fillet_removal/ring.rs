@@ -1,7 +1,7 @@
 //! Not upstream: removing a ring fillet (a round all the way round a boss's foot or rim)
 //! and closing the hole with the sharp edge where its two tangent faces meet.
 //!
-//! Port of the upstream fork's `SmRingFilletRemoval` (tangency-labs/smlib 52bfef0,
+//! Port of the SolidCraft fork's `SmRingFilletRemoval` (tangency-labs/smlib 52bfef0,
 //! `SmFilletRemoval.cpp` / `.h`, and `SmBrep::JoinShellsAtVertex`, `SmBrep.cpp`), as
 //! amended by 661f79c. WR-605; used by [`super::delete_fillet_face`] only with
 //! `Kernel::fixes.fillet_removal_takes_ring_fillets`.
@@ -165,7 +165,12 @@ impl RingFilletRemoval {
     /// # Errors
     ///
     /// Those of the edge queries and of `IsTangentEdge` (which may make UV trim curves).
-    pub fn is_ring(k: &Kernel, b: &mut Brep, face: Option<FaceId>, tangency_tol_deg: f64) -> Result<bool> {
+    pub fn is_ring(
+        k: &Kernel,
+        b: &mut Brep,
+        face: Option<FaceId>,
+        tangency_tol_deg: f64,
+    ) -> Result<bool> {
         let Some(face) = face else {
             return Ok(false);
         };
@@ -177,7 +182,10 @@ impl RingFilletRemoval {
                 seams += 1;
                 continue;
             }
-            if edge::is_closed(b, e)? && edge::is_manifold(b, e)? && edge::is_tangent_edge(k, b, e, tangency_tol_deg, false)? {
+            if edge::is_closed(b, e)?
+                && edge::is_manifold(b, e)?
+                && edge::is_tangent_edge(k, b, e, tangency_tol_deg, false)?
+            {
                 rails += 1;
                 continue;
             }
@@ -221,7 +229,10 @@ impl RingFilletRemoval {
     }
 
     fn side_at_high(&self, i: usize) -> Result<bool> {
-        self.side_at_high.get(i).copied().ok_or_else(|| null("side index"))
+        self.side_at_high
+            .get(i)
+            .copied()
+            .ok_or_else(|| null("side index"))
     }
 
     /// `CollectRingTopology`: the rails, the tangent faces, the rails' vertices, the
@@ -249,10 +260,17 @@ impl RingFilletRemoval {
             }
             let other = if *f0 == fil_face { *f1 } else { *f0 };
             *self.rails.get_mut(rail).ok_or_else(|| null("rail index"))? = Some(e);
-            *self.tan_faces.get_mut(rail).ok_or_else(|| null("rail index"))? = Some(other);
+            *self
+                .tan_faces
+                .get_mut(rail)
+                .ok_or_else(|| null("rail index"))? = Some(other);
             rail += 1;
         }
-        if rail != 2 || self.tan_faces[0] == self.tan_faces[1] || self.tan_faces[0] == Some(fil_face) || self.tan_faces[1] == Some(fil_face) {
+        if rail != 2
+            || self.tan_faces[0] == self.tan_faces[1]
+            || self.tan_faces[0] == Some(fil_face)
+            || self.tan_faces[1] == Some(fil_face)
+        {
             return Err(sm_err());
         }
         for ii in 0..2 {
@@ -262,14 +280,19 @@ impl RingFilletRemoval {
                 _ => return Err(sm_err()),
             }
             let v = ner(edge::start_vertex(b, self.rail(ii)?)?)?;
-            *self.vertices.get_mut(ii).ok_or_else(|| null("rail index"))? = Some(v);
+            *self
+                .vertices
+                .get_mut(ii)
+                .ok_or_else(|| null("rail index"))? = Some(v);
         }
 
         // The fillet's seam joins the two rails' vertices.
         if let Some(seam) = self.seam {
             let v0 = edge::start_vertex(b, seam)?;
             let v1 = edge::other_vertex(b, seam, v0)?;
-            if !((v0 == self.vertices[0] && v1 == self.vertices[1]) || (v0 == self.vertices[1] && v1 == self.vertices[0])) {
+            if !((v0 == self.vertices[0] && v1 == self.vertices[1])
+                || (v0 == self.vertices[1] && v1 == self.vertices[0]))
+            {
                 return Err(sm_err());
             }
         }
@@ -284,12 +307,22 @@ impl RingFilletRemoval {
                     continue;
                 }
                 let faces = edge_faces(b, e)?;
-                if self.side_edge(ii).is_some() || faces.len() != 1 || faces.first() != Some(&tan_face) || edge::is_closed(b, e)? {
+                if self.side_edge(ii).is_some()
+                    || faces.len() != 1
+                    || faces.first() != Some(&tan_face)
+                    || edge::is_closed(b, e)?
+                {
                     return Err(sm_err());
                 }
                 let at_high = edge::start_vertex(b, e)? != Some(v);
-                *self.side_edges.get_mut(ii).ok_or_else(|| null("side index"))? = Some(e);
-                *self.side_at_high.get_mut(ii).ok_or_else(|| null("side index"))? = at_high;
+                *self
+                    .side_edges
+                    .get_mut(ii)
+                    .ok_or_else(|| null("side index"))? = Some(e);
+                *self
+                    .side_at_high
+                    .get_mut(ii)
+                    .ok_or_else(|| null("side index"))? = at_high;
             }
         }
         Ok(())
@@ -335,7 +368,15 @@ impl RingFilletRemoval {
             let rail1_ivl = edge::interval(b, rail1)?;
             let rail1_curve = ner(edge::curve(b, rail1)?)?;
             for &p in &rail_pts[0] {
-                let d = rail1_curve.drop_point(k, &rail1_ivl, p, None, tol, None, SolverOperation::Minimize)?;
+                let d = rail1_curve.drop_point(
+                    k,
+                    &rail1_ivl,
+                    p,
+                    None,
+                    tol,
+                    None,
+                    SolverOperation::Minimize,
+                )?;
                 if !d.success {
                     return Err(sm_err());
                 }
@@ -360,8 +401,20 @@ impl RingFilletRemoval {
                     if worst > reach {
                         break 'rails;
                     }
-                    let d = c.drop_point(k, &c.natural_interval(), p, None, tol, None, SolverOperation::Minimize)?;
-                    worst = if d.success { max2(worst, d.distance) } else { BIG_DOUBLE };
+                    let d = c.drop_point(
+                        k,
+                        &c.natural_interval(),
+                        p,
+                        None,
+                        tol,
+                        None,
+                        SolverOperation::Minimize,
+                    )?;
+                    worst = if d.success {
+                        max2(worst, d.distance)
+                    } else {
+                        BIG_DOUBLE
+                    };
                 }
             }
             if worst <= reach && worst < best {
@@ -389,7 +442,15 @@ impl RingFilletRemoval {
             let [p0, p1, ..] = pv.as_slice() else {
                 return Err(null("short evaluation"));
             };
-            let d = sharp.drop_point(k, &sharp.natural_interval(), *p0, None, tol, None, SolverOperation::Minimize)?;
+            let d = sharp.drop_point(
+                k,
+                &sharp.natural_interval(),
+                *p0,
+                None,
+                tol,
+                None,
+                SolverOperation::Minimize,
+            )?;
             if !d.success {
                 return Err(sm_err());
             }
@@ -419,7 +480,14 @@ impl RingFilletRemoval {
                 return Err(SolidError::null_pointer(OP));
             }
             let none = CurveIntersectOptions::<NoObject>::default();
-            let mut solutions = sharp.global_curve_intersect(k, &ivl, &side_curve, &side_curve.natural_interval(), tol, &none)?;
+            let mut solutions = sharp.global_curve_intersect(
+                k,
+                &ivl,
+                &side_curve,
+                &side_curve.natural_interval(),
+                tol,
+                &none,
+            )?;
             if solutions.is_empty() {
                 // The seam's curve stops short of the sharp edge (the fillet trimmed it):
                 // a line runs on along itself (its end span continued, the same line),
@@ -430,7 +498,11 @@ impl RingFilletRemoval {
                 }
                 let side_ivl = side_curve.natural_interval();
                 let at_high = self.side_at_high(ii)?;
-                let end = if at_high { side_ivl.max() } else { side_ivl.min() };
+                let end = if at_high {
+                    side_ivl.max()
+                } else {
+                    side_ivl.min()
+                };
                 // (SmBSplineCurve's default: exact tangents)
                 let pv = side_curve.evaluate(k, end, 1, true, false)?;
                 let [_, d1, ..] = pv.as_slice() else {
@@ -442,12 +514,30 @@ impl RingFilletRemoval {
                     return Err(sm_err());
                 }
                 let reach_param = (reach + 10.0 * tol) / speed;
-                let far = if at_high { end + reach_param } else { end - reach_param };
+                let far = if at_high {
+                    end + reach_param
+                } else {
+                    end - reach_param
+                };
                 let part = ner(bspline_part(&side_curve))?;
-                let longer = Curve::from(ner(part.create_extended_curve(far, ContinuityType::CInfinity, true)?)?);
-                *self.side_curves.get_mut(ii).ok_or_else(|| null("side index"))? = Some(longer.clone());
+                let longer = Curve::from(ner(part.create_extended_curve(
+                    far,
+                    ContinuityType::CInfinity,
+                    true,
+                )?)?);
+                *self
+                    .side_curves
+                    .get_mut(ii)
+                    .ok_or_else(|| null("side index"))? = Some(longer.clone());
                 side_curve = longer;
-                solutions = sharp.global_curve_intersect(k, &ivl, &side_curve, &side_curve.natural_interval(), tol, &none)?;
+                solutions = sharp.global_curve_intersect(
+                    k,
+                    &ivl,
+                    &side_curve,
+                    &side_curve.natural_interval(),
+                    tol,
+                    &none,
+                )?;
                 if solutions.is_empty() {
                     return Err(sm_err());
                 }
@@ -474,7 +564,10 @@ impl RingFilletRemoval {
                 start_at = first_t;
                 have_vertex = true;
             }
-            *self.side_params.get_mut(ii).ok_or_else(|| null("side index"))? = first_side_t;
+            *self
+                .side_params
+                .get_mut(ii)
+                .ok_or_else(|| null("side index"))? = first_side_t;
         }
         if !have_vertex {
             self.new_vertex = sharp.evaluate_point(k, ivl.min())?;
@@ -492,7 +585,14 @@ impl RingFilletRemoval {
             let mut before_ivl = crate::geom::extent1d::Extent1d::from_min_max(ivl.min(), start_at);
             sharp.trim(k, &mut after_ivl, TrimMode::Notify)?;
             before.trim(k, &mut before_ivl, TrimMode::Notify)?;
-            crate::blend::fillet_corner::p3::join_with_gap(k, &mut sharp, true, &mut before, false, Some(tol))?;
+            crate::blend::fillet_corner::p3::join_with_gap(
+                k,
+                &mut sharp,
+                true,
+                &mut before,
+                false,
+                Some(tol),
+            )?;
         }
         self.new_edge_curve = Some(sharp);
         Ok(())
@@ -507,8 +607,14 @@ impl RingFilletRemoval {
             return Ok(());
         };
         let tol = self.tol_3d;
-        let surf = ner(crate::topology::face::p2::surface(b, self.tan_face(which_side)?)?)?;
-        let new_t = *self.side_params.get(which_side).ok_or_else(|| null("side index"))?;
+        let surf = ner(crate::topology::face::p2::surface(
+            b,
+            self.tan_face(which_side)?,
+        )?)?;
+        let new_t = *self
+            .side_params
+            .get(which_side)
+            .ok_or_else(|| null("side index"))?;
 
         let uses = b.edge(side)?.edgeuses.clone();
         let mut pair = 0usize;
@@ -530,14 +636,26 @@ impl RingFilletRemoval {
                 uv.clone()
             } else {
                 let part = ner(bspline_part(uv))?;
-                Curve::from(ner(part.create_extended_curve(new_t, ContinuityType::CInfinity, true)?)?)
+                Curve::from(ner(part.create_extended_curve(
+                    new_t,
+                    ContinuityType::CInfinity,
+                    true,
+                )?)?)
             };
 
             // It must reach the face's surface at the new vertex.
             let uv_at = extended.evaluate_point(k, new_t)?;
-            let slot = self.side_uvs.get_mut(which_side).and_then(|s| s.get_mut(pair)).ok_or_else(|| null("side index"))?;
+            let slot = self
+                .side_uvs
+                .get_mut(which_side)
+                .and_then(|s| s.get_mut(pair))
+                .ok_or_else(|| null("side index"))?;
             *slot = Some(extended);
-            *self.side_uv_owners.get_mut(which_side).and_then(|s| s.get_mut(pair)).ok_or_else(|| null("side index"))? = Some(eu);
+            *self
+                .side_uv_owners
+                .get_mut(which_side)
+                .and_then(|s| s.get_mut(pair))
+                .ok_or_else(|| null("side index"))? = Some(eu);
             pair += 1;
 
             let at = surf.evaluate_point(k, Point2::new(uv_at.x, uv_at.y))?;
@@ -570,7 +688,11 @@ impl RingFilletRemoval {
                 env,
                 &mut Marks::default(),
                 face_to_delete,
-                DeleteFaceOptions { delete_edges_vertices: true, do_region_nesting: false, region_to_keep: None },
+                DeleteFaceOptions {
+                    delete_edges_vertices: true,
+                    do_region_nesting: false,
+                    region_to_keep: None,
+                },
             )
         })?;
         self.seam = None;
@@ -595,11 +717,20 @@ impl RingFilletRemoval {
             }
             edge::set_interval(b, side, &side_ivl)?;
             for jj in 0..2 {
-                let owner = self.side_uv_owners.get(ii).and_then(|s| s.get(jj)).copied().flatten();
+                let owner = self
+                    .side_uv_owners
+                    .get(ii)
+                    .and_then(|s| s.get(jj))
+                    .copied()
+                    .flatten();
                 let Some(owner) = owner else {
                     continue;
                 };
-                let uv = self.side_uvs.get_mut(ii).and_then(|s| s.get_mut(jj)).and_then(Option::take);
+                let uv = self
+                    .side_uvs
+                    .get_mut(ii)
+                    .and_then(|s| s.get_mut(jj))
+                    .and_then(Option::take);
                 let arg = match uv {
                     Some(c) => UvTrimCurveArg::New(Box::new(c)),
                     None => UvTrimCurveArg::Null,
@@ -625,7 +756,11 @@ impl RingFilletRemoval {
         };
         let pv0 = tangent(b, survive_edge)?;
         let pv1 = tangent(b, delete_edge)?;
-        let orient = if pv0.dot(pv1) > 0.0 { OrientType::Same } else { OrientType::Opposite };
+        let orient = if pv0.dot(pv1) > 0.0 {
+            OrientType::Same
+        } else {
+            OrientType::Opposite
+        };
 
         let new_ivl = new_edge_curve.natural_interval();
         // deletes the rail's curve and UV trims
@@ -635,11 +770,18 @@ impl RingFilletRemoval {
         edge::set_interval(b, delete_edge, &new_ivl)?;
 
         // The vertex with a seam on it survives (a seam's end is that vertex).
-        let (survive_vtx, delete_vtx) = if self.side_edges[0].is_some() || self.side_edges[1].is_none() { (v0, v1) } else { (v1, v0) };
+        let (survive_vtx, delete_vtx) =
+            if self.side_edges[0].is_some() || self.side_edges[1].is_none() {
+                (v0, v1)
+            } else {
+                (v1, v0)
+            };
         crate::topology::brep::p5::glue_vertices(k, b, Some(survive_vtx), Some(delete_vtx), None)?;
         self.vertices = [Some(survive_vtx); 2];
 
-        with_kernel_callbacks(k, b, |k, b, env| glue_edges(k, b, env, survive_edge, orient, 0.0, delete_edge))?;
+        with_kernel_callbacks(k, b, |k, b, env| {
+            glue_edges(k, b, env, survive_edge, orient, 0.0, delete_edge)
+        })?;
         self.rails[1] = Some(survive_edge);
 
         if !every_region {
@@ -672,7 +814,8 @@ impl RingFilletRemoval {
                 crate::topology::face::p2::set_uv_domain(b, face, &face_domain)?;
             } else {
                 // The face lies within its surface's domain (nothing was continued).
-                let surf_domain = ner(crate::topology::face::p2::surface(b, face)?)?.natural_uv_domain_with_nurb(k)?;
+                let surf_domain = ner(crate::topology::face::p2::surface(b, face)?)?
+                    .natural_uv_domain_with_nurb(k)?;
                 let in_surface = face_domain.intersect(&surf_domain)?;
                 crate::topology::face::p2::set_uv_domain(b, face, &in_surface)?;
             }
@@ -686,7 +829,10 @@ impl RingFilletRemoval {
 /// [`Brep::owner_identity`] as `SetCurve` left it, what the check compares.
 fn install_curve(k: &mut Kernel, b: &mut Brep, e: EdgeId, curve: Option<Curve>) -> Result<()> {
     with_kernel_callbacks(k, b, |_k, b, env| {
-        let options = SetCurveOptions { delete_old_curve: true, ..SetCurveOptions::default() };
+        let options = SetCurveOptions {
+            delete_old_curve: true,
+            ..SetCurveOptions::default()
+        };
         ignore_status(edge::set_curve(b, e, curve, options, env, [None, None]))?;
         own_edge_curve(b, e)
     })
@@ -706,16 +852,23 @@ pub fn join_shells_at_vertex(k: &mut Kernel, b: &mut Brep, v: Option<VertexId>) 
         return Err(sm_err());
     }
 
-    let mut shells: Vec<Option<crate::topology::ShellId>> = vertex::shells(b, v)?.into_iter().map(Some).collect();
+    let mut shells: Vec<Option<crate::topology::ShellId>> =
+        vertex::shells(b, v)?.into_iter().map(Some).collect();
     for ii in 0..shells.len() {
         for jj in ii + 1..shells.len() {
-            let (Some(keep), Some(join)) = (shells.get(ii).copied().flatten(), shells.get(jj).copied().flatten()) else {
+            let (Some(keep), Some(join)) = (
+                shells.get(ii).copied().flatten(),
+                shells.get(jj).copied().flatten(),
+            ) else {
                 continue;
             };
             if keep == join || b.shell(keep)?.region != b.shell(join)?.region {
                 continue;
             }
-            let wires: Vec<Option<EdgeId>> = shell::wire_edges(k, b, join)?.into_iter().map(Some).collect();
+            let wires: Vec<Option<EdgeId>> = shell::wire_edges(k, b, join)?
+                .into_iter()
+                .map(Some)
+                .collect();
             shell::transfer_children(k, b, join, keep, Some(&wires))?;
             let region = ner(b.shell(join)?.region)?;
             shell::region_remove_shell(b, region, join)?;

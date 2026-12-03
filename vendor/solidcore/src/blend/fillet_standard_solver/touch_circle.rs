@@ -1,7 +1,7 @@
 //! A variable round as the union of its balls (opt-in, not upstream): the knots where a
 //! round's curves turn.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/src/SmFilletSection.cpp`
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/src/SmFilletSection.cpp`
 //! (`sm_FilletCurveCorners`, from tangency-labs/smlib@6eecf04), called by
 //! `SmGnSectionFSG::CircleSurface`, the fork's circular section, under
 //! `fixes.fillet_gn_section_generator` (WR-685, #2250).
@@ -36,7 +36,12 @@ fn pv(c: &BSplineCurve, t: f64, from_left: bool) -> Result<(Vec3, Vec3)> {
 /// # Errors
 ///
 /// Those of `GetKnots`, `Evaluate` and `AngleBetween`.
-pub fn fillet_curve_corners(center_line: &BSplineCurve, rail1: &BSplineCurve, rail2: &BSplineCurve, ang_tol_rad: f64) -> Result<Vec<f64>> {
+pub fn fillet_curve_corners(
+    center_line: &BSplineCurve,
+    rail1: &BSplineCurve,
+    rail2: &BSplineCurve,
+    ang_tol_rad: f64,
+) -> Result<Vec<f64>> {
     let mut corners = Vec::new();
     let (knots, _) = rail1.knots(None)?;
     let ivl = rail1.natural_interval();

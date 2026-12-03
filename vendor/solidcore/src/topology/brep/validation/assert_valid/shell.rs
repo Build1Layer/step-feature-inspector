@@ -24,7 +24,8 @@ use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::shell::{wire_edges, ShellMembers};
 use crate::topology::topology_traverser::{self as tt, Marks};
 use crate::topology::{
-    vertex as tv, vertexuse as tvu, Brep, EdgeuseId, EdgeuseOwner, FaceuseId, LoopuseStart, RegionId, ShellId, VertexId, VertexuseOwner,
+    vertex as tv, vertexuse as tvu, Brep, EdgeuseId, EdgeuseOwner, FaceuseId, LoopuseStart,
+    RegionId, ShellId, VertexId, VertexuseOwner,
 };
 
 /// `SmRegion::AssertValid(SM_NO_WALK)`: the base classes only.
@@ -93,7 +94,8 @@ fn connected_edgeuses(k: &mut Kernel, b: &Brep, eu: EdgeuseId) -> Result<Vec<Edg
     let mark = lock.mark_type();
     let mut marks = Marks::default();
     let mut edges = Vec::new();
-    let collected = tt::collect_wire_edges(k, b, &mut marks, eu1::edge(b, eu)?, mark, &mut edges, None);
+    let collected =
+        tt::collect_wire_edges(k, b, &mut marks, eu1::edge(b, eu)?, mark, &mut edges, None);
     lock.release(core::slice::from_mut(&mut k.context))?;
     crate::error::ignored(collected)?;
 
@@ -121,7 +123,13 @@ fn loopuse_start_edgeuse(b: &Brep, fu: FaceuseId) -> Result<Option<(bool, Option
 
 /// `SmShell::AssertValid(SM_NO_WALK)`.
 #[allow(clippy::too_many_lines)]
-pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellIndex, s: ShellId) -> Result<bool> {
+pub(super) fn shell(
+    k: &mut Kernel,
+    b: &Brep,
+    cx: &mut Cx<'_>,
+    index: &ShellIndex,
+    s: ShellId,
+) -> Result<bool> {
     const C: i64 = class::SHELL;
     let this = EntityRef::Shell(s);
     let mut rtn = true;
@@ -133,7 +141,8 @@ pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellInde
 
     // check m_pList for consistent pointers of (faceuses, edgeuses, or vertexuse)
     let members = b.shell(s)?.members.clone();
-    let has_list = !matches!(&members, ShellMembers::Empty) && !matches!(&members, ShellMembers::Faceuses(f) if f.is_empty());
+    let has_list = !matches!(&members, ShellMembers::Empty)
+        && !matches!(&members, ShellMembers::Faceuses(f) if f.is_empty());
     let ok = !cx.rep.need(0) || has_list;
     rtn &= cx.rep.this_bool(b, C, this, 0, ok)?;
     if !has_list {
@@ -151,15 +160,20 @@ pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellInde
         class::VERTEXUSE => {
             // check vertexuse back pointers to shell
             let ShellMembers::Vertexuse(vu) = members else {
-                return Err(super::super::invalid("vertex shell list is not a vertexuse"));
+                return Err(super::super::invalid(
+                    "vertex shell list is not a vertexuse",
+                ));
             };
             let shell_vertex = b.shell(s)?.vertex(b)?;
-            let ok = !need || (shell_vertices.len() == 1 && shell_vertices.first().copied() == shell_vertex);
+            let ok = !need
+                || (shell_vertices.len() == 1 && shell_vertices.first().copied() == shell_vertex);
             rtn &= cx.rep.this_bool(b, C, this, 1, ok)?;
 
             // there should be no wire edges or shell faceuses
             rtn &= cx.rep.this_bool(b, C, this, 2, !need || wires.is_empty())?;
-            rtn &= cx.rep.this_bool(b, C, this, 3, !need || shell_faceuses.is_empty())?;
+            rtn &= cx
+                .rep
+                .this_bool(b, C, this, 3, !need || shell_faceuses.is_empty())?;
             rtn &= cx.rep.this_bool(b, C, this, 4, true)?;
             let ok = !need || tvu::is_shell_vertexuse(b, vu)?;
             rtn &= cx.rep.this_bool(b, C, this, 5, ok)?;
@@ -181,8 +195,12 @@ pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellInde
             let edgeuses1 = connected_edgeuses(k, b, eu)?;
 
             // there should be no ShellVertices nor ShellFaceuses
-            rtn &= cx.rep.this_bool(b, C, this, 10, !need || shell_vertices.is_empty())?;
-            rtn &= cx.rep.this_bool(b, C, this, 11, !need || shell_faceuses.is_empty())?;
+            rtn &= cx
+                .rep
+                .this_bool(b, C, this, 10, !need || shell_vertices.is_empty())?;
+            rtn &= cx
+                .rep
+                .this_bool(b, C, this, 11, !need || shell_faceuses.is_empty())?;
 
             // get all WireEdge edgeuses
             let mut edgeuses2 = Vec::new();
@@ -237,7 +255,8 @@ pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellInde
                 let v = super::super::required(tvu::vertex(b, vu)?)?;
                 let mut marks = Marks::default();
                 let mut lock = MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS)?;
-                let traversed = tt::shell_traversal(k, b, &mut marks, v, s, None, Some(&mut faceuses2), &lock);
+                let traversed =
+                    tt::shell_traversal(k, b, &mut marks, v, s, None, Some(&mut faceuses2), &lock);
                 lock.release(core::slice::from_mut(&mut k.context))?;
                 traversed?;
             }
@@ -249,7 +268,9 @@ pub(super) fn shell(k: &mut Kernel, b: &Brep, cx: &mut Cx<'_>, index: &ShellInde
             rtn &= cx.rep.this_bool(b, C, this, 23, ok)?;
 
             // there can be wire edges but no shell vertices
-            rtn &= cx.rep.this_bool(b, C, this, 24, !need || shell_vertices.is_empty())?;
+            rtn &= cx
+                .rep
+                .this_bool(b, C, this, 24, !need || shell_vertices.is_empty())?;
 
             // for every faceuse pair (should be same number)
             for (&fu1, &fu2) in faceuses1.iter().zip(faceuses2.iter()) {

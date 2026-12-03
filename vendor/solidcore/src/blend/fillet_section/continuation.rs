@@ -58,13 +58,20 @@ pub(crate) fn section_weight_range(
         1 => {
             let off = |t: f64| (t * (t - 1.0)).max(0.0);
             let hi = 1.0 + 2.0 * off(certified[0]).max(off(certified[1]));
-            let lo = if ext[0] < 1.0 && ext[1] > 0.0 { 0.5 } else { 1.0 };
+            let lo = if ext[0] < 1.0 && ext[1] > 0.0 {
+                0.5
+            } else {
+                1.0
+            };
             Ok((hi, lo))
         }
         n => {
             let w = thumbweight()?;
             if !(w[0].is_finite() && w[1].is_finite() && w[0] <= w[1]) {
-                return Err(SolidError::invalid_input(OP, "the thumbweight is not enclosed over the section"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "the thumbweight is not enclosed over the section",
+                ));
             }
             gn_weight_range(n as usize, certified, ext, w)
         }
@@ -101,7 +108,11 @@ fn gn_weight_range(n: usize, src: [f64; 2], ext: [f64; 2], w: [f64; 2]) -> Resul
     let corners = |[t0, t1]: [f64; 2]| {
         let mut b = [0.0_f64; 4];
         let mut c = [0.0_f64; 4];
-        for (i, (&t, &wt)) in [t0, t0, t1, t1].iter().zip(&[w[0], w[1], w[0], w[1]]).enumerate() {
+        for (i, (&t, &wt)) in [t0, t0, t1, t1]
+            .iter()
+            .zip(&[w[0], w[1], w[0], w[1]])
+            .enumerate()
+        {
             if let (Some(bi), Some(ci)) = (b.get_mut(i), c.get_mut(i)) {
                 *bi = 1.0 - wt + wt * t;
                 *ci = 1.0 - wt * t;
@@ -116,7 +127,11 @@ fn gn_weight_range(n: usize, src: [f64; 2], ext: [f64; 2], w: [f64; 2]) -> Resul
     let least = |x: &[f64; 4]| x.iter().fold(f64::INFINITY, |m, &v| m.min(v));
     let (bl, cl) = (least(&be), least(&ce));
     if !(bl > 0.0 && cl > 0.0) {
-        return Err(SolidError::ExtendRefused { operation: OP, refusal: ExtendRefusal::WeightVanishes, distance: None });
+        return Err(SolidError::ExtendRefused {
+            operation: OP,
+            refusal: ExtendRefusal::WeightVanishes,
+            distance: None,
+        });
     }
     let lo = a(near(ext)) * bl.powi(exp) * cl.powi(exp);
     // each a product of 3 n + 2 roundings at most: up and down by gamma_(4 n + 8)

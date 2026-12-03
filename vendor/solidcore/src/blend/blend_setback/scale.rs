@@ -28,7 +28,9 @@ use crate::geom::vector3d::sqrt;
 use crate::kernel::Kernel;
 use crate::math::Point3;
 use crate::nurbs::b_spline_curve::KnotType;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType,
+};
 use crate::surface::surface::Surface;
 
 /// What [`certified_scale`] finds.
@@ -53,19 +55,29 @@ pub struct CertifiedScale {
 
 /// `sm_SbModelRounds`: the corner's constant circular rounds, one per edge, each ending at
 /// its setback (module docs).
-fn model_rounds(faces: &[Face], edges: &[Edge], setbacks: &[f64]) -> core::result::Result<Vec<BSplineSurface>, Refusal> {
+fn model_rounds(
+    faces: &[Face],
+    edges: &[Edge],
+    setbacks: &[f64],
+) -> core::result::Result<Vec<BSplineSurface>, Refusal> {
     let n = edges.len();
     if n < 3 || faces.len() != n || setbacks.len() != n {
-        return Err(Refusal::invalid("SmBlendSetback: a corner needs three or more edges, as many faces and setbacks"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: a corner needs three or more edges, as many faces and setbacks",
+        ));
     }
     // the vertex: the faces' planes' common point (least squares)
-    let v = faces_common_point(faces).ok_or_else(|| Refusal::invalid("SmBlendSetback: the corner's faces meet in no one point"))?;
+    let v = faces_common_point(faces).ok_or_else(|| {
+        Refusal::invalid("SmBlendSetback: the corner's faces meet in no one point")
+    })?;
     let mut surfaces = Vec::with_capacity(n);
     for (i, edge) in edges.iter().enumerate() {
         let [f, g] = edge.faces;
         let setback = el(setbacks, i)?;
         if f >= n || g >= n || !(edge.radius > 0.0) || !(setback > 0.0) {
-            return Err(Refusal::invalid("SmBlendSetback: an edge needs a positive radius, a positive setback and two of the faces given"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: an edge needs a positive radius, a positive setback and two of the faces given",
+            ));
         }
         let nf = el(faces, f)?.normal;
         let ng = el(faces, g)?.normal;
@@ -77,13 +89,17 @@ fn model_rounds(faces: &[Face], edges: &[Edge], setbacks: &[f64]) -> core::resul
             }
         }
         if side == 0.0 {
-            return Err(Refusal::invalid("SmBlendSetback: an edge's face holds no other edge of the corner"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: an edge's face holds no other edge of the corner",
+            ));
         }
         let s = if side < 0.0 { -1.0 } else { 1.0 };
         let r = edge.radius;
         let c = nf.dot(ng);
         if !(1.0 + c > 1.0e-9) {
-            return Err(Refusal::invalid("SmBlendSetback: an edge's faces fold onto each other"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: an edge's faces fold onto each other",
+            ));
         }
         let sw = (nf + ng) * (s * r / (1.0 + c));
         let w = sqrt(0.5 * (1.0 + c));
@@ -148,18 +164,41 @@ impl Model<'_> {
 
     /// `model`: the model's fill at scale k, its probe at degree 9 (`probe`), or the fill
     /// itself (taken certified: `true`).
-    fn run(&self, k: f64, probe: Option<&mut Probe>, work: &mut FillStats) -> core::result::Result<bool, Refusal> {
+    fn run(
+        &self,
+        k: f64,
+        probe: Option<&mut Probe>,
+        work: &mut FillStats,
+    ) -> core::result::Result<bool, Refusal> {
         let ks = self.at(k)?;
-        let surfaces: Vec<Surface> = model_rounds(self.faces, self.edges, &ks)?.into_iter().map(Surface::from).collect();
+        let surfaces: Vec<Surface> = model_rounds(self.faces, self.edges, &ks)?
+            .into_iter()
+            .map(Surface::from)
+            .collect();
         let mut rounds = Vec::with_capacity(surfaces.len());
         for (surface, &end) in surfaces.iter().zip(&ks) {
-            rounds.push(Round { surface, along: SurfParamType::U, end, corner_above: false });
+            rounds.push(Round {
+                surface,
+                along: SurfParamType::U,
+                end,
+                corner_above: false,
+            });
         }
         let tol = 1.0e-9 * (1.0 + k * self.size);
-        let mut as_fill = Probe { fill: true, ..Probe::default() };
+        let mut as_fill = Probe {
+            fill: true,
+            ..Probe::default()
+        };
         let is_probe = probe.is_some();
         let mut stats = FillStats::default();
-        let result = fill_hole_probe(self.kernel, self.faces, &rounds, tol, probe.unwrap_or(&mut as_fill), &mut stats);
+        let result = fill_hole_probe(
+            self.kernel,
+            self.faces,
+            &rounds,
+            tol,
+            probe.unwrap_or(&mut as_fill),
+            &mut stats,
+        );
         work.solves = work.solves.saturating_add(stats.solves);
         work.qp_rows_built = work.qp_rows_built.saturating_add(stats.qp_rows_built);
         work.qp_peak_rows_held = work.qp_peak_rows_held.max(stats.qp_peak_rows_held);
@@ -197,9 +236,18 @@ pub fn certified_scale(
         size = smax(size, x.abs());
     }
     if most.is_some_and(|m| m.len() != setbacks.len()) {
-        return Err(Refusal::invalid("SmBlendSetback: one most setback per edge"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: one most setback per edge",
+        ));
     }
-    let ctx = Model { kernel, faces, edges, setbacks, most, size };
+    let ctx = Model {
+        kernel,
+        faces,
+        edges,
+        setbacks,
+        most,
+        size,
+    };
     let mut attempts = 0;
     let mut certified = |i: i32| {
         attempts += 1;
@@ -224,7 +272,9 @@ pub fn certified_scale(
             qp_rows_built: work.qp_rows_built,
             qp_peak_rows_held: work.qp_peak_rows_held,
             qp_steps: work.qp_steps,
-            reason: Some("SmBlendSetback: no G1 fill is certified convex at the corner's setbacks up to twice them"),
+            reason: Some(
+                "SmBlendSetback: no G1 fill is certified convex at the corner's setbacks up to twice them",
+            ),
         });
     }
     // The smallest certifying scale on the grid whose neighbour below fails;
@@ -274,9 +324,20 @@ mod tests {
             xyz[(i + frame) % 3] = 1.0;
             Vec3::new(xyz[0], xyz[1], xyz[2])
         };
-        let faces =
-            (0..3).map(|i| Face { point: Point3::default(), normal: unit(i) * if concave { 1.0 } else { -1.0 }, ..Face::default() }).collect();
-        let edges = (0..3).map(|i| Edge { away: unit(i), radius: radii[i], faces: [(i + 1) % 3, (i + 2) % 3] }).collect();
+        let faces = (0..3)
+            .map(|i| Face {
+                point: Point3::default(),
+                normal: unit(i) * if concave { 1.0 } else { -1.0 },
+                ..Face::default()
+            })
+            .collect();
+        let edges = (0..3)
+            .map(|i| Edge {
+                away: unit(i),
+                radius: radii[i],
+                faces: [(i + 1) % 3, (i + 2) % 3],
+            })
+            .collect();
         (faces, edges)
     }
 
@@ -286,17 +347,41 @@ mod tests {
         for (radii, setbacks, most, want, want_solves) in [
             ([2.0, 3.0, 4.0], [4.5, 4.75, 6.0], None, 1.056, 35),
             ([1.0, 1.5, 2.0], [2.25, 2.375, 3.0], None, 1.056, 35),
-            ([2.0, 3.0, 4.0], [4.5, 4.75, 4.5], Some([20.0, 20.0, 4.5]), 1.046, 39),
+            (
+                [2.0, 3.0, 4.0],
+                [4.5, 4.75, 4.5],
+                Some([20.0, 20.0, 4.5]),
+                1.046,
+                39,
+            ),
             ([2.0, 3.0, 4.0], [4.25; 3], None, 1.110, 34),
             ([5.0; 3], [8.0; 3], None, 1.0, 2),
             // Every edge held at its original setback: no scale can certify.
-            ([2.0, 3.0, 4.0], [4.5, 4.75, 6.0], Some([4.5, 4.75, 6.0]), 0.0, 10),
+            (
+                [2.0, 3.0, 4.0],
+                [4.5, 4.75, 6.0],
+                Some([4.5, 4.75, 6.0]),
+                0.0,
+                10,
+            ),
         ] {
             let (faces, edges) = corner(radii, 0, false);
-            let result = certified_scale(&kernel, &faces, &edges, &setbacks, most.as_ref().map(<[_; 3]>::as_slice)).unwrap();
+            let result = certified_scale(
+                &kernel,
+                &faces,
+                &edges,
+                &setbacks,
+                most.as_ref().map(<[_; 3]>::as_slice),
+            )
+            .unwrap();
             println!(
                 "scale {} attempts {} solves {} rows {} held {} steps {}",
-                result.scale, result.attempts, result.solves, result.qp_rows_built, result.qp_peak_rows_held, result.qp_steps
+                result.scale,
+                result.attempts,
+                result.solves,
+                result.qp_rows_built,
+                result.qp_peak_rows_held,
+                result.qp_steps
             );
             assert_eq!(result.scale, want);
             assert!(result.attempts <= 12);
@@ -348,7 +433,13 @@ mod tests {
             for (radii, setbacks, most, want, concave) in [
                 ([2.0, 3.0, 4.0], [4.5, 4.75, 6.0], None, 1056, false),
                 ([1.0, 1.5, 2.0], [2.25, 2.375, 3.0], None, 1056, true),
-                ([2.0, 3.0, 4.0], [4.5, 4.75, 4.5], Some([20.0, 20.0, 4.5]), 1046, false),
+                (
+                    [2.0, 3.0, 4.0],
+                    [4.5, 4.75, 4.5],
+                    Some([20.0, 20.0, 4.5]),
+                    1046,
+                    false,
+                ),
                 ([2.0, 3.0, 4.0], [4.25; 3], None, 1110, false),
                 ([5.0; 3], [8.0; 3], None, 1000, false),
                 ([3.0; 3], [4.5; 3], None, 1000, false),
@@ -375,7 +466,11 @@ mod tests {
                 grid.dedup();
                 for i in grid {
                     let mut solves = FillStats::default();
-                    assert_eq!(model.run(f64::from(i) / 1000.0, None, &mut solves).unwrap(), i >= want, "corner {corners} grid {i}");
+                    assert_eq!(
+                        model.run(f64::from(i) / 1000.0, None, &mut solves).unwrap(),
+                        i >= want,
+                        "corner {corners} grid {i}"
+                    );
                 }
                 corners += 1;
             }

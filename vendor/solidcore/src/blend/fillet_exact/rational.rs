@@ -6,7 +6,7 @@
 //! The nodal quartic of two offsets touching at one point is swept the same way, as
 //! rational quartic segments.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/src/SmFilletExact.cpp`
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/src/SmFilletExact.cpp`
 //! and `source/SMLib/inc/SmFilletSolver.h` (tangency-labs/smlib@0061c41, with the conic-pair
 //! dispatch of tangency-labs/smlib@1b5f1e7 and the nodal quartic and conic span direction
 //! of tangency-labs/smlib@dda3b5d), behind
@@ -62,7 +62,9 @@ use crate::intersect::surface_intersector::p1::{SrfIndex, TsectPnt};
 use crate::kernel::Kernel;
 use crate::math::{max2, min2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::{BSplineCurve, BSplineCurveForm, CanonicalData, KnotType};
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType,
+};
 use crate::surface::surface::Surface;
 use crate::topology::edgeuse::p1 as eu;
 use crate::topology::{edge, Brep};
@@ -214,26 +216,34 @@ fn konst(d: f64) -> Poly {
 
 /// `sm_VConst`.
 fn v_const(v: Vec3) -> VPoly {
-    VPoly { a: [konst(v.x), konst(v.y), konst(v.z)] }
+    VPoly {
+        a: [konst(v.x), konst(v.y), konst(v.z)],
+    }
 }
 
 /// `sm_VAdd(crA, crB, dB)`.
 fn v_add(a: &VPoly, b: &VPoly, db: f64) -> VPoly {
     let [a0, a1, a2] = &a.a;
     let [b0, b1, b2] = &b.a;
-    VPoly { a: [add(a0, b0, db), add(a1, b1, db), add(a2, b2, db)] }
+    VPoly {
+        a: [add(a0, b0, db), add(a1, b1, db), add(a2, b2, db)],
+    }
 }
 
 /// `sm_VMul`.
 fn v_mul(a: &VPoly, b: &[f64]) -> VPoly {
     let [a0, a1, a2] = &a.a;
-    VPoly { a: [mul(a0, b), mul(a1, b), mul(a2, b)] }
+    VPoly {
+        a: [mul(a0, b), mul(a1, b), mul(a2, b)],
+    }
 }
 
 /// `sm_VScale`.
 fn v_scale(a: &VPoly, d: f64) -> VPoly {
     let [a0, a1, a2] = &a.a;
-    VPoly { a: [scale(a0, d), scale(a1, d), scale(a2, d)] }
+    VPoly {
+        a: [scale(a0, d), scale(a1, d), scale(a2, d)],
+    }
 }
 
 /// `sm_Dot`.
@@ -246,7 +256,11 @@ fn dot(a: &VPoly, b: &VPoly) -> Poly {
 /// `sm_DotConst`.
 fn dot_const(a: &VPoly, v: Vec3) -> Poly {
     let [a0, a1, a2] = &a.a;
-    add(&add(&scale(a0, v.x), &scale(a1, v.y), 1.0), &scale(a2, v.z), 1.0)
+    add(
+        &add(&scale(a0, v.x), &scale(a1, v.y), 1.0),
+        &scale(a2, v.z),
+        1.0,
+    )
 }
 
 /// `sm_VEval`.
@@ -271,12 +285,27 @@ fn contact_of(o: &BlendQuadric, contact: f64, s: &Segment) -> Contact {
     // V = M - p w
     let v = v_add(&s.m, &v_mul(&v_const(o.point), &s.w), -1.0);
     match o.kind {
-        QuadricKind::Plane => Contact { e: v_const(o.dir * contact), d: konst(1.0), bw: true, plane: true },
-        QuadricKind::Sphere => Contact { e: v_scale(&v, ds / o.radius), d: s.w.clone(), bw: true, plane: false },
+        QuadricKind::Plane => Contact {
+            e: v_const(o.dir * contact),
+            d: konst(1.0),
+            bw: true,
+            plane: true,
+        },
+        QuadricKind::Sphere => Contact {
+            e: v_scale(&v, ds / o.radius),
+            d: s.w.clone(),
+            bw: true,
+            plane: false,
+        },
         QuadricKind::Cylinder => {
             let h = dot_const(&v, o.dir);
             let r = v_add(&v, &v_mul(&v_const(o.dir), &h), -1.0);
-            Contact { e: v_scale(&r, ds / o.radius), d: s.w.clone(), bw: true, plane: false }
+            Contact {
+                e: v_scale(&r, ds / o.radius),
+                d: s.w.clone(),
+                bw: true,
+                plane: false,
+            }
         }
         // SM_BQ_CONE (the fork's default): n = ((V - H d) cos^2 a - H d sin^2 a) / (H sin a)
         _ => {
@@ -284,7 +313,12 @@ fn contact_of(o: &BlendQuadric, contact: f64, s: &Segment) -> Contact {
             let h = dot_const(&v, o.dir);
             let r = v_add(&v, &v_mul(&v_const(o.dir), &h), -1.0);
             let n = v_add(&v_scale(&r, c * c), &v_mul(&v_const(o.dir), &h), -sn * sn);
-            Contact { e: v_scale(&n, ds), d: scale(&h, sn), bw: false, plane: false }
+            Contact {
+                e: v_scale(&n, ds),
+                d: scale(&h, sn),
+                bw: false,
+                plane: false,
+            }
         }
     }
 }
@@ -295,7 +329,13 @@ fn contact_of(o: &BlendQuadric, contact: f64, s: &Segment) -> Contact {
 /// `2 G L`, `G L`, `Da Db L` with `G = Da Db (1 + cos)`), two for a chamfer's line. Face
 /// `a` is a plane, sphere or cylinder when either is. `radii` are the spine's offsets from
 /// `a` and `b`: the ball's radius twice for an arc; a chamfer's two (the fork takes one).
-fn round_rows(a: &Contact, b: &Contact, s: &Segment, radii: [f64; 2], arc: bool) -> (Vec<VPoly>, Vec<Poly>) {
+fn round_rows(
+    a: &Contact,
+    b: &Contact,
+    s: &Segment,
+    radii: [f64; 2],
+    arc: bool,
+) -> (Vec<VPoly>, Vec<Poly>) {
     let [ra, rb] = radii;
     let mut rx = Vec::new();
     let mut rw = Vec::new();
@@ -322,7 +362,10 @@ fn round_rows(a: &Contact, b: &Contact, s: &Segment, radii: [f64; 2], arc: bool)
     let dadb = mul(&a.d, &b.d);
     let g = add(&dadb, &dot(&a.e, &b.e), 1.0);
     // r w (Ea Db + Eb Da), the middle row's offset from G M
-    let mid = v_mul(&v_add(&v_mul(&a.e, &b.d), &v_mul(&b.e, &a.d), 1.0), &scale(&s.w, ra));
+    let mid = v_mul(
+        &v_add(&v_mul(&a.e, &b.d), &v_mul(&b.e, &a.d), 1.0),
+        &scale(&s.w, ra),
+    );
     if a.bw {
         // L = w
         rx.push(v_scale(&v_mul(&na, &g), 2.0));
@@ -372,7 +415,11 @@ struct Conic {
 #[allow(clippy::many_single_char_names)]
 fn plane_section(point: Point3, normal: Vec3, q: &BlendQuadric) -> Result<Conic> {
     // a frame of the plane
-    let mut u = if normal.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+    let mut u = if normal.x.abs() < 0.9 {
+        Vec3::new(1.0, 0.0, 0.0)
+    } else {
+        Vec3::new(0.0, 1.0, 0.0)
+    };
     u = u - normal * u.dot(normal);
     u = u.unitize()?;
     let v = normal.cross(u);
@@ -393,7 +440,11 @@ fn plane_section(point: Point3, normal: Vec3, q: &BlendQuadric) -> Result<Conic>
     let a11 = quad(u, u);
     let a12 = quad(u, v);
     let a22 = quad(v, v);
-    let g = Vec3::new(quad(Vec3::new(1.0, 0.0, 0.0), point), quad(Vec3::new(0.0, 1.0, 0.0), point), quad(Vec3::new(0.0, 0.0, 1.0), point)) + s_bv;
+    let g = Vec3::new(
+        quad(Vec3::new(1.0, 0.0, 0.0), point),
+        quad(Vec3::new(0.0, 1.0, 0.0), point),
+        quad(Vec3::new(0.0, 0.0, 1.0), point),
+    ) + s_bv;
     let b1 = g.dot(u);
     let b2 = g.dot(v);
     let c2 = quad(point, point) + 2.0 * s_bv.dot(point) + dc;
@@ -453,15 +504,29 @@ fn plane_section(point: Point3, normal: Vec3, q: &BlendQuadric) -> Result<Conic>
     let c = point + ae[0] * x0[0] + ae[1] * x0[1];
     let adq = [-q0 / l0, -q0 / l1];
     let (kind, a1, a2) = if adq[0] > 0.0 && adq[1] > 0.0 {
-        (ConicKind::Ellipse, ae[0] * adq[0].sqrt(), ae[1] * adq[1].sqrt())
+        (
+            ConicKind::Ellipse,
+            ae[0] * adq[0].sqrt(),
+            ae[1] * adq[1].sqrt(),
+        )
     } else if adq[0] > 0.0 || adq[1] > 0.0 {
         let kk = usize::from(adq[0] <= 0.0);
-        (ConicKind::Hyperbola, pick_v(ae, kk) * pick(adq, kk).sqrt(), pick_v(ae, 1 - kk) * (-pick(adq, 1 - kk)).sqrt())
+        (
+            ConicKind::Hyperbola,
+            pick_v(ae, kk) * pick(adq, kk).sqrt(),
+            pick_v(ae, 1 - kk) * (-pick(adq, 1 - kk)).sqrt(),
+        )
     } else {
         // the plane misses the quadric
         return Err(sm_err());
     };
-    Ok(Conic { kind, c, a1, a2, branch: 1.0 })
+    Ok(Conic {
+        kind,
+        c,
+        a1,
+        a2,
+        branch: 1.0,
+    })
 }
 
 /// `sm_ConicPoint`.
@@ -506,7 +571,13 @@ fn conic_segment(k: &Conic, t0: f64, t1: f64) -> Segment {
     };
     let ap = [p0, p1 * w, p2];
     Segment {
-        m: VPoly { a: [ap.iter().map(|p| p.x).collect(), ap.iter().map(|p| p.y).collect(), ap.iter().map(|p| p.z).collect()] },
+        m: VPoly {
+            a: [
+                ap.iter().map(|p| p.x).collect(),
+                ap.iter().map(|p| p.y).collect(),
+                ap.iter().map(|p| p.z).collect(),
+            ],
+        },
         w: vec![1.0, w, 1.0],
     }
 }
@@ -546,7 +617,9 @@ impl NodalArc {
         let r = [self.ray.x, self.ray.y, self.ray.z];
         let ua = [u.x, u.y, u.z];
         let va = [v.x, v.y, v.z];
-        self.ray * bil(&self.cone, &ua, &va) - v * bil(&self.cone, &r, &ua) - u * bil(&self.cone, &r, &va)
+        self.ray * bil(&self.cone, &ua, &va)
+            - v * bil(&self.cone, &r, &ua)
+            - u * bil(&self.cone, &r, &va)
     }
 
     /// `G = gradient.V` and `W = V.A.V`, evaluated without power coefficients.
@@ -563,8 +636,13 @@ impl NodalArc {
     fn segment(&self, a: f64, b: f64) -> Segment {
         let (u, v) = (self.direction(a), self.direction(b));
         let controls = [self.polar(u, u), self.polar(u, v), self.polar(v, v)];
-        let direction =
-            VPoly { a: [controls.iter().map(|p| p.x).collect(), controls.iter().map(|p| p.y).collect(), controls.iter().map(|p| p.z).collect()] };
+        let direction = VPoly {
+            a: [
+                controls.iter().map(|p| p.x).collect(),
+                controls.iter().map(|p| p.y).collect(),
+                controls.iter().map(|p| p.z).collect(),
+            ],
+        };
         let g = dot_const(&direction, self.gradient);
         let mut w = konst(0.0);
         for (vi, row) in direction.a.iter().zip(&self.quadric) {
@@ -572,7 +650,14 @@ impl NodalArc {
                 w = add(&w, &mul(vi, vj), aij);
             }
         }
-        Segment { m: v_add(&v_mul(&v_const(self.node), &w), &v_mul(&direction, &g), -2.0), w }
+        Segment {
+            m: v_add(
+                &v_mul(&v_const(self.node), &w),
+                &v_mul(&direction, &g),
+                -2.0,
+            ),
+            w,
+        }
     }
     /// The builder's 16 nodal segments, with their homogeneous sign chosen at the midpoint.
     fn segments(&self, s0: f64, s1: f64) -> Vec<Segment> {
@@ -602,13 +687,25 @@ impl NodalArc {
 /// point on it of the lines through one of its rays `v0` (a branch's tangent there) in
 /// the directions `w(s) = (1 - s) from + s to`; the point of the quartic along `v` is
 /// `q - 2 (g1.v) / (v.A1.v) v`.
-fn nodal_quartic(o1: &BlendQuadric, o2: &BlendQuadric, node: Point3, from: Vec3, to: Vec3, base: usize) -> Result<NodalArc> {
+fn nodal_quartic(
+    o1: &BlendQuadric,
+    o2: &BlendQuadric,
+    node: Point3,
+    from: Vec3,
+    to: Vec3,
+    base: usize,
+) -> Result<NodalArc> {
     let (a1, b1, _c1) = o1.implicit();
     let (a2, b2, _c2) = o2.implicit();
     let q = [node.x, node.y, node.z];
     let mut g1 = [0.0; 3];
     let mut g2 = [0.0; 3];
-    for (((g1i, g2i), (r1, r2)), (bi1, bi2)) in g1.iter_mut().zip(g2.iter_mut()).zip(a1.iter().zip(a2.iter())).zip(b1.iter().zip(b2.iter())) {
+    for (((g1i, g2i), (r1, r2)), (bi1, bi2)) in g1
+        .iter_mut()
+        .zip(g2.iter_mut())
+        .zip(a1.iter().zip(a2.iter()))
+        .zip(b1.iter().zip(b2.iter()))
+    {
         *g1i = *bi1;
         *g2i = *bi2;
         for ((m1, m2), qj) in r1.iter().zip(r2.iter()).zip(q.iter()) {
@@ -632,7 +729,11 @@ fn nodal_quartic(o1: &BlendQuadric, o2: &BlendQuadric, node: Point3, from: Vec3,
     }
     // a ray of the cone square to g1: a branch's tangent
     let sn = Vec3::new(g1x, g1y, g1z).unitize()?;
-    let mut st1 = if sn.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+    let mut st1 = if sn.x.abs() < 0.9 {
+        Vec3::new(1.0, 0.0, 0.0)
+    } else {
+        Vec3::new(0.0, 1.0, 0.0)
+    };
     st1 = st1 - sn * st1.dot(sn);
     st1 = st1.unitize()?;
     let st2 = sn.cross(st1);
@@ -651,10 +752,23 @@ fn nodal_quartic(o1: &BlendQuadric, o2: &BlendQuadric, node: Point3, from: Vec3,
     for (kb, bk) in branch.iter_mut().enumerate() {
         let root = if kb == 0 { 1.0 } else { -1.0 } * d.sqrt();
         // (cos, sin) along (c22, -c12 + root) or (-c12 - root, c11), the better conditioned
-        let sb = if c22.abs() >= c11.abs() { st1 * c22 + st2 * (-c12 + root) } else { st1 * (-c12 - root) + st2 * c11 };
+        let sb = if c22.abs() >= c11.abs() {
+            st1 * c22 + st2 * (-c12 + root)
+        } else {
+            st1 * (-c12 - root) + st2 * c11
+        };
         *bk = sb.unitize()?;
     }
-    Ok(NodalArc { quadric: a1, cone: c, node, gradient: Vec3::new(g1x, g1y, g1z), ray: *branch.get(base).ok_or_else(sm_err)?, from, to, branch })
+    Ok(NodalArc {
+        quadric: a1,
+        cone: c,
+        node,
+        gradient: Vec3::new(g1x, g1y, g1z),
+        ray: *branch.get(base).ok_or_else(sm_err)?,
+        from,
+        to,
+        branch,
+    })
 }
 
 /// `SmFilletSolver::CalcRationalSpineFilletGeom(crBlend, rTsectPnts, pFilletGeom)`: the
@@ -686,12 +800,22 @@ pub fn calc_rational_spine_fillet_geom(
     let (Some(first), Some(last)) = (tsects.first(), tsects.last()) else {
         return Err(SolidError::invalid_input(OP, "no points"));
     };
-    let eu0 = ops.solver().edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let eu0 = ops
+        .solver()
+        .edgeuse(0)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let e = eu::edge(b, eu0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let curve: Curve = edge::curve(b, e)?.cloned().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let curve: Curve = edge::curve(b, e)?
+        .cloned()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let ivl = edge::interval(b, e)?;
     let tol = b.tolerance();
-    let arc = ops.solver().fsg.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?.fillet_surface_generator_type()
+    let arc = ops
+        .solver()
+        .fsg
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .fillet_surface_generator_type()
         == FilletSurfaceGeneratorType::Circular;
 
     // the ball's centre at the trace's ends, and the edge's direction there
@@ -723,7 +847,11 @@ pub fn calc_rational_spine_fillet_geom(
     let mut segs: Vec<Segment> = Vec::new();
     if matches!(blend.spine, BlendSpine::Conic | BlendSpine::ConicPair) {
         // the conic: the plane's section of the other quadric (either, for a pair)
-        let q = if o0.kind == QuadricKind::Plane { o1 } else { o0 };
+        let q = if o0.kind == QuadricKind::Plane {
+            o1
+        } else {
+            o0
+        };
         let mut kc = plane_section(blend.point, blend.dir, &q)?;
         if kc.kind == ConicKind::Hyperbola && (start - kc.c).dot(kc.a1) < 0.0 {
             kc.branch = -1.0;
@@ -775,7 +903,11 @@ pub fn calc_rational_spine_fillet_geom(
                 span += dir * ext;
             }
         }
-        let dmax = if kc.kind == ConicKind::Ellipse { 0.5 * PI } else { 0.5 };
+        let dmax = if kc.kind == ConicKind::Ellipse {
+            0.5 * PI
+        } else {
+            0.5
+        };
         let nf = (span.abs() / dmax).ceil();
         if !nf.is_finite() || nf > MAX_SPINE_SEGMENTS {
             return Err(sm_err());
@@ -789,7 +921,11 @@ pub fn calc_rational_spine_fillet_geom(
             n = 2;
         }
         for i in 0..n {
-            segs.push(conic_segment(&kc, t0 + span * i as f64 / n as f64, t0 + span * (i + 1) as f64 / n as f64));
+            segs.push(conic_segment(
+                &kc,
+                t0 + span * i as f64 / n as f64,
+                t0 + span * (i + 1) as f64 / n as f64,
+            ));
         }
     } else if blend.spine == BlendSpine::NodalQuartic {
         // tangency-labs/smlib@dda3b5d: from the node toward the trace's ends; an end at the
@@ -818,7 +954,11 @@ pub fn calc_rational_spine_fillet_geom(
                 continue;
             }
             // the base ray: the branch no end leaves along
-            let base = if from_node || to_node { 1 - end_branch } else { 0 };
+            let base = if from_node || to_node {
+                1 - end_branch
+            } else {
+                0
+            };
             arc_q = nodal_quartic(&o0, &o1, blend.point, from, to, base)?;
             let mut ok = true;
             let (g, w) = arc_q.gw(0.5);
@@ -885,7 +1025,13 @@ pub fn calc_rational_spine_fillet_geom(
 ///
 /// Those of the original construction: nonpositive or excessive weight ranges, invalid
 /// canonical data, a surface off its ball or supports, and curve/surface evaluations.
-fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, arc: bool, tol: f64) -> Result<FilletGeomParts> {
+fn rational_spine_parts(
+    k: &Kernel,
+    blend: &ExactBlend,
+    mut segs: Vec<Segment>,
+    arc: bool,
+    tol: f64,
+) -> Result<FilletGeomParts> {
     let r = blend.radius;
     let [o0, o1] = blend.offsets;
     // each segment reparametrised (its weights times c^i) so that its end weights agree,
@@ -916,7 +1062,11 @@ fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, 
 
     // the rows over each segment, segments halved until every weight is positive
     let ia = usize::from(o0.kind == QuadricKind::Cone && o1.kind != QuadricKind::Cone);
-    let (oa, ca, ob, cb) = if ia == 0 { (o0, blend.contact[0], o1, blend.contact[1]) } else { (o1, blend.contact[1], o0, blend.contact[0]) };
+    let (oa, ca, ob, cb) = if ia == 0 {
+        (o0, blend.contact[0], o1, blend.contact[1])
+    } else {
+        (o1, blend.contact[1], o0, blend.contact[0])
+    };
     // a chamfer's two offsets; a ball's one radius
     let radii = {
         let [r0, r1] = match blend.inputs {
@@ -936,7 +1086,13 @@ fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, 
         let mut todo: VecDeque<(Segment, u32)> = VecDeque::new();
         todo.push_back((sg.clone(), 0));
         while let Some((ss, depth)) = todo.pop_front() {
-            let (mut sx, mut swr) = round_rows(&contact_of(&oa, ca, &ss), &contact_of(&ob, cb, &ss), &ss, radii, arc);
+            let (mut sx, mut swr) = round_rows(
+                &contact_of(&oa, ca, &ss),
+                &contact_of(&ob, cb, &ss),
+                &ss,
+                radii,
+                arc,
+            );
             let mut all_positive = true;
             for w in &swr {
                 for &c in w {
@@ -1004,7 +1160,12 @@ fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, 
     let mut du = 0.0;
     u_knots.push(du);
     u_mult.push(deg + 1);
-    for (kk, ((rx, rw), sd)) in rows_x.iter().zip(rows_w.iter()).zip(done.iter()).enumerate() {
+    for (kk, ((rx, rw), sd)) in rows_x
+        .iter()
+        .zip(rows_w.iter())
+        .zip(done.iter())
+        .enumerate()
+    {
         for (j, (x, w)) in rx.iter().zip(rw.iter()).enumerate() {
             let sw = elevate(w, deg);
             let [x0, x1, x2] = &x.a;
@@ -1094,8 +1255,13 @@ fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, 
     let uv = round.natural_uv_domain_with_nurb(k)?;
     let mut rails = Vec::with_capacity(2);
     let mut rail_ivls = [None, None];
-    for (v, slot) in [uv.min().y, uv.max().y].into_iter().zip(rail_ivls.iter_mut()) {
-        let c = round.create_iso_parametric_curve(k, SurfParamType::V, v, 0.0, None, false)?.curve;
+    for (v, slot) in [uv.min().y, uv.max().y]
+        .into_iter()
+        .zip(rail_ivls.iter_mut())
+    {
+        let c = round
+            .create_iso_parametric_curve(k, SurfParamType::V, v, 0.0, None, false)?
+            .curve;
         *slot = Some(c.natural_interval());
         rails.push(c);
     }
@@ -1127,7 +1293,12 @@ fn rational_spine_parts(k: &Kernel, blend: &ExactBlend, mut segs: Vec<Segment>, 
             trim: None,
         })?
     };
-    Ok(FilletGeomParts { surface: round, rails: [rail0, rail1], rail_intervals: rail_ivls, center_line: Some(Curve::from(spine)) })
+    Ok(FilletGeomParts {
+        surface: round,
+        rails: [rail0, rail1],
+        rail_intervals: rail_ivls,
+        center_line: Some(Curve::from(spine)),
+    })
 }
 
 #[cfg(test)]
@@ -1144,7 +1315,12 @@ mod tests {
     /// A homogeneous quartic segment as the canonical curve the identity checker reads.
     fn segment_curve(segment: &Segment) -> BSplineCurve {
         let [mx, my, mz] = &segment.m.a;
-        let points: Vec<_> = segment.w.iter().enumerate().map(|(j, &weight)| Point3::new(mx[j], my[j], mz[j]) / weight).collect();
+        let points: Vec<_> = segment
+            .w
+            .iter()
+            .enumerate()
+            .map(|(j, &weight)| Point3::new(mx[j], my[j], mz[j]) / weight)
+            .collect();
         let maximum = segment.w.iter().copied().fold(0.0_f64, f64::max);
         let weights: Vec<_> = segment.w.iter().map(|w| w / maximum).collect();
         BSplineCurve::create_canonical(&CanonicalData {
@@ -1224,7 +1400,8 @@ mod tests {
             let y = 2.0 + 1.5 * phi.cos();
             Point3::new((3.5f64 * 3.5 - y * y).sqrt(), y, 1.5 * phi.sin())
         };
-        let arc = nodal_quartic(&a, &b, node, on(0.3) - node, on(2.0 * PI - 0.3) - node, 0).unwrap();
+        let arc =
+            nodal_quartic(&a, &b, node, on(0.3) - node, on(2.0 * PI - 0.3) - node, 0).unwrap();
         // the ends where they were asked for, every point on both
         let end = |s: f64| {
             let point = arc.segment(s, s);
@@ -1251,7 +1428,8 @@ mod tests {
             let hi = f64::from(i + 1) / 16.0;
             let curve = segment_curve(&arc.segment(lo, hi));
             assert!(
-                crate::surface::implicit::curve_on_quadrics(&curve, &[a.implicit(), b.implicit()]).unwrap(),
+                crate::surface::implicit::curve_on_quadrics(&curve, &[a.implicit(), b.implicit()])
+                    .unwrap(),
                 "segment {i} is not identically on both offsets"
             );
         }
@@ -1263,7 +1441,13 @@ mod tests {
         for size in [1e-3, 1.0, 1e3] {
             for angle in [0.0_f64, 0.7] {
                 let origin = Point3::new(7.0, -4.0, 2.0) * size;
-                let rotate = |v: Vec3| Vec3::new(angle.cos() * v.x - angle.sin() * v.y, angle.sin() * v.x + angle.cos() * v.y, v.z);
+                let rotate = |v: Vec3| {
+                    Vec3::new(
+                        angle.cos() * v.x - angle.sin() * v.y,
+                        angle.sin() * v.x + angle.cos() * v.y,
+                        v.z,
+                    )
+                };
                 let cylinder = |point: Point3, dir: Vec3, radius: f64| BlendQuadric {
                     kind: QuadricKind::Cylinder,
                     point,
@@ -1275,7 +1459,11 @@ mod tests {
                 };
                 for (r, rho) in [(3.5, 1.5), (7.0, 1.0)] {
                     let a = cylinder(origin, Vec3::new(0.0, 0.0, 1.0), r * size);
-                    let b = cylinder(origin + rotate(Vec3::new(0.0, r - rho, 0.0)) * size, rotate(Vec3::new(1.0, 0.0, 0.0)), rho * size);
+                    let b = cylinder(
+                        origin + rotate(Vec3::new(0.0, r - rho, 0.0)) * size,
+                        rotate(Vec3::new(1.0, 0.0, 0.0)),
+                        rho * size,
+                    );
                     let node = origin + rotate(Vec3::new(0.0, r, 0.0)) * size;
                     let from_node = |phi: f64| {
                         let y = r - rho + rho * phi.cos();
@@ -1283,16 +1471,24 @@ mod tests {
                     };
                     for (first, second) in [(a, b), (b, a)] {
                         for reversed in [false, true] {
-                            let (from, to) =
-                                if reversed { (from_node(2.0 * PI - 0.3), from_node(0.3)) } else { (from_node(0.3), from_node(2.0 * PI - 0.3)) };
+                            let (from, to) = if reversed {
+                                (from_node(2.0 * PI - 0.3), from_node(0.3))
+                            } else {
+                                (from_node(0.3), from_node(2.0 * PI - 0.3))
+                            };
                             for base in 0..2 {
-                                let arc = nodal_quartic(&first, &second, node, from, to, base).unwrap();
+                                let arc =
+                                    nodal_quartic(&first, &second, node, from, to, base).unwrap();
                                 for i in 0..16 {
                                     let lo = f64::from(i) / 16.0;
                                     let hi = f64::from(i + 1) / 16.0;
                                     let curve = segment_curve(&arc.segment(lo, hi));
                                     assert!(
-                                        crate::surface::implicit::curve_on_quadrics(&curve, &[first.implicit(), second.implicit()]).unwrap(),
+                                        crate::surface::implicit::curve_on_quadrics(
+                                            &curve,
+                                            &[first.implicit(), second.implicit()]
+                                        )
+                                        .unwrap(),
                                         "size {size}, angle {angle}, radii {r}/{rho}, reversed {reversed}, base {base}, segment {i}"
                                     );
                                 }
@@ -1312,9 +1508,25 @@ mod tests {
     /// give lh=y² and l(l-4)²=2√2 y²(y+4); t=(l-4)/y parametrizes them.
     /// Their normals agree at the stated nodes; the two cone axes are skew.
     fn other_nodal_pairs() -> [([BlendQuadric; 2], Point3, [Point3; 2]); 4] {
-        let cylinder = |point, dir, radius| BlendQuadric { kind: QuadricKind::Cylinder, point, dir, radius, ..BlendQuadric::default() };
-        let sphere = |point, radius| BlendQuadric { kind: QuadricKind::Sphere, point, radius, ..BlendQuadric::default() };
-        let cone = BlendQuadric { kind: QuadricKind::Cone, dir: Vec3::new(0.0, 0.0, 1.0), angle: PI / 4.0, ..BlendQuadric::default() };
+        let cylinder = |point, dir, radius| BlendQuadric {
+            kind: QuadricKind::Cylinder,
+            point,
+            dir,
+            radius,
+            ..BlendQuadric::default()
+        };
+        let sphere = |point, radius| BlendQuadric {
+            kind: QuadricKind::Sphere,
+            point,
+            radius,
+            ..BlendQuadric::default()
+        };
+        let cone = BlendQuadric {
+            kind: QuadricKind::Cone,
+            dir: Vec3::new(0.0, 0.0, 1.0),
+            angle: PI / 4.0,
+            ..BlendQuadric::default()
+        };
         let cylinder_sphere = |phi: f64| {
             let x = 2.0 * phi.cos();
             Point3::new(x, 2.0 * phi.sin(), (8.0 - 4.0 * x).sqrt())
@@ -1337,18 +1549,42 @@ mod tests {
         };
         [
             (
-                [sphere(Point3::new(-2.0, 0.0, 0.0), 4.0), cylinder(Point3::ZERO, Vec3::new(0.0, 0.0, 1.0), 2.0)],
+                [
+                    sphere(Point3::new(-2.0, 0.0, 0.0), 4.0),
+                    cylinder(Point3::ZERO, Vec3::new(0.0, 0.0, 1.0), 2.0),
+                ],
                 Point3::new(2.0, 0.0, 0.0),
                 [cylinder_sphere(0.4), cylinder_sphere(1.2)],
             ),
-            ([sphere(Point3::new(-2.0, 0.0, 6.0), 32.0_f64.sqrt()), cone], Point3::new(2.0, 0.0, 2.0), [cone_sphere(2.6), cone_sphere(3.4)]),
             (
-                [cylinder(Point3::new(1.0, 0.0, 3.0), Vec3::new(0.0, 1.0, 0.0), 2.0_f64.sqrt()), cone],
+                [sphere(Point3::new(-2.0, 0.0, 6.0), 32.0_f64.sqrt()), cone],
                 Point3::new(2.0, 0.0, 2.0),
-                [cylinder_cone(-PI / 4.0 + 0.3), cylinder_cone(-PI / 4.0 + 0.9)],
+                [cone_sphere(2.6), cone_sphere(3.4)],
             ),
             (
-                [cone, BlendQuadric { point: Point3::new(2.0, -4.0, 2.0), dir: Vec3::new(-0.5, std::f64::consts::FRAC_1_SQRT_2, 0.5), ..cone }],
+                [
+                    cylinder(
+                        Point3::new(1.0, 0.0, 3.0),
+                        Vec3::new(0.0, 1.0, 0.0),
+                        2.0_f64.sqrt(),
+                    ),
+                    cone,
+                ],
+                Point3::new(2.0, 0.0, 2.0),
+                [
+                    cylinder_cone(-PI / 4.0 + 0.3),
+                    cylinder_cone(-PI / 4.0 + 0.9),
+                ],
+            ),
+            (
+                [
+                    cone,
+                    BlendQuadric {
+                        point: Point3::new(2.0, -4.0, 2.0),
+                        dir: Vec3::new(-0.5, std::f64::consts::FRAC_1_SQRT_2, 0.5),
+                        ..cone
+                    },
+                ],
                 Point3::new(2.0, 0.0, 2.0),
                 [cone_cone(1.6), cone_cone(1.64)],
             ),
@@ -1366,26 +1602,44 @@ mod tests {
                 }
             }
             for reversed in [false, true] {
-                let [a, b] = if reversed { [offsets[1], offsets[0]] } else { offsets };
-                let mut blend = ExactBlend { offsets: [a, b], radius: 0.125, ..ExactBlend::default() };
+                let [a, b] = if reversed {
+                    [offsets[1], offsets[0]]
+                } else {
+                    offsets
+                };
+                let mut blend = ExactBlend {
+                    offsets: [a, b],
+                    radius: 0.125,
+                    ..ExactBlend::default()
+                };
                 super::super::classify_blend_spine(ends[0], 1e-7, &mut blend);
                 assert_eq!(blend.spine, BlendSpine::NodalQuartic, "{a:?}, {b:?}");
                 assert!(blend.point.distance(node) < 1e-14);
                 for base in 0..2 {
                     for [from, to] in [ends, [ends[1], ends[0]]] {
-                        let arc = nodal_quartic(&a, &b, node, from - node, to - node, base).unwrap();
+                        let arc =
+                            nodal_quartic(&a, &b, node, from - node, to - node, base).unwrap();
                         // The original nodal test's endpoint-correspondence bar: the
                         // supplied ray is rounded. These checks also exclude a constant
                         // node, which would satisfy both quadric equations vacuously.
                         for (t, expected) in [(0.0, from), (1.0, to)] {
                             let end = arc.segment(t, t);
                             let actual = v_eval(&end.m, 0.0) / eval(&end.w, 0.0);
-                            assert!(actual.distance(expected) < 1e-9, "{a:?}, {b:?}, base {base}, end {t}");
+                            assert!(
+                                actual.distance(expected) < 1e-9,
+                                "{a:?}, {b:?}, base {base}, end {t}"
+                            );
                         }
                         for i in 0..16 {
-                            let curve = segment_curve(&arc.segment(f64::from(i) / 16.0, f64::from(i + 1) / 16.0));
+                            let curve = segment_curve(
+                                &arc.segment(f64::from(i) / 16.0, f64::from(i + 1) / 16.0),
+                            );
                             assert!(
-                                crate::surface::implicit::curve_on_quadrics(&curve, &[a.implicit(), b.implicit()]).unwrap(),
+                                crate::surface::implicit::curve_on_quadrics(
+                                    &curve,
+                                    &[a.implicit(), b.implicit()]
+                                )
+                                .unwrap(),
                                 "{a:?}, {b:?}, base {base}, segment {i}"
                             );
                         }
@@ -1397,16 +1651,41 @@ mod tests {
 
     /// The analytic support with the quadric's normal, plus a regular UV for classification.
     fn quadric_support(k: &Kernel, q: BlendQuadric) -> (Surface, Point2) {
-        let axis = if q.kind == QuadricKind::Sphere { Vec3::new(0.0, 0.0, 1.0) } else { q.dir };
-        let x = if axis.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+        let axis = if q.kind == QuadricKind::Sphere {
+            Vec3::new(0.0, 0.0, 1.0)
+        } else {
+            q.dir
+        };
+        let x = if axis.x.abs() < 0.9 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, 1.0, 0.0)
+        };
         let x = (x - axis * x.dot(axis)).unitize().unwrap();
-        let origin = if q.kind == QuadricKind::Cone { q.point + axis } else { q.point };
+        let origin = if q.kind == QuadricKind::Cone {
+            q.point + axis
+        } else {
+            q.point
+        };
         let frame = Axis2Placement::new(origin, x, axis.cross(x));
         let mut surface = match q.kind {
-            QuadricKind::Sphere => Surface::from(Sphere::create_canonical(k, &frame, q.radius).unwrap()),
-            QuadricKind::Cylinder => Surface::from(Cone::create_canonical_cylinder(k, &frame, q.radius).unwrap()),
+            QuadricKind::Sphere => {
+                Surface::from(Sphere::create_canonical(k, &frame, q.radius).unwrap())
+            }
+            QuadricKind::Cylinder => {
+                Surface::from(Cone::create_canonical_cylinder(k, &frame, q.radius).unwrap())
+            }
             QuadricKind::Cone => Surface::from(
-                Cone::create_canonical_with_semi_angle(k, &frame, q.angle.tan(), q.angle * 180.0 / PI, Some(6.0), false, false).unwrap(),
+                Cone::create_canonical_with_semi_angle(
+                    k,
+                    &frame,
+                    q.angle.tan(),
+                    q.angle * 180.0 / PI,
+                    Some(6.0),
+                    false,
+                    false,
+                )
+                .unwrap(),
             ),
             _ => panic!("a mixed nodal support is a sphere, cylinder or cone"),
         };
@@ -1427,13 +1706,29 @@ mod tests {
         let radius = 0.125;
         for (offsets, node, [from, to]) in other_nodal_pairs() {
             for swapped in [false, true] {
-                let offsets = if swapped { [offsets[1], offsets[0]] } else { offsets };
+                let offsets = if swapped {
+                    [offsets[1], offsets[0]]
+                } else {
+                    offsets
+                };
                 for sides in [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]] {
                     for toward in [1.0, -1.0] {
-                        let offsets = [BlendQuadric { side: sides[0], ..offsets[0] }, BlendQuadric { side: sides[1], ..offsets[1] }];
+                        let offsets = [
+                            BlendQuadric {
+                                side: sides[0],
+                                ..offsets[0]
+                            },
+                            BlendQuadric {
+                                side: sides[1],
+                                ..offsets[1]
+                            },
+                        ];
                         let contact = sides.map(|side| toward * side);
                         let signed = contact.map(|sign| -radius * sign);
-                        let faces = [offsets[0].offset(-signed[0], 1e-7), offsets[1].offset(-signed[1], 1e-7)];
+                        let faces = [
+                            offsets[0].offset(-signed[0], 1e-7),
+                            offsets[1].offset(-signed[1], 1e-7),
+                        ];
                         let [(a, uv_a), (b, uv_b)] = faces.map(|face| quadric_support(&k, face));
                         let inputs = ClassInputs {
                             uv: [uv_a, uv_b],
@@ -1444,27 +1739,65 @@ mod tests {
                             radii_can_change: false,
                         };
                         let blend = classify_supports(&k, [&a, &b], &inputs).unwrap();
-                        assert_eq!(blend.spine, BlendSpine::NodalQuartic, "{offsets:?}, {contact:?}");
+                        assert_eq!(
+                            blend.spine,
+                            BlendSpine::NodalQuartic,
+                            "{offsets:?}, {contact:?}"
+                        );
                         assert_eq!(blend.contact, contact);
                         assert_eq!(blend.faces.map(|face| face.side), sides);
                         assert!(blend.point.distance(node) < inputs.tol);
-                        let arc = nodal_quartic(&blend.offsets[0], &blend.offsets[1], blend.point, from - blend.point, to - blend.point, 0).unwrap();
-                        let parts = rational_spine_parts(&k, &blend, arc.segments(0.0, 1.0), true, inputs.tol).unwrap();
+                        let arc = nodal_quartic(
+                            &blend.offsets[0],
+                            &blend.offsets[1],
+                            blend.point,
+                            from - blend.point,
+                            to - blend.point,
+                            0,
+                        )
+                        .unwrap();
+                        let parts = rational_spine_parts(
+                            &k,
+                            &blend,
+                            arc.segments(0.0, 1.0),
+                            true,
+                            inputs.tol,
+                        )
+                        .unwrap();
                         let mut net = parts.surface;
                         let center_line = parts.center_line.unwrap();
                         let CurveKind::BSpline(leader) = center_line.kind() else {
                             panic!("the nodal leader is a rational quartic");
                         };
                         let domain = net.natural_uv_domain_with_nurb(&k).unwrap();
-                        let round = ExactRound::create(&k, ExactClass::NodalQuartic, [&a, &b], radius, Some(leader), inputs).unwrap();
-                        assert!(keep_round_if_proved(&k, &mut net, round, inputs.tol).unwrap(), "{offsets:?}, {contact:?}");
-                        assert_eq!(net.procedural_blend().unwrap().exact().unwrap().bound(), 0.0);
+                        let round = ExactRound::create(
+                            &k,
+                            ExactClass::NodalQuartic,
+                            [&a, &b],
+                            radius,
+                            Some(leader),
+                            inputs,
+                        )
+                        .unwrap();
+                        assert!(
+                            keep_round_if_proved(&k, &mut net, round, inputs.tol).unwrap(),
+                            "{offsets:?}, {contact:?}"
+                        );
+                        assert_eq!(
+                            net.procedural_blend().unwrap().exact().unwrap().bound(),
+                            0.0
+                        );
                         assert_eq!(net.procedural_blend().unwrap().recertify(&k).unwrap(), 0.0);
                         for i in 0..=4 {
                             let u = domain.evaluate(f64::from(i) / 4.0, 0.0).x;
                             let centre = leader.evaluate_point(u).unwrap();
                             for j in 0..=4 {
-                                let p = net.evaluate_point(&k, Point2::new(u, domain.evaluate(0.0, f64::from(j) / 4.0).y)).unwrap();
+                                let p = net
+                                    .evaluate_point(
+                                        &k,
+                                        Point2::new(u, domain.evaluate(0.0, f64::from(j) / 4.0).y),
+                                    )
+                                    .unwrap();
                                 assert!((p.distance(centre) - radius).abs() < 1e-13);
                                 if j == 0 {
                                     assert!(faces[0].distance(p) < 1e-13);
@@ -1478,7 +1811,10 @@ mod tests {
                         let bytes = serde_json::to_vec(&record).unwrap();
                         let record = serde_json::from_slice(&bytes).unwrap();
                         let rebuilt = exact_rebuild(&k, &record).unwrap();
-                        assert_eq!(rebuilt.procedural_blend().unwrap().recertify(&k).unwrap(), 0.0);
+                        assert_eq!(
+                            rebuilt.procedural_blend().unwrap().recertify(&k).unwrap(),
+                            0.0
+                        );
                     }
                 }
             }

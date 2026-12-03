@@ -97,18 +97,29 @@
 
 use crate::curve::curve::knots_ignoring_status;
 use crate::curve::curve::p1::{ApproximateCurveOptions, GlobalPointSolveOptions};
-use crate::curve::curve::p2::{at, ignored_or_soft, snap_sol_to_specified_endpoint, Curve, CurveKind, CurvePropertyType, Soft};
+use crate::curve::curve::p2::{
+    at, ignored_or_soft, snap_sol_to_specified_endpoint, Curve, CurveKind, CurvePropertyType, Soft,
+};
 use crate::curve::curve::p3::{local_curve_intersect, PointSolveOptions};
-use crate::curve::curve::p5::{is_point_solution_across_closed_seam_boundary, local_property_analysis};
+use crate::curve::curve::p5::{
+    is_point_solution_across_closed_seam_boundary, local_property_analysis,
+};
 use crate::curve::curve_cache::CurveCache;
-use crate::error::{ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, passed_on, Result, SolidError};
+use crate::error::{
+    ignore_or_pass_on, ignore_status, ignored, ignored_or_pass_on, passed_on, Result, SolidError,
+};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::global_solver::{GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolutionRequested, SolverOperation};
+use crate::geom::global_solver::{
+    GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolutionRequested,
+    SolverOperation,
+};
 use crate::geom::object::ObjectRef;
 use crate::geom::polar_box::{PolarBox, PolarBoxState};
 use crate::geom::pseudo_box::{Planar, PseudoBox};
-use crate::geom::solution_array::{ObjectKind, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    ObjectKind, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::{approx_tol_3d, are_same, is_zero, SmallTopoType, ZONE_TOL_3D};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
@@ -163,7 +174,12 @@ struct CurvePair<O> {
 
 impl<O: SolutionObject> ParameterDomains<O> for CurvePair<O> {
     fn natural_interval(&self, curve: &O) -> Option<Extent1d> {
-        curve.natural_interval().or_else(|| self.objects.iter().zip(&self.intervals).find_map(|(h, ivl)| (h.as_ref() == Some(curve)).then_some(*ivl)))
+        curve.natural_interval().or_else(|| {
+            self.objects
+                .iter()
+                .zip(&self.intervals)
+                .find_map(|(h, ivl)| (h.as_ref() == Some(curve)).then_some(*ivl))
+        })
     }
 }
 
@@ -183,7 +199,11 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for MergeSolver<'t, O> {
         &mut self.base
     }
 
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         self.base.identical_solutions_in(sol1, sol2, &self.domains)
     }
 }
@@ -218,7 +238,13 @@ impl DropPointCaches {
 ///
 /// Those of `LocalPropertyAnalysis` and the base `Tessellate`; those of `IsDegenerate` and
 /// `ApproximateLength`; `InvalidInput` where upstream would read past the samples.
-pub fn calculate_bounding_box_base(k: &Kernel, curve: &Curve, interval: &Extent1d, req: BoundingBoxRequest, expand: bool) -> Result<BoundingBoxes> {
+pub fn calculate_bounding_box_base(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    req: BoundingBoxRequest,
+    expand: bool,
+) -> Result<BoundingBoxes> {
     // locals
     let mut points: Vec<Point3> = Vec::with_capacity(32);
     let mut tangents: Vec<Vec3> = Vec::with_capacity(32);
@@ -266,7 +292,10 @@ pub fn calculate_bounding_box_base(k: &Kernel, curve: &Curve, interval: &Extent1
         if ii >= NUM_SPANS - 1 {
             rel_t1 = 1.0;
         }
-        ignore_or_pass_on(sub_ivl.set_min_max(interval.evaluate(rel_t0), interval.evaluate(rel_t1)), pass_on)?;
+        ignore_or_pass_on(
+            sub_ivl.set_min_max(interval.evaluate(rel_t0), interval.evaluate(rel_t1)),
+            pass_on,
+        )?;
 
         let pt0 = pt1;
         sample(sub_ivl.max(), &mut pt_der)?;
@@ -286,7 +315,16 @@ pub fn calculate_bounding_box_base(k: &Kernel, curve: &Curve, interval: &Extent1
                 continue;
             }
 
-            let found = match local_property_analysis(k, curve, &sub_ivl, CurvePropertyType::ParallelToVector, guess_t, None, &[this_vec], &mut sol) {
+            let found = match local_property_analysis(
+                k,
+                curve,
+                &sub_ivl,
+                CurvePropertyType::ParallelToVector,
+                guess_t,
+                None,
+                &[this_vec],
+                &mut sol,
+            ) {
                 Ok(found) => {
                     stat_ok = true;
                     found
@@ -344,9 +382,18 @@ pub fn calculate_bounding_box_base(k: &Kernel, curve: &Curve, interval: &Extent1
     }
 
     let count = points.len();
-    let point = |i: usize| -> Result<Point3> { points.get(i).copied().ok_or(SolidError::invalid_input(OP_BOX, "sample index past the samples")) };
-    let tangent =
-        |i: usize| -> Result<Vec3> { tangents.get(i).copied().ok_or(SolidError::invalid_input(OP_BOX, "tangent index past the sampled tangents")) };
+    let point = |i: usize| -> Result<Point3> {
+        points.get(i).copied().ok_or(SolidError::invalid_input(
+            OP_BOX,
+            "sample index past the samples",
+        ))
+    };
+    let tangent = |i: usize| -> Result<Vec3> {
+        tangents.get(i).copied().ok_or(SolidError::invalid_input(
+            OP_BOX,
+            "tangent index past the sampled tangents",
+        ))
+    };
 
     let mut out = BoundingBoxes::default();
 
@@ -466,7 +513,11 @@ pub struct Coincidence<O> {
 
 /// A two-curve solution of `objects` at `start` (and, for a range, `end`): `(t1, t2,
 /// value)` each.
-fn pair_solution<O: Copy>(objects: [Option<O>; 2], start: (f64, f64, f64), end: Option<(f64, f64, f64)>) -> Solution<O> {
+fn pair_solution<O: Copy>(
+    objects: [Option<O>; 2],
+    start: (f64, f64, f64),
+    end: Option<(f64, f64, f64)>,
+) -> Solution<O> {
     let mut s = Solution::new();
     s.num_variables = 2;
     s.num_objects = 2;
@@ -494,7 +545,13 @@ impl Curve {
     /// # Errors
     ///
     /// Those of the override or of [`calculate_bounding_box_base`].
-    pub fn calculate_bounding_box(&self, k: &Kernel, interval: &Extent1d, req: BoundingBoxRequest, expand: bool) -> Result<BoundingBoxes> {
+    pub fn calculate_bounding_box(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        req: BoundingBoxRequest,
+        expand: bool,
+    ) -> Result<BoundingBoxes> {
         match self.kind() {
             CurveKind::BSpline(c) => c.calculate_bounding_box(interval, req),
             CurveKind::Hyperbola(c) => c.base().calculate_bounding_box(interval, req),
@@ -504,13 +561,24 @@ impl Curve {
             // (its cache update is lost on this copy)
             CurveKind::CrvOnSurf(c) => c.calculate_bounding_box_ref(k, interval, req, expand),
             // the SmCrvOnSurf override on the derived object (its Evaluate)
-            CurveKind::TangentField(c) => c.base().calculate_bounding_box_ref_as(k, interval, req, expand, Some(c.members())),
+            CurveKind::TangentField(c) => {
+                c.base()
+                    .calculate_bounding_box_ref_as(k, interval, req, expand, Some(c.members()))
+            }
             CurveKind::Hermite(c) => {
                 let mut normal = Extent3d::new();
                 let mut pseudo = PseudoBox::new();
                 let mut polar = PolarBox::new();
-                c.calculate_bounding_box(req.normal.then_some(&mut normal), req.pseudo.then_some(&mut pseudo), req.polar.then_some(&mut polar))?;
-                Ok(BoundingBoxes { normal: req.normal.then_some(normal), pseudo: req.pseudo.then_some(pseudo), polar: req.polar.then_some(polar) })
+                c.calculate_bounding_box(
+                    req.normal.then_some(&mut normal),
+                    req.pseudo.then_some(&mut pseudo),
+                    req.polar.then_some(&mut polar),
+                )?;
+                Ok(BoundingBoxes {
+                    normal: req.normal.then_some(normal),
+                    pseudo: req.pseudo.then_some(pseudo),
+                    polar: req.polar.then_some(polar),
+                })
             }
             CurveKind::Composite(c) => c.calculate_bounding_box(k, interval, req, expand),
             _ => calculate_bounding_box_base(k, self, interval, req, expand),
@@ -525,12 +593,24 @@ impl Curve {
     /// [`SolidError::Unported`] from [`Curve::calculate_bounding_box`] (whose other
     /// failures leave the default box, as upstream ignores the status).
     pub fn is_planar(&self, k: &Kernel, tol: f64) -> Result<Planar> {
-        let req = BoundingBoxRequest { normal: false, pseudo: true, polar: false };
-        let boxes = ignored_or_soft(self.calculate_bounding_box(k, &self.natural_interval(), req, true), k.fixes.query_statuses_pass_on)?;
+        let req = BoundingBoxRequest {
+            normal: false,
+            pseudo: true,
+            polar: false,
+        };
+        let boxes = ignored_or_soft(
+            self.calculate_bounding_box(k, &self.natural_interval(), req, true),
+            k.fixes.query_statuses_pass_on,
+        )?;
         // with the opt-in fix a curve that cannot be boxed is not shown planar; its
         // outputs are not written (tangency-labs/smlib 8311f8e)
         let Soft::Kept(boxes) = boxes else {
-            return Ok(Planar { is_planar: false, point: Vec3::UNDEF, normal: Vec3::UNDEF, deviation: crate::math::UNDEF_DOUBLE });
+            return Ok(Planar {
+                is_planar: false,
+                point: Vec3::UNDEF,
+                normal: Vec3::UNDEF,
+                deviation: crate::math::UNDEF_DOUBLE,
+            });
         };
         let pseudo = boxes.and_then(|b| b.pseudo).unwrap_or_else(PseudoBox::new);
         Ok(pseudo.is_planar(tol))
@@ -560,7 +640,16 @@ impl Curve {
         guess: Option<f64>,
         op: SolverOperation,
     ) -> Result<DroppedPoint> {
-        self.drop_point_cached(k, interval, point, vec_to_inside, dist_tol, guess, op, &mut None)
+        self.drop_point_cached(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            &mut None,
+        )
     }
 
     /// [`Curve::drop_point`] keeping the curve's cache for the global solve in slot
@@ -608,12 +697,39 @@ impl Curve {
         match self.kind() {
             // the SmCrvOnSurf override (its approximation and break updates are lost on
             // this copy; the curve cache is the caller's)
-            CurveKind::CrvOnSurf(c) => c.drop_point_ref_as(k, interval, point, vec_to_inside, dist_tol, guess, op, None, cache),
+            CurveKind::CrvOnSurf(c) => c.drop_point_ref_as(
+                k,
+                interval,
+                point,
+                vec_to_inside,
+                dist_tol,
+                guess,
+                op,
+                None,
+                cache,
+            ),
             // the SmCrvOnSurf override on the derived object (its Evaluate)
-            CurveKind::TangentField(c) => {
-                c.base().drop_point_ref_as(k, interval, point, vec_to_inside, dist_tol, guess, op, Some(c.members()), cache)
-            }
-            _ => self.drop_point_base_cached(k, interval, point, vec_to_inside, dist_tol, guess, op, cache),
+            CurveKind::TangentField(c) => c.base().drop_point_ref_as(
+                k,
+                interval,
+                point,
+                vec_to_inside,
+                dist_tol,
+                guess,
+                op,
+                Some(c.members()),
+                cache,
+            ),
+            _ => self.drop_point_base_cached(
+                k,
+                interval,
+                point,
+                vec_to_inside,
+                dist_tol,
+                guess,
+                op,
+                cache,
+            ),
         }
     }
 
@@ -632,7 +748,16 @@ impl Curve {
         guess: Option<f64>,
         op: SolverOperation,
     ) -> Result<DroppedPoint> {
-        self.drop_point_base_cached(k, interval, point, vec_to_inside, dist_tol, guess, op, &mut None)
+        self.drop_point_base_cached(
+            k,
+            interval,
+            point,
+            vec_to_inside,
+            dist_tol,
+            guess,
+            op,
+            &mut None,
+        )
     }
 
     /// [`Curve::drop_point_base`] with the global solve's curve cache kept in `cache`
@@ -652,7 +777,10 @@ impl Curve {
         let mut out = DroppedPoint::default();
 
         // check inputs
-        let op = if op != SolverOperation::Minimize && op != SolverOperation::Intersect && op != SolverOperation::Normalize {
+        let op = if op != SolverOperation::Minimize
+            && op != SolverOperation::Intersect
+            && op != SolverOperation::Normalize
+        {
             // Bad DropPoint eOperationType - selecting eOperationType = SM_SO_MINIMIZE
             SolverOperation::Minimize
         } else {
@@ -660,14 +788,25 @@ impl Curve {
         };
 
         // For Intersect, the solution must be within the given tolerance.
-        let xsect_tol = if op == SolverOperation::Intersect { dist_tol } else { BIG_DOUBLE };
+        let xsect_tol = if op == SolverOperation::Intersect {
+            dist_tol
+        } else {
+            BIG_DOUBLE
+        };
 
         // when given a guess - pass the call to LocalPointSolve and save answers
         let mut local_converged = false;
         let mut solution: Solution<()> = Solution::new();
 
         if let Some(guess) = guess {
-            let (converged, sol) = self.local_point_solve::<()>(k, interval, op, point, &PointSolveOptions::default(), guess)?;
+            let (converged, sol) = self.local_point_solve::<()>(
+                k,
+                interval,
+                op,
+                point,
+                &PointSolveOptions::default(),
+                guess,
+            )?;
             local_converged = converged;
             solution = sol;
 
@@ -679,7 +818,14 @@ impl Curve {
 
             // when a good enough solution was found
             if local_converged && solution.start.solution_value < xsect_tol {
-                let (snapped, keep_sol) = snap_sol_to_specified_endpoint(k, self, interval, vec_to_inside, solution.start.param(0)?, dist_tol)?;
+                let (snapped, keep_sol) = snap_sol_to_specified_endpoint(
+                    k,
+                    self,
+                    interval,
+                    vec_to_inside,
+                    solution.start.param(0)?,
+                    dist_tol,
+                )?;
                 *solution.start.param_mut(0)? = snapped;
 
                 // when solution passed the test - use it
@@ -692,13 +838,34 @@ impl Curve {
         }
 
         // If no guess given OR local solve failed, pass call to GlobalPointSolve.
-        if !local_converged || (op == SolverOperation::Intersect && solution.start.solution_value > xsect_tol) {
-            let opts = GlobalPointSolveOptions { handle: Some(CurveHandle(self.natural_interval())), ..GlobalPointSolveOptions::default() };
-            let solutions = self.global_point_solve_cached(k, interval, op, point, dist_tol, SolutionRequested::Single, &opts, cache)?;
+        if !local_converged
+            || (op == SolverOperation::Intersect && solution.start.solution_value > xsect_tol)
+        {
+            let opts = GlobalPointSolveOptions {
+                handle: Some(CurveHandle(self.natural_interval())),
+                ..GlobalPointSolveOptions::default()
+            };
+            let solutions = self.global_point_solve_cached(
+                k,
+                interval,
+                op,
+                point,
+                dist_tol,
+                SolutionRequested::Single,
+                &opts,
+                cache,
+            )?;
 
             // for every solution
             for sol in solutions.as_slice() {
-                let (snapped, keep_sol) = snap_sol_to_specified_endpoint(k, self, interval, vec_to_inside, sol.start.param(0)?, dist_tol)?;
+                let (snapped, keep_sol) = snap_sol_to_specified_endpoint(
+                    k,
+                    self,
+                    interval,
+                    vec_to_inside,
+                    sol.start.param(0)?,
+                    dist_tol,
+                )?;
 
                 // set output with solutions that pass all tests
                 if keep_sol && sol.start.solution_value < xsect_tol {
@@ -740,9 +907,20 @@ impl Curve {
     ) -> Result<Vec<Solution<O>>> {
         let owner = self.owner();
         match self.kind_mut() {
-            CurveKind::Line(l) => Ok(l.global_point_solve_step(step_interval, op, test_point, dist_tol, this)),
+            CurveKind::Line(l) => {
+                Ok(l.global_point_solve_step(step_interval, op, test_point, dist_tol, this))
+            }
             CurveKind::Hyperbola(h) => {
-                let sols = h.global_point_solve_step(k, step_interval, op, test_point, dist_tol, target_distance, requested, owner)?;
+                let sols = h.global_point_solve_step(
+                    k,
+                    step_interval,
+                    op,
+                    test_point,
+                    dist_tol,
+                    target_distance,
+                    requested,
+                    owner,
+                )?;
                 Ok(sols
                     .iter()
                     .map(|s| {
@@ -758,7 +936,14 @@ impl Curve {
                     .collect())
             }
             CurveKind::Ellipse(e) => {
-                let sols = e.global_point_solve_step(k, op, test_point, dist_tol, target_distance, requested)?;
+                let sols = e.global_point_solve_step(
+                    k,
+                    op,
+                    test_point,
+                    dist_tol,
+                    target_distance,
+                    requested,
+                )?;
                 Ok(sols
                     .iter()
                     .map(|s| {
@@ -774,7 +959,16 @@ impl Curve {
                     .collect())
             }
             CurveKind::Parabola(p) => {
-                let sols = p.global_point_solve_step(k, owner, step_interval, op, test_point, dist_tol, target_distance, requested)?;
+                let sols = p.global_point_solve_step(
+                    k,
+                    owner,
+                    step_interval,
+                    op,
+                    test_point,
+                    dist_tol,
+                    target_distance,
+                    requested,
+                )?;
                 Ok(sols
                     .iter()
                     .map(|s| {
@@ -790,9 +984,25 @@ impl Curve {
                     .collect())
             }
             _ => {
-                let opts =
-                    GlobalPointSolveOptions { target_distance, opt_vectors: vectors, handle: this, analytic_handle: analytic, zone_tol_3d: None };
-                Ok(self.global_point_solve(k, step_interval, op, test_point, dist_tol, requested, &opts)?.as_slice().to_vec())
+                let opts = GlobalPointSolveOptions {
+                    target_distance,
+                    opt_vectors: vectors,
+                    handle: this,
+                    analytic_handle: analytic,
+                    zone_tol_3d: None,
+                };
+                Ok(self
+                    .global_point_solve(
+                        k,
+                        step_interval,
+                        op,
+                        test_point,
+                        dist_tol,
+                        requested,
+                        &opts,
+                    )?
+                    .as_slice()
+                    .to_vec())
             }
         }
     }
@@ -827,7 +1037,12 @@ impl Curve {
             && ((are_same(interval.min(), other_start) && are_same(interval.max(), other_end))
                 || (are_same(interval.min(), other_end) && are_same(interval.max(), other_start)))
         {
-            return Ok(MaxDistance { distance: 0.0, this_t: interval.mid(), other_t: interval.mid(), incorrect_dir: None });
+            return Ok(MaxDistance {
+                distance: 0.0,
+                this_t: interval.mid(),
+                other_t: interval.mid(),
+                incorrect_dir: None,
+            });
         }
 
         // locals
@@ -847,13 +1062,23 @@ impl Curve {
             // (statuses ignored; passed on with the opt-in fix, tangency-labs/smlib
             // 8311f8e)
             let pass_on = k.fixes.query_statuses_pass_on;
-            let knots = knots_ignoring_status(passed_on(self.knots_with_status(k, None), pass_on)?)?.0.len();
-            let other_knots = knots_ignoring_status(passed_on(other.knots_with_status(k, None), pass_on)?)?.0.len();
+            let knots =
+                knots_ignoring_status(passed_on(self.knots_with_status(k, None), pass_on)?)?
+                    .0
+                    .len();
+            let other_knots =
+                knots_ignoring_status(passed_on(other.knots_with_status(k, None), pass_on)?)?
+                    .0
+                    .len();
             num_samples = 22 + knots as u64 + other_knots as u64;
         }
 
         // special case line/line check
-        if self.degree()? == 1 && self.number_natural_knots(k)? == 4 && other.degree()? == 1 && other.number_natural_knots(k)? == 4 {
+        if self.degree()? == 1
+            && self.number_natural_knots(k)? == 4
+            && other.degree()? == 1
+            && other.number_natural_knots(k)? == 4
+        {
             do_precise = false;
             num_samples = 2;
         }
@@ -864,27 +1089,53 @@ impl Curve {
 
         let mut incorrect_dir = false;
         let mut prev_parameter: Option<f64> = None;
-        let opts = PointSolveOptions { distance_tolerance: None, target_distance: max_needed, vectors: None };
+        let opts = PointSolveOptions {
+            distance_tolerance: None,
+            target_distance: max_needed,
+            vectors: None,
+        };
 
         // Uniformly sample OtherCurve from beginning to end
         for ii in 0..num_samples {
-            let per = if k.fixes.curve_max_distance_single_sample_midpoint && num_samples == 1 { 0.5 } else { ii as f64 / (num_samples - 1) as f64 };
+            let per = if k.fixes.curve_max_distance_single_sample_midpoint && num_samples == 1 {
+                0.5
+            } else {
+                ii as f64 / (num_samples - 1) as f64
+            };
             let t_guess1 = interval.evaluate(per);
-            let mut t_guess2 = if orientation > 0.0 { other_interval.evaluate(per) } else { other_interval.evaluate(1.0 - per) };
+            let mut t_guess2 = if orientation > 0.0 {
+                other_interval.evaluate(per)
+            } else {
+                other_interval.evaluate(1.0 - per)
+            };
 
             // locals for localPointSolve
             let mut found_parameter = 0.0;
             let mut pnt = other.evaluate_point(k, t_guess2)?;
 
             // Find ThisCurvePoint Normal to OtherCurvePoint
-            let (mut found, mut solution) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, pnt, &opts, t_guess1)?;
+            let (mut found, mut solution) = self.local_point_solve::<()>(
+                k,
+                interval,
+                SolverOperation::Minimize,
+                pnt,
+                &opts,
+                t_guess1,
+            )?;
 
             // when no solution was found for 1st guess
             if !found && ii == 0 {
                 // try moving ThisCurvePoint a small distance from its endPoint
                 t_guess2 = other_interval.evaluate(0.001);
                 pnt = other.evaluate_point(k, t_guess2)?;
-                (found, solution) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, pnt, &opts, t_guess1)?;
+                (found, solution) = self.local_point_solve::<()>(
+                    k,
+                    interval,
+                    SolverOperation::Minimize,
+                    pnt,
+                    &opts,
+                    t_guess1,
+                )?;
             }
 
             // when no solution was found for last guess
@@ -892,7 +1143,14 @@ impl Curve {
                 // try moving ThisCurvePoint a small distance from its endPoint
                 t_guess2 = other_interval.evaluate(0.999);
                 pnt = other.evaluate_point(k, t_guess2)?;
-                (found, solution) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, pnt, &opts, t_guess1)?;
+                (found, solution) = self.local_point_solve::<()>(
+                    k,
+                    interval,
+                    SolverOperation::Minimize,
+                    pnt,
+                    &opts,
+                    t_guess1,
+                )?;
             }
 
             // get ThisCurve solution point and gap vector distance
@@ -928,8 +1186,15 @@ impl Curve {
                         handle: Some(CurveHandle(self.natural_interval())),
                         ..GlobalPointSolveOptions::default()
                     };
-                    let solutions =
-                        self.global_point_solve(k, interval, SolverOperation::Minimize, pnt, EFF_ZERO_SQRT, SolutionRequested::Single, &opts)?;
+                    let solutions = self.global_point_solve(
+                        k,
+                        interval,
+                        SolverOperation::Minimize,
+                        pnt,
+                        EFF_ZERO_SQRT,
+                        SolutionRequested::Single,
+                        &opts,
+                    )?;
 
                     // when a solution was found
                     if let Some(first) = solutions.as_slice().first() {
@@ -949,7 +1214,14 @@ impl Curve {
                     }
                 } else {
                     // Find ThisCurvePoint Closest (not Normal) to OtherCurvePoint
-                    (found, solution) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, pnt, &opts, t_guess1)?;
+                    (found, solution) = self.local_point_solve::<()>(
+                        k,
+                        interval,
+                        SolverOperation::Minimize,
+                        pnt,
+                        &opts,
+                        t_guess1,
+                    )?;
                     if found {
                         found_parameter = solution.start.param(0)?;
                     }
@@ -980,7 +1252,12 @@ impl Curve {
             if let Some(needed) = max_needed {
                 if needed < max_dist {
                     // Set outputs and quit.
-                    return Ok(MaxDistance { distance: max_dist, this_t: this_t_max, other_t: other_t_max, incorrect_dir: None });
+                    return Ok(MaxDistance {
+                        distance: max_dist,
+                        this_t: this_t_max,
+                        other_t: other_t_max,
+                        incorrect_dir: None,
+                    });
                 }
             }
         }
@@ -1024,7 +1301,12 @@ impl Curve {
         }
 
         // set output and return
-        Ok(MaxDistance { distance: max_dist, this_t: this_t_max, other_t: other_t_max, incorrect_dir: Some(incorrect_dir) })
+        Ok(MaxDistance {
+            distance: max_dist,
+            this_t: this_t_max,
+            other_t: other_t_max,
+            incorrect_dir: Some(incorrect_dir),
+        })
     }
 
     /// `SimpleCoincidenceChecker` (the pre `SM_TOLERANT_XSECT` version): drops the four
@@ -1070,11 +1352,22 @@ impl Curve {
         if pseudo_box_other.is_none_or(|b| b.distance_to_point(start_point1) < tol) {
             // find OtherCurve Point closest to ThisCurve StartPoint
             let guess = other_interval.evaluate(0.5);
-            let (found, sol) = other.local_point_solve::<()>(k, other_interval, SolverOperation::Minimize, start_point1, &opts, guess)?;
+            let (found, sol) = other.local_point_solve::<()>(
+                k,
+                other_interval,
+                SolverOperation::Minimize,
+                start_point1,
+                &opts,
+                guess,
+            )?;
 
             // When OtherCurve Is within Tolerance of ThisCurve StartPoint
             if found && sol.start.solution_value < tol {
-                drops.push((interval.min(), sol.start.param(0)?, sol.start.solution_value));
+                drops.push((
+                    interval.min(),
+                    sol.start.param(0)?,
+                    sol.start.solution_value,
+                ));
             }
         }
 
@@ -1082,7 +1375,14 @@ impl Curve {
         if pseudo_box.is_none_or(|b| b.distance_to_point(start_point2) < tol) {
             // find ThisCurve Point closest to OtherCurve StartPoint
             let guess = interval.evaluate(0.5);
-            let (found, sol) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, start_point2, &opts, guess)?;
+            let (found, sol) = self.local_point_solve::<()>(
+                k,
+                interval,
+                SolverOperation::Minimize,
+                start_point2,
+                &opts,
+                guess,
+            )?;
 
             // When ThisCurve Is within Tolerance of OtherCurve StartPoint
             if found && sol.start.solution_value < tol {
@@ -1101,7 +1401,14 @@ impl Curve {
         if pseudo_box.is_none_or(|b| b.distance_to_point(end_point2) < tol) {
             // find ThisCurve Point closest to OtherCurve EndPoint
             let guess = interval.evaluate(0.5);
-            let (found, sol) = self.local_point_solve::<()>(k, interval, SolverOperation::Minimize, end_point2, &opts, guess)?;
+            let (found, sol) = self.local_point_solve::<()>(
+                k,
+                interval,
+                SolverOperation::Minimize,
+                end_point2,
+                &opts,
+                guess,
+            )?;
 
             // When ThisCurve Is within Tolerance of OtherCurve EndPoint
             if found && sol.start.solution_value < tol {
@@ -1129,11 +1436,22 @@ impl Curve {
         if pseudo_box_other.is_none_or(|b| b.distance_to_point(end_point1) < tol) {
             // find OtherCurve Point closest to ThisCurve EndPoint
             let guess = other_interval.evaluate(0.5);
-            let (found, sol) = other.local_point_solve::<()>(k, other_interval, SolverOperation::Minimize, end_point1, &opts, guess)?;
+            let (found, sol) = other.local_point_solve::<()>(
+                k,
+                other_interval,
+                SolverOperation::Minimize,
+                end_point1,
+                &opts,
+                guess,
+            )?;
 
             // When OtherCurve Is within Tolerance of ThisCurve EndPoint
             if found && sol.start.solution_value < tol {
-                drops.push((interval.max(), sol.start.param(0)?, sol.start.solution_value));
+                drops.push((
+                    interval.max(),
+                    sol.start.param(0)?,
+                    sol.start.solution_value,
+                ));
             }
         }
 
@@ -1145,8 +1463,15 @@ impl Curve {
 
         // If we either have just a single point which dropped or a very small
         // interval on the first curve then we have just a single solution.
-        if num_t == 1 || (num_t > 1 && ((last.0 - first.0).abs() < EFF_ZERO || (last.1 - first.1).abs() < EFF_ZERO)) {
-            let pick = if num_t == 1 || first.2 < last.2 { first } else { last };
+        if num_t == 1
+            || (num_t > 1
+                && ((last.0 - first.0).abs() < EFF_ZERO || (last.1 - first.1).abs() < EFF_ZERO))
+        {
+            let pick = if num_t == 1 || first.2 < last.2 {
+                first
+            } else {
+                last
+            };
             return Ok(vec![pair_solution(objects, pick, None)]);
         }
 
@@ -1164,7 +1489,15 @@ impl Curve {
             found_coincidence = false;
         } else {
             // find maxDistance between the two intervals
-            let gap = self.curve_max_distance_between(k, &ivl_t1, other, first.1, last.1, max_degree as u64 + 3, Some(tol))?;
+            let gap = self.curve_max_distance_between(
+                k,
+                &ivl_t1,
+                other,
+                first.1,
+                last.1,
+                max_degree as u64 + 3,
+                Some(tol),
+            )?;
             distance_between = gap.distance;
 
             // when maxDistance is greater than tolerance
@@ -1176,7 +1509,10 @@ impl Curve {
         // when intervals are not coincident
         if !found_coincidence {
             // add two point intersections to the solutions array.
-            return Ok(vec![pair_solution(objects, first, None), pair_solution(objects, last, None)]);
+            return Ok(vec![
+                pair_solution(objects, first, None),
+                pair_solution(objects, last, None),
+            ]);
         }
 
         // The curves stay within tolerance over the interval; they coincide there only
@@ -1191,18 +1527,36 @@ impl Curve {
             let other_b = other.evaluate_point(k, last.1)?;
             let separation_a = other_a - this_a;
             let separation_b = other_b - this_b;
-            let scaled_zero = EFF_ZERO * (1.0 + max2(this_a.max_dimension(), this_b.max_dimension()));
-            if separation_a.length() > scaled_zero && separation_b.length() > scaled_zero && separation_a.dot(separation_b) < 0.0 {
+            let scaled_zero =
+                EFF_ZERO * (1.0 + max2(this_a.max_dimension(), this_b.max_dimension()));
+            if separation_a.length() > scaled_zero
+                && separation_b.length() > scaled_zero
+                && separation_a.dot(separation_b) < 0.0
+            {
                 // start where the separation, taken as linear between the ends, vanishes
                 let (da, db) = (separation_a.length(), separation_b.length());
                 let w = da / (da + db);
-                let found =
-                    local_curve_intersect(k, self, &ivl_t1, other, &ivl_t2, tol, first.0 + w * (last.0 - first.0), first.1 + w * (last.1 - first.1))?;
+                let found = local_curve_intersect(
+                    k,
+                    self,
+                    &ivl_t1,
+                    other,
+                    &ivl_t2,
+                    tol,
+                    first.0 + w * (last.0 - first.0),
+                    first.1 + w * (last.1 - first.1),
+                )?;
                 let Some(cross) = found else {
                     // curves change sides but no crossing found
-                    return Err(SolidError::sm_err("curve::simple_coincidence_checker (crossing)"));
+                    return Err(SolidError::sm_err(
+                        "curve::simple_coincidence_checker (crossing)",
+                    ));
                 };
-                return Ok(vec![pair_solution(objects, (cross.my_param, cross.other_param, cross.deviation), None)]);
+                return Ok(vec![pair_solution(
+                    objects,
+                    (cross.my_param, cross.other_param, cross.deviation),
+                    None,
+                )]);
             }
 
             // The separation keeps one side but does not vanish: the curves don't coincide,
@@ -1224,7 +1578,9 @@ impl Curve {
                 )?;
                 if !found {
                     // curves within tolerance but no nearest point found
-                    return Err(SolidError::sm_err("curve::simple_coincidence_checker (nearest)"));
+                    return Err(SolidError::sm_err(
+                        "curve::simple_coincidence_checker (nearest)",
+                    ));
                 }
                 nearest.num_variables = 2;
                 nearest.num_objects = 2;
@@ -1273,7 +1629,18 @@ impl Curve {
         // curves, which do not change here)
         let mut caches = [None, None];
         let mut calls = 0;
-        self.global_coincidence_checker_at(k, interval, other, other_interval, tol, snap_to_ends, objects, 0, &mut caches, &mut calls)
+        self.global_coincidence_checker_at(
+            k,
+            interval,
+            other,
+            other_interval,
+            tol,
+            snap_to_ends,
+            objects,
+            0,
+            &mut caches,
+            &mut calls,
+        )
     }
 
     /// [`Curve::global_coincidence_checker`] for a caller that ignores its status, as
@@ -1292,7 +1659,10 @@ impl Curve {
     ) -> (Coincidence<O>, Result<()>) {
         let mut caches = [None, None];
         let mut calls = 0;
-        let mut out = Coincidence { additional_work_needed: false, solutions: Vec::new() };
+        let mut out = Coincidence {
+            additional_work_needed: false,
+            solutions: Vec::new(),
+        };
         let r = self.global_coincidence_checker_into(
             k,
             interval,
@@ -1324,8 +1694,23 @@ impl Curve {
         caches: &mut [Option<CurveCache<CurveHandle>>; 2],
         calls: &mut usize,
     ) -> Result<Coincidence<O>> {
-        let mut out = Coincidence { additional_work_needed: false, solutions: Vec::new() };
-        self.global_coincidence_checker_into(k, interval, other, other_interval, tol, snap_to_ends, objects, depth, caches, calls, &mut out)?;
+        let mut out = Coincidence {
+            additional_work_needed: false,
+            solutions: Vec::new(),
+        };
+        self.global_coincidence_checker_into(
+            k,
+            interval,
+            other,
+            other_interval,
+            tol,
+            snap_to_ends,
+            objects,
+            depth,
+            caches,
+            calls,
+            &mut out,
+        )?;
         Ok(out)
     }
 
@@ -1351,14 +1736,23 @@ impl Curve {
             k.check_cancelled(OP_COINCIDENCE)?;
         }
         if depth > MAX_COINCIDENCE_DEPTH {
-            return Err(SolidError::invalid_input(OP_COINCIDENCE, "coincidence check split deeper than MAX_COINCIDENCE_DEPTH"));
+            return Err(SolidError::invalid_input(
+                OP_COINCIDENCE,
+                "coincidence check split deeper than MAX_COINCIDENCE_DEPTH",
+            ));
         }
         if *calls > MAX_COINCIDENCE_CALLS {
-            return Err(SolidError::invalid_input(OP_COINCIDENCE, "coincidence check makes more than MAX_COINCIDENCE_CALLS calls"));
+            return Err(SolidError::invalid_input(
+                OP_COINCIDENCE,
+                "coincidence check makes more than MAX_COINCIDENCE_CALLS calls",
+            ));
         }
 
         // init output
-        *out = Coincidence { additional_work_needed: false, solutions: Vec::new() };
+        *out = Coincidence {
+            additional_work_needed: false,
+            solutions: Vec::new(),
+        };
 
         // no work - either curve is degenerate - no solutions possible
         if self.is_degenerate(k, tol / 2.0, Some(interval))? {
@@ -1371,13 +1765,22 @@ impl Curve {
         // Cheap reject: segments whose bounding boxes are farther apart than the
         // tolerance can have no coincidence/intersection.
         {
-            let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+            let req = BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            };
             if let Some(this_box) = ignored(self.calculate_bounding_box(k, interval, req, true))? {
-                if let Some(other_box) = ignored(other.calculate_bounding_box(k, other_interval, req, true))? {
+                if let Some(other_box) =
+                    ignored(other.calculate_bounding_box(k, other_interval, req, true))?
+                {
                     if let (Some(a), Some(b)) = (this_box.normal, other_box.normal) {
                         // Not upstream: see the module deviations (box coordinates past 1e150)
                         if !is_measurable_box(&a) || !is_measurable_box(&b) {
-                            return Err(SolidError::invalid_input(OP_COINCIDENCE, "coincidence check of a curve with a coordinate beyond 1e150"));
+                            return Err(SolidError::invalid_input(
+                                OP_COINCIDENCE,
+                                "coincidence check of a curve with a coordinate beyond 1e150",
+                            ));
                         }
                         if a.are_disjoint(&b, tol) {
                             return Ok(());
@@ -1394,10 +1797,30 @@ impl Curve {
             let mut parts = Vec::with_capacity(3);
             for piece in &pieces {
                 parts.push(
-                    self.global_coincidence_checker_at(k, piece, other, other_interval, tol, true, objects, depth + 1, caches, calls)?.solutions,
+                    self.global_coincidence_checker_at(
+                        k,
+                        piece,
+                        other,
+                        other_interval,
+                        tol,
+                        true,
+                        objects,
+                        depth + 1,
+                        caches,
+                        calls,
+                    )?
+                    .solutions,
                 );
             }
-            *out = self.merge_split_solutions(k, &parts, interval, other, other_interval, true, objects)?;
+            *out = self.merge_split_solutions(
+                k,
+                &parts,
+                interval,
+                other,
+                other_interval,
+                true,
+                objects,
+            )?;
             return Ok(());
         }
 
@@ -1406,9 +1829,31 @@ impl Curve {
             let pieces = split_in_three(other_interval);
             let mut parts = Vec::with_capacity(3);
             for piece in &pieces {
-                parts.push(self.global_coincidence_checker_at(k, interval, other, piece, tol, true, objects, depth + 1, caches, calls)?.solutions);
+                parts.push(
+                    self.global_coincidence_checker_at(
+                        k,
+                        interval,
+                        other,
+                        piece,
+                        tol,
+                        true,
+                        objects,
+                        depth + 1,
+                        caches,
+                        calls,
+                    )?
+                    .solutions,
+                );
             }
-            *out = self.merge_split_solutions(k, &parts, interval, other, other_interval, false, objects)?;
+            *out = self.merge_split_solutions(
+                k,
+                &parts,
+                interval,
+                other,
+                other_interval,
+                false,
+                objects,
+            )?;
             return Ok(());
         }
 
@@ -1430,19 +1875,35 @@ impl Curve {
         // Add any endPoint/endPoint coincident cases with open gaps as single solutions
         let dist11 = line_pt1_0.distance(line_pt2_0);
         if dist11 < tol && line_pt1_1.dot(line_pt2_1) < 0.0 {
-            out.solutions.push(pair_solution(objects, (interval.min(), other_interval.min(), dist11), None));
+            out.solutions.push(pair_solution(
+                objects,
+                (interval.min(), other_interval.min(), dist11),
+                None,
+            ));
         }
         let dist12 = line_pt1_0.distance(end2_0);
         if dist12 < tol && line_pt1_1.dot(end2_1) < 0.0 {
-            out.solutions.push(pair_solution(objects, (interval.min(), other_interval.max(), dist12), None));
+            out.solutions.push(pair_solution(
+                objects,
+                (interval.min(), other_interval.max(), dist12),
+                None,
+            ));
         }
         let dist21 = end1_0.distance(line_pt2_0);
         if dist21 < tol && end1_1.dot(line_pt2_1) < 0.0 {
-            out.solutions.push(pair_solution(objects, (interval.max(), other_interval.min(), dist21), None));
+            out.solutions.push(pair_solution(
+                objects,
+                (interval.max(), other_interval.min(), dist21),
+                None,
+            ));
         }
         let dist22 = end1_0.distance(end2_0);
         if dist22 < tol && end1_1.dot(end2_1) < 0.0 {
-            out.solutions.push(pair_solution(objects, (interval.max(), other_interval.max(), dist22), None));
+            out.solutions.push(pair_solution(
+                objects,
+                (interval.max(), other_interval.max(), dist22),
+                None,
+            ));
         }
 
         // locals
@@ -1454,19 +1915,46 @@ impl Curve {
 
         // drop thisCurve StartPoint onto otherCurve snapping to sLinePt1[0]
         let [this_cache, other_cache] = caches;
-        let d = other.drop_point_cached(k, other_interval, line_pt1_0, snap(line_pt1_1), tol, None, solver_op, other_cache)?;
+        let d = other.drop_point_cached(
+            k,
+            other_interval,
+            line_pt1_0,
+            snap(line_pt1_1),
+            tol,
+            None,
+            solver_op,
+            other_cache,
+        )?;
         if d.success && d.distance < tol {
             drops.push((interval.min(), d.parameter, d.distance));
         }
 
         // drop otherCurve startPoint onto thisCurve
-        let d = self.drop_point_cached(k, interval, line_pt2_0, snap(line_pt2_1), tol, None, solver_op, this_cache)?;
+        let d = self.drop_point_cached(
+            k,
+            interval,
+            line_pt2_0,
+            snap(line_pt2_1),
+            tol,
+            None,
+            solver_op,
+            this_cache,
+        )?;
         if d.success && d.distance < tol {
             drops.push((d.parameter, other_interval.min(), d.distance));
         }
 
         // drop otherCurve EndPoint onto thisCurve
-        let d = self.drop_point_cached(k, interval, end2_0, snap(end2_1), tol, None, solver_op, this_cache)?;
+        let d = self.drop_point_cached(
+            k,
+            interval,
+            end2_0,
+            snap(end2_1),
+            tol,
+            None,
+            solver_op,
+            this_cache,
+        )?;
         if d.success && d.distance < tol {
             let entry = (d.parameter, other_interval.max(), d.distance);
             match drops.last() {
@@ -1485,7 +1973,16 @@ impl Curve {
         }
 
         // drop thisCurve EndPoint onto otherCurve
-        let d = other.drop_point_cached(k, other_interval, end1_0, snap(end1_1), tol, None, solver_op, other_cache)?;
+        let d = other.drop_point_cached(
+            k,
+            other_interval,
+            end1_0,
+            snap(end1_1),
+            tol,
+            None,
+            solver_op,
+            other_cache,
+        )?;
         if d.success && d.distance < tol {
             drops.push((interval.max(), d.parameter, d.distance));
         }
@@ -1501,7 +1998,11 @@ impl Curve {
         // solution (not added: it would mess up combining interval ranges).
         let scaled_zero1 = EFF_ZERO * (1.0 + max2(last.0.abs(), first.0.abs()));
         let scaled_zero2 = EFF_ZERO * (1.0 + max2(last.1.abs(), first.1.abs()));
-        if num_t == 1 || (num_t > 1 && ((last.0 - first.0).abs() < scaled_zero1 || (last.1 - first.1).abs() < scaled_zero2)) {
+        if num_t == 1
+            || (num_t > 1
+                && ((last.0 - first.0).abs() < scaled_zero1
+                    || (last.1 - first.1).abs() < scaled_zero2))
+        {
             out.additional_work_needed = true;
             return Ok(());
         }
@@ -1511,7 +2012,15 @@ impl Curve {
         let max_degree = self.degree()?.max(other.degree()?);
 
         // find the max distance between the curves
-        let gap = self.curve_max_distance_between(k, &ivl_t1, other, first.1, last.1, max_degree as u64 + 3, Some(tol))?;
+        let gap = self.curve_max_distance_between(
+            k,
+            &ivl_t1,
+            other,
+            first.1,
+            last.1,
+            max_degree as u64 + 3,
+            Some(tol),
+        )?;
 
         // if the max distance between the curves is too big curves are not
         // coincident along their entire lengths
@@ -1522,7 +2031,8 @@ impl Curve {
         }
 
         // Add coincident Intersection to solution
-        out.solutions.push(pair_solution(objects, first, Some(last)));
+        out.solutions
+            .push(pair_solution(objects, first, Some(last)));
 
         // Now determine if we need additional intersection checking
         out.additional_work_needed = true;
@@ -1535,8 +2045,16 @@ impl Curve {
         let mut delta_t0 = (t0 - interval.min()).abs();
         let mut delta_t1 = (t1 - interval.max()).abs();
 
-        let mut d0 = if delta_t0 > 0.0 { delta_t0 * line_pt1_1.length() } else { 0.0 };
-        let mut d1 = if delta_t1 > 0.0 { delta_t1 * end1_1.length() } else { 0.0 };
+        let mut d0 = if delta_t0 > 0.0 {
+            delta_t0 * line_pt1_1.length()
+        } else {
+            0.0
+        };
+        let mut d1 = if delta_t1 > 0.0 {
+            delta_t1 * end1_1.length()
+        } else {
+            0.0
+        };
         if d0 < tol && d1 < tol {
             out.additional_work_needed = false;
         }
@@ -1549,8 +2067,16 @@ impl Curve {
             delta_t0 = (t0 - other_interval.min()).abs();
             delta_t1 = (t1 - other_interval.max()).abs();
 
-            d0 = if delta_t0 > 0.0 { delta_t0 * line_pt2_1.length() } else { 0.0 };
-            d1 = if delta_t1 > 0.0 { delta_t1 * end2_1.length() } else { 0.0 };
+            d0 = if delta_t0 > 0.0 {
+                delta_t0 * line_pt2_1.length()
+            } else {
+                0.0
+            };
+            d1 = if delta_t1 > 0.0 {
+                delta_t1 * end2_1.length()
+            } else {
+                0.0
+            };
 
             if d0 < tol && d1 < tol {
                 out.additional_work_needed = false;
@@ -1574,7 +2100,8 @@ impl Curve {
                 let polar_box = self.approximate_polar_box(k, interval, 5)?;
                 let state = polar_box.state();
                 if state == PolarBoxState::Unbounded
-                    || ((state == PolarBoxState::Arc || state == PolarBoxState::Region) && polar_box.domain().size().max_dimension() >= PI - EFF_ZERO)
+                    || ((state == PolarBoxState::Arc || state == PolarBoxState::Region)
+                        && polar_box.domain().size().max_dimension() >= PI - EFF_ZERO)
                 {
                     do_split = true;
                 }
@@ -1606,7 +2133,13 @@ impl Curve {
         base.num_variables = 2;
         base.tolerance_3d = 0.0;
         base.set_solutions(SolutionArray::new());
-        let mut gs = MergeSolver { base, domains: CurvePair { objects, intervals: [self.natural_interval(), other.natural_interval()] } };
+        let mut gs = MergeSolver {
+            base,
+            domains: CurvePair {
+                objects,
+                intervals: [self.natural_interval(), other.natural_interval()],
+            },
+        };
 
         for part in parts {
             for sol in part {
@@ -1614,9 +2147,25 @@ impl Curve {
                 // (the solutions' objects are [this, other]; upstream compares
                 // the object pointers with the seam test's `this` curve)
                 let across = if split_this {
-                    is_point_solution_across_closed_seam_boundary(k, sol, other, other_interval, self, interval, core::ptr::eq(other, self))?
+                    is_point_solution_across_closed_seam_boundary(
+                        k,
+                        sol,
+                        other,
+                        other_interval,
+                        self,
+                        interval,
+                        core::ptr::eq(other, self),
+                    )?
                 } else {
-                    is_point_solution_across_closed_seam_boundary(k, sol, self, interval, other, other_interval, true)?
+                    is_point_solution_across_closed_seam_boundary(
+                        k,
+                        sol,
+                        self,
+                        interval,
+                        other,
+                        other_interval,
+                        true,
+                    )?
                 };
                 if across {
                     continue;
@@ -1643,7 +2192,8 @@ impl Curve {
                 // ordered by first curve parameters)
                 if (check_ivl1.has_negative_length()
                     && !are_same(s0, interval.min())
-                    && !(other_interval.is_value_on_boundary(s1, EFF_ZERO).0 || other_interval.is_value_on_boundary(e1, EFF_ZERO).0))
+                    && !(other_interval.is_value_on_boundary(s1, EFF_ZERO).0
+                        || other_interval.is_value_on_boundary(e1, EFF_ZERO).0))
                     || (!check_ivl1.has_negative_length() && !are_same(s0, check_ivl1.max()))
                 {
                     // not all of one curve or the other is coincident
@@ -1660,10 +2210,13 @@ impl Curve {
         }
 
         // need more work when coincident region does not include all of one curve or the other
-        let additional_work_needed =
-            !((check_ivl1.length() - interval.length()).abs() < EFF_ZERO || (check_ivl2.length() - other_interval.length()).abs() < EFF_ZERO);
+        let additional_work_needed = !((check_ivl1.length() - interval.length()).abs() < EFF_ZERO
+            || (check_ivl2.length() - other_interval.length()).abs() < EFF_ZERO);
 
-        Ok(Coincidence { additional_work_needed, solutions: solutions.as_slice().to_vec() })
+        Ok(Coincidence {
+            additional_work_needed,
+            solutions: solutions.as_slice().to_vec(),
+        })
     }
 
     /// `DeformToEndPointTargets`: moves the curve ends to `tgt_start` / `tgt_end` and
@@ -1690,7 +2243,17 @@ impl Curve {
         end_tan: Option<Vec3>,
         end_tan_type: InValueType,
     ) -> Result<Option<Self>> {
-        self.deform_to_end_point_targets_on_surface(k, tgt_start, tgt_end, want_new_curve, start_tan, start_tan_type, end_tan, end_tan_type, None)
+        self.deform_to_end_point_targets_on_surface(
+            k,
+            tgt_start,
+            tgt_end,
+            want_new_curve,
+            start_tan,
+            start_tan_type,
+            end_tan,
+            end_tan_type,
+            None,
+        )
     }
 
     /// Deforms endpoints, retaining a curve on a matching `surface` by editing its
@@ -1711,23 +2274,38 @@ impl Curve {
         start_tan_type: InValueType,
         end_tan: Option<Vec3>,
         end_tan_type: InValueType,
-        surface: Option<(&crate::surface::surface::Surface, Option<crate::nurbs::b_spline_surface_n_lib::p2::OrientType>)>,
+        surface: Option<(
+            &crate::surface::surface::Surface,
+            Option<crate::nurbs::b_spline_surface_n_lib::p2::OrientType>,
+        )>,
     ) -> Result<Option<Self>> {
-        let same_or_free = |t: InValueType| t == InValueType::Same || t == InValueType::Unconstrained;
+        let same_or_free =
+            |t: InValueType| t == InValueType::Same || t == InValueType::Unconstrained;
 
         // no work - no requested changes
-        if tgt_start.is_none() && tgt_end.is_none() && same_or_free(start_tan_type) && same_or_free(end_tan_type) {
+        if tgt_start.is_none()
+            && tgt_end.is_none()
+            && same_or_free(start_tan_type)
+            && same_or_free(end_tan_type)
+        {
             return Ok(None);
         }
 
-        if let (Some((surface, orientation)), CurveKind::CrvOnSurf(curve)) = (surface, self.kind_mut()) {
+        if let (Some((surface, orientation)), CurveKind::CrvOnSurf(curve)) =
+            (surface, self.kind_mut())
+        {
             if !want_new_curve {
-                return Err(SolidError::invalid_input(OP_DEFORM, "ppOptNewCurve must be NonNULL for non SmBSplineCurve_TYPE curves"));
+                return Err(SolidError::invalid_input(
+                    OP_DEFORM,
+                    "ppOptNewCurve must be NonNULL for non SmBSplineCurve_TYPE curves",
+                ));
             }
             if surface.approx_eq(k, curve.surface())? {
                 let ends = curve.uv_curve().ends(k)?;
                 let domain = surface.natural_uv_domain_with_nurb(k)?;
-                let drop_target = |target: Option<Point3>, current: Point3| -> Result<Option<Point3>> {
+                let drop_target = |target: Option<Point3>,
+                                   current: Point3|
+                 -> Result<Option<Point3>> {
                     let Some(target) = target else {
                         return Ok(None);
                     };
@@ -1739,8 +2317,12 @@ impl Curve {
                     // and a target that does not drop onto the surface has no UV
                     // point, SM_ERR, tangency-labs/smlib 8311f8e)
                     let pass_on = k.fixes.query_statuses_pass_on;
-                    let dropped =
-                        ignored_or_pass_on(surface.drop_point::<crate::surface::surface::p4::NoObject>(k, target, &domain, &options), pass_on)?;
+                    let dropped = ignored_or_pass_on(
+                        surface.drop_point::<crate::surface::surface::p4::NoObject>(
+                            k, target, &domain, &options,
+                        ),
+                        pass_on,
+                    )?;
                     if pass_on && !dropped.as_ref().is_some_and(|d| d.success) {
                         return Err(SolidError::sm_err(OP_DEFORM));
                     }
@@ -1749,18 +2331,38 @@ impl Curve {
                 };
                 let start = drop_target(tgt_start, ends.start)?;
                 let end = drop_target(tgt_end, ends.end)?;
-                let (start, end) =
-                    if orientation == Some(crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite) { (end, start) } else { (start, end) };
+                let (start, end) = if orientation
+                    == Some(crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite)
+                {
+                    (end, start)
+                } else {
+                    (start, end)
+                };
                 let uv = curve.uv_curve_mut();
                 if !uv.is_kind_of(crate::curve::curve::p2::BSPLINE_CURVE_TYPE) {
-                    return Err(SolidError::invalid_input(OP_DEFORM, "the UV curve must derive from SmBSplineCurve"));
+                    return Err(SolidError::invalid_input(
+                        OP_DEFORM,
+                        "the UV curve must derive from SmBSplineCurve",
+                    ));
                 }
-                let replacement = uv.deform_to_end_point_targets(k, start, end, true, None, InValueType::Same, None, InValueType::Same)?;
+                let replacement = uv.deform_to_end_point_targets(
+                    k,
+                    start,
+                    end,
+                    true,
+                    None,
+                    InValueType::Same,
+                    None,
+                    InValueType::Same,
+                )?;
                 if let Some(mut replacement) = replacement {
                     // (status ignored; passed on with the opt-in fix before the UV
                     // curve is replaced, so a failure leaves it as it was,
                     // tangency-labs/smlib 8311f8e)
-                    ignore_or_pass_on(replacement.convert_to_2d(k), k.fixes.query_statuses_pass_on)?;
+                    ignore_or_pass_on(
+                        replacement.convert_to_2d(k),
+                        k.fixes.query_statuses_pass_on,
+                    )?;
                     curve.set_uv_curve(replacement)?;
                 }
                 return Ok(None);
@@ -1773,19 +2375,37 @@ impl Curve {
             // otherwise outputs a new deformed BSplineCurve
             CurveKind::Line(l) => {
                 return Ok(l
-                    .deform_to_end_point_targets(tgt_start, tgt_end, want_new_curve, start_tan, start_tan_type, end_tan, end_tan_type)?
+                    .deform_to_end_point_targets(
+                        tgt_start,
+                        tgt_end,
+                        want_new_curve,
+                        start_tan,
+                        start_tan_type,
+                        end_tan,
+                        end_tan_type,
+                    )?
                     .map(Self::from));
             }
 
             // SmBSplineCurves - edited in place
             CurveKind::BSpline(c) => {
-                c.deform_to_end_point_targets(tgt_start, tgt_end, start_tan, start_tan_type, end_tan, end_tan_type)?;
+                c.deform_to_end_point_targets(
+                    tgt_start,
+                    tgt_end,
+                    start_tan,
+                    start_tan_type,
+                    end_tan,
+                    end_tan_type,
+                )?;
                 return Ok(None);
             }
 
             // arrive here when the curve is neither a line nor a B-spline
             _ if !want_new_curve => {
-                return Err(SolidError::invalid_input(OP_DEFORM, "ppOptNewCurve must be NonNULL for non SmBSplineCurve_TYPE curves"));
+                return Err(SolidError::invalid_input(
+                    OP_DEFORM,
+                    "ppOptNewCurve must be NonNULL for non SmBSplineCurve_TYPE curves",
+                ));
             }
 
             // for derived BSpline types: copy the Nurb curve as a plain BSplineCurve
@@ -1810,18 +2430,39 @@ impl Curve {
             _ => {
                 let ivl = self.natural_interval();
                 let breaks = [ivl.min(), ivl.max()];
-                let opts = ApproximateCurveOptions { create_analytics: false, match_parameterization: false, just_copy_bsplines: true };
+                let opts = ApproximateCurveOptions {
+                    create_analytics: false,
+                    match_parameterization: false,
+                    just_copy_bsplines: true,
+                };
                 // (upstream ignores the status and dereferences the new curve)
-                let approx = self.approximate_curve(k, &breaks, approx_tol_3d(k, SmallTopoType::default()), &opts)?;
+                let approx = self.approximate_curve(
+                    k,
+                    &breaks,
+                    approx_tol_3d(k, SmallTopoType::default()),
+                    &opts,
+                )?;
                 match approx.curve.into_kind() {
                     CurveKind::BSpline(c) => c,
-                    _ => return Err(SolidError::invalid_input(OP_DEFORM, "the approximation is not an SmBSplineCurve")),
+                    _ => {
+                        return Err(SolidError::invalid_input(
+                            OP_DEFORM,
+                            "the approximation is not an SmBSplineCurve",
+                        ))
+                    }
                 }
             }
         };
 
         // Deform new approximate BSplineCurve to the TgtEnd values
-        new_curve.deform_to_end_point_targets(tgt_start, tgt_end, start_tan, start_tan_type, end_tan, end_tan_type)?;
+        new_curve.deform_to_end_point_targets(
+            tgt_start,
+            tgt_end,
+            start_tan,
+            start_tan_type,
+            end_tan,
+            end_tan_type,
+        )?;
         Ok(Some(Self::from(new_curve)))
     }
 }
@@ -1830,7 +2471,9 @@ impl Curve {
 /// [`crate::limits::MAX_COORDINATE_MAGNITUDE`].
 pub(super) fn is_measurable_box(b: &Extent3d) -> bool {
     let (min, max) = (b.min(), b.max());
-    [min.x, min.y, min.z, max.x, max.y, max.z].iter().all(|v| v.abs() <= crate::limits::MAX_COORDINATE_MAGNITUDE)
+    [min.x, min.y, min.z, max.x, max.y, max.z]
+        .iter()
+        .all(|v| v.abs() <= crate::limits::MAX_COORDINATE_MAGNITUDE)
 }
 
 /// `interval` split at 37.5% and 62.5% (`sIvl1`, `sIvl2`, `sIvl3`).
@@ -1851,7 +2494,17 @@ mod tests {
     fn circle_of_radius_two(start_deg: f64, end_deg: f64) -> Curve {
         use crate::geom::axis2_placement::Axis2Placement;
         use crate::nurbs::b_spline_curve::NurbCircleParam;
-        Curve::from(BSplineCurve::create_circle_segment(3, &Axis2Placement::IDENTITY, 2.0, start_deg, end_deg, NurbCircleParam::Quadratic).unwrap())
+        Curve::from(
+            BSplineCurve::create_circle_segment(
+                3,
+                &Axis2Placement::IDENTITY,
+                2.0,
+                start_deg,
+                end_deg,
+                NurbCircleParam::Quadratic,
+            )
+            .unwrap(),
+        )
     }
 
     /// The reuse path itself (PR #224): an end point drop answered from a cache slot an
@@ -1879,7 +2532,17 @@ mod tests {
         let ivl = full.natural_interval();
         let tol = 1e-6;
         let drop_at = |p: Point3, slot: &mut Option<CurveCache<CurveHandle>>| {
-            full.drop_point_base_cached(&k, &ivl, p, None, tol, None, SolverOperation::Intersect, slot).unwrap()
+            full.drop_point_base_cached(
+                &k,
+                &ivl,
+                p,
+                None,
+                tol,
+                None,
+                SolverOperation::Intersect,
+                slot,
+            )
+            .unwrap()
         };
 
         let mut shared = None;
@@ -1894,7 +2557,10 @@ mod tests {
                 let reused = drop_at(p, &mut shared);
                 // `Debug` prints every float exactly: equal strings are equal bits
                 assert_eq!(format!("{fresh:?}"), format!("{reused:?}"), "angle {a}");
-                assert!(reused.success && reused.distance < tol, "angle {a}: {reused:?}");
+                assert!(
+                    reused.success && reused.distance < tol,
+                    "angle {a}: {reused:?}"
+                );
                 let q = full.evaluate_point(&k, reused.parameter).unwrap();
                 assert!(q.distance(on) < tol, "angle {a}: {q:?}");
             }
@@ -1918,7 +2584,21 @@ mod tests {
         assert!(full.is_split_needed(&k, &ivl, tol).unwrap());
 
         let mut caches = [None, None];
-        let mut check = || full.global_coincidence_checker_at(&k, &ivl, &half, &other_ivl, tol, false, objects, 0, &mut caches, &mut 0).unwrap();
+        let mut check = || {
+            full.global_coincidence_checker_at(
+                &k,
+                &ivl,
+                &half,
+                &other_ivl,
+                tol,
+                false,
+                objects,
+                0,
+                &mut caches,
+                &mut 0,
+            )
+            .unwrap()
+        };
         let filling = check();
         let prefilled = check();
         assert!(caches.iter().all(Option::is_some));
@@ -1950,25 +2630,56 @@ mod tests {
     }
 
     fn quarter_line() -> Curve {
-        let c = BSplineCurve::create_line_segment(3, Vec3::new(0.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 0.0)).unwrap();
+        let c = BSplineCurve::create_line_segment(
+            3,
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(4.0, 0.0, 0.0),
+        )
+        .unwrap();
         Curve::from(c)
     }
 
     fn hermite() -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, -1.0, 0.0), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(1.0, -1.0, 0.0),
+            3,
+        ))
     }
 
     #[test]
     fn planar_line_and_hermite() {
-        assert!(quarter_line().is_planar(&Kernel::default(), EFF_ZERO).unwrap().is_planar);
-        assert!(hermite().is_planar(&Kernel::default(), EFF_ZERO).unwrap().is_planar);
+        assert!(
+            quarter_line()
+                .is_planar(&Kernel::default(), EFF_ZERO)
+                .unwrap()
+                .is_planar
+        );
+        assert!(
+            hermite()
+                .is_planar(&Kernel::default(), EFF_ZERO)
+                .unwrap()
+                .is_planar
+        );
     }
 
     #[test]
     fn drop_point_with_guess() {
         let c = quarter_line();
         let ivl = c.natural_interval();
-        let d = c.drop_point(&Kernel::default(), &ivl, Vec3::new(1.0, 1.0, 0.0), None, 1e-3, Some(0.5), SolverOperation::Minimize).unwrap();
+        let d = c
+            .drop_point(
+                &Kernel::default(),
+                &ivl,
+                Vec3::new(1.0, 1.0, 0.0),
+                None,
+                1e-3,
+                Some(0.5),
+                SolverOperation::Minimize,
+            )
+            .unwrap();
         assert!(d.success);
         assert!((d.distance - 1.0).abs() < 1e-9);
     }
@@ -1977,7 +2688,17 @@ mod tests {
     fn drop_point_without_guess_uses_the_global_solve() {
         let c = quarter_line();
         let ivl = c.natural_interval();
-        let d = c.drop_point(&Kernel::default(), &ivl, Vec3::new(1.0, 1.0, 0.0), None, 1e-3, None, SolverOperation::Minimize).unwrap();
+        let d = c
+            .drop_point(
+                &Kernel::default(),
+                &ivl,
+                Vec3::new(1.0, 1.0, 0.0),
+                None,
+                1e-3,
+                None,
+                SolverOperation::Minimize,
+            )
+            .unwrap();
         assert!(d.success);
         assert!((d.distance - 1.0).abs() < 1e-9);
     }
@@ -1986,7 +2707,9 @@ mod tests {
     fn same_curve_has_no_gap() {
         let c = quarter_line();
         let ivl = c.natural_interval();
-        let g = c.curve_max_distance_between(&Kernel::default(), &ivl, &c, ivl.min(), ivl.max(), 5, None).unwrap();
+        let g = c
+            .curve_max_distance_between(&Kernel::default(), &ivl, &c, ivl.min(), ivl.max(), 5, None)
+            .unwrap();
         assert_eq!(g.distance, 0.0);
         assert_eq!(g.incorrect_dir, None);
     }
@@ -1994,7 +2717,14 @@ mod tests {
     #[test]
     fn coincident_lines_simple() {
         let a = quarter_line();
-        let b = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(1.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0)).unwrap());
+        let b = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(3.0, 0.0, 0.0),
+            )
+            .unwrap(),
+        );
         let sols = a
             .simple_coincidence_checker::<u8>(
                 &Kernel::default(),
@@ -2021,9 +2751,27 @@ mod tests {
         let surface = Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0)));
         for derived in [false, true] {
             for orientation in [None, Some(OrientType::Same), Some(OrientType::Opposite)] {
-                let uv = Curve::from(BSplineCurve::create_line_segment(2, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap());
-                let uv = if derived { Curve::from(crate::curve::line::Line::from_points(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), 2)) } else { uv };
-                let mut curve = Curve::from(CrvOnSurf::new(&k, uv, surface.clone_for_evaluation().unwrap(), None, 0).unwrap());
+                let uv = Curve::from(
+                    BSplineCurve::create_line_segment(
+                        2,
+                        Vec3::new(0.0, 0.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    )
+                    .unwrap(),
+                );
+                let uv = if derived {
+                    Curve::from(crate::curve::line::Line::from_points(
+                        Vec3::ZERO,
+                        Vec3::new(1.0, 0.0, 0.0),
+                        2,
+                    ))
+                } else {
+                    uv
+                };
+                let mut curve = Curve::from(
+                    CrvOnSurf::new(&k, uv, surface.clone_for_evaluation().unwrap(), None, 0)
+                        .unwrap(),
+                );
                 let start_uv = crate::math::Vec2::new(0.25, 0.5);
                 let end_uv = crate::math::Vec2::new(0.75, 0.5);
                 let start = surface.evaluate_point(&k, start_uv).unwrap();
@@ -2042,10 +2790,16 @@ mod tests {
                     )
                     .unwrap();
                 assert!(replacement.is_none());
-                let CurveKind::CrvOnSurf(result) = curve.kind() else { panic!("changed curve kind") };
+                let CurveKind::CrvOnSurf(result) = curve.kind() else {
+                    panic!("changed curve kind")
+                };
                 assert!(matches!(result.uv_curve().kind(), CurveKind::BSpline(_)));
                 let ends = result.uv_curve().ends(&k).unwrap();
-                let (expected_start, expected_end) = if orientation == Some(OrientType::Opposite) { (end_uv, start_uv) } else { (start_uv, end_uv) };
+                let (expected_start, expected_end) = if orientation == Some(OrientType::Opposite) {
+                    (end_uv, start_uv)
+                } else {
+                    (start_uv, end_uv)
+                };
                 assert!((ends.start.x - expected_start.x).abs() < 1e-12);
                 assert!((ends.start.y - expected_start.y).abs() < 1e-12);
                 assert!((ends.end.x - expected_end.x).abs() < 1e-12);
@@ -2059,7 +2813,16 @@ mod tests {
         let mut c = hermite();
         let k = Kernel::default();
         let e = c
-            .deform_to_end_point_targets(&k, Some(Vec3::new(0.0, 1.0, 0.0)), None, false, None, InValueType::Same, None, InValueType::Same)
+            .deform_to_end_point_targets(
+                &k,
+                Some(Vec3::new(0.0, 1.0, 0.0)),
+                None,
+                false,
+                None,
+                InValueType::Same,
+                None,
+                InValueType::Same,
+            )
             .unwrap_err();
         assert!(matches!(e, SolidError::InvalidInput { .. }));
     }
@@ -2068,8 +2831,12 @@ mod tests {
     fn wr36_flag_lookup_and_toggle() {
         let mut k = Kernel::default();
         assert!(!k.fixes.curve_max_distance_single_sample_midpoint);
-        assert!(crate::kernel::UpstreamFixes::NAMES.contains(&"curve_max_distance_single_sample_midpoint"));
-        let slot = k.fixes.flag_mut("curve_max_distance_single_sample_midpoint").unwrap();
+        assert!(crate::kernel::UpstreamFixes::NAMES
+            .contains(&"curve_max_distance_single_sample_midpoint"));
+        let slot = k
+            .fixes
+            .flag_mut("curve_max_distance_single_sample_midpoint")
+            .unwrap();
         assert!(!*slot);
         *slot = true;
         assert!(k.fixes.curve_max_distance_single_sample_midpoint);
@@ -2083,8 +2850,13 @@ mod tests {
 
         // `P(t) = (t, 0, 0)` on `[0, 1]` as a cubic Hermite (not degree 1, and not an
         // unborrowed B-spline, so failed local solves do not fall back to global solve).
-        let base =
-            Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3));
+        let base = Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         // `Q(t) = (t, 0, 2t(1 - t))`: agrees at the ends, peaks at `Q(0.5) = (0.5, 0, 0.5)`.
         let arch = Curve::from(HermiteCurve::new(
             Vec3::new(0.0, 0.0, 0.0),
@@ -2094,38 +2866,61 @@ mod tests {
             3,
         ));
         // `S(t) = (t, 0, 3)`: constant gap of `3.0` everywhere.
-        let shifted =
-            Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 3.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 3.0), Vec3::new(1.0, 0.0, 0.0), 3));
+        let shifted = Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 3.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 3.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         // Default (`false`): `0 / 0 = NaN` leaves `t_guess1 = NaN`, every local solve
         // fails, and `distance == 0.0` is returned even for `shifted` (`3.0` away).
-        let arch_off = base.curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, None).unwrap();
+        let arch_off = base
+            .curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, None)
+            .unwrap();
         assert_eq!(arch_off.distance, 0.0, "{arch_off:?}");
         assert_eq!(arch_off.incorrect_dir, Some(false));
-        let shifted_off = base.curve_max_distance_between(&off, &ivl, &shifted, 0.0, 1.0, 1, None).unwrap();
+        let shifted_off = base
+            .curve_max_distance_between(&off, &ivl, &shifted, 0.0, 1.0, 1, None)
+            .unwrap();
         assert_eq!(shifted_off.distance, 0.0, "{shifted_off:?}");
 
         // Opt-in (`true`): `per = 0.5` evaluates the midpoint gap for both orientations.
         for (start, end) in [(0.0, 1.0), (1.0, 0.0)] {
-            let arch_on = base.curve_max_distance_between(&on, &ivl, &arch, start, end, 1, None).unwrap();
+            let arch_on = base
+                .curve_max_distance_between(&on, &ivl, &arch, start, end, 1, None)
+                .unwrap();
             assert!((arch_on.distance - 0.5).abs() < 1.0e-12, "{arch_on:?}");
             assert!((arch_on.this_t - 0.5).abs() < 1.0e-12, "{arch_on:?}");
             assert!((arch_on.other_t - 0.5).abs() < 1.0e-12, "{arch_on:?}");
             assert_eq!(arch_on.incorrect_dir, Some(false));
         }
 
-        let shifted_on = base.curve_max_distance_between(&on, &ivl, &shifted, 0.0, 1.0, 1, None).unwrap();
-        assert!((shifted_on.distance - 3.0).abs() < 1.0e-12, "{shifted_on:?}");
+        let shifted_on = base
+            .curve_max_distance_between(&on, &ivl, &shifted, 0.0, 1.0, 1, None)
+            .unwrap();
+        assert!(
+            (shifted_on.distance - 3.0).abs() < 1.0e-12,
+            "{shifted_on:?}"
+        );
         assert!((shifted_on.this_t - 0.5).abs() < 1.0e-12, "{shifted_on:?}");
         assert!((shifted_on.other_t - 0.5).abs() < 1.0e-12, "{shifted_on:?}");
 
         // `max_needed` early-exit triggers at the midpoint under opt-in (`incorrect_dir: None`).
-        let limited_off = base.curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, Some(0.25)).unwrap();
+        let limited_off = base
+            .curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, Some(0.25))
+            .unwrap();
         assert_eq!(limited_off.distance, 0.0);
         assert_eq!(limited_off.incorrect_dir, Some(false));
-        let limited_on = base.curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, 1, Some(0.25)).unwrap();
-        assert!((limited_on.distance - 0.5).abs() < 1.0e-12, "{limited_on:?}");
+        let limited_on = base
+            .curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, 1, Some(0.25))
+            .unwrap();
+        assert!(
+            (limited_on.distance - 0.5).abs() < 1.0e-12,
+            "{limited_on:?}"
+        );
         assert_eq!(limited_on.incorrect_dir, None);
     }
 
@@ -2137,7 +2932,14 @@ mod tests {
 
         // `base` is an unborrowed degree-1 B-spline `(t, 0, 0)` on `[0, 1]`; `arch` is
         // degree 3 `(t, 0, 2t(1 - t))`, so the line/line override does not apply.
-        let base = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap());
+        let base = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+        );
         let arch = Curve::from(HermiteCurve::new(
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 2.0),
@@ -2149,13 +2951,17 @@ mod tests {
 
         // Default (`false`): `t_guess1 = NaN` fails local solves and falls back to
         // `global_point_solve` on the `0.999` retry point (`2 * 0.999 * 0.001 = 0.001998`).
-        let d_off = base.curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, None).unwrap();
+        let d_off = base
+            .curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, 1, None)
+            .unwrap();
         assert!((d_off.other_t - 0.999).abs() < 1.0e-12, "{d_off:?}");
         assert!((d_off.distance - 0.001998).abs() < 1.0e-9, "{d_off:?}");
 
         // Opt-in (`true`): samples the midpoint `0.5` -> gap `0.5`.
         for (start, end) in [(0.0, 1.0), (1.0, 0.0)] {
-            let d_on = base.curve_max_distance_between(&on, &ivl, &arch, start, end, 1, None).unwrap();
+            let d_on = base
+                .curve_max_distance_between(&on, &ivl, &arch, start, end, 1, None)
+                .unwrap();
             assert!((d_on.distance - 0.5).abs() < 1.0e-12, "{d_on:?}");
             assert!((d_on.this_t - 0.5).abs() < 1.0e-12, "{d_on:?}");
             assert!((d_on.other_t - 0.5).abs() < 1.0e-12, "{d_on:?}");
@@ -2163,7 +2969,9 @@ mod tests {
 
         // Sub-interval `[0.0, 0.5]`: midpoint is `0.25`, where `2 * 0.25 * 0.75 = 0.375`.
         let sub = Extent1d::from_min_max(0.0, 0.5);
-        let sub_on = base.curve_max_distance_between(&on, &sub, &arch, 0.0, 0.5, 1, None).unwrap();
+        let sub_on = base
+            .curve_max_distance_between(&on, &sub, &arch, 0.0, 0.5, 1, None)
+            .unwrap();
         assert!((sub_on.distance - 0.375).abs() < 1.0e-12, "{sub_on:?}");
         assert!((sub_on.this_t - 0.25).abs() < 1.0e-12, "{sub_on:?}");
         assert!((sub_on.other_t - 0.25).abs() < 1.0e-12, "{sub_on:?}");
@@ -2175,8 +2983,22 @@ mod tests {
         let mut on = Kernel::default();
         on.fixes.curve_max_distance_single_sample_midpoint = true;
 
-        let base = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap());
-        let other_line = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 2.0)).unwrap());
+        let base = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+        );
+        let other_line = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 2.0),
+            )
+            .unwrap(),
+        );
         let arch = Curve::from(HermiteCurve::new(
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 2.0),
@@ -2187,18 +3009,28 @@ mod tests {
         let ivl = Extent1d::from_min_max(0.0, 1.0);
 
         for samples in [0, 2, 5, 11] {
-            let a = base.curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, samples, None).unwrap();
-            let b = base.curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, samples, None).unwrap();
+            let a = base
+                .curve_max_distance_between(&off, &ivl, &arch, 0.0, 1.0, samples, None)
+                .unwrap();
+            let b = base
+                .curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, samples, None)
+                .unwrap();
             assert_eq!(format!("{a:?}"), format!("{b:?}"), "samples {samples}");
         }
 
         // Single-span degree-1 line/line overrides `num_samples = 1` to `2` in both modes.
-        let line_off = base.curve_max_distance_between(&off, &ivl, &other_line, 0.0, 1.0, 1, None).unwrap();
-        let line_on = base.curve_max_distance_between(&on, &ivl, &other_line, 0.0, 1.0, 1, None).unwrap();
+        let line_off = base
+            .curve_max_distance_between(&off, &ivl, &other_line, 0.0, 1.0, 1, None)
+            .unwrap();
+        let line_on = base
+            .curve_max_distance_between(&on, &ivl, &other_line, 0.0, 1.0, 1, None)
+            .unwrap();
         assert_eq!(format!("{line_off:?}"), format!("{line_on:?}"));
 
         // Same curve over matching interval returns early before sampling.
-        let same_on = arch.curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, 1, None).unwrap();
+        let same_on = arch
+            .curve_max_distance_between(&on, &ivl, &arch, 0.0, 1.0, 1, None)
+            .unwrap();
         assert_eq!(same_on.distance, 0.0);
         assert_eq!(same_on.incorrect_dir, None);
     }

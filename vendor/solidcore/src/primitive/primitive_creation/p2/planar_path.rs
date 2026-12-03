@@ -18,7 +18,7 @@
 //! the caller's context body and a transferred result are never released. The path
 //! plane normal is computed only at a mitre (a straight path needs none). A failed
 //! mitre intersection search (`BrepIntersect`, `GlobalCurveSolve`) is returned too,
-//! as the upstream fork does (tangency-labs/smlib c8f6a31, #2009; earlier the
+//! as the SolidCraft fork does (tangency-labs/smlib c8f6a31, #2009; earlier the
 //! search fell back to the independently built cutting line). Off by default, failed B-reps stay with the access, as upstream.
 //! Not upstream
 //! (WR-400, tangency-labs/solidcore#837, opt-in `Kernel::fixes.planar_path_uncapped_open_profiles`):
@@ -38,7 +38,9 @@ use crate::math::{rad_to_deg, Vec3, BIG_DOUBLE};
 use crate::nurbs::b_spline_curve::p1::BSplineCurve;
 use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
 use crate::nurbs::crv_adv::p1::CurveEnd;
-use crate::primitive::primitive_creation::p1::{extend_path_curves_with_kernel, position_profile_curves_impl, PrimitiveCreation};
+use crate::primitive::primitive_creation::p1::{
+    extend_path_curves_with_kernel, position_profile_curves_impl, PrimitiveCreation,
+};
 use crate::primitive::primitive_creation::SweepOptions;
 use crate::topology::brep::p10::TrimType;
 use crate::topology::BrepId;
@@ -59,8 +61,17 @@ impl SolutionObject for PathCurve {
 
 /// `Evaluate(t, 1, from_left, out)` (non-zero tangents) whose ignored status keeps
 /// the previous position and tangent.
-fn evaluate_keep(k: &Kernel, curve: &Curve, t: f64, from_left: bool, out: &mut [Vec3; 2]) -> Result<()> {
-    if let Some(values) = checked_or_ignored(curve.evaluate(k, t, 1, from_left, true), k.fixes.planar_path_sweep_statuses)? {
+fn evaluate_keep(
+    k: &Kernel,
+    curve: &Curve,
+    t: f64,
+    from_left: bool,
+    out: &mut [Vec3; 2],
+) -> Result<()> {
+    if let Some(values) = checked_or_ignored(
+        curve.evaluate(k, t, 1, from_left, true),
+        k.fixes.planar_path_sweep_statuses,
+    )? {
         for (target, value) in out.iter_mut().zip(values) {
             *target = value;
         }
@@ -69,8 +80,17 @@ fn evaluate_keep(k: &Kernel, curve: &Curve, t: f64, from_left: bool, out: &mut [
 }
 
 /// `CreateExtendedCurve(dist, end, SM_CT_G1, out)` whose ignored status leaves `out`.
-fn extend_into(checked: bool, curve: &BSplineCurve, distance: f64, end: CurveEnd, out: &mut Option<BSplineCurve>) -> Result<()> {
-    if let Some(Some(next)) = checked_or_ignored(curve.create_extended_curve_by_distance(distance, end, ContinuityType::G1), checked)? {
+fn extend_into(
+    checked: bool,
+    curve: &BSplineCurve,
+    distance: f64,
+    end: CurveEnd,
+    out: &mut Option<BSplineCurve>,
+) -> Result<()> {
+    if let Some(Some(next)) = checked_or_ignored(
+        curve.create_extended_curve_by_distance(distance, end, ContinuityType::G1),
+        checked,
+    )? {
         *out = Some(next);
     }
     Ok(())
@@ -78,7 +98,9 @@ fn extend_into(checked: bool, curve: &BSplineCurve, distance: f64, end: CurveEnd
 
 /// `CreateLineSegment(3, start, end, out)` whose ignored status leaves `out`.
 fn line_into(checked: bool, start: Vec3, end: Vec3, out: &mut Option<BSplineCurve>) -> Result<()> {
-    if let Some(line) = checked_or_ignored(BSplineCurve::create_line_segment(3, start, end), checked)? {
+    if let Some(line) =
+        checked_or_ignored(BSplineCurve::create_line_segment(3, start, end), checked)?
+    {
         *out = Some(line);
     }
     Ok(())
@@ -94,7 +116,11 @@ fn profile_closes(k: &Kernel, profiles: &[Curve], tol: f64) -> Result<bool> {
         ends.push(curve.evaluate_point(k, domain.min())?);
         ends.push(curve.evaluate_point(k, domain.max())?);
     }
-    Ok(ends.iter().enumerate().all(|(i, end)| ends.iter().enumerate().any(|(j, other)| j != i && end.distance(*other) < tol)))
+    Ok(ends.iter().enumerate().all(|(i, end)| {
+        ends.iter()
+            .enumerate()
+            .any(|(j, other)| j != i && end.distance(*other) < tol)
+    }))
 }
 
 /// Whether `SweepProfilesAlongPath` asks `CreateCurveSweep` for caps: always upstream.
@@ -144,7 +170,20 @@ fn sweep_profiles_along_path(
     let mut primitive = PrimitiveCreation::new(Some(region), 0, false);
     let profiles: Vec<Option<Curve>> = profiles.iter().map(|c| Some(c.clone())).collect();
     checked_or_ignored(
-        primitive.create_curve_sweep(a, brep, &profiles, &path, None, None, tol, options, false, &mut start_faces, &mut side_faces, &mut end_faces),
+        primitive.create_curve_sweep(
+            a,
+            brep,
+            &profiles,
+            &path,
+            None,
+            None,
+            tol,
+            options,
+            false,
+            &mut start_faces,
+            &mut side_faces,
+            &mut end_faces,
+        ),
         checked,
     )?;
 
@@ -172,8 +211,29 @@ fn trim_both(
     let [before, after] = breps;
     let checked = a.kernel(before)?.fixes.planar_path_sweep_statuses;
     let [reference1, reference2] = references;
-    checked_or_ignored(a.project_and_trim(before, cutting, normal, reference2, TrimType::DeletePoint, tol), checked)?;
-    checked_or_ignored(a.project_and_trim(after, cutting, normal, reference1, TrimType::DeletePoint, tol), checked).map(|_| ())
+    checked_or_ignored(
+        a.project_and_trim(
+            before,
+            cutting,
+            normal,
+            reference2,
+            TrimType::DeletePoint,
+            tol,
+        ),
+        checked,
+    )?;
+    checked_or_ignored(
+        a.project_and_trim(
+            after,
+            cutting,
+            normal,
+            reference1,
+            TrimType::DeletePoint,
+            tol,
+        ),
+        checked,
+    )
+    .map(|_| ())
 }
 
 /// Compute the normal only before the first operation that consumes it.
@@ -245,18 +305,37 @@ impl PrimitiveCreation {
         owned: &mut Vec<BrepId>,
     ) -> Result<BrepId> {
         let checked = a.kernel(context_of)?.fixes.planar_path_sweep_statuses;
-        let first_path = paths.first().ok_or_else(|| SolidError::invalid_input(OP, "no path curves"))?;
-        let last_path = paths.last().ok_or_else(|| SolidError::invalid_input(OP, "no path curves"))?;
+        let first_path = paths
+            .first()
+            .ok_or_else(|| SolidError::invalid_input(OP, "no path curves"))?;
+        let last_path = paths
+            .last()
+            .ok_or_else(|| SolidError::invalid_input(OP, "no path curves"))?;
         let mut bspline_paths = Vec::with_capacity(paths.len());
         for path in paths {
-            bspline_paths.push(as_bspline(path).ok_or_else(|| SolidError::invalid_input(OP, "path curve is not a B-spline"))?);
+            bspline_paths
+                .push(as_bspline(path).ok_or_else(|| {
+                    SolidError::invalid_input(OP, "path curve is not a B-spline")
+                })?);
         }
 
         // Determine whether path curves form a closed and periodic loop.
         let mut start_pv = [Vec3::UNDEF; 2];
         let mut end_pv = [Vec3::UNDEF; 2];
-        evaluate_keep(a.kernel(context_of)?, first_path, first_path.natural_interval().min(), true, &mut start_pv)?;
-        evaluate_keep(a.kernel(context_of)?, last_path, last_path.natural_interval().max(), true, &mut end_pv)?;
+        evaluate_keep(
+            a.kernel(context_of)?,
+            first_path,
+            first_path.natural_interval().min(),
+            true,
+            &mut start_pv,
+        )?;
+        evaluate_keep(
+            a.kernel(context_of)?,
+            last_path,
+            last_path.natural_interval().max(),
+            true,
+            &mut end_pv,
+        )?;
         let [start_point, start_tangent] = start_pv;
         let [end_point, end_tangent] = end_pv;
         let closed = start_point.distance(end_point) < tol;
@@ -271,7 +350,10 @@ impl PrimitiveCreation {
                 profile.calculate_bounding_box(
                     k,
                     &profile.natural_interval(),
-                    BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() },
+                    BoundingBoxRequest {
+                        normal: true,
+                        ..BoundingBoxRequest::default()
+                    },
                     true,
                 ),
                 checked,
@@ -289,7 +371,13 @@ impl PrimitiveCreation {
 
         // Extend all the path curves at start and end to make sure sweeps go past corner
         let extended = if checked {
-            super::super::p1::extend_path_curves_impl(&bspline_paths, closed, periodic, extend, true)?
+            super::super::p1::extend_path_curves_impl(
+                &bspline_paths,
+                closed,
+                periodic,
+                extend,
+                true,
+            )?
         } else {
             extend_path_curves_with_kernel(k, &bspline_paths, closed, periodic, extend)?
         };
@@ -297,8 +385,14 @@ impl PrimitiveCreation {
         // A plane normal is only needed at a mitre. A single straight path has
         // no unique normal (`ComputeCrvsNormal` returns SM_ERR) and needs none.
         // Legacy mode retains the original eager call and undefined fallback.
-        let mut path_normal =
-            if checked { None } else { Some(ignored(crate::curve::curve::p3::compute_crvs_normal(k, paths))?.unwrap_or(Vec3::UNDEF)) };
+        let mut path_normal = if checked {
+            None
+        } else {
+            Some(
+                ignored(crate::curve::curve::p3::compute_crvs_normal(k, paths))?
+                    .unwrap_or(Vec3::UNDEF),
+            )
+        };
 
         // Prepare for loop where we position profile curves, sweep, and trim
         let mut new_breps: Vec<BrepId> = Vec::new();
@@ -326,7 +420,10 @@ impl PrimitiveCreation {
                 tol,
                 &Curve::from(extended_path.clone()),
                 &mut new_profiles,
-                checked || a.kernel(context_of)?.fixes.planar_path_profile_placement_statuses,
+                checked
+                    || a.kernel(context_of)?
+                        .fixes
+                        .planar_path_profile_placement_statuses,
                 paths,
             )?;
 
@@ -335,7 +432,16 @@ impl PrimitiveCreation {
             owned.push(after_brep);
             let cap_this_start = ii == 0 && !closed && cap_start;
             let cap_this_end = ii == paths.len() - 1 && !closed && cap_end;
-            sweep_profiles_along_path(a, &new_profiles, extended_path, tol, cap_this_start, cap_this_end, move_profile_center_to_path, after_brep)?;
+            sweep_profiles_along_path(
+                a,
+                &new_profiles,
+                extended_path,
+                tol,
+                cap_this_start,
+                cap_this_end,
+                move_profile_center_to_path,
+                after_brep,
+            )?;
             new_breps.push(after_brep);
 
             // The first segment only records its derivatives; later ones cut both
@@ -344,13 +450,17 @@ impl PrimitiveCreation {
                 first_brep = Some(after_brep);
                 first_pv = after;
             } else if !before[1].is_parallel_to(after[1], 2.0) {
-                let path_normal = path_plane_normal(a.kernel(context_of)?, paths, &mut path_normal)?;
+                let path_normal =
+                    path_plane_normal(a.kernel(context_of)?, paths, &mut path_normal)?;
                 // Average the derivatives to determine cutting plane normal.
                 let mut average = (-before[1]) + after[1];
                 average = average.unitize_or_z();
 
                 // An inner corner flips the average direction to extend correctly.
-                if let Some(angle) = checked_or_ignored(path_normal.ccw_angle_between(-before[1], after[1]), checked)? {
+                if let Some(angle) = checked_or_ignored(
+                    path_normal.ccw_angle_between(-before[1], after[1]),
+                    checked,
+                )? {
                     angle_between = angle;
                 }
                 angle_between = rad_to_deg(angle_between);
@@ -362,12 +472,21 @@ impl PrimitiveCreation {
                 // average derivative, then extended backwards.
                 let cutting_point = after[0] + (average * extend);
                 line_into(checked, after[0], cutting_point, &mut cut_line)?;
-                let line = cut_line.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                let line = cut_line
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 extend_into(checked, line, extend, CurveEnd::Start, &mut temp_cutting)?;
 
                 cutting = None;
-                let previous = ii.checked_sub(1).and_then(|i| paths.get(i)).ok_or_else(|| SolidError::sm_err(OP))?;
-                if path.is_linear(a.kernel(context_of)?, tol, false)?.linear && previous.is_linear(a.kernel(context_of)?, tol, false)?.linear {
+                let previous = ii
+                    .checked_sub(1)
+                    .and_then(|i| paths.get(i))
+                    .ok_or_else(|| SolidError::sm_err(OP))?;
+                if path.is_linear(a.kernel(context_of)?, tol, false)?.linear
+                    && previous
+                        .is_linear(a.kernel(context_of)?, tol, false)?
+                        .linear
+                {
                     cutting.clone_from(&temp_cutting);
                 } else {
                     // Intersect the temp cutting curve with every intersection curve
@@ -376,15 +495,24 @@ impl PrimitiveCreation {
                     // `pBrepBefore->BrepIntersect(crContext, pBrepAfter, ..)`: the faces'
                     // caches, UV trim curves and classifications are made on their own
                     // B-reps (`after_brep` is of `context_of`'s context)
-                    let intersection_search = a.with_breps_mut(before_id, after_brep, |k, before, after, _, _, _, _| {
-                        crate::topology::brep::p1::brep_intersect_mut(k, before, after, tol, 2.0, false)
-                    });
+                    let intersection_search =
+                        a.with_breps_mut(before_id, after_brep, |k, before, after, _, _, _, _| {
+                            crate::topology::brep::p1::brep_intersect_mut(
+                                k, before, after, tol, 2.0, false,
+                            )
+                        });
                     // fork c8f6a31: SER(pBrepBefore->BrepIntersect(..)).
-                    let intersections = if checked { Some(intersection_search?) } else { ignored(intersection_search)? }
-                        .map(|(curves, _)| curves)
-                        .unwrap_or_default();
+                    let intersections = if checked {
+                        Some(intersection_search?)
+                    } else {
+                        ignored(intersection_search)?
+                    }
+                    .map(|(curves, _)| curves)
+                    .unwrap_or_default();
                     if intersections.len() > 1 {
-                        let temp = temp_cutting.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                        let temp = temp_cutting
+                            .as_ref()
+                            .ok_or_else(|| SolidError::null_pointer(OP))?;
                         let temp = Curve::from(temp.clone());
                         let mut best = Vec3::UNDEF;
                         let mut best2 = Vec3::UNDEF;
@@ -394,7 +522,10 @@ impl PrimitiveCreation {
                             let options = CurveSolveOptions {
                                 target_distance: None,
                                 opt_vectors: None,
-                                handles: [Some(PathCurve(0, temp.natural_interval())), Some(PathCurve(1, intersection.natural_interval()))],
+                                handles: [
+                                    Some(PathCurve(0, temp.natural_interval())),
+                                    Some(PathCurve(1, intersection.natural_interval())),
+                                ],
                             };
                             let search = temp.global_curve_solve(
                                 a.kernel(context_of)?,
@@ -407,21 +538,31 @@ impl PrimitiveCreation {
                                 SolutionRequested::Single,
                             );
                             // fork c8f6a31: SER(pTempCuttingCrv->GlobalCurveSolve(..)).
-                            let solutions = if checked { Some(search?) } else { ignored(search)? };
+                            let solutions = if checked {
+                                Some(search?)
+                            } else {
+                                ignored(search)?
+                            };
                             let Some(solutions) = solutions else {
                                 continue;
                             };
                             for index in 0..solutions.len() {
                                 let solution = solutions.get_at(index)?;
                                 let on_line = match solution.start.param(0) {
-                                    Ok(t) => checked_or_ignored(temp.evaluate_point(a.kernel(context_of)?, t), checked)?.unwrap_or(Vec3::UNDEF),
+                                    Ok(t) => checked_or_ignored(
+                                        temp.evaluate_point(a.kernel(context_of)?, t),
+                                        checked,
+                                    )?
+                                    .unwrap_or(Vec3::UNDEF),
                                     Err(e) if checked => return Err(e),
                                     Err(_) => Vec3::UNDEF,
                                 };
                                 let on_intersection = match solution.start.param(1) {
-                                    Ok(t) => {
-                                        checked_or_ignored(intersection.evaluate_point(a.kernel(context_of)?, t), checked)?.unwrap_or(Vec3::UNDEF)
-                                    }
+                                    Ok(t) => checked_or_ignored(
+                                        intersection.evaluate_point(a.kernel(context_of)?, t),
+                                        checked,
+                                    )?
+                                    .unwrap_or(Vec3::UNDEF),
                                     Err(e) if checked => return Err(e),
                                     Err(_) => Vec3::UNDEF,
                                 };
@@ -440,7 +581,10 @@ impl PrimitiveCreation {
                                 }
                             }
                         }
-                        if best.is_initialized() && best2.is_initialized() && best.distance(best2) > tol * 10.0 {
+                        if best.is_initialized()
+                            && best2.is_initialized()
+                            && best.distance(best2) > tol * 10.0
+                        {
                             let mut line = None;
                             line_into(checked, best, best2, &mut line)?;
                             let mut line = line.ok_or_else(|| SolidError::null_pointer(OP))?;
@@ -463,7 +607,14 @@ impl PrimitiveCreation {
                     let reference1 = before[0] + (-before[1] * 0.1);
                     let reference2 = after[0] + (after[1] * 0.1);
                     let before_id = before_brep.ok_or_else(|| SolidError::null_pointer(OP))?;
-                    trim_both(a, [before_id, after_brep], curve, path_normal, [reference1, reference2], tol)?;
+                    trim_both(
+                        a,
+                        [before_id, after_brep],
+                        curve,
+                        path_normal,
+                        [reference1, reference2],
+                        tol,
+                    )?;
                 }
             }
 
@@ -481,11 +632,15 @@ impl PrimitiveCreation {
 
                 // tangent continuous paths need no trim
                 if !before[1].is_parallel_to(after[1], 2.0) {
-                    let path_normal = path_plane_normal(a.kernel(context_of)?, paths, &mut path_normal)?;
+                    let path_normal =
+                        path_plane_normal(a.kernel(context_of)?, paths, &mut path_normal)?;
                     before[1] = before[1].unitize_or_z();
                     after[1] = after[1].unitize_or_z();
                     let mut average = (-before[1]) + after[1];
-                    if let Some(angle) = checked_or_ignored(path_normal.ccw_angle_between(-before[1], after[1]), checked)? {
+                    if let Some(angle) = checked_or_ignored(
+                        path_normal.ccw_angle_between(-before[1], after[1]),
+                        checked,
+                    )? {
                         angle_between = angle;
                     }
                     angle_between = rad_to_deg(angle_between);
@@ -496,19 +651,39 @@ impl PrimitiveCreation {
                     // the cutting line runs 50 along the average and back
                     let cutting_point = after[0] + (average * 50.0);
                     line_into(checked, after[0], cutting_point, &mut cut_line)?;
-                    let line = cut_line.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let line = cut_line
+                        .as_ref()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     extend_into(checked, line, 50.0, CurveEnd::Start, &mut cutting)?;
-                    let curve = cutting.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let curve = cutting
+                        .as_ref()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
 
                     let before_id = before_brep.ok_or_else(|| SolidError::null_pointer(OP))?;
                     let (reference1, reference2) = if before_id == after_id {
-                        (before[0] + (before[1] * 10.0), after[0] + (-after[1] * 10.0))
+                        (
+                            before[0] + (before[1] * 10.0),
+                            after[0] + (-after[1] * 10.0),
+                        )
                     } else {
-                        (before[0] + (-before[1] * 30.0), after[0] + (after[1] * 30.0))
+                        (
+                            before[0] + (-before[1] * 30.0),
+                            after[0] + (after[1] * 30.0),
+                        )
                     };
                     if before_id == after_id {
                         checked_or_ignored(a.stitch_faces(before_id, 0.01), checked)?;
-                        checked_or_ignored(a.project_and_trim(before_id, curve, path_normal, reference2, TrimType::Split, tol), checked)?;
+                        checked_or_ignored(
+                            a.project_and_trim(
+                                before_id,
+                                curve,
+                                path_normal,
+                                reference2,
+                                TrimType::Split,
+                                tol,
+                            ),
+                            checked,
+                        )?;
                         let mut remove = Vec::new();
                         let brep = a.brep(before_id)?;
                         for edge in crate::topology::brep::p1::edges(brep, None)? {
@@ -517,9 +692,19 @@ impl PrimitiveCreation {
                             }
                         }
                         checked_or_ignored(a.remove_faces(before_id, &remove), checked)?;
-                        checked_or_ignored(a.remove_topological_edges_and_vertices(before_id), checked)?;
+                        checked_or_ignored(
+                            a.remove_topological_edges_and_vertices(before_id),
+                            checked,
+                        )?;
                     } else {
-                        trim_both(a, [before_id, after_id], curve, path_normal, [reference1, reference2], tol)?;
+                        trim_both(
+                            a,
+                            [before_id, after_id],
+                            curve,
+                            path_normal,
+                            [reference1, reference2],
+                            tol,
+                        )?;
                     }
                 }
             }
@@ -558,7 +743,9 @@ impl PrimitiveCreation {
         let solid_intent = closed || (cap_start && cap_end);
         let manifold = a.is_manifold_solid(sweep)?;
         if solid_intent && manifold {
-            if let Err(e) = a.with_primitive_brep(sweep, crate::topology::brep::p1::set_region_is_void_flags_for_nested_solids) {
+            if let Err(e) = a.with_primitive_brep(sweep, |k, b| {
+                crate::topology::brep::p1::set_region_is_void_flags_for_nested_solids(k, b)
+            }) {
                 if !checked {
                     a.delete_brep(sweep);
                 }
@@ -594,16 +781,25 @@ mod tests {
     fn segment(a: [f64; 3], b: [f64; 3]) -> Curve {
         let [ax, ay, az] = a;
         let [bx, by, bz] = b;
-        Curve::from(api_curves::create_line_segment(Point3::new(ax, ay, az), Point3::new(bx, by, bz)).expect("segment"))
+        Curve::from(
+            api_curves::create_line_segment(Point3::new(ax, ay, az), Point3::new(bx, by, bz))
+                .expect("segment"),
+        )
     }
 
     /// An open profile wire asks for no caps with the opt-in (upstream always asks, and
     /// its cap fails); a closed one still does, and the open profile sweeps to a sheet.
     #[test]
     fn issue_837_open_profile_sweeps_without_caps() {
-        let open = [segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]), segment([1.0, 0.0, 0.0], [1.0, 1.0, 0.0])];
-        let closed =
-            [segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]), segment([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]), segment([1.0, 1.0, 0.0], [0.0, 0.0, 0.0])];
+        let open = [
+            segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            segment([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
+        ];
+        let closed = [
+            segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            segment([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
+            segment([1.0, 1.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
         let mut k = Kernel::default();
         assert!(cap_profile_ends(&k, &open, 1e-6).unwrap());
         k.fixes.planar_path_uncapped_open_profiles = true;
@@ -613,7 +809,14 @@ mod tests {
         assert!(cap_profile_ends(&k, &closed, 1e-6).unwrap());
 
         let path = segment([0.0, 0.0, 0.0], [0.0, 0.0, 5.0]);
-        let sheet = crate::sweep::api_brep::create_sweep_along_planar_path(&mut k, &[&open[0], &open[1]], &[&path], false, 3).unwrap();
+        let sheet = crate::sweep::api_brep::create_sweep_along_planar_path(
+            &mut k,
+            &[&open[0], &open[1]],
+            &[&path],
+            false,
+            3,
+        )
+        .unwrap();
         assert_eq!(sheet.face_list().len(), 2);
         assert!(!crate::topology::brep::p2::is_manifold_solid(&sheet).unwrap());
     }

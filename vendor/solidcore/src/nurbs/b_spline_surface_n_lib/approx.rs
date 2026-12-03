@@ -55,10 +55,20 @@ impl BSplineSurface {
     /// `InvalidInput` when `points` holds fewer than `num_rows * num_columns` points;
     /// `SM_ERR` when the fit fails (no rows or columns, fewer rows or columns than the
     /// degree plus one, a degenerate grid).
-    pub fn approximate_points(points: &[Point3], num_rows: u64, num_columns: u64, u_degree: u64, v_degree: u64) -> Result<Self> {
-        let rows = usize::try_from(num_rows).map_err(|_| SolidError::invalid_input(OP, "too many rows"))?;
-        let cols = usize::try_from(num_columns).map_err(|_| SolidError::invalid_input(OP, "too many columns"))?;
-        let count = rows.checked_mul(cols).ok_or_else(|| SolidError::invalid_input(OP, "rows times columns overflows"))?;
+    pub fn approximate_points(
+        points: &[Point3],
+        num_rows: u64,
+        num_columns: u64,
+        u_degree: u64,
+        v_degree: u64,
+    ) -> Result<Self> {
+        let rows = usize::try_from(num_rows)
+            .map_err(|_| SolidError::invalid_input(OP, "too many rows"))?;
+        let cols = usize::try_from(num_columns)
+            .map_err(|_| SolidError::invalid_input(OP, "too many columns"))?;
+        let count = rows
+            .checked_mul(cols)
+            .ok_or_else(|| SolidError::invalid_input(OP, "rows times columns overflows"))?;
         if points.len() < count {
             return Err(SolidError::invalid_input(OP, "fewer points than the grid"));
         }
@@ -78,7 +88,8 @@ impl BSplineSurface {
         let (Some(n), Some(m)) = (rows.checked_sub(1), cols.checked_sub(1)) else {
             return Err(SolidError::sm_err(OP));
         };
-        let surface = lst_sq_approx(&grid, n, m, p, q, ParamMethod::ChordLength).map_err(SolidError::nl_ser(OP))?;
+        let surface = lst_sq_approx(&grid, n, m, p, q, ParamMethod::ChordLength)
+            .map_err(SolidError::nl_ser(OP))?;
 
         // set output
         Ok(Self::from_gw_nurb(&surface))
@@ -110,8 +121,17 @@ mod tests {
 
     #[test]
     fn short_and_empty_grids_fail() {
-        assert!(matches!(BSplineSurface::approximate_points(&grid(3, 3), 4, 4, 3, 3), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(BSplineSurface::approximate_points(&[], 0, 4, 3, 3), Err(SolidError::Upstream { .. })));
-        assert!(matches!(BSplineSurface::approximate_points(&grid(3, 7), 3, 7, 3, 3), Err(SolidError::Upstream { .. })));
+        assert!(matches!(
+            BSplineSurface::approximate_points(&grid(3, 3), 4, 4, 3, 3),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            BSplineSurface::approximate_points(&[], 0, 4, 3, 3),
+            Err(SolidError::Upstream { .. })
+        ));
+        assert!(matches!(
+            BSplineSurface::approximate_points(&grid(3, 7), 3, 7, 3, 3),
+            Err(SolidError::Upstream { .. })
+        ));
     }
 }

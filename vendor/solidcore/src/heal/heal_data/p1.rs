@@ -59,7 +59,9 @@
 
 use crate::error::{Result, SolidError};
 use crate::geom::context::{MarkLock, ALL_MARKS};
-use crate::heal::face_props::{HealerOpType, LoopObject, MixedLinkType, PropStage, SM_ERR_NOTYET_HEAL_FACE, SS_NONE};
+use crate::heal::face_props::{
+    HealerOpType, LoopObject, MixedLinkType, PropStage, SM_ERR_NOTYET_HEAL_FACE, SS_NONE,
+};
 use crate::kernel::Kernel;
 use crate::math::BIG_DOUBLE;
 use crate::topology::edge::NotifyEnv;
@@ -176,7 +178,10 @@ pub struct HealBrepTargets<'a> {
 /// those of [`HealData::heal_brep`] (`SmBrep::HealBrep` ignores every status but `Unported`).
 pub fn api_heal_brep(k: &mut Kernel, b: Option<&mut Brep>) -> Result<()> {
     let Some(b) = b else {
-        return Err(SolidError::invalid_input("heal::heal_data::p1::api_heal_brep", "no B-rep"));
+        return Err(SolidError::invalid_input(
+            "heal::heal_data::p1::api_heal_brep",
+            "no B-rep",
+        ));
     };
     brep_heal_brep(k, b, HealerOpType::All)?;
     // (not upstream: the port's cached topology fields, true for the caller)
@@ -275,7 +280,8 @@ impl<O: LoopObject> HealData<O> {
 
         // Add FaceProps to NotYetFaceProps List - memory ownership moves with this
         // pointer
-        self.not_yet_face_props.add(&mut self.face_props, props, true)?;
+        self.not_yet_face_props
+            .add(&mut self.face_props, props, true)?;
         Ok(())
     }
 
@@ -340,7 +346,12 @@ impl<O: LoopObject> HealData<O> {
     /// [`SolidError::InvalidInput`] for props without a face (see the module
     /// deviations) or where upstream dereferences null; [`SolidError::Unported`] from
     /// the stage 2 props (`SmFace::HasSeamProblem` for a closed surface).
-    pub fn cache_face_props_stage2(&mut self, k: &Kernel, b: &mut Brep, _this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_face_props_stage2(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        _this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         // init output
         let mut new_probs = false;
 
@@ -362,51 +373,72 @@ impl<O: LoopObject> HealData<O> {
                 let Some(face) = p.face else {
                     return Err(no_face());
                 };
-                ignore_status(p.set_props_with_query_gaps(k, b, PropStage::Stage2, face, ii as u64, done_heal_op))?;
+                ignore_status(p.set_props_with_query_gaps(
+                    k,
+                    b,
+                    PropStage::Stage2,
+                    face,
+                    ii as u64,
+                    done_heal_op,
+                ))?;
             }
 
             // count the kinds of faces that force healing checks later on
-            let (sheet, poles_link, flat, missing, crossed_pole, crossed, near_miss) =
-                (p.sheet, p.poles_link, p.bad_flat_corners, p.bad_missing_seam, p.bad_crossed_pole, p.bad_crossed_seam, p.bad_near_miss_seam);
+            let (sheet, poles_link, flat, missing, crossed_pole, crossed, near_miss) = (
+                p.sheet,
+                p.poles_link,
+                p.bad_flat_corners,
+                p.bad_missing_seam,
+                p.bad_crossed_pole,
+                p.bad_crossed_seam,
+                p.bad_near_miss_seam,
+            );
 
             // SheetFace List
             if sheet != MixedLinkType::NoProp {
-                self.face_props_sheets.add(&mut self.face_props, id, sheet)?;
+                self.face_props_sheets
+                    .add(&mut self.face_props, id, sheet)?;
             }
 
             // NoVertex_Poles Face List - not a problem when pole is not 'in' or 'on'
             // Face
             if poles_link != MixedLinkType::NoProp {
-                self.face_props_no_vertex_pole.add(&mut self.face_props, id, poles_link)?;
+                self.face_props_no_vertex_pole
+                    .add(&mut self.face_props, id, poles_link)?;
             }
 
             // FlatCorners Face List
             if flat != 0 {
-                self.bad_face_props_flat_corner.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_flat_corner
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
 
             // Missing Seam List
             if missing.code() != 0 {
-                self.bad_face_props_missing_seam.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_missing_seam
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
 
             // Crossed Pole List
             if crossed_pole.code() != 0 {
-                self.bad_face_props_crossed_pole.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_crossed_pole
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
 
             // Crossed Seam List
             if crossed.code() != 0 {
-                self.bad_face_props_crossed_seam.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_crossed_seam
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
 
             // Near Miss Seam List
             if near_miss.code() != 0 {
-                self.bad_face_props_near_miss_seam.add(&mut self.face_props, id, true)?;
+                self.bad_face_props_near_miss_seam
+                    .add(&mut self.face_props, id, true)?;
                 new_probs = true;
             }
         }
@@ -481,7 +513,8 @@ impl<O: LoopObject> HealData<O> {
             };
 
             // skip faces (after counting them) whose faceuses are already marked
-            if marks.is_marked(k, Entity::Faceuse(up_faceuse), sheet_mark_type) || marks.is_marked(k, Entity::Faceuse(down_faceuse), sheet_mark_type)
+            if marks.is_marked(k, Entity::Faceuse(up_faceuse), sheet_mark_type)
+                || marks.is_marked(k, Entity::Faceuse(down_faceuse), sheet_mark_type)
             {
                 // mark this face as a bad FaceSheet
                 let sheet = sheet_value(b, up_faceuse, down_faceuse)?;
@@ -492,8 +525,16 @@ impl<O: LoopObject> HealData<O> {
             // ClosureTraversal has no native error return on a consistent
             // graph. Its Rust link/lock refusals must still propagate.
             // Check up and down faceuse shell closures.
-            let up_closed = closure_traversal(k, b, marks, up_faceuse, mark_lock, Some(&mut up_faceuses))?;
-            let down_closed = closure_traversal(k, b, marks, down_faceuse, mark_lock, Some(&mut down_faceuses))?;
+            let up_closed =
+                closure_traversal(k, b, marks, up_faceuse, mark_lock, Some(&mut up_faceuses))?;
+            let down_closed = closure_traversal(
+                k,
+                b,
+                marks,
+                down_faceuse,
+                mark_lock,
+                Some(&mut down_faceuses),
+            )?;
 
             // locals
             let up_shell = eu1::faceuse_shell(b, up_faceuse)?;
@@ -502,7 +543,9 @@ impl<O: LoopObject> HealData<O> {
             // iter UpFaceuses looking for any faces also in DownFaceuses (in linear
             // time)
             let mark_type = mark_lock.mark_type();
-            let has_common_elements = up_faceuses.iter().any(|&fu| marks.is_marked(k, Entity::Faceuse(fu), mark_type));
+            let has_common_elements = up_faceuses
+                .iter()
+                .any(|&fu| marks.is_marked(k, Entity::Faceuse(fu), mark_type));
 
             // when a SheetFace is actually a boundary between different shells (a
             // database error to fix) - fix it: make sure the Shells and Regions are
@@ -510,7 +553,9 @@ impl<O: LoopObject> HealData<O> {
             if up_closed && down_closed && !has_common_elements && up_shell == down_shell {
                 // fix - Split the Region on either side of the BadSheet into two
                 // different regions - increments mark again
-                let split = crate::topology::brep::p6::test_closure_split_region_attempt(k, b, marks, env, true, up_faceuse)?;
+                let split = crate::topology::brep::p6::test_closure_split_region_attempt(
+                    k, b, marks, env, true, up_faceuse,
+                )?;
                 // Bare call in SmHealData.cpp:4832: ignore the native SmStatus
                 // and retain its partial outputs. The outer Result still
                 // propagates Unported and Rust topology/resolver refusals.
@@ -557,7 +602,12 @@ impl<O: LoopObject> HealData<O> {
     /// [`SolidError::InvalidInput`] for props without a face (see the module
     /// deviations) or where upstream dereferences null; [`SolidError::Unported`] from
     /// the stage 3 props (`SmFace::ClassifyLoops`).
-    pub fn cache_face_props_stage3(&mut self, k: &Kernel, b: &mut Brep, _this_healer_op: HealerOpType) -> Result<bool> {
+    pub fn cache_face_props_stage3(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        _this_healer_op: HealerOpType,
+    ) -> Result<bool> {
         // init output
         let new_probs = false;
 
@@ -582,7 +632,12 @@ impl<O: LoopObject> HealData<O> {
                 let Some(face) = p.face else {
                     return Err(no_face());
                 };
-                if crate::topology::face::p3::is_closed_surface_with_vertex_loops(k, b, face, Some(&*p))? {
+                if crate::topology::face::p3::is_closed_surface_with_vertex_loops(
+                    k,
+                    b,
+                    face,
+                    Some(&*p),
+                )? {
                     continue;
                 }
             }
@@ -594,7 +649,14 @@ impl<O: LoopObject> HealData<O> {
                     return Err(no_face());
                 };
                 let face_index = p.face_index;
-                let rtn = p.set_props_with_query_gaps(k, b, PropStage::Stage3, face, face_index, done_heal_op);
+                let rtn = p.set_props_with_query_gaps(
+                    k,
+                    b,
+                    PropStage::Stage3,
+                    face,
+                    face_index,
+                    done_heal_op,
+                );
 
                 match rtn {
                     // When Face has NotYet supported problems
@@ -660,7 +722,8 @@ impl<O: LoopObject> HealData<O> {
 
             // BadUnpairedNoArea_Loop Face List
             if unpaired {
-                self.bad_face_props_unpaired_no_area_loop.add(fp, id, true)?;
+                self.bad_face_props_unpaired_no_area_loop
+                    .add(fp, id, true)?;
                 has_loop_prob = true;
             }
 
@@ -696,7 +759,13 @@ impl<O: LoopObject> HealData<O> {
     /// [`SolidError::InvalidInput`] for a target props without a face (upstream
     /// dereferences null); those of `SmFace::CreateUVTrimCurves`
     /// (`topology::face::p3::create_uv_trim_curves`) except `SmStatus` failures, which are ignored.
-    pub fn make_uv_trim_curves(&self, k: &Kernel, b: &mut Brep, make_uv_trim_curves: bool, _this_healer_op: HealerOpType) -> Result<()> {
+    pub fn make_uv_trim_curves(
+        &self,
+        k: &Kernel,
+        b: &mut Brep,
+        make_uv_trim_curves: bool,
+        _this_healer_op: HealerOpType,
+    ) -> Result<()> {
         // no work - no Faces or no new Faces
         let n = self.tgt_face_props.len();
         if n == 0 || n == self.old_face_cnt {
@@ -732,7 +801,12 @@ impl<O: LoopObject> HealData<O> {
     /// Those of `SmBrep::FindAndSetInfiniteRegion` (`topology.brep_p5`);
     /// [`SolidError::InvalidInput`] for a B-rep without regions (upstream dereferences
     /// null).
-    pub fn fix_infinite_region(&self, k: &mut Kernel, b: &mut Brep, _this_healer_op: HealerOpType) -> Result<()> {
+    pub fn fix_infinite_region(
+        &self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        _this_healer_op: HealerOpType,
+    ) -> Result<()> {
         // locals
         let regions = brep_regions_from_infinite(b)?;
         let Some(&infinite_region) = regions.first() else {
@@ -778,7 +852,13 @@ impl<O: LoopObject> HealData<O> {
 
 /// `pUpFaceuse->GetRegion() == pDownFaceuse->GetRegion() ? SM_MP_OKAY : SM_MP_FIXED`.
 fn sheet_value(b: &Brep, up: FaceuseId, down: FaceuseId) -> Result<MixedLinkType> {
-    Ok(if eu1::faceuse_region(b, up)? == eu1::faceuse_region(b, down)? { MixedLinkType::Okay } else { MixedLinkType::Fixed })
+    Ok(
+        if eu1::faceuse_region(b, up)? == eu1::faceuse_region(b, down)? {
+            MixedLinkType::Okay
+        } else {
+            MixedLinkType::Fixed
+        },
+    )
 }
 
 /// Resizes a histogram to `n` buckets and zeroes it (`SetSize(n)`, `SetAll(0)`).
@@ -790,7 +870,9 @@ fn reset_histogram(h: &mut Vec<u64>, n: usize) {
 /// The element `i` of a list, or [`SolidError::InvalidInput`] (upstream reads an
 /// `SmTArray` past its end).
 fn tgt<T: Copy>(v: &[T], i: usize) -> Result<T> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP, "list read past its end"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP, "list read past its end"))
 }
 
 /// The error for face props without a face where upstream would use it.
@@ -818,7 +900,11 @@ mod tests {
     }
 
     fn ids() -> (Vec<VertexId>, Vec<EdgeId>, Vec<FaceId>) {
-        ((0..3).map(VertexId::from_index).collect(), (0..2).map(EdgeId::from_index).collect(), (0..4).map(FaceId::from_index).collect())
+        (
+            (0..3).map(VertexId::from_index).collect(),
+            (0..2).map(EdgeId::from_index).collect(),
+            (0..4).map(FaceId::from_index).collect(),
+        )
     }
 
     #[test]
@@ -862,7 +948,13 @@ mod tests {
         assert!(!h.tgt_face_props.contains(&id));
         assert_eq!(h.tgt_faces.len(), 3);
         assert_eq!(h.not_yet_face_props.prob_array, vec![id]);
-        assert!(h.face_props.props(id).unwrap().props.bad_has_not_yet_prob.is_true());
+        assert!(h
+            .face_props
+            .props(id)
+            .unwrap()
+            .props
+            .bad_has_not_yet_prob
+            .is_true());
         // the not-yet list owns it: freeing the targets frees it
         h.free_targets();
         assert!(h.face_props.get(id).is_none());
@@ -875,10 +967,15 @@ mod tests {
         let mut b = Brep::default();
         let mut h: HealData<H> = HealData::with_targets(&v, &e, &f);
         h.old_face_cnt = 4;
-        assert!(!h.cache_face_props_stage2(&k, &mut b, HealerOpType::CacheFaceprops2).unwrap());
-        assert!(!h.cache_face_props_stage3(&k, &mut b, HealerOpType::CacheFaceprops3).unwrap());
+        assert!(!h
+            .cache_face_props_stage2(&k, &mut b, HealerOpType::CacheFaceprops2)
+            .unwrap());
+        assert!(!h
+            .cache_face_props_stage3(&k, &mut b, HealerOpType::CacheFaceprops3)
+            .unwrap());
         let mut b = Brep::default();
-        h.make_uv_trim_curves(&k, &mut b, true, HealerOpType::MakeUvtrimcurves).unwrap();
+        h.make_uv_trim_curves(&k, &mut b, true, HealerOpType::MakeUvtrimcurves)
+            .unwrap();
     }
 
     #[test]
@@ -899,7 +996,8 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::default();
         let mut h: HealData<H> = HealData::with_targets(&v, &e, &f);
-        h.make_uv_trim_curves(&k, &mut b, false, HealerOpType::MakeUvtrimcurves).unwrap();
+        h.make_uv_trim_curves(&k, &mut b, false, HealerOpType::MakeUvtrimcurves)
+            .unwrap();
         for (i, &id) in h.tgt_face_props.clone().iter().enumerate() {
             h.face_props.props_mut(id).unwrap().props.face = Some(FaceId::from_index(i as u32));
         }
@@ -913,8 +1011,18 @@ mod tests {
     fn heal_brep_and_api_entry_points() {
         let mut k = Kernel::default();
         let mut h: HealData<H> = HealData::new();
-        h.heal_brep(&mut k, None, HealerOpType::All, HealBrepTargets::default(), false).unwrap();
-        assert!(matches!(api_heal_brep(&mut k, None), Err(SolidError::InvalidInput { .. })));
+        h.heal_brep(
+            &mut k,
+            None,
+            HealerOpType::All,
+            HealBrepTargets::default(),
+            false,
+        )
+        .unwrap();
+        assert!(matches!(
+            api_heal_brep(&mut k, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // on a B-rep the whole-B-rep target lists are gathered (its one face) and the
         // heal sequence of heal_data_p3 runs past Fix_TolSizes (SmBrep::SetTolerance
         // raises the face's tolerance through SmFace::SetTolerance) past
@@ -922,14 +1030,26 @@ mod tests {
         // (query.brep) up to the SmStitch of heal.stitch_p1 (SmBrep::HealBrep passes
         // Unported through, ignoring every other status)
         let mut b = Brep::default();
-        let face = b.add_face_record(Face::new(ShellId::from_index(0))).unwrap();
+        let face = b
+            .add_face_record(Face::new(ShellId::from_index(0)))
+            .unwrap();
         assert!(api_heal_brep(&mut k, Some(&mut b)).is_ok());
-        let r = h.heal_brep(&mut k, Some(&mut b), HealerOpType::All, HealBrepTargets::default(), false);
+        let r = h.heal_brep(
+            &mut k,
+            Some(&mut b),
+            HealerOpType::All,
+            HealBrepTargets::default(),
+            false,
+        );
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })));
         assert_eq!(b.face(face).unwrap().tolerance, 1e-5);
         assert_eq!(h.tgt_faces, vec![face]);
         let (v, e, f) = ids();
-        let t = HealBrepTargets { vertices: Some(&v), edges: Some(&e), faces: Some(&f) };
+        let t = HealBrepTargets {
+            vertices: Some(&v),
+            edges: Some(&e),
+            faces: Some(&f),
+        };
         let r = h.heal_brep(&mut k, Some(&mut b), HealerOpType::All, t, false);
         // The sequence now runs: these synthetic target ids do not exist in b.
         assert!(matches!(r, Err(SolidError::NotFound { .. })));
@@ -947,7 +1067,15 @@ mod tests {
         let mut marks = Marks::default();
         let mut lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, ALL_MARKS).unwrap();
         let mut state = crate::topology::brep::p2::RegionNotifyState::new(&b);
-        h.fix_bad_sheets(&mut k, &mut b, &mut marks, &mut state.env(), &lock, HealerOpType::FixBadsheets).unwrap();
+        h.fix_bad_sheets(
+            &mut k,
+            &mut b,
+            &mut marks,
+            &mut state.env(),
+            &lock,
+            HealerOpType::FixBadsheets,
+        )
+        .unwrap();
         lock.release(std::slice::from_mut(&mut k.context)).unwrap();
         // a B-rep without regions: upstream dereferences the null infinite region
         let r = h.fix_infinite_region(&mut k, &mut b, HealerOpType::FixInfiniteRegions);

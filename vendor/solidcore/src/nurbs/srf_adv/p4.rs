@@ -67,7 +67,9 @@ use crate::nurbs::crv_basic::{curves_are_compatible, Boundary, Curve};
 use crate::nurbs::crv_fit::p1::approx_knots;
 use crate::nurbs::crv_tool::p2::make_compatible;
 use crate::nurbs::funcs_basic::CurveFunction;
-use crate::nurbs::geom::{dist_pt_pt, isect_line_line, normalize, pt_along_vector, vectors_angle, LineSeg, PI};
+use crate::nurbs::geom::{
+    dist_pt_pt, isect_line_line, normalize, pt_along_vector, vectors_angle, LineSeg, PI,
+};
 use crate::nurbs::index::{at, at2, oob, put, put2};
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{combine2_pts, float_op_is_bad, CPoint, FloatOp, MODEL_TOL};
@@ -90,7 +92,10 @@ const OP_CROSS: &str = "nurbs::srf_adv::p4::create_cross_boundary_deriv_crv";
 pub type Mat3 = [[f64; 3]; 3];
 
 fn bare(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: BARE_FLAG_REASON }
+    SolidError::InvalidInput {
+        operation,
+        reason: BARE_FLAG_REASON,
+    }
 }
 
 /// `CD[1]` of `cur` at `u` (`N_CrvDerivs` with `der = 1`), with `CD[0]`.
@@ -265,7 +270,13 @@ fn combine_coons(sa: &Surface, sb: &Surface, sc: &Surface, op: &'static str) -> 
     for i in 0..=idx.n {
         let mut row = Vec::with_capacity(idx.m + 1);
         for j in 0..=idx.m {
-            row.push(CPoint::translate_sum2(sa.cpt(i, j)?, 1.0, sb.cpt(i, j)?, -1.0, sc.cpt(i, j)?));
+            row.push(CPoint::translate_sum2(
+                sa.cpt(i, j)?,
+                1.0,
+                sb.cpt(i, j)?,
+                -1.0,
+                sc.cpt(i, j)?,
+            ));
         }
         net.push(row);
     }
@@ -288,7 +299,11 @@ fn combine_coons(sa: &Surface, sb: &Surface, sc: &Surface, op: &'static str) -> 
 /// # Errors
 ///
 /// Errors of [`extrude_crv`] ([`NlibCode::Geometry`] for a zero `v`).
-pub fn create_skin_srf_boundary_derivs(cur: &mut Curve, v: Vec3, bndy: Boundary) -> Result<Surface> {
+pub fn create_skin_srf_boundary_derivs(
+    cur: &mut Curve,
+    v: Vec3,
+    bndy: Boundary,
+) -> Result<Surface> {
     // Handle four cases.
     let dir = match bndy {
         Boundary::Left | Boundary::Right => Direction::U,
@@ -339,7 +354,11 @@ pub fn create_skin_srf_boundary_derivs(cur: &mut Curve, v: Vec3, bndy: Boundary)
 /// [`BARE_FLAG_REASON`] for upstream's sanity exit (an index past the knots) or
 /// overflow of the starting index `p + 1`;
 /// `InvalidInput` for knots that compare unordered.
-pub fn merge_knot_vectors(knr: &KnotVector<'_>, kns: &KnotVector<'_>, p: usize) -> Result<(Vec<f64>, Vec<f64>)> {
+pub fn merge_knot_vectors(
+    knr: &KnotVector<'_>,
+    kns: &KnotVector<'_>,
+    p: usize,
+) -> Result<(Vec<f64>, Vec<f64>)> {
     const OP: &str = OP_MERGE;
     let rk = knr.knots();
     let sk = kns.knots();
@@ -412,7 +431,10 @@ pub fn merge_knot_vectors(knr: &KnotVector<'_>, kns: &KnotVector<'_>, p: usize) 
             jj += 1;
         } else {
             // Unordered (NaN) knots: upstream loops forever.
-            return Err(SolidError::InvalidInput { operation: OP, reason: "knots compare unordered" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "knots compare unordered",
+            });
         }
     }
     Ok((xr, xs))
@@ -459,7 +481,11 @@ pub fn rotation_rate_of_change(traj: &Curve, u: f64, zsrc: ZSource<'_>) -> Resul
             // Save normalized Z.
             let m_z = Vec3::new(z0.x / mag, z0.y / mag, z0.z / mag);
             // With x = z/|z|, dx = z'/|z| - z*dot(z,z')/|z|**3.
-            let dm_z = Vec3::new(z1.x / mag - z0.x * d12 / mag3, z1.y / mag - z0.y * d12 / mag3, z1.z / mag - z0.z * d12 / mag3);
+            let dm_z = Vec3::new(
+                z1.x / mag - z0.x * d12 / mag3,
+                z1.y / mag - z0.y * d12 / mag3,
+                z1.z / mag - z0.z * d12 / mag3,
+            );
             (m_z, dm_z)
         }
         ZSource::Samples { z, prev, next } => {
@@ -475,7 +501,11 @@ pub fn rotation_rate_of_change(traj: &Curve, u: f64, zsrc: ZSource<'_>) -> Resul
                 Some((nz, nu)) => (nz, nu - u),
                 None => (z, 0.0),
             };
-            let dm_z = Vec3::new((f1.x - f2.x) / (du1 - du2), (f1.y - f2.y) / (du1 - du2), (f1.z - f2.z) / (du1 - du2));
+            let dm_z = Vec3::new(
+                (f1.x - f2.x) / (du1 - du2),
+                (f1.y - f2.y) / (du1 - du2),
+                (f1.z - f2.z) / (du1 - du2),
+            );
             (z, dm_z)
         }
     };
@@ -490,7 +520,11 @@ pub fn rotation_rate_of_change(traj: &Curve, u: f64, zsrc: ZSource<'_>) -> Resul
     // X = t'/|t'|.
     let x = Vec3::new(t1.x / mag, t1.y / mag, t1.z / mag);
     // dX = t''/|t'| - t' (t'.t'')/|t'|**3.
-    let dx = Vec3::new(t2.x / mag - t1.x * d12 / mag3, t2.y / mag - t1.y * d12 / mag3, t2.z / mag - t1.z * d12 / mag3);
+    let dx = Vec3::new(
+        t2.x / mag - t1.x * d12 / mag3,
+        t2.y / mag - t1.y * d12 / mag3,
+        t2.z / mag - t1.z * d12 / mag3,
+    );
 
     // dy = cross_product(z',x) + cross_product(z,x').
     let dy = Vec3::new(
@@ -498,7 +532,11 @@ pub fn rotation_rate_of_change(traj: &Curve, u: f64, zsrc: ZSource<'_>) -> Resul
         (dm_z.z * x.x - dm_z.x * x.z) + (m_z.z * dx.x - m_z.x * dx.z),
         (dm_z.x * x.y - dm_z.y * x.x) + (m_z.x * dx.y - m_z.y * dx.x),
     );
-    Ok([[dx.x, dy.x, dm_z.x], [dx.y, dy.y, dm_z.y], [dx.z, dy.z, dm_z.z]])
+    Ok([
+        [dx.x, dy.x, dm_z.x],
+        [dx.y, dy.y, dm_z.y],
+        [dx.z, dy.z, dm_z.z],
+    ])
 }
 
 // ---- N_SweepCrossTangentCrv ---------------------------------------------------------
@@ -513,14 +551,24 @@ pub fn rotation_rate_of_change(traj: &Curve, u: f64, zsrc: ZSource<'_>) -> Resul
 ///
 /// Errors of [`Curve::eval`] and [`approx_knots`]; `InvalidInput` for a cross
 /// section of degree zero or without a span longer than `NL_PTOL`.
-pub fn sweep_cross_tangent_crv(dtrajectory: Vec3, scale: Vec3, dscale: Vec3, rma: &Mat3, drma: &Mat3, cross_section: &Curve) -> Result<Curve> {
+pub fn sweep_cross_tangent_crv(
+    dtrajectory: Vec3,
+    scale: Vec3,
+    dscale: Vec3,
+    rma: &Mat3,
+    drma: &Mat3,
+    cross_section: &Curve,
+) -> Result<Curve> {
     const OP: &str = OP_SWEEP_CT;
     let pc = super::degree(cross_section.degree(), OP)?;
     let (nc, mc) = cross_section.array_sizes();
     let knt = cross_section.knot_vector()?;
     let uk = cross_section.knots();
     if pc == 0 {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "cross section of degree zero" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "cross section of degree zero",
+        });
     }
 
     // Count cross_section segments.
@@ -531,9 +579,15 @@ pub fn sweep_cross_tangent_crv(dtrajectory: Vec3, scale: Vec3, dscale: Vec3, rma
         }
     }
     if segment_count == 0 {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "cross section without a knot span" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "cross section without a knot span",
+        });
     }
-    let sample_count = pc.checked_mul(segment_count).and_then(|x| x.checked_add(1)).ok_or_else(|| oob(OP))?;
+    let sample_count = pc
+        .checked_mul(segment_count)
+        .and_then(|x| x.checked_add(1))
+        .ok_or_else(|| oob(OP))?;
     let mut cross_tangents = super::filled(sample_count, Vec3::ZERO, OP)?;
     let mut params = super::filled(sample_count, 0.0, OP)?;
 
@@ -580,10 +634,19 @@ pub fn sweep_cross_tangent_crv(dtrajectory: Vec3, scale: Vec3, dscale: Vec3, rma
 }
 
 /// One coordinate of `Tv + Mv C`: `dt + (sx*dr0 + dsx*rr0)*C.x + ... `.
-fn cross_tangent_row(dt: f64, scale: Vec3, dscale: Vec3, dr: [f64; 3], rr: [f64; 3], c: Vec3) -> f64 {
+fn cross_tangent_row(
+    dt: f64,
+    scale: Vec3,
+    dscale: Vec3,
+    dr: [f64; 3],
+    rr: [f64; 3],
+    c: Vec3,
+) -> f64 {
     let [dr0, dr1, dr2] = dr;
     let [rr0, rr1, rr2] = rr;
-    dt + (scale.x * dr0 + dscale.x * rr0) * c.x + (scale.y * dr1 + dscale.y * rr1) * c.y + (scale.z * dr2 + dscale.z * rr2) * c.z
+    dt + (scale.x * dr0 + dscale.x * rr0) * c.x
+        + (scale.y * dr1 + dscale.y * rr1) * c.y
+        + (scale.z * dr2 + dscale.z * rr2) * c.z
 }
 
 // ---- N_AdjustDerivSrf ---------------------------------------------------------------
@@ -598,7 +661,12 @@ fn cross_tangent_row(dt: f64, scale: Vec3, dscale: Vec3, dr: [f64; 3], rr: [f64;
 /// Errors of [`srf_extend_4d`] ([`NlibCode::Input`] when the strip is not Bezier in
 /// the extended direction); `InvalidInput` for [`Direction::UV`] where an extension
 /// is needed.
-pub fn adjust_deriv_srf(sur_p: &Surface, dir: Direction, cst: Boundary, usg: Boundary) -> Result<Surface> {
+pub fn adjust_deriv_srf(
+    sur_p: &Surface,
+    dir: Direction,
+    cst: Boundary,
+    usg: Boundary,
+) -> Result<Surface> {
     use Boundary::{Bottom, Left, Right, Top};
     // Prepare: sdr is the other direction (upstream NL_NO for anything else).
     let sdr = match dir {
@@ -606,7 +674,10 @@ pub fn adjust_deriv_srf(sur_p: &Surface, dir: Direction, cst: Boundary, usg: Bou
         Direction::V => Some(Direction::U),
         Direction::UV => None,
     };
-    let no_dir = || SolidError::InvalidInput { operation: OP_ADJ_DERIV, reason: "derivative strip direction is neither u nor v" };
+    let no_dir = || SolidError::InvalidInput {
+        operation: OP_ADJ_DERIV,
+        reason: "derivative strip direction is neither u nor v",
+    };
     let extend = |s: &Surface, d: Option<Direction>, whr: ExtendAt| -> Result<Surface> {
         match d {
             Some(d) => srf_extend_4d(s, d, whr, false),
@@ -662,12 +733,16 @@ pub fn adjust_weight_scale(pw: CPoint, qw: CPoint, rw: CPoint) -> Result<(f64, f
         let a_s = Vec3::new(wr * q.x, wr * q.y, wr * q.z);
         let ls1 = LineSeg::new(a_s, q - p, false);
         let ls2 = LineSeg::new(ps, qs - ps, false);
-        bs = isect_line_line(ls1, ls2)?.ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?.p;
+        bs = isect_line_line(ls1, ls2)?
+            .ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?
+            .p;
     }
 
     let ls1 = LineSeg::new(qs, rs - qs, false);
     let ls2 = LineSeg::new(Vec3::ZERO, bs - Vec3::ZERO, false);
-    let ds = isect_line_line(ls1, ls2)?.ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?.p;
+    let ds = isect_line_line(ls1, ls2)?
+        .ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?
+        .p;
 
     let d1 = dist_pt_pt(qs, ds);
     let d2 = dist_pt_pt(qs, rs);
@@ -695,7 +770,12 @@ pub fn adjust_weight_scale(pw: CPoint, qw: CPoint, rw: CPoint) -> Result<(f64, f
 /// [`Curve::insert_knot`] and [`Curve::refine`]; `InvalidInput` for curves with
 /// fewer than two control points or an end angle equal to `eps` (see the module
 /// notes).
-pub fn approx_cross_boundary_derivs(der_p: &mut Curve, ds: Vec3, de: Vec3, eps: f64) -> Result<Curve> {
+pub fn approx_cross_boundary_derivs(
+    der_p: &mut Curve,
+    ds: Vec3,
+    de: Vec3,
+    eps: f64,
+) -> Result<Curve> {
     const OP: &str = OP_APPROX;
 
     // Check if angular tolerance is maintained.
@@ -804,7 +884,10 @@ pub fn approx_cross_boundary_derivs(der_p: &mut Curve, ds: Vec3, de: Vec3, eps: 
         n += 2;
         vec![ts, te]
     } else {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "end angle equal to the tolerance (upstream uses an uninitialised knot)" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "end angle equal to the tolerance (upstream uses an uninitialised knot)",
+        });
     };
 
     let mut q = der_p.refine(&ux)?;
@@ -880,7 +963,16 @@ pub fn create_coons_boundary_crvs(bnd: &mut CoonsBoundary, cpf: bool) -> Result<
     let side = Side::Left;
 
     // Check rationality, parameter domains, and initialize constants.
-    let all = [&bnd.left, &bnd.right, &bnd.bottom, &bnd.top, &bnd.left_deriv, &bnd.right_deriv, &bnd.bottom_deriv, &bnd.top_deriv];
+    let all = [
+        &bnd.left,
+        &bnd.right,
+        &bnd.bottom,
+        &bnd.top,
+        &bnd.left_deriv,
+        &bnd.right_deriv,
+        &bnd.bottom_deriv,
+        &bnd.top_deriv,
+    ];
     if all.iter().any(|c| c.is_rational()) {
         return Err(SolidError::nlib(OP, NlibCode::Input));
     }
@@ -907,8 +999,18 @@ pub fn create_coons_boundary_crvs(bnd: &mut CoonsBoundary, cpf: bool) -> Result<
     let dv = ve - vs;
 
     // Make input data compatible in the B-spline sense.
-    make_four_compatible([&mut bnd.left, &mut bnd.right, &mut bnd.left_deriv, &mut bnd.right_deriv])?;
-    make_four_compatible([&mut bnd.bottom, &mut bnd.top, &mut bnd.bottom_deriv, &mut bnd.top_deriv])?;
+    make_four_compatible([
+        &mut bnd.left,
+        &mut bnd.right,
+        &mut bnd.left_deriv,
+        &mut bnd.right_deriv,
+    ])?;
+    make_four_compatible([
+        &mut bnd.bottom,
+        &mut bnd.top,
+        &mut bnd.bottom_deriv,
+        &mut bnd.top_deriv,
+    ])?;
     let aa = [&bnd.left, &bnd.right, &bnd.left_deriv, &bnd.right_deriv];
     let bb = [&bnd.bottom, &bnd.top, &bnd.bottom_deriv, &bnd.top_deriv];
 
@@ -1021,13 +1123,49 @@ pub fn create_coons_boundary_crvs(bnd: &mut CoonsBoundary, cpf: bool) -> Result<
     let t11w = CPoint::from_point(t11);
     let d1 = du * dv * one_9;
     let g = |w: &[Vec<CPoint>], i: usize, j: usize| at2(w, i, j, OP);
-    let x11 = CPoint::combine4(d1, t00w, 1.0, g(&tw, 1, 0)?, 1.0, g(&tw, 0, 1)?, -1.0, g(&tw, 0, 0)?);
+    let x11 = CPoint::combine4(
+        d1,
+        t00w,
+        1.0,
+        g(&tw, 1, 0)?,
+        1.0,
+        g(&tw, 0, 1)?,
+        -1.0,
+        g(&tw, 0, 0)?,
+    );
     put2(&mut tw, 1, 1, x11, OP)?;
-    let x21 = CPoint::combine4(-d1, t10w, 1.0, g(&tw, 3, 1)?, 1.0, g(&tw, 2, 0)?, -1.0, g(&tw, 3, 0)?);
+    let x21 = CPoint::combine4(
+        -d1,
+        t10w,
+        1.0,
+        g(&tw, 3, 1)?,
+        1.0,
+        g(&tw, 2, 0)?,
+        -1.0,
+        g(&tw, 3, 0)?,
+    );
     put2(&mut tw, 2, 1, x21, OP)?;
-    let x12 = CPoint::combine4(-d1, t01w, 1.0, g(&tw, 1, 3)?, 1.0, g(&tw, 0, 2)?, -1.0, g(&tw, 0, 3)?);
+    let x12 = CPoint::combine4(
+        -d1,
+        t01w,
+        1.0,
+        g(&tw, 1, 3)?,
+        1.0,
+        g(&tw, 0, 2)?,
+        -1.0,
+        g(&tw, 0, 3)?,
+    );
     put2(&mut tw, 1, 2, x12, OP)?;
-    let x22 = CPoint::combine4(d1, t11w, 1.0, g(&tw, 2, 3)?, 1.0, g(&tw, 3, 2)?, -1.0, g(&tw, 3, 3)?);
+    let x22 = CPoint::combine4(
+        d1,
+        t11w,
+        1.0,
+        g(&tw, 2, 3)?,
+        1.0,
+        g(&tw, 3, 2)?,
+        -1.0,
+        g(&tw, 3, 3)?,
+    );
     put2(&mut tw, 2, 2, x22, OP)?;
 
     let sur_u = Surface::new(uw, 3, q, cubic(us, ue), va)?;
@@ -1057,7 +1195,13 @@ pub fn create_coons_boundary_crvs(bnd: &mut CoonsBoundary, cpf: bool) -> Result<
 /// [`NlibCode::Geometry`] when a tangent cannot be normalised or a line
 /// intersection fails; errors of [`Curve::derivs`], [`Curve::rat_first_deriv`],
 /// [`CurveFunction::multiply_crv`] and [`Curve::sum_diff`].
-pub fn create_cross_boundary_deriv_crv(cur: &Curve, ns: Vec3, ne: Vec3, bs: Vec3, be: Vec3) -> Result<Curve> {
+pub fn create_cross_boundary_deriv_crv(
+    cur: &Curve,
+    ns: Vec3,
+    ne: Vec3,
+    bs: Vec3,
+    be: Vec3,
+) -> Result<Curve> {
     const OP: &str = OP_CROSS;
 
     // Get coordinates (p0, p1) and (q0, q1) so that Bs = p0*Ds + q0*Ts and
@@ -1078,7 +1222,9 @@ pub fn create_cross_boundary_deriv_crv(cur: &Curve, ns: Vec3, ne: Vec3, bs: Vec3
     let isect = |p1: Vec3, v1: Vec3, p2: Vec3, v2: Vec3| -> Result<Vec3> {
         let ls1 = LineSeg::new(p1, v1, false);
         let ls2 = LineSeg::new(p2, v2, false);
-        Ok(isect_line_line(ls1, ls2)?.ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?.p)
+        Ok(isect_line_line(ls1, ls2)?
+            .ok_or_else(|| SolidError::nlib(OP, NlibCode::Geometry))?
+            .p)
     };
     // Signed coordinates at one end.
     let coords = |pt: Vec3, d: Vec3, t: Vec3, v: Vec3, md: f64| -> Result<(f64, f64)> {
@@ -1107,7 +1253,11 @@ pub fn create_cross_boundary_deriv_crv(cur: &Curve, ns: Vec3, ne: Vec3, bs: Vec3
     let mut cur_d = cur.rat_first_deriv()?;
 
     // Get tangent curve.
-    let mut cur_t = Curve::new(vec![CPoint::from_point(ts), CPoint::from_point(te)], 1, lin())?;
+    let mut cur_t = Curve::new(
+        vec![CPoint::from_point(ts), CPoint::from_point(te)],
+        1,
+        lin(),
+    )?;
 
     // Compute cross-boundary curve B(v) = p(v)*D(v) + q(v)*T(v).
     let pd = cfn_p.multiply_crv(&mut cur_d)?;
@@ -1135,7 +1285,12 @@ mod tests {
     use crate::nurbs::math::NOW;
 
     fn line(a: Vec3, b: Vec3) -> Curve {
-        Curve::new(vec![CPoint::from_point(a), CPoint::from_point(b)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap()
+        Curve::new(
+            vec![CPoint::from_point(a), CPoint::from_point(b)],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1159,7 +1314,10 @@ mod tests {
         let ks = KnotVector::from_slice(&knots).unwrap();
         assert_eq!(
             merge_knot_vectors(&kr, &ks, usize::MAX),
-            Err(SolidError::InvalidInput { operation: "nurbs::srf_adv::p4::merge_knot_vectors", reason: BARE_FLAG_REASON })
+            Err(SolidError::InvalidInput {
+                operation: "nurbs::srf_adv::p4::merge_knot_vectors",
+                reason: BARE_FLAG_REASON,
+            })
         );
     }
 
@@ -1169,12 +1327,23 @@ mod tests {
         let s = [0.0, 0.0, 2.0, 2.0];
         let kr = KnotVector::from_slice(&r).unwrap();
         let ks = KnotVector::from_slice(&s).unwrap();
-        assert_eq!(merge_knot_vectors(&kr, &ks, usize::MAX), Err(SolidError::nlib("nurbs::srf_adv::p4::merge_knot_vectors", NlibCode::Input,)));
+        assert_eq!(
+            merge_knot_vectors(&kr, &ks, usize::MAX),
+            Err(SolidError::nlib(
+                "nurbs::srf_adv::p4::merge_knot_vectors",
+                NlibCode::Input,
+            ))
+        );
     }
 
     #[test]
     fn coons_of_unit_square_is_bilinear() {
-        let (a, b, c, d) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 1.0));
+        let (a, b, c, d) = (
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 1.0, 1.0),
+        );
         let mut cu = [line(a, b), line(c, d)];
         let mut cv = [line(a, c), line(b, d)];
         let s = create_coons_srf(&mut cu, &mut cv).unwrap();
@@ -1198,9 +1367,17 @@ mod tests {
     #[test]
     fn rotation_rate_requires_neighbours() {
         let t = line(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0));
-        let z = ZSource::Samples { z: Vec3::new(0.0, 0.0, 1.0), prev: None, next: None };
+        let z = ZSource::Samples {
+            z: Vec3::new(0.0, 0.0, 1.0),
+            prev: None,
+            next: None,
+        };
         assert!(rotation_rate_of_change(&t, 0.5, z).is_err());
-        let z = ZSource::Samples { z: Vec3::new(0.0, 0.0, 1.0), prev: None, next: Some((Vec3::new(0.0, 0.0, 1.0), 0.6)) };
+        let z = ZSource::Samples {
+            z: Vec3::new(0.0, 0.0, 1.0),
+            prev: None,
+            next: Some((Vec3::new(0.0, 0.0, 1.0), 0.6)),
+        };
         let r = rotation_rate_of_change(&t, 0.5, z).unwrap();
         assert_eq!(r[2][2], 0.0);
     }
@@ -1215,7 +1392,12 @@ mod tests {
 
     #[test]
     fn adjust_deriv_srf_same_boundary_copies() {
-        let s = create_skin_srf_boundary_derivs(&mut line(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0)), Vec3::new(0.0, 1.0, 0.0), Boundary::Left).unwrap();
+        let s = create_skin_srf_boundary_derivs(
+            &mut line(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0)),
+            Vec3::new(0.0, 1.0, 0.0),
+            Boundary::Left,
+        )
+        .unwrap();
         let q = adjust_deriv_srf(&s, Direction::U, Boundary::Left, Boundary::Left).unwrap();
         assert_eq!(q, s);
         let q = adjust_deriv_srf(&s, Direction::U, Boundary::Left, Boundary::Bottom).unwrap();
@@ -1230,7 +1412,14 @@ mod tests {
         let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         for p in [i64::MAX as usize, 1 << 40] {
             let bad = Curve::new(c.cpts().to_vec(), p, c.knots().to_vec()).unwrap();
-            let r = sweep_cross_tangent_crv(Vec3::X, Vec3::new(1.0, 1.0, 1.0), Vec3::ZERO, &id, &id, &bad);
+            let r = sweep_cross_tangent_crv(
+                Vec3::X,
+                Vec3::new(1.0, 1.0, 1.0),
+                Vec3::ZERO,
+                &id,
+                &id,
+                &bad,
+            );
             assert!(r.is_err());
         }
     }

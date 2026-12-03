@@ -71,14 +71,20 @@ pub fn update_topology_changes<O: Copy + PartialEq>(
         for geometry in access.change_geometries(solver)? {
             for &face in &faces {
                 // fork 873c7c9 passes this on (SER)
-                ignored(crate::error::passed_on(access.change_geometry(k, geometry, original, face), k.fixes.fillet_statuses_pass_on)?)?;
+                ignored(crate::error::passed_on(
+                    access.change_geometry(k, geometry, original, face),
+                    k.fixes.fillet_statuses_pass_on,
+                )?)?;
             }
         }
     }
     for &corner in corners {
         for &face in &faces {
             // fork 873c7c9 passes this on (SER)
-            ignored(crate::error::passed_on(access.change_corner(k, corner, original, face), k.fixes.fillet_statuses_pass_on)?)?;
+            ignored(crate::error::passed_on(
+                access.change_corner(k, corner, original, face),
+                k.fixes.fillet_statuses_pass_on,
+            )?)?;
         }
     }
     Ok(())
@@ -88,7 +94,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// Reconcile actual retained fillet objects with faces copied from a marker.
     /// # Errors
     /// Actual lookup errors or a genuine missing split-face update capability.
-    pub fn update_topology_changes_with(&self, k: &Kernel, access: &mut impl TopologyChangesAccess<O>, attribute: O, original: O) -> Result<()> {
+    pub fn update_topology_changes_with(
+        &self,
+        k: &Kernel,
+        access: &mut impl TopologyChangesAccess<O>,
+        attribute: O,
+        original: O,
+    ) -> Result<()> {
         update_topology_changes(k, &self.solvers, &self.corners, access, attribute, original)
     }
 }
@@ -118,7 +130,10 @@ mod tests {
         fn change_geometry(&mut self, _: &Kernel, g: usize, _: usize, face: usize) -> Result<()> {
             self.events.push((false, g, face));
             if self.stop == Some(g) {
-                return Err(SolidError::unported("actual update dependency", "blend.fillet_geom_p5"));
+                return Err(SolidError::unported(
+                    "actual update dependency",
+                    "blend.fillet_geom_p5",
+                ));
             }
             Err(SolidError::sm_err("ordinary ignored update"))
         }
@@ -129,7 +144,10 @@ mod tests {
     }
     #[test]
     fn ordered_updates_ignore_ordinary_errors_then_visit_corners() {
-        let mut changes = Changes { users: vec![Some(8), None, Some(3), Some(9)], ..Changes::default() };
+        let mut changes = Changes {
+            users: vec![Some(8), None, Some(3), Some(9)],
+            ..Changes::default()
+        };
         update_topology_changes(&Kernel::default(), &[2, 1], &[7, 6], &mut changes, 0, 3).unwrap();
         assert_eq!(
             changes.events,
@@ -156,19 +174,31 @@ mod tests {
     fn fillet_statuses_pass_on_returns_the_first_failed_split_face_update() {
         let mut k = Kernel::default();
         k.fixes.fillet_statuses_pass_on = true;
-        let mut changes = Changes { users: vec![Some(3), Some(8)], ..Changes::default() };
+        let mut changes = Changes {
+            users: vec![Some(3), Some(8)],
+            ..Changes::default()
+        };
         let e = update_topology_changes(&k, &[2, 1], &[7], &mut changes, 0, 3).unwrap_err();
         assert_eq!(e, SolidError::sm_err("ordinary ignored update"));
         assert_eq!(changes.events, vec![(false, 20, 8)]);
         k.fixes.fillet_statuses_pass_on = false;
-        let mut changes = Changes { users: vec![Some(3), Some(8)], ..Changes::default() };
+        let mut changes = Changes {
+            users: vec![Some(3), Some(8)],
+            ..Changes::default()
+        };
         update_topology_changes(&k, &[2, 1], &[7], &mut changes, 0, 3).unwrap();
         assert_eq!(changes.events.len(), 5);
     }
     #[test]
     fn genuine_missing_update_retains_prefix_and_stops_before_corners() {
-        let mut changes = Changes { users: vec![Some(3), Some(8)], stop: Some(21), ..Changes::default() };
-        assert!(update_topology_changes(&Kernel::default(), &[2, 1], &[7], &mut changes, 0, 3).is_err());
+        let mut changes = Changes {
+            users: vec![Some(3), Some(8)],
+            stop: Some(21),
+            ..Changes::default()
+        };
+        assert!(
+            update_topology_changes(&Kernel::default(), &[2, 1], &[7], &mut changes, 0, 3).is_err()
+        );
         assert_eq!(changes.events, vec![(false, 20, 8), (false, 21, 8)]);
     }
     #[test]

@@ -52,8 +52,12 @@ use crate::nurbs::knots::KnotVector;
 use crate::nurbs::math::{CPoint, BIGD, NOW};
 use crate::nurbs::srf_basic::{make_rat_compatible, Direction, Surface, WEIGHT_MAX, WEIGHT_MIN};
 
-use super::p1::{at, at2, degree, insert_knots, ix, oob, put, put2, sx, twice, zeros1, zeros2, Local};
-use super::p2::{elevate_degree, remove_knot_conditional_with_status, remove_one_knot, REMOVAL_PARAM_TOL};
+use super::p1::{
+    at, at2, degree, insert_knots, ix, oob, put, put2, sx, twice, zeros1, zeros2, Local,
+};
+use super::p2::{
+    elevate_degree, remove_knot_conditional_with_status, remove_one_knot, REMOVAL_PARAM_TOL,
+};
 
 /// Upstream `NOREM`: the error bound marking a knot that cannot be removed.
 const NO_REMOVAL: f64 = 1.0e+25;
@@ -107,7 +111,14 @@ fn qget(sur: &Surface, d: Direction, line: isize, idx: isize, op: &'static str) 
 }
 
 /// Sets control point `line` across, `idx` along `d`.
-fn qset(sur: &mut Surface, d: Direction, line: isize, idx: isize, c: CPoint, op: &'static str) -> Result<()> {
+fn qset(
+    sur: &mut Surface,
+    d: Direction,
+    line: isize,
+    idx: isize,
+    c: CPoint,
+    op: &'static str,
+) -> Result<()> {
     let (i, j) = uv(d, idx, line);
     *sur.cpt_mut(ix(i, op)?, ix(j, op)?)? = c;
     Ok(())
@@ -120,7 +131,14 @@ fn eget(w: &[Vec<f64>], d: Direction, a: isize, b: isize, op: &'static str) -> R
 }
 
 /// `w[i][j] = x` with `(i, j) = uv(d, a, b)`.
-fn eput(w: &mut [Vec<f64>], d: Direction, a: isize, b: isize, x: f64, op: &'static str) -> Result<()> {
+fn eput(
+    w: &mut [Vec<f64>],
+    d: Direction,
+    a: isize,
+    b: isize,
+    x: f64,
+    op: &'static str,
+) -> Result<()> {
     let (i, j) = uv(d, a, b);
     put2(w, i, j, x, op)
 }
@@ -196,7 +214,13 @@ struct RemoveAll {
 /// removed (see the module deviations); [`NlibCode::Call`] from the one-step error
 /// bound; `InvalidInput` for invalid surfaces.
 pub fn remove_all_knots(sur: &Surface, tol: f64, dir: Direction) -> Result<Surface> {
-    remove_knots_kept(sur, [None, None], tol, dir, "nurbs::srf_tool::p3::remove_all_knots")
+    remove_knots_kept(
+        sur,
+        [None, None],
+        tol,
+        dir,
+        "nurbs::srf_tool::p3::remove_all_knots",
+    )
 }
 
 /// The body shared by `N_SrfRemoveAllKnots` and `N_SrfRemoveKnotsConstraints`
@@ -206,8 +230,24 @@ pub fn remove_all_knots(sur: &Surface, tol: f64, dir: Direction) -> Result<Surfa
 /// walked alongside the distinct knots exactly as upstream walks `UK` / `VK`; a list
 /// whose entries all equal the first knot (upstream reads past it) is
 /// `InvalidInput`.
-pub(super) fn remove_knots_kept(sur: &Surface, keep: [Option<&[f64]>; 2], tol: f64, dir: Direction, op: &'static str) -> Result<Surface> {
-    let Local { n, m, p, q, r, s, u: up, v: vp, .. } = Local::of(sur, op)?;
+pub(super) fn remove_knots_kept(
+    sur: &Surface,
+    keep: [Option<&[f64]>; 2],
+    tol: f64,
+    dir: Direction,
+    op: &'static str,
+) -> Result<Surface> {
+    let Local {
+        n,
+        m,
+        p,
+        q,
+        r,
+        s,
+        u: up,
+        v: vp,
+        ..
+    } = Local::of(sur, op)?;
     let (ns, ms) = (n, m);
 
     // Adjust removal tolerance in case of rational surfaces.
@@ -354,7 +394,11 @@ pub(super) fn remove_knots_kept(sur: &Surface, keep: [Option<&[f64]>; 2], tol: f
         };
 
         // Remove in the chosen direction.
-        let (rk, sk, bk) = if krm == Direction::U { (ru, su, bu) } else { (rv, sv, bv) };
+        let (rk, sk, bk) = if krm == Direction::U {
+            (ru, su, bu)
+        } else {
+            (rv, sv, bv)
+        };
         let was_kept = at(w.br(krm), rk, op)? == NO_REMOVAL;
         w.step(krm, rk, sk, bk, op)?;
         steps = steps.saturating_add(1);
@@ -363,7 +407,10 @@ pub(super) fn remove_knots_kept(sur: &Surface, keep: [Option<&[f64]>; 2], tol: f
         // every input of the selection unchanged: upstream picks it again forever
         // (e.g. a NaN error bound in u makes `bu < bv` false while v is done).
         if was_kept && w.sq.indices() == x && at(w.br(krm), rk, op)? == NO_REMOVAL {
-            return Err(SolidError::NotConverged { operation: op, iterations: steps });
+            return Err(SolidError::NotConverged {
+                operation: op,
+                iterations: steps,
+            });
         }
     }
 
@@ -417,7 +464,14 @@ impl RemoveAll {
 
     /// One pass of the removal loop in direction `d` (one `case` of upstream's
     /// `switch`): try to remove the knot `rd` (multiplicity `sd`, error bound `bd`).
-    fn step(&mut self, d: Direction, rd: isize, sd: isize, bd: f64, op: &'static str) -> Result<()> {
+    fn step(
+        &mut self,
+        d: Direction,
+        rd: isize,
+        sd: isize,
+        bd: f64,
+        op: &'static str,
+    ) -> Result<()> {
         let o = other(d);
         let kd = slot(d);
         let (deg, hi, rk) = dims(&self.sq, d, op)?;
@@ -433,15 +487,19 @@ impl RemoveAll {
             l = rd - k + deg + 1;
             let kn = knots(&self.sq, d);
             let krd = at(kn, rd, op)?;
-            let al = (krd - at(kn, rd - k, op)?) / (at(kn, rd - k + deg + 1, op)? - at(kn, rd - k, op)?);
-            let be = (krd - at(kn, rd - k + 1, op)?) / (at(kn, rd - k + deg + 2, op)? - at(kn, rd - k + 1, op)?);
+            let al =
+                (krd - at(kn, rd - k, op)?) / (at(kn, rd - k + deg + 1, op)? - at(kn, rd - k, op)?);
+            let be = (krd - at(kn, rd - k + 1, op)?)
+                / (at(kn, rd - k + deg + 2, op)? - at(kn, rd - k + 1, op)?);
             let ob = 1.0 - be;
             self.lam = al / (al + be);
             self.oml = 1.0 - self.lam;
             let (lam, oml) = (self.lam, self.oml);
 
-            let (mut minl, mut maxl) = span_maxima(&self.sq, d, rd - k, deg, st, &mut self.error, op)?;
-            let (mut minr, mut maxr) = span_maxima(&self.sq, d, rd - k + 1, deg, st, &mut self.error, op)?;
+            let (mut minl, mut maxl) =
+                span_maxima(&self.sq, d, rd - k, deg, st, &mut self.error, op)?;
+            let (mut minr, mut maxr) =
+                span_maxima(&self.sq, d, rd - k + 1, deg, st, &mut self.error, op)?;
 
             put(&mut self.max, 0, lam * al * at(&maxl, 0, op)?, op)?;
             for i in 1..=deg {
@@ -453,7 +511,10 @@ impl RemoveAll {
                 put(&mut maxl, i, x, op)?;
                 let x = at(&maxr, i - 1, op)? * (oml * ob);
                 put(&mut maxr, i - 1, x, op)?;
-                let x = max2((at(&maxl, i, op)? - at(&minr, i - 1, op)?).abs(), (at(&maxr, i - 1, op)? - at(&minl, i, op)?).abs());
+                let x = max2(
+                    (at(&maxl, i, op)? - at(&minr, i - 1, op)?).abs(),
+                    (at(&maxr, i - 1, op)? - at(&minl, i, op)?).abs(),
+                );
                 put(&mut self.max, i, x, op)?;
             }
             put(&mut self.max, deg + 1, oml * ob * at(&maxr, deg, op)?, op)?;
@@ -500,7 +561,9 @@ impl RemoveAll {
             let kno = knots(&self.sq, o);
             for i in (rd - k)..=l {
                 for j in odeg..(ork - odeg) {
-                    if at(kn, i, op)? != at(kn, i + 1, op)? && at(kno, j, op)? != at(kno, j + 1, op)? {
+                    if at(kn, i, op)? != at(kn, i + 1, op)?
+                        && at(kno, j, op)? != at(kno, j + 1, op)?
+                    {
                         let t = eget(&self.te, d, i, j, op)?;
                         eput(&mut self.er, d, i, j, t, op)?;
                     }
@@ -543,7 +606,12 @@ impl RemoveAll {
             let mut jj = last - off;
 
             put(rw, 0, qget(&self.sq, d, line, off, op)?, op)?;
-            put(rw, last + 1 - off, qget(&self.sq, d, line, last + 1, op)?, op)?;
+            put(
+                rw,
+                last + 1 - off,
+                qget(&self.sq, d, line, last + 1, op)?,
+                op,
+            )?;
 
             // Get new control points for one removal step.
             while j - i > 0 {
@@ -598,7 +666,8 @@ impl RemoveAll {
             }
 
             if odd {
-                let c = CPoint::combine2(self.lam, at(rw, jj + 1, op)?, self.oml, at(rw, ii - 1, op)?);
+                let c =
+                    CPoint::combine2(self.lam, at(rw, jj + 1, op)?, self.oml, at(rw, ii - 1, op)?);
                 put(rw, jj + 1, c, op)?;
             }
         }
@@ -627,7 +696,10 @@ impl RemoveAll {
             let kno = knots(&self.sq, o);
             for j in odeg..(ork - odeg) {
                 if at(kno, j, op)? != at(kno, j + 1, op)? {
-                    let x = max2(eget(&self.er, d, rd - 1, j, op)?, eget(&self.er, d, rd, j, op)?);
+                    let x = max2(
+                        eget(&self.er, d, rd - 1, j, op)?,
+                        eget(&self.er, d, rd, j, op)?,
+                    );
                     eput(&mut self.er, d, rd - 1, j, x, op)?;
                 }
             }
@@ -643,7 +715,11 @@ impl RemoveAll {
             put(self.br_mut(d), i - 1, x, op)?;
             let x = at(self.sr(d), i, op)?;
             put(self.sr_mut(d), i - 1, x, op)?;
-            let kn: &mut [f64] = if d == Direction::U { self.sq.u_knots_mut() } else { self.sq.v_knots_mut() };
+            let kn: &mut [f64] = if d == Direction::U {
+                self.sq.u_knots_mut()
+            } else {
+                self.sq.v_knots_mut()
+            };
             let x = at(kn, i, op)?;
             put(kn, i - 1, x, op)?;
             for j in odeg..=ohi {
@@ -685,7 +761,15 @@ impl RemoveAll {
         for i in k..=l {
             let kn = knots(&self.sq, d);
             if at(kn, i, op)? != at(kn, i + 1, op)? && at(self.br(d), i, op)? != NO_REMOVAL {
-                let mr = remove_one_knot(&self.sq, ix(i, op)?, ix(at(self.sr(d), i, op)?, op)?, 0, ix(ohi, op)?, d, at(self.br(d), i, op)?)?;
+                let mr = remove_one_knot(
+                    &self.sq,
+                    ix(i, op)?,
+                    ix(at(self.sr(d), i, op)?, op)?,
+                    0,
+                    ix(ohi, op)?,
+                    d,
+                    at(self.br(d), i, op)?,
+                )?;
                 put(self.br_mut(d), i, mr, op)?;
                 self.error = None;
             }
@@ -726,7 +810,10 @@ impl RemoveAll {
 pub fn make_compatible(sur: &mut [Surface], dir: Direction) -> Result<()> {
     const OP: &str = "nurbs::srf_tool::p3::make_compatible";
     if sur.is_empty() {
-        return Err(SolidError::InvalidInput { operation: OP, reason: "no surfaces" });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: "no surfaces",
+        });
     }
 
     // Make surface definitions compatible.
@@ -797,15 +884,31 @@ pub fn make_compatible(sur: &mut [Surface], dir: Direction) -> Result<()> {
     }
 
     // Merge knot vectors (the merge moves nearly equal knots in place).
-    let kux = if dir == Direction::V { None } else { Some(merge_knots(sur, Direction::U)?) };
-    let kvx = if dir == Direction::U { None } else { Some(merge_knots(sur, Direction::V)?) };
+    let kux = if dir == Direction::V {
+        None
+    } else {
+        Some(merge_knots(sur, Direction::U)?)
+    };
+    let kvx = if dir == Direction::U {
+        None
+    } else {
+        Some(merge_knots(sur, Direction::V)?)
+    };
 
     // Refine surfaces.
     for (i, s) in sur.iter_mut().enumerate() {
-        if let Some(x) = kux.as_ref().and_then(|k| k.get(i)).filter(|x| !x.is_empty()) {
+        if let Some(x) = kux
+            .as_ref()
+            .and_then(|k| k.get(i))
+            .filter(|x| !x.is_empty())
+        {
             *s = insert_knots(s, x, Direction::U)?;
         }
-        if let Some(x) = kvx.as_ref().and_then(|k| k.get(i)).filter(|x| !x.is_empty()) {
+        if let Some(x) = kvx
+            .as_ref()
+            .and_then(|k| k.get(i))
+            .filter(|x| !x.is_empty())
+        {
             *s = insert_knots(s, x, Direction::V)?;
         }
     }
@@ -819,7 +922,11 @@ fn merge_knots(sur: &mut [Surface], d: Direction) -> Result<Vec<Vec<f64>>> {
     let mut kn: Vec<Vec<f64>> = sur.iter().map(|s| knots(s, d).to_vec()).collect();
     let res = compatible_knot_array(&mut kn);
     for (s, k) in sur.iter_mut().zip(&kn) {
-        let dst = if d == Direction::U { s.u_knots_mut() } else { s.v_knots_mut() };
+        let dst = if d == Direction::U {
+            s.u_knots_mut()
+        } else {
+            s.v_knots_mut()
+        };
         for (a, b) in dst.iter_mut().zip(k) {
             *a = *b;
         }
@@ -846,7 +953,11 @@ pub fn join(sur1: &Surface, sur2: &Surface, dir: Direction, tol: f64) -> Result<
         t.swap_uv();
         t
     };
-    let (a, b) = if dir == Direction::U { (tr(sur1), tr(sur2)) } else { (sur1.clone(), sur2.clone()) };
+    let (a, b) = if dir == Direction::U {
+        (tr(sur1), tr(sur2))
+    } else {
+        (sur1.clone(), sur2.clone())
+    };
 
     // Check for errors, compute indexes, and raise degree if required.
     let (n1, n2) = (a.n(), b.n());
@@ -866,8 +977,24 @@ pub fn join(sur1: &Surface, sur2: &Surface, dir: Direction, tol: f64) -> Result<
             (a, e)
         }
     };
-    let Local { n: n1, m: m1, p: pj, q: qj, r: r1, s: s1, pw: pw1, u: u1, v: v1 } = Local::of(&a, OP)?;
-    let Local { m: m2, s: s2, pw: pw2, v: v2, .. } = Local::of(&b, OP)?;
+    let Local {
+        n: n1,
+        m: m1,
+        p: pj,
+        q: qj,
+        r: r1,
+        s: s1,
+        pw: pw1,
+        u: u1,
+        v: v1,
+    } = Local::of(&a, OP)?;
+    let Local {
+        m: m2,
+        s: s2,
+        pw: pw2,
+        v: v2,
+        ..
+    } = Local::of(&b, OP)?;
     let mj = m1 + m2;
     let sj = mj + qj + 1;
     let nj = n1;
@@ -998,7 +1125,13 @@ mod tests {
         let (a, b) = super::super::p1::split(&s, 0.3, Direction::V).unwrap();
         let j = join(&a, &b, Direction::V, 1e-9).unwrap();
         assert!(max_dist(&s, &j) < 1e-9);
-        assert!(matches!(join(&s, &a, Direction::U, 1e-9), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            join(&s, &a, Direction::U, 1e-9),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1031,49 +1164,183 @@ mod tests {
         use crate::nurbs::math::CPoint;
         let net = vec![
             vec![
-                CPoint::new(1626.3087426842285, -9.743918576531186, 5.643171203164258, 1.0),
-                CPoint::new(519.5078505845089, -2.9675111313088722, 1.7078684560266675, 0.36724555114660634),
-                CPoint::new(0.16358720963267612, 0.21218302875865636, -0.1386939392132162, 0.07033813493236826),
-                CPoint::new(-2.9596848534411486, 6.906520213597406, 3.9556725479410804, 0.8874920132658637),
-                CPoint::new(-6.458485261542945, 5.280748590770612, 0.1518901176891312, 1.0),
+                CPoint::new(
+                    1626.3087426842285,
+                    -9.743918576531186,
+                    5.643171203164258,
+                    1.0,
+                ),
+                CPoint::new(
+                    519.5078505845089,
+                    -2.9675111313088722,
+                    1.7078684560266675,
+                    0.36724555114660634,
+                ),
+                CPoint::new(
+                    0.16358720963267612,
+                    0.21218302875865636,
+                    -0.1386939392132162,
+                    0.07033813493236826,
+                ),
+                CPoint::new(
+                    -2.9596848534411486,
+                    6.906520213597406,
+                    3.9556725479410804,
+                    0.8874920132658637,
+                ),
+                CPoint::new(
+                    -6.458485261542945,
+                    5.280748590770612,
+                    0.1518901176891312,
+                    1.0,
+                ),
             ],
             vec![
-                CPoint::new(-1.5787813219128228, 0.7418135932976195, -9.03132939503351, 1.0),
-                CPoint::new(-6.229192732531399, 1016.7293044374496, -2.884348915780943, 1.0),
-                CPoint::new(-8.411305618125482, 1493.461188913565, -8.168913180903867e-07, 1.0),
-                CPoint::new(-1.422549489599622e-06, -2.1715420326530586, -14.026370188646485, 1.5699444326596041),
-                CPoint::new(9.361202292046882e-07, 9.882733024988777, -3.6075633563374776, 1.0),
+                CPoint::new(
+                    -1.5787813219128228,
+                    0.7418135932976195,
+                    -9.03132939503351,
+                    1.0,
+                ),
+                CPoint::new(
+                    -6.229192732531399,
+                    1016.7293044374496,
+                    -2.884348915780943,
+                    1.0,
+                ),
+                CPoint::new(
+                    -8.411305618125482,
+                    1493.461188913565,
+                    -8.168913180903867e-07,
+                    1.0,
+                ),
+                CPoint::new(
+                    -1.422549489599622e-06,
+                    -2.1715420326530586,
+                    -14.026370188646485,
+                    1.5699444326596041,
+                ),
+                CPoint::new(
+                    9.361202292046882e-07,
+                    9.882733024988777,
+                    -3.6075633563374776,
+                    1.0,
+                ),
             ],
             vec![
-                CPoint::new(2.9196125327924736, -4.289018443510048, 8.210002077396046, 0.9431015856528775),
-                CPoint::new(-1.256655965527212, -4.6044238256936065, 0.005063449909195938, 0.9818282734558954),
-                CPoint::new(-3.216286737780081, -4.752421516194052, -3.8449405010672955, 1.0),
-                CPoint::new(-1.4301272519182891e-06, 11.539207454443742, -4.472860455363832, 1.4889698651863237),
-                CPoint::new(3.678236824741495, 2.9872992417753297, 5.681212789521694, 0.7351019376987773),
+                CPoint::new(
+                    2.9196125327924736,
+                    -4.289018443510048,
+                    8.210002077396046,
+                    0.9431015856528775,
+                ),
+                CPoint::new(
+                    -1.256655965527212,
+                    -4.6044238256936065,
+                    0.005063449909195938,
+                    0.9818282734558954,
+                ),
+                CPoint::new(
+                    -3.216286737780081,
+                    -4.752421516194052,
+                    -3.8449405010672955,
+                    1.0,
+                ),
+                CPoint::new(
+                    -1.4301272519182891e-06,
+                    11.539207454443742,
+                    -4.472860455363832,
+                    1.4889698651863237,
+                ),
+                CPoint::new(
+                    3.678236824741495,
+                    2.9872992417753297,
+                    5.681212789521694,
+                    0.7351019376987773,
+                ),
             ],
             vec![
-                CPoint::new(0.0, -5.47642869895013, -15.524988749452309, 1.6831404287925364),
-                CPoint::new(-1.9002930294812972, -1.7490147291009897, -4.958237472739259, 1.632269172959596),
+                CPoint::new(
+                    0.0,
+                    -5.47642869895013,
+                    -15.524988749452309,
+                    1.6831404287925364,
+                ),
+                CPoint::new(
+                    -1.9002930294812972,
+                    -1.7490147291009897,
+                    -4.958237472739259,
+                    1.632269172959596,
+                ),
                 CPoint::new(-2.791967666389214, 0.0, 0.0, 1.6083988498724937),
                 CPoint::new(-2.62985801022589, 2.306046547439225, 6.327673951208524, 1.0),
-                CPoint::new(5399.490649237752, 4.311559664997214, 2.3594855955162117, 1.0),
+                CPoint::new(
+                    5399.490649237752,
+                    4.311559664997214,
+                    2.3594855955162117,
+                    1.0,
+                ),
             ],
             vec![
-                CPoint::new(0.09516099892339171, 0.0, -0.010259986886403916, 0.01968707308526039),
-                CPoint::new(0.030391701947088776, -3.188545969307479, -1293.9973169913883, 0.44467229738037856),
-                CPoint::new(0.0, -4.684707627187429, -1901.1749581854826, 0.6440881451920273),
-                CPoint::new(1e+300, 1.921649850073933, -13.850288600357576, 1.9056967771560864),
-                CPoint::new(0.0, 0.649768547588242, 12.305716587561323, 1.5177859821925366),
+                CPoint::new(
+                    0.09516099892339171,
+                    0.0,
+                    -0.010259986886403916,
+                    0.01968707308526039,
+                ),
+                CPoint::new(
+                    0.030391701947088776,
+                    -3.188545969307479,
+                    -1293.9973169913883,
+                    0.44467229738037856,
+                ),
+                CPoint::new(
+                    0.0,
+                    -4.684707627187429,
+                    -1901.1749581854826,
+                    0.6440881451920273,
+                ),
+                CPoint::new(
+                    1e+300,
+                    1.921649850073933,
+                    -13.850288600357576,
+                    1.9056967771560864,
+                ),
+                CPoint::new(
+                    0.0,
+                    0.649768547588242,
+                    12.305716587561323,
+                    1.5177859821925366,
+                ),
             ],
         ];
         let s = Surface::new(
             net,
             1,
             1,
-            vec![-0.42006782694164, -0.42006782694164, 0.377647184343457, 1.175362195628554, 1.973077206913651, 2.770792218198748, 2.770792218198748],
-            vec![67.2383433427168, 67.2383433427168, 121.29078320883525, 146.65381351199017, 161.5377674219393, 172.7821035234011, 172.7821035234011],
+            vec![
+                -0.42006782694164,
+                -0.42006782694164,
+                0.377647184343457,
+                1.175362195628554,
+                1.973077206913651,
+                2.770792218198748,
+                2.770792218198748,
+            ],
+            vec![
+                67.2383433427168,
+                67.2383433427168,
+                121.29078320883525,
+                146.65381351199017,
+                161.5377674219393,
+                172.7821035234011,
+                172.7821035234011,
+            ],
         )
         .unwrap();
-        assert!(matches!(remove_all_knots(&s, 0.0, Direction::UV), Err(SolidError::NotConverged { .. })));
+        assert!(matches!(
+            remove_all_knots(&s, 0.0, Direction::UV),
+            Err(SolidError::NotConverged { .. })
+        ));
     }
 }

@@ -32,7 +32,9 @@
 use crate::boolean::merge::p1::{MergeOptions, MergeState};
 use crate::boolean::merge::p2::MergeOperand;
 use crate::boolean::merge::p3::{BooleanDriver, MergeEngine, PiecewiseAccess};
-use crate::boolean::merge::p4::{notification_key, BooleanKernels, KernelManifoldIntersector, ManifoldIntersector, ManifoldState};
+use crate::boolean::merge::p4::{
+    notification_key, BooleanKernels, KernelManifoldIntersector, ManifoldIntersector, ManifoldState,
+};
 use crate::curve::composite_curve::OffsetMapAttribute;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::a_object::BooleanOperation;
@@ -69,7 +71,14 @@ pub(super) struct Session {
 
 impl Session {
     /// `SmMerge(context, pBrep, pOtherBrep, dApproxTol3d, dAngleTolRadians)`.
-    pub(super) fn new(k: &Kernel, breps: &[Option<Brep>], destination: BrepId, source: BrepId, tolerance: f64, angle: f64) -> Result<Self> {
+    pub(super) fn new(
+        k: &Kernel,
+        breps: &[Option<Brep>],
+        destination: BrepId,
+        source: BrepId,
+        tolerance: f64,
+        angle: f64,
+    ) -> Result<Self> {
         if destination == source {
             return Err(invalid("aliased merge operands"));
         }
@@ -81,12 +90,20 @@ impl Session {
             angle,
             None,
         )?;
-        Ok(Self { primary: Some(destination), other: Some(source), engine: MergeEngine::from_merge(&merge)?, temporaries: Vec::new() })
+        Ok(Self {
+            primary: Some(destination),
+            other: Some(source),
+            engine: MergeEngine::from_merge(&merge)?,
+            temporaries: Vec::new(),
+        })
     }
 
     /// The operands, destination first.
     pub(super) fn operands(&self) -> Result<(BrepId, BrepId)> {
-        Ok((self.primary.ok_or_else(|| SolidError::null_pointer(OP))?, self.other.ok_or_else(|| SolidError::null_pointer(OP))?))
+        Ok((
+            self.primary.ok_or_else(|| SolidError::null_pointer(OP))?,
+            self.other.ok_or_else(|| SolidError::null_pointer(OP))?,
+        ))
     }
 
     /// The canonical mate store.
@@ -96,7 +113,10 @@ impl Session {
 }
 
 fn slot(breps: &[Option<Brep>], id: BrepId) -> Result<&Brep> {
-    breps.get(id.index() as usize).and_then(Option::as_ref).ok_or_else(|| SolidError::null_pointer(OP))
+    breps
+        .get(id.index() as usize)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 /// Two distinct B-reps of the model, mutably, in argument order.
@@ -106,11 +126,19 @@ fn pair_mut(breps: &mut [Option<Brep>], a: BrepId, b: BrepId) -> Result<(&mut Br
     if ai == bi {
         return Err(invalid("aliased merge operands"));
     }
-    let (left, right) = breps.split_at_mut_checked(ai.max(bi)).ok_or_else(|| SolidError::null_pointer(OP))?;
-    let (x, y) = if ai < bi { (left.get_mut(ai), right.first_mut()) } else { (right.first_mut(), left.get_mut(bi)) };
+    let (left, right) = breps
+        .split_at_mut_checked(ai.max(bi))
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
+    let (x, y) = if ai < bi {
+        (left.get_mut(ai), right.first_mut())
+    } else {
+        (right.first_mut(), left.get_mut(bi))
+    };
     Ok((
-        x.and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?,
-        y.and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?,
+        x.and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?,
+        y.and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?,
     ))
 }
 
@@ -129,7 +157,9 @@ fn rebind_owners(b: &mut Brep, to: impl Fn(EntityRef) -> ObjectRef) -> Result<()
         let e = EntityRef::Edge(edge);
         let new_owner = to(e);
         let rebound = b.edge_mut(edge)?.curve.as_mut().is_some_and(|curve| {
-            let matched = curve.owner().is_some_and(|o| own(e, CacheObject::Edge(edge)).contains(&o));
+            let matched = curve
+                .owner()
+                .is_some_and(|o| own(e, CacheObject::Edge(edge)).contains(&o));
             if matched {
                 curve.set_owner(Some(new_owner), None);
             }
@@ -144,7 +174,9 @@ fn rebind_owners(b: &mut Brep, to: impl Fn(EntityRef) -> ObjectRef) -> Result<()
         let e = EntityRef::Face(face);
         let new_owner = to(e);
         let rebound = b.face_mut(face)?.surface.as_mut().is_some_and(|surface| {
-            let matched = surface.owner().is_some_and(|o| own(e, CacheObject::Face(face)).contains(&o));
+            let matched = surface
+                .owner()
+                .is_some_and(|o| own(e, CacheObject::Face(face)).contains(&o));
             if matched {
                 surface.set_owner(Some(new_owner));
             }
@@ -164,12 +196,23 @@ fn rebind_owners(b: &mut Brep, to: impl Fn(EntityRef) -> ObjectRef) -> Result<()
 fn engine_surface_identity(b: &Brep, face: FaceId) -> Result<ObjectRef> {
     let identity = KernelManifoldIntersector::surface_identity(b, face)?;
     let e = EntityRef::Face(face);
-    Ok(if own_identities(e, CacheObject::Face(face)).contains(&identity) { engine_owner(e) } else { identity })
+    Ok(
+        if own_identities(e, CacheObject::Face(face)).contains(&identity) {
+            engine_owner(e)
+        } else {
+            identity
+        },
+    )
 }
 
 /// The identities an edge or face of the model owns its geometry under.
 fn own_identities(e: EntityRef, cache: CacheObject) -> [ObjectRef; 4] {
-    [notify_ref(e), arena_identity(cache), notification_key(NAMESPACE, false, e), notification_key(NAMESPACE, true, e)]
+    [
+        notify_ref(e),
+        arena_identity(cache),
+        notification_key(NAMESPACE, false, e),
+        notification_key(NAMESPACE, true, e),
+    ]
 }
 
 /// The engine's import label of an edge's or face's geometry.
@@ -212,12 +255,17 @@ impl StageMaps {
         other: bool,
     ) -> Result<()> {
         clear_offset_maps(attributes, b, other)?;
-        let faces: Vec<FaceRef> = maps.range((id, FaceId::from_index(0))..).map(|(f, _)| *f).take_while(|f| f.0 == id).collect();
+        let faces: Vec<FaceRef> = maps
+            .range((id, FaceId::from_index(0))..)
+            .map(|(f, _)| *f)
+            .take_while(|f| f.0 == id)
+            .collect();
         for face in faces {
             let Some(map) = maps.remove(&face) else {
                 continue;
             };
-            let index = u64::try_from(self.table.len()).map_err(|_| invalid("too many offset maps"))?;
+            let index =
+                u64::try_from(self.table.len()).map_err(|_| invalid("too many offset maps"))?;
             self.table.push(map);
             let h = attributes.insert(Attribute::pointer(ids::OFFSETMAP, index, Behavior::Copy))?;
             attributes.add_attribute(face_key(other, face.1), h)?;
@@ -238,8 +286,13 @@ impl StageMaps {
         for (face, _) in b.faces().iter() {
             let key = face_key(other, face);
             if let Some(h) = attributes.find_attribute(key, ids::OFFSETMAP) {
-                if let Some(AttributeValue::Pointer(index)) = attributes.get(h).map(Attribute::value) {
-                    let map = usize::try_from(*index).ok().and_then(|i| self.table.get(i)).ok_or_else(|| invalid("unknown offset map"))?;
+                if let Some(AttributeValue::Pointer(index)) =
+                    attributes.get(h).map(Attribute::value)
+                {
+                    let map = usize::try_from(*index)
+                        .ok()
+                        .and_then(|i| self.table.get(i))
+                        .ok_or_else(|| invalid("unknown offset map"))?;
                     maps.insert((id, face), *map);
                 }
             }
@@ -252,7 +305,11 @@ impl StageMaps {
 /// lists are renamed to the engine's operand identities and the engine's own lists
 /// (surface maps) join them, and the whole store becomes the engine's for the stage,
 /// so the stage's notifications reach every attribute, sharing included.
-fn begin_stage(model: &mut AttributeStore, engine: &mut MergeEngine, operands: [(BrepId, &mut Brep, bool); 2]) -> Result<()> {
+fn begin_stage(
+    model: &mut AttributeStore,
+    engine: &mut MergeEngine,
+    operands: [(BrepId, &mut Brep, bool); 2],
+) -> Result<()> {
     for (id, body, other) in operands {
         super::attributes::adopt(model, id, body)?;
         super::attributes::enter(model, id, &|e| notification_key(NAMESPACE, other, e))?;
@@ -266,14 +323,20 @@ fn begin_stage(model: &mut AttributeStore, engine: &mut MergeEngine, operands: [
 /// (not upstream) Ends [`begin_stage`]: the engine keeps its own lists, the model gets
 /// the objects' lists back under its names (those of objects the stage deleted, or of
 /// a consumed operand, `None`, are cleared).
-fn end_stage(model: &mut AttributeStore, engine: &mut MergeEngine, operands: [(BrepId, Option<&Brep>, bool); 2]) -> Result<()> {
+fn end_stage(
+    model: &mut AttributeStore,
+    engine: &mut MergeEngine,
+    operands: [(BrepId, Option<&Brep>, bool); 2],
+) -> Result<()> {
     core::mem::swap(model, &mut engine.attributes);
     let mut internal = model.clone();
     internal.retain_rekeyed(&|key| (!super::attributes::is_object_key(key)).then_some(key))?;
     engine.attributes = internal;
     model.retain_rekeyed(&|key| super::attributes::is_object_key(key).then_some(key))?;
     for (id, body, other) in operands {
-        super::attributes::leave(model, id, body, &|key| super::attributes::engine_entity(other, key))?;
+        super::attributes::leave(model, id, body, &|key| {
+            super::attributes::engine_entity(other, key)
+        })?;
     }
     Ok(())
 }
@@ -311,31 +374,61 @@ impl Driver<'_> {
         let (a, b) = pair_mut(self.breps, pa, pb)?;
         let engine = &mut self.session.engine;
         // (not upstream) the model's attributes ride the stage's notifications
-        begin_stage(self.attributes, engine, [(pa, &mut *a, false), (pb, &mut *b, true)])?;
+        begin_stage(
+            self.attributes,
+            engine,
+            [(pa, &mut *a, false), (pb, &mut *b, true)],
+        )?;
         let mut stage = StageMaps { table: Vec::new() };
         stage.place(&mut engine.attributes, self.offset_maps, pa, a, false)?;
         stage.place(&mut engine.attributes, self.offset_maps, pb, b, true)?;
         rebind_owners(a, engine_owner)?;
         rebind_owners(b, engine_owner)?;
-        crate::topology::brep::p3::seed_records(&mut engine.intersector.records, a, &|e| notification_key(NAMESPACE, false, e));
-        crate::topology::brep::p3::seed_records(&mut engine.intersector.records, b, &|e| notification_key(NAMESPACE, true, e));
-        let mut kernels = BooleanKernels { primary: k, other: None };
-        let result = action(&mut kernels, a, b, &mut engine.intersector, &mut engine.state, &mut engine.attributes);
+        crate::topology::brep::p3::seed_records(&mut engine.intersector.records, a, &|e| {
+            notification_key(NAMESPACE, false, e)
+        });
+        crate::topology::brep::p3::seed_records(&mut engine.intersector.records, b, &|e| {
+            notification_key(NAMESPACE, true, e)
+        });
+        let mut kernels = BooleanKernels {
+            primary: k,
+            other: None,
+        };
+        let result = action(
+            &mut kernels,
+            a,
+            b,
+            &mut engine.intersector,
+            &mut engine.state,
+            &mut engine.attributes,
+        );
         rebind_owners(a, notify_ref)?;
         rebind_owners(b, notify_ref)?;
         stage.take_back(&mut engine.attributes, self.offset_maps, pa, a, false)?;
         stage.take_back(&mut engine.attributes, self.offset_maps, pb, b, true)?;
-        end_stage(self.attributes, engine, [(pa, Some(&*a), false), (pb, Some(&*b), true)])?;
+        end_stage(
+            self.attributes,
+            engine,
+            [(pa, Some(&*a), false), (pb, Some(&*b), true)],
+        )?;
         result
     }
 
     /// `CopyFaces(faces, destination, NULL, TRUE, this merge)` from the other operand
     /// into the destination; the merge's other-to-primary edge mates after it.
-    pub(super) fn copy_faces(&mut self, k: &mut Kernel, source: BrepId, faces: &[FaceId], destination: BrepId) -> Result<()> {
+    pub(super) fn copy_faces(
+        &mut self,
+        k: &mut Kernel,
+        source: BrepId,
+        faces: &[FaceId],
+        destination: BrepId,
+    ) -> Result<()> {
         if self.session.operands()? != (destination, source) {
             return Err(invalid("copy operands do not match merge"));
         }
-        self.with_pair(k, |kernels, a, b, i, _, attributes| i.copy_faces(kernels, a, b, faces, attributes))
+        self.with_pair(k, |kernels, a, b, i, _, attributes| {
+            i.copy_faces(kernels, a, b, faces, attributes)
+        })
     }
 
     /// `ManifoldBoolean(SM_BO_UNION, rpResult)` with the merge's own controls.
@@ -343,7 +436,15 @@ impl Driver<'_> {
         let (mut primary, mut other) = (self.session.primary, self.session.other);
         let mut manifold = self.manifold_flag();
         let mut lamina = self.session.engine.intersector.intersect_lamina_edges();
-        let result = self.manifold_boolean(k, &mut primary, &mut other, &mut manifold, &mut lamina, BooleanOperation::Union, None);
+        let result = self.manifold_boolean(
+            k,
+            &mut primary,
+            &mut other,
+            &mut manifold,
+            &mut lamina,
+            BooleanOperation::Union,
+            None,
+        );
         self.set_operands(primary, other);
         result?.ok_or_else(|| SolidError::null_pointer(OP))
     }
@@ -377,8 +478,17 @@ impl BooleanDriver for Driver<'_> {
         options: Option<&MergeOptions>,
     ) -> Result<()> {
         let id = primary.ok_or_else(|| SolidError::null_pointer(OP))?;
-        let source = other.map(|id| self.brep(id).map(|b| (b, MergeOperand::Other))).transpose()?;
-        let merge = MergeState::with_breps(k, (self.brep(id)?, MergeOperand::Primary), source, tolerance, angle, options)?;
+        let source = other
+            .map(|id| self.brep(id).map(|b| (b, MergeOperand::Other)))
+            .transpose()?;
+        let merge = MergeState::with_breps(
+            k,
+            (self.brep(id)?, MergeOperand::Primary),
+            source,
+            tolerance,
+            angle,
+            options,
+        )?;
         let engine = MergeEngine::from_merge(&merge)?;
         self.session.engine.intersector = engine.intersector;
         self.session.engine.state = engine.state;
@@ -402,7 +512,10 @@ impl BooleanDriver for Driver<'_> {
             return Err(invalid("aliased merge operands"));
         }
         let take = |breps: &mut Vec<Option<Brep>>, id: BrepId| {
-            breps.get_mut(id.index() as usize).and_then(Option::take).ok_or_else(|| SolidError::null_pointer(OP))
+            breps
+                .get_mut(id.index() as usize)
+                .and_then(Option::take)
+                .ok_or_else(|| SolidError::null_pointer(OP))
         };
         let mut primary_body = take(self.breps, a)?;
         let mut other_body = match take(self.breps, b) {
@@ -416,19 +529,43 @@ impl BooleanDriver for Driver<'_> {
         };
         let engine = &mut self.session.engine;
         let mut stage = StageMaps { table: Vec::new() };
-        let placed = rebind_owners(&mut primary_body, engine_owner).and_then(|()| rebind_owners(&mut other_body, engine_owner));
+        let placed = rebind_owners(&mut primary_body, engine_owner)
+            .and_then(|()| rebind_owners(&mut other_body, engine_owner));
         let placed = placed.and_then(|()| {
             stage
-                .place(&mut engine.attributes, self.offset_maps, a, &primary_body, false)
-                .and_then(|()| stage.place(&mut engine.attributes, self.offset_maps, b, &other_body, true))
+                .place(
+                    &mut engine.attributes,
+                    self.offset_maps,
+                    a,
+                    &primary_body,
+                    false,
+                )
+                .and_then(|()| {
+                    stage.place(
+                        &mut engine.attributes,
+                        self.offset_maps,
+                        b,
+                        &other_body,
+                        true,
+                    )
+                })
         });
         // (not upstream) the model's attributes ride the Boolean's notifications
-        let placed = placed.and_then(|()| begin_stage(self.attributes, engine, [(a, &mut primary_body, false), (b, &mut other_body, true)]));
+        let placed = placed.and_then(|()| {
+            begin_stage(
+                self.attributes,
+                engine,
+                [(a, &mut primary_body, false), (b, &mut other_body, true)],
+            )
+        });
         let begun = placed.is_ok();
         let mut operands = (Some(primary_body), Some(other_body));
         let result = placed.and_then(|()| {
             engine.intersector.set_intersect_lamina_edges(*lamina);
-            let mut kernels = BooleanKernels { primary: k, other: None };
+            let mut kernels = BooleanKernels {
+                primary: k,
+                other: None,
+            };
             engine.intersector.manifold_boolean(
                 &mut kernels,
                 &mut operands.0,
@@ -450,14 +587,25 @@ impl BooleanDriver for Driver<'_> {
                 if restored.is_ok() {
                     restored = rebound;
                 }
-                let back = stage.take_back(&mut engine.attributes, self.offset_maps, id, body, is_other);
+                let back =
+                    stage.take_back(&mut engine.attributes, self.offset_maps, id, body, is_other);
                 if restored.is_ok() {
                     restored = back;
                 }
             }
         }
-        let returned =
-            if begun { end_stage(self.attributes, engine, [(a, survivors.0.as_ref(), false), (b, survivors.1.as_ref(), true)]) } else { Ok(()) };
+        let returned = if begun {
+            end_stage(
+                self.attributes,
+                engine,
+                [
+                    (a, survivors.0.as_ref(), false),
+                    (b, survivors.1.as_ref(), true),
+                ],
+            )
+        } else {
+            Ok(())
+        };
         if restored.is_ok() {
             restored = returned;
         }
@@ -506,7 +654,9 @@ impl PiecewiseAccess for Driver<'_> {
             .collect()
     }
     fn intersect_insert_relate(&mut self, k: &mut Kernel) -> Result<()> {
-        self.with_pair(k, |kernels, a, b, i, _, attributes| i.intersect_insert_relate(kernels, a, b, attributes))
+        self.with_pair(k, |kernels, a, b, i, _, attributes| {
+            i.intersect_insert_relate(kernels, a, b, attributes)
+        })
     }
     fn clear_relationships(&mut self) -> Result<()> {
         self.session.engine.intersector.clear_relationships()
@@ -516,8 +666,13 @@ impl PiecewiseAccess for Driver<'_> {
     }
     fn surface_map(&mut self, surface: ObjectRef, only_if_missing: bool) -> Result<()> {
         let attributes = &mut self.session.engine.attributes;
-        if !only_if_missing || attributes.find_attribute(surface.key, ids::SURFACEMAP).is_none() {
-            let h = attributes.insert(Attribute::pointer(ids::SURFACEMAP, 0, Behavior::Reference))?;
+        if !only_if_missing
+            || attributes
+                .find_attribute(surface.key, ids::SURFACEMAP)
+                .is_none()
+        {
+            let h =
+                attributes.insert(Attribute::pointer(ids::SURFACEMAP, 0, Behavior::Reference))?;
             attributes.add_attribute(surface.key, h)?;
         }
         Ok(())
@@ -526,13 +681,27 @@ impl PiecewiseAccess for Driver<'_> {
         let attributes = &self.session.engine.attributes;
         attributes
             .find_attribute(surface.key, ids::SURFACEMAP)
-            .map(|h| attributes.users(h).map(|users| users.into_iter().map(|key| ObjectRef { key, type_code: surface.type_code }).collect()))
+            .map(|h| {
+                attributes.users(h).map(|users| {
+                    users
+                        .into_iter()
+                        .map(|key| ObjectRef {
+                            key,
+                            type_code: surface.type_code,
+                        })
+                        .collect()
+                })
+            })
             .transpose()
     }
     fn new_face_brep(&mut self, k: &mut Kernel, source: BrepId) -> Result<BrepId> {
         let tolerance = self.brep(source)?.tolerance();
         let index = u32::try_from(self.breps.len()).map_err(|_| invalid("too many B-reps"))?;
-        let mut body = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+        let mut body = crate::topology::brep::p3::new_brep(
+            k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )?;
         crate::topology::brep::p2::set_tolerance(k, &mut body, tolerance, true, true)?;
         body.set_editing_enabled(true);
         self.breps.push(Some(body));
@@ -542,7 +711,12 @@ impl PiecewiseAccess for Driver<'_> {
         Ok(id)
     }
     fn manifold_flag(&self) -> bool {
-        self.session.engine.intersector.merge.manifold_boolean.unwrap_or(false)
+        self.session
+            .engine
+            .intersector
+            .merge
+            .manifold_boolean
+            .unwrap_or(false)
     }
     fn set_controls(&mut self, manifold: bool, wires: bool, lamina: u64) {
         let i = &mut self.session.engine.intersector;
@@ -552,11 +726,25 @@ impl PiecewiseAccess for Driver<'_> {
     }
     fn process_wires(&mut self, k: &mut Kernel, lock: &MarkLock) -> Result<()> {
         self.with_pair(k, |kernels, a, b, i, state, attributes| {
-            i.process_wires(kernels, a, b, state, attributes, BooleanOperation::Merge, lock.mark_type1(), lock.mark_type2(), &mut Vec::new())
+            i.process_wires(
+                kernels,
+                a,
+                b,
+                state,
+                attributes,
+                BooleanOperation::Merge,
+                lock.mark_type1(),
+                lock.mark_type2(),
+                &mut Vec::new(),
+            )
         })
     }
     fn release_marks(&mut self, k: &mut Kernel, lock: &mut MarkLock) -> Result<()> {
-        BooleanKernels { primary: k, other: None }.mark_action(|contexts| lock.release(contexts))
+        BooleanKernels {
+            primary: k,
+            other: None,
+        }
+        .mark_action(|contexts| lock.release(contexts))
     }
     fn register_empty_ssi(&mut self, skip: ObjectRef, user: ObjectRef) -> Result<()> {
         let af = self.operand_face(self.session.primary, skip)?;
@@ -569,10 +757,20 @@ impl PiecewiseAccess for Driver<'_> {
         Ok(())
     }
     fn notify_pre_edit(&mut self, k: &mut Kernel, primary: BrepId) -> Result<()> {
-        let b = self.breps.get_mut(primary.index() as usize).and_then(Option::as_mut).ok_or_else(|| SolidError::null_pointer(OP))?;
+        let b = self
+            .breps
+            .get_mut(primary.index() as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let mut state = ArenaNotifyState::new(b);
         let mut env = state.env(Some(&mut k.context));
-        crate::topology::brep::p2::notify(b, &mut env, None, NotifyOperation::PreEdit, [None, None, None])
+        crate::topology::brep::p2::notify(
+            b,
+            &mut env,
+            None,
+            NotifyOperation::PreEdit,
+            [None, None, None],
+        )
     }
     fn delete_other(&mut self, _k: &mut Kernel) -> Result<()> {
         if let Some(id) = self.session.other.take() {

@@ -95,9 +95,18 @@ mod tests {
     impl Model {
         fn new() -> Result<Self> {
             let mut b = Brep::new();
-            let region = b.add_region_record(Region { in_brep: true, ..Default::default() })?;
+            let region = b.add_region_record(Region {
+                in_brep: true,
+                ..Default::default()
+            })?;
             b.set_infinite_region(Some(region));
-            Ok(Self { k: Kernel::default(), b, extra: Vec::new(), deleted: Vec::new(), scratch: false })
+            Ok(Self {
+                k: Kernel::default(),
+                b,
+                extra: Vec::new(),
+                deleted: Vec::new(),
+                scratch: false,
+            })
         }
     }
     impl SweepAccess for Model {
@@ -122,7 +131,12 @@ mod tests {
         fn with_brep_mut<T>(
             &mut self,
             _: BrepId,
-            _: impl FnOnce(&mut Kernel, &mut Brep, &dyn Fn(FaceId) -> ObjectRef, &mut NotifyEnv<'_>) -> Result<T>,
+            _: impl FnOnce(
+                &mut Kernel,
+                &mut Brep,
+                &dyn Fn(FaceId) -> ObjectRef,
+                &mut NotifyEnv<'_>,
+            ) -> Result<T>,
         ) -> Result<T> {
             none()
         }
@@ -142,7 +156,11 @@ mod tests {
         ) -> Result<T> {
             none()
         }
-        fn with_brep_notifications<T>(&mut self, _: BrepId, _: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+        fn with_brep_notifications<T>(
+            &mut self,
+            _: BrepId,
+            _: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>,
+        ) -> Result<T> {
             none()
         }
         fn retain_hcr(&mut self, _: BrepId, _: crate::blend::hcr::Hcr) -> Result<BrepId> {
@@ -160,13 +178,23 @@ mod tests {
         fn delete_brep(&mut self, id: BrepId) {
             self.deleted.push(id);
         }
-        fn new_merge(&mut self, _: BrepId, _: BrepId, _: BrepId, _: f64, _: f64) -> Result<SweepMergeId> {
+        fn new_merge(
+            &mut self,
+            _: BrepId,
+            _: BrepId,
+            _: BrepId,
+            _: f64,
+            _: f64,
+        ) -> Result<SweepMergeId> {
             none()
         }
         fn merge_operands(&self, _: SweepMergeId) -> Result<(BrepId, BrepId)> {
             none()
         }
-        fn merge_relations(&mut self, _: SweepMergeId) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
+        fn merge_relations(
+            &mut self,
+            _: SweepMergeId,
+        ) -> Result<&mut crate::boolean::topology_intersector::p1::Relations> {
             none()
         }
         fn copy_faces(
@@ -220,7 +248,11 @@ mod tests {
         fn delete_primitive_faces(&mut self, _: BrepId, _: &[FaceId]) -> Result<()> {
             none()
         }
-        fn with_primitive_brep<T>(&mut self, _: BrepId, body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>) -> Result<T> {
+        fn with_primitive_brep<T>(
+            &mut self,
+            _: BrepId,
+            body: impl FnOnce(&mut Kernel, &mut Brep) -> Result<T>,
+        ) -> Result<T> {
             body(&mut self.k, &mut self.b)
         }
         fn axis_inside_face(&mut self, _: FaceRef, _: &Curve) -> Result<bool> {
@@ -237,7 +269,15 @@ mod tests {
         fn offset_map(&self, _: FaceRef) -> Result<Option<OffsetMapAttribute>> {
             none()
         }
-        fn project_and_trim(&mut self, _: BrepId, _: &BSplineCurve, _: Vec3, _: Point3, _: TrimType, _: f64) -> Result<()> {
+        fn project_and_trim(
+            &mut self,
+            _: BrepId,
+            _: &BSplineCurve,
+            _: Vec3,
+            _: Point3,
+            _: TrimType,
+            _: f64,
+        ) -> Result<()> {
             none()
         }
     }
@@ -260,10 +300,15 @@ mod tests {
         let mut a = Model::new()?;
         let low = primitive().create_partial_cone(&mut a, B, 0.0, 1.0, 1.0, 0.0, 90.0, &frame);
         assert_eq!((code(&low), a.b.editing_enabled()), (Some(1001), false));
-        let unturned = primitive().create_partial_cone(&mut a, B, 1.0, 1.0, 1.0, 30.0, 30.0, &frame);
-        assert_eq!((code(&unturned), a.b.editing_enabled()), (Some(1001), false));
+        let unturned =
+            primitive().create_partial_cone(&mut a, B, 1.0, 1.0, 1.0, 30.0, 30.0, &frame);
+        assert_eq!(
+            (code(&unturned), a.b.editing_enabled()),
+            (Some(1001), false)
+        );
         // an axis shorter than the scaled zero fails after edit mode is on, as upstream
-        let short = primitive().create_partial_cone(&mut a, B, 1.5e-12, 1.0, 1.0, 0.0, 90.0, &frame);
+        let short =
+            primitive().create_partial_cone(&mut a, B, 1.5e-12, 1.0, 1.0, 0.0, 90.0, &frame);
         assert_eq!((code(&short), a.b.editing_enabled()), (Some(1001), true));
         Ok(())
     }
@@ -271,14 +316,32 @@ mod tests {
     #[test]
     fn a_skin_of_one_profile_fails_with_cleared_outputs_and_report() -> Result<()> {
         let mut a = Model::new()?;
-        let circle = BSplineCurve::create_circle_segment(3, &Axis2Placement::IDENTITY, 5.0, 0.0, 360.0, NurbCircleParam::Quadratic)?;
+        let circle = BSplineCurve::create_circle_segment(
+            3,
+            &Axis2Placement::IDENTITY,
+            5.0,
+            0.0,
+            360.0,
+            NurbCircleParam::Quadratic,
+        )?;
         let mut curves = vec![Some(Curve::from(circle))];
         let mut starts = vec![FaceId::from_index(9)];
         let mut sides = vec![FaceId::from_index(9)];
         let mut ends = Vec::new();
         let mut transferred = vec![true, true, true];
-        let result =
-            primitive().create_skin_primitive(&mut a, B, &[1], &mut curves, 0.0, 3, true, &mut starts, &mut sides, &mut ends, &mut transferred);
+        let result = primitive().create_skin_primitive(
+            &mut a,
+            B,
+            &[1],
+            &mut curves,
+            0.0,
+            3,
+            true,
+            &mut starts,
+            &mut sides,
+            &mut ends,
+            &mut transferred,
+        );
         assert_eq!(code(&result), Some(1001));
         assert!(starts.is_empty() && sides.is_empty() && ends.is_empty());
         assert_eq!(transferred, vec![false]);
@@ -294,7 +357,16 @@ mod tests {
         a.scratch = true;
         let line = BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X)?;
         let mut normal = Vec3::new(1e-3, 0.0, 0.0);
-        let _ = primitive().create_taper_extrude(&mut a, B, vec![Curve::from(line)], 1.0, 5.0, 3, &mut normal, OffsetCornerType::LinearExtension);
+        let _ = primitive().create_taper_extrude(
+            &mut a,
+            B,
+            vec![Curve::from(line)],
+            1.0,
+            5.0,
+            3,
+            &mut normal,
+            OffsetCornerType::LinearExtension,
+        );
         assert_eq!(normal, Vec3::ZERO);
         Ok(())
     }
@@ -304,18 +376,51 @@ mod tests {
         let mut a = Model::new()?;
         let path = BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Z)?;
         let (mut s, mut d, mut e) = (Vec::new(), Vec::new(), Vec::new());
-        let edges =
-            primitive().create_curve_sweep_from_edges(&mut a, B, &[], &path, None, None, 1e-5, SweepOptions::default(), &mut s, &mut d, &mut e);
+        let edges = primitive().create_curve_sweep_from_edges(
+            &mut a,
+            B,
+            &[],
+            &path,
+            None,
+            None,
+            1e-5,
+            SweepOptions::default(),
+            &mut s,
+            &mut d,
+            &mut e,
+        );
         assert_eq!(code(&edges), Some(1001));
-        let faces =
-            primitive().create_curve_sweep_from_faces(&mut a, B, &[], &path, None, None, 1e-5, SweepOptions::default(), &mut s, &mut d, &mut e);
+        let faces = primitive().create_curve_sweep_from_faces(
+            &mut a,
+            B,
+            &[],
+            &path,
+            None,
+            None,
+            1e-5,
+            SweepOptions::default(),
+            &mut s,
+            &mut d,
+            &mut e,
+        );
         assert_eq!(code(&faces), Some(1001));
-        let planar = PrimitiveCreation::create_sweep_along_planar_path(&mut a, B, &[], &[], 1e-5, true, true, true);
+        let planar = PrimitiveCreation::create_sweep_along_planar_path(
+            &mut a,
+            B,
+            &[],
+            &[],
+            1e-5,
+            true,
+            true,
+            true,
+        );
         assert_eq!(code(&planar), Some(1007));
         // without a target region the pipe still resets its lists first
         let mut orphan = PrimitiveCreation::new(None, 0, false);
         let mut stale = vec![FaceId::from_index(1)];
-        let pipe = orphan.create_pipe_sweep(&mut a, B, 1.0, &path, 0.0, true, false, &mut stale, &mut d, &mut e);
+        let pipe = orphan.create_pipe_sweep(
+            &mut a, B, 1.0, &path, 0.0, true, false, &mut stale, &mut d, &mut e,
+        );
         assert_eq!(code(&pipe), Some(1006));
         assert!(stale.is_empty());
         Ok(())
@@ -330,7 +435,10 @@ mod tests {
         let mut ids = vec![B];
         for i in 1..=more {
             let mut b = Brep::new();
-            let region = b.add_region_record(Region { in_brep: true, ..Default::default() })?;
+            let region = b.add_region_record(Region {
+                in_brep: true,
+                ..Default::default()
+            })?;
             b.set_infinite_region(Some(region));
             b.set_tolerance(f64::from(i) + 1.0);
             a.extra.push(b);
@@ -339,7 +447,9 @@ mod tests {
         Ok((a, ids))
     }
     fn keys(a: &Model, ids: &[BrepId]) -> Result<Vec<f64>> {
-        ids.iter().map(|&id| a.brep(id).map(Brep::tolerance)).collect()
+        ids.iter()
+            .map(|&id| a.brep(id).map(Brep::tolerance))
+            .collect()
     }
     fn whole(a: &Model, id: BrepId) -> bool {
         a.brep(id).is_ok_and(|b| b.infinite_region().is_some())
@@ -416,12 +526,20 @@ mod tests {
         use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
         let (start, end) = (Vec3::new(1.0, -2.0, 0.5), Vec3::new(-3.0, 4.0, 7.25));
         let line = BSplineCurve::create_line_segment(3, start, end)?;
-        let request = BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() };
+        let request = BoundingBoxRequest {
+            normal: true,
+            ..BoundingBoxRequest::default()
+        };
         let boxes = line.calculate_bounding_box(&line.natural_interval(), request)?;
         let mut expected = crate::geom::extent3d::Extent3d::from_point(start);
         expected.add_point(end);
-        let normal = boxes.normal.ok_or_else(|| SolidError::sm_err("no normal box"))?;
-        assert_eq!((normal.min(), normal.max()), (expected.min(), expected.max()));
+        let normal = boxes
+            .normal
+            .ok_or_else(|| SolidError::sm_err("no normal box"))?;
+        assert_eq!(
+            (normal.min(), normal.max()),
+            (expected.min(), expected.max())
+        );
         Ok(())
     }
 }

@@ -114,7 +114,10 @@ use crate::curve::crv_on_surf::CrvOnSurf;
 use crate::error::{Result, SolidError};
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{line_closest_point, point_project_to_plane};
-use crate::geom::solution_array::{EndClass, OwnDomains, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    EndClass, OwnDomains, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType,
+    SortKey,
+};
 use crate::geom::tol::is_zero;
 use crate::geom::tree::{AuxDataType, NodeData, NodeId, Tree, TreeNode};
 use crate::geom::vector3d::sqrt;
@@ -263,7 +266,10 @@ impl SolverOperation {
     /// True for the operations whose best answer is the largest
     /// (`SM_SO_MAXIMIZE`, `SM_SO_DIRECTED_MAXIMIZE`, `SM_SO_PROJECTED_MAXIMIZE`).
     const fn is_plain_maximize(self) -> bool {
-        matches!(self, Self::Maximize | Self::DirectedMaximize | Self::ProjectedMaximize)
+        matches!(
+            self,
+            Self::Maximize | Self::DirectedMaximize | Self::ProjectedMaximize
+        )
     }
 }
 
@@ -429,7 +435,10 @@ impl<O> ObjectZoneTol<'_, O> {
 /// # Errors
 ///
 /// The resolver's; [`SolidError::Unported`] without one.
-pub fn resolve_object_zone_tol_3d<O>(resolver: Option<ObjectZoneTol<'_, O>>, object: O) -> Result<f64> {
+pub fn resolve_object_zone_tol_3d<O>(
+    resolver: Option<ObjectZoneTol<'_, O>>,
+    object: O,
+) -> Result<f64> {
     match resolver {
         Some(r) => r.get(object),
         // UNPORTED(geom.tol): SmTol::GetZoneTol3d(const SmObject*) on a handle the
@@ -437,7 +446,10 @@ pub fn resolve_object_zone_tol_3d<O>(resolver: Option<ObjectZoneTol<'_, O>>, obj
         // Proof (unreachable): only Rayfire solvers read this; the library ones
         // (offset_geometry_creation, brep p2) pass a resolver or override
         // object_zone_tol_3d; 0 hits in the green difftest sweep.
-        None => Err(SolidError::Unported { upstream: "SmTol::GetZoneTol3d(const SmObject*)", unit: "geom.tol" }),
+        None => Err(SolidError::Unported {
+            upstream: "SmTol::GetZoneTol3d(const SmObject*)",
+            unit: "geom.tol",
+        }),
     }
 }
 
@@ -489,14 +501,23 @@ pub struct GlobalSolver<'t, O> {
 /// Height of the subtree of `tree` below `top` along the child links (a leaf
 /// is 0), with an explicit stack; `InvalidInput` when the links are cyclic.
 /// Each node is measured once, so shared children cost nothing extra.
-fn subtree_height<O: Copy + PartialEq>(tree: &Tree<O>, top: NodeId, operation: &'static str) -> Result<usize> {
+fn subtree_height<O: Copy + PartialEq>(
+    tree: &Tree<O>,
+    top: NodeId,
+    operation: &'static str,
+) -> Result<usize> {
     const OPEN: u8 = 1;
     const DONE: u8 = 2;
     let n = tree.nodes().len();
     let mut state = vec![0u8; n];
     let mut height = vec![0usize; n];
     let mut stack = vec![(top, false)];
-    let slot = |id: NodeId| (id.0 < n).then_some(id.0).ok_or(SolidError::InvalidInput { operation, reason: "tree node id out of range" });
+    let slot = |id: NodeId| {
+        (id.0 < n).then_some(id.0).ok_or(SolidError::InvalidInput {
+            operation,
+            reason: "tree node id out of range",
+        })
+    };
     while let Some((id, expanded)) = stack.pop() {
         let k = slot(id)?;
         let node = tree.node(id)?;
@@ -517,7 +538,12 @@ fn subtree_height<O: Copy + PartialEq>(tree: &Tree<O>, top: NodeId, operation: &
         match state.get(k).copied() {
             Some(DONE) => continue,
             // still open: `id` is on the current path, so a child link loops back
-            Some(OPEN) => return Err(SolidError::InvalidInput { operation, reason: "tree child links are cyclic" }),
+            Some(OPEN) => {
+                return Err(SolidError::InvalidInput {
+                    operation,
+                    reason: "tree child links are cyclic",
+                })
+            }
             _ => {}
         }
         if let Some(x) = state.get_mut(k) {
@@ -534,7 +560,10 @@ fn subtree_height<O: Copy + PartialEq>(tree: &Tree<O>, top: NodeId, operation: &
 /// Error for a branch slot, tree or child that upstream would dereference as
 /// a null pointer.
 fn null_node(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "null tree or tree node in solver branch" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "null tree or tree node in solver branch",
+    }
 }
 
 impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
@@ -612,7 +641,12 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// [`GlobalSolver::with_trees`] with [`GlobalSolver::fixes`] and
     /// [`GlobalSolver::cancel`] copied from `k`.
     #[must_use]
-    pub fn with_trees_and_kernel(k: &Kernel, tree1: &'t Tree<O>, tree2: &'t Tree<O>, num_variables: usize) -> Self {
+    pub fn with_trees_and_kernel(
+        k: &Kernel,
+        tree1: &'t Tree<O>,
+        tree2: &'t Tree<O>,
+        num_variables: usize,
+    ) -> Self {
         let mut s = Self::with_trees(tree1, tree2, num_variables);
         s.fixes = k.fixes;
         s.cancel.clone_from(&k.cancel);
@@ -631,10 +665,13 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     ///
     /// [`SolidError::InvalidInput`] for an index past the optional vectors.
     pub fn opt_vector(&self, index: usize) -> Result<Vec3> {
-        self.opt_vectors.get(index).copied().ok_or(SolidError::InvalidInput {
-            operation: "geom::global_solver::GlobalSolver::opt_vector",
-            reason: "optional solver vector index out of range",
-        })
+        self.opt_vectors
+            .get(index)
+            .copied()
+            .ok_or(SolidError::InvalidInput {
+                operation: "geom::global_solver::GlobalSolver::opt_vector",
+                reason: "optional solver vector index out of range",
+            })
     }
 
     /// Sets the operation (`SetSolverOperation`); the category is not updated.
@@ -686,7 +723,10 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// Checks the tree count against the fixed arrays.
     fn check_num_trees(&self, operation: &'static str) -> Result<()> {
         if self.num_trees > MAX_SOLVER_TREES {
-            return Err(SolidError::InvalidInput { operation, reason: "solver tree count exceeds SM_GS_MAX_TREES" });
+            return Err(SolidError::InvalidInput {
+                operation,
+                reason: "solver tree count exceeds SM_GS_MAX_TREES",
+            });
         }
         Ok(())
     }
@@ -708,7 +748,10 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             }
         }
         if total > MAX_SOLVE_DEPTH {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "trees deeper than MAX_SOLVE_DEPTH" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "trees deeper than MAX_SOLVE_DEPTH",
+            });
         }
         Ok(())
     }
@@ -719,7 +762,11 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     ///
     /// [`SolidError::InvalidInput`] for a null or missing tree.
     pub fn tree(&self, index: usize) -> Result<&'t Tree<O>> {
-        self.trees.get(index).copied().flatten().ok_or_else(|| null_node("geom::global_solver::GlobalSolver::tree"))
+        self.trees
+            .get(index)
+            .copied()
+            .flatten()
+            .ok_or_else(|| null_node("geom::global_solver::GlobalSolver::tree"))
     }
 
     /// The node of `branch` in tree `index` (`apBranch[index]`).
@@ -730,7 +777,11 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// tree does not hold.
     pub fn branch_node(&self, branch: &Branch, index: usize) -> Result<&'t TreeNode<O>> {
         const OP: &str = "geom::global_solver::GlobalSolver::branch_node";
-        let id = branch.get(index).copied().flatten().ok_or_else(|| null_node(OP))?;
+        let id = branch
+            .get(index)
+            .copied()
+            .flatten()
+            .ok_or_else(|| null_node(OP))?;
         self.tree(index)?.node(id)
     }
 
@@ -787,7 +838,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
                 let b0 = self.bbox(branch, 0)?;
                 let b1 = self.bbox(branch, 1)?;
                 let min_dist_sq = b0.min_distance_squared(&b1);
-                if min_dist_sq > self.best_answer_so_far_sq && sqrt(min_dist_sq) - tol > sqrt(self.best_answer_so_far_sq) {
+                if min_dist_sq > self.best_answer_so_far_sq
+                    && sqrt(min_dist_sq) - tol > sqrt(self.best_answer_so_far_sq)
+                {
                     return Ok(false); // no answers in this branch
                 }
                 Ok(true) // possible answers in this branch
@@ -797,7 +850,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
                 let b0 = self.bbox(branch, 0)?;
                 let b1 = self.bbox(branch, 1)?;
                 let max_dist_sq = b0.max_distance_squared(&b1);
-                if max_dist_sq < self.best_answer_so_far_sq && sqrt(max_dist_sq) + tol < sqrt(self.best_answer_so_far_sq) {
+                if max_dist_sq < self.best_answer_so_far_sq
+                    && sqrt(max_dist_sq) + tol < sqrt(self.best_answer_so_far_sq)
+                {
                     return Ok(false); // no answers in this branch
                 }
                 Ok(true) // possible answers in this branch
@@ -807,11 +862,15 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
                 let b0 = self.bbox(branch, 0)?;
                 let b1 = self.bbox(branch, 1)?;
                 let max_dist_sq = b0.max_distance_squared(&b1);
-                if max_dist_sq < self.at_distance_sq && sqrt(max_dist_sq) - tol < sqrt(self.at_distance_sq) {
+                if max_dist_sq < self.at_distance_sq
+                    && sqrt(max_dist_sq) - tol < sqrt(self.at_distance_sq)
+                {
                     return Ok(false); // no answers in this branch
                 }
                 let min_dist_sq = b0.min_distance_squared(&b1);
-                if min_dist_sq > self.at_distance_sq && sqrt(min_dist_sq) + tol > sqrt(self.at_distance_sq) {
+                if min_dist_sq > self.at_distance_sq
+                    && sqrt(min_dist_sq) + tol > sqrt(self.at_distance_sq)
+                {
                     return Ok(false); // no answers in this branch
                 }
                 Ok(true) // may be answers
@@ -825,9 +884,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
 
             // If we are doing a directed minimization we can use the bounding
             // box information to eliminate additional comparisons
-            SolverOperation::DirectedMinimize | SolverOperation::SignedDirectedMinimize | SolverOperation::DirectedMaximize => {
-                self.directed_may_contain_answers(branch)
-            }
+            SolverOperation::DirectedMinimize
+            | SolverOperation::SignedDirectedMinimize
+            | SolverOperation::DirectedMaximize => self.directed_may_contain_answers(branch),
 
             SolverOperation::SignedPivotMinimize => {
                 // First, find projected distance from pivot pt to each center of bounding spheres.
@@ -876,7 +935,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
                 Ok(true) // possible answers in this branch
             }
 
-            SolverOperation::SurfaceProjectedIntersect => self.surface_projected_may_contain_answers(branch, None),
+            SolverOperation::SurfaceProjectedIntersect => {
+                self.surface_projected_may_contain_answers(branch, None)
+            }
 
             // SM_SO_NORMALIZE, SM_SO_FIND: no optimization here yet.
             // SM_SO_PROJECTED_TANGENT_THROUGH_POINT: the point could be arbitrarily
@@ -906,7 +967,10 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
         let mut sph1_radius = s1.radius;
         let mut sph2_radius = s2.radius;
 
-        if matches!(self.operation, SolverOperation::ProjectedMinimize | SolverOperation::ProjectedMaximize) {
+        if matches!(
+            self.operation,
+            SolverOperation::ProjectedMinimize | SolverOperation::ProjectedMaximize
+        ) {
             // The objective is |N x V x N| = (N . N) |P(V)|, whereas
             // point_project_to_plane computes the unscaled orthogonal P(V).
             // Its linear map sends a sphere of radius r inside radius r*(N.N).
@@ -969,7 +1033,14 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             let mut dir2 = dir1.cross(eye_vec1).unitize_or_z(); // vec perp to eyevec in view normal plane
             sph1_radius -= tol;
             let fix_offsets = self.fixes.perspective_sphere_offsets;
-            let new_rad1_max_sq = max_projected_radius_sq(sph1_center, sph1_center, [dir1, dir2], sph1_radius, [v0, v1, v2], fix_offsets);
+            let new_rad1_max_sq = max_projected_radius_sq(
+                sph1_center,
+                sph1_center,
+                [dir1, dir2],
+                sph1_radius,
+                [v0, v1, v2],
+                fix_offsets,
+            );
 
             let eye_vec2 = sph2_center - v2;
             dir1 = eye_vec2.cross(v1).unitize_or_z(); // vec perp to eyevec and view norm
@@ -979,9 +1050,17 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             // relative to the first centre)
             let new_rad2_max_sq = max_projected_radius_sq(
                 sph2_center,
-                if fix_offsets { sph2_center } else { sph1_center },
+                if fix_offsets {
+                    sph2_center
+                } else {
+                    sph1_center
+                },
                 [dir1, dir2],
-                if fix_offsets { sph2_radius } else { sph1_radius },
+                if fix_offsets {
+                    sph2_radius
+                } else {
+                    sph1_radius
+                },
                 [v0, v1, v2],
                 fix_offsets,
             );
@@ -998,7 +1077,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
 
         // for each operation - see if spheres are properly positioned to exclude a possible solution
         match self.operation {
-            SolverOperation::ProjectedIntersect | SolverOperation::RotatedProjectedIntersect | SolverOperation::PerspectiveIntersect => {
+            SolverOperation::ProjectedIntersect
+            | SolverOperation::RotatedProjectedIntersect
+            | SolverOperation::PerspectiveIntersect => {
                 let min_proj_dist = proj_pnt1.distance(proj_pnt2) - sph1_radius - sph2_radius;
                 if min_proj_dist > 0.0 {
                     return Ok(false); // No answers in this branch
@@ -1090,7 +1171,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
 
         // See if we are further out on the ray than the best answer so far.
         let min_possible_ray_distance = param - sph1_radius - tol;
-        if min_possible_ray_distance > 0.0 && min_possible_ray_distance * min_possible_ray_distance > self.best_answer_so_far_sq {
+        if min_possible_ray_distance > 0.0
+            && min_possible_ray_distance * min_possible_ray_distance > self.best_answer_so_far_sq
+        {
             return Ok(false); // No answers in this branch
         }
         // Do some additional tests to see if the ray does not intersect with the
@@ -1122,7 +1205,11 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// does not resolve, or span data that is not curve data; the errors of the
     /// curve-on-surface evaluations upstream would leave its first sample
     /// undefined with; [`SolidError::Unported`] from those evaluations.
-    pub fn surface_projected_may_contain_answers(&self, branch: &Branch, owner: Option<(&Kernel, Option<&CrvOnSurf>)>) -> Result<bool> {
+    pub fn surface_projected_may_contain_answers(
+        &self,
+        branch: &Branch,
+        owner: Option<(&Kernel, Option<&CrvOnSurf>)>,
+    ) -> Result<bool> {
         const OP: &str = "geom::global_solver::GlobalSolver::branch_may_contain_answers";
         let tol = self.tolerance_3d;
 
@@ -1146,12 +1233,19 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
         // along the normal by both the min and max distances,
         // then we will catch any case that could 'intersect'.
         // But we have to sample the surface curve.
-        let node2 = branch.get(1).copied().flatten().ok_or_else(|| null_node(OP))?;
+        let node2 = branch
+            .get(1)
+            .copied()
+            .flatten()
+            .ok_or_else(|| null_node(OP))?;
         if self.tree(1)?.node_owner_object(node2)?.is_none() {
             return Ok(false);
         }
         let Some((k, cos)) = owner else {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "the base solver cannot reach the second tree's owner curve" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "the base solver cannot reach the second tree's owner curve",
+            });
         };
         let Some(cos) = cos else {
             return Ok(false);
@@ -1227,7 +1321,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             if node.child1.is_some() {
                 // False for all tree types except for surfaces
                 //  which can be true when their children are gwc???
-                if node.aux_type != AuxDataType::BezierSurface || self.child(branch, i, false)?.aux_type == AuxDataType::BezierSurface {
+                if node.aux_type != AuxDataType::BezierSurface
+                    || self.child(branch, i, false)?.aux_type == AuxDataType::BezierSurface
+                {
                     return Ok(false);
                 }
             }
@@ -1245,7 +1341,9 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             if node.child1.is_none() {
                 continue;
             }
-            if node.aux_type == AuxDataType::BezierSurface && self.child(branch, i, false)?.aux_type != AuxDataType::BezierSurface {
+            if node.aux_type == AuxDataType::BezierSurface
+                && self.child(branch, i, false)?.aux_type != AuxDataType::BezierSurface
+            {
                 continue;
             }
             let vec = node.bbox.max() - node.bbox.min();
@@ -1336,7 +1434,11 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             let v1 = p_mid1 - p_other;
             let v2 = p_mid2 - p_other;
             // Swap nodes in child branches when the second is the better choice
-            let swap = if minimize { v2.length_squared() < v1.length_squared() } else { v2.length_squared() > v1.length_squared() };
+            let swap = if minimize {
+                v2.length_squared() < v1.length_squared()
+            } else {
+                v2.length_squared() > v1.length_squared()
+            };
             return Ok((best, swap));
         }
 
@@ -1378,7 +1480,11 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     ///
     /// [`SolidError::InvalidInput`] for counts past the fixed solution arrays;
     /// [`SolidError::Unported`] for parameter domains of unported objects.
-    pub fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    pub fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         self.identical_solutions_in(sol1, sol2, &OwnDomains)
     }
 
@@ -1408,7 +1514,10 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
         // unequal ObjectPointers
         for j in 0..sol1.num_objects {
             let (Some(a), Some(b)) = (sol1.objects.get(j), sol2.objects.get(j)) else {
-                return Err(SolidError::InvalidInput { operation: OP, reason: "solution object count exceeds the fixed arrays" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "solution object count exceeds the fixed arrays",
+                });
             };
             if a != b {
                 return Ok((SolutionPairType::DiffObjects, None));
@@ -1427,7 +1536,8 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
             let scaled_zero = max3((1.0 + s1.abs()).abs() * 100.0 * EFF_ZERO, length1, length2);
 
             if (s1 - sol2.start.param(i)?).abs() > scaled_zero
-                || (sol1.solution_type == SolutionType::RangeOfValues && (sol1.end.param(i)? - sol2.end.param(i)?).abs() > scaled_zero)
+                || (sol1.solution_type == SolutionType::RangeOfValues
+                    && (sol1.end.param(i)? - sol2.end.param(i)?).abs() > scaled_zero)
             {
                 return Ok((SolutionPairType::DiffParameters, None));
             }
@@ -1436,12 +1546,20 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
         // All tests passed - identical Solutions
 
         // prefer the solution with the tighter solution (or larger value when maximising, WR-21)
-        let prefer_first = if self.fixes.global_solver_identical_prefers_larger_when_maximizing && self.operation.is_plain_maximize() {
+        let prefer_first = if self
+            .fixes
+            .global_solver_identical_prefers_larger_when_maximizing
+            && self.operation.is_plain_maximize()
+        {
             sol1.start.solution_value > sol2.start.solution_value
         } else {
             sol1.start.solution_value < sol2.start.solution_value
         };
-        let preferred = if prefer_first { PreferredSolution::First } else { PreferredSolution::Second };
+        let preferred = if prefer_first {
+            PreferredSolution::First
+        } else {
+            PreferredSolution::Second
+        };
         Ok((SolutionPairType::Identical, Some(preferred)))
     }
 }
@@ -1465,14 +1583,22 @@ fn other_index(index: usize) -> Result<usize> {
 /// `center ± dir2 * radius`, each perspective projected relative to `base`
 /// (the radius loops of the perspective test in `BranchMayContainAnswers`).
 /// `view` is the plane point, the unit plane normal and the eye point.
-fn max_projected_radius_sq(center: Point3, base: Point3, dirs: [Vec3; 2], radius: f64, view: [Vec3; 3], fix_offsets: bool) -> f64 {
+fn max_projected_radius_sq(
+    center: Point3,
+    base: Point3,
+    dirs: [Vec3; 2],
+    radius: f64,
+    view: [Vec3; 3],
+    fix_offsets: bool,
+) -> f64 {
     let [dir1, dir2] = dirs;
     let [plane_point, plane_normal, eye_point] = view;
     let mut new_rad_max_sq = 0.0;
     for offset in [dir1 * radius, -dir1 * radius, dir2 * radius, -dir2 * radius] {
         // WR-608: the vector API already adds its base to the offset.
         let vector = if fix_offsets { offset } else { center + offset };
-        let rad_vec = vector.perspective_project_to_plane(base, plane_point, plane_normal, eye_point);
+        let rad_vec =
+            vector.perspective_project_to_plane(base, plane_point, plane_normal, eye_point);
         let new_rad_sq = rad_vec.length_squared();
         if new_rad_sq > new_rad_max_sq {
             new_rad_max_sq = new_rad_sq;
@@ -1502,7 +1628,11 @@ where
     let mut child_branch1: Branch = [None; MAX_SOLVER_TREES];
     let mut child_branch2: Branch = [None; MAX_SOLVER_TREES];
     for i in 0..base.num_trees {
-        if let (Some(c1), Some(c2), Some(o)) = (child_branch1.get_mut(i), child_branch2.get_mut(i), original.get(i)) {
+        if let (Some(c1), Some(c2), Some(o)) = (
+            child_branch1.get_mut(i),
+            child_branch2.get_mut(i),
+            original.get(i),
+        ) {
             *c1 = *o;
             *c2 = *o;
         }
@@ -1550,7 +1680,10 @@ fn combine_min_max<O: SolutionObject>(
             }
 
             // merge points into ranges when appropriate
-            if class1 == EndClass::AtStart || class1 == EndClass::AtEnd || (class1 == EndClass::Within && operation != SolverOperation::Intersect) {
+            if class1 == EndClass::AtStart
+                || class1 == EndClass::AtEnd
+                || (class1 == EndClass::Within && operation != SolverOperation::Intersect)
+            {
                 return Ok(Some(*min));
             } else if class1 == EndClass::Within && operation == SolverOperation::Intersect {
                 // arrive here when inserting a intersection point solution into a range solution
@@ -1591,7 +1724,8 @@ fn combine_min_max<O: SolutionObject>(
 
             // don't combine contiguous intervals unless asked
             if !combine_contiguous_ranges
-                && ((class1 == EndClass::AtEnd && class2 == EndClass::AboveEnd) || (class1 == EndClass::BelowStart && class2 == EndClass::AtStart))
+                && ((class1 == EndClass::AtEnd && class2 == EndClass::AboveEnd)
+                    || (class1 == EndClass::BelowStart && class2 == EndClass::AtStart))
             {
                 return Ok(None);
             }
@@ -1643,7 +1777,10 @@ where
 {
     let depth = solver.solver().solve_depth;
     if depth > MAX_SOLVE_DEPTH {
-        return Err(SolidError::invalid_input("geom::global_solver::solve_branch", "solve nesting exceeds MAX_SOLVE_DEPTH"));
+        return Err(SolidError::invalid_input(
+            "geom::global_solver::solve_branch",
+            "solve nesting exceeds MAX_SOLVE_DEPTH",
+        ));
     }
     solver.solver_mut().solve_depth = depth + 1;
     let result = solve_branch_body(solver, branch);
@@ -1666,7 +1803,10 @@ where
         }
     }
     if s.branches_visited > MAX_SOLVE_BRANCHES {
-        return Err(SolidError::invalid_input("geom::global_solver::solve_branch", "solve visits more than MAX_SOLVE_BRANCHES branches"));
+        return Err(SolidError::invalid_input(
+            "geom::global_solver::solve_branch",
+            "solve visits more than MAX_SOLVE_BRANCHES branches",
+        ));
     }
 
     // no more work - these nodes no longer contain possible answer
@@ -1748,7 +1888,11 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
 
     /// `IdenticalSolutions`: how `sol1` and `sol2` relate and, when
     /// identical, which one to keep (`None` for no preference).
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         self.solver().identical_solutions(sol1, sol2)
     }
 
@@ -1767,9 +1911,19 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
     /// [`SolidError::InvalidInput`] for more than [`MAX_SOLVER_TREES`] trees, a
     /// missing tree or top node, or a null node the traversal would
     /// dereference; errors of the hooks are propagated.
-    fn solve_it(&mut self, request: &SolveRequest<'_>, solutions: &mut SolutionArray<O>) -> Result<()> {
+    fn solve_it(
+        &mut self,
+        request: &SolveRequest<'_>,
+        solutions: &mut SolutionArray<O>,
+    ) -> Result<()> {
         const OP: &str = "geom::global_solver::GlobalSolve::solve_it";
-        let SolveRequest { operation, solution_requested, tolerance_3d, best_answer_so_far_sq, opt_vectors } = *request;
+        let SolveRequest {
+            operation,
+            solution_requested,
+            tolerance_3d,
+            best_answer_so_far_sq,
+            opt_vectors,
+        } = *request;
         let s = self.solver_mut();
 
         // m_bProjectedOperation value from eSolverOperation
@@ -1793,7 +1947,9 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
             | SolverOperation::AngleMinimize
             | SolverOperation::Rayfire => OperationCategory::Minimize,
 
-            SolverOperation::DirectedMaximize | SolverOperation::ProjectedMaximize | SolverOperation::Maximize => OperationCategory::Maximize,
+            SolverOperation::DirectedMaximize
+            | SolverOperation::ProjectedMaximize
+            | SolverOperation::Maximize => OperationCategory::Maximize,
 
             SolverOperation::SignedDirectedMinimize
             | SolverOperation::SignedAngleMinimize
@@ -1812,7 +1968,10 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
         s.tolerance_3d = tolerance_3d;
 
         // special case dBestAnswerSoFarSq
-        if s.best_answer_so_far_sq == BIG_DOUBLE && (operation == SolverOperation::Maximize || operation == SolverOperation::DirectedMaximize) {
+        if s.best_answer_so_far_sq == BIG_DOUBLE
+            && (operation == SolverOperation::Maximize
+                || operation == SolverOperation::DirectedMaximize)
+        {
             s.best_answer_so_far_sq = 0.0;
         }
 
@@ -1842,7 +2001,12 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
     /// keeps only the best for [`SolutionRequested::Single`], and for the
     /// minimising and maximising operations drops trailing solutions not
     /// within tolerance of the first.
-    fn add_sorted_solution(&mut self, solution: &Solution<O>, sort_key: SortKey, combine_contiguous_ranges: bool) -> Result<()> {
+    fn add_sorted_solution(
+        &mut self,
+        solution: &Solution<O>,
+        sort_key: SortKey,
+        combine_contiguous_ranges: bool,
+    ) -> Result<()> {
         // skip BigSolutions
         if solution.start.solution_value == BIG_DOUBLE {
             return Ok(());
@@ -1869,7 +2033,11 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
             better_than_best = (sgn * this_sol_sq) < s.best_answer_so_far_sq;
 
             // remember if solution is worse than current best + tolerance
-            let sign = if s.best_answer_so_far_sq < 0.0 { -1.0 } else { 1.0 };
+            let sign = if s.best_answer_so_far_sq < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
             let best_ans_with_tol = sign * best_so_far + tol;
             far_from_best = sol_value > best_ans_with_tol;
         }
@@ -1882,12 +2050,17 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
         }
 
         match op {
-            SolverOperation::Minimize | SolverOperation::DirectedMinimize | SolverOperation::ProjectedMinimize | SolverOperation::Rayfire => {
+            SolverOperation::Minimize
+            | SolverOperation::DirectedMinimize
+            | SolverOperation::ProjectedMinimize
+            | SolverOperation::Rayfire => {
                 better_than_best = this_sol_sq < s.best_answer_so_far_sq;
                 let best_ans_with_tol = best_so_far + tol;
                 far_from_best = sol_value > best_ans_with_tol;
             }
-            SolverOperation::Maximize | SolverOperation::DirectedMaximize | SolverOperation::ProjectedMaximize => {
+            SolverOperation::Maximize
+            | SolverOperation::DirectedMaximize
+            | SolverOperation::ProjectedMaximize => {
                 better_than_best = this_sol_sq > s.best_answer_so_far_sq;
                 let best_ans_with_tol = best_so_far - tol;
                 far_from_best = sol_value < best_ans_with_tol;
@@ -1918,7 +2091,11 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
                 let keep = match preferred {
                     Some(PreferredSolution::First) => Some(solution),
                     Some(PreferredSolution::Second) => Some(&test),
-                    None if solution.start.solution_value.abs() < test.start.solution_value.abs() => Some(solution),
+                    None if solution.start.solution_value.abs()
+                        < test.start.solution_value.abs() =>
+                    {
+                        Some(solution)
+                    }
                     None => None,
                 };
                 if let Some(keep) = keep {
@@ -1944,7 +2121,9 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
                 }
 
                 SortKey::ByFirstTwoParameters => {
-                    if test.start.param(0)? > solution.start.param(0)? && test.start.param(1)? > solution.start.param(1)? {
+                    if test.start.param(0)? > solution.start.param(0)?
+                        && test.start.param(1)? > solution.start.param(1)?
+                    {
                         insertion_index = ii;
                         found_place = true;
                     }
@@ -1962,7 +2141,8 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
                     // This should put single values in front of intervals with same start
                     // This will help us to process closed curves better
                     let scale = (1.0 + t0) * EFF_ZERO;
-                    if (t0 - s0).abs() < scale && test.solution_type == SolutionType::RangeOfValues {
+                    if (t0 - s0).abs() < scale && test.solution_type == SolutionType::RangeOfValues
+                    {
                         insertion_index = ii;
                         found_place = true;
                     }
@@ -2075,7 +2255,8 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
                     //   point solutions remain distinct.
                     let mut min = s.solutions.get_at(k)?;
                     let mut max = s.solutions.get_at(j)?;
-                    let combined = combine_min_max(op, &mut min, &mut max, combine_contiguous_ranges)?;
+                    let combined =
+                        combine_min_max(op, &mut min, &mut max, combine_contiguous_ranges)?;
                     if let Some(combined) = combined {
                         s.solutions.set_at(k, &combined)?;
                         s.solutions.remove_at(j, 1);
@@ -2132,7 +2313,12 @@ pub trait GlobalSolve<'t, O: SolutionObject + 't> {
             }
             let s = self.solver_mut();
 
-            while s.solutions.len() > 1 && (first.start.solution_value - s.solutions.get_at(last_index)?.start.solution_value).abs() > this_tol {
+            while s.solutions.len() > 1
+                && (first.start.solution_value
+                    - s.solutions.get_at(last_index)?.start.solution_value)
+                    .abs()
+                    > this_tol
+            {
                 s.solutions.set_size(s.solutions.len() - 1);
                 last_index = s.solutions.len() - 1;
             }
@@ -2227,7 +2413,9 @@ mod tests {
             solver.opt_vectors = vec![normal];
             solver.best_answer_so_far_sq = incumbent * incumbent;
             solver.tolerance_3d = tol;
-            solver.branch_may_contain_answers(&[Some(ia), Some(ib), None]).unwrap()
+            solver
+                .branch_may_contain_answers(&[Some(ia), Some(ib), None])
+                .unwrap()
         }
         for normal_scale in [0.5, 1.0, 2.0, -2.0] {
             let normal = Vec3::Z * normal_scale;
@@ -2247,7 +2435,10 @@ mod tests {
             assert!(!may(normal, max, 4.0 * q + 0.25, 0.125));
         }
         for normal in [Vec3::ZERO, Vec3::new(f64::INFINITY, 0.0, 0.0)] {
-            for op in [SolverOperation::ProjectedMinimize, SolverOperation::ProjectedMaximize] {
+            for op in [
+                SolverOperation::ProjectedMinimize,
+                SolverOperation::ProjectedMaximize,
+            ] {
                 assert!(may(normal, op, 1.0, 0.0));
             }
         }
@@ -2265,8 +2456,14 @@ mod tests {
             let mut solver = GlobalSolver::with_trees(&first, &second, 0);
             solver.fixes.perspective_sphere_offsets = fixed;
             solver.operation = SolverOperation::PerspectiveIntersect;
-            solver.opt_vectors = vec![Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0), Vec3::ZERO];
-            solver.branch_may_contain_answers(&[Some(ia), Some(ib), None]).unwrap()
+            solver.opt_vectors = vec![
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::ZERO,
+            ];
+            solver
+                .branch_may_contain_answers(&[Some(ia), Some(ib), None])
+                .unwrap()
         }
         let point = ([1.75, 0.0, 2.0], [1.75, 0.0, 2.0]);
         let separate = ([3.0, 0.0, 2.0], [3.0, 0.0, 2.0]);
@@ -2322,12 +2519,18 @@ mod tests {
             }
         }
 
-        let mut solver = Repeating { base: GlobalSolver::new(), stop: false };
+        let mut solver = Repeating {
+            base: GlobalSolver::new(),
+            stop: false,
+        };
         // Exercise the last two recursion levels without filling the test
         // thread's stack. A cyclic branch must return an error and unwind both.
         solver.base.solve_depth = MAX_SOLVE_DEPTH - 1;
         let branch = [None; MAX_SOLVER_TREES];
-        assert!(matches!(solver.solve_branch(&branch), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            solver.solve_branch(&branch),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(solver.base.solve_depth, MAX_SOLVE_DEPTH - 1);
 
         // The same solver remains usable after the error.
@@ -2344,7 +2547,14 @@ mod tests {
         let mut solver = GlobalSolver::with_trees(&a, &b, 0);
         let mut sols = SolutionArray::new();
         solver
-            .solve_it(&SolveRequest { operation: SolverOperation::Intersect, best_answer_so_far_sq: 0.0, ..SolveRequest::default() }, &mut sols)
+            .solve_it(
+                &SolveRequest {
+                    operation: SolverOperation::Intersect,
+                    best_answer_so_far_sq: 0.0,
+                    ..SolveRequest::default()
+                },
+                &mut sols,
+            )
             .unwrap();
         // a = [0,1],[1,2]; b = [1.5,2.5],[2.5,3.5]: only a.c2 meets b.c1
         assert_eq!(sols.len(), 1);
@@ -2363,7 +2573,14 @@ mod tests {
         let mut solver = GlobalSolver::with_trees(&a, &b, 0);
         let mut sols = SolutionArray::new();
         solver
-            .solve_it(&SolveRequest { operation: SolverOperation::Maximize, best_answer_so_far_sq: BIG_DOUBLE, ..SolveRequest::default() }, &mut sols)
+            .solve_it(
+                &SolveRequest {
+                    operation: SolverOperation::Maximize,
+                    best_answer_so_far_sq: BIG_DOUBLE,
+                    ..SolveRequest::default()
+                },
+                &mut sols,
+            )
             .unwrap();
         assert_eq!(solver.best_answer_so_far_sq, 0.0);
         assert_eq!(sols.len(), 4);
@@ -2377,7 +2594,14 @@ mod tests {
         let mut solver = GlobalSolver::with_tree(&a, 0);
         let mut sols = SolutionArray::new();
         assert!(solver
-            .solve_it(&SolveRequest { operation: SolverOperation::Find, best_answer_so_far_sq: 0.0, ..SolveRequest::default() }, &mut sols,)
+            .solve_it(
+                &SolveRequest {
+                    operation: SolverOperation::Find,
+                    best_answer_so_far_sq: 0.0,
+                    ..SolveRequest::default()
+                },
+                &mut sols,
+            )
             .is_err());
     }
 
@@ -2385,7 +2609,10 @@ mod tests {
     /// recurse until the stack overflowed; now the solve is refused up front.
     #[test]
     fn cyclic_or_too_deep_trees_are_errors() {
-        let request = SolveRequest { operation: SolverOperation::Intersect, ..SolveRequest::default() };
+        let request = SolveRequest {
+            operation: SolverOperation::Intersect,
+            ..SolveRequest::default()
+        };
         let mut cyclic = split_tree(0.0);
         if let Ok(n) = cyclic.node_mut(NodeId(1)) {
             n.child1 = Some(NodeId(0));
@@ -2393,7 +2620,10 @@ mod tests {
         }
         let mut solver = GlobalSolver::with_tree(&cyclic, 0);
         let mut sols = SolutionArray::new();
-        assert!(matches!(solver.solve_it(&request, &mut sols), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            solver.solve_it(&request, &mut sols),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // a chain of MAX_SOLVE_DEPTH + 1 levels (shared leaf siblings)
         let mut deep = Tree::new(None);
@@ -2407,12 +2637,17 @@ mod tests {
         }
         deep.set_top_node(Some(below));
         let mut solver = GlobalSolver::with_tree(&deep, 0);
-        assert!(matches!(solver.solve_it(&request, &mut sols), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            solver.solve_it(&request, &mut sols),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // the ordinary two-level tree passes the check
         let ok = split_tree(0.0);
         let solver = GlobalSolver::with_tree(&ok, 0);
-        assert!(solver.check_solve_depth(&[ok.top_node(), None, None]).is_ok());
+        assert!(solver
+            .check_solve_depth(&[ok.top_node(), None, None])
+            .is_ok());
     }
 
     #[test]
@@ -2420,16 +2655,27 @@ mod tests {
         let mut solver: GlobalSolver<'_, Obj> = GlobalSolver::new();
         solver.set_solver_operation(SolverOperation::Find);
         solver.set_3d_tolerance(1e-6);
-        solver.add_sorted_solution(&single(0.0, 3.0), SortKey::ByFirstParameter, true).unwrap();
-        solver.add_sorted_solution(&single(0.0, 1.0), SortKey::ByFirstParameter, true).unwrap();
+        solver
+            .add_sorted_solution(&single(0.0, 3.0), SortKey::ByFirstParameter, true)
+            .unwrap();
+        solver
+            .add_sorted_solution(&single(0.0, 1.0), SortKey::ByFirstParameter, true)
+            .unwrap();
         assert_eq!(solver.solutions.len(), 2);
         assert_eq!(solver.solutions.get(0).unwrap().start.parameters[0], 1.0);
         // a range over both points absorbs them
-        solver.add_sorted_solution(&range(0.0, 0.5, 0.0, 4.0), SortKey::ByFirstParameter, true).unwrap();
+        solver
+            .add_sorted_solution(&range(0.0, 0.5, 0.0, 4.0), SortKey::ByFirstParameter, true)
+            .unwrap();
         assert_eq!(solver.solutions.len(), 1);
-        assert_eq!(solver.solutions.get(0).unwrap().solution_type, SolutionType::RangeOfValues);
+        assert_eq!(
+            solver.solutions.get(0).unwrap().solution_type,
+            SolutionType::RangeOfValues
+        );
         // duplicates and BIG_DOUBLE solutions are skipped
-        solver.add_sorted_solution(&single(BIG_DOUBLE, 9.0), SortKey::ByFirstParameter, true).unwrap();
+        solver
+            .add_sorted_solution(&single(BIG_DOUBLE, 9.0), SortKey::ByFirstParameter, true)
+            .unwrap();
         assert_eq!(solver.solutions.len(), 1);
     }
 
@@ -2437,8 +2683,16 @@ mod tests {
     fn intersect_point_splits_range() {
         let mut solver: GlobalSolver<'_, Obj> = GlobalSolver::new();
         solver.set_3d_tolerance(1e-6);
-        solver.add_sorted_solution(&range(1e-3, 0.0, 1e-3, 2.0), SortKey::ByFirstParameter, true).unwrap();
-        solver.add_sorted_solution(&single(1e-9, 1.0), SortKey::ByFirstParameter, true).unwrap();
+        solver
+            .add_sorted_solution(
+                &range(1e-3, 0.0, 1e-3, 2.0),
+                SortKey::ByFirstParameter,
+                true,
+            )
+            .unwrap();
+        solver
+            .add_sorted_solution(&single(1e-9, 1.0), SortKey::ByFirstParameter, true)
+            .unwrap();
         assert_eq!(solver.solutions.len(), 2);
         let a = solver.solutions.get(0).unwrap();
         let b = solver.solutions.get(1).unwrap();
@@ -2454,9 +2708,16 @@ mod tests {
         solver.set_best_answer_so_far_sq(BIG_DOUBLE);
         solver.set_3d_tolerance(0.1);
         for (v, p) in [(1.0, 0.0), (0.5, 1.0), (0.55, 2.0), (3.0, 3.0)] {
-            solver.add_sorted_solution(&single(v, p), SortKey::BySolutionValue, true).unwrap();
+            solver
+                .add_sorted_solution(&single(v, p), SortKey::BySolutionValue, true)
+                .unwrap();
         }
-        let values: Vec<f64> = solver.solutions.as_slice().iter().map(|s| s.start.solution_value).collect();
+        let values: Vec<f64> = solver
+            .solutions
+            .as_slice()
+            .iter()
+            .map(|s| s.start.solution_value)
+            .collect();
         assert_eq!(values, vec![0.5, 0.55]);
         assert_eq!(solver.best_answer_so_far_sq, 0.25);
     }
@@ -2464,10 +2725,14 @@ mod tests {
     #[test]
     fn identical_solutions_prefers_tighter() {
         let solver: GlobalSolver<'_, Obj> = GlobalSolver::new();
-        let (pair, pref) = solver.identical_solutions(&single(2e-7, 1.0), &single(1e-7, 1.0)).unwrap();
+        let (pair, pref) = solver
+            .identical_solutions(&single(2e-7, 1.0), &single(1e-7, 1.0))
+            .unwrap();
         assert_eq!(pair, SolutionPairType::Identical);
         assert_eq!(pref, Some(PreferredSolution::Second));
-        let (pair, _) = solver.identical_solutions(&single(0.0, 1.0), &single(0.0, 1.1)).unwrap();
+        let (pair, _) = solver
+            .identical_solutions(&single(0.0, 1.0), &single(0.0, 1.1))
+            .unwrap();
         assert_eq!(pair, SolutionPairType::DiffParameters);
     }
 
@@ -2506,35 +2771,73 @@ mod tests {
         let sol_hi = curve_single(0.42578125, 0.50001);
         let sol_lo = curve_single(0.425781245, 0.5);
 
-        for op in [SolverOperation::Maximize, SolverOperation::DirectedMaximize, SolverOperation::ProjectedMaximize] {
+        for op in [
+            SolverOperation::Maximize,
+            SolverOperation::DirectedMaximize,
+            SolverOperation::ProjectedMaximize,
+        ] {
             let mut k_default = Kernel::default();
-            assert!(!k_default.fixes.global_solver_identical_prefers_larger_when_maximizing);
-            let mut solver_default: GlobalSolver<'_, UnitCurve> = GlobalSolver::new_with_kernel(&k_default);
+            assert!(
+                !k_default
+                    .fixes
+                    .global_solver_identical_prefers_larger_when_maximizing
+            );
+            let mut solver_default: GlobalSolver<'_, UnitCurve> =
+                GlobalSolver::new_with_kernel(&k_default);
             solver_default.set_solver_operation(op);
 
             // Default (pinned C++): prefers `<` (smaller value `sol_lo`) in both argument orders.
-            assert_eq!(solver_default.identical_solutions(&sol_hi, &sol_lo).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::Second)),);
-            assert_eq!(solver_default.identical_solutions(&sol_lo, &sol_hi).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::First)),);
+            assert_eq!(
+                solver_default
+                    .identical_solutions(&sol_hi, &sol_lo)
+                    .unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::Second)),
+            );
+            assert_eq!(
+                solver_default
+                    .identical_solutions(&sol_lo, &sol_hi)
+                    .unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::First)),
+            );
 
             // Opt-in (WR-21): prefers `>` (larger value `sol_hi`) in both argument orders.
-            k_default.fixes.global_solver_identical_prefers_larger_when_maximizing = true;
-            let mut solver_fixed: GlobalSolver<'_, UnitCurve> = GlobalSolver::new_with_kernel(&k_default);
+            k_default
+                .fixes
+                .global_solver_identical_prefers_larger_when_maximizing = true;
+            let mut solver_fixed: GlobalSolver<'_, UnitCurve> =
+                GlobalSolver::new_with_kernel(&k_default);
             solver_fixed.set_solver_operation(op);
 
-            assert_eq!(solver_fixed.identical_solutions(&sol_hi, &sol_lo).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::First)),);
-            assert_eq!(solver_fixed.identical_solutions(&sol_lo, &sol_hi).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::Second)),);
+            assert_eq!(
+                solver_fixed.identical_solutions(&sol_hi, &sol_lo).unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::First)),
+            );
+            assert_eq!(
+                solver_fixed.identical_solutions(&sol_lo, &sol_hi).unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::Second)),
+            );
 
             // Exact value ties prefer `Second` (retaining an existing stored solution) in both modes.
             let sol_tie = curve_single(0.42578125, 0.50002);
             assert_eq!(
-                solver_default.identical_solutions(&sol_hi, &sol_tie).unwrap(),
+                solver_default
+                    .identical_solutions(&sol_hi, &sol_tie)
+                    .unwrap(),
                 (SolutionPairType::Identical, Some(PreferredSolution::Second)),
             );
-            assert_eq!(solver_fixed.identical_solutions(&sol_hi, &sol_tie).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::Second)),);
+            assert_eq!(
+                solver_fixed.identical_solutions(&sol_hi, &sol_tie).unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::Second)),
+            );
 
             // Solutions separated by more than `EFF_ZERO_SQRT` remain distinct (`DiffCounts`).
             let sol_far_val = curve_single(0.42578125 - 2.0 * EFF_ZERO_SQRT, 0.50001);
-            assert_eq!(solver_fixed.identical_solutions(&sol_hi, &sol_far_val).unwrap(), (SolutionPairType::DiffCounts, None),);
+            assert_eq!(
+                solver_fixed
+                    .identical_solutions(&sol_hi, &sol_far_val)
+                    .unwrap(),
+                (SolutionPairType::DiffCounts, None),
+            );
         }
     }
 
@@ -2573,7 +2876,8 @@ mod tests {
         for candidates in [[sol_interior, sol_boundary], [sol_boundary, sol_interior]] {
             for fixed in [false, true] {
                 let mut k = Kernel::default();
-                k.fixes.global_solver_identical_prefers_larger_when_maximizing = fixed;
+                k.fixes
+                    .global_solver_identical_prefers_larger_when_maximizing = fixed;
                 let mut solver: GlobalSolver<'_, UnitCurve> = GlobalSolver::new_with_kernel(&k);
                 solver.set_solver_operation(SolverOperation::Maximize);
                 solver.set_operation_category(OperationCategory::Maximize);
@@ -2582,7 +2886,9 @@ mod tests {
                 solver.set_best_answer_so_far_sq(0.0);
 
                 for c in &candidates {
-                    solver.add_sorted_solution(c, SortKey::BySolutionValue, true).unwrap();
+                    solver
+                        .add_sorted_solution(c, SortKey::BySolutionValue, true)
+                        .unwrap();
                 }
 
                 assert_eq!(solver.solutions.len(), 1);
@@ -2618,11 +2924,18 @@ mod tests {
         }
         crv_tree.set_top_node(Some(top));
 
-        for leaf_solutions in [[(c1, sol_boundary), (c2, sol_interior)], [(c1, sol_interior), (c2, sol_boundary)]] {
+        for leaf_solutions in [
+            [(c1, sol_boundary), (c2, sol_interior)],
+            [(c1, sol_interior), (c2, sol_boundary)],
+        ] {
             for fixed in [false, true] {
                 let mut k = Kernel::default();
-                k.fixes.global_solver_identical_prefers_larger_when_maximizing = fixed;
-                let mut solver = TwoLeafMaxSolver { base: GlobalSolver::with_trees_and_kernel(&k, &pt_tree, &crv_tree, 1), leaf_solutions };
+                k.fixes
+                    .global_solver_identical_prefers_larger_when_maximizing = fixed;
+                let mut solver = TwoLeafMaxSolver {
+                    base: GlobalSolver::with_trees_and_kernel(&k, &pt_tree, &crv_tree, 1),
+                    leaf_solutions,
+                };
                 let mut out = SolutionArray::new();
                 solver
                     .solve_it(
@@ -2653,16 +2966,29 @@ mod tests {
     #[test]
     fn wr21_minimize_and_intersect_unchanged_and_flag_lookup() {
         let mut k = Kernel::default();
-        assert!(!k.fixes.global_solver_identical_prefers_larger_when_maximizing);
-        assert!(UpstreamFixes::NAMES.contains(&"global_solver_identical_prefers_larger_when_maximizing"));
-        *k.fixes.flag_mut("global_solver_identical_prefers_larger_when_maximizing").unwrap() = true;
-        assert!(k.fixes.global_solver_identical_prefers_larger_when_maximizing);
+        assert!(
+            !k.fixes
+                .global_solver_identical_prefers_larger_when_maximizing
+        );
+        assert!(UpstreamFixes::NAMES
+            .contains(&"global_solver_identical_prefers_larger_when_maximizing"));
+        *k.fixes
+            .flag_mut("global_solver_identical_prefers_larger_when_maximizing")
+            .unwrap() = true;
+        assert!(
+            k.fixes
+                .global_solver_identical_prefers_larger_when_maximizing
+        );
 
         let mut one_tree = Tree::new(None);
         let top = one_tree.add_node(curve_leaf([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]));
         one_tree.set_top_node(Some(top));
         let mut solver = GlobalSolver::with_tree_and_kernel(&k, &one_tree, 1);
-        assert!(solver.fixes.global_solver_identical_prefers_larger_when_maximizing);
+        assert!(
+            solver
+                .fixes
+                .global_solver_identical_prefers_larger_when_maximizing
+        );
 
         let sol_hi = curve_single(2.0e-7, 0.50001);
         let sol_lo = curve_single(1.0e-7, 0.5);
@@ -2683,8 +3009,14 @@ mod tests {
             SolverOperation::SignedPivotMinimize,
         ] {
             solver.set_solver_operation(op);
-            assert_eq!(solver.identical_solutions(&sol_hi, &sol_lo).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::Second)),);
-            assert_eq!(solver.identical_solutions(&sol_lo, &sol_hi).unwrap(), (SolutionPairType::Identical, Some(PreferredSolution::First)),);
+            assert_eq!(
+                solver.identical_solutions(&sol_hi, &sol_lo).unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::Second)),
+            );
+            assert_eq!(
+                solver.identical_solutions(&sol_lo, &sol_hi).unwrap(),
+                (SolutionPairType::Identical, Some(PreferredSolution::First)),
+            );
         }
     }
 }

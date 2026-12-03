@@ -152,14 +152,20 @@ use crate::geom::tree::{NodeClass, NodeData};
 use crate::intersect::curve_class::p1::{src_zone_tol_3d_of, CurveClassification};
 use crate::intersect::curve_class::p2::ResetOptions;
 use crate::intersect::curve_class::p5::ClassGeometryMut;
-use crate::intersect::curve_class::p9::{BoundaryEdge, BoundaryEdgeuse, BoundaryFace, BoundaryLoop, BoundaryVertex, IntersectEdgesOptions};
-use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification};
+use crate::intersect::curve_class::p9::{
+    BoundaryEdge, BoundaryEdgeuse, BoundaryFace, BoundaryLoop, BoundaryVertex,
+    IntersectEdgesOptions,
+};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification,
+};
 use crate::kernel::Kernel;
 use crate::math::{max2, Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQRT};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::query::r#loop::{contains_uv_point_with_topology, UvContainment};
 use crate::surface::surface::p1::{
-    get_surface_cache_with_face, get_trim_surface_cache, make_surface_cache, make_trim_srf_cache, make_trim_srf_cache_with_face,
+    get_surface_cache_with_face, get_trim_surface_cache, make_surface_cache, make_trim_srf_cache,
+    make_trim_srf_cache_with_face,
 };
 use crate::surface::surface::{CacheTreeState, Surface, SurfaceKind, TrimCacheSlot};
 use crate::surface::surface_cache::p1::{FaceContainment, SurfaceCache};
@@ -236,14 +242,22 @@ impl CacheFace<EntityRef> for BrepCacheFace<'_> {
     }
 
     fn upward_loopuses(&self) -> Result<Vec<EntityRef>> {
-        Ok(crate::topology::face::p4::upward_loopuses(self.b, self.f, false, None)?.into_iter().map(EntityRef::Loopuse).collect())
+        Ok(
+            crate::topology::face::p4::upward_loopuses(self.b, self.f, false, None)?
+                .into_iter()
+                .map(EntityRef::Loopuse)
+                .collect(),
+        )
     }
 
     fn loopuse_edgeuses(&self, loopuse: EntityRef) -> Result<Vec<EntityRef>> {
         let EntityRef::Loopuse(lu) = loopuse else {
             return Err(cache_face_entity("not a loop use"));
         };
-        Ok(loopuse::edgeuses(self.b, lu, None, None)?.into_iter().map(EntityRef::Edgeuse).collect())
+        Ok(loopuse::edgeuses(self.b, lu, None, None)?
+            .into_iter()
+            .map(EntityRef::Edgeuse)
+            .collect())
     }
 
     fn loopuse_vertexuses(&self, loopuse: EntityRef) -> Result<Vec<EntityRef>> {
@@ -285,7 +299,8 @@ impl CacheFace<EntityRef> for BrepCacheFace<'_> {
         let EntityRef::Vertexuse(vu) = vertexuse else {
             return Err(cache_face_entity("not a vertex use"));
         };
-        let v = crate::topology::vertexuse::vertex(self.b, vu)?.ok_or_else(|| cache_face_entity("vertex use without vertex"))?;
+        let v = crate::topology::vertexuse::vertex(self.b, vu)?
+            .ok_or_else(|| cache_face_entity("vertex use without vertex"))?;
         crate::topology::vertex::tolerance(self.b, v)
     }
 
@@ -310,7 +325,12 @@ impl CacheFace<EntityRef> for BrepCacheFace<'_> {
         ))
     }
 
-    fn point_classify(&mut self, k: &Kernel, uv_point: Point2, src_zone_tol_3d: f64) -> Result<(i32, Option<EntityRef>)> {
+    fn point_classify(
+        &mut self,
+        k: &Kernel,
+        uv_point: Point2,
+        src_zone_tol_3d: f64,
+    ) -> Result<(i32, Option<EntityRef>)> {
         // SmPointClassification sPC(sSrcZoneTol3d, ..); sPC.SetSrcZoneTol3d(..)
         let mut pc = PointClassification::new(src_zone_tol_3d);
         pc.set_src_zone_tol_3d(src_zone_tol_3d);
@@ -391,7 +411,12 @@ impl FaceSurfaceCache {
 /// build.
 pub fn face_surface_cache(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<FaceSurfaceCache> {
     // the cache copies the surface; the face's B-rep is changed while it is built
-    let surface = b.face(f)?.surface.as_ref().ok_or(SolidError::null_pointer(OP_CACHE_FACE))?.clone_for_evaluation()?;
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or(SolidError::null_pointer(OP_CACHE_FACE))?
+        .clone_for_evaluation()?;
     // `GetFace()` is NULL while the owner is cleared
     let cleared = b.is_surface_owner_cleared(f);
     surface_cache_of_face(k, b, f, &surface, cleared)
@@ -406,8 +431,17 @@ pub fn face_surface_cache(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<FaceSur
 /// # Errors
 ///
 /// Those of [`face_surface_cache`].
-pub fn owned_surface_cache(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface) -> Result<FaceSurfaceCache> {
-    let cleared = b.is_surface_owner_cleared(f) && b.face(f)?.surface.as_ref().is_some_and(|fs| fs.shares_cache_slot_with(surface));
+pub fn owned_surface_cache(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    surface: &Surface,
+) -> Result<FaceSurfaceCache> {
+    let cleared = b.is_surface_owner_cleared(f)
+        && b.face(f)?
+            .surface
+            .as_ref()
+            .is_some_and(|fs| fs.shares_cache_slot_with(surface));
     surface_cache_of_face(k, b, f, surface, cleared)
 }
 
@@ -476,7 +510,9 @@ fn surface_cache_copy_of_face<O: Copy + PartialEq>(
     }
     let built = (|| {
         let tolerance = BrepCacheFace { b: &mut *b, f }.zone_tol_3d(k, EntityRef::Face(f))?;
-        lease.cache.bind_face(owner, EntityRef::Face(f), tolerance)?;
+        lease
+            .cache
+            .bind_face(owner, EntityRef::Face(f), tolerance)?;
         if get_tree {
             face_cache_tree(k, b, f, &mut lease.cache)?;
         } else if lease.cache.base().tree().is_none() {
@@ -487,7 +523,9 @@ fn surface_cache_copy_of_face<O: Copy + PartialEq>(
             let mut face = BrepCacheFace { b: &mut *b, f };
             let created = face.create_uv_trim_curves(k);
             // Creation may raise the owning face's tolerance even on an error.
-            let refreshed = face.zone_tol_3d(k, EntityRef::Face(f)).map(|tol| lease.cache.base_mut().set_owner_zone_tol_3d(tol));
+            let refreshed = face
+                .zone_tol_3d(k, EntityRef::Face(f))
+                .map(|tol| lease.cache.base_mut().set_owner_zone_tol_3d(tol));
             created?;
             refreshed?;
         }
@@ -499,7 +537,13 @@ fn surface_cache_copy_of_face<O: Copy + PartialEq>(
     built.map(Some)
 }
 
-fn surface_cache_of_face(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface, cleared: bool) -> Result<FaceSurfaceCache> {
+fn surface_cache_of_face(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    surface: &Surface,
+    cleared: bool,
+) -> Result<FaceSurfaceCache> {
     let mut standalone = surface.clone_for_evaluation()?;
     if cleared {
         let _ = standalone.set_owner(None::<crate::geom::object::ObjectRef>);
@@ -508,13 +552,21 @@ fn surface_cache_of_face(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface,
     match surface.take_trim_cache() {
         TrimCacheSlot::Stored(mut cache) => {
             // the cache's surface is the face's surface: its owner as it is now
-            cache.base_mut().surface_mut().adopt_owner_of(if cleared { &standalone } else { surface });
+            cache.base_mut().surface_mut().adopt_owner_of(if cleared {
+                &standalone
+            } else {
+                surface
+            });
             // If the face was modified and Brep editing is no longer enabled
             // then delete the old cache and create a new one.
             if !(cache.base().face_was_modified && !cleared && !b.editing_enabled()) {
                 // the Face was not modified or m_bEditingEnabled == TRUE,
                 // then use the old cache
-                return Ok(FaceSurfaceCache { cache: *cache, trimmed: true, kept: true });
+                return Ok(FaceSurfaceCache {
+                    cache: *cache,
+                    trimmed: true,
+                    kept: true,
+                });
             }
             surface.delete_trim_cache();
         }
@@ -526,7 +578,11 @@ fn surface_cache_of_face(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface,
                 get_surface_cache_with_face(k, surface, handle, &mut BrepCacheFace { b, f })
             }?;
             let trimmed = built.base().trimmed_dispatch;
-            return Ok(FaceSurfaceCache { cache: built, trimmed, kept: false });
+            return Ok(FaceSurfaceCache {
+                cache: built,
+                trimmed,
+                kept: false,
+            });
         }
         TrimCacheSlot::Empty => {}
     }
@@ -540,7 +596,11 @@ fn surface_cache_of_face(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface,
         make_trim_srf_cache_with_face(k, surface, handle, &mut BrepCacheFace { b, f })
     };
     match built {
-        Ok(cache) => Ok(FaceSurfaceCache { cache, trimmed: true, kept: true }),
+        Ok(cache) => Ok(FaceSurfaceCache {
+            cache,
+            trimmed: true,
+            kept: true,
+        }),
         Err(e) => {
             // when construction failed - the cache is deleted
             surface.delete_trim_cache();
@@ -552,7 +612,11 @@ fn surface_cache_of_face(k: &Kernel, b: &mut Brep, f: FaceId, surface: &Surface,
                 | SolidError::NotFound { .. } => Err(e),
                 // else - get or make SurfaceCache
                 _ => Ok(FaceSurfaceCache {
-                    cache: TrimSrfCache::from_base(make_surface_cache(k, if cleared { &standalone } else { surface }, handle)?),
+                    cache: TrimSrfCache::from_base(make_surface_cache(
+                        k,
+                        if cleared { &standalone } else { surface },
+                        handle,
+                    )?),
                     trimmed: false,
                     kept: false,
                 }),
@@ -578,10 +642,17 @@ pub fn note_face_surface_cache(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<()
 /// # Errors
 ///
 /// Those of [`TrimSrfCache::build_tree_with_face`].
-pub fn face_cache_tree(k: &Kernel, b: &mut Brep, f: FaceId, cache: &mut TrimSrfCache<EntityRef>) -> Result<()> {
+pub fn face_cache_tree(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    cache: &mut TrimSrfCache<EntityRef>,
+) -> Result<()> {
     let base = cache.base();
     if base.tree().is_none()
-        || (!base.have_t_surface_cache && base.surface().face()?.is_some() && base.face_containment_done != FaceContainment::UnderConstruction)
+        || (!base.have_t_surface_cache
+            && base.surface().face()?.is_some()
+            && base.face_containment_done != FaceContainment::UnderConstruction)
     {
         cache.build_tree_with_face(k, &mut BrepCacheFace { b, f })?;
     }
@@ -602,7 +673,12 @@ pub fn face_cache_tree(k: &Kernel, b: &mut Brep, f: FaceId, cache: &mut TrimSrfC
 /// Those of [`eu1::faceuse_loopuses`] and [`loopuse::vertices`];
 /// [`SolidError::InvalidInput`] for a vertex use without vertex (upstream dereferences
 /// it).
-pub fn face_vertices(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<VertexId>> {
+pub fn face_vertices(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<VertexId>> {
     crate::topology::face::p4::vertices(b, f, None, tgt_loops_only, tgt_loops)
 }
 
@@ -626,7 +702,10 @@ fn with_out_of_bounds_enabled(surface: &Surface) -> Result<Option<Surface>> {
         SurfaceKind::Torus(s) => s.base().base().is_out_of_bounds_enabled(),
         SurfaceKind::SurfOfRevolution(s) => s.base().is_out_of_bounds_enabled(),
         SurfaceKind::SurfOfExtrusion(s) => s.base().is_out_of_bounds_enabled(),
-        SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => {
+        SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::SrfInVolume(_) => {
             return Ok(None);
         }
     };
@@ -650,7 +729,10 @@ fn with_out_of_bounds_enabled(surface: &Surface) -> Result<Option<Surface>> {
         SurfaceKind::Torus(s) => *s.base.base_mut().out_of_bounds_enabled_mut() = true,
         SurfaceKind::SurfOfRevolution(s) => *s.base_mut().out_of_bounds_enabled_mut() = true,
         SurfaceKind::SurfOfExtrusion(s) => *s.base_mut().out_of_bounds_enabled_mut() = true,
-        SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => {}
+        SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::SrfInVolume(_) => {}
     }
     Ok(Some(copy))
 }
@@ -726,7 +808,16 @@ pub fn point_classify(
     pc: &mut PointClassification<EntityRef>,
     opts: PointClassifyOptions<'_>,
 ) -> Result<()> {
-    point_classify_with_topology(k, &mut QueryTopology::Mutable(b), f, uv, pc, opts, None, None)
+    point_classify_with_topology(
+        k,
+        &mut QueryTopology::Mutable(b),
+        f,
+        uv,
+        pc,
+        opts,
+        None,
+        None,
+    )
 }
 
 /// Classify `uv` against face `f` without mutating its prepared topology.
@@ -748,7 +839,16 @@ pub fn point_classify_prepared(
     pc: &mut PointClassification<EntityRef>,
     opts: PointClassifyOptions<'_>,
 ) -> Result<()> {
-    point_classify_with_topology(k, &mut QueryTopology::Prepared(b), f, uv, pc, opts, None, None)
+    point_classify_with_topology(
+        k,
+        &mut QueryTopology::Prepared(b),
+        f,
+        uv,
+        pc,
+        opts,
+        None,
+        None,
+    )
 }
 
 pub(crate) fn point_classify_requested(
@@ -760,7 +860,16 @@ pub(crate) fn point_classify_requested(
     opts: PointClassifyOptions<'_>,
     preparation: &crate::query::brep::RayPreparation,
 ) -> Result<()> {
-    point_classify_with_topology(k, &mut QueryTopology::Requested(b, preparation), f, uv, pc, opts, None, None)
+    point_classify_with_topology(
+        k,
+        &mut QueryTopology::Requested(b, preparation),
+        f,
+        uv,
+        pc,
+        opts,
+        None,
+        None,
+    )
 }
 
 pub(crate) fn point_classify_live(
@@ -772,7 +881,16 @@ pub(crate) fn point_classify_live(
     opts: PointClassifyOptions<'_>,
     cache: Option<&SurfaceCache<crate::topology::brep_cache::CacheObject>>,
 ) -> Result<()> {
-    point_classify_with_topology(k, &mut QueryTopology::Mutable(b), f, uv, pc, opts, cache, None)
+    point_classify_with_topology(
+        k,
+        &mut QueryTopology::Mutable(b),
+        f,
+        uv,
+        pc,
+        opts,
+        cache,
+        None,
+    )
 }
 
 /// The vertices of a face in [`face_vertices`] order (all loops) with a box search
@@ -797,13 +915,22 @@ impl FaceVertexIndex {
             points.push(Some(Extent3d::from_point(vertex.point)));
             max_vertex_tol = max2(max_vertex_tol, vertex.tolerance);
         }
-        Some(Self { face: f, vertices, search: SpatialIndex::new(points), max_vertex_tol })
+        Some(Self {
+            face: f,
+            vertices,
+            search: SpatialIndex::new(points),
+            max_vertex_tol,
+        })
     }
 
     /// The vertices a box search finds within `pad` of `p`, in [`face_vertices`]
     /// order (all of them when `p` or `pad` is not finite).
     fn near(&self, p: Point3, pad: f64) -> Vec<VertexId> {
-        self.search.near_point(p, pad).into_iter().filter_map(|i| self.vertices.get(i).copied()).collect()
+        self.search
+            .near_point(p, pad)
+            .into_iter()
+            .filter_map(|i| self.vertices.get(i).copied())
+            .collect()
     }
 }
 
@@ -826,11 +953,22 @@ pub(crate) fn point_classify_indexed(
     opts: PointClassifyOptions<'_>,
     vertex_index: Option<&FaceVertexIndex>,
 ) -> Result<()> {
-    point_classify_with_topology(k, &mut QueryTopology::Mutable(b), f, uv, pc, opts, None, vertex_index)
+    point_classify_with_topology(
+        k,
+        &mut QueryTopology::Mutable(b),
+        f,
+        uv,
+        pc,
+        opts,
+        None,
+        vertex_index,
+    )
 }
 
 fn cache_is_current<O: Copy + PartialEq>(cache: &SurfaceCache<O>) -> bool {
-    cache.have_t_surface_cache && cache.face_containment_done == FaceContainment::Done && !cache.face_was_modified
+    cache.have_t_surface_cache
+        && cache.face_containment_done == FaceContainment::Done
+        && !cache.face_was_modified
 }
 
 fn classify_trim_cache<O: Copy + PartialEq>(
@@ -841,7 +979,9 @@ fn classify_trim_cache<O: Copy + PartialEq>(
     entity_of: impl Fn(O) -> Result<EntityRef>,
 ) -> Result<bool> {
     let nodes = cache.find_uv_nodes_built(k, &Extent2d::from_point(uv), false)?;
-    let tree = cache.tree().ok_or_else(|| null(OP_CLASSIFY, "trimmed surface cache without tree"))?;
+    let tree = cache
+        .tree()
+        .ok_or_else(|| null(OP_CLASSIFY, "trimmed surface cache without tree"))?;
     for node in nodes {
         let node = tree.node(node)?;
         if node.child1.is_some() {
@@ -879,7 +1019,10 @@ fn classify_by_trim_cache(
     uv: Point2,
     pc: &mut PointClassification<EntityRef>,
 ) -> Result<bool> {
-    if !(tsc.base().have_t_surface_cache && tsc.base().face_containment_done == FaceContainment::Done && !tsc.base().face_was_modified && face_owned)
+    if !(tsc.base().have_t_surface_cache
+        && tsc.base().face_containment_done == FaceContainment::Done
+        && !tsc.base().face_was_modified
+        && face_owned)
     {
         return Ok(false);
     }
@@ -909,7 +1052,13 @@ fn point_classify_with_topology(
     prepared_cache: Option<&SurfaceCache<crate::topology::brep_cache::CacheObject>>,
     vertex_index: Option<&FaceVertexIndex>,
 ) -> Result<()> {
-    let PointClassifyOptions { tgt_loops_only, tgt_loops, use_uv_classification, trim_cache, .. } = opts;
+    let PointClassifyOptions {
+        tgt_loops_only,
+        tgt_loops,
+        use_uv_classification,
+        trim_cache,
+        ..
+    } = opts;
     let face = b.face(f)?;
     let this = EntityRef::Face(f);
     let (face_tolerance, face_uv_domain) = (face.tolerance, face.uv_domain);
@@ -937,8 +1086,13 @@ fn point_classify_with_topology(
         if let Some(cache) = cache {
             if cache_is_current(cache)
                 && classify_trim_cache(k, cache, uv, pc, |object| match object {
-                    crate::topology::brep_cache::CacheObject::Face(face) => Ok(EntityRef::Face(face)),
-                    _ => Err(SolidError::invalid_input(OP_CLASSIFY, "trim cache leaf without face")),
+                    crate::topology::brep_cache::CacheObject::Face(face) => {
+                        Ok(EntityRef::Face(face))
+                    }
+                    _ => Err(SolidError::invalid_input(
+                        OP_CLASSIFY,
+                        "trim cache leaf without face",
+                    )),
                 })?
             {
                 return Ok(());
@@ -981,13 +1135,22 @@ fn point_classify_with_topology(
 
     // We must enable out-of-bounds evaluation, otherwise a point outside the surface
     // domain will be classified on a boundary.
-    let surface = b.face(f)?.surface.as_ref().ok_or(SolidError::null_pointer(OP_CLASSIFY))?;
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or(SolidError::null_pointer(OP_CLASSIFY))?;
     // (an owned surface: the loop classification edits the B-rep while it walks)
-    let surface: Surface = if let Some(copy) = with_out_of_bounds_enabled(surface)? { copy } else { surface.clone_for_evaluation()? };
+    let surface: Surface = if let Some(copy) = with_out_of_bounds_enabled(surface)? {
+        copy
+    } else {
+        surface.clone_for_evaluation()?
+    };
     let surface = &surface;
 
     // Eval Surface at TargetPoint (status ignored)
-    let surf_pt = ignored(surface.evaluate_1st_derivatives(k, uv, false, false))?.map_or(Vec3::UNDEF, |(p, _, _)| p);
+    let surf_pt = ignored(surface.evaluate_1st_derivatives(k, uv, false, false))?
+        .map_or(Vec3::UNDEF, |(p, _, _)| p);
 
     {
         // begin Scope for TargetPoint/Vertex intersection
@@ -1050,7 +1213,12 @@ fn point_classify_with_topology(
         let is_outer = Some(l) == outer_loop;
 
         // check TargetPoint containment
-        let UvContainment { containment, on_edge, edge_param, .. } = contains_uv_point_with_topology(k, b, l, Some(surface), uv, tol_3d)?;
+        let UvContainment {
+            containment,
+            on_edge,
+            edge_param,
+            ..
+        } = contains_uv_point_with_topology(k, b, l, Some(surface), uv, tol_3d)?;
         // when checking an outerloop
         if is_outer {
             type_outer = containment;
@@ -1084,7 +1252,9 @@ fn point_classify_with_topology(
     } // end iter every Loop to Check
 
     // When TargetPoint is 'in' Face
-    if type_outer == PointContainment::Inside || (tgt_loops_only && !checked_outer_loop && type_inner == PointContainment::Outside) {
+    if type_outer == PointContainment::Inside
+        || (tgt_loops_only && !checked_outer_loop && type_inner == PointContainment::Outside)
+    {
         // inside Face
         pc.set_class_object(PointClassType::Face, Some(this));
         pc.set_pre_snap_param(BIG_DOUBLE);
@@ -1096,7 +1266,11 @@ fn point_classify_with_topology(
 
     // PointClassify() fails for BadDatabase loops that cross seam boundaries
     let _ = use_uv_classification;
-    Err(SolidError::Upstream { operation: OP_CLASSIFY, code: SM_ERR, entity: Some(this) })
+    Err(SolidError::Upstream {
+        operation: OP_CLASSIFY,
+        code: SM_ERR,
+        entity: Some(this),
+    })
 }
 
 /// The on-boundary exit of [`point_classify`]: the edge, its parameter, the gap from
@@ -1115,7 +1289,11 @@ fn set_on_edge(
 
     // Need to calculate the deviation.
     let on_edge = on_edge.ok_or_else(|| null(OP_CLASSIFY, "on-boundary without edge"))?;
-    let curve = b.edge(on_edge)?.curve.as_ref().ok_or_else(|| null(OP_CLASSIFY, "edge without curve"))?;
+    let curve = b
+        .edge(on_edge)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| null(OP_CLASSIFY, "edge without curve"))?;
     let edge_pt = ignored(curve.evaluate_point(k, edge_param))?.unwrap_or(Vec3::UNDEF);
     pc.set_deviation(edge_pt.distance(surf_pt));
     pc.set_src_zone_tol_3d(tol_3d);
@@ -1159,7 +1337,11 @@ pub fn classify_param_on_faces(
 
     // ZoneTol3d. When input ZoneTol3d is zero - set ZoneTol3d = Max(pFace1->ZoneTol3d,
     // pFace2->ZoneTol3d)
-    let src_tol = if src_zone_tol_3d > EFF_ZERO { src_zone_tol_3d } else { max2(fp2::tolerance(b, face1)?, fp2::tolerance(b, face2)?) };
+    let src_tol = if src_zone_tol_3d > EFF_ZERO {
+        src_zone_tol_3d
+    } else {
+        max2(fp2::tolerance(b, face1)?, fp2::tolerance(b, face2)?)
+    };
 
     // classify sFaceUVParam against pFace1
     let mut classify = |face: FaceId| -> Result<PointClassType> {
@@ -1222,7 +1404,10 @@ pub fn proto_vertex_capture_distance<O: ClassObject>(mgr: &ProtoTopologyManager<
 /// the larger of its own tolerance (`m_dTol`) and the manager's capture distance (the
 /// SMLib fork's `SmProtoVertex::GetContainmentRadius`, split out of `ContainsPoint`).
 #[must_use]
-pub fn proto_vertex_containment_radius<O: ClassObject>(mgr: &ProtoTopologyManager<O>, pv: &ProtoVertex) -> f64 {
+pub fn proto_vertex_containment_radius<O: ClassObject>(
+    mgr: &ProtoTopologyManager<O>,
+    pv: &ProtoVertex,
+) -> f64 {
     // m_dTol >= Local object Tols. Takes precedence over CaptureDistance [B673]
     max2(pv.raw_tolerance(), proto_vertex_capture_distance(mgr))
 }
@@ -1230,8 +1415,13 @@ pub fn proto_vertex_containment_radius<O: ClassObject>(mgr: &ProtoTopologyManage
 /// `SmProtoVertex::ContainsPoint`: whether `position` is within
 /// [`proto_vertex_containment_radius`] of the proto vertex's position.
 #[must_use]
-pub fn proto_vertex_contains_point<O: ClassObject>(mgr: &ProtoTopologyManager<O>, pv: &ProtoVertex, position: Point3) -> bool {
-    pv.position().closer_than(proto_vertex_containment_radius(mgr, pv), position)
+pub fn proto_vertex_contains_point<O: ClassObject>(
+    mgr: &ProtoTopologyManager<O>,
+    pv: &ProtoVertex,
+    position: Point3,
+) -> bool {
+    pv.position()
+        .closer_than(proto_vertex_containment_radius(mgr, pv), position)
 }
 
 // ---- SmFace::CurveOnClassify ------------------------------------------------------------
@@ -1282,7 +1472,9 @@ impl FaceBrep for &mut Brep {
 /// face's own B-rep, which the classification edits in place where upstream's `const` face
 /// queries edit theirs. The adapter owns the B-rep borrow; its [`ClassGeometry`] reads
 /// must read [`FaceBrep::brep`] as it is now (raised tolerances, made UV trim curves).
-pub trait CurveOnClassifyBrep<O: ClassObject>: CurveOnClassifyObjects<O> + ClassGeometryMut<O> + FaceBrep {
+pub trait CurveOnClassifyBrep<O: ClassObject>:
+    CurveOnClassifyObjects<O> + ClassGeometryMut<O> + FaceBrep
+{
     /// The face's B-rep, mutably.
     fn brep_mut(&mut self) -> &mut Brep;
     /// The surface of face `f` the classification evaluates (`Face->GetSurface()`).
@@ -1318,7 +1510,8 @@ impl CurveOnClassifyCache {
     /// The B-rep as the queries sharing this state have left it: a copy of `b` (sharing
     /// its surface caches) made on first use.
     pub(crate) fn snapshot(&mut self, b: &Brep) -> &mut Brep {
-        self.snapshot.get_or_insert_with(|| b.clone_sharing_surface_caches())
+        self.snapshot
+            .get_or_insert_with(|| b.clone_sharing_surface_caches())
     }
 
     /// Copy back what the classification's lazy queries left on its snapshot that
@@ -1378,7 +1571,9 @@ fn vertex_face_gap_length(k: &Kernel, b: &mut Brep, v: VertexId, f: FaceId) -> R
     let Some(vu) = crate::topology::vertex::vertexuse_of_face(b, v, Some(f))? else {
         return Ok(None);
     };
-    Ok(Some(crate::topology::vertexuse::vertex_face_gap(k, b, vu, false)?.map_or(0.0, |g| g.gap_3d)))
+    Ok(Some(
+        crate::topology::vertexuse::vertex_face_gap(k, b, vu, false)?.map_or(0.0, |g| g.gap_3d),
+    ))
 }
 
 /// The caller's [`ClassGeometry`] answering [`ClassGeometry::vertex_face_gap`] for the
@@ -1425,7 +1620,10 @@ impl<G: ClassGeometry<O>, O: ClassObject> ClassGeometry<O> for WithVertexFaceGap
     fn topology_handle(&self, entity: EntityRef) -> Option<O> {
         self.inner.topology_handle(entity)
     }
-    fn owner_of(&self, owner: crate::geom::object::ObjectRef) -> Option<crate::geom::object::ObjectRef> {
+    fn owner_of(
+        &self,
+        owner: crate::geom::object::ObjectRef,
+    ) -> Option<crate::geom::object::ObjectRef> {
         self.inner.owner_of(owner)
     }
 }
@@ -1466,7 +1664,13 @@ fn boundary_edge<O: ClassObject>(
     if record.curve.is_none() {
         return Err(SolidError::null_pointer(OP_CURVE));
     }
-    Ok(BoundaryEdge { edge: objects.edge(edge), curve: objects.edge_curve(edge), interval: record.interval, zone_tol_3d: record.tolerance, face_gap })
+    Ok(BoundaryEdge {
+        edge: objects.edge(edge),
+        curve: objects.edge_curve(edge),
+        interval: record.interval,
+        zone_tol_3d: record.tolerance,
+        face_gap,
+    })
 }
 
 /// The caller's classification objects `inner` over a private copy `snapshot` of the
@@ -1492,7 +1696,11 @@ impl<'g, G> SnapshotObjects<'g, G> {
     /// `inner` over `brep`, classifying on `snapshot` (a copy of `brep` sharing its
     /// surface caches, [`Brep::clone_sharing_surface_caches`]).
     pub(crate) fn new(inner: &'g G, brep: &'g Brep, snapshot: &'g mut Brep) -> Self {
-        Self { inner, brep, snapshot }
+        Self {
+            inner,
+            brep,
+            snapshot,
+        }
     }
     /// `b` as the caller's geometry knows it: the snapshot stands for `brep`.
     fn caller_brep<'a>(&'a self, b: &'a Brep) -> &'a Brep {
@@ -1503,7 +1711,10 @@ impl<'g, G> SnapshotObjects<'g, G> {
         }
     }
     /// An entity the caller's geometry resolved, with `brep`'s moved to the snapshot.
-    fn in_snapshot<'a>(&'a self, r: Option<(&'a Brep, EntityRef)>) -> Option<(&'a Brep, EntityRef)> {
+    fn in_snapshot<'a>(
+        &'a self,
+        r: Option<(&'a Brep, EntityRef)>,
+    ) -> Option<(&'a Brep, EntityRef)> {
         match r {
             Some((b, e)) if core::ptr::eq(b, self.brep) => Some((&*self.snapshot, e)),
             other => other,
@@ -1555,7 +1766,8 @@ impl<O: ClassObject, G: ClassGeometry<O>> ClassGeometry<O> for SnapshotObjects<'
         self.inner.topology_handle(entity)
     }
     fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<O> {
-        self.inner.topology_handle_in(self.caller_brep(brep), entity)
+        self.inner
+            .topology_handle_in(self.caller_brep(brep), entity)
     }
     fn topology_intersector_mate(&self, ti: O, entity: O) -> Option<Option<O>> {
         self.inner.topology_intersector_mate(ti, entity)
@@ -1566,12 +1778,17 @@ impl<O: ClassObject, G: ClassGeometry<O>> ClassGeometry<O> for SnapshotObjects<'
     fn owner_entity(&self, owner: crate::geom::object::ObjectRef) -> Option<(&Brep, EntityRef)> {
         self.in_snapshot(self.inner.owner_entity(owner))
     }
-    fn owner_of(&self, owner: crate::geom::object::ObjectRef) -> Option<crate::geom::object::ObjectRef> {
+    fn owner_of(
+        &self,
+        owner: crate::geom::object::ObjectRef,
+    ) -> Option<crate::geom::object::ObjectRef> {
         self.inner.owner_of(owner)
     }
 }
 
-impl<O: ClassObject, G: CurveOnClassifyObjects<O>> CurveOnClassifyObjects<O> for SnapshotObjects<'_, G> {
+impl<O: ClassObject, G: CurveOnClassifyObjects<O>> CurveOnClassifyObjects<O>
+    for SnapshotObjects<'_, G>
+{
     fn face(&self, f: FaceId) -> O {
         self.inner.face(f)
     }
@@ -1621,7 +1838,9 @@ impl<G> FaceBrep for SnapshotObjects<'_, G> {
     }
 }
 
-impl<O: ClassObject, G: CurveOnClassifyObjects<O>> CurveOnClassifyBrep<O> for SnapshotObjects<'_, G> {
+impl<O: ClassObject, G: CurveOnClassifyObjects<O>> CurveOnClassifyBrep<O>
+    for SnapshotObjects<'_, G>
+{
     fn brep_mut(&mut self) -> &mut Brep {
         self.snapshot
     }
@@ -1698,7 +1917,10 @@ where
     fn owner_entity(&self, owner: crate::geom::object::ObjectRef) -> Option<(&Brep, EntityRef)> {
         self.inner.owner_entity(owner)
     }
-    fn owner_of(&self, owner: crate::geom::object::ObjectRef) -> Option<crate::geom::object::ObjectRef> {
+    fn owner_of(
+        &self,
+        owner: crate::geom::object::ObjectRef,
+    ) -> Option<crate::geom::object::ObjectRef> {
         self.inner.owner_of(owner)
     }
 }
@@ -1720,7 +1942,11 @@ where
 /// and the system zone tolerance applies), recorded on the B-rep
 /// ([`Brep::begin_surface_owner_cleared`]); [`restore_surface_owner`] ends it.
 fn clear_surface_owner(snapshot: &mut Brep, f: FaceId) -> Result<Option<fp2::RescueSurfaceOwner>> {
-    let rescue = snapshot.face(f)?.surface.as_ref().map(fp2::RescueSurfaceOwner::new);
+    let rescue = snapshot
+        .face(f)?
+        .surface
+        .as_ref()
+        .map(fp2::RescueSurfaceOwner::new);
     if let Some(s) = snapshot.face_mut(f)?.surface.as_mut() {
         s.set_owner(None);
     }
@@ -1729,7 +1955,11 @@ fn clear_surface_owner(snapshot: &mut Brep, f: FaceId) -> Result<Option<fp2::Res
 }
 
 /// The end of a [`clear_surface_owner`] scope: the owner and face tolerance come back.
-fn restore_surface_owner(snapshot: &mut Brep, f: FaceId, rescue: Option<fp2::RescueSurfaceOwner>) -> Result<()> {
+fn restore_surface_owner(
+    snapshot: &mut Brep,
+    f: FaceId,
+    rescue: Option<fp2::RescueSurfaceOwner>,
+) -> Result<()> {
     snapshot.end_surface_owner_cleared(f);
     if let (Some(rescue), Some(s)) = (rescue, snapshot.face_mut(f)?.surface.as_mut()) {
         rescue.restore(s);
@@ -1747,7 +1977,8 @@ fn boundary_loops<O: ClassObject>(
     face: FaceId,
     cached: bool,
 ) -> Result<Vec<BoundaryLoop<O>>> {
-    let fu = fp2::upward_faceuse(objects.brep(), face)?.ok_or(SolidError::null_pointer(OP_CURVE))?;
+    let fu =
+        fp2::upward_faceuse(objects.brep(), face)?.ok_or(SolidError::null_pointer(OP_CURVE))?;
     let loopuses = objects.brep().faceuse(fu)?.loopuses.clone();
     let mut loops = Vec::new();
     for lu in loopuses {
@@ -1755,33 +1986,57 @@ fn boundary_loops<O: ClassObject>(
         for vu in loopuse::vertexuses(objects.brep(), lu, None)? {
             let vu = vu.ok_or(SolidError::null_pointer(OP_CURVE))?;
             let b = objects.brep();
-            let vertex = b.vertexuse(vu)?.vertex.ok_or(SolidError::null_pointer(OP_CURVE))?;
+            let vertex = b
+                .vertexuse(vu)?
+                .vertex
+                .ok_or(SolidError::null_pointer(OP_CURVE))?;
             let record = b.vertex(vertex)?;
             let (point, zone_tol_3d) = (record.point, record.tolerance);
             // Cached traversal supplies its own UV only for visited vertices.
             let uv = if cached {
                 Point2::UNDEF
             } else {
-                ignored(crate::topology::vertexuse::compute_uv_point(k, objects.brep_mut(), vu, true))?.unwrap_or(Point2::UNDEF)
+                ignored(crate::topology::vertexuse::compute_uv_point(
+                    k,
+                    objects.brep_mut(),
+                    vu,
+                    true,
+                ))?
+                .unwrap_or(Point2::UNDEF)
             };
-            vertices.push(BoundaryVertex { vertexuse: objects.vertexuse(vu), vertex: objects.vertex(vertex), uv, point, zone_tol_3d });
+            vertices.push(BoundaryVertex {
+                vertexuse: objects.vertexuse(vu),
+                vertex: objects.vertex(vertex),
+                uv,
+                point,
+                zone_tol_3d,
+            });
         }
         let mut edges = Vec::new();
         for eu in loopuse::edgeuses(objects.brep(), lu, None, None)? {
-            let edge = objects.brep().edgeuse(eu)?.edge.ok_or(SolidError::null_pointer(OP_CURVE))?;
+            let edge = objects
+                .brep()
+                .edgeuse(eu)?
+                .edge
+                .ok_or(SolidError::null_pointer(OP_CURVE))?;
             // the trim curve as of now: ComputeUVPoint above may have made it
             let (trim, owner) = eu1::uv_trim_curve(objects.brep(), eu)?;
             let trim_curve = match (trim, owner) {
                 (Some(trim), Some(owner)) => {
                     let handle = objects.trim_curve(owner);
-                    if objects.keeps_made_trim(eu)? && !made_trims.iter().any(|(h, _)| *h == handle) {
+                    if objects.keeps_made_trim(eu)? && !made_trims.iter().any(|(h, _)| *h == handle)
+                    {
                         made_trims.push((handle, trim.clone()));
                     }
                     Some(handle)
                 }
                 _ => None,
             };
-            edges.push(BoundaryEdgeuse { edgeuse: objects.edgeuse(eu), edge: boundary_edge(k, objects, face, edge, false)?, trim_curve });
+            edges.push(BoundaryEdgeuse {
+                edgeuse: objects.edgeuse(eu),
+                edge: boundary_edge(k, objects, face, edge, false)?,
+                trim_curve,
+            });
         }
         loops.push(BoundaryLoop { vertices, edges });
     }
@@ -1816,7 +2071,18 @@ pub fn curve_on_classify<O: ClassObject>(
     do_check_3d: bool,
     uv_space_okay: bool,
 ) -> Result<bool> {
-    curve_on_classify_cached(k, b, f, objects, do_point_classify, cc, has_big_gaps, do_check_3d, uv_space_okay, &mut CurveOnClassifyCache::default())
+    curve_on_classify_cached(
+        k,
+        b,
+        f,
+        objects,
+        do_point_classify,
+        cc,
+        has_big_gaps,
+        do_check_3d,
+        uv_space_okay,
+        &mut CurveOnClassifyCache::default(),
+    )
 }
 
 /// The same classification with explicit query state (the private copy of `b` it runs
@@ -1902,7 +2168,11 @@ pub fn curve_on_classify_mut<O: ClassObject>(
             let tgt_loops = cc
                 .tgt_loops()
                 .iter()
-                .map(|&o| objects.loop_id(o).ok_or_else(|| null(OP_CURVE, "unresolvable target loop")))
+                .map(|&o| {
+                    objects
+                        .loop_id(o)
+                        .ok_or_else(|| null(OP_CURVE, "unresolvable target loop"))
+                })
                 .collect::<Result<Vec<_>>>()?;
             let vertices = face_vertices(objects.brep(), f, cc.tgt_loops_only(), Some(&tgt_loops))?;
             if objects.classify_surface(f)?.is_none() {
@@ -1934,13 +2204,22 @@ pub fn curve_on_classify_mut<O: ClassObject>(
             } else {
                 Vec::new()
             };
-            let vertices = vertices.iter().map(|&v| objects.vertex(v)).collect::<Vec<_>>();
+            let vertices = vertices
+                .iter()
+                .map(|&v| objects.vertex(v))
+                .collect::<Vec<_>>();
             // (an evaluation copy of the face's surface: the classification below edits
             // through `objects`; the copy keeps the owner, so the face tolerance)
-            let surface = objects.classify_surface(f)?.ok_or_else(|| null(OP_CURVE, "face without surface"))?.clone_for_evaluation()?;
+            let surface = objects
+                .classify_surface(f)?
+                .ok_or_else(|| null(OP_CURVE, "face without surface"))?
+                .clone_for_evaluation()?;
             // the surf/surf/surf block's edits (sm_SetXSectCurveThroughPoint on the
             // classification curve, the vertices' edge uses' UV trim curves) are made
-            let mut geometry = WithVertexFaceGaps { inner: &mut *objects, gaps };
+            let mut geometry = WithVertexFaceGaps {
+                inner: &mut *objects,
+                gaps,
+            };
             cc.intersect_vertices_mut(k, &mut geometry, &vertices, &surface, has_big_gaps, true)?;
 
             // 2nd intersect face edges with the curve
@@ -1969,7 +2248,10 @@ pub fn curve_on_classify_mut<O: ClassObject>(
         }
 
         // low work - go to next interval
-        if !do_point_classify && ivl.start.point_class() == PointClassType::Unknown && ivl.end.point_class() == PointClassType::Unknown {
+        if !do_point_classify
+            && ivl.start.point_class() == PointClassType::Unknown
+            && ivl.end.point_class() == PointClassType::Unknown
+        {
             continue;
         }
 
@@ -1983,7 +2265,10 @@ pub fn curve_on_classify_mut<O: ClassObject>(
         if cc.at(ii)?.mid.point_class() == PointClassType::Unknown {
             cc.classify_face_interval_mut(
                 k,
-                &mut WithMadeTrimCurves { inner: &mut *objects, trims: made_trims.as_slice() },
+                &mut WithMadeTrimCurves {
+                    inner: &mut *objects,
+                    trims: made_trims.as_slice(),
+                },
                 ii,
                 do_point_classify,
                 face_handle,
@@ -1997,8 +2282,13 @@ pub fn curve_on_classify_mut<O: ClassObject>(
 }
 
 /// The curve of `cc` (`GetCurve()`, which upstream dereferences).
-fn classification_curve<'o, O: ClassObject>(objects: &'o impl CurveOnClassifyObjects<O>, cc: &CurveClassification<O>) -> Result<&'o Curve> {
-    cc.curve().and_then(|c| objects.curve(c)).ok_or_else(|| null(OP_CURVE, "classification without curve"))
+fn classification_curve<'o, O: ClassObject>(
+    objects: &'o impl CurveOnClassifyObjects<O>,
+    cc: &CurveClassification<O>,
+) -> Result<&'o Curve> {
+    cc.curve()
+        .and_then(|c| objects.curve(c))
+        .ok_or_else(|| null(OP_CURVE, "classification without curve"))
 }
 
 /// `SmCurveClassification::ReSet()` with its defaults.
@@ -2028,18 +2318,30 @@ fn intersect_ts_bound<O: ClassObject>(
     }
     // the cached branch reads the vertex uses' UV points from the cache
     let base = lease.cache.base();
-    let cached = !base.face_was_modified && base.have_t_surface_cache && base.face_containment_done != FaceContainment::NotDone;
+    let cached = !base.face_was_modified
+        && base.have_t_surface_cache
+        && base.face_containment_done != FaceContainment::NotDone;
     let result = boundary_loops(k, objects, made_trims, face, cached).and_then(|loops| {
         let visits = {
-            let surface = objects.classify_surface(face)?.ok_or(SolidError::null_pointer(OP_CURVE))?;
+            let surface = objects
+                .classify_surface(face)?
+                .ok_or(SolidError::null_pointer(OP_CURVE))?;
             let objects_r = &*objects;
             let cache_handle = |h: EntityRef| match h {
                 EntityRef::Vertexuse(vu) => Some(objects_r.vertexuse(vu)),
                 EntityRef::Edgeuse(eu) => Some(objects_r.edgeuse(eu)),
                 _ => None,
             };
-            let boundary = BoundaryFace { surface, loops: &loops, cache: &lease.cache, cache_handle: &cache_handle };
-            let geometry = WithMadeTrimCurves { inner: objects_r, trims: made_trims.as_slice() };
+            let boundary = BoundaryFace {
+                surface,
+                loops: &loops,
+                cache: &lease.cache,
+                cache_handle: &cache_handle,
+            };
+            let geometry = WithMadeTrimCurves {
+                inner: objects_r,
+                trims: made_trims.as_slice(),
+            };
             match cc.ts_bound_cached_visits(k, &geometry, &boundary)? {
                 // no up-to-date trimmed cache: every vertex use and edge use of the face
                 None => return cc.intersect_ts_bound(k, &geometry, &boundary, do_check_3d),
@@ -2073,7 +2375,10 @@ fn cached_ts_bound<O: ClassObject>(
     let mut ids = Vec::new();
     for &lu in &b.faceuse(fu)?.loopuses {
         for eu in loopuse::edgeuses(b, lu, None, None)? {
-            let edge = b.edgeuse(eu)?.edge.ok_or(SolidError::null_pointer(OP_CURVE))?;
+            let edge = b
+                .edgeuse(eu)?
+                .edge
+                .ok_or(SolidError::null_pointer(OP_CURVE))?;
             ids.push((objects.edgeuse(eu), eu, edge));
         }
     }
@@ -2081,14 +2386,35 @@ fn cached_ts_bound<O: ClassObject>(
     // increment the mark on the context by 1
     let _mark_lock = k.context.claim_mark(crate::geom::context::ALL_MARKS);
     for vertex in visits.vertices {
-        let surface = objects.classify_surface(face)?.ok_or(SolidError::null_pointer(OP_CURVE))?;
-        cc.ts_bound_vertex(k, &WithMadeTrimCurves { inner: &*objects, trims: made_trims.as_slice() }, surface, vertex, do_check_3d)?;
+        let surface = objects
+            .classify_surface(face)?
+            .ok_or(SolidError::null_pointer(OP_CURVE))?;
+        cc.ts_bound_vertex(
+            k,
+            &WithMadeTrimCurves {
+                inner: &*objects,
+                trims: made_trims.as_slice(),
+            },
+            surface,
+            vertex,
+            do_check_3d,
+        )?;
     }
     for mut edgeuse in visits.edgeuses {
-        let &(_, eu, edge) = ids.iter().find(|(h, _, _)| *h == edgeuse.edgeuse).ok_or(SolidError::null_pointer(OP_CURVE))?;
+        let &(_, eu, edge) = ids
+            .iter()
+            .find(|(h, _, _)| *h == edgeuse.edgeuse)
+            .ok_or(SolidError::null_pointer(OP_CURVE))?;
         // get/create the UVCurve for this Edgeuse
         if edgeuse.trim_curve.is_none() {
-            let fetch = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(k, objects.brep_mut(), eu, false, false, true)?;
+            let fetch = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(
+                k,
+                objects.brep_mut(),
+                eu,
+                false,
+                false,
+                true,
+            )?;
             // SE: a failed status is only reported
             let _ = fetch.status;
             if let (Some(trim), Some(owner)) = eu1::uv_trim_curve(objects.brep(), eu)? {
@@ -2101,14 +2427,29 @@ fn cached_ts_bound<O: ClassObject>(
         }
         // SmTol::GetZoneTol3d(pE) as it is now
         edgeuse.edge = boundary_edge(k, objects, face, edge, false)?;
-        let surface = objects.classify_surface(face)?.ok_or(SolidError::null_pointer(OP_CURVE))?;
-        cc.ts_bound_edgeuse(k, &WithMadeTrimCurves { inner: &*objects, trims: made_trims.as_slice() }, surface, edgeuse)?;
+        let surface = objects
+            .classify_surface(face)?
+            .ok_or(SolidError::null_pointer(OP_CURVE))?;
+        cc.ts_bound_edgeuse(
+            k,
+            &WithMadeTrimCurves {
+                inner: &*objects,
+                trims: made_trims.as_slice(),
+            },
+            surface,
+            edgeuse,
+        )?;
     }
     Ok(())
 }
 
 /// `SmFace::GetEdges(SmTArray&, NULL, bTgtLoopsOnly, pOptTgtLoops)`.
-fn face_edges(b: &Brep, f: FaceId, tgt_loops_only: bool, tgt_loops: Option<&[LoopId]>) -> Result<Vec<EdgeId>> {
+fn face_edges(
+    b: &Brep,
+    f: FaceId,
+    tgt_loops_only: bool,
+    tgt_loops: Option<&[LoopId]>,
+) -> Result<Vec<EdgeId>> {
     crate::topology::face::p4::edges(b, f, None, tgt_loops_only, tgt_loops)
 }
 
@@ -2152,7 +2493,16 @@ fn intersect_edges<O: ClassObject>(
     // the owner stays cleared over the edge loop, as upstream's SmTemporaryChangeValue;
     // the insertions refine and edit the curves through the mutable adapter
     // (bUVSpaceOkay is TRUE: the surface lifts no 2D source)
-    let r = cc.intersect_edges_mut(k, objects, &views, None, IntersectEdgesOptions { has_big_gaps, ..IntersectEdgesOptions::default() });
+    let r = cc.intersect_edges_mut(
+        k,
+        objects,
+        &views,
+        None,
+        IntersectEdgesOptions {
+            has_big_gaps,
+            ..IntersectEdgesOptions::default()
+        },
+    );
     restore_surface_owner(objects.brep_mut(), face, rescue)?;
     r
 }
@@ -2167,8 +2517,8 @@ pub(crate) mod tests {
     use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
     use crate::surface::plane::Plane;
     use crate::topology::{
-        Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Face, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId, LoopuseStart, Vertex, Vertexuse, VertexuseId,
-        VertexuseOwner,
+        Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Face, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId,
+        LoopuseStart, Vertex, Vertexuse, VertexuseId, VertexuseOwner,
     };
 
     /// A unit-square planar face over `[0, 1]^2` with UV trim lines.
@@ -2188,7 +2538,12 @@ pub(crate) mod tests {
             .unwrap();
         let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
         for &(x, y) in &corners {
-            b.add_vertex_record(Vertex { point: Point3::new(x, y, 0.0), tolerance: 1e-6, ..Vertex::default() }).unwrap();
+            b.add_vertex_record(Vertex {
+                point: Point3::new(x, y, 0.0),
+                tolerance: 1e-6,
+                ..Vertex::default()
+            })
+            .unwrap();
         }
         b.add_faceuse_record(Faceuse {
             shell: Some(s),
@@ -2207,14 +2562,26 @@ pub(crate) mod tests {
             ..Loopuse::default()
         })
         .unwrap();
-        b.add_loop_record(Loop { face: f, edges: Vec::new(), loopuse: Some(LoopuseId::from_index(0)) }).unwrap();
+        b.add_loop_record(Loop {
+            face: f,
+            edges: Vec::new(),
+            loopuse: Some(LoopuseId::from_index(0)),
+        })
+        .unwrap();
         for i in 0..4u32 {
             let (x0, y0) = corners[i as usize];
             let (x1, y1) = corners[((i + 1) % 4) as usize];
             let a = Point3::new(x0, y0, 0.0);
             let c = Point3::new(x1, y1, 0.0);
             let unit = Extent1d::from_min_max(0.0, 1.0);
-            let line = |a: Point3, c: Point3| Curve::from(Line::bounded(a, c - a, &unit, &BoundedLineOptions::default()));
+            let line = |a: Point3, c: Point3| {
+                Curve::from(Line::bounded(
+                    a,
+                    c - a,
+                    &unit,
+                    &BoundedLineOptions::default(),
+                ))
+            };
             b.add_edge_record(Edge {
                 vertices: [VertexId::from_index(i), VertexId::from_index((i + 1) % 4)],
                 edgeuses: vec![EdgeuseId::from_index(i)],
@@ -2223,7 +2590,15 @@ pub(crate) mod tests {
                 curve: Some(line(a, c)),
             })
             .unwrap();
-            let uv_line = Curve::from(Line::bounded(a, c - a, &unit, &BoundedLineOptions { dim: 2, ..BoundedLineOptions::default() }));
+            let uv_line = Curve::from(Line::bounded(
+                a,
+                c - a,
+                &unit,
+                &BoundedLineOptions {
+                    dim: 2,
+                    ..BoundedLineOptions::default()
+                },
+            ));
             b.add_edgeuse_record(Edgeuse {
                 edge: Some(EdgeId::from_index(i)),
                 owner: EdgeuseOwner::Loopuse(Some(LoopuseId::from_index(0))),
@@ -2245,7 +2620,11 @@ pub(crate) mod tests {
         f
     }
 
-    fn classify(b: &mut Brep, f: FaceId, uv: Point2) -> (Result<()>, PointClassification<EntityRef>) {
+    fn classify(
+        b: &mut Brep,
+        f: FaceId,
+        uv: Point2,
+    ) -> (Result<()>, PointClassification<EntityRef>) {
         let k = Kernel::default();
         let mut pc = PointClassification::new(1e-6);
         let r = point_classify(&k, b, f, uv, &mut pc, PointClassifyOptions::default());
@@ -2266,11 +2645,17 @@ pub(crate) mod tests {
     fn vertices_are_found_first() {
         let mut b = Brep::new();
         let f = square(&mut b);
-        assert_eq!(face_vertices(&b, f, false, None).unwrap(), (0..4).map(VertexId::from_index).collect::<Vec<_>>());
+        assert_eq!(
+            face_vertices(&b, f, false, None).unwrap(),
+            (0..4).map(VertexId::from_index).collect::<Vec<_>>()
+        );
         let (r, pc) = classify(&mut b, f, Point2::new(1.0, 1.0));
         assert!(r.is_ok());
         assert_eq!(pc.point_class(), PointClassType::Vertex);
-        assert_eq!(pc.object(), Some(EntityRef::Vertex(VertexId::from_index(2))));
+        assert_eq!(
+            pc.object(),
+            Some(EntityRef::Vertex(VertexId::from_index(2)))
+        );
         assert_eq!(pc.pre_snap_param(), BIG_DOUBLE);
     }
 
@@ -2334,7 +2719,12 @@ pub(crate) mod tests {
         let lease = face_surface_cache(&k, &mut b, f).unwrap();
         // (editing is off: the modified cache was made again)
         assert!(!lease.cache.base().face_was_modified);
-        b.face(f).unwrap().surface.as_ref().unwrap().mark_trim_cache_face_modified();
+        b.face(f)
+            .unwrap()
+            .surface
+            .as_ref()
+            .unwrap()
+            .mark_trim_cache_face_modified();
         lease.release();
         b.set_editing_enabled(true);
         let lease = face_surface_cache(&k, &mut b, f).unwrap();
@@ -2411,22 +2801,56 @@ pub(crate) mod tests {
         let mut b = Brep::new();
         let f = square(&mut b);
         for i in 0..4 {
-            b.edgeuse_mut(EdgeuseId::from_index(i)).unwrap().uv_trim_curve = None;
+            b.edgeuse_mut(EdgeuseId::from_index(i))
+                .unwrap()
+                .uv_trim_curve = None;
         }
-        for (uv, expected) in [(Point2::new(2.0, 0.5), PointClassType::Unknown), (Point2::new(1.0, 1.0), PointClassType::Vertex)] {
+        for (uv, expected) in [
+            (Point2::new(2.0, 0.5), PointClassType::Unknown),
+            (Point2::new(1.0, 1.0), PointClassType::Vertex),
+        ] {
             let mut prepared = PointClassification::new(1e-6);
             let mut mutable = prepared;
-            point_classify_prepared(&k, &b, f, uv, &mut prepared, PointClassifyOptions::default()).unwrap();
-            point_classify(&k, &mut b, f, uv, &mut mutable, PointClassifyOptions::default()).unwrap();
+            point_classify_prepared(
+                &k,
+                &b,
+                f,
+                uv,
+                &mut prepared,
+                PointClassifyOptions::default(),
+            )
+            .unwrap();
+            point_classify(
+                &k,
+                &mut b,
+                f,
+                uv,
+                &mut mutable,
+                PointClassifyOptions::default(),
+            )
+            .unwrap();
             assert_eq!(prepared.point_class(), expected);
             assert_eq!(prepared, mutable);
         }
         let mut pc = PointClassification::new(1e-6);
         assert!(matches!(
-            point_classify_prepared(&k, &b, f, Point2::new(0.5, 0.5), &mut pc, PointClassifyOptions::default(),),
-            Err(SolidError::Unported { unit: "topology.edgeuse_p3", .. })
+            point_classify_prepared(
+                &k,
+                &b,
+                f,
+                Point2::new(0.5, 0.5),
+                &mut pc,
+                PointClassifyOptions::default(),
+            ),
+            Err(SolidError::Unported {
+                unit: "topology.edgeuse_p3",
+                ..
+            })
         ));
-        assert!(b.edgeuses().iter().all(|(_, eu)| eu.uv_trim_curve.is_none()));
+        assert!(b
+            .edgeuses()
+            .iter()
+            .all(|(_, eu)| eu.uv_trim_curve.is_none()));
     }
 
     #[test]
@@ -2434,7 +2858,9 @@ pub(crate) mod tests {
         let mut b = Brep::new();
         let f = square(&mut b);
         let surface = b.face_mut(f).unwrap().surface.as_mut().unwrap();
-        let SurfaceKind::Plane(plane) = surface.kind_mut() else { panic!("expected plane") };
+        let SurfaceKind::Plane(plane) = surface.kind_mut() else {
+            panic!("expected plane")
+        };
         *plane.out_of_bounds_enabled_mut() = false;
         surface.set_owner(Some(crate::geom::object::ObjectRef {
             type_code: crate::geom::assert_array::labels::FACE_TYPE,
@@ -2444,9 +2870,13 @@ pub(crate) mod tests {
         let copy = with_out_of_bounds_enabled(surface).unwrap().unwrap();
         assert_eq!(copy.owner(), surface.owner());
         assert_eq!(copy.owner_zone_tol_3d(), Some(0.03125));
-        let SurfaceKind::Plane(copy_plane) = copy.kind() else { panic!("expected plane") };
+        let SurfaceKind::Plane(copy_plane) = copy.kind() else {
+            panic!("expected plane")
+        };
         assert!(copy_plane.base().is_out_of_bounds_enabled());
-        let SurfaceKind::Plane(original_plane) = surface.kind() else { panic!("expected plane") };
+        let SurfaceKind::Plane(original_plane) = surface.kind() else {
+            panic!("expected plane")
+        };
         assert!(!original_plane.base().is_out_of_bounds_enabled());
     }
 
@@ -2458,9 +2888,18 @@ pub(crate) mod tests {
         let d1 = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let d2 = Extent2d::from_bounds(2.0, 2.0, 3.0, 3.0);
         let uv = Point2::new(0.5, 0.5);
-        assert_eq!(classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d1, f, &d2).unwrap(), 1);
-        assert_eq!(classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d2, f, &d1).unwrap(), 2);
-        assert_eq!(classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d1, f, &d1).unwrap(), 1);
+        assert_eq!(
+            classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d1, f, &d2).unwrap(),
+            1
+        );
+        assert_eq!(
+            classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d2, f, &d1).unwrap(),
+            2
+        );
+        assert_eq!(
+            classify_param_on_faces(&k, &mut b, uv, 0.0, f, &d1, f, &d1).unwrap(),
+            1
+        );
     }
 
     #[test]
@@ -2469,7 +2908,13 @@ pub(crate) mod tests {
         let f = square(&mut b);
         b.face_mut(f).unwrap().surface = None;
         let (r, _) = classify(&mut b, f, Point2::new(0.5, 0.5));
-        assert!(matches!(r, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -2485,14 +2930,31 @@ pub(crate) mod tests {
             0.0,
         )
         .unwrap();
-        let id = mgr.new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 0.1).unwrap();
+        let id = mgr
+            .new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 0.1)
+            .unwrap();
         let pv = mgr.proto_vertex(id).unwrap().clone();
-        assert!(proto_vertex_contains_point(&mgr, &pv, Point3::new(0.4, 0.0, 0.0)));
-        assert!(!proto_vertex_contains_point(&mgr, &pv, Point3::new(0.6, 0.0, 0.0)));
-        assert_eq!(proto_vertex_distance_to(&pv, Point3::new(3.0, 4.0, 0.0)), 5.0);
+        assert!(proto_vertex_contains_point(
+            &mgr,
+            &pv,
+            Point3::new(0.4, 0.0, 0.0)
+        ));
+        assert!(!proto_vertex_contains_point(
+            &mgr,
+            &pv,
+            Point3::new(0.6, 0.0, 0.0)
+        ));
+        assert_eq!(
+            proto_vertex_distance_to(&pv, Point3::new(3.0, 4.0, 0.0)),
+            5.0
+        );
         mgr.set_capture_distance(0.0);
         assert_eq!(proto_vertex_capture_distance(&mgr), 0.0);
-        assert!(!proto_vertex_contains_point(&mgr, &pv, Point3::new(0.4, 0.0, 0.0)));
+        assert!(!proto_vertex_contains_point(
+            &mgr,
+            &pv,
+            Point3::new(0.4, 0.0, 0.0)
+        ));
     }
     #[derive(Clone, Copy, PartialEq)]
     enum Handle {
@@ -2539,7 +3001,9 @@ pub(crate) mod tests {
         }
         fn topology_zone_tol_3d(&self, h: Handle) -> Option<f64> {
             match h {
-                Handle::Topology(EntityRef::Vertex(v)) => self.b.vertex(v).ok().map(|v| v.tolerance),
+                Handle::Topology(EntityRef::Vertex(v)) => {
+                    self.b.vertex(v).ok().map(|v| v.tolerance)
+                }
                 Handle::Topology(EntityRef::Edge(e)) => self.b.edge(e).ok().map(|e| e.tolerance),
                 _ => None,
             }
@@ -2578,7 +3042,10 @@ pub(crate) mod tests {
     fn with_same_face_sibling(b: &mut Brep) -> (FaceId, VertexuseId) {
         let f = square(b);
         for i in 0..4 {
-            b.vertex_mut(VertexId::from_index(i)).unwrap().vertexuses.push(VertexuseId::from_index(i));
+            b.vertex_mut(VertexId::from_index(i))
+                .unwrap()
+                .vertexuses
+                .push(VertexuseId::from_index(i));
         }
         let sibling = b
             .add_vertexuse_record(Vertexuse {
@@ -2587,9 +3054,15 @@ pub(crate) mod tests {
                 ..Vertexuse::default()
             })
             .unwrap();
-        b.vertex_mut(VertexId::from_index(0)).unwrap().vertexuses.push(sibling);
-        b.vertexuse_mut(sibling).unwrap().vertex_face_gap =
-            crate::heal::gap::VertexFaceGap { gap_3d: 7.0, vertexuse: Some(sibling), face_uv: Point2::ZERO };
+        b.vertex_mut(VertexId::from_index(0))
+            .unwrap()
+            .vertexuses
+            .push(sibling);
+        b.vertexuse_mut(sibling).unwrap().vertex_face_gap = crate::heal::gap::VertexFaceGap {
+            gap_3d: 7.0,
+            vertexuse: Some(sibling),
+            face_uv: Point2::ZERO,
+        };
         (f, sibling)
     }
 
@@ -2598,21 +3071,37 @@ pub(crate) mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let (f, sibling) = with_same_face_sibling(&mut b);
-        let objects = Handles { b: &b, source: Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)) };
-        let mut cc = CurveClassification::with_curve_interval(&k, Handle::Source, Extent1d::from_min_max(0.0, 1.0), 1e-6);
+        let objects = Handles {
+            b: &b,
+            source: Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 3)),
+        };
+        let mut cc = CurveClassification::with_curve_interval(
+            &k,
+            Handle::Source,
+            Extent1d::from_min_max(0.0, 1.0),
+            1e-6,
+        );
         let mut cache = CurveOnClassifyCache::default();
         // Handles deliberately supplies no vertex points: IntersectVertices fails,
         // but its preceding lazy gap queries have already written their caches.
-        let result = curve_on_classify_cached(&k, &b, f, &objects, false, &mut cc, true, false, false, &mut cache);
+        let result = curve_on_classify_cached(
+            &k, &b, f, &objects, false, &mut cc, true, false, false, &mut cache,
+        );
         assert!(matches!(result, Err(SolidError::InvalidInput { .. })));
         assert_eq!(b.vertexuse(sibling).unwrap().vertex_face_gap.gap_3d, 7.0);
         let snapshot = cache.snapshot.as_ref().unwrap();
         let first = VertexuseId::from_index(0);
         assert!(snapshot.vertexuse(first).unwrap().vertex_face_gap.is_init());
-        assert_eq!(snapshot.vertexuse(sibling).unwrap().vertex_face_gap, crate::heal::gap::VertexFaceGap::new());
+        assert_eq!(
+            snapshot.vertexuse(sibling).unwrap().vertex_face_gap,
+            crate::heal::gap::VertexFaceGap::new()
+        );
         cache.apply_gap_updates(&mut b).unwrap();
         assert!(b.vertexuse(first).unwrap().vertex_face_gap.is_init());
-        assert_eq!(b.vertexuse(sibling).unwrap().vertex_face_gap, crate::heal::gap::VertexFaceGap::new());
+        assert_eq!(
+            b.vertexuse(sibling).unwrap().vertex_face_gap,
+            crate::heal::gap::VertexFaceGap::new()
+        );
         assert_eq!(b.vertex(VertexId::from_index(0)).unwrap().point, Vec3::ZERO);
     }
 
@@ -2622,15 +3111,29 @@ pub(crate) mod tests {
         let mut b = Brep::new();
         let (f, sibling) = with_same_face_sibling(&mut b);
         let first = VertexuseId::from_index(0);
-        b.vertexuse_mut(first).unwrap().vertex_face_gap =
-            crate::heal::gap::VertexFaceGap { gap_3d: 3.0, vertexuse: Some(first), face_uv: Point2::ZERO };
+        b.vertexuse_mut(first).unwrap().vertex_face_gap = crate::heal::gap::VertexFaceGap {
+            gap_3d: 3.0,
+            vertexuse: Some(first),
+            face_uv: Point2::ZERO,
+        };
         b.face_mut(f).unwrap().surface = None;
-        let mut cache = CurveOnClassifyCache { snapshot: Some(b.clone_standing_for_self().unwrap()) };
-        let result = crate::topology::vertexuse::calc_vertex_face_gap(&k, cache.snapshot.as_mut().unwrap(), first, false, true);
+        let mut cache = CurveOnClassifyCache {
+            snapshot: Some(b.clone_standing_for_self().unwrap()),
+        };
+        let result = crate::topology::vertexuse::calc_vertex_face_gap(
+            &k,
+            cache.snapshot.as_mut().unwrap(),
+            first,
+            false,
+            true,
+        );
         assert!(result.is_err());
         cache.apply_gap_updates(&mut b).unwrap();
         for vu in [first, sibling] {
-            assert_eq!(b.vertexuse(vu).unwrap().vertex_face_gap, crate::heal::gap::VertexFaceGap::new());
+            assert_eq!(
+                b.vertexuse(vu).unwrap().vertex_face_gap,
+                crate::heal::gap::VertexFaceGap::new()
+            );
         }
     }
 
@@ -2639,9 +3142,15 @@ pub(crate) mod tests {
         let mut b = Brep::new();
         let (_, sibling) = with_same_face_sibling(&mut b);
         let before = *b.vertexuse(sibling).unwrap();
-        CurveOnClassifyCache::default().apply_gap_updates(&mut b).unwrap();
+        CurveOnClassifyCache::default()
+            .apply_gap_updates(&mut b)
+            .unwrap();
         assert_eq!(b.vertexuse(sibling).unwrap(), &before);
-        assert!(!b.vertexuse(VertexuseId::from_index(0)).unwrap().vertex_face_gap.is_init());
+        assert!(!b
+            .vertexuse(VertexuseId::from_index(0))
+            .unwrap()
+            .vertex_face_gap
+            .is_init());
     }
 
     #[test]
@@ -2651,23 +3160,72 @@ pub(crate) mod tests {
         let f = square(&mut b);
         // Edge-loop UV computation retains its genuine NormalizedEvaluate
         // dependency. An isolated vertex loop can use the existing projection.
-        b.vertexuse_mut(VertexuseId::from_index(0)).unwrap().owner = VertexuseOwner::Loopuse(Some(LoopuseId::from_index(0)));
-        b.loopuse_mut(LoopuseId::from_index(0)).unwrap().start = LoopuseStart::Vertexuse(Some(VertexuseId::from_index(0)));
-        let objects = Handles { b: &b, source: Curve::from(Line::from_points(Point3::new(0.2, 1.5, 0.), Point3::new(0.8, 1.5, 0.), 2)) };
+        b.vertexuse_mut(VertexuseId::from_index(0)).unwrap().owner =
+            VertexuseOwner::Loopuse(Some(LoopuseId::from_index(0)));
+        b.loopuse_mut(LoopuseId::from_index(0)).unwrap().start =
+            LoopuseStart::Vertexuse(Some(VertexuseId::from_index(0)));
+        let objects = Handles {
+            b: &b,
+
+            source: Curve::from(Line::from_points(
+                Point3::new(0.2, 1.5, 0.),
+                Point3::new(0.8, 1.5, 0.),
+                2,
+            )),
+        };
         let mut copy = b.clone_standing_for_self().unwrap();
-        let loops = boundary_loops(&k, &mut SnapshotObjects::new(&objects, &b, &mut copy), &mut Vec::new(), f, false).unwrap();
+        let loops = boundary_loops(
+            &k,
+            &mut SnapshotObjects::new(&objects, &b, &mut copy),
+            &mut Vec::new(),
+            f,
+            false,
+        )
+        .unwrap();
         assert_eq!(loops.len(), 1);
         assert_eq!(loops[0].vertices.len(), 1);
         assert!(loops[0].edges.is_empty());
-        assert!(loops[0].vertices[0].vertex == Handle::Topology(EntityRef::Vertex(VertexId::from_index(0))));
-        let mut cc = CurveClassification::with_curve_interval(&k, Handle::Source, Extent1d::from_min_max(0., 1.), 1e-6);
+        assert!(
+            loops[0].vertices[0].vertex
+                == Handle::Topology(EntityRef::Vertex(VertexId::from_index(0)))
+        );
+        let mut cc = CurveClassification::with_curve_interval(
+            &k,
+            Handle::Source,
+            Extent1d::from_min_max(0., 1.),
+            1e-6,
+        );
         let mut snapshot = b.clone_standing_for_self().unwrap();
         let mut made = Vec::new();
-        intersect_ts_bound(&k, &mut SnapshotObjects::new(&objects, &b, &mut snapshot), &mut made, &mut cc, f, false).unwrap();
+        intersect_ts_bound(
+            &k,
+            &mut SnapshotObjects::new(&objects, &b, &mut snapshot),
+            &mut made,
+            &mut cc,
+            f,
+            false,
+        )
+        .unwrap();
         assert_eq!(cc.size(), 1);
-        let objects = Handles { b: &b, source: Curve::from(Line::from_points(Point3::new(0.2, 0.5, 2.), Point3::new(0.8, 0.5, 2.), 3)) };
+        let objects = Handles {
+            b: &b,
+
+            source: Curve::from(Line::from_points(
+                Point3::new(0.2, 0.5, 2.),
+                Point3::new(0.8, 0.5, 2.),
+                3,
+            )),
+        };
         let mut copy = b.clone_standing_for_self().unwrap();
-        intersect_edges(&k, &mut SnapshotObjects::new(&objects, &b, &mut copy), &mut cc, &[EdgeId::from_index(0)], f, false).unwrap();
+        intersect_edges(
+            &k,
+            &mut SnapshotObjects::new(&objects, &b, &mut copy),
+            &mut cc,
+            &[EdgeId::from_index(0)],
+            f,
+            false,
+        )
+        .unwrap();
         assert_eq!(cc.size(), 1);
     }
     #[test]
@@ -2675,9 +3233,19 @@ pub(crate) mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = square(&mut b);
-        let objects = Handles { b: &b, source: Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 2)) };
+        let objects = Handles {
+            b: &b,
+            source: Curve::from(Line::from_points(Vec3::ZERO, Vec3::X, 2)),
+        };
         let mut copy = b.clone_standing_for_self().unwrap();
-        let loops = boundary_loops(&k, &mut SnapshotObjects::new(&objects, &b, &mut copy), &mut Vec::new(), f, true).unwrap();
+        let loops = boundary_loops(
+            &k,
+            &mut SnapshotObjects::new(&objects, &b, &mut copy),
+            &mut Vec::new(),
+            f,
+            true,
+        )
+        .unwrap();
         assert_eq!(loops[0].vertices.len(), 4);
         assert_eq!(loops[0].edges.len(), 4);
         for eu in &loops[0].edges {

@@ -89,7 +89,11 @@ impl SweepGeometryCreation {
     /// `SmSweepGeometryCreation(dEps)`: analytics on.
     #[must_use]
     pub const fn new(eps: f64) -> Self {
-        Self { make_analytics: true, eps, statuses_pass_on: false }
+        Self {
+            make_analytics: true,
+            eps,
+            statuses_pass_on: false,
+        }
     }
 
     /// `SetMakeAnalytics`.
@@ -165,7 +169,13 @@ pub struct TopologySweepOptions {
 }
 impl Default for TopologySweepOptions {
     fn default() -> Self {
-        Self { stitching: true, merge: false, tagging: false, tag_id: 0, self_intersection: SelfIntersectionCheck::Disabled }
+        Self {
+            stitching: true,
+            merge: false,
+            tagging: false,
+            tag_id: 0,
+            self_intersection: SelfIntersectionCheck::Disabled,
+        }
     }
 }
 impl Default for TopologySweep {

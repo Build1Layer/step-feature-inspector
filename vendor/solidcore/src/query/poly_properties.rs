@@ -131,7 +131,13 @@ impl PolyBrep {
     /// [`SolidError::InvalidInput`] for a face without edges or a zero-length first
     /// edge (`Unitize`'s `SM_ERR_INVALID_INPUT`); `SM_ERR_NULL_POINTER` for an edge
     /// without vertices; those of the edge queries and of `GetNormal`.
-    pub fn face_compute_properties(&mut self, k: &Kernel, f: PolyFaceId, origin: Point3, which: MassPropertiesType) -> Result<PolyProperties> {
+    pub fn face_compute_properties(
+        &mut self,
+        k: &Kernel,
+        f: PolyFaceId,
+        origin: Point3,
+        which: MassPropertiesType,
+    ) -> Result<PolyProperties> {
         const OP: &str = OP_FACE;
         // Init outputs
         let mut area = 0.0;
@@ -141,13 +147,19 @@ impl PolyBrep {
 
         // Get the base points.  We'll use the first Edge.
         let edges = self.face_poly_edges(f)?;
-        let first = *edges.first().ok_or_else(|| SolidError::invalid_input(OP, "face without poly edges"))?;
+        let first = *edges
+            .first()
+            .ok_or_else(|| SolidError::invalid_input(OP, "face without poly edges"))?;
         let start = |b: &Self, e: PolyEdgeId| -> Result<Point3> {
-            let v = b.edge_start_poly_vertex(e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let v = b
+                .edge_start_poly_vertex(e)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             b.vertex_point(v)
         };
         let end = |b: &Self, e: PolyEdgeId| -> Result<Point3> {
-            let v = b.edge_end_poly_vertex(e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let v = b
+                .edge_end_poly_vertex(e)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             b.vertex_point(v)
         };
         let base_pt0 = start(self, first)?;
@@ -221,11 +233,21 @@ impl PolyBrep {
             }
 
             // Moments. Ixx, Iyy, Izz all at once; we'll divide by 10 after the loop.
-            moments[0] +=
-                vol1 * (vr0.multiply(vr0) + vr1.multiply(vr1) + vp1.multiply(vp1) + vr0.multiply(vr1) + vr0.multiply(vp1) + vr1.multiply(vp1));
+            moments[0] += vol1
+                * (vr0.multiply(vr0)
+                    + vr1.multiply(vr1)
+                    + vp1.multiply(vp1)
+                    + vr0.multiply(vr1)
+                    + vr0.multiply(vp1)
+                    + vr1.multiply(vp1));
 
-            moments[0] +=
-                vol2 * (vr0.multiply(vr0) + vp0.multiply(vp0) + vp1.multiply(vp1) + vr0.multiply(vp0) + vr0.multiply(vp1) + vp0.multiply(vp1));
+            moments[0] += vol2
+                * (vr0.multiply(vr0)
+                    + vp0.multiply(vp0)
+                    + vp1.multiply(vp1)
+                    + vr0.multiply(vp0)
+                    + vr0.multiply(vp1)
+                    + vp0.multiply(vp1));
 
             // Products of inertia, for this tetrahedron; we'll divide by 20 after the
             // loop.
@@ -292,7 +314,12 @@ impl PolyBrep {
         moments[0] /= 10.0 * 6.0;
         moments[1] /= 20.0 * 6.0;
 
-        Ok(PolyProperties { area, volume, barycenter, moments })
+        Ok(PolyProperties {
+            area,
+            volume,
+            barycenter,
+            moments,
+        })
     }
 
     /// The sums of [`PolyBrep::face_compute_properties`] over every poly face, the
@@ -302,7 +329,12 @@ impl PolyBrep {
     /// # Errors
     ///
     /// Those of [`PolyBrep::face_compute_properties`] and of the face walk.
-    pub fn compute_properties(&mut self, k: &Kernel, origin: Point3, which: MassPropertiesType) -> Result<PolyProperties> {
+    pub fn compute_properties(
+        &mut self,
+        k: &Kernel,
+        origin: Point3,
+        which: MassPropertiesType,
+    ) -> Result<PolyProperties> {
         // Initialize outputs.
         let mut total = PolyProperties::default();
 
@@ -341,9 +373,13 @@ pub fn poly_brep_is_manifold_solid(poly_brep: &PolyBrep) -> Result<bool> {
 ///
 /// Those of the bounding box and of [`PolyBrep::compute_properties`].
 pub fn poly_brep_compute_volume(k: &Kernel, poly_brep: &mut PolyBrep) -> Result<f64> {
-    let bbox = poly_brep.calculate_bounding_box(false, None, false, None)?.normal_box;
+    let bbox = poly_brep
+        .calculate_bounding_box(false, None, false, None)?
+        .normal_box;
     let origin = bbox.mid();
-    Ok(poly_brep.compute_properties(k, origin, MassPropertiesType::Volume)?.volume)
+    Ok(poly_brep
+        .compute_properties(k, origin, MassPropertiesType::Volume)?
+        .volume)
 }
 
 /// Area, volume, mass, centroid and the moments and products of inertia of a closed
@@ -355,7 +391,12 @@ pub fn poly_brep_compute_volume(k: &Kernel, poly_brep: &mut PolyBrep) -> Result<
 /// [`SolidError::InvalidInput`] for an invalid or below-`SM_EFF_ZERO` density, an
 /// invalid origin, a poly B-rep that is not a manifold solid, and an invalid or
 /// below-`SM_EFF_ZERO` volume; those of [`PolyBrep::compute_properties`].
-pub fn poly_brep_compute_mass_properties(k: &Kernel, poly_brep: &mut PolyBrep, density: f64, origin: Point3) -> Result<PolyMassProperties> {
+pub fn poly_brep_compute_mass_properties(
+    k: &Kernel,
+    poly_brep: &mut PolyBrep,
+    density: f64,
+    origin: Point3,
+) -> Result<PolyMassProperties> {
     const OP: &str = OP_MASS;
     if !is_valid_double(density) || density < EFF_ZERO {
         return Err(SolidError::invalid_input(OP, "invalid density"));
@@ -401,9 +442,17 @@ pub fn poly_brep_compute_mass_properties(k: &Kernel, poly_brep: &mut PolyBrep, d
         // The kernel already returns the barycenter as a world position.
         centroid: p.barycenter,
         // Ixx = integral of (y^2 + z^2) dm, cyclically.
-        moments_of_inertia: Vec3::new(second.y + second.z, second.x + second.z, second.x + second.y),
+        moments_of_inertia: Vec3::new(
+            second.y + second.z,
+            second.x + second.z,
+            second.x + second.y,
+        ),
         // Reorder the kernel's (xy, yz, zx) to the Brep API's (yz, zx, xy).
-        products_of_inertia: Vec3::new(moments[1].y * density, moments[1].z * density, moments[1].x * density),
+        products_of_inertia: Vec3::new(
+            moments[1].y * density,
+            moments[1].z * density,
+            moments[1].x * density,
+        ),
     })
 }
 
@@ -414,10 +463,24 @@ mod tests {
     /// A unit cube `[0, 1]^3` with outward faces and radial pairs, as the difftest
     /// builds it.
     fn cube(k: &Kernel, flip: bool) -> PolyBrep {
-        let pts =
-            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0]];
-        let mut faces: Vec<Vec<usize>> =
-            vec![vec![0, 3, 2, 1], vec![4, 5, 6, 7], vec![0, 1, 5, 4], vec![1, 2, 6, 5], vec![2, 3, 7, 6], vec![3, 0, 4, 7]];
+        let pts = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ];
+        let mut faces: Vec<Vec<usize>> = vec![
+            vec![0, 3, 2, 1],
+            vec![4, 5, 6, 7],
+            vec![0, 1, 5, 4],
+            vec![1, 2, 6, 5],
+            vec![2, 3, 7, 6],
+            vec![3, 0, 4, 7],
+        ];
         if flip {
             for f in &mut faces {
                 f.reverse();
@@ -426,7 +489,10 @@ mod tests {
         let mut b = PolyBrep::new(k, 1e-5);
         let r = b.add_region().unwrap();
         let s = b.add_shell(r).unwrap();
-        let vs: Vec<_> = pts.iter().map(|p| b.add_vertex(k, Vec3::new(p[0], p[1], p[2]), 1e-5).unwrap()).collect();
+        let vs: Vec<_> = pts
+            .iter()
+            .map(|p| b.add_vertex(k, Vec3::new(p[0], p[1], p[2]), 1e-5).unwrap())
+            .collect();
         let mut edges = Vec::new();
         for f in &faces {
             let face = b.add_face(k, s, 1e-5, None).unwrap();
@@ -492,7 +558,9 @@ mod tests {
         let _ = b.finish_poly_edge_loop(lp);
         assert!(!poly_brep_is_manifold_solid(&b).unwrap());
         assert!(poly_brep_compute_mass_properties(&k, &mut b, 1.0, Point3::ZERO).is_err());
-        let p = b.compute_properties(&k, Point3::ZERO, MassPropertiesType::Area).unwrap();
+        let p = b
+            .compute_properties(&k, Point3::ZERO, MassPropertiesType::Area)
+            .unwrap();
         assert!((p.area.abs() - 0.5).abs() < 1e-12);
     }
 }

@@ -85,13 +85,13 @@ impl<'a> SmoothInteriorPlan<'a> {
     /// violate the required vanishing orders. Propagates station solve errors.
     pub fn prepare(k: &Kernel, definition: &'a ProceduralBlend, initial: &[f64]) -> Result<Self> {
         if !k.fixes.fillet_round_as_definition {
-            return Err(SolidError::invalid_input(OP, "correction preparation requires the procedural definition opt-in"));
-        }
-        if definition.order() != 2 {
             return Err(SolidError::invalid_input(
                 OP,
-                "this correction plan supports G2 only; G3 needs a separate third-order face-smoothness proof",
+                "correction preparation requires the procedural definition opt-in",
             ));
+        }
+        if definition.order() != 2 {
+            return Err(SolidError::invalid_input(OP, "this correction plan supports G2 only; G3 needs a separate third-order face-smoothness proof"));
         }
         if initial.len() < 2
             || initial.iter().any(|x| !x.is_finite())
@@ -100,11 +100,19 @@ impl<'a> SmoothInteriorPlan<'a> {
                 _ => true,
             })
         {
-            return Err(SolidError::invalid_input(OP, "initial stations must be finite and strictly increasing, including both endpoints"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "initial stations must be finite and strictly increasing, including both endpoints",
+            ));
         }
         let domain = definition.leader().natural_interval();
-        if initial.first().is_none_or(|s| *s < domain.min()) || initial.last().is_none_or(|s| *s > domain.max()) {
-            return Err(SolidError::invalid_input(OP, "initial station partition lies outside the leader domain"));
+        if initial.first().is_none_or(|s| *s < domain.min())
+            || initial.last().is_none_or(|s| *s > domain.max())
+        {
+            return Err(SolidError::invalid_input(
+                OP,
+                "initial station partition lies outside the leader domain",
+            ));
         }
         let mut stations = Vec::new();
         for window in initial.windows(3) {
@@ -113,12 +121,25 @@ impl<'a> SmoothInteriorPlan<'a> {
             let right = (Ivl::from(*b) - Ivl::from(*s)).lo;
             let lambda = (Ivl::from(left.min(right)) * Ivl::from(0.5)).lo;
             if !lambda.is_finite() || lambda <= 0.0 {
-                return Err(SolidError::invalid_input(OP, "station spacing cannot represent a positive correction width"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "station spacing cannot represent a positive correction width",
+                ));
             }
-            let rail_jumps = [checked_rail(k, definition, *s, 0.0)?, checked_rail(k, definition, *s, 1.0)?];
-            stations.push(CorrectionStation { s: *s, lambda, rail_jumps });
+            let rail_jumps = [
+                checked_rail(k, definition, *s, 0.0)?,
+                checked_rail(k, definition, *s, 1.0)?,
+            ];
+            stations.push(CorrectionStation {
+                s: *s,
+                lambda,
+                rail_jumps,
+            });
         }
-        Ok(Self { definition, stations })
+        Ok(Self {
+            definition,
+            stations,
+        })
     }
 
     /// Stations in the original deterministic partition order.
@@ -133,17 +154,31 @@ impl<'a> SmoothInteriorPlan<'a> {
     /// Invalid station index/height, the missing definition opt-in, or a solve error.
     pub fn jump_at(&self, k: &Kernel, station: usize, t: f64) -> Result<JumpJet> {
         if !k.fixes.fillet_round_as_definition || !t.is_finite() || !(0.0..=1.0).contains(&t) {
-            return Err(SolidError::invalid_input(OP, "the procedural definition opt-in and a height in [0,1] required"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the procedural definition opt-in and a height in [0,1] required",
+            ));
         }
-        let station = self.stations.get(station).ok_or_else(|| SolidError::invalid_input(OP, "unknown correction station"))?;
-        let a = self.definition.evaluate_definition_sided(k, station.s, t, 2, 2, true)?;
-        let b = self.definition.evaluate_definition_sided(k, station.s, t, 2, 2, false)?;
+        let station = self
+            .stations
+            .get(station)
+            .ok_or_else(|| SolidError::invalid_input(OP, "unknown correction station"))?;
+        let a = self
+            .definition
+            .evaluate_definition_sided(k, station.s, t, 2, 2, true)?;
+        let b = self
+            .definition
+            .evaluate_definition_sided(k, station.s, t, 2, 2, false)?;
         jumps(&a, &b)
     }
 }
 
 fn entry(d: &[Vec<Vec3>], s: usize, t: usize) -> Result<Vec3> {
-    let v = d.get(s).and_then(|r| r.get(t)).copied().ok_or_else(|| SolidError::invalid_input(OP, "missing station partial"))?;
+    let v = d
+        .get(s)
+        .and_then(|r| r.get(t))
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP, "missing station partial"))?;
     if [v.x, v.y, v.z].iter().any(|v| !v.is_finite()) {
         return Err(SolidError::invalid_input(OP, "nonfinite station partial"));
     }
@@ -152,11 +187,26 @@ fn entry(d: &[Vec<Vec3>], s: usize, t: usize) -> Result<Vec3> {
 
 fn jumps(a: &[Vec<Vec3>], b: &[Vec<Vec3>]) -> Result<JumpJet> {
     let j = JumpJet {
-        first: [entry(b, 1, 0)? - entry(a, 1, 0)?, entry(b, 1, 1)? - entry(a, 1, 1)?, entry(b, 1, 2)? - entry(a, 1, 2)?],
-        second: [entry(b, 2, 0)? - entry(a, 2, 0)?, entry(b, 2, 1)? - entry(a, 2, 1)?, entry(b, 2, 2)? - entry(a, 2, 2)?],
+        first: [
+            entry(b, 1, 0)? - entry(a, 1, 0)?,
+            entry(b, 1, 1)? - entry(a, 1, 1)?,
+            entry(b, 1, 2)? - entry(a, 1, 2)?,
+        ],
+        second: [
+            entry(b, 2, 0)? - entry(a, 2, 0)?,
+            entry(b, 2, 1)? - entry(a, 2, 1)?,
+            entry(b, 2, 2)? - entry(a, 2, 2)?,
+        ],
     };
-    if j.first.iter().chain(&j.second).any(|v| [v.x, v.y, v.z].iter().any(|x| !x.is_finite())) {
-        return Err(SolidError::invalid_input(OP, "station jump exceeds finite range"));
+    if j.first
+        .iter()
+        .chain(&j.second)
+        .any(|v| [v.x, v.y, v.z].iter().any(|x| !x.is_finite()))
+    {
+        return Err(SolidError::invalid_input(
+            OP,
+            "station jump exceeds finite range",
+        ));
     }
     Ok(j)
 }
@@ -182,14 +232,20 @@ fn check_rail_jets(a: &[Vec<Vec3>], b: &[Vec<Vec3>]) -> Result<JumpJet> {
         let normal = entry(d, 1, 0)?.cross(entry(d, 0, 1)?);
         let length = normal.length();
         if !length.is_finite() || length <= 0.0 {
-            return Err(SolidError::invalid_input(OP, "singular rail station; cannot establish G2 contact"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "singular rail station; cannot establish G2 contact",
+            ));
         }
         let n = normal / length;
         // Delta = O(t), Delta.N = O(t^2), Delta2.N = O(t).
         // Also require the original section's position and t-jets to agree.
         for q in 0..=2 {
             if (entry(b, 0, q)? - entry(a, 0, q)?).length() > tol {
-                return Err(SolidError::invalid_input(OP, "section rail jets are discontinuous; G2 correction cannot preserve contact"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "section rail jets are discontinuous; G2 correction cannot preserve contact",
+                ));
             }
         }
         if j.first.first().is_none_or(|v| v.length() > tol)
@@ -233,17 +289,34 @@ impl CorrectionStation {
     ///
     /// # Errors
     /// Invalid/nonfinite intervals, a span crossing the station, or overflow.
-    pub fn enclose(&self, span: Ivl, t: Ivl, first_over_r: [Ivl; 3], second: [Ivl; 3]) -> Result<CorrectionBounds> {
+    pub fn enclose(
+        &self,
+        span: Ivl,
+        t: Ivl,
+        first_over_r: [Ivl; 3],
+        second: [Ivl; 3],
+    ) -> Result<CorrectionBounds> {
         for q in [span, t].into_iter().chain(first_over_r).chain(second) {
             if !q.lo.is_finite() || !q.hi.is_finite() || q.lo > q.hi {
-                return Err(SolidError::invalid_input(OP, "finite ordered enclosure intervals required"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "finite ordered enclosure intervals required",
+                ));
             }
         }
         if t.lo < 0.0 || t.hi > 1.0 || (span.lo < self.s && span.hi > self.s) {
-            return Err(SolidError::invalid_input(OP, "height must lie in [0,1] and span must not cross a station"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "height must lie in [0,1] and span must not cross a station",
+            ));
         }
         let zero = [Ivl::from(0.0); 3];
-        let mut out = CorrectionBounds { value: zero, first: zero, second: zero, hermite_error: zero };
+        let mut out = CorrectionBounds {
+            value: zero,
+            first: zero,
+            second: zero,
+            hermite_error: zero,
+        };
         let r = t * (Ivl::from(1.0) - t);
         let r = Ivl::new(0.0, r.hi.min(0.25));
         let eps = Ivl::from(4.0) * Ivl::from(self.lambda) * r;
@@ -262,11 +335,15 @@ impl CorrectionStation {
             let v = a * r * g + b * g2;
             let ds = a * r * gd + b * g2d;
             let dss = a * gdd_r + b * g2dd;
-            let m = Ivl::from(a.mag()) * Ivl::from(3.0 / 16.0) / Ivl::from(self.lambda) + Ivl::from(b.mag()) * Ivl::from(7.0 / 8.0);
+            let m = Ivl::from(a.mag()) * Ivl::from(3.0 / 16.0) / Ivl::from(self.lambda)
+                + Ivl::from(b.mag()) * Ivl::from(7.0 / 8.0);
             let error = (m * h * h * Ivl::from(0.25)).hi;
             for q in [v, ds, dss] {
                 if !q.lo.is_finite() || !q.hi.is_finite() || !error.is_finite() {
-                    return Err(SolidError::invalid_input(OP, "correction enclosure exceeds finite range"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "correction enclosure exceeds finite range",
+                    ));
                 }
             }
             if let Some(x) = out.value.get_mut(i) {
@@ -292,8 +369,15 @@ mod tests {
     use crate::blend::fillet_section::smooth_interior::correction_kernels;
 
     fn station() -> CorrectionStation {
-        let j = JumpJet { first: [Vec3::ZERO; 3], second: [Vec3::ZERO; 3] };
-        CorrectionStation { s: 0.5, lambda: 0.125, rail_jumps: [j; 2] }
+        let j = JumpJet {
+            first: [Vec3::ZERO; 3],
+            second: [Vec3::ZERO; 3],
+        };
+        CorrectionStation {
+            s: 0.5,
+            lambda: 0.125,
+            rail_jumps: [j; 2],
+        }
     }
 
     fn contains(i: Ivl, v: f64) {
@@ -318,7 +402,11 @@ mod tests {
                 let eps = 4.0 * st.lambda * r;
                 let jet = |s: f64, i: usize| {
                     let (g, g2) = correction_kernels(s - st.s, eps, hi <= st.s).unwrap();
-                    [av[i] * r * g.value + bv[i] * g2.value, av[i] * r * g.first + bv[i] * g2.first, av[i] * r * g.second + bv[i] * g2.second]
+                    [
+                        av[i] * r * g.value + bv[i] * g2.value,
+                        av[i] * r * g.first + bv[i] * g2.first,
+                        av[i] * r * g.second + bv[i] * g2.second,
+                    ]
                 };
                 let h = hi - lo;
                 for q in 0..=32 {
@@ -347,10 +435,16 @@ mod tests {
         let st = station();
         let a = [Ivl::new(-2.0, 3.0); 3];
         let b = [Ivl::new(-1.0, 1.0); 3];
-        let full = st.enclose(Ivl::new(0.5, 0.625), Ivl::new(0.0, 1.0), a, b).unwrap();
-        let half = st.enclose(Ivl::new(0.5, 0.5625), Ivl::new(0.0, 1.0), a, b).unwrap();
+        let full = st
+            .enclose(Ivl::new(0.5, 0.625), Ivl::new(0.0, 1.0), a, b)
+            .unwrap();
+        let half = st
+            .enclose(Ivl::new(0.5, 0.5625), Ivl::new(0.0, 1.0), a, b)
+            .unwrap();
         assert!((full.hermite_error[0].hi / half.hermite_error[0].hi - 4.0).abs() < 1e-12);
-        let tiny = st.enclose(Ivl::new(0.5, 0.625), Ivl::new(0.0, 1e-20), a, b).unwrap();
+        let tiny = st
+            .enclose(Ivl::new(0.5, 0.625), Ivl::new(0.0, 1e-20), a, b)
+            .unwrap();
         assert!(tiny.value[0].mag() < 1e-38);
         assert!(tiny.first[0].mag() < 1e-19);
         assert!(tiny.second[0].mag().is_finite());
@@ -359,8 +453,14 @@ mod tests {
     #[test]
     fn exact_rails_and_disjoint_windows_have_zero_correction() {
         let st = station();
-        for (span, t) in [(Ivl::new(0.5, 0.6), Ivl::from(0.0)), (Ivl::new(0.4, 0.5), Ivl::from(1.0)), (Ivl::new(0.8, 0.9), Ivl::new(0.0, 1.0))] {
-            let e = st.enclose(span, t, [Ivl::from(1.0); 3], [Ivl::from(1.0); 3]).unwrap();
+        for (span, t) in [
+            (Ivl::new(0.5, 0.6), Ivl::from(0.0)),
+            (Ivl::new(0.4, 0.5), Ivl::from(1.0)),
+            (Ivl::new(0.8, 0.9), Ivl::new(0.0, 1.0)),
+        ] {
+            let e = st
+                .enclose(span, t, [Ivl::from(1.0); 3], [Ivl::from(1.0); 3])
+                .unwrap();
             assert_eq!(e.value, [Ivl::from(0.0); 3]);
             assert_eq!(e.first, [Ivl::from(0.0); 3]);
             assert_eq!(e.second, [Ivl::from(0.0); 3]);
@@ -372,10 +472,18 @@ mod tests {
     fn invalid_enclosures_and_spans_crossing_the_station_are_refused() {
         let st = station();
         let z = [Ivl::from(0.0); 3];
-        assert!(st.enclose(Ivl::new(0.4, 0.6), Ivl::new(0.0, 1.0), z, z).is_err());
-        assert!(st.enclose(Ivl::new(0.5, 0.6), Ivl::new(-0.1, 1.0), z, z).is_err());
-        assert!(st.enclose(Ivl::new(0.6, 0.5), Ivl::new(0.0, 1.0), z, z).is_err());
-        assert!(st.enclose(Ivl::new(0.5, 0.6), Ivl::new(0.0, 1.0), [Ivl::whole(); 3], z).is_err());
+        assert!(st
+            .enclose(Ivl::new(0.4, 0.6), Ivl::new(0.0, 1.0), z, z)
+            .is_err());
+        assert!(st
+            .enclose(Ivl::new(0.5, 0.6), Ivl::new(-0.1, 1.0), z, z)
+            .is_err());
+        assert!(st
+            .enclose(Ivl::new(0.6, 0.5), Ivl::new(0.0, 1.0), z, z)
+            .is_err());
+        assert!(st
+            .enclose(Ivl::new(0.5, 0.6), Ivl::new(0.0, 1.0), [Ivl::whole(); 3], z)
+            .is_err());
     }
 
     #[test]
@@ -384,7 +492,12 @@ mod tests {
         a[1][0] = Vec3::X;
         a[0][1] = Vec3::Y;
         assert!(check_rail_jets(&a, &a).is_ok());
-        for (s, t, v) in [(1, 0, Vec3::Y), (1, 1, Vec3::Z), (2, 0, Vec3::Z), (0, 2, Vec3::Z)] {
+        for (s, t, v) in [
+            (1, 0, Vec3::Y),
+            (1, 1, Vec3::Z),
+            (2, 0, Vec3::Z),
+            (0, 2, Vec3::Z),
+        ] {
             let mut b = a.clone();
             b[s][t] += v * 1e-6;
             assert!(check_rail_jets(&a, &b).is_err(), "{s},{t}");

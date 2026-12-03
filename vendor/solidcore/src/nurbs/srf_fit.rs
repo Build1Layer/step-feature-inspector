@@ -53,8 +53,13 @@
 
 use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
-use crate::nurbs::crv_fit::p1::{cpts_from_srf_data, interp_knot_vector, knot_vector_approx, DataDir, FitPoint, ParamMethod};
-use crate::nurbs::fit_arrays::{alloc, alloc2, at, at2, at_mut, banded, basis, copy_knots, head, hi, idx, invalid, mget, mset, put, put2, sg, Block};
+use crate::nurbs::crv_fit::p1::{
+    cpts_from_srf_data, interp_knot_vector, knot_vector_approx, DataDir, FitPoint, ParamMethod,
+};
+use crate::nurbs::fit_arrays::{
+    alloc, alloc2, at, at2, at_mut, banded, basis, copy_knots, head, hi, idx, invalid, mget, mset,
+    put, put2, sg, Block,
+};
 use crate::nurbs::funcs_basic::SurfaceFunction;
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{CPoint, RealMatrix, MODEL_TOL};
@@ -63,7 +68,11 @@ use crate::nurbs::srf_basic::Surface;
 /// Highest row and column indexes `(n, m)` of a grid (the first row's length).
 fn grid_his<T>(a: &[Vec<T>], op: &'static str) -> Result<(i64, i64)> {
     let n = hi(a, op, "no grid rows")?;
-    let m = hi(a.first().map_or(&[][..], Vec::as_slice), op, "empty grid row")?;
+    let m = hi(
+        a.first().map_or(&[][..], Vec::as_slice),
+        op,
+        "empty grid row",
+    )?;
     Ok((n, m))
 }
 
@@ -182,7 +191,11 @@ pub fn param_values<P: FitPoint>(a: &[Vec<P>], par: ParamMethod) -> Result<(Vec<
 /// # Errors
 ///
 /// `InvalidInput` for an empty grid or a row shorter than the first.
-pub fn interp_params<P: FitPoint>(a: &[Vec<P>], par: ParamMethod, dir: DataDir) -> Result<Vec<f64>> {
+pub fn interp_params<P: FitPoint>(
+    a: &[Vec<P>],
+    par: ParamMethod,
+    dir: DataDir,
+) -> Result<Vec<f64>> {
     const OP: &str = "nurbs::srf_fit::interp_params";
     let (n, m) = grid_his(a, OP)?;
     let len = match dir {
@@ -217,7 +230,13 @@ pub fn interp_params<P: FitPoint>(a: &[Vec<P>], par: ParamMethod, dir: DataDir) 
 /// Interpolation matrix of one direction (`N_FitSrfToPtsKnots`): banded with
 /// bandwidth `2p - 1`, unit end rows, basis functions of `knt` at `t[1..n]`,
 /// LU-decomposed.
-fn interp_matrix(knt: &KnotVector<'_>, t: &[f64], n: i64, p: i64, op: &'static str) -> Result<RealMatrix> {
+fn interp_matrix(
+    knt: &KnotVector<'_>,
+    t: &[f64],
+    n: i64,
+    p: i64,
+    op: &'static str,
+) -> Result<RealMatrix> {
     let ub = 2 * p - 1;
     let usb = p - 1;
     let mut cm = banded(n, ub, op)?;
@@ -288,7 +307,10 @@ pub fn interp_given_knots<P: FitPoint>(
         }
     } else {
         if p == 0 {
-            return Err(invalid(OP, "degree 0 (upstream sizes a matrix of bandwidth -1)"));
+            return Err(invalid(
+                OP,
+                "degree 0 (upstream sizes a matrix of bandwidth -1)",
+            ));
         }
         let cm = interp_matrix(knu, u, n, p, OP)?;
         for j in 0..=m {
@@ -329,14 +351,26 @@ impl Band {
     /// Zeroed bookkeeping for highest sample index `samples` and highest interior
     /// basis index `basis`.
     fn new(samples: i64, basis: i64, op: &'static str) -> Result<Self> {
-        Ok(Self { index: alloc(samples, 0, op)?, start: alloc(basis, 0, op)?, end: alloc(basis, 0, op)? })
+        Ok(Self {
+            index: alloc(samples, 0, op)?,
+            start: alloc(basis, 0, op)?,
+            end: alloc(basis, 0, op)?,
+        })
     }
 }
 
 /// Band bookkeeping and normal equations of one direction of
 /// `N_FitSrfLstSqApprox`: fills `A` (basis functions per sample, shared block) and
 /// `band`, and returns the LU-decomposed matrix `N^T N`.
-fn normal_matrix(knt: &KnotVector<'_>, t: &[f64], r: i64, n: i64, p: i64, a: &mut Block, band: &mut Band) -> Result<RealMatrix> {
+fn normal_matrix(
+    knt: &KnotVector<'_>,
+    t: &[f64],
+    r: i64,
+    n: i64,
+    p: i64,
+    a: &mut Block,
+    band: &mut Band,
+) -> Result<RealMatrix> {
     const OP: &str = "nurbs::srf_fit::lst_sq_approx";
     let index = band.index.as_mut_slice();
     let start = band.start.as_mut_slice();
@@ -395,7 +429,8 @@ fn normal_matrix(knt: &KnotVector<'_>, t: &[f64], r: i64, n: i64, p: i64, a: &mu
             let hk = at(end, i, OP)?.min(at(end, j, OP)?);
             for k in lk..=hk {
                 let ik = at(index, k, OP)?;
-                let v = mget(&cm, i, j - i + usb, OP)? + a.get(k, i - ik, OP)? * a.get(k, j - ik, OP)?;
+                let v = mget(&cm, i, j - i + usb, OP)?
+                    + a.get(k, i - ik, OP)? * a.get(k, j - ik, OP)?;
                 mset(&mut cm, i, j - i + usb, v, OP)?;
             }
         }
@@ -406,7 +441,15 @@ fn normal_matrix(knt: &KnotVector<'_>, t: &[f64], r: i64, n: i64, p: i64, a: &mu
 }
 
 /// `N_{0,p}(t[i])` and `N_{n,p}(t[i])` for `i = 1..r` into `ts[i-1]`, `te[i-1]`.
-fn end_basis(knt: &KnotVector<'_>, t: &[f64], r: i64, n: i64, p: i64, ts: &mut [f64], te: &mut [f64]) -> Result<()> {
+fn end_basis(
+    knt: &KnotVector<'_>,
+    t: &[f64],
+    r: i64,
+    n: i64,
+    p: i64,
+    ts: &mut [f64],
+    te: &mut [f64],
+) -> Result<()> {
     const OP: &str = "nurbs::srf_fit::lst_sq_approx";
     let (pi, ni) = (idx(p, OP)?, idx(n, OP)?);
     for i in 1..r {
@@ -450,7 +493,14 @@ fn rhs<P: FitPoint>(a: &Block, rk: &[P], n: i64, band: &Band, out: &mut [P]) -> 
 /// [`knot_vector_approx`], [`KnotVector::basis_eval`],
 /// [`KnotVector::basis_i_eval`] and of the LU decompositions and solves;
 /// `InvalidInput` for an empty grid or a short row.
-pub fn lst_sq_approx(pts: &[Vec<Vec3>], n: usize, m: usize, p: usize, q: usize, par: ParamMethod) -> Result<Surface> {
+pub fn lst_sq_approx(
+    pts: &[Vec<Vec3>],
+    n: usize,
+    m: usize,
+    p: usize,
+    q: usize,
+    par: ParamMethod,
+) -> Result<Surface> {
     const OP: &str = "nurbs::srf_fit::lst_sq_approx";
     let (r, s) = grid_his(pts, OP)?;
     let (n, m, p, q) = (sg(n, OP)?, sg(m, OP)?, sg(p, OP)?, sg(q, OP)?);
@@ -522,7 +572,13 @@ pub fn lst_sq_approx(pts: &[Vec<Vec3>], n: usize, m: usize, p: usize, q: usize, 
             put2(target, 0, j, p0.to_cpoint(), OP)?;
             put2(target, n, j, pr.to_cpoint(), OP)?;
             for i in 1..r {
-                let v = Vec3::translate_sum2(at2(&pts, i, j, OP)?, -at(&ts, i - 1, OP)?, p0, -at(&te, i - 1, OP)?, pr);
+                let v = Vec3::translate_sum2(
+                    at2(&pts, i, j, OP)?,
+                    -at(&ts, i - 1, OP)?,
+                    p0,
+                    -at(&te, i - 1, OP)?,
+                    pr,
+                );
                 put(&mut rk, i - 1, v, OP)?;
             }
             rhs(&a, &rk, n, &band, &mut rv)?;
@@ -545,7 +601,13 @@ pub fn lst_sq_approx(pts: &[Vec<Vec3>], n: usize, m: usize, p: usize, q: usize, 
                 put2(&mut pw, i, 0, p0.to_cpoint(), OP)?;
                 put2(&mut pw, i, m, ps.to_cpoint(), OP)?;
                 for j in 1..s {
-                    let v = Vec3::translate_sum2(at2(&pts, i, j, OP)?, -at(&ts, j - 1, OP)?, p0, -at(&te, j - 1, OP)?, ps);
+                    let v = Vec3::translate_sum2(
+                        at2(&pts, i, j, OP)?,
+                        -at(&ts, j - 1, OP)?,
+                        p0,
+                        -at(&te, j - 1, OP)?,
+                        ps,
+                    );
                     put(&mut rk, j - 1, v, OP)?;
                 }
                 rhs(&a, &rk, m, &band, &mut rv)?;
@@ -560,7 +622,13 @@ pub fn lst_sq_approx(pts: &[Vec<Vec3>], n: usize, m: usize, p: usize, q: usize, 
                 put2(&mut pw, i, 0, q0, OP)?;
                 put2(&mut pw, i, m, qs, OP)?;
                 for j in 1..s {
-                    let v = CPoint::translate_sum2(at2(&qw, i, j, OP)?, -at(&ts, j - 1, OP)?, q0, -at(&te, j - 1, OP)?, qs);
+                    let v = CPoint::translate_sum2(
+                        at2(&qw, i, j, OP)?,
+                        -at(&ts, j - 1, OP)?,
+                        q0,
+                        -at(&te, j - 1, OP)?,
+                        qs,
+                    );
                     put(&mut rkw, j - 1, v, OP)?;
                 }
                 rhs(&a, &rkw, m, &band, &mut rw)?;
@@ -579,7 +647,13 @@ pub fn lst_sq_approx(pts: &[Vec<Vec3>], n: usize, m: usize, p: usize, q: usize, 
 /// Interpolation matrix of one direction of `N_FitSrfFuncInterp`: as
 /// `interp_matrix` but without the band check (upstream writes `A[i][l + k]` for
 /// any span).
-fn func_matrix(knt: &KnotVector<'_>, t: &[f64], n: i64, p: i64, op: &'static str) -> Result<RealMatrix> {
+fn func_matrix(
+    knt: &KnotVector<'_>,
+    t: &[f64],
+    n: i64,
+    p: i64,
+    op: &'static str,
+) -> Result<RealMatrix> {
     let ub = 2 * p - 1;
     let usb = p - 1;
     let mut cm = banded(n, ub, op)?;
@@ -606,7 +680,13 @@ fn func_matrix(knt: &KnotVector<'_>, t: &[f64], n: i64, p: i64, op: &'static str
 /// [`KnotVector::basis_eval`] and of the LU decompositions and solves;
 /// `InvalidInput` for an empty or ragged value grid, too few parameters, `p == 0`,
 /// or a basis span that puts a matrix entry outside upstream's matrix block.
-pub fn func_interp(f: &[Vec<f64>], p: usize, q: usize, u: &[f64], v: &[f64]) -> Result<SurfaceFunction> {
+pub fn func_interp(
+    f: &[Vec<f64>],
+    p: usize,
+    q: usize,
+    u: &[f64],
+    v: &[f64],
+) -> Result<SurfaceFunction> {
     const OP: &str = "nurbs::srf_fit::func_interp";
     let (n, m) = grid_his(f, OP)?;
     let (pp, qq) = (p, q);
@@ -632,7 +712,10 @@ pub fn func_interp(f: &[Vec<f64>], p: usize, q: usize, u: &[f64], v: &[f64]) -> 
         }
     } else {
         if p == 0 {
-            return Err(invalid(OP, "degree 0 (upstream sizes a matrix of bandwidth -1)"));
+            return Err(invalid(
+                OP,
+                "degree 0 (upstream sizes a matrix of bandwidth -1)",
+            ));
         }
         let cm = func_matrix(&knu, u, n, p, OP)?;
         for j in 0..=m {
@@ -710,9 +793,18 @@ mod tests {
         assert_eq!(t, v);
         // Single row: chord parameters fail, interp_params keeps zeros.
         let one = grid(0, 2, |_, j| [j, 0.0, 0.0]);
-        assert!(matches!(param_values(&one, ParamMethod::ChordLength), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            param_values(&one, ParamMethod::ChordLength),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         let z = grid(2, 2, |_, _| [1.0, 1.0, 1.0]);
-        assert_eq!(interp_params(&z, ParamMethod::Centripetal, DataDir::U).unwrap(), vec![0.0, 0.0, 1.0]);
+        assert_eq!(
+            interp_params(&z, ParamMethod::Centripetal, DataDir::U).unwrap(),
+            vec![0.0, 0.0, 1.0]
+        );
         assert!(param_values::<Vec3>(&[], ParamMethod::Uniform).is_err());
     }
 
@@ -731,7 +823,13 @@ mod tests {
         let u = [0.0, 1.0];
         let v = [0.0, 1.0];
         let kn = KnotVector::from_slice(&[0.0, 0.0, 1.0, 1.0]).unwrap();
-        assert!(matches!(interp_given_knots(&a, &u, &v, &kn, &kn, huge_count(), 1), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            interp_given_knots(&a, &u, &v, &kn, &kn, huge_count(), 1),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     /// An overflowing v count `m + q + 1` cannot equal `knv`'s last index; `n = 1`,
@@ -744,7 +842,13 @@ mod tests {
         let u = [0.0, 1.0];
         let v = [0.0, 1.0];
         let kn = KnotVector::from_slice(&[0.0, 0.0, 1.0, 1.0]).unwrap();
-        assert!(matches!(interp_given_knots(&a, &u, &v, &kn, &kn, 1, huge_count()), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            interp_given_knots(&a, &u, &v, &kn, &kn, 1, huge_count()),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     /// A count that does not fit the signed index is a conversion error
@@ -758,7 +862,10 @@ mod tests {
         let kn = KnotVector::from_slice(&[0.0, 0.0, 1.0, 1.0]).unwrap();
         assert!(interp_given_knots(&a, &u, &v, &kn, &kn, usize::MAX, usize::MAX).is_err());
         #[cfg(target_pointer_width = "64")]
-        assert!(matches!(interp_given_knots(&a, &u, &v, &kn, &kn, usize::MAX, usize::MAX), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            interp_given_knots(&a, &u, &v, &kn, &kn, usize::MAX, usize::MAX),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -767,7 +874,16 @@ mod tests {
         let (u, v) = param_values(&a, ParamMethod::ChordLength).unwrap();
         let ku = interp_knot_vector(&u, 3).unwrap();
         let kv = interp_knot_vector(&v, 2).unwrap();
-        let s = interp_given_knots(&a, &u, &v, &KnotVector::from_slice(&ku).unwrap(), &KnotVector::from_slice(&kv).unwrap(), 3, 2).unwrap();
+        let s = interp_given_knots(
+            &a,
+            &u,
+            &v,
+            &KnotVector::from_slice(&ku).unwrap(),
+            &KnotVector::from_slice(&kv).unwrap(),
+            3,
+            2,
+        )
+        .unwrap();
         for (i, row) in a.iter().enumerate() {
             for (j, pt) in row.iter().enumerate() {
                 assert!((eval(&s, u[i], v[j]) - *pt).length() < 1e-9);
@@ -775,8 +891,19 @@ mod tests {
         }
         // Wrong knot count.
         assert!(matches!(
-            interp_given_knots(&a, &u, &v, &KnotVector::from_slice(&kv).unwrap(), &KnotVector::from_slice(&kv).unwrap(), 3, 2,),
-            Err(SolidError::Nlib { code: NlibCode::Input, .. })
+            interp_given_knots(
+                &a,
+                &u,
+                &v,
+                &KnotVector::from_slice(&kv).unwrap(),
+                &KnotVector::from_slice(&kv).unwrap(),
+                3,
+                2,
+            ),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
         ));
     }
 
@@ -805,7 +932,9 @@ mod tests {
 
     #[test]
     fn function_interpolation() {
-        let f: Vec<Vec<f64>> = (0..5).map(|i| (0..4).map(|j| f64::from(i * i - j)).collect()).collect();
+        let f: Vec<Vec<f64>> = (0..5)
+            .map(|i| (0..4).map(|j| f64::from(i * i - j)).collect())
+            .collect();
         let u = [0.0, 0.2, 0.5, 0.7, 1.0];
         let v = [0.0, 0.3, 0.6, 1.0];
         let sf = func_interp(&f, 3, 2, &u, &v).unwrap();

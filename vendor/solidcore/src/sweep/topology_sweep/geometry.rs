@@ -89,7 +89,10 @@ impl SweepGeometry {
         match self {
             Self::Translation(g) => {
                 let (c, t) = g.vertex_sweep_higher(b, v)?;
-                Ok(Some((Curve::new(crate::curve::curve::CurveKind::Line(c)), t)))
+                Ok(Some((
+                    Curve::new(crate::curve::curve::CurveKind::Line(c)),
+                    t,
+                )))
             }
             Self::Rotation(g) => g.vertex_sweep_higher(b, v),
             Self::Base(_) => Err(SolidError::sm_err(OP)),
@@ -106,7 +109,12 @@ impl SweepGeometry {
     }
 
     /// `FaceSweepSame`.
-    pub fn face_sweep_same(&self, k: &Kernel, b: &Brep, f: FaceId) -> Result<Option<(Surface, f64)>> {
+    pub fn face_sweep_same(
+        &self,
+        k: &Kernel,
+        b: &Brep,
+        f: FaceId,
+    ) -> Result<Option<(Surface, f64)>> {
         match self {
             Self::Translation(g) => g.face_sweep_same(k, b, f).map(Some),
             Self::Rotation(g) => g.face_sweep_same(k, b, f),
@@ -125,13 +133,28 @@ impl SweepGeometry {
                     surface: Some(r.surface),
                     face_tol: r.face_tolerance,
                     start_curve: Some(0),
-                    start_curve_tol: r.curve_tolerances.first().copied().ok_or(SolidError::sm_err(OP))?,
+                    start_curve_tol: r
+                        .curve_tolerances
+                        .first()
+                        .copied()
+                        .ok_or(SolidError::sm_err(OP))?,
                     far_end_curve: Some(2),
-                    edge_tol: r.curve_tolerances.get(2).copied().ok_or(SolidError::sm_err(OP))?,
+                    edge_tol: r
+                        .curve_tolerances
+                        .get(2)
+                        .copied()
+                        .ok_or(SolidError::sm_err(OP))?,
                     start_vert_curve: Some(r.start_vertex_curve),
-                    start_vert_edge_tol: r.curve_tolerances.get(r.start_vertex_curve).copied().ok_or(SolidError::sm_err(OP))?,
+                    start_vert_edge_tol: r
+                        .curve_tolerances
+                        .get(r.start_vertex_curve)
+                        .copied()
+                        .ok_or(SolidError::sm_err(OP))?,
                     end_vert_curve: r.end_vertex_curve,
-                    end_vert_edge_tol: r.end_vertex_curve.and_then(|i| r.curve_tolerances.get(i).copied()).unwrap_or(crate::math::BIG_DOUBLE),
+                    end_vert_edge_tol: r
+                        .end_vertex_curve
+                        .and_then(|i| r.curve_tolerances.get(i).copied())
+                        .unwrap_or(crate::math::BIG_DOUBLE),
                     trim_curves: r.curves.into_iter().collect(),
                     uv_trim_curves: r.uv_curves.into_iter().collect(),
                     orients: r.orientations.into_iter().collect(),

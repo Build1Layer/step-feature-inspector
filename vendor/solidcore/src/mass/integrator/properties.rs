@@ -12,7 +12,7 @@
 //! | [`MassPropertyBehavior`] | `SmMassPropertyBehavior` |
 //! | [`edge_length`], [`face_area`], [`face_centroid`] | `SmApiEdgeComputeLength`, `SmApiFaceComputeArea`, `SmApiFaceComputeCentroid` |
 //! | [`brep_area`], [`brep_volume`], [`brep_mass_properties`] | `SmApiBrepComputeArea`, `SmApiBrepComputeVolume`, `SmApiBrepComputeMassProperties` |
-//! | [`brep_mass_properties_estimated`], [`MassPropertyRequest`], [`EstimatedMassProperties`], [`sheet_face`], [`brep_area_about`], [`estimate_accuracy`] | not upstream: the same computation with sheets' area, a no-material area centroid and centroidal moments (the upstream fork's `smlib_brep_mass_properties`) |
+//! | [`brep_mass_properties_estimated`], [`MassPropertyRequest`], [`EstimatedMassProperties`], [`sheet_face`], [`brep_area_about`], [`estimate_accuracy`] | not upstream: the same computation with sheets' area, a no-material area centroid and centroidal moments (the SolidCraft fork's `smlib_brep_mass_properties`) |
 //!
 //! Deviations: arena ids replace pointers, results replace output arguments; attribute
 //! storage and object keys are supplied by the caller; the `_default` B-rep wrappers
@@ -21,7 +21,7 @@
 //! their unported units. `boundary_properties` exposes the integration after trim
 //! construction for callers already holding oriented trim curves. Nested integration
 //! has a fixed two-level call structure, not input-driven recursion. Both levels split
-//! at the surface's knots, as the upstream fork's tangency-labs/smlib@08d9a14 does
+//! at the surface's knots, as the SolidCraft fork's tangency-labs/smlib@08d9a14 does
 //! (WR-494, #1435): upstream steps across them.
 //! With `UpstreamFixes::brep_area_between_solid_and_void` (WR-535) a volume-separating
 //! faceuse adds its volume only where it bounds a non void region and its area only
@@ -43,7 +43,9 @@ use crate::math::{Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, PI};
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::query::brep::{self as qbrep, BoundingBoxOptions};
 use crate::surface::surface::Surface;
-use crate::topology::face::p2::{trim_curve_breaks, OdeArea, PrecisePropertyLayout, PPF_ALL, PPF_AREA, PPF_AREA_FIRST_MOMENTS};
+use crate::topology::face::p2::{
+    trim_curve_breaks, OdeArea, PrecisePropertyLayout, PPF_ALL, PPF_AREA, PPF_AREA_FIRST_MOMENTS,
+};
 use crate::topology::{edge, vertex, Brep, EdgeId, FaceId, FaceuseId, RegionId, VertexId};
 use crate::{EntityRef, Result, SolidError};
 
@@ -90,7 +92,14 @@ pub struct MassPropertyBehavior {
 }
 impl Default for MassPropertyBehavior {
     fn default() -> Self {
-        Self { density: 1.0, face_thickness: 0.0, edge_radius: 0.0, vertex_radius: 0.0, face_area: 0, face_volume: 0 }
+        Self {
+            density: 1.0,
+            face_thickness: 0.0,
+            edge_radius: 0.0,
+            vertex_radius: 0.0,
+            face_area: 0,
+            face_volume: 0,
+        }
     }
 }
 /// The session attribute store and the identities of topology records in it.
@@ -102,21 +111,40 @@ pub struct PropertyAttributes<'a> {
 }
 impl PropertyAttributes<'_> {
     fn mass_vector(&self, entity: EntityRef, default: Vec3) -> Result<Vec3> {
-        let Some(h) = self.store.find_attribute((self.key_of)(entity), ids::MASS_PROPERTIES) else {
+        let Some(h) = self
+            .store
+            .find_attribute((self.key_of)(entity), ids::MASS_PROPERTIES)
+        else {
             return Ok(default);
         };
-        match self.store.get(h).map(crate::geom::attribute::Attribute::value) {
+        match self
+            .store
+            .get(h)
+            .map(crate::geom::attribute::Attribute::value)
+        {
             Some(AttributeValue::Vector3d(v) | AttributeValue::Color(v)) => Ok(*v),
-            _ => Err(SolidError::invalid_input(OP, "mass attribute is not a vector")),
+            _ => Err(SolidError::invalid_input(
+                OP,
+                "mass attribute is not a vector",
+            )),
         }
     }
     fn has_mass(&self, entity: EntityRef) -> bool {
-        self.store.find_attribute((self.key_of)(entity), ids::MASS_PROPERTIES).is_some()
+        self.store
+            .find_attribute((self.key_of)(entity), ids::MASS_PROPERTIES)
+            .is_some()
     }
 }
 
 /// `SmEdge::ComputePreciseProperties` on a live edge.
-pub fn edge_properties(k: &Kernel, b: &Brep, e: EdgeId, accuracy: f64, origin: Point3, radius: f64) -> Result<EdgeProperties> {
+pub fn edge_properties(
+    k: &Kernel,
+    b: &Brep,
+    e: EdgeId,
+    accuracy: f64,
+    origin: Point3,
+    radius: f64,
+) -> Result<EdgeProperties> {
     let curve = edge::curve(b, e)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     curve_properties(k, curve, &edge::interval(b, e)?, accuracy, origin, radius)
 }
@@ -133,13 +161,24 @@ pub fn edge_properties(k: &Kernel, b: &Brep, e: EdgeId, accuracy: f64, origin: P
 /// the farthest point's distance or more, up to `L`'s estimate. A moment through zero is held to that size, not to its
 /// own value. Without a cross-section (`r = 0`) the tube's integrands are zero and
 /// their scales the integrator's floor.
-pub fn curve_properties(k: &Kernel, curve: &Curve, interval: &Extent1d, accuracy: f64, origin: Point3, radius: f64) -> Result<EdgeProperties> {
+pub fn curve_properties(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    accuracy: f64,
+    origin: Point3,
+    radius: f64,
+) -> Result<EdgeProperties> {
     // the moment groups' powers of length: area static, second, products, axial, then
     // the same of the volume
     const POWERS: [i32; 8] = [1, 2, 2, 2, 1, 2, 2, 2];
     let eval = edge::OdeEdgeLength::new(curve, origin, radius);
     let approx = curve.approximate_length(k, interval, 10, false)?.0;
-    let start = curve.evaluate(k, interval.min(), 0, false, false)?.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+    let start = curve
+        .evaluate(k, interval.min(), 0, false, false)?
+        .first()
+        .copied()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let reach = (start - origin).length() + approx;
     let length_scale = approx / 10.0;
     let area_scale = 2.0 * PI * radius.abs() * length_scale;
@@ -181,9 +220,17 @@ pub fn curve_properties(k: &Kernel, curve: &Curve, interval: &Extent1d, accuracy
     )?;
     let mut iter = y.into_iter();
     let length = iter.next().unwrap_or(0.0);
-    let mut properties = PreciseProperties { area: iter.next().unwrap_or(0.0), volume: iter.next().unwrap_or(0.0), ..PreciseProperties::default() };
+    let mut properties = PreciseProperties {
+        area: iter.next().unwrap_or(0.0),
+        volume: iter.next().unwrap_or(0.0),
+        ..PreciseProperties::default()
+    };
     for m in &mut properties.moments {
-        *m = Vec3::new(iter.next().unwrap_or(0.0), iter.next().unwrap_or(0.0), iter.next().unwrap_or(0.0));
+        *m = Vec3::new(
+            iter.next().unwrap_or(0.0),
+            iter.next().unwrap_or(0.0),
+            iter.next().unwrap_or(0.0),
+        );
     }
     Ok(EdgeProperties { length, properties })
 }
@@ -199,7 +246,8 @@ fn boundary(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<Vec<Curve>> {
             _ => 0,
         }),
     };
-    crate::topology::face::p1::create_oriented_trim_boundary(k, b, f, true, true, None, &key_of).map(|t| t.curves)
+    crate::topology::face::p1::create_oriented_trim_boundary(k, b, f, true, true, None, &key_of)
+        .map(|t| t.curves)
 }
 /// `SmFace::ComputePreciseProperties`; the default property mask is `PPF_ALL`. Missing UV
 /// trim curves of the face are made on `b`.
@@ -217,25 +265,52 @@ pub fn face_properties(
     valid_flags(flags)?;
     let trims = boundary(k, b, f)?;
     let fbox = face_box(k, b, f)?;
-    let surface = b.face(f)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-    boundary_properties(k, surface, &trims, &b.face(f)?.uv_domain, &fbox, orientation, accuracy, origin, estimated_area, thickness, flags)
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
+    boundary_properties(
+        k,
+        surface,
+        &trims,
+        &b.face(f)?.uv_domain,
+        &fbox,
+        orientation,
+        accuracy,
+        origin,
+        estimated_area,
+        thickness,
+        flags,
+    )
 }
 /// The lowest v of the union of the trims' bounding boxes (as
 /// `CalculateUVDomainFromUVTrimCurves` builds the trim domain), no lower than the face's
 /// UV domain; the domain's lowest v without trims.
 fn trims_base_v(k: &Kernel, trims: &[Curve], domain: &Extent2d) -> Result<f64> {
     use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
     let mut base = BIG_DOUBLE;
     for trim in trims {
-        let bbox = trim.calculate_bounding_box(k, &trim.natural_interval(), req, true)?.normal.ok_or_else(|| SolidError::sm_err(OP))?;
+        let bbox = trim
+            .calculate_bounding_box(k, &trim.natural_interval(), req, true)?
+            .normal
+            .ok_or_else(|| SolidError::sm_err(OP))?;
         let v = bbox.min().y;
         if v < base {
             base = v;
         }
     }
     let min_v = domain.min().y;
-    Ok(if trims.is_empty() || base < min_v { min_v } else { base })
+    Ok(if trims.is_empty() || base < min_v {
+        min_v
+    } else {
+        base
+    })
 }
 fn valid_flags(flags: u64) -> Result<()> {
     if flags == 0 || flags & !PPF_ALL != 0 {
@@ -270,7 +345,11 @@ pub fn boundary_properties(
     let layout = PrecisePropertyLayout::new(flags);
     let mut scale = vec![BIG_DOUBLE; layout.num_components];
     let origin_distance = face_box.min_distance(&Extent3d::from_point(origin));
-    let sign = if orientation == OrientType::Same && thickness < EFF_ZERO { -1.0 } else { 1.0 };
+    let sign = if orientation == OrientType::Same && thickness < EFF_ZERO {
+        -1.0
+    } else {
+        1.0
+    };
     // The base of every iso-u integral: the trims' lowest v. Any base gives the same loop
     // integral (a different base adds a function of u alone, whose integral round a
     // closed loop is zero), but one far below the trims, such as upstream's
@@ -285,7 +364,7 @@ pub fn boundary_properties(
         }
         // Scale volume and moment errors by a length per extra dimension. sqrt(area) is
         // a tenth of the body size; grow it once the origin is farther than the body.
-        // With `fixes.precise_properties_body_length_scale` (WR-472; the upstream fork
+        // With `fixes.precise_properties_body_length_scale` (WR-472; the SolidCraft
         // fork's tangency-labs/smlib@073d4740) the length is the body size, ten times
         // sqrt(area), or the origin's distance when larger: each component is then held
         // to the area's share of its own size, where 1.0.1's tenth holds each extra power
@@ -336,7 +415,7 @@ pub fn boundary_properties(
         };
 
         // Integrate piece by piece between the trim curve's knots and its crossings of the
-        // surface's knot lines u = k (WR-494; the upstream fork's
+        // surface's knot lines u = k (WR-494; the SolidCraft fork's
         // tangency-labs/smlib@08d9a14): at either the integrand's derivatives jump, and
         // at a knot of multiplicity reaching the degree (a rational circle's double knot)
         // the integrand itself does. A step's error estimate is the leading term of an
@@ -390,11 +469,20 @@ pub fn boundary_properties(
                         },
                     )
                     // Success with no steps means the integrator skipped the span.
-                    .and_then(|counts| if counts.good + counts.reduced == 0 { Err(SolidError::sm_err(OP_SKIPPED_SPAN)) } else { Ok(()) });
+                    .and_then(|counts| {
+                        if counts.good + counts.reduced == 0 {
+                            Err(SolidError::sm_err(OP_SKIPPED_SPAN))
+                        } else {
+                            Ok(())
+                        }
+                    });
                 if status.is_ok() {
                     break;
                 }
-                if status.as_ref().is_err_and(SolidError::is_unported_or_cancelled) {
+                if status
+                    .as_ref()
+                    .is_err_and(SolidError::is_unported_or_cancelled)
+                {
                     break;
                 }
             }
@@ -412,7 +500,12 @@ pub fn boundary_properties(
         if layout.volume != 0 {
             result.volume += value(layout.volume) * sign;
         }
-        for (kk, (m, &index)) in result.moments.iter_mut().zip(layout.moments.iter()).enumerate() {
+        for (kk, (m, &index)) in result
+            .moments
+            .iter_mut()
+            .zip(layout.moments.iter())
+            .enumerate()
+        {
             if index == 0 {
                 continue;
             }
@@ -473,7 +566,10 @@ pub fn region_material(b: &Brep, r: RegionId) -> Result<bool> {
     match b.region(r)?.is_void() {
         0 => Ok(true),
         1 => Ok(false),
-        _ => Err(SolidError::UnsureRegion { operation: OP_REGION, region: r }),
+        _ => Err(SolidError::UnsureRegion {
+            operation: OP_REGION,
+            region: r,
+        }),
     }
 }
 
@@ -513,14 +609,25 @@ fn add(total: &mut PreciseProperties, delta: &PreciseProperties, density: f64) {
     total.area += delta.area;
     total.volume += delta.volume;
     total.mass += delta.volume * density;
-    for (i, (t, d)) in total.moments.iter_mut().zip(delta.moments.iter()).enumerate() {
+    for (i, (t, d)) in total
+        .moments
+        .iter_mut()
+        .zip(delta.moments.iter())
+        .enumerate()
+    {
         *t += if i > 3 { *d * density } else { *d };
     }
 }
 /// [`add`] of a volume-separating faceuse with WR-535: its volume, mass and volume
 /// moments (`4..`) only with `volume`, its area and area moments (`..4`) only with
 /// `area`.
-fn add_selected(total: &mut PreciseProperties, delta: &PreciseProperties, density: f64, volume: bool, area: bool) {
+fn add_selected(
+    total: &mut PreciseProperties,
+    delta: &PreciseProperties,
+    density: f64,
+    volume: bool,
+    area: bool,
+) {
     if volume {
         total.volume += delta.volume;
         total.mass += delta.volume * density;
@@ -552,12 +659,21 @@ pub fn brep_properties(
     let mut total = PreciseProperties::default();
     for f in faces(b)? {
         k.check_cancelled(OP)?;
-        let mut mass = attributes.mass_vector(EntityRef::Face(f), Vec3::new(behavior.density, behavior.face_thickness, 0.0))?;
+        let mut mass = attributes.mass_vector(
+            EntityRef::Face(f),
+            Vec3::new(behavior.density, behavior.face_thickness, 0.0),
+        )?;
         if mass.x < EFF_ZERO {
             mass.x = 1.0;
         }
-        let up = b.face(f)?.faceuse.ok_or_else(|| SolidError::null_pointer(OP))?;
-        let mate = b.faceuse(up)?.mate.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let up = b
+            .face(f)?
+            .faceuse
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let mate = b
+            .faceuse(up)?
+            .mate
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let mut separating = faceuse_region(b, up)? != faceuse_region(b, mate)?;
         for (j, fu) in [up, mate].into_iter().enumerate() {
             let mut do_area = false;
@@ -570,8 +686,13 @@ pub fn brep_properties(
             }
             match behavior.face_area {
                 0 => {
-                    let other = b.faceuse(fu)?.mate.ok_or_else(|| SolidError::null_pointer(OP))?;
-                    if !region_void(b, faceuse_region(b, fu)?)? && region_void(b, faceuse_region(b, other)?)? {
+                    let other = b
+                        .faceuse(fu)?
+                        .mate
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    if !region_void(b, faceuse_region(b, fu)?)?
+                        && region_void(b, faceuse_region(b, other)?)?
+                    {
                         do_area = true;
                     }
                 }
@@ -591,7 +712,17 @@ pub fn brep_properties(
             }
             if separating || mass.y > EFF_ZERO {
                 let orientation = b.faceuse(fu)?.orientation;
-                let delta = face_properties(k, b, f, orientation, accuracy, origin, estimated, if separating { 0.0 } else { mass.y }, PPF_ALL)?;
+                let delta = face_properties(
+                    k,
+                    b,
+                    f,
+                    orientation,
+                    accuracy,
+                    origin,
+                    estimated,
+                    if separating { 0.0 } else { mass.y },
+                    PPF_ALL,
+                )?;
                 if separating && k.fixes.brep_area_between_solid_and_void {
                     // Not upstream (WR-535, the fork's tangency-labs/smlib@d2d9586): the
                     // faceuse's volume and mass enter only when it bounds a non void region,
@@ -612,7 +743,10 @@ pub fn brep_properties(
         if !edge::is_wire(b, e)? {
             continue;
         }
-        let mut mass = attributes.mass_vector(EntityRef::Edge(e), Vec3::new(behavior.density, behavior.edge_radius, 0.0))?;
+        let mut mass = attributes.mass_vector(
+            EntityRef::Edge(e),
+            Vec3::new(behavior.density, behavior.edge_radius, 0.0),
+        )?;
         let delta = edge_properties(k, b, e, accuracy, origin, mass.y)?;
         if mass.x < EFF_ZERO {
             mass.x = 1.0;
@@ -623,7 +757,10 @@ pub fn brep_properties(
         if !vertex::is_shell_vertex(b, v)? {
             continue;
         }
-        let mut mass = attributes.mass_vector(EntityRef::Vertex(v), Vec3::new(behavior.density, behavior.vertex_radius, 0.0))?;
+        let mut mass = attributes.mass_vector(
+            EntityRef::Vertex(v),
+            Vec3::new(behavior.density, behavior.vertex_radius, 0.0),
+        )?;
         if mass.x < EFF_ZERO {
             mass.x = 1.0;
         }
@@ -658,7 +795,11 @@ pub fn brep_properties(
 /// the edge, so its zone tolerance (`SmTol::GetZoneTol3d(pCurve)`) is the edge's.
 pub fn edge_length(k: &Kernel, b: &Brep, e: EdgeId, accuracy: f64) -> Result<f64> {
     let c = edge::curve(b, e)?.ok_or_else(|| SolidError::sm_err(OP))?;
-    let owner_zone_tol_3d = if c.owner().is_some() { Some(edge::tolerance(b, e)?) } else { None };
+    let owner_zone_tol_3d = if c.owner().is_some() {
+        Some(edge::tolerance(b, e)?)
+    } else {
+        None
+    };
     c.length_with_zone_tol(k, &edge::interval(b, e)?, accuracy, owner_zone_tol_3d)
 }
 fn area_estimate(bbox: &Extent3d) -> f64 {
@@ -670,7 +811,19 @@ fn area_estimate(bbox: &Extent3d) -> f64 {
 pub fn face_area(k: &Kernel, b: &mut Brep, f: FaceId, accuracy: f64) -> Result<f64> {
     valid_api_number(accuracy)?;
     let bbox = face_box(k, b, f)?;
-    Ok(face_properties(k, b, f, OrientType::Same, accuracy, bbox.mid(), area_estimate(&bbox), 0.0, PPF_AREA)?.area.abs())
+    Ok(face_properties(
+        k,
+        b,
+        f,
+        OrientType::Same,
+        accuracy,
+        bbox.mid(),
+        area_estimate(&bbox),
+        0.0,
+        PPF_AREA,
+    )?
+    .area
+    .abs())
 }
 /// `SmApiFaceComputeCentroid`: rejects a non-finite accuracy; one area/first-moment
 /// integration.
@@ -678,11 +831,24 @@ pub fn face_centroid(k: &Kernel, b: &mut Brep, f: FaceId, accuracy: f64) -> Resu
     valid_api_number(accuracy)?;
     let bbox = face_box(k, b, f)?;
     let origin = bbox.mid();
-    let p = face_properties(k, b, f, OrientType::Same, accuracy, origin, area_estimate(&bbox), 0.0, PPF_AREA | PPF_AREA_FIRST_MOMENTS)?;
+    let p = face_properties(
+        k,
+        b,
+        f,
+        OrientType::Same,
+        accuracy,
+        origin,
+        area_estimate(&bbox),
+        0.0,
+        PPF_AREA | PPF_AREA_FIRST_MOMENTS,
+    )?;
     if p.area.abs() < EFF_ZERO {
         return Err(SolidError::invalid_input(OP, "zero area"));
     }
-    Ok((p.area.abs(), origin + *p.moments.first().ok_or_else(|| SolidError::sm_err(OP))? / p.area))
+    Ok((
+        p.area.abs(),
+        origin + *p.moments.first().ok_or_else(|| SolidError::sm_err(OP))? / p.area,
+    ))
 }
 /// `SmApiBrepComputeArea`, including open shells and sheets: [`brep_area_about`] each
 /// face's own box middle.
@@ -721,12 +887,17 @@ pub fn brep_area_about(k: &Kernel, b: &mut Brep, accuracy: f64, about: AreaAbout
 /// [`SolidError::InvalidInput`] for an accuracy that is not finite, or not positive.
 pub fn estimate_accuracy(accuracy: f64) -> Result<f64> {
     if !accuracy.is_finite() || accuracy.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
-        return Err(SolidError::invalid_input(OP, "accuracy not finite and positive"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "accuracy not finite and positive",
+        ));
     }
     // `f64::clamp` is on the panic-site list (a reversed range panics); the bounds are
     // constants in order.
     #[allow(clippy::manual_clamp)]
-    Ok(accuracy.max(ESTIMATE_ACCURACY_FINEST).min(ESTIMATE_ACCURACY_COARSEST))
+    Ok(accuracy
+        .max(ESTIMATE_ACCURACY_FINEST)
+        .min(ESTIMATE_ACCURACY_COARSEST))
 }
 
 /// The finest accuracy an estimated property is asked at: finer, the integrator's step
@@ -748,10 +919,23 @@ fn area_about(k: &Kernel, b: &mut Brep, accuracy: f64, about: AreaAbout) -> Resu
 /// `SmApiBrepComputeVolume`, computed about the bounding-box midpoint.
 ///
 /// Use [`brep_volume_default`] when per-entity attributes are not needed.
-pub fn brep_volume(k: &Kernel, b: &mut Brep, accuracy: f64, attributes: &PropertyAttributes<'_>) -> Result<f64> {
+pub fn brep_volume(
+    k: &Kernel,
+    b: &mut Brep,
+    accuracy: f64,
+    attributes: &PropertyAttributes<'_>,
+) -> Result<f64> {
     valid_api_number(accuracy)?;
     let bbox = qbrep::calculate_bounding_box(k, &mut *b, BoundingBoxOptions::default())?;
-    Ok(brep_properties(k, b, accuracy, bbox.mid(), MassPropertyBehavior::default(), attributes)?.volume)
+    Ok(brep_properties(
+        k,
+        b,
+        accuracy,
+        bbox.mid(),
+        MassPropertyBehavior::default(),
+        attributes,
+    )?
+    .volume)
 }
 
 /// [`brep_volume`] without per-entity mass attributes. Attributes on `b` are
@@ -762,7 +946,15 @@ pub fn brep_volume(k: &Kernel, b: &mut Brep, accuracy: f64, attributes: &Propert
 /// Those of [`brep_volume`].
 pub fn brep_volume_default(k: &Kernel, b: &mut Brep, accuracy: f64) -> Result<f64> {
     let store = AttributeStore::default();
-    brep_volume(k, b, accuracy, &PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) })
+    brep_volume(
+        k,
+        b,
+        accuracy,
+        &PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        },
+    )
 }
 
 /// [`brep_mass_properties`] without per-entity mass attributes. Uses `density`
@@ -771,9 +963,25 @@ pub fn brep_volume_default(k: &Kernel, b: &mut Brep, accuracy: f64) -> Result<f6
 ///
 /// # Errors
 /// Those of [`brep_mass_properties`].
-pub fn brep_mass_properties_default(k: &Kernel, b: &mut Brep, accuracy: f64, density: f64, origin: Point3) -> Result<MassProperties> {
+pub fn brep_mass_properties_default(
+    k: &Kernel,
+    b: &mut Brep,
+    accuracy: f64,
+    density: f64,
+    origin: Point3,
+) -> Result<MassProperties> {
     let store = AttributeStore::default();
-    brep_mass_properties(k, b, accuracy, density, origin, &PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) })
+    brep_mass_properties(
+        k,
+        b,
+        accuracy,
+        density,
+        origin,
+        &PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        },
+    )
 }
 /// Result of `SmApiBrepComputeMassProperties`.
 #[derive(Debug, Clone, PartialEq)]
@@ -811,8 +1019,19 @@ pub fn brep_mass_properties(
     origin: Point3,
     attributes: &PropertyAttributes<'_>,
 ) -> Result<MassProperties> {
-    let r = estimate(k, b, accuracy, &MassPropertyRequest::api(density, origin), attributes)?;
-    Ok(MassProperties { properties: r.properties, centroid: r.centroid, inertia: r.inertia, products: r.products })
+    let r = estimate(
+        k,
+        b,
+        accuracy,
+        &MassPropertyRequest::api(density, origin),
+        attributes,
+    )?;
+    Ok(MassProperties {
+        properties: r.properties,
+        centroid: r.centroid,
+        inertia: r.inertia,
+        products: r.products,
+    })
 }
 
 /// Where [`brep_mass_properties_estimated`] takes the second moments.
@@ -972,15 +1191,30 @@ pub fn brep_mass_properties_estimated(
 fn typed_failure(e: SolidError) -> SolidError {
     use super::{OP_INTEGRAND, OP_STEP_CONTROL};
     match e {
-        SolidError::Upstream { operation: OP_STEP_CONTROL, code: crate::error::SM_ERR, .. } => {
-            SolidError::NotConverged { operation: OP, iterations: 0 }
-        }
-        SolidError::Upstream { operation: OP_INTEGRAND, code: crate::error::SM_ERR, entity } => {
-            SolidError::Degenerate { operation: OP_INTEGRAND, entity }
-        }
-        SolidError::Upstream { operation: OP_SKIPPED_SPAN, code: crate::error::SM_ERR, .. } => {
-            SolidError::Unsupported { operation: OP, reason: "the integrator took no step over a span of a face" }
-        }
+        SolidError::Upstream {
+            operation: OP_STEP_CONTROL,
+            code: crate::error::SM_ERR,
+            ..
+        } => SolidError::NotConverged {
+            operation: OP,
+            iterations: 0,
+        },
+        SolidError::Upstream {
+            operation: OP_INTEGRAND,
+            code: crate::error::SM_ERR,
+            entity,
+        } => SolidError::Degenerate {
+            operation: OP_INTEGRAND,
+            entity,
+        },
+        SolidError::Upstream {
+            operation: OP_SKIPPED_SPAN,
+            code: crate::error::SM_ERR,
+            ..
+        } => SolidError::Unsupported {
+            operation: OP,
+            reason: "the integrator took no step over a span of a face",
+        },
         e => e,
     }
 }
@@ -1005,11 +1239,20 @@ fn estimate(
             valid_api_number(v)?;
         }
     }
-    if faces(b)?.into_iter().any(|f| attributes.has_mass(EntityRef::Face(f)))
-        || edges(b)?.into_iter().any(|e| attributes.has_mass(EntityRef::Edge(e)))
-        || vertices(b)?.into_iter().any(|v| attributes.has_mass(EntityRef::Vertex(v)))
+    if faces(b)?
+        .into_iter()
+        .any(|f| attributes.has_mass(EntityRef::Face(f)))
+        || edges(b)?
+            .into_iter()
+            .any(|e| attributes.has_mass(EntityRef::Edge(e)))
+        || vertices(b)?
+            .into_iter()
+            .any(|v| attributes.has_mass(EntityRef::Vertex(v)))
     {
-        return Err(SolidError::invalid_input(OP, "per-entity mass attributes override density"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "per-entity mass attributes override density",
+        ));
     }
     if request.manifold_solid_only && !manifold_solid(b)? {
         return Err(SolidError::invalid_input(OP, "not a manifold solid"));
@@ -1018,7 +1261,17 @@ fn estimate(
     if request.area_centroid_without_material && !has_material(b)? {
         return area_centroid(k, b, accuracy, mid);
     }
-    let properties = brep_properties(k, b, accuracy, mid, MassPropertyBehavior { density, ..MassPropertyBehavior::default() }, attributes)?;
+    let properties = brep_properties(
+        k,
+        b,
+        accuracy,
+        mid,
+        MassPropertyBehavior {
+            density,
+            ..MassPropertyBehavior::default()
+        },
+        attributes,
+    )?;
     valid_api_number(properties.mass)?;
     valid_api_number(properties.volume)?;
     if properties.mass < EFF_ZERO || properties.volume < EFF_ZERO {
@@ -1026,7 +1279,13 @@ fn estimate(
     }
     // [4] = static moment S about the midpoint; [7] = moments of inertia
     // (y^2+z^2, ...); [6] = products (yz, zx, xy) as raw positive integrals.
-    let moment = |i: usize| properties.moments.get(i).copied().ok_or_else(|| SolidError::sm_err(OP));
+    let moment = |i: usize| {
+        properties
+            .moments
+            .get(i)
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP))
+    };
     let static_moment = moment(4)?;
     let mass = properties.mass;
     let (inertia, products) = match request.moments_about {
@@ -1039,10 +1298,18 @@ fn estimate(
                 1 => v.y,
                 _ => v.z,
             };
-            let shift =
-                |a: usize, b: usize| comp(d, a) * comp(static_moment, b) + comp(d, b) * comp(static_moment, a) + comp(d, a) * comp(d, b) * mass;
+            let shift = |a: usize, b: usize| {
+                comp(d, a) * comp(static_moment, b)
+                    + comp(d, b) * comp(static_moment, a)
+                    + comp(d, a) * comp(d, b) * mass
+            };
             (
-                moment(7)? + Vec3::new(shift(1, 1) + shift(2, 2), shift(0, 0) + shift(2, 2), shift(0, 0) + shift(1, 1)),
+                moment(7)?
+                    + Vec3::new(
+                        shift(1, 1) + shift(2, 2),
+                        shift(0, 0) + shift(2, 2),
+                        shift(0, 0) + shift(1, 1),
+                    ),
                 moment(6)? + Vec3::new(shift(1, 2), shift(2, 0), shift(0, 1)),
             )
         }
@@ -1052,8 +1319,16 @@ fn estimate(
             let d = static_moment / mass;
             let (m6, m7) = (moment(6)?, moment(7)?);
             (
-                Vec3::new(m7.x - mass * (d.y * d.y + d.z * d.z), m7.y - mass * (d.x * d.x + d.z * d.z), m7.z - mass * (d.x * d.x + d.y * d.y)),
-                Vec3::new(m6.x - mass * d.y * d.z, m6.y - mass * d.z * d.x, m6.z - mass * d.x * d.y),
+                Vec3::new(
+                    m7.x - mass * (d.y * d.y + d.z * d.z),
+                    m7.y - mass * (d.x * d.x + d.z * d.z),
+                    m7.z - mass * (d.x * d.x + d.y * d.y),
+                ),
+                Vec3::new(
+                    m6.x - mass * d.y * d.z,
+                    m6.y - mass * d.z * d.x,
+                    m6.z - mass * d.x * d.y,
+                ),
             )
         }
     };
@@ -1063,7 +1338,16 @@ fn estimate(
     } else {
         properties.area
     };
-    let r = EstimatedMassProperties { requested_accuracy: accuracy, area, volume: properties.volume, mass, properties, centroid, inertia, products };
+    let r = EstimatedMassProperties {
+        requested_accuracy: accuracy,
+        area,
+        volume: properties.volume,
+        mass,
+        properties,
+        centroid,
+        inertia,
+        products,
+    };
     // the API's request keeps `SmApiBrepComputeMassProperties`' contract (no finiteness
     // test); the centroidal one refuses a number that is not finite
     if request.moments_about == MomentsAbout::Centroid {
@@ -1073,18 +1357,30 @@ fn estimate(
 }
 
 /// A body with no material: its faces' area and the area's centroid.
-fn area_centroid(k: &Kernel, b: &mut Brep, accuracy: f64, mid: Point3) -> Result<EstimatedMassProperties> {
+fn area_centroid(
+    k: &Kernel,
+    b: &mut Brep,
+    accuracy: f64,
+    mid: Point3,
+) -> Result<EstimatedMassProperties> {
     let (area, first) = faces_area_about(k, b, accuracy, AreaAbout::Point(mid), true, false)?;
     if area.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
         return Err(SolidError::invalid_input(OP, "no area"));
     }
     let r = EstimatedMassProperties {
         requested_accuracy: accuracy,
-        properties: PreciseProperties { area, ..PreciseProperties::default() },
+        properties: PreciseProperties {
+            area,
+            ..PreciseProperties::default()
+        },
         area,
         volume: 0.0,
         mass: 0.0,
-        centroid: Point3::new(mid.x + first.x / area, mid.y + first.y / area, mid.z + first.z / area),
+        centroid: Point3::new(
+            mid.x + first.x / area,
+            mid.y + first.y / area,
+            mid.z + first.z / area,
+        ),
         inertia: Vec3::ZERO,
         products: Vec3::ZERO,
     };
@@ -1094,7 +1390,13 @@ fn area_centroid(k: &Kernel, b: &mut Brep, accuracy: f64, mid: Point3) -> Result
 
 fn finite_result(r: &EstimatedMassProperties) -> Result<()> {
     let v = |x: Vec3| x.x.is_finite() && x.y.is_finite() && x.z.is_finite();
-    if r.area.is_finite() && r.volume.is_finite() && r.mass.is_finite() && v(r.centroid) && v(r.inertia) && v(r.products) {
+    if r.area.is_finite()
+        && r.volume.is_finite()
+        && r.mass.is_finite()
+        && v(r.centroid)
+        && v(r.inertia)
+        && v(r.products)
+    {
         Ok(())
     } else {
         Err(SolidError::invalid_input(OP, "non-finite result"))
@@ -1143,8 +1445,19 @@ pub fn sheet_face(b: &Brep, f: FaceId) -> Result<bool> {
 /// own about `about` with an area estimate from its loose box, and with `first` the
 /// area's first moments about that point (meant with one point for every face). A trim
 /// boundary integrated the other way round flips both.
-fn faces_area_about(k: &Kernel, b: &mut Brep, accuracy: f64, about: AreaAbout, first: bool, only_sheets: bool) -> Result<(f64, Vec3)> {
-    let flags = if first { PPF_AREA | PPF_AREA_FIRST_MOMENTS } else { PPF_AREA };
+fn faces_area_about(
+    k: &Kernel,
+    b: &mut Brep,
+    accuracy: f64,
+    about: AreaAbout,
+    first: bool,
+    only_sheets: bool,
+) -> Result<(f64, Vec3)> {
+    let flags = if first {
+        PPF_AREA | PPF_AREA_FIRST_MOMENTS
+    } else {
+        PPF_AREA
+    };
     let mut area = 0.0;
     let mut sum = Vec3::ZERO;
     for f in faces(b)? {
@@ -1156,7 +1469,17 @@ fn faces_area_about(k: &Kernel, b: &mut Brep, accuracy: f64, about: AreaAbout, f
             AreaAbout::FaceMiddle => fbox.mid(),
             AreaAbout::Point(p) => p,
         };
-        let p = face_properties(k, b, f, OrientType::Same, accuracy, origin, area_estimate(&fbox), 0.0, flags)?;
+        let p = face_properties(
+            k,
+            b,
+            f,
+            OrientType::Same,
+            accuracy,
+            origin,
+            area_estimate(&fbox),
+            0.0,
+            flags,
+        )?;
         // |area|, as `SmApiFaceComputeArea` takes it; the first moments flip with it
         area += p.area.abs();
         if first {
@@ -1175,15 +1498,24 @@ mod tests {
     #[test]
     fn vector_attribute_subclasses_supply_mass_values() {
         let value = Vec3::new(2.0, 0.3, 0.0);
-        for attribute in
-            [Attribute::vector3d(ids::MASS_PROPERTIES, value, Behavior::Copy), Attribute::color(ids::MASS_PROPERTIES, value, Behavior::Copy)]
-        {
+        for attribute in [
+            Attribute::vector3d(ids::MASS_PROPERTIES, value, Behavior::Copy),
+            Attribute::color(ids::MASS_PROPERTIES, value, Behavior::Copy),
+        ] {
             let mut store = AttributeStore::default();
             let key = ObjectKey(7);
             let handle = store.insert(attribute).unwrap();
             store.add_attribute(key, handle).unwrap();
-            let attrs = PropertyAttributes { store: &store, key_of: &|_| key };
-            assert_eq!(attrs.mass_vector(EntityRef::Edge(EdgeId::from_index(0)), Vec3::ZERO).unwrap(), value);
+            let attrs = PropertyAttributes {
+                store: &store,
+                key_of: &|_| key,
+            };
+            assert_eq!(
+                attrs
+                    .mass_vector(EntityRef::Edge(EdgeId::from_index(0)), Vec3::ZERO)
+                    .unwrap(),
+                value
+            );
         }
     }
     #[test]
@@ -1191,7 +1523,9 @@ mod tests {
         // Upstream's `SmFace::ComputePreciseProperties` builds its oriented trim boundary on
         // the face itself, so the UV trims it makes stay on the B-rep.
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 1.0, 1.0)
+                .unwrap();
         let uses: Vec<_> = b.edgeuses().ids().collect();
         for u in uses {
             b.edgeuse_mut(u).unwrap().uv_trim_curve = None;
@@ -1199,15 +1533,25 @@ mod tests {
         let f = *faces(&b).unwrap().first().unwrap();
         let area = face_area(&k, &mut b, f, 1e-6).unwrap();
         assert!((area - 1.0).abs() <= 1e-9, "{area}");
-        assert!(b.edgeuses().iter().any(|(_, u)| u.uv_trim_curve.is_some()), "the trims are made on the box itself");
+        assert!(
+            b.edgeuses().iter().any(|(_, u)| u.uv_trim_curve.is_some()),
+            "the trims are made on the box itself"
+        );
     }
     fn no_attributes() -> AttributeStore {
         AttributeStore::default()
     }
 
-    fn estimated(k: &Kernel, b: &mut Brep, request: &MassPropertyRequest) -> Result<EstimatedMassProperties> {
+    fn estimated(
+        k: &Kernel,
+        b: &mut Brep,
+        request: &MassPropertyRequest,
+    ) -> Result<EstimatedMassProperties> {
         let store = no_attributes();
-        let attrs = PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) };
+        let attrs = PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        };
         brep_mass_properties_estimated(k, b, 1e-8, request, &attrs)
     }
 
@@ -1224,7 +1568,10 @@ mod tests {
         let mut b = crate::primitive::api_primitives::create_box(&mut k, o, 1.0, 2.0, 3.0).unwrap();
         let r = estimated(&k, &mut b, &MassPropertyRequest::centroidal()).unwrap();
         assert_eq!(r.requested_accuracy, 1e-8);
-        assert!(near(r.volume, 6.0, 1e-9) && near(r.mass, 6.0, 1e-9), "{r:?}");
+        assert!(
+            near(r.volume, 6.0, 1e-9) && near(r.mass, 6.0, 1e-9),
+            "{r:?}"
+        );
         assert!(near(r.area, 22.0, 1e-9), "{r:?}");
         let c = o + Vec3::new(0.5, 1.0, 1.5);
         assert!((r.centroid - c).length() <= 1e-9, "{r:?}");
@@ -1268,7 +1615,8 @@ mod tests {
     fn a_sphere_without_the_length_scale_converges_between_knots() {
         let mut k = Kernel::default();
         k.fixes.precise_properties_body_length_scale = false;
-        let mut b = crate::primitive::api_primitives::create_sphere(&mut k, Point3::ZERO, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_sphere(&mut k, Point3::ZERO, 3.0).unwrap();
         let exact = 36.0 * PI;
         let inertia = 0.4 * exact * 9.0;
         let typed = estimated(&k, &mut b, &MassPropertyRequest::centroidal()).unwrap();
@@ -1278,7 +1626,10 @@ mod tests {
             assert!(near(m, inertia, 1e-9), "{typed:?}");
         }
         let store = no_attributes();
-        let attrs = PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) };
+        let attrs = PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        };
         let api = brep_mass_properties(&k, &mut b, 1e-8, 1.0, Point3::ZERO, &attrs).unwrap();
         assert!(near(api.properties.area, exact, 1e-9), "{api:?}");
         assert!(near(api.properties.volume, exact, 1e-9), "{api:?}");
@@ -1289,9 +1640,18 @@ mod tests {
     #[test]
     fn integration_failures_are_typed_by_cause() {
         use super::super::{OP_INTEGRAND, OP_STEP_CONTROL};
-        assert!(matches!(typed_failure(SolidError::sm_err(OP_STEP_CONTROL)), SolidError::NotConverged { .. }));
-        assert!(matches!(typed_failure(SolidError::sm_err(OP_INTEGRAND)), SolidError::Degenerate { .. }));
-        assert!(matches!(typed_failure(SolidError::sm_err(OP_SKIPPED_SPAN)), SolidError::Unsupported { .. }));
+        assert!(matches!(
+            typed_failure(SolidError::sm_err(OP_STEP_CONTROL)),
+            SolidError::NotConverged { .. }
+        ));
+        assert!(matches!(
+            typed_failure(SolidError::sm_err(OP_INTEGRAND)),
+            SolidError::Degenerate { .. }
+        ));
+        assert!(matches!(
+            typed_failure(SolidError::sm_err(OP_SKIPPED_SPAN)),
+            SolidError::Unsupported { .. }
+        ));
         // any other status stays as it came
         let other = SolidError::sm_err(OP);
         assert_eq!(typed_failure(other.clone()), other);
@@ -1302,7 +1662,9 @@ mod tests {
     #[test]
     fn a_body_with_no_material_measures_its_area_and_its_centroid() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+                .unwrap();
         let regions = crate::topology::brep::p1::regions(&b, None).unwrap();
         for r in regions {
             b.region_mut(r).unwrap().set_is_void(1);
@@ -1311,13 +1673,19 @@ mod tests {
         let r = estimated(&k, &mut b, &MassPropertyRequest::centroidal()).unwrap();
         assert!(near(r.area, 22.0, 1e-9), "{r:?}");
         assert_eq!((r.volume, r.mass), (0.0, 0.0));
-        assert!((r.centroid - Point3::new(0.5, 1.0, 1.5)).length() <= 1e-9, "{r:?}");
+        assert!(
+            (r.centroid - Point3::new(0.5, 1.0, 1.5)).length() <= 1e-9,
+            "{r:?}"
+        );
         assert_eq!((r.inertia, r.products), (Vec3::ZERO, Vec3::ZERO));
         // every face is a sheet face now
         for f in faces(&b).unwrap() {
             assert!(sheet_face(&b, f).unwrap());
         }
-        let refuse = MassPropertyRequest { area_centroid_without_material: false, ..MassPropertyRequest::centroidal() };
+        let refuse = MassPropertyRequest {
+            area_centroid_without_material: false,
+            ..MassPropertyRequest::centroidal()
+        };
         assert!(estimated(&k, &mut b, &refuse).is_err());
         assert!(estimated(&k, &mut b, &MassPropertyRequest::api(1.0, Point3::ZERO)).is_err());
     }
@@ -1328,7 +1696,13 @@ mod tests {
     fn brep_area_about_a_point_or_each_face() {
         let mut k = Kernel::default();
         k.fixes.precise_properties_body_length_scale = true;
-        let mut b = crate::primitive::api_primitives::create_torus(&mut k, Point3::new(3.0, 0.0, -1.0), 4.0, 1.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_torus(
+            &mut k,
+            Point3::new(3.0, 0.0, -1.0),
+            4.0,
+            1.0,
+        )
+        .unwrap();
         let exact = 4.0 * PI * PI * 4.0;
         let api = brep_area(&k, &mut b, 1e-8).unwrap();
         let mid = brep_area_about(&k, &mut b, 1e-8, AreaAbout::FaceMiddle).unwrap();
@@ -1341,7 +1715,10 @@ mod tests {
         }
         assert_eq!(api.to_bits(), upstream.to_bits());
         let at = brep_area_about(&k, &mut b, 1e-8, AreaAbout::Point(Point3::ZERO)).unwrap();
-        assert!(near(api, exact, 1e-7) && near(at, exact, 1e-7), "{api} {at} {exact}");
+        assert!(
+            near(api, exact, 1e-7) && near(at, exact, 1e-7),
+            "{api} {at} {exact}"
+        );
         let bad = AreaAbout::Point(Point3::new(f64::NAN, 0.0, 0.0));
         assert!(brep_area_about(&k, &mut b, 1e-8, bad).is_err());
     }
@@ -1357,9 +1734,14 @@ mod tests {
         assert_eq!(estimate_accuracy(0.5).unwrap(), 1e-1);
         assert_eq!(estimate_accuracy(1e-5).unwrap(), 1e-5);
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+                .unwrap();
         let store = no_attributes();
-        let attrs = PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) };
+        let attrs = PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        };
         let request = MassPropertyRequest::centroidal();
         for bad in [0.0, -1.0, f64::NAN] {
             assert!(brep_mass_properties_estimated(&k, &mut b, bad, &request, &attrs).is_err());
@@ -1375,12 +1757,17 @@ mod tests {
     #[test]
     fn a_solid_has_no_sheet_faces() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+                .unwrap();
         for f in faces(&b).unwrap() {
             assert!(!sheet_face(&b, f).unwrap());
         }
         let with = estimated(&k, &mut b, &MassPropertyRequest::centroidal()).unwrap();
-        let without = MassPropertyRequest { sheet_faces_area: false, ..MassPropertyRequest::centroidal() };
+        let without = MassPropertyRequest {
+            sheet_faces_area: false,
+            ..MassPropertyRequest::centroidal()
+        };
         let without = estimated(&k, &mut b, &without).unwrap();
         assert_eq!(with, without);
     }
@@ -1430,8 +1817,19 @@ mod tests {
         let b = create_box(&mut k, Point3::new(5.0, 0.0, 0.0), 10.0, 10.0, 10.0).unwrap();
         let mut merged = crate::boolean::api_brep::boolean_merge(&mut k, a, b).unwrap();
         let store = AttributeStore::default();
-        let attrs = PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) };
-        let p = brep_properties(&k, &mut merged, 1e-6, Point3::ZERO, MassPropertyBehavior::default(), &attrs).unwrap();
+        let attrs = PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        };
+        let p = brep_properties(
+            &k,
+            &mut merged,
+            1e-6,
+            Point3::ZERO,
+            MassPropertyBehavior::default(),
+            &attrs,
+        )
+        .unwrap();
         assert!((p.area - 800.0).abs() <= 1e-6, "area {}", p.area);
         assert!((p.volume - 1500.0).abs() <= 1e-6, "volume {}", p.volume);
     }
@@ -1441,14 +1839,23 @@ mod tests {
     #[test]
     fn an_unsure_region_is_refused_by_name() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 1.0, 2.0, 3.0)
+                .unwrap();
         let infinite = b.infinite_region();
-        let inner: Vec<RegionId> = crate::topology::brep::p1::regions(&b, None).unwrap().into_iter().filter(|&r| Some(r) != infinite).collect();
+        let inner: Vec<RegionId> = crate::topology::brep::p1::regions(&b, None)
+            .unwrap()
+            .into_iter()
+            .filter(|&r| Some(r) != infinite)
+            .collect();
         assert_eq!(inner.len(), 1);
         b.region_mut(inner[0]).unwrap().set_is_void(2);
         assert_eq!(
             estimated(&k, &mut b, &MassPropertyRequest::centroidal()),
-            Err(SolidError::UnsureRegion { operation: OP_REGION, region: inner[0] })
+            Err(SolidError::UnsureRegion {
+                operation: OP_REGION,
+                region: inner[0],
+            })
         );
         assert!(region_material(&b, inner[0]).is_err());
         // upstream's reading, kept for the API's request: UNSURE is void
@@ -1465,9 +1872,16 @@ mod tests {
         let a = create_box(&mut k, Point3::ZERO, 10.0, 10.0, 10.0).unwrap();
         let b = create_box(&mut k, Point3::new(5.0, 0.0, 0.0), 10.0, 10.0, 10.0).unwrap();
         let mut merged = crate::boolean::api_brep::boolean_merge(&mut k, a, b).unwrap();
-        let partitions = faces(&merged).unwrap().into_iter().filter(|&f| partition_face(&merged, f).unwrap()).count();
+        let partitions = faces(&merged)
+            .unwrap()
+            .into_iter()
+            .filter(|&f| partition_face(&merged, f).unwrap())
+            .count();
         assert_eq!(partitions, 2);
-        assert!(matches!(estimated(&k, &mut merged, &MassPropertyRequest::centroidal()), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            estimated(&k, &mut merged, &MassPropertyRequest::centroidal()),
+            Err(SolidError::Unsupported { .. })
+        ));
         k.fixes.brep_area_between_solid_and_void = true;
         let r = estimated(&k, &mut merged, &MassPropertyRequest::centroidal()).unwrap();
         assert!(near(r.area, 800.0, 1e-9), "{r:?}");

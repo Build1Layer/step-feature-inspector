@@ -13,8 +13,17 @@
 use super::{AssertReportLabel, AssertType};
 
 /// Shorthand for a table entry.
-const fn l(assert_type: AssertType, name: &'static str, message: Option<&'static str>) -> AssertReportLabel {
-    AssertReportLabel { assert_type, name, message, message_for_file: None }
+const fn l(
+    assert_type: AssertType,
+    name: &'static str,
+    message: Option<&'static str>,
+) -> AssertReportLabel {
+    AssertReportLabel {
+        assert_type,
+        name,
+        message,
+        message_for_file: None,
+    }
 }
 
 // ---- object type codes (`SM_TYPE`) -------------------------------------------
@@ -177,41 +186,101 @@ pub const UNBEND_VOLUME_TYPE: i64 = 22010;
 // ---- label tables ------------------------------------------------------------
 
 /// `sAssertDefault_list` (`source/SMLib/src/SmAssertArray.cpp`).
-pub const DEFAULT: &[AssertReportLabel] = &[l(AssertType::Unknown, "Unknown_Assert", Some("Accessed an Unknown AssertReport_list - error"))];
+pub const DEFAULT: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "Unknown_Assert",
+    Some("Accessed an Unknown AssertReport_list - error"),
+)];
 
 /// `sAssertAxis2Placement_list` (`source/SMLib/src/SmAxis2Placement.cpp`).
 pub const AXIS2_PLACEMENT: &[AssertReportLabel] = &[
-    l(AssertType::Angle, "Ortho Vectors", Some("m_vXAxis and m_vYAxis are orthogonal")),
-    l(AssertType::UnitVector, "Unit X Vector", Some("m_vXAxis is a unit vector")),
-    l(AssertType::UnitVector, "Unit Y Vector", Some("m_vYAxis is a unit vector")),
+    l(
+        AssertType::Angle,
+        "Ortho Vectors",
+        Some("m_vXAxis and m_vYAxis are orthogonal"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit X Vector",
+        Some("m_vXAxis is a unit vector"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit Y Vector",
+        Some("m_vYAxis is a unit vector"),
+    ),
 ];
 
 /// `sAssertPolarConversion_list` (`source/SMLib/src/SmEllipse.cpp`).
 pub const POLAR_CONVERSION: &[AssertReportLabel] = &[
-    l(AssertType::Flag, "Flags", Some("m_bPolarConversionPossible must be false when m_cpCurve is NULL")),
-    l(AssertType::Cache, "Nested Call", Some("SmPolarConversion::IsCurrent() failed")),
+    l(
+        AssertType::Flag,
+        "Flags",
+        Some("m_bPolarConversionPossible must be false when m_cpCurve is NULL"),
+    ),
+    l(
+        AssertType::Cache,
+        "Nested Call",
+        Some("SmPolarConversion::IsCurrent() failed"),
+    ),
 ];
 
 /// `sAssertPolarIsCurrent_list` (`source/SMLib/src/SmEllipse.cpp`).
 pub const POLAR_IS_CURRENT: &[AssertReportLabel] = &[
-    l(AssertType::Knots, "Knots", Some("Number of sNaturalKnots != number of m_vNaturalKnots")),
-    l(AssertType::Knots, "Angles", Some("sNaturalKnot values != m_vNaturalKnot values")),
-    l(AssertType::Angle, "Angles", Some("Computed Angles must match Anlges in storage")),
-    l(AssertType::Angle, "Angles", Some("Stored Angles must increase or decrease monotonically")),
+    l(
+        AssertType::Knots,
+        "Knots",
+        Some("Number of sNaturalKnots != number of m_vNaturalKnots"),
+    ),
+    l(
+        AssertType::Knots,
+        "Angles",
+        Some("sNaturalKnot values != m_vNaturalKnot values"),
+    ),
+    l(
+        AssertType::Angle,
+        "Angles",
+        Some("Computed Angles must match Anlges in storage"),
+    ),
+    l(
+        AssertType::Angle,
+        "Angles",
+        Some("Stored Angles must increase or decrease monotonically"),
+    ),
 ];
 
 /// `sAssertCircle_list` (`source/SMLib/src/SmCircle.cpp`).
-pub const CIRCLE: &[AssertReportLabel] = &[l(AssertType::Radius, "Radius", Some("m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal"))];
+pub const CIRCLE: &[AssertReportLabel] = &[l(
+    AssertType::Radius,
+    "Radius",
+    Some("m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal"),
+)];
 
 /// `sAssertEllipse_list` (`source/SMLib/src/SmEllipse.cpp`).
 pub const ELLIPSE: &[AssertReportLabel] = &[
-    l(AssertType::Flag, "bad m_bInsideOut flag value", Some("m_bInsideOut can only be TRUE for circles")),
-    l(AssertType::Points, "bad STEP to Nurb Approx", Some("Dist(EvalSTEP(STEPT), EvalNurb(Convert(STEPT)) greater than tol")),
-    l(AssertType::Points, "Bad Nurb to STEP Approx", Some("Dist(NurbPt, EvalSTEP(STEPInversion(NurbPt)) greater than tol")),
+    l(
+        AssertType::Flag,
+        "bad m_bInsideOut flag value",
+        Some("m_bInsideOut can only be TRUE for circles"),
+    ),
+    l(
+        AssertType::Points,
+        "bad STEP to Nurb Approx",
+        Some("Dist(EvalSTEP(STEPT), EvalNurb(Convert(STEPT)) greater than tol"),
+    ),
+    l(
+        AssertType::Points,
+        "Bad Nurb to STEP Approx",
+        Some("Dist(NurbPt, EvalSTEP(STEPInversion(NurbPt)) greater than tol"),
+    ),
 ];
 
 /// `sAssertAttribute_list` (`source/SMLib/src/SmAttribute.cpp`).
-pub const ATTRIBUTE: &[AssertReportLabel] = &[l(AssertType::Pointer, "Context", Some("m_vUsers share the same context"))];
+pub const ATTRIBUTE: &[AssertReportLabel] = &[l(
+    AssertType::Pointer,
+    "Context",
+    Some("m_vUsers share the same context"),
+)];
 
 /// `sAssertBSplineCurve_list` (`source/SMLib/src/SmBSplineCurve.cpp`).
 pub const B_SPLINE_CURVE: &[AssertReportLabel] = &[
@@ -235,60 +304,144 @@ pub const B_SPLINE_CURVE: &[AssertReportLabel] = &[
 ];
 
 /// `sAssertCurve_list` (`source/SMLib/src/SmCurve.cpp`).
-pub const CURVE: &[AssertReportLabel] = &[l(AssertType::Type, "Type", Some("m_pOwner is correct type"))];
+pub const CURVE: &[AssertReportLabel] = &[l(
+    AssertType::Type,
+    "Type",
+    Some("m_pOwner is correct type"),
+)];
 
 /// `sAssertAObject_list` (`source/SMLib/src/SmAObject.cpp`).
 pub const A_OBJECT: &[AssertReportLabel] = &[
-    l(AssertType::Type, "Data Type", Some("m_pAttributes is NULL or not the correct type")),
-    l(AssertType::Pointer, "Context", Some("pAttrib shares the same context")),
-    l(AssertType::Pointer, "Context", Some("pAttrib shares the same context")),
+    l(
+        AssertType::Type,
+        "Data Type",
+        Some("m_pAttributes is NULL or not the correct type"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("pAttrib shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("pAttrib shares the same context"),
+    ),
 ];
 
 /// `sAssertLine_list` (`source/SMLib/src/SmLine.cpp`).
 pub const LINE: &[AssertReportLabel] = &[
-    l(AssertType::Points, "End Points", Some("sSTEPStartPoint closer than sNurbEndPoint")),
-    l(AssertType::Points, "End Points", Some("sSTEPEndPoint closer than sNurbStartPoint")),
-    l(AssertType::Points, "End Points", Some("sSTEPStartPoint closer than sNurbStartPoint")),
-    l(AssertType::Points, "End Points", Some("sSTEPEndPoint closer than sNurbEndPoint")),
+    l(
+        AssertType::Points,
+        "End Points",
+        Some("sSTEPStartPoint closer than sNurbEndPoint"),
+    ),
+    l(
+        AssertType::Points,
+        "End Points",
+        Some("sSTEPEndPoint closer than sNurbStartPoint"),
+    ),
+    l(
+        AssertType::Points,
+        "End Points",
+        Some("sSTEPStartPoint closer than sNurbStartPoint"),
+    ),
+    l(
+        AssertType::Points,
+        "End Points",
+        Some("sSTEPEndPoint closer than sNurbEndPoint"),
+    ),
 ];
 
 /// `sAssertTree_list` (`source/SMLib/src/SmTree.cpp`).
 pub const TREE: &[AssertReportLabel] = &[
-    l(AssertType::Box, "Bad TreeNode BBox3d size", Some("TreeNode BBox3d is zero or negative for NonDegenerate Curve/Surface")),
-    l(AssertType::Box, "Bad TreeNode BBox3d containment", Some("TreeNode BBox3d not contained by Parent BBox3d")),
-    l(AssertType::Box, "Bad TreeNode Child1 BBox3d", Some("Tree ParentNode BBox3d does not contain pChild1 BBox3d")),
-    l(AssertType::Box, "Bad TreeNode Child2 BBox3d", Some("Tree ParentNode BBox3d does not contain pChild2 BBox3d")),
-    l(AssertType::Domain, "Bad TreeNode UVDomain containment", Some("TreeNode UVDomain not contained by Parent UVdomain")),
-    l(AssertType::Domain, "Bad TreeNode Child1 UVDomain", Some("TreeNode UVDomain does not contain pChild1 UVDomain")),
-    l(AssertType::Domain, "Bad TreeNode Child2 UVDomain", Some("TreeNode UVDomain does not contain pChild2 UVDomain")),
-    l(AssertType::Domain, "Bad TreeNode Bezier UVDomain containment", Some("TreeNode Bezier UVDomain not contained by Parent Bezier UVdomain")),
-    l(AssertType::Domain, "Bad TreeNode Child1 Bezier UVDomain", Some("TreeNode Bezier UVDomain does not contain pChild1 Bezier UVDomain")),
-    l(AssertType::Box, "Bad TreeNode Child2 Bezier UVDomain", Some("TreeNode Bezier UVDomain does not contain pChild2 Bezier UVDomain")),
-    l(AssertType::Box, "Bad TreeNode Pseudo Box Size", Some("TreeNode PseudoBox3d is zero or negative for NonDegenerate Curve/Surface")),
-    l(AssertType::Box, "Bad TreeNode Pseudo Box containment", Some("TreeNode PseudoBox3d Volume is greater than Parent PseudoBox3d Volume")),
-    l(AssertType::Box, "Bad TreeNode Child1 Pseudo Box", Some("TreeNode PseudoBox3d Volume is less than pChild1 PseudoBox3d Volume")),
-    l(AssertType::Box, "Bad TreeNode Child2 Pseudo Box", Some("TreeNode PseudoBox3d Volume is less than pChild2 PseudoBox3d Volume")),
-    l(AssertType::Topological, "Bad TreeVertices", Some("Bad SubdivisionTree Vertex Connectivity Graph")),
-    l(AssertType::Topological, "Bad Tree LeafNode Start Index", Some("Tree LeafNode has bad StartIndex Value")),
+    l(
+        AssertType::Box,
+        "Bad TreeNode BBox3d size",
+        Some("TreeNode BBox3d is zero or negative for NonDegenerate Curve/Surface"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode BBox3d containment",
+        Some("TreeNode BBox3d not contained by Parent BBox3d"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Child1 BBox3d",
+        Some("Tree ParentNode BBox3d does not contain pChild1 BBox3d"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Child2 BBox3d",
+        Some("Tree ParentNode BBox3d does not contain pChild2 BBox3d"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad TreeNode UVDomain containment",
+        Some("TreeNode UVDomain not contained by Parent UVdomain"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad TreeNode Child1 UVDomain",
+        Some("TreeNode UVDomain does not contain pChild1 UVDomain"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad TreeNode Child2 UVDomain",
+        Some("TreeNode UVDomain does not contain pChild2 UVDomain"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad TreeNode Bezier UVDomain containment",
+        Some("TreeNode Bezier UVDomain not contained by Parent Bezier UVdomain"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad TreeNode Child1 Bezier UVDomain",
+        Some("TreeNode Bezier UVDomain does not contain pChild1 Bezier UVDomain"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Child2 Bezier UVDomain",
+        Some("TreeNode Bezier UVDomain does not contain pChild2 Bezier UVDomain"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Pseudo Box Size",
+        Some("TreeNode PseudoBox3d is zero or negative for NonDegenerate Curve/Surface"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Pseudo Box containment",
+        Some("TreeNode PseudoBox3d Volume is greater than Parent PseudoBox3d Volume"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Child1 Pseudo Box",
+        Some("TreeNode PseudoBox3d Volume is less than pChild1 PseudoBox3d Volume"),
+    ),
+    l(
+        AssertType::Box,
+        "Bad TreeNode Child2 Pseudo Box",
+        Some("TreeNode PseudoBox3d Volume is less than pChild2 PseudoBox3d Volume"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad TreeVertices",
+        Some("Bad SubdivisionTree Vertex Connectivity Graph"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad Tree LeafNode Start Index",
+        Some("Tree LeafNode has bad StartIndex Value"),
+    ),
 ];
 
 /// `sAssertHashTable_list` (`source/SMLib/src/SmHashTable.cpp`).
 pub const HASH_TABLE: &[AssertReportLabel] = &[
-    l(
-        AssertType::Cache,
-        "Bad HashTable BucketItem[ii]->BucketIndex",
-        Some("HashTable BucketItem BucketIndex points to an unused Bucket - should be in bucket and bucket should be used"),
-    ),
-    l(
-        AssertType::Cache,
-        "Bad HashTable Total BucketItem count",
-        Some("HashTable Total BucketItem Count is less than Removed BucketItem Count - Should be Total = Used + Removed BucketItem counts"),
-    ),
-    l(
-        AssertType::Cache,
-        "Bad HashTable Total, Removed, Used BucketItem counts",
-        Some("HashTable Total, Used, and Removed BucketItem Counts are bad - Should be Total = Used + Removed BucketItem counts"),
-    ),
+    l(AssertType::Cache, "Bad HashTable BucketItem[ii]->BucketIndex", Some("HashTable BucketItem BucketIndex points to an unused Bucket - should be in bucket and bucket should be used")),
+    l(AssertType::Cache, "Bad HashTable Total BucketItem count", Some("HashTable Total BucketItem Count is less than Removed BucketItem Count - Should be Total = Used + Removed BucketItem counts")),
+    l(AssertType::Cache, "Bad HashTable Total, Removed, Used BucketItem counts", Some("HashTable Total, Used, and Removed BucketItem Counts are bad - Should be Total = Used + Removed BucketItem counts")),
     l(AssertType::Cache, "Bad HashTable Used BucketItem counts", Some("HashTable Counted-Used != StoredUsed BucketItem counts - Should be equal")),
 ];
 
@@ -306,9 +459,23 @@ pub const OBJS_IN_VOXELS: &[AssertReportLabel] = &[
 
 /// `sAssertSolutionArray_list` (`source/SMLib/src/SmSolutionArray.cpp`).
 pub const SOLUTION_ARRAY: &[AssertReportLabel] = &[
-    l(AssertType::Size, "Bad SIZE", Some("m_pData is NULL and m_lSize is zero - should be greater than zero")),
-    l(AssertType::Size, "Bad SIZE", Some("m_pData is NULL and m_lMaxSize is zero - should be greater than zero")),
-    l(AssertType::Size, "Bad SIZE", Some("m_pData is NotNULL and m_lSize greater than m_lMaxSize - should be less than or equal")),
+    l(
+        AssertType::Size,
+        "Bad SIZE",
+        Some("m_pData is NULL and m_lSize is zero - should be greater than zero"),
+    ),
+    l(
+        AssertType::Size,
+        "Bad SIZE",
+        Some("m_pData is NULL and m_lMaxSize is zero - should be greater than zero"),
+    ),
+    l(
+        AssertType::Size,
+        "Bad SIZE",
+        Some(
+            "m_pData is NotNULL and m_lSize greater than m_lMaxSize - should be less than or equal",
+        ),
+    ),
 ];
 
 /// `sAssertBSplineSurface_list` (`source/SMLib/src/SmBSplineSurface.cpp`).
@@ -317,84 +484,116 @@ pub const B_SPLINE_SURFACE: &[AssertReportLabel] = &[
     l(AssertType::Parameterization, "Bad Knot Multiplicity", Some("SmBSplineSurface Knot multiplicity greater than surface degree")),
     l(AssertType::Degenerate, "Bad Internal Pole", Some("SmBSplineSurface has an Internal pole caused by combinations of coincident CPts")),
     l(AssertType::Degenerate, "Bad Degnerate CPt Row", Some("SmBSplineSurface has an internal row or column of all coincident control points")),
-    l(
-        AssertType::Degenerate,
-        "Warn: Repeated End Cpts",
-        Some("SmBSplineSurface has a repeated end CPt row. Causes bdry cross-tangents to degenerate to zero - warning"),
-    ),
-    l(
-        AssertType::Geometric,
-        "Bad NonMonotonic CPts",
-        Some("SmBSplineSurface Control Net doubles back on itself probably making a self intersecting surface"),
-    ),
+    l(AssertType::Degenerate, "Warn: Repeated End Cpts", Some("SmBSplineSurface has a repeated end CPt row. Causes bdry cross-tangents to degenerate to zero - warning")),
+    l(AssertType::Geometric, "Bad NonMonotonic CPts", Some("SmBSplineSurface Control Net doubles back on itself probably making a self intersecting surface")),
 ];
 
 /// `sAssertPlane_list` (`source/SMLib/src/SmPlane.cpp`).
 pub const PLANE: &[AssertReportLabel] = &[
-    l(AssertType::Parameterization, "Domain X", Some("m_vAnalUVDomain should have length in X")),
-    l(AssertType::Parameterization, "Domain Y", Some("m_vAnalUVDomain should have length in Y")),
-    l(AssertType::Parameterization, "Equal Domain", Some("sNaturalUVDomain should be equal to m_vAnalUVDomain")),
-    l(AssertType::Scale, "Scale", Some("m_vUVScale should be positive in X")),
-    l(AssertType::Scale, "Scale", Some("m_vUVScale should be positive in Y")),
-    l(AssertType::Geometric, "Equal Shapes", Some("Analytic and Nurb shapes should be equal")),
+    l(
+        AssertType::Parameterization,
+        "Domain X",
+        Some("m_vAnalUVDomain should have length in X"),
+    ),
+    l(
+        AssertType::Parameterization,
+        "Domain Y",
+        Some("m_vAnalUVDomain should have length in Y"),
+    ),
+    l(
+        AssertType::Parameterization,
+        "Equal Domain",
+        Some("sNaturalUVDomain should be equal to m_vAnalUVDomain"),
+    ),
+    l(
+        AssertType::Scale,
+        "Scale",
+        Some("m_vUVScale should be positive in X"),
+    ),
+    l(
+        AssertType::Scale,
+        "Scale",
+        Some("m_vUVScale should be positive in Y"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Equal Shapes",
+        Some("Analytic and Nurb shapes should be equal"),
+    ),
 ];
 
 /// `sAssertCone_list` (`source/SMLib/src/SmCone.cpp`).
 pub const CONE: &[AssertReportLabel] = &[
-    l(
-        AssertType::Radius,
-        "Bad Cone Radius",
-        Some("TopRadius or BotRadius is negative. Both must be >= 0.0 to ensure the apex is not within the domain)"),
-    ),
+    l(AssertType::Radius, "Bad Cone Radius", Some("TopRadius or BotRadius is negative. Both must be >= 0.0 to ensure the apex is not within the domain)")),
     l(AssertType::Parameterization, "Bad Cone Parameterization", Some("GenCurve not the same as the Surface Parameterization in GenCurve direction")),
     l(AssertType::Parameterization, "Bad Cone Parameterization", Some("make sure cone is parameterized in height of cone axis ")),
     l(AssertType::Angle, "Bad Cone Sweep Direction", Some("Nurb sweep direction is not CCW about STEP Z axis ")),
     l(AssertType::Type, "Bad Cone GenCurve type", Some("GenCurve is not a SmLine type object. It must be. ")),
-    l(
-        AssertType::Distance,
-        "Bad Cone GenCurve LineScale",
-        Some("GenCurve Line Scale != 1/Cos(m_dSemiAngleRad). It must, to parameterize GenCurve to the cone's height."),
-    ),
-    l(
-        AssertType::Geometric,
-        "Bad Cone Pole",
-        Some("Cone apex (where radius == 0.0) is within the Cone's AnalIvlV placing a pole on the surface interior."),
-    ),
+    l(AssertType::Distance, "Bad Cone GenCurve LineScale", Some("GenCurve Line Scale != 1/Cos(m_dSemiAngleRad). It must, to parameterize GenCurve to the cone's height.")),
+    l(AssertType::Geometric, "Bad Cone Pole", Some("Cone apex (where radius == 0.0) is within the Cone's AnalIvlV placing a pole on the surface interior.")),
 ];
 
 /// `sAssertSphere_list` (`source/SMLib/src/SmSphere.cpp`).
 pub const SPHERE: &[AssertReportLabel] = &[
     l(AssertType::Radius, "Positive Radius", Some("m_dRadius is positive")),
     l(AssertType::Parameterization, "Parameterization", Some("GenCurve has same parameterization as surface")),
-    l(
-        AssertType::Geometric,
-        "Overlapping Domain",
-        Some("Analytic U Direction Domain too large (more than 360 deg): spheres can't overlap themselves"),
-    ),
-    l(
-        AssertType::Geometric,
-        "Overlapping Domain",
-        Some("Analytic V Direction Domain too large (more than 180 deg): spheres can't run through poles"),
-    ),
+    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic U Direction Domain too large (more than 360 deg): spheres can't overlap themselves")),
+    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic V Direction Domain too large (more than 180 deg): spheres can't run through poles")),
     l(AssertType::Geometric, "Included Singularity", Some("Analytic V Direction Domain places v=-90 pole within domain interior")),
     l(AssertType::Geometric, "Included Singularity", Some("Analytic V Direction Domain places v=+90 pole within domain interior")),
 ];
 
 /// `sAssertCylinder_list` (`source/SMLib/src/SmCylinder.cpp`).
 pub const CYLINDER: &[AssertReportLabel] = &[
-    l(AssertType::Radius, "Zero SemiAngle", Some("Cones must have zero SemiAngles")),
-    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic U Direction Domain too large: cylinders can't overlap themselves")),
-    l(AssertType::Geometric, "Domain Max", Some("Analytic U Direction Max Domain larger than +360")),
-    l(AssertType::Geometric, "Domain Min", Some("Analytic U Direction Min Domain less than -360")),
+    l(
+        AssertType::Radius,
+        "Zero SemiAngle",
+        Some("Cones must have zero SemiAngles"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Overlapping Domain",
+        Some("Analytic U Direction Domain too large: cylinders can't overlap themselves"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Domain Max",
+        Some("Analytic U Direction Max Domain larger than +360"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Domain Min",
+        Some("Analytic U Direction Min Domain less than -360"),
+    ),
 ];
 
 /// `sAssertTorus_list` (`source/SMLib/src/SmTorus.cpp`).
 pub const TORUS: &[AssertReportLabel] = &[
-    l(AssertType::Radius, "Major Radius", Some("m_dMajorRadius is greater than zero")),
-    l(AssertType::Radius, "Minor Radius", Some("m_dMinorRadius is greater than zero")),
-    l(AssertType::Parameterization, "Same Parameterization", Some("Curve and Surface have same paramterization")),
-    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic U Direction Domain too large: Tori can't overlap themselves")),
-    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic V Direction Domain too large: Tori can't overlap themselves")),
+    l(
+        AssertType::Radius,
+        "Major Radius",
+        Some("m_dMajorRadius is greater than zero"),
+    ),
+    l(
+        AssertType::Radius,
+        "Minor Radius",
+        Some("m_dMinorRadius is greater than zero"),
+    ),
+    l(
+        AssertType::Parameterization,
+        "Same Parameterization",
+        Some("Curve and Surface have same paramterization"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Overlapping Domain",
+        Some("Analytic U Direction Domain too large: Tori can't overlap themselves"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Overlapping Domain",
+        Some("Analytic V Direction Domain too large: Tori can't overlap themselves"),
+    ),
 ];
 
 /// Not upstream (WR-539, the fork's tangency-labs/smlib@daba678): [`TORUS`] with the
@@ -402,32 +601,48 @@ pub const TORUS: &[AssertReportLabel] = &[
 /// `Kernel::fixes.torus_check_spindle_apex` reports from it; `SM_GetAssertLabelList`
 /// ([`label_list`]) keeps upstream's [`TORUS`].
 pub const TORUS_WITH_SPINDLE_APEX: &[AssertReportLabel] = &[
-    l(AssertType::Radius, "Major Radius", Some("m_dMajorRadius is greater than zero")),
-    l(AssertType::Radius, "Minor Radius", Some("m_dMinorRadius is greater than zero")),
-    l(AssertType::Parameterization, "Same Parameterization", Some("Curve and Surface have same paramterization")),
-    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic U Direction Domain too large: Tori can't overlap themselves")),
-    l(AssertType::Geometric, "Overlapping Domain", Some("Analytic V Direction Domain too large: Tori can't overlap themselves")),
-    l(AssertType::Geometric, "Self Intersection", Some("Spindle torus: Analytic V Direction Domain runs through an apex on the axis")),
+    l(
+        AssertType::Radius,
+        "Major Radius",
+        Some("m_dMajorRadius is greater than zero"),
+    ),
+    l(
+        AssertType::Radius,
+        "Minor Radius",
+        Some("m_dMinorRadius is greater than zero"),
+    ),
+    l(
+        AssertType::Parameterization,
+        "Same Parameterization",
+        Some("Curve and Surface have same paramterization"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Overlapping Domain",
+        Some("Analytic U Direction Domain too large: Tori can't overlap themselves"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Overlapping Domain",
+        Some("Analytic V Direction Domain too large: Tori can't overlap themselves"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Self Intersection",
+        Some("Spindle torus: Analytic V Direction Domain runs through an apex on the axis"),
+    ),
 ];
 
 /// `sAssertSurfOfRevolution_list` (`source/SMLib/src/SmSurfOfRevolution.cpp`).
 pub const SURF_OF_REVOLUTION: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Context", Some("Bad m_pGenCurve does not share same context")),
     l(AssertType::Pointer, "Context", Some("Bad m_vPolarConverter does not share same context")),
-    l(
-        AssertType::Parameterization,
-        "Parameterization",
-        Some("Bad GenCurve Anal and NURB intervals don't match appropriate Surface Domain Intervals"),
-    ),
+    l(AssertType::Parameterization, "Parameterization", Some("Bad GenCurve Anal and NURB intervals don't match appropriate Surface Domain Intervals")),
     l(AssertType::Geometric, "Midpoint", Some("Bad Analytic and NURB GenCurve midPoint values are not the same")),
     l(AssertType::Size, "Size", Some("Bad PolarConverter lAngCount is not greater than one")),
     l(AssertType::Angle, "Start Angle", Some("Bad PolarConverter First polar angle does not equal start SweepInterval bounds")),
     l(AssertType::Angle, "End Angle", Some("Bad PolarConverter Last polar angle does not equal end SweepInterval bounds")),
-    l(
-        AssertType::Parameterization,
-        "Parameterization",
-        Some("Bad PolarCurve Anal and NURB intervals does not match appropriate Surface Domain Intervals"),
-    ),
+    l(AssertType::Parameterization, "Parameterization", Some("Bad PolarCurve Anal and NURB intervals does not match appropriate Surface Domain Intervals")),
     l(AssertType::Geometric, "Sweep midpoint", Some("Bad Analytic and NURB Evaluate Sweep near midpoint values not the same")),
     l(AssertType::Distance, "Dist V", Some("Bad GenCurve eval does not map to Surface eval within dScaledZero")),
     l(AssertType::Distance, "Dist U", Some("Bad GenCurve eval does not map to Surface eval within dScaledZero")),
@@ -439,40 +654,65 @@ pub const SURF_OF_REVOLUTION: &[AssertReportLabel] = &[
 ];
 
 /// `sAssertExtent1d_list` (`source/SMLib/src/SmExtent1d.cpp`).
-pub const EXTENT1D: &[AssertReportLabel] = &[l(AssertType::Minmax, "Min Max", Some("m_dMin <= m_dMax"))];
+pub const EXTENT1D: &[AssertReportLabel] =
+    &[l(AssertType::Minmax, "Min Max", Some("m_dMin <= m_dMax"))];
 
 /// `sAssertExtent2d_list` (`source/SMLib/src/SmExtent2d.cpp`).
-pub const EXTENT2D: &[AssertReportLabel] = &[l(AssertType::Minmax, "Min Max", Some("m_vMin <= m_vMax"))];
+pub const EXTENT2D: &[AssertReportLabel] =
+    &[l(AssertType::Minmax, "Min Max", Some("m_vMin <= m_vMax"))];
 
 /// `sAssertExtent3d_list` (`source/SMLib/src/SmExtent3d.cpp`).
-pub const EXTENT3D: &[AssertReportLabel] = &[l(AssertType::Minmax, "Min Max", Some("m_vMin <= m_vMax"))];
+pub const EXTENT3D: &[AssertReportLabel] =
+    &[l(AssertType::Minmax, "Min Max", Some("m_vMin <= m_vMax"))];
 
 /// `sAssertPeriodicExtent1d_list` (`source/SMLib/src/SmPeriodicExtent1d.cpp`).
 pub const PERIODIC_EXTENT1D: &[AssertReportLabel] = &[
-    l(AssertType::Values, "Bad Period", Some("m_dPeriod must be greater 0.0 and it's not")),
-    l(AssertType::Values, "Bad Min Boundary", Some("m_dMin must be in range:[0 m_dPeriod] and it's not")),
-    l(AssertType::Values, "Bad Max Boundary", Some("m_dMax must be in range:[0 m_dPeriod] and it's not")),
+    l(
+        AssertType::Values,
+        "Bad Period",
+        Some("m_dPeriod must be greater 0.0 and it's not"),
+    ),
+    l(
+        AssertType::Values,
+        "Bad Min Boundary",
+        Some("m_dMin must be in range:[0 m_dPeriod] and it's not"),
+    ),
+    l(
+        AssertType::Values,
+        "Bad Max Boundary",
+        Some("m_dMax must be in range:[0 m_dPeriod] and it's not"),
+    ),
 ];
 
 /// `sAssertPolarBox_list` (`source/SMLib/src/SmPolarBox.cpp`).
-pub const POLAR_BOX: &[AssertReportLabel] =
-    &[l(AssertType::Box, "Transform", Some("Transform is ok")), l(AssertType::Box, "Box State", Some("m_ePolarBoxState initialized"))];
+pub const POLAR_BOX: &[AssertReportLabel] = &[
+    l(AssertType::Box, "Transform", Some("Transform is ok")),
+    l(
+        AssertType::Box,
+        "Box State",
+        Some("m_ePolarBoxState initialized"),
+    ),
+];
 
 /// `sAssertPseudoBox_list` (`source/SMLib/src/SmPseudoBox.cpp`).
 pub const PSEUDO_BOX: &[AssertReportLabel] = &[
-    l(AssertType::Minmax, "Min Max", Some("m_aIntervals Min <= Max")),
-    l(AssertType::UnitVector, "UnitVector", Some("m_aBasis vectors must be unit length")),
+    l(
+        AssertType::Minmax,
+        "Min Max",
+        Some("m_aIntervals Min <= Max"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "UnitVector",
+        Some("m_aBasis vectors must be unit length"),
+    ),
 ];
 
 /// `sAssertDerivSurfDefinition_list` (`source/SMLib/src/SmSurface.cpp`).
 pub const DERIV_SURF_DEFINITION: &[AssertReportLabel] = &[
     l(AssertType::Size, "Sample Points", Some("m_lNumSamples is greater than zero")),
     l(AssertType::Angle, "Sweep", Some("End values are between -360 and 360")),
-    l(
-        AssertType::Pointer,
-        "NULL",
-        Some("m_pTangentReference is nonNull when m_eTangencyType == SM_TT_G1_FROM_CURVE or SM_TT_DIR_TO_REFERENCE_CURVE"),
-    ),
+    l(AssertType::Pointer, "NULL", Some("m_pTangentReference is nonNull when m_eTangencyType == SM_TT_G1_FROM_CURVE or SM_TT_DIR_TO_REFERENCE_CURVE")),
     l(AssertType::Size, "Cross-Tangent", Some("m_dStartTanLength and m_dEndTanScale are zero or positive")),
     l(AssertType::Angle, "Rotation", Some("m_dStartAngleDeg and m_dEndAngleDeg are between -360 and 360")),
     l(AssertType::Vector, "Vector", Some("m_vVector is initialized")),
@@ -525,102 +765,298 @@ pub const SURF_OF_EXTRUSION: &[AssertReportLabel] = &[
 
 /// `sAssertSurface_list` (`source/SMLib/src/SmSurface.cpp`).
 pub const SURFACE: &[AssertReportLabel] = &[
-    l(AssertType::Type, "Bad Surf Owner", Some("Surface->Owner not oneof: NULL, Face, or Geometry with a GenSurface")),
-    l(AssertType::Geometric, "Bad Surf FlatCorner", Some("Surface Su and Sv Tangents in at least one corner are parallel")),
-    l(AssertType::Geometric, "Bad Surf Degenerated to Point", Some("Surface has degenerated into a single point")),
-    l(AssertType::Geometric, "Bad Surf Degenerates to Curve", Some("Surface has degenerated into a single curve")),
-    l(AssertType::Geometric, "Bad Surf Discontinuity", Some("Surface sampled IsoLine contains a G1 or C0 discontinuity across a Knot Value")),
+    l(
+        AssertType::Type,
+        "Bad Surf Owner",
+        Some("Surface->Owner not oneof: NULL, Face, or Geometry with a GenSurface"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Surf FlatCorner",
+        Some("Surface Su and Sv Tangents in at least one corner are parallel"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Surf Degenerated to Point",
+        Some("Surface has degenerated into a single point"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Surf Degenerates to Curve",
+        Some("Surface has degenerated into a single curve"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Surf Discontinuity",
+        Some("Surface sampled IsoLine contains a G1 or C0 discontinuity across a Knot Value"),
+    ),
     l(
         AssertType::Geometric,
         "Bad Surf Pole Approximation",
         Some("Surface is close to singular at boundary - should be tightened to exactly singular"),
     ),
-    l(AssertType::Coincidence, "Bad Surf Coincidence at Seam", Some("Open surface has partially coincident boundaries")),
+    l(
+        AssertType::Coincidence,
+        "Bad Surf Coincidence at Seam",
+        Some("Open surface has partially coincident boundaries"),
+    ),
 ];
 
 /// `sAssertCrvOnSurf_list` (`source/SMLib/src/SmCrvOnSurf.cpp`).
 pub const CRV_ON_SURF: &[AssertReportLabel] = &[
-    l(AssertType::NestedTest, "Base Curve", Some("Base Curve must pass AssertValid")),
-    l(AssertType::NestedTest, "Compounding Surface", Some("Compounding Surface must pass AssertValid")),
-    l(AssertType::Geometric, "Contained Base Curve", Some("Base Curve must map to domain of the surface")),
-    l(AssertType::Pointer, "Bad UVCurve Owner", Some("When owned by CrvOnSurf, ContainedUVCurve->owner must be this SmCrvOnSurf object")),
-    l(AssertType::Pointer, "Bad Surface Owner", Some("When owned by CrvOnSurf, ContainedSurface->owner must be this SmCrvOnSurf object")),
-    l(AssertType::Pointer, "Bad UVCurve Context", Some("When owned by CrvOnSurf, ContainedUVCurve->context must be this SmCrvOnSurf->context")),
-    l(AssertType::Pointer, "Bad Surface Context", Some("When owned by CrvOnSurf, ContainedSurface->context must be this SmCrvOnSurf->context")),
+    l(
+        AssertType::NestedTest,
+        "Base Curve",
+        Some("Base Curve must pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Compounding Surface",
+        Some("Compounding Surface must pass AssertValid"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Contained Base Curve",
+        Some("Base Curve must map to domain of the surface"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad UVCurve Owner",
+        Some("When owned by CrvOnSurf, ContainedUVCurve->owner must be this SmCrvOnSurf object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Surface Owner",
+        Some("When owned by CrvOnSurf, ContainedSurface->owner must be this SmCrvOnSurf object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad UVCurve Context",
+        Some(
+            "When owned by CrvOnSurf, ContainedUVCurve->context must be this SmCrvOnSurf->context",
+        ),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Surface Context",
+        Some(
+            "When owned by CrvOnSurf, ContainedSurface->context must be this SmCrvOnSurf->context",
+        ),
+    ),
 ];
 
 /// `sAssertProjectedCurve_list` (`source/SMLib/src/SmProjectedCurve.cpp`).
 pub const PROJECTED_CURVE: &[AssertReportLabel] = &[
-    l(AssertType::Values, "Uninitialized Object", Some("Projection Type is uninitialized to unknown")),
-    l(AssertType::NestedTest, "Base Curve", Some("Base Curve must pass AssertValid")),
-    l(AssertType::Vector, "uninit vector", Some("vectors defining projection must be initialized")),
-    l(AssertType::Vector, "zero vector", Some("vectors defining projection must be nonZero")),
-    l(AssertType::Vector, "unit vector", Some("vectors must be unit-length")),
-    l(AssertType::Pointer, "Base Curve Context", Some("Base Curve context must be this->m_pContext")),
+    l(
+        AssertType::Values,
+        "Uninitialized Object",
+        Some("Projection Type is uninitialized to unknown"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Base Curve",
+        Some("Base Curve must pass AssertValid"),
+    ),
+    l(
+        AssertType::Vector,
+        "uninit vector",
+        Some("vectors defining projection must be initialized"),
+    ),
+    l(
+        AssertType::Vector,
+        "zero vector",
+        Some("vectors defining projection must be nonZero"),
+    ),
+    l(
+        AssertType::Vector,
+        "unit vector",
+        Some("vectors must be unit-length"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Base Curve Context",
+        Some("Base Curve context must be this->m_pContext"),
+    ),
 ];
 
 /// `sAssertFilletEdge_list` (`source/SMLib/src/SmFilletGeom.cpp`).
-pub const FILLET_EDGE: &[AssertReportLabel] = &[l(AssertType::Unknown, "Unknown", Some("Not yet implemented"))];
+pub const FILLET_EDGE: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "Unknown",
+    Some("Not yet implemented"),
+)];
 
 /// `sAssertFilletBrep_list` (`source/SMLib/src/SmFilletGeom.cpp`).
-pub const FILLET_BREP: &[AssertReportLabel] = &[l(AssertType::Unknown, "UNKNOWN", Some("Not yet implemented"))];
+pub const FILLET_BREP: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "UNKNOWN",
+    Some("Not yet implemented"),
+)];
 
 /// `sAssertFilletVertex_list` (`source/SMLib/src/SmFilletGeom.cpp`).
 pub const FILLET_VERTEX: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Context", Some("m_pMate[0] shares the same context")),
-    l(AssertType::Pointer, "Context", Some("m_pMate[1] shares the same context")),
-    l(AssertType::Pointer, "Context", Some("m_cpCorner shares the same context")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pMate[0] shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pMate[1] shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_cpCorner shares the same context"),
+    ),
 ];
 
 /// `sAssertFilletVertexuse_list` (`source/SMLib/src/SmFilletGeom.cpp`).
-pub const FILLET_VERTEXUSE: &[AssertReportLabel] = &[l(AssertType::Unknown, "UNKNOWN", Some("Not yet implemented"))];
+pub const FILLET_VERTEXUSE: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "UNKNOWN",
+    Some("Not yet implemented"),
+)];
 
 /// `sAssertFilletEdgeuse_list` (`source/SMLib/src/SmFilletGeom.cpp`).
-pub const FILLET_EDGEUSE: &[AssertReportLabel] = &[l(AssertType::Unknown, "UNKNOWN", Some("Not yet implemented"))];
+pub const FILLET_EDGEUSE: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "UNKNOWN",
+    Some("Not yet implemented"),
+)];
 
 /// `sAssertBend_list` (`source/SMLib/src/SmSpaceBend.cpp`).
 pub const BEND: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "NULL Pointer", Some("Target Brep must be nonNull")),
-    l(AssertType::Values, "BendAngle Range", Some("BendAngle must be in the range -180 to + 180 degrees")),
-    l(AssertType::Values, "Neg BendRadius", Some("The rule: NeutralRadius >= KFactor * SheetThickness must be TRUE")),
-    l(AssertType::UnitVector, "Unit Vector", Some("BendAxis vector must be unit length")),
-    l(AssertType::UnitVector, "Unit Vector", Some("BendDirection vector must be unit length")),
-    l(AssertType::Vector, "Parallel Vectors", Some("BendAxis and BendDirection can't be parallel")),
-    l(AssertType::Values, "KFactor Range", Some("KFactor must be in the range 0.0 to 1.0")),
+    l(
+        AssertType::Pointer,
+        "NULL Pointer",
+        Some("Target Brep must be nonNull"),
+    ),
+    l(
+        AssertType::Values,
+        "BendAngle Range",
+        Some("BendAngle must be in the range -180 to + 180 degrees"),
+    ),
+    l(
+        AssertType::Values,
+        "Neg BendRadius",
+        Some("The rule: NeutralRadius >= KFactor * SheetThickness must be TRUE"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit Vector",
+        Some("BendAxis vector must be unit length"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit Vector",
+        Some("BendDirection vector must be unit length"),
+    ),
+    l(
+        AssertType::Vector,
+        "Parallel Vectors",
+        Some("BendAxis and BendDirection can't be parallel"),
+    ),
+    l(
+        AssertType::Values,
+        "KFactor Range",
+        Some("KFactor must be in the range 0.0 to 1.0"),
+    ),
 ];
 
 /// `sAssertUnbend_list` (`source/SMLib/src/SmSpaceUnbend.cpp`).
 pub const UNBEND: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "NULL Pointer", Some("Target Brep must be nonNull")),
-    l(AssertType::Values, "UnbendAngle Range", Some("UnbendAngle must be in the range -180 to + 180 degrees")),
-    l(AssertType::Values, "Neg UnbendRadius", Some("The rule: NeutralRadius >= KFactor * SheetThickness must be TRUE")),
-    l(AssertType::UnitVector, "Unit Vector", Some("UnbendAxis vector must be unit length")),
-    l(AssertType::UnitVector, "Unit Vector", Some("UnbendDirection vector must be unit length")),
-    l(AssertType::Vector, "Parallel Vectors", Some("UnbendAxis and UnbendDirection can't be parallel")),
-    l(AssertType::Values, "KFactor Range", Some("KFactor must be in the range 0.0 to 1.0")),
+    l(
+        AssertType::Pointer,
+        "NULL Pointer",
+        Some("Target Brep must be nonNull"),
+    ),
+    l(
+        AssertType::Values,
+        "UnbendAngle Range",
+        Some("UnbendAngle must be in the range -180 to + 180 degrees"),
+    ),
+    l(
+        AssertType::Values,
+        "Neg UnbendRadius",
+        Some("The rule: NeutralRadius >= KFactor * SheetThickness must be TRUE"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit Vector",
+        Some("UnbendAxis vector must be unit length"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "Unit Vector",
+        Some("UnbendDirection vector must be unit length"),
+    ),
+    l(
+        AssertType::Vector,
+        "Parallel Vectors",
+        Some("UnbendAxis and UnbendDirection can't be parallel"),
+    ),
+    l(
+        AssertType::Values,
+        "KFactor Range",
+        Some("KFactor must be in the range 0.0 to 1.0"),
+    ),
 ];
 
 /// `sAssertOffsetSurface_list` (`source/SMLib/src/SmOffsetSurface.cpp`).
 pub const OFFSET_SURFACE: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Context", Some("m_pSurface shares the same context")),
-    l(AssertType::Pointer, "Bad Surface Owner", Some("Base Surface owner must be this SmOffsetSurface object")),
-    l(AssertType::Degenerate, "Intersecting Surface", Some("Offset Surface has self-intersecting interior")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pSurface shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Surface Owner",
+        Some("Base Surface owner must be this SmOffsetSurface object"),
+    ),
+    l(
+        AssertType::Degenerate,
+        "Intersecting Surface",
+        Some("Offset Surface has self-intersecting interior"),
+    ),
 ];
 
 /// `sAssertOffsetCurve_list` (`source/SMLib/src/SmOffsetCurve.cpp`).
 pub const OFFSET_CURVE: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Context", Some("m_pSurface shares the same context")),
-    l(AssertType::Pointer, "Bad Curve Owner", Some("Base Curve owner must be this SmOffsetCurve object")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pSurface shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Curve Owner",
+        Some("Base Curve owner must be this SmOffsetCurve object"),
+    ),
 ];
 
 /// `sAssertAssembly_list` (`source/SMLib/src/SmAssembly.cpp`).
-pub const ASSEMBLY: &[AssertReportLabel] = &[l(AssertType::Pointer, "Context", Some("m_vInstances share the same context"))];
+pub const ASSEMBLY: &[AssertReportLabel] = &[l(
+    AssertType::Pointer,
+    "Context",
+    Some("m_vInstances share the same context"),
+)];
 
 /// `sAssertAssemblyInstance_list` (`source/SMLib/src/SmAssemblyInstance.cpp`).
-pub const ASSEMBLY_INSTANCE: &[AssertReportLabel] = &[l(AssertType::Pointer, "Context", Some("m_pAssembly shares the same context"))];
+pub const ASSEMBLY_INSTANCE: &[AssertReportLabel] = &[l(
+    AssertType::Pointer,
+    "Context",
+    Some("m_pAssembly shares the same context"),
+)];
 
 /// `sAssertSAGObject_list` (`source/SMLib/src/SmSAGObject.cpp`).
-pub const SAG_OBJECT: &[AssertReportLabel] = &[l(AssertType::Unknown, "UNKNOWN", Some("Not Implemented Yet"))];
+pub const SAG_OBJECT: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "UNKNOWN",
+    Some("Not Implemented Yet"),
+)];
 
 /// `sAssertBrep_list` (`source/SMLib/src/SmBrep.cpp`).
 pub const BREP: &[AssertReportLabel] = &[
@@ -644,237 +1080,875 @@ pub const BREP: &[AssertReportLabel] = &[
     l(AssertType::Size, "Bad InfiniteRegion/Shell Counts", Some("multiRegion Brep Infinite region has no closed inner shell, must have at least 1")),
     l(AssertType::Size, "Region Count", Some("Brep region count not equal a topology traversal region count, must be")),
     l(AssertType::Pointer, "Region Connectivity", Some("Regions found by topology traversal should be the same as the Brep's region list")),
-    l(
-        AssertType::NestedTest,
-        "Bad SubTopology",
-        Some("A Brep SubTopology Region, Shell, Face, Loop, Edge, or Vertex object failed its AssertValid checks"),
-    ),
-    l(
-        AssertType::Topological,
-        "Suspicious Shell Count",
-        Some("Warning MultiFace Brep has one shell for every face - it's likely this Brep should be sent to Stitch()"),
-    ),
+    l(AssertType::NestedTest, "Bad SubTopology", Some("A Brep SubTopology Region, Shell, Face, Loop, Edge, or Vertex object failed its AssertValid checks")),
+    l(AssertType::Topological, "Suspicious Shell Count", Some("Warning MultiFace Brep has one shell for every face - it's likely this Brep should be sent to Stitch()")),
     l(AssertType::Topological, "Bad Shell Count", Some("Brep with only lamina edges does not have as many shells as faces")),
     l(AssertType::Geometric, "Bad Brep Tol", Some("stored Brep ZoneTol not equal the SmTol::Consistent Tolerance Model value")),
 ];
 
 /// `sAssertValidatePointers_list` (`source/SMLib/src/SmBrep.cpp`).
 pub const VALIDATE_POINTERS: &[AssertReportLabel] = &[
-    l(AssertType::Values, "Tolerance", Some("Tolerance less than effective zero")),
-    l(AssertType::Pointer, "Null", Some("Wire edge pointer is Null")),
-    l(AssertType::Pointer, "Null", Some("Wire edgeuse pointer is Null")),
-    l(AssertType::Closed, "Closed", Some("SmTrimmingTools::CheckFace reported some error")),
-    l(AssertType::Pointer, "Context", Some("Face and brep share the same context")),
-    l(AssertType::Values, "Tolerance", Some("Face tolerance relative to brep tolerance")),
-    l(AssertType::Values, "Tolerance", Some("Face tolerance relative to brep tolerance")),
-    l(AssertType::Pointer, "Surface", Some("Face has underlying surface")),
-    l(AssertType::Pointer, "Context", Some("Surface and brep share the same context")),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Tolerance less than effective zero"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Wire edge pointer is Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Wire edgeuse pointer is Null"),
+    ),
+    l(
+        AssertType::Closed,
+        "Closed",
+        Some("SmTrimmingTools::CheckFace reported some error"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Face and brep share the same context"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Face tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Face tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Surface",
+        Some("Face has underlying surface"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Surface and brep share the same context"),
+    ),
     l(AssertType::Pointer, "Owner", Some("Surface has owner")),
-    l(AssertType::Pointer, "Valid", Some("Surface passes validity check")),
-    l(AssertType::Domain, "Domain", Some("Face conatined within surface domain")),
-    l(AssertType::Pointer, "Null", Some("Face has a primary faceuse")),
-    l(AssertType::Pointer, "Context", Some("Faceuse and brep share same context")),
-    l(AssertType::Direction, "Orient", Some("Faceuse is SM_OT_SAME ")),
-    l(AssertType::Pointer, "Null", Some("Faceuse mate is non-Null")),
-    l(AssertType::Pointer, "Context", Some("Faceuse mate and brep share same context")),
-    l(AssertType::Direction, "Orient", Some("Mated faceuses share same orientation")),
-    l(AssertType::Pointer, "Pointer", Some("Faceuse backpointer to brep")),
-    l(AssertType::Pointer, "Pointer", Some("Faceuse points to face")),
-    l(AssertType::Pointer, "Pointer", Some("Faceuse mate points to face")),
+    l(
+        AssertType::Pointer,
+        "Valid",
+        Some("Surface passes validity check"),
+    ),
+    l(
+        AssertType::Domain,
+        "Domain",
+        Some("Face conatined within surface domain"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Face has a primary faceuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Faceuse and brep share same context"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Faceuse is SM_OT_SAME "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse mate is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Faceuse mate and brep share same context"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Mated faceuses share same orientation"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Faceuse backpointer to brep"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Faceuse points to face"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Faceuse mate points to face"),
+    ),
     l(AssertType::Pointer, "Pointer", Some("Faceuse mates agree")),
     l(AssertType::Pointer, "Pointer", Some("Faceuse mates agree")),
     l(AssertType::Pointer, "Null", Some("Shell is non-Null")),
     l(AssertType::Pointer, "Null", Some("Shell is non-Null")),
-    l(AssertType::Pointer, "Context", Some("Shell and brep share same context")),
-    l(AssertType::Pointer, "Context", Some("Shell and brep share same context")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Shell and brep share same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Shell and brep share same context"),
+    ),
     l(AssertType::Type, "Type", Some("Shell is faceuse shell")),
     l(AssertType::Type, "Type", Some("Shell is faceuse shell")),
-    l(AssertType::Pointer, "Pointer", Some("Loop points back to face")),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loop points back to face"),
+    ),
     l(AssertType::Pointer, "Null", Some("Loopuse is non-Null")),
     l(AssertType::Pointer, "Null", Some("Loopuse is non-Null")),
-    l(AssertType::Pointer, "Context", Some("Loop and brep share same context")),
-    l(AssertType::Pointer, "Context", Some("Loopuse and brep share same context")),
-    l(AssertType::Pointer, "Context", Some("Loopuse and brep share same context")),
-    l(AssertType::Direction, "Orient", Some("Outer loopuse is SM_OT_SAME")),
-    l(AssertType::Direction, "Orient", Some("Outer loopuse is SM_OT_SAME")),
-    l(AssertType::Type, "Type", Some("Outer loopuse is vertex loopuse")),
-    l(AssertType::Type, "Type", Some("Outer loopuse is vertex loopuse")),
-    l(AssertType::Direction, "Orient", Some("Inner loopuse is SM_OT_OPPOSITE")),
-    l(AssertType::Direction, "Orient", Some("Inner loopuse is SM_OT_OPPOSITE")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse points back to loop")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse points back to loop")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse mate points back to loop")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse mate points back to loop")),
-    l(AssertType::Pointer, "Null", Some("Starting edgeuse is non-Null")),
-    l(AssertType::Pointer, "Context", Some("Edgeuse and brep share same context")),
-    l(AssertType::Points, "Point", Some("Edgeuse and edge share same end point")),
-    l(AssertType::Type, "Type", Some("EdgeuseType is a SmLoopuse_type")),
-    l(AssertType::Pointer, "Pointer", Some("m_pSorLU points back to Loopuse")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse CW points back to Edgeuse")),
-    l(AssertType::Pointer, "Null", Some("Starting edgeuse is non-Null")),
-    l(AssertType::Pointer, "Context", Some("Edgeuse and brep share same context")),
-    l(AssertType::Points, "Point", Some("Edgeuse and edge share same end point")),
-    l(AssertType::Type, "Type", Some("EdgeuseType is a SmLoopuse_type")),
-    l(AssertType::Pointer, "Pointer", Some("m_pSorLU points back to Loopuse")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse CW points back to Edgeuse")),
-    l(AssertType::Pointer, "Context", Some("Edge and brep share same context")),
-    l(AssertType::Direction, "Orient", Some("Edge orientations are correct")),
-    l(AssertType::Values, "Tolerance", Some("Edge tolerance relative to brep tolerance")),
-    l(AssertType::Values, "Tolerance", Some("Edge tolerance relative to brep tolerance")),
-    l(AssertType::Pointer, "Valid", Some("Bad Edge fails pE->ValidateGeometry(FALSE) check")),
-    l(AssertType::Size, "Size", Some("Edgeuse has even number of mates")),
-    l(AssertType::Direction, "Orient", Some("Edgeuse orientation opposite to mate")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse points back to edge")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Loop and brep share same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Loopuse and brep share same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Loopuse and brep share same context"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Outer loopuse is SM_OT_SAME"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Outer loopuse is SM_OT_SAME"),
+    ),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("Outer loopuse is vertex loopuse"),
+    ),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("Outer loopuse is vertex loopuse"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Inner loopuse is SM_OT_OPPOSITE"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Inner loopuse is SM_OT_OPPOSITE"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse points back to loop"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse points back to loop"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse mate points back to loop"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse mate points back to loop"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Starting edgeuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Edgeuse and brep share same context"),
+    ),
+    l(
+        AssertType::Points,
+        "Point",
+        Some("Edgeuse and edge share same end point"),
+    ),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("EdgeuseType is a SmLoopuse_type"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("m_pSorLU points back to Loopuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse CW points back to Edgeuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Starting edgeuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Edgeuse and brep share same context"),
+    ),
+    l(
+        AssertType::Points,
+        "Point",
+        Some("Edgeuse and edge share same end point"),
+    ),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("EdgeuseType is a SmLoopuse_type"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("m_pSorLU points back to Loopuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse CW points back to Edgeuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("Edge and brep share same context"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Edge orientations are correct"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Edge tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Edge tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Valid",
+        Some("Bad Edge fails pE->ValidateGeometry(FALSE) check"),
+    ),
+    l(
+        AssertType::Size,
+        "Size",
+        Some("Edgeuse has even number of mates"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Edgeuse orientation opposite to mate"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse points back to edge"),
+    ),
     l(AssertType::Type, "Type", Some("Shell is vertex shell")),
     l(AssertType::Pointer, "Null", Some("Edgeuse is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse points back to edgeuse")),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse points back to edgeuse"),
+    ),
     l(AssertType::Pointer, "Null", Some("Edgeuse is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse points back to edgeuse")),
-    l(AssertType::Points, "Point", Some("Edge endpoints within face domain")),
-    l(AssertType::Points, "Point", Some("Edge endpoints within face domain")),
-    l(AssertType::Points, "Point", Some("Edge endpoints within face domain")),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse points back to edgeuse"),
+    ),
+    l(
+        AssertType::Points,
+        "Point",
+        Some("Edge endpoints within face domain"),
+    ),
+    l(
+        AssertType::Points,
+        "Point",
+        Some("Edge endpoints within face domain"),
+    ),
+    l(
+        AssertType::Points,
+        "Point",
+        Some("Edge endpoints within face domain"),
+    ),
     l(AssertType::Pointer, "Null", Some("Vertexuse is non-Null")),
-    l(AssertType::Type, "Type", Some("Vertexuse is SmEdgeuse_TYPE) ")),
-    l(AssertType::Pointer, "Pointer", Some("Vertexuse points back to edgeuse) ")),
-    l(AssertType::Pointer, "Pointer", Some("Radial partner points back to edgeuse) ")),
-    l(AssertType::Pointer, "Pointer", Some("Mate partner points back to edgeuse) ")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse and mate share loop")),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("Vertexuse is SmEdgeuse_TYPE) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Vertexuse points back to edgeuse) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Radial partner points back to edgeuse) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Mate partner points back to edgeuse) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse and mate share loop"),
+    ),
     l(AssertType::Pointer, "Null", Some("Faceuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Faceuse mate is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("faceuse and mate share same face")),
-    l(AssertType::Values, "Tolerance", Some("Vertex tolerance relative to brep tolerance")),
-    l(AssertType::Values, "Tolerance", Some("Vertex tolerance relative to brep tolerance")),
-    l(AssertType::Pointer, "Pointer", Some("Vertexuse points back to vertex) ")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse mate is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("faceuse and mate share same face"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Vertex tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Values,
+        "Tolerance",
+        Some("Vertex tolerance relative to brep tolerance"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Vertexuse points back to vertex) "),
+    ),
     l(AssertType::Pointer, "Null", Some("Shell is non-Null")),
-    l(AssertType::Type, "Type", Some("Shell type is SmVertexuse_TYPE) ) ")),
-    l(AssertType::Pointer, "Pointer", Some("Shell points back to vertexuse")),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("Shell type is SmVertexuse_TYPE) ) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Shell points back to vertexuse"),
+    ),
     l(AssertType::Pointer, "Null", Some("Loopuse is non-Null")),
-    l(AssertType::Type, "Type", Some("Loopuse type is SmVertexuse_TYPE) ) ")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse points back to vertexuse")),
+    l(
+        AssertType::Type,
+        "Type",
+        Some("Loopuse type is SmVertexuse_TYPE) ) "),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse points back to vertexuse"),
+    ),
     l(AssertType::Pointer, "Null", Some("Edgeuse is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuse points back to vertexuse")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse edge is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Shell region points back to region")),
-    l(AssertType::Pointer, "Pointer", Some("Face shell points back to shell")),
-    l(AssertType::Size, "Size", Some("Composite edges has at least two edges")),
-    l(AssertType::Pointer, "Pointer", Some("Radial edgeuse is next edgeuse")),
-    l(AssertType::Pointer, "Pointer", Some("Edgeuses share same region")),
-    l(AssertType::Direction, "Orient", Some("Edgeuse orientation opposite to pair")),
-    l(AssertType::Direction, "Orient", Some("Edgeuse orientation same to pair")),
-    l(AssertType::Direction, "Orient", Some("Edgeuse orientation the same")),
-    l(AssertType::Direction, "Orient", Some("Loopuse orientation the same")),
-    l(AssertType::Direction, "Orient", Some("Loopuse orientation opposite")),
-    l(AssertType::Direction, "Orient", Some("Loopuse orientation the same")),
-    l(AssertType::Direction, "Orient", Some("Loopuse orientation opposite")),
-    l(AssertType::Pointer, "Pointer", Some("Primary loopuse on primary faceuse")),
-    l(AssertType::Pointer, "Pointer", Some("Faceuse shell contains faceuse")),
-    l(AssertType::Pointer, "Pointer", Some("Faceuse shell contains faceuse")),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuse points back to vertexuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse edge is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Shell region points back to region"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Face shell points back to shell"),
+    ),
+    l(
+        AssertType::Size,
+        "Size",
+        Some("Composite edges has at least two edges"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Radial edgeuse is next edgeuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Edgeuses share same region"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Edgeuse orientation opposite to pair"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Edgeuse orientation same to pair"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Edgeuse orientation the same"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Loopuse orientation the same"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Loopuse orientation opposite"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Loopuse orientation the same"),
+    ),
+    l(
+        AssertType::Direction,
+        "Orient",
+        Some("Loopuse orientation opposite"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Primary loopuse on primary faceuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Faceuse shell contains faceuse"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Faceuse shell contains faceuse"),
+    ),
     l(AssertType::Pointer, "Null", Some("Loopuse is non-Null")),
     l(AssertType::Pointer, "Null", Some("Loopuse is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Primary loopuse edgeuses are mated to the mate loopuse edgeuses")),
-    l(AssertType::Pointer, "Null", Some("Brep context is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Brep infinite region is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Brep face list head is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Brep edge list head is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Brep vertex list head is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Region owner is non-Null")),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Primary loopuse edgeuses are mated to the mate loopuse edgeuses"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Brep context is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Brep infinite region is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Brep face list head is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Brep edge list head is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Brep vertex list head is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Region owner is non-Null"),
+    ),
     l(AssertType::Pointer, "Null", Some("Shell owner is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Shell owned-use list is non-Null")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Shell owned-use list is non-Null"),
+    ),
     l(AssertType::Pointer, "Null", Some("Face owner is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Face surface is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Face primary faceuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Faceuse face is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Faceuse mate is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Faceuse shell owner is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Faceuse first loopuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loop primary loopuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loopuse loop is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loopuse mate is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loopuse faceuse owner is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loopuse start edgeuse or vertexuse is non-Null")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Face surface is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Face primary faceuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse face is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse mate is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse shell owner is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Faceuse first loopuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loop primary loopuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loopuse loop is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loopuse mate is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loopuse faceuse owner is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loopuse start edgeuse or vertexuse is non-Null"),
+    ),
     l(AssertType::Pointer, "Null", Some("Edge owner is non-Null")),
     l(AssertType::Pointer, "Null", Some("Edge curve is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edge primary edgeuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse owning edge is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse vertexuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse shell or loopuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loop edgeuse CCW neighbor is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Loop edgeuse CW neighbor is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse next radial-list neighbor is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Edgeuse last radial-list neighbor is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Vertex owner is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Vertex first vertexuse is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Vertexuse owning vertex is non-Null")),
-    l(AssertType::Pointer, "Null", Some("Vertexuse shell, loopuse, or edgeuse is non-Null")),
-    l(AssertType::Pointer, "Pointer", Some("Loopuse edgeuse CCW walk closed")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edge primary edgeuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse owning edge is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse vertexuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse shell or loopuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loop edgeuse CCW neighbor is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Loop edgeuse CW neighbor is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse next radial-list neighbor is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Edgeuse last radial-list neighbor is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Vertex owner is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Vertex first vertexuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Vertexuse owning vertex is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("Vertexuse shell, loopuse, or edgeuse is non-Null"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Pointer",
+        Some("Loopuse edgeuse CCW walk closed"),
+    ),
 ];
 
 /// `sAssertValidateTolerances_list` (`source/SMLib/src/SmBrep.cpp`).
 pub const VALIDATE_TOLERANCES: &[AssertReportLabel] = &[
-    l(AssertType::Geometric, "Bad Gap", Some("Edge/Vertex gap across Edgeuse start larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("Vertex/Face gap across Edgeuse start larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("Edge/Vertex gap across Edgeuse end larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("Vertex/Face gap across Edgeuse end larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("Edge/Surface gap across Edgeuse larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("Edge/UVTrimCurve gap across Edgeuse larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("UVTrimCurve/Vertex gap across Edgeuse start larger than tol")),
-    l(AssertType::Geometric, "Bad Gap", Some("UVTrimCurve/Vertex gap across Edgeuse end larger than tol")),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Edge/Vertex gap across Edgeuse start larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Vertex/Face gap across Edgeuse start larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Edge/Vertex gap across Edgeuse end larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Vertex/Face gap across Edgeuse end larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Edge/Surface gap across Edgeuse larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("Edge/UVTrimCurve gap across Edgeuse larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("UVTrimCurve/Vertex gap across Edgeuse start larger than tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Gap",
+        Some("UVTrimCurve/Vertex gap across Edgeuse end larger than tol"),
+    ),
 ];
 
 /// `sAssertCoincidentTopology_list` (`source/SMLib/src/SmBrep.cpp`).
 pub const COINCIDENT_TOPOLOGY: &[AssertReportLabel] = &[
-    l(AssertType::Geometric, "Bad Coincident Vertex", Some("Vertex pair is coincident, it's likely this Brep should be sent to Stitch()")),
-    l(AssertType::Geometric, "Bad Coincident   Edge", Some("Edge   pair is coincident, it's likely this Brep should be sent to Stitch()")),
-    l(AssertType::Geometric, "Bad Coincident   Face", Some("Face   pair is coincident, it's likely this Brep should be sent to Stitch()")),
+    l(
+        AssertType::Geometric,
+        "Bad Coincident Vertex",
+        Some("Vertex pair is coincident, it's likely this Brep should be sent to Stitch()"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Coincident   Edge",
+        Some("Edge   pair is coincident, it's likely this Brep should be sent to Stitch()"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Coincident   Face",
+        Some("Face   pair is coincident, it's likely this Brep should be sent to Stitch()"),
+    ),
     l(
         AssertType::Geometric,
         "Bad Vertex/Edge Connection",
-        Some("Vertex not connected to nearby Edge, it's likely this Brep should be sent to Stitch()"),
+        Some(
+            "Vertex not connected to nearby Edge, it's likely this Brep should be sent to Stitch()",
+        ),
     ),
     l(
         AssertType::Geometric,
         "Bad Vertex/Face Connection",
-        Some("Vertex not connected to nearby Face, it's likely this Brep should be sent to Stitch()"),
+        Some(
+            "Vertex not connected to nearby Face, it's likely this Brep should be sent to Stitch()",
+        ),
     ),
     l(
         AssertType::Geometric,
         "Bad Edge/Face   Connection",
-        Some("Edge   not connected to nearby Face, it's likely this Brep should be sent to Stitch()"),
+        Some(
+            "Edge   not connected to nearby Face, it's likely this Brep should be sent to Stitch()",
+        ),
     ),
 ];
 
 /// `sAssertSubTopology_list` (`source/SMLib/src/SmBrep.cpp`).
 pub const SUB_TOPOLOGY: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Bad Region", Some("Region failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad Shell", Some("Shell  failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad Face", Some("Face   failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad CFace", Some("CFace  failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad Loop", Some("Loop   failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad Edge", Some("Edge   failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad CEdge", Some("CEdge  failed AssertValid during AssertSubTopology call")),
-    l(AssertType::Pointer, "Bad Vertex", Some("Vertex failed AssertValid during AssertSubTopology call")),
+    l(
+        AssertType::Pointer,
+        "Bad Region",
+        Some("Region failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Shell",
+        Some("Shell  failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Face",
+        Some("Face   failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad CFace",
+        Some("CFace  failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Loop",
+        Some("Loop   failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Edge",
+        Some("Edge   failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad CEdge",
+        Some("CEdge  failed AssertValid during AssertSubTopology call"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Vertex",
+        Some("Vertex failed AssertValid during AssertSubTopology call"),
+    ),
 ];
 
 /// `sAssertEdge_list` (`source/SMLib/src/SmEdge.cpp`).
 pub const EDGE: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Bad Curve", Some("m_pCurve is NULL")),
-    l(AssertType::Pointer, "Bad Context", Some("Edge and m_pCurve have different contexts")),
-    l(AssertType::Domain, "Bad Domain", Some("Edge m_vInterval not contained in m_pCurve->NaturalInterval")),
-    l(AssertType::Pointer, "Bad Primary EU", Some("Edge m_pList (its primary EU) is NULL")),
-    l(AssertType::NestedTest, "Bad SubTopology", Some("An Edge SubTopology Vertex failed its AssertValid check")),
-    l(AssertType::Geometric, "Bad Edge Tol", Some("Edge Tolerance less than Brep Tol")),
-    l(AssertType::Geometric, "Bad Edge Tol", Some("Edge Tolerance greater than 1000 times Brep Tol")),
-    l(AssertType::Geometric, "Bad Edge Length", Some("Edge Length less than Edge tolerance")),
-    l(AssertType::Topological, "Bad Edgeuse TYPE", Some("Edgeuse of Manifold or Spine Edge is not TYPE SmLoopuse_TYPE")),
-    l(AssertType::Angle, "Bad Sector Ang Sequence", Some("An Edge->Edgeuse/RadialEdgeuse pair of radial angles do not increase monotonically")),
-    l(AssertType::Angle, "Bad Radial AngleDeg", Some("An Edge->Edgeuse/PrimaryEdgeuse sector AngleDeg not computed from 0.0 to 360.0")),
-    l(AssertType::Topological, "Bad Vertex Ptrs", Some("Not all Edge->Edgeuse->Vertexuse->Vertices map to the same two vertices")),
-    l(AssertType::Geometric, "Bad Edge Tol", Some("stored Vertex ZoneTol not equal the SmTol::Consistent Tolerance Model value")),
-    l(AssertType::Geometric, "Bad Edge loc", Some("Edge not within XSectTol3d of all Face->Surfaces")),
-    l(AssertType::Direction, "Bad Edgeuse Orientations", Some("Edgeuses do not follow same-opposite-same-opposite ordering")),
-    l(AssertType::Pointer, "Edge Vertex Cnt", Some("Closed edges must have one vertex, open edges 2")),
-    l(AssertType::Geometric, "Edge/Vertex Gap", Some("start edge/vertex gap must be less than edge + vertex tolerance")),
-    l(AssertType::Geometric, "Edge/Vertex Gap", Some("end edge/vertex gap must be less than edge + vertex tolerance")),
+    l(
+        AssertType::Pointer,
+        "Bad Context",
+        Some("Edge and m_pCurve have different contexts"),
+    ),
+    l(
+        AssertType::Domain,
+        "Bad Domain",
+        Some("Edge m_vInterval not contained in m_pCurve->NaturalInterval"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad Primary EU",
+        Some("Edge m_pList (its primary EU) is NULL"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Bad SubTopology",
+        Some("An Edge SubTopology Vertex failed its AssertValid check"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Edge Tol",
+        Some("Edge Tolerance less than Brep Tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Edge Tol",
+        Some("Edge Tolerance greater than 1000 times Brep Tol"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Edge Length",
+        Some("Edge Length less than Edge tolerance"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad Edgeuse TYPE",
+        Some("Edgeuse of Manifold or Spine Edge is not TYPE SmLoopuse_TYPE"),
+    ),
+    l(
+        AssertType::Angle,
+        "Bad Sector Ang Sequence",
+        Some("An Edge->Edgeuse/RadialEdgeuse pair of radial angles do not increase monotonically"),
+    ),
+    l(
+        AssertType::Angle,
+        "Bad Radial AngleDeg",
+        Some("An Edge->Edgeuse/PrimaryEdgeuse sector AngleDeg not computed from 0.0 to 360.0"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad Vertex Ptrs",
+        Some("Not all Edge->Edgeuse->Vertexuse->Vertices map to the same two vertices"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Edge Tol",
+        Some("stored Vertex ZoneTol not equal the SmTol::Consistent Tolerance Model value"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Edge loc",
+        Some("Edge not within XSectTol3d of all Face->Surfaces"),
+    ),
+    l(
+        AssertType::Direction,
+        "Bad Edgeuse Orientations",
+        Some("Edgeuses do not follow same-opposite-same-opposite ordering"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Edge Vertex Cnt",
+        Some("Closed edges must have one vertex, open edges 2"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Edge/Vertex Gap",
+        Some("start edge/vertex gap must be less than edge + vertex tolerance"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Edge/Vertex Gap",
+        Some("end edge/vertex gap must be less than edge + vertex tolerance"),
+    ),
 ];
 
 /// `sAssertFace_list` (`source/SMLib/src/SmFace.cpp`).
@@ -890,11 +1964,7 @@ pub const FACE: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Edge Vertex Cnt", Some("Closed edges must have one vertex, open edges 2")),
     l(AssertType::Geometric, "Edge/Vertex Gap", Some("start edge/vertex gap must be less than edge + vertex tolerance")),
     l(AssertType::Geometric, "Edge/Vertex Gap", Some("end edge/vertex gap must be less than edge + vertex tolerance")),
-    l(
-        AssertType::Pointer,
-        "vertexuse/faceuse",
-        Some("Vertexuse must connect to Faceuse for LoopuseTypes and an EdgeuseTypes not connected to wires"),
-    ),
+    l(AssertType::Pointer, "vertexuse/faceuse", Some("Vertexuse must connect to Faceuse for LoopuseTypes and an EdgeuseTypes not connected to wires")),
     l(AssertType::Geometric, "Face->Vertex", Some("Every Face->Vertex must classify back to the face")),
     l(AssertType::Pointer, "Face->Vertex", Some("Every Face->Vertex must connect back to the face at least once")),
     l(AssertType::Pointer, "Face->Loop", Some("Face->EdgeLoopuse must have at least 1 edgeuse and Face->VertexLoopuses must have no edgesuses")),
@@ -927,51 +1997,166 @@ pub const FACE: &[AssertReportLabel] = &[
 
 /// `sAssertCurveClassification_list` (`source/SMLib/src/SmCurveClass.cpp`).
 pub const CURVE_CLASSIFICATION: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Bad m_cpCurve", Some("m_cpCurve is NULL")),
-    l(AssertType::Flag, "Bad CurrentCrvFlag Value", Some("m_bIsCurveCurrent must equal 0 or 1")),
-    l(AssertType::Size, "Bad IvlArray Size", Some("m_lSize Not <= m_lMaxSize")),
-    l(AssertType::Size, "Bad IvlArray Ptr", Some("When m_lSize > 0, m_pData must be nonNULL")),
-    l(AssertType::Flag, "Bad TangencyFlag Value", Some("m_bIgnoreTangency must equal 0 or 1")),
-    l(AssertType::Values, "Bad 1st Ivl Min Value", Some("CrvClassif->Ivl->Min Value != 1st CrvIvl->Ivl->Min Value")),
-    l(AssertType::Values, "Bad last Ivl Max Value", Some("CrvClassif->Ivl->Max Value != 1st CrvIvl->Ivl->Max Value")),
-    l(AssertType::Values, "MisMatched Ivl bound Values", Some("some CrvIvl[i]->Ivl->Max Value != CrvIvl[i+1]->Ivl->Min Value")),
-    l(AssertType::Pointer, "Missing DoingFillet Data", Some("When DoingFillet, m_cpOtherClassification must be nonNULL")),
-    l(AssertType::Flag, "Bad m_bTgtLoopsOnly Value", Some("m_bTgtLoopsOnly must be 0 or 1")),
-    l(AssertType::Pointer, "Bad m_pTgtLoop value", Some("a Loop of m_sTgtLoops list is not a Loop of m_cpFace")),
-    l(AssertType::Flag, "Bad m_bOKToSetTolerance Val", Some("m_bOKToSetTolerance must be 0 or 1")),
+    l(
+        AssertType::Pointer,
+        "Bad m_cpCurve",
+        Some("m_cpCurve is NULL"),
+    ),
+    l(
+        AssertType::Flag,
+        "Bad CurrentCrvFlag Value",
+        Some("m_bIsCurveCurrent must equal 0 or 1"),
+    ),
+    l(
+        AssertType::Size,
+        "Bad IvlArray Size",
+        Some("m_lSize Not <= m_lMaxSize"),
+    ),
+    l(
+        AssertType::Size,
+        "Bad IvlArray Ptr",
+        Some("When m_lSize > 0, m_pData must be nonNULL"),
+    ),
+    l(
+        AssertType::Flag,
+        "Bad TangencyFlag Value",
+        Some("m_bIgnoreTangency must equal 0 or 1"),
+    ),
+    l(
+        AssertType::Values,
+        "Bad 1st Ivl Min Value",
+        Some("CrvClassif->Ivl->Min Value != 1st CrvIvl->Ivl->Min Value"),
+    ),
+    l(
+        AssertType::Values,
+        "Bad last Ivl Max Value",
+        Some("CrvClassif->Ivl->Max Value != 1st CrvIvl->Ivl->Max Value"),
+    ),
+    l(
+        AssertType::Values,
+        "MisMatched Ivl bound Values",
+        Some("some CrvIvl[i]->Ivl->Max Value != CrvIvl[i+1]->Ivl->Min Value"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Missing DoingFillet Data",
+        Some("When DoingFillet, m_cpOtherClassification must be nonNULL"),
+    ),
+    l(
+        AssertType::Flag,
+        "Bad m_bTgtLoopsOnly Value",
+        Some("m_bTgtLoopsOnly must be 0 or 1"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad m_pTgtLoop value",
+        Some("a Loop of m_sTgtLoops list is not a Loop of m_cpFace"),
+    ),
+    l(
+        AssertType::Flag,
+        "Bad m_bOKToSetTolerance Val",
+        Some("m_bOKToSetTolerance must be 0 or 1"),
+    ),
 ];
 
 /// `sAssertCurveInterval_list` (`source/SMLib/src/SmCurveClass.cpp`).
-pub const CURVE_INTERVAL: &[AssertReportLabel] =
-    &[l(AssertType::Pointer, "Bad CurveClass BackPtr", Some("m_pCurveClassification back pointer must be nonNULL"))];
+pub const CURVE_INTERVAL: &[AssertReportLabel] = &[l(
+    AssertType::Pointer,
+    "Bad CurveClass BackPtr",
+    Some("m_pCurveClassification back pointer must be nonNULL"),
+)];
 
 /// `sAssertPointClassification_list` (`source/SMLib/src/SmPointClass.cpp`).
 pub const POINT_CLASSIFICATION: &[AssertReportLabel] = &[
-    l(AssertType::Values, "Bad m_ePointClass", Some("m_ePointClass == SM_PC_UNKNOWN when m_pObject != NULL")),
-    l(AssertType::Values, "Uninit SrcZoneTol3d", Some("m_sSrcZoneTol3d is Uninit")),
-    l(AssertType::Values, "Bad SrcZoneTol3d", Some("m_sSrcZoneTol3d is less than SM_EFF_ZERO")),
+    l(
+        AssertType::Values,
+        "Bad m_ePointClass",
+        Some("m_ePointClass == SM_PC_UNKNOWN when m_pObject != NULL"),
+    ),
+    l(
+        AssertType::Values,
+        "Uninit SrcZoneTol3d",
+        Some("m_sSrcZoneTol3d is Uninit"),
+    ),
+    l(
+        AssertType::Values,
+        "Bad SrcZoneTol3d",
+        Some("m_sSrcZoneTol3d is less than SM_EFF_ZERO"),
+    ),
 ];
 
 /// `sAssertTopology_list` (`source/SMLib/src/SmTopology.cpp`).
 pub const TOPOLOGY: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Owner", Some("m_pListOwner is in list")),
-    l(AssertType::Pointer, "Context", Some("m_pListOwner shares the same context")),
-    l(AssertType::Mark, "Mark", Some("m_lMark is less than context mark")),
-    l(AssertType::Mark, "Mark2", Some("m_lMark2 is less than context mark2")),
-    l(AssertType::Mark, "Mark3", Some("m_lMark3 is less than context mark3")),
-    l(AssertType::Pointer, "Equal Domain", Some("m_pNext is non-NULL")),
-    l(AssertType::Pointer, "Equal Domain", Some("m_pLast is non-NULL")),
-    l(AssertType::Pointer, "Linked List", Some("Circularly linked list corruption")),
-    l(AssertType::Pointer, "Counts", Some("Incorrect m_pList count")),
+    l(
+        AssertType::Pointer,
+        "Owner",
+        Some("m_pListOwner is in list"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pListOwner shares the same context"),
+    ),
+    l(
+        AssertType::Mark,
+        "Mark",
+        Some("m_lMark is less than context mark"),
+    ),
+    l(
+        AssertType::Mark,
+        "Mark2",
+        Some("m_lMark2 is less than context mark2"),
+    ),
+    l(
+        AssertType::Mark,
+        "Mark3",
+        Some("m_lMark3 is less than context mark3"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Equal Domain",
+        Some("m_pNext is non-NULL"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Equal Domain",
+        Some("m_pLast is non-NULL"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Linked List",
+        Some("Circularly linked list corruption"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Counts",
+        Some("Incorrect m_pList count"),
+    ),
 ];
 
 /// `sAssertOwningTopology_list` (`source/SMLib/src/SmOwningTopology.cpp`).
 pub const OWNING_TOPOLOGY: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Null", Some("pTgt linked list is Non-NULL")),
-    l(AssertType::Pointer, "Back Pointer", Some("pTgt back pointer is valid")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("pTgt linked list is Non-NULL"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Back Pointer",
+        Some("pTgt back pointer is valid"),
+    ),
     l(AssertType::Pointer, "Owner", Some("pTgt owner is valid")),
-    l(AssertType::Pointer, "List Length", Some("pTgt->m_pNext == pStart")),
-    l(AssertType::Pointer, "Context", Some("pTgt shares the same context")),
+    l(
+        AssertType::Pointer,
+        "List Length",
+        Some("pTgt->m_pNext == pStart"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("pTgt shares the same context"),
+    ),
 ];
 
 /// `sAssertEdgeuse_list` (`source/SMLib/src/SmEdgeuse.cpp`).
@@ -1008,8 +2193,16 @@ pub const EDGEUSE: &[AssertReportLabel] = &[
 
 /// `sAssertFaceuse_list` (`source/SMLib/src/SmFaceuse.cpp`).
 pub const FACEUSE: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Context", Some("m_pF shares the same context")),
-    l(AssertType::Pointer, "Context", Some("m_pFUMate shares the same context")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pF shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pFUMate shares the same context"),
+    ),
 ];
 
 /// `sAssertVertexuse_list` (`source/SMLib/src/SmVertexuse.cpp`).
@@ -1018,35 +2211,35 @@ pub const VERTEXUSE: &[AssertReportLabel] = &[
     l(AssertType::Type, "Bad Type Value", Some("this Vertexuse->m_tVertexuseType does not match the m_pSorLUorEU->m_tObjType value")),
     l(AssertType::Cache, "Bad Vertex/Edge Cache", Some("Vertexuse cached Vertex/Edge Gap value is stale")),
     l(AssertType::Cache, "Bad Vertex/Face Cache", Some("Vertexuse cached Vertex/Face Gap value is stale")),
-    l(
-        AssertType::Geometric,
-        "Bad Gap or Orientation",
-        Some("Vertexuse->Sector has UV and 3d gaps exceeding XSectTol or Sector nearby interior not inside FaceSrf->UVDomain"),
-    ),
+    l(AssertType::Geometric, "Bad Gap or Orientation", Some("Vertexuse->Sector has UV and 3d gaps exceeding XSectTol or Sector nearby interior not inside FaceSrf->UVDomain")),
     l(AssertType::Topological, "Bad Missing Seam", Some("Vertexuse->Sector contains a FaceSrf->Seam not marked by SeamEdge")),
-    l(
-        AssertType::Pointer,
-        "vertexuse/faceuse",
-        Some("Vertexuse must connect to Faceuse for LoopuseTypes and an EdgeuseTypes not connected to wires"),
-    ),
+    l(AssertType::Pointer, "vertexuse/faceuse", Some("Vertexuse must connect to Faceuse for LoopuseTypes and an EdgeuseTypes not connected to wires")),
 ];
 
 /// `sAssertVertex_list` (`source/SMLib/src/SmVertex.cpp`).
 pub const VERTEX: &[AssertReportLabel] = &[
-    l(AssertType::Geometric, "Bad Vertex Tol", Some("stored Vertex ZoneTol not equal the SmTol::Consistent Tolerance Model value")),
-    l(AssertType::Geometric, "Bad Vertex Gap", Some("Vertex-Face Gap exceeds XSectTol3d for one (or more) Faces")),
-    l(AssertType::Topological, "Bad Topology", Some("Related TopologyGraph Ptrs are not consistent for all Vertex->Vertexuses.")),
+    l(
+        AssertType::Geometric,
+        "Bad Vertex Tol",
+        Some("stored Vertex ZoneTol not equal the SmTol::Consistent Tolerance Model value"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Bad Vertex Gap",
+        Some("Vertex-Face Gap exceeds XSectTol3d for one (or more) Faces"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad Topology",
+        Some("Related TopologyGraph Ptrs are not consistent for all Vertex->Vertexuses."),
+    ),
 ];
 
 /// `sAssertLoop_list` (`source/SMLib/src/SmLoop.cpp`).
 pub const LOOP: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Bad Context", Some("Loop and m_pLU have different contexts")),
     l(AssertType::NestedTest, "Bad SubTopology", Some("A Loop SubTopology Edge or Vertex object failed its AssertValid checks")),
-    l(
-        AssertType::Geometric,
-        "Bad Loop Orient",
-        Some("A UpperLoopuse->Edgeuse's 'Inside' is Outside Surface Natural Boundary - loop may have wrong orientation"),
-    ),
+    l(AssertType::Geometric, "Bad Loop Orient", Some("A UpperLoopuse->Edgeuse's 'Inside' is Outside Surface Natural Boundary - loop may have wrong orientation")),
     l(AssertType::Pointer, "Face->Loop", Some("Face->EdgeLoopuse must have at least 1 edgeuse and Face->VertexLoopuses must have no edgesuses")),
     l(AssertType::Pointer, "Face->Loop", Some("Every loop->Loopuse->Edge must by used by both loop->loopuses")),
     l(AssertType::Pointer, "Face->Loop", Some("both loop->loopuses must connect to the same number of loop->edges")),
@@ -1055,68 +2248,212 @@ pub const LOOP: &[AssertReportLabel] = &[
 
 /// `sAssertLoopuse_list` (`source/SMLib/src/SmLoopuse.cpp`).
 pub const LOOPUSE: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "MisMatched Context ptrs", Some("Loopuse and member m_pL contexts differ")),
-    l(AssertType::Pointer, "MisMatched Context ptrs", Some("Loopuse and member m_pLUMate contexts differ")),
-    l(AssertType::Pointer, "MisMatched Context ptrs", Some("Loopuse and member m_pEUorVU contexts differ")),
-    l(AssertType::Topological, "No Edgeuse or Vertexuse", Some("When Loopuse is used in a Faceuse, it must have a Vertexuse or Edgeuse")),
-    l(AssertType::Topological, "Bad Missing Seam", Some("a Loop->Vertexuse->Sector contains a FaceSrf->Seam not marked by SeamEdge")),
-    l(AssertType::Geometric, "Edgeuses out of tolerance", Some("Gaps between Loopuse Edgeuses are greater than XSectTol3d")),
+    l(
+        AssertType::Pointer,
+        "MisMatched Context ptrs",
+        Some("Loopuse and member m_pL contexts differ"),
+    ),
+    l(
+        AssertType::Pointer,
+        "MisMatched Context ptrs",
+        Some("Loopuse and member m_pLUMate contexts differ"),
+    ),
+    l(
+        AssertType::Pointer,
+        "MisMatched Context ptrs",
+        Some("Loopuse and member m_pEUorVU contexts differ"),
+    ),
+    l(
+        AssertType::Topological,
+        "No Edgeuse or Vertexuse",
+        Some("When Loopuse is used in a Faceuse, it must have a Vertexuse or Edgeuse"),
+    ),
+    l(
+        AssertType::Topological,
+        "Bad Missing Seam",
+        Some("a Loop->Vertexuse->Sector contains a FaceSrf->Seam not marked by SeamEdge"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Edgeuses out of tolerance",
+        Some("Gaps between Loopuse Edgeuses are greater than XSectTol3d"),
+    ),
 ];
 
 /// `sAssertRegion_list` (`source/SMLib/src/SmRegion.cpp`).
-pub const REGION: &[AssertReportLabel] = &[l(
-    AssertType::NestedTest,
-    "Bad SubTopology",
-    Some("A Region SubTopology Shell, Face, Loop, Edge, or Vertex object failed its AssertValid checks"),
-)];
+pub const REGION: &[AssertReportLabel] = &[
+    l(AssertType::NestedTest, "Bad SubTopology", Some("A Region SubTopology Shell, Face, Loop, Edge, or Vertex object failed its AssertValid checks")),
+];
 
 /// `sAssertShell_list` (`source/SMLib/src/SmShell.cpp`).
 pub const SHELL: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Pointer", Some("m_pList is non-NULL")),
-    l(AssertType::Size, "SmVertexuse_TYPE", Some("sShellVertices has one vertex")),
-    l(AssertType::Size, "SmVertexuse_TYPE", Some("sWireEdges is empty ")),
-    l(AssertType::Size, "SmVertexuse_TYPE", Some("sShellFaceuses is empty ")),
-    l(AssertType::Pointer, "SmVertexuse_TYPE", Some("pVu share same context")),
-    l(AssertType::Type, "SmVertexuse_TYPE", Some("pVu is vertexuse type")),
-    l(AssertType::Pointer, "SmVertexuse_TYPE", Some("pVU->m_pSorLUorEU points back to this")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu1 shares the same context")),
-    l(AssertType::Type, "SmEdgeuse_TYPE", Some("pEu1 is edgeuse type")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu1->m_pSorLU points back to this")),
-    l(AssertType::Size, "SmEdgeuse_TYPE", Some("sShellVertices is empty")),
-    l(AssertType::Size, "SmEdgeuse_TYPE", Some("sShellFaceuses is empty")),
-    l(AssertType::Size, "SmEdgeuse_TYPE", Some("sEdgeuses1 and sEdgeuses2 share the same size")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu1 shares same context")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu2 shares same context")),
+    l(
+        AssertType::Size,
+        "SmVertexuse_TYPE",
+        Some("sShellVertices has one vertex"),
+    ),
+    l(
+        AssertType::Size,
+        "SmVertexuse_TYPE",
+        Some("sWireEdges is empty "),
+    ),
+    l(
+        AssertType::Size,
+        "SmVertexuse_TYPE",
+        Some("sShellFaceuses is empty "),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmVertexuse_TYPE",
+        Some("pVu share same context"),
+    ),
+    l(
+        AssertType::Type,
+        "SmVertexuse_TYPE",
+        Some("pVu is vertexuse type"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmVertexuse_TYPE",
+        Some("pVU->m_pSorLUorEU points back to this"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu1 shares the same context"),
+    ),
+    l(
+        AssertType::Type,
+        "SmEdgeuse_TYPE",
+        Some("pEu1 is edgeuse type"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu1->m_pSorLU points back to this"),
+    ),
+    l(
+        AssertType::Size,
+        "SmEdgeuse_TYPE",
+        Some("sShellVertices is empty"),
+    ),
+    l(
+        AssertType::Size,
+        "SmEdgeuse_TYPE",
+        Some("sShellFaceuses is empty"),
+    ),
+    l(
+        AssertType::Size,
+        "SmEdgeuse_TYPE",
+        Some("sEdgeuses1 and sEdgeuses2 share the same size"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu1 shares same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu2 shares same context"),
+    ),
     l(AssertType::Type, "SmEdgeuse_TYPE", Some("pEu1 is edgeuse")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu1->m_pSorLU points back to this")),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu1->m_pSorLU points back to this"),
+    ),
     l(AssertType::Type, "SmEdgeuse_TYPE", Some("pEu2 is edgeuse ")),
-    l(AssertType::Pointer, "SmEdgeuse_TYPE", Some("pEu2->m_pSorLU points back to this ")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("pFu shares the same context")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("pFu->m_pListOwner points back to this")),
-    l(AssertType::Size, "SmFaceuse_TYPE", Some("sFaceuses1 and sFaceuses2 are equal")),
-    l(AssertType::Size, "SmFaceuse_TYPE", Some("sShellFaceuses and sFaceuses2 are equal ")),
-    l(AssertType::Size, "SmFaceuse_TYPE", Some("sShellVertices is empty ")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("sFaceuses1 shares the same context")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("sFaceuses1->GetShell() points back to this")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("sFaceuses2[ii]->GetShell() points back to this")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("pEu shares the same context")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("pShellRadial points back to this")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("pEu and pEuRadial share the same edge")),
+    l(
+        AssertType::Pointer,
+        "SmEdgeuse_TYPE",
+        Some("pEu2->m_pSorLU points back to this "),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("pFu shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("pFu->m_pListOwner points back to this"),
+    ),
+    l(
+        AssertType::Size,
+        "SmFaceuse_TYPE",
+        Some("sFaceuses1 and sFaceuses2 are equal"),
+    ),
+    l(
+        AssertType::Size,
+        "SmFaceuse_TYPE",
+        Some("sShellFaceuses and sFaceuses2 are equal "),
+    ),
+    l(
+        AssertType::Size,
+        "SmFaceuse_TYPE",
+        Some("sShellVertices is empty "),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("sFaceuses1 shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("sFaceuses1->GetShell() points back to this"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("sFaceuses2[ii]->GetShell() points back to this"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("pEu shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("pShellRadial points back to this"),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("pEu and pEuRadial share the same edge"),
+    ),
     l(AssertType::Distance, "SmFaceuse_TYPE", Some("dDist < dTol")),
-    l(AssertType::Direction, "SmFaceuse_TYPE", Some("sThisEuTangent == -sRadialTangent")),
-    l(AssertType::Angle, "SmFaceuse_TYPE", Some("dNormAngle = dBiAngle - Pi")),
-    l(AssertType::NestedTest, "Bad SubTopology", Some("A Shell SubTopology Face, Loop, Edge, or Vertex object failed its AssertValid checks")),
-    l(AssertType::Pointer, "SmFaceuse_TYPE", Some("Faceuse->Loopuse is NULL")),
+    l(
+        AssertType::Direction,
+        "SmFaceuse_TYPE",
+        Some("sThisEuTangent == -sRadialTangent"),
+    ),
+    l(
+        AssertType::Angle,
+        "SmFaceuse_TYPE",
+        Some("dNormAngle = dBiAngle - Pi"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Bad SubTopology",
+        Some(
+            "A Shell SubTopology Face, Loop, Edge, or Vertex object failed its AssertValid checks",
+        ),
+    ),
+    l(
+        AssertType::Pointer,
+        "SmFaceuse_TYPE",
+        Some("Faceuse->Loopuse is NULL"),
+    ),
 ];
 
 /// `sAssertPolyFace_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const POLY_FACE: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Bad CPolyFace Context", Some("this PolyFace->context not the same as its owner m_pCPolyFace->context")),
-    l(
-        AssertType::Pointer,
-        "Bad CPolyFace Back Pointer",
-        Some("this PolyFace->m_pCPolyFace value equals this - it should point to a Composite PolyFace"),
-    ),
+    l(AssertType::Pointer, "Bad CPolyFace Back Pointer", Some("this PolyFace->m_pCPolyFace value equals this - it should point to a Composite PolyFace")),
     l(AssertType::List, "Bad CPolyFace List", Some("this PolyFace not in its m_pCPolyFace->PolyFace list")),
     l(AssertType::Pointer, "Bad Loop", Some("PolyFace->m_pList of PolyLoops is NULL - PolyFace should have at least 1 PolyLoop")),
     l(AssertType::Pointer, "Bad Sibling PolyFace BackPtrs", Some("PolyFace->pNext->pLast != pPolyFace")),
@@ -1128,8 +2465,16 @@ pub const POLY_FACE: &[AssertReportLabel] = &[
 
 /// `sAssertCPolyFace_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const C_POLY_FACE: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "SmCPolyFace", Some("this m_pCPolyFace shares this pointer")),
-    l(AssertType::Pointer, "Member->m_pCPolyFace", Some("CPolyFace member must point to this CPolyFace")),
+    l(
+        AssertType::Pointer,
+        "SmCPolyFace",
+        Some("this m_pCPolyFace shares this pointer"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Member->m_pCPolyFace",
+        Some("CPolyFace member must point to this CPolyFace"),
+    ),
 ];
 
 /// `sAssertPolyLoop_list` (`source/SMLib/src/SmPoly.cpp`).
@@ -1150,12 +2495,36 @@ pub const POLY_LOOP: &[AssertReportLabel] = &[
 
 /// `sAssertPolyVertex_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const POLY_VERTEX: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Empty PolyEdge List", Some("PolyVertex not attached to a PolyEdge")),
-    l(AssertType::Pointer, "Context", Some("m_pPolyEdgeList has different context than PolyVertex")),
-    l(AssertType::Geometric, "Uninit Point", Some("Uninitialized PolyVertex Point")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyVertex->pNext->pLast != pPolyVertex")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyVertex->pLast->pNext != pPolyVertex")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyVertex->Edges->m_pPolyVertex != pPolyVertex")),
+    l(
+        AssertType::Pointer,
+        "Empty PolyEdge List",
+        Some("PolyVertex not attached to a PolyEdge"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pPolyEdgeList has different context than PolyVertex"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Uninit Point",
+        Some("Uninitialized PolyVertex Point"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyVertex->pNext->pLast != pPolyVertex"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyVertex->pLast->pNext != pPolyVertex"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyVertex->Edges->m_pPolyVertex != pPolyVertex"),
+    ),
 ];
 
 /// `sAssertPolyEdge_list` (`source/SMLib/src/SmPoly.cpp`).
@@ -1174,11 +2543,7 @@ pub const POLY_EDGE: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Bad Context", Some("PolyEdge->m_pLast (CW) LoopNeighbor different context than this PolyEdge")),
     l(AssertType::Pointer, "Bad Back Pointer", Some("PolyEdge->m_pNext->m_pLast (PolyEdge->CCW->CW Loop Neighbors) != this SmPolyEdge")),
     l(AssertType::Pointer, "Bad Back Pointer", Some("PolyEdge->m_pLast->m_pNext (PolyEdge->CW->CCW Loop Neighbors) != this SmPolyEdge")),
-    l(
-        AssertType::Coincidence,
-        "Bad Coincidence",
-        Some("Zero Dihedral Angle between 2 PolyFaces across this PolyEdge and one of its Radial neighbors"),
-    ),
+    l(AssertType::Coincidence, "Bad Coincidence", Some("Zero Dihedral Angle between 2 PolyFaces across this PolyEdge and one of its Radial neighbors")),
     l(AssertType::Pointer, "Bad NULL Pointer", Some("PolyEdge->m_pNextRadialE == NULL, should be part of closed PtrLoop")),
     l(AssertType::Pointer, "Bad NULL Pointer", Some("PolyEdge->m_pLastRadialE == NULL, should be part of closed PtrLoop")),
     l(AssertType::Pointer, "Bad NULL Pointer", Some("PolyEdge->m_pNextEdgeAtV == NULL, should be part of closed PtrLoop")),
@@ -1195,128 +2560,390 @@ pub const POLY_EDGE: &[AssertReportLabel] = &[
 /// `sAssertPolyRegion_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const POLY_REGION: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Null", Some("pShell is non-NULL")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyFace->pNext->pLast != pPolyFace")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyFace->pLast->pNext != pPolyFace")),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyFace->pNext->pLast != pPolyFace"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyFace->pLast->pNext != pPolyFace"),
+    ),
 ];
 
 /// `sAssertPolyShell_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const POLY_SHELL: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Null", Some("pFace is non-NULL")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyFace->pNext->pLast != pPolyFace")),
-    l(AssertType::Pointer, "Broken BackPtrs", Some("pPolyFace->pLast->pNext != pPolyFace")),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyFace->pNext->pLast != pPolyFace"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Broken BackPtrs",
+        Some("pPolyFace->pLast->pNext != pPolyFace"),
+    ),
 ];
 
 /// `sAssertPolyBrep_list` (`source/SMLib/src/SmPoly.cpp`).
 pub const POLY_BREP: &[AssertReportLabel] = &[
-    l(AssertType::Pointer, "Context", Some("m_pPolyVertexListHead shares the same context")),
-    l(AssertType::Pointer, "Context", Some("m_pCPolyFaceListHead shares the same context")),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pPolyVertexListHead shares the same context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Context",
+        Some("m_pCPolyFaceListHead shares the same context"),
+    ),
     l(AssertType::Pointer, "Null", Some("pRegion is non-NULL")),
-    l(AssertType::Pointer, "Null", Some("NULL PolyVertexPtr in PolyVertex list")),
-    l(AssertType::Pointer, "Null", Some("NULL CPolyFace in CPolyFace list")),
-    l(AssertType::Coincidence, "Coincidence", Some("Coincident Topology")),
-    l(AssertType::Geometric, "Uniform 2d/3d", Some("Mixed 2d and 3d PolyVertex position spaces")),
-    l(AssertType::Coincidence, "Coincident PolyVerts", Some("Coincidence PolyVertices")),
-    l(AssertType::Geometric, "Intersecting PolyEdges", Some("PolyEdges intersect one another")),
-    l(AssertType::Topological, "Vertex List duplicate entry", Some("PolyVertex listed multiple times on m_pVertexListHead")),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("NULL PolyVertexPtr in PolyVertex list"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Null",
+        Some("NULL CPolyFace in CPolyFace list"),
+    ),
+    l(
+        AssertType::Coincidence,
+        "Coincidence",
+        Some("Coincident Topology"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Uniform 2d/3d",
+        Some("Mixed 2d and 3d PolyVertex position spaces"),
+    ),
+    l(
+        AssertType::Coincidence,
+        "Coincident PolyVerts",
+        Some("Coincidence PolyVertices"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Intersecting PolyEdges",
+        Some("PolyEdges intersect one another"),
+    ),
+    l(
+        AssertType::Topological,
+        "Vertex List duplicate entry",
+        Some("PolyVertex listed multiple times on m_pVertexListHead"),
+    ),
 ];
 
 /// `sTrimmingCheckLoopForMiniHourglass_list` (`source/SMLib/src/SmTrimmingTools.cpp`).
-pub const TRIMMING_CHECK_LOOP_FOR_MINI_HOURGLASS: &[AssertReportLabel] =
-    &[l(AssertType::Geometric, "Small Closed Edge", Some("Signal as a problem any closed edge whose length is less than tol"))];
+pub const TRIMMING_CHECK_LOOP_FOR_MINI_HOURGLASS: &[AssertReportLabel] = &[l(
+    AssertType::Geometric,
+    "Small Closed Edge",
+    Some("Signal as a problem any closed edge whose length is less than tol"),
+)];
 
 /// `sTrimmingCheckTessellation_list` (`source/SMLib/src/SmTrimmingTools.cpp`).
-pub const TRIMMING_CHECK_TESSELLATION: &[AssertReportLabel] =
-    &[l(AssertType::Geometric, "tessellation", Some("This face could not be tessellated by NLib "))];
+pub const TRIMMING_CHECK_TESSELLATION: &[AssertReportLabel] = &[l(
+    AssertType::Geometric,
+    "tessellation",
+    Some("This face could not be tessellated by NLib "),
+)];
 
 /// `sTrimmingCheckFace_list` (`source/SMLib/src/SmTrimmingTools.cpp`).
 pub const TRIMMING_CHECK_FACE: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Loop", Some("Face has no Loops")),
-    l(AssertType::Geometric, "UVTrimCurve", Some("Info only: Face has edges without UVTrimCurves")),
-    l(AssertType::Geometric, "Loop Orientation", Some("unable to compute loop orientation for Face Loop")),
-    l(AssertType::Geometric, "Loop Orientation", Some("Face Loop has bad orientation")),
-    l(AssertType::Geometric, "Loop Orientation", Some("Face Loop has zero area")),
+    l(
+        AssertType::Geometric,
+        "UVTrimCurve",
+        Some("Info only: Face has edges without UVTrimCurves"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Loop Orientation",
+        Some("unable to compute loop orientation for Face Loop"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Loop Orientation",
+        Some("Face Loop has bad orientation"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Loop Orientation",
+        Some("Face Loop has zero area"),
+    ),
 ];
 
 /// `sTrimmingCheckLoop_list` (`source/SMLib/src/SmTrimmingTools.cpp`).
 pub const TRIMMING_CHECK_LOOP: &[AssertReportLabel] = &[
-    l(AssertType::Geometric, "Edge/Edge Gap", Some("Gap between edge endPoints exceeds tolerance")),
-    l(AssertType::Domain, "UVEdge/UVEdge Gap", Some("too large U Dir gap between loop Edge endPoints that are not on a singularity")),
-    l(AssertType::Domain, "UVEdge/UVEdge Gap", Some("too large V Dir gap between loop Edge endPoints that are not on a singularity")),
+    l(
+        AssertType::Geometric,
+        "Edge/Edge Gap",
+        Some("Gap between edge endPoints exceeds tolerance"),
+    ),
+    l(
+        AssertType::Domain,
+        "UVEdge/UVEdge Gap",
+        Some("too large U Dir gap between loop Edge endPoints that are not on a singularity"),
+    ),
+    l(
+        AssertType::Domain,
+        "UVEdge/UVEdge Gap",
+        Some("too large V Dir gap between loop Edge endPoints that are not on a singularity"),
+    ),
 ];
 
 /// `sAssertCrvInVolume_list` (`source/SMLib/src/SmCrvInVolume.cpp`).
 pub const CRV_IN_VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::NestedTest, "Base Curve", Some("BaseCurve must pass AssertValid")),
-    l(AssertType::NestedTest, "Compounding Volume", Some("Compounding Volume must pass AssertValid")),
-    l(AssertType::Cache, "Inconsistent Cache", Some("Cached breaks and associated continuities must be consistent")),
-    l(AssertType::Pointer, "Bad BaseCurve Owner", Some("When owned, BaseCurve owner must be this SmCrvInVolume object")),
-    l(AssertType::Pointer, "Bad BaseVolume Owner", Some("When owned, BaseVolume owner must be this SmCrvInVolume object")),
-    l(AssertType::Pointer, "Bad BaseCurve Context", Some("When owned, BaseCurve->context must be this SmCrvInVolume->context")),
-    l(AssertType::Pointer, "Bad BaseVolume Context", Some("When owned, BaseVolume->context must be this SmCrvInVolume->context")),
+    l(
+        AssertType::NestedTest,
+        "Base Curve",
+        Some("BaseCurve must pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Compounding Volume",
+        Some("Compounding Volume must pass AssertValid"),
+    ),
+    l(
+        AssertType::Cache,
+        "Inconsistent Cache",
+        Some("Cached breaks and associated continuities must be consistent"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseCurve Owner",
+        Some("When owned, BaseCurve owner must be this SmCrvInVolume object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseVolume Owner",
+        Some("When owned, BaseVolume owner must be this SmCrvInVolume object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseCurve Context",
+        Some("When owned, BaseCurve->context must be this SmCrvInVolume->context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseVolume Context",
+        Some("When owned, BaseVolume->context must be this SmCrvInVolume->context"),
+    ),
 ];
 
 /// `sAssertSrfInVolume_list` (`source/SMLib/src/SmSrfInVolume.cpp`).
 pub const SRF_IN_VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::NestedTest, "Base Surface", Some("Base Surface must pass AssertValid")),
-    l(AssertType::NestedTest, "Compounding Volume", Some("Compounding Volume must pass AssertValid")),
-    l(AssertType::Pointer, "Bad BaseSurface Owner", Some("When owned, BaseSurface owner must be this SmSrfInVolume object")),
-    l(AssertType::Pointer, "Bad BaseVolume Owner", Some("When owned, BaseVolume owner must be this SmSrtInVolume object")),
-    l(AssertType::Pointer, "Bad BaseSurface Context", Some("When owned, BaseSurface context must be this SmSrfInVolume context")),
-    l(AssertType::Pointer, "Bad BaseVolume Context", Some("When owned, BaseVolume context must be this SmSrtInVolume context")),
+    l(
+        AssertType::NestedTest,
+        "Base Surface",
+        Some("Base Surface must pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Compounding Volume",
+        Some("Compounding Volume must pass AssertValid"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseSurface Owner",
+        Some("When owned, BaseSurface owner must be this SmSrfInVolume object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseVolume Owner",
+        Some("When owned, BaseVolume owner must be this SmSrtInVolume object"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseSurface Context",
+        Some("When owned, BaseSurface context must be this SmSrfInVolume context"),
+    ),
+    l(
+        AssertType::Pointer,
+        "Bad BaseVolume Context",
+        Some("When owned, BaseVolume context must be this SmSrtInVolume context"),
+    ),
 ];
 
 /// `sAssertVolume_list` (`source/SMLib/src/SmVolume.cpp`).
 pub const VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::NestedTest, "Contained NextMap", Some("Contained NextMap does not pass AssertValid")),
-    l(AssertType::NestedTest, "Contained OrientMap", Some("Contained OrientMap does not pass AssertValid")),
-    l(AssertType::NestedTest, "Contained InvOrientMap", Some("Contained InvOrientMap does not pass AssertValid")),
-    l(AssertType::NestedProperty, "Simple OrientMap", Some("Contained OrientMap->m_pNextMap is not NULL")),
-    l(AssertType::NestedProperty, "Simple OrientMap", Some("Contained OrientMap->m_pOrientMap is not NULL")),
-    l(AssertType::NestedProperty, "Simple OrientMap", Some("Contained OrientMap->m_pInvOrientMap is not NULL")),
-    l(AssertType::NestedProperty, "Simple InvOrientMap", Some("Contained InvOrientMap->m_pNextMap is not NULL")),
-    l(AssertType::NestedProperty, "Simple InvOrientMap", Some("Contained InvOrientMap->m_pOrientMap is not NULL")),
-    l(AssertType::NestedProperty, "Simple InvOrientMap", Some("Contained InvOrientMap->m_pInvOrientMap is not NULL")),
+    l(
+        AssertType::NestedTest,
+        "Contained NextMap",
+        Some("Contained NextMap does not pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Contained OrientMap",
+        Some("Contained OrientMap does not pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedTest,
+        "Contained InvOrientMap",
+        Some("Contained InvOrientMap does not pass AssertValid"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple OrientMap",
+        Some("Contained OrientMap->m_pNextMap is not NULL"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple OrientMap",
+        Some("Contained OrientMap->m_pOrientMap is not NULL"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple OrientMap",
+        Some("Contained OrientMap->m_pInvOrientMap is not NULL"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple InvOrientMap",
+        Some("Contained InvOrientMap->m_pNextMap is not NULL"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple InvOrientMap",
+        Some("Contained InvOrientMap->m_pOrientMap is not NULL"),
+    ),
+    l(
+        AssertType::NestedProperty,
+        "Simple InvOrientMap",
+        Some("Contained InvOrientMap->m_pInvOrientMap is not NULL"),
+    ),
 ];
 
 /// `sAssertBSplineVolume_list` (`source/SMLib/src/SmBSplineVolume.cpp`).
 pub const B_SPLINE_VOLUME: &[AssertReportLabel] = &[
     l(AssertType::Pointer, "Null", Some("m_pNurb is non-NULL")),
-    l(AssertType::NestedTest, "Validity Tests", Some("Volume failed PassesValidityCheck() call")),
+    l(
+        AssertType::NestedTest,
+        "Validity Tests",
+        Some("Volume failed PassesValidityCheck() call"),
+    ),
 ];
 
 /// `sAssertTransform_list` (`source/SMLib/src/SmTransform.cpp`).
-pub const TRANSFORM: &[AssertReportLabel] = &[l(AssertType::Unknown, "UNKNOWN", Some("No constraints on m_adT to check for yet"))];
+pub const TRANSFORM: &[AssertReportLabel] = &[l(
+    AssertType::Unknown,
+    "UNKNOWN",
+    Some("No constraints on m_adT to check for yet"),
+)];
 
 /// `sAssertBendVolume_list` (`source/SMLib/src/SmBendVolume.cpp`).
 pub const BEND_VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::UnitVector, "unit-vector", Some("BendAxis has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("BendMidDir has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("BendBinormal has to be unit lenghth")),
-    l(AssertType::Geometric, "orthogonal", Some("Bend Axis/StartDir/Binormal must be mutually orthoganal")),
-    l(AssertType::Geometric, "orthogonal", Some("Bend Axis/StartDir/Binormal must be right handed")),
-    l(AssertType::Geometric, "Positive-Distance", Some("Bend NeutralDistance must be PositiveDefinite")),
-    l(AssertType::Geometric, "Positive-Tolerance", Some("Bend SingularityTol must be PositiveDefinite")),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("BendAxis has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("BendMidDir has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("BendBinormal has to be unit lenghth"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Bend Axis/StartDir/Binormal must be mutually orthoganal"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Bend Axis/StartDir/Binormal must be right handed"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Positive-Distance",
+        Some("Bend NeutralDistance must be PositiveDefinite"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Positive-Tolerance",
+        Some("Bend SingularityTol must be PositiveDefinite"),
+    ),
 ];
 
 /// `sAssertTwistVolume_list` (`source/SMLib/src/SmTwistVolume.cpp`).
 pub const TWIST_VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::UnitVector, "unit-vector", Some("TwistAxis has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("TwistMidDir has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("TwistBinormal has to be unit lenghth")),
-    l(AssertType::Geometric, "orthogonal", Some("Twist Axis/StartDir/Binormal must be mutually orthoganal")),
-    l(AssertType::Geometric, "orthogonal", Some("Twist Axis/StartDir/Binormal must be right handed")),
-    l(AssertType::Geometric, "NonZero", Some("Twist PeriodDistance abs value has to be greater than PeriodMinDist")),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("TwistAxis has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("TwistMidDir has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("TwistBinormal has to be unit lenghth"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Twist Axis/StartDir/Binormal must be mutually orthoganal"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Twist Axis/StartDir/Binormal must be right handed"),
+    ),
+    l(
+        AssertType::Geometric,
+        "NonZero",
+        Some("Twist PeriodDistance abs value has to be greater than PeriodMinDist"),
+    ),
 ];
 
 /// `sAssertUnbendVolume_list` (`source/SMLib/src/SmUnbendVolume.cpp`).
 pub const UNBEND_VOLUME: &[AssertReportLabel] = &[
-    l(AssertType::UnitVector, "unit-vector", Some("UnbendAxis has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("UnbendMidDir has to be unit lenghth")),
-    l(AssertType::UnitVector, "unit-vector", Some("UnbendBinormal has to be unit lenghth")),
-    l(AssertType::Geometric, "orthogonal", Some("Unbend Axis/StartDir/Binormal must be mutually orthoganal")),
-    l(AssertType::Geometric, "orthogonal", Some("Unbend Axis/StartDir/Binormal must be right handed")),
-    l(AssertType::Geometric, "Positive-Distance", Some("Unbend NeutralDistance must be PositiveDefinite")),
-    l(AssertType::Geometric, "Positive-Tolerance", Some("Unbend SingularityTol must be PositiveDefinite")),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("UnbendAxis has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("UnbendMidDir has to be unit lenghth"),
+    ),
+    l(
+        AssertType::UnitVector,
+        "unit-vector",
+        Some("UnbendBinormal has to be unit lenghth"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Unbend Axis/StartDir/Binormal must be mutually orthoganal"),
+    ),
+    l(
+        AssertType::Geometric,
+        "orthogonal",
+        Some("Unbend Axis/StartDir/Binormal must be right handed"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Positive-Distance",
+        Some("Unbend NeutralDistance must be PositiveDefinite"),
+    ),
+    l(
+        AssertType::Geometric,
+        "Positive-Tolerance",
+        Some("Unbend SingularityTol must be PositiveDefinite"),
+    ),
 ];
 
 /// `SM_GetAssertLabelList`: the label table of `type_code` (list `list_index` when the

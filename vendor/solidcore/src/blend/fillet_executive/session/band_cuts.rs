@@ -1,7 +1,7 @@
 //! Whether a convex blend would take all of the part between its rails somewhere along its
 //! edge, cutting it into pieces, and the largest size that keeps it whole.
 //!
-//! Upstream: not in SMLib at the pinned commit. upstream fork's fork (tangency-labs/smlib#79,
+//! Upstream: not in SMLib at the pinned commit. SolidCraft's fork (tangency-labs/smlib#79,
 //! merged at 5e8c9c1) adds `SmFilletSolver::BandCutsThePart` with `sm_EdgesCrossingPlane`
 //! and `sm_KeepsMaterialBehind` (`SmFilletSolver.cpp`, `SmFilletSolver.h`) in commits
 //! 862971f, e568e45 (the section intersected with every face, not sampled) and aac4288 (a
@@ -27,7 +27,9 @@
 
 // the fork's NaN-safe tests (`!(a > b)`) are kept as written
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
-use crate::blend::fillet_executive::session::ball_regular::{ball_law, ball_section_at, rolls_a_ball, set_ball_radius};
+use crate::blend::fillet_executive::session::ball_regular::{
+    ball_law, ball_section_at, rolls_a_ball, set_ball_radius,
+};
 use crate::blend::fillet_executive::session::SolverObject;
 use crate::blend::fillet_solver::p1::FilletSurfaceGeneratorType;
 use crate::curve::curve::Curve;
@@ -120,10 +122,24 @@ impl BandCutCache {
             let interval = edge::interval(body, e)?;
             let natural_interval = curve.natural_interval();
             let bbox = curve
-                .calculate_bounding_box(k, &interval, BoundingBoxRequest { normal: true, pseudo: false, polar: false }, false)
+                .calculate_bounding_box(
+                    k,
+                    &interval,
+                    BoundingBoxRequest {
+                        normal: true,
+                        pseudo: false,
+                        polar: false,
+                    },
+                    false,
+                )
                 .ok()
                 .and_then(|b| b.normal);
-            edges.push(CachedEdge { curve, natural_interval, interval, bbox });
+            edges.push(CachedEdge {
+                curve,
+                natural_interval,
+                interval,
+                bbox,
+            });
         }
         let mut faces = Vec::new();
         for f in crate::topology::brep::p1::faces(body, None)? {
@@ -133,10 +149,19 @@ impl BandCutCache {
             let surface = surface.clone_for_evaluation()?;
             let domain = surface.natural_uv_domain_with_nurb(k)?;
             let bbox = crate::query::face::p1::calculate_bounding_box(k, &mut *body, f, false).ok();
-            faces.push(CachedFace { id: f, surface, domain, bbox });
+            faces.push(CachedFace {
+                id: f,
+                surface,
+                domain,
+                bbox,
+            });
         }
         let query = BrepQuery::of_brep(body);
-        Ok(Self { edges, faces, query })
+        Ok(Self {
+            edges,
+            faces,
+            query,
+        })
     }
 }
 
@@ -176,9 +201,19 @@ impl SolutionObject for Operand {
 /// `sm_EdgesCrossingPlane`: the points where `body`'s edges cross the plane through
 /// `origin` square to the unit `normal`, each edge's curve intersected with the plane; an
 /// edge lying in the plane gives its ends there.
-fn edges_crossing_plane(k: &Kernel, body: &Brep, cache: &BandCutCache, origin: Point3, normal: Vec3) -> Result<Vec<Point3>> {
+fn edges_crossing_plane(
+    k: &Kernel,
+    body: &Brep,
+    cache: &BandCutCache,
+    origin: Point3,
+    normal: Vec3,
+) -> Result<Vec<Point3>> {
     let mut crossings = Vec::new();
-    let x = if normal.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0).cross(normal) } else { Vec3::new(0.0, 1.0, 0.0).cross(normal) };
+    let x = if normal.x.abs() < 0.9 {
+        Vec3::new(1.0, 0.0, 0.0).cross(normal)
+    } else {
+        Vec3::new(0.0, 1.0, 0.0).cross(normal)
+    };
     let x = x.unitize()?;
     let y = normal.cross(x);
     let plane = Surface::from(Plane::create_canonical(&Axis2Placement::new(origin, x, y))?);
@@ -193,17 +228,30 @@ fn edges_crossing_plane(k: &Kernel, body: &Brep, cache: &BandCutCache, origin: P
         }
         let solutions = plane.global_curve_intersect(
             k,
-            [Operand::Curve(edge.natural_interval), Operand::Plane(domain)],
+            [
+                Operand::Curve(edge.natural_interval),
+                Operand::Plane(domain),
+            ],
             &domain,
             &edge.curve,
             &edge.interval,
             tol,
         )?;
         for sol in solutions.as_slice() {
-            let t = sol.start.parameters.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let t = sol
+                .start
+                .parameters
+                .first()
+                .copied()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             crossings.push(edge.curve.evaluate_point(k, t)?);
             if sol.solution_type == SolutionType::RangeOfValues {
-                let t = sol.end.parameters.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+                let t = sol
+                    .end
+                    .parameters
+                    .first()
+                    .copied()
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 crossings.push(edge.curve.evaluate_point(k, t)?);
             }
         }
@@ -247,7 +295,11 @@ fn keeps_material_behind(
         if alpha < -1.0e-12 || beta < -1.0e-12 {
             continue;
         }
-        let inside = if chord { alpha + beta <= 1.0 + 1.0e-12 } else { x.length() <= r2.sqrt() + tol };
+        let inside = if chord {
+            alpha + beta <= 1.0 + 1.0e-12
+        } else {
+            x.length() <= r2.sqrt() + tol
+        };
         if inside {
             return Ok(true);
         }
@@ -270,7 +322,10 @@ fn keeps_material_behind(
             e2,
             Extent1d::from_min_max(0.0, rad_to_deg(phi)),
             rho,
-            &EllipseOptions { dim: 3, ..EllipseOptions::default() },
+            &EllipseOptions {
+                dim: 3,
+                ..EllipseOptions::default()
+            },
         )?;
         let middle = centre + e1 * (rho * (0.5 * phi).cos()) + e2 * (rho * (0.5 * phi).sin());
         (Curve::from(circle), middle)
@@ -279,7 +334,16 @@ fn keeps_material_behind(
     let ends = body.tolerance();
     let zone = brep_zone_tol_3d(k, body, SmallTopoType::default());
     let sec_box = section
-        .calculate_bounding_box(k, &interval, BoundingBoxRequest { normal: true, pseudo: false, polar: false }, false)
+        .calculate_bounding_box(
+            k,
+            &interval,
+            BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            },
+            false,
+        )
         .ok()
         .and_then(|b| b.normal);
     for face in &cache.faces {
@@ -294,24 +358,29 @@ fn keeps_material_behind(
         {
             // the face's surface solves through its face (its trimmed cache), as upstream's
             // `GlobalCurveIntersect` reaches the owner's cache
-            let solutions = cache.query.face_caches().with_services(k, &mut *body, |services| {
-                face.surface.global_curve_intersect_with_context::<CacheObject>(
-                    k,
-                    [None, Some(CacheObject::Surface(f))],
-                    None,
-                    services,
-                    &face.domain,
-                    &section,
-                    &interval,
-                    ends,
-                )
-            })?;
+            let solutions = cache
+                .query
+                .face_caches()
+                .with_services(k, &mut *body, |services| {
+                    face.surface
+                        .global_curve_intersect_with_context::<CacheObject>(
+                            k,
+                            [None, Some(CacheObject::Surface(f))],
+                            None,
+                            services,
+                            &face.domain,
+                            &section,
+                            &interval,
+                            ends,
+                        )
+                })?;
             for sol in solutions.as_slice() {
                 if sol.solution_type == SolutionType::RangeOfValues {
                     return Ok(true); // the section runs along the face's surface
                 }
                 let params = &sol.start.parameters;
-                let (Some(&t), Some(&u), Some(&v)) = (params.first(), params.get(1), params.get(2)) else {
+                let (Some(&t), Some(&u), Some(&v)) = (params.first(), params.get(1), params.get(2))
+                else {
                     return Err(SolidError::null_pointer(OP));
                 };
                 let at = section.evaluate_point(k, t)?;
@@ -382,7 +451,11 @@ fn keeps(
     judge: Judge<'_>,
     near: &mut Option<TsectPnt>,
 ) -> Result<Section> {
-    let mut out = Section { found: false, keeps: true, setback: 0.0 };
+    let mut out = Section {
+        found: false,
+        keeps: true,
+        setback: 0.0,
+    };
     if trial > 0.0 && !set_ball_radius(solver, trial)? {
         return Ok(out);
     }
@@ -394,11 +467,15 @@ fn keeps(
         let base = solver.base_mut();
         let mut at = [Point3::UNDEF; 3];
         {
-            let slot = base.surface_mut(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let slot = base
+                .surface_mut(0)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             at[0] = slot.surface.surface.evaluate_point_extending(k, uvs[0])?;
         }
         for (rail, uv) in uvs.into_iter().enumerate() {
-            let slot = base.surface(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let slot = base
+                .surface(rail)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let p = slot.surface.surface.base_surface().evaluate_point(k, uv)?;
             if let Some(dst) = at.get_mut(rail + 1) {
                 *dst = p;
@@ -406,11 +483,18 @@ fn keeps(
         }
         // the rails past a base surface's domain lie on its extension, as the offset evaluates it
         for (rail, uv) in uvs.into_iter().enumerate() {
-            let slot = base.surface(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let slot = base
+                .surface(rail)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             let offset = &slot.surface.surface;
             if let Some(extended) = offset.extended_base_surface() {
-                if !offset.base_surface().natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0)
-                    && extended.natural_uv_domain_with_nurb(k)?.contains_point(uv, 0.0)
+                if !offset
+                    .base_surface()
+                    .natural_uv_domain_with_nurb(k)?
+                    .contains_point(uv, 0.0)
+                    && extended
+                        .natural_uv_domain_with_nurb(k)?
+                        .contains_point(uv, 0.0)
                 {
                     let p = extended.evaluate_point(k, uv)?;
                     if let Some(dst) = at.get_mut(rail + 1) {
@@ -433,8 +517,12 @@ fn keeps(
     let p = edge_curve.evaluate_point(k, t)?;
     out.setback = p.distance(rail1);
     out.keeps = match judge {
-        Judge::KeepsMaterial(crossings) => keeps_material_behind(k, target, cache, centre, [rail1, rail2], chord, crossings)?,
-        Judge::StaysInside(faces) => !section_breaks_through(k, target, cache, centre, [rail1, rail2], chord, faces)?,
+        Judge::KeepsMaterial(crossings) => {
+            keeps_material_behind(k, target, cache, centre, [rail1, rail2], chord, crossings)?
+        }
+        Judge::StaysInside(faces) => {
+            !section_breaks_through(k, target, cache, centre, [rail1, rail2], chord, faces)?
+        }
     };
     Ok(out)
 }
@@ -483,7 +571,7 @@ struct ThroughFaces {
 /// blend runs off its face (over a cliff, into a hole or an opening) and is trimmed to the
 /// faces it runs onto. Nor is a piece through a hole or an opening in a blended face: its
 /// walls bound that face. The construction builds both to their closed-form volumes
-/// (upstream fork rig cases the fork builds). It builds a blind pocket or a cavity under a
+/// (SolidCraft rig cases the fork builds). It builds a blind pocket or a cavity under a
 /// blended face wrong, and those are refused (WR-707 addendum, 2026-11-02).
 fn section_breaks_through(
     k: &Kernel,
@@ -516,14 +604,26 @@ fn section_breaks_through(
             e2,
             Extent1d::from_min_max(0.0, rad_to_deg(phi)),
             rho,
-            &EllipseOptions { dim: 3, ..EllipseOptions::default() },
+            &EllipseOptions {
+                dim: 3,
+                ..EllipseOptions::default()
+            },
         )?)
     };
     let interval = section.natural_interval();
     let ends = body.tolerance();
     let zone = brep_zone_tol_3d(k, body, SmallTopoType::default());
     let sec_box = section
-        .calculate_bounding_box(k, &interval, BoundingBoxRequest { normal: true, pseudo: false, polar: false }, false)
+        .calculate_bounding_box(
+            k,
+            &interval,
+            BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            },
+            false,
+        )
         .ok()
         .and_then(|b| b.normal);
     // where the section meets the boundary of face `f`: its parameter, whether it crosses
@@ -539,21 +639,26 @@ fn section_breaks_through(
         let f = face.id;
         let mut on_face: Vec<(f64, Point2)> = Vec::new();
         {
-            let solutions = cache.query.face_caches().with_services(k, &mut *body, |services| {
-                face.surface.global_curve_intersect_with_context::<CacheObject>(
-                    k,
-                    [None, Some(CacheObject::Surface(f))],
-                    None,
-                    services,
-                    &face.domain,
-                    &section,
-                    &interval,
-                    ends,
-                )
-            })?;
+            let solutions = cache
+                .query
+                .face_caches()
+                .with_services(k, &mut *body, |services| {
+                    face.surface
+                        .global_curve_intersect_with_context::<CacheObject>(
+                            k,
+                            [None, Some(CacheObject::Surface(f))],
+                            None,
+                            services,
+                            &face.domain,
+                            &section,
+                            &interval,
+                            ends,
+                        )
+                })?;
             for sol in solutions.as_slice() {
                 let params = &sol.start.parameters;
-                let (Some(&t), Some(&u), Some(&v)) = (params.first(), params.get(1), params.get(2)) else {
+                let (Some(&t), Some(&u), Some(&v)) = (params.first(), params.get(1), params.get(2))
+                else {
                     return Err(SolidError::null_pointer(OP));
                 };
                 let at = section.evaluate_point(k, t)?;
@@ -583,7 +688,12 @@ fn section_breaks_through(
                 PointClassType::Face => true,
                 _ => false, // on the face's boundary
             };
-            meets.push(Meet { t, inside, judged: !faces.skip.contains(&f), reached: faces.reached.contains(&f) });
+            meets.push(Meet {
+                t,
+                inside,
+                judged: !faces.skip.contains(&f),
+                reached: faces.reached.contains(&f),
+            });
         }
     }
     meets.sort_by(|x, y| x.t.total_cmp(&y.t));
@@ -593,7 +703,13 @@ fn section_breaks_through(
     at.push(interval.min());
     at.extend(meets.iter().map(|m| m.t));
     at.push(interval.max());
-    let mut pieces = Pieces { section: &section, at: &at, classes: vec![None; at.len() - 1], zone, query: &cache.query };
+    let mut pieces = Pieces {
+        section: &section,
+        at: &at,
+        classes: vec![None; at.len() - 1],
+        zone,
+        query: &cache.query,
+    };
     for (j, pair) in meets.windows(2).enumerate() {
         let [m0, m1] = pair else {
             continue;
@@ -606,7 +722,9 @@ fn section_breaks_through(
             continue;
         }
         // the wall: the material beside the piece runs to a rail
-        if pieces.material_to_rail(k, body, (0..piece).rev())? || pieces.material_to_rail(k, body, piece + 1..at.len() - 1)? {
+        if pieces.material_to_rail(k, body, (0..piece).rev())?
+            || pieces.material_to_rail(k, body, piece + 1..at.len() - 1)?
+        {
             return Ok(true); // a hollow behind a wall: the section breaks through
         }
     }
@@ -639,7 +757,13 @@ impl Pieces<'_> {
         };
         let class = if !(t1 - t0 > 0.0) {
             Piece::Point
-        } else if point_in_material(k, body, self.query, self.section.evaluate_point(k, 0.5 * (t0 + t1))?, self.zone)? {
+        } else if point_in_material(
+            k,
+            body,
+            self.query,
+            self.section.evaluate_point(k, 0.5 * (t0 + t1))?,
+            self.zone,
+        )? {
             Piece::Material
         } else {
             Piece::Void
@@ -654,7 +778,12 @@ impl Pieces<'_> {
     /// material (a piece of no length does not interrupt them): the material beside the
     /// void piece is the part the blend rounds, reaching the blended face at its rail, not
     /// an island with void on both sides that the blend runs past and is trimmed to.
-    fn material_to_rail(&mut self, k: &Kernel, body: &mut Brep, run: impl Iterator<Item = usize>) -> Result<bool> {
+    fn material_to_rail(
+        &mut self,
+        k: &Kernel,
+        body: &mut Brep,
+        run: impl Iterator<Item = usize>,
+    ) -> Result<bool> {
         for i in run {
             if self.class(k, body, i)? == Piece::Void {
                 return Ok(false);
@@ -693,7 +822,13 @@ struct Meet {
 /// the zone tolerance of a face, edge or vertex, not counted in: a piece of a section
 /// between two crossings of faces that lies within the tolerance of the boundary is too
 /// shallow to keep material).
-fn point_in_material(k: &Kernel, body: &mut Brep, query: &BrepQuery<'_>, point: Point3, zone: f64) -> Result<bool> {
+fn point_in_material(
+    k: &Kernel,
+    body: &mut Brep,
+    query: &BrepQuery<'_>,
+    point: Point3,
+    zone: f64,
+) -> Result<bool> {
     let class = query.point_3d_classify(k, body, point, zone, true)?;
     if class.point_class() != PointClassType::Region {
         return Ok(false);
@@ -721,7 +856,11 @@ fn point_in_material(k: &Kernel, body: &mut Brep, query: &BrepQuery<'_>, point: 
 ///
 /// Those of the section solves, the intersections, the classifications and the
 /// evaluations; `SM_ERR_NULL_POINTER` for an edge without a curve.
-pub fn band_cuts_the_part(k: &Kernel, target: &mut Brep, solver: &mut SolverObject) -> Result<Option<BandCut>> {
+pub fn band_cuts_the_part(
+    k: &Kernel,
+    target: &mut Brep,
+    solver: &mut SolverObject,
+) -> Result<Option<BandCut>> {
     band_cuts_the_part_cached(k, target, solver, &mut None)
 }
 
@@ -739,7 +878,9 @@ pub(crate) fn band_cuts_the_part_cached(
         return Ok(None);
     };
     let edge_id = eu::edge(target, edgeuse)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let curve = edge::evaluation_curve(target, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
+    let curve = edge::evaluation_curve(target, edge_id)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone();
     let ivl = edge::interval(target, edge_id)?;
     let (rolls, on_edge) = rolls_a_ball(solver);
     if !rolls || on_edge {
@@ -747,7 +888,9 @@ pub(crate) fn band_cuts_the_part_cached(
     }
     let probe = TsectPnt::new();
     let own = ball_law(k, solver, &probe)?.r[0];
-    let chord = solver.base().fsg.as_ref().is_some_and(|fsg| fsg.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Linear);
+    let chord = solver.base().fsg.as_ref().is_some_and(|fsg| {
+        fsg.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Linear
+    });
     let cache = match cache_slot {
         Some(c) => c,
         None => cache_slot.insert(BandCutCache::new(k, target)?),
@@ -775,10 +918,26 @@ pub(crate) fn band_cuts_the_part_cached(
         }
         let normal = tangent.unitize()?;
         let crossings = edges_crossing_plane(k, target, cache, point, normal)?;
-        let judged = keeps(k, target, cache, solver, &curve, chord, own, t, 0.0, Judge::KeepsMaterial(&crossings), &mut near)?;
+        let judged = keeps(
+            k,
+            target,
+            cache,
+            solver,
+            &curve,
+            chord,
+            own,
+            t,
+            0.0,
+            Judge::KeepsMaterial(&crossings),
+            &mut near,
+        )?;
         all_crossings.push(crossings);
         nears.push(near.clone());
-        states.push(if judged.found { u8::from(!judged.keeps) } else { 2 });
+        states.push(if judged.found {
+            u8::from(!judged.keeps)
+        } else {
+            2
+        });
     }
 
     // a run of sections that take all of the part cuts it in two only where sections either side
@@ -815,7 +974,19 @@ pub(crate) fn band_cuts_the_part_cached(
             let (mut lo, mut hi, mut lo_setback) = (0.0_f64, radius, 0.0);
             let mut tr = 0.5 * radius;
             while tr > 1.0e-6 * radius {
-                let judged = keeps(k, target, cache, solver, &curve, chord, own, t, tr, Judge::KeepsMaterial(crossings), &mut at)?;
+                let judged = keeps(
+                    k,
+                    target,
+                    cache,
+                    solver,
+                    &curve,
+                    chord,
+                    own,
+                    t,
+                    tr,
+                    Judge::KeepsMaterial(crossings),
+                    &mut at,
+                )?;
                 if judged.found && judged.keeps {
                     lo = tr;
                     lo_setback = judged.setback;
@@ -827,7 +998,19 @@ pub(crate) fn band_cuts_the_part_cached(
             let mut i = 0;
             while i < BISECTIONS && lo > 0.0 {
                 let mid = 0.5 * (lo + hi);
-                let judged = keeps(k, target, cache, solver, &curve, chord, own, t, mid, Judge::KeepsMaterial(crossings), &mut at)?;
+                let judged = keeps(
+                    k,
+                    target,
+                    cache,
+                    solver,
+                    &curve,
+                    chord,
+                    own,
+                    t,
+                    mid,
+                    Judge::KeepsMaterial(crossings),
+                    &mut at,
+                )?;
                 if judged.found && judged.keeps {
                     lo = mid;
                     lo_setback = judged.setback;
@@ -837,7 +1020,10 @@ pub(crate) fn band_cuts_the_part_cached(
                 i += 1;
             }
             if cut.is_none_or(|c| lo < c.radius) {
-                cut = Some(BandCut { radius: lo, setback: lo_setback });
+                cut = Some(BandCut {
+                    radius: lo,
+                    setback: lo_setback,
+                });
             }
         }
     }
@@ -858,7 +1044,11 @@ pub(crate) fn band_cuts_the_part_cached(
 /// # Errors
 ///
 /// As [`band_cuts_the_part`].
-pub fn band_breaks_through_the_part(k: &Kernel, target: &mut Brep, solver: &mut SolverObject) -> Result<Option<BandCut>> {
+pub fn band_breaks_through_the_part(
+    k: &Kernel,
+    target: &mut Brep,
+    solver: &mut SolverObject,
+) -> Result<Option<BandCut>> {
     band_breaks_through_the_part_cached(k, target, solver, &mut None)
 }
 
@@ -876,7 +1066,8 @@ pub(crate) fn band_breaks_through_the_part_cached(
         return Ok(None);
     };
     let edge_id = eu::edge(target, edgeuse)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let curve = edge::evaluation_curve(target, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let curve =
+        edge::evaluation_curve(target, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?;
     let ivl = edge::interval(target, edge_id)?;
     let (rolls, on_edge) = rolls_a_ball(solver);
     if !rolls || on_edge {
@@ -884,11 +1075,16 @@ pub(crate) fn band_breaks_through_the_part_cached(
     }
     let probe = TsectPnt::new();
     let own = ball_law(k, solver, &probe)?.r[0];
-    let chord = solver.base().fsg.as_ref().is_some_and(|fsg| fsg.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Linear);
+    let chord = solver.base().fsg.as_ref().is_some_and(|fsg| {
+        fsg.fillet_surface_generator_type() == FilletSurfaceGeneratorType::Linear
+    });
     // the faces at the edge's ends
     let mut skip = BTreeSet::new();
     let v0 = edge::vertex(target, edge_id)?;
-    for v in [v0, edge::other_vertex(target, edge_id, v0)?].into_iter().flatten() {
+    for v in [v0, edge::other_vertex(target, edge_id, v0)?]
+        .into_iter()
+        .flatten()
+    {
         skip.extend(vertex::faces(target, v)?);
     }
     // the blended faces and the faces sharing an edge with them
@@ -908,7 +1104,19 @@ pub(crate) fn band_breaks_through_the_part_cached(
     let mut near: Option<TsectPnt> = None;
     for j in 0..STEPS {
         let t = ivl.evaluate((j as f64 + 0.5) / STEPS as f64);
-        let judged = keeps(k, target, cache, solver, &curve, chord, own, t, 0.0, Judge::StaysInside(&faces), &mut near)?;
+        let judged = keeps(
+            k,
+            target,
+            cache,
+            solver,
+            &curve,
+            chord,
+            own,
+            t,
+            0.0,
+            Judge::StaysInside(&faces),
+            &mut near,
+        )?;
         if !judged.found || judged.keeps {
             continue;
         }
@@ -917,7 +1125,19 @@ pub(crate) fn band_breaks_through_the_part_cached(
         let (mut lo, mut hi, mut lo_setback) = (0.0_f64, own, 0.0);
         let mut tr = 0.5 * own;
         while tr > 1.0e-6 * own {
-            let s = keeps(k, target, cache, solver, &curve, chord, own, t, tr, Judge::StaysInside(&faces), &mut at)?;
+            let s = keeps(
+                k,
+                target,
+                cache,
+                solver,
+                &curve,
+                chord,
+                own,
+                t,
+                tr,
+                Judge::StaysInside(&faces),
+                &mut at,
+            )?;
             if s.found && s.keeps {
                 lo = tr;
                 lo_setback = s.setback;
@@ -929,7 +1149,19 @@ pub(crate) fn band_breaks_through_the_part_cached(
         let mut i = 0;
         while i < BISECTIONS && lo > 0.0 {
             let mid = 0.5 * (lo + hi);
-            let s = keeps(k, target, cache, solver, &curve, chord, own, t, mid, Judge::StaysInside(&faces), &mut at)?;
+            let s = keeps(
+                k,
+                target,
+                cache,
+                solver,
+                &curve,
+                chord,
+                own,
+                t,
+                mid,
+                Judge::StaysInside(&faces),
+                &mut at,
+            )?;
             if s.found && s.keeps {
                 lo = mid;
                 lo_setback = s.setback;
@@ -939,7 +1171,10 @@ pub(crate) fn band_breaks_through_the_part_cached(
             i += 1;
         }
         if out.is_none_or(|c| lo < c.radius) {
-            out = Some(BandCut { radius: lo, setback: lo_setback });
+            out = Some(BandCut {
+                radius: lo,
+                setback: lo_setback,
+            });
         }
     }
     Ok(out)

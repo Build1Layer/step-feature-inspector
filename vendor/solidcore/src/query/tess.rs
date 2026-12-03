@@ -84,7 +84,10 @@ use crate::error::{Result, SolidError};
 use crate::geom::attribute::{Attribute, AttributeValue, Behavior, ObjectKey};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::tree::{AuxDataType, NodeClass, NodeData, NodeGeomType, NodeId, SplitDir, SurfaceAux, Tree, TreeNode, TreeOwner};
+use crate::geom::tree::{
+    AuxDataType, NodeClass, NodeData, NodeGeomType, NodeId, SplitDir, SurfaceAux, Tree, TreeNode,
+    TreeOwner,
+};
 use crate::kernel::Kernel;
 use crate::math::{min2, Point2, Point3, Vec2, Vec3};
 use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest};
@@ -144,14 +147,25 @@ fn ignore<T>(r: Result<T>) -> Result<Option<T>> {
 /// [`Attribute::make_copy`] (same id, behaviour and pointers).
 #[must_use]
 pub fn poly_to_euvu_attribute(attribute_id: u64, behavior: Behavior) -> Attribute {
-    Attribute::with_value(attribute_id, behavior, AttributeValue::PolyToEuVu { edgeuse: None, vertexuse: None })
+    Attribute::with_value(
+        attribute_id,
+        behavior,
+        AttributeValue::PolyToEuVu {
+            edgeuse: None,
+            vertexuse: None,
+        },
+    )
 }
 
 /// `SmPolyEdgeToVertexUseAttr(lAttributeID, eBehavior)` (upstream default
 /// [`Behavior::Copy`]): no vertex use. Its `MakeCopy` is [`Attribute::make_copy`].
 #[must_use]
 pub fn poly_edge_to_vertex_use_attribute(attribute_id: u64, behavior: Behavior) -> Attribute {
-    Attribute::with_value(attribute_id, behavior, AttributeValue::PolyEdgeToVertexUse { vertexuse: None })
+    Attribute::with_value(
+        attribute_id,
+        behavior,
+        AttributeValue::PolyEdgeToVertexUse { vertexuse: None },
+    )
 }
 
 // ---- tessellation drivers -----------------------------------------------------------
@@ -205,7 +219,10 @@ impl Default for ViewBasedTessDriverOptions {
         Self {
             silhouette_chord_height: 0.0,
             silhouette_angle_tolerance_deg: 5.0,
-            base: SurfaceTessDriverOptions { ang_tol_deg: 20.0, ..SurfaceTessDriverOptions::default() },
+            base: SurfaceTessDriverOptions {
+                ang_tol_deg: 20.0,
+                ..SurfaceTessDriverOptions::default()
+            },
         }
     }
 }
@@ -244,7 +261,11 @@ impl SurfaceTessDriver {
     /// dMinEdgeLength3D, dMinEdgeLengthRatioUV, dMaxAspectRatio)`.
     #[must_use]
     pub const fn new(options: SurfaceTessDriverOptions) -> Self {
-        Self { eval_based_tessellation: false, options, view: None }
+        Self {
+            eval_based_tessellation: false,
+            options,
+            view: None,
+        }
     }
 
     /// `SmViewBasedTessDriver(crViewVector, dSilhouetteChordHeight,
@@ -332,7 +353,13 @@ impl TessSrfCache {
     /// the base's `dAngTolRad` —, `dMaxEdgeLength3D`, `dMinEdgeLength3D`,
     /// `dMinEdgeLengthRatioUV`, `dMaxAspectRatio`).
     #[must_use]
-    pub fn new(face: ObjectKey, surface: Surface, poly_brep: Option<PolyBrep>, driver: Option<SurfaceTessDriver>, opts: SurfaceCacheOptions) -> Self {
+    pub fn new(
+        face: ObjectKey,
+        surface: Surface,
+        poly_brep: Option<PolyBrep>,
+        driver: Option<SurfaceTessDriver>,
+        opts: SurfaceCacheOptions,
+    ) -> Self {
         let mut trim = TrimSrfCache::new(
             surface,
             SurfaceCacheOptions {
@@ -349,7 +376,12 @@ impl TessSrfCache {
         o.max_side_length_3d = opts.max_side_length_3d; // gives lots of cache on large planes
         o.min_side_length_3d = opts.min_side_length_3d;
         o.min_side_length_ratio_uv = opts.min_side_length_ratio_uv;
-        Self { trim, face, poly_brep, driver }
+        Self {
+            trim,
+            face,
+            poly_brep,
+            driver,
+        }
     }
 
     /// The `SmTrimSrfCache` base.
@@ -466,38 +498,57 @@ impl TessSrfCache {
 
         // allocate 1 top node and its m_pData object
         let slot = base.auxs().len();
-        let top = base.tree_mut().ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?.add_node(TreeNode {
-            parent: None,
-            child1: None,
-            child2: None,
-            bbox: Extent3d::from_bounds(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-            aux_type: AuxDataType::AuxData,
-            data: NodeData::Surface(SurfaceAux {
-                split_dir: SplitDir::U,
-                is_marked: false,
-                node_class: NodeClass::Unknown,
-                face: None,
-                surface: None,
-                slot: Some(slot),
-            }),
-            geom_type: NodeGeomType::Default,
-        });
+        let top = base
+            .tree_mut()
+            .ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?
+            .add_node(TreeNode {
+                parent: None,
+                child1: None,
+                child2: None,
+                bbox: Extent3d::from_bounds(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                aux_type: AuxDataType::AuxData,
+                data: NodeData::Surface(SurfaceAux {
+                    split_dir: SplitDir::U,
+                    is_marked: false,
+                    node_class: NodeClass::Unknown,
+                    face: None,
+                    surface: None,
+                    slot: Some(slot),
+                }),
+                geom_type: NodeGeomType::Default,
+            });
         let domain = bss.natural_uv_domain();
-        base.auxs_mut().push(BezierAux2d { owning_tree_node: Some(top), is_tess_only: false, uv_domain: domain, ..BezierAux2d::default() });
-        base.tree_mut().ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?.set_top_node(Some(top));
+        base.auxs_mut().push(BezierAux2d {
+            owning_tree_node: Some(top),
+            is_tess_only: false,
+            uv_domain: domain,
+            ..BezierAux2d::default()
+        });
+        base.tree_mut()
+            .ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?
+            .set_top_node(Some(top));
 
         // prepare for subdivision - point the node to a copy of the surface
         let copy = bss.clone();
-        let handle = base.new_subdivision_handle().ok_or_else(|| invalid(OP_SUB, "cache cannot name subdivision surfaces"))?;
+        let handle = base
+            .new_subdivision_handle()
+            .ok_or_else(|| invalid(OP_SUB, "cache cannot name subdivision surfaces"))?;
         let bbox = ignore(copy.calculate_bounding_box(
             k,
             &domain,
-            &BoundingBoxRequest { normal: true, expand_by_zone_tol: true, ..BoundingBoxRequest::default() },
+            &BoundingBoxRequest {
+                normal: true,
+                expand_by_zone_tol: true,
+                ..BoundingBoxRequest::default()
+            },
         ))?
         .and_then(|b| b.normal);
-        base.subdivision_surfaces_mut().push((handle, Surface::from(copy)));
+        base.subdivision_surfaces_mut()
+            .push((handle, Surface::from(copy)));
         {
-            let tree = base.tree_mut().ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?;
+            let tree = base
+                .tree_mut()
+                .ok_or_else(|| invalid(OP_SUB, "cache has no tree"))?;
             let n = tree.node_mut(top)?;
             if let NodeData::Surface(a) = &mut n.data {
                 a.surface = Some(handle);
@@ -513,7 +564,9 @@ impl TessSrfCache {
         }
 
         // subdivide the whole surface node into pieces that all meet the requirements
-        base.subdivide_to_tolerances_with(k, top, 0, &mut |c, k, n| tess_test_against_tolerances(c, k, n, driver.as_ref()))
+        base.subdivide_to_tolerances_with(k, top, 0, &mut |c, k, n| {
+            tess_test_against_tolerances(c, k, n, driver.as_ref())
+        })
     }
 
     /// Builds the tree, embeds the face's poly edges and labels the nodes
@@ -533,7 +586,8 @@ impl TessSrfCache {
     pub fn build_tree(&mut self, k: &Kernel) -> Result<()> {
         // prevent bad recursion back into BuildTree
         let saved = self.base().face_containment_done;
-        self.base_mut().face_containment_done = crate::surface::surface_cache::p1::FaceContainment::UnderConstruction;
+        self.base_mut().face_containment_done =
+            crate::surface::surface_cache::p1::FaceContainment::UnderConstruction;
         let r = self.build_tree_body(k);
         if !matches!(r, Ok(true)) {
             self.base_mut().face_containment_done = saved;
@@ -565,7 +619,10 @@ impl TessSrfCache {
                     None => p.base().clone(),
                 }),
                 // (kept on the surface: `Surface::kind_with_nurb`, status ignored)
-                SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_) | SurfaceKind::SurfOfRevolution(_) => {
+                SurfaceKind::Cone(_)
+                | SurfaceKind::Sphere(_)
+                | SurfaceKind::Torus(_)
+                | SurfaceKind::SurfOfRevolution(_) => {
                     self.base().surface().revolution_base_with_nurb(k)?.cloned()
                 }
                 SurfaceKind::SurfOfExtrusion(s) => Some(if s.base().gw_nurb().is_some() {
@@ -577,14 +634,23 @@ impl TessSrfCache {
                         None => s.base().clone(),
                     }
                 }),
-                SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) | SurfaceKind::OffsetSurface(_) => None,
+                SurfaceKind::CurveBounded(_)
+                | SurfaceKind::Step(_)
+                | SurfaceKind::SrfInVolume(_)
+                | SurfaceKind::OffsetSurface(_) => None,
             };
             if let Some(bss) = bss {
                 self.build_tree_with_subdivision(k, &bss)?;
             } else {
                 // surface is not a B-spline surface: starter Bezier approximations
                 let driver = self.driver;
-                ignore(self.trim.base_mut().build_tree_with(k, false, &mut |c, k, n| tess_test_against_tolerances(c, k, n, driver.as_ref())))?;
+                ignore(
+                    self.trim
+                        .base_mut()
+                        .build_tree_with(k, false, &mut |c, k, n| {
+                            tess_test_against_tolerances(c, k, n, driver.as_ref())
+                        }),
+                )?;
             }
         }
 
@@ -594,7 +660,9 @@ impl TessSrfCache {
         };
 
         // the PolyEdges of the first poly face (phase 1 poly breps have one face)
-        let poly_face = pb.first_poly_face()?.ok_or(SolidError::null_pointer(OP_BUILD))?;
+        let poly_face = pb
+            .first_poly_face()?
+            .ok_or(SolidError::null_pointer(OP_BUILD))?;
         let poly_edges = pb.face_poly_edges(poly_face)?;
 
         // implant every PolyEdge into the subdivision tree - point testing off
@@ -637,7 +705,8 @@ impl TessSrfCache {
 
         // label every node inside / outside / on the boundary
         self.mark_face_containment(k)?;
-        self.base_mut().face_containment_done = crate::surface::surface_cache::p1::FaceContainment::Done;
+        self.base_mut().face_containment_done =
+            crate::surface::surface_cache::p1::FaceContainment::Done;
         Ok(true)
     }
 
@@ -645,9 +714,14 @@ impl TessSrfCache {
     /// tree, or when the surface belongs to a face whose boundary is not in the tree
     /// yet and no build is under way.
     fn get_tree(&mut self, k: &Kernel) -> Result<()> {
-        let face_owned = self.base().surface().owner().is_some_and(|o| o.type_code == FACE_TYPE);
+        let face_owned = self
+            .base()
+            .surface()
+            .owner()
+            .is_some_and(|o| o.type_code == FACE_TYPE);
         let b = self.base();
-        let building = b.face_containment_done == crate::surface::surface_cache::p1::FaceContainment::UnderConstruction;
+        let building = b.face_containment_done
+            == crate::surface::surface_cache::p1::FaceContainment::UnderConstruction;
         // (port) a missing tree mid-build means the build in progress already failed
         // (softly); building again would repeat it and recurse without end
         if b.tree().is_none() && building {
@@ -656,7 +730,8 @@ impl TessSrfCache {
         if b.tree().is_none()
             || (!b.have_t_surface_cache
                 && face_owned
-                && b.face_containment_done != crate::surface::surface_cache::p1::FaceContainment::UnderConstruction)
+                && b.face_containment_done
+                    != crate::surface::surface_cache::p1::FaceContainment::UnderConstruction)
         {
             self.build_tree(k)?;
         }
@@ -679,7 +754,10 @@ impl TessSrfCache {
     /// segment's box; those of the poly edge queries, `SmTol::MapTo2d` and the tree.
     pub fn implant_uv_segment(&mut self, k: &Kernel, segment: PolyEdgeId) -> Result<()> {
         // get segment endpoints and tolerance
-        let pb = self.poly_brep.as_ref().ok_or(SolidError::null_pointer(OP_UV))?;
+        let pb = self
+            .poly_brep
+            .as_ref()
+            .ok_or(SolidError::null_pointer(OP_UV))?;
         let s3 = pb.edge_start_point(segment)?;
         let e3 = pb.edge_end_point(segment)?;
         let tol_3d = pb.edge_tolerance(segment)?;
@@ -692,8 +770,16 @@ impl TessSrfCache {
             let surface = base.surface();
             let uv_domain = base.uv_domain();
             let mid_uv = (start + end) / 2.0;
-            let tol_u = min2(map_to_2d(k, tol_3d, mid_uv, Vec2::new(1.0, 0.0), surface)?, uv_domain.x_length() / 100.0).abs();
-            let tol_v = min2(map_to_2d(k, tol_3d, mid_uv, Vec2::new(0.0, 1.0), surface)?, uv_domain.y_length() / 100.0).abs();
+            let tol_u = min2(
+                map_to_2d(k, tol_3d, mid_uv, Vec2::new(1.0, 0.0), surface)?,
+                uv_domain.x_length() / 100.0,
+            )
+            .abs();
+            let tol_v = min2(
+                map_to_2d(k, tol_3d, mid_uv, Vec2::new(0.0, 1.0), surface)?,
+                uv_domain.y_length() / 100.0,
+            )
+            .abs();
             (tol_u, tol_v, uv_domain)
         };
         let tol_expansion = Vec2::new(tol_u, tol_v);
@@ -722,7 +808,9 @@ impl TessSrfCache {
         // for every subdivision leaf within the segment box
         for node in nodes {
             let base = self.trim.base_mut();
-            let tree = base.tree().ok_or_else(|| invalid(OP_UV, "cache has no tree"))?;
+            let tree = base
+                .tree()
+                .ok_or_else(|| invalid(OP_UV, "cache has no tree"))?;
             if tree.node(node)?.child1.is_some() {
                 continue;
             }
@@ -736,14 +824,19 @@ impl TessSrfCache {
                 if is_degenerate {
                     continue;
                 }
-                if domain_exp.intersect_with_infinite_line(start, line_vec, None, None).is_none() {
+                if domain_exp
+                    .intersect_with_infinite_line(start, line_vec, None, None)
+                    .is_none()
+                {
                     continue;
                 }
             }
 
             // Add segment to this node's m_sPolyEdgeList
             set_class(base, node, NodeClass::OnBoundary, OP_UV)?;
-            base.aux_mut(node)?.poly_edge_list.insert(0, TessHandle::PolyEdge(segment));
+            base.aux_mut(node)?
+                .poly_edge_list
+                .insert(0, TessHandle::PolyEdge(segment));
         }
 
         Ok(())
@@ -763,7 +856,11 @@ impl TessSrfCache {
     #[allow(clippy::too_many_lines)] // one upstream routine
     pub fn mark_face_containment(&mut self, k: &Kernel) -> Result<()> {
         self.get_tree(k)?;
-        let top = self.base().tree().and_then(Tree::top_node).ok_or_else(|| invalid(OP_MARK, "tree has no top node"))?;
+        let top = self
+            .base()
+            .tree()
+            .and_then(Tree::top_node)
+            .ok_or_else(|| invalid(OP_MARK, "tree has no top node"))?;
         let limit = self.base().tree().map_or(0, |t| t.nodes().len());
 
         // Propagate up ON_BOUNDARY flag and a mark when all subnodes are classified
@@ -810,7 +907,9 @@ impl TessSrfCache {
 
         stack.clear();
         stack.push(top);
-        let mut curr = self.base().find_unmarked_leaf_node(NodeClass::Unknown, &mut stack)?;
+        let mut curr = self
+            .base()
+            .find_unmarked_leaf_node(NodeClass::Unknown, &mut stack)?;
 
         while let Some(cn) = curr {
             let domain = self.base().aux(cn)?.uv_domain;
@@ -840,12 +939,18 @@ impl TessSrfCache {
 
             // when no neighbour was classified - classify the node's centre
             if found_class == NodeClass::Unknown {
-                let pb = self.poly_brep.as_mut().ok_or(SolidError::null_pointer(OP_MARK))?;
-                let pf = pb.first_poly_face()?.ok_or(SolidError::null_pointer(OP_MARK))?;
+                let pb = self
+                    .poly_brep
+                    .as_mut()
+                    .ok_or(SolidError::null_pointer(OP_MARK))?;
+                let pf = pb
+                    .first_poly_face()?
+                    .ok_or(SolidError::null_pointer(OP_MARK))?;
                 let original = pb.face_original_face(pf)?;
                 found_face = original.map(TessHandle::Object);
                 let mid = domain.evaluate(0.5, 0.5);
-                let inside = pb.face_point_in_polygon(k, pf, Point3::new(mid.x, mid.y, 0.0), false)?;
+                let inside =
+                    pb.face_point_in_polygon(k, pf, Point3::new(mid.x, mid.y, 0.0), false)?;
                 if inside {
                     found_class = NodeClass::Inside;
                     // The source key was read from this same face above: native
@@ -899,7 +1004,9 @@ impl TessSrfCache {
             }
 
             // find target node for next iteration
-            curr = self.base().find_unmarked_leaf_node(NodeClass::Unknown, &mut stack)?;
+            curr = self
+                .base()
+                .find_unmarked_leaf_node(NodeClass::Unknown, &mut stack)?;
         }
 
         Ok(())
@@ -943,7 +1050,9 @@ fn tess_test_against_tolerances(
     let mut silhouette = false;
     let mut direction = 0.0;
     for uv in uvs {
-        let norm = cache.surface().evaluate_normal(k, uv, Side::Left, Side::Left)?;
+        let norm = cache
+            .surface()
+            .evaluate_normal(k, uv, Side::Left, Side::Left)?;
         let dot = norm.dot(view.view_vector);
         if dot * direction < 0.0 {
             silhouette = true;
@@ -990,27 +1099,56 @@ fn no_child() -> SolidError {
 }
 
 /// `(child1, child2, parent)` of `node`.
-fn links(base: &SurfaceCache<TessHandle>, node: NodeId) -> Result<(Option<NodeId>, Option<NodeId>, Option<NodeId>)> {
-    let n = base.tree().ok_or_else(|| invalid(OP_MARK, "cache has no tree"))?.node(node)?;
+fn links(
+    base: &SurfaceCache<TessHandle>,
+    node: NodeId,
+) -> Result<(Option<NodeId>, Option<NodeId>, Option<NodeId>)> {
+    let n = base
+        .tree()
+        .ok_or_else(|| invalid(OP_MARK, "cache has no tree"))?
+        .node(node)?;
     Ok((n.child1, n.child2, n.parent))
 }
 
 /// The tree-held `SmBezierAux2d` fields of `node` (it must have them).
-fn fields(base: &SurfaceCache<TessHandle>, node: NodeId, op: &'static str) -> Result<SurfaceAux<TessHandle>> {
-    match base.tree().ok_or_else(|| invalid(op, "cache has no tree"))?.node(node)?.data {
+fn fields(
+    base: &SurfaceCache<TessHandle>,
+    node: NodeId,
+    op: &'static str,
+) -> Result<SurfaceAux<TessHandle>> {
+    match base
+        .tree()
+        .ok_or_else(|| invalid(op, "cache has no tree"))?
+        .node(node)?
+        .data
+    {
         NodeData::Surface(a) => Ok(a),
         _ => Err(invalid(op, "node has no surface data")),
     }
 }
 
-fn fields_mut<'a>(base: &'a mut SurfaceCache<TessHandle>, node: NodeId, op: &'static str) -> Result<&'a mut SurfaceAux<TessHandle>> {
-    match &mut base.tree_mut().ok_or_else(|| invalid(op, "cache has no tree"))?.node_mut(node)?.data {
+fn fields_mut<'a>(
+    base: &'a mut SurfaceCache<TessHandle>,
+    node: NodeId,
+    op: &'static str,
+) -> Result<&'a mut SurfaceAux<TessHandle>> {
+    match &mut base
+        .tree_mut()
+        .ok_or_else(|| invalid(op, "cache has no tree"))?
+        .node_mut(node)?
+        .data
+    {
         NodeData::Surface(a) => Ok(a),
         _ => Err(invalid(op, "node has no surface data")),
     }
 }
 
-fn set_class(base: &mut SurfaceCache<TessHandle>, node: NodeId, class: NodeClass, op: &'static str) -> Result<()> {
+fn set_class(
+    base: &mut SurfaceCache<TessHandle>,
+    node: NodeId,
+    class: NodeClass,
+    op: &'static str,
+) -> Result<()> {
     // (upstream writes through the node's SmBezierAux2d, which every node here has)
     base.aux(node)?;
     fields_mut(base, node, op)?.node_class = class;
@@ -1024,8 +1162,21 @@ mod tests {
     use crate::nurbs::srf_basic::Surface as NlSurface;
 
     fn plane_bss() -> BSplineSurface {
-        let net = (0..2).map(|i| (0..2).map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW)).collect()).collect();
-        let s = NlSurface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).expect("surface");
+        let net = (0..2)
+            .map(|i| {
+                (0..2)
+                    .map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW))
+                    .collect()
+            })
+            .collect();
+        let s = NlSurface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .expect("surface");
         BSplineSurface::from_nurb(s, false)
     }
 
@@ -1035,7 +1186,11 @@ mod tests {
             Surface::from(plane_bss()),
             None,
             driver,
-            SurfaceCacheOptions { chord_height_tolerance: 0.01, ang_tol_rad: 0.3, ..SurfaceCacheOptions::default() },
+            SurfaceCacheOptions {
+                chord_height_tolerance: 0.01,
+                ang_tol_rad: 0.3,
+                ..SurfaceCacheOptions::default()
+            },
         )
     }
 
@@ -1058,7 +1213,10 @@ mod tests {
         assert_eq!(d.type_code(), SURFACE_TESS_DRIVER_TYPE);
         assert_eq!(d.options.ang_tol_deg, 25.0);
         assert_eq!(d.view_vector(), None);
-        let v = SurfaceTessDriver::view_based(Vec3::new(0.0, 0.0, 1.0), ViewBasedTessDriverOptions::default());
+        let v = SurfaceTessDriver::view_based(
+            Vec3::new(0.0, 0.0, 1.0),
+            ViewBasedTessDriverOptions::default(),
+        );
         assert_eq!(v.type_code(), VIEW_BASED_TESS_DRIVER_TYPE);
         assert_eq!(v.options.ang_tol_deg, 20.0);
         assert_eq!(v.silhouette_angle_tolerance(), Some(5.0));
@@ -1084,7 +1242,10 @@ mod tests {
         let tree = c.base().tree().unwrap();
         assert!(!tree.nodes().is_empty());
         // without poly B-rep the tree is built and the containment state restored
-        assert_eq!(c.base().face_containment_done, crate::surface::surface_cache::p1::FaceContainment::NotDone);
+        assert_eq!(
+            c.base().face_containment_done,
+            crate::surface::surface_cache::p1::FaceContainment::NotDone
+        );
     }
 
     #[test]

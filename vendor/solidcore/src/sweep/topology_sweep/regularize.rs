@@ -22,7 +22,11 @@ use crate::topology::edge::NotifyEnv;
 use crate::topology::{edge, edgeuse::p1 as eu, face, loopuse, Brep, BrepId, FaceId};
 
 impl TopologySweep {
-    pub(super) fn regularize_translation(&mut self, access: &mut impl SweepAccess, body: BrepId) -> Result<()> {
+    pub(super) fn regularize_translation(
+        &mut self,
+        access: &mut impl SweepAccess,
+        body: BrepId,
+    ) -> Result<()> {
         let faces: BTreeSet<_> = self
             .to_higher
             .values()
@@ -31,7 +35,9 @@ impl TopologySweep {
                 _ => None,
             })
             .collect();
-        let result = access.with_brep_mut(body, |kernel, brep, _, env| regularize_body(kernel, brep, &faces, env));
+        let result = access.with_brep_mut(body, |kernel, brep, _, env| {
+            regularize_body(kernel, brep, &faces, env)
+        });
         // Euler edits can leave partial output on error. Never expose a mapping
         // to a deleted result, including after a failed cleanup.
         let brep = access.brep(body)?;
@@ -55,7 +61,12 @@ impl TopologySweep {
     }
 }
 
-fn regularize_body(kernel: &mut Kernel, brep: &mut Brep, swept_faces: &BTreeSet<FaceId>, env: &mut NotifyEnv<'_>) -> Result<()> {
+fn regularize_body(
+    kernel: &mut Kernel,
+    brep: &mut Brep,
+    swept_faces: &BTreeSet<FaceId>,
+    env: &mut NotifyEnv<'_>,
+) -> Result<()> {
     let was_editing = brep.editing_enabled();
     brep.set_editing_enabled(true);
     let result = (|| {
@@ -65,12 +76,23 @@ fn regularize_body(kernel: &mut Kernel, brep: &mut Brep, swept_faces: &BTreeSet<
                 continue;
             }
             if face::p3::is_degenerate(kernel, brep, face, true, Some(tolerance / 4.0))? {
-                p5::squeeze_face_in(kernel, brep, true, face, Some(tolerance), &mut p5::SqueezedFace::default(), env)?;
+                p5::squeeze_face_in(
+                    kernel,
+                    brep,
+                    true,
+                    face,
+                    Some(tolerance),
+                    &mut p5::SqueezedFace::default(),
+                    env,
+                )?;
             }
         }
         let mut slit_edges = BTreeSet::new();
         for face in p1::faces(brep, None)? {
-            for loop_id in face::p2::loops(brep, face, false, None)?.into_iter().skip(1) {
+            for loop_id in face::p2::loops(brep, face, false, None)?
+                .into_iter()
+                .skip(1)
+            {
                 let uses = loopuse::loop_edgeuses(brep, loop_id)?;
                 let [first, second] = uses.as_slice() else {
                     continue;
@@ -89,7 +111,13 @@ fn regularize_body(kernel: &mut Kernel, brep: &mut Brep, swept_faces: &BTreeSet<
             }
         }
         for edge in slit_edges {
-            p4::delete_edge(kernel, brep, &mut p4::DeleteEnv::from_notify(env), edge, None)?;
+            p4::delete_edge(
+                kernel,
+                brep,
+                &mut p4::DeleteEnv::from_notify(env),
+                edge,
+                None,
+            )?;
         }
         Ok(())
     })();

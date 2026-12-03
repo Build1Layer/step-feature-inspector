@@ -65,19 +65,23 @@ const COMPATIBLE_KNOT_TOL: f64 = 1.0e-8;
 /// `InvalidInput` for fewer than 4 points, an undefined point, or coincident
 /// consecutive points with a distance-based parameterization; those of
 /// [`BSplineCurve::create_interpolating_curve`].
-pub fn create_curve_interp_points(points: &[Point3], parameterization: ParamMethod) -> Result<BSplineCurve> {
+pub fn create_curve_interp_points(
+    points: &[Point3],
+    parameterization: ParamMethod,
+) -> Result<BSplineCurve> {
     if points.len() < 4 {
         return Err(SolidError::invalid_input(OP_INTERP, "fewer than 4 points"));
     }
     if points.iter().any(|p| p.is_undef()) {
         return Err(SolidError::invalid_input(OP_INTERP, "undefined point"));
     }
-    if matches!(parameterization, ParamMethod::ChordLength | ParamMethod::Centripetal)
-        && points.windows(2).any(|w| match w {
-            [a, b] => b.distance_squared(*a) <= EFF_ZERO_SQ,
-            _ => false,
-        })
-    {
+    if matches!(
+        parameterization,
+        ParamMethod::ChordLength | ParamMethod::Centripetal
+    ) && points.windows(2).any(|w| match w {
+        [a, b] => b.distance_squared(*a) <= EFF_ZERO_SQ,
+        _ => false,
+    }) {
         return Err(SolidError::invalid_input(OP_INTERP, "coincident points"));
     }
     BSplineCurve::create_interpolating_curve(parameterization, 3, 3, points, &[], None, false)
@@ -120,9 +124,15 @@ pub fn offset_curve(k: &Kernel, curve: &Curve, distance: f64) -> Result<Curve> {
     };
 
     match curve.kind() {
-        CurveKind::Line(l) => l.create_simple_offset(normal, distance).map(|(c, _)| Curve::from(c)),
-        CurveKind::Ellipse(e) => e.create_simple_offset(k, approx_tol, normal, distance, false).map(|(c, _)| c),
-        _ => base.create_simple_offset(k, approx_tol, normal, distance, false).map(|(c, _)| Curve::from(c)),
+        CurveKind::Line(l) => l
+            .create_simple_offset(normal, distance)
+            .map(|(c, _)| Curve::from(c)),
+        CurveKind::Ellipse(e) => e
+            .create_simple_offset(k, approx_tol, normal, distance, false)
+            .map(|(c, _)| c),
+        _ => base
+            .create_simple_offset(k, approx_tol, normal, distance, false)
+            .map(|(c, _)| Curve::from(c)),
     }
 }
 
@@ -138,9 +148,22 @@ pub fn evaluate_continuity(k: &Kernel, curve: &Curve, parameter: f64) -> Result<
     let domain = curve.natural_interval();
     // (a NaN parameter is outside)
     if !(domain.min()..=domain.max()).contains(&parameter) {
-        return Err(SolidError::invalid_input(OP_CONTINUITY, "parameter outside the curve's interval"));
+        return Err(SolidError::invalid_input(
+            OP_CONTINUITY,
+            "parameter outside the curve's interval",
+        ));
     }
-    Ok(curve_continuity(k, curve, parameter, true, curve, parameter, false, CONTINUITY_ANGLE)?.continuity)
+    Ok(curve_continuity(
+        k,
+        curve,
+        parameter,
+        true,
+        curve,
+        parameter,
+        false,
+        CONTINUITY_ANGLE,
+    )?
+    .continuity)
 }
 
 /// Makes the B-spline curves `curves` compatible in place (the same degree and knot
@@ -154,7 +177,10 @@ pub fn evaluate_continuity(k: &Kernel, curve: &Curve, parameter: f64) -> Result<
 /// [`BSplineCurve::make_curves_compatible`].
 pub fn make_curves_compatible(curves: &mut [BSplineCurve]) -> Result<()> {
     if curves.len() < 2 {
-        return Err(SolidError::invalid_input(OP_COMPATIBLE, "fewer than 2 curves"));
+        return Err(SolidError::invalid_input(
+            OP_COMPATIBLE,
+            "fewer than 2 curves",
+        ));
     }
     BSplineCurve::make_curves_compatible(curves, COMPATIBLE_KNOT_TOL)
 }
@@ -193,10 +219,26 @@ mod tests {
     #[test]
     fn interp_checks_inputs() {
         let pts = [p(0.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(2.0, 0.0, 0.0)];
-        assert!(matches!(create_curve_interp_points(&pts, ParamMethod::Uniform), Err(SolidError::InvalidInput { .. })));
-        let dup = [p(0.0, 0.0, 0.0), p(0.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(2.0, 0.0, 0.0)];
-        assert!(matches!(create_curve_interp_points(&dup, ParamMethod::ChordLength), Err(SolidError::InvalidInput { .. })));
-        let ok = [p(0.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(2.0, 0.0, 0.0), p(3.0, 1.0, 0.0)];
+        assert!(matches!(
+            create_curve_interp_points(&pts, ParamMethod::Uniform),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        let dup = [
+            p(0.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(2.0, 0.0, 0.0),
+        ];
+        assert!(matches!(
+            create_curve_interp_points(&dup, ParamMethod::ChordLength),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        let ok = [
+            p(0.0, 0.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(2.0, 0.0, 0.0),
+            p(3.0, 1.0, 0.0),
+        ];
         assert!(create_curve_interp_points(&ok, ParamMethod::Centripetal).is_ok());
     }
 
@@ -226,10 +268,17 @@ mod tests {
     fn compatible_and_order_need_two_curves() {
         let k = Kernel::default();
         assert!(make_curves_compatible(&mut []).is_err());
-        let mut circles = vec![create_circle(p(0.0, 0.0, 0.0), 5.0).unwrap(), create_circle(p(0.0, 0.0, 5.0), 3.0).unwrap()];
+        let mut circles = vec![
+            create_circle(p(0.0, 0.0, 0.0), 5.0).unwrap(),
+            create_circle(p(0.0, 0.0, 5.0), 3.0).unwrap(),
+        ];
         assert!(make_curves_compatible(&mut circles).is_ok());
         assert!(order_curves(&k, &[]).is_err());
-        let rect: Vec<Curve> = create_rectangle(p(0.0, 0.0, 0.0), 10.0, 6.0).unwrap().into_iter().map(Curve::from).collect();
+        let rect: Vec<Curve> = create_rectangle(p(0.0, 0.0, 0.0), 10.0, 6.0)
+            .unwrap()
+            .into_iter()
+            .map(Curve::from)
+            .collect();
         let order = order_curves(&k, &rect).unwrap();
         assert_eq!(order.len(), 4);
     }

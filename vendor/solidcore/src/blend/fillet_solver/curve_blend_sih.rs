@@ -59,7 +59,8 @@ use crate::surface::surface::Surface;
 use crate::topology::edgeuse::p1 as eu;
 use crate::topology::{EdgeId, EdgeuseId, FaceId};
 
-const OP: &str = "blend::fillet_solver::curve_blend_sih::MakeCurveBlendSih::smooth_out_intersection";
+const OP: &str =
+    "blend::fillet_solver::curve_blend_sih::MakeCurveBlendSih::smooth_out_intersection";
 const OP_RADIUS: &str = "blend::fillet_solver::curve_blend_sih::compute_fillet_radius";
 
 /// The fillet surface self-intersection handler that steps back a little and blends
@@ -139,24 +140,42 @@ fn as_bspline(curve: &Curve) -> Option<&BSplineCurve> {
 
 /// `pFilletGeom->GetRail(ii)` (the rail must exist).
 fn rail(pseudo: &FilletBrep, geom: FilletGeomId, ii: usize) -> Result<EdgeId> {
-    pseudo.geom(geom)?.rails.get(ii).copied().flatten().ok_or_else(|| undefined("fillet geometry without the rail"))
+    pseudo
+        .geom(geom)?
+        .rails
+        .get(ii)
+        .copied()
+        .flatten()
+        .ok_or_else(|| undefined("fillet geometry without the rail"))
 }
 
 /// `(SmFilletEdgeuse*)pPrevRailEdge->GetPrimaryEdgeuse()->GetMate()`.
 fn rail_mate(pseudo: &FilletBrep, rail_edge: EdgeId) -> Result<EdgeuseId> {
-    let primary = eu::primary_edgeuse(pseudo.brep(), rail_edge)?.ok_or_else(|| undefined("rail without a primary edge use"))?;
+    let primary = eu::primary_edgeuse(pseudo.brep(), rail_edge)?
+        .ok_or_else(|| undefined("rail without a primary edge use"))?;
     eu::mate(pseudo.brep(), primary)?.ok_or_else(|| undefined("rail edge use without a mate"))
 }
 
 /// `pPrevMateEU->GetUVTrimCurve()` as the `SmBSplineCurve` it is upstream (`None`
 /// for `NULL`).
 fn mate_uv_curve(pseudo: &FilletBrep, mate: EdgeuseId) -> Result<Option<BSplineCurve>> {
-    Ok(pseudo.brep().edgeuse(mate)?.uv_trim_curve.as_ref().and_then(as_bspline).cloned())
+    Ok(pseudo
+        .brep()
+        .edgeuse(mate)?
+        .uv_trim_curve
+        .as_ref()
+        .and_then(as_bspline)
+        .cloned())
 }
 
 /// `pPrevRailEdge->GetCurve()` (the curve must exist).
 fn rail_curve(pseudo: &FilletBrep, rail_edge: EdgeId) -> Result<Curve> {
-    pseudo.brep().edge(rail_edge)?.curve.clone().ok_or_else(|| undefined("rail without a curve"))
+    pseudo
+        .brep()
+        .edge(rail_edge)?
+        .curve
+        .clone()
+        .ok_or_else(|| undefined("rail without a curve"))
 }
 
 /// `pCurve->Evaluate(dT, 1, TRUE, sPV)`: point and first derivative.
@@ -193,7 +212,16 @@ fn compute_fillet_radius<S: SmoothingSolver + ?Sized>(
     // find filletPoint on given plane satisfying geometry requirements
     // implemented in derived SmFilletSolver class
     let mut tsect_pnt = TsectPnt::default();
-    let found_solution = fs.point_on_plane_solve(k, pv[0], pv[1], &domain1, &domain2, uv1, uv2, &mut tsect_pnt)?;
+    let found_solution = fs.point_on_plane_solve(
+        k,
+        pv[0],
+        pv[1],
+        &domain1,
+        &domain2,
+        uv1,
+        uv2,
+        &mut tsect_pnt,
+    )?;
     if !found_solution {
         return Err(SolidError::sm_err(OP_RADIUS));
     }
@@ -288,7 +316,15 @@ fn blend_curve(
     BSplineCurve::fair_blend_curve_derivatives(&points, &mut vectors, None, false)?;
 
     // create blend piece as a BSpline Curve from PrevEndPoint to NextStartPoint
-    let mut blend = BSplineCurve::create_interpolating_curve(ParamMethod::Uniform, dim, 3, &points, &vectors, None, true)?;
+    let mut blend = BSplineCurve::create_interpolating_curve(
+        ParamMethod::Uniform,
+        dim,
+        3,
+        &points,
+        &vectors,
+        None,
+        true,
+    )?;
     // (status ignored upstream)
     // fork 66b02de passes this on (SER)
     crate::error::passed_on(blend.insert_knots(new_knots), pass_on)?.ok();
@@ -298,17 +334,34 @@ fn blend_curve(
 /// `GetSurface(rail)->LiftCurve(.., GetNaturalUVDomain(), uv, uv->GetNaturalInterval(),
 /// GetThisApproxTol3d() * 10.0, dMaxDist, p3DLift)`, as the `SmBSplineCurve` it is
 /// upstream.
-fn lift<S: SmoothingSolver + ?Sized>(fs: &S, k: &Kernel, rail: usize, uv: &BSplineCurve) -> Result<BSplineCurve> {
+fn lift<S: SmoothingSolver + ?Sized>(
+    fs: &S,
+    k: &Kernel,
+    rail: usize,
+    uv: &BSplineCurve,
+) -> Result<BSplineCurve> {
     let surface = fs.rail_surface(rail)?;
     let uv_curve = Curve::from(uv.clone());
-    let lifted =
-        surface.lift_curve(k, &surface.natural_uv_domain_with_nurb(k)?, &uv_curve, &uv.natural_interval(), fs.this_approx_tol_3d() * 10.0, false)?;
-    as_bspline(&lifted.curve).cloned().ok_or_else(|| undefined("lifted curve is not a B-spline"))
+    let lifted = surface.lift_curve(
+        k,
+        &surface.natural_uv_domain_with_nurb(k)?,
+        &uv_curve,
+        &uv.natural_interval(),
+        fs.this_approx_tol_3d() * 10.0,
+        false,
+    )?;
+    as_bspline(&lifted.curve)
+        .cloned()
+        .ok_or_else(|| undefined("lifted curve is not a B-spline"))
 }
 
 /// `pTarget->SetFromGwNurb(0, pSource->GetOrCreateGwNurbPointer())` (status ignored
 /// upstream; returned with `pass_on`, `fixes.fillet_statuses_pass_on`).
-fn set_from_nurb_of(target: &mut BSplineCurve, source: &mut BSplineCurve, pass_on: bool) -> Result<()> {
+fn set_from_nurb_of(
+    target: &mut BSplineCurve,
+    source: &mut BSplineCurve,
+    pass_on: bool,
+) -> Result<()> {
     let nurb = source.get_or_create_gw_nurb()?.clone();
     // fork 66b02de passes this on (SER)
     crate::error::passed_on(target.set_from_gw_nurb(Some(&nurb)), pass_on)?.ok();
@@ -319,7 +372,9 @@ impl MakeCurveBlendSih {
     /// `SmMakeCurveBlendSIH(dStepBackDistFactor)`.
     #[must_use]
     pub const fn new(step_back_dist_factor: f64) -> Self {
-        Self { step_back_dist_factor }
+        Self {
+            step_back_dist_factor,
+        }
     }
 
     /// `GetAlgorithmType`: `SM_HA_SMOOTHING`.
@@ -361,7 +416,11 @@ impl MakeCurveBlendSih {
 
         // Get next piece of fillet geometry curves from the input arrays
         // (an empty array is an out-of-range read upstream)
-        let next = |v: &[BSplineCurve], i: usize| v.get(i).cloned().ok_or_else(|| undefined("missing next curve piece"));
+        let next = |v: &[BSplineCurve], i: usize| {
+            v.get(i)
+                .cloned()
+                .ok_or_else(|| undefined("missing next curve piece"))
+        };
         let mut next_center_curve = next(curves_3d, 0)?; // next centerline piece
         let mut next_rail_curves = [next(curves_3d, 1)?, next(curves_3d, 2)?]; // next rail pieces
         let mut next_uv_curves = [next(uv_curves1, 0)?, next(uv_curves2, 0)?]; // next railUV pieces
@@ -373,7 +432,10 @@ impl MakeCurveBlendSih {
 
         let prev_rail = [rail(pseudo, geom, 0)?, rail(pseudo, geom, 1)?];
         for &rail_edge in &prev_rail {
-            let face = pseudo.fillet_edge(rail_edge)?.orig_face.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let face = pseudo
+                .fillet_edge(rail_edge)?
+                .orig_face
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
             if !fs.original_face_has_surface(face)? {
                 return Err(SolidError::null_pointer(OP));
             }
@@ -384,8 +446,12 @@ impl MakeCurveBlendSih {
         // This method assumes that parameter values are increasing from the
         // existing curve to the new curves.
 
-        let mut prev_trim_ivl =
-            pseudo.geom(geom)?.center_line_curve.as_ref().ok_or_else(|| undefined("fillet geometry without a centre line"))?.natural_interval();
+        let mut prev_trim_ivl = pseudo
+            .geom(geom)?
+            .center_line_curve
+            .as_ref()
+            .ok_or_else(|| undefined("fillet geometry without a centre line"))?
+            .natural_interval();
         let mut next_trim_ivl = next_center_curve.natural_interval();
 
         let mut found_intersection = false;
@@ -396,8 +462,11 @@ impl MakeCurveBlendSih {
             // prev and next UVTrimCurve pieces
             let prev_rail_edge = rail(pseudo, geom, ii)?;
             let prev_mate_eu = rail_mate(pseudo, prev_rail_edge)?;
-            let prev_uv_curve = mate_uv_curve(pseudo, prev_mate_eu)?.ok_or_else(|| undefined("rail mate without a UV trim curve"))?;
-            let next_uv_curve = next_uv_curves.get(ii).ok_or_else(|| undefined("rail index"))?;
+            let prev_uv_curve = mate_uv_curve(pseudo, prev_mate_eu)?
+                .ok_or_else(|| undefined("rail mate without a UV trim curve"))?;
+            let next_uv_curve = next_uv_curves
+                .get(ii)
+                .ok_or_else(|| undefined("rail index"))?;
 
             // Use this little half interval trick to eliminate the possibility of
             // finding closed intersections.  It may be a little dangerous.
@@ -421,7 +490,8 @@ impl MakeCurveBlendSih {
                 let next_t = sol.start.parameters[1];
 
                 // prev piece UVPoint
-                let prev_pv = pv(&rail_curve(pseudo, prev_rail_edge)?.evaluate(k, prev_t, 1, true, true)?)?;
+                let prev_pv =
+                    pv(&rail_curve(pseudo, prev_rail_edge)?.evaluate(k, prev_t, 1, true, true)?)?;
 
                 // Compute stepback distance using derivative of curve
                 // This is just an approximation.
@@ -433,13 +503,23 @@ impl MakeCurveBlendSih {
 
                 // step forward param distance (evaluated after the step back upstream;
                 // the step back's zero-tangent return comes first in step_back)
-                let next_rail = next_rail_curves.get(ii).ok_or_else(|| undefined("rail index"))?;
+                let next_rail = next_rail_curves
+                    .get(ii)
+                    .ok_or_else(|| undefined("rail index"))?;
                 let prev_tangent = prev_pv[1];
                 if is_zero(prev_tangent.length()) {
                     return Err(SolidError::sm_err(OP));
                 }
                 let next_pv = pv(&next_rail.evaluate(next_t, 1, true, false)?)?;
-                step_back(step_distance, prev_t, prev_tangent, next_t, next_pv[1], &mut prev_trim_ivl, &mut next_trim_ivl)?;
+                step_back(
+                    step_distance,
+                    prev_t,
+                    prev_tangent,
+                    next_t,
+                    next_pv[1],
+                    &mut prev_trim_ivl,
+                    &mut next_trim_ivl,
+                )?;
                 found_intersection = true;
             } // end iter (jj) every next/prev UVtrimCurve intersection solution
             ii += 1;
@@ -461,7 +541,12 @@ impl MakeCurveBlendSih {
                 let half = half_interval(prev_rail_curve.natural_interval());
 
                 // find closest point between prev and Next rail curve pieces
-                let next_rail = Curve::from(next_rail_curves.get(kkk).ok_or_else(|| undefined("rail index"))?.clone());
+                let next_rail = Curve::from(
+                    next_rail_curves
+                        .get(kkk)
+                        .ok_or_else(|| undefined("rail index"))?
+                        .clone(),
+                );
                 let solutions = prev_rail_curve.global_curve_solve(
                     k,
                     &half,
@@ -474,7 +559,9 @@ impl MakeCurveBlendSih {
                 )?;
 
                 // save the closest points on prev/next rail curve pieces
-                let first = solutions.get(0).ok_or_else(|| undefined("no closest point between the rails"))?;
+                let first = solutions
+                    .get(0)
+                    .ok_or_else(|| undefined("no closest point between the rails"))?;
                 if first.start.solution_value < d_min {
                     prev_t = first.start.parameters[0];
                     next_t = first.start.parameters[1];
@@ -485,7 +572,8 @@ impl MakeCurveBlendSih {
 
             // prev railCurve nearest 3d point
             let prev_rail_edge = rail(pseudo, geom, l_min)?;
-            let prev_pv = pv(&rail_curve(pseudo, prev_rail_edge)?.evaluate(k, prev_t, 1, true, true)?)?;
+            let prev_pv =
+                pv(&rail_curve(pseudo, prev_rail_edge)?.evaluate(k, prev_t, 1, true, true)?)?;
 
             // Compute stepback distance using derivative of curve
             // This is just an approximation.
@@ -505,19 +593,35 @@ impl MakeCurveBlendSih {
             if is_zero(prev_tangent.length()) {
                 return Err(SolidError::sm_err(OP));
             }
-            let next_rail = next_rail_curves.get(l_min).ok_or_else(|| undefined("rail index"))?;
+            let next_rail = next_rail_curves
+                .get(l_min)
+                .ok_or_else(|| undefined("rail index"))?;
             let next_pv = pv(&next_rail.evaluate(next_t, 1, true, false)?)?;
 
             // Now see if we are actually close enough to do this
-            step_back(step_distance, prev_t, prev_tangent, next_t, next_pv[1], &mut prev_trim_ivl, &mut next_trim_ivl)?;
+            step_back(
+                step_distance,
+                prev_t,
+                prev_tangent,
+                next_t,
+                next_pv[1],
+                &mut prev_trim_ivl,
+                &mut next_trim_ivl,
+            )?;
         } // end Prev and Next UVTrim curves did not intersect check
 
         // Now Trim Back next and prev centerline curves with new intervals
         next_center_curve.trim(k, &mut next_trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
         let mut prev_center_line = {
-            let center = pseudo.geom_mut(geom)?.center_line_curve.as_mut().ok_or_else(|| undefined("fillet geometry without a centre line"))?;
+            let center = pseudo
+                .geom_mut(geom)?
+                .center_line_curve
+                .as_mut()
+                .ok_or_else(|| undefined("fillet geometry without a centre line"))?;
             center.trim(k, &mut prev_trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
-            as_bspline(center).cloned().ok_or_else(|| undefined("centre line is not a B-spline"))?
+            as_bspline(center)
+                .cloned()
+                .ok_or_else(|| undefined("centre line is not a B-spline"))?
         };
 
         // Create these blend curves with 10 knots along the U direction
@@ -545,8 +649,11 @@ impl MakeCurveBlendSih {
         for ii in 0..2 {
             let prev_rail_edge = rail(pseudo, geom, ii)?;
             let prev_mate_eu = rail_mate(pseudo, prev_rail_edge)?;
-            let mut prev_uv_curve = mate_uv_curve(pseudo, prev_mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let mut prev_rail_curve = as_bspline(&rail_curve(pseudo, prev_rail_edge)?).cloned().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let mut prev_uv_curve =
+                mate_uv_curve(pseudo, prev_mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let mut prev_rail_curve = as_bspline(&rail_curve(pseudo, prev_rail_edge)?)
+                .cloned()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
 
             // Trim PrevRailEdge(ii), UVCurve, and RailCurve intervals
             crate::topology::edge::set_interval(pseudo.brep_mut(), prev_rail_edge, &prev_trim_ivl)?;
@@ -560,17 +667,33 @@ impl MakeCurveBlendSih {
             // Trim NextRail(ii) UVCurve and RailCurve intervals
             let [nuv0, nuv1] = &mut next_uv_curves;
             let [nrail0, nrail1] = &mut next_rail_curves;
-            let (next_uv, next_rail) = if ii == 0 { (nuv0, nrail0) } else { (nuv1, nrail1) };
+            let (next_uv, next_rail) = if ii == 0 {
+                (nuv0, nrail0)
+            } else {
+                (nuv1, nrail1)
+            };
             next_uv.trim(k, &mut next_trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
             next_rail.trim(k, &mut next_trim_ivl, TrimMode::Notify)?; // may snap sIvl by tol to existing knots
 
             // Create UV Blend curves and their 3D appproximations
-            let uv_blend =
-                blend_curve(2, &prev_uv_curve, prev_trim_ivl.max(), next_uv, next_trim_ivl.min(), &new_knots, k.fixes.fillet_statuses_pass_on)?;
+            let uv_blend = blend_curve(
+                2,
+                &prev_uv_curve,
+                prev_trim_ivl.max(),
+                next_uv,
+                next_trim_ivl.min(),
+                &new_knots,
+                k.fixes.fillet_statuses_pass_on,
+            )?;
 
             // lift UVCurve to 3D curve and accumulate its arc length
             let lift_3d = lift(fs, k, ii, &uv_blend)?;
-            let (arc_leng, _) = Curve::from(lift_3d.clone()).approximate_length(k, &lift_3d.natural_interval(), 20, false)?;
+            let (arc_leng, _) = Curve::from(lift_3d.clone()).approximate_length(
+                k,
+                &lift_3d.natural_interval(),
+                20,
+                false,
+            )?;
             blend_arc_leng += arc_leng;
 
             // add rail(ii) blend UVCurve to array
@@ -586,7 +709,11 @@ impl MakeCurveBlendSih {
         let mut joined = BSplineCurve::create_by_joining(&mut segments, None)?;
 
         // replace Prev CenterLine piece Nurb with joint Nurb curve
-        set_from_nurb_of(&mut prev_center_line, &mut joined, k.fixes.fillet_statuses_pass_on)?;
+        set_from_nurb_of(
+            &mut prev_center_line,
+            &mut joined,
+            k.fixes.fillet_statuses_pass_on,
+        )?;
         pseudo.geom_mut(geom)?.center_line_curve = Some(Curve::from(prev_center_line.clone()));
 
         // set output - joined centerline (the geometry's own object upstream)
@@ -600,8 +727,11 @@ impl MakeCurveBlendSih {
         for (iii, mut uv_blend) in uv_blends.into_iter().enumerate() {
             let prev_rail_edge = rail(pseudo, geom, iii)?;
             let prev_mate_eu = rail_mate(pseudo, prev_rail_edge)?;
-            let mut prev_uv_curve = mate_uv_curve(pseudo, prev_mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let mut prev_rail_curve = as_bspline(&rail_curve(pseudo, prev_rail_edge)?).cloned().ok_or_else(|| SolidError::null_pointer(OP))?;
+            let mut prev_uv_curve =
+                mate_uv_curve(pseudo, prev_mate_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let mut prev_rail_curve = as_bspline(&rail_curve(pseudo, prev_rail_edge)?)
+                .cloned()
+                .ok_or_else(|| SolidError::null_pointer(OP))?;
 
             // adjust UVblend parameterization to arc length
             uv_blend.edit_parameterization(&arc_leng_ivl)?;
@@ -609,14 +739,21 @@ impl MakeCurveBlendSih {
             // (the lifted blend's own reparameterization has no use upstream)
 
             // load sCurves array with Prev, Blend, and Next UVCurves
-            let next_uv = next_uv_curves.get(iii).cloned().ok_or_else(|| undefined("rail index"))?;
+            let next_uv = next_uv_curves
+                .get(iii)
+                .cloned()
+                .ok_or_else(|| undefined("rail index"))?;
             let mut segments = vec![prev_uv_curve.clone(), uv_blend, next_uv];
 
             // join the 3 curves into pUVBlend
             let mut joined_uv = BSplineCurve::create_by_joining(&mut segments, None)?;
 
             // replace PrevUVCurve with pUVBlend NURB definition
-            set_from_nurb_of(&mut prev_uv_curve, &mut joined_uv, k.fixes.fillet_statuses_pass_on)?;
+            set_from_nurb_of(
+                &mut prev_uv_curve,
+                &mut joined_uv,
+                k.fixes.fillet_statuses_pass_on,
+            )?;
             store_mate_uv(pseudo, prev_mate_eu, &prev_uv_curve)?;
 
             // add to sNewCurves array
@@ -630,7 +767,11 @@ impl MakeCurveBlendSih {
 
             // lift railUVCurve and add to to output
             let mut lift_3d = lift(fs, k, iii, &prev_uv_curve)?;
-            set_from_nurb_of(&mut prev_rail_curve, &mut lift_3d, k.fixes.fillet_statuses_pass_on)?;
+            set_from_nurb_of(
+                &mut prev_rail_curve,
+                &mut lift_3d,
+                k.fixes.fillet_statuses_pass_on,
+            )?;
             store_rail_curve(pseudo, prev_rail_edge, &prev_rail_curve)?;
 
             out_3d.push(prev_rail_curve.clone());
@@ -649,9 +790,21 @@ impl MakeCurveBlendSih {
         for curve in &mut new_curves {
             // (status ignored upstream)
             // fork 66b02de passes this on (SER)
-            crate::error::passed_on(curve.dampen_knot_spacing(2.0, 3), k.fixes.fillet_statuses_pass_on)?.ok();
+            crate::error::passed_on(
+                curve.dampen_knot_spacing(2.0, 3),
+                k.fixes.fillet_statuses_pass_on,
+            )?
+            .ok();
         }
-        store_new_curves(pseudo, geom, &new_curves, &new_curve_slots, curves_3d, uv_curves1, uv_curves2)?;
+        store_new_curves(
+            pseudo,
+            geom,
+            &new_curves,
+            &new_curve_slots,
+            curves_3d,
+            uv_curves1,
+            uv_curves2,
+        )?;
 
         // restore FilletSolver offsets
         fs.reload_surface_offsets()?;
@@ -675,7 +828,9 @@ fn store_new_curves(
     uv_curves2: &mut [BSplineCurve],
 ) -> Result<()> {
     for &(index, slot) in slots {
-        let curve = new_curves.get(index).ok_or_else(|| undefined("curve index"))?;
+        let curve = new_curves
+            .get(index)
+            .ok_or_else(|| undefined("curve index"))?;
         match slot {
             Slot::Center => {
                 pseudo.geom_mut(geom)?.center_line_curve = Some(Curve::from(curve.clone()));
@@ -685,7 +840,11 @@ fn store_new_curves(
             }
             Slot::Uv(rail, mate) => {
                 store_mate_uv(pseudo, mate, curve)?;
-                let out = if rail == 0 { &mut *uv_curves1 } else { &mut *uv_curves2 };
+                let out = if rail == 0 {
+                    &mut *uv_curves1
+                } else {
+                    &mut *uv_curves2
+                };
                 if let Some(out) = out.get_mut(0) {
                     out.clone_from(curve);
                 }
@@ -714,12 +873,19 @@ enum Slot {
 
 /// The in-place edit of the mate edge use's UV trim curve object.
 fn store_mate_uv(pseudo: &mut FilletBrep, mate: EdgeuseId, curve: &BSplineCurve) -> Result<()> {
-    store_in_place(&mut pseudo.brep_mut().edgeuse_mut(mate)?.uv_trim_curve, curve);
+    store_in_place(
+        &mut pseudo.brep_mut().edgeuse_mut(mate)?.uv_trim_curve,
+        curve,
+    );
     Ok(())
 }
 
 /// The in-place edit of the rail edge's curve object (no `SetCurve` notification).
-fn store_rail_curve(pseudo: &mut FilletBrep, rail_edge: EdgeId, curve: &BSplineCurve) -> Result<()> {
+fn store_rail_curve(
+    pseudo: &mut FilletBrep,
+    rail_edge: EdgeId,
+    curve: &BSplineCurve,
+) -> Result<()> {
     store_in_place(&mut pseudo.brep_mut().edge_mut(rail_edge)?.curve, curve);
     Ok(())
 }
@@ -737,8 +903,14 @@ fn store_in_place(slot: &mut Option<Curve>, curve: &BSplineCurve) {
 /// `pNewFS->SetFilletExecutive(m_pExecutive)` of a fillet corner's temporary solver:
 /// the solver reads the executive's self-intersection handler, which every solver
 /// the executive loaded mirrors (the first one with an executive in `store`).
-pub(crate) fn inherit_executive_handler(solver: &mut super::p1::FilletSolver, store: &dyn crate::blend::fillet_corner::p3::CornerSolverStore) {
-    if let Some(loaded) = (0..store.len()).filter_map(|i| store.get(i)).find(|s| s.executive.is_some()) {
+pub(crate) fn inherit_executive_handler(
+    solver: &mut super::p1::FilletSolver,
+    store: &dyn crate::blend::fillet_corner::p3::CornerSolverStore,
+) {
+    if let Some(loaded) = (0..store.len())
+        .filter_map(|i| store.get(i))
+        .find(|s| s.executive.is_some())
+    {
         solver.executive_self_intersection_handler = loaded.executive_self_intersection_handler;
         solver.executive_curve_blend_sih = loaded.executive_curve_blend_sih;
     }
@@ -780,15 +952,30 @@ mod tests {
         let table = [unloaded, loaded];
         let mut temp = FilletSolver::new(1e-5, 1e-3, 0.01);
         inherit_executive_handler(&mut temp, &IndexedSolvers(&table));
-        assert_eq!(temp.executive_self_intersection_handler, Some(HandlingAlgorithmType::Smoothing));
-        assert_eq!(temp.executive_curve_blend_sih, Some(MakeCurveBlendSih::new(1.0)));
+        assert_eq!(
+            temp.executive_self_intersection_handler,
+            Some(HandlingAlgorithmType::Smoothing)
+        );
+        assert_eq!(
+            temp.executive_curve_blend_sih,
+            Some(MakeCurveBlendSih::new(1.0))
+        );
     }
 
     #[test]
     fn step_back_halves_overshooting_steps() {
         let mut prev = Extent1d::from_min_max(0.0, 1.0);
         let mut next = Extent1d::from_min_max(0.0, 1.0);
-        step_back(10.0, 0.5, Vec3::new(1.0, 0.0, 0.0), 0.5, Vec3::new(0.0, 2.0, 0.0), &mut prev, &mut next).unwrap();
+        step_back(
+            10.0,
+            0.5,
+            Vec3::new(1.0, 0.0, 0.0),
+            0.5,
+            Vec3::new(0.0, 2.0, 0.0),
+            &mut prev,
+            &mut next,
+        )
+        .unwrap();
         assert_eq!((prev.min(), prev.max()), (0.0, 0.25));
         assert_eq!((next.min(), next.max()), (0.75, 1.0));
         let zero = step_back(1.0, 0.5, Vec3::ZERO, 0.5, Vec3::ZERO, &mut prev, &mut next);

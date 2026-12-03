@@ -100,11 +100,14 @@
 //!   value cannot be evaluated (or framed).
 
 use crate::curve::curve::p2::{
-    convert_to_parameter_delta, evaluate_geometric, evaluate_step, ignored_or_soft, unitize_or_pass_on, unitize_tangent, Curve, CurveEvaluate,
-    CurveKind, CurvePropertyType, Soft, BSPLINE_CURVE_TYPE,
+    convert_to_parameter_delta, evaluate_geometric, evaluate_step, ignored_or_soft,
+    unitize_or_pass_on, unitize_tangent, Curve, CurveEvaluate, CurveKind, CurvePropertyType, Soft,
+    BSPLINE_CURVE_TYPE,
 };
 use crate::curve::curve::p3::eval_n;
-use crate::curve::curve::p4::{CcIntersectEnfo, CcTangentIntEnfo, CurvePropertyEfo, FindCcNormalEnfo};
+use crate::curve::curve::p4::{
+    CcIntersectEnfo, CcTangentIntEnfo, CurvePropertyEfo, FindCcNormalEnfo,
+};
 use crate::curve::curve_cache::{CurveCache, CurveCacheOptions};
 use crate::error::{ignore_status, ignored, ignored_or_pass_on, passed_on, Result, SolidError};
 use crate::geom::a_object::{CacheId, ObjectCacheType};
@@ -112,8 +115,9 @@ use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::geom_utility::p1::{
-    circle_center_from_3_points, circle_coplanar_circle_intersect, line_coplanar_circle_intersect, line_point_distance, plane_drop_point,
-    plane_evaluate_point, plane_point_distance, CircleCircle,
+    circle_center_from_3_points, circle_coplanar_circle_intersect, line_coplanar_circle_intersect,
+    line_point_distance, plane_drop_point, plane_evaluate_point, plane_point_distance,
+    CircleCircle,
 };
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::local_solve1d::{LocalSolve1d, SolverAlgorithm};
@@ -145,7 +149,11 @@ const OP_NORMAL: &str = "curve::curve::p5::FindCcNormalEnfo::evaluate_equations"
 /// # Errors
 ///
 /// `SM_ERR` without a NURB; [`SolidError::Unported`] from the evaluations.
-pub fn is_line_base(curve: &BSplineCurve, num_samples: u64, tol: f64) -> Result<Option<(Point3, Vec3)>> {
+pub fn is_line_base(
+    curve: &BSplineCurve,
+    num_samples: u64,
+    tol: f64,
+) -> Result<Option<(Point3, Vec3)>> {
     let num_samples = num_samples.max(3);
 
     // locals
@@ -174,7 +182,11 @@ pub fn is_line_base(curve: &BSplineCurve, num_samples: u64, tol: f64) -> Result<
     for ii in 1..num_samples {
         let pt0 = pt1;
 
-        let t = if ii == num_samples - 1 { domain.max() } else { domain.evaluate(ii as f64 / num_spans) };
+        let t = if ii == num_samples - 1 {
+            domain.max()
+        } else {
+            domain.evaluate(ii as f64 / num_spans)
+        };
 
         // exact tangent values (status ignored)
         match curve.evaluate(t, 1, false, false) {
@@ -213,7 +225,12 @@ pub fn is_line_base(curve: &BSplineCurve, num_samples: u64, tol: f64) -> Result<
 ///
 /// Those of the degree, control point count and rationality queries;
 /// [`SolidError::Unported`] from the evaluations.
-fn curve_is_line_base(k: &Kernel, curve: &Curve, num_samples: u64, tol: f64) -> Result<Option<(Point3, Vec3)>> {
+fn curve_is_line_base(
+    k: &Kernel,
+    curve: &Curve,
+    num_samples: u64,
+    tol: f64,
+) -> Result<Option<(Point3, Vec3)>> {
     let num_samples = num_samples.max(3);
 
     // locals
@@ -244,11 +261,19 @@ fn curve_is_line_base(k: &Kernel, curve: &Curve, num_samples: u64, tol: f64) -> 
     for ii in 1..num_samples {
         let pt0 = pt1;
 
-        let t = if ii == num_samples - 1 { domain.max() } else { domain.evaluate(ii as f64 / num_spans) };
+        let t = if ii == num_samples - 1 {
+            domain.max()
+        } else {
+            domain.evaluate(ii as f64 / num_spans)
+        };
 
         // exact tangent values (status ignored; with the opt-in fix a curve that
         // cannot be evaluated is not shown a line, tangency-labs/smlib 8311f8e)
-        let Soft::Kept(v) = ignored_or_soft(curve.evaluate(k, t, 1, false, false), k.fixes.query_statuses_pass_on)? else {
+        let Soft::Kept(v) = ignored_or_soft(
+            curve.evaluate(k, t, 1, false, false),
+            k.fixes.query_statuses_pass_on,
+        )?
+        else {
             return Ok(None);
         };
         if let Some(v) = v {
@@ -288,7 +313,11 @@ fn curve_is_line_base(k: &Kernel, curve: &Curve, num_samples: u64, tol: f64) -> 
 /// The approximation tolerance is half the tolerance of the curve's edge when a caller
 /// recorded it on the curve ([`Curve::owner_zone_tol_3d`]), else half the system
 /// tolerance.
-pub fn make_curve_cache<O: Copy + PartialEq>(k: &Kernel, curve: &Curve, handle: Option<O>) -> Result<CurveCache<O>> {
+pub fn make_curve_cache<O: Copy + PartialEq>(
+    k: &Kernel,
+    curve: &Curve,
+    handle: Option<O>,
+) -> Result<CurveCache<O>> {
     // SmTol::GetApproxTol3d(&m_crCurve): the edge's tolerance through the owner
     make_curve_cache_with_zone_tol(k, curve, handle, curve.owner_zone_tol_3d())
 }
@@ -349,7 +378,10 @@ impl CurveMemoKey {
         if !k.memoize_curve_caches || !memo_pure(curve) {
             return None;
         }
-        Self::of_kernel(k).map(|key| Self { owner_zone_tol_bits: zone_tol_3d.map(f64::to_bits), ..key })
+        Self::of_kernel(k).map(|key| Self {
+            owner_zone_tol_bits: zone_tol_3d.map(f64::to_bits),
+            ..key
+        })
     }
 
     /// The kernel part of a memo key, for any memo of a build that reads `k` only
@@ -361,7 +393,11 @@ impl CurveMemoKey {
         let c = &k.context;
         Some(Self {
             tolerances: k.tolerances,
-            context_bits: [c.this_zone_tol_3d().to_bits(), c.stored_model_size_estimate().to_bits(), c.stored_large_small_size_ratio().to_bits()],
+            context_bits: [
+                c.this_zone_tol_3d().to_bits(),
+                c.stored_model_size_estimate().to_bits(),
+                c.stored_large_small_size_ratio().to_bits(),
+            ],
             context_flags: [c.doing_boolean()],
             fixes: k.fixes,
             owner_zone_tol_bits: None,
@@ -395,7 +431,10 @@ fn memo_pure(curve: &Curve) -> bool {
             CurveKind::Composite(cc) => {
                 stack.extend(cc.segments().iter().map(|seg| (&seg.curve, depth + 1)));
             }
-            CurveKind::Iso(_) | CurveKind::CrvOnSurf(_) | CurveKind::TangentField(_) | CurveKind::CrvInVolume(_) => {
+            CurveKind::Iso(_)
+            | CurveKind::CrvOnSurf(_)
+            | CurveKind::TangentField(_)
+            | CurveKind::CrvInVolume(_) => {
                 return false;
             }
         }
@@ -443,21 +482,37 @@ impl CurveMemo {
     }
 
     /// The memoised cache for `key`, as a copy naming `handle`.
-    fn lookup<O: Copy + PartialEq>(&self, key: &CurveMemoKey, handle: Option<O>) -> Option<CurveCache<O>> {
+    fn lookup<O: Copy + PartialEq>(
+        &self,
+        key: &CurveMemoKey,
+        handle: Option<O>,
+    ) -> Option<CurveCache<O>> {
         let slot = self.0.get()?;
-        let entry = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        entry.as_ref().filter(|e| e.key == *key).and_then(|e| e.cache.retag(handle))
+        let entry = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        entry
+            .as_ref()
+            .filter(|e| e.key == *key)
+            .and_then(|e| e.cache.retag(handle))
     }
 
     fn store(&self, key: &CurveMemoKey, cache: CurveCache<()>) {
         let slot = self.0.get_or_init(Arc::default);
-        let mut entry = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut entry = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *entry = Some(CurveMemoEntry { key: *key, cache });
     }
 }
 
 /// [`make_curve_cache`]'s build, without the memo.
-fn build_curve_cache<O: Copy + PartialEq>(k: &Kernel, curve: &Curve, handle: Option<O>, zone_tol_3d: Option<f64>) -> Result<CurveCache<O>> {
+fn build_curve_cache<O: Copy + PartialEq>(
+    k: &Kernel,
+    curve: &Curve,
+    handle: Option<O>,
+    zone_tol_3d: Option<f64>,
+) -> Result<CurveCache<O>> {
     // cast Object to SmCurve and get its interval
     let ivl = curve.natural_interval();
 
@@ -510,7 +565,12 @@ impl Curve {
     ///
     /// Those of the overrides and of the curve queries; [`SolidError::Unported`] from
     /// the evaluations.
-    pub fn is_line(&self, k: &Kernel, num_samples: u64, tol: f64) -> Result<Option<(Point3, Vec3)>> {
+    pub fn is_line(
+        &self,
+        k: &Kernel,
+        num_samples: u64,
+        tol: f64,
+    ) -> Result<Option<(Point3, Vec3)>> {
         match self.kind() {
             CurveKind::BSpline(c) => c.is_line(num_samples, tol),
             CurveKind::Hyperbola(c) => c.base().is_line(num_samples, tol),
@@ -561,7 +621,12 @@ impl Curve {
     /// Those of the control point count; [`SolidError::Unported`] from the
     /// evaluations (their other failures are ignored, as upstream).
     pub fn is_linear(&self, k: &Kernel, tol: f64, want_deviation: bool) -> Result<Linearity> {
-        let mut out = Linearity { linear: false, line_point: Vec3::UNDEF, line_tangent: Vec3::UNDEF, deviation: 0.0 };
+        let mut out = Linearity {
+            linear: false,
+            line_point: Vec3::UNDEF,
+            line_tangent: Vec3::UNDEF,
+            deviation: 0.0,
+        };
 
         // Special case check: a B-Spline with only two points.
         if self.is_kind_of(BSPLINE_CURVE_TYPE) {
@@ -580,7 +645,11 @@ impl Curve {
                 // that cannot be evaluated is not shown linear, tangency-labs/smlib
                 // 8311f8e)
                 let start = self.natural_interval().min();
-                let Soft::Kept(v) = ignored_or_soft(self.evaluate(k, start, 1, false, false), k.fixes.query_statuses_pass_on)? else {
+                let Soft::Kept(v) = ignored_or_soft(
+                    self.evaluate(k, start, 1, false, false),
+                    k.fixes.query_statuses_pass_on,
+                )?
+                else {
                     return Ok(out);
                 };
                 if let Some(v) = v {
@@ -623,14 +692,21 @@ impl Curve {
         start_pt: Vec3,
         end_pt: Vec3,
     ) -> Result<Linearity> {
-        let mut out = Linearity { linear: false, line_point: Vec3::UNDEF, line_tangent: Vec3::UNDEF, deviation: 0.0 };
+        let mut out = Linearity {
+            linear: false,
+            line_point: Vec3::UNDEF,
+            line_tangent: Vec3::UNDEF,
+            deviation: 0.0,
+        };
         let mut pt = Vec3::UNDEF;
         let mut base_vec = end_pt - start_pt;
         // (with the opt-in fix a point that cannot be evaluated does not show it linear,
         // tangency-labs/smlib 8311f8e)
         let soft = k.fixes.query_statuses_pass_on;
         if base_vec.length_squared() < tol * tol {
-            let Soft::Kept(p) = ignored_or_soft(self.evaluate_point(k, domain.evaluate(0.38)), soft)? else {
+            let Soft::Kept(p) =
+                ignored_or_soft(self.evaluate_point(k, domain.evaluate(0.38)), soft)?
+            else {
                 return Ok(out);
             };
             if let Some(p) = p {
@@ -638,7 +714,9 @@ impl Curve {
             }
             base_vec = pt - start_pt;
             if base_vec.length_squared() < tol * tol {
-                let Soft::Kept(p) = ignored_or_soft(self.evaluate_point(k, domain.evaluate(0.62)), soft)? else {
+                let Soft::Kept(p) =
+                    ignored_or_soft(self.evaluate_point(k, domain.evaluate(0.62)), soft)?
+                else {
                     return Ok(out);
                 };
                 if let Some(p) = p {
@@ -819,7 +897,14 @@ where
     let _ = circle2_normal;
 
     let found_vector = if line_circle_intersection {
-        let tsect = line_coplanar_circle_intersect(line_point, line_vec, circle1_center, circle1_normal, circle1_radius, EFF_ZERO)?;
+        let tsect = line_coplanar_circle_intersect(
+            line_point,
+            line_vec,
+            circle1_center,
+            circle1_normal,
+            circle1_radius,
+            EFF_ZERO,
+        )?;
         // If only have one or zero intersections we are done without
         // picking up extra guess
         let [a0, a1] = match tsect.as_slice() {
@@ -835,7 +920,14 @@ where
         line_t * line_vec
     } else {
         // Do circle circle intersection
-        let tsect = circle_coplanar_circle_intersect(circle1_normal, circle1_center, circle1_radius, circle2_center, circle2_radius, EFF_ZERO)?;
+        let tsect = circle_coplanar_circle_intersect(
+            circle1_normal,
+            circle1_center,
+            circle1_radius,
+            circle2_center,
+            circle2_radius,
+            EFF_ZERO,
+        )?;
         // If only have one or zero intersections we are done without
         // picking up extra guess
         let CircleCircle::Crossing(p0, p1) = tsect else {
@@ -856,7 +948,10 @@ where
         // another method.
         return Ok(None);
     }
-    Ok(Some((interval1.clamp_value(guess1), interval2.clamp_value(guess2))))
+    Ok(Some((
+        interval1.clamp_value(guess1),
+        interval2.clamp_value(guess2),
+    )))
 }
 
 /// Position and first derivative (non-zero tangent, from the left).
@@ -907,21 +1002,25 @@ pub fn crvs_cleanup(k: &Kernel, curves: &mut Vec<Curve>, tol: f64) -> Result<Cle
     // for every curve - only increment ii when Curve is NOT removed
     while ii < curves.len() {
         let mut removed = false;
-        let crv1 = curves.get(ii).ok_or(SolidError::invalid_input(OP_CLEANUP, "curve index"))?;
+        let crv1 = curves
+            .get(ii)
+            .ok_or(SolidError::invalid_input(OP_CLEANUP, "curve index"))?;
         let domain1 = crv1.natural_interval();
 
         // Curve Start and End Points (statuses ignored; with the opt-in fix a curve
         // that cannot be evaluated is not shown tiny, it is kept, tangency-labs/smlib
         // 8311f8e)
         let soft = k.fixes.query_statuses_pass_on;
-        let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(0.0)), soft)? else {
+        let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(0.0)), soft)?
+        else {
             ii += 1;
             continue;
         };
         if let Some(p) = p {
             start_point1 = p;
         }
-        let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(1.0)), soft)? else {
+        let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(1.0)), soft)?
+        else {
             ii += 1;
             continue;
         };
@@ -932,7 +1031,9 @@ pub fn crvs_cleanup(k: &Kernel, curves: &mut Vec<Curve>, tol: f64) -> Result<Cle
         // If this is a tiny curve, check midpoint
         if (end_point1 - start_point1).length_squared() < tol_sq {
             // Test for closed curve by examining near midpoint
-            let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(0.4567)), soft)? else {
+            let Soft::Kept(p) =
+                ignored_or_soft(crv1.evaluate_point(k, domain1.evaluate(0.4567)), soft)?
+            else {
                 ii += 1;
                 continue;
             };
@@ -960,8 +1061,13 @@ pub fn crvs_cleanup(k: &Kernel, curves: &mut Vec<Curve>, tol: f64) -> Result<Cle
                 let (Some(c0), Some(c1)) = (head.last_mut(), tail.first_mut()) else {
                     return Err(SolidError::invalid_input(OP_CLEANUP, "curve index"));
                 };
-                let (CurveKind::BSpline(bsp0), CurveKind::BSpline(bsp1)) = (c0.kind_mut(), c1.kind_mut()) else {
-                    return Err(SolidError::invalid_input(OP_CLEANUP, "gap closing needs B-spline curves"));
+                let (CurveKind::BSpline(bsp0), CurveKind::BSpline(bsp1)) =
+                    (c0.kind_mut(), c1.kind_mut())
+                else {
+                    return Err(SolidError::invalid_input(
+                        OP_CLEANUP,
+                        "gap closing needs B-spline curves",
+                    ));
                 };
                 // 0 = change both curve end points to XSect of extended curves
                 ignore_status(bsp0.trim_gap(k, bsp1, GapFix::Both, tol))?;
@@ -974,7 +1080,10 @@ pub fn crvs_cleanup(k: &Kernel, curves: &mut Vec<Curve>, tol: f64) -> Result<Cle
     } // end iter every curve - looking short segments
 
     // all done
-    Ok(CleanedCurves { removed: num_removed, origin })
+    Ok(CleanedCurves {
+        removed: num_removed,
+        origin,
+    })
 }
 
 /// Result of [`crvs_cleanup`].
@@ -1026,14 +1135,18 @@ pub fn remove_duplicate_curves(k: &Kernel, curves: &mut Vec<Option<Curve>>) -> R
                 // (with the opt-in fix points that cannot be evaluated do not show a
                 // duplicate, tangency-labs/smlib 8311f8e)
                 let soft = k.fixes.query_statuses_pass_on;
-                let Soft::Kept(p) = ignored_or_soft(crv1.evaluate_point(k, ivl1.evaluate(t)), soft)? else {
+                let Soft::Kept(p) =
+                    ignored_or_soft(crv1.evaluate_point(k, ivl1.evaluate(t)), soft)?
+                else {
                     duplicate = false;
                     break;
                 };
                 if let Some(p) = p {
                     p1 = p;
                 }
-                let Soft::Kept(p) = ignored_or_soft(crv2.evaluate_point(k, ivl2.evaluate(t)), soft)? else {
+                let Soft::Kept(p) =
+                    ignored_or_soft(crv2.evaluate_point(k, ivl2.evaluate(t)), soft)?
+                else {
                     duplicate = false;
                     break;
                 };
@@ -1095,7 +1208,12 @@ impl Curve {
     ///
     /// [`SolidError::Unported`] from the evaluations (their other failures are
     /// ignored, as upstream).
-    pub fn is_domain_boundary(&self, k: &Kernel, domain: &Extent2d, tol: f64) -> Result<SurfParamType> {
+    pub fn is_domain_boundary(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        tol: f64,
+    ) -> Result<SurfParamType> {
         match self.kind() {
             CurveKind::Ellipse(e) => Ok(e.is_domain_boundary()),
             CurveKind::Line(l) => Ok(l.is_domain_boundary(domain, tol)),
@@ -1108,7 +1226,12 @@ impl Curve {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the evaluations.
-    pub fn is_domain_boundary_base(&self, k: &Kernel, domain: &Extent2d, tol: f64) -> Result<SurfParamType> {
+    pub fn is_domain_boundary_base(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        tol: f64,
+    ) -> Result<SurfParamType> {
         let ret = SurfParamType::Neither;
 
         // First an easy check (GetEnds has no status upstream)
@@ -1166,7 +1289,11 @@ impl Curve {
             // (status ignored; `SmCurve::Evaluate`'s default `bNonZeroTangents = TRUE`;
             // with the opt-in fix a curve that cannot be evaluated is not shown on a
             // boundary, tangency-labs/smlib 8311f8e)
-            let Soft::Kept(v) = ignored_or_soft(self.evaluate(k, t, 1, false, true), k.fixes.query_statuses_pass_on)? else {
+            let Soft::Kept(v) = ignored_or_soft(
+                self.evaluate(k, t, 1, false, true),
+                k.fixes.query_statuses_pass_on,
+            )?
+            else {
                 return Ok(SurfParamType::Neither);
             };
             if let Some(v) = v {
@@ -1203,7 +1330,11 @@ impl Curve {
 /// # Errors
 ///
 /// Those of the closure test; [`SolidError::Unported`] from the evaluations.
-pub fn is_periodic<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval: &Extent1d) -> Result<bool> {
+pub fn is_periodic<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    interval: &Extent1d,
+) -> Result<bool> {
     const PERIODICITY_ANGLE_DEGREES: f64 = 1.0;
     if curve.is_closed_virtual(k, interval, 0.0)? {
         // check to see if tangents are nearly aligned
@@ -1212,7 +1343,9 @@ pub fn is_periodic<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval: &
         // nonZeroTangent values (statuses ignored; with the opt-in fix a curve that
         // cannot be evaluated is not shown periodic, tangency-labs/smlib 8311f8e)
         let soft = k.fixes.query_statuses_pass_on;
-        let Soft::Kept(v) = ignored_or_soft(curve.evaluate(k, interval.min(), 1, true, true), soft)? else {
+        let Soft::Kept(v) =
+            ignored_or_soft(curve.evaluate(k, interval.min(), 1, true, true), soft)?
+        else {
             return Ok(false);
         };
         if let Some(v) = v {
@@ -1220,7 +1353,9 @@ pub fn is_periodic<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, interval: &
                 *d = s;
             }
         }
-        let Soft::Kept(v) = ignored_or_soft(curve.evaluate(k, interval.max(), 1, true, true), soft)? else {
+        let Soft::Kept(v) =
+            ignored_or_soft(curve.evaluate(k, interval.max(), 1, true, true), soft)?
+        else {
             return Ok(false);
         };
         if let Some(v) = v {
@@ -1266,10 +1401,17 @@ pub fn is_point_solution_across_closed_seam_boundary<O: Copy>(
     other_interval: &Extent1d,
     this_is_object0: bool,
 ) -> Result<bool> {
-    let (start1, start2) = if this_is_object0 { (sol.start.param(0)?, sol.start.param(1)?) } else { (sol.start.param(1)?, sol.start.param(0)?) };
+    let (start1, start2) = if this_is_object0 {
+        (sol.start.param(0)?, sol.start.param(1)?)
+    } else {
+        (sol.start.param(1)?, sol.start.param(0)?)
+    };
 
     // when point solution is on a closedCurve endPoint
-    if sol.solution_type == SolutionType::SingleValue && this.is_closed(k, interval, 0.0)? && interval.is_value_on_boundary(start1, EFF_ZERO).0 {
+    if sol.solution_type == SolutionType::SingleValue
+        && this.is_closed(k, interval, 0.0)?
+        && interval.is_value_on_boundary(start1, EFF_ZERO).0
+    {
         // get Curves' pos and vec at solution point (NonZeroTangent values;
         // statuses ignored)
         // (with the opt-in fix a solution whose tangents cannot be evaluated is not
@@ -1320,7 +1462,10 @@ pub fn is_point_solution_across_closed_seam_boundary<O: Copy>(
 /// # Errors
 ///
 /// `SM_ERR` ([`SolidError::Upstream`]) for a cache type other than `SM_OC_CURVE`.
-pub fn validate_curve_cache(cache_type: ObjectCacheType, old: Option<CacheId>) -> Result<Option<CacheId>> {
+pub fn validate_curve_cache(
+    cache_type: ObjectCacheType,
+    old: Option<CacheId>,
+) -> Result<Option<CacheId>> {
     // when requested ObjectCache Type is not Curve return NULL
     if cache_type != ObjectCacheType::Curve {
         return Err(SolidError::sm_err(OP_CACHE));
@@ -1386,7 +1531,14 @@ pub fn find_additional_cp_guess<C: CurveEvaluate + ?Sized>(
     line_vec = line_vec.unitize_or_z();
     let line_point = pv[0];
 
-    let tsect = line_coplanar_circle_intersect(line_point, line_vec, circle_center, circle_normal, circle_radius, EFF_ZERO)?;
+    let tsect = line_coplanar_circle_intersect(
+        line_point,
+        line_vec,
+        circle_center,
+        circle_normal,
+        circle_radius,
+        EFF_ZERO,
+    )?;
     // If only have one or zero intersections we are done without
     // picking up extra guess
     let [a0, a1] = match tsect.as_slice() {
@@ -1426,7 +1578,13 @@ pub fn find_additional_cp_guess<C: CurveEvaluate + ?Sized>(
 ///
 /// Those of `is_degenerate`; [`SolidError::Unported`] from the evaluations (their
 /// other failures are ignored where upstream ignores them, or mean "not an arc").
-pub fn is_arc_base<C, D>(k: &Kernel, curve: &C, is_degenerate: D, num_samples: u64, tol: f64) -> Result<Option<ArcData>>
+pub fn is_arc_base<C, D>(
+    k: &Kernel,
+    curve: &C,
+    is_degenerate: D,
+    num_samples: u64,
+    tol: f64,
+) -> Result<Option<ArcData>>
 where
     C: CurveEvaluate + ?Sized,
     D: FnOnce(&C, f64) -> Result<bool>,
@@ -1506,7 +1664,11 @@ where
     let mut ave_radius = radius;
     for i in 1..num_samples {
         // get next samplePoint param value
-        let param = if i == num_samples - 1 { interval.max() } else { interval.evaluate(i as f64 / (num_samples as f64 - 1.0)) };
+        let param = if i == num_samples - 1 {
+            interval.max()
+        } else {
+            interval.evaluate(i as f64 / (num_samples as f64 - 1.0))
+        };
 
         // get next samplePoint
         let Some(pnt) = ignored(curve.evaluate_point(k, param))? else {
@@ -1591,8 +1753,20 @@ impl Curve {
         match self.kind() {
             CurveKind::Line(_) | CurveKind::Parabola(_) | CurveKind::Hyperbola(_) => Ok(None),
             CurveKind::Ellipse(e) => e.is_arc(k, num_samples, tol),
-            CurveKind::BSpline(c) => is_arc_base(k, c, |c, tol| c.is_degenerate(k, tol, None), num_samples, tol),
-            _ => is_arc_base(k, self, |c, tol| c.is_degenerate(k, tol, None), num_samples, tol),
+            CurveKind::BSpline(c) => is_arc_base(
+                k,
+                c,
+                |c, tol| c.is_degenerate(k, tol, None),
+                num_samples,
+                tol,
+            ),
+            _ => is_arc_base(
+                k,
+                self,
+                |c, tol| c.is_degenerate(k, tol, None),
+                num_samples,
+                tol,
+            ),
         }
     }
 }
@@ -1612,7 +1786,13 @@ impl Curve {
 
     /// Arc length with the owning edge's resolved zone tolerance, independent of
     /// the desired integration accuracy. Retains the virtual line override.
-    pub(crate) fn length_with_zone_tol(&self, k: &Kernel, interval: &Extent1d, desired_accuracy: f64, owner_zone_tol_3d: Option<f64>) -> Result<f64> {
+    pub(crate) fn length_with_zone_tol(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        desired_accuracy: f64,
+        owner_zone_tol_3d: Option<f64>,
+    ) -> Result<f64> {
         match self.kind() {
             CurveKind::Line(l) => Ok(l.length(interval)),
             _ => self.length_base_with_zone_tol(k, interval, desired_accuracy, owner_zone_tol_3d),
@@ -1661,11 +1841,22 @@ impl Curve {
     ///
     /// The cache is built at the tolerance of the curve's edge when one is recorded on
     /// the curve ([`Curve::owner_zone_tol_3d`]), as upstream reads it through the owner.
-    pub fn length_base(&self, k: &Kernel, interval: &Extent1d, desired_accuracy: f64) -> Result<f64> {
+    pub fn length_base(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        desired_accuracy: f64,
+    ) -> Result<f64> {
         self.length_base_with_zone_tol(k, interval, desired_accuracy, self.owner_zone_tol_3d())
     }
 
-    fn length_base_with_zone_tol(&self, k: &Kernel, interval: &Extent1d, desired_accuracy: f64, owner_zone_tol_3d: Option<f64>) -> Result<f64> {
+    fn length_base_with_zone_tol(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        desired_accuracy: f64,
+        owner_zone_tol_3d: Option<f64>,
+    ) -> Result<f64> {
         // Now compute a reasonable a chord height tolerance based on
         // approximate total size of the curve.
         // Sample at 5 points to get an Idea of how big the curve is.
@@ -1703,8 +1894,10 @@ impl Curve {
             // let the length equal the end-point distance (statuses ignored; passed on
             // with the opt-in fix, tangency-labs/smlib 8311f8e)
             let pass_on = k.fixes.query_statuses_pass_on;
-            let p1 = ignored_or_pass_on(self.evaluate_point(k, interval.min()), pass_on)?.unwrap_or(Vec3::UNDEF);
-            let p2 = ignored_or_pass_on(self.evaluate_point(k, interval.max()), pass_on)?.unwrap_or(Vec3::UNDEF);
+            let p1 = ignored_or_pass_on(self.evaluate_point(k, interval.min()), pass_on)?
+                .unwrap_or(Vec3::UNDEF);
+            let p2 = ignored_or_pass_on(self.evaluate_point(k, interval.max()), pass_on)?
+                .unwrap_or(Vec3::UNDEF);
             return Ok(p1.distance(p2));
         }
 
@@ -1760,7 +1953,9 @@ impl Curve {
                     // evaluated from below (`bFromLeft = FALSE`), every other t as
                     // upstream (`TRUE`).
                     let pv = bsp.evaluate(k, t, 1, t != seg_ivl.max(), false)?;
-                    pv.get(1).map(|v| v.length()).ok_or_else(|| SolidError::sm_err("curve::length"))
+                    pv.get(1)
+                        .map(|v| v.length())
+                        .ok_or_else(|| SolidError::sm_err("curve::length"))
                 },
             )?;
         }
@@ -1796,10 +1991,19 @@ pub fn local_property_analysis<C: CurveEvaluate + ?Sized, O: Copy>(
     vectors: &[Vec3],
     solution: &mut Solution<O>,
 ) -> Result<bool> {
-    let vec = |i: usize| -> Result<Vec3> { vectors.get(i).copied().ok_or(SolidError::invalid_input(OP_LPA, "missing option vector")) };
+    let vec = |i: usize| -> Result<Vec3> {
+        vectors
+            .get(i)
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_LPA, "missing option vector"))
+    };
 
     // construct CurveProperty evaluator object
-    let opt_vectors = if vectors.is_empty() { None } else { Some(vectors) };
+    let opt_vectors = if vectors.is_empty() {
+        None
+    } else {
+        Some(vectors)
+    };
     let mut efo = CurvePropertyEfo::new(k, curve, property, value, opt_vectors, EFF_ZERO_SQ);
 
     // construct NewtonRaphson solver
@@ -1809,13 +2013,17 @@ pub fn local_property_analysis<C: CurveEvaluate + ?Sized, O: Copy>(
     let mut ls = LocalSolve1d::with_interval(*interval, set_periodic);
 
     // select the solver and the desired accuracy.
-    if property == CurvePropertyType::MinimizeFirstDerivative || property == CurvePropertyType::MinimizeRadiusOfCurvature {
+    if property == CurvePropertyType::MinimizeFirstDerivative
+        || property == CurvePropertyType::MinimizeRadiusOfCurvature
+    {
         ls.set_solver_algorithm(SolverAlgorithm::BrentMinimize);
     }
     // Note: the objective functions for these two are set up with
     // the reciprocal of the property to be maximized,
     // so we minimize those functions.
-    if property == CurvePropertyType::MaximizeFirstDerivative || property == CurvePropertyType::MaximizeRadiusOfCurvature {
+    if property == CurvePropertyType::MaximizeFirstDerivative
+        || property == CurvePropertyType::MaximizeRadiusOfCurvature
+    {
         ls.set_solver_algorithm(SolverAlgorithm::BrentMinimize); // not MAXIMIZE.
     }
 
@@ -1868,7 +2076,8 @@ pub fn local_property_analysis<C: CurveEvaluate + ?Sized, O: Copy>(
     {
         // get the solution point and the vector between it and testPoint projected to the appropriate plane
         // (status ignored; passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-        let found_pnt = ignored_or_pass_on(curve.evaluate_point(k, found_t), pass_on)?.unwrap_or(Vec3::UNDEF);
+        let found_pnt =
+            ignored_or_pass_on(curve.evaluate_point(k, found_t), pass_on)?.unwrap_or(Vec3::UNDEF);
         let mut v = found_pnt - vec(0)?;
         v = vec(1)?.cross(v).cross(vec(1)?);
 
@@ -1882,7 +2091,8 @@ pub fn local_property_analysis<C: CurveEvaluate + ?Sized, O: Copy>(
             } else {
                 // SM_CP_MINIMIZE_DIRECTED_ANGLE (status ignored; passed on with the
                 // opt-in fix)
-                let mut c = passed_on(vec(1)?.ccw_angle_between(vec(2)?, v), pass_on)?.unwrap_or(0.0);
+                let mut c =
+                    passed_on(vec(1)?.ccw_angle_between(vec(2)?, v), pass_on)?.unwrap_or(0.0);
                 if c > PI {
                     c = 2.0 * PI - c; // make range 0 to -180
                 }
@@ -1896,9 +2106,12 @@ pub fn local_property_analysis<C: CurveEvaluate + ?Sized, O: Copy>(
     } // end min directed angle problem check to set solution angle values
 
     // for Projected point cases
-    if property == CurvePropertyType::ProjectedPointMinimize || property == CurvePropertyType::ProjectedPointMaximize {
+    if property == CurvePropertyType::ProjectedPointMinimize
+        || property == CurvePropertyType::ProjectedPointMaximize
+    {
         // get the solution point and the vector between it and testPoint projected to the appropriate plane
-        let found_pnt = ignored_or_pass_on(curve.evaluate_point(k, found_t), pass_on)?.unwrap_or(Vec3::UNDEF);
+        let found_pnt =
+            ignored_or_pass_on(curve.evaluate_point(k, found_t), pass_on)?.unwrap_or(Vec3::UNDEF);
         let v = found_pnt - vec(0)?;
         let v_proj = vec(1)?.cross(v).cross(vec(1)?);
 
@@ -1924,12 +2137,21 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcIntersectEnfo<'_,
     ///
     /// `InvalidInput` for `x` or `f` shorter than 2 (upstream asserts their size);
     /// those of the evaluations and of the Jacobian writes.
-    pub fn evaluate_equations(&mut self, k: &Kernel, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    pub fn evaluate_equations(
+        &mut self,
+        k: &Kernel,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let (Some(&x0), Some(&x1)) = (x.first(), x.get(1)) else {
             return Err(SolidError::invalid_input(OP_CCI, "need two parameters"));
         };
         if f.len() < 2 {
-            return Err(SolidError::invalid_input(OP_CCI, "need two function values"));
+            return Err(SolidError::invalid_input(
+                OP_CCI,
+                "need two function values",
+            ));
         }
 
         // init output
@@ -1942,7 +2164,8 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcIntersectEnfo<'_,
         // get the gap - save the SolutionSize
         let gap_vec = pvv1[0] - pvv2[0];
         self.solution_size = gap_vec.length();
-        self.scaled_zero = EFF_ZERO * (1.0 + max2(pvv1[0].max_dimension(), pvv2[0].max_dimension()));
+        self.scaled_zero =
+            EFF_ZERO * (1.0 + max2(pvv1[0].max_dimension(), pvv2[0].max_dimension()));
 
         // Check for nearby tangent intersection cases - this allows
         // large near-maximum conditions to 'fall off' the hill. [B98 B115 B567]
@@ -1950,16 +2173,19 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcIntersectEnfo<'_,
 
         let ang_lim_deg = 0.001; // See note above.
         let dist_lim_sq = 0.01;
-        let is_tangent = switch_to_tan_fcns && gap_vec.length_squared() < dist_lim_sq && pvv1[1].is_parallel_to(pvv2[1], ang_lim_deg);
+        let is_tangent = switch_to_tan_fcns
+            && gap_vec.length_squared() < dist_lim_sq
+            && pvv1[1].is_parallel_to(pvv2[1], ang_lim_deg);
 
         // when near a tangent curve/curve intersection
         if is_tangent {
             // switch to the TangentIntersection Solver Objective Functions
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib
             // 8311f8e)
-            if let Some(r) =
-                ignored_or_pass_on(CcTangentIntEnfo::static_evaluate(k, self.curve1, self.curve2, x, f, jacobian), k.fixes.query_statuses_pass_on)?
-            {
+            if let Some(r) = ignored_or_pass_on(
+                CcTangentIntEnfo::static_evaluate(k, self.curve1, self.curve2, x, f, jacobian),
+                k.fixes.query_statuses_pass_on,
+            )? {
                 found = r;
             }
         } else {
@@ -2026,14 +2252,27 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
     /// shorter than 2 and for a missing pivot point (signed pivot, which upstream
     /// reads unchecked); those of the evaluations and of the Jacobian writes.
     #[allow(clippy::too_many_lines)] // one upstream function, one branch per operation
-    pub fn evaluate_equations(&mut self, k: &Kernel, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    pub fn evaluate_equations(
+        &mut self,
+        k: &Kernel,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let (Some(&x0), Some(&x1)) = (x.first(), x.get(1)) else {
             return Err(SolidError::invalid_input(OP_NORMAL, "need two parameters"));
         };
         if f.len() < 2 {
-            return Err(SolidError::invalid_input(OP_NORMAL, "need two function values"));
+            return Err(SolidError::invalid_input(
+                OP_NORMAL,
+                "need two function values",
+            ));
         }
-        let opt_vec = |i: usize| -> Result<Vec3> { self.opt_vectors.and_then(|v| v.get(i).copied()).ok_or(SolidError::sm_err(OP_NORMAL)) };
+        let opt_vec = |i: usize| -> Result<Vec3> {
+            self.opt_vectors
+                .and_then(|v| v.get(i).copied())
+                .ok_or(SolidError::sm_err(OP_NORMAL))
+        };
 
         // count iterations
         if jacobian.is_some() {
@@ -2120,7 +2359,10 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 let f1dg = gp.derivative_of_cross_product(v, gpp, -gp);
 
                 if want_jac {
-                    jac = Some([[2.0 * f0.dot(f0df), 2.0 * f0.dot(f0dg)], [2.0 * f1.dot(f1df), 2.0 * f1.dot(f1dg)]]);
+                    jac = Some([
+                        [2.0 * f0.dot(f0df), 2.0 * f0.dot(f0dg)],
+                        [2.0 * f1.dot(f1df), 2.0 * f1.dot(f1dg)],
+                    ]);
                 }
 
                 values = [f0.dot(f0), f1.dot(f1)];
@@ -2151,14 +2393,22 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 if want_jac {
                     // projected tangent might be zero
                     let row0 = if fp_len > EFF_ZERO {
-                        [((v_dot_fpp + fp_dot_fp) * fp_len - (v_dot_fp * fp_dot_fpp) / fp_len) / fp_dot_fp, -fp_dot_gp / fp_len]
+                        [
+                            ((v_dot_fpp + fp_dot_fp) * fp_len - (v_dot_fp * fp_dot_fpp) / fp_len)
+                                / fp_dot_fp,
+                            -fp_dot_gp / fp_len,
+                        ]
                     } else {
                         [0.0, 0.0]
                     };
 
                     // projected tangent might be zero
                     let row1 = if gp_len > EFF_ZERO {
-                        [fp_dot_gp / gp_len, ((v_dot_gpp - gp_dot_gp) * gp_len - (v_dot_gp * gp_dot_gpp) / gp_len) / gp_dot_gp]
+                        [
+                            fp_dot_gp / gp_len,
+                            ((v_dot_gpp - gp_dot_gp) * gp_len - (v_dot_gp * gp_dot_gpp) / gp_len)
+                                / gp_dot_gp,
+                        ]
                     } else {
                         [0.0, 0.0]
                     };
@@ -2166,7 +2416,18 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 }
 
                 // fun[0] = f'(v), fun[1] = g'(v)
-                values = [if fp_len > EFF_ZERO { fp.dot(v) / fp_len } else { 0.0 }, if gp_len > EFF_ZERO { gp.dot(v) / gp_len } else { 0.0 }];
+                values = [
+                    if fp_len > EFF_ZERO {
+                        fp.dot(v) / fp_len
+                    } else {
+                        0.0
+                    },
+                    if gp_len > EFF_ZERO {
+                        gp.dot(v) / gp_len
+                    } else {
+                        0.0
+                    },
+                ];
 
                 if v_dot_v < self.squared_tolerance {
                     found = true;
@@ -2174,13 +2435,17 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                     let proj_dist_squared1 = (values[0] * values[0]) / v_dot_v;
                     let proj_dist_squared2 = (values[1] * values[1]) / v_dot_v;
 
-                    if proj_dist_squared1 < self.squared_tolerance && proj_dist_squared2 < self.squared_tolerance {
+                    if proj_dist_squared1 < self.squared_tolerance
+                        && proj_dist_squared2 < self.squared_tolerance
+                    {
                         found = true;
                     }
                 }
             } // end SM_SO_PROJECTED_MINIMIZE or SM_SO_PROJECTED_MAXIMIZE
 
-            SolverOperation::SignedDirectedMinimize | SolverOperation::DirectedMinimize | SolverOperation::DirectedMaximize => {
+            SolverOperation::SignedDirectedMinimize
+            | SolverOperation::DirectedMinimize
+            | SolverOperation::DirectedMaximize => {
                 let n = opt_vec(0)?;
                 let dir = opt_vec(1)?;
                 // fun[0] = (f' x N) . g'
@@ -2191,7 +2456,10 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
 
                 if want_jac {
                     let fpxnp = pvv1[1].derivative_of_cross_product(n, pvv1[2], zero_vec);
-                    jac = Some([[fpxnp.dot(pvv2[1]), fpxn.dot(pvv2[2])], [pvv1[1].dot(v), -pvv2[1].dot(v)]]);
+                    jac = Some([
+                        [fpxnp.dot(pvv2[1]), fpxn.dot(pvv2[2])],
+                        [pvv1[1].dot(v), -pvv2[1].dot(v)],
+                    ]);
                 }
 
                 values = [fpxn.dot(pvv2[1]), vec_f_minus_g_local.dot(v)];
@@ -2202,27 +2470,46 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 // fun[1] = (g-f)^2 - c^2
                 let vec_g_minus_f = pvv2[0] - pvv1[0];
 
-                let _ufp = pvv1[1].unitize().map_err(|_| SolidError::sm_err(OP_NORMAL))?;
-                let ugp = pvv2[1].unitize().map_err(|_| SolidError::sm_err(OP_NORMAL))?;
+                let _ufp = pvv1[1]
+                    .unitize()
+                    .map_err(|_| SolidError::sm_err(OP_NORMAL))?;
+                let ugp = pvv2[1]
+                    .unitize()
+                    .map_err(|_| SolidError::sm_err(OP_NORMAL))?;
                 let _ufpp = pvv1[1].unitized_derivative(pvv1[2]);
                 let ugpp = pvv2[1].unitized_derivative(pvv2[2]);
 
                 if want_jac {
                     jac = Some([
-                        [-ugp.dot(pvv1[1]), ugpp.dot(vec_g_minus_f) + ugp.dot(pvv2[1])],
-                        [-2.0 * pvv1[1].dot(vec_g_minus_f), 2.0 * pvv2[1].dot(vec_g_minus_f)],
+                        [
+                            -ugp.dot(pvv1[1]),
+                            ugpp.dot(vec_g_minus_f) + ugp.dot(pvv2[1]),
+                        ],
+                        [
+                            -2.0 * pvv1[1].dot(vec_g_minus_f),
+                            2.0 * pvv2[1].dot(vec_g_minus_f),
+                        ],
                     ]);
                 }
 
                 // function values
-                values = [ugp.dot(vec_g_minus_f), vec_g_minus_f.dot(vec_g_minus_f) - self.squared_at_distance];
+                values = [
+                    ugp.dot(vec_g_minus_f),
+                    vec_g_minus_f.dot(vec_g_minus_f) - self.squared_at_distance,
+                ];
             } // end SM_SO_AT_DISTANCE
 
             SolverOperation::SignedPivotMinimize => {
                 // (upstream reads the vectors without a NULL check)
-                let vecs = self.opt_vectors.ok_or(SolidError::invalid_input(OP_NORMAL, "signed pivot needs the option vectors"))?;
+                let vecs = self.opt_vectors.ok_or(SolidError::invalid_input(
+                    OP_NORMAL,
+                    "signed pivot needs the option vectors",
+                ))?;
                 let (Some(&n), Some(&pivot)) = (vecs.first(), vecs.get(1)) else {
-                    return Err(SolidError::invalid_input(OP_NORMAL, "signed pivot needs the option vectors"));
+                    return Err(SolidError::invalid_input(
+                        OP_NORMAL,
+                        "signed pivot needs the option vectors",
+                    ));
                 };
                 let fp = n.cross(pvv1[1]).cross(n);
                 let fpp = n.cross(pvv1[2]).cross(n);
@@ -2242,12 +2529,20 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 let ufpp = fp.unitized_derivative(fpp);
                 let ugpp = gp.unitized_derivative(gpp);
                 if want_jac {
-                    jac =
-                        Some([[2.0 * piv_f.dot(fp), -2.0 * piv_g.dot(gp)], [fp.dot(ufp) + piv_f.dot(ufpp), -sign * (gp.dot(ugp) + piv_g.dot(ugpp))]]);
+                    jac = Some([
+                        [2.0 * piv_f.dot(fp), -2.0 * piv_g.dot(gp)],
+                        [
+                            fp.dot(ufp) + piv_f.dot(ufpp),
+                            -sign * (gp.dot(ugp) + piv_g.dot(ugpp)),
+                        ],
+                    ]);
                 }
 
                 // Compute function values
-                values = [piv_f.dot(piv_f) - piv_g.dot(piv_g), piv_f.dot(ufp) - sign * piv_g.dot(ugp)];
+                values = [
+                    piv_f.dot(piv_f) - piv_g.dot(piv_g),
+                    piv_f.dot(ufp) - sign * piv_g.dot(ugp),
+                ];
             } // end SM_SO_SIGNED_PIVOT_MINIMIZE
 
             SolverOperation::SurfaceProjectedIntersect => {
@@ -2263,8 +2558,11 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 // Surface quantities (status ignored; this and the unitizations below
                 // are passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
                 let pass_on = k.fixes.query_statuses_pass_on;
-                let (u_ders, v_ders) = ignored_or_pass_on(crv_on_surf.evaluate_surface_1st_deriv_derivs(k, x1, false), pass_on)?
-                    .unwrap_or(([Vec3::UNDEF; 2], [Vec3::UNDEF; 2]));
+                let (u_ders, v_ders) = ignored_or_pass_on(
+                    crv_on_surf.evaluate_surface_1st_deriv_derivs(k, x1, false),
+                    pass_on,
+                )?
+                .unwrap_or(([Vec3::UNDEF; 2], [Vec3::UNDEF; 2]));
                 let [su, sus] = u_ders;
                 let [sv, svs] = v_ders;
 
@@ -2278,7 +2576,10 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 values = [gap.dot(su_unit), gap.dot(sv_unit)];
 
                 if want_jac {
-                    jac = Some([[-ct.dot(su_unit), ss.dot(su_unit) + gap.dot(su_unit_s)], [-ct.dot(sv_unit), ss.dot(sv_unit) + gap.dot(sv_unit_s)]]);
+                    jac = Some([
+                        [-ct.dot(su_unit), ss.dot(su_unit) + gap.dot(su_unit_s)],
+                        [-ct.dot(sv_unit), ss.dot(sv_unit) + gap.dot(sv_unit_s)],
+                    ]);
                 }
             } // end SM_SO_SURFACE_PROJECTED_INTERSECT
 
@@ -2288,7 +2589,10 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 // fun[1] = g'(f-g)
                 if want_jac {
                     let j01 = -pvv1[1].dot(pvv2[1]);
-                    jac = Some([[pvv1[2].dot(vec_f_minus_g) + pvv1[1].dot(pvv1[1]), j01], [-j01, pvv2[2].dot(vec_f_minus_g) - pvv2[1].dot(pvv2[1])]]);
+                    jac = Some([
+                        [pvv1[2].dot(vec_f_minus_g) + pvv1[1].dot(pvv1[1]), j01],
+                        [-j01, pvv2[2].dot(vec_f_minus_g) - pvv2[1].dot(pvv2[1])],
+                    ]);
                 }
 
                 values = [pvv1[1].dot(vec_f_minus_g), pvv2[1].dot(vec_f_minus_g)];
@@ -2296,10 +2600,14 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> FindCcNormalEnfo<'_
                 if vec_f_minus_g.length_squared() < self.squared_tolerance {
                     found = true;
                 } else {
-                    let proj_dist_squared1 = (values[0] * values[0]) / vec_f_minus_g.length_squared();
-                    let proj_dist_squared2 = (values[1] * values[1]) / vec_f_minus_g.length_squared();
+                    let proj_dist_squared1 =
+                        (values[0] * values[0]) / vec_f_minus_g.length_squared();
+                    let proj_dist_squared2 =
+                        (values[1] * values[1]) / vec_f_minus_g.length_squared();
 
-                    if proj_dist_squared1 < self.squared_tolerance && proj_dist_squared2 < self.squared_tolerance {
+                    if proj_dist_squared1 < self.squared_tolerance
+                        && proj_dist_squared2 < self.squared_tolerance
+                    {
                         found = true;
                     }
                 }
@@ -2346,12 +2654,32 @@ mod tests {
     }
 
     fn hermite(p1: [f64; 3], d1: [f64; 3], p2: [f64; 3], d2: [f64; 3]) -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::from_array(p1), Vec3::from_array(d1), Vec3::from_array(p2), Vec3::from_array(d2), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::from_array(p1),
+            Vec3::from_array(d1),
+            Vec3::from_array(p2),
+            Vec3::from_array(d2),
+            3,
+        ))
     }
 
     fn arc(radius: f64, a0: f64, a1: f64) -> Curve {
-        let frame = Axis2Placement::new(Vec3::new(1.0, 2.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        Curve::from(BSplineCurve::create_circle_segment(3, &frame, radius, a0, a1, NurbCircleParam::Quadratic).unwrap())
+        let frame = Axis2Placement::new(
+            Vec3::new(1.0, 2.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        Curve::from(
+            BSplineCurve::create_circle_segment(
+                3,
+                &frame,
+                radius,
+                a0,
+                a1,
+                NurbCircleParam::Quadratic,
+            )
+            .unwrap(),
+        )
     }
 
     /// A curve that cannot be evaluated: a B-spline without its NURB.
@@ -2400,7 +2728,9 @@ mod tests {
         let c = unevaluable();
         for k in [&off, &on] {
             assert!(!c.is_linear(k, 1e-6, false).unwrap().linear);
-            assert!(is_arc_base(k, &c, |_, _| Ok(false), 10, 1e-6).unwrap().is_none());
+            assert!(is_arc_base(k, &c, |_, _| Ok(false), 10, 1e-6)
+                .unwrap()
+                .is_none());
             assert!(curve_is_line_base(k, &c, 5, 1e-6).unwrap().is_none());
         }
     }
@@ -2420,8 +2750,11 @@ mod tests {
     #[test]
     fn cleanup_removes_tiny_curves() {
         let k = Kernel::default();
-        let mut curves =
-            vec![bseg([0.0, 0.0, 0.0], [5.0, 0.0, 0.0]), bseg([5.0, 0.0, 0.0], [5.0, 1e-4, 0.0]), bseg([5.0, 0.0, 0.0], [5.0, 3.0, 0.0])];
+        let mut curves = vec![
+            bseg([0.0, 0.0, 0.0], [5.0, 0.0, 0.0]),
+            bseg([5.0, 0.0, 0.0], [5.0, 1e-4, 0.0]),
+            bseg([5.0, 0.0, 0.0], [5.0, 3.0, 0.0]),
+        ];
         let r = crvs_cleanup(&k, &mut curves, 1e-3).unwrap();
         assert_eq!(r.removed, 1);
         assert_eq!(r.origin, vec![0, 2]);
@@ -2431,8 +2764,12 @@ mod tests {
     #[test]
     fn duplicates_are_removed() {
         let k = &Kernel::default();
-        let mut curves =
-            vec![Some(bseg([0.0; 3], [1.0, 0.0, 0.0])), None, Some(bseg([0.0; 3], [1.0, 0.0, 0.0])), Some(bseg([0.0; 3], [0.0, 1.0, 0.0]))];
+        let mut curves = vec![
+            Some(bseg([0.0; 3], [1.0, 0.0, 0.0])),
+            None,
+            Some(bseg([0.0; 3], [1.0, 0.0, 0.0])),
+            Some(bseg([0.0; 3], [0.0, 1.0, 0.0])),
+        ];
         let origin = remove_duplicate_curves(k, &mut curves).unwrap();
         assert_eq!(origin, vec![0, 3]);
         assert_eq!(curves.len(), 2);
@@ -2465,16 +2802,24 @@ mod tests {
         assert!(!half.is_periodic(k, &half.natural_interval()).unwrap());
         let domain = Extent2d::from_bounds(-5.0, -3.0, 5.0, 3.0);
         let edge = bseg([-5.0, -3.0, 0.0], [-5.0, 3.0, 0.0]);
-        assert_eq!(edge.is_domain_boundary(k, &domain, 1e-12).unwrap(), SurfParamType::UMin);
+        assert_eq!(
+            edge.is_domain_boundary(k, &domain, 1e-12).unwrap(),
+            SurfParamType::UMin
+        );
         let inner = bseg([0.0, -3.0, 0.0], [0.0, 3.0, 0.0]);
-        assert_eq!(inner.is_domain_boundary(k, &domain, 1e-12).unwrap(), SurfParamType::Neither);
+        assert_eq!(
+            inner.is_domain_boundary(k, &domain, 1e-12).unwrap(),
+            SurfParamType::Neither
+        );
     }
 
     #[test]
     fn length_of_linear_and_curved_spans() {
         let k = Kernel::default();
         let l = bseg([0.0; 3], [3.0, 4.0, 0.0]);
-        let len = l.length(&k, &Extent1d::from_min_max(0.0, 1.0), 1e-8).unwrap();
+        let len = l
+            .length(&k, &Extent1d::from_min_max(0.0, 1.0), 1e-8)
+            .unwrap();
         assert!((len - 5.0).abs() < 1e-12);
         // a degenerate interval: the end point distance
         let h = hermite([0.0; 3], [1.0, 1.0, 0.0], [1.0, 0.0, 0.0], [1.0, -1.0, 0.0]);
@@ -2491,14 +2836,29 @@ mod tests {
         let h = hermite([0.0; 3], [3.0, 3.0, 0.0], [4.0, 0.0, 0.0], [3.0, -3.0, 0.0]);
         let mut sol: Solution<()> = Solution::new();
         let target = h.evaluate_point(k, 0.3).unwrap();
-        let found =
-            local_property_analysis(k, &h, &Extent1d::from_min_max(0.0, 1.0), CurvePropertyType::PointInversion, 0.5, None, &[target], &mut sol)
-                .unwrap();
+        let found = local_property_analysis(
+            k,
+            &h,
+            &Extent1d::from_min_max(0.0, 1.0),
+            CurvePropertyType::PointInversion,
+            0.5,
+            None,
+            &[target],
+            &mut sol,
+        )
+        .unwrap();
         assert!(found);
         assert!((sol.start.param(0).unwrap() - 0.3).abs() < 1e-7);
         // a plane nearly tangent at the apex of the hermite: no extra guess for a
         // perpendicular crossing
-        let g = find_additional_cp_guess(k, &h, &Extent1d::from_min_max(0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 0.5).unwrap();
+        let g = find_additional_cp_guess(
+            k,
+            &h,
+            &Extent1d::from_min_max(0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            0.5,
+        )
+        .unwrap();
         assert!(g.is_none());
     }
 
@@ -2517,13 +2877,37 @@ mod tests {
         let mut f = [9.0; 2];
         assert!(n.evaluate_equations(k, &[0.25, 0.5], &mut f, None).is_ok());
         assert_eq!(n.count, 0);
-        assert!(n.evaluate_equations(k, &[0.25, 0.5], &mut f, Some(&mut j)).is_ok());
+        assert!(n
+            .evaluate_equations(k, &[0.25, 0.5], &mut f, Some(&mut j))
+            .is_ok());
         assert_eq!(n.count, 1);
         // a missing pivot point is invalid input, a missing plane normal SM_ERR
-        let mut p = FindCcNormalEnfo::new(k, &a, &b, 1e-12, 0.0, SolverOperation::SignedPivotMinimize, None);
-        assert!(matches!(p.evaluate_equations(k, &[0.25, 0.5], &mut f, None), Err(SolidError::InvalidInput { .. })));
-        let mut q = FindCcNormalEnfo::new(k, &a, &b, 1e-12, 0.0, SolverOperation::ProjectedMinimize, None);
-        assert!(matches!(q.evaluate_equations(k, &[0.25, 0.5], &mut f, None), Err(SolidError::Upstream { .. })));
+        let mut p = FindCcNormalEnfo::new(
+            k,
+            &a,
+            &b,
+            1e-12,
+            0.0,
+            SolverOperation::SignedPivotMinimize,
+            None,
+        );
+        assert!(matches!(
+            p.evaluate_equations(k, &[0.25, 0.5], &mut f, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        let mut q = FindCcNormalEnfo::new(
+            k,
+            &a,
+            &b,
+            1e-12,
+            0.0,
+            SolverOperation::ProjectedMinimize,
+            None,
+        );
+        assert!(matches!(
+            q.evaluate_equations(k, &[0.25, 0.5], &mut f, None),
+            Err(SolidError::Upstream { .. })
+        ));
     }
 
     #[test]
@@ -2536,10 +2920,21 @@ mod tests {
         sol.solution_type = SolutionType::SingleValue;
         sol.start.parameters[0] = ivl.max();
         sol.start.parameters[1] = 0.5;
-        let r = is_point_solution_across_closed_seam_boundary(k, &sol, &full, &ivl, &line, &line.natural_interval(), true);
+        let r = is_point_solution_across_closed_seam_boundary(
+            k,
+            &sol,
+            &full,
+            &ivl,
+            &line,
+            &line.natural_interval(),
+            true,
+        );
         assert!(r.is_ok());
         assert!(validate_curve_cache(ObjectCacheType::Brep, None).is_err());
-        assert_eq!(validate_curve_cache(ObjectCacheType::Curve, None).unwrap(), None);
+        assert_eq!(
+            validate_curve_cache(ObjectCacheType::Curve, None).unwrap(),
+            None
+        );
         let pt = line.evaluate_step_point(k, 0.5).unwrap();
         assert!(pt.distance(Vec3::new(3.0, 2.0, 0.0)) < 1e-12);
     }
@@ -2553,15 +2948,34 @@ mod tests {
             })
             .collect();
         pts.push(pts[0]);
-        let c = BSplineCurve::interpolate_points(&pts, None, 3, None, None, true, crate::nurbs::crv_fit::p1::ParamMethod::ChordLength).unwrap();
+        let c = BSplineCurve::interpolate_points(
+            &pts,
+            None,
+            3,
+            None,
+            None,
+            true,
+            crate::nurbs::crv_fit::p1::ParamMethod::ChordLength,
+        )
+        .unwrap();
         Curve::from(c)
     }
 
     #[test]
     fn memo_hit_is_the_fresh_build() {
-        let k = Kernel { memoize_curve_caches: true, ..Kernel::default() };
-        let off = Kernel { memoize_curve_caches: false, ..Kernel::default() };
-        for c in [bseg([0.0, 0.0, 0.0], [1.0, 2.0, 3.0]), ellipse_spline(), hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0])] {
+        let k = Kernel {
+            memoize_curve_caches: true,
+            ..Kernel::default()
+        };
+        let off = Kernel {
+            memoize_curve_caches: false,
+            ..Kernel::default()
+        };
+        for c in [
+            bseg([0.0, 0.0, 0.0], [1.0, 2.0, 3.0]),
+            ellipse_spline(),
+            hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]),
+        ] {
             let fresh = format!("{:?}", make_curve_cache(&off, &c, Some(7u32)).unwrap());
             let key = CurveMemoKey::of(&k, &c, None).unwrap();
             assert!(c.memo().lookup(&key, None::<u32>).is_none());
@@ -2582,7 +2996,10 @@ mod tests {
 
     #[test]
     fn memo_hit_shares_completed_curve_tree_data() {
-        let k = Kernel { memoize_curve_caches: true, ..Kernel::default() };
+        let k = Kernel {
+            memoize_curve_caches: true,
+            ..Kernel::default()
+        };
         let curve = ellipse_spline();
         let first = make_curve_cache(&k, &curve, Some(7u32)).unwrap();
         let hit = make_curve_cache(&k, &curve, Some(-1i64)).unwrap();
@@ -2590,30 +3007,46 @@ mod tests {
         assert!(!first.parents().is_empty());
         assert_eq!(first.spans(), hit.spans());
         assert_eq!(first.parents(), hit.parents());
-        assert!(std::ptr::eq(first.spans().as_ptr(), hit.spans().as_ptr()), "memo hit copied completed curve spans");
-        assert!(std::ptr::eq(first.parents().as_ptr(), hit.parents().as_ptr()), "memo hit copied completed curve parents");
+        assert!(
+            std::ptr::eq(first.spans().as_ptr(), hit.spans().as_ptr()),
+            "memo hit copied completed curve spans"
+        );
+        assert!(
+            std::ptr::eq(first.parents().as_ptr(), hit.parents().as_ptr()),
+            "memo hit copied completed curve parents"
+        );
         assert_eq!(first.tree().unwrap().owner_object().unwrap(), Some(7));
         assert_eq!(hit.tree().unwrap().owner_object().unwrap(), Some(-1));
     }
 
     #[test]
     fn memo_follows_edits_and_kernel_state() {
-        let k = Kernel { memoize_curve_caches: true, ..Kernel::default() };
+        let k = Kernel {
+            memoize_curve_caches: true,
+            ..Kernel::default()
+        };
         let mut c = ellipse_spline();
         let key = CurveMemoKey::of(&k, &c, None).unwrap();
         let _ = make_curve_cache(&k, &c, None::<u32>).unwrap();
         let copy = c.clone();
         assert!(copy.memo().lookup(&key, None::<u32>).is_some());
         // an edit of one copy empties its memo only
-        c.reverse_parameterization(&k, &c.natural_interval()).unwrap();
+        c.reverse_parameterization(&k, &c.natural_interval())
+            .unwrap();
         assert!(c.memo().lookup(&key, None::<u32>).is_none());
         assert!(copy.memo().lookup(&key, None::<u32>).is_some());
-        let off = Kernel { memoize_curve_caches: false, ..Kernel::default() };
+        let off = Kernel {
+            memoize_curve_caches: false,
+            ..Kernel::default()
+        };
         let edited = format!("{:?}", make_curve_cache(&k, &c, None::<u32>).unwrap());
         let edited_fresh = format!("{:?}", make_curve_cache(&off, &c, None::<u32>).unwrap());
         assert_eq!(edited, edited_fresh);
         // other tolerances do not match the stored key
-        let mut loose = Kernel { memoize_curve_caches: true, ..Kernel::default() };
+        let mut loose = Kernel {
+            memoize_curve_caches: true,
+            ..Kernel::default()
+        };
         loose.tolerances.zone_tol_3d *= 10.0;
         let loose_key = CurveMemoKey::of(&loose, &copy, None).unwrap();
         assert!(copy.memo().lookup(&loose_key, None::<u32>).is_none());
@@ -2624,11 +3057,19 @@ mod tests {
 
     #[test]
     fn owner_zone_tol_sets_the_approximation_tolerance_and_the_memo_key() {
-        let k = Kernel { memoize_curve_caches: true, ..Kernel::default() };
+        let k = Kernel {
+            memoize_curve_caches: true,
+            ..Kernel::default()
+        };
         // at 1e10 the Bezier spans' rounding (above half the system tolerance) splits
         // spans, half an edge tolerance of 1 does not; a Hermite curve, since spans cut
         // from a B-spline skip the distance check (v1.0.1)
-        let big = hermite([1.2e9, 0.0, 0.0], [3e10, 6e10, 0.0], [6.1e10, 0.0, 2e10], [3e10, -6e10, 3e10]);
+        let big = hermite(
+            [1.2e9, 0.0, 0.0],
+            [3e10, 6e10, 0.0],
+            [6.1e10, 0.0, 2e10],
+            [3e10, -6e10, 3e10],
+        );
         let system = make_curve_cache(&k, &big, None::<u32>).unwrap();
         let edge = make_curve_cache_with_zone_tol(&k, &big, None::<u32>, Some(1.0)).unwrap();
         assert!(system.span_count() > edge.span_count());
@@ -2653,16 +3094,27 @@ mod tests {
         // (s0, s1) per Bezier piece; the knots are -1, 0.5, a, b, c, 12
         let pieces = [(-1.0, 0.5), (0.5, a), (a, a), (a, c), (c, 12.0)];
         // x(s) = -(1-s)^4/4 + (1-s)^2 + 2s and its derivatives
-        let x = |s: f64| (-((1.0 - s) * (1.0 - s) * (1.0 - s) * (1.0 - s)) / 4.0 + (1.0 - s) * (1.0 - s)) + 2.0 * s;
+        let x = |s: f64| {
+            (-((1.0 - s) * (1.0 - s) * (1.0 - s) * (1.0 - s)) / 4.0 + (1.0 - s) * (1.0 - s))
+                + 2.0 * s
+        };
         let dx = |s: f64| ((1.0 - s) * (1.0 - s) * (1.0 - s) - 2.0 * (1.0 - s)) + 2.0;
         let d2x = |s: f64| -3.0 * (1.0 - s) * (1.0 - s) + 2.0;
         let d3x = |s: f64| 6.0 * (1.0 - s);
-        let binom = |n: usize, k: usize| -> f64 { (0..k).fold(1.0, |acc, j| acc * (n - j) as f64 / (j + 1) as f64) };
+        let binom = |n: usize, k: usize| -> f64 {
+            (0..k).fold(1.0, |acc, j| acc * (n - j) as f64 / (j + 1) as f64)
+        };
         let mut cps = Vec::new();
         for (i, &(s0, s1)) in pieces.iter().enumerate() {
             // Bezier points of q(u) = P(s0 + d u) from its Taylor coefficients
             let d = s1 - s0;
-            let cx = [x(s0), dx(s0) * d, d2x(s0) / 2.0 * d * d, d3x(s0) / 6.0 * d * d * d, -(d * d * d * d) / 4.0];
+            let cx = [
+                x(s0),
+                dx(s0) * d,
+                d2x(s0) / 2.0 * d * d,
+                d3x(s0) / 6.0 * d * d * d,
+                -(d * d * d * d) / 4.0,
+            ];
             let cy = [s0, d, 0.0, 0.0, 0.0];
             for j in usize::from(i > 0)..=4 {
                 let bx: f64 = (0..=j).map(|k| binom(j, k) / binom(4, k) * cx[k]).sum();
@@ -2723,10 +3175,22 @@ mod tests {
         // the point really cannot be evaluated, and its neighbour below is far from 0
         let curve = stalled_quartic(STALL_AT_LAST_GUESS);
         let v = [Vec3::new(1.0, 0.0, 0.0)];
-        let mut efo = CurvePropertyEfo::new(&k, &curve, CurvePropertyType::PerpendicularToVector, None, Some(&v), EFF_ZERO_SQ);
+        let mut efo = CurvePropertyEfo::new(
+            &k,
+            &curve,
+            CurvePropertyType::PerpendicularToVector,
+            None,
+            Some(&v),
+            EFF_ZERO_SQ,
+        );
         let mut out = FunctionValue::default();
         assert!(efo.evaluate(STALL_AT_LAST_GUESS, &mut out, true).is_err());
-        efo.evaluate(f64::from_bits(STALL_AT_LAST_GUESS.to_bits() - 1), &mut out, true).unwrap();
+        efo.evaluate(
+            f64::from_bits(STALL_AT_LAST_GUESS.to_bits() - 1),
+            &mut out,
+            true,
+        )
+        .unwrap();
         assert!(out.f > 1.9, "{out:?}");
         // a stall that misses the guess finds no root either
         assert!(!perpendicular_on_stalled_quartic(&k, 0.991).unwrap().0);

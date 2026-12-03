@@ -43,14 +43,24 @@ pub mod vertex_fans;
 
 // Supported public paths; numbered modules are implementation partitions.
 pub use p1::{create_parallel_projection_curves, edges, faces, regions, ParallelProjectionOptions};
-pub use p10::{make_topology_from_data, merge_curves_on_surface_through_surface, MakeTopologyOptions, TopologyEnv, HEALER_VERSION};
+pub use p10::{
+    make_topology_from_data, merge_curves_on_surface_through_surface, MakeTopologyOptions,
+    TopologyEnv, HEALER_VERSION,
+};
 pub use p2::{is_manifold_solid, is_sheet, shell_vertices, ArenaNotifyState};
-pub use p3::{api_brep_copy, delete_face, new_brep, orient_trimmed_surfaces, topology_ref, with_kernel_callbacks, DeleteFaceOptions};
+pub use p3::{
+    api_brep_copy, delete_face, new_brep, orient_trimmed_surfaces, topology_ref,
+    with_kernel_callbacks, DeleteFaceOptions,
+};
 pub use p4::stitch_faces;
-pub use p5::{make_edge_in_face, remove_topological_edges_and_vertices, stitch_and_orient, EdgeInFace, StitchAndOrientOptions};
+pub use p5::{
+    make_edge_in_face, remove_topological_edges_and_vertices, stitch_and_orient, EdgeInFace,
+    StitchAndOrientOptions,
+};
 pub use p7::copy_faces;
 pub use p8::{
-    create_face_from_surface, create_faces_with_curves, create_planar_face_with_3d_curves, create_planar_faces_with_3d_curves, FaceBuildEnv,
+    create_face_from_surface, create_faces_with_curves, create_planar_face_with_3d_curves,
+    create_planar_faces_with_3d_curves, FaceBuildEnv,
 };
 pub use p9::{make_vertex_loop, orient_sheet_surfaces};
 
@@ -76,7 +86,10 @@ const SIGN_ACCURACY: f64 = 1e-3;
 ///
 /// Those of the manifold test, the validity check and the volume;
 /// [`crate::SolidError::UnsureRegion`].
-pub fn is_outward_solid(k: &mut crate::kernel::Kernel, b: &mut crate::topology::Brep) -> crate::Result<bool> {
+pub fn is_outward_solid(
+    k: &mut crate::kernel::Kernel,
+    b: &mut crate::topology::Brep,
+) -> crate::Result<bool> {
     if !is_manifold_solid(b)? {
         return Ok(false);
     }
@@ -90,7 +103,10 @@ pub fn is_outward_solid(k: &mut crate::kernel::Kernel, b: &mut crate::topology::
 /// # Errors
 ///
 /// As [`is_outward_solid`], and those of the touching-solids test.
-pub fn is_outward_touching_solids(k: &mut crate::kernel::Kernel, b: &mut crate::topology::Brep) -> crate::Result<bool> {
+pub fn is_outward_touching_solids(
+    k: &mut crate::kernel::Kernel,
+    b: &mut crate::topology::Brep,
+) -> crate::Result<bool> {
     if !is_manifold_solid(b)? && !crate::query::api_queries::brep_is_closed_touching_solids(b)? {
         return Ok(false);
     }
@@ -98,7 +114,10 @@ pub fn is_outward_touching_solids(k: &mut crate::kernel::Kernel, b: &mut crate::
 }
 
 /// The validity check, no unsure region, and the volume's sign, for a closed body.
-fn is_valid_and_outward(k: &mut crate::kernel::Kernel, b: &mut crate::topology::Brep) -> crate::Result<bool> {
+fn is_valid_and_outward(
+    k: &mut crate::kernel::Kernel,
+    b: &mut crate::topology::Brep,
+) -> crate::Result<bool> {
     let c = validation::check_brep(k, b, validation::CheckLevel::Level0)?;
     if c.pointers_status != crate::error::SM_SUCCESS || c.assert_valid != Some(true) {
         return Ok(false);

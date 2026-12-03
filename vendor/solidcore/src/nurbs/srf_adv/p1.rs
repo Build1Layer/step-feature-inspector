@@ -56,7 +56,9 @@ use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::crv_adv::p1::{CurveEnd, BARE_FLAG_REASON};
 use crate::nurbs::crv_basic::{curves_are_coincident, Boundary, Curve};
-use crate::nurbs::crv_fit::p1::{interp_first_derivs_and_knots, interp_knots_and_derivs, knot_vector_end_derivs, ParamMethod};
+use crate::nurbs::crv_fit::p1::{
+    interp_first_derivs_and_knots, interp_knots_and_derivs, knot_vector_end_derivs, ParamMethod,
+};
 use crate::nurbs::crv_fit::p2::{func_interp_given_params, knots_derivs};
 use crate::nurbs::crv_tool::p2::make_compatible;
 use crate::nurbs::funcs_basic::CurveFunction;
@@ -187,7 +189,11 @@ pub fn offset_get_max_deriv(sur: &Surface, d: f64) -> Result<MaxSecondDerivs> {
         }
     }
 
-    Ok(MaxSecondDerivs { muu: luu, muv: luv, mvv: lvv })
+    Ok(MaxSecondDerivs {
+        muu: luu,
+        muv: luv,
+        mvv: lvv,
+    })
 }
 
 // ---- N_SrfEvalPtDerivsUnbounded -------------------------------------------------------
@@ -207,7 +213,10 @@ pub struct UnboundedExtension {
 /// Wraps `t` into `[a, b]` by whole periods (upstream's two `while` loops).
 fn wrap(mut t: f64, a: f64, b: f64) -> Result<f64> {
     const OP: &str = OP_UNB;
-    let stuck = || SolidError::NotConverged { operation: OP, iterations: u32::try_from(MAX_PERIOD_SHIFTS).unwrap_or(u32::MAX) };
+    let stuck = || SolidError::NotConverged {
+        operation: OP,
+        iterations: u32::try_from(MAX_PERIOD_SHIFTS).unwrap_or(u32::MAX),
+    };
     let mut shifts = 0usize;
     while t < a {
         let nt = b - a + t; // adjust parm
@@ -230,11 +239,22 @@ fn wrap(mut t: f64, a: f64, b: f64) -> Result<f64> {
 
 /// Extends `sur` in `dir` until `t` is inside `[lo, hi]` (the domain in `dir`), in
 /// steps of at most `0.9` of the current domain length.
-fn extend_to(sur: &mut Surface, t: f64, lo: f64, hi: f64, dir: Direction, cflg: ExtendContinuity) -> Result<()> {
+fn extend_to(
+    sur: &mut Surface,
+    t: f64,
+    lo: f64,
+    hi: f64,
+    dir: Direction,
+    cflg: ExtendContinuity,
+) -> Result<()> {
     let (mut lo, mut hi) = (lo, hi);
     if t < lo {
         loop {
-            let tt = if lo - t <= 0.9 * (hi - lo) { t } else { lo - (0.9 * (hi - lo)) };
+            let tt = if lo - t <= 0.9 * (hi - lo) {
+                t
+            } else {
+                lo - (0.9 * (hi - lo))
+            };
 
             *sur = extend_by_param_dist(sur, tt, dir, CurveEnd::Start, cflg)?;
 
@@ -245,7 +265,11 @@ fn extend_to(sur: &mut Surface, t: f64, lo: f64, hi: f64, dir: Direction, cflg: 
         }
     } else {
         loop {
-            let tt = if t - hi <= 0.9 * (hi - lo) { t } else { hi + (0.9 * (hi - lo)) };
+            let tt = if t - hi <= 0.9 * (hi - lo) {
+                t
+            } else {
+                hi + (0.9 * (hi - lo))
+            };
 
             *sur = extend_by_param_dist(sur, tt, dir, CurveEnd::End, cflg)?;
 
@@ -300,7 +324,10 @@ pub fn eval_pt_derivs_unbounded(
 
     // Check if (u,v) is in bounds.
     if u.abs() > 1.0e12 || v.abs() > 1.0e12 {
-        return Err(SolidError::InvalidInput { operation: OP, reason: BARE_FLAG_REASON });
+        return Err(SolidError::InvalidInput {
+            operation: OP,
+            reason: BARE_FLAG_REASON,
+        });
     }
 
     if u < us || u > ue || v < vs || v > ve {
@@ -311,7 +338,10 @@ pub fn eval_pt_derivs_unbounded(
             // angle still stores the closed directions in `*gflg` before it is
             // returned, so a later call extends that copy)
             let (closed, failed_angle) = sur.is_closed_smooth_flag(1, &tols, Direction::UV)?;
-            *ext = Some(UnboundedExtension { surface: sur.clone(), closed });
+            *ext = Some(UnboundedExtension {
+                surface: sur.clone(),
+                closed,
+            });
             if let Some(e) = failed_angle {
                 return Err(e);
             }
@@ -415,9 +445,17 @@ pub struct SkinSpineOptions {
 enum SpineData {
     /// `NL_ALLDER`: distances between consecutive profile positions (`0..=k+1`,
     /// padded at both ends) and the spine tangents at the profiles.
-    All { dists: Vec<f64>, tangents: Vec<Vec3> },
+    All {
+        dists: Vec<f64>,
+        tangents: Vec<Vec3>,
+    },
     /// `NL_ENDDER`: first and last distances and the end tangents.
-    Ends { dist1: f64, dist_k: f64, der0: Vec3, der_k: Vec3 },
+    Ends {
+        dist1: f64,
+        dist_k: f64,
+        der0: Vec3,
+        der_k: Vec3,
+    },
 }
 
 /// Skins `profiles[0..=k]` placed along `spine` at `spine_params[0..=k]` (upstream
@@ -448,7 +486,12 @@ enum SpineData {
 ///
 /// [`WEIGHT_MIN`]: crate::nurbs::srf_basic::WEIGHT_MIN
 /// [`WEIGHT_MAX`]: crate::nurbs::srf_basic::WEIGHT_MAX
-pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[f64], opts: &SkinSpineOptions) -> Result<Surface> {
+pub fn create_skin_spine(
+    profiles: &mut [Curve],
+    spine: &Curve,
+    spine_params: &[f64],
+    opts: &SkinSpineOptions,
+) -> Result<Surface> {
     const OP: &str = OP_SPINE;
     let k = profiles.len().checked_sub(1).ok_or_else(|| oob(OP))?;
     let deg = opts.degree;
@@ -505,9 +548,13 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
             let z_axis = at(&bvecs, ii * sub1, OP)?;
             let y_axis = z_axis.cross(x_axis);
 
-            let mat = transform_matrix_from_axes(world, Frame::new(origin, x_axis, y_axis, z_axis))?;
+            let mat =
+                transform_matrix_from_axes(world, Frame::new(origin, x_axis, y_axis, z_axis))?;
 
-            profiles.get_mut(ii).ok_or_else(|| oob(OP))?.transform(&mat)?;
+            profiles
+                .get_mut(ii)
+                .ok_or_else(|| oob(OP))?
+                .transform(&mat)?;
         }
     }
 
@@ -543,7 +590,11 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
     let nc = first.n();
     let deg_c = first.degree();
     let knots_c = first.knots().to_vec();
-    let ns = if opts.derivs == SkinDerivs::Ends { k + 2 } else { 2 * k + 1 };
+    let ns = if opts.derivs == SkinDerivs::Ends {
+        k + 2
+    } else {
+        2 * k + 1
+    };
 
     // All profile control points, in the layout of the surface net.
     let mut all = Vec::with_capacity(k + 1);
@@ -564,7 +615,12 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
     let spine_data = if opts.derivs == SkinDerivs::All {
         let mut pts = vec![Vec3::ZERO; k + 1];
         let mut dists = vec![0.0; k + 2];
-        put(&mut pts, 0, spine.eval(at(spine_params, 0, OP)?, Side::Left)?, OP)?;
+        put(
+            &mut pts,
+            0,
+            spine.eval(at(spine_params, 0, OP)?, Side::Left)?,
+            OP,
+        )?;
         for ii in 1..=k {
             let pt = spine.eval(at(spine_params, ii, OP)?, Side::Left)?;
             put(&mut pts, ii, pt, OP)?;
@@ -603,7 +659,12 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
 
         let t = spine.derivs(at(spine_params, k, OP)?, Side::Left, 1)?;
         let der_k = at(&t, 1, OP)?;
-        SpineData::Ends { dist1, dist_k, der0, der_k }
+        SpineData::Ends {
+            dist1,
+            dist_k,
+            der0,
+            der_k,
+        }
     };
 
     // Compute surface control points.
@@ -645,7 +706,12 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
             SpineData::All { dists, tangents } => {
                 let mut pd = vec![0.0; k + 2];
                 for ii in 1..=k {
-                    put(&mut pd, ii, dist_cpt_cpt(at(&pc, ii, OP)?, at(&pc, ii - 1, OP)?), OP)?;
+                    put(
+                        &mut pd,
+                        ii,
+                        dist_cpt_cpt(at(&pc, ii, OP)?, at(&pc, ii - 1, OP)?),
+                        OP,
+                    )?;
                 }
 
                 if closed {
@@ -660,7 +726,8 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
 
                 let mut rd = vec![CPoint::ZERO; k + 1];
                 for ii in 0..=k {
-                    let factor = (at(&pd, ii + 1, OP)? + at(&pd, ii, OP)?) / (at(dists, ii + 1, OP)? + at(dists, ii, OP)?);
+                    let factor = (at(&pd, ii + 1, OP)? + at(&pd, ii, OP)?)
+                        / (at(dists, ii + 1, OP)? + at(dists, ii, OP)?);
                     // The spine tangent at this profile, scaled.
                     let scaled = at(tangents, ii, OP)? * factor;
 
@@ -675,7 +742,12 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
 
                 interp_first_derivs_and_knots(&pc, &rd, &params, &knt, deg)?
             }
-            SpineData::Ends { dist1, dist_k, der0, der_k } => {
+            SpineData::Ends {
+                dist1,
+                dist_k,
+                der0,
+                der_k,
+            } => {
                 let km1 = k.checked_sub(1).ok_or_else(|| oob(OP))?;
                 let pd1 = dist_cpt_cpt(at(&pc, 1, OP)?, at(&pc, 0, OP)?);
                 let pdk = dist_cpt_cpt(at(&pc, k, OP)?, at(&pc, km1, OP)?);
@@ -712,7 +784,11 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
     }
 
     // Assemble the net: (skin index, cross index) for u skinning, transposed for v.
-    let (net, p, q, u, v) = if udir { (transpose(&cols), deg, deg_c, knots_s, knots_c) } else { (cols, deg_c, deg, knots_c, knots_s) };
+    let (net, p, q, u, v) = if udir {
+        (transpose(&cols), deg, deg_c, knots_s, knots_c)
+    } else {
+        (cols, deg_c, deg, knots_c, knots_s)
+    };
     let sur = Surface::new(net, p, q, u, v)?;
 
     // Check the weights.
@@ -724,7 +800,9 @@ pub fn create_skin_spine(profiles: &mut [Curve], spine: &Curve, spine_params: &[
 /// `b[j][i] = a[i][j]` of a rectangular net.
 fn transpose(a: &[Vec<CPoint>]) -> Vec<Vec<CPoint>> {
     let cols = a.first().map_or(0, Vec::len);
-    (0..cols).map(|j| a.iter().filter_map(|row| row.get(j).copied()).collect()).collect()
+    (0..cols)
+        .map(|j| a.iter().filter_map(|row| row.get(j).copied()).collect())
+        .collect()
 }
 
 // ---- N_CrossBoundaryDerivsVectorField -------------------------------------------------
@@ -740,7 +818,11 @@ fn transpose(a: &[Vec<CPoint>]) -> Vec<Vec<CPoint>> {
 ///
 /// [`NlibCode::Input`] when the knot vectors differ in length or in any value;
 /// `InvalidInput` when `vfield` has fewer control points than `cur`.
-pub fn cross_boundary_derivs_vector_field(cur: &Curve, vfield: &Curve, bndy: Boundary) -> Result<Surface> {
+pub fn cross_boundary_derivs_vector_field(
+    cur: &Curve,
+    vfield: &Curve,
+    bndy: Boundary,
+) -> Result<Surface> {
     const OP: &str = OP_VFIELD;
 
     // When cur and vfield knot counts or values vary - quit.
@@ -780,7 +862,11 @@ pub fn cross_boundary_derivs_vector_field(cur: &Curve, vfield: &Curve, bndy: Bou
     match bndy {
         Boundary::Left | Boundary::Right => Surface::new(vec![base, moved], 1, deg, lin, uvc),
         Boundary::Bottom | Boundary::Top => {
-            let net = base.into_iter().zip(moved).map(|(a, b)| vec![a, b]).collect();
+            let net = base
+                .into_iter()
+                .zip(moved)
+                .map(|(a, b)| vec![a, b])
+                .collect();
             Surface::new(net, deg, 1, uvc, lin)
         }
     }
@@ -797,7 +883,13 @@ mod tests {
     }
 
     fn plane(n: usize) -> Surface {
-        let net = (0..=n).map(|i| (0..=n).map(|j| CPoint::new(i as f64, j as f64, 0.0, NOW)).collect()).collect();
+        let net = (0..=n)
+            .map(|i| {
+                (0..=n)
+                    .map(|j| CPoint::new(i as f64, j as f64, 0.0, NOW))
+                    .collect()
+            })
+            .collect();
         let mut k = vec![0.0; n + 1];
         k.extend(vec![1.0; n + 1]);
         Surface::new(net, n, n, k.clone(), k).unwrap()
@@ -818,19 +910,34 @@ mod tests {
     #[test]
     fn vector_field_knot_mismatch() {
         let cur = line_crv(Vec3::ZERO, Vec3::X);
-        let vf = Curve::new(vec![CPoint::from_point(Vec3::X), CPoint::from_point(Vec3::Y)], 1, vec![0.0, 0.0, 2.0, 2.0]).unwrap();
+        let vf = Curve::new(
+            vec![CPoint::from_point(Vec3::X), CPoint::from_point(Vec3::Y)],
+            1,
+            vec![0.0, 0.0, 2.0, 2.0],
+        )
+        .unwrap();
         let e = cross_boundary_derivs_vector_field(&cur, &vf, Boundary::Left).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Input, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
     }
 
     #[test]
     fn unbounded_extends_plane() {
         let s = plane(2);
         let mut ext = None;
-        let d = eval_pt_derivs_unbounded(&s, 1.5, -0.25, 1, ExtendContinuity::G1, &mut ext).unwrap();
+        let d =
+            eval_pt_derivs_unbounded(&s, 1.5, -0.25, 1, ExtendContinuity::G1, &mut ext).unwrap();
         assert!(ext.is_some());
         let p = d[0][0];
-        assert!((p.x - 3.0).abs() < 1e-9 && (p.y + 0.5).abs() < 1e-9, "{p:?}");
+        assert!(
+            (p.x - 3.0).abs() < 1e-9 && (p.y + 0.5).abs() < 1e-9,
+            "{p:?}"
+        );
         // Inside the domain the original surface is still evaluated directly.
         let mut none = None;
         let d = eval_pt_derivs_unbounded(&s, 0.5, 0.5, 0, ExtendContinuity::G1, &mut none).unwrap();
@@ -855,28 +962,52 @@ mod tests {
             })
             .collect();
         let spine = line_crv(Vec3::ZERO, Vec3::new(0.0, 0.0, 2.0));
-        let opts = SkinSpineOptions { make_compatible: false, align: None, derivs: SkinDerivs::Ends, degree: 3, dir: Direction::U };
+        let opts = SkinSpineOptions {
+            make_compatible: false,
+            align: None,
+            derivs: SkinDerivs::Ends,
+            degree: 3,
+            dir: Direction::U,
+        };
         let s = create_skin_spine(&mut profiles, &spine, &[0.0, 0.5, 1.0], &opts).unwrap();
         assert_eq!(s.degrees(), (3, 1));
         assert_eq!(s.u_knots().len(), (2 + 2) + 3 + 2);
         let p = s.eval(0.5, 0.5, Side::Left, Side::Left).unwrap();
-        assert!((p.z - 1.0).abs() < 1e-9 && (p.x - 0.5).abs() < 1e-9, "{p:?}");
-        let opts = SkinSpineOptions { derivs: SkinDerivs::All, degree: 4, ..opts };
+        assert!(
+            (p.z - 1.0).abs() < 1e-9 && (p.x - 0.5).abs() < 1e-9,
+            "{p:?}"
+        );
+        let opts = SkinSpineOptions {
+            derivs: SkinDerivs::All,
+            degree: 4,
+            ..opts
+        };
         let e = create_skin_spine(&mut profiles, &spine, &[0.0, 0.5, 1.0], &opts).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Input, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
     }
 
     #[test]
     fn absurd_subdivision_is_an_error() {
         // fuzz (nlib.srf_adv_p1 fuzz00596, fuzz01129): `k * (subdiv + 1)` overflowed
         // and sized the alignment parameters.
-        let mut profiles =
-            vec![line_crv(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)), line_crv(Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0))];
+        let mut profiles = vec![
+            line_crv(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+            line_crv(Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0)),
+        ];
         let spine = line_crv(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         for subdiv in [usize::MAX, i64::MAX as usize] {
             let opts = SkinSpineOptions {
                 make_compatible: false,
-                align: Some(SpineAlignment { z0: Vec3::new(1.0, 0.0, 0.0), subdiv }),
+                align: Some(SpineAlignment {
+                    z0: Vec3::new(1.0, 0.0, 0.0),
+                    subdiv,
+                }),
                 derivs: SkinDerivs::None,
                 degree: 1,
                 dir: Direction::V,

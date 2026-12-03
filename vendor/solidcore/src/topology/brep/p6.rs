@@ -78,12 +78,15 @@ use crate::topology::edge::{NotifyEnv, NotifyState};
 use crate::topology::edgeuse::p1 as eu;
 use crate::topology::edgeuse::p2::{self as eu2, StepOffOptions};
 use crate::topology::edgeuse::p3 as eu3;
-use crate::topology::shell::{self, ShellMembers, ShellRayAttempt, ShellRayInput, ShellRayState, ShellType};
+use crate::topology::shell::{
+    self, ShellMembers, ShellRayAttempt, ShellRayInput, ShellRayState, ShellType,
+};
 use crate::topology::topology::Topology;
 use crate::topology::topology_traverser::{self as tr, Entity, Marks};
 use crate::topology::{
-    Brep, BrepId, EdgeId, Edgeuse, EdgeuseId, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId, Loop, Loopuse, LoopuseId, LoopuseStart, Region,
-    RegionId, Shell, ShellId, VertexId, Vertexuse, VertexuseId, VertexuseOwner,
+    Brep, BrepId, EdgeId, Edgeuse, EdgeuseId, EdgeuseOwner, Face, FaceId, Faceuse, FaceuseId, Loop,
+    Loopuse, LoopuseId, LoopuseStart, Region, RegionId, Shell, ShellId, VertexId, Vertexuse,
+    VertexuseId, VertexuseOwner,
 };
 
 const OP: &str = "topology::brep::p6";
@@ -111,12 +114,26 @@ fn split_link<T>(value: Option<T>) -> Result<T> {
 /// Those of `CreateTrimmedNURBSCurve` and `CreateWireEdgeFromCurve` (`SER`); a
 /// null-pointer error for a null curve copy or a missing vertex, which upstream
 /// dereferences.
-pub fn copy_edges(destination_kernel: &mut Kernel, source: &Brep, edges: &[EdgeId], destination: &mut Brep) -> Result<Vec<EdgeId>> {
+pub fn copy_edges(
+    destination_kernel: &mut Kernel,
+    source: &Brep,
+    edges: &[EdgeId],
+    destination: &mut Brep,
+) -> Result<Vec<EdgeId>> {
     let mut result = Vec::new();
     for &edge in edges {
-        let curve = required(crate::topology::edge::create_trimmed_nurbs_curve(destination_kernel, source, edge)?)?;
+        let curve = required(crate::topology::edge::create_trimmed_nurbs_curve(
+            destination_kernel,
+            source,
+            edge,
+        )?)?;
         let interval = curve.natural_interval();
-        let new_edge = crate::topology::brep::p5::create_wire_edge_from_curve(destination_kernel, destination, curve, interval)?;
+        let new_edge = crate::topology::brep::p5::create_wire_edge_from_curve(
+            destination_kernel,
+            destination,
+            curve,
+            interval,
+        )?;
 
         // Notify Copy Edge - propogates attributes and reports copy
         let mut state = brep_p2::ArenaNotifyState::new(source);
@@ -139,9 +156,17 @@ pub fn copy_edges(destination_kernel: &mut Kernel, source: &Brep, edges: &[EdgeI
 
         // Notify Copy Vertices - propogates attributes and reports copy
         let new_start = required(crate::topology::edge::start_vertex(destination, new_edge)?)?;
-        let new_end = required(crate::topology::edge::other_vertex(destination, new_edge, Some(new_start))?)?;
+        let new_end = required(crate::topology::edge::other_vertex(
+            destination,
+            new_edge,
+            Some(new_start),
+        )?)?;
         let old_start = required(crate::topology::edge::start_vertex(source, edge)?)?;
-        let old_end = required(crate::topology::edge::other_vertex(source, edge, Some(old_start))?)?;
+        let old_end = required(crate::topology::edge::other_vertex(
+            source,
+            edge,
+            Some(old_start),
+        )?)?;
         notify_copy(EntityRef::Vertex(old_start), EntityRef::Vertex(new_start))?;
         if old_start != old_end && new_start != new_end {
             notify_copy(EntityRef::Vertex(old_end), EntityRef::Vertex(new_end))?;
@@ -171,38 +196,76 @@ pub fn copy_edges_with_context(
     source: crate::topology::brep::p3::CopySource<'_>,
 ) -> Result<Vec<EdgeId>> {
     use crate::topology::brep::p3;
-    let p3::CopySource { key_of: source_key, context: mut source_context } = source;
-    p3::with_caller_identities_for(destination_kernel, destination, env, Some((src, source_key)), edges.len(), |k, destination, env| {
-        let mut result = Vec::new();
-        for &edge in edges {
-            let curve = required(crate::topology::edge::create_trimmed_nurbs_curve(k, src, edge)?)?;
-            let interval = curve.natural_interval();
-            let new_edge = brep_p5::create_wire_edge_from_curve_notified(k, destination, curve, interval, env)?;
+    let p3::CopySource {
+        key_of: source_key,
+        context: mut source_context,
+    } = source;
+    p3::with_caller_identities_for(
+        destination_kernel,
+        destination,
+        env,
+        Some((src, source_key)),
+        edges.len(),
+        |k, destination, env| {
+            let mut result = Vec::new();
+            for &edge in edges {
+                let curve = required(crate::topology::edge::create_trimmed_nurbs_curve(
+                    k, src, edge,
+                )?)?;
+                let interval = curve.natural_interval();
+                let new_edge = brep_p5::create_wire_edge_from_curve_notified(
+                    k,
+                    destination,
+                    curve,
+                    interval,
+                    env,
+                )?;
 
-            // Notify Copy Edge - propogates attributes and reports copy
-            let data = (brep_p2::brep_ref(destination), brep_p2::brep_ref(src));
-            let mut notify_copy = |env: &mut NotifyEnv<'_>, old: EntityRef, new: EntityRef| {
-                let this = source_key(old);
-                let to = (env.key_of)(new);
-                p3::notify_copy_with_context(env, source_context.as_deref_mut(), this, Some(to), Some(data.0), Some(data.1))
-            };
-            notify_copy(env, EntityRef::Edge(edge), EntityRef::Edge(new_edge))?;
+                // Notify Copy Edge - propogates attributes and reports copy
+                let data = (brep_p2::brep_ref(destination), brep_p2::brep_ref(src));
+                let mut notify_copy = |env: &mut NotifyEnv<'_>, old: EntityRef, new: EntityRef| {
+                    let this = source_key(old);
+                    let to = (env.key_of)(new);
+                    p3::notify_copy_with_context(
+                        env,
+                        source_context.as_deref_mut(),
+                        this,
+                        Some(to),
+                        Some(data.0),
+                        Some(data.1),
+                    )
+                };
+                notify_copy(env, EntityRef::Edge(edge), EntityRef::Edge(new_edge))?;
 
-            // Notify Copy Vertices - propogates attributes and reports copy
-            let new_start = required(crate::topology::edge::start_vertex(destination, new_edge)?)?;
-            let new_end = required(crate::topology::edge::other_vertex(destination, new_edge, Some(new_start))?)?;
-            let old_start = required(crate::topology::edge::start_vertex(src, edge)?)?;
-            let old_end = required(crate::topology::edge::other_vertex(src, edge, Some(old_start))?)?;
-            notify_copy(env, EntityRef::Vertex(old_start), EntityRef::Vertex(new_start))?;
-            if old_start != old_end && new_start != new_end {
-                notify_copy(env, EntityRef::Vertex(old_end), EntityRef::Vertex(new_end))?;
+                // Notify Copy Vertices - propogates attributes and reports copy
+                let new_start =
+                    required(crate::topology::edge::start_vertex(destination, new_edge)?)?;
+                let new_end = required(crate::topology::edge::other_vertex(
+                    destination,
+                    new_edge,
+                    Some(new_start),
+                )?)?;
+                let old_start = required(crate::topology::edge::start_vertex(src, edge)?)?;
+                let old_end = required(crate::topology::edge::other_vertex(
+                    src,
+                    edge,
+                    Some(old_start),
+                )?)?;
+                notify_copy(
+                    env,
+                    EntityRef::Vertex(old_start),
+                    EntityRef::Vertex(new_start),
+                )?;
+                if old_start != old_end && new_start != new_end {
+                    notify_copy(env, EntityRef::Vertex(old_end), EntityRef::Vertex(new_end))?;
+                }
+
+                // set optional output
+                result.push(new_edge);
             }
-
-            // set optional output
-            result.push(new_edge);
-        }
-        Ok(result)
-    })
+            Ok(result)
+        },
+    )
 }
 
 /// Topology created by `MakeFaceTopology` when construction succeeds.
@@ -248,7 +311,10 @@ pub(crate) struct FaceSurfaceTransfer {
 
 impl FaceSurfaceTransfer {
     pub(crate) const fn new(surface: Surface) -> Self {
-        Self { owned: Some(surface), installed_face: None }
+        Self {
+            owned: Some(surface),
+            installed_face: None,
+        }
     }
 
     pub(crate) const fn installed_face(&self) -> Option<FaceId> {
@@ -259,19 +325,29 @@ impl FaceSurfaceTransfer {
         match (self.owned, self.installed_face) {
             (Some(surface), None) => Ok(FaceSurfaceLocation::Owned(Box::new(surface))),
             (None, Some(face)) => Ok(FaceSurfaceLocation::Installed(face)),
-            _ => Err(SolidError::invalid_input(OP, "invalid surface transfer state")),
+            _ => Err(SolidError::invalid_input(
+                OP,
+                "invalid surface transfer state",
+            )),
         }
     }
 
     pub(crate) fn owned_surface(&self) -> Result<&Surface> {
-        self.owned.as_ref().ok_or_else(|| SolidError::null_pointer(OP))
+        self.owned
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))
     }
 
     pub(super) fn surface_mut<'a>(&'a mut self, brep: &'a mut Brep) -> Result<&'a mut Surface> {
         if let Some(face) = self.installed_face {
-            brep.face_mut(face)?.surface.as_mut().ok_or_else(|| SolidError::null_pointer(OP))
+            brep.face_mut(face)?
+                .surface
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))
         } else {
-            self.owned.as_mut().ok_or_else(|| SolidError::null_pointer(OP))
+            self.owned
+                .as_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP))
         }
     }
 
@@ -279,7 +355,10 @@ impl FaceSurfaceTransfer {
         // Validate the destination before taking ownership: no fallible step may
         // leave the source without a recorded canonical location.
         let destination = brep.face_mut(face)?;
-        let surface = self.owned.take().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let surface = self
+            .owned
+            .take()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         destination.surface = Some(surface);
         self.installed_face = Some(face);
         Ok(())
@@ -337,12 +416,27 @@ fn set_surface_owner(
     surface_key: Option<ObjectKey>,
     face_listed: bool,
 ) -> Result<()> {
-    let surface = brep.face(face)?.surface.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "face without surface"))?;
+    let surface = brep
+        .face(face)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| SolidError::invalid_input(OP, "face without surface"))?;
     let old = surface.owner();
     if let Some(key) = surface_key.filter(|_| owner != old) {
-        let this = ObjectRef { type_code: surface.type_code(), key };
+        let this = ObjectRef {
+            type_code: surface.type_code(),
+            key,
+        };
         let data2 = owner.and_then(|_| face_listed.then(|| brep_p2::brep_ref(brep)));
-        crate::geom::a_object::notify(env.attributes, Some(&mut k.context), NotifyOperation::ChangeOwner, this, owner, data2, old)?;
+        crate::geom::a_object::notify(
+            env.attributes,
+            Some(&mut k.context),
+            NotifyOperation::ChangeOwner,
+            this,
+            owner,
+            data2,
+            old,
+        )?;
     }
     if let Some(surface) = brep.face_mut(face)?.surface.as_mut() {
         surface.set_owner(owner);
@@ -354,7 +448,12 @@ fn set_surface_owner(
 
 // `delete pShell` of an emptied shell: `~SmShell` notifies `SM_NO_DESTRUCTION`
 // (already off its region's list), then its record leaves the arena.
-fn delete_shell(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, shell: ShellId) -> Result<()> {
+fn delete_shell(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    env: &mut NotifyState<'_>,
+    shell: ShellId,
+) -> Result<()> {
     let this = (env.key_of)(EntityRef::Shell(shell));
     env.with_env(k, |env| {
         ignore_status(crate::topology::topology::notify(
@@ -376,7 +475,9 @@ fn delete_shell(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, shel
 // not on the region's list, `InvalidInput` in the shell port) is the native status.
 fn region_remove(brep: &mut Brep, region: RegionId, shell: ShellId) -> Result<()> {
     shell::region_remove_shell(brep, region, shell).map_err(|error| match error {
-        SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => SolidError::sm_err(OP),
+        SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => {
+            SolidError::sm_err(OP)
+        }
         other => other,
     })
 }
@@ -420,7 +521,15 @@ pub fn make_face_topology(
     orientation: OrientType,
     options: &FaceTopologyOptions<'_>,
 ) -> Result<FaceTopology> {
-    make_face_topology_with_state(k, brep, marks, &mut NotifyState::from_env(env), surface, orientation, options)
+    make_face_topology_with_state(
+        k,
+        brep,
+        marks,
+        &mut NotifyState::from_env(env),
+        surface,
+        orientation,
+        options,
+    )
 }
 
 /// [`make_face_topology`], retaining the native status and the outputs written before
@@ -442,7 +551,15 @@ pub fn make_face_topology_attempt(
     orientation: OrientType,
     options: &FaceTopologyOptions<'_>,
 ) -> Result<FaceTopologyAttempt> {
-    make_face_topology_attempt_with_state(k, brep, marks, &mut NotifyState::from_env(env), surface, orientation, options)
+    make_face_topology_attempt_with_state(
+        k,
+        brep,
+        marks,
+        &mut NotifyState::from_env(env),
+        surface,
+        orientation,
+        options,
+    )
 }
 
 pub(crate) fn make_face_topology_with_state(
@@ -454,9 +571,21 @@ pub(crate) fn make_face_topology_with_state(
     orientation: OrientType,
     options: &FaceTopologyOptions<'_>,
 ) -> Result<FaceTopology> {
-    let attempt = make_face_topology_attempt_with_state(k, brep, marks, state, surface, orientation, options)?;
+    let attempt = make_face_topology_attempt_with_state(
+        k,
+        brep,
+        marks,
+        state,
+        surface,
+        orientation,
+        options,
+    )?;
     attempt.status?;
-    Ok(FaceTopology { face: deref(attempt.face)?, shell: attempt.shell, region: attempt.region })
+    Ok(FaceTopology {
+        face: deref(attempt.face)?,
+        shell: attempt.shell,
+        region: attempt.region,
+    })
 }
 
 pub(crate) fn make_face_topology_attempt_with_state(
@@ -468,8 +597,19 @@ pub(crate) fn make_face_topology_attempt_with_state(
     orientation: OrientType,
     options: &FaceTopologyOptions<'_>,
 ) -> Result<FaceTopologyAttempt> {
-    let mut transfer = FaceSurfaceTransfer { owned: surface, installed_face: None };
-    let attempt = make_face_topology_transfer_attempt_with_state(k, brep, marks, env, &mut transfer, orientation, options);
+    let mut transfer = FaceSurfaceTransfer {
+        owned: surface,
+        installed_face: None,
+    };
+    let attempt = make_face_topology_transfer_attempt_with_state(
+        k,
+        brep,
+        marks,
+        env,
+        &mut transfer,
+        orientation,
+        options,
+    );
     if let Err(error) = &attempt.status {
         if !matches!(error, SolidError::Upstream { .. }) {
             return Err(error.clone());
@@ -487,8 +627,22 @@ pub(crate) fn make_face_topology_transfer_attempt_with_state(
     orientation: OrientType,
     options: &FaceTopologyOptions<'_>,
 ) -> FaceTopologyAttempt {
-    let mut attempt = FaceTopologyAttempt { status: Ok(()), face: None, shell: None, region: None };
-    let status = build_face(k, brep, marks, env, transfer, orientation, options, &mut attempt);
+    let mut attempt = FaceTopologyAttempt {
+        status: Ok(()),
+        face: None,
+        shell: None,
+        region: None,
+    };
+    let status = build_face(
+        k,
+        brep,
+        marks,
+        env,
+        transfer,
+        orientation,
+        options,
+        &mut attempt,
+    );
     attempt.status = status;
     attempt
 }
@@ -523,7 +677,10 @@ fn build_face(
     let shell = if let Some(&first) = options.edgeuses.first() {
         eu::shell(brep, first)?
     } else {
-        let shell = brep.add_shell_record(Shell { shell_type: ShellType::Faceuse, ..Shell::default() })?;
+        let shell = brep.add_shell_record(Shell {
+            shell_type: ShellType::Faceuse,
+            ..Shell::default()
+        })?;
         register(env, EntityRef::Shell(shell));
         // pRegion->PostInsert(pShell)
         brep.region_mut(region)?.shells.push(shell);
@@ -542,8 +699,13 @@ fn build_face(
         if count == 0 {
             continue;
         }
-        let end = used.checked_add(count).ok_or_else(|| SolidError::invalid_input(OP, "edge loop count overflow"))?;
-        let loop_edges = options.edgeuses.get(used..end).ok_or_else(|| SolidError::invalid_input(OP, "edge loop exceeds input edge uses"))?;
+        let end = used
+            .checked_add(count)
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge loop count overflow"))?;
+        let loop_edges = options
+            .edgeuses
+            .get(used..end)
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge loop exceeds input edge uses"))?;
         let mut last = *deref(loop_edges.last())?;
         for &current in loop_edges {
             // Make sure that every edgeuse connects to the previous loop edgeuse
@@ -553,7 +715,8 @@ fn build_face(
             let last_vertex = deref(brep.edgeuse(mate)?.vertexuse)?;
             // SE(INVALID_INPUT), not SER: inconsistent ordering only reports a
             // diagnostic upstream. Do not turn it into an early return here.
-            let _connected = brep.vertexuse(current_vertex)?.vertex == brep.vertexuse(last_vertex)?.vertex;
+            let _connected =
+                brep.vertexuse(current_vertex)?.vertex == brep.vertexuse(last_vertex)?.vertex;
             last = current;
         }
         used = end;
@@ -564,7 +727,11 @@ fn build_face(
     let face = brep.add_face_record(Face::new(shell))?;
     let fu1 = brep.add_faceuse_record(Faceuse::default())?;
     let fu2 = brep.add_faceuse_record(Faceuse::default())?;
-    for entity in [EntityRef::Face(face), EntityRef::Faceuse(fu1), EntityRef::Faceuse(fu2)] {
+    for entity in [
+        EntityRef::Face(face),
+        EntityRef::Faceuse(fu1),
+        EntityRef::Faceuse(fu2),
+    ] {
         register(env, entity);
     }
 
@@ -582,7 +749,15 @@ fn build_face(
     let face_ref = (env.key_of)(EntityRef::Face(face));
     let domain = transfer.owned_surface()?.natural_uv_domain_with_nurb(k)?;
     transfer.install(brep, face)?;
-    set_surface_owner(k, brep, env, face, Some(face_ref), options.surface_key, false)?;
+    set_surface_owner(
+        k,
+        brep,
+        env,
+        face,
+        Some(face_ref),
+        options.surface_key,
+        false,
+    )?;
     brep.face_mut(face)?.uv_domain = domain;
 
     // Have to set the tolerance here, it might be used before we return. Default to
@@ -604,7 +779,10 @@ fn build_face(
     // Put face into brep's face list: `add_face_record` appended it, and no face has
     // been allocated since, so the list order is native.
     if brep.face_list().last() != Some(&face) {
-        return Err(SolidError::invalid_input(OP, "new face is not last on the face list"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "new face is not last on the face list",
+        ));
     }
 
     // Put faceuses into shell - modify existing Brep
@@ -620,15 +798,29 @@ fn build_face(
     post_insert_faceuse(brep, shell, fu2)?;
 
     // construct and initialize a loop with loopuses for every input loop
-    let total =
-        options.edge_loops.len().checked_add(options.loop_vertices.len()).ok_or_else(|| SolidError::invalid_input(OP, "loop count overflow"))?;
-    let mut loopuses = NewLoopuses { upper: Vec::new(), lower: Vec::new() };
+    let total = options
+        .edge_loops
+        .len()
+        .checked_add(options.loop_vertices.len())
+        .ok_or_else(|| SolidError::invalid_input(OP, "loop count overflow"))?;
+    let mut loopuses = NewLoopuses {
+        upper: Vec::new(),
+        lower: Vec::new(),
+    };
     for ii in 0..total {
         // make new Loop and Loopuses
-        let l = brep.add_loop_record(Loop { face, edges: Vec::new(), loopuse: None })?;
+        let l = brep.add_loop_record(Loop {
+            face,
+            edges: Vec::new(),
+            loopuse: None,
+        })?;
         let lu1 = brep.add_loopuse_record(Loopuse::default())?;
         let lu2 = brep.add_loopuse_record(Loopuse::default())?;
-        for entity in [EntityRef::Loop(l), EntityRef::Loopuse(lu1), EntityRef::Loopuse(lu2)] {
+        for entity in [
+            EntityRef::Loop(l),
+            EntityRef::Loopuse(lu1),
+            EntityRef::Loopuse(lu2),
+        ] {
             register(env, entity);
         }
 
@@ -637,12 +829,25 @@ fn build_face(
         loopuses.lower.push(lu2);
 
         // Set faceuse, loopuse, and loops member
-        let lu_orientation = if ii == 0 { OrientType::Same } else { OrientType::Opposite };
-        brep.loop_mut(l)?.loopuse = Some(if orientation == OrientType::Same { lu1 } else { lu2 });
+        let lu_orientation = if ii == 0 {
+            OrientType::Same
+        } else {
+            OrientType::Opposite
+        };
+        brep.loop_mut(l)?.loopuse = Some(if orientation == OrientType::Same {
+            lu1
+        } else {
+            lu2
+        });
         // pNewFU1->PostInsert(pNewLU1); pNewFU2->PostInsert(pNewLU2)
         for (lu, mate, fu) in [(lu1, lu2, fu1), (lu2, lu1, fu2)] {
-            *brep.loopuse_mut(lu)? =
-                Loopuse { faceuse: Some(fu), loop_: Some(l), mate: Some(mate), start: LoopuseStart::Unknown, orientation: lu_orientation };
+            *brep.loopuse_mut(lu)? = Loopuse {
+                faceuse: Some(fu),
+                loop_: Some(l),
+                mate: Some(mate),
+                start: LoopuseStart::Unknown,
+                orientation: lu_orientation,
+            };
             brep.faceuse_mut(fu)?.loopuses.push(lu);
         }
         brep.face_mut(face)?.loops.push(l);
@@ -661,7 +866,13 @@ fn build_face(
         marks,
         env,
         lock.mark_type(),
-        ConnectInput { region, face, options, loopuses: &loopuses, surface_key: options.surface_key },
+        ConnectInput {
+            region,
+            face,
+            options,
+            loopuses: &loopuses,
+            surface_key: options.surface_key,
+        },
         &mut return_stat,
     );
     lock.release(std::slice::from_mut(&mut k.context))?;
@@ -679,7 +890,10 @@ fn build_face(
 
             // remove the vertexuse from the shell and the shell from the vertexuse
             let VertexuseOwner::Shell(shell_vu) = brep.vertexuse(vu1)?.owner else {
-                return Err(SolidError::invalid_input(OP, "shell vertex use without shell"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "shell vertex use without shell",
+                ));
             };
             let shell_vu = deref(shell_vu)?;
             brep.shell_mut(shell_vu)?.members = ShellMembers::Empty;
@@ -689,7 +903,8 @@ fn build_face(
             let shell_region = deref(eu::shell_region(brep, shell_vu)?)?;
             match shell::region_remove_shell(brep, shell_region, shell_vu) {
                 // `SmOwningTopology::Remove`'s SM_ERR (not on the list) is ignored
-                Ok(()) | Err(SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }) => {}
+                Ok(())
+                | Err(SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }) => {}
                 Err(error) => return Err(error),
             }
             delete_shell(k, brep, env, shell_vu)?;
@@ -722,7 +937,9 @@ fn build_face(
         let vu2 = brep.add_vertexuse_record(Vertexuse::default())?;
         register(env, EntityRef::Vertexuse(vu2));
         post_insert_vertexuse(brep, v, vu2)?;
-        let index = m.checked_add(options.edge_loops.len()).ok_or_else(|| SolidError::invalid_input(OP, "loop count overflow"))?;
+        let index = m
+            .checked_add(options.edge_loops.len())
+            .ok_or_else(|| SolidError::invalid_input(OP, "loop count overflow"))?;
         let lu1 = *deref(loopuses.upper.get(index))?;
         let lu2 = *deref(loopuses.lower.get(index))?;
         for (vu, lu) in [(vu1, lu1), (vu2, lu2)] {
@@ -756,14 +973,21 @@ fn build_face(
 
     // Notify of face construction operation (status ignored)
     let surface_type = deref(brep.face(face)?.surface.as_ref())?.type_code();
-    let surface_ref = options.surface_key.map(|key| ObjectRef { type_code: surface_type, key });
+    let surface_ref = options.surface_key.map(|key| ObjectRef {
+        type_code: surface_type,
+        key,
+    });
     env.with_env(k, |env| {
         ignore_status(brep_p2::notify(
             brep,
             env,
             None,
             NotifyOperation::AddToBrep,
-            [Some(NotifyArg::Entity(EntityRef::Face(face))), Some(NotifyArg::Object(brep_p2::brep_ref(brep))), surface_ref.map(NotifyArg::Object)],
+            [
+                Some(NotifyArg::Entity(EntityRef::Face(face))),
+                Some(NotifyArg::Object(brep_p2::brep_ref(brep))),
+                surface_ref.map(NotifyArg::Object),
+            ],
         ))
     })?;
 
@@ -794,7 +1018,13 @@ fn connect_edge_loops(
     input: ConnectInput<'_, '_>,
     return_stat: &mut Result<()>,
 ) -> Result<Option<ShellId>> {
-    let ConnectInput { region, face, options, loopuses, surface_key } = input;
+    let ConnectInput {
+        region,
+        face,
+        options,
+        loopuses,
+        surface_key,
+    } = input;
     let mut used_edges: Vec<EdgeId> = Vec::new();
     let mut used = 0usize;
     let mut keep_shell: Option<ShellId> = None;
@@ -808,7 +1038,9 @@ fn connect_edge_loops(
 
         // for every input edgeuse in this input loop
         for j in 0..count {
-            let mut input_eu = *options.edgeuses.get(used).ok_or_else(|| SolidError::invalid_input(OP, "edge loop exceeds input edge uses"))?;
+            let mut input_eu = *options.edgeuses.get(used).ok_or_else(|| {
+                SolidError::invalid_input(OP, "edge loop exceeds input edge uses")
+            })?;
             used += 1;
 
             // Use the first edge on the first loop to determine the shell to keep.
@@ -824,7 +1056,9 @@ fn connect_edge_loops(
                         let keep = deref(keep_shell)?;
 
                         // move all shell faceuses and edgesuses to pKeepShell
-                        crate::topology::topology_traverser::remove_shell(k, brep, del_shell, keep)?;
+                        crate::topology::topology_traverser::remove_shell(
+                            k, brep, del_shell, keep,
+                        )?;
 
                         // remove shell from its Region->Shell list
                         let reg = deref(eu::shell_region(brep, del_shell)?)?;
@@ -838,7 +1072,9 @@ fn connect_edge_loops(
 
             // if the edge is an unmarked wire
             let edge = deref(brep.edgeuse(input_eu)?.edge)?;
-            if crate::topology::edge::is_wire(brep, edge)? && !marks.is_marked(k, Entity::Edge(edge), mark) {
+            if crate::topology::edge::is_wire(brep, edge)?
+                && !marks.is_marked(k, Entity::Edge(edge), mark)
+            {
                 // Place existing edgeuses into the edgeuse array
                 edgeuses1.push(input_eu);
                 edgeuses2.push(deref(eu::mate(brep, input_eu)?)?);
@@ -850,8 +1086,12 @@ fn connect_edge_loops(
                 let new_eu2 = brep.add_edgeuse_record(Edgeuse::default())?;
                 let new_vu1 = brep.add_vertexuse_record(Vertexuse::default())?;
                 let new_vu2 = brep.add_vertexuse_record(Vertexuse::default())?;
-                for entity in [EntityRef::Edgeuse(new_eu1), EntityRef::Edgeuse(new_eu2), EntityRef::Vertexuse(new_vu1), EntityRef::Vertexuse(new_vu2)]
-                {
+                for entity in [
+                    EntityRef::Edgeuse(new_eu1),
+                    EntityRef::Edgeuse(new_eu2),
+                    EntityRef::Vertexuse(new_vu1),
+                    EntityRef::Vertexuse(new_vu2),
+                ] {
                     register(env, entity);
                 }
                 brep.edgeuse_mut(new_eu1)?.vertexuse = Some(new_vu1);
@@ -859,8 +1099,14 @@ fn connect_edge_loops(
                 brep.vertexuse_mut(new_vu1)?.owner = VertexuseOwner::Edgeuse(Some(new_eu1));
                 brep.vertexuse_mut(new_vu2)?.owner = VertexuseOwner::Edgeuse(Some(new_eu2));
                 let input_mate = deref(eu::mate(brep, input_eu)?)?;
-                let v1 = deref(brep.vertexuse(deref(brep.edgeuse(input_eu)?.vertexuse)?)?.vertex)?;
-                let v2 = deref(brep.vertexuse(deref(brep.edgeuse(input_mate)?.vertexuse)?)?.vertex)?;
+                let v1 = deref(
+                    brep.vertexuse(deref(brep.edgeuse(input_eu)?.vertexuse)?)?
+                        .vertex,
+                )?;
+                let v2 = deref(
+                    brep.vertexuse(deref(brep.edgeuse(input_mate)?.vertexuse)?)?
+                        .vertex,
+                )?;
                 let o1 = eu::orientation(brep, input_eu)?;
                 let o2 = eu::orientation(brep, input_mate)?;
                 eu::set_orientation(brep, new_eu1, o1)?;
@@ -873,8 +1119,18 @@ fn connect_edge_loops(
                 // its easy to pick the wrong radial sector in cases where a face is
                 // being connected to an edge already connected to 2 or more faces.
                 // So when bVerifyRadialSectors == TRUE, check those edges.
-                if used_edges.contains(&edge) || (options.verify_radial_sectors && crate::topology::edge::edgeuse_count(brep, edge)? >= 4) {
-                    let sector = SectorInput { edge, tmp: new_eu1, loopuse: lu1, region, face, surface_key };
+                if used_edges.contains(&edge)
+                    || (options.verify_radial_sectors
+                        && crate::topology::edge::edgeuse_count(brep, edge)? >= 4)
+                {
+                    let sector = SectorInput {
+                        edge,
+                        tmp: new_eu1,
+                        loopuse: lu1,
+                        region,
+                        face,
+                        surface_key,
+                    };
                     if let Some(found) = find_sector(k, brep, env, sector)? {
                         input_eu = found;
                     } else {
@@ -887,7 +1143,13 @@ fn connect_edge_loops(
                 }
 
                 // insert new mated edgeuse pair after pEU on the pE radial edgeuse list
-                crate::topology::edge::add_oriented_eu_pair(brep, edge, new_eu1, new_eu2, Some(input_eu))?;
+                crate::topology::edge::add_oriented_eu_pair(
+                    brep,
+                    edge,
+                    new_eu1,
+                    new_eu2,
+                    Some(input_eu),
+                )?;
                 edgeuses1.push(new_eu1);
                 edgeuses2.push(new_eu2);
             }
@@ -941,8 +1203,20 @@ struct SectorInput {
 /// Temporarily connect the new edge use with its loop and edge, give it a temporary
 /// UV trim curve, and find the radial sector of the edge containing the new face.
 /// Returns the sector's edge use, `None` when sectoring fails (a native status).
-fn find_sector(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, input: SectorInput) -> Result<Option<EdgeuseId>> {
-    let SectorInput { edge, tmp, loopuse, region, face, surface_key } = input;
+fn find_sector(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    env: &mut NotifyState<'_>,
+    input: SectorInput,
+) -> Result<Option<EdgeuseId>> {
+    let SectorInput {
+        edge,
+        tmp,
+        loopuse,
+        region,
+        face,
+        surface_key,
+    } = input;
     // Just temporarily connect this with loop and edge so sectoring will work
     {
         let record = brep.edgeuse_mut(tmp)?;
@@ -960,7 +1234,14 @@ fn find_sector(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, input
         Ok(created) => {
             // TRUE = delete existing UVTrimCurve; `sCleanUV` deletes the curve at the
             // end of the scope, after the field reset below
-            eu::set_uv_trim_curve(brep, tmp, eu::UvTrimCurveArg::New(Box::new(created.curve)), 0.0, true, None)?;
+            eu::set_uv_trim_curve(
+                brep,
+                tmp,
+                eu::UvTrimCurveArg::New(Box::new(created.curve)),
+                0.0,
+                true,
+                None,
+            )?;
         }
         // the status is ignored
         Err(SolidError::Upstream { .. }) => {}
@@ -968,7 +1249,15 @@ fn find_sector(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, input
     }
 
     // Now do sectoring
-    let found = crate::topology::edge::find_radial_sector(k, brep, edge, tmp, Some(region), OrientType::Same, None);
+    let found = crate::topology::edge::find_radial_sector(
+        k,
+        brep,
+        edge,
+        tmp,
+        Some(region),
+        OrientType::Same,
+        None,
+    );
 
     // Reset the temporary field changes
     let face_ref = (env.key_of)(EntityRef::Face(face));
@@ -991,7 +1280,12 @@ fn find_sector(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, input
 /// each non-null curve is reversed for an opposite edge use, reparameterized to the
 /// edge interval and set when close enough (`CheckAndSetUVTrimCurve`, statuses
 /// ignored). Running out of curves stops each loop use.
-fn assign_uv_curves(k: &Kernel, brep: &mut Brep, upper: &[LoopuseId], curves: &[Option<crate::nurbs::b_spline_curve::BSplineCurve>]) -> Result<()> {
+fn assign_uv_curves(
+    k: &Kernel,
+    brep: &mut Brep,
+    upper: &[LoopuseId],
+    curves: &[Option<crate::nurbs::b_spline_curve::BSplineCurve>],
+) -> Result<()> {
     let mut index = 0usize;
     for &lu in upper {
         let edgeuses = crate::topology::loopuse::edgeuses(brep, lu, None, None)?;
@@ -1017,11 +1311,21 @@ fn assign_uv_curves(k: &Kernel, brep: &mut Brep, upper: &[LoopuseId], curves: &[
             // set pUVCurve->ParameterRange = assoc Edgeuse->Edge->ParamRange
             let edge = deref(brep.edgeuse(e)?.edge)?;
             let interval = crate::topology::edge::interval(brep, edge)?;
-            ignore_status(crate::error::passed_on(curve.edit_parameterization(&interval), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                curve.edit_parameterization(&interval),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
 
             ignore_status(
-                crate::topology::edgeuse::p2::check_and_set_uv_trim_curve(k, brep, e, crate::curve::curve::Curve::from(curve), true, None)
-                    .map(|_| ()),
+                crate::topology::edgeuse::p2::check_and_set_uv_trim_curve(
+                    k,
+                    brep,
+                    e,
+                    crate::curve::curve::Curve::from(curve),
+                    true,
+                    None,
+                )
+                .map(|_| ()),
             )?;
         }
     }
@@ -1046,7 +1350,8 @@ pub fn test_closure_split_region(
     do_infinite_region_testing: bool,
     start: FaceuseId,
 ) -> Result<(Option<ShellId>, Option<RegionId>)> {
-    let attempt = test_closure_split_region_attempt(k, brep, marks, env, do_infinite_region_testing, start)?;
+    let attempt =
+        test_closure_split_region_attempt(k, brep, marks, env, do_infinite_region_testing, start)?;
     attempt.status?;
     Ok((attempt.shell, attempt.region))
 }
@@ -1063,7 +1368,10 @@ pub struct RegionSplitAttempt {
     pub region: Option<RegionId>,
 }
 
-fn finish_split_attempt(mut attempt: RegionSplitAttempt, status: Result<()>) -> Result<RegionSplitAttempt> {
+fn finish_split_attempt(
+    mut attempt: RegionSplitAttempt,
+    status: Result<()>,
+) -> Result<RegionSplitAttempt> {
     match status {
         Ok(()) => Ok(attempt),
         Err(error @ SolidError::Upstream { .. }) => {
@@ -1089,7 +1397,14 @@ pub fn test_closure_split_region_attempt(
     do_infinite_region_testing: bool,
     start: FaceuseId,
 ) -> Result<RegionSplitAttempt> {
-    test_closure_split_region_attempt_with_state(k, brep, marks, &mut NotifyState::from_env(env), do_infinite_region_testing, start)
+    test_closure_split_region_attempt_with_state(
+        k,
+        brep,
+        marks,
+        &mut NotifyState::from_env(env),
+        do_infinite_region_testing,
+        start,
+    )
 }
 
 fn test_closure_split_region_attempt_with_state(
@@ -1100,8 +1415,20 @@ fn test_closure_split_region_attempt_with_state(
     do_infinite_region_testing: bool,
     start: FaceuseId,
 ) -> Result<RegionSplitAttempt> {
-    let mut attempt = RegionSplitAttempt { status: Ok(()), shell: None, region: None };
-    let status = split_region_into(k, brep, marks, env, do_infinite_region_testing, start, &mut attempt);
+    let mut attempt = RegionSplitAttempt {
+        status: Ok(()),
+        shell: None,
+        region: None,
+    };
+    let status = split_region_into(
+        k,
+        brep,
+        marks,
+        env,
+        do_infinite_region_testing,
+        start,
+        &mut attempt,
+    );
     finish_split_attempt(attempt, status)
 }
 
@@ -1124,7 +1451,16 @@ fn split_region_into(
         return Ok(());
     }
     let mut lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, ALL_MARKS)?;
-    let result = split_closed(k, brep, marks, env, do_infinite_region_testing, start, &lock, attempt);
+    let result = split_closed(
+        k,
+        brep,
+        marks,
+        env,
+        do_infinite_region_testing,
+        start,
+        &lock,
+        attempt,
+    );
     lock.release(std::slice::from_mut(&mut k.context))?;
     result
 }
@@ -1151,8 +1487,15 @@ fn split_closed(
     if !closed {
         return Ok(());
     }
-    let new_shell = brep.add_shell_record(Shell { shell_type: ShellType::Faceuse, ..Shell::default() })?;
-    let new_region = brep.add_region_record(Region { in_brep: true, shells: vec![new_shell], is_void: 0 })?;
+    let new_shell = brep.add_shell_record(Shell {
+        shell_type: ShellType::Faceuse,
+        ..Shell::default()
+    })?;
+    let new_region = brep.add_region_record(Region {
+        in_brep: true,
+        shells: vec![new_shell],
+        is_void: 0,
+    })?;
     brep.shell_mut(new_shell)?.region = Some(new_region);
     // the new region's SmTopology members (default-constructed)
     let region_key = (env.key_of)(EntityRef::Region(new_region)).key;
@@ -1168,7 +1511,14 @@ fn split_closed(
     let mut replaced = Vec::new();
     tr::faceuse_shell_replacement(k, brep, marks, start, new_shell, &mut replaced, lock)?;
     let mut other = Vec::new();
-    tr::faceuse_traversal(k, brep, marks, split_link(brep.faceuse(start)?.mate)?, lock.mark_type(), Some(&mut other))?;
+    tr::faceuse_traversal(
+        k,
+        brep,
+        marks,
+        split_link(brep.faceuse(start)?.mate)?,
+        lock.mark_type(),
+        Some(&mut other),
+    )?;
     // Upstream publishes these pointers only after both traversals. They stay
     // available to unchecked callers when a later native operation fails.
     attempt.shell = Some(new_shell);
@@ -1176,27 +1526,63 @@ fn split_closed(
     // notify this Brep and the OldRegion for attribute propagation (SmBrep.cpp:27954-5;
     // both statuses ignored)
     let this = Some(NotifyArg::Object(brep_p2::brep_ref(brep)));
-    env.with_env(k, |env| ignore_status(brep_p2::notify(brep, env, None, NotifyOperation::PreEdit, [this, None, None])))?;
+    env.with_env(k, |env| {
+        ignore_status(brep_p2::notify(
+            brep,
+            env,
+            None,
+            NotifyOperation::PreEdit,
+            [this, None, None],
+        ))
+    })?;
     let region = |r| Some(NotifyArg::Entity(EntityRef::Region(r)));
     env.with_env(k, |env| {
-        ignore_status(brep_p2::notify(brep, env, None, NotifyOperation::SplitInBrep, [region(old_region), region(old_region), region(new_region)]))
+        ignore_status(brep_p2::notify(
+            brep,
+            env,
+            None,
+            NotifyOperation::SplitInBrep,
+            [region(old_region), region(old_region), region(new_region)],
+        ))
     })?;
 
     // We will use this bbox a few times times.
     // just need a rough bound for the radius of the brep.
-    let brep_bbox = qbrep::calculate_bounding_box(k, &mut *brep, BoundingBoxOptions { approx: true, tight: false, expand_by_zone_tol_3d: true })?;
+    let brep_bbox = qbrep::calculate_bounding_box(
+        k,
+        &mut *brep,
+        BoundingBoxOptions {
+            approx: true,
+            tight: false,
+            expand_by_zone_tol_3d: true,
+        },
+    )?;
     let brep_radius = brep_bbox.sphere_bound().radius;
     // the B-rep's ray fires (SmShell::RayFire through FindAndSetInfiniteRegion and below)
     // read its geometry under the caller's names, the ones its owners carry
     let key_of = env.key_of;
     let keys = |object| brep_p2::caller_cache_key(key_of, object);
-    let query = qbrep::BrepQuery::with_proven_owners(qbrep::BrepIdentity { brep_id: BrepId::from_index(0), keys: &keys, owner_of: &|_| None }, brep);
+    let query = qbrep::BrepQuery::with_proven_owners(
+        qbrep::BrepIdentity {
+            brep_id: BrepId::from_index(0),
+            keys: &keys,
+            owner_of: &|_| None,
+        },
+        brep,
+    );
 
     // If the oldRegion was the infiniteRegion,
     // figure out which child is the new InfiniteRegion, if requested.
     if do_infinite_region_testing && Some(old_region) == brep.infinite_region() {
         // Find and set the actual InfiniteRegion (using the cached bbox).
-        brep_p5::find_and_set_infinite_region(k, brep, &query, Some(new_shell), SetRegionVoidType::InfiniteRegionSwap, Some(&brep_bbox))?;
+        brep_p5::find_and_set_infinite_region(
+            k,
+            brep,
+            &query,
+            Some(new_shell),
+            SetRegionVoidType::InfiniteRegionSwap,
+            Some(&brep_bbox),
+        )?;
     }
 
     // new_shell holds `replaced` (connected to start through edge uses, marked);
@@ -1214,15 +1600,40 @@ fn split_closed(
         // ignored: a failure leaves UNSURE, which counts as inner.
         let new_is_inner = native(tr::is_inner_shell(k, brep, &replaced))?.unwrap_or(true);
         // For the raycasting to work we need to work with one InnerShell and the OtherShell
-        shells_for_rays =
-            Some(if new_is_inner { RayShells { inner: new_shell, other: old_shell } } else { RayShells { inner: old_shell, other: new_shell } });
+        shells_for_rays = Some(if new_is_inner {
+            RayShells {
+                inner: new_shell,
+                other: old_shell,
+            }
+        } else {
+            RayShells {
+                inner: old_shell,
+                other: new_shell,
+            }
+        });
     }
-    let split = SplitShells { old_shell, old_region, new_shell, new_region, brep_radius };
+    let split = SplitShells {
+        old_shell,
+        old_region,
+        new_shell,
+        new_region,
+        brep_radius,
+    };
 
     // when faceuses remain to be distributed
     if faceuses.len() != num_replaced {
         let rays = split_link(shells_for_rays)?;
-        distribute_faceuses(k, brep, marks, lock, &query, &split, rays, &faceuses, &mut replaced_all)?;
+        distribute_faceuses(
+            k,
+            brep,
+            marks,
+            lock,
+            &query,
+            &split,
+            rays,
+            &faceuses,
+            &mut replaced_all,
+        )?;
     }
 
     // Next, process all wire edges: classify by ray-firing again.
@@ -1306,7 +1717,13 @@ fn fire_at_inner_shell(
         query.identity().brep_id,
         rays.inner,
         query,
-        ShellRayInput { start, direction, zone_tolerance, sphere_bound: Some(split.brep_radius), state },
+        ShellRayInput {
+            start,
+            direction,
+            zone_tolerance,
+            sphere_bound: Some(split.brep_radius),
+            state,
+        },
     );
     brep.set_editing_enabled(editing);
     attempt
@@ -1355,7 +1772,10 @@ fn distribute_faceuses(
         // classification point locals
         let mut step_dist = 20.0 * edge_zone_tol;
         let ray = Vec3::new(1.0, 0.0, 0.0);
-        let mut state = ShellRayState { region: None, classification: PointClassification::<CacheObject>::new(edge_zone_tol) };
+        let mut state = ShellRayState {
+            region: None,
+            classification: PointClassification::<CacheObject>::new(edge_zone_tol),
+        };
 
         // find a point to classify somewhere on the current face, for 100 iterations
         // with increasing stepOff distances, until the 1st successful rayfire (usually
@@ -1364,7 +1784,14 @@ fn distribute_faceuses(
             let mut last_try = false;
             // pick a point on the Face (close to the edge)
             let parameter = brep.edge(edge)?.interval.evaluate(0.4567);
-            let stepped = native(eu2::evaluate_binormal_step_off(k, brep, first_eu, parameter, step_dist, &StepOffOptions::default()))?;
+            let stepped = native(eu2::evaluate_binormal_step_off(
+                k,
+                brep,
+                first_eu,
+                parameter,
+                step_dist,
+                &StepOffOptions::default(),
+            ))?;
             let point = if let Some(eval) = stepped {
                 eval.point
             } else {
@@ -1375,11 +1802,27 @@ fn distribute_faceuses(
                     return Err(SolidError::sm_err(OP));
                 }
                 last_try = true;
-                eu3::evaluate_binormal(k, brep, first_eu, parameter, false, &eu3::BinormalOptions::default())?.point
+                eu3::evaluate_binormal(
+                    k,
+                    brep,
+                    first_eu,
+                    parameter,
+                    false,
+                    &eu3::BinormalOptions::default(),
+                )?
+                .point
             };
 
             // fire a ray from faceuse to the shell known to be an InnerShell
-            let attempt = fire_at_inner_shell(k, brep, query, split, rays, (point, ray, edge_zone_tol), state);
+            let attempt = fire_at_inner_shell(
+                k,
+                brep,
+                query,
+                split,
+                rays,
+                (point, ray, edge_zone_tol),
+                state,
+            );
             state = attempt.state;
             if native(attempt.status)?.is_none() {
                 // binormal stepoff failed (maybe a sliver surface) and classification
@@ -1447,8 +1890,19 @@ fn distribute_wires(
         let point = eu3::normalized_evaluate(k, brep, primary, 0.4567, false, false, true)?.point;
 
         // Classify the point relative to InnerShell with RayFire
-        let state = ShellRayState { region: None, classification: PointClassification::<CacheObject>::new(wire_zone_tol) };
-        let attempt = fire_at_inner_shell(k, brep, query, split, rays, (point, Vec3::new(1.0, 0.0, 0.0), wire_zone_tol), state);
+        let state = ShellRayState {
+            region: None,
+            classification: PointClassification::<CacheObject>::new(wire_zone_tol),
+        };
+        let attempt = fire_at_inner_shell(
+            k,
+            brep,
+            query,
+            split,
+            rays,
+            (point, Vec3::new(1.0, 0.0, 0.0), wire_zone_tol),
+            state,
+        );
         attempt.status?;
         // the point's region decides, not its classification (which may be a face,
         // an edge, ...)
@@ -1505,8 +1959,19 @@ fn nest_shells(
         // (a unit diagonal: Unitize cannot fail; its status is not checked)
         let ray = ray.unitize().unwrap_or(ray);
         point += ray * tol;
-        let state = ShellRayState { region: None, classification: PointClassification::<CacheObject>::new(brep_zone_tol) };
-        let attempt = fire_at_inner_shell(k, brep, query, split, rays, (point, ray, brep_zone_tol), state);
+        let state = ShellRayState {
+            region: None,
+            classification: PointClassification::<CacheObject>::new(brep_zone_tol),
+        };
+        let attempt = fire_at_inner_shell(
+            k,
+            brep,
+            query,
+            split,
+            rays,
+            (point, ray, brep_zone_tol),
+            state,
+        );
         attempt.status?;
 
         // Default to OtherShell: if the ray-fire didn't hit anything, the shell is in
@@ -1546,7 +2011,11 @@ fn nest_shells(
 /// (WR-529), a B-rep whose infinite region holds one shell, more than two regions and
 /// only closed face-use shells gets its void flags from the nesting instead
 /// ([`super::p1::set_region_is_void_flags_for_nested_solids`]).
-pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyEnv<'_>) -> Result<()> {
+pub(crate) fn nest_closed_shells_as_cavities(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    env: &mut NotifyEnv<'_>,
+) -> Result<()> {
     let Some(infinite) = brep.infinite_region() else {
         return Ok(());
     };
@@ -1595,12 +2064,26 @@ pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, en
     // containers[i]: the candidates candidate i lies inside
     let mut containers: Vec<Vec<usize>> = Vec::new();
     {
-        let brep_bbox = qbrep::calculate_bounding_box(k, &mut *brep, BoundingBoxOptions { approx: true, tight: false, expand_by_zone_tol_3d: true })?;
+        let brep_bbox = qbrep::calculate_bounding_box(
+            k,
+            &mut *brep,
+            BoundingBoxOptions {
+                approx: true,
+                tight: false,
+                expand_by_zone_tol_3d: true,
+            },
+        )?;
         let brep_radius = brep_bbox.sphere_bound().radius;
         let key_of = env.key_of;
         let keys = |object| brep_p2::caller_cache_key(key_of, object);
-        let query =
-            qbrep::BrepQuery::with_proven_owners(qbrep::BrepIdentity { brep_id: BrepId::from_index(0), keys: &keys, owner_of: &|_| None }, brep);
+        let query = qbrep::BrepQuery::with_proven_owners(
+            qbrep::BrepIdentity {
+                brep_id: BrepId::from_index(0),
+                keys: &keys,
+                owner_of: &|_| None,
+            },
+            brep,
+        );
         let brep_zone_tol = brep.tolerance();
         let ray = Vec3::new(1.0, 1.0, 1.0);
         let ray = ray.unitize().unwrap_or(ray);
@@ -1625,7 +2108,10 @@ pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, en
                         direction: ray,
                         zone_tolerance: brep_zone_tol,
                         sphere_bound: Some(brep_radius),
-                        state: ShellRayState { region: None, classification: PointClassification::<CacheObject>::new(brep_zone_tol) },
+                        state: ShellRayState {
+                            region: None,
+                            classification: PointClassification::<CacheObject>::new(brep_zone_tol),
+                        },
                     },
                 );
                 brep.set_editing_enabled(editing);
@@ -1647,7 +2133,8 @@ pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, en
         })
         .collect();
     for (i, j) in moves {
-        let (Some(&(cavity, inner, outer)), Some(&(solid, _, _))) = (solids.get(i), solids.get(j)) else {
+        let (Some(&(cavity, inner, outer)), Some(&(solid, _, _))) = (solids.get(i), solids.get(j))
+        else {
             continue;
         };
         region_remove(brep, infinite, outer)?;
@@ -1659,7 +2146,9 @@ pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, en
         for face in super::p1::faces(brep, None)? {
             let up = required(crate::topology::face::p2::upward_faceuse(brep, face)?)?;
             let mate = required(eu::faceuse_mate(brep, up)?)?;
-            if eu::faceuse_shell(brep, up)? == Some(inner) || eu::faceuse_shell(brep, mate)? == Some(inner) {
+            if eu::faceuse_shell(brep, up)? == Some(inner)
+                || eu::faceuse_shell(brep, mate)? == Some(inner)
+            {
                 crate::topology::face::p1::swap_uv_with_notifications(k, brep, face, env)?;
             }
         }
@@ -1672,13 +2161,23 @@ pub(crate) fn nest_closed_shells_as_cavities(k: &mut Kernel, brep: &mut Brep, en
 fn shell_point(k: &Kernel, brep: &mut Brep, shell_id: ShellId) -> Result<Point3> {
     let shell = brep.shell(shell_id)?;
     if shell.is_faceuse_shell() {
-        let fu = shell.first_faceuse()?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let fu = shell
+            .first_faceuse()?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let edgeuses = eu::faceuse_edgeuses(brep, fu, false, None)?;
         if let Some(&first_eu) = edgeuses.first() {
             let edge = split_link(brep.edgeuse(first_eu)?.edge)?;
             let step_dist = 20.0 * crate::topology::edge::tolerance(brep, edge)?;
             let parameter = brep.edge(edge)?.interval.evaluate(0.4567);
-            return Ok(eu2::evaluate_binormal_step_off(k, brep, first_eu, parameter, step_dist, &StepOffOptions::default())?.point);
+            return Ok(eu2::evaluate_binormal_step_off(
+                k,
+                brep,
+                first_eu,
+                parameter,
+                step_dist,
+                &StepOffOptions::default(),
+            )?
+            .point);
         }
         let loopuses = eu::faceuse_loopuses(brep, fu, false, None)?;
         let Some(&lu) = loopuses.first() else {
@@ -1692,12 +2191,16 @@ fn shell_point(k: &Kernel, brep: &mut Brep, shell_id: ShellId) -> Result<Point3>
         return crate::topology::vertex::point(brep, vertex);
     }
     if shell.is_wire_shell() {
-        let edge = shell.wire_edge(brep)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let edge = shell
+            .wire_edge(brep)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let primary = split_link(eu::primary_edgeuse(brep, edge)?)?;
         return Ok(eu3::normalized_evaluate(k, brep, primary, 0.4567, false, false, true)?.point);
     }
     if shell.is_vertex_shell() {
-        let vertex = shell.vertex(brep)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let vertex = shell
+            .vertex(brep)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         return crate::topology::vertex::point(brep, vertex);
     }
     // a shell of no known type leaves the point as constructed
@@ -1707,7 +2210,13 @@ fn shell_point(k: &Kernel, brep: &mut Brep, shell_id: ShellId) -> Result<Point3>
 // Delete the split's emptied shells and regions: the old shell, then its region, then
 // the new shell, then its region. A deleted region moves the infinite region to the
 // head of the region list.
-fn remove_empty_split_objects(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, old_shell: ShellId, new_shell: ShellId) -> Result<()> {
+fn remove_empty_split_objects(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    env: &mut NotifyState<'_>,
+    old_shell: ShellId,
+    new_shell: ShellId,
+) -> Result<()> {
     for shell_id in [old_shell, new_shell] {
         let region = split_link(brep.shell(shell_id)?.region)?;
         // When the shell is empty - delete it
@@ -1720,7 +2229,9 @@ fn remove_empty_split_objects(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyS
             native(brep_remove_region(brep, region))?;
             delete_region(k, brep, env, region)?;
             // Make sure infinite region points where it should.
-            let head = crate::topology::brep::p1::regions(brep, None)?.first().copied();
+            let head = crate::topology::brep::p1::regions(brep, None)?
+                .first()
+                .copied();
             brep.set_infinite_region(head);
         }
     }
@@ -1736,7 +2247,11 @@ fn brep_remove_region(brep: &mut Brep, region: RegionId) -> Result<()> {
         return Err(SolidError::sm_err(OP));
     }
     let head = list.first().copied();
-    let new_head = if head == Some(region) { list.get(1).copied() } else { head };
+    let new_head = if head == Some(region) {
+        list.get(1).copied()
+    } else {
+        head
+    };
     brep.region_mut(region)?.in_brep = false;
     brep.set_region_list_head(new_head);
     Ok(())
@@ -1744,7 +2259,12 @@ fn brep_remove_region(brep: &mut Brep, region: RegionId) -> Result<()> {
 
 // `delete pRegion` of an emptied region: `~SmRegion` notifies `SM_NO_DESTRUCTION`
 // (already off the B-rep's list), then its record leaves the arena.
-fn delete_region(k: &mut Kernel, brep: &mut Brep, env: &mut NotifyState<'_>, region: RegionId) -> Result<()> {
+fn delete_region(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    env: &mut NotifyState<'_>,
+    region: RegionId,
+) -> Result<()> {
     let this = (env.key_of)(EntityRef::Region(region));
     env.with_env(k, |env| {
         ignore_status(crate::topology::topology::notify(
@@ -1790,18 +2310,55 @@ mod tests {
     fn a_closed_face_splits_off_and_releases_only_its_own_lock() {
         let mut k = Kernel::default();
         let mut b = Brep::new();
-        let region = b.add_region_record(Region { in_brep: true, is_void: 1, ..Region::default() }).unwrap();
-        let shell = b.add_shell_record(Shell { region: Some(region), shell_type: ShellType::Faceuse, ..Shell::default() }).unwrap();
+        let region = b
+            .add_region_record(Region {
+                in_brep: true,
+                is_void: 1,
+                ..Region::default()
+            })
+            .unwrap();
+        let shell = b
+            .add_shell_record(Shell {
+                region: Some(region),
+                shell_type: ShellType::Faceuse,
+                ..Shell::default()
+            })
+            .unwrap();
         b.region_mut(region).unwrap().shells.push(shell);
         let face = b.add_face_record(Face::new(shell)).unwrap();
-        let first = b.add_faceuse_record(Faceuse { shell: Some(shell), face: Some(face), ..Faceuse::default() }).unwrap();
-        let second = b.add_faceuse_record(Faceuse { shell: Some(shell), face: Some(face), mate: Some(first), ..Faceuse::default() }).unwrap();
+        let first = b
+            .add_faceuse_record(Faceuse {
+                shell: Some(shell),
+                face: Some(face),
+                ..Faceuse::default()
+            })
+            .unwrap();
+        let second = b
+            .add_faceuse_record(Faceuse {
+                shell: Some(shell),
+                face: Some(face),
+                mate: Some(first),
+                ..Faceuse::default()
+            })
+            .unwrap();
         b.faceuse_mut(first).unwrap().mate = Some(second);
         b.face_mut(face).unwrap().faceuse = Some(first);
         b.shell_mut(shell).unwrap().members = ShellMembers::Faceuses(vec![first, second]);
-        let mut outer = MarkLock::new(std::slice::from_mut(&mut k.context), 0, MarkType::Mark.code()).unwrap();
+        let mut outer = MarkLock::new(
+            std::slice::from_mut(&mut k.context),
+            0,
+            MarkType::Mark.code(),
+        )
+        .unwrap();
         let mut state = crate::topology::brep::p2::RegionNotifyState::new(&b);
-        let result = test_closure_split_region_attempt(&mut k, &mut b, &mut Marks::default(), &mut state.env(), true, first);
+        let result = test_closure_split_region_attempt(
+            &mut k,
+            &mut b,
+            &mut Marks::default(),
+            &mut state.env(),
+            true,
+            first,
+        );
         // both uses were distributed by the traversals: no rays, no emptied shell
         let attempt = result.unwrap();
         assert!(attempt.status.is_ok());
@@ -1814,23 +2371,34 @@ mod tests {
         assert_eq!(b.regions().len(), 2);
         assert_eq!(b.region(RegionId::from_index(1)).unwrap().is_void(), 0);
         assert_eq!(b.region(region).unwrap().is_void(), 1);
-        assert_eq!(b.faceuse(first).unwrap().shell, Some(ShellId::from_index(1)));
+        assert_eq!(
+            b.faceuse(first).unwrap().shell,
+            Some(ShellId::from_index(1))
+        );
         assert_eq!(b.faceuse(second).unwrap().shell, Some(shell));
         outer.release(std::slice::from_mut(&mut k.context)).unwrap();
     }
 
     #[test]
     fn ignored_native_status_preserves_outputs_but_never_hides_rust_refusals() {
-        let partial = || RegionSplitAttempt { status: Ok(()), shell: Some(ShellId::from_index(7)), region: Some(RegionId::from_index(11)) };
+        let partial = || RegionSplitAttempt {
+            status: Ok(()),
+            shell: Some(ShellId::from_index(7)),
+            region: Some(RegionId::from_index(11)),
+        };
         let error = SolidError::sm_err("native::split");
         let attempt = finish_split_attempt(partial(), Err(error.clone())).unwrap();
         assert_eq!(attempt.status, Err(error));
         assert_eq!(attempt.shell, Some(ShellId::from_index(7)));
         assert_eq!(attempt.region, Some(RegionId::from_index(11)));
-        for error in
-            [SolidError::invalid_input(OP, "typed resolver required"), SolidError::unported("SmBrep::TestClosureSplitRegion", "topology.brep_p6")]
-        {
-            assert_eq!(finish_split_attempt(partial(), Err(error.clone())).unwrap_err(), error);
+        for error in [
+            SolidError::invalid_input(OP, "typed resolver required"),
+            SolidError::unported("SmBrep::TestClosureSplitRegion", "topology.brep_p6"),
+        ] {
+            assert_eq!(
+                finish_split_attempt(partial(), Err(error.clone())).unwrap_err(),
+                error
+            );
         }
     }
 
@@ -1839,7 +2407,14 @@ mod tests {
         let mut b = Brep::new();
         let seed = b.add_faceuse_record(Faceuse::default()).unwrap();
         let mut state = crate::topology::brep::p2::RegionNotifyState::default();
-        let result = test_closure_split_region_attempt(&mut Kernel::default(), &mut b, &mut Marks::default(), &mut state.env(), true, seed);
+        let result = test_closure_split_region_attempt(
+            &mut Kernel::default(),
+            &mut b,
+            &mut Marks::default(),
+            &mut state.env(),
+            true,
+            seed,
+        );
         assert!(matches!(result, Err(SolidError::InvalidInput { .. })));
         assert_eq!(b.shells().len(), 0);
         assert_eq!(b.regions().len(), 0);
@@ -1849,8 +2424,15 @@ mod tests {
     fn extreme_loop_counts_fail_before_allocation_from_the_count() {
         let mut b = Brep::new();
         let region = b.add_region_record(Region::default()).unwrap();
-        let surface = Surface::from(Plane::from_normal(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)));
-        let options = FaceTopologyOptions { region: Some(region), edge_loops: &[usize::MAX], ..FaceTopologyOptions::default() };
+        let surface = Surface::from(Plane::from_normal(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ));
+        let options = FaceTopologyOptions {
+            region: Some(region),
+            edge_loops: &[usize::MAX],
+            ..FaceTopologyOptions::default()
+        };
         let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&b);
         assert!(matches!(
             make_face_topology(
@@ -1869,7 +2451,10 @@ mod tests {
     }
 
     fn z_plane() -> Surface {
-        Surface::from(Plane::from_normal(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)))
+        Surface::from(Plane::from_normal(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ))
     }
 
     #[test]
@@ -1915,7 +2500,13 @@ mod tests {
         let mut b = Brep::new_with_infinite_region().unwrap();
         let region = b.infinite_region().unwrap();
         let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&b);
-        let (old_shell, v) = crate::topology::brep::p9::make_shell_vertex(&mut b, None, Vec3::new(0.5, 0.5, 0.0), &mut state.env(None)).unwrap();
+        let (old_shell, v) = crate::topology::brep::p9::make_shell_vertex(
+            &mut b,
+            None,
+            Vec3::new(0.5, 0.5, 0.0),
+            &mut state.env(None),
+        )
+        .unwrap();
         state.seed(&b);
         let made = make_face_topology(
             &mut k,
@@ -1924,7 +2515,10 @@ mod tests {
             &mut state.env(None),
             Some(z_plane()),
             OrientType::Same,
-            &FaceTopologyOptions { loop_vertices: &[v], ..FaceTopologyOptions::default() },
+            &FaceTopologyOptions {
+                loop_vertices: &[v],
+                ..FaceTopologyOptions::default()
+            },
         )
         .unwrap();
         let shell = made.shell.unwrap();
@@ -1939,7 +2533,10 @@ mod tests {
             let VertexuseOwner::Loopuse(Some(lu)) = b.vertexuse(vu).unwrap().owner else {
                 panic!("loop vertex use expected");
             };
-            assert_eq!(b.loopuse(lu).unwrap().start, LoopuseStart::Vertexuse(Some(vu)));
+            assert_eq!(
+                b.loopuse(lu).unwrap().start,
+                LoopuseStart::Vertexuse(Some(vu))
+            );
             assert_eq!(b.loopuse(lu).unwrap().orientation, OrientType::Same);
         }
     }
@@ -1958,7 +2555,13 @@ mod tests {
             &FaceTopologyOptions::default(),
         )
         .unwrap();
-        assert!(matches!(r.status, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            r.status,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         assert_eq!(r.face, None);
         assert_eq!(b.faces().len(), 0);
         assert_eq!(b.shells().len(), 0);

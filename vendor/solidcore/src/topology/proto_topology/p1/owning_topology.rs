@@ -70,32 +70,63 @@ impl OwningRecords for crate::topology::topology::NotifyRecords {
 /// The error for a list walk that dereferences a missing object or link (a `NULL`
 /// pointer upstream) or never returns to the list head (upstream loops forever).
 const fn broken_list(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "list link is null, unknown or does not return to the list head" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "list link is null, unknown or does not return to the list head",
+    }
 }
 
-fn rec<R: TopologyRecords + ?Sized>(records: &R, key: ObjectKey, operation: &'static str) -> Result<Topology> {
-    records.topology(key).copied().ok_or_else(|| broken_list(operation))
+fn rec<R: TopologyRecords + ?Sized>(
+    records: &R,
+    key: ObjectKey,
+    operation: &'static str,
+) -> Result<Topology> {
+    records
+        .topology(key)
+        .copied()
+        .ok_or_else(|| broken_list(operation))
 }
 
-fn rec_mut<'r, R: TopologyRecords + ?Sized>(records: &'r mut R, key: ObjectKey, operation: &'static str) -> Result<&'r mut Topology> {
-    records.topology_mut(key).ok_or_else(|| broken_list(operation))
+fn rec_mut<'r, R: TopologyRecords + ?Sized>(
+    records: &'r mut R,
+    key: ObjectKey,
+    operation: &'static str,
+) -> Result<&'r mut Topology> {
+    records
+        .topology_mut(key)
+        .ok_or_else(|| broken_list(operation))
 }
 
-fn set_next<R: TopologyRecords + ?Sized>(records: &mut R, key: ObjectKey, next: Option<ObjectKey>, operation: &'static str) -> Result<()> {
+fn set_next<R: TopologyRecords + ?Sized>(
+    records: &mut R,
+    key: ObjectKey,
+    next: Option<ObjectKey>,
+    operation: &'static str,
+) -> Result<()> {
     let r = rec_mut(records, key, operation)?;
     let (owner, last) = (r.owner(), r.last());
     r.set_list_links(owner, next, last);
     Ok(())
 }
 
-fn set_last<R: TopologyRecords + ?Sized>(records: &mut R, key: ObjectKey, last: Option<ObjectKey>, operation: &'static str) -> Result<()> {
+fn set_last<R: TopologyRecords + ?Sized>(
+    records: &mut R,
+    key: ObjectKey,
+    last: Option<ObjectKey>,
+    operation: &'static str,
+) -> Result<()> {
     let r = rec_mut(records, key, operation)?;
     let (owner, next) = (r.owner(), r.next());
     r.set_list_links(owner, next, last);
     Ok(())
 }
 
-fn set_owner<R: TopologyRecords + ?Sized>(records: &mut R, key: ObjectKey, owner: Option<ObjectKey>, operation: &'static str) -> Result<()> {
+fn set_owner<R: TopologyRecords + ?Sized>(
+    records: &mut R,
+    key: ObjectKey,
+    owner: Option<ObjectKey>,
+    operation: &'static str,
+) -> Result<()> {
     let r = rec_mut(records, key, operation)?;
     let (next, last) = (r.next(), r.last());
     r.set_list_links(owner, next, last);
@@ -116,7 +147,10 @@ impl OwningTopology {
     /// An owner with an empty list (`SmOwningTopology()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { list: None, list_size: 0 }
+        Self {
+            list: None,
+            list_size: 0,
+        }
     }
 
     /// The member count (`GetSize`).
@@ -159,7 +193,9 @@ impl OwningTopology {
             if rec(records, elem, OP_UPDATE_SIZE)?.next().is_some() {
                 loop {
                     visit(&mut seen, elem, OP_UPDATE_SIZE)?;
-                    let next = rec(records, elem, OP_UPDATE_SIZE)?.next().ok_or(broken_list(OP_UPDATE_SIZE))?;
+                    let next = rec(records, elem, OP_UPDATE_SIZE)?
+                        .next()
+                        .ok_or(broken_list(OP_UPDATE_SIZE))?;
                     // check back pointers
                     if rec(records, next, OP_UPDATE_SIZE)?.last() != Some(elem) {
                         return Err(SolidError::sm_err(OP_UPDATE_SIZE));
@@ -211,7 +247,12 @@ impl OwningTopology {
     ///
     /// [`SolidError::InvalidInput`] for an object without a record or a list head
     /// without a predecessor (a `NULL` dereference upstream).
-    pub fn pre_insert<R: TopologyRecords + ?Sized>(&mut self, this: ObjectKey, records: &mut R, obj: ObjectKey) -> Result<()> {
+    pub fn pre_insert<R: TopologyRecords + ?Sized>(
+        &mut self,
+        this: ObjectKey,
+        records: &mut R,
+        obj: ObjectKey,
+    ) -> Result<()> {
         rec(records, obj, OP_LIST)?;
         match self.list {
             None => {
@@ -220,7 +261,9 @@ impl OwningTopology {
             }
             Some(head) => {
                 set_next(records, obj, Some(head), OP_LIST)?;
-                let p_last = rec(records, head, OP_LIST)?.last().ok_or(broken_list(OP_LIST))?;
+                let p_last = rec(records, head, OP_LIST)?
+                    .last()
+                    .ok_or(broken_list(OP_LIST))?;
                 set_last(records, obj, Some(p_last), OP_LIST)?;
                 set_next(records, p_last, Some(obj), OP_LIST)?;
                 set_last(records, head, Some(obj), OP_LIST)?;
@@ -244,7 +287,12 @@ impl OwningTopology {
     /// # Errors
     ///
     /// Those of [`OwningTopology::pre_insert`].
-    pub fn post_insert<R: TopologyRecords + ?Sized>(&mut self, this: ObjectKey, records: &mut R, obj: ObjectKey) -> Result<()> {
+    pub fn post_insert<R: TopologyRecords + ?Sized>(
+        &mut self,
+        this: ObjectKey,
+        records: &mut R,
+        obj: ObjectKey,
+    ) -> Result<()> {
         self.pre_insert(this, records, obj)?;
         self.list = rec(records, obj, OP_LIST)?.next();
         Ok(())
@@ -257,7 +305,12 @@ impl OwningTopology {
     ///
     /// `SM_ERR` when `obj` is not owned by `this` or has a null link;
     /// [`SolidError::InvalidInput`] for an object without a record.
-    pub fn remove<R: TopologyRecords + ?Sized>(&mut self, this: ObjectKey, records: &mut R, obj: ObjectKey) -> Result<()> {
+    pub fn remove<R: TopologyRecords + ?Sized>(
+        &mut self,
+        this: ObjectKey,
+        records: &mut R,
+        obj: ObjectKey,
+    ) -> Result<()> {
         let r = rec(records, obj, OP_REMOVE)?;
 
         // check state - Object must be in our list.
@@ -299,7 +352,11 @@ impl OwningTopology {
     ///
     /// [`SolidError::InvalidInput`] for an unknown member or a walk that never
     /// returns to the head (upstream loops forever).
-    pub fn is_in_list<R: TopologyRecords + ?Sized>(&self, records: &R, obj: Option<ObjectKey>) -> Result<(bool, u64)> {
+    pub fn is_in_list<R: TopologyRecords + ?Sized>(
+        &self,
+        records: &R,
+        obj: Option<ObjectKey>,
+    ) -> Result<(bool, u64)> {
         let mut index = 0u64;
         let mut seen = BTreeSet::new();
         let mut tgt = self.list;
@@ -335,7 +392,8 @@ impl OwningTopology {
         attribute_id: Option<u64>,
         target: Option<ObjectKey>,
     ) -> Result<Vec<ObjectKey>> {
-        let (items, status) = self.get_all_with_status(records, attributes, attribute_id, target)?;
+        let (items, status) =
+            self.get_all_with_status(records, attributes, attribute_id, target)?;
         status.map(|()| items)
     }
 
@@ -352,7 +410,8 @@ impl OwningTopology {
         attribute_id: Option<u64>,
         target: Option<ObjectKey>,
     ) -> Result<Vec<ObjectKey>> {
-        self.get_all_with_status(records, attributes, attribute_id, target).map(|(items, _)| items)
+        self.get_all_with_status(records, attributes, attribute_id, target)
+            .map(|(items, _)| items)
     }
 
     fn get_all_with_status<R: TopologyRecords + ?Sized>(
@@ -390,7 +449,9 @@ impl OwningTopology {
                 }
                 (Some(id), _) => {
                     visit(&mut seen, elem, OP_GET_ALL)?;
-                    if attributes.find_attribute(elem, id).is_some() && (target.is_none() || target == Some(elem)) {
+                    if attributes.find_attribute(elem, id).is_some()
+                        && (target.is_none() || target == Some(elem))
+                    {
                         items.push(elem);
                     }
                     match rec(records, elem, OP_GET_ALL)?.next() {
@@ -454,7 +515,9 @@ pub fn destroy_topology<R: OwningRecords + ?Sized>(records: &mut R, this: Object
         return Ok(());
     };
     let mut list = records.owning(owner).ok_or(broken_list(OP))?;
-    if let Err(e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. })) = list.remove(owner, records, this) {
+    if let Err(e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. })) =
+        list.remove(owner, records, this)
+    {
         return Err(e);
     }
     records.set_owning(owner, list).ok_or(broken_list(OP))?;

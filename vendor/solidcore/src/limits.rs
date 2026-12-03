@@ -46,7 +46,11 @@ pub fn exceeds_coordinate_bound(x: f64) -> bool {
 /// Whether `len` values of `T` stay within [`MAX_ALLOC_BYTES`].
 #[must_use]
 pub const fn fits<T>(len: usize) -> bool {
-    let size = if size_of::<T>() == 0 { 1 } else { size_of::<T>() };
+    let size = if size_of::<T>() == 0 {
+        1
+    } else {
+        size_of::<T>()
+    };
     match len.checked_mul(size) {
         Some(bytes) => bytes <= MAX_ALLOC_BYTES,
         None => false,

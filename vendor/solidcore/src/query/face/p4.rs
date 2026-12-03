@@ -75,10 +75,13 @@ use std::collections::BTreeSet;
 
 use crate::error::{ignored, EntityRef, Result, SolidError};
 use crate::heal::face_props::{
-    ClassifyLoopIo, ClassifyLoopsOut, ContainmentType, FaceProps, HealNotYetFaceType, HealerOpType, ItemId, LoopObject, Looptree, LooptreeItem,
-    LoopuseType, PropStage, Tri, SS_UMAX, SS_UMIN, SS_VMAX, SS_VMIN, UNDEF_ULONG,
+    ClassifyLoopIo, ClassifyLoopsOut, ContainmentType, FaceProps, HealNotYetFaceType, HealerOpType,
+    ItemId, LoopObject, Looptree, LooptreeItem, LoopuseType, PropStage, Tri, SS_UMAX, SS_UMIN,
+    SS_VMAX, SS_VMIN, UNDEF_ULONG,
 };
-use crate::intersect::curve_class::p1::{get_connected_touches, remove_non_crossings, CrvDirOnFaceType, CurveClassification, TouchData};
+use crate::intersect::curve_class::p1::{
+    get_connected_touches, remove_non_crossings, CrvDirOnFaceType, CurveClassification, TouchData,
+};
 use crate::intersect::curve_class::p2::ResetOptions;
 use crate::intersect::point_class::{PointClassType, PointClassification};
 use crate::kernel::Kernel;
@@ -163,14 +166,21 @@ const MIN_ARRAY_SIZE: usize = 16;
 /// allocation zeroes the records it adds, growing past it allocates anew (zeroed, the
 /// old records copied, the old slack gone), shrinking keeps the records past the new
 /// size as slack and size 0 frees everything.
-pub(crate) fn set_classify_loop_ios_size(ios: &mut Vec<ClassifyLoopIo>, slack: &mut Vec<ClassifyLoopIo>, size: usize) {
+pub(crate) fn set_classify_loop_ios_size(
+    ios: &mut Vec<ClassifyLoopIo>,
+    slack: &mut Vec<ClassifyLoopIo>,
+    size: usize,
+) {
     let old = ios.len();
     let capacity = old + slack.len();
     if size == 0 {
         ios.clear();
         slack.clear();
     } else if capacity == 0 || size > capacity {
-        let allocated = size.checked_next_power_of_two().unwrap_or(size).max(MIN_ARRAY_SIZE);
+        let allocated = size
+            .checked_next_power_of_two()
+            .unwrap_or(size)
+            .max(MIN_ARRAY_SIZE);
         ios.resize(size, ZEROED_CLASSIFY_LOOP_IO);
         *slack = vec![ZEROED_CLASSIFY_LOOP_IO; allocated.saturating_sub(size)];
     } else {
@@ -187,7 +197,11 @@ pub(crate) fn set_classify_loop_ios_size(ios: &mut Vec<ClassifyLoopIo>, slack: &
 /// `rClassifyLoopIOs[i]`, unchecked upstream: a record of `ios`, or past them one of
 /// the zeroed slots of the same allocation (`slack`, see
 /// [`set_classify_loop_ios_size`]); `None` past the allocation.
-pub(crate) fn classify_loop_io<'a>(ios: &'a [ClassifyLoopIo], slack: &'a [ClassifyLoopIo], i: usize) -> Option<&'a ClassifyLoopIo> {
+pub(crate) fn classify_loop_io<'a>(
+    ios: &'a [ClassifyLoopIo],
+    slack: &'a [ClassifyLoopIo],
+    i: usize,
+) -> Option<&'a ClassifyLoopIo> {
     match i.checked_sub(ios.len()) {
         None => ios.get(i),
         Some(j) => slack.get(j),
@@ -195,7 +209,11 @@ pub(crate) fn classify_loop_io<'a>(ios: &'a [ClassifyLoopIo], slack: &'a [Classi
 }
 
 /// [`classify_loop_io`] for writing.
-fn classify_loop_io_mut<'a>(ios: &'a mut [ClassifyLoopIo], slack: &'a mut [ClassifyLoopIo], i: usize) -> Option<&'a mut ClassifyLoopIo> {
+fn classify_loop_io_mut<'a>(
+    ios: &'a mut [ClassifyLoopIo],
+    slack: &'a mut [ClassifyLoopIo],
+    i: usize,
+) -> Option<&'a mut ClassifyLoopIo> {
     match i.checked_sub(ios.len()) {
         None => ios.get_mut(i),
         Some(j) => slack.get_mut(j),
@@ -203,16 +221,27 @@ fn classify_loop_io_mut<'a>(ios: &'a mut [ClassifyLoopIo], slack: &'a mut [Class
 }
 
 fn io_at(out: &ClassifyLoopsOut, i: u64) -> Result<&ClassifyLoopIo> {
-    classify_loop_io(&out.classify_loop_ios, &out.classify_loop_io_slack, index(i)?).ok_or_else(|| invalid("classify loop record index out of range"))
+    classify_loop_io(
+        &out.classify_loop_ios,
+        &out.classify_loop_io_slack,
+        index(i)?,
+    )
+    .ok_or_else(|| invalid("classify loop record index out of range"))
 }
 
 fn io_at_mut(out: &mut ClassifyLoopsOut, i: u64) -> Result<&mut ClassifyLoopIo> {
-    classify_loop_io_mut(&mut out.classify_loop_ios, &mut out.classify_loop_io_slack, index(i)?)
-        .ok_or_else(|| invalid("classify loop record index out of range"))
+    classify_loop_io_mut(
+        &mut out.classify_loop_ios,
+        &mut out.classify_loop_io_slack,
+        index(i)?,
+    )
+    .ok_or_else(|| invalid("classify loop record index out of range"))
 }
 
 fn touch_at<O: Copy>(list: &[TouchData<O>], i: usize) -> Result<TouchData<O>> {
-    list.get(i).copied().ok_or_else(|| invalid("touch list index out of range"))
+    list.get(i)
+        .copied()
+        .ok_or_else(|| invalid("touch list index out of range"))
 }
 
 /// `pLoop->GetLoopuse()->GetLoopuseType()`.
@@ -239,7 +268,10 @@ fn loop_is_vertex_loopuse(b: &Brep, l: LoopId) -> Result<bool> {
 fn touch_loop<O: LoopObject>(t: &TouchData<O>) -> Result<Option<LoopId>> {
     match t.connected_to {
         None => Ok(None),
-        Some(o) => o.as_loop().map(Some).ok_or_else(|| invalid("touch not connected to a loop")),
+        Some(o) => o
+            .as_loop()
+            .map(Some)
+            .ok_or_else(|| invalid("touch not connected to a loop")),
     }
 }
 
@@ -248,7 +280,10 @@ fn touch_loop<O: LoopObject>(t: &TouchData<O>) -> Result<Option<LoopId>> {
 /// `SM_CD_POLE`), else `SM_CD_POLE_NO_VERTEX`.
 fn pole_end_type<O: LoopObject>(b: &Brep, pc: &PointClassification<O>) -> Result<CrvDirOnFaceType> {
     if pc.point_class() == PointClassType::Vertex {
-        let v = pc.vertex_object().and_then(|o| o.as_vertex()).ok_or_else(|| invalid("vertex classification without vertex"))?;
+        let v = pc
+            .vertex_object()
+            .and_then(|o| o.as_vertex())
+            .ok_or_else(|| invalid("vertex classification without vertex"))?;
         // SM_CD_POLE_LOOP_VERTEX / SM_CD_POLE_EDGE_VERTEX: upstream stopped
         // distinguishing these two cases
         let _loop_vertex = vertex::is_loop_vertex(b, v)?;
@@ -289,8 +324,26 @@ fn find_and_classify_loop_bisector<O: LoopObject>(
     stop_on_seam: &mut bool,
     cache: &mut CurveOnClassifyCache,
 ) -> Result<()> {
-    let mut out = qf3::LoopBisector { start_on_seam: *start_on_seam, stop_on_seam: *stop_on_seam, closed_3d: None, has_curve: false };
-    let r = qf3::find_and_classify_loop_bisector_cached(k, b, face, target, loops, ios, marked, props, curves, classification, &mut out, cache);
+    let mut out = qf3::LoopBisector {
+        start_on_seam: *start_on_seam,
+        stop_on_seam: *stop_on_seam,
+        closed_3d: None,
+        has_curve: false,
+    };
+    let r = qf3::find_and_classify_loop_bisector_cached(
+        k,
+        b,
+        face,
+        target,
+        loops,
+        ios,
+        marked,
+        props,
+        curves,
+        classification,
+        &mut out,
+        cache,
+    );
     *start_on_seam = out.start_on_seam;
     *stop_on_seam = out.stop_on_seam;
     r
@@ -341,7 +394,11 @@ fn uv_containment_touches<O: Copy>(raw: &[TouchData<O>]) -> Result<Option<Vec<To
     let touch_count = done.len();
     if touch_count > 0 {
         for end in 0..2 {
-            let (outside, inside) = if end == 0 { (0, 1) } else { (touch_count - 1, touch_count.wrapping_sub(2)) };
+            let (outside, inside) = if end == 0 {
+                (0, 1)
+            } else {
+                (touch_count - 1, touch_count.wrapping_sub(2))
+            };
             if touch_at(&done, outside)?.loop_dir != CrvDirOnFaceType::Seam {
                 continue;
             }
@@ -350,8 +407,13 @@ fn uv_containment_touches<O: Copy>(raw: &[TouchData<O>]) -> Result<Option<Vec<To
             if inside_dir != CrvDirOnFaceType::In && inside_dir != CrvDirOnFaceType::Out {
                 return Ok(None);
             }
-            done.get_mut(outside).ok_or_else(|| invalid("touch list index out of range"))?.loop_dir =
-                if inside_dir == CrvDirOnFaceType::In { CrvDirOnFaceType::Out } else { CrvDirOnFaceType::In };
+            done.get_mut(outside)
+                .ok_or_else(|| invalid("touch list index out of range"))?
+                .loop_dir = if inside_dir == CrvDirOnFaceType::In {
+                CrvDirOnFaceType::Out
+            } else {
+                CrvDirOnFaceType::In
+            };
         }
     }
     remove_non_crossings(&mut done)?;
@@ -363,7 +425,13 @@ fn uv_containment_touches<O: Copy>(raw: &[TouchData<O>]) -> Result<Option<Vec<To
 fn touch_orient<O: Copy>(done: &[TouchData<O>], j1: usize) -> Result<OrientType> {
     let arrive = touch_at(done, j1)?;
     let depart = touch_at(done, j1 + 1)?;
-    Ok(if arrive.loop_dir == CrvDirOnFaceType::Out && depart.loop_dir == CrvDirOnFaceType::In { OrientType::Same } else { OrientType::Opposite })
+    Ok(
+        if arrive.loop_dir == CrvDirOnFaceType::Out && depart.loop_dir == CrvDirOnFaceType::In {
+            OrientType::Same
+        } else {
+            OrientType::Opposite
+        },
+    )
 }
 
 /// `SmFace::ClassifyLoops`: classifies the loops `loops` of `face` (all of the face's
@@ -428,7 +496,11 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
     // init output
     out.classifiable = HealNotYetFaceType::NoProbs;
     out.looptree = None;
-    set_classify_loop_ios_size(&mut out.classify_loop_ios, &mut out.classify_loop_io_slack, loops.len());
+    set_classify_loop_ios_size(
+        &mut out.classify_loop_ios,
+        &mut out.classify_loop_io_slack,
+        loops.len(),
+    );
     out.start_type = CrvDirOnFaceType::Uninit;
     out.stop_type = CrvDirOnFaceType::Uninit;
     out.ordered_no_area_indices.clear();
@@ -436,7 +508,11 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
     // init input - make sure we have FaceProps after Fix_TolSizes() (SM_HO_ALL assumes
     // all healable probs can be ignored now; the status is not checked)
     if props.prop_stage < PropStage::Stage2 {
-        let face_index = if props.face_index == UNDEF_ULONG { 0 } else { props.face_index };
+        let face_index = if props.face_index == UNDEF_ULONG {
+            0
+        } else {
+            props.face_index
+        };
         ignored(props.set_props_stage2(k, b, face, face_index, HealerOpType::All))?;
     }
     scratch.reset(k, &ResetOptions::default())?;
@@ -484,7 +560,10 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
         let uv_containment = complete_seams;
 
         if loop_is_vertex_loopuse(b, loop_ii)? {
-            let io = out.classify_loop_ios.get_mut(ii).ok_or_else(|| invalid("classify loop record index out of range"))?;
+            let io = out
+                .classify_loop_ios
+                .get_mut(ii)
+                .ok_or_else(|| invalid("classify loop record index out of range"))?;
             io.loop_ = Some(loop_ii);
             io.loopuse_type = LoopuseType::Vertexuse;
             marked.insert(loop_ii);
@@ -492,7 +571,13 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
 
         // find a 'good' ClassifyCrv and classify the loops against it
         let doubly_periodic = props.closed_u.is_true() && props.closed_v.is_true();
-        let loop_props = |props: &FaceProps<O>| props.loop_props.get(ii).copied().ok_or_else(|| invalid("loop props index out of range"));
+        let loop_props = |props: &FaceProps<O>| {
+            props
+                .loop_props
+                .get(ii)
+                .copied()
+                .ok_or_else(|| invalid("loop props index out of range"))
+        };
         let crosses_u = truthy(props.closed_u) && loop_props(props)?.seam_crossing_cnt_u > 0;
         let crv: ClassifyCrv;
         let mut bisector_curves: Option<qf3::LoopObjectCurves<'_, O>> = None;
@@ -502,7 +587,9 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
             let lp = loop_props(props)?;
             // (upstream's first two branches, both the U lists: windings above 1 about
             // both seams, or once about U)
-            crv = if (lp.seam_winding_cnt_u > 1 && lp.seam_winding_cnt_v > 1) || lp.seam_winding_cnt_u == 1 {
+            crv = if (lp.seam_winding_cnt_u > 1 && lp.seam_winding_cnt_v > 1)
+                || lp.seam_winding_cnt_u == 1
+            {
                 ClassifyCrv::SeamU
             } else {
                 ClassifyCrv::SeamV
@@ -606,7 +693,9 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
 
             // check state - LoopCrossingCount should be greater than 0 after strut
             // removal, NoArea_Loops only happen on closed surfaces
-            if crossing_cnt == 0 || (is_odd(crossing_cnt) && props.closed_u.is_false() && props.closed_v.is_false()) {
+            if crossing_cnt == 0
+                || (is_odd(crossing_cnt) && props.closed_u.is_false() && props.closed_v.is_false())
+            {
                 // the loop with no crossings is the TgtLoop for this iteration: a
                 // problem face
                 if ii == jj {
@@ -616,7 +705,10 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                         scratch.reset(k, &ResetOptions::default())?;
                         return Ok(());
                     }
-                    if is_odd(crossing_cnt) && props.closed_u.is_false() && props.closed_v.is_false() {
+                    if is_odd(crossing_cnt)
+                        && props.closed_u.is_false()
+                        && props.closed_v.is_false()
+                    {
                         out.classifiable = HealNotYetFaceType::NoClassifyOddCrosscnt;
                         props.not_yet_face_type = HealNotYetFaceType::NoClassifyOddCrosscnt;
                         scratch.reset(k, &ResetOptions::default())?;
@@ -631,7 +723,10 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
 
             // 1. Set ClassifyLoopIO->Loop and ClassifyLoopIO->m_tLoopuseType
             let loopuse_type = loop_loopuse_type(b, loop_jj)?;
-            let io = out.classify_loop_ios.get_mut(jj).ok_or_else(|| invalid("classify loop record index out of range"))?;
+            let io = out
+                .classify_loop_ios
+                .get_mut(jj)
+                .ok_or_else(|| invalid("classify loop record index out of range"))?;
             io.loop_ = Some(loop_jj);
             io.loopuse_type = loopuse_type;
 
@@ -676,7 +771,9 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
             out.stop_type = if stop_on_seam {
                 stop_seam_type
             } else if props.poles & (SS_UMAX | SS_VMAX) != 0 {
-                let last = ivl_cnt.checked_sub(1).ok_or_else(|| invalid("empty classification"))?;
+                let last = ivl_cnt
+                    .checked_sub(1)
+                    .ok_or_else(|| invalid("empty classification"))?;
                 pole_end_type(b, &classification.at(last)?.end)?
             } else {
                 CrvDirOnFaceType::None
@@ -689,8 +786,14 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                     // (SmLoop*) cast: a handle that is no loop is not found either
                     let target = touch.connected_to.and_then(|o| o.as_loop());
                     // rLoops.FindElement: the index stays 0 when not found
-                    let loop_indx = target.and_then(|t| loops.iter().position(|&l| l == t)).unwrap_or(0);
-                    let area = out.classify_loop_ios.get(loop_indx).ok_or_else(|| invalid("classify loop record index out of range"))?.area_loop;
+                    let loop_indx = target
+                        .and_then(|t| loops.iter().position(|&l| l == t))
+                        .unwrap_or(0);
+                    let area = out
+                        .classify_loop_ios
+                        .get(loop_indx)
+                        .ok_or_else(|| invalid("classify loop record index out of range"))?
+                        .area_loop;
                     if area == Tri::False && !out.ordered_no_area_indices.contains(&loop_indx) {
                         out.ordered_no_area_indices.push(loop_indx);
                     }
@@ -701,13 +804,18 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
         // walk the done touch list, building the Looptree from the entries and exits
         let done_size = done.len();
         let odd_no_area = out.ordered_no_area_indices.len() % 2 == 1;
-        let start_with_no_vertex_pole = out.start_type == CrvDirOnFaceType::PoleNoVertex && odd_no_area;
-        let end_with_no_vertex_pole = out.stop_type == CrvDirOnFaceType::PoleNoVertex && odd_no_area;
+        let start_with_no_vertex_pole =
+            out.start_type == CrvDirOnFaceType::PoleNoVertex && odd_no_area;
+        let end_with_no_vertex_pole =
+            out.stop_type == CrvDirOnFaceType::PoleNoVertex && odd_no_area;
 
         // Complete seams bound the UV walk even when its 3D curve is closed. Otherwise
         // seam endpoints require a cyclic walk with a selected IN entry.
-        let is_seam_type = |t: CrvDirOnFaceType| t == CrvDirOnFaceType::Seam || t == CrvDirOnFaceType::SeamNoEdgeuse;
-        let cyclic_walk = !uv_containment && (is_seam_type(out.start_type) || is_seam_type(out.stop_type));
+        let is_seam_type = |t: CrvDirOnFaceType| {
+            t == CrvDirOnFaceType::Seam || t == CrvDirOnFaceType::SeamNoEdgeuse
+        };
+        let cyclic_walk =
+            !uv_containment && (is_seam_type(out.start_type) || is_seam_type(out.stop_type));
 
         // set lIncIndx to find the start point on a closed-periodic classify curve: a
         // bounded walk starts at the 1st DoneTouchDirList entry, either on a nonperiodic
@@ -716,9 +824,13 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
         if cyclic_walk {
             let mut jj = 0;
             while jj < done_size {
-                if touch_at(done, jj)?.loop_dir == CrvDirOnFaceType::Out && touch_at(done, jj + 1)?.loop_dir == CrvDirOnFaceType::In {
+                if touch_at(done, jj)?.loop_dir == CrvDirOnFaceType::Out
+                    && touch_at(done, jj + 1)?.loop_dir == CrvDirOnFaceType::In
+                {
                     let loop_indx = touch_at(done, jj)?.loop_index;
-                    if (no_area_loop_cnt > 0 && io_at(out, loop_indx)?.area_loop == Tri::False) || no_area_loop_cnt == 0 {
+                    if (no_area_loop_cnt > 0 && io_at(out, loop_indx)?.area_loop == Tri::False)
+                        || no_area_loop_cnt == 0
+                    {
                         inc_indx = Some(jj);
                         break;
                     }
@@ -752,7 +864,11 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                 let t = touch_at(done, j1)?;
                 (touch_loop(&t)?, t.loop_index)
             };
-            let io_indx = if p_loop.is_some() { Some(index(loop_indx)?) } else { None };
+            let io_indx = if p_loop.is_some() {
+                Some(index(loop_indx)?)
+            } else {
+                None
+            };
 
             let stack_cnt = stack.len();
             let last_indx = stack.last().copied().unwrap_or(UNDEF_ULONG);
@@ -761,8 +877,10 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                 // has reversed winding. Preserve that orientation error. Cyclic walks
                 // still require their independently selected IN entry.
                 if cyclic_walk
-                    && !(touch_at(done, j1)?.loop_dir == CrvDirOnFaceType::Out && touch_at(done, j1 + 1)?.loop_dir == CrvDirOnFaceType::In)
-                    && !(io_at(out, loop_indx)?.area_loop == Tri::False && start_with_no_vertex_pole)
+                    && !(touch_at(done, j1)?.loop_dir == CrvDirOnFaceType::Out
+                        && touch_at(done, j1 + 1)?.loop_dir == CrvDirOnFaceType::In)
+                    && !(io_at(out, loop_indx)?.area_loop == Tri::False
+                        && start_with_no_vertex_pole)
                 {
                     // Without an outside starting state, depth zero cannot establish
                     // containment. Leave this face unclassified.
@@ -773,7 +891,8 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                 (true, false, false)
             } else {
                 let records: &ClassifyLoopsOut = out;
-                let no_area = |i: u64| -> Result<bool> { Ok(io_at(records, i)?.area_loop == Tri::False) };
+                let no_area =
+                    |i: u64| -> Result<bool> { Ok(io_at(records, i)?.area_loop == Tri::False) };
                 // paired a loop to itself
                 let exiting_same_loop = last_indx == loop_indx && last_indx != NO_VERTEX_POLE;
                 // paired an entering NoArea_Loop with an exiting NoArea_Loop
@@ -782,12 +901,15 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                     && (loop_indx != NO_VERTEX_POLE && no_area(loop_indx)?);
                 // paired an entering NoArea_Loop with an exiting NoVertex_Pole (only on
                 // the extra iteration)
-                let exiting_pair_no_area_no_vertex_pole =
-                    jj == done_size && (last_indx != NO_VERTEX_POLE && no_area(last_indx)?) && loop_indx == NO_VERTEX_POLE;
+                let exiting_pair_no_area_no_vertex_pole = jj == done_size
+                    && (last_indx != NO_VERTEX_POLE && no_area(last_indx)?)
+                    && loop_indx == NO_VERTEX_POLE;
                 // paired an entering NoVertex_Pole with an exiting NoArea_Loop
-                let exiting_pair_no_vertex_pole_no_area = last_indx == NO_VERTEX_POLE && (loop_indx != NO_VERTEX_POLE && no_area(loop_indx)?);
+                let exiting_pair_no_vertex_pole_no_area = last_indx == NO_VERTEX_POLE
+                    && (loop_indx != NO_VERTEX_POLE && no_area(loop_indx)?);
                 // paired a NoVertex_Pole with a NoVertex_Pole
-                let exiting_pair_no_vertex_poles = last_indx == NO_VERTEX_POLE && loop_indx == NO_VERTEX_POLE;
+                let exiting_pair_no_vertex_poles =
+                    last_indx == NO_VERTEX_POLE && loop_indx == NO_VERTEX_POLE;
 
                 let exiting = exiting_same_loop;
                 let pairing = exiting_pair_no_area_loops
@@ -841,7 +963,9 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                 // paired with a NoArea_Loop
                 stack.push(loop_indx);
                 if let Some(tree) = looptree.as_mut() {
-                    let root = tree.root().ok_or_else(|| invalid("looptree without root"))?;
+                    let root = tree
+                        .root()
+                        .ok_or_else(|| invalid("looptree without root"))?;
                     let in_tree = if let Some(found) = tree.find_item(root, p_loop)? {
                         found.item
                     } else {
@@ -867,15 +991,22 @@ pub(crate) fn classify_loops_cached<O: LoopObject>(
                     if io.orient == OrientType::Unknown {
                         io.orient = orient;
                     }
-                    let containment = if stack_cnt == 1 { ContainmentType::TopLoop } else { ContainmentType::Error };
+                    let containment = if stack_cnt == 1 {
+                        ContainmentType::TopLoop
+                    } else {
+                        ContainmentType::Error
+                    };
                     if io.containment == ContainmentType::Unknown {
                         io.containment = containment;
                     }
                 }
                 stack.pop();
                 if let Some(top_of_stack) = item_stack.pop() {
-                    let tree = looptree.as_mut().ok_or_else(|| invalid("item stack without looptree"))?;
-                    tree.item_mut(top_of_stack)?.add_partner(p_loop, None, io_indx);
+                    let tree = looptree
+                        .as_mut()
+                        .ok_or_else(|| invalid("item stack without looptree"))?;
+                    tree.item_mut(top_of_stack)?
+                        .add_partner(p_loop, None, io_indx);
                 }
             } else if exiting {
                 stack.pop();
@@ -923,7 +1054,13 @@ mod tests {
     fn face_with_loops(b: &mut Brep, kinds: &[bool], surface: bool) -> FaceId {
         let s = b.add_shell().unwrap();
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let plane = Plane::new(Point3::new(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &dom);
+        let plane = Plane::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &dom,
+        );
         let f = b
             .add_face_record(Face {
                 surface: surface.then(|| Surface::from(plane)),
@@ -948,11 +1085,20 @@ mod tests {
                 faceuse: Some(FaceuseId::from_index(0)),
                 loop_: Some(LoopId::from_index(i)),
                 mate: None,
-                start: if vertex_loop { LoopuseStart::Vertexuse(Some(VertexuseId::from_index(i))) } else { LoopuseStart::Edgeuse(None) },
+                start: if vertex_loop {
+                    LoopuseStart::Vertexuse(Some(VertexuseId::from_index(i)))
+                } else {
+                    LoopuseStart::Edgeuse(None)
+                },
                 ..Loopuse::default()
             })
             .unwrap();
-            b.add_loop_record(Loop { face: f, edges: Vec::new(), loopuse: Some(LoopuseId::from_index(i)) }).unwrap();
+            b.add_loop_record(Loop {
+                face: f,
+                edges: Vec::new(),
+                loopuse: Some(LoopuseId::from_index(i)),
+            })
+            .unwrap();
         }
         f
     }
@@ -988,7 +1134,12 @@ mod tests {
         p
     }
 
-    fn run(b: &Brep, f: FaceId, props: &mut FaceProps<EntityRef>, loops: &mut Vec<LoopId>) -> (Result<()>, ClassifyLoopsOut) {
+    fn run(
+        b: &Brep,
+        f: FaceId,
+        props: &mut FaceProps<EntityRef>,
+        loops: &mut Vec<LoopId>,
+    ) -> (Result<()>, ClassifyLoopsOut) {
         let k = Kernel::default();
         let mut out = ClassifyLoopsOut::default();
         let mut scratch = CurveClassification::new(&k);
@@ -1003,8 +1154,12 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = face_with_loops(&mut b, &[false, false], true);
-        let done =
-            vec![touch(0, CrvDirOnFaceType::Out), touch(0, CrvDirOnFaceType::In), touch(1, CrvDirOnFaceType::In), touch(1, CrvDirOnFaceType::Out)];
+        let done = vec![
+            touch(0, CrvDirOnFaceType::Out),
+            touch(0, CrvDirOnFaceType::In),
+            touch(1, CrvDirOnFaceType::In),
+            touch(1, CrvDirOnFaceType::Out),
+        ];
         let mut props = seam_props(&k, 2, done);
         let mut loops = Vec::new();
         let (r, out) = run(&b, f, &mut props, &mut loops);
@@ -1016,8 +1171,14 @@ mod tests {
         assert_eq!(out.ordered_no_area_indices, vec![0, 1]);
         let io0 = out.classify_loop_ios[0];
         let io1 = out.classify_loop_ios[1];
-        assert_eq!((io0.orient, io0.area_loop, io0.containment), (OrientType::Same, Tri::False, ContainmentType::BotLoop));
-        assert_eq!((io1.orient, io1.area_loop, io1.containment), (OrientType::Opposite, Tri::False, ContainmentType::TopLoop));
+        assert_eq!(
+            (io0.orient, io0.area_loop, io0.containment),
+            (OrientType::Same, Tri::False, ContainmentType::BotLoop)
+        );
+        assert_eq!(
+            (io1.orient, io1.area_loop, io1.containment),
+            (OrientType::Opposite, Tri::False, ContainmentType::TopLoop)
+        );
         assert_eq!(io0.loopuse_type, LoopuseType::Edgeuse);
         let tree = out.looptree.unwrap();
         let root = tree.item(tree.root().unwrap()).unwrap();
@@ -1037,8 +1198,12 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = face_with_loops(&mut b, &[false, false], true);
-        let done =
-            vec![touch(0, CrvDirOnFaceType::Out), touch(0, CrvDirOnFaceType::In), touch(1, CrvDirOnFaceType::In), touch(1, CrvDirOnFaceType::Out)];
+        let done = vec![
+            touch(0, CrvDirOnFaceType::Out),
+            touch(0, CrvDirOnFaceType::In),
+            touch(1, CrvDirOnFaceType::In),
+            touch(1, CrvDirOnFaceType::Out),
+        ];
         let mut props = seam_props(&k, 2, done);
         let mut loops = vec![LoopId::from_index(0)];
         let (r, out) = run(&b, f, &mut props, &mut loops);
@@ -1047,11 +1212,22 @@ mod tests {
         assert_eq!(out.ordered_no_area_indices, vec![0]);
         assert_eq!(out.classify_loop_ios.len(), 1);
         let io0 = out.classify_loop_ios[0];
-        assert_eq!((io0.orient, io0.area_loop, io0.containment), (OrientType::Same, Tri::False, ContainmentType::BotLoop));
+        assert_eq!(
+            (io0.orient, io0.area_loop, io0.containment),
+            (OrientType::Same, Tri::False, ContainmentType::BotLoop)
+        );
         // record 1 is the first slot past the size, of the 16 SetSize allocates
         assert_eq!(out.classify_loop_io_slack.len(), 15);
         let io1 = out.classify_loop_io_slack[0];
-        assert_eq!((io1.loop_, io1.orient, io1.area_loop, io1.containment), (None, OrientType::Opposite, Tri::False, ContainmentType::TopLoop));
+        assert_eq!(
+            (io1.loop_, io1.orient, io1.area_loop, io1.containment),
+            (
+                None,
+                OrientType::Opposite,
+                Tri::False,
+                ContainmentType::TopLoop
+            )
+        );
         let tree = out.looptree.unwrap();
         let root = tree.item(tree.root().unwrap()).unwrap();
         assert_eq!(root.loop_, Some(LoopId::from_index(0)));
@@ -1095,18 +1271,36 @@ mod tests {
 
     #[test]
     fn uv_containment_flips_seam_ends_against_their_inward_neighbours() {
-        let raw =
-            vec![touch(0, CrvDirOnFaceType::Seam), touch(0, CrvDirOnFaceType::In), touch(0, CrvDirOnFaceType::Out), touch(0, CrvDirOnFaceType::Seam)];
+        let raw = vec![
+            touch(0, CrvDirOnFaceType::Seam),
+            touch(0, CrvDirOnFaceType::In),
+            touch(0, CrvDirOnFaceType::Out),
+            touch(0, CrvDirOnFaceType::Seam),
+        ];
         let done = uv_containment_touches(&raw).unwrap().unwrap();
         let dirs: Vec<_> = done.iter().map(|t| t.loop_dir).collect();
-        assert_eq!(dirs, vec![CrvDirOnFaceType::Out, CrvDirOnFaceType::In, CrvDirOnFaceType::Out, CrvDirOnFaceType::In]);
+        assert_eq!(
+            dirs,
+            vec![
+                CrvDirOnFaceType::Out,
+                CrvDirOnFaceType::In,
+                CrvDirOnFaceType::Out,
+                CrvDirOnFaceType::In
+            ]
+        );
         // the raw list is the caller's to keep
         assert_eq!(raw[0].loop_dir, CrvDirOnFaceType::Seam);
 
         // a coincident inward neighbour establishes no outside state
-        let raw = vec![touch(0, CrvDirOnFaceType::Seam), touch(0, CrvDirOnFaceType::On)];
+        let raw = vec![
+            touch(0, CrvDirOnFaceType::Seam),
+            touch(0, CrvDirOnFaceType::On),
+        ];
         assert!(uv_containment_touches(&raw).unwrap().is_none());
-        assert!(uv_containment_touches::<EntityRef>(&[]).unwrap().unwrap().is_empty());
+        assert!(uv_containment_touches::<EntityRef>(&[])
+            .unwrap()
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -1114,13 +1308,19 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = face_with_loops(&mut b, &[false, false], true);
-        let done = vec![touch(1, CrvDirOnFaceType::Out), touch(1, CrvDirOnFaceType::In)];
+        let done = vec![
+            touch(1, CrvDirOnFaceType::Out),
+            touch(1, CrvDirOnFaceType::In),
+        ];
         let mut props = seam_props(&k, 2, done);
         let mut loops = Vec::new();
         let (r, out) = run(&b, f, &mut props, &mut loops);
         r.unwrap();
         assert_eq!(out.classifiable, HealNotYetFaceType::NoClassifyZeroCrosscnt);
-        assert_eq!(props.not_yet_face_type, HealNotYetFaceType::NoClassifyZeroCrosscnt);
+        assert_eq!(
+            props.not_yet_face_type,
+            HealNotYetFaceType::NoClassifyZeroCrosscnt
+        );
         // records SetSize adds are zero bytes
         assert_eq!(out.classify_loop_ios, vec![ZEROED_CLASSIFY_LOOP_IO; 2]);
     }
@@ -1150,7 +1350,10 @@ mod tests {
         let f = face_with_loops(&mut b, &[], true);
         let mut props = seam_props(&k, 0, Vec::new());
         let mut loops = Vec::new();
-        let mut out = ClassifyLoopsOut { ordered_no_area_indices: vec![9], ..ClassifyLoopsOut::default() };
+        let mut out = ClassifyLoopsOut {
+            ordered_no_area_indices: vec![9],
+            ..ClassifyLoopsOut::default()
+        };
         let mut scratch = CurveClassification::new(&k);
         let r = classify_loops(&k, &b, f, &mut loops, &mut out, &mut scratch, &mut props);
         assert_eq!(r, Err(SolidError::sm_err(OP)));
@@ -1180,7 +1383,10 @@ mod tests {
         let k = Kernel::default();
         let mut b = Brep::new();
         let f = face_with_loops(&mut b, &[false], true);
-        let done = vec![touch(0, CrvDirOnFaceType::Out), touch(0, CrvDirOnFaceType::In)];
+        let done = vec![
+            touch(0, CrvDirOnFaceType::Out),
+            touch(0, CrvDirOnFaceType::In),
+        ];
         let mut props = seam_props(&k, 1, done);
         props.poles = SS_VMIN | SS_VMAX;
         let mut loops = Vec::new();
@@ -1190,7 +1396,10 @@ mod tests {
         assert_eq!(out.start_type, CrvDirOnFaceType::PoleNoVertex);
         assert_eq!(out.stop_type, CrvDirOnFaceType::PoleNoVertex);
         let io = out.classify_loop_ios[0];
-        assert_eq!((io.orient, io.containment), (OrientType::Same, ContainmentType::TopLoop));
+        assert_eq!(
+            (io.orient, io.containment),
+            (OrientType::Same, ContainmentType::TopLoop)
+        );
         // the loop pairs with the pole on the stack; the extra iteration enters the
         // pole at the curve's end: the tree is that pole vertex
         assert_eq!(out.classifiable, HealNotYetFaceType::NoProbs);

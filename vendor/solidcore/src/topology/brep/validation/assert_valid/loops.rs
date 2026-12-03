@@ -71,7 +71,14 @@ pub(super) fn loop_(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, l: LoopId) ->
     let face = b.loop_(l)?.face;
     if let Some(surface) = b.face(face)?.surface.clone() {
         let tol = b.face(face)?.tolerance;
-        crate::error::ignored(crate::topology::trimming_tools::check_loop(k, b, &surface, l, tol, cx.rep.array.as_deref_mut()))?;
+        crate::error::ignored(crate::topology::trimming_tools::check_loop(
+            k,
+            b,
+            &surface,
+            l,
+            tol,
+            cx.rep.array.as_deref_mut(),
+        ))?;
     }
 
     // GetLoopuses
@@ -85,8 +92,12 @@ pub(super) fn loop_(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, l: LoopId) ->
         let edgeuses2 = tlu::edgeuses(b, lu2, None, None)?;
         let n1 = edgeuses1.len();
         let need = cx.rep.need(0);
-        rtn &= cx.rep.this_bool(b, C, this, 5, !need || n1 == edgeuses2.len())?;
-        let ok = !need || (tlu::is_edge_loopuse(b, lu1)? && n1 > 0) || (tlu::is_vertex_loopuse(b, lu1)? && n1 == 0);
+        rtn &= cx
+            .rep
+            .this_bool(b, C, this, 5, !need || n1 == edgeuses2.len())?;
+        let ok = !need
+            || (tlu::is_edge_loopuse(b, lu1)? && n1 > 0)
+            || (tlu::is_vertex_loopuse(b, lu1)? && n1 == 0);
         rtn &= cx.rep.this_bool(b, C, this, 3, ok)?;
 
         if n1 >= 1 {
@@ -101,14 +112,24 @@ pub(super) fn loop_(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, l: LoopId) ->
             let single = edges1.iter().position(|e| count.get(e) == Some(&1));
             let has_single_use_edge = single.is_some();
             let idx1 = single.unwrap_or(n1);
-            let edge1 = edges1.get(if has_single_use_edge { idx1 } else { 0 }).copied().flatten();
+            let edge1 = edges1
+                .get(if has_single_use_edge { idx1 } else { 0 })
+                .copied()
+                .flatten();
 
             // look for the common edge
-            let idx2 = edges2.iter().position(|&e| e == edge1).unwrap_or(edges2.len());
+            let idx2 = edges2
+                .iter()
+                .position(|&e| e == edge1)
+                .unwrap_or(edges2.len());
 
             // every primary loopuse edge is an edge of the mate
-            let loop_edges2: BTreeSet<Option<crate::topology::EdgeId>> = tlu::edges(b, lu2, None)?.into_iter().collect();
-            let remaining = tlu::edges(b, lu1, None)?.into_iter().filter(|e| !loop_edges2.contains(e)).count();
+            let loop_edges2: BTreeSet<Option<crate::topology::EdgeId>> =
+                tlu::edges(b, lu2, None)?.into_iter().collect();
+            let remaining = tlu::edges(b, lu1, None)?
+                .into_iter()
+                .filter(|e| !loop_edges2.contains(e))
+                .count();
             rtn &= cx.rep.this_bool(b, C, this, 4, !need || remaining == 0)?;
 
             if n1 > 1 {
@@ -117,7 +138,9 @@ pub(super) fn loop_(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, l: LoopId) ->
                     let i2 = (n1 - i1 + off) % n1;
                     if has_single_use_edge {
                         let (Some(&a), Some(&c)) = (edges1.get(i1), edges2.get(i2)) else {
-                            return Err(super::super::invalid("loop mate has fewer edge uses than the loop use"));
+                            return Err(super::super::invalid(
+                                "loop mate has fewer edge uses than the loop use",
+                            ));
                         };
                         rtn &= cx.rep.this_bool(b, C, this, 6, !need || a == c)?;
                     }
@@ -138,7 +161,12 @@ pub(super) fn loop_(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, l: LoopId) ->
 }
 
 /// `SmLoopuse::AssertValid(SM_NO_WALK)`.
-pub(super) fn loopuse(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, lu: LoopuseId) -> Result<bool> {
+pub(super) fn loopuse(
+    k: &mut Kernel,
+    b: &mut Brep,
+    cx: &mut Cx<'_>,
+    lu: LoopuseId,
+) -> Result<bool> {
     const C: i64 = class::LOOPUSE;
     let this = EntityRef::Loopuse(lu);
     let mut rtn = true;

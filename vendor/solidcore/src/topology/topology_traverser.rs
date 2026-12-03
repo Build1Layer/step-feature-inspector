@@ -50,7 +50,10 @@ use crate::surface::surface::p8::HeldSolveCache;
 use crate::topology::edgeuse::p1 as eu;
 use crate::topology::face::p2 as face;
 use crate::topology::topology::Topology;
-use crate::topology::{shell, vertex, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    shell, vertex, vertexuse, Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, ShellId, VertexId,
+    VertexuseId,
+};
 
 const OP: &str = "topology::topology_traverser";
 
@@ -136,7 +139,10 @@ impl Marks {
     /// Whether `entity` carries the kernel's current `mark` value.
     #[must_use]
     pub fn is_marked(&self, k: &Kernel, entity: Entity, mark: MarkType) -> bool {
-        self.record(entity).copied().unwrap_or_default().is_marked(&k.context, mark)
+        self.record(entity)
+            .copied()
+            .unwrap_or_default()
+            .is_marked(&k.context, mark)
     }
 
     /// Set `entity` to the kernel's current `mark` value.
@@ -153,7 +159,10 @@ fn required<T>(value: Option<T>) -> Result<T> {
 
 fn check_mark(mark: MarkType) -> Result<()> {
     if mark == MarkType::NoMark {
-        return Err(SolidError::invalid_input(OP, "traversal requires a real mark"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "traversal requires a real mark",
+        ));
     }
     Ok(())
 }
@@ -173,7 +182,10 @@ fn edge_vertices(b: &Brep, e: EdgeId) -> Result<(VertexId, VertexId)> {
     let first = required(b.edgeuse(primary)?.vertexuse)?;
     let mate = required(eu::mate(b, primary)?)?;
     let second = required(b.edgeuse(mate)?.vertexuse)?;
-    Ok((required(b.vertexuse(first)?.vertex)?, required(b.vertexuse(second)?.vertex)?))
+    Ok((
+        required(b.vertexuse(first)?.vertex)?,
+        required(b.vertexuse(second)?.vertex)?,
+    ))
 }
 
 /// Collect unmarked faces across unmarked edges, marking their edges and vertices.
@@ -533,7 +545,9 @@ fn shell_connectivity(
         if !marks.is_marked(k, Entity::Vertex(v), mark) {
             marks.mark(k, Entity::Vertex(v), mark);
             for next in vertex::vertexuses(b, v)? {
-                if !marks.is_marked(k, Entity::Vertexuse(next), mark) && vertexuse::shell(b, next)? == Some(shell) {
+                if !marks.is_marked(k, Entity::Vertexuse(next), mark)
+                    && vertexuse::shell(b, next)? == Some(shell)
+                {
                     marks.mark(k, Entity::Vertexuse(next), mark);
                     stack.push(next);
                 }
@@ -543,7 +557,9 @@ fn shell_connectivity(
             for &lu in &b.faceuse(fu)?.loopuses {
                 for next in face::loopuse_vertexuses(b, lu)? {
                     let next = required(next)?;
-                    if !marks.is_marked(k, Entity::Vertexuse(next), mark) && vertexuse::shell(b, next)? == Some(shell) {
+                    if !marks.is_marked(k, Entity::Vertexuse(next), mark)
+                        && vertexuse::shell(b, next)? == Some(shell)
+                    {
                         marks.mark(k, Entity::Vertexuse(next), mark);
                         stack.push(next);
                     }
@@ -595,7 +611,16 @@ pub fn shell_traversal_with_marks(
     check_mark(lock.mark_type())?;
     for vu in vertex::vertexuses(b, start)? {
         if vertexuse::shell(b, vu)? == Some(shell) {
-            shell_connectivity(k, b, marks, vu, shell, lock.mark_type(), &mut edgeuses, &mut faceuses)?;
+            shell_connectivity(
+                k,
+                b,
+                marks,
+                vu,
+                shell,
+                lock.mark_type(),
+                &mut edgeuses,
+                &mut faceuses,
+            )?;
             break;
         }
     }
@@ -619,14 +644,30 @@ impl crate::geom::solution_array::SolutionObject for RaySurface {
 /// `pTargetFace->GlobalLineIntersect(GetUVDomain(), origin, direction, NULL, FALSE,
 /// GetTolerance(), sols)`: the line parameter of each solution. `held` is the face
 /// surface's cache, kept across the rays as upstream keeps it on the surface.
-fn line_parameters(k: &Kernel, b: &mut Brep, f: FaceId, held: &mut HeldSolveCache<RaySurface>, origin: Vec3, direction: Vec3) -> Result<Vec<f64>> {
+fn line_parameters(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+    held: &mut HeldSolveCache<RaySurface>,
+    origin: Vec3,
+    direction: Vec3,
+) -> Result<Vec<f64>> {
     let face = b.face(f)?;
     let (uv_domain, tol) = (face.uv_domain, face.tolerance);
     let surface = RaySurface(
-        face.surface.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "ray target face without surface"))?.natural_uv_domain_with_nurb(k)?,
+        face.surface
+            .as_ref()
+            .ok_or_else(|| SolidError::invalid_input(OP, "ray target face without surface"))?
+            .natural_uv_domain_with_nurb(k)?,
     );
-    let solutions = crate::topology::face::p4::global_line_intersect_held(k, b, f, surface, held, &uv_domain, origin, direction, None, false, tol)?;
-    Ok(solutions.as_slice().iter().map(|s| s.start.parameters[0]).collect())
+    let solutions = crate::topology::face::p4::global_line_intersect_held(
+        k, b, f, surface, held, &uv_domain, origin, direction, None, false, tol,
+    )?;
+    Ok(solutions
+        .as_slice()
+        .iter()
+        .map(|s| s.start.parameters[0])
+        .collect())
 }
 
 /// Classify a closed shell by parity of forward and backward ray intersections.
@@ -722,13 +763,29 @@ mod tests {
         let mut b = Brep::new();
         let shell = b.add_shell().unwrap();
         let face = b.add_face(shell).unwrap();
-        let fu = b.add_faceuse_record(Faceuse { face: Some(face), ..Faceuse::default() }).unwrap();
+        let fu = b
+            .add_faceuse_record(Faceuse {
+                face: Some(face),
+                ..Faceuse::default()
+            })
+            .unwrap();
         b.face_mut(face).unwrap().faceuse = Some(fu);
         let v = b.add_vertex(Vec3::ZERO).unwrap();
         let edge = b.add_edge(v, v).unwrap();
         for _ in 0..2 {
-            let lu = b.add_loopuse_record(Loopuse { faceuse: Some(fu), ..Loopuse::default() }).unwrap();
-            let a = b.add_edgeuse_record(Edgeuse { edge: Some(edge), owner: EdgeuseOwner::Loopuse(Some(lu)), ..Edgeuse::default() }).unwrap();
+            let lu = b
+                .add_loopuse_record(Loopuse {
+                    faceuse: Some(fu),
+                    ..Loopuse::default()
+                })
+                .unwrap();
+            let a = b
+                .add_edgeuse_record(Edgeuse {
+                    edge: Some(edge),
+                    owner: EdgeuseOwner::Loopuse(Some(lu)),
+                    ..Edgeuse::default()
+                })
+                .unwrap();
             let z = b
                 .add_edgeuse_record(Edgeuse {
                     edge: Some(edge),
@@ -757,10 +814,20 @@ mod tests {
             let e = b.add_edge(previous, next).unwrap();
             for (v, orientation) in [(previous, OrientType::Same), (next, OrientType::Opposite)] {
                 let eu = b
-                    .add_edgeuse_record(Edgeuse { edge: Some(e), owner: EdgeuseOwner::Shell(Some(shell)), orientation, ..Edgeuse::default() })
+                    .add_edgeuse_record(Edgeuse {
+                        edge: Some(e),
+                        owner: EdgeuseOwner::Shell(Some(shell)),
+                        orientation,
+                        ..Edgeuse::default()
+                    })
                     .unwrap();
-                let vu =
-                    b.add_vertexuse_record(Vertexuse { vertex: Some(v), owner: VertexuseOwner::Edgeuse(Some(eu)), ..Vertexuse::default() }).unwrap();
+                let vu = b
+                    .add_vertexuse_record(Vertexuse {
+                        vertex: Some(v),
+                        owner: VertexuseOwner::Edgeuse(Some(eu)),
+                        ..Vertexuse::default()
+                    })
+                    .unwrap();
                 b.edgeuse_mut(eu).unwrap().vertexuse = Some(vu);
                 b.vertex_mut(v).unwrap().vertexuses.push(vu);
                 b.edge_mut(e).unwrap().edgeuses.push(eu);
@@ -768,15 +835,35 @@ mod tests {
             previous = next;
         }
         let mut k = Kernel::default();
-        let lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, MarkType::Mark2.code()).unwrap();
+        let lock = MarkLock::new(
+            std::slice::from_mut(&mut k.context),
+            0,
+            MarkType::Mark2.code(),
+        )
+        .unwrap();
         let mut marks = Marks::default();
         let mut edges = Vec::new();
         let mut vertices = Vec::new();
-        collect_wire_edges(&k, &b, &mut marks, Some(EdgeId::from_index(0)), lock.mark_type(), &mut edges, Some(&mut vertices)).unwrap();
+        collect_wire_edges(
+            &k,
+            &b,
+            &mut marks,
+            Some(EdgeId::from_index(0)),
+            lock.mark_type(),
+            &mut edges,
+            Some(&mut vertices),
+        )
+        .unwrap();
         assert_eq!(edges.len(), n as usize);
         assert_eq!(vertices.len(), n as usize + 1);
-        assert!(edges.iter().enumerate().all(|(i, e)| e.index() as usize == i));
-        assert!(vertices.iter().enumerate().all(|(i, v)| v.index() as usize == i));
+        assert!(edges
+            .iter()
+            .enumerate()
+            .all(|(i, e)| e.index() as usize == i));
+        assert!(vertices
+            .iter()
+            .enumerate()
+            .all(|(i, v)| v.index() as usize == i));
     }
 
     #[test]
@@ -784,7 +871,26 @@ mod tests {
         let k = Kernel::default();
         let b = Brep::new();
         let mut marks = Marks::default();
-        assert!(collect_wire_edges(&k, &b, &mut marks, Some(EdgeId::from_index(u32::MAX)), MarkType::NoMark, &mut Vec::new(), None).is_err());
-        assert!(collect_faces(&k, &b, &mut marks, Some(FaceId::from_index(u32::MAX)), MarkType::Mark2, &mut Vec::new(), None, None).is_err());
+        assert!(collect_wire_edges(
+            &k,
+            &b,
+            &mut marks,
+            Some(EdgeId::from_index(u32::MAX)),
+            MarkType::NoMark,
+            &mut Vec::new(),
+            None
+        )
+        .is_err());
+        assert!(collect_faces(
+            &k,
+            &b,
+            &mut marks,
+            Some(FaceId::from_index(u32::MAX)),
+            MarkType::Mark2,
+            &mut Vec::new(),
+            None,
+            None
+        )
+        .is_err());
     }
 }

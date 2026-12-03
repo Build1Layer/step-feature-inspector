@@ -9,7 +9,7 @@
 //! within it of the first arc's circle where the run has turned to; so the sweep that
 //! follows the reading ends where the path does.
 //!
-//! Not upstream: upstream fork's sweep dispatch (`straight`, `circular`, `segmented`).
+//! Not upstream: SolidCraft's sweep dispatch (`straight`, `circular`, `segmented`).
 //! Deviations: none (no upstream counterpart). No recursion.
 
 use std::f64::consts::TAU;
@@ -20,7 +20,9 @@ use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::ellipse::Ellipse;
 use crate::error::{Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
-use crate::geom::certified::{distance, dot, gamma, one_minus_dot, unit, unit_error, unit_error_of, Bounded, Verdict};
+use crate::geom::certified::{
+    distance, dot, gamma, one_minus_dot, unit, unit_error, unit_error_of, Bounded, Verdict,
+};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 
@@ -48,7 +50,10 @@ impl PathPiece {
     ///
     /// Those of [`Ellipse::arc`].
     pub fn of_arc(k: &Kernel, arc: &ArcDefinition) -> Result<Self> {
-        Ok(Self { curve: Curve::from(Ellipse::arc(k, arc)?), arc: Some(*arc) })
+        Ok(Self {
+            curve: Curve::from(Ellipse::arc(k, arc)?),
+            arc: Some(*arc),
+        })
     }
 
     /// The curve.
@@ -166,7 +171,10 @@ fn off_line(p: Point3, a: Point3, u: Vec3, eu: f64) -> Bounded {
     let w = p - a;
     let value = w.cross(u).length();
     let wl = w.length() * (1.0 + gamma(5));
-    Bounded { value, bound: (gamma(1) + 2.0 * eu + 4.0 * gamma(2)) * wl * (1.0 + gamma(4)) + gamma(4) * value }
+    Bounded {
+        value,
+        bound: (gamma(1) + 2.0 * eu + 4.0 * gamma(2)) * wl * (1.0 + gamma(4)) + gamma(4) * value,
+    }
 }
 
 /// A straight path: its unit direction and its length.
@@ -186,7 +194,11 @@ pub struct LinePath {
 /// # Errors
 ///
 /// Those of [`Curve::ends`].
-pub fn path_as_line(k: &Kernel, path: &[&Curve], tol: &PathTolerances) -> Result<PathShape<LinePath>> {
+pub fn path_as_line(
+    k: &Kernel,
+    path: &[&Curve],
+    tol: &PathTolerances,
+) -> Result<PathShape<LinePath>> {
     let mut reading = Reading::NEW;
     let mut ends = Vec::new();
     for (i, c) in path.iter().enumerate() {
@@ -199,7 +211,11 @@ pub fn path_as_line(k: &Kernel, path: &[&Curve], tol: &PathTolerances) -> Result
                 return Ok(PathShape::Not);
             }
         }
-        if !reading.need(distance(e.end, e.start).above(tol.length), i, PathCheck::Length) {
+        if !reading.need(
+            distance(e.end, e.start).above(tol.length),
+            i,
+            PathCheck::Length,
+        ) {
             return Ok(PathShape::Not);
         }
         ends.push((e.start, e.end));
@@ -220,13 +236,24 @@ pub fn path_as_line(k: &Kernel, path: &[&Curve], tol: &PathTolerances) -> Result
             return Ok(PathShape::Not);
         };
         let ok = reading.need(dot(d, u, ed, eu).above(0.0), i, PathCheck::Forward)
-            && reading.need(off_line(a, a0, u, eu).at_most(tol.gap), i, PathCheck::OffLine)
-            && reading.need(off_line(b, a0, u, eu).at_most(tol.gap), i, PathCheck::OffLine);
+            && reading.need(
+                off_line(a, a0, u, eu).at_most(tol.gap),
+                i,
+                PathCheck::OffLine,
+            )
+            && reading.need(
+                off_line(b, a0, u, eu).at_most(tol.gap),
+                i,
+                PathCheck::OffLine,
+            );
         if !ok {
             return Ok(PathShape::Not);
         }
     }
-    Ok(reading.give(LinePath { direction: u, length: chord.value }))
+    Ok(reading.give(LinePath {
+        direction: u,
+        length: chord.value,
+    }))
 }
 
 /// A path of arcs about one axis: the first's centre, its unit axis and the total turn.
@@ -249,7 +276,11 @@ pub struct ArcPath {
 /// # Errors
 ///
 /// Those of [`Curve::ends`] and [`ArcDefinition::placement`].
-pub fn path_as_arc(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) -> Result<PathShape<ArcPath>> {
+pub fn path_as_arc(
+    k: &Kernel,
+    path: &[PathPiece],
+    tol: &PathTolerances,
+) -> Result<PathShape<ArcPath>> {
     let mut reading = Reading::NEW;
     let mut arcs = Vec::new();
     for piece in path {
@@ -272,8 +303,11 @@ pub fn path_as_arc(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) -> Resu
         let n = i.saturating_add(2);
         let meets = prev.map_or(Verdict::Yes, |p| distance(e.start, p).at_most(tol.gap));
         let reached = at_angle(first, t, gamma(n) * size, e.end, tol.gap)?;
-        let ok = reading.need(arcs_on_one_circle(first, arc, tol.gap)?.circle, i, PathCheck::Circle)
-            && reading.need(meets, i, PathCheck::Gap)
+        let ok = reading.need(
+            arcs_on_one_circle(first, arc, tol.gap)?.circle,
+            i,
+            PathCheck::Circle,
+        ) && reading.need(meets, i, PathCheck::Gap)
             && reading.need(reached, i, PathCheck::Reached);
         if !ok {
             return Ok(PathShape::Not);
@@ -281,7 +315,15 @@ pub fn path_as_arc(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) -> Resu
         prev = Some(e.end);
     }
     let angle = t - first.start;
-    Ok(if angle <= TAU * (1.0 + 1e-12) { reading.give(ArcPath { centre: first.centre, axis, angle }) } else { PathShape::Not })
+    Ok(if angle <= TAU * (1.0 + 1e-12) {
+        reading.give(ArcPath {
+            centre: first.centre,
+            axis,
+            angle,
+        })
+    } else {
+        PathShape::Not
+    })
 }
 
 /// One segment of a path of lines and arcs, from its start point.
@@ -342,7 +384,12 @@ impl Segment {
     fn radius(&self) -> Option<f64> {
         match *self {
             Self::Line { .. } => None,
-            Self::Arc { start, centre, axis, .. } => {
+            Self::Arc {
+                start,
+                centre,
+                axis,
+                ..
+            } => {
                 let k = unit(axis)?;
                 let w = start - centre;
                 Some((w - k * w.dot(k)).length())
@@ -360,7 +407,10 @@ impl Segment {
             Self::Line { start, end } => Ok((end - start).length()),
             Self::Arc { angle, .. } => match self.radius() {
                 Some(r) => Ok(r * angle),
-                None => Err(SolidError::invalid_input("curve::path::Segment::length", "an arc whose axis has no length")),
+                None => Err(SolidError::invalid_input(
+                    "curve::path::Segment::length",
+                    "an arc whose axis has no length",
+                )),
             },
         }
     }
@@ -369,9 +419,15 @@ impl Segment {
     fn end(&self) -> (Point3, f64) {
         match *self {
             Self::Line { end, .. } => (end, 0.0),
-            Self::Arc { start, centre, axis, angle } => {
-                (rotation(centre, axis, angle).transform_point(start), rotation_error(centre, (start - centre).length()))
-            }
+            Self::Arc {
+                start,
+                centre,
+                axis,
+                angle,
+            } => (
+                rotation(centre, axis, angle).transform_point(start),
+                rotation_error(centre, (start - centre).length()),
+            ),
         }
     }
 
@@ -384,7 +440,12 @@ impl Segment {
                 let d = direction(start, end, (end - start).length())?;
                 Some([d, d])
             }
-            Self::Arc { start, centre, axis, angle } => {
+            Self::Arc {
+                start,
+                centre,
+                axis,
+                angle,
+            } => {
                 // The tangent k x (p - c) made unit: p - c rounds once per component,
                 // the cross takes the axis's error and its own two roundings.
                 let k = unit(axis)?;
@@ -395,7 +456,10 @@ impl Segment {
                 let leaving = (unit(c)?, unit_error_of(ec, c.length()));
                 // Arriving: the leaving tangent turned with the arc.
                 let turned = rotation(Point3::ZERO, axis, angle).transform_point(leaving.0);
-                let arriving = (unit(turned)?, leaving.1 + rotation_error(Point3::ZERO, 1.0) + unit_error());
+                let arriving = (
+                    unit(turned)?,
+                    leaving.1 + rotation_error(Point3::ZERO, 1.0) + unit_error(),
+                );
                 Some([leaving, arriving])
             }
         }
@@ -417,9 +481,19 @@ pub fn segments_join(segments: &[Segment], tol: &PathTolerances) -> PathShape<()
     let mut before: Option<((Point3, f64), (Vec3, f64))> = None;
     for (i, g) in segments.iter().enumerate() {
         let finite = match *g {
-            Segment::Line { start, end } => [start, end].iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
-            Segment::Arc { start, centre, axis, angle } => {
-                [start, centre, axis].iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) && angle.is_finite()
+            Segment::Line { start, end } => [start, end]
+                .iter()
+                .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
+            Segment::Arc {
+                start,
+                centre,
+                axis,
+                angle,
+            } => {
+                [start, centre, axis]
+                    .iter()
+                    .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+                    && angle.is_finite()
             }
         };
         if !finite {
@@ -427,7 +501,12 @@ pub fn segments_join(segments: &[Segment], tol: &PathTolerances) -> PathShape<()
         }
         let long = match *g {
             Segment::Line { start, end } => distance(end, start).above(tol.length),
-            Segment::Arc { start, centre, angle, .. } => {
+            Segment::Arc {
+                start,
+                centre,
+                angle,
+                ..
+            } => {
                 if !(angle > 0.0 && angle <= TAU * (1.0 + 1e-12)) {
                     return PathShape::Not;
                 }
@@ -437,7 +516,11 @@ pub fn segments_join(segments: &[Segment], tol: &PathTolerances) -> PathShape<()
                 // The radius: the difference, the projection's dot and product, the
                 // difference and the length, within gamma_9 of |start - centre|, and
                 // the unit axis's error (4 e of it).
-                Bounded { value: r, bound: (gamma(9) + 4.0 * unit_error()) * (start - centre).length() }.above(tol.length)
+                Bounded {
+                    value: r,
+                    bound: (gamma(9) + 4.0 * unit_error()) * (start - centre).length(),
+                }
+                .above(tol.length)
             }
         };
         if !reading.need(long, i, PathCheck::Length) {
@@ -448,9 +531,13 @@ pub fn segments_join(segments: &[Segment], tol: &PathTolerances) -> PathShape<()
         };
         if let Some(((end, end_bound), (d, ed))) = before {
             let gap = distance(g.start(), end);
-            let joined = Bounded { value: gap.value, bound: gap.bound + end_bound };
+            let joined = Bounded {
+                value: gap.value,
+                bound: gap.bound + end_bound,
+            };
             let turn = one_minus_dot(leaving.0, d, leaving.1, ed).at_most(tol.turn);
-            let ok = reading.need(joined.at_most(tol.gap), i, PathCheck::Gap) && reading.need(turn, i, PathCheck::Turn);
+            let ok = reading.need(joined.at_most(tol.gap), i, PathCheck::Gap)
+                && reading.need(turn, i, PathCheck::Turn);
             if !ok {
                 return PathShape::Not;
             }
@@ -467,7 +554,11 @@ pub fn segments_join(segments: &[Segment], tol: &PathTolerances) -> PathShape<()
 /// # Errors
 ///
 /// Those of [`Curve::ends`].
-pub fn path_as_segments(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) -> Result<PathShape<Vec<Segment>>> {
+pub fn path_as_segments(
+    k: &Kernel,
+    path: &[PathPiece],
+    tol: &PathTolerances,
+) -> Result<PathShape<Vec<Segment>>> {
     if path.len() < 2 {
         return Ok(PathShape::Not);
     }
@@ -475,8 +566,16 @@ pub fn path_as_segments(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) ->
     for piece in path {
         let e = piece.curve().ends(k)?;
         out.push(match piece.arc() {
-            None if matches!(piece.curve().kind(), CurveKind::Line(_)) => Segment::Line { start: e.start, end: e.end },
-            Some(arc) => Segment::Arc { start: e.start, centre: arc.centre, axis: arc.axis, angle: arc.sweep() },
+            None if matches!(piece.curve().kind(), CurveKind::Line(_)) => Segment::Line {
+                start: e.start,
+                end: e.end,
+            },
+            Some(arc) => Segment::Arc {
+                start: e.start,
+                centre: arc.centre,
+                axis: arc.axis,
+                angle: arc.sweep(),
+            },
             None => return Ok(PathShape::Not),
         });
     }
@@ -491,7 +590,10 @@ pub fn path_as_segments(k: &Kernel, path: &[PathPiece], tol: &PathTolerances) ->
     };
     let (end, end_bound) = last.end();
     let gap = distance(first.start(), end);
-    let open = Bounded { value: gap.value, bound: gap.bound + end_bound };
+    let open = Bounded {
+        value: gap.value,
+        bound: gap.bound + end_bound,
+    };
     let last = out.len().saturating_sub(1);
     if !reading.need(open.above(tol.closed), last, PathCheck::Open) {
         return Ok(PathShape::Not);
@@ -553,7 +655,10 @@ fn hull(curves: &[Curve]) -> Result<Option<Vec<Point3>>> {
 fn off_plane(p: Point3, c: Point3, n: Vec3, en: f64) -> Bounded {
     let w = p - c;
     let value = w.dot(n).abs();
-    Bounded { value, bound: (2.0 * gamma(1) + 2.0 * en + 2.0 * gamma(3)) * w.length() * (1.0 + gamma(5)) }
+    Bounded {
+        value,
+        bound: (2.0 * gamma(1) + 2.0 * en + 2.0 * gamma(3)) * w.length() * (1.0 + gamma(5)),
+    }
 }
 
 /// Whether the profile `curves` lies in the plane square to the unit `direction` (each
@@ -572,7 +677,10 @@ pub fn profile_square_to(curves: &[Curve], direction: Vec3, ratio: f64) -> Resul
     let Some(&c0) = points.first() else {
         return Ok(Verdict::No);
     };
-    let size = points.iter().map(|q| distance(*q, c0).value).fold(0.0, f64::max);
+    let size = points
+        .iter()
+        .map(|q| distance(*q, c0).value)
+        .fold(0.0, f64::max);
     // The size from distances within gamma_5, the product's own rounding: rounded down.
     let floor = ratio * size.max(1.0) * (1.0 - gamma(8));
     let mut v = Verdict::Yes;
@@ -596,9 +704,17 @@ pub fn profile_square_to(curves: &[Curve], direction: Vec3, ratio: f64) -> Resul
 /// # Errors
 ///
 /// `InvalidInput` for no curves; those of [`compute_crvs_normal`] and the curves' nets.
-pub fn point_off_plane_of(k: &Kernel, curves: &[Curve], point: Point3, ratio: f64) -> Result<Verdict> {
+pub fn point_off_plane_of(
+    k: &Kernel,
+    curves: &[Curve],
+    point: Point3,
+    ratio: f64,
+) -> Result<Verdict> {
     if curves.is_empty() {
-        return Err(SolidError::invalid_input("curve::path::point_off_plane_of", "no curves"));
+        return Err(SolidError::invalid_input(
+            "curve::path::point_off_plane_of",
+            "no curves",
+        ));
     }
     let Some(n) = unit(compute_crvs_normal(k, curves)?) else {
         return Ok(Verdict::No);
@@ -623,7 +739,11 @@ pub fn point_off_plane_of(k: &Kernel, curves: &[Curve], point: Point3, ratio: f6
     let floor = (ratio * up.max(1.0) + delta) * (1.0 + gamma(4));
     let h = off_plane(point, c0, n, unit_error());
     let value = h.value - floor;
-    Ok(Bounded { value, bound: h.bound + gamma(1) * (h.value + floor) }.above(0.0))
+    Ok(Bounded {
+        value,
+        bound: h.bound + gamma(1) * (h.value + floor),
+    }
+    .above(0.0))
 }
 
 #[cfg(test)]
@@ -633,14 +753,26 @@ mod tests {
     use super::*;
     use crate::curve::line::Line;
 
-    const TOL: PathTolerances = PathTolerances { gap: 1e-9, turn: 1e-12, length: 1e-12, closed: 1e-6 };
+    const TOL: PathTolerances = PathTolerances {
+        gap: 1e-9,
+        turn: 1e-12,
+        length: 1e-12,
+        closed: 1e-6,
+    };
 
     fn line(a: Point3, b: Point3) -> Curve {
         Curve::from(Line::create_line_segment(3, a, b, None).unwrap())
     }
 
     fn arc_about_z(k: &Kernel, centre: Point3, radius: f64, start: f64, end: f64) -> PathPiece {
-        let d = ArcDefinition { centre, axis: Vec3::Z, reference: Vec3::X, radius, start, end };
+        let d = ArcDefinition {
+            centre,
+            axis: Vec3::Z,
+            reference: Vec3::X,
+            radius,
+            start,
+            end,
+        };
         PathPiece::of_arc(k, &d).unwrap()
     }
 
@@ -649,22 +781,39 @@ mod tests {
         let k = Kernel::default();
         let a = line(Point3::ZERO, Point3::new(3.0, 4.0, 0.0));
         let b = line(Point3::new(3.0, 4.0, 0.0), Point3::new(6.0, 8.0, 0.0));
-        let PathShape::Is(l) = path_as_line(&k, &[&a, &b], &TOL).unwrap() else { panic!() };
+        let PathShape::Is(l) = path_as_line(&k, &[&a, &b], &TOL).unwrap() else {
+            panic!()
+        };
         assert!((l.length - 10.0).abs() < 1e-14);
         assert!((l.direction - Vec3::new(0.6, 0.8, 0.0)).length() < 1e-15);
         // Bent by 1e-3 radians: not one line.
         let c = line(Point3::new(6.0, 8.0, 0.0), Point3::new(9.0, 12.0, 0.005));
-        assert_eq!(path_as_line(&k, &[&a, &b, &c], &TOL).unwrap(), PathShape::Not);
+        assert_eq!(
+            path_as_line(&k, &[&a, &b, &c], &TOL).unwrap(),
+            PathShape::Not
+        );
         // Apart.
         let d = line(Point3::new(6.0, 8.0, 1e-6), Point3::new(9.0, 12.0, 1e-6));
-        assert_eq!(path_as_line(&k, &[&a, &b, &d], &TOL).unwrap(), PathShape::Not);
+        assert_eq!(
+            path_as_line(&k, &[&a, &b, &d], &TOL).unwrap(),
+            PathShape::Not
+        );
         // Ends exactly the gap apart: not decided.
         let loose = PathTolerances { gap: 1.0, ..TOL };
         let e = line(Point3::new(7.0, 8.0, 0.0), Point3::new(10.0, 12.0, 0.0));
-        assert_eq!(path_as_line(&k, &[&b, &e], &loose).unwrap(), PathShape::Undecided(PathDoubt { piece: 1, check: PathCheck::Gap }));
+        assert_eq!(
+            path_as_line(&k, &[&b, &e], &loose).unwrap(),
+            PathShape::Undecided(PathDoubt {
+                piece: 1,
+                check: PathCheck::Gap
+            })
+        );
         // Back along itself: not one line.
         let back = line(Point3::new(6.0, 8.0, 0.0), Point3::new(3.0, 4.0, 0.0));
-        assert_eq!(path_as_line(&k, &[&a, &b, &back], &TOL).unwrap(), PathShape::Not);
+        assert_eq!(
+            path_as_line(&k, &[&a, &b, &back], &TOL).unwrap(),
+            PathShape::Not
+        );
     }
 
     #[test]
@@ -685,19 +834,29 @@ mod tests {
         assert_eq!(path_as_line(&k, &refs, &TOL).unwrap(), PathShape::Not);
         // With a gap that takes the bend in, it is the chord: the sweep ends at the end.
         let loose = PathTolerances { gap: 1e-4, ..TOL };
-        let PathShape::Is(l) = path_as_line(&k, &refs, &loose).unwrap() else { panic!() };
+        let PathShape::Is(l) = path_as_line(&k, &refs, &loose).unwrap() else {
+            panic!()
+        };
         assert!((l.direction * l.length - p).length() < 1e-12);
     }
 
     #[test]
     fn arcs_about_one_axis_turn_their_sum() {
         let k = Kernel::default();
-        let path = [arc_about_z(&k, Point3::ZERO, 2.0, 0.0, 0.5 * PI), arc_about_z(&k, Point3::ZERO, 2.0, 0.5 * PI, 1.5 * PI)];
-        let PathShape::Is(a) = path_as_arc(&k, &path, &TOL).unwrap() else { panic!() };
+        let path = [
+            arc_about_z(&k, Point3::ZERO, 2.0, 0.0, 0.5 * PI),
+            arc_about_z(&k, Point3::ZERO, 2.0, 0.5 * PI, 1.5 * PI),
+        ];
+        let PathShape::Is(a) = path_as_arc(&k, &path, &TOL).unwrap() else {
+            panic!()
+        };
         assert_eq!(a.axis, Vec3::Z);
         assert!((a.angle - 1.5 * PI).abs() < 1e-15);
         // Another centre.
-        let off = [arc_about_z(&k, Point3::ZERO, 2.0, 0.0, 0.5 * PI), arc_about_z(&k, Point3::new(0.0, 0.0, 1e-6), 2.0, 0.5 * PI, PI)];
+        let off = [
+            arc_about_z(&k, Point3::ZERO, 2.0, 0.0, 0.5 * PI),
+            arc_about_z(&k, Point3::new(0.0, 0.0, 1e-6), 2.0, 0.5 * PI, PI),
+        ];
         assert_eq!(path_as_arc(&k, &off, &TOL).unwrap(), PathShape::Not);
         // A line is no arc.
         let l = PathPiece::of_curve(line(Point3::ZERO, Point3::X));
@@ -711,8 +870,14 @@ mod tests {
         // first's circle.
         let k = Kernel::default();
         let first = arc_about_z(&k, Point3::ZERO, 1000.0, 0.0, 0.5 * PI);
-        let tilted =
-            ArcDefinition { centre: Point3::ZERO, axis: Vec3::new(1e-6, 0.0, 1.0), reference: Vec3::Y, radius: 1000.0, start: 0.0, end: 0.5 * PI };
+        let tilted = ArcDefinition {
+            centre: Point3::ZERO,
+            axis: Vec3::new(1e-6, 0.0, 1.0),
+            reference: Vec3::Y,
+            radius: 1000.0,
+            start: 0.0,
+            end: 0.5 * PI,
+        };
         let path = [first, PathPiece::of_arc(&k, &tilted).unwrap()];
         assert_eq!(path_as_arc(&k, &path, &TOL).unwrap(), PathShape::Not);
     }
@@ -731,16 +896,24 @@ mod tests {
             end: 0.5 * PI,
         };
         let path = [l.clone(), PathPiece::of_arc(&k, &d).unwrap()];
-        let PathShape::Is(segs) = path_as_segments(&k, &path, &TOL).unwrap() else { panic!() };
+        let PathShape::Is(segs) = path_as_segments(&k, &path, &TOL).unwrap() else {
+            panic!()
+        };
         assert_eq!(segs.len(), 2);
         assert!((segs[0].length().unwrap() - 2.0).abs() < 1e-15);
         assert!((segs[1].length().unwrap() - 0.5 * PI).abs() < 1e-15);
         // Turned the other way: the arc leaves backwards.
-        let back = ArcDefinition { axis: Vec3::new(0.0, 0.0, -1.0), ..d };
+        let back = ArcDefinition {
+            axis: Vec3::new(0.0, 0.0, -1.0),
+            ..d
+        };
         let kinked = [l.clone(), PathPiece::of_arc(&k, &back).unwrap()];
         assert_eq!(path_as_segments(&k, &kinked, &TOL).unwrap(), PathShape::Not);
         // One piece is not segments.
-        assert_eq!(path_as_segments(&k, &path[..1], &TOL).unwrap(), PathShape::Not);
+        assert_eq!(
+            path_as_segments(&k, &path[..1], &TOL).unwrap(),
+            PathShape::Not
+        );
     }
 
     #[test]
@@ -748,25 +921,45 @@ mod tests {
         let along = |a: Point3, b: Point3| Segment::Line { start: a, end: b };
         let good = [
             along(Point3::ZERO, Point3::new(4.0, 0.0, 0.0)),
-            Segment::Arc { start: Point3::new(4.0, 0.0, 0.0), centre: Point3::new(4.0, 2.0, 0.0), axis: Vec3::Z, angle: 0.5 * PI },
+            Segment::Arc {
+                start: Point3::new(4.0, 0.0, 0.0),
+                centre: Point3::new(4.0, 2.0, 0.0),
+                axis: Vec3::Z,
+                angle: 0.5 * PI,
+            },
         ];
         assert_eq!(segments_join(&good, &TOL), PathShape::Is(()));
         // A kink: along x, then along y.
-        let kink = [along(Point3::ZERO, Point3::new(4.0, 0.0, 0.0)), along(Point3::new(4.0, 0.0, 0.0), Point3::new(4.0, 4.0, 0.0))];
+        let kink = [
+            along(Point3::ZERO, Point3::new(4.0, 0.0, 0.0)),
+            along(Point3::new(4.0, 0.0, 0.0), Point3::new(4.0, 4.0, 0.0)),
+        ];
         assert_eq!(segments_join(&kink, &TOL), PathShape::Not);
         // Apart.
-        let apart = [along(Point3::ZERO, Point3::new(4.0, 0.0, 0.0)), along(Point3::new(5.0, 0.0, 0.0), Point3::new(9.0, 0.0, 0.0))];
+        let apart = [
+            along(Point3::ZERO, Point3::new(4.0, 0.0, 0.0)),
+            along(Point3::new(5.0, 0.0, 0.0), Point3::new(9.0, 0.0, 0.0)),
+        ];
         assert_eq!(segments_join(&apart, &TOL), PathShape::Not);
         // A negative turn, a zero turn, more than a turn.
         for angle in [-0.5 * PI, 0.0, TAU + 1e-6] {
             let mut bad = good;
-            bad[1] = Segment::Arc { start: Point3::new(4.0, 0.0, 0.0), centre: Point3::new(4.0, 2.0, 0.0), axis: Vec3::Z, angle };
+            bad[1] = Segment::Arc {
+                start: Point3::new(4.0, 0.0, 0.0),
+                centre: Point3::new(4.0, 2.0, 0.0),
+                axis: Vec3::Z,
+                angle,
+            };
             assert_eq!(segments_join(&bad, &TOL), PathShape::Not, "{angle}");
         }
         // The arc's start where the line ends, but the arc turning the other way.
         let mut back = good;
-        back[1] =
-            Segment::Arc { start: Point3::new(4.0, 0.0, 0.0), centre: Point3::new(4.0, 2.0, 0.0), axis: Vec3::new(0.0, 0.0, -1.0), angle: 0.5 * PI };
+        back[1] = Segment::Arc {
+            start: Point3::new(4.0, 0.0, 0.0),
+            centre: Point3::new(4.0, 2.0, 0.0),
+            axis: Vec3::new(0.0, 0.0, -1.0),
+            angle: 0.5 * PI,
+        };
         assert_eq!(segments_join(&back, &TOL), PathShape::Not);
         assert_eq!(segments_join(&[], &TOL), PathShape::Not);
     }
@@ -774,21 +967,38 @@ mod tests {
     #[test]
     fn a_square_is_a_closed_loop_and_an_apex_above_it_is_off_its_plane() {
         let k = Kernel::default();
-        let p = [Point3::ZERO, Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 2.0, 0.0), Point3::new(0.0, 2.0, 0.0)];
+        let p = [
+            Point3::ZERO,
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(2.0, 2.0, 0.0),
+            Point3::new(0.0, 2.0, 0.0),
+        ];
         let sq: Vec<Curve> = (0..4).map(|i| line(p[i], p[(i + 1) % 4])).collect();
         assert_eq!(closed_loop(&k, &sq, 1e-6).unwrap(), Verdict::Yes);
         assert_eq!(closed_loop(&k, &sq[..3], 1e-6).unwrap(), Verdict::No);
         assert_eq!(closed_loop(&k, &[], 1e-6).unwrap(), Verdict::No);
         // Size 2 sqrt 2 from the first corner: 1e-9 of it is 2.8e-9.
-        assert_eq!(point_off_plane_of(&k, &sq, Point3::new(1.0, 1.0, 3.0), 1e-9).unwrap(), Verdict::Yes);
-        assert_eq!(point_off_plane_of(&k, &sq, Point3::new(1.0, 1.0, 1e-9), 1e-9).unwrap(), Verdict::No);
-        assert_eq!(point_off_plane_of(&k, &sq, Point3::new(5.0, 7.0, 0.0), 1e-9).unwrap(), Verdict::No);
+        assert_eq!(
+            point_off_plane_of(&k, &sq, Point3::new(1.0, 1.0, 3.0), 1e-9).unwrap(),
+            Verdict::Yes
+        );
+        assert_eq!(
+            point_off_plane_of(&k, &sq, Point3::new(1.0, 1.0, 1e-9), 1e-9).unwrap(),
+            Verdict::No
+        );
+        assert_eq!(
+            point_off_plane_of(&k, &sq, Point3::new(5.0, 7.0, 0.0), 1e-9).unwrap(),
+            Verdict::No
+        );
     }
 
     #[test]
     fn a_closed_path_is_not_segments() {
         let k = Kernel::default();
-        let path = [arc_about_z(&k, Point3::ZERO, 1.0, 0.0, PI), arc_about_z(&k, Point3::ZERO, 1.0, PI, TAU)];
+        let path = [
+            arc_about_z(&k, Point3::ZERO, 1.0, 0.0, PI),
+            arc_about_z(&k, Point3::ZERO, 1.0, PI, TAU),
+        ];
         assert_eq!(path_as_segments(&k, &path, &TOL).unwrap(), PathShape::Not);
     }
 }

@@ -35,12 +35,24 @@ pub trait FaceQueries<O>: Debug {
     fn face_zone_tol_3d(&self, face: O) -> Result<f64>;
 
     /// Classifies a UV point against a face, returning its class and optional object.
-    fn face_point_classify(&self, k: &Kernel, face: O, uv: Point2, src_tol: f64) -> Result<(i32, Option<O>)>;
+    fn face_point_classify(
+        &self,
+        k: &Kernel,
+        face: O,
+        uv: Point2,
+        src_tol: f64,
+    ) -> Result<(i32, Option<O>)>;
 
     /// `GlobalPointSolve`'s fast-drop classification uses boundary intersections
     /// on and forced UV classification off, unlike the trim-cache override.
     /// Adapters must explicitly support these flags rather than dropping them.
-    fn face_point_classify_fast_drop(&self, k: &Kernel, face: O, uv: Point2, src_tol: f64) -> Result<(i32, Option<O>)>;
+    fn face_point_classify_fast_drop(
+        &self,
+        k: &Kernel,
+        face: O,
+        uv: Point2,
+        src_tol: f64,
+    ) -> Result<(i32, Option<O>)>;
 
     /// `SmEdge::GetTolerance` of the edge owning the curve behind `curve` (upstream's
     /// `crCurve.GetOwner()`), for the curve/surface solves of a face's surface.
@@ -66,7 +78,9 @@ pub struct MappedCacheFace<'a, O> {
 
 impl<O> Debug for MappedCacheFace<'_, O> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MappedCacheFace").field("face", &self.inner.f).finish_non_exhaustive()
+        f.debug_struct("MappedCacheFace")
+            .field("face", &self.inner.f)
+            .finish_non_exhaustive()
     }
 }
 
@@ -87,7 +101,13 @@ impl<'a, O: Copy + PartialEq> MappedCacheFace<'a, O> {
         if entity_of(face_handle)? != entity {
             return Err(Self::mapping_error());
         }
-        Ok(Self { inner, face_handle, handle_of, entity_of, implants_while_editing: false })
+        Ok(Self {
+            inner,
+            face_handle,
+            handle_of,
+            entity_of,
+            implants_while_editing: false,
+        })
     }
 
     /// This adapter with the face's trims implanted even while its B-rep is being
@@ -99,7 +119,10 @@ impl<'a, O: Copy + PartialEq> MappedCacheFace<'a, O> {
     }
 
     fn mapping_error() -> SolidError {
-        SolidError::invalid_input("surface::surface_cache::face_context::MappedCacheFace", "handle and entity mappings are not inverse")
+        SolidError::invalid_input(
+            "surface::surface_cache::face_context::MappedCacheFace",
+            "handle and entity mappings are not inverse",
+        )
     }
 
     fn handle(&self, entity: EntityRef) -> Result<O> {
@@ -166,7 +189,8 @@ impl<O: Copy + PartialEq> CacheFace<O> for MappedCacheFace<'_, O> {
     }
 
     fn vertexuse_vertex_tolerance(&self, vertexuse: O) -> Result<f64> {
-        self.inner.vertexuse_vertex_tolerance(self.entity(vertexuse)?)
+        self.inner
+            .vertexuse_vertex_tolerance(self.entity(vertexuse)?)
     }
 
     fn zone_tol_3d(&self, k: &Kernel, object: O) -> Result<f64> {
@@ -177,7 +201,12 @@ impl<O: Copy + PartialEq> CacheFace<O> for MappedCacheFace<'_, O> {
         self.inner.natural_uv_domain()
     }
 
-    fn point_classify(&mut self, k: &Kernel, uv_point: Point2, src_zone_tol_3d: f64) -> Result<(i32, Option<O>)> {
+    fn point_classify(
+        &mut self,
+        k: &Kernel,
+        uv_point: Point2,
+        src_zone_tol_3d: f64,
+    ) -> Result<(i32, Option<O>)> {
         let (class, entity) = self.inner.point_classify(k, uv_point, src_zone_tol_3d)?;
         Ok((class, entity.map(|e| self.handle(e)).transpose()?))
     }
@@ -196,7 +225,9 @@ pub struct PreparedFaceQueries<'a, O> {
 
 impl<O> Debug for PreparedFaceQueries<'_, O> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PreparedFaceQueries").field("face", &self.face).finish_non_exhaustive()
+        f.debug_struct("PreparedFaceQueries")
+            .field("face", &self.face)
+            .finish_non_exhaustive()
     }
 }
 
@@ -207,9 +238,18 @@ impl<'a, O: Copy + PartialEq> PreparedFaceQueries<'a, O> {
     ///
     /// Those of looking up the face and mapping its handle. Missing trim geometry
     /// is reported by classification rather than synthesized by this adapter.
-    pub fn new(brep: &'a Brep, face: FaceId, handle_of: &'a dyn Fn(EntityRef) -> Result<O>) -> Result<Self> {
+    pub fn new(
+        brep: &'a Brep,
+        face: FaceId,
+        handle_of: &'a dyn Fn(EntityRef) -> Result<O>,
+    ) -> Result<Self> {
         brep.face(face)?;
-        Ok(Self { brep, face, face_handle: handle_of(EntityRef::Face(face))?, handle_of })
+        Ok(Self {
+            brep,
+            face,
+            face_handle: handle_of(EntityRef::Face(face))?,
+            handle_of,
+        })
     }
 
     fn check_face(&self, face: O) -> Result<()> {
@@ -240,9 +280,17 @@ impl<'a, O: Copy + PartialEq> PreparedFaceQueries<'a, O> {
             self.face,
             uv,
             &mut pc,
-            PointClassifyOptions { src_zone_tol_3d: src_tol, do_boundary_intersections, use_uv_classification, ..PointClassifyOptions::default() },
+            PointClassifyOptions {
+                src_zone_tol_3d: src_tol,
+                do_boundary_intersections,
+                use_uv_classification,
+                ..PointClassifyOptions::default()
+            },
         )?;
-        Ok((pc.point_class().code(), pc.object().map(self.handle_of).transpose()?))
+        Ok((
+            pc.point_class().code(),
+            pc.object().map(self.handle_of).transpose()?,
+        ))
     }
 }
 
@@ -252,13 +300,25 @@ impl<O: Copy + PartialEq> FaceQueries<O> for PreparedFaceQueries<'_, O> {
         crate::topology::face::p2::tolerance(self.brep, self.face)
     }
 
-    fn face_point_classify(&self, k: &Kernel, face: O, uv: Point2, src_tol: f64) -> Result<(i32, Option<O>)> {
+    fn face_point_classify(
+        &self,
+        k: &Kernel,
+        face: O,
+        uv: Point2,
+        src_tol: f64,
+    ) -> Result<(i32, Option<O>)> {
         // The classification object's tolerance is read by vertex/loop tests;
         // setting only the options' source tolerance is not equivalent.
         self.classify(k, face, uv, src_tol, false, true)
     }
 
-    fn face_point_classify_fast_drop(&self, k: &Kernel, face: O, uv: Point2, src_tol: f64) -> Result<(i32, Option<O>)> {
+    fn face_point_classify_fast_drop(
+        &self,
+        k: &Kernel,
+        face: O,
+        uv: Point2,
+        src_tol: f64,
+    ) -> Result<(i32, Option<O>)> {
         self.classify(k, face, uv, src_tol, true, false)
     }
 }
@@ -317,7 +377,12 @@ fn face_surface_cache<O: Copy + PartialEq>(
     const OP: &str = "surface::surface_cache::face_context::prepare_face_surface_cache";
     // the cache refers to the face's surface (an exact evaluation copy: the face's
     // B-rep is changed through the face while the cache is built)
-    let surface = b.face(face)?.surface.as_ref().ok_or(SolidError::null_pointer(OP))?.clone_for_evaluation()?;
+    let surface = b
+        .face(face)?
+        .surface
+        .as_ref()
+        .ok_or(SolidError::null_pointer(OP))?
+        .clone_for_evaluation()?;
     // upstream reuses a cache whose tree is built, with the built tree's state bits
     let get_tree = get_tree || surface.cache_tree_state() == CacheTreeState::Built;
     let mut mapped = MappedCacheFace::new(BrepCacheFace { b, f: face }, handle_of, entity_of)?;

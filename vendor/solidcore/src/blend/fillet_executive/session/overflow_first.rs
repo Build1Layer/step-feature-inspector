@@ -39,7 +39,10 @@ impl FilletSession<'_> {
     /// such a face meets that round as one blend, as when the two go together, rather
     /// than ending at a smooth vertex. Call it before [`Self::create_corners`].
     pub fn add_earlier_pass_face(&mut self, face: FaceId) {
-        self.executive.add_earlier_pass_face(FilletObject::Topology(FilletBody::Target, EntityRef::Face(face)));
+        self.executive.add_earlier_pass_face(FilletObject::Topology(
+            FilletBody::Target,
+            EntityRef::Face(face),
+        ));
     }
 
     /// `SetOverflowFirst` (the fork's, tangency-labs/smlib `241f7ba`, WR-634; off by

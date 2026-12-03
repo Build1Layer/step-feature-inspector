@@ -1,11 +1,13 @@
 //! Body-qualified handles for an actual owning-face query.
 
 use super::{
-    invalid, Brep, BrepId, ClassGeometry, Curve, EntityRef, FaceId, FilletBody, FilletObject, InsertionBody, InsertionGeometry, ObjectRef, Point3,
-    Result, Surface, Volume,
+    invalid, Brep, BrepId, ClassGeometry, Curve, EntityRef, FaceId, FilletBody, FilletObject,
+    InsertionBody, InsertionGeometry, ObjectRef, Point3, Result, Surface, Volume,
 };
 use crate::intersect::curve_class::CurveClassification;
-use crate::query::face::p2::{curve_on_classify_cached, CurveOnClassifyCache, CurveOnClassifyObjects};
+use crate::query::face::p2::{
+    curve_on_classify_cached, CurveOnClassifyCache, CurveOnClassifyObjects,
+};
 use crate::topology::{EdgeId, EdgeuseId, LoopId, VertexId, VertexuseId};
 
 struct FaceObjects<'view, 'bodies> {
@@ -31,7 +33,12 @@ impl ClassGeometry<FilletObject> for FaceObjects<'_, '_> {
     fn topology_zone_tol_3d(&self, object: FilletObject) -> Option<f64> {
         self.geometry.topology_zone_tol_3d(object)
     }
-    fn vertex_face_gap(&self, vertex: FilletObject, surface: &Surface, face: Option<FilletObject>) -> Option<f64> {
+    fn vertex_face_gap(
+        &self,
+        vertex: FilletObject,
+        surface: &Surface,
+        face: Option<FilletObject>,
+    ) -> Option<f64> {
         self.geometry.vertex_face_gap(vertex, surface, face)
     }
     fn topology_entity(&self, object: FilletObject) -> Option<(&Brep, EntityRef)> {
@@ -43,7 +50,11 @@ impl ClassGeometry<FilletObject> for FaceObjects<'_, '_> {
     fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<FilletObject> {
         self.geometry.topology_handle_in(brep, entity)
     }
-    fn topology_intersector_mate(&self, ti: FilletObject, entity: FilletObject) -> Option<Option<FilletObject>> {
+    fn topology_intersector_mate(
+        &self,
+        ti: FilletObject,
+        entity: FilletObject,
+    ) -> Option<Option<FilletObject>> {
         self.geometry.topology_intersector_mate(ti, entity)
     }
     fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
@@ -87,7 +98,12 @@ impl CurveOnClassifyObjects<FilletObject> for FaceObjects<'_, '_> {
         }
     }
     fn face_surface(&self, id: FaceId) -> Option<FilletObject> {
-        self.geometry.body(self.role).face(id).ok()?.surface.as_ref()?;
+        self.geometry
+            .body(self.role)
+            .face(id)
+            .ok()?
+            .surface
+            .as_ref()?;
         Some(FilletObject::FaceSurface(self.role, id))
     }
     fn loop_id(&self, object: FilletObject) -> Option<LoopId> {
@@ -105,14 +121,27 @@ pub(super) fn classify(
     do_point_classify: bool,
     cc: &mut CurveClassification<FilletObject>,
 ) -> Result<bool> {
-    let (role, EntityRef::Face(face)) = InsertionGeometry::topology(face).ok_or_else(|| invalid("unknown Face role"))? else {
+    let (role, EntityRef::Face(face)) =
+        InsertionGeometry::topology(face).ok_or_else(|| invalid("unknown Face role"))?
+    else {
         return Err(invalid("handle is not a Face"));
     };
     geometry.body(role).face(face)?;
     let mut cache = CurveOnClassifyCache::default();
     let result = {
         let objects = FaceObjects { geometry, role };
-        curve_on_classify_cached(k, geometry.body(role), face, &objects, do_point_classify, cc, false, false, true, &mut cache)
+        curve_on_classify_cached(
+            k,
+            geometry.body(role),
+            face,
+            &objects,
+            do_point_classify,
+            cc,
+            false,
+            false,
+            true,
+            &mut cache,
+        )
     };
     cache.apply_uv_trim_updates(geometry.body_mut(role))?;
     result
@@ -126,10 +155,22 @@ pub(super) fn classify_readonly(
     do_point_classify: bool,
     cc: &mut CurveClassification<FilletObject>,
 ) -> Result<bool> {
-    let (role, EntityRef::Face(face)) = InsertionGeometry::topology(face).ok_or_else(|| invalid("unknown Face role"))? else {
+    let (role, EntityRef::Face(face)) =
+        InsertionGeometry::topology(face).ok_or_else(|| invalid("unknown Face role"))?
+    else {
         return Err(invalid("handle is not a Face"));
     };
     geometry.body(role).face(face)?;
     let objects = FaceObjects { geometry, role };
-    crate::query::face::p2::curve_on_classify(k, geometry.body(role), face, &objects, do_point_classify, cc, false, false, true)
+    crate::query::face::p2::curve_on_classify(
+        k,
+        geometry.body(role),
+        face,
+        &objects,
+        do_point_classify,
+        cc,
+        false,
+        false,
+        true,
+    )
 }

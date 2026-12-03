@@ -216,7 +216,13 @@ impl Curve {
     /// # Errors
     ///
     /// The errors of [`Curve::extend_by_dist_at_depth`].
-    pub fn extend_by_dist(&self, dist: f64, kind: ToleranceKind, end: CurveEnd, cont: Continuity) -> Result<Curve> {
+    pub fn extend_by_dist(
+        &self,
+        dist: f64,
+        kind: ToleranceKind,
+        end: CurveEnd,
+        cont: Continuity,
+    ) -> Result<Curve> {
         self.extend_by_dist_at_depth(dist, kind, end, cont, 0)
     }
 
@@ -290,9 +296,18 @@ impl Curve {
     /// (upstream loops forever), and the errors of [`Curve::is_closed_continuity`],
     /// [`Curve::extend_by_param_dist`], [`Curve::eval`] (`ndr = 0`) and
     /// [`Curve::derivs`].
-    pub fn eval_unbounded_pts_and_derivs(&self, u: f64, ndr: usize, cont: Continuity, state: &mut UnboundedEval) -> Result<Vec<Vec3>> {
+    pub fn eval_unbounded_pts_and_derivs(
+        &self,
+        u: f64,
+        ndr: usize,
+        cont: Continuity,
+        state: &mut UnboundedEval,
+    ) -> Result<Vec<Vec3>> {
         const OP: &str = "nurbs::crv_adv::p2::Curve::eval_unbounded_pts_and_derivs";
-        let stuck = || SolidError::NotConverged { operation: OP, iterations: 0 };
+        let stuck = || SolidError::NotConverged {
+            operation: OP,
+            iterations: 0,
+        };
         let mut u = u;
 
         // Assign pointer to curve to be evaluated and get u - bounds.
@@ -339,7 +354,11 @@ impl Curve {
                 }
             } else if u < us {
                 loop {
-                    let uu = if us - u <= 0.9 * (ue - us) { u } else { us - (0.9 * (ue - us)) };
+                    let uu = if us - u <= 0.9 * (ue - us) {
+                        u
+                    } else {
+                        us - (0.9 * (ue - us))
+                    };
                     *ext = ext.extend_by_param_dist(uu, CurveEnd::Start, cont)?;
                     us = uu;
                     if u >= us {
@@ -348,7 +367,11 @@ impl Curve {
                 }
             } else {
                 loop {
-                    let uu = if u - ue <= 0.9 * (ue - us) { u } else { ue + (0.9 * (ue - us)) };
+                    let uu = if u - ue <= 0.9 * (ue - us) {
+                        u
+                    } else {
+                        ue + (0.9 * (ue - us))
+                    };
                     *ext = ext.extend_by_param_dist(uu, CurveEnd::End, cont)?;
                     ue = uu;
                     if u <= ue {
@@ -376,7 +399,12 @@ impl Curve {
     /// # Errors
     ///
     /// As [`Curve::remove_knots`].
-    pub fn remove_knots_deriv_constraints(&self, tol: f64, whr: ConstrainedEnds, der: usize) -> Result<Curve> {
+    pub fn remove_knots_deriv_constraints(
+        &self,
+        tol: f64,
+        whr: ConstrainedEnds,
+        der: usize,
+    ) -> Result<Curve> {
         self.remove_knots_deriv_constraints_cancellable(tol, whr, der, None)
     }
 
@@ -917,7 +945,12 @@ impl Curve {
         let mut uq: Vec<f64> = storage(m, OP)?;
 
         // Get the total arc length.
-        let len = self.arc_length(get(up, 0, OP)?, get(up, m, OP)?, tol, ToleranceKind::Relative)?;
+        let len = self.arc_length(
+            get(up, 0, OP)?,
+            get(up, m, OP)?,
+            tol,
+            ToleranceKind::Relative,
+        )?;
 
         // Place each knot of full multiplicity at the arc length there and rescale the
         // knots between it and the previous one.
@@ -1067,13 +1100,22 @@ mod tests {
     use crate::nurbs::math::{NOW, NOZ};
 
     fn crv(pts: &[[f64; 4]], p: usize, u: &[f64]) -> Curve {
-        let pw = pts.iter().map(|&[x, y, z, w]| CPoint::new(x, y, z, w)).collect();
+        let pw = pts
+            .iter()
+            .map(|&[x, y, z, w]| CPoint::new(x, y, z, w))
+            .collect();
         Curve::new(pw, p, u.to_vec()).unwrap()
     }
 
     fn cubic() -> Curve {
         crv(
-            &[[0.0, 0.0, 0.0, NOW], [1.0, 2.0, 0.0, NOW], [3.0, 2.0, 1.0, NOW], [4.0, 0.0, 1.0, NOW], [6.0, -1.0, 0.0, NOW]],
+            &[
+                [0.0, 0.0, 0.0, NOW],
+                [1.0, 2.0, 0.0, NOW],
+                [3.0, 2.0, 1.0, NOW],
+                [4.0, 0.0, 1.0, NOW],
+                [6.0, -1.0, 0.0, NOW],
+            ],
             3,
             &[0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0],
         )
@@ -1081,7 +1123,11 @@ mod tests {
 
     fn quarter_circle() -> Curve {
         let w = std::f64::consts::FRAC_1_SQRT_2;
-        crv(&[[1.0, 0.0, NOZ, 1.0], [w, w, NOZ, w], [0.0, 1.0, NOZ, 1.0]], 2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+        crv(
+            &[[1.0, 0.0, NOZ, 1.0], [w, w, NOZ, w], [0.0, 1.0, NOZ, 1.0]],
+            2,
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
     }
 
     fn pt(c: &Curve, u: f64) -> Vec3 {
@@ -1130,7 +1176,9 @@ mod tests {
             assert!(close(pt(&s, u), pa + pb, 1e-12));
             assert!(close(pt(&d, u), pa - pb, 1e-12));
         }
-        let r = quarter_circle().sum_diff(&quarter_circle(), SumDiff::Plus).unwrap();
+        let r = quarter_circle()
+            .sum_diff(&quarter_circle(), SumDiff::Plus)
+            .unwrap();
         let p = pt(&r, 0.3);
         let q = pt(&quarter_circle(), 0.3);
         assert!((p.x - 2.0 * q.x).abs() < 1e-12 && (p.y - 2.0 * q.y).abs() < 1e-12);
@@ -1161,7 +1209,15 @@ mod tests {
 
     #[test]
     fn reparam_weights_equalises_end_weights() {
-        let mut c = crv(&[[0.0, 0.0, 0.0, 1.0], [2.0, 4.0, 0.0, 2.0], [6.0, 0.0, 0.0, 3.0]], 2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        let mut c = crv(
+            &[
+                [0.0, 0.0, 0.0, 1.0],
+                [2.0, 4.0, 0.0, 2.0],
+                [6.0, 0.0, 0.0, 3.0],
+            ],
+            2,
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        );
         let before = pt(&c, 0.0);
         c.reparam_weights(1.0, 0.0, 1.0).unwrap();
         let (w0, wn) = (c.cpts()[0].w, c.cpts()[2].w);
@@ -1194,7 +1250,13 @@ mod tests {
     fn reparam_mult_knots_uses_arc_length() {
         // Two straight Bezier pieces of lengths 1 and 3 with a double knot at 0.5.
         let c = crv(
-            &[[0.0, 0.0, 0.0, NOW], [0.5, 0.0, 0.0, NOW], [1.0, 0.0, 0.0, NOW], [2.5, 0.0, 0.0, NOW], [4.0, 0.0, 0.0, NOW]],
+            &[
+                [0.0, 0.0, 0.0, NOW],
+                [0.5, 0.0, 0.0, NOW],
+                [1.0, 0.0, 0.0, NOW],
+                [2.5, 0.0, 0.0, NOW],
+                [4.0, 0.0, 0.0, NOW],
+            ],
             2,
             &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
         );
@@ -1225,10 +1287,14 @@ mod tests {
     fn unbounded_eval_extends_and_wraps() {
         let c = cubic();
         let mut st = UnboundedEval::default();
-        let inside = c.eval_unbounded_pts_and_derivs(0.3, 1, Continuity::G1, &mut st).unwrap();
+        let inside = c
+            .eval_unbounded_pts_and_derivs(0.3, 1, Continuity::G1, &mut st)
+            .unwrap();
         assert!(st.ext.is_none());
         assert_eq!(inside, c.derivs(0.3, Side::Left, 1).unwrap());
-        let out = c.eval_unbounded_pts_and_derivs(2.5, 0, Continuity::G1, &mut st).unwrap();
+        let out = c
+            .eval_unbounded_pts_and_derivs(2.5, 0, Continuity::G1, &mut st)
+            .unwrap();
         assert_eq!(out.len(), 1);
         let e = st.ext.as_ref().unwrap();
         assert!(e.param_bounds().1 >= 2.5);
@@ -1250,10 +1316,14 @@ mod tests {
                 [1.0, 0.0, NOZ, 1.0],
             ],
             2,
-            &[0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0],
+            &[
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
         );
         let mut st = UnboundedEval::default();
-        let p = circle.eval_unbounded_pts_and_derivs(1.25, 0, Continuity::G2, &mut st).unwrap();
+        let p = circle
+            .eval_unbounded_pts_and_derivs(1.25, 0, Continuity::G2, &mut st)
+            .unwrap();
         assert!(st.g1_closed);
         assert!(close(p[0], pt(&circle, 0.25), 1e-12));
     }
@@ -1262,10 +1332,14 @@ mod tests {
     fn remove_knots_deriv_constraints_keeps_ends() {
         // A cubic with redundant knots: inserting knots then removing them.
         let c = cubic().refine(&[0.2, 0.7]).unwrap();
-        let free = c.remove_knots_deriv_constraints(1e-9, ConstrainedEnds::None, 1).unwrap();
+        let free = c
+            .remove_knots_deriv_constraints(1e-9, ConstrainedEnds::None, 1)
+            .unwrap();
         assert_eq!(free, c.remove_knots(1e-9).unwrap());
         assert!(free.n() < c.n());
-        let both = c.remove_knots_deriv_constraints(1e-9, ConstrainedEnds::Both, 3).unwrap();
+        let both = c
+            .remove_knots_deriv_constraints(1e-9, ConstrainedEnds::Both, 3)
+            .unwrap();
         assert!(both.n() >= free.n());
         assert_eq!(ConstrainedEnds::from_flag(7), ConstrainedEnds::None);
         assert_eq!(SumDiff::from_flag(2), Some(SumDiff::Minus));
@@ -1274,7 +1348,9 @@ mod tests {
     #[test]
     fn offset_bound_of_circle() {
         let c = quarter_circle();
-        let muu = c.offset_max_2nd_deriv(0.5, Vec3::new(0.0, 0.0, 1.0)).unwrap();
+        let muu = c
+            .offset_max_2nd_deriv(0.5, Vec3::new(0.0, 0.0, 1.0))
+            .unwrap();
         assert!(muu.is_finite() && muu > 0.0);
     }
 

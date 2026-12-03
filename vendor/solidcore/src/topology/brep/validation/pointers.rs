@@ -8,7 +8,7 @@
 //! |------|----------|
 //! | [`validate_pointers`] | `SmBrep::ValidatePointers` |
 //! | `fix_reversed` | `N_CrvIsNotReversed(Fixit=TRUE)` |
-//! | `fix_reversed_on`, `end_turns_back`, `first_fundamental_form` | the upstream fork's `PassesReverseDirectionCheckOn`, `nl_EndTurnsBack`, `sm_FirstFundamentalForm` (WR-406) |
+//! | `fix_reversed_on`, `end_turns_back`, `first_fundamental_form` | the SolidCraft fork's `PassesReverseDirectionCheckOn`, `nl_EndTurnsBack`, `sm_FirstFundamentalForm` (WR-406) |
 //!
 //! Deviations: no recursion; CCW walks are bounded at the native 100000 steps.
 //! Native const geometry repairs use mutable curve access. Warning-only checks
@@ -33,7 +33,10 @@ use crate::topology::edge;
 use crate::topology::edgeuse::{p1 as eu1, p3 as eu3};
 use crate::topology::face::p2 as face2;
 use crate::topology::shell::{ShellMembers, ShellType};
-use crate::topology::{Brep, BrepId, EdgeId, EdgeuseId, EdgeuseOwner, FaceuseId, LoopuseId, LoopuseStart, VertexuseId, VertexuseOwner};
+use crate::topology::{
+    Brep, BrepId, EdgeId, EdgeuseId, EdgeuseOwner, FaceuseId, LoopuseId, LoopuseStart, VertexuseId,
+    VertexuseOwner,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_WALK: usize = 100_000;
@@ -53,9 +56,11 @@ impl Lists {
         let mut links = BTreeMap::new();
         for (_, e) in b.edges().iter() {
             for (i, &eu) in e.edgeuses.iter().enumerate() {
-                if let (Some(&next), Some(&last)) =
-                    (e.edgeuses.get((i + 1) % e.edgeuses.len()), e.edgeuses.get((i + e.edgeuses.len() - 1) % e.edgeuses.len()))
-                {
+                if let (Some(&next), Some(&last)) = (
+                    e.edgeuses.get((i + 1) % e.edgeuses.len()),
+                    e.edgeuses
+                        .get((i + e.edgeuses.len() - 1) % e.edgeuses.len()),
+                ) {
                     // Membership is only valid when GetEdge points back to this list.
                     links.entry(eu).or_insert(Links { next, last });
                 }
@@ -69,7 +74,11 @@ impl Lists {
                 }
             }
         }
-        Self { links, shell_members, walks: BTreeMap::new() }
+        Self {
+            links,
+            shell_members,
+            walks: BTreeMap::new(),
+        }
     }
     fn mate(&self, b: &Brep, eu: EdgeuseId, radial: bool) -> Result<Option<EdgeuseId>> {
         let Some(links) = self.links.get(&eu) else {
@@ -80,7 +89,9 @@ impl Lists {
             return Ok(Some(links.next));
         }
         let e = b.edge(required(data.edge)?)?;
-        let primary = b.edgeuse(required(e.edgeuses.first().copied())?)?.orientation;
+        let primary = b
+            .edgeuse(required(e.edgeuses.first().copied())?)?
+            .orientation;
         let next = (primary == data.orientation) != radial;
         Ok(Some(if next { links.next } else { links.last }))
     }
@@ -110,7 +121,12 @@ impl Lists {
 fn req_fu(b: &Brep, r: &mut Reports<'_>, fu: FaceuseId) -> Result<bool> {
     let f = b.faceuse(fu)?;
     let owner = EntityRef::Faceuse(fu);
-    for (i, ok) in [(123, f.face.is_some()), (124, f.mate.is_some()), (125, f.shell.is_some()), (126, !f.loopuses.is_empty())] {
+    for (i, ok) in [
+        (123, f.face.is_some()),
+        (124, f.mate.is_some()),
+        (125, f.shell.is_some()),
+        (126, !f.loopuses.is_empty()),
+    ] {
         if !r.check(b, i, ok, owner)? {
             return Ok(false);
         }
@@ -122,13 +138,25 @@ fn req_vu(b: &Brep, r: &mut Reports<'_>, vu: VertexuseId) -> Result<bool> {
     if !r.check(b, 144, v.vertex.is_some(), EntityRef::Vertexuse(vu))? {
         return Ok(false);
     }
-    let linked = matches!(v.owner, VertexuseOwner::Edgeuse(Some(_)) | VertexuseOwner::Loopuse(Some(_)) | VertexuseOwner::Shell(Some(_)));
+    let linked = matches!(
+        v.owner,
+        VertexuseOwner::Edgeuse(Some(_))
+            | VertexuseOwner::Loopuse(Some(_))
+            | VertexuseOwner::Shell(Some(_))
+    );
     r.check(b, 145, linked, EntityRef::Vertexuse(vu))
 }
 fn req_eu(b: &Brep, r: &mut Reports<'_>, cache: &Lists, eu: EdgeuseId) -> Result<bool> {
     let e = b.edgeuse(eu)?;
-    let linked = matches!(e.owner, EdgeuseOwner::Loopuse(Some(_)) | EdgeuseOwner::Shell(Some(_)));
-    for (i, ok) in [(135, e.edge.is_some()), (136, e.vertexuse.is_some()), (137, linked)] {
+    let linked = matches!(
+        e.owner,
+        EdgeuseOwner::Loopuse(Some(_)) | EdgeuseOwner::Shell(Some(_))
+    );
+    for (i, ok) in [
+        (135, e.edge.is_some()),
+        (136, e.vertexuse.is_some()),
+        (137, linked),
+    ] {
         if !r.check(b, i, ok, EntityRef::Edgeuse(eu))? {
             return Ok(false);
         }
@@ -149,8 +177,16 @@ fn req_eu(b: &Brep, r: &mut Reports<'_>, cache: &Lists, eu: EdgeuseId) -> Result
 }
 fn req_lu(b: &Brep, r: &mut Reports<'_>, cache: &mut Lists, lu: LoopuseId) -> Result<bool> {
     let l = b.loopuse(lu)?;
-    let start = matches!(l.start, LoopuseStart::Edgeuse(Some(_)) | LoopuseStart::Vertexuse(Some(_)));
-    for (i, ok) in [(128, l.loop_.is_some()), (129, l.mate.is_some()), (130, l.faceuse.is_some()), (131, start)] {
+    let start = matches!(
+        l.start,
+        LoopuseStart::Edgeuse(Some(_)) | LoopuseStart::Vertexuse(Some(_))
+    );
+    for (i, ok) in [
+        (128, l.loop_.is_some()),
+        (129, l.mate.is_some()),
+        (130, l.faceuse.is_some()),
+        (131, start),
+    ] {
         if !r.check(b, i, ok, EntityRef::Loopuse(lu))? {
             return Ok(false);
         }
@@ -186,7 +222,12 @@ fn preflight(b: &Brep, r: &mut Reports<'_>, cache: &mut Lists) -> Result<bool> {
     let Some(infinite) = b.infinite_region() else {
         return r.check(b, 113, false, EntityRef::Brep(BrepId::from_index(0)));
     };
-    if !r.check(b, 117, b.region(infinite)?.in_brep, EntityRef::Region(infinite))? {
+    if !r.check(
+        b,
+        117,
+        b.region(infinite)?.in_brep,
+        EntityRef::Region(infinite),
+    )? {
         return Ok(false);
     }
     for region in p1::regions(b, None)? {
@@ -229,7 +270,9 @@ fn preflight(b: &Brep, r: &mut Reports<'_>, cache: &mut Lists) -> Result<bool> {
                         }
                     }
                 }
-                ShellMembers::Vertexuse(vu) if sh.shell_type == ShellType::Vertex && !req_vu(b, r, *vu)? => {
+                ShellMembers::Vertexuse(vu)
+                    if sh.shell_type == ShellType::Vertex && !req_vu(b, r, *vu)? =>
+                {
                     return Ok(false);
                 }
                 _ => {}
@@ -239,7 +282,11 @@ fn preflight(b: &Brep, r: &mut Reports<'_>, cache: &mut Lists) -> Result<bool> {
     for &f in b.face_list() {
         let face = b.face(f)?;
         // Arena list ownership is the native owner pointer.
-        for (i, ok) in [(120, true), (121, face.surface.is_some()), (122, face.faceuse.is_some())] {
+        for (i, ok) in [
+            (120, true),
+            (121, face.surface.is_some()),
+            (122, face.faceuse.is_some()),
+        ] {
             if !r.check(b, i, ok, EntityRef::Face(f))? {
                 return Ok(false);
             }
@@ -267,7 +314,11 @@ fn preflight(b: &Brep, r: &mut Reports<'_>, cache: &mut Lists) -> Result<bool> {
     }
     for &e in b.edge_list() {
         let edge = b.edge(e)?;
-        for (i, ok) in [(132, true), (133, edge.curve.is_some()), (134, !edge.edgeuses.is_empty())] {
+        for (i, ok) in [
+            (132, true),
+            (133, edge.curve.is_some()),
+            (134, !edge.edgeuses.is_empty()),
+        ] {
             if !r.check(b, i, ok, EntityRef::Edge(e))? {
                 return Ok(false);
             }
@@ -311,12 +362,20 @@ pub fn validate_pointers(
     if level > 4 {
         return Err(invalid("invalid assert test level"));
     }
-    let mut r = Reports { array: reports, level };
+    let mut r = Reports {
+        array: reports,
+        level,
+    };
     let mut cache = Lists::new(b);
     if !preflight(b, &mut r, &mut cache)? {
         return Ok(ERROR);
     }
-    r.check(b, 0, b.tolerance() > EFF_ZERO, EntityRef::Brep(BrepId::from_index(0)))?;
+    r.check(
+        b,
+        0,
+        b.tolerance() > EFF_ZERO,
+        EntityRef::Brep(BrepId::from_index(0)),
+    )?;
     let mut live = BTreeSet::new();
     for region in p1::regions(b, None)? {
         for &s in &b.region(region)?.shells {
@@ -334,7 +393,9 @@ pub fn validate_pointers(
         for &eu in &b.edge(e)?.edgeuses {
             let ok = match b.edgeuse(eu)?.owner {
                 EdgeuseOwner::Shell(Some(s)) => live.contains(&(16013, s.index())),
-                EdgeuseOwner::Loopuse(Some(lu)) => live.contains(&(16004, lu.index())) && eu1::shell(b, eu)?.is_some(),
+                EdgeuseOwner::Loopuse(Some(lu)) => {
+                    live.contains(&(16004, lu.index())) && eu1::shell(b, eu)?.is_some()
+                }
                 _ => false,
             };
             if !ok {
@@ -358,22 +419,29 @@ pub fn validate_pointers(
     let faces = p1::faces(b, None)?;
     for &f in &faces {
         let tol = b.face(f)?.tolerance;
-        let checked = crate::topology::trimming_tools::check_face(k, b, f, tol, r.array.as_deref_mut(), walk);
+        let checked =
+            crate::topology::trimming_tools::check_face(k, b, f, tol, r.array.as_deref_mut(), walk);
         if let Err(e) = checked {
             if e.is_unported_or_cancelled() {
                 return Err(e);
             }
         }
         let face = b.face(f)?;
-        for (i, ok) in
-            [(4, true), (5, face.tolerance < b.tolerance() * 1000.0), (6, face.tolerance > b.tolerance() * 0.99), (7, face.surface.is_some())]
-        {
+        for (i, ok) in [
+            (4, true),
+            (5, face.tolerance < b.tolerance() * 1000.0),
+            (6, face.tolerance > b.tolerance() * 0.99),
+            (7, face.surface.is_some()),
+        ] {
             r.check(b, i, ok, EntityRef::Face(f))?;
         }
         let surface = required(face.surface.as_ref())?;
         r.check(b, 8, true, Object::Surface(f))?;
         r.check(b, 9, surface.owner().is_some(), Object::Surface(f))?;
-        if !face.uv_domain.is_contained_by(&surface.natural_uv_domain_with_nurb(k)?, EFF_ZERO) {
+        if !face
+            .uv_domain
+            .is_contained_by(&surface.natural_uv_domain_with_nurb(k)?, EFF_ZERO)
+        {
             r.check(b, 11, false, Object::Surface(f))?;
         }
         let Some(fu) = face.faceuse else {
@@ -381,19 +449,32 @@ pub fn validate_pointers(
             return Ok(0);
         };
         r.check(b, 13, true, EntityRef::Faceuse(fu))?;
-        r.check(b, 14, b.faceuse(fu)?.orientation == OrientType::Same, EntityRef::Faceuse(fu))?;
+        r.check(
+            b,
+            14,
+            b.faceuse(fu)?.orientation == OrientType::Same,
+            EntityRef::Faceuse(fu),
+        )?;
         let Some(fum) = b.faceuse(fu)?.mate else {
             r.check(b, 15, false, EntityRef::Faceuse(fu))?;
             return Ok(0);
         };
         for (i, ok, owner) in [
             (16, true, EntityRef::Faceuse(fum)),
-            (17, b.faceuse(fu)?.orientation != b.faceuse(fum)?.orientation, EntityRef::Faceuse(fu)),
+            (
+                17,
+                b.faceuse(fu)?.orientation != b.faceuse(fum)?.orientation,
+                EntityRef::Faceuse(fu),
+            ),
             (18, true, EntityRef::Face(f)),
             (19, b.faceuse(fu)?.face == Some(f), EntityRef::Faceuse(fu)),
             (20, b.faceuse(fum)?.face == Some(f), EntityRef::Faceuse(fum)),
             (21, b.faceuse(fu)?.mate == Some(fum), EntityRef::Faceuse(fu)),
-            (22, b.faceuse(fum)?.mate == Some(fu), EntityRef::Faceuse(fum)),
+            (
+                22,
+                b.faceuse(fum)?.mate == Some(fu),
+                EntityRef::Faceuse(fum),
+            ),
         ] {
             r.check(b, i, ok, owner)?;
         }
@@ -417,7 +498,8 @@ pub fn validate_pointers(
         for (j, &l) in loops.iter().enumerate() {
             // SmBrep.cpp:31357 `pL->GetFace() == pF`; SmLoop::GetFace is
             // m_pLU->GetFaceuse()->GetFace() (SmLoop.h:61), not the port's Loop::face cache
-            let loop_face = crate::topology::integrity::derived_loop_face(b, l).unwrap_or(b.loop_(l)?.face);
+            let loop_face =
+                crate::topology::integrity::derived_loop_face(b, l).unwrap_or(b.loop_(l)?.face);
             r.check(b, 29, loop_face == f, EntityRef::Loop(l))?;
             let Some(lu) = b.loop_(l)?.loopuse else {
                 r.check(b, 30, false, EntityRef::Loop(l))?;
@@ -427,17 +509,51 @@ pub fn validate_pointers(
                 r.check(b, 31, false, EntityRef::Loop(l))?;
                 return Ok(0);
             };
-            for (i, owner) in [(32, EntityRef::Loop(l)), (33, EntityRef::Loopuse(lu)), (34, EntityRef::Loopuse(lum))] {
+            for (i, owner) in [
+                (32, EntityRef::Loop(l)),
+                (33, EntityRef::Loopuse(lu)),
+                (34, EntityRef::Loopuse(lum)),
+            ] {
                 r.check(b, i, true, owner)?;
             }
             if j == 0 {
-                r.check(b, 35, b.loopuse(lu)?.orientation == OrientType::Same, EntityRef::Loopuse(lu))?;
-                r.check(b, 36, b.loopuse(lum)?.orientation == OrientType::Same, EntityRef::Loopuse(lum))?;
-                r.check(b, 37, !matches!(b.loopuse(lu)?.start, LoopuseStart::Vertexuse(_)), EntityRef::Loopuse(lu))?;
-                r.check(b, 38, !matches!(b.loopuse(lum)?.start, LoopuseStart::Vertexuse(_)), EntityRef::Loopuse(lum))?;
+                r.check(
+                    b,
+                    35,
+                    b.loopuse(lu)?.orientation == OrientType::Same,
+                    EntityRef::Loopuse(lu),
+                )?;
+                r.check(
+                    b,
+                    36,
+                    b.loopuse(lum)?.orientation == OrientType::Same,
+                    EntityRef::Loopuse(lum),
+                )?;
+                r.check(
+                    b,
+                    37,
+                    !matches!(b.loopuse(lu)?.start, LoopuseStart::Vertexuse(_)),
+                    EntityRef::Loopuse(lu),
+                )?;
+                r.check(
+                    b,
+                    38,
+                    !matches!(b.loopuse(lum)?.start, LoopuseStart::Vertexuse(_)),
+                    EntityRef::Loopuse(lum),
+                )?;
             } else {
-                r.check(b, 39, b.loopuse(lu)?.orientation == OrientType::Opposite, EntityRef::Loopuse(lu))?;
-                r.check(b, 40, b.loopuse(lum)?.orientation == OrientType::Opposite, EntityRef::Loopuse(lum))?;
+                r.check(
+                    b,
+                    39,
+                    b.loopuse(lu)?.orientation == OrientType::Opposite,
+                    EntityRef::Loopuse(lu),
+                )?;
+                r.check(
+                    b,
+                    40,
+                    b.loopuse(lum)?.orientation == OrientType::Opposite,
+                    EntityRef::Loopuse(lum),
+                )?;
             }
             for (i, ok, owner) in [
                 (41, b.loopuse(lu)?.loop_ == Some(l), lu),
@@ -467,10 +583,25 @@ pub fn validate_pointers(
                         Err(_) => false,
                     };
                     r.check(b, offset + 1, good, EntityRef::Edgeuse(eu))?;
-                    r.check(b, offset + 2, matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Loopuse(_)), EntityRef::Edgeuse(eu))?;
-                    r.check(b, offset + 3, b.edgeuse(eu)?.owner == EdgeuseOwner::Loopuse(Some(this)), EntityRef::Edgeuse(eu))?;
+                    r.check(
+                        b,
+                        offset + 2,
+                        matches!(b.edgeuse(eu)?.owner, EdgeuseOwner::Loopuse(_)),
+                        EntityRef::Edgeuse(eu),
+                    )?;
+                    r.check(
+                        b,
+                        offset + 3,
+                        b.edgeuse(eu)?.owner == EdgeuseOwner::Loopuse(Some(this)),
+                        EntityRef::Edgeuse(eu),
+                    )?;
                     let next = required(b.edgeuse(eu)?.ccw)?;
-                    r.check(b, offset + 4, b.edgeuse(next)?.cw == Some(eu), EntityRef::Edgeuse(next))?;
+                    r.check(
+                        b,
+                        offset + 4,
+                        b.edgeuse(next)?.cw == Some(eu),
+                        EntityRef::Edgeuse(next),
+                    )?;
                 }
             }
             let uses = cache.walk(b, lu)?;
@@ -494,10 +625,20 @@ pub fn validate_pointers(
     check_vertices(b, &mut r)?;
     for region in p1::regions(b, None)? {
         for &s in &b.region(region)?.shells {
-            r.check(b, 94, b.shell(s)?.region == Some(region), EntityRef::Shell(s))?;
+            r.check(
+                b,
+                94,
+                b.shell(s)?.region == Some(region),
+                EntityRef::Shell(s),
+            )?;
             if b.shell(s)?.shell_type == ShellType::Faceuse {
                 for fu in b.shell(s)?.get_faceuses()? {
-                    r.check(b, 95, b.faceuse(fu)?.shell == Some(s), EntityRef::Faceuse(fu))?;
+                    r.check(
+                        b,
+                        95,
+                        b.faceuse(fu)?.shell == Some(s),
+                        EntityRef::Faceuse(fu),
+                    )?;
                 }
             }
         }
@@ -507,16 +648,40 @@ pub fn validate_pointers(
         for j in (1..uses.len()).step_by(2) {
             let eu0 = *uses.get(j - 1).ok_or_else(|| invalid("edge list"))?;
             let eu1 = *uses.get(j).ok_or_else(|| invalid("edge list"))?;
-            let next = *uses.get((j + 1) % uses.len()).ok_or_else(|| invalid("edge list"))?;
-            r.check(b, 97, cache.mate(b, eu1, true)? == Some(next), EntityRef::Edgeuse(eu1))?;
+            let next = *uses
+                .get((j + 1) % uses.len())
+                .ok_or_else(|| invalid("edge list"))?;
+            r.check(
+                b,
+                97,
+                cache.mate(b, eu1, true)? == Some(next),
+                EntityRef::Edgeuse(eu1),
+            )?;
             let s1 = required(eu1::shell(b, eu1)?)?;
             let sn = required(eu1::shell(b, next)?)?;
             if b.shell(s1)?.region != b.shell(sn)?.region {
                 r.check(b, 98, false, EntityRef::Edgeuse(eu1))?;
             }
-            r.check(b, 99, b.edgeuse(eu0)?.orientation != b.edgeuse(eu1)?.orientation, EntityRef::Edgeuse(eu0))?;
-            r.check(b, 100, b.edgeuse(eu0)?.orientation == b.edgeuse(required(uses.first().copied())?)?.orientation, EntityRef::Edgeuse(eu0))?;
-            r.check(b, 101, b.edgeuse(eu1)?.orientation == b.edgeuse(required(uses.get(1).copied())?)?.orientation, EntityRef::Edgeuse(eu1))?;
+            r.check(
+                b,
+                99,
+                b.edgeuse(eu0)?.orientation != b.edgeuse(eu1)?.orientation,
+                EntityRef::Edgeuse(eu0),
+            )?;
+            r.check(
+                b,
+                100,
+                b.edgeuse(eu0)?.orientation
+                    == b.edgeuse(required(uses.first().copied())?)?.orientation,
+                EntityRef::Edgeuse(eu0),
+            )?;
+            r.check(
+                b,
+                101,
+                b.edgeuse(eu1)?.orientation
+                    == b.edgeuse(required(uses.get(1).copied())?)?.orientation,
+                EntityRef::Edgeuse(eu1),
+            )?;
         }
     }
     for f in faces {
@@ -528,19 +693,42 @@ pub fn validate_pointers(
                 r.check(b, missing, false, EntityRef::Faceuse(this))?;
                 return Ok(0);
             };
-            r.check(b, outer, b.loopuse(first)?.orientation == OrientType::Same, EntityRef::Loopuse(first))?;
+            r.check(
+                b,
+                outer,
+                b.loopuse(first)?.orientation == OrientType::Same,
+                EntityRef::Loopuse(first),
+            )?;
             for &lu in list.iter().skip(1) {
-                r.check(b, inner, b.loopuse(lu)?.orientation == OrientType::Opposite, EntityRef::Loopuse(lu))?;
+                r.check(
+                    b,
+                    inner,
+                    b.loopuse(lu)?.orientation == OrientType::Opposite,
+                    EntityRef::Loopuse(lu),
+                )?;
             }
         }
         for l in face2::loops(b, f, false, None)? {
             let lu = required(b.loop_(l)?.loopuse)?;
             let lm = required(b.loopuse(lu)?.mate)?;
-            r.check(b, 106, b.loopuse(lu)?.faceuse == Some(fu), EntityRef::Loopuse(lu))?;
-            r.check(b, 106, b.loopuse(lm)?.faceuse == Some(fm), EntityRef::Loopuse(lm))?;
+            r.check(
+                b,
+                106,
+                b.loopuse(lu)?.faceuse == Some(fu),
+                EntityRef::Loopuse(lu),
+            )?;
+            r.check(
+                b,
+                106,
+                b.loopuse(lm)?.faceuse == Some(fm),
+                EntityRef::Loopuse(lm),
+            )?;
         }
         for (this, index) in [(fu, 107), (fm, 108)] {
-            let ok = b.faceuse(this)?.shell.is_some_and(|s| cache.shell_members.contains(&(s, this)));
+            let ok = b
+                .faceuse(this)?
+                .shell
+                .is_some_and(|s| cache.shell_members.contains(&(s, this)));
             r.check(b, index, ok, EntityRef::Faceuse(this))?;
         }
     }
@@ -561,13 +749,28 @@ fn check_edges(
         let v1 = required(edge::vertex(b, e)?)?;
         let v2 = required(edge::other_vertex(b, e, Some(v1))?)?;
         let start = edge::start_vertex(b, e)?;
-        let ok = (orientation == OrientType::Same && start == Some(v1)) || (orientation == OrientType::Opposite && start == Some(v2));
+        let ok = (orientation == OrientType::Same && start == Some(v1))
+            || (orientation == OrientType::Opposite && start == Some(v2));
         if !ok {
             r.check(b, 58, false, EntityRef::Edge(e))?;
         }
         let tol = b.edge(e)?.tolerance;
-        r.value(b, 59, tol < b.tolerance() * 1000.0, EntityRef::Edge(e), b.tolerance() * 1000.0, tol)?;
-        r.value(b, 60, tol > b.tolerance() * 0.99, EntityRef::Edge(e), b.tolerance() * 0.99, tol)?;
+        r.value(
+            b,
+            59,
+            tol < b.tolerance() * 1000.0,
+            EntityRef::Edge(e),
+            b.tolerance() * 1000.0,
+            tol,
+        )?;
+        r.value(
+            b,
+            60,
+            tol > b.tolerance() * 0.99,
+            EntityRef::Edge(e),
+            b.tolerance() * 0.99,
+            tol,
+        )?;
         let good = match check_edge_geometry(k, b, e, cache, keys) {
             Ok(()) => true,
             Err(err) if err.is_unported_or_cancelled() => return Err(err),
@@ -584,30 +787,66 @@ fn check_edges(
             r.check(b, 64, data.edge == Some(e), EntityRef::Edgeuse(eu))?;
             if let EdgeuseOwner::Shell(s) = data.owner {
                 let s = required(s)?;
-                r.check(b, 65, b.shell(s)?.shell_type != ShellType::Vertex, EntityRef::Shell(s))?;
+                r.check(
+                    b,
+                    65,
+                    b.shell(s)?.shell_type != ShellType::Vertex,
+                    EntityRef::Shell(s),
+                )?;
             } else {
                 let ccw = required(data.ccw)?;
-                r.check(b, 67, b.edgeuse(ccw)?.cw == Some(eu), EntityRef::Edgeuse(eu))?;
+                r.check(
+                    b,
+                    67,
+                    b.edgeuse(ccw)?.cw == Some(eu),
+                    EntityRef::Edgeuse(eu),
+                )?;
                 let cw = required(data.cw)?;
-                r.check(b, 69, b.edgeuse(cw)?.ccw == Some(eu), EntityRef::Edgeuse(eu))?;
+                r.check(
+                    b,
+                    69,
+                    b.edgeuse(cw)?.ccw == Some(eu),
+                    EntityRef::Edgeuse(eu),
+                )?;
                 if let Some(trim) = eu1::uv_trim_curve(b, eu)?.0 {
                     let f = required(eu1::face(b, eu)?)?;
                     let domain = b.face(f)?.uv_domain;
                     let ivl = b.edge(e)?.interval;
                     let mut point = Vec3::UNDEF;
-                    for (index, t) in [(70, ivl.min()), (71, ivl.max()), (72, (ivl.min() + ivl.max()) / 2.0)] {
+                    for (index, t) in [
+                        (70, ivl.min()),
+                        (71, ivl.max()),
+                        (72, (ivl.min() + ivl.max()) / 2.0),
+                    ] {
                         match trim.evaluate_point(k, t) {
                             Ok(p) => point = p,
                             Err(err) if err.is_unported_or_cancelled() => return Err(err),
                             Err(_) => {}
                         }
-                        r.value(b, index, domain.contains_point(Point2::new(point.x, point.y), 0.0001), Object::Trim(eu), 0.0001, UNDEF_DOUBLE)?;
+                        r.value(
+                            b,
+                            index,
+                            domain.contains_point(Point2::new(point.x, point.y), 0.0001),
+                            Object::Trim(eu),
+                            0.0001,
+                            UNDEF_DOUBLE,
+                        )?;
                     }
                 }
             }
             let vu = required(b.edgeuse(eu)?.vertexuse)?;
-            r.check(b, 74, matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Edgeuse(_)), EntityRef::Vertexuse(vu))?;
-            r.check(b, 75, b.vertexuse(vu)?.owner == VertexuseOwner::Edgeuse(Some(eu)), EntityRef::Edgeuse(eu))?;
+            r.check(
+                b,
+                74,
+                matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Edgeuse(_)),
+                EntityRef::Vertexuse(vu),
+            )?;
+            r.check(
+                b,
+                75,
+                b.vertexuse(vu)?.owner == VertexuseOwner::Edgeuse(Some(eu)),
+                EntityRef::Edgeuse(eu),
+            )?;
             let radial = cache.mate(b, eu, true)?;
             let radial_back = match radial {
                 Some(x) => cache.mate(b, x, true)?,
@@ -624,10 +863,20 @@ fn check_edges(
                 let m = required(mate)?;
                 let lu = required(eu1::loopuse(b, eu)?)?;
                 let lm = required(eu1::loopuse(b, m)?)?;
-                r.check(b, 78, b.loopuse(lu)?.loop_ == b.loopuse(lm)?.loop_, EntityRef::Loopuse(lu))?;
+                r.check(
+                    b,
+                    78,
+                    b.loopuse(lu)?.loop_ == b.loopuse(lm)?.loop_,
+                    EntityRef::Loopuse(lu),
+                )?;
                 let fu = required(b.loopuse(lu)?.faceuse)?;
                 let fm = required(b.loopuse(lm)?.faceuse)?;
-                r.check(b, 81, b.faceuse(fu)?.face == b.faceuse(fm)?.face, EntityRef::Faceuse(fu))?;
+                r.check(
+                    b,
+                    81,
+                    b.faceuse(fu)?.face == b.faceuse(fm)?.face,
+                    EntityRef::Faceuse(fu),
+                )?;
             }
         }
     }
@@ -637,25 +886,64 @@ fn check_edges(
 fn check_vertices(b: &Brep, r: &mut Reports<'_>) -> Result<()> {
     for &v in b.vertex_list() {
         let data = b.vertex(v)?;
-        r.value(b, 82, data.tolerance < b.tolerance() * 1000.0, EntityRef::Vertex(v), b.tolerance() * 1000.0, data.tolerance)?;
-        r.value(b, 83, data.tolerance > b.tolerance() * 0.99, EntityRef::Vertex(v), b.tolerance() * 0.99, data.tolerance)?;
+        r.value(
+            b,
+            82,
+            data.tolerance < b.tolerance() * 1000.0,
+            EntityRef::Vertex(v),
+            b.tolerance() * 1000.0,
+            data.tolerance,
+        )?;
+        r.value(
+            b,
+            83,
+            data.tolerance > b.tolerance() * 0.99,
+            EntityRef::Vertex(v),
+            b.tolerance() * 0.99,
+            data.tolerance,
+        )?;
         for &vu in &data.vertexuses {
             let data = b.vertexuse(vu)?;
             r.check(b, 84, data.vertex == Some(v), EntityRef::Vertexuse(vu))?;
             match data.owner {
                 VertexuseOwner::Shell(s) => {
                     let s = required(s)?;
-                    r.check(b, 86, b.shell(s)?.shell_type == ShellType::Vertex, EntityRef::Shell(s))?;
-                    r.check(b, 87, b.shell(s)?.members == ShellMembers::Vertexuse(vu), EntityRef::Shell(s))?;
+                    r.check(
+                        b,
+                        86,
+                        b.shell(s)?.shell_type == ShellType::Vertex,
+                        EntityRef::Shell(s),
+                    )?;
+                    r.check(
+                        b,
+                        87,
+                        b.shell(s)?.members == ShellMembers::Vertexuse(vu),
+                        EntityRef::Shell(s),
+                    )?;
                 }
                 VertexuseOwner::Loopuse(lu) => {
                     let lu = required(lu)?;
-                    r.check(b, 89, matches!(b.loopuse(lu)?.start, LoopuseStart::Vertexuse(_)), EntityRef::Loopuse(lu))?;
-                    r.check(b, 90, b.loopuse(lu)?.start == LoopuseStart::Vertexuse(Some(vu)), EntityRef::Loopuse(lu))?;
+                    r.check(
+                        b,
+                        89,
+                        matches!(b.loopuse(lu)?.start, LoopuseStart::Vertexuse(_)),
+                        EntityRef::Loopuse(lu),
+                    )?;
+                    r.check(
+                        b,
+                        90,
+                        b.loopuse(lu)?.start == LoopuseStart::Vertexuse(Some(vu)),
+                        EntityRef::Loopuse(lu),
+                    )?;
                 }
                 VertexuseOwner::Edgeuse(eu) => {
                     let eu = required(eu)?;
-                    r.check(b, 92, b.edgeuse(eu)?.vertexuse == Some(vu), EntityRef::Edgeuse(eu))?;
+                    r.check(
+                        b,
+                        92,
+                        b.edgeuse(eu)?.vertexuse == Some(vu),
+                        EntityRef::Edgeuse(eu),
+                    )?;
                     r.check(b, 93, b.edgeuse(eu)?.edge.is_some(), EntityRef::Edgeuse(eu))?;
                 }
                 VertexuseOwner::Unknown => {}
@@ -682,9 +970,18 @@ fn check_edgeuse_geometry(k: &Kernel, b: &mut Brep, eu: EdgeuseId) -> Result<()>
     // also fail even though the following distance tests only issue warnings in the
     // release reference.
     eu3::normalized_evaluate(k, b, eu, 0.0, false, false, true)?;
-    eu3::normalized_evaluate(k, b, cw, 1.0, true, false, !k.fixes.validation_does_not_make_uv_trims)?;
+    eu3::normalized_evaluate(
+        k,
+        b,
+        cw,
+        1.0,
+        true,
+        false,
+        !k.fixes.validation_does_not_make_uv_trims,
+    )?;
     eu3::normalized_evaluate(k, b, cw, 1.0, false, false, true)?;
-    let point = required(b.face(f)?.surface.as_ref())?.evaluate_point(k, Point2::new(uv.x, uv.y))?;
+    let point =
+        required(b.face(f)?.surface.as_ref())?.evaluate_point(k, Point2::new(uv.x, uv.y))?;
     let _distance = point.distance(b.vertex(v)?.point);
     Ok(())
 }
@@ -693,7 +990,7 @@ fn fix_reversed(k: &Kernel, c: &mut crate::curve::curve::Curve) -> Result<()> {
     fix_reversed_on(k, c, None)
 }
 
-/// Not upstream (WR-406, tangency-labs/solidcore#891; the upstream fork's
+/// Not upstream (WR-406, tangency-labs/solidcore#891; the SolidCraft fork's
 /// `nl_EndTurnsBack`): whether the control polygon `p0, p1, p2` at one end of a
 /// curve turns back on itself. Without `metric` this is `N_CrvIsNotReversed`'s test;
 /// with the first fundamental form `[E, F, G]` of a surface at that end the legs are
@@ -704,7 +1001,8 @@ fn end_turns_back(p0: Vec3, p1: Vec3, p2: Vec3, metric: Option<[f64; 3]>) -> boo
     let d2 = p2 - p1;
     let Some([e, f, g]) = metric else {
         let (d1, _) = crate::nurbs::geom::normalize(d1).unwrap_or((Vec3::new(0.0, 0.0, 0.0), 0.0));
-        let (d2, mag) = crate::nurbs::geom::normalize(d2).unwrap_or((Vec3::new(0.0, 0.0, 0.0), 0.0));
+        let (d2, mag) =
+            crate::nurbs::geom::normalize(d2).unwrap_or((Vec3::new(0.0, 0.0, 0.0), 0.0));
         return d1.dot(d2) < -0.95 && mag > crate::nurbs::math::MODEL_TOL;
     };
     let aa = e * d1.x * d1.x + 2.0 * f * d1.x * d1.y + g * d1.y * d1.y;
@@ -739,7 +1037,11 @@ fn first_fundamental_form(
 /// at each end is judged on the surface, from its first fundamental form there (the
 /// fork's `PassesReverseDirectionCheckOn`): a trim whose end the surface cannot
 /// evaluate is left unfixed, and a 3D curve takes the plain test.
-fn fix_reversed_on(k: &Kernel, c: &mut crate::curve::curve::Curve, surface: Option<&crate::surface::surface::Surface>) -> Result<()> {
+fn fix_reversed_on(
+    k: &Kernel,
+    c: &mut crate::curve::curve::Curve,
+    surface: Option<&crate::surface::surface::Surface>,
+) -> Result<()> {
     use crate::curve::curve::CurveKind;
     let owner = c.owner();
     let edge_zone_tol_3d = c.owner_zone_tol_3d();
@@ -781,20 +1083,40 @@ fn fix_reversed_on(k: &Kernel, c: &mut crate::curve::curve::Curve, surface: Opti
     let mut metrics = [None, None];
     if let Some(surface) = surface {
         for (slot, (a, m)) in metrics.iter_mut().zip([(0, 1), (n - 1, n - 2)]) {
-            let end = points.get(a).copied().ok_or_else(|| invalid("control point"))?;
-            let next = points.get(m).copied().ok_or_else(|| invalid("control point"))?;
+            let end = points
+                .get(a)
+                .copied()
+                .ok_or_else(|| invalid("control point"))?;
+            let next = points
+                .get(m)
+                .copied()
+                .ok_or_else(|| invalid("control point"))?;
             let (end, next) = (end.to_euclid(), next.to_euclid());
             let uv = Point2::new(end.x, end.y);
-            let Some(form) = first_fundamental_form(k, surface, uv, next.x >= end.x, next.y >= end.y)? else {
+            let Some(form) =
+                first_fundamental_form(k, surface, uv, next.x >= end.x, next.y >= end.y)?
+            else {
                 return Ok(());
             };
             *slot = Some(form);
         }
     }
     for ((a, m, z), metric) in [(0, 1, 2), (n - 1, n - 2, n - 3)].into_iter().zip(metrics) {
-        let p0 = points.get(a).copied().ok_or_else(|| invalid("control point"))?.to_euclid();
-        let p1 = points.get(m).copied().ok_or_else(|| invalid("control point"))?.to_euclid();
-        let p2 = points.get(z).copied().ok_or_else(|| invalid("control point"))?.to_euclid();
+        let p0 = points
+            .get(a)
+            .copied()
+            .ok_or_else(|| invalid("control point"))?
+            .to_euclid();
+        let p1 = points
+            .get(m)
+            .copied()
+            .ok_or_else(|| invalid("control point"))?
+            .to_euclid();
+        let p2 = points
+            .get(z)
+            .copied()
+            .ok_or_else(|| invalid("control point"))?
+            .to_euclid();
         if end_turns_back(p0, p1, p2, metric) {
             let p = points.get_mut(m).ok_or_else(|| invalid("control point"))?;
             p.x = (p0.x + p2.x) / 2.0;
@@ -810,9 +1132,19 @@ fn fix_reversed_on(k: &Kernel, c: &mut crate::curve::curve::Curve, surface: Opti
     Ok(())
 }
 
-fn check_edge_geometry(k: &Kernel, b: &mut Brep, e: EdgeId, cache: &Lists, keys: &dyn Fn(EntityRef) -> crate::geom::object::ObjectRef) -> Result<()> {
+fn check_edge_geometry(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    cache: &Lists,
+    keys: &dyn Fn(EntityRef) -> crate::geom::object::ObjectRef,
+) -> Result<()> {
     let primary = required(b.edge(e)?.edgeuses.first().copied())?;
-    let eu = if b.edgeuse(primary)?.orientation == OrientType::Same { primary } else { required(cache.mate(b, primary, false)?)? };
+    let eu = if b.edgeuse(primary)?.orientation == OrientType::Same {
+        primary
+    } else {
+        required(cache.mate(b, primary, false)?)?
+    };
     edge_geometry(k, b, e, eu, false, keys)
 }
 
@@ -832,7 +1164,11 @@ pub(crate) fn validate_geometry(
     keys: &dyn Fn(EntityRef) -> crate::geom::object::ObjectRef,
 ) -> Result<()> {
     let primary = required(b.edge(e)?.edgeuses.first().copied())?;
-    let eu = if b.edgeuse(primary)?.orientation == OrientType::Same { primary } else { required(eu1::mate(b, primary)?)? };
+    let eu = if b.edgeuse(primary)?.orientation == OrientType::Same {
+        primary
+    } else {
+        required(eu1::mate(b, primary)?)?
+    };
     edge_geometry(k, b, e, eu, fix_tolerances, keys)
 }
 
@@ -893,19 +1229,38 @@ fn edge_geometry(
             let f = required(eu1::face(b, eu)?)?;
             let s = required(b.face(f)?.surface.as_ref())?;
             let domain = trim.natural_interval();
-            let on_surface = crate::curve::crv_on_surf::CrvOnSurf::new(k, trim.clone_for_evaluation()?, s.clone_for_evaluation()?, None, 0)?;
+            let on_surface = crate::curve::crv_on_surf::CrvOnSurf::new(
+                k,
+                trim.clone_for_evaluation()?,
+                s.clone_for_evaluation()?,
+                None,
+                0,
+            )?;
             let on_surface = crate::curve::curve::Curve::from(on_surface);
-            if let Err(err) =
-                required(b.edge(e)?.curve.as_ref())?.curve_max_distance_between(k, &ivl, &on_surface, domain.min(), domain.max(), 51, None)
-            {
+            if let Err(err) = required(b.edge(e)?.curve.as_ref())?.curve_max_distance_between(
+                k,
+                &ivl,
+                &on_surface,
+                domain.min(),
+                domain.max(),
+                51,
+                None,
+            ) {
                 if err.is_unported_or_cancelled() {
                     return Err(err);
                 }
             }
             // not upstream (WR-406, #891, opt-in): the turn judged on the face's surface
-            let surface =
-                if k.fixes.uv_trim_reversal_on_surface { Some(required(b.face(f)?.surface.as_ref())?.clone_for_evaluation()?) } else { None };
-            fix_reversed_on(k, required(b.edgeuse_mut(eu)?.uv_trim_curve.as_mut())?, surface.as_ref())?;
+            let surface = if k.fixes.uv_trim_reversal_on_surface {
+                Some(required(b.face(f)?.surface.as_ref())?.clone_for_evaluation()?)
+            } else {
+                None
+            };
+            fix_reversed_on(
+                k,
+                required(b.edgeuse_mut(eu)?.uv_trim_curve.as_mut())?,
+                surface.as_ref(),
+            )?;
         }
     }
     Ok(())
@@ -915,7 +1270,9 @@ fn edge_geometry(
 mod issue_891_tests {
     use super::*;
     use crate::curve::curve::{Curve, CurveKind};
-    use crate::nurbs::b_spline_curve::p1::{BSplineCurve, BSplineCurveForm, CanonicalData, KnotType};
+    use crate::nurbs::b_spline_curve::p1::{
+        BSplineCurve, BSplineCurveForm, CanonicalData, KnotType,
+    };
     use crate::nurbs::b_spline_surface::BSplineSurface;
     use crate::surface::surface::Surface;
 
@@ -926,10 +1283,20 @@ mod issue_891_tests {
         let (cx, cy, r) = (30.0_f64, 2.0_f64, 1.0_f64);
         let point = |deg: f64, scale: f64| {
             let t = deg.to_radians();
-            Vec3::new((cx + scale * r * t.cos()) / 60.0, (cy + scale * r * t.sin()) / 4.0, 0.0)
+            Vec3::new(
+                (cx + scale * r * t.cos()) / 60.0,
+                (cy + scale * r * t.sin()) / 4.0,
+                0.0,
+            )
         };
         let s = 2.0_f64.sqrt();
-        let control = [point(35.0, 1.0), point(80.0, s), point(125.0, 1.0), point(170.0, s), point(215.0, 1.0)];
+        let control = [
+            point(35.0, 1.0),
+            point(80.0, s),
+            point(125.0, 1.0),
+            point(170.0, s),
+            point(215.0, 1.0),
+        ];
         let w = 0.5_f64.sqrt();
         let curve = BSplineCurve::create_canonical(&CanonicalData {
             dim: 2,
@@ -992,7 +1359,10 @@ mod issue_891_tests {
             EntityRef::Vertexuse(x) => (16006, 9, x.index()),
             EntityRef::Vertex(x) => (16021, 10, x.index()),
         };
-        crate::geom::object::ObjectRef { type_code, key: crate::geom::attribute::ObjectKey(1 + (kind << 32) + u64::from(i)) }
+        crate::geom::object::ObjectRef {
+            type_code,
+            key: crate::geom::attribute::ObjectKey(1 + (kind << 32) + u64::from(i)),
+        }
     }
 
     /// A one-face B-rep on the 60 x 4 plane over [0,1]^2 bounded by the exact
@@ -1038,10 +1408,20 @@ mod issue_891_tests {
             .unwrap(),
         );
         let mut b = Brep::new();
-        let region = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        let region = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let mut env = ed::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key };
+        let mut env = ed::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key,
+        };
         let face_key = |f: crate::topology::FaceId| key(EntityRef::Face(f));
         b.set_infinite_region(Some(region));
         let made = make_face_with_curves(
@@ -1069,7 +1449,9 @@ mod issue_891_tests {
             for e in b.edge_list().to_vec() {
                 let ivl = b.edge(e).unwrap().interval;
                 let mid = b.edge(e).unwrap().curve.as_ref().unwrap();
-                let mid = mid.evaluate_point(k, 0.5 * (ivl.min() + ivl.max())).unwrap();
+                let mid = mid
+                    .evaluate_point(k, 0.5 * (ivl.min() + ivl.max()))
+                    .unwrap();
                 if (mid.distance(Vec3::new(30.0, 2.0, 0.0)) - 1.0).abs() > 1e-9 {
                     continue;
                 }
@@ -1154,7 +1536,11 @@ mod issue_891_tests {
         /// Every edge use that owns a UV trim curve (the `OrientType::Same` member of a
         /// mated pair), by typed id.
         fn trimmed_edgeuses(b: &Brep) -> Vec<EdgeuseId> {
-            b.edgeuses().iter().filter(|(_, eu)| eu.uv_trim_curve.is_some()).map(|(id, _)| id).collect()
+            b.edgeuses()
+                .iter()
+                .filter(|(_, eu)| eu.uv_trim_curve.is_some())
+                .map(|(id, _)| id)
+                .collect()
         }
 
         /// Whether the edge use has a trim through the public getter, which reads its
@@ -1172,7 +1558,9 @@ mod issue_891_tests {
                 let Some(curve) = edge.curve.as_ref() else {
                     continue;
                 };
-                let mid = curve.evaluate_point(k, 0.5 * (edge.interval.min() + edge.interval.max())).unwrap();
+                let mid = curve
+                    .evaluate_point(k, 0.5 * (edge.interval.min() + edge.interval.max()))
+                    .unwrap();
                 let is_arc = (mid.distance(Vec3::new(30.0, 2.0, 0.0)) - 1.0).abs() <= 1e-9;
                 if !is_arc {
                     out.extend(edge.edgeuses.iter().copied());
@@ -1212,13 +1600,25 @@ mod issue_891_tests {
             k.fixes.validation_does_not_make_uv_trims = no_new;
             let mut b = half_disc(&mut k);
             let before = trimmed_edgeuses(&b);
-            let arc_before = before.iter().map(|&eu| (eu, trim_samples(&k, &b, eu))).collect();
+            let arc_before = before
+                .iter()
+                .map(|&eu| (eu, trim_samples(&k, &b, eu)))
+                .collect();
             let mut reports = AssertArray::new();
             let status = validate_pointers(&k, &mut b, Some(&mut reports), 2, true, &key).unwrap();
             assert!(reports.is_empty(), "{:?}", reports.reports());
             let after = trimmed_edgeuses(&b);
-            let arc_after = before.iter().map(|&eu| (eu, trim_samples(&k, &b, eu))).collect();
-            Run { status, before, after, arc_before, arc_after }
+            let arc_after = before
+                .iter()
+                .map(|&eu| (eu, trim_samples(&k, &b, eu)))
+                .collect();
+            Run {
+                status,
+                before,
+                after,
+                arc_before,
+                arc_after,
+            }
         }
 
         #[test]
@@ -1231,7 +1631,10 @@ mod issue_891_tests {
             assert!(!chord.is_empty(), "no chord edge use in the fixture");
             assert!(!initial.is_empty(), "the fixture starts with no trim");
             for eu in &chord {
-                assert!(!initial.contains(eu), "the chord edge use {eu:?} already has a trim; the fixture does not witness creation");
+                assert!(
+                    !initial.contains(eu),
+                    "the chord edge use {eu:?} already has a trim; the fixture does not witness creation"
+                );
             }
 
             let ff = run(false, false);
@@ -1244,7 +1647,10 @@ mod issue_891_tests {
             }
 
             // The default check creates at least one UV trim on the chord.
-            assert!(ff.after.iter().any(|id| chord.contains(id)), "the default check created no UV trim on the chord");
+            assert!(
+                ff.after.iter().any(|id| chord.contains(id)),
+                "the default check created no UV trim on the chord"
+            );
 
             // With the fix no chord trim is made, and nothing present is removed.
             for r in [&ft, &tt] {
@@ -1287,7 +1693,10 @@ mod issue_891_tests {
             assert!(reports.is_empty(), "{:?}", reports.reports());
             let after_ids = trimmed_edgeuses(&b);
             assert_eq!(after_ids, raw_before, "the check changed the stored trims");
-            let after = after_ids.iter().map(|&eu| (eu, trim_samples(&k, &b, eu))).collect();
+            let after = after_ids
+                .iter()
+                .map(|&eu| (eu, trim_samples(&k, &b, eu)))
+                .collect();
             (status, after_ids, after)
         }
 
@@ -1317,10 +1726,14 @@ mod issue_891_tests {
                 assert!(trimmed_edgeuses(&b).is_empty());
                 let before = b.edgeuses().iter().count();
                 let mut reports = AssertArray::new();
-                let status = validate_pointers(&k, &mut b, Some(&mut reports), 2, true, &key).unwrap();
+                let status =
+                    validate_pointers(&k, &mut b, Some(&mut reports), 2, true, &key).unwrap();
                 assert_eq!(status, SUCCESS);
                 assert!(reports.is_empty(), "{:?}", reports.reports());
-                assert!(trimmed_edgeuses(&b).is_empty(), "the check made a trim with no witness");
+                assert!(
+                    trimmed_edgeuses(&b).is_empty(),
+                    "the check made a trim with no witness"
+                );
                 assert_eq!(b.edgeuses().iter().count(), before);
             }
         }

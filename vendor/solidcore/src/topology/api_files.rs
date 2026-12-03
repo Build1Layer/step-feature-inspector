@@ -59,7 +59,11 @@ pub const BIG_ULONG: u64 = 99_999_999;
 
 /// An `SmApiStatus` the wrapper returns itself.
 const fn status(operation: &'static str, code: i32) -> SolidError {
-    SolidError::Upstream { operation, code, entity: None }
+    SolidError::Upstream {
+        operation,
+        code,
+        entity: None,
+    }
 }
 
 /// `bAscii ? SM_ASCII : SM_BINARY`.
@@ -93,7 +97,14 @@ pub fn read_brep_from_file(
     };
 
     let mut brep = p3::new_brep(k, USE_DEFAULT, USE_DEFAULT)?;
-    p7::read_from_file(k, &mut brep, data, file_type(ascii), rebuild_uv_trim_curves, env)?;
+    p7::read_from_file(
+        k,
+        &mut brep,
+        data,
+        file_type(ascii),
+        rebuild_uv_trim_curves,
+        env,
+    )?;
     Ok(brep)
 }
 
@@ -108,20 +119,36 @@ pub fn read_brep_from_file(
 /// `SM_ERR_INVALID_INPUT` for no file (`None`) or a non-empty `out`;
 /// `SM_ERR_OUT_OF_MEMORY` when the arrays cannot grow; those of
 /// [`part_file::read_part_from_file`].
-pub fn read_part_from_file(k: &mut Kernel, data: Option<Vec<u8>>, ascii: bool, out: &mut Part, env: &mut PartEnv<'_>) -> Result<()> {
+pub fn read_part_from_file(
+    k: &mut Kernel,
+    data: Option<Vec<u8>>,
+    ascii: bool,
+    out: &mut Part,
+    env: &mut PartEnv<'_>,
+) -> Result<()> {
     let Some(data) = data else {
         return Err(status(OP_READ_PART, SM_ERR_INVALID_INPUT));
     };
-    if !out.curves.is_empty() || !out.surfaces.is_empty() || !out.boolean_tree_nodes.is_empty() || !out.breps.is_empty() {
+    if !out.curves.is_empty()
+        || !out.surfaces.is_empty()
+        || !out.boolean_tree_nodes.is_empty()
+        || !out.breps.is_empty()
+    {
         return Err(status(OP_READ_PART, SM_ERR_INVALID_INPUT));
     }
 
     let part = part_file::read_part_from_file(k, data, file_type(ascii), env)?;
 
     let oom = |_| status(OP_READ_PART, SM_ERR_OUT_OF_MEMORY);
-    out.curves.try_reserve_exact(part.curves.len()).map_err(oom)?;
-    out.surfaces.try_reserve_exact(part.surfaces.len()).map_err(oom)?;
-    out.boolean_tree_nodes.try_reserve_exact(part.boolean_tree_nodes.len()).map_err(oom)?;
+    out.curves
+        .try_reserve_exact(part.curves.len())
+        .map_err(oom)?;
+    out.surfaces
+        .try_reserve_exact(part.surfaces.len())
+        .map_err(oom)?;
+    out.boolean_tree_nodes
+        .try_reserve_exact(part.boolean_tree_nodes.len())
+        .map_err(oom)?;
     out.breps.try_reserve_exact(part.breps.len()).map_err(oom)?;
     out.curves.extend(part.curves);
     out.surfaces.extend(part.surfaces);
@@ -138,7 +165,12 @@ pub fn read_part_from_file(k: &mut Kernel, data: Option<Vec<u8>>, ascii: bool, o
 ///
 /// `SM_ERR_INVALID_INPUT` for no B-rep; those of
 /// [`brep_data_write::write_brep_to_file`].
-pub fn write_brep_to_file(k: &Kernel, brep: Option<&Brep>, env: &FromBrepEnv<'_>, ascii: bool) -> Result<Vec<u8>> {
+pub fn write_brep_to_file(
+    k: &Kernel,
+    brep: Option<&Brep>,
+    env: &FromBrepEnv<'_>,
+    ascii: bool,
+) -> Result<Vec<u8>> {
     let Some(brep) = brep else {
         return Err(status(OP_WRITE_BREP, SM_ERR_INVALID_INPUT));
     };
@@ -174,7 +206,9 @@ pub fn add_curve_output_slots<T>(curves: &mut Vec<Option<T>>, additional: u64) -
         return Err(status(OP_SLOTS, SM_ERR_OUT_OF_MEMORY));
     }
     let n = usize::try_from(additional).map_err(|_| status(OP_SLOTS, SM_ERR_OUT_OF_MEMORY))?;
-    curves.try_reserve_exact(n).map_err(|_| status(OP_SLOTS, SM_ERR_OUT_OF_MEMORY))?;
+    curves
+        .try_reserve_exact(n)
+        .map_err(|_| status(OP_SLOTS, SM_ERR_OUT_OF_MEMORY))?;
     curves.resize_with(curves.len() + n, || None);
     Ok(())
 }
@@ -202,11 +236,19 @@ mod tests {
             EntityRef::Vertex(x) => (16021, x.index()),
             _ => (16000, 0),
         };
-        ObjectRef { type_code, key: ObjectKey(((type_code as u64) << 32) | u64::from(i)) }
+        ObjectRef {
+            type_code,
+            key: ObjectKey(((type_code as u64) << 32) | u64::from(i)),
+        }
     }
 
     fn empty_part() -> Part {
-        Part { curves: Vec::new(), surfaces: Vec::new(), boolean_tree_nodes: Vec::new(), breps: Vec::new() }
+        Part {
+            curves: Vec::new(),
+            surfaces: Vec::new(),
+            boolean_tree_nodes: Vec::new(),
+            breps: Vec::new(),
+        }
     }
 
     #[test]
@@ -214,15 +256,29 @@ mod tests {
         let mut k = Kernel::default();
         let mut attributes = AttributeStore::default();
         let mut records = NotifyRecords::new();
-        let mut env = TopologyEnv { all_attributes: &[], attributes: &mut attributes, key_of: &key_of, records: &mut records, next_key: 1 << 50 };
+        let mut env = TopologyEnv {
+            all_attributes: &[],
+            attributes: &mut attributes,
+            key_of: &key_of,
+            records: &mut records,
+            next_key: 1 << 50,
+        };
         let r = read_brep_from_file(&mut k, None, true, false, &mut env);
         assert_eq!(code(&r), Some(SM_ERR_INVALID_INPUT));
-        assert_eq!(code(&turn_to_nurbs(&mut k, None)), Some(SM_ERR_INVALID_INPUT));
+        assert_eq!(
+            code(&turn_to_nurbs(&mut k, None)),
+            Some(SM_ERR_INVALID_INPUT)
+        );
 
         let mut store = AttributeStore::default();
         let mut part_records = NotifyRecords::new();
         let part_key = |_: usize, e: EntityRef| key_of(e);
-        let mut part_env = PartEnv { attributes: &mut store, key_of: &part_key, records: &mut part_records, next_key: 1 << 60 };
+        let mut part_env = PartEnv {
+            attributes: &mut store,
+            key_of: &part_key,
+            records: &mut part_records,
+            next_key: 1 << 60,
+        };
         let mut out = empty_part();
         let r = read_part_from_file(&mut k, None, true, &mut out, &mut part_env);
         assert_eq!(code(&r), Some(SM_ERR_INVALID_INPUT));

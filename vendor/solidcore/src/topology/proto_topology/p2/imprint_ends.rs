@@ -1,5 +1,5 @@
 //! Not upstream: fitting an intersection edge's ends to its proto vertices before
-//! `SmEdgeDefinition::Imprint` makes the edge (the upstream fork's changes, opt-in).
+//! `SmEdgeDefinition::Imprint` makes the edge (the SolidCraft fork's changes, opt-in).
 //!
 //! A cylinder minus a screw-swept thread groove crosses the shaft's rim at a grazing angle
 //! (3 degrees for an M33x3.5 external or an M10x1.5 internal thread), so where the groove
@@ -87,14 +87,18 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         }
         for (at_end, (vtx1, vtx2)) in [false, true].into_iter().zip(final_vertices) {
             let pv = if at_end { end_pv } else { start_pv };
-            let proto = self.proto_vertex(pv).ok_or(dangling("proto vertex is deleted"))?;
+            let proto = self
+                .proto_vertex(pv)
+                .ok_or(dangling("proto vertex is deleted"))?;
             let mut one_vertex = true;
             for &vd in proto.vertex_definitions() {
                 if !one_vertex {
                     break;
                 }
                 // A deleted definition is no vertex (the fork reads a live pointer).
-                one_vertex = self.vertex_def(vd).is_some_and(|v| v.final_vertex(1) == Some(vtx1) && v.final_vertex(2) == Some(vtx2));
+                one_vertex = self.vertex_def(vd).is_some_and(|v| {
+                    v.final_vertex(1) == Some(vtx1) && v.final_vertex(2) == Some(vtx2)
+                });
             }
             let pv_pos = if one_vertex {
                 proto.position()
@@ -108,15 +112,23 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
             };
             let d = self.ed_ref(ed)?;
             let interval = d.xsect_interval();
-            let end_param = if at_end { interval.max() } else { interval.min() };
-            let Some(end_pt) = ignore_soft(curve_of(&*brep, d.xsect_curve_3d())?.evaluate_point(k, end_param))? else {
+            let end_param = if at_end {
+                interval.max()
+            } else {
+                interval.min()
+            };
+            let Some(end_pt) =
+                ignore_soft(curve_of(&*brep, d.xsect_curve_3d())?.evaluate_point(k, end_param))?
+            else {
                 continue;
             };
             let gap = end_pt.distance(pv_pos);
             if !(gap > EFF_ZERO * (1.0 + end_pt.max_dimension())) {
                 continue;
             }
-            if k.fixes.imprint_extends_edge_to_proto_vertex && self.extend_end_to_proto_vertex(k, brep, ed, at_end, pv_pos, end_pt, gap)? {
+            if k.fixes.imprint_extends_edge_to_proto_vertex
+                && self.extend_end_to_proto_vertex(k, brep, ed, at_end, pv_pos, end_pt, gap)?
+            {
                 continue;
             }
             if k.fixes.imprint_trims_edge_to_proto_vertex {
@@ -142,17 +154,38 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         let d = self.ed_ref(ed)?;
         let interval = d.xsect_interval();
         let tol = d.raw_tolerance();
-        let end_param = if at_end { interval.max() } else { interval.min() };
+        let end_param = if at_end {
+            interval.max()
+        } else {
+            interval.min()
+        };
         let curve = curve_of(&*brep, d.xsect_curve_3d())?;
-        let Some(dropped) = ignore_soft(curve.drop_point(k, &interval, pv_pos, None, tol, Some(end_param), SolverOperation::Minimize))? else {
+        let Some(dropped) = ignore_soft(curve.drop_point(
+            k,
+            &interval,
+            pv_pos,
+            None,
+            tol,
+            Some(end_param),
+            SolverOperation::Minimize,
+        ))?
+        else {
             return Ok(());
         };
-        if !dropped.success || !(dropped.distance < gap) || !(dropped.distance <= tol) || !interval.contains_value(dropped.parameter, -EFF_ZERO) {
+        if !dropped.success
+            || !(dropped.distance < gap)
+            || !(dropped.distance <= tol)
+            || !interval.contains_value(dropped.parameter, -EFF_ZERO)
+        {
             return Ok(());
         }
         let param = dropped.parameter;
         let mut trimmed = interval;
-        let moved = if at_end { trimmed.set_max(param) } else { trimmed.set_min(param) };
+        let moved = if at_end {
+            trimmed.set_max(param)
+        } else {
+            trimmed.set_min(param)
+        };
         if moved.is_err() && k.fixes.ssi_proto_topology_statuses_pass_on {
             // fork bcc6f01: `SER( sTrimmed.SetMin/SetMax(dParam) )`
             return moved;
@@ -205,7 +238,11 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         let d = self.ed_ref(ed)?;
         let interval = d.xsect_interval();
         let tol = d.raw_tolerance();
-        let end_param = if at_end { interval.max() } else { interval.min() };
+        let end_param = if at_end {
+            interval.max()
+        } else {
+            interval.min()
+        };
         let curve = curve_of(&*brep, d.xsect_curve_3d())?;
         let natural_end = |c: &Curve| {
             let n = c.natural_interval();
@@ -222,7 +259,9 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         }
 
         // The vertex must be ahead of the end along the tangent.
-        let Some(tangent) = ignore_soft(curve.evaluate(k, end_param, 1, at_end, false))?.and_then(|v| v.get(1).copied()) else {
+        let Some(tangent) = ignore_soft(curve.evaluate(k, end_param, 1, at_end, false))?
+            .and_then(|v| v.get(1).copied())
+        else {
             return Ok(false);
         };
         let speed2 = tangent.length_squared();
@@ -233,28 +272,54 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         if !at_end {
             ahead = -ahead;
         }
-        if !(ahead > EFF_ZERO * (1.0 + end_param.abs())) || !(ahead <= MAX_EXTENSION_FRACTION * interval.length()) {
+        if !(ahead > EFF_ZERO * (1.0 + end_param.abs()))
+            || !(ahead <= MAX_EXTENSION_FRACTION * interval.length())
+        {
             return Ok(false);
         }
 
         // The 3d curve continued twice as far, and the parameter on it nearest the vertex.
-        let far = if at_end { end_param + 2.0 * ahead } else { end_param - 2.0 * ahead };
+        let far = if at_end {
+            end_param + 2.0 * ahead
+        } else {
+            end_param - 2.0 * ahead
+        };
         let Some(far_curve) = extended_curve(k, curve, at_end, far) else {
             return Ok(false);
         };
         let mut far_interval = Extent1d::new();
-        if far_interval.set_min_max(end_param.min(far), end_param.max(far)).is_err() {
+        if far_interval
+            .set_min_max(end_param.min(far), end_param.max(far))
+            .is_err()
+        {
             return Ok(false);
         }
-        let guess = if at_end { end_param + ahead } else { end_param - ahead };
-        let Some(dropped) = ignore_soft(far_curve.drop_point(k, &far_interval, pv_pos, None, tol, Some(guess), SolverOperation::Minimize))? else {
+        let guess = if at_end {
+            end_param + ahead
+        } else {
+            end_param - ahead
+        };
+        let Some(dropped) = ignore_soft(far_curve.drop_point(
+            k,
+            &far_interval,
+            pv_pos,
+            None,
+            tol,
+            Some(guess),
+            SolverOperation::Minimize,
+        ))?
+        else {
             return Ok(false);
         };
         let new_param = dropped.parameter;
         if !dropped.success
             || !(dropped.distance < gap)
             || !(dropped.distance <= tol)
-            || !(if at_end { new_param > end_param } else { new_param < end_param })
+            || !(if at_end {
+                new_param > end_param
+            } else {
+                new_param < end_param
+            })
         {
             return Ok(false);
         }
@@ -278,15 +343,22 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         };
         for (uv, which) in new_uv.iter().zip([1, 2]) {
             let Some(uv) = uv else { continue };
-            let face =
-                d.src_topo(which).filter(|_| d.src_topo_type(which) == PointClassType::Face).filter(|o| o.class_kind() == ClassObjectKind::Face);
-            let Some(surface) = face.and_then(|f| brep.face_surface(f)).flatten().and_then(|s| brep.surface(s)) else {
+            let face = d
+                .src_topo(which)
+                .filter(|_| d.src_topo_type(which) == PointClassType::Face)
+                .filter(|o| o.class_kind() == ClassObjectKind::Face);
+            let Some(surface) = face
+                .and_then(|f| brep.face_surface(f))
+                .flatten()
+                .and_then(|s| brep.surface(s))
+            else {
                 return Ok(false);
             };
             let Some(p) = ignore_soft(uv.evaluate_point(k, new_param))? else {
                 return Ok(false);
             };
-            let Some(on_face) = ignore_soft(surface.evaluate_point(k, Point2::new(p.x, p.y)))? else {
+            let Some(on_face) = ignore_soft(surface.evaluate_point(k, Point2::new(p.x, p.y)))?
+            else {
                 return Ok(false);
             };
             if !(on_face.distance(new_end_pt) <= tol) {
@@ -295,7 +367,11 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         }
 
         let mut ivl = interval;
-        let set = if at_end { ivl.set_max(new_param) } else { ivl.set_min(new_param) };
+        let set = if at_end {
+            ivl.set_max(new_param)
+        } else {
+            ivl.set_min(new_param)
+        };
         if set.is_err() {
             return Ok(false);
         }
@@ -314,10 +390,14 @@ impl<O: ClassObject> ProtoTopologyManager<O> {
         interval: Extent1d,
     ) -> Result<()> {
         let null = || dangling("curve store is full");
-        let h3 = new_3d.map(|c| brep.insert_curve(c).ok_or_else(null)).transpose()?;
+        let h3 = new_3d
+            .map(|c| brep.insert_curve(c).ok_or_else(null))
+            .transpose()?;
         let mut huv = [None, None];
         for (slot, c) in huv.iter_mut().zip(new_uv) {
-            *slot = c.map(|c| brep.insert_curve(c).ok_or_else(null)).transpose()?;
+            *slot = c
+                .map(|c| brep.insert_curve(c).ok_or_else(null))
+                .transpose()?;
         }
         let d = self.ed_mut(ed)?;
         if let Some(h) = h3 {
@@ -355,7 +435,11 @@ fn extended_curve(k: &Kernel, curve: &Curve, at_end: bool, new_end: f64) -> Opti
         _ => return None,
     };
     let natural = src.natural_interval();
-    if if at_end { !(new_end > natural.max()) } else { !(new_end < natural.min()) } {
+    if if at_end {
+        !(new_end > natural.max())
+    } else {
+        !(new_end < natural.min())
+    } {
         return None;
     }
     let mut copy = src.copy();
@@ -392,7 +476,11 @@ fn extended_curve(k: &Kernel, curve: &Curve, at_end: bool, new_end: f64) -> Opti
         return None;
     }
     // The segment over [a, b] in Bezier form, homogeneous; s = the new end on its [0, 1].
-    let (a, b) = if at_end { (*knots.get(num - 2)?, *knots.get(num - 1)?) } else { (*knots.first()?, *knots.get(1)?) };
+    let (a, b) = if at_end {
+        (*knots.get(num - 2)?, *knots.get(num - 1)?)
+    } else {
+        (*knots.first()?, *knots.get(1)?)
+    };
     if !(b - a > 0.0) {
         return None;
     }
@@ -465,7 +553,12 @@ fn extended_curve(k: &Kernel, curve: &Curve, at_end: bool, new_end: f64) -> Opti
 /// interval. The new curve takes `nurb` as its NURB, so its parameter is the continued
 /// one; it must evaluate as `nurb` does at nine points from end to end, or this is
 /// `None`, as for any other kind and an inside-out line.
-fn analytic_of_continued_nurb(k: &Kernel, curve: &Curve, at_end: bool, nurb: &BSplineCurve) -> Option<Curve> {
+fn analytic_of_continued_nurb(
+    k: &Kernel,
+    curve: &Curve,
+    at_end: bool,
+    nurb: &BSplineCurve,
+) -> Option<Curve> {
     use crate::curve::ellipse::EllipseOptions;
     let nat = nurb.natural_interval();
     let start = nurb.evaluate_point(nat.min()).ok()?;
@@ -480,10 +573,16 @@ fn analytic_of_continued_nurb(k: &Kernel, curve: &Curve, at_end: bool, nurb: &BS
             // angle's way.
             let at_max = at_end != inside_out;
             let d = (if at_end { end } else { start }) - pos.origin();
-            let ang = crate::math::rad_to_deg((d.dot(pos.y_axis()) / e.y_radius()).atan2(d.dot(pos.x_axis()) / e.x_radius()));
+            let ang = crate::math::rad_to_deg(
+                (d.dot(pos.y_axis()) / e.y_radius()).atan2(d.dot(pos.x_axis()) / e.x_radius()),
+            );
             let old = if at_max { dom.max() } else { dom.min() };
             let delta = ieee_remainder(ang - old, 360.0);
-            if if at_max { !(delta > 0.0) } else { !(delta < 0.0) } {
+            if if at_max {
+                !(delta > 0.0)
+            } else {
+                !(delta < 0.0)
+            } {
                 return None;
             }
             let mut new_dom = dom;
@@ -493,20 +592,45 @@ fn analytic_of_continued_nurb(k: &Kernel, curve: &Curve, at_end: bool, nurb: &BS
                 new_dom.set_min(old + delta).ok()?;
             }
             let max_dom = e.max_analytic_domain();
-            if !(new_dom.length() <= 360.0) || !(new_dom.min() >= max_dom.min()) || !(new_dom.max() <= max_dom.max()) {
+            if !(new_dom.length() <= 360.0)
+                || !(new_dom.min() >= max_dom.min())
+                || !(new_dom.max() <= max_dom.max())
+            {
                 return None;
             }
-            let opts = EllipseOptions { dim: curve.dim(), nurb: Some(nurb), inside_out };
+            let opts = EllipseOptions {
+                dim: curve.dim(),
+                nurb: Some(nurb),
+                inside_out,
+            };
             let made = if e.is_circle_class() {
-                crate::curve::ellipse::Ellipse::new_circle(k, pos.origin(), pos.x_axis(), pos.y_axis(), new_dom, e.x_radius(), &opts)
+                crate::curve::ellipse::Ellipse::new_circle(
+                    k,
+                    pos.origin(),
+                    pos.x_axis(),
+                    pos.y_axis(),
+                    new_dom,
+                    e.x_radius(),
+                    &opts,
+                )
             } else {
-                crate::curve::ellipse::Ellipse::new(k, pos.origin(), pos.x_axis(), pos.y_axis(), new_dom, e.x_radius(), e.y_radius(), &opts)
+                crate::curve::ellipse::Ellipse::new(
+                    k,
+                    pos.origin(),
+                    pos.x_axis(),
+                    pos.y_axis(),
+                    new_dom,
+                    e.x_radius(),
+                    e.y_radius(),
+                    &opts,
+                )
             };
             Curve::from(made.ok()?)
         }
-        CurveKind::Line(line) if !line.inside_out() => {
-            Curve::from(crate::curve::line::Line::create_line_segment(curve.dim(), start, end, Some(&nat)).ok()?)
-        }
+        CurveKind::Line(line) if !line.inside_out() => Curve::from(
+            crate::curve::line::Line::create_line_segment(curve.dim(), start, end, Some(&nat))
+                .ok()?,
+        ),
         _ => return None,
     };
 
@@ -515,7 +639,9 @@ fn analytic_of_continued_nurb(k: &Kernel, curve: &Curve, at_end: bool, nurb: &BS
     if !are_same(kind_nat.min(), nat.min()) || !are_same(kind_nat.max(), nat.max()) {
         return None;
     }
-    let zero = ANALYTIC_TOL_SCALE * EFF_ZERO * (1.0 + crate::math::max2(start.max_dimension(), end.max_dimension()));
+    let zero = ANALYTIC_TOL_SCALE
+        * EFF_ZERO
+        * (1.0 + crate::math::max2(start.max_dimension(), end.max_dimension()));
     for ii in 0..=8_u32 {
         let t = nat.evaluate(f64::from(ii) / 8.0);
         let on_nurb = nurb.evaluate_point(t).ok()?;
@@ -594,10 +720,19 @@ mod tests {
         for at_end in [true, false] {
             let (end, new_end) = if at_end { (3.0, 3.0 + h) } else { (0.0, -h) };
             let new = extended_curve(&k, &old, at_end, new_end).unwrap();
-            assert_eq!(new.natural_interval().max(), if at_end { new_end } else { 3.0 });
-            assert_eq!(new.natural_interval().min(), if at_end { 0.0 } else { new_end });
+            assert_eq!(
+                new.natural_interval().max(),
+                if at_end { new_end } else { 3.0 }
+            );
+            assert_eq!(
+                new.natural_interval().min(),
+                if at_end { 0.0 } else { new_end }
+            );
             for t in [0.0, 0.4, 1.0, 1.7, 2.5, 3.0] {
-                let (a, b) = (old.evaluate_point(&k, t).unwrap(), new.evaluate_point(&k, t).unwrap());
+                let (a, b) = (
+                    old.evaluate_point(&k, t).unwrap(),
+                    new.evaluate_point(&k, t).unwrap(),
+                );
                 assert!(a.distance(b) < 1e-12, "t = {t}: {a:?} vs {b:?}");
             }
             let d = old.evaluate(&k, end, 3, at_end, false).unwrap();
@@ -621,7 +756,10 @@ mod tests {
             Vec3::Y,
             Extent1d::from_min_max(from, from + 90.0),
             2.0,
-            &crate::curve::ellipse::EllipseOptions { inside_out, ..Default::default() },
+            &crate::curve::ellipse::EllipseOptions {
+                inside_out,
+                ..Default::default()
+            },
         )
         .unwrap();
         Curve::from(e)
@@ -643,7 +781,8 @@ mod tests {
                 assert!(extended_curve(&k, &old, at_end, new_end).is_none());
 
                 k.fixes.imprint_extension_keeps_analytic_curve = true;
-                let new = extended_curve(&k, &old, at_end, new_end).unwrap_or_else(|| panic!("inside_out {inside_out} at_end {at_end}"));
+                let new = extended_curve(&k, &old, at_end, new_end)
+                    .unwrap_or_else(|| panic!("inside_out {inside_out} at_end {at_end}"));
                 let CurveKind::Ellipse(e) = new.kind() else {
                     panic!("not a circle: {}", new.class_string());
                 };
@@ -661,7 +800,10 @@ mod tests {
                     assert!(dom.max() > 100.0, "{dom:?}");
                 }
                 let new_nat = new.natural_interval();
-                assert!(are_same(if at_end { new_nat.max() } else { new_nat.min() }, new_end));
+                assert!(are_same(
+                    if at_end { new_nat.max() } else { new_nat.min() },
+                    new_end
+                ));
                 // On the circle, and the old curve over the old interval.
                 for i in 0..=10 {
                     let t = new_nat.evaluate(f64::from(i) / 10.0);
@@ -671,7 +813,10 @@ mod tests {
                 }
                 for i in 0..=10 {
                     let t = nat.evaluate(f64::from(i) / 10.0);
-                    let (a, b) = (old.evaluate_point(&k, t).unwrap(), new.evaluate_point(&k, t).unwrap());
+                    let (a, b) = (
+                        old.evaluate_point(&k, t).unwrap(),
+                        new.evaluate_point(&k, t).unwrap(),
+                    );
                     assert!(a.distance(b) < 1e-12, "t = {t}: {a:?} vs {b:?}");
                 }
             }

@@ -3,7 +3,7 @@
 //! ([`Surface::side_diameter`]), how far a surface runs across a side
 //! ([`Surface::length_across_side`]).
 //!
-//! Not upstream: the operations upstream fork composed over the kernel, moved into it so the
+//! Not upstream: the operations SolidCraft composed over the kernel, moved into it so the
 //! modelling layer computes no geometry (docs/layers.md §1). Each query returns its value with
 //! a certified enclosure and decides nothing itself (owner rule 13564): the caller compares
 //! the enclosure with its tolerance.
@@ -142,7 +142,10 @@ impl Bracket {
     /// `value` with a rounding bound `bound` either side.
     #[must_use]
     pub fn about(value: f64, bound: f64) -> Self {
-        Self { lower: value - bound, upper: value + bound }
+        Self {
+            lower: value - bound,
+            upper: value + bound,
+        }
     }
 }
 
@@ -183,9 +186,19 @@ struct Window {
 }
 
 impl Window {
-    fn of(nurb: &crate::nurbs::srf_basic::Surface, along_u: bool, fixed: f64, from: f64, to: f64) -> Self {
+    fn of(
+        nurb: &crate::nurbs::srf_basic::Surface,
+        along_u: bool,
+        fixed: f64,
+        from: f64,
+        to: f64,
+    ) -> Self {
         let (p, q) = nurb.degrees();
-        let (held, along, dp, dq) = if along_u { (nurb.v_knots(), nurb.u_knots(), p, q) } else { (nurb.u_knots(), nurb.v_knots(), q, p) };
+        let (held, along, dp, dq) = if along_u {
+            (nurb.v_knots(), nurb.u_knots(), p, q)
+        } else {
+            (nurb.u_knots(), nurb.v_knots(), q, p)
+        };
         let (a, b) = (from.min(to), from.max(to));
         Self {
             along_u,
@@ -234,7 +247,11 @@ fn heaviest_column(nurb: &crate::nurbs::srf_basic::Surface, window: &Window) -> 
 /// # Errors
 ///
 /// `InvalidInput` for a weight not positive or a resolution not finite.
-fn resolution_of(nurb: &crate::nurbs::srf_basic::Surface, window: &Window, op: &'static str) -> Result<f64> {
+fn resolution_of(
+    nurb: &crate::nurbs::srf_basic::Surface,
+    window: &Window,
+    op: &'static str,
+) -> Result<f64> {
     let (p, q) = nurb.degrees();
     let dp = if window.along_u { p } else { q };
     let mut m = 0.0_f64;
@@ -255,7 +272,10 @@ fn resolution_of(nurb: &crate::nurbs::srf_basic::Surface, window: &Window, op: &
     if res.is_finite() {
         Ok(res)
     } else {
-        Err(SolidError::invalid_input(op, "the net's resolution is not bounded"))
+        Err(SolidError::invalid_input(
+            op,
+            "the net's resolution is not bounded",
+        ))
     }
 }
 
@@ -278,7 +298,13 @@ fn resolution_of(nurb: &crate::nurbs::srf_basic::Surface, window: &Window, op: &
 /// # Errors
 ///
 /// `SM_ERR` for a form without a NURBS net; those of the net.
-fn differenced(form: &BSplineSurface, window: &Window, s: usize, c: Vec3, op: &'static str) -> Result<(BSplineSurface, f64)> {
+fn differenced(
+    form: &BSplineSurface,
+    window: &Window,
+    s: usize,
+    c: Vec3,
+    op: &'static str,
+) -> Result<(BSplineSurface, f64)> {
     let nurb = form.gw_nurb().ok_or_else(|| SolidError::sm_err(op))?;
     let cpts = nurb.cpts();
     let size = c.x.abs().max(c.y.abs()).max(c.z.abs());
@@ -289,17 +315,27 @@ fn differenced(form: &BSplineSurface, window: &Window, s: usize, c: Vec3, op: &'
         let mut out = Vec::new();
         for (j, p) in row.iter().enumerate() {
             let (ri, rj) = if window.along_u { (s, j) } else { (i, s) };
-            let r = cpts.get(ri).and_then(|row| row.get(rj)).ok_or_else(|| SolidError::port_invariant(op, "a column past the net"))?;
+            let r = cpts
+                .get(ri)
+                .and_then(|row| row.get(rj))
+                .ok_or_else(|| SolidError::port_invariant(op, "a column past the net"))?;
             let (d, dh, dw) = if p.w == NOW || r.w == NOW {
                 if p.w != r.w {
-                    return Err(SolidError::invalid_input(op, "the net mixes rational and polynomial points"));
+                    return Err(SolidError::invalid_input(
+                        op,
+                        "the net mixes rational and polynomial points",
+                    ));
                 }
                 let dh = [p.x - r.x, p.y - r.y, p.z - r.z];
                 (dh, dh, 0.0)
             } else {
                 let dw = p.w - r.w;
                 let dh = [p.x - r.x, p.y - r.y, p.z - r.z];
-                ([dh[0] - c.x * dw, dh[1] - c.y * dw, dh[2] - c.z * dw], dh, dw)
+                (
+                    [dh[0] - c.x * dw, dh[1] - c.y * dw, dh[2] - c.z * dw],
+                    dh,
+                    dw,
+                )
             };
             if window.keeps(i, j) {
                 for (x, y) in d.iter().zip(dh) {
@@ -313,7 +349,10 @@ fn differenced(form: &BSplineSurface, window: &Window, s: usize, c: Vec3, op: &'
     let (p, q) = nurb.degrees();
     let out = Net::new(net, p, q, nurb.u_knots().to_vec(), nurb.v_knots().to_vec())?;
     if !shift.is_finite() {
-        return Err(SolidError::invalid_input(op, "the net's differences are not bounded"));
+        return Err(SolidError::invalid_input(
+            op,
+            "the net's differences are not bounded",
+        ));
     }
     Ok((BSplineSurface::from_gw_nurb(&out), shift))
 }
@@ -325,7 +364,11 @@ type Piece = Vec<[f64; 4]>;
 /// defined: 0 for a B-spline, a ball patch's net and an analytic kind's NURBS form (the
 /// exact class, proved by [`AnalyticSupport::check`] first: a form off its label is
 /// refused); a procedural blend's stored bound for its net.
-fn form_of<'a>(k: &Kernel, s: &'a Surface, op: &'static str) -> Result<(Cow<'a, BSplineSurface>, f64)> {
+fn form_of<'a>(
+    k: &Kernel,
+    s: &'a Surface,
+    op: &'static str,
+) -> Result<(Cow<'a, BSplineSurface>, f64)> {
     let bound = match s.kind() {
         SurfaceKind::ProceduralBlend(pb) => pb.def.bound,
         _ => 0.0,
@@ -334,8 +377,8 @@ fn form_of<'a>(k: &Kernel, s: &'a Surface, op: &'static str) -> Result<(Cow<'a, 
     if AnalyticSupport::of(s).is_some() {
         AnalyticSupport::check(k, s)?;
     }
-    let form =
-        crate::blend::fillet_section::station::as_b_spline(k, s)?.ok_or_else(|| SolidError::invalid_input(op, "the surface has no NURBS form"))?;
+    let form = crate::blend::fillet_section::station::as_b_spline(k, s)?
+        .ok_or_else(|| SolidError::invalid_input(op, "the surface has no NURBS form"))?;
     Ok((form, bound))
 }
 
@@ -371,10 +414,23 @@ struct Rounding {
 /// `i` from its start group's last index, the one before it for its first points, to `p`
 /// past it; the iso's extraction the knots within `q` of its span).
 fn knot_window(kv: &[f64], a: f64, b: f64, margin: usize) -> (f64, f64) {
-    let lo = kv.iter().position(|&x| x > a).unwrap_or(kv.len()).saturating_sub(margin);
-    let hi = kv.iter().rposition(|&x| x < b).unwrap_or(0).saturating_add(margin);
+    let lo = kv
+        .iter()
+        .position(|&x| x > a)
+        .unwrap_or(kv.len())
+        .saturating_sub(margin);
+    let hi = kv
+        .iter()
+        .rposition(|&x| x < b)
+        .unwrap_or(0)
+        .saturating_add(margin);
     let (mut kmax, mut smin) = (0.0_f64, f64::INFINITY);
-    let window: Vec<f64> = kv.iter().enumerate().filter(|&(i, _)| i >= lo && i <= hi).map(|(_, &x)| x).collect();
+    let window: Vec<f64> = kv
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i >= lo && i <= hi)
+        .map(|(_, &x)| x)
+        .collect();
     for (&x, &y) in window.iter().zip(window.iter().skip(1)) {
         kmax = kmax.max(x.abs()).max(y.abs());
         if y > x {
@@ -420,8 +476,16 @@ fn extraction_window(kv: &[f64], t: f64, q: usize) -> (f64, f64) {
 fn decomposed_window(kv: &[f64], a: f64, b: f64, p: usize) -> (f64, f64) {
     let margin = p.saturating_add(2);
     let (kmax, _) = knot_window(kv, a, b, margin);
-    let lo = kv.iter().position(|&x| x > a).unwrap_or(kv.len()).saturating_sub(margin);
-    let hi = kv.iter().rposition(|&x| x < b).unwrap_or(0).saturating_add(margin);
+    let lo = kv
+        .iter()
+        .position(|&x| x > a)
+        .unwrap_or(kv.len())
+        .saturating_sub(margin);
+    let hi = kv
+        .iter()
+        .rposition(|&x| x < b)
+        .unwrap_or(0)
+        .saturating_add(margin);
     // the distinct knots in the window with their multiplicities in the whole vector
     let mut groups: Vec<(f64, usize)> = Vec::new();
     for (i, &x) in kv.iter().enumerate() {
@@ -464,10 +528,21 @@ impl Rounding {
     /// (`(t - u_i) / (u_(i+p) - u_i)`, i from the segment's start index), and the iso's
     /// extraction at `fixed` the knots within `q` of it. A span far from the pieces (a sliver
     /// at the net's other end) does not touch them.
-    fn local(form: &BSplineSurface, window: &Window, fixed: f64, from: f64, to: f64, op: &'static str) -> Result<Self> {
+    fn local(
+        form: &BSplineSurface,
+        window: &Window,
+        fixed: f64,
+        from: f64,
+        to: f64,
+        op: &'static str,
+    ) -> Result<Self> {
         let nurb = form.gw_nurb().ok_or_else(|| SolidError::sm_err(op))?;
         let (p, q) = nurb.degrees();
-        let (held, along, dp, dq) = if window.along_u { (nurb.v_knots(), nurb.u_knots(), p, q) } else { (nurb.u_knots(), nurb.v_knots(), q, p) };
+        let (held, along, dp, dq) = if window.along_u {
+            (nurb.v_knots(), nurb.u_knots(), p, q)
+        } else {
+            (nurb.u_knots(), nurb.v_knots(), q, p)
+        };
         let (a, b) = (from.min(to), from.max(to));
         // each direction's coefficients read its own knots and parameters
         let (k1, s1) = decomposed_window(along, a, b, dp);
@@ -497,16 +572,30 @@ impl Rounding {
 
     /// The rounding of a net whose coefficients' knots and parameters are at most `ratio`
     /// times the least span they divide by (`K / S`).
-    fn with_ratio(nurb: &crate::nurbs::srf_basic::Surface, ratio: f64, op: &'static str) -> Result<Self> {
+    fn with_ratio(
+        nurb: &crate::nurbs::srf_basic::Surface,
+        ratio: f64,
+        op: &'static str,
+    ) -> Result<Self> {
         Self::with_ratio_in(nurb, ratio, op, &|_, _| true)
     }
 
     /// [`Rounding::with_ratio`] over the control points `keep` names (`[i along u][j along
     /// v]`): the pieces' points are combinations of those alone.
-    fn with_ratio_in(nurb: &crate::nurbs::srf_basic::Surface, ratio: f64, op: &'static str, keep: &dyn Fn(usize, usize) -> bool) -> Result<Self> {
+    fn with_ratio_in(
+        nurb: &crate::nurbs::srf_basic::Surface,
+        ratio: f64,
+        op: &'static str,
+        keep: &dyn Fn(usize, usize) -> bool,
+    ) -> Result<Self> {
         let (mut h, mut wmin, mut wmax) = (0.0_f64, f64::INFINITY, 0.0_f64);
         for (i, row) in nurb.rows().enumerate() {
-            for c in row.iter().enumerate().filter(|&(j, _)| keep(i, j)).map(|(_, c)| c) {
+            for c in row
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| keep(i, j))
+                .map(|(_, c)| c)
+            {
                 let w = if c.w == NOW { 1.0 } else { c.w };
                 if w.is_nan() || w <= 0.0 {
                     return Err(SolidError::invalid_input(op, "a weight is not positive"));
@@ -519,9 +608,17 @@ impl Rounding {
         let level = gamma(3) * (1.0 + 6.0 * ratio) * 2.0;
         let scale = h * wmax / (wmin * wmin);
         if level.is_finite() && scale.is_finite() {
-            Ok(Self { level, scale, homogeneous: h, weights: wmax })
+            Ok(Self {
+                level,
+                scale,
+                homogeneous: h,
+                weights: wmax,
+            })
         } else {
-            Err(SolidError::invalid_input(op, "the net's rounding is not bounded"))
+            Err(SolidError::invalid_input(
+                op,
+                "the net's rounding is not bounded",
+            ))
         }
     }
 
@@ -619,16 +716,18 @@ impl PieceBounds {
         let cut = (sqrt3 * cut_h + m * cut_w) / low * slack;
         let point = (sqrt3 * made + m * made_w) / low * slack;
         let w1 = (variation + 2.0 * p * made_w) * slack;
-        let fixed = (2.0 * p * sqrt3 * made + (m + point) * 2.0 * p * made_w + point * w1) / low * slack;
+        let fixed =
+            (2.0 * p * sqrt3 * made + (m + point) * 2.0 * p * made_w + point * w1) / low * slack;
         let per_length = made_w / low * slack;
         let inverse_weight = (w1 / (low * low)).min(p / low) * slack;
-        (cut.is_finite() && fixed.is_finite() && inverse_weight.is_finite() && per_length < 0.5).then_some(Self {
-            p,
-            cut,
-            fixed,
-            per_length,
-            inverse_weight,
-        })
+        (cut.is_finite() && fixed.is_finite() && inverse_weight.is_finite() && per_length < 0.5)
+            .then_some(Self {
+                p,
+                cut,
+                fixed,
+                per_length,
+                inverse_weight,
+            })
     }
 
     /// The bound on the length's move from the piece's rounding, `length` an upper bound
@@ -666,7 +765,11 @@ fn cut(piece: &[[f64; 4]], lo: f64, hi: f64) -> Piece {
             r
         }
     };
-    let mut c = if hi < 1.0 { split(piece, hi, true) } else { piece.to_vec() };
+    let mut c = if hi < 1.0 {
+        split(piece, hi, true)
+    } else {
+        piece.to_vec()
+    };
     if lo > 0.0 {
         c = split(&c, lo / hi, false);
     }
@@ -676,19 +779,47 @@ fn cut(piece: &[[f64; 4]], lo: f64, hi: f64) -> Piece {
 /// The Bezier pieces of the iso curve of `form` at `fixed` (constant v when `along_u`, else
 /// constant u) between the parameters `from` and `to`, in order from `from`, and how many
 /// rounding levels made them.
-fn iso_pieces(k: &Kernel, form: &BSplineSurface, along_u: bool, fixed: f64, from: f64, to: f64) -> Result<(Vec<Piece>, usize)> {
-    let param = if along_u { SurfParamType::V } else { SurfParamType::U };
+fn iso_pieces(
+    k: &Kernel,
+    form: &BSplineSurface,
+    along_u: bool,
+    fixed: f64,
+    from: f64,
+    to: f64,
+) -> Result<(Vec<Piece>, usize)> {
+    let param = if along_u {
+        SurfParamType::V
+    } else {
+        SurfParamType::U
+    };
     // within the form's knots, exactly: the iso extraction clamps a parameter outside them
     // (by up to 1e-6) and the pieces would be cut to them, neither said
-    let nurb = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
-    let (held, along) = if along_u { (nurb.v_knots(), nurb.u_knots()) } else { (nurb.u_knots(), nurb.v_knots()) };
+    let nurb = form
+        .gw_nurb()
+        .ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
+    let (held, along) = if along_u {
+        (nurb.v_knots(), nurb.u_knots())
+    } else {
+        (nurb.u_knots(), nurb.v_knots())
+    };
     let inside = |x: f64, k: &[f64]| matches!((k.first(), k.last()), (Some(&a), Some(&b)) if x >= a && x <= b);
     if !(inside(fixed, held) && inside(from, along) && inside(to, along)) {
-        return Err(SolidError::invalid_input(OP_LENGTH, "a parameter is outside the surface's knots"));
+        return Err(SolidError::invalid_input(
+            OP_LENGTH,
+            "a parameter is outside the surface's knots",
+        ));
     }
-    let opts = IsoCurveOptions { domain: None, uv_iso_curve: false };
-    let iso = form.create_iso_parametric_curve(k, param, fixed, opts)?.curve;
-    let nurb = iso.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
+    let opts = IsoCurveOptions {
+        domain: None,
+        uv_iso_curve: false,
+    };
+    let iso = form
+        .create_iso_parametric_curve(k, param, fixed, opts)?
+        .curve;
+    let nurb = iso
+        .nurb
+        .as_ref()
+        .ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
     let (a, b) = if from <= to { (from, to) } else { (to, from) };
     let mut out = Vec::new();
     let mut p = 0;
@@ -701,7 +832,17 @@ fn iso_pieces(k: &Kernel, form: &BSplineSurface, along_u: bool, fixed: f64, from
         if lo.partial_cmp(&hi) != Some(core::cmp::Ordering::Less) {
             continue;
         }
-        let h: Piece = seg.cpts().iter().map(|c| if c.w == NOW { [c.x, c.y, c.z, 1.0] } else { [c.x, c.y, c.z, c.w] }).collect();
+        let h: Piece = seg
+            .cpts()
+            .iter()
+            .map(|c| {
+                if c.w == NOW {
+                    [c.x, c.y, c.z, 1.0]
+                } else {
+                    [c.x, c.y, c.z, c.w]
+                }
+            })
+            .collect();
         out.push(cut(&h, (lo - s0) / (s1 - s0), (hi - s0) / (s1 - s0)));
     }
     if from > to {
@@ -725,7 +866,7 @@ impl Surface {
     ///   pieces cut to the side): a rational curve with positive weights lies in their hull.
     ///   At a pole the row collapses, so the bound is at rounding level.
     /// - **Lower:** the largest distance between the curve's points at the pieces' ends and
-    ///   at the side's middle (upstream fork's three points are among them).
+    ///   at the side's middle (SolidCraft's three points are among them).
     ///
     /// Both are widened by the rounding of making the pieces ([`Rounding`]) and, for a
     /// procedural blend measured on its net, twice its bound.
@@ -737,7 +878,11 @@ impl Surface {
     pub fn side_diameter(&self, k: &Kernel, dom: &Extent2d, side: BoxSide) -> Result<Bracket> {
         let (form, bound) = form_of(k, self, OP_DIAMETER)?;
         let (lo, hi) = (dom.min(), dom.max());
-        let (from, to) = if side.is_u() { (lo.y, hi.y) } else { (lo.x, hi.x) };
+        let (from, to) = if side.is_u() {
+            (lo.y, hi.y)
+        } else {
+            (lo.x, hi.x)
+        };
         let mid = 0.5 * (from + to);
         let fixed = side.at(dom);
         let rounding = Rounding::of(&form, &[fixed, from, to], OP_DIAMETER)?;
@@ -748,10 +893,18 @@ impl Surface {
             pieces.extend(p);
             levels = levels.max(l);
         }
-        let ends: Vec<Vec3> = pieces.iter().flat_map(|p| [p.first(), p.last()]).flatten().map(|h| euclid(*h)).collect();
+        let ends: Vec<Vec3> = pieces
+            .iter()
+            .flat_map(|p| [p.first(), p.last()])
+            .flatten()
+            .map(|h| euclid(*h))
+            .collect();
         let hull: Vec<Vec3> = pieces.iter().flatten().map(|h| euclid(*h)).collect();
         if hull.is_empty() {
-            return Err(SolidError::invalid_input(OP_DIAMETER, "the side has no extent"));
+            return Err(SolidError::invalid_input(
+                OP_DIAMETER,
+                "the side has no extent",
+            ));
         }
         let diameter = |pts: &[Vec3]| {
             let mut d = 0.0_f64;
@@ -764,7 +917,10 @@ impl Surface {
         };
         let e = 2.0 * rounding.point(levels) + 2.0 * bound;
         let (dl, du) = (diameter(&ends), diameter(&hull));
-        Ok(Bracket { lower: (dl * (1.0 - gamma(6)) - e).max(0.0), upper: du * (1.0 + gamma(6)) + e })
+        Ok(Bracket {
+            lower: (dl * (1.0 - gamma(6)) - e).max(0.0),
+            upper: du * (1.0 + gamma(6)) + e,
+        })
     }
 
     /// The length of the iso curve through the middle of side `side` of the box `dom` (in
@@ -816,17 +972,30 @@ impl Surface {
     /// bounds nothing of its definition's), a surface without a NURBS form or with a
     /// weight not positive; `NotConverged` past [`MAX_LEAVES`]; those of the iso
     /// extraction and the decomposition.
-    pub fn length_across_side(&self, k: &Kernel, dom: &Extent2d, side: BoxSide, rel: f64) -> Result<Across> {
+    pub fn length_across_side(
+        &self,
+        k: &Kernel,
+        dom: &Extent2d,
+        side: BoxSide,
+        rel: f64,
+    ) -> Result<Across> {
         if !(rel > 0.0 && rel < 1.0) {
             return Err(SolidError::invalid_input(OP_LENGTH, "rel is not in (0, 1)"));
         }
         if matches!(self.kind(), SurfaceKind::ProceduralBlend(_)) {
-            return Err(SolidError::invalid_input(OP_LENGTH, "a blend's net bounds no length of its definition"));
+            return Err(SolidError::invalid_input(
+                OP_LENGTH,
+                "a blend's net bounds no length of its definition",
+            ));
         }
         let (form, _) = form_of(k, self, OP_LENGTH)?;
         let natural = self.natural_uv_domain_with_nurb(k)?;
         let middle = side.point(dom, 0.5);
-        let (fixed, from) = if side.is_u() { (middle.y, middle.x) } else { (middle.x, middle.y) };
+        let (fixed, from) = if side.is_u() {
+            (middle.y, middle.x)
+        } else {
+            (middle.x, middle.y)
+        };
         let to = match side {
             BoxSide::UMin => natural.min().x,
             BoxSide::UMax => natural.max().x,
@@ -834,10 +1003,21 @@ impl Surface {
             BoxSide::VMax => natural.max().y,
         };
         if from == to {
-            return Ok(Across { enclosure: Bracket { lower: 0.0, upper: 0.0 }, truncation: 0.0, rounding: 0.0, converged: true, resolution: 0.0 });
+            return Ok(Across {
+                enclosure: Bracket {
+                    lower: 0.0,
+                    upper: 0.0,
+                },
+                truncation: 0.0,
+                rounding: 0.0,
+                converged: true,
+                resolution: 0.0,
+            });
         }
         let along_u = side.is_u();
-        let nurb = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
+        let nurb = form
+            .gw_nurb()
+            .ok_or_else(|| SolidError::sm_err(OP_LENGTH))?;
         let window = Window::of(nurb, along_u, fixed, from, to);
         let rational = nurb.is_rational();
         let resolution = resolution_of(nurb, &window, OP_LENGTH)?;
@@ -853,16 +1033,38 @@ impl Surface {
         // ([`differenced`])
         let (c, r) = if rational {
             let rounding = Rounding::local(&form, &window, fixed, from, to, OP_LENGTH)?;
-            let param = if along_u { SurfParamType::V } else { SurfParamType::U };
-            let opts = IsoCurveOptions { domain: None, uv_iso_curve: false };
-            let iso = form.create_iso_parametric_curve(k, param, fixed, opts)?.curve;
-            let cpts = iso.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_LENGTH))?.cpts();
+            let param = if along_u {
+                SurfParamType::V
+            } else {
+                SurfParamType::U
+            };
+            let opts = IsoCurveOptions {
+                domain: None,
+                uv_iso_curve: false,
+            };
+            let iso = form
+                .create_iso_parametric_curve(k, param, fixed, opts)?
+                .curve;
+            let cpts = iso
+                .nurb
+                .as_ref()
+                .ok_or_else(|| SolidError::sm_err(OP_LENGTH))?
+                .cpts();
             let columns = nurb.cpts().len();
-            let columns = if along_u { columns } else { nurb.cpts().first().map_or(0, Vec::len) };
+            let columns = if along_u {
+                columns
+            } else {
+                nurb.cpts().first().map_or(0, Vec::len)
+            };
             if cpts.len() != columns {
-                return Err(SolidError::port_invariant(OP_LENGTH, "the iso curve is not one point a column"));
+                return Err(SolidError::port_invariant(
+                    OP_LENGTH,
+                    "the iso curve is not one point a column",
+                ));
             }
-            let h = cpts.get(s).ok_or_else(|| SolidError::port_invariant(OP_LENGTH, "the reference column past the iso"))?;
+            let h = cpts.get(s).ok_or_else(|| {
+                SolidError::port_invariant(OP_LENGTH, "the reference column past the iso")
+            })?;
             let w = if h.w == NOW { 1.0 } else { h.w };
             let c = Vec3::new(h.x / w, h.y / w, h.z / w);
             // `r = H_s - C w_s` (the exact control point, homogeneous): with the computed
@@ -873,14 +1075,20 @@ impl Surface {
             let levels = form.degree(param) + 1;
             let hmax = h.x.abs().max(h.y.abs()).max(h.z.abs());
             let cmax = c.x.abs().max(c.y.abs()).max(c.z.abs());
-            let r =
-                3f64.sqrt() * (crate::nurbs::math::UNIT * hmax + rounding.homogeneous(levels) + cmax * rounding.weight(levels)) * (1.0 + gamma(4));
+            let r = 3f64.sqrt()
+                * (crate::nurbs::math::UNIT * hmax
+                    + rounding.homogeneous(levels)
+                    + cmax * rounding.weight(levels))
+                * (1.0 + gamma(4));
             (c, r)
         } else {
             (Vec3::new(0.0, 0.0, 0.0), 0.0)
         };
         if !(r.is_finite() && c.x.is_finite() && c.y.is_finite() && c.z.is_finite()) {
-            return Err(SolidError::invalid_input(OP_LENGTH, "the iso's reference point is not bounded"));
+            return Err(SolidError::invalid_input(
+                OP_LENGTH,
+                "the iso's reference point is not bounded",
+            ));
         }
         let (form, shift) = differenced(&form, &window, s, c, OP_LENGTH)?;
         let rounding = Rounding::local(&form, &window, fixed, from, to, OP_LENGTH)?;
@@ -899,7 +1107,10 @@ impl Surface {
             // a weight not proved positive past the rounding: no measurement
             let Some(bounds) = PieceBounds::of(piece, made, made_w) else {
                 return Ok(Across {
-                    enclosure: Bracket { lower: 0.0, upper: f64::INFINITY },
+                    enclosure: Bracket {
+                        lower: 0.0,
+                        upper: f64::INFINITY,
+                    },
                     truncation: f64::INFINITY,
                     rounding: f64::INFINITY,
                     converged: false,
@@ -916,7 +1127,11 @@ impl Surface {
                     continue;
                 };
                 let c = first.distance(*last);
-                let q: f64 = pts.iter().zip(pts.iter().skip(1)).map(|(a, b)| a.distance(*b)).sum();
+                let q: f64 = pts
+                    .iter()
+                    .zip(pts.iter().skip(1))
+                    .map(|(a, b)| a.distance(*b))
+                    .sum();
                 if q - c > rel * c {
                     if b - a > f64::EPSILON {
                         let m = 0.5 * (a + b);
@@ -930,7 +1145,10 @@ impl Surface {
                 leaves += 1;
                 n += 1;
                 if leaves > MAX_LEAVES {
-                    return Err(SolidError::NotConverged { operation: OP_LENGTH, iterations: u32::try_from(MAX_LEAVES).unwrap_or(u32::MAX) });
+                    return Err(SolidError::NotConverged {
+                        operation: OP_LENGTH,
+                        iterations: u32::try_from(MAX_LEAVES).unwrap_or(u32::MAX),
+                    });
                 }
                 chords += c;
                 polygons += q;
@@ -944,7 +1162,8 @@ impl Surface {
             polygon_cuts += n * 2.0 * bounds.p * bounds.cut;
             // the computed piece's length is at most its leaves' polygons, with their
             // rounding and cuts
-            moved += bounds.moved(piece_polygons * (1.0 + g_piece) + n * 2.0 * bounds.p * bounds.cut);
+            moved +=
+                bounds.moved(piece_polygons * (1.0 + g_piece) + n * 2.0 * bounds.p * bounds.cut);
             // the measured curve is the iso translated by `C` less `r / w(t)`
             // ([`differenced`]): their lengths differ by at most `|r| int |w'| / w^2` (none
             // on a polynomial net, `w = 1`)
@@ -958,7 +1177,10 @@ impl Surface {
         let moved = moved + offset * (1.0 + gamma(4));
         let rounding = g * (chords + polygons) + chord_cuts + polygon_cuts + 2.0 * moved;
         Ok(Across {
-            enclosure: Bracket { lower: (chords * (1.0 - g) - chord_cuts - moved).max(0.0), upper: polygons * (1.0 + g) + polygon_cuts + moved },
+            enclosure: Bracket {
+                lower: (chords * (1.0 - g) - chord_cuts - moved).max(0.0),
+                upper: polygons * (1.0 + g) + polygon_cuts + moved,
+            },
             truncation: polygons - chords,
             rounding,
             converged,
@@ -980,9 +1202,24 @@ mod tests {
     }
 
     fn sphere(r: f64, lon: [f64; 2], lat: [f64; 2]) -> Surface {
-        let opts = SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+        let opts = SphereOptions {
+            swap_uv: false,
+            inside_out: false,
+            circle_nurb: None,
+        };
         let anal = Extent2d::from_bounds(lon[0], lat[0], lon[1], lat[1]);
-        Surface::from(Sphere::new(&k(), Vec3::new(0.5, 1.0, -2.0), Vec3::X, Vec3::Y, anal, r, opts).unwrap())
+        Surface::from(
+            Sphere::new(
+                &k(),
+                Vec3::new(0.5, 1.0, -2.0),
+                Vec3::X,
+                Vec3::Y,
+                anal,
+                r,
+                opts,
+            )
+            .unwrap(),
+        )
     }
 
     /// A cylinder of radius `r` about z through (1, 2, 3), over the STEP box.
@@ -990,15 +1227,20 @@ mod tests {
         let k = k();
         let pl = Axis2Placement::new(Vec3::new(1.0, 2.0, 3.0), Vec3::X, Vec3::Y);
         let mut c = Cone::create_canonical(&k, &pl, r, r, 1.0, false, false).unwrap();
-        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(a[0], h[0], a[1], h[1])).unwrap();
+        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(a[0], h[0], a[1], h[1]))
+            .unwrap();
         c
     }
 
     /// The NURBS box of the STEP box `[a0, a1] x [h0, h1]` on `c`.
     fn nurbs_box(c: &Cone, a: [f64; 2], h: [f64; 2]) -> Extent2d {
         let k = k();
-        let p = c.convert_uv_from_step_to_nurbs(&k, Point2::new(a[0], h[0])).unwrap();
-        let q = c.convert_uv_from_step_to_nurbs(&k, Point2::new(a[1], h[1])).unwrap();
+        let p = c
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(a[0], h[0]))
+            .unwrap();
+        let q = c
+            .convert_uv_from_step_to_nurbs(&k, Point2::new(a[1], h[1]))
+            .unwrap();
         Extent2d::from_bounds(p.x.min(q.x), p.y.min(q.y), p.x.max(q.x), p.y.max(q.y))
     }
 
@@ -1009,7 +1251,9 @@ mod tests {
             .into_iter()
             .find(|s| {
                 [0.0, 1.0].iter().all(|&t| {
-                    let p = c.convert_uv_from_nurbs_to_step(&k, s.point(dom, t)).unwrap();
+                    let p = c
+                        .convert_uv_from_nurbs_to_step(&k, s.point(dom, t))
+                        .unwrap();
                     ((if in_height { p.y } else { p.x }) - value).abs() < 1e-9
                 })
             })
@@ -1024,11 +1268,17 @@ mod tests {
     fn a_pole_is_a_point_and_the_equator_its_chord() {
         let s = sphere(2.0, [0.0, 90.0], [0.0, 90.0]);
         let dom = s.natural_uv_domain_with_nurb(&k()).unwrap();
-        let d: Vec<Bracket> = BoxSide::ALL.iter().map(|&side| s.side_diameter(&k(), &dom, side).unwrap()).collect();
+        let d: Vec<Bracket> = BoxSide::ALL
+            .iter()
+            .map(|&side| s.side_diameter(&k(), &dom, side).unwrap())
+            .collect();
         // one side is the pole: proved a point at rounding level
         assert_eq!(d.iter().filter(|b| b.upper < 1e-10).count(), 1);
         // the equator's quarter: its chord r sqrt2, which is its hull's diameter too
-        let eq = d.iter().filter(|b| (b.mid() - 2.0 * SQRT_2).abs() < 1e-9).count();
+        let eq = d
+            .iter()
+            .filter(|b| (b.mid() - 2.0 * SQRT_2).abs() < 1e-9)
+            .count();
         assert!(eq >= 1, "{d:?}");
         for b in &d {
             assert!(b.upper - b.lower < 1e-10, "{b:?}");
@@ -1041,7 +1291,11 @@ mod tests {
         // sqrt5 r across
         let s = sphere(1.5, [0.0, 180.0], [0.0, 45.0]);
         let dom = s.natural_uv_domain_with_nurb(&k()).unwrap();
-        let b = BoxSide::ALL.iter().map(|&side| s.side_diameter(&k(), &dom, side).unwrap()).find(|b| (b.lower - 3.0).abs() < 1e-9).unwrap();
+        let b = BoxSide::ALL
+            .iter()
+            .map(|&side| s.side_diameter(&k(), &dom, side).unwrap())
+            .find(|b| (b.lower - 3.0).abs() < 1e-9)
+            .unwrap();
         holds(b, 3.0);
         assert!((b.upper - 1.5 * 5f64.sqrt()).abs() < 1e-9, "{b:?}");
     }
@@ -1053,18 +1307,27 @@ mod tests {
         let s = Surface::from(c.clone());
         // round: from angle 90 to 180, a quarter of radius 2
         let side = side_at(&c, &dom, false, 90.0);
-        let b = s.length_across_side(&k(), &dom, side, 1e-8).unwrap().enclosure;
+        let b = s
+            .length_across_side(&k(), &dom, side, 1e-8)
+            .unwrap()
+            .enclosure;
         holds(b, PI);
         // the leaves' share and the rounding's at part scale (coordinates about 3)
         assert!(b.upper - b.lower < 1e-6, "{b:?}");
         // along: from height 3 to 5
         let side = side_at(&c, &dom, true, 3.0);
-        let b = s.length_across_side(&k(), &dom, side, 1e-10).unwrap().enclosure;
+        let b = s
+            .length_across_side(&k(), &dom, side, 1e-10)
+            .unwrap()
+            .enclosure;
         holds(b, 2.0);
         assert!(b.upper - b.lower < 1e-10, "{b:?}");
         // the low height side is the domain's own end: nothing across
         let side = side_at(&c, &dom, true, 0.0);
-        let b = s.length_across_side(&k(), &dom, side, 1e-10).unwrap().enclosure;
+        let b = s
+            .length_across_side(&k(), &dom, side, 1e-10)
+            .unwrap()
+            .enclosure;
         assert_eq!((b.lower, b.upper), (0.0, 0.0));
     }
 
@@ -1074,8 +1337,14 @@ mod tests {
         let dom = nurbs_box(&c, [0.0, 90.0], [0.0, 1.0]);
         let s = Surface::from(c.clone());
         let side = side_at(&c, &dom, false, 90.0);
-        let fine = s.length_across_side(&k(), &dom, side, 1e-8).unwrap().enclosure;
-        let coarse = s.length_across_side(&k(), &dom, side, 1e-4).unwrap().enclosure;
+        let fine = s
+            .length_across_side(&k(), &dom, side, 1e-8)
+            .unwrap()
+            .enclosure;
+        let coarse = s
+            .length_across_side(&k(), &dom, side, 1e-4)
+            .unwrap()
+            .enclosure;
         holds(fine, PI);
         holds(coarse, PI);
         assert!(coarse.upper - coarse.lower > fine.upper - fine.lower);
@@ -1091,7 +1360,9 @@ mod tests {
         let past = Extent2d::from_bounds(lo.x, lo.y, hi.x + 1e-7, hi.y);
         assert!(s.side_diameter(&k(), &past, BoxSide::UMax).is_err());
         assert!(s.side_diameter(&k(), &past, BoxSide::VMin).is_err());
-        assert!(s.length_across_side(&k(), &past, BoxSide::UMax, 1e-8).is_err());
+        assert!(s
+            .length_across_side(&k(), &past, BoxSide::UMax, 1e-8)
+            .is_err());
         assert!(s.side_diameter(&k(), &dom, BoxSide::UMax).is_ok());
     }
 
@@ -1103,7 +1374,9 @@ mod tests {
         c.rev.base.transform(&shift, None).unwrap();
         let s = Surface::from(c);
         assert!(s.side_diameter(&k(), &dom, BoxSide::UMin).is_err());
-        assert!(s.length_across_side(&k(), &dom, BoxSide::UMin, 1e-9).is_err());
+        assert!(s
+            .length_across_side(&k(), &dom, BoxSide::UMin, 1e-9)
+            .is_err());
     }
 
     /// A rational quadratic `(0, 0)`, `(1, 1)`, `(2, 0)` with the middle weight `w`, swept
@@ -1146,13 +1419,28 @@ mod tests {
     fn the_rounding_scales_with_the_part_not_its_square() {
         let dom = Extent2d::from_bounds(0.0, 0.0, 0.25, 1.0);
         for w in [1.0, 10.0, 100.0] {
-            let small = conic(w, 1.0).length_across_side(&k(), &dom, BoxSide::UMax, 1e-9).unwrap();
-            let large = conic(w, 1000.0).length_across_side(&k(), &dom, BoxSide::UMax, 1e-9).unwrap();
-            assert!(large.rounding <= 1001.0 * small.rounding, "w {w}: {} at 1000 against {} at 1", large.rounding, small.rounding);
+            let small = conic(w, 1.0)
+                .length_across_side(&k(), &dom, BoxSide::UMax, 1e-9)
+                .unwrap();
+            let large = conic(w, 1000.0)
+                .length_across_side(&k(), &dom, BoxSide::UMax, 1e-9)
+                .unwrap();
+            assert!(
+                large.rounding <= 1001.0 * small.rounding,
+                "w {w}: {} at 1000 against {} at 1",
+                large.rounding,
+                small.rounding
+            );
             // relative to the length, at part scale
-            assert!(small.rounding <= 1e-7 * small.enclosure.lower, "w {w}: {small:?}");
+            assert!(
+                small.rounding <= 1e-7 * small.enclosure.lower,
+                "w {w}: {small:?}"
+            );
             let (a, b) = (small.enclosure, large.enclosure);
-            assert!(b.lower <= 1000.0 * a.upper && 1000.0 * a.lower <= b.upper, "w {w}: {a:?} {b:?}");
+            assert!(
+                b.lower <= 1000.0 * a.upper && 1000.0 * a.lower <= b.upper,
+                "w {w}: {a:?} {b:?}"
+            );
         }
     }
 }

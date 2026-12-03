@@ -1,5 +1,5 @@
 //! Not upstream: moving faces of a solid along their normals, the tangent blends on them
-//! following (the upstream fork's `SmOffsetFacesExecutive`, WR-615).
+//! following (the SolidCraft fork's `SmOffsetFacesExecutive`, WR-615).
 //!
 //! Fork: tangency-labs/smlib a96ce9f, 607d617, 758829c and 9504880 (opt-in), `source/SMLib/src/SmOffsetFaces.cpp`,
 //! `source/SMLib/inc/SmOffsetFaces.h` and `SM_AI_FOLLOWED_BLEND` (`SmAttribute.h`). Pinned
@@ -75,7 +75,8 @@ use crate::blend::fillet_solver::p1::FilletSurfaceGeneratorType;
 use crate::blend::identify_fillet::{identify_fillet, IdentifyFilletOptions};
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::attribute::{
-    ids, ApplicationValue, Attribute, AttributeHandle, AttributeHandlers, AttributeValue, AttributeView, Behavior, ObjectKey, Placement,
+    ids, ApplicationValue, Attribute, AttributeHandle, AttributeHandlers, AttributeValue,
+    AttributeView, Behavior, ObjectKey, Placement,
 };
 use crate::geom::global_solver::SolverOperation;
 use crate::kernel::Kernel;
@@ -87,7 +88,9 @@ use crate::surface::plane::Plane;
 use crate::surface::surface::p4::NoObject;
 use crate::surface::surface::p5::DropPointOptions;
 use crate::surface::surface::Surface;
-use crate::topology::brep::p5::{remove_topological_edges_and_vertices, stitch_and_orient, StitchAndOrientOptions};
+use crate::topology::brep::p5::{
+    remove_topological_edges_and_vertices, stitch_and_orient, StitchAndOrientOptions,
+};
 use crate::topology::brep::validation::assert_valid;
 use crate::topology::edgeuse::p1::primary_edgeuse;
 use crate::topology::edgeuse::p3::normalized_evaluate;
@@ -166,14 +169,23 @@ pub struct FollowedBlendMark {
 
 /// The mark found on `obj` in `view` (`On`): the first attribute of the id, when it is a
 /// mark.
-fn view_mark<'a>(view: &AttributeView<'a>, obj: ObjectKey) -> Option<(AttributeHandle, &'a FollowedBlendMark)> {
+fn view_mark<'a>(
+    view: &AttributeView<'a>,
+    obj: ObjectKey,
+) -> Option<(AttributeHandle, &'a FollowedBlendMark)> {
     let (h, a) = view.find_attribute(obj, ids::FOLLOWED_BLEND)?;
     a.application_value::<FollowedBlendMark>().map(|m| (h, m))
 }
 
 impl AttributeHandlers for FollowedBlendMark {
     /// `Merge(pA, pB, pResult)`: every code of either object's mark added to the result.
-    fn merge(&self, view: &AttributeView<'_>, orig1: ObjectKey, orig2: ObjectKey, merged: ObjectKey) -> Result<Vec<Placement>> {
+    fn merge(
+        &self,
+        view: &AttributeView<'_>,
+        orig1: ObjectKey,
+        orig2: ObjectKey,
+        merged: ObjectKey,
+    ) -> Result<Vec<Placement>> {
         let mut all = Vec::new();
         for x in [orig1, orig2] {
             if let Some((_, m)) = view_mark(view, x) {
@@ -192,8 +204,14 @@ impl AttributeHandlers for FollowedBlendMark {
             }
         }
         Ok(match existing {
-            Some((handle, _)) => vec![Placement::Edit { handle, value: AttributeValue::Application(ApplicationValue::new(Self { codes })) }],
-            None => vec![Placement::Add { on: merged, attribute: Self::attribute(codes) }],
+            Some((handle, _)) => vec![Placement::Edit {
+                handle,
+                value: AttributeValue::Application(ApplicationValue::new(Self { codes })),
+            }],
+            None => vec![Placement::Add {
+                on: merged,
+                attribute: Self::attribute(codes),
+            }],
         })
     }
 }
@@ -208,14 +226,18 @@ impl FollowedBlendMark {
     /// `On(pX)`: the mark of `e` (the first attribute of the id, when it is a mark).
     #[must_use]
     pub fn on(b: &Brep, e: EntityRef) -> Option<(AttributeHandle, &Self)> {
-        let (h, a) = b.entity_attributes(e).into_iter().find(|(_, a)| a.attribute_id() == ids::FOLLOWED_BLEND)?;
+        let (h, a) = b
+            .entity_attributes(e)
+            .into_iter()
+            .find(|(_, a)| a.attribute_id() == ids::FOLLOWED_BLEND)?;
         a.application_value::<Self>().map(|m| (h, m))
     }
 
     /// `Has(pX, lCode)`.
     #[must_use]
     pub fn has(b: &Brep, e: Option<EntityRef>, code: i64) -> bool {
-        e.and_then(|e| Self::on(b, e)).is_some_and(|(_, m)| m.codes.contains(&code))
+        e.and_then(|e| Self::on(b, e))
+            .is_some_and(|(_, m)| m.codes.contains(&code))
     }
 
     /// `Add(pX, lCode)`: `code` added to `e`'s mark, or a new mark (nothing for `None`).
@@ -260,8 +282,12 @@ impl FollowedBlendMark {
     /// Those of [`Brep::remove_attribute`].
     pub fn remove_from_topology(b: &mut Brep) -> Result<()> {
         for e in b.attributed_entities() {
-            let marks: Vec<AttributeHandle> =
-                b.entity_attributes(e).into_iter().filter(|(_, a)| a.attribute_id() == ids::FOLLOWED_BLEND).map(|(h, _)| h).collect();
+            let marks: Vec<AttributeHandle> = b
+                .entity_attributes(e)
+                .into_iter()
+                .filter(|(_, a)| a.attribute_id() == ids::FOLLOWED_BLEND)
+                .map(|(h, _)| h)
+                .collect();
             for h in marks {
                 b.remove_attribute(e, h)?;
             }
@@ -288,7 +314,11 @@ fn put(b: &mut Brep, kept: &[Attribute], e: Option<EntityRef>) -> Result<()> {
         return Ok(());
     };
     for a in kept {
-        let old = b.entity_attributes(e).into_iter().find(|(_, x)| x.attribute_id() == a.attribute_id()).map(|(h, _)| h);
+        let old = b
+            .entity_attributes(e)
+            .into_iter()
+            .find(|(_, x)| x.attribute_id() == a.attribute_id())
+            .map(|(h, _)| h);
         if let Some(h) = old {
             b.remove_attribute(e, h)?;
         }
@@ -386,7 +416,12 @@ impl OffsetFacesExecutive {
 
     /// `Refuse(eRefusal, cReason, cMore)`: notes why the operation is refused; the
     /// `SM_ERR` to return.
-    fn refuse(&mut self, refusal: OffsetFacesRefusal, reason: &str, more: Option<&str>) -> SolidError {
+    fn refuse(
+        &mut self,
+        refusal: OffsetFacesRefusal,
+        reason: &str,
+        more: Option<&str>,
+    ) -> SolidError {
         self.refusal = refusal;
         self.reason = match more {
             Some(m) if !m.is_empty() => format!("{reason}: {m}"),
@@ -408,11 +443,19 @@ impl OffsetFacesExecutive {
     /// evaluations and drops (`SER`); `SM_ERR_NULL_POINTER` for a moved face or blend
     /// surface missing.
     #[allow(clippy::too_many_lines)] // one fork routine
-    pub fn collect(&mut self, k: &Kernel, b: &mut Brep, faces: &[FaceId], tol: f64) -> Result<Vec<Followed>> {
+    pub fn collect(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        faces: &[FaceId],
+        tol: f64,
+    ) -> Result<Vec<Followed>> {
         let mut blends: Vec<Followed> = Vec::new();
         for &moved in faces {
             for e in face_edges(b, moved)? {
-                if !edge::is_manifold(b, e)? || !edge::is_tangent_edge(k, b, e, TANGENCY_TOL_DEG, false)? {
+                if !edge::is_manifold(b, e)?
+                    || !edge::is_tangent_edge(k, b, e, TANGENCY_TOL_DEG, false)?
+                {
                     continue;
                 }
                 let Some(blend) = face_across(b, e, moved)? else {
@@ -439,19 +482,30 @@ impl OffsetFacesExecutive {
                 )?;
                 // A tangent neighbour that is no blend (a piece of the same surface, a
                 // step) is the local operation's, as before.
-                if !id.is_fillet || !(id.rail_edges_min.contains(&e) || id.rail_edges_max.contains(&e)) {
+                if !id.is_fillet
+                    || !(id.rail_edges_min.contains(&e) || id.rail_edges_max.contains(&e))
+                {
                     continue;
                 }
-                let (&[rail0], &[rail1]) = (id.rail_edges_min.as_slice(), id.rail_edges_max.as_slice()) else {
+                let (&[rail0], &[rail1]) =
+                    (id.rail_edges_min.as_slice(), id.rail_edges_max.as_slice())
+                else {
                     return Err(self.refuse(
                         OffsetFacesRefusal::Unsupported,
                         "a blend on a moved face has its contact line in pieces: it cannot be taken off and put back",
                         None,
                     ));
                 };
-                let supports = [ner(face_across(b, rail0, blend)?)?, ner(face_across(b, rail1, blend)?)?];
+                let supports = [
+                    ner(face_across(b, rail0, blend)?)?,
+                    ner(face_across(b, rail1, blend)?)?,
+                ];
                 if supports[0] == supports[1] {
-                    return Err(self.refuse(OffsetFacesRefusal::Unsupported, "a blend on a moved face rolls on one face on both sides", None));
+                    return Err(self.refuse(
+                        OffsetFacesRefusal::Unsupported,
+                        "a blend on a moved face rolls on one face on both sides",
+                        None,
+                    ));
                 }
 
                 // The faces it rolls on must meet at an angle: a half round between
@@ -460,7 +514,15 @@ impl OffsetFacesExecutive {
                     let prim = ner(primary_edgeuse(b, rail0)?)?;
                     let on0 = normalized_evaluate(k, b, prim, 0.5, false, false, true)?.point;
                     let rail1_curve = ner(edge::curve(b, rail1)?)?;
-                    let d = rail1_curve.drop_point(k, &edge::interval(b, rail1)?, on0, None, tol, None, SolverOperation::Minimize)?;
+                    let d = rail1_curve.drop_point(
+                        k,
+                        &edge::interval(b, rail1)?,
+                        on0,
+                        None,
+                        tol,
+                        None,
+                        SolverOperation::Minimize,
+                    )?;
                     if !d.success {
                         return Err(sm_err());
                     }
@@ -469,13 +531,19 @@ impl OffsetFacesExecutive {
                     let domain = surf.natural_uv_domain_with_nurb(k)?;
                     let mut normals = [crate::math::Vec3::UNDEF; 2];
                     for (normal, on) in normals.iter_mut().zip([on0, on1]) {
-                        let dp = surf.drop_point::<NoObject>(k, on, &domain, &DropPointOptions::default())?;
+                        let dp = surf.drop_point::<NoObject>(
+                            k,
+                            on,
+                            &domain,
+                            &DropPointOptions::default(),
+                        )?;
                         if !dp.success {
                             return Err(sm_err());
                         }
                         *normal = surf.evaluate_normal(k, dp.result_uv, Side::Left, Side::Left)?;
                     }
-                    let cos = normals[0].dot(normals[1]) / (normals[0].length() * normals[1].length());
+                    let cos =
+                        normals[0].dot(normals[1]) / (normals[0].length() * normals[1].length());
                     let limit = (TANGENCY_TOL_DEG * (crate::math::PI / 180.0)).cos();
                     // (`!(dCos > -limit) || !(dCos < limit)`: a NaN cosine skips too)
                     let at_an_angle = cos > -limit && cos < limit;
@@ -509,7 +577,11 @@ impl OffsetFacesExecutive {
                     ));
                 };
                 if !is_radius_supported(size, tol) {
-                    return Err(self.refuse(OffsetFacesRefusal::Unsupported, "a blend on a moved face is too small for SMLib to put back", None));
+                    return Err(self.refuse(
+                        OffsetFacesRefusal::Unsupported,
+                        "a blend on a moved face is too small for SMLib to put back",
+                        None,
+                    ));
                 }
                 blends.push(Followed {
                     blend: Some(blend),
@@ -564,7 +636,11 @@ impl OffsetFacesExecutive {
                 };
                 let lk = i64::try_from(rb.end_attrs.len()).map_err(|_| sm_err())?;
                 if lk >= MARK_STRIDE - MARK_END {
-                    return Err(self.refuse(OffsetFacesRefusal::Unsupported, "a blend on a moved face has too many edges to put back", None));
+                    return Err(self.refuse(
+                        OffsetFacesRefusal::Unsupported,
+                        "a blend on a moved face has too many edges to put back",
+                        None,
+                    ));
                 }
                 rb.end_attrs.push(keep(b, EntityRef::Edge(e)));
                 // (the last followed blend that face is, as the fork's loop leaves it)
@@ -629,7 +705,11 @@ impl OffsetFacesExecutive {
                 }
                 // the blend across, if the face across is one of the new blend faces
                 // (the last such, as the fork's loop leaves it)
-                let across_blend = new_faces.iter().rev().find(|(f, _)| *f == across).map(|&(_, i)| i);
+                let across_blend = new_faces
+                    .iter()
+                    .rev()
+                    .find(|(f, _)| *f == across)
+                    .map(|&(_, i)| i);
                 for (kk, end_attrs) in rb.end_attrs.iter().enumerate() {
                     let same = if let Some(i) = across_blend {
                         rb.end_across.get(kk).copied().flatten() == Some(i)
@@ -689,7 +769,12 @@ impl FaceOffsetBrep<MoveHandle> for MoveBrep<'_> {
 
     fn face_surface(&self, face: MoveHandle) -> Result<Option<MoveHandle>> {
         match face {
-            MoveHandle::Face(f) => Ok(self.b.face(f)?.surface.as_ref().map(|_| MoveHandle::FaceSurface(f))),
+            MoveHandle::Face(f) => Ok(self
+                .b
+                .face(f)?
+                .surface
+                .as_ref()
+                .map(|_| MoveHandle::FaceSurface(f))),
             _ => Err(bad_handle()),
         }
     }
@@ -757,7 +842,13 @@ impl OffsetFacesExecutive {
     /// whose offset is no surface (collapsed onto its spine, or not made); those of
     /// `FaceuseOffset` and of the local operation; `SM_ERR` with
     /// [`OffsetFacesRefusal::NoEffect`] when no face lies on a new surface.
-    pub fn move_faces(&mut self, k: &mut Kernel, b: &mut Brep, distance: f64, tol: f64) -> Result<()> {
+    pub fn move_faces(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        distance: f64,
+        tol: f64,
+    ) -> Result<()> {
         let make = OffsetGeometryCreation::new(distance.abs(), tol);
         let moved: Vec<FaceId> = crate::topology::brep::p1::faces(b, None)?
             .into_iter()
@@ -771,10 +862,19 @@ impl OffsetFacesExecutive {
                 fu = b.faceuse(x)?.mate;
             }
             let Some(fu) = fu else {
-                return Err(SolidError::Upstream { operation: OP, code: crate::error::SM_ERR_INVALID_INPUT, entity: None });
+                return Err(SolidError::Upstream {
+                    operation: OP,
+                    code: crate::error::SM_ERR_INVALID_INPUT,
+                    entity: None,
+                });
             };
-            let mut adapter = MoveBrep { b, surfaces: Vec::new(), curves: Vec::new() };
-            let (surface, _) = make.faceuse_offset_with_backend(k, &mut adapter, MoveHandle::Faceuse(fu), true)?;
+            let mut adapter = MoveBrep {
+                b,
+                surfaces: Vec::new(),
+                curves: Vec::new(),
+            };
+            let (surface, _) =
+                make.faceuse_offset_with_backend(k, &mut adapter, MoveHandle::Faceuse(fu), true)?;
             // A face whose offset collapses onto its spine has no surface to move to (and
             // since 758829c no other face's offset is missing without failing).
             let Some(MoveHandle::NewSurface(i)) = surface else {
@@ -820,7 +920,13 @@ impl OffsetFacesExecutive {
     /// ([`MARK_MOVED`]) lying on one ([`on_target`]): the fork's surface mark is on the
     /// moved faces' surfaces only, and a face that stayed may lie on the same plane. The
     /// "moved no face" refusal is unchanged (any face on a new surface).
-    fn join_across_closed_walls(&mut self, k: &mut Kernel, b: &mut Brep, targets: &[Surface], tol: f64) -> Result<()> {
+    fn join_across_closed_walls(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        targets: &[Surface],
+        tol: f64,
+    ) -> Result<()> {
         let mut moved_any = false;
         let mut is_target = Vec::new();
         for f in crate::topology::brep::p1::faces(b, None)? {
@@ -836,7 +942,10 @@ impl OffsetFacesExecutive {
             for e in face_edges(b, f)? {
                 let beside = edge::faces(b, e, None)?;
                 let to_stayed = beside.iter().any(|&g| g != f && !is_target.contains(&g));
-                if to_stayed && edge::is_topological(k, b, e, 1.0)?.is_topological && !joins.contains(&e) {
+                if to_stayed
+                    && edge::is_topological(k, b, e, 1.0)?.is_topological
+                    && !joins.contains(&e)
+                {
                     joins.push(e);
                 }
             }
@@ -865,7 +974,10 @@ impl OffsetFacesExecutive {
                 }
             }
         }
-        let keep_vertices: Vec<_> = all_vertices.into_iter().filter(|&v| !join_ends.contains(&Some(v))).collect();
+        let keep_vertices: Vec<_> = all_vertices
+            .into_iter()
+            .filter(|&v| !join_ends.contains(&Some(v)))
+            .collect();
         remove_topological_edges_and_vertices(k, b, Some(&keep_edges), Some(&keep_vertices))
     }
 
@@ -925,7 +1037,9 @@ impl OffsetFacesExecutive {
         }
         let (status, code, comment) = {
             let mut session = FilletSession::new(k, b)?;
-            let status = session.prepare_per_edge_solvers(k, &edges, &sizes, &sections, &solvers, 1, 1.0).and_then(|()| session.do_fillet(k));
+            let status = session
+                .prepare_per_edge_solvers(k, &edges, &sizes, &sections, &solvers, 1, 1.0)
+                .and_then(|()| session.do_fillet(k));
             let info = session.error_info();
             (status, info.code, info.comment.clone())
         };
@@ -934,7 +1048,11 @@ impl OffsetFacesExecutive {
                 return Err(e);
             }
             if code == FilletErrorType::NoRoom as i32 {
-                return Err(self.refuse(OffsetFacesRefusal::NoRoom, "a blend that follows a moved face no longer fits", Some(&comment)));
+                return Err(self.refuse(
+                    OffsetFacesRefusal::NoRoom,
+                    "a blend that follows a moved face no longer fits",
+                    Some(&comment),
+                ));
             }
             // (the fork's SM_FILERR_NOT_EXACT has no counterpart here: see the module
             // deviations)
@@ -972,7 +1090,12 @@ impl OffsetFacesExecutive {
     /// [`OffsetFacesRefusal::Unsupported`] when the removals leave no closed solid; those
     /// of the topology queries and marks.
     #[allow(clippy::too_many_lines)] // one fork routine
-    pub fn take_off(&mut self, k: &mut Kernel, b: &mut Brep, blends: &mut [Followed]) -> Result<()> {
+    pub fn take_off(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        blends: &mut [Followed],
+    ) -> Result<()> {
         let mut not_exact = false;
         let mut progress = true;
         while progress {
@@ -1028,7 +1151,9 @@ impl OffsetFacesExecutive {
         // surface. Each connected group of them comes off at once (SmFeatureExecutive: the
         // faces round the group extended until they meet), where every face round it is a
         // plane, which continues exactly.
-        let left: Vec<usize> = (0..blends.len()).filter(|&i| blends.get(i).is_some_and(|x| !x.taken_off)).collect();
+        let left: Vec<usize> = (0..blends.len())
+            .filter(|&i| blends.get(i).is_some_and(|x| !x.taken_off))
+            .collect();
         let mut grouped = vec![false; blends.len()];
         for &seed in &left {
             if grouped.get(seed).copied().unwrap_or(true) {
@@ -1046,7 +1171,10 @@ impl OffsetFacesExecutive {
                     let across = face_across(b, e, face)?;
                     for &other in &left {
                         let is_unseen = !grouped.get(other).copied().unwrap_or(true);
-                        if is_unseen && blends.get(other).and_then(|x| x.blend) == across && across.is_some() {
+                        if is_unseen
+                            && blends.get(other).and_then(|x| x.blend) == across
+                            && across.is_some()
+                        {
                             if let Some(g) = grouped.get_mut(other) {
                                 *g = true;
                             }
@@ -1059,7 +1187,10 @@ impl OffsetFacesExecutive {
             if group.len() < 2 {
                 continue;
             }
-            let faces: Vec<FaceId> = group.iter().filter_map(|&i| blends.get(i).and_then(|x| x.blend)).collect();
+            let faces: Vec<FaceId> = group
+                .iter()
+                .filter_map(|&i| blends.get(i).and_then(|x| x.blend))
+                .collect();
             // every face round the group a plane
             let mut planes = true;
             'faces: for &f in &faces {
@@ -1101,7 +1232,13 @@ impl OffsetFacesExecutive {
             }
             let applied = {
                 let mut defeature = FeatureExecutive::new(k, b)?;
-                let Some(feature) = defeature.add_feature(k, &faces, RebuildBrepType::ExtendSurface, RebuildBrepType::FromOtherBrep)? else {
+                let Some(feature) = defeature.add_feature(
+                    k,
+                    &faces,
+                    RebuildBrepType::ExtendSurface,
+                    RebuildBrepType::FromOtherBrep,
+                )?
+                else {
                     continue;
                 };
                 // (DoDefeature always succeeds and hands back the base B-rep itself; with
@@ -1111,14 +1248,21 @@ impl OffsetFacesExecutive {
                     Err(e) if is_open_base_refusal(&e) => false,
                     r => {
                         r?;
-                        defeature.features().get(feature).is_some_and(|f| f.base_was_applied)
+                        defeature
+                            .features()
+                            .get(feature)
+                            .is_some_and(|f| f.base_was_applied)
                     }
                 }
             };
             // (not upstream: the port's cached topology fields)
             b.refresh_cached_topology();
             if !applied {
-                return Err(self.refuse(OffsetFacesRefusal::Unsupported, "mitred blends on a moved face could not be taken off together", None));
+                return Err(self.refuse(
+                    OffsetFacesRefusal::Unsupported,
+                    "mitred blends on a moved face could not be taken off together",
+                    None,
+                ));
             }
             // the extended faces were split where the blends had been: join them again
             let mut keep = Vec::new();
@@ -1133,11 +1277,17 @@ impl OffsetFacesExecutive {
             let valid = {
                 let naming = b.naming();
                 let recorded = b.geometry_owner_keys().clone();
-                let keys = |e: EntityRef| crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e);
+                let keys = |e: EntityRef| {
+                    crate::topology::owner_identity_of(naming, recorded.get(&e).copied(), e)
+                };
                 assert_valid(k, b, None, 2, true, &keys)?
             };
             if !valid || !crate::topology::brep::p2::is_manifold_solid(b)? {
-                return Err(self.refuse(OffsetFacesRefusal::Unsupported, "mitred blends on a moved face came off leaving no valid solid", None));
+                return Err(self.refuse(
+                    OffsetFacesRefusal::Unsupported,
+                    "mitred blends on a moved face came off leaving no valid solid",
+                    None,
+                ));
             }
             {
                 // (SmBrep copy constructor, RemoveAllTopology, MergeBrep: the marks go with
@@ -1160,7 +1310,8 @@ impl OffsetFacesExecutive {
                         let s0 = base + MARK_SUPPORT;
                         let s1 = base + MARK_SUPPORT + 1;
                         if (FollowedBlendMark::has(b, f0, s0) && FollowedBlendMark::has(b, f1, s1))
-                            || (FollowedBlendMark::has(b, f1, s0) && FollowedBlendMark::has(b, f0, s1))
+                            || (FollowedBlendMark::has(b, f1, s0)
+                                && FollowedBlendMark::has(b, f0, s1))
                         {
                             FollowedBlendMark::add(b, Some(EntityRef::Edge(e)), base + MARK_SHARP)?;
                             found = true;
@@ -1197,7 +1348,11 @@ impl OffsetFacesExecutive {
             });
         }
         if !blends.is_empty() && !crate::topology::brep::p2::is_manifold_solid(b)? {
-            return Err(self.refuse(OffsetFacesRefusal::Unsupported, "taking the blends off the moved faces left no closed solid", None));
+            return Err(self.refuse(
+                OffsetFacesRefusal::Unsupported,
+                "taking the blends off the moved faces left no closed solid",
+                None,
+            ));
         }
         Ok(())
     }
@@ -1213,13 +1368,23 @@ impl OffsetFacesExecutive {
     ///
     /// `SM_ERR_INVALID_INPUT` for no faces or a zero (or not finite) distance; the
     /// refusals of the steps ([`Self::refusal`], [`Self::reason`]); those of the steps.
-    pub fn offset_faces(&mut self, k: &mut Kernel, b: &mut Brep, faces: &[FaceId], distance: f64) -> Result<()> {
+    pub fn offset_faces(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        faces: &[FaceId],
+        distance: f64,
+    ) -> Result<()> {
         self.refusal = OffsetFacesRefusal::None;
         self.reason.clear();
         self.followed = 0;
         let distance_ok = distance.abs() > 0.0;
         if faces.is_empty() || !distance_ok {
-            return Err(SolidError::Upstream { operation: OP, code: crate::error::SM_ERR_INVALID_INPUT, entity: None });
+            return Err(SolidError::Upstream {
+                operation: OP,
+                code: crate::error::SM_ERR_INVALID_INPUT,
+                entity: None,
+            });
         }
         // (SmTemporaryChangeValue on m_bEditingEnabled)
         let editing = b.editing_enabled();
@@ -1231,7 +1396,13 @@ impl OffsetFacesExecutive {
         r
     }
 
-    fn offset_faces_editing(&mut self, k: &mut Kernel, b: &mut Brep, faces: &[FaceId], distance: f64) -> Result<()> {
+    fn offset_faces_editing(
+        &mut self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        faces: &[FaceId],
+        distance: f64,
+    ) -> Result<()> {
         let tol = b.tolerance();
 
         // The faces to move, marked: taking blends off can replace a face by another
@@ -1273,7 +1444,9 @@ mod tests {
 
     /// The codes of `e`'s mark (empty without one).
     fn codes(b: &Brep, e: EntityRef) -> Vec<i64> {
-        FollowedBlendMark::on(b, e).map(|(_, m)| m.codes.clone()).unwrap_or_default()
+        FollowedBlendMark::on(b, e)
+            .map(|(_, m)| m.codes.clone())
+            .unwrap_or_default()
     }
 
     /// The edge of `b` whose two vertices satisfy `on`.
@@ -1282,7 +1455,8 @@ mod tests {
             .ids()
             .find(|&e| {
                 let (s, t) = edge::start_end_vertices(b, e).unwrap();
-                on(vertex::point(b, s.unwrap()).unwrap()) && on(vertex::point(b, t.unwrap()).unwrap())
+                on(vertex::point(b, s.unwrap()).unwrap())
+                    && on(vertex::point(b, t.unwrap()).unwrap())
             })
             .unwrap()
     }
@@ -1294,7 +1468,10 @@ mod tests {
             .find(|&&f| {
                 face_edges(b, f).unwrap().iter().all(|&e| {
                     let (s, t) = edge::start_end_vertices(b, e).unwrap();
-                    [s, t].into_iter().flatten().all(|v| on(vertex::point(b, v).unwrap()))
+                    [s, t]
+                        .into_iter()
+                        .flatten()
+                        .all(|v| on(vertex::point(b, v).unwrap()))
                 })
             })
             .unwrap()
@@ -1302,7 +1479,11 @@ mod tests {
 
     /// Whether `f`'s surface is a plane.
     fn face_surface_is_plane(b: &Brep, f: FaceId) -> bool {
-        crate::topology::face::p2::surface(b, f).unwrap().unwrap().is_kind_of(Plane::TYPE).unwrap()
+        crate::topology::face::p2::surface(b, f)
+            .unwrap()
+            .unwrap()
+            .is_kind_of(Plane::TYPE)
+            .unwrap()
     }
 
     /// A 60 x 40 x 20 block, its top front edge rounded r 2.
@@ -1324,7 +1505,8 @@ mod tests {
             .ids()
             .find(|&e| {
                 let v = edge::start_vertex(&b, e).unwrap().unwrap();
-                edge::is_closed(&b, e).unwrap() && (vertex::point(&b, v).unwrap().z - 10.0).abs() < 1e-9
+                edge::is_closed(&b, e).unwrap()
+                    && (vertex::point(&b, v).unwrap().z - 10.0).abs() < 1e-9
             })
             .unwrap();
         fillet_edges(k, &mut b, &[foot], 2.0, 1, 1, 1.0).unwrap();
@@ -1335,13 +1517,21 @@ mod tests {
     fn merged_marks_keep_both_objects_codes() {
         let mut store = AttributeStore::new();
         let (a, c) = (ObjectKey(1), ObjectKey(2));
-        let ha = store.insert(FollowedBlendMark::attribute(vec![1, 2])).unwrap();
+        let ha = store
+            .insert(FollowedBlendMark::attribute(vec![1, 2]))
+            .unwrap();
         store.add_attribute(a, ha).unwrap();
-        let hc = store.insert(FollowedBlendMark::attribute(vec![2, 3])).unwrap();
+        let hc = store
+            .insert(FollowedBlendMark::attribute(vec![2, 3]))
+            .unwrap();
         store.add_attribute(c, hc).unwrap();
         store.merge(ha, a, c, a).unwrap();
         let h = store.find_attribute(a, ids::FOLLOWED_BLEND).unwrap();
-        let m = store.get(h).unwrap().application_value::<FollowedBlendMark>().unwrap();
+        let m = store
+            .get(h)
+            .unwrap()
+            .application_value::<FollowedBlendMark>()
+            .unwrap();
         assert_eq!(m.codes, [1, 2, 3]);
     }
 
@@ -1380,7 +1570,8 @@ mod tests {
                         let (s, t) = edge::start_end_vertices(&b, e).unwrap();
                         [s, t].into_iter().flatten().all(|v| {
                             let p = vertex::point(&b, v).unwrap();
-                            ((p.x - 30.0).powi(2) + (p.y - 20.0).powi(2)).sqrt() > 9.99 && p.z > 11.9
+                            ((p.x - 30.0).powi(2) + (p.y - 20.0).powi(2)).sqrt() > 9.99
+                                && p.z > 11.9
                         })
                     })
             })
@@ -1394,7 +1585,11 @@ mod tests {
         assert_eq!(rb.solver, FilletSolverType::ConstRadius);
         assert!((rb.size - 2.0).abs() < 1e-9, "radius {}", rb.size);
         let blend = rb.blend.unwrap();
-        let mut supports: Vec<FaceId> = rb.rails.iter().map(|r| face_across(&b, r.unwrap(), blend).unwrap().unwrap()).collect();
+        let mut supports: Vec<FaceId> = rb
+            .rails
+            .iter()
+            .map(|r| face_across(&b, r.unwrap(), blend).unwrap().unwrap())
+            .collect();
         supports.sort();
         assert!(supports.contains(&wall));
         assert_eq!(supports.len(), 2);
@@ -1410,14 +1605,30 @@ mod tests {
         let mut blends = ex.collect(&k, &mut b, &[top], tol).unwrap();
         assert_eq!(blends.len(), 1);
         assert_eq!(blends[0].solver, FilletSolverType::ConstRadius);
-        assert!((blends[0].size - 2.0).abs() < 1e-9, "radius {}", blends[0].size);
+        assert!(
+            (blends[0].size - 2.0).abs() < 1e-9,
+            "radius {}",
+            blends[0].size
+        );
 
         // a history tag on the round (copied with it) and a temporary one (not kept)
         let blend = blends[0].blend.unwrap();
-        b.add_attribute(EntityRef::Face(blend), Attribute::long(20001, 7, Behavior::Copy)).unwrap();
-        b.add_attribute(EntityRef::Face(blend), Attribute::new(20002, Behavior::Temp)).unwrap();
+        b.add_attribute(
+            EntityRef::Face(blend),
+            Attribute::long(20001, 7, Behavior::Copy),
+        )
+        .unwrap();
+        b.add_attribute(
+            EntityRef::Face(blend),
+            Attribute::new(20002, Behavior::Temp),
+        )
+        .unwrap();
         ex.keep_and_mark(&mut b, &mut blends).unwrap();
-        let kept: Vec<u64> = blends[0].face_attrs.iter().map(Attribute::attribute_id).collect();
+        let kept: Vec<u64> = blends[0]
+            .face_attrs
+            .iter()
+            .map(Attribute::attribute_id)
+            .collect();
         assert_eq!(kept, [20001]);
         // the faces it rolls on and its two end faces are marked
         let front = face_where(&b, |p| (p.y - 0.0).abs() < 1e-6);
@@ -1433,7 +1644,10 @@ mod tests {
         for x in [0.0, 60.0] {
             let end = face_where(&b, |p| (p.x - x).abs() < 1e-6);
             let c = codes(&b, EntityRef::Face(end));
-            assert!(c.contains(&MARK_END) || c.contains(&(MARK_END + 1)), "{c:?}");
+            assert!(
+                c.contains(&MARK_END) || c.contains(&(MARK_END + 1)),
+                "{c:?}"
+            );
         }
 
         // restored onto a face beside both supports that was not there before: the
@@ -1463,7 +1677,10 @@ mod tests {
     /// The volume at the integration tolerance 1e-9.
     fn volume(k: &Kernel, b: &mut Brep) -> f64 {
         let store = AttributeStore::default();
-        let attrs = crate::mass::integrator::properties::PropertyAttributes { store: &store, key_of: &|_| ObjectKey(0) };
+        let attrs = crate::mass::integrator::properties::PropertyAttributes {
+            store: &store,
+            key_of: &|_| ObjectKey(0),
+        };
         crate::mass::integrator::properties::brep_volume(k, b, 1e-9, &attrs).unwrap()
     }
 
@@ -1504,12 +1721,22 @@ mod tests {
         assert_eq!(b.face_list().len(), 7);
         let want = 60.0 * 40.0 * 21.0 - 60.0 * 4.0 * (1.0 - crate::math::PI / 4.0);
         let got = volume(&k, &mut b);
-        assert!((got - want).abs() <= 1e-9 * want, "volume {got}, expected {want}");
+        assert!(
+            (got - want).abs() <= 1e-9 * want,
+            "volume {got}, expected {want}"
+        );
         // the new round stands for the old one
-        let round = *b.face_list().iter().find(|&&f| !face_surface_is_plane(&b, f)).unwrap();
+        let round = *b
+            .face_list()
+            .iter()
+            .find(|&&f| !face_surface_is_plane(&b, f))
+            .unwrap();
         let tag = b.find_attribute(EntityRef::Face(round), 20001).unwrap();
         assert_eq!(tag.long_value(), Some(7));
-        assert!(b.attributed_entities().iter().all(|&e| FollowedBlendMark::on(&b, e).is_none()));
+        assert!(b
+            .attributed_entities()
+            .iter()
+            .all(|&e| FollowedBlendMark::on(&b, e).is_none()));
     }
 
     #[test]

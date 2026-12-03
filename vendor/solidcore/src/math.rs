@@ -67,7 +67,10 @@ pub const BOUNDED_INFINITE_PARAM: f64 = 33.0;
 /// `±INFINITE_PARAMETER_SQRT` (exact comparison, as upstream).
 #[must_use]
 pub fn is_infinite_param(a: f64) -> bool {
-    a == INFINITE_PARAMETER || a == -INFINITE_PARAMETER || a == INFINITE_PARAMETER_SQRT || a == -INFINITE_PARAMETER_SQRT
+    a == INFINITE_PARAMETER
+        || a == -INFINITE_PARAMETER
+        || a == INFINITE_PARAMETER_SQRT
+        || a == -INFINITE_PARAMETER_SQRT
 }
 
 /// `smos_Max(a, b)`: `a > b ? a : b`.
@@ -147,7 +150,8 @@ pub fn rad_to_deg(a: f64) -> f64 {
 /// along the first row.
 #[must_use]
 pub(crate) fn det3(m: &[[f64; 4]; 3]) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
@@ -169,7 +173,14 @@ impl Default for Transform {
 
 impl Transform {
     /// The identity transform.
-    pub const IDENTITY: Self = Self { m: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]] };
+    pub const IDENTITY: Self = Self {
+        m: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+    };
 
     /// A pure translation by `d`.
     #[must_use]
@@ -183,7 +194,14 @@ impl Transform {
     /// (`SetToXAxis`/`SetToYAxis`/`SetToZAxis`/`SetToDisp`).
     #[must_use]
     pub const fn from_axes(x: Vec3, y: Vec3, z: Vec3, origin: Point3) -> Self {
-        Self { m: [[x.x, x.y, x.z, 0.0], [y.x, y.y, y.z, 0.0], [z.x, z.y, z.z, 0.0], [origin.x, origin.y, origin.z, 1.0]] }
+        Self {
+            m: [
+                [x.x, x.y, x.z, 0.0],
+                [y.x, y.y, y.z, 0.0],
+                [z.x, z.y, z.z, 0.0],
+                [origin.x, origin.y, origin.z, 1.0],
+            ],
+        }
     }
 
     /// Image of the X axis (`GetToXAxis`).
@@ -231,7 +249,12 @@ impl Transform {
     /// Maps a point (`SmTransform::TransformPoint`).
     #[must_use]
     pub fn transform_point(&self, p: Point3) -> Point3 {
-        let (tx, ty, tz, td) = (self.x_axis(), self.y_axis(), self.z_axis(), self.translation_part());
+        let (tx, ty, tz, td) = (
+            self.x_axis(),
+            self.y_axis(),
+            self.z_axis(),
+            self.translation_part(),
+        );
         Vec3::new(
             td.x + p.x * tx.x + p.y * ty.x + p.z * tz.x,
             td.y + p.x * tx.y + p.y * ty.y + p.z * tz.y,
@@ -291,22 +314,34 @@ impl Transform {
     ///   absolutely, so `sqrt(F C)` by under `1e-159` (`F` is at most 12), which the
     ///   absolute term `ratio * 1e-150` covers.
     ///
-    /// Not upstream (upstream fork's station-map check, `maps_ok`).
+    /// Not upstream (SolidCraft's station-map check, `maps_ok`).
     #[must_use]
     pub fn is_regular(&self, ratio: f64) -> crate::geom::certified::Verdict {
         use crate::geom::certified::{gamma, Bounded, Verdict};
         let finite = self.m.iter().flatten().all(|x| x.is_finite());
-        let affine = self.m[0][3] == 0.0 && self.m[1][3] == 0.0 && self.m[2][3] == 0.0 && self.m[3][3] == 1.0;
+        let affine = self.m[0][3] == 0.0
+            && self.m[1][3] == 0.0
+            && self.m[2][3] == 0.0
+            && self.m[3][3] == 1.0;
         if !finite || !affine || ratio.is_nan() || ratio < 0.0 || ratio.is_infinite() {
             return Verdict::No;
         }
-        let big = self.m.iter().take(3).flat_map(|r| r.iter().take(3)).fold(0.0_f64, |b, v| b.max(v.abs()));
+        let big = self
+            .m
+            .iter()
+            .take(3)
+            .flat_map(|r| r.iter().take(3))
+            .fold(0.0_f64, |b, v| b.max(v.abs()));
         if big == 0.0 {
             return Verdict::No;
         }
         // One power of two for the whole linear part (exact; two steps for a subnormal
         // largest entry, whose inverse power alone would overflow).
-        let pre = if big < f64::MIN_POSITIVE { 2.0_f64.powi(600) } else { 1.0 };
+        let pre = if big < f64::MIN_POSITIVE {
+            2.0_f64.powi(600)
+        } else {
+            1.0
+        };
         #[allow(clippy::cast_possible_truncation)] // an exponent of a finite double
         let scale = 2.0_f64.powi(-((big * pre).log2().floor() as i32));
         let mut m = [[0.0_f64; 3]; 3];
@@ -318,7 +353,8 @@ impl Transform {
                 tiny_entry |= v != 0.0 && (v * pre).abs() < 1e-100 / scale;
             }
         }
-        let det = m[0][0] * (m[1][1] * m[2][2] - m[2][1] * m[1][2]) - m[1][0] * (m[0][1] * m[2][2] - m[2][1] * m[0][2])
+        let det = m[0][0] * (m[1][1] * m[2][2] - m[2][1] * m[1][2])
+            - m[1][0] * (m[0][1] * m[2][2] - m[2][1] * m[0][2])
             + m[2][0] * (m[0][1] * m[1][2] - m[1][1] * m[0][2]);
         let size = m[0][0].abs() * ((m[1][1] * m[2][2]).abs() + (m[2][1] * m[1][2]).abs())
             + m[1][0].abs() * ((m[0][1] * m[2][2]).abs() + (m[2][1] * m[0][2]).abs())
@@ -329,9 +365,20 @@ impl Transform {
         let c = q0 * q1 + q0 * q2 + q1 * q2;
         let floor = ratio * (f * c).sqrt();
         let value = det.abs() - floor;
-        let tiny = if tiny_entry { 256.0 * f64::from_bits(1) } else { 0.0 };
-        let lower = Bounded { value, bound: gamma(5) * size * (1.0 + gamma(8)) + gamma(15) * floor + ratio * 1e-150 + gamma(1) * value.abs() + tiny }
-            .above(0.0);
+        let tiny = if tiny_entry {
+            256.0 * f64::from_bits(1)
+        } else {
+            0.0
+        };
+        let lower = Bounded {
+            value,
+            bound: gamma(5) * size * (1.0 + gamma(8))
+                + gamma(15) * floor
+                + ratio * 1e-150
+                + gamma(1) * value.abs()
+                + tiny,
+        }
+        .above(0.0);
         if lower == Verdict::Yes {
             return Verdict::Yes;
         }
@@ -341,7 +388,8 @@ impl Transform {
         // the squares' rounding and underflow counted against it.
         let (q_min, q_max) = (q0.min(q1).min(q2), q0.max(q1).max(q2));
         let flat = size == 0.0 && !tiny_entry;
-        let thin = ratio * ratio * q_max * (1.0 - gamma(8)) - 1e-320 > q_min * (1.0 + gamma(4)) + 1e-320;
+        let thin =
+            ratio * ratio * q_max * (1.0 - gamma(8)) - 1e-320 > q_min * (1.0 + gamma(4)) + 1e-320;
         if flat || thin {
             Verdict::No
         } else {
@@ -353,7 +401,11 @@ impl Transform {
     #[must_use]
     pub fn transform_vector(&self, v: Vec3) -> Vec3 {
         let (tx, ty, tz) = (self.x_axis(), self.y_axis(), self.z_axis());
-        Vec3::new(v.x * tx.x + v.y * ty.x + v.z * tz.x, v.x * tx.y + v.y * ty.y + v.z * tz.y, v.x * tx.z + v.y * ty.z + v.z * tz.z)
+        Vec3::new(
+            v.x * tx.x + v.y * ty.x + v.z * tz.x,
+            v.x * tx.y + v.y * ty.y + v.z * tz.y,
+            v.x * tx.z + v.y * ty.z + v.z * tz.z,
+        )
     }
 }
 
@@ -364,17 +416,30 @@ mod tests {
     #[test]
     fn a_rigid_motion_is_regular_and_a_flattening_is_not() {
         use crate::geom::certified::Verdict;
-        let turn = Transform::from_axes(Vec3::new(0.6, 0.8, 0.0), Vec3::new(-0.8, 0.6, 0.0), Vec3::Z, Vec3::new(1.0, 2.0, 3.0));
+        let turn = Transform::from_axes(
+            Vec3::new(0.6, 0.8, 0.0),
+            Vec3::new(-0.8, 0.6, 0.0),
+            Vec3::Z,
+            Vec3::new(1.0, 2.0, 3.0),
+        );
         assert_eq!(turn.is_regular(1e-9), Verdict::Yes);
         // Scaled by 2, 3, 4: conditioning 0.5; the lower bound proves 24 / sqrt(29 * 244)
         // = 0.285, the rows' lengths cap it at 2 / 4.
-        let stretch = Transform::from_axes(Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO);
+        let stretch = Transform::from_axes(
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::new(0.0, 0.0, 4.0),
+            Vec3::ZERO,
+        );
         assert_eq!(stretch.is_regular(0.28), Verdict::Yes);
         assert_eq!(stretch.is_regular(0.29), Verdict::Undecided);
         assert_eq!(stretch.is_regular(0.5), Verdict::Undecided);
         assert_eq!(stretch.is_regular(0.51), Verdict::No);
         // The identity's bound is 1 / 3 exactly: not proved above it.
-        assert_eq!(Transform::IDENTITY.is_regular(1.0 / 3.0), Verdict::Undecided);
+        assert_eq!(
+            Transform::IDENTITY.is_regular(1.0 / 3.0),
+            Verdict::Undecided
+        );
         // Every product of its determinant is exactly 0: proved singular.
         let flat = Transform::from_axes(Vec3::X, Vec3::Y, Vec3::new(1.0, 1.0, 0.0), Vec3::ZERO);
         assert_eq!(flat.is_regular(0.0), Verdict::No);
@@ -399,13 +464,21 @@ mod tests {
     #[test]
     fn a_flattening_against_the_other_directions_is_refused() {
         use crate::geom::certified::Verdict;
-        let diag = |a: f64, b: f64, c: f64| Transform::from_axes(Vec3::new(a, 0.0, 0.0), Vec3::new(0.0, b, 0.0), Vec3::new(0.0, 0.0, c), Vec3::ZERO);
+        let diag = |a: f64, b: f64, c: f64| {
+            Transform::from_axes(
+                Vec3::new(a, 0.0, 0.0),
+                Vec3::new(0.0, b, 0.0),
+                Vec3::new(0.0, 0.0, c),
+                Vec3::ZERO,
+            )
+        };
         assert_eq!(diag(1e-300, 1.0, 1.0).is_regular(1e-9), Verdict::No);
         assert_eq!(diag(1.0, 1e-10, 1.0).is_regular(1e-9), Verdict::No);
         assert_eq!(diag(1.0, 1.0, 1e-5).is_regular(1e-9), Verdict::Yes);
         // A row spanning more than 2^1022: the scaling flushes its small entry and the other
         // rows' products underflow; never a wrong answer (conditioning about 1e-300).
-        let wide = Transform::from_axes(Vec3::new(1e300, 1e-300, 0.0), Vec3::Y, Vec3::Z, Vec3::ZERO);
+        let wide =
+            Transform::from_axes(Vec3::new(1e300, 1e-300, 0.0), Vec3::Y, Vec3::Z, Vec3::ZERO);
         assert_eq!(wide.is_regular(1e-9), Verdict::No);
         assert_ne!(wide.is_regular(0.0), Verdict::No);
     }
@@ -420,7 +493,11 @@ mod tests {
             for (i, row) in m.m.iter_mut().enumerate().take(3) {
                 row[i] = s;
             }
-            assert_eq!(m.is_regular(1e-9), crate::geom::certified::Verdict::Yes, "{s}");
+            assert_eq!(
+                m.is_regular(1e-9),
+                crate::geom::certified::Verdict::Yes,
+                "{s}"
+            );
         }
     }
 
@@ -428,9 +505,9 @@ mod tests {
     #[allow(clippy::approx_constant)]
     fn constants_match_upstream_literals() {
         // Upstream SmMath.h literals round to the std constants bit for bit.
-        assert_eq!(PI, 3.141_592_653_589_793);
-        assert_eq!(HALF_PI, 1.570_796_326_794_896_6);
-        assert_eq!(TWO_PI, 6.283_185_307_179_586);
+        assert_eq!(PI, 3.1415926535897932384626433832795028841971693993751);
+        assert_eq!(HALF_PI, 1.5707963267948965192313216916397514420985846996875);
+        assert_eq!(TWO_PI, 6.2831853071795864769252867665590057683943387987502);
     }
 
     #[test]
@@ -438,7 +515,10 @@ mod tests {
         let a = Vec3::new(1.0, 2.0, 3.0);
         let b = Vec3::new(-4.0, 5.0, 0.5);
         assert_eq!(a.dot(b), -4.0 + 10.0 + 1.5);
-        assert_eq!(a.cross(b), Vec3::new(2.0 * 0.5 - 3.0 * 5.0, 3.0 * -4.0 - 0.5, 5.0 + 8.0));
+        assert_eq!(
+            a.cross(b),
+            Vec3::new(2.0 * 0.5 - 3.0 * 5.0, 3.0 * -4.0 - 0.5, 5.0 + 8.0)
+        );
         assert_eq!(Vec3::X.cross(Vec3::Y), Vec3::Z);
         assert_eq!(Vec3::new(3.0, 4.0, 12.0).length(), 13.0);
         assert_eq!(a.cross(b).dot(a), 0.0);

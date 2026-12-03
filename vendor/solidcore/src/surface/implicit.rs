@@ -81,12 +81,22 @@ impl Implicit {
         };
         match *self {
             Self::Plane { origin, normal } => (x - origin).dot(normal).abs(),
-            Self::Cone { origin, axis, radius, tan_angle } => {
+            Self::Cone {
+                origin,
+                axis,
+                radius,
+                tan_angle,
+            } => {
                 let (h, rho) = about(origin, axis);
                 (rho - (radius + tan_angle * h)).abs() / (1.0 + tan_angle * tan_angle).sqrt()
             }
             Self::Sphere { centre, radius } => ((x - centre).length() - radius).abs(),
-            Self::Torus { centre, axis, major, minor } => {
+            Self::Torus {
+                centre,
+                axis,
+                major,
+                minor,
+            } => {
                 let (h, rho) = about(centre, axis);
                 let (a, b) = (rho - major, h);
                 ((a * a + b * b).sqrt() - minor).abs()
@@ -127,7 +137,8 @@ impl BPoly {
             for j in 0..=self.q {
                 for k in 0..=o.p {
                     for l in 0..=o.q {
-                        let f = binom(self.p, i) * binom(o.p, k) / binom(p, i + k) * (binom(self.q, j) * binom(o.q, l) / binom(q, j + l));
+                        let f = binom(self.p, i) * binom(o.p, k) / binom(p, i + k)
+                            * (binom(self.q, j) * binom(o.q, l) / binom(q, j + l));
                         if let Some(x) = c.get_mut((i + k) * (q + 1) + j + l) {
                             *x += f * self.at(i, j) * o.at(k, l);
                         }
@@ -140,7 +151,16 @@ impl BPoly {
 
     /// `a self + b o`, of the same degrees.
     fn combine(&self, a: f64, o: &Self, b: f64) -> Self {
-        Self { p: self.p, q: self.q, c: self.c.iter().zip(&o.c).map(|(x, y)| a * x + b * y).collect() }
+        Self {
+            p: self.p,
+            q: self.q,
+            c: self
+                .c
+                .iter()
+                .zip(&o.c)
+                .map(|(x, y)| a * x + b * y)
+                .collect(),
+        }
     }
 
     fn max_abs(&self) -> f64 {
@@ -234,7 +254,12 @@ pub fn plane_of_net(form: &BSplineSurface) -> Result<Option<Implicit>> {
 
 /// Whether the Bézier patch of degrees `(p, q)` with homogeneous points `points` (row by
 /// row) lies on `a` ([`lies_on`]).
-fn bezier_on<'a>(p: usize, q: usize, points: impl Iterator<Item = &'a crate::nurbs::math::CPoint>, a: &Implicit) -> bool {
+fn bezier_on<'a>(
+    p: usize,
+    q: usize,
+    points: impl Iterator<Item = &'a crate::nurbs::math::CPoint>,
+    a: &Implicit,
+) -> bool {
     let origin = match *a {
         Implicit::Plane { origin, .. } | Implicit::Cone { origin, .. } => origin,
         Implicit::Sphere { centre, .. } | Implicit::Torus { centre, .. } => centre,
@@ -265,14 +290,26 @@ fn bezier_on<'a>(p: usize, q: usize, points: impl Iterator<Item = &'a crate::nur
     let absolute = absolute.max(size);
     let wmax = ws.max_abs();
     let dot = |v: Vec3| xs[0].combine(v.x, &xs[1], v.y).combine(1.0, &xs[2], v.z);
-    let norm2 = || xs[0].mul(&xs[0]).combine(1.0, &xs[1].mul(&xs[1]), 1.0).combine(1.0, &xs[2].mul(&xs[2]), 1.0);
+    let norm2 = || {
+        xs[0]
+            .mul(&xs[0])
+            .combine(1.0, &xs[1].mul(&xs[1]), 1.0)
+            .combine(1.0, &xs[2].mul(&xs[2]), 1.0)
+    };
     let w2 = ws.mul(&ws);
     let (f, scale, degree) = match *a {
         Implicit::Plane { normal, .. } => (dot(normal), absolute, 1),
-        Implicit::Cone { axis, radius, tan_angle, .. } => {
+        Implicit::Cone {
+            axis,
+            radius,
+            tan_angle,
+            ..
+        } => {
             let along = dot(axis);
             let r = ws.combine(radius, &along, tan_angle);
-            let f = norm2().combine(1.0, &along.mul(&along), -1.0).combine(1.0, &r.mul(&r), -1.0);
+            let f = norm2()
+                .combine(1.0, &along.mul(&along), -1.0)
+                .combine(1.0, &r.mul(&r), -1.0);
             let s = size + (radius + tan_angle.abs() * size) * wmax;
             let sa = absolute + (radius + tan_angle.abs() * absolute) * wmax;
             (f, s * sa, 2)
@@ -282,18 +319,27 @@ fn bezier_on<'a>(p: usize, q: usize, points: impl Iterator<Item = &'a crate::nur
             let s = size + radius * wmax;
             (f, s * (absolute + radius * wmax), 2)
         }
-        Implicit::Torus { axis, major, minor, .. } => {
+        Implicit::Torus {
+            axis, major, minor, ..
+        } => {
             let n2 = norm2();
             let along = dot(axis);
             let g = n2.combine(1.0, &w2, major * major - minor * minor);
             let radial = n2.combine(1.0, &along.mul(&along), -1.0);
-            let f = g.mul(&g).combine(1.0, &radial.mul(&w2), -4.0 * major * major);
+            let f = g
+                .mul(&g)
+                .combine(1.0, &radial.mul(&w2), -4.0 * major * major);
             let s = size + (major + minor) * wmax;
             (f, s * s * s * (absolute + (major + minor) * wmax), 4)
         }
     };
     let tol = gamma(4 * degree * (p + 1) * (q + 1) + 16) * scale;
-    let within = |v: &f64| matches!(v.abs().partial_cmp(&tol), Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal));
+    let within = |v: &f64| {
+        matches!(
+            v.abs().partial_cmp(&tol),
+            Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+        )
+    };
     f.c.iter().all(within)
 }
 
@@ -350,25 +396,45 @@ pub struct ExactNetCheck {
 /// those of making the net's NURBS form and of [`lies_on`].
 pub fn check_exact_net(k: &Kernel, net: &Surface, check: &ExactNetCheck) -> Result<()> {
     if check.reclassified != Some(check.class) {
-        return Err(SolidError::invalid_input(OP_EXACT, "the supports classified again are not of the class the definition names"));
+        return Err(SolidError::invalid_input(
+            OP_EXACT,
+            "the supports classified again are not of the class the definition names",
+        ));
     }
     let Some(surface) = &check.surface else {
-        return Err(SolidError::invalid_input(OP_EXACT, "the supports give the class no surface"));
+        return Err(SolidError::invalid_input(
+            OP_EXACT,
+            "the supports give the class no surface",
+        ));
     };
     let Some(form) = crate::blend::fillet_section::station::as_b_spline(k, net)? else {
-        return Err(SolidError::invalid_input(OP_EXACT, "the net has no NURBS form to check"));
+        return Err(SolidError::invalid_input(
+            OP_EXACT,
+            "the net has no NURBS form to check",
+        ));
     };
     let on = match surface {
         ClassSurface::Implicit(a) => lies_on(&form, a)?,
-        ClassSurface::Canal { spine, map, offsets, radius } => {
+        ClassSurface::Canal {
+            spine,
+            map,
+            offsets,
+            radius,
+        } => {
             if !spine_on_offsets(spine, offsets)? {
-                return Err(SolidError::invalid_input(OP_EXACT, "the spine is off the faces' offsets"));
+                return Err(SolidError::invalid_input(
+                    OP_EXACT,
+                    "the spine is off the faces' offsets",
+                ));
             }
             lies_on_canal(&form, spine, map, *radius)?
         }
     };
     if !on {
-        return Err(SolidError::invalid_input(OP_EXACT, "the net is off the surface of its class"));
+        return Err(SolidError::invalid_input(
+            OP_EXACT,
+            "the net is off the surface of its class",
+        ));
     }
     Ok(())
 }
@@ -390,12 +456,17 @@ pub fn net_miss(k: &Kernel, net: &Surface, surface: &ClassSurface) -> Result<f64
     let mut worst = 0.0_f64;
     for i in 0..=MISS_SAMPLES {
         for j in 0..=MISS_SAMPLES {
-            let (fu, fv) = (f64::from(i) / f64::from(MISS_SAMPLES), f64::from(j) / f64::from(MISS_SAMPLES));
+            let (fu, fv) = (
+                f64::from(i) / f64::from(MISS_SAMPLES),
+                f64::from(j) / f64::from(MISS_SAMPLES),
+            );
             let uv = Point2::new(lo.x + (hi.x - lo.x) * fu, lo.y + (hi.y - lo.y) * fv);
             let x = net.evaluate_point(k, uv)?;
             let miss = match surface {
                 ClassSurface::Implicit(a) => a.distance(x),
-                ClassSurface::Canal { spine, map, radius, .. } => {
+                ClassSurface::Canal {
+                    spine, map, radius, ..
+                } => {
                     let w = if map.along_v { uv.y } else { uv.x };
                     let ivl = spine.natural_interval();
                     let s = (map.a + map.b * w).max(ivl.min()).min(ivl.max());
@@ -414,9 +485,16 @@ type CurveSegment = ([BPoly; 3], BPoly);
 
 /// A rational curve's Bezier segments ([`CurveSegment`]), `O` the curve's first point.
 fn curve_segments(curve: &BSplineCurve) -> Result<(Vec<CurveSegment>, Vec3)> {
-    let nurb = curve.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
+    let nurb = curve
+        .nurb
+        .as_ref()
+        .ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
     let w_of = |w: f64| if w == NOW { 1.0 } else { w };
-    let origin = nurb.cpts().first().map(|c| Vec3::new(c.x, c.y, c.z) * (1.0 / w_of(c.w))).ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
+    let origin = nurb
+        .cpts()
+        .first()
+        .map(|c| Vec3::new(c.x, c.y, c.z) * (1.0 / w_of(c.w)))
+        .ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
     let mut out = Vec::new();
     for seg in nurb.decompose_bez()? {
         let p = seg.degree();
@@ -520,7 +598,14 @@ const TURN_DEPTH: usize = 24;
 /// # Errors
 ///
 /// `SM_ERR` without NURB data; those of the Bézier decomposition.
-pub fn conic_turn(curve: &BSplineCurve, o: Vec3, x: Vec3, y: Vec3, rx: f64, ry: f64) -> Result<Option<f64>> {
+pub fn conic_turn(
+    curve: &BSplineCurve,
+    o: Vec3,
+    x: Vec3,
+    y: Vec3,
+    rx: f64,
+    ry: f64,
+) -> Result<Option<f64>> {
     let (segs, first) = curve_segments(curve)?;
     // the move from the curve's first point to the conic's centre, and its size
     let shift = first - o;
@@ -561,10 +646,30 @@ fn derivative(c: &[f64], a: &[f64]) -> (BPoly, BPoly) {
     #[allow(clippy::cast_precision_loss)]
     let pf = p as f64;
     let step = |v: &[f64], absolute: bool| -> Vec<f64> {
-        v.iter().zip(v.iter().skip(1)).map(|(l, r)| if absolute { pf * (l.abs() + r.abs()) } else { pf * (r - l) }).collect()
+        v.iter()
+            .zip(v.iter().skip(1))
+            .map(|(l, r)| {
+                if absolute {
+                    pf * (l.abs() + r.abs())
+                } else {
+                    pf * (r - l)
+                }
+            })
+            .collect()
     };
     let q = p.saturating_sub(1);
-    (BPoly { p: q, q: 0, c: step(c, false) }, BPoly { p: q, q: 0, c: step(a, true) })
+    (
+        BPoly {
+            p: q,
+            q: 0,
+            c: step(c, false),
+        },
+        BPoly {
+            p: q,
+            q: 0,
+            c: step(a, true),
+        },
+    )
 }
 
 /// [`conic_turn`] on one Bézier piece `(Y, W)` (about the curve's first point, `shift` from
@@ -579,8 +684,11 @@ fn piece_turn(piece: &CurveSegment, shift: Vec3, x: Vec3, y: Vec3, rx: f64, ry: 
     let at = |axis: Vec3, r: f64, absolute: bool| -> Vec<f64> {
         (0..n)
             .map(|i| {
-                let yi =
-                    Vec3::new(ys[0].c.get(i).copied().unwrap_or(0.0), ys[1].c.get(i).copied().unwrap_or(0.0), ys[2].c.get(i).copied().unwrap_or(0.0));
+                let yi = Vec3::new(
+                    ys[0].c.get(i).copied().unwrap_or(0.0),
+                    ys[1].c.get(i).copied().unwrap_or(0.0),
+                    ys[2].c.get(i).copied().unwrap_or(0.0),
+                );
                 let wi = w.c.get(i).copied().unwrap_or(0.0);
                 if absolute {
                     let a = Vec3::new(axis.x.abs(), axis.y.abs(), axis.z.abs());
@@ -599,8 +707,12 @@ fn piece_turn(piece: &CurveSegment, shift: Vec3, x: Vec3, y: Vec3, rx: f64, ry: 
     let poly = |c: Vec<f64>| BPoly { p, q: 0, c };
     let (dx, dxa) = derivative(&xh, &xa);
     let (dy, dya) = derivative(&yh, &ya);
-    let num = poly(xh.clone()).mul(&dy).combine(1.0, &poly(yh.clone()).mul(&dx), -1.0);
-    let size = poly(xa.clone()).mul(&dya).combine(1.0, &poly(ya.clone()).mul(&dxa), 1.0);
+    let num = poly(xh.clone())
+        .mul(&dy)
+        .combine(1.0, &poly(yh.clone()).mul(&dx), -1.0);
+    let size = poly(xa.clone())
+        .mul(&dya)
+        .combine(1.0, &poly(ya.clone()).mul(&dxa), 1.0);
     let k = 16 * (2 * p + 2) + 32;
     let bound = |i: usize| gamma(k) * size.c.get(i).copied().unwrap_or(0.0);
     let last = num.c.len().saturating_sub(1);
@@ -624,13 +736,18 @@ fn piece_turn(piece: &CurveSegment, shift: Vec3, x: Vec3, y: Vec3, rx: f64, ry: 
     let (Some(&w0), Some(&w1)) = (w.c.first(), w.c.last()) else {
         return Turn::Undecided;
     };
-    let (Some(&x0), Some(&y0), Some(&x1), Some(&y1)) = (xh.first(), yh.first(), xh.last(), yh.last()) else {
+    let (Some(&x0), Some(&y0), Some(&x1), Some(&y1)) =
+        (xh.first(), yh.first(), xh.last(), yh.last())
+    else {
         return Turn::Undecided;
     };
     let (sx, sy, ex, ey) = (x0 / w0, y0 / w0, x1 / w1, y1 / w1);
     let (mx, my) = (sx + ex, sy + ey);
-    let inside =
-        xh.iter().zip(&yh).zip(xa.iter().zip(&ya)).all(|((cx, cy), (ax, ay))| mx * cx + my * cy > gamma(k) * (mx.abs() * ax + my.abs() * ay));
+    let inside = xh
+        .iter()
+        .zip(&yh)
+        .zip(xa.iter().zip(&ya))
+        .all(|((cx, cy), (ax, ay))| mx * cx + my * cy > gamma(k) * (mx.abs() * ax + my.abs() * ay));
     if !inside {
         return Turn::Undecided;
     }
@@ -652,7 +769,11 @@ pub struct LeaderMap {
 
 impl Default for LeaderMap {
     fn default() -> Self {
-        Self { a: 0.0, b: 1.0, along_v: false }
+        Self {
+            a: 0.0,
+            b: 1.0,
+            along_v: false,
+        }
     }
 }
 
@@ -675,7 +796,11 @@ impl LeaderMap {
 /// Casteljau at `hi`, then the left part at `lo / hi`), reversed when `lo > hi`.
 fn sub_segment(seg: &CurveSegment, lo: f64, hi: f64) -> CurveSegment {
     let (y, v) = seg;
-    let rows: Vec<Vec<f64>> = y.iter().map(|c| c.c.clone()).chain(core::iter::once(v.c.clone())).collect();
+    let rows: Vec<Vec<f64>> = y
+        .iter()
+        .map(|c| c.c.clone())
+        .chain(core::iter::once(v.c.clone()))
+        .collect();
     let split = |rows: &[Vec<f64>], tau: f64, left: bool| -> Vec<Vec<f64>> {
         rows.iter()
             .map(|c| {
@@ -702,8 +827,16 @@ fn sub_segment(seg: &CurveSegment, lo: f64, hi: f64) -> CurveSegment {
             })
             .collect()
     };
-    let (from, to, reversed) = if lo <= hi { (lo, hi, false) } else { (hi, lo, true) };
-    let mut cut = if to < 1.0 { split(&rows, to, true) } else { rows };
+    let (from, to, reversed) = if lo <= hi {
+        (lo, hi, false)
+    } else {
+        (hi, lo, true)
+    };
+    let mut cut = if to < 1.0 {
+        split(&rows, to, true)
+    } else {
+        rows
+    };
     if from > 0.0 && to > 0.0 {
         cut = split(&cut, from / to, false);
     }
@@ -742,10 +875,19 @@ fn breaks(knots: &[f64]) -> Vec<f64> {
 /// # Errors
 ///
 /// `SM_ERR` without NURB data; those of the Bezier decompositions.
-fn lies_on_canal(form: &BSplineSurface, spine: &BSplineCurve, map: &LeaderMap, radius: f64) -> Result<bool> {
+fn lies_on_canal(
+    form: &BSplineSurface,
+    spine: &BSplineCurve,
+    map: &LeaderMap,
+    radius: f64,
+) -> Result<bool> {
     let nurb = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
     let (segs, o) = curve_segments(spine)?;
-    let spine_breaks = spine.nurb.as_ref().map(|n| breaks(n.knots())).ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
+    let spine_breaks = spine
+        .nurb
+        .as_ref()
+        .map(|n| breaks(n.knots()))
+        .ok_or_else(|| SolidError::sm_err(OP_EXACT))?;
     let (ub, vb) = (breaks(nurb.u_knots()), breaks(nurb.v_knots()));
     let along = if map.along_v { &vb } else { &ub };
     // the rounding of placing a span on the spine: of a + b w and of the spine's knots
@@ -765,7 +907,9 @@ fn lies_on_canal(form: &BSplineSurface, spine: &BSplineCurve, map: &LeaderMap, r
             }) else {
                 return Ok(false);
             };
-            let (Some(&ka), Some(&kb), Some(seg)) = (spine_breaks.get(m), spine_breaks.get(m + 1), segs.get(m)) else {
+            let (Some(&ka), Some(&kb), Some(seg)) =
+                (spine_breaks.get(m), spine_breaks.get(m + 1), segs.get(m))
+            else {
                 return Ok(false);
             };
             let local = |s: f64| -> Option<f64> {
@@ -776,9 +920,17 @@ fn lies_on_canal(form: &BSplineSurface, spine: &BSplineCurve, map: &LeaderMap, r
             let (Some(t0), Some(t1)) = (local(s0), local(s1)) else {
                 return Ok(false);
             };
-            let piece = if t0 == 0.0 && t1 == 1.0 { seg.clone() } else { sub_segment(seg, t0, t1) };
+            let piece = if t0 == 0.0 && t1 == 1.0 {
+                seg.clone()
+            } else {
+                sub_segment(seg, t0, t1)
+            };
             let (y, v) = if map.along_v {
-                let turn = |c: &BPoly| BPoly { p: 0, q: c.p, c: c.c.clone() };
+                let turn = |c: &BPoly| BPoly {
+                    p: 0,
+                    q: c.p,
+                    c: c.c.clone(),
+                };
                 let (ys, vs) = &piece;
                 ([turn(&ys[0]), turn(&ys[1]), turn(&ys[2])], turn(vs))
             } else {
@@ -886,11 +1038,29 @@ impl AnalyticSupport {
     #[must_use]
     pub fn of(s: &Surface) -> Option<Self> {
         Some(match s.kind() {
-            SurfaceKind::Plane(p) => Self::Plane { placement: *p.position(), uv_scale: p.uv_scale(), domain: p.step_uv_domain() },
-            SurfaceKind::Cone(c) if c.cylinder => Self::Cylinder { placement: c.rev.position, radius: c.base_radius },
-            SurfaceKind::Cone(c) => Self::Cone { placement: c.rev.position, base_radius: c.base_radius, semi_angle_deg: c.semi_angle_deg },
-            SurfaceKind::Sphere(sp) => Self::Sphere { placement: sp.base.position, radius: sp.radius },
-            SurfaceKind::Torus(t) => Self::Torus { placement: t.base.position, major_radius: t.major_radius, minor_radius: t.minor_radius },
+            SurfaceKind::Plane(p) => Self::Plane {
+                placement: *p.position(),
+                uv_scale: p.uv_scale(),
+                domain: p.step_uv_domain(),
+            },
+            SurfaceKind::Cone(c) if c.cylinder => Self::Cylinder {
+                placement: c.rev.position,
+                radius: c.base_radius,
+            },
+            SurfaceKind::Cone(c) => Self::Cone {
+                placement: c.rev.position,
+                base_radius: c.base_radius,
+                semi_angle_deg: c.semi_angle_deg,
+            },
+            SurfaceKind::Sphere(sp) => Self::Sphere {
+                placement: sp.base.position,
+                radius: sp.radius,
+            },
+            SurfaceKind::Torus(t) => Self::Torus {
+                placement: t.base.position,
+                major_radius: t.major_radius,
+                minor_radius: t.minor_radius,
+            },
             _ => return None,
         })
     }
@@ -899,20 +1069,40 @@ impl AnalyticSupport {
     pub(crate) fn implicit(&self) -> Implicit {
         let axis = |p: &Axis2Placement| p.x_axis().cross(p.y_axis());
         match self {
-            Self::Plane { placement, .. } => Implicit::Plane { origin: placement.origin(), normal: axis(placement) },
-            Self::Cylinder { placement, radius } => {
-                Implicit::Cone { origin: placement.origin(), axis: axis(placement), radius: *radius, tan_angle: 0.0 }
-            }
-            Self::Cone { placement, base_radius, semi_angle_deg } => Implicit::Cone {
+            Self::Plane { placement, .. } => Implicit::Plane {
+                origin: placement.origin(),
+                normal: axis(placement),
+            },
+            Self::Cylinder { placement, radius } => Implicit::Cone {
+                origin: placement.origin(),
+                axis: axis(placement),
+                radius: *radius,
+                tan_angle: 0.0,
+            },
+            Self::Cone {
+                placement,
+                base_radius,
+                semi_angle_deg,
+            } => Implicit::Cone {
                 origin: placement.origin(),
                 axis: axis(placement),
                 radius: *base_radius,
                 tan_angle: (semi_angle_deg * PI / 180.0).tan(),
             },
-            Self::Sphere { placement, radius } => Implicit::Sphere { centre: placement.origin(), radius: *radius },
-            Self::Torus { placement, major_radius, minor_radius } => {
-                Implicit::Torus { centre: placement.origin(), axis: axis(placement), major: *major_radius, minor: *minor_radius }
-            }
+            Self::Sphere { placement, radius } => Implicit::Sphere {
+                centre: placement.origin(),
+                radius: *radius,
+            },
+            Self::Torus {
+                placement,
+                major_radius,
+                minor_radius,
+            } => Implicit::Torus {
+                centre: placement.origin(),
+                axis: axis(placement),
+                major: *major_radius,
+                minor: *minor_radius,
+            },
         }
     }
 
@@ -926,11 +1116,16 @@ impl AnalyticSupport {
     /// `InvalidInput` for a surface of no analytic kind, without a NURBS form, or whose
     /// form is off its kind; those of making the form and of [`lies_on`].
     pub fn check(k: &Kernel, s: &Surface) -> Result<Self> {
-        let a = Self::of(s).ok_or_else(|| SolidError::invalid_input(OP_CHECK, "the surface has no analytic kind"))?;
+        let a = Self::of(s).ok_or_else(|| {
+            SolidError::invalid_input(OP_CHECK, "the surface has no analytic kind")
+        })?;
         let form = crate::blend::fillet_section::station::as_b_spline(k, s)?
             .ok_or_else(|| SolidError::invalid_input(OP_CHECK, "the surface has no NURBS form"))?;
         if !lies_on(&form, &a.implicit())? {
-            return Err(SolidError::invalid_input(OP_CHECK, "the surface's NURBS form is off its analytic kind"));
+            return Err(SolidError::invalid_input(
+                OP_CHECK,
+                "the surface's NURBS form is off its analytic kind",
+            ));
         }
         Ok(a)
     }
@@ -981,18 +1176,36 @@ impl AnalyticSupport {
         let unit = |v: Vec3| (v.length() - 1.0).abs() <= ulps;
         let square = p.x_axis().dot(p.y_axis()).abs() <= ulps;
         if !(unit(p.x_axis()) && unit(p.y_axis()) && square) {
-            return Err(SolidError::invalid_input(OP_BUILD, "a support's placement is not orthonormal"));
+            return Err(SolidError::invalid_input(
+                OP_BUILD,
+                "a support's placement is not orthonormal",
+            ));
         }
         if !lies_on(&form, &self.implicit())? {
-            return Err(SolidError::invalid_input(OP_BUILD, "a support's analytic kind disagrees with its NURBS form"));
+            return Err(SolidError::invalid_input(
+                OP_BUILD,
+                "a support's analytic kind disagrees with its NURBS form",
+            ));
         }
-        if let Self::Plane { placement, uv_scale, domain } = *self {
-            return Ok(Surface::from(Plane::from_stored(placement, uv_scale, domain, form)));
+        if let Self::Plane {
+            placement,
+            uv_scale,
+            domain,
+        } = *self
+        {
+            return Ok(Surface::from(Plane::from_stored(
+                placement, uv_scale, domain, form,
+            )));
         }
         // a surface of revolution: the one the kernel recognises in the form, which must be
         // this one, take the form as its NURB and evaluate as the form at the form's own
         // parameters
-        let not_form = || SolidError::invalid_input(OP_BUILD, "a support's analytic surface is not its NURBS form's parametrisation");
+        let not_form = || {
+            SolidError::invalid_input(
+                OP_BUILD,
+                "a support's analytic surface is not its NURBS form's parametrisation",
+            )
+        };
         let mut surface = recognise(k, self.kind(), &form)?.ok_or_else(not_form)?;
         // the recognised surface must be of this support's kind; the numbers recognition
         // recomputed are not compared with the support's, because it recomputes them from
@@ -1009,7 +1222,14 @@ impl AnalyticSupport {
                 c.base_radius = radius;
                 c.rev.base = form.copy();
             }
-            (SurfaceKind::Cone(c), Self::Cone { placement, base_radius, semi_angle_deg }) => {
+            (
+                SurfaceKind::Cone(c),
+                Self::Cone {
+                    placement,
+                    base_radius,
+                    semi_angle_deg,
+                },
+            ) => {
                 on_axis_from(&mut c.rev, placement)?;
                 c.base_radius = base_radius;
                 c.semi_angle_deg = semi_angle_deg;
@@ -1020,7 +1240,14 @@ impl AnalyticSupport {
                 sp.radius = radius;
                 sp.base.base = form.copy();
             }
-            (SurfaceKind::Torus(t), Self::Torus { placement, major_radius, minor_radius }) => {
+            (
+                SurfaceKind::Torus(t),
+                Self::Torus {
+                    placement,
+                    major_radius,
+                    minor_radius,
+                },
+            ) => {
                 t.base.position = placement;
                 t.major_radius = major_radius;
                 t.minor_radius = minor_radius;
@@ -1046,18 +1273,28 @@ impl AnalyticSupport {
 /// The generator line's parameters are the heights too, so it moves with them: its STEP
 /// interval stays the surface's v interval, as the kernel's check requires
 /// (`SmSurfOfRevolution::Test` #2, `SmCone::Test` #1), and its points stay where they are.
-fn on_axis_from(rev: &mut crate::surface::surf_of_revolution::SurfOfRevolution, placement: Axis2Placement) -> Result<()> {
+fn on_axis_from(
+    rev: &mut crate::surface::surf_of_revolution::SurfOfRevolution,
+    placement: Axis2Placement,
+) -> Result<()> {
     use crate::curve::curve::CurveKind;
     let h = (rev.position.origin() - placement.origin()).dot(placement.z_axis());
     let d = rev.anal_uv_domain;
     rev.anal_uv_domain = Extent2d::from_bounds(d.u_min(), d.v_min() + h, d.u_max(), d.v_max() + h);
     rev.position = placement;
-    match rev.gen_curve.as_mut().map(crate::curve::curve::Curve::kind_mut) {
+    match rev
+        .gen_curve
+        .as_mut()
+        .map(crate::curve::curve::Curve::kind_mut)
+    {
         Some(CurveKind::Line(line)) => {
             line.shift_step_parameter(h);
             Ok(())
         }
-        _ => Err(SolidError::invalid_input(OP_BUILD, "a recognised cylinder or cone has no generator line")),
+        _ => Err(SolidError::invalid_input(
+            OP_BUILD,
+            "a recognised cylinder or cone has no generator line",
+        )),
     }
 }
 
@@ -1079,16 +1316,22 @@ fn recognise(k: &Kernel, kind: SupportKind, form: &BSplineSurface) -> Result<Opt
     };
     match kind {
         SupportKind::Plane => Ok(None),
-        SupportKind::Cylinder | SupportKind::Cone => none_on_status(Cone::is_nurb_surface_cone(k, form, 1.0).map(|c| {
-            c.map(|mut c| {
-                if kind == SupportKind::Cylinder && c.semi_angle_deg == 0.0 {
-                    c.cylinder = true;
-                }
-                Surface::from(c)
-            })
-        })),
-        SupportKind::Sphere => none_on_status(Sphere::is_nurb_surface_sphere(k, form, 1.0).map(|s| s.map(Surface::from))),
-        SupportKind::Torus => none_on_status(Torus::is_nurb_surface_torus(k, form, 1.0).map(|t| t.map(Surface::from))),
+        SupportKind::Cylinder | SupportKind::Cone => {
+            none_on_status(Cone::is_nurb_surface_cone(k, form, 1.0).map(|c| {
+                c.map(|mut c| {
+                    if kind == SupportKind::Cylinder && c.semi_angle_deg == 0.0 {
+                        c.cylinder = true;
+                    }
+                    Surface::from(c)
+                })
+            }))
+        }
+        SupportKind::Sphere => none_on_status(
+            Sphere::is_nurb_surface_sphere(k, form, 1.0).map(|s| s.map(Surface::from)),
+        ),
+        SupportKind::Torus => {
+            none_on_status(Torus::is_nurb_surface_torus(k, form, 1.0).map(|t| t.map(Surface::from)))
+        }
     }
 }
 
@@ -1117,8 +1360,12 @@ fn evaluates_as(k: &Kernel, surface: &Surface, form: &BSplineSurface) -> Result<
         for v in greville(form, false)? {
             let uv = Vec2::new(u, v);
             let step_uv = surface.convert_uv_from_nurbs_to_step(k, uv)?;
-            let off = (surface.evaluate_step_point(k, step_uv)? - form.evaluate_point(uv)?).length();
-            if !matches!(off.partial_cmp(&tol), Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)) {
+            let off =
+                (surface.evaluate_step_point(k, step_uv)? - form.evaluate_point(uv)?).length();
+            if !matches!(
+                off.partial_cmp(&tol),
+                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+            ) {
                 return Ok(false);
             }
         }
@@ -1152,19 +1399,29 @@ fn euclidean_net(form: &BSplineSurface) -> Result<(Vec<Vec<Vec3>>, usize, usize)
     let mut net = vec![Vec::new(); nu];
     for (i, row) in net.iter_mut().enumerate() {
         for j in 0..nv {
-            let c = cps.get(i * nv + j).ok_or_else(|| SolidError::sm_err(OP_DERIVE))?;
+            let c = cps
+                .get(i * nv + j)
+                .ok_or_else(|| SolidError::sm_err(OP_DERIVE))?;
             let w = if c.w == NOW { 1.0 } else { c.w };
             row.push(Vec3::new(c.x, c.y, c.z) * (1.0 / w));
         }
     }
-    Ok((net, form.degree(SurfParamType::U), form.degree(SurfParamType::V)))
+    Ok((
+        net,
+        form.degree(SurfParamType::U),
+        form.degree(SurfParamType::V),
+    ))
 }
 
 /// The Greville abscissae of a NURBS surface along u (`along_u`) or v: each control
 /// point's average of its `degree` inner knots.
 fn greville(form: &BSplineSurface, along_u: bool) -> Result<Vec<f64>> {
     use crate::nurbs::b_spline_surface::SurfParamType;
-    let dir = if along_u { SurfParamType::U } else { SurfParamType::V };
+    let dir = if along_u {
+        SurfParamType::U
+    } else {
+        SurfParamType::V
+    };
     let p = form.degree(dir);
     let (knots, mults) = form.knots(dir, None)?;
     let mut full = Vec::new();
@@ -1174,7 +1431,9 @@ fn greville(form: &BSplineSurface, along_u: bool) -> Result<Vec<f64>> {
     let n = full.len().saturating_sub(p + 1);
     #[allow(clippy::cast_precision_loss)]
     let pf = p as f64;
-    Ok((0..n).map(|i| full.iter().skip(i + 1).take(p).sum::<f64>() / pf).collect())
+    Ok((0..n)
+        .map(|i| full.iter().skip(i + 1).take(p).sum::<f64>() / pf)
+        .collect())
 }
 
 impl AnalyticSupport {
@@ -1191,12 +1450,17 @@ impl AnalyticSupport {
     /// `InvalidInput` where the form is not of that kind (a degenerate corner, no surface
     /// of the kind recognised in it); those of the control net and the recognisers.
     pub fn derive(k: &Kernel, kind: SupportKind, form: &BSplineSurface) -> Result<Self> {
-        let not_kind = || SolidError::invalid_input(OP_DERIVE, "a support's NURBS form is not of its kind");
+        let not_kind =
+            || SolidError::invalid_input(OP_DERIVE, "a support's NURBS form is not of its kind");
         let (net, p, q) = euclidean_net(form)?;
         let (nu, nv) = (net.len(), net.first().map_or(0, Vec::len));
         let corner = |i: usize, j: usize| net.get(i).and_then(|r| r.get(j)).copied();
         if kind == SupportKind::Plane {
-            let (Some(p00), Some(pu), Some(pv)) = (corner(0, 0), corner(nu.saturating_sub(1), 0), corner(0, nv.saturating_sub(1))) else {
+            let (Some(p00), Some(pu), Some(pv)) = (
+                corner(0, 0),
+                corner(nu.saturating_sub(1), 0),
+                corner(0, nv.saturating_sub(1)),
+            ) else {
                 return Err(not_kind());
             };
             let d = form.natural_uv_domain();
@@ -1207,7 +1471,11 @@ impl AnalyticSupport {
             let y = ey * (1.0 / ey.length());
             let (su, sv) = (eu.length() / du, ev.dot(y) / dv);
             let origin = p00 - x * (d.min().x * su) - y * (d.min().y * sv);
-            let ok = [x, y, origin].iter().all(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite()) && su.is_finite() && sv.is_finite();
+            let ok = [x, y, origin]
+                .iter()
+                .all(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
+                && su.is_finite()
+                && sv.is_finite();
             if !ok {
                 return Err(not_kind());
             }
@@ -1221,7 +1489,11 @@ impl AnalyticSupport {
                 return Err(not_kind());
             }
             let (gu, gv) = (greville(form, true)?, greville(form, false)?);
-            let size = net.iter().flatten().fold(0.0_f64, |a, p| a.max(p.length())).max(origin.length());
+            let size = net
+                .iter()
+                .flatten()
+                .fold(0.0_f64, |a, p| a.max(p.length()))
+                .max(origin.length());
             let tol = gamma(8 + p + q) * size;
             for (i, row) in net.iter().enumerate() {
                 for (j, pt) in row.iter().enumerate() {
@@ -1229,18 +1501,29 @@ impl AnalyticSupport {
                         return Err(not_kind());
                     };
                     let affine = origin + x * (u * su) + y * (v * sv);
-                    let within = matches!((*pt - affine).length().partial_cmp(&tol), Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal));
+                    let within = matches!(
+                        (*pt - affine).length().partial_cmp(&tol),
+                        Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                    );
                     if !within {
                         return Err(not_kind());
                     }
                 }
             }
-            return Ok(Self::Plane { placement: Axis2Placement::from_stored(origin, x, y), uv_scale: Vec2::new(su, sv), domain: d });
+            return Ok(Self::Plane {
+                placement: Axis2Placement::from_stored(origin, x, y),
+                uv_scale: Vec2::new(su, sv),
+                domain: d,
+            });
         }
         // a surface of revolution: the analytic surface the kernel recognises in the form
         // (on the form's own frame, sweep and generator ranges and swap), of the label's
         // kind; `build` checks it evaluates as the form
-        recognise(k, kind, form)?.as_ref().and_then(Self::of).filter(|a| a.kind() == kind).ok_or_else(not_kind)
+        recognise(k, kind, form)?
+            .as_ref()
+            .and_then(Self::of)
+            .filter(|a| a.kind() == kind)
+            .ok_or_else(not_kind)
     }
 
     /// Not a support's kind (#2485): the surface of revolution a NURBS form is, as the
@@ -1255,7 +1538,12 @@ impl AnalyticSupport {
     /// one's parametrisation; those of the recogniser and the evaluations.
     pub fn derive_revolution(k: &Kernel, form: &BSplineSurface) -> Result<Surface> {
         use crate::surface::surf_of_revolution::SurfOfRevolution;
-        let not_kind = || SolidError::invalid_input(OP_DERIVE, "an exact net's NURBS form is not a surface of revolution's parametrisation");
+        let not_kind = || {
+            SolidError::invalid_input(
+                OP_DERIVE,
+                "an exact net's NURBS form is not a surface of revolution's parametrisation",
+            )
+        };
         let test = Surface::from(form.copy());
         let mut rev = match SurfOfRevolution::is_nurb_surface_surf_of_revolution(k, &test, 1.0) {
             Ok(Some(rev)) => rev,

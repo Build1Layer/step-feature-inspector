@@ -1,5 +1,5 @@
-//! Portable B-rep data, independent of a modelling backend: B-rep's native B-rep record.
-//! Millimetres, radians, right-handed Z-up. See B-rep's docs/native-brep.md for semantics.
+//! Portable B-rep data, independent of a modelling backend: SolidCraft's native B-rep record.
+//! Millimetres, radians, right-handed Z-up. See SolidCraft's docs/native-brep.md for semantics.
 //! Validation checks structure and resource budgets only: counts, indices, finite numbers, knot
 //! vectors, parameter ranges, topology and canonical order. It computes no geometry; the kernel
 //! checks that frames are orthonormal, planes and placements not degenerate, and that the
@@ -66,7 +66,10 @@ pub struct Region {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shell {
     /// Connected faces, with wire edges embedded in them (`wires`, edges no face uses).
-    Faces { faces: Vec<OrientedFace>, wires: Vec<u32> },
+    Faces {
+        faces: Vec<OrientedFace>,
+        wires: Vec<u32>,
+    },
     /// A connected graph of wire edges and no faces.
     Wire { edges: Vec<u32> },
     /// One isolated point.
@@ -204,13 +207,23 @@ pub enum Curve {
     /// Straight segments; segment i spans t in [i, i + 1] (STEP `POLYLINE`).
     Polyline { points: Vec<[f64; 3]> },
     /// A B-spline on its knots (STEP `B_SPLINE_CURVE_WITH_KNOTS`).
-    Spline { knots: Vec<f64>, points: Vec<[f64; 3]> },
+    Spline {
+        knots: Vec<f64>,
+        points: Vec<[f64; 3]>,
+    },
     /// A NURBS curve: homogeneous `[x*w, y*w, z*w, w]` coefficients (STEP `RATIONAL_B_SPLINE_CURVE`).
-    RationalSpline { knots: Vec<f64>, homogeneous: Vec<[f64; 4]> },
+    RationalSpline {
+        knots: Vec<f64>,
+        homogeneous: Vec<[f64; 4]>,
+    },
     /// The intersection of two surfaces, traced from `leader` (a polyline or spline near it)
     /// to within `tolerance`: the procedural curve itself, exactly as its producer holds it
     /// (STEP `INTERSECTION_CURVE`). t is the leader's parameter.
-    SurfaceIntersection { surfaces: [Box<Surface>; 2], leader: Box<Curve>, tolerance: f64 },
+    SurfaceIntersection {
+        surfaces: [Box<Surface>; 2],
+        leader: Box<Curve>,
+        tolerance: f64,
+    },
 }
 
 /// Unbounded surfaces, each with its (u, v) (docs/native-brep.md, "Surfaces"). Natural
@@ -219,10 +232,18 @@ pub enum Curve {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Surface {
     /// `origin + u * u_axis + v * v_axis` (STEP `PLANE`).
-    Plane { origin: [f64; 3], u_axis: [f64; 3], v_axis: [f64; 3] },
+    Plane {
+        origin: [f64; 3],
+        u_axis: [f64; 3],
+        v_axis: [f64; 3],
+    },
     /// `origin + u * (u_point - origin) + v * (v_point - origin)`: the plane through three points,
     /// as its producer holds them (axes worked out from them would round; truck's `Plane`).
-    PlaneThrough { origin: [f64; 3], u_point: [f64; 3], v_point: [f64; 3] },
+    PlaneThrough {
+        origin: [f64; 3],
+        u_point: [f64; 3],
+        v_point: [f64; 3],
+    },
     /// `origin + v z + radius (cos u x + sin u y)`: u the angle, v the height (STEP
     /// `CYLINDRICAL_SURFACE`).
     Cylinder { frame: Frame, radius: f64 },
@@ -231,7 +252,11 @@ pub enum Surface {
     /// a negative one (a cone narrowing along z, as SMLib makes them) (STEP `CONICAL_SURFACE`).
     /// Its half angle is at least 10⁻¹² unless the face carries its NURBS form, which is then
     /// the face's geometry (a cone narrower than that, its apex past 10¹² radii).
-    Cone { frame: Frame, radius_at_origin: f64, half_angle: f64 },
+    Cone {
+        frame: Frame,
+        radius_at_origin: f64,
+        half_angle: f64,
+    },
     /// `origin + radius (cos v (cos u x + sin u y) + sin v z)`: u the longitude, v the latitude
     /// in [-π/2, π/2] (STEP `SPHERICAL_SURFACE`).
     Sphere { frame: Frame, radius: f64 },
@@ -253,15 +278,29 @@ pub enum Surface {
     /// and this says it lies on that sphere, whose offsets are exact and collapse at its centre.
     BallPatch { center: [f64; 3], radius: f64 },
     /// A tensor-product B-spline: `points[i][j]`, i along u (STEP `B_SPLINE_SURFACE_WITH_KNOTS`).
-    Spline { u_knots: Vec<f64>, v_knots: Vec<f64>, points: Vec<Vec<[f64; 3]>> },
+    Spline {
+        u_knots: Vec<f64>,
+        v_knots: Vec<f64>,
+        points: Vec<Vec<[f64; 3]>>,
+    },
     /// A NURBS surface: homogeneous `[x*w, y*w, z*w, w]` coefficients.
-    RationalSpline { u_knots: Vec<f64>, v_knots: Vec<f64>, homogeneous: Vec<Vec<[f64; 4]>> },
+    RationalSpline {
+        u_knots: Vec<f64>,
+        v_knots: Vec<f64>,
+        homogeneous: Vec<Vec<[f64; 4]>>,
+    },
     /// `profile` revolved about `origin` and unit `axis` (right-hand rule), then mapped by the
     /// column-major affine `matrix`: the revolution exactly as its producer holds it, nothing
     /// baked into the profile (truck's `RevolutedCurve` under a `Processor`). When `forward`,
     /// u is the profile's parameter and v the angle in [0, 2π); otherwise u and v swap (u the
     /// angle, v the profile's), which reverses the natural normal.
-    PlacedRevolution { profile: Box<Curve>, origin: [f64; 3], axis: [f64; 3], matrix: [[f64; 4]; 4], forward: bool },
+    PlacedRevolution {
+        profile: Box<Curve>,
+        origin: [f64; 3],
+        axis: [f64; 3],
+        matrix: [[f64; 4]; 4],
+        forward: bool,
+    },
 }
 
 /// Why a record is refused.
@@ -274,7 +313,11 @@ pub type Result<T> = std::result::Result<T, Invalid>;
 
 /// `Ok` if `condition` holds, else [`Invalid`] with `message`.
 pub fn require(condition: bool, message: &'static str) -> Result<()> {
-    if condition { Ok(()) } else { Err(Invalid(message)) }
+    if condition {
+        Ok(())
+    } else {
+        Err(Invalid(message))
+    }
 }
 
 /// The items counted so far and the most allowed, shared by the checks of one input.
@@ -286,7 +329,10 @@ pub struct Budget {
 impl Budget {
     /// The budget of a record from outside the kernel: [`MAX_ITEMS`].
     pub fn input() -> Budget {
-        Budget { used: 0, limit: MAX_ITEMS }
+        Budget {
+            used: 0,
+            limit: MAX_ITEMS,
+        }
     }
     fn add(&mut self, n: usize) -> Result<()> {
         self.used = self.used.checked_add(n).ok_or(Invalid("item budget"))?;
@@ -294,7 +340,10 @@ impl Budget {
     }
 }
 fn numbers(values: impl IntoIterator<Item = f64>) -> Result<()> {
-    require(values.into_iter().all(|v| v.is_finite() && v.abs() <= 1e12), "non-finite or excessive coordinate")
+    require(
+        values.into_iter().all(|v| v.is_finite() && v.abs() <= 1e12),
+        "non-finite or excessive coordinate",
+    )
 }
 fn points<const N: usize>(values: &[[f64; N]], budget: &mut Budget) -> Result<()> {
     budget.add(values.len())?;
@@ -303,22 +352,46 @@ fn points<const N: usize>(values: &[[f64; N]], budget: &mut Budget) -> Result<()
 fn knots(values: &[f64], count: usize, budget: &mut Budget) -> Result<()> {
     budget.add(values.len())?;
     numbers(values.iter().copied())?;
-    let degree = values.len().checked_sub(count.saturating_add(1)).ok_or(Invalid("spline degree"))?;
-    require((2..=4096).contains(&count) && (1..=MAX_SPLINE_DEGREE).contains(&degree) && degree < count, "spline degree or size")?;
-    require(values.windows(2).all(|w| w.first() <= w.get(1)), "unordered knots")?;
-    require(values.get(degree) < values.get(count), "empty spline domain")?;
+    let degree = values
+        .len()
+        .checked_sub(count.saturating_add(1))
+        .ok_or(Invalid("spline degree"))?;
+    require(
+        (2..=4096).contains(&count) && (1..=MAX_SPLINE_DEGREE).contains(&degree) && degree < count,
+        "spline degree or size",
+    )?;
+    require(
+        values.windows(2).all(|w| w.first() <= w.get(1)),
+        "unordered knots",
+    )?;
+    require(
+        values.get(degree) < values.get(count),
+        "empty spline domain",
+    )?;
     // No knot may have multiplicity greater than degree + 1.
     let mut run = 1;
     for pair in values.windows(2) {
-        run = if pair.first() == pair.get(1) { run + 1 } else { 1 };
+        run = if pair.first() == pair.get(1) {
+            run + 1
+        } else {
+            1
+        };
         require(run <= degree + 1, "knot multiplicity")?;
     }
     Ok(())
 }
 fn weights(values: &[[f64; 4]]) -> Result<()> {
-    require(values.iter().all(|p| p.get(3).is_some_and(|w| *w >= 1e-12)), "non-positive rational weight")
+    require(
+        values.iter().all(|p| p.get(3).is_some_and(|w| *w >= 1e-12)),
+        "non-positive rational weight",
+    )
 }
-fn grid<const N: usize>(u: &[f64], v: &[f64], rows: &[Vec<[f64; N]>], budget: &mut Budget) -> Result<()> {
+fn grid<const N: usize>(
+    u: &[f64],
+    v: &[f64],
+    rows: &[Vec<[f64; N]>],
+    budget: &mut Budget,
+) -> Result<()> {
     let columns = rows.first().map_or(0, Vec::len);
     knots(u, rows.len(), budget)?;
     knots(v, columns, budget)?;
@@ -381,12 +454,22 @@ fn curve_natural(c: &Curve) -> Natural {
 fn parameter_natural(s: &Surface) -> Result<[Natural; 2]> {
     match s {
         Surface::Plane { .. } | Surface::PlaneThrough { .. } => Ok([UNBOUNDED; 2]),
-        Surface::Spline { u_knots, v_knots, points } => {
-            Ok([knot_domain(u_knots, points.len()), knot_domain(v_knots, points.first().map_or(0, Vec::len))])
-        }
-        Surface::RationalSpline { u_knots, v_knots, homogeneous } => {
-            Ok([knot_domain(u_knots, homogeneous.len()), knot_domain(v_knots, homogeneous.first().map_or(0, Vec::len))])
-        }
+        Surface::Spline {
+            u_knots,
+            v_knots,
+            points,
+        } => Ok([
+            knot_domain(u_knots, points.len()),
+            knot_domain(v_knots, points.first().map_or(0, Vec::len)),
+        ]),
+        Surface::RationalSpline {
+            u_knots,
+            v_knots,
+            homogeneous,
+        } => Ok([
+            knot_domain(u_knots, homogeneous.len()),
+            knot_domain(v_knots, homogeneous.first().map_or(0, Vec::len)),
+        ]),
         _ => Err(Invalid("a face's parameters on a surface without its own")),
     }
 }
@@ -428,9 +511,15 @@ fn interval(r: &[f64; 2], natural: Natural) -> Result<()> {
     match natural {
         Natural::Periodic => {
             let slack = 1e-12 * (1. + r[0].abs().max(r[1].abs()));
-            require(r[1] - r[0] <= TAU + slack, "parameter interval exceeds one turn")
+            require(
+                r[1] - r[0] <= TAU + slack,
+                "parameter interval exceeds one turn",
+            )
         }
-        Natural::Range(a, b) => require(a <= r[0] && r[1] <= b, "parameter interval outside the natural domain"),
+        Natural::Range(a, b) => require(
+            a <= r[0] && r[1] <= b,
+            "parameter interval outside the natural domain",
+        ),
     }
 }
 
@@ -442,7 +531,10 @@ fn curve(c: &Curve, depth: usize, budget: &mut Budget) -> Result<()> {
             points(&[*start, *end], budget)?;
             require(start != end, "collapsed line")
         }
-        Curve::Circle { frame: f, radius: r } => {
+        Curve::Circle {
+            frame: f,
+            radius: r,
+        } => {
             frame(f, budget)?;
             radius(*r)
         }
@@ -453,19 +545,35 @@ fn curve(c: &Curve, depth: usize, budget: &mut Budget) -> Result<()> {
         Curve::Polyline { points: p } => {
             require(p.len() >= 2, "empty polyline")?;
             points(p, budget)?;
-            require(p.windows(2).all(|p| p.first() != p.get(1)), "collapsed polyline segment")
+            require(
+                p.windows(2).all(|p| p.first() != p.get(1)),
+                "collapsed polyline segment",
+            )
         }
-        Curve::Spline { knots: k, points: p } => {
+        Curve::Spline {
+            knots: k,
+            points: p,
+        } => {
             knots(k, p.len(), budget)?;
             points(p, budget)
         }
-        Curve::RationalSpline { knots: k, homogeneous: p } => {
+        Curve::RationalSpline {
+            knots: k,
+            homogeneous: p,
+        } => {
             knots(k, p.len(), budget)?;
             points(p, budget)?;
             weights(p)
         }
-        Curve::SurfaceIntersection { surfaces, leader, tolerance } => {
-            require(tolerance.is_finite() && (0.0..=1e3).contains(tolerance), "intersection tolerance")?;
+        Curve::SurfaceIntersection {
+            surfaces,
+            leader,
+            tolerance,
+        } => {
+            require(
+                tolerance.is_finite() && (0.0..=1e3).contains(tolerance),
+                "intersection tolerance",
+            )?;
             for s in surfaces {
                 surface(s, depth + 1, budget)?;
             }
@@ -478,7 +586,10 @@ fn curve(c: &Curve, depth: usize, budget: &mut Budget) -> Result<()> {
                     require(p.len() >= 2, "empty intersection leader")?;
                     points(p, budget)
                 }
-                Curve::Spline { knots: k, points: p } => {
+                Curve::Spline {
+                    knots: k,
+                    points: p,
+                } => {
                     knots(k, p.len(), budget)?;
                     points(p, budget)
                 }
@@ -494,18 +605,33 @@ fn curve(c: &Curve, depth: usize, budget: &mut Budget) -> Result<()> {
 /// with no form to compute from, keeps [`surface`]'s limits.
 fn face_label(s: &Surface, budget: &mut Budget) -> Result<()> {
     match s {
-        Surface::Cone { frame: f, radius_at_origin, half_angle } => {
+        Surface::Cone {
+            frame: f,
+            radius_at_origin,
+            half_angle,
+        } => {
             budget.add(1)?;
             frame(f, budget)?;
             numbers([*radius_at_origin, *half_angle])?;
-            require(*radius_at_origin >= 0. && half_angle.abs() < std::f64::consts::FRAC_PI_2, "cone dimensions")
+            require(
+                *radius_at_origin >= 0. && half_angle.abs() < std::f64::consts::FRAC_PI_2,
+                "cone dimensions",
+            )
         }
-        Surface::Torus { frame: f, major_radius, minor_radius, tube_start } => {
+        Surface::Torus {
+            frame: f,
+            major_radius,
+            minor_radius,
+            tube_start,
+        } => {
             budget.add(1)?;
             frame(f, budget)?;
             radius(*major_radius)?;
             radius(*minor_radius)?;
-            require(tube_start.is_finite() && tube_start.abs() <= std::f64::consts::TAU, "torus tube start")
+            require(
+                tube_start.is_finite() && tube_start.abs() <= std::f64::consts::TAU,
+                "torus tube start",
+            )
         }
         _ => surface(s, 0, budget),
     }
@@ -515,40 +641,86 @@ fn surface(s: &Surface, depth: usize, budget: &mut Budget) -> Result<()> {
     require(depth <= MAX_DEPTH, "geometry depth")?;
     budget.add(1)?;
     match s {
-        Surface::Plane { origin, u_axis, v_axis } => {
+        Surface::Plane {
+            origin,
+            u_axis,
+            v_axis,
+        } => {
             points(&[*origin, *u_axis, *v_axis], budget)?;
             Ok(())
         }
-        Surface::PlaneThrough { origin, u_point, v_point } => points(&[*origin, *u_point, *v_point], budget),
-        Surface::Cylinder { frame: f, radius: r } | Surface::Sphere { frame: f, radius: r } => {
+        Surface::PlaneThrough {
+            origin,
+            u_point,
+            v_point,
+        } => points(&[*origin, *u_point, *v_point], budget),
+        Surface::Cylinder {
+            frame: f,
+            radius: r,
+        }
+        | Surface::Sphere {
+            frame: f,
+            radius: r,
+        } => {
             frame(f, budget)?;
             radius(*r)
         }
-        Surface::Cone { frame: f, radius_at_origin, half_angle } => {
+        Surface::Cone {
+            frame: f,
+            radius_at_origin,
+            half_angle,
+        } => {
             frame(f, budget)?;
             numbers([*radius_at_origin, *half_angle])?;
-            require(*radius_at_origin >= 0. && half_angle.abs() >= 1e-12 && half_angle.abs() < std::f64::consts::FRAC_PI_2, "cone dimensions")
+            require(
+                *radius_at_origin >= 0.
+                    && half_angle.abs() >= 1e-12
+                    && half_angle.abs() < std::f64::consts::FRAC_PI_2,
+                "cone dimensions",
+            )
         }
-        Surface::Torus { frame: f, major_radius, minor_radius, tube_start } => {
+        Surface::Torus {
+            frame: f,
+            major_radius,
+            minor_radius,
+            tube_start,
+        } => {
             frame(f, budget)?;
             radius(*major_radius)?;
             radius(*minor_radius)?;
-            require(tube_start.is_finite() && tube_start.abs() <= std::f64::consts::TAU, "torus tube start")?;
+            require(
+                tube_start.is_finite() && tube_start.abs() <= std::f64::consts::TAU,
+                "torus tube start",
+            )?;
             require(major_radius > minor_radius, "ring torus radii")
         }
         Surface::BallPatch { center, radius: r } => {
             points(&[*center], budget)?;
             radius(*r)
         }
-        Surface::Spline { u_knots, v_knots, points: p } => grid(u_knots, v_knots, p, budget),
-        Surface::RationalSpline { u_knots, v_knots, homogeneous: p } => {
+        Surface::Spline {
+            u_knots,
+            v_knots,
+            points: p,
+        } => grid(u_knots, v_knots, p, budget),
+        Surface::RationalSpline {
+            u_knots,
+            v_knots,
+            homogeneous: p,
+        } => {
             grid(u_knots, v_knots, p, budget)?;
             for row in p {
                 weights(row)?;
             }
             Ok(())
         }
-        Surface::PlacedRevolution { profile, origin, axis, matrix, .. } => {
+        Surface::PlacedRevolution {
+            profile,
+            origin,
+            axis,
+            matrix,
+            ..
+        } => {
             points(&[*origin, *axis], budget)?;
             points(matrix, budget)?;
             curve(profile, depth + 1, budget)
@@ -590,14 +762,23 @@ impl Brep {
     /// record already sits in memory, its size set by inputs that were bounded where they came
     /// in, and the checks are linear in it; a cap here would only refuse a real result.
     pub fn validate_built(&self) -> Result<()> {
-        self.validate_within(Budget { used: 0, limit: usize::MAX })
+        self.validate_within(Budget {
+            used: 0,
+            limit: usize::MAX,
+        })
     }
 
     fn validate_within(&self, mut budget: Budget) -> Result<()> {
         require(self.version == VERSION, "unsupported version")?;
         tolerance(self.tolerance)?;
-        require(!self.shells.is_empty() && self.shells.len() <= MAX_SHELLS, "shell count")?;
-        require(!self.regions.is_empty() && self.regions.len() <= 2 * MAX_SHELLS + 1, "region count")?;
+        require(
+            !self.shells.is_empty() && self.shells.len() <= MAX_SHELLS,
+            "shell count",
+        )?;
+        require(
+            !self.regions.is_empty() && self.regions.len() <= 2 * MAX_SHELLS + 1,
+            "region count",
+        )?;
         budget.add(self.regions.len() + self.faces.len() + self.edges.len())?;
         for v in &self.vertices {
             points(&[v.point], &mut budget)?;
@@ -607,19 +788,31 @@ impl Brep {
             curve(&e.curve, 0, &mut budget)?;
             if let Some(n) = &e.nurbs {
                 curve(n, 0, &mut budget)?;
-                require(matches!(n, Curve::Spline { .. } | Curve::RationalSpline { .. }), "NURBS form is not a NURBS")?;
                 require(
-                    matches!(e.curve, Curve::Line { .. } | Curve::Circle { .. } | Curve::Ellipse { .. }),
+                    matches!(n, Curve::Spline { .. } | Curve::RationalSpline { .. }),
+                    "NURBS form is not a NURBS",
+                )?;
+                require(
+                    matches!(
+                        e.curve,
+                        Curve::Line { .. } | Curve::Circle { .. } | Curve::Ellipse { .. }
+                    ),
                     "NURBS form on a curve that is not a line, circle or ellipse",
                 )?;
             }
             // A circle or ellipse is a label: its geometry is its NURBS form.
             require(
-                e.nurbs.is_some() || !matches!(e.curve, Curve::Circle { .. } | Curve::Ellipse { .. }),
+                e.nurbs.is_some()
+                    || !matches!(e.curve, Curve::Circle { .. } | Curve::Ellipse { .. }),
                 "a circle or ellipse without its NURBS form",
             )?;
             interval(&e.interval, curve_natural(e.parameters()))?;
-            require(e.vertices.iter().all(|&v| (v as usize) < self.vertices.len()), "edge vertices")?;
+            require(
+                e.vertices
+                    .iter()
+                    .all(|&v| (v as usize) < self.vertices.len()),
+                "edge vertices",
+            )?;
             tolerance(e.tolerance)?;
             budget.add(e.uses.len())?;
         }
@@ -631,7 +824,10 @@ impl Brep {
             }
             if let Some(n) = &f.nurbs {
                 surface(n, 0, &mut budget)?;
-                require(matches!(n, Surface::Spline { .. } | Surface::RationalSpline { .. }), "NURBS form is not a NURBS")?;
+                require(
+                    matches!(n, Surface::Spline { .. } | Surface::RationalSpline { .. }),
+                    "NURBS form is not a NURBS",
+                )?;
                 require(
                     matches!(
                         f.surface,

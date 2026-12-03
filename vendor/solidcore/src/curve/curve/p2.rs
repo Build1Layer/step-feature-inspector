@@ -210,11 +210,16 @@ use crate::geom::context::{Context, IdentitySlot};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::geom_utility::p1::{line_line_closest_point, point_project_to_plane, segment_point_angle_deg_to_perp};
-use crate::geom::geom_utility::p2::{evaluate_curve_continuity_with, frenet_from_derivatives, ContinuityOptions, ContinuityType, CurveEval};
+use crate::geom::geom_utility::p1::{
+    line_line_closest_point, point_project_to_plane, segment_point_angle_deg_to_perp,
+};
+use crate::geom::geom_utility::p2::{
+    evaluate_curve_continuity_with, frenet_from_derivatives, ContinuityOptions, ContinuityType,
+    CurveEval,
+};
 use crate::geom::global_solver::{
-    resolve_object_zone_tol_3d, Branch, GlobalSolve, GlobalSolver, ObjectZoneTol, PreferredSolution, SolutionPairType, SolutionRequested,
-    SolverOperation,
+    resolve_object_zone_tol_3d, Branch, GlobalSolve, GlobalSolver, ObjectZoneTol,
+    PreferredSolution, SolutionPairType, SolutionRequested, SolverOperation,
 };
 use crate::geom::object::{NotifyOperation, ObjectRef};
 use crate::geom::solution_array::{ParameterDomains, Solution, SolutionObject};
@@ -223,7 +228,10 @@ use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{acos, Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{max2, min2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
-use crate::nurbs::b_spline_curve::{AnalyticCurve, BSplineCurve, BSplineCurveForm, CanonicalData, Ends, KnotType, NurbCircleParam, ProjectionType};
+use crate::nurbs::b_spline_curve::{
+    AnalyticCurve, BSplineCurve, BSplineCurveForm, CanonicalData, Ends, KnotType, NurbCircleParam,
+    ProjectionType,
+};
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::b_spline_surface::SurfParamType;
 use crate::surface::surface::p2::{Surface, SurfaceEvaluate};
@@ -339,7 +347,14 @@ pub trait CurveEvaluate {
     /// Position and derivatives `0..=num_derivs` at `t` (`Evaluate`), from the left
     /// or right at a knot; with `non_zero_tangents` a zero first derivative is
     /// replaced by a tolerance-sized one along the limiting direction.
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>>;
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>>;
 
     /// The point at `t` (`EvaluatePoint`).
     fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3>;
@@ -370,7 +385,14 @@ impl CurveEvaluate for BSplineCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, _k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        _k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -388,7 +410,14 @@ impl CurveEvaluate for HermiteCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, _k: &Kernel, t: f64, num_derivs: usize, _from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        _k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        _from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, t, num_derivs, non_zero_tangents)
     }
 
@@ -406,7 +435,14 @@ impl CurveEvaluate for Conic {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, _from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        _from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate_with_fixes(self, t, num_derivs, non_zero_tangents, &k.fixes)
     }
 
@@ -424,7 +460,14 @@ impl CurveEvaluate for IsoCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -442,7 +485,14 @@ impl CurveEvaluate for ProjectedCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -460,7 +510,14 @@ impl CurveEvaluate for OffsetCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -478,7 +535,14 @@ impl CurveEvaluate for Curve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         Self::evaluate(self, k, t, num_derivs, from_left, non_zero_tangents)
     }
 
@@ -561,7 +625,13 @@ pub struct Curve {
 /// copy is another object). The copy shares the curve cache memo (same geometry).
 impl Clone for Curve {
     fn clone(&self) -> Self {
-        Self { kind: self.kind.clone(), owner: None, notify_identity: IdentitySlot::new(), memo: self.memo.share(), owner_zone_tol_3d: None }
+        Self {
+            kind: self.kind.clone(),
+            owner: None,
+            notify_identity: IdentitySlot::new(),
+            memo: self.memo.share(),
+            owner_zone_tol_3d: None,
+        }
     }
 }
 
@@ -598,7 +668,9 @@ impl Curve {
             CurveKind::Conic(c) => CurveKind::Conic(*c),
             CurveKind::CrvInVolume(c) => CurveKind::CrvInVolume(Box::new(c.clone_exact_bounded())),
             CurveKind::CrvOnSurf(c) => CurveKind::CrvOnSurf(Box::new(c.clone_exact_shared())),
-            CurveKind::TangentField(c) => CurveKind::TangentField(Box::new(c.clone_exact_bounded())),
+            CurveKind::TangentField(c) => {
+                CurveKind::TangentField(Box::new(c.clone_exact_bounded()))
+            }
             CurveKind::Line(c) => CurveKind::Line(c.clone_exact_bounded()),
             CurveKind::Ellipse(c) => CurveKind::Ellipse(c.clone_exact_bounded()),
             CurveKind::Parabola(c) => CurveKind::Parabola(c.clone_exact_bounded()),
@@ -752,19 +824,37 @@ impl Curve {
             CurveKind::Projected(c) => CurveKind::Projected(c.clone_for_evaluation(depth + 1)?),
             CurveKind::Iso(c) => CurveKind::Iso(c.clone_for_evaluation(depth + 1)?),
             CurveKind::Offset(c) => CurveKind::Offset(c.clone_for_evaluation(depth + 1)?),
-            CurveKind::CrvInVolume(c) => CurveKind::CrvInVolume(Box::new(c.clone_for_evaluation(depth + 1)?)),
-            CurveKind::CrvOnSurf(c) => CurveKind::CrvOnSurf(Box::new(c.clone_for_evaluation(depth + 1)?)),
-            CurveKind::TangentField(c) => CurveKind::TangentField(Box::new(c.clone_for_evaluation(depth + 1)?)),
+            CurveKind::CrvInVolume(c) => {
+                CurveKind::CrvInVolume(Box::new(c.clone_for_evaluation(depth + 1)?))
+            }
+            CurveKind::CrvOnSurf(c) => {
+                CurveKind::CrvOnSurf(Box::new(c.clone_for_evaluation(depth + 1)?))
+            }
+            CurveKind::TangentField(c) => {
+                CurveKind::TangentField(Box::new(c.clone_for_evaluation(depth + 1)?))
+            }
             CurveKind::Composite(c) => CurveKind::Composite(c.clone_for_evaluation(depth + 1)?),
         };
-        Ok(Self { kind, owner: self.owner, notify_identity: IdentitySlot::new(), memo: self.memo.share(), owner_zone_tol_3d: self.owner_zone_tol_3d })
+        Ok(Self {
+            kind,
+            owner: self.owner,
+            notify_identity: IdentitySlot::new(),
+            memo: self.memo.share(),
+            owner_zone_tol_3d: self.owner_zone_tol_3d,
+        })
     }
 
     /// A curve of `kind` without owner (`SmCurve(ULONG)` plus the derived
     /// constructor).
     #[must_use]
     pub const fn new(kind: CurveKind) -> Self {
-        Self { kind, owner: None, notify_identity: IdentitySlot::new(), memo: CurveMemo::new(), owner_zone_tol_3d: None }
+        Self {
+            kind,
+            owner: None,
+            notify_identity: IdentitySlot::new(),
+            memo: CurveMemo::new(),
+            owner_zone_tol_3d: None,
+        }
     }
 
     /// The curve a cache keeps of its own: an exact copy (as
@@ -776,7 +866,13 @@ impl Curve {
     /// Those of [`Curve::clone_for_evaluation`] (geometry nested too deeply).
     pub(crate) fn clone_detached(&self) -> Result<Self> {
         let copy = self.clone_for_evaluation()?;
-        Ok(Self { kind: copy.kind, owner: None, notify_identity: IdentitySlot::new(), memo: CurveMemo::new(), owner_zone_tol_3d: None })
+        Ok(Self {
+            kind: copy.kind,
+            owner: None,
+            notify_identity: IdentitySlot::new(),
+            memo: CurveMemo::new(),
+            owner_zone_tol_3d: None,
+        })
     }
 
     /// The curve cache memo (see [`CurveMemo`]).
@@ -951,7 +1047,9 @@ impl Curve {
             (CurveKind::CrvOnSurf(a), CurveKind::CrvOnSurf(b)) => a.approx_eq(k, b),
             (CurveKind::TangentField(a), CurveKind::TangentField(b)) => a.approx_eq(k, b),
             (CurveKind::Line(a), CurveKind::Line(b)) => Ok(a.approx_eq(b)),
-            (CurveKind::Ellipse(a), CurveKind::Ellipse(b)) => Ok(a.type_code() == b.type_code() && a.approx_eq(b)),
+            (CurveKind::Ellipse(a), CurveKind::Ellipse(b)) => {
+                Ok(a.type_code() == b.type_code() && a.approx_eq(b))
+            }
             (CurveKind::Parabola(a), CurveKind::Parabola(b)) => Ok(a.approx_eq(b)),
             (CurveKind::Composite(a), CurveKind::Composite(b)) => a.approx_eq(k, b),
             // GetType() differs
@@ -1017,7 +1115,10 @@ impl Curve {
             CurveKind::Hyperbola(c) => c.base().number_natural_knots(),
             CurveKind::Ellipse(c) => c.base().number_natural_knots(),
             CurveKind::Parabola(c) => c.base().number_natural_knots(),
-            CurveKind::Hermite(_) | CurveKind::Conic(_) | CurveKind::Iso(_) | CurveKind::Composite(_) => Ok(2),
+            CurveKind::Hermite(_)
+            | CurveKind::Conic(_)
+            | CurveKind::Iso(_)
+            | CurveKind::Composite(_) => Ok(2),
             CurveKind::Offset(c) => c.number_natural_knots(k),
             CurveKind::Projected(c) => c.number_natural_knots(k),
             CurveKind::CrvInVolume(c) => c.number_natural_knots_ref(k),
@@ -1201,11 +1302,26 @@ impl Curve {
     /// `SM_NO_CHANGE_OWNER` notification to deliver when the new owner is `None`
     /// or an edge, differs from the old one, and the curve is 3D.
     /// `new_owner_brep` is the new owner edge's B-rep (`SM_NO_GET_BREP`).
-    pub fn set_owner(&mut self, new_owner: Option<ObjectRef>, new_owner_brep: Option<ObjectRef>) -> (Option<ObjectRef>, Option<OwnerChange>) {
+    pub fn set_owner(
+        &mut self,
+        new_owner: Option<ObjectRef>,
+        new_owner_brep: Option<ObjectRef>,
+    ) -> (Option<ObjectRef>, Option<OwnerChange>) {
         // notify when pNewOwner is NULL or an Edge and curve is 3d - do not report UVTrimCurve changes
         let mut change = None;
-        if new_owner.is_none_or(|o| o.type_code == EDGE_TYPE) && new_owner != self.owner && self.dim() == 3 {
-            change = Some(OwnerChange { new_owner, new_owner_brep: if new_owner.is_some() { new_owner_brep } else { None }, old_owner: self.owner });
+        if new_owner.is_none_or(|o| o.type_code == EDGE_TYPE)
+            && new_owner != self.owner
+            && self.dim() == 3
+        {
+            change = Some(OwnerChange {
+                new_owner,
+                new_owner_brep: if new_owner.is_some() {
+                    new_owner_brep
+                } else {
+                    None
+                },
+                old_owner: self.owner,
+            });
         }
         let previous = self.owner;
         self.owner = new_owner;
@@ -1220,7 +1336,10 @@ impl Curve {
     ///
     /// [`SolidError::InvalidInput`] for an owner chain longer than 64 links (a cycle;
     /// upstream loops forever).
-    pub fn edge(&self, mut owner_of: impl FnMut(ObjectRef) -> Option<ObjectRef>) -> Result<Option<ObjectRef>> {
+    pub fn edge(
+        &self,
+        mut owner_of: impl FnMut(ObjectRef) -> Option<ObjectRef>,
+    ) -> Result<Option<ObjectRef>> {
         let mut this_owner = self.owner;
         let mut links = 0usize;
 
@@ -1232,10 +1351,17 @@ impl Curve {
             }
             links += 1;
             if links > 64 {
-                return Err(SolidError::InvalidInput { operation: OP_EDGE, reason: "cyclic owner chain" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP_EDGE,
+                    reason: "cyclic owner chain",
+                });
             }
             // set up for next iter: a GenCurve's owner is a curve, a UVTrimCurve's an edgeuse
-            this_owner = if is_curve_class(o.type_code) || o.type_code == EDGEUSE_TYPE { owner_of(o) } else { None };
+            this_owner = if is_curve_class(o.type_code) || o.type_code == EDGEUSE_TYPE {
+                owner_of(o)
+            } else {
+                None
+            };
         }
         Ok(None)
     }
@@ -1248,7 +1374,14 @@ impl Curve {
     ///
     /// Those of the kind's evaluator; [`SolidError::InvalidInput`] for a Hermite or
     /// line kind when `num_derivs` exceeds [`crate::curve::MAX_EVAL_DERIVS`].
-    pub fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         match &self.kind {
             CurveKind::Composite(_) => Err(base_err()),
             CurveKind::BSpline(c) => c.evaluate(t, num_derivs, from_left, non_zero_tangents),
@@ -1257,10 +1390,20 @@ impl Curve {
                 crate::curve::check_eval_derivs(num_derivs, OP_EVAL)?;
                 c.evaluate(t, num_derivs, non_zero_tangents)
             }
-            CurveKind::Hyperbola(c) => c.base().evaluate(t, num_derivs, from_left, non_zero_tangents),
-            CurveKind::Ellipse(c) => c.base().evaluate(t, num_derivs, from_left, non_zero_tangents),
-            CurveKind::Conic(c) => c.evaluate_with_fixes(t, num_derivs, non_zero_tangents, &k.fixes),
-            CurveKind::Parabola(c) => c.base().evaluate(t, num_derivs, from_left, non_zero_tangents),
+            CurveKind::Hyperbola(c) => {
+                c.base()
+                    .evaluate(t, num_derivs, from_left, non_zero_tangents)
+            }
+            CurveKind::Ellipse(c) => c
+                .base()
+                .evaluate(t, num_derivs, from_left, non_zero_tangents),
+            CurveKind::Conic(c) => {
+                c.evaluate_with_fixes(t, num_derivs, non_zero_tangents, &k.fixes)
+            }
+            CurveKind::Parabola(c) => {
+                c.base()
+                    .evaluate(t, num_derivs, from_left, non_zero_tangents)
+            }
             CurveKind::Projected(c) => c.evaluate(k, t, num_derivs, from_left, non_zero_tangents),
             CurveKind::Iso(c) => c.evaluate(k, t, num_derivs, from_left, non_zero_tangents),
             CurveKind::Offset(c) => c.evaluate(k, t, num_derivs, from_left, non_zero_tangents),
@@ -1284,7 +1427,14 @@ impl Curve {
     /// # Errors
     ///
     /// As [`Curve::evaluate`]; `SM_ERR` for an empty `out`.
-    pub fn evaluate_into(&self, k: &Kernel, t: f64, from_left: bool, non_zero_tangents: bool, out: &mut [Vec3]) -> Result<()> {
+    pub fn evaluate_into(
+        &self,
+        k: &Kernel,
+        t: f64,
+        from_left: bool,
+        non_zero_tangents: bool,
+        out: &mut [Vec3],
+    ) -> Result<()> {
         let base = match &self.kind {
             CurveKind::BSpline(c) => Some(c),
             CurveKind::Hyperbola(c) => Some(c.base()),
@@ -1304,7 +1454,10 @@ impl Curve {
         if let Some(b) = base {
             return b.evaluate_into(t, from_left, non_zero_tangents, out);
         }
-        let num_derivs = out.len().checked_sub(1).ok_or_else(|| SolidError::sm_err(OP_EVAL))?;
+        let num_derivs = out
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| SolidError::sm_err(OP_EVAL))?;
         let pv = self.evaluate(k, t, num_derivs, from_left, non_zero_tangents)?;
         for (i, slot) in out.iter_mut().enumerate() {
             *slot = at(&pv, i);
@@ -1342,7 +1495,11 @@ impl Curve {
     /// # Errors
     ///
     /// Those of [`BSplineCurve::calculate_continuities`].
-    pub fn calculate_continuities(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         match &self.kind {
             CurveKind::Composite(_) => Err(base_err()),
             CurveKind::BSpline(c) => c.calculate_continuities(k, angle_tol),
@@ -1357,7 +1514,10 @@ impl Curve {
             CurveKind::CrvInVolume(c) => c.calculate_continuities_ref(k, angle_tol),
             CurveKind::CrvOnSurf(c) => c.calculate_continuities_ref(k, angle_tol),
             // SmCrvOnSurf::CalculateContinuities on the derived object (its Evaluate)
-            CurveKind::TangentField(c) => c.base().calculate_continuities_as(k, angle_tol, Some(c.members())),
+            CurveKind::TangentField(c) => {
+                c.base()
+                    .calculate_continuities_as(k, angle_tol, Some(c.members()))
+            }
             CurveKind::Line(c) => c.base_with_nurb()?.calculate_continuities(k, angle_tol),
         }
     }
@@ -1368,7 +1528,11 @@ impl Curve {
     /// # Errors
     ///
     /// `SM_ERR` for a B-spline without NURB.
-    pub fn knots_with_status(&self, k: &Kernel, interval: Option<&Extent1d>) -> Result<KnotsWithStatus> {
+    pub fn knots_with_status(
+        &self,
+        k: &Kernel,
+        interval: Option<&Extent1d>,
+    ) -> Result<KnotsWithStatus> {
         match &self.kind {
             CurveKind::CrvInVolume(c) => c.knots_with_status_ref(k, interval),
             CurveKind::CrvOnSurf(c) => c.knots_with_status(k, interval),
@@ -1422,8 +1586,14 @@ impl Curve {
     /// Those of [`Curve::knots`] and [`Curve::evaluate`].
     pub fn null_segments(&self, k: &Kernel) -> Result<Vec<f64>> {
         let mut segments = Vec::new();
-        if !matches!(self.kind, CurveKind::BSpline(_) | CurveKind::Hyperbola(_) | CurveKind::Line(_) | CurveKind::Ellipse(_) | CurveKind::Parabola(_))
-        {
+        if !matches!(
+            self.kind,
+            CurveKind::BSpline(_)
+                | CurveKind::Hyperbola(_)
+                | CurveKind::Line(_)
+                | CurveKind::Ellipse(_)
+                | CurveKind::Parabola(_)
+        ) {
             return Ok(segments);
         }
         let (knots, _) = self.knots(k, None)?;
@@ -1505,7 +1675,13 @@ impl Curve {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an evaluator.
-    pub fn approximate_length(&self, k: &Kernel, interval: &Extent1d, samples: usize, want_turn_angle: bool) -> Result<(f64, Option<f64>)> {
+    pub fn approximate_length(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        samples: usize,
+        want_turn_angle: bool,
+    ) -> Result<(f64, Option<f64>)> {
         match &self.kind {
             CurveKind::Line(c) => Ok(c.approximate_length(interval, want_turn_angle)),
             _ => approximate_length(k, self, interval, samples, want_turn_angle),
@@ -1554,8 +1730,20 @@ impl Curve {
         requested: SolutionRequested,
     ) -> Result<Vec<Solution<ObjectRef>>> {
         match &self.kind {
-            CurveKind::Line(c) => c.drop_point_fast(interval, operation, point, tol, target_distance, None),
-            CurveKind::Ellipse(c) => c.drop_point_fast(k, interval, operation, point, in_pointing, tol, target_distance, requested, None),
+            CurveKind::Line(c) => {
+                c.drop_point_fast(interval, operation, point, tol, target_distance, None)
+            }
+            CurveKind::Ellipse(c) => c.drop_point_fast(
+                k,
+                interval,
+                operation,
+                point,
+                in_pointing,
+                tol,
+                target_distance,
+                requested,
+                None,
+            ),
             _ => Err(base_err()),
         }
     }
@@ -1577,14 +1765,24 @@ impl Curve {
     ) -> Result<LineIntersection> {
         match &self.kind {
             CurveKind::Ellipse(c) => {
-                let r = c.intersect_with_line(k, interval, other, other_interval, tol, None, None)?;
-                Ok(LineIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections })
+                let r =
+                    c.intersect_with_line(k, interval, other, other_interval, tol, None, None)?;
+                Ok(LineIntersection {
+                    solutions: r.solutions,
+                    needs_more_intersections: r.needs_more_intersections,
+                })
             }
             CurveKind::Line(c) => {
                 let r = c.intersect_with_line(interval, other, other_interval, tol, None, None)?;
-                Ok(LineIntersection { solutions: r.solutions, needs_more_intersections: r.needs_more_intersections })
+                Ok(LineIntersection {
+                    solutions: r.solutions,
+                    needs_more_intersections: r.needs_more_intersections,
+                })
             }
-            _ => Ok(LineIntersection { solutions: Vec::new(), needs_more_intersections: true }),
+            _ => Ok(LineIntersection {
+                solutions: Vec::new(),
+                needs_more_intersections: true,
+            }),
         }
     }
 
@@ -1629,7 +1827,11 @@ impl Curve {
             CurveKind::Hyperbola(c) => c.base.edit_parameterization(new_param),
             CurveKind::Ellipse(c) => c.edit_parameterization(k, new_param, true, self.owner),
             CurveKind::Parabola(c) => c.base_mut().edit_parameterization(new_param),
-            CurveKind::Hermite(_) | CurveKind::Conic(_) | CurveKind::Iso(_) | CurveKind::Offset(_) | CurveKind::Composite(_) => Err(base_err()),
+            CurveKind::Hermite(_)
+            | CurveKind::Conic(_)
+            | CurveKind::Iso(_)
+            | CurveKind::Offset(_)
+            | CurveKind::Composite(_) => Err(base_err()),
             CurveKind::Projected(c) => c.edit_parameterization(k, new_param),
             CurveKind::CrvInVolume(c) => c.edit_parameterization(k, new_param),
             CurveKind::CrvOnSurf(c) => c.edit_parameterization(k, new_param),
@@ -1644,7 +1846,11 @@ impl Curve {
     ///
     /// `SM_ERR` for kinds without the edit; those of
     /// [`BSplineCurve::reverse_parameterization`].
-    pub fn reverse_parameterization(&mut self, k: &Kernel, old_interval: &Extent1d) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        k: &Kernel,
+        old_interval: &Extent1d,
+    ) -> Result<Extent1d> {
         let owner = self.owner;
         self.memo = CurveMemo::new();
         match &mut self.kind {
@@ -1652,7 +1858,10 @@ impl Curve {
             CurveKind::Hyperbola(c) => c.reverse_parameterization(old_interval, owner),
             CurveKind::Ellipse(c) => c.reverse_parameterization(k, old_interval, owner),
             CurveKind::Parabola(c) => c.reverse_parameterization(old_interval, owner),
-            CurveKind::Hermite(_) | CurveKind::Conic(_) | CurveKind::Iso(_) | CurveKind::Composite(_) => Err(base_err()),
+            CurveKind::Hermite(_)
+            | CurveKind::Conic(_)
+            | CurveKind::Iso(_)
+            | CurveKind::Composite(_) => Err(base_err()),
             CurveKind::Projected(c) => c.reverse_parameterization(k, old_interval),
             CurveKind::Offset(c) => Ok(c.reverse_parameterization(old_interval)),
             CurveKind::CrvInVolume(c) => c.reverse_parameterization(k, old_interval),
@@ -1669,11 +1878,22 @@ impl Curve {
     /// `SM_ERR` for kinds without the edit; those of [`BSplineCurve::transform`].
     /// A volume append is refused if it would nest deeper than
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING).
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         self.memo = CurveMemo::new();
         match &mut self.kind {
             CurveKind::Composite(c) => c.transform_at_depth(k, rotate_n_move, scale, depth),
@@ -1681,11 +1901,17 @@ impl Curve {
             CurveKind::Hyperbola(c) => c.transform(rotate_n_move, scale),
             CurveKind::Ellipse(c) => c.transform(k, rotate_n_move, scale),
             CurveKind::Parabola(c) => c.transform(rotate_n_move, scale),
-            CurveKind::Hermite(_) | CurveKind::Conic(_) | CurveKind::Iso(_) | CurveKind::Offset(_) => Err(base_err()),
+            CurveKind::Hermite(_)
+            | CurveKind::Conic(_)
+            | CurveKind::Iso(_)
+            | CurveKind::Offset(_) => Err(base_err()),
             CurveKind::Projected(c) => c.transform_at_depth(k, rotate_n_move, scale, depth),
             CurveKind::CrvInVolume(c) => c.transform_at_depth(rotate_n_move, scale, depth),
             CurveKind::CrvOnSurf(c) => c.transform_at_depth(k, rotate_n_move, scale, depth),
-            CurveKind::TangentField(c) => c.base_mut().transform_at_depth(k, rotate_n_move, scale, depth),
+            CurveKind::TangentField(c) => {
+                c.base_mut()
+                    .transform_at_depth(k, rotate_n_move, scale, depth)
+            }
             CurveKind::Line(c) => c.transform(rotate_n_move, scale),
         }
     }
@@ -1696,23 +1922,46 @@ impl Curve {
     ///
     /// `SM_ERR` for kinds without the edit; those of [`BSplineCurve::trim`].
     pub fn trim(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode) -> Result<()> {
-        self.trim_with_zone_tol(k, trim_interval, mode, crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize))
+        self.trim_with_zone_tol(
+            k,
+            trim_interval,
+            mode,
+            crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize),
+        )
     }
 
     /// `Trim` with the caller-resolved owning object's 3D zone tolerance.
-    pub(crate) fn trim_with_zone_tol(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode, zone_tol_3d: f64) -> Result<()> {
+    pub(crate) fn trim_with_zone_tol(
+        &mut self,
+        k: &Kernel,
+        trim_interval: &mut Extent1d,
+        mode: TrimMode,
+        zone_tol_3d: f64,
+    ) -> Result<()> {
         self.memo = CurveMemo::new();
         match &mut self.kind {
             CurveKind::BSpline(c) => c.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
-            CurveKind::Hyperbola(c) => c.base.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
+            CurveKind::Hyperbola(c) => {
+                c.base
+                    .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)
+            }
             CurveKind::Ellipse(c) => c.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
-            CurveKind::Parabola(c) => c.base_mut().trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
-            CurveKind::Hermite(_) | CurveKind::Conic(_) | CurveKind::Iso(_) | CurveKind::Composite(_) => Err(base_err()),
+            CurveKind::Parabola(c) => {
+                c.base_mut()
+                    .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)
+            }
+            CurveKind::Hermite(_)
+            | CurveKind::Conic(_)
+            | CurveKind::Iso(_)
+            | CurveKind::Composite(_) => Err(base_err()),
             CurveKind::Projected(c) => c.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
             CurveKind::Offset(c) => c.trim(trim_interval, mode == TrimMode::IntervalOnly),
             CurveKind::CrvInVolume(c) => c.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
             CurveKind::CrvOnSurf(c) => c.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
-            CurveKind::TangentField(c) => c.base_mut().trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d),
+            CurveKind::TangentField(c) => {
+                c.base_mut()
+                    .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)
+            }
             CurveKind::Line(c) => c.trim_owned(self.owner, trim_interval, mode),
         }
     }
@@ -1806,14 +2055,19 @@ impl Curve {
                     n.base().create_mirror_curve(mirror_plane)
                 }
             }
-            CurveKind::CrvInVolume(c) => return c.create_mirror_curve(mirror_plane).map(Self::from),
+            CurveKind::CrvInVolume(c) => {
+                return c.create_mirror_curve(mirror_plane).map(Self::from)
+            }
             CurveKind::CrvOnSurf(c) => {
                 return c.create_mirror_curve(k, mirror_plane).map(Self::from);
             }
             // `SmTangentField` inherits `SmCrvOnSurf::CreateMirrorCurve`, which builds a plain
             // `SmCrvOnSurf` on the mirrored surface.
             CurveKind::TangentField(c) => {
-                return c.base().create_mirror_curve(k, mirror_plane).map(Self::from);
+                return c
+                    .base()
+                    .create_mirror_curve(k, mirror_plane)
+                    .map(Self::from);
             }
             CurveKind::Hermite(_)
             | CurveKind::Conic(_)
@@ -1954,7 +2208,11 @@ impl Curve {
             let mut param = interval.evaluate(per);
 
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-            let crv_pt = ignored_or_pass_on(self.evaluate_point(k, param), k.fixes.query_statuses_pass_on)?.unwrap_or(Vec3::UNDEF);
+            let crv_pt = ignored_or_pass_on(
+                self.evaluate_point(k, param),
+                k.fixes.query_statuses_pass_on,
+            )?
+            .unwrap_or(Vec3::UNDEF);
             let mut drop = surface_drop_point(k, surface, crv_pt, domain, guess_uv)?;
 
             // If drop failed for first or last point, try moving a small distance from the end.
@@ -1978,7 +2236,11 @@ impl Curve {
 
                 // When given a MaxDistance limit - and the limit is exceeded
                 if max_needed.is_some_and(|m| max_dist > m) {
-                    return Ok(SurfaceGap { max_distance: max_dist, curve_param: max_param, surface_param: max_uv });
+                    return Ok(SurfaceGap {
+                        max_distance: max_dist,
+                        curve_param: max_param,
+                        surface_param: max_uv,
+                    });
                 }
 
                 // Set surface guess for next iteration.
@@ -1992,7 +2254,9 @@ impl Curve {
         let scaled_zero = EFF_ZERO * (1.0 + crv_pt.max_dimension());
         if do_precise && max_dist > scaled_zero {
             // Find the gap maximum near the largest sampled gap point.
-            if let Some((param, uv)) = surface.local_curve_maximize(k, self, domain, interval, max_uv, max_param)? {
+            if let Some((param, uv)) =
+                surface.local_curve_maximize(k, self, domain, interval, max_uv, max_param)?
+            {
                 let crv_pt = self.evaluate_point(k, param)?;
                 let srf_pt = surface.evaluate_point(k, uv)?;
                 let dist = crv_pt.distance(srf_pt);
@@ -2006,7 +2270,11 @@ impl Curve {
             }
         }
 
-        Ok(SurfaceGap { max_distance: max_dist, curve_param: max_param, surface_param: max_uv })
+        Ok(SurfaceGap {
+            max_distance: max_dist,
+            curve_param: max_param,
+            surface_param: max_uv,
+        })
     }
 
     // ---- persistence ----------------------------------------------------------------
@@ -2018,7 +2286,13 @@ impl Curve {
     ///
     /// `SM_ERR` for a type that is not a curve; [`SolidError::Unported`] for the curve
     /// types not ported yet; those of the kind's reader.
-    pub fn read_from_db(k: &Kernel, curve_type: i64, db: &mut DatabaseReader, dim: u64, version: u64) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        curve_type: i64,
+        db: &mut DatabaseReader,
+        dim: u64,
+        version: u64,
+    ) -> Result<Self> {
         // Bound nesting (a projected/offset/... curve reads its base curve through
         // here): upstream recurses without limit on crafted input.
         db.enter_nested(OP_READ)?;
@@ -2030,11 +2304,15 @@ impl Curve {
             HYPERBOLA_TYPE => Hyperbola::read_from_db(db, dim, version).map(Self::from),
             LINE_TYPE => Line::read_from_db(db, dim, version).map(Self::from),
             PARABOLA_TYPE => Parabola::read_from_db(db, dim, version).map(Self::from),
-            COMPOSITE_CURVE_TYPE => CompositeCurve::read_from_db(k, db, dim, version).map(Self::from),
+            COMPOSITE_CURVE_TYPE => {
+                CompositeCurve::read_from_db(k, db, dim, version).map(Self::from)
+            }
             CONIC_TYPE => Conic::read_from_db(db).map(Self::from),
             CRV_ON_SURF_TYPE => CrvOnSurf::read_from_db(k, db, version).map(Self::from),
             CRV_IN_VOLUME_TYPE => CrvInVolume::read_from_db(k, db, version).map(Self::from),
-            TANGENT_FIELD_TYPE => TangentFieldCurve::read_from_db(k, db, dim, version).map(Self::from),
+            TANGENT_FIELD_TYPE => {
+                TangentFieldCurve::read_from_db(k, db, dim, version).map(Self::from)
+            }
             HERMITE_CURVE_TYPE => HermiteCurve::read_from_db(db).map(Self::from),
             ISO_CURVE_TYPE => IsoCurve::read_from_db(k, db, version).map(Self::from),
             OFFSET_CURVE_TYPE => OffsetCurve::read_from_db(k, db, version).map(Self::from),
@@ -2087,8 +2365,15 @@ pub fn notify<T>(
 /// [`SolidError::Unported`] from the evaluator.
 pub fn base_ends<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C) -> Result<Ends> {
     let ivl = curve.natural_interval();
-    let point = |t: f64| -> Result<Point3> { Ok(ignored(curve.evaluate_point(k, t))?.unwrap_or(Vec3::UNDEF)) };
-    Ok(Ends { start: point(ivl.min())?, end: point(ivl.max())?, start_weight: 1.0, end_weight: 1.0 })
+    let point = |t: f64| -> Result<Point3> {
+        Ok(ignored(curve.evaluate_point(k, t))?.unwrap_or(Vec3::UNDEF))
+    };
+    Ok(Ends {
+        start: point(ivl.min())?,
+        end: point(ivl.max())?,
+        start_weight: 1.0,
+        end_weight: 1.0,
+    })
 }
 
 /// The outcome of [`ignored_or_soft`].
@@ -2125,7 +2410,13 @@ pub(crate) fn unitize_or_pass_on(v: Vec3, pass_on: bool) -> Result<Vec3> {
 
 /// Evaluation whose failure upstream ignores: `None` keeps the caller's previous
 /// values; [`SolidError::Unported`] is propagated.
-fn eval_ignored<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64, num_derivs: usize, non_zero_tangents: bool) -> Result<Option<Vec<Vec3>>> {
+fn eval_ignored<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+    num_derivs: usize,
+    non_zero_tangents: bool,
+) -> Result<Option<Vec<Vec3>>> {
     ignored(curve.evaluate(k, t, num_derivs, true, non_zero_tangents))
 }
 
@@ -2181,7 +2472,11 @@ pub fn approximate_length<C: CurveEvaluate + ?Sized>(
         // for every sample point - assume enough sample points that every turn is less than 180 degrees
         for ii in 1..=samples {
             // normalized parameter
-            let param = if ii < samples { interval.evaluate(ii as f64 / samples as f64) } else { interval.max() };
+            let param = if ii < samples {
+                interval.evaluate(ii as f64 / samples as f64)
+            } else {
+                interval.max()
+            };
 
             // Evaluate and accumulate distance
             match eval_ignored(k, curve, param, 1, true)? {
@@ -2225,7 +2520,11 @@ pub fn approximate_length<C: CurveEvaluate + ?Sized>(
         // for every sample point
         for ii in 1..=samples {
             // normalized parameter
-            let param = if ii < samples { interval.evaluate(ii as f64 / samples as f64) } else { interval.max() };
+            let param = if ii < samples {
+                interval.evaluate(ii as f64 / samples as f64)
+            } else {
+                interval.max()
+            };
 
             // evaluate and accumulate distance
             let Some(p) = point(param, curr)? else {
@@ -2246,7 +2545,13 @@ pub fn approximate_length<C: CurveEvaluate + ?Sized>(
 /// # Errors
 ///
 /// Those of the evaluator.
-pub fn evaluate_step<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, step_param: f64, num_derivs: usize, from_left: bool) -> Result<Vec<Vec3>> {
+pub fn evaluate_step<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    step_param: f64,
+    num_derivs: usize,
+    from_left: bool,
+) -> Result<Vec<Vec3>> {
     // pass the call along
     curve.evaluate(k, step_param, num_derivs, from_left, false)
 }
@@ -2258,9 +2563,18 @@ pub fn evaluate_step<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, step_para
 ///
 /// [`SolidError::InvalidInput`] for `num_vectors > 3` (an upstream assert); those of
 /// the evaluator and of [`frenet_from_derivatives`].
-pub fn evaluate_geometric<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, param: f64, num_vectors: usize, from_left: bool) -> Result<Vec<Vec3>> {
+pub fn evaluate_geometric<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    param: f64,
+    num_vectors: usize,
+    from_left: bool,
+) -> Result<Vec<Vec3>> {
     if num_vectors > 3 {
-        return Err(SolidError::InvalidInput { operation: OP_GEOM, reason: "at most 3 geometric vectors" });
+        return Err(SolidError::InvalidInput {
+            operation: OP_GEOM,
+            reason: "at most 3 geometric vectors",
+        });
     }
     let pvvv = curve.evaluate(k, param, num_vectors, from_left, false)?;
     // pass the call along
@@ -2304,13 +2618,25 @@ where
     let left = this.evaluate(k, this_param, 3, this_from_left, false)?;
     let right = other.evaluate(k, other_param, 3, other_from_left, false)?;
 
-    let eval_left = CurveEval { position: at(&left, 0), first: at(&left, 1), second: at(&left, 2), third: Some(at(&left, 3)) };
-    let eval_right = CurveEval { position: at(&right, 0), first: at(&right, 1), second: at(&right, 2), third: Some(at(&right, 3)) };
+    let eval_left = CurveEval {
+        position: at(&left, 0),
+        first: at(&left, 1),
+        second: at(&left, 2),
+        third: Some(at(&left, 3)),
+    };
+    let eval_right = CurveEval {
+        position: at(&right, 0),
+        first: at(&right, 1),
+        second: at(&right, 2),
+        third: Some(at(&right, 3)),
+    };
     let continuity = evaluate_curve_continuity_with(
         &eval_left,
         &eval_right,
         continuity_angle_tol,
-        &ContinuityOptions { geometric_g2: k.fixes.geometric_g2_continuity },
+        &ContinuityOptions {
+            geometric_g2: k.fixes.geometric_g2_continuity,
+        },
     )?;
 
     // set outputs
@@ -2351,7 +2677,11 @@ pub fn euclidian_step_off<C: CurveEvaluate + ?Sized>(
     tol_3d: f64,
 ) -> Result<StepOff> {
     // init outputs
-    let mut out = StepOff { converged: true, clamped: false, end_param: start_param };
+    let mut out = StepOff {
+        converged: true,
+        clamped: false,
+        end_param: start_param,
+    };
 
     // no work - spacing equal to zero
     if step_off_distance.abs() < EFF_ZERO {
@@ -2426,7 +2756,11 @@ fn surface_is_plane<S: SurfaceEvaluate>(surface: &S) -> Result<bool> {
 
 /// The number of unique `v` (or `u`) knots of `surface` (`SmSurface::GetKnots`).
 fn surface_knot_count<S: SurfaceEvaluate>(k: &Kernel, surface: &S, v: bool) -> Result<usize> {
-    let param = if v { SurfParamType::V } else { SurfParamType::U };
+    let param = if v {
+        SurfParamType::V
+    } else {
+        SurfParamType::U
+    };
     Ok(surface.knots(k, param, None)?.0.len())
 }
 
@@ -2519,13 +2853,18 @@ pub fn add_to_curve(
         // if curve is discontinuous in either param or XYZ space
         let knot_scale = 100.0 * (1.0 + last_t.abs());
         let pnt_scale = 100.0 * (1.0 + p1.max_dimension());
-        if (last_knot - last_t).abs() > knot_scale * EFF_ZERO || p1.distance(last_pt) > pnt_scale * EFF_ZERO {
+        if (last_knot - last_t).abs() > knot_scale * EFF_ZERO
+            || p1.distance(last_pt) > pnt_scale * EFF_ZERO
+        {
             // signal an error for now
             return Err(SolidError::sm_err(OP_ADD));
         }
     } else if !knots.is_empty() {
         // knots without control points: upstream reads past the polygon
-        return Err(SolidError::InvalidInput { operation: OP_ADD, reason: "knots without control points" });
+        return Err(SolidError::InvalidInput {
+            operation: OP_ADD,
+            reason: "knots without control points",
+        });
     }
 
     // when starting the curve
@@ -2570,7 +2909,10 @@ pub fn flush_crv(
         return Ok(None);
     };
     if cntrl_poly.len() != 3 * (knots.len() - 1) + 1 {
-        return Err(SolidError::InvalidInput { operation: OP_FLUSH, reason: "control polygon size does not match the knots" });
+        return Err(SolidError::InvalidInput {
+            operation: OP_FLUSH,
+            reason: "control polygon size does not match the knots",
+        });
     }
     let poly = |i: usize| cntrl_poly.get(i).copied().unwrap_or(Vec3::UNDEF);
 
@@ -2593,7 +2935,8 @@ pub fn flush_crv(
                 let last = poly(cntrl_poly.len() - 1);
                 let mut size = p1.distance(p2) + p2.distance(last);
                 size = max2(size, EFF_ZERO * (1.0 + p2.max_dimension()));
-                let analytic_tol = 10000.0 * EFF_ZERO * (1.0 + p1.max_dimension() + p2.max_dimension());
+                let analytic_tol =
+                    10000.0 * EFF_ZERO * (1.0 + p1.max_dimension() + p2.max_dimension());
                 let mut ii = 3;
                 while ii < cntrl_poly.len() {
                     let test_radius = cent.distance(poly(ii));
@@ -2623,7 +2966,14 @@ pub fn flush_crv(
                             total_angle = PI * 2.0;
                         }
                         total_angle *= 180.0 / PI;
-                        let mut arc = BSplineCurve::create_circle_segment(3, &ref_frame, radius, 0.0, total_angle, NurbCircleParam::Quadratic)?;
+                        let mut arc = BSplineCurve::create_circle_segment(
+                            3,
+                            &ref_frame,
+                            radius,
+                            0.0,
+                            total_angle,
+                            NurbCircleParam::Quadratic,
+                        )?;
                         let ivl = Extent1d::from_min_max(first_knot, last_knot);
                         // status ignored upstream (passed on with the opt-in fix)
                         ignore_or_pass_on(arc.edit_parameterization(&ivl), pass_on)?;
@@ -2773,7 +3123,13 @@ pub fn unitize_tangent(pvv: [Vec3; 3], gap_vec: Vec3) -> (Vec3, f64) {
 ///
 /// Those of [`Vec3::ccw_angle_between`] (whose status upstream ignores; it cannot
 /// fail for these non-zero vectors).
-pub fn proj_signed_angle(pt1: Point3, pt2: Point3, center: Point3, plane_normal: Vec3, side_direction: Vec3) -> Result<f64> {
+pub fn proj_signed_angle(
+    pt1: Point3,
+    pt2: Point3,
+    center: Point3,
+    plane_normal: Vec3,
+    side_direction: Vec3,
+) -> Result<f64> {
     // get and check Vec1 - nonZero
     let vec1 = pt1 - center;
     if vec1.length_squared() < EFF_ZERO_SQ {
@@ -2792,7 +3148,13 @@ pub fn proj_signed_angle(pt1: Point3, pt2: Point3, center: Point3, plane_normal:
 
 /// `sm_Output`: appends a tessellation point (parameter, position, tangent) to the
 /// requested outputs.
-pub fn output(pv: [Vec3; 2], param: f64, params: Option<&mut Vec<f64>>, points: Option<&mut Vec<Point3>>, tangents: Option<&mut Vec<Vec3>>) {
+pub fn output(
+    pv: [Vec3; 2],
+    param: f64,
+    params: Option<&mut Vec<f64>>,
+    points: Option<&mut Vec<Point3>>,
+    tangents: Option<&mut Vec<Vec3>>,
+) {
     if let Some(p) = params {
         p.push(param);
     }
@@ -2823,7 +3185,14 @@ pub enum TessStepResult {
 /// distance, the chord height (of the Hermite span) and the tangent angle in
 /// degrees; each test is skipped when its tolerance is at most `EFF_ZERO`.
 #[must_use]
-pub fn test_step(step: f64, cur: [Vec3; 2], next: [Vec3; 2], chord_height_tol: f64, angle_tol_deg: f64, max_dist_sq: f64) -> TessStepResult {
+pub fn test_step(
+    step: f64,
+    cur: [Vec3; 2],
+    next: [Vec3; 2],
+    chord_height_tol: f64,
+    angle_tol_deg: f64,
+    max_dist_sq: f64,
+) -> TessStepResult {
     let mut result = TessStepResult::Increase;
 
     // First do the distance checks because they are the easiest.
@@ -2832,7 +3201,11 @@ pub fn test_step(step: f64, cur: [Vec3; 2], next: [Vec3; 2], chord_height_tol: f
         if dist_sq > max_dist_sq {
             return TessStepResult::Cut;
         }
-        result = if dist_sq < max_dist_sq / 4.0 { TessStepResult::Increase } else { TessStepResult::Accept };
+        result = if dist_sq < max_dist_sq / 4.0 {
+            TessStepResult::Increase
+        } else {
+            TessStepResult::Accept
+        };
     }
 
     // Use a temporary hermite approximation to this segment.
@@ -2842,8 +3215,11 @@ pub fn test_step(step: f64, cur: [Vec3; 2], next: [Vec3; 2], chord_height_tol: f
         if chord_height > chord_height_tol {
             return TessStepResult::Cut;
         }
-        result =
-            if chord_height < chord_height_tol / 2.0 && result != TessStepResult::Accept { TessStepResult::Increase } else { TessStepResult::Accept };
+        result = if chord_height < chord_height_tol / 2.0 && result != TessStepResult::Accept {
+            TessStepResult::Increase
+        } else {
+            TessStepResult::Accept
+        };
     }
 
     if angle_tol_deg > EFF_ZERO {
@@ -2857,7 +3233,11 @@ pub fn test_step(step: f64, cur: [Vec3; 2], next: [Vec3; 2], chord_height_tol: f
         if angle_span > angle_tol_deg {
             return TessStepResult::Cut;
         }
-        result = if angle_span < angle_tol_deg / 2.0 && result != TessStepResult::Accept { TessStepResult::Increase } else { TessStepResult::Accept };
+        result = if angle_span < angle_tol_deg / 2.0 && result != TessStepResult::Accept {
+            TessStepResult::Increase
+        } else {
+            TessStepResult::Accept
+        };
     }
     result
 }
@@ -2971,8 +3351,20 @@ pub struct FindCurveDistanceExtrema<'a> {
 impl<'a> FindCurveDistanceExtrema<'a> {
     /// `SmFindCurveDistanceExtremaEFO(pCurve1, pCurve2, rsDomain, dTol)`.
     #[must_use]
-    pub const fn new(k: &'a Kernel, curve1: &'a Curve, curve2: &'a Curve, domain: Extent1d, tol: f64) -> Self {
-        Self { kernel: k, curve1, curve2, domain, tol }
+    pub const fn new(
+        k: &'a Kernel,
+        curve1: &'a Curve,
+        curve2: &'a Curve,
+        domain: Extent1d,
+        tol: f64,
+    ) -> Self {
+        Self {
+            kernel: k,
+            curve1,
+            curve2,
+            domain,
+            tol,
+        }
     }
 }
 
@@ -3092,7 +3484,10 @@ impl CurvePropertyType {
 /// Whether `node` is part of a curve decomposition tree (`SM_AD_BEZIER_CURVE` or
 /// `SM_AD_CURVE_DATA`).
 const fn is_curve_aux<O>(node: &TreeNode<O>) -> bool {
-    matches!(node.aux_type, AuxDataType::BezierCurve | AuxDataType::CurveData)
+    matches!(
+        node.aux_type,
+        AuxDataType::BezierCurve | AuxDataType::CurveData
+    )
 }
 
 /// Whether `node` has data (`m_pData != NULL`).
@@ -3138,8 +3533,19 @@ pub struct CcGlobalSolver<'t, O> {
 impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
     /// `SmCCGlobalSolver(pPointTree, pCurveTree, crInterval1, crInterval2)`.
     #[must_use]
-    pub fn new(tree1: &'t Tree<O>, tree2: &'t Tree<O>, interval1: Extent1d, interval2: Extent1d) -> Self {
-        Self { base: GlobalSolver::with_trees(tree1, tree2, 1), interval1, interval2, curves: None, kernel: None }
+    pub fn new(
+        tree1: &'t Tree<O>,
+        tree2: &'t Tree<O>,
+        interval1: Extent1d,
+        interval2: Extent1d,
+    ) -> Self {
+        Self {
+            base: GlobalSolver::with_trees(tree1, tree2, 1),
+            interval1,
+            interval2,
+            curves: None,
+            kernel: None,
+        }
     }
 
     /// The solver with `curve1` and `curve2`, the curves its trees were built for,
@@ -3169,7 +3575,10 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
             // The base test, with the second tree's owner curve (upstream
             // `apBranch[1]->GetOwnerObject()`) read from the solver's curves.
             if let (Some([_, curve2]), Some(k)) = (self.curves, self.kernel) {
-                return self.base.surface_projected_may_contain_answers(branch, Some((k, curve2.as_crv_on_surf())));
+                return self.base.surface_projected_may_contain_answers(
+                    branch,
+                    Some((k, curve2.as_crv_on_surf())),
+                );
             }
         }
         if op != SolverOperation::Normalize && op != SolverOperation::ProjectedTangency {
@@ -3290,9 +3699,15 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for CcGlobalSolver<'t, O> {
     /// `SmGlobalSolver::IdenticalSolutions` (not overridden upstream), with each
     /// solution curve's natural interval read from the curve its tree decomposes
     /// (see `TreeCurves`).
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         let trees = [self.base.trees[0], self.base.trees[1]];
-        let curves = self.curves.map_or([None, None], |[c1, c2]| [Some(c1), Some(c2)]);
+        let curves = self
+            .curves
+            .map_or([None, None], |[c1, c2]| [Some(c1), Some(c2)]);
         let domains = TreeCurves { trees, curves };
         self.base.identical_solutions_in(sol1, sol2, &domains)
     }
@@ -3346,8 +3761,19 @@ pub struct CpGlobalSolver<'t, O> {
 impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
     /// `SmCPGlobalSolver(rContext, pPointTree, pCurveTree, crInterval)`.
     #[must_use]
-    pub fn new(k: &'t Kernel, point_tree: &'t Tree<O>, curve_tree: &'t Tree<O>, interval: Extent1d) -> Self {
-        Self { kernel: k, base: GlobalSolver::with_trees_and_kernel(k, point_tree, curve_tree, 1), interval, curve: None, zone_tol_3d: None }
+    pub fn new(
+        k: &'t Kernel,
+        point_tree: &'t Tree<O>,
+        curve_tree: &'t Tree<O>,
+        interval: Extent1d,
+    ) -> Self {
+        Self {
+            kernel: k,
+            base: GlobalSolver::with_trees_and_kernel(k, point_tree, curve_tree, 1),
+            interval,
+            curve: None,
+            zone_tol_3d: None,
+        }
     }
 
     /// The solver with the curve its curve tree decomposes (needed by
@@ -3438,8 +3864,15 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for CpGlobalSolver<'t, O> {
     /// `SmGlobalSolver::IdenticalSolutions` (not overridden upstream), with the
     /// solution curve's natural interval read from the curve the curve tree
     /// decomposes (see `TreeCurves`).
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
-        let domains = TreeCurves { trees: [None, self.base.trees[1]], curves: [None, self.curve] };
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+        let domains = TreeCurves {
+            trees: [None, self.base.trees[1]],
+            curves: [None, self.curve],
+        };
         self.base.identical_solutions_in(sol1, sol2, &domains)
     }
 }
@@ -3470,7 +3903,12 @@ pub struct CurvePropertyGs<'t, O> {
 
 /// Angle measure of the `MINIMIZE_*ANGLE*` properties for the unit projected
 /// vector `vec` (`dCosTheta` upstream).
-pub(crate) fn property_angle(prop: CurvePropertyType, o1: Vec3, o2: Vec3, vec: Vec3) -> Result<f64> {
+pub(crate) fn property_angle(
+    prop: CurvePropertyType,
+    o1: Vec3,
+    o2: Vec3,
+    vec: Vec3,
+) -> Result<f64> {
     if prop == CurvePropertyType::MinimizeAngleToPlane {
         Ok(PI / 2.0 - acos(vec.dot(o2).abs()))
     } else {
@@ -3502,7 +3940,15 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
         if k.fixes.curve_property_gs_branch_bounds {
             base.opt_vectors.clone_from(&opt_vectors);
         }
-        Self { kernel: k, base, interval, property, property_value, opt_vectors, curve: None }
+        Self {
+            kernel: k,
+            base,
+            interval,
+            property,
+            property_value,
+            opt_vectors,
+            curve: None,
+        }
     }
 
     /// The solver with `curve`, the curve its tree was built for (the owner object
@@ -3516,18 +3962,26 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
     /// Optional vector `i` (`m_cpOptVectors[i]`; reads `base.opt_vectors` when
     /// `curve_property_gs_branch_bounds` populated it).
     pub(crate) fn opt(&self, i: usize) -> Result<Vec3> {
-        let vecs = if self.kernel.fixes.curve_property_gs_branch_bounds && !self.base.opt_vectors.is_empty() {
+        let vecs = if self.kernel.fixes.curve_property_gs_branch_bounds
+            && !self.base.opt_vectors.is_empty()
+        {
             &self.base.opt_vectors
         } else {
             &self.opt_vectors
         };
-        let err = SolidError::InvalidInput { operation: OP_GS, reason: "missing optional vector" };
+        let err = SolidError::InvalidInput {
+            operation: OP_GS,
+            reason: "missing optional vector",
+        };
         vecs.get(i).copied().ok_or(err)
     }
 
     /// `*m_cpdPropertyValue`.
     pub(crate) fn value(&self) -> Result<f64> {
-        self.property_value.ok_or(SolidError::InvalidInput { operation: OP_GS, reason: "missing property value" })
+        self.property_value.ok_or(SolidError::InvalidInput {
+            operation: OP_GS,
+            reason: "missing property value",
+        })
     }
 
     /// `SmCurvePropertyGS::FindBestSubdivisionNode`: for the angle and projected
@@ -3544,7 +3998,11 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
         let prop = self.property;
         if !matches!(
             prop,
-            P::MinimizeAngleToPlane | P::MinimizeDirectedAngle | P::MinimizeCcwAngle | P::ProjectedPointMinimize | P::ProjectedPointMaximize
+            P::MinimizeAngleToPlane
+                | P::MinimizeDirectedAngle
+                | P::MinimizeCcwAngle
+                | P::ProjectedPointMinimize
+                | P::ProjectedPointMaximize
         ) {
             return self.base.find_best_subdivision_node(branch);
         }
@@ -3560,7 +4018,10 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
         let sph2 = node2.bbox.sphere_bound();
         let mut cent1 = sph1.center;
         let mut cent2 = sph2.center;
-        if matches!(prop, P::MinimizeAngleToPlane | P::MinimizeDirectedAngle | P::MinimizeCcwAngle) {
+        if matches!(
+            prop,
+            P::MinimizeAngleToPlane | P::MinimizeDirectedAngle | P::MinimizeCcwAngle
+        ) {
             let (o0, o1, o2) = (self.opt(0)?, self.opt(1)?, self.opt(2)?);
             // Project sVec1 to the projection plane
             let mut vec1 = o1.cross(cent1 - o0).cross(o1);
@@ -3803,14 +4264,22 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
                 return Ok(false);
             }
 
-            let reference = if prop == P::PerpendicularToVector { self.opt(0)? } else { self.opt(1)? };
+            let reference = if prop == P::PerpendicularToVector {
+                self.opt(0)?
+            } else {
+                self.opt(1)?
+            };
             if reference.length_squared() < EFF_ZERO_SQ {
                 return Ok(false);
             }
             let angle = line_vec.angle_between(reference)?;
             // WR-35: `turn` is in degrees (`m_dMaxTurningAngleDeg`) while `angle` is
             // in radians; convert `turn` (`SM_DEG2RAD`) when opted in.
-            let turn_bound = if self.kernel.fixes.curve_property_gs_branch_bounds { turn * (PI / 180.0) } else { turn };
+            let turn_bound = if self.kernel.fixes.curve_property_gs_branch_bounds {
+                turn * (PI / 180.0)
+            } else {
+                turn
+            };
 
             // If the angle is not near 90 degrees then we can return a FALSE
             if angle + turn_bound < PI / 2.0 || angle - turn_bound > PI / 2.0 {
@@ -3846,8 +4315,15 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for CurvePropertyGs<'t, O> {
     /// `SmGlobalSolver::IdenticalSolutions` (not overridden upstream), with the
     /// solution curve's natural interval read from the curve the tree decomposes (see
     /// `TreeCurves`), as for `CcGlobalSolver`.
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
-        let domains = TreeCurves { trees: [self.base.trees[0], None], curves: [self.curve, None] };
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+        let domains = TreeCurves {
+            trees: [self.base.trees[0], None],
+            curves: [self.curve, None],
+        };
         self.base.identical_solutions_in(sol1, sol2, &domains)
     }
 }
@@ -3931,9 +4407,15 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for CciGlobalSolver<'t, O> {
     /// `SmGlobalSolver::IdenticalSolutions` (not overridden upstream), with each
     /// solution curve's natural interval read from the curve its tree decomposes (see
     /// `TreeCurves`), as for `CcGlobalSolver`.
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         let trees = [self.base.trees[0], self.base.trees[1]];
-        let curves = self.curves.map_or([None, None], |[c1, c2]| [Some(c1), Some(c2)]);
+        let curves = self
+            .curves
+            .map_or([None, None], |[c1, c2]| [Some(c1), Some(c2)]);
         let domains = TreeCurves { trees, curves };
         self.base.identical_solutions_in(sol1, sol2, &domains)
     }
@@ -3957,7 +4439,11 @@ impl KnotsWithStatus {
     /// A successful `GetKnots`.
     #[must_use]
     pub const fn success(knots: Vec<f64>, mults: Vec<usize>) -> Self {
-        Self { knots, mults, status: Ok(()) }
+        Self {
+            knots,
+            mults,
+            status: Ok(()),
+        }
     }
 
     /// The lists, or the failing status.
@@ -3988,11 +4474,22 @@ mod tests {
     use crate::geom::attribute::ObjectKey;
 
     fn hermite() -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 0.0), Vec3::new(3.0, 1.0, 0.0), Vec3::new(1.0, -1.0, 0.0), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 2.0, 0.0),
+            Vec3::new(3.0, 1.0, 0.0),
+            Vec3::new(1.0, -1.0, 0.0),
+            3,
+        ))
     }
 
     fn cubic() -> Curve {
-        let pts = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(2.0, -1.0, 0.0), Vec3::new(3.0, 0.0, 1.0)];
+        let pts = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(2.0, -1.0, 0.0),
+            Vec3::new(3.0, 0.0, 1.0),
+        ];
         let c = BSplineCurve::create_canonical(&CanonicalData {
             dim: 3,
             degree: 3,
@@ -4009,7 +4506,10 @@ mod tests {
     }
 
     fn evaluation_owner(key: u64) -> ObjectRef {
-        ObjectRef { type_code: EDGE_TYPE, key: ObjectKey(key) }
+        ObjectRef {
+            type_code: EDGE_TYPE,
+            key: ObjectKey(key),
+        }
     }
 
     fn noncanonical_evaluation_curve(dim: u64) -> Curve {
@@ -4025,10 +4525,16 @@ mod tests {
             trim: None,
         })
         .unwrap();
-        b.get_or_create_gw_nurb().unwrap().knots_mut().copy_from_slice(&[0.0, 0.0, 0.5, 0.5 + 1e-14, 1.0, 1.0]);
+        b.get_or_create_gw_nurb()
+            .unwrap()
+            .knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.5, 0.5 + 1e-14, 1.0, 1.0]);
         b.set_out_of_bounds_enabled(true);
         // This fixture must expose the ordinary copy constructor's knot fix-up.
-        assert_ne!(b.gw_nurb().unwrap().knots(), b.clone().gw_nurb().unwrap().knots());
+        assert_ne!(
+            b.gw_nurb().unwrap().knots(),
+            b.clone().gw_nurb().unwrap().knots()
+        );
         let mut c = Curve::from(b);
         let _ = c.set_owner(Some(evaluation_owner(1)), None);
         c
@@ -4044,12 +4550,28 @@ mod tests {
     #[test]
     fn evaluation_copy_keeps_nested_knots_flags_and_owners() {
         use crate::curve::projected_curve::OwnsCurve;
-        let mut offset = OffsetCurve::new(3, noncanonical_evaluation_curve(3), Extent1d::from_raw(0.0, 1.0), Vec3::Z, 0.125, true).unwrap();
+        let mut offset = OffsetCurve::new(
+            3,
+            noncanonical_evaluation_curve(3),
+            Extent1d::from_raw(0.0, 1.0),
+            Vec3::Z,
+            0.125,
+            true,
+        )
+        .unwrap();
         let _ = offset.reverse_parameterization(&Extent1d::from_raw(0.0, 1.0));
         let mut offset = Curve::from(offset);
         let _ = offset.set_owner(Some(evaluation_owner(2)), None);
         let mut source = Curve::from(
-            ProjectedCurve::new(offset, Some(Vec3::ZERO), Some(Vec3::Z), Some(Vec3::X), ProjectionType::Parallel, OwnsCurve::Unsure).unwrap(),
+            ProjectedCurve::new(
+                offset,
+                Some(Vec3::ZERO),
+                Some(Vec3::Z),
+                Some(Vec3::X),
+                ProjectionType::Parallel,
+                OwnsCurve::Unsure,
+            )
+            .unwrap(),
         );
         let _ = source.set_owner(Some(evaluation_owner(3)), None);
         let copy = source.clone_for_evaluation().unwrap();
@@ -4068,13 +4590,19 @@ mod tests {
         let base = offset.base_curve().unwrap();
         assert_eq!(base.owner(), Some(evaluation_owner(1)));
         let b = evaluation_bspline(base);
-        assert_eq!(b.gw_nurb().unwrap().knots(), &[0.0, 0.0, 0.5, 0.5 + 1e-14, 1.0, 1.0]);
+        assert_eq!(
+            b.gw_nurb().unwrap().knots(),
+            &[0.0, 0.0, 0.5, 0.5 + 1e-14, 1.0, 1.0]
+        );
         assert!(b.is_out_of_bounds_enabled());
         assert_eq!(b.knot_type(), KnotType::UniformKnots);
         assert_eq!(b.form(), BSplineCurveForm::PolylineForm);
         let k = Kernel::default();
         for t in [0.125, 0.25, 0.75, 0.875] {
-            assert_eq!(source.evaluate(&k, t, 1, true, false).unwrap(), copy.evaluate(&k, t, 1, true, false).unwrap());
+            assert_eq!(
+                source.evaluate(&k, t, 1, true, false).unwrap(),
+                copy.evaluate(&k, t, 1, true, false).unwrap()
+            );
         }
         // The public copy-constructor semantics remain unchanged.
         assert_eq!(source.clone().owner(), None);
@@ -4084,7 +4612,10 @@ mod tests {
     fn evaluation_copy_preserves_composite_segment_state() {
         let mut composite = CompositeCurve::with_curves(
             3,
-            vec![noncanonical_evaluation_curve(3), Curve::from(OffsetCurve::empty())],
+            vec![
+                noncanonical_evaluation_curve(3),
+                Curve::from(OffsetCurve::empty()),
+            ],
             true,
             Some(&[false, true]),
             Some(&[0.125, 0.25]),
@@ -4093,7 +4624,12 @@ mod tests {
         // (set_segment takes a whole segment; a plain Clone would reset the curve's
         // owner and fix up its knots, so copy the curve exactly)
         let mut first = composite.segment(0).unwrap().clone();
-        first.curve = composite.segment(0).unwrap().curve.clone_for_evaluation().unwrap();
+        first.curve = composite
+            .segment(0)
+            .unwrap()
+            .curve
+            .clone_for_evaluation()
+            .unwrap();
         first.transition = ContinuityType::C1;
         first.owns_curve = true;
         composite.set_segment(0, first).unwrap();
@@ -4109,7 +4645,13 @@ mod tests {
         assert!(segment.owns_curve);
         assert_eq!((segment.gap_start, segment.gap_end), (0.25, 0.125));
         assert_eq!(segment.curve.owner(), Some(evaluation_owner(1)));
-        assert_eq!(evaluation_bspline(&segment.curve).gw_nurb().unwrap().knots()[3], 0.5 + 1e-14);
+        assert_eq!(
+            evaluation_bspline(&segment.curve)
+                .gw_nurb()
+                .unwrap()
+                .knots()[3],
+            0.5 + 1e-14
+        );
         let CurveKind::Offset(empty) = composite.segments()[1].curve.kind() else {
             panic!("expected empty offset");
         };
@@ -4121,13 +4663,32 @@ mod tests {
     fn evaluation_copy_keeps_iso_and_curve_on_surface_data() {
         use crate::nurbs::b_spline_surface::BSplineSurface;
         use crate::surface::surface::{Surface, SurfaceKind};
-        let mut patch = BSplineSurface::create_bilinear_surface(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(1.0, 1.0, 1.0)).unwrap();
+        let mut patch = BSplineSurface::create_bilinear_surface(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec3::new(1.0, 1.0, 1.0),
+        )
+        .unwrap();
         patch.get_or_create_gw_nurb().unwrap().u_knots_mut()[1] = 1e-14;
         let mut surface = Surface::from(patch.clone_exact());
-        let face = ObjectRef { type_code: crate::geom::assert_array::labels::FACE_TYPE, key: ObjectKey(4) };
+        let face = ObjectRef {
+            type_code: crate::geom::assert_array::labels::FACE_TYPE,
+            key: ObjectKey(4),
+        };
         surface.set_owner(Some(face));
         surface.set_owner_zone_tol_3d(Some(0.125));
-        let source = Curve::from(IsoCurve::from_surface(&Kernel::default(), surface, SurfParamType::U, 0.25, false, false).unwrap());
+        let source = Curve::from(
+            IsoCurve::from_surface(
+                &Kernel::default(),
+                surface,
+                SurfParamType::U,
+                0.25,
+                false,
+                false,
+            )
+            .unwrap(),
+        );
         let copy = source.clone_for_evaluation().unwrap();
         let CurveKind::Iso(iso) = copy.kind() else {
             panic!("expected iso curve");
@@ -4140,7 +4701,14 @@ mod tests {
             panic!("expected B-spline surface");
         };
         assert_eq!(b.gw_nurb().unwrap().u_knots()[1], 1e-14);
-        let mut on_surface = CrvOnSurf::new(&Kernel::default(), noncanonical_evaluation_curve(2), Surface::from(patch), None, 3).unwrap();
+        let mut on_surface = CrvOnSurf::new(
+            &Kernel::default(),
+            noncanonical_evaluation_curve(2),
+            Surface::from(patch),
+            None,
+            3,
+        )
+        .unwrap();
         on_surface.set_breaks_cache(true, vec![0.25, 0.75]);
         let copy = Curve::from(on_surface).clone_for_evaluation().unwrap();
         let CurveKind::CrvOnSurf(c) = copy.kind() else {
@@ -4150,7 +4718,10 @@ mod tests {
         assert!(c.need_breaks());
         assert_eq!(c.breaks(), &[0.25, 0.75]);
         assert_eq!(c.uv_curve().owner(), Some(evaluation_owner(1)));
-        assert_eq!(evaluation_bspline(c.uv_curve()).gw_nurb().unwrap().knots()[3], 0.5 + 1e-14);
+        assert_eq!(
+            evaluation_bspline(c.uv_curve()).gw_nurb().unwrap().knots()[3],
+            0.5 + 1e-14
+        );
         let SurfaceKind::BSpline(base) = c.surface().kind() else {
             panic!("expected B-spline surface");
         };
@@ -4178,7 +4749,10 @@ mod tests {
         assert_eq!(c.breaks(), &[0.25]);
         assert_eq!(c.conts(), &[ContinuityType::C1]);
         assert_eq!(c.curve().owner(), Some(evaluation_owner(1)));
-        assert_eq!(evaluation_bspline(c.curve()).gw_nurb().unwrap().knots()[3], 0.5 + 1e-14);
+        assert_eq!(
+            evaluation_bspline(c.curve()).gw_nurb().unwrap().knots()[3],
+            0.5 + 1e-14
+        );
         let mut last = c.volume();
         while let Some(next) = last.next_map() {
             last = next;
@@ -4186,7 +4760,10 @@ mod tests {
         assert_eq!(last.owner(), Some(evaluation_owner(5)));
         // One more wrapper would nest past the bound: construction refuses it, so a
         // too-deep chain never reaches the evaluation copy (or its drop).
-        assert!(matches!(OffsetCurve::new(3, source, Extent1d::from_raw(0.0, 1.0), Vec3::Z, 0.0, true), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            OffsetCurve::new(3, source, Extent1d::from_raw(0.0, 1.0), Vec3::Z, 0.0, true),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -4214,7 +4791,14 @@ mod tests {
             assert!(levels <= MAX_GEOMETRY_NESTING);
         }
         loop {
-            match OffsetCurve::new(3, curve.clone(), Extent1d::from_raw(0.0, 1.0), Vec3::Z, 0.0, true) {
+            match OffsetCurve::new(
+                3,
+                curve.clone(),
+                Extent1d::from_raw(0.0, 1.0),
+                Vec3::Z,
+                0.0,
+                true,
+            ) {
                 Ok(off) => curve = Curve::from(off),
                 Err(e) => {
                     assert!(matches!(e, SolidError::InvalidInput { .. }));
@@ -4236,9 +4820,17 @@ mod tests {
         // `n = 2^31` / `usize::MAX` sized the output allocation
         let h = hermite();
         for n in [crate::curve::MAX_EVAL_DERIVS + 1, 1 << 31, usize::MAX] {
-            assert!(matches!(h.evaluate(&Kernel::default(), 0.5, n, true, true), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                h.evaluate(&Kernel::default(), 0.5, n, true, true),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
-        assert_eq!(h.evaluate(&Kernel::default(), 0.5, 6, true, true).unwrap().len(), 7);
+        assert_eq!(
+            h.evaluate(&Kernel::default(), 0.5, 6, true, true)
+                .unwrap()
+                .len(),
+            7
+        );
     }
 
     #[test]
@@ -4262,17 +4854,26 @@ mod tests {
     #[test]
     fn owner_links() {
         let mut c = cubic();
-        let edge = ObjectRef { type_code: EDGE_TYPE, key: ObjectKey(7) };
+        let edge = ObjectRef {
+            type_code: EDGE_TYPE,
+            key: ObjectKey(7),
+        };
         let (prev, change) = c.set_owner(Some(edge), None);
         assert!(prev.is_none() && change.is_some());
         assert_eq!(c.edge(|_| None).unwrap(), Some(edge));
         assert!(c.clone().owner().is_none());
 
         // a generated curve owned by a curve owned by the edge
-        let owner_curve = ObjectRef { type_code: BSPLINE_CURVE_TYPE, key: ObjectKey(3) };
+        let owner_curve = ObjectRef {
+            type_code: BSPLINE_CURVE_TYPE,
+            key: ObjectKey(3),
+        };
         let mut g = hermite();
         let _ = g.set_owner(Some(owner_curve), None);
-        assert_eq!(g.edge(|o| (o == owner_curve).then_some(edge)).unwrap(), Some(edge));
+        assert_eq!(
+            g.edge(|o| (o == owner_curve).then_some(edge)).unwrap(),
+            Some(edge)
+        );
         // a cycle is an error
         assert!(g.edge(|_| Some(owner_curve)).is_err());
     }
@@ -4319,7 +4920,11 @@ mod tests {
     #[test]
     fn stacks_and_bezier_assembly() {
         let mut stack = Vec::new();
-        push_point(1.0, [Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.0, 5.0, 6.0)], &mut stack);
+        push_point(
+            1.0,
+            [Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.0, 5.0, 6.0)],
+            &mut stack,
+        );
         push_point(2.0, [Vec3::ZERO, Vec3::ZERO], &mut stack);
         assert_eq!(stack_look(&stack).unwrap().0, 2.0);
         assert_eq!(pop_stack(&mut stack).unwrap().0, 2.0);
@@ -4336,7 +4941,9 @@ mod tests {
         add_to_curve(b, c, 1.0, 2.0, &mut poly, &mut knots).unwrap();
         assert!(add_to_curve(a, b, 5.0, 6.0, &mut poly, &mut knots).is_err());
         assert_eq!((poly.len(), knots.len()), (7, 3));
-        let crv = flush_crv(1e-6, &mut poly, &mut knots, true, false).unwrap().unwrap();
+        let crv = flush_crv(1e-6, &mut poly, &mut knots, true, false)
+            .unwrap()
+            .unwrap();
         assert!(poly.is_empty() && knots.is_empty());
         assert!((crv.evaluate_point(1.5).unwrap().x - 1.5).abs() < 1e-12);
     }
@@ -4346,11 +4953,31 @@ mod tests {
         assert_eq!(find_test_params(0.0, 1.0, &[]), vec![0.0, 1.0]);
         let p = find_test_params(0.0, 2.0, &[0.0, 1.0, 2.0]);
         assert_eq!(p.len(), 8);
-        let r = test_step(1.0, [Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0)], [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], 0.0, 10.0, 0.0);
+        let r = test_step(
+            1.0,
+            [Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0)],
+            [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
+            0.0,
+            10.0,
+            0.0,
+        );
         assert_eq!(r, TessStepResult::Cut);
-        let (u, l) = unitize_tangent([Vec3::ZERO, Vec3::ZERO, Vec3::new(0.0, 2.0, 0.0)], Vec3::new(0.0, 1.0, 0.0));
+        let (u, l) = unitize_tangent(
+            [Vec3::ZERO, Vec3::ZERO, Vec3::new(0.0, 2.0, 0.0)],
+            Vec3::new(0.0, 1.0, 0.0),
+        );
         assert_eq!((u, l), (Vec3::new(0.0, 1.0, 0.0), 0.0));
-        assert_eq!(proj_signed_angle(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0), Vec3::ZERO).unwrap(), BIG_DOUBLE);
+        assert_eq!(
+            proj_signed_angle(
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::ZERO
+            )
+            .unwrap(),
+            BIG_DOUBLE
+        );
     }
 
     #[test]
@@ -4370,9 +4997,19 @@ mod tests {
             Vec3::new(1.0, 1.0, 0.0),
         )
         .unwrap();
-        let line = Curve::from(Line::create_line_segment(3, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0), None).unwrap());
+        let line = Curve::from(
+            Line::create_line_segment(3, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0), None)
+                .unwrap(),
+        );
         let gap = line
-            .surface_max_distance_between(&Kernel::default(), &Extent1d::from_min_max(0.0, 1.0), &srf, &srf.natural_uv_domain(), 2, None)
+            .surface_max_distance_between(
+                &Kernel::default(),
+                &Extent1d::from_min_max(0.0, 1.0),
+                &srf,
+                &srf.natural_uv_domain(),
+                2,
+                None,
+            )
             .unwrap();
         assert_eq!(gap.max_distance, 1.0);
     }
@@ -4409,13 +5046,26 @@ mod tests {
         }
 
         fn params<O>(sols: &[Solution<O>]) -> Vec<(u64, u64, u64)> {
-            sols.iter().map(|s| (s.start.parameters[0].to_bits(), s.start.parameters[1].to_bits(), s.start.solution_value.to_bits())).collect()
+            sols.iter()
+                .map(|s| {
+                    (
+                        s.start.parameters[0].to_bits(),
+                        s.start.parameters[1].to_bits(),
+                        s.start.solution_value.to_bits(),
+                    )
+                })
+                .collect()
         }
 
         // two planar cubic waves, y = +-c * 6t(1-t)(1-2t) over x = 3t: they cross at
         // t = 0, 1/2 and 1 (several solutions naming the same pair of curves)
         let wave = |c: f64| {
-            let pts = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0 * c, 0.0), Vec3::new(2.0, -2.0 * c, 0.0), Vec3::new(3.0, 0.0, 0.0)];
+            let pts = [
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 2.0 * c, 0.0),
+                Vec3::new(2.0, -2.0 * c, 0.0),
+                Vec3::new(3.0, 0.0, 0.0),
+            ];
             Curve::from(
                 BSplineCurve::create_canonical(&CanonicalData {
                     dim: 3,
@@ -4441,7 +5091,10 @@ mod tests {
                 &b,
                 &ib,
                 1e-6,
-                &CurveIntersectOptions { handles: [Some(Named(0, ia)), Some(Named(1, ib))], ..CurveIntersectOptions::default() },
+                &CurveIntersectOptions {
+                    handles: [Some(Named(0, ia)), Some(Named(1, ib))],
+                    ..CurveIntersectOptions::default()
+                },
             )
             .unwrap();
         let bare = a
@@ -4451,7 +5104,10 @@ mod tests {
                 &b,
                 &ib,
                 1e-6,
-                &CurveIntersectOptions { handles: [Some(Bare::A), Some(Bare::B)], ..CurveIntersectOptions::default() },
+                &CurveIntersectOptions {
+                    handles: [Some(Bare::A), Some(Bare::B)],
+                    ..CurveIntersectOptions::default()
+                },
             )
             .unwrap();
         assert!(named.len() >= 2, "{named:?}");
@@ -4467,7 +5123,12 @@ mod tests {
         use crate::geom::tree::{CurveSpanRef, NodeGeomType, TreeOwner};
 
         let mut tree = Tree::new(Some(TreeOwner::CurveCache));
-        let aux = BezierAux1d { max_turning_angle_deg, interval: Extent1d::from_min_max(0.0, 1.0), ends, ..BezierAux1d::default() };
+        let aux = BezierAux1d {
+            max_turning_angle_deg,
+            interval: Extent1d::from_min_max(0.0, 1.0),
+            ends,
+            ..BezierAux1d::default()
+        };
         tree.set_curve_data(Vec::new(), vec![aux], None);
         let id = tree.add_node(TreeNode {
             parent: None,
@@ -4504,12 +5165,27 @@ mod tests {
         let cache = make_curve_cache::<OperandObject>(&k_off, &crv, None).unwrap();
         let tree = cache.tree().unwrap();
 
-        let gs_off = CurvePropertyGs::new(&k_off, tree, ivl, CurvePropertyType::PerpendicularToVector, None, vec![Vec3::X]);
+        let gs_off = CurvePropertyGs::new(
+            &k_off,
+            tree,
+            ivl,
+            CurvePropertyType::PerpendicularToVector,
+            None,
+            vec![Vec3::X],
+        );
         assert!(!gs_off.base.fixes.curve_property_gs_branch_bounds);
         assert!(gs_off.base.opt_vectors.is_empty());
         assert!(gs_off.base.opt_vector(0).is_err());
 
-        let mut gs_on = CurvePropertyGs::new(&k_on, tree, ivl, CurvePropertyType::PerpendicularToVector, None, vec![Vec3::X]).with_curve(&crv);
+        let mut gs_on = CurvePropertyGs::new(
+            &k_on,
+            tree,
+            ivl,
+            CurvePropertyType::PerpendicularToVector,
+            None,
+            vec![Vec3::X],
+        )
+        .with_curve(&crv);
         assert!(gs_on.base.fixes.curve_property_gs_branch_bounds);
         assert_eq!(gs_on.base.opt_vectors, vec![Vec3::X]);
         assert_eq!(gs_on.base.opt_vector(0).unwrap(), Vec3::X);
@@ -4541,15 +5217,30 @@ mod tests {
         let min_plane = Vec3::new(0.0, 1.0, -3.0);
         let max_plane = Vec3::new(1.0, 2.0, -1.0);
         let bbox_plane = Extent3d::from_points(min_plane, max_plane);
-        let (tree_plane, branch_plane) = wr35_curve_node_tree(bbox_plane, [Vec3::ZERO, Vec3::X], 0.0);
+        let (tree_plane, branch_plane) =
+            wr35_curve_node_tree(bbox_plane, [Vec3::ZERO, Vec3::X], 0.0);
         let plane_normal = Vec3::new(0.0, 1.0, 1.0).unitize().unwrap();
         let plane_vecs = vec![Vec3::ZERO, Vec3::X, plane_normal];
 
-        let mut gs_off = CurvePropertyGs::new(&k_off, &tree_plane, ivl, CurvePropertyType::MinimizeAngleToPlane, None, plane_vecs.clone());
+        let mut gs_off = CurvePropertyGs::new(
+            &k_off,
+            &tree_plane,
+            ivl,
+            CurvePropertyType::MinimizeAngleToPlane,
+            None,
+            plane_vecs.clone(),
+        );
         gs_off.base.best_answer_so_far_sq = 0.01;
         assert!(!gs_off.may_contain_answers(&branch_plane).unwrap());
 
-        let mut gs_on = CurvePropertyGs::new(&k_on, &tree_plane, ivl, CurvePropertyType::MinimizeAngleToPlane, None, plane_vecs.clone());
+        let mut gs_on = CurvePropertyGs::new(
+            &k_on,
+            &tree_plane,
+            ivl,
+            CurvePropertyType::MinimizeAngleToPlane,
+            None,
+            plane_vecs.clone(),
+        );
         gs_on.base.best_answer_so_far_sq = 0.01;
         assert!(gs_on.may_contain_answers(&branch_plane).unwrap());
 
@@ -4561,7 +5252,10 @@ mod tests {
         let bbox_dir = Extent3d::from_points(min_dir, max_dir);
         let (td, branch_dir) = wr35_curve_node_tree(bbox_dir, [Vec3::ZERO, Vec3::X], 0.0);
         let dv = vec![Vec3::ZERO, Vec3::X, Vec3::Y];
-        for prop in [CurvePropertyType::MinimizeDirectedAngle, CurvePropertyType::MinimizeCcwAngle] {
+        for prop in [
+            CurvePropertyType::MinimizeDirectedAngle,
+            CurvePropertyType::MinimizeCcwAngle,
+        ] {
             let mut off = CurvePropertyGs::new(&k_off, &td, ivl, prop, None, dv.clone());
             off.base.best_answer_so_far_sq = 0.40;
             assert!(!off.may_contain_answers(&branch_dir).unwrap());
@@ -4574,7 +5268,11 @@ mod tests {
         // End-to-end two-span polyline: span 0 visits first and sets best_sq ~ 0.0122 at
         // t = 0; span 1 reaches y + z = 0 (angle 0) at t = 1, which is the (j=0, k=1)
         // corner of span 1's box [1, 2] x [1, 2] x [-20, -1].
-        let poly_pts = [Vec3::new(0.0, 2.0, -2.5), Vec3::new(1.0, 2.0, -20.0), Vec3::new(2.0, 1.0, -1.0)];
+        let poly_pts = [
+            Vec3::new(0.0, 2.0, -2.5),
+            Vec3::new(1.0, 2.0, -20.0),
+            Vec3::new(2.0, 1.0, -1.0),
+        ];
         let poly = Curve::from(
             BSplineCurve::create_canonical(&CanonicalData {
                 dim: 3,
@@ -4589,14 +5287,32 @@ mod tests {
             })
             .unwrap(),
         );
-        let opts: PropertyAnalysisOptions<'_, OperandObject> =
-            PropertyAnalysisOptions { opt_vectors: &plane_vecs, ..PropertyAnalysisOptions::default() };
-        let res_off = poly.global_property_analysis(&k_off, &ivl, CurvePropertyType::MinimizeAngleToPlane, 1e-6, &opts).unwrap();
+        let opts: PropertyAnalysisOptions<'_, OperandObject> = PropertyAnalysisOptions {
+            opt_vectors: &plane_vecs,
+            ..PropertyAnalysisOptions::default()
+        };
+        let res_off = poly
+            .global_property_analysis(
+                &k_off,
+                &ivl,
+                CurvePropertyType::MinimizeAngleToPlane,
+                1e-6,
+                &opts,
+            )
+            .unwrap();
         let best_off = res_off.solutions.get_at(0).unwrap();
         assert!(best_off.start.param(0).unwrap() < 0.01);
         assert!(best_off.start.solution_value > 0.10);
 
-        let res_on = poly.global_property_analysis(&k_on, &ivl, CurvePropertyType::MinimizeAngleToPlane, 1e-6, &opts).unwrap();
+        let res_on = poly
+            .global_property_analysis(
+                &k_on,
+                &ivl,
+                CurvePropertyType::MinimizeAngleToPlane,
+                1e-6,
+                &opts,
+            )
+            .unwrap();
         let best_on = res_on.solutions.get_at(0).unwrap();
         assert!((best_on.start.param(0).unwrap() - 1.0).abs() < 1e-9);
         assert!(best_on.start.solution_value.abs() < 1e-12);
@@ -4615,13 +5331,41 @@ mod tests {
         // 90 deg; pinned code adds 10.0 directly to radians and fails to prune.
         let (tree_10, branch_10) = wr35_curve_node_tree(bbox, [Vec3::ZERO, chord_end], 10.0);
         for dir in [Vec3::X, -Vec3::X] {
-            let perp_off = CurvePropertyGs::new(&k_off, &tree_10, ivl, CurvePropertyType::PerpendicularToVector, None, vec![dir]);
-            let perp_on = CurvePropertyGs::new(&k_on, &tree_10, ivl, CurvePropertyType::PerpendicularToVector, None, vec![dir]);
+            let perp_off = CurvePropertyGs::new(
+                &k_off,
+                &tree_10,
+                ivl,
+                CurvePropertyType::PerpendicularToVector,
+                None,
+                vec![dir],
+            );
+            let perp_on = CurvePropertyGs::new(
+                &k_on,
+                &tree_10,
+                ivl,
+                CurvePropertyType::PerpendicularToVector,
+                None,
+                vec![dir],
+            );
             assert!(perp_off.may_contain_answers(&branch_10).unwrap());
             assert!(!perp_on.may_contain_answers(&branch_10).unwrap());
 
-            let max_off = CurvePropertyGs::new(&k_off, &tree_10, ivl, CurvePropertyType::MaximaToPlane, None, vec![Vec3::ZERO, dir]);
-            let max_on = CurvePropertyGs::new(&k_on, &tree_10, ivl, CurvePropertyType::MaximaToPlane, None, vec![Vec3::ZERO, dir]);
+            let max_off = CurvePropertyGs::new(
+                &k_off,
+                &tree_10,
+                ivl,
+                CurvePropertyType::MaximaToPlane,
+                None,
+                vec![Vec3::ZERO, dir],
+            );
+            let max_on = CurvePropertyGs::new(
+                &k_on,
+                &tree_10,
+                ivl,
+                CurvePropertyType::MaximaToPlane,
+                None,
+                vec![Vec3::ZERO, dir],
+            );
             assert!(max_off.may_contain_answers(&branch_10).unwrap());
             assert!(!max_on.may_contain_answers(&branch_10).unwrap());
         }
@@ -4629,9 +5373,24 @@ mod tests {
         // 35 deg turning angle around a 60 deg chord ([25 deg, 95 deg]) brackets 90 deg,
         // and 95 deg exceeds the 90 deg early-accept guard: both stay kept.
         for turn_deg in [35.0, 95.0] {
-            let (tree_keep, branch_keep) = wr35_curve_node_tree(bbox, [Vec3::ZERO, chord_end], turn_deg);
-            let perp_on = CurvePropertyGs::new(&k_on, &tree_keep, ivl, CurvePropertyType::PerpendicularToVector, None, vec![Vec3::X]);
-            let max_on = CurvePropertyGs::new(&k_on, &tree_keep, ivl, CurvePropertyType::MaximaToPlane, None, vec![Vec3::ZERO, Vec3::X]);
+            let (tree_keep, branch_keep) =
+                wr35_curve_node_tree(bbox, [Vec3::ZERO, chord_end], turn_deg);
+            let perp_on = CurvePropertyGs::new(
+                &k_on,
+                &tree_keep,
+                ivl,
+                CurvePropertyType::PerpendicularToVector,
+                None,
+                vec![Vec3::X],
+            );
+            let max_on = CurvePropertyGs::new(
+                &k_on,
+                &tree_keep,
+                ivl,
+                CurvePropertyType::MaximaToPlane,
+                None,
+                vec![Vec3::ZERO, Vec3::X],
+            );
             assert!(perp_on.may_contain_answers(&branch_keep).unwrap());
             assert!(max_on.may_contain_answers(&branch_keep).unwrap());
         }
@@ -4679,12 +5438,21 @@ mod tests {
         let cache = make_curve_cache::<OperandObject>(&k_off, &parabola, None).unwrap();
         let tree = cache.tree().unwrap();
 
-        let cases = [(CurvePropertyType::PerpendicularToVector, vec![Vec3::Y]), (CurvePropertyType::MaximaToPlane, vec![Vec3::ZERO, Vec3::Y])];
+        let cases = [
+            (CurvePropertyType::PerpendicularToVector, vec![Vec3::Y]),
+            (CurvePropertyType::MaximaToPlane, vec![Vec3::ZERO, Vec3::Y]),
+        ];
         for (prop, vecs) in cases {
-            let opts: PropertyAnalysisOptions<'_, OperandObject> =
-                PropertyAnalysisOptions { opt_vectors: &vecs, ..PropertyAnalysisOptions::default() };
-            let res_off = parabola.global_property_analysis(&k_off, &ivl, prop, 1e-6, &opts).unwrap();
-            let res_on = parabola.global_property_analysis(&k_on, &ivl, prop, 1e-6, &opts).unwrap();
+            let opts: PropertyAnalysisOptions<'_, OperandObject> = PropertyAnalysisOptions {
+                opt_vectors: &vecs,
+                ..PropertyAnalysisOptions::default()
+            };
+            let res_off = parabola
+                .global_property_analysis(&k_off, &ivl, prop, 1e-6, &opts)
+                .unwrap();
+            let res_on = parabola
+                .global_property_analysis(&k_on, &ivl, prop, 1e-6, &opts)
+                .unwrap();
             assert_eq!(res_off.solutions.len(), 1);
             assert_eq!(res_on.solutions.len(), 1);
             let sol_off = res_off.solutions.get_at(0).unwrap();
@@ -4709,7 +5477,10 @@ mod tests {
                 best_answer_so_far_sq: BIG_DOUBLE,
                 opt_vectors: &[],
             };
-            let req_on = SolveRequest { opt_vectors: &vecs, ..req_off };
+            let req_on = SolveRequest {
+                opt_vectors: &vecs,
+                ..req_off
+            };
             gs_off.solve_it(&req_off, &mut sols_off).unwrap();
             gs_on.solve_it(&req_on, &mut sols_on).unwrap();
             assert!(gs_on.base.branches_visited < gs_off.base.branches_visited);

@@ -282,10 +282,13 @@ impl AssertReport {
     /// # Errors
     /// [`SolidError::InvalidInput`] when `spec.test_index` is past the end of `list`.
     pub fn with_labels(spec: ReportSpec, list: &'static [AssertReportLabel]) -> Result<Self> {
-        let label = usize::try_from(spec.test_index).ok().and_then(|i| list.get(i)).ok_or(SolidError::InvalidInput {
-            operation: "geom::assert_array::AssertReport::new",
-            reason: "test index is past the end of the assert label list",
-        })?;
+        let label = usize::try_from(spec.test_index)
+            .ok()
+            .and_then(|i| list.get(i))
+            .ok_or(SolidError::InvalidInput {
+                operation: "geom::assert_array::AssertReport::new",
+                reason: "test index is past the end of the assert label list",
+            })?;
         let message = match spec.message {
             Some(m) if !m.is_empty() => Some(m),
             _ => label.message.map(Cow::Borrowed),
@@ -346,7 +349,11 @@ impl AssertReport {
         let has_tol = self.tol3d != UNDEF_DOUBLE;
         let has_val = self.value != UNDEF_DOUBLE;
         match (has_tol, has_val) {
-            (true, true) => format!("{base} (offset={}, tolerance={})", c_general(self.value, 6, 8), c_general(self.tol3d, 6, 8)),
+            (true, true) => format!(
+                "{base} (offset={}, tolerance={})",
+                c_general(self.value, 6, 8),
+                c_general(self.tol3d, 6, 8)
+            ),
             (false, true) => format!("{base} (offset={})", c_general(self.value, 6, 8)),
             (true, false) => format!("{base} (tolerance={})", c_general(self.tol3d, 6, 8)),
             (false, false) => base.to_string(),
@@ -492,10 +499,26 @@ impl PartialEq for AssertReport {
 
 impl Eq for AssertReport {}
 
-type ReportIdentity = (i64, u64, u64, AssertType, bool, Option<ObjectKey>, Option<ObjectKey>);
+type ReportIdentity = (
+    i64,
+    u64,
+    u64,
+    AssertType,
+    bool,
+    Option<ObjectKey>,
+    Option<ObjectKey>,
+);
 
 fn report_identity(report: &AssertReport) -> ReportIdentity {
-    (report.reporting_type, report.list_index, report.test_index, report.assert_type, report.ok, report.owner, report.other)
+    (
+        report.reporting_type,
+        report.list_index,
+        report.test_index,
+        report.assert_type,
+        report.ok,
+        report.owner,
+        report.other,
+    )
 }
 
 /// The reports of an `AssertValid` run (`SmAssertArray`), without duplicates when
@@ -585,7 +608,11 @@ impl AssertArray {
         other: Option<ObjectKey>,
     ) -> Option<usize> {
         self.reports.iter().position(|r| {
-            r.reporter == reporter && r.test_index == test_index && r.reporting_type == test_class && r.owner == owner && r.other == other
+            r.reporter == reporter
+                && r.test_index == test_index
+                && r.reporting_type == test_class
+                && r.owner == owner
+                && r.other == other
         })
     }
 
@@ -606,16 +633,28 @@ mod tests {
     use super::*;
 
     fn spec(test_class: i64, test_index: u64, owner: u64) -> ReportSpec {
-        ReportSpec { reporter: Some(ObjectKey(owner)), test_index, test_class, owner: Some(ObjectKey(owner)), ..ReportSpec::default() }
+        ReportSpec {
+            reporter: Some(ObjectKey(owner)),
+            test_index,
+            test_class,
+            owner: Some(ObjectKey(owner)),
+            ..ReportSpec::default()
+        }
     }
 
     #[test]
     fn label_lists_dispatch() {
         assert_eq!(assert_label_list(labels::CIRCLE_TYPE, 0), labels::CIRCLE);
         assert_eq!(assert_label_list(labels::CIRCLE_TYPE, 7), labels::CIRCLE);
-        assert_eq!(assert_label_list(labels::BREP_TYPE, 3), labels::COINCIDENT_TOPOLOGY);
+        assert_eq!(
+            assert_label_list(labels::BREP_TYPE, 3),
+            labels::COINCIDENT_TOPOLOGY
+        );
         assert_eq!(assert_label_list(labels::BREP_TYPE, 5), labels::DEFAULT);
-        assert_eq!(assert_label_list(labels::POLAR_CONVERSION_TYPE, 1), labels::POLAR_IS_CURRENT);
+        assert_eq!(
+            assert_label_list(labels::POLAR_CONVERSION_TYPE, 1),
+            labels::POLAR_IS_CURRENT
+        );
         assert_eq!(assert_label_list(-1, 0), labels::DEFAULT);
         assert_eq!(labels::DEFAULT.len(), 1);
         for &(t, i) in labels::LABELLED {
@@ -637,7 +676,10 @@ mod tests {
         assert!(!warning(labels::BREP_TYPE, 0, 22));
         assert!(!warning(labels::BREP_TYPE, 1, 21));
         for i in [5, 6, 7, 8, 11, 12, 13, 14] {
-            assert!(!warning(labels::B_SPLINE_CURVE_TYPE, 0, i), "SmBSplineCurve test {i}");
+            assert!(
+                !warning(labels::B_SPLINE_CURVE_TYPE, 0, i),
+                "SmBSplineCurve test {i}"
+            );
         }
         assert!(!warning(labels::EDGEUSE_TYPE, 0, 9));
         for &(t, list, i) in labels::WARNINGS {
@@ -652,7 +694,10 @@ mod tests {
         assert!(!r.ok);
         assert_eq!(r.assert_type, AssertType::Radius);
         assert_eq!(r.name, "Radius");
-        assert_eq!(r.message.as_deref(), Some("m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal"));
+        assert_eq!(
+            r.message.as_deref(),
+            Some("m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal")
+        );
         assert_eq!(r.message_for_file, None);
         assert_eq!(r.owner_param, Point2::UNDEF);
         assert_eq!(r.dist3d.to_bits(), UNDEF_DOUBLE.to_bits());
@@ -665,14 +710,23 @@ mod tests {
         let mut s = spec(labels::LINE_TYPE, 0, 1);
         s.message = Some(Cow::Borrowed(""));
         let r = AssertReport::new(s.clone()).unwrap();
-        assert_eq!(r.message.as_deref(), labels::LINE.first().and_then(|l| l.message));
+        assert_eq!(
+            r.message.as_deref(),
+            labels::LINE.first().and_then(|l| l.message)
+        );
         s.message = Some(Cow::Owned("custom".to_string()));
-        assert_eq!(AssertReport::new(s).unwrap().message.as_deref(), Some("custom"));
+        assert_eq!(
+            AssertReport::new(s).unwrap().message.as_deref(),
+            Some("custom")
+        );
     }
 
     #[test]
     fn poly_loop_label_without_message() {
-        let i = labels::POLY_LOOP.iter().position(|l| l.message.is_none()).unwrap();
+        let i = labels::POLY_LOOP
+            .iter()
+            .position(|l| l.message.is_none())
+            .unwrap();
         let r = AssertReport::new(spec(labels::POLY_LOOP_TYPE, i as u64, 1)).unwrap();
         assert_eq!(r.message, None);
     }
@@ -694,10 +748,16 @@ mod tests {
     #[test]
     fn log_message_and_type_strings() {
         let mut r = AssertReport::new(spec(labels::CIRCLE_TYPE, 0, 5)).unwrap();
-        assert_eq!(r.format_log_message(), "m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal");
+        assert_eq!(
+            r.format_log_message(),
+            "m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal"
+        );
         r.value = 0.5;
         r.tol3d = 1e-6;
-        assert_eq!(r.format_log_message(), "m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal (offset=   0.5, tolerance= 1e-06)");
+        assert_eq!(
+            r.format_log_message(),
+            "m_dRadiusAtXAxis and m_dRadiusAtYAxis are equal (offset=   0.5, tolerance= 1e-06)"
+        );
         r.message = None;
         r.tol3d = UNDEF_DOUBLE;
         assert_eq!(r.format_log_message(), "? (offset=   0.5)");

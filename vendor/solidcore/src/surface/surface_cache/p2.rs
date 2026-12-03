@@ -63,18 +63,23 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::tol::ZONE_TOL_3D;
-use crate::geom::tree::{AuxDataType, NodeClass, NodeData, NodeGeomType, NodeId, SplitDir, SurfaceAux, TreeNode};
+use crate::geom::tree::{
+    AuxDataType, NodeClass, NodeData, NodeGeomType, NodeId, SplitDir, SurfaceAux, TreeNode,
+};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec2, Vec3, EFF_ZERO, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_surface::{BoundingBoxRequest, SurfParamType};
 use crate::nurbs::knots::Side;
-use crate::nurbs::nurbs_srf::{compute_net_constants, compute_surf_constants, decompose_srf, ConstantsRequest, PointEvaluator};
+use crate::nurbs::nurbs_srf::{
+    compute_net_constants, compute_surf_constants, decompose_srf, ConstantsRequest, PointEvaluator,
+};
 use crate::nurbs::srf_basic::Surface as NurbSurface;
 use crate::surface::surface::{Surface, SurfaceKind};
 
 use super::p1::{
-    bspline_of, calculate_bounding_box, compute_bezier_approximation, cull_array, invalid, AltCacheKey, AltSrfCache, AltSrfCacheType, BezierAux2d,
-    PatchBoundaryBoundingPlanes, SurfaceCache, MAX_ALT_CACHES, PB_SAMPLE_COUNT,
+    bspline_of, calculate_bounding_box, compute_bezier_approximation, cull_array, invalid,
+    AltCacheKey, AltSrfCache, AltSrfCacheType, BezierAux2d, PatchBoundaryBoundingPlanes,
+    SurfaceCache, MAX_ALT_CACHES, PB_SAMPLE_COUNT,
 };
 
 const OP_NTH: &str = "surface::surface_cache::p2::PatchBoundaryBoundingPlanes::nth_bounding_plane";
@@ -124,9 +129,18 @@ impl PatchBoundaryBoundingPlanes {
     ///
     /// `InvalidInput` for an index above 3 (upstream reads past its arrays);
     /// [`SolidError::Unported`] from the plane computation.
-    pub fn nth_bounding_plane(&mut self, k: &Kernel, surface: &Surface, index: usize) -> Result<NthBoundingPlane> {
+    pub fn nth_bounding_plane(
+        &mut self,
+        k: &Kernel,
+        surface: &Surface,
+        index: usize,
+    ) -> Result<NthBoundingPlane> {
         // init output
-        let mut out = NthBoundingPlane { plane_exists: false, boundary_degenerate: false, plane: None };
+        let mut out = NthBoundingPlane {
+            plane_exists: false,
+            boundary_degenerate: false,
+            plane: None,
+        };
 
         if !self.are_planes_computed() {
             // Does not seem to make sense crash in a boxtest-like function:
@@ -148,7 +162,12 @@ impl PatchBoundaryBoundingPlanes {
             }
             Some((base_point, normal, sample_points, tolerance)) => {
                 // set output
-                out.plane = Some(BoundingPlane { base_point, normal, sample_points, tolerance });
+                out.plane = Some(BoundingPlane {
+                    base_point,
+                    normal,
+                    sample_points,
+                    tolerance,
+                });
                 out.plane_exists = true;
                 Ok(out)
             }
@@ -193,7 +212,11 @@ pub fn create_bezier_patch_block(source: &NurbSurface) -> Result<BezierPatchBloc
     }
 
     // all done
-    Ok(BezierPatchBlock { num_u_spans, num_v_spans, beziers })
+    Ok(BezierPatchBlock {
+        num_u_spans,
+        num_v_spans,
+        beziers,
+    })
 }
 
 /// The output of [`create_approximate_bezier_patch_block`].
@@ -240,7 +263,10 @@ fn limit_splits(splits: &mut Vec<f64>) {
 /// Those of `GetKnots` (the base class default, `SM_ERR`, for kinds without knots);
 /// [`SolidError::Unported`] from the Bezier approximation (the approximation's other
 /// failures are ignored, as upstream: the patch keeps what was written).
-pub fn create_approximate_bezier_patch_block(k: &Kernel, surface: &Surface) -> Result<ApproximateBezierPatchBlock> {
+pub fn create_approximate_bezier_patch_block(
+    k: &Kernel,
+    surface: &Surface,
+) -> Result<ApproximateBezierPatchBlock> {
     // Note we are creating approximate cubic beziers
     let (mut u_splits, _) = surface.knots_with_nurb(k, SurfParamType::U, None)?;
     // limit initial U knot count to 6
@@ -251,8 +277,14 @@ pub fn create_approximate_bezier_patch_block(k: &Kernel, surface: &Surface) -> R
     limit_splits(&mut v_splits);
 
     // get non-zero span count
-    let num_u_spans = u_splits.len().checked_sub(1).ok_or_else(|| invalid(OP_APPROX_BLOCK, "no u knots"))?;
-    let num_v_spans = v_splits.len().checked_sub(1).ok_or_else(|| invalid(OP_APPROX_BLOCK, "no v knots"))?;
+    let num_u_spans = u_splits
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| invalid(OP_APPROX_BLOCK, "no u knots"))?;
+    let num_v_spans = v_splits
+        .len()
+        .checked_sub(1)
+        .ok_or_else(|| invalid(OP_APPROX_BLOCK, "no v knots"))?;
 
     let mut beziers = Vec::with_capacity(num_u_spans * num_v_spans);
 
@@ -278,7 +310,13 @@ pub fn create_approximate_bezier_patch_block(k: &Kernel, surface: &Surface) -> R
     }
 
     // all done
-    Ok(ApproximateBezierPatchBlock { num_u_spans, num_v_spans, u_splits, v_splits, beziers })
+    Ok(ApproximateBezierPatchBlock {
+        num_u_spans,
+        num_v_spans,
+        u_splits,
+        v_splits,
+        beziers,
+    })
 }
 
 /// A zero-filled bicubic patch (`sm_InitNurbSurfaceMemory(pSurface, 3, 3, 3, 3, 7,
@@ -302,7 +340,8 @@ pub struct ToleranceTest {
 /// A `TestAgainstTolerances` for `SubdivideToTolerances` (upstream's virtual call:
 /// [`SurfaceCache::test_against_tolerances`] for the base class, a derived cache's
 /// override otherwise).
-pub type ToleranceTester<'a, O> = dyn FnMut(&mut SurfaceCache<O>, &Kernel, NodeId) -> Result<ToleranceTest> + 'a;
+pub type ToleranceTester<'a, O> =
+    dyn FnMut(&mut SurfaceCache<O>, &Kernel, NodeId) -> Result<ToleranceTest> + 'a;
 
 /// Turns an [`SolidError::Unported`] or any other error of an ignored status into
 /// "ignored": `Ok(None)` for ignored failures, the error for `Unported`.
@@ -315,12 +354,22 @@ fn ignore<T>(r: Result<T>) -> Result<Option<T>> {
 }
 
 /// The chord height outputs of `sm_ComputeNetConstants` (U, V and diagonal).
-const CHORD_HEIGHTS: ConstantsRequest =
-    ConstantsRequest { u_chord_height: true, v_chord_height: true, u_angle_deg: false, v_angle_deg: false, uv_chord_height: true };
+const CHORD_HEIGHTS: ConstantsRequest = ConstantsRequest {
+    u_chord_height: true,
+    v_chord_height: true,
+    u_angle_deg: false,
+    v_angle_deg: false,
+    uv_chord_height: true,
+};
 
 /// The turning angle outputs of `sm_ComputeNetConstants` (U and V).
-const ANGLES: ConstantsRequest =
-    ConstantsRequest { u_chord_height: false, v_chord_height: false, u_angle_deg: true, v_angle_deg: true, uv_chord_height: false };
+const ANGLES: ConstantsRequest = ConstantsRequest {
+    u_chord_height: false,
+    v_chord_height: false,
+    u_angle_deg: true,
+    v_angle_deg: true,
+    uv_chord_height: false,
+};
 
 /// `sm_ComputeNetConstants(pSurToTest, pUVDomain, pSur, ..)`: with a surface to test
 /// (not a B-spline) the values come from evaluations of it over `uv_domain` (and
@@ -371,7 +420,8 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         }
 
         // Move caches up by one to make space at beginning.
-        let new_cache = AltSrfCache::new(curves_3d, curves_uv, cache_type, approx_tol, angle_tol, key);
+        let new_cache =
+            AltSrfCache::new(curves_3d, curves_uv, cache_type, approx_tol, angle_tol, key);
         caches.insert(0, new_cache);
         Ok(())
     }
@@ -399,11 +449,16 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     #[allow(clippy::too_many_lines)] // one upstream routine
     pub fn test_against_tolerances(&mut self, k: &Kernel, node: NodeId) -> Result<ToleranceTest> {
         // init output
-        let mut out = ToleranceTest { needs_subdivision: false, direction: SurfParamType::U };
+        let mut out = ToleranceTest {
+            needs_subdivision: false,
+            direction: SurfParamType::U,
+        };
 
         // check state - nodes are properly labeled and have not yet been split
         let (aux_type, has_child, fields) = {
-            let tree = self.tree().ok_or_else(|| invalid(OP_TEST, "cache has no tree"))?;
+            let tree = self
+                .tree()
+                .ok_or_else(|| invalid(OP_TEST, "cache has no tree"))?;
             let n = tree.node(node)?;
             let fields = match n.data {
                 NodeData::Surface(a) => Some(a),
@@ -459,7 +514,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             // has its NURB, made here on a copy when the port has not made it yet)
             sur = match node_surface.kind() {
                 SurfaceKind::Plane(p) => p.base_for_query().gw_nurb().cloned(),
-                _ => bspline_of(node_surface).ok_or_else(|| invalid(OP_TEST, "node surface is not a B-spline"))?.gw_nurb().cloned(),
+                _ => bspline_of(node_surface)
+                    .ok_or_else(|| invalid(OP_TEST, "node surface is not a B-spline"))?
+                    .gw_nurb()
+                    .cloned(),
             };
             if both_satisfied {
                 pseudo_box = PseudoBox::new();
@@ -474,9 +532,16 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                     expand_tolerance: None,
                 };
                 let boxes = calculate_bounding_box(k, node_surface, &node_domain, &req)?;
-                let bbox = boxes.normal.ok_or_else(|| invalid(OP_TEST, "no bounding box"))?;
-                pseudo_box = boxes.pseudo.ok_or_else(|| invalid(OP_TEST, "no pseudo box"))?;
-                self.tree_mut().ok_or_else(|| invalid(OP_TEST, "cache has no tree"))?.node_mut(node)?.bbox = bbox;
+                let bbox = boxes
+                    .normal
+                    .ok_or_else(|| invalid(OP_TEST, "no bounding box"))?;
+                pseudo_box = boxes
+                    .pseudo
+                    .ok_or_else(|| invalid(OP_TEST, "no pseudo box"))?;
+                self.tree_mut()
+                    .ok_or_else(|| invalid(OP_TEST, "cache has no tree"))?
+                    .node_mut(node)?
+                    .bbox = bbox;
             }
         } else {
             let patch = self.patch(node)?;
@@ -499,9 +564,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             | SurfaceKind::Plane(_)
             | SurfaceKind::SurfOfRevolution(_)
             | SurfaceKind::SurfOfExtrusion(_) => None,
-            SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => {
-                Some(self.surface().clone())
-            }
+            SurfaceKind::CurveBounded(_)
+            | SurfaceKind::Step(_)
+            | SurfaceKind::OffsetSurface(_)
+            | SurfaceKind::SrfInVolume(_) => Some(self.surface().clone()),
         };
         let surface_to_test: Option<&Surface> = compound_copy.as_ref();
 
@@ -525,7 +591,14 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             } else {
                 subdivide = true;
 
-                let nc = net_constants(k, surface_to_test, &node_domain, sur.as_ref(), zone_tol, CHORD_HEIGHTS)?;
+                let nc = net_constants(
+                    k,
+                    surface_to_test,
+                    &node_domain,
+                    sur.as_ref(),
+                    zone_tol,
+                    CHORD_HEIGHTS,
+                )?;
                 let u_ch = nc.u_chord_height.unwrap_or(0.0);
                 let v_ch = nc.v_chord_height.unwrap_or(0.0);
                 let uv_ch = nc.uv_chord_height.unwrap_or(0.0);
@@ -534,14 +607,32 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 // split the direction with the larger derivative x parameter range.
                 if u_ch <= chord_tol && v_ch <= chord_tol && uv_ch > chord_tol {
                     // evaluate first derivatives at center of patch
-                    let sur = sur.as_ref().ok_or_else(|| invalid(OP_TEST, "null Bezier patch"))?;
+                    let sur = sur
+                        .as_ref()
+                        .ok_or_else(|| invalid(OP_TEST, "null Bezier patch"))?;
                     let r = sur.parameter_bounds();
                     let (us, ue, vs, ve) = (r.ul, r.ur, r.vb, r.vt);
                     let sd = sur
-                        .derivs((us + ue) / 2.0, (vs + ve) / 2.0, Side::Left, Side::Left, true, 1, 1)
+                        .derivs(
+                            (us + ue) / 2.0,
+                            (vs + ve) / 2.0,
+                            Side::Left,
+                            Side::Left,
+                            true,
+                            1,
+                            1,
+                        )
                         .map_err(|_| invalid(OP_TEST, "N_SrfDerivs failed"))?;
-                    let du = sd.get(1).and_then(|r| r.first()).copied().ok_or_else(|| invalid(OP_TEST, "missing derivative"))?;
-                    let dv = sd.first().and_then(|r| r.get(1)).copied().ok_or_else(|| invalid(OP_TEST, "missing derivative"))?;
+                    let du = sd
+                        .get(1)
+                        .and_then(|r| r.first())
+                        .copied()
+                        .ok_or_else(|| invalid(OP_TEST, "missing derivative"))?;
+                    let dv = sd
+                        .first()
+                        .and_then(|r| r.get(1))
+                        .copied()
+                        .ok_or_else(|| invalid(OP_TEST, "missing derivative"))?;
 
                     // split the longer direction
                     if du.length_squared() * (ue - us) < dv.length_squared() * (ve - vs) {
@@ -561,7 +652,14 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         let mut nonfinite_angle_length = false;
 
         if force_angle_test || (!subdivide && ang_tol_deg >= EFF_ZERO) {
-            let nc = net_constants(k, surface_to_test, &node_domain, sur.as_ref(), zone_tol, ANGLES)?;
+            let nc = net_constants(
+                k,
+                surface_to_test,
+                &node_domain,
+                sur.as_ref(),
+                zone_tol,
+                ANGLES,
+            )?;
             u_ang_deg = nc.u_angle_deg.unwrap_or(0.0);
             v_ang_deg = nc.v_angle_deg.unwrap_or(0.0);
             nonfinite_angle_length |= nc.nonfinite_angle_length;
@@ -584,7 +682,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             }
 
             // Optimization for SmTessSrfCache::BuildTree(): switch to block subdivision
-            if force_angle_test && u_ang_deg < self.start_fast_subdivision_angle_deg && v_ang_deg < self.start_fast_subdivision_angle_deg {
+            if force_angle_test
+                && u_ang_deg < self.start_fast_subdivision_angle_deg
+                && v_ang_deg < self.start_fast_subdivision_angle_deg
+            {
                 self.switch_to_fast_subdivision = true;
             }
 
@@ -606,10 +707,19 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         let mut min_side_length = Vec2::new(0.0, 0.0);
 
         // when further testing is required - compute node properties
-        if (!subdivide && (opts.aspect_ratio_3d > 0.0 || opts.max_side_length_3d > 0.0)) || (subdivide && opts.min_side_length_3d > 0.0) {
+        if (!subdivide && (opts.aspect_ratio_3d > 0.0 || opts.max_side_length_3d > 0.0))
+            || (subdivide && opts.min_side_length_3d > 0.0)
+        {
             // compute dUAngDeg and dVAngDeg to see if patch is flat
             if u_ang_deg < 0.0 || v_ang_deg < 0.0 {
-                let nc = net_constants(k, surface_to_test, &node_domain, sur.as_ref(), zone_tol, ANGLES)?;
+                let nc = net_constants(
+                    k,
+                    surface_to_test,
+                    &node_domain,
+                    sur.as_ref(),
+                    zone_tol,
+                    ANGLES,
+                )?;
                 u_ang_deg = nc.u_angle_deg.unwrap_or(0.0);
                 v_ang_deg = nc.v_angle_deg.unwrap_or(0.0);
                 nonfinite_angle_length |= nc.nonfinite_angle_length;
@@ -634,21 +744,38 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         }
 
         // when asked - force division until MaxSideLengths < limit
-        if !subdivide && opts.max_side_length_3d > 0.0 && max_side_length.length() > opts.max_side_length_3d {
+        if !subdivide
+            && opts.max_side_length_3d > 0.0
+            && max_side_length.length() > opts.max_side_length_3d
+        {
             subdivide = true;
             // always divide biggest dimension
-            direction = if max_side_length.x > max_side_length.y { SurfParamType::U } else { SurfParamType::V };
+            direction = if max_side_length.x > max_side_length.y {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
         }
 
         // when asked - force division until AspectRatio < limit
-        if !subdivide && opts.aspect_ratio_3d > 0.0 && (aspect_ratio.x > opts.aspect_ratio_3d || aspect_ratio.y > opts.aspect_ratio_3d) {
+        if !subdivide
+            && opts.aspect_ratio_3d > 0.0
+            && (aspect_ratio.x > opts.aspect_ratio_3d || aspect_ratio.y > opts.aspect_ratio_3d)
+        {
             subdivide = true;
             // always divide biggest dimension
-            direction = if max_side_length.x > max_side_length.y { SurfParamType::U } else { SurfParamType::V };
+            direction = if max_side_length.x > max_side_length.y {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
         }
 
         // when asked - stop division when MinSideLength < limit
-        if subdivide && opts.min_side_length_3d > 0.0 && min_side_length.x <= opts.min_side_length_3d && min_side_length.y <= opts.min_side_length_3d
+        if subdivide
+            && opts.min_side_length_3d > 0.0
+            && min_side_length.x <= opts.min_side_length_3d
+            && min_side_length.y <= opts.min_side_length_3d
         {
             subdivide = false;
         }
@@ -662,7 +789,11 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         // direction get less than the minimum ratio of the original UV domain
         let uv_size = self.uv_domain().size();
         let node_size = node_domain.size();
-        let min_slr = if opts.min_side_length_ratio_uv == 0.0 { 0.001 } else { opts.min_side_length_ratio_uv };
+        let min_slr = if opts.min_side_length_ratio_uv == 0.0 {
+            0.001
+        } else {
+            opts.min_side_length_ratio_uv
+        };
 
         // USide or VSide too small When being split
         if (direction == SurfParamType::U && node_size.x < uv_size.x * min_slr)
@@ -681,7 +812,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
 
         // set output for split
         if surface_to_test.is_some() && nonfinite_angle_length {
-            return Err(invalid(OP_TEST, "non-finite approximation angle segment length"));
+            return Err(invalid(
+                OP_TEST,
+                "non-finite approximation angle segment length",
+            ));
         }
         out.needs_subdivision = true;
         out.direction = direction;
@@ -706,7 +840,9 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         let _net = crate::surface::procedural_blend::NetScope::new(k);
         // locals
         let fields = {
-            let tree = self.tree().ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
+            let tree = self
+                .tree()
+                .ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
             match tree.node(node)?.data {
                 NodeData::Surface(a) => a,
                 _ => return Err(invalid(OP_BLOCK, "node has no surface data")),
@@ -721,7 +857,11 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         // and a freshly
         // made plane NURB has no knots for the fix-up to move.
         let node_surface = self.node_surface(Some(handle))?;
-        let surface = if let SurfaceKind::Plane(_) = node_surface.kind() { node_surface.clone() } else { node_surface.clone_for_evaluation()? };
+        let surface = if let SurfaceKind::Plane(_) = node_surface.kind() {
+            node_surface.clone()
+        } else {
+            node_surface.clone_for_evaluation()?
+        };
         let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
         let opts = *self.options();
 
@@ -735,7 +875,11 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             _ => None,
         };
         if let Some(bss) = diagonal_candidate {
-            let tol = if opts.chord_height_tolerance > 0.0 { opts.chord_height_tolerance / 2.0 } else { EFF_ZERO_SQRT };
+            let tol = if opts.chord_height_tolerance > 0.0 {
+                opts.chord_height_tolerance / 2.0
+            } else {
+                EFF_ZERO_SQRT
+            };
             let iso_linear = |param: SurfParamType, value: f64| -> Result<bool> {
                 let c = Curve::from(IsoCurve::new(bss.copy(), param, value, true, true));
                 Ok(c.is_linear(k, tol, false)?.linear)
@@ -807,15 +951,26 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             total = num_splits_u.saturating_mul(num_splits_v);
         }
 
-        let split = |s: &[f64], i: usize| -> Result<f64> { s.get(i).copied().ok_or_else(|| invalid(OP_BLOCK, "split index out of range")) };
+        let split = |s: &[f64], i: usize| -> Result<f64> {
+            s.get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP_BLOCK, "split index out of range"))
+        };
 
         // create the base nodes
         let mut base_nodes: Vec<NodeId> = Vec::new();
         for i in 1..num_splits_u {
             for j in 1..num_splits_v {
-                let node_uv = Extent2d::from_bounds(split(u_splits, i - 1)?, split(v_splits, j - 1)?, split(u_splits, i)?, split(v_splits, j)?);
+                let node_uv = Extent2d::from_bounds(
+                    split(u_splits, i - 1)?,
+                    split(v_splits, j - 1)?,
+                    split(u_splits, i)?,
+                    split(v_splits, j)?,
+                );
                 let slot = self.auxs().len();
-                let tree = self.tree_mut().ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
+                let tree = self
+                    .tree_mut()
+                    .ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
                 let base = tree.add_node(TreeNode {
                     parent: None,
                     child1: None,
@@ -833,7 +988,11 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                     geom_type: NodeGeomType::Default,
                 });
                 base_nodes.push(base);
-                self.auxs_mut().push(BezierAux2d { owning_tree_node: Some(base), uv_domain: node_uv, ..BezierAux2d::default() });
+                self.auxs_mut().push(BezierAux2d {
+                    owning_tree_node: Some(base),
+                    uv_domain: node_uv,
+                    ..BezierAux2d::default()
+                });
 
                 // for the node's bounding box
                 let patch = match surface.kind_with_nurb(k)? {
@@ -852,7 +1011,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                     SurfaceKind::Torus(s) => s.base().base().copy_sub_patch(&node_uv),
                     SurfaceKind::SurfOfRevolution(s) => s.base().copy_sub_patch(&node_uv),
                     SurfaceKind::SurfOfExtrusion(s) => s.base().copy_sub_patch(&node_uv),
-                    SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => {
+                    SurfaceKind::CurveBounded(_)
+                    | SurfaceKind::Step(_)
+                    | SurfaceKind::OffsetSurface(_)
+                    | SurfaceKind::SrfInVolume(_) => {
                         return Err(invalid(OP_BLOCK, "node surface is not a B-spline"));
                     }
                 };
@@ -872,7 +1034,10 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 };
                 if let Some(boxes) = ignore(patch.calculate_bounding_box(k, &patch_domain, &req))? {
                     if let Some(b) = boxes.normal {
-                        self.tree_mut().ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?.node_mut(base)?.bbox = b;
+                        self.tree_mut()
+                            .ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?
+                            .node_mut(base)?
+                            .bbox = b;
                     }
                 }
             }
@@ -883,7 +1048,9 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         let mut num_v = v_splits.len().saturating_sub(1);
         let mut curr: Vec<NodeId> = base_nodes.clone();
         let mut next: Vec<NodeId> = Vec::with_capacity(base_nodes.len());
-        let at = |v: &[NodeId], i: usize| -> Result<NodeId> { v.get(i).copied().ok_or(SolidError::sm_err(OP_BLOCK)) };
+        let at = |v: &[NodeId], i: usize| -> Result<NodeId> {
+            v.get(i).copied().ok_or(SolidError::sm_err(OP_BLOCK))
+        };
 
         // assemble U and V splits until there is just one
         while num_u > 1 || num_v > 1 {
@@ -940,7 +1107,14 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// The parent of `n1` and `n2` in the block subdivision: `root` the last time,
     /// else a new `SM_AD_AUX_DATA` node over the union of their domains and boxes;
     /// its split direction is `split`.
-    fn block_parent(&mut self, root: NodeId, n1: NodeId, n2: NodeId, last_time: bool, split: SplitDir) -> Result<NodeId> {
+    fn block_parent(
+        &mut self,
+        root: NodeId,
+        n1: NodeId,
+        n2: NodeId,
+        last_time: bool,
+        split: SplitDir,
+    ) -> Result<NodeId> {
         let new_node = if last_time {
             root
         } else {
@@ -950,7 +1124,9 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 a1.uv_domain.union(&a2.uv_domain)
             };
             let slot = self.auxs().len();
-            let tree = self.tree_mut().ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
+            let tree = self
+                .tree_mut()
+                .ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
             let b1 = tree.node(n1)?.bbox;
             let b2 = tree.node(n2)?.bbox;
             let id = tree.add_node(TreeNode {
@@ -969,10 +1145,16 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 }),
                 geom_type: NodeGeomType::Default,
             });
-            self.auxs_mut().push(BezierAux2d { owning_tree_node: Some(id), uv_domain: uv, ..BezierAux2d::default() });
+            self.auxs_mut().push(BezierAux2d {
+                owning_tree_node: Some(id),
+                uv_domain: uv,
+                ..BezierAux2d::default()
+            });
             id
         };
-        let tree = self.tree_mut().ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
+        let tree = self
+            .tree_mut()
+            .ok_or_else(|| invalid(OP_BLOCK, "cache has no tree"))?;
         match &mut tree.node_mut(new_node)?.data {
             NodeData::Surface(a) => a.split_dir = split,
             _ => return Err(invalid(OP_BLOCK, "node has no surface data")),
@@ -1001,15 +1183,41 @@ mod tests {
 
     fn bilinear(z: f64) -> NurbSurface {
         let net = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, z, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 1.0, z, NOW),
+            ],
         ];
-        NurbSurface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).expect("surface")
+        NurbSurface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .expect("surface")
     }
 
     fn biquad() -> NurbSurface {
-        let net = (0..4).map(|i| (0..3).map(|j| CPoint::new(f64::from(i), f64::from(j), f64::from(i * j) * 0.3, NOW)).collect()).collect();
-        NurbSurface::new(net, 2, 2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).expect("surface")
+        let net = (0..4)
+            .map(|i| {
+                (0..3)
+                    .map(|j| CPoint::new(f64::from(i), f64::from(j), f64::from(i * j) * 0.3, NOW))
+                    .collect()
+            })
+            .collect();
+        NurbSurface::new(
+            net,
+            2,
+            2,
+            vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .expect("surface")
     }
 
     #[test]
@@ -1039,11 +1247,18 @@ mod tests {
         let d = s.natural_uv_domain_if_built();
         let mut c: SurfaceCache<i64> = SurfaceCache::new(s, d, SurfaceCacheOptions::default());
         for i in 0..7 {
-            let key = AltCacheKey { long: Some(i), ..AltCacheKey::default() };
-            c.add_curves_to_cache(AltSrfCacheType::Silhouette, 0.1, 0.2, &key, None, None).expect("add");
+            let key = AltCacheKey {
+                long: Some(i),
+                ..AltCacheKey::default()
+            };
+            c.add_curves_to_cache(AltSrfCacheType::Silhouette, 0.1, 0.2, &key, None, None)
+                .expect("add");
         }
         assert_eq!(c.alt_caches().len(), MAX_ALT_CACHES);
-        let newest = AltCacheKey { long: Some(6), ..AltCacheKey::default() };
+        let newest = AltCacheKey {
+            long: Some(6),
+            ..AltCacheKey::default()
+        };
         assert!(c.alt_caches()[0].match_cache(AltSrfCacheType::Silhouette, 0.1, 0.2, &newest));
     }
 
@@ -1072,7 +1287,10 @@ mod tests {
             crate::geom::extent1d::Extent1d::from_raw(0.0, z),
         );
         c.patches_mut().push(BezierPatch {
-            aux: BezierAux2d { uv_domain: d, ..BezierAux2d::default() },
+            aux: BezierAux2d {
+                uv_domain: d,
+                ..BezierAux2d::default()
+            },
             bezier: Some(bilinear(z)),
             pseudo_box: pb,
             ..BezierPatch::default()
@@ -1084,7 +1302,10 @@ mod tests {
     #[test]
     fn flat_patch_passes_chord_height() {
         let k = Kernel::default();
-        let opts = SurfaceCacheOptions { chord_height_tolerance: 0.01, ..SurfaceCacheOptions::default() };
+        let opts = SurfaceCacheOptions {
+            chord_height_tolerance: 0.01,
+            ..SurfaceCacheOptions::default()
+        };
         let mut c = patch_cache(0.0, opts);
         let t = c.test_against_tolerances(&k, NodeId(0)).expect("test");
         assert!(!t.needs_subdivision);
@@ -1094,7 +1315,10 @@ mod tests {
     #[test]
     fn twisted_patch_needs_subdivision() {
         let k = Kernel::default();
-        let opts = SurfaceCacheOptions { chord_height_tolerance: 0.01, ..SurfaceCacheOptions::default() };
+        let opts = SurfaceCacheOptions {
+            chord_height_tolerance: 0.01,
+            ..SurfaceCacheOptions::default()
+        };
         let mut c = patch_cache(1.0, opts);
         let t = c.test_against_tolerances(&k, NodeId(0)).expect("test");
         assert!(t.needs_subdivision);
@@ -1108,7 +1332,9 @@ mod tests {
                 a.surface = None;
             }
         }
-        let e = c.subdivide_by_block(&Kernel::default(), NodeId(0)).expect_err("null");
+        let e = c
+            .subdivide_by_block(&Kernel::default(), NodeId(0))
+            .expect_err("null");
         assert!(matches!(e, SolidError::Upstream { code: 1006, .. }));
     }
 

@@ -57,7 +57,16 @@ pub fn offset_profile(
     brep.set_editing_enabled(true);
     let doing_boolean = k.context.doing_boolean();
     k.context.set_doing_boolean(true);
-    let result = offset_profile_in(k, &mut brep, curves, approx_tol_3d, offset_distance, offset_type, round_corners, shell_result);
+    let result = offset_profile_in(
+        k,
+        &mut brep,
+        curves,
+        approx_tol_3d,
+        offset_distance,
+        offset_type,
+        round_corners,
+        shell_result,
+    );
     k.context.set_doing_boolean(doing_boolean);
     // the editing flag of the B-rep returned is restored, as its
     // SmTemporaryChangeValue guard does on return
@@ -88,12 +97,12 @@ fn offset_profile_in(
     let mut plane_z = Vec3::UNDEF; // SmVector3d sPlaneZ (default constructor)
     for &face in &new_faces {
         let domain = crate::topology::face::p2::uv_domain(brep, face)?;
-        plane_z = brep.face(face)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?.evaluate_normal(
-            k,
-            domain.evaluate(0.5, 0.5),
-            Side::Left,
-            Side::Left,
-        )?;
+        plane_z = brep
+            .face(face)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .evaluate_normal(k, domain.evaluate(0.5, 0.5), Side::Left, Side::Left)?;
         // build a CompositeCurve for every loop
         let composites = crate::topology::face::p3::create_composites(k, brep, face)?;
         for _ in &composites {
@@ -103,7 +112,11 @@ fn offset_profile_in(
     }
 
     // offset the set of CompositeCurves
-    let corner = if round_corners { OffsetCornerType::FilletCorner } else { OffsetCornerType::LinearExtension };
+    let corner = if round_corners {
+        OffsetCornerType::FilletCorner
+    } else {
+        OffsetCornerType::LinearExtension
+    };
     let params = OffsetParams {
         xsect_tol_3d: approx_tol_3d,
         approx_tol_3d: approx_tol_3d / 4.0,
@@ -151,6 +164,14 @@ fn difference(k: &mut Kernel, mut a: Brep, mut b: Brep) -> Result<Brep> {
     let mut result = None;
     let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&a);
     state.seed(&b);
-    primitive.boolean_2d(k, &mut a, &mut b, Boolean2d::Difference, &mut result, (&mut a_marks, &mut b_marks), &mut state.env(None))?;
+    primitive.boolean_2d(
+        k,
+        &mut a,
+        &mut b,
+        Boolean2d::Difference,
+        &mut result,
+        (&mut a_marks, &mut b_marks),
+        &mut state.env(None),
+    )?;
     result.ok_or_else(|| SolidError::null_pointer(OP))
 }

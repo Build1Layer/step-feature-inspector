@@ -59,9 +59,13 @@
 //! Deviations: none (no upstream counterpart). No recursion.
 
 use super::{keeps, op_err, solve, Continuity, Extended, Local, Made, H, OP, REL};
-use crate::blend::fillet_section::continuation::{growth, net_weights, section_degree, section_weight_range};
+use crate::blend::fillet_section::continuation::{
+    growth, net_weights, section_degree, section_weight_range,
+};
 use crate::blend::fillet_section::recertify::recertify_with_thumbweight;
-use crate::blend::fillet_section::recertify::{net_distance, precision_floor, span_of_definition, DefinitionSpan};
+use crate::blend::fillet_section::recertify::{
+    net_distance, precision_floor, span_of_definition, DefinitionSpan,
+};
 use crate::blend::fillet_section::section::{param, param_in, GN_THUMBWEIGHT_EQUAL_AREA};
 use crate::blend::fillet_section::station::GnStation;
 use crate::error::{Result, SolidError};
@@ -95,14 +99,28 @@ pub(super) fn blend_extended(
     let section_deg = section_degree(order);
     let source_net = pb.net.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
     // a distance below the net side's resolution: none (the blend as it is)
-    let Some(grown) = Surface::from(pb.net.clone()).extended_by_distance(k, dom, side, Continuity::Natural, distance)? else {
+    let Some(grown) = Surface::from(pb.net.clone()).extended_by_distance(
+        k,
+        dom,
+        side,
+        Continuity::Natural,
+        distance,
+    )?
+    else {
         return Ok(None);
     };
     let SurfaceKind::BSpline(net) = grown.surface.kind() else {
-        return Err(SolidError::port_invariant(OP, "the net's extension is not a B-spline"));
+        return Err(SolidError::port_invariant(
+            OP,
+            "the net's extension is not a B-spline",
+        ));
     };
     let out_net = net.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
-    let (lo, hi) = if side.is_u() { (dom.min().x, dom.max().x) } else { (dom.min().y, dom.max().y) };
+    let (lo, hi) = if side.is_u() {
+        (dom.min().x, dom.max().x)
+    } else {
+        (dom.min().y, dom.max().y)
+    };
     let (ta, tb) = (side.at(dom), if side.is_high() { lo } else { hi });
     let te = side.at(&grown.surface.natural_uv_domain_with_nurb(k)?);
     let t_of = |q: f64| a[1] + b[1] * q;
@@ -110,27 +128,49 @@ pub(super) fn blend_extended(
     let (t0, t1) = (ts.min(tf), ts.max(tf));
     // (a NaN end fails too)
     if t1.partial_cmp(&t0) != Some(std::cmp::Ordering::Greater) {
-        return Err(SolidError::invalid_input(OP, "the blend's t range is empty"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the blend's t range is empty",
+        ));
     }
-    let net_degree = if side.is_u() { source_net.p() } else { source_net.q() };
+    let net_degree = if side.is_u() {
+        source_net.p()
+    } else {
+        source_net.q()
+    };
     let m = section_deg + net_degree;
     let x = (2.0 * te - t0 - t1).abs() / (t1 - t0);
-    let (w_hi, w_lo) = section_weight_range(order, [t0, t1], [ts.min(te), ts.max(te)], || thumbweight(k, pb))?;
+    let (w_hi, w_lo) = section_weight_range(order, [t0, t1], [ts.min(te), ts.max(te)], || {
+        thumbweight(k, pb)
+    })?;
     let (v_hi, _) = net_weights(source_net);
     let (_, v_lo) = net_weights(out_net);
     if !(v_lo > 0.0 && v_hi.is_finite()) {
-        return Err(SolidError::port_invariant(OP, "a weight of the net is not positive"));
+        return Err(SolidError::port_invariant(
+            OP,
+            "a weight of the net is not positive",
+        ));
     }
     let growth = growth(m, x, (w_hi, w_lo), (v_hi, v_lo));
     let eps = pb.bound();
     let bound = eps.max(eps * growth + grown.extension) * (1.0 + gamma(2));
     if !bound.is_finite() {
-        return Err(SolidError::ExtendRefused { operation: OP, refusal: super::ExtendRefusal::NotExact, distance: None });
+        return Err(SolidError::ExtendRefused {
+            operation: OP,
+            refusal: super::ExtendRefusal::NotExact,
+            distance: None,
+        });
     }
-    let mut out = ProceduralBlend { net: net.clone(), def: pb.def.clone() };
+    let mut out = ProceduralBlend {
+        net: net.clone(),
+        def: pb.def.clone(),
+    };
     out.def.bound = bound;
     out.renew();
-    Ok(Some(Extended { surface: Surface::from(out), ..grown }))
+    Ok(Some(Extended {
+        surface: Surface::from(out),
+        ..grown
+    }))
 }
 
 /// The thumbweight of `pb`'s G^n section over its face, `[lo, hi]`: a constant one, or the
@@ -143,19 +183,37 @@ fn thumbweight(k: &Kernel, pb: &ProceduralBlend) -> Result<[f64; 2]> {
     }
     recertify_with_thumbweight(k, pb)?
         .1
-        .ok_or(SolidError::Unsupported { operation: OP, reason: "the equal area thumbweight is not enclosed over the blend" })
+        .ok_or(SolidError::Unsupported {
+            operation: OP,
+            reason: "the equal area thumbweight is not enclosed over the blend",
+        })
 }
 
 /// Along the spine: the definition continued past its end station and its net by one more
 /// span of the construction's (module docs).
-fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: BoxSide, distance: f64) -> Result<Option<Extended>> {
+fn along(
+    k: &Kernel,
+    pb: &ProceduralBlend,
+    dom: &Extent2d,
+    at: &Extent2d,
+    side: BoxSide,
+    distance: f64,
+) -> Result<Option<Extended>> {
     let (a, b, swapped) = pb.definition_map();
     let t_of = |q: f64| a[1] + b[1] * q;
     if swapped || t_of(dom.min().y) != 0.0 || t_of(dom.max().y) != 1.0 {
-        return Err(SolidError::Unsupported { operation: OP, reason: "a blend is extended along its spine only on its whole section, s along u" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "a blend is extended along its spine only on its whole section, s along u",
+        });
     }
     let def = pb.definition();
-    let sigma = def.seeds.first().ok_or_else(|| SolidError::sm_err(OP))?.knots(None)?.0;
+    let sigma = def
+        .seeds
+        .first()
+        .ok_or_else(|| SolidError::sm_err(OP))?
+        .knots(None)?
+        .0;
     let s_side = a[0] + b[0] * side.at(dom);
     // outward from the side, s grows (`up`) or falls
     let up = side.is_high() == (b[0] > 0.0);
@@ -166,12 +224,18 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
     };
     let end = if up { last } else { first };
     if !(s_side == end || (s_side > first && s_side < last)) {
-        return Err(SolidError::Unsupported { operation: OP, reason: "the side is not on the definition's spine" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "the side is not on the definition's spine",
+        });
     }
     let source_net = pb.net.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
     let source = Local::of(source_net, side)?;
     if source.p != 3 {
-        return Err(SolidError::Unsupported { operation: OP, reason: "a blend's net is cubic along its spine" });
+        return Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "a blend's net is cubic along its spine",
+        });
     }
     let target = pb.bound();
     let rate = b[0].abs();
@@ -183,7 +247,13 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
         let ds = e * rate;
         let s_new = if up { s_side + ds } else { s_side - ds };
         let next = continued_definition(pb, s_new, up)?;
-        let sig = next.definition().seeds.first().ok_or_else(op_err)?.knots(None)?.0;
+        let sig = next
+            .definition()
+            .seeds
+            .first()
+            .ok_or_else(op_err)?
+            .knots(None)?
+            .0;
         let (lo, hi) = if up { (s_side, s_new) } else { (s_new, s_side) };
         let mut pieces = Vec::new();
         for (idx, (sa, sb)) in sig.iter().zip(sig.iter().skip(1)).enumerate() {
@@ -195,7 +265,9 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
             // an ask that does not work, as a weight not positive
             let span = match span_of_definition(k, &next, idx, target) {
                 Ok(span) if span.certified.is_finite() && feet_on(k, &next, &span)? => span,
-                Ok(_) | Err(SolidError::InvalidInput { .. } | SolidError::Upstream { .. }) => return Ok(None),
+                Ok(_) | Err(SolidError::InvalidInput { .. } | SolidError::Upstream { .. }) => {
+                    return Ok(None)
+                }
                 Err(e) => return Err(e),
             };
             let length = (y - x) / rate;
@@ -205,7 +277,11 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
             if length < least {
                 return Ok(None);
             }
-            pieces.push(Piece { span, part: [(x - sa) / (sb - sa), (y - sa) / (sb - sa)], length });
+            pieces.push(Piece {
+                span,
+                part: [(x - sa) / (sb - sa), (y - sa) / (sb - sa)],
+                length,
+            });
         }
         if !up {
             pieces.reverse();
@@ -233,24 +309,34 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
         grown.err = gamma(16) * grown.size();
         let bound = grown.bound();
         let out = grown.surface(side)?;
-        Ok(Some((Some(Surface::from(BSplineSurface::from_gw_nurb(&out))), bound)))
+        Ok(Some((
+            Some(Surface::from(BSplineSurface::from_gw_nurb(&out))),
+            bound,
+        )))
     };
-    let across = |m: &Option<Surface>| match m.as_ref().map(|s| s.length_across_side(k, at, side, REL)) {
-        None | Some(Err(SolidError::NotConverged { .. })) => Ok(None),
-        Some(Ok(a)) => Ok(Some(a)),
-        Some(Err(e)) => Err(e),
-    };
+    let across =
+        |m: &Option<Surface>| match m.as_ref().map(|s| s.length_across_side(k, at, side, REL)) {
+            None | Some(Err(SolidError::NotConverged { .. })) => Ok(None),
+            Some(Ok(a)) => Ok(Some(a)),
+            Some(Err(e)) => Err(e),
+        };
     // a distance below the side's resolution: none (the blend as it is)
     let Some(((surface, extension), enclosure)) = solve(&made, &across, &source, distance)? else {
         return Ok(None);
     };
     let surface = surface.ok_or_else(op_err)?;
     let SurfaceKind::BSpline(net) = surface.kind() else {
-        return Err(SolidError::port_invariant(OP, "the extension is not a B-spline"));
+        return Err(SolidError::port_invariant(
+            OP,
+            "the extension is not a B-spline",
+        ));
     };
     let out_net = net.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
     if !keeps(source_net, out_net, side)? {
-        return Err(SolidError::port_invariant(OP, "the extension moved the source's net"));
+        return Err(SolidError::port_invariant(
+            OP,
+            "the extension moved the source's net",
+        ));
     }
     // the met ask's definition again (the same solves and certificates, deterministic);
     // past the end station its seeds the feet's Hermite curves on its new span's
@@ -258,7 +344,11 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
     let grown_end = Local::of(out_net, side)?.end()?;
     let e = grown_end - source.end()?;
     let (mut next, pieces) = pieces_of(e)?.ok_or_else(op_err)?;
-    let past_end = if up { s_side + e * rate > last } else { s_side - e * rate < first };
+    let past_end = if up {
+        s_side + e * rate > last
+    } else {
+        s_side - e * rate < first
+    };
     if past_end {
         let outer = pieces.last().ok_or_else(op_err)?;
         hermite_seeds(&mut next, &outer.span.stations, up)?;
@@ -269,10 +359,20 @@ fn along(k: &Kernel, pb: &ProceduralBlend, dom: &Extent2d, at: &Extent2d, side: 
         piece = piece.max(p.span.certified + piece_distance(r, *scale)?);
     }
     let floor = 3.0 * precision_floor(k, next.supports(), next.order(), net)?;
-    let mut out = ProceduralBlend { net: net.clone(), def: next.def };
+    let mut out = ProceduralBlend {
+        net: net.clone(),
+        def: next.def,
+    };
     out.def.bound = pb.bound().max(piece + floor + extension) * (1.0 + gamma(2));
     out.renew();
-    Ok(Some(Extended { surface: Surface::from(out), source: 0.0, extension, across: enclosure, dom: *dom, sides: BoxSide::ALL }))
+    Ok(Some(Extended {
+        surface: Surface::from(out),
+        source: 0.0,
+        extension,
+        across: enclosure,
+        dom: *dom,
+        sides: BoxSide::ALL,
+    }))
 }
 
 /// One span of a definition an extension along its spine runs: the span, the part of it
@@ -317,29 +417,51 @@ fn sub_bezier(p: [H; 4], t0: f64, t1: f64) -> [H; 4] {
         }
         q.first().copied().unwrap_or([f64::NAN; 4])
     };
-    [blossom([t0, t0, t0]), blossom([t0, t0, t1]), blossom([t0, t1, t1]), blossom([t1, t1, t1])]
+    [
+        blossom([t0, t0, t0]),
+        blossom([t0, t0, t1]),
+        blossom([t0, t1, t1]),
+        blossom([t1, t1, t1]),
+    ]
 }
 
 /// The extension's rows past the source's joint for `pieces` (outward), each part's rows
 /// scaled to the weight of the row before it (the source's joint row for the first), and
 /// for each piece its rows against its span's ([`piece_distance`]) with its scale.
 #[allow(clippy::type_complexity)]
-fn pieces_rows(source: &Local, pieces: &[Piece], up: bool) -> Result<(Vec<Vec<H>>, Vec<(Vec<(Vec<H>, Vec<H>)>, f64)>)> {
+fn pieces_rows(
+    source: &Local,
+    pieces: &[Piece],
+    up: bool,
+) -> Result<(Vec<Vec<H>>, Vec<(Vec<(Vec<H>, Vec<H>)>, f64)>)> {
     let mut ext: Vec<Vec<H>> = vec![Vec::new(); source.rows.len()];
     let mut out = Vec::new();
     // the row before each piece, across: the source's joint row first
-    let mut before: Vec<H> = source.rows.iter().map(|r| r.last().copied().ok_or_else(op_err)).collect::<Result<_>>()?;
+    let mut before: Vec<H> = source
+        .rows
+        .iter()
+        .map(|r| r.last().copied().ok_or_else(op_err))
+        .collect::<Result<_>>()?;
     for p in pieces {
         let ld = p.span.ld;
         if source.rows.len() != ld {
-            return Err(SolidError::port_invariant(OP, "the net is not the section's width"));
+            return Err(SolidError::port_invariant(
+                OP,
+                "the net is not the section's width",
+            ));
         }
         // the span's part at across index j, outward from the joint
         let part = |j: usize| -> Result<[H; 4]> {
             let mut c = [[0.0; 4]; 4];
             for (i, ci) in c.iter_mut().enumerate() {
-                let at = i.checked_mul(ld).and_then(|x| x.checked_add(j)).ok_or_else(op_err)?;
-                let (q, w) = (p.span.homog.get(at).ok_or_else(op_err)?, p.span.weights.get(at).ok_or_else(op_err)?);
+                let at = i
+                    .checked_mul(ld)
+                    .and_then(|x| x.checked_add(j))
+                    .ok_or_else(op_err)?;
+                let (q, w) = (
+                    p.span.homog.get(at).ok_or_else(op_err)?,
+                    p.span.weights.get(at).ok_or_else(op_err)?,
+                );
                 *ci = [q.x, q.y, q.z, *w];
             }
             let mut sub = sub_bezier(c, p.part[0], p.part[1]);
@@ -376,9 +498,24 @@ fn pieces_rows(source: &Local, pieces: &[Piece], up: bool) -> Result<(Vec<Vec<H>
 fn piece_distance(piece: &[(Vec<H>, Vec<H>)], scale: f64) -> Result<f64> {
     let hpt = |x: &H| (Vec3::new(x[0], x[1], x[2]), x[3]);
     let len = piece.first().map_or(0, |(b, _)| b.len());
-    let b: Vec<Vec<(Vec3, f64)>> = (0..len).map(|i| piece.iter().filter_map(|(b, _)| b.get(i)).map(hpt).collect()).collect();
-    let h: Vec<Vec<(Vec3, f64)>> =
-        (0..len).map(|i| piece.iter().filter_map(|(_, h)| h.get(i)).map(|x| hpt(&x.map(|c| scale * c))).collect()).collect();
+    let b: Vec<Vec<(Vec3, f64)>> = (0..len)
+        .map(|i| {
+            piece
+                .iter()
+                .filter_map(|(b, _)| b.get(i))
+                .map(hpt)
+                .collect()
+        })
+        .collect();
+    let h: Vec<Vec<(Vec3, f64)>> = (0..len)
+        .map(|i| {
+            piece
+                .iter()
+                .filter_map(|(_, h)| h.get(i))
+                .map(|x| hpt(&x.map(|c| scale * c)))
+                .collect()
+        })
+        .collect();
     net_distance(&b, &h)
 }
 
@@ -401,8 +538,27 @@ fn continued_curve(c: &BSplineCurve, s_new: f64, up: bool) -> Result<BSplineCurv
     for (&k, &m) in knots.iter().zip(&mult) {
         all.extend(std::iter::repeat_n(k, m));
     }
-    let row: Vec<H> = cps.iter().map(|x| if x.w == NOW { [x.x, x.y, x.z, 1.0] } else { [x.x, x.y, x.z, x.w] }).collect();
-    let mut l = Local { rows: vec![row], knots: all, p, rational, err: 0.0, err_w: 0.0, q: 0, frame: None, across: Vec::new() };
+    let row: Vec<H> = cps
+        .iter()
+        .map(|x| {
+            if x.w == NOW {
+                [x.x, x.y, x.z, 1.0]
+            } else {
+                [x.x, x.y, x.z, x.w]
+            }
+        })
+        .collect();
+    let mut l = Local {
+        rows: vec![row],
+        knots: all,
+        p,
+        rational,
+        err: 0.0,
+        err_w: 0.0,
+        q: 0,
+        frame: None,
+        across: Vec::new(),
+    };
     if !up {
         l.reverse();
     }
@@ -412,7 +568,10 @@ fn continued_curve(c: &BSplineCurve, s_new: f64, up: bool) -> Result<BSplineCurv
         grown.reverse();
     }
     let row = grown.rows.into_iter().next().ok_or_else(op_err)?;
-    let pw: Vec<CPoint> = row.iter().map(|x| CPoint::new(x[0], x[1], x[2], if rational { x[3] } else { NOW })).collect();
+    let pw: Vec<CPoint> = row
+        .iter()
+        .map(|x| CPoint::new(x[0], x[1], x[2], if rational { x[3] } else { NOW }))
+        .collect();
     let curve = crate::nurbs::crv_basic::Curve::new(pw, p, grown.knots)?;
     let mut out = BSplineCurve::from_gw_nurb(c.dim(), &curve);
     out.set_out_of_bounds_enabled(true);
@@ -447,16 +606,34 @@ fn hermite_seeds(next: &mut ProceduralBlend, stations: &[GnStation], up: bool) -
     for (f, sd) in next.def.seeds.iter_mut().enumerate() {
         let v = |st: &GnStation| Vec3::new(param(st, 2 * f, 0, 0), param(st, 2 * f + 1, 0, 0), 0.0);
         let d = |st: &GnStation| Vec3::new(param(st, 2 * f, 1, 0), param(st, 2 * f + 1, 1, 0), 0.0);
-        let d_in = |st: &GnStation| Vec3::new(param_in(st, 2 * f, 1, 0), param_in(st, 2 * f + 1, 1, 0), 0.0);
+        let d_in = |st: &GnStation| {
+            Vec3::new(
+                param_in(st, 2 * f, 1, 0),
+                param_in(st, 2 * f + 1, 1, 0),
+                0.0,
+            )
+        };
         let mut cps: Vec<CPoint> = sd.control_points()?.to_vec();
         let len = cps.len();
         // the span's inner points and its new end: the seed's own joint point kept
         let new = if up {
-            [v(lo) + d(lo) * (h / 3.0), v(hi) - d_in(hi) * (h / 3.0), v(hi)]
+            [
+                v(lo) + d(lo) * (h / 3.0),
+                v(hi) - d_in(hi) * (h / 3.0),
+                v(hi),
+            ]
         } else {
-            [v(lo), v(lo) + d(lo) * (h / 3.0), v(hi) - d_in(hi) * (h / 3.0)]
+            [
+                v(lo),
+                v(lo) + d(lo) * (h / 3.0),
+                v(hi) - d_in(hi) * (h / 3.0),
+            ]
         };
-        let first = if up { len.checked_sub(3).ok_or_else(op_err)? } else { 0 };
+        let first = if up {
+            len.checked_sub(3).ok_or_else(op_err)?
+        } else {
+            0
+        };
         let at = [first, first + 1, first + 2];
         for (i, x) in at.into_iter().zip(new) {
             let c = cps.get_mut(i).ok_or_else(op_err)?;
@@ -485,7 +662,9 @@ fn hermite_seeds(next: &mut ProceduralBlend, stations: &[GnStation], up: bool) -
 fn feet_on(k: &Kernel, pb: &ProceduralBlend, span: &DefinitionSpan) -> Result<bool> {
     for (f, support) in pb.supports().into_iter().enumerate() {
         if AnalyticSupport::of(support).is_some() {
-            let finite = span.stations.iter().all(|st| param(st, 2 * f, 0, 0).is_finite() && param(st, 2 * f + 1, 0, 0).is_finite());
+            let finite = span.stations.iter().all(|st| {
+                param(st, 2 * f, 0, 0).is_finite() && param(st, 2 * f + 1, 0, 0).is_finite()
+            });
             if !finite {
                 return Ok(false);
             }

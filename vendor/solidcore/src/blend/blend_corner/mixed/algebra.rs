@@ -219,7 +219,10 @@ fn bez_elevate(b: &[V4], to: usize) -> Result<Bez> {
         *gm(&mut e, 0)? = *g(&c, 0)?;
         *gm(&mut e, n + 1)? = *g(&c, n)?;
         for i in 1..=n {
-            *gm(&mut e, i)? = add(mul(*g(&c, i - 1)?, i as f64 / (n + 1) as f64), mul(*g(&c, i)?, 1.0 - i as f64 / (n + 1) as f64));
+            *gm(&mut e, i)? = add(
+                mul(*g(&c, i - 1)?, i as f64 / (n + 1) as f64),
+                mul(*g(&c, i)?, 1.0 - i as f64 / (n + 1) as f64),
+            );
         }
         c = e;
     }
@@ -280,7 +283,10 @@ pub fn elevate(c: &Crv, to: usize) -> Result<Crv> {
 
 /// `sm_MxRefine`: `c`'s segments split at every break of `brks` inside them.
 pub fn refine(c: &Crv, brks: &[f64]) -> Result<Crv> {
-    let mut r = Crv { brk: vec![first(&c.brk)?], seg: Vec::new() };
+    let mut r = Crv {
+        brk: vec![first(&c.brk)?],
+        seg: Vec::new(),
+    };
     for (s, seg) in c.seg.iter().enumerate() {
         let a = *g(&c.brk, s)?;
         let b = *g(&c.brk, s + 1)?;
@@ -350,7 +356,10 @@ pub fn times(s: &Crv, p: &Crv) -> Result<Crv> {
     let u = union(&s.brk, &p.brk);
     let s = refine(s, &u)?;
     let p = refine(p, &u)?;
-    let mut r = Crv { brk: s.brk.clone(), seg: Vec::new() };
+    let mut r = Crv {
+        brk: s.brk.clone(),
+        seg: Vec::new(),
+    };
     for (k, seg) in s.seg.iter().enumerate() {
         r.seg.push(bez_times(seg, g(&p.seg, k)?)?);
     }
@@ -359,9 +368,13 @@ pub fn times(s: &Crv, p: &Crv) -> Result<Crv> {
 
 /// `sm_MxDeriv`.
 pub fn deriv(c: &Crv) -> Result<Crv> {
-    let mut r = Crv { brk: c.brk.clone(), seg: Vec::new() };
+    let mut r = Crv {
+        brk: c.brk.clone(),
+        seg: Vec::new(),
+    };
     for (s, seg) in c.seg.iter().enumerate() {
-        r.seg.push(bez_deriv(seg, *g(&c.brk, s + 1)? - *g(&c.brk, s)?)?);
+        r.seg
+            .push(bez_deriv(seg, *g(&c.brk, s + 1)? - *g(&c.brk, s)?)?);
     }
     Ok(r)
 }
@@ -382,14 +395,22 @@ pub fn map(c: &Crv, f: impl Fn(V4) -> V4) -> Crv {
 fn hermite(v0: f64, v1: f64, d0: f64, d1: f64) -> Crv {
     Crv {
         brk: vec![0.0, 1.0],
-        seg: vec![vec![[v0, 0.0, 0.0, 0.0], [v0 + d0 / 3.0, 0.0, 0.0, 0.0], [v1 - d1 / 3.0, 0.0, 0.0, 0.0], [v1, 0.0, 0.0, 0.0]]],
+        seg: vec![vec![
+            [v0, 0.0, 0.0, 0.0],
+            [v0 + d0 / 3.0, 0.0, 0.0, 0.0],
+            [v1 - d1 / 3.0, 0.0, 0.0, 0.0],
+            [v1, 0.0, 0.0, 0.0],
+        ]],
     }
 }
 
 /// `sm_MxConst`.
 #[must_use]
 pub fn constant(v: V4) -> Crv {
-    Crv { brk: vec![0.0, 1.0], seg: vec![vec![v]] }
+    Crv {
+        brk: vec![0.0, 1.0],
+        seg: vec![vec![v]],
+    }
 }
 
 /// `sm_MxUnit`: `c` on `[0, 1]` (linearly), or reversed.
@@ -428,7 +449,11 @@ pub fn unit_weights(c: &Crv) -> Result<Crv> {
     let w1 = eval(c, b)?[3];
     let dw0 = eval(&d, a)?[3];
     let dw1 = eval(&d, b)?[3];
-    if (w0 - 1.0).abs() < 1e-15 && (w1 - 1.0).abs() < 1e-15 && dw0.abs() < 1e-15 && dw1.abs() < 1e-15 {
+    if (w0 - 1.0).abs() < 1e-15
+        && (w1 - 1.0).abs() < 1e-15
+        && dw0.abs() < 1e-15
+        && dw1.abs() < 1e-15
+    {
         return Ok(c.clone());
     }
     // rho on [a, b] as a cubic: values 1/w, derivatives -w'/w^2 (per unit of t)
@@ -437,7 +462,10 @@ pub fn unit_weights(c: &Crv) -> Result<Crv> {
     let s0 = -dw0 / (w0 * w0) * l;
     let s1 = -dw1 / (w1 * w1) * l;
     let q = [r0, r0 + s0 / 3.0, r1 - s1 / 3.0, r1];
-    let mut f = Crv { brk: vec![a, b], seg: Vec::new() };
+    let mut f = Crv {
+        brk: vec![a, b],
+        seg: Vec::new(),
+    };
     // (a curve of degree above 10 takes the linear factor: its ribbon, three degrees
     // above it with the cubic, keeps within the B-spline degree limit, 17)
     if q[1] > 0.0 && q[2] > 0.0 && c.deg().is_some_and(|d| d <= 10) {
@@ -471,7 +499,10 @@ pub fn c1(c: &mut Crv, companions: &mut [&mut Crv]) -> Result<()> {
     for s in 1..c.seg.len() {
         let left = g(&c.seg, s - 1)?.clone();
         let nm1 = n.checked_sub(1).ok_or_else(err)?;
-        let dl = mul(sub(*g(&left, n)?, *g(&left, nm1)?), n as f64 / *g(&h, s - 1)?);
+        let dl = mul(
+            sub(*g(&left, n)?, *g(&left, nm1)?),
+            n as f64 / *g(&h, s - 1)?,
+        );
         let right = gm(&mut c.seg, s)?;
         let q = *g(right, 0)?;
         let d0 = mul(sub(*g(right, 1)?, *g(right, 0)?), n as f64);
@@ -576,9 +607,13 @@ fn boehm(pts: Vec<V4>, p: usize, mults: &[usize], knots: &[f64]) -> Result<Crv> 
             pp = q;
         }
     }
-    let mut out = Crv { brk: knots.to_vec(), seg: Vec::new() };
+    let mut out = Crv {
+        brk: knots.to_vec(),
+        seg: Vec::new(),
+    };
     for s in 0..knots.len().saturating_sub(1) {
-        out.seg.push(pp.get(s * p..s * p + p + 1).ok_or_else(err)?.to_vec());
+        out.seg
+            .push(pp.get(s * p..s * p + p + 1).ok_or_else(err)?.to_vec());
     }
     Ok(out)
 }
@@ -594,7 +629,11 @@ pub fn from_bspline(curve: &BSplineCurve) -> Result<Crv> {
     }
     let mut pts = Vec::new();
     for (i, &pt) in can.control_points.iter().enumerate() {
-        let w = if can.weights.is_empty() { 1.0 } else { *g(&can.weights, i)? };
+        let w = if can.weights.is_empty() {
+            1.0
+        } else {
+            *g(&can.weights, i)?
+        };
         pts.push(point(pt, w));
     }
     if u_len != pts.len() + p + 1 {
@@ -608,8 +647,18 @@ pub fn from_bspline(curve: &BSplineCurve) -> Result<Crv> {
 pub fn srf_from_bspline(surf: &BSplineSurface) -> Result<Srf> {
     let can = surf.canonical()?;
     let (du, dv) = (can.u_degree, can.v_degree);
-    let nu = can.u_multiplicities.iter().sum::<usize>().checked_sub(du + 1).ok_or_else(err)?;
-    let nv = can.v_multiplicities.iter().sum::<usize>().checked_sub(dv + 1).ok_or_else(err)?;
+    let nu = can
+        .u_multiplicities
+        .iter()
+        .sum::<usize>()
+        .checked_sub(du + 1)
+        .ok_or_else(err)?;
+    let nv = can
+        .v_multiplicities
+        .iter()
+        .sum::<usize>()
+        .checked_sub(dv + 1)
+        .ok_or_else(err)?;
     if nu * nv != can.control_points.len() {
         return Err(err());
     }
@@ -624,13 +673,22 @@ pub fn srf_from_bspline(surf: &BSplineSurface) -> Result<Srf> {
     for i in 0..nu {
         let mut row = Vec::new();
         for j in 0..nv {
-            row.push(point(*g(&can.control_points, i * nv + j)?, weight(i * nv + j)?));
+            row.push(point(
+                *g(&can.control_points, i * nv + j)?,
+                weight(i * nv + j)?,
+            ));
         }
         rows.push(boehm(row, dv, &can.v_multiplicities, &can.v_knots)?);
     }
     let row0 = g(&rows, 0)?;
     let nvs = row0.seg.len();
-    let mut out = Srf { du, dv, vb: row0.brk.clone(), ub: can.u_knots.clone(), p: Vec::new() };
+    let mut out = Srf {
+        du,
+        dv,
+        vb: row0.brk.clone(),
+        ub: can.u_knots.clone(),
+        p: Vec::new(),
+    };
     let nus = out.ub.len().checked_sub(1).ok_or_else(err)?;
     out.p = vec![vec![V4::default(); (du + 1) * (dv + 1)]; nus * nvs];
     for js in 0..nvs {
@@ -717,7 +775,10 @@ pub fn compose(srf: &Srf, pc: &Crv) -> Result<Crv> {
         let a = *g(&pc.brk, s)?;
         let b = *g(&pc.brk, s + 1)?;
         for k in 0..2 {
-            let c: Vec<f64> = seg.iter().map(|q| if k == 0 { q[0] } else { q[1] } / q[3]).collect();
+            let c: Vec<f64> = seg
+                .iter()
+                .map(|q| if k == 0 { q[0] } else { q[1] } / q[3])
+                .collect();
             let lv = if k == 0 { &srf.ub } else { &srf.vb };
             for i in 1..lv.len().saturating_sub(1) {
                 let mut rts = Vec::new();
@@ -729,7 +790,10 @@ pub fn compose(srf: &Srf, pc: &Crv) -> Result<Crv> {
         }
     }
     let pc = refine(pc, &cuts)?;
-    let mut out = Crv { brk: pc.brk.clone(), seg: Vec::new() };
+    let mut out = Crv {
+        brk: pc.brk.clone(),
+        seg: Vec::new(),
+    };
     let power = |b: &[V4], k: usize| -> Result<Bez> {
         let mut r: Bez = vec![[1.0, 0.0, 0.0, 0.0]];
         for _ in 0..k {
@@ -805,7 +869,13 @@ pub fn compose(srf: &Srf, pc: &Crv) -> Result<Crv> {
 /// differenced, degree `dv - 1`).
 pub fn srf_deriv_v(srf: &Srf) -> Result<Srf> {
     let rdv = srf.dv.checked_sub(1).ok_or_else(err)?;
-    let mut r = Srf { du: srf.du, dv: rdv, ub: srf.ub.clone(), vb: srf.vb.clone(), p: Vec::new() };
+    let mut r = Srf {
+        du: srf.du,
+        dv: rdv,
+        ub: srf.ub.clone(),
+        vb: srf.vb.clone(),
+        p: Vec::new(),
+    };
     let nus = srf.ub.len().checked_sub(1).ok_or_else(err)?;
     let nvs = srf.vb.len().checked_sub(1).ok_or_else(err)?;
     r.p = vec![vec![V4::default(); (r.du + 1) * (r.dv + 1)]; nus * nvs];
@@ -815,8 +885,13 @@ pub fn srf_deriv_v(srf: &Srf) -> Result<Srf> {
             let pts = srf.at(i, j)?;
             for a in 0..=srf.du {
                 for b in 0..srf.dv {
-                    *gm(gm(&mut r.p, i * nvs + j)?, a * (rdv + 1) + b)? =
-                        mul(sub(*g(pts, a * (srf.dv + 1) + b + 1)?, *g(pts, a * (srf.dv + 1) + b)?), srf.dv as f64 / len);
+                    *gm(gm(&mut r.p, i * nvs + j)?, a * (rdv + 1) + b)? = mul(
+                        sub(
+                            *g(pts, a * (srf.dv + 1) + b + 1)?,
+                            *g(pts, a * (srf.dv + 1) + b)?,
+                        ),
+                        srf.dv as f64 / len,
+                    );
                 }
             }
         }
@@ -945,7 +1020,13 @@ pub struct Side {
 /// `sm_MxSideEnds`: the side's `D` at its ends (an unshared side's own).
 pub fn side_ends(s: &mut Side) -> Result<()> {
     let d = deriv(&s.dir)?;
-    for (e, ((val, der), dk)) in s.dir_val.iter_mut().zip(s.dir_der.iter_mut()).zip(s.dir_k.iter_mut()).enumerate() {
+    for (e, ((val, der), dk)) in s
+        .dir_val
+        .iter_mut()
+        .zip(s.dir_der.iter_mut())
+        .zip(s.dir_k.iter_mut())
+        .enumerate()
+    {
         *val = eval(&s.dir, e as f64)?;
         *der = eval(&d, e as f64)?;
         *dk = V4::default();
@@ -967,7 +1048,11 @@ pub fn crv_deriv_at(c: &Crv, t: f64, k: usize) -> Result<V4> {
 pub fn first_order(s: &mut Side, e: usize, target: V4, scale: f64) -> Result<()> {
     let t = e as f64;
     let c = eval(&s.c, t)?;
-    let c1 = if s.has_t { eval(&s.t, t)? } else { crv_deriv_at(&s.c, t, 1)? };
+    let c1 = if s.has_t {
+        eval(&s.t, t)?
+    } else {
+        crv_deriv_at(&s.c, t, 1)?
+    };
     let d = *g(&s.dir_val, e)?;
     let mut a = Vec::new();
     let mut b = Vec::new();
@@ -1019,11 +1104,18 @@ pub fn twists(sides: &mut [Side], eqs: &[[TwistTerm; 2]], scale: f64, want_k: bo
             let c1 = crv_deriv_at(&s.c, t, 1)?;
             // beta's field and its derivative: T where the side has one, else c' and c''
             let f = if s.has_t { eval(&s.t, t)? } else { c1 };
-            let f1 = if s.has_t { crv_deriv_at(&s.t, t, 1)? } else { crv_deriv_at(&s.c, t, 2)? };
+            let f1 = if s.has_t {
+                crv_deriv_at(&s.t, t, 1)?
+            } else {
+                crv_deriv_at(&s.c, t, 2)?
+            };
             let d = *g(&s.dir_val, term.e)?;
             let v = *g(&s.val, term.e)?;
             let (al, be, ga) = (v[0], v[1], v[2]);
-            let known = add(add(mul(c1, al), mul(f1, be)), mul(*g(&s.dir_der, term.e)?, ga));
+            let known = add(
+                add(mul(c1, al), mul(f1, be)),
+                mul(*g(&s.dir_der, term.e)?, ga),
+            );
             let dk = *g(&s.dir_k, term.e)?;
             for (k, rk) in rhs.iter_mut().enumerate() {
                 let row = gm(&mut rows, k)?;
@@ -1076,10 +1168,17 @@ fn ribbon(s: &Side) -> Result<Crv> {
 fn srf_map_u(srf: &Srf, f: &dyn Fn(&Crv) -> Result<Crv>) -> Result<Srf> {
     let nus = srf.ub.len().checked_sub(1).ok_or_else(err)?;
     let nvs = srf.vb.len().checked_sub(1).ok_or_else(err)?;
-    let mut r = Srf { dv: srf.dv, vb: srf.vb.clone(), ..Srf::default() };
+    let mut r = Srf {
+        dv: srf.dv,
+        vb: srf.vb.clone(),
+        ..Srf::default()
+    };
     for j in 0..nvs {
         for b in 0..=srf.dv {
-            let mut c = Crv { brk: srf.ub.clone(), seg: Vec::new() };
+            let mut c = Crv {
+                brk: srf.ub.clone(),
+                seg: Vec::new(),
+            };
             for i in 0..nus {
                 let pts = srf.at(i, j)?;
                 let mut z = Bez::new();
@@ -1109,14 +1208,20 @@ fn srf_map_u(srf: &Srf, f: &dyn Fn(&Crv) -> Result<Crv>) -> Result<Srf> {
 pub fn srf_transpose(srf: &Srf) -> Result<Srf> {
     let nus = srf.ub.len().checked_sub(1).ok_or_else(err)?;
     let nvs = srf.vb.len().checked_sub(1).ok_or_else(err)?;
-    let mut r =
-        Srf { du: srf.dv, dv: srf.du, ub: srf.vb.clone(), vb: srf.ub.clone(), p: vec![vec![V4::default(); (srf.dv + 1) * (srf.du + 1)]; nus * nvs] };
+    let mut r = Srf {
+        du: srf.dv,
+        dv: srf.du,
+        ub: srf.vb.clone(),
+        vb: srf.ub.clone(),
+        p: vec![vec![V4::default(); (srf.dv + 1) * (srf.du + 1)]; nus * nvs],
+    };
     for i in 0..nus {
         for j in 0..nvs {
             let pts = srf.at(i, j)?;
             for a in 0..=srf.du {
                 for b in 0..=srf.dv {
-                    *gm(gm(&mut r.p, j * nus + i)?, b * (r.dv + 1) + a)? = *g(pts, a * (srf.dv + 1) + b)?;
+                    *gm(gm(&mut r.p, j * nus + i)?, b * (r.dv + 1) + a)? =
+                        *g(pts, a * (srf.dv + 1) + b)?;
                 }
             }
         }
@@ -1146,7 +1251,13 @@ fn tensor_u(mut curves: Vec<Crv>, h: &[[f64; 4]; 4]) -> Result<Srf> {
         }
     }
     let c0 = g(&curves, 0)?;
-    let mut s = Srf { du: c0.deg().ok_or_else(err)?, dv: 3, ub: c0.brk.clone(), vb: vec![0.0, 1.0], p: Vec::new() };
+    let mut s = Srf {
+        du: c0.deg().ok_or_else(err)?,
+        dv: 3,
+        ub: c0.brk.clone(),
+        vb: vec![0.0, 1.0],
+        p: Vec::new(),
+    };
     for i in 0..c0.seg.len() {
         let mut pts = vec![V4::default(); (s.du + 1) * 4];
         for a in 0..=s.du {
@@ -1183,9 +1294,20 @@ fn srf_sum(a: &Srf, b: &Srf, sb: f64) -> Result<Srf> {
 /// `u = 0`, `u = 1`) and their ribbons.
 pub fn coons(c0: &Side, c1: &Side, d0: &Side, d1: &Side) -> Result<Srf> {
     // cubic Hermite blends in Bernstein form: H0, H1 (values), H~0, H~1 (derivatives)
-    let h: [[f64; 4]; 4] = [[1.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0], [0.0, 1.0 / 3.0, 0.0, 0.0], [0.0, 0.0, -1.0 / 3.0, 0.0]];
-    let p1 = tensor_u(vec![c0.c.clone(), c1.c.clone(), ribbon(c0)?, ribbon(c1)?], &h)?;
-    let p2 = srf_transpose(&tensor_u(vec![d0.c.clone(), d1.c.clone(), ribbon(d0)?, ribbon(d1)?], &h)?)?;
+    let h: [[f64; 4]; 4] = [
+        [1.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [0.0, 1.0 / 3.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0 / 3.0, 0.0],
+    ];
+    let p1 = tensor_u(
+        vec![c0.c.clone(), c1.c.clone(), ribbon(c0)?, ribbon(c1)?],
+        &h,
+    )?;
+    let p2 = srf_transpose(&tensor_u(
+        vec![d0.c.clone(), d1.c.clone(), ribbon(d0)?, ribbon(d1)?],
+        &h,
+    )?)?;
     // the corners' data: positions, S_u, S_v, S_uv
     let mut sp = [[V4::default(); 2]; 2];
     let mut su = [[V4::default(); 2]; 2];
@@ -1193,9 +1315,21 @@ pub fn coons(c0: &Side, c1: &Side, d0: &Side, d1: &Side) -> Result<Srf> {
     let mut suv = [[V4::default(); 2]; 2];
     let ac = [c0, c1];
     let ad = [d0, d1];
-    for (i, (((spr, sur), svr), suvr)) in sp.iter_mut().zip(su.iter_mut()).zip(sv.iter_mut()).zip(suv.iter_mut()).enumerate() {
+    for (i, (((spr, sur), svr), suvr)) in sp
+        .iter_mut()
+        .zip(su.iter_mut())
+        .zip(sv.iter_mut())
+        .zip(suv.iter_mut())
+        .enumerate()
+    {
         let di = *g(&ad, i)?;
-        for (j, (((spv, suvl), svv), suvv)) in spr.iter_mut().zip(sur.iter_mut()).zip(svr.iter_mut()).zip(suvr.iter_mut()).enumerate() {
+        for (j, (((spv, suvl), svv), suvv)) in spr
+            .iter_mut()
+            .zip(sur.iter_mut())
+            .zip(svr.iter_mut())
+            .zip(suvr.iter_mut())
+            .enumerate()
+        {
             let cj = *g(&ac, j)?;
             *spv = eval(&cj.c, i as f64)?;
             *suvl = crv_deriv_at(&cj.c, i as f64, 1)?;
@@ -1219,7 +1353,13 @@ pub fn coons(c0: &Side, c1: &Side, d0: &Side, d1: &Side) -> Result<Srf> {
             }
         }
     }
-    let p12 = Srf { du: 3, dv: 3, ub: vec![0.0, 1.0], vb: vec![0.0, 1.0], p: vec![pts] };
+    let p12 = Srf {
+        du: 3,
+        dv: 3,
+        ub: vec![0.0, 1.0],
+        vb: vec![0.0, 1.0],
+        p: vec![pts],
+    };
     srf_sum(&srf_sum(&p1, &p2, 1.0)?, &p12, -1.0)
 }
 
@@ -1228,7 +1368,13 @@ pub fn coons_bilinear(c0: &Side, c1: &Side, d0: &Side, d1: &Side) -> Result<Srf>
     // crU[k](u) times (1 - v), v
     let tensor = |mut u0: Crv, mut u1: Crv| -> Result<Srf> {
         common(&mut u0, &mut u1)?;
-        let mut s = Srf { du: u0.deg().ok_or_else(err)?, dv: 1, ub: u0.brk.clone(), vb: vec![0.0, 1.0], p: Vec::new() };
+        let mut s = Srf {
+            du: u0.deg().ok_or_else(err)?,
+            dv: 1,
+            ub: u0.brk.clone(),
+            vb: vec![0.0, 1.0],
+            p: Vec::new(),
+        };
         for i in 0..u0.seg.len() {
             let mut pts = vec![V4::default(); (s.du + 1) * 2];
             for a in 0..=s.du {
@@ -1246,7 +1392,12 @@ pub fn coons_bilinear(c0: &Side, c1: &Side, d0: &Side, d1: &Side) -> Result<Srf>
         dv: 1,
         ub: vec![0.0, 1.0],
         vb: vec![0.0, 1.0],
-        p: vec![vec![eval(&c0.c, 0.0)?, eval(&c1.c, 0.0)?, eval(&c0.c, 1.0)?, eval(&c1.c, 1.0)?]],
+        p: vec![vec![
+            eval(&c0.c, 0.0)?,
+            eval(&c1.c, 0.0)?,
+            eval(&c0.c, 1.0)?,
+            eval(&c1.c, 1.0)?,
+        ]],
     };
     srf_sum(&srf_sum(&p1, &p2, 1.0)?, &p12, -1.0)
 }
@@ -1267,7 +1418,10 @@ pub fn srf_to_bspline(srf: &Srf) -> Result<BSplineSurface> {
         for jj in 0..n_v {
             let i = (ii / srf.du).min(nus - 1);
             let j = (jj / srf.dv).min(nvs - 1);
-            let q = *g(srf.at(i, j)?, (ii - i * srf.du) * (srf.dv + 1) + (jj - j * srf.dv))?;
+            let q = *g(
+                srf.at(i, j)?,
+                (ii - i * srf.du) * (srf.dv + 1) + (jj - j * srf.dv),
+            )?;
             if q[3].is_nan() || q[3] <= 0.0 {
                 // Mixed corner: a face's weights are not all positive
                 return Err(err());
@@ -1276,7 +1430,11 @@ pub fn srf_to_bspline(srf: &Srf) -> Result<BSplineSurface> {
             w.push(q[3]);
         }
     }
-    let ends = |len: usize, d: usize| -> Vec<usize> { (0..len).map(|i| if i == 0 || i + 1 == len { d + 1 } else { d }).collect() };
+    let ends = |len: usize, d: usize| -> Vec<usize> {
+        (0..len)
+            .map(|i| if i == 0 || i + 1 == len { d + 1 } else { d })
+            .collect()
+    };
     let um = ends(srf.ub.len(), srf.du);
     let vm = ends(srf.vb.len(), srf.dv);
     BSplineSurface::create_canonical(&CanonicalSurfaceData {
@@ -1333,7 +1491,9 @@ pub fn to_uv(c: &Crv) -> Result<BSplineCurve> {
         }
     }
     let n = c.brk.len();
-    let mults: Vec<usize> = (0..n).map(|i| if i == 0 || i + 1 == n { p + 1 } else { p }).collect();
+    let mults: Vec<usize> = (0..n)
+        .map(|i| if i == 0 || i + 1 == n { p + 1 } else { p })
+        .collect();
     BSplineCurve::create_canonical(&CanonicalData {
         dim: 2,
         degree: p,
@@ -1352,7 +1512,13 @@ mod tests {
     use super::*;
 
     fn line(a: [f64; 3], b: [f64; 3]) -> Crv {
-        Crv { brk: vec![0.0, 1.0], seg: vec![vec![point(Point3::new(a[0], a[1], a[2]), 1.0), point(Point3::new(b[0], b[1], b[2]), 1.0)]] }
+        Crv {
+            brk: vec![0.0, 1.0],
+            seg: vec![vec![
+                point(Point3::new(a[0], a[1], a[2]), 1.0),
+                point(Point3::new(b[0], b[1], b[2]), 1.0),
+            ]],
+        }
     }
 
     #[test]

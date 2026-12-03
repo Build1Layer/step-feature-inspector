@@ -144,16 +144,28 @@ impl Spiral {
 
     /// Point at angle `theta`, clamped to the end angle (`ST_GetPointAtAngle`).
     fn point_at(&self, theta: f64) -> Vec3 {
-        let theta = if theta > TWOPI * self.turns { TWOPI * self.turns } else { theta };
+        let theta = if theta > TWOPI * self.turns {
+            TWOPI * self.turns
+        } else {
+            theta
+        };
         let cos_theta = theta.cos();
         let sin_theta = theta.sin();
-        Vec3::new(self.radius_at(theta) * cos_theta, self.rl * self.radius_at(theta) * sin_theta, self.h * theta / (TWOPI * self.turns))
+        Vec3::new(
+            self.radius_at(theta) * cos_theta,
+            self.rl * self.radius_at(theta) * sin_theta,
+            self.h * theta / (TWOPI * self.turns),
+        )
     }
 
     /// `dP/dtheta` at angle `theta`, clamped to the end angle
     /// (`ST_GetPointAtAngleD`).
     fn deriv_at(&self, theta: f64) -> Vec3 {
-        let theta = if theta > TWOPI * self.turns { TWOPI * self.turns } else { theta };
+        let theta = if theta > TWOPI * self.turns {
+            TWOPI * self.turns
+        } else {
+            theta
+        };
         let cos_theta = theta.cos();
         let sin_theta = theta.sin();
         Vec3::new(
@@ -179,7 +191,15 @@ impl Spiral {
 /// `1/8` turn when fitting); errors of the cubic interpolation and evaluation;
 /// `InvalidInput` when the point arrays cannot be allocated.
 pub fn approx_spiral(spec: &SpiralSpec) -> Result<ApproxSpiral> {
-    let SpiralSpec { height, mut rad0, mut rad1, num_turns, hand, num_points, mut tol } = *spec;
+    let SpiralSpec {
+        height,
+        mut rad0,
+        mut rad1,
+        num_turns,
+        hand,
+        num_points,
+        mut tol,
+    } = *spec;
     let deg: usize = 3;
 
     // Check for input errors.
@@ -208,7 +228,14 @@ pub fn approx_spiral(spec: &SpiralSpec) -> Result<ApproxSpiral> {
     let n_spans_max = CURVE_CPT_LIMIT - 6; // max number of knots for cubic
 
     // Set up the spiral.
-    let mut sp = Spiral { rl: hand.sign(), h: height, r0: rad0, r1: rad1, turns: num_turns, rdfun: 0.0 };
+    let mut sp = Spiral {
+        rl: hand.sign(),
+        h: height,
+        r0: rad0,
+        r1: rad1,
+        turns: num_turns,
+        rdfun: 0.0,
+    };
     let mut n_spans = num_points.saturating_sub(1);
 
     let mut do_fit = false;
@@ -219,10 +246,14 @@ pub fn approx_spiral(spec: &SpiralSpec) -> Result<ApproxSpiral> {
     }
 
     loop {
-        let count = usize::try_from(n_spans.saturating_add(1)).map_err(|_| SolidError::nlib(OP, NlibCode::Input))?;
+        let count = usize::try_from(n_spans.saturating_add(1))
+            .map_err(|_| SolidError::nlib(OP, NlibCode::Input))?;
         let mut pnts: Vec<Vec3> = Vec::new();
         if !crate::limits::try_reserve_total(&mut pnts, count) {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "too many interpolation points" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "too many interpolation points",
+            });
         }
         let d_theta = TWOPI * sp.turns / n_spans as f64;
 
@@ -254,7 +285,10 @@ pub fn approx_spiral(spec: &SpiralSpec) -> Result<ApproxSpiral> {
         let mut dmax = 0.0;
         for i in 0..count.saturating_sub(1) {
             let (Some(&a), Some(&b)) = (uu.get(deg + i), uu.get(deg + i + 1)) else {
-                return Err(SolidError::InvalidInput { operation: OP, reason: "fitted curve has fewer knots than spans" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "fitted curve has fewer knots than spans",
+                });
             };
             let t = 0.5 * (a + b);
             let c = crv.eval(t, Side::Left)?;
@@ -295,7 +329,11 @@ pub fn approx_spiral(spec: &SpiralSpec) -> Result<ApproxSpiral> {
 
         if in_tol {
             // In all cases return the number of points and dmax.
-            return Ok(ApproxSpiral { curve: crv, num_points: n_spans.saturating_add(1), tol: dmax });
+            return Ok(ApproxSpiral {
+                curve: crv,
+                num_points: n_spans.saturating_add(1),
+                tol: dmax,
+            });
         }
     }
 }
@@ -315,7 +353,10 @@ pub struct Volume {
 }
 
 fn too_big() -> SolidError {
-    SolidError::InvalidInput { operation: "nurbs::spiral::allocate_nurb_volume", reason: "volume too large" }
+    SolidError::InvalidInput {
+        operation: "nurbs::spiral::allocate_nurb_volume",
+        reason: "volume too large",
+    }
 }
 
 fn zeroed<T: Clone>(len: usize, v: T) -> Result<Vec<T>> {
@@ -385,7 +426,11 @@ impl Volume {
 /// # Errors
 ///
 /// `InvalidInput` when the arrays cannot be sized or allocated.
-pub fn allocate_nurb_volume(cp_hi: [usize; 3], degree: [usize; 3], knot_hi: [usize; 3]) -> Result<Volume> {
+pub fn allocate_nurb_volume(
+    cp_hi: [usize; 3],
+    degree: [usize; 3],
+    knot_hi: [usize; 3],
+) -> Result<Volume> {
     let [l, m, n] = cp_hi;
     let count = l
         .checked_add(1)
@@ -399,7 +444,12 @@ pub fn allocate_nurb_volume(cp_hi: [usize; 3], degree: [usize; 3], knot_hi: [usi
         zeroed(kv.checked_add(1).ok_or_else(too_big)?, 0.0)?,
         zeroed(kw.checked_add(1).ok_or_else(too_big)?, 0.0)?,
     ];
-    Ok(Volume { pw: zeroed(count, CPoint::default())?, cp_hi, degree, knots })
+    Ok(Volume {
+        pw: zeroed(count, CPoint::default())?,
+        cp_hi,
+        degree,
+        knots,
+    })
 }
 
 /// A copy of `src` (`sm_AllocateAndCopyNurbVolume`).
@@ -413,7 +463,15 @@ mod tests {
     use super::*;
 
     fn spec(num_points: i64, tol: f64) -> SpiralSpec {
-        SpiralSpec { height: 10.0, rad0: 2.0, rad1: 2.0, num_turns: 5.0, hand: Hand::Right, num_points, tol }
+        SpiralSpec {
+            height: 10.0,
+            rad0: 2.0,
+            rad1: 2.0,
+            num_turns: 5.0,
+            hand: Hand::Right,
+            num_points,
+            tol,
+        }
     }
 
     #[test]
@@ -452,25 +510,70 @@ mod tests {
     fn input_errors() {
         let err = |s: SpiralSpec| approx_spiral(&s).unwrap_err();
         let nl = SolidError::nlib(OP, NlibCode::Input);
-        assert_eq!(err(SpiralSpec { height: 0.0, ..spec(0, 1e-3) }), nl);
-        assert_eq!(err(SpiralSpec { rad0: -1.0, ..spec(0, 1e-3) }), nl);
-        assert_eq!(err(SpiralSpec { rad0: 0.0, rad1: 5e-8, ..spec(0, 1e-3) }), nl);
-        assert_eq!(err(SpiralSpec { num_turns: 0.0, ..spec(0, 1e-3) }), nl);
+        assert_eq!(
+            err(SpiralSpec {
+                height: 0.0,
+                ..spec(0, 1e-3)
+            }),
+            nl
+        );
+        assert_eq!(
+            err(SpiralSpec {
+                rad0: -1.0,
+                ..spec(0, 1e-3)
+            }),
+            nl
+        );
+        assert_eq!(
+            err(SpiralSpec {
+                rad0: 0.0,
+                rad1: 5e-8,
+                ..spec(0, 1e-3)
+            }),
+            nl
+        );
+        assert_eq!(
+            err(SpiralSpec {
+                num_turns: 0.0,
+                ..spec(0, 1e-3)
+            }),
+            nl
+        );
         // Fewer than 1/8 turn: zero spans, one point.
-        assert!(matches!(err(SpiralSpec { num_turns: 1e-4, ..spec(0, 1e-3) }), SolidError::Nlib { code: NlibCode::Input, .. }));
+        assert!(matches!(
+            err(SpiralSpec {
+                num_turns: 1e-4,
+                ..spec(0, 1e-3)
+            }),
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
     }
 
     #[test]
     fn span_limit_reports_incremented_count() {
-        let r = approx_spiral(&SpiralSpec { num_turns: 124.0, tol: 1e-9, ..spec(0, 1e-3) }).unwrap();
-        assert_eq!(r.curve.n(), usize::try_from(CURVE_CPT_LIMIT - 6 + 2).unwrap());
+        let r = approx_spiral(&SpiralSpec {
+            num_turns: 124.0,
+            tol: 1e-9,
+            ..spec(0, 1e-3)
+        })
+        .unwrap();
+        assert_eq!(
+            r.curve.n(),
+            usize::try_from(CURVE_CPT_LIMIT - 6 + 2).unwrap()
+        );
         assert!(r.num_points > CURVE_CPT_LIMIT - 6 + 1);
     }
 
     #[test]
     fn volume_rejects_control_points_above_allocation_ceiling() {
         const COUNT: usize = crate::limits::MAX_ALLOC_BYTES / size_of::<CPoint>() + 1;
-        assert_eq!(allocate_nurb_volume([COUNT - 1, 0, 0], [0; 3], [0; 3]).unwrap_err(), too_big());
+        assert_eq!(
+            allocate_nurb_volume([COUNT - 1, 0, 0], [0; 3], [0; 3]).unwrap_err(),
+            too_big()
+        );
     }
 
     #[test]
@@ -479,7 +582,10 @@ mod tests {
         for dir in 0..3 {
             let mut knot_hi = [0; 3];
             knot_hi[dir] = COUNT - 1;
-            assert_eq!(allocate_nurb_volume([0; 3], [0; 3], knot_hi).unwrap_err(), too_big());
+            assert_eq!(
+                allocate_nurb_volume([0; 3], [0; 3], knot_hi).unwrap_err(),
+                too_big()
+            );
         }
     }
 

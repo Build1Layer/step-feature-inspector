@@ -277,7 +277,12 @@ struct IdentityDomain {
 
 impl IdentityDomain {
     fn new() -> Self {
-        Self { token: Arc::new(DomainToken(())), geometry_issued: Arc::new(AtomicU64::new(0)), breps_issued: 0, lent: false }
+        Self {
+            token: Arc::new(DomainToken(())),
+            geometry_issued: Arc::new(AtomicU64::new(0)),
+            breps_issued: 0,
+            lent: false,
+        }
     }
 }
 
@@ -323,7 +328,10 @@ impl IdentitySlot {
     /// place of the object ([`crate::topology::Brep::restore`]) or dropped, so no two live
     /// objects hold one identity.
     pub(crate) fn duplicate_for_snapshot(&self) -> Self {
-        Self(self.0.as_ref().map(|i| Issued { domain: Arc::clone(&i.domain), value: i.value }))
+        Self(self.0.as_ref().map(|i| Issued {
+            domain: Arc::clone(&i.domain),
+            value: i.value,
+        }))
     }
 }
 
@@ -344,7 +352,9 @@ struct NotificationScope<'a> {
 }
 impl Drop for NotificationScope<'_> {
     fn drop(&mut self) {
-        self.kernel.context.install_lease(self.notifications.take_lease());
+        self.kernel
+            .context
+            .install_lease(self.notifications.take_lease());
     }
 }
 
@@ -371,8 +381,10 @@ const NOTIFY_LENT: SolidError = SolidError::InvalidInput {
 };
 
 /// The refusal of an exhausted identity domain.
-const IDENTITIES_EXHAUSTED: SolidError =
-    SolidError::InvalidInput { operation: "geom::context::identities", reason: "the context has issued every notification identity of the kind" };
+const IDENTITIES_EXHAUSTED: SolidError = SolidError::InvalidInput {
+    operation: "geom::context::identities",
+    reason: "the context has issued every notification identity of the kind",
+};
 
 impl Default for Context {
     /// `SmContext()`: both sizes [`tol::USE_DEFAULT`].
@@ -402,11 +414,18 @@ impl Context {
         let n = self
             .identities
             .geometry_issued
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |issued| issued.checked_add(1).filter(|next| *next <= !GEOMETRY_KEY_BASE))
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |issued| {
+                issued
+                    .checked_add(1)
+                    .filter(|next| *next <= !GEOMETRY_KEY_BASE)
+            })
             .map_err(|_| IDENTITIES_EXHAUSTED)?
             + 1;
         let key = GEOMETRY_KEY_BASE | n;
-        slot.0 = Some(Issued { domain: Arc::clone(&self.identities.token), value: key });
+        slot.0 = Some(Issued {
+            domain: Arc::clone(&self.identities.token),
+            value: key,
+        });
         Ok(ObjectKey(key))
     }
 
@@ -415,7 +434,10 @@ impl Context {
     /// kernels; callbacks and identity leases retain their original domains.
     pub(crate) fn share_geometry_sequence(&mut self, sequence: Arc<AtomicU64>) -> Result<()> {
         self.check_not_lent()?;
-        sequence.fetch_max(self.identities.geometry_issued.load(Ordering::Relaxed), Ordering::Relaxed);
+        sequence.fetch_max(
+            self.identities.geometry_issued.load(Ordering::Relaxed),
+            Ordering::Relaxed,
+        );
         self.identities.geometry_issued = sequence;
         Ok(())
     }
@@ -435,13 +457,19 @@ impl Context {
             return Ok(serial);
         }
         let serial = self.fresh_serial()?;
-        slot.0 = Some(Issued { domain: Arc::clone(&self.identities.token), value: serial });
+        slot.0 = Some(Issued {
+            domain: Arc::clone(&self.identities.token),
+            value: serial,
+        });
         Ok(serial)
     }
 
     /// The serial this context's domain issued the B-rep owning `slot`, if it did.
     pub(crate) fn issued_brep_serial(&self, slot: &IdentitySlot) -> Option<u64> {
-        slot.0.as_ref().filter(|i| Arc::ptr_eq(&i.domain, &self.identities.token)).map(|i| i.value)
+        slot.0
+            .as_ref()
+            .filter(|i| Arc::ptr_eq(&i.domain, &self.identities.token))
+            .map(|i| i.value)
     }
 
     fn fresh_serial(&mut self) -> Result<u64> {
@@ -465,10 +493,16 @@ impl Context {
     ///
     /// `InvalidInput`, before anything moves, when they are already lent (a nested
     /// lend would notify nobody, in another domain).
-    pub(crate) fn with_notification_context<T>(k: &mut Kernel, action: impl FnOnce(&mut Kernel, &mut Context) -> T) -> Result<T> {
+    pub(crate) fn with_notification_context<T>(
+        k: &mut Kernel,
+        action: impl FnOnce(&mut Kernel, &mut Context) -> T,
+    ) -> Result<T> {
         let mut notifications = k.context.metadata_copy();
         notifications.install_lease(k.context.lend_notify()?);
-        let mut scope = NotificationScope { kernel: k, notifications };
+        let mut scope = NotificationScope {
+            kernel: k,
+            notifications,
+        };
         Ok(action(scope.kernel, &mut scope.notifications))
     }
 
@@ -478,7 +512,11 @@ impl Context {
     /// unwinds: upstream has one context, so an edit nested in the lend notifies
     /// and names through it like any other. With no stand-in, or a kernel context
     /// that is not lent, `action` runs as is.
-    pub(crate) fn with_lease_returned<T>(k: &mut Kernel, lent: Option<&mut Self>, action: impl FnOnce(&mut Kernel) -> T) -> T {
+    pub(crate) fn with_lease_returned<T>(
+        k: &mut Kernel,
+        lent: Option<&mut Self>,
+        action: impl FnOnce(&mut Kernel) -> T,
+    ) -> T {
         let Some(lent) = lent.filter(|_| k.context.identities.lent) else {
             return action(k);
         };
@@ -490,8 +528,14 @@ impl Context {
     /// An immutable metadata snapshot, without copying callback ownership.
     pub(crate) fn metadata_copy(&self) -> Self {
         Self {
-            current_marks: self.current_marks.each_ref().map(|m| AtomicU64::new(m.load(Ordering::Relaxed))),
-            mark_locks: self.mark_locks.each_ref().map(|l| AtomicBool::new(l.load(Ordering::Relaxed))),
+            current_marks: self
+                .current_marks
+                .each_ref()
+                .map(|m| AtomicU64::new(m.load(Ordering::Relaxed))),
+            mark_locks: self
+                .mark_locks
+                .each_ref()
+                .map(|l| AtomicBool::new(l.load(Ordering::Relaxed))),
             doing_boolean: self.doing_boolean,
             model_size_estimate: self.model_size_estimate,
             large_small_size_ratio: self.large_small_size_ratio,
@@ -712,10 +756,16 @@ impl Context {
     pub fn current_mark(&self, mark_type: MarkType) -> u64 {
         match mark_type {
             MarkType::NoMark => {
-                let [m1, m2, m3, mio, massert] = self.current_marks.each_ref().map(|m| m.load(Ordering::Relaxed));
+                let [m1, m2, m3, mio, massert] = self
+                    .current_marks
+                    .each_ref()
+                    .map(|m| m.load(Ordering::Relaxed));
                 1 + max5(m1, m2, m3, mio, massert)
             }
-            _ => self.current_marks.get(mark_type.slot().unwrap_or(MARK_IO)).map_or(0, |m| m.load(Ordering::Relaxed)),
+            _ => self
+                .current_marks
+                .get(mark_type.slot().unwrap_or(MARK_IO))
+                .map_or(0, |m| m.load(Ordering::Relaxed)),
         }
     }
 
@@ -726,14 +776,19 @@ impl Context {
         if mark_type == MarkType::NoMark {
             return self.current_mark(MarkType::NoMark);
         }
-        self.current_marks.get(mark_type.slot().unwrap_or(MARK_IO)).map_or(0, |m| m.fetch_add(2, Ordering::Relaxed).wrapping_add(2))
+        self.current_marks
+            .get(mark_type.slot().unwrap_or(MARK_IO))
+            .map_or(0, |m| m.fetch_add(2, Ordering::Relaxed).wrapping_add(2))
     }
 
     /// Whether a mark is locked (`IsMarkLocked`); never for [`MarkType::NoMark`] or
     /// [`MarkType::AllMarks`].
     #[must_use]
     pub fn is_mark_locked(&self, mark_type: MarkType) -> bool {
-        mark_type.slot().and_then(|s| self.mark_locks.get(s)).is_some_and(|l| l.load(Ordering::Relaxed))
+        mark_type
+            .slot()
+            .and_then(|s| self.mark_locks.get(s))
+            .is_some_and(|l| l.load(Ordering::Relaxed))
     }
 
     /// Sets a mark's lock flag (no-op for marks without a slot).
@@ -752,7 +807,10 @@ impl Context {
         let mark_type = unlocked_mark(self, mask);
         self.new_mark(mark_type);
         self.set_lock(mark_type, true);
-        SharedMarkLock { context: self, mark_type }
+        SharedMarkLock {
+            context: self,
+            mark_type,
+        }
     }
 }
 
@@ -799,21 +857,43 @@ fn unlock_mark(ctx: &mut Context, mark_type: MarkType) {
 /// assert; if all are locked, the mask itself when it names a single mark, else the IO
 /// mark (`SmNewMarkAndLock::GetUnlockedMark`).
 fn unlocked_mark(ctx: &Context, mask: i32) -> MarkType {
-    const ORDER: [MarkType; 5] = [MarkType::Mark, MarkType::Mark2, MarkType::Mark3, MarkType::MarkIo, MarkType::MarkAssert];
-    if let Some(m) = ORDER.iter().find(|m| (mask & m.code()) != 0 && !ctx.is_mark_locked(**m)) {
+    const ORDER: [MarkType; 5] = [
+        MarkType::Mark,
+        MarkType::Mark2,
+        MarkType::Mark3,
+        MarkType::MarkIo,
+        MarkType::MarkAssert,
+    ];
+    if let Some(m) = ORDER
+        .iter()
+        .find(|m| (mask & m.code()) != 0 && !ctx.is_mark_locked(**m))
+    {
         return *m;
     }
-    ORDER.iter().find(|m| mask == m.code()).copied().unwrap_or(MarkType::MarkIo)
+    ORDER
+        .iter()
+        .find(|m| mask == m.code())
+        .copied()
+        .unwrap_or(MarkType::MarkIo)
 }
 
 /// `InvalidInput` for a context index outside the caller's slice.
 fn index_error(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "context index out of range" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "context index out of range",
+    }
 }
 
 /// The context at `index` in `contexts`.
-fn ctx_at<'a>(contexts: &'a mut [Context], index: usize, operation: &'static str) -> Result<&'a mut Context> {
-    contexts.get_mut(index).ok_or_else(|| index_error(operation))
+fn ctx_at<'a>(
+    contexts: &'a mut [Context],
+    index: usize,
+    operation: &'static str,
+) -> Result<&'a mut Context> {
+    contexts
+        .get_mut(index)
+        .ok_or_else(|| index_error(operation))
 }
 
 /// Fails when a bound context index is outside `contexts`.
@@ -848,7 +928,12 @@ impl MarkLock {
     /// A lock bound to no context (`SmNewMarkAndLock()`).
     #[must_use]
     pub const fn unbound() -> Self {
-        Self { context1: None, context2: None, mark_type1: MarkType::NoMark, mark_type2: MarkType::NoMark }
+        Self {
+            context1: None,
+            context2: None,
+            mark_type1: MarkType::NoMark,
+            mark_type2: MarkType::NoMark,
+        }
     }
 
     /// Picks the first unlocked mark of `contexts[ctx]` allowed by `mask` (usually
@@ -860,7 +945,12 @@ impl MarkLock {
         let mark_type1 = unlocked_mark(c, mask);
         c.new_mark(mark_type1);
         lock_mark(c, mark_type1);
-        Ok(Self { context1: Some(ctx), context2: None, mark_type1, mark_type2: MarkType::NoMark })
+        Ok(Self {
+            context1: Some(ctx),
+            context2: None,
+            mark_type1,
+            mark_type2: MarkType::NoMark,
+        })
     }
 
     /// Claims a mark in each of two contexts, e.g. the two operands of a Boolean
@@ -887,7 +977,12 @@ impl MarkLock {
     /// - With `fixes.mark_lock_pair_advances_and_locks_second_context` on, advances and
     ///   locks `mark_type2` in `contexts[ctx2]` so each context is advanced once on its
     ///   own claimed mark and [`MarkLock::release`] leaves no stray lock.
-    pub fn new_pair_with_fixes(contexts: &mut [Context], ctx1: usize, ctx2: usize, fixes: &UpstreamFixes) -> Result<Self> {
+    pub fn new_pair_with_fixes(
+        contexts: &mut [Context],
+        ctx1: usize,
+        ctx2: usize,
+        fixes: &UpstreamFixes,
+    ) -> Result<Self> {
         const OP: &str = "geom::context::MarkLock::new_pair";
         check_index(contexts, ctx2, OP)?;
         let c1 = ctx_at(contexts, ctx1, OP)?;
@@ -908,7 +1003,12 @@ impl MarkLock {
             lock_mark(ctx_at(contexts, ctx2, OP)?, mark_type1);
             m2
         };
-        Ok(Self { context1: Some(ctx1), context2: Some(ctx2), mark_type1, mark_type2 })
+        Ok(Self {
+            context1: Some(ctx1),
+            context2: Some(ctx2),
+            mark_type1,
+            mark_type2,
+        })
     }
 
     /// Unlocks the claimed marks that are still locked and unbinds the lock
@@ -965,7 +1065,10 @@ impl MarkLock {
     /// mark set so far (`SmNewMarkAndLock::NewMark`).
     pub fn new_mark(&self, contexts: &mut [Context]) -> Result<()> {
         const OP: &str = "geom::context::MarkLock::new_mark";
-        let i1 = self.context1.ok_or(SolidError::InvalidInput { operation: OP, reason: "no context bound" })?;
+        let i1 = self.context1.ok_or(SolidError::InvalidInput {
+            operation: OP,
+            reason: "no context bound",
+        })?;
         ctx_at(contexts, i1, OP)?.new_mark(self.mark_type1);
         if let Some(i2) = self.context2 {
             if i1 != i2 {
@@ -979,7 +1082,12 @@ impl MarkLock {
     /// (without advancing) the first unlocked mark of `contexts[ctx]` allowed by
     /// `mask`; returns it (`SmNewMarkAndLock::SetContext(SmContext*, SmMarkType)`).
     /// The second context binding is kept.
-    pub fn set_context(&mut self, contexts: &mut [Context], ctx: usize, mask: i32) -> Result<MarkType> {
+    pub fn set_context(
+        &mut self,
+        contexts: &mut [Context],
+        ctx: usize,
+        mask: i32,
+    ) -> Result<MarkType> {
         const OP: &str = "geom::context::MarkLock::set_context";
         check_index(contexts, ctx, OP)?;
         if let Some(i) = self.context1 {
@@ -997,7 +1105,12 @@ impl MarkLock {
     /// Rebinds both contexts: unlocks the old marks, then claims and locks (without
     /// advancing) the first unlocked mark of each new context; returns the first
     /// (`SmNewMarkAndLock::SetContext(SmContext*, SmContext*)`).
-    pub fn set_context_pair(&mut self, contexts: &mut [Context], ctx1: usize, ctx2: usize) -> Result<MarkType> {
+    pub fn set_context_pair(
+        &mut self,
+        contexts: &mut [Context],
+        ctx1: usize,
+        ctx2: usize,
+    ) -> Result<MarkType> {
         const OP: &str = "geom::context::MarkLock::set_context_pair";
         check_index(contexts, ctx1, OP)?;
         check_index(contexts, ctx2, OP)?;
@@ -1029,7 +1142,11 @@ impl MarkLock {
 
 /// Runs `f` with a mark of the kernel's context claimed and locked, then releases it:
 /// the scoped `{ SmNewMarkAndLock sMarkLock(pContext, mask); ... }` idiom.
-pub fn with_mark_lock<R>(k: &mut Kernel, mask: i32, f: impl FnOnce(&mut Kernel, MarkType) -> R) -> Result<R> {
+pub fn with_mark_lock<R>(
+    k: &mut Kernel,
+    mask: i32,
+    f: impl FnOnce(&mut Kernel, MarkType) -> R,
+) -> Result<R> {
     let mut lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, mask)?;
     let r = f(k, lock.mark_type());
     lock.release(std::slice::from_mut(&mut k.context))?;
@@ -1072,7 +1189,14 @@ impl MassPropertyBehavior {
         face_area_behavior: u64,
         face_volume_behavior: u64,
     ) -> Self {
-        Self { density, face_thickness, edge_cross_section_radius, vertex_sphere_radius, face_area_behavior, face_volume_behavior }
+        Self {
+            density,
+            face_thickness,
+            edge_cross_section_radius,
+            vertex_sphere_radius,
+            face_area_behavior,
+            face_volume_behavior,
+        }
     }
 }
 
@@ -1111,8 +1235,15 @@ mod tests {
 
     use super::*;
 
-    const ALL: [MarkType; 7] =
-        [MarkType::NoMark, MarkType::Mark, MarkType::Mark2, MarkType::Mark3, MarkType::MarkIo, MarkType::MarkAssert, MarkType::AllMarks];
+    const ALL: [MarkType; 7] = [
+        MarkType::NoMark,
+        MarkType::Mark,
+        MarkType::Mark2,
+        MarkType::Mark3,
+        MarkType::MarkIo,
+        MarkType::MarkAssert,
+        MarkType::AllMarks,
+    ];
 
     #[test]
     fn mark_type_codes_round_trip() {
@@ -1175,7 +1306,9 @@ mod tests {
     #[test]
     fn exhausted_marks_fall_back() {
         let mut cs = [Context::default()];
-        let locks: Vec<MarkLock> = (0..5).map(|_| MarkLock::new(&mut cs, 0, ALL_MARKS).unwrap()).collect();
+        let locks: Vec<MarkLock> = (0..5)
+            .map(|_| MarkLock::new(&mut cs, 0, ALL_MARKS).unwrap())
+            .collect();
         assert_eq!(locks[4].mark_type(), MarkType::MarkAssert);
         let x = MarkLock::new(&mut cs, 0, ALL_MARKS).unwrap();
         assert_eq!(x.mark_type(), MarkType::MarkIo);
@@ -1206,7 +1339,10 @@ mod tests {
     fn set_context_rebinds() {
         let mut cs = [Context::default(), Context::default()];
         let mut l = MarkLock::unbound();
-        assert_eq!(l.set_context(&mut cs, 1, ALL_MARKS).unwrap(), MarkType::Mark);
+        assert_eq!(
+            l.set_context(&mut cs, 1, ALL_MARKS).unwrap(),
+            MarkType::Mark
+        );
         assert_eq!(cs[1].current_mark(MarkType::Mark), 1);
         assert_eq!(l.set_context_pair(&mut cs, 0, 1).unwrap(), MarkType::Mark);
         assert!(cs[0].is_mark_locked(MarkType::Mark));
@@ -1243,7 +1379,10 @@ mod tests {
     #[test]
     fn wr1_two_contexts_differing_free_marks_default_vs_opt_in() {
         let default_fixes = UpstreamFixes::default();
-        let opt_in_fixes = UpstreamFixes { mark_lock_pair_advances_and_locks_second_context: true, ..UpstreamFixes::default() };
+        let opt_in_fixes = UpstreamFixes {
+            mark_lock_pair_advances_and_locks_second_context: true,
+            ..UpstreamFixes::default()
+        };
 
         // Case A: context 0 already holds `Mark`, so context 0 picks `Mark2` while
         // context 1 picks `Mark`.
@@ -1345,7 +1484,10 @@ mod tests {
     #[test]
     fn wr1_same_context_and_out_of_bounds_identical_in_both_modes() {
         for opt_in in [false, true] {
-            let fixes = UpstreamFixes { mark_lock_pair_advances_and_locks_second_context: opt_in, ..UpstreamFixes::default() };
+            let fixes = UpstreamFixes {
+                mark_lock_pair_advances_and_locks_second_context: opt_in,
+                ..UpstreamFixes::default()
+            };
 
             let mut cs = [Context::default(), Context::default()];
             let mut held = MarkLock::new(&mut cs, 1, ALL_MARKS).unwrap();
@@ -1378,7 +1520,10 @@ mod tests {
             for (c1, c2) in [(0, 2), (2, 0), (2, 2)] {
                 assert!(matches!(
                     MarkLock::new_pair_with_fixes(&mut fresh, c1, c2, &fixes),
-                    Err(SolidError::InvalidInput { operation: "geom::context::MarkLock::new_pair", .. })
+                    Err(SolidError::InvalidInput {
+                        operation: "geom::context::MarkLock::new_pair",
+                        ..
+                    })
                 ));
                 for c in &fresh {
                     assert_eq!(c.current_mark(MarkType::Mark), 1);
@@ -1397,9 +1542,13 @@ mod tests {
         let mut k = Kernel::default();
         assert!(!k.fixes.mark_lock_pair_advances_and_locks_second_context);
         assert!(UpstreamFixes::NAMES.contains(&"mark_lock_pair_advances_and_locks_second_context"));
-        *k.fixes.flag_mut("mark_lock_pair_advances_and_locks_second_context").unwrap() = true;
+        *k.fixes
+            .flag_mut("mark_lock_pair_advances_and_locks_second_context")
+            .unwrap() = true;
         assert!(k.fixes.mark_lock_pair_advances_and_locks_second_context);
-        *k.fixes.flag_mut("mark_lock_pair_advances_and_locks_second_context").unwrap() = false;
+        *k.fixes
+            .flag_mut("mark_lock_pair_advances_and_locks_second_context")
+            .unwrap() = false;
         assert!(!k.fixes.mark_lock_pair_advances_and_locks_second_context);
     }
 }

@@ -3,7 +3,7 @@
 //! the leader that fixes its parameter. Its net, a certified B-spline approximation, is
 //! what bounds, seeds, the surface cache and tessellation use.
 //!
-//! Not in the pinned upstream: the upstream fork's `source/SMLib/inc/SmProceduralBlend.h`,
+//! Not in the pinned upstream: the SolidCraft fork's `source/SMLib/inc/SmProceduralBlend.h`,
 //! `source/SMLib/src/SmProceduralBlend.cpp` and `source/SMLib/inc/SmBlendNetScope.h`
 //! (tangency-labs/smlib@014f66f, c6d9b9a and bb9f45e, smlib#79, merged at 5e8c9c1). Only
 //! [`crate::kernel::UpstreamFixes::fillet_round_as_definition`] builds or reads one.
@@ -72,7 +72,9 @@ use crate::kernel::Kernel;
 use crate::math::{Point2, EFF_ZERO};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_surface::p2::EditNotify;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest, BoundingBoxes, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BoundingBoxRequest, BoundingBoxes, SurfParamType,
+};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::surface::surface::{Surface, SurfaceKind};
@@ -165,7 +167,10 @@ impl<'k> NetScope<'k> {
     pub fn within(k: &'k Kernel, tolerance: f64) -> Self {
         let cell = &k.blend_net_tolerance;
         let outer = cell.replace(requested(tolerance));
-        Self { tolerance: cell, outer }
+        Self {
+            tolerance: cell,
+            outer,
+        }
     }
 
     /// Enters a scope on `k` in which every blend evaluates as its definition, S, inside
@@ -310,7 +315,9 @@ pub struct ProceduralBlend {
 /// record), which must be a B-spline; it evaluates past its ends.
 fn read_curve(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<BSplineCurve> {
     let header = db.read_type(true)?;
-    let ty = header.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
+    let ty = header
+        .type_code
+        .ok_or_else(|| SolidError::invalid_input(OP_READ, "curve type not read"))?;
     let curve = Curve::read_from_db(k, ty, db, header.dim.unwrap_or(0), version)?;
     match curve.into_kind() {
         CurveKind::BSpline(mut b) => {
@@ -335,9 +342,17 @@ fn chamfer_of_db(kind: i64, sizes: [f64; 3]) -> Result<ChamferDefinition> {
     let [a, b, wedge] = sizes;
     let size = match kind {
         0 => ChamferSize::Distances([a, b]),
-        1 => ChamferSize::DistanceAngle { distance: a, angle: b },
+        1 => ChamferSize::DistanceAngle {
+            distance: a,
+            angle: b,
+        },
         2 => ChamferSize::Chord(a),
-        _ => return Err(SolidError::invalid_input(OP_READ, "a chamfer's sizes are two distances, a distance and an angle, or a chord")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP_READ,
+                "a chamfer's sizes are two distances, a distance and an angle, or a chord",
+            ))
+        }
     };
     ChamferDefinition::new(size, wedge)
 }
@@ -426,7 +441,10 @@ impl ProceduralBlend {
     ) -> Result<Self> {
         let order = input.order;
         if order > MAX_ORDER {
-            return Err(SolidError::invalid_input(OP_CREATE, "a section's order is 0 to 4"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a section's order is 0 to 4",
+            ));
         }
         // the chord is a chamfer: its sizes, of a constant pair of offsets (#2486)
         let chamfer_held = match (&input.chamfer, order, input.law) {
@@ -435,7 +453,10 @@ impl ProceduralBlend {
             _ => false,
         };
         if !chamfer_held {
-            return Err(SolidError::invalid_input(OP_CREATE, "a chord is a chamfer of two offsets its sizes give, and only a chord is"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a chord is a chamfer of two offsets its sizes give, and only a chord is",
+            ));
         }
         if order >= 2 && (input.law.is_some() || !thumbweight_is_valid(order, input.thumbweight)) {
             return Err(SolidError::invalid_input(
@@ -445,21 +466,33 @@ impl ProceduralBlend {
         }
         for side in input.sides {
             if side != 1.0 && side != -1.0 {
-                return Err(SolidError::invalid_input(OP_CREATE, "a support's side is +1 or -1"));
+                return Err(SolidError::invalid_input(
+                    OP_CREATE,
+                    "a support's side is +1 or -1",
+                ));
             }
         }
         if input.law.is_none() {
             for offset in input.offsets {
                 if !(offset.is_finite() && offset > 0.0) {
-                    return Err(SolidError::invalid_input(OP_CREATE, "the ball's radius is finite and positive"));
+                    return Err(SolidError::invalid_input(
+                        OP_CREATE,
+                        "the ball's radius is finite and positive",
+                    ));
                 }
             }
             if order == 1 && input.offsets[0] != input.offsets[1] {
-                return Err(SolidError::invalid_input(OP_CREATE, "a circle's ball has one radius"));
+                return Err(SolidError::invalid_input(
+                    OP_CREATE,
+                    "a circle's ball has one radius",
+                ));
             }
         }
         if !(input.bound.is_finite() && input.bound > 0.0) {
-            return Err(SolidError::invalid_input(OP_CREATE, "the net's bound is finite and positive"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "the net's bound is finite and positive",
+            ));
         }
         let mut depth = 1;
         for support in input.supports {
@@ -469,7 +502,10 @@ impl ProceduralBlend {
             }
         }
         if depth > BLEND_MAX_DEPTH {
-            return Err(SolidError::invalid_input(OP_CREATE, "blends nest at most 3 definitions deep"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "blends nest at most 3 definitions deep",
+            ));
         }
         let [s0, s1] = input.supports;
         let supports = [Box::new(s0.copy(k)?), Box::new(s1.copy(k)?)];
@@ -477,7 +513,11 @@ impl ProceduralBlend {
         let def = BlendDefinition {
             supports,
             sides: input.sides,
-            offsets: if input.law.is_none() { input.offsets } else { [0.0, 0.0] },
+            offsets: if input.law.is_none() {
+                input.offsets
+            } else {
+                [0.0, 0.0]
+            },
             law: input.law.map(copy_curve),
             order,
             thumbweight: if order >= 2 { input.thumbweight } else { 0.0 },
@@ -490,7 +530,10 @@ impl ProceduralBlend {
             swapped: false,
             identity: new_identity(),
         };
-        Ok(Self { net: net.copy(), def })
+        Ok(Self {
+            net: net.copy(),
+            def,
+        })
     }
 
     /// The net (the `SmBSplineSurface` base, whose evaluators the fork calls explicitly).
@@ -582,7 +625,11 @@ impl ProceduralBlend {
     #[must_use]
     pub fn definition_parameters(&self, uv: Point2) -> Point2 {
         let d = &self.def;
-        let (p, q) = if d.swapped { (uv.y, uv.x) } else { (uv.x, uv.y) };
+        let (p, q) = if d.swapped {
+            (uv.y, uv.x)
+        } else {
+            (uv.x, uv.y)
+        };
         Point2::new(d.map_a[0] + d.map_b[0] * p, d.map_a[1] + d.map_b[1] * q)
     }
 
@@ -591,7 +638,10 @@ impl ProceduralBlend {
     pub(crate) fn reparametrize_map(&mut self, u: bool, alpha: f64, beta: f64) {
         // u drives s unless swapped
         let idx = usize::from(u == self.def.swapped);
-        if let (Some(a), Some(b)) = (self.def.map_a.get_mut(idx), self.def.map_b.get(idx).copied()) {
+        if let (Some(a), Some(b)) = (
+            self.def.map_a.get_mut(idx),
+            self.def.map_b.get(idx).copied(),
+        ) {
             *a += b * alpha;
         }
         if let Some(b) = self.def.map_b.get_mut(idx) {
@@ -686,7 +736,10 @@ impl ProceduralBlend {
     /// takes a new identity (the kernel, which the surfaces' copies take, is not needed).
     #[must_use]
     pub fn copy(&self, _k: &Kernel) -> Self {
-        let mut c = Self { net: self.net.copy(), def: self.def.clone() };
+        let mut c = Self {
+            net: self.net.copy(),
+            def: self.def.clone(),
+        };
         c.renew();
         c
     }
@@ -699,14 +752,26 @@ impl ProceduralBlend {
     /// [`crate::surface::surface::MAX_GEOMETRY_NESTING`]).
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
         let [a, b] = &self.def.supports;
-        let supports = [Box::new(a.clone_for_evaluation_depth(depth)?), Box::new(b.clone_for_evaluation_depth(depth)?)];
-        Ok(Self { net: self.net.clone_exact(), def: self.def.with_supports(supports) })
+        let supports = [
+            Box::new(a.clone_for_evaluation_depth(depth)?),
+            Box::new(b.clone_for_evaluation_depth(depth)?),
+        ];
+        Ok(Self {
+            net: self.net.clone_exact(),
+            def: self.def.with_supports(supports),
+        })
     }
 
     /// An exact copy after the caller validated the geometry graph.
     pub(crate) fn clone_exact_bounded(&self) -> Self {
         let [a, b] = &self.def.supports;
-        Self { net: self.net.clone_exact(), def: self.def.with_supports([Box::new(a.clone_exact_bounded()), Box::new(b.clone_exact_bounded())]) }
+        Self {
+            net: self.net.clone_exact(),
+            def: self.def.with_supports([
+                Box::new(a.clone_exact_bounded()),
+                Box::new(b.clone_exact_bounded()),
+            ]),
+        }
     }
 
     /// The supports (for walks over the owned geometry).
@@ -729,7 +794,14 @@ impl ProceduralBlend {
     /// # Errors
     ///
     /// Those of [`crate::blend::fillet_section::definition::evaluate_definition`].
-    pub fn evaluate_definition(&self, k: &Kernel, s: f64, t: f64, highest_s: usize, highest_t: usize) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate_definition(
+        &self,
+        k: &Kernel,
+        s: f64,
+        t: f64,
+        highest_s: usize,
+        highest_t: usize,
+    ) -> Result<Vec<Vec<Vec3>>> {
         self.evaluate_definition_sided(k, s, t, highest_s, highest_t, false)
     }
 
@@ -741,8 +813,18 @@ impl ProceduralBlend {
     /// # Errors
     ///
     /// Those of [`crate::blend::fillet_section::definition::evaluate_definition`].
-    pub fn evaluate_definition_sided(&self, k: &Kernel, s: f64, t: f64, highest_s: usize, highest_t: usize, before: bool) -> Result<Vec<Vec<Vec3>>> {
-        crate::blend::fillet_section::definition::evaluate_definition(k, self, s, t, highest_s, highest_t, before)
+    pub fn evaluate_definition_sided(
+        &self,
+        k: &Kernel,
+        s: f64,
+        t: f64,
+        highest_s: usize,
+        highest_t: usize,
+        before: bool,
+    ) -> Result<Vec<Vec<Vec3>>> {
+        crate::blend::fillet_section::definition::evaluate_definition(
+            k, self, s, t, highest_s, highest_t, before,
+        )
     }
 
     /// `GetDefinitionMap` (c5b6bb7): the map's terms, `(s, t) = (a[0] + b[0] p,
@@ -767,13 +849,17 @@ impl ProceduralBlend {
     pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Self> {
         let ascii = db.file_type() == FileType::Ascii;
         let (order, swapped, has_law, values) = if ascii {
-            let st = db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_READ))?;
+            let st = db
+                .in_stream_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP_READ))?;
             let order = st.extract_ulong();
             let swapped = st.extract_int();
             let has_law = st.extract_int();
             db.go_to_next_line();
             let mut values = [0.0_f64; 10];
-            let st = db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_READ))?;
+            let st = db
+                .in_stream_mut()
+                .ok_or_else(|| SolidError::null_pointer(OP_READ))?;
             let mut read = true;
             for v in &mut values {
                 match st.extract_double() {
@@ -791,7 +877,10 @@ impl ProceduralBlend {
         } else {
             let order = db.read_long()?;
             if order < 0 {
-                return Err(SolidError::invalid_input(OP_READ, "a section's order is 1 to 4"));
+                return Err(SolidError::invalid_input(
+                    OP_READ,
+                    "a section's order is 1 to 4",
+                ));
             }
             let swapped = db.read_boolean()? != 0;
             let has_law = db.read_boolean()? != 0;
@@ -805,7 +894,9 @@ impl ProceduralBlend {
         // a chord's sizes (order 0, not the fork's, #2486): its kind, two sizes and wedge
         let chamfer = if order == 0 {
             let (kind, sizes) = if ascii {
-                let st = db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_READ))?;
+                let st = db
+                    .in_stream_mut()
+                    .ok_or_else(|| SolidError::null_pointer(OP_READ))?;
                 let kind = st.extract_int();
                 let mut sizes = [0.0_f64; 3];
                 let mut read = true;
@@ -840,7 +931,10 @@ impl ProceduralBlend {
             if ascii {
                 db.go_to_next_line();
             }
-            let ty = db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
+            let ty = db
+                .read_type(false)?
+                .type_code
+                .ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))?;
             supports.push(Surface::read_from_db(k, ty, db, version)?);
         }
         if ascii {
@@ -864,13 +958,24 @@ impl ProceduralBlend {
         };
         let net = BSplineSurface::read_from_db(db, version)?;
         if values.iter().any(|v| !v.is_finite()) {
-            return Err(SolidError::invalid_input(OP_READ, "its definition holds a number that is not finite"));
+            return Err(SolidError::invalid_input(
+                OP_READ,
+                "its definition holds a number that is not finite",
+            ));
         }
         let [side0, side1, r0, r1, thumbweight, bound, a0, b0, a1, b1] = values;
         if !(b0 != 0.0 && b1 != 0.0) {
-            return Err(SolidError::invalid_input(OP_READ, "its parametrization is singular"));
+            return Err(SolidError::invalid_input(
+                OP_READ,
+                "its parametrization is singular",
+            ));
         }
-        let (Some(s0), Some(s1), Some(seed0), Some(seed1)) = (supports.first(), supports.get(1), seeds.first(), seeds.get(1)) else {
+        let (Some(s0), Some(s1), Some(seed0), Some(seed1)) = (
+            supports.first(),
+            supports.get(1),
+            seeds.first(),
+            seeds.get(1),
+        ) else {
             return Err(SolidError::sm_err(OP_READ));
         };
         let input = BlendDefinitionInput {
@@ -886,7 +991,9 @@ impl ProceduralBlend {
             bound,
             chamfer,
         };
-        let mut blend = Self::create(k, &net, &input, |n, w| GnSectionFsg::is_valid(n as usize, w))?;
+        let mut blend = Self::create(k, &net, &input, |n, w| {
+            GnSectionFsg::is_valid(n as usize, w)
+        })?;
         blend.def.map_a = [a0, a1];
         blend.def.map_b = [b0, b1];
         blend.def.swapped = swapped;
@@ -914,7 +1021,12 @@ impl ProceduralBlend {
     ///
     /// Those of the supports' and the net's NURBS data.
     pub fn precision_floor(&self, k: &Kernel) -> Result<f64> {
-        crate::blend::fillet_section::recertify::precision_floor(k, self.supports(), self.def.order, &self.net)
+        crate::blend::fillet_section::recertify::precision_floor(
+            k,
+            self.supports(),
+            self.def.order,
+            &self.net,
+        )
     }
 
     /// Whether the net answers an evaluation on `k` (#2510): the innermost [`NetScope`]
@@ -944,27 +1056,47 @@ impl ProceduralBlend {
     ///
     /// `InvalidInput` for `only_upper_half` with different orders; those of the
     /// definition's and the net's evaluations.
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
         // the net, within its bound of S, where the caller's scope asks for no more (#2510)
         if self.evaluated_by_net(k) {
-            return self.net.evaluate(uv, highest_u_deriv, highest_v_deriv, flags);
+            return self
+                .net
+                .evaluate(uv, highest_u_deriv, highest_v_deriv, flags);
         }
         if flags.only_upper_half && highest_u_deriv != highest_v_deriv {
-            return Err(SolidError::invalid_input(OP_EVAL, "only the upper half needs equal orders"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "only the upper half needs equal orders",
+            ));
         }
         let mut s_uv = uv;
         let domain = self.net.natural_uv_domain();
         if !domain.contains_point(s_uv, 0.0) && !self.net.is_out_of_bounds_enabled() {
             s_uv = domain.clamp_point(s_uv);
         }
-        let simple = EvaluateFlags { only_upper_half: false, ..flags };
-        let mut d = self.evaluate_simple_definition(k, s_uv, highest_u_deriv, highest_v_deriv, simple)?;
+        let simple = EvaluateFlags {
+            only_upper_half: false,
+            ..flags
+        };
+        let mut d =
+            self.evaluate_simple_definition(k, s_uv, highest_u_deriv, highest_v_deriv, simple)?;
         if flags.non_zero_tangents && (highest_u_deriv >= 1 || highest_v_deriv >= 1) {
             let zero = EFF_ZERO * (1.0 + entry(&d, 0, 0).max_dimension());
             let u = highest_u_deriv >= 1 && entry(&d, 1, 0).length() < zero;
             let v = highest_v_deriv >= 1 && entry(&d, 0, 1).length() < zero;
             if u || v {
-                let net_flags = EvaluateFlags { only_upper_half: false, non_zero_tangents: true, ..flags };
+                let net_flags = EvaluateFlags {
+                    only_upper_half: false,
+                    non_zero_tangents: true,
+                    ..flags
+                };
                 let net = self.net.evaluate(s_uv, 1, 1, net_flags)?;
                 if u {
                     set_entry(&mut d, 1, 0, entry(&net, 1, 0));
@@ -1015,7 +1147,10 @@ impl ProceduralBlend {
         flags: EvaluateFlags,
     ) -> Result<Vec<Vec<Vec3>>> {
         if flags.only_upper_half && highest_u_deriv != highest_v_deriv {
-            return Err(SolidError::invalid_input(OP_EVAL_SIMPLE, "only the upper half needs equal orders"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL_SIMPLE,
+                "only the upper half needs equal orders",
+            ));
         }
         let mut s_uv = uv;
         let domain = self.net.natural_uv_domain();
@@ -1024,10 +1159,18 @@ impl ProceduralBlend {
         }
         let st = self.definition_parameters(s_uv);
         let swapped = self.def.swapped;
-        let (ls, lt) = if swapped { (highest_v_deriv, highest_u_deriv) } else { (highest_u_deriv, highest_v_deriv) };
+        let (ls, lt) = if swapped {
+            (highest_v_deriv, highest_u_deriv)
+        } else {
+            (highest_u_deriv, highest_v_deriv)
+        };
         // the side of s the partials are taken on: the upper interval of the parameter
         // driving s (FromLeft TRUE) is the side after s where s grows with it (c5b6bb7)
-        let upper = if swapped { flags.v_side == Side::Left } else { flags.u_side == Side::Left };
+        let upper = if swapped {
+            flags.v_side == Side::Left
+        } else {
+            flags.u_side == Side::Left
+        };
         let before = upper != (self.def.map_b[0] > 0.0);
         let sd = self.evaluate_definition_sided(k, st.x, st.y, ls, lt, before)?;
         let [b0, b1] = self.def.map_b;
@@ -1066,8 +1209,16 @@ impl ProceduralBlend {
     /// # Errors
     ///
     /// Those of the net's boxes.
-    pub fn calculate_bounding_box(&self, k: &Kernel, uv_domain: &Extent2d, req: &BoundingBoxRequest<'_>, this: &Surface) -> Result<BoundingBoxes> {
-        let mut r = self.net.calculate_bounding_box_of(k, uv_domain, req, Some(this))?;
+    pub fn calculate_bounding_box(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+        req: &BoundingBoxRequest<'_>,
+        this: &Surface,
+    ) -> Result<BoundingBoxes> {
+        let mut r = self
+            .net
+            .calculate_bounding_box_of(k, uv_domain, req, Some(this))?;
         if let Some(b) = r.normal.as_mut() {
             b.expand_absolute(self.def.bound);
         }
@@ -1086,10 +1237,21 @@ impl ProceduralBlend {
         let old = self.net.natural_uv_domain();
         self.net.reparameterize(new_domain)?;
         for c in 0..2 {
-            let (o0, o1) = if c == 0 { (old.min().x, old.max().x) } else { (old.min().y, old.max().y) };
-            let (n0, n1) = if c == 0 { (new_domain.min().x, new_domain.max().x) } else { (new_domain.min().y, new_domain.max().y) };
+            let (o0, o1) = if c == 0 {
+                (old.min().x, old.max().x)
+            } else {
+                (old.min().y, old.max().y)
+            };
+            let (n0, n1) = if c == 0 {
+                (new_domain.min().x, new_domain.max().x)
+            } else {
+                (new_domain.min().y, new_domain.max().y)
+            };
             if !(n1 != n0) {
-                return Err(SolidError::invalid_input(OP_REPARAM, "a domain of zero width"));
+                return Err(SolidError::invalid_input(
+                    OP_REPARAM,
+                    "a domain of zero width",
+                ));
             }
             // old = o0 + (new - n0) (o1 - o0) / (n1 - n0)
             let beta = (o1 - o0) / (n1 - n0);
@@ -1108,7 +1270,11 @@ impl ProceduralBlend {
         self.net.reverse(param)?;
         // old = min + max - new
         let u = param == SurfParamType::U;
-        let sum = if u { domain.min().x + domain.max().x } else { domain.min().y + domain.max().y };
+        let sum = if u {
+            domain.min().x + domain.max().x
+        } else {
+            domain.min().y + domain.max().y
+        };
         self.reparametrize_map(u, sum, -1.0);
         Ok(())
     }
@@ -1119,11 +1285,22 @@ impl ProceduralBlend {
     /// # Errors
     ///
     /// Those of the net's.
-    pub fn split_at(&self, _k: &Kernel, param: f64, surf_param: SurfParamType) -> Result<(Self, Self)> {
+    pub fn split_at(
+        &self,
+        _k: &Kernel,
+        param: f64,
+        surf_param: SurfParamType,
+    ) -> Result<(Self, Self)> {
         let (l, r) = self.net.split_at(param, surf_param)?;
-        let mut left = Self { net: l, def: self.def.clone() };
+        let mut left = Self {
+            net: l,
+            def: self.def.clone(),
+        };
         left.renew();
-        let mut right = Self { net: r, def: self.def.clone() };
+        let mut right = Self {
+            net: r,
+            def: self.def.clone(),
+        };
         right.renew();
         Ok((left, right))
     }
@@ -1155,7 +1332,13 @@ impl ProceduralBlend {
     ///
     /// `SM_ERR` for a scale that is not uniform and positive; those of the supports',
     /// the leader's, the law's and the net's transforms.
-    pub fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         self.transform_notifying_at_depth(k, rotate_n_move, scale, depth, &mut |_| Ok(()))
     }
 
@@ -1198,7 +1381,8 @@ impl ProceduralBlend {
         self.net.transform_notifying(rotate_n_move, scale, notify)?;
         // (#2388) the bound is taken in the round's own frame, which moves with it: it
         // scales, and takes in the motion's own rounding where the round now lies
-        self.def.bound = self.def.bound * factor + crate::blend::fillet_section::recertify::transform_rounding(&self.net)?;
+        self.def.bound = self.def.bound * factor
+            + crate::blend::fillet_section::recertify::transform_rounding(&self.net)?;
         Ok(())
     }
 }
@@ -1222,7 +1406,11 @@ pub fn recertify_faces(k: &Kernel, b: &crate::topology::Brep) -> Result<()> {
                 if e.is_cancelled() {
                     return e;
                 }
-                SolidError::Upstream { operation: OP_RECERTIFY, code: crate::error::SM_ERR, entity: Some(crate::error::EntityRef::Face(f)) }
+                SolidError::Upstream {
+                    operation: OP_RECERTIFY,
+                    code: crate::error::SM_ERR,
+                    entity: Some(crate::error::EntityRef::Face(f)),
+                }
             })?;
         }
     }
@@ -1306,7 +1494,13 @@ impl KeptDefinition {
     /// # Errors
     ///
     /// Those of the four motions.
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         match self {
             Self::Round(r) => r.transform(k, rotate_n_move, scale, depth),
             Self::Corner(c) => c.transform(k, rotate_n_move, scale, depth),
@@ -1460,7 +1654,10 @@ impl BlendDefinition {
 
 /// `d[i][j]`, zero outside.
 fn entry(d: &[Vec<Vec3>], i: usize, j: usize) -> Vec3 {
-    d.get(i).and_then(|row| row.get(j)).copied().unwrap_or(Vec3::ZERO)
+    d.get(i)
+        .and_then(|row| row.get(j))
+        .copied()
+        .unwrap_or(Vec3::ZERO)
 }
 
 /// Sets `d[i][j]` when it is inside.
@@ -1492,10 +1689,17 @@ mod tests {
     }
 
     fn line() -> BSplineCurve {
-        BSplineCurve::create_line_segment(3, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)).unwrap()
+        BSplineCurve::create_line_segment(3, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0))
+            .unwrap()
     }
 
-    fn blend(k: &Kernel, order: u32, sides: [f64; 2], offsets: [f64; 2], bound: f64) -> Result<ProceduralBlend> {
+    fn blend(
+        k: &Kernel,
+        order: u32,
+        sides: [f64; 2],
+        offsets: [f64; 2],
+        bound: f64,
+    ) -> Result<ProceduralBlend> {
         let s0 = Surface::from(square(0.0));
         let s1 = Surface::from(square(1.0));
         let (leader, seed0, seed1) = (line(), line(), line());
@@ -1528,7 +1732,12 @@ mod tests {
         assert!(blend(&k, 1, [1.0, 1.0], [2.0, 2.0], f64::INFINITY).is_err());
     }
 
-    fn chord(k: &Kernel, order: u32, offsets: [f64; 2], chamfer: Option<ChamferDefinition>) -> Result<ProceduralBlend> {
+    fn chord(
+        k: &Kernel,
+        order: u32,
+        offsets: [f64; 2],
+        chamfer: Option<ChamferDefinition>,
+    ) -> Result<ProceduralBlend> {
         let s0 = Surface::from(square(0.0));
         let s1 = Surface::from(square(1.0));
         let (leader, seed0, seed1) = (line(), line(), line());
@@ -1558,7 +1767,14 @@ mod tests {
         assert_eq!(pb.chamfer(), c.as_ref());
         // its sizes kept through a scale
         let mut scaled = pb.clone();
-        scaled.transform_at_depth(&k, &Axis2Placement::default(), Some(Vec3::new(2.0, 2.0, 2.0)), 0).unwrap();
+        scaled
+            .transform_at_depth(
+                &k,
+                &Axis2Placement::default(),
+                Some(Vec3::new(2.0, 2.0, 2.0)),
+                0,
+            )
+            .unwrap();
         let sc = scaled.chamfer().copied();
         assert_eq!(sc.map(|c| c.size), Some(ChamferSize::Distances([2.0, 4.0])));
         assert!(sc.is_some_and(|c| c.holds(scaled.def.offsets)));
@@ -1608,7 +1824,11 @@ mod tests {
         assert_eq!(b.definition_parameters(at), at);
         b.reverse(SurfParamType::U).unwrap();
         assert_eq!(b.definition_parameters(Point2::new(0.75, 0.75)), at);
-        b.reparameterize(&Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(2.0, 4.0))).unwrap();
+        b.reparameterize(&Extent2d::from_points(
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, 4.0),
+        ))
+        .unwrap();
         assert_eq!(b.definition_parameters(Point2::new(1.5, 3.0)), at);
         b.toggle_swap_uv_bit();
         assert_eq!(b.definition_parameters(Point2::new(3.0, 1.5)), at);
@@ -1637,8 +1857,14 @@ mod tests {
         assert!(!Arc::ptr_eq(&b.def.identity, &c.def.identity));
         assert!(b.same_definition(&k, &c).unwrap());
         let (l, r) = b.split_at(&k, 0.5, SurfParamType::U).unwrap();
-        assert_eq!(l.definition_parameters(Point2::new(0.25, 0.5)), Point2::new(0.25, 0.5));
-        assert_eq!(r.definition_parameters(Point2::new(0.75, 0.5)), Point2::new(0.75, 0.5));
+        assert_eq!(
+            l.definition_parameters(Point2::new(0.25, 0.5)),
+            Point2::new(0.25, 0.5)
+        );
+        assert_eq!(
+            r.definition_parameters(Point2::new(0.75, 0.5)),
+            Point2::new(0.75, 0.5)
+        );
     }
 
     #[test]
@@ -1691,7 +1917,9 @@ mod tests {
         }
         // the kernel-changing form restores the scope around it
         let mut k = k;
-        let inside = NetScope::within_mut(&mut k, bound, |k| (NetScope::tolerance(k), b.evaluate_point(k, uv).is_ok()));
+        let inside = NetScope::within_mut(&mut k, bound, |k| {
+            (NetScope::tolerance(k), b.evaluate_point(k, uv).is_ok())
+        });
         assert_eq!(inside, (bound, true));
         assert_eq!(NetScope::tolerance(&k), 0.0);
         assert!(NetScope::with_net(&k, || on_net(&k)));
@@ -1707,9 +1935,14 @@ mod tests {
         let pb = blend(&k, 1, [1.0, -1.0], [2.0, 2.0], 1e-6).unwrap();
         let net = pb.net().clone();
         let s = Surface::from(pb);
-        let got = crate::topology::brep::p3::with_nurb(&k, &s).unwrap().unwrap();
+        let got = crate::topology::brep::p3::with_nurb(&k, &s)
+            .unwrap()
+            .unwrap();
         assert!(matches!(got, std::borrow::Cow::Borrowed(_)));
         let uv = Point2::new(0.3, 0.4);
-        assert_eq!(got.evaluate_point(uv).unwrap(), net.evaluate_point(uv).unwrap());
+        assert_eq!(
+            got.evaluate_point(uv).unwrap(),
+            net.evaluate_point(uv).unwrap()
+        );
     }
 }

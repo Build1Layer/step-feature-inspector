@@ -108,7 +108,9 @@ use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{max4, EFF_ZERO_DEG, INFINITE_PARAMETER, PI, UNDEF_DOUBLE};
 use crate::surface::surface::p2::Surface;
-use crate::surface::volume::p1::{concat_evals_opt_in, is_kind_of as volume_is_kind_of, EvalOptions, Volume, VolumeKind};
+use crate::surface::volume::p1::{
+    concat_evals_opt_in, is_kind_of as volume_is_kind_of, EvalOptions, Volume, VolumeKind,
+};
 use crate::surface::volume::p2::ignore_read;
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType};
 
@@ -189,14 +191,20 @@ impl TwistVolume {
     /// `0` and minimum `SM_UNDEF_DOUBLE` (its member initializer).
     #[must_use]
     pub const fn new() -> Self {
-        Self { twist_period_dist: 0.0, period_min_dist: UNDEF_DOUBLE }
+        Self {
+            twist_period_dist: 0.0,
+            period_min_dist: UNDEF_DOUBLE,
+        }
     }
 
     /// A twist with the given members as stored, unchecked (the state
     /// `ReadFromDB` builds).
     #[must_use]
     pub const fn from_members(twist_period_dist: f64, period_min_dist: f64) -> Self {
-        Self { twist_period_dist, period_min_dist }
+        Self {
+            twist_period_dist,
+            period_min_dist,
+        }
     }
 
     /// The twist volume about the in-space line through `origin` along `axis`, the
@@ -207,7 +215,13 @@ impl TwistVolume {
     /// a mid direction not perpendicular to the axis is projected (or, when
     /// parallel, replaced).
     #[must_use]
-    pub fn create(origin: Point3, axis: Vec3, mid_dir: Vec3, twist_period_dist: f64, period_min_dist: f64) -> Volume {
+    pub fn create(
+        origin: Point3,
+        axis: Vec3,
+        mid_dir: Vec3,
+        twist_period_dist: f64,
+        period_min_dist: f64,
+    ) -> Volume {
         let mut twist = Self::from_members(twist_period_dist, period_min_dist);
 
         // check input - dPeriodMinDist >= SM_ZONE_TOL_3D
@@ -218,7 +232,11 @@ impl TwistVolume {
         // check input - Positive Definite TwistPeriodDistance
         if twist_period_dist.abs() < twist.period_min_dist {
             // do the best we can (upstream uses the argument, not the clamped member)
-            twist.twist_period_dist = if period_min_dist >= 0.0 { period_min_dist } else { -period_min_dist };
+            twist.twist_period_dist = if period_min_dist >= 0.0 {
+                period_min_dist
+            } else {
+                -period_min_dist
+            };
         }
 
         // unitize twist vectors
@@ -305,10 +323,19 @@ impl TwistVolume {
     ///
     /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) for `n > 3`; the next
     /// maps' failures.
-    pub fn evaluate(&self, volume: &Volume, param_point: Point3, n: usize, opts: &EvalOptions) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        volume: &Volume,
+        param_point: Point3,
+        n: usize,
+        opts: &EvalOptions,
+    ) -> Result<Vec<Vec3>> {
         // check input - limit the number of derivatives
         if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(OP_EVAL, "highest derivative above 3"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "highest derivative above 3",
+            ));
         }
         let n1 = n + 1;
         let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
@@ -336,26 +363,41 @@ impl TwistVolume {
         };
 
         // position
-        put(0, volume.twist_origin() + (cos * du + -sin * dv) * mid + (sin * du + cos * dv) * bin + dw * axis);
+        put(
+            0,
+            volume.twist_origin()
+                + (cos * du + -sin * dv) * mid
+                + (sin * du + cos * dv) * bin
+                + dw * axis,
+        );
 
         // 1st derivs
         if n >= 1 {
             put(sv(1, 0, 0), cos * mid + sin * bin);
             put(sv(0, 1, 0), -sin * mid + cos * bin);
-            put(sv(0, 0, 1), per * (-sin * du + -cos * dv) * mid + per * (cos * du + -sin * dv) * bin + axis);
+            put(
+                sv(0, 0, 1),
+                per * (-sin * du + -cos * dv) * mid + per * (cos * du + -sin * dv) * bin + axis,
+            );
             // NonZero 2nd derivs
             if n >= 2 {
                 let per2 = per * per;
                 put(sv(1, 0, 1), per * -sin * mid + per * cos * bin);
                 put(sv(0, 1, 1), per * -cos * mid + per * -sin * bin);
-                put(sv(0, 0, 2), per2 * (-cos * du + sin * dv) * mid + per2 * (-sin * du + -cos * dv) * bin);
+                put(
+                    sv(0, 0, 2),
+                    per2 * (-cos * du + sin * dv) * mid + per2 * (-sin * du + -cos * dv) * bin,
+                );
 
                 // NonZero 3rd derivs
                 if n >= 3 {
                     let per3 = per2 * per;
                     put(sv(1, 0, 2), per2 * -cos * mid + per2 * -sin * bin);
                     put(sv(0, 1, 2), per2 * sin * mid + per2 * -cos * bin);
-                    put(sv(0, 0, 3), per3 * (sin * du + cos * dv) * mid + per3 * (-cos * du + sin * dv) * bin);
+                    put(
+                        sv(0, 0, 3),
+                        per3 * (sin * du + cos * dv) * mid + per3 * (-cos * du + sin * dv) * bin,
+                    );
                 }
             }
         }
@@ -365,10 +407,18 @@ impl TwistVolume {
             Some(next) if opts.with_compounding => {
                 let position = d.first().copied().unwrap_or(Vec3::UNDEF);
                 // Map runs with compounding (its default)
-                let map_opts = EvalOptions { with_compounding: true, ..*opts };
+                let map_opts = EvalOptions {
+                    with_compounding: true,
+                    ..*opts
+                };
                 let next_derivs = next.map(position, n, &map_opts)?;
                 // Concatenate Evaluate(ParamPoint) = Next(Mid(ParamPoint))
-                concat_evals_opt_in(n, &d, &next_derivs, opts.fixes.volume_lift_third_derivative_terms)
+                concat_evals_opt_in(
+                    n,
+                    &d,
+                    &next_derivs,
+                    opts.fixes.volume_lift_third_derivative_terms,
+                )
             }
             _ => Ok(d),
         }
@@ -385,10 +435,18 @@ impl TwistVolume {
         self.evaluate_simple_impl(param_point, n, false)
     }
 
-    pub(crate) fn evaluate_simple_impl(&self, param_point: Point3, n: usize, fix_duw_sign: bool) -> Result<Vec<Vec3>> {
+    pub(crate) fn evaluate_simple_impl(
+        &self,
+        param_point: Point3,
+        n: usize,
+        fix_duw_sign: bool,
+    ) -> Result<Vec<Vec3>> {
         // check input - limit the number of derivatives
         if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(OP_EVAL_SIMPLE, "highest derivative above 3"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL_SIMPLE,
+                "highest derivative above 3",
+            ));
         }
         let n1 = n + 1;
         let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
@@ -418,7 +476,14 @@ impl TwistVolume {
         if n >= 1 {
             put(sv(1, 0, 0), Vec3::new(cos, sin, 0.0));
             put(sv(0, 1, 0), Vec3::new(-sin, cos, 0.0));
-            put(sv(0, 0, 1), Vec3::new(per * (-sin * du - cos * dv), per * (cos * du - sin * dv), 1.0));
+            put(
+                sv(0, 0, 1),
+                Vec3::new(
+                    per * (-sin * du - cos * dv),
+                    per * (cos * du - sin * dv),
+                    1.0,
+                ),
+            );
 
             // 2nd derivs (Duu, Duv, Dvv are zero)
             if n >= 2 {
@@ -426,14 +491,28 @@ impl TwistVolume {
                 let duw_y = if fix_duw_sign { per * cos } else { per * -cos };
                 put(sv(1, 0, 1), Vec3::new(per * -sin, duw_y, 0.0));
                 put(sv(0, 1, 1), Vec3::new(per * -cos, -per * sin, 0.0));
-                put(sv(0, 0, 2), Vec3::new(per2 * (-cos * du + sin * dv), per2 * (-sin * du + -cos * dv), 0.0));
+                put(
+                    sv(0, 0, 2),
+                    Vec3::new(
+                        per2 * (-cos * du + sin * dv),
+                        per2 * (-sin * du + -cos * dv),
+                        0.0,
+                    ),
+                );
 
                 // 3rd derivs (all but Duww, Dvww, Dwww are zero)
                 if n >= 3 {
                     let per3 = per2 * per;
                     put(sv(1, 0, 2), Vec3::new(per2 * -cos, per2 * -sin, 0.0));
                     put(sv(0, 1, 2), Vec3::new(per2 * sin, per2 * -cos, 0.0));
-                    put(sv(0, 0, 3), Vec3::new(per3 * (sin * du + cos * dv), per3 * (-cos * du + sin * dv), 0.0));
+                    put(
+                        sv(0, 0, 3),
+                        Vec3::new(
+                            per3 * (sin * du + cos * dv),
+                            per3 * (-cos * du + sin * dv),
+                            0.0,
+                        ),
+                    );
                 }
             }
         }
@@ -467,7 +546,10 @@ impl TwistVolume {
         if !param_box.any_bounds() {
             // return unbounded ProjSpace boxes
             let Some(b) = proj_box else {
-                return Err(SolidError::invalid_input(OP_BOX, "unbounded parameter box without a box output (upstream dereferences null)"));
+                return Err(SolidError::invalid_input(
+                    OP_BOX,
+                    "unbounded parameter box without a box output (upstream dereferences null)",
+                ));
             };
             b.set_unbounded();
             if let Some(pb) = proj_pseudo_box {
@@ -506,14 +588,29 @@ impl TwistVolume {
             // Make BBox contain an axis centered circle of Max Radius
             let max_rad = max4(rad1, rad2, rad3, rad4);
             // upstream ignores the status
-            let _ = s_proj_box.set_min_max_coords(-max_rad, -max_rad, param_box.w_min(), max_rad, max_rad, param_box.w_max());
+            let _ = s_proj_box.set_min_max_coords(
+                -max_rad,
+                -max_rad,
+                param_box.w_min(),
+                max_rad,
+                max_rad,
+                param_box.w_max(),
+            );
         } else {
             // build a bounding box that holds the 4 swept circular arcs of the UV square
             let mut proj_pt1 = Vec3::UNDEF;
             let mut proj_pt2 = Vec3::UNDEF;
 
             // Add the eight circle arc end points to ProjBox.
-            for (ii, (rad, ang)) in [(rad1, ang_rad1), (rad2, ang_rad2), (rad3, ang_rad3), (rad4, ang_rad4)].into_iter().enumerate() {
+            for (ii, (rad, ang)) in [
+                (rad1, ang_rad1),
+                (rad2, ang_rad2),
+                (rad3, ang_rad3),
+                (rad4, ang_rad4),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let theta_rad1 = theta_min_rad + ang;
                 let theta_rad2 = theta_max_rad + ang;
                 if ii == 0 {
@@ -532,7 +629,11 @@ impl TwistVolume {
                 s_proj_box.add_point(proj_pt2);
 
                 // internal arc extrema points; [-4pi -2pi]=>-2, [-2pi 0]=>-1, [0 2Pi]=>0, [2pi 4pi]=>1
-                let per_cnt = if theta_rad1 > 0.0 { trunc_long(theta_rad1 / two_pi) } else { trunc_long((theta_rad1 - two_pi) / two_pi) };
+                let per_cnt = if theta_rad1 > 0.0 {
+                    trunc_long(theta_rad1 / two_pi)
+                } else {
+                    trunc_long((theta_rad1 - two_pi) / two_pi)
+                };
                 let zero_rad = per_cnt * two_pi;
                 let rad_min = theta_rad1 - zero_rad; // in range:[0 2Pi] max:[2Pi]
                 let rad_max = theta_rad2 - zero_rad; // in range:[dRad0, dRad0+2Pi] Max:[4Pi]
@@ -586,12 +687,19 @@ impl TwistVolume {
         let sin = theta_rad.sin();
 
         // same as positive twist mapping but with the angle negated
-        vec![Vec3::new(cos * proj_point.x + -sin * proj_point.y, sin * proj_point.x + cos * proj_point.y, proj_point.z)]
+        vec![Vec3::new(
+            cos * proj_point.x + -sin * proj_point.y,
+            sin * proj_point.x + cos * proj_point.y,
+            proj_point.z,
+        )]
     }
 
     /// The exact inverse of `proj_point` (the single guess point).
     fn inverse(&self, proj_point: Point3) -> Point3 {
-        self.inv_evaluate_guess_point_simple(proj_point).first().copied().unwrap_or(Vec3::UNDEF)
+        self.inv_evaluate_guess_point_simple(proj_point)
+            .first()
+            .copied()
+            .unwrap_or(Vec3::UNDEF)
     }
 
     /// Sets `solution` to the single-value solution at the parameter point `p` of
@@ -697,13 +805,23 @@ impl TwistVolume {
     ///
     /// Those of the surface copy; [`SolidError::Unported`] from the surface or volume
     /// services.
-    pub fn make_exact_b_spline_1st_out_surface(&self, k: &Kernel, volume: &Volume, in_space: bool, input: &Surface) -> Result<Option<Surface>> {
+    pub fn make_exact_b_spline_1st_out_surface(
+        &self,
+        k: &Kernel,
+        volume: &Volume,
+        in_space: bool,
+        input: &Surface,
+    ) -> Result<Option<Surface>> {
         // locals: ParamSpace and InSpace Twist orientations
         let (param_origin, twist_origin) = (Vec3::ZERO, volume.twist_origin());
         let (param_axis, twist_axis) = (Vec3::Z, volume.twist_axis());
 
         // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_axis) = if in_space { (twist_origin, twist_axis) } else { (param_origin, param_axis) };
+        let (input_origin, input_axis) = if in_space {
+            (twist_origin, twist_axis)
+        } else {
+            (param_origin, param_axis)
+        };
 
         // locals
         let mut input_pt = Vec3::UNDEF;
@@ -731,8 +849,11 @@ impl TwistVolume {
                 let input_vec = input_pt - input_origin;
 
                 // no work - sample point not within twist domain
-                let is_in =
-                    if in_space { volume.is_point_in_in_space_domain(input_pt, true)?.0 } else { volume.is_point_in_param_domain(input_pt, true)? };
+                let is_in = if in_space {
+                    volume.is_point_in_in_space_domain(input_pt, true)?.0
+                } else {
+                    volume.is_point_in_param_domain(input_pt, true)?
+                };
                 if !is_in {
                     return Ok(None);
                 }
@@ -779,13 +900,23 @@ impl TwistVolume {
     ///
     /// Those of the curve copy (upstream dereferences the `NULL` a failed `Copy`
     /// leaves); [`SolidError::Unported`] from the curve or volume services.
-    pub fn make_exact_b_spline_1st_out_curve(&self, k: &Kernel, volume: &Volume, in_space: bool, input: &Curve) -> Result<Option<Curve>> {
+    pub fn make_exact_b_spline_1st_out_curve(
+        &self,
+        k: &Kernel,
+        volume: &Volume,
+        in_space: bool,
+        input: &Curve,
+    ) -> Result<Option<Curve>> {
         // locals: ParamSpace and InSpace Twist orientations
         let (param_origin, twist_origin) = (Vec3::ZERO, volume.twist_origin());
         let (param_axis, twist_axis) = (Vec3::Z, volume.twist_axis());
 
         // locals: making InputSpace either ParamSpace or InSpace
-        let (input_origin, input_axis) = if in_space { (twist_origin, twist_axis) } else { (param_origin, param_axis) };
+        let (input_origin, input_axis) = if in_space {
+            (twist_origin, twist_axis)
+        } else {
+            (param_origin, param_axis)
+        };
 
         // locals
         let approx_tol = approx_tol_3d(k, SmallTopoType::NormalSize);
@@ -805,8 +936,11 @@ impl TwistVolume {
             }
 
             // no work - sample point not within twist domain
-            let is_in =
-                if in_space { volume.is_point_in_in_space_domain(input_pt, true)?.0 } else { volume.is_point_in_param_domain(input_pt, true)? };
+            let is_in = if in_space {
+                volume.is_point_in_in_space_domain(input_pt, true)?.0
+            } else {
+                volume.is_point_in_param_domain(input_pt, true)?
+            };
             if !is_in {
                 return Ok(None);
             }
@@ -889,7 +1023,9 @@ impl TwistVolume {
             db.out_f64(self.twist_period_dist);
             db.out_str("TwistVolume Twist NeutralDistance \n");
             db.out_f64(self.period_min_dist);
-            db.out_str("TwistVolume SingularityTol: min legal distance from singularity at U = 0\n");
+            db.out_str(
+                "TwistVolume SingularityTol: min legal distance from singularity at U = 0\n",
+            );
         } else {
             db.write_double(self.twist_period_dist);
             db.write_double(self.period_min_dist);
@@ -979,21 +1115,39 @@ mod tests {
 
     #[test]
     fn create_repairs_input_and_evaluates_in_frame() {
-        let vol = TwistVolume::create(v(1.0, 2.0, 3.0), v(0.0, 0.0, 2.0), v(3.0, 0.0, 0.0), 8.0, 0.0);
-        let VolumeKind::Twist(t) = vol.kind() else { panic!("not a twist") };
+        let vol = TwistVolume::create(
+            v(1.0, 2.0, 3.0),
+            v(0.0, 0.0, 2.0),
+            v(3.0, 0.0, 0.0),
+            8.0,
+            0.0,
+        );
+        let VolumeKind::Twist(t) = vol.kind() else {
+            panic!("not a twist")
+        };
         assert_eq!(t.period_min_dist(), ZONE_TOL_3D);
         assert_eq!(t.twist_period_dist(), 8.0);
         assert!(close(vol.twist_axis(), v(0.0, 0.0, 1.0)));
         assert!(close(vol.twist_mid_dir(), v(1.0, 0.0, 0.0)));
         assert!(close(vol.twist_binormal(), v(0.0, 1.0, 0.0)));
         assert!(close(vol.twist_origin(), v(1.0, 2.0, 3.0)));
-        let d = t.evaluate(&vol, v(1.0, 0.0, 2.0), 3, &EvalOptions::default()).unwrap();
+        let d = t
+            .evaluate(&vol, v(1.0, 0.0, 2.0), 3, &EvalOptions::default())
+            .unwrap();
         assert!(close(d[0], v(1.0, 3.0, 5.0)));
         assert_eq!(d.len(), 64);
 
         // a tiny period becomes |min|, a parallel mid direction is replaced
-        let vol = TwistVolume::create(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, 0.0, 5.0), 0.0, -1.0);
-        let VolumeKind::Twist(t) = vol.kind() else { panic!("not a twist") };
+        let vol = TwistVolume::create(
+            v(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, 5.0),
+            0.0,
+            -1.0,
+        );
+        let VolumeKind::Twist(t) = vol.kind() else {
+            panic!("not a twist")
+        };
         assert_eq!(t.twist_period_dist(), 1.0);
         assert!(vol.twist_axis().dot(vol.twist_mid_dir()).abs() < 1e-12);
     }
@@ -1004,20 +1158,25 @@ mod tests {
         let mut b = Extent3d::new();
         // full turn: a circle of the largest corner radius
         let pb = Extent3d::from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 5.0);
-        t.evaluate_bounding_box_simple(&pb, Some(&mut b), None).unwrap();
+        t.evaluate_bounding_box_simple(&pb, Some(&mut b), None)
+            .unwrap();
         let r = 2f64.sqrt();
         assert!((b.u_max() - r).abs() < 1e-15 && (b.v_min() + r).abs() < 1e-15);
         // no rotation: the parameter box
         let pb = Extent3d::from_bounds(1.0, 1.0, 0.0, 2.0, 2.0, 0.0);
         let mut pseudo = PseudoBox::new();
-        t.evaluate_bounding_box_simple(&pb, Some(&mut b), Some(&mut pseudo)).unwrap();
+        t.evaluate_bounding_box_simple(&pb, Some(&mut b), Some(&mut pseudo))
+            .unwrap();
         assert!((b.u_min() - 1.0).abs() < 1e-12 && (b.v_max() - 2.0).abs() < 1e-12);
         // unbounded
         let mut un = Extent3d::new();
         un.set_unbounded();
-        t.evaluate_bounding_box_simple(&un, Some(&mut b), None).unwrap();
+        t.evaluate_bounding_box_simple(&un, Some(&mut b), None)
+            .unwrap();
         assert_eq!(b.u_max(), INFINITE_PARAMETER);
-        assert!(t.evaluate_bounding_box_simple(&un, None, Some(&mut pseudo)).is_err());
+        assert!(t
+            .evaluate_bounding_box_simple(&un, None, Some(&mut pseudo))
+            .is_err());
         assert!(t.evaluate_bounding_box_simple(&un, None, None).is_ok());
     }
 

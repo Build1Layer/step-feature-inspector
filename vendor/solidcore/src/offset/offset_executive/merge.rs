@@ -113,7 +113,13 @@ pub(crate) fn merge_offset(
     notifications: &mut OffsetNotifications<'_>,
 ) -> (Result<Brep>, Option<Brep>) {
     let Some(bodies) = notifications.merge_identities else {
-        return (Err(SolidError::invalid_input(OP, "a merging PiecewiseMerge needs the caller's merge identities")), Some(offset));
+        return (
+            Err(SolidError::invalid_input(
+                OP,
+                "a merging PiecewiseMerge needs the caller's merge identities",
+            )),
+            Some(offset),
+        );
     };
     // sNoSSI over the merge's surface identities, in the relation's own order
     let mut skip: Relation<ObjectRef, ObjectRef> = Relation::default();
@@ -141,10 +147,21 @@ pub(crate) fn merge_offset(
     // the temporary carries the reserved result key (allocate_offset_brep); check it
     // before the store takes the body
     if offset.key() != notifications.result_brep.key {
-        return (Err(SolidError::invalid_input(OP, "the offset temporary does not carry the reserved result key")), Some(offset));
+        return (
+            Err(SolidError::invalid_input(
+                OP,
+                "the offset temporary does not carry the reserved result key",
+            )),
+            Some(offset),
+        );
     }
     let mut next_handle = 0;
-    let mut store = SweepStore::new(&identities, &mut *notifications.records, &mut *notifications.attributes, &mut next_handle);
+    let mut store = SweepStore::new(
+        &identities,
+        &mut *notifications.records,
+        &mut *notifications.attributes,
+        &mut next_handle,
+    );
     let context = match store.register_kernel(kernel) {
         Ok(context) => context,
         Err(error) => return (Err(error), Some(offset)),
@@ -167,14 +184,22 @@ pub(crate) fn merge_offset(
         let merge_tol = store.brep(merged)?.tolerance();
         let angle_tol = 20.0 * PI / 180.0;
         let result =
-            store.with_merge(merged, merged, offset_id, merge_tol, angle_tol, |s, id| s.piecewise_merge_skipping(id, Some(&skip), true, true))?;
+            store.with_merge(merged, merged, offset_id, merge_tol, angle_tol, |s, id| {
+                s.piecewise_merge_skipping(id, Some(&skip), true, true)
+            })?;
         Ok((result, store.take_brep(result)?))
     })();
     // m_pOffsetBrep still exists here; the caller cleans it up
     let offset = store.take_brep(offset_id).ok();
     drop(store);
     let result = result.and_then(|(id, merged)| {
-        rename_merged_attributes(notifications.attributes, &merged, &|e| identities.topology(id, e), offset.as_ref(), notifications.result_key_of)?;
+        rename_merged_attributes(
+            notifications.attributes,
+            &merged,
+            &|e| identities.topology(id, e),
+            offset.as_ref(),
+            notifications.result_key_of,
+        )?;
         Ok(merged)
     });
     (result, offset)
@@ -193,10 +218,16 @@ fn rename_merged_attributes(
     offset: Option<&Brep>,
     result_key_of: &dyn Fn(EntityRef) -> ObjectRef,
 ) -> Result<()> {
-    let renamed: BTreeMap<ObjectKey, ObjectKey> =
-        super::attributes::live_entities(merged).into_iter().map(|e| (merged_key_of(e).key, result_key_of(e).key)).collect();
-    let gone: BTreeSet<ObjectKey> =
-        offset.map(super::attributes::live_entities).unwrap_or_default().into_iter().map(|e| result_key_of(e).key).collect();
+    let renamed: BTreeMap<ObjectKey, ObjectKey> = super::attributes::live_entities(merged)
+        .into_iter()
+        .map(|e| (merged_key_of(e).key, result_key_of(e).key))
+        .collect();
+    let gone: BTreeSet<ObjectKey> = offset
+        .map(super::attributes::live_entities)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| result_key_of(e).key)
+        .collect();
     attributes.retain_rekeyed(&|key| match renamed.get(&key) {
         Some(&new) => Some(new),
         None if gone.contains(&key) => None,

@@ -4,7 +4,7 @@
 //! [`from_parameters`](crate::surface::from_parameters), which it calls for the labels with
 //! parameters of their own.
 //!
-//! Not upstream: upstream fork's flat-array import of faces (a revolution's exact NURBS, a ball
+//! Not upstream: SolidCraft's flat-array import of faces (a revolution's exact NURBS, a ball
 //! patch on its net, an analytic face on its NURBS form, the recognition of revolutions and
 //! extruded circles as analytic surfaces), moved into the kernel (docs/layers.md §1).
 //!
@@ -79,30 +79,65 @@ pub struct FaceSurface {
 ///
 /// `InvalidInput` for a form that is not a spline, a ball patch without its form, or a
 /// revolution with no exact form; those of [`from_parameters`] and the constructors.
-pub fn face_surface(k: &Kernel, label: &Record, nurbs: Option<&Record>, domain: [[f64; 2]; 2], boundary: &[RecordCurve]) -> Result<FaceSurface> {
+pub fn face_surface(
+    k: &Kernel,
+    label: &Record,
+    nurbs: Option<&Record>,
+    domain: [[f64; 2]; 2],
+    boundary: &[RecordCurve],
+) -> Result<FaceSurface> {
     let bad = |reason: &'static str| SolidError::invalid_input(OP, reason);
     let Some(n) = nurbs else {
         return match label {
             Record::BallPatch { .. } => Err(bad("a ball patch without its NURBS form")),
             Record::PlacedRevolution { .. } => {
-                let (f, fdom) = form::surface(label, domain).ok_or_else(|| bad("a revolution with no exact NURBS form"))?;
+                let (f, fdom) = form::surface(label, domain)
+                    .ok_or_else(|| bad("a revolution with no exact NURBS form"))?;
                 let (net, uv_domain) = spline(k, &f, fdom)?;
-                Ok(FaceSurface { surface: recognised(k, net, &REVOLVED)?, uv_domain, trims: false, scale: [1.0, 1.0] })
+                Ok(FaceSurface {
+                    surface: recognised(k, net, &REVOLVED)?,
+                    uv_domain,
+                    trims: false,
+                    scale: [1.0, 1.0],
+                })
             }
             Record::RationalSpline { .. } => {
                 let (net, uv_domain) = spline(k, label, domain)?;
-                let surface = if extruded(&net) { recognised(k, net, &[SupportKind::Cylinder])? } else { Surface::from(net) };
-                Ok(FaceSurface { surface, uv_domain, trims: true, scale: [1.0, 1.0] })
+                let surface = if extruded(&net) {
+                    recognised(k, net, &[SupportKind::Cylinder])?
+                } else {
+                    Surface::from(net)
+                };
+                Ok(FaceSurface {
+                    surface,
+                    uv_domain,
+                    trims: true,
+                    scale: [1.0, 1.0],
+                })
             }
             Record::Spline { .. } => {
                 let (surface, uv_domain) = from_parameters(k, label, domain)?;
-                Ok(FaceSurface { surface, uv_domain, trims: true, scale: [1.0, 1.0] })
+                Ok(FaceSurface {
+                    surface,
+                    uv_domain,
+                    trims: true,
+                    scale: [1.0, 1.0],
+                })
             }
             Record::Plane { u_axis, v_axis, .. } => plane(k, label, domain, *u_axis, *v_axis, None),
-            Record::PlaneThrough { origin, u_point, v_point } => plane(k, label, domain, *u_point, *v_point, Some(*origin)),
+            Record::PlaneThrough {
+                origin,
+                u_point,
+                v_point,
+            } => plane(k, label, domain, *u_point, *v_point, Some(*origin)),
             _ => {
                 let (surface, uv_domain) = from_parameters(k, label, domain)?;
-                Ok(FaceSurface { surface, uv_domain, trims: false, scale: [1.0, 1.0] })
+                Ok(FaceSurface {
+                    surface,
+                    uv_domain,
+                    trims: false,
+                    scale: [1.0, 1.0],
+                })
             }
         };
     };
@@ -110,44 +145,84 @@ pub fn face_surface(k: &Kernel, label: &Record, nurbs: Option<&Record>, domain: 
     let surface = match label {
         Record::BallPatch { center, radius } => {
             let centre = Point3::new(center[0], center[1], center[2]);
-            let loop_on = boundary.iter().all(|c| sphere::curve_on_sphere(c, *center, *radius, sphere::ON_SPHERE_REL_TOL).is_ok());
+            let loop_on = boundary.iter().all(|c| {
+                sphere::curve_on_sphere(c, *center, *radius, sphere::ON_SPHERE_REL_TOL).is_ok()
+            });
             match loop_on.then(|| BallPatch::create_certified(&net, centre, *radius)) {
                 Some(Ok(b)) => Surface::from(b),
-                Some(Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. }))) => return Err(e),
+                Some(Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. }))) => {
+                    return Err(e)
+                }
                 // owner 22254: a label its form or its loop does not prove is dropped; the
                 // face is its exact NURBS
                 Some(Err(_)) | None => Surface::from(net),
             }
         }
         Record::PlacedRevolution { .. } => recognised(k, net, &REVOLVED)?,
-        Record::Cylinder { .. } | Record::Cone { .. } | Record::Sphere { .. } | Record::Torus { .. } => labelled(k, label, net)?,
+        Record::Cylinder { .. }
+        | Record::Cone { .. }
+        | Record::Sphere { .. }
+        | Record::Torus { .. } => labelled(k, label, net)?,
         _ => return Err(bad("a NURBS form is given for a cylinder, cone, sphere, torus, ball patch or revolution only")),
     };
-    Ok(FaceSurface { surface, uv_domain, trims: true, scale: [1.0, 1.0] })
+    Ok(FaceSurface {
+        surface,
+        uv_domain,
+        trims: true,
+        scale: [1.0, 1.0],
+    })
 }
 
 /// A plane label's surface ([`from_parameters`]), its record pcurves its trims scaled by its
 /// axes' scales ([`axis_scale`](crate::surface::from_parameters::axis_scale)): the axes `du`, `dv`, or `u_point - origin`, `v_point - origin` for a plane
 /// through three points.
-fn plane(k: &Kernel, label: &Record, domain: [[f64; 2]; 2], du: [f64; 3], dv: [f64; 3], through: Option<[f64; 3]>) -> Result<FaceSurface> {
+fn plane(
+    k: &Kernel,
+    label: &Record,
+    domain: [[f64; 2]; 2],
+    du: [f64; 3],
+    dv: [f64; 3],
+    through: Option<[f64; 3]>,
+) -> Result<FaceSurface> {
     let (surface, uv_domain) = from_parameters(k, label, domain)?;
     let o = through.unwrap_or([0.0; 3]);
-    let length = |a: [f64; 3]| crate::surface::from_parameters::axis_scale(Point3::new(a[0], a[1], a[2]) - Point3::new(o[0], o[1], o[2]));
-    Ok(FaceSurface { surface, uv_domain, trims: true, scale: [length(du), length(dv)] })
+    let length = |a: [f64; 3]| {
+        crate::surface::from_parameters::axis_scale(
+            Point3::new(a[0], a[1], a[2]) - Point3::new(o[0], o[1], o[2]),
+        )
+    };
+    Ok(FaceSurface {
+        surface,
+        uv_domain,
+        trims: true,
+        scale: [length(du), length(dv)],
+    })
 }
 
 /// The kinds a revolution may be, in the order they are tried.
-const REVOLVED: [SupportKind; 5] = [SupportKind::Plane, SupportKind::Cylinder, SupportKind::Cone, SupportKind::Sphere, SupportKind::Torus];
+const REVOLVED: [SupportKind; 5] = [
+    SupportKind::Plane,
+    SupportKind::Cylinder,
+    SupportKind::Cone,
+    SupportKind::Sphere,
+    SupportKind::Torus,
+];
 
 /// A spline record as the kernel's B-spline surface ([`from_parameters`]) and its box.
 fn spline(k: &Kernel, s: &Record, domain: [[f64; 2]; 2]) -> Result<(BSplineSurface, Extent2d)> {
     if !matches!(s, Record::Spline { .. } | Record::RationalSpline { .. }) {
-        return Err(SolidError::invalid_input(OP, "a NURBS form is not a spline"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a NURBS form is not a spline",
+        ));
     }
     let (surface, uv_domain) = from_parameters(k, s, domain)?;
     match surface.kind() {
         SurfaceKind::BSpline(b) => Ok((b.copy(), uv_domain)),
-        _ => Err(SolidError::invalid_input(OP, "a spline is not the kernel's B-spline")),
+        _ => Err(SolidError::invalid_input(
+            OP,
+            "a spline is not the kernel's B-spline",
+        )),
     }
 }
 
@@ -204,17 +279,40 @@ fn labelled(k: &Kernel, label: &Record, net: BSplineSurface) -> Result<Surface> 
 fn label_support(label: &Record) -> Option<AnalyticSupport> {
     let placement = |f: &crate::eval::Frame| {
         let v = |a: [f64; 3]| crate::geom::vector3d::Vec3::new(a[0], a[1], a[2]);
-        crate::geom::axis2_placement::Axis2Placement::from_stored(Point3::new(f.origin[0], f.origin[1], f.origin[2]), v(f.x_axis), v(f.y_axis))
+        crate::geom::axis2_placement::Axis2Placement::from_stored(
+            Point3::new(f.origin[0], f.origin[1], f.origin[2]),
+            v(f.x_axis),
+            v(f.y_axis),
+        )
     };
     Some(match label {
-        Record::Cylinder { frame, radius } => AnalyticSupport::Cylinder { placement: placement(frame), radius: *radius },
-        Record::Cone { frame, radius_at_origin, half_angle } => {
-            AnalyticSupport::Cone { placement: placement(frame), base_radius: *radius_at_origin, semi_angle_deg: half_angle.to_degrees() }
-        }
-        Record::Sphere { frame, radius } => AnalyticSupport::Sphere { placement: placement(frame), radius: *radius },
-        Record::Torus { frame, major_radius, minor_radius, .. } => {
-            AnalyticSupport::Torus { placement: placement(frame), major_radius: *major_radius, minor_radius: *minor_radius }
-        }
+        Record::Cylinder { frame, radius } => AnalyticSupport::Cylinder {
+            placement: placement(frame),
+            radius: *radius,
+        },
+        Record::Cone {
+            frame,
+            radius_at_origin,
+            half_angle,
+        } => AnalyticSupport::Cone {
+            placement: placement(frame),
+            base_radius: *radius_at_origin,
+            semi_angle_deg: half_angle.to_degrees(),
+        },
+        Record::Sphere { frame, radius } => AnalyticSupport::Sphere {
+            placement: placement(frame),
+            radius: *radius,
+        },
+        Record::Torus {
+            frame,
+            major_radius,
+            minor_radius,
+            ..
+        } => AnalyticSupport::Torus {
+            placement: placement(frame),
+            major_radius: *major_radius,
+            minor_radius: *minor_radius,
+        },
         _ => return None,
     })
 }
@@ -270,7 +368,10 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
     use crate::blend::fillet_section::station::as_b_spline;
     use crate::surface::implicit::AnalyticSupport as A;
     let bad = |reason: &'static str| SolidError::invalid_input(OP_BACK, reason);
-    let box_ = [[uv_domain.u_min(), uv_domain.u_max()], [uv_domain.v_min(), uv_domain.v_max()]];
+    let box_ = [
+        [uv_domain.u_min(), uv_domain.u_max()],
+        [uv_domain.v_min(), uv_domain.v_max()],
+    ];
     if let SurfaceKind::Plane(p) = s.kind_with_nurb(k)? {
         A::check(k, s)?;
         let (o, x, y) = p.position().canonical();
@@ -287,7 +388,11 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
             }
         };
         return Ok(RecordFace {
-            surface: Record::Plane { origin: [o.x, o.y, o.z], u_axis: [x.x, x.y, x.z], v_axis: [y.x, y.y, y.z] },
+            surface: Record::Plane {
+                origin: [o.x, o.y, o.z],
+                u_axis: [x.x, x.y, x.z],
+                v_axis: [y.x, y.y, y.z],
+            },
             nurbs: None,
             domain: [scaled(box_[0], sc.x), scaled(box_[1], sc.y)],
             scale: [sc.x, sc.y],
@@ -298,7 +403,11 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
         SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_) => {
             let frame = |p: &crate::geom::axis2_placement::Axis2Placement| {
                 let (o, x, y) = p.canonical();
-                crate::eval::Frame { origin: [o.x, o.y, o.z], x_axis: [x.x, x.y, x.z], y_axis: [y.x, y.y, y.z] }
+                crate::eval::Frame {
+                    origin: [o.x, o.y, o.z],
+                    x_axis: [x.x, x.y, x.z],
+                    y_axis: [y.x, y.y, y.z],
+                }
             };
             // The surface's own numbers, proved on its form (`lies_on` and the form's own
             // parametrisation), as [`face_surface`] reads the label back; numbers the form
@@ -307,20 +416,41 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
             let form = as_b_spline(k, s)?.ok_or_else(|| bad("the surface has no NURBS form"))?;
             let proved = match own.build(k, form.into_owned()) {
                 Ok(_) => Some(own),
-                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                    return Err(e)
+                }
                 Err(_) => None,
             };
             match proved {
                 None => None,
                 Some(proved) => match proved {
-                    A::Cylinder { placement, radius } => Some(Record::Cylinder { frame: frame(&placement), radius }),
-                    A::Cone { placement, base_radius, semi_angle_deg } => {
-                        Some(Record::Cone { frame: frame(&placement), radius_at_origin: base_radius, half_angle: semi_angle_deg.to_radians() })
-                    }
-                    A::Sphere { placement, radius } => Some(Record::Sphere { frame: frame(&placement), radius }),
-                    A::Torus { placement, major_radius, minor_radius } => {
-                        Some(Record::Torus { frame: frame(&placement), major_radius, minor_radius, tube_start: 0.0 })
-                    }
+                    A::Cylinder { placement, radius } => Some(Record::Cylinder {
+                        frame: frame(&placement),
+                        radius,
+                    }),
+                    A::Cone {
+                        placement,
+                        base_radius,
+                        semi_angle_deg,
+                    } => Some(Record::Cone {
+                        frame: frame(&placement),
+                        radius_at_origin: base_radius,
+                        half_angle: semi_angle_deg.to_radians(),
+                    }),
+                    A::Sphere { placement, radius } => Some(Record::Sphere {
+                        frame: frame(&placement),
+                        radius,
+                    }),
+                    A::Torus {
+                        placement,
+                        major_radius,
+                        minor_radius,
+                    } => Some(Record::Torus {
+                        frame: frame(&placement),
+                        major_radius,
+                        minor_radius,
+                        tube_start: 0.0,
+                    }),
                     A::Plane { .. } => return Err(bad("a plane read as another kind")),
                 },
             }
@@ -328,13 +458,26 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
         SurfaceKind::BallPatch(bp) => {
             let c = bp.centre();
             match BallPatch::create_certified(bp.net(), c, bp.radius()) {
-                Ok(_) => Some(Record::BallPatch { center: [c.x, c.y, c.z], radius: bp.radius() }),
-                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
+                Ok(_) => Some(Record::BallPatch {
+                    center: [c.x, c.y, c.z],
+                    radius: bp.radius(),
+                }),
+                Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                    return Err(e)
+                }
                 Err(_) => None,
             }
         }
-        SurfaceKind::BSpline(_) | SurfaceKind::SurfOfRevolution(_) | SurfaceKind::SurfOfExtrusion(_) | SurfaceKind::ProceduralBlend(_) => None,
-        _ => return Err(SolidError::Unsupported { operation: OP_BACK, reason: "a face surface with no NURBS form has no exact record" }),
+        SurfaceKind::BSpline(_)
+        | SurfaceKind::SurfOfRevolution(_)
+        | SurfaceKind::SurfOfExtrusion(_)
+        | SurfaceKind::ProceduralBlend(_) => None,
+        _ => {
+            return Err(SolidError::Unsupported {
+                operation: OP_BACK,
+                reason: "a face surface with no NURBS form has no exact record",
+            })
+        }
     };
     let form = as_b_spline(k, s)?.ok_or_else(|| bad("the surface has no NURBS form"))?;
     let nurbs = spline_record(&form)?;
@@ -352,28 +495,53 @@ pub fn record_face(k: &Kernel, s: &Surface, uv_domain: &Extent2d) -> Result<Reco
         };
         [snap(a), snap(b)]
     };
-    let domain = [onto(box_[0], natural.u_min(), natural.u_max()), onto(box_[1], natural.v_min(), natural.v_max())];
+    let domain = [
+        onto(box_[0], natural.u_min(), natural.u_max()),
+        onto(box_[1], natural.v_min(), natural.v_max()),
+    ];
     let (surface, nurbs) = match label {
         Some(l) => (l, Some(nurbs)),
         None => (nurbs, None),
     };
-    Ok(RecordFace { surface, nurbs, domain, scale: [1.0, 1.0], agrees: true })
+    Ok(RecordFace {
+        surface,
+        nurbs,
+        domain,
+        scale: [1.0, 1.0],
+        agrees: true,
+    })
 }
 
 /// A B-spline surface's NURBS as the record's spline (every weight 1) or rational spline
 /// (homogeneous points copied as NLib holds them), rows along u.
 fn spline_record(s: &BSplineSurface) -> Result<Record> {
     use crate::nurbs::math::NOW;
-    let nurb = s.gw_nurb().ok_or_else(|| SolidError::invalid_input(OP_BACK, "a B-spline without its NURB"))?;
+    let nurb = s
+        .gw_nurb()
+        .ok_or_else(|| SolidError::invalid_input(OP_BACK, "a B-spline without its NURB"))?;
     let (u_knots, v_knots) = (nurb.u_knots().to_vec(), nurb.v_knots().to_vec());
     let polynomial = nurb.rows().flatten().all(|p| p.w == NOW || p.w == 1.0);
     Ok(if polynomial {
-        Record::Spline { u_knots, v_knots, points: nurb.rows().map(|r| r.iter().map(|p| [p.x, p.y, p.z]).collect()).collect() }
+        Record::Spline {
+            u_knots,
+            v_knots,
+            points: nurb
+                .rows()
+                .map(|r| r.iter().map(|p| [p.x, p.y, p.z]).collect())
+                .collect(),
+        }
     } else {
         Record::RationalSpline {
             u_knots,
             v_knots,
-            homogeneous: nurb.rows().map(|r| r.iter().map(|p| [p.x, p.y, p.z, if p.w == NOW { 1.0 } else { p.w }]).collect()).collect(),
+            homogeneous: nurb
+                .rows()
+                .map(|r| {
+                    r.iter()
+                        .map(|p| [p.x, p.y, p.z, if p.w == NOW { 1.0 } else { p.w }])
+                        .collect()
+                })
+                .collect(),
         }
     })
 }

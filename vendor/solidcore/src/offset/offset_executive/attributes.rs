@@ -61,9 +61,18 @@ pub(crate) fn live_entities(b: &Brep) -> Vec<EntityRef> {
 /// # Errors
 /// [`SolidError::InvalidInput`] for an attribute list that names no object of the
 /// B-rep (a corrupt store), or a store that cannot grow.
-pub(crate) fn seed_attributes(source: &Brep, key_of: &dyn Fn(EntityRef) -> ObjectRef, store: &mut AttributeStore) -> Result<()> {
+pub(crate) fn seed_attributes(
+    source: &Brep,
+    key_of: &dyn Fn(EntityRef) -> ObjectRef,
+    store: &mut AttributeStore,
+) -> Result<()> {
     store.absorb(source.attribute_store().clone(), &|key| {
-        loopuse::entity_of_notify_key(key).map(|e| key_of(e).key).ok_or(SolidError::invalid_input(OP_SEED, "attribute list names no object"))
+        loopuse::entity_of_notify_key(key)
+            .map(|e| key_of(e).key)
+            .ok_or(SolidError::invalid_input(
+                OP_SEED,
+                "attribute list names no object",
+            ))
     })
 }
 
@@ -73,8 +82,15 @@ pub(crate) fn seed_attributes(source: &Brep, key_of: &dyn Fn(EntityRef) -> Objec
 ///
 /// # Errors
 /// None in practice.
-pub(crate) fn write_back_attributes(result: &mut Brep, key_of: &dyn Fn(EntityRef) -> ObjectRef, store: &AttributeStore) -> Result<()> {
-    let names: BTreeMap<ObjectKey, ObjectKey> = live_entities(result).into_iter().map(|e| (key_of(e).key, loopuse::notify_ref(e).key)).collect();
+pub(crate) fn write_back_attributes(
+    result: &mut Brep,
+    key_of: &dyn Fn(EntityRef) -> ObjectRef,
+    store: &AttributeStore,
+) -> Result<()> {
+    let names: BTreeMap<ObjectKey, ObjectKey> = live_entities(result)
+        .into_iter()
+        .map(|e| (key_of(e).key, loopuse::notify_ref(e).key))
+        .collect();
     let mut own = store.clone();
     own.retain_rekeyed(&|key| names.get(&key).copied())?;
     // a merge's `SM_AI_SURFACEMAP` belongs to the face's surface upstream
@@ -94,8 +110,16 @@ pub(crate) fn write_back_attributes(result: &mut Brep, key_of: &dyn Fn(EntityRef
 /// [`OffsetNotifications::original_key_of`]; every other result is the result arena,
 /// under [`OffsetNotifications::result_key_of`] (a merging `PiecewiseMerge`'s B-rep
 /// takes the result identities when it replaces the offset temporary).
-pub(crate) fn finish_attributes(result: &mut Brep, original_key: ObjectKey, notifications: &OffsetNotifications<'_>) -> Result<()> {
-    let key_of = if result.key() == original_key { notifications.original_key_of } else { notifications.result_key_of };
+pub(crate) fn finish_attributes(
+    result: &mut Brep,
+    original_key: ObjectKey,
+    notifications: &OffsetNotifications<'_>,
+) -> Result<()> {
+    let key_of = if result.key() == original_key {
+        notifications.original_key_of
+    } else {
+        notifications.result_key_of
+    };
     write_back_attributes(result, key_of, notifications.attributes)?;
     record_result_owners(result, key_of)
 }
@@ -118,7 +142,10 @@ pub(crate) fn finish_attributes(result: &mut Brep, original_key: ObjectKey, noti
 ///
 /// # Errors
 /// None in practice (every id comes from the B-rep's own arenas).
-pub(crate) fn record_result_owners(result: &mut Brep, key_of: &dyn Fn(EntityRef) -> ObjectRef) -> Result<()> {
+pub(crate) fn record_result_owners(
+    result: &mut Brep,
+    key_of: &dyn Fn(EntityRef) -> ObjectRef,
+) -> Result<()> {
     let mut recorded: Vec<(EntityRef, ObjectRef)> = Vec::new();
     let mut caller_named = false;
     let mut proven = |b: &Brep, e: EntityRef, owner: Option<ObjectRef>| {
@@ -139,7 +166,10 @@ pub(crate) fn record_result_owners(result: &mut Brep, key_of: &dyn Fn(EntityRef)
         proven(result, EntityRef::Edge(id), owner);
     }
     for (id, face) in result.faces().iter() {
-        let owner = face.surface.as_ref().and_then(crate::surface::surface::Surface::owner);
+        let owner = face
+            .surface
+            .as_ref()
+            .and_then(crate::surface::surface::Surface::owner);
         proven(result, EntityRef::Face(id), owner);
     }
     for (id, eu) in result.edgeuses().iter() {
@@ -188,7 +218,9 @@ fn type_and_index(entity: EntityRef) -> (i64, u32) {
 /// (bits 46-55: a merge-store body or a curve / source-list class), `kind` (bits
 /// 32-45: a type code or list index) and `index` (the low 32 bits).
 const fn key(space: u64, handle: u64, kind: u64, index: u32) -> ObjectKey {
-    ObjectKey(((space & 0x7f) << 56) | ((handle & 0x3ff) << 46) | ((kind & 0x3fff) << 32) | index as u64)
+    ObjectKey(
+        ((space & 0x7f) << 56) | ((handle & 0x3ff) << 46) | ((kind & 0x3fff) << 32) | index as u64,
+    )
 }
 
 /// The original arena's objects.
@@ -211,7 +243,10 @@ const SPACE_MERGE_LISTS: u64 = 8;
 
 fn topology_key(space: u64, handle: u64, entity: EntityRef) -> ObjectRef {
     let (type_code, index) = type_and_index(entity);
-    ObjectRef { key: key(space, handle, type_code.unsigned_abs(), index), type_code }
+    ObjectRef {
+        key: key(space, handle, type_code.unsigned_abs(), index),
+        type_code,
+    }
 }
 
 pub(crate) fn original_key(entity: EntityRef) -> ObjectRef {
@@ -227,7 +262,10 @@ pub(crate) fn copy_key(entity: EntityRef) -> ObjectRef {
 }
 
 fn curve_key(class: u64, edge: EdgeId, type_code: i64) -> ObjectRef {
-    ObjectRef { key: key(SPACE_CURVE, class, type_code.unsigned_abs(), edge.index()), type_code }
+    ObjectRef {
+        key: key(SPACE_CURVE, class, type_code.unsigned_abs(), edge.index()),
+        type_code,
+    }
 }
 
 pub(crate) fn original_curve(edge: EdgeId, type_code: i64) -> ObjectRef {
@@ -243,7 +281,10 @@ pub(crate) fn copy_curve(edge: EdgeId, type_code: i64) -> ObjectRef {
 }
 
 fn lists(class: u64, region: RegionId) -> [ObjectRef; 2] {
-    [0_u64, 1].map(|list| ObjectRef { key: key(SPACE_LISTS, class, list, region.index()), type_code: 0 })
+    [0_u64, 1].map(|list| ObjectRef {
+        key: key(SPACE_LISTS, class, list, region.index()),
+        type_code: 0,
+    })
 }
 
 pub(crate) fn source_lists(result: bool, region: RegionId) -> [ObjectRef; 2] {
@@ -262,17 +303,45 @@ impl SweepIdentities for SimpleIdentities {
         topology_key(SPACE_MERGE, u64::from(brep.index()), entity)
     }
     fn owned_auxiliary_objects(&self, brep: BrepId, model: &Brep) -> Vec<ObjectKey> {
-        model.edges().iter().filter_map(|(edge, e)| e.curve.as_ref().map(|c| self.curve(brep, edge, c).key)).collect()
+        model
+            .edges()
+            .iter()
+            .filter_map(|(edge, e)| e.curve.as_ref().map(|c| self.curve(brep, edge, c).key))
+            .collect()
     }
     fn curve(&self, brep: BrepId, edge: EdgeId, curve: &Curve) -> ObjectRef {
         let type_code = curve.type_code();
-        ObjectRef { key: key(SPACE_MERGE_CURVE, u64::from(brep.index()), type_code.unsigned_abs(), edge.index()), type_code }
+        ObjectRef {
+            key: key(
+                SPACE_MERGE_CURVE,
+                u64::from(brep.index()),
+                type_code.unsigned_abs(),
+                edge.index(),
+            ),
+            type_code,
+        }
     }
     fn new_curve(&self, brep: BrepId, edge: EdgeId, type_code: i64) -> Result<ObjectRef> {
-        Ok(ObjectRef { key: key(SPACE_MERGE_CURVE, u64::from(brep.index()), type_code.unsigned_abs(), edge.index()), type_code })
+        Ok(ObjectRef {
+            key: key(
+                SPACE_MERGE_CURVE,
+                u64::from(brep.index()),
+                type_code.unsigned_abs(),
+                edge.index(),
+            ),
+            type_code,
+        })
     }
     fn source_lists(&self, brep: BrepId, region: RegionId) -> Result<[ObjectRef; 2]> {
-        Ok([0_u64, 1].map(|list| ObjectRef { key: key(SPACE_MERGE_LISTS, u64::from(brep.index()), list, region.index()), type_code: 0 }))
+        Ok([0_u64, 1].map(|list| ObjectRef {
+            key: key(
+                SPACE_MERGE_LISTS,
+                u64::from(brep.index()),
+                list,
+                region.index(),
+            ),
+            type_code: 0,
+        }))
     }
 }
 
@@ -281,7 +350,10 @@ impl SweepIdentities for SimpleIdentities {
 pub(crate) fn simple_records(source: &Brep) -> NotifyRecords {
     let mut records = NotifyRecords::new();
     records.insert(source.key(), Topology::new());
-    records.insert(result_key(EntityRef::Brep(BrepId::from_index(0))).key, Topology::new());
+    records.insert(
+        result_key(EntityRef::Brep(BrepId::from_index(0))).key,
+        Topology::new(),
+    );
     for e in live_entities(source) {
         if !matches!(e, EntityRef::Loop(_)) {
             records.insert(original_key(e).key, Topology::new());

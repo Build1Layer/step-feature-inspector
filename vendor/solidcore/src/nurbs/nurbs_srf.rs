@@ -121,7 +121,13 @@ pub struct ConstantsRequest {
 
 impl ConstantsRequest {
     /// Every output.
-    pub const ALL: Self = Self { u_chord_height: true, v_chord_height: true, u_angle_deg: true, v_angle_deg: true, uv_chord_height: true };
+    pub const ALL: Self = Self {
+        u_chord_height: true,
+        v_chord_height: true,
+        u_angle_deg: true,
+        v_angle_deg: true,
+        uv_chord_height: true,
+    };
 }
 
 impl Default for ConstantsRequest {
@@ -399,7 +405,14 @@ pub fn compute_net_constants(
         let bounds = sur.parameter_bounds();
         let u_domain = Extent1d::from_min_max(bounds.ul, bounds.ur);
         let v_domain = Extent1d::from_min_max(bounds.vb, bounds.vt);
-        let eval = |du: f64, dv: f64| -> Result<Point3> { sur.eval(u_domain.evaluate(du), v_domain.evaluate(dv), Side::Left, Side::Left) };
+        let eval = |du: f64, dv: f64| -> Result<Point3> {
+            sur.eval(
+                u_domain.evaluate(du),
+                v_domain.evaluate(dv),
+                Side::Left,
+                Side::Left,
+            )
+        };
 
         // Test the two diagonals from [0, 0] to [1, 1] and from [0, 1] to [1, 0].
         for jj in 0..2_i32 {
@@ -454,7 +467,11 @@ pub fn compute_net_constants(
         // [cnt, m - cnt].
         for jj in 0..2 {
             let iii = 0;
-            let (jjj, je, dj): (usize, usize, isize) = if jj == 0 { (0, cnt, 1) } else { (m, m - cnt, -1) };
+            let (jjj, je, dj): (usize, usize, isize) = if jj == 0 {
+                (0, cnt, 1)
+            } else {
+                (m, m - cnt, -1)
+            };
             // `je - dj*itr` / `jjj + dj*itr` (unsigned arithmetic upstream).
             let col = |base: usize, sign: isize, itr: usize| -> Result<usize> {
                 let off = isize::try_from(itr).map_err(|_| oob(OP_NET))? * sign;
@@ -465,12 +482,20 @@ pub fn compute_net_constants(
             // diagonal.
             let line_pnt = pt(sur, iii, jjj)?;
             let last_point = pt(sur, cnt, je)?;
-            let mut line_vec = Vec3::new(last_point.x - line_pnt.x, last_point.y - line_pnt.y, last_point.z - line_pnt.z);
+            let mut line_vec = Vec3::new(
+                last_point.x - line_pnt.x,
+                last_point.y - line_pnt.y,
+                last_point.z - line_pnt.z,
+            );
             let mut itr = 1;
             while itr < cnt && line_vec.length_squared() < EFF_ZERO_SQ {
                 // If first and last point coincide try a middle point.
                 let try_point = pt(sur, cnt - itr, col(je, -dj, itr)?)?;
-                line_vec = Vec3::new(try_point.x - line_pnt.x, try_point.y - line_pnt.y, try_point.z - line_pnt.z);
+                line_vec = Vec3::new(
+                    try_point.x - line_pnt.x,
+                    try_point.y - line_pnt.y,
+                    try_point.z - line_pnt.z,
+                );
                 itr += 1;
             }
             // Skip singular diagonal curves.
@@ -497,7 +522,11 @@ pub fn compute_net_constants(
 /// (`sm_ComputeSurfConstants`); `eval` is the surface's point evaluator.
 ///
 /// Errors: the evaluator's errors.
-pub fn compute_surf_constants(eval: &mut PointEvaluator<'_>, uv_domain: &Extent2d, req: ConstantsRequest) -> Result<NetConstants> {
+pub fn compute_surf_constants(
+    eval: &mut PointEvaluator<'_>,
+    uv_domain: &Extent2d,
+    req: ConstantsRequest,
+) -> Result<NetConstants> {
     let mut acc = Acc::default();
     let mut at = |du: f64, dv: f64| eval(uv_domain.evaluate(du, dv));
 
@@ -690,13 +719,26 @@ fn storage_bytes(rows: usize, cols: usize, u_len: usize, v_len: usize) -> Option
 /// logical storage (net row headers and points, both knot arrays) exceeds
 /// [`limits::MAX_ALLOC_BYTES`], or the storage does not fit in memory (upstream:
 /// `smos_Calloc` returns `NULL`).
-pub fn allocate_nurb_surface(n: usize, m: usize, p: usize, q: usize, r: usize, s: usize) -> Result<Surface> {
-    let too_big = || SolidError::InvalidInput { operation: OP_ALLOC, reason: "index too large" };
+pub fn allocate_nurb_surface(
+    n: usize,
+    m: usize,
+    p: usize,
+    q: usize,
+    r: usize,
+    s: usize,
+) -> Result<Surface> {
+    let too_big = || SolidError::InvalidInput {
+        operation: OP_ALLOC,
+        reason: "index too large",
+    };
     let rows = n.checked_add(1).ok_or_else(too_big)?;
     let cols = m.checked_add(1).ok_or_else(too_big)?;
     let u_len = r.checked_add(1).ok_or_else(too_big)?;
     let v_len = s.checked_add(1).ok_or_else(too_big)?;
-    let no_memory = || SolidError::InvalidInput { operation: OP_ALLOC, reason: "storage too large for memory" };
+    let no_memory = || SolidError::InvalidInput {
+        operation: OP_ALLOC,
+        reason: "storage too large for memory",
+    };
     // upstream allocates the whole surface as one smos_Calloc block and returns NULL
     // (NERN) when that fails: bound the logical storage (row headers, points and both
     // knot arrays), then reserve (and release) a block of that size first, so an
@@ -705,7 +747,9 @@ pub fn allocate_nurb_surface(n: usize, m: usize, p: usize, q: usize, r: usize, s
     if !limits::fits::<u8>(total) {
         return Err(no_memory());
     }
-    Vec::<u8>::new().try_reserve_exact(total).map_err(|_| no_memory())?;
+    Vec::<u8>::new()
+        .try_reserve_exact(total)
+        .map_err(|_| no_memory())?;
     let filled = |len: usize, value: f64| -> Result<Vec<f64>> {
         let mut a = Vec::new();
         a.try_reserve_exact(len).map_err(|_| no_memory())?;
@@ -754,11 +798,16 @@ fn put1(a: &mut [f64], i: usize, x: f64) -> Result<()> {
 }
 
 fn at2(a: &Net, i: usize, j: usize) -> Result<CPoint> {
-    a.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| oob(OP_DECOMPOSE))
+    a.get(i)
+        .and_then(|row| row.get(j))
+        .copied()
+        .ok_or_else(|| oob(OP_DECOMPOSE))
 }
 
 fn put2(a: &mut Net, i: usize, j: usize, x: CPoint) -> Result<()> {
-    *a.get_mut(i).and_then(|row| row.get_mut(j)).ok_or_else(|| oob(OP_DECOMPOSE))? = x;
+    *a.get_mut(i)
+        .and_then(|row| row.get_mut(j))
+        .ok_or_else(|| oob(OP_DECOMPOSE))? = x;
     Ok(())
 }
 
@@ -777,7 +826,11 @@ fn patch_mut(patches: &mut [Patch], k: usize) -> Result<&mut Patch> {
     patches.get_mut(k).ok_or_else(|| oob(OP_DECOMPOSE))
 }
 
-fn next_net<'a>(patches: &'a mut [Patch], scratch: &'a mut Net, at: NextNet) -> Result<&'a mut Net> {
+fn next_net<'a>(
+    patches: &'a mut [Patch],
+    scratch: &'a mut Net,
+    at: NextNet,
+) -> Result<&'a mut Net> {
     match at {
         NextNet::Scratch => Ok(scratch),
         NextNet::Patch(k) => Ok(&mut patch_mut(patches, k)?.net),
@@ -786,7 +839,10 @@ fn next_net<'a>(patches: &'a mut [Patch], scratch: &'a mut Net, at: NextNet) -> 
 
 /// Upstream's `NL_QUIT` in [`decompose_srf`] (error flag without a number).
 fn quit() -> SolidError {
-    SolidError::InvalidInput { operation: OP_DECOMPOSE, reason: "knot vector has no non-zero span or more breakpoints than spans" }
+    SolidError::InvalidInput {
+        operation: OP_DECOMPOSE,
+        reason: "knot vector has no non-zero span or more breakpoints than spans",
+    }
 }
 
 /// Decomposes `sur` into its Bezier patches without knot refinement
@@ -809,7 +865,11 @@ pub fn decompose_srf(sur: &Surface) -> Result<Vec<Vec<Surface>>> {
     if nsu < 1 || nsv < 1 {
         return Err(quit());
     }
-    let blank = Patch { net: zeros(p + 1, q + 1), u: vec![0.0; 2 * p + 2], v: vec![0.0; 2 * q + 2] };
+    let blank = Patch {
+        net: zeros(p + 1, q + 1),
+        u: vec![0.0; 2 * p + 2],
+        v: vec![0.0; 2 * q + 2],
+    };
     let mut patches: Vec<Patch> = vec![blank; nsu * nsv];
     let mut scratch: Net = zeros(p + 1, m + 1);
     let mut nqw = NextNet::Scratch;
@@ -861,7 +921,12 @@ pub fn decompose_srf(sur: &Surface) -> Result<Vec<Vec<Surface>>> {
                 let mut j = p;
                 while j >= su {
                     for l in 0..=m {
-                        let c = CPoint::combine2(at1(&uals, j - su)?, at2(&bw, j, l)?, at1(&omus, j - su)?, at2(&bw, j - 1, l)?);
+                        let c = CPoint::combine2(
+                            at1(&uals, j - su)?,
+                            at2(&bw, j, l)?,
+                            at1(&omus, j - su)?,
+                            at2(&bw, j - 1, l)?,
+                        );
                         put2(&mut bw, j, l, c)?;
                     }
                     j -= 1;
@@ -930,7 +995,12 @@ pub fn decompose_srf(sur: &Surface) -> Result<Vec<Vec<Surface>>> {
                         let mut j = q;
                         while j >= sv {
                             for k in 0..=p {
-                                let c = CPoint::combine2(at1(&vals, j - sv)?, at2(qw, k, j)?, at1(&omvs, j - sv)?, at2(qw, k, j - 1)?);
+                                let c = CPoint::combine2(
+                                    at1(&vals, j - sv)?,
+                                    at2(qw, k, j)?,
+                                    at1(&omvs, j - sv)?,
+                                    at2(qw, k, j - 1)?,
+                                );
                                 put2(qw, k, j, c)?;
                             }
                             j -= 1;
@@ -1017,7 +1087,12 @@ pub fn split_srf(sur: &Surface, t: f64, dir: Direction) -> Result<(Surface, Surf
     let (kn, deg) = match dir {
         Direction::U => (knu, p),
         Direction::V => (knv, q),
-        Direction::UV => return Err(SolidError::InvalidInput { operation: OP_SPLIT, reason: "split direction must be U or V" }),
+        Direction::UV => {
+            return Err(SolidError::InvalidInput {
+                operation: OP_SPLIT,
+                reason: "split direction must be U or V",
+            })
+        }
     };
     if kn.is_end_param(t) {
         return Err(SolidError::nlib(OP_SPLIT, NlibCode::Parameter));
@@ -1074,7 +1149,9 @@ mod tests {
     }
 
     fn bicubic() -> Surface {
-        let net = grid(4, 3, |i, j| [i as f64, j as f64, ((i * j) % 3) as f64 * 0.5]);
+        let net = grid(4, 3, |i, j| {
+            [i as f64, j as f64, ((i * j) % 3) as f64 * 0.5]
+        });
         Surface::new(net, 3, 2, clamped(9, 3, &[0.4]), clamped(7, 2, &[0.5])).unwrap()
     }
 
@@ -1093,7 +1170,13 @@ mod tests {
     #[test]
     fn request_selects_outputs() {
         let s = bicubic();
-        let req = ConstantsRequest { u_chord_height: false, v_chord_height: true, u_angle_deg: true, v_angle_deg: false, uv_chord_height: false };
+        let req = ConstantsRequest {
+            u_chord_height: false,
+            v_chord_height: true,
+            u_angle_deg: true,
+            v_angle_deg: false,
+            uv_chord_height: false,
+        };
         let c = compute_net_constants(None, &s, 1e-9, req).unwrap();
         assert!(c.u_chord_height.is_none());
         assert!(c.v_chord_height.is_some());
@@ -1116,7 +1199,12 @@ mod tests {
     #[test]
     fn angle_length_diagnostic_uses_differences_not_positions() {
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let angles = ConstantsRequest { u_chord_height: false, v_chord_height: false, uv_chord_height: false, ..ConstantsRequest::ALL };
+        let angles = ConstantsRequest {
+            u_chord_height: false,
+            v_chord_height: false,
+            uv_chord_height: false,
+            ..ConstantsRequest::ALL
+        };
         for x in [0.0, 1e155] {
             let mut eval = |uv: Point2| Ok(Vec3::new(x, uv.x, uv.y));
             let c = compute_surf_constants(&mut eval, &dom, angles).unwrap();
@@ -1131,9 +1219,16 @@ mod tests {
         // turns the u-direction into zero and reports spurious 90-degree turns.
         assert_eq!((c.u_angle_deg, c.v_angle_deg), (Some(270.0), Some(0.0)));
 
-        let no_angles = ConstantsRequest { u_angle_deg: false, v_angle_deg: false, ..angles };
+        let no_angles = ConstantsRequest {
+            u_angle_deg: false,
+            v_angle_deg: false,
+            ..angles
+        };
         let c = compute_surf_constants(&mut eval, &dom, no_angles).unwrap();
-        assert!(!c.nonfinite_angle_length, "unrequested measurements must not run");
+        assert!(
+            !c.nonfinite_angle_length,
+            "unrequested measurements must not run"
+        );
     }
 
     #[test]
@@ -1141,7 +1236,13 @@ mod tests {
         let s = bicubic();
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let mut f = |uv: Point2| s.eval(uv.x, uv.y, Side::Left, Side::Left);
-        let a = compute_net_constants(Some((&mut f as &mut PointEvaluator<'_>, &dom)), &s, 1e-9, ConstantsRequest::ALL).unwrap();
+        let a = compute_net_constants(
+            Some((&mut f as &mut PointEvaluator<'_>, &dom)),
+            &s,
+            1e-9,
+            ConstantsRequest::ALL,
+        )
+        .unwrap();
         let mut g = |uv: Point2| s.eval(uv.x, uv.y, Side::Left, Side::Left);
         let b = compute_surf_constants(&mut g, &dom, ConstantsRequest::ALL).unwrap();
         assert_eq!(a, b);
@@ -1250,15 +1351,31 @@ mod tests {
         let cols = (limits::MAX_ALLOC_BYTES - fixed) / size_of::<CPoint>();
         // One column past the largest one-row surface that fits the logical budget.
         let err = allocate_nurb_surface(0, cols, 1, 1, 0, 0).unwrap_err();
-        assert!(matches!(err, SolidError::InvalidInput { operation: OP_ALLOC, reason: "storage too large for memory" }));
+        assert!(matches!(
+            err,
+            SolidError::InvalidInput {
+                operation: OP_ALLOC,
+                reason: "storage too large for memory",
+            }
+        ));
     }
 
     #[test]
     fn allocate_overflow_is_index_too_large() {
         let point_overflow = usize::MAX / 2 + 1;
-        for (n, m, r, s) in [(usize::MAX, 1, 0, 0), (0, point_overflow, 0, 0), (0, 0, usize::MAX - 1, usize::MAX - 1)] {
+        for (n, m, r, s) in [
+            (usize::MAX, 1, 0, 0),
+            (0, point_overflow, 0, 0),
+            (0, 0, usize::MAX - 1, usize::MAX - 1),
+        ] {
             let err = allocate_nurb_surface(n, m, 1, 1, r, s).unwrap_err();
-            assert!(matches!(err, SolidError::InvalidInput { operation: OP_ALLOC, reason: "index too large" }));
+            assert!(matches!(
+                err,
+                SolidError::InvalidInput {
+                    operation: OP_ALLOC,
+                    reason: "index too large",
+                }
+            ));
         }
     }
 }

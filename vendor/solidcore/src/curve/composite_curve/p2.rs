@@ -96,14 +96,16 @@ use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType, Inp
 use crate::topology::geometry_write::write_curve_at;
 
 use super::p1::{
-    convert_to_bspline_curves_indexed, create_corner, curve_classify_cached, insert_sorted_breaks, trim_first_break, trim_last_break, CompositeCurve,
-    CompositeCurveSegment, OffsetCornerType, OffsetMapAttribute, OrigCurveCaches,
+    convert_to_bspline_curves_indexed, create_corner, curve_classify_cached, insert_sorted_breaks,
+    trim_first_break, trim_last_break, CompositeCurve, CompositeCurveSegment, OffsetCornerType,
+    OffsetMapAttribute, OrigCurveCaches,
 };
 
 const OP_SEG_READ: &str = "curve::composite_curve::p2::CompositeCurveSegment::read_from_db";
 const OP_READ: &str = "curve::composite_curve::p2::CompositeCurve::read_from_db";
 const OP_BOW: &str = "curve::composite_curve::p2::check_bow_ties";
-const OP_OFFSETS: &str = "curve::composite_curve::p2::CompositeCurve::create_offsets_of_many_curves";
+const OP_OFFSETS: &str =
+    "curve::composite_curve::p2::CompositeCurve::create_offsets_of_many_curves";
 const OP_TRIM: &str = "curve::composite_curve::p2::CompositeCurve::intersect_and_trim_offsets";
 const OP_NURB: &str = "curve::composite_curve::p2::CompositeCurve::make_composite_nurb";
 
@@ -139,7 +141,14 @@ impl CompositeCurveSegment {
     /// segment of `curve` with transition `SM_CT_C0`, not owning its curve.
     #[must_use]
     pub const fn new(curve: Curve, same_sense: bool, gap_start: f64, gap_end: f64) -> Self {
-        Self { transition: ContinuityType::C0, same_sense, curve, gap_start, gap_end, owns_curve: false }
+        Self {
+            transition: ContinuityType::C0,
+            same_sense,
+            curve,
+            gap_start,
+            gap_end,
+            owns_curve: false,
+        }
     }
 
     /// `SmCompositeCurveSegment::ReadFromDB`: a segment (transition, sense, gaps and
@@ -152,7 +161,12 @@ impl CompositeCurveSegment {
     /// transition code outside `SmContinuityType` and a segment without a curve
     /// (upstream stores `NULL`).
     pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Self> {
-        let unreadable = || SolidError::invalid_input(OP_SEG_READ, "unreadable segment field (upstream reads an uninitialised value)");
+        let unreadable = || {
+            SolidError::invalid_input(
+                OP_SEG_READ,
+                "unreadable segment field (upstream reads an uninitialised value)",
+            )
+        };
 
         // locals
         let transition_code: u64;
@@ -193,7 +207,10 @@ impl CompositeCurveSegment {
             db.go_to_next_line();
         }
         if has_curve == 0 {
-            return Err(SolidError::invalid_input(OP_SEG_READ, "segment without a curve (upstream stores NULL)"));
+            return Err(SolidError::invalid_input(
+                OP_SEG_READ,
+                "segment without a curve (upstream stores NULL)",
+            ));
         }
         let header = db.read_type(true)?;
         let parent_type = header.type_code.unwrap_or(0);
@@ -201,9 +218,17 @@ impl CompositeCurveSegment {
         let curve = Curve::read_from_db(k, parent_type, db, parent_dim, version)?;
 
         // load object
-        let transition = continuity_from_code(transition_code)
-            .ok_or_else(|| SolidError::invalid_input(OP_SEG_READ, "transition code outside SmContinuityType"))?;
-        Ok(Self { transition, same_sense: same_sense != 0, curve, gap_start, gap_end, owns_curve: true })
+        let transition = continuity_from_code(transition_code).ok_or_else(|| {
+            SolidError::invalid_input(OP_SEG_READ, "transition code outside SmContinuityType")
+        })?;
+        Ok(Self {
+            transition,
+            same_sense: same_sense != 0,
+            curve,
+            gap_start,
+            gap_end,
+            owns_curve: true,
+        })
     }
 
     /// `SmCompositeCurveSegment::WriteToDB`, the record
@@ -304,14 +329,28 @@ fn put_cache(
 
 /// The distance of the closest point of `orig` to `point` (`GlobalPointSolve`
 /// minimising over the natural interval within `tol`, best solution), if any.
-fn closest_distance(k: &Kernel, orig: &Curve, index: usize, point: Point3, tol: f64) -> Result<Option<f64>> {
+fn closest_distance(
+    k: &Kernel,
+    orig: &Curve,
+    index: usize,
+    point: Point3,
+    tol: f64,
+) -> Result<Option<f64>> {
     let oi = orig.natural_interval();
     let opts = GlobalPointSolveOptions {
         handle: Some(PieceHandle(index, false, oi)),
         analytic_handle: Some(PieceHandle(index, true, oi)),
         ..GlobalPointSolveOptions::default()
     };
-    let sols = orig.global_point_solve(k, &oi, SolverOperation::Minimize, point, tol, SolutionRequested::Single, &opts)?;
+    let sols = orig.global_point_solve(
+        k,
+        &oi,
+        SolverOperation::Minimize,
+        point,
+        tol,
+        SolutionRequested::Single,
+        &opts,
+    )?;
     Ok(sols.get(0).map(|s| s.start.solution_value))
 }
 
@@ -343,7 +382,10 @@ pub fn check_bow_ties(
 
     // composite curve start and end points
     let (Some(start_curve), Some(end_curve)) = (orig_curves.first(), orig_curves.last()) else {
-        return Err(SolidError::invalid_input(OP_BOW, "no original curves (upstream reads crOrigCurves[0])"));
+        return Err(SolidError::invalid_input(
+            OP_BOW,
+            "no original curves (upstream reads crOrigCurves[0])",
+        ));
     };
     let start_ivl = start_curve.natural_interval();
     let end_ivl = end_curve.natural_interval();
@@ -359,8 +401,11 @@ pub fn check_bow_ties(
     let cutoff = offset_distance * (1.0 - EFF_ZERO);
 
     // Check start point.
-    let first = offsets.first().ok_or_else(|| SolidError::invalid_input(OP_BOW, "no offsets (upstream reads crOffsets[0])"))?;
-    let start_offset_pt = ignored(first.evaluate_point(k, first.natural_interval().min()))?.unwrap_or(Vec3::UNDEF);
+    let first = offsets.first().ok_or_else(|| {
+        SolidError::invalid_input(OP_BOW, "no offsets (upstream reads crOffsets[0])")
+    })?;
+    let start_offset_pt =
+        ignored(first.evaluate_point(k, first.natural_interval().min()))?.unwrap_or(Vec3::UNDEF);
 
     // for every original curve - check for curves closer than the cutoff to the point
     for (ii, orig) in orig_curves.iter().enumerate() {
@@ -376,8 +421,14 @@ pub fn check_bow_ties(
     let last = num_orig
         .checked_sub(1)
         .and_then(|i| offsets.get(i))
-        .ok_or_else(|| SolidError::invalid_input(OP_BOW, "fewer offsets than original curves (upstream reads past crOffsets)"))?;
-    let end_offset_pt = ignored(last.evaluate_point(k, last.natural_interval().max()))?.unwrap_or(Vec3::UNDEF);
+        .ok_or_else(|| {
+            SolidError::invalid_input(
+                OP_BOW,
+                "fewer offsets than original curves (upstream reads past crOffsets)",
+            )
+        })?;
+    let end_offset_pt =
+        ignored(last.evaluate_point(k, last.natural_interval().max()))?.unwrap_or(Vec3::UNDEF);
 
     for (ii, orig) in orig_curves.iter().enumerate() {
         if let Some(d) = closest_distance(k, orig, ii, end_offset_pt, xsect_tol_3d)? {
@@ -398,7 +449,13 @@ pub fn check_bow_ties(
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the property analyses.
-pub fn fix_bow_tie(k: &Kernel, offset_curve: &Curve, points: &[Point3], offset_distance: f64, breaks: &mut Vec<f64>) -> Result<()> {
+pub fn fix_bow_tie(
+    k: &Kernel,
+    offset_curve: &Curve,
+    points: &[Point3],
+    offset_distance: f64,
+    breaks: &mut Vec<f64>,
+) -> Result<()> {
     // no work - no test points
     if points.is_empty() {
         return Ok(());
@@ -415,8 +472,14 @@ pub fn fix_bow_tie(k: &Kernel, offset_curve: &Curve, points: &[Point3], offset_d
             want_comb: false,
             handle: Some(PieceHandle(0, false, ivl)),
         };
-        let sols = ignored(offset_curve.global_property_analysis(k, &ivl, CurvePropertyType::DistanceToPoint, EFF_ZERO, &opts))?
-            .map_or_else(SolutionArray::new, |a| a.solutions);
+        let sols = ignored(offset_curve.global_property_analysis(
+            k,
+            &ivl,
+            CurvePropertyType::DistanceToPoint,
+            EFF_ZERO,
+            &opts,
+        ))?
+        .map_or_else(SolutionArray::new, |a| a.solutions);
 
         // for every solution
         for jj in 0..sols.len() {
@@ -444,7 +507,10 @@ impl OffsetPiece {
     /// The piece copied ([`Curve::copy`], the attribute through
     /// [`OffsetMapAttribute::make_copy`]).
     fn copy(&self, k: &Kernel) -> Result<Self> {
-        Ok(Self { curve: self.curve.copy(k)?, attribute: self.attribute.as_ref().map(OffsetMapAttribute::make_copy) })
+        Ok(Self {
+            curve: self.curve.copy(k)?,
+            attribute: self.attribute.as_ref().map(OffsetMapAttribute::make_copy),
+        })
     }
 }
 
@@ -497,7 +563,16 @@ pub struct TrimmedOffsets {
 /// The offset map attribute of a corner of composite `comp` between its original
 /// curves `curve` and `other`.
 fn corner_attribute(comp: usize, curve: usize, other: usize) -> OffsetMapAttribute {
-    OffsetMapAttribute::new(attribute::ids::OFFSETMAP, true, false, comp as u64, curve as u64, other as u64, None, 0.0)
+    OffsetMapAttribute::new(
+        attribute::ids::OFFSETMAP,
+        true,
+        false,
+        comp as u64,
+        curve as u64,
+        other as u64,
+        None,
+        0.0,
+    )
 }
 
 /// The ends of the original curves meeting at a corner of composite `comp`.
@@ -529,8 +604,22 @@ fn add_corner(
     let tol = p.xsect_tol_3d;
 
     // build offset curves again, just in case, because degenerate offset curves were not saved
-    let prev_off = Curve::from(OffsetCurve::new(3, site.prev.clone(), site.prev_ivl, p.plane_normal, signed_distance, false)?);
-    let curr_off = Curve::from(OffsetCurve::new(3, site.this.clone(), site.this_ivl, p.plane_normal, signed_distance, false)?);
+    let prev_off = Curve::from(OffsetCurve::new(
+        3,
+        site.prev.clone(),
+        site.prev_ivl,
+        p.plane_normal,
+        signed_distance,
+        false,
+    )?);
+    let curr_off = Curve::from(OffsetCurve::new(
+        3,
+        site.this.clone(),
+        site.this_ivl,
+        p.plane_normal,
+        signed_distance,
+        false,
+    )?);
 
     // get offset curveEnd positions and tangents
     let pv1 = prev_off.evaluate(k, site.prev_ivl.max(), 1, true, true)?;
@@ -589,23 +678,35 @@ fn add_corner(
 
         if let Some(b) = bsc {
             // remember the parent curve in an attribute and add the curve to the offsets
-            offsets.push(OffsetPiece { curve: Curve::from(b), attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)) });
+            offsets.push(OffsetPiece {
+                curve: Curve::from(b),
+                attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)),
+            });
         }
     }
 
     // If pCorner1 is good, use it
     if let (false, Some(c)) = (c1_degenerate, cc.curve1) {
-        offsets.push(OffsetPiece { curve: c, attribute: Some(corner_attribute(site.comp, site.prev_idx, site.this_idx)) });
+        offsets.push(OffsetPiece {
+            curve: c,
+            attribute: Some(corner_attribute(site.comp, site.prev_idx, site.this_idx)),
+        });
     }
 
     // when given pCorner2
     if let (false, Some(c)) = (c2_degenerate, cc.curve2) {
-        offsets.push(OffsetPiece { curve: c, attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)) });
+        offsets.push(OffsetPiece {
+            curve: c,
+            attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)),
+        });
     }
 
     // when given pCorner3
     if let (false, Some(c)) = (c3_degenerate, cc.curve3) {
-        offsets.push(OffsetPiece { curve: c, attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)) });
+        offsets.push(OffsetPiece {
+            curve: c,
+            attribute: Some(corner_attribute(site.comp, site.this_idx, site.prev_idx)),
+        });
     }
     Ok(())
 }
@@ -624,7 +725,14 @@ fn raw_offset(
     seg: usize,
     originator: ObjectRef,
 ) -> Result<Option<OffsetPiece>> {
-    let off = Curve::from(OffsetCurve::new(3, base.clone(), ivl, p.plane_normal, signed_distance, false)?);
+    let off = Curve::from(OffsetCurve::new(
+        3,
+        base.clone(),
+        ivl,
+        p.plane_normal,
+        signed_distance,
+        false,
+    )?);
 
     // discard degenerate offsets
     if off.is_degenerate(k, EFF_ZERO, None)? && p.trim_results {
@@ -634,7 +742,16 @@ fn raw_offset(
     // tag the offset curve with a OffsetMapAttribute so that the offset remembers its parent curve.
     Ok(Some(OffsetPiece {
         curve: off,
-        attribute: Some(OffsetMapAttribute::new(attribute::ids::OFFSETMAP, false, left, comp as u64, seg as u64, 0, Some(originator), 0.0)),
+        attribute: Some(OffsetMapAttribute::new(
+            attribute::ids::OFFSETMAP,
+            false,
+            left,
+            comp as u64,
+            seg as u64,
+            0,
+            Some(originator),
+            0.0,
+        )),
     }))
 }
 
@@ -648,7 +765,12 @@ impl CompositeCurve {
     /// remaining input cannot hold (`SM_UNDEF_ULONG` when unreadable) and a segment
     /// that fails to read (upstream leaves a `NULL` segment curve);
     /// [`SolidError::Unported`] from the segment curves' readers.
-    pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, dim: u64, version: u64) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        db: &mut DatabaseReader,
+        dim: u64,
+        version: u64,
+    ) -> Result<Self> {
         // init output object
         let mut num_segments = UNDEF_ULONG;
         let mut closed = 0;
@@ -671,7 +793,9 @@ impl CompositeCurve {
         // Bound the segment count (a segment takes at least 32 binary bytes, or one
         // ASCII character per field). Upstream preallocates the array; we grow it as
         // segments are read, since a segment is far larger in memory than on disk.
-        let n = usize::try_from(num_segments).map_err(|_| SolidError::invalid_input(OP_READ, "segment count exceeds the remaining input"))?;
+        let n = usize::try_from(num_segments).map_err(|_| {
+            SolidError::invalid_input(OP_READ, "segment count exceeds the remaining input")
+        })?;
         db.ensure_available(n, if ascii { 3 } else { 32 }, OP_READ)?;
         let mut segments = Vec::new();
 
@@ -680,11 +804,20 @@ impl CompositeCurve {
             match CompositeCurveSegment::read_from_db(k, db, version) {
                 Ok(s) => segments.push(s),
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                Err(_) => return Err(SolidError::invalid_input(OP_READ, "segment failed to read (upstream leaves a NULL segment curve)")),
+                Err(_) => {
+                    return Err(SolidError::invalid_input(
+                        OP_READ,
+                        "segment failed to read (upstream leaves a NULL segment curve)",
+                    ))
+                }
             }
         }
 
-        Ok(Self { dim, segments, closed: closed != 0 })
+        Ok(Self {
+            dim,
+            segments,
+            closed: closed != 0,
+        })
     }
 
     /// `SmCompositeCurve::WriteToDB`, the record [`CompositeCurve::read_from_db`]
@@ -735,7 +868,12 @@ impl CompositeCurve {
                 CurveKind::Ellipse(e) => e.base().copy(),
                 CurveKind::Hyperbola(h) => h.base().copy(),
                 CurveKind::Parabola(p) => p.base().copy(),
-                _ => return Err(SolidError::invalid_input(OP_NURB, "segment is not an SmBSplineCurve (upstream joins NULL)")),
+                _ => {
+                    return Err(SolidError::invalid_input(
+                        OP_NURB,
+                        "segment is not an SmBSplineCurve (upstream joins NULL)",
+                    ))
+                }
             };
             bsplines.push(b);
             senses.push(s.same_sense);
@@ -760,7 +898,12 @@ impl CompositeCurve {
     /// # Errors
     ///
     /// Those of [`Self::create_offsets_of_many_curves`].
-    pub fn create_trimmed_offsets(&self, k: &Kernel, direction: OffsetDirection, params: &OffsetParams) -> Result<Vec<OffsetPiece>> {
+    pub fn create_trimmed_offsets(
+        &self,
+        k: &Kernel,
+        direction: OffsetDirection,
+        params: &OffsetParams,
+    ) -> Result<Vec<OffsetPiece>> {
         let mut p = *params;
         let mut direction = direction;
 
@@ -808,14 +951,22 @@ impl CompositeCurve {
     /// [`Self::intersect_and_trim_offsets`]; [`SolidError::Unported`] from unported
     /// callees.
     #[allow(clippy::too_many_lines)]
-    pub fn create_offsets_of_many_curves(k: &Kernel, curves: &[&Self], directions: &[u64], params: &OffsetParams) -> Result<TrimmedOffsets> {
+    pub fn create_offsets_of_many_curves(
+        k: &Kernel,
+        curves: &[&Self],
+        directions: &[u64],
+        params: &OffsetParams,
+    ) -> Result<TrimmedOffsets> {
         let mut p = *params;
 
-        // upstream fork change (tangency-labs/smlib 54148db): corners that keep the curves'
+        // SolidCraft change (tangency-labs/smlib 54148db): corners that keep the curves'
         // curvature are made by CreateTaperExtrude only so far; here they would get no
         // corner curves at all.
         if p.corner == OffsetCornerType::CurveExtension {
-            return Err(SolidError::invalid_input(OP_OFFSETS, "SM_OC_CURVE_EXTENSION is for CreateTaperExtrude only"));
+            return Err(SolidError::invalid_input(
+                OP_OFFSETS,
+                "SM_OC_CURVE_EXTENSION is for CreateTaperExtrude only",
+            ));
         }
 
         // Offset distance must be positive.
@@ -837,7 +988,9 @@ impl CompositeCurve {
             let base_index = total_orig.len();
 
             // eOffsetDirection: Don't forget negative offset distances remembered in bFlip value.
-            let dir = *directions.get(ii).ok_or_else(|| SolidError::invalid_input(OP_OFFSETS, "fewer directions than curves"))?;
+            let dir = *directions.get(ii).ok_or_else(|| {
+                SolidError::invalid_input(OP_OFFSETS, "fewer directions than curves")
+            })?;
             let side = match dir {
                 1 if flip => OffsetDirection::RightHandSide,
                 1 => OffsetDirection::LeftHandSide,
@@ -846,8 +999,14 @@ impl CompositeCurve {
                 3 => OffsetDirection::BothSides,
                 _ => return Err(SolidError::sm_err(OP_OFFSETS)),
             };
-            let right = matches!(side, OffsetDirection::RightHandSide | OffsetDirection::BothSides);
-            let left = matches!(side, OffsetDirection::LeftHandSide | OffsetDirection::BothSides);
+            let right = matches!(
+                side,
+                OffsetDirection::RightHandSide | OffsetDirection::BothSides
+            );
+            let left = matches!(
+                side,
+                OffsetDirection::LeftHandSide | OffsetDirection::BothSides
+            );
 
             // for every segment of this Comp Curve.
             let n = comp.segments.len();
@@ -882,18 +1041,41 @@ impl CompositeCurve {
                     }
                 }
 
-                let originator = ObjectRef { type_code: parent_copy.type_code(), key: ObjectKey((base_index + jj) as u64) };
+                let originator = ObjectRef {
+                    type_code: parent_copy.type_code(),
+                    key: ObjectKey((base_index + jj) as u64),
+                };
 
                 // Offset to the Right if appropriate.
                 if right {
-                    if let Some(o) = raw_offset(k, &parent_copy, ivl, &p, distance, false, ii, jj, originator)? {
+                    if let Some(o) = raw_offset(
+                        k,
+                        &parent_copy,
+                        ivl,
+                        &p,
+                        distance,
+                        false,
+                        ii,
+                        jj,
+                        originator,
+                    )? {
                         offsets.push(o);
                     }
                 }
 
                 // Offset to the Left if appropriate.
                 if left {
-                    if let Some(o) = raw_offset(k, &parent_copy, ivl, &p, -distance, true, ii, jj, originator)? {
+                    if let Some(o) = raw_offset(
+                        k,
+                        &parent_copy,
+                        ivl,
+                        &p,
+                        -distance,
+                        true,
+                        ii,
+                        jj,
+                        originator,
+                    )? {
                         offsets.push(o);
                     }
                 }
@@ -964,20 +1146,38 @@ impl CompositeCurve {
         if p.trim_results {
             let mut untrimmed = offsets;
             let orig_refs: Vec<&Curve> = total_orig.iter().collect();
-            offsets = Self::intersect_and_trim_offsets(k, &mut untrimmed, distance, p.xsect_tol_3d, &orig_refs)?;
+            offsets = Self::intersect_and_trim_offsets(
+                k,
+                &mut untrimmed,
+                distance,
+                p.xsect_tol_3d,
+                &orig_refs,
+            )?;
         }
 
         // Convert the offset curves to SmBSplineCurves for output.
         let refs: Vec<&Curve> = offsets.iter().map(|o| &o.curve).collect();
-        let (approx, max_gaps, sources) = convert_to_bspline_curves_indexed(k, &refs, p.approx_tol_3d, p.match_parameterization, false)?;
+        let (approx, max_gaps, sources) = convert_to_bspline_curves_indexed(
+            k,
+            &refs,
+            p.approx_tol_3d,
+            p.match_parameterization,
+            false,
+        )?;
 
         // Transfer the OffsetMap attributes
         let out = approx
             .into_iter()
             .zip(sources)
-            .map(|(curve, src)| OffsetPiece { curve, attribute: offsets.get(src).and_then(|o| o.attribute) })
+            .map(|(curve, src)| OffsetPiece {
+                curve,
+                attribute: offsets.get(src).and_then(|o| o.attribute),
+            })
             .collect();
-        Ok(TrimmedOffsets { offsets: out, max_gaps })
+        Ok(TrimmedOffsets {
+            offsets: out,
+            max_gaps,
+        })
     }
 
     /// `IntersectAndTrimOffsets`: the pieces of the raw `offsets` that lie no closer
@@ -1011,7 +1211,14 @@ impl CompositeCurve {
         {
             let refs: Vec<&Curve> = offsets.iter().map(|o| &o.curve).collect();
             // (status ignored upstream)
-            let _ = ignored(check_bow_ties(k, &refs, offset_distance, xsect_tol_3d, orig_curves, &mut points))?;
+            let _ = ignored(check_bow_ties(
+                k,
+                &refs,
+                offset_distance,
+                xsect_tol_3d,
+                orig_curves,
+                &mut points,
+            ))?;
         }
 
         // locals
@@ -1023,11 +1230,15 @@ impl CompositeCurve {
         // `Curve::global_curve_intersect_cached`)
         // Two slots per offset: one for the analytic handle and one for the
         // non-analytic handle (upstream keeps both on the curve).
-        let mut caches: Vec<Option<(PieceHandle, CurveCache<PieceHandle>)>> = (0..2 * num_offs).map(|_| None).collect();
+        let mut caches: Vec<Option<(PieceHandle, CurveCache<PieceHandle>)>> =
+            (0..2 * num_offs).map(|_| None).collect();
 
         // Intersect every offset curve with every offset curve, including itself.
         for ii in 0..num_offs {
-            let mut curr_ivl = offsets.get(ii).map(|o| o.curve.natural_interval()).unwrap_or_default();
+            let mut curr_ivl = offsets
+                .get(ii)
+                .map(|o| o.curve.natural_interval())
+                .unwrap_or_default();
 
             // build list of all intersections of pCurr with all other offset curves
             if let Some(b) = breaks.get_mut(ii) {
@@ -1042,13 +1253,23 @@ impl CompositeCurve {
                 };
                 let other_ivl = other.curve.natural_interval();
                 let opts = CurveIntersectOptions {
-                    handles: [Some(PieceHandle(ii, false, curr_ivl)), Some(PieceHandle(jj, false, other_ivl))],
-                    analytic_handles: [Some(PieceHandle(ii, true, curr_ivl)), Some(PieceHandle(jj, true, other_ivl))],
+                    handles: [
+                        Some(PieceHandle(ii, false, curr_ivl)),
+                        Some(PieceHandle(jj, false, other_ivl)),
+                    ],
+                    analytic_handles: [
+                        Some(PieceHandle(ii, true, curr_ivl)),
+                        Some(PieceHandle(jj, true, other_ivl)),
+                    ],
                     ..CurveIntersectOptions::default()
                 };
                 // the slots of the two caches (built for these handles, or empty)
                 let mut slot1 = take_cache(&mut caches, ii, opts.handles[0]);
-                let mut slot2 = if jj == ii { None } else { take_cache(&mut caches, jj, opts.handles[1]) };
+                let mut slot2 = if jj == ii {
+                    None
+                } else {
+                    take_cache(&mut caches, jj, opts.handles[1])
+                };
                 // (status ignored upstream)
                 let result = curr.curve.global_curve_intersect_cached(
                     k,
@@ -1086,21 +1307,26 @@ impl CompositeCurve {
                         // classify the ends
                         let curr_start = curr_ivl.classify_point(sol.start.parameters[0], EFF_ZERO);
                         let curr_end = curr_ivl.classify_point(sol.end.parameters[0], EFF_ZERO);
-                        let other_start = other_ivl.classify_point(sol.start.parameters[1], EFF_ZERO);
+                        let other_start =
+                            other_ivl.classify_point(sol.start.parameters[1], EFF_ZERO);
                         let other_end = other_ivl.classify_point(sol.end.parameters[1], EFF_ZERO);
 
                         // if intervals are overlapping end
                         let inside = ExtentPointType::Inside;
-                        if (curr_start != inside || curr_end != inside) && (other_start != inside || other_end != inside) {
+                        if (curr_start != inside || curr_end != inside)
+                            && (other_start != inside || other_end != inside)
+                        {
                             // trim the overlap off the break point array
                             let mut trim_ivl = Extent1d::new();
                             if let Some(b) = breaks.get_mut(ii) {
                                 if curr_start == ExtentPointType::Start {
                                     trim_first_break(b, sol.end.parameters[0]);
-                                    let _ = trim_ivl.set_min_max(sol.end.parameters[0], curr_ivl.max());
+                                    let _ =
+                                        trim_ivl.set_min_max(sol.end.parameters[0], curr_ivl.max());
                                 } else {
                                     trim_last_break(b, sol.start.parameters[0]);
-                                    let _ = trim_ivl.set_min_max(curr_ivl.min(), sol.start.parameters[0]);
+                                    let _ = trim_ivl
+                                        .set_min_max(curr_ivl.min(), sol.start.parameters[0]);
                                 }
                             }
                             // may snap the interval by tol to existing knots (status ignored)
@@ -1143,7 +1369,13 @@ impl CompositeCurve {
             };
 
             // Before we classify, check for 'incomplete bow-ties' (status ignored upstream).
-            let _ = ignored(fix_bow_tie(k, &curr.curve, &points, offset_distance, this_breaks))?;
+            let _ = ignored(fix_bow_tie(
+                k,
+                &curr.curve,
+                &points,
+                offset_distance,
+                this_breaks,
+            ))?;
 
             // copy and trim pCurr into intervals for every pair of break points
             for w in this_breaks.windows(2) {
@@ -1182,13 +1414,26 @@ impl CompositeCurve {
                         .ok()
                         .and_then(|i| orig_curves.get(i))
                         .copied()
-                        .ok_or_else(|| SolidError::invalid_input(OP_TRIM, "originator outside the original curves"))?,
+                        .ok_or_else(|| {
+                            SolidError::invalid_input(
+                                OP_TRIM,
+                                "originator outside the original curves",
+                            )
+                        })?,
                 ),
                 None => None,
             };
 
             // see if it's closer than dOffsetDistance to any of the OriginalCurves
-            let keep = curve_classify_cached(k, &piece.curve, offset_distance, xsect_tol_3d, orig_curves, originator, &mut orig_caches)?;
+            let keep = curve_classify_cached(
+                k,
+                &piece.curve,
+                offset_distance,
+                xsect_tol_3d,
+                orig_curves,
+                originator,
+                &mut orig_caches,
+            )?;
 
             // place a copy of the keep intervals into the output
             if keep {
@@ -1205,12 +1450,21 @@ mod tests {
     use crate::topology::database_io::DatabaseReader;
 
     fn line(a: [f64; 3], b: [f64; 3]) -> Curve {
-        Curve::from(BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap())
+        Curve::from(
+            BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap(),
+        )
     }
 
     fn square() -> CompositeCurve {
-        let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
-        let curves = (0..4).map(|i| line(pts[i], pts[(i + 1) % 4])).collect::<Vec<_>>();
+        let pts = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let curves = (0..4)
+            .map(|i| line(pts[i], pts[(i + 1) % 4]))
+            .collect::<Vec<_>>();
         CompositeCurve::with_curves(3, curves, true, None, None).unwrap()
     }
 
@@ -1264,14 +1518,20 @@ mod tests {
             3,
         ));
         let mut c = CompositeCurve::with_curves(3, vec![h], false, None, None).unwrap();
-        assert!(matches!(c.make_composite_nurb(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            c.make_composite_nurb(),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn read_rejects_segment_without_curve() {
         let k = Kernel::default();
         let mut db = ascii("1 count\n0 closed\n2\n1\n0\n0\n0\n\n");
-        assert!(matches!(CompositeCurve::read_from_db(&k, &mut db, 3, 30), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            CompositeCurve::read_from_db(&k, &mut db, 3, 30),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1330,8 +1590,14 @@ mod tests {
             offset_distance: 0.1,
             match_parameterization: false,
         };
-        assert!(matches!(CompositeCurve::create_offsets_of_many_curves(&k, &[&sq], &[4], &p), Err(SolidError::Upstream { .. })));
-        assert!(matches!(CompositeCurve::create_offsets_of_many_curves(&k, &[&sq], &[], &p), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            CompositeCurve::create_offsets_of_many_curves(&k, &[&sq], &[4], &p),
+            Err(SolidError::Upstream { .. })
+        ));
+        assert!(matches!(
+            CompositeCurve::create_offsets_of_many_curves(&k, &[&sq], &[], &p),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]

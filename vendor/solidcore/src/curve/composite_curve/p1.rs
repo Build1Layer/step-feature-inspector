@@ -111,7 +111,9 @@
 
 use crate::curve::curve::p1::ApproximateCurveOptions;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
-use crate::curve::curve::p2::{at, Curve, CurveEvaluate, CurveKind, COMPOSITE_CURVE_TYPE, CURV_BASE_TYPE};
+use crate::curve::curve::p2::{
+    at, Curve, CurveEvaluate, CurveKind, COMPOSITE_CURVE_TYPE, CURV_BASE_TYPE,
+};
 use crate::curve::curve::p3::compute_crvs_normal;
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve_cache::CurveCache;
@@ -123,7 +125,9 @@ use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::geom_utility::p1::{line_closest_point, line_line_closest_point, vector_project_to_plane};
+use crate::geom::geom_utility::p1::{
+    line_closest_point, line_line_closest_point, vector_project_to_plane,
+};
 use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::object::{self, ObjectRef};
@@ -135,7 +139,9 @@ use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, PI};
-use crate::nurbs::b_spline_curve::{BSplineCurve, BoundingBoxRequest, BoundingBoxes, NurbCircleParam};
+use crate::nurbs::b_spline_curve::{
+    BSplineCurve, BoundingBoxRequest, BoundingBoxes, NurbCircleParam,
+};
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::surface::surface::p2::{check_geometry_nesting, NestedGeometry};
@@ -145,7 +151,8 @@ const OP_NEW: &str = "curve::composite_curve::p1::CompositeCurve::with_curves";
 const OP_KNOTS: &str = "curve::composite_curve::p1::CompositeCurve::knots";
 const OP_BOX: &str = "curve::composite_curve::p1::CompositeCurve::calculate_bounding_box";
 const OP_APPROX: &str = "curve::composite_curve::p1::CompositeCurve::approximate_curve";
-const OP_ORIENT: &str = "curve::composite_curve::p1::CompositeCurve::compute_projected_loop_orientation";
+const OP_ORIENT: &str =
+    "curve::composite_curve::p1::CompositeCurve::compute_projected_loop_orientation";
 const OP_BUILD: &str = "curve::composite_curve::p1::CompositeCurve::build_composites_from_curves";
 const OP_CORNER: &str = "curve::composite_curve::p1::create_corner";
 
@@ -227,7 +234,16 @@ impl OffsetMapAttribute {
         originator: Option<ObjectRef>,
         approx_err: f64,
     ) -> Self {
-        Self { attribute_id, corner_offset, left_hand_offset, composite_index, curve, other_curve, originator, approx_err }
+        Self {
+            attribute_id,
+            corner_offset,
+            left_hand_offset,
+            composite_index,
+            curve,
+            other_curve,
+            originator,
+            approx_err,
+        }
     }
 
     /// `GetCornerOffset`.
@@ -269,7 +285,9 @@ impl OffsetMapAttribute {
     /// `IsKindOf`: `SmOffsetMapAttribute_TYPE` or a base type of `SmAttribute`.
     #[must_use]
     pub fn is_kind_of(&self, t: i64) -> bool {
-        t == OFFSET_MAP_ATTRIBUTE_TYPE || t == attribute::type_code::ATTRIBUTE || object::is_kind_of(t)
+        t == OFFSET_MAP_ATTRIBUTE_TYPE
+            || t == attribute::type_code::ATTRIBUTE
+            || object::is_kind_of(t)
     }
 }
 
@@ -402,7 +420,14 @@ impl CurveEvaluate for CompositeCurve {
         Self::natural_interval(self)
     }
 
-    fn evaluate(&self, _k: &Kernel, _t: f64, _num_derivs: usize, _from_left: bool, _non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    fn evaluate(
+        &self,
+        _k: &Kernel,
+        _t: f64,
+        _num_derivs: usize,
+        _from_left: bool,
+        _non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // SmCurve::Evaluate (not overridden)
         Err(SolidError::sm_err(OP))
     }
@@ -435,14 +460,22 @@ impl CompositeCurve {
                 })
             })
             .collect::<Result<_>>()?;
-        Ok(Self { dim: self.dim, segments, closed: self.closed })
+        Ok(Self {
+            dim: self.dim,
+            segments,
+            closed: self.closed,
+        })
     }
 
     /// `SmCompositeCurve(ULONG lDim)`: a composite of dimension `dim` without
     /// segments (see the module docs).
     #[must_use]
     pub const fn new(dim: u64) -> Self {
-        Self { dim, segments: Vec::new(), closed: false }
+        Self {
+            dim,
+            segments: Vec::new(),
+            closed: false,
+        }
     }
 
     /// `SmCompositeCurve(lDimension, crCurves, bIsClosed, cpSenses, cpGaps)`: one
@@ -458,10 +491,19 @@ impl CompositeCurve {
     /// composite without curves (upstream reads past the arrays), or when a curve
     /// nests deeper than
     /// [`MAX_GEOMETRY_NESTING`](crate::surface::surface::p2::MAX_GEOMETRY_NESTING) - 1.
-    pub fn with_curves(dim: u64, curves: Vec<Curve>, closed: bool, senses: Option<&[bool]>, gaps: Option<&[f64]>) -> Result<Self> {
+    pub fn with_curves(
+        dim: u64,
+        curves: Vec<Curve>,
+        closed: bool,
+        senses: Option<&[bool]>,
+        gaps: Option<&[f64]>,
+    ) -> Result<Self> {
         let n = curves.len();
         if senses.is_some_and(|s| s.len() < n) {
-            return Err(SolidError::invalid_input(OP_NEW, "fewer senses than curves"));
+            return Err(SolidError::invalid_input(
+                OP_NEW,
+                "fewer senses than curves",
+            ));
         }
         if gaps.is_some_and(|g| g.len() < n) {
             return Err(SolidError::invalid_input(OP_NEW, "fewer gaps than curves"));
@@ -476,16 +518,23 @@ impl CompositeCurve {
             .enumerate()
             .map(|(i, curve)| {
                 let same_sense = senses.and_then(|s| s.get(i).copied()).unwrap_or(true);
-                CompositeCurveSegment { transition: ContinuityType::C0, same_sense, curve, gap_start: 0.0, gap_end: 0.0, owns_curve: false }
+                CompositeCurveSegment {
+                    transition: ContinuityType::C0,
+                    same_sense,
+                    curve,
+                    gap_start: 0.0,
+                    gap_end: 0.0,
+                    owns_curve: false,
+                }
             })
             .collect();
 
         // when given gaps - load the gap values
         if let Some(gaps) = gaps {
             let mut prev_gap = if closed {
-                *n.checked_sub(1)
-                    .and_then(|i| gaps.get(i))
-                    .ok_or_else(|| SolidError::invalid_input(OP_NEW, "gaps for a closed composite without curves"))?
+                *n.checked_sub(1).and_then(|i| gaps.get(i)).ok_or_else(|| {
+                    SolidError::invalid_input(OP_NEW, "gaps for a closed composite without curves")
+                })?
             } else {
                 BIG_DOUBLE
             };
@@ -496,7 +545,11 @@ impl CompositeCurve {
             }
         }
 
-        Ok(Self { dim, segments, closed })
+        Ok(Self {
+            dim,
+            segments,
+            closed,
+        })
     }
 
     /// Image-space dimension (`GetDim`).
@@ -521,7 +574,10 @@ impl CompositeCurve {
     /// The composite is left unchanged on error.
     pub fn set_segment(&mut self, index: usize, segment: CompositeCurveSegment) -> Result<()> {
         const OP_SET: &str = "curve::composite_curve::p1::CompositeCurve::set_segment";
-        let slot = self.segments.get_mut(index).ok_or_else(|| SolidError::invalid_input(OP_SET, "segment index out of range"))?;
+        let slot = self
+            .segments
+            .get_mut(index)
+            .ok_or_else(|| SolidError::invalid_input(OP_SET, "segment index out of range"))?;
         check_geometry_nesting(NestedGeometry::Curve(&segment.curve), 1, OP_SET)?;
         *slot = segment;
         Ok(())
@@ -585,7 +641,11 @@ impl CompositeCurve {
                 owns_curve: false,
             });
         }
-        Ok(Self { dim: self.dim, segments, closed: self.closed })
+        Ok(Self {
+            dim: self.dim,
+            segments,
+            closed: self.closed,
+        })
     }
 
     /// `operator==` (after the base check of type and dimension): same segment
@@ -662,12 +722,18 @@ impl CompositeCurve {
             this.curve.knots(k, None)?;
 
             // knot offset: upstream reads rKnots[GetSize()], one past the end
-            return Err(SolidError::invalid_input(OP_KNOTS, "two or more segments: upstream reads the knot array past its end"));
+            return Err(SolidError::invalid_input(
+                OP_KNOTS,
+                "two or more segments: upstream reads the knot array past its end",
+            ));
         }
 
         // trim output to OptIvl: the unsigned loop `ii >= 0` never ends
         if interval.is_some() {
-            return Err(SolidError::invalid_input(OP_KNOTS, "interval given: upstream's unsigned loop reads past the knot array"));
+            return Err(SolidError::invalid_input(
+                OP_KNOTS,
+                "interval given: upstream's unsigned loop reads past the knot array",
+            ));
         }
         Ok((knots, mults))
     }
@@ -695,9 +761,18 @@ impl CompositeCurve {
     /// `InvalidInput` when `req.normal` is false (upstream writes `*pBBox`
     /// regardless); those of the polar box union; [`SolidError::Unported`] from the
     /// segments.
-    pub fn calculate_bounding_box(&self, k: &Kernel, interval: &Extent1d, req: BoundingBoxRequest, expand: bool) -> Result<BoundingBoxes> {
+    pub fn calculate_bounding_box(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        req: BoundingBoxRequest,
+        expand: bool,
+    ) -> Result<BoundingBoxes> {
         if !req.normal {
-            return Err(SolidError::invalid_input(OP_BOX, "the axis aligned box is always written upstream"));
+            return Err(SolidError::invalid_input(
+                OP_BOX,
+                "the axis aligned box is always written upstream",
+            ));
         }
 
         // init output
@@ -720,13 +795,20 @@ impl CompositeCurve {
         // for every interval
         for s in &self.segments {
             let tgt_ivl = if fix_intervals {
-                fixed_segment_target_interval(s.curve.natural_interval(), s.same_sense, *interval, &mut next_comp_start)
+                fixed_segment_target_interval(
+                    s.curve.natural_interval(),
+                    s.same_sense,
+                    *interval,
+                    &mut next_comp_start,
+                )
             } else {
                 let mut seg_ivl = s.curve.natural_interval();
 
                 // get target Ivl for this segment
                 seg_ivl.translate(ivl_offset);
-                let tgt = seg_ivl.intersect(interval).unwrap_or_else(|_| Extent1d::new());
+                let tgt = seg_ivl
+                    .intersect(interval)
+                    .unwrap_or_else(|_| Extent1d::new());
 
                 // (the loop increment)
                 ivl_offset += seg_ivl.length();
@@ -736,7 +818,8 @@ impl CompositeCurve {
             // when TgtIvl is not negative
             if !tgt_ivl.has_negative_length() {
                 // get its bounding boxes (status ignored upstream)
-                if let Some(b) = ignored(s.curve.calculate_bounding_box(k, &tgt_ivl, req, expand))? {
+                if let Some(b) = ignored(s.curve.calculate_bounding_box(k, &tgt_ivl, req, expand))?
+                {
                     if let Some(n) = b.normal {
                         this_bbox = n;
                     }
@@ -751,7 +834,11 @@ impl CompositeCurve {
                 // union bounding boxes
                 bbox = bbox.union(&this_bbox);
                 if req.pseudo {
-                    let basis = if first_union { *this_pseudo.basis() } else { *pseudo.basis() };
+                    let basis = if first_union {
+                        *this_pseudo.basis()
+                    } else {
+                        *pseudo.basis()
+                    };
                     let current = pseudo;
                     current.union_into(&this_pseudo, &basis, &mut pseudo);
                 }
@@ -764,7 +851,11 @@ impl CompositeCurve {
             }
         }
 
-        Ok(BoundingBoxes { normal: Some(bbox), pseudo: req.pseudo.then_some(pseudo), polar: req.polar.then_some(polar) })
+        Ok(BoundingBoxes {
+            normal: Some(bbox),
+            pseudo: req.pseudo.then_some(pseudo),
+            polar: req.polar.then_some(polar),
+        })
     }
 
     /// `ApproximateCurve`: every segment approximated by a B-spline
@@ -779,7 +870,11 @@ impl CompositeCurve {
     /// Those of the join (upstream then dereferences a `NULL` curve) and of the
     /// joined curve's `AssertValid`; [`SolidError::Unported`] from the segment
     /// approximations.
-    pub fn approximate_curve(&self, k: &Kernel, approx_tol_3d: f64) -> Result<CompositeApproximation> {
+    pub fn approximate_curve(
+        &self,
+        k: &Kernel,
+        approx_tol_3d: f64,
+    ) -> Result<CompositeApproximation> {
         // init output
         let mut max_gap = 0.0;
 
@@ -805,7 +900,8 @@ impl CompositeCurve {
         }
 
         // approximate every segment as a BSpline
-        let (mut approx_segments, gaps) = convert_to_bspline_curves(k, &orig_segments, approx_tol_3d, false, true)?;
+        let (mut approx_segments, gaps) =
+            convert_to_bspline_curves(k, &orig_segments, approx_tol_3d, false, true)?;
 
         // max achieved tol (entries past the approximations made read the zeros
         // upstream's array was cleared to)
@@ -825,7 +921,10 @@ impl CompositeCurve {
 
         // check for valid curve - many might be C0 in their interiors
         let valid = joined.assert_valid(k, None, false, ObjectKey(0))?;
-        Ok(CompositeApproximation { curve: valid.then_some(joined), max_gap })
+        Ok(CompositeApproximation {
+            curve: valid.then_some(joined),
+            max_gap,
+        })
     }
 
     /// `Transform`: every segment curve rotated and moved by `rotate_n_move` after
@@ -835,20 +934,35 @@ impl CompositeCurve {
     ///
     /// [`SolidError::Unported`] from the segments (their other failures are ignored,
     /// as upstream).
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         for s in &mut self.segments {
-            ignored(s.curve.transform_at_depth(k, rotate_n_move, scale, depth + 1))?;
+            ignored(
+                s.curve
+                    .transform_at_depth(k, rotate_n_move, scale, depth + 1),
+            )?;
         }
         Ok(())
     }
@@ -917,7 +1031,9 @@ impl CompositeCurve {
                 }
 
                 // add every CurveSamplePoints found to growing polygon
-                let sense = *senses.get(this_curve).ok_or_else(|| SolidError::invalid_input(OP_ORIENT, "fewer senses than curves"))?;
+                let sense = *senses.get(this_curve).ok_or_else(|| {
+                    SolidError::invalid_input(OP_ORIENT, "fewer senses than curves")
+                })?;
                 if sense {
                     polygon.extend_from_slice(&bsc_poly);
                 } else {
@@ -987,10 +1103,18 @@ impl CompositeCurve {
             // If either dimension of the bounding box is 'zero', then the area is zero.
             let tol1 = EFF_ZERO;
             let diag_len = diagonal.length();
-            let box_area = if extent > tol1 && diag_len > tol1 { extent * diag_len } else { 0.0 };
+            let box_area = if extent > tol1 && diag_len > tol1 {
+                extent * diag_len
+            } else {
+                0.0
+            };
 
             let tol2 = EFF_ZERO_SQ * num_points as f64;
-            let ratio = if box_area > total_area.abs() * tol2 { total_area / box_area } else { 0.0 };
+            let ratio = if box_area > total_area.abs() * tol2 {
+                total_area / box_area
+            } else {
+                0.0
+            };
 
             // the sampling is noisy: a big tolerance first, a tight one at the end
             let mut tol3 = 0.01;
@@ -1047,14 +1171,21 @@ impl CompositeCurve {
         }
 
         // Get the max input tolerance.
-        let tol = if distance_to_create_line > 0.0 { distance_to_create_line } else { same_point_tolerance };
+        let tol = if distance_to_create_line > 0.0 {
+            distance_to_create_line
+        } else {
+            same_point_tolerance
+        };
 
         // init output
         let mut composites: Vec<CompositeCurve> = Vec::new();
 
         let total = curves.len();
         if total == 0 {
-            return Ok(BuiltComposites { composites, unused: Vec::new() });
+            return Ok(BuiltComposites {
+                composites,
+                unused: Vec::new(),
+            });
         }
 
         // create an array of link-list curve objects
@@ -1062,7 +1193,11 @@ impl CompositeCurve {
         for c in curves {
             let mut item = CurveItem::new(c);
             // (status ignored upstream: GetEnds returns void)
-            if let Some(e) = ignored(item.curve.as_ref().map_or_else(|| Err(SolidError::sm_err(OP_BUILD)), |curve| curve.ends(k)))? {
+            if let Some(e) = ignored(
+                item.curve
+                    .as_ref()
+                    .map_or_else(|| Err(SolidError::sm_err(OP_BUILD)), |curve| curve.ends(k)),
+            )? {
                 item.start = e.start;
                 item.end = e.end;
             }
@@ -1147,7 +1282,15 @@ impl CompositeCurve {
 
             let Some(f) = found else {
                 // Flush the curve and reinitialize the list
-                flush_crv(k, &mut items, &mut head, tol, same_point_tolerance, distance_to_create_line, &mut composites)?;
+                flush_crv(
+                    k,
+                    &mut items,
+                    &mut head,
+                    tol,
+                    same_point_tolerance,
+                    distance_to_create_line,
+                    &mut composites,
+                )?;
 
                 // Now look for 1st remaining curve segment to start another composite
                 if let Some(kk) = items.iter().position(|c| !c.used) {
@@ -1218,16 +1361,28 @@ struct CurveItem {
 impl CurveItem {
     /// `SmCurveItem()` holding `curve`; the end points are undefined.
     const fn new(curve: Curve) -> Self {
-        Self { curve: Some(curve), sense: true, start: Vec3::UNDEF, end: Vec3::UNDEF, next: None, dist_to_next: BIG_DOUBLE, used: false }
+        Self {
+            curve: Some(curve),
+            sense: true,
+            start: Vec3::UNDEF,
+            end: Vec3::UNDEF,
+            next: None,
+            dist_to_next: BIG_DOUBLE,
+            used: false,
+        }
     }
 }
 
 fn item(items: &[CurveItem], i: usize) -> Result<&CurveItem> {
-    items.get(i).ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve item index out of range"))
+    items
+        .get(i)
+        .ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve item index out of range"))
 }
 
 fn item_mut(items: &mut [CurveItem], i: usize) -> Result<&mut CurveItem> {
-    items.get_mut(i).ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve item index out of range"))
+    items
+        .get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve item index out of range"))
 }
 
 /// `AppendSeg(&sListHead, new)`.
@@ -1247,7 +1402,10 @@ fn append_after(items: &mut [CurveItem], seg: usize, new: usize) -> Result<()> {
 
 /// A curve moved out of its list item (each item is flushed once).
 fn take_curve(items: &mut [CurveItem], i: usize) -> Result<Curve> {
-    item_mut(items, i)?.curve.take().ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve listed twice"))
+    item_mut(items, i)?
+        .curve
+        .take()
+        .ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve listed twice"))
 }
 
 /// `sm_FlushCrv`: turns the linked list after `head` into composite curves (see
@@ -1306,7 +1464,10 @@ fn flush_crv(
             // a single curve composite
             if first == Some(c) {
                 // Calculate Length of the segment
-                let crv = item(items, c)?.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve listed twice"))?;
+                let crv = item(items, c)?
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| SolidError::invalid_input(OP_BUILD, "curve listed twice"))?;
                 let ivl = crv.natural_interval();
                 let (len, _) = crv.approximate_length(k, &ivl, 5, false)?;
 
@@ -1336,8 +1497,11 @@ fn flush_crv(
             gaps.push(dist_to_next);
         } else if distance_to_create_line != 0.0 && dist_to_next < distance_to_create_line {
             // fill gap with line segment
-            let n = next.ok_or_else(|| SolidError::invalid_input(OP_BUILD, "gap line without a next curve"))?;
-            let line = BSplineCurve::create_line_segment(3, item(items, c)?.end, item(items, n)?.start)?;
+            let n = next.ok_or_else(|| {
+                SolidError::invalid_input(OP_BUILD, "gap line without a next curve")
+            })?;
+            let line =
+                BSplineCurve::create_line_segment(3, item(items, c)?.end, item(items, n)?.start)?;
             gaps.push(0.0);
             curves.push(Pending::Line(line));
             senses.push(true);
@@ -1357,7 +1521,13 @@ fn flush_crv(
                     Pending::Line(l) => Curve::from(l),
                 });
             }
-            let comp = CompositeCurve::with_curves(3, cs, is_closed, Some(&senses), use_gaps.then_some(gaps.as_slice()))?;
+            let comp = CompositeCurve::with_curves(
+                3,
+                cs,
+                is_closed,
+                Some(&senses),
+                use_gaps.then_some(gaps.as_slice()),
+            )?;
             composites.push(comp);
 
             // reset scratch arrays
@@ -1389,7 +1559,10 @@ fn bspline_part(c: Curve) -> Result<BSplineCurve> {
         CurveKind::Ellipse(e) => Ok(e.base().clone()),
         CurveKind::Hyperbola(h) => Ok(h.base().clone()),
         CurveKind::Parabola(p) => Ok(p.base().clone()),
-        _ => Err(SolidError::invalid_input(OP_APPROX, "approximation is not an SmBSplineCurve")),
+        _ => Err(SolidError::invalid_input(
+            OP_APPROX,
+            "approximation is not an SmBSplineCurve",
+        )),
     }
 }
 
@@ -1409,7 +1582,8 @@ pub fn convert_to_bspline_curves(
     match_pz: bool,
     just_copy_bsplines: bool,
 ) -> Result<(Vec<Curve>, Vec<f64>)> {
-    let (out, gaps, _) = convert_to_bspline_curves_indexed(k, curves, approx_tol_3d, match_pz, just_copy_bsplines)?;
+    let (out, gaps, _) =
+        convert_to_bspline_curves_indexed(k, curves, approx_tol_3d, match_pz, just_copy_bsplines)?;
     Ok((out, gaps))
 }
 
@@ -1434,7 +1608,11 @@ pub(super) fn convert_to_bspline_curves_indexed(
 
     // locals
     let mut max_gap = 0.0;
-    let opts = ApproximateCurveOptions { create_analytics: true, match_parameterization: match_pz, just_copy_bsplines };
+    let opts = ApproximateCurveOptions {
+        create_analytics: true,
+        match_parameterization: match_pz,
+        just_copy_bsplines,
+    };
 
     // for every curve - approx with BSplineCurve
     for (index, c) in curves.iter().enumerate() {
@@ -1466,7 +1644,7 @@ pub enum OffsetCornerType {
     FilletCorner = 1,
     /// `SM_OC_LINEAR_CHAMFER`: the extension lines trimmed by a chamfer line.
     LinearChamfer = 2,
-    /// `SM_OC_CURVE_EXTENSION` (upstream fork change, tangency-labs/smlib 54148db): each
+    /// `SM_OC_CURVE_EXTENSION` (SolidCraft change, tangency-labs/smlib 54148db): each
     /// offset continues as its own curve to where the two meet. Only
     /// `PrimitiveCreation::create_taper_extrude` takes it: there each wall continues as
     /// its own surface (a line's plane, an arc's cone) and neighbouring walls meet along
@@ -1510,10 +1688,12 @@ fn first_intersection(k: &Kernel, a: &Curve, b: &Curve, tol: f64) -> Result<(f64
         ..CurveIntersectOptions::default()
     };
     let sols = ignored(a.global_curve_intersect(k, &ra, b, &rb, tol, &opts))?;
-    let s = sols
-        .as_ref()
-        .and_then(|s| s.get(0))
-        .ok_or_else(|| SolidError::invalid_input(OP_CORNER, "no chamfer intersection (upstream reads sSolutions[0])"))?;
+    let s = sols.as_ref().and_then(|s| s.get(0)).ok_or_else(|| {
+        SolidError::invalid_input(
+            OP_CORNER,
+            "no chamfer intersection (upstream reads sSolutions[0])",
+        )
+    })?;
     Ok((s.start.parameters[0], s.start.parameters[1]))
 }
 
@@ -1592,13 +1772,23 @@ pub fn create_corner(
 
             // Handle the 180 degree case by using crV1 as the direction on the side
             // of the curve to keep.
-            let [sx, sy, sz] =
-                if cross.length_squared() < EFF_ZERO { sv1.make_unit_ortho_vectors(Some(v1))? } else { sv1.make_unit_ortho_vectors(Some(sv2))? };
+            let [sx, sy, sz] = if cross.length_squared() < EFF_ZERO {
+                sv1.make_unit_ortho_vectors(Some(v1))?
+            } else {
+                sv1.make_unit_ortho_vectors(Some(sv2))?
+            };
             let angle = sz.ccw_angle_between(sv1, sv2)?.abs();
             let mut a2p = Axis2Placement::IDENTITY;
             // (status ignored upstream)
             let _ = a2p.set_canonical(vertex_point, sx, sy);
-            let arc = BSplineCurve::create_circle_segment(3, &a2p, sv1.length(), 0.0, angle * 180.0 / PI, NurbCircleParam::Quadratic)?;
+            let arc = BSplineCurve::create_circle_segment(
+                3,
+                &a2p,
+                sv1.length(),
+                0.0,
+                angle * 180.0 / PI,
+                NurbCircleParam::Quadratic,
+            )?;
             out.curve1 = Some(Curve::from(arc));
         }
         OffsetCornerType::LinearChamfer => {
@@ -1637,7 +1827,8 @@ pub fn create_corner(
 
             // the plane normal of the two extensions (status ignored upstream)
             let pair = [c1, c2];
-            let plane_normal = ignored(compute_crvs_normal(k, &pair))?.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
+            let plane_normal =
+                ignored(compute_crvs_normal(k, &pair))?.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
             [c1, c2] = pair;
 
             let chamfer_vector = vertex_to_x.cross(plane_normal);
@@ -1646,7 +1837,11 @@ pub fn create_corner(
             // Now add and subtract along chamferVector
             let chamfer_start = chamfer_pt + offset_distance * chamfer_vector;
             let chamfer_end = chamfer_pt - offset_distance * chamfer_vector;
-            let mut c3 = Curve::from(BSplineCurve::create_line_segment(3, chamfer_start, chamfer_end)?);
+            let mut c3 = Curve::from(BSplineCurve::create_line_segment(
+                3,
+                chamfer_start,
+                chamfer_end,
+            )?);
 
             // trim off unnecessary pieces
             let range1 = c1.natural_interval();
@@ -1716,7 +1911,15 @@ pub fn curve_classify(
     orig_curves: &[&Curve],
     originator: Option<&Curve>,
 ) -> Result<bool> {
-    curve_classify_cached(k, trimmed_offset, offset_distance, xsect_tol_3d, orig_curves, originator, &mut OrigCurveCaches::default())
+    curve_classify_cached(
+        k,
+        trimmed_offset,
+        offset_distance,
+        xsect_tol_3d,
+        orig_curves,
+        originator,
+        &mut OrigCurveCaches::default(),
+    )
 }
 
 /// The curve caches of the original curves of [`curve_classify`]'s point solves,
@@ -1771,9 +1974,21 @@ pub(crate) fn curve_classify_cached(
     for (orig, cache) in orig_curves.iter().zip(caches.0.iter_mut()) {
         for &p in &samples {
             let oi = orig.natural_interval();
-            let opts =
-                GlobalPointSolveOptions { target_distance: Some(min_dist), handle: Some(OrigHandle(oi)), ..GlobalPointSolveOptions::default() };
-            let sols = orig.global_point_solve_cached(k, &oi, SolverOperation::Minimize, p, xsect_tol_3d, SolutionRequested::Single, &opts, cache)?;
+            let opts = GlobalPointSolveOptions {
+                target_distance: Some(min_dist),
+                handle: Some(OrigHandle(oi)),
+                ..GlobalPointSolveOptions::default()
+            };
+            let sols = orig.global_point_solve_cached(
+                k,
+                &oi,
+                SolverOperation::Minimize,
+                p,
+                xsect_tol_3d,
+                SolutionRequested::Single,
+                &opts,
+                cache,
+            )?;
             if let Some(s) = sols.get(0) {
                 if s.start.solution_value < cutoff {
                     // Within offset distance of this curve.
@@ -1871,7 +2086,13 @@ pub fn insert_sorted_breaks(breaks: &mut Vec<f64>, value: f64) {
 /// Maps a non-empty sub-interval `comp_tgt` of a segment's composite span
 /// `[comp_start, comp_end]` back onto the segment's natural interval `seg_ivl`,
 /// reversing within `seg_ivl` when `!same_sense` (`WR-34`).
-fn map_composite_sub_interval(comp_start: f64, comp_end: f64, comp_tgt: Extent1d, seg_ivl: Extent1d, same_sense: bool) -> Extent1d {
+fn map_composite_sub_interval(
+    comp_start: f64,
+    comp_end: f64,
+    comp_tgt: Extent1d,
+    seg_ivl: Extent1d,
+    same_sense: bool,
+) -> Extent1d {
     let seg_min = seg_ivl.min();
     let seg_max = seg_ivl.max();
     if same_sense {
@@ -1904,11 +2125,20 @@ fn map_composite_sub_interval(comp_start: f64, comp_end: f64, comp_tgt: Extent1d
 /// Intersects `interval` with a segment's composite span starting at
 /// `next_comp_start` (or `seg_ivl.min()` for the first valid segment), advances
 /// `next_comp_start`, and maps the overlap onto `seg_ivl` (`WR-34`).
-fn fixed_segment_target_interval(seg_ivl: Extent1d, same_sense: bool, interval: Extent1d, next_comp_start: &mut Option<f64>) -> Extent1d {
+fn fixed_segment_target_interval(
+    seg_ivl: Extent1d,
+    same_sense: bool,
+    interval: Extent1d,
+    next_comp_start: &mut Option<f64>,
+) -> Extent1d {
     if seg_ivl.has_negative_length() {
         return Extent1d::new();
     }
-    let (comp_start, comp_end) = if let Some(start) = *next_comp_start { (start, start + seg_ivl.length()) } else { (seg_ivl.min(), seg_ivl.max()) };
+    let (comp_start, comp_end) = if let Some(start) = *next_comp_start {
+        (start, start + seg_ivl.length())
+    } else {
+        (seg_ivl.min(), seg_ivl.max())
+    };
     *next_comp_start = Some(comp_end);
     let Ok(comp_tgt) = Extent1d::from_min_max(comp_start, comp_end).intersect(&interval) else {
         return Extent1d::new();
@@ -1924,20 +2154,38 @@ mod tests {
     use crate::nurbs::b_spline_curve::{BSplineCurveForm, CanonicalData, KnotType};
 
     fn line(a: [f64; 3], b: [f64; 3]) -> Curve {
-        Curve::from(BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap())
+        Curve::from(
+            BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap(),
+        )
     }
 
     fn normal_req() -> BoundingBoxRequest {
-        BoundingBoxRequest { normal: true, pseudo: false, polar: false }
+        BoundingBoxRequest {
+            normal: true,
+            pseudo: false,
+            polar: false,
+        }
     }
 
     fn normal_and_pseudo_req() -> BoundingBoxRequest {
-        BoundingBoxRequest { normal: true, pseudo: true, polar: false }
+        BoundingBoxRequest {
+            normal: true,
+            pseudo: true,
+            polar: false,
+        }
     }
 
     fn line_on_interval(start: [f64; 3], end: [f64; 3], min: f64, max: f64) -> Curve {
         let ivl = Extent1d::from_min_max(min, max);
-        Curve::from(Line::create_line_segment(3, Vec3::from_array(start), Vec3::from_array(end), Some(&ivl)).unwrap())
+        Curve::from(
+            Line::create_line_segment(
+                3,
+                Vec3::from_array(start),
+                Vec3::from_array(end),
+                Some(&ivl),
+            )
+            .unwrap(),
+        )
     }
 
     fn polyline_on_knots(points: &[[f64; 3]], knots: &[f64]) -> Curve {
@@ -1961,15 +2209,27 @@ mod tests {
         )
     }
 
-    fn assert_encloses_joined_samples(bbox: &Extent3d, pseudo: Option<&PseudoBox>, joined: &BSplineCurve, min: f64, max: f64) {
+    fn assert_encloses_joined_samples(
+        bbox: &Extent3d,
+        pseudo: Option<&PseudoBox>,
+        joined: &BSplineCurve,
+        min: f64,
+        max: f64,
+    ) {
         let steps = 16_u32;
         for step in 0..=steps {
             let alpha = f64::from(step) / f64::from(steps);
             let t = min + alpha * (max - min);
             let pt = joined.evaluate_point(t).unwrap();
-            assert!(bbox.contains_point(pt, 1e-9), "normal bbox {bbox:?} missed point {pt:?} at t = {t}");
+            assert!(
+                bbox.contains_point(pt, 1e-9),
+                "normal bbox {bbox:?} missed point {pt:?} at t = {t}"
+            );
             if let Some(pb) = pseudo {
-                assert!(pb.contains_point(pt, 1e-9), "pseudo bbox {pb:?} missed point {pt:?} at t = {t}");
+                assert!(
+                    pb.contains_point(pt, 1e-9),
+                    "pseudo bbox {pb:?} missed point {pt:?} at t = {t}"
+                );
             }
         }
     }
@@ -1979,15 +2239,21 @@ mod tests {
         use crate::surface::surface::p2::MAX_GEOMETRY_NESTING;
 
         let base = line([0.0; 3], [1.0, 0.0, 0.0]);
-        let mut composite = CompositeCurve::with_curves(3, vec![base.clone()], false, None, None).unwrap();
+        let mut composite =
+            CompositeCurve::with_curves(3, vec![base.clone()], false, None, None).unwrap();
         let mut curve = base;
         for _ in 0..MAX_GEOMETRY_NESTING {
-            curve = Curve::from(CompositeCurve::with_curves(3, vec![curve], false, None, None).unwrap());
+            curve = Curve::from(
+                CompositeCurve::with_curves(3, vec![curve], false, None, None).unwrap(),
+            );
         }
         let mut segment = composite.segment(0).unwrap().clone();
         segment.curve = curve;
         let before = format!("{composite:?}");
-        assert!(matches!(composite.set_segment(0, segment), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            composite.set_segment(0, segment),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(format!("{composite:?}"), before);
         let mut segment = composite.segment(0).unwrap().clone();
         segment.same_sense = false;
@@ -1998,11 +2264,15 @@ mod tests {
 
     #[test]
     fn segment_b_spline_edits_in_place_and_keeps_the_owner() {
-        let owner = ObjectRef { type_code: 7, key: attribute::ObjectKey(3) };
+        let owner = ObjectRef {
+            type_code: 7,
+            key: attribute::ObjectKey(3),
+        };
         let mut owned = line([0.0; 3], [1.0, 0.0, 0.0]);
         let _ = owned.set_owner(Some(owner), None);
         let mut composite = CompositeCurve::with_curves(3, vec![owned], false, None, None).unwrap();
-        *composite.segment_b_spline_mut(0).unwrap() = BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Y).unwrap();
+        *composite.segment_b_spline_mut(0).unwrap() =
+            BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::Y).unwrap();
         let curve = &composite.segment(0).unwrap().curve;
         assert_eq!(curve.owner(), Some(owner));
         let CurveKind::BSpline(b) = curve.kind() else {
@@ -2014,8 +2284,17 @@ mod tests {
 
     #[test]
     fn natural_interval_stacks_segments() {
-        let c =
-            CompositeCurve::with_curves(3, vec![line([0.0; 3], [1.0, 0.0, 0.0]), line([1.0, 0.0, 0.0], [1.0, 2.0, 0.0])], false, None, None).unwrap();
+        let c = CompositeCurve::with_curves(
+            3,
+            vec![
+                line([0.0; 3], [1.0, 0.0, 0.0]),
+                line([1.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
+            ],
+            false,
+            None,
+            None,
+        )
+        .unwrap();
         let a = c.segments()[0].curve.natural_interval();
         let b = c.segments()[1].curve.natural_interval();
         let ivl = c.natural_interval();
@@ -2026,8 +2305,18 @@ mod tests {
 
     #[test]
     fn gaps_follow_upstream() {
-        let curves = vec![line([0.0; 3], [1.0, 0.0, 0.0]), line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0])];
-        let c = CompositeCurve::with_curves(3, curves.clone(), true, Some(&[true, false]), Some(&[0.1, 0.2])).unwrap();
+        let curves = vec![
+            line([0.0; 3], [1.0, 0.0, 0.0]),
+            line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
+        ];
+        let c = CompositeCurve::with_curves(
+            3,
+            curves.clone(),
+            true,
+            Some(&[true, false]),
+            Some(&[0.1, 0.2]),
+        )
+        .unwrap();
         assert_eq!(c.segments()[0].gap_start, 0.2);
         assert_eq!(c.segments()[1].gap_start, 0.1);
         assert!(!c.segments()[1].same_sense);
@@ -2056,8 +2345,18 @@ mod tests {
     #[test]
     fn build_square() {
         let k = &Kernel::default();
-        let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
-        let curves = vec![line(pts[0], pts[1]), line(pts[2], pts[3]), line(pts[2], pts[1]), line(pts[3], pts[0])];
+        let pts = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let curves = vec![
+            line(pts[0], pts[1]),
+            line(pts[2], pts[3]),
+            line(pts[2], pts[1]),
+            line(pts[3], pts[0]),
+        ];
         let r = CompositeCurve::build_composites_from_curves(k, curves, 1e-6, 0.0).unwrap();
         assert_eq!(r.composites.len(), 1);
         assert!(r.composites[0].is_closed());
@@ -2068,18 +2367,47 @@ mod tests {
     #[test]
     fn orientation_of_square() {
         let k = &Kernel::default();
-        let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
-        let curves = vec![line(pts[0], pts[1]), line(pts[1], pts[2]), line(pts[2], pts[3]), line(pts[3], pts[0])];
-        let o = CompositeCurve::compute_projected_loop_orientation(k, &curves, &[true; 4], Vec3::new(0.0, 0.0, 1.0), None).unwrap();
+        let pts = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let curves = vec![
+            line(pts[0], pts[1]),
+            line(pts[1], pts[2]),
+            line(pts[2], pts[3]),
+            line(pts[3], pts[0]),
+        ];
+        let o = CompositeCurve::compute_projected_loop_orientation(
+            k,
+            &curves,
+            &[true; 4],
+            Vec3::new(0.0, 0.0, 1.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(o, OrientType::Same);
-        let o = CompositeCurve::compute_projected_loop_orientation(k, &curves, &[true; 4], Vec3::new(0.0, 0.0, -1.0), None).unwrap();
+        let o = CompositeCurve::compute_projected_loop_orientation(
+            k,
+            &curves,
+            &[true; 4],
+            Vec3::new(0.0, 0.0, -1.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(o, OrientType::Opposite);
     }
 
     #[test]
     fn hermite_copy_fails() {
-        let h =
-            Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 3));
+        let h = Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            3,
+        ));
         let c = CompositeCurve::with_curves(3, vec![h], false, None, None).unwrap();
         assert!(c.copy(&Kernel::default()).is_err());
         assert!(is_kind_of(TYPE));
@@ -2103,19 +2431,38 @@ mod tests {
 
         // Default upstream parity shifts seg1 [0, 3] by 2 to [2, 5], touching [5, 10]
         // only at t = 5 (extrapolated on seg1 [0, 3] to y = 5) and missing [7.5, 9.5].
-        let default_full = c.calculate_bounding_box(&k_default, &full_ivl, normal_req(), false).unwrap().normal.unwrap();
+        let default_full = c
+            .calculate_bounding_box(&k_default, &full_ivl, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert!((default_full.max().y - 5.0).abs() < 1e-12);
-        let default_seg1 = c.calculate_bounding_box(&k_default, &Extent1d::from_min_max(7.5, 9.5), normal_req(), false).unwrap().normal.unwrap();
+        let default_seg1 = c
+            .calculate_bounding_box(
+                &k_default,
+                &Extent1d::from_min_max(7.5, 9.5),
+                normal_req(),
+                false,
+            )
+            .unwrap()
+            .normal
+            .unwrap();
         assert!(default_seg1.is_init());
 
         // Fixed WR-34 stacks [5, 7] then [7, 10] and maps each overlap back onto its segment.
-        let fixed_full = c.calculate_bounding_box(&k_fixed, &full_ivl, normal_and_pseudo_req(), false).unwrap();
+        let fixed_full = c
+            .calculate_bounding_box(&k_fixed, &full_ivl, normal_and_pseudo_req(), false)
+            .unwrap();
         let full_box = fixed_full.normal.unwrap();
         assert!((full_box.min() - Vec3::new(0.0, 0.0, 0.0)).length() < 1e-12);
         assert!((full_box.max() - Vec3::new(2.0, 3.0, 0.0)).length() < 1e-12);
         assert_encloses_joined_samples(&full_box, fixed_full.pseudo.as_ref(), &joined, 5.0, 10.0);
 
-        let via_curve = Curve::from(c.clone()).calculate_bounding_box(&k_fixed, &full_ivl, normal_req(), false).unwrap().normal.unwrap();
+        let via_curve = Curve::from(c.clone())
+            .calculate_bounding_box(&k_fixed, &full_ivl, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert_eq!(via_curve, full_box);
 
         for (lo, hi, exp_min, exp_max) in [
@@ -2124,7 +2471,9 @@ mod tests {
             (7.5, 9.5, Vec3::new(2.0, 0.5, 0.0), Vec3::new(2.0, 2.5, 0.0)),
         ] {
             let sub = Extent1d::from_min_max(lo, hi);
-            let res = c.calculate_bounding_box(&k_fixed, &sub, normal_and_pseudo_req(), false).unwrap();
+            let res = c
+                .calculate_bounding_box(&k_fixed, &sub, normal_and_pseudo_req(), false)
+                .unwrap();
             let b = res.normal.unwrap();
             assert!((b.min() - exp_min).length() < 1e-12);
             assert!((b.max() - exp_max).length() < 1e-12);
@@ -2138,34 +2487,66 @@ mod tests {
         let mut k_fixed = Kernel::default();
         k_fixed.fixes.composite_curve_bbox_segment_intervals = true;
 
-        let seg0 = polyline_on_knots(&[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [2.0, 0.0, 0.0]], &[5.0, 6.0, 7.0]);
-        let seg1 = polyline_on_knots(&[[2.0, 0.0, 0.0], [3.0, -4.0, 0.0], [4.0, 5.0, 0.0], [5.0, 1.0, 0.0]], &[10.0, 11.0, 12.0, 13.0]);
-        let c = CompositeCurve::with_curves(3, vec![seg0.clone(), seg1.clone()], false, None, None).unwrap();
+        let seg0 = polyline_on_knots(
+            &[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [2.0, 0.0, 0.0]],
+            &[5.0, 6.0, 7.0],
+        );
+        let seg1 = polyline_on_knots(
+            &[
+                [2.0, 0.0, 0.0],
+                [3.0, -4.0, 0.0],
+                [4.0, 5.0, 0.0],
+                [5.0, 1.0, 0.0],
+            ],
+            &[10.0, 11.0, 12.0, 13.0],
+        );
+        let c = CompositeCurve::with_curves(3, vec![seg0.clone(), seg1.clone()], false, None, None)
+            .unwrap();
         let full_ivl = c.natural_interval();
         assert_eq!(full_ivl, Extent1d::from_min_max(5.0, 10.0));
         let joined = c.clone().make_composite_nurb().unwrap();
 
         // Default shifts seg1 [10, 13] by 2 to [12, 15], missing seg1 on [5, 10].
-        let default_full = c.calculate_bounding_box(&k_default, &full_ivl, normal_req(), false).unwrap().normal.unwrap();
+        let default_full = c
+            .calculate_bounding_box(&k_default, &full_ivl, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert!((default_full.max().x - 2.0).abs() < 1e-12);
         assert!(!default_full.contains_point(joined.evaluate_point(8.0).unwrap(), 1e-6));
         assert!(!default_full.contains_point(joined.evaluate_point(9.0).unwrap(), 1e-6));
 
         // Fixed WR-34 covers both segments on [5, 10] and maps sub-intervals to exact knot spans.
-        let fixed_full = c.calculate_bounding_box(&k_fixed, &full_ivl, normal_and_pseudo_req(), false).unwrap();
+        let fixed_full = c
+            .calculate_bounding_box(&k_fixed, &full_ivl, normal_and_pseudo_req(), false)
+            .unwrap();
         let full_box = fixed_full.normal.unwrap();
         assert!((full_box.min() - Vec3::new(0.0, -4.0, 0.0)).length() < 1e-12);
         assert!((full_box.max() - Vec3::new(5.0, 5.0, 0.0)).length() < 1e-12);
         assert_encloses_joined_samples(&full_box, fixed_full.pseudo.as_ref(), &joined, 5.0, 10.0);
 
         // [7.2, 7.8] maps to seg1 [10.2, 10.8], strictly inside knot span [10, 11].
-        let span1 = c.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(7.2, 7.8), normal_and_pseudo_req(), false).unwrap();
+        let span1 = c
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(7.2, 7.8),
+                normal_and_pseudo_req(),
+                false,
+            )
+            .unwrap();
         let span1_box = span1.normal.unwrap();
         assert!(span1_box.max().y <= 1e-12);
         assert_encloses_joined_samples(&span1_box, span1.pseudo.as_ref(), &joined, 7.2, 7.8);
 
         // [8.2, 8.8] maps to seg1 [11.2, 11.8], strictly inside knot span [11, 12].
-        let span2 = c.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(8.2, 8.8), normal_and_pseudo_req(), false).unwrap();
+        let span2 = c
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(8.2, 8.8),
+                normal_and_pseudo_req(),
+                false,
+            )
+            .unwrap();
         let span2_box = span2.normal.unwrap();
         assert_encloses_joined_samples(&span2_box, span2.pseudo.as_ref(), &joined, 8.2, 8.8);
 
@@ -2174,7 +2555,14 @@ mod tests {
         let c3 = CompositeCurve::with_curves(3, vec![seg0, seg1, seg2], false, None, None).unwrap();
         assert_eq!(c3.natural_interval(), Extent1d::from_min_max(5.0, 12.0));
         let joined3 = c3.clone().make_composite_nurb().unwrap();
-        let seg2_sub = c3.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(10.5, 11.5), normal_and_pseudo_req(), false).unwrap();
+        let seg2_sub = c3
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(10.5, 11.5),
+                normal_and_pseudo_req(),
+                false,
+            )
+            .unwrap();
         let seg2_box = seg2_sub.normal.unwrap();
         assert!((seg2_box.min() - Vec3::new(5.0, 1.0, 1.5)).length() < 1e-12);
         assert!((seg2_box.max() - Vec3::new(5.0, 1.0, 4.5)).length() < 1e-12);
@@ -2188,44 +2576,98 @@ mod tests {
         k_fixed.fixes.composite_curve_bbox_segment_intervals = true;
 
         // Single reversed Line segment on [5, 8]: composite t = 5 starts at u = 8 -> (3, 6, 0).
-        let single_rev =
-            CompositeCurve::with_curves(3, vec![line_on_interval([0.0, 0.0, 0.0], [3.0, 6.0, 0.0], 5.0, 8.0)], false, Some(&[false]), None).unwrap();
+        let single_rev = CompositeCurve::with_curves(
+            3,
+            vec![line_on_interval([0.0, 0.0, 0.0], [3.0, 6.0, 0.0], 5.0, 8.0)],
+            false,
+            Some(&[false]),
+            None,
+        )
+        .unwrap();
         let joined_single = single_rev.clone().make_composite_nurb().unwrap();
-        assert!((joined_single.evaluate_point(5.0).unwrap() - Vec3::new(3.0, 6.0, 0.0)).length() < 1e-12);
+        assert!(
+            (joined_single.evaluate_point(5.0).unwrap() - Vec3::new(3.0, 6.0, 0.0)).length()
+                < 1e-12
+        );
 
         let sub_single = Extent1d::from_min_max(5.0, 5.5);
-        let default_single = single_rev.calculate_bounding_box(&k_default, &sub_single, normal_req(), false).unwrap().normal.unwrap();
+        let default_single = single_rev
+            .calculate_bounding_box(&k_default, &sub_single, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert!(!default_single.contains_point(joined_single.evaluate_point(5.25).unwrap(), 1e-6));
 
-        let fixed_single = single_rev.calculate_bounding_box(&k_fixed, &sub_single, normal_and_pseudo_req(), false).unwrap();
+        let fixed_single = single_rev
+            .calculate_bounding_box(&k_fixed, &sub_single, normal_and_pseudo_req(), false)
+            .unwrap();
         let fixed_single_box = fixed_single.normal.unwrap();
         assert!((fixed_single_box.min() - Vec3::new(2.5, 5.0, 0.0)).length() < 1e-12);
         assert!((fixed_single_box.max() - Vec3::new(3.0, 6.0, 0.0)).length() < 1e-12);
-        assert_encloses_joined_samples(&fixed_single_box, fixed_single.pseudo.as_ref(), &joined_single, 5.0, 5.5);
+        assert_encloses_joined_samples(
+            &fixed_single_box,
+            fixed_single.pseudo.as_ref(),
+            &joined_single,
+            5.0,
+            5.5,
+        );
 
         // Two segments: forward seg0 on [5, 7] and reversed multi-span seg1 on [10, 13].
         // Seg1 has u = 13 at (2, 0, 0) meeting seg0's end, u = 11 at (2, 4, 0), u = 10 at (2, -6, 2).
         let seg0 = polyline_on_knots(&[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], &[5.0, 7.0]);
-        let seg1 = polyline_on_knots(&[[2.0, -6.0, 2.0], [2.0, 4.0, 0.0], [2.0, 0.0, 0.0]], &[10.0, 11.0, 13.0]);
-        let comp_rev = CompositeCurve::with_curves(3, vec![seg0, seg1], false, Some(&[true, false]), None).unwrap();
+        let seg1 = polyline_on_knots(
+            &[[2.0, -6.0, 2.0], [2.0, 4.0, 0.0], [2.0, 0.0, 0.0]],
+            &[10.0, 11.0, 13.0],
+        );
+        let comp_rev =
+            CompositeCurve::with_curves(3, vec![seg0, seg1], false, Some(&[true, false]), None)
+                .unwrap();
         let joined_rev = comp_rev.clone().make_composite_nurb().unwrap();
-        assert_eq!(comp_rev.natural_interval(), Extent1d::from_min_max(5.0, 10.0));
+        assert_eq!(
+            comp_rev.natural_interval(),
+            Extent1d::from_min_max(5.0, 10.0)
+        );
 
         // [7.2, 8.8] maps in reverse to u in [11.2, 12.8], strictly inside knot span [11, 13].
-        let rev_span_hi = comp_rev.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(7.2, 8.8), normal_and_pseudo_req(), false).unwrap();
+        let rev_span_hi = comp_rev
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(7.2, 8.8),
+                normal_and_pseudo_req(),
+                false,
+            )
+            .unwrap();
         let rev_hi_box = rev_span_hi.normal.unwrap();
         assert!(rev_hi_box.min().y >= -1e-12);
         assert!(rev_hi_box.max().z <= 1e-12);
-        assert_encloses_joined_samples(&rev_hi_box, rev_span_hi.pseudo.as_ref(), &joined_rev, 7.2, 8.8);
+        assert_encloses_joined_samples(
+            &rev_hi_box,
+            rev_span_hi.pseudo.as_ref(),
+            &joined_rev,
+            7.2,
+            8.8,
+        );
 
         // [9.2, 9.8] maps in reverse to u in [10.2, 10.8], strictly inside knot span [10, 11].
         let sub_lo = Extent1d::from_min_max(9.2, 9.8);
-        let default_lo = comp_rev.calculate_bounding_box(&k_default, &sub_lo, normal_req(), false).unwrap().normal.unwrap();
+        let default_lo = comp_rev
+            .calculate_bounding_box(&k_default, &sub_lo, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert!(default_lo.is_init());
 
-        let rev_span_lo = comp_rev.calculate_bounding_box(&k_fixed, &sub_lo, normal_and_pseudo_req(), false).unwrap();
+        let rev_span_lo = comp_rev
+            .calculate_bounding_box(&k_fixed, &sub_lo, normal_and_pseudo_req(), false)
+            .unwrap();
         let rev_lo_box = rev_span_lo.normal.unwrap();
-        assert_encloses_joined_samples(&rev_lo_box, rev_span_lo.pseudo.as_ref(), &joined_rev, 9.2, 9.8);
+        assert_encloses_joined_samples(
+            &rev_lo_box,
+            rev_span_lo.pseudo.as_ref(),
+            &joined_rev,
+            9.2,
+            9.8,
+        );
     }
 
     #[test]
@@ -2236,24 +2678,59 @@ mod tests {
 
         let empty = CompositeCurve::new(3);
         let any_ivl = Extent1d::from_min_max(0.0, 10.0);
-        assert!(empty.calculate_bounding_box(&k_default, &any_ivl, normal_req(), false).unwrap().normal.unwrap().is_init());
-        assert!(empty.calculate_bounding_box(&k_fixed, &any_ivl, normal_req(), false).unwrap().normal.unwrap().is_init());
+        assert!(empty
+            .calculate_bounding_box(&k_default, &any_ivl, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap()
+            .is_init());
+        assert!(empty
+            .calculate_bounding_box(&k_fixed, &any_ivl, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap()
+            .is_init());
 
         let seg0 = line_on_interval([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], 5.0, 7.0);
         let seg1 = line_on_interval([2.0, 3.0, 0.0], [2.0, 0.0, 0.0], 0.0, 3.0);
-        let c = CompositeCurve::with_curves(3, vec![seg0, seg1], false, Some(&[true, false]), None).unwrap();
+        let c = CompositeCurve::with_curves(3, vec![seg0, seg1], false, Some(&[true, false]), None)
+            .unwrap();
         assert_eq!(c.natural_interval(), Extent1d::from_min_max(5.0, 10.0));
 
         // [0.0, 2.5] lies strictly below [5.0, 10.0]: default spuriously hits shifted
         // seg1 [2.0, 5.0], whereas fixed WR-34 leaves the box uninitialised.
         let below = Extent1d::from_min_max(0.0, 2.5);
-        assert!(!c.calculate_bounding_box(&k_default, &below, normal_req(), false).unwrap().normal.unwrap().is_init());
-        assert!(c.calculate_bounding_box(&k_fixed, &below, normal_req(), false).unwrap().normal.unwrap().is_init());
-        assert!(c.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(10.5, 12.0), normal_req(), false,).unwrap().normal.unwrap().is_init());
+        assert!(!c
+            .calculate_bounding_box(&k_default, &below, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap()
+            .is_init());
+        assert!(c
+            .calculate_bounding_box(&k_fixed, &below, normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap()
+            .is_init());
+        assert!(c
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(10.5, 12.0),
+                normal_req(),
+                false,
+            )
+            .unwrap()
+            .normal
+            .unwrap()
+            .is_init());
 
         // Degenerate seam query [7.0, 7.0] hits seg0's end (u = 7) and reversed seg1's
         // end (u = 3), both at (2, 0, 0).
-        let seam = c.calculate_bounding_box(&k_fixed, &Extent1d::from_value(7.0), normal_req(), false).unwrap().normal.unwrap();
+        let seam = c
+            .calculate_bounding_box(&k_fixed, &Extent1d::from_value(7.0), normal_req(), false)
+            .unwrap()
+            .normal
+            .unwrap();
         assert!((seam.min() - Vec3::new(2.0, 0.0, 0.0)).length() < 1e-12);
         assert!((seam.max() - Vec3::new(2.0, 0.0, 0.0)).length() < 1e-12);
 
@@ -2261,14 +2738,25 @@ mod tests {
         // without corrupting the composite offsets of later segments.
         let with_empty_seg = CompositeCurve::with_curves(
             3,
-            vec![Curve::from(CompositeCurve::new(3)), line_on_interval([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 5.0, 7.0)],
+            vec![
+                Curve::from(CompositeCurve::new(3)),
+                line_on_interval([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 5.0, 7.0),
+            ],
             false,
             None,
             None,
         )
         .unwrap();
-        let nested_box =
-            with_empty_seg.calculate_bounding_box(&k_fixed, &Extent1d::from_min_max(5.0, 7.0), normal_req(), false).unwrap().normal.unwrap();
+        let nested_box = with_empty_seg
+            .calculate_bounding_box(
+                &k_fixed,
+                &Extent1d::from_min_max(5.0, 7.0),
+                normal_req(),
+                false,
+            )
+            .unwrap()
+            .normal
+            .unwrap();
         assert!((nested_box.min() - Vec3::new(1.0, 2.0, 3.0)).length() < 1e-12);
         assert!((nested_box.max() - Vec3::new(4.0, 5.0, 6.0)).length() < 1e-12);
     }

@@ -76,8 +76,8 @@ use crate::topology::brep::p1::{self as bl, default_face_owner, surface_owners};
 use crate::topology::brep::p10::HEALER_VERSION;
 use crate::topology::brep::p2::is_manifold_solid;
 use crate::topology::brep_data::{
-    BrepData, DataSourceType, EdgeData, EuData, FaceData, FaceuseData, Keyed, LoopData, RegionData, ShellData, TopologyData, VertexData, NO_OBJECT,
-    UNDEF_ULONG,
+    BrepData, DataSourceType, EdgeData, EuData, FaceData, FaceuseData, Keyed, LoopData, RegionData,
+    ShellData, TopologyData, VertexData, NO_OBJECT, UNDEF_ULONG,
 };
 use crate::topology::database_io::{DatabaseWriter, FileType};
 use crate::topology::edgeuse::p1 as eu1;
@@ -114,12 +114,19 @@ pub struct AttributeTable<'a> {
 fn extract_attributes(table: &mut AttributeTable<'_>, key: ObjectKey) -> Vec<u64> {
     let mut indices = Vec::new();
     for h in table.store.attributes(key) {
-        let temp = table.store.get(h).is_some_and(|a| a.behavior() == Behavior::Temp);
+        let temp = table
+            .store
+            .get(h)
+            .is_some_and(|a| a.behavior() == Behavior::Temp);
         if temp {
             continue;
         }
         // sm_FindAttribute: in the map, then its position in the accumulation list
-        let found = if table.map.contains(&h) { table.all.iter().position(|&x| x == h) } else { None };
+        let found = if table.map.contains(&h) {
+            table.all.iter().position(|&x| x == h)
+        } else {
+            None
+        };
         let index = if let Some(i) = found {
             i
         } else {
@@ -372,7 +379,14 @@ impl EuData {
         let orientation = i64::from(self.orientation);
         if ascii {
             let (a, b) = match self.eu_type {
-                0 | 2 => (self.edge, if self.eu_type == 0 { self.loop_ } else { self.shell }),
+                0 | 2 => (
+                    self.edge,
+                    if self.eu_type == 0 {
+                        self.loop_
+                    } else {
+                        self.shell
+                    },
+                ),
                 _ => (self.vertex, self.loop_),
             };
             if self.eu_type <= 3 {
@@ -527,7 +541,10 @@ pub fn bspline_surface_part(s: &Surface) -> Result<Option<Cow<'_, BSplineSurface
         SurfaceKind::Torus(t) => Some(Cow::Borrowed(t.base().base())),
         SurfaceKind::SurfOfRevolution(r) => Some(Cow::Borrowed(r.base())),
         SurfaceKind::SurfOfExtrusion(e) => Some(Cow::Borrowed(e.base())),
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => None,
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => None,
     })
 }
 
@@ -598,12 +615,15 @@ pub fn write_surface_to_db(
         } else {
             db.write_double(distance);
         }
-        let base = off.extended_base_surface().unwrap_or_else(|| off.base_surface());
+        let base = off
+            .extended_base_surface()
+            .unwrap_or_else(|| off.base_surface());
         let b = bspline_surface_part(base)?.ok_or_else(|| SolidError::null_pointer(OP_SURFACE))?;
         b.write_to_db(db, version)?;
     } else {
         db.write_type(B_SPLINE_SURFACE_TYPE, None);
-        let b = bspline_surface_part(surface)?.ok_or_else(|| SolidError::null_pointer(OP_SURFACE))?;
+        let b =
+            bspline_surface_part(surface)?.ok_or_else(|| SolidError::null_pointer(OP_SURFACE))?;
         b.write_to_db(db, version)?;
     }
 
@@ -640,7 +660,14 @@ fn index(db: &mut DatabaseWriter, i: usize) {
 }
 
 /// A composite face or edge section: `[count, n0, items.., n1, items.., ...]`.
-fn write_composites(db: &mut DatabaseWriter, list: &[u64], title: &str, what: &str, columns: (&str, &str), version: u64) {
+fn write_composites(
+    db: &mut DatabaseWriter,
+    list: &[u64],
+    title: &str,
+    what: &str,
+    columns: (&str, &str),
+    version: u64,
+) {
     let count = list.first().copied().unwrap_or(0);
     section(db, title, count as usize, what);
     if count == 0 {
@@ -697,7 +724,8 @@ pub fn make_missing_nurb(k: &Kernel, surface: &mut Surface) -> Result<()> {
     }
     // the generator is written too: a lazy line generator (SmLine is an
     // SmBSplineCurve) makes its NURB the same way
-    let lazy_line = |c: &Curve| matches!(c.kind(), CurveKind::Line(l) if l.base().gw_nurb().is_none());
+    let lazy_line =
+        |c: &Curve| matches!(c.kind(), CurveKind::Line(l) if l.base().gw_nurb().is_none());
     let has_lazy_line = match surface.kind() {
         SurfaceKind::Cone(s) => s.rev.gen_curve.as_ref().is_some_and(lazy_line),
         SurfaceKind::Sphere(s) => s.base.gen_curve.as_ref().is_some_and(lazy_line),
@@ -760,8 +788,13 @@ impl BrepData {
     /// # Errors
     ///
     /// Those of [`Self::write_to_db`].
-    pub fn write_to_file_with(&mut self, file_type: FileType, round_trip_doubles: bool) -> Result<Vec<u8>> {
-        let mut db = DatabaseWriter::open_for_write(file_type).with_round_trip_doubles(round_trip_doubles);
+    pub fn write_to_file_with(
+        &mut self,
+        file_type: FileType,
+        round_trip_doubles: bool,
+    ) -> Result<Vec<u8>> {
+        let mut db =
+            DatabaseWriter::open_for_write(file_type).with_round_trip_doubles(round_trip_doubles);
 
         // virtual preWrite for derived classes - base class does nothing
         db.begin_writing();
@@ -783,7 +816,11 @@ impl BrepData {
         let store = AttributeStore::new();
         let mut all = Vec::new();
         let mut map = BTreeSet::new();
-        let mut attrs = AttributeTable { store: &store, all: &mut all, map: &mut map };
+        let mut attrs = AttributeTable {
+            store: &store,
+            all: &mut all,
+            map: &mut map,
+        };
         self.write_to_db(DATABASE_VERSION, &mut attrs, &mut db, false)?;
 
         // virtual postWrite for derived classes - base class does nothing
@@ -804,7 +841,13 @@ impl BrepData {
     /// `SM_ERR_NULL_POINTER` for a UV curve without NURB (upstream dereferences it),
     /// [`SolidError::InvalidInput`] for one that is not a B-spline kind (upstream
     /// casts it); those of [`write_curve_to_db`] and [`write_surface_to_db`].
-    pub fn write_to_db(&mut self, version: u64, attrs: &mut AttributeTable<'_>, db: &mut DatabaseWriter, persist_attribs: bool) -> Result<()> {
+    pub fn write_to_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeTable<'_>,
+        db: &mut DatabaseWriter,
+        persist_attribs: bool,
+    ) -> Result<()> {
         let ascii = is_ascii(db);
         let new_tol = version > 43;
 
@@ -872,7 +915,10 @@ impl BrepData {
             comment(db, "//Index, Flags, UserId1, UserId2, 1(WireEdge), Edge\n");
             comment(db, "//Index, Flags, UserId1, UserId2, 2(Vertex), Vertex\n");
         } else {
-            comment(db, "//Index, 0(Faceuse), Orientation, Number Of Faceuses, Start Faceuse\n");
+            comment(
+                db,
+                "//Index, 0(Faceuse), Orientation, Number Of Faceuses, Start Faceuse\n",
+            );
             comment(db, "//Index, 1(WireEdge), Edge\n");
             comment(db, "//Index, 2(Vertex), Vertex\n");
         }
@@ -887,7 +933,10 @@ impl BrepData {
             &self.cfaces,
             "Composite Face Data",
             " Composite Faces In Brep\n",
-            ("//Index, Flags, UserId1, UserId2, Face Count, Face1, Face2, ...\n", "//Index, Face Count, Face1, Face2, ...\n"),
+            (
+                "//Index, Flags, UserId1, UserId2, Face Count, Face1, Face2, ...\n",
+                "//Index, Face Count, Face1, Face2, ...\n",
+            ),
             version,
         );
 
@@ -914,7 +963,10 @@ impl BrepData {
                  Naturally Trimmed\n",
             );
         } else {
-            comment(db, "//Index, Tol, Surface, Outer Loop, # of Loops, Naturally Trimmed\n");
+            comment(
+                db,
+                "//Index, Tol, Surface, Outer Loop, # of Loops, Naturally Trimmed\n",
+            );
         }
         comment(db, "//UMin, UMax, VMin, VMax\n");
         for (i, f) in self.faces.iter().enumerate() {
@@ -926,7 +978,10 @@ impl BrepData {
         let n = self.loops.len();
         section(db, "Loop Data", n, " Loops In Brep\n");
         if version > 30 {
-            comment(db, "//Index, Flags, UserId1, UserId2, 0(Edgeuse), # Of Edgeuses, Start Edgeuse\n");
+            comment(
+                db,
+                "//Index, Flags, UserId1, UserId2, 0(Edgeuse), # Of Edgeuses, Start Edgeuse\n",
+            );
             comment(db, "//Index, Flags, UserId1, UserId2, 1(Vertex), Vertex\n");
         } else {
             comment(db, "//Index, 0(Edgeuse), # Of Edgeuses, Start Edgeuse\n");
@@ -943,7 +998,10 @@ impl BrepData {
             &self.cedges,
             "Composite Edge Data",
             " Composite Edges In Brep\n",
-            ("//Index, Flags, UserId1, UserId2, Edge Count, Edge1, Edge2, ...\n", "//Index, Edge Count, Edge1, Edge2, ...\n"),
+            (
+                "//Index, Flags, UserId1, UserId2, Edge Count, Edge1, Edge2, ...\n",
+                "//Index, Edge Count, Edge1, Edge2, ...\n",
+            ),
             version,
         );
 
@@ -963,10 +1021,22 @@ impl BrepData {
                 comment(db, tail);
             }
         } else {
-            comment(db, "//Index, 0(Edge), Edge, Loop, Orientation, UV Curve, Next EU, Mate Next EU\n");
-            comment(db, "//Index, 1(Vertex), Vertex, Loop, Orientation, UV Curve\n");
-            comment(db, "//Index, 2(Wire Edge), Edge, Shell, Orientation, UV Curve\n");
-            comment(db, "//Index, 3(Vertex At Pole), Vertex, Loop, Orientation, UV Curve\n");
+            comment(
+                db,
+                "//Index, 0(Edge), Edge, Loop, Orientation, UV Curve, Next EU, Mate Next EU\n",
+            );
+            comment(
+                db,
+                "//Index, 1(Vertex), Vertex, Loop, Orientation, UV Curve\n",
+            );
+            comment(
+                db,
+                "//Index, 2(Wire Edge), Edge, Shell, Orientation, UV Curve\n",
+            );
+            comment(
+                db,
+                "//Index, 3(Vertex At Pole), Vertex, Loop, Orientation, UV Curve\n",
+            );
         }
         for (i, e) in self.edgeuses.iter().enumerate() {
             index(db, i);
@@ -1045,8 +1115,12 @@ impl BrepData {
 /// The UV curve conversion of `WriteToDB`: a NURB whose control points are 3D with
 /// every `z == 0` is made 2D (`z = NL_NOZ`) in place.
 fn make_uv_curve_2d(c: &mut Curve) -> Result<()> {
-    let b = bspline_curve_part_mut(c).ok_or_else(|| SolidError::invalid_input(OP_UV, "UV curve is not a B-spline curve"))?;
-    let cur = b.nurb.as_mut().ok_or_else(|| SolidError::null_pointer(OP_UV))?;
+    let b = bspline_curve_part_mut(c)
+        .ok_or_else(|| SolidError::invalid_input(OP_UV, "UV curve is not a B-spline curve"))?;
+    let cur = b
+        .nurb
+        .as_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP_UV))?;
     let cpts = cur.cpts_mut();
     let first_z = cpts.first().map_or(NOZ, |p| p.z);
     if first_z != NOZ && cpts.iter().all(|p| p.z == 0.0) {
@@ -1086,7 +1160,12 @@ pub struct FromBrepEnv<'a> {
 /// # Errors
 ///
 /// Those of [`BrepData::from_brep`] and [`BrepData::write_to_file_with_nurbs`].
-pub fn write_brep_to_file(k: &Kernel, b: &Brep, env: &FromBrepEnv<'_>, file_type: FileType) -> Result<Vec<u8>> {
+pub fn write_brep_to_file(
+    k: &Kernel,
+    b: &Brep,
+    env: &FromBrepEnv<'_>,
+    file_type: FileType,
+) -> Result<Vec<u8>> {
     // (the attribute pointers FromBrep collects; the file is written without them)
     let mut attributes = Vec::new();
     let mut data = BrepData::from_brep(b, env, &mut attributes)?;
@@ -1106,7 +1185,11 @@ fn get_map(map: &BTreeMap<EntityRef, u64>, e: Option<EntityRef>) -> u64 {
 
 /// `sm_GetEdgeuseIndex`: `-(index + 1)` for a mate of a recorded edge use, else the
 /// edge use's own index (`SM_NO_OBJECT` when unmapped).
-fn edgeuse_index(map: &BTreeMap<EntityRef, u64>, mate_map: &BTreeMap<EdgeuseId, u64>, eu: EdgeuseId) -> i64 {
+fn edgeuse_index(
+    map: &BTreeMap<EntityRef, u64>,
+    mate_map: &BTreeMap<EdgeuseId, u64>,
+    eu: EdgeuseId,
+) -> i64 {
     match mate_map.get(&eu) {
         Some(&v) if v != 0 => -(v as i64),
         _ => get_map(map, Some(EntityRef::Edgeuse(eu))) as i64,
@@ -1130,7 +1213,11 @@ const fn defined(v: u64) -> u64 {
 
 /// The topology part of a record: flags and user indices mapped by [`defined`], and
 /// the attribute indices.
-fn topology_data(env: &FromBrepEnv<'_>, table: &mut AttributeTable<'_>, e: EntityRef) -> TopologyData {
+fn topology_data(
+    env: &FromBrepEnv<'_>,
+    table: &mut AttributeTable<'_>,
+    e: EntityRef,
+) -> TopologyData {
     let t = record_of(env, e);
     let mut data = TopologyData::zeroed();
     data.flags = defined(t.all_flags());
@@ -1159,9 +1246,17 @@ impl BrepData {
     /// `SM_ERR_NULL_POINTER` for the null objects upstream dereferences (see the module
     /// notes); [`SolidError::InvalidInput`] for a vertex loop use without vertex; those
     /// of the topology queries and the geometry copies.
-    pub fn from_brep(b: &Brep, env: &FromBrepEnv<'_>, all_attributes: &mut Vec<AttributeHandle>) -> Result<Self> {
+    pub fn from_brep(
+        b: &Brep,
+        env: &FromBrepEnv<'_>,
+        all_attributes: &mut Vec<AttributeHandle>,
+    ) -> Result<Self> {
         let mut attr_map = BTreeSet::new();
-        let mut table = AttributeTable { store: env.attributes, all: all_attributes, map: &mut attr_map };
+        let mut table = AttributeTable {
+            store: env.attributes,
+            all: all_attributes,
+            map: &mut attr_map,
+        };
         // map ObjectPointers to indices; [Edge->primaryEdgeUse->Mate, edgeuseIndex+1]
         let mut map: BTreeMap<EntityRef, u64> = BTreeMap::new();
         let mut mate_map: BTreeMap<EdgeuseId, u64> = BTreeMap::new();
@@ -1292,7 +1387,10 @@ impl BrepData {
         for f in surface_owners(b, None, &face_ref)? {
             let surface = b.face(f)?.surface.as_ref().ok_or_else(null)?;
             surface_index.insert(f, bd.surfaces.len() as u64);
-            bd.surfaces.push(Keyed { key: (env.surface_key)(f), object: surface.clone_for_evaluation()? });
+            bd.surfaces.push(Keyed {
+                key: (env.surface_key)(f),
+                object: surface.clone_for_evaluation()?,
+            });
         }
 
         // Faces
@@ -1320,12 +1418,18 @@ impl BrepData {
             let (lu1, lu2) = loopuse::loop_loopuses(b, l)?;
             let lu2 = lu2.ok_or_else(null)?;
             let fu = loopuse::faceuse(b, lu1)?.ok_or_else(null)?;
-            let lut1 = if eu1::faceuse_orientation(b, fu)? == OrientType::Opposite { lu2 } else { lu1 };
+            let lut1 = if eu1::faceuse_orientation(b, fu)? == OrientType::Opposite {
+                lu2
+            } else {
+                lu1
+            };
 
             let mut ld = LoopData::zeroed();
             if loopuse::is_vertex_loopuse(b, lut1)? {
                 let vertices = loopuse::vertices(b, lut1, None)?;
-                let v = vertices.first().copied().ok_or_else(|| SolidError::invalid_input(OP_FROM, "vertex loop use without vertex"))?;
+                let v = vertices.first().copied().ok_or_else(|| {
+                    SolidError::invalid_input(OP_FROM, "vertex loop use without vertex")
+                })?;
                 ld.loop_type = 1;
                 ld.vertex = get_map(&map, v.map(EntityRef::Vertex));
             } else {
@@ -1343,8 +1447,10 @@ impl BrepData {
                 }
             }
             ld.topology = topology_data(env, &mut table, EntityRef::Loop(l));
-            ld.lu_upper_attributes = extract_attributes(&mut table, (env.key_of)(EntityRef::Loopuse(lut1)).key);
-            ld.lu_lower_attributes = extract_attributes(&mut table, (env.key_of)(EntityRef::Loopuse(lu2)).key);
+            ld.lu_upper_attributes =
+                extract_attributes(&mut table, (env.key_of)(EntityRef::Loopuse(lut1)).key);
+            ld.lu_lower_attributes =
+                extract_attributes(&mut table, (env.key_of)(EntityRef::Loopuse(lu2)).key);
             bd.loops.push(ld);
         }
 
@@ -1373,7 +1479,10 @@ impl BrepData {
                 let (uv, slot) = eu1::uv_trim_curve(b, eu)?;
                 if let Some(c) = uv {
                     ed.uv_curve = bd.uv_curves.len() as u64;
-                    bd.uv_curves.push(Keyed { key: (env.uv_curve_key)(slot.unwrap_or(eu)), object: c.clone_for_evaluation()? });
+                    bd.uv_curves.push(Keyed {
+                        key: (env.uv_curve_key)(slot.unwrap_or(eu)),
+                        object: c.clone_for_evaluation()?,
+                    });
                 } else {
                     ed.uv_curve = NO_OBJECT;
                 }
@@ -1383,13 +1492,15 @@ impl BrepData {
             ed.topology.flags = t.all_flags();
             ed.topology.user_index1 = t.user_index1();
             ed.topology.user_index2 = t.user_index2();
-            ed.topology.attributes = extract_attributes(&mut table, (env.key_of)(EntityRef::Edgeuse(eu)).key);
+            ed.topology.attributes =
+                extract_attributes(&mut table, (env.key_of)(EntityRef::Edgeuse(eu)).key);
 
             let mt = record_of(env, EntityRef::Edgeuse(mate));
             ed.mate_flags = mt.all_flags();
             ed.mate_user_index1 = mt.user_index1();
             ed.mate_user_index2 = mt.user_index2();
-            ed.mate_attributes = extract_attributes(&mut table, (env.key_of)(EntityRef::Edgeuse(mate)).key);
+            ed.mate_attributes =
+                extract_attributes(&mut table, (env.key_of)(EntityRef::Edgeuse(mate)).key);
             bd.edgeuses.push(ed);
         }
 
@@ -1413,7 +1524,10 @@ impl BrepData {
             let edge_rec = b.edge(e)?;
             let curve = edge_rec.curve.as_ref().ok_or_else(null)?;
             ed.curve = bd.curves_3d.len() as u64;
-            bd.curves_3d.push(Keyed { key: (env.curve_key)(e), object: curve.clone_for_evaluation()? });
+            bd.curves_3d.push(Keyed {
+                key: (env.curve_key)(e),
+                object: curve.clone_for_evaluation()?,
+            });
 
             ed.zone_tol_3d = edge_rec.tolerance;
             ed.interval = edge_rec.interval;
@@ -1454,13 +1568,23 @@ mod tests {
         use crate::surface::surf_of_extrusion::SurfOfExtrusion;
         let k = Kernel::default();
 
-        let pw =
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW), CPoint::new(3.0, 0.5, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 1.0, 0.0, NOW),
+            CPoint::new(2.0, 0.0, 0.0, NOW),
+            CPoint::new(3.0, 0.5, 0.0, NOW),
+        ];
         let gen = NurbCurve::new(pw, 3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap();
         let gen = Curve::from(BSplineCurve::from_nurb(gen, 3, false));
-        let extrusion =
-            SurfOfExtrusion::new(&k, gen, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 2.0), Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0), false)
-                .unwrap();
+        let extrusion = SurfOfExtrusion::new(
+            &k,
+            gen,
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 2.0),
+            Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
         let cone = Cone::new_bounded(
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
@@ -1475,7 +1599,10 @@ mod tests {
             false,
         );
         for lazy in [Surface::from(extrusion), Surface::from(cone)] {
-            assert!(surface_bytes(&lazy).is_err(), "a lazy surface has no NURB to write");
+            assert!(
+                surface_bytes(&lazy).is_err(),
+                "a lazy surface has no NURB to write"
+            );
             // the same make on a separate copy: what upstream writes
             let mut made = lazy.clone_for_evaluation().unwrap();
             match made.kind_mut() {

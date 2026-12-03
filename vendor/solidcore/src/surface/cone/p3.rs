@@ -50,7 +50,8 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::{
-    circle_coplanar_circle_intersect, line_closest_point, line_plane_intersect, parallelogram_cross_vectors, CircleCircle,
+    circle_coplanar_circle_intersect, line_closest_point, line_plane_intersect,
+    parallelogram_cross_vectors, CircleCircle,
 };
 use crate::geom::geom_utility::p2::segment_segment_intersect;
 use crate::geom::tol::{approx_tol3d, are_same_to_tol, is_zero};
@@ -125,7 +126,12 @@ fn append(out: &mut SurfaceIntersection, more: SurfaceIntersection) {
     out.deviations.extend(more.deviations);
 }
 
-fn append_boundary_intersections(k: &Kernel, out: &mut SurfaceIntersection, mut second: SurfaceIntersection, tol: f64) -> Result<()> {
+fn append_boundary_intersections(
+    k: &Kernel,
+    out: &mut SurfaceIntersection,
+    mut second: SurfaceIntersection,
+    tol: f64,
+) -> Result<()> {
     for result in [&*out, &second] {
         let count = result.curves_3d.len();
         if result.surface1_uv_curves.len() != count
@@ -139,8 +145,14 @@ fn append_boundary_intersections(k: &Kernel, out: &mut SurfaceIntersection, mut 
     for (i, first) in out.curves_3d.iter().enumerate() {
         let mut duplicate = None;
         for (j, candidate) in second.curves_3d.iter().enumerate() {
-            let coincidence =
-                ignored(super::total_coincidence_checker(k, first, &first.natural_interval(), candidate, &candidate.natural_interval(), tol))?;
+            let coincidence = ignored(super::total_coincidence_checker(
+                k,
+                first,
+                &first.natural_interval(),
+                candidate,
+                &candidate.natural_interval(),
+                tol,
+            ))?;
             if coincidence.is_some_and(|c| c.coincident) {
                 duplicate = Some(j);
                 break;
@@ -177,7 +189,10 @@ fn boundary_intersections(
     // Upstream passes `*pdOptApproxTol3d` here, dereferencing an absent tolerance
     // (UB-123); the FFI refuses that input.
     let Some(tol) = approx_tol else {
-        return Err(SolidError::invalid_input(OP, "coincident cylinders without an approximation tolerance (UB-123)"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "coincident cylinders without an approximation tolerance (UB-123)",
+        ));
     };
     let found = this.intersect_surface_boundaries(k, domain, other, other_domain, tol)?;
     let count = found.curves_3d.len();
@@ -193,7 +208,15 @@ fn boundary_intersections(
 fn bbox(k: &Kernel, cone: &Cone, domain: &Extent2d) -> Result<Extent3d> {
     cone.rev()
         .base()
-        .calculate_bounding_box(k, domain, &BoundingBoxRequest { normal: true, expand_by_zone_tol: true, ..BoundingBoxRequest::default() })?
+        .calculate_bounding_box(
+            k,
+            domain,
+            &BoundingBoxRequest {
+                normal: true,
+                expand_by_zone_tol: true,
+                ..BoundingBoxRequest::default()
+            },
+        )?
         .normal
         .ok_or_else(|| SolidError::sm_err(OP))
 }
@@ -206,7 +229,9 @@ fn angle_in_sweep(cone: &Cone, axis: Vec3, direction: Vec3, tol: f64) -> Result<
     // (`sSweepIvl`), so a reversed angle range matches the C++ (no curve).
     let start = cone.rev().start_angle_deg();
     let end = cone.rev().end_angle_deg();
-    let mut deg = sweep.contains_periodic_value(angle * 180.0 / PI, 360.0, 0.0).periodic_value;
+    let mut deg = sweep
+        .contains_periodic_value(angle * 180.0 / PI, 360.0, 0.0)
+        .periodic_value;
     if are_same_to_tol(deg, start, tol) {
         deg = start;
     } else if are_same_to_tol(deg, end, tol) {
@@ -226,14 +251,26 @@ fn add_plane_line(
 ) -> Result<()> {
     let (curve, found_interval) = plane.make_new_plane_line(domain, start, end, tol)?;
     if let Some(curve) = curve {
-        add(out, curve, if found_interval { kind } else { TsectCurveType::Touching });
+        add(
+            out,
+            curve,
+            if found_interval {
+                kind
+            } else {
+                TsectCurveType::Touching
+            },
+        );
     }
     Ok(())
 }
 
 fn add_plane_ellipses(k: &Kernel, out: &mut SurfaceIntersection, curves: Vec<Curve>) -> Result<()> {
     for curve in curves {
-        let kind = if curve.is_degenerate(k, EFF_ZERO, None)? { TsectCurveType::Touching } else { TsectCurveType::Crossing };
+        let kind = if curve.is_degenerate(k, EFF_ZERO, None)? {
+            TsectCurveType::Touching
+        } else {
+            TsectCurveType::Crossing
+        };
         add(out, curve, kind);
     }
     Ok(())
@@ -253,7 +290,19 @@ fn ellipse_trim_intervals(
     domain: &Extent2d,
     tol: f64,
 ) -> Result<Vec<Extent1d>> {
-    super::p2::ellipse_trim_intervals(k, center, x, y, rx, ry, angles.min(), angles.max(), cone, domain, tol)
+    super::p2::ellipse_trim_intervals(
+        k,
+        center,
+        x,
+        y,
+        rx,
+        ry,
+        angles.min(),
+        angles.max(),
+        cone,
+        domain,
+        tol,
+    )
 }
 
 impl Cone {
@@ -271,7 +320,15 @@ impl Cone {
         other_domain: &Extent2d,
         approx_tol: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
-        self.intersect_with_plane_owned(k, domain, plane, PlaneOwner::NoFace, other_domain, approx_tol, [None, None])
+        self.intersect_with_plane_owned(
+            k,
+            domain,
+            plane,
+            PlaneOwner::NoFace,
+            other_domain,
+            approx_tol,
+            [None, None],
+        )
     }
 
     /// [`Cone::intersect_with_plane`] with the plane's owner: its box is expanded by the
@@ -334,8 +391,9 @@ impl Cone {
                 // opt-in fix, also tangent within the zone tolerance of a face either surface
                 // bounds, so a plane a hair off a face's wall is one line; bare surfaces
                 // (zone tolerance 0) keep their two lines.
-                let mut tangent =
-                    distance.abs() >= bot_radius || (distance.abs() > bot_radius - tol && bot_radius * bot_radius - distance * distance < tol * tol);
+                let mut tangent = distance.abs() >= bot_radius
+                    || (distance.abs() > bot_radius - tol
+                        && bot_radius * bot_radius - distance * distance < tol * tol);
                 if k.fixes.cylinder_plane_tangent_within_tolerance {
                     let zone_tol = zone_tols[0].unwrap_or(0.0).max(zone_tols[1].unwrap_or(0.0));
                     tangent = tangent || distance.abs() > bot_radius - zone_tol;
@@ -345,7 +403,15 @@ impl Cone {
                     if angle_in_sweep(self, axis, dir, ang_tol)? {
                         let start = bottom + bot_radius * dir;
                         let end = start + line_max * scale * axis;
-                        add_plane_line(&mut out, plane, other_domain, start, end, tol, TsectCurveType::Tangent)?;
+                        add_plane_line(
+                            &mut out,
+                            plane,
+                            other_domain,
+                            start,
+                            end,
+                            tol,
+                            TsectCurveType::Tangent,
+                        )?;
                     }
                 } else {
                     let center = bottom - distance * normal;
@@ -353,7 +419,15 @@ impl Cone {
                     for start in [center + val * vec, center - val * vec] {
                         if angle_in_sweep(self, axis, start - bottom, ang_tol)? {
                             let end = start + line_max * scale * axis;
-                            add_plane_line(&mut out, plane, other_domain, start, end, tol, TsectCurveType::Crossing)?;
+                            add_plane_line(
+                                &mut out,
+                                plane,
+                                other_domain,
+                                start,
+                                end,
+                                tol,
+                                TsectCurveType::Crossing,
+                            )?;
                         }
                     }
                 }
@@ -365,12 +439,26 @@ impl Cone {
                     if angle_in_sweep(self, axis, direction, ang_tol)? {
                         let start = bottom + bot_radius * direction;
                         let end = top + self.top_radius() * direction;
-                        add_plane_line(&mut out, plane, other_domain, start, end, tol, TsectCurveType::Crossing)?;
+                        add_plane_line(
+                            &mut out,
+                            plane,
+                            other_domain,
+                            start,
+                            end,
+                            tol,
+                            TsectCurveType::Crossing,
+                        )?;
                     }
                 }
             }
         } else if angle < ang_tol {
-            let Some(mut v) = ignored(line_plane_intersect(position.origin(), axis, plane_origin, normal))? else {
+            let Some(mut v) = ignored(line_plane_intersect(
+                position.origin(),
+                axis,
+                plane_origin,
+                normal,
+            ))?
+            else {
                 return Ok((true, out));
             };
             let v_domain = step.v_interval();
@@ -411,7 +499,8 @@ impl Cone {
             let end1 = top - self.top_radius() * vec;
             let line1 = end1 - start1;
             let len1 = line1.length();
-            let Some(t1) = ignored(line_plane_intersect(start1, line1, plane_origin, normal))? else {
+            let Some(t1) = ignored(line_plane_intersect(start1, line1, plane_origin, normal))?
+            else {
                 return Ok((true, out));
             };
             let end1 = start1 + t1 * line1;
@@ -419,7 +508,8 @@ impl Cone {
             let end2 = top + self.top_radius() * vec;
             let line2 = end2 - start2;
             let len2 = line2.length();
-            let Some(t2) = ignored(line_plane_intersect(start2, line2, plane_origin, normal))? else {
+            let Some(t2) = ignored(line_plane_intersect(start2, line2, plane_origin, normal))?
+            else {
                 return Ok((true, out));
             };
             // Upstream compares these dimensionless parameters with line lengths.
@@ -431,7 +521,11 @@ impl Cone {
             let center = end1 + x;
             let major = x.length();
             if is_zero(major) {
-                add(&mut out, Curve::from(BSplineCurve::create_degenerate_curve(3, end1)?), TsectCurveType::Touching);
+                add(
+                    &mut out,
+                    Curve::from(BSplineCurve::create_degenerate_curve(3, end1)?),
+                    TsectCurveType::Touching,
+                );
                 return Ok((false, out));
             }
             let x = x.unitize_or_z();
@@ -458,7 +552,17 @@ impl Cone {
                 tol,
             )?;
             for interval in intervals {
-                let curves = plane.make_new_plane_ellipse(k, other_domain, center, major, minor, x, y, &interval, tol)?;
+                let curves = plane.make_new_plane_ellipse(
+                    k,
+                    other_domain,
+                    center,
+                    major,
+                    minor,
+                    x,
+                    y,
+                    &interval,
+                    tol,
+                )?;
                 add_plane_ellipses(k, &mut out, curves)?;
             }
         }
@@ -494,7 +598,15 @@ impl Cone {
         surfaces: [Option<&Surface>; 2],
     ) -> Result<(bool, SurfaceIntersection)> {
         let mut out = SurfaceIntersection::default();
-        let more = self.intersect_with_cone_on_into(k, domain, other, other_domain, approx_tol, surfaces, &mut out)?;
+        let more = self.intersect_with_cone_on_into(
+            k,
+            domain,
+            other,
+            other_domain,
+            approx_tol,
+            surfaces,
+            &mut out,
+        )?;
         Ok((more, out))
     }
 
@@ -517,7 +629,10 @@ impl Cone {
         let box1 = bbox(k, self, domain)?;
         let mut box2 = bbox(k, other, other_domain)?;
         let size = box2.size();
-        let tol = approx_tol.map_or_else(|| EFF_ZERO_SQRT * (1.0 + size.length()), |t| approx_tol3d(k, t));
+        let tol = approx_tol.map_or_else(
+            || EFF_ZERO_SQRT * (1.0 + size.length()),
+            |t| approx_tol3d(k, t),
+        );
         box2.expand_absolute(tol);
         if box1.are_disjoint(&box2, 0.0) {
             return Ok(false);
@@ -552,7 +667,9 @@ impl Cone {
                 return Ok(false);
             }
             let param2 = line_closest_point(bottom, axis, other_top);
-            if (param > height + tol && param2 > height + tol) || (param < 0.0 - tol && param2 < 0.0 - tol) {
+            if (param > height + tol && param2 > height + tol)
+                || (param < 0.0 - tol && param2 < 0.0 - tol)
+            {
                 return Ok(false);
             }
             if !self.is_cylinder() || !other.is_cylinder() {
@@ -608,17 +725,38 @@ impl Cone {
                     own_other = Surface::from(other.clone());
                     &own_other
                 };
-                if let Some(first) = ignored(boundary_intersections(k, this_surface, domain, other_surface, other_domain, boundary_tol))? {
+                if let Some(first) = ignored(boundary_intersections(
+                    k,
+                    this_surface,
+                    domain,
+                    other_surface,
+                    other_domain,
+                    boundary_tol,
+                ))? {
                     append(out, first);
                 }
-                let second = boundary_intersections(k, other_surface, other_domain, this_surface, domain, boundary_tol);
+                let second = boundary_intersections(
+                    k,
+                    other_surface,
+                    other_domain,
+                    this_surface,
+                    domain,
+                    boundary_tol,
+                );
                 // Upstream overwrites the first status/needs-more with the second.
                 let second = second?;
                 append_boundary_intersections(k, out, second, tol)?;
                 return Ok(false);
             }
             let start = bottom + param * axis;
-            let intersection = circle_coplanar_circle_intersect(axis, start, self.bot_radius(), other_bottom, other.bot_radius(), tol)?;
+            let intersection = circle_coplanar_circle_intersect(
+                axis,
+                start,
+                self.bot_radius(),
+                other_bottom,
+                other.bot_radius(),
+                tol,
+            )?;
             let count = intersection.count();
             let points = match intersection {
                 CircleCircle::None => Vec::new(),
@@ -634,48 +772,83 @@ impl Cone {
                 // WR-259). The opt-in fix tests the middle instead.
                 // The independent domain-clipping option above also keeps overlaps
                 // away from this full-span midpoint and shortens their output lines.
-                let test_point = if k.fixes.cone_parallel_line_midpoint { line_point + 0.5 * (max - min) * axis } else { line_point };
+                let test_point = if k.fixes.cone_parallel_line_midpoint {
+                    line_point + 0.5 * (max - min) * axis
+                } else {
+                    line_point
+                };
                 let zero = EFF_ZERO * (1.0 + line_point.max_dimension());
                 let inv = intersection_inversion(self, k, test_point, zero)?;
                 let other_inv = intersection_inversion(other, k, test_point, zero)?;
                 let (Some(inv), Some(other_inv)) = (inv, other_inv) else {
                     continue;
                 };
-                if inv.location == LocationType::Exterior || other_inv.location == LocationType::Exterior {
+                if inv.location == LocationType::Exterior
+                    || other_inv.location == LocationType::Exterior
+                {
                     continue;
                 }
                 // (both statuses ignored upstream)
                 let uv = nurbs_uv_status_ignored(self, k, inv.uv)?;
                 let other_uv = nurbs_uv_status_ignored(other, k, other_inv.uv)?;
-                if !domain.contains_point(uv, EFF_ZERO) || !other_domain.contains_point(other_uv, EFF_ZERO) {
+                if !domain.contains_point(uv, EFF_ZERO)
+                    || !other_domain.contains_point(other_uv, EFF_ZERO)
+                {
                     continue;
                 }
                 if max - min < tol {
-                    add(out, Curve::from(BSplineCurve::create_degenerate_curve(3, line_point)?), TsectCurveType::Touching);
+                    add(
+                        out,
+                        Curve::from(BSplineCurve::create_degenerate_curve(3, line_point)?),
+                        TsectCurveType::Touching,
+                    );
                 } else {
                     let curve = Line::bounded(
                         line_point,
                         axis,
                         &Extent1d::from_min_max(0.0, max - min),
-                        &BoundedLineOptions { scale: 1.0, ..BoundedLineOptions::default() },
+                        &BoundedLineOptions {
+                            scale: 1.0,
+                            ..BoundedLineOptions::default()
+                        },
                     );
-                    add(out, Curve::from(curve), if count == 1 { TsectCurveType::Tangent } else { TsectCurveType::Crossing });
+                    add(
+                        out,
+                        Curve::from(curve),
+                        if count == 1 {
+                            TsectCurveType::Tangent
+                        } else {
+                            TsectCurveType::Crossing
+                        },
+                    );
                 }
             }
         } else {
-            if !self.is_cylinder() || !other.is_cylinder() || (self.top_radius() - other.top_radius()).abs() > tol {
+            if !self.is_cylinder()
+                || !other.is_cylinder()
+                || (self.top_radius() - other.top_radius()).abs() > tol
+            {
                 return Ok(true);
             }
             let points = segment_segment_intersect(bottom, top, other_bottom, other_top, tol)?;
             let [point] = points.as_slice() else {
                 return Ok(true);
             };
-            let (vec1, vec2) = parallelogram_cross_vectors(axis, other_axis, self.top_radius(), other.top_radius())?;
+            let (vec1, vec2) = parallelogram_cross_vectors(
+                axis,
+                other_axis,
+                self.top_radius(),
+                other.top_radius(),
+            )?;
             let x = axis.cross(other_axis).unitize()?;
             let mut degenerate = Vec::new();
             for (vec, checked) in [(vec1, true), (vec2, false)] {
                 let radius = vec.length();
-                let y = if checked { vec.unitize()? } else { vec.unitize_or_z() };
+                let y = if checked {
+                    vec.unitize()?
+                } else {
+                    vec.unitize_or_z()
+                };
                 for y in [y, -y] {
                     let mut frame = Axis2Placement::IDENTITY;
                     frame.set_canonical(*point, x, y)?;
@@ -727,9 +900,14 @@ impl Cone {
 // solve's empty-result branch: it explicitly writes EXTERIOR before returning
 // SM_ERR. No UV coordinate is fabricated or consumed on that branch.
 // Start-plane transform errors still propagate (see the module Deviations), which
-// is what the upstream fork's `analytic_inversion_answers_apart` (tangency-labs/smlib
+// is what the SolidCraft fork's `analytic_inversion_answers_apart` (tangency-labs/smlib
 // dfc7cb6, `SER` unless `STEPInversionAnswered`) does for every flag setting.
-fn intersection_inversion(cone: &Cone, k: &Kernel, point: Point3, tol: f64) -> Result<Option<ConeStepInversion>> {
+fn intersection_inversion(
+    cone: &Cone,
+    k: &Kernel,
+    point: Point3,
+    tol: f64,
+) -> Result<Option<ConeStepInversion>> {
     match cone.step_inversion(k, point, tol, None) {
         Ok(inversion) => Ok(Some(inversion)),
         Err(SolidError::Upstream {
@@ -753,7 +931,10 @@ fn nurbs_uv_status_ignored(cone: &Cone, k: &Kernel, step_uv: Point2) -> Result<P
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         Err(e) => {
             let circle = cone.rev().polar_curve().ok_or(e)?;
-            let x = cone.rev().polar.convert_to_nurbs_parameter_or_written(k, circle, step_uv.x, 0.0)?;
+            let x = cone
+                .rev()
+                .polar
+                .convert_to_nurbs_parameter_or_written(k, circle, step_uv.x, 0.0)?;
             Ok(Point2::new(x.unwrap_or(UNDEF_DOUBLE), UNDEF_DOUBLE))
         }
     }
@@ -784,7 +965,8 @@ fn add_ellipse_intervals_trimmed_to_two_cones(
 ) -> Result<()> {
     let zero_ang = EFF_ZERO * 100.0 * (1.0 + 360.0);
     let intervals = ellipse_trim_intervals(k, center, x, y, rx, ry, angles, cone, domain, tol)?;
-    let other_intervals = ellipse_trim_intervals(k, center, x, y, rx, ry, angles, other, other_domain, tol)?;
+    let other_intervals =
+        ellipse_trim_intervals(k, center, x, y, rx, ry, angles, other, other_domain, tol)?;
     for interval in intervals {
         for other_interval in &other_intervals {
             for intersection in interval.intersect_periodic(other_interval, 360.0, false)? {
@@ -811,10 +993,21 @@ fn add_ellipse_intervals_trimmed_to_two_cones(
                         }
                     }
                     if unique {
-                        degenerate.push(Curve::from(BSplineCurve::create_degenerate_curve(3, point)?));
+                        degenerate.push(Curve::from(BSplineCurve::create_degenerate_curve(
+                            3, point,
+                        )?));
                     }
                 } else {
-                    curves.push(Curve::from(Ellipse::new(k, center, x, y, intersection, rx, ry, &EllipseOptions::default())?));
+                    curves.push(Curve::from(Ellipse::new(
+                        k,
+                        center,
+                        x,
+                        y,
+                        intersection,
+                        rx,
+                        ry,
+                        &EllipseOptions::default(),
+                    )?));
                 }
             }
         }
@@ -827,7 +1020,9 @@ impl Revolved for Cone {
         self.rev()
     }
     fn convert_domain_from_nurbs_to_step(&self, k: &Kernel, domain: &Extent2d) -> Result<Extent2d> {
-        crate::surface::surface::p1::convert_domain_from_nurbs_to_step_with(domain, |uv| self.convert_uv_from_nurbs_to_step(k, uv))
+        crate::surface::surface::p1::convert_domain_from_nurbs_to_step_with(domain, |uv| {
+            self.convert_uv_from_nurbs_to_step(k, uv)
+        })
     }
 }
 
@@ -849,7 +1044,17 @@ impl Cone {
         ang_tol_rad: Option<f64>,
         general: impl FnOnce(GeneralIntersectionRequest<'a>) -> Result<SurfaceIntersection>,
     ) -> Result<SurfaceIntersection> {
-        self.global_surface_intersect_on(None, k, domain, other, other_domain, use_surface_edges, approx_tol_3d, ang_tol_rad, general)
+        self.global_surface_intersect_on(
+            None,
+            k,
+            domain,
+            other,
+            other_domain,
+            use_surface_edges,
+            approx_tol_3d,
+            ang_tol_rad,
+            general,
+        )
     }
 
     /// [`Cone::global_surface_intersect_with`] for the common surface `this` wrapping
@@ -937,23 +1142,35 @@ impl Cone {
                     PlaneOwner::NoFace,
                     other_domain,
                     approx_tol_3d,
-                    [this.and_then(Surface::owner_zone_tol_3d), other_surface.and_then(Surface::owner_zone_tol_3d)],
+                    [
+                        this.and_then(Surface::owner_zone_tol_3d),
+                        other_surface.and_then(Surface::owner_zone_tol_3d),
+                    ],
                 )?;
                 *out = found;
                 more
             }
-            IntersectTarget::Cone(c) if matches!(c.type_code(), CONE_TYPE | CYLINDER_TYPE) => {
-                self.intersect_with_cone_on_into(k, domain, c, other_domain, approx_tol_3d, [this, other_surface], out)?
-            }
+            IntersectTarget::Cone(c) if matches!(c.type_code(), CONE_TYPE | CYLINDER_TYPE) => self
+                .intersect_with_cone_on_into(
+                    k,
+                    domain,
+                    c,
+                    other_domain,
+                    approx_tol_3d,
+                    [this, other_surface],
+                    out,
+                )?,
             // the other surface's first surface is this one: its UV curves are swapped,
             // also in a partial output
             IntersectTarget::Revolution(r) => {
-                let more = r.intersect_with_cone_into(k, other_domain, self, domain, approx_tol_3d, out);
+                let more =
+                    r.intersect_with_cone_into(k, other_domain, self, domain, approx_tol_3d, out);
                 core::mem::swap(&mut out.surface1_uv_curves, &mut out.surface2_uv_curves);
                 more?
             }
             IntersectTarget::Sphere(s) => {
-                let more = s.intersect_with_cone_into(k, other_domain, self, domain, approx_tol_3d, out);
+                let more =
+                    s.intersect_with_cone_into(k, other_domain, self, domain, approx_tol_3d, out);
                 core::mem::swap(&mut out.surface1_uv_curves, &mut out.surface2_uv_curves);
                 more?
             }
@@ -974,7 +1191,16 @@ impl Cone {
             // DoIntersection resets every native output before its general solve.
             *out = SurfaceIntersection::default();
             general(
-                GeneralIntersectionRequest { kernel: k, cone: self, domain, other, other_domain, use_surface_edges, approx_tol_3d, ang_tol_rad },
+                GeneralIntersectionRequest {
+                    kernel: k,
+                    cone: self,
+                    domain,
+                    other,
+                    other_domain,
+                    use_surface_edges,
+                    approx_tol_3d,
+                    ang_tol_rad,
+                },
                 out,
             )?;
         }
@@ -987,7 +1213,18 @@ mod tests {
     use super::*;
 
     fn cylinder(k: &Kernel, origin: Vec3, reverse: bool, swap: bool, inside: bool) -> Cone {
-        let mut c = Cone::new_cylinder_bounded(origin, Vec3::X, if reverse { -Vec3::Y } else { Vec3::Y }, 5.0, 0.0, 360.0, 12.0, swap, inside, false);
+        let mut c = Cone::new_cylinder_bounded(
+            origin,
+            Vec3::X,
+            if reverse { -Vec3::Y } else { Vec3::Y },
+            5.0,
+            0.0,
+            360.0,
+            12.0,
+            swap,
+            inside,
+            false,
+        );
         c.make_nurb(k).unwrap();
         c
     }
@@ -995,8 +1232,10 @@ mod tests {
     fn axial_domain(k: &Kernel, c: &Cone, min: f64, max: f64) -> Extent2d {
         let step = c.rev().step_uv_domain();
         Extent2d::from_points(
-            c.convert_uv_from_step_to_nurbs(k, Point2::new(step.u_min(), min)).unwrap(),
-            c.convert_uv_from_step_to_nurbs(k, Point2::new(step.u_max(), max)).unwrap(),
+            c.convert_uv_from_step_to_nurbs(k, Point2::new(step.u_min(), min))
+                .unwrap(),
+            c.convert_uv_from_step_to_nurbs(k, Point2::new(step.u_max(), max))
+                .unwrap(),
         )
     }
 
@@ -1009,8 +1248,14 @@ mod tests {
             let interval = line.natural_interval();
             let start = line.evaluate_point(interval.min());
             let end = line.evaluate_point(interval.max());
-            assert!((start.z.min(end.z) - z_min).abs() < 1e-10, "{start:?} {end:?}");
-            assert!((start.z.max(end.z) - z_max).abs() < 1e-10, "{start:?} {end:?}");
+            assert!(
+                (start.z.min(end.z) - z_min).abs() < 1e-10,
+                "{start:?} {end:?}"
+            );
+            assert!(
+                (start.z.max(end.z) - z_max).abs() < 1e-10,
+                "{start:?} {end:?}"
+            );
             assert!((start.x - end.x).abs() < 1e-10);
             assert!((start.y - end.y).abs() < 1e-10);
         }
@@ -1030,7 +1275,9 @@ mod tests {
             assert_axial_lines(&out, 2, 0.0, 10.0);
             assert_eq!(out.curve_types, vec![TsectCurveType::Crossing; 2]);
             for curve in &out.curves_3d {
-                let CurveKind::Line(line) = curve.kind() else { unreachable!() };
+                let CurveKind::Line(line) = curve.kind() else {
+                    unreachable!()
+                };
                 let p = line.evaluate_point(line.natural_interval().min());
                 for c in [a, b] {
                     let origin = c.rev().position().origin();
@@ -1048,9 +1295,19 @@ mod tests {
         for flags in 0..32 {
             let reverse = flags & 16 != 0;
             let a = cylinder(&k, Vec3::ZERO, false, flags & 1 != 0, flags & 2 != 0);
-            let b = cylinder(&k, Vec3::new(6.0, 0.0, if reverse { 12.0 } else { 0.0 }), reverse, flags & 4 != 0, flags & 8 != 0);
+            let b = cylinder(
+                &k,
+                Vec3::new(6.0, 0.0, if reverse { 12.0 } else { 0.0 }),
+                reverse,
+                flags & 4 != 0,
+                flags & 8 != 0,
+            );
             let da = axial_domain(&k, &a, 1.0, 9.0);
-            let db = if reverse { axial_domain(&k, &b, 2.0, 9.0) } else { axial_domain(&k, &b, 3.0, 10.0) };
+            let db = if reverse {
+                axial_domain(&k, &b, 2.0, 9.0)
+            } else {
+                axial_domain(&k, &b, 3.0, 10.0)
+            };
             let (more, out) = a.intersect_with_cone(&k, &da, &b, &db, Some(1e-7)).unwrap();
             assert!(!more, "flags={flags}");
             assert_axial_lines(&out, 2, 3.0, 9.0);
@@ -1062,7 +1319,10 @@ mod tests {
         let mut k = Kernel::default();
         k.fixes.cone_parallel_line_domains = true;
         let a = cylinder(&k, Vec3::ZERO, false, false, false);
-        for (offset, count, kind) in [(6.0, 2, TsectCurveType::Crossing), (10.0, 1, TsectCurveType::Tangent)] {
+        for (offset, count, kind) in [
+            (6.0, 2, TsectCurveType::Crossing),
+            (10.0, 1, TsectCurveType::Tangent),
+        ] {
             let b = cylinder(&k, Vec3::new(offset, 0.0, 0.0), false, false, false);
             for (end_a, end_b) in [(4.0, 12.0), (12.0, 4.0)] {
                 let da = axial_domain(&k, &a, 0.0, end_a);
@@ -1123,7 +1383,9 @@ mod tests {
             assert_eq!(out.curves_3d.len(), count);
             assert_eq!(out.curve_types, vec![TsectCurveType::Touching; count]);
             for curve in &out.curves_3d {
-                let p = curve.evaluate_point(&k, curve.natural_interval().min()).unwrap();
+                let p = curve
+                    .evaluate_point(&k, curve.natural_interval().min())
+                    .unwrap();
                 assert!((p.z - 4.0).abs() < 1e-10);
             }
         }
@@ -1147,10 +1409,26 @@ mod tests {
 
     /// Section of the radius-3 cylinder along z by the plane `x = d`, parallel to its axis,
     /// the plane owned as `owner` and the zone tolerances `zone_tols` (cone, plane).
-    fn wall_section(k: &Kernel, c: &Cone, d: f64, owner: PlaneOwner, zone_tols: [Option<f64>; 2]) -> SurfaceIntersection {
+    fn wall_section(
+        k: &Kernel,
+        c: &Cone,
+        d: f64,
+        owner: PlaneOwner,
+        zone_tols: [Option<f64>; 2],
+    ) -> SurfaceIntersection {
         let plane = Plane::from_normal(Vec3::new(d, 0.0, 0.0), Vec3::X);
         let plane_domain = Extent2d::from_bounds(-20.0, -20.0, 20.0, 20.0);
-        let (more, out) = c.intersect_with_plane_owned(k, &axial_domain(k, c, 0.0, 12.0), &plane, owner, &plane_domain, None, zone_tols).unwrap();
+        let (more, out) = c
+            .intersect_with_plane_owned(
+                k,
+                &axial_domain(k, c, 0.0, 12.0),
+                &plane,
+                owner,
+                &plane_domain,
+                None,
+                zone_tols,
+            )
+            .unwrap();
         assert!(!more);
         out
     }
@@ -1162,7 +1440,18 @@ mod tests {
     #[test]
     fn issue1525_plane_within_tolerance_of_wall_is_tangent() {
         let mut k = Kernel::default();
-        let mut c = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 3.0, 0.0, 360.0, 12.0, false, false, false);
+        let mut c = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            3.0,
+            0.0,
+            360.0,
+            12.0,
+            false,
+            false,
+            false,
+        );
         c.make_nurb(&k).unwrap();
         let hair = 3.0 - 1e-11;
         let bare = [None, None];
@@ -1177,14 +1466,21 @@ mod tests {
 
         // A face's zone tolerance, on the plane's face or on the cone's, makes the
         // plane one tangent line on the wall with the flag on; the flag off keeps two.
-        for (owner, zone_tols) in [(PlaneOwner::Face(zone), [None, zone]), (PlaneOwner::NoFace, [zone, None])] {
+        for (owner, zone_tols) in [
+            (PlaneOwner::Face(zone), [None, zone]),
+            (PlaneOwner::NoFace, [zone, None]),
+        ] {
             k.fixes.cylinder_plane_tangent_within_tolerance = false;
             let out = wall_section(&k, &c, hair, owner, zone_tols);
             assert_eq!(out.curve_types, vec![TsectCurveType::Crossing; 2]);
 
             k.fixes.cylinder_plane_tangent_within_tolerance = true;
             let out = wall_section(&k, &c, hair, owner, zone_tols);
-            assert_eq!(out.curve_types, vec![TsectCurveType::Tangent], "{owner:?} {zone_tols:?}");
+            assert_eq!(
+                out.curve_types,
+                vec![TsectCurveType::Tangent],
+                "{owner:?} {zone_tols:?}"
+            );
             let CurveKind::Line(line) = out.curves_3d[0].kind() else {
                 panic!("expected an analytic line");
             };
@@ -1195,7 +1491,9 @@ mod tests {
         // Clearly cutting the cylinder: two crossing lines; clearly outside: nothing.
         let out = wall_section(&k, &c, 2.0, PlaneOwner::NoFace, bare);
         assert_eq!(out.curve_types, vec![TsectCurveType::Crossing; 2]);
-        assert!(wall_section(&k, &c, 4.0, PlaneOwner::NoFace, bare).curves_3d.is_empty());
+        assert!(wall_section(&k, &c, 4.0, PlaneOwner::NoFace, bare)
+            .curves_3d
+            .is_empty());
     }
 
     #[test]
@@ -1207,28 +1505,19 @@ mod tests {
         let other_domain = Extent2d::from_bounds(-1.0, -2.0, 5.0, 6.0);
         // A torus has no case in the native switch: the general intersector gets every
         // parameter unchanged.
-        let error = cone
-            .global_surface_intersect_with(
-                &k,
-                &domain,
-                IntersectTarget::Surface(&torus),
-                &other_domain,
-                [false, true],
-                Some(0.0123),
-                Some(0.456),
-                |request| {
-                    assert!(core::ptr::eq(request.kernel, &raw const k));
-                    assert!(core::ptr::eq(request.cone, &raw const cone));
-                    assert_eq!(*request.domain, domain);
-                    assert_eq!(*request.other_domain, other_domain);
-                    assert_eq!(request.use_surface_edges, [false, true]);
-                    assert_eq!(request.approx_tol_3d, Some(0.0123));
-                    assert_eq!(request.ang_tol_rad, Some(0.456));
-                    assert!(matches!(request.other, IntersectTarget::Surface(s) if core::ptr::eq(s, &raw const torus)));
-                    Err(SolidError::sm_err("test::general_dispatch"))
-                },
-            )
-            .unwrap_err();
+        let error = cone.global_surface_intersect_with(&k, &domain,
+            IntersectTarget::Surface(&torus), &other_domain, [false, true], Some(0.0123), Some(0.456),
+            |request| {
+                assert!(core::ptr::eq(request.kernel, &raw const k));
+                assert!(core::ptr::eq(request.cone, &raw const cone));
+                assert_eq!(*request.domain, domain);
+                assert_eq!(*request.other_domain, other_domain);
+                assert_eq!(request.use_surface_edges, [false, true]);
+                assert_eq!(request.approx_tol_3d, Some(0.0123));
+                assert_eq!(request.ang_tol_rad, Some(0.456));
+                assert!(matches!(request.other, IntersectTarget::Surface(s) if core::ptr::eq(s, &raw const torus)));
+                Err(SolidError::sm_err("test::general_dispatch"))
+            }).unwrap_err();
         assert_eq!(error.operation(), "test::general_dispatch");
     }
 
@@ -1242,9 +1531,16 @@ mod tests {
         // SmCylinder_TYPE with SmCone_TYPE in IntersectWithCone; the empty cylinder
         // fails there, before any general fallback.
         let error = cone
-            .global_surface_intersect_with(&k, &domain, IntersectTarget::Cone(&cylinder), &domain, [true, true], None, None, |_| {
-                Err(SolidError::sm_err("test::general_dispatch"))
-            })
+            .global_surface_intersect_with(
+                &k,
+                &domain,
+                IntersectTarget::Cone(&cylinder),
+                &domain,
+                [true, true],
+                None,
+                None,
+                |_| Err(SolidError::sm_err("test::general_dispatch")),
+            )
             .unwrap_err();
         assert_ne!(error.operation(), "test::general_dispatch");
     }
@@ -1255,9 +1551,16 @@ mod tests {
         let cone = Cone::empty(false);
         let domain = Extent2d::new();
         let result = cone
-            .global_surface_intersect_with(&k, &domain, IntersectTarget::Cone(&cone), &domain, [true, false], None, None, |_| {
-                panic!("same native object must finish before general fallback")
-            })
+            .global_surface_intersect_with(
+                &k,
+                &domain,
+                IntersectTarget::Cone(&cone),
+                &domain,
+                [true, false],
+                None,
+                None,
+                |_| panic!("same native object must finish before general fallback"),
+            )
             .unwrap();
         assert!(result.curves_3d.is_empty());
     }
@@ -1266,7 +1569,11 @@ mod tests {
     fn boundary_dedup_validates_parallel_arrays() {
         let k = Kernel::default();
         let mut valid = SurfaceIntersection::default();
-        add(&mut valid, Curve::from(BSplineCurve::create_degenerate_curve(3, Vec3::ZERO).unwrap()), TsectCurveType::Crossing);
+        add(
+            &mut valid,
+            Curve::from(BSplineCurve::create_degenerate_curve(3, Vec3::ZERO).unwrap()),
+            TsectCurveType::Crossing,
+        );
         for first in [false, true] {
             for field in 0..4 {
                 for count in [0, 2] {
@@ -1274,13 +1581,27 @@ mod tests {
                     match field {
                         0 => malformed.surface1_uv_curves.resize(count, None),
                         1 => malformed.surface2_uv_curves.resize(count, None),
-                        2 => malformed.curve_types.resize(count, TsectCurveType::Crossing),
+                        2 => malformed
+                            .curve_types
+                            .resize(count, TsectCurveType::Crossing),
                         _ => malformed.deviations.resize(count, 0.0),
                     }
-                    let (mut out, second) = if first { (malformed, valid.clone()) } else { (valid.clone(), malformed) };
-                    let error = append_boundary_intersections(&k, &mut out, second, 1e-7).unwrap_err();
+                    let (mut out, second) = if first {
+                        (malformed, valid.clone())
+                    } else {
+                        (valid.clone(), malformed)
+                    };
+                    let error =
+                        append_boundary_intersections(&k, &mut out, second, 1e-7).unwrap_err();
                     assert!(
-                        matches!(error, SolidError::Upstream { operation: OP, code: crate::error::SM_ERR, .. }),
+                        matches!(
+                            error,
+                            SolidError::Upstream {
+                                operation: OP,
+                                code: crate::error::SM_ERR,
+                                ..
+                            }
+                        ),
                         "first={first} field={field} count={count}: {error}"
                     );
                     // No removals occurred before the contract failure.

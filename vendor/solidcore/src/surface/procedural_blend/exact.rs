@@ -29,7 +29,9 @@
 //! round, as a corner ball's rounds are, keeps its definition on its own face), so they
 //! are walked one level.
 
-use crate::blend::fillet_exact::{chord_implicit, class_surface, classify_supports, BlendSpine, ClassInputs, QuadricKind};
+use crate::blend::fillet_exact::{
+    chord_implicit, class_surface, classify_supports, BlendSpine, ClassInputs, QuadricKind,
+};
 use crate::error::{Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::tol::are_same;
@@ -274,13 +276,29 @@ impl ExactRound {
         // the chord (#2486): a line spine between planes, of sizes that give its offsets
         let (reclassified, surface) = if self.class == ExactClass::Chord {
             let planes = blend.faces.iter().all(|f| f.kind == QuadricKind::Plane);
-            let sized = self.chamfer.is_some_and(|c| c.holds(self.inputs.offsets.map(f64::abs)));
+            let sized = self
+                .chamfer
+                .is_some_and(|c| c.holds(self.inputs.offsets.map(f64::abs)));
             let chord = blend.spine == BlendSpine::Line && planes && sized;
-            (chord.then_some(ExactClass::Chord.name()), chord_implicit(&blend).map(ClassSurface::Implicit))
+            (
+                chord.then_some(ExactClass::Chord.name()),
+                chord_implicit(&blend).map(ClassSurface::Implicit),
+            )
         } else {
-            (ExactClass::of_spine(blend.spine).map(ExactClass::name), class_surface(&blend, self.leader.as_ref(), &self.map))
+            (
+                ExactClass::of_spine(blend.spine).map(ExactClass::name),
+                class_surface(&blend, self.leader.as_ref(), &self.map),
+            )
         };
-        check_exact_net(k, net, &ExactNetCheck { class: self.class.name(), reclassified, surface })?;
+        check_exact_net(
+            k,
+            net,
+            &ExactNetCheck {
+                class: self.class.name(),
+                reclassified,
+                surface,
+            },
+        )?;
         Ok(0.0)
     }
 
@@ -307,12 +325,21 @@ impl ExactRound {
     ///
     /// `InvalidInput` for a scale that is not uniform and positive (no exact round stays
     /// one under it); those of the supports' and the leader's transforms.
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let mut factor = 1.0;
         if let Some(sc) = scale {
             #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
             if !are_same(sc.x, sc.y) || !are_same(sc.x, sc.z) || !(sc.x > EFF_ZERO) {
-                return Err(SolidError::invalid_input(OP_TRANSFORM, "an exact round moves rigidly or by a uniform scale"));
+                return Err(SolidError::invalid_input(
+                    OP_TRANSFORM,
+                    "an exact round moves rigidly or by a uniform scale",
+                ));
             }
             factor = sc.x;
         }

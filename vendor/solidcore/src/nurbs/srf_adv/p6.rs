@@ -43,7 +43,9 @@ use crate::nurbs::crv_geom::ToleranceKind;
 use crate::nurbs::crv_nurb::LinearSeg;
 use crate::nurbs::crv_tool::p2::make_compatible_adj_knots;
 use crate::nurbs::funcs_basic::CurveFunction;
-use crate::nurbs::geom::{normalize, project_pt_plane, pt_along_vector, transform_matrix_from_axes, Frame, Plane};
+use crate::nurbs::geom::{
+    normalize, project_pt_plane, pt_along_vector, transform_matrix_from_axes, Frame, Plane,
+};
 use crate::nurbs::index::{at, oob, put};
 use crate::nurbs::knots::Side;
 use crate::nurbs::math::{combine2_pts, solve_quadratic, CPoint, QuadraticRoots, MODEL_TOL};
@@ -54,8 +56,9 @@ use crate::nurbs::srf_tool::p3::join;
 
 use super::p1::cross_boundary_derivs_vector_field;
 use super::p4::{
-    approx_cross_boundary_derivs, create_b_vectors, create_coons_boundary_crvs, create_cross_boundary_deriv_crv, rotation_rate_of_change,
-    sweep_cross_tangent_crv, CoonsBoundary, Mat3, ZSource,
+    approx_cross_boundary_derivs, create_b_vectors, create_coons_boundary_crvs,
+    create_cross_boundary_deriv_crv, rotation_rate_of_change, sweep_cross_tangent_crv,
+    CoonsBoundary, Mat3, ZSource,
 };
 use super::p5::{create_skin_srf_boundary_continuity, BoundaryContinuity, SkinBoundaryOptions};
 
@@ -122,7 +125,15 @@ pub struct SweepScaleOptions<'a> {
 
 impl Default for SweepScaleOptions<'_> {
     fn default() -> Self {
-        Self { cur_z: None, cur_s: None, tflg: false, tc: 0.0, deg: 3, dir: Direction::V, e: 1e-3 }
+        Self {
+            cur_z: None,
+            cur_s: None,
+            tflg: false,
+            tc: 0.0,
+            deg: 3,
+            dir: Direction::V,
+            e: 1e-3,
+        }
     }
 }
 
@@ -178,7 +189,12 @@ fn weight_section(c: &mut Curve, wt: f64, rat_c: bool) {
 ///
 /// [`NlibCode::Input`] for a degree-1 trajectory that is not a line; errors of the
 /// called routines; `InvalidInput` for the cases listed in the module notes.
-pub fn create_sweep_scale(cur_t: &Curve, cur_c: &Curve, z0: Vec3, opt: &SweepScaleOptions<'_>) -> Result<Surface> {
+pub fn create_sweep_scale(
+    cur_t: &Curve,
+    cur_c: &Curve,
+    z0: Vec3,
+    opt: &SweepScaleOptions<'_>,
+) -> Result<Surface> {
     sweep_scale(cur_t, cur_c, z0, opt, None, None)
 }
 
@@ -216,20 +232,25 @@ pub fn create_sweep_scale_traced(
     Ok((surface, trace))
 }
 
-/// The local systems a sweep placed its cross section on (the upstream fork's
+/// The local systems a sweep placed its cross section on (the SolidCraft fork's
 /// `placed` output of `N_CreateSweepScale`, tangency-labs/smlib 5d3939e): the frames
 /// `(OL, XL, YL, ZL)` of the first, the middle (of all placed, in order: index
 /// `n / 2` of `n`) and the last section.
 pub type SweepPlacements = [Frame; 3];
 
 /// [`create_sweep_scale`] that also reports where it placed the cross section
-/// ([`SweepPlacements`]; the upstream fork's `placed` output, tangency-labs/smlib
+/// ([`SweepPlacements`]; the SolidCraft fork's `placed` output, tangency-labs/smlib
 /// 5d3939e, #1450). The surface is the same as [`create_sweep_scale`]'s.
 ///
 /// # Errors
 ///
 /// Those of [`create_sweep_scale`].
-pub fn create_sweep_scale_with_placements(cur_t: &Curve, cur_c: &Curve, z0: Vec3, opt: &SweepScaleOptions<'_>) -> Result<(Surface, SweepPlacements)> {
+pub fn create_sweep_scale_with_placements(
+    cur_t: &Curve,
+    cur_c: &Curve,
+    z0: Vec3,
+    opt: &SweepScaleOptions<'_>,
+) -> Result<(Surface, SweepPlacements)> {
     let mut placed = [Frame::default(); 3];
     let surface = sweep_scale(cur_t, cur_c, z0, opt, Some(&mut placed), None)?;
     Ok((surface, placed))
@@ -245,7 +266,15 @@ fn sweep_scale(
     mut trace: Option<&mut SweepTrace>,
 ) -> Result<Surface> {
     const OP: &str = OP_SWEEP;
-    let SweepScaleOptions { cur_z, cur_s, tflg, tc, deg, dir, e } = *opt;
+    let SweepScaleOptions {
+        cur_z,
+        cur_s,
+        tflg,
+        tc,
+        deg,
+        dir,
+        e,
+    } = *opt;
 
     // Degrees upstream cannot express (`NL_DEGREE` is a `short`).
     super::degree(deg, OP)?;
@@ -270,15 +299,25 @@ fn sweep_scale(
             }
             None => ruled = true,
         }
-        vec![LinearSeg { start, end, linear: true }]
+        vec![LinearSeg {
+            start,
+            end,
+            linear: true,
+        }]
     } else {
         cur_t.linear_segs(MODEL_TOL)?
     };
     let n_segs = seg_pbnds.len().checked_sub(1).ok_or_else(|| oob(OP))?;
 
     // Place curT into the segs array.
-    let mut segs: Vec<Curve> =
-        if n_segs == 0 { vec![cur_t.clone()] } else { seg_pbnds.iter().map(|s| cur_t.extract_seg(s.start, s.end)).collect::<Result<_>>()? };
+    let mut segs: Vec<Curve> = if n_segs == 0 {
+        vec![cur_t.clone()]
+    } else {
+        seg_pbnds
+            .iter()
+            .map(|s| cur_t.extract_seg(s.start, s.end))
+            .collect::<Result<_>>()?
+    };
 
     // Degree elevate the trajectory segments when interpolating it.
     if tflg && deg > pt {
@@ -310,7 +349,10 @@ fn sweep_scale(
             seg_pars.push(temp);
         } else {
             if kk == 0 {
-                return Err(SolidError::InvalidInput { operation: OP, reason: "polyline without segments (upstream divides by zero)" });
+                return Err(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "polyline without segments (upstream divides by zero)",
+                });
             }
             let mm = jj - kk;
             let nn = mm / kk + 1;
@@ -414,7 +456,7 @@ fn sweep_scale(
 
     let mut result: Option<Surface> = None;
 
-    // upstream fork (5d3939e): the sections placed so far, and in all (see `placed`).
+    // SolidCraft fork (5d3939e): the sections placed so far, and in all (see `placed`).
     let mut placed_at = 0usize;
     let n_placed: usize = seg_pars.iter().map(Vec::len).sum();
 
@@ -460,7 +502,7 @@ fn sweep_scale(
             let yl = zl.cross(xl);
             let rma = transform_matrix_from_axes(world, Frame::new(ol, xl, yl, zl))?;
 
-            // upstream fork (5d3939e): the local systems of the first, middle and last
+            // SolidCraft fork (5d3939e): the local systems of the first, middle and last
             // sections.
             if let Some(placed) = placed.as_deref_mut() {
                 let slots = [0, n_placed / 2, n_placed.saturating_sub(1)];
@@ -477,8 +519,16 @@ fn sweep_scale(
                     Some(cz) => ZSource::Curve(cz),
                     None => ZSource::Samples {
                         z: zl,
-                        prev: if k1 > 0 { Some((at(&zl_vecs, k1 - 1, OP)?, at(&tt, k1 - 1, OP)?)) } else { None },
-                        next: if k1 + 1 < zl_count { Some((at(&zl_vecs, k1 + 1, OP)?, at(&tt, k1 + 1, OP)?)) } else { None },
+                        prev: if k1 > 0 {
+                            Some((at(&zl_vecs, k1 - 1, OP)?, at(&tt, k1 - 1, OP)?))
+                        } else {
+                            None
+                        },
+                        next: if k1 + 1 < zl_count {
+                            Some((at(&zl_vecs, k1 + 1, OP)?, at(&tt, k1 + 1, OP)?))
+                        } else {
+                            None
+                        },
                     },
                 };
                 if jj == 0 {
@@ -496,7 +546,10 @@ fn sweep_scale(
             }
 
             if tflg && rat_t {
-                let wt = wtfun.as_ref().ok_or_else(|| oob(OP))?.eval(par, Side::Left)?;
+                let wt = wtfun
+                    .as_ref()
+                    .ok_or_else(|| oob(OP))?
+                    .eval(par, Side::Left)?;
                 weight_section(&mut s1, wt, rat_c);
                 if let Some(s2) = s2.as_mut() {
                     weight_section(s2, wt, rat_c);
@@ -516,14 +569,22 @@ fn sweep_scale(
 
         let skin = if split {
             let cs1 = cur_cs1.as_ref().ok_or_else(|| oob(OP))?;
-            let ct10 = sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, &cur_cs0)?;
-            let ct11 = sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, &cur_cs0)?;
-            let ct20 = sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, cs1)?;
-            let ct21 = sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, cs1)?;
-            let ds0 = cross_boundary_derivs_vector_field(rf(&sects1, 0, OP)?, &ct10, Boundary::Top)?;
-            let de0 = cross_boundary_derivs_vector_field(rf(&sects1, np, OP)?, &ct11, Boundary::Bottom)?;
-            let ds1 = cross_boundary_derivs_vector_field(rf(&sects2, 0, OP)?, &ct20, Boundary::Top)?;
-            let de1 = cross_boundary_derivs_vector_field(rf(&sects2, np, OP)?, &ct21, Boundary::Bottom)?;
+            let ct10 =
+                sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, &cur_cs0)?;
+            let ct11 =
+                sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, &cur_cs0)?;
+            let ct20 =
+                sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, cs1)?;
+            let ct21 =
+                sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, cs1)?;
+            let ds0 =
+                cross_boundary_derivs_vector_field(rf(&sects1, 0, OP)?, &ct10, Boundary::Top)?;
+            let de0 =
+                cross_boundary_derivs_vector_field(rf(&sects1, np, OP)?, &ct11, Boundary::Bottom)?;
+            let ds1 =
+                cross_boundary_derivs_vector_field(rf(&sects2, 0, OP)?, &ct20, Boundary::Top)?;
+            let de1 =
+                cross_boundary_derivs_vector_field(rf(&sects2, np, OP)?, &ct21, Boundary::Bottom)?;
 
             // Skin from the cross-section start to the trajectory, then from the
             // trajectory to the cross-section end, and join along the trajectory.
@@ -555,20 +616,43 @@ fn sweep_scale(
             let s3 = create_skin_srf_boundary_continuity(&mut sects2, &mut o2)?;
             join(&s2, &s3, Direction::U, MODEL_TOL)?
         } else {
-            let ct10 = sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, &cur_cs0)?;
-            let ct11 = sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, &cur_cs0)?;
-            let ds0 = cross_boundary_derivs_vector_field(rf(&sects1, 0, OP)?, &ct10, Boundary::Top)?;
-            let de0 = cross_boundary_derivs_vector_field(rf(&sects1, np, OP)?, &ct11, Boundary::Bottom)?;
+            let ct10 =
+                sweep_cross_tangent_crv(derivs1, dscale1[0], dscale1[1], &rma1, &drma1, &cur_cs0)?;
+            let ct11 =
+                sweep_cross_tangent_crv(derivs2, dscale2[0], dscale2[1], &rma2, &drma2, &cur_cs0)?;
+            let ds0 =
+                cross_boundary_derivs_vector_field(rf(&sects1, 0, OP)?, &ct10, Boundary::Top)?;
+            let de0 =
+                cross_boundary_derivs_vector_field(rf(&sects1, np, OP)?, &ct11, Boundary::Bottom)?;
 
             let (ts, rail) = if tflg {
-                let r = if tc == us { [Some(seg.clone()), None] } else { [None, Some(seg.clone())] };
+                let r = if tc == us {
+                    [Some(seg.clone()), None]
+                } else {
+                    [None, Some(seg.clone())]
+                };
                 (Some(sp.clone()), Some(r))
             } else {
                 (None, None)
             };
             // If ruled ignore end derivatives.
-            let der = if ruled { None } else { Some([Some(ds0), Some(de0)]) };
-            let mut o = SkinBoundaryOptions { der, cmp: true, cnt, bnd: bndy, rail, deg, es: e, dir: Direction::V, ts, kns: None };
+            let der = if ruled {
+                None
+            } else {
+                Some([Some(ds0), Some(de0)])
+            };
+            let mut o = SkinBoundaryOptions {
+                der,
+                cmp: true,
+                cnt,
+                bnd: bndy,
+                rail,
+                deg,
+                es: e,
+                dir: Direction::V,
+                ts,
+                kns: None,
+            };
             create_skin_srf_boundary_continuity(&mut sects1, &mut o)?
         };
 
@@ -579,7 +663,9 @@ fn sweep_scale(
                 let (ps, _) = sur1.degrees();
                 let (pt2, _) = skin.degrees();
                 let (sur1, sur2) = match ps.cmp(&pt2) {
-                    core::cmp::Ordering::Less => (srf_elevate_degree(&sur1, pt2 - ps, Direction::U)?, skin),
+                    core::cmp::Ordering::Less => {
+                        (srf_elevate_degree(&sur1, pt2 - ps, Direction::U)?, skin)
+                    }
                     core::cmp::Ordering::Greater => {
                         let s = srf_elevate_degree(&skin, ps - pt2, Direction::U)?;
                         (sur1, s)
@@ -683,7 +769,13 @@ impl Net {
 
 /// The end factors `|C1'| / |D(t0)|` and `|C2'| / |D(t1)|` rescaling the derivative
 /// curve `d` to the end tangents of `c1` and `c2` (at the given parameters).
-fn end_factors(d: &Curve, t0: f64, t1: f64, c1: (&Curve, f64), c2: (&Curve, f64)) -> Result<[f64; 2]> {
+fn end_factors(
+    d: &Curve,
+    t0: f64,
+    t1: f64,
+    c1: (&Curve, f64),
+    c2: (&Curve, f64),
+) -> Result<[f64; 2]> {
     let dlv = d.eval(t0, Side::Left)?;
     let drv = d.eval(t1, Side::Left)?;
     let cd1 = deriv1(c1.0, c1.1, OP_FILL)?;
@@ -707,7 +799,13 @@ fn rescale(cfn: &mut CurveFunction, fu: [f64; 2], c: &mut Curve) -> Result<Curve
 /// The derivative across boundary `i` when none is given: the line between the
 /// neighbours' end tangents, elevated to the boundary's degree and refined with its
 /// interior knots (when it has at least two).
-fn computed_derivative(cur: &[Curve], cur_l: &[Curve], cur_r: &[Curve], i: usize, k: usize) -> Result<Curve> {
+fn computed_derivative(
+    cur: &[Curve],
+    cur_l: &[Curve],
+    cur_r: &[Curve],
+    i: usize,
+    k: usize,
+) -> Result<Curve> {
     const OP: &str = OP_FILL;
     let a = prev(i, k);
     let b = next(i, k);
@@ -715,7 +813,11 @@ fn computed_derivative(cur: &[Curve], cur_l: &[Curve], cur_r: &[Curve], i: usize
     let lb = rf(cur_l, b, OP)?;
     let cd1 = deriv1(ra, first_knot(ra, OP)?, OP)?;
     let cd2 = deriv1(lb, first_knot(lb, OP)?, OP)?;
-    let mut der_a = Curve::new(vec![CPoint::from_point(cd1), CPoint::from_point(cd2)], 1, vec![0.0, 0.0, 1.0, 1.0])?;
+    let mut der_a = Curve::new(
+        vec![CPoint::from_point(cd1), CPoint::from_point(cd2)],
+        1,
+        vec![0.0, 0.0, 1.0, 1.0],
+    )?;
     let ci = rf(cur, i, OP)?;
     let p = ci.degree();
     let n = ci.n();
@@ -753,11 +855,21 @@ fn computed_derivative(cur: &[Curve], cur_l: &[Curve], cur_r: &[Curve], i: usize
 /// whose parameter length is not positive is left alone. The plane is the tangent
 /// plane at the Greville points, so "inside the neighbour" is exact for a planar
 /// neighbour only.
-fn limit_cross_deriv(bottom: &Curve, bottom_deriv: &Curve, top: &Curve, top_deriv: &mut Curve, dv: f64) -> Result<()> {
+fn limit_cross_deriv(
+    bottom: &Curve,
+    bottom_deriv: &Curve,
+    top: &Curve,
+    top_deriv: &mut Curve,
+    dv: f64,
+) -> Result<()> {
     const OP: &str = OP_FILL;
     let n = top.cpts().len();
     let p = top.degree();
-    if bottom.cpts().len() != n || bottom_deriv.cpts().len() != n || top_deriv.cpts().len() != n || dv <= 0.0 {
+    if bottom.cpts().len() != n
+        || bottom_deriv.cpts().len() != n
+        || top_deriv.cpts().len() != n
+        || dv <= 0.0
+    {
         return Ok(());
     }
     let knots = top.knots().to_vec();
@@ -788,7 +900,12 @@ fn limit_cross_deriv(bottom: &Curve, bottom_deriv: &Curve, top: &Curve, top_deri
         }
     }
     if scale < 1.0 {
-        for c in top_deriv.cpts_mut().iter_mut().take(n.saturating_sub(2)).skip(2) {
+        for c in top_deriv
+            .cpts_mut()
+            .iter_mut()
+            .take(n.saturating_sub(2))
+            .skip(2)
+        {
             c.x *= scale;
             c.y *= scale;
             c.z *= scale;
@@ -805,9 +922,17 @@ fn limit_inner_cross_derivs(net: &mut Net, k: usize) -> Result<()> {
         let (u0, ur) = rf(&net.cur_l, i, OP)?.param_bounds();
         let (v0, vs) = rf(&net.cur_r, a, OP)?.param_bounds();
         let (du, dv) = (ur - u0, vs - v0);
-        let (bottom, bottom_deriv, top) = (rf(&net.cur_l, i, OP)?.clone(), rf(&net.der_l, i, OP)?.clone(), rf(&net.cur_i, a, OP)?.clone());
+        let (bottom, bottom_deriv, top) = (
+            rf(&net.cur_l, i, OP)?.clone(),
+            rf(&net.der_l, i, OP)?.clone(),
+            rf(&net.cur_i, a, OP)?.clone(),
+        );
         limit_cross_deriv(&bottom, &bottom_deriv, &top, mt(&mut net.bdr_l, a, OP)?, dv)?;
-        let (left, left_deriv, right) = (rf(&net.cur_r, a, OP)?.clone(), rf(&net.der_r, a, OP)?.clone(), rf(&net.cur_i, i, OP)?.clone());
+        let (left, left_deriv, right) = (
+            rf(&net.cur_r, a, OP)?.clone(),
+            rf(&net.der_r, a, OP)?.clone(),
+            rf(&net.cur_i, i, OP)?.clone(),
+        );
         limit_cross_deriv(&left, &left_deriv, &right, mt(&mut net.bdr_r, i, OP)?, du)?;
     }
     Ok(())
@@ -834,7 +959,12 @@ fn limit_inner_cross_derivs(net: &mut Net, k: usize) -> Result<()> {
 /// curve's quadratic has fewer than two roots; errors of the called routines;
 /// `InvalidInput` for a `der` with fewer entries than `cur` and the cases listed in
 /// the module notes.
-pub fn fill_n_sided_hole(cur: &mut [Curve], der: Option<&mut [Option<Curve>]>, eps: f64, center: Option<(Vec3, Vec3)>) -> Result<NSidedFill> {
+pub fn fill_n_sided_hole(
+    cur: &mut [Curve],
+    der: Option<&mut [Option<Curve>]>,
+    eps: f64,
+    center: Option<(Vec3, Vec3)>,
+) -> Result<NSidedFill> {
     fill_n_sided_hole_with(cur, der, eps, center, false)
 }
 
@@ -865,8 +995,12 @@ pub fn fill_n_sided_hole_with(
             return Err(oob(OP));
         }
     }
-    let der_at =
-        |der: &Option<&mut [Option<Curve>]>, i: usize| -> Option<Curve> { der.as_deref().and_then(|d| d.get(i)).and_then(Option::as_ref).cloned() };
+    let der_at = |der: &Option<&mut [Option<Curve>]>, i: usize| -> Option<Curve> {
+        der.as_deref()
+            .and_then(|d| d.get(i))
+            .and_then(Option::as_ref)
+            .cloned()
+    };
 
     for i in 0..=k {
         let c = mt(cur, i, OP)?;
@@ -1020,8 +1154,18 @@ pub fn fill_n_sided_hole_with(
         let b = next(i, k);
         let ca = rf(cur, a, OP)?;
         let cb = rf(cur, b, OP)?;
-        let dl = ca.arc_length(first_knot(ca, OP)?, last_knot(ca, OP)?, LTO, ToleranceKind::Relative)?;
-        let dr = cb.arc_length(first_knot(cb, OP)?, last_knot(cb, OP)?, LTO, ToleranceKind::Relative)?;
+        let dl = ca.arc_length(
+            first_knot(ca, OP)?,
+            last_knot(ca, OP)?,
+            LTO,
+            ToleranceKind::Relative,
+        )?;
+        let dr = cb.arc_length(
+            first_knot(cb, OP)?,
+            last_knot(cb, OP)?,
+            LTO,
+            ToleranceKind::Relative,
+        )?;
         let d = mt(&mut dmid, i, OP)?;
         let mag = d.length();
         let la = 0.25 * (dl + dr);
@@ -1032,7 +1176,11 @@ pub fn fill_n_sided_hole_with(
     // Get center point and normal vector.
     let (cc, nn0) = match center {
         None => {
-            let q: Vec<Vec3> = mpt.iter().zip(&dmid).map(|(&m, &d)| pt_along_vector(m, 0.5, d)).collect();
+            let q: Vec<Vec3> = mpt
+                .iter()
+                .zip(&dmid)
+                .map(|(&m, &d)| pt_along_vector(m, 0.5, d))
+                .collect();
             let mut cc = Vec3::ZERO;
             for &qi in &q {
                 cc += qi;
@@ -1087,7 +1235,12 @@ pub fn fill_n_sided_hole_with(
         let b = pt_along_vector(cc, -fac, t3);
 
         cur_i.push(Curve::new(
-            vec![CPoint::from_point(mi), CPoint::from_point(a), CPoint::from_point(b), CPoint::from_point(cc)],
+            vec![
+                CPoint::from_point(mi),
+                CPoint::from_point(a),
+                CPoint::from_point(b),
+                CPoint::from_point(cc),
+            ],
             3,
             vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
         )?);
@@ -1125,7 +1278,15 @@ pub fn fill_n_sided_hole_with(
         bdr_r.push(create_cross_boundary_deriv_crv(ii, ni, nn, cd1, cd2)?);
     }
 
-    let mut net = Net { cur_l, cur_r, der_l, der_r, cur_i, bdr_l, bdr_r };
+    let mut net = Net {
+        cur_l,
+        cur_r,
+        der_l,
+        der_r,
+        cur_i,
+        bdr_l,
+        bdr_r,
+    };
 
     // Make boundary and cross-derivatives compatible.
     for i in 0..=k {
@@ -1141,19 +1302,43 @@ pub fn fill_n_sided_hole_with(
         let (u0, ur) = (at(&u, 0, OP)?, *u.last().ok_or_else(|| oob(OP))?);
         let (v0, vs) = (at(&v, 0, OP)?, *v.last().ok_or_else(|| oob(OP))?);
 
-        let fu = end_factors(rf(&net.der_r, a, OP)?, v0, vs, (rf(&net.cur_l, i, OP)?, u0), (rf(&net.cur_i, a, OP)?, u0))?;
+        let fu = end_factors(
+            rf(&net.der_r, a, OP)?,
+            v0,
+            vs,
+            (rf(&net.cur_l, i, OP)?, u0),
+            (rf(&net.cur_i, a, OP)?, u0),
+        )?;
         let slot = mt(&mut net.der_r, a, OP)?;
         *slot = rescale(&mut cfn, fu, slot)?;
 
-        let fu = end_factors(rf(&net.der_l, i, OP)?, u0, ur, (rf(&net.cur_r, a, OP)?, v0), (rf(&net.cur_i, i, OP)?, v0))?;
+        let fu = end_factors(
+            rf(&net.der_l, i, OP)?,
+            u0,
+            ur,
+            (rf(&net.cur_r, a, OP)?, v0),
+            (rf(&net.cur_i, i, OP)?, v0),
+        )?;
         let slot = mt(&mut net.der_l, i, OP)?;
         *slot = rescale(&mut cfn, fu, slot)?;
 
-        let fu = end_factors(rf(&net.bdr_r, i, OP)?, v0, vs, (rf(&net.cur_l, i, OP)?, ur), (rf(&net.cur_i, a, OP)?, ur))?;
+        let fu = end_factors(
+            rf(&net.bdr_r, i, OP)?,
+            v0,
+            vs,
+            (rf(&net.cur_l, i, OP)?, ur),
+            (rf(&net.cur_i, a, OP)?, ur),
+        )?;
         let slot = mt(&mut net.bdr_r, i, OP)?;
         *slot = rescale(&mut cfn, fu, slot)?;
 
-        let fu = end_factors(rf(&net.bdr_l, a, OP)?, u0, ur, (rf(&net.cur_r, a, OP)?, vs), (rf(&net.cur_i, i, OP)?, vs))?;
+        let fu = end_factors(
+            rf(&net.bdr_l, a, OP)?,
+            u0,
+            ur,
+            (rf(&net.cur_r, a, OP)?, vs),
+            (rf(&net.cur_i, i, OP)?, vs),
+        )?;
         let slot = mt(&mut net.bdr_l, a, OP)?;
         *slot = rescale(&mut cfn, fu, slot)?;
     }
@@ -1241,7 +1426,16 @@ pub fn fill_n_sided_hole_with(
         };
         let res = create_coons_boundary_crvs(&mut bnd, false);
         // The inputs are modified in place upstream.
-        let CoonsBoundary { left, left_deriv, right, right_deriv, bottom, bottom_deriv, top, top_deriv } = bnd;
+        let CoonsBoundary {
+            left,
+            left_deriv,
+            right,
+            right_deriv,
+            bottom,
+            bottom_deriv,
+            top,
+            top_deriv,
+        } = bnd;
         put(&mut net.cur_r, a, left, OP)?;
         put(&mut net.der_r, a, left_deriv, OP)?;
         put(&mut net.cur_i, i, right, OP)?;
@@ -1256,7 +1450,10 @@ pub fn fill_n_sided_hole_with(
     // Merge knots along common boundaries.
     for i in 0..=k {
         let b = next(i, k);
-        let mut kna = vec![rf(&sur_a, i, OP)?.v_knots().to_vec(), rf(&sur_a, b, OP)?.u_knots().to_vec()];
+        let mut kna = vec![
+            rf(&sur_a, i, OP)?.v_knots().to_vec(),
+            rf(&sur_a, b, OP)?.u_knots().to_vec(),
+        ];
         let res = compatible_knot_array(&mut kna);
         // Knots within tolerance are merged in place in the surfaces' knot vectors.
         if let Some(kv) = kna.first() {
@@ -1284,7 +1481,11 @@ pub fn fill_n_sided_hole_with(
         }
     }
 
-    Ok(NSidedFill { surfaces: sur_a, center: cc, normal: nn })
+    Ok(NSidedFill {
+        surfaces: sur_a,
+        center: cc,
+        normal: nn,
+    })
 }
 
 #[cfg(test)]
@@ -1293,22 +1494,51 @@ mod tests {
     use crate::nurbs::math::NOW;
 
     fn crv(pts: &[[f64; 3]], p: usize, u: Vec<f64>) -> Curve {
-        Curve::new(pts.iter().map(|q| CPoint::new(q[0], q[1], q[2], NOW)).collect(), p, u).unwrap()
+        Curve::new(
+            pts.iter()
+                .map(|q| CPoint::new(q[0], q[1], q[2], NOW))
+                .collect(),
+            p,
+            u,
+        )
+        .unwrap()
     }
 
     fn arc_traj() -> Curve {
-        crv(&[[0.0, 0.0, 0.0], [2.0, 0.0, 0.5], [4.0, 2.0, 1.0], [5.0, 5.0, 1.5]], 3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+        crv(
+            &[
+                [0.0, 0.0, 0.0],
+                [2.0, 0.0, 0.5],
+                [4.0, 2.0, 1.0],
+                [5.0, 5.0, 1.5],
+            ],
+            3,
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        )
     }
 
     fn section() -> Curve {
-        crv(&[[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+        crv(
+            &[[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
     }
 
     #[test]
     fn sweep_along_curve_interpolates_the_sections() {
         let t = arc_traj();
         let c = section();
-        let s = create_sweep_scale(&t, &c, Vec3::Z, &SweepScaleOptions { e: 1e-2, ..SweepScaleOptions::default() }).unwrap();
+        let s = create_sweep_scale(
+            &t,
+            &c,
+            Vec3::Z,
+            &SweepScaleOptions {
+                e: 1e-2,
+                ..SweepScaleOptions::default()
+            },
+        )
+        .unwrap();
         // Swept in v: the first row of the net is the placed cross section.
         let (p, _) = s.degrees();
         assert_eq!(p, 2);
@@ -1318,18 +1548,42 @@ mod tests {
 
     #[test]
     fn linear_trajectory_gives_ruled_surface() {
-        let t = crv(&[[0.0, 0.0, 0.0], [0.0, 0.0, 5.0]], 1, vec![0.0, 0.0, 1.0, 1.0]);
+        let t = crv(
+            &[[0.0, 0.0, 0.0], [0.0, 0.0, 5.0]],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        );
         let c = section();
-        let s = create_sweep_scale(&t, &c, Vec3::X, &SweepScaleOptions { deg: 1, dir: Direction::U, ..SweepScaleOptions::default() }).unwrap();
+        let s = create_sweep_scale(
+            &t,
+            &c,
+            Vec3::X,
+            &SweepScaleOptions {
+                deg: 1,
+                dir: Direction::U,
+                ..SweepScaleOptions::default()
+            },
+        )
+        .unwrap();
         // Swapped: u is the sweep direction, linear.
         assert_eq!(s.degrees(), (1, 2));
     }
 
     #[test]
     fn bent_linear_trajectory_is_rejected() {
-        let t = crv(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]], 1, vec![0.0, 0.0, 0.5, 1.0, 1.0]);
+        let t = crv(
+            &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            1,
+            vec![0.0, 0.0, 0.5, 1.0, 1.0],
+        );
         let r = create_sweep_scale(&t, &section(), Vec3::Z, &SweepScaleOptions::default());
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     fn triangle() -> Vec<Curve> {
@@ -1338,7 +1592,11 @@ mod tests {
             .map(|i| {
                 let a = p[i];
                 let b = p[(i + 1) % 3];
-                let m = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2]) + 0.3];
+                let m = [
+                    0.5 * (a[0] + b[0]),
+                    0.5 * (a[1] + b[1]),
+                    0.5 * (a[2] + b[2]) + 0.3,
+                ];
                 crv(&[a, m, b], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
             })
             .collect()
@@ -1361,9 +1619,19 @@ mod tests {
         let mut two: Vec<Curve> = triangle().into_iter().take(2).collect();
         assert!(fill_n_sided_hole(&mut two, None, 1.0, None).is_err());
         let mut cur = triangle();
-        cur[1] = crv(&[[4.0, 0.5, 0.0], [3.0, 2.0, 0.0], [2.0, 3.5, 0.0]], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        cur[1] = crv(
+            &[[4.0, 0.5, 0.0], [3.0, 2.0, 0.0], [2.0, 3.5, 0.0]],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        );
         let r = fill_n_sided_hole(&mut cur, None, 1.0, None);
-        assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            r,
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1372,10 +1640,17 @@ mod tests {
         // curve tools and the cross tangent sampling.
         let t = arc_traj();
         let c = section();
-        let opts = SweepScaleOptions { e: 1e-2, deg: i64::MAX as usize, ..SweepScaleOptions::default() };
+        let opts = SweepScaleOptions {
+            e: 1e-2,
+            deg: i64::MAX as usize,
+            ..SweepScaleOptions::default()
+        };
         assert!(create_sweep_scale(&t, &c, Vec3::Z, &opts).is_err());
         let bad = Curve::new(c.cpts().to_vec(), i64::MAX as usize, c.knots().to_vec()).unwrap();
-        let opts = SweepScaleOptions { e: 1e-2, ..SweepScaleOptions::default() };
+        let opts = SweepScaleOptions {
+            e: 1e-2,
+            ..SweepScaleOptions::default()
+        };
         assert!(create_sweep_scale(&t, &bad, Vec3::Z, &opts).is_err());
         assert!(create_sweep_scale(&bad, &c, Vec3::Z, &opts).is_err());
     }

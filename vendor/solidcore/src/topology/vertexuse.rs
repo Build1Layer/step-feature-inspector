@@ -99,7 +99,10 @@ use crate::topology::edgeuse::p1 as eu1;
 use crate::topology::topology::Topology;
 use crate::topology::topology::{self as topo};
 use crate::topology::vertex;
-use crate::topology::{Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopuseId, ShellId, VertexId, VertexuseId, VertexuseOwner};
+use crate::topology::{
+    Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopuseId, ShellId, VertexId,
+    VertexuseId, VertexuseOwner,
+};
 
 const OP: &str = "topology::vertexuse";
 
@@ -138,12 +141,20 @@ fn null(reason: &'static str) -> SolidError {
 
 /// `NER(ptr)` on a null pointer: `SM_ERR_NULL_POINTER`.
 fn ner(entity: VertexuseId) -> SolidError {
-    SolidError::Upstream { operation: OP, code: SM_ERR_NULL_POINTER, entity: Some(EntityRef::Vertexuse(entity)) }
+    SolidError::Upstream {
+        operation: OP,
+        code: SM_ERR_NULL_POINTER,
+        entity: Some(EntityRef::Vertexuse(entity)),
+    }
 }
 
 /// `SER(SM_ERR)` / `return SM_ERR`.
 fn sm_err(entity: VertexuseId) -> SolidError {
-    SolidError::Upstream { operation: OP, code: crate::error::SM_ERR, entity: Some(EntityRef::Vertexuse(entity)) }
+    SolidError::Upstream {
+        operation: OP,
+        code: crate::error::SM_ERR,
+        entity: Some(EntityRef::Vertexuse(entity)),
+    }
 }
 
 /// Ignores an ordinary upstream status; unported dependencies, cancellation and
@@ -162,7 +173,9 @@ fn ignored<T>(r: Result<T>) -> Result<Option<T>> {
 fn ignored_status<T>(r: Result<T>) -> Result<Option<T>> {
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::InvalidInput { .. }) => Err(e),
+        Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::InvalidInput { .. }) => {
+            Err(e)
+        }
         Err(_) => Ok(None),
     }
 }
@@ -240,7 +253,11 @@ pub fn compute_t_point(b: &Brep, vu: VertexuseId) -> Result<f64> {
     let ivl = b.edge(e)?.interval;
 
     // set output
-    Ok(if eu1::orientation(b, eu)? == OrientType::Same { ivl.min() } else { ivl.max() })
+    Ok(if eu1::orientation(b, eu)? == OrientType::Same {
+        ivl.min()
+    } else {
+        ivl.max()
+    })
 }
 
 /// `GetEdgeuse`: the edge use of an edge vertex use, `None` for the other kinds.
@@ -278,7 +295,9 @@ pub fn faceuse(b: &Brep, vu: VertexuseId) -> Result<Option<FaceuseId>> {
     match b.vertexuse(vu)?.owner {
         // no face for shell vertices; NERN of a null edge use; unknown
         // m_tVertexuseType (SE only)
-        VertexuseOwner::Shell(_) | VertexuseOwner::Edgeuse(None) | VertexuseOwner::Unknown => Ok(None),
+        VertexuseOwner::Shell(_) | VertexuseOwner::Edgeuse(None) | VertexuseOwner::Unknown => {
+            Ok(None)
+        }
         // for Edgeuse_type - return vertexuse->edgeuse->faceuse
         VertexuseOwner::Edgeuse(Some(eu)) => eu1::faceuse(b, eu),
         // for Loopuse_type - return vertexuse->loopuse->faceuse
@@ -311,11 +330,17 @@ pub fn loopuse(b: &Brep, vu: VertexuseId) -> Result<Option<LoopuseId>> {
 pub fn shell(b: &Brep, vu: VertexuseId) -> Result<Option<ShellId>> {
     match b.vertexuse(vu)?.owner {
         // no work - no m_pSorLUorEU
-        VertexuseOwner::Unknown | VertexuseOwner::Shell(None) | VertexuseOwner::Edgeuse(None) | VertexuseOwner::Loopuse(None) => Ok(None),
+        VertexuseOwner::Unknown
+        | VertexuseOwner::Shell(None)
+        | VertexuseOwner::Edgeuse(None)
+        | VertexuseOwner::Loopuse(None) => Ok(None),
         VertexuseOwner::Shell(Some(s)) => Ok(Some(s)),
         VertexuseOwner::Edgeuse(Some(eu)) => eu1::shell(b, eu),
         VertexuseOwner::Loopuse(Some(lu)) => {
-            let fu = b.loopuse(lu)?.faceuse.ok_or_else(|| null("GetShell: loop use without face use"))?;
+            let fu = b
+                .loopuse(lu)?
+                .faceuse
+                .ok_or_else(|| null("GetShell: loop use without face use"))?;
             eu1::faceuse_shell(b, fu)
         }
     }
@@ -447,7 +472,11 @@ pub fn is_connected_to(b: &Brep, vu: VertexuseId, target: Option<EntityRef>) -> 
 /// `pVertex->GetVertexusesOfEdge(pEdge, list)` ([`vertex::vertexuses_of_edge`], no
 /// connect target) of the use's vertex: the uses of the vertex whose edge use's edge is
 /// `edge`; empty for no edge.
-fn vertexuses_of_edge(b: &Brep, v: Option<VertexId>, edge: Option<EdgeId>) -> Result<Vec<VertexuseId>> {
+fn vertexuses_of_edge(
+    b: &Brep,
+    v: Option<VertexId>,
+    edge: Option<EdgeId>,
+) -> Result<Vec<VertexuseId>> {
     // no work - no edge
     if edge.is_none() {
         return Ok(Vec::new());
@@ -459,7 +488,11 @@ fn vertexuses_of_edge(b: &Brep, v: Option<VertexId>, edge: Option<EdgeId>) -> Re
 /// `pVertex->GetVertexusesOfFace(pFace, list)` ([`vertex::vertexuses_of_face`], no
 /// connect target) of the use's vertex: the uses of the vertex whose face use's face is
 /// `face`; empty for no face.
-fn vertexuses_of_face(b: &Brep, v: Option<VertexId>, face: Option<FaceId>) -> Result<Vec<VertexuseId>> {
+fn vertexuses_of_face(
+    b: &Brep,
+    v: Option<VertexId>,
+    face: Option<FaceId>,
+) -> Result<Vec<VertexuseId>> {
     // no work - no face
     if face.is_none() {
         return Ok(Vec::new());
@@ -470,13 +503,23 @@ fn vertexuses_of_face(b: &Brep, v: Option<VertexId>, face: Option<FaceId>) -> Re
 
 /// `SmVertexEdgeGap::Set(vu, dEdgeT)`: records the vertex use and parameter and
 /// evaluates the gap (`CacheGap`) unless the parameter is `SM_UNDEF_DOUBLE`.
-fn set_vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, edge_t: f64) -> Result<VertexEdgeGap> {
+fn set_vertex_edge_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    edge_t: f64,
+) -> Result<VertexEdgeGap> {
     VertexEdgeGap::with(k, b, Some(vu), edge_t)
 }
 
 /// `SmVertexFaceGap::Set(vu, &uv)`: records the vertex use and surface parameter and
 /// evaluates the gap (`CacheGap`).
-fn set_vertex_face_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, uv: Point2) -> Result<VertexFaceGap> {
+fn set_vertex_face_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    uv: Point2,
+) -> Result<VertexFaceGap> {
     VertexFaceGap::with(k, b, Some(vu), Some(uv))
 }
 
@@ -490,7 +533,13 @@ fn set_vertex_face_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, uv: Point2) ->
 ///
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] for an edge
 /// vertex use without vertex; those of [`VertexEdgeGap::set`].
-pub fn calc_vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, want_out: bool, cache: bool) -> Result<Option<VertexEdgeGap>> {
+pub fn calc_vertex_edge_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    want_out: bool,
+    cache: bool,
+) -> Result<Option<VertexEdgeGap>> {
     // init output
     let mut out = want_out.then(VertexEdgeGap::new);
 
@@ -524,9 +573,15 @@ pub fn calc_vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, want_out:
     // get edge EndPoint and param value (HasVertexEdgeGap: edge use and edge exist)
     let eu = edgeuse_deref(b, vu)?;
     let r = b.edgeuse(eu)?;
-    let e = r.edge.ok_or_else(|| null("CalcVertexEdgeGap: edge use without edge"))?;
+    let e = r
+        .edge
+        .ok_or_else(|| null("CalcVertexEdgeGap: edge use without edge"))?;
     let ivl = b.edge(e)?.interval;
-    let edge_t = if r.orientation == OrientType::Same { ivl.min() } else { ivl.max() };
+    let edge_t = if r.orientation == OrientType::Same {
+        ivl.min()
+    } else {
+        ivl.max()
+    };
 
     // set output - SmVertexEdgeGap::Set assigns m_pVertexuse and m_dEdgeT and computes
     // m_dGap3d
@@ -557,7 +612,13 @@ pub fn calc_vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, want_out:
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] where
 /// upstream dereferences null; the status of [`compute_uv_point`];
 /// those of [`VertexFaceGap::set`].
-pub fn calc_vertex_face_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, want_out: bool, cache: bool) -> Result<Option<VertexFaceGap>> {
+pub fn calc_vertex_face_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    want_out: bool,
+    cache: bool,
+) -> Result<Option<VertexFaceGap>> {
     // init output
     let mut out = want_out.then(VertexFaceGap::new);
 
@@ -608,7 +669,12 @@ pub fn calc_vertex_face_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, want_out:
 /// # Errors
 ///
 /// Those of [`calc_vertex_edge_gap`].
-pub fn vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, force_calc: bool) -> Result<Option<VertexEdgeGap>> {
+pub fn vertex_edge_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    force_calc: bool,
+) -> Result<Option<VertexEdgeGap>> {
     // no work - no gap
     if !has_vertex_edge_gap(b, vu)? {
         return Ok(None);
@@ -631,7 +697,12 @@ pub fn vertex_edge_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, force_calc: bo
 ///
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] and
 /// [`SolidError::Unported`] from [`calc_vertex_face_gap`] (its status is ignored).
-pub fn vertex_face_gap(k: &Kernel, b: &mut Brep, vu: VertexuseId, force_calc: bool) -> Result<Option<VertexFaceGap>> {
+pub fn vertex_face_gap(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    force_calc: bool,
+) -> Result<Option<VertexFaceGap>> {
     // no work - no Gap
     if !has_vertex_face_gap(b, vu)? {
         return Ok(None);
@@ -676,15 +747,30 @@ fn loopuse_orientation(b: &Brep, lu: LoopuseId) -> Result<OrientType> {
 /// `pEdgeuse->NormalizedEvaluate(t, TRUE, rUVPnt, &rUVTan, bOKToMakeUVTrimCurve)`: the
 /// UV point and UV tangent of the edge use at normalised parameter `t` (making a UV
 /// trim curve when allowed and missing).
-fn normalized_evaluate(k: &Kernel, b: &mut Brep, eu: EdgeuseId, t: f64, ok_to_make: bool) -> Result<(Point3, Vec3)> {
+fn normalized_evaluate(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    t: f64,
+    ok_to_make: bool,
+) -> Result<(Point3, Vec3)> {
     let r = crate::topology::edgeuse::p3::normalized_evaluate(k, b, eu, t, true, true, ok_to_make)?;
     Ok((r.point, r.first_deriv.unwrap_or(Vec3::UNDEF)))
 }
 
 /// `pEdgeuse->NormalizedEvaluate(t, TRUE, rUVPnt, NULL, bOKToMakeUVTrimCurve)`: the UV
 /// point only.
-fn normalized_evaluate_point(k: &Kernel, b: &mut Brep, eu: EdgeuseId, t: f64, ok_to_make: bool) -> Result<Point3> {
-    Ok(crate::topology::edgeuse::p3::normalized_evaluate(k, b, eu, t, true, false, ok_to_make)?.point)
+fn normalized_evaluate_point(
+    k: &Kernel,
+    b: &mut Brep,
+    eu: EdgeuseId,
+    t: f64,
+    ok_to_make: bool,
+) -> Result<Point3> {
+    Ok(
+        crate::topology::edgeuse::p3::normalized_evaluate(k, b, eu, t, true, false, ok_to_make)?
+            .point,
+    )
 }
 
 /// A point solve's start end (`m_vStart`): the surface parameters and the solution
@@ -705,8 +791,15 @@ fn local_point_solve(
     point: Point3,
     guess: Point2,
 ) -> Result<(bool, PointDrop)> {
-    let r = surface.local_point_solve::<crate::surface::surface::p4::NoObject>(k, domain, op, point, guess)?;
-    Ok((r.found, PointDrop { uv: Point2::new(r.solution.start.param(0)?, r.solution.start.param(1)?), value: r.solution.start.solution_value }))
+    let r = surface
+        .local_point_solve::<crate::surface::surface::p4::NoObject>(k, domain, op, point, guess)?;
+    Ok((
+        r.found,
+        PointDrop {
+            uv: Point2::new(r.solution.start.param(0)?, r.solution.start.param(1)?),
+            value: r.solution.start.solution_value,
+        },
+    ))
 }
 
 /// `pSurface->GlobalPointSolve(domain, op, point, tol, NULL, request, solutions)` of
@@ -736,8 +829,15 @@ fn global_point_solve(
     use crate::query::face::p2::{face_surface_cache, point_classify, PointClassifyOptions};
 
     let surface = face_surface(b, f)?.clone_for_evaluation()?;
-    let lease = if surface.trim_cache_in_use() { None } else { Some(face_surface_cache(k, b, f)?) };
-    let test_on = point_test && lease.as_ref().is_some_and(|l| l.trimmed && l.cache.base().point_test_enabled && !l.cache.base().face_was_modified);
+    let lease = if surface.trim_cache_in_use() {
+        None
+    } else {
+        Some(face_surface_cache(k, b, f)?)
+    };
+    let test_on = point_test
+        && lease.as_ref().is_some_and(|l| {
+            l.trimmed && l.cache.base().point_test_enabled && !l.cache.base().face_was_modified
+        });
     let mut classify = |k: &Kernel, uv: Point2, src_tol: f64| -> Result<bool> {
         // pFace->PointClassify(uv, tol, TRUE, FALSE, sPtClass): good on SM_SUCCESS and
         // a face, edge or vertex class
@@ -755,32 +855,47 @@ fn global_point_solve(
                 ..PointClassifyOptions::default()
             },
         );
-        Ok(ignored(status)?.is_some() && matches!(pc.point_class(), PointClassType::Face | PointClassType::Edge | PointClassType::Vertex))
+        Ok(ignored(status)?.is_some()
+            && matches!(
+                pc.point_class(),
+                PointClassType::Face | PointClassType::Edge | PointClassType::Vertex
+            ))
     };
-    let solutions = surface.global_point_solve_face_tested::<crate::surface::surface::p4::NoObject>(
-        k,
-        Some(crate::surface::surface::p4::NoObject),
-        domain,
-        op,
-        point,
-        tol,
-        None,
-        request,
-        if test_on { Some(&mut classify) } else { None },
-    );
+    let solutions = surface
+        .global_point_solve_face_tested::<crate::surface::surface::p4::NoObject>(
+            k,
+            Some(crate::surface::surface::p4::NoObject),
+            domain,
+            op,
+            point,
+            tol,
+            None,
+            request,
+            if test_on { Some(&mut classify) } else { None },
+        );
     if let Some(lease) = lease {
         lease.release();
     }
     solutions?
         .as_slice()
         .iter()
-        .map(|s| Ok(PointDrop { uv: Point2::new(s.start.param(0)?, s.start.param(1)?), value: s.start.solution_value }))
+        .map(|s| {
+            Ok(PointDrop {
+                uv: Point2::new(s.start.param(0)?, s.start.param(1)?),
+                value: s.start.solution_value,
+            })
+        })
         .collect()
 }
 
 /// `pSurface->IsSingularity(uv, eDir, dTol3d)` (virtual: the plane override, the base
 /// body otherwise).
-fn is_singularity(k: &Kernel, surface: &Surface, uv: Point2, tol: f64) -> Result<(bool, SurfParamType)> {
+fn is_singularity(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    tol: f64,
+) -> Result<(bool, SurfParamType)> {
     match surface.kind() {
         SurfaceKind::Plane(p) => Ok(p.is_singularity()),
 
@@ -835,7 +950,10 @@ fn has_singularities(k: &Kernel, surface: &Surface) -> Result<bool> {
 
 /// The surface of face `f` (present: checked by the caller).
 fn face_surface(b: &Brep, f: FaceId) -> Result<&Surface> {
-    b.face(f)?.surface.as_ref().ok_or_else(|| null("face without surface"))
+    b.face(f)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null("face without surface"))
 }
 
 /// The 2D part of a 3D point (`SmPoint2d = SmPoint3d`).
@@ -859,7 +977,12 @@ fn xy(p: Vec3) -> Point2 {
 /// use, face, surface (a shell vertex use, a wire edge's vertex use), edge use or
 /// previous edge use; `SM_ERR` for a shell vertex use and when no solution is found;
 /// the statuses of the evaluations and solves.
-pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: bool) -> Result<Point2> {
+pub fn compute_uv_point(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    ok_to_make: bool,
+) -> Result<Point2> {
     // Vertex and Face locals
     let v = vertex(b, vu)?.ok_or_else(|| null("ComputeUVPoint: vertex use without vertex"))?;
     let (vertex_pnt, vertex_tol) = {
@@ -896,8 +1019,12 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
         let domain_length_u = surf_uv_domain.x_length();
         let domain_length_v = surf_uv_domain.y_length();
         if dist_u > domain_length_u / 4.0 || dist_v > domain_length_v / 4.0 {
-            let closed_u = surface.is_closed(k, &surf_uv_domain, SurfParamType::U, None, false)?.0;
-            let closed_v = surface.is_closed(k, &surf_uv_domain, SurfParamType::V, None, false)?.0;
+            let closed_u = surface
+                .is_closed(k, &surf_uv_domain, SurfParamType::U, None, false)?
+                .0;
+            let closed_v = surface
+                .is_closed(k, &surf_uv_domain, SurfParamType::V, None, false)?
+                .0;
             let tol_1000 = EFF_ZERO_PARAM * 1000.0;
 
             // check for seam with UVTrimCurves on conflicting sides problem
@@ -917,8 +1044,10 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
                 let vmax = surf_uv_domain.max().y;
                 let doubly_periodic_corner = closed_u
                     && closed_v
-                    && (tol::are_same_to_tol(this_uv_pnt.x, umin, tol_1000) || tol::are_same_to_tol(this_uv_pnt.x, umax, tol_1000))
-                    && (tol::are_same_to_tol(this_uv_pnt.y, vmin, tol_1000) || tol::are_same_to_tol(this_uv_pnt.y, vmax, tol_1000));
+                    && (tol::are_same_to_tol(this_uv_pnt.x, umin, tol_1000)
+                        || tol::are_same_to_tol(this_uv_pnt.x, umax, tol_1000))
+                    && (tol::are_same_to_tol(this_uv_pnt.y, vmin, tol_1000)
+                        || tol::are_same_to_tol(this_uv_pnt.y, vmax, tol_1000));
                 if doubly_periodic_corner {
                     prev_uv_tan = -prev_uv_tan;
                 }
@@ -937,7 +1066,9 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
                 }
 
                 // skip cases where the EndTans are parallel to Seam
-                if !tol::is_degenerate_vec3(k, this_uv_tan, Some(tol_1000)) && !tol::is_degenerate_vec3(k, prev_uv_tan, Some(tol_1000)) {
+                if !tol::is_degenerate_vec3(k, this_uv_tan, Some(tol_1000))
+                    && !tol::is_degenerate_vec3(k, prev_uv_tan, Some(tol_1000))
+                {
                     let step = |p: Vec3, t: Vec3| xy(p + 0.001 * t);
                     let this_step_from_this = step(this_uv_pnt, this_uv_tan);
                     let prev_step_from_this = step(this_uv_pnt, prev_uv_tan);
@@ -954,9 +1085,18 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
                         // select the corner entered by both inward probes
                         let mut found_corner = false;
                         for corner in 0..4u32 {
-                            let c = Point2::new(if corner & 1 != 0 { umax } else { umin }, if corner & 2 != 0 { vmax } else { vmin });
-                            let this_step = Point2::new(c.x + 0.001 * this_uv_tan.x, c.y + 0.001 * this_uv_tan.y);
-                            let prev_step = Point2::new(c.x + 0.001 * prev_uv_tan.x, c.y + 0.001 * prev_uv_tan.y);
+                            let c = Point2::new(
+                                if corner & 1 != 0 { umax } else { umin },
+                                if corner & 2 != 0 { vmax } else { vmin },
+                            );
+                            let this_step = Point2::new(
+                                c.x + 0.001 * this_uv_tan.x,
+                                c.y + 0.001 * this_uv_tan.y,
+                            );
+                            let prev_step = Point2::new(
+                                c.x + 0.001 * prev_uv_tan.x,
+                                c.y + 0.001 * prev_uv_tan.y,
+                            );
                             if inside(this_step) && inside(prev_step) {
                                 uv_guess = c;
                                 found_corner = true;
@@ -971,7 +1111,8 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
                             let across_v = tol::are_same_to_tol(dist_v, domain_length_v, tol_1000);
                             let missing_seam = (across_u || tol::is_zero_to_tol(dist_u, tol_1000))
                                 && (across_v || tol::is_zero_to_tol(dist_v, tol_1000))
-                                && ((across_u && this_uv_tan.x * prev_uv_tan.x < 0.0) || (across_v && this_uv_tan.y * prev_uv_tan.y < 0.0))
+                                && ((across_u && this_uv_tan.x * prev_uv_tan.x < 0.0)
+                                    || (across_v && this_uv_tan.y * prev_uv_tan.y < 0.0))
                                 && inside(this_step_from_this)
                                 && inside(prev_step_from_prev);
                             if missing_seam {
@@ -987,11 +1128,21 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
         uv_guess = uv_domain.clamp_point(uv_guess);
 
         // try to project vertex point down onto surface
-        let (mut found, mut s) = local_point_solve(k, face_surface(b, f)?, &uv_domain, SolverOperation::Minimize, vertex_pnt, uv_guess)?;
+        let (mut found, mut s) = local_point_solve(
+            k,
+            face_surface(b, f)?,
+            &uv_domain,
+            SolverOperation::Minimize,
+            vertex_pnt,
+            uv_guess,
+        )?;
 
         // If the found solution is more than half the surface domain from the guess
         // assume we jumped a seam and try GlobalPointSolve [B678]
-        if found && ((s.uv.x - uv_guess.x).abs() > nat_domain.x_length() / 2.0 || (s.uv.y - uv_guess.y).abs() > nat_domain.y_length() / 2.0) {
+        if found
+            && ((s.uv.x - uv_guess.x).abs() > nat_domain.x_length() / 2.0
+                || (s.uv.y - uv_guess.y).abs() > nat_domain.y_length() / 2.0)
+        {
             found = false;
         }
 
@@ -1035,12 +1186,30 @@ pub fn compute_uv_point(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: b
         // project point down to face's surface
         let face_tol = face_tolerance(b, f)?;
 
-        let mut sols =
-            global_point_solve(k, b, f, &uv_domain, SolverOperation::Intersect, vertex_pnt, vertex_tol + face_tol, SolutionRequested::All, true)?;
+        let mut sols = global_point_solve(
+            k,
+            b,
+            f,
+            &uv_domain,
+            SolverOperation::Intersect,
+            vertex_pnt,
+            vertex_tol + face_tol,
+            SolutionRequested::All,
+            true,
+        )?;
         // If that failed, try again with Minimize. [090827]
         if sols.is_empty() {
-            sols =
-                global_point_solve(k, b, f, &uv_domain, SolverOperation::Minimize, vertex_pnt, vertex_tol + face_tol, SolutionRequested::All, true)?;
+            sols = global_point_solve(
+                k,
+                b,
+                f,
+                &uv_domain,
+                SolverOperation::Minimize,
+                vertex_pnt,
+                vertex_tol + face_tol,
+                SolutionRequested::All,
+                true,
+            )?;
         }
         // return only solution when just 1, or any solution when many (on a pole or seam)
         sols.first().ok_or_else(|| sm_err(vu))?.uv
@@ -1058,7 +1227,10 @@ fn trim_or_edge_length(b: &Brep, eu: EdgeuseId) -> Result<f64> {
     if let Some(c) = eu1::uv_trim_curve(b, eu)?.0 {
         return Ok(c.natural_interval().length());
     }
-    let e = b.edgeuse(eu)?.edge.ok_or_else(|| null("ComputeUVPoint: edge use without edge"))?;
+    let e = b
+        .edgeuse(eu)?
+        .edge
+        .ok_or_else(|| null("ComputeUVPoint: edge use without edge"))?;
     Ok(b.edge(e)?.interval.length())
 }
 
@@ -1149,7 +1321,12 @@ pub struct UvSector {
 /// [`SolidError::NotFound`] for a dangling id; [`SolidError::InvalidInput`] where
 /// upstream dereferences null (an edge vertex use of a face without end edge use, ...);
 /// the evaluation statuses; [`SolidError::Unported`].
-pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: bool) -> Result<UvSector> {
+pub fn compute_uv_sector(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    ok_to_make: bool,
+) -> Result<UvSector> {
     // init output
     let mut io = UvSectorIo::new(Some(vu));
     let fail = |io: UvSectorIo| Ok(UvSector { success: false, io });
@@ -1207,8 +1384,12 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
 
             // The preceding edgeuse ends at this corner. Comparing vertex objects cannot
             // distinguish its starting and ending uses when the edge is closed.
-            let m = eu1::mate(b, end)?.ok_or_else(|| null("ComputeUVSector: end edge use without mate"))?;
-            let end_vu = b.edgeuse(m)?.vertexuse.ok_or_else(|| null("ComputeUVSector: edge use without vertex use"))?;
+            let m = eu1::mate(b, end)?
+                .ok_or_else(|| null("ComputeUVSector: end edge use without mate"))?;
+            let end_vu = b
+                .edgeuse(m)?
+                .vertexuse
+                .ok_or_else(|| null("ComputeUVSector: edge use without vertex use"))?;
 
             // locals
             let beg_edge = b.edgeuse(beg)?.edge;
@@ -1232,14 +1413,28 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
             let end_ivl = b.edge(end_edge)?.interval;
 
             // Begin and End EdgeParams
-            io.beg_edge_param = if beg_orient == OrientType::Same { beg_ivl.min() } else { beg_ivl.max() };
-            io.end_edge_param = if end_orient == OrientType::Opposite { end_ivl.min() } else { end_ivl.max() };
+            io.beg_edge_param = if beg_orient == OrientType::Same {
+                beg_ivl.min()
+            } else {
+                beg_ivl.max()
+            };
+            io.end_edge_param = if end_orient == OrientType::Opposite {
+                end_ivl.min()
+            } else {
+                end_ivl.max()
+            };
 
             // Begin and End Tangent Vecs, Oriented From Vertex into Face
             let eval = |b: &Brep, e: EdgeId, t: f64| -> Result<Vec3> {
-                let c = b.edge(e)?.curve.as_ref().ok_or_else(|| null("ComputeUVSector: edge without curve"))?;
+                let c = b
+                    .edge(e)?
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| null("ComputeUVSector: edge without curve"))?;
                 let pv = c.evaluate(k, t, 1, true, true)?;
-                pv.get(1).copied().ok_or_else(|| null("ComputeUVSector: short evaluation"))
+                pv.get(1)
+                    .copied()
+                    .ok_or_else(|| null("ComputeUVSector: short evaluation"))
             };
             let mut beg_tan = eval(b, beg_edge, io.beg_edge_param)?;
             let mut end_tan = eval(b, end_edge, io.end_edge_param)?;
@@ -1253,16 +1448,29 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
             let surface = face_surface(b, f)?;
 
             // IsBegVertexUV on a Surface Singularity
-            let (on_pole, singular_dir) = is_singularity(k, surface, io.beg_edge_uv_point, APPROX_TOL_3D)?;
+            let (on_pole, singular_dir) =
+                is_singularity(k, surface, io.beg_edge_uv_point, APPROX_TOL_3D)?;
             io.vertex_on_pole = on_pole;
             if on_pole {
                 // Find DegenParam for BegEdge and EndEdge (statuses ignored)
-                if let Some(d) = ignored(surface.find_degen_param_for_direction(k, io.beg_edge_uv_point, beg_tan, true, singular_dir, APPROX_TOL_3D))?
-                {
+                if let Some(d) = ignored(surface.find_degen_param_for_direction(
+                    k,
+                    io.beg_edge_uv_point,
+                    beg_tan,
+                    true,
+                    singular_dir,
+                    APPROX_TOL_3D,
+                ))? {
                     io.beg_edge_uv_point = d.uv;
                 }
-                if let Some(d) = ignored(surface.find_degen_param_for_direction(k, io.end_edge_uv_point, end_tan, true, singular_dir, APPROX_TOL_3D))?
-                {
+                if let Some(d) = ignored(surface.find_degen_param_for_direction(
+                    k,
+                    io.end_edge_uv_point,
+                    end_tan,
+                    true,
+                    singular_dir,
+                    APPROX_TOL_3D,
+                ))? {
                     io.end_edge_uv_point = d.uv;
                 }
             }
@@ -1273,7 +1481,8 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
             if on_flat_corner {
                 // on a FlatCorner - look for special case of Edges running along
                 // SurfaceBoundaries
-                let (_, mut du, mut dv) = surface.evaluate_1st_derivatives(k, io.beg_edge_uv_point, true, true)?;
+                let (_, mut du, mut dv) =
+                    surface.evaluate_1st_derivatives(k, io.beg_edge_uv_point, true, true)?;
 
                 // as needed negate sDU and sDV to point into the surface
                 let mid_uv = uv_domain.mid();
@@ -1311,10 +1520,18 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
                 }
             } else {
                 // project Beg and End Edge Tangent Vecs down to UVPlane Corner and unitize
-                for (uv, tan, out) in
-                    [(io.beg_edge_uv_point, beg_tan, &mut io.beg_edge_uv_tan), (io.end_edge_uv_point, end_tan, &mut io.end_edge_uv_tan)]
-                {
-                    if let Some(d) = ignored(drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[tan]))? {
+                for (uv, tan, out) in [
+                    (io.beg_edge_uv_point, beg_tan, &mut io.beg_edge_uv_tan),
+                    (io.end_edge_uv_point, end_tan, &mut io.end_edge_uv_tan),
+                ] {
+                    if let Some(d) = ignored(drop_vectors_at(
+                        k,
+                        surface,
+                        uv,
+                        Side::Left,
+                        Side::Left,
+                        &[tan],
+                    ))? {
                         if let Some(&t) = d.first() {
                             *out = t;
                         }
@@ -1327,8 +1544,8 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
 
             // count Opposite orientations
             let lu = lu.ok_or_else(|| null("ComputeUVSector: edge use without loop use"))?;
-            let opposite_count =
-                u32::from(b.faceuse(fu)?.orientation == OrientType::Opposite) + u32::from(loopuse_orientation(b, lu)? == OrientType::Opposite);
+            let opposite_count = u32::from(b.faceuse(fu)?.orientation == OrientType::Opposite)
+                + u32::from(loopuse_orientation(b, lu)? == OrientType::Opposite);
 
             // UVSector AngDeg in SurfNormal coordinates (a failed angle is 0)
             let ang = if opposite_count == 0 || opposite_count == 2 {
@@ -1353,22 +1570,30 @@ pub fn compute_uv_sector(k: &Kernel, b: &mut Brep, vu: VertexuseId, ok_to_make: 
 
             // When Vertex is on a SurfaceSeam - check for Missing SeamEdge
             if on_seam {
-                let (_, beg_du, beg_dv) = surface.evaluate_1st_derivatives(k, io.beg_edge_uv_point, true, true)?;
-                let (_, end_du, end_dv) = surface.evaluate_1st_derivatives(k, io.end_edge_uv_point, true, true)?;
+                let (_, beg_du, beg_dv) =
+                    surface.evaluate_1st_derivatives(k, io.beg_edge_uv_point, true, true)?;
+                let (_, end_du, end_dv) =
+                    surface.evaluate_1st_derivatives(k, io.end_edge_uv_point, true, true)?;
                 let rad_limit = 0.5 / 180.0 * PI;
                 let in_range = |a: f64| a > rad_limit && a < PI - rad_limit;
-                let angle = |a: Vec3, d: Vec3| -> Result<f64> { Ok(ignored(a.angle_between(d))?.unwrap_or(0.0)) };
+                let angle = |a: Vec3, d: Vec3| -> Result<f64> {
+                    Ok(ignored(a.angle_between(d))?.unwrap_or(0.0))
+                };
                 let mut has_iso_u = false;
                 let mut has_iso_v = false;
                 if seam_u {
                     let a1 = angle(beg_tan, beg_dv)?;
                     let a2 = angle(end_tan, end_dv)?;
-                    has_iso_u = (io.beg_edge_uv_tan.x * io.end_edge_uv_tan.x) < 0.0 && in_range(a1) && in_range(a2);
+                    has_iso_u = (io.beg_edge_uv_tan.x * io.end_edge_uv_tan.x) < 0.0
+                        && in_range(a1)
+                        && in_range(a2);
                 }
                 if seam_v {
                     let a1 = angle(beg_tan, beg_du)?;
                     let a2 = angle(end_tan, end_du)?;
-                    has_iso_v = (io.beg_edge_uv_tan.y * io.end_edge_uv_tan.y) < 0.0 && in_range(a1) && in_range(a2);
+                    has_iso_v = (io.beg_edge_uv_tan.y * io.end_edge_uv_tan.y) < 0.0
+                        && in_range(a1)
+                        && in_range(a2);
                 }
                 io.sector_missing_seam_u = on_seam && seam_u && has_iso_u;
                 io.sector_missing_seam_v = on_seam && seam_v && has_iso_v;
@@ -1400,7 +1625,12 @@ pub struct MissingSeam {
 /// # Errors
 ///
 /// As [`compute_uv_sector`].
-pub fn is_sector_missing_seam(k: &Kernel, b: &mut Brep, vu: VertexuseId, uv_space_okay: bool) -> Result<MissingSeam> {
+pub fn is_sector_missing_seam(
+    k: &Kernel,
+    b: &mut Brep,
+    vu: VertexuseId,
+    uv_space_okay: bool,
+) -> Result<MissingSeam> {
     let s = compute_uv_sector(k, b, vu, uv_space_okay)?;
     Ok(MissingSeam {
         missing: s.io.sector_missing_seam_u || s.io.sector_missing_seam_v,
@@ -1433,9 +1663,12 @@ pub fn is_on_pole(k: &Kernel, b: &mut Brep, vu: VertexuseId) -> Result<bool> {
     if let Some(f) = f {
         if has_singularities(k, face_surface(b, f)?)? && has_vertex_face_gap(b, vu)? {
             // find the gap to the surface
-            let gap = vertex_face_gap(k, b, vu, false)?.ok_or_else(|| null("IsOnPole: no vertex/face gap"))?;
+            let gap = vertex_face_gap(k, b, vu, false)?
+                .ok_or_else(|| null("IsOnPole: no vertex/face gap"))?;
             let face_uv = gap.face_uv;
-            if face_uv.is_initialized() && is_singularity(k, face_surface(b, f)?, face_uv, crate::math::EFF_ZERO)?.0 {
+            if face_uv.is_initialized()
+                && is_singularity(k, face_surface(b, f)?, face_uv, crate::math::EFF_ZERO)?.0
+            {
                 on_pole = true;
             }
         }
@@ -1490,7 +1723,10 @@ mod tests {
         for error in [
             SolidError::cancelled("cancelled-callee"),
             SolidError::unported("callee", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "face-classification", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "face-classification",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(ignored::<()>(Err(error.clone())), Err(error));
         }
@@ -1501,7 +1737,10 @@ mod tests {
         for error in [
             SolidError::cancelled("cancelled-callee"),
             SolidError::unported("callee", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "face-classification", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "face-classification",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(ignored_status::<()>(Err(error.clone())), Err(error));
         }
@@ -1513,10 +1752,28 @@ mod tests {
     /// shell vertex use of a third vertex.
     fn wire() -> (Brep, [VertexuseId; 3], [EdgeuseId; 2]) {
         let mut b = Brep::new();
-        let r = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let s = b.add_shell_record(Shell { faces: Vec::new(), region: Some(r), ..Shell::default() }).unwrap();
+        let r = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let s = b
+            .add_shell_record(Shell {
+                faces: Vec::new(),
+                region: Some(r),
+                ..Shell::default()
+            })
+            .unwrap();
         let v: Vec<VertexId> = (0..3)
-            .map(|i| b.add_vertex_record(Vertex { point: Vec3::new(f64::from(i), 0.0, 0.0), tolerance: ZONE_TOL_3D, ..Vertex::default() }).unwrap())
+            .map(|i| {
+                b.add_vertex_record(Vertex {
+                    point: Vec3::new(f64::from(i), 0.0, 0.0),
+                    tolerance: ZONE_TOL_3D,
+                    ..Vertex::default()
+                })
+                .unwrap()
+            })
             .collect();
         let e = b
             .add_edge_record(Edge {
@@ -1533,7 +1790,11 @@ mod tests {
                     edge: Some(e),
                     owner: EdgeuseOwner::Shell(Some(s)),
                     vertexuse: Some(VertexuseId::from_index(i)),
-                    orientation: if i == 0 { OrientType::Same } else { OrientType::Opposite },
+                    orientation: if i == 0 {
+                        OrientType::Same
+                    } else {
+                        OrientType::Opposite
+                    },
                     ..Edgeuse::default()
                 })
                 .unwrap()
@@ -1602,7 +1863,9 @@ mod tests {
         assert!(!t(EntityRef::Edgeuse(eu[1])));
         assert!(!t(EntityRef::Face(FaceId::from_index(0))));
         assert!(t(EntityRef::Shell(ShellId::from_index(0))));
-        assert!(t(EntityRef::Region(crate::topology::RegionId::from_index(0))));
+        assert!(t(EntityRef::Region(crate::topology::RegionId::from_index(
+            0
+        ))));
         assert!(t(EntityRef::Brep(crate::topology::BrepId::from_index(0))));
     }
 
@@ -1615,12 +1878,24 @@ mod tests {
         let g = calc_vertex_edge_gap(&Kernel::default(), &mut b, vu[0], true, true).unwrap();
         assert_eq!(g, Some(VertexEdgeGap::new()));
         assert!(!b.vertexuse(vu[0]).unwrap().vertex_edge_gap.is_init());
-        assert_eq!(vertex_edge_gap(&Kernel::default(), &mut b, vu[0], true).unwrap(), None);
+        assert_eq!(
+            vertex_edge_gap(&Kernel::default(), &mut b, vu[0], true).unwrap(),
+            None
+        );
         assert_eq!(vertex_face_gap(&k, &mut b, vu[0], true).unwrap(), None);
-        assert_eq!(calc_vertex_face_gap(&k, &mut b, vu[2], true, true).unwrap(), Some(VertexFaceGap::new()));
+        assert_eq!(
+            calc_vertex_face_gap(&k, &mut b, vu[2], true, true).unwrap(),
+            Some(VertexFaceGap::new())
+        );
         // shell and wire vertex uses have no face: NER
         for x in [vu[0], vu[2]] {
-            assert!(matches!(compute_uv_point(&k, &mut b, x, true), Err(SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. })));
+            assert!(matches!(
+                compute_uv_point(&k, &mut b, x, true),
+                Err(SolidError::Upstream {
+                    code: SM_ERR_NULL_POINTER,
+                    ..
+                })
+            ));
             assert!(!compute_uv_sector(&k, &mut b, x, true).unwrap().success);
             assert!(!is_on_pole(&k, &mut b, x).unwrap());
             assert!(!is_sector_missing_seam(&k, &mut b, x, true).unwrap().missing);
@@ -1633,27 +1908,49 @@ mod tests {
                 ..crate::topology::Vertexuse::default()
             })
             .unwrap();
-        assert!(matches!(faceuse(&b, lvu), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            faceuse(&b, lvu),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(shell(&b, lvu).unwrap(), None);
         let lu = b.add_loopuse_record(Loopuse::default()).unwrap();
         b.vertexuse_mut(lvu).unwrap().owner = VertexuseOwner::Loopuse(Some(lu));
         assert_eq!(faceuse(&b, lvu).unwrap(), None);
         assert_eq!(loopuse(&b, lvu).unwrap(), Some(lu));
-        assert!(matches!(shell(&b, lvu), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            shell(&b, lvu),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn notify_clears_gaps() {
         let (mut b, vu, _) = wire();
         let mut records = crate::topology::topology::NotifyRecords::new();
-        let this = ObjectRef { type_code: TYPE, key: ObjectKey(7) };
+        let this = ObjectRef {
+            type_code: TYPE,
+            key: ObjectKey(7),
+        };
         records.insert(this.key, Topology::new());
         let mut attrs = AttributeStore::default();
-        for (op, cleared) in [(NotifyOperation::PreEdit, false), (NotifyOperation::Split, true)] {
+        for (op, cleared) in [
+            (NotifyOperation::PreEdit, false),
+            (NotifyOperation::Split, true),
+        ] {
             let r = b.vertexuse_mut(vu[0]).unwrap();
             r.vertex_edge_gap.vertexuse = Some(vu[0]);
             r.vertex_face_gap.vertexuse = Some(vu[0]);
-            notify(&mut b, vu[0], &mut records, &mut attrs, None, op, this, [None; 3]).unwrap();
+            notify(
+                &mut b,
+                vu[0],
+                &mut records,
+                &mut attrs,
+                None,
+                op,
+                this,
+                [None; 3],
+            )
+            .unwrap();
             let r = b.vertexuse(vu[0]).unwrap();
             assert_eq!(r.vertex_edge_gap.is_init(), !cleared);
             assert_eq!(r.vertex_face_gap.is_init(), !cleared);

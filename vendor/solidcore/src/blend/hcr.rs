@@ -101,7 +101,9 @@ use crate::geom::tol::{are_same, xsect_tol_3d_from_zones, zone_tol3d, UNINIT_TOL
 use crate::geom::tree::{NodeGeomType, Tree};
 use crate::intersect::curve_class::p1::CurveClassification;
 use crate::intersect::curve_class::p1::IntervalPosition;
-use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, ClassObjectKind, PointClassType, PointClassification,
+};
 use crate::intersect::ray_tracer::{RayFaceClassifier, RayObject, RayTracer};
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
@@ -128,7 +130,10 @@ const OP: &str = "blend::hcr";
 /// A read of a value upstream leaves uninitialised, or of a null pointer (undefined
 /// behaviour upstream).
 const fn undefined(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 // ---- classification handles ---------------------------------------------------------------
@@ -238,14 +243,31 @@ impl SolutionObject for CurveHandle {
 
 /// `new SmBrep(*pBrep)`: the copy constructor with its defaults (no maps,
 /// `bCopyAttributes` and `bAddAnalytics` `TRUE`), [`crate::topology::brep::p3::copy_brep`].
-fn copy_brep(k: &mut Kernel, env: &mut edge::NotifyEnv<'_>, brep: &Brep, source_key: &dyn Fn(EntityRef) -> ObjectRef) -> Result<Brep> {
+fn copy_brep(
+    k: &mut Kernel,
+    env: &mut edge::NotifyEnv<'_>,
+    brep: &Brep,
+    source_key: &dyn Fn(EntityRef) -> ObjectRef,
+) -> Result<Brep> {
     crate::topology::brep::p3::copy_brep(k, env, brep, source_key, None, None, true, true)
 }
 
 /// `SmBrep::Transform(crRotateNMove)` with its defaults (no scale, `bScaleTol` `TRUE`),
 /// notifying through the scene copy's environment `env`.
-fn transform_brep(k: &mut Kernel, env: &mut edge::NotifyEnv<'_>, brep: &mut Brep, transform: &Axis2Placement) -> Result<()> {
-    crate::topology::brep::p5::transform_with_notifications(k, brep, transform, None, true, Some(env))
+fn transform_brep(
+    k: &mut Kernel,
+    env: &mut edge::NotifyEnv<'_>,
+    brep: &mut Brep,
+    transform: &Axis2Placement,
+) -> Result<()> {
+    crate::topology::brep::p5::transform_with_notifications(
+        k,
+        brep,
+        transform,
+        None,
+        true,
+        Some(env),
+    )
 }
 
 /// `SmBrep::FindAndSetInfiniteRegion()` with upstream's default arguments (no shell to
@@ -286,7 +308,11 @@ fn brep_surfaces(brep: &Brep) -> Result<Vec<FaceId>> {
     let mut out = Vec::new();
     // for every face
     for f in crate::topology::brep::p1::faces(brep, None)? {
-        let surface = brep.face(f)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let surface = brep
+            .face(f)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         // add all standalone face->Surfaces to the list
         if surface.owner() == Some(crate::topology::brep::p1::default_face_owner(brep, f)) {
             out.push(f);
@@ -316,17 +342,39 @@ fn merge_curves_on_surface(
 ) -> Result<Vec<EdgeId>> {
     let mut state = crate::topology::brep::p2::ArenaNotifyState::new(brep);
     let mut env = state.env(None);
-    let curve_ref = |e: EdgeId, _type_code: i64| crate::topology::loopuse::notify_ref(EntityRef::Edge(e));
-    let (_, edges) =
-        crate::topology::brep::p10::merge_curves_on_surface(k, brep, &mut env, &curve_ref, face, approx_tol_3d, curves, Some(uv_curves), true)?;
+    let curve_ref =
+        |e: EdgeId, _type_code: i64| crate::topology::loopuse::notify_ref(EntityRef::Edge(e));
+    let (_, edges) = crate::topology::brep::p10::merge_curves_on_surface(
+        k,
+        brep,
+        &mut env,
+        &curve_ref,
+        face,
+        approx_tol_3d,
+        curves,
+        Some(uv_curves),
+        true,
+    )?;
     Ok(edges)
 }
 
 /// `SmEdgeuse::EvaluateBinormal(t, FALSE, ..)` (unit `topology.edgeuse_p3`): binormal,
 /// tangent, face use normal. It works on the scene itself, as upstream: with
 /// `bUse3DOnly = FALSE` a missing UV trim curve is built on the scene's edge use.
-fn evaluate_binormal(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, t: f64) -> Result<(Vec3, Vec3, Vec3)> {
-    let r = edgeuse::p3::evaluate_binormal(k, brep, eu, t, false, &edgeuse::p3::BinormalOptions::default())?;
+fn evaluate_binormal(
+    k: &Kernel,
+    brep: &mut Brep,
+    eu: EdgeuseId,
+    t: f64,
+) -> Result<(Vec3, Vec3, Vec3)> {
+    let r = edgeuse::p3::evaluate_binormal(
+        k,
+        brep,
+        eu,
+        t,
+        false,
+        &edgeuse::p3::BinormalOptions::default(),
+    )?;
     Ok((r.binormal, r.tangent, r.face_normal))
 }
 
@@ -334,7 +382,11 @@ fn evaluate_binormal(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, t: f64) -> Resu
 /// natural. It works on the scene itself: the UV trim curves it makes stay on the
 /// scene's faces, as upstream. The UV trim curves it copies are owned by their edge
 /// use, keyed by the edge use's arena index.
-fn find_if_rectangular_trim(k: &Kernel, brep: &mut Brep, face: FaceId) -> Result<(Extent2d, bool, bool)> {
+fn find_if_rectangular_trim(
+    k: &Kernel,
+    brep: &mut Brep,
+    face: FaceId,
+) -> Result<(Extent2d, bool, bool)> {
     let key_of = |e: EntityRef| ObjectRef {
         type_code: 0,
         key: ObjectKey(match e {
@@ -355,7 +407,12 @@ fn find_if_rectangular_trim(k: &Kernel, brep: &mut Brep, face: FaceId) -> Result
 /// positive, else `SM_UNINIT_TOL`, and the three point classifications keep it. The
 /// borrowed 64-interval buffer only bounds when the array reallocates.
 #[must_use]
-pub fn new_curve_classification(k: &Kernel, curve: HcrObject, interval: Extent1d, src_zone_tol_3d: f64) -> CurveClassification<HcrObject> {
+pub fn new_curve_classification(
+    k: &Kernel,
+    curve: HcrObject,
+    interval: Extent1d,
+    src_zone_tol_3d: f64,
+) -> CurveClassification<HcrObject> {
     // The `double` becomes the `SmZoneTol3d` parameter of the constructor: `fabs`, and
     // `SM_USE_DEFAULT` -> the system zone tolerance.
     let src_zone_tol_3d = zone_tol3d(k, src_zone_tol_3d);
@@ -395,7 +452,10 @@ fn b_spline_part(surface: &Surface) -> Option<&BSplineSurface> {
 /// they are the same face's surface, or when both carry the same owner; equal surface
 /// data with different (or no) owners is a different object, as upstream.
 fn same_surface(brep: &Brep, a: FaceId, b: FaceId) -> Result<bool> {
-    let (sa, sb) = (brep.face(a)?.surface.as_ref(), brep.face(b)?.surface.as_ref());
+    let (sa, sb) = (
+        brep.face(a)?.surface.as_ref(),
+        brep.face(b)?.surface.as_ref(),
+    );
     Ok(match (sa, sb) {
         (None, None) => true,
         (Some(x), Some(y)) => a == b || x.owner().is_some_and(|o| Some(o) == y.owner()),
@@ -415,7 +475,9 @@ fn same_surface(brep: &Brep, a: FaceId, b: FaceId) -> Result<bool> {
 /// that status and builds the placement from uninitialised vectors.
 pub fn view_transform_for_vector(view_vector: Vec3) -> Result<Axis2Placement> {
     // get vectors perp to viewing vector
-    let [unit_view, perp1, _perp2] = view_vector.make_unit_ortho_vectors(None).map_err(|_| undefined("UB-169: view vector cannot be unitized"))?;
+    let [unit_view, perp1, _perp2] = view_vector
+        .make_unit_ortho_vectors(None)
+        .map_err(|_| undefined("UB-169: view vector cannot be unitized"))?;
 
     // now make the ViewTransform
     let mut transform = Axis2Placement::default();
@@ -459,7 +521,11 @@ enum RaySurface {
 /// The surface a ray surface stands for: the scene face's, or the tracer's own copy.
 fn ray_surface<'a>(scene: &'a Brep, s: &'a RaySurface) -> Result<&'a Surface> {
     match s {
-        RaySurface::Face(f) => scene.face(*f)?.surface.as_ref().ok_or(undefined("face without surface")),
+        RaySurface::Face(f) => scene
+            .face(*f)?
+            .surface
+            .as_ref()
+            .ok_or(undefined("face without surface")),
         RaySurface::Owned(s) => Ok(&**s),
     }
 }
@@ -498,7 +564,11 @@ struct PrebuiltTracer {
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the cache build.
-fn standalone_surface_cache(k: &Kernel, surface: &Surface, handle: usize) -> Result<Option<ListedCache>> {
+fn standalone_surface_cache(
+    k: &Kernel,
+    surface: &Surface,
+    handle: usize,
+) -> Result<Option<ListedCache>> {
     let mut cache = match surface_cache::<usize>(k, surface, Some(handle)) {
         Ok(cache) => cache,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -534,8 +604,14 @@ fn face_surface_cache(
 ) -> Result<Option<ListedCache>> {
     // the cache refers to the face's surface (an exact evaluation copy: the face's
     // B-rep is changed through the face while the cache is built)
-    let surface = scene.face(f)?.surface.as_ref().ok_or(undefined("face without surface"))?.clone_for_evaluation()?;
-    let mut mapped = match MappedCacheFace::new(BrepCacheFace { b: scene, f }, handle_of, entity_of) {
+    let surface = scene
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or(undefined("face without surface"))?
+        .clone_for_evaluation()?;
+    let mut mapped = match MappedCacheFace::new(BrepCacheFace { b: scene, f }, handle_of, entity_of)
+    {
         Ok(mapped) => mapped,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
         Err(_) => return Ok(None),
@@ -578,17 +654,33 @@ impl SolutionObject for SilhouetteHandle {
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the cache build; those of the face lookups.
-fn silhouette_cache(k: &Kernel, scene: &mut Brep, f: FaceId, surface: &Surface) -> Result<Option<SurfaceCache<SilhouetteHandle>>> {
+fn silhouette_cache(
+    k: &Kernel,
+    scene: &mut Brep,
+    f: FaceId,
+    surface: &Surface,
+) -> Result<Option<SurfaceCache<SilhouetteHandle>>> {
     let (to_handle, to_entity) = entity_handles(scene);
-    let handle_of = |e| to_handle.get(&e).copied().map(SilhouetteHandle).ok_or(undefined("cache entity"));
-    let entity_of =
-        |h: SilhouetteHandle| h.0.checked_sub(ENTITY_HANDLE_BASE).and_then(|i| to_entity.get(i)).copied().ok_or(undefined("cache handle"));
-    let handle = handle_of(EntityRef::Face(f))?;
-    let mut mapped = match MappedCacheFace::new(BrepCacheFace { b: scene, f }, &handle_of, &entity_of) {
-        Ok(mapped) => mapped,
-        Err(e) if e.is_unported_or_cancelled() => return Err(e),
-        Err(_) => return Ok(None),
+    let handle_of = |e| {
+        to_handle
+            .get(&e)
+            .copied()
+            .map(SilhouetteHandle)
+            .ok_or(undefined("cache entity"))
     };
+    let entity_of = |h: SilhouetteHandle| {
+        h.0.checked_sub(ENTITY_HANDLE_BASE)
+            .and_then(|i| to_entity.get(i))
+            .copied()
+            .ok_or(undefined("cache handle"))
+    };
+    let handle = handle_of(EntityRef::Face(f))?;
+    let mut mapped =
+        match MappedCacheFace::new(BrepCacheFace { b: scene, f }, &handle_of, &entity_of) {
+            Ok(mapped) => mapped,
+            Err(e) if e.is_unported_or_cancelled() => return Err(e),
+            Err(_) => return Ok(None),
+        };
     let mut cache = match get_surface_cache_with_face(k, surface, Some(handle), &mut mapped) {
         Ok(cache) => cache,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -631,9 +723,17 @@ fn entity_handles(b: &Brep) -> (BTreeMap<EntityRef, usize>, Vec<EntityRef>) {
         .chain(b.vertices().iter().map(|(id, _)| EntityRef::Vertex(id)))
         .chain(b.loopuses().iter().map(|(id, _)| EntityRef::Loopuse(id)))
         .chain(b.edgeuses().iter().map(|(id, _)| EntityRef::Edgeuse(id)))
-        .chain(b.vertexuses().iter().map(|(id, _)| EntityRef::Vertexuse(id)))
+        .chain(
+            b.vertexuses()
+                .iter()
+                .map(|(id, _)| EntityRef::Vertexuse(id)),
+        )
         .collect();
-    let map = all.iter().enumerate().map(|(i, e)| (*e, ENTITY_HANDLE_BASE + i)).collect();
+    let map = all
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (*e, ENTITY_HANDLE_BASE + i))
+        .collect();
     (map, all)
 }
 
@@ -646,8 +746,19 @@ struct SceneFaceClassifier<'a> {
 }
 
 impl RayFaceClassifier for SceneFaceClassifier<'_> {
-    fn is_point_valid(&self, k: &Kernel, surface: usize, uv: Point2, src_zone_tol: f64) -> Result<(bool, Option<RayObject>)> {
-        let face = self.faces.get(surface).copied().flatten().ok_or(undefined("ray surface face"))?;
+    fn is_point_valid(
+        &self,
+        k: &Kernel,
+        surface: usize,
+        uv: Point2,
+        src_zone_tol: f64,
+    ) -> Result<(bool, Option<RayObject>)> {
+        let face = self
+            .faces
+            .get(surface)
+            .copied()
+            .flatten()
+            .ok_or(undefined("ray surface face"))?;
         let mut pc = PointClassification::new(src_zone_tol);
         let classified = point_classify_prepared(
             k,
@@ -668,7 +779,10 @@ impl RayFaceClassifier for SceneFaceClassifier<'_> {
             // signal an error and keep the point just in case
             Err(_) => return Ok((true, None)),
         }
-        let valid = matches!(pc.point_class(), PointClassType::Face | PointClassType::Edge | PointClassType::Vertex);
+        let valid = matches!(
+            pc.point_class(),
+            PointClassType::Face | PointClassType::Edge | PointClassType::Vertex
+        );
         let object = match pc.object() {
             Some(EntityRef::Face(f)) => Some(RayObject::Face(f)),
             Some(EntityRef::Edge(e)) => Some(RayObject::Edge(e)),
@@ -795,7 +909,12 @@ impl Hcr {
         ignore_status(transform_brep(k, env, &mut scene, &vt))?;
         ignore_status(find_and_set_infinite_region(k, &mut scene))?; // [B23]
                                                                      // its status is ignored upstream (the box then stays empty)
-        let scene_box = ignored(qbrep::calculate_bounding_box(k, &scene, BoundingBoxOptions::default()))?.unwrap_or_else(Extent3d::new);
+        let scene_box = ignored(qbrep::calculate_bounding_box(
+            k,
+            &scene,
+            BoundingBoxOptions::default(),
+        ))?
+        .unwrap_or_else(Extent3d::new);
         Ok(Self::from_scene(k, scene, view_transform, scene_box, opts))
     }
 
@@ -805,7 +924,13 @@ impl Hcr {
     /// projection box (the scene box grown by its largest size) and the empty trees
     /// and lists.
     #[must_use]
-    pub fn from_scene(k: &Kernel, scene: Brep, view_transform: &Axis2Placement, scene_box: Extent3d, opts: HcrOptions) -> Self {
+    pub fn from_scene(
+        k: &Kernel,
+        scene: Brep,
+        view_transform: &Axis2Placement,
+        scene_box: Extent3d,
+        opts: HcrOptions,
+    ) -> Self {
         let _ = k;
         let (vt, inv) = prepare_transform(view_transform);
         let mut proj_bbox = scene_box;
@@ -961,7 +1086,13 @@ impl Hcr {
     ///
     /// Those of [`Hcr::intersect_curve_with_silhouettes`], the curve evaluation and
     /// [`Hcr::is_point_visible`].
-    pub fn compute_curve_visibility(&mut self, k: &Kernel, cc: &mut CurveClassification<HcrObject>, start_hint: u64, end_hint: u64) -> Result<()> {
+    pub fn compute_curve_visibility(
+        &mut self,
+        k: &Kernel,
+        cc: &mut CurveClassification<HcrObject>,
+        start_hint: u64,
+        end_hint: u64,
+    ) -> Result<()> {
         // classify TgtCurve into intervals divided by projected curve and vertex xsects.
         self.intersect_curve_with_silhouettes(k, cc)?;
 
@@ -988,17 +1119,25 @@ impl Hcr {
             } else {
                 // classify the interval by a raycast from the interval midPoint
                 let t_mid = ivl.evaluate(0.534567);
-                let curve = cc.curve().ok_or(undefined("classification without curve"))?;
-                let mid =
-                    Geometry { brep: &self.scene }.curve(curve).ok_or(undefined("classification curve not resolved"))?.evaluate_point(k, t_mid)?;
+                let curve = cc
+                    .curve()
+                    .ok_or(undefined("classification without curve"))?;
+                let mid = Geometry { brep: &self.scene }
+                    .curve(curve)
+                    .ok_or(undefined("classification curve not resolved"))?
+                    .evaluate_point(k, t_mid)?;
                 visibility = self.is_point_visible(k, mid)?;
             }
 
             if visibility {
-                cc.at_mut(i)?.mid.set_class_object(PointClassType::Unknown, None);
+                cc.at_mut(i)?
+                    .mid
+                    .set_class_object(PointClassType::Unknown, None);
             } else {
                 let region = infinite_region(&self.scene);
-                cc.at_mut(i)?.mid.set_class_object(PointClassType::Region, region.map(HcrObject::Region));
+                cc.at_mut(i)?
+                    .mid
+                    .set_class_object(PointClassType::Region, region.map(HcrObject::Region));
             }
         }
         Ok(())
@@ -1030,18 +1169,23 @@ impl Hcr {
         let faces = brep_faces(&self.scene)?;
         for f in faces {
             let face = self.scene.face(f)?;
-            let surface = face.surface.as_ref().ok_or(undefined("face without surface"))?;
+            let surface = face
+                .surface
+                .as_ref()
+                .ok_or(undefined("face without surface"))?;
             // skip faces not parallel to viewing direction
             if !surface.is_parallel_to_vector(k, z_vector)? {
                 continue;
             }
             // This face is parallel to the view vector.
-            let fu = crate::topology::face::p2::upward_faceuse(&self.scene, f)?.ok_or(undefined("face without face use"))?;
+            let fu = crate::topology::face::p2::upward_faceuse(&self.scene, f)?
+                .ok_or(undefined("face without face use"))?;
             let loopuses = edgeuse::p1::faceuse_loopuses(&self.scene, fu, false, None)?;
             for (jj, lu) in loopuses.into_iter().enumerate() {
                 let eus = crate::topology::loopuse::edgeuses(&self.scene, lu, None, None)?;
                 for eu in eus {
-                    let e = edgeuse::p1::edge(&self.scene, eu)?.ok_or(undefined("edge use without edge"))?;
+                    let e = edgeuse::p1::edge(&self.scene, eu)?
+                        .ok_or(undefined("edge use without edge"))?;
                     if jj > 0 {
                         // Inner loops are not visible:
                         marked.insert(e);
@@ -1127,7 +1271,10 @@ impl Hcr {
             visible_edge = self.is_silhouette_edge(k, e)?;
         }
         // when not displaying G1 smooth edges, make them invisible except for silhouettes
-        if visible_edge && !self.display_smooth_edges && edge::is_tangent_edge(k, &mut self.scene, e, 2.0, false)? {
+        if visible_edge
+            && !self.display_smooth_edges
+            && edge::is_tangent_edge(k, &mut self.scene, e, 2.0, false)?
+        {
             visible_edge = self.is_silhouette_edge(k, e)?;
         }
 
@@ -1140,7 +1287,8 @@ impl Hcr {
         let mut start_hint = 0; // No Hint initially for start or end of curve
         let mut end_hint = 0;
         if let Some(known) = known_vertex {
-            let prim = edgeuse::p1::primary_edgeuse(&self.scene, e)?.ok_or(undefined("edge without primary edge use"))?;
+            let prim = edgeuse::p1::primary_edgeuse(&self.scene, e)?
+                .ok_or(undefined("edge without primary edge use"))?;
             let hint = if vertex_is_visible { 1 } else { 2 };
             let vertex_of = |eu| -> Result<Option<VertexId>> {
                 match edgeuse::p1::vertexuse(&self.scene, eu)? {
@@ -1157,7 +1305,8 @@ impl Hcr {
                 }
             }
             // vertex is at edge end
-            let mate = edgeuse::p1::mate(&self.scene, prim)?.ok_or(undefined("edge use without mate"))?;
+            let mate =
+                edgeuse::p1::mate(&self.scene, prim)?.ok_or(undefined("edge use without mate"))?;
             if vertex_of(mate)? == Some(known) {
                 if edgeuse::p1::orientation(&self.scene, mate)? == OrientType::Same {
                     start_hint = hint;
@@ -1212,14 +1361,22 @@ impl Hcr {
 
         // add edge to m_pSilEdges and m_pSilEdgeTree
         self.insert_silhouette_edge(e);
-        ignore_status(self.sil_edge_tree.add_to_spatial_tree(&e_box, Some(e), NodeGeomType::Default))?;
+        ignore_status(self.sil_edge_tree.add_to_spatial_tree(
+            &e_box,
+            Some(e),
+            NodeGeomType::Default,
+        ))?;
 
         // If these are Null, it's some kind of error, but don't crash. [B90]
         for v in [v1, v2].into_iter().flatten() {
             let p = self.scene.vertex(v)?.point;
             let v_box = Extent3d::from_points(p, p);
             self.sil_vertices.insert(v);
-            ignore_status(self.sil_vertex_tree.add_to_spatial_tree(&v_box, Some(v), NodeGeomType::Default))?;
+            ignore_status(self.sil_vertex_tree.add_to_spatial_tree(
+                &v_box,
+                Some(v),
+                NodeGeomType::Default,
+            ))?;
         }
         Ok(())
     }
@@ -1229,8 +1386,13 @@ impl Hcr {
     fn edge_box(&self, k: &Kernel, e: EdgeId) -> Result<Extent3d> {
         let curve = edge::curve(&self.scene, e)?.ok_or(undefined("edge without curve"))?;
         let ivl = edge::interval(&self.scene, e)?;
-        let req = BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() };
-        Ok(ignored(curve.calculate_bounding_box(k, &ivl, req, true))?.and_then(|b| b.normal).unwrap_or_else(Extent3d::new))
+        let req = BoundingBoxRequest {
+            normal: true,
+            ..BoundingBoxRequest::default()
+        };
+        Ok(ignored(curve.calculate_bounding_box(k, &ivl, req, true))?
+            .and_then(|b| b.normal)
+            .unwrap_or_else(Extent3d::new))
     }
 
     /// Computes the silhouette curves of every non-planar scene surface, merges them
@@ -1246,7 +1408,10 @@ impl Hcr {
         let surfaces = brep_surfaces(&self.scene)?;
         for f in surfaces {
             let face = self.scene.face(f)?;
-            let surface = face.surface.as_ref().ok_or(undefined("face without surface"))?;
+            let surface = face
+                .surface
+                .as_ref()
+                .ok_or(undefined("face without surface"))?;
             if b_spline_part(surface).is_none() {
                 return Err(SolidError::null_pointer(OP));
             }
@@ -1277,7 +1442,15 @@ impl Hcr {
                 continue;
             };
             // Turn the curves into Edges in this surface's face.
-            let Some(edges) = ignored(merge_curves_on_surface(k, &mut self.scene, f, self.approx_tol_3d, &curves, &uv_curves))? else {
+            let Some(edges) = ignored(merge_curves_on_surface(
+                k,
+                &mut self.scene,
+                f,
+                self.approx_tol_3d,
+                &curves,
+                &uv_curves,
+            ))?
+            else {
                 continue;
             };
             for e in edges {
@@ -1292,16 +1465,29 @@ impl Hcr {
                     continue;
                 }
                 let v1 = edge::vertex(&self.scene, e)?.ok_or(undefined("edge without vertex"))?;
-                let v2 = edge::other_vertex(&self.scene, e, Some(v1))?.ok_or(undefined("edge without vertex"))?;
+                let v2 = edge::other_vertex(&self.scene, e, Some(v1))?
+                    .ok_or(undefined("edge without vertex"))?;
                 let p1 = self.scene.vertex(v1)?.point;
                 let p2 = self.scene.vertex(v2)?.point;
                 let e_box = self.edge_box(k, e)?;
                 self.insert_silhouette_edge(e);
-                ignore_status(self.sil_edge_tree.add_to_spatial_tree(&e_box, Some(e), NodeGeomType::Default))?;
+                ignore_status(self.sil_edge_tree.add_to_spatial_tree(
+                    &e_box,
+                    Some(e),
+                    NodeGeomType::Default,
+                ))?;
                 self.sil_vertices.insert(v1);
                 self.sil_vertices.insert(v2);
-                ignore_status(self.sil_vertex_tree.add_to_spatial_tree(&Extent3d::from_points(p1, p1), Some(v1), NodeGeomType::Default))?;
-                ignore_status(self.sil_vertex_tree.add_to_spatial_tree(&Extent3d::from_points(p2, p2), Some(v2), NodeGeomType::Default))?;
+                ignore_status(self.sil_vertex_tree.add_to_spatial_tree(
+                    &Extent3d::from_points(p1, p1),
+                    Some(v1),
+                    NodeGeomType::Default,
+                ))?;
+                ignore_status(self.sil_vertex_tree.add_to_spatial_tree(
+                    &Extent3d::from_points(p2, p2),
+                    Some(v2),
+                    NodeGeomType::Default,
+                ))?;
             }
         }
 
@@ -1328,7 +1514,8 @@ impl Hcr {
 
     /// The region of the shell of an edge use.
     fn region_of(&self, eu: EdgeuseId) -> Result<Option<RegionId>> {
-        let shell = edgeuse::p1::shell(&self.scene, eu)?.ok_or(undefined("edge use without shell"))?;
+        let shell =
+            edgeuse::p1::shell(&self.scene, eu)?.ok_or(undefined("edge use without shell"))?;
         Ok(self.scene.shell(shell)?.region)
     }
 
@@ -1356,11 +1543,14 @@ impl Hcr {
         // Look at normals and binormals into both faces.
         let uses = self.prime_and_radial(e)?;
         let prime = *uses.first().ok_or(undefined("edge without edge uses"))?;
-        let radial = edgeuse::p1::radial(&self.scene, prime)?.ok_or(undefined("edge use without radial"))?;
+        let radial =
+            edgeuse::p1::radial(&self.scene, prime)?.ok_or(undefined("edge use without radial"))?;
         let t = edge::interval(&self.scene, e)?.evaluate(0.5123);
         // SE(..): a failed evaluation leaves the outputs uninitialised upstream
-        let (bin1, tan1, norm1) = ignored(evaluate_binormal(k, &mut self.scene, prime, t))?.ok_or(undefined("uninitialised binormal"))?;
-        let (bin2, _, norm2) = ignored(evaluate_binormal(k, &mut self.scene, radial, t))?.ok_or(undefined("uninitialised binormal"))?;
+        let (bin1, tan1, norm1) = ignored(evaluate_binormal(k, &mut self.scene, prime, t))?
+            .ok_or(undefined("uninitialised binormal"))?;
+        let (bin2, _, norm2) = ignored(evaluate_binormal(k, &mut self.scene, radial, t))?
+            .ok_or(undefined("uninitialised binormal"))?;
         let mut norm1 = norm1;
 
         // If both dot products are substantial and alike w.r.t. the view vector, it is
@@ -1371,7 +1561,8 @@ impl Hcr {
 
         let inf = infinite_region(&self.scene);
         let inf_this = self.region_of(prime)? == inf;
-        let mate = edgeuse::p1::mate(&self.scene, prime)?.ok_or(undefined("edge use without mate"))?;
+        let mate =
+            edgeuse::p1::mate(&self.scene, prime)?.ok_or(undefined("edge use without mate"))?;
         let inf_other = self.region_of(mate)? == inf;
 
         // If neither side is the infinite region then it can't be a silhouette.
@@ -1432,7 +1623,8 @@ impl Hcr {
 
         let uses = self.prime_and_radial(e)?;
         let first = *uses.first().ok_or(undefined("edge without edge uses"))?;
-        let first_mate = edgeuse::p1::mate(&self.scene, first)?.ok_or(undefined("edge use without mate"))?;
+        let first_mate =
+            edgeuse::p1::mate(&self.scene, first)?.ok_or(undefined("edge use without mate"))?;
         // the scene edge's B-rep is the scene
         let inf = infinite_region(&self.scene);
         let r_first = self.region_of(first)?;
@@ -1446,11 +1638,14 @@ impl Hcr {
             return Ok(false);
         };
 
-        let radial = edgeuse::p1::radial(&self.scene, prime)?.ok_or(undefined("edge use without radial"))?;
+        let radial =
+            edgeuse::p1::radial(&self.scene, prime)?.ok_or(undefined("edge use without radial"))?;
         let t = edge::interval(&self.scene, e)?.evaluate(0.5);
         // SE(..): a failed evaluation leaves the outputs uninitialised upstream
-        let (bin1, tan1, norm1) = ignored(evaluate_binormal(k, &mut self.scene, prime, t))?.ok_or(undefined("uninitialised binormal"))?;
-        let (bin2, _, norm2) = ignored(evaluate_binormal(k, &mut self.scene, radial, t))?.ok_or(undefined("uninitialised binormal"))?;
+        let (bin1, tan1, norm1) = ignored(evaluate_binormal(k, &mut self.scene, prime, t))?
+            .ok_or(undefined("uninitialised binormal"))?;
+        let (bin2, _, norm2) = ignored(evaluate_binormal(k, &mut self.scene, radial, t))?
+            .ok_or(undefined("uninitialised binormal"))?;
 
         // If both Normals point away, it's back-facing.
         if norm1.dot(self.view_vector) < 0.0 && norm2.dot(self.view_vector) < 0.0 {
@@ -1491,15 +1686,34 @@ impl Hcr {
             let mut bbox = self.proj_bbox;
             let diag = bbox.size();
             bbox.expand_absolute(diag.length() / 100.0);
-            let mut setup = RaySetup { bbox, size, approx_tol: self.approx_tol_3d, surfaces: Vec::new(), prebuilt: None };
+            let mut setup = RaySetup {
+                bbox,
+                size,
+                approx_tol: self.approx_tol_3d,
+                surfaces: Vec::new(),
+                prebuilt: None,
+            };
             let z_vector = Vec3::new(0.0, 0.0, -1.0);
             for f in surfaces {
                 // skip surfaces parallel to viewing vector
-                if self.scene.face(f)?.surface.as_ref().ok_or(undefined("face without surface"))?.is_parallel_to_vector(k, z_vector)? {
+                if self
+                    .scene
+                    .face(f)?
+                    .surface
+                    .as_ref()
+                    .ok_or(undefined("face without surface"))?
+                    .is_parallel_to_vector(k, z_vector)?
+                {
                     continue;
                 }
-                let (domain, rectangular, natural) = ignored(find_if_rectangular_trim(k, &mut self.scene, f))?.unwrap_or_default();
-                let surface = self.scene.face(f)?.surface.as_ref().ok_or(undefined("face without surface"))?;
+                let (domain, rectangular, natural) =
+                    ignored(find_if_rectangular_trim(k, &mut self.scene, f))?.unwrap_or_default();
+                let surface = self
+                    .scene
+                    .face(f)?
+                    .surface
+                    .as_ref()
+                    .ok_or(undefined("face without surface"))?;
                 let mut entry = RaySurface::Face(f);
                 if rectangular {
                     if natural {
@@ -1545,10 +1759,16 @@ impl Hcr {
         let prebuilt = setup.prebuilt.as_ref().ok_or(undefined("ray tracer"))?;
         let mut tracer = RayTracer::new(prebuilt.grid.clone(), setup.approx_tol, 1.0e-10);
         tracer.set_solver_tolerance(setup.approx_tol); // [B387]
-        let classifier = SceneFaceClassifier { scene: &self.scene, faces: prebuilt.faces.clone() };
+        let classifier = SceneFaceClassifier {
+            scene: &self.scene,
+            faces: prebuilt.faces.clone(),
+        };
         tracer.set_face_classifier(&classifier);
         for &i in &prebuilt.registered {
-            let s = setup.surfaces.get(i).ok_or(undefined("ray tracer surface"))?;
+            let s = setup
+                .surfaces
+                .get(i)
+                .ok_or(undefined("ray tracer surface"))?;
             tracer.register_surface(ray_surface(&self.scene, s)?);
         }
 
@@ -1589,7 +1809,12 @@ impl Hcr {
         for s in &setup.surfaces {
             let face_owned = match *s {
                 RaySurface::Face(f) => {
-                    let surface = self.scene.face(f)?.surface.as_ref().ok_or(undefined("face without surface"))?;
+                    let surface = self
+                        .scene
+                        .face(f)?
+                        .surface
+                        .as_ref()
+                        .ok_or(undefined("face without surface"))?;
                     match s {
                         RaySurface::Face(_) if surface.face()?.is_some() => Some(f),
                         _ => None,
@@ -1600,14 +1825,24 @@ impl Hcr {
             let handle = listed_faces.len();
             let fetched = match (face_owned, s) {
                 (Some(f), _) => {
-                    let (to_handle, to_entity) = entities.get_or_insert_with(|| entity_handles(&self.scene));
+                    let (to_handle, to_entity) =
+                        entities.get_or_insert_with(|| entity_handles(&self.scene));
                     let handle_of = |e| to_handle.get(&e).copied().ok_or(undefined("cache entity"));
-                    let entity_of =
-                        |h: usize| h.checked_sub(ENTITY_HANDLE_BASE).and_then(|i| to_entity.get(i)).copied().ok_or(undefined("cache handle"));
+                    let entity_of = |h: usize| {
+                        h.checked_sub(ENTITY_HANDLE_BASE)
+                            .and_then(|i| to_entity.get(i))
+                            .copied()
+                            .ok_or(undefined("cache handle"))
+                    };
                     face_surface_cache(k, &mut self.scene, f, handle, &handle_of, &entity_of)?
                 }
                 (None, RaySurface::Face(f)) => {
-                    let surface = self.scene.face(*f)?.surface.as_ref().ok_or(undefined("face without surface"))?;
+                    let surface = self
+                        .scene
+                        .face(*f)?
+                        .surface
+                        .as_ref()
+                        .ok_or(undefined("face without surface"))?;
                     standalone_surface_cache(k, surface, handle)?
                 }
                 (None, RaySurface::Owned(surface)) => standalone_surface_cache(k, surface, handle)?,
@@ -1639,7 +1874,10 @@ impl Hcr {
         let grid = Grid::new(&setup.bbox, setup.size)?;
         let mut tracer = RayTracer::new(grid, setup.approx_tol, 1.0e-10);
         tracer.set_solver_tolerance(setup.approx_tol); // [B387]
-        let classifier = SceneFaceClassifier { scene: &self.scene, faces: listed_faces.clone() };
+        let classifier = SceneFaceClassifier {
+            scene: &self.scene,
+            faces: listed_faces.clone(),
+        };
         tracer.set_face_classifier(&classifier);
         let mut registered = Vec::new();
         for (i, (s, cache)) in setup.surfaces.iter().zip(caches).enumerate() {
@@ -1658,7 +1896,11 @@ impl Hcr {
                 registered.push(i);
             }
         }
-        Ok(PrebuiltTracer { grid: tracer.grid().clone(), registered, faces: listed_faces })
+        Ok(PrebuiltTracer {
+            grid: tracer.grid().clone(),
+            registered,
+            faces: listed_faces,
+        })
     }
 
     /// Splits `cc` at the projections along the view vector of the silhouette vertices
@@ -1669,17 +1911,31 @@ impl Hcr {
     /// Those of the curve box, the tree queries and the curve solves; `InvalidInput`
     /// for UB-170 (more silhouette vertices than edges in the curve's box) and for
     /// unresolved handles; [`SolidError::Unported`] where a vertex replaces another.
-    pub fn intersect_curve_with_silhouettes(&self, k: &Kernel, cc: &mut CurveClassification<HcrObject>) -> Result<()> {
+    pub fn intersect_curve_with_silhouettes(
+        &self,
+        k: &Kernel,
+        cc: &mut CurveClassification<HcrObject>,
+    ) -> Result<()> {
         let geom = Geometry { brep: &self.scene };
-        let curve_handle = cc.curve().ok_or(undefined("classification without curve"))?;
-        let curve = geom.curve(curve_handle).ok_or(undefined("classification curve not resolved"))?;
+        let curve_handle = cc
+            .curve()
+            .ok_or(undefined("classification without curve"))?;
+        let curve = geom
+            .curve(curve_handle)
+            .ok_or(undefined("classification curve not resolved"))?;
         let curve_zone = cc.src_zone_tol_3d();
         let ivl = cc.interval();
         let handle = CurveHandle(curve.natural_interval());
 
         // build bounding box for curve big enough to include all projected geometry
-        let req = BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() };
-        let mut e_box = curve.calculate_bounding_box(k, &ivl, req, true)?.normal.ok_or(undefined("curve box"))?;
+        let req = BoundingBoxRequest {
+            normal: true,
+            ..BoundingBoxRequest::default()
+        };
+        let mut e_box = curve
+            .calculate_bounding_box(k, &ivl, req, true)?
+            .normal
+            .ok_or(undefined("curve box"))?;
         let mut corner = e_box.max();
         corner.z = self.proj_bbox.max().z;
         e_box.add_point(corner);
@@ -1701,7 +1957,15 @@ impl Hcr {
                 zone_tol_3d: None,
             };
             // Find projection of vertex on the curve along view vector.
-            let sols = curve.global_point_solve(k, &ivl, SolverOperation::ProjectedMinimize, vert_pnt, xsect, SolutionRequested::All, &opts)?;
+            let sols = curve.global_point_solve(
+                k,
+                &ivl,
+                SolverOperation::ProjectedMinimize,
+                vert_pnt,
+                xsect,
+                SolutionRequested::All,
+                &opts,
+            )?;
             for sol in sols.as_slice() {
                 let param = sol.start.parameters[0];
                 // skip solutions outside current interval
@@ -1724,9 +1988,12 @@ impl Hcr {
                     if position == IntervalPosition::End {
                         index += 1;
                     }
-                    let (pc, _) = cc.point_class_by_index(index).map_err(|_| undefined("null point class"))?;
+                    let (pc, _) = cc
+                        .point_class_by_index(index)
+                        .map_err(|_| undefined("null point class"))?;
                     if pc.point_class() == PointClassType::Vertex {
-                        let existing = ignored(pc.find_obj_point_3d(k, &geom))?.ok_or(undefined("uninitialised vertex point"))?;
+                        let existing = ignored(pc.find_obj_point_3d(k, &geom))?
+                            .ok_or(undefined("uninitialised vertex point"))?;
                         if existing.z >= vert_pnt.z {
                             continue; // Just ignore this one.
                         }
@@ -1759,18 +2026,30 @@ impl Hcr {
             if HcrObject::Curve(pe) == curve_handle {
                 continue;
             }
-            let other = edge::curve(&self.scene, pe)?.ok_or(undefined("silhouette edge without curve"))?;
+            let other =
+                edge::curve(&self.scene, pe)?.ok_or(undefined("silhouette edge without curve"))?;
             let other_ivl = edge::interval(&self.scene, pe)?;
             let opts = crate::curve::curve::p9::CurveSolveOptions {
                 target_distance: None,
                 opt_vectors: Some(&view),
                 handles: [Some(handle), Some(CurveHandle(other.natural_interval()))],
             };
-            let sols =
-                curve.global_curve_solve(k, &ivl, other, &other_ivl, SolverOperation::ProjectedIntersect, xsect, &opts, SolutionRequested::All)?;
+            let sols = curve.global_curve_solve(
+                k,
+                &ivl,
+                other,
+                &other_ivl,
+                SolverOperation::ProjectedIntersect,
+                xsect,
+                &opts,
+                SolutionRequested::All,
+            )?;
             for sol in sols.as_slice() {
-                let ends =
-                    if sol.solution_type == SolutionType::RangeOfValues { [Some(&sol.start), Some(&sol.end)] } else { [Some(&sol.start), None] };
+                let ends = if sol.solution_type == SolutionType::RangeOfValues {
+                    [Some(&sol.start), Some(&sol.end)]
+                } else {
+                    [Some(&sol.start), None]
+                };
                 for end in ends.into_iter().flatten() {
                     let p1 = curve.evaluate_point(k, end.parameters[0])?;
                     let p2 = other.evaluate_point(k, end.parameters[1])?;
@@ -1783,7 +2062,14 @@ impl Hcr {
                         pc.set_pre_snap_param(end.parameters[0]);
                         pc.set_t_param(end.parameters[1], false);
                         if cc.interval().contains_value(end.parameters[0], 0.0) {
-                            cc.insert_point_class(k, &geom, &pc, end.parameters[0], BIG_DOUBLE, false)?;
+                            cc.insert_point_class(
+                                k,
+                                &geom,
+                                &pc,
+                                end.parameters[0],
+                                BIG_DOUBLE,
+                                false,
+                            )?;
                         }
                     }
                 }
@@ -1802,16 +2088,32 @@ mod tests {
         // `PointClassification::GetBrep` of a vertex and an edge point reaches the
         // scene's (constant) B-rep id; the skipped B-rep gives none
         let mut k = Kernel::default();
-        let scene = crate::primitive::api_primitives::create_box(&mut k, Vec3::new(0.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
+        let scene = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Vec3::new(0.0, 0.0, 0.0),
+            1.0,
+            1.0,
+            1.0,
+        )
+        .unwrap();
         let geometry = Geometry { brep: &scene };
         let v = crate::topology::brep::p1::vertices(&scene, None).unwrap()[0];
         let e = crate::topology::brep::p1::edges(&scene, None).unwrap()[0];
         let mut pc = PointClassification::<HcrObject>::new(1e-6);
         pc.set_class_object(PointClassType::Vertex, Some(HcrObject::Vertex(v)));
-        assert_eq!(pc.brep(&geometry, None).unwrap(), Some(BrepId::from_index(0)));
-        assert_eq!(pc.brep(&geometry, Some(BrepId::from_index(0))).unwrap(), None);
+        assert_eq!(
+            pc.brep(&geometry, None).unwrap(),
+            Some(BrepId::from_index(0))
+        );
+        assert_eq!(
+            pc.brep(&geometry, Some(BrepId::from_index(0))).unwrap(),
+            None
+        );
         pc.set_class_object(PointClassType::Edge, Some(HcrObject::Edge(e)));
-        assert_eq!(pc.brep(&geometry, None).unwrap(), Some(BrepId::from_index(0)));
+        assert_eq!(
+            pc.brep(&geometry, None).unwrap(),
+            Some(BrepId::from_index(0))
+        );
         // another B-rep has no id here
         let other = scene.clone_standing_for_self().unwrap();
         assert_eq!(geometry.brep_id(&other), None);
@@ -1829,12 +2131,24 @@ mod tests {
     #[test]
     fn silhouette_query_with_two_vertices_and_one_edge_completes() {
         let mut k = Kernel::default();
-        let scene = crate::primitive::api_primitives::create_box(&mut k, Vec3::new(0.0, 0.0, 0.0), 1.0, 1.0, 1.0).unwrap();
+        let scene = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Vec3::new(0.0, 0.0, 0.0),
+            1.0,
+            1.0,
+            1.0,
+        )
+        .unwrap();
         let e = crate::topology::brep::p1::edges(&scene, None).unwrap()[0];
         let ivl = edge::interval(&scene, e).unwrap();
         let tol = edge::tolerance(&scene, e).unwrap();
         let bbox = Extent3d::from_points(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0));
-        let opts = HcrOptions { approx_tol_3d: 1e-3, ang_tol_rad: 0.1, display_seams: true, display_smooth_edges: true };
+        let opts = HcrOptions {
+            approx_tol_3d: 1e-3,
+            ang_tol_rad: 0.1,
+            display_seams: true,
+            display_smooth_edges: true,
+        };
         let mut h = Hcr::from_scene(&k, scene, &Axis2Placement::default(), bbox, opts);
         h.add_silhouette_edge(&k, e).unwrap();
         assert_eq!(h.sil_vertex_tree.objects_in_box(&bbox).unwrap().len(), 2);
@@ -1850,12 +2164,18 @@ mod tests {
 
         let mut k = Kernel::default();
         let mut scene = Brep::new();
-        let region = scene.add_region_record(crate::topology::Region::default()).unwrap();
+        let region = scene
+            .add_region_record(crate::topology::Region::default())
+            .unwrap();
         scene.set_infinite_region(Some(region));
-        let target = Curve::from(create_line_segment(Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0)).unwrap());
+        let target = Curve::from(
+            create_line_segment(Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0)).unwrap(),
+        );
         let ivl = target.natural_interval();
         let e = create_wire_edge_from_curve(&mut k, &mut scene, target, ivl).unwrap();
-        let silhouette = Curve::from(create_line_segment(Vec3::new(-1.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0)).unwrap());
+        let silhouette = Curve::from(
+            create_line_segment(Vec3::new(-1.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0)).unwrap(),
+        );
         let sil_ivl = silhouette.natural_interval();
         let sil = create_wire_edge_from_curve(&mut k, &mut scene, silhouette, sil_ivl).unwrap();
         let tol = edge::tolerance(&scene, e).unwrap();
@@ -1865,7 +2185,12 @@ mod tests {
             scene,
             &Axis2Placement::default(),
             bbox,
-            HcrOptions { approx_tol_3d: 1e-3, ang_tol_rad: 0.1, display_seams: true, display_smooth_edges: true },
+            HcrOptions {
+                approx_tol_3d: 1e-3,
+                ang_tol_rad: 0.1,
+                display_seams: true,
+                display_smooth_edges: true,
+            },
         );
         h.add_silhouette_edge(&k, sil).unwrap();
         assert_eq!(h.sil_vertex_tree.objects_in_box(&bbox).unwrap().len(), 2);
@@ -1888,7 +2213,12 @@ mod tests {
     fn from_scene_sets_tolerances() {
         let k = Kernel::default();
         let bbox = Extent3d::from_points(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 3.0));
-        let opts = HcrOptions { approx_tol_3d: 1e-3, ang_tol_rad: 0.1, display_seams: true, display_smooth_edges: true };
+        let opts = HcrOptions {
+            approx_tol_3d: 1e-3,
+            ang_tol_rad: 0.1,
+            display_seams: true,
+            display_smooth_edges: true,
+        };
         let h = Hcr::from_scene(&k, Brep::new(), &Axis2Placement::default(), bbox, opts);
         assert!((h.ray_offset_tolerance() - 0.004).abs() < 1e-15);
         assert_eq!(h.proj_bbox().max().z, 6.0);
@@ -1896,9 +2226,16 @@ mod tests {
     }
 
     fn face_with_surface(b: &mut Brep, owner: Option<ObjectRef>) -> FaceId {
-        let shell = b.add_shell_record(crate::topology::Shell::default()).unwrap();
+        let shell = b
+            .add_shell_record(crate::topology::Shell::default())
+            .unwrap();
         let f = b.add_face(shell).unwrap();
-        let mut s = Surface::new(SurfaceKind::Plane(crate::surface::plane::Plane::from_normal(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0))));
+        let mut s = Surface::new(SurfaceKind::Plane(
+            crate::surface::plane::Plane::from_normal(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+            ),
+        ));
         *s.owner_mut() = owner;
         b.face_mut(f).unwrap().surface = Some(s);
         f
@@ -1908,7 +2245,14 @@ mod tests {
     fn new_curve_classification_converts_the_zone_tolerance() {
         use crate::geom::tol::{USE_DEFAULT, ZONE_TOL_3D};
         let k = Kernel::default();
-        let make = |t: f64| new_curve_classification(&k, HcrObject::Curve(EdgeId::from_index(0)), Extent1d::from_min_max(0.0, 1.0), t);
+        let make = |t: f64| {
+            new_curve_classification(
+                &k,
+                HcrObject::Curve(EdgeId::from_index(0)),
+                Extent1d::from_min_max(0.0, 1.0),
+                t,
+            )
+        };
         // (given, source zone tolerance, tolerance of the interval's point classes)
         for (given, src, pts) in [
             (1e-4, 1e-4, 1e-4),
@@ -1928,7 +2272,12 @@ mod tests {
 
     #[test]
     fn same_surface_is_object_identity() {
-        let o = |n: u64| Some(ObjectRef { type_code: 0, key: ObjectKey(n) });
+        let o = |n: u64| {
+            Some(ObjectRef {
+                type_code: 0,
+                key: ObjectKey(n),
+            })
+        };
         let mut b = Brep::new();
         let shared1 = face_with_surface(&mut b, o(1));
         let shared2 = face_with_surface(&mut b, o(1));

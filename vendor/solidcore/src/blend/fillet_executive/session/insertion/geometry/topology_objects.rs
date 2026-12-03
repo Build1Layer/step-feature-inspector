@@ -15,7 +15,10 @@
 //! face-slot surfaces, owned by their own face, so `GetFace` and `GetOwner` stop at a
 //! face as upstream does.
 
-use super::{insertion_role, invalid, ClassGeometry, Curve, EntityRef, FilletObject, InsertionBody, InsertionGeometry, Result, Surface};
+use super::{
+    insertion_role, invalid, ClassGeometry, Curve, EntityRef, FilletObject, InsertionBody,
+    InsertionGeometry, Result, Surface,
+};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::object::{ObjectRef, ShapeMember};
@@ -25,14 +28,20 @@ use crate::topology::brep::p3::topology_ref;
 use crate::topology::{Brep, FaceId};
 use crate::SolidError;
 
-const ROLES: [InsertionBody; 3] = [InsertionBody::Target, InsertionBody::Pseudo, InsertionBody::Intermediate];
+const ROLES: [InsertionBody; 3] = [
+    InsertionBody::Target,
+    InsertionBody::Pseudo,
+    InsertionBody::Intermediate,
+];
 
 impl InsertionGeometry<'_> {
     /// The body that holds a retained curve handle (`None` for an operation-owned copy).
     fn curve_scope(object: FilletObject) -> Option<InsertionBody> {
         match object {
             FilletObject::Curve(body, _) | FilletObject::UvCurve(body, _) => insertion_role(body),
-            FilletObject::IntermediateCurve(_) | FilletObject::IntermediateUvCurve(_) => Some(InsertionBody::Intermediate),
+            FilletObject::IntermediateCurve(_) | FilletObject::IntermediateUvCurve(_) => {
+                Some(InsertionBody::Intermediate)
+            }
             _ => None,
         }
     }
@@ -42,7 +51,11 @@ impl InsertionGeometry<'_> {
     /// # Errors
     /// `InvalidInput` when no insertion object, or more than one, has the link's
     /// identity.
-    fn owner_link(&self, link: ObjectRef, scope: &mut Option<InsertionBody>) -> Result<Option<ObjectRef>> {
+    fn owner_link(
+        &self,
+        link: ObjectRef,
+        scope: &mut Option<InsertionBody>,
+    ) -> Result<Option<ObjectRef>> {
         let unresolved = || invalid("curve owner outside the insertion objects");
         let mut found: Option<(Option<InsertionBody>, Option<ObjectRef>)> = None;
         let mut take = |at: Option<InsertionBody>, owner: Option<ObjectRef>| {
@@ -51,18 +64,28 @@ impl InsertionGeometry<'_> {
             !ambiguous
         };
         if crate::curve::curve::p2::is_curve_class(link.type_code) {
-            let named = |curve: &Curve| curve.notify_key() == Some(link.key) && curve.type_code() == link.type_code;
+            let named = |curve: &Curve| {
+                curve.notify_key() == Some(link.key) && curve.type_code() == link.type_code
+            };
             for role in ROLES {
                 let body = self.body(role);
                 let edge_curves = body.edges().iter().filter_map(|(_, e)| e.curve.as_ref());
-                let uv_curves = body.edgeuses().iter().filter_map(|(_, eu)| eu.uv_trim_curve.as_ref());
+                let uv_curves = body
+                    .edgeuses()
+                    .iter()
+                    .filter_map(|(_, eu)| eu.uv_trim_curve.as_ref());
                 for curve in edge_curves.chain(uv_curves).filter(|c| named(c)) {
                     if !take(Some(role), curve.owner()) {
                         return Err(unresolved());
                     }
                 }
             }
-            for curve in self.curves.iter().flat_map(|c| c.live()).filter(|c| named(c)) {
+            for curve in self
+                .curves
+                .iter()
+                .flat_map(|c| c.live())
+                .filter(|c| named(c))
+            {
                 if !take(None, curve.owner()) {
                     return Err(unresolved());
                 }
@@ -73,8 +96,16 @@ impl InsertionGeometry<'_> {
                 let serial = body.notify_serial().ok_or_else(unresolved)?;
                 for (eu, record) in body.edgeuses().iter() {
                     let canonical = topology_ref(serial, EntityRef::Edgeuse(eu)) == link;
-                    let named = *scope == Some(role) && crate::topology::edgeuse::p1::owner_ref_in(body, eu) == link;
-                    if (canonical || named) && !take(Some(role), record.edge.map(|edge| topology_ref(serial, EntityRef::Edge(edge)))) {
+                    let named = *scope == Some(role)
+                        && crate::topology::edgeuse::p1::owner_ref_in(body, eu) == link;
+                    if (canonical || named)
+                        && !take(
+                            Some(role),
+                            record
+                                .edge
+                                .map(|edge| topology_ref(serial, EntityRef::Edge(edge))),
+                        )
+                    {
                         return Err(unresolved());
                     }
                 }
@@ -98,7 +129,9 @@ impl TopologyObjects<FilletObject> for InsertionGeometry<'_> {
         ClassGeometry::point(self, vertex).ok_or_else(|| invalid("not an actual Vertex handle"))
     }
     fn vertex_tolerance(&self, vertex: FilletObject) -> Result<f64> {
-        let (role, EntityRef::Vertex(vertex)) = Self::topology(vertex).ok_or_else(|| invalid("unknown Vertex role"))? else {
+        let (role, EntityRef::Vertex(vertex)) =
+            Self::topology(vertex).ok_or_else(|| invalid("unknown Vertex role"))?
+        else {
             return Err(invalid("handle is not a Vertex"));
         };
         crate::topology::vertex::tolerance(self.body(role), vertex)
@@ -134,13 +167,17 @@ impl TopologyObjects<FilletObject> for InsertionGeometry<'_> {
         }
     }
     fn edge_curve(&self, edge: FilletObject) -> Result<Option<FilletObject>> {
-        InsertionGeometry::edge_curve(self, edge).ok_or_else(|| invalid("not an actual Edge handle"))
+        InsertionGeometry::edge_curve(self, edge)
+            .ok_or_else(|| invalid("not an actual Edge handle"))
     }
     fn edge_interval(&self, edge: FilletObject) -> Result<Extent1d> {
-        InsertionGeometry::edge_interval(self, edge).ok_or_else(|| invalid("not an actual Edge interval"))
+        InsertionGeometry::edge_interval(self, edge)
+            .ok_or_else(|| invalid("not an actual Edge interval"))
     }
     fn edge_tolerance(&self, edge: FilletObject) -> Result<f64> {
-        let (role, EntityRef::Edge(edge)) = Self::topology(edge).ok_or_else(|| invalid("unknown Edge role"))? else {
+        let (role, EntityRef::Edge(edge)) =
+            Self::topology(edge).ok_or_else(|| invalid("unknown Edge role"))?
+        else {
             return Err(invalid("handle is not an Edge"));
         };
         crate::topology::edge::tolerance(self.body(role), edge)
@@ -164,10 +201,12 @@ impl TopologyObjects<FilletObject> for InsertionGeometry<'_> {
         ClassGeometry::surface(self, object).ok_or_else(|| invalid("not an actual Surface handle"))
     }
     fn face_uv_domain(&self, face: FilletObject) -> Result<Extent2d> {
-        InsertionGeometry::face_uv_domain(self, face).ok_or_else(|| invalid("not an actual Face domain"))
+        InsertionGeometry::face_uv_domain(self, face)
+            .ok_or_else(|| invalid("not an actual Face domain"))
     }
     fn face_tolerance(&self, face: FilletObject) -> Result<f64> {
-        let (body, face) = TopologyObjects::face_entity(self, face).ok_or_else(|| invalid("not an actual Face handle"))?;
+        let (body, face) = TopologyObjects::face_entity(self, face)
+            .ok_or_else(|| invalid("not an actual Face handle"))?;
         crate::topology::face::p2::tolerance(body, face)
     }
     fn face_entity(&self, face: FilletObject) -> Option<(&Brep, FaceId)> {
@@ -217,7 +256,11 @@ mod tests {
         b
     }
     fn line_owned_by(owner: Option<ObjectRef>) -> Curve {
-        let mut curve = Curve::from(Line::from_points(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), 3));
+        let mut curve = Curve::from(Line::from_points(
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         let _ = curve.set_owner(owner, None);
         curve
     }
@@ -232,8 +275,16 @@ mod tests {
         target.set_naming(NamingScheme::Notify);
         intermediate.set_naming(NamingScheme::Notify);
         let serial = target.notify_serial().unwrap();
-        let edge = target.edges().ids().find(|&e| target.edge(e).unwrap().curve.is_some()).unwrap();
-        let (eu, eu_edge) = target.edgeuses().iter().find_map(|(eu, r)| r.edge.map(|e| (eu, e))).unwrap();
+        let edge = target
+            .edges()
+            .ids()
+            .find(|&e| target.edge(e).unwrap().curve.is_some())
+            .unwrap();
+        let (eu, eu_edge) = target
+            .edgeuses()
+            .iter()
+            .find_map(|(eu, r)| r.edge.map(|e| (eu, e)))
+            .unwrap();
         let edge_ref = topology_ref(serial, EntityRef::Edge(edge));
         let eu_ref = topology_ref(serial, EntityRef::Edgeuse(eu));
         let face = target.faces().ids().next().unwrap();
@@ -244,38 +295,73 @@ mod tests {
         // Operation-owned copies: A is owned by the edge use, B by A (a GenCurve
         // chain), C by the edge.
         let mut curves = InsertionCurves::default();
-        let a = curves.insert(&mut k.context, line_owned_by(Some(eu_ref))).unwrap();
+        let a = curves
+            .insert(&mut k.context, line_owned_by(Some(eu_ref)))
+            .unwrap();
         let a_curve = curves.get(a).unwrap();
-        let a_ref = ObjectRef { type_code: a_curve.type_code(), key: a_curve.notify_key().unwrap() };
-        let b = curves.insert(&mut k.context, line_owned_by(Some(a_ref))).unwrap();
-        let c = curves.insert(&mut k.context, line_owned_by(Some(edge_ref))).unwrap();
-        let dangling = ObjectRef { type_code: a_ref.type_code, key: ObjectKey(u64::MAX) };
-        let lost = curves.insert(&mut k.context, line_owned_by(Some(dangling))).unwrap();
+        let a_ref = ObjectRef {
+            type_code: a_curve.type_code(),
+            key: a_curve.notify_key().unwrap(),
+        };
+        let b = curves
+            .insert(&mut k.context, line_owned_by(Some(a_ref)))
+            .unwrap();
+        let c = curves
+            .insert(&mut k.context, line_owned_by(Some(edge_ref)))
+            .unwrap();
+        let dangling = ObjectRef {
+            type_code: a_ref.type_code,
+            key: ObjectKey(u64::MAX),
+        };
+        let lost = curves
+            .insert(&mut k.context, line_owned_by(Some(dangling)))
+            .unwrap();
 
         let mut view = InsertionGeometry::new(&mut target, &mut pseudo, &mut intermediate).unwrap();
         view.curves = Some(&mut curves);
-        let curve_edge = |view: &InsertionGeometry<'_>, object| TopologyObjects::curve_edge(view, object);
+        let curve_edge =
+            |view: &InsertionGeometry<'_>, object| TopologyObjects::curve_edge(view, object);
         // Owned by an edge.
-        assert_eq!(curve_edge(&view, FilletObject::InsertionCurve(c)).unwrap(), Some(edge_handle));
+        assert_eq!(
+            curve_edge(&view, FilletObject::InsertionCurve(c)).unwrap(),
+            Some(edge_handle)
+        );
         // Owned by an edge use, whose owner is its edge.
-        assert_eq!(curve_edge(&view, FilletObject::InsertionCurve(a)).unwrap(), Some(eu_edge_handle));
+        assert_eq!(
+            curve_edge(&view, FilletObject::InsertionCurve(a)).unwrap(),
+            Some(eu_edge_handle)
+        );
         // Owned by a curve owned by an edge use.
-        assert_eq!(curve_edge(&view, FilletObject::InsertionCurve(b)).unwrap(), Some(eu_edge_handle));
+        assert_eq!(
+            curve_edge(&view, FilletObject::InsertionCurve(b)).unwrap(),
+            Some(eu_edge_handle)
+        );
         // A UV trim curve named by its B-rep's naming scheme (`SetUVTrimCurve`): the
         // intermediate box has an edge use of the same index and notify identity, so
         // the name resolves only in the walked curve's own body.
-        let named = Some(crate::topology::scheme_owner_identity(NamingScheme::Notify, EntityRef::Edgeuse(eu)));
+        let named = Some(crate::topology::scheme_owner_identity(
+            NamingScheme::Notify,
+            EntityRef::Edgeuse(eu),
+        ));
         assert_ne!(named, Some(eu_ref));
         view.target.edgeuse_mut(eu).unwrap().uv_trim_curve = Some(line_owned_by(named));
-        assert_eq!(curve_edge(&view, FilletObject::UvCurve(FilletBody::Target, eu)).unwrap(), Some(eu_edge_handle));
+        assert_eq!(
+            curve_edge(&view, FilletObject::UvCurve(FilletBody::Target, eu)).unwrap(),
+            Some(eu_edge_handle)
+        );
         view.intermediate.edgeuse_mut(eu).unwrap().uv_trim_curve = Some(line_owned_by(named));
         assert_eq!(
             curve_edge(&view, FilletObject::IntermediateUvCurve(eu)).unwrap(),
-            Some(FilletObject::IntermediateTopology(EntityRef::Edge(view.intermediate.edgeuse(eu).unwrap().edge.unwrap())))
+            Some(FilletObject::IntermediateTopology(EntityRef::Edge(
+                view.intermediate.edgeuse(eu).unwrap().edge.unwrap()
+            )))
         );
         // With the canonical identity the UV trim curve resolves from any body.
         view.target.edgeuse_mut(eu).unwrap().uv_trim_curve = Some(line_owned_by(Some(eu_ref)));
-        assert_eq!(curve_edge(&view, FilletObject::UvCurve(FilletBody::Target, eu)).unwrap(), Some(eu_edge_handle));
+        assert_eq!(
+            curve_edge(&view, FilletObject::UvCurve(FilletBody::Target, eu)).unwrap(),
+            Some(eu_edge_handle)
+        );
         // Not owned, or owned by something that is not an edge, curve or edge use
         // (the walk stops): NULL.
         view.target.edge_mut(edge).unwrap().curve = Some(line_owned_by(Some(face_ref)));
@@ -287,7 +373,10 @@ mod tests {
         // holds, are broken handles, not missing ports.
         let error = curve_edge(&view, FilletObject::InsertionCurve(lost)).unwrap_err();
         assert!(!error.is_unported());
-        let foreign_edge = ObjectRef { type_code: edge_ref.type_code, key: ObjectKey(u64::MAX) };
+        let foreign_edge = ObjectRef {
+            type_code: edge_ref.type_code,
+            key: ObjectKey(u64::MAX),
+        };
         view.target.edge_mut(edge).unwrap().curve = Some(line_owned_by(Some(foreign_edge)));
         let error = curve_edge(&view, edge_curve).unwrap_err();
         assert!(!error.is_unported());
@@ -308,21 +397,52 @@ mod tests {
         let face_handle = FilletObject::IntermediateTopology(EntityRef::Face(face));
         let vertex_handle = FilletObject::IntermediateTopology(EntityRef::Vertex(vertex));
         let set_owner = |view: &mut InsertionGeometry<'_>, owner| {
-            view.intermediate.face_mut(face).unwrap().surface.as_mut().unwrap().set_owner(owner);
+            view.intermediate
+                .face_mut(face)
+                .unwrap()
+                .surface
+                .as_mut()
+                .unwrap()
+                .set_owner(owner);
         };
         set_owner(&mut view, Some(topology_ref(serial, EntityRef::Face(face))));
-        assert_eq!(TopologyObjects::surface_face(&view, surface).unwrap(), Some(face_handle));
-        assert_eq!(TopologyObjects::surface_owner(&view, surface).unwrap(), Some(face_handle));
+        assert_eq!(
+            TopologyObjects::surface_face(&view, surface).unwrap(),
+            Some(face_handle)
+        );
+        assert_eq!(
+            TopologyObjects::surface_owner(&view, surface).unwrap(),
+            Some(face_handle)
+        );
         // An owner of another kind: GetFace stops, GetOwner returns it.
-        set_owner(&mut view, Some(topology_ref(serial, EntityRef::Vertex(vertex))));
+        set_owner(
+            &mut view,
+            Some(topology_ref(serial, EntityRef::Vertex(vertex))),
+        );
         assert_eq!(TopologyObjects::surface_face(&view, surface).unwrap(), None);
-        assert_eq!(TopologyObjects::surface_owner(&view, surface).unwrap(), Some(vertex_handle));
+        assert_eq!(
+            TopologyObjects::surface_owner(&view, surface).unwrap(),
+            Some(vertex_handle)
+        );
         set_owner(&mut view, None);
         assert_eq!(TopologyObjects::surface_face(&view, surface).unwrap(), None);
-        assert_eq!(TopologyObjects::surface_owner(&view, surface).unwrap(), None);
+        assert_eq!(
+            TopologyObjects::surface_owner(&view, surface).unwrap(),
+            None
+        );
         // An owner no insertion body holds is a broken face slot, not a missing port.
-        set_owner(&mut view, Some(ObjectRef { type_code: -123, key: ObjectKey(u64::MAX) }));
-        assert!(!TopologyObjects::surface_face(&view, surface).unwrap_err().is_unported());
-        assert!(!TopologyObjects::surface_owner(&view, surface).unwrap_err().is_unported());
+        set_owner(
+            &mut view,
+            Some(ObjectRef {
+                type_code: -123,
+                key: ObjectKey(u64::MAX),
+            }),
+        );
+        assert!(!TopologyObjects::surface_face(&view, surface)
+            .unwrap_err()
+            .is_unported());
+        assert!(!TopologyObjects::surface_owner(&view, surface)
+            .unwrap_err()
+            .is_unported());
     }
 }

@@ -49,13 +49,23 @@ pub(super) fn has_dog_leg_near_pole(k: &mut Kernel, b: &mut Brep, eu: EdgeuseId)
 /// `m_pUVTrimCurve->AssertNoPeriodicJump(bClosedU, bClosedV, sUVDomain)`: `true` when
 /// the UV trim `curve` of an edge use does not jump across a periodic boundary of the
 /// surface domain `domain` (closed in U / V as given). Edgeuse test 7.
-pub(super) fn assert_no_periodic_jump(_k: &Kernel, curve: &Curve, closed_u: bool, closed_v: bool, domain: &Extent2d) -> Result<bool> {
+pub(super) fn assert_no_periodic_jump(
+    _k: &Kernel,
+    curve: &Curve,
+    closed_u: bool,
+    closed_v: bool,
+    domain: &Extent2d,
+) -> Result<bool> {
     crate::nurbs::b_spline_curve::p3::assert_no_periodic_jump_of(curve, closed_u, closed_v, domain)
 }
 
 /// `SmLoopuse::IsLoopuseSideInSurface()` of the loop's primary loop use `lu`. Loop
 /// test 2.
-pub(super) fn is_loopuse_side_in_surface(k: &mut Kernel, b: &mut Brep, lu: LoopuseId) -> Result<bool> {
+pub(super) fn is_loopuse_side_in_surface(
+    k: &mut Kernel,
+    b: &mut Brep,
+    lu: LoopuseId,
+) -> Result<bool> {
     crate::topology::loopuse::is_loopuse_side_in_surface(k, b, lu, None, None).map(|r| r.in_surface)
 }
 
@@ -66,7 +76,12 @@ pub(super) fn vertex_check_pointers(_k: &mut Kernel, b: &mut Brep, v: VertexId) 
 
 /// `pInnerShell->IsInnerShellOf(pOuterShell)` (`== TRUE`). Brep test 12, evaluated only
 /// for the inner shells of a region other than the infinite one.
-pub(super) fn is_inner_shell_of(k: &mut Kernel, b: &mut Brep, inner: ShellId, outer: ShellId) -> Result<bool> {
+pub(super) fn is_inner_shell_of(
+    k: &mut Kernel,
+    b: &mut Brep,
+    inner: ShellId,
+    outer: ShellId,
+) -> Result<bool> {
     use crate::topology::shell;
     shell::is_inner_shell_of(k, b, inner, Some(outer)).map(|r| r == shell::SM_TRUE)
 }
@@ -94,7 +109,14 @@ pub(super) fn surface_assert_valid(
     // an evaluation copy (keeping its owner), so the solves can hold the B-rep
     // mutably through the face services: upstream's solves on the face's surface reach
     // the face through it (smsurf_GetSurfaceCache, GetFace())
-    let surface = b.face(f)?.surface.as_ref().ok_or(SolidError::null_pointer("topology::brep::validation::assert_valid"))?.clone_for_evaluation()?;
+    let surface = b
+        .face(f)?
+        .surface
+        .as_ref()
+        .ok_or(SolidError::null_pointer(
+            "topology::brep::validation::assert_valid",
+        ))?
+        .clone_for_evaluation()?;
     let mut services = BrepFaceServices::new(&mut *b);
     surface.assert_valid_with_face_context(
         k,
@@ -140,7 +162,11 @@ pub(super) fn assert_test_edge13(k: &mut Kernel, b: &mut Brep, e: EdgeId) -> Res
 /// vertex within the cross-section tolerance of its faces and on their corner
 /// (`IsWithinXSectTol3dOfFaces`, `IsOnFaceCorner`). Called at every level; its report
 /// (Vertex test 1) is level 2.
-pub(super) fn assert_test_vertex1(k: &mut Kernel, b: &mut Brep, v: VertexId) -> Result<(bool, f64)> {
+pub(super) fn assert_test_vertex1(
+    k: &mut Kernel,
+    b: &mut Brep,
+    v: VertexId,
+) -> Result<(bool, f64)> {
     let (passed, max_gap_3d, _) = crate::topology::vertex::corner::assert_test_vertex1(k, b, v)?;
     Ok((passed, max_gap_3d))
 }

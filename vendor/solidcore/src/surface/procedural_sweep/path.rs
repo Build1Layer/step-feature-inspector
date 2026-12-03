@@ -106,11 +106,19 @@ impl Spline {
             && knots.len() == ctrl.len() + degree + 1
             && knots.windows(2).all(|w| matches!(w, [a, b] if a <= b))
             && knots.iter().all(|k| k.is_finite())
-            && ctrl.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
+            && ctrl
+                .iter()
+                .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
         if ok {
-            Ok(Self { degree, knots, ctrl })
+            Ok(Self {
+                degree,
+                knots,
+                ctrl,
+            })
         } else {
-            Err(bad("a spline's knots and control points are finite and fit"))
+            Err(bad(
+                "a spline's knots and control points are finite and fit",
+            ))
         }
     }
 
@@ -118,7 +126,11 @@ impl Spline {
     fn derivative(&self) -> Self {
         let p = self.degree;
         if p == 0 {
-            return Self { degree: 0, knots: self.knots.clone(), ctrl: vec![Vec3::ZERO; self.ctrl.len()] };
+            return Self {
+                degree: 0,
+                knots: self.knots.clone(),
+                ctrl: vec![Vec3::ZERO; self.ctrl.len()],
+            };
         }
         let factor = f64::from(u32::try_from(p).unwrap_or(u32::MAX));
         let ctrl = self
@@ -138,15 +150,27 @@ impl Spline {
                 _ => Vec3::ZERO,
             })
             .collect();
-        let knots = self.knots.get(1..self.knots.len().saturating_sub(1)).map(<[f64]>::to_vec).unwrap_or_default();
-        Self { degree: p - 1, knots, ctrl }
+        let knots = self
+            .knots
+            .get(1..self.knots.len().saturating_sub(1))
+            .map(<[f64]>::to_vec)
+            .unwrap_or_default();
+        Self {
+            degree: p - 1,
+            knots,
+            ctrl,
+        }
     }
 
     /// The knot span `m`, `degree <= m < ctrl.len()`, holding `t` (clamped to the domain).
     fn span(&self, t: f64) -> usize {
         let p = self.degree;
         let n = self.ctrl.len();
-        let m = self.knots.partition_point(|&k| k <= t).saturating_sub(1).max(p);
+        let m = self
+            .knots
+            .partition_point(|&k| k <= t)
+            .saturating_sub(1)
+            .max(p);
         m.min(n.saturating_sub(1))
     }
 
@@ -154,7 +178,15 @@ impl Spline {
     fn eval(&self, t: f64) -> Vec3 {
         let p = self.degree;
         let m = self.span(t);
-        let mut d: Vec<Vec3> = (0..=p).map(|j| (m + j).checked_sub(p).and_then(|i| self.ctrl.get(i)).copied().unwrap_or(Vec3::ZERO)).collect();
+        let mut d: Vec<Vec3> = (0..=p)
+            .map(|j| {
+                (m + j)
+                    .checked_sub(p)
+                    .and_then(|i| self.ctrl.get(i))
+                    .copied()
+                    .unwrap_or(Vec3::ZERO)
+            })
+            .collect();
         for r in 1..=p {
             for j in (r..=p).rev() {
                 let i = j + m - p;
@@ -174,7 +206,9 @@ impl Spline {
     /// The control points that carry the span holding `t`.
     fn local(&self, t: f64) -> &[Vec3] {
         let m = self.span(t);
-        self.ctrl.get(m.saturating_sub(self.degree)..=m).unwrap_or(&[])
+        self.ctrl
+            .get(m.saturating_sub(self.degree)..=m)
+            .unwrap_or(&[])
     }
 
     /// An upper bound of `|S(x)|` over the span holding `t` (convex hull).
@@ -193,7 +227,11 @@ impl Spline {
 
 /// The full knot vector of unique knots and multiplicities.
 fn full_knots(unique: &[f64], mult: &[usize]) -> Vec<f64> {
-    unique.iter().zip(mult).flat_map(|(&k, &m)| std::iter::repeat_n(k, m)).collect()
+    unique
+        .iter()
+        .zip(mult)
+        .flat_map(|(&k, &m)| std::iter::repeat_n(k, m))
+        .collect()
 }
 
 /// A frame of the definition at a parameter, with its first derivatives in `t`.
@@ -313,7 +351,14 @@ impl PathMotion {
         };
         // beyond the ends the parameter is held, with the slope of the end segment
         let last = self.nodes.len().saturating_sub(2);
-        let i = if v > v0 { self.nodes.partition_point(|&(x, _)| if left { x < v } else { x <= v }).saturating_sub(1).min(last) } else { 0 };
+        let i = if v > v0 {
+            self.nodes
+                .partition_point(|&(x, _)| if left { x < v } else { x <= v })
+                .saturating_sub(1)
+                .min(last)
+        } else {
+            0
+        };
         let held = if !(v > v0) {
             Some(t0)
         } else if !(v < v1) {
@@ -332,7 +377,11 @@ impl PathMotion {
 
     /// The span holding the path's parameter `t`.
     fn span_at(&self, t: f64) -> Option<&Span> {
-        self.spans.get(self.spans.partition_point(|s| s.from <= t).saturating_sub(1))
+        self.spans.get(
+            self.spans
+                .partition_point(|s| s.from <= t)
+                .saturating_sub(1),
+        )
     }
 
     /// The frame at the path's parameter `t` (clamped to the path's domain): the
@@ -358,17 +407,32 @@ impl PathMotion {
         // the span that ends there, and at the domain's end those of the last span
         let d = self.path.evaluate(t, 2, !left, false)?;
         let (Some(&point), Some(&t1), Some(&t2)) = (d.first(), d.get(1), d.get(2)) else {
-            return Err(SolidError::invalid_input(OP_EVAL, "the path has no derivatives"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "the path has no derivatives",
+            ));
         };
         let speed = t1.length();
         if !(speed.is_finite() && speed > 0.0) {
-            return Err(SolidError::invalid_input(OP_EVAL, "the path's tangent vanishes"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "the path's tangent vanishes",
+            ));
         }
         let x = t1 * (1.0 / speed);
         let dx = (t2 - x * t2.dot(x)) * (1.0 / speed);
-        let j = if left { self.spans.partition_point(|s| s.to < t) } else { self.spans.partition_point(|s| s.from <= t).saturating_sub(1) }
-            .min(self.spans.len().saturating_sub(1));
-        let span = self.spans.get(j).ok_or_else(|| SolidError::invalid_input(OP_EVAL, "the path has no spans"))?;
+        let j = if left {
+            self.spans.partition_point(|s| s.to < t)
+        } else {
+            self.spans
+                .partition_point(|s| s.from <= t)
+                .saturating_sub(1)
+        }
+        .min(self.spans.len().saturating_sub(1));
+        let span = self
+            .spans
+            .get(j)
+            .ok_or_else(|| SolidError::invalid_input(OP_EVAL, "the path has no spans"))?;
         // the frame is the exact closed form (a rigid rotation of the span's start frame), so
         // it is orthonormal and its rates are those of its own angle
         let (x, z, dx, dz) = match span.kind {
@@ -377,13 +441,21 @@ impl PathMotion {
                 // turned by the angle the tangent has turned about the axis
                 let angle = span.x0.cross(x).dot(axis).atan2(span.x0.dot(x));
                 let rate = axis.dot(x.cross(dx));
-                let (xe, ze) = (rodrigues(span.x0, axis, angle), rodrigues(span.z0, axis, angle));
+                let (xe, ze) = (
+                    rodrigues(span.x0, axis, angle),
+                    rodrigues(span.z0, axis, angle),
+                );
                 (xe, ze, axis.cross(xe) * rate, axis.cross(ze) * rate)
             }
         };
         let y = z.cross(x);
         let dy = dz.cross(x) + z.cross(dx);
-        Ok(Frame { point, tangent: t1, axes: [x, y, z], rates: [dx, dy, dz] })
+        Ok(Frame {
+            point,
+            tangent: t1,
+            axes: [x, y, z],
+            rates: [dx, dy, dz],
+        })
     }
 
     /// Moves the path with its net: `rotate_n_move` after `scale` (a uniform one); the
@@ -392,7 +464,11 @@ impl PathMotion {
     /// # Errors
     ///
     /// Those of the path's transform.
-    pub(crate) fn transform(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub(crate) fn transform(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.path.transform(rotate_n_move, scale)?;
         let factor = scale.map_or(1.0, |s| s.x);
         for s in &mut self.spans {
@@ -409,7 +485,9 @@ impl PathMotion {
     /// How far the path reaches from the origin.
     pub(crate) fn reach(&self) -> Result<f64> {
         let c = self.path.canonical()?;
-        Ok(c.control_points.iter().fold(0.0_f64, |m, p| m.max(p.length())))
+        Ok(c.control_points
+            .iter()
+            .fold(0.0_f64, |m, p| m.max(p.length())))
     }
 
     /// The motion of a net `net` of the profile `profile` along `path`, as the sweep placed
@@ -424,9 +502,18 @@ impl PathMotion {
     /// has no closed form yet: the #2505 ledger's `path-spline`) or a vanishing tangent or a
     /// joint that is not G1, a section whose net parameter is not found or a bound that is
     /// not finite.
-    pub(crate) fn create(profile: &BSplineCurve, path: &BSplineCurve, trace: &SweepTrace, net: &BSplineSurface) -> Result<(Self, f64, bool)> {
+    pub(crate) fn create(
+        profile: &BSplineCurve,
+        path: &BSplineCurve,
+        trace: &SweepTrace,
+        net: &BSplineSurface,
+    ) -> Result<(Self, f64, bool)> {
         let (path, spans) = open_path_spans(path, trace.start_normal)?;
-        let mut motion = Self { path, spans, nodes: Vec::new() };
+        let mut motion = Self {
+            path,
+            spans,
+            nodes: Vec::new(),
+        };
         let columns = NetView::read(profile, net)?;
         motion.nodes = motion.find_nodes(&columns, &trace.pieces)?;
         let bound = motion.certify(&columns, FITTED_GOAL)?;
@@ -449,7 +536,11 @@ impl PathMotion {
     /// `InvalidInput` for a closed path, a span that is neither a line nor an arc, a joint
     /// that is not G1, an arc of half a turn or more in one span or a bound that is not
     /// finite; those of reading the curves.
-    pub(crate) fn create_exact(profile: &BSplineCurve, path: &BSplineCurve, start_normal: Vec3) -> Result<(Self, BSplineSurface, f64)> {
+    pub(crate) fn create_exact(
+        profile: &BSplineCurve,
+        path: &BSplineCurve,
+        start_normal: Vec3,
+    ) -> Result<(Self, BSplineSurface, f64)> {
         let (path, spans) = open_path_spans(path, start_normal)?;
         let mut nodes: Vec<(f64, f64)> = spans.iter().map(|s| (s.from, s.from)).collect();
         if let Some(last) = spans.last() {
@@ -464,12 +555,19 @@ impl PathMotion {
     }
 
     /// The net of [`PathMotion::create_exact`].
-    fn exact_net(&self, profile: &BSplineCurve, spans_weights: &[[f64; 3]]) -> Result<BSplineSurface> {
+    fn exact_net(
+        &self,
+        profile: &BSplineCurve,
+        spans_weights: &[[f64; 3]],
+    ) -> Result<BSplineSurface> {
         let prof = profile.canonical()?;
         if prof.dim != 3 {
             return Err(bad("a profile is a 3D curve"));
         }
-        let arcs = self.spans.iter().any(|s| matches!(s.kind, SpanKind::Arc { .. }));
+        let arcs = self
+            .spans
+            .iter()
+            .any(|s| matches!(s.kind, SpanKind::Arc { .. }));
         let degree = if arcs { 2 } else { 1 };
         let pw = |i: usize| prof.weights.get(i).copied().unwrap_or(1.0);
         // per profile control point, the control points along the sweep, and their weights
@@ -481,7 +579,11 @@ impl PathMotion {
             let arc: Option<(Vec3, Vec3, f64)> = match span.kind {
                 SpanKind::Line => None,
                 SpanKind::Arc { axis, radius } => {
-                    let turned = span.x0.cross(end.axes[0]).dot(axis).atan2(span.x0.dot(end.axes[0]));
+                    let turned = span
+                        .x0
+                        .cross(end.axes[0])
+                        .dot(axis)
+                        .atan2(span.x0.dot(end.axes[0]));
                     if !(turned.abs() < std::f64::consts::PI - 1e-6 && turned.abs() > 0.0) {
                         return Err(bad("an arc span turns less than half a turn"));
                     }
@@ -492,7 +594,11 @@ impl PathMotion {
             };
             // the path span's own weights (scaled to join the one before) keep its parametrisation
             let [w0, w1, w2] = spans_weights.get(k).copied().unwrap_or([1.0; 3]);
-            let scale = if k == 0 { 1.0 / w0 } else { omega.last().copied().unwrap_or(1.0) / w0 };
+            let scale = if k == 0 {
+                1.0 / w0
+            } else {
+                omega.last().copied().unwrap_or(1.0) / w0
+            };
             if k == 0 {
                 omega.push(w0 * scale);
             }
@@ -523,7 +629,11 @@ impl PathMotion {
         let mut weights = Vec::with_capacity(points.capacity());
         for (j, w) in omega.iter().enumerate() {
             for (i, col) in along.iter().enumerate() {
-                points.push(col.get(j).copied().ok_or_else(|| bad("a column is short"))?);
+                points.push(
+                    col.get(j)
+                        .copied()
+                        .ok_or_else(|| bad("a column is short"))?,
+                );
                 weights.push(w * pw(i));
             }
         }
@@ -563,7 +673,9 @@ impl PathMotion {
         let (v0, v1) = cols.domain;
         let count = f64::from(u32::try_from(pieces.len()).unwrap_or(u32::MAX));
         if pieces.is_empty() || !(v0 == 0.0 && (v1 - count).abs() <= 1e-9 * count) {
-            return Err(bad("a net's parameter across the sweep is not its pieces' skins"));
+            return Err(bad(
+                "a net's parameter across the sweep is not its pieces' skins",
+            ));
         }
         let mut nodes: Vec<(f64, f64)> = Vec::new();
         for (k, piece) in pieces.iter().enumerate() {
@@ -615,10 +727,18 @@ impl PathMotion {
             let mut cum = vec![0.0_f64; n];
             let mut sum = 0.0;
             for k in 1..n {
-                let (Some(a), Some(b)) = (sections.get(k - 1).and_then(|s| s.get(i)), sections.get(k).and_then(|s| s.get(i))) else {
+                let (Some(a), Some(b)) = (
+                    sections.get(k - 1).and_then(|s| s.get(i)),
+                    sections.get(k).and_then(|s| s.get(i)),
+                ) else {
                     return Err(bad("a section lacks a control point"));
                 };
-                let d = a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt();
+                let d = a
+                    .iter()
+                    .zip(b)
+                    .map(|(x, y)| (x - y) * (x - y))
+                    .sum::<f64>()
+                    .sqrt();
                 sum += d;
                 if let Some(slot) = cum.get_mut(k) {
                     *slot = sum;
@@ -650,9 +770,15 @@ impl PathMotion {
         let bounds = PathBounds::new(&self.path)?;
         let (v0, v1) = cols.domain;
         let to_v = |t: f64| -> Option<f64> {
-            let i = self.nodes.partition_point(|&(_, x)| x <= t).saturating_sub(1).min(self.nodes.len().saturating_sub(2));
+            let i = self
+                .nodes
+                .partition_point(|&(_, x)| x <= t)
+                .saturating_sub(1)
+                .min(self.nodes.len().saturating_sub(2));
             match (self.nodes.get(i), self.nodes.get(i + 1)) {
-                (Some(&(va, ta)), Some(&(vb, tb))) if tb > ta => Some(va + (vb - va) * (t - ta) / (tb - ta)),
+                (Some(&(va, ta)), Some(&(vb, tb))) if tb > ta => {
+                    Some(va + (vb - va) * (t - ta) / (tb - ta))
+                }
                 _ => None,
             }
         };
@@ -667,7 +793,12 @@ impl PathMotion {
         cuts.dedup_by(|a, b| (*a - *b).abs() <= 1e-14 * (1.0 + b.abs()));
         // the sizes the floor and the goal are relative to
         let reach = cols.profile.iter().fold(0.0_f64, |m, c| m.max(c.length()));
-        let big = cols.columns.iter().flat_map(|c| c.pts.ctrl.iter()).fold(0.0_f64, |m, p| m.max(p.length())).max(self.reach()? + reach);
+        let big = cols
+            .columns
+            .iter()
+            .flat_map(|c| c.pts.ctrl.iter())
+            .fold(0.0_f64, |m, p| m.max(p.length()))
+            .max(self.reach()? + reach);
         let goal = goal_rel * (1.0 + big);
         let mut worst = 0.0_f64;
         let mut cells = 0_usize;
@@ -688,7 +819,9 @@ impl PathMotion {
                 // angle `phi` of the tangent, `phi' <= |T'| / r` and `phi'' <= |T''| / r`
                 let (d1, d2, _) = bounds.derivative_bounds(t);
                 let turn = match self.span_at(t).map(|s| s.kind) {
-                    Some(SpanKind::Arc { radius, .. }) => d2 / radius + (d1 / radius) * (d1 / radius),
+                    Some(SpanKind::Arc { radius, .. }) => {
+                        d2 / radius + (d1 / radius) * (d1 / radius)
+                    }
                     _ => 0.0,
                 };
                 let can_split = depth < MAX_DEPTH && cells + stack.len() < MAX_CELLS;
@@ -719,7 +852,9 @@ impl PathMotion {
         if bound.is_finite() && bound > 0.0 {
             Ok(bound)
         } else {
-            Err(bad("the net's distance from the definition is not certified finite"))
+            Err(bad(
+                "the net's distance from the definition is not certified finite",
+            ))
         }
     }
 }
@@ -745,8 +880,15 @@ impl PathBounds {
         if (0..pc.control_points.len()).any(|i| !(weight(i) > 0.0 && weight(i).is_finite())) {
             return Err(bad("a path's weights are positive"));
         }
-        let numerator: Vec<Vec3> = pc.control_points.iter().enumerate().map(|(i, &p)| p * weight(i)).collect();
-        let weights: Vec<Vec3> = (0..pc.control_points.len()).map(|i| Vec3::new(weight(i), 0.0, 0.0)).collect();
+        let numerator: Vec<Vec3> = pc
+            .control_points
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| p * weight(i))
+            .collect();
+        let weights: Vec<Vec3> = (0..pc.control_points.len())
+            .map(|i| Vec3::new(weight(i), 0.0, 0.0))
+            .collect();
         let chain = |s: Spline| {
             let s1 = s.derivative();
             let s2 = s1.derivative();
@@ -763,7 +905,9 @@ impl PathBounds {
 
     /// Upper bounds of `|T'|`, `|T''|` and `|T'''|` over the span holding `t`.
     fn derivative_bounds(&self, t: f64) -> (f64, f64, f64) {
-        let wmin = self.w.first().map_or(0.0, |w| w.local(t).iter().fold(f64::INFINITY, |m, p| m.min(p.x)));
+        let wmin = self.w.first().map_or(0.0, |w| {
+            w.local(t).iter().fold(f64::INFINITY, |m, p| m.min(p.x))
+        });
         let tmax = self.p.largest(t);
         let nk = |k: usize| self.n.get(k).map_or(f64::INFINITY, |s| s.largest(t));
         let wk = |k: usize| self.w.get(k).map_or(f64::INFINITY, |s| s.largest(t));
@@ -804,18 +948,33 @@ impl NetView {
         let grid = net.control_point_net()?;
         let (nu, nv) = (grid.u_count, grid.v_count);
         let sections = pc.control_points.len();
-        let same = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-12 * (1.0 + x.abs()));
-        let (swapped, along_knots, along_mult, along_degree, along) =
-            if nu == sections && sc.u_degree == pc.degree && same(&sc.u_knots, &pc.knots) && sc.u_multiplicities == pc.knot_multiplicities {
-                (false, &sc.v_knots, &sc.v_multiplicities, sc.v_degree, nv)
-            } else if nv == sections && sc.v_degree == pc.degree && same(&sc.v_knots, &pc.knots) && sc.v_multiplicities == pc.knot_multiplicities {
-                (true, &sc.u_knots, &sc.u_multiplicities, sc.u_degree, nu)
-            } else {
-                return Err(bad("a net's sections are not the profile's control points"));
-            };
+        let same = |a: &[f64], b: &[f64]| {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(x, y)| (x - y).abs() <= 1e-12 * (1.0 + x.abs()))
+        };
+        let (swapped, along_knots, along_mult, along_degree, along) = if nu == sections
+            && sc.u_degree == pc.degree
+            && same(&sc.u_knots, &pc.knots)
+            && sc.u_multiplicities == pc.knot_multiplicities
+        {
+            (false, &sc.v_knots, &sc.v_multiplicities, sc.v_degree, nv)
+        } else if nv == sections
+            && sc.v_degree == pc.degree
+            && same(&sc.v_knots, &pc.knots)
+            && sc.v_multiplicities == pc.knot_multiplicities
+        {
+            (true, &sc.u_knots, &sc.u_multiplicities, sc.u_degree, nu)
+        } else {
+            return Err(bad("a net's sections are not the profile's control points"));
+        };
         let at = |i: usize, j: usize| {
             let idx = if swapped { j * nv + i } else { i * nv + j };
-            (grid.points.get(idx).copied(), grid.weights.get(idx).copied())
+            (
+                grid.points.get(idx).copied(),
+                grid.weights.get(idx).copied(),
+            )
         };
         let pw = |i: usize| pc.weights.get(i).copied().unwrap_or(1.0);
         let full = full_knots(along_knots, along_mult);
@@ -848,9 +1007,15 @@ impl NetView {
                 };
                 ctrl.push(p);
             }
-            columns.push(Column::new(Spline::new(along_degree, full.clone(), ctrl)?, rational.then_some(&omega[..]))?);
+            columns.push(Column::new(
+                Spline::new(along_degree, full.clone(), ctrl)?,
+                rational.then_some(&omega[..]),
+            )?);
         }
-        let domain = columns.first().map(|c| c.pts.domain()).ok_or_else(|| bad("a net has sections"))?;
+        let domain = columns
+            .first()
+            .map(|c| c.pts.domain())
+            .ok_or_else(|| bad("a net has sections"))?;
         Ok(Self {
             columns,
             weights: (0..pc.control_points.len()).map(pw).collect(),
@@ -909,7 +1074,9 @@ fn classify(path: &BSplineCurve, from: f64, to: f64, degree: usize) -> Result<Sp
         return Err(bad("a span is a point or closed"));
     }
     let dir = chord * (1.0 / length);
-    let straight = pts.iter().all(|&p| (p - a - dir * (p - a).dot(dir)).length() <= tol);
+    let straight = pts
+        .iter()
+        .all(|&p| (p - a - dir * (p - a).dot(dir)).length() <= tol);
     if straight && degree <= 3 {
         return Ok(SpanKind::Line);
     }
@@ -917,22 +1084,33 @@ fn classify(path: &BSplineCurve, from: f64, to: f64, degree: usize) -> Result<Sp
     let w = u.cross(v);
     let w2 = w.dot(w);
     if degree > 2 || !(w2.sqrt() > tol * length) {
-        return Err(bad("a span is neither a line nor a circular arc: the frame of a general spline has no closed form"));
+        return Err(bad(
+            "a span is neither a line nor a circular arc: the frame of a general spline has no closed form",
+        ));
     }
     let center = a + (w.cross(u) * v.dot(v) + v.cross(w) * u.dot(u)) * (0.5 / w2);
     let radius = (center - a).length();
     let axis = w * (1.0 / w2.sqrt());
-    let circle = pts.iter().all(|&p| ((p - center).length() - radius).abs() <= tol && (p - center).dot(axis).abs() <= tol);
+    let circle = pts.iter().all(|&p| {
+        ((p - center).length() - radius).abs() <= tol && (p - center).dot(axis).abs() <= tol
+    });
     if circle && radius.is_finite() && radius > tol {
         Ok(SpanKind::Arc { axis, radius })
     } else {
-        Err(bad("a span is neither a line nor a circular arc: the frame of a general spline has no closed form"))
+        Err(bad(
+            "a span is neither a line nor a circular arc: the frame of a general spline has no closed form",
+        ))
     }
 }
 
 /// The spans of `path` between its unique `knots`, each classified, with the frame carried
 /// from the start normal across the joints (which must be G1).
-fn spans_of(path: &BSplineCurve, knots: &[f64], degree: usize, start_normal: Vec3) -> Result<Vec<Span>> {
+fn spans_of(
+    path: &BSplineCurve,
+    knots: &[f64],
+    degree: usize,
+    start_normal: Vec3,
+) -> Result<Vec<Span>> {
     let mut spans: Vec<Span> = Vec::new();
     for w in knots.windows(2) {
         let &[from, to] = w else { continue };
@@ -962,7 +1140,13 @@ fn spans_of(path: &BSplineCurve, knots: &[f64], degree: usize, start_normal: Vec
         if !(n.is_finite() && n > 0.5) {
             return Err(bad("the frame's normal is not square to the path"));
         }
-        spans.push(Span { from, to, kind, x0, z0: u * (1.0 / n) });
+        spans.push(Span {
+            from,
+            to,
+            kind,
+            x0,
+            z0: u * (1.0 / n),
+        });
     }
     if spans.is_empty() {
         return Err(bad("a path has spans"));
@@ -992,17 +1176,32 @@ impl Column {
         let rat = match omega {
             None => None,
             Some(o) => {
-                let n = pts.ctrl.iter().zip(o).map(|(p, &w)| *p * w).collect::<Vec<_>>();
-                let w = o.iter().map(|&w| Vec3::new(w, 0.0, 0.0)).collect::<Vec<_>>();
+                let n = pts
+                    .ctrl
+                    .iter()
+                    .zip(o)
+                    .map(|(p, &w)| *p * w)
+                    .collect::<Vec<_>>();
+                let w = o
+                    .iter()
+                    .map(|&w| Vec3::new(w, 0.0, 0.0))
+                    .collect::<Vec<_>>();
                 let chain = |s: Spline| {
                     let s1 = s.derivative();
                     let s2 = s1.derivative();
                     [s, s1, s2]
                 };
-                Some((chain(Spline::new(pts.degree, pts.knots.clone(), n)?), chain(Spline::new(pts.degree, pts.knots.clone(), w)?)))
+                Some((
+                    chain(Spline::new(pts.degree, pts.knots.clone(), n)?),
+                    chain(Spline::new(pts.degree, pts.knots.clone(), w)?),
+                ))
             }
         };
-        Ok(Self { pts, poly: [d1, d2], rat })
+        Ok(Self {
+            pts,
+            poly: [d1, d2],
+            rat,
+        })
     }
 
     /// The point at `v`.

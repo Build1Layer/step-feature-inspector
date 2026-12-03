@@ -82,13 +82,20 @@ const ZEPS: f64 = 1.0e-12;
 
 /// `SM_ERR` for `operation`.
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 /// Upstream returns `SM_ERR` after a failed evaluation; an `Unported` error is
 /// passed through unchanged.
 fn eval_failed(e: SolidError, operation: &'static str) -> SolidError {
-    if matches!(e, SolidError::Unported { .. } | SolidError::Cancelled { .. }) {
+    if matches!(
+        e,
+        SolidError::Unported { .. } | SolidError::Cancelled { .. }
+    ) {
         e
     } else {
         sm_err(operation)
@@ -190,7 +197,12 @@ pub struct IterationValue {
 
 impl Default for IterationValue {
     fn default() -> Self {
-        Self { t: UNDEF_DOUBLE, f: UNDEF_DOUBLE, f_prime: UNDEF_DOUBLE, prev_step: UNDEF_DOUBLE }
+        Self {
+            t: UNDEF_DOUBLE,
+            f: UNDEF_DOUBLE,
+            f_prime: UNDEF_DOUBLE,
+            prev_step: UNDEF_DOUBLE,
+        }
     }
 }
 
@@ -213,7 +225,13 @@ impl IterQueue1d {
     /// from caller input.
     #[must_use]
     pub fn new(size: u64) -> Self {
-        Self { array: vec![IterationValue::default(); size as usize], size, count: 0, next_idx: 0, full: false }
+        Self {
+            array: vec![IterationValue::default(); size as usize],
+            size,
+            count: 0,
+            next_idx: 0,
+            full: false,
+        }
     }
 
     /// An empty queue of `size` slots (`SmIterQueue1d(ULONG)`) for sizes that come
@@ -225,11 +243,19 @@ impl IterQueue1d {
     /// more than [`crate::limits::MAX_ALLOC_BYTES`] (upstream's `SetSize` then fails
     /// softly and `Add` writes past the empty array).
     pub fn try_new(size: u64) -> Result<Self> {
-        let too_large =
-            || SolidError::InvalidInput { operation: "geom::local_solve1d::IterQueue1d::try_new", reason: "queue size too large to allocate" };
+        let too_large = || SolidError::InvalidInput {
+            operation: "geom::local_solve1d::IterQueue1d::try_new",
+            reason: "queue size too large to allocate",
+        };
         let len = usize::try_from(size).map_err(|_| too_large())?;
         let array = try_filled(len, IterationValue::default()).ok_or_else(too_large)?;
-        Ok(Self { array, size, count: 0, next_idx: 0, full: false })
+        Ok(Self {
+            array,
+            size,
+            count: 0,
+            next_idx: 0,
+            full: false,
+        })
     }
 
     /// Stores `v` in the next slot (`Add`). A zero-size queue (undefined behaviour
@@ -375,14 +401,22 @@ impl LocalSolve1d {
     /// [`crate::kernel::UpstreamFixes`] flag `local_solve1d_unbounded_newton_step`.
     #[must_use]
     pub fn new_with_kernel(k: &Kernel) -> Self {
-        Self { unbounded_newton_step: k.fixes.local_solve1d_unbounded_newton_step, ..Self::new() }
+        Self {
+            unbounded_newton_step: k.fixes.local_solve1d_unbounded_newton_step,
+            ..Self::new()
+        }
     }
 
     /// A Newton solver restricted to `interval`, wrapping instead of clamping when
     /// `is_periodic` (`SmLocalSolve1d(rFunctionEvaluator, crInterval, bIsPeriodic)`).
     #[must_use]
     pub fn with_interval(interval: Extent1d, is_periodic: bool) -> Self {
-        Self { use_interval: true, interval, is_periodic, ..Self::new() }
+        Self {
+            use_interval: true,
+            interval,
+            is_periodic,
+            ..Self::new()
+        }
     }
 
     /// A Newton solver restricted to `interval` (wrapping instead of clamping when
@@ -390,7 +424,10 @@ impl LocalSolve1d {
     /// [`crate::kernel::UpstreamFixes`] flag `local_solve1d_unbounded_newton_step`.
     #[must_use]
     pub fn with_interval_and_kernel(k: &Kernel, interval: Extent1d, is_periodic: bool) -> Self {
-        Self { unbounded_newton_step: k.fixes.local_solve1d_unbounded_newton_step, ..Self::with_interval(interval, is_periodic) }
+        Self {
+            unbounded_newton_step: k.fixes.local_solve1d_unbounded_newton_step,
+            ..Self::with_interval(interval, is_periodic)
+        }
     }
 
     /// `F` at the returned parameter (`GetFoundAccuracy`).
@@ -468,7 +505,15 @@ impl LocalSolve1d {
     /// `F(bx)` should be better than `F(ax)` and `F(cx)`. Returns `(t, F(t))`
     /// (`F` as evaluated, not negated). Fails with `SM_ERR` when an evaluation
     /// fails or the iteration limit is reached.
-    pub fn solve_by_brent<E: EvalFunction + ?Sized>(&self, eval: &mut E, ax: f64, bx: f64, cx: f64, tol: f64, maximize: bool) -> Result<(f64, f64)> {
+    pub fn solve_by_brent<E: EvalFunction + ?Sized>(
+        &self,
+        eval: &mut E,
+        ax: f64,
+        bx: f64,
+        cx: f64,
+        tol: f64,
+        maximize: bool,
+    ) -> Result<(f64, f64)> {
         const OP: &str = "geom::local_solve1d::LocalSolve1d::solve_by_brent";
         let mut bracket_min = if ax < cx { ax } else { cx };
         let mut bracket_max = if ax > cx { ax } else { cx };
@@ -488,7 +533,8 @@ impl LocalSolve1d {
         let mut e: f64 = 0.0;
 
         let mut val = FunctionValue::default();
-        eval.evaluate(x, &mut val, true).map_err(|err| eval_failed(err, OP))?;
+        eval.evaluate(x, &mut val, true)
+            .map_err(|err| eval_failed(err, OP))?;
         let mut fx = val.f;
         let mut dx = val.f_prime;
         if maximize {
@@ -551,7 +597,11 @@ impl LocalSolve1d {
             }
             if !secant_ok {
                 // Bisect towards the downhill bracket end.
-                e = if dx >= 0.0 { bracket_min - x } else { bracket_max - x };
+                e = if dx >= 0.0 {
+                    bracket_min - x
+                } else {
+                    bracket_max - x
+                };
                 delta_x = 0.5 * e;
             }
 
@@ -562,7 +612,8 @@ impl LocalSolve1d {
                     // Step is below machine precision.
                     return Ok((x, fx));
                 }
-                eval.evaluate(u, &mut val, true).map_err(|err| eval_failed(err, OP))?;
+                eval.evaluate(u, &mut val, true)
+                    .map_err(|err| eval_failed(err, OP))?;
                 fu = val.f;
                 du = val.f_prime;
                 if maximize {
@@ -578,7 +629,8 @@ impl LocalSolve1d {
                 if u >= bracket_max {
                     u = (x + bracket_max) / 2.0;
                 }
-                eval.evaluate(u, &mut val, true).map_err(|err| eval_failed(err, OP))?;
+                eval.evaluate(u, &mut val, true)
+                    .map_err(|err| eval_failed(err, OP))?;
                 fu = val.f;
                 du = val.f_prime;
                 if maximize {
@@ -641,7 +693,11 @@ impl LocalSolve1d {
         loop {
             if level == 0 {
                 // Return the better value (low is negative, high is positive).
-                return Ok(if lower_f + upper_f >= 0.0 { (lower_t, lower_f) } else { (upper_t, upper_f) });
+                return Ok(if lower_f + upper_f >= 0.0 {
+                    (lower_t, lower_f)
+                } else {
+                    (upper_t, upper_f)
+                });
             }
 
             let mut frac = -lower_f / (upper_f - lower_f);
@@ -655,7 +711,9 @@ impl LocalSolve1d {
             let mid_t = lower_t + frac * (upper_t - lower_t);
 
             let scale = 1.0 * mid_t.abs();
-            if (mid_t - upper_t).abs() < EFF_ZERO_SQ * scale || (mid_t - lower_t).abs() < EFF_ZERO_SQ * scale {
+            if (mid_t - upper_t).abs() < EFF_ZERO_SQ * scale
+                || (mid_t - lower_t).abs() < EFF_ZERO_SQ * scale
+            {
                 return Ok(if lower_f.abs() < upper_f.abs() {
                     (lower_t, lower_f)
                 } else if upper_f.abs() < lower_f.abs() {
@@ -667,7 +725,8 @@ impl LocalSolve1d {
             }
 
             let mut val = FunctionValue::default();
-            eval.evaluate(mid_t, &mut val, true).map_err(|err| eval_failed(err, OP))?;
+            eval.evaluate(mid_t, &mut val, true)
+                .map_err(|err| eval_failed(err, OP))?;
             let mid_f = val.f;
             if val.found_answer || mid_f == 0.0 {
                 return Ok((mid_t, mid_f));
@@ -692,8 +751,17 @@ impl LocalSolve1d {
     /// evaluator that zeroes them first (`SmCurvePropertyEFO::Evaluate`) therefore hands
     /// the iteration a zero of `F` where its objective cannot be evaluated at all
     /// (WR-253, #2574).
-    fn eval_into<E: EvalFunction + ?Sized>(eval: &mut E, value: &mut IterationValue, found: &mut bool, signal_errors: bool) -> Result<()> {
-        let mut val = FunctionValue { f: value.f, f_prime: value.f_prime, found_answer: *found };
+    fn eval_into<E: EvalFunction + ?Sized>(
+        eval: &mut E,
+        value: &mut IterationValue,
+        found: &mut bool,
+        signal_errors: bool,
+    ) -> Result<()> {
+        let mut val = FunctionValue {
+            f: value.f,
+            f_prime: value.f_prime,
+            found_answer: *found,
+        };
         eval.evaluate(value.t, &mut val, signal_errors)?;
         value.f = val.f;
         value.f_prime = val.f_prime;
@@ -704,11 +772,18 @@ impl LocalSolve1d {
     /// Resolves an oscillating Newton iteration between `prev1` and `curr`: look
     /// for a sign change in between and bisect, else Brent (min/max modes) or the
     /// best interior value (`SolveOscillating`). Leaves the result in `curr`.
-    fn solve_oscillating<E: EvalFunction + ?Sized>(&mut self, eval: &mut E, guess_t: f64) -> Result<SolveOutcome> {
+    fn solve_oscillating<E: EvalFunction + ?Sized>(
+        &mut self,
+        eval: &mut E,
+        guess_t: f64,
+    ) -> Result<SolveOutcome> {
         const GUESSES: [f64; 8] = [0.25, 0.75, 0.13, 0.38, 0.82, 0.87, 0.01, 0.99];
         let mut found_answer = false;
 
-        let mut temp = IterationValue { t: 0.5 * (self.prev1.t + self.curr.t), ..IterationValue::default() };
+        let mut temp = IterationValue {
+            t: 0.5 * (self.prev1.t + self.curr.t),
+            ..IterationValue::default()
+        };
         Self::eval_into(eval, &mut temp, &mut found_answer, true)?;
 
         let mut best_interior_t = temp.t;
@@ -743,17 +818,32 @@ impl LocalSolve1d {
             if evaluated_sign_change {
                 // Curr and prev have the same sign, opposite to mid: pick the end on
                 // the side of the given guess.
-                let pick_curr = if guess_t < temp.t { curr_t < prev_t } else { curr_t > prev_t };
-                let end = if pick_curr { (curr_t, curr_f) } else { (prev_t, self.prev1.f) };
-                let ((mut new_lo_t, mut new_lo_f), (mut new_hi_t, mut new_hi_f)) =
-                    if temp.f > 0.0 { (end, (temp.t, temp.f)) } else { ((temp.t, temp.f), end) };
+                let pick_curr = if guess_t < temp.t {
+                    curr_t < prev_t
+                } else {
+                    curr_t > prev_t
+                };
+                let end = if pick_curr {
+                    (curr_t, curr_f)
+                } else {
+                    (prev_t, self.prev1.f)
+                };
+                let ((mut new_lo_t, mut new_lo_f), (mut new_hi_t, mut new_hi_f)) = if temp.f > 0.0 {
+                    (end, (temp.t, temp.f))
+                } else {
+                    ((temp.t, temp.f), end)
+                };
 
                 // Prefer an existing bracket when it is closer.
-                if self.have_lower_bracket && (self.lower_bracket_t - new_hi_t).abs() < (new_lo_t - new_hi_t).abs() {
+                if self.have_lower_bracket
+                    && (self.lower_bracket_t - new_hi_t).abs() < (new_lo_t - new_hi_t).abs()
+                {
                     new_lo_t = self.lower_bracket_t;
                     new_lo_f = self.lower_bracket_f;
                 }
-                if self.have_upper_bracket && (self.upper_bracket_t - new_lo_t).abs() < (new_hi_t - new_lo_t).abs() {
+                if self.have_upper_bracket
+                    && (self.upper_bracket_t - new_lo_t).abs() < (new_hi_t - new_lo_t).abs()
+                {
                     new_hi_t = self.upper_bracket_t;
                     new_hi_f = self.upper_bracket_f;
                 }
@@ -770,7 +860,14 @@ impl LocalSolve1d {
         // Bracketed: bisect (deeper, we might not be close). Success even if F is
         // too big: at a discontinuity the caller wants the best solution.
         if self.have_lower_bracket && self.have_upper_bracket {
-            let r = self.solve_by_bisection(eval, 40, self.lower_bracket_t, self.upper_bracket_t, self.lower_bracket_f, self.upper_bracket_f);
+            let r = self.solve_by_bisection(
+                eval,
+                40,
+                self.lower_bracket_t,
+                self.upper_bracket_t,
+                self.lower_bracket_f,
+                self.upper_bracket_f,
+            );
             if let Some((t, f)) = ignored(r)? {
                 self.curr.t = t;
                 self.curr.f = f;
@@ -780,14 +877,24 @@ impl LocalSolve1d {
                 } else {
                     TerminationReason::FoundAnswerClose
                 };
-                return Ok(SolveOutcome { found: true, t: self.curr.t });
+                return Ok(SolveOutcome {
+                    found: true,
+                    t: self.curr.t,
+                });
             }
         }
 
         // No bracket: oscillating between two values of the same sign.
         if self.algorithm.is_brent() {
             let maximize = self.algorithm == SolverAlgorithm::BrentMaximize;
-            let (t, _) = self.solve_by_brent(eval, self.prev1.t, best_interior_t, self.curr.t, self.desired_accuracy, maximize)?;
+            let (t, _) = self.solve_by_brent(
+                eval,
+                self.prev1.t,
+                best_interior_t,
+                self.curr.t,
+                self.desired_accuracy,
+                maximize,
+            )?;
             self.curr.t = t;
         } else if best_interior_f.abs() < self.curr.f.abs() {
             self.curr.t = best_interior_t;
@@ -804,7 +911,10 @@ impl LocalSolve1d {
         } else {
             found_answer || self.curr.f.abs() <= self.acceptable_accuracy
         };
-        Ok(SolveOutcome { found, t: self.curr.t })
+        Ok(SolveOutcome {
+            found,
+            t: self.curr.t,
+        })
     }
 
     /// Finds a root of `F` near `guess_t` by damped Newton iteration, falling back
@@ -820,7 +930,12 @@ impl LocalSolve1d {
     /// [`Self::set_unbounded_newton_step`] (or construct via [`Self::new_with_kernel`]
     /// with `Kernel::fixes.local_solve1d_unbounded_newton_step`) to take unclamped
     /// Newton steps when solving without an interval.
-    pub fn solve_it<E: EvalFunction + ?Sized>(&mut self, eval: &mut E, guess_t: f64, acceptable_accuracy: f64) -> Result<SolveOutcome> {
+    pub fn solve_it<E: EvalFunction + ?Sized>(
+        &mut self,
+        eval: &mut E,
+        guess_t: f64,
+        acceptable_accuracy: f64,
+    ) -> Result<SolveOutcome> {
         const OP: &str = "geom::local_solve1d::LocalSolve1d::solve_it";
 
         self.have_lower_bracket = false;
@@ -847,7 +962,10 @@ impl LocalSolve1d {
         let mut found_answer = false;
         let r = Self::eval_into(eval, &mut self.curr, &mut found_answer, false);
         if let Err(e) = r {
-            if matches!(e, SolidError::Unported { .. } | SolidError::Cancelled { .. }) {
+            if matches!(
+                e,
+                SolidError::Unported { .. } | SolidError::Cancelled { .. }
+            ) {
                 return Err(e);
             }
             // Bad start point: within an interval, tweak it by 1/1000 of the interval.
@@ -857,7 +975,8 @@ impl LocalSolve1d {
                 if !self.interval.contains_value(self.curr.t, 0.0) {
                     self.curr.t = guess_t - size / 1000.0;
                 }
-                Self::eval_into(eval, &mut self.curr, &mut found_answer, true).map_err(|err| eval_failed(err, OP))?;
+                Self::eval_into(eval, &mut self.curr, &mut found_answer, true)
+                    .map_err(|err| eval_failed(err, OP))?;
             } else {
                 // No other start point: the failed evaluation left `curr` with no
                 // function value to iterate from, so its status is returned. Upstream
@@ -870,7 +989,10 @@ impl LocalSolve1d {
         if found_answer {
             self.found_accuracy = self.curr.f;
             self.termination_reason = TerminationReason::FoundAnswerConverged;
-            return Ok(SolveOutcome { found: true, t: self.curr.t });
+            return Ok(SolveOutcome {
+                found: true,
+                t: self.curr.t,
+            });
         }
 
         let mut cut_factor = 1.0;
@@ -900,7 +1022,10 @@ impl LocalSolve1d {
             if self.curr.f.abs() < self.desired_accuracy {
                 self.found_accuracy = self.curr.f;
                 self.termination_reason = TerminationReason::FoundAnswerConverged;
-                return Ok(SolveOutcome { found: true, t: self.curr.t });
+                return Ok(SolveOutcome {
+                    found: true,
+                    t: self.curr.t,
+                });
             }
 
             if queue.is_oscillating(2) {
@@ -951,7 +1076,9 @@ impl LocalSolve1d {
                         self.upper_bound_hits += 1;
                         self.lower_bound_hits = 0;
                     }
-                    if self.lower_bound_hits > self.max_boundary_hits || self.upper_bound_hits > self.max_boundary_hits {
+                    if self.lower_bound_hits > self.max_boundary_hits
+                        || self.upper_bound_hits > self.max_boundary_hits
+                    {
                         // (upstream also sets rdFoundT = new_t, overwritten below)
                         self.termination_reason = TerminationReason::OutOfBounds;
                         break;
@@ -963,19 +1090,27 @@ impl LocalSolve1d {
             }
 
             // Save the last two iterations.
-            self.curr.prev_step = if self.iter > 0 { self.curr.t - self.prev1.t } else { 0.0 };
+            self.curr.prev_step = if self.iter > 0 {
+                self.curr.t - self.prev1.t
+            } else {
+                0.0
+            };
             self.prev2 = if self.iter > 1 { self.prev1 } else { self.curr };
             self.prev1 = self.curr;
             queue.add(&self.prev1);
 
             // Evaluate into curr.
             self.curr.t = new_t;
-            Self::eval_into(eval, &mut self.curr, &mut found_answer, true).map_err(|err| eval_failed(err, OP))?;
+            Self::eval_into(eval, &mut self.curr, &mut found_answer, true)
+                .map_err(|err| eval_failed(err, OP))?;
 
             if found_answer || self.curr.f.abs() < self.desired_accuracy {
                 self.found_accuracy = self.curr.f;
                 self.termination_reason = TerminationReason::FoundAnswerConverged;
-                return Ok(SolveOutcome { found: true, t: self.curr.t });
+                return Ok(SolveOutcome {
+                    found: true,
+                    t: self.curr.t,
+                });
             }
 
             // No decrease for 4 iterations: stuck, try bisection.
@@ -998,7 +1133,14 @@ impl LocalSolve1d {
                     let mut ext = Extent1d::from_value(self.prev1.t);
                     ext.add_value(self.prev2.t);
                     if ext.contains_value(self.curr.t, 0.0) {
-                        let (t, _) = self.solve_by_brent(eval, self.prev1.t, self.curr.t, self.prev2.t, self.desired_accuracy, maximize)?;
+                        let (t, _) = self.solve_by_brent(
+                            eval,
+                            self.prev1.t,
+                            self.curr.t,
+                            self.prev2.t,
+                            self.desired_accuracy,
+                            maximize,
+                        )?;
                         return Ok(SolveOutcome { found: true, t });
                     }
                 }
@@ -1006,7 +1148,11 @@ impl LocalSolve1d {
 
             // Getting larger on the same side of the answer.
             if self.curr.f.abs() >= self.prev1.f.abs() && self.curr.f * self.prev1.f > 0.0 {
-                if self.curr.f != self.prev1.f && self.curr.t != self.prev1.t && self.have_lower_bracket && self.have_upper_bracket {
+                if self.curr.f != self.prev1.f
+                    && self.curr.t != self.prev1.t
+                    && self.have_lower_bracket
+                    && self.have_upper_bracket
+                {
                     break; // bracketed: try bisection
                 }
 
@@ -1015,7 +1161,10 @@ impl LocalSolve1d {
                     let f_mag = self.curr.f.abs();
                     self.found_accuracy = self.curr.f;
                     self.termination_reason = self.reason_for(f_mag);
-                    return Ok(SolveOutcome { found: f_mag < self.acceptable_accuracy, t: self.curr.t });
+                    return Ok(SolveOutcome {
+                        found: f_mag < self.acceptable_accuracy,
+                        t: self.curr.t,
+                    });
                 }
             }
             self.iter += 1;
@@ -1024,7 +1173,14 @@ impl LocalSolve1d {
         // Not converged (iteration limit, out of bounds, or diverging): try
         // bisection on a bracket.
         if self.have_lower_bracket && self.have_upper_bracket {
-            let r = self.solve_by_bisection(eval, 20, self.lower_bracket_t, self.upper_bracket_t, self.lower_bracket_f, self.upper_bracket_f);
+            let r = self.solve_by_bisection(
+                eval,
+                20,
+                self.lower_bracket_t,
+                self.upper_bracket_t,
+                self.lower_bracket_f,
+                self.upper_bracket_f,
+            );
             if let Some((t, f)) = ignored(r)? {
                 self.curr.t = t;
                 self.curr.f = f;
@@ -1035,12 +1191,18 @@ impl LocalSolve1d {
             self.found_accuracy = self.curr.f;
             let f_mag = self.curr.f.abs();
             self.termination_reason = self.reason_for(f_mag);
-            return Ok(SolveOutcome { found: true, t: self.curr.t });
+            return Ok(SolveOutcome {
+                found: true,
+                t: self.curr.t,
+            });
         }
 
         // Best answer anyway, so that min/max works without convergence.
         self.found_accuracy = self.curr.f;
-        Ok(SolveOutcome { found: false, t: self.curr.t })
+        Ok(SolveOutcome {
+            found: false,
+            t: self.curr.t,
+        })
     }
 
     /// Termination reason for a final `|F|` of `f_mag`.
@@ -1123,7 +1285,17 @@ mod tests {
     fn failed_first_evaluation_without_interval_has_no_value() {
         let mut s = LocalSolve1d::new();
         let e = s.solve_it(&mut SqFailingAtOne, 1.0, 1e-9).unwrap_err();
-        assert!(matches!(e, SolidError::Upstream { code: SM_ERR, operation: "test: no value here", .. }), "{e:?}");
+        assert!(
+            matches!(
+                e,
+                SolidError::Upstream {
+                    code: SM_ERR,
+                    operation: "test: no value here",
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
 
         // A start whose evaluation succeeds solves as without the flag.
         let r = s.solve_it(&mut SqFailingAtOne, 1.5, 1e-9).unwrap();
@@ -1134,7 +1306,10 @@ mod tests {
     struct Unp;
     impl EvalFunction for Unp {
         fn evaluate(&mut self, _: f64, _: &mut FunctionValue, _: bool) -> Result<()> {
-            Err(SolidError::Unported { upstream: "X", unit: "y" })
+            Err(SolidError::Unported {
+                upstream: "X",
+                unit: "y",
+            })
         }
     }
 
@@ -1147,7 +1322,10 @@ mod tests {
         let r = s.solve_it(&mut Sq, 1.0, 1e-9).unwrap();
         assert!(r.found);
         assert!((r.t - 2f64.sqrt()).abs() < 1e-10);
-        assert_eq!(s.termination_reason(), TerminationReason::FoundAnswerConverged);
+        assert_eq!(
+            s.termination_reason(),
+            TerminationReason::FoundAnswerConverged
+        );
     }
 
     #[test]
@@ -1164,10 +1342,14 @@ mod tests {
     /// there, although `F` is about 0.95 at that parameter.
     #[test]
     fn issue_481_failed_guess_is_no_sign_change() {
-        let mut clean_solver = LocalSolve1d::with_interval(Extent1d::from_min_max(-3.0, 3.0), false);
+        let mut clean_solver =
+            LocalSolve1d::with_interval(Extent1d::from_min_max(-3.0, 3.0), false);
         let clean = clean_solver.solve_it(&mut Cycle, 0.0, 1e-9).unwrap();
         assert!(!clean.found);
-        assert_eq!(clean_solver.termination_reason(), TerminationReason::UnableToConverge);
+        assert_eq!(
+            clean_solver.termination_reason(),
+            TerminationReason::UnableToConverge
+        );
 
         let mut s = LocalSolve1d::with_interval(Extent1d::from_min_max(-3.0, 3.0), false);
         let r = s.solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9).unwrap();
@@ -1191,11 +1373,16 @@ mod tests {
         let clean = clean_solver.solve_it(&mut Cycle, 0.0, 1e-9).unwrap();
         assert!(!clean.found);
         let mut solver = LocalSolve1d::with_interval(interval, false);
-        let result = solver.solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9).unwrap();
+        let result = solver
+            .solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9)
+            .unwrap();
         assert!(!result.found);
         assert_eq!(result.t.to_bits(), clean.t.to_bits());
         assert_eq!(solver.curr.f, clean_solver.curr.f);
-        assert_eq!(solver.termination_reason(), TerminationReason::UnableToConverge);
+        assert_eq!(
+            solver.termination_reason(),
+            TerminationReason::UnableToConverge
+        );
         assert_eq!(solver.have_lower_bracket, clean_solver.have_lower_bracket);
         assert_eq!(solver.have_upper_bracket, clean_solver.have_upper_bracket);
     }
@@ -1217,9 +1404,19 @@ mod tests {
         }
         for failed_value in [0.0, -1.0] {
             let mut solver = LocalSolve1d::new();
-            solver.prev1 = IterationValue { t: 0.0, f: 1.0, ..IterationValue::default() };
-            solver.curr = IterationValue { t: 1.0, f: 2.0, ..IterationValue::default() };
-            let result = solver.solve_oscillating(&mut FailedSamples(failed_value), 0.9).unwrap();
+            solver.prev1 = IterationValue {
+                t: 0.0,
+                f: 1.0,
+                ..IterationValue::default()
+            };
+            solver.curr = IterationValue {
+                t: 1.0,
+                f: 2.0,
+                ..IterationValue::default()
+            };
+            let result = solver
+                .solve_oscillating(&mut FailedSamples(failed_value), 0.9)
+                .unwrap();
             assert!(!result.found);
             assert_eq!(solver.curr.f, result.t * result.t + 1.0);
             assert!(!solver.have_lower_bracket);
@@ -1243,8 +1440,16 @@ mod tests {
             }
         }
         let mut solver = LocalSolve1d::new();
-        solver.prev1 = IterationValue { t: 0.0, f: 0.5525, ..IterationValue::default() };
-        solver.curr = IterationValue { t: 1.0, f: 0.0525, ..IterationValue::default() };
+        solver.prev1 = IterationValue {
+            t: 0.0,
+            f: 0.5525,
+            ..IterationValue::default()
+        };
+        solver.curr = IterationValue {
+            t: 1.0,
+            f: 0.0525,
+            ..IterationValue::default()
+        };
         solver.set_desired_accuracy(1e-10);
         let result = solver.solve_oscillating(&mut FailedQuarter, 0.9).unwrap();
         assert!(result.found);
@@ -1258,7 +1463,10 @@ mod tests {
         for i in 0..6 {
             let step = if i % 2 == 0 { 1.0 } else { -1.0 };
             assert!(!q.is_oscillating(2));
-            q.add(&IterationValue { prev_step: step, ..IterationValue::default() });
+            q.add(&IterationValue {
+                prev_step: step,
+                ..IterationValue::default()
+            });
         }
         assert!(q.is_oscillating(2));
         assert!(!q.is_oscillating(3));
@@ -1267,26 +1475,46 @@ mod tests {
         assert!(!z.is_oscillating(2));
         assert_eq!(IterQueue1d::try_new(8).unwrap(), IterQueue1d::new(8));
         // fuzz regression: a caller-chosen size that cannot be allocated fails softly
-        assert!(matches!(IterQueue1d::try_new(u64::MAX), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            IterQueue1d::try_new(u64::MAX),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(IterQueue1d::try_new(1 << 60).is_err());
     }
 
     #[test]
     fn bisection_and_brent() {
         let s = LocalSolve1d::new();
-        let (t, f) = s.solve_by_bisection(&mut Sq, 40, 1.0, 2.0, -1.0, 2.0).unwrap();
+        let (t, f) = s
+            .solve_by_bisection(&mut Sq, 40, 1.0, 2.0, -1.0, 2.0)
+            .unwrap();
         assert!((t - 2f64.sqrt()).abs() < 1e-9 && f.abs() < 1e-8);
-        let (t, _) = s.solve_by_brent(&mut Sq, -1.0, 0.3, 2.0, 1e-12, false).unwrap();
+        let (t, _) = s
+            .solve_by_brent(&mut Sq, -1.0, 0.3, 2.0, 1e-12, false)
+            .unwrap();
         assert!(t.abs() < 1e-6);
-        assert_eq!(s.solve_by_bisection(&mut Sq, 0, 1.0, 2.0, -1.0, 2.0).unwrap(), (1.0, -1.0));
+        assert_eq!(
+            s.solve_by_bisection(&mut Sq, 0, 1.0, 2.0, -1.0, 2.0)
+                .unwrap(),
+            (1.0, -1.0)
+        );
     }
 
     #[test]
     fn errors() {
         let mut s = LocalSolve1d::with_interval(Extent1d::from_min_max(0.0, 1.0), false);
-        assert!(matches!(s.solve_it(&mut Unp, 0.5, 1e-9), Err(SolidError::Unported { .. })));
-        assert!(matches!(s.solve_it(&mut Base, 0.5, 1e-9), Err(SolidError::Upstream { code: 1001, .. })));
-        assert_eq!(SolverAlgorithm::from_code(2), Some(SolverAlgorithm::BrentMaximize));
+        assert!(matches!(
+            s.solve_it(&mut Unp, 0.5, 1e-9),
+            Err(SolidError::Unported { .. })
+        ));
+        assert!(matches!(
+            s.solve_it(&mut Base, 0.5, 1e-9),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
+        assert_eq!(
+            SolverAlgorithm::from_code(2),
+            Some(SolverAlgorithm::BrentMaximize)
+        );
         assert_eq!(SolverAlgorithm::BrentMinimize.code(), 3);
     }
 
@@ -1298,7 +1526,10 @@ mod tests {
 
     impl<F: FnMut(f64) -> (f64, f64)> RecordingEval<F> {
         fn new(func: F) -> Self {
-            Self { func, evaluated_ts: Vec::new() }
+            Self {
+                func,
+                evaluated_ts: Vec::new(),
+            }
         }
     }
 
@@ -1332,13 +1563,19 @@ mod tests {
         assert!((eval_pos.evaluated_ts[1] - (-1.584e19)).abs() < 1.0e6);
         assert!(!out_pos.found);
         assert!(out_pos.t < -1.0e20);
-        assert_eq!(s_pos.termination_reason(), TerminationReason::UnableToConverge);
+        assert_eq!(
+            s_pos.termination_reason(),
+            TerminationReason::UnableToConverge
+        );
 
         // `new_with_kernel(&Kernel::default())` preserves exact upstream parity.
         let mut s_def = LocalSolve1d::new_with_kernel(&Kernel::default());
         let mut eval_def = RecordingEval::new(|t| (t - 3.0, 1.0));
         let out_def = s_def.solve_it(&mut eval_def, 0.0, 1e-9).unwrap();
-        assert_eq!((out_def.found, out_def.t.to_bits()), (out_pos.found, out_pos.t.to_bits()));
+        assert_eq!(
+            (out_def.found, out_def.t.to_bits()),
+            (out_pos.found, out_pos.t.to_bits())
+        );
         assert_eq!(eval_def.evaluated_ts, eval_pos.evaluated_ts);
 
         // Negative Newton step (`delta_t = -2.0 < 0` from `guess_t = 5.0`): upstream
@@ -1351,7 +1588,10 @@ mod tests {
         assert!((eval_neg.evaluated_ts[1] - 1.584e19).abs() < 1.0e6);
         assert!(!out_neg.found);
         assert!(out_neg.t > 1.0e20);
-        assert_eq!(s_neg.termination_reason(), TerminationReason::UnableToConverge);
+        assert_eq!(
+            s_neg.termination_reason(),
+            TerminationReason::UnableToConverge
+        );
     }
 
     /// WR-19 (#2150): with `local_solve1d_unbounded_newton_step` enabled, solving
@@ -1370,7 +1610,10 @@ mod tests {
         assert!(out_lin.found);
         assert!((out_lin.t - 3.0).abs() < 1e-12);
         assert_eq!(eval_lin.evaluated_ts, vec![0.0, 3.0]);
-        assert_eq!(s_lin.termination_reason(), TerminationReason::FoundAnswerConverged);
+        assert_eq!(
+            s_lin.termination_reason(),
+            TerminationReason::FoundAnswerConverged
+        );
 
         // Nonlinear positive root `f(t) = t^3 - 27.0` from `guess_t = 10.0`.
         let mut s_pos = LocalSolve1d::new_with_kernel(&k_on);
@@ -1447,11 +1690,19 @@ mod tests {
     fn wr19_flag_lookup_and_kernel_constructors() {
         let mut k = Kernel::default();
         assert!(!k.fixes.local_solve1d_unbounded_newton_step);
-        assert!(k.fixes.flags().any(|f| f == ("local_solve1d_unbounded_newton_step", false)));
+        assert!(k
+            .fixes
+            .flags()
+            .any(|f| f == ("local_solve1d_unbounded_newton_step", false)));
 
-        *k.fixes.flag_mut("local_solve1d_unbounded_newton_step").unwrap() = true;
+        *k.fixes
+            .flag_mut("local_solve1d_unbounded_newton_step")
+            .unwrap() = true;
         assert!(k.fixes.local_solve1d_unbounded_newton_step);
-        assert!(k.fixes.flags().any(|f| f == ("local_solve1d_unbounded_newton_step", true)));
+        assert!(k
+            .fixes
+            .flags()
+            .any(|f| f == ("local_solve1d_unbounded_newton_step", true)));
 
         let mut s_toggle = LocalSolve1d::new_with_kernel(&k);
         assert!(s_toggle.unbounded_newton_step());
@@ -1464,15 +1715,28 @@ mod tests {
         // Failed first evaluation without an interval returns `Err` (WR-253), and a
         // valid start now converges to `sqrt(2)` instead of stepping `-1.584e19` (WR-19).
         let err = s.solve_it(&mut SqFailingAtOne, 1.0, 1e-9).unwrap_err();
-        assert!(matches!(err, SolidError::Upstream { code: SM_ERR, operation: "test: no value here", .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                SolidError::Upstream {
+                    code: SM_ERR,
+                    operation: "test: no value here",
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
         let ok = s.solve_it(&mut SqFailingAtOne, 1.5, 1e-9).unwrap();
         assert!(ok.found);
         assert!((ok.t - 2.0_f64.sqrt()).abs() < 1e-12);
 
         // `with_interval_and_kernel` forwards the flag and keeps WR-253's default.
-        let mut s_ivl = LocalSolve1d::with_interval_and_kernel(&k, Extent1d::from_min_max(-3.0, 3.0), false);
+        let mut s_ivl =
+            LocalSolve1d::with_interval_and_kernel(&k, Extent1d::from_min_max(-3.0, 3.0), false);
         assert!(s_ivl.unbounded_newton_step());
-        let r_ivl = s_ivl.solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9).unwrap();
+        let r_ivl = s_ivl
+            .solve_it(&mut CycleFailingAtLastGuess, 0.0, 1e-9)
+            .unwrap();
         assert!(!r_ivl.found);
         assert_ne!(r_ivl.t.to_bits(), LAST_GUESS.to_bits());
     }

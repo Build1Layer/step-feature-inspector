@@ -74,7 +74,10 @@
 
 pub mod offset;
 
-use crate::topology::{BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, RegionId, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, RegionId, ShellId, VertexId,
+    VertexuseId,
+};
 
 /// Shorthand for `core::result::Result<T, SolidError>`.
 pub type Result<T, E = SolidError> = core::result::Result<T, E>;
@@ -85,7 +88,12 @@ pub type Result<T, E = SolidError> = core::result::Result<T, E>;
 pub(crate) fn ignored<T>(r: Result<T>) -> Result<Option<T>> {
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::PreparationRequired { .. }) => Err(e),
+        Err(e)
+            if e.is_unported_or_cancelled()
+                || matches!(e, SolidError::PreparationRequired { .. }) =>
+        {
+            Err(e)
+        }
         Err(_) => Ok(None),
     }
 }
@@ -385,7 +393,7 @@ pub enum SolidError {
     /// A round refused for the room it leaves or takes, with what the refusal found
     /// ([`crate::blend::round_room::RoundRefusal`]): rounds whose result crosses a face's
     /// boundary over itself, or a variable round along a straight edge between planes whose
-    /// band does not fit its faces. Not upstream (upstream fork's checks, made the kernel's).
+    /// band does not fit its faces. Not upstream (SolidCraft's checks, made the kernel's).
     /// `code` is the status (`SM_ERR`) so [`SolidError::sm_status`] reads as an ordinary
     /// failure.
     #[error("{operation}: upstream status {code}: refused ({refusal:?})")]
@@ -635,7 +643,13 @@ impl Failure {
     #[must_use]
     pub fn new(operation: &'static str, reason: impl Into<Reason>) -> Self {
         let reason = reason.into();
-        Self { operation, entity: reason.entity(), status: reason.comparison_status(), reason, cause: None }
+        Self {
+            operation,
+            entity: reason.entity(),
+            status: reason.comparison_status(),
+            reason,
+            cause: None,
+        }
     }
 
     /// The same failure about `entity`.
@@ -806,7 +820,13 @@ impl ErrorKind {
     /// (#1452). A cancellation is the caller's own and is not one.
     #[must_use]
     pub const fn is_port_failure(self) -> bool {
-        matches!(self, Self::PortInvariant | Self::Unported | Self::PreparationRequired | Self::FaceTrimsUnavailable)
+        matches!(
+            self,
+            Self::PortInvariant
+                | Self::Unported
+                | Self::PreparationRequired
+                | Self::FaceTrimsUnavailable
+        )
     }
 
     /// The kind's stable name (`snake_case`).
@@ -862,7 +882,9 @@ impl core::fmt::Display for ErrorKind {
 /// The largest size (a distance) that works, as a refusal's message ends with it, when there
 /// is one.
 fn fmt_size(size: Option<f64>) -> String {
-    size.map_or_else(String::new, |s| format!("; the largest size that works is {s}"))
+    size.map_or_else(String::new, |s| {
+        format!("; the largest size that works is {s}")
+    })
 }
 
 impl SolidError {
@@ -870,14 +892,22 @@ impl SolidError {
     /// `return SE(SM_ERR)`).
     #[must_use]
     pub const fn sm_err(operation: &'static str) -> Self {
-        Self::Upstream { operation, code: SM_ERR, entity: None }
+        Self::Upstream {
+            operation,
+            code: SM_ERR,
+            entity: None,
+        }
     }
 
     /// [`SolidError::Upstream`] with code [`SM_ERR_NULL_POINTER`] and no entity
     /// (upstream `NER(ptr)` on a `NULL` pointer).
     #[must_use]
     pub const fn null_pointer(operation: &'static str) -> Self {
-        Self::Upstream { operation, code: SM_ERR_NULL_POINTER, entity: None }
+        Self::Upstream {
+            operation,
+            code: SM_ERR_NULL_POINTER,
+            entity: None,
+        }
     }
 
     /// Maps the error of a failed NLib call inside an `Sm*` method to `SM_ERR` (upstream
@@ -927,9 +957,10 @@ impl SolidError {
     #[must_use]
     pub const fn sm_status(&self) -> Option<i32> {
         match self {
-            Self::Upstream { code, .. } | Self::FilletRefused { code, .. } | Self::BlendRefused { code, .. } | Self::RoundRefused { code, .. } => {
-                Some(*code)
-            }
+            Self::Upstream { code, .. }
+            | Self::FilletRefused { code, .. }
+            | Self::BlendRefused { code, .. }
+            | Self::RoundRefused { code, .. } => Some(*code),
             Self::Failed(f) => Some(f.status),
             Self::Nlib { .. } => Some(SM_ERR),
             Self::InvalidInput { .. }
@@ -964,7 +995,10 @@ impl SolidError {
     /// or [`SolidError::FaceTrimsUnavailable`], which no upstream status stands for).
     #[must_use]
     pub(crate) const fn is_unported_or_cancelled(&self) -> bool {
-        matches!(self, Self::Unported { .. } | Self::Cancelled { .. } | Self::FaceTrimsUnavailable { .. })
+        matches!(
+            self,
+            Self::Unported { .. } | Self::Cancelled { .. } | Self::FaceTrimsUnavailable { .. }
+        )
     }
 
     /// [`SolidError::Unported`]: a call into `upstream` (a C++ symbol) of `unit`,
@@ -999,7 +1033,9 @@ impl SolidError {
             Self::Degenerate { .. } => ErrorKind::Degenerate,
             Self::NotConverged { .. } => ErrorKind::NotConverged,
             // a region the kernel cannot classify, or a side it cannot extend: unsupported
-            Self::Unsupported { .. } | Self::UnsureRegion { .. } | Self::ExtendRefused { .. } => ErrorKind::Unsupported,
+            Self::Unsupported { .. } | Self::UnsureRegion { .. } | Self::ExtendRefused { .. } => {
+                ErrorKind::Unsupported
+            }
             Self::FaceTrimsUnavailable { .. } => ErrorKind::FaceTrimsUnavailable,
             Self::Upstream { code, .. } => ErrorKind::of_status(*code),
             Self::Nlib { code, .. } => match code {
@@ -1010,7 +1046,9 @@ impl SolidError {
             Self::PreparationRequired { .. } => ErrorKind::PreparationRequired,
             Self::Cancelled { .. } => ErrorKind::Cancelled,
             Self::FilletRefused { .. } => ErrorKind::FilletTooLarge,
-            Self::BlendRefused { code, .. } | Self::RoundRefused { code, .. } => ErrorKind::of_status(*code),
+            Self::BlendRefused { code, .. } | Self::RoundRefused { code, .. } => {
+                ErrorKind::of_status(*code)
+            }
             Self::Failed(f) => f.kind(),
             Self::Unported { .. } => ErrorKind::Unported,
         }
@@ -1052,8 +1090,14 @@ impl SolidError {
 
     /// [`SolidError::Failed`] for a stage whose failure upstream reports as a generic
     /// `SER(SM_ERR)`: status [`SM_ERR`], keeping `cause`, the stage's error (#2511).
-    pub(crate) fn failed_after(operation: &'static str, what: &'static str, cause: SolidError) -> Self {
-        Failure::new(operation, Reason::Failed(what)).caused_by(cause).into_error()
+    pub(crate) fn failed_after(
+        operation: &'static str,
+        what: &'static str,
+        cause: SolidError,
+    ) -> Self {
+        Failure::new(operation, Reason::Failed(what))
+            .caused_by(cause)
+            .into_error()
     }
 
     /// [`SolidError::Nlib`] with the upstream error number `code` (NLib's
@@ -1093,9 +1137,13 @@ impl SolidError {
     #[must_use]
     pub fn entity(&self) -> Option<EntityRef> {
         match self {
-            Self::NotFound { entity, .. } | Self::FaceTrimsUnavailable { entity, .. } => Some(*entity),
+            Self::NotFound { entity, .. } | Self::FaceTrimsUnavailable { entity, .. } => {
+                Some(*entity)
+            }
             Self::UnsureRegion { region, .. } => Some(EntityRef::Region(*region)),
-            Self::Degenerate { entity, .. } | Self::Upstream { entity, .. } | Self::FilletRefused { entity, .. } => *entity,
+            Self::Degenerate { entity, .. }
+            | Self::Upstream { entity, .. }
+            | Self::FilletRefused { entity, .. } => *entity,
             Self::BlendRefused { refusal, .. } => Some(refusal.entity()),
             Self::Failed(f) => f.entity,
             Self::InvalidInput { .. }
@@ -1122,7 +1170,10 @@ mod tests {
         let native = [
             SolidError::sm_err("ray"),
             SolidError::invalid_input("ray", "native"),
-            SolidError::Degenerate { operation: "ray", entity: None },
+            SolidError::Degenerate {
+                operation: "ray",
+                entity: None,
+            },
             SolidError::nlib("ray", NlibCode::Numerical),
         ];
         for e in native {
@@ -1132,7 +1183,10 @@ mod tests {
             SolidError::unported("SmBrep::RayFire", "topology.brep_p2"),
             SolidError::PreparationRequired { operation: "ray" },
             SolidError::port_invariant("topology::brep_cache", "owner not in source B-rep"),
-            SolidError::NotFound { operation: "ray", entity: EntityRef::Face(FaceId::from_index(4)) },
+            SolidError::NotFound {
+                operation: "ray",
+                entity: EntityRef::Face(FaceId::from_index(4)),
+            },
         ];
         for e in internal {
             // `ignored` hid the last two as an ordinary failed call.
@@ -1145,7 +1199,10 @@ mod tests {
         let request = SolidError::PreparationRequired { operation: "ray" };
         assert!(!request.is_unported());
         assert_eq!(ignored::<()>(Err(request.clone())), Err(request.clone()));
-        assert_eq!(ignore_status::<()>(Err(request.clone())), Err(request.clone()));
+        assert_eq!(
+            ignore_status::<()>(Err(request.clone())),
+            Err(request.clone())
+        );
         assert_eq!(SolidError::nl_ser("native")(request.clone()), request);
     }
 
@@ -1155,15 +1212,53 @@ mod tests {
         let cases = [
             (SolidError::sm_err("op"), Some(SM_ERR)),
             (SolidError::null_pointer("op"), Some(SM_ERR_NULL_POINTER)),
-            (SolidError::Upstream { operation: "op", code: SM_ERR_INVALID_INPUT, entity: Some(EntityRef::Face(f)) }, Some(1007)),
-            (SolidError::Upstream { operation: "op", code: SM_ERR_WARNING, entity: None }, Some(1023)),
+            (
+                SolidError::Upstream {
+                    operation: "op",
+                    code: SM_ERR_INVALID_INPUT,
+                    entity: Some(EntityRef::Face(f)),
+                },
+                Some(1007),
+            ),
+            (
+                SolidError::Upstream {
+                    operation: "op",
+                    code: SM_ERR_WARNING,
+                    entity: None,
+                },
+                Some(1023),
+            ),
             (SolidError::nlib("op", NlibCode::Knot), Some(SM_ERR)),
             (SolidError::nlib("op", NlibCode::Convergence), Some(SM_ERR)),
             (SolidError::invalid_input("op", "bad"), None),
-            (SolidError::NotFound { operation: "op", entity: EntityRef::Face(f) }, None),
-            (SolidError::Degenerate { operation: "op", entity: None }, None),
-            (SolidError::NotConverged { operation: "op", iterations: 3 }, None),
-            (SolidError::Unsupported { operation: "op", reason: "r" }, None),
+            (
+                SolidError::NotFound {
+                    operation: "op",
+                    entity: EntityRef::Face(f),
+                },
+                None,
+            ),
+            (
+                SolidError::Degenerate {
+                    operation: "op",
+                    entity: None,
+                },
+                None,
+            ),
+            (
+                SolidError::NotConverged {
+                    operation: "op",
+                    iterations: 3,
+                },
+                None,
+            ),
+            (
+                SolidError::Unsupported {
+                    operation: "op",
+                    reason: "r",
+                },
+                None,
+            ),
             (SolidError::port_invariant("op", "owner"), None),
             (SolidError::PreparationRequired { operation: "op" }, None),
             (SolidError::unported("SmX::Y", "geom.x"), None),
@@ -1175,20 +1270,30 @@ mod tests {
 
     #[test]
     fn port_invariant_display_and_accessors() {
-        let e = SolidError::port_invariant("topology::brep_cache", "edge owner is not in source B-rep");
-        assert_eq!(e.to_string(), "topology::brep_cache: port invariant: edge owner is not in source B-rep");
+        let e =
+            SolidError::port_invariant("topology::brep_cache", "edge owner is not in source B-rep");
+        assert_eq!(
+            e.to_string(),
+            "topology::brep_cache: port invariant: edge owner is not in source B-rep"
+        );
         assert_eq!(e.operation(), "topology::brep_cache");
         assert_eq!(e.entity(), None);
         assert!(!e.is_unported());
         // an ignored upstream status swallows it as it did the `InvalidInput` it was
         assert_eq!(ignored::<()>(Err(e.clone())), Ok(None));
-        assert_eq!(SolidError::nl_ser("native")(e), SolidError::sm_err("native"));
+        assert_eq!(
+            SolidError::nl_ser("native")(e),
+            SolidError::sm_err("native")
+        );
     }
 
     fn walls_touch(face: Option<FaceId>) -> SolidError {
         Failure::new(
             "offset::offset_executive::crossing_loops::resolve_crossing_loops",
-            offset::OffsetFailure::WallsTouch { face, contact: offset::WallContact::RunAlong },
+            offset::OffsetFailure::WallsTouch {
+                face,
+                contact: offset::WallContact::RunAlong,
+            },
         )
         .into_error()
     }
@@ -1201,7 +1306,10 @@ mod tests {
         assert_eq!(e.kind().code(), 201);
         assert_eq!(e.kind().name(), "offset_walls_touch");
         assert_eq!(e.entity(), Some(EntityRef::Face(FaceId::from_index(3))));
-        assert_eq!(e.operation(), "offset::offset_executive::crossing_loops::resolve_crossing_loops");
+        assert_eq!(
+            e.operation(),
+            "offset::offset_executive::crossing_loops::resolve_crossing_loops"
+        );
         assert_eq!(
             e.to_string(),
             "offset::offset_executive::crossing_loops::resolve_crossing_loops: the loops of the \
@@ -1243,7 +1351,8 @@ mod tests {
             )
         );
         // a described failure about an entity names it
-        let mut at = Failure::new("op", Reason::Failed("the section has no points")).at(EntityRef::Edge(EdgeId::from_index(12)));
+        let mut at = Failure::new("op", Reason::Failed("the section has no points"))
+            .at(EntityRef::Edge(EdgeId::from_index(12)));
         at.status = SM_ERR_NOT_CONVERGING;
         let at = at.into_error();
         assert_eq!(at.to_string(), "op: the section has no points (edge 12)");
@@ -1255,39 +1364,117 @@ mod tests {
     #[test]
     fn every_error_has_a_stable_kind() {
         let f = FaceId::from_index(1);
-        let up = |code| SolidError::Upstream { operation: "op", code, entity: None };
+        let up = |code| SolidError::Upstream {
+            operation: "op",
+            code,
+            entity: None,
+        };
         let cases = [
-            (SolidError::invalid_input("op", "bad"), ErrorKind::InvalidInput, 1),
-            (SolidError::NotFound { operation: "op", entity: EntityRef::Face(f) }, ErrorKind::NotFound, 2),
-            (SolidError::Degenerate { operation: "op", entity: None }, ErrorKind::Degenerate, 3),
-            (SolidError::NotConverged { operation: "op", iterations: 3 }, ErrorKind::NotConverged, 4),
-            (SolidError::Unsupported { operation: "op", reason: "r" }, ErrorKind::Unsupported, 5),
+            (
+                SolidError::invalid_input("op", "bad"),
+                ErrorKind::InvalidInput,
+                1,
+            ),
+            (
+                SolidError::NotFound {
+                    operation: "op",
+                    entity: EntityRef::Face(f),
+                },
+                ErrorKind::NotFound,
+                2,
+            ),
+            (
+                SolidError::Degenerate {
+                    operation: "op",
+                    entity: None,
+                },
+                ErrorKind::Degenerate,
+                3,
+            ),
+            (
+                SolidError::NotConverged {
+                    operation: "op",
+                    iterations: 3,
+                },
+                ErrorKind::NotConverged,
+                4,
+            ),
+            (
+                SolidError::Unsupported {
+                    operation: "op",
+                    reason: "r",
+                },
+                ErrorKind::Unsupported,
+                5,
+            ),
             (SolidError::sm_err("op"), ErrorKind::Failed, 6),
             (SolidError::null_pointer("op"), ErrorKind::Missing, 7),
             (up(SM_ERR_INVALID_INPUT), ErrorKind::InvalidInput, 1),
             (up(SM_ERR_OUTSIDE_OF_DOMAIN), ErrorKind::OutsideDomain, 8),
-            (up(SM_ERR_NOT_WITHIN_TOLERANCE), ErrorKind::NotWithinTolerance, 9),
+            (
+                up(SM_ERR_NOT_WITHIN_TOLERANCE),
+                ErrorKind::NotWithinTolerance,
+                9,
+            ),
             (up(SM_ERR_NOT_CONVERGING), ErrorKind::NotConverged, 4),
             (up(SM_ERR_BAD_INTERSECTIONS), ErrorKind::Failed, 6),
-            (up(SM_ERR_OFFSET_WALLS_TOUCH), ErrorKind::OffsetWallsTouch, 201),
-            (up(SM_ERR_OFFSET_EDGE_VANISHES), ErrorKind::OffsetEdgeVanishes, 203),
+            (
+                up(SM_ERR_OFFSET_WALLS_TOUCH),
+                ErrorKind::OffsetWallsTouch,
+                201,
+            ),
+            (
+                up(SM_ERR_OFFSET_EDGE_VANISHES),
+                ErrorKind::OffsetEdgeVanishes,
+                203,
+            ),
             (SolidError::nlib("op", NlibCode::Knot), ErrorKind::Failed, 6),
-            (SolidError::nlib("op", NlibCode::Convergence), ErrorKind::NotConverged, 4),
-            (SolidError::port_invariant("op", "owner"), ErrorKind::PortInvariant, 90),
-            (SolidError::unported("X::y", "geom.x"), ErrorKind::Unported, 91),
+            (
+                SolidError::nlib("op", NlibCode::Convergence),
+                ErrorKind::NotConverged,
+                4,
+            ),
+            (
+                SolidError::port_invariant("op", "owner"),
+                ErrorKind::PortInvariant,
+                90,
+            ),
+            (
+                SolidError::unported("X::y", "geom.x"),
+                ErrorKind::Unported,
+                91,
+            ),
             (SolidError::cancelled("op"), ErrorKind::Cancelled, 92),
-            (SolidError::PreparationRequired { operation: "op" }, ErrorKind::PreparationRequired, 93),
-            (SolidError::FaceTrimsUnavailable { operation: "op", entity: EntityRef::Face(f) }, ErrorKind::FaceTrimsUnavailable, 94),
+            (
+                SolidError::PreparationRequired { operation: "op" },
+                ErrorKind::PreparationRequired,
+                93,
+            ),
+            (
+                SolidError::FaceTrimsUnavailable {
+                    operation: "op",
+                    entity: EntityRef::Face(f),
+                },
+                ErrorKind::FaceTrimsUnavailable,
+                94,
+            ),
             (walls_touch(None), ErrorKind::OffsetWallsTouch, 201),
         ];
         for (e, kind, code) in cases {
             // #1452 in solidcore terms: only the 90s but a cancellation are port-side
-            assert_eq!(e.is_port_failure(), (90..=94).contains(&code) && kind != ErrorKind::Cancelled, "{e:?}");
+            assert_eq!(
+                e.is_port_failure(),
+                (90..=94).contains(&code) && kind != ErrorKind::Cancelled,
+                "{e:?}"
+            );
             assert_eq!(e.kind(), kind, "{e:?}");
             assert_eq!(kind.code(), code, "{e:?}");
             assert_eq!(kind.to_string(), kind.name());
         }
-        let edge = offset::OffsetFailure::EdgeVanishes { edge: Some(EdgeId::from_index(7)), face: None };
+        let edge = offset::OffsetFailure::EdgeVanishes {
+            edge: Some(EdgeId::from_index(7)),
+            face: None,
+        };
         let e = Failure::new("op", edge).into_error();
         assert!(e.is_offset_edge_vanishes());
         assert_eq!(e.entity(), Some(EntityRef::Edge(EdgeId::from_index(7))));
@@ -1300,7 +1487,11 @@ mod tests {
     fn offset_refusals_name_their_entities_and_statuses() {
         use offset::{LoopCrossing, OffsetFailure};
         let face = FaceId::from_index(4);
-        let folds = OffsetFailure::Folds { face, distance: -11.0, largest: 10.0 };
+        let folds = OffsetFailure::Folds {
+            face,
+            distance: -11.0,
+            largest: 10.0,
+        };
         assert_eq!(folds.comparison_status(), SM_ERR);
         assert_eq!(folds.kind(), ErrorKind::OffsetFolds);
         assert_eq!(folds.entity(), Some(EntityRef::Face(face)));
@@ -1309,7 +1500,10 @@ mod tests {
             "the offset of face 4 by -11 folds: the wall is thicker than a radius of curvature \
              of the face on that side (the largest wall that works is 10)"
         );
-        let cross = OffsetFailure::LoopsCross { face: None, crossing: LoopCrossing::ThreeAtOnePoint };
+        let cross = OffsetFailure::LoopsCross {
+            face: None,
+            crossing: LoopCrossing::ThreeAtOnePoint,
+        };
         assert_eq!(cross.comparison_status(), SM_ERR_BAD_INTERSECTIONS);
         assert_eq!(cross.entity(), None);
         assert_eq!(cross.on_face(face).entity(), Some(EntityRef::Face(face)));
@@ -1321,10 +1515,18 @@ mod tests {
         // a face already named, or an edge, is kept
         let other = FaceId::from_index(9);
         assert_eq!(cross.on_face(face).on_face(other), cross.on_face(face));
-        let edge = OffsetFailure::EdgeVanishes { edge: Some(EdgeId::from_index(2)), face: None };
+        let edge = OffsetFailure::EdgeVanishes {
+            edge: Some(EdgeId::from_index(2)),
+            face: None,
+        };
         assert_eq!(edge.on_face(face), edge);
         assert_eq!(
-            OffsetFailure::EdgeVanishes { edge: None, face: None }.on_face(face).to_string(),
+            OffsetFailure::EdgeVanishes {
+                edge: None,
+                face: None
+            }
+            .on_face(face)
+            .to_string(),
             "the offset moves a vertex of an edge of face 4 to or past the edge's other end: the \
              edge would vanish, a change of topology the offset does not make"
         );
@@ -1332,16 +1534,28 @@ mod tests {
 
     #[test]
     fn display_includes_operation_and_entity() {
-        let e = SolidError::NotFound { operation: "topology::Brep::face", entity: EntityRef::Face(FaceId::from_index(7)) };
+        let e = SolidError::NotFound {
+            operation: "topology::Brep::face",
+            entity: EntityRef::Face(FaceId::from_index(7)),
+        };
         assert_eq!(e.to_string(), "topology::Brep::face: face 7 not found");
         assert_eq!(e.operation(), "topology::Brep::face");
         assert_eq!(e.entity(), Some(EntityRef::Face(FaceId::from_index(7))));
 
-        let d = SolidError::Degenerate { operation: "op", entity: None };
+        let d = SolidError::Degenerate {
+            operation: "op",
+            entity: None,
+        };
         assert_eq!(d.to_string(), "op: degenerate geometry");
 
-        let u = SolidError::Unported { upstream: "SmCurve::Evaluate", unit: "geom.curve" };
-        assert_eq!(u.to_string(), "unported: upstream `SmCurve::Evaluate` (unit geom.curve) is not ported yet");
+        let u = SolidError::Unported {
+            upstream: "SmCurve::Evaluate",
+            unit: "geom.curve",
+        };
+        assert_eq!(
+            u.to_string(),
+            "unported: upstream `SmCurve::Evaluate` (unit geom.curve) is not ported yet"
+        );
         assert_eq!(u.operation(), "SmCurve::Evaluate");
         assert_eq!(u.entity(), None);
 
@@ -1352,7 +1566,10 @@ mod tests {
         assert_eq!(c.sm_status(), None);
         assert_eq!(c.operation(), "boolean::merge::p4::manifold_boolean");
         assert_eq!(c.entity(), None);
-        assert_eq!(c.to_string(), "operation cancelled in boolean::merge::p4::manifold_boolean");
+        assert_eq!(
+            c.to_string(),
+            "operation cancelled in boolean::merge::p4::manifold_boolean"
+        );
         assert_eq!(ignored::<()>(Err(c.clone())), Err(c.clone()));
         assert_eq!(ignore_status::<()>(Err(c.clone())), Err(c.clone()));
         assert_eq!(native_failure::<()>(Err(c.clone())), Err(c.clone()));

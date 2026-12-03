@@ -35,14 +35,24 @@ fn remove_vertexuse(b: &mut Brep, v: VertexId, vu: VertexuseId, op: &'static str
     if b.vertexuse(vu)?.vertex != Some(v) {
         return Err(SolidError::sm_err(op));
     }
-    let index = b.vertex(v)?.vertexuses.iter().position(|&id| id == vu).ok_or_else(|| SolidError::sm_err(op))?;
+    let index = b
+        .vertex(v)?
+        .vertexuses
+        .iter()
+        .position(|&id| id == vu)
+        .ok_or_else(|| SolidError::sm_err(op))?;
     b.vertex_mut(v)?.vertexuses.remove(index);
     b.vertexuse_mut(vu)?.vertex = None;
     Ok(())
 }
 
 /// `pVertex->PostInsert(pVU)`.
-fn post_insert_vertexuse(b: &mut Brep, v: VertexId, vu: VertexuseId, op: &'static str) -> Result<()> {
+fn post_insert_vertexuse(
+    b: &mut Brep,
+    v: VertexId,
+    vu: VertexuseId,
+    op: &'static str,
+) -> Result<()> {
     b.vertex(v)?;
     if b.vertexuse(vu)?.vertex.is_some() {
         return Err(SolidError::sm_err(op));
@@ -127,7 +137,10 @@ pub fn split_vertex_by_fans(b: &mut Brep, v: VertexId) -> Result<Vec<VertexId>> 
     };
     let mut made = Vec::new();
     for f in 1..fans.len() {
-        let new = b.add_vertex_record(Vertex { point, ..Vertex::default() })?;
+        let new = b.add_vertex_record(Vertex {
+            point,
+            ..Vertex::default()
+        })?;
         vertex::set_tolerance(b, new, tolerance, false, false)?;
         for (&vu, &eu) in uses.iter().zip(&starts) {
             let edge = eu1::edge(b, eu)?.ok_or_else(null)?;
@@ -154,12 +167,19 @@ pub fn split_vertex_by_fans(b: &mut Brep, v: VertexId) -> Result<Vec<VertexId>> 
 /// not in `b`, vertices apart or sharing an edge; [`SolidError::NotFound`] for a
 /// dangling id.
 pub fn join_vertex_fans(b: &mut Brep, survivor: VertexId, other: VertexId) -> Result<()> {
-    let invalid = || SolidError::Upstream { operation: OP_JOIN, code: SM_ERR_INVALID_INPUT, entity: None };
+    let invalid = || SolidError::Upstream {
+        operation: OP_JOIN,
+        code: SM_ERR_INVALID_INPUT,
+        entity: None,
+    };
     if survivor == other || b.vertex(survivor).is_err() || b.vertex(other).is_err() {
         return Err(invalid());
     }
     // smos_Max
-    let (a, c) = (vertex::tolerance(b, survivor)?, vertex::tolerance(b, other)?);
+    let (a, c) = (
+        vertex::tolerance(b, survivor)?,
+        vertex::tolerance(b, other)?,
+    );
     let tol = if a > c { a } else { c };
     if vertex::point(b, survivor)?.distance(vertex::point(b, other)?) > tol {
         return Err(invalid());

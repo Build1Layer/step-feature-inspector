@@ -122,7 +122,8 @@ use crate::topology::face::p3 as face3;
 use crate::topology::topology as topo;
 use crate::topology::vertexuse as vu1;
 use crate::topology::{
-    Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopId, LoopuseId, LoopuseStart, ShellId, VertexId, VertexuseId, VertexuseOwner,
+    Brep, EdgeId, EdgeuseId, EdgeuseOwner, FaceId, FaceuseId, LoopId, LoopuseId, LoopuseStart,
+    ShellId, VertexId, VertexuseId, VertexuseOwner,
 };
 
 const OP: &str = "topology::loopuse";
@@ -156,7 +157,9 @@ impl QueryTopology<'_> {
     pub(crate) fn ensure_trim_curve(&mut self, k: &Kernel, eu: EdgeuseId) -> Result<bool> {
         match self {
             Self::Mutable(b) => {
-                let fetch = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(k, b, eu, false, false, true)?;
+                let fetch = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(
+                    k, b, eu, false, false, true,
+                )?;
                 Ok(fetch.status.is_ok() && eu1::uv_trim_curve(b, eu)?.0.is_some())
             }
             Self::Prepared(b) => prepared_trim(b, eu, None),
@@ -165,19 +168,31 @@ impl QueryTopology<'_> {
     }
 }
 
-fn prepared_trim(b: &Brep, eu: EdgeuseId, preparation: Option<&crate::query::brep::RayPreparation>) -> Result<bool> {
+fn prepared_trim(
+    b: &Brep,
+    eu: EdgeuseId,
+    preparation: Option<&crate::query::brep::RayPreparation>,
+) -> Result<bool> {
     if preparation.is_some_and(|preparation| preparation.trim_failed(eu)) {
         return Ok(false);
     }
     if eu1::uv_trim_curve(b, eu)?.0.is_none() {
         if let Some(preparation) = preparation {
             preparation.request_trim(b, eu);
-            return Err(SolidError::PreparationRequired { operation: "topology::loopuse::prepared_trim" });
+            return Err(SolidError::PreparationRequired {
+                operation: "topology::loopuse::prepared_trim",
+            });
         }
-        return Err(SolidError::unported("SmEdgeuse::GetOrCreateUVTrimCurve (unprepared read-only topology)", "topology.edgeuse_p3"));
+        return Err(SolidError::unported(
+            "SmEdgeuse::GetOrCreateUVTrimCurve (unprepared read-only topology)",
+            "topology.edgeuse_p3",
+        ));
     }
     // The use's own failure record applies even when its mate owns the curve.
-    Ok(b.edgeuse(eu)?.drop_curve_fail.as_deref().is_none_or(|f| f.fail_status == crate::error::SM_SUCCESS))
+    Ok(b.edgeuse(eu)?
+        .drop_curve_fail
+        .as_deref()
+        .is_none_or(|f| f.fail_status == crate::error::SM_SUCCESS))
 }
 
 /// `SmLoopuse_TYPE` (`TOPO_BASE_TYPE + 4`).
@@ -494,7 +509,11 @@ fn keep(filter: Option<AttributeFilter<'_>>, e: EntityRef) -> bool {
 ///
 /// [`SolidError::InvalidInput`] for a null edge tested against `attribute` or a CCW
 /// chain that does not close; [`SolidError::NotFound`] for a dangling id.
-pub fn edges(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>) -> Result<Vec<Option<EdgeId>>> {
+pub fn edges(
+    b: &Brep,
+    lu: LoopuseId,
+    attribute: Option<AttributeFilter<'_>>,
+) -> Result<Vec<Option<EdgeId>>> {
     let Walk::Edges(start) = walk_start(b, lu)? else {
         return Ok(Vec::new());
     };
@@ -522,13 +541,20 @@ pub fn edges(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>) ->
 ///
 /// [`SolidError::InvalidInput`] for a CCW chain that does not close; those of
 /// [`eu1::is_connected_to`]; [`SolidError::NotFound`] for a dangling id.
-pub fn edgeuses(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>, connected_to: Option<EntityRef>) -> Result<Vec<EdgeuseId>> {
+pub fn edgeuses(
+    b: &Brep,
+    lu: LoopuseId,
+    attribute: Option<AttributeFilter<'_>>,
+    connected_to: Option<EntityRef>,
+) -> Result<Vec<EdgeuseId>> {
     let Walk::Edges(start) = walk_start(b, lu)? else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
     for eu in ccw_walk(b, start)? {
-        if keep(attribute, EntityRef::Edgeuse(eu)) && (connected_to.is_none() || eu1::is_connected_to(b, eu, connected_to)?) {
+        if keep(attribute, EntityRef::Edgeuse(eu))
+            && (connected_to.is_none() || eu1::is_connected_to(b, eu, connected_to)?)
+        {
             out.push(eu);
         }
     }
@@ -543,7 +569,11 @@ pub fn edgeuses(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>,
 ///
 /// [`SolidError::InvalidInput`] for a null vertex use tested against `attribute` or a
 /// CCW chain that does not close; [`SolidError::NotFound`] for a dangling id.
-pub fn vertexuses(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>) -> Result<Vec<Option<VertexuseId>>> {
+pub fn vertexuses(
+    b: &Brep,
+    lu: LoopuseId,
+    attribute: Option<AttributeFilter<'_>>,
+) -> Result<Vec<Option<VertexuseId>>> {
     let test = |vu: Option<VertexuseId>| -> Result<bool> {
         match (attribute, vu) {
             (None, _) => Ok(true),
@@ -575,7 +605,11 @@ pub fn vertexuses(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>
 /// [`SolidError::InvalidInput`] for a null vertex use (upstream dereferences it), a
 /// null vertex tested against `attribute` or a CCW chain that does not close;
 /// [`SolidError::NotFound`] for a dangling id.
-pub fn vertices(b: &Brep, lu: LoopuseId, attribute: Option<AttributeFilter<'_>>) -> Result<Vec<Option<VertexId>>> {
+pub fn vertices(
+    b: &Brep,
+    lu: LoopuseId,
+    attribute: Option<AttributeFilter<'_>>,
+) -> Result<Vec<Option<VertexId>>> {
     let vertex_of = |vu: Option<VertexuseId>| -> Result<Option<VertexId>> {
         let vu = vu.ok_or_else(|| null("GetVertices: null vertex use"))?;
         Ok(b.vertexuse(vu)?.vertex)
@@ -620,11 +654,22 @@ pub struct Closed3d {
 
 /// The 3D point of an edge use's end (`start` true: its start) on its edge curve;
 /// `prev` when the evaluation fails (its status is ignored upstream).
-fn edgeuse_end_point(k: &Kernel, b: &Brep, eu: EdgeuseId, start: bool, prev: Point3) -> Result<Point3> {
+fn edgeuse_end_point(
+    k: &Kernel,
+    b: &Brep,
+    eu: EdgeuseId,
+    start: bool,
+    prev: Point3,
+) -> Result<Point3> {
     let r = b.edgeuse(eu)?;
-    let e = r.edge.ok_or_else(|| null("IsClosed3d: edge use without edge"))?;
+    let e = r
+        .edge
+        .ok_or_else(|| null("IsClosed3d: edge use without edge"))?;
     let edge = b.edge(e)?;
-    let curve: &Curve = edge.curve.as_ref().ok_or_else(|| null("IsClosed3d: edge without curve"))?;
+    let curve: &Curve = edge
+        .curve
+        .as_ref()
+        .ok_or_else(|| null("IsClosed3d: edge without curve"))?;
     let ivl = edge.interval;
     let same = r.orientation == OrientType::Same;
     let t = if same == start { ivl.min() } else { ivl.max() };
@@ -651,7 +696,12 @@ fn edgeuse_end_point(k: &Kernel, b: &Brep, eu: EdgeuseId, start: bool, prev: Poi
 pub fn is_closed_3d(k: &Kernel, b: &Brep, lu: LoopuseId, check_all_gaps: bool) -> Result<Closed3d> {
     // init output / no work - no Edgeuses
     if is_vertex_loopuse(b, lu)? {
-        return Ok(Closed3d { closed: true, edgeuse: None, max_gap: 0.0, xsect_tol_3d: 0.0 });
+        return Ok(Closed3d {
+            closed: true,
+            edgeuse: None,
+            max_gap: 0.0,
+            xsect_tol_3d: 0.0,
+        });
     }
 
     // locals
@@ -675,7 +725,10 @@ pub fn is_closed_3d(k: &Kernel, b: &Brep, lu: LoopuseId, check_all_gaps: bool) -
         this_end_point = edgeuse_end_point(k, b, this_eu, false, this_end_point)?;
 
         // Next Edgeuse Start Point
-        let next_eu = eus.get((ii + 1) % num).copied().ok_or_else(|| null("IsClosed3d: index"))?;
+        let next_eu = eus
+            .get((ii + 1) % num)
+            .copied()
+            .ok_or_else(|| null("IsClosed3d: index"))?;
         let next_zone_tol_3d = tol::zone_tol3d(k, eu1::tolerance(b, next_eu)?);
         next_start_point = edgeuse_end_point(k, b, next_eu, true, next_start_point)?;
 
@@ -697,7 +750,11 @@ pub fn is_closed_3d(k: &Kernel, b: &Brep, lu: LoopuseId, check_all_gaps: bool) -
         if gap_3d_sq > xsect_tol_3d_sq {
             // WR-93: the pinned C++ computes `tol - gap`, which is negative here and
             // never exceeds the zero initial maximum, so no gap is reported open.
-            let over_tol = if k.fixes.loop_use_reports_open_gaps { gap_3d_sq.sqrt() - xsect_tol_3d } else { xsect_tol_3d - gap_3d_sq.sqrt() };
+            let over_tol = if k.fixes.loop_use_reports_open_gaps {
+                gap_3d_sq.sqrt() - xsect_tol_3d
+            } else {
+                xsect_tol_3d - gap_3d_sq.sqrt()
+            };
 
             // when OverTol is largest - save MaxOvertTol vals
             if over_tol > max_over_tol {
@@ -716,9 +773,19 @@ pub fn is_closed_3d(k: &Kernel, b: &Brep, lu: LoopuseId, check_all_gaps: bool) -
     // set output
     let closed = max_over_tol_edgeuse.is_none();
     Ok(if closed {
-        Closed3d { closed, edgeuse: max_gap_edgeuse, max_gap: max_gap_sq.sqrt(), xsect_tol_3d: max_gap_xsect_tol_3d }
+        Closed3d {
+            closed,
+            edgeuse: max_gap_edgeuse,
+            max_gap: max_gap_sq.sqrt(),
+            xsect_tol_3d: max_gap_xsect_tol_3d,
+        }
     } else {
-        Closed3d { closed, edgeuse: max_over_tol_edgeuse, max_gap: max_over_tol + max_over_tol_xsect_tol_3d, xsect_tol_3d: max_over_tol_xsect_tol_3d }
+        Closed3d {
+            closed,
+            edgeuse: max_over_tol_edgeuse,
+            max_gap: max_over_tol + max_over_tol_xsect_tol_3d,
+            xsect_tol_3d: max_over_tol_xsect_tol_3d,
+        }
     })
 }
 
@@ -825,7 +892,9 @@ pub fn is_missing_seam_at_vertices(k: &Kernel, b: &mut Brep, lu: LoopuseId) -> R
         return Ok(false);
     };
     let dom = surface.natural_uv_domain_with_nurb(k)?;
-    if !surface.is_closed(k, &dom, SurfParamType::U, None, false)?.0 && !surface.is_closed(k, &dom, SurfParamType::V, None, false)?.0 {
+    if !surface.is_closed(k, &dom, SurfParamType::U, None, false)?.0
+        && !surface.is_closed(k, &dom, SurfParamType::V, None, false)?.0
+    {
         return Ok(false);
     }
 
@@ -932,7 +1001,10 @@ pub fn notify_ref(e: EntityRef) -> ObjectRef {
         EntityRef::Vertexuse(x) => (16006, 9, x.index()),
         EntityRef::Vertex(x) => (16021, 10, x.index()),
     };
-    ObjectRef { type_code, key: ObjectKey(1 + (kind << 32) + u64::from(index)) }
+    ObjectRef {
+        type_code,
+        key: ObjectKey(1 + (kind << 32) + u64::from(index)),
+    }
 }
 
 /// The entity [`notify_ref`] gives the key `key`, if any (its inverse on keys). A
@@ -973,18 +1045,33 @@ pub(crate) fn face_notify_edit(b: &mut Brep, f: FaceId, operation: NotifyOperati
 
 /// `SmFace::Notify(op, data1, data2, data3)` on face `f` with the entities as data
 /// (`None` for a null datum), under the same empty environment as [`face_notify_edit`].
-pub(crate) fn face_notify_data(b: &mut Brep, f: FaceId, operation: NotifyOperation, data: [Option<EntityRef>; 3]) -> Result<()> {
+pub(crate) fn face_notify_data(
+    b: &mut Brep,
+    f: FaceId,
+    operation: NotifyOperation,
+    data: [Option<EntityRef>; 3],
+) -> Result<()> {
     let mut records = crate::topology::topology::NotifyRecords::new();
     let mut attributes = AttributeStore::default();
     let key_of = |e: EntityRef| notify_ref(e);
-    let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+    let mut env = NotifyEnv {
+        records: &mut records,
+        attributes: &mut attributes,
+        context: None,
+        key_of: &key_of,
+    };
     let data = data.map(|d| d.map(notify_ref));
     face3::notify(b, f, &mut env, None, operation, data)
 }
 
 /// [`face_notify_edit`] for a face notified under the identity `this` (the caller's
 /// `this` pointer, which is the notification's first data argument).
-pub(crate) fn face_notify_as(b: &mut Brep, f: FaceId, this: ObjectRef, operation: NotifyOperation) -> Result<()> {
+pub(crate) fn face_notify_as(
+    b: &mut Brep,
+    f: FaceId,
+    this: ObjectRef,
+    operation: NotifyOperation,
+) -> Result<()> {
     let mut records = crate::topology::topology::NotifyRecords::new();
     let mut attributes = AttributeStore::default();
     let key_of = |e: EntityRef| {
@@ -994,7 +1081,12 @@ pub(crate) fn face_notify_as(b: &mut Brep, f: FaceId, this: ObjectRef, operation
             notify_ref(e)
         }
     };
-    let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+    let mut env = NotifyEnv {
+        records: &mut records,
+        attributes: &mut attributes,
+        context: None,
+        key_of: &key_of,
+    };
     face3::notify(b, f, &mut env, None, operation, [Some(this), None, None])
 }
 
@@ -1036,7 +1128,9 @@ pub fn flip_loop_orientation(b: &mut Brep, l: LoopId) -> Result<()> {
         };
         for vu in [vu1, vu2] {
             if !matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Loopuse(_)) {
-                return Err(null("FlipLoopOrientation: vertex use is not a loop vertex use"));
+                return Err(null(
+                    "FlipLoopOrientation: vertex use is not a loop vertex use",
+                ));
             }
         }
 
@@ -1084,7 +1178,10 @@ pub fn is_outer_loop(b: &Brep, l: LoopId) -> Result<bool> {
     let lu = primary(b, l)?;
     let fu = faceuse(b, lu)?.ok_or_else(|| null("IsOuterLoop: no face use"))?;
     let lus = eu1::faceuse_loopuses(b, fu, false, None)?;
-    let first = lus.first().copied().ok_or_else(|| null("IsOuterLoop: face use without loop uses"))?;
+    let first = lus
+        .first()
+        .copied()
+        .ok_or_else(|| null("IsOuterLoop: face use without loop uses"))?;
     Ok(first == lu)
 }
 
@@ -1094,7 +1191,12 @@ pub fn is_outer_loop(b: &Brep, l: LoopId) -> Result<bool> {
 /// # Errors
 ///
 /// Those of [`is_closed_3d`].
-pub fn loop_is_closed_3d(k: &Kernel, b: &Brep, l: LoopId, check_all_gaps: bool) -> Result<Option<Closed3d>> {
+pub fn loop_is_closed_3d(
+    k: &Kernel,
+    b: &Brep,
+    l: LoopId,
+    check_all_gaps: bool,
+) -> Result<Option<Closed3d>> {
     // no work - no Loopuse, report as ok
     match loop_loopuse(b, l)? {
         None => Ok(None),
@@ -1187,12 +1289,18 @@ pub struct UvCorners {
 /// [`crate::kernel::UpstreamFixes::topology_failed_evaluations_propagate`] a failing
 /// status is no curve, as the fork has it (tangency-labs/smlib 7a35f33: the pointer kept
 /// the previous edge use's curve), so the walk drops the 3D ends instead.
-fn get_or_create_uv_trim_curve(k: &Kernel, b: &mut QueryTopology<'_>, eu: EdgeuseId) -> Result<Option<Curve>> {
+fn get_or_create_uv_trim_curve(
+    k: &Kernel,
+    b: &mut QueryTopology<'_>,
+    eu: EdgeuseId,
+) -> Result<Option<Curve>> {
     let made = b.ensure_trim_curve(k, eu)?;
     if k.fixes.topology_failed_evaluations_propagate && !made {
         return Ok(None);
     }
-    Ok(crate::topology::edgeuse::p1::uv_trim_curve(b, eu)?.0.cloned())
+    Ok(crate::topology::edgeuse::p1::uv_trim_curve(b, eu)?
+        .0
+        .cloned())
 }
 
 /// `pS->DropPoint(point, domain, NULL, bSuccess, uv, dGap, bIsMulti)` (unit
@@ -1250,7 +1358,13 @@ fn evaluated<T>(k: &Kernel, r: Result<T>) -> Result<CornerEnd<T>> {
 ///
 /// [`SolidError::Unported`] for a loop with edge uses (`GetOrCreateUVTrimCurve`);
 /// those of [`edgeuses`]; [`SolidError::NotFound`] for a dangling id.
-pub fn uv_corner_boundaries(k: &Kernel, b: &mut Brep, l: LoopId, uv_domain: &Extent2d, tol: f64) -> Result<UvCorners> {
+pub fn uv_corner_boundaries(
+    k: &Kernel,
+    b: &mut Brep,
+    l: LoopId,
+    uv_domain: &Extent2d,
+    tol: f64,
+) -> Result<UvCorners> {
     uv_corner_boundaries_with_topology(k, &mut QueryTopology::Mutable(b), l, uv_domain, tol)
 }
 
@@ -1263,7 +1377,10 @@ pub(crate) fn uv_corner_boundaries_with_topology(
     tol: f64,
 ) -> Result<UvCorners> {
     // init return values
-    let mut out = UvCorners { boundaries: SS_NONE, ..UvCorners::default() };
+    let mut out = UvCorners {
+        boundaries: SS_NONE,
+        ..UvCorners::default()
+    };
 
     // check state - no loopuse - no classification
     let Some(lu) = loop_loopuse(b, l)? else {
@@ -1286,13 +1403,15 @@ pub(crate) fn uv_corner_boundaries_with_topology(
         if let Some(trim) = trim {
             // end points
             ivl = trim.natural_interval();
-            let CornerEnd::Value(beg) = evaluated(k, trim.evaluate_point(k, ivl.evaluate(0.0)))? else {
+            let CornerEnd::Value(beg) = evaluated(k, trim.evaluate_point(k, ivl.evaluate(0.0)))?
+            else {
                 continue;
             };
             if let Some(p) = beg {
                 uv_beg = p;
             }
-            let CornerEnd::Value(end) = evaluated(k, trim.evaluate_point(k, ivl.evaluate(1.0)))? else {
+            let CornerEnd::Value(end) = evaluated(k, trim.evaluate_point(k, ivl.evaluate(1.0)))?
+            else {
                 continue;
             };
             if let Some(p) = end {
@@ -1305,10 +1424,16 @@ pub(crate) fn uv_corner_boundaries_with_topology(
             let e = eu1::edge(b, eu)?.ok_or_else(|| null("GetUVCornerBoundaries: no edge"))?;
             let f = eu1::face(b, eu)?.ok_or_else(|| null("GetUVCornerBoundaries: no face"))?;
             let face = b.face(f)?;
-            let s = face.surface.as_ref().ok_or_else(|| null("GetUVCornerBoundaries: no surface"))?;
+            let s = face
+                .surface
+                .as_ref()
+                .ok_or_else(|| null("GetUVCornerBoundaries: no surface"))?;
             let dom = face.uv_domain;
             let edge = b.edge(e)?;
-            let c = edge.curve.as_ref().ok_or_else(|| null("GetUVCornerBoundaries: no curve"))?;
+            let c = edge
+                .curve
+                .as_ref()
+                .ok_or_else(|| null("GetUVCornerBoundaries: no curve"))?;
             ivl = edge.interval;
             let CornerEnd::Value(beg) = evaluated(k, c.evaluate_point(k, ivl.min()))? else {
                 continue;
@@ -1390,9 +1515,19 @@ pub struct LoopuseSide {
 /// # Errors
 ///
 /// Those of [`edgeuses`] and of the edge use test.
-pub fn is_loopuse_side_in_surface(k: &Kernel, b: &Brep, lu: LoopuseId, periodic_u: Option<bool>, periodic_v: Option<bool>) -> Result<LoopuseSide> {
+pub fn is_loopuse_side_in_surface(
+    k: &Kernel,
+    b: &Brep,
+    lu: LoopuseId,
+    periodic_u: Option<bool>,
+    periodic_v: Option<bool>,
+) -> Result<LoopuseSide> {
     // init return value
-    let mut out = LoopuseSide { in_surface: true, on_natural_boundary: false, edgeuse_index: 0 };
+    let mut out = LoopuseSide {
+        in_surface: true,
+        on_natural_boundary: false,
+        edgeuse_index: 0,
+    };
 
     // locals
     let smp_count = 6;
@@ -1401,7 +1536,9 @@ pub fn is_loopuse_side_in_surface(k: &Kernel, b: &Brep, lu: LoopuseId, periodic_
     // for every edgeuse - check Bounding Edge Side status
     for (ii, &eu) in edgeuses.iter().enumerate() {
         // check and remember Edgeuse Side status
-        let side = crate::topology::edgeuse::p2::is_edgeuse_side_in_surface(k, b, eu, smp_count, periodic_u, periodic_v)?;
+        let side = crate::topology::edgeuse::p2::is_edgeuse_side_in_surface(
+            k, b, eu, smp_count, periodic_u, periodic_v,
+        )?;
         if side.on_natural_boundary {
             out.on_natural_boundary = true;
         }
@@ -1467,10 +1604,15 @@ mod tests {
     use crate::nurbs::crv_basic::Curve as NlCurve;
     use crate::nurbs::math::{CPoint, NOW};
     use crate::surface::plane::Plane;
-    use crate::topology::{Edge, Edgeuse, Face, Faceuse, Loop, Loopuse, Region, RegionId, Shell, Vertex, Vertexuse};
+    use crate::topology::{
+        Edge, Edgeuse, Face, Faceuse, Loop, Loopuse, Region, RegionId, Shell, Vertex, Vertexuse,
+    };
 
     fn line(a: Point3, c: Point3) -> Curve {
-        let pw = vec![CPoint::new(a.x, a.y, a.z, NOW), CPoint::new(c.x, c.y, c.z, NOW)];
+        let pw = vec![
+            CPoint::new(a.x, a.y, a.z, NOW),
+            CPoint::new(c.x, c.y, c.z, NOW),
+        ];
         let nl = NlCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(nl, 3, false))
     }
@@ -1480,7 +1622,11 @@ mod tests {
         let u = b.edgeuse(use_).unwrap();
         let e = b.edge(u.edge.unwrap()).unwrap();
         let c = e.curve.as_ref().unwrap();
-        let t = if (u.orientation == OrientType::Same) == start { e.interval.min() } else { e.interval.max() };
+        let t = if (u.orientation == OrientType::Same) == start {
+            e.interval.min()
+        } else {
+            e.interval.max()
+        };
         c.evaluate_point(k, t).unwrap()
     }
 
@@ -1498,8 +1644,17 @@ mod tests {
     /// `gap` along x on edge 1's end).
     fn square(gap: f64) -> Brep {
         let mut b = Brep::new();
-        b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        b.add_shell_record(Shell { faces: vec![FaceId::from_index(0)], region: Some(RegionId::from_index(0)), ..Shell::default() }).unwrap();
+        b.add_region_record(Region {
+            in_brep: true,
+            ..Region::default()
+        })
+        .unwrap();
+        b.add_shell_record(Shell {
+            faces: vec![FaceId::from_index(0)],
+            region: Some(RegionId::from_index(0)),
+            ..Shell::default()
+        })
+        .unwrap();
         b.add_face_record(Face {
             loops: vec![LoopId::from_index(0)],
             surface: Some(Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z))),
@@ -1507,8 +1662,16 @@ mod tests {
             ..Face::new(ShellId::from_index(0))
         })
         .unwrap();
-        b.add_loop_record(Loop { face: FaceId::from_index(0), edges: Vec::new(), loopuse: Some(lu(0)) }).unwrap();
-        for (k, o) in [OrientType::Same, OrientType::Opposite].into_iter().enumerate() {
+        b.add_loop_record(Loop {
+            face: FaceId::from_index(0),
+            edges: Vec::new(),
+            loopuse: Some(lu(0)),
+        })
+        .unwrap();
+        for (k, o) in [OrientType::Same, OrientType::Opposite]
+            .into_iter()
+            .enumerate()
+        {
             let k = k as u32;
             b.add_faceuse_record(Faceuse {
                 shell: Some(ShellId::from_index(0)),
@@ -1534,7 +1697,12 @@ mod tests {
             Vec3::new(c[0], c[1], 0.0)
         };
         for i in 0..4u32 {
-            b.add_vertex_record(Vertex { point: p(i as usize), tolerance: 1e-4, ..Vertex::default() }).unwrap();
+            b.add_vertex_record(Vertex {
+                point: p(i as usize),
+                tolerance: 1e-4,
+                ..Vertex::default()
+            })
+            .unwrap();
             let (next, prev) = ((i + 1) % 4, (i + 3) % 4);
             let mut end = p(next as usize);
             if i == 1 {
@@ -1599,7 +1767,10 @@ mod tests {
         assert!(is_edge_loopuse(&b, lu(0)).unwrap());
         assert!(!is_vertex_loopuse(&b, lu(0)).unwrap());
         assert_eq!(vertexuse(&b, lu(0)).unwrap(), None);
-        assert_eq!(eu_or_vu(&b, lu(1)).unwrap(), Some(EntityRef::Edgeuse(eu(7))));
+        assert_eq!(
+            eu_or_vu(&b, lu(1)).unwrap(),
+            Some(EntityRef::Edgeuse(eu(7)))
+        );
         assert_eq!(other_loopuse(&b, lu(0)).unwrap(), Some(lu(1)));
         assert_eq!(shell(&b, lu(1)).unwrap(), Some(ShellId::from_index(0)));
         let ids = |v: Vec<EdgeuseId>| v.into_iter().map(EdgeuseId::index).collect::<Vec<_>>();
@@ -1609,18 +1780,38 @@ mod tests {
         assert_eq!(e.len(), 4);
         assert_eq!(e.first(), Some(&Some(EdgeId::from_index(3))));
         let v = vertices(&b, lu(0), None).unwrap();
-        assert_eq!(v, (0..4).map(|i| Some(VertexId::from_index(i))).collect::<Vec<_>>());
+        assert_eq!(
+            v,
+            (0..4)
+                .map(|i| Some(VertexId::from_index(i)))
+                .collect::<Vec<_>>()
+        );
         assert_eq!(vertexuses(&b, lu(1), None).unwrap().len(), 4);
         // the attribute filter sees the entity of each list
         let only = |e: EntityRef| e == EntityRef::Edge(EdgeId::from_index(2));
-        assert_eq!(edges(&b, lu(0), Some(&only)).unwrap(), [Some(EdgeId::from_index(2))]);
+        assert_eq!(
+            edges(&b, lu(0), Some(&only)).unwrap(),
+            [Some(EdgeId::from_index(2))]
+        );
         assert!(vertices(&b, lu(0), Some(&only)).unwrap().is_empty());
         // the connection filter
-        let c = edgeuses(&b, lu(0), None, Some(EntityRef::Edge(EdgeId::from_index(1)))).unwrap();
+        let c = edgeuses(
+            &b,
+            lu(0),
+            None,
+            Some(EntityRef::Edge(EdgeId::from_index(1))),
+        )
+        .unwrap();
         assert_eq!(ids(c), [2]);
         // loop-level views
-        assert_eq!(loop_face(&b, LoopId::from_index(0)).unwrap(), Some(FaceId::from_index(0)));
-        assert_eq!(loop_loopuses(&b, LoopId::from_index(0)).unwrap(), (lu(0), Some(lu(1))));
+        assert_eq!(
+            loop_face(&b, LoopId::from_index(0)).unwrap(),
+            Some(FaceId::from_index(0))
+        );
+        assert_eq!(
+            loop_loopuses(&b, LoopId::from_index(0)).unwrap(),
+            (lu(0), Some(lu(1)))
+        );
         assert!(is_outer_loop(&b, LoopId::from_index(0)).unwrap());
         assert_eq!(loop_edgeuses(&b, LoopId::from_index(0)).unwrap().len(), 4);
     }
@@ -1648,8 +1839,14 @@ mod tests {
         assert_eq!(edgeuses(&b, lu(0), None, None).unwrap().len(), 3);
         // a chain cycling without its start
         b.edgeuse_mut(eu(4)).unwrap().ccw = Some(eu(2));
-        assert!(matches!(is_closed_ptrs(&b, lu(0)), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(edgeuses(&b, lu(0), None, None), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            is_closed_ptrs(&b, lu(0)),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            edgeuses(&b, lu(0), None, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(loop_is_closed_3d(&k, &b, LoopId::from_index(0), true).is_err());
     }
 
@@ -1696,8 +1893,10 @@ mod tests {
 
         // A vertex loop use is closed with zero outputs.
         let mut b = square(0.0);
-        b.loopuse_mut(lu(0)).unwrap().start = LoopuseStart::Vertexuse(Some(VertexuseId::from_index(0)));
-        b.vertexuse_mut(VertexuseId::from_index(0)).unwrap().owner = VertexuseOwner::Loopuse(Some(lu(0)));
+        b.loopuse_mut(lu(0)).unwrap().start =
+            LoopuseStart::Vertexuse(Some(VertexuseId::from_index(0)));
+        b.vertexuse_mut(VertexuseId::from_index(0)).unwrap().owner =
+            VertexuseOwner::Loopuse(Some(lu(0)));
         let c = is_closed_3d(&k, &b, lu(0), true).unwrap();
         assert!(c.closed);
         assert_eq!(c.edgeuse, None);
@@ -1713,7 +1912,8 @@ mod tests {
         // Two gaps in CCW order: 0.2 at edge use 2, then 0.5 at edge use 4, both over
         // the 2e-4 cross-section tolerance.
         let mut b = square(0.2);
-        b.edge_mut(EdgeId::from_index(2)).unwrap().curve = Some(line(Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.5, 0.0)));
+        b.edge_mut(EdgeId::from_index(2)).unwrap().curve =
+            Some(line(Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.5, 0.0)));
 
         // `check_all_gaps == FALSE` stops at the first over-tolerance gap.
         let c = is_closed_3d(&k, &b, lu(0), false).unwrap();
@@ -1745,7 +1945,8 @@ mod tests {
 
         // Equal exceedances keep the first (strict `>`).
         let mut b = square(0.25);
-        b.edge_mut(EdgeId::from_index(2)).unwrap().curve = Some(line(Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.25, 0.0)));
+        b.edge_mut(EdgeId::from_index(2)).unwrap().curve =
+            Some(line(Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.25, 0.0)));
         let c = is_closed_3d(&k, &b, lu(0), true).unwrap();
         assert!(!c.closed);
         assert_eq!(c.edgeuse, Some(eu(2)));
@@ -1758,15 +1959,29 @@ mod tests {
         assert!(is_connected_to(&b, lu(0), None).unwrap());
         assert!(is_connected_to(&b, lu(0), Some(EntityRef::Loop(l))).unwrap());
         assert!(is_connected_to(&b, lu(0), Some(EntityRef::Face(FaceId::from_index(0)))).unwrap());
-        assert!(!is_connected_to(&b, lu(0), Some(EntityRef::Faceuse(FaceuseId::from_index(1)))).unwrap());
+        assert!(!is_connected_to(
+            &b,
+            lu(0),
+            Some(EntityRef::Faceuse(FaceuseId::from_index(1)))
+        )
+        .unwrap());
         assert!(is_connected_to(&b, lu(0), Some(EntityRef::Edgeuse(eu(2)))).unwrap());
         assert!(!is_connected_to(&b, lu(0), Some(EntityRef::Edgeuse(eu(3)))).unwrap());
-        assert!(is_connected_to(&b, lu(1), Some(EntityRef::Region(RegionId::from_index(0)))).unwrap());
+        assert!(
+            is_connected_to(&b, lu(1), Some(EntityRef::Region(RegionId::from_index(0)))).unwrap()
+        );
         assert!(is_connected_to(&b, lu(0), Some(EntityRef::Edge(EdgeId::from_index(0)))).unwrap());
         assert!(loop_is_connected_to(&b, l, Some(EntityRef::Loopuse(lu(1)))).unwrap());
-        assert!(loop_is_connected_to(&b, l, Some(EntityRef::Shell(ShellId::from_index(0)))).unwrap());
-        assert!(loop_is_connected_to(&b, l, Some(EntityRef::Faceuse(FaceuseId::from_index(1)))).unwrap());
-        assert!(loop_is_connected_to(&b, l, Some(EntityRef::Vertex(VertexId::from_index(0)))).unwrap());
+        assert!(
+            loop_is_connected_to(&b, l, Some(EntityRef::Shell(ShellId::from_index(0)))).unwrap()
+        );
+        assert!(
+            loop_is_connected_to(&b, l, Some(EntityRef::Faceuse(FaceuseId::from_index(1))))
+                .unwrap()
+        );
+        assert!(
+            loop_is_connected_to(&b, l, Some(EntityRef::Vertex(VertexId::from_index(0)))).unwrap()
+        );
     }
 
     #[test]
@@ -1774,13 +1989,25 @@ mod tests {
         let mut b = square(0.0);
         // SetEdgeuse only to an edge use of this loop use
         set_edgeuse(&mut b, lu(0), Some(eu(4))).unwrap();
-        assert_eq!(eu_or_vu(&b, lu(0)).unwrap(), Some(EntityRef::Edgeuse(eu(4))));
-        assert!(matches!(set_edgeuse(&mut b, lu(0), Some(eu(1))), Err(SolidError::Upstream { code: 1001, .. })));
+        assert_eq!(
+            eu_or_vu(&b, lu(0)).unwrap(),
+            Some(EntityRef::Edgeuse(eu(4)))
+        );
+        assert!(matches!(
+            set_edgeuse(&mut b, lu(0), Some(eu(1))),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
         assert!(set_edgeuse(&mut b, lu(0), None).is_err());
         // CollectEdgeuses re-owns the CCW list
         collect_edgeuses(&mut b, lu(1), Some(eu(0))).unwrap();
-        assert_eq!(b.edgeuse(eu(6)).unwrap().owner, EdgeuseOwner::Loopuse(Some(lu(1))));
-        assert!(matches!(collect_edgeuses(&mut b, lu(1), None), Err(SolidError::Upstream { code: 1006, .. })));
+        assert_eq!(
+            b.edgeuse(eu(6)).unwrap().owner,
+            EdgeuseOwner::Loopuse(Some(lu(1)))
+        );
+        assert!(matches!(
+            collect_edgeuses(&mut b, lu(1), None),
+            Err(SolidError::Upstream { code: 1006, .. })
+        ));
         set_orientation(&mut b, lu(0), OrientType::Opposite).unwrap();
         assert_eq!(orientation(&b, lu(0)).unwrap(), OrientType::Opposite);
         set_loop(&mut b, lu(0), None).unwrap();
@@ -1793,9 +2020,18 @@ mod tests {
         let mut b = square(0.0);
         b.faceuse_mut(FaceuseId::from_index(0)).unwrap().face = None;
         flip_loop_orientation(&mut b, LoopId::from_index(0)).unwrap();
-        assert_eq!(eu_or_vu(&b, lu(0)).unwrap(), Some(EntityRef::Edgeuse(eu(7))));
-        assert_eq!(b.edgeuse(eu(0)).unwrap().owner, EdgeuseOwner::Loopuse(Some(lu(1))));
-        assert_eq!(b.edgeuse(eu(1)).unwrap().owner, EdgeuseOwner::Loopuse(Some(lu(0))));
+        assert_eq!(
+            eu_or_vu(&b, lu(0)).unwrap(),
+            Some(EntityRef::Edgeuse(eu(7)))
+        );
+        assert_eq!(
+            b.edgeuse(eu(0)).unwrap().owner,
+            EdgeuseOwner::Loopuse(Some(lu(1)))
+        );
+        assert_eq!(
+            b.edgeuse(eu(1)).unwrap().owner,
+            EdgeuseOwner::Loopuse(Some(lu(0)))
+        );
     }
 
     #[test]
@@ -1807,12 +2043,20 @@ mod tests {
         for bad in [0, 2] {
             let mut b = square(0.0);
             for i in 0..4 {
-                b.edgeuse_mut(eu(2 * i)).unwrap().uv_trim_curve = b.edge(EdgeId::from_index(i)).unwrap().curve.clone();
+                b.edgeuse_mut(eu(2 * i)).unwrap().uv_trim_curve =
+                    b.edge(EdgeId::from_index(i)).unwrap().curve.clone();
             }
             b.edgeuse_mut(eu(bad)).unwrap().uv_trim_curve = Some(Curve::from(BSplineCurve::new(2)));
             let bad_edge = eu1::edge(&b, eu(bad)).unwrap();
             let mut k = Kernel::default();
-            let off = uv_corner_boundaries(&k, &mut b.clone_standing_for_self().unwrap(), LoopId::from_index(0), &dom, 1e-6).unwrap();
+            let off = uv_corner_boundaries(
+                &k,
+                &mut b.clone_standing_for_self().unwrap(),
+                LoopId::from_index(0),
+                &dom,
+                1e-6,
+            )
+            .unwrap();
             k.fixes.topology_failed_evaluations_propagate = true;
             let on = uv_corner_boundaries(&k, &mut b, LoopId::from_index(0), &dom, 1e-6).unwrap();
             assert!(!on.on_edges.contains(&bad_edge), "bad={bad}: {on:?}");
@@ -1828,7 +2072,8 @@ mod tests {
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let mut b = square(0.0);
         for i in 0..4 {
-            b.edgeuse_mut(eu(2 * i)).unwrap().uv_trim_curve = b.edge(EdgeId::from_index(i)).unwrap().curve.clone();
+            b.edgeuse_mut(eu(2 * i)).unwrap().uv_trim_curve =
+                b.edge(EdgeId::from_index(i)).unwrap().curve.clone();
         }
         b.edgeuse_mut(eu(2)).unwrap().uv_trim_curve = Some(Curve::from(BSplineCurve::new(2)));
         assert!(uv_corner_boundaries(&k, &mut b, LoopId::from_index(0), &dom, 1e-6).is_ok());
@@ -1840,11 +2085,19 @@ mod tests {
         let mut b = square(0.0);
         // make loop use 0 a vertex loop of vertex use 0, loop use 1 of vertex use 1
         for (l, v) in [(0, 0), (1, 1)] {
-            b.loopuse_mut(lu(l)).unwrap().start = LoopuseStart::Vertexuse(Some(VertexuseId::from_index(v)));
-            b.vertexuse_mut(VertexuseId::from_index(v)).unwrap().owner = VertexuseOwner::Loopuse(Some(lu(l)));
+            b.loopuse_mut(lu(l)).unwrap().start =
+                LoopuseStart::Vertexuse(Some(VertexuseId::from_index(v)));
+            b.vertexuse_mut(VertexuseId::from_index(v)).unwrap().owner =
+                VertexuseOwner::Loopuse(Some(lu(l)));
         }
-        assert_eq!(vertexuses(&b, lu(0), None).unwrap(), [Some(VertexuseId::from_index(0))]);
-        assert_eq!(vertices(&b, lu(1), None).unwrap(), [Some(VertexId::from_index(1))]);
+        assert_eq!(
+            vertexuses(&b, lu(0), None).unwrap(),
+            [Some(VertexuseId::from_index(0))]
+        );
+        assert_eq!(
+            vertices(&b, lu(1), None).unwrap(),
+            [Some(VertexId::from_index(1))]
+        );
         assert!(edgeuses(&b, lu(0), None, None).unwrap().is_empty());
         assert!(is_closed_ptrs(&b, lu(0)).unwrap());
         assert!(is_closed_3d(&k, &b, lu(0), true).unwrap().closed);
@@ -1855,8 +2108,14 @@ mod tests {
         assert!(!is_missing_seam_at_vertices(&k, &mut b, lu(0)).unwrap());
         b.faceuse_mut(FaceuseId::from_index(0)).unwrap().face = None;
         flip_loop_orientation(&mut b, LoopId::from_index(0)).unwrap();
-        assert_eq!(vertexuse(&b, lu(0)).unwrap(), Some(VertexuseId::from_index(1)));
-        assert_eq!(b.vertexuse(VertexuseId::from_index(0)).unwrap().owner, VertexuseOwner::Loopuse(Some(lu(1))));
+        assert_eq!(
+            vertexuse(&b, lu(0)).unwrap(),
+            Some(VertexuseId::from_index(1))
+        );
+        assert_eq!(
+            b.vertexuse(VertexuseId::from_index(0)).unwrap().owner,
+            VertexuseOwner::Loopuse(Some(lu(1)))
+        );
     }
 
     #[test]
@@ -1874,27 +2133,48 @@ mod tests {
     #[test]
     fn requested_trim_prepares_only_the_visited_use_and_bounds_retries() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_pyramid(&mut k, Vec3::ZERO, 5.0, 20.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_pyramid(&mut k, Vec3::ZERO, 5.0, 20.0)
+            .unwrap();
         let edgeuse = crate::topology::brep::p1::edges(&b, None)
             .unwrap()
             .into_iter()
             .flat_map(|e| b.edge(e).unwrap().edgeuses.iter().copied())
             .find(|&eu| eu1::uv_trim_curve(&b, eu).unwrap().0.is_none())
             .unwrap();
-        let count = |b: &Brep| b.edgeuses().iter().filter(|(_, eu)| eu.uv_trim_curve.is_some()).count();
+        let count = |b: &Brep| {
+            b.edgeuses()
+                .iter()
+                .filter(|(_, eu)| eu.uv_trim_curve.is_some())
+                .count()
+        };
         let before = count(&b);
         let mut preparation = crate::query::brep::RayPreparation::default();
         assert!(QueryTopology::Requested(&b, &preparation)
             .ensure_trim_curve(&k, edgeuse)
             .is_err_and(|e| matches!(e, SolidError::PreparationRequired { .. })));
-        assert_eq!(preparation.take_request(), Some(crate::query::brep::PreparationRequest::UvTrim(edgeuse)));
+        assert_eq!(
+            preparation.take_request(),
+            Some(crate::query::brep::PreparationRequest::UvTrim(edgeuse))
+        );
         assert_eq!(count(&b), before);
-        preparation.prepare(&k, &mut b, crate::query::brep::PreparationRequest::UvTrim(edgeuse)).unwrap();
+        preparation
+            .prepare(
+                &k,
+                &mut b,
+                crate::query::brep::PreparationRequest::UvTrim(edgeuse),
+            )
+            .unwrap();
         assert_eq!(count(&b), before + 1);
-        assert!(QueryTopology::Requested(&b, &preparation).ensure_trim_curve(&k, edgeuse).unwrap());
+        assert!(QueryTopology::Requested(&b, &preparation)
+            .ensure_trim_curve(&k, edgeuse)
+            .unwrap());
         assert_eq!(preparation.take_request(), None);
         assert!(matches!(
-            preparation.prepare(&k, &mut b, crate::query::brep::PreparationRequest::UvTrim(edgeuse)),
+            preparation.prepare(
+                &k,
+                &mut b,
+                crate::query::brep::PreparationRequest::UvTrim(edgeuse)
+            ),
             Err(SolidError::InvalidInput { .. })
         ));
     }
@@ -1907,23 +2187,49 @@ mod tests {
             let trim = b.edge(EdgeId::from_index(i)).unwrap().curve.clone();
             b.edgeuse_mut(eu(2 * i)).unwrap().uv_trim_curve = trim;
         }
-        b.edgeuse_mut(eu(0)).unwrap().drop_curve_fail = Some(Box::new(crate::surface::surface::p2::DropCurveFail {
-            fail_status: crate::error::SM_ERR,
-            ..crate::surface::surface::p2::DropCurveFail::default()
-        }));
+        b.edgeuse_mut(eu(0)).unwrap().drop_curve_fail =
+            Some(Box::new(crate::surface::surface::p2::DropCurveFail {
+                fail_status: crate::error::SM_ERR,
+                ..crate::surface::surface::p2::DropCurveFail::default()
+            }));
         // This use's recorded failure is observed; its mate uses the same trim
         // but must not inherit that failure (GetOrCreateUVTrimCurve semantics).
         for (edgeuse, expected) in [(eu(0), false), (eu(1), true)] {
             let preparation = crate::query::brep::RayPreparation::default();
-            assert_eq!(QueryTopology::Requested(&b, &preparation).ensure_trim_curve(&k, edgeuse).unwrap(), expected);
+            assert_eq!(
+                QueryTopology::Requested(&b, &preparation)
+                    .ensure_trim_curve(&k, edgeuse)
+                    .unwrap(),
+                expected
+            );
             assert_eq!(preparation.take_request(), None);
-            assert_eq!(QueryTopology::Prepared(&b).ensure_trim_curve(&k, edgeuse).unwrap(), expected,);
-            assert_eq!(QueryTopology::Mutable(&mut b).ensure_trim_curve(&k, edgeuse).unwrap(), expected,);
+            assert_eq!(
+                QueryTopology::Prepared(&b)
+                    .ensure_trim_curve(&k, edgeuse)
+                    .unwrap(),
+                expected,
+            );
+            assert_eq!(
+                QueryTopology::Mutable(&mut b)
+                    .ensure_trim_curve(&k, edgeuse)
+                    .unwrap(),
+                expected,
+            );
         }
         // Corner classification ignores the recorded status, unlike containment.
         let domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let prepared = uv_corner_boundaries_with_topology(&k, &mut QueryTopology::Prepared(&b), LoopId::from_index(0), &domain, 1e-6).unwrap();
+        let prepared = uv_corner_boundaries_with_topology(
+            &k,
+            &mut QueryTopology::Prepared(&b),
+            LoopId::from_index(0),
+            &domain,
+            1e-6,
+        )
+        .unwrap();
         assert_ne!(prepared.boundaries, SS_NONE);
-        assert_eq!(prepared, uv_corner_boundaries(&k, &mut b, LoopId::from_index(0), &domain, 1e-6).unwrap(),);
+        assert_eq!(
+            prepared,
+            uv_corner_boundaries(&k, &mut b, LoopId::from_index(0), &domain, 1e-6).unwrap(),
+        );
     }
 }

@@ -42,25 +42,46 @@ pub struct CorrectionJet {
 ///
 /// Returns invalid input for nonfinite d, nonpositive/nonfinite width, or
 /// derivatives that cannot be represented as finite doubles.
-pub fn correction_kernels(d: f64, eps: f64, before: bool) -> Result<(CorrectionJet, CorrectionJet)> {
+pub fn correction_kernels(
+    d: f64,
+    eps: f64,
+    before: bool,
+) -> Result<(CorrectionJet, CorrectionJet)> {
     const OP: &str = "blend::fillet_section::smooth_interior::correction_kernels";
     if !d.is_finite() || !eps.is_finite() || eps <= 0.0 {
-        return Err(SolidError::invalid_input(OP, "finite displacement and positive finite width required"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "finite displacement and positive finite width required",
+        ));
     }
     if d.abs() >= eps {
         return Ok((CorrectionJet::default(), CorrectionJet::default()));
     }
     let v = d.abs() / eps;
-    let sign = if d < 0.0 || (d == 0.0 && before) { -1.0 } else { 1.0 };
+    let sign = if d < 0.0 || (d == 0.0 && before) {
+        -1.0
+    } else {
+        1.0
+    };
     let q = 1.0 - v;
     let g = CorrectionJet {
         value: (-q * q * q * ((3.0 + v) / 16.0)) * eps,
         first: sign * q * q * (2.0 + v) / 4.0,
         second: (-0.75 * (1.0 - v * v)) / eps,
     };
-    let g2 = CorrectionJet { value: (d / 2.0) * g.value, first: (g.value + d * g.first) / 2.0, second: g.first + (d / 2.0) * g.second };
-    if [g.value, g.first, g.second, g2.value, g2.first, g2.second].iter().any(|v| !v.is_finite()) {
-        return Err(SolidError::invalid_input(OP, "correction derivatives exceed finite double range"));
+    let g2 = CorrectionJet {
+        value: (d / 2.0) * g.value,
+        first: (g.value + d * g.first) / 2.0,
+        second: g.first + (d / 2.0) * g.second,
+    };
+    if [g.value, g.first, g.second, g2.value, g2.first, g2.second]
+        .iter()
+        .any(|v| !v.is_finite())
+    {
+        return Err(SolidError::invalid_input(
+            OP,
+            "correction derivatives exceed finite double range",
+        ));
     }
     Ok((g, g2))
 }
@@ -99,11 +120,24 @@ mod tests {
             let step = if u < 0.0 { 0.0 } else { 1.0 };
             assert!((g.first - (step - (0.5 + 0.75 * u - 0.25 * u.powi(3)))).abs() < 1e-15);
             assert!((g.second + (0.75 - 0.75 * u * u) / eps).abs() < 1e-15);
-            assert!((g2.first - (d.max(0.0) - eps * (3.0 / 32.0 + u / 2.0 + 9.0 * u * u / 16.0 - 5.0 * u.powi(4) / 32.0))).abs() < 1e-15);
-            assert!((g2.second - (step - (0.5 + 9.0 * u / 8.0 - 5.0 * u.powi(3) / 8.0))).abs() < 1e-15);
+            assert!(
+                (g2.first
+                    - (d.max(0.0)
+                        - eps
+                            * (3.0 / 32.0 + u / 2.0 + 9.0 * u * u / 16.0
+                                - 5.0 * u.powi(4) / 32.0)))
+                    .abs()
+                    < 1e-15
+            );
+            assert!(
+                (g2.second - (step - (0.5 + 9.0 * u / 8.0 - 5.0 * u.powi(3) / 8.0))).abs() < 1e-15
+            );
         }
         for d in [-1.0, -eps, eps, 1.0] {
-            assert_eq!(correction_kernels(d, eps, false).unwrap(), (CorrectionJet::default(), CorrectionJet::default()));
+            assert_eq!(
+                correction_kernels(d, eps, false).unwrap(),
+                (CorrectionJet::default(), CorrectionJet::default())
+            );
         }
         for d in [-eps * (1.0 - 1e-6), eps * (1.0 - 1e-6)] {
             let (g, g2) = correction_kernels(d, eps, false).unwrap();

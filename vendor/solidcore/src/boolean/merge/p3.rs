@@ -22,7 +22,7 @@
 //! drawing and the compile-time false IO experiment are omitted. No recursion;
 //! connected-component extraction is bounded by the initial face count, with an
 //! error if removal fails to make progress.
-//! `PiecewiseMerge` ends on an error of its first `IntersectInsertRelate` (upstream fork
+//! `PiecewiseMerge` ends on an error of its first `IntersectInsertRelate` (SolidCraft
 //! fix, tangency-labs/smlib af8db37, UB-242), where upstream ignores the status and
 //! goes on with half-imprinted B-reps.
 //! `BooleanLists` copies its surface operands with the base copy constructor, which slices
@@ -147,12 +147,19 @@ impl MergeEngine {
         intersector.merge.tag_id = merge.tag_id;
         intersector.merge.manifold_boolean = merge.manifold_boolean;
         intersector.merge.intersection_loop_closed = merge.intersection_loop_closed;
-        intersector.set_intersection_tolerances(merge.intersector.this_approx_tol_3d(), merge.intersector.this_ang_tol_rad());
+        intersector.set_intersection_tolerances(
+            merge.intersector.this_approx_tol_3d(),
+            merge.intersector.this_ang_tol_rad(),
+        );
         let mut state = ManifoldState::default();
         if let Some(closed) = merge.intersection_loop_closed {
             state.intersection_loop_closed = closed;
         }
-        Ok(Self { intersector, state, attributes: AttributeStore::default() })
+        Ok(Self {
+            intersector,
+            state,
+            attributes: AttributeStore::default(),
+        })
     }
 
     /// Hand geometry created under this engine's notification namespace back to each
@@ -160,7 +167,11 @@ impl MergeEngine {
     ///
     /// # Errors
     /// [`SolidError::NotFound`] for a dangling topology record (none in practice).
-    pub fn adopt_operand_owners(&self, primary: Option<&mut Brep>, other: Option<&mut Brep>) -> Result<()> {
+    pub fn adopt_operand_owners(
+        &self,
+        primary: Option<&mut Brep>,
+        other: Option<&mut Brep>,
+    ) -> Result<()> {
         if let Some(namespace) = self.intersector.namespace() {
             for (body, is_other) in [(primary, false), (other, true)] {
                 if let Some(body) = body {
@@ -181,16 +192,31 @@ impl MergeEngine {
     /// [`SolidError::InvalidInput`] for an engine using the caller's identities (it has
     /// no names of its own for the operands) or an attribute list whose key names no
     /// object.
-    pub fn seed_operand_attributes(&mut self, primary: Option<&mut Brep>, other: Option<&mut Brep>) -> Result<()> {
+    pub fn seed_operand_attributes(
+        &mut self,
+        primary: Option<&mut Brep>,
+        other: Option<&mut Brep>,
+    ) -> Result<()> {
         const SEED: &str = "boolean::merge::p3::MergeEngine::seed_operand_attributes";
-        let namespace = self.intersector.namespace().ok_or(SolidError::invalid_input(SEED, "the engine names no operand objects"))?;
+        let namespace = self
+            .intersector
+            .namespace()
+            .ok_or(SolidError::invalid_input(
+                SEED,
+                "the engine names no operand objects",
+            ))?;
         for (body, is_other) in [(primary, false), (other, true)] {
             let Some(body) = body else { continue };
             let store = body.take_attributes();
             self.attributes.absorb(store, &|key| {
                 crate::topology::loopuse::entity_of_notify_key(key)
-                    .map(|e| crate::boolean::merge::p4::notification_key(namespace, is_other, e).key)
-                    .ok_or(SolidError::invalid_input(SEED, "attribute list names no object"))
+                    .map(|e| {
+                        crate::boolean::merge::p4::notification_key(namespace, is_other, e).key
+                    })
+                    .ok_or(SolidError::invalid_input(
+                        SEED,
+                        "attribute list names no object",
+                    ))
             })?;
         }
         Ok(())
@@ -205,7 +231,11 @@ impl MergeEngine {
     ///
     /// # Errors
     /// None in practice.
-    pub fn restore_operand_attributes(&mut self, result: Option<&mut Brep>, other: Option<&mut Brep>) -> Result<()> {
+    pub fn restore_operand_attributes(
+        &mut self,
+        result: Option<&mut Brep>,
+        other: Option<&mut Brep>,
+    ) -> Result<()> {
         let Some(namespace) = self.intersector.namespace() else {
             return Ok(());
         };
@@ -229,7 +259,10 @@ impl DependencyMerge {
     /// Adopt the members of a constructed `SmMerge`. For the constructor's owner.
     #[must_use]
     pub fn with_engine(engine: MergeEngine) -> Self {
-        Self { engine: Some(engine), carry_attributes: false }
+        Self {
+            engine: Some(engine),
+            carry_attributes: false,
+        }
     }
 
     /// The adopted engine, if any.
@@ -241,7 +274,10 @@ impl DependencyMerge {
     /// A driver whose merges carry the operands' own attributes (see the type).
     #[must_use]
     pub fn carrying_attributes() -> Self {
-        Self { engine: None, carry_attributes: true }
+        Self {
+            engine: None,
+            carry_attributes: true,
+        }
     }
 
     /// The adopted engine, mutably, if any.
@@ -274,7 +310,10 @@ impl BooleanDriver for DependencyMerge {
         options: Option<&MergeOptions>,
     ) -> Result<()> {
         // SM_ASSERT(pBrep != NULL); the other B-rep may be null (the stitch methods).
-        let first = primary.as_ref().ok_or(SolidError::invalid_input(OP, "SmMerge without primary B-rep"))?;
+        let first = primary.as_ref().ok_or(SolidError::invalid_input(
+            OP,
+            "SmMerge without primary B-rep",
+        ))?;
         let merge = MergeState::with_breps(
             k,
             (first, MergeOperand::Primary),
@@ -307,10 +346,16 @@ impl BooleanDriver for DependencyMerge {
     ) -> Result<Option<Brep>> {
         // A member function of a constructed SmMerge: `construct` comes first.
         let Some(engine) = self.engine.as_mut() else {
-            return Err(SolidError::invalid_input(OP, "ManifoldBoolean before SmMerge::SmMerge"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "ManifoldBoolean before SmMerge::SmMerge",
+            ));
         };
         engine.intersector.set_intersect_lamina_edges(*lamina_edges);
-        let mut kernels = BooleanKernels { primary: k, other: None };
+        let mut kernels = BooleanKernels {
+            primary: k,
+            other: None,
+        };
         let assigned = engine.intersector.manifold_boolean(
             &mut kernels,
             primary,
@@ -351,8 +396,11 @@ pub fn boolean_trees<D: BooleanDriver>(
     let mut stack = Vec::new();
     for &node in trees {
         if node >= 0 {
-            let index = usize::try_from(node).map_err(|_| SolidError::invalid_input(OP, "B-rep index overflow"))?;
-            let slot = breps.get_mut(index).ok_or_else(|| SolidError::invalid_input(OP, "B-rep index out of range"))?;
+            let index = usize::try_from(node)
+                .map_err(|_| SolidError::invalid_input(OP, "B-rep index overflow"))?;
+            let slot = breps
+                .get_mut(index)
+                .ok_or_else(|| SolidError::invalid_input(OP, "B-rep index out of range"))?;
             stack.push(slot.take());
         } else {
             if stack.len() < 2 {
@@ -361,7 +409,10 @@ pub fn boolean_trees<D: BooleanDriver>(
             let mut other = stack.pop().flatten();
             let mut primary = stack.pop().flatten();
             if primary.is_none() || other.is_none() {
-                return Err(SolidError::invalid_input(OP, "binary operation on a null tree operand"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "binary operation on a null tree operand",
+                ));
             }
             driver.construct(k, &mut primary, &mut other, 0.0, 0.0, options)?;
             let operation = match node {
@@ -374,15 +425,30 @@ pub fn boolean_trees<D: BooleanDriver>(
                 _ => return Err(SolidError::sm_err(OP)),
             };
             k.check_cancelled(OP)?;
-            let result = driver.manifold_boolean(k, &mut primary, &mut other, &mut true, &mut 0, operation, None).map_err(|e| {
-                // undefined behaviour the port detects (InvalidInput) keeps its
-                // error, as Unported does
-                if e.is_unported_or_cancelled() || matches!(e, SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }) {
-                    e
-                } else {
-                    SolidError::sm_err(OP)
-                }
-            })?;
+            let result = driver
+                .manifold_boolean(
+                    k,
+                    &mut primary,
+                    &mut other,
+                    &mut true,
+                    &mut 0,
+                    operation,
+                    None,
+                )
+                .map_err(|e| {
+                    // undefined behaviour the port detects (InvalidInput) keeps its
+                    // error, as Unported does
+                    if e.is_unported_or_cancelled()
+                        || matches!(
+                            e,
+                            SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }
+                        )
+                    {
+                        e
+                    } else {
+                        SolidError::sm_err(OP)
+                    }
+                })?;
             stack.push(result);
         }
     }
@@ -402,17 +468,25 @@ pub fn merge_breps<D: BooleanDriver>(
     driver: &mut D,
 ) -> Result<D::Operand> {
     if breps.len() < 2 || operation > 3 {
-        return Err(SolidError::invalid_input(OP, "fewer than two B-reps or operation outside 0..=3"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "fewer than two B-reps or operation outside 0..=3",
+        ));
     }
     for (index, operand) in breps.iter().enumerate() {
-        if breps.iter().take(index).any(|earlier| driver.same_operand(operand, earlier)) {
+        if breps
+            .iter()
+            .take(index)
+            .any(|earlier| driver.same_operand(operand, earlier))
+        {
             return Err(SolidError::invalid_input(OP, "duplicate B-rep operand"));
         }
     }
     let mut ordered = Vec::new();
     let mut trees = vec![0];
     while let Some(brep) = breps.pop() {
-        let index = i64::try_from(ordered.len()).map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?;
+        let index = i64::try_from(ordered.len())
+            .map_err(|_| SolidError::invalid_input(OP, "too many B-reps"))?;
         ordered.push(Some(brep));
         if index != 0 {
             trees.push(index);
@@ -423,7 +497,10 @@ pub fn merge_breps<D: BooleanDriver>(
     if ordered.len() != 1 {
         return Err(SolidError::sm_err(OP));
     }
-    ordered.pop().flatten().ok_or_else(|| SolidError::sm_err(OP))
+    ordered
+        .pop()
+        .flatten()
+        .ok_or_else(|| SolidError::sm_err(OP))
 }
 
 /// Temporarily disable manifold enforcement, set lamina intersection mode to 1,
@@ -441,7 +518,8 @@ pub fn non_manifold_boolean<D: BooleanDriver>(
     let saved = *manifold;
     *manifold = false;
     *lamina_edges = 1;
-    let result = driver.manifold_boolean(k, primary, other, manifold, lamina_edges, operation, None);
+    let result =
+        driver.manifold_boolean(k, primary, other, manifold, lamina_edges, operation, None);
     *manifold = saved;
     result
 }
@@ -463,7 +541,7 @@ pub trait PiecewiseAccess: BooleanDriver {
     fn set_operands(&mut self, primary: Option<Self::Operand>, other: Option<Self::Operand>);
     /// `GetSurfaces`, in B-rep list order.
     fn surfaces(&self, brep: Self::Operand) -> Result<Vec<Self::Surface>>;
-    /// `IntersectInsertRelate()`. Its error ends the merge (upstream fork fix
+    /// `IntersectInsertRelate()`. Its error ends the merge (SolidCraft fix
     /// tangency-labs/smlib af8db37; upstream ignores the status).
     fn intersect_insert_relate(&mut self, k: &mut Kernel) -> Result<()>;
     /// `m_pBToO->RemoveAll(); m_pOToB->RemoveAll()`.
@@ -520,10 +598,16 @@ where
     // The first surface query is observable even though upstream overwrites it.
     let _ = driver.surfaces(original_other)?;
     // SER: a failed IntersectInsertRelate (a failed imprint leaves both B-reps
-    // half edited) ends the merge (upstream fork change, tangency-labs/smlib af8db37;
+    // half edited) ends the merge (SolidCraft change, tangency-labs/smlib af8db37;
     // upstream ignores its status).
     driver.intersect_insert_relate(k)?;
-    piecewise_merge_related(k, driver, skip_pairs, use_existing_topology, create_new_breps_for_faces)
+    piecewise_merge_related(
+        k,
+        driver,
+        skip_pairs,
+        use_existing_topology,
+        create_new_breps_for_faces,
+    )
 }
 
 /// [`piecewise_merge`] after its leading `m_vTI.IntersectInsertRelate()`: the caller
@@ -570,7 +654,15 @@ where
         driver.set_controls(manifold, false, 0);
         let (mut primary, mut other) = driver.operands();
         let mut lock = MarkLock::unbound();
-        let first = driver.manifold_boolean(k, &mut primary, &mut other, &mut manifold, &mut 0, BooleanOperation::PartialMerge, Some(&mut lock));
+        let first = driver.manifold_boolean(
+            k,
+            &mut primary,
+            &mut other,
+            &mut manifold,
+            &mut 0,
+            BooleanOperation::PartialMerge,
+            Some(&mut lock),
+        );
         driver.set_operands(primary, other);
         let stage = first.and_then(|_| {
             if index + 1 == surfaces.len() {
@@ -584,7 +676,9 @@ where
         driver.clear_relationships()?;
         if create_new_breps_for_faces {
             if let Some(pairs) = skip_pairs {
-                let users = driver.surface_map_users(surface)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                let users = driver
+                    .surface_map_users(surface)?
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 for user in users {
                     for skip in pairs.seconds(surface) {
                         if let Some(skip_users) = driver.surface_map_users(skip)? {
@@ -601,7 +695,15 @@ where
             driver.set_controls(false, false, 3);
             ignored(driver.notify_pre_edit(k, final_result))?;
             let (mut primary, mut other) = driver.operands();
-            let merged = driver.manifold_boolean(k, &mut primary, &mut other, &mut false, &mut 3, BooleanOperation::Merge, None);
+            let merged = driver.manifold_boolean(
+                k,
+                &mut primary,
+                &mut other,
+                &mut false,
+                &mut 3,
+                BooleanOperation::Merge,
+                None,
+            );
             driver.set_operands(primary, other);
             if let Err(error) = merged {
                 if driver.operands().1.is_some() {
@@ -631,7 +733,11 @@ fn empty_brep(
     // `new SmBrep(...)` (topology::brep::p3::new_brep; pOptContextForStack is the
     // allocating kernel, as there)
     let _ = stack_context;
-    crate::topology::brep::p3::new_brep(allocation_context, model_size_estimate, large_small_size_ratio)
+    crate::topology::brep::p3::new_brep(
+        allocation_context,
+        model_size_estimate,
+        large_small_size_ratio,
+    )
 }
 
 /// The identity of a source B-rep's objects in the arena-only copy and merge: the
@@ -639,7 +745,10 @@ fn empty_brep(
 /// its own (bit 40), so a source object never shares a key with a destination object.
 fn source_ref(e: EntityRef) -> crate::geom::object::ObjectRef {
     let r = crate::topology::loopuse::notify_ref(e);
-    crate::geom::object::ObjectRef { type_code: r.type_code, key: crate::geom::attribute::ObjectKey(r.key.0 | 1 << 40) }
+    crate::geom::object::ObjectRef {
+        type_code: r.type_code,
+        key: crate::geom::attribute::ObjectKey(r.key.0 | 1 << 40),
+    }
 }
 
 /// `new SmBrep(source, pOptCopyBrepMap, pOptReverseMap, bCopyAttributes, bAddAnalytics)`
@@ -657,9 +766,21 @@ pub(crate) fn copy_brep(
     add_analytics: bool,
 ) -> Result<Brep> {
     let mut state = crate::topology::brep::p2::ArenaNotifyState::default();
-    crate::topology::brep::p2::seed_brep_attributes(&mut state.attributes, source.attribute_store().clone(), &source_ref)?;
-    let mut brep =
-        crate::topology::brep::p3::copy_brep(k, &mut state.env(None), source, &source_ref, copy_map, reverse_map, copy_attributes, add_analytics)?;
+    crate::topology::brep::p2::seed_brep_attributes(
+        &mut state.attributes,
+        source.attribute_store().clone(),
+        &source_ref,
+    )?;
+    let mut brep = crate::topology::brep::p3::copy_brep(
+        k,
+        &mut state.env(None),
+        source,
+        &source_ref,
+        copy_map,
+        reverse_map,
+        copy_attributes,
+        add_analytics,
+    )?;
     brep.set_naming(crate::topology::NamingScheme::Notify);
     state.restore_attributes(&mut brep)?;
     Ok(brep)
@@ -677,10 +798,26 @@ pub(crate) fn combine_brep(
 ) -> Result<()> {
     // (not upstream) both B-reps' own attributes, the source's under `source_ref`; the
     // target keeps those its objects end with
-    let mut state = crate::topology::brep::p2::ArenaNotifyState { attributes: target.take_attributes(), ..Default::default() };
-    let seeded = crate::topology::brep::p2::seed_brep_attributes(&mut state.attributes, source.attribute_store().clone(), &source_ref);
+    let mut state = crate::topology::brep::p2::ArenaNotifyState {
+        attributes: target.take_attributes(),
+        ..Default::default()
+    };
+    let seeded = crate::topology::brep::p2::seed_brep_attributes(
+        &mut state.attributes,
+        source.attribute_store().clone(),
+        &source_ref,
+    );
     let r = seeded.and_then(|()| {
-        crate::topology::brep::p3::merge_brep(k, &mut state.env(None), target, source, &source_ref, copy_map, reverse_map, add_analytics)
+        crate::topology::brep::p3::merge_brep(
+            k,
+            &mut state.env(None),
+            target,
+            source,
+            &source_ref,
+            copy_map,
+            reverse_map,
+            add_analytics,
+        )
     });
     let restored = state.restore_attributes(target);
     r?;
@@ -727,7 +864,10 @@ impl BaseSlicedSurface {
 /// # Errors
 ///
 /// `SM_ERR`, always, as upstream.
-fn create_face_from_base_sliced_surface(_surface: BaseSlicedSurface, uv_domain: &Extent2d) -> Result<FaceId> {
+fn create_face_from_base_sliced_surface(
+    _surface: BaseSlicedSurface,
+    uv_domain: &Extent2d,
+) -> Result<FaceId> {
     // check input - crUVDomain contained within the pSurface->GetNaturalUVDomain()
     if !uv_domain.is_contained_by(&BaseSlicedSurface::natural_uv_domain(), EFF_ZERO) {
         return Err(SolidError::sm_err(OP));
@@ -746,7 +886,10 @@ fn copy_list_surface(k: &Kernel, surface: &Surface) -> Result<Surface> {
     if k.fixes.boolean_lists_virtual_surface_copies {
         surface.copy(k)
     } else {
-        Err(SolidError::invalid_input(OP, "planar list outputs need boolean_lists_virtual_surface_copies (WR-196)"))
+        Err(SolidError::invalid_input(
+            OP,
+            "planar list outputs need boolean_lists_virtual_surface_copies (WR-196)",
+        ))
     }
 }
 
@@ -795,13 +938,29 @@ fn boolean_2d(
     let mut other_marks = Marks::default();
     let mut result = None;
     if let Some(notify) = notifications {
-        primitive.boolean_2d(k, &mut primary, &mut other, operation, &mut result, (&mut primary_marks, &mut other_marks), notify)?;
+        primitive.boolean_2d(
+            k,
+            &mut primary,
+            &mut other,
+            operation,
+            &mut result,
+            (&mut primary_marks, &mut other_marks),
+            notify,
+        )?;
     } else {
         // As in component copying, bare arenas have no attribute records. Seed
         // both operands, retaining caller-supplied notifications when available.
         let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&primary);
         state.seed(&other);
-        primitive.boolean_2d(k, &mut primary, &mut other, operation, &mut result, (&mut primary_marks, &mut other_marks), &mut state.env(None))?;
+        primitive.boolean_2d(
+            k,
+            &mut primary,
+            &mut other,
+            operation,
+            &mut result,
+            (&mut primary_marks, &mut other_marks),
+            &mut state.env(None),
+        )?;
     }
     // Upstream dereferences pBrep3 next, even when Boolean2D left it null.
     result.ok_or_else(|| SolidError::null_pointer(OP))
@@ -817,14 +976,22 @@ fn list_operand(k: &mut Kernel, breps: &[Brep], surfaces: &[Surface]) -> Result<
         let mut result = copy_brep(k, first, None, None, true, true)?;
         for source in rest {
             // MergeBrep's ordinary status is ignored upstream.
-            ignored(crate::error::passed_on(combine_brep(k, &mut result, source, None, None, true), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignored(crate::error::passed_on(
+                combine_brep(k, &mut result, source, None, None, true),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
         (result, false)
     } else {
         if surfaces.is_empty() {
             return Err(SolidError::sm_err(OP));
         }
-        let mut result = empty_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT, None)?;
+        let mut result = empty_brep(
+            k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+            None,
+        )?;
         let mut planar = false;
         // surfaces, make into single brep with multiple faces.
         for source in surfaces {
@@ -870,7 +1037,11 @@ pub(crate) fn copy_component(
     let mut state = crate::topology::brep::p2::ArenaNotifyState::new(result);
     state.seed(component);
     crate::topology::brep::p3::seed_records(&mut state.records, result, &source_ref);
-    crate::topology::brep::p2::seed_brep_attributes(&mut state.attributes, result.attribute_store().clone(), &source_ref)?;
+    crate::topology::brep::p2::seed_brep_attributes(
+        &mut state.attributes,
+        result.attribute_store().clone(),
+        &source_ref,
+    )?;
     // the component's own attributes (none for a new component), under its names
     let own = component.take_attributes();
     crate::topology::brep::p2::seed_brep_attributes(&mut state.attributes, own, &|e| match e {
@@ -905,11 +1076,19 @@ pub(crate) fn copy_component(
     }
     // the component's faces are named by `face_ref` (the raw arena index), its other
     // objects by `notify_ref`
-    let faces: std::collections::BTreeMap<u64, FaceId> = bp::faces(component, None)?.into_iter().map(|f| (face_ref(f).key.0, f)).collect();
-    crate::topology::brep::p2::restore_decoded_attributes(component, core::mem::take(&mut state.attributes), &|key| match faces.get(&key.0) {
-        Some(&f) => Some(EntityRef::Face(f)),
-        None => crate::topology::loopuse::entity_of_notify_key(key).filter(|e| !matches!(e, EntityRef::Face(_) | EntityRef::Brep(_))),
-    })
+    let faces: std::collections::BTreeMap<u64, FaceId> = bp::faces(component, None)?
+        .into_iter()
+        .map(|f| (face_ref(f).key.0, f))
+        .collect();
+    crate::topology::brep::p2::restore_decoded_attributes(
+        component,
+        core::mem::take(&mut state.attributes),
+        &|key| match faces.get(&key.0) {
+            Some(&f) => Some(EntityRef::Face(f)),
+            None => crate::topology::loopuse::entity_of_notify_key(key)
+                .filter(|e| !matches!(e, EntityRef::Face(_) | EntityRef::Brep(_))),
+        },
+    )
 }
 
 /// The independent B-rep or planar surface outputs of [`boolean_lists`].
@@ -934,7 +1113,9 @@ pub fn boolean_lists(
     operation: i32,
     options: Option<&MergeOptions>,
 ) -> Result<BooleanListsResult> {
-    boolean_lists_with_notifications(k, breps1, surfaces1, breps2, surfaces2, operation, options, None)
+    boolean_lists_with_notifications(
+        k, breps1, surfaces1, breps2, surfaces2, operation, options, None,
+    )
 }
 
 /// [`boolean_lists`] with caller-owned topology records, attributes and identity
@@ -959,7 +1140,12 @@ pub fn boolean_lists_with_notifications(
         1 => BooleanOperation::Union,
         2 => BooleanOperation::ExclusiveOr,
         3 | 4 => BooleanOperation::Difference,
-        _ => return Err(SolidError::invalid_input(OP, "unsupported list Boolean operation")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP,
+                "unsupported list Boolean operation",
+            ))
+        }
     };
     if operation == 4 {
         std::mem::swap(&mut primary, &mut other);
@@ -971,7 +1157,16 @@ pub fn boolean_lists_with_notifications(
         let mut other = Some(other);
         let mut driver = DependencyMerge::carrying_attributes();
         driver.construct(k, &mut primary, &mut other, 0.0, 0.0, options)?;
-        non_manifold_boolean(k, &mut driver, &mut primary, &mut other, &mut true, &mut 0, kind)?.ok_or_else(|| SolidError::null_pointer(OP))?
+        non_manifold_boolean(
+            k,
+            &mut driver,
+            &mut primary,
+            &mut other,
+            &mut true,
+            &mut 0,
+            kind,
+        )?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
     };
     shrink_geometry(k, &mut result)?;
     stitch_and_orient(k, &mut result, -0.1, false, None, None)?;
@@ -981,7 +1176,9 @@ pub fn boolean_lists_with_notifications(
             output.surfaces.push(copy_list_surface(k, surface)?);
         }
     } else {
-        let region = result.infinite_region().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let region = result
+            .infinite_region()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let shells = result.region(region)?.get_shells(None, |_, _| Ok(false))?;
         match shells.len() {
             0 => return Err(SolidError::sm_err(OP)),
@@ -996,12 +1193,30 @@ pub fn boolean_lists_with_notifications(
                     }
                     let complete = with_mark_lock(k, ALL_MARKS, |k, mark| {
                         let mut connected = Vec::new();
-                        collect_faces(k, &result, &mut marks, faces.first().copied(), mark, &mut connected, None, None)?;
+                        collect_faces(
+                            k,
+                            &result,
+                            &mut marks,
+                            faces.first().copied(),
+                            mark,
+                            &mut connected,
+                            None,
+                            None,
+                        )?;
                         if connected.len() == faces.len() {
                             return Ok(true);
                         }
-                        let mut component = empty_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT, None)?;
-                        let face_ref = |face| crate::topology::brep_cache::arena_identity(crate::topology::brep_cache::CacheObject::Face(face));
+                        let mut component = empty_brep(
+                            k,
+                            crate::geom::tol::USE_DEFAULT,
+                            crate::geom::tol::USE_DEFAULT,
+                            None,
+                        )?;
+                        let face_ref = |face| {
+                            crate::topology::brep_cache::arena_identity(
+                                crate::topology::brep_cache::CacheObject::Face(face),
+                            )
+                        };
                         // Defaults: pOptNewFaces=NULL, bUseMerge=TRUE,
                         // pOptMergeObject=NULL. Returned outputs are not inspected.
                         if let Some(notify) = notifications.as_deref_mut() {
@@ -1016,7 +1231,16 @@ pub fn boolean_lists_with_notifications(
                                 context: notify.context.as_deref_mut(),
                                 key_of: &crate::topology::loopuse::notify_ref,
                             };
-                            bp7::copy_faces_from(k, &mut result, &connected, &mut component, true, source_key, &face_ref, &mut component_env)?;
+                            bp7::copy_faces_from(
+                                k,
+                                &mut result,
+                                &connected,
+                                &mut component,
+                                true,
+                                source_key,
+                                &face_ref,
+                                &mut component_env,
+                            )?;
                         } else {
                             // the arena entry keeps no notification state: the copy
                             // notifies through an arena-only store (a default record per
@@ -1035,10 +1259,16 @@ pub fn boolean_lists_with_notifications(
                         )?)?;
                         output.breps.push(component);
                         result.set_editing_enabled(true);
-                        ignored(crate::error::passed_on(remove_faces(k, &mut result, &connected), k.fixes.brep_edit_statuses_pass_on)?)?;
+                        ignored(crate::error::passed_on(
+                            remove_faces(k, &mut result, &connected),
+                            k.fixes.brep_edit_statuses_pass_on,
+                        )?)?;
                         let next = bp::faces(&result, None)?;
                         if next.len() >= faces.len() {
-                            return Err(SolidError::invalid_input(OP, "component removal made no progress"));
+                            return Err(SolidError::invalid_input(
+                                OP,
+                                "component removal made no progress",
+                            ));
                         }
                         faces = next;
                         Ok(false)
@@ -1099,7 +1329,10 @@ mod tests {
                 return Err(SolidError::null_pointer("test driver failure"));
             }
             if self.undefined {
-                return Err(SolidError::invalid_input(OP, "test driver undefined behaviour"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "test driver undefined behaviour",
+                ));
             }
             if self.unported {
                 return Err(SolidError::unported("test driver", "test.unit"));
@@ -1202,21 +1435,52 @@ mod tests {
             let mut kernel = Kernel::default();
             kernel.context.set_doing_boolean(true);
             let mut state = crate::topology::brep::p2::ArenaNotifyState::new(&Brep::new());
-            let result = boolean_2d(&mut kernel, planar(), planar(), operation, Some(&mut state.env(None)));
+            let result = boolean_2d(
+                &mut kernel,
+                planar(),
+                planar(),
+                operation,
+                Some(&mut state.env(None)),
+            );
             // IntersectInsertRelate runs (the edge-less fixture faces relate nothing);
             // copying an unrelated B face then needs its face use, which a bare face
             // record lacks, so Union, ExclusiveOr and Merge stop there
-            let copies = matches!(operation, BooleanOperation::Union | BooleanOperation::ExclusiveOr | BooleanOperation::Merge);
+            let copies = matches!(
+                operation,
+                BooleanOperation::Union | BooleanOperation::ExclusiveOr | BooleanOperation::Merge
+            );
             if copies {
-                assert!(matches!(result, Err(SolidError::InvalidInput { operation: "topology::face::p2", .. })), "{operation:?}: {result:?}");
+                assert!(
+                    matches!(
+                        result,
+                        Err(SolidError::InvalidInput {
+                            operation: "topology::face::p2",
+                            ..
+                        })
+                    ),
+                    "{operation:?}: {result:?}"
+                );
             } else {
                 assert!(result.is_ok(), "{operation:?}: {result:?}");
             }
             assert!(kernel.context.doing_boolean());
         }
         let mut kernel = Kernel::default();
-        let result = boolean_2d(&mut kernel, Brep::new(), planar(), BooleanOperation::Difference, None);
-        assert!(matches!(result, Err(SolidError::Upstream { operation: OP, code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        let result = boolean_2d(
+            &mut kernel,
+            Brep::new(),
+            planar(),
+            BooleanOperation::Difference,
+            None,
+        );
+        assert!(matches!(
+            result,
+            Err(SolidError::Upstream {
+                operation: OP,
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         assert!(!kernel.context.doing_boolean());
     }
 
@@ -1240,17 +1504,49 @@ mod tests {
         let mut k = Kernel::default();
         k.tolerances.zone_tol_3d = 0.002;
         let sliced = |result: Result<(Brep, bool)>| {
-            assert!(matches!(result, Err(SolidError::Upstream { operation: OP, code: crate::error::SM_ERR, .. })), "{result:?}");
+            assert!(
+                matches!(
+                    result,
+                    Err(SolidError::Upstream {
+                        operation: OP,
+                        code: crate::error::SM_ERR,
+                        ..
+                    })
+                ),
+                "{result:?}"
+            );
         };
         sliced(list_operand(&mut k, &[], &[square_plane(0.0)]));
-        let infinite = Surface::from(crate::surface::plane::Plane::from_normal(crate::math::Vec3::ZERO, crate::math::Vec3::new(0.0, 0.0, 1.0)));
+        let infinite = Surface::from(crate::surface::plane::Plane::from_normal(
+            crate::math::Vec3::ZERO,
+            crate::math::Vec3::new(0.0, 0.0, 1.0),
+        ));
         sliced(list_operand(&mut k, &[], &[infinite, square_plane(1.0)]));
         // the base copy's checks: the zero domain is contained by the zero natural domain
-        assert!(BaseSlicedSurface::natural_uv_domain().is_contained_by(&BaseSlicedSurface::natural_uv_domain(), EFF_ZERO));
+        assert!(BaseSlicedSurface::natural_uv_domain()
+            .is_contained_by(&BaseSlicedSurface::natural_uv_domain(), EFF_ZERO));
         assert!(!BaseSlicedSurface::is_plane());
         // the whole call: list 1 fails first, even for an operation BooleanLists rejects
-        let result = boolean_lists(&mut k, &[], &[square_plane(0.0)], &[], &[square_plane(1.0)], -1, None);
-        assert!(matches!(result, Err(SolidError::Upstream { operation: OP, code: crate::error::SM_ERR, .. })), "{result:?}");
+        let result = boolean_lists(
+            &mut k,
+            &[],
+            &[square_plane(0.0)],
+            &[],
+            &[square_plane(1.0)],
+            -1,
+            None,
+        );
+        assert!(
+            matches!(
+                result,
+                Err(SolidError::Upstream {
+                    operation: OP,
+                    code: crate::error::SM_ERR,
+                    ..
+                })
+            ),
+            "{result:?}"
+        );
         // a list with a B-rep ignores its surfaces
         let (brep, planar) = list_operand(&mut k, &[Brep::new()], &[square_plane(0.0)]).unwrap();
         assert!(!planar);
@@ -1264,7 +1560,8 @@ mod tests {
     fn virtual_surface_copies_make_faces_and_recognise_planes() {
         let mut k = Kernel::default();
         k.fixes.boolean_lists_virtual_surface_copies = true;
-        let (brep, planar) = list_operand(&mut k, &[], &[square_plane(0.0), square_plane(2.0)]).unwrap();
+        let (brep, planar) =
+            list_operand(&mut k, &[], &[square_plane(0.0), square_plane(2.0)]).unwrap();
         assert!(planar);
         assert_eq!(bp::faces(&brep, None).unwrap().len(), 2);
         // the last surface's kind decides (upstream: "we hope they are all the same")
@@ -1276,7 +1573,11 @@ mod tests {
                 crate::math::Vec3::new(0.0, 1.0, 0.0),
                 Extent2d::from_bounds(0.0, -90.0, 360.0, 90.0),
                 1.0,
-                crate::surface::sphere::SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None },
+                crate::surface::sphere::SphereOptions {
+                    swap_uv: false,
+                    inside_out: false,
+                    circle_nurb: None,
+                },
             )
             .unwrap(),
         );
@@ -1285,10 +1586,20 @@ mod tests {
         assert_eq!(bp::faces(&brep, None).unwrap().len(), 2);
         // the planar outputs are virtual copies too; without the flag they cannot be made
         let (brep, _) = list_operand(&mut k, &[], &[square_plane(0.0)]).unwrap();
-        let surface = bp::surfaces(&brep, None).unwrap().into_iter().next().unwrap();
-        assert!(copy_list_surface(&k, surface).unwrap().is_kind_of(PLANE_TYPE).unwrap());
+        let surface = bp::surfaces(&brep, None)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        assert!(copy_list_surface(&k, surface)
+            .unwrap()
+            .is_kind_of(PLANE_TYPE)
+            .unwrap());
         k.fixes.boolean_lists_virtual_surface_copies = false;
-        assert!(matches!(copy_list_surface(&k, surface), Err(SolidError::InvalidInput { operation: OP, .. })));
+        assert!(matches!(
+            copy_list_surface(&k, surface),
+            Err(SolidError::InvalidInput { operation: OP, .. })
+        ));
     }
 
     #[test]
@@ -1303,7 +1614,10 @@ mod tests {
         assert!(merge_breps(&mut k, &mut duplicates, 0, None, &mut driver).is_err());
         assert_eq!(duplicates, [1, 2, 1]);
         assert!(driver.pairs.is_empty());
-        assert_eq!(merge_breps(&mut k, &mut input, 2, None, &mut driver).unwrap(), 0);
+        assert_eq!(
+            merge_breps(&mut k, &mut input, 2, None, &mut driver).unwrap(),
+            0
+        );
         assert!(input.is_empty());
         assert_eq!(driver.pairs, [(Some(3), Some(2)), (Some(1), Some(1))]);
     }
@@ -1319,18 +1633,33 @@ mod tests {
     #[test]
     fn tree_errors_keep_consumed_input_slots_and_map_only_ordinary_failures() {
         let mut k = Kernel::default();
-        let mut driver = Trace { fail: true, ..Trace::default() };
+        let mut driver = Trace {
+            fail: true,
+            ..Trace::default()
+        };
         let mut input = vec![Some(1), Some(2), Some(3)];
         let error = boolean_trees(&mut k, &mut input, &[0, 1, -1], None, &mut driver).unwrap_err();
-        assert!(matches!(error, SolidError::Upstream { code: crate::error::SM_ERR, .. }));
+        assert!(matches!(
+            error,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            }
+        ));
         assert_eq!(input, [None, None, Some(3)]);
         // an Unported failure passes through unmapped
-        let mut driver = Trace { unported: true, ..Trace::default() };
+        let mut driver = Trace {
+            unported: true,
+            ..Trace::default()
+        };
         let mut input = vec![Some(1), Some(2)];
         let error = boolean_trees(&mut k, &mut input, &[0, 1, -1], None, &mut driver).unwrap_err();
         assert!(error.is_unported());
         // so does the port's report of upstream undefined behaviour (InvalidInput)
-        let mut driver = Trace { undefined: true, ..Trace::default() };
+        let mut driver = Trace {
+            undefined: true,
+            ..Trace::default()
+        };
         let mut input = vec![Some(1), Some(2)];
         let error = boolean_trees(&mut k, &mut input, &[0, 1, -1], None, &mut driver).unwrap_err();
         assert!(matches!(error, SolidError::InvalidInput { .. }));
@@ -1338,7 +1667,13 @@ mod tests {
         let mut driver = DependencyMerge::default();
         let mut input = vec![Some(Brep::new()), Some(Brep::new())];
         let error = boolean_trees(&mut k, &mut input, &[0, 1, -1], None, &mut driver).unwrap_err();
-        assert!(matches!(error, SolidError::Upstream { code: crate::error::SM_ERR, .. }));
+        assert!(matches!(
+            error,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            }
+        ));
         assert_eq!(input.len(), 2);
         assert!(input.iter().all(Option::is_none));
     }
@@ -1348,7 +1683,15 @@ mod tests {
         let call = |driver: &mut DependencyMerge, k: &mut Kernel, other: Option<Brep>| {
             let mut primary = Some(Brep::new());
             let mut other = other;
-            let result = non_manifold_boolean(k, driver, &mut primary, &mut other, &mut true, &mut 0, BooleanOperation::Union);
+            let result = non_manifold_boolean(
+                k,
+                driver,
+                &mut primary,
+                &mut other,
+                &mut true,
+                &mut 0,
+                BooleanOperation::Union,
+            );
             (result, primary.is_some(), other.is_some())
         };
         let (result, ..) = call(&mut DependencyMerge::default(), &mut k, Some(Brep::new()));
@@ -1361,10 +1704,20 @@ mod tests {
         let mut state = ManifoldState::default();
         state.other_components.push(Brep::new());
         state.intersection_loop_closed = false;
-        let mut driver = DependencyMerge::with_engine(MergeEngine { intersector, state, attributes: AttributeStore::default() });
+        let mut driver = DependencyMerge::with_engine(MergeEngine {
+            intersector,
+            state,
+            attributes: AttributeStore::default(),
+        });
         // merge_p4 checks both operands (NER) before touching either.
         let (result, ..) = call(&mut driver, &mut k, None);
-        assert!(matches!(result, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            result,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         // The union of two empty operands completes: the primary becomes the result.
         let (result, primary, other) = call(&mut driver, &mut k, Some(Brep::new()));
         assert!(matches!(result, Ok(Some(ref b)) if b.faces().is_empty()));
@@ -1383,30 +1736,65 @@ mod tests {
         let mut driver = DependencyMerge::default();
         let mut primary = Some(Brep::new());
         let mut other = Some(Brep::new());
-        driver.construct(&mut k, &mut primary, &mut other, 1e-3, 0.0, Some(&options)).unwrap();
+        driver
+            .construct(&mut k, &mut primary, &mut other, 1e-3, 0.0, Some(&options))
+            .unwrap();
         let engine = driver.engine().unwrap();
         assert_eq!(engine.intersector.merge.options, options);
         assert_eq!(engine.intersector.merge.manifold_boolean, Some(true));
-        assert_eq!(engine.intersector.merge.intersection_loop_closed, Some(true));
+        assert_eq!(
+            engine.intersector.merge.intersection_loop_closed,
+            Some(true)
+        );
         assert!(engine.state.intersection_loop_closed);
         // The constructed engine runs merge_p4's ManifoldBoolean to completion on the
         // empty operands.
-        let result = non_manifold_boolean(&mut k, &mut driver, &mut primary, &mut other, &mut true, &mut 0, BooleanOperation::Union);
+        let result = non_manifold_boolean(
+            &mut k,
+            &mut driver,
+            &mut primary,
+            &mut other,
+            &mut true,
+            &mut 0,
+            BooleanOperation::Union,
+        );
         assert!(result.is_ok(), "{result:?}");
         let mut none = None;
-        let error = DependencyMerge::default().construct(&mut k, &mut none, &mut other, 1e-3, 0.0, None).unwrap_err();
+        let error = DependencyMerge::default()
+            .construct(&mut k, &mut none, &mut other, 1e-3, 0.0, None)
+            .unwrap_err();
         assert!(matches!(error, SolidError::InvalidInput { .. }));
     }
     #[test]
     fn nonmanifold_restores_flag_on_failure_but_retains_lamina_mode() {
         let mut k = Kernel::default();
-        let mut driver = Trace { fail: true, ..Trace::default() };
+        let mut driver = Trace {
+            fail: true,
+            ..Trace::default()
+        };
         let mut manifold = true;
         let mut lamina = 3;
-        let error = non_manifold_boolean(&mut k, &mut driver, &mut Some(1), &mut Some(2), &mut manifold, &mut lamina, BooleanOperation::Difference)
-            .unwrap_err();
-        assert!(matches!(error, SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. }));
-        assert_eq!(driver.observed, Some((false, 1, BooleanOperation::Difference)));
+        let error = non_manifold_boolean(
+            &mut k,
+            &mut driver,
+            &mut Some(1),
+            &mut Some(2),
+            &mut manifold,
+            &mut lamina,
+            BooleanOperation::Difference,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
+        assert_eq!(
+            driver.observed,
+            Some((false, 1, BooleanOperation::Difference))
+        );
         assert!(manifold);
         assert_eq!(lamina, 1);
     }
@@ -1432,15 +1820,28 @@ mod tests {
         let mut k = Kernel::default();
         let mut breps = Vec::new();
         for (value, x) in [(0_i64, 0.0), (1, 20.0)] {
-            let mut b = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(x, 0.0, 0.0), 10.0, 10.0, 10.0).unwrap();
+            let mut b = crate::primitive::api_primitives::create_box(
+                &mut k,
+                crate::math::Point3::new(x, 0.0, 0.0),
+                10.0,
+                10.0,
+                10.0,
+            )
+            .unwrap();
             let entities: Vec<EntityRef> = bp::faces(&b, None)
                 .unwrap()
                 .into_iter()
                 .map(EntityRef::Face)
-                .chain(bp::edges(&b, None).unwrap().into_iter().map(EntityRef::Edge))
+                .chain(
+                    bp::edges(&b, None)
+                        .unwrap()
+                        .into_iter()
+                        .map(EntityRef::Edge),
+                )
                 .collect();
             for e in entities {
-                b.add_attribute(e, Attribute::long(7, value, Behavior::Copy)).unwrap();
+                b.add_attribute(e, Attribute::long(7, value, Behavior::Copy))
+                    .unwrap();
             }
             breps.push(b);
         }
@@ -1450,7 +1851,11 @@ mod tests {
         let edges = bp::edges(&result, None).unwrap();
         assert_eq!((faces.len(), edges.len()), (12, 24));
         let mut values = Vec::new();
-        for e in faces.into_iter().map(EntityRef::Face).chain(edges.into_iter().map(EntityRef::Edge)) {
+        for e in faces
+            .into_iter()
+            .map(EntityRef::Face)
+            .chain(edges.into_iter().map(EntityRef::Edge))
+        {
             let list = result.entity_attributes(e);
             assert_eq!(list.len(), 1, "{e:?}");
             values.push(list[0].1.long_value().unwrap());

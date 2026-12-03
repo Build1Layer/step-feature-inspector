@@ -52,7 +52,9 @@
 
 use crate::error::{NlibCode, Result, SolidError};
 use crate::nurbs::basis_basic::find_global_max;
-use crate::nurbs::bezier::{check_short_degree, elevate_degree as bez_elevate_degree, elevation_matrix};
+use crate::nurbs::bezier::{
+    check_short_degree, elevate_degree as bez_elevate_degree, elevation_matrix,
+};
 use crate::nurbs::crv_basic::Curve;
 use crate::nurbs::geom::dist_cpt_cpt_homo;
 use crate::nurbs::knots::{KnotVector, Side, MAX_DEGREE};
@@ -68,7 +70,10 @@ fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
 }
 
 fn oob(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (malformed curve or arguments)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (malformed curve or arguments)",
+    }
 }
 
 /// `usize` -> signed index.
@@ -84,13 +89,20 @@ fn ux(i: isize, op: &'static str) -> Result<usize> {
 /// `a[i]`.
 #[inline]
 fn get<T: Copy>(a: &[T], i: isize, op: &'static str) -> Result<T> {
-    usize::try_from(i).ok().and_then(|i| a.get(i)).copied().ok_or_else(|| oob(op))
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get(i))
+        .copied()
+        .ok_or_else(|| oob(op))
 }
 
 /// `a[i] = v`.
 #[inline]
 fn set<T>(a: &mut [T], i: isize, v: T, op: &'static str) -> Result<()> {
-    let slot = usize::try_from(i).ok().and_then(|i| a.get_mut(i)).ok_or_else(|| oob(op))?;
+    let slot = usize::try_from(i)
+        .ok()
+        .and_then(|i| a.get_mut(i))
+        .ok_or_else(|| oob(op))?;
     *slot = v;
     Ok(())
 }
@@ -167,7 +179,8 @@ impl Curve {
         for i in 1..=r {
             k = spn - p + i;
             for j in 0..=p - i - mlt {
-                let alf = (u - get(up, k + j, OP)?) / (get(up, spn + j + 1, OP)? - get(up, k + j, OP)?);
+                let alf =
+                    (u - get(up, k + j, OP)?) / (get(up, spn + j + 1, OP)? - get(up, k + j, OP)?);
                 let oma = 1.0 - alf;
                 let c = CPoint::combine2(alf, get(&rw, j + 1, OP)?, oma, get(&rw, j, OP)?);
                 set(&mut rw, j, c, OP)?;
@@ -257,7 +270,8 @@ impl Curve {
         for i in 1..=p - mlt {
             let k = spn - p + i;
             for j in 0..=p - i - mlt {
-                let alf = (u - get(uk, k + j, OP)?) / (get(uk, spn + j + 1, OP)? - get(uk, k + j, OP)?);
+                let alf =
+                    (u - get(uk, k + j, OP)?) / (get(uk, spn + j + 1, OP)? - get(uk, k + j, OP)?);
                 let oma = 1.0 - alf;
                 let c = CPoint::combine2(alf, get(&sw, j + 1, OP)?, oma, get(&sw, j, OP)?);
                 set(&mut sw, j, c, OP)?;
@@ -372,7 +386,12 @@ impl Curve {
                     let qw = &mut segs.get_mut(iqu).ok_or_else(|| oob(OP))?.0;
                     let mut j = p;
                     while j >= s {
-                        let c = CPoint::combine2(get(&alfs, j - s, OP)?, get(qw, j, OP)?, get(&omas, j - s, OP)?, get(qw, j - 1, OP)?);
+                        let c = CPoint::combine2(
+                            get(&alfs, j - s, OP)?,
+                            get(qw, j, OP)?,
+                            get(&omas, j - s, OP)?,
+                            get(qw, j - 1, OP)?,
+                        );
                         set(qw, j, c, OP)?;
                         j -= 1;
                     }
@@ -411,7 +430,9 @@ impl Curve {
             ie += 1;
         }
 
-        segs.into_iter().map(|(qw, uq)| curve(qw, pu, uq, OP)).collect()
+        segs.into_iter()
+            .map(|(qw, uq)| curve(qw, pu, uq, OP))
+            .collect()
     }
 
     /// Refines the curve with the non-decreasing interior knots `x`
@@ -671,7 +692,8 @@ impl Curve {
             while j - i > k {
                 alf = (get(&uq, i + p + 1, OP)? - get(&uq, i, OP)?) / (u - get(&uq, i, OP)?);
                 let oma = 1.0 - alf;
-                bet = (get(&uq, j + p - k + 1, OP)? - get(&uq, j - k, OP)?) / (get(&uq, j + p - k + 1, OP)? - u);
+                bet = (get(&uq, j + p - k + 1, OP)? - get(&uq, j - k, OP)?)
+                    / (get(&uq, j + p - k + 1, OP)? - u);
                 let omb = 1.0 - bet;
                 let c = CPoint::combine2(alf, get(&qw, i, OP)?, oma, get(&rw, ii - 1, OP)?);
                 set(&mut rw, ii, c, OP)?;
@@ -760,7 +782,10 @@ impl Curve {
 
         // If no knot was removed --> out.
         if k == 0 {
-            return Ok(KnotRemoval { curve: curve(qw, pu, uq, OP)?, removed: 0 });
+            return Ok(KnotRemoval {
+                curve: curve(qw, pu, uq, OP)?,
+                removed: 0,
+            });
         }
 
         // Shift down control points.
@@ -781,7 +806,10 @@ impl Curve {
 
         let mut out = curve(qw, pu, uq, OP)?;
         out.set_size_indices(ux(n - k, OP)?, pu, ux(m - k, OP)?)?;
-        Ok(KnotRemoval { curve: out, removed: ux(k, OP)? })
+        Ok(KnotRemoval {
+            curve: out,
+            removed: ux(k, OP)?,
+        })
     }
 
     /// The error bound of removing the knot `U[r]` (multiplicity `s`, `U[r] != U[r+1]`)
@@ -793,7 +821,13 @@ impl Curve {
 
     /// [`Curve::remove_knot_max_err`] of the curve with control points `pw`
     /// (`Pw[0..=n]`), knots `uk` (`U[0..=m]`) and degree `p`, without building it.
-    pub(crate) fn remove_knot_max_err_of(pw: &[CPoint], uk: &[f64], p: usize, r: usize, s: usize) -> Result<f64> {
+    pub(crate) fn remove_knot_max_err_of(
+        pw: &[CPoint],
+        uk: &[f64],
+        p: usize,
+        r: usize,
+        s: usize,
+    ) -> Result<f64> {
         const OP: &str = "nurbs::crv_tool::p1::Curve::remove_knot_max_err";
         check_short_degree(p, OP)?;
         let p = sx(p, OP)?;
@@ -830,7 +864,10 @@ impl Curve {
 
         // Compute error bound.
         if j - i < 0 {
-            Ok(dist_cpt_cpt_homo(get(&rw, ii - 1, OP)?, get(&rw, jj + 1, OP)?))
+            Ok(dist_cpt_cpt_homo(
+                get(&rw, ii - 1, OP)?,
+                get(&rw, jj + 1, OP)?,
+            ))
         } else {
             let alf = (ur - get(uk, i, OP)?) / (get(uk, i + p + 1, OP)? - get(uk, i, OP)?);
             let oma = 1.0 - alf;
@@ -940,7 +977,12 @@ impl Curve {
                     let s = mlt + j;
                     let mut k = p;
                     while k >= s {
-                        let c = CPoint::combine2(get(&alfs, k - s, OP)?, get(&bw, k, OP)?, get(&omas, k - s, OP)?, get(&bw, k - 1, OP)?);
+                        let c = CPoint::combine2(
+                            get(&alfs, k - s, OP)?,
+                            get(&bw, k, OP)?,
+                            get(&omas, k - s, OP)?,
+                            get(&bw, k - 1, OP)?,
+                        );
                         set(&mut bw, k, c, OP)?;
                         k -= 1;
                     }
@@ -964,19 +1006,31 @@ impl Curve {
                     let mut l = j - kind + 1;
                     while j - i > k {
                         if i < cind {
-                            let alf = (get(up, b, OP)? - get(&uq, i, OP)?) / (get(up, a, OP)? - get(&uq, i, OP)?);
+                            let alf = (get(up, b, OP)? - get(&uq, i, OP)?)
+                                / (get(up, a, OP)? - get(&uq, i, OP)?);
                             let oma = 1.0 - alf;
-                            let c = CPoint::combine2(alf, get(&qw, i, OP)?, oma, get(&qw, i - 1, OP)?);
+                            let c =
+                                CPoint::combine2(alf, get(&qw, i, OP)?, oma, get(&qw, i - 1, OP)?);
                             set(&mut qw, i, c, OP)?;
                         }
                         if j >= lbz {
                             if j - k <= kind - q + oldr {
                                 let gam = (get(up, b, OP)? - get(&uq, j - k, OP)?) / den;
                                 let omg = 1.0 - gam;
-                                let c = CPoint::combine2(gam, get(&dw, l, OP)?, omg, get(&dw, l + 1, OP)?);
+                                let c = CPoint::combine2(
+                                    gam,
+                                    get(&dw, l, OP)?,
+                                    omg,
+                                    get(&dw, l + 1, OP)?,
+                                );
                                 set(&mut dw, l, c, OP)?;
                             } else {
-                                let c = CPoint::combine2(bet, get(&dw, l, OP)?, omb, get(&dw, l + 1, OP)?);
+                                let c = CPoint::combine2(
+                                    bet,
+                                    get(&dw, l, OP)?,
+                                    omb,
+                                    get(&dw, l + 1, OP)?,
+                                );
                                 set(&mut dw, l, c, OP)?;
                             }
                         }
@@ -1033,7 +1087,13 @@ mod tests {
 
     /// Cubic with one interior knot at 0.5.
     fn cubic() -> Curve {
-        let pw = vec![pt(0.0, 0.0, 0.0), pt(1.0, 2.0, 0.0), pt(2.0, -1.0, 1.0), pt(3.0, 3.0, 0.5), pt(4.0, 0.0, 2.0)];
+        let pw = vec![
+            pt(0.0, 0.0, 0.0),
+            pt(1.0, 2.0, 0.0),
+            pt(2.0, -1.0, 1.0),
+            pt(3.0, 3.0, 0.5),
+            pt(4.0, 0.0, 2.0),
+        ];
         let u = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
         Curve::new(pw, 3, u).unwrap()
     }
@@ -1044,7 +1104,10 @@ mod tests {
         let q = c.insert_knot(0.25, 2).unwrap();
         assert_eq!(q.n(), 6);
         assert_eq!(q.m(), 10);
-        assert_eq!(q.knots(), &[0.0, 0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(
+            q.knots(),
+            &[0.0, 0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 1.0, 1.0, 1.0, 1.0]
+        );
         assert_eq!(q.cpts()[0], c.cpts()[0]);
         assert_eq!(q.cpts()[6], c.cpts()[4]);
     }
@@ -1052,7 +1115,15 @@ mod tests {
     #[test]
     fn insert_knot_errors() {
         let c = cubic();
-        let par = |e: SolidError| matches!(e, SolidError::Nlib { code: NlibCode::Parameter, .. });
+        let par = |e: SolidError| {
+            matches!(
+                e,
+                SolidError::Nlib {
+                    code: NlibCode::Parameter,
+                    ..
+                }
+            )
+        };
         assert!(par(c.insert_knot(0.0, 1).unwrap_err()));
         assert!(par(c.insert_knot(1.0, 1).unwrap_err()));
         assert!(par(c.insert_knot(0.5, 3).unwrap_err()));
@@ -1112,7 +1183,13 @@ mod tests {
         let (l, _) = c.split(0.5 + 1e-9).unwrap();
         assert_eq!(l.knots().last(), Some(&0.5));
         assert!(c.split(1.0).is_err());
-        assert!(matches!(c.extract_seg(0.5, 0.5), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            c.extract_seg(0.5, 0.5),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1135,7 +1212,13 @@ mod tests {
         for (x, y) in a.cpts().iter().zip(b.cpts()) {
             assert!((x.x - y.x).abs() < 1e-12 && (x.y - y.y).abs() < 1e-12);
         }
-        assert!(matches!(c.refine(&[]), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            c.refine(&[]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1144,11 +1227,20 @@ mod tests {
         let e = c.elevate_degree(1).unwrap();
         assert_eq!(e.degree(), 4);
         assert_eq!(e.n(), 6);
-        assert_eq!(e.knots(), &[0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(
+            e.knots(),
+            &[0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0]
+        );
         assert_eq!(e.cpts().first(), c.cpts().first());
         assert_eq!(e.cpts().last(), c.cpts().last());
         assert_eq!(c.elevate_degree(0).unwrap(), c);
-        assert!(matches!(c.elevate_degree(15), Err(SolidError::Nlib { code: NlibCode::Degree, .. })));
+        assert!(matches!(
+            c.elevate_degree(15),
+            Err(SolidError::Nlib {
+                code: NlibCode::Degree,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1178,7 +1270,9 @@ mod tests {
     /// reports `InvalidInput` (upstream writes past `UQ`).
     #[test]
     fn extract_seg_over_skipped_tiny_span_is_invalid_input() {
-        let pw: Vec<CPoint> = (0..6).map(|i| CPoint::new(1.5 * f64::from(i), 0.0, 0.0, NOW)).collect();
+        let pw: Vec<CPoint> = (0..6)
+            .map(|i| CPoint::new(1.5 * f64::from(i), 0.0, 0.0, NOW))
+            .collect();
         let u = vec![0.0, 0.0, 0.0, 0.0, 1e-300, 6.0, 9.0, 9.0, 9.0, 9.0];
         let c = Curve::new(pw, 3, u).unwrap();
         let r = c.extract_seg(0.0, 1e-300);

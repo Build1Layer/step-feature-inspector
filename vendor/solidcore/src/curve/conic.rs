@@ -171,7 +171,15 @@ impl Conic {
     /// A conic of `conic_type` with constants `a`, `b`, unrotated at the origin.
     #[must_use]
     pub const fn new(conic_type: ConicType, a: f64, b: f64) -> Self {
-        Self { kind: conic_type, a, b, origin: Vec2::new(0.0, 0.0), theta_rad: 0.0, sin_theta: 0.0, cos_theta: 1.0 }
+        Self {
+            kind: conic_type,
+            a,
+            b,
+            origin: Vec2::new(0.0, 0.0),
+            theta_rad: 0.0,
+            sin_theta: 0.0,
+            cos_theta: 1.0,
+        }
     }
 
     /// The empty conic built for reading (`SmConic()`): unknown type, every value
@@ -256,7 +264,10 @@ impl Conic {
     /// 2]`.
     #[must_use]
     pub fn calculate_continuities(&self) -> (ContinuityType, Vec<ContinuityType>) {
-        (ContinuityType::CInfinity, vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous])
+        (
+            ContinuityType::CInfinity,
+            vec![ContinuityType::Discontinuous, ContinuityType::Discontinuous],
+        )
     }
 
     /// The natural interval (`GetNaturalInterval`): `[-999, 999]` for parabolas and
@@ -307,8 +318,18 @@ impl Conic {
     ///
     /// `SM_ERR` for `num_derivs > 2` (upstream also fills the first three
     /// vectors).
-    pub fn evaluate(&self, param: f64, num_derivs: usize, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
-        self.evaluate_with_fixes(param, num_derivs, non_zero_tangents, &UpstreamFixes::default())
+    pub fn evaluate(
+        &self,
+        param: f64,
+        num_derivs: usize,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
+        self.evaluate_with_fixes(
+            param,
+            num_derivs,
+            non_zero_tangents,
+            &UpstreamFixes::default(),
+        )
     }
 
     /// Position and the first `num_derivs` derivatives at `param` (`Evaluate`),
@@ -326,7 +347,13 @@ impl Conic {
     ///
     /// `SM_ERR` for `num_derivs > 2` (upstream also fills the first three
     /// vectors).
-    pub fn evaluate_with_fixes(&self, param: f64, num_derivs: usize, non_zero_tangents: bool, fixes: &UpstreamFixes) -> Result<Vec<Vec3>> {
+    pub fn evaluate_with_fixes(
+        &self,
+        param: f64,
+        num_derivs: usize,
+        non_zero_tangents: bool,
+        fixes: &UpstreamFixes,
+    ) -> Result<Vec<Vec3>> {
         // At most three slots: `num_derivs > 2` is `SM_ERR` below, so a huge caller
         // order must not size the allocation.
         let mut out = vec![Vec3::UNDEF; num_derivs.min(2) + 1];
@@ -359,7 +386,8 @@ impl Conic {
                 let denom_prim = 4.0 * t + 4.0 * t * t_sq;
                 if num_derivs > 1 {
                     sec.x = sign * self.a * (-4.0 * denom + 4.0 * t * denom_prim) / denom_sq;
-                    sec.y = sign * self.b * (-4.0 * t * denom - (2.0 - 2.0 * t_sq) * denom_prim) / denom_sq;
+                    sec.y = sign * self.b * (-4.0 * t * denom - (2.0 - 2.0 * t_sq) * denom_prim)
+                        / denom_sq;
                 }
             }
             ConicType::Hyperbola => {
@@ -393,9 +421,17 @@ impl Conic {
         }
 
         if self.theta_rad != 0.0 {
-            tan = Vec3::new(tan.x * self.cos_theta + tan.y * self.sin_theta, tan.y * self.cos_theta - tan.x * self.sin_theta, 0.0);
+            tan = Vec3::new(
+                tan.x * self.cos_theta + tan.y * self.sin_theta,
+                tan.y * self.cos_theta - tan.x * self.sin_theta,
+                0.0,
+            );
             if num_derivs > 1 {
-                sec = Vec3::new(sec.x * self.cos_theta + sec.y * self.sin_theta, sec.y * self.cos_theta - sec.x * self.sin_theta, 0.0);
+                sec = Vec3::new(
+                    sec.x * self.cos_theta + sec.y * self.sin_theta,
+                    sec.y * self.cos_theta - sec.x * self.sin_theta,
+                    0.0,
+                );
             }
         }
 
@@ -421,7 +457,11 @@ impl Conic {
                 // cannot be reached. Fix the zero 1st derivative function here; by
                 // default (WR-27) the 2nd derivative slot still holds the caller's
                 // fresh value (`Vec3::UNDEF`), whereas the opt-in fix uses `sec`.
-                let second = if fixes.conic_evaluate_uses_computed_second_deriv { sec } else { out.get(2).copied().unwrap_or(Vec3::UNDEF) };
+                let second = if fixes.conic_evaluate_uses_computed_second_deriv {
+                    sec
+                } else {
+                    out.get(2).copied().unwrap_or(Vec3::UNDEF)
+                };
                 let len = second.length();
                 if len > new_len {
                     let mut fixed = (new_len / len) * second;
@@ -488,7 +528,11 @@ impl Conic {
         }
 
         if self.theta_rad != 0.0 {
-            p = Vec3::new(p.x * self.cos_theta + p.y * self.sin_theta, p.y * self.cos_theta - p.x * self.sin_theta, 0.0);
+            p = Vec3::new(
+                p.x * self.cos_theta + p.y * self.sin_theta,
+                p.y * self.cos_theta - p.x * self.sin_theta,
+                0.0,
+            );
         }
         if self.origin.x != 0.0 || self.origin.y != 0.0 {
             p += Vec3::from(self.origin);
@@ -583,7 +627,10 @@ impl Conic {
     pub fn intersect_implicit_conic(&self, coeff: &[f64; 6]) -> Result<Vec<f64>> {
         let [ca, cb, cc, cd, ce, cf] = *coeff; // x^2, xy, y^2, x, y, constant
         if self.kind == ConicType::Unknown {
-            return Err(SolidError::InvalidInput { operation: OP_INTERSECT_IMPLICIT, reason: "unknown conic type" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_INTERSECT_IMPLICIT,
+                reason: "unknown conic type",
+            });
         }
         let mut results = Vec::new();
 
@@ -616,8 +663,16 @@ impl Conic {
                     2.0 * (cb * a * b - ce * b),
                     ca * a_sq - cd * a + cf,
                 ],
-                ConicType::Parabola => [ca * a_sq, 2.0 * (cb * a_sq), 4.0 * cc * a_sq + cd * a, 2.0 * ce * a, cf],
-                ConicType::Line | ConicType::Unknown => [cc * a_sq + ce * a + cf, cb * a + cd, ca, 0.0, 0.0],
+                ConicType::Parabola => [
+                    ca * a_sq,
+                    2.0 * (cb * a_sq),
+                    4.0 * cc * a_sq + cd * a,
+                    2.0 * ce * a,
+                    cf,
+                ],
+                ConicType::Line | ConicType::Unknown => {
+                    [cc * a_sq + ce * a + cf, cb * a + cd, ca, 0.0, 0.0]
+                }
             };
             let sols = solve_quartic(&q, EFF_ZERO);
             for &sol in sols.iter() {
@@ -664,7 +719,11 @@ impl Conic {
     /// # Errors
     ///
     /// Those of [`Conic::intersect_implicit_conic`].
-    pub fn intersect_conic(&self, other: &Self, distance_tol: f64) -> Result<Vec<ConicIntersection>> {
+    pub fn intersect_conic(
+        &self,
+        other: &Self,
+        distance_tol: f64,
+    ) -> Result<Vec<ConicIntersection>> {
         let mut solutions = Vec::new();
         let mut tmp = Self::new(other.kind, other.a, other.b);
         tmp.transform_2d(-other.theta_rad, other.origin);
@@ -685,7 +744,11 @@ impl Conic {
             if dist > distance_tol {
                 continue;
             }
-            solutions.push(ConicIntersection { param, other_param: param2, distance: dist });
+            solutions.push(ConicIntersection {
+                param,
+                other_param: param2,
+                distance: dist,
+            });
         }
 
         Ok(solutions)
@@ -778,7 +841,10 @@ impl Conic {
         self.theta_rad -= ccw_rotation_rad;
         let cos = (-ccw_rotation_rad).cos();
         let sin = (-ccw_rotation_rad).sin();
-        let tmp = Vec2::new(self.origin.x * cos + self.origin.y * sin, self.origin.y * cos - self.origin.x * sin);
+        let tmp = Vec2::new(
+            self.origin.x * cos + self.origin.y * sin,
+            self.origin.y * cos - self.origin.x * sin,
+        );
         self.origin = tmp + translation;
         self.cos_theta = self.theta_rad.cos();
         self.sin_theta = self.theta_rad.sin();
@@ -803,7 +869,12 @@ impl Conic {
         if db.file_type() == FileType::Ascii {
             conic_type = db.in_stream_mut().and_then(InputStream::extract_ulong);
             db.go_to_next_line();
-            for vals in [&mut [&mut a][..], &mut [&mut b][..], &mut [&mut orig_x, &mut orig_y][..], &mut [&mut theta_rad][..]] {
+            for vals in [
+                &mut [&mut a][..],
+                &mut [&mut b][..],
+                &mut [&mut orig_x, &mut orig_y][..],
+                &mut [&mut theta_rad][..],
+            ] {
                 if let Some(s) = db.in_stream_mut() {
                     for v in vals.iter_mut() {
                         if let Some(x) = s.extract_double() {
@@ -822,7 +893,10 @@ impl Conic {
             theta_rad = db.read_double()?;
         }
         let Some(code) = conic_type else {
-            return Err(SolidError::InvalidInput { operation: OP_READ, reason: "conic type not read" });
+            return Err(SolidError::InvalidInput {
+                operation: OP_READ,
+                reason: "conic type not read",
+            });
         };
 
         // load obj
@@ -902,7 +976,12 @@ mod tests {
         let k = c.compute_implicit_equation();
         for t in [-0.5, 0.0, 0.3, 0.8] {
             let p = c.evaluate_point(t);
-            let f = k[0] * p.x * p.x + k[1] * p.x * p.y + k[2] * p.y * p.y + k[3] * p.x + k[4] * p.y + k[5];
+            let f = k[0] * p.x * p.x
+                + k[1] * p.x * p.y
+                + k[2] * p.y * p.y
+                + k[3] * p.x
+                + k[4] * p.y
+                + k[5];
             assert!(f.abs() < 1e-9, "{t}: {f}");
         }
     }
@@ -916,7 +995,9 @@ mod tests {
             let u = c.invert_point_on_conic(p).unwrap();
             assert!((u - t).abs() < 1e-9, "{t} -> {u}");
         }
-        assert!(c.invert_point_on_conic(Vec3::new(10.0, 10.0, 0.0)).is_none());
+        assert!(c
+            .invert_point_on_conic(Vec3::new(10.0, 10.0, 0.0))
+            .is_none());
     }
 
     #[test]
@@ -986,7 +1067,10 @@ mod tests {
     #[test]
     fn wr27_zero_and_tiny_tangent_ellipse_uses_computed_second_deriv() {
         let fixes_off = UpstreamFixes::default();
-        let fixes_on = UpstreamFixes { conic_evaluate_uses_computed_second_deriv: true, ..Default::default() };
+        let fixes_on = UpstreamFixes {
+            conic_evaluate_uses_computed_second_deriv: true,
+            ..Default::default()
+        };
 
         // Flat horizontal ellipse (a = 2, b = 0): natural interval [-1, 3], mid = 1.
         // At param = 0 (< mid): pos = (2, 0, 0), tan = (0, 0, 0), sec = (-8, 0, 0).
@@ -1060,7 +1144,9 @@ mod tests {
         assert!(h0_fix[1].x > 0.0 && (h0_fix[1].length() - h_len).abs() <= 1.0e-27);
 
         // Above mid (param = 1e-15 > 0): |tan| = 8e-15 < 3.3e-12, negated to -X.
-        let hp_fix = hyp.evaluate_with_fixes(1.0e-15, 2, true, &k_fix.fixes).unwrap();
+        let hp_fix = hyp
+            .evaluate_with_fixes(1.0e-15, 2, true, &k_fix.fixes)
+            .unwrap();
         assert!(hp_fix[1].x < 0.0);
 
         // Rotated & translated degenerate ellipse dispatched via Curve and CurveEvaluate.
@@ -1082,25 +1168,34 @@ mod tests {
         assert!(c_fix[1].dot(c_fix[2]) > 0.0);
 
         let mut buf = [Vec3::new(99.0, -77.0, 55.0); 3];
-        crv.evaluate_into(&k_def, 0.0, false, true, &mut buf).unwrap();
+        crv.evaluate_into(&k_def, 0.0, false, true, &mut buf)
+            .unwrap();
         assert_eq!(buf.as_slice(), c_def.as_slice());
 
         buf = [Vec3::new(99.0, -77.0, 55.0); 3];
-        crv.evaluate_into(&k_fix, 0.0, false, true, &mut buf).unwrap();
+        crv.evaluate_into(&k_fix, 0.0, false, true, &mut buf)
+            .unwrap();
         assert_eq!(buf.as_slice(), c_fix.as_slice());
 
         // Totally collapsed conic (sec == 0): len > new_len is false in both modes (no NaN).
         let zero_conic = Conic::new(ConicType::Ellipse, 0.0, 0.0);
         assert_eq!(
-            zero_conic.evaluate_with_fixes(0.0, 2, true, &k_def.fixes).unwrap(),
-            zero_conic.evaluate_with_fixes(0.0, 2, true, &k_fix.fixes).unwrap()
+            zero_conic
+                .evaluate_with_fixes(0.0, 2, true, &k_def.fixes)
+                .unwrap(),
+            zero_conic
+                .evaluate_with_fixes(0.0, 2, true, &k_fix.fixes)
+                .unwrap()
         );
     }
 
     #[test]
     fn wr27_non_degenerate_and_other_deriv_orders_identical() {
         let fixes_off = UpstreamFixes::default();
-        let fixes_on = UpstreamFixes { conic_evaluate_uses_computed_second_deriv: true, ..Default::default() };
+        let fixes_on = UpstreamFixes {
+            conic_evaluate_uses_computed_second_deriv: true,
+            ..Default::default()
+        };
 
         let mut ellipse = Conic::new(ConicType::Ellipse, 2.0, 1.0);
         ellipse.transform_2d(0.35, Vec2::new(1.5, -0.5));
@@ -1116,11 +1211,15 @@ mod tests {
                 for nzt in [false, true] {
                     for d in [0, 1, 2] {
                         assert_eq!(
-                            conic.evaluate_with_fixes(param, d, nzt, &fixes_off).unwrap(),
+                            conic
+                                .evaluate_with_fixes(param, d, nzt, &fixes_off)
+                                .unwrap(),
                             conic.evaluate_with_fixes(param, d, nzt, &fixes_on).unwrap(),
                         );
                     }
-                    assert!(conic.evaluate_with_fixes(param, 3, nzt, &fixes_off).is_err());
+                    assert!(conic
+                        .evaluate_with_fixes(param, 3, nzt, &fixes_off)
+                        .is_err());
                     assert!(conic.evaluate_with_fixes(param, 3, nzt, &fixes_on).is_err());
                 }
             }
@@ -1131,12 +1230,20 @@ mod tests {
         for param in [0.0, 2.0] {
             for d in [0, 1] {
                 assert_eq!(
-                    degen.evaluate_with_fixes(param, d, true, &fixes_off).unwrap(),
-                    degen.evaluate_with_fixes(param, d, true, &fixes_on).unwrap(),
+                    degen
+                        .evaluate_with_fixes(param, d, true, &fixes_off)
+                        .unwrap(),
+                    degen
+                        .evaluate_with_fixes(param, d, true, &fixes_on)
+                        .unwrap(),
                 );
             }
-            let err_off = degen.evaluate_with_fixes(param, 3, true, &fixes_off).unwrap_err();
-            let err_on = degen.evaluate_with_fixes(param, 3, true, &fixes_on).unwrap_err();
+            let err_off = degen
+                .evaluate_with_fixes(param, 3, true, &fixes_off)
+                .unwrap_err();
+            let err_on = degen
+                .evaluate_with_fixes(param, 3, true, &fixes_on)
+                .unwrap_err();
             assert_eq!(format!("{err_off:?}"), format!("{err_on:?}"));
         }
     }

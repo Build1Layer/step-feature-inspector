@@ -123,11 +123,17 @@ use crate::nurbs::crv_offset::OffsetParam;
 use crate::nurbs::crv_tool::p2::make_compatible as make_curves_compatible;
 use crate::nurbs::geom::Rectangle;
 use crate::nurbs::knots::{Side, MAX_DEGREE};
-use crate::nurbs::math::{combine2_pts, power_basis_srf_eval_pts, srf_power_basis_eval_derivs, CPoint};
+use crate::nurbs::math::{
+    combine2_pts, power_basis_srf_eval_pts, srf_power_basis_eval_derivs, CPoint,
+};
 use crate::nurbs::srf_adv::p1::eval_pt_derivs_unbounded;
-use crate::nurbs::srf_adv::p3::{create_swung_srf, create_trans_sweep_srf, extend_by_param_dist, ExtendContinuity};
+use crate::nurbs::srf_adv::p3::{
+    create_swung_srf, create_trans_sweep_srf, extend_by_param_dist, ExtendContinuity,
+};
 use crate::nurbs::srf_adv::p4::create_coons_srf as bilinear_coons_srf;
-use crate::nurbs::srf_adv::p6::{create_sweep_scale_traced, fill_n_sided_hole_with, SweepScaleOptions, SweepTrace};
+use crate::nurbs::srf_adv::p6::{
+    create_sweep_scale_traced, fill_n_sided_hole_with, SweepScaleOptions, SweepTrace,
+};
 use crate::nurbs::srf_basic::{size_arrays, Direction, Surface, SurfaceIndices};
 use crate::nurbs::srf_common::ruled_srf;
 use crate::nurbs::srf_tool::p3::{join, make_compatible as make_surfaces_compatible};
@@ -136,7 +142,8 @@ use crate::nurbs::srf_tool::p4::make_compatible_uv;
 const OP_BUILD_CURVE: &str = "nurbs::b_spline_surface_n_lib::p1::build_nlib_curve";
 const OP_NLIB_CURVE: &str = "nurbs::b_spline_surface_n_lib::p1::create_nlib_curve";
 const OP_NLIB_SURFACE: &str = "nurbs::b_spline_surface_n_lib::p1::create_nlib_surface";
-const OP_OFFSET: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::approximate_offset_surface";
+const OP_OFFSET: &str =
+    "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::approximate_offset_surface";
 const OP_NONRAT: &str = "nurbs::b_spline_surface_n_lib::p1::create_non_rational_curve";
 const OP_COONS_SRF: &str = "nurbs::b_spline_surface_n_lib::p1::create_coons_srf";
 const OP_COONS: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::create_coons_patch";
@@ -146,7 +153,8 @@ const OP_RULED: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::creat
 const OP_MAKE_KNOTS: &str = "nurbs::b_spline_surface_n_lib::p1::make_knots";
 const OP_SWEEP: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::create_sweep_surface";
 const OP_SWUNG: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::create_swung_surface";
-const OP_EXT_EVAL: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::evaluate_point_on_extended_surface";
+const OP_EXT_EVAL: &str =
+    "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::evaluate_point_on_extended_surface";
 const OP_REPARAM: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::reparameterize";
 const OP_REVERSE: &str = "nurbs::b_spline_surface_n_lib::p1::BSplineSurface::reverse";
 const OP_TRIM_BOUNDS: &str = "nurbs::b_spline_surface_n_lib::p1::check_trim_boundaries";
@@ -171,12 +179,18 @@ fn nl_dir(param: SurfParamType) -> Direction {
 /// The NURB of `curve` (`GetOrCreateGwNurbPointer`, which cannot make one for a plain
 /// B-spline; upstream then dereferences `NULL`).
 fn curve_nurb<'a>(curve: &'a BSplineCurve, operation: &'static str) -> Result<&'a Curve> {
-    curve.nurb.as_ref().ok_or_else(|| SolidError::sm_err(operation))
+    curve
+        .nurb
+        .as_ref()
+        .ok_or_else(|| SolidError::sm_err(operation))
 }
 
 /// The NURB of `surface` (`GetOrCreateGwNurbPointer`; `NULL` dereferenced upstream).
 fn surface_nurb<'a>(surface: &'a BSplineSurface, operation: &'static str) -> Result<&'a Surface> {
-    surface.nurb.as_ref().ok_or_else(|| SolidError::sm_err(operation))
+    surface
+        .nurb
+        .as_ref()
+        .ok_or_else(|| SolidError::sm_err(operation))
 }
 
 // ---- unported SmSurface methods ------------------------------------------------------
@@ -208,7 +222,9 @@ fn drop_curve<O: crate::geom::solution_array::SolutionObject>(
 
     let curve = AnyCurve::from(curve.clone());
     let out = match context {
-        Some(context) => srf.drop_curve_with_context::<O>(k, domain, &curve, interval, approx_tol, true, None, true, context)?,
+        Some(context) => srf.drop_curve_with_context::<O>(
+            k, domain, &curve, interval, approx_tol, true, None, true, context,
+        )?,
         None => srf.drop_curve::<O>(k, domain, &curve, interval, approx_tol, true, None, true)?,
     };
     // the drop gives `SmBSplineCurve`s (for a plane a UV `SmLine` or B-spline)
@@ -291,14 +307,23 @@ pub enum CoonsWarning {
 /// `N_CrvDerivs(cur, u, NL_LEFT, 1, CD)`, `CD[1]`.
 fn deriv1(cur: &Curve, u: f64) -> Result<Vec3> {
     let cd = cur.derivs(u, Side::Left, 1)?;
-    cd.get(1).copied().ok_or_else(|| invalid(OP_COONS_SRF, "missing derivative"))
+    cd.get(1)
+        .copied()
+        .ok_or_else(|| invalid(OP_COONS_SRF, "missing derivative"))
 }
 
 /// Checks a cross-boundary derivative `der` against the boundary derivatives `cd1` at
 /// its start `t0` and `cd2` at its end `t1`; rescales it linearly by the magnitude
 /// ratios when either misses by more than `mtol` (upstream's four "Check ..."
 /// blocks). Returns `true` when it still misses after rescaling.
-fn match_cross_derivative(der: &mut Curve, t0: f64, t1: f64, cd1: Vec3, cd2: Vec3, mtol: f64) -> Result<bool> {
+fn match_cross_derivative(
+    der: &mut Curve,
+    t0: f64,
+    t1: f64,
+    cd1: Vec3,
+    cd2: Vec3,
+    mtol: f64,
+) -> Result<bool> {
     let mut tan_val1 = der.eval(t0, Side::Left)?;
     let mut tan_val2 = der.eval(t1, Side::Left)?;
 
@@ -357,7 +382,12 @@ pub const COONS_FACE_TOP: u32 = 8;
 /// (`(u_bit, u_twist)`, its bit and twist) and a v side (`(v_bit, v_twist)`) when
 /// exactly one of them lies on a face of the body (`face_sides`): the other (the
 /// blend's) side's twist. Otherwise `t` is left as it is.
-fn face_side_twist(face_sides: u32, (u_bit, u_twist): (u32, Vec3), (v_bit, v_twist): (u32, Vec3), t: &mut Vec3) {
+fn face_side_twist(
+    face_sides: u32,
+    (u_bit, u_twist): (u32, Vec3),
+    (v_bit, v_twist): (u32, Vec3),
+    t: &mut Vec3,
+) {
     let u_face = (face_sides & u_bit) != 0;
     let v_face = (face_sides & v_bit) != 0;
     if u_face && !v_face {
@@ -381,7 +411,10 @@ fn twist(cd1: Vec3, cd2: Vec3, twist_tol: f64, warning: &mut CoonsWarning) -> Ve
 
 /// `cur[i]`'s control point `j`.
 fn cpt_of(cur: &Curve, j: usize) -> Result<CPoint> {
-    cur.cpts().get(j).copied().ok_or_else(|| invalid(OP_COONS_SRF, "control point index out of range"))
+    cur.cpts()
+        .get(j)
+        .copied()
+        .ok_or_else(|| invalid(OP_COONS_SRF, "control point index out of range"))
 }
 
 /// Writes `pw` into `sur[i][j]`.
@@ -419,13 +452,20 @@ fn bezier_knots() -> Vec<f64> {
 /// `NL_INP_ERR` for a rational curve; the errors of the compatibility, evaluation,
 /// rescaling and surface compatibility routines; `InvalidInput` for curves whose
 /// control point counts do not match after the compatibility step.
-pub fn create_coons_srf(mtol: f64, lr: &mut [Curve; 4], bt: &mut [Curve; 4], face_sides: u32) -> Result<(Surface, CoonsWarning)> {
+pub fn create_coons_srf(
+    mtol: f64,
+    lr: &mut [Curve; 4],
+    bt: &mut [Curve; 4],
+    face_sides: u32,
+) -> Result<(Surface, CoonsWarning)> {
     const OP: &str = OP_COONS_SRF;
     let twist_tol = mtol * 1.0e4;
     let mut warning = CoonsWarning::None;
 
     // Check rationality and initialize constants
-    for c in [&lr[0], &lr[1], &bt[0], &bt[1], &lr[2], &lr[3], &bt[2], &bt[3]] {
+    for c in [
+        &lr[0], &lr[1], &bt[0], &bt[1], &lr[2], &lr[3], &bt[2], &bt[3],
+    ] {
         if c.is_rational() {
             return Err(SolidError::nlib(OP, crate::error::NlibCode::Input));
         }
@@ -487,19 +527,39 @@ pub fn create_coons_srf(mtol: f64, lr: &mut [Curve; 4], bt: &mut [Curve; 4], fac
     let (cd1, cd2) = (deriv1(&lr[2], v0)?, deriv1(&bt[2], u0)?);
     let mut t00 = twist(cd1, cd2, twist_tol, &mut warning);
     // left: CD1, bottom: CD2
-    face_side_twist(face_sides, (COONS_FACE_LEFT, cd1), (COONS_FACE_BOTTOM, cd2), &mut t00);
+    face_side_twist(
+        face_sides,
+        (COONS_FACE_LEFT, cd1),
+        (COONS_FACE_BOTTOM, cd2),
+        &mut t00,
+    );
     let (cd1, cd2) = (deriv1(&bt[2], ur)?, deriv1(&lr[3], v0)?);
     let mut t10 = twist(cd1, cd2, twist_tol, &mut warning);
     // bottom: CD1, right: CD2
-    face_side_twist(face_sides, (COONS_FACE_RIGHT, cd2), (COONS_FACE_BOTTOM, cd1), &mut t10);
+    face_side_twist(
+        face_sides,
+        (COONS_FACE_RIGHT, cd2),
+        (COONS_FACE_BOTTOM, cd1),
+        &mut t10,
+    );
     let (cd1, cd2) = (deriv1(&lr[3], vs)?, deriv1(&bt[3], ur)?);
     let mut t11 = twist(cd1, cd2, twist_tol, &mut warning);
     // right: CD1, top: CD2
-    face_side_twist(face_sides, (COONS_FACE_RIGHT, cd1), (COONS_FACE_TOP, cd2), &mut t11);
+    face_side_twist(
+        face_sides,
+        (COONS_FACE_RIGHT, cd1),
+        (COONS_FACE_TOP, cd2),
+        &mut t11,
+    );
     let (cd1, cd2) = (deriv1(&bt[3], u0)?, deriv1(&lr[2], vs)?);
     let mut t01 = twist(cd1, cd2, twist_tol, &mut warning);
     // top: CD1, left: CD2
-    face_side_twist(face_sides, (COONS_FACE_LEFT, cd2), (COONS_FACE_TOP, cd1), &mut t01);
+    face_side_twist(
+        face_sides,
+        (COONS_FACE_LEFT, cd2),
+        (COONS_FACE_TOP, cd1),
+        &mut t01,
+    );
 
     // ---- Compute the various surfaces ----
 
@@ -508,11 +568,41 @@ pub fn create_coons_srf(mtol: f64, lr: &mut [Curve; 4], bt: &mut [Curve; 4], fac
     let (n, p, r, ua) = (bt[0].n(), bt[0].degree(), bt[0].m(), bt[0].knots().to_vec());
 
     let mut sur_u: Option<Surface> = None;
-    size_arrays(&mut sur_u, SurfaceIndices { n: 3, m, p: 3, q, r: 7, s })?;
+    size_arrays(
+        &mut sur_u,
+        SurfaceIndices {
+            n: 3,
+            m,
+            p: 3,
+            q,
+            r: 7,
+            s,
+        },
+    )?;
     let mut sur_v: Option<Surface> = None;
-    size_arrays(&mut sur_v, SurfaceIndices { n, m: 3, p, q: 3, r, s: 7 })?;
+    size_arrays(
+        &mut sur_v,
+        SurfaceIndices {
+            n,
+            m: 3,
+            p,
+            q: 3,
+            r,
+            s: 7,
+        },
+    )?;
     let mut sur_t: Option<Surface> = None;
-    size_arrays(&mut sur_t, SurfaceIndices { n: 3, m: 3, p: 3, q: 3, r: 7, s: 7 })?;
+    size_arrays(
+        &mut sur_t,
+        SurfaceIndices {
+            n: 3,
+            m: 3,
+            p: 3,
+            q: 3,
+            r: 7,
+            s: 7,
+        },
+    )?;
     let (Some(mut sur_u), Some(mut sur_v), Some(mut sur_t)) = (sur_u, sur_v, sur_t) else {
         return Err(invalid(OP, "surface not sized"));
     };
@@ -577,13 +667,49 @@ pub fn create_coons_srf(mtol: f64, lr: &mut [Curve; 4], bt: &mut [Curve; 4], fac
     let t11w = CPoint::from_point(t11);
     let tw = |s: &Surface, i: usize, j: usize| s.cpt(i, j);
 
-    let c11 = CPoint::combine4(one_9, t00w, 1.0, tw(&sur_t, 1, 0)?, 1.0, tw(&sur_t, 0, 1)?, -1.0, tw(&sur_t, 0, 0)?);
+    let c11 = CPoint::combine4(
+        one_9,
+        t00w,
+        1.0,
+        tw(&sur_t, 1, 0)?,
+        1.0,
+        tw(&sur_t, 0, 1)?,
+        -1.0,
+        tw(&sur_t, 0, 0)?,
+    );
     put(&mut sur_t, 1, 1, c11)?;
-    let c21 = CPoint::combine4(-one_9, t10w, 1.0, tw(&sur_t, 3, 1)?, 1.0, tw(&sur_t, 2, 0)?, -1.0, tw(&sur_t, 3, 0)?);
+    let c21 = CPoint::combine4(
+        -one_9,
+        t10w,
+        1.0,
+        tw(&sur_t, 3, 1)?,
+        1.0,
+        tw(&sur_t, 2, 0)?,
+        -1.0,
+        tw(&sur_t, 3, 0)?,
+    );
     put(&mut sur_t, 2, 1, c21)?;
-    let c12 = CPoint::combine4(-one_9, t01w, 1.0, tw(&sur_t, 1, 3)?, 1.0, tw(&sur_t, 0, 2)?, -1.0, tw(&sur_t, 0, 3)?);
+    let c12 = CPoint::combine4(
+        -one_9,
+        t01w,
+        1.0,
+        tw(&sur_t, 1, 3)?,
+        1.0,
+        tw(&sur_t, 0, 2)?,
+        -1.0,
+        tw(&sur_t, 0, 3)?,
+    );
     put(&mut sur_t, 1, 2, c12)?;
-    let c22 = CPoint::combine4(one_9, t11w, 1.0, tw(&sur_t, 2, 3)?, 1.0, tw(&sur_t, 3, 2)?, -1.0, tw(&sur_t, 3, 3)?);
+    let c22 = CPoint::combine4(
+        one_9,
+        t11w,
+        1.0,
+        tw(&sur_t, 2, 3)?,
+        1.0,
+        tw(&sur_t, 3, 2)?,
+        -1.0,
+        tw(&sur_t, 3, 3)?,
+    );
     put(&mut sur_t, 2, 2, c22)?;
 
     for (dst, src) in sur_t.u_knots_mut().iter_mut().zip(bezier_knots()) {
@@ -604,7 +730,13 @@ pub fn create_coons_srf(mtol: f64, lr: &mut [Curve; 4], bt: &mut [Curve; 4], fac
     let sur = size_arrays(&mut out, idx)?;
     for i in 0..=idx.n {
         for j in 0..=idx.m {
-            let pw = CPoint::translate_sum2(sur_u.cpt(i, j)?, 1.0, sur_v.cpt(i, j)?, -1.0, sur_t.cpt(i, j)?);
+            let pw = CPoint::translate_sum2(
+                sur_u.cpt(i, j)?,
+                1.0,
+                sur_v.cpt(i, j)?,
+                -1.0,
+                sur_t.cpt(i, j)?,
+            );
             put(sur, i, j, pw)?;
         }
     }
@@ -635,7 +767,11 @@ pub fn make_knots(u: &[f64], n: usize, p: usize, knots: &mut [f64]) -> Result<()
     if p == 0 {
         return Err(invalid(OP, "degree 0"));
     }
-    if u.len() <= n || n.checked_add(p).and_then(|l| l.checked_add(2)).is_none_or(|l| knots.len() < l) {
+    if u.len() <= n
+        || n.checked_add(p)
+            .and_then(|l| l.checked_add(2))
+            .is_none_or(|l| knots.len() < l)
+    {
         return Err(invalid(OP, "array too short"));
     }
     let oob = || invalid(OP, "index out of range");
@@ -714,7 +850,11 @@ pub fn check_trim_boundaries(
     let (mut t_min, mut t_max) = (t_min, t_max);
 
     // pick knot direction
-    let dom = if dir == SurfParamType::U { domain.u_interval() } else { domain.v_interval() };
+    let dom = if dir == SurfParamType::U {
+        domain.u_interval()
+    } else {
+        domain.v_interval()
+    };
 
     // When min knot index and TMin are in the interior of sDom
     if let Some(min_idx) = min_idx {
@@ -723,7 +863,12 @@ pub fn check_trim_boundaries(
                 return Err(oob());
             }
             // iter every knot looking for 1st knot not within current sDom interval
-            let found = knots.get(..=min_idx).ok_or_else(oob)?.iter().rev().find(|&&k| k <= dom.min());
+            let found = knots
+                .get(..=min_idx)
+                .ok_or_else(oob)?
+                .iter()
+                .rev()
+                .find(|&&k| k <= dom.min());
             match found {
                 Some(&k) => t_min = k,
                 // before the beginning
@@ -854,7 +999,14 @@ pub fn create_non_rational_curve(
     opt_base_surface: Option<&crate::surface::surface::Surface>,
     approx_tol: f64,
 ) -> Result<(BSplineCurve, Option<BSplineCurve>)> {
-    create_non_rational_curve_with_context::<crate::surface::surface::p4::NoObject>(k, curve, opt_uv_trim_curve, opt_base_surface, approx_tol, None)
+    create_non_rational_curve_with_context::<crate::surface::surface::p4::NoObject>(
+        k,
+        curve,
+        opt_uv_trim_curve,
+        opt_base_surface,
+        approx_tol,
+        None,
+    )
 }
 
 /// [`create_non_rational_curve`] whose drop onto `opt_base_surface` runs under the
@@ -883,7 +1035,13 @@ pub fn create_non_rational_curve_with_context<O: crate::geom::solution_array::So
             let trim_ivl = new_curve.natural_interval();
             let domain = base.natural_uv_domain_with_nurb(k)?;
             let dropped = drop_curve(k, base, &domain, &new_curve, &trim_ivl, approx_tol, context)?;
-            new_uv_trim_curve = Some(dropped.uv_curves.into_iter().next().ok_or_else(|| invalid(OP_NONRAT, "no dropped curve"))?);
+            new_uv_trim_curve = Some(
+                dropped
+                    .uv_curves
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| invalid(OP_NONRAT, "no dropped curve"))?,
+            );
         }
         Ok((new_curve, new_uv_trim_curve))
     } else {
@@ -903,8 +1061,18 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR_NULL_POINTER` without NURB; `SM_ERR` when `N_SrfOffset` fails.
-    pub fn approximate_offset_surface(&self, offset_distance: f64, approx_tol_3d: f64, param_type: OffsetParamType) -> Result<BSplineSurface> {
-        self.approximate_offset_surface_with(offset_distance, approx_tol_3d, param_type, crate::nurbs::srf_offset::OffsetOptions::default())
+    pub fn approximate_offset_surface(
+        &self,
+        offset_distance: f64,
+        approx_tol_3d: f64,
+        param_type: OffsetParamType,
+    ) -> Result<BSplineSurface> {
+        self.approximate_offset_surface_with(
+            offset_distance,
+            approx_tol_3d,
+            param_type,
+            crate::nurbs::srf_offset::OffsetOptions::default(),
+        )
     }
 
     /// [`BSplineSurface::approximate_offset_surface`] with explicit corrections for
@@ -917,7 +1085,13 @@ impl BSplineSurface {
         param_type: OffsetParamType,
         options: crate::nurbs::srf_offset::OffsetOptions,
     ) -> Result<BSplineSurface> {
-        self.approximate_offset_surface_cancellable(offset_distance, approx_tol_3d, param_type, options, None)
+        self.approximate_offset_surface_cancellable(
+            offset_distance,
+            approx_tol_3d,
+            param_type,
+            options,
+            None,
+        )
     }
 
     /// [`BSplineSurface::approximate_offset_surface_with`] whose NLib offset polls
@@ -936,7 +1110,10 @@ impl BSplineSurface {
         options: crate::nurbs::srf_offset::OffsetOptions,
         cancel: Option<&crate::kernel::CancelToken>,
     ) -> Result<BSplineSurface> {
-        let nl_surf_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP_OFFSET))?;
+        let nl_surf_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP_OFFSET))?;
 
         // cubic degree
         let ln_deg = 3;
@@ -957,7 +1134,16 @@ impl BSplineSurface {
 
         // pass the call along to NLib
         let mut nl_surf = nl_surf_p
-            .offset_cancellable(offset_distance, ln_deg, ln_deg, nl_param, 10.0 * approx_tol_3d, approx_tol_3d, options, cancel)
+            .offset_cancellable(
+                offset_distance,
+                ln_deg,
+                ln_deg,
+                nl_param,
+                10.0 * approx_tol_3d,
+                approx_tol_3d,
+                options,
+                cancel,
+            )
             .map_err(SolidError::nl_ser(OP_OFFSET))?;
 
         // reset domain to original ... to approx match trim.curves if face
@@ -1031,7 +1217,12 @@ impl BSplineSurface {
         let ders = if create_bilinear_patch {
             None
         } else if let [der_l, der_r, der_b, der_t] = deriv_crvs {
-            Some([curve_nurb(der_l, OP)?.clone(), curve_nurb(der_r, OP)?.clone(), curve_nurb(der_b, OP)?.clone(), curve_nurb(der_t, OP)?.clone()])
+            Some([
+                curve_nurb(der_l, OP)?.clone(),
+                curve_nurb(der_r, OP)?.clone(),
+                curve_nurb(der_b, OP)?.clone(),
+                curve_nurb(der_t, OP)?.clone(),
+            ])
         } else {
             return Err(SolidError::sm_err(OP)); // Missing derivative curves
         };
@@ -1091,7 +1282,12 @@ impl BSplineSurface {
     ///
     /// `InvalidInput` for a direction other than `U` or `V`; `SM_ERR` without NURBs,
     /// when the surfaces cannot be made compatible or the join fails.
-    pub fn join_surface(&mut self, surface_to_join: &mut BSplineSurface, dir_flag: SurfParamType, tolerance: f64) -> Result<BSplineSurface> {
+    pub fn join_surface(
+        &mut self,
+        surface_to_join: &mut BSplineSurface,
+        dir_flag: SurfParamType,
+        tolerance: f64,
+    ) -> Result<BSplineSurface> {
         const OP: &str = OP_JOIN;
         // UorV = 2 - eDirFlag for the compatibility, eDirFlag + 1 for the join.
         let (compat_dir, join_dir) = match dir_flag {
@@ -1111,11 +1307,14 @@ impl BSplineSurface {
         // surfaces not compatible, so not joined
         res.map_err(SolidError::nl_ser(OP))?;
 
-        let (Some(this_sur), Some(sur_2_join)) = (self.nurb.as_ref(), surface_to_join.nurb.as_ref()) else {
+        let (Some(this_sur), Some(sur_2_join)) =
+            (self.nurb.as_ref(), surface_to_join.nurb.as_ref())
+        else {
             return Err(SolidError::sm_err(OP));
         };
         // join operation failed -> SM_ERR
-        let joined = join(this_sur, sur_2_join, join_dir, tolerance).map_err(SolidError::nl_ser(OP))?;
+        let joined =
+            join(this_sur, sur_2_join, join_dir, tolerance).map_err(SolidError::nl_ser(OP))?;
 
         Ok(Self::from_gw_nurb(&joined))
     }
@@ -1181,7 +1380,13 @@ impl BSplineSurface {
         });
 
         // pass the call along to NLib
-        let res = fill_n_sided_hole_with(&mut cur, Some(der.as_mut_slice()), ang_tol_deg, center, stay_inside);
+        let res = fill_n_sided_hole_with(
+            &mut cur,
+            Some(der.as_mut_slice()),
+            ang_tol_deg,
+            center,
+            stay_inside,
+        );
         for (b, c) in bdry_crvs.iter_mut().zip(cur) {
             b.nurb = Some(c);
         }
@@ -1204,7 +1409,11 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR` for curves without NURB or when `N_CreateRuledSrf` fails.
-    pub fn create_ruled_surface(curve1: &BSplineCurve, curve2: &BSplineCurve, linear_surf_param: SurfParamType) -> Result<BSplineSurface> {
+    pub fn create_ruled_surface(
+        curve1: &BSplineCurve,
+        curve2: &BSplineCurve,
+        linear_surf_param: SurfParamType,
+    ) -> Result<BSplineSurface> {
         let dir = nl_dir(linear_surf_param);
 
         // NLib curves from input curves
@@ -1238,7 +1447,15 @@ impl BSplineSurface {
         do_translational_sweep: bool,
         approx_tol_3d: f64,
     ) -> Result<BSplineSurface> {
-        Self::sweep_surface(section_curve, trajectory_curve, opt_scale_curve, do_translational_sweep, approx_tol_3d, None).map(|(surface, _)| surface)
+        Self::sweep_surface(
+            section_curve,
+            trajectory_curve,
+            opt_scale_curve,
+            do_translational_sweep,
+            approx_tol_3d,
+            None,
+        )
+        .map(|(surface, _)| surface)
     }
 
     /// [`create_sweep_surface`](Self::create_sweep_surface) that also reports where the sweep
@@ -1257,11 +1474,18 @@ impl BSplineSurface {
         approx_tol_3d: f64,
         placements: Option<&mut [Axis2Placement; 3]>,
     ) -> Result<(BSplineSurface, Option<SweepTrace>)> {
-        Self::sweep_surface(section_curve, trajectory_curve, opt_scale_curve, do_translational_sweep, approx_tol_3d, placements)
+        Self::sweep_surface(
+            section_curve,
+            trajectory_curve,
+            opt_scale_curve,
+            do_translational_sweep,
+            approx_tol_3d,
+            placements,
+        )
     }
 
     /// [`create_sweep_surface`](Self::create_sweep_surface) that also reports where
-    /// the section's first, middle and last instances lie (the upstream fork's
+    /// the section's first, middle and last instances lie (the SolidCraft fork's
     /// `pOptPlacements`, tangency-labs/smlib 5d3939e, #1450): the systems the section
     /// curve's own coordinates were carried onto. A translational sweep's instance at
     /// `v` is the section moved by `TrajectoryCurve(v)` (at the trajectory's start,
@@ -1281,8 +1505,14 @@ impl BSplineSurface {
         approx_tol_3d: f64,
     ) -> Result<(BSplineSurface, [Axis2Placement; 3])> {
         let mut placements = [Axis2Placement::IDENTITY; 3];
-        let (surface, _) =
-            Self::sweep_surface(section_curve, trajectory_curve, opt_scale_curve, do_translational_sweep, approx_tol_3d, Some(&mut placements))?;
+        let (surface, _) = Self::sweep_surface(
+            section_curve,
+            trajectory_curve,
+            opt_scale_curve,
+            do_translational_sweep,
+            approx_tol_3d,
+            Some(&mut placements),
+        )?;
         Ok((surface, placements))
     }
 
@@ -1311,9 +1541,10 @@ impl BSplineSurface {
         let mut trace = None;
         let nl_surf = if do_translational_sweep {
             // nlSurf(u,v) = nlCurvS(u) + nlCurvT(v)
-            let surf = create_trans_sweep_srf(nl_curv_t, nl_curv_s).map_err(SolidError::nl_ser(OP))?;
+            let surf =
+                create_trans_sweep_srf(nl_curv_t, nl_curv_s).map_err(SolidError::nl_ser(OP))?;
 
-            // upstream fork (5d3939e): the section's instance at v is the section moved
+            // SolidCraft fork (5d3939e): the section's instance at v is the section moved
             // by TrajectoryCurve(v)
             if let Some(placements) = opt_placements {
                 let ivl = trajectory_curve.natural_interval();
@@ -1327,7 +1558,12 @@ impl BSplineSurface {
         } else {
             // make orthogonal vector set: x = trajectory start tangent, y = any perp
             // vector to x, z = x * y
-            let pv = trajectory_curve.evaluate(trajectory_curve.natural_interval().min(), 1, true, false)?;
+            let pv = trajectory_curve.evaluate(
+                trajectory_curve.natural_interval().min(),
+                1,
+                true,
+                false,
+            )?;
             let tangent = pv.get(1).copied().ok_or_else(|| SolidError::sm_err(OP))?;
             let [_x_axis, _y_axis, z_axis] = tangent.make_unit_ortho_vectors(None)?;
 
@@ -1341,19 +1577,35 @@ impl BSplineSurface {
                 nl_deg = 3;
             }
 
-            let opt = SweepScaleOptions { cur_z: None, cur_s: nl_scale_curv, tflg: false, tc: 0.0, deg: nl_deg, dir: Direction::U, e: approx_tol_3d };
+            let opt = SweepScaleOptions {
+                cur_z: None,
+                cur_s: nl_scale_curv,
+                tflg: false,
+                tc: 0.0,
+                deg: nl_deg,
+                dir: Direction::U,
+                e: approx_tol_3d,
+            };
             match opt_placements {
                 None => {
-                    let (surf, t) = create_sweep_scale_traced(nl_curv_t, nl_curv_s, z_axis, &opt, None).map_err(SolidError::nl_ser(OP))?;
+                    let (surf, t) =
+                        create_sweep_scale_traced(nl_curv_t, nl_curv_s, z_axis, &opt, None)
+                            .map_err(SolidError::nl_ser(OP))?;
                     trace = Some(t);
                     surf
                 }
                 Some(placements) => {
                     let mut placed = Default::default();
-                    let (surf, t) =
-                        create_sweep_scale_traced(nl_curv_t, nl_curv_s, z_axis, &opt, Some(&mut placed)).map_err(SolidError::nl_ser(OP))?;
+                    let (surf, t) = create_sweep_scale_traced(
+                        nl_curv_t,
+                        nl_curv_s,
+                        z_axis,
+                        &opt,
+                        Some(&mut placed),
+                    )
+                    .map_err(SolidError::nl_ser(OP))?;
                     trace = Some(t);
-                    // upstream fork (5d3939e): each instance is the section carried from
+                    // SolidCraft fork (5d3939e): each instance is the section carried from
                     // the global system onto the local one (OL, XL, YL, ZL) it was placed on
                     for (placement, frame) in placements.iter_mut().zip(placed) {
                         *placement = Axis2Placement::new(frame.origin, frame.x, frame.y);
@@ -1374,11 +1626,16 @@ impl BSplineSurface {
     /// # Errors
     ///
     /// `SM_ERR` for curves without NURB or when NLib fails.
-    pub fn create_swung_surface(section_curve: &BSplineCurve, trajectory_curve: &BSplineCurve, scale_factor: f64) -> Result<BSplineSurface> {
+    pub fn create_swung_surface(
+        section_curve: &BSplineCurve,
+        trajectory_curve: &BSplineCurve,
+        scale_factor: f64,
+    ) -> Result<BSplineSurface> {
         const OP: &str = OP_SWUNG;
         let nl_curv_p = curve_nurb(section_curve, OP)?;
         let nl_curv_t = curve_nurb(trajectory_curve, OP)?;
-        let nl_surf = create_swung_srf(nl_curv_p, nl_curv_t, scale_factor).map_err(SolidError::nl_ser(OP))?;
+        let nl_surf =
+            create_swung_srf(nl_curv_p, nl_curv_t, scale_factor).map_err(SolidError::nl_ser(OP))?;
         Ok(Self::from_gw_nurb(&nl_surf))
     }
 
@@ -1398,9 +1655,13 @@ impl BSplineSurface {
         let d = match eval_pt_derivs_unbounded(sur, uv.x, uv.y, 0, cflg, &mut esur) {
             Ok(d) => d,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
-            Err(_) => eval_pt_derivs_unbounded(sur, uv.x, uv.y, 0, cflg, &mut esur).map_err(SolidError::nl_ser(OP))?,
+            Err(_) => eval_pt_derivs_unbounded(sur, uv.x, uv.y, 0, cflg, &mut esur)
+                .map_err(SolidError::nl_ser(OP))?,
         };
-        d.first().and_then(|row| row.first()).copied().ok_or_else(|| SolidError::sm_err(OP))
+        d.first()
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP))
     }
 
     /// Maps the parameter domain linearly onto `trim_domain` (`Reparameterize`,
@@ -1415,7 +1676,10 @@ impl BSplineSurface {
         let max = trim_domain.max();
         let r = Rectangle::new(min.x, max.x, min.y, max.y);
 
-        let sur_p = self.nurb.as_mut().ok_or_else(|| SolidError::null_pointer(OP_REPARAM))?;
+        let sur_p = self
+            .nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::null_pointer(OP_REPARAM))?;
         sur_p.reparam_to_interval(r, Direction::UV)?;
         Ok(())
     }
@@ -1427,8 +1691,15 @@ impl BSplineSurface {
     ///
     /// `SM_ERR` without NURB or when NLib fails.
     pub fn reverse(&mut self, surf_param: SurfParamType) -> Result<()> {
-        let dir = if surf_param == SurfParamType::V { Direction::V } else { Direction::U };
-        let sur = self.nurb.as_mut().ok_or_else(|| SolidError::sm_err(OP_REVERSE))?;
+        let dir = if surf_param == SurfParamType::V {
+            Direction::V
+        } else {
+            Direction::U
+        };
+        let sur = self
+            .nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::sm_err(OP_REVERSE))?;
         sur.reverse(dir).map_err(SolidError::nl_ser(OP_REVERSE))?;
 
         // give analytics a chance to update their nested STEP data
@@ -1446,16 +1717,24 @@ impl BSplineSurface {
     ///
     /// `SM_ERR` without NURB, when the extension fails, or when it changes the counts
     /// (the surface is left unchanged then).
-    pub fn expand_boundary_span(&mut self, new_u_or_v_param: f64, cross_section_surf_param: SurfParamType) -> Result<()> {
+    pub fn expand_boundary_span(
+        &mut self,
+        new_u_or_v_param: f64,
+        cross_section_surf_param: SurfParamType,
+    ) -> Result<()> {
         const OP: &str = OP_EXPAND;
         let uv_domain = self.natural_uv_domain();
 
         let sur_p = surface_nurb(self, OP)?;
         let dflg = nl_dir(cross_section_surf_param);
         let (dmin, dmax) = (uv_domain.min(), uv_domain.max());
-        let end = if (dflg == Direction::U && new_u_or_v_param > dmax.x) || (dflg == Direction::V && new_u_or_v_param > dmax.y) {
+        let end = if (dflg == Direction::U && new_u_or_v_param > dmax.x)
+            || (dflg == Direction::V && new_u_or_v_param > dmax.y)
+        {
             CurveEnd::End
-        } else if (dflg == Direction::U && new_u_or_v_param < dmin.x) || (dflg == Direction::V && new_u_or_v_param < dmin.y) {
+        } else if (dflg == Direction::U && new_u_or_v_param < dmin.x)
+            || (dflg == Direction::V && new_u_or_v_param < dmin.y)
+        {
             CurveEnd::Start
         } else {
             // no work - specified param value contained within UVDomain
@@ -1463,10 +1742,15 @@ impl BSplineSurface {
         };
 
         // pass the call along
-        let sur_q = extend_by_param_dist(sur_p, new_u_or_v_param, dflg, end, ExtendContinuity::Cmax).map_err(SolidError::nl_ser(OP))?;
+        let sur_q =
+            extend_by_param_dist(sur_p, new_u_or_v_param, dflg, end, ExtendContinuity::Cmax)
+                .map_err(SolidError::nl_ser(OP))?;
 
         // verify that surP is the same size as surQ
-        let same_size = sur_p.n() == sur_q.n() && sur_p.m() == sur_q.m() && sur_p.r() == sur_q.r() && sur_p.s() == sur_q.s();
+        let same_size = sur_p.n() == sur_q.n()
+            && sur_p.m() == sur_q.m()
+            && sur_p.r() == sur_q.r()
+            && sur_p.s() == sur_q.s();
 
         let rtn = if same_size {
             // copy surQ values into surP
@@ -1526,9 +1810,26 @@ impl BSplineSurface {
 
         let sur = surface_nurb(self, OP)?;
         let sd = if self.form == BSplineSurfaceForm::Polynomial {
-            srf_power_basis_eval_derivs(&sur.cpts(), sur.p(), sur.q(), s_uv.x, s_uv.y, only_upper_half, highest_u_deriv, highest_v_deriv)
+            srf_power_basis_eval_derivs(
+                &sur.cpts(),
+                sur.p(),
+                sur.q(),
+                s_uv.x,
+                s_uv.y,
+                only_upper_half,
+                highest_u_deriv,
+                highest_v_deriv,
+            )
         } else {
-            sur.derivs(s_uv.x, s_uv.y, uflg, vflg, only_upper_half, highest_u_deriv, highest_v_deriv)
+            sur.derivs(
+                s_uv.x,
+                s_uv.y,
+                uflg,
+                vflg,
+                only_upper_half,
+                highest_u_deriv,
+                highest_v_deriv,
+            )
         }
         .map_err(SolidError::nl_ser(OP))?;
         Ok(sd)
@@ -1571,7 +1872,8 @@ impl BSplineSurface {
         let uflg = if u_from_left { Side::Left } else { Side::Right };
         let vflg = if v_from_left { Side::Left } else { Side::Right };
         let sur = surface_nurb(self, OP)?;
-        sur.first_derivs_into(s_uv.x, s_uv.y, uflg, vflg, only_upper_half, d).map_err(SolidError::nl_ser(OP))
+        sur.first_derivs_into(s_uv.x, s_uv.y, uflg, vflg, only_upper_half, d)
+            .map_err(SolidError::nl_ser(OP))
     }
 
     /// The point at `uv` (`EvaluatePoint`): `N_SrfEvalPt` from the left at knots, or the
@@ -1601,14 +1903,30 @@ mod tests {
     use crate::nurbs::math::NOW;
 
     fn plane_surface() -> BSplineSurface {
-        let net = (0..3).map(|i| (0..3).map(|j| CPoint::new(f64::from(i), f64::from(j), 0.1 * f64::from(i * j), NOW)).collect()).collect();
-        let sur = Surface::new(net, 2, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
+        let net = (0..3)
+            .map(|i| {
+                (0..3)
+                    .map(|j| CPoint::new(f64::from(i), f64::from(j), 0.1 * f64::from(i * j), NOW))
+                    .collect()
+            })
+            .collect();
+        let sur = Surface::new(
+            net,
+            2,
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap();
         BSplineSurface::from_nurb(sur, false)
     }
 
     /// A cubic Bezier curve on [0, 1] through the four control points.
     fn bezier(p: [(f64, f64, f64); 4]) -> Curve {
-        let pw = p.iter().map(|&(x, y, z)| CPoint::new(x, y, z, NOW)).collect();
+        let pw = p
+            .iter()
+            .map(|&(x, y, z)| CPoint::new(x, y, z, NOW))
+            .collect();
         Curve::new(pw, 3, bezier_knots()).unwrap()
     }
 
@@ -1631,18 +1949,37 @@ mod tests {
             ])
         };
         let across_plane = || bezier([(1.0, 0.0, 0.0); 4]);
-        let across_blend = || bezier([(0.0, 1.0, 0.0), (0.0, 1.0, third), (0.0, 1.0, third), (0.0, 1.0, 0.0)]);
+        let across_blend = || {
+            bezier([
+                (0.0, 1.0, 0.0),
+                (0.0, 1.0, third),
+                (0.0, 1.0, third),
+                (0.0, 1.0, 0.0),
+            ])
+        };
         // the worst miss of the patch's u derivative along its left and right sides
         let miss = |face_sides: u32| -> f64 {
-            let mut lr = [along(0.0, 0.0, (0.0, 1.0)), along(1.0, 0.0, (0.0, 1.0)), across_plane(), across_plane()];
-            let mut bt = [along(0.0, 0.0, (1.0, 0.0)), along(0.0, 1.0, (1.0, 0.0)), across_blend(), across_blend()];
+            let mut lr = [
+                along(0.0, 0.0, (0.0, 1.0)),
+                along(1.0, 0.0, (0.0, 1.0)),
+                across_plane(),
+                across_plane(),
+            ];
+            let mut bt = [
+                along(0.0, 0.0, (1.0, 0.0)),
+                along(0.0, 1.0, (1.0, 0.0)),
+                across_blend(),
+                across_blend(),
+            ];
             let (sur, _) = create_coons_srf(1e-6, &mut lr, &mut bt, face_sides).unwrap();
             let sur = BSplineSurface::from_nurb(sur, false);
             let mut worst: f64 = 0.0;
             for (u, der) in [(0.0, &lr[2]), (1.0, &lr[3])] {
                 for i in 0..=20 {
                     let v = f64::from(i) / 20.0;
-                    let d = sur.evaluate_simple(Point2::new(u, v), 1, 0, u > 0.5, true, false).unwrap();
+                    let d = sur
+                        .evaluate_simple(Point2::new(u, v), 1, 0, u > 0.5, true, false)
+                        .unwrap();
                     let want = der.derivs(v, Side::Left, 1).unwrap()[0];
                     worst = worst.max((d[1][0] - want).length());
                 }
@@ -1674,9 +2011,14 @@ mod tests {
     fn trim_boundaries() {
         let knots = [0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
         let dom = Extent2d::from_bounds(0.3, 0.0, 0.6, 1.0);
-        let (a, b) = check_trim_boundaries(&knots, 0.4, Some(3), 0.55, Some(3), &dom, SurfParamType::U).unwrap();
+        let (a, b) =
+            check_trim_boundaries(&knots, 0.4, Some(3), 0.55, Some(3), &dom, SurfParamType::U)
+                .unwrap();
         assert_eq!((a, b), (0.25, 0.75));
-        assert!(check_trim_boundaries(&knots, 0.4, Some(9), 0.55, None, &dom, SurfParamType::U).is_err());
+        assert!(
+            check_trim_boundaries(&knots, 0.4, Some(9), 0.55, None, &dom, SurfParamType::U)
+                .is_err()
+        );
     }
 
     #[test]
@@ -1702,12 +2044,15 @@ mod tests {
     fn evaluate_and_reverse() {
         let mut s = plane_surface();
         let p = s.evaluate_point(Point2::new(0.25, 0.5)).unwrap();
-        let d = s.evaluate_simple(Point2::new(0.25, 0.5), 1, 1, true, true, false).unwrap();
+        let d = s
+            .evaluate_simple(Point2::new(0.25, 0.5), 1, 1, true, true, false)
+            .unwrap();
         assert_eq!(d[0][0], p);
         s.reverse(SurfParamType::U).unwrap();
         let q = s.evaluate_point(Point2::new(0.75, 0.5)).unwrap();
         assert!((p - q).length() < 1e-12);
-        s.reparameterize(&Extent2d::from_bounds(0.0, 0.0, 2.0, 2.0)).unwrap();
+        s.reparameterize(&Extent2d::from_bounds(0.0, 0.0, 2.0, 2.0))
+            .unwrap();
         assert_eq!(s.natural_uv_domain().max().x, 2.0);
     }
 
@@ -1716,7 +2061,10 @@ mod tests {
         let s = BSplineSurface::new();
         assert!(matches!(
             s.approximate_offset_surface(0.1, 0.01, OffsetParamType::Inherited),
-            Err(SolidError::Upstream { code: SM_ERR_NULL_POINTER, .. })
+            Err(SolidError::Upstream {
+                code: SM_ERR_NULL_POINTER,
+                ..
+            })
         ));
     }
 

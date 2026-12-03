@@ -144,7 +144,11 @@ impl VertexEdgeGap {
     /// `SmVertexEdgeGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, vertexuse: None, edge_t: UNDEF_DOUBLE }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            vertexuse: None,
+            edge_t: UNDEF_DOUBLE,
+        }
     }
 
     /// `SmVertexEdgeGap(pVertexuse, dEdgeT)`: [`VertexEdgeGap::set`] on a new record.
@@ -152,7 +156,12 @@ impl VertexEdgeGap {
     /// # Errors
     ///
     /// As [`VertexEdgeGap::set`].
-    pub fn with(k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, edge_t: f64) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        edge_t: f64,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set(k, b, vertexuse, edge_t)?;
         Ok(g)
@@ -175,7 +184,13 @@ impl VertexEdgeGap {
     /// # Errors
     ///
     /// Those of [`Gap::cache_gap`].
-    pub fn set(&mut self, k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, edge_t: f64) -> Result<()> {
+    pub fn set(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        edge_t: f64,
+    ) -> Result<()> {
         self.vertexuse = vertexuse;
         self.edge_t = edge_t;
         // (upstream: if(m_dEdgeT != SM_UNDEF_DOUBLE) CacheGap() else undefined)
@@ -211,7 +226,11 @@ impl VertexFaceTrimCurveGap {
     /// `SmVertexFaceTrimCurveGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, vertexuse: None, uv_trim_curve_t: UNDEF_DOUBLE }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            vertexuse: None,
+            uv_trim_curve_t: UNDEF_DOUBLE,
+        }
     }
 
     /// `SmVertexFaceTrimCurveGap(pVertexuse, dUVTrimCurveT)`.
@@ -219,7 +238,12 @@ impl VertexFaceTrimCurveGap {
     /// # Errors
     ///
     /// As [`VertexFaceTrimCurveGap::set`].
-    pub fn with(k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, uv_trim_curve_t: f64) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        uv_trim_curve_t: f64,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set(k, b, vertexuse, uv_trim_curve_t)?;
         Ok(g)
@@ -242,7 +266,13 @@ impl VertexFaceTrimCurveGap {
     /// # Errors
     ///
     /// Those of [`Gap::cache_gap`].
-    pub fn set(&mut self, k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, uv_trim_curve_t: f64) -> Result<()> {
+    pub fn set(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        uv_trim_curve_t: f64,
+    ) -> Result<()> {
         self.vertexuse = vertexuse;
         self.uv_trim_curve_t = uv_trim_curve_t;
         if self.vertexuse.is_some() && self.uv_trim_curve_t != UNDEF_DOUBLE {
@@ -275,7 +305,11 @@ impl VertexFaceGap {
     /// `SmVertexFaceGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, vertexuse: None, face_uv: Point2::UNDEF }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            vertexuse: None,
+            face_uv: Point2::UNDEF,
+        }
     }
 
     /// `SmVertexFaceGap(pVertexuse, pFaceUV)`.
@@ -283,7 +317,12 @@ impl VertexFaceGap {
     /// # Errors
     ///
     /// As [`VertexFaceGap::set`].
-    pub fn with(k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, face_uv: Option<Point2>) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        face_uv: Option<Point2>,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set(k, b, vertexuse, face_uv)?;
         Ok(g)
@@ -308,7 +347,13 @@ impl VertexFaceGap {
     /// # Errors
     ///
     /// Those of [`Gap::cache_gap`].
-    pub fn set(&mut self, k: &Kernel, b: &mut Brep, vertexuse: Option<VertexuseId>, face_uv: Option<Point2>) -> Result<()> {
+    pub fn set(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        vertexuse: Option<VertexuseId>,
+        face_uv: Option<Point2>,
+    ) -> Result<()> {
         self.vertexuse = vertexuse;
         match face_uv {
             Some(uv) if vertexuse.is_some() && uv.is_initialized() => {
@@ -350,7 +395,13 @@ impl EdgeEdgeGap {
     /// `SmEdgeEdgeGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, edgeuse0: None, edgeuse1: None, edge_t0: UNDEF_DOUBLE, edge_t1: UNDEF_DOUBLE }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            edgeuse0: None,
+            edgeuse1: None,
+            edge_t0: UNDEF_DOUBLE,
+            edge_t1: UNDEF_DOUBLE,
+        }
     }
 
     /// `SmEdgeEdgeGap(pEdgeuse0, pEdgeuse1, dEdgeT0, dEdgeT1)`.
@@ -358,7 +409,14 @@ impl EdgeEdgeGap {
     /// # Errors
     ///
     /// As [`EdgeEdgeGap::set_edge_edge_gap`].
-    pub fn with(k: &Kernel, b: &mut Brep, edgeuse0: Option<EdgeuseId>, edgeuse1: Option<EdgeuseId>, edge_t0: f64, edge_t1: f64) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        edgeuse0: Option<EdgeuseId>,
+        edgeuse1: Option<EdgeuseId>,
+        edge_t0: f64,
+        edge_t1: f64,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set_edge_edge_gap(k, b, edgeuse0, edgeuse1, edge_t0, edge_t1)?;
         Ok(g)
@@ -436,7 +494,12 @@ impl EdgeFaceTrimCurveGap {
     /// `SmEdgeFaceTrimCurveGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, edgeuse: None, edge_t: UNDEF_DOUBLE, uv_trim_curve_t: UNDEF_DOUBLE }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            edgeuse: None,
+            edge_t: UNDEF_DOUBLE,
+            uv_trim_curve_t: UNDEF_DOUBLE,
+        }
     }
 
     /// `SmEdgeFaceTrimCurveGap(pEdgeuse, dEdgeT, dUVTrimCurveT)`.
@@ -444,7 +507,13 @@ impl EdgeFaceTrimCurveGap {
     /// # Errors
     ///
     /// As [`EdgeFaceTrimCurveGap::set`].
-    pub fn with(k: &Kernel, b: &mut Brep, edgeuse: Option<EdgeuseId>, edge_t: f64, uv_trim_curve_t: f64) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        edgeuse: Option<EdgeuseId>,
+        edge_t: f64,
+        uv_trim_curve_t: f64,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set(k, b, edgeuse, edge_t, uv_trim_curve_t)?;
         Ok(g)
@@ -467,11 +536,21 @@ impl EdgeFaceTrimCurveGap {
     /// # Errors
     ///
     /// Those of [`Gap::cache_gap`].
-    pub fn set(&mut self, k: &Kernel, b: &mut Brep, edgeuse: Option<EdgeuseId>, edge_t: f64, uv_trim_curve_t: f64) -> Result<()> {
+    pub fn set(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        edgeuse: Option<EdgeuseId>,
+        edge_t: f64,
+        uv_trim_curve_t: f64,
+    ) -> Result<()> {
         self.edgeuse = edgeuse;
         self.edge_t = edge_t;
         self.uv_trim_curve_t = uv_trim_curve_t;
-        if self.edgeuse.is_some() && self.edge_t != UNDEF_DOUBLE && self.uv_trim_curve_t != UNDEF_DOUBLE {
+        if self.edgeuse.is_some()
+            && self.edge_t != UNDEF_DOUBLE
+            && self.uv_trim_curve_t != UNDEF_DOUBLE
+        {
             self.gap_3d = Gap::from(*self).end_point_distance(k, b)?;
         } else {
             self.gap_3d = -UNDEF_DOUBLE;
@@ -503,7 +582,12 @@ impl EdgeFaceGap {
     /// `SmEdgeFaceGap()`: the reset state.
     #[must_use]
     pub const fn new() -> Self {
-        Self { gap_3d: -UNDEF_DOUBLE, edgeuse: None, edge_t: UNDEF_DOUBLE, face_uv: Point2::UNDEF }
+        Self {
+            gap_3d: -UNDEF_DOUBLE,
+            edgeuse: None,
+            edge_t: UNDEF_DOUBLE,
+            face_uv: Point2::UNDEF,
+        }
     }
 
     /// `SmEdgeFaceGap(pEdgeuse, dEdgeT, pFaceUV)`.
@@ -511,7 +595,13 @@ impl EdgeFaceGap {
     /// # Errors
     ///
     /// As [`EdgeFaceGap::set`].
-    pub fn with(k: &Kernel, b: &mut Brep, edgeuse: Option<EdgeuseId>, edge_t: f64, face_uv: Option<Point2>) -> Result<Self> {
+    pub fn with(
+        k: &Kernel,
+        b: &mut Brep,
+        edgeuse: Option<EdgeuseId>,
+        edge_t: f64,
+        face_uv: Option<Point2>,
+    ) -> Result<Self> {
         let mut g = Self::new();
         g.set(k, b, edgeuse, edge_t, face_uv)?;
         Ok(g)
@@ -543,7 +633,14 @@ impl EdgeFaceGap {
     /// # Errors
     ///
     /// Those of [`Gap::cache_gap`].
-    pub fn set(&mut self, k: &Kernel, b: &mut Brep, edgeuse: Option<EdgeuseId>, edge_t: f64, face_uv: Option<Point2>) -> Result<()> {
+    pub fn set(
+        &mut self,
+        k: &Kernel,
+        b: &mut Brep,
+        edgeuse: Option<EdgeuseId>,
+        edge_t: f64,
+        face_uv: Option<Point2>,
+    ) -> Result<()> {
         self.edgeuse = edgeuse;
         self.edge_t = edge_t;
         match face_uv {
@@ -795,7 +892,8 @@ impl Gap {
     /// [`SolidError::NotFound`] for a dangling id.
     pub fn edgeuse(&self, b: &Brep, index: usize) -> Result<Option<EdgeuseId>> {
         Ok(match self {
-            Self::VertexEdge(VertexEdgeGap { vertexuse, .. }) | Self::VertexFaceTrimCurve(VertexFaceTrimCurveGap { vertexuse, .. }) => {
+            Self::VertexEdge(VertexEdgeGap { vertexuse, .. })
+            | Self::VertexFaceTrimCurve(VertexFaceTrimCurveGap { vertexuse, .. }) => {
                 match (index, vertexuse) {
                     (0, Some(vu)) => vu1::edgeuse(b, *vu)?,
                     _ => None,
@@ -849,7 +947,8 @@ impl Gap {
                     None => Ok(None),
                 }
             }
-            Self::EdgeFaceTrimCurve(EdgeFaceTrimCurveGap { edgeuse, .. }) | Self::EdgeFace(EdgeFaceGap { edgeuse, .. }) => match (index, edgeuse) {
+            Self::EdgeFaceTrimCurve(EdgeFaceTrimCurveGap { edgeuse, .. })
+            | Self::EdgeFace(EdgeFaceGap { edgeuse, .. }) => match (index, edgeuse) {
                 (0, Some(eu)) => eu1::edge(b, *eu),
                 _ => Ok(None),
             },
@@ -865,10 +964,10 @@ impl Gap {
     pub fn face(&self, b: &Brep) -> Result<Option<FaceId>> {
         match self {
             Self::VertexEdge(_) | Self::EdgeEdge(_) => Ok(None),
-            Self::VertexFaceTrimCurve(VertexFaceTrimCurveGap { vertexuse, .. }) | Self::VertexFace(VertexFaceGap { vertexuse, .. }) => {
-                vertexuse_face(b, *vertexuse)
-            }
-            Self::EdgeFaceTrimCurve(EdgeFaceTrimCurveGap { edgeuse, .. }) | Self::EdgeFace(EdgeFaceGap { edgeuse, .. }) => match edgeuse {
+            Self::VertexFaceTrimCurve(VertexFaceTrimCurveGap { vertexuse, .. })
+            | Self::VertexFace(VertexFaceGap { vertexuse, .. }) => vertexuse_face(b, *vertexuse),
+            Self::EdgeFaceTrimCurve(EdgeFaceTrimCurveGap { edgeuse, .. })
+            | Self::EdgeFace(EdgeFaceGap { edgeuse, .. }) => match edgeuse {
                 Some(eu) => eu1::face(b, *eu),
                 None => Ok(None),
             },
@@ -959,7 +1058,11 @@ impl Gap {
         let face_uv = self.face_uv(k, b)?;
 
         // locals
-        let mut out = GapEndPoints { point1: Vec3::UNDEF, point2: Vec3::UNDEF, count: 0 };
+        let mut out = GapEndPoints {
+            point1: Vec3::UNDEF,
+            point2: Vec3::UNDEF,
+            count: 0,
+        };
         // (upstream's pTarget: the first point until one is set, then the second)
         let mut second = false;
         let put = |o: &mut GapEndPoints, second: bool, p: Point3| {
@@ -979,8 +1082,13 @@ impl Gap {
 
         // Point = Edge0->Curve(T0)
         if edge_t0 != UNDEF_DOUBLE {
-            let e = edge0.ok_or_else(|| null("GetGapEndPoints: an EdgeT0 value without an Edge0"))?;
-            let c = b.edge(e)?.curve.as_ref().ok_or_else(|| null("GetGapEndPoints: edge without curve"))?;
+            let e =
+                edge0.ok_or_else(|| null("GetGapEndPoints: an EdgeT0 value without an Edge0"))?;
+            let c = b
+                .edge(e)?
+                .curve
+                .as_ref()
+                .ok_or_else(|| null("GetGapEndPoints: edge without curve"))?;
             if let Some(p) = ignored(c.evaluate_point(k, edge_t0))? {
                 put(&mut out, second, p);
             }
@@ -990,8 +1098,13 @@ impl Gap {
 
         // Point = Edge1->Curve(T1)
         if edge_t1 != UNDEF_DOUBLE {
-            let e = edge1.ok_or_else(|| null("GetGapEndPoints: an EdgeT1 value without an Edge1"))?;
-            let c = b.edge(e)?.curve.as_ref().ok_or_else(|| null("GetGapEndPoints: edge without curve"))?;
+            let e =
+                edge1.ok_or_else(|| null("GetGapEndPoints: an EdgeT1 value without an Edge1"))?;
+            let c = b
+                .edge(e)?
+                .curve
+                .as_ref()
+                .ok_or_else(|| null("GetGapEndPoints: edge without curve"))?;
             if let Some(p) = ignored(c.evaluate_point(k, edge_t1))? {
                 put(&mut out, second, p);
             }
@@ -1001,10 +1114,13 @@ impl Gap {
 
         // Point = Face->Surface->Evaluate(UVTrimCurve(T))
         if uv_trim_curve_t != UNDEF_DOUBLE {
-            let eu = edgeuse0.ok_or_else(|| null("GetGapEndPoints: a UVTrimCurve without an Edgeuse"))?;
+            let eu = edgeuse0
+                .ok_or_else(|| null("GetGapEndPoints: a UVTrimCurve without an Edgeuse"))?;
             // GetOrCreate's ordinary status is ignored upstream. Finish its mutable
             // work before borrowing the stored curve and surface for evaluation.
-            let _ = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(k, b, eu, false, false, true)?;
+            let _ = crate::topology::edgeuse::p3::get_or_create_uv_trim_curve(
+                k, b, eu, false, false, true,
+            )?;
             let uv_curve = eu1::uv_trim_curve(b, eu)?.0;
             let surface = match face {
                 Some(f) => b.face(f)?.surface.as_ref(),
@@ -1028,7 +1144,11 @@ impl Gap {
         //       dUVTrimCurveT and sFaceUV values - only evaluate one
         else if face_uv.is_initialized() {
             let f = face.ok_or_else(|| null("GetGapEndPoints: a FaceUV value without a Face"))?;
-            let s = b.face(f)?.surface.as_ref().ok_or_else(|| null("GetGapEndPoints: face without surface"))?;
+            let s = b
+                .face(f)?
+                .surface
+                .as_ref()
+                .ok_or_else(|| null("GetGapEndPoints: face without surface"))?;
             if let Some(p) = ignored(s.evaluate_point(k, face_uv))? {
                 put(&mut out, second, p);
             }
@@ -1088,7 +1208,10 @@ impl GapArray {
     /// `SmGapArray()`: empty.
     #[must_use]
     pub const fn new() -> Self {
-        Self { max_gap_3d: None, gaps: Vec::new() }
+        Self {
+            max_gap_3d: None,
+            gaps: Vec::new(),
+        }
     }
 
     /// `operator[]`: the gap at `index`.
@@ -1348,7 +1471,9 @@ impl GapSample {
     /// tolerance and, when not, the point at the tolerance distance from this
     /// position towards the other.
     fn set_tol_point(&mut self) {
-        let defined = |p: Point3| p.x != UNDEF_DOUBLE && p.y != UNDEF_DOUBLE && p.z != UNDEF_DOUBLE && p.z != NOZ;
+        let defined = |p: Point3| {
+            p.x != UNDEF_DOUBLE && p.y != UNDEF_DOUBLE && p.z != UNDEF_DOUBLE && p.z != NOZ
+        };
         // no work - m_sThisPos or m_sOtherPos still undefined
         if !(defined(self.this_pos) && defined(self.other_pos)) {
             return;
@@ -1567,7 +1692,9 @@ fn unique_knots(r: Result<(Vec<f64>, Vec<usize>)>) -> Result<Vec<f64>> {
 /// The samples per knot interval that give at least `count - 1` samples over
 /// `intervals` intervals, an even number of at least 2.
 fn samples_per_interval(count: usize, intervals: usize) -> Result<usize> {
-    let want = count.checked_sub(1).ok_or_else(|| SolidError::invalid_input(OP_GF, "zero sample count"))?;
+    let want = count
+        .checked_sub(1)
+        .ok_or_else(|| SolidError::invalid_input(OP_GF, "zero sample count"))?;
     // integer number of samples per interval
     let mut per = want / intervals;
     // when rounded down (fewer samples than requested)
@@ -1586,13 +1713,22 @@ fn samples_per_interval(count: usize, intervals: usize) -> Result<usize> {
 }
 
 /// Samples the selected knot spans in the requested interval's normalized coordinates.
-fn trimmed_span_values(knots: &[f64], interval: &Extent1d, per: usize, values: &mut [f64]) -> Result<()> {
+fn trimmed_span_values(
+    knots: &[f64],
+    interval: &Extent1d,
+    per: usize,
+    values: &mut [f64],
+) -> Result<()> {
     let mut index = 1;
     for (i, span) in knots.windows(2).enumerate() {
         // The ordered-index lookup coalesces near-equal knots. Use the caller's
         // actual ends even when that lookup returned a nearby existing knot.
         let start = if i == 0 { interval.min() } else { at(span, 0)? };
-        let end = if i + 2 == knots.len() { interval.max() } else { at(span, 1)? };
+        let end = if i + 2 == knots.len() {
+            interval.max()
+        } else {
+            at(span, 1)?
+        };
         let inc = (end - start) / per as f64;
         let mut val = start + inc;
         for _ in 0..per {
@@ -1603,7 +1739,9 @@ fn trimmed_span_values(knots: &[f64], interval: &Extent1d, per: usize, values: &
     }
     // Preserve exact ends rather than the last increment's accumulated rounding.
     set_at(values, 0, 0.0)?;
-    let last = values.last_mut().ok_or_else(|| SolidError::invalid_input(OP_GF, "no span samples"))?;
+    let last = values
+        .last_mut()
+        .ok_or_else(|| SolidError::invalid_input(OP_GF, "no span samples"))?;
     *last = 1.0;
     Ok(())
 }
@@ -1613,44 +1751,89 @@ fn too_many() -> SolidError {
 }
 
 fn at(v: &[f64], i: usize) -> Result<f64> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP_GF, "sample index out of range"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP_GF, "sample index out of range"))
 }
 
 fn set_at(v: &mut [f64], i: usize, x: f64) -> Result<()> {
-    *v.get_mut(i).ok_or_else(|| SolidError::invalid_input(OP_GF, "sample index out of range"))? = x;
+    *v.get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(OP_GF, "sample index out of range"))? = x;
     Ok(())
 }
 
 /// A curve drop whose failing status upstream ignores (no success).
-fn curve_drop(k: &Kernel, curve: &Curve, domain: &Extent1d, point: Point3, dist_tol: f64, guess: Option<f64>) -> Result<DroppedPoint> {
-    Ok(ignored(curve.drop_point(k, domain, point, None, dist_tol, guess, SolverOperation::Minimize))?.unwrap_or_default())
+fn curve_drop(
+    k: &Kernel,
+    curve: &Curve,
+    domain: &Extent1d,
+    point: Point3,
+    dist_tol: f64,
+    guess: Option<f64>,
+) -> Result<DroppedPoint> {
+    Ok(ignored(curve.drop_point(
+        k,
+        domain,
+        point,
+        None,
+        dist_tol,
+        guess,
+        SolverOperation::Minimize,
+    ))?
+    .unwrap_or_default())
 }
 
 /// `pSurface->DropPoint(pt, domain, pOptGuess, bSuccess, uv, dist, bIsMulti)`: success,
 /// the drop parameters and distance; the status is ignored as upstream does.
-fn surface_drop(k: &Kernel, surface: &Surface, point: Point3, domain: &Extent2d, guess: Option<Point2>) -> Result<(bool, Point2, f64)> {
-    let opts = crate::surface::surface::p5::DropPointOptions { guess_uv: guess, ..Default::default() };
+fn surface_drop(
+    k: &Kernel,
+    surface: &Surface,
+    point: Point3,
+    domain: &Extent2d,
+    guess: Option<Point2>,
+) -> Result<(bool, Point2, f64)> {
+    let opts = crate::surface::surface::p5::DropPointOptions {
+        guess_uv: guess,
+        ..Default::default()
+    };
     // Upstream ignores the DropPoint status (no `SER`) and reads `bSuccess`/`dDist`
     // either way; on failure they keep their initial values (`FALSE`, the guess, `BIG_DOUBLE`).
-    Ok(match ignored(surface.drop_point::<crate::surface::surface::p4::NoObject>(k, point, domain, &opts))? {
-        Some(d) => (d.success, d.result_uv, d.gap),
-        None => (false, guess.unwrap_or(Point2::UNDEF), BIG_DOUBLE),
-    })
+    Ok(
+        match ignored(
+            surface.drop_point::<crate::surface::surface::p4::NoObject>(k, point, domain, &opts),
+        )? {
+            Some(d) => (d.success, d.result_uv, d.gap),
+            None => (false, guess.unwrap_or(Point2::UNDEF), BIG_DOUBLE),
+        },
+    )
 }
 
 /// `Evaluate(dOtherU, 1, TRUE, sOtherPD, TRUE)` of a curve, status ignored: the point
 /// and tangent, `SM_UNDEF_DOUBLE` on failure.
 fn curve_point_tangent(k: &Kernel, curve: &Curve, t: f64) -> Result<[Vec3; 2]> {
     let d = ignored(curve.evaluate(k, t, 1, true, true))?.unwrap_or_default();
-    Ok([d.first().copied().unwrap_or(Vec3::UNDEF), d.get(1).copied().unwrap_or(Vec3::UNDEF)])
+    Ok([
+        d.first().copied().unwrap_or(Vec3::UNDEF),
+        d.get(1).copied().unwrap_or(Vec3::UNDEF),
+    ])
 }
 
 /// `Evaluate(uv, 1, 1, TRUE, TRUE, TRUE, sOtherPD[0], TRUE)` of a surface, status
 /// ignored: the point and the two first partials, `SM_UNDEF_DOUBLE` on failure.
 fn surface_point_partials(k: &Kernel, surface: &Surface, uv: Point2) -> Result<[Vec3; 3]> {
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: true,
+    };
     let d = ignored(surface.evaluate(k, uv, 1, 1, flags))?.unwrap_or_default();
-    let get = |i: usize, j: usize| d.get(i).and_then(|r| r.get(j)).copied().unwrap_or(Vec3::UNDEF);
+    let get = |i: usize, j: usize| {
+        d.get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .unwrap_or(Vec3::UNDEF)
+    };
     Ok([get(0, 0), get(1, 0), get(0, 1)])
 }
 
@@ -1686,8 +1869,20 @@ impl<'a> GapFunction<'a> {
     }
 
     /// A curve-type gap function over `this_ivl` (the second interval is `[0, 1]`).
-    fn curve_based(geometry: GapGeometry<'a>, xsect_tol_3d: f64, this_ivl: &Extent1d, sample_cnt_u: usize) -> Self {
-        let mut g = Self::base(geometry, xsect_tol_3d, *this_ivl, *this_ivl, sample_cnt_u, 1);
+    fn curve_based(
+        geometry: GapGeometry<'a>,
+        xsect_tol_3d: f64,
+        this_ivl: &Extent1d,
+        sample_cnt_u: usize,
+    ) -> Self {
+        let mut g = Self::base(
+            geometry,
+            xsect_tol_3d,
+            *this_ivl,
+            *this_ivl,
+            sample_cnt_u,
+            1,
+        );
         g.sample_ivl_v = Extent1d::from_raw(0.0, 1.0);
         g
     }
@@ -1695,36 +1890,95 @@ impl<'a> GapFunction<'a> {
     /// `SmCrvPtGapFunction(rXSectTol3d, pThisCurve, rThisIvl, pOtherPoint, lSampleCntU)`
     /// (upstream default count `20`).
     #[must_use]
-    pub fn crv_pt(xsect_tol_3d: f64, curve: &'a Curve, this_ivl: &Extent1d, point: Point3, sample_cnt_u: usize) -> Self {
-        Self::curve_based(GapGeometry::CrvPt { curve, point }, xsect_tol_3d, this_ivl, sample_cnt_u)
+    pub fn crv_pt(
+        xsect_tol_3d: f64,
+        curve: &'a Curve,
+        this_ivl: &Extent1d,
+        point: Point3,
+        sample_cnt_u: usize,
+    ) -> Self {
+        Self::curve_based(
+            GapGeometry::CrvPt { curve, point },
+            xsect_tol_3d,
+            this_ivl,
+            sample_cnt_u,
+        )
     }
 
     /// `SmCrvCrvGapFunction(rXSectTol3d, pThisCurve, rThisIvl, pOtherCurve,
     /// lSampleCntU)` (upstream default count `20`).
     #[must_use]
-    pub fn crv_crv(xsect_tol_3d: f64, curve: &'a Curve, this_ivl: &Extent1d, other: &'a Curve, sample_cnt_u: usize) -> Self {
-        Self::curve_based(GapGeometry::CrvCrv { curve, other }, xsect_tol_3d, this_ivl, sample_cnt_u)
+    pub fn crv_crv(
+        xsect_tol_3d: f64,
+        curve: &'a Curve,
+        this_ivl: &Extent1d,
+        other: &'a Curve,
+        sample_cnt_u: usize,
+    ) -> Self {
+        Self::curve_based(
+            GapGeometry::CrvCrv { curve, other },
+            xsect_tol_3d,
+            this_ivl,
+            sample_cnt_u,
+        )
     }
 
     /// `SmCrvSrfGapFunction(rXSectTol3d, pThisCurve, rThisIvl, pOtherSurface,
     /// lSampleCntU)` (upstream default count `20`).
     #[must_use]
-    pub fn crv_srf(xsect_tol_3d: f64, curve: &'a Curve, this_ivl: &Extent1d, other: &'a Surface, sample_cnt_u: usize) -> Self {
-        Self::curve_based(GapGeometry::CrvSrf { curve, other }, xsect_tol_3d, this_ivl, sample_cnt_u)
+    pub fn crv_srf(
+        xsect_tol_3d: f64,
+        curve: &'a Curve,
+        this_ivl: &Extent1d,
+        other: &'a Surface,
+        sample_cnt_u: usize,
+    ) -> Self {
+        Self::curve_based(
+            GapGeometry::CrvSrf { curve, other },
+            xsect_tol_3d,
+            this_ivl,
+            sample_cnt_u,
+        )
     }
 
     /// `SmSrfPtGapFunction(rXSectTol3d, pThisSurface, rThisDomain, pOtherPoint,
     /// lSampleCntU)` (one sample in `v`; upstream default count `20`).
     #[must_use]
-    pub fn srf_pt(xsect_tol_3d: f64, surface: &'a Surface, this_domain: &Extent2d, point: Point3, sample_cnt_u: usize) -> Self {
-        Self::base(GapGeometry::SrfPt { surface, point }, xsect_tol_3d, this_domain.u_interval(), this_domain.v_interval(), sample_cnt_u, 1)
+    pub fn srf_pt(
+        xsect_tol_3d: f64,
+        surface: &'a Surface,
+        this_domain: &Extent2d,
+        point: Point3,
+        sample_cnt_u: usize,
+    ) -> Self {
+        Self::base(
+            GapGeometry::SrfPt { surface, point },
+            xsect_tol_3d,
+            this_domain.u_interval(),
+            this_domain.v_interval(),
+            sample_cnt_u,
+            1,
+        )
     }
 
     /// `SmSrfCrvGapFunction(rXSectTol3d, pThisSurface, rThisDomain, pOtherCurve,
     /// lSampleCntU)` (one sample in `v`; upstream default count `20`).
     #[must_use]
-    pub fn srf_crv(xsect_tol_3d: f64, surface: &'a Surface, this_domain: &Extent2d, other: &'a Curve, sample_cnt_u: usize) -> Self {
-        Self::base(GapGeometry::SrfCrv { surface, other }, xsect_tol_3d, this_domain.u_interval(), this_domain.v_interval(), sample_cnt_u, 1)
+    pub fn srf_crv(
+        xsect_tol_3d: f64,
+        surface: &'a Surface,
+        this_domain: &Extent2d,
+        other: &'a Curve,
+        sample_cnt_u: usize,
+    ) -> Self {
+        Self::base(
+            GapGeometry::SrfCrv { surface, other },
+            xsect_tol_3d,
+            this_domain.u_interval(),
+            this_domain.v_interval(),
+            sample_cnt_u,
+            1,
+        )
     }
 
     /// `SmSrfSrfGapFunction(rXSectTol3d, pThisSurface, rThisDomain, pOtherSurface,
@@ -1848,7 +2102,9 @@ impl<'a> GapFunction<'a> {
     #[must_use]
     pub const fn this_curve(&self) -> Option<&'a Curve> {
         match self.geometry {
-            GapGeometry::CrvPt { curve, .. } | GapGeometry::CrvCrv { curve, .. } | GapGeometry::CrvSrf { curve, .. } => Some(curve),
+            GapGeometry::CrvPt { curve, .. }
+            | GapGeometry::CrvCrv { curve, .. }
+            | GapGeometry::CrvSrf { curve, .. } => Some(curve),
             _ => None,
         }
     }
@@ -1857,7 +2113,9 @@ impl<'a> GapFunction<'a> {
     #[must_use]
     pub const fn this_surface(&self) -> Option<&'a Surface> {
         match self.geometry {
-            GapGeometry::SrfPt { surface, .. } | GapGeometry::SrfCrv { surface, .. } | GapGeometry::SrfSrf { surface, .. } => Some(surface),
+            GapGeometry::SrfPt { surface, .. }
+            | GapGeometry::SrfCrv { surface, .. }
+            | GapGeometry::SrfSrf { surface, .. } => Some(surface),
             _ => None,
         }
     }
@@ -1930,7 +2188,9 @@ impl<'a> GapFunction<'a> {
     /// Those of [`GapFunction::build_sample_set`].
     pub fn max_gap_sample(&mut self, k: &Kernel, stop_after_big_gap: bool) -> Result<&GapSample> {
         let i = self.max_index_sample(k, stop_after_big_gap)?;
-        self.samples.get(i).ok_or_else(|| SolidError::invalid_input(OP_GF, "no gap samples"))
+        self.samples
+            .get(i)
+            .ok_or_else(|| SolidError::invalid_input(OP_GF, "no gap samples"))
     }
 
     /// The normalised sample parameters `[u0 .. un v0 .. vm]` of `BuildSampleSet`,
@@ -1981,7 +2241,11 @@ impl<'a> GapFunction<'a> {
             // includes the U count)
             // (upstream: for(ii=2,jj=CntU+1;ii<CntV;ii++,jj++))
             for jj in cu + 1..(cu + cv).saturating_sub(1) {
-                let v = if k.fixes.gap_samples_non_bspline_v_stride { (jj - cu) as f64 / (cv - 1) as f64 } else { jj as f64 / (cv - 1) as f64 };
+                let v = if k.fixes.gap_samples_non_bspline_v_stride {
+                    (jj - cu) as f64 / (cv - 1) as f64
+                } else {
+                    jj as f64 / (cv - 1) as f64
+                };
                 set_at(&mut vals, jj, v)?;
             }
             return Ok(vals);
@@ -1990,9 +2254,10 @@ impl<'a> GapFunction<'a> {
         // Get Spline U (and V) Knots
         let (mut knots_u, mut knots_v) = match (this_curve, this_surface) {
             (Some(c), _) => (unique_knots(c.knots(k, None))?, vec![0.0]),
-            (None, Some(s)) => {
-                (unique_knots(s.knots_with_nurb(k, SurfParamType::U, None))?, unique_knots(s.knots_with_nurb(k, SurfParamType::V, None))?)
-            }
+            (None, Some(s)) => (
+                unique_knots(s.knots_with_nurb(k, SurfParamType::U, None))?,
+                unique_knots(s.knots_with_nurb(k, SurfParamType::V, None))?,
+            ),
             (None, None) => return Err(SolidError::invalid_input(OP_GF, "no this geometry")),
         };
 
@@ -2007,30 +2272,46 @@ impl<'a> GapFunction<'a> {
 
         // There should always be 1 or more intervals
         if !(end_u > start_u && (this_surface.is_none() || end_v > start_v)) {
-            return Err(SolidError::Upstream { operation: OP_GF, code: SM_ERR_ASSERT_FAILURE, entity: None });
+            return Err(SolidError::Upstream {
+                operation: OP_GF,
+                code: SM_ERR_ASSERT_FAILURE,
+                entity: None,
+            });
         }
         let ivl_cnt_u = end_u - start_u;
         let ivl_cnt_v = end_v - start_v;
 
         // U dir interval sample counts
         let per_u = samples_per_interval(self.sample_cnt_u, ivl_cnt_u)?;
-        self.sample_cnt_u = per_u.checked_mul(ivl_cnt_u).and_then(|n| n.checked_add(1)).ok_or_else(too_many)?;
+        self.sample_cnt_u = per_u
+            .checked_mul(ivl_cnt_u)
+            .and_then(|n| n.checked_add(1))
+            .ok_or_else(too_many)?;
 
         // V dir interval sample counts (surfaces)
         let mut per_v = 1;
         if this_surface.is_some() {
             per_v = samples_per_interval(self.sample_cnt_v, ivl_cnt_v)?;
-            self.sample_cnt_v = per_v.checked_mul(ivl_cnt_v).and_then(|n| n.checked_add(1)).ok_or_else(too_many)?;
+            self.sample_cnt_v = per_v
+                .checked_mul(ivl_cnt_v)
+                .and_then(|n| n.checked_add(1))
+                .ok_or_else(too_many)?;
         }
         let (cu, cv) = (self.sample_cnt_u, self.sample_cnt_v);
         let mut vals = vec![0.0; cnt(cu, cv)?];
 
         if k.fixes.gap_samples_use_trimmed_spans {
-            let spans_u = knots_u.get(start_u..=end_u).ok_or_else(|| SolidError::invalid_input(OP_GF, "bad U knot span range"))?;
-            let (values_u, values_v) = vals.split_at_mut_checked(cu).ok_or_else(|| SolidError::invalid_input(OP_GF, "bad U sample count"))?;
+            let spans_u = knots_u
+                .get(start_u..=end_u)
+                .ok_or_else(|| SolidError::invalid_input(OP_GF, "bad U knot span range"))?;
+            let (values_u, values_v) = vals
+                .split_at_mut_checked(cu)
+                .ok_or_else(|| SolidError::invalid_input(OP_GF, "bad U sample count"))?;
             trimmed_span_values(spans_u, &self.sample_ivl_u, per_u, values_u)?;
             if this_surface.is_some() {
-                let spans_v = knots_v.get(start_v..=end_v).ok_or_else(|| SolidError::invalid_input(OP_GF, "bad V knot span range"))?;
+                let spans_v = knots_v
+                    .get(start_v..=end_v)
+                    .ok_or_else(|| SolidError::invalid_input(OP_GF, "bad V knot span range"))?;
                 trimmed_span_values(spans_v, &self.sample_ivl_v, per_v, values_v)?;
             }
             return Ok(vals);
@@ -2118,9 +2399,18 @@ impl<'a> GapFunction<'a> {
     }
 
     /// The sample loop of `BuildSampleSet`.
-    fn evaluate_samples(&mut self, k: &Kernel, vals: &[f64], samples: &mut [GapSample], stop_after_big_gap: bool) -> Result<()> {
+    fn evaluate_samples(
+        &mut self,
+        k: &Kernel,
+        vals: &[f64],
+        samples: &mut [GapSample],
+        stop_after_big_gap: bool,
+    ) -> Result<()> {
         let (cu, cv) = (self.sample_cnt_u, self.sample_cnt_v);
-        let use_v = matches!(self.sample_type(), GapSampleType::CrvSrf | GapSampleType::SrfSrf);
+        let use_v = matches!(
+            self.sample_type(),
+            GapSampleType::CrvSrf | GapSampleType::SrfSrf
+        );
         let mut last: Option<usize> = None;
 
         // iteration statistics
@@ -2147,14 +2437,24 @@ impl<'a> GapFunction<'a> {
 
                 // the previous sample's other parameters guess this drop
                 let prev = match last {
-                    Some(i) => Some(*samples.get(i).ok_or_else(|| SolidError::invalid_input(OP_GF, "bad sample"))?),
+                    Some(i) => Some(
+                        *samples
+                            .get(i)
+                            .ok_or_else(|| SolidError::invalid_input(OP_GF, "bad sample"))?,
+                    ),
                     None => None,
                 };
                 let guess_u = prev.map(|s| s.other_param.x);
-                let guess_v = if use_v { prev.map(|s| s.other_param.y) } else { None };
+                let guess_v = if use_v {
+                    prev.map(|s| s.other_param.y)
+                } else {
+                    None
+                };
 
                 let idx = row + ii;
-                let slot = samples.get_mut(idx).ok_or_else(|| SolidError::invalid_input(OP_GF, "bad sample"))?;
+                let slot = samples
+                    .get_mut(idx)
+                    .ok_or_else(|| SolidError::invalid_input(OP_GF, "bad sample"))?;
                 self.evaluate(k, this_u, this_v, slot, guess_u, guess_v)?;
                 let s = *slot;
 
@@ -2206,32 +2506,65 @@ impl<'a> GapFunction<'a> {
     ///
     /// Those of the geometry evaluations and drops. Unported calls propagate; other
     /// failures are ignored, as upstream.
-    pub fn evaluate(&self, k: &Kernel, this_u: f64, this_v: f64, sample: &mut GapSample, guess_u: Option<f64>, guess_v: Option<f64>) -> Result<()> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        this_u: f64,
+        this_v: f64,
+        sample: &mut GapSample,
+        guess_u: Option<f64>,
+        guess_v: Option<f64>,
+    ) -> Result<()> {
         let tol = self.xsect_tol_3d;
         match self.geometry {
             GapGeometry::CrvPt { curve, point } => {
                 let this_pos = point_or_undef(curve.evaluate_point(k, this_u))?;
-                sample.set_canonical(this_pos, this_u, 0.0, point, 0.0, 0.0, GapDropType::Normal, tol);
+                sample.set_canonical(
+                    this_pos,
+                    this_u,
+                    0.0,
+                    point,
+                    0.0,
+                    0.0,
+                    GapDropType::Normal,
+                    tol,
+                );
             }
             GapGeometry::SrfPt { surface, point } => {
-                let this_pos = point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
-                sample.set_canonical(this_pos, this_u, this_v, point, 0.0, 0.0, GapDropType::Normal, tol);
+                let this_pos =
+                    point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
+                sample.set_canonical(
+                    this_pos,
+                    this_u,
+                    this_v,
+                    point,
+                    0.0,
+                    0.0,
+                    GapDropType::Normal,
+                    tol,
+                );
             }
             GapGeometry::CrvCrv { curve, other } => {
                 let this_pos = point_or_undef(curve.evaluate_point(k, this_u))?;
                 self.evaluate_to_curve(k, this_pos, this_u, 0.0, other, sample, guess_u)?;
             }
             GapGeometry::SrfCrv { surface, other } => {
-                let this_pos = point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
+                let this_pos =
+                    point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
                 self.evaluate_to_curve(k, this_pos, this_u, this_v, other, sample, guess_u)?;
             }
             GapGeometry::CrvSrf { curve, other } => {
                 let this_pos = point_or_undef(curve.evaluate_point(k, this_u))?;
-                self.evaluate_to_surface(k, this_pos, this_u, 0.0, other, sample, guess_u, guess_v)?;
+                self.evaluate_to_surface(
+                    k, this_pos, this_u, 0.0, other, sample, guess_u, guess_v,
+                )?;
             }
             GapGeometry::SrfSrf { surface, other } => {
-                let this_pos = point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
-                self.evaluate_to_surface(k, this_pos, this_u, this_v, other, sample, guess_u, guess_v)?;
+                let this_pos =
+                    point_or_undef(surface.evaluate_point(k, Point2::new(this_u, this_v)))?;
+                self.evaluate_to_surface(
+                    k, this_pos, this_u, this_v, other, sample, guess_u, guess_v,
+                )?;
             }
         }
         Ok(())
@@ -2258,7 +2591,9 @@ impl<'a> GapFunction<'a> {
 
         // If we don't like the result of the drop with a guess, try without a guess
         let try_global = guess_u.is_some()
-            && (!d.success || d.distance > tol * 100.0 || (d.distance > tol && domain.is_value_on_boundary(d.parameter, EFF_ZERO).0));
+            && (!d.success
+                || d.distance > tol * 100.0
+                || (d.distance > tol && domain.is_value_on_boundary(d.parameter, EFF_ZERO).0));
         if try_global {
             d = curve_drop(k, other, &domain, this_pos, dist_tol, None)?;
         }
@@ -2269,16 +2604,36 @@ impl<'a> GapFunction<'a> {
             let pd = curve_point_tangent(k, other, d.parameter)?;
             let [p0, p1] = pd;
             let gap = p0 - this_pos;
-            let drop_type =
-                if !domain.is_value_on_boundary(d.parameter, EFF_ZERO).0 || gap.length_squared() < EFF_ZERO_SQ || p1.is_perpendicular_to(gap, 0.5) {
-                    GapDropType::Normal
-                } else {
-                    GapDropType::Boundary
-                };
-            sample.set_canonical(this_pos, this_u, this_v, p0, d.parameter, 0.0, drop_type, tol);
+            let drop_type = if !domain.is_value_on_boundary(d.parameter, EFF_ZERO).0
+                || gap.length_squared() < EFF_ZERO_SQ
+                || p1.is_perpendicular_to(gap, 0.5)
+            {
+                GapDropType::Normal
+            } else {
+                GapDropType::Boundary
+            };
+            sample.set_canonical(
+                this_pos,
+                this_u,
+                this_v,
+                p0,
+                d.parameter,
+                0.0,
+                drop_type,
+                tol,
+            );
         } else {
             // failed to drop - load a zero length gap vector
-            sample.set_canonical(this_pos, this_u, this_v, this_pos, other.natural_interval().min(), 0.0, GapDropType::NoDrop, tol);
+            sample.set_canonical(
+                this_pos,
+                this_u,
+                this_v,
+                this_pos,
+                other.natural_interval().min(),
+                0.0,
+                GapDropType::NoDrop,
+                tol,
+            );
         }
         Ok(())
     }
@@ -2307,7 +2662,10 @@ impl<'a> GapFunction<'a> {
         let (mut success, mut uv, mut dist) = surface_drop(k, other, this_pos, &domain, guess)?;
 
         // If we don't like the result of the drop with a guess, try without a guess
-        let try_global = guess.is_some() && (!success || dist > tol * 100.0 || (dist > tol && domain.is_point_on_boundary(uv, EFF_ZERO).0));
+        let try_global = guess.is_some()
+            && (!success
+                || dist > tol * 100.0
+                || (dist > tol && domain.is_point_on_boundary(uv, EFF_ZERO).0));
         if try_global {
             (success, uv, dist) = surface_drop(k, other, this_pos, &domain, None)?;
         }
@@ -2330,7 +2688,16 @@ impl<'a> GapFunction<'a> {
         } else {
             // failed to drop - load a zero length gap vector
             let min = other.natural_uv_domain_with_nurb(k)?.min();
-            sample.set_canonical(this_pos, this_u, this_v, this_pos, min.x, min.y, GapDropType::NoDrop, tol);
+            sample.set_canonical(
+                this_pos,
+                this_u,
+                this_v,
+                this_pos,
+                min.x,
+                min.y,
+                GapDropType::NoDrop,
+                tol,
+            );
         }
         Ok(())
     }
@@ -2347,8 +2714,21 @@ mod tests {
 
     // A piecewise linear gap with a peak of 10 at t=15, on [10,16].
     fn wr89_curve() -> Curve {
-        let points: Vec<_> = [0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0].into_iter().map(|z| CPoint::from_point(Vec3::new(0.0, 0.0, z))).collect();
-        Curve::from(BSplineCurve::from_data(3, 6, 8, 1, &points, &[10.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 16.0]).unwrap())
+        let points: Vec<_> = [0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0]
+            .into_iter()
+            .map(|z| CPoint::from_point(Vec3::new(0.0, 0.0, z)))
+            .collect();
+        Curve::from(
+            BSplineCurve::from_data(
+                3,
+                6,
+                8,
+                1,
+                &points,
+                &[10.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 16.0],
+            )
+            .unwrap(),
+        )
     }
 
     fn assert_wr89_params(f: &GapFunction<'_>, us: &[f64], vs: &[f64]) {
@@ -2392,7 +2772,10 @@ mod tests {
     #[test]
     fn wr89_curve_surface_gap_finds_the_peak_with_the_edge_face_sample_count() {
         let curve = wr89_curve();
-        let plane = Surface::from(crate::surface::plane::Plane::from_normal(Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0)));
+        let plane = Surface::from(crate::surface::plane::Plane::from_normal(
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 1.0),
+        ));
         let interval = Extent1d::from_raw(14.0, 16.0);
         let mut k = Kernel::default();
         // CalcMaxEdgeFaceGap uses this gap function with 20 requested samples.
@@ -2418,9 +2801,17 @@ mod tests {
         for (interval, count, expected) in [
             ((14.25, 15.75), 3, vec![14.25, 14.625, 15.0, 15.375, 15.75]),
             ((14.0, 15.0), 1, vec![14.0, 14.5, 15.0]),
-            ((14.0, 16.0), 8, vec![14.0, 14.25, 14.5, 14.75, 15.0, 15.25, 15.5, 15.75, 16.0]),
+            (
+                (14.0, 16.0),
+                8,
+                vec![14.0, 14.25, 14.5, 14.75, 15.0, 15.25, 15.5, 15.75, 16.0],
+            ),
             ((10.0, 12.0), 3, vec![10.0, 10.5, 11.0, 11.5, 12.0]),
-            ((14.0 + 1e-10, 16.0 - 1e-10), 3, vec![14.0 + 1e-10, 14.5 + 5e-11, 15.0, 15.5 - 5e-11, 16.0 - 1e-10]),
+            (
+                (14.0 + 1e-10, 16.0 - 1e-10),
+                3,
+                vec![14.0 + 1e-10, 14.5 + 5e-11, 15.0, 15.5 - 5e-11, 16.0 - 1e-10],
+            ),
         ] {
             let interval = Extent1d::from_raw(interval.0, interval.1);
             let mut f = GapFunction::crv_pt(1.0, &curve, &interval, Vec3::ZERO, count);
@@ -2435,10 +2826,26 @@ mod tests {
     fn wr89_surface_grid_uses_both_trimmed_knot_ranges() {
         let points: Vec<Vec<_>> = [10.0, 11.0, 13.0, 16.0]
             .into_iter()
-            .map(|u| [-4.0, -2.0, 1.0, 2.0].into_iter().map(|v| CPoint::from_point(Vec3::new(u, v, 2.0))).collect())
+            .map(|u| {
+                [-4.0, -2.0, 1.0, 2.0]
+                    .into_iter()
+                    .map(|v| CPoint::from_point(Vec3::new(u, v, 2.0)))
+                    .collect()
+            })
             .collect();
         let surface = Surface::from(
-            BSplineSurface::from_data(3, 3, 1, 1, 5, 5, &points, &[10.0, 10.0, 11.0, 13.0, 16.0, 16.0], &[-4.0, -4.0, -2.0, 1.0, 2.0, 2.0]).unwrap(),
+            BSplineSurface::from_data(
+                3,
+                3,
+                1,
+                1,
+                5,
+                5,
+                &points,
+                &[10.0, 10.0, 11.0, 13.0, 16.0, 16.0],
+                &[-4.0, -4.0, -2.0, 1.0, 2.0, 2.0],
+            )
+            .unwrap(),
         );
         let domain = Extent2d::from_bounds(11.5, -3.0, 15.0, 1.5);
         let mut k = Kernel::default();
@@ -2446,9 +2853,16 @@ mod tests {
         let mut f = GapFunction::srf_pt(1.0, &surface, &domain, Vec3::ZERO, 3);
         f.set_sample_cnt(3, 3);
         f.build_sample_set(&k, false).unwrap();
-        assert_wr89_params(&f, &[11.5, 12.25, 13.0, 14.0, 15.0], &[-3.0, -2.5, -2.0, -0.5, 1.0, 1.25, 1.5]);
+        assert_wr89_params(
+            &f,
+            &[11.5, 12.25, 13.0, 14.0, 15.0],
+            &[-3.0, -2.5, -2.0, -0.5, 1.0, 1.25, 1.5],
+        );
         for sample in f.samples() {
-            let expected = (sample.this_param.x * sample.this_param.x + sample.this_param.y * sample.this_param.y + 4.0).sqrt();
+            let expected = (sample.this_param.x * sample.this_param.x
+                + sample.this_param.y * sample.this_param.y
+                + 4.0)
+                .sqrt();
             assert!((sample.length() - expected).abs() < 1e-12);
         }
     }
@@ -2466,7 +2880,11 @@ mod tests {
         assert_eq!(before.samples(), after.samples());
         for enabled in [false, true] {
             k.fixes.gap_samples_use_trimmed_spans = enabled;
-            for (interval, count) in [(Extent1d::from_raw(14.0, 14.0), 3), (interval, 0), (interval, usize::MAX)] {
+            for (interval, count) in [
+                (Extent1d::from_raw(14.0, 14.0), 3),
+                (interval, 0),
+                (interval, usize::MAX),
+            ] {
                 let mut f = GapFunction::crv_pt(1.0, &curve, &interval, Vec3::ZERO, count);
                 assert!(f.build_sample_set(&k, false).is_err());
             }
@@ -2495,8 +2913,14 @@ mod tests {
         let expected = vs.iter().flat_map(|&v| us.iter().map(move |&u| (u, v)));
         assert_eq!(f.samples().len(), us.len() * vs.len());
         for (sample, (u, v)) in f.samples().iter().zip(expected) {
-            assert!((sample.this_param.x - u).abs() < 1e-12, "u mismatch: sample={sample:?} expected_u={u}");
-            assert!((sample.this_param.y - v).abs() < 1e-12, "v mismatch: sample={sample:?} expected_v={v}");
+            assert!(
+                (sample.this_param.x - u).abs() < 1e-12,
+                "u mismatch: sample={sample:?} expected_u={u}"
+            );
+            assert!(
+                (sample.this_param.y - v).abs() < 1e-12,
+                "v mismatch: sample={sample:?} expected_v={v}"
+            );
         }
     }
 
@@ -2596,7 +3020,9 @@ mod tests {
             let mut f_opt = GapFunction::srf_pt(1.0, &surface, &domain, Point3::ZERO, cu);
             f_opt.set_sample_cnt(cu, 4);
             f_opt.build_sample_set(&k_opt, false).unwrap();
-            let opt_vs: Vec<f64> = (0..4).map(|jj| f_opt.samples()[jj * cu].this_param.y).collect();
+            let opt_vs: Vec<f64> = (0..4)
+                .map(|jj| f_opt.samples()[jj * cu].this_param.y)
+                .collect();
             assert_eq!(opt_vs.len(), 4);
             assert!((opt_vs[0] - 0.0).abs() < 1e-12);
             assert!((opt_vs[1] - 1.0 / 3.0).abs() < 1e-12);
@@ -2606,7 +3032,9 @@ mod tests {
             let mut f_def = GapFunction::srf_pt(1.0, &surface, &domain, Point3::ZERO, cu);
             f_def.set_sample_cnt(cu, 4);
             f_def.build_sample_set(&k_def, false).unwrap();
-            let def_vs: Vec<f64> = (0..4).map(|jj| f_def.samples()[jj * cu].this_param.y).collect();
+            let def_vs: Vec<f64> = (0..4)
+                .map(|jj| f_def.samples()[jj * cu].this_param.y)
+                .collect();
             let expected_def_v1 = (cu + 1) as f64 / 3.0;
             let expected_def_v2 = (cu + 2) as f64 / 3.0;
             assert!((def_vs[1] - expected_def_v1).abs() < 1e-12);
@@ -2701,11 +3129,29 @@ mod tests {
     #[test]
     fn tol_point() {
         let mut s = GapSample::default();
-        s.set_canonical(Vec3::ZERO, 0.0, 0.0, Vec3::new(1.0, 0.0, 0.0), 0.0, 0.0, GapDropType::Normal, 0.25);
+        s.set_canonical(
+            Vec3::ZERO,
+            0.0,
+            0.0,
+            Vec3::new(1.0, 0.0, 0.0),
+            0.0,
+            0.0,
+            GapDropType::Normal,
+            0.25,
+        );
         assert!(!s.is_in_tol());
         assert!((s.tol_point().x - 0.25).abs() < 1e-15);
         assert_eq!(s.length(), 1.0);
-        s.set_canonical(Vec3::ZERO, 0.0, 0.0, Vec3::ZERO, 0.0, 0.0, GapDropType::Normal, 0.0);
+        s.set_canonical(
+            Vec3::ZERO,
+            0.0,
+            0.0,
+            Vec3::ZERO,
+            0.0,
+            0.0,
+            GapDropType::Normal,
+            0.0,
+        );
         assert!(s.is_in_tol());
         assert_eq!(s.xsect_tol_3d(), XSECT_TOL_3D);
         assert!(!s.tol_point().is_initialized());
@@ -2713,7 +3159,12 @@ mod tests {
 
     #[test]
     fn gap_array_tracks_longest_added() {
-        let g = |l: f64| Gap::from(VertexEdgeGap { gap_3d: l, ..VertexEdgeGap::new() });
+        let g = |l: f64| {
+            Gap::from(VertexEdgeGap {
+                gap_3d: l,
+                ..VertexEdgeGap::new()
+            })
+        };
         let mut a = GapArray::new();
         assert_eq!(a.max_gap_length(), 0.0);
         a.add(g(1.0));
@@ -2753,8 +3204,14 @@ mod tests {
         let v0 = b.add_vertex(Vec3::new(0.0, 0.0, 1e-3)).unwrap();
         let v1 = b.add_vertex(Vec3::new(1.0, 0.0, 0.0)).unwrap();
         let e = b.add_edge(v0, v1).unwrap();
-        b.edge_mut(e).unwrap().curve = Some(Curve::from(Line::from_points(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), 3)));
-        let eu = b.add_edgeuse_record(crate::topology::Edgeuse::default()).unwrap();
+        b.edge_mut(e).unwrap().curve = Some(Curve::from(Line::from_points(
+            Vec3::ZERO,
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        )));
+        let eu = b
+            .add_edgeuse_record(crate::topology::Edgeuse::default())
+            .unwrap();
         b.edgeuse_mut(eu).unwrap().edge = Some(e);
         let vu = b
             .add_vertexuse_record(crate::topology::Vertexuse {
@@ -2778,13 +3235,18 @@ mod tests {
         fn array(lengths: &[f64]) -> GapArray {
             let mut result = GapArray::new();
             for &length in lengths {
-                result.add(Gap::from(VertexEdgeGap { gap_3d: length, ..VertexEdgeGap::new() }));
+                result.add(Gap::from(VertexEdgeGap {
+                    gap_3d: length,
+                    ..VertexEdgeGap::new()
+                }));
             }
             result
         }
         /// Independently scans stored records rather than trusting their maximum cache.
         fn check(array: &GapArray, expected: &[f64]) {
-            let lengths: Vec<_> = (0..array.len()).map(|i| array.get(i).unwrap().length()).collect();
+            let lengths: Vec<_> = (0..array.len())
+                .map(|i| array.get(i).unwrap().length())
+                .collect();
             assert_eq!(lengths, expected);
             let mut max = None;
             for (index, &length) in lengths.iter().enumerate() {
@@ -2794,7 +3256,10 @@ mod tests {
                 }
             }
             assert_eq!(array.max_gap_index(), max.map(|(index, _)| index));
-            assert_eq!(array.max_gap_length(), max.map_or(0.0, |(_, length)| length));
+            assert_eq!(
+                array.max_gap_length(),
+                max.map_or(0.0, |(_, length)| length)
+            );
         }
 
         let mut dst = array(&[0.5]);
@@ -2822,7 +3287,10 @@ mod tests {
     fn wr90_append_matches_sequential_add_for_all_float_classes() {
         /// Constructs a gap carrying the exact requested length.
         fn gap(length: f64) -> Gap {
-            Gap::from(VertexEdgeGap { gap_3d: length, ..VertexEdgeGap::new() })
+            Gap::from(VertexEdgeGap {
+                gap_3d: length,
+                ..VertexEdgeGap::new()
+            })
         }
         /// Builds each source array without depending on append's cached-summary behavior.
         fn array(lengths: &[f64]) -> GapArray {
@@ -2846,24 +3314,38 @@ mod tests {
             let mut actual = array(dst);
             actual.append(&array(src));
             let lengths: Vec<_> = dst.iter().chain(src).copied().collect();
-            let expected = lengths.iter().copied().enumerate().fold(None, |max: Option<(usize, f64)>, (index, length)| match max {
-                None => Some((index, length)),
-                Some((_, current)) if length > current => Some((index, length)),
-                _ => max,
-            });
+            let expected = lengths.iter().copied().enumerate().fold(
+                None,
+                |max: Option<(usize, f64)>, (index, length)| match max {
+                    None => Some((index, length)),
+                    Some((_, current)) if length > current => Some((index, length)),
+                    _ => max,
+                },
+            );
             assert_eq!(actual.len(), lengths.len());
             for (index, length) in lengths.iter().enumerate() {
-                assert_eq!(actual.get(index).unwrap().length().to_bits(), length.to_bits());
+                assert_eq!(
+                    actual.get(index).unwrap().length().to_bits(),
+                    length.to_bits()
+                );
             }
             assert_eq!(actual.max_gap_index(), expected.map(|(index, _)| index));
-            assert_eq!(actual.max_gap_length().to_bits(), expected.map_or(0.0, |(_, length)| length).to_bits());
+            assert_eq!(
+                actual.max_gap_length().to_bits(),
+                expected.map_or(0.0, |(_, length)| length).to_bits()
+            );
         }
     }
 
     /// Checks that an empty destination takes the appended array's maximum.
     #[test]
     fn wr90_gap_array_append_to_empty_array() {
-        let g = |l: f64| Gap::from(VertexEdgeGap { gap_3d: l, ..VertexEdgeGap::new() });
+        let g = |l: f64| {
+            Gap::from(VertexEdgeGap {
+                gap_3d: l,
+                ..VertexEdgeGap::new()
+            })
+        };
         let mut a = GapArray::new();
         a.add(g(1.0));
         a.add(g(4.0));
@@ -2880,7 +3362,12 @@ mod tests {
     /// Checks that smaller and equal appended maxima retain the earlier selected gap.
     #[test]
     fn wr90_gap_array_append_smaller_or_equal_retains_existing_max() {
-        let g = |l: f64| Gap::from(VertexEdgeGap { gap_3d: l, ..VertexEdgeGap::new() });
+        let g = |l: f64| {
+            Gap::from(VertexEdgeGap {
+                gap_3d: l,
+                ..VertexEdgeGap::new()
+            })
+        };
         let mut a = GapArray::new();
         a.add(g(10.0));
         a.add(g(5.0));
@@ -2908,7 +3395,12 @@ mod tests {
     /// Checks that an empty source preserves both populated and empty destinations.
     #[test]
     fn wr90_gap_array_append_empty_array() {
-        let g = |l: f64| Gap::from(VertexEdgeGap { gap_3d: l, ..VertexEdgeGap::new() });
+        let g = |l: f64| {
+            Gap::from(VertexEdgeGap {
+                gap_3d: l,
+                ..VertexEdgeGap::new()
+            })
+        };
         let mut a = GapArray::new();
         a.add(g(1.0));
         a.add(g(2.0));

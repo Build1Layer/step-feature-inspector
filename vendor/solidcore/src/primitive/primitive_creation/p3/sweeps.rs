@@ -21,7 +21,7 @@
 //! `Kernel::fixes.revolve_nested_shells_as_cavities`): after a full turn's
 //! stitch, a closed shell inside another becomes that solid's cavity.
 //! Not upstream (WR-448, tangency-labs/solidcore#545, opt-in
-//! `Kernel::fixes.revolve_analytic_profile_faces`; upstream fork change, tangency-labs/smlib
+//! `Kernel::fixes.revolve_analytic_profile_faces`; SolidCraft change, tangency-labs/smlib
 //! 0b143f7): upstream makes analytic faces only for a one-curve profile. With the fix
 //! a whole turn gives each other curve its cylinder, cone, sphere or torus
 //! ([`analytic_revolution`]) before falling back to the `SmSurfOfRevolution`, and a
@@ -31,12 +31,12 @@
 //! goes through the same per-curve rule, so a whole circle's torus has its seam at the
 //! profile (#1491).
 //! Not upstream (WR-590, opt-in `Kernel::fixes.revolve_splits_curves_on_axis`;
-//! upstream fork change, tangency-labs/smlib e4f1377): a partial turn first splits each
+//! SolidCraft change, tangency-labs/smlib e4f1377): a partial turn first splits each
 //! curve where it meets the axis inside itself ([`split_curves_on_axis`], the fork's
 //! `sm_SplitCurvesOnAxis`), which `CheckCurveSweep` otherwise refuses
 //! (`SM_SC_ROT_ON_CURVE`); a closed curve's last piece is joined back onto its first.
 //! **Statuses pass on** (opt-in `Kernel::fixes.sweep_statuses_pass_on`, WR-662;
-//! upstream fork change, tangency-labs/smlib c8f6a31): the statuses upstream drops here
+//! SolidCraft change, tangency-labs/smlib c8f6a31): the statuses upstream drops here
 //! are returned instead (`SER`).
 
 use super::{construct::target, geometry::bspline, PrimitiveAccess};
@@ -81,7 +81,11 @@ pub struct RepeatedSweepOptions {
 }
 impl Default for RepeatedSweepOptions {
     fn default() -> Self {
-        Self { repetitions: 1, cap_ends: false, test_continuity: true }
+        Self {
+            repetitions: 1,
+            cap_ends: false,
+            test_continuity: true,
+        }
     }
 }
 
@@ -89,14 +93,21 @@ fn split(a: &impl PrimitiveAccess, b: BrepId, curves: &mut Vec<Option<Curve>>) -
     let mut index = 0;
     while let Some(slot) = curves.get(index) {
         let curve = slot.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-        let curve = bspline(curve).ok_or_else(|| SolidError::invalid_input(OP, "non B-spline continuity input"))?;
+        let curve = bspline(curve)
+            .ok_or_else(|| SolidError::invalid_input(OP, "non B-spline continuity input"))?;
         // fork c8f6a31 (WR-662): SER(SubdivideAtDiscontinuity(..)).
         let k = a.kernel(b)?;
-        let pieces =
-            ignored(passed_on(curve.subdivide_at_discontinuity(k, ContinuityType::C1, 0.5), k.fixes.sweep_statuses_pass_on)?)?.unwrap_or_default();
+        let pieces = ignored(passed_on(
+            curve.subdivide_at_discontinuity(k, ContinuityType::C1, 0.5),
+            k.fixes.sweep_statuses_pass_on,
+        )?)?
+        .unwrap_or_default();
         if pieces.len() > 1 {
             let count = pieces.len();
-            curves.splice(index..=index, pieces.iter().cloned().map(|c| Some(Curve::from(c))));
+            curves.splice(
+                index..=index,
+                pieces.iter().cloned().map(|c| Some(Curve::from(c))),
+            );
             index += count;
         } else {
             index += 1;
@@ -113,7 +124,10 @@ fn piece_as_bspline(curve: Curve) -> Result<BSplineCurve> {
         CurveKind::Ellipse(e) => Ok(e.base().clone()),
         CurveKind::Hyperbola(h) => Ok(h.base().clone()),
         CurveKind::Parabola(p) => Ok(p.base().clone()),
-        _ => Err(SolidError::invalid_input(OP_SPLIT_ON_AXIS, "split piece is not an SmBSplineCurve")),
+        _ => Err(SolidError::invalid_input(
+            OP_SPLIT_ON_AXIS,
+            "split piece is not an SmBSplineCurve",
+        )),
     }
 }
 
@@ -130,7 +144,13 @@ fn piece_as_bspline(curve: Curve) -> Result<BSplineCurve> {
 ///
 /// Those of [`Curve::intersect_with_line`], [`Curve::create_by_split_curve`] and
 /// [`BSplineCurve::create_by_joining`].
-pub fn split_curves_on_axis(k: &Kernel, curves: &mut Vec<Option<Curve>>, axis_base: Point3, axis: Vec3, tol: f64) -> Result<()> {
+pub fn split_curves_on_axis(
+    k: &Kernel,
+    curves: &mut Vec<Option<Curve>>,
+    axis_base: Point3,
+    axis: Vec3,
+    tol: f64,
+) -> Result<()> {
     let mut out = Vec::new();
     let axis_line = Line::infinite(axis_base, axis, 3, false);
     let axis_ivl = axis_line.natural_interval();
@@ -163,9 +183,13 @@ pub fn split_curves_on_axis(k: &Kernel, curves: &mut Vec<Option<Curve>>, axis_ba
         if closed {
             // the last piece runs on to the curve's start: it and the first are one piece
             let mut rest = pieces.into_iter();
-            let head = rest.next().ok_or_else(|| SolidError::null_pointer(OP_SPLIT_ON_AXIS))?;
+            let head = rest
+                .next()
+                .ok_or_else(|| SolidError::null_pointer(OP_SPLIT_ON_AXIS))?;
             let mut middle: Vec<Curve> = rest.collect();
-            let last = middle.pop().ok_or_else(|| SolidError::null_pointer(OP_SPLIT_ON_AXIS))?;
+            let last = middle
+                .pop()
+                .ok_or_else(|| SolidError::null_pointer(OP_SPLIT_ON_AXIS))?;
             let mut join = [piece_as_bspline(last)?, piece_as_bspline(head)?];
             let joined = Curve::from(BSplineCurve::create_by_joining(&mut join, None)?);
             pieces = Vec::with_capacity(middle.len() + 1);
@@ -184,7 +208,10 @@ fn entity(b: BrepId, item: EntityRef) -> Result<SweepEntity> {
         EntityRef::Face(i) => Ok(SweepEntity::Face(b, i)),
         EntityRef::Edge(i) => Ok(SweepEntity::Edge(b, i)),
         EntityRef::Vertex(i) => Ok(SweepEntity::Vertex(b, i)),
-        _ => Err(SolidError::invalid_input(OP, "non-sweep entity in primitive map")),
+        _ => Err(SolidError::invalid_input(
+            OP,
+            "non-sweep entity in primitive map",
+        )),
     }
 }
 fn copy_maps(p: &PrimitiveCreation, b: BrepId, sweep: &mut TopologySweep) -> Result<()> {
@@ -201,15 +228,26 @@ fn copy_maps(p: &PrimitiveCreation, b: BrepId, sweep: &mut TopologySweep) -> Res
     }
     Ok(())
 }
-fn targets(b: BrepId, faces: &[FaceId], edges: &[crate::topology::EdgeId], cap: bool) -> SweepTargets {
+fn targets(
+    b: BrepId,
+    faces: &[FaceId],
+    edges: &[crate::topology::EdgeId],
+    cap: bool,
+) -> SweepTargets {
     if cap {
-        SweepTargets { faces_higher: Some(faces.iter().map(|&f| Some((b, f))).collect()), ..Default::default() }
+        SweepTargets {
+            faces_higher: Some(faces.iter().map(|&f| Some((b, f))).collect()),
+            ..Default::default()
+        }
     } else {
-        SweepTargets { edges_higher: Some(edges.iter().map(|&e| Some((b, e))).collect()), ..Default::default() }
+        SweepTargets {
+            edges_higher: Some(edges.iter().map(|&e| Some((b, e))).collect()),
+            ..Default::default()
+        }
     }
 }
 /// Not upstream (WR-409, tangency-labs/solidcore#1113, opt-in
-/// `Kernel::fixes.sheet_sweep_joins_profile_wires`; the upstream fork's
+/// `Kernel::fixes.sheet_sweep_joins_profile_wires`; the SolidCraft fork's
 /// `sm_CreateJoinedWireEdges`): the profile's wire edges `edges`, in the curves' order,
 /// joined where they meet. An end within the B-rep's tolerance of an earlier wire's end
 /// is glued to that earlier vertex (`GlueVertices`), so two curves meeting at a point
@@ -221,7 +259,11 @@ fn targets(b: BrepId, faces: &[FaceId], edges: &[crate::topology::EdgeId], cap: 
 /// # Errors
 ///
 /// Those of the vertex queries and of [`crate::topology::brep::p5::glue_vertices`].
-fn join_profile_wire_ends(a: &mut impl PrimitiveAccess, brep: BrepId, edges: &[crate::topology::EdgeId]) -> Result<()> {
+fn join_profile_wire_ends(
+    a: &mut impl PrimitiveAccess,
+    brep: BrepId,
+    edges: &[crate::topology::EdgeId],
+) -> Result<()> {
     use crate::topology::{edge, vertex, VertexId};
     if !a.kernel(brep)?.fixes.sheet_sweep_joins_profile_wires {
         return Ok(());
@@ -287,12 +329,18 @@ impl PrimitiveCreation {
             if options.repetitions == 1 {
                 // Active USE_NEW_ANALYTICS branch, including distance==0.
                 let owned: Vec<_> = curves.iter_mut().filter_map(Option::take).collect();
-                return a.with_primitive_brep(brep, |k, b| self.create_linear_sweep(k, b, owned, direction, distance, options.cap_ends));
+                return a.with_primitive_brep(brep, |k, b| {
+                    self.create_linear_sweep(k, b, owned, direction, distance, options.cap_ends)
+                });
             }
             let mut faces = Vec::new();
             let mut edges = Vec::new();
             // the profile the end cap is copied from (the planar faces consume the curves)
-            let profile: Vec<Curve> = if options.cap_ends { curves.iter().flatten().cloned().collect() } else { Vec::new() };
+            let profile: Vec<Curve> = if options.cap_ends {
+                curves.iter().flatten().cloned().collect()
+            } else {
+                Vec::new()
+            };
             if let Some(()) = ignored(a.planar_faces(region, curves, tolerance, &mut faces))? {
                 for &face in &faces {
                     edges.extend(a.face_edges((brep, face))?);
@@ -323,8 +371,12 @@ impl PrimitiveCreation {
             translation.base.eps = tolerance;
             let step = translation.sweep_transform();
             let geometry = SweepGeometry::Translation(translation);
-            let mut sweep =
-                TopologySweep { do_tagging: self.tag_id() > 0, tag_id: self.tag_id(), repetitions: options.repetitions, ..Default::default() };
+            let mut sweep = TopologySweep {
+                do_tagging: self.tag_id() > 0,
+                tag_id: self.tag_id(),
+                repetitions: options.repetitions,
+                ..Default::default()
+            };
 
             // Not upstream: the end cap below moves the profile once per repetition, so
             // the sweep's repetition cap is checked before it, not only in do_sweep
@@ -391,7 +443,11 @@ impl PrimitiveCreation {
         // per-curve rule below covers a one-curve profile too
         let one_curve_special_case = !a.kernel(brep)?.fixes.revolve_analytic_profile_faces;
         if let (true, [Some(curve)]) = (one_curve_special_case, &mut *curves) {
-            if ignored(a.with_primitive_brep(brep, |k, b| analytic_rotational_sweep(k, b, curve, axis_base, axis)))?.is_some() {
+            if ignored(a.with_primitive_brep(brep, |k, b| {
+                analytic_rotational_sweep(k, b, curve, axis_base, axis)
+            }))?
+            .is_some()
+            {
                 if let Some(slot) = curves.first_mut() {
                     *slot = None;
                 }
@@ -403,7 +459,11 @@ impl PrimitiveCreation {
             // fork c8f6a31 (WR-662): SER(Length(..)), SER(SetCanonical(..)).
             let k = a.kernel(brep)?;
             let p = k.fixes.sweep_statuses_pass_on;
-            let length = ignored(passed_on(curve.length(k, &curve.natural_interval(), 0.001), p)?)?.unwrap_or(0.0);
+            let length = ignored(passed_on(
+                curve.length(k, &curve.natural_interval(), 0.001),
+                p,
+            )?)?
+            .unwrap_or(0.0);
             if length < EFF_ZERO {
                 return Err(SolidError::invalid_input(OP, "degenerate revolved curve"));
             }
@@ -424,15 +484,33 @@ impl PrimitiveCreation {
                         tangent *= -1.0;
                     }
                     let mut frame = Axis2Placement::IDENTITY;
-                    ignore_status(passed_on(frame.set_canonical(origin, tangent, axis.cross(tangent)), p)?)?;
+                    ignore_status(passed_on(
+                        frame.set_canonical(origin, tangent, axis.cross(tangent)),
+                        p,
+                    )?)?;
                     let mut circles = Vec::new();
                     if start_dist > zero {
-                        circles.push(Curve::from(Ellipse::create_canonical_circle(a.kernel(brep)?, &frame, start_dist, None, None)?));
+                        circles.push(Curve::from(Ellipse::create_canonical_circle(
+                            a.kernel(brep)?,
+                            &frame,
+                            start_dist,
+                            None,
+                            None,
+                        )?));
                     }
                     if end_dist > zero {
-                        circles.push(Curve::from(Ellipse::create_canonical_circle(a.kernel(brep)?, &frame, end_dist, None, None)?));
+                        circles.push(Curve::from(Ellipse::create_canonical_circle(
+                            a.kernel(brep)?,
+                            &frame,
+                            end_dist,
+                            None,
+                            None,
+                        )?));
                     }
-                    let infinite = a.brep(brep)?.infinite_region().ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let infinite = a
+                        .brep(brep)?
+                        .infinite_region()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     let tolerance = a.brep(brep)?.tolerance();
                     ignore_status(a.planar_face((brep, infinite), circles, tolerance, &mut face))?;
                     *slot = None;
@@ -444,20 +522,34 @@ impl PrimitiveCreation {
                     // sphere or torus, else the surface of revolution
                     let analytic = if a.kernel(brep)?.fixes.revolve_analytic_profile_faces {
                         let tolerance = a.brep(brep)?.tolerance();
-                        analytic_revolution(a.kernel(brep)?, curve, axis_base, axis, 360.0, tolerance, None)?
+                        analytic_revolution(
+                            a.kernel(brep)?,
+                            curve,
+                            axis_base,
+                            axis,
+                            360.0,
+                            tolerance,
+                            None,
+                        )?
                     } else {
                         None
                     };
                     let rev = match analytic {
                         Some(surface) => Some(surface),
-                        None => {
-                            ignored(SurfOfRevolution::create_canonical(a.kernel(brep)?, curve.clone(), axis_base, axis, false))?.map(Surface::from)
-                        }
+                        None => ignored(SurfOfRevolution::create_canonical(
+                            a.kernel(brep)?,
+                            curve.clone(),
+                            axis_base,
+                            axis,
+                            false,
+                        ))?
+                        .map(Surface::from),
                     };
                     let mut success = false;
                     if let Some(surface) = rev {
                         let domain = surface.natural_uv_domain_with_nurb(a.kernel(brep)?)?;
-                        success = ignored(a.surface_face(brep, surface, domain, &mut face))?.is_some();
+                        success =
+                            ignored(a.surface_face(brep, surface, domain, &mut face))?.is_some();
                     }
                     if face.is_none() || !success {
                         *slot = None;
@@ -470,7 +562,9 @@ impl PrimitiveCreation {
         ignore_status(passed_on(a.stitch_and_orient(brep), p)?)?;
         // not upstream (WR-442, #478, opt-in): a closed shell inside another is its cavity
         if a.kernel(brep)?.fixes.revolve_nested_shells_as_cavities {
-            a.with_brep_mut(brep, |k, b, _, env| crate::topology::brep::p6::nest_closed_shells_as_cavities(k, b, env))?;
+            a.with_brep_mut(brep, |k, b, _, env| {
+                crate::topology::brep::p6::nest_closed_shells_as_cavities(k, b, env)
+            })?;
         }
         a.set_editing(brep, false)?;
         Ok(())
@@ -536,7 +630,11 @@ impl PrimitiveCreation {
                 let axis_curve = Curve::from(BSplineCurve::create_line_segment(3, start, end)?);
                 if a.axis_inside_face((brep, face), &axis_curve)? {
                     a.delete_primitive_faces(brep, &[face])?;
-                    return Err(SolidError::Upstream { operation: OP, code: 1025, entity: None });
+                    return Err(SolidError::Upstream {
+                        operation: OP,
+                        code: 1025,
+                        entity: None,
+                    });
                 }
             } else {
                 cap = false;
@@ -545,7 +643,10 @@ impl PrimitiveCreation {
             // Not upstream (WR-448, #545): analytic side faces
             rotation.set_analytic_revolutions(a.kernel(brep)?.fixes.revolve_analytic_profile_faces);
             let geometry = SweepGeometry::Rotation(rotation);
-            let mut sweep = TopologySweep { repetitions: options.repetitions, ..Default::default() };
+            let mut sweep = TopologySweep {
+                repetitions: options.repetitions,
+                ..Default::default()
+            };
             if self.tag_id() > 0 {
                 sweep.do_tagging = true;
                 sweep.tag_id = self.tag_id();
@@ -581,7 +682,10 @@ mod tests {
     fn segment(a: [f64; 3], b: [f64; 3]) -> Curve {
         let [ax, ay, az] = a;
         let [bx, by, bz] = b;
-        Curve::from(api_curves::create_line_segment(Point3::new(ax, ay, az), Point3::new(bx, by, bz)).expect("segment"))
+        Curve::from(
+            api_curves::create_line_segment(Point3::new(ax, ay, az), Point3::new(bx, by, bz))
+                .expect("segment"),
+        )
     }
 
     /// A full turn of a half annulus about its diameter is a hollow ball with the
@@ -593,7 +697,12 @@ mod tests {
 
         let (o, x) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let arc = |r: f64| Curve::from(api_curves::create_arc(o, r, 0.0, 180.0).unwrap());
-        let profile = [segment([18.5, 0.0, 0.0], [40.0, 0.0, 0.0]), arc(40.0), segment([-40.0, 0.0, 0.0], [-18.5, 0.0, 0.0]), arc(18.5)];
+        let profile = [
+            segment([18.5, 0.0, 0.0], [40.0, 0.0, 0.0]),
+            arc(40.0),
+            segment([-40.0, 0.0, 0.0], [-18.5, 0.0, 0.0]),
+            arc(18.5),
+        ];
         let curves: Vec<Option<&Curve>> = profile.iter().map(Some).collect();
 
         let mut k = Kernel::default();
@@ -601,22 +710,46 @@ mod tests {
         let mut ball = create_rotational_sweep(&mut k, &curves, o, x, 360.0, true).unwrap();
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = PropertyAttributes { store: &store, key_of: &key_of };
+        let attributes = PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
         let volume = brep_volume(&k, &mut ball, 1e-6, &attributes).unwrap();
         // 4/3 pi (40^3 - 18.5^3)
         let want = 4.0 / 3.0 * std::f64::consts::PI * (40.0_f64.powi(3) - 18.5_f64.powi(3));
-        assert!((volume - want).abs() < 1e-3 * want, "volume {volume}, want {want}");
+        assert!(
+            (volume - want).abs() < 1e-3 * want,
+            "volume {volume}, want {want}"
+        );
         assert!(crate::topology::brep::p2::is_manifold_solid(&ball).unwrap());
 
         // WR-443: a difference with the hollow ball as the tool keeps what lies in the
         // hollow. A block wholly inside it keeps its 512; one crossing the inner sphere
         // loses only its part outside r 18.5 (the reference's sphere-difference control).
-        for (corner, size, want) in [([-4.0, -4.0, -4.0], 8.0, 512.0), ([8.0, -4.0, -4.0], 12.0, 653.342_908_027_093_8)] {
+        for (corner, size, want) in [
+            ([-4.0, -4.0, -4.0], 8.0, 512.0),
+            ([8.0, -4.0, -4.0], 12.0, 653.342_908_027_093_8),
+        ] {
             let [x0, y0, z0] = corner;
-            let block = crate::primitive::api_primitives::create_box(&mut k, Point3::new(x0, y0, z0), size, 8.0, 8.0).unwrap();
-            let mut cut = crate::boolean::api_brep::boolean_difference(&mut k, block, ball.clone_standing_for_self().unwrap()).unwrap();
+            let block = crate::primitive::api_primitives::create_box(
+                &mut k,
+                Point3::new(x0, y0, z0),
+                size,
+                8.0,
+                8.0,
+            )
+            .unwrap();
+            let mut cut = crate::boolean::api_brep::boolean_difference(
+                &mut k,
+                block,
+                ball.clone_standing_for_self().unwrap(),
+            )
+            .unwrap();
             let got = brep_volume(&k, &mut cut, 1e-8, &attributes).unwrap();
-            assert!((got - want).abs() < 1e-6 * want, "block at {corner:?} minus the hollow ball: volume {got}, want {want}");
+            assert!(
+                (got - want).abs() < 1e-6 * want,
+                "block at {corner:?} minus the hollow ball: volume {got}, want {want}"
+            );
         }
     }
 
@@ -649,11 +782,22 @@ mod tests {
         let mut ring = create_rotational_sweep(&mut k, &curves, o, z, 360.0, true).unwrap();
         let store = AttributeStore::default();
         let key_of = |_| ObjectKey(0);
-        let attributes = PropertyAttributes { store: &store, key_of: &key_of };
+        let attributes = PropertyAttributes {
+            store: &store,
+            key_of: &key_of,
+        };
         let volume = brep_volume(&k, &mut ring, 1e-6, &attributes).unwrap();
         let want = (400.0 - 64.0) * 2.0 * std::f64::consts::PI * 20.0;
-        assert!((volume - want).abs() < 1e-3 * want, "volume {volume}, want {want}");
-        let check = crate::topology::brep::validation::check_brep(&mut k, &mut ring, crate::topology::brep::validation::CheckLevel::Level2).unwrap();
+        assert!(
+            (volume - want).abs() < 1e-3 * want,
+            "volume {volume}, want {want}"
+        );
+        let check = crate::topology::brep::validation::check_brep(
+            &mut k,
+            &mut ring,
+            crate::topology::brep::validation::CheckLevel::Level2,
+        )
+        .unwrap();
         assert_eq!(check.failure_count(), 0, "{:?}", check.lines());
     }
 
@@ -666,20 +810,29 @@ mod tests {
         use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
         use crate::topology::face::p2::PPF_AREA;
 
-        let chain = [segment([6.0, 0.0, 0.0], [8.0, 0.0, 0.0]), segment([8.0, 0.0, 0.0], [8.0, 0.0, 2.0])];
+        let chain = [
+            segment([6.0, 0.0, 0.0], [8.0, 0.0, 0.0]),
+            segment([8.0, 0.0, 0.0], [8.0, 0.0, 2.0]),
+        ];
         let curves: Vec<Option<&Curve>> = chain.iter().map(Some).collect();
         let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
 
         let mut k = Kernel::default();
         k.fixes.sheet_sweep_joins_profile_wires = true;
         let mut sheet = create_rotational_sweep(&mut k, &curves, o, z, 180.0, false).unwrap();
-        let faces = crate::topology::brep::p1::faces(&sheet, None).unwrap().len();
+        let faces = crate::topology::brep::p1::faces(&sheet, None)
+            .unwrap()
+            .len();
         assert_eq!(faces, 2);
         // Joined at (8, 0, 0): the profile's three vertices and their copies at 180
         // degrees (unjoined, the coincident ends are two vertices and the sweep fails).
-        let vertices = crate::topology::brep::p1::vertices(&sheet, None).unwrap().len();
+        let vertices = crate::topology::brep::p1::vertices(&sheet, None)
+            .unwrap()
+            .len();
         assert_eq!(vertices, 6);
-        let edges = crate::topology::brep::p1::edges(&sheet, None).unwrap().len();
+        let edges = crate::topology::brep::p1::edges(&sheet, None)
+            .unwrap()
+            .len();
         assert_eq!(edges, 7);
         // The area is 14 pi (the half annulus) plus 16 pi (the half cylinder), per face
         // through `face_properties` at accuracy 1e-9: `brep_area` / `face_area` clamp the
@@ -689,12 +842,28 @@ mod tests {
         let mut areas = Vec::new();
         for f in crate::topology::brep::p1::faces(&sheet, None).unwrap() {
             let est = face_area(&k, &mut sheet, f, 1e-4).unwrap();
-            let a = face_properties(&k, &mut sheet, f, OrientType::Same, 1e-9, Point3::new(0.0, 0.0, 0.0), est, 0.0, PPF_AREA).unwrap().area.abs();
+            let a = face_properties(
+                &k,
+                &mut sheet,
+                f,
+                OrientType::Same,
+                1e-9,
+                Point3::new(0.0, 0.0, 0.0),
+                est,
+                0.0,
+                PPF_AREA,
+            )
+            .unwrap()
+            .area
+            .abs();
             areas.push(a);
         }
         areas.sort_by(f64::total_cmp);
         for (got, want) in areas.iter().zip([14.0 * pi, 16.0 * pi]) {
-            assert!((got - want).abs() <= 1e-8 * want, "face area {got}, want {want}");
+            assert!(
+                (got - want).abs() <= 1e-8 * want,
+                "face area {got}, want {want}"
+            );
         }
     }
 }

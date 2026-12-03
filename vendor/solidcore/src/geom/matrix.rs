@@ -87,11 +87,18 @@ pub const MAX_MATRIX_SIZE: usize = 1000;
 const JACOBI_MAX_SWEEPS: usize = 50;
 
 fn out_of_range(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "matrix index out of range" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "matrix index out of range",
+    }
 }
 
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 /// `lMaxIters` of `SVDecompose`: QR sweeps per singular value.
@@ -174,7 +181,11 @@ impl Matrix {
     /// from caller input.
     #[must_use]
     pub fn new(rows: usize, cols: usize) -> Self {
-        Self { rows, cols, data: vec![0.0; rows.saturating_mul(cols)] }
+        Self {
+            rows,
+            cols,
+            data: vec![0.0; rows.saturating_mul(cols)],
+        }
     }
 
     /// A `rows x cols` matrix of zeros (`SmMatrix(ULONG, ULONG)`) for sizes that
@@ -188,8 +199,14 @@ impl Matrix {
     /// through it).
     pub fn try_new(rows: usize, cols: usize) -> Result<Self> {
         const OP: &str = "geom::matrix::Matrix::try_new";
-        let len = rows.checked_mul(cols).ok_or(SolidError::InvalidInput { operation: OP, reason: "element count overflows" })?;
-        let data = crate::limits::try_filled(len, 0.0).ok_or(SolidError::InvalidInput { operation: OP, reason: "matrix too large to allocate" })?;
+        let len = rows.checked_mul(cols).ok_or(SolidError::InvalidInput {
+            operation: OP,
+            reason: "element count overflows",
+        })?;
+        let data = crate::limits::try_filled(len, 0.0).ok_or(SolidError::InvalidInput {
+            operation: OP,
+            reason: "matrix too large to allocate",
+        })?;
         Ok(Self { rows, cols, data })
     }
 
@@ -197,7 +214,10 @@ impl Matrix {
     /// when `data.len() != rows * cols`.
     pub fn from_row_major(rows: usize, cols: usize, data: Vec<f64>) -> Result<Self> {
         if rows.checked_mul(cols) != Some(data.len()) {
-            return Err(SolidError::InvalidInput { operation: "geom::matrix::Matrix::from_row_major", reason: "element count is not rows * cols" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::matrix::Matrix::from_row_major",
+                reason: "element count is not rows * cols",
+            });
         }
         Ok(Self { rows, cols, data })
     }
@@ -234,7 +254,9 @@ impl Matrix {
     }
 
     fn get(&self, row: usize, col: usize, op: &'static str) -> Result<f64> {
-        self.offset(row, col).and_then(|k| self.data.get(k).copied()).ok_or_else(|| out_of_range(op))
+        self.offset(row, col)
+            .and_then(|k| self.data.get(k).copied())
+            .ok_or_else(|| out_of_range(op))
     }
 
     fn put(&mut self, row: usize, col: usize, v: f64, op: &'static str) -> Result<()> {
@@ -338,7 +360,10 @@ impl Matrix {
     pub fn lu_decompose(&mut self) -> Result<LuDecomposition> {
         const OP: &str = "geom::matrix::Matrix::lu_decompose";
         if self.rows != self.cols {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "matrix is not square" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "matrix is not square",
+            });
         }
         let n = self.rows;
         let zero_tol = EFF_ZERO;
@@ -418,7 +443,10 @@ impl Matrix {
             }
         }
 
-        Ok(LuDecomposition { index, near_singular })
+        Ok(LuDecomposition {
+            index,
+            near_singular,
+        })
     }
 
     /// Solves `Ax = b` with this matrix holding the LU decomposition from
@@ -432,7 +460,10 @@ impl Matrix {
         const OP: &str = "geom::matrix::Matrix::solve_with_lu";
         let n = self.rows;
         if index.len() < n || rhs.len() < n || index.iter().take(n).any(|&i| i >= n) {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "index or right-hand side does not match the matrix" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "index or right-hand side does not match the matrix",
+            });
         }
         let zero_tol = EFF_ZERO;
         let mut x = rhs.to_vec();
@@ -479,18 +510,30 @@ impl Matrix {
     pub fn solve_linear_system(&self, rhs: &[f64]) -> Result<LinearSolution> {
         const OP: &str = "geom::matrix::Matrix::solve_linear_system";
         if self.rows != self.cols {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "matrix is not square" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "matrix is not square",
+            });
         }
         if rhs.len() != self.rows {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "right-hand side size differs from the matrix size" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "right-hand side size differs from the matrix size",
+            });
         }
         if self.rows > MAX_MATRIX_SIZE {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "matrix larger than MAX_MATRIX_SIZE" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "matrix larger than MAX_MATRIX_SIZE",
+            });
         }
         let mut tmp = self.clone();
         let lu = tmp.lu_decompose().map_err(|_| sm_err(OP))?;
         let x = tmp.solve_with_lu(&lu.index, rhs)?;
-        Ok(LinearSolution { x, near_singular: lu.near_singular })
+        Ok(LinearSolution {
+            x,
+            near_singular: lu.near_singular,
+        })
     }
 
     /// Eigenvalues (ascending) and eigenvectors of a real symmetric matrix by
@@ -507,7 +550,11 @@ impl Matrix {
         if !st.converged {
             return Err(sm_err(OP));
         }
-        Ok(EigenSystem { values: st.values, vectors: st.vectors, rotations: st.rotations })
+        Ok(EigenSystem {
+            values: st.values,
+            vectors: st.vectors,
+            rotations: st.rotations,
+        })
     }
 
     /// The Jacobi solver; `None` when the matrix is not symmetric, else its final
@@ -551,10 +598,19 @@ impl Matrix {
                         self.put(ip, iq, lower, OP)?;
                     }
                 }
-                return Ok(Some(JacobiState { values: d, vectors: v, rotations, converged: true }));
+                return Ok(Some(JacobiState {
+                    values: d,
+                    vectors: v,
+                    rotations,
+                    converged: true,
+                }));
             }
 
-            let tresh = if i < 3 { 0.2 * sm / ((n * n) as f64) } else { 0.0 };
+            let tresh = if i < 3 {
+                0.2 * sm / ((n * n) as f64)
+            } else {
+                0.0
+            };
 
             for ip in 0..n {
                 for iq in ip + 1..n {
@@ -564,7 +620,10 @@ impl Matrix {
                     let d_q = dv(&d, iq)?;
 
                     // after four sweeps, skip the rotation if the off-diagonal element is small
-                    if i >= 3 && is_zero((d_p.abs() + g) - d_p.abs()) && is_zero((d_q.abs() + g) - d_q.abs()) {
+                    if i >= 3
+                        && is_zero((d_p.abs() + g) - d_p.abs())
+                        && is_zero((d_q.abs() + g) - d_q.abs())
+                    {
                         self.put(ip, iq, 0.0, OP)?;
                     } else if a_pq.abs() > tresh {
                         let mut h = d_q - d_p;
@@ -613,7 +672,12 @@ impl Matrix {
             }
         }
 
-        Ok(Some(JacobiState { values: d, vectors: v, rotations, converged: false }))
+        Ok(Some(JacobiState {
+            values: d,
+            vectors: v,
+            rotations,
+            converged: false,
+        }))
     }
 
     /// The `ROTATE(a,i,j,k,l)` macro of `EigenSystemJacobiSolver`.
@@ -635,13 +699,22 @@ impl Matrix {
     pub fn compute_3x3_eigen_vectors(&mut self) -> Result<([f64; 3], [Vec3; 3])> {
         const OP: &str = "geom::matrix::Matrix::compute_3x3_eigen_vectors";
         if self.rows != 3 || self.cols != 3 {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "matrix is not 3x3" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "matrix is not 3x3",
+            });
         }
         let st = self.jacobi()?.ok_or_else(|| sm_err(OP))?;
         let vv = &st.vectors;
         let value = |i: usize| st.values.get(i).copied().ok_or_else(|| out_of_range(OP));
         let values = [value(0)?, value(1)?, value(2)?];
-        let col = |c: usize| -> Result<Vec3> { Ok(Vec3::new(vv.get(0, c, OP)?, vv.get(1, c, OP)?, vv.get(2, c, OP)?)) };
+        let col = |c: usize| -> Result<Vec3> {
+            Ok(Vec3::new(
+                vv.get(0, c, OP)?,
+                vv.get(1, c, OP)?,
+                vv.get(2, c, OP)?,
+            ))
+        };
         Ok((values, [col(0)?, col(1)?, col(2)?]))
     }
 
@@ -969,7 +1042,9 @@ impl Matrix {
                 h = vget(&rv1, kk, OP)?;
                 f = ((y - z) * (y + z) + (g - h) * (g + h)) / (2.0 * h * y);
                 g = (f * f + 1.0).sqrt();
-                f = ((x - z) * (x + z) + h * ((y / (f + if f >= 0.0 { g.abs() } else { -g.abs() })) - h)) / x;
+                f = ((x - z) * (x + z)
+                    + h * ((y / (f + if f >= 0.0 { g.abs() } else { -g.abs() })) - h))
+                    / x;
 
                 // next QR transformation
                 c = 1.0;
@@ -1086,13 +1161,25 @@ mod tests {
     #[test]
     fn solve_errors() {
         let a = m(2, 3, &[1.0; 6]);
-        assert!(matches!(a.solve_linear_system(&[1.0, 2.0]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            a.solve_linear_system(&[1.0, 2.0]),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let a = m(2, 2, &[1.0, 0.0, 0.0, 1.0]);
-        assert!(matches!(a.solve_linear_system(&[1.0]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            a.solve_linear_system(&[1.0]),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let z = m(2, 2, &[1.0, 2.0, 0.0, 0.0]);
-        assert!(matches!(z.solve_linear_system(&[1.0, 2.0]), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            z.solve_linear_system(&[1.0, 2.0]),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
         let big = Matrix::new(MAX_MATRIX_SIZE + 1, MAX_MATRIX_SIZE + 1);
-        assert!(matches!(big.solve_linear_system(&vec![0.0; MAX_MATRIX_SIZE + 1]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            big.solve_linear_system(&vec![0.0; MAX_MATRIX_SIZE + 1]),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let empty = Matrix::new(0, 0);
         assert_eq!(empty.solve_linear_system(&[]).unwrap().x, Vec::<f64>::new());
     }
@@ -1104,7 +1191,10 @@ mod tests {
         assert!(a.lu_decompose().is_err());
         assert_eq!(a, before);
         let mut r = m(2, 3, &[0.0; 6]);
-        assert!(matches!(r.lu_decompose(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            r.lu_decompose(),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1155,8 +1245,14 @@ mod tests {
     /// be allocated return `InvalidInput` instead of aborting.
     #[test]
     fn huge_sizes_fail_softly() {
-        assert!(matches!(Matrix::try_new(1 << 32, 1 << 32), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(Matrix::try_new(usize::MAX / 8, 2), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            Matrix::try_new(1 << 32, 1 << 32),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            Matrix::try_new(usize::MAX / 8, 2),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let mut a = m(2, 2, &[1.0, 2.0, 3.0, 4.0]);
         let keep = a.clone();
         assert!(a.set_size(usize::MAX, 3).is_err());
@@ -1170,7 +1266,10 @@ mod tests {
         let rows = crate::limits::MAX_ALLOC_BYTES / size_of::<f64>() + 1;
         assert!(matches!(
             Matrix::try_new(rows, 1),
-            Err(SolidError::InvalidInput { operation: "geom::matrix::Matrix::try_new", reason: "matrix too large to allocate" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::matrix::Matrix::try_new",
+                reason: "matrix too large to allocate",
+            })
         ));
     }
 
@@ -1178,7 +1277,10 @@ mod tests {
     fn element_count_overflow_rejected() {
         assert!(matches!(
             Matrix::try_new(usize::MAX, 2),
-            Err(SolidError::InvalidInput { operation: "geom::matrix::Matrix::try_new", reason: "element count overflows" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::matrix::Matrix::try_new",
+                reason: "element count overflows",
+            })
         ));
     }
 
@@ -1188,7 +1290,10 @@ mod tests {
         let keep = a.clone();
         let rows = crate::limits::MAX_ALLOC_BYTES / size_of::<f64>() + 1;
         for (rows, cols) in [(rows, 1), (usize::MAX, 2)] {
-            assert!(matches!(a.set_size(rows, cols), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                a.set_size(rows, cols),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(a, keep);
         }
     }
@@ -1212,7 +1317,10 @@ mod tests {
         assert!(ns.eigen_system_jacobi().is_err());
         assert!(ns.compute_3x3_eigen_vectors().is_err());
         let mut ns3 = m(3, 3, &[1.0, 2.0, 0.0, 3.0, 4.0, 0.0, 0.0, 0.0, 1.0]);
-        assert!(matches!(ns3.compute_3x3_eigen_vectors(), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            ns3.compute_3x3_eigen_vectors(),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
@@ -1220,7 +1328,11 @@ mod tests {
         let mut a = m(2, 2, &[f64::INFINITY, 1.0, 1.0, 0.0]);
         let e = a.eigen_system_jacobi().unwrap();
         assert_eq!(e.values, vec![0.0, f64::INFINITY]);
-        let mut b = m(3, 3, &[f64::INFINITY, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        let mut b = m(
+            3,
+            3,
+            &[f64::INFINITY, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+        );
         assert!(b.compute_3x3_eigen_vectors().is_ok());
         let mut nan = m(1, 1, &[f64::NAN]);
         let e = nan.eigen_system_jacobi().unwrap();

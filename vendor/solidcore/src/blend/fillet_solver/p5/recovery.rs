@@ -22,12 +22,15 @@
 
 pub(super) use super::super::p1::rails::SupportIntersection;
 use super::{
-    edge, eu, ignored, p2, Brep, CurveClassification, EdgeId, EdgeuseId, EntityRef, FilletBrep, FilletCornerId, FilletCornerType, FilletGeomId,
-    FilletGeomType, Kernel, PointClassType, Result, RolloverOwnership, SolidError, SurfOfRevolution, OP,
+    edge, eu, ignored, p2, Brep, CurveClassification, EdgeId, EdgeuseId, EntityRef, FilletBrep,
+    FilletCornerId, FilletCornerType, FilletGeomId, FilletGeomType, Kernel, PointClassType, Result,
+    RolloverOwnership, SolidError, SurfOfRevolution, OP,
 };
 use crate::blend::fillet_classification::FilletClassObject;
 use crate::blend::fillet_custom_solver::{OffsetSurface, SurfaceId};
-use crate::blend::fillet_geom::p1::{CliffHandle, FilStatus, FilletEdgeType, FilletVertex, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CliffHandle, FilStatus, FilletEdgeType, FilletVertex, FilletVertexType,
+};
 use crate::blend::fillet_geom::p1::{CornerLookup, FilletSolverId};
 use crate::blend::fillet_geom::p3::SplitCorners;
 use crate::blend::fillet_geom::p5::FilletEdgeContext;
@@ -85,9 +88,23 @@ pub(super) struct SideSearch<'a> {
 // callees delegate to their owning units; only unavailable callees remain stubs.
 pub(super) trait RecoveryOps {
     fn full(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId, rail: usize) -> Result<()> {
-        c.solver.solver_mut().process_full_roll_over(c.k, c.target, c.fillets, geom, rail, c.ownership)
+        c.solver.solver_mut().process_full_roll_over(
+            c.k,
+            c.target,
+            c.fillets,
+            geom,
+            rail,
+            c.ownership,
+        )
     }
-    fn convex(&mut self, c: &mut Recovery<'_>, edgeuse: EdgeuseId, samples: u64, step_off: bool, tolerance: f64) -> Result<bool> {
+    fn convex(
+        &mut self,
+        c: &mut Recovery<'_>,
+        edgeuse: EdgeuseId,
+        samples: u64,
+        step_off: bool,
+        tolerance: f64,
+    ) -> Result<bool> {
         p2::is_convex_radial_sector(c.k, c.target, edgeuse, samples, step_off, tolerance)
     }
     fn find_side(&mut self, c: &mut Recovery<'_>, search: SideSearch<'_>) -> Result<SideHit> {
@@ -135,9 +152,19 @@ pub(super) trait RecoveryOps {
         *corner_edgeuse = io.rollover_corner_eu;
         *corner_vertex = io.rollover_corner_v;
         r?;
-        Ok(SideHit { edge: io.side_edge, tangent: io.is_tangential_side_edge, trim: io.trim_side_faces, opposite_normals: io.opposite_normals })
+        Ok(SideHit {
+            edge: io.side_edge,
+            tangent: io.is_tangential_side_edge,
+            trim: io.trim_side_faces,
+            opposite_normals: io.opposite_normals,
+        })
     }
-    fn split_rail(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId, rail: EdgeId) -> Result<(VertexId, EdgeId)>
+    fn split_rail(
+        &mut self,
+        c: &mut Recovery<'_>,
+        geom: FilletGeomId,
+        rail: EdgeId,
+    ) -> Result<(VertexId, EdgeId)>
     where
         Self: Sized,
     {
@@ -145,7 +172,15 @@ pub(super) trait RecoveryOps {
     }
     fn topology_split(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId) -> Result<FilletGeomId> {
         let solver_id = required(c.fillets.geom(geom)?.fillet_solver())?;
-        c.fillets.topology_split(c.k, geom, FilletGeomType::Default, solver_id, c.solver.solver_mut(), c.target, c.corners)
+        c.fillets.topology_split(
+            c.k,
+            geom,
+            FilletGeomType::Default,
+            solver_id,
+            c.solver.solver_mut(),
+            c.target,
+            c.corners,
+        )
     }
     fn rail_x_edge(
         &mut self,
@@ -157,12 +192,26 @@ pub(super) trait RecoveryOps {
         side: EdgeId,
         guess: Option<Point3>,
     ) -> Result<()> {
-        super::super::p3::calc_rail_x_edge_with_ops(c.solver, c.k, c.target, c.fillets, vertex, geom, which, rail, side, guess)
+        super::super::p3::calc_rail_x_edge_with_ops(
+            c.solver, c.k, c.target, c.fillets, vertex, geom, which, rail, side, guess,
+        )
     }
     fn tangent(&mut self, c: &mut Recovery<'_>, side: EdgeId) -> Result<bool> {
-        super::super::p1::test_manifold_tangent_rollover(c.k, c.target, side, c.solver.solver().tangency_tolerance).map(|r| r.0)
+        super::super::p1::test_manifold_tangent_rollover(
+            c.k,
+            c.target,
+            side,
+            c.solver.solver().tangency_tolerance,
+        )
+        .map(|r| r.0)
     }
-    fn make_edge(&mut self, k: &Kernel, fb: &mut FilletBrep, start: VertexId, end: VertexId) -> Result<EdgeId> {
+    fn make_edge(
+        &mut self,
+        k: &Kernel,
+        fb: &mut FilletBrep,
+        start: VertexId,
+        end: VertexId,
+    ) -> Result<EdgeId> {
         use super::super::p1::rails::{Missing, RailOps};
         Missing.make_edge(k, fb, start, end)
     }
@@ -180,23 +229,50 @@ pub(super) trait RecoveryOps {
         // `this` is the solver of the geometry being processed
         let solver_id = required(c.fillets.geom(geom)?.fillet_solver())?;
         // upstream passes a NULL pAdjFace through; the side face is dereferenced there
-        let side_face = adjacent_face.ok_or_else(|| SolidError::invalid_input(OP, "CreateCliffRollOverSideFG: no adjacent face"))?;
-        c.solver.solver_mut().create_cliff_roll_over_side_fg(c.k, c.target, c.fillets, solver_id, rail, side, side_face, trim, extension)
+        let side_face = adjacent_face.ok_or_else(|| {
+            SolidError::invalid_input(OP, "CreateCliffRollOverSideFG: no adjacent face")
+        })?;
+        c.solver.solver_mut().create_cliff_roll_over_side_fg(
+            c.k, c.target, c.fillets, solver_id, rail, side, side_face, trim, extension,
+        )
     }
-    fn corner_vertex(&mut self, c: &mut Recovery<'_>, vertex: VertexId, geom: FilletGeomId) -> Result<()> {
+    fn corner_vertex(
+        &mut self,
+        c: &mut Recovery<'_>,
+        vertex: VertexId,
+        geom: FilletGeomId,
+    ) -> Result<()> {
         // ProcessRollOver visits this solver's own geometries, so c.solver
         // is the solver identified by geom.fillet_solver().
         let solver_id = required(c.fillets.geom(geom)?.fillet_solver())?;
         // CalcRailIntEdgeuse reads the vertex's corner in the executive's table
-        c.fillets.calc_rail_int_edgeuse_with_solver_ops(c.k, vertex, Some(geom), c.corners.lookup(), solver_id, &mut *c.solver, c.target)
+        c.fillets.calc_rail_int_edgeuse_with_solver_ops(
+            c.k,
+            vertex,
+            Some(geom),
+            c.corners.lookup(),
+            solver_id,
+            &mut *c.solver,
+            c.target,
+        )
     }
     /// Not upstream (#2406): an End at a smooth vertex's
     /// rail end `vertex`, on the rail as traced again, where it crosses the End's plane
     /// (`CalcRailIntEndSurface`).
-    fn end_vertex(&mut self, c: &mut Recovery<'_>, vertex: VertexId, geom: FilletGeomId) -> Result<()> {
+    fn end_vertex(
+        &mut self,
+        c: &mut Recovery<'_>,
+        vertex: VertexId,
+        geom: FilletGeomId,
+    ) -> Result<()> {
         let id = required(c.fillets.geom(geom)?.fillet_solver())?;
-        let context = OwnSolver { id, solver: c.solver.solver(), corners: c.corners.lookup() };
-        c.fillets.calc_rail_int_end_surface(c.k, vertex, c.corners.lookup(), &context, c.target)
+        let context = OwnSolver {
+            id,
+            solver: c.solver.solver(),
+            corners: c.corners.lookup(),
+        };
+        c.fillets
+            .calc_rail_int_end_surface(c.k, vertex, c.corners.lookup(), &context, c.target)
     }
     /// Not upstream (#2406): [`RecoveryOps::recalc`]
     /// through the sections of the Ends at smooth vertices the geometry ends on.
@@ -209,21 +285,50 @@ pub(super) trait RecoveryOps {
         ends: &[Option<TsectPnt>; 2],
     ) -> Result<()> {
         let [before, after] = ends;
-        c.fillets.re_calc_fillet_geom_through(c.k, geom, c.solver, c.target, analytic, direction, None, [before.as_ref(), after.as_ref()])
+        c.fillets.re_calc_fillet_geom_through(
+            c.k,
+            geom,
+            c.solver,
+            c.target,
+            analytic,
+            direction,
+            None,
+            [before.as_ref(), after.as_ref()],
+        )
     }
-    fn recalc(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId, analytic: bool, direction: Option<Vec3>) -> Result<()> {
-        c.fillets.re_calc_fillet_geom(c.k, geom, c.solver, c.target, analytic, direction, None)
+    fn recalc(
+        &mut self,
+        c: &mut Recovery<'_>,
+        geom: FilletGeomId,
+        analytic: bool,
+        direction: Option<Vec3>,
+    ) -> Result<()> {
+        c.fillets
+            .re_calc_fillet_geom(c.k, geom, c.solver, c.target, analytic, direction, None)
     }
     /// Not upstream (#2406): the cross-section edges of a geometry that keeps its round
     /// ([`FilletBrep::calc_cross_sections`], as the re-trace computes them).
     fn cross_sections(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId) -> Result<()> {
-        c.fillets.calc_cross_sections(c.k, geom, c.solver.solver(), c.target)
+        c.fillets
+            .calc_cross_sections(c.k, geom, c.solver.solver(), c.target)
     }
-    fn surface_intersection(&mut self, k: &Kernel, fb: &mut FilletBrep, request: SupportIntersection<'_>) -> Result<Option<Curve>> {
+    fn surface_intersection(
+        &mut self,
+        k: &Kernel,
+        fb: &mut FilletBrep,
+        request: SupportIntersection<'_>,
+    ) -> Result<Option<Curve>> {
         use super::super::p1::rails::{Missing, RailOps};
         Missing.surface_intersection(k, fb, request)
     }
-    fn support(&mut self, c: &mut Recovery<'_>, edge: EdgeId, geom: FilletGeomId, approx_tol: f64, angle_tol: f64) -> Result<()>
+    fn support(
+        &mut self,
+        c: &mut Recovery<'_>,
+        edge: EdgeId,
+        geom: FilletGeomId,
+        approx_tol: f64,
+        angle_tol: f64,
+    ) -> Result<()>
     where
         Self: Sized,
     {
@@ -231,11 +336,22 @@ pub(super) trait RecoveryOps {
     }
     fn trim_rails(&mut self, c: &mut Recovery<'_>, geom: FilletGeomId) -> Result<()> {
         let solver_id = required(c.fillets.geom(geom)?.fillet_solver())?;
-        c.fillets.trim_rail_curves_with_solver(c.k, geom, solver_id, c.solver.solver(), c.target)
+        c.fillets
+            .trim_rail_curves_with_solver(c.k, geom, solver_id, c.solver.solver(), c.target)
     }
-    fn copy_offset(&mut self, k: &Kernel, offset: &OffsetSurface) -> (Option<OffsetSurface>, Result<()>) {
+    fn copy_offset(
+        &mut self,
+        k: &Kernel,
+        offset: &OffsetSurface,
+    ) -> (Option<OffsetSurface>, Result<()>) {
         match offset.surface.copy(k) {
-            Ok(surface) => (Some(OffsetSurface { surface, base_id: offset.base_id }), Ok(())),
+            Ok(surface) => (
+                Some(OffsetSurface {
+                    surface,
+                    base_id: offset.base_id,
+                }),
+                Ok(()),
+            ),
             Err(error) => (None, Err(error)),
         }
     }
@@ -256,36 +372,70 @@ impl FilletEdgeContext for OwnSolver<'_> {
         if id == self.id {
             Ok(self.solver)
         } else {
-            Err(SolidError::invalid_input(OP, "the rollover reads its own solver only"))
+            Err(SolidError::invalid_input(
+                OP,
+                "the rollover reads its own solver only",
+            ))
         }
     }
-    fn extended_surface(&self, corner: &crate::blend::fillet_corner::p3::FilletCorner, face: FaceId) -> Result<Option<&Surface>> {
+    fn extended_surface(
+        &self,
+        corner: &crate::blend::fillet_corner::p3::FilletCorner,
+        face: FaceId,
+    ) -> Result<Option<&Surface>> {
         self.corners.extended_surface(corner, face)
     }
     fn solver_pair_ops_mut(
         &mut self,
         _id1: FilletSolverId,
         _id2: FilletSolverId,
-    ) -> Result<(&mut dyn super::super::p1::FilletSolverOps, &mut dyn super::super::p1::FilletSolverOps)> {
-        Err(SolidError::invalid_input(OP, "the rollover reads its own solver only"))
+    ) -> Result<(
+        &mut dyn super::super::p1::FilletSolverOps,
+        &mut dyn super::super::p1::FilletSolverOps,
+    )> {
+        Err(SolidError::invalid_input(
+            OP,
+            "the rollover reads its own solver only",
+        ))
     }
 }
 
 fn get<T>(pair: &[T; 2], which: usize) -> Result<&T> {
-    pair.get(which).ok_or_else(|| SolidError::invalid_input(OP, "rail index past 1"))
+    pair.get(which)
+        .ok_or_else(|| SolidError::invalid_input(OP, "rail index past 1"))
 }
 fn get_mut<T>(pair: &mut [T; 2], which: usize) -> Result<&mut T> {
-    pair.get_mut(which).ok_or_else(|| SolidError::invalid_input(OP, "rail index past 1"))
+    pair.get_mut(which)
+        .ok_or_else(|| SolidError::invalid_input(OP, "rail index past 1"))
 }
 fn required<T>(value: Option<T>) -> Result<T> {
     value.ok_or_else(|| SolidError::null_pointer(OP))
 }
 
 impl Recovery<'_> {
-    fn split_rail(&mut self, geom: FilletGeomId, rail: EdgeId, ops: &mut impl RecoveryOps) -> Result<(VertexId, EdgeId)> {
-        super::super::p1::rails::split_rail_with_ops(self.k, self.fillets, self.ownership, geom, rail, &mut RailAdapter(ops))
+    fn split_rail(
+        &mut self,
+        geom: FilletGeomId,
+        rail: EdgeId,
+        ops: &mut impl RecoveryOps,
+    ) -> Result<(VertexId, EdgeId)> {
+        super::super::p1::rails::split_rail_with_ops(
+            self.k,
+            self.fillets,
+            self.ownership,
+            geom,
+            rail,
+            &mut RailAdapter(ops),
+        )
     }
-    fn support_edge(&mut self, support: EdgeId, geom: FilletGeomId, approx: f64, angle: f64, ops: &mut impl RecoveryOps) -> Result<()> {
+    fn support_edge(
+        &mut self,
+        support: EdgeId,
+        geom: FilletGeomId,
+        approx: f64,
+        angle: f64,
+        ops: &mut impl RecoveryOps,
+    ) -> Result<()> {
         super::super::p1::rails::compute_support_edge_with_ops(
             self.k,
             self.fillets,
@@ -304,7 +454,15 @@ impl Recovery<'_> {
         let primary = required(eu::primary_edgeuse(self.fillets.brep(), rail)?)?;
         let (uv, _) = eu::uv_trim_curve(self.fillets.brep(), primary)?;
         let uv_curve = required(uv)?.copy(self.k)?;
-        Ok(Rail { edge: rail, class_edge: rail, curve, uv_curve, count, index: 0, split_last_time: false })
+        Ok(Rail {
+            edge: rail,
+            class_edge: rail,
+            curve,
+            uv_curve,
+            count,
+            index: 0,
+            split_last_time: false,
+        })
     }
     fn start(&self, rail: EdgeId) -> Result<VertexId> {
         required(edge::vertex(self.fillets.brep(), rail)?)
@@ -337,7 +495,11 @@ impl Recovery<'_> {
         saved: &FilletSolverOffsetsData,
     ) -> Result<bool> {
         let fixes = &self.k.fixes;
-        if !fixes.fillet_round_as_definition || last || geom_type != FilletGeomType::Default || !hits.iter().any(|h| h.tangent) {
+        if !fixes.fillet_round_as_definition
+            || last
+            || geom_type != FilletGeomType::Default
+            || !hits.iter().any(|h| h.tangent)
+        {
             return Ok(false);
         }
         for which in 0..2 {
@@ -349,11 +511,17 @@ impl Recovery<'_> {
             .fillets
             .geom(geom)?
             .fillet_surface(None)?
-            .is_some_and(|s| matches!(s.kind(), crate::surface::surface::SurfaceKind::ProceduralBlend(_))))
+            .is_some_and(|s| {
+                matches!(
+                    s.kind(),
+                    crate::surface::surface::SurfaceKind::ProceduralBlend(_)
+                )
+            }))
     }
 
     fn offset_changed(&self, saved: &FilletSolverOffsetsData, which: usize) -> Result<bool> {
-        Ok(self.solver.solver().surface(which)?.map(|s| s.key) != get(&saved.surfaces, which)?.as_ref().map(|s| s.key))
+        Ok(self.solver.solver().surface(which)?.map(|s| s.key)
+            != get(&saved.surfaces, which)?.as_ref().map(|s| s.key))
     }
     fn new_offset_key(&self) -> Result<u64> {
         self.solver
@@ -380,12 +548,21 @@ impl Recovery<'_> {
     ///
     /// # Errors
     /// `SM_ERR_NULL_POINTER` for a missing rail, vertex or face; those of the lookups.
-    fn retraced_end(&mut self, geom: FilletGeomId, last: bool, adjusted: &mut Vec<FilletCornerId>) -> Result<Vec<VertexId>> {
+    fn retraced_end(
+        &mut self,
+        geom: FilletGeomId,
+        last: bool,
+        adjusted: &mut Vec<FilletCornerId>,
+    ) -> Result<Vec<VertexId>> {
         let mut ends = Vec::new();
         let mut corner = None;
         for which in 0..2 {
             let rail = required(self.fillets.geom(geom)?.rail(which))?;
-            let vertex = if last { self.end(rail)? } else { self.start(rail)? };
+            let vertex = if last {
+                self.end(rail)?
+            } else {
+                self.start(rail)?
+            };
             let record = self.fillets.fillet_vertex(vertex)?;
             if record.fillet_vertex_type() != FilletVertexType::RailXExtendedEdgeuse {
                 continue;
@@ -437,13 +614,18 @@ impl Recovery<'_> {
     fn end_sections(&mut self, geom: FilletGeomId) -> Result<[Option<TsectPnt>; 2]> {
         let mut out = [None, None];
         let rail0 = required(self.fillets.geom(geom)?.rail(0))?;
-        let along = self.fillets.vertex_point(self.end(rail0)?)? - self.fillets.vertex_point(self.start(rail0)?)?;
+        let along = self.fillets.vertex_point(self.end(rail0)?)?
+            - self.fillets.vertex_point(self.start(rail0)?)?;
         for (slot, at_end) in out.iter_mut().zip([false, true]) {
             let mut ends = Vec::new();
             let mut normal = None;
             for which in 0..2 {
                 let rail = required(self.fillets.geom(geom)?.rail(which))?;
-                let vertex = if at_end { self.end(rail)? } else { self.start(rail)? };
+                let vertex = if at_end {
+                    self.end(rail)?
+                } else {
+                    self.start(rail)?
+                };
                 let record = self.fillets.fillet_vertex(vertex)?;
                 if record.fillet_vertex_type() != FilletVertexType::RailXExtendedEdgeuse {
                     continue;
@@ -472,7 +654,12 @@ impl Recovery<'_> {
             // `place_rolled_rail_end`)
             let middle = *a + (*b - *a) * 0.5;
             let on_plane = middle - normal * (middle - origin).dot(normal);
-            let base = |which: usize| -> Result<Surface> { Ok(required(self.solver.solver().surface(which)?)?.surface.base_surface().clone()) };
+            let base = |which: usize| -> Result<Surface> {
+                Ok(required(self.solver.solver().surface(which)?)?
+                    .surface
+                    .base_surface()
+                    .clone())
+            };
             let (base0, base1) = (base(0)?, base(1)?);
             let mut section = TsectPnt::new();
             crate::blend::fillet_solver::p3::find_fillet_tsect_pnt(
@@ -491,7 +678,12 @@ impl Recovery<'_> {
         Ok(out)
     }
 
-    pub(super) fn process(&mut self, id: FilletGeomId, adjusted: &mut Vec<FilletCornerId>, ops: &mut impl RecoveryOps) -> Result<()> {
+    pub(super) fn process(
+        &mut self,
+        id: FilletGeomId,
+        adjusted: &mut Vec<FilletCornerId>,
+        ops: &mut impl RecoveryOps,
+    ) -> Result<()> {
         if self.fillets.geom(id)?.fillet_geom_type() == FilletGeomType::Blends {
             return Ok(());
         }
@@ -511,7 +703,8 @@ impl Recovery<'_> {
             // `SM_FCR_N_x_1_CLOSED`: one closed blend meeting itself, now the blend corner's
             // closed Join (the fork's `IsClosedJoin()`, 543d25a; WR-697) or closed Turn (#2349)
             let corner_type = self.corners.corner_type(corner)?;
-            let meets_itself = corner_type == FilletCornerType::NByTwo && self.corners.meets_itself(corner)?;
+            let meets_itself =
+                corner_type == FilletCornerType::NByTwo && self.corners.meets_itself(corner)?;
             if !meets_itself {
                 return Err(SolidError::sm_err(OP));
             }
@@ -520,7 +713,12 @@ impl Recovery<'_> {
             }
             // The second interval is read after the first call, as upstream's
             // reference can observe mutations performed by full recovery.
-            if required(self.fillets.fillet_edge(r1)?.curve_class())?.at(0)?.mid.point_class() == PointClassType::Unknown {
+            if required(self.fillets.fillet_edge(r1)?.curve_class())?
+                .at(0)?
+                .mid
+                .point_class()
+                == PointClassType::Unknown
+            {
                 ops.full(self, id, 1)?;
             }
             return Ok(());
@@ -528,7 +726,12 @@ impl Recovery<'_> {
         self.segments(id, adjusted, ops)
     }
 
-    fn segments(&mut self, id: FilletGeomId, adjusted: &mut Vec<FilletCornerId>, ops: &mut impl RecoveryOps) -> Result<()> {
+    fn segments(
+        &mut self,
+        id: FilletGeomId,
+        adjusted: &mut Vec<FilletCornerId>,
+        ops: &mut impl RecoveryOps,
+    ) -> Result<()> {
         let solver_eu = required(self.solver.solver().edgeuse(0)?)?;
         let convex = ops.convex(self, solver_eu, 10, false, 0.0)?;
         let surface = required(self.fillets.geom(id)?.fillet_surface(None)?)?;
@@ -538,7 +741,8 @@ impl Recovery<'_> {
             false
         };
         let mut rails = [self.rail_copy(id, 0)?, self.rail_copy(id, 1)?];
-        let original_surface = required(self.fillets.geom(id)?.fillet_surface(None)?)?.copy(self.k)?;
+        let original_surface =
+            required(self.fillets.geom(id)?.fillet_surface(None)?)?.copy(self.k)?;
         let mut processing_rollover = false;
         let mut corner_eu = None;
         let mut corner_vertex = None;
@@ -555,7 +759,9 @@ impl Recovery<'_> {
                 .ok_or_else(|| SolidError::invalid_input(OP, "rollover interval count overflow"))
         })?;
         while rails.iter().all(|r| r.index < r.count) {
-            budget = budget.checked_sub(1).ok_or_else(|| SolidError::invalid_input(OP, "rollover segment walk did not progress"))?;
+            budget = budget.checked_sub(1).ok_or_else(|| {
+                SolidError::invalid_input(OP, "rollover segment walk did not progress")
+            })?;
             let first = rails.iter().all(|r| r.index == 0);
             let mut last = rails.iter().all(|r| r.index == r.count - 1);
             let saved = self.solver.solver().offsets_data()?;
@@ -569,7 +775,8 @@ impl Recovery<'_> {
                 if rail.count == 1 {
                     continue;
                 }
-                let cc = required(self.fillets.fillet_edge(rail.class_edge)?.curve_class())?.clone();
+                let cc =
+                    required(self.fillets.fillet_edge(rail.class_edge)?.curve_class())?.clone();
                 let hit = ops.find_side(
                     self,
                     SideSearch {
@@ -594,32 +801,56 @@ impl Recovery<'_> {
                     continue;
                 };
                 if cc.at(rail.index)?.mid.point_class() == PointClassType::Unknown {
-                    let original_face = required(self.fillets.fillet_edge(rail.edge)?.original_face())?;
-                    let face = required(edge::faces(self.target, side, None)?.into_iter().find(|f| *f != original_face))?;
+                    let original_face =
+                        required(self.fillets.fillet_edge(rail.edge)?.original_face())?;
+                    let face = required(
+                        edge::faces(self.target, side, None)?
+                            .into_iter()
+                            .find(|f| *f != original_face),
+                    )?;
                     *get_mut(&mut adjacent, which)? = Some(face);
                     if !hit.tangent || hit.trim {
                         geom_type = FilletGeomType::CliffRollover;
                     } else {
                         geom_type = FilletGeomType::TangentRollover;
-                        let mut distance = required(self.solver.solver().surface(which)?)?.surface.offset_distance();
+                        let mut distance = required(self.solver.solver().surface(which)?)?
+                            .surface
+                            .offset_distance();
                         if hit.opposite_normals {
                             distance *= -1.0;
                             *get_mut(&mut self.solver.solver_mut().orientations, which)? *= -1.0;
                         }
                         let base = required(self.target.face(face)?.surface.as_ref())?;
-                        let mut offset =
-                            OffsetSurface::new(self.k, distance, base.clone(), SurfaceId::Face(face), crate::surface::offset_surface::SS_UNKNOWN)?;
+                        let mut offset = OffsetSurface::new(
+                            self.k,
+                            distance,
+                            base.clone(),
+                            SurfaceId::Face(face),
+                            crate::surface::offset_surface::SS_UNKNOWN,
+                        )?;
                         offset.set_allow_extension(true);
                         let key = self.new_offset_key()?;
-                        self.solver.solver_mut().set_surface(which, Some(OffsetSurfaceSlot { key, surface: offset.clone() }))?;
-                        self.fillets.geom_mut(current_geom)?.set_offset_surface(which, Some(offset))?;
+                        self.solver.solver_mut().set_surface(
+                            which,
+                            Some(OffsetSurfaceSlot {
+                                key,
+                                surface: offset.clone(),
+                            }),
+                        )?;
+                        self.fillets
+                            .geom_mut(current_geom)?
+                            .set_offset_surface(which, Some(offset))?;
                     }
-                    self.fillets.geom_mut(current_geom)?.set_fillet_geom_type(geom_type);
+                    self.fillets
+                        .geom_mut(current_geom)?
+                        .set_fillet_geom_type(geom_type);
                 }
             }
             let mut params = [0.0; 2];
             for (param, rail) in params.iter_mut().zip(&rails) {
-                *param = required(self.fillets.fillet_edge(rail.class_edge)?.curve_class())?.at(rail.index)?.max();
+                *param = required(self.fillets.fillet_edge(rail.class_edge)?.curve_class())?
+                    .at(rail.index)?
+                    .max();
             }
             let mut guess = 0.0;
             if corner_eu.is_none() {
@@ -652,16 +883,23 @@ impl Recovery<'_> {
             if last {
                 for (which, rail) in rails.iter().enumerate() {
                     if self.offset_changed(&saved, which)? {
-                        self.fillets.fillet_edge_mut(rail.edge)?.set_original_face(*get(&adjacent, which)?);
+                        self.fillets
+                            .fillet_edge_mut(rail.edge)?
+                            .set_original_face(*get(&adjacent, which)?);
                     }
                 }
             } else {
-                if matches!(geom_type, FilletGeomType::CliffRollover | FilletGeomType::Default) && hits.iter().all(|h| !h.tangent) {
+                if matches!(
+                    geom_type,
+                    FilletGeomType::CliffRollover | FilletGeomType::Default
+                ) && hits.iter().all(|h| !h.tangent)
+                {
                     for (which, hit) in hits.iter().enumerate() {
                         if hit.edge.is_none() {
                             continue;
                         }
-                        let (vertex, rail) = ops.split_rail(self, current_geom, get(&rails, which)?.edge)?;
+                        let (vertex, rail) =
+                            ops.split_rail(self, current_geom, get(&rails, which)?.edge)?;
                         *get_mut(&mut new_vertices, which)? = Some(vertex);
                         *get_mut(&mut new_rails, which)? = Some(rail);
                         let geom = self.fillets.geom_mut(current_geom)?;
@@ -686,14 +924,21 @@ impl Recovery<'_> {
                 }
                 for (which, rail) in rails.iter().enumerate() {
                     if self.offset_changed(&saved, which)? {
-                        self.fillets.fillet_edge_mut(rail.edge)?.set_original_face(*get(&adjacent, which)?);
+                        self.fillets
+                            .fillet_edge_mut(rail.edge)?
+                            .set_original_face(*get(&adjacent, which)?);
                         let orig = required(get(&saved.surfaces, which)?.as_ref())?;
                         // Bare Copy: upstream ignores its status but uses its output.
                         let (copy, status) = ops.copy_offset(self.k, &orig.surface);
                         // fork 66b02de passes this on (SER)
-                        ignored(crate::error::passed_on(status, self.k.fixes.fillet_statuses_pass_on)?)?;
+                        ignored(crate::error::passed_on(
+                            status,
+                            self.k.fixes.fillet_statuses_pass_on,
+                        )?)?;
                         if let Some(copy) = copy {
-                            self.fillets.geom_mut(required(new_geom)?)?.set_offset_surface(which, Some(copy))?;
+                            self.fillets
+                                .geom_mut(required(new_geom)?)?
+                                .set_offset_surface(which, Some(copy))?;
                         }
                     }
                     let hit = get(&hits, which)?;
@@ -702,16 +947,31 @@ impl Recovery<'_> {
                     };
                     let vertex = required(*get(&new_vertices, which)?)?;
                     if hit.tangent || corner_eu.is_none() {
-                        self.fillets.fillet_vertex_mut(vertex)?.set_fillet_vertex_type(FilletVertexType::RailXEdgeuse);
+                        self.fillets
+                            .fillet_vertex_mut(vertex)?
+                            .set_fillet_vertex_type(FilletVertexType::RailXEdgeuse);
                         if let Some(mate) = *get(&new_vertices, 1 - which)? {
-                            self.fillets.fillet_vertex_mut(mate)?.set_fillet_vertex_type(FilletVertexType::Mate);
+                            self.fillets
+                                .fillet_vertex_mut(mate)?
+                                .set_fillet_vertex_type(FilletVertexType::Mate);
                         }
-                        let point = if corner_eu.is_none() { Some(rail.curve.evaluate_point(self.k, guess)?) } else { None };
-                        self.fillets.fillet_vertex_mut(vertex)?.set_point_class(PointClassType::Edge, Some(EntityRef::Edge(side)));
+                        let point = if corner_eu.is_none() {
+                            Some(rail.curve.evaluate_point(self.k, guess)?)
+                        } else {
+                            None
+                        };
+                        self.fillets
+                            .fillet_vertex_mut(vertex)?
+                            .set_point_class(PointClassType::Edge, Some(EntityRef::Edge(side)));
                         ops.rail_x_edge(self, vertex, current_geom, which, rail.edge, side, point)?;
                     } else {
-                        self.fillets.fillet_vertex_mut(vertex)?.set_fillet_vertex_type(FilletVertexType::CliffRailXEdge);
-                        self.fillets.fillet_vertex_mut(vertex)?.set_point_class(PointClassType::Edgeuse, corner_eu.map(EntityRef::Edgeuse));
+                        self.fillets
+                            .fillet_vertex_mut(vertex)?
+                            .set_fillet_vertex_type(FilletVertexType::CliffRailXEdge);
+                        self.fillets.fillet_vertex_mut(vertex)?.set_point_class(
+                            PointClassType::Edgeuse,
+                            corner_eu.map(EntityRef::Edgeuse),
+                        );
                     }
                 }
             }
@@ -730,7 +990,15 @@ impl Recovery<'_> {
                     };
                     let guess = self.fillets.vertex_point(vertex)?;
                     if ops.tangent(self, side)? {
-                        ops.rail_x_edge(self, vertex, current_geom, which, rail.edge, side, Some(guess))?;
+                        ops.rail_x_edge(
+                            self,
+                            vertex,
+                            current_geom,
+                            which,
+                            rail.edge,
+                            side,
+                            Some(guess),
+                        )?;
                     }
                 }
             }
@@ -744,19 +1012,42 @@ impl Recovery<'_> {
                         let point = self.target.vertex(required(corner_vertex)?)?.point;
                         // SmFilletVertex() + SetPoint: retain SmVertex's zero
                         // tolerance rather than Brep::add_vertex's zone default.
-                        let end = self.fillets.brep_mut().add_vertex_record(Vertex { point, ..Vertex::default() })?;
+                        let end = self.fillets.brep_mut().add_vertex_record(Vertex {
+                            point,
+                            ..Vertex::default()
+                        })?;
                         let mut record = FilletVertex::new(self.k, None);
                         record.set_fillet_vertex_type(FilletVertexType::OnVertex);
                         record.set_status(FilStatus::Processed);
                         self.fillets.insert_fillet_vertex(end, record);
-                        let support = ops.make_edge(self.k, self.fillets, end, required(*get(&new_vertices, which)?)?)?;
-                        self.fillets.fillet_edge_mut(support)?.set_fillet_edge_type(FilletEdgeType::OnExtendEdge);
+                        let support = ops.make_edge(
+                            self.k,
+                            self.fillets,
+                            end,
+                            required(*get(&new_vertices, which)?)?,
+                        )?;
+                        self.fillets
+                            .fillet_edge_mut(support)?
+                            .set_fillet_edge_type(FilletEdgeType::OnExtendEdge);
                         support_edges.push(support);
                     }
                     let rail = get(&rails, which)?.edge;
-                    self.fillets.fillet_edge_mut(rail)?.set_fillet_edge_type(FilletEdgeType::CliffRail);
-                    let extension = required(get(&saved.surfaces, which)?.as_ref())?.surface.offset_distance().abs();
-                    ops.cliff(self, current_geom, rail, side, *get(&adjacent, which)?, hit.trim, extension)?;
+                    self.fillets
+                        .fillet_edge_mut(rail)?
+                        .set_fillet_edge_type(FilletEdgeType::CliffRail);
+                    let extension = required(get(&saved.surfaces, which)?.as_ref())?
+                        .surface
+                        .offset_distance()
+                        .abs();
+                    ops.cliff(
+                        self,
+                        current_geom,
+                        rail,
+                        side,
+                        *get(&adjacent, which)?,
+                        hit.trim,
+                        extension,
+                    )?;
                     break;
                 }
             }
@@ -775,7 +1066,11 @@ impl Recovery<'_> {
             if first || last {
                 for which in 0..2 {
                     let rail = required(self.fillets.geom(current_geom)?.rail(which))?;
-                    let vertex = if last { self.end(rail)? } else { self.start(rail)? };
+                    let vertex = if last {
+                        self.end(rail)?
+                    } else {
+                        self.start(rail)?
+                    };
                     let record = self.fillets.fillet_vertex(vertex)?;
                     if record.fillet_vertex_type() != FilletVertexType::RailXEdgeuse {
                         continue;
@@ -787,14 +1082,21 @@ impl Recovery<'_> {
                         adjusted.push(corner);
                     }
                     if geom_type == FilletGeomType::TangentRollover {
-                        self.fillets.fillet_vertex_mut(vertex)?.set_status(FilStatus::Unprocessed);
+                        self.fillets
+                            .fillet_vertex_mut(vertex)?
+                            .set_status(FilStatus::Unprocessed);
                         if let Some(mate) = self.fillets.fillet_vertex(vertex)?.mate(0) {
                             let record = self.fillets.fillet_vertex_mut(mate)?;
                             record.set_status(FilStatus::Unprocessed);
-                            record.set_point_class(PointClassType::Face, get(&adjacent, 1 - which)?.map(EntityRef::Face));
+                            record.set_point_class(
+                                PointClassType::Face,
+                                get(&adjacent, 1 - which)?.map(EntityRef::Face),
+                            );
                         }
                         ops.corner_vertex(self, vertex, current_geom)?;
-                        if self.fillets.fillet_vertex(vertex)?.status() == FilStatus::SolverNotConverge {
+                        if self.fillets.fillet_vertex(vertex)?.status()
+                            == FilStatus::SolverNotConverge
+                        {
                             return Err(SolidError::sm_err(OP));
                         }
                     }
@@ -805,7 +1107,9 @@ impl Recovery<'_> {
                 ops.cross_sections(self, current_geom)?;
                 ops.trim_rails(self, current_geom)?;
             } else if hits.iter().any(|h| h.tangent) || last {
-                self.fillets.geom_mut(current_geom)?.set_fillet_surface(None);
+                self.fillets
+                    .geom_mut(current_geom)?
+                    .set_fillet_surface(None);
                 let start = self.start(required(self.fillets.geom(current_geom)?.rail(0))?)?;
                 let point = self.fillets.vertex_point(start)?;
                 let original_curve = &get(&rails, 0)?.curve;
@@ -816,12 +1120,22 @@ impl Recovery<'_> {
                     point,
                     EFF_ZERO_SQRT,
                     SolutionRequested::Single,
-                    &GlobalPointSolveOptions { handle: Some(CliffHandle::Curve(original_curve)), ..GlobalPointSolveOptions::default() },
+                    &GlobalPointSolveOptions {
+                        handle: Some(CliffHandle::Curve(original_curve)),
+                        ..GlobalPointSolveOptions::default()
+                    },
                 )?;
                 let mut direction = None;
                 if let Some(solution) = solutions.get(0) {
-                    let t = solution.start.parameters.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
-                    if let Some(values) = ignored(original_curve.evaluate(self.k, t, 1, true, true))? {
+                    let t = solution
+                        .start
+                        .parameters
+                        .first()
+                        .copied()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    if let Some(values) =
+                        ignored(original_curve.evaluate(self.k, t, 1, true, true))?
+                    {
                         direction = values.get(1).copied();
                     }
                 }
@@ -835,7 +1149,13 @@ impl Recovery<'_> {
                     ops.end_vertex(self, vertex, current_geom)?;
                 }
                 for &support in &support_edges {
-                    ops.support(self, support, current_geom, self.solver.solver().approx_tol_3d, self.solver.solver().ang_tol_rad)?;
+                    ops.support(
+                        self,
+                        support,
+                        current_geom,
+                        self.solver.solver().approx_tol_3d,
+                        self.solver.solver().ang_tol_rad,
+                    )?;
                 }
                 support_edges.clear();
                 ops.trim_rails(self, current_geom)?;
@@ -874,10 +1194,21 @@ mod tests;
 
 struct RailAdapter<'a, T>(&'a mut T);
 impl<T: RecoveryOps> super::super::p1::rails::RailOps for RailAdapter<'_, T> {
-    fn make_edge(&mut self, k: &Kernel, fb: &mut FilletBrep, start: VertexId, end: VertexId) -> Result<EdgeId> {
+    fn make_edge(
+        &mut self,
+        k: &Kernel,
+        fb: &mut FilletBrep,
+        start: VertexId,
+        end: VertexId,
+    ) -> Result<EdgeId> {
         self.0.make_edge(k, fb, start, end)
     }
-    fn surface_intersection(&mut self, k: &Kernel, fb: &mut FilletBrep, request: SupportIntersection<'_>) -> Result<Option<Curve>> {
+    fn surface_intersection(
+        &mut self,
+        k: &Kernel,
+        fb: &mut FilletBrep,
+        request: SupportIntersection<'_>,
+    ) -> Result<Option<Curve>> {
         self.0.surface_intersection(k, fb, request)
     }
 }

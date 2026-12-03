@@ -137,7 +137,12 @@ pub struct Parabola {
 impl Parabola {
     /// Exact evaluation copy without the B-spline copy constructor's knot fix-up.
     pub(crate) fn clone_exact_bounded(&self) -> Self {
-        Self { base: self.base.clone_exact(), position: self.position, anal_domain: self.anal_domain, focal_dist: self.focal_dist }
+        Self {
+            base: self.base.clone_exact(),
+            position: self.position,
+            anal_domain: self.anal_domain,
+            focal_dist: self.focal_dist,
+        }
     }
 }
 
@@ -145,8 +150,16 @@ impl Parabola {
 /// (`SetMinMax`, whose status is ignored).
 fn trim_infinite(domain: &mut Extent1d) {
     // Trim infinite domains as needed
-    let min = if domain.min() < -INFINITE_PARAMETER_SQRT { -INFINITE_PARAMETER_SQRT } else { domain.min() };
-    let max = if domain.max() > INFINITE_PARAMETER_SQRT { INFINITE_PARAMETER_SQRT } else { domain.max() };
+    let min = if domain.min() < -INFINITE_PARAMETER_SQRT {
+        -INFINITE_PARAMETER_SQRT
+    } else {
+        domain.min()
+    };
+    let max = if domain.max() > INFINITE_PARAMETER_SQRT {
+        INFINITE_PARAMETER_SQRT
+    } else {
+        domain.max()
+    };
     let _ = domain.set_min_max(min, max);
 }
 
@@ -186,7 +199,14 @@ impl Parabola {
     /// dimension `dim`; its NURB is made at once (`MakeNurb`, status ignored) and its
     /// form is `SM_CF_PARABOLIC_ARC`.
     #[must_use]
-    pub fn new(center: Point3, x_axis: Vec3, y_axis: Vec3, anal_domain: Extent1d, focal_dist: f64, dim: u64) -> Self {
+    pub fn new(
+        center: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        anal_domain: Extent1d,
+        focal_dist: f64,
+        dim: u64,
+    ) -> Self {
         let mut position = Axis2Placement::default();
         // set m_vPosition
         let _ = position.set_canonical(center, x_axis, y_axis);
@@ -194,7 +214,12 @@ impl Parabola {
         let mut anal_domain = anal_domain;
         trim_infinite(&mut anal_domain);
 
-        let mut parabola = Self { base: BSplineCurve::new(dim), position, anal_domain, focal_dist };
+        let mut parabola = Self {
+            base: BSplineCurve::new(dim),
+            position,
+            anal_domain,
+            focal_dist,
+        };
         // No owner yet: MakeNurb cannot reach an unported callee.
         let _ = parabola.make_nurb(None);
         parabola.base.form = BSplineCurveForm::ParabolicArc;
@@ -384,7 +409,11 @@ impl Parabola {
     /// STEP interval and the curve point there is within `SM_EFF_ZERO * (1 + size)`
     /// of `point`, else exterior.
     #[must_use]
-    pub fn step_inversion(&self, point: Point3, classify: bool) -> (f64, Option<CurveLocationType>) {
+    pub fn step_inversion(
+        &self,
+        point: Point3,
+        classify: bool,
+    ) -> (f64, Option<CurveLocationType>) {
         let center = self.position.origin();
         let y_axis = self.position.y_axis();
 
@@ -398,7 +427,11 @@ impl Parabola {
             return (param, None);
         }
         // check that point maps to inside of line
-        let mut loc = if self.anal_domain.contains_value(param, 0.0) { CurveLocationType::Interior } else { CurveLocationType::Exterior };
+        let mut loc = if self.anal_domain.contains_value(param, 0.0) {
+            CurveLocationType::Interior
+        } else {
+            CurveLocationType::Exterior
+        };
 
         // check distance to point
         if loc == CurveLocationType::Interior {
@@ -446,8 +479,13 @@ impl Parabola {
 
         let curve = Curve::from(self.clone());
         let ivl = curve.natural_interval();
-        let opts = GlobalPointSolveOptions { target_distance, handle: Some(SelfHandle(ivl)), ..GlobalPointSolveOptions::default() };
-        let sols = curve.global_point_solve(k, &ivl, operation, test_point, tol, requested, &opts)?;
+        let opts = GlobalPointSolveOptions {
+            target_distance,
+            handle: Some(SelfHandle(ivl)),
+            ..GlobalPointSolveOptions::default()
+        };
+        let sols =
+            curve.global_point_solve(k, &ivl, operation, test_point, tol, requested, &opts)?;
 
         let mut out = Vec::new();
         for sol in sols.as_slice() {
@@ -489,7 +527,12 @@ impl Parabola {
         let start_pv = self.evaluate_step(t1, 1)?;
         let end_pv = self.evaluate_step(t2, 1)?;
         let at = |v: &[Vec3], i: usize| v.get(i).copied().unwrap_or(Vec3::UNDEF);
-        let (s0, s1, e0, e1) = (at(&start_pv, 0), at(&start_pv, 1), at(&end_pv, 0), at(&end_pv, 1));
+        let (s0, s1, e0, e1) = (
+            at(&start_pv, 0),
+            at(&start_pv, 1),
+            at(&end_pv, 0),
+            at(&end_pv, 1),
+        );
 
         // place control point at endPointTangent Line intersections
         let (x1, _x2) = line_line_closest_point(s0, s1, e0, e1)?;
@@ -528,16 +571,25 @@ impl Parabola {
                 // ported as SurfOfExtrusion::gen_dir_param_extent; no UNPORTED marker: the owner is an
                 // opaque ObjectRef. An owning extrusion does this step itself (adjust_generator_interval,
                 // SurfOfExtrusion::make_nurb) and never sets its generator's owner, so nothing reaches here)
-                return Err(SolidError::Unported { upstream: "SmSurfOfExtrusion::GetGenDirParamExtent", unit: "surface.surf_of_extrusion_p1" });
+                return Err(SolidError::Unported {
+                    upstream: "SmSurfOfExtrusion::GetGenDirParamExtent",
+                    unit: "surface.surf_of_extrusion_p1",
+                });
             }
 
             // when a SmSurfOfRevolution GenCurve, look for Parent Surface NURB Interval constraint
-            if matches!(o.type_code, SURF_OF_REVOLUTION_TYPE | CONE_TYPE | CYLINDER_TYPE | SPHERE_TYPE | TORUS_TYPE) {
+            if matches!(
+                o.type_code,
+                SURF_OF_REVOLUTION_TYPE | CONE_TYPE | CYLINDER_TYPE | SPHERE_TYPE | TORUS_TYPE
+            ) {
                 // DISPATCH GAP: SmSurfOfRevolution::GetGenDirParamExtent (surface.surf_of_revolution_p1,
                 // ported as SurfOfRevolution::gen_dir_param_extent; no UNPORTED marker: the owner is an
                 // opaque ObjectRef. An owning revolution does this step itself (e.g. the cone's
                 // adjust_gen_line_with_owner) and never sets its generator's owner, so nothing reaches here)
-                return Err(SolidError::Unported { upstream: "SmSurfOfRevolution::GetGenDirParamExtent", unit: "surface.surf_of_revolution_p1" });
+                return Err(SolidError::Unported {
+                    upstream: "SmSurfOfRevolution::GetGenDirParamExtent",
+                    unit: "surface.surf_of_revolution_p1",
+                });
             }
         }
 
@@ -553,9 +605,15 @@ impl Parabola {
     /// # Errors
     ///
     /// Those of [`Parabola::make_nurb`] (the curve then has no NURB).
-    pub fn adjust_step_interval(&mut self, new_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<()> {
+    pub fn adjust_step_interval(
+        &mut self,
+        new_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<()> {
         // low work - New == Old interval
-        if new_interval.is_contained_by(&self.anal_domain, 0.0) && self.anal_domain.is_contained_by(new_interval, 0.0) {
+        if new_interval.is_contained_by(&self.anal_domain, 0.0)
+            && self.anal_domain.is_contained_by(new_interval, 0.0)
+        {
             return Ok(());
         }
 
@@ -581,7 +639,11 @@ impl Parabola {
     ///
     /// [`SolidError::Unported`] from [`Parabola::make_nurb`] (its other failures leave
     /// the curve without NURB, as upstream).
-    pub fn reverse_parameterization(&mut self, old_interval: &Extent1d, owner: Option<ObjectRef>) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        old_interval: &Extent1d,
+        owner: Option<ObjectRef>,
+    ) -> Result<Extent1d> {
         self.base.nurb = None;
 
         let mut new_interval = Extent1d::new();
@@ -612,7 +674,8 @@ impl Parabola {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -628,7 +691,11 @@ impl Parabola {
         let scale_factor = scale.map_or(1.0, |s| s.x);
 
         let mut place = Axis2Placement::default();
-        place.set_canonical(self.position.origin() * scale_factor, self.position.x_axis(), self.position.y_axis())?;
+        place.set_canonical(
+            self.position.origin() * scale_factor,
+            self.position.x_axis(),
+            self.position.y_axis(),
+        )?;
         self.position = place.transform_axis2_placement(rotate_n_move);
 
         self.focal_dist *= scale_factor;
@@ -710,7 +777,12 @@ impl Parabola {
             Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(e),
             Err(_) => (BSplineCurve::default(), false),
         };
-        let mut parabola = Self { base, position, anal_domain, focal_dist };
+        let mut parabola = Self {
+            base,
+            position,
+            anal_domain,
+            focal_dist,
+        };
         if !read_ok {
             // upstream: GetOrCreateGwNurbPointer() makes it on first use
             ignore_status(parabola.make_nurb(None))?;
@@ -724,7 +796,14 @@ mod tests {
     use super::*;
 
     fn sample() -> Parabola {
-        Parabola::new(Point3::new(1.0, 2.0, 3.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Extent1d::from_min_max(-2.0, 3.0), 0.5, 3)
+        Parabola::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Extent1d::from_min_max(-2.0, 3.0),
+            0.5,
+            3,
+        )
     }
 
     #[test]
@@ -759,7 +838,9 @@ mod tests {
     fn reverse_keeps_shape() {
         let mut p = sample();
         let before = p.evaluate_step(1.0, 0).unwrap()[0];
-        let ivl = p.reverse_parameterization(&Extent1d::from_min_max(-2.0, 3.0), None).unwrap();
+        let ivl = p
+            .reverse_parameterization(&Extent1d::from_min_max(-2.0, 3.0), None)
+            .unwrap();
         assert_eq!((ivl.min(), ivl.max()), (-3.0, 2.0));
         let after = p.evaluate_step(-1.0, 0).unwrap()[0];
         assert!(before.distance(after) < 1e-15);
@@ -770,8 +851,14 @@ mod tests {
     fn owner_back_edges() {
         use crate::geom::attribute::ObjectKey;
         let mut p = sample();
-        let owner = ObjectRef { type_code: CYLINDER_TYPE, key: ObjectKey(1) };
-        assert!(matches!(p.make_nurb(Some(owner)), Err(SolidError::Unported { .. })));
+        let owner = ObjectRef {
+            type_code: CYLINDER_TYPE,
+            key: ObjectKey(1),
+        };
+        assert!(matches!(
+            p.make_nurb(Some(owner)),
+            Err(SolidError::Unported { .. })
+        ));
         assert!(p.base().gw_nurb().is_some());
     }
 
@@ -793,7 +880,8 @@ mod tests {
         let mut p = sample();
         let r = p.transform(&Axis2Placement::default(), Some(Vec3::new(1.0, 2.0, 1.0)));
         assert!(r.is_err());
-        p.transform(&Axis2Placement::default(), Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
+        p.transform(&Axis2Placement::default(), Some(Vec3::new(2.0, 2.0, 2.0)))
+            .unwrap();
         assert_eq!(p.focal_dist(), 1.0);
     }
 }

@@ -47,7 +47,9 @@
 
 use crate::error::{NlibCode, Result, SolidError};
 use crate::nurbs::basis_basic::{make_knots_compatible, PTOL};
-use crate::nurbs::bezier::{check_short_degree, func_multiply_crv, func_multiply_crv_4d, func_multiply_func, product_matrix};
+use crate::nurbs::bezier::{
+    check_short_degree, func_multiply_crv, func_multiply_crv_4d, func_multiply_func, product_matrix,
+};
 use crate::nurbs::crv_basic::Curve;
 use crate::nurbs::funcs_basic::CurveFunction;
 use crate::nurbs::index::{get, oob, set, storage, sx, ux};
@@ -309,7 +311,8 @@ impl Operand for Curve {
 }
 
 /// Bezier product `fg[s..=e]` of `f` (degree `p`) and `g` (degree `q`).
-type BezProduct<C> = fn(&[f64], usize, &[C], usize, &RealMatrix, usize, usize, &mut [C]) -> Result<()>;
+type BezProduct<C> =
+    fn(&[f64], usize, &[C], usize, &RealMatrix, usize, usize, &mut [C]) -> Result<()>;
 
 /// The product's coefficients and knots with the indices in use.
 struct Product<C> {
@@ -366,7 +369,13 @@ fn multiply<G: Operand>(
                 set(&mut t, p + i + 1, get(r, p + i + 1, op)?, op)?;
             }
         }
-        return Ok(Product { coefs: h, n: pqu, p: pqu, knots: t, m: ux(pq + pq + 1, op)? });
+        return Ok(Product {
+            coefs: h,
+            n: pqu,
+            p: pqu,
+            knots: t,
+            m: ux(pq + pq + 1, op)?,
+        });
     }
 
     // Merge knots (rescales the knot vector with the shorter range).
@@ -511,7 +520,8 @@ fn multiply<G: Operand>(
                 let s = mlr + j;
                 let mut k = p;
                 while k >= s {
-                    let v = get(&alfr, k - s, op)? * get(&fb, k, op)? + get(&omar, k - s, op)? * get(&fb, k - 1, op)?;
+                    let v = get(&alfr, k - s, op)? * get(&fb, k, op)?
+                        + get(&omar, k - s, op)? * get(&fb, k - 1, op)?;
                     set(&mut fb, k, v, op)?;
                     k -= 1;
                 }
@@ -533,7 +543,12 @@ fn multiply<G: Operand>(
                 let s = mls + j;
                 let mut k = q;
                 while k >= s {
-                    let v = G::C::combine2(get(&alfs, k - s, op)?, get(&gb, k, op)?, get(&omas, k - s, op)?, get(&gb, k - 1, op)?);
+                    let v = G::C::combine2(
+                        get(&alfs, k - s, op)?,
+                        get(&gb, k, op)?,
+                        get(&omas, k - s, op)?,
+                        get(&gb, k - 1, op)?,
+                    );
                     set(&mut gb, k, v, op)?;
                     k -= 1;
                 }
@@ -626,14 +641,24 @@ fn multiply<G: Operand>(
     }
 
     // Compact output (the caller shrinks the storage to the indices in use).
-    let (n, m) = if find < nh + 1 { (find - 1, kind - 1) } else { (nh, mt) };
+    let (n, m) = if find < nh + 1 {
+        (find - 1, kind - 1)
+    } else {
+        (nh, mt)
+    };
     let (n, m) = (ux(n, op)?, ux(m, op)?);
     if h.len() <= n || t.len() <= m {
         return Err(oob(op));
     }
     h.truncate(n + 1);
     t.truncate(m + 1);
-    Ok(Product { coefs: h, n, p: pqu, knots: t, m })
+    Ok(Product {
+        coefs: h,
+        n,
+        p: pqu,
+        knots: t,
+        m,
+    })
 }
 
 fn scale_value(g: f64, f: f64) -> f64 {
@@ -695,10 +720,17 @@ mod tests {
 
     #[test]
     fn refine_keeps_function() {
-        let f = cfn(&[1.0, -2.0, 3.0, 0.5, 4.0], 3, &[0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0]);
+        let f = cfn(
+            &[1.0, -2.0, 3.0, 0.5, 4.0],
+            3,
+            &[0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0],
+        );
         let g = f.refine(&[0.2, 0.4, 0.7, 0.7]).unwrap();
         assert_eq!(g.n(), 8);
-        assert_eq!(g.knots(), &[0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.4, 0.7, 0.7, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(
+            g.knots(),
+            &[0.0, 0.0, 0.0, 0.0, 0.2, 0.4, 0.4, 0.7, 0.7, 1.0, 1.0, 1.0, 1.0]
+        );
         for k in 0..=20 {
             let u = f64::from(k) / 20.0;
             assert!((eval(&f, u) - eval(&g, u)).abs() < 1e-12);
@@ -708,13 +740,29 @@ mod tests {
     #[test]
     fn refine_errors() {
         let f = cfn(&[1.0, 2.0, 3.0], 2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-        assert!(matches!(f.refine(&[]), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
-        assert!(matches!(f.refine(&[0.0, 0.5]), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
+        assert!(matches!(
+            f.refine(&[]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
+        assert!(matches!(
+            f.refine(&[0.0, 0.5]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn deriv_matches_evaluator() {
-        let f = cfn(&[1.0, -2.0, 3.0, 0.5, 4.0], 3, &[0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0]);
+        let f = cfn(
+            &[1.0, -2.0, 3.0, 0.5, 4.0],
+            3,
+            &[0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0],
+        );
         let d1 = f.deriv(1).unwrap();
         let d2 = f.deriv(2).unwrap();
         assert_eq!(d1.degree(), 2);
@@ -725,19 +773,36 @@ mod tests {
             assert!((ds[1] - eval(&d1, u)).abs() < 1e-9);
             assert!((ds[2] - eval(&d2, u)).abs() < 1e-9);
         }
-        assert!(matches!(f.deriv(4), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            f.deriv(4),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
         assert_eq!(f.deriv(0).unwrap(), f);
     }
 
     #[test]
     fn product_of_functions_evaluates_to_product() {
-        let mut f = cfn(&[1.0, -2.0, 3.0, 0.5], 2, &[0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0]);
-        let mut g = cfn(&[2.0, 1.0, -1.0, 0.25, 3.0], 3, &[0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 1.0, 1.0]);
+        let mut f = cfn(
+            &[1.0, -2.0, 3.0, 0.5],
+            2,
+            &[0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0],
+        );
+        let mut g = cfn(
+            &[2.0, 1.0, -1.0, 0.25, 3.0],
+            3,
+            &[0.0, 0.0, 0.0, 0.0, 0.6, 1.0, 1.0, 1.0, 1.0],
+        );
         let h = f.multiply_func(&mut g).unwrap();
         assert_eq!(h.degree(), 5);
         for k in 0..=20 {
             let u = f64::from(k) / 20.0;
-            assert!((eval(&f, u) * eval(&g, u) - eval(&h, u)).abs() < 1e-10, "u={u}");
+            assert!(
+                (eval(&f, u) * eval(&g, u) - eval(&h, u)).abs() < 1e-10,
+                "u={u}"
+            );
         }
     }
 
@@ -763,7 +828,13 @@ mod tests {
         assert_eq!(h.values(), &[2.0, 6.0]);
         assert_eq!(h.knots(), &[5.0, 5.0, 6.0, 6.0]);
         let mut f2 = cfn(&[2.0, 3.0], 0, &[0.0, 0.5, 1.0]);
-        assert!(matches!(f2.multiply_func(&mut g), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            f2.multiply_func(&mut g),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -771,21 +842,35 @@ mod tests {
         let k: Vec<f64> = [vec![0.0; 10], vec![1.0; 10]].concat();
         let mut f = cfn(&[1.0; 10], 9, &k);
         let mut g = f.clone();
-        assert!(matches!(f.multiply_func(&mut g), Err(SolidError::Nlib { code: NlibCode::Degree, .. })));
+        assert!(matches!(
+            f.multiply_func(&mut g),
+            Err(SolidError::Nlib {
+                code: NlibCode::Degree,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn product_with_curve() {
         let mut f = cfn(&[1.0, 2.0, 0.5], 2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-        let pw =
-            vec![CPoint::new(0.0, 0.0, 0.0, 1.0), CPoint::new(2.0, 2.0, 2.0, 2.0), CPoint::new(3.0, 0.0, 1.0, 1.0), CPoint::new(4.0, 1.0, 0.0, 1.0)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, 1.0),
+            CPoint::new(2.0, 2.0, 2.0, 2.0),
+            CPoint::new(3.0, 0.0, 1.0, 1.0),
+            CPoint::new(4.0, 1.0, 0.0, 1.0),
+        ];
         let mut c = Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]).unwrap();
         let h = f.multiply_crv(&mut c.clone()).unwrap();
         let h4 = f.multiply_crv_4d(&mut c).unwrap();
         assert_eq!(h.degree(), 4);
         assert_eq!(h.knots(), h4.knots());
         // The 4d product scales the weights, the xyz product keeps the weights' function.
-        let wf = cfn(&c.cpts().iter().map(|p| p.w).collect::<Vec<_>>(), 2, c.knots());
+        let wf = cfn(
+            &c.cpts().iter().map(|p| p.w).collect::<Vec<_>>(),
+            2,
+            c.knots(),
+        );
         let wprod = f.multiply_func(&mut wf.clone()).unwrap();
         for (a, b) in h4.cpts().iter().zip(wprod.values()) {
             assert!((a.w - b).abs() < 1e-12);
@@ -802,9 +887,27 @@ mod tests {
             let mut f = cfn(&[1.0, 2.0], p, &k);
             let mut g = cfn(&[1.0, 2.0], 1, &k);
             let r = f.multiply_func(&mut g);
-            assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Degree, .. })), "{r:?}");
+            assert!(
+                matches!(
+                    r,
+                    Err(SolidError::Nlib {
+                        code: NlibCode::Degree,
+                        ..
+                    })
+                ),
+                "{r:?}"
+            );
             let r = g.multiply_func(&mut f);
-            assert!(matches!(r, Err(SolidError::Nlib { code: NlibCode::Degree, .. })), "{r:?}");
+            assert!(
+                matches!(
+                    r,
+                    Err(SolidError::Nlib {
+                        code: NlibCode::Degree,
+                        ..
+                    })
+                ),
+                "{r:?}"
+            );
             let r = f.deriv(1);
             assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
         }

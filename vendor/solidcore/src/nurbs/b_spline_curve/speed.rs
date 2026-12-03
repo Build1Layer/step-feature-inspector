@@ -71,10 +71,17 @@ impl BSplineCurve {
         let mid = 0.5 * (interval.min() + interval.max());
         let missing = || SolidError::invalid_input(OP, "interval outside the knot spans");
         // the last knot at or below the middle, at most the last control point's index
-        let j = knots.iter().rposition(|&t| t <= mid).ok_or_else(missing)?.min(points.len().checked_sub(1).ok_or_else(missing)?);
+        let j = knots
+            .iter()
+            .rposition(|&t| t <= mid)
+            .ok_or_else(missing)?
+            .min(points.len().checked_sub(1).ok_or_else(missing)?);
         let first = j.checked_sub(degree).ok_or_else(missing)?;
         let span_points = points.get(first..=j).ok_or_else(missing)?;
-        let local_knots = (j + 1).checked_sub(degree).and_then(|a| knots.get(a..=j + degree)).ok_or_else(missing)?;
+        let local_knots = (j + 1)
+            .checked_sub(degree)
+            .and_then(|a| knots.get(a..=j + degree))
+            .ok_or_else(missing)?;
         let (Some(&lo), Some(&hi)) = (knots.get(j), knots.get(j + 1)) else {
             return Err(missing());
         };
@@ -89,26 +96,46 @@ impl BSplineCurve {
         };
         let polynomial = p0.w == NOW;
         if span_points.iter().any(|p| (p.w == NOW) != polynomial) {
-            return Err(SolidError::invalid_input(OP, "rational and polynomial control points"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "rational and polynomial control points",
+            ));
         }
         let p = degree as f64;
         // the derivative's knot differences t_(j+1+s) - t_(j-p+1+s), s = 0 .. p
-        let deltas: Vec<f64> = local_knots.iter().zip(local_knots.iter().skip(degree)).map(|(a, b)| b - a).collect();
+        let deltas: Vec<f64> = local_knots
+            .iter()
+            .zip(local_knots.iter().skip(degree))
+            .map(|(a, b)| b - a)
+            .collect();
         let differences = |values: &[[f64; 3]]| -> Vec<[f64; 3]> {
             values
                 .iter()
                 .zip(values.iter().skip(1))
                 .zip(&deltas)
-                .map(|((a, b), d)| [p * (b[0] - a[0]) / d, p * (b[1] - a[1]) / d, p * (b[2] - a[2]) / d])
+                .map(|((a, b), d)| {
+                    [
+                        p * (b[0] - a[0]) / d,
+                        p * (b[1] - a[1]) / d,
+                        p * (b[2] - a[2]) / d,
+                    ]
+                })
                 .collect()
         };
         let (q, rational, size, ratio) = if polynomial {
             let euclid: Vec<[f64; 3]> = span_points.iter().map(|&c| coords(c)).collect();
             let origin = coords(p0);
-            let size = euclid.iter().map(|e| norm([e[0] - origin[0], e[1] - origin[1], e[2] - origin[2]])).fold(0.0_f64, f64::max);
+            let size = euclid
+                .iter()
+                .map(|e| norm([e[0] - origin[0], e[1] - origin[1], e[2] - origin[2]]))
+                .fold(0.0_f64, f64::max);
             (differences(&euclid), None, size, 1.0)
         } else {
-            let (w_min, w_max) = span_points.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), c| (lo.min(c.w), hi.max(c.w)));
+            let (w_min, w_max) = span_points
+                .iter()
+                .fold((f64::INFINITY, 0.0_f64), |(lo, hi), c| {
+                    (lo.min(c.w), hi.max(c.w))
+                });
             if w_min.is_nan() || w_min <= 0.0 {
                 return Err(SolidError::invalid_input(OP, "a weight is not positive"));
             }
@@ -126,23 +153,48 @@ impl BSplineCurve {
                 })
                 .collect();
             let w: Vec<f64> = span_points.iter().map(|c| c.w).collect();
-            let size = g.iter().zip(&w).map(|(g, w)| norm(*g) / w).fold(0.0_f64, f64::max);
-            let qw = w.iter().zip(w.iter().skip(1)).zip(&deltas).map(|((a, b), d)| p * (b - a) / d).collect();
+            let size = g
+                .iter()
+                .zip(&w)
+                .map(|(g, w)| norm(*g) / w)
+                .fold(0.0_f64, f64::max);
+            let qw = w
+                .iter()
+                .zip(w.iter().skip(1))
+                .zip(&deltas)
+                .map(|((a, b), d)| p * (b - a) / d)
+                .collect();
             let q = differences(&g);
             (q, Some(Rational { g, w, qw }), size, w_max / w_min)
         };
         // the bound (see `SpanSpeed::rounding_bound`)
         let (n, factor) = if polynomial {
-            (degree.checked_mul(7).and_then(|d| d.checked_add(12)), 2.0 * p)
+            (
+                degree.checked_mul(7).and_then(|d| d.checked_add(12)),
+                2.0 * p,
+            )
         } else {
-            (degree.checked_mul(7).and_then(|d| d.checked_add(24)), 11.0 * p * ratio)
+            (
+                degree.checked_mul(7).and_then(|d| d.checked_add(24)),
+                11.0 * p * ratio,
+            )
         };
-        let n = n.and_then(|n| u32::try_from(n).ok()).ok_or_else(|| SolidError::invalid_input(OP, "degree out of range"))?;
+        let n = n
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| SolidError::invalid_input(OP, "degree out of range"))?;
         let rounding = gamma(n) * factor * size / (hi - lo);
         if !rounding.is_finite() {
             return Err(SolidError::invalid_input(OP, "degenerate knot span"));
         }
-        Ok(Some(SpanSpeed { knots: local_knots.to_vec(), degree, lo, hi, q, rational, rounding }))
+        Ok(Some(SpanSpeed {
+            knots: local_knots.to_vec(),
+            degree,
+            lo,
+            hi,
+            q,
+            rational,
+            rounding,
+        }))
     }
 }
 
@@ -162,7 +214,10 @@ impl SpanSpeed {
     /// `InvalidInput` for `t` outside the span.
     pub fn speed(&self, t: f64) -> Result<f64> {
         if !(self.lo <= t && t <= self.hi) {
-            return Err(SolidError::invalid_input(OP, "parameter outside the knot span"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "parameter outside the knot span",
+            ));
         }
         let (lower, full) = basis(&self.knots, self.degree, t)?;
         let derivative = weighted(&lower, &self.q);
@@ -232,7 +287,10 @@ fn is_point(points: &[CPoint]) -> bool {
         if p.w == NOW || p0.w == NOW {
             return p.w == p0.w && coords(p) == coords(p0);
         }
-        coords(p).into_iter().zip(coords(p0)).all(|(h, h0)| exact_product(h, p0.w) == exact_product(h0, p.w))
+        coords(p)
+            .into_iter()
+            .zip(coords(p0))
+            .all(|(h, h0)| exact_product(h, p0.w) == exact_product(h0, p.w))
     })
 }
 
@@ -247,14 +305,19 @@ fn norm([x, y, z]: [f64; 3]) -> f64 {
 
 /// `sum_s n_s v_s`, coordinate by coordinate, in order.
 fn weighted(n: &[f64], v: &[[f64; 3]]) -> [f64; 3] {
-    n.iter().zip(v).fold([0.0; 3], |[a, b, c], (n, [x, y, z])| [a + n * x, b + n * y, c + n * z])
+    n.iter().zip(v).fold([0.0; 3], |[a, b, c], (n, [x, y, z])| {
+        [a + n * x, b + n * y, c + n * z]
+    })
 }
 
 /// The B-spline basis of degrees `degree - 1` and `degree` on the span `[k_(p-1), k_p]`
 /// of the local knots `k` (`p = degree`) at `t` (The NURBS Book, A2.2).
 fn basis(knots: &[f64], degree: usize, t: f64) -> Result<(Vec<f64>, Vec<f64>)> {
-    let knot =
-        |i: Option<usize>| -> Result<f64> { i.and_then(|i| knots.get(i)).copied().ok_or_else(|| SolidError::invalid_input(OP, "knot missing")) };
+    let knot = |i: Option<usize>| -> Result<f64> {
+        i.and_then(|i| knots.get(i))
+            .copied()
+            .ok_or_else(|| SolidError::invalid_input(OP, "knot missing"))
+    };
     let mut n = vec![1.0];
     let mut lower = n.clone();
     for r in 1..=degree {

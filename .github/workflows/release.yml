@@ -8,9 +8,6 @@ on:
 permissions:
   contents: write
 
-env:
-  SOURCE_RELEASE: v0.2.0
-
 jobs:
   windows-installer:
     runs-on: windows-latest
@@ -24,6 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Build inspector from source
+        shell: pwsh
+        run: |
+          cargo build -p step-feature-inspector --release --locked
+          if (-not (Test-Path 'target\release\step-feature-inspector.exe')) {
+            Write-Error "Source build did not produce the inspector exe"; exit 1
+          }
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -36,22 +44,13 @@ jobs:
           if (-not $iscc) { Write-Error "Inno Setup 7 compiler not found"; exit 1 }
           Add-Content -Path $env:GITHUB_ENV -Value "ISCC=$iscc" -Encoding utf8
 
-      - name: Download original inspector binary
+      - name: Package release assets
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           New-Item -ItemType Directory -Force -Path dist, release | Out-Null
-          gh release download $env:SOURCE_RELEASE `
-            --repo $env:GITHUB_REPOSITORY `
-            --pattern 'step-feature-inspector-windows-x86_64.zip' `
-            --dir release
-          Expand-Archive -Path 'release\step-feature-inspector-windows-x86_64.zip' -DestinationPath dist -Force
-          if (-not (Test-Path 'dist\step-feature-inspector.exe')) { Write-Error "Original exe not found"; exit 1 }
-
-      - name: Build Windows installer
-        shell: pwsh
-        run: |
+          Copy-Item 'target\release\step-feature-inspector.exe' 'dist\step-feature-inspector.exe' -Force
+          Compress-Archive -Path 'dist\step-feature-inspector.exe' `
+            -DestinationPath 'release\step-feature-inspector-windows-x86_64.zip' -Force
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           & $env:ISCC 'installer\step-feature-inspector.iss' `
             "/DMyAppVersion=$env:GITHUB_REF_NAME" `

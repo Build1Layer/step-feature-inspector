@@ -66,11 +66,18 @@ fn smos_max(a: f64, b: f64) -> f64 {
 }
 
 fn failure() -> SolidError {
-    SolidError::Upstream { operation: OP, code: 1001, entity: None }
+    SolidError::Upstream {
+        operation: OP,
+        code: 1001,
+        entity: None,
+    }
 }
 
 fn invalid(reason: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: OP, reason }
+    SolidError::InvalidInput {
+        operation: OP,
+        reason,
+    }
 }
 
 fn ignore<T>(result: Result<T>) -> Result<Option<T>> {
@@ -317,7 +324,13 @@ pub struct ExecutionOptions {
 impl Default for ExecutionOptions {
     /// The five switch defaults of the upstream executive constructor.
     fn default() -> Self {
-        Self { piecewise_merge: false, topology_insertion: true, global_merge: false, trimming: true, classification: true }
+        Self {
+            piecewise_merge: false,
+            topology_insertion: true,
+            global_merge: false,
+            trimming: true,
+            classification: true,
+        }
     }
 }
 
@@ -350,7 +363,9 @@ struct IndexedOriginalTrim<'a, A> {
     marks: &'a [ContextMark],
 }
 
-impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> OriginalSurfaceTrimAccess<O, O> for IndexedOriginalTrim<'_, A> {
+impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> OriginalSurfaceTrimAccess<O, O>
+    for IndexedOriginalTrim<'_, A>
+{
     fn original_trim_geometries(&self, solver: O) -> Result<Vec<O>> {
         self.access.solver_geoms(solver)
     }
@@ -362,7 +377,8 @@ impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> OriginalSurfa
         deleted: &mut Vec<O>,
         executive: &mut FilletExecutive<O>,
     ) -> Result<()> {
-        self.access.trim_original_surfaces(k, geom, kept, deleted, self.marks, executive)
+        self.access
+            .trim_original_surfaces(k, geom, kept, deleted, self.marks, executive)
     }
 }
 
@@ -433,7 +449,13 @@ pub trait FilletFinishAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Only an unresolved handle; stitch failures are [`StitchAttempt::status`].
-    fn finish_do_stitching(&mut self, k: &mut Kernel, brep: O, tolerance: f64, settings: StitchSettings) -> Result<StitchAttempt>;
+    fn finish_do_stitching(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        tolerance: f64,
+        settings: StitchSettings,
+    ) -> Result<StitchAttempt>;
     /// `SmAttribute::GetUsers`, preserving order.
     ///
     /// # Errors
@@ -443,12 +465,21 @@ pub trait FilletFinishAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Those of the removal.
-    fn finish_remove_topo_edges(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn finish_remove_topo_edges(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// `SmMerge::BooleanPostProcess(bCheckAllEdges)`.
     ///
     /// # Errors
     /// Those of the post-process.
-    fn finish_boolean_post_process(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>, check_all_edges: bool) -> Result<()>;
+    fn finish_boolean_post_process(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+        check_all_edges: bool,
+    ) -> Result<()>;
     /// `SmBrep::GetFaces`, preserving list order.
     ///
     /// # Errors
@@ -471,7 +502,14 @@ pub trait FilletFinishAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Those of the orientation.
-    fn finish_orient_trimmed_surfaces(&mut self, k: &mut Kernel, brep: O, outward: bool, maybe_not_solid: &mut bool, just_unify: bool) -> Result<()>;
+    fn finish_orient_trimmed_surfaces(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        outward: bool,
+        maybe_not_solid: &mut bool,
+        just_unify: bool,
+    ) -> Result<()>;
 }
 
 impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> FilletFinishAccess<O> for A {
@@ -481,16 +519,31 @@ impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> FilletFinishA
     fn finish_tolerance(&self, k: &Kernel, brep: O) -> Result<f64> {
         self.tolerance(k, brep, false)
     }
-    fn finish_do_stitching(&mut self, k: &mut Kernel, brep: O, tolerance: f64, settings: StitchSettings) -> Result<StitchAttempt> {
+    fn finish_do_stitching(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        tolerance: f64,
+        settings: StitchSettings,
+    ) -> Result<StitchAttempt> {
         self.do_stitching(k, brep, tolerance, None, None, settings, None, None)
     }
     fn finish_attribute_users(&self, attribute: O) -> Result<Vec<O>> {
         self.attribute_users(attribute)
     }
-    fn finish_remove_topo_edges(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn finish_remove_topo_edges(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         self.remove_topo_edges(k, executive)
     }
-    fn finish_boolean_post_process(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>, check_all_edges: bool) -> Result<()> {
+    fn finish_boolean_post_process(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+        check_all_edges: bool,
+    ) -> Result<()> {
         self.boolean_post_process(k, executive, check_all_edges)
     }
     fn finish_faces(&self, brep: O) -> Result<Vec<O>> {
@@ -507,7 +560,14 @@ impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> FilletFinishA
     ) -> Result<()> {
         self.notify_face(k, face, operation, data1, data2, data3)
     }
-    fn finish_orient_trimmed_surfaces(&mut self, k: &mut Kernel, brep: O, outward: bool, maybe_not_solid: &mut bool, just_unify: bool) -> Result<()> {
+    fn finish_orient_trimmed_surfaces(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        outward: bool,
+        maybe_not_solid: &mut bool,
+        just_unify: bool,
+    ) -> Result<()> {
         self.orient_trimmed_surfaces(k, brep, outward, maybe_not_solid, just_unify, None)
     }
 }
@@ -517,13 +577,25 @@ pub trait OriginalSurfaceDeletionAccess<O: ClassObject + SolutionObject + Ord> {
     /// Current owning faces of the actual fillet body, in traversal order.
     fn original_managed_faces(&self, body: O) -> Result<Vec<O>>;
     /// Delete the qualified list through the actual intersector and body provider.
-    fn original_delete_faces(&mut self, k: &mut Kernel, intersector: &mut TopologyIntersector<O>, faces: &[O]) -> Result<()>;
+    fn original_delete_faces(
+        &mut self,
+        k: &mut Kernel,
+        intersector: &mut TopologyIntersector<O>,
+        faces: &[O],
+    ) -> Result<()>;
 }
-impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> OriginalSurfaceDeletionAccess<O> for A {
+impl<O: ClassObject + SolutionObject + Ord, A: ExecutiveAccess<O>> OriginalSurfaceDeletionAccess<O>
+    for A
+{
     fn original_managed_faces(&self, body: O) -> Result<Vec<O>> {
         self.faces(body)
     }
-    fn original_delete_faces(&mut self, k: &mut Kernel, intersector: &mut TopologyIntersector<O>, faces: &[O]) -> Result<()> {
+    fn original_delete_faces(
+        &mut self,
+        k: &mut Kernel,
+        intersector: &mut TopologyIntersector<O>,
+        faces: &[O],
+    ) -> Result<()> {
         self.delete_faces(k, intersector, faces, None)
     }
 }
@@ -684,7 +756,11 @@ impl<O: Copy> FilletExecutive<O> {
     /// (`m_dFitRadius >= 0`, as the fork's capi `smlib_blend_fit_size` reads it).
     #[must_use]
     pub fn fit_size(&self) -> Option<FitSize<O>> {
-        (self.fit_radius >= 0.0).then_some(FitSize { size: self.fit_radius, edge: self.fit_edge, kind: self.fit_kind })
+        (self.fit_radius >= 0.0).then_some(FitSize {
+            size: self.fit_radius,
+            edge: self.fit_edge,
+            kind: self.fit_kind,
+        })
     }
 }
 
@@ -761,7 +837,13 @@ impl StitchAttempt {
                 max_edge_gap: o.max_edge_face_trim_curve_gap,
             }),
             Err(e) if e.is_unported_or_cancelled() => Err(e),
-            Err(e) => Ok(Self { status: Some(e), stitched: 0, lamina: 0, max_vertex_gap: 0.0, max_edge_gap: 0.0 }),
+            Err(e) => Ok(Self {
+                status: Some(e),
+                stitched: 0,
+                lamina: 0,
+                max_vertex_gap: 0.0,
+                max_edge_gap: 0.0,
+            }),
         }
     }
 }
@@ -775,11 +857,21 @@ pub trait TopologyInsertionAccess<O: ClassObject + SolutionObject + Ord> {
     /// Insert one actual geometry through the retained intersector.
     /// # Errors
     /// The original geometry insertion error.
-    fn insertion_geom_topology(&mut self, k: &mut Kernel, geom: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn insertion_geom_topology(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Insert one actual corner after all solver geometries.
     /// # Errors
     /// The original corner insertion error.
-    fn insertion_corner_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn insertion_corner_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 impl<O, A> TopologyInsertionAccess<O> for A
 where
@@ -789,10 +881,20 @@ where
     fn insertion_solver_geoms(&self, solver: O) -> Result<Vec<O>> {
         ExecutiveAccess::solver_geoms(self, solver)
     }
-    fn insertion_geom_topology(&mut self, k: &mut Kernel, geom: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn insertion_geom_topology(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::insert_geom_topology(self, k, geom, executive)
     }
-    fn insertion_corner_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn insertion_corner_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::insert_corner_topology(self, k, corner, executive)
     }
 }
@@ -808,7 +910,10 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// The actual retained solver base, borrowed from its concrete solver object.
     fn solver_base(&self, solver: O) -> Result<&crate::blend::fillet_solver::p1::FilletSolver>;
     /// The same actual solver for a native member write.
-    fn solver_base_mut(&mut self, solver: O) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver>;
+    fn solver_base_mut(
+        &mut self,
+        solver: O,
+    ) -> Result<&mut crate::blend::fillet_solver::p1::FilletSolver>;
     /// `GetSurface(rail)`, including the actual geometry-for-surfaces fallback.
     fn solver_has_surface(&self, solver: O, rail: usize) -> Result<bool>;
     /// G1 knots from the edge's actual knots and existing-or-created curve cache.
@@ -816,7 +921,8 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// `edgeuse->GetVertexuse()->GetVertex()`; a null vertex remains null.
     fn edgeuse_vertex(&self, edgeuse: O) -> Result<Option<O>>;
     /// `GetName`, `GetCornerType`, `GetFilletedVertex` for error reporting only.
-    fn corner_error_info(&self, corner: O, executive: &FilletExecutive<O>) -> Result<CornerView<O>>;
+    fn corner_error_info(&self, corner: O, executive: &FilletExecutive<O>)
+        -> Result<CornerView<O>>;
     /// `SmFilletCorner::IsBlendingCorner`.
     fn is_blending_corner(&self, corner: O) -> Result<bool>;
     /// `SmFilletCorner::IsTangentCorner`; called only for blending corners.
@@ -916,88 +1022,164 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     ) -> Result<()>;
     /// `SmMerge::BooleanPostProcess`, using its actual intersector and recorded
     /// intersection lists (the implementation is already ported in merge p1).
-    fn boolean_post_process(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>, check_all_edges: bool) -> Result<()>;
+    fn boolean_post_process(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+        check_all_edges: bool,
+    ) -> Result<()>;
 
     /// `SmFilletExecutive::CreateFilletCorners`: the implementor runs
     /// [`FilletExecutive::create_fillet_corners`] with its `SmFilletCorner::Create`
     /// factory (the live session creates its corners itself).
-    fn create_corners(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>, error: Option<&mut ErrorInfo<O>>) -> Result<()>;
+    fn create_corners(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+        error: Option<&mut ErrorInfo<O>>,
+    ) -> Result<()>;
 
     /// `SmFilletExecutive::ProcessSmoothEdgeSequences` (`blend.fillet_executive_p2`).
-    fn process_smooth_edge_sequences(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn process_smooth_edge_sequences(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         executive.process_smooth_edge_sequences(k, self)
     }
 
     /// Pure virtual `SmFilletCorner::MakeCornerTopology` dispatch. Concrete
     /// overrides are not assigned to units.json; adapters must use the corner
     /// owner's implementation rather than inventing an UNPORTED owner here.
-    fn make_corner_topology(&mut self, k: &mut Kernel, corner: O, _executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn make_corner_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        _executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::CalcCornerVertGeom`: delegate to the already ported
     /// `blend::fillet_corner::p1::FilletCorner::calc_corner_vert_geom` (fillet corner
     /// p1) on the corner `corner` resolves to, with its `CornerEnv`.
-    fn calc_corner_vertices(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn calc_corner_vertices(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::CheckAndFixDegeneracy`: delegate to the already ported
     /// `blend::fillet_corner::p1::FilletCorner::check_and_fix_degeneracy` (fillet corner
     /// p1) on the corner `corner` resolves to, with its `CornerEnv`.
-    fn check_degeneracy(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<bool>;
+    fn check_degeneracy(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<bool>;
 
     /// Virtual `AdjustTopology` dispatch: delegate to the ported
     /// `blend::fillet_corner::p3::FilletCorner::adjust_topology`, which runs
     /// `SmFilletNx2Corner::AdjustTopology`, `SmFilletConvexNxNCorner::AdjustTopology`
     /// (`blend.fillet_corner_p2`) and the base, 4x3 and `NxN` versions
     /// (`blend.fillet_corner_p1`: `return SM_SUCCESS`).
-    fn adjust_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn adjust_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// Virtual `AdjustTangentCorner` dispatch: the base class's `return SM_SUCCESS`
     /// (`blend.fillet_corner_p1`) at every corner since the Nx2 and closed Nx1 overrides
     /// went (the fork's smlib#113, 34288e5 and caa67d0; #2400).
-    fn adjust_tangent_corner(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn adjust_tangent_corner(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::CalcCornerEdgeGeom`: delegate to the already ported
     /// `blend::fillet_corner::p1::FilletCorner::calc_corner_edge_geom` (fillet corner
     /// p1) on the corner `corner` resolves to, with its `CornerEnv`.
-    fn calc_corner_edges(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn calc_corner_edges(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::ReInitializeCornerEdges`: delegate to the already ported
     /// `blend::fillet_corner::p1::FilletCorner::re_initialize_corner_edges` (fillet
     /// corner p1) on the corner `corner` resolves to.
-    fn reinitialize_corner_edges(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn reinitialize_corner_edges(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::CalcCornerGeom()` (`SmFilletExecutive.cpp:2448`): delegate to
     /// the already ported `blend::fillet_corner::p3::FilletCorner::calc_corner_geom`
     /// (fillet corner p3) on the corner `corner` resolves to, with its `CornerEnv`
     /// (the target and fillet B-reps and the executive's solvers and edge-use map).
     /// Its status is returned unchanged; the caller handles it as upstream does.
-    fn calc_corner_geom(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn calc_corner_geom(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// Virtual `CalcFilletGeom` dispatch. The base is
     /// `blend::fillet_solver::p4::FilletSolver::calc_fillet_geom` (it takes the solver
     /// as its `FilletSolverOps`, the target and pseudo B-reps and the solver table);
     /// the `SmSurfaceSurfaceFS` override is `blend.fillet_standard_solver_p2`'s.
     /// Adapters dispatch by concrete solver type.
-    fn calc_fillet_geom(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn calc_fillet_geom(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletSolver::TrimRails()` (`SmFilletExecutive.cpp:2350`): delegate to the
     /// already ported `blend::fillet_solver::p1::FilletSolver::trim_rails` (fillet
     /// solver p1) on the solver `solver` resolves to. Its status is returned
     /// unchanged; the caller handles it as upstream does.
-    fn trim_rails(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn trim_rails(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletSolver::TestRollOver(sAdjustedCorners)` (`SmFilletExecutive.cpp:2384`):
     /// delegate to the already ported `FilletSolver::test_roll_over` in
     /// `blend::fillet_solver::p5` on the solver `solver` resolves to. Its status is
     /// returned unchanged; the caller handles it as upstream does.
-    fn test_rollover(&mut self, k: &mut Kernel, solver: O, adjusted_corners: &mut Vec<O>, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn test_rollover(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        adjusted_corners: &mut Vec<O>,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmBrep::SetTolerance(sZoneTol3d, bUpdateOnlyIfLarger, bCascadeToBndries)`:
     /// delegate to the already ported `topology::brep::p2::set_tolerance` (brep p2) on
     /// the B-rep `brep` resolves to, passing every argument. Upstream's `SetTolerance`
     /// is `void`, so the callers ignore any non-`Unported` error
     /// (`SmFilletExecutive.cpp:2439`, `:2509`).
-    fn set_brep_tolerance(&mut self, k: &mut Kernel, brep: O, tolerance: f64, update_only_if_larger: bool, cascade_to_boundaries: bool)
-        -> Result<()>;
+    fn set_brep_tolerance(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        tolerance: f64,
+        update_only_if_larger: bool,
+        cascade_to_boundaries: bool,
+    ) -> Result<()>;
 
     /// `SmFilletGeom::MakeFaceBrep(m_pFilletBrep)`: delegate to the already ported
     /// `blend::fillet_geom::p4::FilletBrep::make_face_brep` (fillet geom p4) on the
@@ -1005,20 +1187,38 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// fillet B-rep `brep` resolves to (the face is built there) and that B-rep's notify
     /// environment. Its status is returned unchanged; the caller ignores a failure as
     /// upstream does (`SmFilletExecutive.cpp:2519`).
-    fn make_face_brep(&mut self, k: &mut Kernel, geom: O, brep: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn make_face_brep(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        brep: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmBrep::StitchFaces(tol, ..., pOptFaces, bAllowSpineEdges)`: delegate to the
     /// already ported `topology::brep::p4::stitch_faces` (brep p4) on the B-rep `brep`
     /// resolves to, passing every argument, and report it as
     /// [`StitchAttempt::from_stitch`] does.
-    fn stitch_faces(&mut self, k: &mut Kernel, brep: O, tolerance: f64, faces: Option<&[O]>, allow_spine_edges: bool) -> Result<StitchAttempt>;
+    fn stitch_faces(
+        &mut self,
+        k: &mut Kernel,
+        brep: O,
+        tolerance: f64,
+        faces: Option<&[O]>,
+        allow_spine_edges: bool,
+    ) -> Result<StitchAttempt>;
 
     /// `SmFilletExecutive::DoPiecewiseMerge` on the implementor's bodies (the live
     /// session's port is `FilletSession`'s piecewise merge).
-    fn piecewise_merge(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn piecewise_merge(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>)
+        -> Result<()>;
 
     /// `SmFilletExecutive::SetFilletBrepEdgeMap` (`blend.fillet_executive_p2`).
-    fn set_fillet_brep_edge_map(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn set_fillet_brep_edge_map(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         executive.set_fillet_brep_edge_map(k, self)
     }
 
@@ -1027,20 +1227,34 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// p4) on the fillet geometry `geom` resolves to, with the executive's solver table,
     /// the target B-rep (`executive.target`) and the fillet B-rep
     /// (`executive.fillet`). Its status propagates (`SER`, `SmFilletExecutive.cpp:3113`).
-    fn insert_geom_topology(&mut self, k: &mut Kernel, geom: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn insert_geom_topology(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `SmFilletCorner::InsertIntersectionTopology()`: delegate to the already ported
     /// `blend::fillet_corner::p1::FilletCorner::insert_intersection_topology_with_context` (fillet
     /// corner p1) on the corner `corner` resolves to, with the executive's insertion
     /// context (its topology intersector, the target and fillet B-reps). Its status propagates (`SER`, `SmFilletExecutive.cpp:2758`,
     /// `:3148`).
-    fn insert_corner_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn insert_corner_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// Delegate to the live intersector's already ported
     /// `TopologyIntersector::intersect_insert_relate` (boolean intersector p2),
     /// using this adapter's `IntersectorBrep` view and stable intersector handle.
     /// Preserve its mutations on error; p3 does not consume its deleted list.
-    fn intersect_insert_relate(&mut self, k: &mut Kernel, intersector: &mut TopologyIntersector<O>) -> Result<()>;
+    fn intersect_insert_relate(
+        &mut self,
+        k: &mut Kernel,
+        intersector: &mut TopologyIntersector<O>,
+    ) -> Result<()>;
 
     /// `SmFilletGeom::TrimOriginalSurfaces(rKept, rDeleted, rMarkLocks)`: delegate to
     /// the already ported
@@ -1062,7 +1276,13 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// Delegate to the live intersector's already ported
     /// `TopologyIntersector::delete_faces` (boolean intersector p2), using this
     /// adapter's `IntersectorBrep` view and preserving every argument.
-    fn delete_faces(&mut self, k: &mut Kernel, intersector: &mut TopologyIntersector<O>, faces: &[O], keep_as_wires: Option<&[O]>) -> Result<()>;
+    fn delete_faces(
+        &mut self,
+        k: &mut Kernel,
+        intersector: &mut TopologyIntersector<O>,
+        faces: &[O],
+        keep_as_wires: Option<&[O]>,
+    ) -> Result<()>;
 
     /// `target->MergeBrep(other, pOptCopyBrepMap, pOptReverseMap, bAddAnalytics)`: the
     /// owner of the B-reps implements it with `topology::brep::p3::merge_brep` (a
@@ -1125,7 +1345,11 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// environments only, so an owner tracking attribute users or identities of the
     /// deleted edges, vertices and surfaces (the topo edges are the fillet-edges
     /// attribute's users) updates them itself.
-    fn remove_topo_edges(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn remove_topo_edges(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 
     /// `brep->OrientTrimmedSurfaces(bNormalsOutward, rbMaybeNotSolid, bJustUnifyNormals,
     /// pOptFacesToSwapUV)`: the owner of the B-reps implements it with
@@ -1163,7 +1387,10 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// `SmFilletEdge::GetName`, `GetFilletEdgeType()` and `GetStatus()` of a fillet
     /// edge; the name is `None` for the types `GetName` writes nothing for (used by
     /// `blend.fillet_executive_p1`).
-    fn fillet_edge_note(&self, fillet_edge: O) -> Result<(Option<&'static str>, FilletEdgeType, FilStatus)>;
+    fn fillet_edge_note(
+        &self,
+        fillet_edge: O,
+    ) -> Result<(Option<&'static str>, FilletEdgeType, FilStatus)>;
     /// The objects `SmFilletExecutive(crContext, pTargetBrep)` allocates: its identity,
     /// a new pseudo `SmFilletBrep` with editing enabled and a new
     /// `SmAttribute(SM_AI_ALL_FILLET_EDGES, SM_AB_STANDALONE_REFERENCE)` (used by
@@ -1175,7 +1402,13 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     fn fillet_edge_original_edge(&self, fillet_edge: O) -> Result<Option<O>>;
     /// `SmFilletEdge::FindFilletBrepEdge(crEdges, bFindMultipleEdges)` (the
     /// `blend.fillet_geom_p1` port, `FilletBrep::find_fillet_brep_edge`).
-    fn find_fillet_brep_edge(&mut self, k: &mut Kernel, fillet_edge: O, edges: &[O], find_multiple_edges: bool) -> Result<()>;
+    fn find_fillet_brep_edge(
+        &mut self,
+        k: &mut Kernel,
+        fillet_edge: O,
+        edges: &[O],
+        find_multiple_edges: bool,
+    ) -> Result<()>;
     /// `SmFilletCorner::m_vEdges` (`None` for a null entry).
     fn corner_edges(&self, corner: O) -> Result<Vec<Option<O>>>;
     /// `SmEdge::GetBlendEdgeuse` (`crate::topology::edge::blend_edgeuse`).
@@ -1186,9 +1419,15 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     fn edge_vertices(&self, edge: O) -> Result<(Option<O>, Option<O>)>;
     /// `SM_CAST_PTR(SmVariableRadiusFS, solver)`: the solver's variable-radius data,
     /// `None` for any other solver class.
-    fn variable_radius_solver(&self, solver: O) -> Result<Option<&crate::blend::fillet_standard_solver::p1::VariableRadiusFs>>;
+    fn variable_radius_solver(
+        &self,
+        solver: O,
+    ) -> Result<Option<&crate::blend::fillet_standard_solver::p1::VariableRadiusFs>>;
     /// The same cast, for writing the law (`SmTemporaryRadiusChange`).
-    fn variable_radius_solver_mut(&mut self, solver: O) -> Result<Option<&mut crate::blend::fillet_standard_solver::p1::VariableRadiusFs>>;
+    fn variable_radius_solver_mut(
+        &mut self,
+        solver: O,
+    ) -> Result<Option<&mut crate::blend::fillet_standard_solver::p1::VariableRadiusFs>>;
 
     /// `SmFilletSolver::GetEdgeuse(lIndex)`: delegate to the solver's
     /// `FilletSolver::edgeuse` (`blend.fillet_solver_p1`).
@@ -1216,29 +1455,51 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
 
     /// Context-aware `SmFilletSolver::GetFilletCorner(lIndex)` for adapters that look up
     /// corners in `executive`'s vertex-corner map.
-    fn solver_corner_in(&self, _executive: &FilletExecutive<O>, solver: O, index: usize) -> Result<Option<O>> {
+    fn solver_corner_in(
+        &self,
+        _executive: &FilletExecutive<O>,
+        solver: O,
+        index: usize,
+    ) -> Result<Option<O>> {
         self.solver_corner(solver, index)
     }
 
     /// Context-aware `SmFilletSolver::GetOtherFilletCorner(pCorner)`.
-    fn solver_other_corner_in(&self, _executive: &FilletExecutive<O>, solver: O, corner: O) -> Result<Option<O>> {
+    fn solver_other_corner_in(
+        &self,
+        _executive: &FilletExecutive<O>,
+        solver: O,
+        corner: O,
+    ) -> Result<Option<O>> {
         self.solver_other_corner(solver, corner)
     }
 
     /// Context-aware `SmFilletCorner::GetTangentFilletSolver(pFS)` for adapters that
     /// evaluate G1 continuity with `k` and resolve solvers in `executive`.
-    fn corner_tangent_solver_in(&self, _k: &Kernel, _executive: &FilletExecutive<O>, corner: O, solver: O) -> Result<Option<O>> {
+    fn corner_tangent_solver_in(
+        &self,
+        _k: &Kernel,
+        _executive: &FilletExecutive<O>,
+        corner: O,
+        solver: O,
+    ) -> Result<Option<O>> {
         self.corner_tangent_solver(corner, solver)
     }
 
     /// Target `EdgeId` of `pFS->GetEdgeuse(0)->GetEdge()` for `CreateSmoothEdgeSequence`.
     fn smooth_solver_edge0_id(&self, _solver: O) -> Result<crate::topology::EdgeId> {
-        Err(SolidError::invalid_input("ExecutiveAccess::smooth_solver_edge0_id", "adapter does not host target B-rep edges"))
+        Err(SolidError::invalid_input(
+            "ExecutiveAccess::smooth_solver_edge0_id",
+            "adapter does not host target B-rep edges",
+        ))
     }
 
     /// Borrow the target `Brep` for `CreateSmoothEdgeSequence`.
     fn smooth_target_brep(&self) -> Result<&crate::topology::Brep> {
-        Err(SolidError::invalid_input("ExecutiveAccess::smooth_target_brep", "adapter does not host a target B-rep"))
+        Err(SolidError::invalid_input(
+            "ExecutiveAccess::smooth_target_brep",
+            "adapter does not host a target B-rep",
+        ))
     }
 
     /// Mutate the target `Brep` during `CreateSmoothEdgeSequence`.
@@ -1247,26 +1508,48 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
         _edges: &[crate::topology::EdgeId],
         _f: impl FnOnce(&mut crate::topology::Brep) -> Result<T>,
     ) -> Result<T> {
-        Err(SolidError::invalid_input("ExecutiveAccess::smooth_with_target_mut", "adapter does not host a target B-rep"))
+        Err(SolidError::invalid_input(
+            "ExecutiveAccess::smooth_with_target_mut",
+            "adapter does not host a target B-rep",
+        ))
     }
 
     /// Set a joined curve on `edge` (`pE->SetCurve(pNewCurve, TRUE)`).
-    fn smooth_set_edge_curve(&mut self, _k: &mut Kernel, _edge: crate::topology::EdgeId, _curve: crate::curve::curve::Curve) -> Result<()> {
-        Err(SolidError::invalid_input("ExecutiveAccess::smooth_set_edge_curve", "adapter does not host a target B-rep"))
+    fn smooth_set_edge_curve(
+        &mut self,
+        _k: &mut Kernel,
+        _edge: crate::topology::EdgeId,
+        _curve: crate::curve::curve::Curve,
+    ) -> Result<()> {
+        Err(SolidError::invalid_input(
+            "ExecutiveAccess::smooth_set_edge_curve",
+            "adapter does not host a target B-rep",
+        ))
     }
 
     /// `SM_CAST_PTR(SmCurveBasedFS, solver)->GetOriginalCurve()`.
-    fn smooth_solver_original_curve(&self, _solver: O) -> Result<Option<&crate::curve::curve::Curve>> {
+    fn smooth_solver_original_curve(
+        &self,
+        _solver: O,
+    ) -> Result<Option<&crate::curve::curve::Curve>> {
         Ok(None)
     }
 
     /// `SM_CAST_PTR(SmCurveBasedFS, solver)->SetOriginalCurve(curve)`.
-    fn smooth_set_solver_original_curve(&mut self, _solver: O, _curve: crate::curve::curve::Curve) -> Result<()> {
+    fn smooth_set_solver_original_curve(
+        &mut self,
+        _solver: O,
+        _curve: crate::curve::curve::Curve,
+    ) -> Result<()> {
         Ok(())
     }
 
     /// `SM_CAST_PTR(SmVariableRadiusFS, solver)->SetFilletLawInterval(interval)`.
-    fn smooth_set_solver_law_interval(&mut self, _solver: O, _interval: crate::geom::extent1d::Extent1d) -> Result<()> {
+    fn smooth_set_solver_law_interval(
+        &mut self,
+        _solver: O,
+        _interval: crate::geom::extent1d::Extent1d,
+    ) -> Result<()> {
         Ok(())
     }
 
@@ -1278,7 +1561,11 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     /// dTolPercentRadius, bMirror, bComplement)` / `SmBlendCurveCrossSectionFSG(
     /// dBlendScale, lContinuity)` in the executive context: store `generator` (the
     /// `blend.fillet_solver_p1` record) and return its handle.
-    fn new_surface_generator(&mut self, k: &mut Kernel, generator: FilletSurfaceGenerator) -> Result<O>;
+    fn new_surface_generator(
+        &mut self,
+        k: &mut Kernel,
+        generator: FilletSurfaceGenerator,
+    ) -> Result<O>;
 
     /// `new SmConstantRadiusFS(ctx, dApproxTol, dAngTolRad, dTanTolRad, dRadius, pEU)`:
     /// delegate to `fillet_standard_solver::p1::constant_radius_from_edgeuse` on the
@@ -1302,7 +1589,11 @@ pub trait ExecutiveAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// The constructor's.
-    fn new_fillet_solver(&mut self, k: &mut Kernel, spec: &super::p2::SolverSpec<'_, O>) -> Result<O>;
+    fn new_fillet_solver(
+        &mut self,
+        k: &mut Kernel,
+        spec: &super::p2::SolverSpec<'_, O>,
+    ) -> Result<O>;
 
     /// `SmFilletSolver::SetFilletSurfaceGenerator(pFSG)`: delegate to
     /// `FilletSolver::set_fillet_surface_generator` (`blend.fillet_solver_p1`) with
@@ -1323,15 +1614,31 @@ where
         self.solver_edge(solver)
     }
 
-    fn smooth_solver_corner(&self, executive: &FilletExecutive<O>, solver: O, index: usize) -> Result<Option<O>> {
+    fn smooth_solver_corner(
+        &self,
+        executive: &FilletExecutive<O>,
+        solver: O,
+        index: usize,
+    ) -> Result<Option<O>> {
         self.solver_corner_in(executive, solver, index)
     }
 
-    fn smooth_solver_other_corner(&self, executive: &FilletExecutive<O>, solver: O, corner: O) -> Result<Option<O>> {
+    fn smooth_solver_other_corner(
+        &self,
+        executive: &FilletExecutive<O>,
+        solver: O,
+        corner: O,
+    ) -> Result<Option<O>> {
         self.solver_other_corner_in(executive, solver, corner)
     }
 
-    fn smooth_corner_tangent_solver(&self, k: &Kernel, executive: &FilletExecutive<O>, corner: O, solver: O) -> Result<Option<O>> {
+    fn smooth_corner_tangent_solver(
+        &self,
+        k: &Kernel,
+        executive: &FilletExecutive<O>,
+        corner: O,
+        solver: O,
+    ) -> Result<Option<O>> {
         self.corner_tangent_solver_in(k, executive, corner, solver)
     }
 
@@ -1343,23 +1650,43 @@ where
         ExecutiveAccess::smooth_target_brep(self)
     }
 
-    fn smooth_with_target_mut<R>(&mut self, edges: &[crate::topology::EdgeId], f: impl FnOnce(&mut crate::topology::Brep) -> Result<R>) -> Result<R> {
+    fn smooth_with_target_mut<R>(
+        &mut self,
+        edges: &[crate::topology::EdgeId],
+        f: impl FnOnce(&mut crate::topology::Brep) -> Result<R>,
+    ) -> Result<R> {
         ExecutiveAccess::smooth_with_target_mut(self, edges, f)
     }
 
-    fn smooth_set_edge_curve(&mut self, k: &mut Kernel, edge: crate::topology::EdgeId, curve: crate::curve::curve::Curve) -> Result<()> {
+    fn smooth_set_edge_curve(
+        &mut self,
+        k: &mut Kernel,
+        edge: crate::topology::EdgeId,
+        curve: crate::curve::curve::Curve,
+    ) -> Result<()> {
         ExecutiveAccess::smooth_set_edge_curve(self, k, edge, curve)
     }
 
-    fn smooth_solver_original_curve(&self, solver: O) -> Result<Option<&crate::curve::curve::Curve>> {
+    fn smooth_solver_original_curve(
+        &self,
+        solver: O,
+    ) -> Result<Option<&crate::curve::curve::Curve>> {
         ExecutiveAccess::smooth_solver_original_curve(self, solver)
     }
 
-    fn smooth_set_solver_original_curve(&mut self, solver: O, curve: crate::curve::curve::Curve) -> Result<()> {
+    fn smooth_set_solver_original_curve(
+        &mut self,
+        solver: O,
+        curve: crate::curve::curve::Curve,
+    ) -> Result<()> {
         ExecutiveAccess::smooth_set_solver_original_curve(self, solver, curve)
     }
 
-    fn smooth_set_solver_law_interval(&mut self, solver: O, interval: crate::geom::extent1d::Extent1d) -> Result<()> {
+    fn smooth_set_solver_law_interval(
+        &mut self,
+        solver: O,
+        interval: crate::geom::extent1d::Extent1d,
+    ) -> Result<()> {
         ExecutiveAccess::smooth_set_solver_law_interval(self, solver, interval)
     }
 }
@@ -1381,12 +1708,21 @@ pub trait CornerVertexAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Actual object resolution or operation failures.
-    fn vertices_make_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn vertices_make_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Actual corner metadata for failure reporting.
     ///
     /// # Errors
     /// Actual object resolution or operation failures.
-    fn vertices_error_info(&self, corner: O, executive: &FilletExecutive<O>) -> Result<CornerView<O>>;
+    fn vertices_error_info(
+        &self,
+        corner: O,
+        executive: &FilletExecutive<O>,
+    ) -> Result<CornerView<O>>;
     /// Actual blending predicate.
     ///
     /// # Errors
@@ -1436,7 +1772,12 @@ pub trait CornerVertexAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Actual object resolution or operation failures.
-    fn vertices_calculate(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn vertices_calculate(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 
 impl<O, A> CornerVertexAccess<O> for A
@@ -1444,10 +1785,19 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn vertices_make_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn vertices_make_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::make_corner_topology(self, k, corner, executive)
     }
-    fn vertices_error_info(&self, corner: O, executive: &FilletExecutive<O>) -> Result<CornerView<O>> {
+    fn vertices_error_info(
+        &self,
+        corner: O,
+        executive: &FilletExecutive<O>,
+    ) -> Result<CornerView<O>> {
         ExecutiveAccess::corner_error_info(self, corner, executive)
     }
     fn vertices_is_blending(&self, corner: O) -> Result<bool> {
@@ -1477,23 +1827,40 @@ where
     fn vertices_set_constant(&mut self, corner: O, value: bool) -> Result<()> {
         ExecutiveAccess::set_calc_as_const_rad(self, corner, value)
     }
-    fn vertices_calculate(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn vertices_calculate(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::calc_corner_vertices(self, k, corner, executive)
     }
 }
 
 /// Live operations for the post-vertex corner topology-adjustment stage.
-pub trait CornerAdjustmentAccess<O: ClassObject + SolutionObject + Ord>: CornerVertexAccess<O> {
+pub trait CornerAdjustmentAccess<O: ClassObject + SolutionObject + Ord>:
+    CornerVertexAccess<O>
+{
     /// Check and fix the actual corner's degeneracy.
     ///
     /// # Errors
     /// Actual lookups or concrete degeneracy-mutation failures.
-    fn adjustment_check_degeneracy(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<bool>;
+    fn adjustment_check_degeneracy(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<bool>;
     /// Invoke the corner's actual topology-adjustment virtual operation.
     ///
     /// # Errors
     /// Actual context or concrete adjustment failures.
-    fn adjustment_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn adjustment_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 
 impl<O, A> CornerAdjustmentAccess<O> for A
@@ -1501,10 +1868,20 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn adjustment_check_degeneracy(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<bool> {
+    fn adjustment_check_degeneracy(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<bool> {
         ExecutiveAccess::check_degeneracy(self, k, corner, executive)
     }
-    fn adjustment_topology(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn adjustment_topology(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::adjust_topology(self, k, corner, executive)
     }
 }
@@ -1515,12 +1892,22 @@ pub trait CornerEdgeAccess<O: ClassObject + SolutionObject + Ord>: CornerVertexA
     ///
     /// # Errors
     /// Concrete context or tangent-adjustment failures.
-    fn edges_adjust_tangent(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn edges_adjust_tangent(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Calculate the actual corner's boundary edges.
     ///
     /// # Errors
     /// Native curve calculation or concrete context failures.
-    fn edges_calculate(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn edges_calculate(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 
 impl<O, A> CornerEdgeAccess<O> for A
@@ -1528,10 +1915,20 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn edges_adjust_tangent(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn edges_adjust_tangent(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::adjust_tangent_corner(self, k, corner, executive)
     }
-    fn edges_calculate(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn edges_calculate(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::calc_corner_edges(self, k, corner, executive)
     }
 }
@@ -1542,7 +1939,12 @@ pub trait RailTrimAccess<O: ClassObject + SolutionObject + Ord>: SolverGeometryA
     ///
     /// # Errors
     /// Native trim failures or actual context-resolution errors.
-    fn rails_trim(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn rails_trim(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 
 impl<O, A> RailTrimAccess<O> for A
@@ -1550,23 +1952,41 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn rails_trim(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn rails_trim(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::trim_rails(self, k, solver, executive)
     }
 }
 
 /// Actual operations for enabled rail classification and adjusted-corner repair.
-pub trait RailClassificationAccess<O: ClassObject + SolutionObject + Ord>: SolverGeometryAccess<O> + CornerEdgeAccess<O> {
+pub trait RailClassificationAccess<O: ClassObject + SolutionObject + Ord>:
+    SolverGeometryAccess<O> + CornerEdgeAccess<O>
+{
     /// Classify the actual solver's rails and append its adjusted corners.
     ///
     /// # Errors
     /// Classification, recovery, or actual object-resolution failures.
-    fn rails_classify(&mut self, k: &mut Kernel, solver: O, adjusted: &mut Vec<O>, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn rails_classify(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        adjusted: &mut Vec<O>,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Reinitialize the actual adjusted corner's retained edges.
     ///
     /// # Errors
     /// Actual corner resolution or reinitialization failures.
-    fn rails_reinitialize_corner(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn rails_reinitialize_corner(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 
 impl<O, A> RailClassificationAccess<O> for A
@@ -1574,10 +1994,21 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn rails_classify(&mut self, k: &mut Kernel, solver: O, adjusted: &mut Vec<O>, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn rails_classify(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        adjusted: &mut Vec<O>,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::test_rollover(self, k, solver, adjusted, executive)
     }
-    fn rails_reinitialize_corner(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn rails_reinitialize_corner(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::reinitialize_corner_edges(self, k, corner, executive)
     }
 }
@@ -1585,15 +2016,20 @@ where
 /// Actual capabilities used by the complete intermediate-body constructor.
 /// Every stage delegates its existing algorithm and the caller's real object stores.
 pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
-    FaceStitchAccess<O> + CornerAdjustmentAccess<O> + CornerEdgeAccess<O> + RailTrimAccess<O> + RailClassificationAccess<O>
+    FaceStitchAccess<O>
+    + CornerAdjustmentAccess<O>
+    + CornerEdgeAccess<O>
+    + RailTrimAccess<O>
+    + RailClassificationAccess<O>
 {
     /// Execute the actual smooth-sequence prelude on this executive.
     ///
     /// # Errors
     /// Real smoothing or missing live tangent-collection context.
-    fn creation_smooth(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn creation_smooth(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>)
+        -> Result<()>;
 
-    /// `SmFilletSolver::BallFitsItsFaces` (upstream fork change, WR-462, #1172) on this
+    /// `SmFilletSolver::BallFitsItsFaces` (SolidCraft change, WR-462, #1172) on this
     /// solver: whether its rolling ball fits the faces it rolls on. Only a live session
     /// has solvers to judge.
     ///
@@ -1620,7 +2056,11 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     /// # Errors
     /// The judging's own errors; the adapter over [`ExecutiveAccess`] has no solver
     /// geometry to judge.
-    fn creation_ball_is_regular(&mut self, k: &mut Kernel, solver: O) -> Result<(BallStation, bool)>;
+    fn creation_ball_is_regular(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+    ) -> Result<(BallStation, bool)>;
 
     /// What `NoteOpenFit` and `FitMargin` (the fork's, a3d6d81 and 49f393d) read of this
     /// solver: its first edge use's edge, that edge's fit margin and its two offsets;
@@ -1637,7 +2077,12 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     ///
     /// # Errors
     /// The judging's own errors.
-    fn creation_end_fit_past_side_edges(&mut self, _k: &Kernel, _corner: O, _executive: &FilletExecutive<O>) -> Result<Option<(f64, O)>> {
+    fn creation_end_fit_past_side_edges(
+        &mut self,
+        _k: &Kernel,
+        _corner: O,
+        _executive: &FilletExecutive<O>,
+    ) -> Result<Option<(f64, O)>> {
         Ok(None)
     }
 
@@ -1650,7 +2095,11 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     /// # Errors
     /// The judging's own errors; the adapter over [`ExecutiveAccess`] has no solver
     /// geometry to judge.
-    fn creation_band_cuts_the_part(&mut self, k: &mut Kernel, solver: O) -> Result<Option<SolverCut<O>>>;
+    fn creation_band_cuts_the_part(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+    ) -> Result<Option<SolverCut<O>>>;
 
     /// Not the fork's (WR-707, #2299): `None` for a concave blend or one whose sections
     /// do not break through the part; otherwise where its section would break through
@@ -1659,7 +2108,11 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     ///
     /// # Errors
     /// The judging's own errors; the adapter over [`ExecutiveAccess`] has no solvers.
-    fn creation_band_breaks_through(&mut self, k: &mut Kernel, solver: O) -> Result<Option<SolverCut<O>>>;
+    fn creation_band_breaks_through(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+    ) -> Result<Option<SolverCut<O>>>;
 
     /// `SmFilletSolver::LargestSizeOnItsFaces(pOnly, ...)` (the fork's, 49f393d and
     /// 5e8c9c1) on this solver: the largest size at which its rails stay on its faces
@@ -1668,7 +2121,12 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     ///
     /// # Errors
     /// The search's own errors; the adapter over [`ExecutiveAccess`] has no solvers.
-    fn creation_largest_size_on_its_faces(&mut self, k: &mut Kernel, solver: O, only: Option<O>) -> Result<Option<(f64, FitKind)>>;
+    fn creation_largest_size_on_its_faces(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        only: Option<O>,
+    ) -> Result<Option<(f64, FitKind)>>;
 
     /// `NoteFitOfPolygonsTakenWhole`'s per-face sizes (the fork's, 49f393d): for each face
     /// the blends of `solvers` (constant balls) roll on, in face order, where it is a
@@ -1678,7 +2136,11 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     ///
     /// # Errors
     /// The sizing's own errors; the adapter over [`ExecutiveAccess`] has no solvers.
-    fn creation_polygons_taken_whole(&mut self, k: &mut Kernel, solvers: &[O]) -> Result<Vec<(f64, O, f64)>>;
+    fn creation_polygons_taken_whole(
+        &mut self,
+        k: &mut Kernel,
+        solvers: &[O],
+    ) -> Result<Vec<(f64, O, f64)>>;
 
     /// The circle-top fit of `CreateFilletBrep` (the fork's, a3d6d81 and 5e8c9c1) for
     /// `solver`: for each planar face its closed edge bounds alone, the radius of the ball
@@ -1712,7 +2174,11 @@ pub trait BrepCreationAccess<O: ClassObject + SolutionObject + Ord>:
     ///
     /// # Errors
     /// The judging's own errors.
-    fn creation_rail_below_resolution(&mut self, k: &mut Kernel, solver: O) -> Result<Option<crate::blend::fillet_exact::RailBelowResolution>>;
+    fn creation_rail_below_resolution(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+    ) -> Result<Option<crate::blend::fillet_exact::RailBelowResolution>>;
 
     /// `SmFilletSolver::BandsMeetAt` (the fork's, a3d6d81) over the executive's pairs of
     /// `solvers` sharing a face, in its loop order (`a`, `b`, then each's face index): the
@@ -1756,7 +2222,11 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn creation_smooth(&mut self, k: &mut Kernel, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn creation_smooth(
+        &mut self,
+        k: &mut Kernel,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::process_smooth_edge_sequences(self, k, executive)
     }
 
@@ -1768,7 +2238,11 @@ where
         Err(invalid("the trace reach needs a live fillet session"))
     }
 
-    fn creation_ball_is_regular(&mut self, _k: &mut Kernel, _solver: O) -> Result<(BallStation, bool)> {
+    fn creation_ball_is_regular(
+        &mut self,
+        _k: &mut Kernel,
+        _solver: O,
+    ) -> Result<(BallStation, bool)> {
         Err(invalid("the ball's regularity needs a live fillet session"))
     }
 
@@ -1776,19 +2250,38 @@ where
         Err(invalid("a refusal's fit needs a live fillet session"))
     }
 
-    fn creation_band_cuts_the_part(&mut self, _k: &mut Kernel, _solver: O) -> Result<Option<SolverCut<O>>> {
+    fn creation_band_cuts_the_part(
+        &mut self,
+        _k: &mut Kernel,
+        _solver: O,
+    ) -> Result<Option<SolverCut<O>>> {
         Err(invalid("the band's cut needs a live fillet session"))
     }
 
-    fn creation_band_breaks_through(&mut self, _k: &mut Kernel, _solver: O) -> Result<Option<SolverCut<O>>> {
-        Err(invalid("the band's break-through needs a live fillet session"))
+    fn creation_band_breaks_through(
+        &mut self,
+        _k: &mut Kernel,
+        _solver: O,
+    ) -> Result<Option<SolverCut<O>>> {
+        Err(invalid(
+            "the band's break-through needs a live fillet session",
+        ))
     }
 
-    fn creation_largest_size_on_its_faces(&mut self, _k: &mut Kernel, _solver: O, _only: Option<O>) -> Result<Option<(f64, FitKind)>> {
+    fn creation_largest_size_on_its_faces(
+        &mut self,
+        _k: &mut Kernel,
+        _solver: O,
+        _only: Option<O>,
+    ) -> Result<Option<(f64, FitKind)>> {
         Err(invalid("a refusal's fit needs a live fillet session"))
     }
 
-    fn creation_polygons_taken_whole(&mut self, _k: &mut Kernel, _solvers: &[O]) -> Result<Vec<(f64, O, f64)>> {
+    fn creation_polygons_taken_whole(
+        &mut self,
+        _k: &mut Kernel,
+        _solvers: &[O],
+    ) -> Result<Vec<(f64, O, f64)>> {
         Err(invalid("a refusal's fit needs a live fillet session"))
     }
 
@@ -1801,7 +2294,11 @@ where
         Err(invalid("the ball's zone needs a live fillet session"))
     }
 
-    fn creation_rail_below_resolution(&mut self, _k: &mut Kernel, _solver: O) -> Result<Option<crate::blend::fillet_exact::RailBelowResolution>> {
+    fn creation_rail_below_resolution(
+        &mut self,
+        _k: &mut Kernel,
+        _solver: O,
+    ) -> Result<Option<crate::blend::fillet_exact::RailBelowResolution>> {
         // the adapter over ExecutiveAccess holds no solver geometry: no rail to judge
         Ok(None)
     }
@@ -1816,7 +2313,9 @@ where
 }
 
 /// Actual surface-owner resolution and face shrinking after fillet construction.
-pub trait FaceShrinkAccess<O: ClassObject + SolutionObject + Ord>: FaceConstructionAccess<O> {
+pub trait FaceShrinkAccess<O: ClassObject + SolutionObject + Ord>:
+    FaceConstructionAccess<O>
+{
     /// Resolve the actual face owning this geometry's surface.
     /// # Errors
     /// Missing actual geometry or owning-body context.
@@ -1841,7 +2340,9 @@ where
 }
 
 /// Actual attribute attachment and stitching of the intermediate fillet body.
-pub trait FaceStitchAccess<O: ClassObject + SolutionObject + Ord>: FaceConstructionAccess<O> {
+pub trait FaceStitchAccess<O: ClassObject + SolutionObject + Ord>:
+    FaceConstructionAccess<O>
+{
     /// Enumerate actual owning edges.
     /// # Errors
     /// Actual body resolution or traversal errors.
@@ -1860,9 +2361,18 @@ pub trait FaceStitchAccess<O: ClassObject + SolutionObject + Ord>: FaceConstruct
     /// `MakeFaceBrep` built on `corners`' surfaces.
     /// # Errors
     /// [`SolidError::Unported`] by default; as [`FaceStitchAccess::stitch_body`].
-    fn stitch_body_keeping_fillet_edges(&mut self, k: &mut Kernel, body: O, tolerance: f64, corners: &[O]) -> Result<StitchAttempt> {
+    fn stitch_body_keeping_fillet_edges(
+        &mut self,
+        k: &mut Kernel,
+        body: O,
+        tolerance: f64,
+        corners: &[O],
+    ) -> Result<StitchAttempt> {
         let _ = (k, body, tolerance, corners);
-        Err(SolidError::Unported { upstream: "SmFilletPatchStitchCallback", unit: "blend.fillet_executive_p3" })
+        Err(SolidError::Unported {
+            upstream: "SmFilletPatchStitchCallback",
+            unit: "blend.fillet_executive_p3",
+        })
     }
 }
 impl<O, A> FaceStitchAccess<O> for A
@@ -1882,7 +2392,9 @@ where
 }
 
 /// Actual construction operations for the intermediate fillet faces.
-pub trait FaceConstructionAccess<O: ClassObject + SolutionObject + Ord>: SolverGeometryAccess<O> + CornerVertexAccess<O> {
+pub trait FaceConstructionAccess<O: ClassObject + SolutionObject + Ord>:
+    SolverGeometryAccess<O> + CornerVertexAccess<O>
+{
     /// Allocate and retain the actual intermediate B-rep.
     ///
     /// # Errors
@@ -1907,7 +2419,12 @@ pub trait FaceConstructionAccess<O: ClassObject + SolutionObject + Ord>: SolverG
     ///
     /// # Errors
     /// Actual corner resolution or concrete patch-operation failures.
-    fn faces_corner_geometry(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn faces_corner_geometry(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Read the actual retained solver's approximation tolerance.
     ///
     /// # Errors
@@ -1922,7 +2439,13 @@ pub trait FaceConstructionAccess<O: ClassObject + SolutionObject + Ord>: SolverG
     ///
     /// # Errors
     /// Actual object resolution or face-construction errors.
-    fn faces_make_face(&mut self, k: &mut Kernel, geom: O, body: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn faces_make_face(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        body: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
 }
 impl<O, A> FaceConstructionAccess<O> for A
 where
@@ -1941,7 +2464,12 @@ where
     fn faces_enable_editing(&mut self, body: O) -> Result<()> {
         ExecutiveAccess::set_editing_enabled(self, body, true)
     }
-    fn faces_corner_geometry(&mut self, k: &mut Kernel, corner: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn faces_corner_geometry(
+        &mut self,
+        k: &mut Kernel,
+        corner: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::calc_corner_geom(self, k, corner, executive)
     }
     fn faces_solver_tolerance(&self, solver: O) -> Result<f64> {
@@ -1950,7 +2478,13 @@ where
     fn faces_solver_geom(&self, solver: O, index: usize) -> Result<Option<O>> {
         ExecutiveAccess::solver_geom(self, solver, index)
     }
-    fn faces_make_face(&mut self, k: &mut Kernel, geom: O, body: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn faces_make_face(
+        &mut self,
+        k: &mut Kernel,
+        geom: O,
+        body: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::make_face_brep(self, k, geom, body, executive)
     }
 }
@@ -1961,7 +2495,12 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// Native calculation or actual context-resolution failures.
-    fn geometry_calculate(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()>;
+    fn geometry_calculate(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()>;
     /// Resolve the actual original edge for native solver-failure metadata.
     ///
     /// # Errors
@@ -1995,9 +2534,17 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// [`SolidError::Unported`] without live context; the classification's errors.
-    fn geometry_rails_fit(&mut self, k: &mut Kernel, solver: O, executive: &FilletExecutive<O>) -> Result<bool> {
+    fn geometry_rails_fit(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &FilletExecutive<O>,
+    ) -> Result<bool> {
         let _ = (k, solver, executive);
-        Err(SolidError::unported("SmFilletSolver::RailsFitTheirFaces (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletSolver::RailsFitTheirFaces (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The fork's `RailsFitTheirFaces(rbFit, rbRollsOver, rbIntoMaterial)` for `solver`
     /// (WR-631, `fixes.fillet_cliff_overflow`): as [`Self::geometry_rails_fit`], and
@@ -2005,9 +2552,17 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// [`SolidError::Unported`] without live context; the classification's errors.
-    fn geometry_rails_fit_judged(&mut self, k: &mut Kernel, solver: O, executive: &FilletExecutive<O>) -> Result<RailsFit> {
+    fn geometry_rails_fit_judged(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &FilletExecutive<O>,
+    ) -> Result<RailsFit> {
         let _ = (k, solver, executive);
-        Err(SolidError::unported("SmFilletSolver::RailsFitTheirFaces (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletSolver::RailsFitTheirFaces (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The fork's `SmFilletSolver::EndSectionsFitTheirFaces` for `solver` (WR-631,
     /// `fixes.fillet_cliff_overflow`; tangency-labs/smlib `a307480`): whether its fillet's
@@ -2015,9 +2570,17 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     ///
     /// # Errors
     /// [`SolidError::Unported`] without live context; the classification's errors.
-    fn geometry_end_sections_fit(&mut self, k: &mut Kernel, solver: O, executive: &FilletExecutive<O>) -> Result<bool> {
+    fn geometry_end_sections_fit(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &FilletExecutive<O>,
+    ) -> Result<bool> {
         let _ = (k, solver, executive);
-        Err(SolidError::unported("SmFilletSolver::EndSectionsFitTheirFaces (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletSolver::EndSectionsFitTheirFaces (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The fork's `sm_BlendAddsMaterial` for `solver` (WR-631): whether its blend fills
     /// the void between its faces (its edge is concave, `SmFilletSolver::IsConcaveEdge`).
@@ -2026,7 +2589,10 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     /// [`SolidError::Unported`] without live context; those of the concavity test.
     fn geometry_blend_adds_material(&mut self, k: &mut Kernel, solver: O) -> Result<bool> {
         let _ = (k, solver);
-        Err(SolidError::unported("sm_BlendAddsMaterial (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "sm_BlendAddsMaterial (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// Whether `solver`'s fillet surface generator is `SM_FSG_LINEAR` (a chamfer); `false`
     /// for none.
@@ -2035,7 +2601,10 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     /// [`SolidError::Unported`] without live context.
     fn geometry_generator_is_linear(&self, solver: O) -> Result<bool> {
         let _ = solver;
-        Err(SolidError::unported("SmFilletSolver::GetFilletSurfaceGenerator", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletSolver::GetFilletSurfaceGenerator",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The fork's `SmFilletExecutive::FacesOutlastTheirBlends` over `solvers` (not
     /// upstream; opt-in `fixes.fillet_refuse_face_consuming_blends`, WR-320): `false`
@@ -2045,7 +2614,10 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     /// [`SolidError::Unported`] without live context; missing geometry.
     fn geometry_faces_outlast(&mut self, k: &mut Kernel, solvers: &[O]) -> Result<bool> {
         let _ = (k, solvers);
-        Err(SolidError::unported("SmFilletExecutive::FacesOutlastTheirBlends (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletExecutive::FacesOutlastTheirBlends (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
     /// The fork's `SmFilletExecutive::BandsClearOtherRails` over `solvers` (not upstream;
     /// opt-in `fixes.fillet_refuse_overlapping_bands`, WR-542): `false` when a blend's
@@ -2056,7 +2628,10 @@ pub trait SolverGeometryAccess<O: ClassObject + SolutionObject + Ord> {
     /// [`SolidError::Unported`] without live context; missing geometry.
     fn geometry_bands_clear_other_rails(&mut self, k: &mut Kernel, solvers: &[O]) -> Result<bool> {
         let _ = (k, solvers);
-        Err(SolidError::unported("SmFilletExecutive::BandsClearOtherRails (fork)", "blend.fillet_executive_p3"))
+        Err(SolidError::unported(
+            "SmFilletExecutive::BandsClearOtherRails (fork)",
+            "blend.fillet_executive_p3",
+        ))
     }
 
     /// The fork's `SmFilletExecutive::EaseSetBackSections` over `corners` (not upstream;
@@ -2078,7 +2653,12 @@ where
     O: ClassObject + SolutionObject + Ord,
     A: ExecutiveAccess<O> + ?Sized,
 {
-    fn geometry_calculate(&mut self, k: &mut Kernel, solver: O, executive: &mut FilletExecutive<O>) -> Result<()> {
+    fn geometry_calculate(
+        &mut self,
+        k: &mut Kernel,
+        solver: O,
+        executive: &mut FilletExecutive<O>,
+    ) -> Result<()> {
         ExecutiveAccess::calc_fillet_geom(self, k, solver, executive)
     }
     fn geometry_edge(&self, solver: O) -> Result<O> {
@@ -2127,7 +2707,11 @@ impl Default for StitchSettings {
 impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// Execute edge filleting after parameter setup, with the upstream initialized
     /// check and default null error-info argument to `CreateFilletCorners`.
-    pub fn do_fillet(&mut self, k: &mut Kernel, access: &mut impl ExecutiveAccess<O>) -> Result<()> {
+    pub fn do_fillet(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl ExecutiveAccess<O>,
+    ) -> Result<()> {
         if !self.initialized {
             // The generic NoteError overload changes exactly these two members.
             self.error.code = 1; // SM_FILERR_EXEC_UNINITIALIZED
@@ -2159,8 +2743,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             self.error.code = 7; // SM_FILERR_BAD_MERGE
             self.error.status = 2; // SM_FIL_FAILURE
             self.error.edge = Some(edge);
-            self.error.comment = "Fillet Merge Failure: Result Is Not A Closed Manifold Solid".into();
-            return Err(SolidError::Upstream { operation: OP, code: 1001, entity: access.edge_entity(edge) });
+            self.error.comment =
+                "Fillet Merge Failure: Result Is Not A Closed Manifold Solid".into();
+            return Err(SolidError::Upstream {
+                operation: OP,
+                code: 1001,
+                entity: access.edge_entity(edge),
+            });
         }
         Ok(())
     }
@@ -2195,14 +2784,18 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     /// Actual lookup/operation failures, or the native corner failure with retained
     /// error metadata. Genuine missing dependencies propagate.
-    pub fn create_corner_vertices(&mut self, k: &mut Kernel, access: &mut impl CornerVertexAccess<O>) -> Result<()> {
+    pub fn create_corner_vertices(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl CornerVertexAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::corner_vertices");
         let mut index = 0;
         while let Some(corner) = self.corners.get(index).copied() {
             k.check_cancelled(OP)?;
             let topology_noted_before = self.error.code;
             if ignore(access.vertices_make_topology(k, corner, self))?.is_none() {
-                // upstream fork change (the fork's, smlib#124, fdff996, 61547af, WR-697): a
+                // SolidCraft change (the fork's, smlib#124, fdff996, 61547af, WR-697): a
                 // corner refused as one the blends cannot pass (SM_FILERR_NO_ROOM, noted by
                 // the corner), or one it does not build with its reason, keeps that reason
                 if self.error.code == FilletErrorType::NoRoom as i32
@@ -2211,16 +2804,25 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                 {
                     return Err(failure());
                 }
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Unable to Make Topology");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Unable to Make Topology",
+                );
             }
             let mut as_constant = access.vertices_is_blending(corner)?;
             if as_constant && access.vertices_is_tangent(corner)? {
                 let solvers = access.vertices_solvers(corner, self)?;
                 if solvers.len() == 2 {
-                    let solver = solvers.first().copied().ok_or_else(|| invalid("missing first solver"))?;
+                    let solver = solvers
+                        .first()
+                        .copied()
+                        .ok_or_else(|| invalid("missing first solver"))?;
                     let edge = access.vertices_solver_edge(solver)?;
                     let (start, end) = access.vertices_curve_ends(k, edge)?;
-                    let vertex = access.vertices_corner_vertex(corner)?.ok_or_else(|| invalid("null tangent corner vertex"))?;
+                    let vertex = access
+                        .vertices_corner_vertex(corner)?
+                        .ok_or_else(|| invalid("null tangent corner vertex"))?;
                     let point = access.vertices_point(vertex)?;
                     let distance1 = start.distance(point);
                     let distance2 = end.distance(point);
@@ -2232,14 +2834,23 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             }
             access.vertices_set_constant(corner, as_constant)?;
             if ignore(access.vertices_calculate(k, corner, self))?.is_none() {
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Unable to Compute Geometry");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Unable to Compute Geometry",
+                );
             }
             index += 1;
         }
         Ok(())
     }
 
-    fn corner_vertex_failure(&mut self, access: &impl CornerVertexAccess<O>, corner: O, comment: &str) -> Result<()> {
+    fn corner_vertex_failure(
+        &mut self,
+        access: &impl CornerVertexAccess<O>,
+        corner: O,
+        comment: &str,
+    ) -> Result<()> {
         let view = access.vertices_error_info(corner, self)?;
         self.record_corner_failure(view, comment)
     }
@@ -2248,13 +2859,23 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Actual context/degeneracy errors or native adjustment failure metadata.
-    pub fn adjust_corner_topology(&mut self, k: &mut Kernel, access: &mut impl CornerAdjustmentAccess<O>) -> Result<()> {
+    pub fn adjust_corner_topology(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl CornerAdjustmentAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::adjust_corner_topology");
         let mut index = 0;
         while let Some(corner) = self.corners.get(index).copied() {
             k.check_cancelled(OP)?;
-            if !access.adjustment_check_degeneracy(k, corner, self)? && ignore(access.adjustment_topology(k, corner, self))?.is_none() {
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Topology Adjustment Failure");
+            if !access.adjustment_check_degeneracy(k, corner, self)?
+                && ignore(access.adjustment_topology(k, corner, self))?.is_none()
+            {
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Topology Adjustment Failure",
+                );
             }
             index += 1;
         }
@@ -2265,13 +2886,21 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Genuine dependency errors or native surface-tracing failure metadata.
-    pub fn calculate_solver_geometry(&mut self, k: &mut Kernel, access: &mut impl SolverGeometryAccess<O>) -> Result<()> {
+    pub fn calculate_solver_geometry(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl SolverGeometryAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::solver_geometry");
         let mut index = 0;
         while let Some(solver) = self.solvers.get(index).copied() {
             k.check_cancelled(OP)?;
             if ignore(access.geometry_calculate(k, solver, self))?.is_none() {
-                return self.record_solver_failure(access.geometry_edge(solver)?, 10, "Fillet Surface Computation Failure");
+                return self.record_solver_failure(
+                    access.geometry_edge(solver)?,
+                    10,
+                    "Fillet Surface Computation Failure",
+                );
             }
             index += 1;
         }
@@ -2287,7 +2916,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The refusal as `SM_ERR`, noted in the error info; those of the check.
-    pub fn refuse_blends_larger_than_faces(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    pub fn refuse_blends_larger_than_faces(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_blends_larger_than_faces");
         if k.fixes.fillet_refuse_rails_leaving_faces && k.fixes.fillet_cliff_overflow {
             return self.choose_cliff_overflow(k, access);
@@ -2323,7 +2956,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The refusal as `SM_ERR`, noted in the error info; those of the checks.
-    fn choose_cliff_overflow(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn choose_cliff_overflow(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         let mut overflow = false;
         let mut concave = false;
         let mut concave_overflow = false;
@@ -2367,7 +3004,13 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         // The fork's overflow-first stop (WR-634, tangency-labs/smlib@241f7ba): with
         // `SetOverflowFirst`, when blends of several edges overflow, nothing is built; with
         // `SetClassifyOnly`, nothing is built either way. The overflowing edges are kept.
-        if self.classify_only || (self.overflow_first && overflow && self.solvers.len() > 1 && !concave_overflow && !concave && !round_into_material)
+        if self.classify_only
+            || (self.overflow_first
+                && overflow
+                && self.solvers.len() > 1
+                && !concave_overflow
+                && !concave
+                && !round_into_material)
         {
             self.overflow_edges = overflowing;
             // The fork's (tangency-labs/smlib@9ba2b12): two blends mitred at a face's
@@ -2384,35 +3027,22 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             }
             // The generic NoteError overload changes exactly these two members.
             self.error.code = FilletErrorType::OverflowFirst as i32;
-            self.error.comment = "Fillet Note: stopped after classifying the rails (blends that overflow go first)".into();
+            self.error.comment =
+                "Fillet Note: stopped after classifying the rails (blends that overflow go first)"
+                    .into();
             return Err(failure());
         }
         if overflow {
             let why = if concave_overflow {
-                Some((
-                    NoRoomReason::ConcaveOverflow,
-                    "Fillet Error: a rail leaves the face it rolls on (the blend is larger than the faces allow, and adds material)",
-                ))
+                Some((NoRoomReason::ConcaveOverflow, "Fillet Error: a rail leaves the face it rolls on (the blend is larger than the faces allow, and adds material)"))
             } else if round_into_material {
-                Some((
-                    NoRoomReason::RoundIntoMaterial,
-                    "Fillet Error: a round's rail leaves the face it rolls on into the body's material (beyond a wall)",
-                ))
+                Some((NoRoomReason::RoundIntoMaterial, "Fillet Error: a round's rail leaves the face it rolls on into the body's material (beyond a wall)"))
             } else if concave {
-                Some((
-                    NoRoomReason::OverflowWithConcaveBlend,
-                    "Fillet Error: a rail leaves the face it rolls on while another blend adds material (not supported together)",
-                ))
+                Some((NoRoomReason::OverflowWithConcaveBlend, "Fillet Error: a rail leaves the face it rolls on while another blend adds material (not supported together)"))
             } else if rolls_over {
-                Some((
-                    NoRoomReason::OverflowWithRollover,
-                    "Fillet Error: a rail leaves the face it rolls on while a rail rolls over a tangent edge (not supported together)",
-                ))
+                Some((NoRoomReason::OverflowWithRollover, "Fillet Error: a rail leaves the face it rolls on while a rail rolls over a tangent edge (not supported together)"))
             } else if self.options.global_merge {
-                Some((
-                    NoRoomReason::OverflowWithGlobalMerge,
-                    "Fillet Error: a rail leaves the face it rolls on, and the fillet ends on more than one face (not supported together)",
-                ))
+                Some((NoRoomReason::OverflowWithGlobalMerge, "Fillet Error: a rail leaves the face it rolls on, and the fillet ends on more than one face (not supported together)"))
             } else {
                 None
             };
@@ -2451,8 +3081,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The refusal as `SM_ERR`, noted in the error info; those of the check.
-    pub fn refuse_face_consuming_blends(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
-        if k.fixes.fillet_refuse_face_consuming_blends && !access.geometry_faces_outlast(k, &self.solvers)? {
+    pub fn refuse_face_consuming_blends(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
+        if k.fixes.fillet_refuse_face_consuming_blends
+            && !access.geometry_faces_outlast(k, &self.solvers)?
+        {
             // the fork's 49f393d, a3d6d81 and 5e8c9c1 (`fixes.fillet_gn_section_generator`): the
             // largest radius that leaves some of the face, for a polygon with every edge blended
             // (NoteFitOfPolygonsTakenWhole) and a plane bounded by one blended circle (the ball
@@ -2490,7 +3126,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The refusal as `SM_ERR`, noted in the error info; those of the sizing.
-    fn refuse_polygons_taken_whole(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_polygons_taken_whole(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         let solvers = self.solvers.clone();
         let sized = access.creation_polygons_taken_whole(k, &solvers)?;
         let mut taken = false;
@@ -2520,7 +3160,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Those of the sizing.
-    pub fn note_fit_on_its_faces(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>, solver: O) -> Result<()> {
+    pub fn note_fit_on_its_faces(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+        solver: O,
+    ) -> Result<()> {
         let size = access.creation_largest_size_on_its_faces(k, solver, None)?;
         let (limit, kind) = size.unwrap_or((0.0, FitKind::Radius));
         self.note_open_fit(access, size.is_some(), limit, kind, solver)
@@ -2533,8 +3178,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The refusal as `SM_ERR`, noted in the error info; those of the check.
-    pub fn refuse_overlapping_bands(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
-        if k.fixes.fillet_refuse_overlapping_bands && !access.geometry_bands_clear_other_rails(k, &self.solvers)? {
+    pub fn refuse_overlapping_bands(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
+        if k.fixes.fillet_refuse_overlapping_bands
+            && !access.geometry_bands_clear_other_rails(k, &self.solvers)?
+        {
             // the fork's a3d6d81 (`fixes.fillet_gn_section_generator`): the largest common radius
             // at which the bands stay apart, where they meet (closed), the least over the pairs
             if k.fixes.fillet_gn_section_generator {
@@ -2564,7 +3215,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     /// The failure as `SM_ERR`, noted in the error info; [`SolidError::Unported`] from the
     /// easing.
-    pub fn ease_set_back_sections(&mut self, k: &mut Kernel, access: &mut impl SolverGeometryAccess<O>) -> Result<()> {
+    pub fn ease_set_back_sections(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl SolverGeometryAccess<O>,
+    ) -> Result<()> {
         let corners = self.corners.clone();
         if ignore(access.geometry_ease_set_back_sections(k, &corners))?.is_none() {
             // The generic NoteError overload changes exactly these two members.
@@ -2589,26 +3244,44 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Actual corner failures with native error metadata, or missing dependencies.
-    pub fn calculate_corner_edges(&mut self, k: &mut Kernel, access: &mut impl CornerEdgeAccess<O>) -> Result<()> {
+    pub fn calculate_corner_edges(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl CornerEdgeAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::corner_edges");
         let mut index = 0;
         while let Some(corner) = self.corners.get(index).copied() {
             k.check_cancelled(OP)?;
             if ignore(access.edges_adjust_tangent(k, corner, self))?.is_none() {
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Topology Adjustment Failure");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Topology Adjustment Failure",
+                );
             }
             if ignore(access.vertices_calculate(k, corner, self))?.is_none() {
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Vertex Computation Failure");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Vertex Computation Failure",
+                );
             }
             let noted_before = self.error.code;
             if ignore(access.edges_calculate(k, corner, self))?.is_none() {
-                // upstream fork change (the fork's, 41a39ec): a corner that noted why it refused,
+                // SolidCraft change (the fork's, 41a39ec): a corner that noted why it refused,
                 // or one refused as one the blends cannot pass (SM_FILERR_NO_ROOM, noted by
                 // the corner), keeps that reason
-                if self.error.code != noted_before || self.error.code == FilletErrorType::NoRoom as i32 {
+                if self.error.code != noted_before
+                    || self.error.code == FilletErrorType::NoRoom as i32
+                {
                     return Err(failure());
                 }
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Corner Edge Computation Failure");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Corner Edge Computation Failure",
+                );
             }
             index += 1;
         }
@@ -2619,13 +3292,21 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Native trim failure metadata or genuine missing dependencies.
-    pub fn trim_solver_rails(&mut self, k: &mut Kernel, access: &mut impl RailTrimAccess<O>) -> Result<()> {
+    pub fn trim_solver_rails(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl RailTrimAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::trim_rails");
         let mut index = 0;
         while let Some(solver) = self.solvers.get(index).copied() {
             k.check_cancelled(OP)?;
             if ignore(access.rails_trim(k, solver, self))?.is_none() {
-                return self.record_solver_failure(access.geometry_edge(solver)?, 7, "Fillet Surface Computation Failure: Unable to Trim Rail Curve");
+                return self.record_solver_failure(
+                    access.geometry_edge(solver)?,
+                    7,
+                    "Fillet Surface Computation Failure: Unable to Trim Rail Curve",
+                );
             }
             index += 1;
         }
@@ -2647,22 +3328,34 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         A: CornerAdjustmentAccess<O> + RailTrimAccess<O>,
     {
         // NER: upstream returns SM_ERR_NULL_POINTER, not invalid input.
-        self.target.ok_or(SolidError::Upstream { operation: OP, code: 1006, entity: None })?;
+        self.target.ok_or(SolidError::Upstream {
+            operation: OP,
+            code: 1006,
+            entity: None,
+        })?;
         // Process corners by calculating the vertices first.
         let mut index = 0;
         while let Some(corner) = self.corners.get(index).copied() {
             k.check_cancelled(OP)?;
             if ignore(access.vertices_make_topology(k, corner, self))?.is_none() {
-                // upstream fork change (the fork's, smlib#124, fdff996, 61547af, WR-697): a corner
+                // SolidCraft change (the fork's, smlib#124, fdff996, 61547af, WR-697): a corner
                 // refused as one the blends cannot pass (SM_FILERR_NO_ROOM, noted by the
                 // corner) keeps that reason
                 if self.error.code == FilletErrorType::NoRoom as i32 {
                     return Err(failure());
                 }
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Unable to Make Topology");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Unable to Make Topology",
+                );
             }
             if ignore(access.vertices_calculate(k, corner, self))?.is_none() {
-                return self.corner_vertex_failure(access, corner, "Fillet Corner Error: Unable to Compute Geometry");
+                return self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Unable to Compute Geometry",
+                );
             }
             index += 1;
         }
@@ -2682,9 +3375,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     /// Genuine missing capabilities propagate; ordinary operation failures retain
     /// the native solver/corner failure metadata and every completed mutation.
-    pub fn classify_solver_rails(&mut self, k: &mut Kernel, access: &mut impl RailClassificationAccess<O>) -> Result<()> {
+    pub fn classify_solver_rails(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl RailClassificationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::classify_rails");
-        self.classify_solver_rails_with_adjusted(k, access).map(|_| ())
+        self.classify_solver_rails_with_adjusted(k, access)
+            .map(|_| ())
     }
 
     /// Run the same classification stage and return its actual ordered adjusted corners.
@@ -2692,7 +3390,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// The same failures and retained mutation prefixes as [`Self::classify_solver_rails`].
-    pub fn classify_solver_rails_with_adjusted(&mut self, k: &mut Kernel, access: &mut impl RailClassificationAccess<O>) -> Result<Vec<O>> {
+    pub fn classify_solver_rails_with_adjusted(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl RailClassificationAccess<O>,
+    ) -> Result<Vec<O>> {
         let mut adjusted = Vec::new();
         // the fork's (WR-631): not in a cliff overflow, which rolls over no tangent edge
         // (refused before) and whose rails run on past the cliffs, on their faces'
@@ -2702,14 +3404,22 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             while let Some(solver) = self.solvers.get(index).copied() {
                 k.check_cancelled(OP)?;
                 if ignore(access.rails_classify(k, solver, &mut adjusted, self))?.is_none() {
-                    self.record_solver_failure(access.geometry_edge(solver)?, 7, "Fillet Solver Error: Unable to Process Rollover")?;
+                    self.record_solver_failure(
+                        access.geometry_edge(solver)?,
+                        7,
+                        "Fillet Solver Error: Unable to Process Rollover",
+                    )?;
                 }
                 index += 1;
             }
             for corner in adjusted.iter().copied() {
                 ignore(access.rails_reinitialize_corner(k, corner, self))?;
                 if ignore(access.edges_calculate(k, corner, self))?.is_none() {
-                    self.corner_vertex_failure(access, corner, "Fillet Corner Error: Edge Computation Failure After Rollover Adjustment")?;
+                    self.corner_vertex_failure(
+                        access,
+                        corner,
+                        "Fillet Corner Error: Edge Computation Failure After Rollover Adjustment",
+                    )?;
                 }
             }
         }
@@ -2721,9 +3431,17 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Native operation failures with retained metadata, or genuine missing capabilities.
-    pub fn build_fillet_faces(&mut self, k: &mut Kernel, access: &mut impl FaceConstructionAccess<O>) -> Result<O> {
+    pub fn build_fillet_faces(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl FaceConstructionAccess<O>,
+    ) -> Result<O> {
         crate::profile::profile_scope!(k, "blend::executive::build_faces");
-        let target = self.target.ok_or(SolidError::Upstream { operation: OP, code: 1006, entity: None })?;
+        let target = self.target.ok_or(SolidError::Upstream {
+            operation: OP,
+            code: 1006,
+            entity: None,
+        })?;
         let fillet = access.faces_new_brep(k)?;
         self.fillet = Some(fillet);
         let tolerance = access.faces_tolerance(k, target)?;
@@ -2733,7 +3451,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         while let Some(corner) = self.corners.get(index).copied() {
             k.check_cancelled(OP)?;
             if ignore(access.faces_corner_geometry(k, corner, self))?.is_none() {
-                self.corner_vertex_failure(access, corner, "Fillet Corner Error: Corner Geometry Computation Failure")?;
+                self.corner_vertex_failure(
+                    access,
+                    corner,
+                    "Fillet Corner Error: Corner Geometry Computation Failure",
+                )?;
             }
             index += 1;
         }
@@ -2741,7 +3463,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         while let Some(solver) = self.solvers.get(index).copied() {
             k.check_cancelled(OP)?;
             let tolerance = access.faces_solver_tolerance(solver)?;
-            if access.faces_tolerance(k, fillet)? < tolerance && access.faces_tolerance(k, fillet)? < tolerance {
+            if access.faces_tolerance(k, fillet)? < tolerance
+                && access.faces_tolerance(k, fillet)? < tolerance
+            {
                 // SM_USE_OLDTOL: repeated comparison and full SetTolerance defaults.
                 // SmBrep.h:700 implicitly constructs SmZoneTol3d at this call.
                 let tolerance = zone_tol3d(k, tolerance);
@@ -2750,7 +3474,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             let mut geom_index = 0;
             while let Some(geom) = access.faces_solver_geom(solver, geom_index)? {
                 if ignore(access.faces_make_face(k, geom, fillet, self))?.is_none() {
-                    self.record_solver_failure(access.geometry_edge(solver)?, 2, "Fillet Surface Computation Failure: Fillet Face Creation Error")?;
+                    self.record_solver_failure(
+                        access.geometry_edge(solver)?,
+                        2,
+                        "Fillet Surface Computation Failure: Fillet Face Creation Error",
+                    )?;
                 }
                 geom_index += 1;
             }
@@ -2765,7 +3493,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     /// Native stitching failure with its original executive error mutation, or a genuine
     /// missing dependency. Attribute and topology mutations preceding failure remain.
-    pub fn stitch_fillet_faces(&mut self, k: &mut Kernel, access: &mut impl FaceStitchAccess<O>, fillet: O) -> Result<StitchAttempt> {
+    pub fn stitch_fillet_faces(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl FaceStitchAccess<O>,
+        fillet: O,
+    ) -> Result<StitchAttempt> {
         crate::profile::profile_scope!(k, "blend::executive::stitch");
         for edge in access.stitch_edges(fillet)? {
             ignore(access.stitch_attribute(edge, self.edge_attribute))?;
@@ -2784,7 +3517,8 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                 return Err(error);
             }
             self.error.code = 7; // SM_FILERR_BAD_MERGE
-            self.error.comment = "Fillet Stitching Failure: Error Stitching Fillets Together".into();
+            self.error.comment =
+                "Fillet Stitching Failure: Error Stitching Fillets Together".into();
             return Err(failure());
         }
         Ok(attempt)
@@ -2797,7 +3531,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// # Errors
     /// Those of [`BrepCreationAccess::creation_solver_fit`]; `SM_ERR_NULL_POINTER` for a
     /// scale without both offset surfaces.
-    pub fn note_open_fit(&mut self, access: &impl BrepCreationAccess<O>, found: bool, limit: f64, kind: FitKind, solver: O) -> Result<()> {
+    pub fn note_open_fit(
+        &mut self,
+        access: &impl BrepCreationAccess<O>,
+        found: bool,
+        limit: f64,
+        kind: FitKind,
+        solver: O,
+    ) -> Result<()> {
         if !found {
             return Ok(());
         }
@@ -2826,7 +3567,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// [`FilletErrorType::NoRoom`]
     /// ([`NoRoomReason::BreaksThrough`]), noting that size less the fit margin (the bound
     /// is open: at it the section touches an edge of the part).
-    fn refuse_blends_breaking_through(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_blends_breaking_through(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_blends_breaking_through");
         let mut worst: Option<(SolverCut<O>, O)> = None;
         let mut index = 0;
@@ -2851,7 +3596,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         self.error.no_room = Some(NoRoomReason::BreaksThrough);
         if cut.edge.is_some() {
             if let Some(fit) = access.creation_solver_fit(solver)? {
-                let size = if cut.radius > 0.0 { smos_max(0.0, cut.radius - fit.fit_margin) } else { 0.0 };
+                let size = if cut.radius > 0.0 {
+                    smos_max(0.0, cut.radius - fit.fit_margin)
+                } else {
+                    0.0
+                };
                 self.note_fit_radius(size, cut.edge, FitKind::Radius);
             }
         }
@@ -2865,7 +3614,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Those of the sizing.
-    pub fn note_fit_on_face(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>, face: O) -> Result<()> {
+    pub fn note_fit_on_face(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+        face: O,
+    ) -> Result<()> {
         let mut index = 0;
         while let Some(solver) = self.solvers.get(index).copied() {
             index += 1;
@@ -2880,14 +3634,23 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// a34b5e8, sized in a3d6d81 and 49f393d): every solver's ball judged by
     /// `BallIsRegular`; the one whose radius that works is least, when one fails, is
     /// refused with [`FilletErrorType::NoRoom`] and the largest size that builds.
-    fn refuse_irregular_balls(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_irregular_balls(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_irregular_balls");
-        let mut worst = BallStation { check: BallCheck::Regular, ..BallStation::default() };
+        let mut worst = BallStation {
+            check: BallCheck::Regular,
+            ..BallStation::default()
+        };
         let mut worst_solver: Option<(O, bool)> = None;
         let mut index = 0;
         while let Some(solver) = self.solvers.get(index).copied() {
             let (first, const_radius) = access.creation_ball_is_regular(k, solver)?;
-            if first.check != BallCheck::Regular && (worst.check == BallCheck::Regular || first.works < worst.works) {
+            if first.check != BallCheck::Regular
+                && (worst.check == BallCheck::Regular || first.works < worst.works)
+            {
                 worst = first;
                 worst_solver = Some((solver, const_radius));
             }
@@ -2897,15 +3660,14 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             return Ok(());
         }
         let g = |x: f64| c_general(x, 0, 7);
-        let works =
-            if worst.works > 0.0 { format!(": a radius below {} fits", g(worst.works)) } else { ": no smaller ball fits there either".to_string() };
+        let works = if worst.works > 0.0 {
+            format!(": a radius below {} fits", g(worst.works))
+        } else {
+            ": no smaller ball fits there either".to_string()
+        };
         let (why, reason) = if !worst.ball {
             (
-                format!(
-                    "Fillet Error: a face curves tighter than the blend's offset of {} along it, which folds there: an offset below {} fits",
-                    g(worst.radius),
-                    g(worst.works)
-                ),
+                format!("Fillet Error: a face curves tighter than the blend's offset of {} along it, which folds there: an offset below {} fits", g(worst.radius), g(worst.works)),
                 NoRoomReason::OffsetFolds,
             )
         } else if worst.law && worst.check == BallCheck::Regressive {
@@ -2925,10 +3687,7 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             )
         } else {
             (
-                format!(
-                    "Fillet Error: the rolling ball of radius {} folds over itself along the edge (its touch circles move back){works}",
-                    g(worst.radius)
-                ),
+                format!("Fillet Error: the rolling ball of radius {} folds over itself along the edge (its touch circles move back){works}", g(worst.radius)),
                 NoRoomReason::BallsFold,
             )
         };
@@ -2945,18 +3704,37 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                     // ball's zone at that radius is open at an end of the edge (#2401), which
                     // refuses that radius too
                     let open = if worst.check == BallCheck::NotEnclosed
-                        && (worst.works <= 0.0 || access.creation_ball_zone_open(k, solver, Some(worst.works))?.is_none())
+                        && (worst.works <= 0.0
+                            || access
+                                .creation_ball_zone_open(k, solver, Some(worst.works))?
+                                .is_none())
                     {
                         0.0
                     } else {
                         fit.fit_margin
                     };
-                    let size = if worst.works > 0.0 { smos_max(0.0, worst.works - open) } else { 0.0 };
+                    let size = if worst.works > 0.0 {
+                        smos_max(0.0, worst.works - open)
+                    } else {
+                        0.0
+                    };
                     self.note_fit_radius(size, Some(fit.edge), FitKind::Radius);
                 }
-            } else if !worst.ball && !worst.law && const_radius && worst.radius > 0.0 && worst.works > 0.0 && worst.works < BIG_DOUBLE {
+            } else if !worst.ball
+                && !worst.law
+                && const_radius
+                && worst.radius > 0.0
+                && worst.works > 0.0
+                && worst.works < BIG_DOUBLE
+            {
                 // two unequal constant offsets: the factor on both (open, less the margin)
-                self.note_open_fit(access, true, worst.works / worst.radius, FitKind::Scale, solver)?;
+                self.note_open_fit(
+                    access,
+                    true,
+                    worst.works / worst.radius,
+                    FitKind::Scale,
+                    solver,
+                )?;
             }
         }
         // An End's rail that runs past its side edge's far end is a second cause, which
@@ -2965,9 +3743,16 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         if self.fit_radius > 0.0 && self.fit_kind == FitKind::Radius {
             let corners = self.corners.clone();
             for corner in corners {
-                if let Some((fit, edge)) = access.creation_end_fit_past_side_edges(k, corner, self)? {
+                if let Some((fit, edge)) =
+                    access.creation_end_fit_past_side_edges(k, corner, self)?
+                {
                     if fit < self.fit_radius {
-                        self.error.note_error(FilletErrorType::NoRoom, Some(&crate::blend::blend_corner::end::describe_end_past_side_edge(fit)));
+                        self.error.note_error(
+                            FilletErrorType::NoRoom,
+                            Some(
+                                &crate::blend::blend_corner::end::describe_end_past_side_edge(fit),
+                            ),
+                        );
                         self.note_fit_radius(fit, Some(edge), FitKind::Radius);
                     }
                 }
@@ -2986,7 +3771,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// the axis is refused whatever its length ([`NoRoomReason::RailPastAxis`]), naming the
     /// size at which it closes to a point, on the edge's side. The least fit of the refused
     /// solvers is named.
-    fn refuse_rails_below_resolution(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_rails_below_resolution(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_rails_below_resolution");
         let mut worst: Option<(crate::blend::fillet_exact::RailBelowResolution, O)> = None;
         let mut index = 0;
@@ -3033,7 +3822,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// ([`NoRoomReason::OffsetCollapses`]), naming that face's radius less the fit margin:
     /// open, as below it the offset is a surface again and the ball rolls. Where it does (a
     /// tray's seam, a cornered block's rim) it is built as before.
-    fn refuse_collapsed_offsets(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_collapsed_offsets(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_collapsed_offsets");
         // the least of the radii named (solidcore #2652: the smallest size that fits)
         let mut least: Option<(crate::blend::fillet_exact::CollapsedOffset, O)> = None;
@@ -3068,7 +3861,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// keeps it whole is least is refused with [`FilletErrorType::NoRoom`], noting that
     /// size less the fit margin (the bound is open: at it the part is joined at a line or
     /// a point).
-    fn refuse_blends_cutting_the_part(&mut self, k: &mut Kernel, access: &mut impl BrepCreationAccess<O>) -> Result<()> {
+    fn refuse_blends_cutting_the_part(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl BrepCreationAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::refuse_blends_cutting_the_part");
         let mut worst: Option<SolverCut<O>> = None;
         let mut worst_solver: Option<O> = None;
@@ -3097,7 +3894,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         // line or a point), so less the fit margin (FitMargin)
         if cut.edge.is_some() {
             if let Some(fit) = access.creation_solver_fit(solver)? {
-                let size = if cut.radius > 0.0 { smos_max(0.0, cut.radius - fit.fit_margin) } else { 0.0 };
+                let size = if cut.radius > 0.0 {
+                    smos_max(0.0, cut.radius - fit.fit_margin)
+                } else {
+                    0.0
+                };
                 self.note_fit_radius(size, cut.edge, FitKind::Radius);
             }
         }
@@ -3114,7 +3915,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::create_fillet_brep");
         // NER: upstream returns SM_ERR_NULL_POINTER, not invalid input.
-        self.target.ok_or(SolidError::Upstream { operation: OP, code: 1006, entity: None })?;
+        self.target.ok_or(SolidError::Upstream {
+            operation: OP,
+            code: 1006,
+            entity: None,
+        })?;
         ignore(access.creation_smooth(k, self))?;
 
         // Opt-in, not upstream (`fixes.fillet_refuse_ball_not_fitting`, WR-462, #1172):
@@ -3127,9 +3932,7 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             while let Some(solver) = self.solvers.get(index).copied() {
                 if !access.creation_ball_fits(k, solver)? {
                     self.error.code = FilletErrorType::NoRoom as i32;
-                    self.error.comment =
-                        "Fillet Error: a rail turns back on itself: the blend is wider than the face's curve allows (its rolling ball does not fit)"
-                            .into();
+                    self.error.comment = "Fillet Error: a rail turns back on itself: the blend is wider than the face's curve allows (its rolling ball does not fit)".into();
                     self.error.no_room = Some(NoRoomReason::BallDoesNotFit);
                     return Err(failure());
                 }
@@ -3200,7 +4003,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     ///
     /// # Errors
     /// Actual object-resolution errors or genuine missing shrink context.
-    pub fn shrink_fillet_faces(&mut self, k: &mut Kernel, access: &mut impl FaceShrinkAccess<O>) -> Result<()> {
+    pub fn shrink_fillet_faces(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl FaceShrinkAccess<O>,
+    ) -> Result<()> {
         crate::profile::profile_scope!(k, "blend::executive::shrink_faces");
         let mut index = 0;
         while let Some(solver) = self.solvers.get(index).copied() {
@@ -3216,7 +4023,12 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
 
     /// Build the fillet B-rep and merge it using the selected strategy. The context
     /// Boolean flag and target editing flag are restored on every return.
-    pub fn do_filleting(&mut self, k: &mut Kernel, access: &mut impl ExecutiveAccess<O>, mut error_out: Option<&mut ErrorInfo<O>>) -> Result<()> {
+    pub fn do_filleting(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl ExecutiveAccess<O>,
+        mut error_out: Option<&mut ErrorInfo<O>>,
+    ) -> Result<()> {
         let doing_boolean = k.context.doing_boolean();
         k.context.set_doing_boolean(true);
         self.intersector.doing_fillets = true;
@@ -3224,14 +4036,19 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
             if ignore(self.create_fillet_brep(k, access, error_out.as_deref_mut()))?.is_none() {
                 return Err(failure());
             }
-            let fillet = self.fillet.ok_or_else(|| invalid("missing constructed fillet B-rep"))?;
+            let fillet = self
+                .fillet
+                .ok_or_else(|| invalid("missing constructed fillet B-rep"))?;
             if access.faces(fillet)?.is_empty() {
                 return Err(failure());
             }
             self.shrink_fillet_faces(k, access)?;
             // the fork's (WR-631): a cliff overflow is subtracted, on the live session only
             if self.cliff_overflow {
-                return Err(SolidError::unported("SmFilletExecutive::SubtractRemovalRegion (fork)", "blend.fillet_executive_p3"));
+                return Err(SolidError::unported(
+                    "SmFilletExecutive::SubtractRemovalRegion (fork)",
+                    "blend.fillet_executive_p3",
+                ));
             }
             let target = self.target.ok_or_else(|| invalid("missing target B-rep"))?;
             let editing = access.editing_enabled(target)?;
@@ -3248,7 +4065,11 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
     /// The caller establishes the actual intersector bodies and edge map first.
     /// # Errors
     /// The first geometry/corner insertion error, retaining all earlier mutations.
-    pub fn insert_intersection_topology(&mut self, k: &mut Kernel, access: &mut impl TopologyInsertionAccess<O>) -> Result<()> {
+    pub fn insert_intersection_topology(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl TopologyInsertionAccess<O>,
+    ) -> Result<()> {
         if self.options.topology_insertion {
             let mut index = 0;
             while let Some(solver) = self.solvers.get(index).copied() {
@@ -3291,7 +4112,8 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         self.insert_intersection_topology(k, access)?;
         // Upstream cbi_MAP_TOPO_EDGES=0: do not collect mapped intersections.
         if self.options.global_merge {
-            self.intersector.set_this_approx_tol_3d(access.tolerance(k, target, true)?);
+            self.intersector
+                .set_this_approx_tol_3d(access.tolerance(k, target, true)?);
             access.intersect_insert_relate(k, &mut self.intersector)?;
         }
         if self.options.trimming {
@@ -3306,7 +4128,9 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                     mates.push((edge, other)); // original first for edges (C++:3311)
                 }
             }
-            access.with_marks(k, target, fillet, &mates, |access, k, marks| self.trim_and_merge(k, access, target, fillet, marks))?;
+            access.with_marks(k, target, fillet, &mates, |access, k, marks| {
+                self.trim_and_merge(k, access, target, fillet, marks)
+            })?;
         }
         // The final spine-edge scan only emits SM_DBG_WARN and cannot change state
         // or status in this release build, so there is no geometry dependency here.
@@ -3420,7 +4244,8 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         self.fillet = None;
         let mut tolerance = access.finish_tolerance(k, target)?;
         for attempt in 0..5 {
-            let stitch = access.finish_do_stitching(k, target, tolerance, StitchSettings::default())?;
+            let stitch =
+                access.finish_do_stitching(k, target, tolerance, StitchSettings::default())?;
             if stitch.status.is_none() && stitch.lamina == 0 {
                 break;
             }
@@ -3430,7 +4255,8 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
                 }
                 if attempt == 4 {
                     self.error.code = 7; // SM_FILERR_BAD_MERGE
-                    self.error.comment = "Fillet Stitching Failure: Error Stitching Fillets To Original Brep".into();
+                    self.error.comment =
+                        "Fillet Stitching Failure: Error Stitching Fillets To Original Brep".into();
                     return Err(failure());
                 }
             }
@@ -3448,19 +4274,42 @@ impl<O: ClassObject + SolutionObject + Ord> FilletExecutive<O> {
         access.finish_boolean_post_process(k, self, true)?;
         for face in access.finish_faces(target)? {
             // SmTypes.h:659: SM_NO_GET_BREP(face) expands to a null object.
-            ignore(access.finish_notify_face(k, face, NotifyOperation::PreEdit, Some(face), None, None))?;
+            ignore(access.finish_notify_face(
+                k,
+                face,
+                NotifyOperation::PreEdit,
+                Some(face),
+                None,
+                None,
+            ))?;
         }
         let mut maybe_not_solid = false;
         // fork 873c7c9 passes this on (SER)
-        let oriented = access.finish_orient_trimmed_surfaces(k, target, true, &mut maybe_not_solid, false);
-        ignore(crate::error::passed_on(oriented, k.fixes.fillet_statuses_pass_on)?)?;
+        let oriented =
+            access.finish_orient_trimmed_surfaces(k, target, true, &mut maybe_not_solid, false);
+        ignore(crate::error::passed_on(
+            oriented,
+            k.fixes.fillet_statuses_pass_on,
+        )?)?;
         Ok(())
     }
 
-    fn trim_and_merge(&mut self, k: &mut Kernel, access: &mut impl ExecutiveAccess<O>, target: O, fillet: O, marks: &[ContextMark]) -> Result<()> {
+    fn trim_and_merge(
+        &mut self,
+        k: &mut Kernel,
+        access: &mut impl ExecutiveAccess<O>,
+        target: O,
+        fillet: O,
+        marks: &[ContextMark],
+    ) -> Result<()> {
         let mut deleted = Vec::new();
         let mut kept = Vec::new();
-        self.select_original_surfaces(k, &mut IndexedOriginalTrim { access, marks }, &mut kept, &mut deleted)?;
+        self.select_original_surfaces(
+            k,
+            &mut IndexedOriginalTrim { access, marks },
+            &mut kept,
+            &mut deleted,
+        )?;
         self.delete_original_surface_faces(k, access, fillet, &kept, &mut deleted)?;
         let mut attributes = Vec::new();
         let result = (|| {

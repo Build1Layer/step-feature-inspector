@@ -126,7 +126,9 @@ use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{min3, EFF_ZERO, EFF_ZERO_SQ};
 use crate::nurbs::b_spline_curve::KnotType;
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, LocationType, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, LocationType, SurfParamType,
+};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::nurbs::srf_adv::p1::{eval_pt_derivs_unbounded, UnboundedExtension};
@@ -134,8 +136,8 @@ use crate::nurbs::srf_adv::p3::ExtendContinuity;
 use crate::surface::surf_of_revolution::SurfOfRevolution;
 use crate::surface::surface::p1::SurfaceBoxes;
 use crate::surface::surface::p2::{
-    check_geometry_nesting, is_kind_of as surface_is_kind_of, NestedGeometry, SurfaceEvaluate, B_SPLINE_SURFACE_TYPE, MAX_GEOMETRY_NESTING,
-    OFFSET_SURFACE_TYPE,
+    check_geometry_nesting, is_kind_of as surface_is_kind_of, NestedGeometry, SurfaceEvaluate,
+    B_SPLINE_SURFACE_TYPE, MAX_GEOMETRY_NESTING, OFFSET_SURFACE_TYPE,
 };
 use crate::surface::surface::p7::base_evaluate_normal;
 use crate::surface::surface::{Surface, SurfaceKind};
@@ -211,7 +213,8 @@ impl Clone for OffsetSurface {
             allow_extension: self.allow_extension,
             owns_surface: self.owns_surface,
             surface: Box::new(self.surface.clone_keeping_owner()),
-            extended_surface: self.with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner()))),
+            extended_surface: self
+                .with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner()))),
             pending_extension: PendingExtension::default(),
             is_periodic_on_u: self.is_periodic_on_u,
             is_periodic_on_v: self.is_periodic_on_v,
@@ -276,7 +279,10 @@ impl core::fmt::Debug for PendingExtension {
 /// The owner an owning offset gives its base (`m_pSurface->SetOwner(this)`): an
 /// `SmOffsetSurface`. Rust objects have no address identity; every owning offset uses
 /// this key (only the type and the face reached through it are read upstream).
-pub const BASE_OWNER: ObjectRef = ObjectRef { type_code: OFFSET_SURFACE_TYPE, key: ObjectKey(0) };
+pub const BASE_OWNER: ObjectRef = ObjectRef {
+    type_code: OFFSET_SURFACE_TYPE,
+    key: ObjectKey(0),
+};
 
 impl From<OffsetSurface> for Surface {
     fn from(s: OffsetSurface) -> Self {
@@ -309,13 +315,19 @@ const fn sm_bool(b: bool) -> i32 {
 
 /// `D[i][j]` of an evaluation matrix.
 fn at(m: &[Vec<Vec3>], i: usize, j: usize) -> Result<Vec3> {
-    m.get(i).and_then(|r| r.get(j)).copied().ok_or_else(|| SolidError::invalid_input(OP_EVAL, "evaluation matrix too small"))
+    m.get(i)
+        .and_then(|r| r.get(j))
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(OP_EVAL, "evaluation matrix too small"))
 }
 
 /// `aDerivatives[idx] = v`; past the end of the caller's array is undefined upstream.
 fn put(out: &mut [Vec3], idx: usize, v: Vec3) -> Result<()> {
     let slot = out.get_mut(idx).ok_or_else(|| {
-        SolidError::invalid_input(OP_EVAL, "upstream writes past the end of the derivative array (bOnlyUpperHalf with unequal u and v orders)")
+        SolidError::invalid_input(
+            OP_EVAL,
+            "upstream writes past the end of the derivative array (bOnlyUpperHalf with unequal u and v orders)",
+        )
     })?;
     *slot = v;
     Ok(())
@@ -323,7 +335,12 @@ fn put(out: &mut [Vec3], idx: usize, v: Vec3) -> Result<()> {
 
 /// `aDerivatives[idx]`.
 fn get(out: &[Vec3], idx: usize) -> Result<Vec3> {
-    out.get(idx).copied().ok_or_else(|| SolidError::invalid_input(OP_EVAL, "upstream reads past the end of the derivative array"))
+    out.get(idx).copied().ok_or_else(|| {
+        SolidError::invalid_input(
+            OP_EVAL,
+            "upstream reads past the end of the derivative array",
+        )
+    })
 }
 
 /// `lHighestOffsetDeriv`: the highest total order an evaluation asks for (`None` on
@@ -381,17 +398,32 @@ impl OffsetSurface {
     /// `InvalidInput` above [`MAX_SURFACE_NESTING`] nested surface wrappers;
     /// those of [`Surface::is_periodic`] and, for [`SS_UNKNOWN`], of
     /// [`Surface::get_singularities`].
-    pub fn new(k: &Kernel, offset_distance: f64, surface: Surface, owns_surface: bool, singularities: u32) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        offset_distance: f64,
+        surface: Surface,
+        owns_surface: bool,
+        singularities: u32,
+    ) -> Result<Self> {
         check_surface_nesting(&surface, 1, OP_NEW)?;
-        let (is_periodic_on_u, is_periodic_on_v, singularities) = if let SurfaceKind::OffsetSurface(off) = surface.kind() {
-            (off.is_periodic_on_u, off.is_periodic_on_v, off.singularities)
-        } else {
-            let domain = surface.natural_uv_domain_with_nurb(k)?;
-            let u = sm_bool(surface.is_periodic(k, &domain, SurfParamType::U)?);
-            let v = sm_bool(surface.is_periodic(k, &domain, SurfParamType::V)?);
-            let s = if singularities == SS_UNKNOWN { base_singularities(k, &surface)? } else { singularities };
-            (u, v, s)
-        };
+        let (is_periodic_on_u, is_periodic_on_v, singularities) =
+            if let SurfaceKind::OffsetSurface(off) = surface.kind() {
+                (
+                    off.is_periodic_on_u,
+                    off.is_periodic_on_v,
+                    off.singularities,
+                )
+            } else {
+                let domain = surface.natural_uv_domain_with_nurb(k)?;
+                let u = sm_bool(surface.is_periodic(k, &domain, SurfParamType::U)?);
+                let v = sm_bool(surface.is_periodic(k, &domain, SurfParamType::V)?);
+                let s = if singularities == SS_UNKNOWN {
+                    base_singularities(k, &surface)?
+                } else {
+                    singularities
+                };
+                (u, v, s)
+            };
         let mut off = Self {
             offset_distance: F64Cell::new(offset_distance),
             allow_extension: false,
@@ -525,7 +557,10 @@ impl OffsetSurface {
     /// put back). Today's bodies (`point_with`, `evaluate_with`, `step_inversion_with`)
     /// only evaluate the base or the extension objects.
     fn with_extension<T>(&self, f: impl FnOnce(&mut Extension<'_>) -> T) -> T {
-        let mut ext = Extension { stored: self.extended_surface.as_deref(), made: self.pending_extension.take() };
+        let mut ext = Extension {
+            stored: self.extended_surface.as_deref(),
+            made: self.pending_extension.take(),
+        };
         let r = f(&mut ext);
         self.pending_extension.set(ext.made);
         r
@@ -552,7 +587,8 @@ impl OffsetSurface {
         // (kernel-free: a lazy analytic answers its NURB-less base's empty domain)
         let mine = self.with_current_extension(|e| e.map(Surface::natural_uv_domain_if_built));
         if theirs != mine {
-            let copy = other.with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner())));
+            let copy =
+                other.with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner())));
             self.pending_extension.set(copy);
         }
     }
@@ -570,7 +606,8 @@ impl OffsetSurface {
     /// takes the current extension) that was evaluated in its place, pending or stored:
     /// upstream evaluates this object, whose `m_pExtendedSurface` then holds it.
     pub(crate) fn take_extension_of(&mut self, other: &Self) {
-        let current = other.with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner())));
+        let current =
+            other.with_current_extension(|e| e.map(|e| Box::new(e.clone_keeping_owner())));
         *self.pending_extension.get_mut() = None;
         self.extended_surface = current;
     }
@@ -634,7 +671,11 @@ impl OffsetSurface {
     /// # Errors
     ///
     /// Those of [`Surface::knots`].
-    pub fn knots(&self, param: SurfParamType, ivl: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    pub fn knots(
+        &self,
+        param: SurfParamType,
+        ivl: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.with_current_extension(|e| match e {
             Some(e) => e.knots(param, ivl),
             None => self.surface.knots(param, ivl),
@@ -690,7 +731,10 @@ impl OffsetSurface {
         let mirror = self.surface.create_mirror_surface(k, mirror_plane)?;
         let mut off = Self::new(k, self.offset_distance.get(), mirror, true, SS_UNKNOWN)?;
         off.allow_extension = self.allow_extension;
-        if let Some(e) = self.with_current_extension(|e| e.map(|e| e.create_mirror_surface(k, mirror_plane)).transpose())? {
+        if let Some(e) = self.with_current_extension(|e| {
+            e.map(|e| e.create_mirror_surface(k, mirror_plane))
+                .transpose()
+        })? {
             off.extended_surface = Some(Box::new(e));
         }
         // This needs to be done because mirror reverses orientation of the surface.
@@ -723,7 +767,9 @@ impl OffsetSurface {
         if !(ptr::eq(a, b) || a.approx_eq(k, b)?) {
             return Ok(false);
         }
-        Ok(self.is_periodic_on_u == o.is_periodic_on_u && self.is_periodic_on_v == o.is_periodic_on_v && self.singularities == o.singularities)
+        Ok(self.is_periodic_on_u == o.is_periodic_on_u
+            && self.is_periodic_on_v == o.is_periodic_on_v
+            && self.singularities == o.singularities)
     }
 
     // ---- new surfaces ---------------------------------------------------------------------
@@ -733,7 +779,10 @@ impl OffsetSurface {
     /// a cylinder, cone, sphere or torus.
     #[must_use]
     pub fn continues_as_itself(surface: &Surface) -> bool {
-        matches!(surface.kind(), SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_))
+        matches!(
+            surface.kind(),
+            SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_)
+        )
     }
 
     /// The fork's `SmOffsetSurface::ContinueAsItself` (tangency-labs/smlib@db4a655):
@@ -748,7 +797,12 @@ impl OffsetSurface {
     ///
     /// `SM_ERR` for a surface that does not continue as itself; those of the copy, the
     /// turn and the extension.
-    pub fn continue_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2) -> Result<Surface> {
+    pub fn continue_as_itself(
+        k: &Kernel,
+        surface: &Surface,
+        lo: Point2,
+        hi: Point2,
+    ) -> Result<Surface> {
         if !Self::continues_as_itself(surface) {
             return Err(SolidError::sm_err(OP_EXTEND));
         }
@@ -757,9 +811,19 @@ impl OffsetSurface {
             return surface.copy(k);
         }
         let turn = rot_turn(revolution_of(k, surface)?.0)?;
-        let mut lo = Point2::new(smos_min(lo.x, domain.min().x), smos_min(lo.y, domain.min().y));
-        let mut hi = Point2::new(smos_max(hi.x, domain.max().x), smos_max(hi.y, domain.max().y));
-        let (rot_lo, rot_hi) = if turn.rot == 0 { (&mut lo.x, &mut hi.x) } else { (&mut lo.y, &mut hi.y) };
+        let mut lo = Point2::new(
+            smos_min(lo.x, domain.min().x),
+            smos_min(lo.y, domain.min().y),
+        );
+        let mut hi = Point2::new(
+            smos_max(hi.x, domain.max().x),
+            smos_max(hi.y, domain.max().y),
+        );
+        let (rot_lo, rot_hi) = if turn.rot == 0 {
+            (&mut lo.x, &mut hi.x)
+        } else {
+            (&mut lo.y, &mut hi.y)
+        };
         let close = *rot_hi - *rot_lo >= turn.hi - turn.lo;
         if close {
             *rot_lo = turn.lo;
@@ -774,7 +838,8 @@ impl OffsetSurface {
     /// first.
     pub(crate) fn clone_exact_bounded(&self) -> Self {
         let surface = Box::new(self.surface.clone_exact_bounded());
-        let extended_surface = self.with_current_extension(|e| e.map(|e| Box::new(e.clone_exact_bounded())));
+        let extended_surface =
+            self.with_current_extension(|e| e.map(|e| Box::new(e.clone_exact_bounded())));
         Self {
             offset_distance: F64Cell::new(self.offset_distance.get()),
             allow_extension: self.allow_extension,
@@ -804,7 +869,10 @@ impl OffsetSurface {
     /// already walked.
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
         let surface = Box::new(self.surface.clone_for_evaluation_depth(depth)?);
-        let extended_surface = self.with_current_extension(|e| e.map(|e| e.clone_for_evaluation_depth(depth).map(Box::new)).transpose())?;
+        let extended_surface = self.with_current_extension(|e| {
+            e.map(|e| e.clone_for_evaluation_depth(depth).map(Box::new))
+                .transpose()
+        })?;
         Ok(Self {
             offset_distance: F64Cell::new(self.offset_distance.get()),
             allow_extension: self.allow_extension,
@@ -826,13 +894,23 @@ impl OffsetSurface {
     /// # Errors
     ///
     /// Those of the base surface's [`Surface::copy`] and of [`OffsetSurface::new`].
-    pub fn create_offset_surface(&self, k: &Kernel, signed_offset_distance: f64) -> Result<Surface> {
+    pub fn create_offset_surface(
+        &self,
+        k: &Kernel,
+        signed_offset_distance: f64,
+    ) -> Result<Surface> {
         let surf_copy = self.surface.copy(k)?;
         let compound_dist = signed_offset_distance + self.offset_distance.get();
         if compound_dist.abs() < EFF_ZERO {
             return Ok(surf_copy);
         }
-        Ok(Surface::from(Self::new(k, compound_dist, surf_copy, true, SS_UNKNOWN)?))
+        Ok(Surface::from(Self::new(
+            k,
+            compound_dist,
+            surf_copy,
+            true,
+            SS_UNKNOWN,
+        )?))
     }
 
     /// The two halves of the offset split at `param` in `surf_param`'s direction
@@ -843,7 +921,12 @@ impl OffsetSurface {
     /// # Errors
     ///
     /// Those of the base surface's [`Surface::split_at`] and of [`OffsetSurface::new`].
-    pub fn split_at(&self, k: &Kernel, param: f64, surf_param: SurfParamType) -> Result<(Surface, Surface)> {
+    pub fn split_at(
+        &self,
+        k: &Kernel,
+        param: f64,
+        surf_param: SurfParamType,
+    ) -> Result<(Surface, Surface)> {
         let (sur_left, sur_right) = self.surface.split_at(k, param, surf_param)?;
 
         let mut left_off = Self::new(k, self.offset_distance.get(), sur_left, true, SS_UNKNOWN)?;
@@ -887,9 +970,21 @@ impl OffsetSurface {
         want: [bool; 3],
         expand_pos_boxes_by_zone_tol_3d: bool,
     ) -> Result<SurfaceBoxes> {
-        self.calculate_bounding_box_with(k, this, uv_domain, want, expand_pos_boxes_by_zone_tol_3d, |base| {
-            base.calculate_bounding_box(k, uv_domain, [true, true, true], expand_pos_boxes_by_zone_tol_3d)
-        })
+        self.calculate_bounding_box_with(
+            k,
+            this,
+            uv_domain,
+            want,
+            expand_pos_boxes_by_zone_tol_3d,
+            |base| {
+                base.calculate_bounding_box(
+                    k,
+                    uv_domain,
+                    [true, true, true],
+                    expand_pos_boxes_by_zone_tol_3d,
+                )
+            },
+        )
     }
 
     /// [`OffsetSurface::calculate_bounding_box`] with the base surface's three boxes over
@@ -949,13 +1044,20 @@ impl OffsetSurface {
         }
 
         match base_polar.state() {
-            PolarBoxState::PointWithBasis | PolarBoxState::SinglePoint | PolarBoxState::Arc | PolarBoxState::Region => {
+            PolarBoxState::PointWithBasis
+            | PolarBoxState::SinglePoint
+            | PolarBoxState::Arc
+            | PolarBoxState::Region => {
                 // offset the bounding boxes
                 let vectors = base_polar.boundary_vectors()?;
                 let pseudo_corners = base_pseudo.corners();
                 for (crn, corner) in (0u32..8).zip(pseudo_corners) {
                     if let Some(nb) = normal_box.as_mut() {
-                        let point_base = base_normal.evaluate(f64::from((crn / 4) % 2), f64::from((crn / 2) % 2), f64::from(crn % 2));
+                        let point_base = base_normal.evaluate(
+                            f64::from((crn / 4) % 2),
+                            f64::from((crn / 2) % 2),
+                            f64::from(crn % 2),
+                        );
                         for v in &vectors {
                             nb.add_point(point_base + self.offset_distance.get() * *v);
                         }
@@ -980,7 +1082,11 @@ impl OffsetSurface {
             }
         }
 
-        Ok(SurfaceBoxes { normal_box, pseudo_box, polar_box })
+        Ok(SurfaceBoxes {
+            normal_box,
+            pseudo_box,
+            polar_box,
+        })
     }
 
     // ---- evaluation -------------------------------------------------------------------------
@@ -1025,8 +1131,25 @@ impl OffsetSurface {
     /// vanishing normal; [`SolidError::InvalidInput`] where upstream writes past the
     /// derivative array or the pole step-off recursion exceeds [`MAX_STEPOFF_DEPTH`];
     /// those of the base evaluations and of the extension.
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
-        self.with_extension(|ext| self.evaluate_with(k, ext, !flags.non_zero_tangents, uv, highest_u_deriv, highest_v_deriv, flags))
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
+        self.with_extension(|ext| {
+            self.evaluate_with(
+                k,
+                ext,
+                !flags.non_zero_tangents,
+                uv,
+                highest_u_deriv,
+                highest_v_deriv,
+                flags,
+            )
+        })
     }
 
     /// [`OffsetSurface::evaluate`], storing an extension it makes.
@@ -1061,7 +1184,9 @@ impl OffsetSurface {
         highest_v_deriv: usize,
         flags: EvaluateFlags,
     ) -> Result<Vec<Vec<Vec3>>> {
-        self.with_extension(|ext| self.evaluate_with(k, ext, true, uv, highest_u_deriv, highest_v_deriv, flags))
+        self.with_extension(|ext| {
+            self.evaluate_with(k, ext, true, uv, highest_u_deriv, highest_v_deriv, flags)
+        })
     }
 
     /// [`OffsetSurface::evaluate_simple`], storing an extension it makes.
@@ -1090,7 +1215,13 @@ impl OffsetSurface {
     ///
     /// Those of the base surface's [`Surface::evaluate_normal`] and of
     /// [`base_evaluate_normal`].
-    pub fn evaluate_normal(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+    pub fn evaluate_normal(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<Vec3> {
         // see if domainPoint is within BaseSurface domain
         let domain = self.surface.natural_uv_domain_with_nurb(k)?;
         if domain.contains_point(uv, 0.0) {
@@ -1107,7 +1238,13 @@ impl OffsetSurface {
     /// # Errors
     ///
     /// Those of [`OffsetSurface::evaluate_normal`].
-    pub fn evaluate_normal_extending(&mut self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<Vec3> {
+    pub fn evaluate_normal_extending(
+        &mut self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<Vec3> {
         let domain = self.surface.natural_uv_domain_with_nurb(k)?;
         if domain.contains_point(uv, 0.0) {
             return self.surface.evaluate_normal(k, uv, u_side, v_side);
@@ -1151,7 +1288,13 @@ impl OffsetSurface {
     /// extension is allowed. Returns whether the extended surface is used, the point
     /// to evaluate and the domain upstream holds in `sDomain` (that of the surface
     /// before any new extension).
-    fn select_surface(&self, k: &Kernel, ext: &mut Extension<'_>, base: &Surface, uv: Point2) -> Result<(bool, Point2, Extent2d)> {
+    fn select_surface(
+        &self,
+        k: &Kernel,
+        ext: &mut Extension<'_>,
+        base: &Surface,
+        uv: Point2,
+    ) -> Result<(bool, Point2, Extent2d)> {
         let mut uv = uv;
         let mut use_ext = false;
 
@@ -1172,7 +1315,11 @@ impl OffsetSurface {
                 // (`fixes.offset_extension_from_base`: always the base, however the
                 // extension was made before; the extension only sets a lower bound.)
                 let from_base = k.fixes.offset_extension_from_base;
-                let original = if use_ext && !from_base { ext.current() } else { Some(base) };
+                let original = if use_ext && !from_base {
+                    ext.current()
+                } else {
+                    Some(base)
+                };
                 let original = original.ok_or_else(|| SolidError::null_pointer(OP_EXTEND))?;
                 // (kernel-free: an extension is a B-spline made from its NURB, never lazy)
                 let current = ext.current().map(Surface::natural_uv_domain_if_built);
@@ -1204,7 +1351,12 @@ impl OffsetSurface {
     fn point_with(&self, k: &Kernel, ext: &mut Extension<'_>, uv: Point2) -> Result<Point3> {
         let (base, offset_distance) = self.nested_base(OP_POINT)?;
         let (use_ext, uv, _domain) = self.select_surface(k, ext, base, uv)?;
-        let surface = if use_ext { ext.current().ok_or_else(|| SolidError::null_pointer(OP_POINT))? } else { base };
+        let surface = if use_ext {
+            ext.current()
+                .ok_or_else(|| SolidError::null_pointer(OP_POINT))?
+        } else {
+            base
+        };
 
         // Optimization for zero offset distance
         if offset_distance == 0.0 {
@@ -1241,7 +1393,17 @@ impl OffsetSurface {
             _ => return Err(SolidError::sm_err(OP_EVAL)),
         }
         let mut out = vec![Vec3::UNDEF; (hu + 1) * (hv + 1)];
-        self.plain_or_simple(k, ext, 0, do_eval_simple, uv, [hu, hv], [flags.u_side, flags.v_side], flags.only_upper_half, &mut out)?;
+        self.plain_or_simple(
+            k,
+            ext,
+            0,
+            do_eval_simple,
+            uv,
+            [hu, hv],
+            [flags.u_side, flags.v_side],
+            flags.only_upper_half,
+            &mut out,
+        )?;
         Ok(out.chunks(hv + 1).map(<[Vec3]>::to_vec).collect())
     }
 
@@ -1269,11 +1431,21 @@ impl OffsetSurface {
         // when base surface is also an offset surface
         let (base, offset_distance) = self.nested_base(OP_EVAL)?;
         let (use_ext, uv, domain) = self.select_surface(k, ext, base, cr_uv)?;
-        let surface = if use_ext { ext.current().ok_or_else(|| SolidError::null_pointer(OP_EVAL))? } else { base };
+        let surface = if use_ext {
+            ext.current()
+                .ok_or_else(|| SolidError::null_pointer(OP_EVAL))?
+        } else {
+            base
+        };
 
         // Optimization for zero offset distance
         if offset_distance == 0.0 {
-            let flags = EvaluateFlags { u_side, v_side, only_upper_half, non_zero_tangents: true };
+            let flags = EvaluateFlags {
+                u_side,
+                v_side,
+                only_upper_half,
+                non_zero_tangents: true,
+            };
             let m = if do_eval_simple {
                 surface.evaluate_simple(k, uv, hu, hv, flags)?
             } else {
@@ -1294,7 +1466,12 @@ impl OffsetSurface {
             uv,
             hb,
             hb,
-            EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false },
+            EvaluateFlags {
+                u_side: Side::Left,
+                v_side: Side::Left,
+                only_upper_half: true,
+                non_zero_tangents: false,
+            },
         )?;
         // the base derivative `i` times in u and `j` times in v (NULL upstream above hb)
         let d = |i: usize, j: usize| -> Result<Vec3> {
@@ -1320,17 +1497,41 @@ impl OffsetSurface {
         // only use approx values at poles when not doing a Simple evaluation
         if !do_eval_simple && (bu_len < tol || bv_len < tol) {
             if depth >= MAX_STEPOFF_DEPTH {
-                return Err(SolidError::invalid_input(OP_EVAL, "pole step-off recursion deeper than MAX_STEPOFF_DEPTH"));
+                return Err(SolidError::invalid_input(
+                    OP_EVAL,
+                    "pole step-off recursion deeper than MAX_STEPOFF_DEPTH",
+                ));
             }
-            let param_step = find_nonsingular_stepoff(k, surface, cr_uv, &domain, bu_len, bv_len, tol)?;
+            let param_step =
+                find_nonsingular_stepoff(k, surface, cr_uv, &domain, bu_len, bv_len, tol)?;
 
             // evaluate at the two step-off points
             let mut mat1 = [Vec3::UNDEF; MAT_LEN];
             let mut mat2 = [Vec3::UNDEF; MAT_LEN];
             let step_uv = cr_uv + param_step;
-            self.plain_or_simple(k, ext, depth + 1, do_eval_simple, step_uv, [hu, hv], [u_side, v_side], only_upper_half, &mut mat1)?;
+            self.plain_or_simple(
+                k,
+                ext,
+                depth + 1,
+                do_eval_simple,
+                step_uv,
+                [hu, hv],
+                [u_side, v_side],
+                only_upper_half,
+                &mut mat1,
+            )?;
             let step_uv = cr_uv + 2.0 * param_step;
-            self.plain_or_simple(k, ext, depth + 1, do_eval_simple, step_uv, [hu, hv], [u_side, v_side], only_upper_half, &mut mat2)?;
+            self.plain_or_simple(
+                k,
+                ext,
+                depth + 1,
+                do_eval_simple,
+                step_uv,
+                [hu, hv],
+                [u_side, v_side],
+                only_upper_half,
+                &mut mat2,
+            )?;
 
             // linear extrapolation back to the pole
             let extrapolate = |idx: usize| -> Result<Vec3> {
@@ -1394,7 +1595,9 @@ impl OffsetSurface {
         let mut n = bu.cross(bv);
         let mut l = n.length();
         if l < tol {
-            if let Some((_pnt, du, dv)) = ignored(surface.evaluate_1st_derivatives(k, uv, true, true))? {
+            if let Some((_pnt, du, dv)) =
+                ignored(surface.evaluate_1st_derivatives(k, uv, true, true))?
+            {
                 n = du.cross(dv);
                 l = n.length();
                 if !do_eval_simple {
@@ -1473,7 +1676,10 @@ impl OffsetSurface {
             put(out, 2, d(0, 2)? + offset_distance * nvv)?;
         }
         if hu >= 3 {
-            let cuuu = d(4, 0)?.cross(bv) + (3.0 * d(3, 0)?).cross(d(1, 1)?) + (3.0 * d(2, 0)?).cross(d(2, 1)?) + bu.cross(d(3, 1)?);
+            let cuuu = d(4, 0)?.cross(bv)
+                + (3.0 * d(3, 0)?).cross(d(1, 1)?)
+                + (3.0 * d(2, 0)?).cross(d(2, 1)?)
+                + bu.cross(d(3, 1)?);
             let muuu = (3.0 * cu.dot(cuu) + c.dot(cuuu) - 3.0 * mu * muu) / m_len;
             let nuuu = (cuuu - 3.0 * mu * nuu - 3.0 * muu * nu - muuu * n) / m_len;
             put(out, 3 * (hv + 1), d(3, 0)? + offset_distance * nuuu)?;
@@ -1485,8 +1691,10 @@ impl OffsetSurface {
                 + (3.0 * d(2, 1)?).cross(d(1, 1)?)
                 + (2.0 * d(2, 0)?).cross(d(1, 2)?)
                 + bu.cross(d(2, 2)?);
-            let muuv = (cuu.dot(cv) + 2.0 * cu.dot(cuv) + c.dot(cuuv) - muu * mv - 2.0 * mu * muv) / m_len;
-            let nuuv = (cuuv - mv * nuu - 2.0 * muv * nu - 2.0 * mu * nuv - muu * nv - muuv * n) / m_len;
+            let muuv =
+                (cuu.dot(cv) + 2.0 * cu.dot(cuv) + c.dot(cuuv) - muu * mv - 2.0 * mu * muv) / m_len;
+            let nuuv =
+                (cuuv - mv * nuu - 2.0 * muv * nu - 2.0 * mu * nuv - muu * nv - muuv * n) / m_len;
             put(out, 2 * (hv + 1) + 1, d(2, 1)? + offset_distance * nuuv)?;
         }
         if cond_uvv {
@@ -1497,13 +1705,18 @@ impl OffsetSurface {
                 + (3.0 * d(1, 2)?).cross(d(1, 1)?)
                 + d(2, 0)?.cross(d(0, 3)?)
                 + bu.cross(d(1, 3)?);
-            let muvv = (cvv.dot(cu) + 2.0 * cv.dot(cuv) + c.dot(cuvv) - mvv * mu - 2.0 * mv * muv) / m_len;
-            let nuvv = (cuvv - mu * nvv - 2.0 * muv * nv - 2.0 * mv * nuv - mvv * nu - muvv * n) / m_len;
+            let muvv =
+                (cvv.dot(cu) + 2.0 * cv.dot(cuv) + c.dot(cuvv) - mvv * mu - 2.0 * mv * muv) / m_len;
+            let nuvv =
+                (cuvv - mu * nvv - 2.0 * muv * nv - 2.0 * mv * nuv - mvv * nu - muvv * n) / m_len;
             put(out, (hv + 1) + 2, d(2, 1)? + offset_distance * nuvv)?;
         }
         if hv >= 3 {
             // (upstream adds Buuv where Bvvv belongs)
-            let cvvv = d(1, 3)?.cross(bv) + (3.0 * d(1, 2)?).cross(d(0, 2)?) + (3.0 * d(1, 1)?).cross(d(0, 3)?) + bu.cross(d(0, 4)?);
+            let cvvv = d(1, 3)?.cross(bv)
+                + (3.0 * d(1, 2)?).cross(d(0, 2)?)
+                + (3.0 * d(1, 1)?).cross(d(0, 3)?)
+                + bu.cross(d(0, 4)?);
             let mvvv = (3.0 * cv.dot(cvv) + c.dot(cvvv) - 3.0 * mv * mvv) / m_len;
             let nvvv = (cvvv - 3.0 * mv * nvv - 3.0 * mvv * nv - mvvv * n) / m_len;
             put(out, 3, d(2, 1)? + offset_distance * nvvv)?;
@@ -1513,7 +1726,9 @@ impl OffsetSurface {
             // replace zero first derivatives by short base tangents
             let tolerance = EFF_ZERO * (1.0 + get(out, 0)?.max_dimension());
             if hu > 0 && get(out, hv + 1)?.length_squared() < tolerance * tolerance {
-                if let Some((_pnt, du, _dv)) = ignored(surface.evaluate_1st_derivatives(k, uv, true, true))? {
+                if let Some((_pnt, du, _dv)) =
+                    ignored(surface.evaluate_1st_derivatives(k, uv, true, true))?
+                {
                     if du.length_squared() > tolerance * tolerance {
                         let du = du.unitize_or_z();
                         put(out, hv + 1, du * tolerance * 1.1)?;
@@ -1521,7 +1736,9 @@ impl OffsetSurface {
                 }
             }
             if hv > 0 && get(out, 1)?.length_squared() < tolerance * tolerance {
-                if let Some((_pnt, _du, dv)) = ignored(surface.evaluate_1st_derivatives(k, uv, true, true))? {
+                if let Some((_pnt, _du, dv)) =
+                    ignored(surface.evaluate_1st_derivatives(k, uv, true, true))?
+                {
                     if dv.length_squared() > tolerance * tolerance {
                         let dv = dv.unitize_or_z();
                         put(out, 1, dv * tolerance * 1.1)?;
@@ -1556,8 +1773,12 @@ impl OffsetSurface {
         uv_guess: Option<Point2>,
     ) -> Result<(Point2, LocationType)> {
         let offset_tol = tol_3d + self.offset_distance.get().abs();
-        let base = self.surface.step_inversion(k, anal_domain, point_on_surf, offset_tol, uv_guess);
-        self.with_extension(|ext| self.step_inversion_with(ext, base, k, anal_domain, point_on_surf, tol_3d, uv_guess))
+        let base = self
+            .surface
+            .step_inversion(k, anal_domain, point_on_surf, offset_tol, uv_guess);
+        self.with_extension(|ext| {
+            self.step_inversion_with(ext, base, k, anal_domain, point_on_surf, tol_3d, uv_guess)
+        })
     }
 
     /// [`OffsetSurface::step_inversion`], storing an extension its `EvaluatePoint` makes,
@@ -1577,10 +1798,16 @@ impl OffsetSurface {
     ) -> Result<(Point2, LocationType)> {
         let offset_tol = tol_3d + self.offset_distance.get().abs();
         let base = match self.surface.kind_mut() {
-            SurfaceKind::OffsetSurface(inner) => inner.step_inversion_extending(k, anal_domain, point_on_surf, offset_tol, uv_guess),
-            _ => self.surface.step_inversion(k, anal_domain, point_on_surf, offset_tol, uv_guess),
+            SurfaceKind::OffsetSurface(inner) => {
+                inner.step_inversion_extending(k, anal_domain, point_on_surf, offset_tol, uv_guess)
+            }
+            _ => self
+                .surface
+                .step_inversion(k, anal_domain, point_on_surf, offset_tol, uv_guess),
         };
-        let r = self.with_extension(|ext| self.step_inversion_with(ext, base, k, anal_domain, point_on_surf, tol_3d, uv_guess));
+        let r = self.with_extension(|ext| {
+            self.step_inversion_with(ext, base, k, anal_domain, point_on_surf, tol_3d, uv_guess)
+        });
         self.fold_pending_extension();
         r
     }
@@ -1652,7 +1879,11 @@ impl OffsetSurface {
     /// # Errors
     ///
     /// Those of [`OffsetSurface::swap_uv`] and of `notify`.
-    pub(crate) fn swap_uv_notifying(&mut self, k: &Kernel, notify: &mut crate::surface::surface::p2::SurfaceEditNotify<'_>) -> Result<()> {
+    pub(crate) fn swap_uv_notifying(
+        &mut self,
+        k: &Kernel,
+        notify: &mut crate::surface::surface::p2::SurfaceEditNotify<'_>,
+    ) -> Result<()> {
         self.fold_pending_extension();
         let mut swapped_extension = false;
         if let Some(e) = self.extended_surface.as_deref_mut() {
@@ -1683,14 +1914,26 @@ impl OffsetSurface {
     /// `SM_ERR` for a non-uniform scale, or when the base surface is not owned (after
     /// the distance and the extended surface were changed); those of
     /// [`Surface::transform`].
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         self.fold_pending_extension();
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
         if let Some(s) = scale {
@@ -1706,7 +1949,8 @@ impl OffsetSurface {
             e.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
         }
         if self.owns_surface {
-            self.surface.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+            self.surface
+                .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
         } else {
             // Can not transform if I do not own the surface
             return Err(SolidError::sm_err(OP_EDIT));
@@ -1834,19 +2078,27 @@ fn check_surface_nesting(surface: &Surface, depth: usize, op: &'static str) -> R
 /// `GetNaturalUVDomain` of an offset over `base` with `extended`.
 fn domain_with(base: &Surface, extended: Option<&Surface>) -> Extent2d {
     // (kernel-free: OffsetSurface::natural_uv_domain_with_nurb is the lazy-safe form)
-    extended.map_or_else(|| base.natural_uv_domain_if_built(), Surface::natural_uv_domain_if_built)
+    extended.map_or_else(
+        || base.natural_uv_domain_if_built(),
+        Surface::natural_uv_domain_if_built,
+    )
 }
 
 /// An ASCII `SmBoolean`: `0` when the extraction fails.
 fn ascii_bool(db: &mut DatabaseReader) -> i32 {
-    let v = db.in_stream_mut().and_then(InputStream::extract_int).unwrap_or(0);
+    let v = db
+        .in_stream_mut()
+        .and_then(InputStream::extract_int)
+        .unwrap_or(0);
     db.go_to_next_line();
     v
 }
 
 /// A surface type header (`ReadType`).
 fn read_surface_type(db: &mut DatabaseReader) -> Result<i64> {
-    db.read_type(false)?.type_code.ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))
+    db.read_type(false)?
+        .type_code
+        .ok_or_else(|| SolidError::invalid_input(OP_READ, "surface type not read"))
 }
 
 /// The body of [`OffsetSurface::read_from_db`].
@@ -1854,22 +2106,26 @@ fn read_body(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Offset
     let ascii = db.file_type() == FileType::Ascii;
 
     // read the members
-    let (offset_distance, allow_extension, is_periodic_on_u, is_periodic_on_v, has_extended) = if ascii {
-        let d = db.in_stream_mut().and_then(InputStream::extract_double).unwrap_or(0.0);
-        db.go_to_next_line();
-        let allow = ascii_bool(db);
-        let pu = ascii_bool(db);
-        let pv = ascii_bool(db);
-        let has_ext = ascii_bool(db);
-        (d, allow, pu, pv, has_ext)
-    } else {
-        let d = db.read_double()?;
-        let allow = db.read_boolean()?;
-        let pu = db.read_boolean()?;
-        let pv = db.read_boolean()?;
-        let has_ext = db.read_boolean()?;
-        (d, allow, pu, pv, has_ext)
-    };
+    let (offset_distance, allow_extension, is_periodic_on_u, is_periodic_on_v, has_extended) =
+        if ascii {
+            let d = db
+                .in_stream_mut()
+                .and_then(InputStream::extract_double)
+                .unwrap_or(0.0);
+            db.go_to_next_line();
+            let allow = ascii_bool(db);
+            let pu = ascii_bool(db);
+            let pv = ascii_bool(db);
+            let has_ext = ascii_bool(db);
+            (d, allow, pu, pv, has_ext)
+        } else {
+            let d = db.read_double()?;
+            let allow = db.read_boolean()?;
+            let pu = db.read_boolean()?;
+            let pv = db.read_boolean()?;
+            let has_ext = db.read_boolean()?;
+            (d, allow, pu, pv, has_ext)
+        };
 
     // base surface
     if ascii {
@@ -1884,7 +2140,12 @@ fn read_body(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Offset
     }
     let extended_surface = if has_extended != 0 {
         let extended_type = read_surface_type(db)?;
-        Some(Box::new(Surface::read_from_db(k, extended_type, db, version)?))
+        Some(Box::new(Surface::read_from_db(
+            k,
+            extended_type,
+            db,
+            version,
+        )?))
     } else {
         None
     };
@@ -1948,7 +2209,12 @@ fn extend_toward(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Surface> {
         Err(_) => return Err(SolidError::sm_err(OP_EXTEND)),
         Ok(_) => {}
     }
-    let ext = esur.ok_or_else(|| SolidError::invalid_input(OP_EXTEND, "no extension made (upstream reads an empty NURB)"))?;
+    let ext = esur.ok_or_else(|| {
+        SolidError::invalid_input(
+            OP_EXTEND,
+            "no extension made (upstream reads an empty NURB)",
+        )
+    })?;
     Ok(Surface::from(BSplineSurface::from_gw_nurb(&ext.surface)))
 }
 
@@ -1977,7 +2243,10 @@ fn gt(a: f64, b: f64) -> bool {
 
 /// `a <= b` (false for a `NaN` operand).
 fn le(a: f64, b: f64) -> bool {
-    matches!(a.partial_cmp(&b), Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal))
+    matches!(
+        a.partial_cmp(&b),
+        Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+    )
 }
 
 /// A control point and its weight (the fork's `sm_CPt`).
@@ -2004,8 +2273,14 @@ fn arc_spans(e: WeightedPoint, o: Point3, a: Vec3, n: usize, angle: f64) -> Vec<
     let mut out = Vec::new();
     for k in 1..=n {
         let mid = turn_about(e.p, o, a, (k as f64 - 0.5) * angle);
-        out.push(WeightedPoint { p: foot + (mid - foot) * (1.0 / c), w: e.w * c });
-        out.push(WeightedPoint { p: turn_about(e.p, o, a, k as f64 * angle), w: e.w });
+        out.push(WeightedPoint {
+            p: foot + (mid - foot) * (1.0 / c),
+            w: e.w * c,
+        });
+        out.push(WeightedPoint {
+            p: turn_about(e.p, o, a, k as f64 * angle),
+            w: e.w,
+        });
     }
     out
 }
@@ -2061,11 +2336,19 @@ enum Generator {
 /// The surface of revolution of a cylinder, cone, sphere or torus (its NURB made), or of a
 /// surface of revolution whose generator is a circle ([`generator_is_circle`]), and how
 /// its generator continues.
-fn revolution_of<'a>(k: &Kernel, surface: &'a Surface) -> Result<(&'a SurfOfRevolution, Generator)> {
+fn revolution_of<'a>(
+    k: &Kernel,
+    surface: &'a Surface,
+) -> Result<(&'a SurfOfRevolution, Generator)> {
     match surface.kind_with_nurb(k)? {
         SurfaceKind::Cone(c) => Ok((c.rev(), Generator::Line)),
         SurfaceKind::Sphere(s) => Ok((s.base(), Generator::Sphere)),
-        SurfaceKind::Torus(t) => Ok((t.base(), Generator::Torus { major: t.major_radius() })),
+        SurfaceKind::Torus(t) => Ok((
+            t.base(),
+            Generator::Torus {
+                major: t.major_radius(),
+            },
+        )),
         SurfaceKind::SurfOfRevolution(r) => match generator_is_circle(r) {
             Some((centre, angle)) => Ok((r, Generator::Circle { centre, angle })),
             None => Err(SolidError::sm_err(OP_EXTEND)),
@@ -2093,7 +2376,9 @@ pub(crate) fn extends_as_itself(k: &Kernel, surface: &Surface) -> bool {
 /// it: the extension ([`extend_from_base`]), the face a round rolls on and the drop that seeds a
 /// rail end all ask this.
 pub(crate) fn offset_continues_as_itself(k: &Kernel, surface: &Surface) -> bool {
-    k.fixes.offset_extension_from_base && k.fixes.offset_extension_as_itself && extends_as_itself(k, surface)
+    k.fixes.offset_extension_from_base
+        && k.fixes.offset_extension_as_itself
+        && extends_as_itself(k, surface)
 }
 
 /// The fork's `sm_GeneratorIsCircle` (tangency-labs/smlib@43fd6b6): whether a surface of
@@ -2107,14 +2392,20 @@ pub(crate) fn offset_continues_as_itself(k: &Kernel, surface: &Surface) -> bool 
 fn generator_is_circle(rev: &SurfOfRevolution) -> Option<(Point3, f64)> {
     let turn = rot_turn(rev).ok()?;
     let l_gen = 1 - turn.rot;
-    let e_gen = if l_gen == 0 { SurfParamType::U } else { SurfParamType::V };
+    let e_gen = if l_gen == 0 {
+        SurfParamType::U
+    } else {
+        SurfParamType::V
+    };
     let b = rev.base();
     if b.degree(e_gen) != 2 {
         return None;
     }
     let net = b.control_point_net().ok()?;
     let (num_u, num_v) = (net.u_count, net.v_count);
-    if net.points.len() != num_u * num_v || (!net.weights.is_empty() && net.weights.len() != net.points.len()) {
+    if net.points.len() != num_u * num_v
+        || (!net.weights.is_empty() && net.weights.len() != net.points.len())
+    {
         return None;
     }
     let (knots, mults) = b.knots(e_gen, None).ok()?;
@@ -2136,7 +2427,11 @@ fn generator_is_circle(rev: &SurfOfRevolution) -> Option<(Point3, f64)> {
         let (i, j) = if l_gen == 0 { (g, 0) } else { (0, g) };
         let idx = i * num_v + j;
         let p = net.points.get(idx).copied()?;
-        let w = if net.weights.is_empty() { 1.0 } else { net.weights.get(idx).copied()? };
+        let w = if net.weights.is_empty() {
+            1.0
+        } else {
+            net.weights.get(idx).copied()?
+        };
         Some(WeightedPoint { p, w })
     };
     let mut centre = Point3::default();
@@ -2147,7 +2442,8 @@ fn generator_is_circle(rev: &SurfOfRevolution) -> Option<(Point3, f64)> {
         let la = (m.p - a.p).length();
         let lb = (b.p - m.p).length();
         let tol = 1.0e-9 * (1.0 + la + lb);
-        if !gt(a.w, 0.0) || !gt(b.w, 0.0) || !gt(m.w, 0.0) || !gt(la, tol) || (la - lb).abs() > tol {
+        if !gt(a.w, 0.0) || !gt(b.w, 0.0) || !gt(m.w, 0.0) || !gt(la, tol) || (la - lb).abs() > tol
+        {
             return None;
         }
         let cos = m.w / (a.w * b.w).sqrt();
@@ -2171,7 +2467,9 @@ fn generator_is_circle(rev: &SurfOfRevolution) -> Option<(Point3, f64)> {
         if sp == 0 {
             centre = c;
             radius = r;
-        } else if c.distance(centre) > 1.0e-9 * (1.0 + radius) || (r - radius).abs() > 1.0e-9 * (1.0 + radius) {
+        } else if c.distance(centre) > 1.0e-9 * (1.0 + radius)
+            || (r - radius).abs() > 1.0e-9 * (1.0 + radius)
+        {
             return None;
         }
         angle += 2.0 * half;
@@ -2193,7 +2491,11 @@ fn generator_is_circle(rev: &SurfOfRevolution) -> Option<(Point3, f64)> {
 fn rot_turn(rev: &SurfOfRevolution) -> Result<RotTurn> {
     // GetRotateParamExtent
     let domain = rev.base().natural_uv_domain();
-    let (ivl, rot) = if rev.swap_uv() { (domain.v_interval(), 1) } else { (domain.u_interval(), 0) };
+    let (ivl, rot) = if rev.swap_uv() {
+        (domain.v_interval(), 1)
+    } else {
+        (domain.u_interval(), 0)
+    };
     let arc = (rev.end_angle_deg() - rev.start_angle_deg()) * (PI / 180.0);
     let length = ivl.max() - ivl.min();
     if !gt(arc, 0.0) || !le(arc, 2.0 * PI) || !gt(length, 0.0) {
@@ -2201,9 +2503,20 @@ fn rot_turn(rev: &SurfOfRevolution) -> Result<RotTurn> {
     }
     let half_gap = PI - 0.5 * arc;
     let close = (half_gap / (0.5 * PI)).ceil() as usize;
-    let angle = if close > 0 { half_gap / close as f64 } else { 0.5 * PI };
+    let angle = if close > 0 {
+        half_gap / close as f64
+    } else {
+        0.5 * PI
+    };
     let span = length / arc * angle;
-    Ok(RotTurn { rot, angle, span, close, lo: ivl.min() + -(close as f64 * span), hi: ivl.max() + (close as f64 * span) })
+    Ok(RotTurn {
+        rot,
+        angle,
+        span,
+        close,
+        lo: ivl.min() + -(close as f64 * span),
+        hi: ivl.max() + (close as f64 * span),
+    })
 }
 
 /// One NURB direction of [`extend_as_itself`]: its degree, distinct knots and their
@@ -2286,7 +2599,10 @@ fn as_itself_spans(span: f64, from: f64, goal: f64, sign: f64, knots: &mut Vec<f
 
 /// The point `i` of row `r` of the net `g` (`SM_ERR` past its end; never reached).
 fn net_at(g: &[Vec<WeightedPoint>], r: usize, i: usize) -> Result<WeightedPoint> {
-    g.get(r).and_then(|row| row.get(i)).copied().ok_or_else(|| SolidError::sm_err(OP_EXTEND))
+    g.get(r)
+        .and_then(|row| row.get(i))
+        .copied()
+        .ok_or_else(|| SolidError::sm_err(OP_EXTEND))
 }
 
 /// The fork's `sm_ExtendAsItself` (`fixes.offset_extension_as_itself`, WR-633 and WR-650;
@@ -2312,7 +2628,13 @@ fn net_at(g: &[Vec<WeightedPoint>], r: usize, i: usize) -> Result<WeightedPoint>
 /// vector of an unexpected shape or degree, a degenerate axis or circle, a non-positive
 /// weight, or more than [`AS_ITSELF_MAX_SPANS`] spans at one end; those of the NURB
 /// queries and of [`BSplineSurface::create_canonical`].
-fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close_turn: bool) -> Result<Surface> {
+fn extend_as_itself(
+    k: &Kernel,
+    surface: &Surface,
+    lo: Point2,
+    hi: Point2,
+    close_turn: bool,
+) -> Result<Surface> {
     let err = || SolidError::sm_err(OP_EXTEND);
     let (rev, generator) = revolution_of(k, surface)?;
     let gen_circle = !matches!(generator, Generator::Line);
@@ -2323,31 +2645,62 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
     // The net as g[r][i]: r along the rotation, i along the generator.
     let net = b.control_point_net()?;
     let (num_u, num_v) = (net.u_count, net.v_count);
-    if num_u < 2 || num_v < 2 || net.points.len() != num_u * num_v || (!net.weights.is_empty() && net.weights.len() != net.points.len()) {
+    if num_u < 2
+        || num_v < 2
+        || net.points.len() != num_u * num_v
+        || (!net.weights.is_empty() && net.weights.len() != net.points.len())
+    {
         return Err(err());
     }
-    let (num_rot, num_gen) = if l_rot == 0 { (num_u, num_v) } else { (num_v, num_u) };
+    let (num_rot, num_gen) = if l_rot == 0 {
+        (num_u, num_v)
+    } else {
+        (num_v, num_u)
+    };
     let mut g: Vec<Vec<WeightedPoint>> = Vec::new();
     for r in 0..num_rot {
         let mut row = Vec::new();
         for i in 0..num_gen {
-            let at = if l_rot == 0 { r * num_v + i } else { i * num_v + r };
+            let at = if l_rot == 0 {
+                r * num_v + i
+            } else {
+                i * num_v + r
+            };
             let p = net.points.get(at).copied().ok_or_else(err)?;
-            let w = if net.weights.is_empty() { 1.0 } else { net.weights.get(at).copied().ok_or_else(err)? };
+            let w = if net.weights.is_empty() {
+                1.0
+            } else {
+                net.weights.get(at).copied().ok_or_else(err)?
+            };
             row.push(WeightedPoint { p, w });
         }
         g.push(row);
     }
     let (knots_u, mults_u) = b.knots(SurfParamType::U, None)?;
     let (knots_v, mults_v) = b.knots(SurfParamType::V, None)?;
-    let mut dir_u = AsItselfDir { deg: b.degree(SurfParamType::U), knots: knots_u, mults: mults_u };
-    let mut dir_v = AsItselfDir { deg: b.degree(SurfParamType::V), knots: knots_v, mults: mults_v };
+    let mut dir_u = AsItselfDir {
+        deg: b.degree(SurfParamType::U),
+        knots: knots_u,
+        mults: mults_u,
+    };
+    let mut dir_v = AsItselfDir {
+        deg: b.degree(SurfParamType::V),
+        knots: knots_v,
+        mults: mults_v,
+    };
     for d in [&dir_u, &dir_v] {
-        if d.knots.len() < 2 || d.mults.first() != Some(&(d.deg + 1)) || d.mults.last() != Some(&(d.deg + 1)) {
+        if d.knots.len() < 2
+            || d.mults.first() != Some(&(d.deg + 1))
+            || d.mults.last() != Some(&(d.deg + 1))
+        {
             return Err(err());
         }
     }
-    let (rot, gen) = if l_rot == 0 { (&mut dir_u, &mut dir_v) } else { (&mut dir_v, &mut dir_u) };
+    let (rot, gen) = if l_rot == 0 {
+        (&mut dir_u, &mut dir_v)
+    } else {
+        (&mut dir_v, &mut dir_u)
+    };
     // Circles are rational quadratics; a cone's generator is a line.
     if rot.deg != 2 || gen.deg != if gen_circle { 2 } else { 1 } {
         return Err(err());
@@ -2361,7 +2714,11 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
         Generator::Circle { angle, .. } => angle,
         _ => rev.step_uv_domain().size().y * deg_to_rad,
     };
-    let (rot_lo, rot_hi, gen_lo, gen_hi) = if l_rot == 0 { (lo.x, hi.x, lo.y, hi.y) } else { (lo.y, hi.y, lo.x, hi.x) };
+    let (rot_lo, rot_hi, gen_lo, gen_hi) = if l_rot == 0 {
+        (lo.x, hi.x, lo.y, hi.y)
+    } else {
+        (lo.y, hi.y, lo.x, hi.x)
+    };
     // the base domain's
     let gen_length = gen.back() - gen.front();
 
@@ -2374,14 +2731,24 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
             continue;
         }
         let lg = g.first().map_or(0, Vec::len);
-        let (i_end, i_in) = if high { (lg.saturating_sub(1), lg.saturating_sub(2)) } else { (0, 1) };
+        let (i_end, i_in) = if high {
+            (lg.saturating_sub(1), lg.saturating_sub(2))
+        } else {
+            (0, 1)
+        };
         let mut new_knots = Vec::new();
         let mut new: Vec<Vec<WeightedPoint>> = Vec::new(); // per column, outward
         if gen_circle {
             if !gt(gen_angle, 0.0) {
                 return Err(err());
             }
-            as_itself_spans(gen_length / gen_angle * (0.5 * PI), from, goal, sign, &mut new_knots)?;
+            as_itself_spans(
+                gen_length / gen_angle * (0.5 * PI),
+                from,
+                goal,
+                sign,
+                &mut new_knots,
+            )?;
             // The generator's circle: about the sphere's centre, or the torus's tube
             // centre in the first column's meridian plane.
             let end = net_at(&g, 0, i_end)?;
@@ -2398,7 +2765,10 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
             }
             // turning outward: from the inner control point through the end
             let inner = net_at(&g, 0, i_in)?;
-            let axis = (end.p - centre).cross(end.p - inner.p).unitize().map_err(|_| err())?;
+            let axis = (end.p - centre)
+                .cross(end.p - inner.p)
+                .unitize()
+                .map_err(|_| err())?;
             let first = arc_spans(end, centre, axis, new_knots.len(), 0.5 * PI);
             // Every other column is the first turned about the axis and scaled from it:
             // read off the generator point farthest from the axis.
@@ -2429,14 +2799,21 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
                     .map(|c| {
                         let sr = radial(c.p, o, z);
                         let along = c.p - sr;
-                        WeightedPoint { p: turn_about(along + sr * scale, along, z, angle), w: c.w * dw }
+                        WeightedPoint {
+                            p: turn_about(along + sr * scale, along, z, angle),
+                            w: c.w * dw,
+                        }
                     })
                     .collect();
                 new.push(column);
             }
         } else {
             // a line: the last span's homogeneous control points carried on to the goal
-            let last = if high { gen.back() - gen.at(gen.knots.len().saturating_sub(2)) } else { gen.at(1) - gen.front() };
+            let last = if high {
+                gen.back() - gen.at(gen.knots.len().saturating_sub(2))
+            } else {
+                gen.at(1) - gen.front()
+            };
             if !gt(last, 0.0) {
                 return Err(err());
             }
@@ -2448,7 +2825,10 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
                 if !gt(w, 0.0) {
                     return Err(err());
                 }
-                new.push(vec![WeightedPoint { p: (a.p * a.w + (a.p * a.w - b.p * b.w) * f) * (1.0 / w), w }]);
+                new.push(vec![WeightedPoint {
+                    p: (a.p * a.w + (a.p * a.w - b.p * b.w) * f) * (1.0 / w),
+                    w,
+                }]);
             }
         }
         for (row, add) in g.iter_mut().zip(new) {
@@ -2482,7 +2862,11 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
             continue;
         }
         let lr = g.len();
-        let (r_end, r_in) = if high { (lr.saturating_sub(1), lr.saturating_sub(2)) } else { (0, 1) };
+        let (r_end, r_in) = if high {
+            (lr.saturating_sub(1), lr.saturating_sub(2))
+        } else {
+            (0, 1)
+        };
         let end_row = g.get(r_end).cloned().ok_or_else(err)?;
         // turning outward, read off the row farthest from the axis
         let (mut i_ref, mut d_ref) = (0, -1.0);
@@ -2516,12 +2900,20 @@ fn extend_as_itself(k: &Kernel, surface: &Surface, lo: Point2, hi: Point2, close
     }
 
     // The extended net, i along u and j along v.
-    let (new_u, new_v) = if l_rot == 0 { (g.len(), g.first().map_or(0, Vec::len)) } else { (g.first().map_or(0, Vec::len), g.len()) };
+    let (new_u, new_v) = if l_rot == 0 {
+        (g.len(), g.first().map_or(0, Vec::len))
+    } else {
+        (g.first().map_or(0, Vec::len), g.len())
+    };
     let mut points = Vec::new();
     let mut weights = Vec::new();
     for i in 0..new_u {
         for j in 0..new_v {
-            let c = if l_rot == 0 { net_at(&g, i, j)? } else { net_at(&g, j, i)? };
+            let c = if l_rot == 0 {
+                net_at(&g, i, j)?
+            } else {
+                net_at(&g, j, i)?
+            };
             points.push(c.p);
             weights.push(c.w);
         }
@@ -2580,8 +2972,16 @@ fn extend_from_base(
     let mut can_close = false;
     if as_itself {
         turn = rot_turn(revolution_of(k, base)?.0)?;
-        let periodic_rot = if turn.rot == 0 { periodic[0] } else { periodic[1] };
-        let singular = if turn.rot == 0 { SS_UMIN | SS_UMAX } else { SS_VMIN | SS_VMAX };
+        let periodic_rot = if turn.rot == 0 {
+            periodic[0]
+        } else {
+            periodic[1]
+        };
+        let singular = if turn.rot == 0 {
+            SS_UMIN | SS_UMAX
+        } else {
+            SS_VMIN | SS_VMAX
+        };
         can_close = !periodic_rot && (singularities & singular) == 0;
     }
     let turn_ivl = Extent1d::from_min_max(turn.lo, turn.hi);
@@ -2640,11 +3040,24 @@ fn extend_from_base(
     // toward the low corner from the base, then the result toward the high corner (a side
     // that does not grow keeps its middle coordinate)
     let mid = domain.mid();
-    let low_uv = Point2::new(if lo.x < dmin.x { lo.x } else { mid.x }, if lo.y < dmin.y { lo.y } else { mid.y });
-    let high_uv = Point2::new(if hi.x > dmax.x { hi.x } else { mid.x }, if hi.y > dmax.y { hi.y } else { mid.y });
-    let low = if domain.contains_point(low_uv, 0.0) { None } else { Some(extend_toward(k, base, low_uv)?) };
+    let low_uv = Point2::new(
+        if lo.x < dmin.x { lo.x } else { mid.x },
+        if lo.y < dmin.y { lo.y } else { mid.y },
+    );
+    let high_uv = Point2::new(
+        if hi.x > dmax.x { hi.x } else { mid.x },
+        if hi.y > dmax.y { hi.y } else { mid.y },
+    );
+    let low = if domain.contains_point(low_uv, 0.0) {
+        None
+    } else {
+        Some(extend_toward(k, base, low_uv)?)
+    };
     let from = low.as_ref().unwrap_or(base);
-    if from.natural_uv_domain_with_nurb(k)?.contains_point(high_uv, 0.0) {
+    if from
+        .natural_uv_domain_with_nurb(k)?
+        .contains_point(high_uv, 0.0)
+    {
         return Ok(low);
     }
     Ok(Some(extend_toward(k, from, high_uv)?))
@@ -2740,16 +3153,24 @@ fn extend_surface(
         if e.is_unported_or_cancelled() {
             return Err(e);
         }
-        let second = eval_pt_derivs_unbounded(&sur, uv.x, uv.y, 0, ExtendContinuity::G1R, &mut esur);
+        let second =
+            eval_pt_derivs_unbounded(&sur, uv.x, uv.y, 0, ExtendContinuity::G1R, &mut esur);
         match second {
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(_) => return Err(SolidError::sm_err(OP_EXTEND)),
             Ok(_) => {}
         }
     }
-    let ext = esur.ok_or_else(|| SolidError::invalid_input(OP_EXTEND, "no extension made (upstream reads an empty NURB)"))?;
+    let ext = esur.ok_or_else(|| {
+        SolidError::invalid_input(
+            OP_EXTEND,
+            "no extension made (upstream reads an empty NURB)",
+        )
+    })?;
     // (upstream warns when the new domain is more than 20 times the old size)
-    Ok(Some(Surface::from(BSplineSurface::from_gw_nurb(&ext.surface))))
+    Ok(Some(Surface::from(BSplineSurface::from_gw_nurb(
+        &ext.surface,
+    ))))
 }
 
 /// `sm_FindNonsingularStepoff`: at a pole of `surface` (a first derivative shorter than
@@ -2760,26 +3181,52 @@ fn extend_surface(
 /// # Errors
 ///
 /// `SM_ERR` when no step works; those of the base `EvaluateSimple`.
-fn find_nonsingular_stepoff(k: &Kernel, surface: &Surface, uv: Point2, domain: &Extent2d, bu_len: f64, bv_len: f64, tol: f64) -> Result<Vec2> {
+fn find_nonsingular_stepoff(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    domain: &Extent2d,
+    bu_len: f64,
+    bv_len: f64,
+    tol: f64,
+) -> Result<Vec2> {
     let u_is_degen = bu_len < bv_len;
     let mid_param = domain.mid();
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: false,
+    };
     // the base derivative a good step must lengthen (Su when u is degenerate)
-    let long_enough = |m: &[Vec<Vec3>]| -> Result<bool> { Ok(if u_is_degen { at(m, 1, 0)?.length() > tol } else { at(m, 0, 1)?.length() > tol }) };
+    let long_enough = |m: &[Vec<Vec3>]| -> Result<bool> {
+        Ok(if u_is_degen {
+            at(m, 1, 0)?.length() > tol
+        } else {
+            at(m, 0, 1)?.length() > tol
+        })
+    };
 
     // Loop three times, increasing stepoff size: .001, .01, .1.
     let mut step_size = 0.001;
     while step_size < 0.2 {
         // The usual: a pole, step in the other direction.
-        let mut param_step =
-            if u_is_degen { Vec2::new(0.0, (mid_param.y - uv.y) * step_size) } else { Vec2::new((mid_param.x - uv.x) * step_size, 0.0) };
+        let mut param_step = if u_is_degen {
+            Vec2::new(0.0, (mid_param.y - uv.y) * step_size)
+        } else {
+            Vec2::new((mid_param.x - uv.x) * step_size, 0.0)
+        };
         let m = surface.evaluate_simple(k, uv + param_step, 1, 1, flags)?;
         if long_enough(&m)? {
             return Ok(param_step);
         }
 
         // The usual direction didn't work.  Try the other.
-        param_step = if u_is_degen { Vec2::new((mid_param.x - uv.x) * step_size, 0.0) } else { Vec2::new(0.0, (mid_param.y - uv.y) * step_size) };
+        param_step = if u_is_degen {
+            Vec2::new((mid_param.x - uv.x) * step_size, 0.0)
+        } else {
+            Vec2::new(0.0, (mid_param.y - uv.y) * step_size)
+        };
         let m = surface.evaluate_simple(k, uv + param_step, 1, 1, flags)?;
         if long_enough(&m)? {
             return Ok(param_step);
@@ -2827,11 +3274,23 @@ impl<'a> OffsetEval<'a> {
 }
 
 impl SurfaceEvaluate for OffsetEval<'_> {
-    fn local_point_solve_minimize(&self, k: &Kernel, domain: &Extent2d, point: Point3, guess: Point2) -> Result<(bool, f64, Point2)> {
+    fn local_point_solve_minimize(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        point: Point3,
+        guess: Point2,
+    ) -> Result<(bool, f64, Point2)> {
         self.on_snapshot(|s| s.local_point_solve_minimize(k, domain, point, guess))
     }
 
-    fn drop_point_minimize(&self, k: &Kernel, point: Point3, domain: &Extent2d, guess: Option<Point2>) -> Result<Option<(Point2, f64)>> {
+    fn drop_point_minimize(
+        &self,
+        k: &Kernel,
+        point: Point3,
+        domain: &Extent2d,
+        guess: Option<Point2>,
+    ) -> Result<Option<(Point2, f64)>> {
         self.on_snapshot(|s| s.drop_point_minimize(k, point, domain, guess))
     }
 
@@ -2859,8 +3318,25 @@ impl SurfaceEvaluate for OffsetEval<'_> {
         })
     }
 
-    fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, flags: EvaluateFlags) -> Result<Vec<Vec<Vec3>>> {
-        self.with_extension(|ext| self.off.evaluate_with(k, ext, !flags.non_zero_tangents, uv, highest_u_deriv, highest_v_deriv, flags))
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        flags: EvaluateFlags,
+    ) -> Result<Vec<Vec<Vec3>>> {
+        self.with_extension(|ext| {
+            self.off.evaluate_with(
+                k,
+                ext,
+                !flags.non_zero_tangents,
+                uv,
+                highest_u_deriv,
+                highest_v_deriv,
+                flags,
+            )
+        })
     }
 
     fn evaluate_point(&self, k: &Kernel, uv: Point2) -> Result<Point3> {
@@ -2871,7 +3347,12 @@ impl SurfaceEvaluate for OffsetEval<'_> {
         self.off.approx_eq(k, &Surface::from(other.off.clone()))
     }
 
-    fn knots(&self, k: &Kernel, param: SurfParamType, ivl: Option<&Extent1d>) -> Result<(Vec<f64>, Vec<usize>)> {
+    fn knots(
+        &self,
+        k: &Kernel,
+        param: SurfParamType,
+        ivl: Option<&Extent1d>,
+    ) -> Result<(Vec<f64>, Vec<usize>)> {
         self.with_extension(|ext| match ext.current() {
             Some(e) => e.knots_with_nurb(k, param, ivl),
             None => self.off.surface.knots_with_nurb(k, param, ivl),
@@ -2910,7 +3391,12 @@ mod tests {
     }
 
     fn flags(non_zero_tangents: bool, only_upper_half: bool) -> EvaluateFlags {
-        EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half, non_zero_tangents }
+        EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half,
+            non_zero_tangents,
+        }
     }
 
     fn offset(d: f64) -> OffsetSurface {
@@ -2924,7 +3410,9 @@ mod tests {
         let off = offset(2.0);
         let p = off.evaluate_point(k, Point2::new(0.25, 0.5)).unwrap();
         assert_eq!(p, Vec3::new(0.25, 0.5, 2.0));
-        let d = off.evaluate(k, Point2::new(0.25, 0.5), 1, 1, flags(true, false)).unwrap();
+        let d = off
+            .evaluate(k, Point2::new(0.25, 0.5), 1, 1, flags(true, false))
+            .unwrap();
         assert_eq!(d[0][0], Vec3::new(0.25, 0.5, 2.0));
         assert_eq!(d[1][0], Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(d[0][1], Vec3::new(0.0, 1.0, 0.0));
@@ -2935,7 +3423,9 @@ mod tests {
     fn too_many_derivatives_and_clamping() {
         let k = &Kernel::default();
         let off = offset(-1.0);
-        assert!(off.evaluate(k, Point2::new(0.5, 0.5), 2, 2, flags(true, false)).is_err());
+        assert!(off
+            .evaluate(k, Point2::new(0.5, 0.5), 2, 2, flags(true, false))
+            .is_err());
         // outside the domain without extension: clamped
         let p = off.evaluate_point(k, Point2::new(2.0, -1.0)).unwrap();
         assert_eq!(p, Vec3::new(1.0, 0.0, -1.0));
@@ -2966,22 +3456,42 @@ mod tests {
         let k = Kernel::default();
         let mut surface = plane();
         for _ in 0..MAX_SURFACE_NESTING {
-            surface = OffsetSurface::new(&k, 1.0, surface, true, 0).unwrap().into();
+            surface = OffsetSurface::new(&k, 1.0, surface, true, 0)
+                .unwrap()
+                .into();
         }
-        assert_eq!(surface.natural_uv_domain_if_built(), plane().natural_uv_domain_if_built());
+        assert_eq!(
+            surface.natural_uv_domain_if_built(),
+            plane().natural_uv_domain_if_built()
+        );
         let copy = surface.clone();
-        assert!(matches!(OffsetSurface::new(&k, 1.0, surface, true, 0), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(crate::surface::surface::p1::StepSurface::new(copy, true), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            OffsetSurface::new(&k, 1.0, surface, true, 0),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            crate::surface::surface::p1::StepSurface::new(copy, true),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     fn face_owned(s: Surface) -> Surface {
         let mut s = s;
-        s.set_owner(Some(ObjectRef { type_code: crate::geom::assert_array::labels::FACE_TYPE, key: ObjectKey(0) }));
+        s.set_owner(Some(ObjectRef {
+            type_code: crate::geom::assert_array::labels::FACE_TYPE,
+            key: ObjectKey(0),
+        }));
         s
     }
 
     fn is_face_tolerance<T>(r: &Result<T>) -> bool {
-        matches!(r, Err(SolidError::Unported { unit: "topology.face_p2", .. }))
+        matches!(
+            r,
+            Err(SolidError::Unported {
+                unit: "topology.face_p2",
+                ..
+            })
+        )
     }
 
     /// A face-owned offset asks its face for the box expansion (through the base's
@@ -2992,20 +3502,39 @@ mod tests {
         let k = Kernel::default();
         let dom = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let off = face_owned(Surface::from(offset(2.0)));
-        assert!(is_face_tolerance(&off.calculate_bounding_box(&k, &dom, [true, false, false], true)));
-        assert!(is_face_tolerance(&off.calculate_bounding_box(&k, &dom, [false, false, true], true)));
+        assert!(is_face_tolerance(&off.calculate_bounding_box(
+            &k,
+            &dom,
+            [true, false, false],
+            true
+        )));
+        assert!(is_face_tolerance(&off.calculate_bounding_box(
+            &k,
+            &dom,
+            [false, false, true],
+            true
+        )));
         // no expansion, no tolerance: the box is computed
         assert!(off.is_planar(&k, 1e-6).is_ok());
-        assert!(off.calculate_bounding_box(&k, &dom, [true, true, true], false).is_ok());
+        assert!(off
+            .calculate_bounding_box(&k, &dom, [true, true, true], false)
+            .is_ok());
 
         // a nested offset passes the face down to its base
         let nested = OffsetSurface::new(&k, 1.0, Surface::from(offset(2.0)), true, 0).unwrap();
         let nested = face_owned(Surface::from(nested));
-        assert!(is_face_tolerance(&nested.calculate_bounding_box(&k, &dom, [true, false, false], true)));
+        assert!(is_face_tolerance(&nested.calculate_bounding_box(
+            &k,
+            &dom,
+            [true, false, false],
+            true
+        )));
 
         // without a face the base's default expansion is used
         let free = Surface::from(offset(2.0));
-        assert!(free.calculate_bounding_box(&k, &dom, [true, true, true], true).is_ok());
+        assert!(free
+            .calculate_bounding_box(&k, &dom, [true, true, true], true)
+            .is_ok());
     }
 
     fn base_of(s: &Surface) -> &Surface {
@@ -3022,7 +3551,10 @@ mod tests {
     fn owned_base_follows_the_owner_chain() {
         use crate::surface::surface::p1::zone_tol_3d;
         let k = Kernel::default();
-        let face = ObjectRef { type_code: crate::geom::assert_array::labels::FACE_TYPE, key: ObjectKey(3) };
+        let face = ObjectRef {
+            type_code: crate::geom::assert_array::labels::FACE_TYPE,
+            key: ObjectKey(3),
+        };
         let inner = Surface::from(OffsetSurface::new(&k, 1.0, plane(), true, 0).unwrap());
         assert_eq!(base_of(&inner).owner(), Some(BASE_OWNER));
         assert_eq!(base_of(&inner).face().unwrap(), None);
@@ -3062,7 +3594,10 @@ mod tests {
     fn default_singularities_come_from_the_base() {
         let k = Kernel::default();
         let off = OffsetSurface::new(&k, 1.0, plane(), true, SS_UNKNOWN).unwrap();
-        let base = plane().get_singularities(&k, false, false).unwrap().singular;
+        let base = plane()
+            .get_singularities(&k, false, false)
+            .unwrap()
+            .singular;
         assert_eq!(off.singularities(), base);
         assert_eq!(off.singularities(), crate::geom::extent2d::SS_NONE);
     }
@@ -3070,10 +3605,13 @@ mod tests {
     #[test]
     fn transform_needs_an_owned_base_and_uniform_scale() {
         let k = Kernel::default();
-        let mut off = OffsetSurface::new(&k, 1.0, plane(), false, crate::geom::extent2d::SS_NONE).unwrap();
+        let mut off =
+            OffsetSurface::new(&k, 1.0, plane(), false, crate::geom::extent2d::SS_NONE).unwrap();
         let id = Axis2Placement::default();
         assert!(off.transform(&k, &id, None).is_ok());
-        assert!(off.transform(&k, &id, Some(Vec3::new(1.0, 2.0, 1.0))).is_err());
+        assert!(off
+            .transform(&k, &id, Some(Vec3::new(1.0, 2.0, 1.0)))
+            .is_err());
         assert!(off.swap_uv(&k).is_err());
     }
 
@@ -3087,8 +3625,14 @@ mod tests {
         use crate::surface::cone::Cone;
         use crate::surface::torus::{Torus, TorusOptions};
         let k = Kernel::default();
-        let (o, x, y) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        let cylinder = Surface::from(Cone::new_bounded(o, x, y, 2.0, 2.0, 0.0, 270.0, 3.0, false, false, false));
+        let (o, x, y) = (
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let cylinder = Surface::from(Cone::new_bounded(
+            o, x, y, 2.0, 2.0, 0.0, 270.0, 3.0, false, false, false,
+        ));
         let torus = Surface::from(
             Torus::new(
                 &k,
@@ -3098,13 +3642,21 @@ mod tests {
                 Extent2d::from_bounds(0.0, 0.0, 180.0, 180.0),
                 3.0,
                 1.0,
-                TorusOptions { swap_uv: false, inside_out: false, circle_nurb: None },
+                TorusOptions {
+                    swap_uv: false,
+                    inside_out: false,
+                    circle_nurb: None,
+                },
             )
             .unwrap(),
         );
         let empty = Extent2d::from_bounds(0.0, 0.0, 0.0, 0.0);
         for (name, base) in [("cylinder", cylinder), ("torus", torus)] {
-            assert_eq!(base.natural_uv_domain_if_built(), empty, "{name}: the base starts lazy");
+            assert_eq!(
+                base.natural_uv_domain_if_built(),
+                empty,
+                "{name}: the base starts lazy"
+            );
             let want = base.natural_uv_domain_with_nurb(&k).unwrap();
             assert_ne!(want, empty, "{name}: the made NURB has a domain");
             let off = Surface::from(OffsetSurface::new(&k, 0.5, base, true, SS_UNKNOWN).unwrap());
@@ -3121,20 +3673,35 @@ mod tests {
         use crate::surface::cone::Cone;
         let mut k = Kernel::default();
         k.fixes.offset_extension_from_base = from_base;
-        let mut half = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 5.0, 0.0, 180.0, 10.0, false, false, false);
+        let mut half = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            5.0,
+            0.0,
+            180.0,
+            10.0,
+            false,
+            false,
+            false,
+        );
         half.make_nurb(&k).unwrap();
         let half = Surface::from(half);
         let d = half.natural_uv_domain_with_nurb(&k).unwrap();
         let len = d.max().x - d.min().x;
         let v = 0.5 * (d.min().y + d.max().y);
         let make = || {
-            let mut o = OffsetSurface::new(&k, 4.0, half.clone(), true, crate::geom::extent2d::SS_NONE).unwrap();
+            let mut o =
+                OffsetSurface::new(&k, 4.0, half.clone(), true, crate::geom::extent2d::SS_NONE)
+                    .unwrap();
             o.set_allow_extension(true);
             o
         };
         let (mut first, mut second) = (make(), make());
         for u in [d.max().x + 0.067 * len, d.min().x - 0.067 * len] {
-            first.evaluate_point_extending(&k, Point2::new(u, v)).unwrap();
+            first
+                .evaluate_point_extending(&k, Point2::new(u, v))
+                .unwrap();
         }
         let mut gap: f64 = 0.0;
         for u in [d.max().x + 0.116 * len, d.min().x - 0.116 * len] {
@@ -3201,7 +3768,8 @@ mod tests {
     }
 
     fn wr_164_offset(k: &Kernel, d: f64) -> OffsetSurface {
-        let mut o = OffsetSurface::new(k, d, wr_164_base(), true, crate::geom::extent2d::SS_NONE).unwrap();
+        let mut o =
+            OffsetSurface::new(k, d, wr_164_base(), true, crate::geom::extent2d::SS_NONE).unwrap();
         o.set_allow_extension(true);
         o
     }
@@ -3209,15 +3777,24 @@ mod tests {
     /// The fixture's public out-of-domain point evaluations; they make the B-spline
     /// extension upstream stores in `m_pExtendedSurface` (no private injection).
     fn wr_164_extend(o: &OffsetSurface, k: &Kernel) {
-        for uv in [Point2::new(1.4, 0.5), Point2::new(2.6, 0.5), Point2::new(1.2, 0.3)] {
+        for uv in [
+            Point2::new(1.4, 0.5),
+            Point2::new(2.6, 0.5),
+            Point2::new(1.2, 0.3),
+        ] {
             o.evaluate_point(k, uv).unwrap();
         }
-        assert!(o.with_extended_base_surface(|e| e.is_some()), "the public evaluations made an extension");
+        assert!(
+            o.with_extended_base_surface(|e| e.is_some()),
+            "the public evaluations made an extension"
+        );
     }
 
     /// Pure relative 1e-9 agreement (no absolute floor; two exact zeros agree).
     fn same_point(a: Point3, b: Point3) -> bool {
-        [(a.x, b.x), (a.y, b.y), (a.z, b.z)].iter().all(|(x, y)| (x - y).abs() <= 1e-9 * x.abs().max(y.abs()))
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .iter()
+            .all(|(x, y)| (x - y).abs() <= 1e-9 * x.abs().max(y.abs()))
     }
 
     fn assert_same_point(a: Point3, b: Point3, ctx: &str) {
@@ -3233,10 +3810,20 @@ mod tests {
     /// asymmetric inside-domain parameters, for both signs of the distance.
     #[test]
     fn wr_164_swap_uv_with_an_extension_negates_once() {
-        const POINTS: [Point2; 3] = [Point2::new(0.2, 0.7), Point2::new(0.8, 0.15), Point2::new(0.35, 0.55)];
+        const POINTS: [Point2; 3] = [
+            Point2::new(0.2, 0.7),
+            Point2::new(0.8, 0.15),
+            Point2::new(0.35, 0.55),
+        ];
         let before_and_swapped = |off: &OffsetSurface, k: &Kernel| {
-            let before: Vec<Point3> = POINTS.iter().map(|&uv| off.evaluate_point(k, uv).unwrap()).collect();
-            let swapped: Vec<Point3> = POINTS.iter().map(|&uv| off.evaluate_point(k, Point2::new(uv.y, uv.x)).unwrap()).collect();
+            let before: Vec<Point3> = POINTS
+                .iter()
+                .map(|&uv| off.evaluate_point(k, uv).unwrap())
+                .collect();
+            let swapped: Vec<Point3> = POINTS
+                .iter()
+                .map(|&uv| off.evaluate_point(k, Point2::new(uv.y, uv.x)).unwrap())
+                .collect();
             (before, swapped)
         };
 
@@ -3250,7 +3837,9 @@ mod tests {
             off.swap_uv(&k).unwrap();
             assert_eq!(off.offset_distance(), d, "pinned d {d} comes back");
             assert!(off.extended_base_surface().is_some());
-            let differs = POINTS.iter().enumerate().any(|(i, &uv)| !same_point(off.evaluate_point(&k, uv).unwrap(), before_swapped[i]));
+            let differs = POINTS.iter().enumerate().any(|(i, &uv)| {
+                !same_point(off.evaluate_point(&k, uv).unwrap(), before_swapped[i])
+            });
             assert!(differs, "pinned swap maps uv to vu for d {d}");
 
             // WR-164 fix: one negation, the swapped offset is the pre-swap one with
@@ -3264,12 +3853,20 @@ mod tests {
             assert_eq!(off.offset_distance(), -d, "fixed d {d} is negated once");
             assert!(off.extended_base_surface().is_some());
             for (i, &uv) in POINTS.iter().enumerate() {
-                assert_same_point(off.evaluate_point(&k, uv).unwrap(), before_swapped[i], "fixed swap maps uv to vu");
+                assert_same_point(
+                    off.evaluate_point(&k, uv).unwrap(),
+                    before_swapped[i],
+                    "fixed swap maps uv to vu",
+                );
             }
             off.swap_uv(&k).unwrap();
             assert_eq!(off.offset_distance(), d, "double swap restores d {d}");
             for (i, &uv) in POINTS.iter().enumerate() {
-                assert_same_point(off.evaluate_point(&k, uv).unwrap(), before[i], "double swap restores the evaluations");
+                assert_same_point(
+                    off.evaluate_point(&k, uv).unwrap(),
+                    before[i],
+                    "double swap restores the evaluations",
+                );
             }
         }
     }
@@ -3321,7 +3918,10 @@ mod tests {
             k.fixes.offset_swap_uv_extended_distance = fixed;
             let mut off = wr_164_offset(&k, 0.4);
             wr_164_extend(&off, &k);
-            let base_point = off.base_surface().evaluate_point(&k, Point2::new(0.3, 0.7)).unwrap();
+            let base_point = off
+                .base_surface()
+                .evaluate_point(&k, Point2::new(0.3, 0.7))
+                .unwrap();
             let mut events = Vec::new();
             let err = off
                 .swap_uv_notifying(&k, &mut |_, _, op| {
@@ -3333,11 +3933,26 @@ mod tests {
                 })
                 .unwrap_err();
             assert_eq!(err.operation(), "test::wr164::notify");
-            assert_eq!(err, SolidError::sm_err("test::wr164::notify"), "fixed {fixed}");
-            assert_eq!(events, [NotifyOperation::PreEdit, NotifyOperation::PostEdit, NotifyOperation::PreEdit], "fixed {fixed}");
+            assert_eq!(
+                err,
+                SolidError::sm_err("test::wr164::notify"),
+                "fixed {fixed}"
+            );
+            assert_eq!(
+                events,
+                [
+                    NotifyOperation::PreEdit,
+                    NotifyOperation::PostEdit,
+                    NotifyOperation::PreEdit
+                ],
+                "fixed {fixed}"
+            );
             assert_eq!(off.offset_distance(), -0.4, "fixed {fixed}");
             assert!(off.extended_base_surface().is_some(), "fixed {fixed}");
-            let base_after = off.base_surface().evaluate_point(&k, Point2::new(0.3, 0.7)).unwrap();
+            let base_after = off
+                .base_surface()
+                .evaluate_point(&k, Point2::new(0.3, 0.7))
+                .unwrap();
             assert_same_point(base_after, base_point, "the base was not swapped");
         }
     }
@@ -3350,7 +3965,18 @@ mod tests {
         let mut k = Kernel::default();
         k.fixes.offset_extension_from_base = true;
         k.fixes.offset_extension_as_itself = as_itself;
-        let mut half = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 5.0, 0.0, 180.0, 10.0, false, false, false);
+        let mut half = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            5.0,
+            0.0,
+            180.0,
+            10.0,
+            false,
+            false,
+            false,
+        );
         half.make_nurb(&k).unwrap();
         let half = Surface::from(half);
         let d = half.natural_uv_domain_with_nurb(&k).unwrap();
@@ -3358,7 +3984,9 @@ mod tests {
         let v = 0.5 * (d.min().y + d.max().y);
         let mut worst: f64 = 0.0;
         for f in [0.07, 0.25, 0.5, 1.0, 2.0, 3.0] {
-            let mut o = OffsetSurface::new(&k, 4.0, half.clone(), true, crate::geom::extent2d::SS_NONE).unwrap();
+            let mut o =
+                OffsetSurface::new(&k, 4.0, half.clone(), true, crate::geom::extent2d::SS_NONE)
+                    .unwrap();
             o.set_allow_extension(true);
             for u in [d.max().x + f * len, d.min().x - f * len] {
                 let p = o.evaluate_point_extending(&k, Point2::new(u, v)).unwrap();
@@ -3372,9 +4000,15 @@ mod tests {
     #[test]
     fn wr633_offset_of_a_cylinder_continues_as_itself_past_its_domain() {
         let upstream = as_itself_off_circle(false);
-        assert!(upstream > 1e-3, "the tangent extension stays on the circle: {upstream}");
+        assert!(
+            upstream > 1e-3,
+            "the tangent extension stays on the circle: {upstream}"
+        );
         let fixed = as_itself_off_circle(true);
-        assert!(fixed < 1e-9, "the continuation leaves the circle by {fixed}");
+        assert!(
+            fixed < 1e-9,
+            "the continuation leaves the circle by {fixed}"
+        );
     }
 
     /// A partial cylinder (r 5, its axis the z axis, from 0 degrees to `end_deg`), its NURB
@@ -3384,10 +4018,22 @@ mod tests {
         let mut k = Kernel::default();
         k.fixes.offset_extension_from_base = true;
         k.fixes.offset_extension_as_itself = as_itself;
-        let mut arc = Cone::new_cylinder_bounded(Vec3::ZERO, Vec3::X, Vec3::Y, 5.0, 0.0, end_deg, 10.0, false, false, false);
+        let mut arc = Cone::new_cylinder_bounded(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            5.0,
+            0.0,
+            end_deg,
+            10.0,
+            false,
+            false,
+            false,
+        );
         arc.make_nurb(&k).unwrap();
         let arc = Surface::from(arc);
-        let mut o = OffsetSurface::new(&k, 4.0, arc.clone(), true, crate::geom::extent2d::SS_NONE).unwrap();
+        let mut o =
+            OffsetSurface::new(&k, 4.0, arc.clone(), true, crate::geom::extent2d::SS_NONE).unwrap();
         o.set_allow_extension(true);
         (k, arc, o)
     }
@@ -3406,24 +4052,44 @@ mod tests {
         let d = arc.natural_uv_domain_with_nurb(&k).unwrap();
         let len = d.max().x - d.min().x;
         let v = 0.5 * (d.min().y + d.max().y);
-        let inside: Vec<Point2> = [0.0, 0.1, 0.37, 0.5, 0.81, 1.0].iter().map(|f| Point2::new(d.min().x + f * len, v)).collect();
-        let before: Vec<Point3> = inside.iter().map(|&uv| o.evaluate_point_extending(&k, uv).unwrap()).collect();
-        let half = o.evaluate_point_extending(&k, Point2::new(d.max().x + 0.5 * len, v)).unwrap();
-        let whole = o.evaluate_point_extending(&k, Point2::new(d.max().x + len, v)).unwrap();
+        let inside: Vec<Point2> = [0.0, 0.1, 0.37, 0.5, 0.81, 1.0]
+            .iter()
+            .map(|f| Point2::new(d.min().x + f * len, v))
+            .collect();
+        let before: Vec<Point3> = inside
+            .iter()
+            .map(|&uv| o.evaluate_point_extending(&k, uv).unwrap())
+            .collect();
+        let half = o
+            .evaluate_point_extending(&k, Point2::new(d.max().x + 0.5 * len, v))
+            .unwrap();
+        let whole = o
+            .evaluate_point_extending(&k, Point2::new(d.max().x + len, v))
+            .unwrap();
         let mut moved: f64 = 0.0;
         for (uv, b) in inside.iter().zip(&before) {
             moved = moved.max((o.evaluate_point_extending(&k, *uv).unwrap() - *b).length());
         }
         // 270 deg is -90 from atan2; 360 deg is 0
-        ((wr650_deg(half) + 90.0).abs(), wr650_deg(whole).abs(), moved)
+        (
+            (wr650_deg(half) + 90.0).abs(),
+            wr650_deg(whole).abs(),
+            moved,
+        )
     }
 
     #[test]
     fn wr650_half_cylinder_extension_continues_in_quarter_turns() {
         let (half, whole, moved) = wr650_half_cylinder(true);
-        assert!(half < 1e-9, "half a domain past the end is {half} deg off 270");
+        assert!(
+            half < 1e-9,
+            "half a domain past the end is {half} deg off 270"
+        );
         assert!(whole < 1e-9, "a domain past the end is {whole} deg off 360");
-        assert!(moved < 1e-12, "inside the arc the extension moved a point {moved}");
+        assert!(
+            moved < 1e-12,
+            "inside the arc the extension moved a point {moved}"
+        );
         // without the flag: upstream's tangent extension
         let (half, whole, _) = wr650_half_cylinder(false);
         assert!(half > 1.0 && whole > 1.0, "{half} {whole}");
@@ -3442,13 +4108,24 @@ mod tests {
         let per_deg = len / 294.0;
         let turn = 360.0 * per_deg;
         let v = 0.5 * (d.min().y + d.max().y);
-        let inside: Vec<Point2> = [0.0, 0.2, 0.5, 0.77, 1.0].iter().map(|f| Point2::new(d.min().x + f * len, v)).collect();
-        let before: Vec<Point3> = inside.iter().map(|&uv| o.evaluate_point_extending(&k, uv).unwrap()).collect();
+        let inside: Vec<Point2> = [0.0, 0.2, 0.5, 0.77, 1.0]
+            .iter()
+            .map(|f| Point2::new(d.min().x + f * len, v))
+            .collect();
+        let before: Vec<Point3> = inside
+            .iter()
+            .map(|&uv| o.evaluate_point_extending(&k, uv).unwrap())
+            .collect();
         let (mut off_radius, mut off_turn): (f64, f64) = (0.0, 0.0);
         for deg in [4.5, 18.0, 45.0, 100.0, 300.0, 500.0, 900.0] {
-            for (u, back) in [(d.max().x + deg * per_deg, -turn), (d.min().x - deg * per_deg, turn)] {
+            for (u, back) in [
+                (d.max().x + deg * per_deg, -turn),
+                (d.min().x - deg * per_deg, turn),
+            ] {
                 let p = o.evaluate_point_extending(&k, Point2::new(u, v)).unwrap();
-                let q = o.evaluate_point_extending(&k, Point2::new(u + back, v)).unwrap();
+                let q = o
+                    .evaluate_point_extending(&k, Point2::new(u + back, v))
+                    .unwrap();
                 off_radius = off_radius.max(((p.x * p.x + p.y * p.y).sqrt() - 9.0).abs());
                 off_turn = off_turn.max((p - q).length());
             }
@@ -3473,9 +4150,15 @@ mod tests {
         let [off_radius, off_turn, reach, closure, moved] = wr650_partial_cylinder(true);
         assert!(off_radius < 1e-9, "{off_radius} off radius 9");
         assert!(off_turn < 1e-9, "{off_turn} off the point a turn back");
-        assert!(reach < 1e-12, "the extension reaches {reach} turns past one turn");
+        assert!(
+            reach < 1e-12,
+            "the extension reaches {reach} turns past one turn"
+        );
         assert!(closure < 1e-9, "the closure lies {closure} deg off -33");
-        assert!(moved < 1e-12, "inside the arc the extension moved a point {moved}");
+        assert!(
+            moved < 1e-12,
+            "inside the arc the extension moved a point {moved}"
+        );
         // without the flag: upstream's tangent extension, a domain or more each way
         let [off_radius, _, reach, _, _] = wr650_partial_cylinder(false);
         assert!(off_radius > 1e-3 && reach > 1.0, "{off_radius} {reach}");
@@ -3489,7 +4172,12 @@ mod tests {
     }
 
     /// [`wr650_off_surface`] with `offset_extension_as_itself` as given.
-    fn wr650_off_surface_with(base: Surface, d: f64, as_itself: bool, off: impl Fn(Point3) -> f64) -> f64 {
+    fn wr650_off_surface_with(
+        base: Surface,
+        d: f64,
+        as_itself: bool,
+        off: impl Fn(Point3) -> f64,
+    ) -> f64 {
         let mut k = Kernel::default();
         k.fixes.offset_extension_from_base = true;
         k.fixes.offset_extension_as_itself = as_itself;
@@ -3521,15 +4209,35 @@ mod tests {
         use crate::surface::sphere::{Sphere, SphereOptions};
         use crate::surface::torus::{Torus, TorusOptions};
         let k = Kernel::default();
-        let torus =
-            Torus::new(&k, Vec3::ZERO, Vec3::X, Vec3::Y, Extent2d::from_bounds(0.0, -60.0, 200.0, 60.0), 10.0, 3.0, TorusOptions::default()).unwrap();
+        let torus = Torus::new(
+            &k,
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Extent2d::from_bounds(0.0, -60.0, 200.0, 60.0),
+            10.0,
+            3.0,
+            TorusOptions::default(),
+        )
+        .unwrap();
         let off = wr650_off_surface(Surface::from(torus), 1.0, |p| {
             let r = (p.x * p.x + p.y * p.y).sqrt() - 10.0;
             (r * r + p.z * p.z).sqrt() - 4.0
         });
-        assert!(off < 1e-9, "the torus's extension is {off} off the tube r 4");
-        let sphere =
-            Sphere::new(&k, Vec3::ZERO, Vec3::X, Vec3::Y, Extent2d::from_bounds(0.0, -30.0, 120.0, 40.0), 5.0, SphereOptions::default()).unwrap();
+        assert!(
+            off < 1e-9,
+            "the torus's extension is {off} off the tube r 4"
+        );
+        let sphere = Sphere::new(
+            &k,
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Extent2d::from_bounds(0.0, -30.0, 120.0, 40.0),
+            5.0,
+            SphereOptions::default(),
+        )
+        .unwrap();
         let off = wr650_off_surface(Surface::from(sphere), 2.0, |p| p.length() - 7.0);
         assert!(off < 1e-9, "the sphere's extension is {off} off radius 7");
     }
@@ -3545,11 +4253,18 @@ mod tests {
         let k = Kernel::default();
         let h = core::f64::consts::FRAC_1_SQRT_2;
         let cp = |x: f64, z: f64, w: f64| CPoint::new(x * w, 0.0, z * w, w);
-        let pts = vec![cp(10.0, -2.0, 1.0), cp(12.0, -2.0, h), cp(12.0, 0.0, 1.0), cp(12.0, 2.0, h), cp(10.0, 2.0, 1.0)];
+        let pts = vec![
+            cp(10.0, -2.0, 1.0),
+            cp(12.0, -2.0, h),
+            cp(12.0, 0.0, 1.0),
+            cp(12.0, 2.0, h),
+            cp(10.0, 2.0, 1.0),
+        ];
         let arc = NlCurve::new(pts, 2, vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0]).unwrap();
         let gen = Curve::from(BSplineCurve::from_nurb(arc, 3, false));
         let d = Extent2d::from_bounds(0.0, 0.0, 90.0, 1.0);
-        let mut rev = SurfOfRevolution::new(&k, gen, Vec3::ZERO, Vec3::X, Vec3::Y, d, false).unwrap();
+        let mut rev =
+            SurfOfRevolution::new(&k, gen, Vec3::ZERO, Vec3::X, Vec3::Y, d, false).unwrap();
         rev.make_nurb(&k).unwrap();
         Surface::from(rev)
     }
@@ -3574,6 +4289,9 @@ mod tests {
         let fixed = wr650_off_surface_with(base.clone(), 0.5, true, tube);
         assert!(fixed < 1e-9, "the continuation is {fixed} off the tube");
         let upstream = wr650_off_surface_with(base, 0.5, false, tube);
-        assert!(upstream > 1e-3, "the tangent extension stays on the tube: {upstream}");
+        assert!(
+            upstream > 1e-3,
+            "the tangent extension stays on the tube: {upstream}"
+        );
     }
 }

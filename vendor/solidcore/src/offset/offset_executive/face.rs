@@ -18,7 +18,9 @@ use crate::curve::curve::Curve;
 use crate::error::{Result, SolidError};
 use crate::kernel::Kernel;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
-use crate::offset::offset_geometry_creation::{FaceOffsetBrep, LocalOperationGeometryCreation, OffsetGeometryCreation, SsiData};
+use crate::offset::offset_geometry_creation::{
+    FaceOffsetBrep, LocalOperationGeometryCreation, OffsetGeometryCreation, SsiData,
+};
 use crate::surface::surface::Surface;
 use crate::topology::{edgeuse::p1 as faceuse_ops, face::p2 as face_ops, Brep, FaceId, FaceuseId};
 
@@ -34,7 +36,10 @@ enum Handle {
 }
 
 fn invalid_handle() -> SolidError {
-    SolidError::invalid_input(OP, "face creator handle does not resolve to the requested kind")
+    SolidError::invalid_input(
+        OP,
+        "face creator handle does not resolve to the requested kind",
+    )
 }
 
 struct FaceBrep<'a> {
@@ -44,9 +49,17 @@ struct FaceBrep<'a> {
 }
 
 impl FaceBrep<'_> {
-    fn take_output(mut self, made: (Option<Handle>, SsiData<Handle>)) -> Result<(Option<Surface>, SsiData<Curve>)> {
+    fn take_output(
+        mut self,
+        made: (Option<Handle>, SsiData<Handle>),
+    ) -> Result<(Option<Surface>, SsiData<Curve>)> {
         let surface = match made.0 {
-            Some(Handle::NewSurface(i)) => Some(self.surfaces.get_mut(i).and_then(Option::take).ok_or_else(invalid_handle)?),
+            Some(Handle::NewSurface(i)) => Some(
+                self.surfaces
+                    .get_mut(i)
+                    .and_then(Option::take)
+                    .ok_or_else(invalid_handle)?,
+            ),
             None => None,
             Some(_) => return Err(invalid_handle()),
         };
@@ -55,19 +68,34 @@ impl FaceBrep<'_> {
             let Handle::NewCurve(i) = handle else {
                 return Err(invalid_handle());
             };
-            data.curves_3d.push(self.curves.get_mut(i).and_then(Option::take).ok_or_else(invalid_handle)?);
+            data.curves_3d.push(
+                self.curves
+                    .get_mut(i)
+                    .and_then(Option::take)
+                    .ok_or_else(invalid_handle)?,
+            );
         }
         for slot in made.1.uv_curves1 {
             data.uv_curves1.push(match slot {
                 None => None,
-                Some(Handle::NewCurve(i)) => Some(self.curves.get_mut(i).and_then(Option::take).ok_or_else(invalid_handle)?),
+                Some(Handle::NewCurve(i)) => Some(
+                    self.curves
+                        .get_mut(i)
+                        .and_then(Option::take)
+                        .ok_or_else(invalid_handle)?,
+                ),
                 Some(_) => return Err(invalid_handle()),
             });
         }
         for slot in made.1.uv_curves2 {
             data.uv_curves2.push(match slot {
                 None => None,
-                Some(Handle::NewCurve(i)) => Some(self.curves.get_mut(i).and_then(Option::take).ok_or_else(invalid_handle)?),
+                Some(Handle::NewCurve(i)) => Some(
+                    self.curves
+                        .get_mut(i)
+                        .and_then(Option::take)
+                        .ok_or_else(invalid_handle)?,
+                ),
                 Some(_) => return Err(invalid_handle()),
             });
         }
@@ -98,8 +126,14 @@ impl FaceOffsetBrep<Handle> for FaceBrep<'_> {
     }
     fn surface(&self, handle: Handle) -> Result<&Surface> {
         match handle {
-            Handle::SourceSurface(face) => face_ops::surface(self.original, face)?.ok_or_else(invalid_handle),
-            Handle::NewSurface(i) => self.surfaces.get(i).and_then(Option::as_ref).ok_or_else(invalid_handle),
+            Handle::SourceSurface(face) => {
+                face_ops::surface(self.original, face)?.ok_or_else(invalid_handle)
+            }
+            Handle::NewSurface(i) => self
+                .surfaces
+                .get(i)
+                .and_then(Option::as_ref)
+                .ok_or_else(invalid_handle),
             _ => Err(invalid_handle()),
         }
     }
@@ -123,15 +157,33 @@ pub(super) fn build(
     faceuse: FaceuseId,
     skip_self_intersection: bool,
 ) -> Result<(Option<Surface>, SsiData<Curve>)> {
-    let mut backend = FaceBrep { original, surfaces: Vec::new(), curves: Vec::new() };
-    let made = creator.faceuse_offset_with_backend(kernel, &mut backend, Handle::SourceFaceuse(faceuse), skip_self_intersection)?;
+    let mut backend = FaceBrep {
+        original,
+        surfaces: Vec::new(),
+        curves: Vec::new(),
+    };
+    let made = creator.faceuse_offset_with_backend(
+        kernel,
+        &mut backend,
+        Handle::SourceFaceuse(faceuse),
+        skip_self_intersection,
+    )?;
     backend.take_output(made)
 }
 
 /// The surface `SmLocalOperationGeometryCreation::FaceuseOffset` lists for a source face
 /// use's face: `surfaces[i]` replaces the surface of `faces[i]`. No self-intersections.
-pub(super) fn build_local(original: &Brep, faces: &[FaceId], surfaces: &[Surface], faceuse: FaceuseId) -> Result<(Option<Surface>, SsiData<Curve>)> {
-    let mut backend = FaceBrep { original, surfaces: surfaces.iter().cloned().map(Some).collect(), curves: Vec::new() };
+pub(super) fn build_local(
+    original: &Brep,
+    faces: &[FaceId],
+    surfaces: &[Surface],
+    faceuse: FaceuseId,
+) -> Result<(Option<Surface>, SsiData<Curve>)> {
+    let mut backend = FaceBrep {
+        original,
+        surfaces: surfaces.iter().cloned().map(Some).collect(),
+        curves: Vec::new(),
+    };
     let creator = LocalOperationGeometryCreation::from_handles(
         0.0,
         0.0,
@@ -162,12 +214,23 @@ mod tests {
         let shell = original.add_shell().unwrap();
         let face = original.add_face(shell).unwrap();
         original.face_mut(face).unwrap().surface = Some(surface);
-        let faceuse = original.add_faceuse_record(Faceuse { face: Some(face), shell: Some(shell), orientation, ..Faceuse::default() }).unwrap();
+        let faceuse = original
+            .add_faceuse_record(Faceuse {
+                face: Some(face),
+                shell: Some(shell),
+                orientation,
+                ..Faceuse::default()
+            })
+            .unwrap();
         (original, face, faceuse)
     }
 
     fn backend(original: &Brep) -> FaceBrep<'_> {
-        FaceBrep { original, surfaces: Vec::new(), curves: Vec::new() }
+        FaceBrep {
+            original,
+            surfaces: Vec::new(),
+            curves: Vec::new(),
+        }
     }
 
     fn plane(height: f64) -> Surface {
@@ -188,19 +251,48 @@ mod tests {
         for orientation in [OrientType::Same, OrientType::Opposite] {
             for distance in [-0.25, 0.0, 0.25] {
                 let (mut original, face, faceuse) = source(plane(0.5), orientation);
-                *original.face_mut(face).unwrap().surface.as_mut().unwrap().owner_mut() =
-                    Some(ObjectRef { key: ObjectKey(71), type_code: crate::geom::assert_array::labels::FACE_TYPE });
+                *original
+                    .face_mut(face)
+                    .unwrap()
+                    .surface
+                    .as_mut()
+                    .unwrap()
+                    .owner_mut() = Some(ObjectRef {
+                    key: ObjectKey(71),
+                    type_code: crate::geom::assert_array::labels::FACE_TYPE,
+                });
                 // the offset reads the source plane's NURB, which upstream makes and
                 // keeps on it (GetOrCreateGwNurbPointer): make it before the snapshot
-                original.face(face).unwrap().surface.as_ref().unwrap().natural_uv_domain_with_nurb(&kernel).unwrap();
+                original
+                    .face(face)
+                    .unwrap()
+                    .surface
+                    .as_ref()
+                    .unwrap()
+                    .natural_uv_domain_with_nurb(&kernel)
+                    .unwrap();
                 let before = format!("{original:?}");
-                let (made, ssi) = build(&kernel, &OffsetGeometryCreation::new(distance, 1e-6), &original, faceuse, true).unwrap();
+                let (made, ssi) = build(
+                    &kernel,
+                    &OffsetGeometryCreation::new(distance, 1e-6),
+                    &original,
+                    faceuse,
+                    true,
+                )
+                .unwrap();
                 let made = made.unwrap();
                 let SurfaceKind::Plane(made) = made.kind() else {
                     panic!("an offset plane must retain its concrete kind");
                 };
-                let sign = if orientation == OrientType::Opposite { -1.0 } else { 1.0 };
-                assert_eq!(made.evaluate_point(Point2::new(0.0, 0.0)).z, 0.5 + sign * distance);
+                let sign = if orientation == OrientType::Opposite {
+                    -1.0
+                } else {
+                    1.0
+                };
+                assert_eq!(
+                    made.evaluate_point(Point2::new(0.0, 0.0)).z,
+                    0.5 + sign * distance
+                );
                 assert_eq!(before, format!("{original:?}"));
                 assert!(ssi.curves_3d.is_empty());
                 assert!(ssi.uv_curves1.is_empty() && ssi.uv_curves2.is_empty());
@@ -212,12 +304,23 @@ mod tests {
     #[test]
     fn analytic_replacement_returns_the_last_owned_surface_not_the_first() {
         let kernel = Kernel::default();
-        let warped = BSplineSurface::create_bilinear_surface(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(1.0, 1.0, 0.5)).unwrap();
+        let warped = BSplineSurface::create_bilinear_surface(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec3::new(1.0, 1.0, 0.5),
+        )
+        .unwrap();
         let (original, _, faceuse) = source(Surface::from(warped), OrientType::Same);
         let before = format!("{original:?}");
         let mut backend = backend(&original);
         let made = OffsetGeometryCreation::new(0.125, 1e-6)
-            .faceuse_offset_with_backend(&kernel, &mut backend, Handle::SourceFaceuse(faceuse), true)
+            .faceuse_offset_with_backend(
+                &kernel,
+                &mut backend,
+                Handle::SourceFaceuse(faceuse),
+                true,
+            )
             .unwrap();
         assert_eq!(backend.surfaces.len(), 2);
         assert!(matches!(made.0, Some(Handle::NewSurface(1))));
@@ -256,11 +359,26 @@ mod tests {
         assert_eq!(surface.evaluate_point(Point2::new(0.0, 0.0)).z, 9.0);
         assert!(matches!(ssi.curves_3d[0].kind(), CurveKind::Line(_)));
         assert!(matches!(ssi.curves_3d[1].kind(), CurveKind::BSpline(_)));
-        assert!(matches!(ssi.uv_curves1[0].as_ref().unwrap().kind(), CurveKind::BSpline(_)));
+        assert!(matches!(
+            ssi.uv_curves1[0].as_ref().unwrap().kind(),
+            CurveKind::BSpline(_)
+        ));
         assert!(ssi.uv_curves1[1].is_none() && ssi.uv_curves2[0].is_none());
-        assert!(matches!(ssi.uv_curves2[1].as_ref().unwrap().kind(), CurveKind::Line(_)));
-        assert_eq!(ssi.curve_types, [TsectCurveType::Crossing, TsectCurveType::Touching]);
-        assert_eq!(ssi.deviations.iter().map(|value| value.to_bits()).collect::<Vec<_>>(), [(-0.0_f64).to_bits(), 1e-12_f64.to_bits()]);
+        assert!(matches!(
+            ssi.uv_curves2[1].as_ref().unwrap().kind(),
+            CurveKind::Line(_)
+        ));
+        assert_eq!(
+            ssi.curve_types,
+            [TsectCurveType::Crossing, TsectCurveType::Touching]
+        );
+        assert_eq!(
+            ssi.deviations
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>(),
+            [(-0.0_f64).to_bits(), 1e-12_f64.to_bits()]
+        );
     }
 
     #[test]
@@ -270,9 +388,16 @@ mod tests {
             let mut backend = backend(&original);
             let curve = backend.insert_curve(line()).unwrap();
             let ssi = if across_arrays {
-                SsiData { curves_3d: vec![curve], uv_curves1: vec![Some(curve)], ..SsiData::default() }
+                SsiData {
+                    curves_3d: vec![curve],
+                    uv_curves1: vec![Some(curve)],
+                    ..SsiData::default()
+                }
             } else {
-                SsiData { curves_3d: vec![curve, curve], ..SsiData::default() }
+                SsiData {
+                    curves_3d: vec![curve, curve],
+                    ..SsiData::default()
+                }
             };
             assert!(backend.take_output((None, ssi)).is_err());
         }
@@ -282,17 +407,26 @@ mod tests {
     fn rejects_invalid_owned_slots_and_borrowed_source_outputs() {
         let (original, face, faceuse) = source(plane(0.0), OrientType::Same);
         for surface in [Handle::NewSurface(usize::MAX), Handle::SourceSurface(face)] {
-            assert!(backend(&original).take_output((Some(surface), SsiData::default())).is_err());
+            assert!(backend(&original)
+                .take_output((Some(surface), SsiData::default()))
+                .is_err());
         }
-        let ssi = SsiData { curves_3d: vec![Handle::NewCurve(usize::MAX)], ..SsiData::default() };
+        let ssi = SsiData {
+            curves_3d: vec![Handle::NewCurve(usize::MAX)],
+            ..SsiData::default()
+        };
         assert!(backend(&original).take_output((None, ssi)).is_err());
-        assert!(backend(&original).surface(Handle::SourceFaceuse(faceuse)).is_err());
+        assert!(backend(&original)
+            .surface(Handle::SourceFaceuse(faceuse))
+            .is_err());
     }
 
     #[test]
     fn null_surface_and_empty_ssi_transfer_without_inventing_geometry() {
         let original = Brep::new();
-        let (surface, ssi) = backend(&original).take_output((None, SsiData::default())).unwrap();
+        let (surface, ssi) = backend(&original)
+            .take_output((None, SsiData::default()))
+            .unwrap();
         assert!(surface.is_none() && ssi.curves_3d.is_empty());
     }
 
@@ -312,7 +446,8 @@ mod tests {
         let cone_cos = (cone.semi_angle_deg() * std::f64::consts::PI / 180.0).cos();
         let cylinder = Cone::create_canonical_cylinder(&k0, &frame, 1.5).unwrap();
         let sphere = Sphere::create_canonical(&k0, &frame, 2.0).unwrap();
-        let torus = Torus::create_canonical(&k0, &frame, 4.0, 0.5, TorusOptions::default(), None).unwrap();
+        let torus =
+            Torus::create_canonical(&k0, &frame, 4.0, 0.5, TorusOptions::default(), None).unwrap();
         // (surface, distance just short of the collapse, distance past it)
         let cases = [
             (Surface::from(cylinder), -1.4, -1.6),
@@ -326,10 +461,18 @@ mod tests {
             for (surface, short, past) in &cases {
                 let (original, _, faceuse) = source(surface.clone(), OrientType::Same);
                 for (d, collapses) in [(*short, false), (*past, true)] {
-                    assert_eq!(surface.offset_collapses(&kernel, d, 1e-7).unwrap(), collapses);
+                    assert_eq!(
+                        surface.offset_collapses(&kernel, d, 1e-7).unwrap(),
+                        collapses
+                    );
                     let mut backend = backend(&original);
                     let made = OffsetGeometryCreation::new(d, 1e-6)
-                        .faceuse_offset_with_backend(&kernel, &mut backend, Handle::SourceFaceuse(faceuse), true)
+                        .faceuse_offset_with_backend(
+                            &kernel,
+                            &mut backend,
+                            Handle::SourceFaceuse(faceuse),
+                            true,
+                        )
                         .unwrap();
                     assert_eq!(made.0.is_none(), collapses, "{d}");
                 }

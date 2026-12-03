@@ -117,7 +117,10 @@ use crate::geom::local_solve_nd::EvalNFunctions;
 use crate::geom::vector2d::Vec2;
 use crate::geom::vector3d::sqrt as sm_sqrt;
 use crate::kernel::{Kernel, Tolerances};
-use crate::math::{max2, max3, max4, rad_to_deg, Vec3, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
+use crate::math::{
+    max2, max3, max4, rad_to_deg, Vec3, EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_RAD, EFF_ZERO_SQ,
+    EFF_ZERO_SQRT, PI,
+};
 use crate::surface::volume::Volume;
 use crate::topology::{Brep, EdgeId, FaceId, VertexId};
 
@@ -216,21 +219,33 @@ pub fn tol3d(d: f64) -> f64 {
 /// `fabs`.
 #[must_use]
 pub fn zone_tol3d(k: &Kernel, d: f64) -> f64 {
-    tol3d(if d == USE_DEFAULT { k.tolerances.zone_tol_3d } else { d })
+    tol3d(if d == USE_DEFAULT {
+        k.tolerances.zone_tol_3d
+    } else {
+        d
+    })
 }
 
 /// `SmXSectTol3d(double)`: [`USE_DEFAULT`] becomes twice the system zone tolerance,
 /// then `fabs`.
 #[must_use]
 pub fn xsect_tol3d(k: &Kernel, d: f64) -> f64 {
-    tol3d(if d == USE_DEFAULT { k.tolerances.zone_tol_3d * 2.0 } else { d })
+    tol3d(if d == USE_DEFAULT {
+        k.tolerances.zone_tol_3d * 2.0
+    } else {
+        d
+    })
 }
 
 /// `SmApproxTol3d(double)`: [`USE_DEFAULT`] becomes half the system zone tolerance,
 /// then `fabs`.
 #[must_use]
 pub fn approx_tol3d(k: &Kernel, d: f64) -> f64 {
-    tol3d(if d == USE_DEFAULT { k.tolerances.zone_tol_3d / 2.0 } else { d })
+    tol3d(if d == USE_DEFAULT {
+        k.tolerances.zone_tol_3d / 2.0
+    } else {
+        d
+    })
 }
 
 /// `operator*=(SmTol3d&, double)`: `tol * d` (no `fabs`, as upstream).
@@ -465,7 +480,13 @@ pub fn calc_edge_zone_tol_3d(
     max_face_zone_tol: Option<f64>,
     ctx: Option<&Context>,
 ) -> f64 {
-    calc_gap_zone_tol(k, edge_edge_max_gap, edge_face_max_gap, max_face_zone_tol, context_zone_tol_3d(k, ctx, SmallTopoType::NormalSize))
+    calc_gap_zone_tol(
+        k,
+        edge_edge_max_gap,
+        edge_face_max_gap,
+        max_face_zone_tol,
+        context_zone_tol_3d(k, ctx, SmallTopoType::NormalSize),
+    )
 }
 
 /// A vertex's zone tolerance from its largest vertex/edge and vertex/face gaps
@@ -480,7 +501,13 @@ pub fn calc_vertex_zone_tol_3d(
     max_edge_zone_tol: Option<f64>,
     ctx: Option<&Context>,
 ) -> f64 {
-    calc_gap_zone_tol(k, vertex_edge_max_gap, vertex_face_max_gap, max_edge_zone_tol, context_zone_tol_3d(k, ctx, SmallTopoType::NormalSize))
+    calc_gap_zone_tol(
+        k,
+        vertex_edge_max_gap,
+        vertex_face_max_gap,
+        max_edge_zone_tol,
+        context_zone_tol_3d(k, ctx, SmallTopoType::NormalSize),
+    )
 }
 
 /// Shared body of `CalcEdgeZoneTol3d` / `CalcVertexZoneTol3d`.
@@ -562,16 +589,40 @@ pub fn brep_calc_face_zone_tol_3d(k: &Kernel, b: &Brep) -> f64 {
 /// (`SmTol::CalcEdgeZoneTol3d(double, double, SmBrep*, SmZoneTol3d*)`): as
 /// [`calc_edge_zone_tol_3d`] with the B-rep zone tolerance as the default.
 #[must_use]
-pub fn brep_calc_edge_zone_tol_3d(k: &Kernel, edge_edge_max_gap: f64, edge_face_max_gap: f64, b: &Brep, max_face_zone_tol: Option<f64>) -> f64 {
-    calc_gap_zone_tol(k, edge_edge_max_gap, edge_face_max_gap, max_face_zone_tol, brep_zone_tol_3d(k, b, SmallTopoType::NormalSize))
+pub fn brep_calc_edge_zone_tol_3d(
+    k: &Kernel,
+    edge_edge_max_gap: f64,
+    edge_face_max_gap: f64,
+    b: &Brep,
+    max_face_zone_tol: Option<f64>,
+) -> f64 {
+    calc_gap_zone_tol(
+        k,
+        edge_edge_max_gap,
+        edge_face_max_gap,
+        max_face_zone_tol,
+        brep_zone_tol_3d(k, b, SmallTopoType::NormalSize),
+    )
 }
 
 /// A vertex's zone tolerance in a B-rep from its largest vertex/edge and vertex/face
 /// gaps (`SmTol::CalcVertexZoneTol3d(double, double, SmBrep*, SmZoneTol3d*)`): as
 /// [`calc_vertex_zone_tol_3d`] with the B-rep zone tolerance as the default.
 #[must_use]
-pub fn brep_calc_vertex_zone_tol_3d(k: &Kernel, vertex_edge_max_gap: f64, vertex_face_max_gap: f64, b: &Brep, max_edge_zone_tol: Option<f64>) -> f64 {
-    calc_gap_zone_tol(k, vertex_edge_max_gap, vertex_face_max_gap, max_edge_zone_tol, brep_zone_tol_3d(k, b, SmallTopoType::NormalSize))
+pub fn brep_calc_vertex_zone_tol_3d(
+    k: &Kernel,
+    vertex_edge_max_gap: f64,
+    vertex_face_max_gap: f64,
+    b: &Brep,
+    max_edge_zone_tol: Option<f64>,
+) -> f64 {
+    calc_gap_zone_tol(
+        k,
+        vertex_edge_max_gap,
+        vertex_face_max_gap,
+        max_edge_zone_tol,
+        brep_zone_tol_3d(k, b, SmallTopoType::NormalSize),
+    )
 }
 
 /// The scaled zero of a B-rep: that of its bounding box
@@ -583,7 +634,11 @@ pub fn brep_calc_vertex_zone_tol_3d(k: &Kernel, vertex_edge_max_gap: f64, vertex
 /// Those of [`crate::query::brep::calculate_bounding_box`] (upstream ignores the
 /// status).
 pub fn scaled_zero_of_brep(k: &Kernel, b: &Brep) -> Result<f64> {
-    let bbox = crate::query::brep::calculate_bounding_box(k, b, crate::query::brep::BoundingBoxOptions::default())?;
+    let bbox = crate::query::brep::calculate_bounding_box(
+        k,
+        b,
+        crate::query::brep::BoundingBoxOptions::default(),
+    )?;
     Ok(bbox.scaled_zero())
 }
 
@@ -630,7 +685,11 @@ pub fn are_same_to_tol(a: f64, b: f64, tol: f64) -> bool {
 /// `|speed| < override` or, without override, `|speed| < SM_EFF_ZERO * (1 + |max|)`
 /// (`SmTol::IsZeroSpeed`).
 #[must_use]
-pub fn is_zero_speed(speed: f64, max_pos_dimension: f64, override_scaled_zero: Option<f64>) -> bool {
+pub fn is_zero_speed(
+    speed: f64,
+    max_pos_dimension: f64,
+    override_scaled_zero: Option<f64>,
+) -> bool {
     speed.abs()
         < match override_scaled_zero {
             Some(z) => z,
@@ -675,7 +734,11 @@ pub fn are_perpendicular(v1: Vec3, v2: Vec3, override_ang_tol_rad: Option<f64>) 
 pub fn map_to_1d(tol: f64, deriv: Vec3, natural_interval: &Extent1d) -> f64 {
     let scaled_zero = scaled_zero();
     let deriv_size = deriv.length();
-    tol3d(if deriv_size < scaled_zero { natural_interval.length() / 100.0 } else { tol / deriv_size })
+    tol3d(if deriv_size < scaled_zero {
+        natural_interval.length() / 100.0
+    } else {
+        tol / deriv_size
+    })
 }
 
 /// `SmTol::MapTo1d(SmTol3d&, double, const SmCurve&)`: [`map_to_1d`] at the first
@@ -689,7 +752,10 @@ pub fn map_to_1d(tol: f64, deriv: Vec3, natural_interval: &Extent1d) -> f64 {
 pub fn map_to_1d_on_curve(k: &Kernel, tol: f64, param: f64, curve: &Curve) -> Result<f64> {
     // evaluate CurvePt
     let pd = curve.evaluate(k, param, 1, true, true)?;
-    let deriv = pd.get(1).copied().ok_or(SolidError::InvalidInput { operation: "geom::tol::map_to_1d_on_curve", reason: "no first derivative" })?;
+    let deriv = pd.get(1).copied().ok_or(SolidError::InvalidInput {
+        operation: "geom::tol::map_to_1d_on_curve",
+        reason: "no first derivative",
+    })?;
 
     // pass the call along
     Ok(map_to_1d(tol, deriv, &curve.natural_interval()))
@@ -723,7 +789,10 @@ pub fn zone_tol_3d_of_curve(k: &Kernel, curve: &Curve) -> Result<f64> {
         // Proof (unreachable): callers are geom::tol::is_degenerate_curve (tests only) and
         // offset_geometry_creation (an unowned arc copy, the system branch); 0 hits in the
         // green difftest sweep.
-        return Err(SolidError::unported("SmEdge::GetTolerance", "topology.edge"));
+        return Err(SolidError::unported(
+            "SmEdge::GetTolerance",
+            "topology.edge",
+        ));
     }
     if chain {
         // UNPORTED(topology.edge): SmCurve::GetEdge through the owning curves and edge uses (the owner-chain resolver needs the B-rep arena); justified: findings.md intersect.surface_drop_lib_p3
@@ -742,7 +811,12 @@ pub fn zone_tol_3d_of_curve(k: &Kernel, curve: &Curve) -> Result<f64> {
 /// # Errors
 ///
 /// Those of [`zone_tol_3d_of_curve`] and [`Curve::is_degenerate`].
-pub fn is_degenerate_curve(k: &Kernel, curve: Option<&Curve>, interval: &Extent1d, override_xsect_tol: Option<f64>) -> Result<bool> {
+pub fn is_degenerate_curve(
+    k: &Kernel,
+    curve: Option<&Curve>,
+    interval: &Extent1d,
+    override_xsect_tol: Option<f64>,
+) -> Result<bool> {
     let Some(curve) = curve else {
         return Ok(true);
     };
@@ -837,7 +911,16 @@ pub fn scaled_zero_of_volume(k: &Kernel, volume: &Volume) -> Result<f64> {
     let param_domain = volume.natural_param_domain()?;
     if param_domain.is_bounded() {
         let mut out_box = Extent3d::new();
-        let r = volume.evaluate_bounding_box(k, &param_domain, None, Some(&mut out_box), None, None, None, true);
+        let r = volume.evaluate_bounding_box(
+            k,
+            &param_domain,
+            None,
+            Some(&mut out_box),
+            None,
+            None,
+            None,
+            true,
+        );
         crate::surface::volume::p2::ignore_read(r)?;
         return Ok(out_box.scaled_zero());
     }
@@ -933,7 +1016,12 @@ where
     C: ScaledZero + ?Sized,
     D: ScaledZero + ?Sized,
 {
-    max4(a.scaled_zero(), b.scaled_zero(), c.scaled_zero(), d.scaled_zero())
+    max4(
+        a.scaled_zero(),
+        b.scaled_zero(),
+        c.scaled_zero(),
+        d.scaled_zero(),
+    )
 }
 
 /// Square of [`scaled_zero4`] (quaternary `SmTol::GetScaledZeroSq`).
@@ -1025,7 +1113,11 @@ impl<A: Ord + Copy, B: Ord + Copy> Relation<A, B> {
     /// eCardinality)`).
     #[must_use]
     pub const fn new(cardinality: Cardinality) -> Self {
-        Self { first_to_second: BTreeMap::new(), second_to_first: BTreeMap::new(), cardinality }
+        Self {
+            first_to_second: BTreeMap::new(),
+            second_to_first: BTreeMap::new(),
+            cardinality,
+        }
     }
 
     /// The cardinality restriction (`m_eCardinality`).
@@ -1051,10 +1143,20 @@ impl<A: Ord + Copy, B: Ord + Copy> Relation<A, B> {
             Cardinality::ManyToMany => false,
         };
         if violates {
-            return Err(SolidError::Upstream { operation: "geom::tol::Relation::relate_pair", code: SM_ERR, entity: None });
+            return Err(SolidError::Upstream {
+                operation: "geom::tol::Relation::relate_pair",
+                code: SM_ERR,
+                entity: None,
+            });
         }
-        self.first_to_second.entry(first).or_default().insert(second);
-        self.second_to_first.entry(second).or_default().insert(first);
+        self.first_to_second
+            .entry(first)
+            .or_default()
+            .insert(second);
+        self.second_to_first
+            .entry(second)
+            .or_default()
+            .insert(first);
         Ok(())
     }
 
@@ -1084,7 +1186,8 @@ impl<A: Ord + Copy, B: Ord + Copy> Relation<A, B> {
     ///
     /// `SM_ERR` when either key is absent; nothing is changed then.
     pub fn remove_pair(&mut self, first: A, second: B) -> Result<()> {
-        if !self.first_to_second.contains_key(&first) || !self.second_to_first.contains_key(&second) {
+        if !self.first_to_second.contains_key(&first) || !self.second_to_first.contains_key(&second)
+        {
             return Err(SolidError::sm_err("geom::tol::Relation::remove_pair"));
         }
         if let Some(seconds) = self.first_to_second.get_mut(&first) {
@@ -1117,13 +1220,19 @@ impl<A: Ord + Copy, B: Ord + Copy> Relation<A, B> {
     /// Every second related to `first`, sorted (`GetSeconds`).
     #[must_use]
     pub fn seconds(&self, first: A) -> Vec<B> {
-        self.first_to_second.get(&first).map(|s| s.iter().copied().collect()).unwrap_or_default()
+        self.first_to_second
+            .get(&first)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default()
     }
 
     /// Every first related to `second`, sorted (`GetFirsts`).
     #[must_use]
     pub fn firsts(&self, second: B) -> Vec<A> {
-        self.second_to_first.get(&second).map(|s| s.iter().copied().collect()).unwrap_or_default()
+        self.second_to_first
+            .get(&second)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default()
     }
 
     /// Every first that is in a pair, sorted (`GetAllFirsts`).
@@ -1149,7 +1258,10 @@ mod tests {
     fn brep_zone_tolerances_are_the_brep_tolerance_as_a_zone_tolerance() {
         let k = Kernel::default();
         let mut b = Brep::new();
-        assert_eq!(brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize), ZONE_TOL_3D);
+        assert_eq!(
+            brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize),
+            ZONE_TOL_3D
+        );
         // SmZoneTol3d(double): fabs, and SM_USE_DEFAULT is the system zone tolerance
         b.set_tolerance(-2e-4);
         for small in [SmallTopoType::NormalSize, SmallTopoType::SmallSize] {
@@ -1159,9 +1271,15 @@ mod tests {
         }
         assert_eq!(brep_calc_face_zone_tol_3d(&k, &b), 2e-4);
         b.set_tolerance(USE_DEFAULT);
-        assert_eq!(brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize), k.tolerances.zone_tol_3d);
+        assert_eq!(
+            brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize),
+            k.tolerances.zone_tol_3d
+        );
         b.set_tolerance(UNINIT_TOL);
-        assert_eq!(brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize), UNINIT_TOL);
+        assert_eq!(
+            brep_zone_tol_3d(&k, &b, SmallTopoType::NormalSize),
+            UNINIT_TOL
+        );
     }
 
     #[test]
@@ -1190,19 +1308,43 @@ mod tests {
         assert_eq!(brep_calc_edge_zone_tol_3d(&k, 1e-6, 1e-6, &b, None), 1e-3);
         assert_eq!(brep_calc_vertex_zone_tol_3d(&k, 1e-6, 1e-6, &b, None), 1e-3);
         // half the gain-scaled 1D gap, the 2D gap less the default, the optional max
-        assert_eq!(brep_calc_edge_zone_tol_3d(&k, 0.1, 0.0, &b, None), gain * 0.1 / 2.0);
-        assert_eq!(brep_calc_vertex_zone_tol_3d(&k, 0.0, 0.1, &b, None), gain * 0.1 - 1e-3);
+        assert_eq!(
+            brep_calc_edge_zone_tol_3d(&k, 0.1, 0.0, &b, None),
+            gain * 0.1 / 2.0
+        );
+        assert_eq!(
+            brep_calc_vertex_zone_tol_3d(&k, 0.0, 0.1, &b, None),
+            gain * 0.1 - 1e-3
+        );
         assert_eq!(brep_calc_edge_zone_tol_3d(&k, 0.0, 0.0, &b, Some(0.5)), 0.5);
-        assert_eq!(brep_calc_vertex_zone_tol_3d(&k, 0.0, 0.0, &b, Some(0.5)), 0.5);
+        assert_eq!(
+            brep_calc_vertex_zone_tol_3d(&k, 0.0, 0.0, &b, Some(0.5)),
+            0.5
+        );
         // not the context's tolerance
-        assert_ne!(brep_calc_edge_zone_tol_3d(&k, 0.0, 0.0, &b, None), calc_edge_zone_tol_3d(&k, 0.0, 0.0, None, Some(&k.context)));
+        assert_ne!(
+            brep_calc_edge_zone_tol_3d(&k, 0.0, 0.0, &b, None),
+            calc_edge_zone_tol_3d(&k, 0.0, 0.0, None, Some(&k.context))
+        );
     }
 
     #[test]
     fn brep_scaled_zero_is_that_of_its_bounding_box() {
         let mut k = Kernel::default();
-        let b = crate::primitive::api_primitives::create_box(&mut k, Vec3::new(-3.0, 1.0, 2.0), 1000.0, 1.0, 1.0).unwrap();
-        let bbox = crate::query::brep::calculate_bounding_box(&k, &b, crate::query::brep::BoundingBoxOptions::default()).unwrap();
+        let b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Vec3::new(-3.0, 1.0, 2.0),
+            1000.0,
+            1.0,
+            1.0,
+        )
+        .unwrap();
+        let bbox = crate::query::brep::calculate_bounding_box(
+            &k,
+            &b,
+            crate::query::brep::BoundingBoxOptions::default(),
+        )
+        .unwrap();
         let sz = scaled_zero_of_brep(&k, &b).unwrap();
         assert_eq!(sz, bbox.scaled_zero());
         // SM_EFF_ZERO * (1 + the far corner x = 997, expanded by the entity tolerances)
@@ -1255,7 +1397,10 @@ mod tests {
         let ivl = Extent1d::from_min_max(0.0, 1.0);
         assert_eq!(is_degenerate_curve(&k, None, &ivl, None), Ok(true));
         assert_eq!(is_degenerate_curve(&k, Some(&c), &ivl, None), Ok(false));
-        assert_eq!(is_degenerate_curve(&k, Some(&c), &ivl, Some(10.0)), Ok(true));
+        assert_eq!(
+            is_degenerate_curve(&k, Some(&c), &ivl, Some(10.0)),
+            Ok(true)
+        );
     }
 
     #[test]
@@ -1263,7 +1408,10 @@ mod tests {
         use crate::geom::transform::Transform;
         use crate::surface::volume::VolumeKind;
         let v = Volume::new(VolumeKind::Transform(Transform::IDENTITY));
-        assert_eq!(scaled_zero_of_volume(&Kernel::default(), &v), Ok(100.0 * EFF_ZERO));
+        assert_eq!(
+            scaled_zero_of_volume(&Kernel::default(), &v),
+            Ok(100.0 * EFF_ZERO)
+        );
         // the base class's zero natural domain is bounded: the scaled zero of its
         // (sampled) bounding box
         let t = Volume::new(VolumeKind::Base);
@@ -1273,7 +1421,11 @@ mod tests {
     use crate::kernel::KernelOptions;
 
     fn kernel(model: f64, ratio: f64) -> Kernel {
-        let model = if model == USE_DEFAULT { MODEL_SIZE_ESTIMATE } else { model };
+        let model = if model == USE_DEFAULT {
+            MODEL_SIZE_ESTIMATE
+        } else {
+            model
+        };
         let zone = size_estimate_to_zone_tol_3d(model);
         let mut o = KernelOptions::default();
         o.tolerances.model_size_estimate = model;
@@ -1302,7 +1454,10 @@ mod tests {
         assert_eq!(xsect_tol_3d(&k, SmallTopoType::NormalSize), 2.0e-5);
         assert_eq!(approx_tol_3d(&k, SmallTopoType::NormalSize), 5.0e-6);
         assert_eq!(zone_tol_3d(&k, SmallTopoType::SmallSize), 1000.0 * 1.0e-5);
-        assert_eq!(context_zone_tol_3d(&k, None, SmallTopoType::ForceSmallSize), 1.0e-5);
+        assert_eq!(
+            context_zone_tol_3d(&k, None, SmallTopoType::ForceSmallSize),
+            1.0e-5
+        );
         assert_eq!(gap_gain(&k), 1.1);
         assert_eq!(model_size_estimate(&k), 50.0);
         let k = kernel(50000.0, -2.0);
@@ -1325,7 +1480,10 @@ mod tests {
         let k = Kernel::default();
         assert_eq!(calc_edge_zone_tol_3d(&k, 0.0, 0.0, None, None), 1.0e-5);
         assert_eq!(calc_edge_zone_tol_3d(&k, 2.0, 0.0, None, None), 1.1);
-        assert_eq!(calc_vertex_zone_tol_3d(&k, 0.0, 0.0, Some(0.25), None), 0.25);
+        assert_eq!(
+            calc_vertex_zone_tol_3d(&k, 0.0, 0.0, Some(0.25), None),
+            0.25
+        );
         assert_eq!(calc_face_zone_tol_3d(&k, None), 1.0e-5);
     }
 
@@ -1404,7 +1562,10 @@ mod tests {
         assert!(r.relate_pair(1, 2).is_err());
         assert_eq!(r.cardinality(), Cardinality::ManyToOne);
         assert_eq!(Cardinality::from_code(2), Some(Cardinality::ManyToOne));
-        assert_eq!(SmallTopoType::from_code(3).map(SmallTopoType::code), Some(3));
+        assert_eq!(
+            SmallTopoType::from_code(3).map(SmallTopoType::code),
+            Some(3)
+        );
     }
 }
 
@@ -1423,8 +1584,20 @@ fn ignore_soft<T>(r: Result<T>) -> Result<Option<T>> {
 }
 
 /// `SmFace::SetTolerance(tol)`.
-fn face_set_tolerance(b: &mut Brep, f: FaceId, tol: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
-    crate::topology::face::p3::set_tolerance(b, f, tol, update_only_if_larger, cascade_to_boundaries)
+fn face_set_tolerance(
+    b: &mut Brep,
+    f: FaceId,
+    tol: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
+    crate::topology::face::p3::set_tolerance(
+        b,
+        f,
+        tol,
+        update_only_if_larger,
+        cascade_to_boundaries,
+    )
 }
 
 /// `SmFace::GetEdges(rEdges)`.
@@ -1478,7 +1651,11 @@ pub fn update_object_tolerance(
 
     // If both input gap and tol are zero, there's nothing to do.
     if tol_to_use < EFF_ZERO {
-        return Err(SolidError::Upstream { operation: OP_UPDATE, code: SM_ERR_INVALID_INPUT, entity: None });
+        return Err(SolidError::Upstream {
+            operation: OP_UPDATE,
+            code: SM_ERR_INVALID_INPUT,
+            entity: None,
+        });
     }
 
     match topo {
@@ -1490,7 +1667,13 @@ pub fn update_object_tolerance(
                 // Get gaps to connected edges and faces
                 let mut gaps = Vec::new();
                 // MaxGap3d = Max( Vertex/Edge Vertex/Face Gap ); the status is ignored
-                ignore_soft(crate::topology::vertex::max_gap_3d(k, b, v, Some(&mut gaps), None))?;
+                ignore_soft(crate::topology::vertex::max_gap_3d(
+                    k,
+                    b,
+                    v,
+                    Some(&mut gaps),
+                    None,
+                ))?;
 
                 // for every vertex/ConnectedNeighbor gap
                 for held in gaps {
@@ -1504,7 +1687,13 @@ pub fn update_object_tolerance(
                     // so have to double the gap (plus a little).
                     let new_tol = 2.001 * gap_length;
                     if let Some(e) = gap.edge(b, 0)? {
-                        crate::topology::edge::set_tolerance(b, e, zone_tol3d(k, new_tol), true, true)?;
+                        crate::topology::edge::set_tolerance(
+                            b,
+                            e,
+                            zone_tol3d(k, new_tol),
+                            true,
+                            true,
+                        )?;
                         // TRUE: update only if larger.
                     }
 
@@ -1523,13 +1712,29 @@ pub fn update_object_tolerance(
             // We have to update lower-dimensional topology.  [cbiTolProj]
             // (the nested statuses are ignored upstream)
             let vtx = crate::topology::edge::start_vertex(b, e)?;
-            ignore_soft(update_object_tolerance(k, b, vtx.map(TopologyToUpdate::Vertex), this_gap, this_tol, false))?;
+            ignore_soft(update_object_tolerance(
+                k,
+                b,
+                vtx.map(TopologyToUpdate::Vertex),
+                this_gap,
+                this_tol,
+                false,
+            ))?;
             let vtx = crate::topology::edge::other_vertex(b, e, vtx)?;
-            ignore_soft(update_object_tolerance(k, b, vtx.map(TopologyToUpdate::Vertex), this_gap, this_tol, false))?;
+            ignore_soft(update_object_tolerance(
+                k,
+                b,
+                vtx.map(TopologyToUpdate::Vertex),
+                this_gap,
+                this_tol,
+                false,
+            ))?;
 
             if check_gaps {
                 // (the status is ignored: no gaps on failure)
-                let gaps = ignore_soft(crate::topology::edge::max_gap_3d(k, b, e, true, None))?.and_then(|g| g.gaps).unwrap_or_default();
+                let gaps = ignore_soft(crate::topology::edge::max_gap_3d(k, b, e, true, None))?
+                    .and_then(|g| g.gaps)
+                    .unwrap_or_default();
                 for edge_gap in gaps {
                     let gap: crate::heal::gap::Gap = match edge_gap {
                         crate::topology::edge::EdgeGap::EdgeFace(g) => g.into(),
@@ -1539,7 +1744,13 @@ pub fn update_object_tolerance(
 
                     if let Some(f) = gap.face(b)? {
                         if crate::topology::face::p2::tolerance(b, f)? < gap_length - EFF_ZERO {
-                            face_set_tolerance(b, f, zone_tol3d(k, 2.001 * gap_length), true, true)?;
+                            face_set_tolerance(
+                                b,
+                                f,
+                                zone_tol3d(k, 2.001 * gap_length),
+                                true,
+                                true,
+                            )?;
                         }
                     }
                 }
@@ -1557,7 +1768,14 @@ pub fn update_object_tolerance(
             let edges = face_edges(b, f)?;
             for e in edges {
                 // (the status is ignored upstream)
-                ignore_soft(update_object_tolerance(k, b, Some(TopologyToUpdate::Edge(e)), this_gap, this_tol, false))?;
+                ignore_soft(update_object_tolerance(
+                    k,
+                    b,
+                    Some(TopologyToUpdate::Edge(e)),
+                    this_gap,
+                    this_tol,
+                    false,
+                ))?;
             }
         }
     } // end switch

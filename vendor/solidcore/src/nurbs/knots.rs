@@ -112,12 +112,18 @@ const OP_BASIS_I_DERIVS: &str = "nurbs::knots::KnotVector::basis_i_derivs";
 
 /// Error for an array access that upstream would make out of bounds.
 fn out_of_range(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (knot vector too short for the degree?)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (knot vector too short for the degree?)",
+    }
 }
 
 /// `p > NL_MAXDEG + 1`: upstream's `N_BasisEval` scratch arrays would overflow.
 fn degree_too_high(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "degree above NL_MAXDEG + 1 (upstream scratch array size)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "degree above NL_MAXDEG + 1 (upstream scratch array size)",
+    }
 }
 
 /// `a[i]`, or `InvalidInput` when out of range.
@@ -137,7 +143,10 @@ fn wr(a: &mut [f64], i: usize, v: f64, op: &'static str) -> Result<()> {
 /// A zero-filled scratch or output array of `len` entries; `InvalidInput` instead of an
 /// allocation abort when `len` is absurd.
 fn zeros(len: Option<usize>, op: &'static str) -> Result<Vec<f64>> {
-    let too_big = || SolidError::InvalidInput { operation: op, reason: "array size overflow" };
+    let too_big = || SolidError::InvalidInput {
+        operation: op,
+        reason: "array size overflow",
+    };
     let len = len.ok_or_else(too_big)?;
     let mut v = Vec::new();
     v.try_reserve_exact(len).map_err(|_| too_big())?;
@@ -166,7 +175,10 @@ impl<'a> KnotVector<'a> {
     ///
     /// Errors with `InvalidInput` when `knots` is empty.
     pub fn from_slice(knots: &'a [f64]) -> Result<Self> {
-        let m = knots.len().checked_sub(1).ok_or(SolidError::InvalidInput { operation: OP_NEW, reason: "empty knot vector" })?;
+        let m = knots.len().checked_sub(1).ok_or(SolidError::InvalidInput {
+            operation: OP_NEW,
+            reason: "empty knot vector",
+        })?;
         Self::new(knots, m)
     }
 
@@ -189,7 +201,10 @@ impl<'a> KnotVector<'a> {
     /// Errors with `InvalidInput` when the buffer has fewer than `m + 1` entries.
     pub fn set_last_index(&mut self, m: usize) -> Result<()> {
         let end = m.checked_add(1).ok_or_else(|| out_of_range(OP_SET_LAST))?;
-        self.knots = self.buf.get(..end).ok_or_else(|| out_of_range(OP_SET_LAST))?;
+        self.knots = self
+            .buf
+            .get(..end)
+            .ok_or_else(|| out_of_range(OP_SET_LAST))?;
         Ok(())
     }
 
@@ -255,12 +270,18 @@ impl<'a> KnotVector<'a> {
     /// Errors with [`NlibCode::Knot`] (`NL_KNT_ERR`) when a check fails.
     pub fn validate_opt_in(&self, p: usize, require_span: bool) -> Result<()> {
         const OP: &str = OP_VALIDATE;
-        let knot_err = SolidError::Nlib { operation: OP, code: NlibCode::Knot };
+        let knot_err = SolidError::Nlib {
+            operation: OP,
+            code: NlibCode::Knot,
+        };
         let u = self.knots;
         let m = self.last_index();
 
         if require_span {
-            if p.checked_mul(2).and_then(|v| v.checked_add(1)).is_none_or(|min_m| m < min_m) {
+            if p.checked_mul(2)
+                .and_then(|v| v.checked_add(1))
+                .is_none_or(|min_m| m < min_m)
+            {
                 return Err(knot_err);
             }
             let u0 = rd(u, 0, OP)?;
@@ -435,7 +456,11 @@ impl<'a> KnotVector<'a> {
         let Some(end) = m.checked_sub(p) else {
             return 0;
         };
-        self.knots.get(p..=end).map_or(0, |w| w.windows(2).filter(|pair| matches!(pair, [a, b] if a != b)).count())
+        self.knots.get(p..=end).map_or(0, |w| {
+            w.windows(2)
+                .filter(|pair| matches!(pair, [a, b] if a != b))
+                .count()
+        })
     }
 
     /// All non-vanishing basis functions of degree `p` at `u`
@@ -502,7 +527,10 @@ impl<'a> KnotVector<'a> {
                 let lf = rd(&left, k - l, OP)?;
                 let delta = r + lf;
                 if delta < zero_tol {
-                    return Err(SolidError::Nlib { operation: OP, code: NlibCode::Numerical });
+                    return Err(SolidError::Nlib {
+                        operation: OP,
+                        code: NlibCode::Numerical,
+                    });
                 }
                 let temp = rd(n, l, OP)?;
                 // Keep the divisions inside the parentheses: dividing N[l] by the
@@ -527,13 +555,21 @@ impl<'a> KnotVector<'a> {
 
         // Check parameter and index.
         if self.is_param_out_of_bounds(u) {
-            return Err(SolidError::Nlib { operation: OP, code: NlibCode::Parameter });
+            return Err(SolidError::Nlib {
+                operation: OP,
+                code: NlibCode::Parameter,
+            });
         }
         // n = m - p - 1 (may be negative upstream: then every i is out of range).
         // Subtract in checked steps to avoid overflowing p + 1.
         let n = match m.checked_sub(p).and_then(|n| n.checked_sub(1)) {
             Some(n) if i <= n => n,
-            _ => return Err(SolidError::Nlib { operation: OP, code: NlibCode::Index }),
+            _ => {
+                return Err(SolidError::Nlib {
+                    operation: OP,
+                    code: NlibCode::Index,
+                })
+            }
         };
 
         // Special cases for end values.
@@ -553,7 +589,11 @@ impl<'a> KnotVector<'a> {
                     return Ok(0.0);
                 }
                 for j in 0..=p {
-                    let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                    let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? {
+                        1.0
+                    } else {
+                        0.0
+                    };
                     wr(&mut na, j, v, OP)?;
                 }
             }
@@ -562,7 +602,11 @@ impl<'a> KnotVector<'a> {
                     return Ok(0.0);
                 }
                 for j in 0..=p {
-                    let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                    let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? {
+                        1.0
+                    } else {
+                        0.0
+                    };
                     wr(&mut na, j, v, OP)?;
                 }
             }
@@ -606,20 +650,35 @@ impl<'a> KnotVector<'a> {
     /// [`NlibCode::Index`] when `i > m - p - 1`; `InvalidInput` where upstream would
     /// index out of bounds.
     #[allow(clippy::too_many_lines)] // one upstream routine, kept in its original shape
-    pub fn basis_i_derivs(&self, i: usize, p: usize, u: f64, side: Side, der: usize) -> Result<Vec<f64>> {
+    pub fn basis_i_derivs(
+        &self,
+        i: usize,
+        p: usize,
+        u: f64,
+        side: Side,
+        der: usize,
+    ) -> Result<Vec<f64>> {
         const OP: &str = OP_BASIS_I_DERIVS;
         let uk = self.knots;
         let m = self.last_index();
 
         // Check parameter and index.
         if self.is_param_out_of_bounds(u) {
-            return Err(SolidError::Nlib { operation: OP, code: NlibCode::Parameter });
+            return Err(SolidError::Nlib {
+                operation: OP,
+                code: NlibCode::Parameter,
+            });
         }
         // n = m - p - 1 (may be negative upstream: then every i is out of range).
         // Subtract in checked steps to avoid overflowing p + 1.
         let n = match m.checked_sub(p).and_then(|n| n.checked_sub(1)) {
             Some(n) if i <= n => n,
-            _ => return Err(SolidError::Nlib { operation: OP, code: NlibCode::Index }),
+            _ => {
+                return Err(SolidError::Nlib {
+                    operation: OP,
+                    code: NlibCode::Index,
+                })
+            }
         };
 
         let mut nd_out = zeros(der.checked_add(1), OP)?;
@@ -634,7 +693,11 @@ impl<'a> KnotVector<'a> {
                 // u == U[m-p] && i >= n - p  (n - p may be negative upstream)
                 if u == rd(uk, m - p, OP)? && n.checked_sub(p).is_none_or(|np| i >= np) {
                     for j in 0..=p {
-                        let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                        let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? {
+                            1.0
+                        } else {
+                            0.0
+                        };
                         wr(&mut nt, j * w, v, OP)?;
                     }
                 } else {
@@ -642,7 +705,11 @@ impl<'a> KnotVector<'a> {
                         return Ok(nd_out);
                     }
                     for j in 0..=p {
-                        let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                        let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? {
+                            1.0
+                        } else {
+                            0.0
+                        };
                         wr(&mut nt, j * w, v, OP)?;
                     }
                 }
@@ -650,7 +717,11 @@ impl<'a> KnotVector<'a> {
             Side::Right => {
                 if u == rd(uk, p, OP)? && i <= p {
                     for j in 0..=p {
-                        let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                        let v = if u >= rd(uk, i + j, OP)? && u < rd(uk, i + j + 1, OP)? {
+                            1.0
+                        } else {
+                            0.0
+                        };
                         wr(&mut nt, j * w, v, OP)?;
                     }
                 } else {
@@ -658,7 +729,11 @@ impl<'a> KnotVector<'a> {
                         return Ok(nd_out);
                     }
                     for j in 0..=p {
-                        let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? { 1.0 } else { 0.0 };
+                        let v = if u > rd(uk, i + j, OP)? && u <= rd(uk, i + j + 1, OP)? {
+                            1.0
+                        } else {
+                            0.0
+                        };
                         wr(&mut nt, j * w, v, OP)?;
                     }
                 }
@@ -705,7 +780,11 @@ impl<'a> KnotVector<'a> {
             // Compute the triangular table of width k.
             for l in 1..=k {
                 let nd0 = rd(&nd, 0, OP)?;
-                let mut saved = if nd0 == 0.0 { 0.0 } else { nd0 / (rd(uk, i + p - k + l, OP)? - rd(uk, i, OP)?) };
+                let mut saved = if nd0 == 0.0 {
+                    0.0
+                } else {
+                    nd0 / (rd(uk, i + p - k + l, OP)? - rd(uk, i, OP)?)
+                };
                 // (NL_REAL)p - (NL_REAL)k + l
                 let factor = (p as f64 - k as f64) + l as f64;
                 for j in 0..=(k - l) {
@@ -775,7 +854,13 @@ mod tests {
         assert!(kv(&EX23).validate(3).is_err());
         // Decreasing interior knot.
         let bad = [0.0, 0.0, 0.0, 2.0, 1.0, 3.0, 3.0, 3.0];
-        assert_eq!(kv(&bad).validate(2), Err(SolidError::Nlib { operation: OP_VALIDATE, code: NlibCode::Knot }));
+        assert_eq!(
+            kv(&bad).validate(2),
+            Err(SolidError::Nlib {
+                operation: OP_VALIDATE,
+                code: NlibCode::Knot
+            })
+        );
         // Interior multiplicity p + 1.
         let mult = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
         assert!(kv(&mult).validate(2).is_err());
@@ -852,7 +937,8 @@ mod tests {
         assert!(k.basis_eval_into(2, 0.5, Side::Left, &mut short).is_err());
         let mut n = [0.0; MAX_DEGREE + 3];
         assert_eq!(
-            k.basis_eval_into(MAX_DEGREE + 2, 0.5, Side::Left, &mut n).unwrap_err(),
+            k.basis_eval_into(MAX_DEGREE + 2, 0.5, Side::Left, &mut n)
+                .unwrap_err(),
             k.basis_eval(MAX_DEGREE + 2, 0.5, Side::Left).unwrap_err()
         );
     }
@@ -886,8 +972,20 @@ mod tests {
     #[test]
     fn basis_i_eval_errors() {
         let k = kv(&EX23);
-        assert!(matches!(k.basis_i_eval(0, 2, -1.0, Side::Left), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
-        assert!(matches!(k.basis_i_eval(8, 2, 1.0, Side::Left), Err(SolidError::Nlib { code: NlibCode::Index, .. })));
+        assert!(matches!(
+            k.basis_i_eval(0, 2, -1.0, Side::Left),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
+        assert!(matches!(
+            k.basis_i_eval(8, 2, 1.0, Side::Left),
+            Err(SolidError::Nlib {
+                code: NlibCode::Index,
+                ..
+            })
+        ));
         assert_eq!(k.basis_i_eval(0, 2, 0.0, Side::Left).unwrap(), 1.0);
         assert_eq!(k.basis_i_eval(7, 2, 5.0, Side::Left).unwrap(), 1.0);
         assert_eq!(k.basis_i_eval(6, 2, 5.0, Side::Left).unwrap(), 0.0);
@@ -911,8 +1009,20 @@ mod tests {
         let k = kv(&EX23);
         for p in [k.last_index(), k.last_index() + 1, usize::MAX] {
             for side in [Side::Left, Side::Right] {
-                assert_eq!(k.basis_i_eval(0, p, 2.5, side), Err(SolidError::Nlib { operation: OP_BASIS_I_EVAL, code: NlibCode::Index }));
-                assert_eq!(k.basis_i_eval(0, p, -1.0, side), Err(SolidError::Nlib { operation: OP_BASIS_I_EVAL, code: NlibCode::Parameter }));
+                assert_eq!(
+                    k.basis_i_eval(0, p, 2.5, side),
+                    Err(SolidError::Nlib {
+                        operation: OP_BASIS_I_EVAL,
+                        code: NlibCode::Index,
+                    })
+                );
+                assert_eq!(
+                    k.basis_i_eval(0, p, -1.0, side),
+                    Err(SolidError::Nlib {
+                        operation: OP_BASIS_I_EVAL,
+                        code: NlibCode::Parameter,
+                    })
+                );
             }
         }
     }
@@ -922,8 +1032,20 @@ mod tests {
         let k = kv(&EX23);
         for p in [k.last_index(), k.last_index() + 1, usize::MAX] {
             for side in [Side::Left, Side::Right] {
-                assert_eq!(k.basis_i_derivs(0, p, 2.5, side, 3), Err(SolidError::Nlib { operation: OP_BASIS_I_DERIVS, code: NlibCode::Index }));
-                assert_eq!(k.basis_i_derivs(0, p, -1.0, side, 3), Err(SolidError::Nlib { operation: OP_BASIS_I_DERIVS, code: NlibCode::Parameter }));
+                assert_eq!(
+                    k.basis_i_derivs(0, p, 2.5, side, 3),
+                    Err(SolidError::Nlib {
+                        operation: OP_BASIS_I_DERIVS,
+                        code: NlibCode::Index,
+                    })
+                );
+                assert_eq!(
+                    k.basis_i_derivs(0, p, -1.0, side, 3),
+                    Err(SolidError::Nlib {
+                        operation: OP_BASIS_I_DERIVS,
+                        code: NlibCode::Parameter,
+                    })
+                );
             }
         }
     }
@@ -933,8 +1055,14 @@ mod tests {
         let k = kv(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
         assert_eq!(k.basis_i_eval(0, 2, 0.0, Side::Right).unwrap(), 1.0);
         assert_eq!(k.basis_i_eval(2, 2, 1.0, Side::Left).unwrap(), 1.0);
-        assert_eq!(k.basis_i_derivs(0, 2, 0.0, Side::Right, 3).unwrap(), vec![1.0, -2.0, 2.0, 0.0]);
-        assert_eq!(k.basis_i_derivs(2, 2, 1.0, Side::Left, 3).unwrap(), vec![1.0, 2.0, 2.0, 0.0]);
+        assert_eq!(
+            k.basis_i_derivs(0, 2, 0.0, Side::Right, 3).unwrap(),
+            vec![1.0, -2.0, 2.0, 0.0]
+        );
+        assert_eq!(
+            k.basis_i_derivs(2, 2, 1.0, Side::Left, 3).unwrap(),
+            vec![1.0, 2.0, 2.0, 0.0]
+        );
     }
 
     #[test]
@@ -955,7 +1083,9 @@ mod tests {
         }
         assert!(kv(&[0.0, 1.0]).basis_eval(1, 0.5, Side::Left).is_err());
         let big = vec![0.0; 2 * (MAX_DEGREE + 2) + 2];
-        assert!(kv(&big).basis_eval(MAX_DEGREE + 2, 0.5, Side::Left).is_err());
+        assert!(kv(&big)
+            .basis_eval(MAX_DEGREE + 2, 0.5, Side::Left)
+            .is_err());
     }
 
     #[test]
@@ -965,8 +1095,17 @@ mod tests {
         let mut k_opt = Kernel::default();
         k_opt.fixes.knot_vector_valid_requires_span = true;
 
-        let expected_err = Err(SolidError::Nlib { operation: OP_VALIDATE, code: NlibCode::Knot });
-        let degen_cases: [(&[f64], usize); 5] = [(&[2.0, 2.0, 2.0, 2.0], 3), (&[2.0, 2.0], 1), (&[1.0], 0), (&[0.0, 0.0, 0.0], 2), (&[f64::NAN], 0)];
+        let expected_err = Err(SolidError::Nlib {
+            operation: OP_VALIDATE,
+            code: NlibCode::Knot,
+        });
+        let degen_cases: [(&[f64], usize); 5] = [
+            (&[2.0, 2.0, 2.0, 2.0], 3),
+            (&[2.0, 2.0], 1),
+            (&[1.0], 0),
+            (&[0.0, 0.0, 0.0], 2),
+            (&[f64::NAN], 0),
+        ];
         for (knots, p) in degen_cases {
             let v = kv(knots);
             assert_eq!(v.span_count(p), 0, "{knots:?} p={p}");
@@ -974,7 +1113,11 @@ mod tests {
             assert_eq!(v.validate_opt_in(p, false), Ok(()), "{knots:?} p={p}");
             assert_eq!(v.validate_with_kernel(&k_def, p), Ok(()), "{knots:?} p={p}");
             assert_eq!(v.validate_opt_in(p, true), expected_err, "{knots:?} p={p}");
-            assert_eq!(v.validate_with_kernel(&k_opt, p), expected_err, "{knots:?} p={p}");
+            assert_eq!(
+                v.validate_with_kernel(&k_opt, p),
+                expected_err,
+                "{knots:?} p={p}"
+            );
         }
     }
 
@@ -984,11 +1127,17 @@ mod tests {
         let mut k_opt = Kernel::default();
         k_opt.fixes.knot_vector_valid_requires_span = true;
 
-        let expected_err = Err(SolidError::Nlib { operation: OP_VALIDATE, code: NlibCode::Knot });
+        let expected_err = Err(SolidError::Nlib {
+            operation: OP_VALIDATE,
+            code: NlibCode::Knot,
+        });
 
         // Valid clamped vectors of degree >= 1 pass in both modes.
-        let valid_both: [(&[f64], usize); 3] =
-            [(&[0.0, 0.0, 1.0, 1.0], 1), (&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2), (&[0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0], 3)];
+        let valid_both: [(&[f64], usize); 3] = [
+            (&[0.0, 0.0, 1.0, 1.0], 1),
+            (&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2),
+            (&[0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0], 3),
+        ];
         for (knots, p) in valid_both {
             let v = kv(knots);
             assert_eq!(v.validate(p), Ok(()), "{knots:?} p={p}");
@@ -1020,9 +1169,17 @@ mod tests {
         for (knots, p) in invalid_both {
             let v = kv(knots);
             assert_eq!(v.validate(p), expected_err, "{knots:?} p={p}");
-            assert_eq!(v.validate_with_kernel(&k_def, p), expected_err, "{knots:?} p={p}");
+            assert_eq!(
+                v.validate_with_kernel(&k_def, p),
+                expected_err,
+                "{knots:?} p={p}"
+            );
             assert_eq!(v.validate_opt_in(p, true), expected_err, "{knots:?} p={p}");
-            assert_eq!(v.validate_with_kernel(&k_opt, p), expected_err, "{knots:?} p={p}");
+            assert_eq!(
+                v.validate_with_kernel(&k_opt, p),
+                expected_err,
+                "{knots:?} p={p}"
+            );
         }
 
         // Extreme degrees fail cleanly with `NlibCode::Knot` without arithmetic overflow.
@@ -1037,8 +1194,14 @@ mod tests {
         // `nurbs::srf_basic::Surface::is_valid_with_kernel` forwards the kernel setting.
         let bilinear = Surface::new(
             vec![
-                vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-                vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)],
+                vec![
+                    CPoint::new(0.0, 0.0, 0.0, NOW),
+                    CPoint::new(0.0, 1.0, 0.0, NOW),
+                ],
+                vec![
+                    CPoint::new(1.0, 0.0, 0.0, NOW),
+                    CPoint::new(1.0, 1.0, 0.0, NOW),
+                ],
             ],
             1,
             1,
@@ -1050,13 +1213,23 @@ mod tests {
         assert_eq!(bilinear.is_valid_with_kernel(&k_def), Ok(()));
         assert_eq!(bilinear.is_valid_with_kernel(&k_opt), Ok(()));
 
-        let constant_patch = Surface::new(vec![vec![CPoint::new(0.0, 0.0, 0.0, NOW)]], 0, 0, vec![0.0, 1.0], vec![0.0, 1.0]).unwrap();
+        let constant_patch = Surface::new(
+            vec![vec![CPoint::new(0.0, 0.0, 0.0, NOW)]],
+            0,
+            0,
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+        )
+        .unwrap();
         assert_eq!(constant_patch.is_valid(), expected_err);
         assert_eq!(constant_patch.is_valid_with_kernel(&k_def), expected_err);
         assert_eq!(constant_patch.is_valid_with_kernel(&k_opt), Ok(()));
 
         let bad_surface = Surface::new(
-            vec![vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)]],
+            vec![vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ]],
             2,
             1,
             vec![0.0, 0.0, 0.0, 1.0],

@@ -1,7 +1,7 @@
 //! The analytic surface a revolved profile curve sweeps: a cylinder, cone, sphere or
-//! torus bounded to the curve and the turn (upstream fork change).
+//! torus bounded to the curve and the turn (SolidCraft change).
 //!
-//! Upstream: none. upstream fork fix tangency-labs/smlib 0b143f7 (branch
+//! Upstream: none. SolidCraft fix tangency-labs/smlib 0b143f7 (branch
 //! `port-revolve-analytic`, tangency-labs/solidcore#545). At `c9c5979`
 //! `SmPrimitiveCreation::CreateRotationalSweep` makes analytic faces only for a
 //! one-curve profile (`sm_CreateAnalyticRotationalSweep`). Each curve of a longer
@@ -12,7 +12,7 @@
 //!
 //! | Rust                    | Upstream      |
 //! |-------------------------|---------------|
-//! | [`analytic_revolution`] | (upstream fork)  |
+//! | [`analytic_revolution`] | (SolidCraft)  |
 //!
 //! Deviations: not in upstream. The surface is laid out as `sm_CreateRotSrf`'s B-spline
 //! surface of revolution: `u` the turn (`0` at the curve, rising with the rotation about
@@ -90,14 +90,29 @@ pub fn analytic_revolution(
     let Some(ends) = ignored(curve.ends(k))? else {
         return Ok(None);
     };
-    let size = ends.start.max_dimension().max(ends.end.max_dimension()).max(base_pt.max_dimension());
+    let size = ends
+        .start
+        .max_dimension()
+        .max(ends.end.max_dimension())
+        .max(base_pt.max_dimension());
     // WR-471: the caller's own tolerance, which decides if an arc is centred on the axis
-    let axis_tol = if k.fixes.revolve_arc_centre_near_axis_is_sphere { tol } else { 0.0 };
+    let axis_tol = if k.fixes.revolve_arc_centre_near_axis_is_sphere {
+        tol
+    } else {
+        0.0
+    };
     // WR-552: the caller's own tolerance, within which a circle reaching the axis is
     // the horn torus's
-    let horn_tol = if k.fixes.revolve_arc_touching_axis_is_horn_torus { tol } else { 0.0 };
+    let horn_tol = if k.fixes.revolve_arc_touching_axis_is_horn_torus {
+        tol
+    } else {
+        0.0
+    };
     let tol = tol.min(FIT_REL * (1.0 + size));
-    let Some(Some((candidate, reversed))) = ignored(candidate(k, curve, base_pt, axis, angle_deg, tol, axis_tol, horn_tol))? else {
+    let Some(Some((candidate, reversed))) = ignored(candidate(
+        k, curve, base_pt, axis, angle_deg, tol, axis_tol, horn_tol,
+    ))?
+    else {
         return Ok(None);
     };
     let made;
@@ -126,7 +141,11 @@ pub fn analytic_revolution(
     // `AnalyticSurface`'s sphere as it is; our corner and boundary tests below (#545)
     // refuse the sphere whose poles it puts on the axis for an arc ending within
     // `axis_tol` of it
-    let fork_sphere = k.fixes.revolve_arc_centre_near_axis_is_sphere && matches!(candidate.kind(), crate::surface::surface::SurfaceKind::Sphere(_));
+    let fork_sphere = k.fixes.revolve_arc_centre_near_axis_is_sphere
+        && matches!(
+            candidate.kind(),
+            crate::surface::surface::SurfaceKind::Sphere(_)
+        );
     let expected = ignored(Layout::of(k, reference, base_pt, axis))?;
     let actual = ignored(Layout::of(k, &candidate, base_pt, axis))?;
     let same_layout = match (expected, actual) {
@@ -162,13 +181,21 @@ const LENGTH_SAMPLES: usize = 16;
 /// asks for them): each one's estimated length and whether it is degenerate within
 /// `tol`.
 fn boundary(k: &Kernel, surface: &Surface, tol: f64) -> Result<Vec<(f64, bool)>> {
-    let sides = surface.create_natural_uv_trim_curves(k, &surface.natural_uv_domain_with_nurb(k)?, SurfParamType::U, false)?;
+    let sides = surface.create_natural_uv_trim_curves(
+        k,
+        &surface.natural_uv_domain_with_nurb(k)?,
+        SurfParamType::U,
+        false,
+    )?;
     sides
         .curves_3d
         .iter()
         .map(|c| {
             let ivl = c.natural_interval();
-            Ok((c.approximate_length(k, &ivl, LENGTH_SAMPLES, false)?.0, c.is_degenerate(k, tol, None)?))
+            Ok((
+                c.approximate_length(k, &ivl, LENGTH_SAMPLES, false)?.0,
+                c.is_degenerate(k, tol, None)?,
+            ))
         })
         .collect()
 }
@@ -176,7 +203,11 @@ fn boundary(k: &Kernel, surface: &Surface, tol: f64) -> Result<Vec<(f64, bool)>>
 /// Whether two boundaries have the same sides: the same count, the same degenerate
 /// ones and the others' lengths within [`LENGTH_REL`].
 fn same_boundary(expected: &[(f64, bool)], actual: &[(f64, bool)]) -> bool {
-    expected.len() == actual.len() && expected.iter().zip(actual).all(|(&(le, de), &(la, da))| de == da && (de || (la - le).abs() <= LENGTH_REL * le))
+    expected.len() == actual.len()
+        && expected
+            .iter()
+            .zip(actual)
+            .all(|(&(le, de), &(la, da))| de == da && (de || (la - le).abs() <= LENGTH_REL * le))
 }
 
 /// The unit direction from the axis to `point`, `None` within `tol` of the axis.
@@ -216,7 +247,14 @@ fn tube_range(start_deg: f64, sweep_deg: f64) -> (f64, f64) {
 
 /// Whether the curve lies in the half-plane bounded by the axis and holding `x`
 /// (`y = axis x x`), within `tol`, at its ends and `PLANE_SAMPLES - 1` inner points.
-fn in_half_plane(k: &Kernel, curve: &Curve, base_pt: Point3, x: Vec3, y: Vec3, tol: f64) -> Result<bool> {
+fn in_half_plane(
+    k: &Kernel,
+    curve: &Curve,
+    base_pt: Point3,
+    x: Vec3,
+    y: Vec3,
+    tol: f64,
+) -> Result<bool> {
     let interval = curve.natural_interval();
     for i in 0..=PLANE_SAMPLES {
         let t = interval.evaluate(f64::from(i) / f64::from(PLANE_SAMPLES));
@@ -232,7 +270,9 @@ fn in_half_plane(k: &Kernel, curve: &Curve, base_pt: Point3, x: Vec3, y: Vec3, t
 /// curve a copy with its parameterisation reversed.
 fn reversed_curve(k: &Kernel, curve: &Curve, start: Point3, end: Point3) -> Result<Curve> {
     if matches!(curve.kind(), CurveKind::Line(_)) {
-        return Ok(Curve::from(BSplineCurve::create_line_segment(3, end, start)?));
+        return Ok(Curve::from(BSplineCurve::create_line_segment(
+            3, end, start,
+        )?));
     }
     let mut back = curve.clone();
     let _ = back.reverse_parameterization(k, &curve.natural_interval())?;
@@ -265,7 +305,11 @@ fn candidate(
             return Ok(None);
         }
         // from the end farther from the axis (the other may be the apex)
-        let far = if start_dist >= end_dist { ends.start } else { ends.end };
+        let far = if start_dist >= end_dist {
+            ends.start
+        } else {
+            ends.end
+        };
         let Some(x) = radial(base_pt, axis, far, tol) else {
             return Ok(None);
         };
@@ -279,13 +323,40 @@ fn candidate(
         // IsNurbSurfaceCylinder). A curve falling along the axis is laid out as the
         // reversed curve's B-spline (v from its end).
         let reversed = height < 0.0;
-        let (low_h, bot, top) = if reversed { (end_h, end_dist, start_dist) } else { (start_h, start_dist, end_dist) };
+        let (low_h, bot, top) = if reversed {
+            (end_h, end_dist, start_dist)
+        } else {
+            (start_h, start_dist, end_dist)
+        };
         let inside_out = false;
         let origin = base_pt + axis * low_h;
         let mut cone = if (start_dist - end_dist).abs() <= tol {
-            Cone::new_cylinder_bounded(origin, x, y, bot, 0.0, angle_deg, height.abs(), false, inside_out, false)
+            Cone::new_cylinder_bounded(
+                origin,
+                x,
+                y,
+                bot,
+                0.0,
+                angle_deg,
+                height.abs(),
+                false,
+                inside_out,
+                false,
+            )
         } else {
-            Cone::new_bounded(origin, x, y, bot, top, 0.0, angle_deg, height.abs(), false, inside_out, false)
+            Cone::new_bounded(
+                origin,
+                x,
+                y,
+                bot,
+                top,
+                0.0,
+                angle_deg,
+                height.abs(),
+                false,
+                inside_out,
+                false,
+            )
         };
         cone.make_nurb(k)?;
         return Ok(Some((Surface::from(cone), reversed)));
@@ -332,9 +403,16 @@ fn candidate(
                 let d = p - base_pt;
                 (d - d.dot(axis) * axis).length()
             };
-            let (mut a0, mut a1) = (axial(ends.start) - axial(centre), axial(ends.end) - axial(centre));
+            let (mut a0, mut a1) = (
+                axial(ends.start) - axial(centre),
+                axial(ends.end) - axial(centre),
+            );
             let (r0, r1) = (radial(ends.start), radial(ends.end));
-            let h = if (a1 - a0).abs() > axis_tol { 0.5 * (a0 + a1) + 0.5 * (r1 - r0) * (r1 + r0) / (a1 - a0) } else { 0.0 };
+            let h = if (a1 - a0).abs() > axis_tol {
+                0.5 * (a0 + a1) + 0.5 * (r1 - r0) * (r1 + r0) / (a1 - a0)
+            } else {
+                0.0
+            };
             centre = base_pt + (axial(centre) + h) * axis;
             a0 -= h;
             a1 -= h;
@@ -352,7 +430,10 @@ fn candidate(
             };
             let (lat0, lat1) = (latitude(a0, r0), latitude(a1, r1));
             // (smos_Min, smos_Max)
-            (if lat0 < lat1 { lat0 } else { lat1 }, if lat0 > lat1 { lat0 } else { lat1 })
+            (
+                if lat0 < lat1 { lat0 } else { lat1 },
+                if lat0 > lat1 { lat0 } else { lat1 },
+            )
         } else {
             let latitude = |p: Point3| {
                 let d = p - centre;
@@ -376,7 +457,11 @@ fn candidate(
             y,
             Extent2d::from_bounds(0.0, low, angle_deg, high),
             radius,
-            SphereOptions { swap_uv: false, inside_out, circle_nurb: None },
+            SphereOptions {
+                swap_uv: false,
+                inside_out,
+                circle_nurb: None,
+            },
         )?;
         sphere.make_nurb(k)?;
         return Ok(Some((Surface::from(sphere), !rising)));
@@ -399,7 +484,11 @@ fn candidate(
     // over the tube angle range from its low end); an arc falling round its minor
     // circle is laid out as the reversed arc's B-spline
     let rising = frame.z_axis().dot(-y) > 0.0;
-    let start = if rising { minor_angle(ends.start) } else { minor_angle(ends.end) };
+    let start = if rising {
+        minor_angle(ends.start)
+    } else {
+        minor_angle(ends.end)
+    };
     let inside_out = false;
     let (low, high) = tube_range(start, sweep);
     // WR-552 (tangency-labs/smlib@c4e378d): a circle that reaches the axis to within the
@@ -409,7 +498,11 @@ fn candidate(
     // topology collapses, and the face's loop there came out turned over. The snap moves
     // the surface by at most that difference, so the layout test below keeps it only when
     // the difference is within the fit tolerance (else the B-spline stays).
-    let major = if (centre_dist - radius).abs() <= horn_tol { radius } else { centre_dist };
+    let major = if (centre_dist - radius).abs() <= horn_tol {
+        radius
+    } else {
+        centre_dist
+    };
     let mut torus = Torus::new(
         k,
         origin,
@@ -418,7 +511,11 @@ fn candidate(
         Extent2d::from_bounds(0.0, low, angle_deg, high),
         major,
         radius,
-        TorusOptions { swap_uv: false, inside_out, circle_nurb: None },
+        TorusOptions {
+            swap_uv: false,
+            inside_out,
+            circle_nurb: None,
+        },
     )?;
     torus.make_nurb(k)?;
     Ok(Some((Surface::from(torus), !rising)))
@@ -442,12 +539,20 @@ impl Layout {
     fn of(k: &Kernel, surface: &Surface, base_pt: Point3, axis: Vec3) -> Result<Self> {
         let d = surface.natural_uv_domain_with_nurb(k)?;
         let mut corners = [Point3::ZERO; 4];
-        for (corner, (u, v)) in corners.iter_mut().zip([(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]) {
+        for (corner, (u, v)) in
+            corners
+                .iter_mut()
+                .zip([(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)])
+        {
             *corner = surface.evaluate_point(k, d.evaluate(u, v))?;
         }
         let flags = EvaluateFlags::default();
         let start = surface.evaluate(k, d.evaluate(0.0, 0.0), 0, 1, flags)?;
-        let start_tangent = start.first().and_then(|row| row.get(1)).copied().unwrap_or(Vec3::ZERO);
+        let start_tangent = start
+            .first()
+            .and_then(|row| row.get(1))
+            .copied()
+            .unwrap_or(Vec3::ZERO);
         let centre = surface.evaluate(k, d.evaluate(0.5, 0.5), 1, 0, flags)?;
         let point = centre.first().and_then(|row| row.first()).copied();
         let du = centre.get(1).and_then(|row| row.first()).copied();
@@ -455,19 +560,29 @@ impl Layout {
             (Some(p), Some(du)) => du.dot(axis.cross(p - base_pt)).signum(),
             _ => 0.0,
         };
-        Ok(Self { corners, start_tangent, turn })
+        Ok(Self {
+            corners,
+            start_tangent,
+            turn,
+        })
     }
 
     /// Whether this layout is `other`'s: the corners within `tol`, the start
     /// tangents the same way and the same, defined, sense of turn.
     fn matches(&self, other: &Self, tol: f64) -> bool {
-        self.corners.iter().zip(&other.corners).all(|(a, b)| (*a - *b).length() <= tol) && self.same_orientation(other)
+        self.corners
+            .iter()
+            .zip(&other.corners)
+            .all(|(a, b)| (*a - *b).length() <= tol)
+            && self.same_orientation(other)
     }
 
     /// Whether this layout is oriented as `other`: the start tangents the same way and
     /// the same, defined, sense of turn.
     fn same_orientation(&self, other: &Self) -> bool {
-        self.start_tangent.dot(other.start_tangent) > 0.0 && self.turn != 0.0 && self.turn == other.turn
+        self.start_tangent.dot(other.start_tangent) > 0.0
+            && self.turn != 0.0
+            && self.turn == other.turn
     }
 }
 
@@ -480,8 +595,22 @@ mod tests {
     use crate::nurbs::b_spline_surface::BSplineSurface;
 
     fn bspline_rev(k: &Kernel, curve: &Curve, angle: f64) -> Surface {
-        let CurveKind::BSpline(b) = curve.kind() else { panic!("B-spline profile") };
-        Surface::from(BSplineSurface::create_surf_of_revolution_with_line_vector(k, b, None, Vec3::ZERO, Vec3::Z, angle, false, None).unwrap())
+        let CurveKind::BSpline(b) = curve.kind() else {
+            panic!("B-spline profile")
+        };
+        Surface::from(
+            BSplineSurface::create_surf_of_revolution_with_line_vector(
+                k,
+                b,
+                None,
+                Vec3::ZERO,
+                Vec3::Z,
+                angle,
+                false,
+                None,
+            )
+            .unwrap(),
+        )
     }
 
     fn line(a: Vec3, b: Vec3) -> Curve {
@@ -491,7 +620,17 @@ mod tests {
     /// The arc of radius `r` about `centre` in the XZ plane from `start` to `end`
     /// degrees, measured from `x` towards `y`.
     fn arc(centre: Vec3, x: Vec3, y: Vec3, r: f64, start: f64, end: f64) -> Curve {
-        Curve::from(BSplineCurve::create_circle_segment(3, &Axis2Placement::new(centre, x, y), r, start, end, NurbCircleParam::Quadratic).unwrap())
+        Curve::from(
+            BSplineCurve::create_circle_segment(
+                3,
+                &Axis2Placement::new(centre, x, y),
+                r,
+                start,
+                end,
+                NurbCircleParam::Quadratic,
+            )
+            .unwrap(),
+        )
     }
 
     fn kind(s: &Surface) -> &'static str {
@@ -511,29 +650,118 @@ mod tests {
     /// Every profile kind, both ways along the curve: (name, curve, expected kind).
     fn profiles() -> Vec<(&'static str, Curve, &'static str)> {
         let mut out = vec![
-            ("cylinder up", line(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0)), "cylinder"),
-            ("cylinder down", line(Vec3::new(2.0, 0.0, 3.0), Vec3::new(2.0, 0.0, 0.0)), "cylinder"),
-            ("cone up", line(Vec3::new(1.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 1.0)), "cone"),
-            ("cone down", line(Vec3::new(2.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)), "cone"),
-            ("drill point", line(Vec3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 0.0)), "cone"),
-            ("apex first", line(Vec3::new(0.0, 0.0, 2.0), Vec3::new(1.5, 0.0, 0.0)), "cone"),
+            (
+                "cylinder up",
+                line(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0)),
+                "cylinder",
+            ),
+            (
+                "cylinder down",
+                line(Vec3::new(2.0, 0.0, 3.0), Vec3::new(2.0, 0.0, 0.0)),
+                "cylinder",
+            ),
+            (
+                "cone up",
+                line(Vec3::new(1.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 1.0)),
+                "cone",
+            ),
+            (
+                "cone down",
+                line(Vec3::new(2.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                "cone",
+            ),
+            (
+                "drill point",
+                line(Vec3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 0.0)),
+                "cone",
+            ),
+            (
+                "apex first",
+                line(Vec3::new(0.0, 0.0, 2.0), Vec3::new(1.5, 0.0, 0.0)),
+                "cone",
+            ),
         ];
         // the partial sphere's half circle: x = -Z, z = Y, pole to pole
-        out.push(("half circle", arc(Vec3::ZERO, -Vec3::Z, Vec3::X, 3.0, 0.0, 180.0), "sphere"));
-        out.push(("half circle down", arc(Vec3::ZERO, Vec3::Z, Vec3::X, 3.0, 0.0, 180.0), "sphere"));
-        out.push(("dome", arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0, 0.0, 90.0), "sphere"));
-        out.push(("dome down", arc(Vec3::ZERO, Vec3::Z, Vec3::X, 2.0, 0.0, 90.0), "sphere"));
+        out.push((
+            "half circle",
+            arc(Vec3::ZERO, -Vec3::Z, Vec3::X, 3.0, 0.0, 180.0),
+            "sphere",
+        ));
+        out.push((
+            "half circle down",
+            arc(Vec3::ZERO, Vec3::Z, Vec3::X, 3.0, 0.0, 180.0),
+            "sphere",
+        ));
+        out.push((
+            "dome",
+            arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0, 0.0, 90.0),
+            "sphere",
+        ));
+        out.push((
+            "dome down",
+            arc(Vec3::ZERO, Vec3::Z, Vec3::X, 2.0, 0.0, 90.0),
+            "sphere",
+        ));
         // a full minor circle from its outer point (tube angle 0)
-        out.push(("minor circle", arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, Vec3::Z, 1.5, 0.0, 360.0), "torus"));
-        out.push(("minor circle reversed", arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, -Vec3::Z, 1.5, 0.0, 360.0), "torus"));
+        out.push((
+            "minor circle",
+            arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, Vec3::Z, 1.5, 0.0, 360.0),
+            "torus",
+        ));
+        out.push((
+            "minor circle reversed",
+            arc(Vec3::new(5.0, 0.0, 0.0), Vec3::X, -Vec3::Z, 1.5, 0.0, 360.0),
+            "torus",
+        ));
         // full minor circles from another point (the torus's iso circles there are
         // whole since #899). The partial torus's circle: x = -Z, about Y, from the
         // bottom
-        out.push(("minor circle from the bottom", arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 1.5, 0.0, 360.0), "torus"));
-        out.push(("minor circle from the bottom reversed", arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, -Vec3::X, 1.5, 0.0, 360.0), "torus"));
-        out.push(("horn minor circle", arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 5.0, -180.0, 180.0), "torus"));
-        out.push(("fillet arc", arc(Vec3::new(4.0, 0.0, 1.0), Vec3::X, Vec3::Z, 1.0, 270.0, 360.0), "torus"));
-        out.push(("fillet arc reversed", arc(Vec3::new(4.0, 0.0, 1.0), Vec3::Z, Vec3::X, 1.0, 0.0, 90.0), "torus"));
+        out.push((
+            "minor circle from the bottom",
+            arc(Vec3::new(5.0, 0.0, 0.0), -Vec3::Z, Vec3::X, 1.5, 0.0, 360.0),
+            "torus",
+        ));
+        out.push((
+            "minor circle from the bottom reversed",
+            arc(
+                Vec3::new(5.0, 0.0, 0.0),
+                -Vec3::Z,
+                -Vec3::X,
+                1.5,
+                0.0,
+                360.0,
+            ),
+            "torus",
+        ));
+        out.push((
+            "horn minor circle",
+            arc(
+                Vec3::new(5.0, 0.0, 0.0),
+                -Vec3::Z,
+                Vec3::X,
+                5.0,
+                -180.0,
+                180.0,
+            ),
+            "torus",
+        ));
+        out.push((
+            "fillet arc",
+            arc(
+                Vec3::new(4.0, 0.0, 1.0),
+                Vec3::X,
+                Vec3::Z,
+                1.0,
+                270.0,
+                360.0,
+            ),
+            "torus",
+        ));
+        out.push((
+            "fillet arc reversed",
+            arc(Vec3::new(4.0, 0.0, 1.0), Vec3::Z, Vec3::X, 1.0, 0.0, 90.0),
+            "torus",
+        ));
         out
     }
 
@@ -544,8 +772,13 @@ mod tests {
             for (name, curve, expected) in profiles() {
                 let reference = bspline_rev(&k, &curve, angle);
                 for r in [None, Some(&reference)] {
-                    let s = analytic_revolution(&k, &curve, Vec3::ZERO, Vec3::Z, angle, 1e-6, r).unwrap();
-                    assert_eq!(s.as_ref().map_or(UPSTREAM, kind), expected, "{name} {angle}");
+                    let s = analytic_revolution(&k, &curve, Vec3::ZERO, Vec3::Z, angle, 1e-6, r)
+                        .unwrap();
+                    assert_eq!(
+                        s.as_ref().map_or(UPSTREAM, kind),
+                        expected,
+                        "{name} {angle}"
+                    );
                 }
             }
         }
@@ -572,7 +805,17 @@ mod tests {
                 continue;
             }
             let reference = bspline_rev(&k, &curve, 120.0);
-            let s = analytic_revolution(&k, &curve, Vec3::ZERO, Vec3::Z, 120.0, 1e-6, Some(&reference)).unwrap().unwrap();
+            let s = analytic_revolution(
+                &k,
+                &curve,
+                Vec3::ZERO,
+                Vec3::Z,
+                120.0,
+                1e-6,
+                Some(&reference),
+            )
+            .unwrap()
+            .unwrap();
             let a = s.natural_uv_domain_if_built();
             for i in 0..=6 {
                 for j in 0..=6 {
@@ -581,7 +824,10 @@ mod tests {
                     assert!(off_profile(&curve, p) < 1e-9, "{name} {f} {g}: {p:?}");
                     let azimuth = p.y.atan2(p.x).to_degrees();
                     if p.x.hypot(p.y) > 1e-3 {
-                        assert!((-1e-9..=120.0 + 1e-9).contains(&azimuth), "{name}: {azimuth}");
+                        assert!(
+                            (-1e-9..=120.0 + 1e-9).contains(&azimuth),
+                            "{name}: {azimuth}"
+                        );
                     }
                 }
             }
@@ -593,9 +839,19 @@ mod tests {
         // sweep.api_surfaces gen0102: a 0.1 mm wave lies within a 1e-6 tolerance of an
         // arc, but its B-spline surface is not that torus (2.2e-7 off at a corner)
         let k = Kernel::default();
-        let ys =
-            [4.6447970745125225e-5, 4.436047980382209e-5, 3.1159569933491e-5, 2.843411450601963e-5, 1.5526105242107882e-5, 2.5365927447340398e-5];
-        let points: Vec<_> = ys.iter().enumerate().map(|(i, &y)| Vec3::new(2e-5 * i as f64, y, 0.0)).collect();
+        let ys = [
+            4.6447970745125225e-5,
+            4.436047980382209e-5,
+            3.1159569933491e-5,
+            2.843411450601963e-5,
+            1.5526105242107882e-5,
+            2.5365927447340398e-5,
+        ];
+        let points: Vec<_> = ys
+            .iter()
+            .enumerate()
+            .map(|(i, &y)| Vec3::new(2e-5 * i as f64, y, 0.0))
+            .collect();
         let wave = Curve::from(crate::primitive::api_curves::create_curve(&points).unwrap());
         for tol in [1e-6, 1e-9] {
             let r = analytic_revolution(&k, &wave, Vec3::ZERO, Vec3::X, 180.03, tol, None);
@@ -604,15 +860,32 @@ mod tests {
         // true lines and arcs still qualify at any scale
         for s in [1e-5, 1.0, 1e5] {
             let cases = [
-                (line(Vec3::new(2.0, 0.0, 0.0) * s, Vec3::new(1.0, 0.0, 3.0) * s), "cone"),
-                (arc(Vec3::new(5.0, 0.0, 0.0) * s, Vec3::X, Vec3::Z, 1.5 * s, 0.0, 360.0), "torus"),
-                (arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0 * s, 0.0, 90.0), "sphere"),
+                (
+                    line(Vec3::new(2.0, 0.0, 0.0) * s, Vec3::new(1.0, 0.0, 3.0) * s),
+                    "cone",
+                ),
+                (
+                    arc(
+                        Vec3::new(5.0, 0.0, 0.0) * s,
+                        Vec3::X,
+                        Vec3::Z,
+                        1.5 * s,
+                        0.0,
+                        360.0,
+                    ),
+                    "torus",
+                ),
+                (
+                    arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0 * s, 0.0, 90.0),
+                    "sphere",
+                ),
             ];
             for (c, expected) in cases {
                 let reference = bspline_rev(&k, &c, 90.0);
-                let r = analytic_revolution(&k, &c, Vec3::ZERO, Vec3::Z, 90.0, 1e-6, Some(&reference))
-                    .unwrap()
-                    .unwrap_or_else(|| panic!("{expected} at {s}"));
+                let r =
+                    analytic_revolution(&k, &c, Vec3::ZERO, Vec3::Z, 90.0, 1e-6, Some(&reference))
+                        .unwrap()
+                        .unwrap_or_else(|| panic!("{expected} at {s}"));
                 assert_eq!(kind(&r), expected, "{s}");
             }
         }
@@ -631,19 +904,44 @@ mod tests {
     #[test]
     fn other_curves_keep_the_upstream_surface() {
         let k = Kernel::default();
-        let none = |c: &Curve| analytic_revolution(&k, c, Vec3::ZERO, Vec3::Z, 90.0, 1e-6, None).unwrap().is_none();
+        let none = |c: &Curve| {
+            analytic_revolution(&k, c, Vec3::ZERO, Vec3::Z, 90.0, 1e-6, None)
+                .unwrap()
+                .is_none()
+        };
         // perpendicular to the axis (a plane), on the axis, skew to the axis
-        assert!(none(&line(Vec3::new(1.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0))));
+        assert!(none(&line(
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(2.0, 0.0, 0.0)
+        )));
         assert!(none(&line(Vec3::ZERO, Vec3::new(0.0, 0.0, 2.0))));
-        assert!(none(&line(Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0))));
+        assert!(none(&line(
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 1.0)
+        )));
         // an arc not in a plane through the axis
-        assert!(none(&arc(Vec3::new(4.0, 0.0, 0.0), Vec3::X, Vec3::Y, 1.0, 0.0, 90.0)));
+        assert!(none(&arc(
+            Vec3::new(4.0, 0.0, 0.0),
+            Vec3::X,
+            Vec3::Y,
+            1.0,
+            0.0,
+            90.0
+        )));
         // an arc in a plane through the axis, crossing to its other side
         assert!(none(&arc(Vec3::ZERO, Vec3::X, Vec3::Z, 2.0, 0.0, 270.0)));
         // no turn, no axis
         let c = line(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0));
-        assert!(analytic_revolution(&k, &c, Vec3::ZERO, Vec3::Z, 0.0, 1e-6, None).unwrap().is_none());
-        assert!(analytic_revolution(&k, &c, Vec3::ZERO, Vec3::ZERO, 90.0, 1e-6, None).unwrap().is_none());
+        assert!(
+            analytic_revolution(&k, &c, Vec3::ZERO, Vec3::Z, 0.0, 1e-6, None)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            analytic_revolution(&k, &c, Vec3::ZERO, Vec3::ZERO, 90.0, 1e-6, None)
+                .unwrap()
+                .is_none()
+        );
     }
 
     /// WR-471 (the fork's c4209ab): a half circle of radius 5 whose centre, and so both
@@ -659,9 +957,13 @@ mod tests {
         for off in [3e-7, 9e-7] {
             let c = arc(Vec3::new(off, 0.0, 0.0), -Vec3::Z, Vec3::X, 5.0, 0.0, 180.0);
             let tol = 1e-6_f64.min(FIT_REL * (1.0 + 5.0));
-            let (s, reversed) = candidate(&k, &c, Vec3::ZERO, Vec3::Z, 360.0, tol, 1e-6, 0.0).unwrap().unwrap();
+            let (s, reversed) = candidate(&k, &c, Vec3::ZERO, Vec3::Z, 360.0, tol, 1e-6, 0.0)
+                .unwrap()
+                .unwrap();
             assert!(!reversed, "{off}");
-            let SurfaceKind::Sphere(sphere) = s.kind() else { panic!("{off}: {}", kind(&s)) };
+            let SurfaceKind::Sphere(sphere) = s.kind() else {
+                panic!("{off}: {}", kind(&s))
+            };
             let d = sphere.step_uv_domain();
             assert_eq!((d.min().y, d.max().y), (-90.0, 90.0), "{off}");
             // the fork's radius, from the ends' heights and distances from the axis
@@ -669,13 +971,18 @@ mod tests {
             let (frame, ..) = c.is_arc(&k, 8, tol).unwrap().unwrap();
             let radial = |p: Point3| Vec3::new(p.x, p.y, 0.0).length();
             let (r0, r1) = (radial(ends.start), radial(ends.end));
-            let (a0, a1) = (ends.start.z - frame.origin().z, ends.end.z - frame.origin().z);
+            let (a0, a1) = (
+                ends.start.z - frame.origin().z,
+                ends.end.z - frame.origin().z,
+            );
             let h = 0.5 * (a0 + a1) + 0.5 * (r1 - r0) * (r1 + r0) / (a1 - a0);
             let (a0, a1) = (a0 - h, a1 - h);
             let want = 0.5 * ((a0 * a0 + r0 * r0).sqrt() + (a1 * a1 + r1 * r1).sqrt());
             assert_eq!(sphere.radius(), want, "{off}");
             for lat in [-90.0, 90.0] {
-                let pole = sphere.evaluate_step_point(crate::geom::vector2d::Point2::new(0.0, lat)).unwrap();
+                let pole = sphere
+                    .evaluate_step_point(crate::geom::vector2d::Point2::new(0.0, lat))
+                    .unwrap();
                 assert!(pole.x.hypot(pole.y) <= 1e-12, "{off} {lat}: {pole:?}");
             }
         }
@@ -698,7 +1005,9 @@ mod tests {
                 let s = analytic_revolution(&k, &c, Vec3::ZERO, Vec3::Z, 360.0, 1e-6, given)
                     .unwrap()
                     .unwrap_or_else(|| panic!("{off} {}: the B-spline stays", given.is_some()));
-                let SurfaceKind::Sphere(sphere) = s.kind() else { panic!("{off}: {}", kind(&s)) };
+                let SurfaceKind::Sphere(sphere) = s.kind() else {
+                    panic!("{off}: {}", kind(&s))
+                };
                 let d = sphere.step_uv_domain();
                 assert_eq!((d.min().y, d.max().y), (-90.0, 90.0), "{off}");
                 let n = s.natural_uv_domain_with_nurb(&k).unwrap();

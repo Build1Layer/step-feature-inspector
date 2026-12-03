@@ -13,7 +13,7 @@
 //! | [`SurfaceIntersector::find_interior_curves`], [`SurfaceIntersector::find_interior_curves_from_node_pairs`], [`InteriorNodePair`] | `FindInteriorCurves` |
 //! | [`SurfaceIntersector::do_point_intersection`], [`PointIntersectionOptions`] | `DoPointIntersection` |
 //! | [`SurfaceIntersector::do_law_intersection`], [`LawIntersectionOptions`] | `DoLawIntersection` |
-//! | `SurfaceIntersector::span_on_found_curve`, `SurfaceIntersector::reaches_found_curve_end`, `stop_at_found_curve_end` (crate/private) | the upstream fork's `bSpanOnFoundCurve`, `bReachesFoundCurveEnd` lambdas of `TraceCurve` and its loop-top stop (opt-in, WR-76) |
+//! | `SurfaceIntersector::span_on_found_curve`, `SurfaceIntersector::reaches_found_curve_end`, `stop_at_found_curve_end` (crate/private) | the SolidCraft fork's `bSpanOnFoundCurve`, `bReachesFoundCurveEnd` lambdas of `TraceCurve` and its loop-top stop (opt-in, WR-76) |
 //! | [`IntersectionCurve`]                                 | the curve, type and deviation out-params of both drivers |
 //! | [`IntersectorVirtuals`], [`do_point_intersection_with`], [`trace_curve_with`], [`do_law_intersection_with`] | the virtual calls of `DoPointIntersection` / `TraceCurve` / `DoLawIntersection` (`this->ComputePointValues(..)`, ..) on a derived intersector |
 //!
@@ -82,7 +82,7 @@
 //!   `TraceCurve` runs its "already traced" test also on a first step that `TestPoint`
 //!   ended (`SurfaceIntersector::span_on_found_curve`), and a near-tangent trace that
 //!   passes a found curve's free end stops there, its last span shortened to that end
-//!   (`SurfaceIntersector::reaches_found_curve_end`); the upstream fork's
+//!   (`SurfaceIntersector::reaches_found_curve_end`); the SolidCraft fork's
 //!   tangency-labs/smlib@0ce09f2. Off by default (upstream behaviour).
 //! - **Empty trace (WR-80).** The trace-back of `FindInteriorCurves` and
 //!   `DoIntersection` (part 5) is one method, [`SurfaceIntersector::trace_back`], which
@@ -114,13 +114,17 @@ use crate::surface::surface::p2::TsectCurveType;
 use crate::surface::surface::{Surface, SurfaceKind};
 
 use super::p1::SpanAccuracy;
-use super::p1::{surface_local_surface_intersect, IntersectionPointType, SrfIndex, SurfaceIntersector, TsectId, TsectPnt};
+use super::p1::{
+    surface_local_surface_intersect, IntersectionPointType, SrfIndex, SurfaceIntersector, TsectId,
+    TsectPnt,
+};
 use super::p2::{compute_law_point_values_with, LawGuess, LawPointOptions, TsectCurves};
 use super::p3::{split_span_with, test_point_with, NextPoint};
 
 const OP_TRACE: &str = "intersect::surface_intersector::p4::SurfaceIntersector::trace_curve";
 const OP_FIC: &str = "intersect::surface_intersector::p4::SurfaceIntersector::find_interior_curves";
-const OP_DPI: &str = "intersect::surface_intersector::p4::SurfaceIntersector::do_point_intersection";
+const OP_DPI: &str =
+    "intersect::surface_intersector::p4::SurfaceIntersector::do_point_intersection";
 const OP_DLI: &str = "intersect::surface_intersector::p4::SurfaceIntersector::do_law_intersection";
 
 /// The tries of one step-size loop of [`SurfaceIntersector::trace_curve`]: a finite
@@ -176,8 +180,18 @@ impl IntersectionCurve {
                 None
             }
         }
-        let TsectCurves { curves_3d, uv_curves: [uv0, uv1], curve_types, deviations } = out;
-        Self { curve_3d: single(curves_3d), uv_curves: [single(uv0), single(uv1)], curve_type: single(curve_types), deviation: single(deviations) }
+        let TsectCurves {
+            curves_3d,
+            uv_curves: [uv0, uv1],
+            curve_types,
+            deviations,
+        } = out;
+        Self {
+            curve_3d: single(curves_3d),
+            uv_curves: [single(uv0), single(uv1)],
+            curve_type: single(curve_types),
+            deviation: single(deviations),
+        }
     }
 }
 
@@ -281,7 +295,13 @@ pub trait IntersectorVirtuals<'s> {
     /// # Errors
     ///
     /// The override's.
-    fn compute_next_point(&mut self, k: &Kernel, prev: TsectId, step_size: f64, next: TsectId) -> Result<NextPoint>;
+    fn compute_next_point(
+        &mut self,
+        k: &Kernel,
+        prev: TsectId,
+        step_size: f64,
+        next: TsectId,
+    ) -> Result<NextPoint>;
 
     /// `FlushCurve(r3DCurves, rSurface1UVCurves, rSurface2UVCurves, rCurveTypes,
     /// rDeviations)`.
@@ -354,7 +374,13 @@ pub trait IntersectorVirtuals<'s> {
     /// # Errors
     ///
     /// The override's.
-    fn test_span_accuracy(&mut self, k: &Kernel, point: TsectId, next: TsectId, _mid: Option<TsectId>) -> Result<SpanAccuracy> {
+    fn test_span_accuracy(
+        &mut self,
+        k: &Kernel,
+        point: TsectId,
+        next: TsectId,
+        _mid: Option<TsectId>,
+    ) -> Result<SpanAccuracy> {
         self.intersector_mut().test_span_accuracy(k, point, next)
     }
 }
@@ -380,7 +406,13 @@ impl<'s> IntersectorVirtuals<'s> for SurfaceIntersector<'s> {
         SurfaceIntersector::compute_point_values(self, k, uv_values, point, previous, step_size)
     }
 
-    fn compute_next_point(&mut self, k: &Kernel, prev: TsectId, step_size: f64, next: TsectId) -> Result<NextPoint> {
+    fn compute_next_point(
+        &mut self,
+        k: &Kernel,
+        prev: TsectId,
+        step_size: f64,
+        next: TsectId,
+    ) -> Result<NextPoint> {
         SurfaceIntersector::compute_next_point(self, k, prev, step_size, next)
     }
 
@@ -409,7 +441,11 @@ impl SurfaceIntersector<'_> {
     /// Not upstream: starts the [`MAX_START_LOOP_TRACE_STEPS`] bound (the
     /// `start_loop_trace_steps` field) of a start-point loop (`bounded`) or lifts it.
     pub(super) fn set_trace_budget(&mut self, bounded: bool) {
-        self.trace_steps_left = if bounded { self.start_loop_trace_steps } else { u64::MAX };
+        self.trace_steps_left = if bounded {
+            self.start_loop_trace_steps
+        } else {
+            u64::MAX
+        };
         self.trace_budget_refused = false;
     }
 
@@ -504,7 +540,13 @@ impl SurfaceIntersector<'_> {
     ///
     /// As [`SurfaceIntersector::is_point_on_curve`]; an unknown point id is
     /// [`SolidError::InvalidInput`].
-    pub(crate) fn span_on_found_curve(&self, k: &Kernel, from: TsectId, to: TsectId, curves_3d: &[Curve]) -> Result<bool> {
+    pub(crate) fn span_on_found_curve(
+        &self,
+        k: &Kernel,
+        from: TsectId,
+        to: TsectId,
+        curves_3d: &[Curve],
+    ) -> Result<bool> {
         let (from, to) = (self.point(from)?, self.point(to)?);
         if curves_3d.is_empty() || to.point_type == IntersectionPointType::Singularity {
             return Ok(false);
@@ -542,7 +584,14 @@ impl SurfaceIntersector<'_> {
     ///
     /// [`SolidError::Unported`] from the curve calls (other failed end evaluations
     /// skip that end); an unknown point id is [`SolidError::InvalidInput`].
-    pub(crate) fn reaches_found_curve_end(&self, k: &Kernel, start: TsectId, from: TsectId, to: TsectId, curves_3d: &[Curve]) -> Result<Option<f64>> {
+    pub(crate) fn reaches_found_curve_end(
+        &self,
+        k: &Kernel,
+        start: TsectId,
+        from: TsectId,
+        to: TsectId,
+        curves_3d: &[Curve],
+    ) -> Result<Option<f64>> {
         let (start, from, to) = (self.point(start)?, self.point(from)?, self.point(to)?);
         // tangential contact: near-parallel normals at both span ends
         let one_degree = 1.0 * (PI / 180.0);
@@ -567,7 +616,11 @@ impl SurfaceIntersector<'_> {
                 }
                 // only an end the span has gone past: an end ahead of the trace may
                 // be a true junction (a corner) that the trace is about to reach
-                let t = if seg_len_sq > 0.0 { (end - from.crv_pos()).dot(seg) / seg_len_sq } else { 1.0 };
+                let t = if seg_len_sq > 0.0 {
+                    (end - from.crv_pos()).dot(seg) / seg_len_sq
+                } else {
+                    1.0
+                };
                 if !(0.0..=0.95).contains(&t) {
                     continue;
                 }
@@ -600,21 +653,29 @@ impl SurfaceIntersector<'_> {
 
         // Find node pairs in the tree (SER: checked; surface::surface::p7, its leaf
         // solve SmSSGlobalSolver::LocalSolve in surface::surface::p11)
-        let (_, nodes) = self.surface(SrfIndex::First).global_surface_solve_with::<SolveSurface>(
-            k,
-            &self.uv_domains[0],
-            self.surface(SrfIndex::Second),
-            &self.uv_domains[1],
-            SolverOperation::Intersect,
-            self.this_approx_tol_3d,
-            None,
-            &[],
-            SolutionRequested::Nodes,
-            [Some(SolveSurface(0)), Some(SolveSurface(1))],
-        )?;
+        let (_, nodes) = self
+            .surface(SrfIndex::First)
+            .global_surface_solve_with::<SolveSurface>(
+                k,
+                &self.uv_domains[0],
+                self.surface(SrfIndex::Second),
+                &self.uv_domains[1],
+                SolverOperation::Intersect,
+                self.this_approx_tol_3d,
+                None,
+                &[],
+                SolutionRequested::Nodes,
+                [Some(SolveSurface(0)), Some(SolveSurface(1))],
+            )?;
 
         // each solution's two tree nodes: their boxes and Bezier patch UV domains
-        let pairs: Vec<InteriorNodePair> = nodes.iter().map(|n| InteriorNodePair { bboxes: n.bboxes, uv_domains: n.uv_domains }).collect();
+        let pairs: Vec<InteriorNodePair> = nodes
+            .iter()
+            .map(|n| InteriorNodePair {
+                bboxes: n.bboxes,
+                uv_domains: n.uv_domains,
+            })
+            .collect();
         self.find_interior_curves_from_node_pairs(k, &pairs, out)
     }
 
@@ -631,7 +692,12 @@ impl SurfaceIntersector<'_> {
     /// `SM_ERR` for a self intersection or disjoint boxes; `SM_ERR_NULL_POINTER` for a
     /// curve without a curve cache tree; those of the evaluations, traces, reversals
     /// and flushes; [`SolidError::Unported`]: `SmSurface::LocalSurfaceIntersect`.
-    pub fn find_interior_curves_from_node_pairs(&mut self, k: &Kernel, pairs: &[InteriorNodePair], out: &mut TsectCurves) -> Result<()> {
+    pub fn find_interior_curves_from_node_pairs(
+        &mut self,
+        k: &Kernel,
+        pairs: &[InteriorNodePair],
+        out: &mut TsectCurves,
+    ) -> Result<()> {
         if self.doing_self_intersection {
             return Err(SolidError::sm_err(OP_FIC));
         }
@@ -657,7 +723,9 @@ impl SurfaceIntersector<'_> {
                         Err(_) => return Err(SolidError::null_pointer(OP_FIC)),
                     }),
                 };
-                let tree = cache.tree().ok_or_else(|| SolidError::null_pointer(OP_FIC))?;
+                let tree = cache
+                    .tree()
+                    .ok_or_else(|| SolidError::null_pointer(OP_FIC))?;
                 if tree.intersects_box(&int_bbox)? {
                     is_near_curve = true;
                     break;
@@ -714,7 +782,10 @@ impl SurfaceIntersector<'_> {
 
             // an open curve from an unbounded point, not reversed by the trace: trace
             // the other way too (not for an empty trace, WR-80)
-            if !self.curve_is_closed && !self.point(start)?.is_bounded() && input_trace_direction == self.curve_trace_direction {
+            if !self.curve_is_closed
+                && !self.point(start)?.is_bounded()
+                && input_trace_direction == self.curve_trace_direction
+            {
                 self.trace_back(k, start, &out.curves_3d)?;
             }
 
@@ -743,7 +814,12 @@ impl SurfaceIntersector<'_> {
     /// `InvalidInput` when a through point is already on a list or an id is unknown;
     /// those of the reversals, the flush, the singular-point retry and its joins;
     /// [`SolidError::Unported`] from unported callees.
-    pub fn do_point_intersection(&mut self, k: &Kernel, points: &[TsectId], opts: &PointIntersectionOptions) -> Result<IntersectionCurve> {
+    pub fn do_point_intersection(
+        &mut self,
+        k: &Kernel,
+        points: &[TsectId],
+        opts: &PointIntersectionOptions,
+    ) -> Result<IntersectionCurve> {
         do_point_intersection_with(self, k, points, opts)
     }
 
@@ -807,7 +883,10 @@ pub fn do_law_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         return Err(SolidError::null_pointer(OP_DLI));
     }
 
-    let normals = [v.intersector().point(first)?.crv_deriv(), v.intersector().point(last)?.crv_deriv()];
+    let normals = [
+        v.intersector().point(first)?.crv_deriv(),
+        v.intersector().point(last)?.crv_deriv(),
+    ];
     let ivl = opts.point_curve_interval;
     {
         let p = v.intersector_mut().point_mut(first)?;
@@ -859,15 +938,20 @@ pub fn do_law_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         if stack.len() + curve_pnts.len() > MAX_LAW_POINTS {
             return Err(too_many(OP_DLI));
         }
-        let curr = stack.pop().ok_or_else(|| SolidError::invalid_input(OP_DLI, "empty stack"))?;
-        let next = *stack.last().ok_or_else(|| SolidError::invalid_input(OP_DLI, "empty stack"))?;
+        let curr = stack
+            .pop()
+            .ok_or_else(|| SolidError::invalid_input(OP_DLI, "empty stack"))?;
+        let next = *stack
+            .last()
+            .ok_or_else(|| SolidError::invalid_input(OP_DLI, "empty stack"))?;
 
         let (curr_param, curr_pos) = {
             let p = v.intersector().point(curr)?;
             (p.curve_parameter, p.crv_pos())
         };
         let next_pos = v.intersector().point(next)?.crv_pos();
-        v.intersector_mut().point_mut(next)?.curve_parameter = curr_param + curr_pos.distance(next_pos);
+        v.intersector_mut().point_mut(next)?.curve_parameter =
+            curr_param + curr_pos.distance(next_pos);
 
         // the new mid point
         let new_tsp = split_span_with(v, k, curr, next, delta_step, &law, law_curve)?;
@@ -893,7 +977,12 @@ pub fn do_law_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
             if curve_pnts.len() > MAX_LAW_POINTS {
                 return Err(too_many(OP_DLI));
             }
-            let at = |i: usize| curve_pnts.get(i).copied().ok_or_else(|| SolidError::invalid_input(OP_DLI, "point index"));
+            let at = |i: usize| {
+                curve_pnts
+                    .get(i)
+                    .copied()
+                    .ok_or_else(|| SolidError::invalid_input(OP_DLI, "point index"))
+            };
             let curr = at(ip - 1)?;
             let next = at(ip)?;
             let curr_param = v.intersector().point(curr)?.curve_parameter;
@@ -909,7 +998,8 @@ pub fn do_law_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
             }
             if ip + 1 < curve_pnts.len() {
                 let next_next = at(ip + 1)?;
-                let next_param_range = v.intersector().point(next_next)?.curve_parameter - next_param;
+                let next_param_range =
+                    v.intersector().point(next_next)?.curve_parameter - next_param;
                 if curr_param_range > next_param_range * split_factor {
                     split = true;
                 }
@@ -926,7 +1016,10 @@ pub fn do_law_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
     for &id in &curve_pnts {
         // (status ignored, but linking a linked point is undefined upstream)
         if let Err(
-            e @ (SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } | SolidError::Unported { .. } | SolidError::Cancelled { .. }),
+            e @ (SolidError::InvalidInput { .. }
+            | SolidError::PortInvariant { .. }
+            | SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }),
         ) = v.intersector_mut().add_point_to_curve(id)
         {
             return Err(e);
@@ -977,7 +1070,12 @@ fn trace_step<'s, V: IntersectorVirtuals<'s> + ?Sized>(
 }
 
 /// `TestPoint(next, bDone)`: `done` keeps its value when upstream leaves it.
-fn trace_test<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &Kernel, next: TsectId, done: &mut bool) -> Result<()> {
+fn trace_test<'s, V: IntersectorVirtuals<'s> + ?Sized>(
+    v: &mut V,
+    k: &Kernel,
+    next: TsectId,
+    done: &mut bool,
+) -> Result<()> {
     if let Some(d) = test_point_with(v, k, next)? {
         *done = d;
     }
@@ -991,9 +1089,17 @@ fn trace_test<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &Kernel, ne
 ///
 /// As [`SurfaceIntersector::trace_curve`].
 #[allow(clippy::too_many_lines)]
-pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &Kernel, start: TsectId, curves_3d: &[Curve]) -> Result<()> {
+pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
+    v: &mut V,
+    k: &Kernel,
+    start: TsectId,
+    curves_3d: &[Curve],
+) -> Result<()> {
     // scale tolerances by UV domain size
-    let uv_tol = [EFF_ZERO * (1.0 + v.intersector().uv_domains[0].max_dimension()), EFF_ZERO * (1.0 + v.intersector().uv_domains[1].max_dimension())];
+    let uv_tol = [
+        EFF_ZERO * (1.0 + v.intersector().uv_domains[0].max_dimension()),
+        EFF_ZERO * (1.0 + v.intersector().uv_domains[1].max_dimension()),
+    ];
 
     // when there are no points on the curve: pick a walking direction from the
     // start point
@@ -1001,8 +1107,14 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
         let sp = v.intersector().point(start)?.clone();
 
         // 1. a tangent or coincidence start point: a single point curve
-        if matches!(sp.point_type, IntersectionPointType::TangentPoint | IntersectionPointType::Coincidence) {
-            if !v.intersector().is_point_on_curve(k, sp.crv_pos(), curves_3d, None)? {
+        if matches!(
+            sp.point_type,
+            IntersectionPointType::TangentPoint | IntersectionPointType::Coincidence
+        ) {
+            if !v
+                .intersector()
+                .is_point_on_curve(k, sp.crv_pos(), curves_3d, None)?
+            {
                 let p = v.intersector_mut().point_mut(start)?;
                 p.curve_parameter = 0.0; // curves start at 0.0
                 p.deviation = 0.0;
@@ -1021,10 +1133,17 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
         v.intersector_mut().add_point_to_curve(start)?;
 
         // 3. when a tiny first step is out of bounds: reverse the direction
-        let delta_0 = sp.uv_pos(SrfIndex::First) + (10.0 * EFF_ZERO_SQRT) * sp.uv_deriv(SrfIndex::First);
-        let delta_1 = sp.uv_pos(SrfIndex::Second) + (10.0 * EFF_ZERO_SQRT) * sp.uv_deriv(SrfIndex::Second);
-        if !v.intersector().uv_domains[0].contains_point(delta_0, uv_tol[0]) || !v.intersector().uv_domains[1].contains_point(delta_1, uv_tol[1]) {
-            if sp.is_bounded() && v.intersector().is_point_on_curve(k, sp.crv_pos(), curves_3d, None)? {
+        let delta_0 =
+            sp.uv_pos(SrfIndex::First) + (10.0 * EFF_ZERO_SQRT) * sp.uv_deriv(SrfIndex::First);
+        let delta_1 =
+            sp.uv_pos(SrfIndex::Second) + (10.0 * EFF_ZERO_SQRT) * sp.uv_deriv(SrfIndex::Second);
+        if !v.intersector().uv_domains[0].contains_point(delta_0, uv_tol[0])
+            || !v.intersector().uv_domains[1].contains_point(delta_1, uv_tol[1])
+        {
+            if sp.is_bounded()
+                && v.intersector()
+                    .is_point_on_curve(k, sp.crv_pos(), curves_3d, None)?
+            {
                 // no curve to add here
                 v.intersector_mut().curve_points.clear();
                 return Ok(());
@@ -1042,7 +1161,13 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
     let mut done = false;
     // (dAngleFound is uninitialised upstream; it is only read after a good point,
     // whose span test set it)
-    let mut st = Step { found_good_point: false, deviation: 0.0, angle_found: 0.0, clipped: false, hit_boundary: false };
+    let mut st = Step {
+        found_good_point: false,
+        deviation: 0.0,
+        angle_found: 0.0,
+        clipped: false,
+        hit_boundary: false,
+    };
 
     // 4. iterate the trace, adding points to the curve
     let mut iterations = 0usize;
@@ -1054,13 +1179,19 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
         }
 
         // 4a. the curve's last point
-        let tsp = *v.intersector().curve_points.last().ok_or_else(|| SolidError::invalid_input(OP_TRACE, "no curve point"))?;
+        let tsp = *v
+            .intersector()
+            .curve_points
+            .last()
+            .ok_or_else(|| SolidError::invalid_input(OP_TRACE, "no curve point"))?;
 
         // opt-in fix (WR-76, #392): a tangent curve traced from its other end that
         // has run onto the free end of an already traced curve is the same tangent
         // curve, whose earlier trace stopped part way; stop here so the two traces
         // meet instead of the second retracing the first
-        if k.fixes.ssi_trace_tangent_curves_once && stop_at_found_curve_end(v, k, start, tsp, curves_3d, uv_tol)? {
+        if k.fixes.ssi_trace_tangent_curves_once
+            && stop_at_found_curve_end(v, k, start, tsp, curves_3d, uv_tol)?
+        {
             break;
         }
 
@@ -1121,7 +1252,11 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
         trace_test(v, k, next, &mut done)?;
         if done || v.intersector().point(next)?.curve_parameter != last_curve_param {
             // opt-in fix (WR-76, #392): don't retrace an already found curve
-            if k.fixes.ssi_trace_tangent_curves_once && point_count == 0 && v.intersector().span_on_found_curve(k, tsp, next, curves_3d)? {
+            if k.fixes.ssi_trace_tangent_curves_once
+                && point_count == 0
+                && v.intersector()
+                    .span_on_found_curve(k, tsp, next, curves_3d)?
+            {
                 break;
             }
             v.intersector_mut().add_point_to_curve(next)?;
@@ -1174,7 +1309,8 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
                         // curve
                         if k.fixes.ssi_trace_tangent_curves_once
                             && point_count == 0
-                            && v.intersector().span_on_found_curve(k, tsp, next, curves_3d)?
+                            && v.intersector()
+                                .span_on_found_curve(k, tsp, next, curves_3d)?
                         {
                             return Ok(());
                         }
@@ -1229,7 +1365,11 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
         }
 
         // the second point of the trace on a curve already found
-        if point_count == 0 && (next_type != IntersectionPointType::Singularity && v.intersector().is_point_on_curve(k, next_pos, curves_3d, None)?) {
+        if point_count == 0
+            && (next_type != IntersectionPointType::Singularity
+                && v.intersector()
+                    .is_point_on_curve(k, next_pos, curves_3d, None)?)
+        {
             // unclipped points have to be on curves already traced
             if !st.clipped {
                 // (bDone = TRUE: done tracing)
@@ -1237,7 +1377,13 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
             }
 
             // test the span's mid point
-            let herm = HermiteCurve::new(tsp_pos, tsp_deriv * step_size, next_pos, next_deriv * step_size, 3);
+            let herm = HermiteCurve::new(
+                tsp_pos,
+                tsp_deriv * step_size,
+                next_pos,
+                next_deriv * step_size,
+                3,
+            );
             let mid = herm.evaluate_point(0.5);
             if v.intersector().is_point_on_curve(k, mid, curves_3d, None)? {
                 // (bDone = TRUE: done tracing)
@@ -1262,7 +1408,7 @@ pub fn trace_curve_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, k: &
     Ok(())
 }
 
-/// The loop-top test of the opt-in fix WR-76 (#392) in `TraceCurve` (the upstream fork
+/// The loop-top test of the opt-in fix WR-76 (#392) in `TraceCurve` (the SolidCraft
 /// fork's tangency-labs/smlib@0ce09f2): when the curve's last span `prev -> last` of a
 /// near-tangent trace has gone past a free end of a found curve
 /// ([`SurfaceIntersector::reaches_found_curve_end`]), the last span is shortened to end
@@ -1284,14 +1430,20 @@ fn stop_at_found_curve_end<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         return Ok(false);
     }
     let first = points.first().copied();
-    let Some(end_t) = v.intersector().reaches_found_curve_end(k, start, prev, last, curves_3d)? else {
+    let Some(end_t) = v
+        .intersector()
+        .reaches_found_curve_end(k, start, prev, last, curves_3d)?
+    else {
         return Ok(false);
     };
 
     // shorten the last span so it ends at that curve end rather than overlap it
     let (prev_uv0, prev_uv_deriv_len) = {
         let p = v.intersector().point(prev)?;
-        (p.uv_pos(SrfIndex::First), p.uv_deriv(SrfIndex::First).length())
+        (
+            p.uv_pos(SrfIndex::First),
+            p.uv_deriv(SrfIndex::First).length(),
+        )
     };
     if end_t <= 0.05 && first != Some(prev) {
         // the previous point is already at that curve end
@@ -1351,7 +1503,10 @@ pub fn do_point_intersection_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
 /// # Errors
 ///
 /// An unknown curve point.
-fn keep_half_of_closed_extension<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mut V, from: f64) -> Result<()> {
+fn keep_half_of_closed_extension<'s, V: IntersectorVirtuals<'s> + ?Sized>(
+    v: &mut V,
+    from: f64,
+) -> Result<()> {
     v.intersector_mut().extension_closed = false;
     let Some(&last) = v.intersector().curve_points.last() else {
         return Ok(());
@@ -1359,10 +1514,15 @@ fn keep_half_of_closed_extension<'s, V: IntersectorVirtuals<'s> + ?Sized>(v: &mu
     let half = from + 0.5 * (v.intersector().point(last)?.curve_parameter - from);
     while v.intersector().curve_points.len() > 2 {
         let n = v.intersector().curve_points.len();
-        let (Some(&before), Some(&tail)) = (v.intersector().curve_points.get(n - 2), v.intersector().curve_points.get(n - 1)) else {
+        let (Some(&before), Some(&tail)) = (
+            v.intersector().curve_points.get(n - 2),
+            v.intersector().curve_points.get(n - 1),
+        ) else {
             break;
         };
-        if v.intersector().point(before)?.curve_parameter < half || v.intersector().point(tail)?.curve_parameter <= half {
+        if v.intersector().point(before)?.curve_parameter < half
+            || v.intersector().point(tail)?.curve_parameter <= half
+        {
             break;
         }
         v.intersector_mut().curve_points.pop();
@@ -1443,7 +1603,12 @@ fn do_point_intersection_body<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         }
 
         // the first points must be on both surfaces
-        if ii == 0 && !tsp.srf_pos(SrfIndex::First).closer_than(v.intersector().this_approx_tol_3d, tsp.srf_pos(SrfIndex::Second)) {
+        if ii == 0
+            && !tsp.srf_pos(SrfIndex::First).closer_than(
+                v.intersector().this_approx_tol_3d,
+                tsp.srf_pos(SrfIndex::Second),
+            )
+        {
             return Err(SolidError::sm_err(OP_DPI));
         }
 
@@ -1454,7 +1619,10 @@ fn do_point_intersection_body<'s, V: IntersectorVirtuals<'s> + ?Sized>(
             let start_id = v.intersector_mut().alloc_point(start);
             // (status ignored; passed on with `ssi_proto_topology_statuses_pass_on`,
             // fork bcc6f01)
-            ignored(passed_on(v.intersector_mut().add_start_point(k, start_id), k.fixes.ssi_proto_topology_statuses_pass_on)?)?;
+            ignored(passed_on(
+                v.intersector_mut().add_start_point(k, start_id),
+                k.fixes.ssi_proto_topology_statuses_pass_on,
+            )?)?;
             v.intersector_mut().point_mut(pid)?.curve_parameter = 0.0;
             if !(opts.start_direction.is_some() && n > 1) {
                 v.intersector_mut().start_point = Some(start_id);
@@ -1480,16 +1648,26 @@ fn do_point_intersection_body<'s, V: IntersectorVirtuals<'s> + ?Sized>(
     }
 
     // trace from the last start point
-    let tsp_id = v.intersector_mut().start_points.pop().ok_or_else(|| SolidError::null_pointer(OP_DPI))?;
+    let tsp_id = v
+        .intersector_mut()
+        .start_points
+        .pop()
+        .ok_or_else(|| SolidError::null_pointer(OP_DPI))?;
     v.intersector_mut().curve_trace_direction = 1.0;
 
     // tracing beyond the end: clip the extension
-    if v.intersector().extension_distance > 0.0 && opts.extend_after_end && v.intersector().end_point.is_none() {
+    if v.intersector().extension_distance > 0.0
+        && opts.extend_after_end
+        && v.intersector().end_point.is_none()
+    {
         v.intersector_mut().doing_extension_clipping = true;
     }
     // Not upstream (#2500): an extension past the end stops back at the start
     v.intersector_mut().extension_closed = false;
-    if v.intersector().extension_stops_on_closure && opts.extend_after_end && v.intersector().end_point.is_none() {
+    if v.intersector().extension_stops_on_closure
+        && opts.extend_after_end
+        && v.intersector().end_point.is_none()
+    {
         let start = v.intersector().point(tsp_id)?.crv_pos();
         v.intersector_mut().extension_closes_at = Some(start);
         v.intersector_mut().extension_left_closure = false;
@@ -1539,7 +1717,10 @@ fn do_point_intersection_body<'s, V: IntersectorVirtuals<'s> + ?Sized>(
                 None => 0.0,
             };
             if v.intersector().extension_stops_on_closure {
-                let ends = (v.intersector().curve_points.first().copied(), v.intersector().curve_points.last().copied());
+                let ends = (
+                    v.intersector().curve_points.first().copied(),
+                    v.intersector().curve_points.last().copied(),
+                );
                 if let (Some(first), Some(last)) = ends {
                     let end = v.intersector().point(first)?.crv_pos();
                     let start = v.intersector().point(last)?.crv_pos();
@@ -1567,16 +1748,20 @@ fn do_point_intersection_body<'s, V: IntersectorVirtuals<'s> + ?Sized>(
     }
 
     // a trace that stopped at a singular point before the last point
-    let last = *points.last().ok_or_else(|| SolidError::invalid_input(OP_DPI, "no points"))?;
+    let last = *points
+        .last()
+        .ok_or_else(|| SolidError::invalid_input(OP_DPI, "no points"))?;
     let mut is_singular = false;
-    if out.curves_3d.len() == 1 && v.intersector().point(last)?.curve_parameter < 0.0 && !inside_me {
+    if out.curves_3d.len() == 1 && v.intersector().point(last)?.curve_parameter < 0.0 && !inside_me
+    {
         if let Some(f) = final_tsp {
             let (uv0, uv1) = {
                 let p = v.intersector().point(f)?;
                 (p.uv_pos(SrfIndex::First), p.uv_pos(SrfIndex::Second))
             };
             is_singular = surface_is_singularity(k, v.intersector().surface(SrfIndex::First), uv0)?;
-            is_singular |= surface_is_singularity(k, v.intersector().surface(SrfIndex::Second), uv1)?;
+            is_singular |=
+                surface_is_singularity(k, v.intersector().surface(SrfIndex::Second), uv1)?;
         }
     }
 
@@ -1598,7 +1783,11 @@ fn join_from_singular_point<'s, V: IntersectorVirtuals<'s> + ?Sized>(
     res: &mut IntersectionCurve,
 ) -> Result<()> {
     let no_curve = || SolidError::invalid_input(OP_DPI, "no flushed curve");
-    let ivl1 = res.curve_3d.as_ref().ok_or_else(no_curve)?.natural_interval();
+    let ivl1 = res
+        .curve_3d
+        .as_ref()
+        .ok_or_else(no_curve)?
+        .natural_interval();
 
     // the end point of the current curve
     let mut end_tsp = TsectPnt::new();
@@ -1642,10 +1831,16 @@ fn join_from_singular_point<'s, V: IntersectorVirtuals<'s> + ?Sized>(
 /// `rpCurve->JoinWith(1, pOther, 0)` of two flushed (B-spline) curves.
 fn join_curves(k: &Kernel, this: &mut Curve, other: &mut Curve) -> Result<()> {
     let CurveKind::BSpline(other) = other.kind_mut() else {
-        return Err(SolidError::invalid_input(OP_DPI, "flushed curve is not a B-spline"));
+        return Err(SolidError::invalid_input(
+            OP_DPI,
+            "flushed curve is not a B-spline",
+        ));
     };
     let CurveKind::BSpline(this) = this.kind_mut() else {
-        return Err(SolidError::invalid_input(OP_DPI, "flushed curve is not a B-spline"));
+        return Err(SolidError::invalid_input(
+            OP_DPI,
+            "flushed curve is not a B-spline",
+        ));
     };
     this.join_with(k, true, other, false, None)
 }
@@ -1671,7 +1866,9 @@ fn surface_is_singularity(k: &Kernel, surface: &Surface, uv: Point2) -> Result<b
         | SurfaceKind::SurfOfExtrusion(_)
         | SurfaceKind::Step(_)
         | SurfaceKind::OffsetSurface(_)
-        | SurfaceKind::SrfInVolume(_) => Ok(surface.is_singularity(k, uv, EFF_ZERO, false)?.singular),
+        | SurfaceKind::SrfInVolume(_) => {
+            Ok(surface.is_singularity(k, uv, EFF_ZERO, false)?.singular)
+        }
     }
 }
 
@@ -1743,24 +1940,39 @@ mod tests {
         let mut p = TsectPnt::zeroed();
         p.point_type = IntersectionPointType::Unknown;
         let mid = Point2::new(0.5, 0.5);
-        si.compute_point_values(k, [mid, mid], &mut p, None, None).unwrap();
+        si.compute_point_values(k, [mid, mid], &mut p, None, None)
+            .unwrap();
         assert_eq!(p.point_type, IntersectionPointType::Crossing);
         let start = si.alloc_point(p);
-        let xs = |si: &SurfaceIntersector| -> Vec<f64> { si.curve_points().iter().map(|&id| si.point(id).unwrap().crv_pos().x).collect() };
+        let xs = |si: &SurfaceIntersector| -> Vec<f64> {
+            si.curve_points()
+                .iter()
+                .map(|&id| si.point(id).unwrap().crv_pos().x)
+                .collect()
+        };
 
         si.trace_curve(k, start, &[]).unwrap();
         let first = xs(&si);
-        let (lo, hi) = (first.iter().copied().fold(f64::INFINITY, f64::min), first.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+        let (lo, hi) = (
+            first.iter().copied().fold(f64::INFINITY, f64::min),
+            first.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        );
         // one way only: from x = 0.5 to one end
         assert!(first.len() > 1, "{first:?}");
-        assert!((lo - 0.5).abs() < 1e-9 || (hi - 0.5).abs() < 1e-9, "{first:?}");
+        assert!(
+            (lo - 0.5).abs() < 1e-9 || (hi - 0.5).abs() < 1e-9,
+            "{first:?}"
+        );
 
         si.trace_back(k, start, &[]).unwrap();
         let both = xs(&si);
         assert!(both.len() > first.len(), "{both:?}");
         // both ends, in order along the line; the curve ends with the first trace's
         // points, from the start point on (reversed, extended, reversed back)
-        let (lo, hi) = (both.iter().copied().fold(f64::INFINITY, f64::min), both.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+        let (lo, hi) = (
+            both.iter().copied().fold(f64::INFINITY, f64::min),
+            both.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        );
         assert!(lo < 1e-6 && hi > 1.0 - 1e-6, "{both:?}");
         let rising = both.windows(2).all(|w| w[1] > w[0]);
         let falling = both.windows(2).all(|w| w[1] < w[0]);
@@ -1768,9 +1980,16 @@ mod tests {
         assert_eq!(&both[both.len() - first.len()..], &first[..], "{both:?}");
         for p in si.curve_points() {
             let q = si.point(*p).unwrap().crv_pos();
-            assert!((q.y - 0.5).abs() < 1e-9 && q.z.abs() < 1e-9, "{q:?} is off the line");
+            assert!(
+                (q.y - 0.5).abs() < 1e-9 && q.z.abs() < 1e-9,
+                "{q:?} is off the line"
+            );
         }
-        let params: Vec<f64> = si.curve_points().iter().map(|&id| si.point(id).unwrap().curve_parameter).collect();
+        let params: Vec<f64> = si
+            .curve_points()
+            .iter()
+            .map(|&id| si.point(id).unwrap().curve_parameter)
+            .collect();
         assert_eq!(params[0], 0.0);
         assert!(params.windows(2).all(|w| w[1] > w[0]), "{params:?}");
         assert_eq!(si.curve_trace_direction, -1.0);
@@ -1806,7 +2025,13 @@ mod tests {
         let mut si = SurfaceIntersector::new(k, &a, &unit(), &b, &unit(), false).unwrap();
         let prev = si.alloc_point(TsectPnt::zeroed());
         let next = si.alloc_point(TsectPnt::zeroed());
-        let mut st = Step { found_good_point: false, deviation: 0.0, angle_found: 0.0, clipped: false, hit_boundary: false };
+        let mut st = Step {
+            found_good_point: false,
+            deviation: 0.0,
+            angle_found: 0.0,
+            clipped: false,
+            hit_boundary: false,
+        };
         assert_eq!(si.trace_steps_left, u64::MAX);
         si.check_trace_budget().unwrap();
 
@@ -1817,8 +2042,14 @@ mod tests {
             assert!(trace_step(&mut si, k, prev, 0.1, next, &mut st).is_ok());
         }
         si.check_trace_budget().unwrap();
-        assert!(matches!(trace_step(&mut si, k, prev, 0.1, next, &mut st), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(si.check_trace_budget(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            trace_step(&mut si, k, prev, 0.1, next, &mut st),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            si.check_trace_budget(),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         si.set_trace_budget(false);
         si.check_trace_budget().unwrap();
@@ -1833,7 +2064,10 @@ mod tests {
         let mut si = SurfaceIntersector::new(k, &a, &unit(), &b, &unit(), false).unwrap();
         let id = si.alloc_point(TsectPnt::zeroed());
         si.add_start_point(k, id).unwrap();
-        assert!(matches!(si.trace_curve(&Kernel::default(), id, &[]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            si.trace_curve(&Kernel::default(), id, &[]),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1860,7 +2094,15 @@ mod tests {
         let a = plane([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let b = plane([0.0, 0.5, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let mut si = SurfaceIntersector::new(k, &a, &unit(), &b, &unit(), false).unwrap();
-        let curve = Curve::from(crate::curve::line::Line::create_line_segment(3, Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0), None).unwrap());
+        let curve = Curve::from(
+            crate::curve::line::Line::create_line_segment(
+                3,
+                Vec3::ZERO,
+                Vec3::new(1.0, 0.0, 0.0),
+                None,
+            )
+            .unwrap(),
+        );
         let opts = LawIntersectionOptions {
             law_orient: false,
             point_curve: &curve,
@@ -1872,10 +2114,19 @@ mod tests {
         let p = si.alloc_point(TsectPnt::new());
         let q = si.alloc_point(TsectPnt::new());
         let mut law = FilletLaw::new(crate::blend::fillet_standard_solver::p1::FilletLawKind::Base);
-        assert!(matches!(si.do_law_intersection(k, &[p], &opts, &mut law), Err(SolidError::Upstream { code: crate::error::SM_ERR, .. })));
+        assert!(matches!(
+            si.do_law_intersection(k, &[p], &opts, &mut law),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR,
+                ..
+            })
+        ));
         assert!(matches!(
             si.do_law_intersection(k, &[p, q], &opts, &mut law),
-            Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
         ));
         assert_eq!(si.this_approx_tol_3d, 0.25);
     }
@@ -1895,16 +2146,30 @@ mod tests {
         let mut found = TsectCurves::default();
         si.find_interior_curves(&k, &mut found).unwrap();
         // a pair next to a curve already found is skipped
-        out.curves_3d
-            .push(Curve::from(crate::curve::line::Line::create_line_segment(3, Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.0, 0.5, 0.0), None).unwrap()));
+        out.curves_3d.push(Curve::from(
+            crate::curve::line::Line::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.5, 0.0),
+                Vec3::new(1.0, 0.5, 0.0),
+                None,
+            )
+            .unwrap(),
+        ));
         let bx = Extent3d::from_bounds(0.4, 0.4, -0.1, 0.6, 0.6, 0.1);
-        let pair = InteriorNodePair { bboxes: [bx, bx], uv_domains: [unit(), unit()] };
-        si.find_interior_curves_from_node_pairs(&k, &[pair], &mut out).unwrap();
+        let pair = InteriorNodePair {
+            bboxes: [bx, bx],
+            uv_domains: [unit(), unit()],
+        };
+        si.find_interior_curves_from_node_pairs(&k, &[pair], &mut out)
+            .unwrap();
         assert_eq!(out.curves_3d.len(), 1);
         // a far pair reaches the local intersection (surface.surface_p11, ported): it
         // succeeds, or stops at an unported boundary solve (surface.surface_p8)
         let far = Extent3d::from_bounds(5.0, 5.0, 5.0, 6.0, 6.0, 6.0);
-        let pair = InteriorNodePair { bboxes: [far, far], uv_domains: [unit(), unit()] };
+        let pair = InteriorNodePair {
+            bboxes: [far, far],
+            uv_domains: [unit(), unit()],
+        };
         if let Err(e) = si.find_interior_curves_from_node_pairs(&k, &[pair], &mut out) {
             assert!(e.is_unported(), "{e}");
         }
@@ -1916,30 +2181,61 @@ mod tests {
         let a = plane([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let b = plane([0.0, 0.5, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let mut si = SurfaceIntersector::new(&k, &a, &unit(), &b, &unit(), false).unwrap();
-        let line = Curve::from(crate::curve::line::Line::create_line_segment(3, Vec3::new(0.0, 0.5, 0.0), Vec3::new(1.0, 0.5, 0.0), None).unwrap());
+        let line = Curve::from(
+            crate::curve::line::Line::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.5, 0.0),
+                Vec3::new(1.0, 0.5, 0.0),
+                None,
+            )
+            .unwrap(),
+        );
         let invalid = Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::default());
         let near = Extent3d::from_bounds(0.4, 0.4, -0.1, 0.6, 0.6, 0.1);
         let far = Extent3d::from_bounds(5.0, 5.0, 5.0, 6.0, 6.0, 6.0);
-        let pair = InteriorNodePair { bboxes: [near, near], uv_domains: [unit(), unit()] };
+        let pair = InteriorNodePair {
+            bboxes: [near, near],
+            uv_domains: [unit(), unit()],
+        };
         let mut out = TsectCurves::default();
         out.curves_3d.extend([line, invalid]);
 
         // The near first curve hides the malformed second curve, even when the
         // first tree is reused by subsequent pairs.
-        si.find_interior_curves_from_node_pairs(&k, &[pair; 8], &mut out).unwrap();
+        si.find_interior_curves_from_node_pairs(&k, &[pair; 8], &mut out)
+            .unwrap();
         assert_eq!(out.curves_3d.len(), 2);
-        assert_eq!(out.curves_3d[0].evaluate_point(&k, 0.5).unwrap(), Vec3::new(0.5, 0.5, 0.0));
-        let far_pair = InteriorNodePair { bboxes: [far, far], ..pair };
-        assert_eq!(si.find_interior_curves_from_node_pairs(&k, &[pair, far_pair], &mut out), Err(SolidError::null_pointer(OP_FIC)));
+        assert_eq!(
+            out.curves_3d[0].evaluate_point(&k, 0.5).unwrap(),
+            Vec3::new(0.5, 0.5, 0.0)
+        );
+        let far_pair = InteriorNodePair {
+            bboxes: [far, far],
+            ..pair
+        };
+        assert_eq!(
+            si.find_interior_curves_from_node_pairs(&k, &[pair, far_pair], &mut out),
+            Err(SolidError::null_pointer(OP_FIC))
+        );
 
         // Pair validation still precedes even the first curve-cache build.
-        let disjoint = InteriorNodePair { bboxes: [near, far], ..pair };
+        let disjoint = InteriorNodePair {
+            bboxes: [near, far],
+            ..pair
+        };
         out.curves_3d.remove(0);
         let mut expanded = near;
         expanded.expand_absolute(si.this_approx_tol_3d);
-        assert_eq!(si.find_interior_curves_from_node_pairs(&k, &[disjoint], &mut out), expanded.intersect(&far).map(|_| ()));
-        si.find_interior_curves_from_node_pairs(&k, &[], &mut out).unwrap();
+        assert_eq!(
+            si.find_interior_curves_from_node_pairs(&k, &[disjoint], &mut out),
+            expanded.intersect(&far).map(|_| ())
+        );
+        si.find_interior_curves_from_node_pairs(&k, &[], &mut out)
+            .unwrap();
         // No cache from the earlier call may survive replacing its output curve.
-        assert_eq!(si.find_interior_curves_from_node_pairs(&k, &[pair], &mut out), Err(SolidError::null_pointer(OP_FIC)));
+        assert_eq!(
+            si.find_interior_curves_from_node_pairs(&k, &[pair], &mut out),
+            Err(SolidError::null_pointer(OP_FIC))
+        );
     }
 }

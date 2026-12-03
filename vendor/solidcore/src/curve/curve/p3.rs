@@ -94,10 +94,12 @@
 
 use crate::curve::curve::knots_ignoring_status;
 use crate::curve::curve::p2::{
-    proj_signed_angle, property_angle, unitize_tangent, Curve, CurveEvaluate, CurveKind, CurvePropertyGs, CurvePropertyType,
+    proj_signed_angle, property_angle, unitize_tangent, Curve, CurveEvaluate, CurveKind,
+    CurvePropertyGs, CurvePropertyType,
 };
 use crate::curve::curve::p4::{
-    fix_chain_curves_list, proj_dist, CcIntersectEnfo, CcTangentIntEnfo, ChainedCurves, FindCcNormalEnfo, FindPcExtremaEfo,
+    fix_chain_curves_list, proj_dist, CcIntersectEnfo, CcTangentIntEnfo, ChainedCurves,
+    FindCcNormalEnfo, FindPcExtremaEfo,
 };
 use crate::curve::curve::p5::{find_additional_cp_guess, is_periodic, local_property_analysis};
 use crate::curve::projected_curve::{OwnsCurve, ProjectedCurve};
@@ -140,15 +142,28 @@ use crate::error::SM_ERR_NOT_CONVERGING;
 /// the status on (`SER`, tangency-labs/smlib 8311f8e): with the opt-in
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`] a failed evaluation is
 /// returned.
-fn point_keep_or_pass_on<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64, prev: Point3) -> Result<Point3> {
-    Ok(ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)?.unwrap_or(prev))
+fn point_keep_or_pass_on<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+    prev: Point3,
+) -> Result<Point3> {
+    Ok(
+        ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)?
+            .unwrap_or(prev),
+    )
 }
 
 /// [`point_keep_or_pass_on`] without the pass-on, or `None` when, with the opt-in
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`], the point cannot be
 /// evaluated (the fork's curve-list helpers then skip the gap, tangency-labs/smlib
 /// 8311f8e).
-fn point_keep_or_none<C: CurveEvaluate + ?Sized>(k: &Kernel, curve: &C, t: f64, prev: Point3) -> Result<Option<Point3>> {
+fn point_keep_or_none<C: CurveEvaluate + ?Sized>(
+    k: &Kernel,
+    curve: &C,
+    t: f64,
+    prev: Point3,
+) -> Result<Option<Point3>> {
     match ignored(curve.evaluate_point(k, t))? {
         None if k.fixes.query_statuses_pass_on => Ok(None),
         p => Ok(Some(p.unwrap_or(prev))),
@@ -194,12 +209,18 @@ pub(crate) fn set_param(end: &mut SolutionEnd, i: usize, v: f64) -> Result<()> {
     Ok(())
 }
 
-impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for CcIntersectEnfo<'_, C1, C2> {
+impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions
+    for CcIntersectEnfo<'_, C1, C2>
+{
     fn has_intervals(&self) -> bool {
         CcIntersectEnfo::has_intervals(self)
     }
 
-    fn set_intervals(&mut self, intervals: Option<&ExtentNd>, periodicities: Option<&[bool]>) -> Result<()> {
+    fn set_intervals(
+        &mut self,
+        intervals: Option<&ExtentNd>,
+        periodicities: Option<&[bool]>,
+    ) -> Result<()> {
         CcIntersectEnfo::set_intervals(self, intervals, periodicities);
         Ok(())
     }
@@ -213,24 +234,43 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for 
     }
 
     /// `SmCCIntersectENFO::Evaluate` ([`CcIntersectEnfo::evaluate_equations`]).
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         self.evaluate_equations(k, x, f, jacobian)
     }
 }
 
-impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for FindCcNormalEnfo<'_, C1, C2> {
+impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions
+    for FindCcNormalEnfo<'_, C1, C2>
+{
     /// `SmFindCCNormalENFO::Evaluate` ([`FindCcNormalEnfo::evaluate_equations`]).
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         self.evaluate_equations(k, x, f, jacobian)
     }
 }
 
-impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for CcTangentIntEnfo<'_, C1, C2> {
+impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions
+    for CcTangentIntEnfo<'_, C1, C2>
+{
     /// `SmCCTangentIntENFO::Evaluate`: passes the call along to
     /// [`CcTangentIntEnfo::static_evaluate`] (co-ported from unit `curve.curve_p5`).
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         // pass the call along
         CcTangentIntEnfo::static_evaluate(k, self.curve1, self.curve2, x, f, jacobian)
@@ -342,9 +382,14 @@ fn compute_crvs_area_normal(k: &Kernel, curves: &[Curve]) -> Result<Vec3> {
         if curve.is_linear(k, EFF_ZERO, false)?.linear && curves.len() == 1 {
             return Err(SolidError::sm_err(OP_NORMAL));
         }
-        let count = if curve.number_control_points()? == 2 { 1_u32 } else { 5_u32 };
+        let count = if curve.number_control_points()? == 2 {
+            1_u32
+        } else {
+            5_u32
+        };
         for j in 0..=count {
-            let point = curve.evaluate_point(k, domain.evaluate(f64::from(j) / f64::from(count)))?;
+            let point =
+                curve.evaluate_point(k, domain.evaluate(f64::from(j) / f64::from(count)))?;
             if let Some(origin) = first {
                 normal += (previous - origin).cross(point - origin);
             } else {
@@ -354,7 +399,9 @@ fn compute_crvs_area_normal(k: &Kernel, curves: &[Curve]) -> Result<Vec3> {
         }
     }
     // SER(crCrvsNormal.Unitize()): SM_ERR_INVALID_INPUT for a zero area
-    normal.unitize().map_err(|_| SolidError::invalid_input(OP_NORMAL, "zero area loop normal"))
+    normal
+        .unitize()
+        .map_err(|_| SolidError::invalid_input(OP_NORMAL, "zero area loop normal"))
 }
 
 // ---- CrvsFixGaps ------------------------------------------------------------------------
@@ -376,9 +423,13 @@ pub struct FixedGaps {
 fn move_end_point(curve: &mut Curve, point: Point3, skip_failed: bool) -> Result<bool> {
     let n = curve.number_control_points()?;
     let CurveKind::BSpline(c) = curve.kind_mut() else {
-        return Err(SolidError::invalid_input(OP_GAPS, "end point of a curve that is not a B-spline"));
+        return Err(SolidError::invalid_input(
+            OP_GAPS,
+            "end point of a curve that is not a B-spline",
+        ));
     };
-    let set = ignored(c.set_control_point(ControlPointForm::NonRational, n.wrapping_sub(1), point, 1.0))?;
+    let set =
+        ignored(c.set_control_point(ControlPointForm::NonRational, n.wrapping_sub(1), point, 1.0))?;
     Ok(set.is_some() || !skip_failed)
 }
 
@@ -526,8 +577,18 @@ impl Curve {
     /// The length caches are built at the tolerance of the curve's edge when one is
     /// recorded on the curve ([`Curve::owner_zone_tol_3d`]), as upstream reads it
     /// through the owner.
-    pub fn find_parameter_at_arc_length(&self, k: &Kernel, start_param: f64, arc_length: f64) -> Result<ArcLengthParameter> {
-        self.find_parameter_at_arc_length_with_zone_tol(k, start_param, arc_length, self.owner_zone_tol_3d())
+    pub fn find_parameter_at_arc_length(
+        &self,
+        k: &Kernel,
+        start_param: f64,
+        arc_length: f64,
+    ) -> Result<ArcLengthParameter> {
+        self.find_parameter_at_arc_length_with_zone_tol(
+            k,
+            start_param,
+            arc_length,
+            self.owner_zone_tol_3d(),
+        )
     }
 
     /// Finds an arc-length parameter using the owning edge's resolved zone
@@ -539,7 +600,11 @@ impl Curve {
         arc_length: f64,
         owner_zone_tol_3d: Option<f64>,
     ) -> Result<ArcLengthParameter> {
-        let mut out = ArcLengthParameter { end_param: 0.0, past_end: false, converged: true };
+        let mut out = ArcLengthParameter {
+            end_param: 0.0,
+            past_end: false,
+            converged: true,
+        };
         let mut start_param = start_param;
         let mut arc_length = arc_length;
 
@@ -566,15 +631,23 @@ impl Curve {
         // statuses of the knots, intervals and span lengths are passed on,
         // tangency-labs/smlib 8311f8e.)
         let pass_on = k.fixes.query_statuses_pass_on;
-        let (knots, _) = knots_ignoring_status(passed_on(self.knots_with_status(k, None), pass_on)?)?;
+        let (knots, _) =
+            knots_ignoring_status(passed_on(self.knots_with_status(k, None), pass_on)?)?;
         let num_knots = knots.len() as i64;
         let knot = |i: i64| -> Result<f64> {
-            usize::try_from(i).ok().and_then(|i| knots.get(i)).copied().ok_or(SolidError::invalid_input(OP_ARC, "knot index out of range"))
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| knots.get(i))
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_ARC, "knot index out of range"))
         };
 
         // Ruling this out will make later checks easier:
         if start_param < knot(0)? - param_tol || start_param > knot(num_knots - 1)? + param_tol {
-            return Err(SolidError::invalid_input(OP_ARC, "start parameter outside the curve"));
+            return Err(SolidError::invalid_input(
+                OP_ARC,
+                "start parameter outside the curve",
+            ));
         }
 
         let mut ik: i64;
@@ -602,7 +675,10 @@ impl Curve {
             set_min_max(&mut interval, knot(ik)?, start_param, pass_on)?;
         }
 
-        if let Some(l) = ignored_or_pass_on(self.length_with_zone_tol(k, &interval, tol, owner_zone_tol_3d), pass_on)? {
+        if let Some(l) = ignored_or_pass_on(
+            self.length_with_zone_tol(k, &interval, tol, owner_zone_tol_3d),
+            pass_on,
+        )? {
             span_len = l;
         }
 
@@ -620,13 +696,20 @@ impl Curve {
             if ik >= num_knots - 1 || ik < 0 {
                 // We've fallen off the end of the curve without reaching len.
                 // Return a good status, just a warning if asked for.
-                out.end_param = if increasing { knot(num_knots - 1)? } else { knot(0)? };
+                out.end_param = if increasing {
+                    knot(num_knots - 1)?
+                } else {
+                    knot(0)?
+                };
                 out.past_end = true;
                 return Ok(out);
             }
 
             set_min_max(&mut interval, knot(ik)?, knot(ik + 1)?, pass_on)?;
-            if let Some(l) = ignored_or_pass_on(self.length_with_zone_tol(k, &interval, tol, owner_zone_tol_3d), pass_on)? {
+            if let Some(l) = ignored_or_pass_on(
+                self.length_with_zone_tol(k, &interval, tol, owner_zone_tol_3d),
+                pass_on,
+            )? {
                 span_len = l;
             }
 
@@ -636,7 +719,11 @@ impl Curve {
         }
 
         // How much remaining, within this span:
-        arc_length = if increasing { abs_len_needed } else { -abs_len_needed };
+        arc_length = if increasing {
+            abs_len_needed
+        } else {
+            -abs_len_needed
+        };
 
         // Prorate the current interval to get a guess for dCurrT.
         let frac = interval.length() * (arc_length / span_len);
@@ -776,7 +863,10 @@ impl EvalFunction for FindPcExtremaEfo<'_, Curve> {
                 // (not upstream) an infinite tangent never scales down: see
                 // MAX_PC_SCALE_STEPS
                 if self.num_scale >= MAX_PC_SCALE_STEPS {
-                    return Err(SolidError::invalid_input(OP_PC, "tangent too large to scale (upstream loops forever)"));
+                    return Err(SolidError::invalid_input(
+                        OP_PC,
+                        "tangent too large to scale (upstream loops forever)",
+                    ));
                 }
                 self.num_scale += 1;
                 sv = div(sv, 10.0);
@@ -825,8 +915,15 @@ impl EvalFunction for FindPcExtremaEfo<'_, Curve> {
         // is Newton's, far from it (where a full step would overshoot) upstream's damping.
         let full = tan_dot_tan + v_dot_2nd;
         let limit = 1.0 - lim_2d_deriv;
-        let cos_sq = if v_dot_v > 0.0 { (v_dot_tan * v_dot_tan) / (v_dot_v * tan_dot_tan) } else { 0.0 };
-        out.f_prime = if self.solver_operation == SolverOperation::Minimize && full > 0.0 && cos_sq < limit * limit {
+        let cos_sq = if v_dot_v > 0.0 {
+            (v_dot_tan * v_dot_tan) / (v_dot_v * tan_dot_tan)
+        } else {
+            0.0
+        };
+        out.f_prime = if self.solver_operation == SolverOperation::Minimize
+            && full > 0.0
+            && cos_sq < limit * limit
+        {
             full.max(cos_sq.sqrt() * tan_dot_tan)
         } else {
             if v_dot_2nd < -tan_dot_tan * lim_2d_deriv {
@@ -896,12 +993,28 @@ impl<'a, C1: ?Sized, C2: ?Sized> BestLineFitEnfo<'a, C1, C2> {
     /// `SmBestLineFitENFO(crCurve1, crCurve2, dSquaredTolerance)`: no intervals or
     /// periodicities; the base class's solution size `0` and scaled zero `1`.
     #[must_use]
-    pub const fn new(k: &'a Kernel, curve1: &'a C1, curve2: &'a C2, squared_tolerance: f64) -> Self {
-        Self { kernel: k, curve1, curve2, intervals: None, periodicities: None, squared_tolerance, solution_size: 0.0, scaled_zero: 1.0 }
+    pub const fn new(
+        k: &'a Kernel,
+        curve1: &'a C1,
+        curve2: &'a C2,
+        squared_tolerance: f64,
+    ) -> Self {
+        Self {
+            kernel: k,
+            curve1,
+            curve2,
+            intervals: None,
+            periodicities: None,
+            squared_tolerance,
+            solution_size: 0.0,
+            scaled_zero: 1.0,
+        }
     }
 }
 
-impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for BestLineFitEnfo<'_, C1, C2> {
+impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions
+    for BestLineFitEnfo<'_, C1, C2>
+{
     fn solution_size(&self) -> f64 {
         self.solution_size
     }
@@ -916,7 +1029,11 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for 
     }
 
     /// `SetIntervals`: keeps (copies of) the solver's intervals and periodicities.
-    fn set_intervals(&mut self, intervals: Option<&ExtentNd>, periodicities: Option<&[bool]>) -> Result<()> {
+    fn set_intervals(
+        &mut self,
+        intervals: Option<&ExtentNd>,
+        periodicities: Option<&[bool]>,
+    ) -> Result<()> {
         self.intervals = intervals.cloned();
         self.periodicities = periodicities.map(<[bool]>::to_vec);
         Ok(())
@@ -926,13 +1043,24 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for 
     /// second order terms in the Jacobian), or the tangent intersection equations
     /// when the gap is below `0.1` and the tangents are parallel within 0.01 degree;
     /// `rbFoundAnswer` is always false. `InvalidInput` for `x` or `f` shorter than 2.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         let (Some(&x0), Some(&x1)) = (x.first(), x.get(1)) else {
-            return Err(SolidError::invalid_input(OP_LINE_FIT, "need two parameters"));
+            return Err(SolidError::invalid_input(
+                OP_LINE_FIT,
+                "need two parameters",
+            ));
         };
         if f.len() < 2 {
-            return Err(SolidError::invalid_input(OP_LINE_FIT, "need two function values"));
+            return Err(SolidError::invalid_input(
+                OP_LINE_FIT,
+                "need two function values",
+            ));
         }
 
         // init output
@@ -945,7 +1073,8 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for 
         // get the gap - save the SolutionSize
         let gap_vec = pvv1[0] - pvv2[0];
         self.solution_size = gap_vec.length();
-        self.scaled_zero = EFF_ZERO * (1.0 + max2(pvv1[0].max_dimension(), pvv2[0].max_dimension()));
+        self.scaled_zero =
+            EFF_ZERO * (1.0 + max2(pvv1[0].max_dimension(), pvv2[0].max_dimension()));
 
         // Check for nearby tangent intersection cases - this allows
         // large near maxima conditions to 'fall off' the hill. [B98 B115]
@@ -953,16 +1082,19 @@ impl<C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> EvalNFunctions for 
 
         let ang_lim_deg = 0.01; // Note: .01 works better than 2.0.
         let dist_lim_sq = 0.01;
-        let is_tangent = switch_to_tan_fcns && gap_vec.length_squared() < dist_lim_sq && pvv1[1].is_parallel_to(pvv2[1], ang_lim_deg);
+        let is_tangent = switch_to_tan_fcns
+            && gap_vec.length_squared() < dist_lim_sq
+            && pvv1[1].is_parallel_to(pvv2[1], ang_lim_deg);
 
         // when near a tangent curve/curve intersection
         if is_tangent {
             // switch to the TangentIntersection Solver Objective Functions
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib
             // 8311f8e)
-            if let Some(r) =
-                ignored_or_pass_on(CcTangentIntEnfo::static_evaluate(k, self.curve1, self.curve2, x, f, jacobian), k.fixes.query_statuses_pass_on)?
-            {
+            if let Some(r) = ignored_or_pass_on(
+                CcTangentIntEnfo::static_evaluate(k, self.curve1, self.curve2, x, f, jacobian),
+                k.fixes.query_statuses_pass_on,
+            )? {
                 found = r;
             }
         } else {
@@ -1061,17 +1193,29 @@ impl Curve {
         // for RAYFIRE and SIGNED_MINIMIZE
         if op == SolverOperation::Rayfire || op == SolverOperation::Signed3dDirectedMinimize {
             // check inputs
-            let dist_tol = opts.distance_tolerance.ok_or(SolidError::null_pointer(OP_POINT))?;
+            let dist_tol = opts
+                .distance_tolerance
+                .ok_or(SolidError::null_pointer(OP_POINT))?;
             let vectors = opts.vectors.ok_or(SolidError::null_pointer(OP_POINT))?;
-            let vec0 = *vectors.first().ok_or(SolidError::invalid_input(OP_POINT, "empty option vectors"))?;
+            let vec0 = *vectors
+                .first()
+                .ok_or(SolidError::invalid_input(OP_POINT, "empty option vectors"))?;
 
             // locals
             let mut sol = Solution::new();
             let vecs = [test_point, vec0];
 
             // Find point on curve with closest projection to [testPoint, OptVec[0]] plane
-            let found =
-                local_property_analysis(k, self, interval, CurvePropertyType::ProjectedPointMinimize, guess, Some(dist_tol), &vecs, &mut sol)?;
+            let found = local_property_analysis(
+                k,
+                self,
+                interval,
+                CurvePropertyType::ProjectedPointMinimize,
+                guess,
+                Some(dist_tol),
+                &vecs,
+                &mut sol,
+            )?;
 
             // quit when no answer was found
             if !found {
@@ -1096,10 +1240,16 @@ impl Curve {
         } // end SolverOperation == RAYFIRE or SIGNED_DIRECTED_MINIMIZE check
 
         if op == SolverOperation::AtDistance {
-            let target = opts.target_distance.ok_or(SolidError::invalid_input(OP_POINT, "missing target distance"))?;
+            let target = opts.target_distance.ok_or(SolidError::invalid_input(
+                OP_POINT,
+                "missing target distance",
+            ))?;
             let mut intervals = ExtentNd::new(4);
             let unbounded = Extent1d::from_raw(-BIG_DOUBLE, BIG_DOUBLE);
-            for (i, ivl) in [*interval, unbounded, unbounded, unbounded].into_iter().enumerate() {
+            for (i, ivl) in [*interval, unbounded, unbounded, unbounded]
+                .into_iter()
+                .enumerate()
+            {
                 if let Some(slot) = intervals.get_mut(i) {
                     *slot = ivl;
                 }
@@ -1159,7 +1309,9 @@ impl Curve {
             // (except for operation = SM_SO_NORMALIZE) because these
             // failures are really successful bounded value solutions
             // reported in dFoundT.
-            if ls.termination_reason() != TerminationReason::OutOfBounds || op == SolverOperation::Normalize {
+            if ls.termination_reason() != TerminationReason::OutOfBounds
+                || op == SolverOperation::Normalize
+            {
                 // when normalizing must be within bounds
                 return Ok((false, solution));
             }
@@ -1217,7 +1369,15 @@ where
         at_dist_sq = d * d;
     }
 
-    let mut eval = FindCcNormalEnfo::new(k, this, other, EFF_ZERO * EFF_ZERO, at_dist_sq, op, opt_vectors);
+    let mut eval = FindCcNormalEnfo::new(
+        k,
+        this,
+        other,
+        EFF_ZERO * EFF_ZERO,
+        at_dist_sq,
+        op,
+        opt_vectors,
+    );
     let mut ls = LocalSolveNd::new(&mut eval, Some(&intervals), Some(&periodicities));
     ls.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
 
@@ -1253,20 +1413,30 @@ where
             | SolverOperation::SignedPivotMinimize
     ) {
         let vec = |i: usize| -> Result<Vec3> {
-            opt_vectors.and_then(|v| v.get(i)).copied().ok_or(SolidError::invalid_input(OP_CURVE, "missing option vector"))
+            opt_vectors
+                .and_then(|v| v.get(i))
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_CURVE, "missing option vector"))
         };
         let normal = vec(0)?;
         let mut direction = vec(0)?;
-        if matches!(op, SolverOperation::SignedDirectedMinimize | SolverOperation::DirectedMinimize | SolverOperation::DirectedMaximize) {
+        if matches!(
+            op,
+            SolverOperation::SignedDirectedMinimize
+                | SolverOperation::DirectedMinimize
+                | SolverOperation::DirectedMaximize
+        ) {
             direction = vec(1)?;
         }
 
         if op == SolverOperation::SignedPivotMinimize {
             direction = vec(2)?;
             let sol_pt = other.evaluate_point(k, sol1)?;
-            solution.start.solution_value = proj_signed_angle(pnt1, sol_pt, vec(1)?, normal, direction)?;
+            solution.start.solution_value =
+                proj_signed_angle(pnt1, sol_pt, vec(1)?, normal, direction)?;
         } else {
-            solution.start.solution_value = proj_dist(k, other, sol1, pnt1, normal, true, direction, op)?;
+            solution.start.solution_value =
+                proj_dist(k, other, sol1, pnt1, normal, true, direction, op)?;
         }
     }
 
@@ -1277,14 +1447,20 @@ where
         let mut obj_fcns = [0.0; 2];
         // (status ignored; Not used by Evaluate; passed on with the opt-in fix,
         // tangency-labs/smlib 8311f8e)
-        ignore_or_pass_on(ls.evaluator().evaluate(&r.x, &mut obj_fcns, None), k.fixes.query_statuses_pass_on)?;
+        ignore_or_pass_on(
+            ls.evaluator().evaluate(&r.x, &mut obj_fcns, None),
+            k.fixes.query_statuses_pass_on,
+        )?;
         solution.start.solution_value = obj_fcns[0].abs() + obj_fcns[1].abs();
 
         // For a legitimate crossing, this should be extremely precise.
         // Check for spurious solutions caused by hitting cache boundaries.
         if solution.start.solution_value > 1000.0 * EFF_ZERO {
             if let Some(ivls) = ls.intervals() {
-                let on = |i: usize, v: f64| ivls.get(i).is_some_and(|ivl| ivl.is_value_on_boundary(v, EFF_ZERO).0);
+                let on = |i: usize, v: f64| {
+                    ivls.get(i)
+                        .is_some_and(|ivl| ivl.is_value_on_boundary(v, EFF_ZERO).0)
+                };
                 if on(0, sol0) {
                     found = false;
                 }
@@ -1357,9 +1533,24 @@ where
     C2: CurveEvaluate + ?Sized,
 {
     if op == SolverOperation::Signed3dDirectedMinimize {
-        return Err(SolidError::invalid_input(OP_CURVE, "the 3D signed directed minimum needs Curve operands"));
+        return Err(SolidError::invalid_input(
+            OP_CURVE,
+            "the 3D signed directed minimum needs Curve operands",
+        ));
     }
-    curve_solve_newton(k, this, interval, other, other_interval, op, dist_tol_3d, target_distance, opt_vectors, guesses, objects)
+    curve_solve_newton(
+        k,
+        this,
+        interval,
+        other,
+        other_interval,
+        op,
+        dist_tol_3d,
+        target_distance,
+        opt_vectors,
+        guesses,
+        objects,
+    )
 }
 
 impl Curve {
@@ -1389,21 +1580,60 @@ impl Curve {
         objects: [Option<O>; 2],
     ) -> Result<(bool, Solution<O>)> {
         if op != SolverOperation::Signed3dDirectedMinimize {
-            return curve_solve_newton(k, self, interval, other, other_interval, op, dist_tol_3d, target_distance, opt_vectors, guesses, objects);
+            return curve_solve_newton(
+                k,
+                self,
+                interval,
+                other,
+                other_interval,
+                op,
+                dist_tol_3d,
+                target_distance,
+                opt_vectors,
+                guesses,
+                objects,
+            );
         }
 
         // Do intersection and then compute 3D distance
         let mut solution = Solution::new();
-        let vectors = opt_vectors.ok_or(SolidError::invalid_input(OP_CURVE, "missing option vectors"))?;
-        let vec0 = *vectors.first().ok_or(SolidError::invalid_input(OP_CURVE, "missing option vector"))?;
+        let vectors = opt_vectors.ok_or(SolidError::invalid_input(
+            OP_CURVE,
+            "missing option vectors",
+        ))?;
+        let vec0 = *vectors
+            .first()
+            .ok_or(SolidError::invalid_input(OP_CURVE, "missing option vector"))?;
         let origin = Vec3::new(0.0, 0.0, 0.0);
         let aux_data = Vec3::new(0.0, 0.0, 0.0);
-        let proj1 = Self::from(ProjectedCurve::new(self.clone(), Some(origin), Some(vec0), Some(aux_data), ProjectionType::Parallel, OwnsCurve::No)?);
-        let proj2 =
-            Self::from(ProjectedCurve::new(other.clone(), Some(origin), Some(vec0), Some(aux_data), ProjectionType::Parallel, OwnsCurve::No)?);
+        let proj1 = Self::from(ProjectedCurve::new(
+            self.clone(),
+            Some(origin),
+            Some(vec0),
+            Some(aux_data),
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )?);
+        let proj2 = Self::from(ProjectedCurve::new(
+            other.clone(),
+            Some(origin),
+            Some(vec0),
+            Some(aux_data),
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )?);
 
         // find projected curve intersections
-        let isect = local_curve_intersect(k, &proj1, interval, &proj2, other_interval, dist_tol_3d, guesses[0], guesses[1])?;
+        let isect = local_curve_intersect(
+            k,
+            &proj1,
+            interval,
+            &proj2,
+            other_interval,
+            dist_tol_3d,
+            guesses[0],
+            guesses[1],
+        )?;
         let Some(isect) = isect else {
             // Check for coplanarity case and use separate solver
 
@@ -1500,7 +1730,13 @@ pub struct CurveIntersection {
 
 /// Distance between `this` at `t1` and `other` at `t2` (positions of nonZeroTangent
 /// evaluations) and both evaluations.
-fn deviation_at<C1, C2>(k: &Kernel, this: &C1, other: &C2, t1: f64, t2: f64) -> Result<(f64, [Vec3; 2], [Vec3; 2])>
+fn deviation_at<C1, C2>(
+    k: &Kernel,
+    this: &C1,
+    other: &C2,
+    t1: f64,
+    t2: f64,
+) -> Result<(f64, [Vec3; 2], [Vec3; 2])>
 where
     C1: CurveEvaluate + ?Sized,
     C2: CurveEvaluate + ?Sized,
@@ -1560,7 +1796,10 @@ where
 
     // look for a newton raphson solution
     let r = ls.solve_it(&guess_t, dist_tol * 2.0)?;
-    let mut sol = [r.x.first().copied().unwrap_or(0.0), r.x.get(1).copied().unwrap_or(0.0)];
+    let mut sol = [
+        r.x.first().copied().unwrap_or(0.0),
+        r.x.get(1).copied().unwrap_or(0.0),
+    ];
 
     // when a solution was found
     if !r.found {
@@ -1573,7 +1812,11 @@ where
 
     // Be happy with a result within the really tight tolerance:
     if deviation < EFF_ZERO_SQ {
-        return Ok(Some(CurveIntersection { my_param: sol[0], other_param: sol[1], deviation }));
+        return Ok(Some(CurveIntersection {
+            my_param: sol[0],
+            other_param: sol[1],
+            deviation,
+        }));
     }
 
     // when deviation is within the loose tolerance
@@ -1591,7 +1834,9 @@ where
 
         // However, if the solution didn't move,
         // no sense trying again.
-        if !are_same_to_tol(old_sol[0], old_guess[0], EFF_ZERO_SQRT) || !are_same_to_tol(old_sol[1], old_guess[1], EFF_ZERO_SQRT) {
+        if !are_same_to_tol(old_sol[0], old_guess[0], EFF_ZERO_SQRT)
+            || !are_same_to_tol(old_sol[1], old_guess[1], EFF_ZERO_SQRT)
+        {
             // create a second NewtonRaphson Solver
             let mut eval2 = CcIntersectEnfo::new(k, this, other, EFF_ZERO * EFF_ZERO / 10000.0);
             let mut ls2 = LocalSolveNd::new(&mut eval2, Some(&intervals), Some(&periodicities));
@@ -1607,7 +1852,10 @@ where
 
             // solve starting at previous solution
             let r2 = ls2.solve_it(&guess2, dist_tol * 2.0)?;
-            sol = [r2.x.first().copied().unwrap_or(0.0), r2.x.get(1).copied().unwrap_or(0.0)];
+            sol = [
+                r2.x.first().copied().unwrap_or(0.0),
+                r2.x.get(1).copied().unwrap_or(0.0),
+            ];
 
             // when a better solution was found - store it
             if r2.found {
@@ -1632,7 +1880,10 @@ where
 
     // If we did not converge to an exact intersection (with nonZero length intervals)
     //  then try finding minimum distance between spans using intersection as start point.
-    if deviation > EFF_ZERO && !are_same(interval.min(), interval.max()) && !are_same(other_interval.min(), other_interval.max()) {
+    if deviation > EFF_ZERO
+        && !are_same(interval.min(), interval.max())
+        && !are_same(other_interval.min(), other_interval.max())
+    {
         // Find minimum distance between spans as best possible answer
         let (found, s) = local_curve_solve::<(), C1, C2>(
             k,
@@ -1659,7 +1910,10 @@ where
     // an SmCCTangentIntENFO can often do better.
     if deviation > EFF_ZERO && pv1[1].is_parallel_to(pv2[1], 2.0) {
         let mut eval2 = CcTangentIntEnfo::new(k, this, other, EFF_ZERO * EFF_ZERO);
-        let periodicities2 = [is_periodic(k, this, interval)?, is_periodic(k, other, other_interval)?];
+        let periodicities2 = [
+            is_periodic(k, this, interval)?,
+            is_periodic(k, other, other_interval)?,
+        ];
 
         let guess_t2 = sol;
 
@@ -1670,15 +1924,26 @@ where
         ls2.set_desired_accuracy(EFF_ZERO_SQ); // very tight
                                                // See if answer is better than one we found
         let r2 = ls2.solve_it(&guess_t2, dist_tol * 2.0)?;
-        let sol2 = [r2.x.first().copied().unwrap_or(0.0), r2.x.get(1).copied().unwrap_or(0.0)];
+        let sol2 = [
+            r2.x.first().copied().unwrap_or(0.0),
+            r2.x.get(1).copied().unwrap_or(0.0),
+        ];
         let (new_deviation, _, _) = deviation_at(k, this, other, sol2[0], sol2[1])?;
         if new_deviation < deviation {
-            return Ok(Some(CurveIntersection { my_param: sol2[0], other_param: sol2[1], deviation: new_deviation }));
+            return Ok(Some(CurveIntersection {
+                my_param: sol2[0],
+                other_param: sol2[1],
+                deviation: new_deviation,
+            }));
         }
     } // end tangent processor check
 
     // store the output and quit
-    Ok(Some(CurveIntersection { my_param: sol[0], other_param: sol[1], deviation }))
+    Ok(Some(CurveIntersection {
+        my_param: sol[0],
+        other_param: sol[1],
+        deviation,
+    }))
 }
 
 // ---- SmCurvePropertyGS::LocalSolve ------------------------------------------------------
@@ -1714,11 +1979,18 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
         let bez_span = *tree.curve_span(curve_node)?;
         let owner = tree.owner_object()?;
 
-        let curve = self.curve.ok_or(SolidError::invalid_input(OP_GS, "solver without curve"))?;
+        let curve = self
+            .curve
+            .ok_or(SolidError::invalid_input(OP_GS, "solver without curve"))?;
         let mut ivl = *bez_span.interval();
         let prop = self.property;
 
-        if matches!(prop, CurvePropertyType::MinimizeAngleToPlane | CurvePropertyType::MinimizeDirectedAngle | CurvePropertyType::MinimizeCcwAngle) {
+        if matches!(
+            prop,
+            CurvePropertyType::MinimizeAngleToPlane
+                | CurvePropertyType::MinimizeDirectedAngle
+                | CurvePropertyType::MinimizeCcwAngle
+        ) {
             // Check the minimum angle made by the pseudo box to see if
             // we can eliminate having to process this node.
             let corners = bez_span.pseudo_box().corners();
@@ -1729,7 +2001,11 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
                 vec = o1.cross(vec).cross(o1); // Project to view plane
                 if vec.length_squared() < EFF_ZERO {
                     // (`return TRUE` from an SmStatus function)
-                    return Err(SolidError::Upstream { operation: OP_GS, code: 1, entity: None });
+                    return Err(SolidError::Upstream {
+                        operation: OP_GS,
+                        code: 1,
+                        entity: None,
+                    });
                 }
                 let vec = vec.unitize()?;
                 let cos_theta = property_angle(prop, o1, o2, vec)?;
@@ -1740,7 +2016,9 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
             }
 
             // If we have no angles which are small enough than just return
-            if (min_cos_theta * min_cos_theta.abs()) + EFF_ZERO_SQRT > self.base.best_answer_so_far_sq {
+            if (min_cos_theta * min_cos_theta.abs()) + EFF_ZERO_SQRT
+                > self.base.best_answer_so_far_sq
+            {
                 return Ok(needs_more_subdivision);
             }
         } // end angle cases
@@ -1830,11 +2108,17 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
                                 let val2 = pnt2.dot(abc) + value;
                                 let pnt3 = curve.evaluate_point(k, ivl.evaluate(0.4567))?;
                                 let val3 = pnt3.dot(abc) + value;
-                                if val2.abs() < self.base.tolerance_3d && val3.abs() < self.base.tolerance_3d {
+                                if val2.abs() < self.base.tolerance_3d
+                                    && val3.abs() < self.base.tolerance_3d
+                                {
                                     sol.solution_type = SolutionType::RangeOfValues;
                                     set_param(&mut sol.end, 0, param)?;
                                     sol.end.solution_value = val.abs();
-                                    self.add_sorted_solution(&sol, SortKey::ByFirstParameter, true)?;
+                                    self.add_sorted_solution(
+                                        &sol,
+                                        SortKey::ByFirstParameter,
+                                        true,
+                                    )?;
                                     return Ok(needs_more_subdivision);
                                 }
                             } // end max interval value value check
@@ -1859,7 +2143,13 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
             vec![ivl.evaluate(0.5)]
         } else {
             // Just take 5 guesses
-            vec![ivl.evaluate(0.5), ivl.evaluate(0.0), ivl.evaluate(1.0), ivl.evaluate(0.25), ivl.evaluate(0.75)]
+            vec![
+                ivl.evaluate(0.5),
+                ivl.evaluate(0.0),
+                ivl.evaluate(1.0),
+                ivl.evaluate(0.25),
+                ivl.evaluate(0.75),
+            ]
         };
 
         let num_original_guess = guess_t.len();
@@ -1871,10 +2161,21 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
         // each guess
         let mut ii = 0;
         while ii < guess_t.len() {
-            let guess = *guess_t.get(ii).ok_or(SolidError::invalid_input(OP_GS, "guess index"))?;
+            let guess = *guess_t
+                .get(ii)
+                .ok_or(SolidError::invalid_input(OP_GS, "guess index"))?;
             let this_ii = ii;
             ii += 1;
-            let mut found = match local_property_analysis(k, curve, &ivl, prop, guess, self.property_value, &self.opt_vectors, &mut sol) {
+            let mut found = match local_property_analysis(
+                k,
+                curve,
+                &ivl,
+                prop,
+                guess,
+                self.property_value,
+                &self.opt_vectors,
+                &mut sol,
+            ) {
                 Ok(f) => f,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 // Had an error just try a different starting point - perhaps some
@@ -1919,7 +2220,9 @@ impl<'t, O: SolutionObject + 't> CurvePropertyGs<'t, O> {
                 // Also, look for a nearby guess: if nearly tangent,
                 // make a circle at the solution and intersect with plane.
                 if this_ii < num_original_guess {
-                    if let Some(new_guess) = find_additional_cp_guess(k, curve, &ivl, self.opt(0)?, sol.start.param(0)?)? {
+                    if let Some(new_guess) =
+                        find_additional_cp_guess(k, curve, &ivl, self.opt(0)?, sol.start.param(0)?)?
+                    {
                         guess_t.push(new_guess);
                     }
                 }
@@ -1972,11 +2275,22 @@ mod tests {
     use crate::error::SM_ERR;
 
     fn hermite(p1: [f64; 3], d1: [f64; 3], p2: [f64; 3], d2: [f64; 3]) -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::from_array(p1), Vec3::from_array(d1), Vec3::from_array(p2), Vec3::from_array(d2), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::from_array(p1),
+            Vec3::from_array(d1),
+            Vec3::from_array(p2),
+            Vec3::from_array(d2),
+            3,
+        ))
     }
 
     fn line(p: [f64; 3], v: [f64; 3], a: f64, b: f64) -> Curve {
-        Curve::from(Line::bounded(Vec3::from_array(p), Vec3::from_array(v), &Extent1d::from_min_max(a, b), &BoundedLineOptions::default()))
+        Curve::from(Line::bounded(
+            Vec3::from_array(p),
+            Vec3::from_array(v),
+            &Extent1d::from_min_max(a, b),
+            &BoundedLineOptions::default(),
+        ))
     }
 
     #[test]
@@ -1998,7 +2312,12 @@ mod tests {
         let curves: Vec<_> = points
             .iter()
             .zip(points.iter().cycle().skip(1))
-            .map(|(&a, &b)| Curve::from(Line::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b), None).unwrap()))
+            .map(|(&a, &b)| {
+                Curve::from(
+                    Line::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b), None)
+                        .unwrap(),
+                )
+            })
             .collect();
         let mut k = Kernel::default();
         assert!(!k.fixes.curve_loop_normal_from_area);
@@ -2010,7 +2329,12 @@ mod tests {
             .iter()
             .rev()
             .zip(points.iter().rev().cycle().skip(1))
-            .map(|(&a, &b)| Curve::from(Line::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b), None).unwrap()))
+            .map(|(&a, &b)| {
+                Curve::from(
+                    Line::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b), None)
+                        .unwrap(),
+                )
+            })
             .collect();
         assert_eq!(compute_crvs_normal(&k, &reversed).unwrap(), -Vec3::Z);
         k.fixes.curve_loop_normal_from_area = false;
@@ -2022,10 +2346,30 @@ mod tests {
         let mut k = Kernel::default();
         // a counter-clockwise loop in the XY plane made of curved Hermite pieces
         let curves = vec![
-            hermite([0.0, 0.0, 0.0], [1.0, -0.5, 0.0], [1.0, 0.0, 0.0], [1.0, 0.5, 0.0]),
-            hermite([1.0, 0.0, 0.0], [0.5, 1.0, 0.0], [1.0, 1.0, 0.0], [-0.5, 1.0, 0.0]),
-            hermite([1.0, 1.0, 0.0], [-1.0, 0.5, 0.0], [0.0, 1.0, 0.0], [-1.0, -0.5, 0.0]),
-            hermite([0.0, 1.0, 0.0], [-0.5, -1.0, 0.0], [0.0, 0.0, 0.0], [0.5, -1.0, 0.0]),
+            hermite(
+                [0.0, 0.0, 0.0],
+                [1.0, -0.5, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.5, 0.0],
+            ),
+            hermite(
+                [1.0, 0.0, 0.0],
+                [0.5, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-0.5, 1.0, 0.0],
+            ),
+            hermite(
+                [1.0, 1.0, 0.0],
+                [-1.0, 0.5, 0.0],
+                [0.0, 1.0, 0.0],
+                [-1.0, -0.5, 0.0],
+            ),
+            hermite(
+                [0.0, 1.0, 0.0],
+                [-0.5, -1.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [0.5, -1.0, 0.0],
+            ),
         ];
         for area_normal in [false, true] {
             k.fixes.curve_loop_normal_from_area = area_normal;
@@ -2040,7 +2384,10 @@ mod tests {
         k.fixes.curve_loop_normal_from_area = true;
         // Two chords enclose a triangle in the YZ plane; the closing chord
         // goes back to the first sample without contributing another fan triangle.
-        let curves = [line([7.0, 10.0, 20.0], [0.0, 1.0, 0.0], 0.0, 2.0), line([7.0, 12.0, 21.0], [0.0, 0.0, 1.0], -1.0, 3.0)];
+        let curves = [
+            line([7.0, 10.0, 20.0], [0.0, 1.0, 0.0], 0.0, 2.0),
+            line([7.0, 12.0, 21.0], [0.0, 0.0, 1.0], -1.0, 3.0),
+        ];
         assert_eq!(compute_crvs_normal(&k, &curves).unwrap(), Vec3::X);
     }
 
@@ -2063,13 +2410,20 @@ mod tests {
             Vec3::new(1e9, -5.0, -5.0),
         ];
         for start in 0..points.len() {
-            let ordered: Vec<_> = points.iter().cycle().skip(start).take(points.len()).collect();
+            let ordered: Vec<_> = points
+                .iter()
+                .cycle()
+                .skip(start)
+                .take(points.len())
+                .collect();
             let curves: Vec<_> = ordered
                 .iter()
                 .zip(ordered.iter().cycle().skip(1))
                 .flat_map(|(&&a, &&b)| {
                     let mid = (a + b) * 0.5;
-                    [(a, mid), (mid, b)].map(|(p, q)| Curve::from(Line::create_line_segment(3, p, q, None).unwrap()))
+                    [(a, mid), (mid, b)].map(|(p, q)| {
+                        Curve::from(Line::create_line_segment(3, p, q, None).unwrap())
+                    })
                 })
                 .collect();
             assert_eq!(compute_crvs_normal(&k, &curves).unwrap(), Vec3::X);
@@ -2091,7 +2445,10 @@ mod tests {
         let zero_area = |r: Result<Vec3>| matches!(r, Err(SolidError::InvalidInput { .. }));
         assert!(zero_area(compute_crvs_normal(&k, &[])));
         assert!(zero_area(compute_crvs_normal(&k, &collinear)));
-        assert!(matches!(compute_crvs_normal(&k, &[a]), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            compute_crvs_normal(&k, &[a]),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
     }
 
     /// The fork's be45e8d evaluates its samples with `SER(EvaluatePoint)`: a curve whose
@@ -2102,12 +2459,24 @@ mod tests {
     fn area_normal_returns_a_failed_point_evaluation() {
         let mut k = Kernel::default();
         let segment = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0, 1.0);
-        let composite = Curve::from(crate::curve::composite_curve::CompositeCurve::with_curves(3, vec![segment], false, None, None).unwrap());
+        let composite = Curve::from(
+            crate::curve::composite_curve::CompositeCurve::with_curves(
+                3,
+                vec![segment],
+                false,
+                None,
+                None,
+            )
+            .unwrap(),
+        );
         let side = line([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.0, 1.0);
         let curves = [side, composite];
         assert!(compute_crvs_normal(&k, &curves).is_ok());
         k.fixes.curve_loop_normal_from_area = true;
-        assert!(matches!(compute_crvs_normal(&k, &curves), Err(SolidError::Upstream { code: SM_ERR, .. })));
+        assert!(matches!(
+            compute_crvs_normal(&k, &curves),
+            Err(SolidError::Upstream { code: SM_ERR, .. })
+        ));
     }
 
     #[test]
@@ -2122,7 +2491,9 @@ mod tests {
         let k = Kernel::default();
         let l = line([0.0; 3], [2.0, 0.0, 0.0], 0.0, 5.0);
         let ivl = l.natural_interval();
-        let r = l.find_parameter_at_arc_length(&k, ivl.min(), 0.25 * ivl.length() * 2.0).unwrap();
+        let r = l
+            .find_parameter_at_arc_length(&k, ivl.min(), 0.25 * ivl.length() * 2.0)
+            .unwrap();
         assert!(r.converged);
         assert!(!r.past_end);
         let back = l.find_parameter_at_arc_length(&k, ivl.max(), -1e6).unwrap();
@@ -2132,10 +2503,23 @@ mod tests {
     #[test]
     fn closest_point_on_a_hermite_curve() {
         let k = &Kernel::default();
-        let c = hermite([0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0], [1.0, -1.0, 0.0]);
+        let c = hermite(
+            [0.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [1.0, -1.0, 0.0],
+        );
         let ivl = c.natural_interval();
-        let (found, sol): (bool, Solution<()>) =
-            c.local_point_solve(k, &ivl, SolverOperation::Minimize, Vec3::new(1.0, 2.0, 0.0), &PointSolveOptions::default(), 0.4).unwrap();
+        let (found, sol): (bool, Solution<()>) = c
+            .local_point_solve(
+                k,
+                &ivl,
+                SolverOperation::Minimize,
+                Vec3::new(1.0, 2.0, 0.0),
+                &PointSolveOptions::default(),
+                0.4,
+            )
+            .unwrap();
         assert!(found);
         assert!((sol.start.parameters[0] - 0.5).abs() < 1e-8);
     }
@@ -2143,13 +2527,36 @@ mod tests {
     #[test]
     fn point_extrema_rejects_overflowed_hermite_tangent_without_scaling_forever() {
         let k = &Kernel::default();
-        let c = hermite([0.0; 3], [f64::MAX / 2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0; 3]);
+        let c = hermite(
+            [0.0; 3],
+            [f64::MAX / 2.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+        );
         let domain = c.natural_interval();
-        let mut evaluator = FindPcExtremaEfo::new(k, &c, Vec3::ZERO, domain, EFF_ZERO_SQ, SolverOperation::Minimize);
+        let mut evaluator = FindPcExtremaEfo::new(
+            k,
+            &c,
+            Vec3::ZERO,
+            domain,
+            EFF_ZERO_SQ,
+            SolverOperation::Minimize,
+        );
         let mut value = FunctionValue::default();
-        assert!(matches!(evaluator.evaluate(0.25, &mut value, true), Err(SolidError::Upstream { code: 1001, .. })));
-        let (found, _): (bool, Solution<()>) =
-            c.local_point_solve(k, &domain, SolverOperation::Minimize, Vec3::ZERO, &PointSolveOptions::default(), 0.25).unwrap();
+        assert!(matches!(
+            evaluator.evaluate(0.25, &mut value, true),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
+        let (found, _): (bool, Solution<()>) = c
+            .local_point_solve(
+                k,
+                &domain,
+                SolverOperation::Minimize,
+                Vec3::ZERO,
+                &PointSolveOptions::default(),
+                0.25,
+            )
+            .unwrap();
         assert!(!found);
     }
 
@@ -2160,7 +2567,11 @@ mod tests {
         use crate::nurbs::crv_basic::Curve as NurbCurve;
         use crate::nurbs::math::CPoint;
         let w = std::f64::consts::FRAC_1_SQRT_2;
-        let pw = vec![CPoint::new(5.0, 0.0, 0.0, 1.0), CPoint::new(5.0 * w, 5.0 * w, 0.0, w), CPoint::new(0.0, 5.0, 0.0, 1.0)];
+        let pw = vec![
+            CPoint::new(5.0, 0.0, 0.0, 1.0),
+            CPoint::new(5.0 * w, 5.0 * w, 0.0, w),
+            CPoint::new(0.0, 5.0, 0.0, 1.0),
+        ];
         let nurb = NurbCurve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(nurb, 3, false))
     }
@@ -2179,17 +2590,32 @@ mod tests {
             let p = Vec3::new(rho * angle.cos(), rho * angle.sin(), 0.0);
             {
                 let k = Kernel::default();
-                let (found, sol): (bool, Solution<()>) =
-                    c.local_point_solve(&k, &ivl, SolverOperation::Minimize, p, &PointSolveOptions::default(), 0.05).unwrap();
+                let (found, sol): (bool, Solution<()>) = c
+                    .local_point_solve(
+                        &k,
+                        &ivl,
+                        SolverOperation::Minimize,
+                        p,
+                        &PointSolveOptions::default(),
+                        0.05,
+                    )
+                    .unwrap();
                 assert!(found, "rho {rho}");
                 let q = c.evaluate_point(&k, sol.start.parameters[0]).unwrap();
                 let at = q.y.atan2(q.x);
                 // the solve stops where the gap is square to the tangent within EFF_ZERO,
                 // an angle of (rho / R) (at - angle) there: the point is as ill-conditioned
                 // as R / rho, its distance not
-                assert!((at - angle).abs() * rho <= EFF_ZERO * 5.0, "rho {rho}: angle {at}");
+                assert!(
+                    (at - angle).abs() * rho <= EFF_ZERO * 5.0,
+                    "rho {rho}: angle {at}"
+                );
                 let want = 5.0 - rho;
-                assert!((sol.start.solution_value - want).abs() < 1e-12, "rho {rho}: {} vs {want}", sol.start.solution_value);
+                assert!(
+                    (sol.start.solution_value - want).abs() < 1e-12,
+                    "rho {rho}: {} vs {want}",
+                    sol.start.solution_value
+                );
             }
         }
     }
@@ -2198,9 +2624,16 @@ mod tests {
     fn crossing_lines_intersect_locally() {
         let k = &Kernel::default();
         let a = hermite([0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-        let b = hermite([0.5, -1.0, 0.0], [0.0, 2.0, 0.0], [0.5, 1.0, 0.0], [0.0, 2.0, 0.0]);
+        let b = hermite(
+            [0.5, -1.0, 0.0],
+            [0.0, 2.0, 0.0],
+            [0.5, 1.0, 0.0],
+            [0.0, 2.0, 0.0],
+        );
         let ivl = a.natural_interval();
-        let r = local_curve_intersect(k, &a, &ivl, &b, &ivl, 1e-6, 0.4, 0.6).unwrap().unwrap();
+        let r = local_curve_intersect(k, &a, &ivl, &b, &ivl, 1e-6, 0.4, 0.6)
+            .unwrap()
+            .unwrap();
         assert!((r.my_param - 0.5).abs() < 1e-9, "{r:?}");
         assert!((r.other_param - 0.5).abs() < 1e-9, "{r:?}");
         assert!(r.deviation < 1e-9);

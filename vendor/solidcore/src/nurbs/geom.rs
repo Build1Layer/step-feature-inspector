@@ -93,7 +93,9 @@
 
 use crate::error::{NlibCode, Result, SolidError};
 use crate::math::Vec3;
-use crate::nurbs::math::{combine2_pts, float_op_is_bad, CPoint, FloatOp, MatrixType, RealMatrix, MODEL_TOL, NOW, NOZ};
+use crate::nurbs::math::{
+    combine2_pts, float_op_is_bad, CPoint, FloatOp, MatrixType, RealMatrix, MODEL_TOL, NOW, NOZ,
+};
 
 /// `NL_PI` (`3.1415926535897932`, which rounds to [`core::f64::consts::PI`]).
 pub const PI: f64 = core::f64::consts::PI;
@@ -183,7 +185,14 @@ impl MinMaxBox {
     /// Box from its six bounds (`N_BBoxDefine`).
     #[must_use]
     pub const fn new(xl: f64, xr: f64, yb: f64, yt: f64, zn: f64, zf: f64) -> Self {
-        Self { xl, xr, yb, yt, zn, zf }
+        Self {
+            xl,
+            xr,
+            yb,
+            yt,
+            zn,
+            zf,
+        }
     }
 
     /// Length of the diagonal from `(xl, yb, zn)` to `(xr, yt, zf)`
@@ -265,7 +274,10 @@ fn start_box(p: Vec3) -> MinMaxBox {
 
 /// Min-max box of a point polygon (`N_PolygonGetBBox`).
 pub fn polygon_bbox(pts: &[Vec3]) -> Result<MinMaxBox> {
-    let (first, rest) = pts.split_first().ok_or(SolidError::InvalidInput { operation: OP_BBOX, reason: "empty polygon" })?;
+    let (first, rest) = pts.split_first().ok_or(SolidError::InvalidInput {
+        operation: OP_BBOX,
+        reason: "empty polygon",
+    })?;
     let mut b = start_box(*first);
     for p in rest {
         grow(&mut b, *p);
@@ -275,7 +287,13 @@ pub fn polygon_bbox(pts: &[Vec3]) -> Result<MinMaxBox> {
 
 /// Min-max box of a point net, rows in order (`N_ENetGetBBox`).
 pub fn net_bbox(net: &[Vec<Vec3>]) -> Result<MinMaxBox> {
-    let first = net.first().and_then(|row| row.first()).ok_or(SolidError::InvalidInput { operation: OP_NET_BBOX, reason: "empty net" })?;
+    let first = net
+        .first()
+        .and_then(|row| row.first())
+        .ok_or(SolidError::InvalidInput {
+            operation: OP_NET_BBOX,
+            reason: "empty net",
+        })?;
     let mut b = start_box(*first);
     for row in net {
         for p in row {
@@ -380,13 +398,16 @@ pub fn isect_line_line(ls1: LineSeg, ls2: LineSeg) -> Result<Option<LineLineIsec
 
     let numa = b0 * a11 - b1 * a01;
     let numb = b0 * a01 - b1 * a00;
-    if float_op_is_bad(numa, den, FloatOp::Division) || float_op_is_bad(numb, den, FloatOp::Division) {
+    if float_op_is_bad(numa, den, FloatOp::Division)
+        || float_op_is_bad(numb, den, FloatOp::Division)
+    {
         return Err(nlib(OP_ISECT_LL, NlibCode::Numerical));
     }
     let alpha = numa / den;
     let beta = numb / den;
 
-    if float_op_is_bad(alpha, m1, FloatOp::Division) || float_op_is_bad(beta, m2, FloatOp::Division) {
+    if float_op_is_bad(alpha, m1, FloatOp::Division) || float_op_is_bad(beta, m2, FloatOp::Division)
+    {
         return Err(nlib(OP_ISECT_LL, NlibCode::Numerical));
     }
     let u1 = alpha / m1;
@@ -401,7 +422,11 @@ pub fn isect_line_line(ls1: LineSeg, ls2: LineSeg) -> Result<Option<LineLineIsec
 
     let q1 = pt_along_vector(p1, alpha, v1);
     let q2 = pt_along_vector(p2, beta, v2);
-    Ok(Some(LineLineIsect { p: combine2_pts(0.5, q1, 0.5, q2), t1: u1, t2: u2 }))
+    Ok(Some(LineLineIsect {
+        p: combine2_pts(0.5, q1, 0.5, q2),
+        t1: u1,
+        t2: u2,
+    }))
 }
 
 /// Result of [`isect_line_plane`] / [`project_pt_line`].
@@ -452,7 +477,10 @@ pub fn isect_line_plane(lsg: LineSeg, pln: Plane) -> Result<LinePlaneIsect> {
     if bnd && (t < 0.0 || t > 1.0) {
         return Ok(LinePlaneIsect::OutOfBounds { t });
     }
-    Ok(LinePlaneIsect::Hit { p: pt_along_vector(q, alpha, v), t })
+    Ok(LinePlaneIsect::Hit {
+        p: pt_along_vector(q, alpha, v),
+        t,
+    })
 }
 
 /// Projection of `p` onto a line: the intersection of the line with the plane
@@ -468,7 +496,10 @@ pub fn project_pt_plane(pln: Plane, p: Vec3) -> Result<Vec3> {
     match isect_line_plane(lsg, pln)? {
         LinePlaneIsect::Hit { p: q, .. } => Ok(q),
         LinePlaneIsect::Parallel | LinePlaneIsect::OutOfBounds { .. } => {
-            Err(SolidError::InvalidInput { operation: OP_PROJECT_PLANE, reason: "normal line misses the plane (upstream reads an unset point)" })
+            Err(SolidError::InvalidInput {
+                operation: OP_PROJECT_PLANE,
+                reason: "normal line misses the plane (upstream reads an unset point)",
+            })
         }
     }
 }
@@ -610,7 +641,10 @@ pub fn dist_cpt_cpt_homo(pw: CPoint, qw: CPoint) -> f64 {
 
 /// Distance from `p` to the infinite line through `lsg` (`N_DistPtInfLine`).
 pub fn dist_pt_inf_line(lsg: LineSeg, p: Vec3) -> Result<f64> {
-    let lsg = LineSeg { bounded: false, ..lsg };
+    let lsg = LineSeg {
+        bounded: false,
+        ..lsg
+    };
     // `Q` starts at the origin: a projection that misses the line leaves it there
     let q = match project_pt_line(lsg, p)? {
         LinePlaneIsect::Hit { p: q, .. } => q,
@@ -632,7 +666,10 @@ fn matrix4(rows: [[f64; 4]; 4], op: &'static str) -> Result<RealMatrix> {
     let mut m = RealMatrix::new(3, 3, MatrixType::Full, 3)?;
     for (i, row) in rows.iter().enumerate() {
         for (j, v) in row.iter().enumerate() {
-            m.set(i, j, *v).map_err(|_| SolidError::InvalidInput { operation: op, reason: "matrix storage" })?;
+            m.set(i, j, *v).map_err(|_| SolidError::InvalidInput {
+                operation: op,
+                reason: "matrix storage",
+            })?;
         }
     }
     Ok(m)
@@ -672,7 +709,15 @@ pub fn rotation_matrix_about_axis(p: Vec3, v: Vec3, al: f64) -> Result<RealMatri
     let r22 = vz2 + cosal * (1.0 - vz2);
     let r23 = zp - (xp * r20 + yp * r21 + zp * r22);
 
-    matrix4([[r00, r01, r02, r03], [r10, r11, r12, r13], [r20, r21, r22, r23], [0.0, 0.0, 0.0, 1.0]], OP_ROTATION)
+    matrix4(
+        [
+            [r00, r01, r02, r03],
+            [r10, r11, r12, r13],
+            [r20, r21, r22, r23],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        OP_ROTATION,
+    )
 }
 
 /// A coordinate frame: an origin and three axes (the `O, X, Y, Z` argument groups of
@@ -702,16 +747,58 @@ impl Frame {
 /// (`N_CreateTransformMatrixFromAxes`; the axes are used as given, not normalised).
 pub fn transform_matrix_from_axes(from: Frame, to: Frame) -> Result<RealMatrix> {
     const OP: &str = "nurbs::geom::transform_matrix_from_axes";
-    let Frame { origin: o1, x: x1, y: y1, z: z1 } = from;
-    let Frame { origin: o2, x: x2, y: y2, z: z2 } = to;
+    let Frame {
+        origin: o1,
+        x: x1,
+        y: y1,
+        z: z1,
+    } = from;
+    let Frame {
+        origin: o2,
+        x: x2,
+        y: y2,
+        z: z2,
+    } = to;
     // Inverse rotation: X1, Y1, Z1 as rows.
-    let rm1 = matrix4([[x1.x, x1.y, x1.z, 0.0], [y1.x, y1.y, y1.z, 0.0], [z1.x, z1.y, z1.z, 0.0], [0.0, 0.0, 0.0, 1.0]], OP)?;
+    let rm1 = matrix4(
+        [
+            [x1.x, x1.y, x1.z, 0.0],
+            [y1.x, y1.y, y1.z, 0.0],
+            [z1.x, z1.y, z1.z, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        OP,
+    )?;
     // Forward rotation: X2, Y2, Z2 as columns.
-    let rmi = matrix4([[x2.x, y2.x, z2.x, 0.0], [x2.y, y2.y, z2.y, 0.0], [x2.z, y2.z, z2.z, 0.0], [0.0, 0.0, 0.0, 1.0]], OP)?;
+    let rmi = matrix4(
+        [
+            [x2.x, y2.x, z2.x, 0.0],
+            [x2.y, y2.y, z2.y, 0.0],
+            [x2.z, y2.z, z2.z, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        OP,
+    )?;
     // Inverse translation by -O1.
-    let rt1 = matrix4([[1.0, 0.0, 0.0, -o1.x], [0.0, 1.0, 0.0, -o1.y], [0.0, 0.0, 1.0, -o1.z], [0.0, 0.0, 0.0, 1.0]], OP)?;
+    let rt1 = matrix4(
+        [
+            [1.0, 0.0, 0.0, -o1.x],
+            [0.0, 1.0, 0.0, -o1.y],
+            [0.0, 0.0, 1.0, -o1.z],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        OP,
+    )?;
     // Forward translation by +O2.
-    let rt2 = matrix4([[1.0, 0.0, 0.0, o2.x], [0.0, 1.0, 0.0, o2.y], [0.0, 0.0, 1.0, o2.z], [0.0, 0.0, 0.0, 1.0]], OP)?;
+    let rt2 = matrix4(
+        [
+            [1.0, 0.0, 0.0, o2.x],
+            [0.0, 1.0, 0.0, o2.y],
+            [0.0, 0.0, 1.0, o2.z],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        OP,
+    )?;
     let rmw = rt2.multiply(&rmi)?;
     let rt2 = rmw.multiply(&rm1)?;
     rt2.multiply(&rt1)
@@ -775,7 +862,13 @@ pub fn cpts_are_colinear(pw: CPoint, qw: CPoint, rw: CPoint, dim: ColinearDim) -
 /// the segment `PR`; in 4D, the unit directions `Q-P` and `R-Q` are parallel
 /// (`|1 - cos^2| < NL_ZCTL`).
 #[must_use]
-pub fn cpts_are_colinear_tol(pw: CPoint, qw: CPoint, rw: CPoint, dim: ColinearDim, mtol: f64) -> bool {
+pub fn cpts_are_colinear_tol(
+    pw: CPoint,
+    qw: CPoint,
+    rw: CPoint,
+    dim: ColinearDim,
+    mtol: f64,
+) -> bool {
     match dim {
         ColinearDim::Three => {
             let p = pw.to_euclid();
@@ -822,7 +915,13 @@ mod tests {
     #[test]
     fn normalize_zero_is_geo_error() {
         let e = normalize(Vec3::ZERO).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Geometry, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Geometry,
+                ..
+            }
+        ));
         let (u, m) = normalize(v(3.0, 0.0, 4.0)).unwrap();
         assert_eq!(m, 5.0);
         assert_eq!(u, v(0.2 * 3.0, 0.0, 0.2 * 4.0));
@@ -854,13 +953,34 @@ mod tests {
     fn line_plane_and_projections() {
         let pln = Plane::new(v(0.0, 0.0, 2.0), v(0.0, 0.0, 5.0));
         let l = LineSeg::new(Vec3::ZERO, v(0.0, 0.0, 1.0), true);
-        assert_eq!(isect_line_plane(l, pln).unwrap(), LinePlaneIsect::OutOfBounds { t: 2.0 });
-        let l = LineSeg { bounded: false, ..l };
-        assert_eq!(isect_line_plane(l, pln).unwrap(), LinePlaneIsect::Hit { p: v(0.0, 0.0, 2.0), t: 2.0 });
+        assert_eq!(
+            isect_line_plane(l, pln).unwrap(),
+            LinePlaneIsect::OutOfBounds { t: 2.0 }
+        );
+        let l = LineSeg {
+            bounded: false,
+            ..l
+        };
+        assert_eq!(
+            isect_line_plane(l, pln).unwrap(),
+            LinePlaneIsect::Hit {
+                p: v(0.0, 0.0, 2.0),
+                t: 2.0
+            }
+        );
         let side = LineSeg::new(Vec3::ZERO, Vec3::X, false);
-        assert_eq!(isect_line_plane(side, pln).unwrap(), LinePlaneIsect::Parallel);
-        assert_eq!(project_pt_plane(pln, v(1.0, 2.0, 7.0)).unwrap(), v(1.0, 2.0, 2.0));
-        assert_eq!(dist_pt_inf_line(LineSeg::new(Vec3::ZERO, Vec3::X, true), v(9.0, 3.0, 4.0)).unwrap(), 5.0);
+        assert_eq!(
+            isect_line_plane(side, pln).unwrap(),
+            LinePlaneIsect::Parallel
+        );
+        assert_eq!(
+            project_pt_plane(pln, v(1.0, 2.0, 7.0)).unwrap(),
+            v(1.0, 2.0, 2.0)
+        );
+        assert_eq!(
+            dist_pt_inf_line(LineSeg::new(Vec3::ZERO, Vec3::X, true), v(9.0, 3.0, 4.0)).unwrap(),
+            5.0
+        );
     }
 
     #[test]
@@ -871,10 +991,15 @@ mod tests {
         assert_eq!(dist_pt_line_seg(v(-3.0, 4.0, 0.0), a, b).unwrap(), 5.0);
         assert_eq!(dist_pt_line_seg(v(7.0, 4.0, 0.0), a, b).unwrap(), 5.0);
         assert_eq!(dist_perp_pt_line_seg(v(7.0, 4.0, 0.0), a, b).unwrap(), None);
-        assert_eq!(dist_perp_pt_line_seg(v(1.0, 4.0, 0.0), a, b).unwrap(), Some(4.0));
+        assert_eq!(
+            dist_perp_pt_line_seg(v(1.0, 4.0, 0.0), a, b).unwrap(),
+            Some(4.0)
+        );
         // Degenerate segment: distance to its midpoint.
         assert_eq!(dist_pt_line_seg(v(0.0, 2.0, 0.0), a, a).unwrap(), 2.0);
-        assert!(dist_pt_line_seg(v(f64::NAN, 0.0, 0.0), a, b).unwrap().is_nan());
+        assert!(dist_pt_line_seg(v(f64::NAN, 0.0, 0.0), a, b)
+            .unwrap()
+            .is_nan());
         assert_eq!(dist_polygon(&[a, b, v(4.0, 3.0, 0.0)]), 7.0);
         assert_eq!(dist_polygon(&[]), 0.0);
     }
@@ -931,6 +1056,9 @@ mod tests {
     fn implicit_plane() {
         let r = plane_pt_normal_to_implicit(v(0.0, 0.0, 3.0), v(0.0, 0.0, -2.0)).unwrap();
         assert_eq!(r, [0.0, 0.0, -1.0, 3.0]);
-        assert_eq!(dist_signed_pt_plane(r[0], r[1], r[2], r[3], v(5.0, 5.0, 1.0)), 2.0);
+        assert_eq!(
+            dist_signed_pt_plane(r[0], r[1], r[2], r[3], v(5.0, 5.0, 1.0)),
+            2.0
+        );
     }
 }

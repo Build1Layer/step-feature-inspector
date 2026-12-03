@@ -89,9 +89,12 @@ use super::p1::{flush_crv, IntersectionPointType, SrfIndex, SurfaceIntersector, 
 use super::p4::IntersectorVirtuals;
 
 const OP_CPV: &str = "intersect::surface_intersector::p2::SurfaceIntersector::compute_point_values";
-const OP_SING: &str = "intersect::surface_intersector::p2::SurfaceIntersector::compute_singularity_point";
-const OP_BPT: &str = "intersect::surface_intersector::p2::SurfaceIntersector::do_boundary_plane_test";
-const OP_LAW: &str = "intersect::surface_intersector::p2::SurfaceIntersector::compute_law_point_values";
+const OP_SING: &str =
+    "intersect::surface_intersector::p2::SurfaceIntersector::compute_singularity_point";
+const OP_BPT: &str =
+    "intersect::surface_intersector::p2::SurfaceIntersector::do_boundary_plane_test";
+const OP_LAW: &str =
+    "intersect::surface_intersector::p2::SurfaceIntersector::compute_law_point_values";
 const OP_FLUSH: &str = "intersect::surface_intersector::p2::SurfaceIntersector::flush_curve";
 const OP_CLASSIFY: &str = "intersect::surface_intersector::p2::SurfaceIntersector::classify_boundary_start_point_intersection";
 
@@ -211,7 +214,9 @@ fn drop_crv_deriv(p: &mut TsectPnt) -> Result<()> {
 
 /// `AngleBetween` of the surface normals, folded into `[0, PI/2]`.
 fn normal_angle(p: &mut TsectPnt) -> Result<()> {
-    p.tangent_plane_angle_rad = p.srf_norm(SrfIndex::First).angle_between(p.srf_norm(SrfIndex::Second))?;
+    p.tangent_plane_angle_rad = p
+        .srf_norm(SrfIndex::First)
+        .angle_between(p.srf_norm(SrfIndex::Second))?;
     if p.tangent_plane_angle_rad > PI / 2.0 {
         p.tangent_plane_angle_rad = PI - p.tangent_plane_angle_rad;
     }
@@ -304,7 +309,8 @@ impl SurfaceIntersector<'_> {
                 let mut overlap = false;
                 let max1 = p1.base_point.max_dimension();
                 let max2v = p2.base_point.max_dimension();
-                let tol_sum = max2(distance_tol / 1000.0, p1.tolerance + p2.tolerance) * (1.0 + max2(max1, max2v));
+                let tol_sum = max2(distance_tol / 1000.0, p1.tolerance + p2.tolerance)
+                    * (1.0 + max2(max1, max2v));
                 for smp in 0..PB_SAMPLE_COUNT {
                     let s1 = p1.sample_points.get(smp).copied().unwrap_or(Vec3::UNDEF);
                     let s2 = p2.sample_points.get(smp).copied().unwrap_or(Vec3::UNDEF);
@@ -347,10 +353,14 @@ impl SurfaceIntersector<'_> {
                 let crv2 = bsc2;
                 let opts = CurveIntersectOptions {
                     skip_global_coincidence_check: false,
-                    handles: [Some(BoundaryCurve(0, Some(ivl1))), Some(BoundaryCurve(1, Some(ivl2)))],
+                    handles: [
+                        Some(BoundaryCurve(0, Some(ivl1))),
+                        Some(BoundaryCurve(1, Some(ivl2))),
+                    ],
                     analytic_handles: [Some(BoundaryCurve(2, None)), Some(BoundaryCurve(3, None))],
                 };
-                let solutions = crv1.global_curve_intersect(k, &ivl1, &crv2, &ivl2, distance_tol, &opts)?;
+                let solutions =
+                    crv1.global_curve_intersect(k, &ivl1, &crv2, &ivl2, distance_tol, &opts)?;
 
                 // all done for no intersections
                 if solutions.as_slice().is_empty() {
@@ -384,21 +394,37 @@ impl SurfaceIntersector<'_> {
                             // copy and trim the Surf1->NaturalBoundaryCurve (status
                             // ignored; may snap the interval to knots)
                             // (`new SmBSplineCurve(*pBSC1)`: a plain B-spline copy)
-                            let mut bsc = crate::surface::surface_cache::p1::copy_as_bspline(&bsc1)?;
+                            let mut bsc =
+                                crate::surface::surface_cache::p1::copy_as_bspline(&bsc1)?;
                             // (passed on with `ssi_proto_topology_statuses_pass_on`,
                             // fork bcc6f01)
-                            ignored(passed_on(bsc.trim(k, &mut trim_ivl1, TrimMode::Notify), k.fixes.ssi_proto_topology_statuses_pass_on)?)?;
+                            ignored(passed_on(
+                                bsc.trim(k, &mut trim_ivl1, TrimMode::Notify),
+                                k.fixes.ssi_proto_topology_statuses_pass_on,
+                            )?)?;
 
                             // get SurfacePoints for each interval endPoint
                             let (s0, e0) = if are_same(min1.x, max1p.x) {
-                                (Point2::new(min1.x, trim_ivl1.min()), Point2::new(max1p.x, trim_ivl1.max()))
+                                (
+                                    Point2::new(min1.x, trim_ivl1.min()),
+                                    Point2::new(max1p.x, trim_ivl1.max()),
+                                )
                             } else {
-                                (Point2::new(trim_ivl1.min(), min1.y), Point2::new(trim_ivl1.max(), max1p.y))
+                                (
+                                    Point2::new(trim_ivl1.min(), min1.y),
+                                    Point2::new(trim_ivl1.max(), max1p.y),
+                                )
                             };
                             let (s1, e1) = if are_same(min2.x, max2p.x) {
-                                (Point2::new(min2.x, trim_ivl2.min()), Point2::new(max2p.x, trim_ivl2.max()))
+                                (
+                                    Point2::new(min2.x, trim_ivl2.min()),
+                                    Point2::new(max2p.x, trim_ivl2.max()),
+                                )
                             } else {
-                                (Point2::new(trim_ivl2.min(), min2.y), Point2::new(trim_ivl2.max(), max2p.y))
+                                (
+                                    Point2::new(trim_ivl2.min(), min2.y),
+                                    Point2::new(trim_ivl2.max(), max2p.y),
+                                )
                             };
 
                             // get endPoint SurfaceValues (statuses ignored)
@@ -429,7 +455,8 @@ impl SurfaceIntersector<'_> {
                             // output the curve
                             out.curves_3d.push(bsc);
                             out.curve_types.push(ty);
-                            out.deviations.push(max2(sol.start.solution_value, sol.end.solution_value));
+                            out.deviations
+                                .push(max2(sol.start.solution_value, sol.end.solution_value));
                         }
                     }
                 }
@@ -476,7 +503,10 @@ impl SurfaceIntersector<'_> {
     ) -> Result<()> {
         // 1. For each surface, store UVPoint values and compute and save surface
         //    values (pos, 1st & 2nd derivs, and unitized normal).
-        for (s, uv) in [SrfIndex::First, SrfIndex::Second].into_iter().zip(uv_values) {
+        for (s, uv) in [SrfIndex::First, SrfIndex::Second]
+            .into_iter()
+            .zip(uv_values)
+        {
             *point.uv_pos_mut(s) = uv;
 
             // load Surface eval matrix into the point
@@ -511,11 +541,20 @@ impl SurfaceIntersector<'_> {
         }
 
         // Classify the UVPoint Params
-        let surfaces = [Some(self.surface(SrfIndex::First)), Some(self.surface(SrfIndex::Second))];
-        point.classify_point_params(uv_values, surfaces, &self.uv_domains, self.this_approx_tol_3d);
+        let surfaces = [
+            Some(self.surface(SrfIndex::First)),
+            Some(self.surface(SrfIndex::Second)),
+        ];
+        point.classify_point_params(
+            uv_values,
+            surfaces,
+            &self.uv_domains,
+            self.this_approx_tol_3d,
+        );
 
         // 2. CurvePoint = average of SurfacePoints
-        point.curve_pv[0] = (point.srf_pos(SrfIndex::First) + point.srf_pos(SrfIndex::Second)) / 2.0;
+        point.curve_pv[0] =
+            (point.srf_pos(SrfIndex::First) + point.srf_pos(SrfIndex::Second)) / 2.0;
 
         // init deviation with max distance between CrvPos and SurfacePoints
         point.deviation = point.crv_pos().distance(point.srf_pos(SrfIndex::First));
@@ -524,7 +563,10 @@ impl SurfaceIntersector<'_> {
         if point.point_type != IntersectionPointType::Singularity {
             // assume crossing and compute the curve tangent direction
             point.point_type = IntersectionPointType::Crossing;
-            point.curve_pv[1] = point.srf_norm(SrfIndex::First).cross(point.srf_norm(SrfIndex::Second)) * self.curve_trace_direction;
+            point.curve_pv[1] = point
+                .srf_norm(SrfIndex::First)
+                .cross(point.srf_norm(SrfIndex::Second))
+                * self.curve_trace_direction;
 
             // angle between normal vectors to test the crossing assumption
             normal_angle(point)?;
@@ -543,8 +585,17 @@ impl SurfaceIntersector<'_> {
                 Some(prev) => {
                     // 3.b ensure trace direction is the same as the last
                     let same_dir = if prev.point_type == IntersectionPointType::Crossing {
-                        let last_same_dir = 0.0 < prev.crv_deriv().dot(prev.srf_norm(SrfIndex::First).cross(prev.srf_norm(SrfIndex::Second)));
-                        let this_same_dir = 0.0 < point.crv_deriv().dot(point.srf_norm(SrfIndex::First).cross(point.srf_norm(SrfIndex::Second)));
+                        let last_same_dir = 0.0
+                            < prev.crv_deriv().dot(
+                                prev.srf_norm(SrfIndex::First)
+                                    .cross(prev.srf_norm(SrfIndex::Second)),
+                            );
+                        let this_same_dir = 0.0
+                            < point.crv_deriv().dot(
+                                point
+                                    .srf_norm(SrfIndex::First)
+                                    .cross(point.srf_norm(SrfIndex::Second)),
+                            );
                         last_same_dir == this_same_dir
                     } else {
                         0.0 < prev.crv_deriv().dot(point.crv_deriv())
@@ -592,7 +643,9 @@ impl SurfaceIntersector<'_> {
                     } else {
                         compute_singularity_point_base(uv_values, point, previous)?;
                     }
-                    if point.point_type == IntersectionPointType::TangentPoint || point.point_type == IntersectionPointType::Coincidence {
+                    if point.point_type == IntersectionPointType::TangentPoint
+                        || point.point_type == IntersectionPointType::Coincidence
+                    {
                         return Ok(());
                     }
                 }
@@ -616,12 +669,18 @@ impl SurfaceIntersector<'_> {
                 let du_len_sq = point.srf_du(s).length_squared();
                 let dv_len_sq = point.srf_dv(s).length_squared();
                 if du_len_sq < EFF_ZERO_SQRT || dv_len_sq < EFF_ZERO_SQRT {
-                    let uv = if s == SrfIndex::First { uv_values[0] } else { uv_values[1] };
+                    let uv = if s == SrfIndex::First {
+                        uv_values[0]
+                    } else {
+                        uv_values[1]
+                    };
                     let (sing, sing_dir) = is_singularity(k, self.surface(s), uv)?;
                     if sing {
                         // step back along the 3D curve and recompute the tangents
                         let mut p = prev.clone();
-                        self.step_back_from_singularity_points(k, sing_dir, s, true, &mut p, point, step)?;
+                        self.step_back_from_singularity_points(
+                            k, sing_dir, s, true, &mut p, point, step,
+                        )?;
                     }
                 }
             }
@@ -635,11 +694,15 @@ impl SurfaceIntersector<'_> {
 
         // 7. normals within 3 degrees: seek a nearby singular point
         if let Some(prev) = previous {
-            if point.point_type == IntersectionPointType::Crossing && point.tangent_plane_angle_rad < deg2rad(3.0) {
+            if point.point_type == IntersectionPointType::Crossing
+                && point.tangent_plane_angle_rad < deg2rad(3.0)
+            {
                 let mut found: Option<[f64; 4]> = None;
 
                 // skip Previous Points of unknown or singular type
-                if prev.point_type != IntersectionPointType::Unknown && prev.point_type != IntersectionPointType::Singularity {
+                if prev.point_type != IntersectionPointType::Unknown
+                    && prev.point_type != IntersectionPointType::Singularity
+                {
                     // domains centred on this point, large enough to include the
                     // previous point
                     let mut uv_domain1 = Extent2d::from_point(prev.uv_pos(SrfIndex::First));
@@ -677,7 +740,9 @@ impl SurfaceIntersector<'_> {
                         point.curve_pv[1] = -point.curve_pv[1];
                         drop_crv_deriv(point)?;
                     }
-                } else if point.point_type == IntersectionPointType::Crossing && point.tangent_plane_angle_rad < self.start_parallel_tol_radians {
+                } else if point.point_type == IntersectionPointType::Crossing
+                    && point.tangent_plane_angle_rad < self.start_parallel_tol_radians
+                {
                     // the surfaces are tangent: take the previous curve tangent
                     // (unitized, status ignored) and recompute the UV tangents
                     point.curve_pv[1] = prev.crv_deriv().unitize_or_z();
@@ -709,7 +774,10 @@ impl SurfaceIntersector<'_> {
     pub fn flush_curve(&mut self, k: &Kernel, out: &mut TsectCurves) -> Result<()> {
         // take (and clear) the curve points
         let ids = core::mem::take(&mut self.curve_points);
-        let pnts = ids.iter().map(|&id| self.point(id).cloned()).collect::<Result<Vec<_>>>()?;
+        let pnts = ids
+            .iter()
+            .map(|&id| self.point(id).cloned())
+            .collect::<Result<Vec<_>>>()?;
 
         // check no points to flush.
         let Some(first) = pnts.first() else {
@@ -719,19 +787,37 @@ impl SurfaceIntersector<'_> {
         // When intersection is single point, output a degenerate curve
         if pnts.len() == 1 {
             let unique = first.point_type == IntersectionPointType::TangentPoint || {
-                let starts = self.start_points.iter().map(|&id| self.point(id)).collect::<Result<Vec<_>>>()?;
-                is_point_unique(k, first.crv_pos(), &starts, &out.curves_3d, self.this_approx_tol_3d)?
+                let starts = self
+                    .start_points
+                    .iter()
+                    .map(|&id| self.point(id))
+                    .collect::<Result<Vec<_>>>()?;
+                is_point_unique(
+                    k,
+                    first.crv_pos(),
+                    &starts,
+                    &out.curves_3d,
+                    self.this_approx_tol_3d,
+                )?
             };
             if unique {
                 let c3 = BSplineCurve::create_degenerate_curve(3, first.crv_pos())?;
                 out.curves_3d.push(Curve::from(c3));
-                let c0 = BSplineCurve::create_degenerate_curve(2, Vec3::from(first.uv_pos(SrfIndex::First)))?;
+                let c0 = BSplineCurve::create_degenerate_curve(
+                    2,
+                    Vec3::from(first.uv_pos(SrfIndex::First)),
+                )?;
                 out.uv_curves[0].push(Curve::from(c0));
-                let c1 = BSplineCurve::create_degenerate_curve(2, Vec3::from(first.uv_pos(SrfIndex::Second)))?;
+                let c1 = BSplineCurve::create_degenerate_curve(
+                    2,
+                    Vec3::from(first.uv_pos(SrfIndex::Second)),
+                )?;
                 out.uv_curves[1].push(Curve::from(c1));
 
                 // set curve dist and type parameters
-                let dist = first.srf_pos(SrfIndex::First).distance(first.srf_pos(SrfIndex::Second));
+                let dist = first
+                    .srf_pos(SrfIndex::First)
+                    .distance(first.srf_pos(SrfIndex::Second));
                 out.deviations.push(dist);
                 out.curve_types.push(TsectCurveType::Touching);
                 return Ok(());
@@ -739,7 +825,9 @@ impl SurfaceIntersector<'_> {
         }
 
         // Eliminate curves whose points are all within tolerance of each other
-        let too_short = pnts.windows(2).all(|w| matches!(w, [a, b] if a.crv_pos().closer_than(self.this_approx_tol_3d, b.crv_pos())));
+        let too_short = pnts
+            .windows(2)
+            .all(|w| matches!(w, [a, b] if a.crv_pos().closer_than(self.this_approx_tol_3d, b.crv_pos())));
         if too_short {
             return Ok(());
         }
@@ -747,12 +835,19 @@ impl SurfaceIntersector<'_> {
         // knot and control point arrays
         let mut knots = vec![first.curve_parameter];
         let mut ctrl_3d = vec![first.crv_pos()];
-        let mut ctrl_uv = [vec![Vec3::from(first.uv_pos(SrfIndex::First))], vec![Vec3::from(first.uv_pos(SrfIndex::Second))]];
+        let mut ctrl_uv = [
+            vec![Vec3::from(first.uv_pos(SrfIndex::First))],
+            vec![Vec3::from(first.uv_pos(SrfIndex::Second))],
+        ];
 
         // init curve statistics
         let mut max_deviation = first.deviation;
         let mut max_angle = first.tangent_plane_angle_rad;
-        let mut curve_type = if first.point_type == IntersectionPointType::TangentCurve { TsectCurveType::Tangent } else { TsectCurveType::Crossing };
+        let mut curve_type = if first.point_type == IntersectionPointType::TangentCurve {
+            TsectCurveType::Tangent
+        } else {
+            TsectCurveType::Crossing
+        };
 
         // for every point to flush
         let n = pnts.len();
@@ -804,7 +899,10 @@ impl SurfaceIntersector<'_> {
             ctrl_3d.extend([p2, p3, p4]);
 
             // the uv curves
-            for (s, ctrl) in [SrfIndex::First, SrfIndex::Second].into_iter().zip(&mut ctrl_uv) {
+            for (s, ctrl) in [SrfIndex::First, SrfIndex::Second]
+                .into_iter()
+                .zip(&mut ctrl_uv)
+            {
                 let pt1 = prev.uv_pos(s);
                 let pt4 = curr.uv_pos(s);
                 let drv1 = prev.uv_deriv(s) * scale;
@@ -860,7 +958,17 @@ impl SurfaceIntersector<'_> {
         skip_computing_uvs: bool,
         point: &mut TsectPnt,
     ) -> Result<()> {
-        compute_law_point_values_with(self, k, parameter, LawGuess::Given([uv0, uv1]), delta_step, law, law_curve, skip_computing_uvs, point)
+        compute_law_point_values_with(
+            self,
+            k,
+            parameter,
+            LawGuess::Given([uv0, uv1]),
+            delta_step,
+            law,
+            law_curve,
+            skip_computing_uvs,
+            point,
+        )
     }
 
     /// Whether the boundary start point `point` is degenerate: not part of an
@@ -879,7 +987,11 @@ impl SurfaceIntersector<'_> {
     ///
     /// `SM_ERR` after [`MAX_GAP_SAMPLES`] samples of one side;
     /// [`SolidError::Unported`] from `SmSurface::LocalPointSolve`.
-    pub fn classify_boundary_start_point_intersection(&self, k: &Kernel, point: &TsectPnt) -> Result<bool> {
+    pub fn classify_boundary_start_point_intersection(
+        &self,
+        k: &Kernel,
+        point: &TsectPnt,
+    ) -> Result<bool> {
         // TangentPoints are always degenerate
         if point.point_type == IntersectionPointType::TangentPoint {
             return Ok(true);
@@ -891,12 +1003,14 @@ impl SurfaceIntersector<'_> {
             point.uv_pos(SrfIndex::First) + point.uv_deriv(SrfIndex::First) * EFF_ZERO_SQRT,
             point.uv_pos(SrfIndex::Second) + point.uv_deriv(SrfIndex::Second) * EFF_ZERO_SQRT,
         ];
-        let p_inside = dom0.contains_point(p_delta[0], 10.0 * EFF_ZERO) && dom1.contains_point(p_delta[1], 10.0 * EFF_ZERO);
+        let p_inside = dom0.contains_point(p_delta[0], 10.0 * EFF_ZERO)
+            && dom1.contains_point(p_delta[1], 10.0 * EFF_ZERO);
         let n_delta = [
             point.uv_pos(SrfIndex::First) - point.uv_deriv(SrfIndex::First) * EFF_ZERO_SQRT,
             point.uv_pos(SrfIndex::Second) - point.uv_deriv(SrfIndex::Second) * EFF_ZERO_SQRT,
         ];
-        let n_inside = dom0.contains_point(n_delta[0], 10.0 * EFF_ZERO) && dom1.contains_point(n_delta[1], 10.0 * EFF_ZERO);
+        let n_inside = dom0.contains_point(n_delta[0], 10.0 * EFF_ZERO)
+            && dom1.contains_point(n_delta[1], 10.0 * EFF_ZERO);
 
         // both small steps leave a domain: no intersection curve is possible
         if !p_inside && !n_inside {
@@ -904,13 +1018,21 @@ impl SurfaceIntersector<'_> {
         }
 
         // tangent curve, singular and coincident points have intersection curves
-        if matches!(point.point_type, IntersectionPointType::TangentCurve | IntersectionPointType::Singularity | IntersectionPointType::Coincidence) {
+        if matches!(
+            point.point_type,
+            IntersectionPointType::TangentCurve
+                | IntersectionPointType::Singularity
+                | IntersectionPointType::Coincidence
+        ) {
             return Ok(false);
         }
 
         // additional checks on crossing points: find tangent boundary curve / surface
         // intersections of both surface points
-        let bounds = [self.boundary_tangency(point, SrfIndex::First), self.boundary_tangency(point, SrfIndex::Second)];
+        let bounds = [
+            self.boundary_tangency(point, SrfIndex::First),
+            self.boundary_tangency(point, SrfIndex::Second),
+        ];
 
         // not on a tangent natural boundary: the curve is not degenerate
         if !bounds.iter().any(|b| b.tangent_u() || b.tangent_v()) {
@@ -937,21 +1059,38 @@ impl SurfaceIntersector<'_> {
             // sample the natural boundary / other surface gap function along the
             // curve tangent direction
             let bi_norm_of = |side: Option<(bool, Vec3)>| side.map_or(Vec3::UNDEF, |(_, n)| n);
-            let (bi_norm, tangent) = if b.tangent_u() { (bi_norm_of(b.u), point.srf_dv(s)) } else { (bi_norm_of(b.v), point.srf_du(s)) };
+            let (bi_norm, tangent) = if b.tangent_u() {
+                (bi_norm_of(b.u), point.srf_dv(s))
+            } else {
+                (bi_norm_of(b.v), point.srf_du(s))
+            };
             let mut stride = self.this_approx_tol_3d / tangent.length() / 2.0;
             stride *= 100.0;
 
             // test the gap function on both sides of the point
             let mut o_surf_pv = [[Vec3::UNDEF; 2]; 2];
             let mut side_degenerate = [false; 2];
-            for (side, (degenerate, inside_dir)) in side_degenerate.iter_mut().zip([p_inside, n_inside]).enumerate() {
+            for (side, (degenerate, inside_dir)) in side_degenerate
+                .iter_mut()
+                .zip([p_inside, n_inside])
+                .enumerate()
+            {
                 // skip directions which take us out of the surface domains
                 if !inside_dir {
                     *degenerate = true;
                     continue;
                 }
                 let delta = if side == 0 { stride } else { -stride };
-                *degenerate = self.walk_gap_side(k, point, s, bi_norm, tangent, delta, &mut o_surf_pv, &mut walk)?;
+                *degenerate = self.walk_gap_side(
+                    k,
+                    point,
+                    s,
+                    bi_norm,
+                    tangent,
+                    delta,
+                    &mut o_surf_pv,
+                    &mut walk,
+                )?;
             }
 
             // degenerate if both sides are degenerate
@@ -1044,11 +1183,14 @@ impl SurfaceIntersector<'_> {
             let mut uv_drop = Vec2::UNDEF;
 
             // the sample point is in both domains
-            if self.domain(s).contains_point(uv0, 10.0 * EFF_ZERO) && self.domain(o).contains_point(uv1, 10.0 * EFF_ZERO) {
+            if self.domain(s).contains_point(uv0, 10.0 * EFF_ZERO)
+                && self.domain(o).contains_point(uv1, 10.0 * EFF_ZERO)
+            {
                 // this surface's natural boundary point (status ignored, passed on with
                 // `ssi_proto_topology_statuses_pass_on`, fork bcc6f01)
                 let pass = k.fixes.ssi_proto_topology_statuses_pass_on;
-                if let Some(p) = ignored(passed_on(self.surface(s).evaluate_point(k, uv0), pass)?)? {
+                if let Some(p) = ignored(passed_on(self.surface(s).evaluate_point(k, uv0), pass)?)?
+                {
                     set3(&mut w.curve_point, tgt, p);
                 }
                 let cp = get3(&w.curve_point, tgt);
@@ -1057,18 +1199,31 @@ impl SurfaceIntersector<'_> {
                 w.sample_dist = (point.srf_pos(SrfIndex::Second) - cp).length();
 
                 // the in-domain other surface point nearest to it
-                let found = surface_local_point_solve_normalize(k, self.surface(o), self.domain(o), cp, uv1)?;
+                let found = surface_local_point_solve_normalize(
+                    k,
+                    self.surface(o),
+                    self.domain(o),
+                    cp,
+                    uv1,
+                )?;
                 if let Some([du, dv]) = found {
                     uv_drop = Point2::new(du, dv);
                     // status ignored: the old values stay (passed on with the flag)
-                    if let Some(m) = ignored(passed_on(self.surface(o).evaluate(k, uv_drop, 1, 1, LEFT_UPPER), pass)?)? {
+                    if let Some(m) = ignored(passed_on(
+                        self.surface(o).evaluate(k, uv_drop, 1, 1, LEFT_UPPER),
+                        pass,
+                    )?)? {
                         copy_upper_half(o_surf_pv, &m, 1);
                     }
 
                     // the gap vector, minus the point's own gap (keeps tolerance
                     // noise from creating opposite gap vectors)
                     set3(&mut w.o_surf_point, tgt, o_surf_pv[0][0]);
-                    let own = if s == SrfIndex::First { -w.xsect_gap } else { w.xsect_gap };
+                    let own = if s == SrfIndex::First {
+                        -w.xsect_gap
+                    } else {
+                        w.xsect_gap
+                    };
                     let g = (o_surf_pv[0][0] - cp) + own;
                     set3(&mut w.gap, tgt, g);
                     set3(&mut w.gap_length, tgt, g.length());
@@ -1081,7 +1236,11 @@ impl SurfaceIntersector<'_> {
             if !get3(&w.inside, tgt) {
                 // stepped off the domain: too short to sample, or continuously
                 // diverging while shorter than 10 * approxTol, is degenerate
-                return Ok(ii < 3 || (mono && div && bi_norm.dot(get3(&w.gap, tgt1)) > 0.0 && w.sample_dist < self.this_approx_tol_3d * 10.0));
+                return Ok(ii < 3
+                    || (mono
+                        && div
+                        && bi_norm.dot(get3(&w.gap, tgt1)) > 0.0
+                        && w.sample_dist < self.this_approx_tol_3d * 10.0));
             }
             if ii >= 2 {
                 let cp = get3(&w.curve_point, tgt);
@@ -1135,7 +1294,15 @@ impl SurfaceIntersector<'_> {
     /// `P = S + du Su + dv Sv` nearest to `C` on the plane `(C, biNorm, tangent)` is
     /// outside the other surface's domain or behind the boundary; a singular system
     /// (parallel planes) is open.
-    fn is_gap_open(&self, o: SrfIndex, bi_norm: Vec3, tangent: Vec3, cp: Point3, uv_drop: Point2, o_surf_pv: &[[Vec3; 2]; 2]) -> Result<bool> {
+    fn is_gap_open(
+        &self,
+        o: SrfIndex,
+        bi_norm: Vec3,
+        tangent: Vec3,
+        cp: Point3,
+        uv_drop: Point2,
+        o_surf_pv: &[[Vec3; 2]; 2],
+    ) -> Result<bool> {
         //  Solve: [ 2*Su*Su  2*Su*Sv  -(BXT)*Su][  du  ]   [ -2(S-C)*Su ]
         //         [ 2*Su*Sv  2*Sv*Sv  -(BXT)*Sv][  dv  ] = [ -2(S-C)*Sv ]
         //         [ (BXT)*Su (BXT)*Sv  0       ][lambda] = [-(BXT)*(S-C)]
@@ -1146,7 +1313,17 @@ impl SurfaceIntersector<'_> {
         let a = Matrix::from_row_major(
             3,
             3,
-            vec![2.0 * su.dot(su), 2.0 * su.dot(sv), -bxt.dot(su), 2.0 * sv.dot(su), 2.0 * sv.dot(sv), -bxt.dot(sv), bxt.dot(su), bxt.dot(sv), 0.0],
+            vec![
+                2.0 * su.dot(su),
+                2.0 * su.dot(sv),
+                -bxt.dot(su),
+                2.0 * sv.dot(su),
+                2.0 * sv.dot(sv),
+                -bxt.dot(sv),
+                bxt.dot(su),
+                bxt.dot(sv),
+                0.0,
+            ],
         )?;
         let b = [-2.0 * sc.dot(su), -2.0 * sc.dot(sv), -bxt.dot(sc)];
 
@@ -1236,7 +1413,11 @@ fn set3<T>(a: &mut [T; 3], i: usize, v: T) {
 
 /// `ComputeSingularityPoint` (virtual) on points outside the arena: the basic
 /// intersector does not handle singular or tangent points (`SM_ERR`).
-fn compute_singularity_point_base(_uv_values: [Point2; 2], _point: &mut TsectPnt, _previous: Option<&TsectPnt>) -> Result<()> {
+fn compute_singularity_point_base(
+    _uv_values: [Point2; 2],
+    _point: &mut TsectPnt,
+    _previous: Option<&TsectPnt>,
+) -> Result<()> {
     Err(SolidError::sm_err(OP_SING))
 }
 
@@ -1247,7 +1428,13 @@ fn compute_singularity_point_base(_uv_values: [Point2; 2], _point: &mut TsectPnt
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the curve evaluations.
-pub fn is_point_unique(k: &Kernel, point: Point3, start_points: &[&TsectPnt], curves_3d: &[Curve], tol_3d: f64) -> Result<bool> {
+pub fn is_point_unique(
+    k: &Kernel,
+    point: Point3,
+    start_points: &[&TsectPnt],
+    curves_3d: &[Curve],
+    tol_3d: f64,
+) -> Result<bool> {
     // check the start points for duplicates
     for sp in start_points {
         if point.distance(sp.crv_pos()) < tol_3d {
@@ -1283,11 +1470,19 @@ fn min_f(a: f64, b: f64) -> f64 {
 }
 
 /// `Evaluate(uv, h, h, TRUE, TRUE, TRUE, .., TRUE)`.
-const LEFT_UPPER: EvaluateFlags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+const LEFT_UPPER: EvaluateFlags = EvaluateFlags {
+    u_side: Side::Left,
+    v_side: Side::Left,
+    only_upper_half: true,
+    non_zero_tangents: true,
+};
 
 /// [`LEFT_UPPER`] with exact tangents (what upstream has written when the zero
 /// tangent replacement fails).
-const LEFT_UPPER_EXACT: EvaluateFlags = EvaluateFlags { non_zero_tangents: false, ..LEFT_UPPER };
+const LEFT_UPPER_EXACT: EvaluateFlags = EvaluateFlags {
+    non_zero_tangents: false,
+    ..LEFT_UPPER
+};
 
 /// A boundary curve of [`SurfaceIntersector::do_boundary_plane_test`] in its curve
 /// intersection solutions (`0`: the first curve, `1`: the second, `2` / `3`: their
@@ -1340,10 +1535,25 @@ fn is_singularity(k: &Kernel, surface: &Surface, uv: Point2) -> Result<(bool, Su
 
 /// `crSurface.LocalPointSolve(domain, SM_SO_NORMALIZE, point, guess, found, sol)`:
 /// the solution's start parameters when found.
-fn surface_local_point_solve_normalize(k: &Kernel, surface: &Surface, domain: &Extent2d, point: Point3, guess: Point2) -> Result<Option<[f64; 2]>> {
-    let r = surface.local_point_solve::<crate::surface::surface::p4::NoObject>(k, domain, SolverOperation::Normalize, point, guess)?;
+fn surface_local_point_solve_normalize(
+    k: &Kernel,
+    surface: &Surface,
+    domain: &Extent2d,
+    point: Point3,
+    guess: Point2,
+) -> Result<Option<[f64; 2]>> {
+    let r = surface.local_point_solve::<crate::surface::surface::p4::NoObject>(
+        k,
+        domain,
+        SolverOperation::Normalize,
+        point,
+        guess,
+    )?;
     if r.found {
-        Ok(Some([r.solution.start.param(0)?, r.solution.start.param(1)?]))
+        Ok(Some([
+            r.solution.start.param(0)?,
+            r.solution.start.param(1)?,
+        ]))
     } else {
         Ok(None)
     }
@@ -1363,7 +1573,16 @@ fn surface_local_surface_solve_normalize(
     other_guess: Point2,
 ) -> Result<Option<[f64; 4]>> {
     Ok(surface
-        .local_surface_solve(k, domain, other, other_domain, SolverOperation::Normalize, &[], guess, other_guess)?
+        .local_surface_solve(
+            k,
+            domain,
+            other,
+            other_domain,
+            SolverOperation::Normalize,
+            &[],
+            guess,
+            other_guess,
+        )?
         .map(|s| [s.uv.x, s.uv.y, s.other_uv.x, s.other_uv.y]))
 }
 
@@ -1395,7 +1614,10 @@ pub fn compute_law_point_values_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         // the guesses (read through the references on every try)
         let [uv0, uv1] = match guess {
             LawGuess::Given(uvs) => uvs,
-            LawGuess::PointUvs => [point.uv_pos(SrfIndex::First), point.uv_pos(SrfIndex::Second)],
+            LawGuess::PointUvs => [
+                point.uv_pos(SrfIndex::First),
+                point.uv_pos(SrfIndex::Second),
+            ],
         };
 
         // the plane and delta plane to intersect (statuses ignored; passed on with
@@ -1404,12 +1626,18 @@ pub fn compute_law_point_values_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
         let delta_param = parameter + delta_step;
         let mut pv = [Vec3::UNDEF; 2];
         let mut pv_delta = [Vec3::UNDEF; 2];
-        if let Some(r) = ignored(passed_on(law.point_curve.evaluate(k, parameter, 1, true, true), pass)?)? {
+        if let Some(r) = ignored(passed_on(
+            law.point_curve.evaluate(k, parameter, 1, true, true),
+            pass,
+        )?)? {
             for (d, s) in pv.iter_mut().zip(r) {
                 *d = s;
             }
         }
-        if let Some(r) = ignored(passed_on(law.point_curve.evaluate(k, delta_param, 1, true, true), pass)?)? {
+        if let Some(r) = ignored(passed_on(
+            law.point_curve.evaluate(k, delta_param, 1, true, true),
+            pass,
+        )?)? {
             for (d, s) in pv_delta.iter_mut().zip(r) {
                 *d = s;
             }
@@ -1441,18 +1669,41 @@ pub fn compute_law_point_values_with<'s, V: IntersectorVirtuals<'s> + ?Sized>(
 
         // the surface/surface/plane intersections
         let uvs = if skip_computing_uvs {
-            [point.uv_pos(SrfIndex::First), point.uv_pos(SrfIndex::Second)]
+            [
+                point.uv_pos(SrfIndex::First),
+                point.uv_pos(SrfIndex::Second),
+            ]
         } else {
-            let (curve_param, uvs) =
-                v.evaluate_law_point(k, parameter, uv0, uv1, law_curve, law.law_orient, ivl, law.surface_orientations, pv[0], pv[1])?;
+            let (curve_param, uvs) = v.evaluate_law_point(
+                k,
+                parameter,
+                uv0,
+                uv1,
+                law_curve,
+                law.law_orient,
+                ivl,
+                law.surface_orientations,
+                pv[0],
+                pv[1],
+            )?;
             // (an override that leaves the curve parameter unset: undefined)
             if let Some(u) = point.user_doubles.get_mut(0) {
                 *u = curve_param.unwrap_or(UNDEF_DOUBLE);
             }
             uvs
         };
-        let (curve_delta_param, uv_deltas) =
-            v.evaluate_law_point(k, delta_param, uv0, uv1, law_curve, law.law_orient, ivl, law.surface_orientations, pv_delta[0], pv_delta[1])?;
+        let (curve_delta_param, uv_deltas) = v.evaluate_law_point(
+            k,
+            delta_param,
+            uv0,
+            uv1,
+            law_curve,
+            law.law_orient,
+            ivl,
+            law.surface_orientations,
+            pv_delta[0],
+            pv_delta[1],
+        )?;
 
         // build the delta point
         let mut delta_pnt = TsectPnt::new();
@@ -1490,7 +1741,10 @@ mod tests {
     }
 
     fn two_planes() -> (Surface, Surface) {
-        (plane([0.0, -0.5, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), plane([0.0, 0.0, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]))
+        (
+            plane([0.0, -0.5, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            plane([0.0, 0.0, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+        )
     }
 
     #[test]
@@ -1500,13 +1754,22 @@ mod tests {
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let si = SurfaceIntersector::new(k, &a, &d, &b, &d, false).unwrap();
         let mut p = TsectPnt::new();
-        si.compute_point_values(&Kernel::default(), [Point2::new(0.3, 0.5), Point2::new(0.3, 0.5)], &mut p, None, None).unwrap();
+        si.compute_point_values(
+            &Kernel::default(),
+            [Point2::new(0.3, 0.5), Point2::new(0.3, 0.5)],
+            &mut p,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(p.point_type, IntersectionPointType::Crossing);
         assert_eq!(p.crv_pos(), Vec3::new(0.3, 0.0, 0.0));
         assert!((p.crv_deriv().length() - 1.0).abs() < 1e-15);
         assert!((p.crv_deriv().x.abs() - 1.0).abs() < 1e-15);
         assert!((p.tangent_plane_angle_rad - PI / 2.0).abs() < 1e-15);
-        assert!(!si.classify_boundary_start_point_intersection(&Kernel::default(), &p).unwrap());
+        assert!(!si
+            .classify_boundary_start_point_intersection(&Kernel::default(), &p)
+            .unwrap());
     }
 
     #[test]
@@ -1518,9 +1781,19 @@ mod tests {
         let si = SurfaceIntersector::new(k, &a, &d, &b, &d, false).unwrap();
         let mut p = TsectPnt::new();
         // no previous point: the singularity handling is SM_ERR
-        assert!(si.compute_point_values(&Kernel::default(), [Point2::new(0.3, 0.5), Point2::new(0.3, 0.5)], &mut p, None, None).is_err());
+        assert!(si
+            .compute_point_values(
+                &Kernel::default(),
+                [Point2::new(0.3, 0.5), Point2::new(0.3, 0.5)],
+                &mut p,
+                None,
+                None
+            )
+            .is_err());
         p.point_type = IntersectionPointType::TangentPoint;
-        assert!(si.classify_boundary_start_point_intersection(&Kernel::default(), &p).unwrap());
+        assert!(si
+            .classify_boundary_start_point_intersection(&Kernel::default(), &p)
+            .unwrap());
     }
 
     #[test]
@@ -1537,7 +1810,14 @@ mod tests {
         for i in 0..4 {
             let t = 0.25 * f64::from(i);
             let mut p = TsectPnt::new();
-            si.compute_point_values(&Kernel::default(), [Point2::new(t, 0.5), Point2::new(t, 0.5)], &mut p, None, None).unwrap();
+            si.compute_point_values(
+                &Kernel::default(),
+                [Point2::new(t, 0.5), Point2::new(t, 0.5)],
+                &mut p,
+                None,
+                None,
+            )
+            .unwrap();
             p.curve_parameter = t;
             ids.push(si.alloc_point(p));
         }

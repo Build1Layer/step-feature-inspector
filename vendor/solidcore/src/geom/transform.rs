@@ -93,7 +93,9 @@ use crate::geom::tol::is_zero;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::INFINITE_PARAMETER;
-use crate::surface::volume::p1::{is_kind_of as volume_is_kind_of, Discontinuities3d, Volume, VolumeKind};
+use crate::surface::volume::p1::{
+    is_kind_of as volume_is_kind_of, Discontinuities3d, Volume, VolumeKind,
+};
 use crate::surface::volume::p2::ignore_read;
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType};
 
@@ -123,7 +125,14 @@ impl Transform {
     pub const TYPE: i64 = 22008;
 
     /// The identity transform (`SmTransform()` / `Init`).
-    pub const IDENTITY: Self = Self { m: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]] };
+    pub const IDENTITY: Self = Self {
+        m: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+    };
 
     /// The transform taking the parameter axes to `x_axis`, `y_axis`, `z_axis`
     /// (`x_axis × y_axis` when `None`) and the parameter origin to `origin`
@@ -143,7 +152,9 @@ impl Transform {
     }
 
     fn get_row(&self, i: usize) -> Vec3 {
-        self.m.get(i).map_or(Vec3::ZERO, |r| Vec3::new(r[0], r[1], r[2]))
+        self.m
+            .get(i)
+            .map_or(Vec3::ZERO, |r| Vec3::new(r[0], r[1], r[2]))
     }
 
     fn set_row(&mut self, i: usize, v: Vec3) {
@@ -158,7 +169,11 @@ impl Transform {
     /// transform-specific part of `operator==`.
     #[must_use]
     pub fn approx_eq(&self, other: &Self) -> bool {
-        self.m.iter().flatten().zip(other.m.iter().flatten()).all(|(a, b)| is_zero(a - b))
+        self.m
+            .iter()
+            .flatten()
+            .zip(other.m.iter().flatten())
+            .all(|(a, b)| is_zero(a - b))
     }
 
     /// The parameter domain, unbounded in every direction (`GetNaturalParamDomain`).
@@ -248,7 +263,13 @@ impl Transform {
 
     /// Sets the axes and displacement; `z_axis` defaults to `x_axis × y_axis`. Non-unit
     /// or non-orthogonal axes add scaling or shear (`SetCanonical`).
-    pub fn set_canonical(&mut self, origin: Point3, x_axis: Vec3, y_axis: Vec3, z_axis: Option<Vec3>) {
+    pub fn set_canonical(
+        &mut self,
+        origin: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        z_axis: Option<Vec3>,
+    ) {
         let z = z_axis.unwrap_or_else(|| x_axis.cross(y_axis));
         self.set_to_disp(origin);
         self.set_to_x_axis(x_axis);
@@ -264,7 +285,11 @@ impl Transform {
         let x = self.to_x_axis();
         let y = self.to_y_axis();
         let z = self.to_z_axis();
-        Vec3::new(v.x * x.x + v.y * y.x + v.z * z.x, v.x * x.y + v.y * y.y + v.z * z.y, v.x * x.z + v.y * y.z + v.z * z.z)
+        Vec3::new(
+            v.x * x.x + v.y * y.x + v.z * z.x,
+            v.x * x.y + v.y * y.y + v.z * z.y,
+            v.x * x.z + v.y * y.z + v.z * z.z,
+        )
     }
 
     /// Maps a projection-space point back to parameter space (`InvTransformPoint`).
@@ -274,7 +299,8 @@ impl Transform {
     /// `SM_ERR` when the axes sub-matrix is singular.
     pub fn inv_transform_point(&self, p: Point3) -> Result<Point3> {
         let mid = p - self.to_disp();
-        self.inv_transform_vector(mid).map_err(|_| SolidError::sm_err("geom::transform::Transform::inv_transform_point"))
+        self.inv_transform_vector(mid)
+            .map_err(|_| SolidError::sm_err("geom::transform::Transform::inv_transform_point"))
     }
 
     /// Maps a projection-space vector back to parameter space through the inverse
@@ -284,8 +310,12 @@ impl Transform {
     ///
     /// `SM_ERR` when the axes sub-matrix is singular (`smgu_3x3Inverse` fails).
     pub fn inv_transform_vector(&self, v: Vec3) -> Result<Vec3> {
-        let inv = inverse_3x3(&self.to_x_axis().to_array(), &self.to_y_axis().to_array(), &self.to_z_axis().to_array())
-            .map_err(|_| SolidError::sm_err("geom::transform::Transform::inv_transform_vector"))?;
+        let inv = inverse_3x3(
+            &self.to_x_axis().to_array(),
+            &self.to_y_axis().to_array(),
+            &self.to_z_axis().to_array(),
+        )
+        .map_err(|_| SolidError::sm_err("geom::transform::Transform::inv_transform_vector"))?;
         let [i0, i1, i2] = inv.map(Vec3::from_array);
         let t_inv = Self::new(Vec3::ZERO, i0, i1, Some(i2));
         Ok(t_inv.transform_vector(v))
@@ -346,9 +376,21 @@ impl Transform {
         //                                     [  2D*Nx   2D*Ny   2D*Nz  1]
         let d = plane_pt.dot(n);
         let mut mirror = Self::IDENTITY;
-        mirror.set_to_x_axis(Vec3::new(1.0 - 2.0 * n.x * n.x, -2.0 * n.x * n.y, -2.0 * n.x * n.z));
-        mirror.set_to_y_axis(Vec3::new(-2.0 * n.y * n.x, 1.0 - 2.0 * n.y * n.y, -2.0 * n.y * n.z));
-        mirror.set_to_z_axis(Vec3::new(-2.0 * n.z * n.x, -2.0 * n.z * n.y, 1.0 - 2.0 * n.z * n.z));
+        mirror.set_to_x_axis(Vec3::new(
+            1.0 - 2.0 * n.x * n.x,
+            -2.0 * n.x * n.y,
+            -2.0 * n.x * n.z,
+        ));
+        mirror.set_to_y_axis(Vec3::new(
+            -2.0 * n.y * n.x,
+            1.0 - 2.0 * n.y * n.y,
+            -2.0 * n.y * n.z,
+        ));
+        mirror.set_to_z_axis(Vec3::new(
+            -2.0 * n.z * n.x,
+            -2.0 * n.z * n.y,
+            1.0 - 2.0 * n.z * n.z,
+        ));
         mirror.set_to_disp(Vec3::new(2.0 * d * n.x, 2.0 * d * n.y, 2.0 * d * n.z));
 
         // Mirror current transform
@@ -373,7 +415,8 @@ impl Transform {
     ///
     /// `SM_ERR` when the matrix is singular; the transform is then unchanged.
     pub fn invert_simple(&mut self) -> Result<()> {
-        self.m = inverse_4x4(&self.m).map_err(|_| SolidError::sm_err("geom::transform::Transform::invert_simple"))?;
+        self.m = inverse_4x4(&self.m)
+            .map_err(|_| SolidError::sm_err("geom::transform::Transform::invert_simple"))?;
         Ok(())
     }
 
@@ -453,7 +496,14 @@ impl Transform {
         proj_pseudo_box: Option<&mut PseudoBox>,
         evaluate_point: impl FnMut(Point3) -> Result<Point3>,
     ) -> Result<()> {
-        self.evaluate_bounding_box_simple_with_kernel(&Kernel::default(), param_box, param_pseudo_box, proj_box, proj_pseudo_box, evaluate_point)
+        self.evaluate_bounding_box_simple_with_kernel(
+            &Kernel::default(),
+            param_box,
+            param_pseudo_box,
+            proj_box,
+            proj_pseudo_box,
+            evaluate_point,
+        )
     }
 
     /// Projection-space bounding boxes of the parameter-space box `param_box`
@@ -506,26 +556,44 @@ impl Transform {
         // projected to ProjSpace and uninitialized intervals
         let mut this_proj_pb = *param_pb;
         let [b0, b1, b2] = *this_proj_pb.basis();
-        let (sx, sy, sz) = (self.transform_vector(b0), self.transform_vector(b1), self.transform_vector(b2));
+        let (sx, sy, sz) = (
+            self.transform_vector(b0),
+            self.transform_vector(b1),
+            self.transform_vector(b2),
+        );
         // upstream ignores the status
         let basis_ok = this_proj_pb.set_basis(sx, sy, sz).is_ok();
         this_proj_pb.init();
 
         let axis_map = PseudoBox::new().are_aligned(param_pb);
-        let aligned_origin = if k.fixes.transform_aligned_bbox_image && basis_ok && axis_map.is_some() {
-            self.inv_transform_vector(self.to_origin()).ok()
-        } else {
-            None
-        };
-        if let (true, Some(axis_map), Some(o_param)) = (k.fixes.transform_aligned_bbox_image, axis_map, aligned_origin) {
+        let aligned_origin =
+            if k.fixes.transform_aligned_bbox_image && basis_ok && axis_map.is_some() {
+                self.inv_transform_vector(self.to_origin()).ok()
+            } else {
+                None
+            };
+        if let (true, Some(axis_map), Some(o_param)) = (
+            k.fixes.transform_aligned_bbox_image,
+            axis_map,
+            aligned_origin,
+        ) {
             let x_length = self.to_x_axis().length();
             let y_length = self.to_y_axis().length();
             let z_length = self.to_z_axis().length();
 
             let mut ivls = [
-                *param_box.u_interval().scale(x_length).translate(o_param.x * x_length),
-                *param_box.v_interval().scale(y_length).translate(o_param.y * y_length),
-                *param_box.w_interval().scale(z_length).translate(o_param.z * z_length),
+                *param_box
+                    .u_interval()
+                    .scale(x_length)
+                    .translate(o_param.x * x_length),
+                *param_box
+                    .v_interval()
+                    .scale(y_length)
+                    .translate(o_param.y * y_length),
+                *param_box
+                    .w_interval()
+                    .scale(z_length)
+                    .translate(o_param.z * z_length),
             ];
 
             if axis_map != [1, 2, 3] {
@@ -562,9 +630,18 @@ impl Transform {
             let z_length = z.length();
 
             let mut ivls = [
-                *param_box.u_interval().scale(1. / x_length).translate(o.dot(x)),
-                *param_box.v_interval().scale(1. / y_length).translate(o.dot(y)),
-                *param_box.w_interval().scale(1. / z_length).translate(o.dot(z)),
+                *param_box
+                    .u_interval()
+                    .scale(1. / x_length)
+                    .translate(o.dot(x)),
+                *param_box
+                    .v_interval()
+                    .scale(1. / y_length)
+                    .translate(o.dot(y)),
+                *param_box
+                    .w_interval()
+                    .scale(1. / z_length)
+                    .translate(o.dot(z)),
             ];
 
             // when the bases need to be swapped and/or negated to match the param
@@ -647,11 +724,18 @@ impl Transform {
     ///
     /// `SM_ERR` when the transform is not invertible (upstream `rbFoundAnswer =
     /// FALSE`).
-    pub fn global_point_solve_simple<O: SolutionObject>(&self, proj_point: Point3, solutions: &mut SolutionArray<O>, this: O) -> Result<()> {
+    pub fn global_point_solve_simple<O: SolutionObject>(
+        &self,
+        proj_point: Point3,
+        solutions: &mut SolutionArray<O>,
+        this: O,
+    ) -> Result<()> {
         solutions.set_size(1);
         let res = self.inv_transform_point(proj_point);
         let Some(sol) = solutions.get_mut(0) else {
-            return Err(SolidError::sm_err("geom::transform::Transform::global_point_solve_simple"));
+            return Err(SolidError::sm_err(
+                "geom::transform::Transform::global_point_solve_simple",
+            ));
         };
         match res {
             Ok(puvw) => {
@@ -678,10 +762,16 @@ impl Transform {
     /// # Errors
     ///
     /// `SM_ERR` when the transform is not invertible.
-    pub fn local_point_solve_simple<O: SolutionObject>(&self, proj_point: Point3, this: O) -> Result<Solution<O>> {
+    pub fn local_point_solve_simple<O: SolutionObject>(
+        &self,
+        proj_point: Point3,
+        this: O,
+    ) -> Result<Solution<O>> {
         let mut solutions = SolutionArray::new();
         self.global_point_solve_simple(proj_point, &mut solutions, this)?;
-        solutions.get(0).copied().ok_or_else(|| SolidError::sm_err("geom::transform::Transform::local_point_solve_simple"))
+        solutions.get(0).copied().ok_or_else(|| {
+            SolidError::sm_err("geom::transform::Transform::local_point_solve_simple")
+        })
     }
 
     /// A transform is never bounded (`IsBoundedSimple`).
@@ -748,7 +838,12 @@ impl Transform {
     /// [`Transform::read_from_db`] reads: the X, Y, Z and displacement rows of the
     /// matrix, four values each.
     pub fn write_rows_to_db(&self, db: &mut DatabaseWriter) {
-        let names = [" Transform X row \n", " Transform Y row \n", " Transform Z row \n", " Transform Disp row \n"];
+        let names = [
+            " Transform X row \n",
+            " Transform Y row \n",
+            " Transform Z row \n",
+            " Transform Disp row \n",
+        ];
         if db.file_type() == FileType::Ascii {
             for (row, name) in self.m.iter().zip(names) {
                 db.out_reals(row);
@@ -812,7 +907,9 @@ mod tests {
     fn assert_corner_sets_match(actual: &[Point3; 8], expected: &[Point3; 8], tol: f64) {
         let mut used = [false; 8];
         for a in actual {
-            let idx = (0..8).find(|&i| !used[i] && (expected[i] - *a).length() < tol).expect("every pseudo-box corner should match a mapped corner");
+            let idx = (0..8)
+                .find(|&i| !used[i] && (expected[i] - *a).length() < tol)
+                .expect("every pseudo-box corner should match a mapped corner");
             used[idx] = true;
         }
     }
@@ -856,7 +953,9 @@ mod tests {
         let flat = Transform::new(Vec3::ZERO, v(1.0, 0.0, 0.0), v(2.0, 0.0, 0.0), None);
         assert!(flat.inv_transform_vector(v(1.0, 1.0, 1.0)).is_err());
         let mut sols: SolutionArray<Vol> = SolutionArray::new();
-        assert!(flat.global_point_solve_simple(Vec3::ZERO, &mut sols, Vol).is_err());
+        assert!(flat
+            .global_point_solve_simple(Vec3::ZERO, &mut sols, Vol)
+            .is_err());
         assert_eq!(sols.len(), 1);
         assert_eq!(sols.get(0).unwrap().solution_type, SolutionType::Unknown);
 
@@ -903,37 +1002,75 @@ mod tests {
         assert_eq!(t.class_string(), "SmTransform");
         let d = t.natural_param_domain();
         assert_eq!(d.u_min(), -INFINITE_PARAMETER);
-        assert_eq!(t.evaluate_bounding_box_simple(&d, None, None, None, Ok), Ok(()));
+        assert_eq!(
+            t.evaluate_bounding_box_simple(&d, None, None, None, Ok),
+            Ok(())
+        );
         let mut b = Extent3d::new();
-        assert!(t.evaluate_bounding_box_simple(&d, None, Some(&mut b), None, Ok).is_err());
+        assert!(t
+            .evaluate_bounding_box_simple(&d, None, Some(&mut b), None, Ok)
+            .is_err());
         let pb = PseudoBox::new();
         let mut proj_pb = PseudoBox::new();
-        assert_eq!(t.evaluate_bounding_box_simple(&d, Some(&pb), Some(&mut b), Some(&mut proj_pb), Ok), Ok(()));
+        assert_eq!(
+            t.evaluate_bounding_box_simple(&d, Some(&pb), Some(&mut b), Some(&mut proj_pb), Ok),
+            Ok(())
+        );
         assert_eq!(b.u_min(), -INFINITE_PARAMETER);
-        assert_eq!(proj_pb.interval(0).map(|i| i.max()), Some(INFINITE_PARAMETER));
+        assert_eq!(
+            proj_pb.interval(0).map(|i| i.max()),
+            Some(INFINITE_PARAMETER)
+        );
     }
 
     #[test]
     fn wr8_non_uniform_scale_and_translation() {
-        let t = Transform::new(v(10.0, -5.0, 3.0), v(2.0, 0.0, 0.0), v(0.0, 3.0, 0.0), Some(v(0.0, 0.0, 4.0)));
+        let t = Transform::new(
+            v(10.0, -5.0, 3.0),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 3.0, 0.0),
+            Some(v(0.0, 0.0, 4.0)),
+        );
         let param_box = Extent3d::from_bounds(1.0, -1.0, 0.0, 2.0, 1.0, 0.5);
         let param_pb = PseudoBox::new();
 
         // Default (pinned C++ parity): scales by `1 / |axis|` and translates by `o · axis`.
         let mut def_box = Extent3d::new();
         let mut def_pb = PseudoBox::new();
-        t.evaluate_bounding_box_simple(&param_box, Some(&param_pb), Some(&mut def_box), Some(&mut def_pb), |p| Ok(map_point(&t, p))).unwrap();
+        t.evaluate_bounding_box_simple(
+            &param_box,
+            Some(&param_pb),
+            Some(&mut def_box),
+            Some(&mut def_pb),
+            |p| Ok(map_point(&t, p)),
+        )
+        .unwrap();
         assert!((def_box.min() - v(20.5, -15.0 - 1.0 / 3.0, 12.0)).length() < 1e-12);
         assert!((def_box.max() - v(21.0, -15.0 + 1.0 / 3.0, 12.125)).length() < 1e-12);
-        assert!(def_pb.interval(0).unwrap().are_equal_bounds(20.5, 21.0, 1e-12));
-        assert!(def_pb.interval(1).unwrap().are_equal_bounds(-15.0 - 1.0 / 3.0, -15.0 + 1.0 / 3.0, 1e-12));
-        assert!(def_pb.interval(2).unwrap().are_equal_bounds(12.0, 12.125, 1e-12));
+        assert!(def_pb
+            .interval(0)
+            .unwrap()
+            .are_equal_bounds(20.5, 21.0, 1e-12));
+        assert!(def_pb.interval(1).unwrap().are_equal_bounds(
+            -15.0 - 1.0 / 3.0,
+            -15.0 + 1.0 / 3.0,
+            1e-12
+        ));
+        assert!(def_pb
+            .interval(2)
+            .unwrap()
+            .are_equal_bounds(12.0, 12.125, 1e-12));
 
         let mut def_k_box = Extent3d::new();
         let mut def_k_pb = PseudoBox::new();
-        t.evaluate_bounding_box_simple_with_kernel(&Kernel::default(), &param_box, Some(&param_pb), Some(&mut def_k_box), Some(&mut def_k_pb), |p| {
-            Ok(map_point(&t, p))
-        })
+        t.evaluate_bounding_box_simple_with_kernel(
+            &Kernel::default(),
+            &param_box,
+            Some(&param_pb),
+            Some(&mut def_k_box),
+            Some(&mut def_k_pb),
+            |p| Ok(map_point(&t, p)),
+        )
         .unwrap();
         assert_eq!(def_k_box, def_box);
         assert_eq!(def_k_pb, def_pb);
@@ -943,15 +1080,29 @@ mod tests {
         k_on.fixes.transform_aligned_bbox_image = true;
         let mut opt_box = Extent3d::new();
         let mut opt_pb = PseudoBox::new();
-        t.evaluate_bounding_box_simple_with_kernel(&k_on, &param_box, Some(&param_pb), Some(&mut opt_box), Some(&mut opt_pb), |p| {
-            Ok(map_point(&t, p))
-        })
+        t.evaluate_bounding_box_simple_with_kernel(
+            &k_on,
+            &param_box,
+            Some(&param_pb),
+            Some(&mut opt_box),
+            Some(&mut opt_pb),
+            |p| Ok(map_point(&t, p)),
+        )
         .unwrap();
         assert!((opt_box.min() - v(12.0, -8.0, 3.0)).length() < 1e-12);
         assert!((opt_box.max() - v(14.0, -2.0, 5.0)).length() < 1e-12);
-        assert!(opt_pb.interval(0).unwrap().are_equal_bounds(12.0, 14.0, 1e-12));
-        assert!(opt_pb.interval(1).unwrap().are_equal_bounds(-8.0, -2.0, 1e-12));
-        assert!(opt_pb.interval(2).unwrap().are_equal_bounds(3.0, 5.0, 1e-12));
+        assert!(opt_pb
+            .interval(0)
+            .unwrap()
+            .are_equal_bounds(12.0, 14.0, 1e-12));
+        assert!(opt_pb
+            .interval(1)
+            .unwrap()
+            .are_equal_bounds(-8.0, -2.0, 1e-12));
+        assert!(opt_pb
+            .interval(2)
+            .unwrap()
+            .are_equal_bounds(3.0, 5.0, 1e-12));
         let expected_corners = param_box.corners().map(|c| map_point(&t, c));
         assert_corner_sets_match(&opt_pb.corners(), &expected_corners, 1e-12);
     }
@@ -962,7 +1113,12 @@ mod tests {
         k_on.fixes.transform_aligned_bbox_image = true;
 
         // (a) 3-cycle and negated 3-cycle parameter PseudoBox bases under scale + translation.
-        let t = Transform::new(v(4.0, -3.0, 2.0), v(2.0, 0.0, 0.0), v(0.0, 5.0, 0.0), Some(v(0.0, 0.0, 3.0)));
+        let t = Transform::new(
+            v(4.0, -3.0, 2.0),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 5.0, 0.0),
+            Some(v(0.0, 0.0, 3.0)),
+        );
         let param_box = Extent3d::from_bounds(1.0, 2.0, -1.0, 3.0, 4.0, 2.0);
         let expected_corners = param_box.corners().map(|c| map_point(&t, c));
         let expected_aabb = aabb_of_points(&expected_corners);
@@ -974,8 +1130,19 @@ mod tests {
         let mut pb_cycle = PseudoBox::new();
         pb_cycle.set_basis(Vec3::Y, Vec3::Z, Vec3::X).unwrap();
         let mut id_def_pb = PseudoBox::new();
-        Transform::IDENTITY.evaluate_bounding_box_simple(&param_box, Some(&pb_cycle), None, Some(&mut id_def_pb), Ok).unwrap();
-        assert!(id_def_pb.interval(0).unwrap().are_equal_bounds(-1.0, 2.0, 1e-12));
+        Transform::IDENTITY
+            .evaluate_bounding_box_simple(
+                &param_box,
+                Some(&pb_cycle),
+                None,
+                Some(&mut id_def_pb),
+                Ok,
+            )
+            .unwrap();
+        assert!(id_def_pb
+            .interval(0)
+            .unwrap()
+            .are_equal_bounds(-1.0, 2.0, 1e-12));
 
         for basis in [[Vec3::Y, Vec3::Z, Vec3::X], [-Vec3::Y, Vec3::Z, -Vec3::X]] {
             let mut param_pb = PseudoBox::new();
@@ -983,14 +1150,26 @@ mod tests {
 
             let mut def_box = Extent3d::new();
             let mut def_pb = PseudoBox::new();
-            t.evaluate_bounding_box_simple(&param_box, Some(&param_pb), Some(&mut def_box), Some(&mut def_pb), |p| Ok(map_point(&t, p))).unwrap();
+            t.evaluate_bounding_box_simple(
+                &param_box,
+                Some(&param_pb),
+                Some(&mut def_box),
+                Some(&mut def_pb),
+                |p| Ok(map_point(&t, p)),
+            )
+            .unwrap();
             assert!((def_box.min() - expected_aabb.min()).length() > 10.0);
 
             let mut opt_box = Extent3d::new();
             let mut opt_pb = PseudoBox::new();
-            t.evaluate_bounding_box_simple_with_kernel(&k_on, &param_box, Some(&param_pb), Some(&mut opt_box), Some(&mut opt_pb), |p| {
-                Ok(map_point(&t, p))
-            })
+            t.evaluate_bounding_box_simple_with_kernel(
+                &k_on,
+                &param_box,
+                Some(&param_pb),
+                Some(&mut opt_box),
+                Some(&mut opt_pb),
+                |p| Ok(map_point(&t, p)),
+            )
             .unwrap();
             assert_corner_sets_match(&opt_pb.corners(), &expected_corners, 1e-12);
             assert!((opt_box.min() - expected_aabb.min()).length() < 1e-12);
@@ -1001,15 +1180,25 @@ mod tests {
         // `opt_box` circumscribes `this_proj_pb` (`basis = [Y, Z, X]`) by basis without needing
         // `circumscribe_axis_map_by_basis` separately enabled on `k_on`.
         assert!(!k_on.fixes.circumscribe_axis_map_by_basis);
-        let t_rot = Transform::new(v(10.0, -5.0, 7.0), Vec3::Y * 2.0, Vec3::Z * 3.0, Some(Vec3::X * 4.0));
+        let t_rot = Transform::new(
+            v(10.0, -5.0, 7.0),
+            Vec3::Y * 2.0,
+            Vec3::Z * 3.0,
+            Some(Vec3::X * 4.0),
+        );
         let rot_corners = param_box.corners().map(|c| map_point(&t_rot, c));
         let rot_aabb = aabb_of_points(&rot_corners);
         let mut rot_box = Extent3d::new();
         let mut rot_pb = PseudoBox::new();
         t_rot
-            .evaluate_bounding_box_simple_with_kernel(&k_on, &param_box, Some(&PseudoBox::new()), Some(&mut rot_box), Some(&mut rot_pb), |p| {
-                Ok(map_point(&t_rot, p))
-            })
+            .evaluate_bounding_box_simple_with_kernel(
+                &k_on,
+                &param_box,
+                Some(&PseudoBox::new()),
+                Some(&mut rot_box),
+                Some(&mut rot_pb),
+                |p| Ok(map_point(&t_rot, p)),
+            )
             .unwrap();
         assert_corner_sets_match(&rot_pb.corners(), &rot_corners, 1e-12);
         assert!((rot_box.min() - rot_aabb.min()).length() < 1e-12);
@@ -1020,14 +1209,26 @@ mod tests {
     fn wr8_shear_with_translation() {
         // Non-orthogonal linear map: columns have non-zero pairwise dot products, so
         // `o · axis != o_param * |axis|^2`.
-        let t = Transform::new(v(3.0, -2.0, 5.0), v(2.0, 1.0, 0.0), v(0.0, 3.0, 1.0), Some(v(1.0, 0.0, 4.0)));
+        let t = Transform::new(
+            v(3.0, -2.0, 5.0),
+            v(2.0, 1.0, 0.0),
+            v(0.0, 3.0, 1.0),
+            Some(v(1.0, 0.0, 4.0)),
+        );
         let param_box = Extent3d::from_bounds(-1.0, 0.5, -2.0, 2.0, 2.5, 1.0);
         let expected_corners = param_box.corners().map(|c| map_point(&t, c));
         let expected_aabb = aabb_of_points(&expected_corners);
 
         let mut def_box = Extent3d::new();
         let mut def_pb = PseudoBox::new();
-        t.evaluate_bounding_box_simple(&param_box, Some(&PseudoBox::new()), Some(&mut def_box), Some(&mut def_pb), |p| Ok(map_point(&t, p))).unwrap();
+        t.evaluate_bounding_box_simple(
+            &param_box,
+            Some(&PseudoBox::new()),
+            Some(&mut def_box),
+            Some(&mut def_pb),
+            |p| Ok(map_point(&t, p)),
+        )
+        .unwrap();
         assert!((def_box.min() - expected_aabb.min()).length() > 10.0);
         assert!((def_box.max() - expected_aabb.max()).length() > 10.0);
 
@@ -1039,9 +1240,14 @@ mod tests {
 
             let mut opt_box = Extent3d::new();
             let mut opt_pb = PseudoBox::new();
-            t.evaluate_bounding_box_simple_with_kernel(&k_on, &param_box, Some(&param_pb), Some(&mut opt_box), Some(&mut opt_pb), |p| {
-                Ok(map_point(&t, p))
-            })
+            t.evaluate_bounding_box_simple_with_kernel(
+                &k_on,
+                &param_box,
+                Some(&param_pb),
+                Some(&mut opt_box),
+                Some(&mut opt_pb),
+                |p| Ok(map_point(&t, p)),
+            )
             .unwrap();
             assert!(!opt_pb.is_orthogonal_basis());
             assert_corner_sets_match(&opt_pb.corners(), &expected_corners, 1e-12);
@@ -1056,14 +1262,25 @@ mod tests {
         k_on.fixes.transform_aligned_bbox_image = true;
 
         // 1. Partially unbounded `param_box`.
-        let t_scale = Transform::new(v(5.0, -1.0, 2.0), v(2.0, 0.0, 0.0), v(0.0, 3.0, 0.0), Some(v(0.0, 0.0, 4.0)));
-        let partial_box = Extent3d::from_bounds(-INFINITE_PARAMETER, 1.0, -1.0, 2.0, 3.0, INFINITE_PARAMETER);
+        let t_scale = Transform::new(
+            v(5.0, -1.0, 2.0),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 3.0, 0.0),
+            Some(v(0.0, 0.0, 4.0)),
+        );
+        let partial_box =
+            Extent3d::from_bounds(-INFINITE_PARAMETER, 1.0, -1.0, 2.0, 3.0, INFINITE_PARAMETER);
         let mut p_box = Extent3d::new();
         let mut p_pb = PseudoBox::new();
         t_scale
-            .evaluate_bounding_box_simple_with_kernel(&k_on, &partial_box, Some(&PseudoBox::new()), Some(&mut p_box), Some(&mut p_pb), |p| {
-                Ok(map_point(&t_scale, p))
-            })
+            .evaluate_bounding_box_simple_with_kernel(
+                &k_on,
+                &partial_box,
+                Some(&PseudoBox::new()),
+                Some(&mut p_box),
+                Some(&mut p_pb),
+                |p| Ok(map_point(&t_scale, p)),
+            )
             .unwrap();
         assert_eq!(p_box.u_min(), -INFINITE_PARAMETER);
         assert!((p_box.u_max() - 9.0).abs() < 1e-12);
@@ -1084,33 +1301,81 @@ mod tests {
         let sing_vol = Volume::new(VolumeKind::Transform(t_sing));
         let mut sing_box = Extent3d::new();
         let mut sing_pb = PseudoBox::new();
-        sing_vol.evaluate_bounding_box_simple(&k_on, &bounded_box, Some(&PseudoBox::new()), Some(&mut sing_box), Some(&mut sing_pb)).unwrap();
+        sing_vol
+            .evaluate_bounding_box_simple(
+                &k_on,
+                &bounded_box,
+                Some(&PseudoBox::new()),
+                Some(&mut sing_box),
+                Some(&mut sing_pb),
+            )
+            .unwrap();
         assert!((sing_box.min() - v(1.0, 2.0, 3.0)).length() < 1e-12);
         assert!((sing_box.max() - v(13.0, 2.0, 3.0)).length() < 1e-12);
-        assert!(sing_pb.interval(0).unwrap().are_equal_bounds(1.0, 13.0, 1e-12));
-        assert!(sing_pb.interval(1).unwrap().are_equal_bounds(2.0, 2.0, 1e-12));
-        assert!(sing_pb.interval(2).unwrap().are_equal_bounds(3.0, 3.0, 1e-12));
+        assert!(sing_pb
+            .interval(0)
+            .unwrap()
+            .are_equal_bounds(1.0, 13.0, 1e-12));
+        assert!(sing_pb
+            .interval(1)
+            .unwrap()
+            .are_equal_bounds(2.0, 2.0, 1e-12));
+        assert!(sing_pb
+            .interval(2)
+            .unwrap()
+            .are_equal_bounds(3.0, 3.0, 1e-12));
 
         let mut sing_unb_box = Extent3d::new();
         let mut sing_unb_pb = PseudoBox::new();
-        sing_vol.evaluate_bounding_box_simple(&k_on, &partial_box, Some(&PseudoBox::new()), Some(&mut sing_unb_box), Some(&mut sing_unb_pb)).unwrap();
+        sing_vol
+            .evaluate_bounding_box_simple(
+                &k_on,
+                &partial_box,
+                Some(&PseudoBox::new()),
+                Some(&mut sing_unb_box),
+                Some(&mut sing_unb_pb),
+            )
+            .unwrap();
         assert_eq!(sing_unb_box.u_min(), -INFINITE_PARAMETER);
         assert_eq!(sing_unb_box.w_max(), INFINITE_PARAMETER);
         assert_eq!(sing_unb_pb.interval(1).unwrap().max(), INFINITE_PARAMETER);
 
         // 3. `Volume` dispatch + `UpstreamFixes` flag reflection (`flag_mut` / `flags`).
         let mut k_flag = Kernel::default();
-        assert!(!k_flag.fixes.flags().any(|f| f == ("transform_aligned_bbox_image", true)));
-        *k_flag.fixes.flag_mut("transform_aligned_bbox_image").unwrap() = true;
+        assert!(!k_flag
+            .fixes
+            .flags()
+            .any(|f| f == ("transform_aligned_bbox_image", true)));
+        *k_flag
+            .fixes
+            .flag_mut("transform_aligned_bbox_image")
+            .unwrap() = true;
         assert!(k_flag.fixes.transform_aligned_bbox_image);
-        assert!(k_flag.fixes.flags().any(|f| f == ("transform_aligned_bbox_image", true)));
+        assert!(k_flag
+            .fixes
+            .flags()
+            .any(|f| f == ("transform_aligned_bbox_image", true)));
 
         let vol = Volume::new(VolumeKind::Transform(t_scale));
         let mut vol_def_box = Extent3d::new();
         let mut vol_opt_box = Extent3d::new();
         let mut vol_opt_pb = PseudoBox::new();
-        vol.evaluate_bounding_box_simple(&Kernel::default(), &bounded_box, Some(&PseudoBox::new()), Some(&mut vol_def_box), None).unwrap();
-        vol.evaluate_bounding_box_simple(&k_flag, &bounded_box, Some(&PseudoBox::new()), Some(&mut vol_opt_box), Some(&mut vol_opt_pb)).unwrap();
+        vol.evaluate_bounding_box_simple(
+            &Kernel::default(),
+            &bounded_box,
+            Some(&PseudoBox::new()),
+            Some(&mut vol_def_box),
+            None,
+        )
+        .unwrap();
+        vol.evaluate_bounding_box_simple(
+            &k_flag,
+            &bounded_box,
+            Some(&PseudoBox::new()),
+            Some(&mut vol_opt_box),
+            Some(&mut vol_opt_pb),
+        )
+        .unwrap();
         assert!((vol_opt_box.min() - v(3.0, 0.5, -6.0)).length() < 1e-12);
         assert!((vol_opt_box.max() - v(11.0, 3.5, 18.0)).length() < 1e-12);
         assert!((vol_def_box.min() - vol_opt_box.min()).length() > 10.0);

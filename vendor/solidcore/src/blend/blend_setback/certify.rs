@@ -7,7 +7,9 @@
 //! [`super::graph::GRAPH_DEPTH`] from its callers), the fork's own bound.
 //! `std::min_element` is the first least coefficient by `<`, as the fork's.
 
-use super::{binomial, el, el_mut, el_ref, euclid, sm_err, smax, tensor_elevate, Face, Net, Tensor};
+use super::{
+    binomial, el, el_mut, el_ref, euclid, sm_err, smax, tensor_elevate, Face, Net, Tensor,
+};
 use crate::error::Result;
 use crate::math::Vec3;
 use crate::nurbs::b_spline_curve::KnotType;
@@ -15,15 +17,27 @@ use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, Canonic
 
 /// `sm_SbTMake`: the zero polynomial of degree `(p, q)`.
 pub(super) fn t_make(p: usize, q: usize) -> Tensor {
-    Tensor { p, q, c: vec![0.0; (p + 1) * (q + 1)] }
+    Tensor {
+        p,
+        q,
+        c: vec![0.0; (p + 1) * (q + 1)],
+    }
 }
 
 /// `sm_SbTAxpy`: `a + s b`, both raised to the larger degrees.
 pub(super) fn t_axpy(a: &Tensor, s: f64, b: &Tensor) -> Result<Tensor> {
     let p = smax_usize(a.p, b.p);
     let q = smax_usize(a.q, b.q);
-    let mut sa = if a.p == p && a.q == q { a.clone() } else { tensor_elevate(a, p, q)? };
-    let sb = if b.p == p && b.q == q { b.clone() } else { tensor_elevate(b, p, q)? };
+    let mut sa = if a.p == p && a.q == q {
+        a.clone()
+    } else {
+        tensor_elevate(a, p, q)?
+    };
+    let sb = if b.p == p && b.q == q {
+        b.clone()
+    } else {
+        tensor_elevate(b, p, q)?
+    };
     for (ai, &bi) in sa.c.iter_mut().zip(&sb.c) {
         *ai += s * bi;
     }
@@ -47,7 +61,8 @@ pub(super) fn t_du(a: &Tensor) -> Result<Tensor> {
     let mut s = t_make(a.p - 1, a.q);
     for i in 0..a.p {
         for j in 0..=a.q {
-            *el_mut(&mut s.c, i * (a.q + 1) + j)? = a.p as f64 * (el(&a.c, (i + 1) * (a.q + 1) + j)? - el(&a.c, i * (a.q + 1) + j)?);
+            *el_mut(&mut s.c, i * (a.q + 1) + j)? =
+                a.p as f64 * (el(&a.c, (i + 1) * (a.q + 1) + j)? - el(&a.c, i * (a.q + 1) + j)?);
         }
     }
     Ok(s)
@@ -61,7 +76,8 @@ pub(super) fn t_dv(a: &Tensor) -> Result<Tensor> {
     let mut s = t_make(a.p, a.q - 1);
     for i in 0..=a.p {
         for j in 0..a.q {
-            *el_mut(&mut s.c, i * a.q + j)? = a.q as f64 * (el(&a.c, i * (a.q + 1) + j + 1)? - el(&a.c, i * (a.q + 1) + j)?);
+            *el_mut(&mut s.c, i * a.q + j)? =
+                a.q as f64 * (el(&a.c, i * (a.q + 1) + j + 1)? - el(&a.c, i * (a.q + 1) + j)?);
         }
     }
     Ok(s)
@@ -125,12 +141,14 @@ pub(super) fn t_mul_fast(a: &Tensor, b: &Tensor) -> Result<Tensor> {
     let mut sb = vec![0.0; b.c.len()];
     for i in 0..=a.p {
         for j in 0..=a.q {
-            *el_mut(&mut sa, i * (a.q + 1) + j)? = el(&a.c, i * (a.q + 1) + j)? * binomial(a.p, i)? * binomial(a.q, j)?;
+            *el_mut(&mut sa, i * (a.q + 1) + j)? =
+                el(&a.c, i * (a.q + 1) + j)? * binomial(a.p, i)? * binomial(a.q, j)?;
         }
     }
     for i in 0..=b.p {
         for j in 0..=b.q {
-            *el_mut(&mut sb, i * (b.q + 1) + j)? = el(&b.c, i * (b.q + 1) + j)? * binomial(b.p, i)? * binomial(b.q, j)?;
+            *el_mut(&mut sb, i * (b.q + 1) + j)? =
+                el(&b.c, i * (b.q + 1) + j)? * binomial(b.p, i)? * binomial(b.q, j)?;
         }
     }
     for i in 0..=a.p {
@@ -162,7 +180,11 @@ pub(super) fn t_det3(m: [[&Tensor; 3]; 3]) -> Result<Tensor> {
     for j in 0..3 {
         let (j1, j2) = ((j + 1) % 3, (j + 2) % 3);
         let [r0, r1, r2] = m;
-        let minor = t_axpy(&t_mul_fast(el(&r1, j1)?, el(&r2, j2)?)?, -1.0, &t_mul_fast(el(&r1, j2)?, el(&r2, j1)?)?)?;
+        let minor = t_axpy(
+            &t_mul_fast(el(&r1, j1)?, el(&r2, j2)?)?,
+            -1.0,
+            &t_mul_fast(el(&r1, j2)?, el(&r2, j1)?)?,
+        )?;
         s = t_axpy(&s, 1.0, &t_mul_fast(el(&r0, j)?, &minor)?)?;
     }
     Ok(s)
@@ -172,7 +194,12 @@ pub(super) fn t_det3(m: [[&Tensor; 3]; 3]) -> Result<Tensor> {
 /// of each piece `>= -eps`, halving each way up to `depth` times), 0 (a corner of a piece, a
 /// value of `a`, below `-eps`), -1 (undecided at that depth).
 pub(super) fn t_nonneg(a: &Tensor, eps: f64, depth: usize) -> Result<i32> {
-    let corners = [el(&a.c, 0)?, el(&a.c, a.q)?, el(&a.c, a.p * (a.q + 1))?, *a.c.last().ok_or_else(sm_err)?];
+    let corners = [
+        el(&a.c, 0)?,
+        el(&a.c, a.q)?,
+        el(&a.c, a.p * (a.q + 1))?,
+        *a.c.last().ok_or_else(sm_err)?,
+    ];
     for corner in corners {
         if corner < -eps {
             return Ok(0);
@@ -238,13 +265,26 @@ fn rows_of(net: &Net, e: Vec3) -> Result<Rows> {
     let huu = [t_du(&hu[0])?, t_du(&hu[1])?, t_du(&hu[2])?, t_du(&hu[3])?];
     let huv = [t_dv(&hu[0])?, t_dv(&hu[1])?, t_dv(&hu[2])?, t_dv(&hu[3])?];
     let hvv = [t_dv(&hv[0])?, t_dv(&hv[1])?, t_dv(&hv[2])?, t_dv(&hv[3])?];
-    let constant = |x: f64| Tensor { p: 0, q: 0, c: vec![x] };
+    let constant = |x: f64| Tensor {
+        p: 0,
+        q: 0,
+        c: vec![x],
+    };
     let one = [constant(e.x), constant(e.y), constant(e.z), constant(0.0)];
-    Ok(Rows { h, hu, hv, hx: [huu, huv, hvv], one })
+    Ok(Rows {
+        h,
+        hu,
+        hv,
+        hx: [huu, huv, hvv],
+        one,
+    })
 }
 
 /// The 3 x 3 minor of rows `rows` without column `c`.
-pub(super) fn minor_without<'a>(rows: [&'a [Tensor; 4]; 3], c: usize) -> Result<[[&'a Tensor; 3]; 3]> {
+pub(super) fn minor_without<'a>(
+    rows: [&'a [Tensor; 4]; 3],
+    c: usize,
+) -> Result<[[&'a Tensor; 3]; 3]> {
     let mut m: [[Option<&Tensor>; 3]; 3] = [[None; 3]; 3];
     for (r, row) in rows.iter().enumerate() {
         let mut cc = 0;
@@ -255,8 +295,13 @@ pub(super) fn minor_without<'a>(rows: [&'a [Tensor; 4]; 3], c: usize) -> Result<
             }
         }
     }
-    let get = |r: usize, c: usize| -> Result<&'a Tensor> { el(el_ref(&m, r)?, c)?.ok_or_else(sm_err) };
-    Ok([[get(0, 0)?, get(0, 1)?, get(0, 2)?], [get(1, 0)?, get(1, 1)?, get(1, 2)?], [get(2, 0)?, get(2, 1)?, get(2, 2)?]])
+    let get =
+        |r: usize, c: usize| -> Result<&'a Tensor> { el(el_ref(&m, r)?, c)?.ok_or_else(sm_err) };
+    Ok([
+        [get(0, 0)?, get(0, 1)?, get(0, 2)?],
+        [get(1, 0)?, get(1, 1)?, get(1, 2)?],
+        [get(2, 0)?, get(2, 1)?, get(2, 2)?],
+    ])
 }
 
 /// `sm_SbTDet4`: the determinant of a 4 x 4 matrix of polynomials (rows `m[r]`), along its
@@ -419,7 +464,12 @@ pub(super) fn affine_fundamentals(p: &AffinePatch, e: Vec3) -> Result<AffineFund
 /// two rows of control points (the side and its cross derivative) lie on that face's
 /// plane, to rounding at their scale. Two flags per net, `false` for every other net and
 /// side.
-pub(super) fn sides_on_planes(nets: &[Net], n: usize, faces: &[Face], cycle_face: &[usize]) -> Vec<bool> {
+pub(super) fn sides_on_planes(
+    nets: &[Net],
+    n: usize,
+    faces: &[Face],
+    cycle_face: &[usize],
+) -> Vec<bool> {
     let mut on = vec![false; 2 * nets.len()];
     let mut m = 0;
     while m < n && m < nets.len() && n <= cycle_face.len() {
@@ -480,7 +530,12 @@ pub(super) fn sides_on_planes(nets: &[Net], n: usize, faces: &[Face], cycle_face
 /// `L = -S_u . N_u` and `M = -S_v . N_u` vanish identically: their Bernstein rows on that
 /// side are set to exactly 0 rather than read from rounding. Every other side keeps its
 /// computed rows.
-pub(super) fn certified_convex(nets: &[Net], plane_sides: &[bool], e: Vec3, depth: usize) -> Result<core::result::Result<(), usize>> {
+pub(super) fn certified_convex(
+    nets: &[Net],
+    plane_sides: &[bool],
+    e: Vec3,
+    depth: usize,
+) -> Result<core::result::Result<(), usize>> {
     for (p, net) in nets.iter().enumerate() {
         let [mut fl, mut fm, fn_, fo] = fundamentals(net, e)?;
         for side in 0..2 {

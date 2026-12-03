@@ -24,7 +24,11 @@ fn v_dot(a: V3<Ivl>, b: V3<Ivl>) -> Ivl {
 
 #[inline]
 fn v_cross(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
-    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+    V3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
 }
 
 /// The partials `Q[a][b]`, `a + b <= lk` (`lk <= 2`), of the offset surface
@@ -42,9 +46,22 @@ fn v_cross(a: V3<Ivl>, b: V3<Ivl>) -> V3<Ivl> {
 ///
 /// [`SolidError::PortInvariant`] when `lk > 2`; those of [`nurbs_partials_over_piece`].
 #[allow(clippy::too_many_arguments)]
-pub fn offset_partials_over_piece(net: &Nurbs, d: Ivl, ku: usize, kv: usize, ua: f64, ub: f64, va: f64, vb: f64, lk: usize) -> Result<Partials<Ivl>> {
+pub fn offset_partials_over_piece(
+    net: &Nurbs,
+    d: Ivl,
+    ku: usize,
+    kv: usize,
+    ua: f64,
+    ub: f64,
+    va: f64,
+    vb: f64,
+    lk: usize,
+) -> Result<Partials<Ivl>> {
     if lk > 2 {
-        return Err(SolidError::port_invariant(OP, "offset partials requested past second order"));
+        return Err(SolidError::port_invariant(
+            OP,
+            "offset partials requested past second order",
+        ));
     }
     // Exact-zero offset identity (Q = S), not a tolerance.
     if d.lo == 0.0 && d.hi == 0.0 {
@@ -88,19 +105,37 @@ pub fn offset_partials_over_piece(net: &Nurbs, d: Ivl, ku: usize, kv: usize, ua:
     let b12 = b.at(1, 2);
     let b03 = b.at(0, 3);
 
-    let cuu = v_add(v_add(v_cross(b30, bv), v_cross(v_scale(b20, two), b11)), v_cross(bu, b21));
+    let cuu = v_add(
+        v_add(v_cross(b30, bv), v_cross(v_scale(b20, two), b11)),
+        v_cross(bu, b21),
+    );
     let muu = (v_dot(cu, cu) + v_dot(c, cuu) - mu * mu) * inv_len;
-    let nuu = v_scale(v_sub(v_sub(cuu, v_scale(nu, two * mu)), v_scale(n, muu)), inv_len);
+    let nuu = v_scale(
+        v_sub(v_sub(cuu, v_scale(nu, two * mu)), v_scale(n, muu)),
+        inv_len,
+    );
     out.set(2, 0, v_add(b20, v_scale(nuu, d)));
 
     let cuv = v_add(v_add(v_cross(b21, bv), v_cross(b20, b02)), v_cross(bu, b12));
     let muv = (v_dot(cu, cv) + v_dot(c, cuv) - mu * mv) * inv_len;
-    let nuv = v_scale(v_sub(v_sub(v_sub(cuv, v_scale(nv, mu)), v_scale(nu, mv)), v_scale(n, muv)), inv_len);
+    let nuv = v_scale(
+        v_sub(
+            v_sub(v_sub(cuv, v_scale(nv, mu)), v_scale(nu, mv)),
+            v_scale(n, muv),
+        ),
+        inv_len,
+    );
     out.set(1, 1, v_add(b11, v_scale(nuv, d)));
 
-    let cvv = v_add(v_add(v_cross(b12, bv), v_cross(v_scale(b11, two), b02)), v_cross(bu, b03));
+    let cvv = v_add(
+        v_add(v_cross(b12, bv), v_cross(v_scale(b11, two), b02)),
+        v_cross(bu, b03),
+    );
     let mvv = (v_dot(cv, cv) + v_dot(c, cvv) - mv * mv) * inv_len;
-    let nvv = v_scale(v_sub(v_sub(cvv, v_scale(nv, two * mv)), v_scale(n, mvv)), inv_len);
+    let nvv = v_scale(
+        v_sub(v_sub(cvv, v_scale(nv, two * mv)), v_scale(n, mvv)),
+        inv_len,
+    );
     out.set(0, 2, v_add(b02, v_scale(nvv, d)));
 
     Ok(out)
@@ -113,7 +148,13 @@ pub fn offset_partials_over_piece(net: &Nurbs, d: Ivl, ku: usize, kv: usize, ua:
 /// # Errors
 ///
 /// Those of [`offset_partials_over_piece`]; [`SolidError::PortInvariant`] for an empty box.
-pub fn offset_partials_over_parts(net: &Nurbs, d: Ivl, pu: &[(f64, f64, usize)], pv: &[(f64, f64, usize)], lk: usize) -> Result<Partials<Ivl>> {
+pub fn offset_partials_over_parts(
+    net: &Nurbs,
+    d: Ivl,
+    pu: &[(f64, f64, usize)],
+    pv: &[(f64, f64, usize)],
+    lk: usize,
+) -> Result<Partials<Ivl>> {
     let mut out: Option<Partials<Ivl>> = None;
     for &(ua, ub, ku) in pu {
         for &(va, vb, kv) in pv {
@@ -137,10 +178,18 @@ fn v_sym(v: V3<Ivl>) -> V3<Ivl> {
             Ivl::new(-m, m)
         }
     };
-    V3 { x: sym(v.x), y: sym(v.y), z: sym(v.z) }
+    V3 {
+        x: sym(v.x),
+        y: sym(v.y),
+        z: sym(v.z),
+    }
 }
 
-fn unit_normal_over_parts(net: &Nurbs, pu: &[(f64, f64, usize)], pv: &[(f64, f64, usize)]) -> Result<V3<Ivl>> {
+fn unit_normal_over_parts(
+    net: &Nurbs,
+    pu: &[(f64, f64, usize)],
+    pv: &[(f64, f64, usize)],
+) -> Result<V3<Ivl>> {
     let mut out: Option<V3<Ivl>> = None;
     for &(ua, ub, ku) in pu {
         for &(va, vb, kv) in pv {
@@ -231,11 +280,27 @@ mod tests {
     fn offset_partials_enclose_exact_curved_offset_up_to_second_order() {
         // S(u, v) = (u, v, 0.5 u^2) on [0, 1]^2, offset by d = 0.4.
         let srf_cpts = vec![
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-            vec![CPoint::new(0.5, 0.0, 0.0, NOW), CPoint::new(0.5, 1.0, 0.0, NOW)],
-            vec![CPoint::new(1.0, 0.0, 0.5, NOW), CPoint::new(1.0, 1.0, 0.5, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(0.5, 0.0, 0.0, NOW),
+                CPoint::new(0.5, 1.0, 0.0, NOW),
+            ],
+            vec![
+                CPoint::new(1.0, 0.0, 0.5, NOW),
+                CPoint::new(1.0, 1.0, 0.5, NOW),
+            ],
         ];
-        let nl = NlSurface::new(srf_cpts, 2, 1, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let nl = NlSurface::new(
+            srf_cpts,
+            2,
+            1,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let bs = BSplineSurface::from_nurb(nl, false);
         let net = Nurbs::of(&bs).unwrap();
         let d = 0.4_f64;
@@ -252,10 +317,19 @@ mod tests {
         let q_exact = [u - d * u * inv1, v, 0.5 * u * u + d * inv1];
         let qu_exact = [1.0 - d * inv3, 0.0, u - d * u * inv3];
         let qv_exact = [0.0, 1.0, 0.0];
-        let quu_exact = [3.0 * d * u * inv5, 0.0, 1.0 - d * (1.0 - 2.0 * u * u) * inv5];
+        let quu_exact = [
+            3.0 * d * u * inv5,
+            0.0,
+            1.0 - d * (1.0 - 2.0 * u * u) * inv5,
+        ];
 
         let holds = |ivl: V3<Ivl>, ex: [f64; 3]| {
-            ivl.x.lo <= ex[0] && ex[0] <= ivl.x.hi && ivl.y.lo <= ex[1] && ex[1] <= ivl.y.hi && ivl.z.lo <= ex[2] && ex[2] <= ivl.z.hi
+            ivl.x.lo <= ex[0]
+                && ex[0] <= ivl.x.hi
+                && ivl.y.lo <= ex[1]
+                && ex[1] <= ivl.y.hi
+                && ivl.z.lo <= ex[2]
+                && ex[2] <= ivl.z.hi
         };
         assert!(holds(pt_enc.at(0, 0), q_exact));
         assert!(holds(pt_enc.at(1, 0), qu_exact));
@@ -276,9 +350,18 @@ mod tests {
             let i5 = i3 / s2_s;
             for iv in 0..=4 {
                 let vs = 0.1 + 0.2 * f64::from(iv);
-                assert!(holds(box_enc.at(0, 0), [us - d * us * i1, vs, 0.5 * us * us + d * i1],));
-                assert!(holds(box_enc.at(1, 0), [1.0 - d * i3, 0.0, us - d * us * i3]));
-                assert!(holds(box_enc.at(2, 0), [3.0 * d * us * i5, 0.0, 1.0 - d * (1.0 - 2.0 * us * us) * i5],));
+                assert!(holds(
+                    box_enc.at(0, 0),
+                    [us - d * us * i1, vs, 0.5 * us * us + d * i1],
+                ));
+                assert!(holds(
+                    box_enc.at(1, 0),
+                    [1.0 - d * i3, 0.0, us - d * us * i3]
+                ));
+                assert!(holds(
+                    box_enc.at(2, 0),
+                    [3.0 * d * us * i5, 0.0, 1.0 - d * (1.0 - 2.0 * us * us) * i5],
+                ));
             }
         }
     }
@@ -288,9 +371,20 @@ mod tests {
         // 1. Two-quadrant rational circular cylinder of radius 1 along z (double knot at u = 0.5):
         //    G^1 smooth across u = 0.5, so Q_after - Q_before is pure rounding (~1e-15).
         let w = std::f64::consts::FRAC_1_SQRT_2;
-        let cyl_row = |x: f64, y: f64, wt: f64| vec![CPoint::new(x * wt, y * wt, 0.0, wt), CPoint::new(x * wt, y * wt, 1.0 * wt, wt)];
+        let cyl_row = |x: f64, y: f64, wt: f64| {
+            vec![
+                CPoint::new(x * wt, y * wt, 0.0, wt),
+                CPoint::new(x * wt, y * wt, 1.0 * wt, wt),
+            ]
+        };
         let cyl_nl = NlSurface::new(
-            vec![cyl_row(1.0, 0.0, 1.0), cyl_row(1.0, 1.0, w), cyl_row(0.0, 1.0, 1.0), cyl_row(-1.0, 1.0, w), cyl_row(-1.0, 0.0, 1.0)],
+            vec![
+                cyl_row(1.0, 0.0, 1.0),
+                cyl_row(1.0, 1.0, w),
+                cyl_row(0.0, 1.0, 1.0),
+                cyl_row(-1.0, 1.0, w),
+                cyl_row(-1.0, 0.0, 1.0),
+            ],
             2,
             1,
             vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
@@ -300,12 +394,18 @@ mod tests {
         let cyl_net = Nurbs::of(&BSplineSurface::from_nurb(cyl_nl, false)).unwrap();
         let pu_cyl = [(0.45, 0.5, 2), (0.5, 0.55, 4)];
         let pv_pt = [(0.25, 0.25, 1)];
-        let g1_jump = offset_crossed_knot_jumps(&cyl_net, Ivl::from(0.5), &pu_cyl, &pv_pt, true, true).unwrap().unwrap();
+        let g1_jump =
+            offset_crossed_knot_jumps(&cyl_net, Ivl::from(0.5), &pu_cyl, &pv_pt, true, true)
+                .unwrap()
+                .unwrap();
         assert!(g1_jump.x.mag() < 1e-13, "{g1_jump:?}");
         assert!(g1_jump.y.mag() < 1e-13, "{g1_jump:?}");
         assert!(g1_jump.z.mag() < 1e-13, "{g1_jump:?}");
         let pv_narrow = [(0.25, 0.25 + 1e-8, 1)];
-        let g1_narrow = offset_crossed_knot_jumps(&cyl_net, Ivl::from(0.5), &pu_cyl, &pv_narrow, true, true).unwrap().unwrap();
+        let g1_narrow =
+            offset_crossed_knot_jumps(&cyl_net, Ivl::from(0.5), &pu_cyl, &pv_narrow, true, true)
+                .unwrap()
+                .unwrap();
         assert!(g1_narrow.x.mag() < 1e-6 && g1_narrow.y.mag() < 1e-6 && g1_narrow.z.mag() < 1e-6);
 
         // 2. Sharp 90-degree C^0 tent roof z = 0.5 - |u - 0.5| offset by d = 1.0:
@@ -313,9 +413,18 @@ mod tests {
         //    so Q_x jumps by sqrt(2) even at a single transverse v point.
         let tent_nl = NlSurface::new(
             vec![
-                vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)],
-                vec![CPoint::new(0.5, 0.0, 0.5, NOW), CPoint::new(0.5, 1.0, 0.5, NOW)],
-                vec![CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)],
+                vec![
+                    CPoint::new(0.0, 0.0, 0.0, NOW),
+                    CPoint::new(0.0, 1.0, 0.0, NOW),
+                ],
+                vec![
+                    CPoint::new(0.5, 0.0, 0.5, NOW),
+                    CPoint::new(0.5, 1.0, 0.5, NOW),
+                ],
+                vec![
+                    CPoint::new(1.0, 0.0, 0.0, NOW),
+                    CPoint::new(1.0, 1.0, 0.0, NOW),
+                ],
             ],
             1,
             1,
@@ -325,8 +434,20 @@ mod tests {
         .unwrap();
         let tent_net = Nurbs::of(&BSplineSurface::from_nurb(tent_nl, false)).unwrap();
         let pu_tent = [(0.4, 0.5, 1), (0.5, 0.6, 2)];
-        let c0_jump = offset_crossed_knot_jumps(&tent_net, Ivl::from(1.0), &pu_tent, &pv_pt, true, true).unwrap().unwrap();
+        let c0_jump =
+            offset_crossed_knot_jumps(&tent_net, Ivl::from(1.0), &pu_tent, &pv_pt, true, true)
+                .unwrap()
+                .unwrap();
         assert!(c0_jump.x.hi >= std::f64::consts::SQRT_2);
-        assert!(offset_crossed_knot_jumps(&tent_net, Ivl::from(1.0), &pu_tent, &pv_pt, false, true).unwrap().is_none());
+        assert!(offset_crossed_knot_jumps(
+            &tent_net,
+            Ivl::from(1.0),
+            &pu_tent,
+            &pv_pt,
+            false,
+            true
+        )
+        .unwrap()
+        .is_none());
     }
 }

@@ -100,10 +100,15 @@ use crate::geom::assert_array::{labels, AssertArray, AssertReport, ObjectKey, Re
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::geom_utility::p1::{line_closest_point, line_point_distance, plane_point_distance, point_project_to_plane, segment_point_distance};
+use crate::geom::geom_utility::p1::{
+    line_closest_point, line_point_distance, plane_point_distance, point_project_to_plane,
+    segment_point_distance,
+};
 use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::solution_array::{ObjectKind, SolutionEnd, SolutionObject, SolutionType};
-use crate::geom::tol::{is_zero_to_tol, tol3d, xsect_tol_3d_from_zones, zone_tol_3d, SmallTopoType, ZONE_TOL_3D};
+use crate::geom::tol::{
+    is_zero_to_tol, tol3d, xsect_tol_3d_from_zones, zone_tol_3d, SmallTopoType, ZONE_TOL_3D,
+};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
@@ -171,7 +176,12 @@ pub enum GapFix {
 // ---- back-edges -------------------------------------------------------------------
 
 /// `SmCurve::ApproximateLength` of `curve` over `interval` with `samples` samples.
-fn approximate_length(k: &Kernel, curve: &BSplineCurve, interval: &Extent1d, samples: usize) -> Result<f64> {
+fn approximate_length(
+    k: &Kernel,
+    curve: &BSplineCurve,
+    interval: &Extent1d,
+    samples: usize,
+) -> Result<f64> {
     Ok(crate::curve::curve::p2::approximate_length(k, curve, interval, samples, false)?.0)
 }
 
@@ -208,11 +218,22 @@ fn global_curve_intersect(
     let c1 = Curve::from(curve1.clone());
     let opts = CurveIntersectOptions {
         skip_global_coincidence_check: false,
-        handles: [Some(GapCurve(0, c0.natural_interval())), Some(GapCurve(1, c1.natural_interval()))],
-        analytic_handles: [Some(GapCurve(2, c0.natural_interval())), Some(GapCurve(3, c1.natural_interval()))],
+        handles: [
+            Some(GapCurve(0, c0.natural_interval())),
+            Some(GapCurve(1, c1.natural_interval())),
+        ],
+        analytic_handles: [
+            Some(GapCurve(2, c0.natural_interval())),
+            Some(GapCurve(3, c1.natural_interval())),
+        ],
     };
     let found = ignored(c0.global_curve_intersect(k, ivl0, &c1, ivl1, tol, &opts))?;
-    Ok(found.map_or_else(Vec::new, |sols| sols.as_slice().iter().map(|s| (s.solution_type, s.start)).collect()))
+    Ok(found.map_or_else(Vec::new, |sols| {
+        sols.as_slice()
+            .iter()
+            .map(|s| (s.solution_type, s.start))
+            .collect()
+    }))
 }
 
 /// The property `SmCurve::GlobalPropertyAnalysis` minimizes.
@@ -251,10 +272,26 @@ fn global_property_analysis(
     property: CurveProperty,
     min_sep: f64,
 ) -> Result<(bool, Vec<SolutionEnd>)> {
-    let key =
-        if k.memoize_curve_caches { analysis_key(curve, domain.min(), domain.max(), property as u64, min_sep, &analysis_settings(k)) } else { None };
+    let key = if k.memoize_curve_caches {
+        analysis_key(
+            curve,
+            domain.min(),
+            domain.max(),
+            property as u64,
+            min_sep,
+            &analysis_settings(k),
+        )
+    } else {
+        None
+    };
     if let Some(key) = &key {
-        if let Some(hit) = k.caches.curve_analysis.try_borrow().ok().and_then(|memo| memo.get(key)) {
+        if let Some(hit) = k
+            .caches
+            .curve_analysis
+            .try_borrow()
+            .ok()
+            .and_then(|memo| memo.get(key))
+        {
             return Ok(hit);
         }
     }
@@ -269,7 +306,10 @@ fn global_property_analysis(
 /// their debug text, which writes each double so that it reads back exactly) and its
 /// fixes.
 fn analysis_settings(k: &Kernel) -> Vec<u64> {
-    let mut settings: Vec<u64> = format!("{:?}", k.tolerances).bytes().map(u64::from).collect();
+    let mut settings: Vec<u64> = format!("{:?}", k.tolerances)
+        .bytes()
+        .map(u64::from)
+        .collect();
     settings.push(u64::MAX);
     settings.extend(k.fixes.flags().map(|(_, on)| u64::from(on)));
     settings
@@ -289,16 +329,33 @@ fn global_property_analysis_run(
     };
     let crv = Curve::from(curve.clone());
     let opts: PropertyAnalysisOptions<'_, SelfCurve> = PropertyAnalysisOptions::default();
-    let mut out = PropertyAnalysis { solutions: crate::geom::solution_array::SolutionArray::new(), comb_points: Vec::new(), comb_vecs: Vec::new() };
-    let ok = ignored(crv.global_property_analysis_into(k, domain, property, min_sep, &opts, &mut out))?.is_some();
+    let mut out = PropertyAnalysis {
+        solutions: crate::geom::solution_array::SolutionArray::new(),
+        comb_points: Vec::new(),
+        comb_vecs: Vec::new(),
+    };
+    let ok =
+        ignored(crv.global_property_analysis_into(k, domain, property, min_sep, &opts, &mut out))?
+            .is_some();
     let sols = out.solutions.as_slice().iter().map(|s| s.start).collect();
     Ok((ok, sols))
 }
 
 /// `SmCurve::AssertValid(pAList, eTestLevel, SM_NO_WALK, pTestRequests)` of `curve`
 /// (reporting for `key`); a B-spline here has no owner.
-fn curve_assert_valid(curve: &BSplineCurve, list: Option<&mut AssertArray>, key: ObjectKey) -> Result<bool> {
-    crate::curve::curve::p4::assert_valid_base(None, curve.dim(), "SmBSplineCurve", list, false, key)
+fn curve_assert_valid(
+    curve: &BSplineCurve,
+    list: Option<&mut AssertArray>,
+    key: ObjectKey,
+) -> Result<bool> {
+    crate::curve::curve::p4::assert_valid_base(
+        None,
+        curve.dim(),
+        "SmBSplineCurve",
+        list,
+        false,
+        key,
+    )
 }
 
 /// `SmTol::IsDegenerate(const SmObject*)` of `curve` (its `SmCurve_TYPE` branch,
@@ -357,7 +414,12 @@ pub(crate) struct EdgeEnds {
 /// # Errors
 ///
 /// A [`SolidError::Unported`] of the edge's face evaluations.
-fn is_zero_speed_tangent_end(curve: &BSplineCurve, end: usize, scaled_zero: f64, edge_ends: Option<&EdgeEnds>) -> Result<bool> {
+fn is_zero_speed_tangent_end(
+    curve: &BSplineCurve,
+    end: usize,
+    scaled_zero: f64,
+    edge_ends: Option<&EdgeEnds>,
+) -> Result<bool> {
     let Some(cur) = curve.nurb.as_ref() else {
         return Ok(false);
     };
@@ -381,7 +443,9 @@ fn is_zero_speed_tangent_end(curve: &BSplineCurve, end: usize, scaled_zero: f64,
     let param = if end == 0 { ivl.min() } else { ivl.max() };
     match curve.evaluate(param, 2, end == 0, false) {
         Ok(pv) => match pv.get(2).map(|d2| d2.length().partial_cmp(&scaled_zero)) {
-            Some(Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)) | None => return Ok(false),
+            Some(Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)) | None => {
+                return Ok(false)
+            }
             Some(_) => {}
         },
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -392,7 +456,11 @@ fn is_zero_speed_tangent_end(curve: &BSplineCurve, end: usize, scaled_zero: f64,
     let Some(edge) = edge_ends else {
         return Ok(false);
     };
-    let edge_end = if end == 0 { edge.interval.min() } else { edge.interval.max() };
+    let edge_end = if end == 0 {
+        edge.interval.min()
+    } else {
+        edge.interval.max()
+    };
     if (edge_end - param).abs() > EFF_ZERO * (1.0 + ivl.length()) {
         return Ok(false);
     }
@@ -416,7 +484,11 @@ fn is_zero_speed_tangent_end(curve: &BSplineCurve, end: usize, scaled_zero: f64,
 /// # Errors
 ///
 /// A [`SolidError::Unported`] of the evaluations (none for a B-spline).
-fn zero_speed_radius_stretch(curve: &BSplineCurve, end: usize, radius_tol: f64) -> Result<Option<f64>> {
+fn zero_speed_radius_stretch(
+    curve: &BSplineCurve,
+    end: usize,
+    radius_tol: f64,
+) -> Result<Option<f64>> {
     let ivl = curve.natural_interval();
     let param = if end == 0 { ivl.min() } else { ivl.max() };
     let pv = match curve.evaluate(param, 3, end == 0, false) {
@@ -437,7 +509,11 @@ fn zero_speed_radius_stretch(curve: &BSplineCurve, end: usize, radius_tol: f64) 
     if stretch.partial_cmp(&ivl.length()) != Some(std::cmp::Ordering::Less) {
         return Ok(None);
     }
-    let at_param = if end == 0 { param + stretch } else { param - stretch };
+    let at_param = if end == 0 {
+        param + stretch
+    } else {
+        param - stretch
+    };
     let at = match curve.evaluate(at_param, 2, true, false) {
         Ok(at) => at,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -461,7 +537,13 @@ fn zero_speed_radius_stretch(curve: &BSplineCurve, end: usize, radius_tol: f64) 
 /// on the given sides (the fork's `sm_FirstFundamentalForm`, as
 /// `topology::brep::validation::pointers` has it for WR-406); `None` where the surface
 /// cannot be evaluated.
-fn first_fundamental_form(k: &Kernel, surface: &Surface, uv: Point2, u_from_left: bool, v_from_left: bool) -> Result<Option<[f64; 3]>> {
+fn first_fundamental_form(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    u_from_left: bool,
+    v_from_left: bool,
+) -> Result<Option<[f64; 3]>> {
     match surface.evaluate_1st_derivatives(k, uv, u_from_left, v_from_left) {
         Ok((_, du, dv)) => Ok(Some([du.dot(du), du.dot(dv), dv.dot(dv)])),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
@@ -482,15 +564,23 @@ fn is_positive_definite(efg: [f64; 3]) -> bool {
 /// a singular point. `None` for a curve that is no UV trim of a face (`surface` `None`,
 /// a dimension other than 2), an unbounded one, or one whose surface has no metric at
 /// either point.
-fn trim_metric(k: &Kernel, trim: &BSplineCurve, bounded: bool, surface: Option<&Surface>, domain: &Extent1d) -> Result<Option<[f64; 3]>> {
+fn trim_metric(
+    k: &Kernel,
+    trim: &BSplineCurve,
+    bounded: bool,
+    surface: Option<&Surface>,
+    domain: &Extent1d,
+) -> Result<Option<[f64; 3]>> {
     let Some(surface) = surface.filter(|_| trim.dim == 2) else {
         return Ok(None);
     };
     if !bounded {
         return Ok(None);
     }
-    let form_at =
-        |uv: Point2| -> Result<Option<[f64; 3]>> { Ok(first_fundamental_form(k, surface, uv, true, true)?.filter(|efg| is_positive_definite(*efg))) };
+    let form_at = |uv: Point2| -> Result<Option<[f64; 3]>> {
+        Ok(first_fundamental_form(k, surface, uv, true, true)?
+            .filter(|efg| is_positive_definite(*efg)))
+    };
     let mut form = match trim.evaluate_point(domain.evaluate(0.5)) {
         Ok(mid) => form_at(Point2::new(mid.x, mid.y))?,
         Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -589,8 +679,21 @@ fn report(
 }
 
 /// `SM_ASSERT_BOOLEAN_REPORT`: [`report`] without tolerance and value.
-fn bool_report(list: &mut Option<&mut AssertArray>, key: ObjectKey, test_index: u64, passed: bool) -> Result<bool> {
-    report(list, key, test_index, passed, UNDEF_DOUBLE, UNDEF_DOUBLE, |_| {})
+fn bool_report(
+    list: &mut Option<&mut AssertArray>,
+    key: ObjectKey,
+    test_index: u64,
+    passed: bool,
+) -> Result<bool> {
+    report(
+        list,
+        key,
+        test_index,
+        passed,
+        UNDEF_DOUBLE,
+        UNDEF_DOUBLE,
+        |_| {},
+    )
 }
 
 impl BSplineCurve {
@@ -603,7 +706,12 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` for a closed curve (end points within `SM_EFF_ZERO`) or without a NURB;
     /// `InvalidInput` (`SM_ERR_INVALID_INPUT`) when the moved end points coincide.
-    pub fn create_by_scale_trans_rot(&self, start_vec: Vec3, end_vec: Vec3, rotation_deg: f64) -> Result<Self> {
+    pub fn create_by_scale_trans_rot(
+        &self,
+        start_vec: Vec3,
+        end_vec: Vec3,
+        rotation_deg: f64,
+    ) -> Result<Self> {
         let ivl = self.natural_interval();
         let start = self.evaluate_point(ivl.min())?;
         let end = self.evaluate_point(ivl.max())?;
@@ -620,7 +728,11 @@ impl BSplineCurve {
         let mut rot = Axis2Placement::default();
         rot.rotate_about_axis_at_point(rotation_deg * PI / 180.0, start2, rot_vec);
 
-        let form = if res.is_rational()? { ControlPointForm::EuclideanRational } else { ControlPointForm::NonRational };
+        let form = if res.is_rational()? {
+            ControlPointForm::EuclideanRational
+        } else {
+            ControlPointForm::NonRational
+        };
 
         // Now Let's go through and project each control point down onto
         // the line and use that to compute a transformation.
@@ -675,15 +787,24 @@ impl BSplineCurve {
         // pick tolerance
         let tolerance = if tol > 0.0 { tol } else { ZONE_TOL_3D };
         let pw = cur.cpts();
-        let cpt = |i: usize| pw.get(i).map(|&p| to_euclid(p)).ok_or_else(|| invalid(OP_POLE, "control point index out of range"));
+        let cpt = |i: usize| {
+            pw.get(i)
+                .map(|&p| to_euclid(p))
+                .ok_or_else(|| invalid(OP_POLE, "control point index out of range"))
+        };
 
         // for every knot span - seek sets of coincident control points
         let mut ii = 0usize;
         while ii + 1 < unique_knots.len() && !rtn {
-            knot_count += mults.get(ii).copied().ok_or_else(|| invalid(OP_POLE, "missing multiplicity"))?;
+            knot_count += mults
+                .get(ii)
+                .copied()
+                .ok_or_else(|| invalid(OP_POLE, "missing multiplicity"))?;
 
             // the 1st control point whose basis function is nonzero on the span
-            let cp_index = knot_count.checked_sub(1 + degree).ok_or_else(|| invalid(OP_POLE, "knot vector not clamped"))?;
+            let cp_index = knot_count
+                .checked_sub(1 + degree)
+                .ok_or_else(|| invalid(OP_POLE, "knot vector not clamped"))?;
             let pt = cpt(cp_index)?;
 
             let mut test = true;
@@ -712,7 +833,12 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` without a NURB or when an evaluation fails; `InvalidInput` for more
     /// than [`MAX_SEGMENT_SAMPLES`] samples.
-    pub fn is_segment_line(&self, interval: &Extent1d, sample_count: u64, tol: f64) -> Result<SegmentLine> {
+    pub fn is_segment_line(
+        &self,
+        interval: &Extent1d,
+        sample_count: u64,
+        tol: f64,
+    ) -> Result<SegmentLine> {
         if self.nurb.is_none() {
             return Err(SolidError::sm_err(OP_SEG));
         }
@@ -742,7 +868,10 @@ impl BSplineCurve {
         // When this curve is of type SmLine
         if self.is_kind_of(LINE_TYPE)? {
             // (SE(SM_ERR) only reports for a short chord)
-            return Ok(SegmentLine { is_line: true, line: Some((start_pt, chord)) });
+            return Ok(SegmentLine {
+                is_line: true,
+                line: Some((start_pt, chord)),
+            });
         }
 
         // Use no less than 3 points
@@ -751,7 +880,10 @@ impl BSplineCurve {
         }
         // (port bound: upstream samples any count, spinning for absurd ones)
         if sample_count > MAX_SEGMENT_SAMPLES {
-            return Err(SolidError::invalid_input(OP_SEG, "sample count above MAX_SEGMENT_SAMPLES"));
+            return Err(SolidError::invalid_input(
+                OP_SEG,
+                "sample count above MAX_SEGMENT_SAMPLES",
+            ));
         }
 
         // Evaluating the curve and its derivative in all internal points
@@ -767,18 +899,27 @@ impl BSplineCurve {
             if chord_short {
                 let di = (p0 - start_pt).length();
                 if di > tol {
-                    return Ok(SegmentLine { is_line: false, line: None });
+                    return Ok(SegmentLine {
+                        is_line: false,
+                        line: None,
+                    });
                 }
                 // DANGER: line, degenerating to a single point (SE(SM_ERR) only
                 // reports)
-                return Ok(SegmentLine { is_line: false, line: Some((start_pt, chord)) });
+                return Ok(SegmentLine {
+                    is_line: false,
+                    line: Some((start_pt, chord)),
+                });
             }
 
             // the chord is long now: check the distance between the curve point
             // and the assumed line
             let (dist, _) = line_point_distance(start_pt, chord, p0);
             if dist > tol {
-                return Ok(SegmentLine { is_line: false, line: None });
+                return Ok(SegmentLine {
+                    is_line: false,
+                    line: None,
+                });
             }
 
             let deriv_len = p1.length();
@@ -789,14 +930,20 @@ impl BSplineCurve {
                 let discr = sin_angle.abs() * chord_length / sample_count as f64;
                 // the derivative should not cause a large departure from the line
                 if discr > tol {
-                    return Ok(SegmentLine { is_line: false, line: None });
+                    return Ok(SegmentLine {
+                        is_line: false,
+                        line: None,
+                    });
                 }
             }
             i += 1;
         }
 
         // If we are here, it should be a line
-        Ok(SegmentLine { is_line: true, line: Some((start_pt, chord)) })
+        Ok(SegmentLine {
+            is_line: true,
+            line: Some((start_pt, chord)),
+        })
     }
 
     /// Control point `index` in `form` and its weight (`GetControlPoint`): through
@@ -812,7 +959,8 @@ impl BSplineCurve {
         let mut tmp = [0.0, 0.0, 1.0, 1.0];
         let vals = self.control_points_expert(form, index, index, 4)?;
         // the slots GetControlPointsExpert writes (the others keep their defaults)
-        let written = 2 + usize::from(self.dim > 2) + usize::from(form != ControlPointForm::NonRational);
+        let written =
+            2 + usize::from(self.dim > 2) + usize::from(form != ControlPointForm::NonRational);
         for (slot, v) in tmp.iter_mut().zip(&vals).take(written) {
             *slot = *v;
         }
@@ -838,7 +986,13 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` without a NURB, when an evaluation fails or for a non-unit normal
     /// (`smgu_PlanePointDistance`); `GetPolygon`'s errors.
-    pub fn is_on_plane(&self, plane_point: Point3, plane_normal: Vec3, tol: f64, interval: Option<&Extent1d>) -> Result<OnPlane> {
+    pub fn is_on_plane(
+        &self,
+        plane_point: Point3,
+        plane_normal: Vec3,
+        tol: f64,
+        interval: Option<&Extent1d>,
+    ) -> Result<OnPlane> {
         let iv = match interval {
             Some(i) => *i,
             None => self.natural_interval(),
@@ -861,7 +1015,10 @@ impl BSplineCurve {
 
         // low work - points not on plane
         if st_discr > tol || end_discr > tol || mid_discr > tol {
-            return Ok(OnPlane { on_plane: false, max_dist: None });
+            return Ok(OnPlane {
+                on_plane: false,
+                max_dist: None,
+            });
         }
 
         // get max of 3 sample point distances - good enough for lines
@@ -877,7 +1034,10 @@ impl BSplineCurve {
             }
         }
 
-        Ok(OnPlane { on_plane: max_dist < tol, max_dist: Some(max_dist) })
+        Ok(OnPlane {
+            on_plane: max_dist < tol,
+            max_dist: Some(max_dist),
+        })
     }
 
     /// Joins `other` onto this curve (`JoinWith`): this curve's end (`this_at_end`) to
@@ -890,7 +1050,14 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` for ends too far apart or when the join fails or without a NURB;
     /// [`SolidError::Unported`] from `IsLine`'s back-edges.
-    pub fn join_with(&mut self, k: &Kernel, this_at_end: bool, other: &mut Self, other_at_end: bool, gap_tolerance: Option<f64>) -> Result<()> {
+    pub fn join_with(
+        &mut self,
+        k: &Kernel,
+        this_at_end: bool,
+        other: &mut Self,
+        other_at_end: bool,
+        gap_tolerance: Option<f64>,
+    ) -> Result<()> {
         let ivl1 = self.natural_interval();
         let ivl2 = other.natural_interval();
         let end_this = f64::from(u8::from(this_at_end));
@@ -900,7 +1067,8 @@ impl BSplineCurve {
         let tol = if let Some(t) = gap_tolerance {
             t
         } else {
-            let length = approximate_length(k, self, &ivl1, 10)? + approximate_length(k, other, &ivl2, 10)?;
+            let length =
+                approximate_length(k, self, &ivl1, 10)? + approximate_length(k, other, &ivl2, 10)?;
             length * EFF_ZERO_SQRT * 1000.0
         };
 
@@ -929,8 +1097,11 @@ impl BSplineCurve {
                 // (upstream's `SM_CAST_NONNULL_PTR(SmLine, this)` branch extends an
                 // `SmLine`'s STEP interval; a `BSplineCurve` is never a line here, lines
                 // join through `crate::curve::line::Line::join_with`)
-                let new_line =
-                    if this_at_end { Self::create_line_segment(self.dim, pnt1b, pnt2b)? } else { Self::create_line_segment(self.dim, pnt2b, pnt1b)? };
+                let new_line = if this_at_end {
+                    Self::create_line_segment(self.dim, pnt1b, pnt2b)?
+                } else {
+                    Self::create_line_segment(self.dim, pnt2b, pnt1b)?
+                };
                 return self.set_from_gw_nurb(new_line.gw_nurb());
             }
         }
@@ -964,7 +1135,12 @@ impl BSplineCurve {
     /// # Errors
     ///
     /// `SM_ERR` without a NURB; those of `SmCurve::EvaluateContinuity`.
-    pub fn subdivide_at_discontinuity(&self, k: &Kernel, continuity_to_split: ContinuityType, continuity_angle_tol: f64) -> Result<Vec<Self>> {
+    pub fn subdivide_at_discontinuity(
+        &self,
+        k: &Kernel,
+        continuity_to_split: ContinuityType,
+        continuity_angle_tol: f64,
+    ) -> Result<Vec<Self>> {
         let mut resulting_curves = Vec::new();
 
         let (knots, _) = self.knots(None)?; // Unique knot vector
@@ -976,7 +1152,9 @@ impl BSplineCurve {
         }
 
         // init iter params
-        let mut start = *knots.first().ok_or_else(|| invalid(OP_SUBDIV, "no knots"))?;
+        let mut start = *knots
+            .first()
+            .ok_or_else(|| invalid(OP_SUBDIV, "no knots"))?;
 
         // for every unique interval (every unique knot but the first)
         for (ii, (&current, &cont)) in knots.iter().zip(&continuities).enumerate().skip(1) {
@@ -990,7 +1168,10 @@ impl BSplineCurve {
                 let mut trim = Extent1d::from_min_max(start, current);
                 // (status ignored; passed on with the opt-in `query_statuses_pass_on`,
                 // tangency-labs/smlib 8843967)
-                ignore_or_pass_on(copy.trim(k, &mut trim, TrimMode::Notify), k.fixes.query_statuses_pass_on)?;
+                ignore_or_pass_on(
+                    copy.trim(k, &mut trim, TrimMode::Notify),
+                    k.fixes.query_statuses_pass_on,
+                )?;
 
                 resulting_curves.push(copy);
 
@@ -1012,7 +1193,13 @@ impl BSplineCurve {
     /// [`SolidError::Unported`] when the intersection of the extended curves reaches
     /// an unported unit; `InvalidInput` when an
     /// end point cannot be compared (NaN) or an extension is missing (upstream crashes).
-    pub fn trim_gap(&mut self, k: &Kernel, other: &mut Self, fix: GapFix, d_min: f64) -> Result<bool> {
+    pub fn trim_gap(
+        &mut self,
+        k: &Kernel,
+        other: &mut Self,
+        fix: GapFix,
+        d_min: f64,
+    ) -> Result<bool> {
         // only close gap if less than dMin
         let d_min_sq = d_min * d_min;
 
@@ -1094,7 +1281,14 @@ impl BSplineCurve {
         };
 
         // intersect the extended curves
-        let solutions = global_curve_intersect(k, &curve0e, &curve0e.natural_interval(), &curve1e, &curve1e.natural_interval(), dmin * 5.0)?;
+        let solutions = global_curve_intersect(
+            k,
+            &curve0e,
+            &curve0e.natural_interval(),
+            &curve1e,
+            &curve1e.natural_interval(),
+            dmin * 5.0,
+        )?;
 
         // failure - the extended curves don't intersect
         if solutions.is_empty() {
@@ -1196,7 +1390,13 @@ impl BSplineCurve {
     ///
     /// Past the knot checks those of `SmCurve::GlobalPropertyAnalysis`. `k` gives the system zone tolerance of
     /// `SmTol::IsDegenerate(this)`.
-    pub fn assert_valid(&self, k: &Kernel, list: Option<&mut AssertArray>, level_given: bool, key: ObjectKey) -> Result<bool> {
+    pub fn assert_valid(
+        &self,
+        k: &Kernel,
+        list: Option<&mut AssertArray>,
+        level_given: bool,
+        key: ObjectKey,
+    ) -> Result<bool> {
         let is_degenerate = |tol: f64| self.is_degenerate(k, tol, None);
         self.assert_valid_with(
             k,
@@ -1286,7 +1486,11 @@ impl BSplineCurve {
         let mut rtn = true;
 
         // call the base class AssertValid
-        rtn &= if level_given { true } else { curve_assert_valid(self, list.as_deref_mut(), key)? };
+        rtn &= if level_given {
+            true
+        } else {
+            curve_assert_valid(self, list.as_deref_mut(), key)?
+        };
 
         // (MakeNurb cannot build a missing NURB for a plain B-spline)
 
@@ -1300,7 +1504,12 @@ impl BSplineCurve {
         // Check knot vector
         let (knots, mults) = self.knots(None)?;
         let num_knots = knots.len();
-        let mult = |i: usize| mults.get(i).copied().ok_or_else(|| invalid(OP_ASSERT, "missing multiplicity"));
+        let mult = |i: usize| {
+            mults
+                .get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP_ASSERT, "missing multiplicity"))
+        };
 
         /*  1 */
         // check end knots for expected multiplicity count == Degree + 1
@@ -1335,7 +1544,11 @@ impl BSplineCurve {
         // check for coincident end control points when the curve is not degenerate
         let degenerate = tol_is_degenerate(k, ovr.is_degenerate)?;
         let pw = cur.cpts();
-        let cpt = |i: usize| pw.get(i).copied().ok_or_else(|| invalid(OP_ASSERT, "control point index out of range"));
+        let cpt = |i: usize| {
+            pw.get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP_ASSERT, "control point index out of range"))
+        };
         if !degenerate {
             // for now - allow endPair ControlPoint coincidence, but output a warning
 
@@ -1347,11 +1560,20 @@ impl BSplineCurve {
             // not upstream (WR-668, opt-in): not at a zero-speed tangent end, whose first
             // two control points coincide by construction (the fork's ecf1963)
             if is_zero_to_tol(start_cpt_dist, start_scaled_zero)
-                && !(k.fixes.curve_check_zero_speed_tangent_end && is_zero_speed_tangent_end(self, 0, start_scaled_zero, ovr.edge_ends)?)
+                && !(k.fixes.curve_check_zero_speed_tangent_end
+                    && is_zero_speed_tangent_end(self, 0, start_scaled_zero, ovr.edge_ends)?)
             {
                 /*  3 */
                 let ok = !is_zero_to_tol(start_cpt_dist, start_scaled_zero);
-                rtn &= report(&mut list, key, 3, ok, start_scaled_zero, start_cpt_dist, |_| {})?;
+                rtn &= report(
+                    &mut list,
+                    key,
+                    3,
+                    ok,
+                    start_scaled_zero,
+                    start_cpt_dist,
+                    |_| {},
+                )?;
             }
 
             // check for end ControlPoint coincidence
@@ -1362,7 +1584,15 @@ impl BSplineCurve {
             if is_zero_to_tol(end_cpt_dist, end_scaled_zero) {
                 // (upstream tests and reports the start pair's values here)
                 let ok = !is_zero_to_tol(start_cpt_dist, start_scaled_zero);
-                rtn &= report(&mut list, key, 4, ok, start_scaled_zero, start_cpt_dist, |_| {})?;
+                rtn &= report(
+                    &mut list,
+                    key,
+                    4,
+                    ok,
+                    start_scaled_zero,
+                    start_cpt_dist,
+                    |_| {},
+                )?;
             }
         }
 
@@ -1476,11 +1706,26 @@ impl BSplineCurve {
             // `query_statuses_pass_on`, an unsized curve fails test 11/12 and skips
             // the derivative and radius analyses, tangency-labs/smlib 8843967)
             let domain = self.natural_interval();
-            let bbox_opt = ignored(self.calculate_bounding_box(&domain, BoundingBoxRequest { normal: true, pseudo: false, polar: false }))?
-                .and_then(|b| b.normal);
+            let bbox_opt = ignored(self.calculate_bounding_box(
+                &domain,
+                BoundingBoxRequest {
+                    normal: true,
+                    pseudo: false,
+                    polar: false,
+                },
+            ))?
+            .and_then(|b| b.normal);
             let (sized, size_xyz) = if k.fixes.query_statuses_pass_on {
                 let ok = bbox_opt.is_some();
-                rtn &= report(&mut list, key, if dim == 2 { 11 } else { 12 }, ok, UNDEF_DOUBLE, UNDEF_DOUBLE, |_| {})?;
+                rtn &= report(
+                    &mut list,
+                    key,
+                    if dim == 2 { 11 } else { 12 },
+                    ok,
+                    UNDEF_DOUBLE,
+                    UNDEF_DOUBLE,
+                    |_| {},
+                )?;
                 (ok, bbox_opt.map_or(0.0, |b| b.size().length()))
             } else {
                 (true, bbox_opt.unwrap_or_default().size().length())
@@ -1489,8 +1734,16 @@ impl BSplineCurve {
 
             // finite curves: proportional to the average curve speed; else absolute
             let bounded = ovr.bounded;
-            let tol = if bounded { (size_xyz / size_t) / 10000.0 } else { 1e-03 };
-            let min_sep = if bounded { size_xyz / max2(20., size_t) } else { 5.0 };
+            let tol = if bounded {
+                (size_xyz / size_t) / 10000.0
+            } else {
+                1e-03
+            };
+            let min_sep = if bounded {
+                size_xyz / max2(20., size_t)
+            } else {
+                5.0
+            };
 
             // Not upstream (#2568): where the curve's speed is bounded above the tolerance
             // the search cannot report, and is not run (`analysis`; off without
@@ -1502,9 +1755,23 @@ impl BSplineCurve {
             let solutions = if sized && speed_clear {
                 Vec::new()
             } else if sized {
-                let (first_derivs_ok, sols) = global_property_analysis(k, self, &domain, CurveProperty::MinimizeFirstDerivative, min_sep)?;
+                let (first_derivs_ok, sols) = global_property_analysis(
+                    k,
+                    self,
+                    &domain,
+                    CurveProperty::MinimizeFirstDerivative,
+                    min_sep,
+                )?;
                 if k.fixes.query_statuses_pass_on {
-                    rtn &= report(&mut list, key, if dim == 2 { 11 } else { 12 }, first_derivs_ok, tol, UNDEF_DOUBLE, |_| {})?;
+                    rtn &= report(
+                        &mut list,
+                        key,
+                        if dim == 2 { 11 } else { 12 },
+                        first_derivs_ok,
+                        tol,
+                        UNDEF_DOUBLE,
+                        |_| {},
+                    )?;
                 }
                 sols
             } else {
@@ -1518,7 +1785,10 @@ impl BSplineCurve {
                 let param = start.param(0)?;
 
                 // skip solutions on the natural boundary ends - they are not a problem
-                if domain.is_value_on_boundary(param, EFF_ZERO * (1.0 + domain.length())).0 {
+                if domain
+                    .is_value_on_boundary(param, EFF_ZERO * (1.0 + domain.length()))
+                    .0
+                {
                     continue;
                 }
 
@@ -1564,8 +1834,15 @@ impl BSplineCurve {
                 if let Some(l) = trim_metric(k, self, bounded, ovr.trim_surface, &domain)? {
                     mapped = mapped_trim(self, l);
                     let mapped_box = match mapped.as_ref() {
-                        Some(m) => ignored(m.calculate_bounding_box(&domain, BoundingBoxRequest { normal: true, pseudo: false, polar: false }))?
-                            .and_then(|b| b.normal),
+                        Some(m) => ignored(m.calculate_bounding_box(
+                            &domain,
+                            BoundingBoxRequest {
+                                normal: true,
+                                pseudo: false,
+                                polar: false,
+                            },
+                        ))?
+                        .and_then(|b| b.normal),
                         None => None,
                     };
                     radius_sized = mapped_box.is_some();
@@ -1597,10 +1874,24 @@ impl BSplineCurve {
                 radii = true;
                 Vec::new()
             } else if radius_sized {
-                let (radii_ok, sols) = global_property_analysis(k, copy_curve, &domain, CurveProperty::MinimizeRadiusOfCurvature, radius_sep)?;
+                let (radii_ok, sols) = global_property_analysis(
+                    k,
+                    copy_curve,
+                    &domain,
+                    CurveProperty::MinimizeRadiusOfCurvature,
+                    radius_sep,
+                )?;
                 if k.fixes.query_statuses_pass_on {
                     radii = radii_ok;
-                    rtn &= report(&mut list, key, if dim == 2 { 13 } else { 14 }, radii, radius_tol, UNDEF_DOUBLE, |_| {})?;
+                    rtn &= report(
+                        &mut list,
+                        key,
+                        if dim == 2 { 13 } else { 14 },
+                        radii,
+                        radius_tol,
+                        UNDEF_DOUBLE,
+                        |_| {},
+                    )?;
                     if radii {
                         sols
                     } else {
@@ -1640,7 +1931,8 @@ impl BSplineCurve {
                 first = None;
                 for s in &solutions {
                     let p = s.param(0)?;
-                    let growth = (p - domain.min()).abs() <= stretch[0] || (p - domain.max()).abs() <= stretch[1];
+                    let growth = (p - domain.min()).abs() <= stretch[0]
+                        || (p - domain.max()).abs() <= stretch[1];
                     if !(s.solution_value < radius_tol && growth) {
                         first = Some(s);
                         break;
@@ -1687,8 +1979,19 @@ impl BSplineCurve {
                 pole_curve = mapped_trim(self, l);
             }
         }
-        let has_internal_pole = pole_curve.as_ref().unwrap_or(self).has_internal_pole(k, pole_tol)?;
-        rtn &= report(&mut list, key, 15, !has_internal_pole, pole_tol, UNDEF_DOUBLE, |_| {})?;
+        let has_internal_pole = pole_curve
+            .as_ref()
+            .unwrap_or(self)
+            .has_internal_pole(k, pole_tol)?;
+        rtn &= report(
+            &mut list,
+            key,
+            15,
+            !has_internal_pole,
+            pole_tol,
+            UNDEF_DOUBLE,
+            |_| {},
+        )?;
 
         Ok(rtn)
     }
@@ -1704,7 +2007,12 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` without a NURB (upstream makes one or dereferences `NULL`; a plain
     /// B-spline cannot make one); those of [`BSplineCurve::polygon`].
-    pub fn assert_no_periodic_jump(&self, surface_closed_u: bool, surface_closed_v: bool, surface_uv_domain: &Extent2d) -> Result<bool> {
+    pub fn assert_no_periodic_jump(
+        &self,
+        surface_closed_u: bool,
+        surface_closed_v: bool,
+        surface_uv_domain: &Extent2d,
+    ) -> Result<bool> {
         // return value
         let mut rtn = true;
 
@@ -1758,7 +2066,12 @@ impl BSplineCurve {
 ///
 /// [`SolidError::InvalidInput`] for a curve that is not an `SmBSplineCurve` (upstream's
 /// UV trim curves always are); those of [`BSplineCurve::assert_no_periodic_jump`].
-pub fn assert_no_periodic_jump_of(curve: &Curve, surface_closed_u: bool, surface_closed_v: bool, surface_uv_domain: &Extent2d) -> Result<bool> {
+pub fn assert_no_periodic_jump_of(
+    curve: &Curve,
+    surface_closed_u: bool,
+    surface_closed_v: bool,
+    surface_uv_domain: &Extent2d,
+) -> Result<bool> {
     use crate::curve::curve::p2::CurveKind;
     let base = match curve.kind() {
         CurveKind::BSpline(c) => std::borrow::Cow::Borrowed(c),
@@ -1766,7 +2079,12 @@ pub fn assert_no_periodic_jump_of(curve: &Curve, surface_closed_u: bool, surface
         CurveKind::Ellipse(c) => std::borrow::Cow::Borrowed(c.base()),
         CurveKind::Parabola(c) => std::borrow::Cow::Borrowed(c.base()),
         CurveKind::Hyperbola(c) => std::borrow::Cow::Borrowed(c.base()),
-        _ => return Err(SolidError::invalid_input("nurbs::b_spline_curve::p3::assert_no_periodic_jump", "the curve is not an SmBSplineCurve")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                "nurbs::b_spline_curve::p3::assert_no_periodic_jump",
+                "the curve is not an SmBSplineCurve",
+            ))
+        }
     };
     base.assert_no_periodic_jump(surface_closed_u, surface_closed_v, surface_uv_domain)
 }
@@ -1789,7 +2107,16 @@ mod tests {
     }
 
     fn quad() -> BSplineCurve {
-        curve(2, &[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 2.0, 0.0], [4.0, 0.0, 0.0]], &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0])
+        curve(
+            2,
+            &[
+                [0.0, 0.0, 0.0],
+                [1.0, 2.0, 0.0],
+                [3.0, 2.0, 0.0],
+                [4.0, 0.0, 0.0],
+            ],
+            &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+        )
     }
 
     #[test]
@@ -1798,7 +2125,9 @@ mod tests {
         let (p, w) = c.control_point(ControlPointForm::NonRational, 1).unwrap();
         assert_eq!(p, Vec3::new(1.0, 2.0, 0.0));
         assert_eq!(w, 1.0);
-        let (p, w) = c.control_point(ControlPointForm::EuclideanRational, 3).unwrap();
+        let (p, w) = c
+            .control_point(ControlPointForm::EuclideanRational, 3)
+            .unwrap();
         assert_eq!(p, Vec3::new(4.0, 0.0, 0.0));
         assert_eq!(w, 1.0);
         assert!(c.control_point(ControlPointForm::NonRational, 9).is_err());
@@ -1807,7 +2136,9 @@ mod tests {
     #[test]
     fn scale_trans_rot_moves_ends() {
         let c = quad();
-        let r = c.create_by_scale_trans_rot(Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0), 0.0).unwrap();
+        let r = c
+            .create_by_scale_trans_rot(Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0), 0.0)
+            .unwrap();
         let (p, _) = r.control_point(ControlPointForm::NonRational, 0).unwrap();
         assert_eq!(p, Vec3::new(0.0, 0.0, 1.0));
         let (p, _) = r.control_point(ControlPointForm::NonRational, 3).unwrap();
@@ -1818,7 +2149,9 @@ mod tests {
     fn on_plane_and_off_plane() {
         let c = quad();
         let z = Vec3::new(0.0, 0.0, 1.0);
-        let on = c.is_on_plane(Vec3::new(0.0, 0.0, 5.0), z, 1e-6, None).unwrap();
+        let on = c
+            .is_on_plane(Vec3::new(0.0, 0.0, 5.0), z, 1e-6, None)
+            .unwrap();
         assert!(!on.on_plane);
         assert_eq!(on.max_dist, None);
         // on the plane the SmLine test is reached (false for a plain B-spline)
@@ -1836,18 +2169,37 @@ mod tests {
         let off = Kernel::default();
         let mut a = BSplineCurve::new(3);
         assert!(a.evaluate_point(0.0).is_err());
-        let mut b = curve(1, &[[0.0, 0.0, 0.0], [1.0, 1.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
-        assert!(a.clone().trim_gap(&off, &mut b.clone(), GapFix::Both, 0.1).unwrap());
+        let mut b = curve(
+            1,
+            &[[0.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
+        assert!(a
+            .clone()
+            .trim_gap(&off, &mut b.clone(), GapFix::Both, 0.1)
+            .unwrap());
         assert!(!a.trim_gap(&on, &mut b, GapFix::Both, 0.1).unwrap());
     }
 
     #[test]
     fn trim_gap_early_exits() {
         let k = Kernel::default();
-        let mut a = curve(1, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
-        let mut b = curve(1, &[[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+        let mut a = curve(
+            1,
+            &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
+        let mut b = curve(
+            1,
+            &[[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
         assert!(a.trim_gap(&k, &mut b, GapFix::Both, 0.1).unwrap());
-        let mut c = curve(1, &[[3.0, 0.0, 0.0], [4.0, 1.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+        let mut c = curve(
+            1,
+            &[[3.0, 0.0, 0.0], [4.0, 1.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
         assert!(!a.trim_gap(&k, &mut c, GapFix::Both, 0.1).unwrap());
     }
 
@@ -1855,7 +2207,11 @@ mod tests {
     fn join_with_gap_too_large() {
         let k = &Kernel::default();
         let mut a = quad();
-        let mut b = curve(1, &[[9.0, 0.0, 0.0], [10.0, 0.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+        let mut b = curve(
+            1,
+            &[[9.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
         assert!(a.join_with(k, true, &mut b, false, Some(0.01)).is_err());
     }
 
@@ -1863,22 +2219,48 @@ mod tests {
     fn join_with_curves() {
         let k = &Kernel::default();
         // two lines at an angle: joined by CreateByJoining
-        let mut a = curve(1, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
-        let mut b = curve(1, &[[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+        let mut a = curve(
+            1,
+            &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
+        let mut b = curve(
+            1,
+            &[[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
         a.join_with(k, true, &mut b, false, Some(0.01)).unwrap();
         let e = a.ends().unwrap();
         assert_eq!(e.start, Vec3::new(0.0, 0.0, 0.0));
         assert_eq!(e.end, Vec3::new(1.0, 1.0, 0.0));
         // collinear lines reach the SmLine test (false for plain B-splines)
-        let mut c = curve(1, &[[1.0, 1.0, 0.0], [1.0, 2.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+        let mut c = curve(
+            1,
+            &[[1.0, 1.0, 0.0], [1.0, 2.0, 0.0]],
+            &[0.0, 0.0, 1.0, 1.0],
+        );
         let r = b.join_with(k, true, &mut c, false, Some(0.01));
-        assert!(!matches!(r, Err(SolidError::Unported { unit: "curve.curve_p2", .. })));
+        assert!(!matches!(
+            r,
+            Err(SolidError::Unported {
+                unit: "curve.curve_p2",
+                ..
+            })
+        ));
     }
 
     // C(t) = (width * (t - 1/2), (t - 1/2)^2, 0), with minimum
     // curvature radius width^2 / 2 at t = 1/2 and nonzero speed width.
     fn curvature_test_parabola(dim: u64, width: f64) -> BSplineCurve {
-        let mut c = curve(2, &[[-width / 2.0, 0.25, 0.0], [0.0, -0.25, 0.0], [width / 2.0, 0.25, 0.0]], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        let mut c = curve(
+            2,
+            &[
+                [-width / 2.0, 0.25, 0.0],
+                [0.0, -0.25, 0.0],
+                [width / 2.0, 0.25, 0.0],
+            ],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        );
         c.dim = dim;
         c
     }
@@ -1892,11 +2274,24 @@ mod tests {
             let c = curvature_test_parabola(dim, width);
             for level_given in [true, false] {
                 let mut default_list = AssertArray::new();
-                assert!(c.assert_valid(&Kernel::default(), Some(&mut default_list), level_given, ObjectKey(42)).unwrap());
+                assert!(c
+                    .assert_valid(
+                        &Kernel::default(),
+                        Some(&mut default_list),
+                        level_given,
+                        ObjectKey(42)
+                    )
+                    .unwrap());
                 assert!(default_list.is_empty(), "{default_list:?}");
                 let mut list = AssertArray::new();
-                assert!(!c.assert_valid(&k, Some(&mut list), level_given, ObjectKey(42)).unwrap());
-                let reports: Vec<_> = list.reports().iter().filter(|r| r.test_index == test_index).collect();
+                assert!(!c
+                    .assert_valid(&k, Some(&mut list), level_given, ObjectKey(42))
+                    .unwrap());
+                let reports: Vec<_> = list
+                    .reports()
+                    .iter()
+                    .filter(|r| r.test_index == test_index)
+                    .collect();
                 assert_eq!(reports.len(), 1);
                 let report = reports[0];
                 let radius = width * width / 2.0;
@@ -1918,11 +2313,19 @@ mod tests {
         for dim in [2, 3] {
             let c = curvature_test_parabola(dim, 0.02);
             let mut list = AssertArray::new();
-            assert!(c.assert_valid(&k, Some(&mut list), true, ObjectKey(1)).unwrap());
+            assert!(c
+                .assert_valid(&k, Some(&mut list), true, ObjectKey(1))
+                .unwrap());
             assert!(list.is_empty());
-            let mut line = curve(1, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], &[0.0, 0.0, 1.0, 1.0]);
+            let mut line = curve(
+                1,
+                &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+                &[0.0, 0.0, 1.0, 1.0],
+            );
             line.dim = dim;
-            assert!(line.assert_valid(&k, Some(&mut list), true, ObjectKey(1)).unwrap());
+            assert!(line
+                .assert_valid(&k, Some(&mut list), true, ObjectKey(1))
+                .unwrap());
             assert!(list.is_empty());
         }
     }
@@ -1935,11 +2338,21 @@ mod tests {
         // is infinite on the straight span and at least 1/2 on the bend.
         let c = curve(
             2,
-            &[[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 1.0, 0.0]],
+            &[
+                [0.0, 0.0, 0.0],
+                [0.5, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.5, 0.0, 0.0],
+                [2.0, 1.0, 0.0],
+            ],
             &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
         );
         let mut list = AssertArray::new();
-        assert!(c.assert_valid(&k, Some(&mut list), true, ObjectKey(1)).unwrap(), "{list:?}");
+        assert!(
+            c.assert_valid(&k, Some(&mut list), true, ObjectKey(1))
+                .unwrap(),
+            "{list:?}"
+        );
         assert!(list.is_empty());
     }
 
@@ -1954,14 +2367,18 @@ mod tests {
         cur.knots_mut().copy_from_slice(&[0.0, 0.5, 0.7, 1.0, 1.0]);
         let c = BSplineCurve::from_nurb(cur, 3, true);
         let mut list = AssertArray::new();
-        let ok = c.assert_valid(&k, Some(&mut list), true, ObjectKey(7)).unwrap();
+        let ok = c
+            .assert_valid(&k, Some(&mut list), true, ObjectKey(7))
+            .unwrap();
         assert!(!ok);
         assert_eq!(list.len(), 1);
         assert_eq!(list.get(0).map(|r| r.test_index), Some(1));
         // no NURB: test 0
         let e = BSplineCurve::new(3);
         let mut list = AssertArray::new();
-        assert!(!e.assert_valid(&k, Some(&mut list), true, ObjectKey(1)).unwrap());
+        assert!(!e
+            .assert_valid(&k, Some(&mut list), true, ObjectKey(1))
+            .unwrap());
         assert_eq!(list.get(0).map(|r| r.test_index), Some(0));
         // the base checks pass (no owner); test 0 still fails
         assert!(!e.assert_valid(&k, None, false, ObjectKey(1)).unwrap());
@@ -1975,11 +2392,19 @@ mod tests {
     fn issue_475_min_radius_of_curvature_test() {
         let mut k = Kernel::default();
         let h = 1000.0;
-        let c = curve(2, &[[-1.0, 0.0, 0.0], [0.0, h, 0.0], [1.0, 0.0, 0.0]], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        let c = curve(
+            2,
+            &[[-1.0, 0.0, 0.0], [0.0, h, 0.0], [1.0, 0.0, 0.0]],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        );
         let tests = |k: &Kernel| {
             let mut list = AssertArray::new();
-            let ok = c.assert_valid(k, Some(&mut list), true, ObjectKey(3)).unwrap();
-            let idx: Vec<_> = (0..list.len()).filter_map(|i| list.get(i).map(|r| r.test_index)).collect();
+            let ok = c
+                .assert_valid(k, Some(&mut list), true, ObjectKey(3))
+                .unwrap();
+            let idx: Vec<_> = (0..list.len())
+                .filter_map(|i| list.get(i).map(|r| r.test_index))
+                .collect();
             (ok, idx)
         };
         let (_, idx) = tests(&k);
@@ -1992,8 +2417,14 @@ mod tests {
     #[test]
     fn subdivide_single_span() {
         let k = Kernel::default();
-        let c = curve(2, &[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 2.0, 0.0]], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-        let parts = c.subdivide_at_discontinuity(&k, ContinuityType::C0, 1.0).unwrap();
+        let c = curve(
+            2,
+            &[[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 2.0, 0.0]],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        );
+        let parts = c
+            .subdivide_at_discontinuity(&k, ContinuityType::C0, 1.0)
+            .unwrap();
         assert_eq!(parts.len(), 1);
     }
 
@@ -2001,17 +2432,31 @@ mod tests {
     fn segment_line_sample_count_is_bounded() {
         // fuzz regression (nurbs.b_spline_curve_p3 fuzz00318): i64::MAX samples on a
         // straight curve ran for hours
-        let c = curve(2, &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]], &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]);
+        let c = curve(
+            2,
+            &[
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [2.0, 0.0, 0.0],
+                [3.0, 0.0, 0.0],
+            ],
+            &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+        );
         let ivl = Extent1d::from_min_max(0.0, 1.0);
         assert!(c.is_segment_line(&ivl, 10, 1e-6).unwrap().is_line);
         assert!(c.is_segment_line(&ivl, u64::MAX, 1e-6).is_err());
-        assert!(c.is_segment_line(&ivl, MAX_SEGMENT_SAMPLES + 1, 1e-6).is_err());
+        assert!(c
+            .is_segment_line(&ivl, MAX_SEGMENT_SAMPLES + 1, 1e-6)
+            .is_err());
     }
 
     /// The exact rational trim of a circle of radius `r` about `(cx, cy)` on a plane
     /// spanning `sx` x `sy` over `[0,1]^2`, and that plane: in (u, v) an ellipse
     /// `sy / sx` times as wide as it is long.
-    fn circle_trim_on_plane((cx, cy, r): (f64, f64, f64), (sx, sy): (f64, f64)) -> (BSplineCurve, Surface) {
+    fn circle_trim_on_plane(
+        (cx, cy, r): (f64, f64, f64),
+        (sx, sy): (f64, f64),
+    ) -> (BSplineCurve, Surface) {
         use crate::nurbs::b_spline_curve::p1::{BSplineCurveForm, CanonicalData, KnotType};
         use crate::nurbs::b_spline_surface::BSplineSurface;
         let s = 2.0_f64.sqrt();
@@ -2019,7 +2464,11 @@ mod tests {
             .map(|i| {
                 let t = f64::from(i) * PI / 4.0;
                 let scale = if i % 2 == 1 { s } else { 1.0 };
-                Vec3::new((cx + scale * r * t.cos()) / sx, (cy + scale * r * t.sin()) / sy, 0.0)
+                Vec3::new(
+                    (cx + scale * r * t.cos()) / sx,
+                    (cy + scale * r * t.sin()) / sy,
+                    0.0,
+                )
             })
             .collect();
         let w = 0.5_f64.sqrt();
@@ -2050,8 +2499,11 @@ mod tests {
     /// The failed test indices of `trim`'s `AssertValid` on `surface`.
     fn failed_tests(k: &Kernel, trim: &BSplineCurve, surface: Option<&Surface>) -> Vec<u64> {
         let mut list = AssertArray::new();
-        trim.assert_valid_on(k, Some(&mut list), true, ObjectKey(5), surface).unwrap();
-        (0..list.len()).filter_map(|i| list.get(i).map(|r| r.test_index)).collect()
+        trim.assert_valid_on(k, Some(&mut list), true, ObjectKey(5), surface)
+            .unwrap();
+        (0..list.len())
+            .filter_map(|i| list.get(i).map(|r| r.test_index))
+            .collect()
     }
 
     /// WR-560 (fork tangency-labs/smlib b4f8c57, #891 item 2): the exact trim of a r 1
@@ -2098,21 +2550,49 @@ mod tests {
     /// that knot, `r(a) ~ 6.7e-5`, below the tolerance `|box| / 10000 = 1.4e-4`.
     fn zero_speed_end_curve() -> BSplineCurve {
         let a = 5e-5;
-        let p = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0 / 3.0, 0.0, 0.0], [1.0, 1.0, 0.0]];
-        let lerp = |x: [f64; 3], y: [f64; 3]| [(1.0 - a) * x[0] + a * y[0], (1.0 - a) * x[1] + a * y[1], 0.0];
-        curve(3, &[p[0], lerp(p[0], p[1]), lerp(p[1], p[2]), lerp(p[2], p[3]), p[3]], &[0.0, 0.0, 0.0, 0.0, a, 1.0, 1.0, 1.0, 1.0])
+        let p = [
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [1.0 / 3.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+        ];
+        let lerp = |x: [f64; 3], y: [f64; 3]| {
+            [
+                (1.0 - a) * x[0] + a * y[0],
+                (1.0 - a) * x[1] + a * y[1],
+                0.0,
+            ]
+        };
+        curve(
+            3,
+            &[
+                p[0],
+                lerp(p[0], p[1]),
+                lerp(p[1], p[2]),
+                lerp(p[2], p[3]),
+                p[3],
+            ],
+            &[0.0, 0.0, 0.0, 0.0, a, 1.0, 1.0, 1.0, 1.0],
+        )
     }
 
     /// Both ends of an edge over `interval` with its faces tangent there or not.
     fn ends(interval: (f64, f64), faces_tangent: bool) -> EdgeEnds {
-        EdgeEnds { interval: Extent1d::from_raw(interval.0, interval.1), faces_tangent: [Ok(faces_tangent), Ok(faces_tangent)] }
+        EdgeEnds {
+            interval: Extent1d::from_raw(interval.0, interval.1),
+            faces_tangent: [Ok(faces_tangent), Ok(faces_tangent)],
+        }
     }
 
     /// The tests [`BSplineCurve::assert_valid_on_edge`] reports for `c` on `edge`.
     fn edge_failed_tests(k: &Kernel, c: &BSplineCurve, edge: Option<&EdgeEnds>) -> Vec<u64> {
         let mut list = AssertArray::new();
-        let ok = c.assert_valid_on_edge(k, Some(&mut list), true, ObjectKey(7), None, edge).unwrap();
-        let idx: Vec<u64> = (0..list.len()).filter_map(|i| list.get(i).map(|r| r.test_index)).collect();
+        let ok = c
+            .assert_valid_on_edge(k, Some(&mut list), true, ObjectKey(7), None, edge)
+            .unwrap();
+        let idx: Vec<u64> = (0..list.len())
+            .filter_map(|i| list.get(i).map(|r| r.test_index))
+            .collect();
         assert_eq!(ok, idx.is_empty(), "{idx:?}");
         idx
     }
@@ -2143,9 +2623,18 @@ mod tests {
         // an unported face evaluation is passed on when the end is consulted
         let unported = EdgeEnds {
             interval: Extent1d::from_raw(0.0, 1.0),
-            faces_tangent: [Err(SolidError::Unported { upstream: "SmSurface::EvaluateNormal", unit: "test" }), Ok(true)],
+            faces_tangent: [
+                Err(SolidError::Unported {
+                    upstream: "SmSurface::EvaluateNormal",
+                    unit: "test",
+                }),
+                Ok(true),
+            ],
         };
-        assert!(c.assert_valid_on_edge(&k, None, true, ObjectKey(7), None, Some(&unported)).unwrap_err().is_unported());
+        assert!(c
+            .assert_valid_on_edge(&k, None, true, ObjectKey(7), None, Some(&unported))
+            .unwrap_err()
+            .is_unported());
     }
 
     #[test]
@@ -2170,7 +2659,10 @@ mod tests {
         k.fixes.bspline_check_min_radius = true;
         let tangent = ends((0.0, 1.0), true);
         for c in [zero_speed_end_curve(), quad()] {
-            assert_eq!(edge_failed_tests(&k, &c, Some(&tangent)), edge_failed_tests(&k, &c, None));
+            assert_eq!(
+                edge_failed_tests(&k, &c, Some(&tangent)),
+                edge_failed_tests(&k, &c, None)
+            );
         }
     }
 
@@ -2225,7 +2717,13 @@ mod tests {
     fn wr_668_coincident_points_without_curvature_stay_a_fault() {
         let c = curve(
             4,
-            &[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            &[
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+            ],
             &[0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
         );
         let tangent = ends((0.0, 1.0), true);
@@ -2270,7 +2768,9 @@ mod tests {
         // `-1e-12` and `-1e-26` merge into knot 1 (spans ~1.0 and ~1e-12 both evaluate),
         // while `1e-26` x2 forms knot 2 (`|-1e-12 - 1e-26| > 1e-12`) whose lower span
         // `[-1e-26, 1e-26]` has width `2e-26 <= 1e-24`.
-        let lower_knots = [-1.0, -1.0, -1.0, -1e-12, -1e-26, 1e-26, 1e-26, 1.0, 1.0, 1.0];
+        let lower_knots = [
+            -1.0, -1.0, -1.0, -1e-12, -1e-26, 1e-26, 1e-26, 1.0, 1.0, 1.0,
+        ];
 
         for (knots, expected_param) in [(&upper_knots[..], 0.0), (&lower_knots[..], 1e-26)] {
             let n_cpts = knots.len() - 3;
@@ -2279,7 +2779,9 @@ mod tests {
             for (dim, expected_test) in [(2_u64, 5_u64), (3, 6)] {
                 let c = borrowed(dim, 2, &pts, knots);
                 let mut list_off = AssertArray::new();
-                assert!(!c.assert_valid(&off, Some(&mut list_off), true, ObjectKey(1)).unwrap());
+                assert!(!c
+                    .assert_valid(&off, Some(&mut list_off), true, ObjectKey(1))
+                    .unwrap());
                 assert_eq!(list_off.len(), 1, "{list_off:?}");
                 let r_off = list_off.get(0).unwrap();
                 assert_eq!(r_off.test_index, expected_test);
@@ -2287,7 +2789,9 @@ mod tests {
                 assert_ne!(r_off.value, UNDEF_DOUBLE);
 
                 let mut list_on = AssertArray::new();
-                assert!(!c.assert_valid(&on, Some(&mut list_on), true, ObjectKey(1)).unwrap());
+                assert!(!c
+                    .assert_valid(&on, Some(&mut list_on), true, ObjectKey(1))
+                    .unwrap());
                 assert_eq!(list_on.len(), 1, "{list_on:?}");
                 let r_on = list_on.get(0).unwrap();
                 assert_eq!(r_on.test_index, expected_test);
@@ -2324,11 +2828,15 @@ mod tests {
             let c = BSplineCurve::from_nurb(cur, dim, true);
 
             let mut list_off = AssertArray::new();
-            assert!(c.assert_valid(&off, Some(&mut list_off), true, ObjectKey(9)).unwrap());
+            assert!(c
+                .assert_valid(&off, Some(&mut list_off), true, ObjectKey(9))
+                .unwrap());
             assert!(list_off.is_empty(), "{list_off:?}");
 
             let mut list_on = AssertArray::new();
-            assert!(!c.assert_valid(&on, Some(&mut list_on), true, ObjectKey(9)).unwrap());
+            assert!(!c
+                .assert_valid(&on, Some(&mut list_on), true, ObjectKey(9))
+                .unwrap());
             let indices: Vec<u64> = list_on.reports().iter().map(|r| r.test_index).collect();
             assert_eq!(indices, expected, "{list_on:?}");
             for r in list_on.reports() {

@@ -20,7 +20,10 @@
 
 use super::arena_pair::{self, ArenaPair, H};
 use super::notification_keys::{ManifoldNotificationKeys, NotificationKeys};
-use super::{manifold_boolean, BooleanKernels, FixedGaps, MadeFaceuse, ManifoldIntersector, ManifoldState, MergeEntity};
+use super::{
+    manifold_boolean, BooleanKernels, FixedGaps, MadeFaceuse, ManifoldIntersector, ManifoldState,
+    MergeEntity,
+};
 use crate::boolean::merge::p1::{self, MergeState};
 use crate::boolean::merge::p2::{self, MergeContext, MergeOperand, TopologyCopy};
 use crate::boolean::merge::p5;
@@ -46,7 +49,9 @@ use std::collections::{BTreeMap, BTreeSet};
 const OP: &str = "boolean::merge::p4::kernel_adapter";
 
 fn key(namespace: u32, other: bool, kind: u64, index: u32) -> ObjectKey {
-    ObjectKey((u64::from(namespace) << 37) | (u64::from(other) << 36) | (kind << 32) | u64::from(index))
+    ObjectKey(
+        (u64::from(namespace) << 37) | (u64::from(other) << 36) | (kind << 32) | u64::from(index),
+    )
 }
 
 // Cache construction takes only &Kernel; preserve the caller's settings and
@@ -67,11 +72,15 @@ fn cache_kernel(k: &Kernel, context: &Context) -> Kernel {
         blend_counts: core::cell::Cell::new(k.blend_counts.get()),
         // (the memo is the kernel's own: a copy starts empty and solves afresh)
         blend_station_memo: core::cell::RefCell::default(),
-        arena_notify_records: (std::sync::Weak::new(), crate::topology::topology::NotifyRecords::new()),
+        arena_notify_records: (
+            std::sync::Weak::new(),
+            crate::topology::topology::NotifyRecords::new(),
+        ),
         blend_w_memo: core::cell::RefCell::default(),
         // (inside the caller's operation: a scope opened on the copy keeps its memo)
         blend_operation_scopes: std::sync::Arc::new(core::sync::atomic::AtomicU32::new(
-            k.blend_operation_scopes.load(core::sync::atomic::Ordering::Relaxed),
+            k.blend_operation_scopes
+                .load(core::sync::atomic::Ordering::Relaxed),
         )),
         // (building cache trees does none of the counted work)
         work_counters: crate::kernel::WorkCounters::default(),
@@ -84,7 +93,10 @@ fn cache_kernel(k: &Kernel, context: &Context) -> Kernel {
 }
 
 fn cache_kernels(k: &Kernel, other: Option<&Kernel>, context: &Context) -> [Kernel; 2] {
-    [cache_kernel(k, context), other.map_or_else(|| cache_kernel(k, context), |k| cache_kernel(k, &k.context))]
+    [
+        cache_kernel(k, context),
+        other.map_or_else(|| cache_kernel(k, context), |k| cache_kernel(k, &k.context)),
+    ]
 }
 
 // Every topology class has its own slot in the caller-reserved namespace.
@@ -102,12 +114,18 @@ pub(crate) fn notification_key(namespace: u32, other: bool, entity: EntityRef) -
         EntityRef::Edgeuse(v) => (11, 16005, v.index()),
         EntityRef::Vertexuse(v) => (12, 16006, v.index()),
     };
-    ObjectRef { key: key(namespace, other, kind, index), type_code }
+    ObjectRef {
+        key: key(namespace, other, kind, index),
+        type_code,
+    }
 }
 
 /// The operand slot (`true` for the other B-rep) and entity that [`notification_key`]
 /// names `key` in `namespace`, if any (its inverse on keys).
-pub(crate) fn entity_of_notification_key(namespace: u32, key: ObjectKey) -> Option<(bool, EntityRef)> {
+pub(crate) fn entity_of_notification_key(
+    namespace: u32,
+    key: ObjectKey,
+) -> Option<(bool, EntityRef)> {
     if key.0 >> 37 != u64::from(namespace) {
         return None;
     }
@@ -153,8 +171,14 @@ pub(crate) fn adopt_namespace_owners(b: &mut Brep, namespace: u32, other: bool) 
             _ => Some(b.owner_identity(e)),
         }
     };
-    let faces: Vec<(FaceId, ObjectRef)> = bp::faces(b, None)?.into_iter().filter_map(|f| name(EntityRef::Face(f)).map(|n| (f, n))).collect();
-    let edges: Vec<(EdgeId, ObjectRef)> = bp::edges(b, None)?.into_iter().filter_map(|e| name(EntityRef::Edge(e)).map(|n| (e, n))).collect();
+    let faces: Vec<(FaceId, ObjectRef)> = bp::faces(b, None)?
+        .into_iter()
+        .filter_map(|f| name(EntityRef::Face(f)).map(|n| (f, n)))
+        .collect();
+    let edges: Vec<(EdgeId, ObjectRef)> = bp::edges(b, None)?
+        .into_iter()
+        .filter_map(|e| name(EntityRef::Edge(e)).map(|n| (e, n)))
+        .collect();
     for (f, own) in faces {
         let merged = notification_key(namespace, other, EntityRef::Face(f));
         let adopted = b.face_mut(f)?.surface.as_mut().is_some_and(|surface| {
@@ -172,7 +196,8 @@ pub(crate) fn adopt_namespace_owners(b: &mut Brep, namespace: u32, other: bool) 
     for (e, own) in edges {
         let merged = notification_key(namespace, other, EntityRef::Edge(e));
         let adopted = b.edge_mut(e)?.curve.as_mut().is_some_and(|curve| {
-            let matched = curve.owner().map(|o| o.key) == Some(merged.key) && curve.owner().map(|o| o.type_code) == Some(merged.type_code);
+            let matched = curve.owner().map(|o| o.key) == Some(merged.key)
+                && curve.owner().map(|o| o.type_code) == Some(merged.type_code);
             if matched {
                 curve.set_owner(Some(own), None);
             }
@@ -214,10 +239,17 @@ struct GeometryOwnerScope<'a, 'keys> {
 impl<'a, 'keys> GeometryOwnerScope<'a, 'keys> {
     fn new(body: &'a mut Brep, keys: NotificationKeys<'keys>, other: bool) -> Result<Self> {
         let naming = body.naming();
-        let mut scope = Self { body, keys, other, edges: Vec::new(), faces: Vec::new() };
+        let mut scope = Self {
+            body,
+            keys,
+            other,
+            edges: Vec::new(),
+            faces: Vec::new(),
+        };
         if matches!(keys, NotificationKeys::Namespace(_)) {
             for edge in crate::topology::brep::p1::edges(scope.body, None)? {
-                let expected = crate::topology::scheme_owner_identity(naming, EntityRef::Edge(edge));
+                let expected =
+                    crate::topology::scheme_owner_identity(naming, EntityRef::Edge(edge));
                 if let Some(curve) = scope.body.edge_mut(edge)?.curve.as_mut() {
                     if curve.owner() == Some(expected) {
                         scope.edges.push((edge, expected));
@@ -226,14 +258,20 @@ impl<'a, 'keys> GeometryOwnerScope<'a, 'keys> {
                 }
             }
             for face in crate::topology::brep::p1::faces(scope.body, None)? {
-                let expected = crate::topology::scheme_owner_identity(naming, EntityRef::Face(face));
-                let rebound = scope.body.face_mut(face)?.surface.as_mut().is_some_and(|surface| {
-                    let matched = surface.owner() == Some(expected);
-                    if matched {
-                        surface.set_owner(Some(keys.object(other, EntityRef::Face(face))));
-                    }
-                    matched
-                });
+                let expected =
+                    crate::topology::scheme_owner_identity(naming, EntityRef::Face(face));
+                let rebound = scope
+                    .body
+                    .face_mut(face)?
+                    .surface
+                    .as_mut()
+                    .is_some_and(|surface| {
+                        let matched = surface.owner() == Some(expected);
+                        if matched {
+                            surface.set_owner(Some(keys.object(other, EntityRef::Face(face))));
+                        }
+                        matched
+                    });
                 if rebound {
                     scope.faces.push((face, expected));
                     scope.body.sync_face_surface_tolerance(face)?;
@@ -257,7 +295,8 @@ impl Drop for GeometryOwnerScope<'_, '_> {
         for &(face, expected) in &self.faces {
             let restored = self.body.face_mut(face).is_ok_and(|record| {
                 record.surface.as_mut().is_some_and(|surface| {
-                    let matched = surface.owner() == Some(self.keys.object(self.other, EntityRef::Face(face)));
+                    let matched = surface.owner()
+                        == Some(self.keys.object(self.other, EntityRef::Face(face)));
                     if matched {
                         surface.set_owner(Some(expected));
                     }
@@ -318,7 +357,10 @@ impl KernelManifoldIntersector {
     /// A namespace exceeding 26 bits.
     pub fn new(namespace: u32) -> Result<Self> {
         if namespace > 0x03ff_ffff {
-            return Err(SolidError::invalid_input(OP, "object namespace exceeds 26 bits"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "object namespace exceeds 26 bits",
+            ));
         }
         Ok(Self::from_keys(NotificationKeys::Namespace(namespace)))
     }
@@ -343,7 +385,10 @@ impl KernelManifoldIntersector {
         records: &mut crate::topology::topology::NotifyRecords,
         action: impl FnOnce(&mut ManifoldKernelAdapter<'_>) -> T,
     ) -> T {
-        let mut scope = NotificationRecordScope { adapter: ManifoldKernelAdapter::from_keys(NotificationKeys::Caller(keys)), caller: records };
+        let mut scope = NotificationRecordScope {
+            adapter: ManifoldKernelAdapter::from_keys(NotificationKeys::Caller(keys)),
+            caller: records,
+        };
         std::mem::swap(&mut scope.adapter.records, scope.caller);
         action(&mut scope.adapter)
     }
@@ -377,7 +422,11 @@ impl KernelManifoldIntersector {
         adapter.swap_state(self);
         adapter.body_ids = body_ids;
         std::mem::swap(&mut adapter.records, records);
-        let mut scope = RetainedNotificationScope { retained: self, caller: records, adapter };
+        let mut scope = RetainedNotificationScope {
+            retained: self,
+            caller: records,
+            adapter,
+        };
         action(&mut scope.adapter)
     }
 }
@@ -401,19 +450,33 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
             topology_deleted: false,
             keys,
             body_ids: match keys {
-                NotificationKeys::Namespace(n) => (BrepId::from_index(n * 2), BrepId::from_index(n * 2 + 1)),
+                NotificationKeys::Namespace(n) => {
+                    (BrepId::from_index(n * 2), BrepId::from_index(n * 2 + 1))
+                }
                 NotificationKeys::Caller(_) => (BrepId::from_index(0), BrepId::from_index(1)),
             },
             source_handles: BTreeMap::new(),
             subset: None,
-            intersector: TopologyIntersector::new(Some(arena_pair::brep_h(0)), Some(arena_pair::brep_h(1)), 0.0, 0.0),
+            intersector: TopologyIntersector::new(
+                Some(arena_pair::brep_h(0)),
+                Some(arena_pair::brep_h(1)),
+                0.0,
+                0.0,
+            ),
             curves: Vec::new(),
             extra_curves: Vec::new(),
         }
     }
 
     /// Configure the intersector tolerances using the canonical merge constructor.
-    pub fn configure_operands(&mut self, kernel: &Kernel, primary: &Brep, other: &Brep, distance: f64, angle_radians: f64) -> Result<()> {
+    pub fn configure_operands(
+        &mut self,
+        kernel: &Kernel,
+        primary: &Brep,
+        other: &Brep,
+        distance: f64,
+        angle_radians: f64,
+    ) -> Result<()> {
         let configured = MergeState::<TopologyIntersector<MergeOperand>>::with_breps(
             kernel,
             (primary, MergeOperand::Primary),
@@ -422,7 +485,10 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
             angle_radians,
             None,
         )?;
-        self.set_intersection_tolerances(configured.intersector.this_approx_tol_3d(), configured.intersector.this_ang_tol_rad());
+        self.set_intersection_tolerances(
+            configured.intersector.this_approx_tol_3d(),
+            configured.intersector.this_ang_tol_rad(),
+        );
         Ok(())
     }
 
@@ -454,7 +520,10 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
 
     /// The empty-array `RegisterExistingSSI` call used by `PiecewiseMerge`.
     pub fn register_empty_ssi(&mut self, primary: FaceId, other: FaceId) {
-        self.intersector.register_empty_ssi(Some(arena_pair::surface_handle(false, primary)), Some(arena_pair::surface_handle(true, other)));
+        self.intersector.register_empty_ssi(
+            Some(arena_pair::surface_handle(false, primary)),
+            Some(arena_pair::surface_handle(true, other)),
+        );
     }
 
     /// Clear the piecewise stage's registered surface pairs.
@@ -498,13 +567,19 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
                 Some(other) => MergeContext::Split(kernels.primary, Some(&mut other.context)),
                 None => MergeContext::Shared(kernels.primary),
             };
-            crate::topology::brep::p7::copy_faces_with_merge(context, other, faces, primary, relations, copy).map(|_| ())
+            crate::topology::brep::p7::copy_faces_with_merge(
+                context, other, faces, primary, relations, copy,
+            )
+            .map(|_| ())
         })
     }
 
     /// The distance and angular tolerances held by the production intersector.
     pub fn intersection_tolerances(&self) -> (f64, f64) {
-        (self.intersector.this_approx_tol_3d(), self.intersector.this_ang_tol_rad())
+        (
+            self.intersector.this_approx_tol_3d(),
+            self.intersector.this_ang_tol_rad(),
+        )
     }
 
     /// `SmTopologyIntersector(ctx, pBrep, pBrep, SM_EFF_ZERO, SM_EFF_ZERO).DeleteFaces(faces)`
@@ -528,9 +603,19 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
         namespace: u32,
     ) -> Result<()> {
         if namespace > 0x03ff_ffff {
-            return Err(SolidError::invalid_input(OP, "object namespace exceeds 26 bits"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "object namespace exceeds 26 bits",
+            ));
         }
-        Self::delete_faces_for_keys(kernel, brep, faces, records, attributes, NotificationKeys::Namespace(namespace))
+        Self::delete_faces_for_keys(
+            kernel,
+            brep,
+            faces,
+            records,
+            attributes,
+            NotificationKeys::Namespace(namespace),
+        )
     }
 
     /// Delete faces using the caller's actual topology identities and stores.
@@ -543,8 +628,18 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
         attributes: &mut AttributeStore,
         key_of: &dyn Fn(EntityRef) -> ObjectRef,
     ) -> Result<()> {
-        let no_curve = |_, _| Err(SolidError::invalid_input(OP, "face deletion cannot allocate curves"));
-        let no_sources = |_| Err(SolidError::invalid_input(OP, "face deletion cannot propagate regions"));
+        let no_curve = |_, _| {
+            Err(SolidError::invalid_input(
+                OP,
+                "face deletion cannot allocate curves",
+            ))
+        };
+        let no_sources = |_| {
+            Err(SolidError::invalid_input(
+                OP,
+                "face deletion cannot propagate regions",
+            ))
+        };
         Self::delete_faces_for_keys(
             kernel,
             brep,
@@ -570,14 +665,31 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
         attributes: &mut AttributeStore,
         keys: NotificationKeys<'_>,
     ) -> Result<()> {
-        let mut intersector: TopologyIntersector<H> =
-            TopologyIntersector::new(Some(arena_pair::brep_h(0)), Some(arena_pair::brep_h(0)), crate::math::EFF_ZERO, crate::math::EFF_ZERO);
-        let handles: Vec<H> = faces.iter().map(|&face| arena_pair::encode(EntityRef::Face(face), false)).collect();
+        let mut intersector: TopologyIntersector<H> = TopologyIntersector::new(
+            Some(arena_pair::brep_h(0)),
+            Some(arena_pair::brep_h(0)),
+            crate::math::EFF_ZERO,
+            crate::math::EFF_ZERO,
+        );
+        let handles: Vec<H> = faces
+            .iter()
+            .map(|&face| arena_pair::encode(EntityRef::Face(face), false))
+            .collect();
         let mut curves = Vec::new();
         let mut extra_curves = Vec::new();
         Context::with_notification_context(kernel, |k, context| {
-            let mut pair =
-                ArenaPair::new(brep, None, &mut curves, &mut extra_curves, records, attributes, cache_kernels(k, None, context), context, None, keys);
+            let mut pair = ArenaPair::new(
+                brep,
+                None,
+                &mut curves,
+                &mut extra_curves,
+                records,
+                attributes,
+                cache_kernels(k, None, context),
+                context,
+                None,
+                keys,
+            );
             intersector.delete_faces(k, &mut pair, &handles, None)
         })?
     }
@@ -627,20 +739,32 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
         lock: Option<&mut MarkLock>,
     ) -> Result<bool> {
         if let Some(body) = primary.as_ref() {
-            crate::topology::brep::p3::seed_records(&mut self.records, body, &|e| self.keys.object(false, e));
+            crate::topology::brep::p3::seed_records(&mut self.records, body, &|e| {
+                self.keys.object(false, e)
+            });
         }
         if let Some(body) = other.as_ref() {
-            crate::topology::brep::p3::seed_records(&mut self.records, body, &|e| self.keys.object(true, e));
+            crate::topology::brep::p3::seed_records(&mut self.records, body, &|e| {
+                self.keys.object(true, e)
+            });
         }
         let options = self.merge.options;
-        manifold_boolean(kernels, primary, other, self, state, attributes, options, manifold, operation, lock)
+        manifold_boolean(
+            kernels, primary, other, self, state, attributes, options, manifold, operation, lock,
+        )
     }
 
     /// The geometry identity used by the canonical B-rep cache, including shared
     /// owner identities. This deliberately does not compare surface values.
     pub fn surface_identity(other: &Brep, face: FaceId) -> Result<ObjectRef> {
-        let surface = other.face(face)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-        Ok(surface.owner().unwrap_or_else(|| arena_identity(CacheObject::Face(face))))
+        let surface = other
+            .face(face)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        Ok(surface
+            .owner()
+            .unwrap_or_else(|| arena_identity(CacheObject::Face(face))))
     }
 
     /// Replace the partial-merge surface subset; an empty input clears it, as
@@ -651,16 +775,27 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
 
     /// Resolve a propagation callback's source-list handle to the current merge
     /// attribute's actual list. No list contents or region flags are duplicated.
-    pub fn source_regions<'a>(&self, attributes: &'a AttributeStore, handle: ObjectRef) -> Result<&'a [ObjectKey]> {
+    pub fn source_regions<'a>(
+        &self,
+        attributes: &'a AttributeStore,
+        handle: ObjectRef,
+    ) -> Result<&'a [ObjectKey]> {
         let (owner, other_list) = if let Some(&source) = self.source_handles.get(&handle) {
             source
         } else if let NotificationKeys::Namespace(namespace) = self.keys {
             let kind = (handle.key.0 >> 32) & 15;
-            if handle.type_code != 0 || handle.key.0 >> 37 != u64::from(namespace) || (handle.key.0 >> 36) & 1 != 0 || !(kind == 5 || kind == 6) {
+            if handle.type_code != 0
+                || handle.key.0 >> 37 != u64::from(namespace)
+                || (handle.key.0 >> 36) & 1 != 0
+                || !(kind == 5 || kind == 6)
+            {
                 return Err(SolidError::invalid_input(OP, "not a source-list handle"));
             }
             let region = RegionId::from_index(handle.key.0 as u32);
-            (self.object_key(false, MergeEntity::Region(region)), kind == 6)
+            (
+                self.object_key(false, MergeEntity::Region(region)),
+                kind == 6,
+            )
         } else {
             return Err(SolidError::invalid_input(OP, "not a source-list handle"));
         };
@@ -668,8 +803,14 @@ impl<'keys> ManifoldKernelAdapter<'keys> {
             .find_attribute(owner, ids::OTHER_REGION_ID)
             .and_then(|h| attributes.get(h))
             .and_then(|a| a.merge_region_data())
-            .ok_or_else(|| SolidError::invalid_input(OP, "source-list attribute no longer exists"))?;
-        Ok(if other_list { &data.other_regions } else { &data.this_regions })
+            .ok_or_else(|| {
+                SolidError::invalid_input(OP, "source-list attribute no longer exists")
+            })?;
+        Ok(if other_list {
+            &data.other_regions
+        } else {
+            &data.this_regions
+        })
     }
 }
 
@@ -683,26 +824,49 @@ struct Regions<'a> {
 impl RegionLookup for Regions<'_> {
     fn resolve_region(&self, object: ObjectKey) -> Result<RegionRef<'_>> {
         if let NotificationKeys::Caller(keys) = self.keys {
-            for (brep, key_of, ordinal) in [(self.primary, keys.primary, 0), (self.other, keys.other, 1)] {
+            for (brep, key_of, ordinal) in
+                [(self.primary, keys.primary, 0), (self.other, keys.other, 1)]
+            {
                 for (region_id, _) in brep.regions().iter() {
                     if key_of(EntityRef::Region(region_id)).key == object {
-                        return Ok(RegionRef { brep, brep_id: if ordinal == 0 { self.body_ids.0 } else { self.body_ids.1 }, region_id });
+                        return Ok(RegionRef {
+                            brep,
+                            brep_id: if ordinal == 0 {
+                                self.body_ids.0
+                            } else {
+                                self.body_ids.1
+                            },
+                            region_id,
+                        });
                     }
                 }
             }
-            return Err(SolidError::invalid_input(OP, "not an operand region identity"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "not an operand region identity",
+            ));
         }
         let NotificationKeys::Namespace(namespace) = self.keys else {
-            return Err(SolidError::invalid_input(OP, "not an operand region identity"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "not an operand region identity",
+            ));
         };
         if object.0 >> 37 != u64::from(namespace) || (object.0 >> 32) & 15 != 1 {
-            return Err(SolidError::invalid_input(OP, "not an operand region identity"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "not an operand region identity",
+            ));
         }
         let other = (object.0 >> 36) & 1 != 0;
         let brep = if other { self.other } else { self.primary };
         let region_id = RegionId::from_index(object.0 as u32);
         brep.region(region_id)?;
-        Ok(RegionRef { brep, brep_id: BrepId::from_index(namespace * 2 + u32::from(other)), region_id })
+        Ok(RegionRef {
+            brep,
+            brep_id: BrepId::from_index(namespace * 2 + u32::from(other)),
+            region_id,
+        })
     }
 }
 
@@ -719,11 +883,27 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
     ) -> Result<()> {
         let keys = self.keys;
         let key_of = |e| keys.object(other, e);
-        let k = if other { kernels.other.as_deref_mut().unwrap_or(kernels.primary) } else { &mut *kernels.primary };
+        let k = if other {
+            kernels.other.as_deref_mut().unwrap_or(kernels.primary)
+        } else {
+            &mut *kernels.primary
+        };
         let scope = GeometryOwnerScope::new(brep, keys, other)?;
         Context::with_notification_context(k, |k, context| {
-            let mut env = crate::topology::edge::NotifyEnv { records: &mut self.records, attributes, context: Some(context), key_of: &key_of };
-            crate::topology::brep::p5::transform_with_notifications(k, scope.body, placement, scale, scale_tolerance, Some(&mut env))
+            let mut env = crate::topology::edge::NotifyEnv {
+                records: &mut self.records,
+                attributes,
+                context: Some(context),
+                key_of: &key_of,
+            };
+            crate::topology::brep::p5::transform_with_notifications(
+                k,
+                scope.body,
+                placement,
+                scale,
+                scale_tolerance,
+                Some(&mut env),
+            )
         })?
     }
 
@@ -760,9 +940,12 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
                 kernels.other.as_deref_mut().map(|k| &mut k.context),
                 self.keys,
             );
-            let result = self.merge.intersector.with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| {
-                ti.intersect_insert_relate(k, &mut pair, arena_pair::TI_HANDLE)
-            });
+            let result = self.merge.intersector.with_intersector(
+                &mut self.intersector,
+                arena_pair::encode,
+                arena_pair::decode,
+                |ti| ti.intersect_insert_relate(k, &mut pair, arena_pair::TI_HANDLE),
+            );
             self.topology_deleted = self.intersector.topology_deleted;
             // Deleted curve handles no longer appear in manager/table state. Storage
             // remains stable so surviving handles keep their identities.
@@ -771,12 +954,17 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
     }
 
     fn remove_relationship(&mut self, face: FaceId, other_face: FaceId) -> Result<()> {
-        self.merge.intersector.with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| {
-            ti.remove_relationship(
-                Some(arena_pair::encode(EntityRef::Face(face), false)),
-                Some(arena_pair::encode(EntityRef::Face(other_face), true)),
-            )
-        })
+        self.merge.intersector.with_intersector(
+            &mut self.intersector,
+            arena_pair::encode,
+            arena_pair::decode,
+            |ti| {
+                ti.remove_relationship(
+                    Some(arena_pair::encode(EntityRef::Face(face), false)),
+                    Some(arena_pair::encode(EntityRef::Face(other_face), true)),
+                )
+            },
+        )
     }
 
     fn close_intersection_loop(
@@ -806,17 +994,36 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
                 kernels.other.as_deref_mut().map(|k| &mut k.context),
                 self.keys,
             );
-            let result = self.merge.intersector.with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| {
-                ti.close_intersection_loop(k, &mut pair, Some(vertex), &mut gone_vertices, &mut gone_edges)
-            });
+            let result = self.merge.intersector.with_intersector(
+                &mut self.intersector,
+                arena_pair::encode,
+                arena_pair::decode,
+                |ti| {
+                    ti.close_intersection_loop(
+                        k,
+                        &mut pair,
+                        Some(vertex),
+                        &mut gone_vertices,
+                        &mut gone_edges,
+                    )
+                },
+            );
             self.topology_deleted = self.intersector.topology_deleted;
             *made_new_topology = result?;
             Ok(())
         });
         // SmTArray::RemoveElements compares pointers: the other B-rep's entities match
         // nothing in the primary's lists, so only primary ones are reported.
-        deleted.0.extend(gone_vertices.into_iter().filter_map(|h| arena_pair::deleted_vertex(h).ok()));
-        deleted.1.extend(gone_edges.into_iter().filter_map(|h| arena_pair::deleted_edge(h).ok()));
+        deleted.0.extend(
+            gone_vertices
+                .into_iter()
+                .filter_map(|h| arena_pair::deleted_vertex(h).ok()),
+        );
+        deleted.1.extend(
+            gone_edges
+                .into_iter()
+                .filter_map(|h| arena_pair::deleted_edge(h).ok()),
+        );
         result?
     }
 
@@ -828,7 +1035,10 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         attributes: &mut AttributeStore,
         single_vertices: &[VertexId],
     ) -> Result<FixedGaps> {
-        let vertices: Vec<_> = single_vertices.iter().map(|&v| arena_pair::encode(EntityRef::Vertex(v), false)).collect();
+        let vertices: Vec<_> = single_vertices
+            .iter()
+            .map(|&v| arena_pair::encode(EntityRef::Vertex(v), false))
+            .collect();
         Context::with_notification_context(kernels.primary, |k, context| {
             let mut pair = ArenaPair::new(
                 primary,
@@ -844,12 +1054,26 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
             );
             self.merge
                 .intersector
-                .with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| ti.fix_gaps(k, &mut pair, &vertices))
+                .with_intersector(
+                    &mut self.intersector,
+                    arena_pair::encode,
+                    arena_pair::decode,
+                    |ti| ti.fix_gaps(k, &mut pair, &vertices),
+                )
                 .and_then(|out| {
                     Ok(FixedGaps {
                         modified_topology: out.modified_topology,
-                        deleted_vertices: out.deleted_vertices.into_iter().map(arena_pair::deleted_vertex).collect::<Result<_>>()?,
-                        deleted_edges: out.deleted_edges.into_iter().flatten().map(arena_pair::deleted_edge).collect::<Result<_>>()?,
+                        deleted_vertices: out
+                            .deleted_vertices
+                            .into_iter()
+                            .map(arena_pair::deleted_vertex)
+                            .collect::<Result<_>>()?,
+                        deleted_edges: out
+                            .deleted_edges
+                            .into_iter()
+                            .flatten()
+                            .map(arena_pair::deleted_edge)
+                            .collect::<Result<_>>()?,
                     })
                 })
         })?
@@ -863,8 +1087,16 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         faces: &[FaceId],
         keep_wires: Option<&[EdgeId]>,
     ) -> Result<()> {
-        let faces: Vec<_> = faces.iter().map(|&f| arena_pair::encode(EntityRef::Face(f), false)).collect();
-        let keep = keep_wires.map(|edges| edges.iter().map(|&e| arena_pair::encode(EntityRef::Edge(e), false)).collect::<Vec<_>>());
+        let faces: Vec<_> = faces
+            .iter()
+            .map(|&f| arena_pair::encode(EntityRef::Face(f), false))
+            .collect();
+        let keep = keep_wires.map(|edges| {
+            edges
+                .iter()
+                .map(|&e| arena_pair::encode(EntityRef::Edge(e), false))
+                .collect::<Vec<_>>()
+        });
         Context::with_notification_context(kernels.primary, |k, context| {
             let mut pair = ArenaPair::new(
                 primary,
@@ -878,9 +1110,12 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
                 None,
                 self.keys,
             );
-            self.merge.intersector.with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| {
-                ti.delete_faces(k, &mut pair, &faces, keep.as_deref())
-            })
+            self.merge.intersector.with_intersector(
+                &mut self.intersector,
+                arena_pair::encode,
+                arena_pair::decode,
+                |ti| ti.delete_faces(k, &mut pair, &faces, keep.as_deref()),
+            )
         })?
     }
 
@@ -894,7 +1129,11 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         attributes: &mut AttributeStore,
     ) -> Result<()> {
         let keys = self.keys;
-        let k = if other { kernels.other.as_deref_mut().unwrap_or(kernels.primary) } else { &mut *kernels.primary };
+        let k = if other {
+            kernels.other.as_deref_mut().unwrap_or(kernels.primary)
+        } else {
+            &mut *kernels.primary
+        };
         Context::with_notification_context(k, |k, context| {
             // A newly extracted component is a distinct native B-rep, including
             // when all its arena indices coincide with the source's indices.
@@ -903,7 +1142,11 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
             let source_key = |entity| keys.object(other, entity);
             destination.set_key(destination_key(EntityRef::Brep(BrepId::from_index(0))).key);
             crate::topology::brep::p3::seed_records(&mut self.records, source, &source_key);
-            crate::topology::brep::p3::seed_records(&mut self.records, destination, &destination_key);
+            crate::topology::brep::p3::seed_records(
+                &mut self.records,
+                destination,
+                &destination_key,
+            );
             let mut copy = TopologyCopy {
                 vertices: p1::VertexCopy {
                     records: &mut self.records,
@@ -938,11 +1181,23 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
     }
 
     fn common_edges(&self, primary: &Brep, _other: &Brep) -> Result<(Vec<EdgeId>, Vec<EdgeId>)> {
-        Ok(self.merge.intersector.edges.common(bp::edges(primary, None)?))
+        Ok(self
+            .merge
+            .intersector
+            .edges
+            .common(bp::edges(primary, None)?))
     }
 
-    fn common_vertices(&self, primary: &Brep, _other: &Brep) -> Result<(Vec<VertexId>, Vec<VertexId>)> {
-        Ok(self.merge.intersector.vertices.common(bp::vertices(primary, None)?))
+    fn common_vertices(
+        &self,
+        primary: &Brep,
+        _other: &Brep,
+    ) -> Result<(Vec<VertexId>, Vec<VertexId>)> {
+        Ok(self
+            .merge
+            .intersector
+            .vertices
+            .common(bp::vertices(primary, None)?))
     }
 
     fn edge_mate(&self, edge: EdgeId) -> Option<EdgeId> {
@@ -953,7 +1208,13 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         self.merge.intersector.faces.other(face)
     }
 
-    fn relate_faces(&mut self, _primary: &mut Brep, face: FaceId, _other: &mut Brep, other_face: FaceId) -> Result<()> {
+    fn relate_faces(
+        &mut self,
+        _primary: &mut Brep,
+        face: FaceId,
+        _other: &mut Brep,
+        other_face: FaceId,
+    ) -> Result<()> {
         // The face branch of Relate only records the pair; tolerance updates are
         // restricted to vertices/edges. MateMap::record performs the same checks.
         self.merge.intersector.faces.record(face, other_face)
@@ -969,13 +1230,23 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         other_face: FaceId,
     ) -> Result<(Vec<FaceId>, Vec<FaceId>, bool)> {
         let mates = &self.merge.intersector.edges;
-        let check = p1::check_face_coincidence(primary, other, face, other_face, mates.primary_to_other(), mates.other_to_primary())?;
+        let check = p1::check_face_coincidence(
+            primary,
+            other,
+            face,
+            other_face,
+            mates.primary_to_other(),
+            mates.other_to_primary(),
+        )?;
         let p1::FaceCoincidenceCheck::NeedsMerge { edge_counts } = check else {
             return Ok((vec![face], vec![other_face], false));
         };
         // `m_vTI.MergeCoincidentSurfaces(pBrepFace->GetSurface(), pOtherFace->GetSurface(),
         // rBrepFaces, rOtherFaces)` (a failing status is returned as is)
-        let (surface, other_surface) = (arena_pair::surface_handle(false, face), arena_pair::surface_handle(true, other_face));
+        let (surface, other_surface) = (
+            arena_pair::surface_handle(false, face),
+            arena_pair::surface_handle(true, other_face),
+        );
         self.intersector.topology_deleted = self.topology_deleted;
         let merged = Context::with_notification_context(kernels.primary, |k, context| {
             let mut pair = ArenaPair::new(
@@ -990,9 +1261,20 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
                 kernels.other.as_deref_mut().map(|k| &mut k.context),
                 self.keys,
             );
-            let result = self.merge.intersector.with_intersector(&mut self.intersector, arena_pair::encode, arena_pair::decode, |ti| {
-                ti.merge_coincident_surfaces(k, &mut pair, surface, other_surface, Some(arena_pair::TI_HANDLE))
-            });
+            let result = self.merge.intersector.with_intersector(
+                &mut self.intersector,
+                arena_pair::encode,
+                arena_pair::decode,
+                |ti| {
+                    ti.merge_coincident_surfaces(
+                        k,
+                        &mut pair,
+                        surface,
+                        other_surface,
+                        Some(arena_pair::TI_HANDLE),
+                    )
+                },
+            );
             self.topology_deleted = self.intersector.topology_deleted;
             // a curve identity the caller's keys refused during an edit (no rollback)
             match pair.take_identity_failure() {
@@ -1001,8 +1283,16 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
             }
         })??;
         // (the temporary curves stay in the adapter's stores: handles are stable)
-        let faces = merged.faces.into_iter().map(|h| arena_pair::merged_face(h, false)).collect::<Result<Vec<_>>>()?;
-        let other_faces = merged.other_faces.into_iter().map(|h| arena_pair::merged_face(h, true)).collect::<Result<Vec<_>>>()?;
+        let faces = merged
+            .faces
+            .into_iter()
+            .map(|h| arena_pair::merged_face(h, false))
+            .collect::<Result<Vec<_>>>()?;
+        let other_faces = merged
+            .other_faces
+            .into_iter()
+            .map(|h| arena_pair::merged_face(h, true))
+            .collect::<Result<Vec<_>>>()?;
         let changed = p1::finish_face_coincidence(primary, other, edge_counts)?;
         Ok((faces, other_faces, changed))
     }
@@ -1027,7 +1317,12 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         let face_source = |face| keys.object(true, EntityRef::Face(face));
         let face_destination = |face| keys.object(false, EntityRef::Face(face));
         let mut copy = TopologyCopy {
-            vertices: p1::VertexCopy { records: &mut self.records, attributes, source_key: &source_key, destination_key: &destination_key },
+            vertices: p1::VertexCopy {
+                records: &mut self.records,
+                attributes,
+                source_key: &source_key,
+                destination_key: &destination_key,
+            },
             edge_source_key: &edge_source,
             edge_destination_key: &edge_destination,
             face_source_key: &face_source,
@@ -1067,7 +1362,12 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         let face_source = |face| keys.object(true, EntityRef::Face(face));
         let face_destination = |face| keys.object(false, EntityRef::Face(face));
         let mut copy = TopologyCopy {
-            vertices: p1::VertexCopy { records: &mut self.records, attributes, source_key: &vertex_source, destination_key: &destination },
+            vertices: p1::VertexCopy {
+                records: &mut self.records,
+                attributes,
+                source_key: &vertex_source,
+                destination_key: &destination,
+            },
             edge_source_key: &edge_source,
             edge_destination_key: &edge_destination,
             face_source_key: &face_source,
@@ -1081,12 +1381,37 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
             None => MergeContext::Shared(kernels.primary),
         };
         let mut faces = Vec::new();
-        let made = p2::make_faceuse_with(ctx, primary, other, faceuse, original_region, &mut self.merge.intersector, &mut copy, Some(&mut faces))?;
-        Ok(MadeFaceuse { old_region: made.old_region, new_region: made.new_region, faces })
+        let made = p2::make_faceuse_with(
+            ctx,
+            primary,
+            other,
+            faceuse,
+            original_region,
+            &mut self.merge.intersector,
+            &mut copy,
+            Some(&mut faces),
+        )?;
+        Ok(MadeFaceuse {
+            old_region: made.old_region,
+            new_region: made.new_region,
+            faces,
+        })
     }
 
-    fn find_region_of_other_face(&mut self, k: &Kernel, primary: &mut Brep, other: &mut Brep, faceuse: FaceuseId) -> Result<Option<RegionId>> {
-        p1::find_brep_region_of_other_face(k, primary, other, faceuse, self.merge.intersector.edges.other_to_primary())
+    fn find_region_of_other_face(
+        &mut self,
+        k: &Kernel,
+        primary: &mut Brep,
+        other: &mut Brep,
+        faceuse: FaceuseId,
+    ) -> Result<Option<RegionId>> {
+        p1::find_brep_region_of_other_face(
+            k,
+            primary,
+            other,
+            faceuse,
+            self.merge.intersector.edges.other_to_primary(),
+        )
     }
 
     fn propagate_regions(
@@ -1100,27 +1425,54 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         let mut regions = Vec::new();
         for id in bp::regions(primary, None)? {
             let source_lists = match self.keys {
-                NotificationKeys::Namespace(namespace) => [5, 6].map(|kind| ObjectRef { key: key(namespace, false, kind, id.index()), type_code: 0 }),
+                NotificationKeys::Namespace(namespace) => [5, 6].map(|kind| ObjectRef {
+                    key: key(namespace, false, kind, id.index()),
+                    type_code: 0,
+                }),
                 NotificationKeys::Caller(keys) => (keys.source_lists)(id)?,
             };
             let owner = self.object_key(false, MergeEntity::Region(id));
             for (handle, other_list) in source_lists.into_iter().zip([false, true]) {
                 if handle.type_code != 0 || self.records.contains_key(&handle.key) {
-                    return Err(SolidError::invalid_input(OP, "source-list handle aliases an object"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "source-list handle aliases an object",
+                    ));
                 }
-                if self.source_handles.get(&handle).is_some_and(|value| *value != (owner, other_list)) {
-                    return Err(SolidError::invalid_input(OP, "source-list handles are not distinct"));
+                if self
+                    .source_handles
+                    .get(&handle)
+                    .is_some_and(|value| *value != (owner, other_list))
+                {
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "source-list handles are not distinct",
+                    ));
                 }
                 self.source_handles.insert(handle, (owner, other_list));
             }
             regions.push(p1::RegionPropagation {
-                region: ObjectRef { key: self.object_key(false, MergeEntity::Region(id)), type_code: REGION_TYPE },
+                region: ObjectRef {
+                    key: self.object_key(false, MergeEntity::Region(id)),
+                    type_code: REGION_TYPE,
+                },
                 is_void: primary.region(id)?.is_void() == 1,
                 source_lists,
             });
         }
-        let lookup = Regions { body_ids: self.body_ids, keys: self.keys, primary, other };
-        p1::propagate_other_src_region_attribs(&regions, attributes, Some(&mut kernels.primary.context), operation, Some(&lookup))
+        let lookup = Regions {
+            body_ids: self.body_ids,
+            keys: self.keys,
+            primary,
+            other,
+        };
+        p1::propagate_other_src_region_attribs(
+            &regions,
+            attributes,
+            Some(&mut kernels.primary.context),
+            operation,
+            Some(&lookup),
+        )
     }
 
     fn post_process(
@@ -1145,8 +1497,19 @@ impl ManifoldIntersector for ManifoldKernelAdapter<'_> {
         let key_of = move |e: EntityRef| keys.object(false, e);
         let records = &mut self.records;
         let result = Context::with_notification_context(kernels.primary, |k, context| {
-            let mut env = crate::topology::edge::NotifyEnv { records, attributes, context: Some(context), key_of: &key_of };
-            p1::boolean_post_process_with_notifications(k, primary, &cleanup, check_all_edges, Some(&mut env))?;
+            let mut env = crate::topology::edge::NotifyEnv {
+                records,
+                attributes,
+                context: Some(context),
+                key_of: &key_of,
+            };
+            p1::boolean_post_process_with_notifications(
+                k,
+                primary,
+                &cleanup,
+                check_all_edges,
+                Some(&mut env),
+            )?;
             p1::place_vertices_on_face_corners(k, primary, &cleanup.vertices, &mut env)
         })
         .and_then(|r| r);
@@ -1190,7 +1553,10 @@ mod tests {
     use crate::math::Vec3;
     use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
     use crate::topology::topology_traverser::Entity;
-    use crate::topology::{Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Faceuse, Loopuse, LoopuseStart, Region, Vertexuse, VertexuseId, VertexuseOwner};
+    use crate::topology::{
+        Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Faceuse, Loopuse, LoopuseStart, Region, Vertexuse,
+        VertexuseId, VertexuseOwner,
+    };
     use std::sync::{Arc, Mutex};
 
     fn face(b: &mut Brep) -> FaceId {
@@ -1202,17 +1568,37 @@ mod tests {
     fn close_intersection_loop_runs_the_co_ported_intersector() {
         let mut adapter = KernelManifoldIntersector::new(0).unwrap();
         let mut k = Kernel::default();
-        let mut kernels = BooleanKernels { primary: &mut k, other: None };
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: None,
+        };
         let mut a = Brep::new();
-        let v = a.add_vertex_record(crate::topology::Vertex::default()).unwrap();
+        let v = a
+            .add_vertex_record(crate::topology::Vertex::default())
+            .unwrap();
         let mut b = Brep::new();
         let mut made = true;
         let mut deleted = (Vec::new(), Vec::new());
         // An unmated vertex is p2's NER early return; the flag is left alone and
         // nothing is deleted.
-        let error =
-            adapter.close_intersection_loop(&mut kernels, &mut a, &mut b, &mut AttributeStore::new(), v, &mut made, &mut deleted).unwrap_err();
-        assert!(matches!(error, SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. }));
+        let error = adapter
+            .close_intersection_loop(
+                &mut kernels,
+                &mut a,
+                &mut b,
+                &mut AttributeStore::new(),
+                v,
+                &mut made,
+                &mut deleted,
+            )
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            }
+        ));
         assert!(made);
         assert!(deleted.0.is_empty() && deleted.1.is_empty());
         assert!(!adapter.topology_deleted());
@@ -1227,25 +1613,56 @@ mod tests {
         let v1 = a.add_vertex(Vec3::Y).unwrap();
         let e0 = a.add_edge(v0, v1).unwrap();
         let e1 = a.add_edge(v1, v0).unwrap();
-        adapter.merge.intersector.vertices.record(v1, VertexId::from_index(0)).unwrap();
-        adapter.merge.intersector.vertices.record(v0, VertexId::from_index(1)).unwrap();
-        adapter.merge.intersector.edges.record(e1, EdgeId::from_index(0)).unwrap();
-        adapter.merge.intersector.edges.record(e0, EdgeId::from_index(1)).unwrap();
+        adapter
+            .merge
+            .intersector
+            .vertices
+            .record(v1, VertexId::from_index(0))
+            .unwrap();
+        adapter
+            .merge
+            .intersector
+            .vertices
+            .record(v0, VertexId::from_index(1))
+            .unwrap();
+        adapter
+            .merge
+            .intersector
+            .edges
+            .record(e1, EdgeId::from_index(0))
+            .unwrap();
+        adapter
+            .merge
+            .intersector
+            .edges
+            .record(e0, EdgeId::from_index(1))
+            .unwrap();
         assert_eq!(adapter.mapped_edges().unwrap(), [e1, e0]);
         assert_eq!(adapter.mapped_vertices().unwrap(), [v1, v0]);
-        assert_eq!(adapter.common_edges(&a, &b).unwrap(), (vec![e0, e1], vec![EdgeId::from_index(1), EdgeId::from_index(0)]));
+        assert_eq!(
+            adapter.common_edges(&a, &b).unwrap(),
+            (
+                vec![e0, e1],
+                vec![EdgeId::from_index(1), EdgeId::from_index(0)]
+            )
+        );
         assert_eq!(adapter.common_vertices(&a, &b).unwrap().0, [v0, v1]);
         assert_eq!(adapter.edge_mate(e0), Some(EdgeId::from_index(1)));
         let f = face(&mut a);
         let of = face(&mut b);
         adapter.relate_faces(&mut a, f, &mut b, of).unwrap();
         assert_eq!(adapter.face_mate(f), Some(of));
-        assert!(adapter.relate_faces(&mut a, f, &mut b, FaceId::from_index(8)).is_err());
+        assert!(adapter
+            .relate_faces(&mut a, f, &mut b, FaceId::from_index(8))
+            .is_err());
         assert_eq!(adapter.face_mate(f), Some(of));
         assert_eq!(
             adapter
                 .fix_face_coincidence(
-                    &mut BooleanKernels { primary: &mut Kernel::default(), other: None },
+                    &mut BooleanKernels {
+                        primary: &mut Kernel::default(),
+                        other: None
+                    },
                     &mut a,
                     &mut b,
                     &mut AttributeStore::new(),
@@ -1255,17 +1672,43 @@ mod tests {
                 .unwrap(),
             (vec![f], vec![of], false)
         );
-        let r = a.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        assert_eq!(adapter.find_region_of_other_face(&Kernel::default(), &mut a, &mut b, FaceuseId::from_index(u32::MAX)).unwrap(), Some(r));
+        let r = a
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        assert_eq!(
+            adapter
+                .find_region_of_other_face(
+                    &Kernel::default(),
+                    &mut a,
+                    &mut b,
+                    FaceuseId::from_index(u32::MAX)
+                )
+                .unwrap(),
+            Some(r)
+        );
     }
 
     // Use both ends of an edge as a closed boundary, so the face helper really
     // visits a non-empty loop. The degenerate face needs no surface evaluation.
     fn face_on_wire(b: &mut Brep, edge: EdgeId) -> (FaceId, FaceuseId) {
         let f = face(b);
-        let fu = b.add_faceuse_record(Faceuse { face: Some(f), shell: Some(b.face(f).unwrap().shell), ..Faceuse::default() }).unwrap();
+        let fu = b
+            .add_faceuse_record(Faceuse {
+                face: Some(f),
+                shell: Some(b.face(f).unwrap().shell),
+                ..Faceuse::default()
+            })
+            .unwrap();
         b.face_mut(f).unwrap().faceuse = Some(fu);
-        let lu = b.add_loopuse_record(Loopuse { faceuse: Some(fu), ..Loopuse::default() }).unwrap();
+        let lu = b
+            .add_loopuse_record(Loopuse {
+                faceuse: Some(fu),
+                ..Loopuse::default()
+            })
+            .unwrap();
         b.faceuse_mut(fu).unwrap().loopuses.push(lu);
         let uses = b.edge(edge).unwrap().edgeuses.clone();
         for (&eu, &next) in uses.iter().zip(uses.iter().cycle().skip(1)) {
@@ -1287,13 +1730,21 @@ mod tests {
         wire(&mut b); // Offset the other arena's boundary id: 0 -> 1.
         let other_edge = wire(&mut b);
         assert_ne!(edge, other_edge);
-        adapter.merge.intersector.edges.record(edge, other_edge).unwrap();
+        adapter
+            .merge
+            .intersector
+            .edges
+            .record(edge, other_edge)
+            .unwrap();
         let (f, _) = face_on_wire(&mut a, edge);
         let (of, _) = face_on_wire(&mut b, other_edge);
         assert_eq!(
             adapter
                 .fix_face_coincidence(
-                    &mut BooleanKernels { primary: &mut Kernel::default(), other: None },
+                    &mut BooleanKernels {
+                        primary: &mut Kernel::default(),
+                        other: None
+                    },
                     &mut a,
                     &mut b,
                     &mut AttributeStore::new(),
@@ -1319,7 +1770,10 @@ mod tests {
         let (of, _) = face_on_wire(&mut b, other_edge);
         let err = adapter
             .fix_face_coincidence(
-                &mut BooleanKernels { primary: &mut Kernel::default(), other: None },
+                &mut BooleanKernels {
+                    primary: &mut Kernel::default(),
+                    other: None,
+                },
                 &mut a,
                 &mut b,
                 &mut AttributeStore::new(),
@@ -1336,17 +1790,38 @@ mod tests {
         let mut adapter = KernelManifoldIntersector::new(0).unwrap();
         let mut a = Brep::new();
         let mut b = Brep::new();
-        let r = a.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        a.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        let r = a
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        a.add_region_record(Region {
+            in_brep: true,
+            ..Region::default()
+        })
+        .unwrap();
         let edge = wire(&mut a);
         let eu = *a.edge(edge).unwrap().edgeuses.first().unwrap();
-        let shell = crate::topology::edgeuse::p1::shell(&a, eu).unwrap().unwrap();
+        let shell = crate::topology::edgeuse::p1::shell(&a, eu)
+            .unwrap()
+            .unwrap();
         a.shell_mut(shell).unwrap().region = Some(r);
         wire(&mut b); // Disjoint lookup keys between the two map directions.
         let other_edge = wire(&mut b);
         let (_, other_fu) = face_on_wire(&mut b, other_edge);
-        adapter.merge.intersector.edges.record(edge, other_edge).unwrap();
-        assert_eq!(adapter.find_region_of_other_face(&Kernel::default(), &mut a, &mut b, other_fu).unwrap(), Some(r));
+        adapter
+            .merge
+            .intersector
+            .edges
+            .record(edge, other_edge)
+            .unwrap();
+        assert_eq!(
+            adapter
+                .find_region_of_other_face(&Kernel::default(), &mut a, &mut b, other_fu)
+                .unwrap(),
+            Some(r)
+        );
     }
 
     #[test]
@@ -1354,16 +1829,43 @@ mod tests {
         let mut adapter = KernelManifoldIntersector::new(0).unwrap();
         let v = VertexId::from_index(u32::MAX);
         adapter.merge.intersector.vertices.record(v, v).unwrap();
-        adapter.merge.intersector.faces.record(FaceId::from_index(0), FaceId::from_index(2)).unwrap();
+        adapter
+            .merge
+            .intersector
+            .faces
+            .record(FaceId::from_index(0), FaceId::from_index(2))
+            .unwrap();
         let mut primary = Brep::new();
         let mut k = Kernel::default();
-        let mut kernels = BooleanKernels { primary: &mut k, other: None };
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: None,
+        };
         let mut state = ManifoldState::default();
-        adapter.post_process(&mut kernels, &mut primary, &mut AttributeStore::default(), &state, false).unwrap();
+        adapter
+            .post_process(
+                &mut kernels,
+                &mut primary,
+                &mut AttributeStore::default(),
+                &state,
+                false,
+            )
+            .unwrap();
         state.intersection_vertices.push(v);
-        assert!(adapter.post_process(&mut kernels, &mut primary, &mut AttributeStore::default(), &state, false,).is_err());
+        assert!(adapter
+            .post_process(
+                &mut kernels,
+                &mut primary,
+                &mut AttributeStore::default(),
+                &state,
+                false,
+            )
+            .is_err());
         assert_eq!(adapter.merge.intersector.vertices.other(v), Some(v));
-        assert_eq!(adapter.face_mate(FaceId::from_index(0)), Some(FaceId::from_index(2)));
+        assert_eq!(
+            adapter.face_mate(FaceId::from_index(0)),
+            Some(FaceId::from_index(2))
+        );
     }
 
     type Notice = (NotifyOperation, ObjectRef, [Option<ObjectRef>; 3]);
@@ -1388,33 +1890,71 @@ mod tests {
         let mut adapter = KernelManifoldIntersector::new(10).unwrap();
         let mut a = Brep::new();
         let mut b = Brep::new();
-        let r = a.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let o = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
+        let r = a
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let o = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
         a.region_mut(r).unwrap().set_is_void(0);
         b.region_mut(o).unwrap().set_is_void(0);
         let rk = adapter.object_key(false, MergeEntity::Region(r));
         let ok = adapter.object_key(true, MergeEntity::Region(o));
-        let lookup =
-            Regions { body_ids: (BrepId::from_index(20), BrepId::from_index(21)), keys: NotificationKeys::Namespace(10), primary: &a, other: &b };
-        assert_ne!(lookup.resolve_region(rk).unwrap().brep_id, lookup.resolve_region(ok).unwrap().brep_id);
+        let lookup = Regions {
+            body_ids: (BrepId::from_index(20), BrepId::from_index(21)),
+            keys: NotificationKeys::Namespace(10),
+            primary: &a,
+            other: &b,
+        };
+        assert_ne!(
+            lookup.resolve_region(rk).unwrap().brep_id,
+            lookup.resolve_region(ok).unwrap().brep_id
+        );
         assert!(lookup.resolve_region(ObjectKey(0)).is_err());
         let mut attrs = AttributeStore::new();
         let h = attrs.insert(Attribute::merge_region(rk, 0, ok, 0)).unwrap();
         attrs.add_attribute(rk, h).unwrap();
         let color_id = 81;
-        let color = attrs.insert(Attribute::color(color_id, Vec3::Y, Behavior::Copy)).unwrap();
+        let color = attrs
+            .insert(Attribute::color(color_id, Vec3::Y, Behavior::Copy))
+            .unwrap();
         attrs.add_attribute(ok, color).unwrap();
         for (kind, expected) in [(5, rk), (6, ok)] {
-            assert_eq!(adapter.source_regions(&attrs, ObjectRef { key: key(10, false, kind, r.index()), type_code: 0 }).unwrap(), [expected]);
+            assert_eq!(
+                adapter
+                    .source_regions(
+                        &attrs,
+                        ObjectRef {
+                            key: key(10, false, kind, r.index()),
+                            type_code: 0
+                        }
+                    )
+                    .unwrap(),
+                [expected]
+            );
         }
         let mut k = Kernel::default();
         let mut other_k = Kernel::default();
         let primary_notices = Arc::new(Mutex::new(Vec::new()));
         let other_notices = Arc::new(Mutex::new(Vec::new()));
-        k.context.set_user_notify_callback(Some(Box::new(Notices(primary_notices.clone()))));
-        other_k.context.set_user_notify_callback(Some(Box::new(Notices(other_notices.clone()))));
-        let mut kernels = BooleanKernels { primary: &mut k, other: Some(&mut other_k) };
-        adapter.propagate_regions(&mut kernels, &a, &b, &mut attrs, BooleanOperation::Merge).unwrap();
+        k.context
+            .set_user_notify_callback(Some(Box::new(Notices(primary_notices.clone()))));
+        other_k
+            .context
+            .set_user_notify_callback(Some(Box::new(Notices(other_notices.clone()))));
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: Some(&mut other_k),
+        };
+        adapter
+            .propagate_regions(&mut kernels, &a, &b, &mut attrs, BooleanOperation::Merge)
+            .unwrap();
         assert!(attrs.find_attribute(rk, ids::OTHER_REGION_ID).is_none());
         assert!(attrs.find_attribute(rk, color_id).is_some());
         assert!(attrs.find_attribute(ok, color_id).is_some());
@@ -1432,7 +1972,9 @@ mod tests {
         a.region_mut(r).unwrap().set_is_void(-1);
         let merge = attrs.insert(Attribute::merge_region(rk, 0, ok, 0)).unwrap();
         attrs.add_attribute(rk, merge).unwrap();
-        adapter.propagate_regions(&mut kernels, &a, &b, &mut attrs, BooleanOperation::Merge).unwrap();
+        adapter
+            .propagate_regions(&mut kernels, &a, &b, &mut attrs, BooleanOperation::Merge)
+            .unwrap();
         assert!(attrs.find_attribute(rk, color_id).is_some());
         assert_eq!(primary_notices.lock().unwrap().len(), 2);
     }
@@ -1449,7 +1991,9 @@ mod tests {
         let ov = b.add_vertex(Vec3::X).unwrap();
         adapter.relate_faces(&mut a, f, &mut b, of).unwrap();
         adapter.merge.intersector.vertices.record(v, ov).unwrap();
-        assert!(adapter.remove_relationship(f, FaceId::from_index(of.index() + 1)).is_err());
+        assert!(adapter
+            .remove_relationship(f, FaceId::from_index(of.index() + 1))
+            .is_err());
         assert_eq!(adapter.face_mate(f), Some(of));
         adapter.remove_relationship(f, of).unwrap();
         assert_eq!(adapter.face_mate(f), None);
@@ -1457,14 +2001,32 @@ mod tests {
         assert_eq!(adapter.merge.intersector.vertices.primary(ov), Some(v));
         let mut k = Kernel::default();
         let mut attrs = AttributeStore::default();
-        let mut kernels = BooleanKernels { primary: &mut k, other: None };
-        let out = adapter.fix_gaps(&mut kernels, &mut a, &mut b, &mut attrs, &[v]).unwrap();
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: None,
+        };
+        let out = adapter
+            .fix_gaps(&mut kernels, &mut a, &mut b, &mut attrs, &[v])
+            .unwrap();
         assert!(!out.modified_topology);
-        adapter.delete_faces(&mut kernels, &mut a, &mut attrs, &[], Some(&[])).unwrap();
+        adapter
+            .delete_faces(&mut kernels, &mut a, &mut attrs, &[], Some(&[]))
+            .unwrap();
         // (SmBrep::GetFaces is wired since #274, so the walk now reaches the test's
         // surface-less faces, which upstream dereferences)
-        let err = adapter.intersect_insert_relate(&mut kernels, &mut a, &mut b, &mut attrs).unwrap_err();
-        assert!(matches!(err, SolidError::InvalidInput { operation: "boolean::topology_intersector::p2::intersect_topology", .. }), "{err:?}");
+        let err = adapter
+            .intersect_insert_relate(&mut kernels, &mut a, &mut b, &mut attrs)
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                SolidError::InvalidInput {
+                    operation: "boolean::topology_intersector::p2::intersect_topology",
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
         assert!(adapter.intersector.proto_topology_manager().is_some());
         assert_eq!(adapter.merge.intersector.vertices.other(v), Some(ov));
         assert_eq!(adapter.merge.intersector.vertices.primary(ov), Some(v));
@@ -1477,19 +2039,33 @@ mod tests {
         let mut k = Kernel::default();
         let mut other_k = Kernel::default();
         k.context.set_doing_boolean(true);
-        let mut lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, crate::geom::context::ALL_MARKS).unwrap();
+        let mut lock = MarkLock::new(
+            std::slice::from_mut(&mut k.context),
+            0,
+            crate::geom::context::ALL_MARKS,
+        )
+        .unwrap();
         let mark = lock.mark_type();
         let primary_events = Arc::new(Mutex::new(Vec::new()));
         let other_events = Arc::new(Mutex::new(Vec::new()));
-        k.context.set_user_notify_callback(Some(Box::new(Notices(primary_events.clone()))));
-        other_k.context.set_user_notify_callback(Some(Box::new(Notices(other_events.clone()))));
+        k.context
+            .set_user_notify_callback(Some(Box::new(Notices(primary_events.clone()))));
+        other_k
+            .context
+            .set_user_notify_callback(Some(Box::new(Notices(other_events.clone()))));
         let mut a = Brep::default();
         let mut b = Brep::default();
         let v = a.add_vertex(Vec3::ZERO).unwrap();
         let ov = b.add_vertex(Vec3::X).unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
-        records.insert(notification_key(4, false, EntityRef::Vertex(v)).key, Topology::new());
-        records.insert(notification_key(4, true, EntityRef::Vertex(ov)).key, Topology::new());
+        records.insert(
+            notification_key(4, false, EntityRef::Vertex(v)).key,
+            Topology::new(),
+        );
+        records.insert(
+            notification_key(4, true, EntityRef::Vertex(ov)).key,
+            Topology::new(),
+        );
         let mut attrs = AttributeStore::default();
         let mut curves = Vec::new();
         let mut extra = Vec::new();
@@ -1524,8 +2100,14 @@ mod tests {
         assert_eq!(b.vertex(ov).unwrap().point, Vec3::Z);
         assert_eq!(primary_events.lock().unwrap().len(), 1);
         assert_eq!(other_events.lock().unwrap().len(), 1);
-        assert_eq!(primary_events.lock().unwrap()[0].1.key, notification_key(4, false, EntityRef::Vertex(v)).key);
-        assert_eq!(other_events.lock().unwrap()[0].1.key, notification_key(4, true, EntityRef::Vertex(ov)).key);
+        assert_eq!(
+            primary_events.lock().unwrap()[0].1.key,
+            notification_key(4, false, EntityRef::Vertex(v)).key
+        );
+        assert_eq!(
+            other_events.lock().unwrap()[0].1.key,
+            notification_key(4, true, EntityRef::Vertex(ov)).key
+        );
         lock.release(std::slice::from_mut(&mut k.context)).unwrap();
     }
 
@@ -1534,14 +2116,27 @@ mod tests {
         use crate::boolean::topology_intersector::p1::IntersectorBrep;
         let identity = |other, entity| {
             let object = notification_key(23, other, entity);
-            ObjectRef { key: ObjectKey(u64::MAX - object.key.0), ..object }
+            ObjectRef {
+                key: ObjectKey(u64::MAX - object.key.0),
+                ..object
+            }
         };
         let primary_key = |entity| identity(false, entity);
         let other_key = |entity| identity(true, entity);
-        let primary_curve = |edge: EdgeId, type_code| ObjectRef { key: ObjectKey(800_000 + u64::from(edge.index())), type_code };
-        let other_curve = |edge: EdgeId, type_code| ObjectRef { key: ObjectKey(900_000 + u64::from(edge.index())), type_code };
-        let source_lists =
-            |region: RegionId| [0, 1].map(|list| ObjectRef { key: ObjectKey(1_000_000 + u64::from(region.index()) * 2 + list), type_code: 0 });
+        let primary_curve = |edge: EdgeId, type_code| ObjectRef {
+            key: ObjectKey(800_000 + u64::from(edge.index())),
+            type_code,
+        };
+        let other_curve = |edge: EdgeId, type_code| ObjectRef {
+            key: ObjectKey(900_000 + u64::from(edge.index())),
+            type_code,
+        };
+        let source_lists = |region: RegionId| {
+            [0, 1].map(|list| ObjectRef {
+                key: ObjectKey(1_000_000 + u64::from(region.index()) * 2 + list),
+                type_code: 0,
+            })
+        };
         let keys = ManifoldNotificationKeys {
             primary: &primary_key,
             other: &other_key,
@@ -1557,54 +2152,85 @@ mod tests {
             let bv = b.add_vertex(Vec3::X).unwrap();
             let ak = primary_key(EntityRef::Vertex(av)).key;
             let bk = other_key(EntityRef::Vertex(bv)).key;
-            let mut records = crate::topology::topology::NotifyRecords::from(BTreeMap::from([(ak, Topology::new()), (bk, Topology::new())]));
+            let mut records = crate::topology::topology::NotifyRecords::from(BTreeMap::from([
+                (ak, Topology::new()),
+                (bk, Topology::new()),
+            ]));
             let mut attributes = AttributeStore::new();
-            let attr = attributes.insert(Attribute::long(78, 99, Behavior::Reference)).unwrap();
+            let attr = attributes
+                .insert(Attribute::long(78, 99, Behavior::Reference))
+                .unwrap();
             attributes.add_attribute(ak, attr).unwrap();
             let mut k = Kernel::default();
             let mut other_k = Kernel::default();
             let notices = Arc::new(Mutex::new(Vec::new()));
             let other_notices = Arc::new(Mutex::new(Vec::new()));
-            k.context.set_user_notify_callback(Some(Box::new(Notices(notices.clone()))));
-            other_k.context.set_user_notify_callback(Some(Box::new(Notices(other_notices.clone()))));
+            k.context
+                .set_user_notify_callback(Some(Box::new(Notices(notices.clone()))));
+            other_k
+                .context
+                .set_user_notify_callback(Some(Box::new(Notices(other_notices.clone()))));
             let mut lock = MarkLock::new(std::slice::from_mut(&mut k.context), 0, 1).unwrap();
             let mark = lock.mark_type();
             records.get_mut(&ak).unwrap().mark(Some(&k.context), mark);
             let before = k.context.current_mark(mark);
-            let result: Result<()> = KernelManifoldIntersector::with_notifications(keys, &mut records, |adapter| {
-                assert!(adapter.records.get(&ak).unwrap().is_marked(&k.context, mark));
-                assert_eq!(adapter.object_key(false, MergeEntity::Vertex(av)), ak);
-                assert_eq!(adapter.object_key(true, MergeEntity::Vertex(bv)), bk);
-                let edge = EdgeId::from_index(0);
-                assert_eq!(adapter.keys.curve(false, edge, 314).unwrap(), primary_curve(edge, 314));
-                assert_eq!(adapter.keys.curve(true, edge, 315).unwrap(), other_curve(edge, 315));
-                Context::with_notification_context(&mut k, |k, context| {
-                    let settings = cache_kernels(k, Some(&other_k), context);
-                    let mut pair = ArenaPair::new(
-                        &mut a,
-                        Some(&mut b),
-                        &mut adapter.curves,
-                        &mut adapter.extra_curves,
-                        &mut adapter.records,
-                        &mut attributes,
-                        settings,
-                        context,
-                        Some(&mut other_k.context),
-                        adapter.keys,
+            let result: Result<()> =
+                KernelManifoldIntersector::with_notifications(keys, &mut records, |adapter| {
+                    assert!(adapter
+                        .records
+                        .get(&ak)
+                        .unwrap()
+                        .is_marked(&k.context, mark));
+                    assert_eq!(adapter.object_key(false, MergeEntity::Vertex(av)), ak);
+                    assert_eq!(adapter.object_key(true, MergeEntity::Vertex(bv)), bk);
+                    let edge = EdgeId::from_index(0);
+                    assert_eq!(
+                        adapter.keys.curve(false, edge, 314).unwrap(),
+                        primary_curve(edge, 314)
                     );
-                    let cache = crate::intersect::topology_solver::p1::TopologyObjects::brep_cache(&pair, arena_pair::brep_h(0));
-                    let mut cache = cache.unwrap().clone();
-                    assert!(cache.vertex_tree_mut().is_some());
-                    pair.set_vertex_point(k, arena_pair::encode(EntityRef::Vertex(av), false), Vec3::Y)?;
-                    pair.set_vertex_point(k, arena_pair::encode(EntityRef::Vertex(bv), true), Vec3::Z)?;
-                    if fail {
-                        Err(SolidError::sm_err("test::after-notifications"))
-                    } else {
-                        Ok(())
-                    }
-                })
-                .and_then(|r| r)
-            });
+                    assert_eq!(
+                        adapter.keys.curve(true, edge, 315).unwrap(),
+                        other_curve(edge, 315)
+                    );
+                    Context::with_notification_context(&mut k, |k, context| {
+                        let settings = cache_kernels(k, Some(&other_k), context);
+                        let mut pair = ArenaPair::new(
+                            &mut a,
+                            Some(&mut b),
+                            &mut adapter.curves,
+                            &mut adapter.extra_curves,
+                            &mut adapter.records,
+                            &mut attributes,
+                            settings,
+                            context,
+                            Some(&mut other_k.context),
+                            adapter.keys,
+                        );
+                        let cache =
+                            crate::intersect::topology_solver::p1::TopologyObjects::brep_cache(
+                                &pair,
+                                arena_pair::brep_h(0),
+                            );
+                        let mut cache = cache.unwrap().clone();
+                        assert!(cache.vertex_tree_mut().is_some());
+                        pair.set_vertex_point(
+                            k,
+                            arena_pair::encode(EntityRef::Vertex(av), false),
+                            Vec3::Y,
+                        )?;
+                        pair.set_vertex_point(
+                            k,
+                            arena_pair::encode(EntityRef::Vertex(bv), true),
+                            Vec3::Z,
+                        )?;
+                        if fail {
+                            Err(SolidError::sm_err("test::after-notifications"))
+                        } else {
+                            Ok(())
+                        }
+                    })
+                    .and_then(|r| r)
+                });
             assert_eq!(result.is_err(), fail);
             assert_eq!(a.vertex(av).unwrap().point, Vec3::Y);
             assert_eq!(b.vertex(bv).unwrap().point, Vec3::Z);
@@ -1625,9 +2251,16 @@ mod tests {
 
         let primary = |entity| notification_key(23, false, entity);
         let other = |entity| notification_key(23, true, entity);
-        let curve = |edge: EdgeId, type_code| ObjectRef { key: ObjectKey(800_000 + u64::from(edge.index())), type_code };
-        let source_lists =
-            |region: RegionId| [0, 1].map(|list| ObjectRef { key: ObjectKey(1_000_000 + u64::from(region.index()) * 2 + list), type_code: 0 });
+        let curve = |edge: EdgeId, type_code| ObjectRef {
+            key: ObjectKey(800_000 + u64::from(edge.index())),
+            type_code,
+        };
+        let source_lists = |region: RegionId| {
+            [0, 1].map(|list| ObjectRef {
+                key: ObjectKey(1_000_000 + u64::from(region.index()) * 2 + list),
+                type_code: 0,
+            })
+        };
         let keys = ManifoldNotificationKeys {
             primary: &primary,
             other: &other,
@@ -1638,18 +2271,28 @@ mod tests {
         };
         let old = primary(EntityRef::Vertex(VertexId::from_index(0))).key;
         let added = primary(EntityRef::Vertex(VertexId::from_index(1))).key;
-        let mut records = crate::topology::topology::NotifyRecords::from(BTreeMap::from([(old, Topology::new())]));
+        let mut records = crate::topology::topology::NotifyRecords::from(BTreeMap::from([(
+            old,
+            Topology::new(),
+        )]));
         let kernel = Kernel::default();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             KernelManifoldIntersector::with_notifications(keys, &mut records, |adapter| {
-                adapter.records.get_mut(&old).unwrap().mark(Some(&kernel.context), MarkType::Mark);
+                adapter
+                    .records
+                    .get_mut(&old)
+                    .unwrap()
+                    .mark(Some(&kernel.context), MarkType::Mark);
                 adapter.records.insert(added, Topology::new());
                 panic!("injected caller action panic");
             });
         }));
         assert!(outcome.is_err());
         assert_eq!(records.len(), 2);
-        assert!(records.get(&old).unwrap().is_marked(&kernel.context, MarkType::Mark));
+        assert!(records
+            .get(&old)
+            .unwrap()
+            .is_marked(&kernel.context, MarkType::Mark));
         assert!(records.contains_key(&added));
     }
 
@@ -1659,11 +2302,34 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = Brep::default();
         let mut attrs = AttributeStore::default();
-        let mut kernels = BooleanKernels { primary: &mut k, other: None };
-        adapter.transform_brep(&mut kernels, &mut b, false, &mut attrs, &Axis2Placement::default(), None, true).unwrap();
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: None,
+        };
+        adapter
+            .transform_brep(
+                &mut kernels,
+                &mut b,
+                false,
+                &mut attrs,
+                &Axis2Placement::default(),
+                None,
+                true,
+            )
+            .unwrap();
         let mut placement = Axis2Placement::default();
         placement.translate(Vec3::X);
-        adapter.transform_brep(&mut kernels, &mut b, false, &mut attrs, &placement, None, true).unwrap();
+        adapter
+            .transform_brep(
+                &mut kernels,
+                &mut b,
+                false,
+                &mut attrs,
+                &placement,
+                None,
+                true,
+            )
+            .unwrap();
         let id = 17;
         let entities = [
             EntityRef::Region(RegionId::from_index(id)),
@@ -1673,7 +2339,15 @@ mod tests {
             EntityRef::Edgeuse(EdgeuseId::from_index(id)),
             EntityRef::Vertexuse(VertexuseId::from_index(id)),
         ];
-        let keys: BTreeSet<_> = entities.into_iter().flat_map(|e| [notification_key(5, false, e).key, notification_key(5, true, e).key]).collect();
+        let keys: BTreeSet<_> = entities
+            .into_iter()
+            .flat_map(|e| {
+                [
+                    notification_key(5, false, e).key,
+                    notification_key(5, true, e).key,
+                ]
+            })
+            .collect();
         assert_eq!(keys.len(), 12);
     }
 
@@ -1683,10 +2357,21 @@ mod tests {
         let w = b.add_vertex(Vec3::X).unwrap();
         let e = b.add_edge_record(Edge::new([v, w])).unwrap();
         for (vertex, orientation) in [(v, OrientType::Same), (w, OrientType::Opposite)] {
-            let eu =
-                b.add_edgeuse_record(Edgeuse { edge: Some(e), owner: EdgeuseOwner::Shell(Some(shell)), orientation, ..Edgeuse::default() }).unwrap();
-            let vu =
-                b.add_vertexuse_record(Vertexuse { vertex: Some(vertex), owner: VertexuseOwner::Edgeuse(Some(eu)), ..Vertexuse::default() }).unwrap();
+            let eu = b
+                .add_edgeuse_record(Edgeuse {
+                    edge: Some(e),
+                    owner: EdgeuseOwner::Shell(Some(shell)),
+                    orientation,
+                    ..Edgeuse::default()
+                })
+                .unwrap();
+            let vu = b
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(vertex),
+                    owner: VertexuseOwner::Edgeuse(Some(eu)),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             b.edgeuse_mut(eu).unwrap().vertexuse = Some(vu);
             b.edge_mut(e).unwrap().edgeuses.push(eu);
             b.vertex_mut(vertex).unwrap().vertexuses.push(vu);
@@ -1709,16 +2394,32 @@ mod tests {
         let mut other_k = Kernel::default();
         let lock = MarkLock::new(std::slice::from_mut(&mut other_k.context), 0, 1).unwrap();
         let mark = lock.mark_type();
-        assert_ne!(k.context.current_mark(mark), other_k.context.current_mark(mark));
+        assert_ne!(
+            k.context.current_mark(mark),
+            other_k.context.current_mark(mark)
+        );
         let mut state = ManifoldState::default();
         state.other_marks.mark(&other_k, Entity::Edge(be), mark);
         for v in b.vertices().ids() {
             state.other_marks.mark(&other_k, Entity::Vertex(v), mark);
         }
-        let mut kernels = BooleanKernels { primary: &mut k, other: Some(&mut other_k) };
+        let mut kernels = BooleanKernels {
+            primary: &mut k,
+            other: Some(&mut other_k),
+        };
         let mut keep = vec![EdgeId::from_index(123)];
         adapter
-            .process_wires(&mut kernels, &mut a, &mut b, &mut state, &mut AttributeStore::new(), BooleanOperation::Merge, mark, mark, &mut keep)
+            .process_wires(
+                &mut kernels,
+                &mut a,
+                &mut b,
+                &mut state,
+                &mut AttributeStore::new(),
+                BooleanOperation::Merge,
+                mark,
+                mark,
+                &mut keep,
+            )
             .unwrap();
         assert_eq!(keep, [ae]);
     }
@@ -1730,11 +2431,13 @@ mod tests {
         let f0 = face(&mut b);
         let f1 = face(&mut b);
         let f2 = face(&mut b);
-        let mut surface: crate::surface::surface::Surface = crate::surface::plane::p1::Plane::from_normal(Vec3::ZERO, Vec3::Z).into();
+        let mut surface: crate::surface::surface::Surface =
+            crate::surface::plane::p1::Plane::from_normal(Vec3::ZERO, Vec3::Z).into();
         *surface.owner_mut() = Some(arena_identity(CacheObject::Face(f0)));
         b.face_mut(f0).unwrap().surface = Some(surface.clone());
         b.face_mut(f1).unwrap().surface = Some(surface);
-        b.face_mut(f2).unwrap().surface = Some(crate::surface::plane::p1::Plane::from_normal(Vec3::ZERO, Vec3::Z).into());
+        b.face_mut(f2).unwrap().surface =
+            Some(crate::surface::plane::p1::Plane::from_normal(Vec3::ZERO, Vec3::Z).into());
         adapter.set_surface_subset(&[KernelManifoldIntersector::surface_identity(&b, f0).unwrap()]);
         assert!(!adapter.excluded_surface(&b, f0).unwrap());
         assert!(!adapter.excluded_surface(&b, f1).unwrap());
@@ -1775,12 +2478,20 @@ mod tests {
                     None,
                 )
                 .unwrap();
-                adapter.configure_operands(&kernel, &a, &b, requested, angle).unwrap();
+                adapter
+                    .configure_operands(&kernel, &a, &b, requested, angle)
+                    .unwrap();
                 assert_eq!(adapter.merge.options, options);
                 assert_eq!(adapter.merge.tag_id, 42);
                 assert_eq!(adapter.merge.manifold_boolean, Some(false));
                 assert_eq!(adapter.merge.intersection_loop_closed, Some(false));
-                assert_eq!(adapter.intersection_tolerances(), (expected.intersector.this_approx_tol_3d(), expected.intersector.this_ang_tol_rad()));
+                assert_eq!(
+                    adapter.intersection_tolerances(),
+                    (
+                        expected.intersector.this_approx_tol_3d(),
+                        expected.intersector.this_ang_tol_rad()
+                    )
+                );
             }
         }
     }
@@ -1791,7 +2502,10 @@ mod tests {
         let b = KernelManifoldIntersector::new(0x03ff_ffff).unwrap();
         assert!(KernelManifoldIntersector::new(0x0400_0000).is_err());
         // the largest namespace's keys stay below the kernel's reserved range
-        assert!(!crate::geom::context::is_reserved_key(b.object_key(true, MergeEntity::Vertex(VertexId::from_index(u32::MAX)))));
+        assert!(!crate::geom::context::is_reserved_key(b.object_key(
+            true,
+            MergeEntity::Vertex(VertexId::from_index(u32::MAX))
+        )));
         let mut keys = BTreeSet::new();
         for adapter in [&a, &b] {
             for other in [false, true] {

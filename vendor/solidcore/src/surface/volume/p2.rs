@@ -70,7 +70,9 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::local_solve_nd::{BoundaryHandler, LocalSolveNd};
 use crate::geom::pseudo_box::PseudoBox;
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+};
 use crate::geom::transform::Transform;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
@@ -79,11 +81,13 @@ use crate::surface::b_spline_volume::BSplineVolume;
 use crate::surface::bend_volume::BendVolume;
 use crate::surface::twist_volume::TwistVolume;
 use crate::surface::unbend_volume::UnbendVolume;
-use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType, InputStream, MAX_READ_NESTING, NESTING_LIMIT_REASON};
+use crate::topology::database_io::{
+    DatabaseReader, DatabaseWriter, FileType, InputStream, MAX_READ_NESTING, NESTING_LIMIT_REASON,
+};
 
 use super::p1::{
-    Discontinuities3d, EvalOptions, FindPvIntersect, Volume, VolumeKind, BEND_VOLUME_TYPE, B_SPLINE_VOLUME_TYPE, TRANSFORM_TYPE, TWIST_VOLUME_TYPE,
-    UNBEND_VOLUME_TYPE, VOLUME_TYPE,
+    Discontinuities3d, EvalOptions, FindPvIntersect, Volume, VolumeKind, BEND_VOLUME_TYPE,
+    B_SPLINE_VOLUME_TYPE, TRANSFORM_TYPE, TWIST_VOLUME_TYPE, UNBEND_VOLUME_TYPE, VOLUME_TYPE,
 };
 
 const OP_BOX: &str = "surface::volume::p2::Volume::evaluate_bounding_box";
@@ -103,10 +107,30 @@ const SAMPLE_COUNT: usize = 5;
 
 /// The edges of the box samplers as corner index pairs, over the corner order
 /// `000 010 100 110 001 011 101 111`.
-const SAMPLE_EDGES: [(usize, usize); 12] = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)];
+const SAMPLE_EDGES: [(usize, usize); 12] = [
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 4),
+    (0, 4),
+    (1, 5),
+    (2, 6),
+    (3, 7),
+];
 
 /// The faces of the box samplers as two corner index pairs (`i0 i1`, `j0 j1`).
-const SAMPLE_FACES: [[usize; 4]; 6] = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 4, 1, 5], [2, 6, 3, 7], [0, 4, 2, 6], [1, 5, 3, 7]];
+const SAMPLE_FACES: [[usize; 4]; 6] = [
+    [0, 1, 2, 3],
+    [4, 5, 6, 7],
+    [0, 4, 1, 5],
+    [2, 6, 3, 7],
+    [0, 4, 2, 6],
+    [1, 5, 3, 7],
+];
 
 /// The result of an inverse point map (`InvEvaluatePoint`, `InvMapPoint`): the
 /// success flag, the found points and their gaps (the distance from the target to
@@ -188,16 +212,24 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an unported kind.
-    pub fn is_point_in_param_domain(&self, param_point: Point3, with_compounding: bool) -> Result<bool> {
+    pub fn is_point_in_param_domain(
+        &self,
+        param_point: Point3,
+        with_compounding: bool,
+    ) -> Result<bool> {
         // pass the call along
         let mut is_in = self.is_point_in_param_domain_simple(param_point)?;
 
         // when asked - check compounded volumes as well
         if let (true, true, Some(next)) = (is_in, with_compounding, self.next_map.as_deref()) {
             // map crParamPoint to 1stOutSpace (status ignored)
-            let next_in_space_point = self.evaluate_point_written(param_point, true)?.unwrap_or(Vec3::UNDEF);
+            let next_in_space_point = self
+                .evaluate_point_written(param_point, true)?
+                .unwrap_or(Vec3::UNDEF);
             // Check the NextInSpacePoint
-            is_in &= next.is_point_in_in_space_domain(next_in_space_point, true)?.0;
+            is_in &= next
+                .is_point_in_in_space_domain(next_in_space_point, true)?
+                .0;
         }
         Ok(is_in)
     }
@@ -209,10 +241,19 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::is_line_in_param_domain`].
-    pub fn is_line_in_in_space_domain(&self, k: &Kernel, start: Point3, end: Point3, with_compounding: bool) -> Result<(bool, Point3, Point3)> {
+    pub fn is_line_in_in_space_domain(
+        &self,
+        k: &Kernel,
+        start: Point3,
+        end: Point3,
+        with_compounding: bool,
+    ) -> Result<(bool, Point3, Point3)> {
         // Lines map to lines through the Orient and InvOrient Maps (statuses ignored)
         let (start_param, end_param) = match &self.inv_orient_map {
-            Some(inv) => (ignored(transform_point(inv, start))?.unwrap_or(Vec3::UNDEF), ignored(transform_point(inv, end))?.unwrap_or(Vec3::UNDEF)),
+            Some(inv) => (
+                ignored(transform_point(inv, start))?.unwrap_or(Vec3::UNDEF),
+                ignored(transform_point(inv, end))?.unwrap_or(Vec3::UNDEF),
+            ),
             None => (start, end),
         };
         // pass the check along
@@ -226,7 +267,12 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::is_line_in_param_domain`].
-    pub fn is_box_in_param_domain(&self, k: &Kernel, param_box: &Extent3d, with_compounding: bool) -> Result<bool> {
+    pub fn is_box_in_param_domain(
+        &self,
+        k: &Kernel,
+        param_box: &Extent3d,
+        with_compounding: bool,
+    ) -> Result<bool> {
         // some volumes have internal discontinuities - don't check vertices check edges
         for e in param_box.edges().chunks_exact(2) {
             if let [a, b] = e {
@@ -245,10 +291,18 @@ impl Volume {
     /// # Errors
     ///
     /// Those of [`Volume::is_line_in_in_space_domain`].
-    pub fn is_pseudo_box_in_in_space_domain(&self, k: &Kernel, in_space_pseudo_box: &PseudoBox, with_compounding: bool) -> Result<bool> {
+    pub fn is_pseudo_box_in_in_space_domain(
+        &self,
+        k: &Kernel,
+        in_space_pseudo_box: &PseudoBox,
+        with_compounding: bool,
+    ) -> Result<bool> {
         for e in in_space_pseudo_box.edges().chunks_exact(2) {
             if let [a, b] = e {
-                if !self.is_line_in_in_space_domain(k, *a, *b, with_compounding)?.0 {
+                if !self
+                    .is_line_in_in_space_domain(k, *a, *b, with_compounding)?
+                    .0
+                {
                     return Ok(false);
                 }
             }
@@ -282,7 +336,11 @@ impl Volume {
         with_compounding: bool,
     ) -> Result<()> {
         // no work - no output requests
-        if in_box.is_none() && in_pseudo_box.is_none() && out_box.is_none() && out_pseudo_box.is_none() {
+        if in_box.is_none()
+            && in_pseudo_box.is_none()
+            && out_box.is_none()
+            && out_pseudo_box.is_none()
+        {
             return Ok(());
         }
 
@@ -295,7 +353,13 @@ impl Volume {
         if in_box.is_some() || in_pseudo_box.is_some() {
             if let Some(orient) = &self.orient_map {
                 // project ParamDomain boxes to InSpace boxes through OrientMap()
-                simple(orient).evaluate_bounding_box_simple(k, param_box, param_pseudo_box, in_box, in_pseudo_box)?;
+                simple(orient).evaluate_bounding_box_simple(
+                    k,
+                    param_box,
+                    param_pseudo_box,
+                    in_box,
+                    in_pseudo_box,
+                )?;
             } else {
                 // without an OrientMap, ParamSpace == InSpace
                 if let Some(b) = in_box {
@@ -316,18 +380,43 @@ impl Volume {
                 let mut proj_box = Extent3d::new();
                 let mut proj_pseudo_box = PseudoBox::new();
                 // map from Param to Proj space
-                self.evaluate_bounding_box_simple(k, param_box, param_pseudo_box, Some(&mut proj_box), Some(&mut proj_pseudo_box))?;
+                self.evaluate_bounding_box_simple(
+                    k,
+                    param_box,
+                    param_pseudo_box,
+                    Some(&mut proj_box),
+                    Some(&mut proj_pseudo_box),
+                )?;
                 // map from Proj to Out space
-                simple(orient).evaluate_bounding_box_simple(k, &proj_box, Some(&proj_pseudo_box), out_box.as_deref_mut(), Some(&mut this_out))?;
+                simple(orient).evaluate_bounding_box_simple(
+                    k,
+                    &proj_box,
+                    Some(&proj_pseudo_box),
+                    out_box.as_deref_mut(),
+                    Some(&mut this_out),
+                )?;
             } else {
                 // projSpace == OutSpace, map from Param to Out space
-                self.evaluate_bounding_box_simple(k, param_box, param_pseudo_box, out_box.as_deref_mut(), Some(&mut this_out))?;
+                self.evaluate_bounding_box_simple(
+                    k,
+                    param_box,
+                    param_pseudo_box,
+                    out_box.as_deref_mut(),
+                    Some(&mut this_out),
+                )?;
             }
 
             // when asked - Map 1st OutSpace boxes to last OutSpace
             if let (Some(next), true) = (self.next_map.as_deref(), with_compounding) {
                 let first = this_out;
-                next.map_pseudo_box(k, &first, out_box, Some(&mut this_out), with_compounding, false)?;
+                next.map_pseudo_box(
+                    k,
+                    &first,
+                    out_box,
+                    Some(&mut this_out),
+                    with_compounding,
+                    false,
+                )?;
             }
 
             // set output
@@ -340,11 +429,19 @@ impl Volume {
 
     /// The in-space pseudo box of `param_box` without an orient map (the branch of
     /// `EvaluateBoundingBox` building `pInSpacePseudoBox`).
-    fn param_pseudo_box_in_space(param_box: &Extent3d, param_pseudo_box: Option<&PseudoBox>, ipb: &mut PseudoBox) {
+    fn param_pseudo_box_in_space(
+        param_box: &Extent3d,
+        param_pseudo_box: Option<&PseudoBox>,
+        ipb: &mut PseudoBox,
+    ) {
         let Some(ppb) = param_pseudo_box else {
             // let pInSpacePseudoBox = crParamBox
             ipb.init_basis();
-            ipb.set_intervals(param_box.u_interval(), param_box.v_interval(), param_box.w_interval());
+            ipb.set_intervals(
+                param_box.u_interval(),
+                param_box.v_interval(),
+                param_box.w_interval(),
+            );
             return;
         };
         // let pInSpacePseudoBox = pOptParamPseudoBox (for orientation)
@@ -377,7 +474,8 @@ impl Volume {
                     let lx = (m.unsigned_abs() as usize).wrapping_sub(1);
                     let length = ipb.basis_vector(lx).map_or(0.0, Vec3::length);
                     // don't scale here because of infinite values
-                    let mut ivl = Extent1d::from_min_max(param_box.min_at(lx), param_box.max_at(lx));
+                    let mut ivl =
+                        Extent1d::from_min_max(param_box.min_at(lx), param_box.max_at(lx));
                     ivl.scale(length);
                     // lx is in 0..3 for an aligned box
                     let _ = ipb.set_interval(lx, ivl);
@@ -407,7 +505,9 @@ impl Volume {
         trim_to_legal_param_space: bool,
     ) -> Result<()> {
         // when asked check input - InSpacePseudoBox must map within Natural ParamDomain
-        if !trim_to_legal_param_space && !self.is_pseudo_box_in_in_space_domain(k, in_space_pseudo_box, true)? {
+        if !trim_to_legal_param_space
+            && !self.is_pseudo_box_in_in_space_domain(k, in_space_pseudo_box, true)?
+        {
             return Err(SolidError::sm_err(OP_MAP_BOX));
         }
 
@@ -421,7 +521,10 @@ impl Volume {
         };
 
         if let Some(inv) = &self.inv_orient_map {
-            let orient = self.orient_map.as_ref().ok_or(SolidError::invalid_input(OP_MAP_BOX, "inverse orient map without the orient map"))?;
+            let orient = self.orient_map.as_ref().ok_or(SolidError::invalid_input(
+                OP_MAP_BOX,
+                "inverse orient map without the orient map",
+            ))?;
             // intermediate ParamSpace Boxes
             let mut param_box = Extent3d::new();
             let mut param_pseudo_box = PseudoBox::new();
@@ -461,18 +564,38 @@ impl Volume {
         } else if trim_to_legal_param_space {
             // no orient map, DomainSpace == ParamSpace and ProjSpace == OutSpace
             let mut param_box = Extent3d::new();
-            ignore_status(self.trim_param_bounding_box_simple(&Extent3d::from_pseudo_box(in_space_pseudo_box), &mut param_box))?;
+            ignore_status(self.trim_param_bounding_box_simple(
+                &Extent3d::from_pseudo_box(in_space_pseudo_box),
+                &mut param_box,
+            ))?;
             // map trimmed InBoxes to OutBoxes directly
-            ignore_defined(self.evaluate_bounding_box_simple(k, &param_box, None, out_box.as_deref_mut(), has_this.then_some(&mut this_out)))?;
+            ignore_defined(self.evaluate_bounding_box_simple(
+                k,
+                &param_box,
+                None,
+                out_box.as_deref_mut(),
+                has_this.then_some(&mut this_out),
+            ))?;
         } else {
             // map InBoxes to OutBoxes directly
-            ignore_status(self.evaluate_pseudo_box_simple(in_space_pseudo_box, out_box.as_deref_mut(), has_this.then_some(&mut this_out)))?;
+            ignore_status(self.evaluate_pseudo_box_simple(
+                in_space_pseudo_box,
+                out_box.as_deref_mut(),
+                has_this.then_some(&mut this_out),
+            ))?;
         }
 
         // when asked for compound maps - pass the call along to next mapping
         if let Some(next) = next {
             let first = this_out;
-            ignore_defined(next.map_pseudo_box(k, &first, out_box, Some(&mut this_out), with_compounding, trim_to_legal_param_space))?;
+            ignore_defined(next.map_pseudo_box(
+                k,
+                &first,
+                out_box,
+                Some(&mut this_out),
+                with_compounding,
+                trim_to_legal_param_space,
+            ))?;
         }
 
         if let Some(pb) = out_pseudo_box {
@@ -509,24 +632,45 @@ impl Volume {
         let has_out = proj_box.is_some() || proj_pseudo_box.is_some();
         match &self.kind {
             VolumeKind::Transform(_) if has_out && param_pseudo_box.is_none() => {
-                return Err(undefined_box("transform box without a parameter pseudo box (upstream dereferences null)"))
+                return Err(undefined_box(
+                    "transform box without a parameter pseudo box (upstream dereferences null)",
+                ))
             }
             // Reached through this simple entry point, and through the compound entry
             // points for a twist without an orient map (the component constructor
             // installs one, but a twist read by ReadFromDB with orient flag 0 has
             // none), which hand it a null box output.
             VolumeKind::Twist(_) if has_out && proj_box.is_none() && !param_box.any_bounds() => {
-                return Err(undefined_box("unbounded twist box without a box output (upstream dereferences null)"))
+                return Err(undefined_box(
+                    "unbounded twist box without a box output (upstream dereferences null)",
+                ))
             }
             _ => {}
         }
         match &self.kind {
-            VolumeKind::Transform(t) => t.evaluate_bounding_box_simple_with_kernel(k, param_box, param_pseudo_box, proj_box, proj_pseudo_box, |p| {
-                self.evaluate_point_written(p, true)?.ok_or(SolidError::sm_err(OP_BOX))
-            }),
-            VolumeKind::BSpline(b) => b.evaluate_bounding_box_simple(param_box, param_pseudo_box, proj_box, proj_pseudo_box),
-            VolumeKind::Twist(t) => t.evaluate_bounding_box_simple(param_box, proj_box, proj_pseudo_box),
-            VolumeKind::Unbend(u) => u.evaluate_bounding_box_simple(k, self, param_box, proj_box, proj_pseudo_box),
+            VolumeKind::Transform(t) => t.evaluate_bounding_box_simple_with_kernel(
+                k,
+                param_box,
+                param_pseudo_box,
+                proj_box,
+                proj_pseudo_box,
+                |p| {
+                    self.evaluate_point_written(p, true)?
+                        .ok_or(SolidError::sm_err(OP_BOX))
+                },
+            ),
+            VolumeKind::BSpline(b) => b.evaluate_bounding_box_simple(
+                param_box,
+                param_pseudo_box,
+                proj_box,
+                proj_pseudo_box,
+            ),
+            VolumeKind::Twist(t) => {
+                t.evaluate_bounding_box_simple(param_box, proj_box, proj_pseudo_box)
+            }
+            VolumeKind::Unbend(u) => {
+                u.evaluate_bounding_box_simple(k, self, param_box, proj_box, proj_pseudo_box)
+            }
             VolumeKind::Bend(b) => {
                 b.evaluate_bounding_box_simple(param_box, proj_box, proj_pseudo_box);
                 Ok(())
@@ -536,14 +680,22 @@ impl Volume {
                 if proj_box.is_none() && proj_pseudo_box.is_none() {
                     return Ok(());
                 }
-                let mut outs = BoxOuts { proj_box, proj_pseudo_box };
+                let mut outs = BoxOuts {
+                    proj_box,
+                    proj_pseudo_box,
+                };
                 let mut proj_point = Vec3::UNDEF;
                 if let Some(b) = outs.proj_box.as_deref_mut() {
                     b.init();
                 }
                 if outs.proj_pseudo_box.is_some() {
                     let basis = param_pseudo_box.map(|p| *p.basis());
-                    self.orient_sample_pseudo_box(param_box.evaluate(0.5, 0.5, 0.5), basis, &mut proj_point, &mut outs)?;
+                    self.orient_sample_pseudo_box(
+                        param_box.evaluate(0.5, 0.5, 0.5),
+                        basis,
+                        &mut proj_point,
+                        &mut outs,
+                    )?;
                 }
                 if param_box.is_bounded() {
                     self.sample_box(param_box.corners(), &mut proj_point, &mut outs)?;
@@ -575,14 +727,22 @@ impl Volume {
         if proj_box.is_none() && proj_pseudo_box.is_none() {
             return Ok(());
         }
-        let mut outs = BoxOuts { proj_box, proj_pseudo_box };
+        let mut outs = BoxOuts {
+            proj_box,
+            proj_pseudo_box,
+        };
         let mut proj_point = Vec3::UNDEF;
         let centre = param_pseudo_box.evaluate(0.5, 0.5, 0.5);
         if let Some(b) = outs.proj_box.as_deref_mut() {
             b.init();
         }
         if outs.proj_pseudo_box.is_some() {
-            self.orient_sample_pseudo_box(centre, Some(*param_pseudo_box.basis()), &mut proj_point, &mut outs)?;
+            self.orient_sample_pseudo_box(
+                centre,
+                Some(*param_pseudo_box.basis()),
+                &mut proj_point,
+                &mut outs,
+            )?;
         }
         if param_pseudo_box.is_bounded() {
             self.sample_box(param_pseudo_box.corners(), &mut proj_point, &mut outs)?;
@@ -595,11 +755,19 @@ impl Volume {
     /// Orients the output pseudo box of the samplers: the parameter `basis` (else
     /// the axes) mapped by the compound first partials at `centre`, unitized, and
     /// "inside out" intervals.
-    fn orient_sample_pseudo_box(&self, centre: Point3, basis: Option<[Vec3; 3]>, proj_point: &mut Point3, outs: &mut BoxOuts<'_>) -> Result<()> {
+    fn orient_sample_pseudo_box(
+        &self,
+        centre: Point3,
+        basis: Option<[Vec3; 3]>,
+        proj_point: &mut Point3,
+        outs: &mut BoxOuts<'_>,
+    ) -> Result<()> {
         let [bx, by, bz] = basis.unwrap_or([Vec3::X, Vec3::Y, Vec3::Z]);
         // map ParamSpace basis vectors to ProjectSpace (status ignored)
         let (mut dx, mut dy, mut dz) = (Vec3::UNDEF, Vec3::UNDEF, Vec3::UNDEF);
-        if let Some([p, du, dv, dw]) = ignored(self.evaluate_1st_derivatives(centre, [true; 3], true, true))? {
+        if let Some([p, du, dv, dw]) =
+            ignored(self.evaluate_1st_derivatives(centre, [true; 3], true, true))?
+        {
             *proj_point = p;
             (dx, dy, dz) = (du, dv, dw);
         }
@@ -618,7 +786,12 @@ impl Volume {
     /// Adds the compound images of the corners, edge samples and face samples of
     /// the box with `corners` (order `000 010 100 110 001 011 101 111` for an
     /// [`Extent3d`]) to the outputs.
-    fn sample_box(&self, corners: [Point3; 8], proj_point: &mut Point3, outs: &mut BoxOuts<'_>) -> Result<()> {
+    fn sample_box(
+        &self,
+        corners: [Point3; 8],
+        proj_point: &mut Point3,
+        outs: &mut BoxOuts<'_>,
+    ) -> Result<()> {
         let inc = 1.0 / (SAMPLE_COUNT as f64 + 1.0);
         let corner = |i: usize| corners.get(i).copied().unwrap_or(Vec3::UNDEF);
         let mut add = |p: Point3, proj_point: &mut Point3| -> Result<()> {
@@ -670,9 +843,14 @@ impl Volume {
     ///
     /// Those of [`Volume::evaluate`].
     pub fn evaluate_point(&self, param_point: Point3, with_compounding: bool) -> Result<Point3> {
-        let opts = EvalOptions { with_compounding, ..EvalOptions::default() };
+        let opts = EvalOptions {
+            with_compounding,
+            ..EvalOptions::default()
+        };
         let d = self.evaluate(param_point, 0, &opts)?;
-        d.first().copied().ok_or(SolidError::invalid_input(OP_INV, "empty evaluation"))
+        d.first()
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_INV, "empty evaluation"))
     }
 
     /// The point `EvaluatePoint` writes when its caller ignores the status: the image
@@ -683,12 +861,18 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an unported kind.
-    fn evaluate_point_written(&self, param_point: Point3, with_compounding: bool) -> Result<Option<Point3>> {
+    fn evaluate_point_written(
+        &self,
+        param_point: Point3,
+        with_compounding: bool,
+    ) -> Result<Option<Point3>> {
         match self.evaluate_point(param_point, with_compounding) {
             Ok(q) => Ok(Some(q)),
             Err(e) if e.is_unported_or_cancelled() => Err(e),
             Err(_) => match self.kind {
-                VolumeKind::Twist(_) | VolumeKind::Unbend(_) | VolumeKind::Bend(_) if with_compounding && self.next_map.is_some() => {
+                VolumeKind::Twist(_) | VolumeKind::Unbend(_) | VolumeKind::Bend(_)
+                    if with_compounding && self.next_map.is_some() =>
+                {
                     ignored(self.evaluate_point(param_point, false))
                 }
                 _ => Ok(None),
@@ -709,10 +893,20 @@ impl Volume {
         non_zero_tangents: bool,
         with_compounding: bool,
     ) -> Result<[Vec3; 4]> {
-        let opts = EvalOptions { from_left, non_zero_tangents, do_zero_sampling: true, with_compounding, ..EvalOptions::default() };
+        let opts = EvalOptions {
+            from_left,
+            non_zero_tangents,
+            do_zero_sampling: true,
+            with_compounding,
+            ..EvalOptions::default()
+        };
         // sMat[2][2][2]
         let m = self.evaluate(param_point, 1, &opts)?;
-        let at = |i: usize| m.get(i).copied().ok_or(SolidError::invalid_input(OP_INV, "evaluation too short"));
+        let at = |i: usize| {
+            m.get(i)
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_INV, "evaluation too short"))
+        };
         Ok([at(0)?, at(4)?, at(2)?, at(1)?])
     }
 
@@ -727,14 +921,21 @@ impl Volume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from an unported kind.
-    pub fn has_discontinuities(&self, k: &Kernel, mut disconts: Option<&mut Discontinuities3d>, calc_geometric: bool) -> Result<bool> {
+    pub fn has_discontinuities(
+        &self,
+        k: &Kernel,
+        mut disconts: Option<&mut Discontinuities3d>,
+        calc_geometric: bool,
+    ) -> Result<bool> {
         // Pass the call along to the simple map
-        let mut this_has = self.has_discontinuities_simple(k, disconts.as_deref_mut(), calc_geometric)?;
+        let mut this_has =
+            self.has_discontinuities_simple(k, disconts.as_deref_mut(), calc_geometric)?;
 
         if let Some(next) = self.next_map.as_deref() {
             if let Some(d) = disconts {
                 let mut next_disconts = Discontinuities3d::new();
-                let next_has = next.has_discontinuities(k, Some(&mut next_disconts), calc_geometric)?;
+                let next_has =
+                    next.has_discontinuities(k, Some(&mut next_disconts), calc_geometric)?;
                 // when NextMap has discontinuities - assume unaligned discontinuities
                 if next_has {
                     let a = d.min_continuity;
@@ -786,17 +987,35 @@ impl Volume {
                     Some(d) => {
                         let mut b = Extent3d::new();
                         let mut pb = PseudoBox::new();
-                        ignore_defined(self.evaluate_bounding_box(k, d, None, Some(&mut b), Some(&mut pb), None, None, false))?;
+                        ignore_defined(self.evaluate_bounding_box(
+                            k,
+                            d,
+                            None,
+                            Some(&mut b),
+                            Some(&mut pb),
+                            None,
+                            None,
+                            false,
+                        ))?;
                         Some(pb)
                     }
                     None => None,
                 };
                 // map pOptParamGuess to this map 1stOutSpace
                 let next_in_guess = match param_guess {
-                    Some(g) => Some(self.evaluate_point_written(g, false)?.unwrap_or(Vec3::UNDEF)),
+                    Some(g) => Some(
+                        self.evaluate_point_written(g, false)?
+                            .unwrap_or(Vec3::UNDEF),
+                    ),
                     None => None,
                 };
-                let r = next.inv_map_point(k, out_point, next_in_guess, next_in_pseudo_box.as_ref(), true)?;
+                let r = next.inv_map_point(
+                    k,
+                    out_point,
+                    next_in_guess,
+                    next_in_pseudo_box.as_ref(),
+                    true,
+                )?;
                 gaps = r.gaps;
                 r.points
             }
@@ -809,7 +1028,8 @@ impl Volume {
                 Some(inv) => transform_point(inv, p)?,
                 None => p,
             };
-            let (_, this_points, this_gaps) = self.inv_evaluate_point_simple(proj, param_guess, param_domain)?;
+            let (_, this_points, this_gaps) =
+                self.inv_evaluate_point_simple(proj, param_guess, param_domain)?;
             gaps = this_gaps;
             points.extend(this_points);
         }
@@ -823,7 +1043,11 @@ impl Volume {
             }
             *gap = out_point.distance(out_space);
         }
-        Ok(InvPoints { success: true, points, gaps })
+        Ok(InvPoints {
+            success: true,
+            points,
+            gaps,
+        })
     }
 
     /// The in-space points mapping to the out-space point (`InvMapPoint`): with
@@ -853,7 +1077,14 @@ impl Volume {
                 let next_in_box = match in_domain {
                     Some(d) => {
                         let mut pb = PseudoBox::new();
-                        ignore_defined(self.map_pseudo_box(k, d, None, Some(&mut pb), false, true))?;
+                        ignore_defined(self.map_pseudo_box(
+                            k,
+                            d,
+                            None,
+                            Some(&mut pb),
+                            false,
+                            true,
+                        ))?;
                         Some(pb)
                     }
                     None => None,
@@ -862,7 +1093,8 @@ impl Volume {
                     Some(g) => Some(ignored(self.map_point(g, false))?.unwrap_or(Vec3::UNDEF)),
                     None => None,
                 };
-                let r = next.inv_map_point(k, out_point, next_in_guess, next_in_box.as_ref(), true)?;
+                let r =
+                    next.inv_map_point(k, out_point, next_in_guess, next_in_box.as_ref(), true)?;
                 gaps = r.gaps;
                 r.points
             }
@@ -870,7 +1102,10 @@ impl Volume {
         };
 
         if let Some(inv) = self.orient_inv()? {
-            let orient = self.orient_map.as_ref().ok_or(SolidError::invalid_input(OP_INV, "inverse orient map without the orient map"))?;
+            let orient = self.orient_map.as_ref().ok_or(SolidError::invalid_input(
+                OP_INV,
+                "inverse orient map without the orient map",
+            ))?;
             // Map pOptInSpaceDomain to ParamSpace
             let param_box = match in_domain {
                 Some(d) => {
@@ -889,7 +1124,8 @@ impl Volume {
             };
             for p in first_out {
                 let proj = transform_point(inv, p)?;
-                let (_, this_points, this_gaps) = self.inv_evaluate_point_simple(proj, param_guess, param_box.as_ref())?;
+                let (_, this_points, this_gaps) =
+                    self.inv_evaluate_point_simple(proj, param_guess, param_box.as_ref())?;
                 gaps = this_gaps;
                 for q in this_points {
                     in_points.push(transform_point(orient, q)?);
@@ -906,7 +1142,8 @@ impl Volume {
                 None => None,
             };
             for p in first_out {
-                let (_, this_points, this_gaps) = self.inv_evaluate_point_simple(p, in_guess, param_box.as_ref())?;
+                let (_, this_points, this_gaps) =
+                    self.inv_evaluate_point_simple(p, in_guess, param_box.as_ref())?;
                 gaps = this_gaps;
                 in_points.extend(this_points);
             }
@@ -921,7 +1158,11 @@ impl Volume {
             }
             *gap = out_point.distance(out);
         }
-        Ok(InvPoints { success: true, points: in_points, gaps })
+        Ok(InvPoints {
+            success: true,
+            points: in_points,
+            gaps,
+        })
     }
 
     /// The parameter-space solutions of the out-space point without a guess
@@ -952,12 +1193,22 @@ impl Volume {
                     Some(d) => {
                         let mut b = Extent3d::new();
                         let mut pb = PseudoBox::new();
-                        ignore_defined(self.evaluate_bounding_box(k, d, None, Some(&mut b), Some(&mut pb), None, None, false))?;
+                        ignore_defined(self.evaluate_bounding_box(
+                            k,
+                            d,
+                            None,
+                            Some(&mut b),
+                            Some(&mut pb),
+                            None,
+                            None,
+                            false,
+                        ))?;
                         Some(pb)
                     }
                     None => None,
                 };
-                let r = next.inv_map_point(k, out_point, None, next_in_pseudo_box.as_ref(), true)?;
+                let r =
+                    next.inv_map_point(k, out_point, None, next_in_pseudo_box.as_ref(), true)?;
                 // quit when mapping back to 1st OutSpace fails
                 if !r.success {
                     return Err(SolidError::sm_err(OP_SOLVE));
@@ -973,7 +1224,8 @@ impl Volume {
                 Some(inv) => transform_point(inv, p)?,
                 None => p,
             };
-            found = self.global_point_solve_simple(proj, &mut this_solutions, param_domain, this)?;
+            found =
+                self.global_point_solve_simple(proj, &mut this_solutions, param_domain, this)?;
             solutions.append(&this_solutions);
         }
         Ok((found, solutions))
@@ -1016,7 +1268,8 @@ impl Volume {
 
         // When LocalPointSolve() can't be used or fails, try GlobalPointSolve
         if !success {
-            success = self.global_point_solve_simple(proj_point, &mut solutions, param_domain, NoHandle)?;
+            success =
+                self.global_point_solve_simple(proj_point, &mut solutions, param_domain, NoHandle)?;
             if !status_ok {
                 success = false;
             }
@@ -1052,19 +1305,32 @@ impl Volume {
         this: O,
     ) -> Result<bool> {
         match &self.kind {
-            VolumeKind::Transform(t) => t.global_point_solve_simple(proj_point, solutions, this).map(|()| true),
-            VolumeKind::Twist(t) => Ok(t.global_point_solve_simple(proj_point, solutions, param_domain, this)),
-            VolumeKind::Unbend(u) => u.global_point_solve_simple(self, proj_point, solutions, param_domain, this),
+            VolumeKind::Transform(t) => t
+                .global_point_solve_simple(proj_point, solutions, this)
+                .map(|()| true),
+            VolumeKind::Twist(t) => {
+                Ok(t.global_point_solve_simple(proj_point, solutions, param_domain, this))
+            }
+            VolumeKind::Unbend(u) => {
+                u.global_point_solve_simple(self, proj_point, solutions, param_domain, this)
+            }
             VolumeKind::Bend(b) => Ok(b.global_point_solve_simple(proj_point, solutions, this)),
             VolumeKind::Base | VolumeKind::BSpline(_) => {
                 // init output
                 let mut found = false;
                 solutions.reset();
                 // Get sGuessPoint (status ignored)
-                let guesses = ignored(self.inv_evaluate_guess_point_simple(proj_point))?.unwrap_or_default();
+                let guesses =
+                    ignored(self.inv_evaluate_guess_point_simple(proj_point))?.unwrap_or_default();
                 let mut this_solution = Solution::new();
                 for g in guesses {
-                    let this_found = self.local_point_solve_simple(proj_point, g, &mut this_solution, param_domain, this)?;
+                    let this_found = self.local_point_solve_simple(
+                        proj_point,
+                        g,
+                        &mut this_solution,
+                        param_domain,
+                        this,
+                    )?;
                     found |= this_found;
                     if this_found {
                         solutions.add(&this_solution);
@@ -1100,10 +1366,22 @@ impl Volume {
                 *solution = t.local_point_solve_simple(proj_point, this)?;
                 Ok(true)
             }
-            VolumeKind::Twist(t) => Ok(t.local_point_solve_simple(proj_point, solution, param_domain, this)),
-            VolumeKind::Unbend(u) => u.local_point_solve_simple(self, proj_point, solution, param_domain, this),
-            VolumeKind::Bend(b) => Ok(b.local_point_solve_simple(proj_point, param_guess, solution, this)),
-            VolumeKind::Base | VolumeKind::BSpline(_) => self.base_local_point_solve_simple(proj_point, param_guess, solution, param_domain, this),
+            VolumeKind::Twist(t) => {
+                Ok(t.local_point_solve_simple(proj_point, solution, param_domain, this))
+            }
+            VolumeKind::Unbend(u) => {
+                u.local_point_solve_simple(self, proj_point, solution, param_domain, this)
+            }
+            VolumeKind::Bend(b) => {
+                Ok(b.local_point_solve_simple(proj_point, param_guess, solution, this))
+            }
+            VolumeKind::Base | VolumeKind::BSpline(_) => self.base_local_point_solve_simple(
+                proj_point,
+                param_guess,
+                solution,
+                param_domain,
+                this,
+            ),
         }
     }
 
@@ -1126,8 +1404,13 @@ impl Volume {
 
         // SolveIt Interval locals (SetMinMax statuses ignored)
         let mut intervals = ExtentNd::new(3);
-        for (i, (lo, hi)) in
-            [(domain.u_min(), domain.u_max()), (domain.v_min(), domain.v_max()), (domain.w_min(), domain.w_max())].into_iter().enumerate()
+        for (i, (lo, hi)) in [
+            (domain.u_min(), domain.u_max()),
+            (domain.v_min(), domain.v_max()),
+            (domain.w_min(), domain.w_max()),
+        ]
+        .into_iter()
+        .enumerate()
         {
             if let Some(ivl) = intervals.get_mut(i) {
                 let _ = ivl.set_min_max(lo, hi);
@@ -1170,7 +1453,13 @@ impl Volume {
         if self.orient_map.is_none() {
             return Ok(None);
         }
-        self.inv_orient_map.as_ref().map(Some).ok_or(SolidError::invalid_input(OP_INV, "orient map without its inverse (upstream dereferences null)"))
+        self.inv_orient_map
+            .as_ref()
+            .map(Some)
+            .ok_or(SolidError::invalid_input(
+                OP_INV,
+                "orient map without its inverse (upstream dereferences null)",
+            ))
     }
 
     // ---- persistence ----------------------------------------------------------------
@@ -1195,7 +1484,9 @@ impl Volume {
     /// The type switch of `ReadFromDB`.
     fn read_dispatch(volume_type: i64, db: &mut DatabaseReader, version: u64) -> Result<Self> {
         match volume_type {
-            B_SPLINE_VOLUME_TYPE => BSplineVolume::read_from_db(version).map(|b| Self::new(VolumeKind::BSpline(b))),
+            B_SPLINE_VOLUME_TYPE => {
+                BSplineVolume::read_from_db(version).map(|b| Self::new(VolumeKind::BSpline(b)))
+            }
             BEND_VOLUME_TYPE => BendVolume::read_from_db(db, version),
             TRANSFORM_TYPE => Transform::read_from_db(db, version),
             UNBEND_VOLUME_TYPE => UnbendVolume::read_from_db(db, version),
@@ -1258,12 +1549,24 @@ impl Volume {
         // the reader enters a level per surface, volume and map from 1 at the top, so
         // it reads this volume at level `depth + 1` and its orient map one deeper
         let level = u32::try_from(depth + 1).unwrap_or(u32::MAX);
-        let deepest = if self.orient_map.is_some() { level.saturating_add(1) } else { level };
+        let deepest = if self.orient_map.is_some() {
+            level.saturating_add(1)
+        } else {
+            level
+        };
         if deepest > MAX_READ_NESTING {
-            return Err(SolidError::invalid_input(OP_WRITE, "geometry nested too deeply"));
+            return Err(SolidError::invalid_input(
+                OP_WRITE,
+                "geometry nested too deeply",
+            ));
         }
         match &self.kind {
-            VolumeKind::Base => return Err(SolidError::Unsupported { operation: OP_WRITE, reason: "SmVolume_TYPE, which ReadFromDB cannot fill" }),
+            VolumeKind::Base => {
+                return Err(SolidError::Unsupported {
+                    operation: OP_WRITE,
+                    reason: "SmVolume_TYPE, which ReadFromDB cannot fill",
+                })
+            }
             VolumeKind::BSpline(_) => return Err(SolidError::sm_err(OP_WRITE)),
             VolumeKind::Transform(t) => t.write_rows_to_db(db),
             VolumeKind::Bend(b) => b.write_to_db(db),
@@ -1302,7 +1605,10 @@ impl Volume {
 
 /// [`SolidError::Unsupported`] marking undefined behaviour upstream in the reader.
 const fn unsupported(reason: &'static str) -> SolidError {
-    SolidError::Unsupported { operation: OP_READ, reason }
+    SolidError::Unsupported {
+        operation: OP_READ,
+        reason,
+    }
 }
 
 /// The result of a read whose status upstream ignores: `None` on failure, but
@@ -1312,8 +1618,15 @@ const fn unsupported(reason: &'static str) -> SolidError {
 pub(crate) fn ignore_read<T>(r: Result<T>) -> Result<Option<T>> {
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(e @ (SolidError::Unported { .. } | SolidError::Cancelled { .. } | SolidError::Unsupported { .. })) => Err(e),
-        Err(e @ (SolidError::InvalidInput { reason, .. } | SolidError::PortInvariant { reason, .. })) if reason == NESTING_LIMIT_REASON => Err(e),
+        Err(
+            e @ (SolidError::Unported { .. }
+            | SolidError::Cancelled { .. }
+            | SolidError::Unsupported { .. }),
+        ) => Err(e),
+        Err(
+            e
+            @ (SolidError::InvalidInput { reason, .. } | SolidError::PortInvariant { reason, .. }),
+        ) if reason == NESTING_LIMIT_REASON => Err(e),
         Err(_) => Ok(None),
     }
 }
@@ -1327,14 +1640,20 @@ fn ignore_defined(r: Result<()>) -> Result<()> {
 /// [`SolidError::Unsupported`] for a box mapping upstream reaches through a null
 /// pointer.
 const fn undefined_box(reason: &'static str) -> SolidError {
-    SolidError::Unsupported { operation: OP_BOX, reason }
+    SolidError::Unsupported {
+        operation: OP_BOX,
+        reason,
+    }
 }
 
 /// A `SmBoolean` flag: `>>` then `GoToNextLine` in ASCII (an extraction that cannot
 /// start leaves `FALSE`), `ReadBoolean` in binary.
 fn read_flag(db: &mut DatabaseReader) -> Result<i32> {
     if db.file_type() == FileType::Ascii {
-        let v = db.in_stream_mut().and_then(InputStream::extract_int).unwrap_or(0);
+        let v = db
+            .in_stream_mut()
+            .and_then(InputStream::extract_int)
+            .unwrap_or(0);
         db.go_to_next_line();
         Ok(v)
     } else {
@@ -1357,9 +1676,13 @@ fn write_flag(db: &mut DatabaseWriter, flag: i32, label: &str) {
 /// never assigned is undefined upstream.
 fn read_map_type(db: &mut DatabaseReader) -> Result<i64> {
     match db.read_type(false) {
-        Ok(h) => h.type_code.ok_or_else(|| unsupported("map type not read (uninitialised type upstream)")),
+        Ok(h) => h
+            .type_code
+            .ok_or_else(|| unsupported("map type not read (uninitialised type upstream)")),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
-        Err(_) => Err(unsupported("map type not read (uninitialised type upstream)")),
+        Err(_) => Err(unsupported(
+            "map type not read (uninitialised type upstream)",
+        )),
     }
 }
 
@@ -1393,7 +1716,12 @@ mod tests {
     }
 
     fn scaled() -> Transform {
-        affine(v(1.0, 2.0, 3.0), v(2.0, 0.0, 0.0), v(0.0, 3.0, 0.0), v(0.0, 0.0, 4.0))
+        affine(
+            v(1.0, 2.0, 3.0),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 3.0, 0.0),
+            v(0.0, 0.0, 4.0),
+        )
     }
 
     fn tv(t: Transform) -> Volume {
@@ -1406,26 +1734,39 @@ mod tests {
 
     #[test]
     fn evaluate_point_compounds() {
-        let vol = Volume::with_maps(VolumeKind::Transform(scaled()), Some(shift(v(10.0, 0.0, 0.0))), Some(tv(shift(v(0.0, 0.0, 5.0))))).unwrap();
+        let vol = Volume::with_maps(
+            VolumeKind::Transform(scaled()),
+            Some(shift(v(10.0, 0.0, 0.0))),
+            Some(tv(shift(v(0.0, 0.0, 5.0)))),
+        )
+        .unwrap();
         let p = vol.evaluate_point(v(1.0, 1.0, 1.0), true).unwrap();
         let q = vol.evaluate_point(v(1.0, 1.0, 1.0), false).unwrap();
         assert!(close(p - q, v(0.0, 0.0, 5.0)));
-        let [p1, du, dv, dw] = vol.evaluate_1st_derivatives(v(1.0, 1.0, 1.0), [true; 3], true, true).unwrap();
+        let [p1, du, dv, dw] = vol
+            .evaluate_1st_derivatives(v(1.0, 1.0, 1.0), [true; 3], true, true)
+            .unwrap();
         assert!(close(p1, p));
         assert!(close(du, v(2.0, 0.0, 0.0)));
         assert!(close(dv, v(0.0, 3.0, 0.0)));
         assert!(close(dw, v(0.0, 0.0, 4.0)));
         // a plain volume cannot evaluate
-        assert!(Volume::new(VolumeKind::Base).evaluate_point(v(0.0, 0.0, 0.0), true).is_err());
+        assert!(Volume::new(VolumeKind::Base)
+            .evaluate_point(v(0.0, 0.0, 0.0), true)
+            .is_err());
     }
 
     #[test]
     fn domain_checks_of_unbounded_maps() {
         let vol = tv(scaled());
-        assert!(vol.is_point_in_param_domain(v(5.0, 5.0, 5.0), true).unwrap());
+        assert!(vol
+            .is_point_in_param_domain(v(5.0, 5.0, 5.0), true)
+            .unwrap());
         let k = Kernel::default();
         assert!(vol.is_box_in_param_domain(&k, &unit_box(), true).unwrap());
-        let (inside, a, b) = vol.is_line_in_in_space_domain(&k, v(0.0, 0.0, 0.0), v(1.0, 1.0, 1.0), true).unwrap();
+        let (inside, a, b) = vol
+            .is_line_in_in_space_domain(&k, v(0.0, 0.0, 0.0), v(1.0, 1.0, 1.0), true)
+            .unwrap();
         assert!(inside);
         assert!(close(a, v(0.0, 0.0, 0.0)) && close(b, v(1.0, 1.0, 1.0)));
         let pb = PseudoBox::from_extent3d(&unit_box());
@@ -1439,13 +1780,35 @@ mod tests {
         let mut out = Extent3d::new();
         let mut in_box = Extent3d::new();
         let k = Kernel::default();
-        vol.evaluate_bounding_box(&k, &unit_box(), Some(&ppb), Some(&mut out), None, Some(&mut in_box), None, true).unwrap();
+        vol.evaluate_bounding_box(
+            &k,
+            &unit_box(),
+            Some(&ppb),
+            Some(&mut out),
+            None,
+            Some(&mut in_box),
+            None,
+            true,
+        )
+        .unwrap();
         assert_eq!(in_box, unit_box());
         assert!(out.is_bounded());
         // no outputs - no work
-        vol.evaluate_bounding_box(&k, &unit_box(), None, None, None, None, None, true).unwrap();
+        vol.evaluate_bounding_box(&k, &unit_box(), None, None, None, None, None, true)
+            .unwrap();
         // a transform without a parameter pseudo box dereferences null upstream
-        assert!(vol.evaluate_bounding_box(&k, &unit_box(), None, Some(&mut out), None, None, None, true).is_err());
+        assert!(vol
+            .evaluate_bounding_box(
+                &k,
+                &unit_box(),
+                None,
+                Some(&mut out),
+                None,
+                None,
+                None,
+                true
+            )
+            .is_err());
     }
 
     #[test]
@@ -1456,39 +1819,57 @@ mod tests {
         let vol = Volume::with_maps(VolumeKind::Base, None, Some(tv(scaled()))).unwrap();
         let mut b = Extent3d::new();
         let mut pb = PseudoBox::new();
-        vol.evaluate_bounding_box_simple(k, &unit_box(), None, Some(&mut b), Some(&mut pb)).unwrap();
+        vol.evaluate_bounding_box_simple(k, &unit_box(), None, Some(&mut b), Some(&mut pb))
+            .unwrap();
         assert_eq!(b.min(), Vec3::UNDEF);
         // unbounded input boxes give unbounded output boxes
         let mut unb = Extent3d::new();
         unb.set_unbounded();
-        vol.evaluate_bounding_box_simple(k, &unb, None, Some(&mut b), None).unwrap();
+        vol.evaluate_bounding_box_simple(k, &unb, None, Some(&mut b), None)
+            .unwrap();
         assert!(!b.is_bounded());
         // the pseudo-box sampler of a transform volume maps exactly at the corners
         let t = tv(scaled());
         let mut pbox = Extent3d::new();
-        t.evaluate_pseudo_box_simple(&PseudoBox::from_extent3d(&unit_box()), Some(&mut pbox), None).unwrap();
+        t.evaluate_pseudo_box_simple(
+            &PseudoBox::from_extent3d(&unit_box()),
+            Some(&mut pbox),
+            None,
+        )
+        .unwrap();
         assert!(close(pbox.min(), v(1.0, 2.0, 3.0)));
         assert!(close(pbox.max(), v(3.0, 5.0, 7.0)));
     }
 
     #[test]
     fn inverse_points_of_transforms() {
-        let vol = Volume::with_maps(VolumeKind::Transform(scaled()), Some(shift(v(10.0, 0.0, 0.0))), Some(tv(shift(v(0.0, 0.0, 5.0))))).unwrap();
+        let vol = Volume::with_maps(
+            VolumeKind::Transform(scaled()),
+            Some(shift(v(10.0, 0.0, 0.0))),
+            Some(tv(shift(v(0.0, 0.0, 5.0)))),
+        )
+        .unwrap();
         let target = vol.evaluate_point(v(0.25, 0.5, 0.75), true).unwrap();
         let k = Kernel::default();
-        let r = vol.inv_evaluate_point(&k, target, None, None, true).unwrap();
+        let r = vol
+            .inv_evaluate_point(&k, target, None, None, true)
+            .unwrap();
         assert!(r.success);
         assert_eq!(r.points.len(), 1);
         assert!(close(r.points[0], v(0.25, 0.5, 0.75)));
         assert!(r.gaps[0] < 1e-12);
-        let m = vol.inv_map_point(&k, target, Some(v(0.0, 0.0, 0.0)), None, true).unwrap();
+        let m = vol
+            .inv_map_point(&k, target, Some(v(0.0, 0.0, 0.0)), None, true)
+            .unwrap();
         assert_eq!(m.points.len(), 1);
         let (found, sols) = vol.global_point_solve(&k, target, None, true, Me).unwrap();
         assert!(found);
         assert_eq!(sols.len(), 1);
         // a singular transform fails
         let flat = tv(affine(v(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, Vec3::ZERO));
-        assert!(flat.inv_evaluate_point(&k, v(1.0, 1.0, 1.0), None, None, true).is_err());
+        assert!(flat
+            .inv_evaluate_point(&k, v(1.0, 1.0, 1.0), None, None, true)
+            .is_err());
     }
 
     #[test]
@@ -1496,16 +1877,21 @@ mod tests {
         let vol = Volume::new(VolumeKind::Base);
         let mut sols: SolutionArray<Me> = SolutionArray::new();
         // the base guess fails: no guesses, nothing found
-        assert!(!vol.global_point_solve_simple(v(1.0, 2.0, 3.0), &mut sols, None, Me).unwrap());
+        assert!(!vol
+            .global_point_solve_simple(v(1.0, 2.0, 3.0), &mut sols, None, Me)
+            .unwrap());
         assert!(sols.is_empty());
-        let (ok, pts, gaps) = vol.inv_evaluate_point_simple(v(1.0, 2.0, 3.0), None, None).unwrap();
+        let (ok, pts, gaps) = vol
+            .inv_evaluate_point_simple(v(1.0, 2.0, 3.0), None, None)
+            .unwrap();
         assert!(!ok && pts.is_empty() && gaps.is_empty());
     }
 
     #[test]
     fn discontinuities_of_chains() {
         let k = &Kernel::default();
-        let vol = Volume::with_maps(VolumeKind::Transform(scaled()), None, Some(tv(scaled()))).unwrap();
+        let vol =
+            Volume::with_maps(VolumeKind::Transform(scaled()), None, Some(tv(scaled()))).unwrap();
         let mut d = Discontinuities3d::new();
         d.set_unaligned();
         assert!(!vol.has_discontinuities(k, Some(&mut d), true).unwrap());
@@ -1532,12 +1918,17 @@ mod tests {
         assert!(vol.orient_map().is_some() && vol.inv_orient_map().is_some());
         // a top-level plain volume has nothing to fill
         let mut db = ascii("0\n0\n");
-        assert!(matches!(Volume::read_from_db(VOLUME_TYPE, &mut db, 30), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            Volume::read_from_db(VOLUME_TYPE, &mut db, 30),
+            Err(SolidError::Unsupported { .. })
+        ));
         // unknown types and B-spline volumes fail
         assert!(Volume::read_from_db(12345, &mut ascii(""), 30).is_err());
         assert!(Volume::read_from_db(B_SPLINE_VOLUME_TYPE, &mut ascii(""), 30).is_err());
         // a failed next map is left out
-        let text = format!("1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n1\nObject Type {B_SPLINE_VOLUME_TYPE}\n0\n");
+        let text = format!(
+            "1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n1\nObject Type {B_SPLINE_VOLUME_TYPE}\n0\n"
+        );
         let vol = Volume::read_from_db(TRANSFORM_TYPE, &mut ascii(&text), 30).unwrap();
         assert!(vol.next_map().is_none());
     }
@@ -1560,25 +1951,42 @@ mod tests {
     #[test]
     fn unbend_overrides_are_dispatched() {
         let k = &Kernel::default();
-        let vol = UnbendVolume::create(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 2.0, 0.01);
+        let vol = UnbendVolume::create(
+            v(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+            2.0,
+            0.01,
+        );
         // the unbend's solvers invert exactly
         let target = vol.evaluate_point(v(1.5, 0.5, 0.25), true).unwrap();
         let mut sols = SolutionArray::new();
-        assert!(vol.global_point_solve_simple(target, &mut sols, None, Me).unwrap());
+        assert!(vol
+            .global_point_solve_simple(target, &mut sols, None, Me)
+            .unwrap());
         let p = sols.get(0).unwrap().start.parameters;
         assert!(close(v(p[0], p[1], p[2]), v(1.5, 0.5, 0.25)));
         // its box covers the mapped corners
         let mut b = Extent3d::new();
-        vol.evaluate_bounding_box_simple(k, &unit_box(), None, Some(&mut b), None).unwrap();
+        vol.evaluate_bounding_box_simple(k, &unit_box(), None, Some(&mut b), None)
+            .unwrap();
         assert!(b.contains_point(vol.evaluate_point(v(1.0, 1.0, 1.0), true).unwrap(), 1e-9));
         // a zero-length box edge is refused (upstream reads a null line)
         let flat = Extent3d::from_points(v(0.5, 0.5, 0.5), v(0.5, 1.0, 1.0));
-        assert!(vol.evaluate_bounding_box_simple(k, &flat, None, Some(&mut b), None).is_err());
+        assert!(vol
+            .evaluate_bounding_box_simple(k, &flat, None, Some(&mut b), None)
+            .is_err());
     }
 
     #[test]
     fn unbend_leaves_its_own_image_when_the_next_map_fails() {
-        let mut vol = UnbendVolume::create(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), 2.0, 0.01);
+        let mut vol = UnbendVolume::create(
+            v(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+            2.0,
+            0.01,
+        );
         vol.add_next_map(Volume::new(VolumeKind::Base), 2).unwrap();
         let p = v(1.5, 0.5, 0.25);
         assert!(vol.evaluate_point(p, true).is_err());
@@ -1617,7 +2025,8 @@ mod tests {
 
     #[test]
     fn nested_reads_are_bounded() {
-        let text = format!("1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n1\nObject Type {TRANSFORM_TYPE}\n").repeat(1000);
+        let text = format!("1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n1\nObject Type {TRANSFORM_TYPE}\n")
+            .repeat(1000);
         assert!(Volume::read_from_db(TRANSFORM_TYPE, &mut ascii(&text), 30).is_err());
     }
 }

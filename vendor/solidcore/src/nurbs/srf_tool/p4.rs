@@ -45,8 +45,20 @@ use super::p3::{make_compatible, remove_knots_kept};
 ///
 /// Errors: as `nurbs::srf_tool::p3::remove_all_knots`; [`SolidError::InvalidInput`]
 /// for a list that is empty or contains only the first knot.
-pub fn remove_knots_constrained(sur: &Surface, keep_u: Option<&[f64]>, keep_v: Option<&[f64]>, tol: f64, dir: Direction) -> Result<Surface> {
-    remove_knots_kept(sur, [keep_u, keep_v], tol, dir, "nurbs::srf_tool::p4::remove_knots_constrained")
+pub fn remove_knots_constrained(
+    sur: &Surface,
+    keep_u: Option<&[f64]>,
+    keep_v: Option<&[f64]>,
+    tol: f64,
+    dir: Direction,
+) -> Result<Surface> {
+    remove_knots_kept(
+        sur,
+        [keep_u, keep_v],
+        tol,
+        dir,
+        "nurbs::srf_tool::p4::remove_knots_constrained",
+    )
 }
 
 /// Makes the surfaces compatible in both directions (`N_MakeSrfsCompatibleUV`):
@@ -90,7 +102,10 @@ mod tests {
     fn no_constraints_is_remove_all() {
         let a = refined();
         for d in [Direction::U, Direction::V, Direction::UV] {
-            assert_eq!(remove_knots_constrained(&a, None, None, 1e-9, d).unwrap(), remove_all_knots(&a, 1e-9, d).unwrap());
+            assert_eq!(
+                remove_knots_constrained(&a, None, None, 1e-9, d).unwrap(),
+                remove_all_knots(&a, 1e-9, d).unwrap()
+            );
         }
     }
 
@@ -107,7 +122,10 @@ mod tests {
         // A list for a direction that is not removed is never read.
         let bad: [f64; 2] = [0.0, 0.0];
         assert!(remove_knots_constrained(&a, Some(&ku), Some(&bad), 1e-9, Direction::U).is_ok());
-        assert!(matches!(remove_knots_constrained(&a, Some(&bad), None, 1e-9, Direction::U), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            remove_knots_constrained(&a, Some(&bad), None, 1e-9, Direction::U),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(remove_knots_constrained(&a, Some(&[]), None, 1e-9, Direction::UV).is_err());
     }
 

@@ -77,12 +77,15 @@ use crate::nurbs::bezier::check_short_degree;
 use crate::nurbs::crv_basic::Curve;
 use crate::nurbs::crv_geom::ToleranceKind;
 use crate::nurbs::geom::{
-    dist_pt_pt, normalize, polygon_bbox, project_pt_plane, pt_along_vector, vector_diff_cpts, vectors_angle, vectors_cos_angle, Interval, MinMaxBox,
-    Plane, LINE_TOL,
+    dist_pt_pt, normalize, polygon_bbox, project_pt_plane, pt_along_vector, vector_diff_cpts,
+    vectors_angle, vectors_cos_angle, Interval, MinMaxBox, Plane, LINE_TOL,
 };
 use crate::nurbs::index::{get, get2, oob, set, set2, sx};
 use crate::nurbs::knots::{Side, MAX_DEGREE};
-use crate::nurbs::math::{combine2_pts, float_op_is_bad, CPoint, FloatOp, RealMatrix, BIGD, MAX_DERIVATIVE, MODEL_TOL, NOW, NOZ};
+use crate::nurbs::math::{
+    combine2_pts, float_op_is_bad, CPoint, FloatOp, RealMatrix, BIGD, MAX_DERIVATIVE, MODEL_TOL,
+    NOW, NOZ,
+};
 
 /// The Greville abscissa of control point `idx`: the average of the `degree` knots
 /// `U[idx+1..=idx+degree]` (`N_CrvGetGrevilleAbscissa`).
@@ -94,7 +97,10 @@ pub fn greville_abscissa(knots: &[f64], degree: usize, idx: usize) -> Result<f64
     if degree < 1 {
         return Err(SolidError::nlib(OP, NlibCode::Index));
     }
-    let window = idx.checked_add(degree).and_then(|end| knots.get(idx + 1..=end)).ok_or(SolidError::nlib(OP, NlibCode::Index))?;
+    let window = idx
+        .checked_add(degree)
+        .and_then(|end| knots.get(idx + 1..=end))
+        .ok_or(SolidError::nlib(OP, NlibCode::Index))?;
     // The Greville abscissa is the average of 'degree' knot values.
     let mut g = 0.0;
     for &k in window {
@@ -209,7 +215,8 @@ impl CurveType {
 pub fn line_from_pt_and_vector(p: Vec3, v: Vec3) -> Result<Curve> {
     let t = p + v;
     let pw = vec![CPoint::from_point(p), CPoint::from_point(t)];
-    Curve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).map_err(|_| oob("nurbs::crv_nurb::line_from_pt_and_vector"))
+    Curve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0])
+        .map_err(|_| oob("nurbs::crv_nurb::line_from_pt_and_vector"))
 }
 
 impl Curve {
@@ -246,10 +253,20 @@ impl Curve {
             let rad = 1.0 / kap;
             let f = self.eval_frenet_frame(u, side)?;
             let c = pt_along_vector(d0, rad, f.normal);
-            Ok(Curvature { kappa: kap, point: f.point, tangent: f.tangent, circle: Some((c, f.binormal)) })
+            Ok(Curvature {
+                kappa: kap,
+                point: f.point,
+                tangent: f.tangent,
+                circle: Some((c, f.binormal)),
+            })
         } else {
             let (t, _) = normalize(d1)?;
-            Ok(Curvature { kappa: kap, point: d0, tangent: t, circle: None })
+            Ok(Curvature {
+                kappa: kap,
+                point: d0,
+                tangent: t,
+                circle: None,
+            })
         }
     }
 
@@ -344,7 +361,10 @@ impl Curve {
             return Err(SolidError::nlib(OP, NlibCode::MaxDerivative));
         }
         if pu > MAX_DEGREE {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "degree above NL_MAXDEG (upstream scratch array size)" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "degree above NL_MAXDEG (upstream scratch array size)",
+            });
         }
         let der = sx(der, OP)?;
 
@@ -408,7 +428,8 @@ impl Curve {
                 let j1 = if rk >= -1 { 1 } else { -rk };
                 let j2 = if r - 1 <= pk { k - 1 } else { p - r };
                 for j in j1..=j2 {
-                    let v = (get2(&a, s1, j, OP)? - get2(&a, s1, j - 1, OP)?) / get2(&ndu, pk + 1, rk + j, OP)?;
+                    let v = (get2(&a, s1, j, OP)? - get2(&a, s1, j - 1, OP)?)
+                        / get2(&ndu, pk + 1, rk + j, OP)?;
                     set2(&mut a, s2, j, v, OP)?;
                     d += v * get2(&ndu, rk + j, pk, OP)?;
                 }
@@ -514,7 +535,12 @@ impl Curve {
         let (b, _) = normalize(c1.cross(c2))?;
         // Get normal.
         let n = b.cross(t);
-        Ok(FrenetFrame { point: c0, tangent: t, normal: n, binormal: b })
+        Ok(FrenetFrame {
+            point: c0,
+            tangent: t,
+            normal: n,
+            binormal: b,
+        })
     }
 
     /// Applies a 4x4 matrix to every control point (`N_CrvTransform`); a 2D curve is
@@ -597,7 +623,12 @@ impl Curve {
                 pmin = mag;
             }
         }
-        MinMaxWeights { wmin, wmax, pmin, pmax: 0.0 }
+        MinMaxWeights {
+            wmin,
+            wmax,
+            pmin,
+            pmax: 0.0,
+        }
     }
 
     /// Scales the curve about `c` by the per-axis factors `f` (`N_CrvScale`); a 2D
@@ -658,7 +689,11 @@ impl Curve {
                     let nop = n.dot(op);
                     let bet = nop / ne;
                     let qe = combine2_pts(1.0, pe, bet, e);
-                    *q = if rat { CPoint::weighted(qe, p.w) } else { CPoint::from_point(qe) };
+                    *q = if rat {
+                        CPoint::weighted(qe, p.w)
+                    } else {
+                        CPoint::from_point(qe)
+                    };
                 }
             }
             Projection::Perspective => {
@@ -784,7 +819,11 @@ impl Curve {
             return Err(SolidError::nlib(OP, NlibCode::Degree));
         }
 
-        let mut segs = vec![LinearSeg { start: get(uk, 0, OP)?, end: 0.0, linear: false }];
+        let mut segs = vec![LinearSeg {
+            start: get(uk, 0, OP)?,
+            end: 0.0,
+            linear: false,
+        }];
         let mut kn: isize = 0;
 
         // Loop thru knots and find linear/curved segments.
@@ -814,7 +853,15 @@ impl Curve {
             let cur = get(&segs, kn, OP)?;
             if line {
                 if ii == p {
-                    set(&mut segs, kn, LinearSeg { linear: true, ..cur }, OP)?;
+                    set(
+                        &mut segs,
+                        kn,
+                        LinearSeg {
+                            linear: true,
+                            ..cur
+                        },
+                        OP,
+                    )?;
                 } else {
                     if cur.linear {
                         let cseg = self.extract_seg(cur.start, get(uk, ii + 1, OP)?)?;
@@ -823,16 +870,32 @@ impl Curve {
                     if !cur.linear || !line {
                         let at = get(uk, ii, OP)?;
                         set(&mut segs, kn, LinearSeg { end: at, ..cur }, OP)?;
-                        segs.push(LinearSeg { start: at, end: 0.0, linear: true });
+                        segs.push(LinearSeg {
+                            start: at,
+                            end: 0.0,
+                            linear: true,
+                        });
                         kn += 1;
                     }
                 }
             } else if ii == p {
-                set(&mut segs, kn, LinearSeg { linear: false, ..cur }, OP)?;
+                set(
+                    &mut segs,
+                    kn,
+                    LinearSeg {
+                        linear: false,
+                        ..cur
+                    },
+                    OP,
+                )?;
             } else if cur.linear {
                 let at = get(uk, ii, OP)?;
                 set(&mut segs, kn, LinearSeg { end: at, ..cur }, OP)?;
-                segs.push(LinearSeg { start: at, end: 0.0, linear: false });
+                segs.push(LinearSeg {
+                    start: at,
+                    end: 0.0,
+                    linear: false,
+                });
                 kn += 1;
             }
 
@@ -846,7 +909,15 @@ impl Curve {
         }
 
         let last = get(&segs, kn, OP)?;
-        set(&mut segs, kn, LinearSeg { end: get(uk, m, OP)?, ..last }, OP)?;
+        set(
+            &mut segs,
+            kn,
+            LinearSeg {
+                end: get(uk, m, OP)?,
+                ..last
+            },
+            OP,
+        )?;
         Ok(segs)
     }
 
@@ -882,7 +953,12 @@ impl Curve {
                     }
                 }
 
-                let d1 = self.arc_length(get(uk, ii, OP)?, get(uk, ii + 1, OP)?, tol, ToleranceKind::Absolute)?;
+                let d1 = self.arc_length(
+                    get(uk, ii, OP)?,
+                    get(uk, ii + 1, OP)?,
+                    tol,
+                    ToleranceKind::Absolute,
+                )?;
 
                 if d1 > tol {
                     len = 0.0;
@@ -968,7 +1044,11 @@ impl Curve {
                 }
 
                 for k in 1..=kh {
-                    let t_par = if k == kh && i < m { tr } else { tl + k as f64 * ti };
+                    let t_par = if k == kh && i < m {
+                        tr
+                    } else {
+                        tl + k as f64 * ti
+                    };
 
                     let Ok(q) = self.eval(t_par, Side::Left) else {
                         return Ok(CurveType::FreeForm);
@@ -1131,7 +1211,14 @@ impl Curve {
             }
         };
 
-        Ok(CurveType::Circle { center: ca, normal: na, x_axis: xx, y_axis: yy, radius: ra, angle: al })
+        Ok(CurveType::Circle {
+            center: ca,
+            normal: na,
+            x_axis: xx,
+            y_axis: yy,
+            radius: ra,
+            angle: al,
+        })
     }
 
     /// Derivative of the curvature at `u` (`N_CrvGetCurvatureDeriv`); `0` where
@@ -1274,21 +1361,52 @@ mod tests {
     /// Unit quarter circle in the xy plane (rational quadratic Bezier).
     fn quarter() -> Curve {
         let w = 0.5_f64.sqrt();
-        Curve::new(vec![cp(1.0, 0.0, 0.0, 1.0), cp(w, w, 0.0, w), cp(0.0, 1.0, 0.0, 1.0)], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap()
+        Curve::new(
+            vec![
+                cp(1.0, 0.0, 0.0, 1.0),
+                cp(w, w, 0.0, w),
+                cp(0.0, 1.0, 0.0, 1.0),
+            ],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     /// Full unit circle from four quarter arcs.
     fn full_circle() -> Curve {
         let w = 0.5_f64.sqrt();
-        let pts =
-            [(1.0, 0.0, 1.0), (w, w, w), (0.0, 1.0, 1.0), (-w, w, w), (-1.0, 0.0, 1.0), (-w, -w, w), (0.0, -1.0, 1.0), (w, -w, w), (1.0, 0.0, 1.0)];
-        Curve::new(pts.iter().map(|&(x, y, w)| cp(x, y, 0.0, w)).collect(), 2, vec![0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0])
-            .unwrap()
+        let pts = [
+            (1.0, 0.0, 1.0),
+            (w, w, w),
+            (0.0, 1.0, 1.0),
+            (-w, w, w),
+            (-1.0, 0.0, 1.0),
+            (-w, -w, w),
+            (0.0, -1.0, 1.0),
+            (w, -w, w),
+            (1.0, 0.0, 1.0),
+        ];
+        Curve::new(
+            pts.iter().map(|&(x, y, w)| cp(x, y, 0.0, w)).collect(),
+            2,
+            vec![
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
+        )
+        .unwrap()
     }
 
     /// Cubic with collinear control points.
     fn line3() -> Curve {
-        Curve::new((0..4).map(|i| cp(f64::from(i), 2.0 * f64::from(i), 0.0, NOW)).collect(), 3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap()
+        Curve::new(
+            (0..4)
+                .map(|i| cp(f64::from(i), 2.0 * f64::from(i), 0.0, NOW))
+                .collect(),
+            3,
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1302,8 +1420,17 @@ mod tests {
         assert!((d[0] - p).length() < 1e-15);
         // The tangent is perpendicular to the radius.
         assert!(d[1].dot(p).abs() < 1e-12);
-        assert_eq!(c.eval(2.0, Side::Left).unwrap_err(), SolidError::nlib("nurbs::crv_nurb::Curve::eval", NlibCode::Parameter));
-        assert!(matches!(c.derivs(0.5, Side::Left, 5), Err(SolidError::Nlib { code: NlibCode::MaxDerivative, .. })));
+        assert_eq!(
+            c.eval(2.0, Side::Left).unwrap_err(),
+            SolidError::nlib("nurbs::crv_nurb::Curve::eval", NlibCode::Parameter)
+        );
+        assert!(matches!(
+            c.derivs(0.5, Side::Left, 5),
+            Err(SolidError::Nlib {
+                code: NlibCode::MaxDerivative,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1355,21 +1482,39 @@ mod tests {
             }
             t => panic!("not a circle: {t:?}"),
         }
-        assert!(matches!(line3().get_type(1e-6).unwrap(), CurveType::Line { .. }));
+        assert!(matches!(
+            line3().get_type(1e-6).unwrap(),
+            CurveType::Line { .. }
+        ));
     }
 
     #[test]
     fn linear_segments() {
         let segs = line3().linear_segs(1e-6).unwrap();
-        assert_eq!(segs, vec![LinearSeg { start: 0.0, end: 1.0, linear: true }]);
+        assert_eq!(
+            segs,
+            vec![LinearSeg {
+                start: 0.0,
+                end: 1.0,
+                linear: true
+            }]
+        );
         assert!(!quarter().linear_segs(1e-6).unwrap()[0].linear);
-        assert!(line_from_pt_and_vector(Vec3::ZERO, Vec3::X).unwrap().linear_segs(1e-6).is_err());
+        assert!(line_from_pt_and_vector(Vec3::ZERO, Vec3::X)
+            .unwrap()
+            .linear_segs(1e-6)
+            .is_err());
     }
 
     #[test]
     fn degen_segments_need_arc_length() {
         assert!(quarter().degen_segs(1e-6).unwrap().is_empty());
-        let pt = Curve::new(vec![cp(1.0, 1.0, 1.0, NOW); 4], 3, vec![0.0; 4].into_iter().chain([1.0; 4]).collect()).unwrap();
+        let pt = Curve::new(
+            vec![cp(1.0, 1.0, 1.0, NOW); 4],
+            3,
+            vec![0.0; 4].into_iter().chain([1.0; 4]).collect(),
+        )
+        .unwrap();
         assert_eq!(pt.degen_segs(1e-6).unwrap(), vec![(0.0, 1.0)]);
     }
 
@@ -1395,9 +1540,18 @@ mod tests {
         assert_eq!(c.cpts()[0].x, 1.0);
         c.scale(Vec3::ZERO, Vec3::new(2.0, 2.0, 2.0));
         assert_eq!(c.cpts()[1].y, 4.0);
-        let q = quarter().project_onto_plane(Vec3::new(0.0, 0.0, 1.0), Vec3::Z, Vec3::Z, Projection::Parallel).unwrap();
+        let q = quarter()
+            .project_onto_plane(
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::Z,
+                Vec3::Z,
+                Projection::Parallel,
+            )
+            .unwrap();
         assert!(q.cpts().iter().all(|p| p.z == p.w));
-        assert!(quarter().project_onto_plane(Vec3::ZERO, Vec3::Z, Vec3::X, Projection::Parallel).is_err());
+        assert!(quarter()
+            .project_onto_plane(Vec3::ZERO, Vec3::Z, Vec3::X, Projection::Parallel)
+            .is_err());
         let mut r = quarter();
         r.reparam(2.0, 4.0).unwrap();
         assert_eq!(r.knots(), &[2.0, 2.0, 2.0, 4.0, 4.0, 4.0]);

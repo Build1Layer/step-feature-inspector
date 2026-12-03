@@ -1,7 +1,7 @@
 //! A live fillet solver's trace reach: how far its base surfaces' domains are extended
 //! across the filleted edge, so that the trace reaches as far as its rails can lie.
 //!
-//! Upstream: not in SMLib at the pinned commit. upstream fork's fork (tangency-labs/smlib,
+//! Upstream: not in SMLib at the pinned commit. SolidCraft's fork (tangency-labs/smlib,
 //! rev `68fb9162`) adds the static `sm_ExtendTraceToItsRails` (`SmFilletExecutive.cpp`)
 //! in commit `a9277fd` (WR-609) and calls it for every solver before the corners'
 //! vertices in commit `6e77631` (WR-610). It runs only with the opt-in
@@ -83,16 +83,24 @@ fn status_of(e: &SolidError) -> i32 {
 ///
 /// `SM_ERR_NULL_POINTER` for a solver without its first edge use's edge or curve; those
 /// of the curve and surface evaluations and the drops.
-pub(crate) fn extend_trace_to_its_rails(k: &Kernel, target: &mut Brep, solver: &mut SolverObject) -> Result<()> {
+pub(crate) fn extend_trace_to_its_rails(
+    k: &Kernel,
+    target: &mut Brep,
+    solver: &mut SolverObject,
+) -> Result<()> {
     let base = solver.base();
     let (Some(first), Some(second)) = (base.surface(0)?, base.surface(1)?) else {
         return Ok(());
     };
     let offsets = [first.surface.clone(), second.surface.clone()];
     let bases: [&Surface; 2] = [offsets[0].base_surface(), offsets[1].base_surface()];
-    let edgeuse = base.edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let edgeuse = base
+        .edgeuse(0)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     let edge_id = eu::edge(target, edgeuse)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let curve = edge::curve(target, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
+    let curve = edge::curve(target, edge_id)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone();
     let interval = edge::interval(target, edge_id)?;
 
     // the smallest angle between the faces' planes along the edge
@@ -106,7 +114,8 @@ pub(crate) fn extend_trace_to_its_rails(k: &Kernel, target: &mut Brep, solver: &
                 break;
             }
             let domain = surface.natural_uv_domain_with_nurb(k)?;
-            let drop = surface.drop_point::<NoObject>(k, pnt, &domain, &DropPointOptions::default())?;
+            let drop =
+                surface.drop_point::<NoObject>(k, pnt, &domain, &DropPointOptions::default())?;
             both = drop.success;
             if drop.success {
                 *normal = surface.evaluate_normal(k, drop.result_uv, Side::Left, Side::Left)?;
@@ -123,7 +132,10 @@ pub(crate) fn extend_trace_to_its_rails(k: &Kernel, target: &mut Brep, solver: &
 
     // the largest radius over the trace's length: the edge, and for a variable round (its
     // law growing on) as far past the ends as SmVariableRadiusFS::LoadInitialValues lets it run
-    let mut radius = smos_max(offsets[0].offset_distance().abs(), offsets[1].offset_distance().abs());
+    let mut radius = smos_max(
+        offsets[0].offset_distance().abs(),
+        offsets[1].offset_distance().abs(),
+    );
     let factor = base.extension_factor();
     let edgeuses = [base.edgeuse(0)?, base.edgeuse(1)?];
     if let SolverObject::VariableRadius(vr) = &mut *solver {
@@ -138,7 +150,10 @@ pub(crate) fn extend_trace_to_its_rails(k: &Kernel, target: &mut Brep, solver: &
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 // a station past the law's ends where its continuation gives no usable
                 // radius (#2706): the trace does not run there, so it sets no reach
-                Err(SolidError::RoundRefused { refusal: RoundRefusal::LawRadiusUnusable { .. }, .. }) => continue,
+                Err(SolidError::RoundRefused {
+                    refusal: RoundRefusal::LawRadiusUnusable { .. },
+                    ..
+                }) => continue,
                 Err(e) => f64::from(status_of(&e)),
             };
             radius = smos_max(radius, r.abs());
@@ -192,7 +207,10 @@ pub(crate) fn extend_trace_to_its_rails(k: &Kernel, target: &mut Brep, solver: &
             continue;
         };
         let scale = |size: f64, d: f64| if size > 0.0 { d / size } else { 0.0 };
-        let along = [tangent.x * scale(uv_size.x, d3d[0]), tangent.y * scale(uv_size.y, d3d[1])];
+        let along = [
+            tangent.x * scale(uv_size.x, d3d[0]),
+            tangent.y * scale(uv_size.y, d3d[1]),
+        ];
         let len = (along[0] * along[0] + along[1] * along[1]).sqrt();
         if len > 0.0 {
             for (flag, a) in row.iter_mut().zip(along) {

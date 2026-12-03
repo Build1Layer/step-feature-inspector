@@ -5,7 +5,7 @@
 //! Beside [`crate::surface::from_parameters`], for every layer that holds records (the
 //! conversion of a body's edges).
 //!
-//! Not upstream: upstream fork's flat-array import (its edge curves and UV trims), moved into the
+//! Not upstream: SolidCraft's flat-array import (its edge curves and UV trims), moved into the
 //! kernel so the record and conversion layers compute no geometry (docs/layers.md §1). Every
 //! geometric step of it is here: a line's direction, a conic's interval from the record's
 //! radians to the kernel's degrees (snapped onto a quarter turn within rounding, and moved by
@@ -103,7 +103,10 @@ pub fn from_parameters(k: &Kernel, record: &Record, interval: [f64; 2]) -> Resul
     match record {
         Record::Line { start, end } => {
             let (a, b) = (p3(*start), p3(*end));
-            Ok(EdgeCurve { curve: Curve::from(Line::create_canonical(a, b - a)), interval: Extent1d::from_raw(lo, hi) })
+            Ok(EdgeCurve {
+                curve: Curve::from(Line::create_canonical(a, b - a)),
+                interval: Extent1d::from_raw(lo, hi),
+            })
         }
         Record::Circle { frame, radius } => conic(k, frame, *radius, *radius, interval, true),
         Record::Ellipse { frame, radii } => conic(k, frame, radii[0], radii[1], interval, false),
@@ -114,18 +117,26 @@ pub fn from_parameters(k: &Kernel, record: &Record, interval: [f64; 2]) -> Resul
             knots.extend((0..n).map(|i| i as f64));
             knots.push(n.saturating_sub(1) as f64);
             let rows: Vec<[f64; 4]> = points.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect();
-            Ok(EdgeCurve { curve: Curve::from(spline(&knots, &rows, 3, OP)?), interval: Extent1d::from_raw(lo, hi) })
+            Ok(EdgeCurve {
+                curve: Curve::from(spline(&knots, &rows, 3, OP)?),
+                interval: Extent1d::from_raw(lo, hi),
+            })
         }
         Record::Spline { knots, points } => {
             let rows: Vec<[f64; 4]> = points.iter().map(|p| [p[0], p[1], p[2], 1.0]).collect();
-            Ok(EdgeCurve { curve: Curve::from(spline(knots, &rows, 3, OP)?), interval: Extent1d::from_raw(lo, hi) })
+            Ok(EdgeCurve {
+                curve: Curve::from(spline(knots, &rows, 3, OP)?),
+                interval: Extent1d::from_raw(lo, hi),
+            })
         }
-        Record::RationalSpline { knots, homogeneous } => {
-            Ok(EdgeCurve { curve: Curve::from(spline(knots, homogeneous, 3, OP)?), interval: Extent1d::from_raw(lo, hi) })
-        }
-        Record::SurfaceIntersection { .. } => {
-            Err(SolidError::Unsupported { operation: OP, reason: "a traced intersection curve has no constructor from its numbers yet" })
-        }
+        Record::RationalSpline { knots, homogeneous } => Ok(EdgeCurve {
+            curve: Curve::from(spline(knots, homogeneous, 3, OP)?),
+            interval: Extent1d::from_raw(lo, hi),
+        }),
+        Record::SurfaceIntersection { .. } => Err(SolidError::Unsupported {
+            operation: OP,
+            reason: "a traced intersection curve has no constructor from its numbers yet",
+        }),
     }
 }
 
@@ -163,9 +174,19 @@ pub fn conic_on_form(k: &Kernel, conic: &Record, form: &Record) -> Result<Curve>
     if !curve_on_quadrics(&nurbs, &quadrics(o, x, y, rx, ry, circle))? {
         return Err(bad("a conic's NURBS form is off the record's conic"));
     }
-    let domain = form_angles(&nurbs, o, x, y, rx, ry)?.ok_or_else(|| bad("a conic's NURBS form does not run anticlockwise round it at most once"))?;
-    let opts = EllipseOptions { dim: 3, nurb: Some(&nurbs), inside_out: false };
-    let e = if circle { Ellipse::new_circle(k, o, x, y, domain, rx, &opts)? } else { Ellipse::new(k, o, x, y, domain, rx, ry, &opts)? };
+    let domain = form_angles(&nurbs, o, x, y, rx, ry)?.ok_or_else(|| {
+        bad("a conic's NURBS form does not run anticlockwise round it at most once")
+    })?;
+    let opts = EllipseOptions {
+        dim: 3,
+        nurb: Some(&nurbs),
+        inside_out: false,
+    };
+    let e = if circle {
+        Ellipse::new_circle(k, o, x, y, domain, rx, &opts)?
+    } else {
+        Ellipse::new(k, o, x, y, domain, rx, ry, &opts)?
+    };
     Ok(Curve::from(e))
 }
 
@@ -209,7 +230,10 @@ pub fn uv_trim(c: &Record2, interval: &Extent1d, scale: [f64; 2]) -> Result<Curv
         ),
     };
     let n = rows.len();
-    let degree = knots.len().checked_sub(n + 1).ok_or_else(|| bad("too few knots"))?;
+    let degree = knots
+        .len()
+        .checked_sub(n + 1)
+        .ok_or_else(|| bad("too few knots"))?;
     let (Some(&s_lo), Some(&s_hi)) = (knots.get(degree), knots.get(n)) else {
         return Err(bad("too few knots"));
     };
@@ -276,14 +300,24 @@ pub fn record_of(k: &Kernel, c: &Curve, interval: &Extent1d) -> Result<RecordCur
     match c.kind() {
         CurveKind::Line(_) => {
             let (a, b) = (c.evaluate_point(k, lo)?, c.evaluate_point(k, hi)?);
-            return Ok(RecordCurve { curve: Record::Line { start: [a.x, a.y, a.z], end: [b.x, b.y, b.z] }, nurbs: None, interval: [0.0, 1.0] });
+            return Ok(RecordCurve {
+                curve: Record::Line {
+                    start: [a.x, a.y, a.z],
+                    end: [b.x, b.y, b.z],
+                },
+                nurbs: None,
+                interval: [0.0, 1.0],
+            });
         }
         CurveKind::Ellipse(e) => {
             let can = e.canonical();
             let (o, x, y0) = can.position.canonical();
             let y = if can.inside_out { -y0 } else { y0 };
             let circle = e.is_circle_class();
-            let (rx, ry) = (can.radius_x, if circle { can.radius_x } else { can.radius_y });
+            let (rx, ry) = (
+                can.radius_x,
+                if circle { can.radius_x } else { can.radius_y },
+            );
             let made;
             let nurbs = if e.base().gw_nurb().is_some() {
                 e.base()
@@ -296,14 +330,31 @@ pub fn record_of(k: &Kernel, c: &Curve, interval: &Extent1d) -> Result<RecordCur
             if !curve_on_quadrics(nurbs, &quadrics(o, x, y, rx, ry, circle))? {
                 return Err(bad("a conic's NURBS is off its own frame and radii"));
             }
-            let frame = Frame { origin: [o.x, o.y, o.z], x_axis: [x.x, x.y, x.z], y_axis: [y.x, y.y, y.z] };
-            let curve = if circle { Record::Circle { frame, radius: rx } } else { Record::Ellipse { frame, radii: [rx, ry] } };
-            return Ok(RecordCurve { curve, nurbs: Some(spline_record(nurbs)?), interval: [lo, hi] });
+            let frame = Frame {
+                origin: [o.x, o.y, o.z],
+                x_axis: [x.x, x.y, x.z],
+                y_axis: [y.x, y.y, y.z],
+            };
+            let curve = if circle {
+                Record::Circle { frame, radius: rx }
+            } else {
+                Record::Ellipse {
+                    frame,
+                    radii: [rx, ry],
+                }
+            };
+            return Ok(RecordCurve {
+                curve,
+                nurbs: Some(spline_record(nurbs)?),
+                interval: [lo, hi],
+            });
         }
         _ => (),
     }
-    let base = b_spline_part(k, c)?
-        .ok_or(SolidError::Unsupported { operation: OP_BACK, reason: "an edge curve with no B-spline form has no exact record" })?;
+    let base = b_spline_part(k, c)?.ok_or(SolidError::Unsupported {
+        operation: OP_BACK,
+        reason: "an edge curve with no B-spline form has no exact record",
+    })?;
     let knots = base.natural_interval();
     let slack = 1e-12 * (1.0 + lo.abs().max(hi.abs()));
     let onto = |t: f64| {
@@ -315,7 +366,11 @@ pub fn record_of(k: &Kernel, c: &Curve, interval: &Extent1d) -> Result<RecordCur
             t
         }
     };
-    Ok(RecordCurve { curve: spline_record(&base)?, nurbs: None, interval: [onto(lo), onto(hi)] })
+    Ok(RecordCurve {
+        curve: spline_record(&base)?,
+        nurbs: None,
+        interval: [onto(lo), onto(hi)],
+    })
 }
 
 /// The B-spline a curve is (every kernel line, conic and spline is one, its NURB made on a
@@ -350,11 +405,16 @@ fn b_spline_part<'c>(k: &Kernel, c: &'c Curve) -> Result<Option<Cow<'c, BSplineC
 /// A B-spline curve's NURBS as the record's spline (every weight 1) or rational spline
 /// (homogeneous points copied as NLib holds them).
 fn spline_record(c: &BSplineCurve) -> Result<Record> {
-    let nurb = c.gw_nurb().ok_or_else(|| SolidError::invalid_input(OP_BACK, "a B-spline without its NURB"))?;
+    let nurb = c
+        .gw_nurb()
+        .ok_or_else(|| SolidError::invalid_input(OP_BACK, "a B-spline without its NURB"))?;
     let knots = nurb.knots().to_vec();
     let polynomial = nurb.cpts().iter().all(|p| p.w == NOW || p.w == 1.0);
     Ok(if polynomial {
-        Record::Spline { knots, points: nurb.cpts().iter().map(|p| [p.x, p.y, p.z]).collect() }
+        Record::Spline {
+            knots,
+            points: nurb.cpts().iter().map(|p| [p.x, p.y, p.z]).collect(),
+        }
     } else {
         Record::RationalSpline {
             knots,
@@ -382,10 +442,18 @@ fn spline_record(c: &BSplineCurve) -> Result<Record> {
 ///
 /// `InvalidInput` for a trim that is no 2D B-spline or has no NURB, or an interval of no
 /// length.
-pub fn record_trim(k: &Kernel, trim: &Curve, from: &Extent1d, to: [f64; 2], scale: [f64; 2]) -> Result<Record2> {
+pub fn record_trim(
+    k: &Kernel,
+    trim: &Curve,
+    from: &Extent1d,
+    to: [f64; 2],
+    scale: [f64; 2],
+) -> Result<Record2> {
     let bad = |reason: &'static str| SolidError::invalid_input(OP_BACK, reason);
     let b = b_spline_part(k, trim)?.ok_or_else(|| bad("a UV trim with no B-spline form"))?;
-    let nurb = b.gw_nurb().ok_or_else(|| bad("a UV trim without its NURB"))?;
+    let nurb = b
+        .gw_nurb()
+        .ok_or_else(|| bad("a UV trim without its NURB"))?;
     let (f0, f1) = (from.min(), from.max());
     let [t0, t1] = to;
     if !(f1 > f0 && t1 > t0) {
@@ -412,7 +480,20 @@ pub fn record_trim(k: &Kernel, trim: &Curve, from: &Extent1d, to: [f64; 2], scal
     let same = su == 1.0 && sv == 1.0;
     let polynomial = nurb.cpts().iter().all(|p| p.w == NOW || p.w == 1.0);
     Ok(if polynomial {
-        Record2::Spline { knots, points: nurb.cpts().iter().map(|p| if same { [p.x, p.y] } else { [su * p.x, sv * p.y] }).collect() }
+        Record2::Spline {
+            knots,
+            points: nurb
+                .cpts()
+                .iter()
+                .map(|p| {
+                    if same {
+                        [p.x, p.y]
+                    } else {
+                        [su * p.x, sv * p.y]
+                    }
+                })
+                .collect(),
+        }
     } else {
         Record2::RationalSpline {
             knots,
@@ -442,7 +523,10 @@ fn axes(f: &Frame) -> Result<(Point3, Vec3, Vec3)> {
     let (x, y) = (p3(f.x_axis), p3(f.y_axis));
     let unit = |v: Vec3| (v.length() - 1.0).abs() <= ulps;
     if !(unit(x) && unit(y) && x.dot(y).abs() <= ulps) {
-        return Err(SolidError::invalid_input(OP, "the frame's axes are not unit and square"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the frame's axes are not unit and square",
+        ));
     }
     Ok((p3(f.origin), x, y))
 }
@@ -480,7 +564,14 @@ fn quadrics(o: Point3, x: Vec3, y: Vec3, rx: f64, ry: f64, circle: bool) -> [Qua
 /// # Errors
 ///
 /// Those of [`conic_turn`] and of evaluating the form's start.
-fn form_angles(nurbs: &BSplineCurve, o: Point3, x: Vec3, y: Vec3, rx: f64, ry: f64) -> Result<Option<Extent1d>> {
+fn form_angles(
+    nurbs: &BSplineCurve,
+    o: Point3,
+    x: Vec3,
+    y: Vec3,
+    rx: f64,
+    ry: f64,
+) -> Result<Option<Extent1d>> {
     let d = nurbs.evaluate_point(nurbs.natural_interval().min())? - o;
     let a0 = (d.dot(y) / ry).atan2(d.dot(x) / rx).to_degrees();
     let Some(mut sweep) = conic_turn(nurbs, o, x, y, rx, ry)? else {
@@ -492,7 +583,11 @@ fn form_angles(nurbs: &BSplineCurve, o: Point3, x: Vec3, y: Vec3, rx: f64, ry: f
     if !(sweep > 0.0 && sweep <= 360.0) {
         return Ok(None);
     }
-    Ok(Some(if a0 + sweep > 360.0 { Extent1d::from_raw(a0 - 360.0, a0 - 360.0 + sweep) } else { Extent1d::from_raw(a0, a0 + sweep) }))
+    Ok(Some(if a0 + sweep > 360.0 {
+        Extent1d::from_raw(a0 - 360.0, a0 - 360.0 + sweep)
+    } else {
+        Extent1d::from_raw(a0, a0 + sweep)
+    }))
 }
 
 /// Radians to the kernel's degrees, snapped onto a quarter turn within [`QUARTER_SNAP_DEG`].
@@ -521,7 +616,14 @@ fn turned([lo, hi]: [f64; 2]) -> [f64; 2] {
 }
 
 /// A circle or ellipse on the record's frame over `interval` (radians), proved on its conic.
-fn conic(k: &Kernel, frame: &Frame, rx: f64, ry: f64, interval: [f64; 2], circle: bool) -> Result<EdgeCurve> {
+fn conic(
+    k: &Kernel,
+    frame: &Frame,
+    rx: f64,
+    ry: f64,
+    interval: [f64; 2],
+    circle: bool,
+) -> Result<EdgeCurve> {
     let bad = |reason: &'static str| SolidError::invalid_input(OP, reason);
     if !(rx > 0.0 && ry > 0.0 && rx.is_finite() && ry.is_finite()) {
         return Err(bad("a radius is not finite and positive"));
@@ -542,7 +644,10 @@ fn conic(k: &Kernel, frame: &Frame, rx: f64, ry: f64, interval: [f64; 2], circle
     if !curve_on_quadrics(e.base(), &quadrics(o, x, y, rx, ry, circle))? {
         return Err(bad("the conic's NURBS is off the record's conic"));
     }
-    Ok(EdgeCurve { curve: Curve::from(e), interval: deg })
+    Ok(EdgeCurve {
+        curve: Curve::from(e),
+        interval: deg,
+    })
 }
 
 /// A B-spline of `dim` 2 or 3 from its knots and homogeneous rows `(w x, w y, w z, w)` (`z`
@@ -551,23 +656,40 @@ fn conic(k: &Kernel, frame: &Frame, rx: f64, ry: f64, interval: [f64; 2], circle
 fn spline(knots: &[f64], rows: &[[f64; 4]], dim: u64, op: &'static str) -> Result<BSplineCurve> {
     let bad = |reason: &'static str| SolidError::invalid_input(op, reason);
     let n = rows.len();
-    let degree = knots.len().checked_sub(n + 1).filter(|d| *d >= 1).ok_or_else(|| bad("the knots do not fit the points"))?;
-    if rows.iter().any(|&[x, y, z, w]| !(x.is_finite() && y.is_finite() && (z.is_finite() || z == NOZ) && w.is_finite() && w > 0.0)) {
+    let degree = knots
+        .len()
+        .checked_sub(n + 1)
+        .filter(|d| *d >= 1)
+        .ok_or_else(|| bad("the knots do not fit the points"))?;
+    if rows.iter().any(|&[x, y, z, w]| {
+        !(x.is_finite() && y.is_finite() && (z.is_finite() || z == NOZ) && w.is_finite() && w > 0.0)
+    }) {
         return Err(bad("a point is not finite or a weight not positive"));
     }
     if !knots.iter().all(|t| t.is_finite()) {
         return Err(bad("a knot is not finite"));
     }
     if is_clamped(knots, degree) {
-        let pw: Vec<CPoint> = rows.iter().map(|&[x, y, z, w]| CPoint::new(x, y, z, w)).collect();
+        let pw: Vec<CPoint> = rows
+            .iter()
+            .map(|&[x, y, z, w]| CPoint::new(x, y, z, w))
+            .collect();
         let nurb = NurbCurve::new(pw, degree, knots.to_vec())?;
         let mut c = BSplineCurve::new(dim);
         c.set_from_gw_nurb(Some(&nurb))?;
         return Ok(c);
     }
     let (unique, mults) = compress_knots(knots);
-    let points: Vec<Point3> =
-        rows.iter().map(|&[x, y, z, w]| if dim == 3 { Point3::new(x / w, y / w, z / w) } else { Point3::new(x / w, y / w, 0.0) }).collect();
+    let points: Vec<Point3> = rows
+        .iter()
+        .map(|&[x, y, z, w]| {
+            if dim == 3 {
+                Point3::new(x / w, y / w, z / w)
+            } else {
+                Point3::new(x / w, y / w, 0.0)
+            }
+        })
+        .collect();
     let weights: Vec<f64> = rows.iter().map(|r| r[3]).collect();
     let data = CanonicalData {
         dim,
@@ -589,7 +711,11 @@ fn is_clamped(knots: &[f64], degree: usize) -> bool {
     let (Some(&first), Some(&last)) = (knots.first(), knots.last()) else {
         return false;
     };
-    n >= 2 * (degree + 1) && (1..=degree).all(|i| knots.get(i) == Some(&first) && n.checked_sub(1 + i).and_then(|j| knots.get(j)) == Some(&last))
+    n >= 2 * (degree + 1)
+        && (1..=degree).all(|i| {
+            knots.get(i) == Some(&first)
+                && n.checked_sub(1 + i).and_then(|j| knots.get(j)) == Some(&last)
+        })
 }
 
 /// The distinct knots and their multiplicities.

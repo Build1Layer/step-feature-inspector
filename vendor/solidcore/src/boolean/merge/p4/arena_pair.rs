@@ -35,7 +35,9 @@ use crate::geom::tol::{update_object_tolerance, TopologyToUpdate};
 use crate::intersect::curve_class::p1::CurveClassification;
 use crate::intersect::curve_class::p5::ClassGeometryMut;
 use crate::intersect::curve_class::p6::{MergeContext, MergeIntervalBrep};
-use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, MergeOutputs, PointClassType, PointClassification};
+use crate::intersect::point_class::{
+    ClassGeometry, ClassObject, ClassObjectKind, MergeOutputs, PointClassType, PointClassification,
+};
 use crate::intersect::topology_solver::p1::TopologyObjects;
 use crate::kernel::Kernel;
 use crate::math::{Point2, Point3};
@@ -43,7 +45,8 @@ use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::query::brep::{BrepQuery, FaceCaches};
 use crate::query::face::p2::{
-    curve_on_classify, curve_on_classify_mut, point_classify, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep, PointClassifyOptions,
+    curve_on_classify, curve_on_classify_mut, point_classify, CurveOnClassifyBrep,
+    CurveOnClassifyObjects, FaceBrep, PointClassifyOptions,
 };
 use crate::surface::surface::Surface;
 use crate::surface::volume::Volume;
@@ -60,7 +63,10 @@ use crate::topology::loopuse as lu;
 use crate::topology::proto_topology::p1::ProtoTopology;
 use crate::topology::proto_topology::{ProtoBrep, ProtoGeometry};
 use crate::topology::vertex as vx;
-use crate::topology::{Brep, BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, RegionId, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, BrepId, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, RegionId, VertexId,
+    VertexuseId,
+};
 use crate::{EntityRef, SolidError};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -114,13 +120,23 @@ impl Ord for H {
 }
 
 pub(super) const fn hd(b: i8, kind: u8, i: u32) -> H {
-    H { b, kind, i, ivl: [f64::NAN, f64::NAN] }
+    H {
+        b,
+        kind,
+        i,
+        ivl: [f64::NAN, f64::NAN],
+    }
 }
 
 /// A curve handle carrying the curve's natural interval.
 fn curve_h(b: i8, kind: u8, i: u32, c: &SmCurve) -> H {
     let ivl = c.natural_interval();
-    H { b, kind, i, ivl: [ivl.min(), ivl.max()] }
+    H {
+        b,
+        kind,
+        i,
+        ivl: [ivl.min(), ivl.max()],
+    }
 }
 
 impl ClassObject for H {
@@ -153,7 +169,9 @@ impl SolutionObject for H {
     }
     fn natural_interval(&self) -> Option<Extent1d> {
         match self.kind {
-            K_EDGE_CURVE | K_CURVE | K_EXTRA if self.ivl.first()?.is_finite() => Some(Extent1d::from_min_max(*self.ivl.first()?, *self.ivl.get(1)?)),
+            K_EDGE_CURVE | K_CURVE | K_EXTRA if self.ivl.first()?.is_finite() => Some(
+                Extent1d::from_min_max(*self.ivl.first()?, *self.ivl.get(1)?),
+            ),
             _ => None,
         }
     }
@@ -205,18 +223,27 @@ impl core::fmt::Debug for Identities<'_> {
 impl<'a> Identities<'a> {
     fn new(keys: NotificationKeys<'a>) -> Self {
         let failure: Rc<Cell<Option<SolidError>>> = Rc::new(Cell::new(None));
-        let object = move |other: bool| -> Box<dyn Fn(EntityRef) -> ObjectRef + 'a> { Box::new(move |e| keys.object(other, e)) };
+        let object = move |other: bool| -> Box<dyn Fn(EntityRef) -> ObjectRef + 'a> {
+            Box::new(move |e| keys.object(other, e))
+        };
         let curve = |other: bool| -> Box<dyn Fn(EdgeId, i64) -> ObjectRef + 'a> {
             let failure = Rc::clone(&failure);
             Box::new(move |e, kind| {
                 keys.curve(other, e, kind).unwrap_or_else(|err| {
                     let first = failure.take();
                     failure.set(first.or(Some(err)));
-                    ObjectRef { key: ObjectKey(u64::MAX), type_code: kind }
+                    ObjectRef {
+                        key: ObjectKey(u64::MAX),
+                        type_code: kind,
+                    }
                 })
             })
         };
-        Self { objects: [object(false), object(true)], curves: [curve(false), curve(true)], failure }
+        Self {
+            objects: [object(false), object(true)],
+            curves: [curve(false), curve(true)],
+            failure,
+        }
     }
 }
 
@@ -285,11 +312,13 @@ impl ArenaPair<'_> {
     }
 
     fn brep_r(&self, h: H) -> crate::Result<&Brep> {
-        self.brep(h).ok_or_else(|| invalid("handle names an absent B-rep"))
+        self.brep(h)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))
     }
 
     fn brep_m(&mut self, h: H) -> crate::Result<&mut Brep> {
-        self.brep_mut(h).ok_or_else(|| invalid("handle names an absent B-rep"))
+        self.brep_mut(h)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))
     }
 
     /// The edge's curve handle (`ProtoBrep::edge_curve`'s shape).
@@ -297,7 +326,11 @@ impl ArenaPair<'_> {
     fn edge_curve_h(&self, e: H) -> Option<Option<H>> {
         let b = self.brep(e)?;
         let edge = b.edge(eid(e)).ok()?;
-        Some(edge.curve.as_ref().map(|c| curve_h(e.b, K_EDGE_CURVE, e.i, c)))
+        Some(
+            edge.curve
+                .as_ref()
+                .map(|c| curve_h(e.b, K_EDGE_CURVE, e.i, c)),
+        )
     }
 
     /// The face's surface handle (`ProtoBrep::face_surface`'s shape).
@@ -310,12 +343,16 @@ impl ArenaPair<'_> {
 
     /// Gives a curve made by the port a handle in the curve store.
     fn register_curve(&mut self, curve: SmCurve) -> crate::Result<H> {
-        self.insert_curve(curve).ok_or_else(|| invalid("curve store is full"))
+        self.insert_curve(curve)
+            .ok_or_else(|| invalid("curve store is full"))
     }
 
     /// [`Two::register_curve`] for each curve present.
     fn register_curves(&mut self, curves: Vec<Option<SmCurve>>) -> crate::Result<Vec<Option<H>>> {
-        curves.into_iter().map(|c| c.map(|c| self.register_curve(c)).transpose()).collect()
+        curves
+            .into_iter()
+            .map(|c| c.map(|c| self.register_curve(c)).transpose())
+            .collect()
     }
 
     fn entity_h(b: i8, e: EntityRef) -> Option<H> {
@@ -352,8 +389,14 @@ impl ArenaPair<'_> {
     fn entity_owner_ref(&self, bi: i8, b: &Brep, entity: EntityRef) -> Option<ObjectRef> {
         let expected = self.keys.object(bi == 1, entity);
         let (actual, arena_obj) = match entity {
-            EntityRef::Edge(edge) => (b.edge(edge).ok()?.curve.as_ref().and_then(SmCurve::owner), CacheObject::Edge(edge)),
-            EntityRef::Face(face) => (b.face(face).ok()?.surface.as_ref().and_then(Surface::owner), CacheObject::Face(face)),
+            EntityRef::Edge(edge) => (
+                b.edge(edge).ok()?.curve.as_ref().and_then(SmCurve::owner),
+                CacheObject::Edge(edge),
+            ),
+            EntityRef::Face(face) => (
+                b.face(face).ok()?.surface.as_ref().and_then(Surface::owner),
+                CacheObject::Face(face),
+            ),
             _ => return None,
         };
         if actual == Some(expected) {
@@ -371,14 +414,25 @@ impl ArenaPair<'_> {
                 return Some(canonical);
             }
         }
-        Some(if matches!(self.keys, NotificationKeys::Caller(_)) { proven.unwrap_or(expected) } else { arena_identity(arena_obj) })
+        Some(if matches!(self.keys, NotificationKeys::Caller(_)) {
+            proven.unwrap_or(expected)
+        } else {
+            arena_identity(arena_obj)
+        })
     }
 
     /// True when `owner` matches a globally disjoint identity of `entity` in `(bi, b)`.
-    fn matches_disjoint_owner(&self, bi: i8, b: &Brep, entity: EntityRef, owner: ObjectRef) -> bool {
+    fn matches_disjoint_owner(
+        &self,
+        bi: i8,
+        b: &Brep,
+        entity: EntityRef,
+        owner: ObjectRef,
+    ) -> bool {
         self.keys.object(bi == 1, entity) == owner
             || b.geometry_owner_key(entity) == Some(owner)
-            || b.notify_serial().is_some_and(|s| crate::topology::brep::p3::topology_ref(s, entity) == owner)
+            || b.notify_serial()
+                .is_some_and(|s| crate::topology::brep::p3::topology_ref(s, entity) == owner)
     }
 }
 const OP_FACE_CACHE: &str = "boolean::merge::p4::arena_pair::face_cache_target";
@@ -419,7 +473,11 @@ impl ClassGeometry<H> for ArenaPair<'_> {
         match o.kind {
             K_EDGE_CURVE => self.brep(o)?.edge(eid(o)).ok()?.curve.as_ref(),
             K_CURVE => self.curves.get(o.i as usize),
-            K_TRIM_CURVE => eu1::uv_trim_curve(self.brep(o)?, EdgeuseId::from_index(o.i)).ok()?.0,
+            K_TRIM_CURVE => {
+                eu1::uv_trim_curve(self.brep(o)?, EdgeuseId::from_index(o.i))
+                    .ok()?
+                    .0
+            }
             K_EXTRA => self.extra.get(o.i as usize),
             _ => None,
         }
@@ -466,7 +524,10 @@ impl ClassGeometry<H> for ArenaPair<'_> {
         Some((self.brep(o)?, t))
     }
     fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<H> {
-        let b = self.breps.iter().position(|x| x.as_deref().is_some_and(|x| std::ptr::eq(x, brep)))?;
+        let b = self
+            .breps
+            .iter()
+            .position(|x| x.as_deref().is_some_and(|x| std::ptr::eq(x, brep)))?;
         let b = i8::try_from(b).ok()?;
         match entity {
             EntityRef::Vertexuse(vu) => Some(hd(b, K_VERTEXUSE, vu.index())),
@@ -474,7 +535,10 @@ impl ClassGeometry<H> for ArenaPair<'_> {
         }
     }
     fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
-        let b = self.breps.iter().position(|x| x.as_deref().is_some_and(|x| std::ptr::eq(x, brep)))?;
+        let b = self
+            .breps
+            .iter()
+            .position(|x| x.as_deref().is_some_and(|x| std::ptr::eq(x, brep)))?;
         Some(BrepId::from_index(u32::try_from(b).ok()?))
     }
     fn owner_entity(&self, owner: ObjectRef) -> Option<(&Brep, EntityRef)> {
@@ -493,7 +557,10 @@ impl ClassGeometry<H> for ArenaPair<'_> {
                 for edge in b.edges().ids() {
                     let entity = EntityRef::Edge(edge);
                     let actual = b.edge(edge).ok().and_then(|e| e.curve.as_ref()?.owner());
-                    if actual == Some(owner) && (self.entity_owner_ref(bi, b, entity) == Some(owner) || bp1::default_edge_owner(b, edge) == owner) {
+                    if actual == Some(owner)
+                        && (self.entity_owner_ref(bi, b, entity) == Some(owner)
+                            || bp1::default_edge_owner(b, edge) == owner)
+                    {
                         if fallback.is_some() {
                             return None;
                         }
@@ -517,7 +584,10 @@ impl ClassGeometry<H> for ArenaPair<'_> {
                 for face in b.faces().ids() {
                     let entity = EntityRef::Face(face);
                     let actual = b.face(face).ok().and_then(|f| f.surface.as_ref()?.owner());
-                    if actual == Some(owner) && (self.entity_owner_ref(bi, b, entity) == Some(owner) || bp1::default_face_owner(b, face) == owner) {
+                    if actual == Some(owner)
+                        && (self.entity_owner_ref(bi, b, entity) == Some(owner)
+                            || bp1::default_face_owner(b, face) == owner)
+                    {
                         if fallback.is_some() {
                             return None;
                         }
@@ -544,7 +614,10 @@ impl ClassGeometry<H> for ArenaPair<'_> {
             let mut fallback = None;
             for &(bi, b) in &breps {
                 for eu in b.edgeuses().ids() {
-                    let actual = b.edgeuse(eu).ok().and_then(|r| r.uv_trim_curve.as_ref()?.owner());
+                    let actual = b
+                        .edgeuse(eu)
+                        .ok()
+                        .and_then(|r| r.uv_trim_curve.as_ref()?.owner());
                     if actual == Some(owner) {
                         let edge = eu1::edge(b, eu).ok()??;
                         let edge_owner = self.entity_owner_ref(bi, b, EntityRef::Edge(edge))?;
@@ -597,7 +670,11 @@ struct Objs<P> {
 
 impl<'b, P: core::ops::Deref<Target = ArenaPair<'b>>> Objs<P> {
     fn new(two: P, b: i8) -> Self {
-        Self { two, b, absent: Brep::new() }
+        Self {
+            two,
+            b,
+            absent: Brep::new(),
+        }
     }
     fn slot(&self) -> Option<usize> {
         usize::try_from(self.b).ok()
@@ -669,10 +746,13 @@ macro_rules! objs_reads {
                 hd(self.b, K_TRIM_CURVE, eu.index())
             }
             fn face_surface(&self, f: FaceId) -> Option<H> {
-                self.two.face_surface_h(hd(self.b, K_FACE, f.index())).flatten()
+                self.two
+                    .face_surface_h(hd(self.b, K_FACE, f.index()))
+                    .flatten()
             }
             fn loop_id(&self, tgt_loop: H) -> Option<LoopId> {
-                (tgt_loop.kind == K_LOOP && tgt_loop.b == self.b).then(|| LoopId::from_index(tgt_loop.i))
+                (tgt_loop.kind == K_LOOP && tgt_loop.b == self.b)
+                    .then(|| LoopId::from_index(tgt_loop.i))
             }
         }
     };
@@ -718,7 +798,12 @@ impl CurveOnClassifyBrep<H> for Objs<&mut ArenaPair<'_>> {
 impl ProtoBrep<H> for ArenaPair<'_> {
     /// `MergeIntoObject` on the operand the classification's object names, through
     /// [`MergeIntervalBrep::merge_context`].
-    fn merge_point_class_into_brep(&mut self, k: &mut Kernel, pc: &mut PointClassification<H>, src_point: Point3) -> crate::Result<MergeOutputs<H>> {
+    fn merge_point_class_into_brep(
+        &mut self,
+        k: &mut Kernel,
+        pc: &mut PointClassification<H>,
+        src_point: Point3,
+    ) -> crate::Result<MergeOutputs<H>> {
         crate::intersect::curve_class::p6::merge_into_object_mut(k, self, pc, src_point)
     }
     fn edge_interval(&self, edge: H) -> Option<Extent1d> {
@@ -744,9 +829,22 @@ impl ProtoBrep<H> for ArenaPair<'_> {
             return Err(invalid("not a face handle"));
         }
         let b = self.brep_m(face)?;
-        b.face(fid(face)).map_err(|_| invalid("unknown face handle"))?;
-        let mut output = crate::topology::face::p1::UvDomainFromTrim { domain: Extent2d::new(), max_uv_loop_gap: 0.0, second_max_uv_loop_gap: 0.0 };
-        let result = crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves_into(k, b, fid(face), true, false, false, &mut output);
+        b.face(fid(face))
+            .map_err(|_| invalid("unknown face handle"))?;
+        let mut output = crate::topology::face::p1::UvDomainFromTrim {
+            domain: Extent2d::new(),
+            max_uv_loop_gap: 0.0,
+            second_max_uv_loop_gap: 0.0,
+        };
+        let result = crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves_into(
+            k,
+            b,
+            fid(face),
+            true,
+            false,
+            false,
+            &mut output,
+        );
         if let Err(error) = result {
             if error.is_unported_or_cancelled() {
                 return Err(error);
@@ -754,12 +852,19 @@ impl ProtoBrep<H> for ArenaPair<'_> {
         }
         Ok(output.domain)
     }
-    fn face_point_classify_uv(&mut self, k: &Kernel, face: H, uv: Point2, source_tolerance: f64) -> crate::Result<PointClassType> {
+    fn face_point_classify_uv(
+        &mut self,
+        k: &Kernel,
+        face: H,
+        uv: Point2,
+        source_tolerance: f64,
+    ) -> crate::Result<PointClassType> {
         if face.kind != K_FACE {
             return Err(invalid("not a face handle"));
         }
         let b = self.brep_m(face)?;
-        b.face(fid(face)).map_err(|_| invalid("unknown face handle"))?;
+        b.face(fid(face))
+            .map_err(|_| invalid("unknown face handle"))?;
         let mut output = PointClassification::new(source_tolerance);
         let result = point_classify(
             k,
@@ -806,7 +911,10 @@ impl ProtoBrep<H> for ArenaPair<'_> {
     fn vertex_common_edges(&self, v1: H, v2: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(v1)?;
         let other = (v2.b == v1.b && v2.kind == K_VERTEX).then(|| vid(v2));
-        Ok(vx::common_edges(b, vid(v1), other, None)?.into_iter().map(|e| hd(v1.b, K_EDGE, e.index())).collect())
+        Ok(vx::common_edges(b, vid(v1), other, None)?
+            .into_iter()
+            .map(|e| hd(v1.b, K_EDGE, e.index()))
+            .collect())
     }
     fn face_coincident_edge(
         &self,
@@ -818,17 +926,30 @@ impl ProtoBrep<H> for ArenaPair<'_> {
         interval: Extent1d,
         tolerance: f64,
     ) -> crate::Result<Option<(H, f64)>> {
-        if face.kind != K_FACE || start.kind != K_VERTEX || end.kind != K_VERTEX || start.b != face.b || end.b != face.b {
+        if face.kind != K_FACE
+            || start.kind != K_VERTEX
+            || end.kind != K_VERTEX
+            || start.b != face.b
+            || end.b != face.b
+        {
             return Err(invalid("not a face and two of its B-rep's vertices"));
         }
         let b = self.brep_r(face)?;
         let edges = crate::topology::face::p4::edges(b, fid(face), None, false, None)?;
-        let query =
-            crate::geom::tools::CoincidentEdgeQuery { start_vertex: vid(start), end_vertex: vid(end), curve, curve_owner: None, interval, tolerance };
-        Ok(crate::geom::tools::find_coincident_edge(k, b, &query, &edges, 0)?.and_then(|found| {
-            let e = edges.get(found.index)?;
-            Some((hd(face.b, K_EDGE, e.index()), found.max_deviation))
-        }))
+        let query = crate::geom::tools::CoincidentEdgeQuery {
+            start_vertex: vid(start),
+            end_vertex: vid(end),
+            curve,
+            curve_owner: None,
+            interval,
+            tolerance,
+        };
+        Ok(
+            crate::geom::tools::find_coincident_edge(k, b, &query, &edges, 0)?.and_then(|found| {
+                let e = edges.get(found.index)?;
+                Some((hd(face.b, K_EDGE, e.index()), found.max_deviation))
+            }),
+        )
     }
     fn brep_point_3d_classify(
         &mut self,
@@ -843,34 +964,78 @@ impl ProtoBrep<H> for ArenaPair<'_> {
         let b = self.brep_m(brep)?;
         let query = BrepQuery::of_brep_with_id(id, b);
         let pc = query.point_3d_classify(k, b, point, tolerance, boundary_intersections)?;
-        pc.map_objects(&mut |e| Self::entity_h(operand, e).ok_or_else(|| invalid("classification object without a handle")))
+        pc.map_objects(&mut |e| {
+            Self::entity_h(operand, e)
+                .ok_or_else(|| invalid("classification object without a handle"))
+        })
     }
 
-    fn face_curve_on_classify(&self, k: &Kernel, face: H, do_point_classify: bool, cc: &mut CurveClassification<H>) -> crate::Result<bool> {
+    fn face_curve_on_classify(
+        &self,
+        k: &Kernel,
+        face: H,
+        do_point_classify: bool,
+        cc: &mut CurveClassification<H>,
+    ) -> crate::Result<bool> {
         let b = self.brep_r(face)?;
         let objs = Objs::new(self, face.b);
-        curve_on_classify(k, b, fid(face), &objs, do_point_classify, cc, false, false, true)
+        curve_on_classify(
+            k,
+            b,
+            fid(face),
+            &objs,
+            do_point_classify,
+            cc,
+            false,
+            false,
+            true,
+        )
     }
 
     /// `SmFace::CurveOnClassify(bDoPointClassify, cc)` on the face's own B-rep in the
     /// pair: its lazy edits (UV trim curves, gap caches, tolerance growth) stay on it, as
     /// upstream's on the face's B-rep.
-    fn face_curve_on_classify_mut(&mut self, k: &Kernel, face: H, do_point_classify: bool, cc: &mut CurveClassification<H>) -> crate::Result<bool> {
+    fn face_curve_on_classify_mut(
+        &mut self,
+        k: &Kernel,
+        face: H,
+        do_point_classify: bool,
+        cc: &mut CurveClassification<H>,
+    ) -> crate::Result<bool> {
         self.brep_r(face)?;
         let mut objs = Objs::new(self, face.b);
-        curve_on_classify_mut(k, fid(face), &mut objs, do_point_classify, cc, false, false, true)
+        curve_on_classify_mut(
+            k,
+            fid(face),
+            &mut objs,
+            do_point_classify,
+            cc,
+            false,
+            false,
+            true,
+        )
     }
 
     /// `SetPointClassParameters` with the faces' B-reps lent mutably
     /// ([`ClassGeometryMut::topology_entity_for_query`]): a face's point solve makes its
     /// trimmed surface cache there, as upstream's `smsurf_GetSurfaceCache` does.
-    fn set_point_class_parameters_mut(&mut self, k: &Kernel, cc: &mut CurveClassification<H>, set_mids: bool) -> crate::Result<()> {
+    fn set_point_class_parameters_mut(
+        &mut self,
+        k: &Kernel,
+        cc: &mut CurveClassification<H>,
+        set_mids: bool,
+    ) -> crate::Result<()> {
         cc.set_point_class_parameters_mut(k, self, set_mids)
     }
 
     /// `SmEdgeuse::EvaluateBinormal(t, FALSE, ..)` on the operand's B-rep
     /// ([`crate::topology::edgeuse::p3::evaluate_binormal`]).
-    fn edgeuse_evaluate_binormal(&mut self, k: &Kernel, edgeuse: H, param: f64) -> crate::Result<crate::math::Vec3> {
+    fn edgeuse_evaluate_binormal(
+        &mut self,
+        k: &Kernel,
+        edgeuse: H,
+        param: f64,
+    ) -> crate::Result<crate::math::Vec3> {
         if edgeuse.kind != K_EDGEUSE {
             return Err(invalid("not an edge use handle"));
         }
@@ -905,7 +1070,9 @@ impl ProtoBrep<H> for ArenaPair<'_> {
         if !in_brep(face, K_FACE) || !in_brep(start, K_VERTEX) || !in_brep(end, K_VERTEX) {
             return Err(invalid("face or vertex is not in the B-rep"));
         }
-        let ctx = self.merge_context(face).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let ctx = self
+            .merge_context(face)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
         crate::topology::proto_topology::p2::make_edge_in_face_in_context(
             k,
             ctx,
@@ -921,11 +1088,19 @@ impl ProtoBrep<H> for ArenaPair<'_> {
 
     /// `SmBrep::SqueezeEdge(edge, survivor)` of `brep`'s B-rep
     /// ([`crate::topology::brep::p3::squeeze_edge`]), notifying as the glue does.
-    fn brep_squeeze_edge(&mut self, k: &mut Kernel, brep: H, edge: H, survivor: H) -> crate::Result<()> {
+    fn brep_squeeze_edge(
+        &mut self,
+        k: &mut Kernel,
+        brep: H,
+        edge: H,
+        survivor: H,
+    ) -> crate::Result<()> {
         if brep.kind != K_BREP || edge.b != brep.b || survivor.b != brep.b {
             return Err(invalid("edge or vertex is not in the B-rep"));
         }
-        self.with_edit_env(brep, |b, env| crate::topology::brep::p3::squeeze_edge(k, b, env, eid(edge), vid(survivor)))
+        self.with_edit_env(brep, |b, env| {
+            crate::topology::brep::p3::squeeze_edge(k, b, env, eid(edge), vid(survivor))
+        })
     }
 }
 
@@ -953,11 +1128,14 @@ impl ProtoTopology<H> for ArenaPair<'_> {
         Ok(out)
     }
     fn edge_start_vertex(&self, edge: H) -> crate::Result<Option<H>> {
-        Ok(ed::start_vertex(self.brep_r(edge)?, eid(edge))?.map(|v| hd(edge.b, K_VERTEX, v.index())))
+        Ok(ed::start_vertex(self.brep_r(edge)?, eid(edge))?
+            .map(|v| hd(edge.b, K_VERTEX, v.index())))
     }
     fn edge_other_vertex(&self, edge: H, vertex: Option<H>) -> crate::Result<Option<H>> {
         let b = self.brep_r(edge)?;
-        let v = vertex.filter(|v| v.b == edge.b && v.kind == K_VERTEX).map(vid);
+        let v = vertex
+            .filter(|v| v.b == edge.b && v.kind == K_VERTEX)
+            .map(vid);
         Ok(ed::other_vertex(b, eid(edge), v)?.map(|v| hd(edge.b, K_VERTEX, v.index())))
     }
     fn vertex_point(&self, vertex: H) -> crate::Result<Point3> {
@@ -968,7 +1146,10 @@ impl ProtoTopology<H> for ArenaPair<'_> {
     }
     fn edge_faces(&self, edge: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(edge)?;
-        Ok(ed::faces(b, eid(edge), None)?.into_iter().map(|f| hd(edge.b, K_FACE, f.index())).collect())
+        Ok(ed::faces(b, eid(edge), None)?
+            .into_iter()
+            .map(|f| hd(edge.b, K_FACE, f.index()))
+            .collect())
     }
 }
 
@@ -992,7 +1173,9 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             if h.b != face.b {
                 return Err(invalid("classification object of the other B-rep"));
             }
-            self.topology_entity(h).map(|(_, e)| e).ok_or_else(|| invalid("classification object without a B-rep entity"))
+            self.topology_entity(h)
+                .map(|(_, e)| e)
+                .ok_or_else(|| invalid("classification object without a B-rep entity"))
         })?;
         let r = crate::query::face::p1::point_3d_classify(
             k,
@@ -1002,10 +1185,15 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             src_zone_tol_3d,
             do_boundary_intersections,
             &mut pe,
-            crate::query::face::p1::Point3dClassifyOptions { guess_uv: opt_guess_uv, ..Default::default() },
+            crate::query::face::p1::Point3dClassifyOptions {
+                guess_uv: opt_guess_uv,
+                ..Default::default()
+            },
         );
         // copied back whatever the status
-        *pc = pe.map_objects(&mut |e: EntityRef| Self::entity_h(face.b, e).ok_or_else(|| invalid("entity without a handle")))?;
+        *pc = pe.map_objects(&mut |e: EntityRef| {
+            Self::entity_h(face.b, e).ok_or_else(|| invalid("entity without a handle"))
+        })?;
         r
     }
 
@@ -1015,34 +1203,71 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         }
         let slot = usize::try_from(brep.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("absent B-rep"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("absent B-rep"))?;
 
         let mut env = crate::topology::edge::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
-        let (loop_, vertex) = crate::topology::brep::p9::make_vertex_loop(b, fid(face), point, OrientType::Opposite, &mut env)?;
-        Ok((hd(brep.b, K_LOOP, loop_.index()), hd(brep.b, K_VERTEX, vertex.index())))
+        let (loop_, vertex) = crate::topology::brep::p9::make_vertex_loop(
+            b,
+            fid(face),
+            point,
+            OrientType::Opposite,
+            &mut env,
+        )?;
+        Ok((
+            hd(brep.b, K_LOOP, loop_.index()),
+            hd(brep.b, K_VERTEX, vertex.index()),
+        ))
     }
-    fn make_vertex_split_edge(&mut self, k: &mut Kernel, brep: H, edge: H, parameter: f64) -> crate::Result<(H, H, H)> {
+    fn make_vertex_split_edge(
+        &mut self,
+        k: &mut Kernel,
+        brep: H,
+        edge: H,
+        parameter: f64,
+    ) -> crate::Result<(H, H, H)> {
         if brep.kind != K_BREP || edge.kind != K_EDGE || brep.b != edge.b {
             return Err(invalid("split edge owner mismatch"));
         }
         let slot = usize::try_from(brep.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("absent B-rep"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("absent B-rep"))?;
 
         let mut env = crate::topology::edge::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
         let checked = |e, kind| self.keys.curve(brep.b == 1, e, kind);
         let identity = if self.keys.actual_curve_identities() {
-            crate::topology::brep::p9::CurveIdentity::Actual(&crate::topology::brep::p9::issue_curve_identity)
+            crate::topology::brep::p9::CurveIdentity::Actual(
+                &crate::topology::brep::p9::issue_curve_identity,
+            )
         } else {
             crate::topology::brep::p9::CurveIdentity::Checked(&checked)
         };
@@ -1057,20 +1282,39 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         if !out.split {
             return Err(SolidError::sm_err("boolean::merge::p4::arena_pair::split"));
         }
-        let [a, z] = out.edges.ok_or_else(|| invalid("successful split without edges"))?;
-        let v = out.vertex.ok_or_else(|| invalid("successful split without vertex"))?;
-        Ok((hd(brep.b, K_EDGE, a.index()), hd(brep.b, K_EDGE, z.index()), hd(brep.b, K_VERTEX, v.index())))
+        let [a, z] = out
+            .edges
+            .ok_or_else(|| invalid("successful split without edges"))?;
+        let v = out
+            .vertex
+            .ok_or_else(|| invalid("successful split without vertex"))?;
+        Ok((
+            hd(brep.b, K_EDGE, a.index()),
+            hd(brep.b, K_EDGE, z.index()),
+            hd(brep.b, K_VERTEX, v.index()),
+        ))
     }
 
     fn brep_edges(&self, brep: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(brep)?;
-        Ok(bp1::edges(b, None)?.into_iter().map(|e| hd(brep.b, K_EDGE, e.index())).collect())
+        Ok(bp1::edges(b, None)?
+            .into_iter()
+            .map(|e| hd(brep.b, K_EDGE, e.index()))
+            .collect())
     }
     fn brep_vertices(&self, brep: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(brep)?;
-        Ok(bp1::vertices(b, None)?.into_iter().map(|v| hd(brep.b, K_VERTEX, v.index())).collect())
+        Ok(bp1::vertices(b, None)?
+            .into_iter()
+            .map(|v| hd(brep.b, K_VERTEX, v.index()))
+            .collect())
     }
-    fn face_calculate_bounding_box(&self, k: &Kernel, face: H, tight: bool) -> crate::Result<Extent3d> {
+    fn face_calculate_bounding_box(
+        &self,
+        k: &Kernel,
+        face: H,
+        tight: bool,
+    ) -> crate::Result<Extent3d> {
         let b = self.brep_r(face)?;
         crate::query::face::p1::calculate_bounding_box(k, b, fid(face), tight)
     }
@@ -1078,7 +1322,9 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         if vertex.kind != K_VERTEX {
             return Err(invalid("not a vertex handle"));
         }
-        self.with_edit_env(brep_h(vertex.b), |b, env| crate::topology::brep::p1::update_vertex_edge_intervals(k, b, env, vid(vertex)))
+        self.with_edit_env(brep_h(vertex.b), |b, env| {
+            crate::topology::brep::p1::update_vertex_edge_intervals(k, b, env, vid(vertex))
+        })
     }
     fn vertex_brep(&self, vertex: H) -> crate::Result<Option<H>> {
         let b = self.brep_r(vertex)?;
@@ -1091,7 +1337,11 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
     fn set_vertex_point(&mut self, _k: &Kernel, vertex: H, point: Point3) -> crate::Result<()> {
         let slot = usize::try_from(vertex.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("absent B-rep"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("absent B-rep"))?;
         let keys = self.keys;
         let this = keys.object(vertex.b == 1, EntityRef::Vertex(vid(vertex)));
         vx::set_point(
@@ -1100,7 +1350,13 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             point,
             self.records,
             self.attributes,
-            Some(if vertex.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            Some(if vertex.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             this,
             &|vu| keys.object(vertex.b == 1, EntityRef::Vertexuse(vu)),
         )
@@ -1115,12 +1371,31 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
     ) -> crate::Result<()> {
         let b = self.brep_m(topo)?;
         match topo.kind {
-            K_VERTEX => vx::set_tolerance(b, vid(topo), tolerance, update_only_if_larger, cascade_to_boundaries),
-            K_EDGE => ed::set_tolerance(b, eid(topo), tolerance, update_only_if_larger, cascade_to_boundaries),
+            K_VERTEX => vx::set_tolerance(
+                b,
+                vid(topo),
+                tolerance,
+                update_only_if_larger,
+                cascade_to_boundaries,
+            ),
+            K_EDGE => ed::set_tolerance(
+                b,
+                eid(topo),
+                tolerance,
+                update_only_if_larger,
+                cascade_to_boundaries,
+            ),
             _ => Err(invalid("SetTolerance of a non-vertex, non-edge")),
         }
     }
-    fn update_object_tolerance(&mut self, k: &Kernel, topo: H, this_gap: f64, this_tol: f64, check_gaps: bool) -> crate::Result<()> {
+    fn update_object_tolerance(
+        &mut self,
+        k: &Kernel,
+        topo: H,
+        this_gap: f64,
+        this_tol: f64,
+        check_gaps: bool,
+    ) -> crate::Result<()> {
         let target = match topo.kind {
             K_VERTEX => TopologyToUpdate::Vertex(vid(topo)),
             K_EDGE => TopologyToUpdate::Edge(eid(topo)),
@@ -1153,15 +1428,23 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         if face.kind != K_FACE {
             return Err(invalid("not a face handle"));
         }
-        let vs = crate::topology::face::p4::vertices(self.brep_r(face)?, fid(face), None, false, None)?;
-        Ok(vs.into_iter().map(|v| hd(face.b, K_VERTEX, v.index())).collect())
+        let vs =
+            crate::topology::face::p4::vertices(self.brep_r(face)?, fid(face), None, false, None)?;
+        Ok(vs
+            .into_iter()
+            .map(|v| hd(face.b, K_VERTEX, v.index()))
+            .collect())
     }
     fn face_edges(&self, face: H) -> crate::Result<Vec<H>> {
         if face.kind != K_FACE {
             return Err(invalid("not a face handle"));
         }
-        let es = crate::topology::face::p4::edges(self.brep_r(face)?, fid(face), None, false, None)?;
-        Ok(es.into_iter().map(|e| hd(face.b, K_EDGE, e.index())).collect())
+        let es =
+            crate::topology::face::p4::edges(self.brep_r(face)?, fid(face), None, false, None)?;
+        Ok(es
+            .into_iter()
+            .map(|e| hd(face.b, K_EDGE, e.index()))
+            .collect())
     }
     fn edge_primary_edgeuse_orientation(&self, edge: H) -> crate::Result<Option<OrientType>> {
         let b = self.brep_r(edge)?;
@@ -1172,24 +1455,62 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
     }
     fn edge_bounding_box(&self, k: &Kernel, edge: H) -> crate::Result<Extent3d> {
         let b = self.brep_r(edge)?;
-        let boxes =
-            crate::query::edge::calculate_bounding_box(k, b, eid(edge), BoundingBoxRequest { normal: true, ..BoundingBoxRequest::default() }, false)?;
+        let boxes = crate::query::edge::calculate_bounding_box(
+            k,
+            b,
+            eid(edge),
+            BoundingBoxRequest {
+                normal: true,
+                ..BoundingBoxRequest::default()
+            },
+            false,
+        )?;
         boxes.normal.ok_or_else(|| invalid("no normal box"))
     }
-    fn face_uv_domain_from_uv_trim_curves(&mut self, k: &Kernel, face: H) -> crate::Result<Extent2d> {
+    fn face_uv_domain_from_uv_trim_curves(
+        &mut self,
+        k: &Kernel,
+        face: H,
+    ) -> crate::Result<Extent2d> {
         if face.kind != K_FACE {
             return Err(invalid("not a face handle"));
         }
         let b = self.brep_m(face)?;
-        Ok(crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(k, b, fid(face), true, false, false)?.domain)
+        Ok(
+            crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(
+                k,
+                b,
+                fid(face),
+                true,
+                false,
+                false,
+            )?
+            .domain,
+        )
     }
-    fn face_point_classify(&mut self, k: &Kernel, face: H, uv: Point2, pc: &mut PointClassification<H>) -> crate::Result<()> {
+    fn face_point_classify(
+        &mut self,
+        k: &Kernel,
+        face: H,
+        uv: Point2,
+        pc: &mut PointClassification<H>,
+    ) -> crate::Result<()> {
         // (mutable: the classification may create UV trim curves, as upstream)
         let b = self.brep_m(face)?;
         let mut pe: PointClassification<EntityRef> = PointClassification::new(pc.tolerance());
-        let r = point_classify(k, b, fid(face), uv, &mut pe, PointClassifyOptions::default());
+        let r = point_classify(
+            k,
+            b,
+            fid(face),
+            uv,
+            &mut pe,
+            PointClassifyOptions::default(),
+        );
         // copy the classification back whatever the status (upstream's out-param)
-        pc.set_class_object(pe.point_class(), pe.object().and_then(|e| Self::entity_h(face.b, e)));
+        pc.set_class_object(
+            pe.point_class(),
+            pe.object().and_then(|e| Self::entity_h(face.b, e)),
+        );
         pc.set_face(pe.face().and_then(|e| Self::entity_h(face.b, e)));
         pc.set_gap_3d(pe.deviation());
         pc.set_pre_snap_param(pe.pre_snap_param());
@@ -1234,18 +1555,41 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         let [first, second] = &mut self.breps;
         let [first_caches, second_caches] = &mut self.face_caches;
         let (breps, face_caches) = match (i, j) {
-            (0, 0) => (first.as_deref_mut().map(fp3::FaceBreps::One), [Some(first_caches), None]),
-            (1, 1) => (second.as_deref_mut().map(fp3::FaceBreps::One), [Some(second_caches), None]),
-            (0, 1) => {
-                (first.as_deref_mut().zip(second.as_deref_mut()).map(|(t, o)| fp3::FaceBreps::Two(t, o)), [Some(first_caches), Some(second_caches)])
-            }
-            (1, 0) => {
-                (second.as_deref_mut().zip(first.as_deref_mut()).map(|(t, o)| fp3::FaceBreps::Two(t, o)), [Some(second_caches), Some(first_caches)])
-            }
+            (0, 0) => (
+                first.as_deref_mut().map(fp3::FaceBreps::One),
+                [Some(first_caches), None],
+            ),
+            (1, 1) => (
+                second.as_deref_mut().map(fp3::FaceBreps::One),
+                [Some(second_caches), None],
+            ),
+            (0, 1) => (
+                first
+                    .as_deref_mut()
+                    .zip(second.as_deref_mut())
+                    .map(|(t, o)| fp3::FaceBreps::Two(t, o)),
+                [Some(first_caches), Some(second_caches)],
+            ),
+            (1, 0) => (
+                second
+                    .as_deref_mut()
+                    .zip(first.as_deref_mut())
+                    .map(|(t, o)| fp3::FaceBreps::Two(t, o)),
+                [Some(second_caches), Some(first_caches)],
+            ),
             _ => (None, [None, None]),
         };
         let breps = breps.ok_or_else(|| invalid("handle names an absent B-rep"))?;
-        let out = fp3::face_intersect_breps_cached(k, breps, fid(face1), fid(face2), approx_tol_3d, ang_tol_deg, &options, face_caches)?;
+        let out = fp3::face_intersect_breps_cached(
+            k,
+            breps,
+            fid(face1),
+            fid(face2),
+            approx_tol_3d,
+            ang_tol_deg,
+            &options,
+            face_caches,
+        )?;
         // the B-rep of a classification object of `side` (see `IntersectObject`)
         let brep_of = |side: bool| if side { face2.b } else { face1.b };
 
@@ -1254,7 +1598,11 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         for c in out.curves_3d {
             curves_3d.push(self.register_curve(c)?);
         }
-        let cc3d: Vec<Option<H>> = self.register_curves(out.cc_curves_3d.map(|v| v.into_iter().map(Some).collect()).unwrap_or_default())?;
+        let cc3d: Vec<Option<H>> = self.register_curves(
+            out.cc_curves_3d
+                .map(|v| v.into_iter().map(Some).collect())
+                .unwrap_or_default(),
+        )?;
         let uv1 = self.register_curves(out.cc_this_uv_curves.unwrap_or_default())?;
         let uv2 = self.register_curves(out.cc_other_uv_curves.unwrap_or_default())?;
         let this_uv_curves = self.register_curves(out.this_uv_curves.unwrap_or_default())?;
@@ -1267,8 +1615,13 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
                 IntersectObject::Curve(i) => cc3d.get(i).copied().flatten().ok_or_else(bad),
                 IntersectObject::UvCurve(i, false) => uv1.get(i).copied().flatten().ok_or_else(bad),
                 IntersectObject::UvCurve(i, true) => uv2.get(i).copied().flatten().ok_or_else(bad),
-                IntersectObject::Surface(f, side) => Ok(hd(brep_of(side), K_FACE_SURFACE, f.index())),
-                IntersectObject::EdgeCurve(e, side) => self.edge_curve_h(hd(brep_of(side), K_EDGE, e.index())).flatten().ok_or_else(bad),
+                IntersectObject::Surface(f, side) => {
+                    Ok(hd(brep_of(side), K_FACE_SURFACE, f.index()))
+                }
+                IntersectObject::EdgeCurve(e, side) => self
+                    .edge_curve_h(hd(brep_of(side), K_EDGE, e.index()))
+                    .flatten()
+                    .ok_or_else(bad),
                 IntersectObject::Trim(eu, side) => Ok(hd(brep_of(side), K_TRIM_CURVE, eu.index())),
                 IntersectObject::Topology(e, side) => match e {
                     EntityRef::Vertexuse(vu) => Ok(hd(brep_of(side), K_VERTEXUSE, vu.index())),
@@ -1290,7 +1643,11 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             curves_3d,
             cc1,
             cc2,
-            cc_curves: [cc3d.into_iter().flatten().collect(), uv1.into_iter().flatten().collect(), uv2.into_iter().flatten().collect()],
+            cc_curves: [
+                cc3d.into_iter().flatten().collect(),
+                uv1.into_iter().flatten().collect(),
+                uv2.into_iter().flatten().collect(),
+            ],
             this_uv_curves: this_uv_curves.into_iter().flatten().collect(),
             other_uv_curves: other_uv_curves.into_iter().flatten().collect(),
             points_3d: out.points_3d.unwrap_or_default(),
@@ -1301,7 +1658,11 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         if brep.kind != K_BREP {
             return Err(invalid("not a B-rep handle"));
         }
-        self.breps.get(slot).and_then(Option::as_ref).map(|b| b.editing_enabled()).ok_or_else(|| invalid("not a B-rep handle"))
+        self.breps
+            .get(slot)
+            .and_then(Option::as_ref)
+            .map(|b| b.editing_enabled())
+            .ok_or_else(|| invalid("not a B-rep handle"))
     }
     fn brep_tolerance(&self, brep: H) -> crate::Result<f64> {
         Ok(self.brep_r(brep)?.tolerance())
@@ -1312,7 +1673,11 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             return Err(invalid("not a B-rep handle"));
         }
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("not a B-rep handle"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("not a B-rep handle"))?;
         let old = b.editing_enabled();
         b.set_editing_enabled(enabled);
         Ok(old)
@@ -1325,7 +1690,10 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
             return Err(invalid("not a face handle"));
         }
         let b = face.b;
-        let surface = self.face_surface_h(face).flatten().ok_or(SolidError::null_pointer(OP_FACE_CACHE))?;
+        let surface = self
+            .face_surface_h(face)
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_FACE_CACHE))?;
         Ok(ti::FaceCacheTarget {
             brep: self.brep_m(face)?,
             face: fid(face),
@@ -1378,15 +1746,34 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         };
         self.clear_face_caches(slot);
         let breps = &mut self.breps;
-        let b = breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let b = breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
 
         let mut notify = ed::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
-        p7::glue_edges_general(k, b, surviving, relative_orientation, edge_gap, do_region_nesting, to_delete, inside, &mut notify)
+        p7::glue_edges_general(
+            k,
+            b,
+            surviving,
+            relative_orientation,
+            edge_gap,
+            do_region_nesting,
+            to_delete,
+            inside,
+            &mut notify,
+        )
     }
 
     /// `SmBrep::DeleteFace(pFace)` with its defaults (`FALSE, TRUE, NULL, NULL`):
@@ -1397,8 +1784,15 @@ impl IntersectorBrep<H> for ArenaPair<'_> {
         }
         self.with_edit_env(brep, |b, env| {
             let mut marks = crate::topology::topology_traverser::Marks::default();
-            crate::topology::brep::p3::delete_face(k, b, env, &mut marks, fid(face), crate::topology::brep::p3::DeleteFaceOptions::default())
-                .map(drop)
+            crate::topology::brep::p3::delete_face(
+                k,
+                b,
+                env,
+                &mut marks,
+                fid(face),
+                crate::topology::brep::p3::DeleteFaceOptions::default(),
+            )
+            .map(drop)
         })
     }
 
@@ -1431,14 +1825,28 @@ impl ArenaPair<'_> {
     /// Runs the edit `f` of `brep`'s B-rep with the adapter's records and attributes,
     /// notifying through that B-rep's context under its notification keys (as
     /// `brep_glue_edges_general`).
-    fn with_edit_env<R>(&mut self, brep: H, f: impl FnOnce(&mut Brep, &mut ed::NotifyEnv<'_>) -> crate::Result<R>) -> crate::Result<R> {
+    fn with_edit_env<R>(
+        &mut self,
+        brep: H,
+        f: impl FnOnce(&mut Brep, &mut ed::NotifyEnv<'_>) -> crate::Result<R>,
+    ) -> crate::Result<R> {
         let slot = usize::try_from(brep.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
         let mut env = ed::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
         f(b, &mut env)
@@ -1454,21 +1862,26 @@ impl TopologyObjects<H> for ArenaPair<'_> {
         if let Some(cache) = cell.get() {
             return Ok(cache);
         }
-        let b = self.breps.get(slot).and_then(Option::as_deref).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let b = self
+            .breps
+            .get(slot)
+            .and_then(Option::as_deref)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
         let bi = brep.b;
         let mut cache = BrepCache::new(BREP_TYPE)?;
         cache.build_trees(
-            self.cache_kernels.get(slot).ok_or_else(|| invalid("bad B-rep cache context"))?,
+            self.cache_kernels
+                .get(slot)
+                .ok_or_else(|| invalid("bad B-rep cache context"))?,
             CacheSource::Brep(b),
             |o| match o {
                 CacheObject::Vertex(v) => hd(bi, K_VERTEX, v.index()),
                 CacheObject::Edge(e) => hd(bi, K_EDGE, e.index()),
                 CacheObject::Face(f) => hd(bi, K_FACE, f.index()),
-                CacheObject::Curve(e) => b
-                    .edge(e)
-                    .ok()
-                    .and_then(|x| x.curve.as_ref())
-                    .map_or_else(|| hd(bi, K_EDGE_CURVE, e.index()), |c| curve_h(bi, K_EDGE_CURVE, e.index(), c)),
+                CacheObject::Curve(e) => b.edge(e).ok().and_then(|x| x.curve.as_ref()).map_or_else(
+                    || hd(bi, K_EDGE_CURVE, e.index()),
+                    |c| curve_h(bi, K_EDGE_CURVE, e.index(), c),
+                ),
                 CacheObject::Surface(f) => hd(bi, K_FACE_SURFACE, f.index()),
                 CacheObject::Brep => brep_h(bi),
                 _ => hd(bi, K_NULL, 0),
@@ -1478,12 +1891,18 @@ impl TopologyObjects<H> for ArenaPair<'_> {
                     CacheObject::Edge(edge) => Some((
                         EntityRef::Edge(edge),
                         self.keys.object(bi == 1, EntityRef::Edge(edge)),
-                        b.edge(edge).ok().and_then(|e| e.curve.as_ref()).and_then(SmCurve::owner),
+                        b.edge(edge)
+                            .ok()
+                            .and_then(|e| e.curve.as_ref())
+                            .and_then(SmCurve::owner),
                     )),
                     CacheObject::Face(face) => Some((
                         EntityRef::Face(face),
                         self.keys.object(bi == 1, EntityRef::Face(face)),
-                        b.face(face).ok().and_then(|f| f.surface.as_ref()).and_then(Surface::owner),
+                        b.face(face)
+                            .ok()
+                            .and_then(|f| f.surface.as_ref())
+                            .and_then(Surface::owner),
                     )),
                     _ => None,
                 };
@@ -1525,7 +1944,8 @@ impl TopologyObjects<H> for ArenaPair<'_> {
         Ok((curve.kind == K_EDGE_CURVE).then_some(hd(curve.b, K_EDGE, curve.i)))
     }
     fn edge_curve(&self, edge: H) -> crate::Result<Option<H>> {
-        self.edge_curve_h(edge).ok_or_else(|| invalid("not an edge handle"))
+        self.edge_curve_h(edge)
+            .ok_or_else(|| invalid("not an edge handle"))
     }
     fn edge_interval(&self, edge: H) -> crate::Result<Extent1d> {
         ed::interval(self.brep_r(edge)?, eid(edge))
@@ -1537,7 +1957,9 @@ impl TopologyObjects<H> for ArenaPair<'_> {
         Ok((surface.kind == K_FACE_SURFACE).then_some(hd(surface.b, K_FACE, surface.i)))
     }
     fn face_surface(&self, face: H) -> crate::Result<H> {
-        self.face_surface_h(face).flatten().ok_or_else(|| SolidError::null_pointer("boolean::merge::p4::arena_pair::face_surface"))
+        self.face_surface_h(face)
+            .flatten()
+            .ok_or_else(|| SolidError::null_pointer("boolean::merge::p4::arena_pair::face_surface"))
     }
     fn surface(&self, surface: H) -> crate::Result<&Surface> {
         ClassGeometry::surface(self, surface).ok_or_else(|| invalid("not a surface handle"))
@@ -1565,9 +1987,18 @@ impl TopologyObjects<H> for ArenaPair<'_> {
 impl IntersectorBrepP2<H> for ArenaPair<'_> {
     fn brep_faces(&self, brep: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(brep)?;
-        Ok(bp1::faces(b, None)?.into_iter().map(|f| hd(brep.b, K_FACE, f.index())).collect())
+        Ok(bp1::faces(b, None)?
+            .into_iter()
+            .map(|f| hd(brep.b, K_FACE, f.index()))
+            .collect())
     }
-    fn brep_combine_coincident_vertices(&mut self, k: &mut Kernel, brep: H, surviving: H, to_delete: H) -> crate::Result<Option<H>> {
+    fn brep_combine_coincident_vertices(
+        &mut self,
+        k: &mut Kernel,
+        brep: H,
+        surviving: H,
+        to_delete: H,
+    ) -> crate::Result<Option<H>> {
         if brep.kind != K_BREP {
             return Err(invalid("not a B-rep handle"));
         }
@@ -1582,15 +2013,31 @@ impl IntersectorBrepP2<H> for ArenaPair<'_> {
         let slot = usize::try_from(brep.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
         let breps = &mut self.breps;
-        let b = breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let b = breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
         let mut notify = ed::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
         let mut deleted_edge = None;
-        crate::topology::brep::p5::combine_with_notifications(k, b, surviving, to_delete, &mut deleted_edge, Some(&mut notify))?;
+        crate::topology::brep::p5::combine_with_notifications(
+            k,
+            b,
+            surviving,
+            to_delete,
+            &mut deleted_edge,
+            Some(&mut notify),
+        )?;
         Ok(deleted_edge.map(|e| hd(brep.b, K_EDGE, e.index())))
     }
     fn edge_normalized_evaluate(&mut self, k: &Kernel, edge: H, t: f64) -> crate::Result<Point3> {
@@ -1598,17 +2045,24 @@ impl IntersectorBrepP2<H> for ArenaPair<'_> {
             return Err(invalid("not an edge handle"));
         }
         let b = self.brep_m(edge)?;
-        let eu = eu1::primary_edgeuse(b, eid(edge))?.ok_or_else(|| invalid("edge without primary edge use"))?;
+        let eu = eu1::primary_edgeuse(b, eid(edge))?
+            .ok_or_else(|| invalid("edge without primary edge use"))?;
         // (pOptFirstDeriv NULL, bOKToMakeUVTrimCurve TRUE by default)
         Ok(eu3::normalized_evaluate(k, b, eu, t, false, false, true)?.point)
     }
     fn vertex_edges(&self, vertex: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(vertex)?;
-        Ok(vx::edges(b, vid(vertex), None)?.into_iter().map(|e| hd(vertex.b, K_EDGE, e.index())).collect())
+        Ok(vx::edges(b, vid(vertex), None)?
+            .into_iter()
+            .map(|e| hd(vertex.b, K_EDGE, e.index()))
+            .collect())
     }
     fn vertex_faces(&self, vertex: H) -> crate::Result<Vec<H>> {
         let b = self.brep_r(vertex)?;
-        Ok(vx::faces(b, vid(vertex))?.into_iter().map(|f| hd(vertex.b, K_FACE, f.index())).collect())
+        Ok(vx::faces(b, vid(vertex))?
+            .into_iter()
+            .map(|f| hd(vertex.b, K_FACE, f.index()))
+            .collect())
     }
 }
 
@@ -1649,7 +2103,8 @@ impl MergeIntervalBrep<H> for ArenaPair<'_> {
         self.clear_face_caches(slot);
         let brep = self.breps.get_mut(slot)?.as_deref_mut()?;
         let key_of: &dyn Fn(EntityRef) -> ObjectRef = self.identities.objects.get(slot)?.as_ref();
-        let curve_ref: &dyn Fn(EdgeId, i64) -> ObjectRef = self.identities.curves.get(slot)?.as_ref();
+        let curve_ref: &dyn Fn(EdgeId, i64) -> ObjectRef =
+            self.identities.curves.get(slot)?.as_ref();
         let context: &mut Context = match self.other_context.as_deref_mut() {
             Some(other) if o.b == 1 => other,
             _ => &mut *self.primary_context,
@@ -1662,7 +2117,12 @@ impl MergeIntervalBrep<H> for ArenaPair<'_> {
                 EntityRef::Vertexuse(vu) => hd(b, K_VERTEXUSE, vu.index()),
                 e => ArenaPair::entity_h(b, e).unwrap_or_else(|| hd(b, K_NULL, 0)),
             }),
-            notifications: ed::NotifyEnv { records: self.records, attributes: self.attributes, context: Some(context), key_of },
+            notifications: ed::NotifyEnv {
+                records: self.records,
+                attributes: self.attributes,
+                context: Some(context),
+                key_of,
+            },
             curve_ref,
         })
     }
@@ -1693,10 +2153,15 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
         if loopuse.kind != K_LOOPUSE {
             return Err(invalid("not a loop use handle"));
         }
-        Ok(lu::edgeuses(self.brep_r(loopuse)?, LoopuseId::from_index(loopuse.i), None, None)?
-            .into_iter()
-            .map(|eu| hd(loopuse.b, K_EDGEUSE, eu.index()))
-            .collect())
+        Ok(lu::edgeuses(
+            self.brep_r(loopuse)?,
+            LoopuseId::from_index(loopuse.i),
+            None,
+            None,
+        )?
+        .into_iter()
+        .map(|eu| hd(loopuse.b, K_EDGEUSE, eu.index()))
+        .collect())
     }
 
     fn edgeuse_edge(&self, edgeuse: H) -> crate::Result<Option<H>> {
@@ -1704,7 +2169,9 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
             return Err(invalid("not an edge use handle"));
         }
         let b = self.brep_r(edgeuse)?;
-        Ok(b.edgeuse(EdgeuseId::from_index(edgeuse.i))?.edge.map(|e| hd(edgeuse.b, K_EDGE, e.index())))
+        Ok(b.edgeuse(EdgeuseId::from_index(edgeuse.i))?
+            .edge
+            .map(|e| hd(edgeuse.b, K_EDGE, e.index())))
     }
 
     fn edgeuse_face(&self, edgeuse: H) -> crate::Result<Option<H>> {
@@ -1712,7 +2179,8 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
             return Err(invalid("not an edge use handle"));
         }
         let b = self.brep_r(edgeuse)?;
-        Ok(eu1::face(b, EdgeuseId::from_index(edgeuse.i))?.map(|f| hd(edgeuse.b, K_FACE, f.index())))
+        Ok(eu1::face(b, EdgeuseId::from_index(edgeuse.i))?
+            .map(|f| hd(edgeuse.b, K_FACE, f.index())))
     }
 
     fn faceuse_face(&self, faceuse: H) -> crate::Result<Option<H>> {
@@ -1720,7 +2188,9 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
             return Err(invalid("not a face use handle"));
         }
         let b = self.brep_r(faceuse)?;
-        Ok(b.faceuse(FaceuseId::from_index(faceuse.i))?.face.map(|f| hd(faceuse.b, K_FACE, f.index())))
+        Ok(b.faceuse(FaceuseId::from_index(faceuse.i))?
+            .face
+            .map(|f| hd(faceuse.b, K_FACE, f.index())))
     }
 
     fn edge_find_radial_sector(
@@ -1735,7 +2205,16 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
         }
         let eu = EdgeuseId::from_index(classify_edgeuse.i);
         let sector = if edge.b == classify_edgeuse.b {
-            ed::find_radial_sector_between(k, self.brep_m(edge)?, eid(edge), None, eu, None, required_orientation, None)?
+            ed::find_radial_sector_between(
+                k,
+                self.brep_m(edge)?,
+                eid(edge),
+                None,
+                eu,
+                None,
+                required_orientation,
+                None,
+            )?
         } else {
             // the edge and the classified edge use are in the two different B-reps
             self.clear_face_caches(0);
@@ -1746,11 +2225,31 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
                 (1, 0) => (second, first),
                 _ => return Err(invalid("edge and edge use are not in the two operands")),
             };
-            let b = b.as_deref_mut().ok_or_else(|| invalid("handle names an absent B-rep"))?;
-            let other = other.as_deref_mut().ok_or_else(|| invalid("handle names an absent B-rep"))?;
-            ed::find_radial_sector_between(k, b, eid(edge), Some(other), eu, None, required_orientation, None)?
+            let b = b
+                .as_deref_mut()
+                .ok_or_else(|| invalid("handle names an absent B-rep"))?;
+            let other = other
+                .as_deref_mut()
+                .ok_or_else(|| invalid("handle names an absent B-rep"))?;
+            ed::find_radial_sector_between(
+                k,
+                b,
+                eid(edge),
+                Some(other),
+                eu,
+                None,
+                required_orientation,
+                None,
+            )?
         };
-        Ok((sector.radial_edgeuse.map(|eu| hd(edge.b, K_EDGEUSE, eu.index())), sector.coincident_faceuse.map(|fu| hd(edge.b, K_FACEUSE, fu.index()))))
+        Ok((
+            sector
+                .radial_edgeuse
+                .map(|eu| hd(edge.b, K_EDGEUSE, eu.index())),
+            sector
+                .coincident_faceuse
+                .map(|fu| hd(edge.b, K_FACEUSE, fu.index())),
+        ))
     }
 
     fn face_bounding_box(&self, k: &Kernel, face: H) -> crate::Result<Extent3d> {
@@ -1764,10 +2263,12 @@ impl IntersectorBrepP3<H> for ArenaPair<'_> {
         if face.kind != K_FACE {
             return Err(invalid("not a face handle"));
         }
-        Ok(crate::topology::face::p4::upward_loopuses(self.brep_r(face)?, fid(face), false, None)?
-            .into_iter()
-            .map(|l| hd(face.b, K_LOOPUSE, l.index()))
-            .collect())
+        Ok(
+            crate::topology::face::p4::upward_loopuses(self.brep_r(face)?, fid(face), false, None)?
+                .into_iter()
+                .map(|l| hd(face.b, K_LOOPUSE, l.index()))
+                .collect(),
+        )
     }
 }
 
@@ -1775,28 +2276,63 @@ impl crate::topology::proto_topology::p3::BrepGlue<H> for ArenaPair<'_> {
     /// `SmBrep::GlueVertices` of `brep` (`topology::brep::p5::glue_with_notifications`),
     /// notifying through the adapter's records and attributes as
     /// [`IntersectorBrep::brep_glue_edges_general`].
-    fn glue_vertices(&mut self, k: &mut Kernel, brep: H, v1: H, v2: H, opt_wire_edges_in_brep: Option<&[H]>) -> crate::Result<()> {
-        if brep.kind != K_BREP || v1.kind != K_VERTEX || v2.kind != K_VERTEX || v1.b != brep.b || v2.b != brep.b {
+    fn glue_vertices(
+        &mut self,
+        k: &mut Kernel,
+        brep: H,
+        v1: H,
+        v2: H,
+        opt_wire_edges_in_brep: Option<&[H]>,
+    ) -> crate::Result<()> {
+        if brep.kind != K_BREP
+            || v1.kind != K_VERTEX
+            || v2.kind != K_VERTEX
+            || v1.b != brep.b
+            || v2.b != brep.b
+        {
             return Err(invalid("glue vertex owner mismatch"));
         }
         let wires = opt_wire_edges_in_brep
             .map(|edges| {
                 edges
                     .iter()
-                    .map(|&e| if e.kind == K_EDGE && e.b == brep.b { Ok(eid(e)) } else { Err(invalid("glue wire edge owner mismatch")) })
+                    .map(|&e| {
+                        if e.kind == K_EDGE && e.b == brep.b {
+                            Ok(eid(e))
+                        } else {
+                            Err(invalid("glue wire edge owner mismatch"))
+                        }
+                    })
                     .collect::<crate::Result<Vec<_>>>()
             })
             .transpose()?;
         let slot = usize::try_from(brep.b).map_err(|_| invalid("bad B-rep"))?;
         self.clear_face_caches(slot);
-        let b = self.breps.get_mut(slot).and_then(Option::as_deref_mut).ok_or_else(|| invalid("handle names an absent B-rep"))?;
+        let b = self
+            .breps
+            .get_mut(slot)
+            .and_then(Option::as_deref_mut)
+            .ok_or_else(|| invalid("handle names an absent B-rep"))?;
         let mut notify = ed::NotifyEnv {
             records: self.records,
             attributes: self.attributes,
-            context: Some(if brep.b == 1 { self.other_context.as_deref_mut().unwrap_or(self.primary_context) } else { self.primary_context }),
+            context: Some(if brep.b == 1 {
+                self.other_context
+                    .as_deref_mut()
+                    .unwrap_or(self.primary_context)
+            } else {
+                self.primary_context
+            }),
             key_of: &|e| self.keys.object(brep.b == 1, e),
         };
-        crate::topology::brep::p5::glue_with_notifications(k, b, Some(vid(v1)), Some(vid(v2)), wires.as_deref(), Some(&mut notify))
+        crate::topology::brep::p5::glue_with_notifications(
+            k,
+            b,
+            Some(vid(v1)),
+            Some(vid(v2)),
+            wires.as_deref(),
+            Some(&mut notify),
+        )
     }
 
     /// `SmBrep::DeleteEdge` of `brep`, as [`IntersectorBrep::brep_delete_edge`].

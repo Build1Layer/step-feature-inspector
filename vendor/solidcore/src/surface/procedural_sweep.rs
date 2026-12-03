@@ -116,17 +116,30 @@ impl RadialLaw {
     pub fn new(direction: Vec3, angles: Vec<f64>, offsets: Vec<f64>) -> Result<Self> {
         let n = direction.length();
         if !(n.is_finite() && n > 0.0) {
-            return Err(SolidError::invalid_input(OP_LAW, "a law's direction has a finite, non-zero length"));
+            return Err(SolidError::invalid_input(
+                OP_LAW,
+                "a law's direction has a finite, non-zero length",
+            ));
         }
         if angles.is_empty() || angles.len() != offsets.len() {
-            return Err(SolidError::invalid_input(OP_LAW, "a law has an offset at each of its angles, at least one"));
+            return Err(SolidError::invalid_input(
+                OP_LAW,
+                "a law has an offset at each of its angles, at least one",
+            ));
         }
         let finite = angles.iter().chain(&offsets).all(|x| x.is_finite());
         let ascending = angles.windows(2).all(|w| matches!(w, [a, b] if a < b));
         if !(finite && ascending) {
-            return Err(SolidError::invalid_input(OP_LAW, "a law's angles ascend strictly and its numbers are finite"));
+            return Err(SolidError::invalid_input(
+                OP_LAW,
+                "a law's angles ascend strictly and its numbers are finite",
+            ));
         }
-        Ok(Self { direction: direction * (1.0 / n), angles, offsets })
+        Ok(Self {
+            direction: direction * (1.0 / n),
+            angles,
+            offsets,
+        })
     }
 
     /// The unit direction the offset moves the profile along.
@@ -222,9 +235,17 @@ impl ScrewMotion {
         let finite = origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite();
         let n = axis.length();
         if !(finite && pitch.is_finite() && pitch != 0.0 && n.is_finite() && n > 0.0) {
-            return Err(SolidError::invalid_input(OP_MOTION, "a screw motion has a finite origin, a finite non-zero pitch and an axis"));
+            return Err(SolidError::invalid_input(
+                OP_MOTION,
+                "a screw motion has a finite origin, a finite non-zero pitch and an axis",
+            ));
         }
-        Ok(Self { origin, axis: axis * (1.0 / n), pitch, law })
+        Ok(Self {
+            origin,
+            axis: axis * (1.0 / n),
+            pitch,
+            law,
+        })
     }
 
     /// A point of the axis.
@@ -282,7 +303,11 @@ struct SweepMap {
 
 impl Default for SweepMap {
     fn default() -> Self {
-        Self { a: [0.0, 0.0], b: [1.0, 1.0], swapped: false }
+        Self {
+            a: [0.0, 0.0],
+            b: [1.0, 1.0],
+            swapped: false,
+        }
     }
 }
 
@@ -372,7 +397,9 @@ fn lift_error_bound(tau: f64) -> f64 {
     let x2 = kappa / (four + kappa);
     let x = x2.sqrt();
     let x3 = x * x2;
-    let series = alternating(x3, x2, |n| Ivl::from(f64::from(2 * n + 2)) * reciprocal(2 * n + 3));
+    let series = alternating(x3, x2, |n| {
+        Ivl::from(f64::from(2 * n + 2)) * reciprocal(2 * n + 3)
+    });
     let e = kappa * x / (one + x2) - Ivl::from(2.0) * series;
     e.mag()
 }
@@ -399,7 +426,11 @@ fn offset_error_bound(tau: f64) -> f64 {
     let mut boxes: Vec<(f64, f64, f64)> = vec![(f(0.0, tau).hi, 0.0, tau)];
     let mut lower = f(0.0, 0.0).lo.max(f(tau, tau).lo);
     for _ in 0..SUP_STEPS {
-        let Some((at, &(up, lo, hi))) = boxes.iter().enumerate().max_by(|x, y| x.1 .0.total_cmp(&y.1 .0)) else {
+        let Some((at, &(up, lo, hi))) = boxes
+            .iter()
+            .enumerate()
+            .max_by(|x, y| x.1 .0.total_cmp(&y.1 .0))
+        else {
             break;
         };
         let mid = 0.5 * (lo + hi);
@@ -427,19 +458,38 @@ impl ProceduralSweep {
     /// weights not positive, fewer than two stations, stations not finite or not strictly
     /// ascending, a half angle out of `(0, MAX_HALF_ANGLE]`, or a bound not certified
     /// finite; those of reading the profile.
-    pub(crate) fn create(profile: &BSplineCurve, motion: ScrewMotion, stations: &[f64], half: f64) -> Result<Self> {
+    pub(crate) fn create(
+        profile: &BSplineCurve,
+        motion: ScrewMotion,
+        stations: &[f64],
+        half: f64,
+    ) -> Result<Self> {
         let c = profile.canonical()?;
-        let finite = c.control_points.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
+        let finite = c
+            .control_points
+            .iter()
+            .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
         let weights = c.weights.iter().all(|&w| w.is_finite() && w > 0.0);
         if c.dim != 3 || !finite || !weights {
-            return Err(SolidError::invalid_input(OP_CREATE, "a profile is a 3D curve of finite control points and positive weights"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a profile is a 3D curve of finite control points and positive weights",
+            ));
         }
-        let ascending = stations.len() >= 2 && stations.iter().all(|t| t.is_finite()) && stations.windows(2).all(|w| matches!(w, [a, b] if a < b));
+        let ascending = stations.len() >= 2
+            && stations.iter().all(|t| t.is_finite())
+            && stations.windows(2).all(|w| matches!(w, [a, b] if a < b));
         if !ascending {
-            return Err(SolidError::invalid_input(OP_CREATE, "a wall's stations are at least two finite angles, strictly ascending"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a wall's stations are at least two finite angles, strictly ascending",
+            ));
         }
         if !(half > 0.0 && half <= MAX_HALF_ANGLE) {
-            return Err(SolidError::invalid_input(OP_CREATE, "a span turns more than nothing and at most an eighth of a turn"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a span turns more than nothing and at most an eighth of a turn",
+            ));
         }
         let mut profile = profile.copy();
         profile.set_out_of_bounds_enabled(false);
@@ -517,7 +567,11 @@ impl ProceduralSweep {
     #[must_use]
     pub fn definition_parameters(&self, uv: Point2) -> Point2 {
         let m = &self.map;
-        let (p, q) = if m.swapped { (uv.y, uv.x) } else { (uv.x, uv.y) };
+        let (p, q) = if m.swapped {
+            (uv.y, uv.x)
+        } else {
+            (uv.x, uv.y)
+        };
         Point2::new(m.a[0] + m.b[0] * p, m.a[1] + m.b[1] * q)
     }
 
@@ -540,7 +594,11 @@ impl ProceduralSweep {
         };
         let t = t.clamp(first, last);
         let spans = self.stations.len().saturating_sub(1);
-        let i = self.stations.partition_point(|&x| x <= t).saturating_sub(1).min(spans.saturating_sub(1));
+        let i = self
+            .stations
+            .partition_point(|&x| x <= t)
+            .saturating_sub(1)
+            .min(spans.saturating_sub(1));
         let (Some(&t0), Some(&t1)) = (self.stations.get(i), self.stations.get(i + 1)) else {
             return (t, 1.0);
         };
@@ -559,7 +617,12 @@ impl ProceduralSweep {
     /// # Errors
     ///
     /// `InvalidInput` for an order above 1; those of evaluating the profile.
-    pub fn evaluate_definition(&self, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate_definition(
+        &self,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+    ) -> Result<Vec<Vec<Vec3>>> {
         self.evaluate_definition_side(uv, highest_u_deriv, highest_v_deriv, false)
     }
 
@@ -571,9 +634,18 @@ impl ProceduralSweep {
     /// # Errors
     ///
     /// Those of [`ProceduralSweep::evaluate_definition`].
-    pub fn evaluate_definition_side(&self, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize, left: bool) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate_definition_side(
+        &self,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+        left: bool,
+    ) -> Result<Vec<Vec<Vec3>>> {
         if highest_u_deriv > 1 || highest_v_deriv > 1 {
-            return Err(SolidError::invalid_input(OP_EVAL, "a sweep's definition gives partials to the first order in each parameter"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "a sweep's definition gives partials to the first order in each parameter",
+            ));
         }
         let wt = self.definition_parameters(uv);
         let first = highest_u_deriv + highest_v_deriv > 0;
@@ -585,13 +657,26 @@ impl ProceduralSweep {
     }
 
     /// The screw definition's `S`, `S_w`, `S_t` and `S_wt` at `(w, t)`.
-    fn screw_partials(&self, m: &ScrewMotion, wt: Point2, first: bool) -> Result<(Vec3, Vec3, Vec3, Vec3)> {
-        let p = self.profile.evaluate(wt.x, usize::from(first), false, false)?;
+    fn screw_partials(
+        &self,
+        m: &ScrewMotion,
+        wt: Point2,
+        first: bool,
+    ) -> Result<(Vec3, Vec3, Vec3, Vec3)> {
+        let p = self
+            .profile
+            .evaluate(wt.x, usize::from(first), false, false)?;
         let point = p.first().copied().unwrap_or(Vec3::ZERO);
         let tangent = p.get(1).copied().unwrap_or(Vec3::ZERO);
         let (theta, rate) = self.turn_at(wt.y);
-        let (first_t, last_t) = (self.stations.first().copied().unwrap_or(0.0), self.stations.last().copied().unwrap_or(0.0));
-        let slope = m.law.as_ref().map_or(0.0, |l| l.slope_over(first_t, last_t));
+        let (first_t, last_t) = (
+            self.stations.first().copied().unwrap_or(0.0),
+            self.stations.last().copied().unwrap_or(0.0),
+        );
+        let slope = m
+            .law
+            .as_ref()
+            .map_or(0.0, |l| l.slope_over(first_t, last_t));
         let (shift, shift_rate) = m.shift(theta, slope);
         let arm = m.turn(point - m.origin + shift, theta);
         let s = m.origin + arm + m.axis * m.lift(theta);
@@ -604,8 +689,16 @@ impl ProceduralSweep {
 
     /// The path definition's `S`, `S_w`, `S_t` and `S_wt` at `(w, v)`, `v` the net's
     /// parameter across the sweep ([`PathMotion::path_parameter`]).
-    fn path_partials(&self, m: &PathMotion, wt: Point2, first: bool, left: bool) -> Result<(Vec3, Vec3, Vec3, Vec3)> {
-        let p = self.profile.evaluate(wt.x, usize::from(first), false, false)?;
+    fn path_partials(
+        &self,
+        m: &PathMotion,
+        wt: Point2,
+        first: bool,
+        left: bool,
+    ) -> Result<(Vec3, Vec3, Vec3, Vec3)> {
+        let p = self
+            .profile
+            .evaluate(wt.x, usize::from(first), false, false)?;
         let point = p.first().copied().unwrap_or(Vec3::ZERO);
         let tangent = p.get(1).copied().unwrap_or(Vec3::ZERO);
         let (t, slope) = m.path_parameter_side(wt.y, left);
@@ -618,9 +711,21 @@ impl ProceduralSweep {
     }
 
     /// The partials of the face at its `(u, v)` from those at the definition's `(w, t)`.
-    fn assemble(&self, s: Vec3, s_w: Vec3, s_t: Vec3, s_wt: Vec3, highest_u_deriv: usize, highest_v_deriv: usize) -> Vec<Vec<Vec3>> {
+    fn assemble(
+        &self,
+        s: Vec3,
+        s_w: Vec3,
+        s_t: Vec3,
+        s_wt: Vec3,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+    ) -> Vec<Vec<Vec3>> {
         let [b0, b1] = self.map.b;
-        let (du, dv) = if self.map.swapped { (s_t * b1, s_w * b0) } else { (s_w * b0, s_t * b1) };
+        let (du, dv) = if self.map.swapped {
+            (s_t * b1, s_w * b0)
+        } else {
+            (s_w * b0, s_t * b1)
+        };
         let mixed = s_wt * (b0 * b1);
         let mut d = vec![vec![Vec3::ZERO; highest_v_deriv + 1]; highest_u_deriv + 1];
         for (i, row) in d.iter_mut().enumerate() {
@@ -643,7 +748,10 @@ impl ProceduralSweep {
     /// Those of [`ProceduralSweep::evaluate_definition`].
     pub fn evaluate_definition_point(&self, uv: Point2) -> Result<Point3> {
         let d = self.evaluate_definition(uv, 0, 0)?;
-        Ok(d.first().and_then(|r| r.first()).copied().unwrap_or(Vec3::ZERO))
+        Ok(d.first()
+            .and_then(|r| r.first())
+            .copied()
+            .unwrap_or(Vec3::ZERO))
     }
 
     /// The bound certified from the definition (module docs): the lift's and the
@@ -661,13 +769,20 @@ impl ProceduralSweep {
         let lam = Ivl::from(m.pitch.abs()) / Ivl::from(TAU);
         let lift = lam * Ivl::from(lift_error_bound(self.tau));
         let change = self.largest_change_per_span();
-        let offset = if change > 0.0 { Ivl::from(0.5 * change) * Ivl::from(offset_error_bound(self.tau)) } else { Ivl::from(0.0) };
+        let offset = if change > 0.0 {
+            Ivl::from(0.5 * change) * Ivl::from(offset_error_bound(self.tau))
+        } else {
+            Ivl::from(0.0)
+        };
         let exact = (lift * lift + offset * offset).sqrt().hi;
         let bound = round_up(exact + self.floor()?);
         if bound.is_finite() && bound > 0.0 {
             Ok(bound)
         } else {
-            Err(SolidError::invalid_input(OP_CREATE, "the net's distance from the definition is not certified finite"))
+            Err(SolidError::invalid_input(
+                OP_CREATE,
+                "the net's distance from the definition is not certified finite",
+            ))
         }
     }
 
@@ -715,8 +830,15 @@ impl ProceduralSweep {
         let Motion::Screw(m) = &self.motion else {
             return self.path_floor();
         };
-        let (w_lo, w_hi) =
-            if c.weights.is_empty() { (1.0, 1.0) } else { c.weights.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| (lo.min(w), hi.max(w))) };
+        let (w_lo, w_hi) = if c.weights.is_empty() {
+            (1.0, 1.0)
+        } else {
+            c.weights
+                .iter()
+                .fold((f64::INFINITY, 0.0_f64), |(lo, hi), &w| {
+                    (lo.min(w), hi.max(w))
+                })
+        };
         let cos_h = self.half.cos();
         let mut dist = 0.0_f64;
         let mut reach = 0.0_f64;
@@ -735,7 +857,10 @@ impl ProceduralSweep {
         if floor.is_finite() {
             Ok(floor)
         } else {
-            Err(SolidError::invalid_input(OP_CREATE, "the floor of the bound is not finite"))
+            Err(SolidError::invalid_input(
+                OP_CREATE,
+                "the floor of the bound is not finite",
+            ))
         }
     }
 
@@ -778,13 +903,23 @@ impl ProceduralSweep {
     ///
     /// `InvalidInput` for a scale it does not follow or a motion that leaves no axis; those
     /// of the profile's transform.
-    pub(crate) fn transform(&mut self, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub(crate) fn transform(
+        &mut self,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         if !Self::follows(scale) {
-            return Err(SolidError::invalid_input(OP_CREATE, "a sweep's definition moves rigidly or by a uniform scale"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a sweep's definition moves rigidly or by a uniform scale",
+            ));
         }
         let factor = scale.map_or(1.0, |s| s.x);
         let (x, y) = (rotate_n_move.x_axis(), rotate_n_move.y_axis());
-        let eta = (x.dot(x) - 1.0).abs().max((y.dot(y) - 1.0).abs()).max(x.dot(y).abs());
+        let eta = (x.dot(x) - 1.0)
+            .abs()
+            .max((y.dot(y) - 1.0).abs())
+            .max(x.dot(y).abs());
         let reach = self.reach()?;
         let m = match &mut self.motion {
             Motion::Screw(m) => {
@@ -794,18 +929,27 @@ impl ProceduralSweep {
             Motion::Path(p) => {
                 p.transform(rotate_n_move, scale)?;
                 self.profile.transform(&Axis2Placement::IDENTITY, scale)?;
-                self.bound = round_up(self.bound * factor * (1.0 + 3.0 * eta) + 12.0 * eta * (reach + self.bound) * factor);
+                self.bound = round_up(
+                    self.bound * factor * (1.0 + 3.0 * eta)
+                        + 12.0 * eta * (reach + self.bound) * factor,
+                );
                 return Ok(());
             }
         };
         let origin = rotate_n_move.transform_point(m.origin * factor);
         let axis = rotate_n_move.transform_vector(m.axis);
         let law = match m.law.take() {
-            Some(l) => Some(RadialLaw::new(rotate_n_move.transform_vector(l.direction), l.angles, l.offsets.iter().map(|o| o * factor).collect())?),
+            Some(l) => Some(RadialLaw::new(
+                rotate_n_move.transform_vector(l.direction),
+                l.angles,
+                l.offsets.iter().map(|o| o * factor).collect(),
+            )?),
             None => None,
         };
         *m = ScrewMotion::new(origin, axis, m.pitch * factor, law)?;
-        self.bound = round_up(self.bound * factor * (1.0 + 3.0 * eta) + 12.0 * eta * (reach + self.bound) * factor);
+        self.bound = round_up(
+            self.bound * factor * (1.0 + 3.0 * eta) + 12.0 * eta * (reach + self.bound) * factor,
+        );
         Ok(())
     }
 
@@ -827,7 +971,10 @@ impl ProceduralSweep {
         let Motion::Screw(m) = &self.motion else {
             return self.path_reach();
         };
-        let dist = c.control_points.iter().fold(0.0_f64, |d, &p| d.max((p - m.origin).length()));
+        let dist = c
+            .control_points
+            .iter()
+            .fold(0.0_f64, |d, &p| d.max((p - m.origin).length()));
         let delta = m.law.as_ref().map_or(0.0, RadialLaw::largest_offset);
         let theta = self.stations.iter().fold(0.0_f64, |t, &x| t.max(x.abs()));
         Ok(dist + delta + m.pitch.abs() / TAU * theta)
@@ -838,7 +985,9 @@ impl ProceduralSweep {
     /// The profile's reach: its largest control point from the frame's origin.
     fn profile_reach(&self) -> Result<f64> {
         let c = self.profile.canonical()?;
-        Ok(c.control_points.iter().fold(0.0_f64, |m, q| m.max(q.length())))
+        Ok(c.control_points
+            .iter()
+            .fold(0.0_f64, |m, q| m.max(q.length())))
     }
 
     /// How far a path sweep reaches from the origin: the path's and the profile's.
@@ -871,7 +1020,11 @@ impl ProceduralSweep {
     /// # Errors
     ///
     /// Those of [`PathMotion::create_exact`].
-    pub(crate) fn create_path_exact(profile: &BSplineCurve, path: &BSplineCurve, start_normal: Vec3) -> Result<(Self, BSplineSurface)> {
+    pub(crate) fn create_path_exact(
+        profile: &BSplineCurve,
+        path: &BSplineCurve,
+        start_normal: Vec3,
+    ) -> Result<(Self, BSplineSurface)> {
         let (motion, net, bound) = PathMotion::create_exact(profile, path, start_normal)?;
         let mut profile = profile.copy();
         profile.set_out_of_bounds_enabled(false);
@@ -883,17 +1036,36 @@ impl ProceduralSweep {
             half: 0.0,
             tau: 0.0,
             bound,
-            map: SweepMap { swapped: true, ..SweepMap::default() },
+            map: SweepMap {
+                swapped: true,
+                ..SweepMap::default()
+            },
         };
         Ok((sweep, net))
     }
 
-    pub(crate) fn create_path(profile: &BSplineCurve, path: &BSplineCurve, trace: &SweepTrace, net: &BSplineSurface) -> Result<Self> {
+    pub(crate) fn create_path(
+        profile: &BSplineCurve,
+        path: &BSplineCurve,
+        trace: &SweepTrace,
+        net: &BSplineSurface,
+    ) -> Result<Self> {
         let (motion, bound, swapped) = PathMotion::create(profile, path, trace, net)?;
         let mut profile = profile.copy();
         profile.set_out_of_bounds_enabled(false);
         let stations = motion.nodes().iter().map(|n| n.0).collect();
-        Ok(Self { profile, motion: Motion::Path(motion), stations, half: 0.0, tau: 0.0, bound, map: SweepMap { swapped, ..SweepMap::default() } })
+        Ok(Self {
+            profile,
+            motion: Motion::Path(motion),
+            stations,
+            half: 0.0,
+            tau: 0.0,
+            bound,
+            map: SweepMap {
+                swapped,
+                ..SweepMap::default()
+            },
+        })
     }
 }
 
@@ -912,7 +1084,11 @@ impl<'a> SweepRef<'a> {
     /// face's near end the reverse.
     fn joint_side_is_left(&self, uv: Point2) -> bool {
         let dom = self.net.natural_uv_domain();
-        let (x, iv) = if self.sweep.map.swapped { (uv.x, dom.u_interval()) } else { (uv.y, dom.v_interval()) };
+        let (x, iv) = if self.sweep.map.swapped {
+            (uv.x, dom.u_interval())
+        } else {
+            (uv.y, dom.v_interval())
+        };
         let tol = 1e-12 * (1.0 + iv.max().abs().max(iv.min().abs()));
         let far = x >= iv.max() - tol && x > iv.min();
         let near = x <= iv.min() + tol && x < iv.max();
@@ -957,11 +1133,27 @@ impl<'a> SweepRef<'a> {
     /// # Errors
     ///
     /// Those of the net's and the definition's evaluations.
-    pub fn evaluate(&self, k: &Kernel, uv: Point2, highest_u_deriv: usize, highest_v_deriv: usize) -> Result<Vec<Vec<Vec3>>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        highest_u_deriv: usize,
+        highest_v_deriv: usize,
+    ) -> Result<Vec<Vec<Vec3>>> {
         if self.sweep.net_answers(k) {
-            return self.net.evaluate(uv, highest_u_deriv, highest_v_deriv, EvaluateFlags::default());
+            return self.net.evaluate(
+                uv,
+                highest_u_deriv,
+                highest_v_deriv,
+                EvaluateFlags::default(),
+            );
         }
-        self.sweep.evaluate_definition_side(uv, highest_u_deriv, highest_v_deriv, self.joint_side_is_left(uv))
+        self.sweep.evaluate_definition_side(
+            uv,
+            highest_u_deriv,
+            highest_v_deriv,
+            self.joint_side_is_left(uv),
+        )
     }
 }
 
@@ -1027,7 +1219,10 @@ mod tests {
                 most = most.max(e(x).abs());
             }
             assert!(most <= bound, "{half}: sampled {most} past {bound}");
-            assert!(most >= bound * (1.0 - 1e-6), "{half}: {bound} loose, {most}");
+            assert!(
+                most >= bound * (1.0 - 1e-6),
+                "{half}: {bound} loose, {most}"
+            );
         }
     }
 
@@ -1043,13 +1238,21 @@ mod tests {
                 most = most.max(offset_error_sq(tau, x).mid().sqrt());
             }
             assert!(most <= bound, "{half}: sampled {most} past {bound}");
-            assert!(most >= bound * (1.0 - 2.0 * SUP_REL), "{half}: {bound} loose, {most}");
+            assert!(
+                most >= bound * (1.0 - 2.0 * SUP_REL),
+                "{half}: {bound} loose, {most}"
+            );
         }
     }
 
     #[test]
     fn hostile_definitions_are_refused() {
-        let line = BSplineCurve::create_line_segment(3, Point3::new(4.0, 0.0, 0.0), Point3::new(5.0, 0.0, 1.0)).unwrap();
+        let line = BSplineCurve::create_line_segment(
+            3,
+            Point3::new(4.0, 0.0, 0.0),
+            Point3::new(5.0, 0.0, 1.0),
+        )
+        .unwrap();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let motion = ScrewMotion::new(Point3::ZERO, z, 1.5, None).unwrap();
         let ok = ProceduralSweep::create(&line, motion.clone(), &[0.0, 0.5, 1.0], 0.25);

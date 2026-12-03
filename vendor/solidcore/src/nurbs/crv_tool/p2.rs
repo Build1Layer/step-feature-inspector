@@ -54,8 +54,13 @@
 use super::p1::REMOVAL_PARAM_TOL;
 use crate::error::{NlibCode, Result, SolidError};
 use crate::math::max2;
-use crate::nurbs::basis_basic::{compatible_knot_array, compatible_knot_vectors_to_tol, find_all_span_maxima, SpanMaxima, COMPATIBLE_KNOT_TOL};
-use crate::nurbs::bezier::{check_short_degree, degree_reduce_coefs, reduce_degree as bez_reduce_degree};
+use crate::nurbs::basis_basic::{
+    compatible_knot_array, compatible_knot_vectors_to_tol, find_all_span_maxima, SpanMaxima,
+    COMPATIBLE_KNOT_TOL,
+};
+use crate::nurbs::bezier::{
+    check_short_degree, degree_reduce_coefs, reduce_degree as bez_reduce_degree,
+};
 use crate::nurbs::crv_basic::{make_rat_compatible, Curve};
 use crate::nurbs::geom::{dist_cpt_cpt_homo, Interval};
 use crate::nurbs::index::{get, oob, set, storage, sx, ux};
@@ -88,7 +93,13 @@ fn curve(qw: Vec<CPoint>, p: usize, uq: Vec<f64>, op: &'static str) -> Result<Cu
 /// `N_BasisFindAllSpanMaxima(knt, i, p, tol, ...)`: `Ok(Ok(extrema))`, or `Ok(Err(e))`
 /// when upstream's error flag would be set (the caller substitutes its defaults and
 /// records `e`). Index errors where upstream would read outside its arrays propagate.
-fn span_maxima(knt: &KnotVector<'_>, i: isize, p: usize, tol: f64, op: &'static str) -> Result<std::result::Result<SpanMaxima, SolidError>> {
+fn span_maxima(
+    knt: &KnotVector<'_>,
+    i: isize,
+    p: usize,
+    tol: f64,
+    op: &'static str,
+) -> Result<std::result::Result<SpanMaxima, SolidError>> {
     match find_all_span_maxima(knt, ux(i, op)?, p, tol) {
         Ok(sm) => Ok(Ok(sm)),
         Err(e @ SolidError::Nlib { .. }) => Ok(Err(e)),
@@ -243,7 +254,10 @@ impl Curve {
         let max_err = |qw: &[CPoint], uq: &[f64], n: isize, m: isize, r: isize, s: isize| {
             let (n, m) = (ux(n, op)?, ux(m, op)?);
             let (Some(pw), Some(uk)) = (qw.get(..=n), uq.get(..=m)) else {
-                return Err(SolidError::InvalidInput { operation: "nurbs::crv_basic::Curve::with_indices", reason: "storage smaller than (n, m)" });
+                return Err(SolidError::InvalidInput {
+                    operation: "nurbs::crv_basic::Curve::with_indices",
+                    reason: "storage smaller than (n, m)",
+                });
             };
             Curve::remove_knot_max_err_of(pw, uk, pu, ux(r, op)?, ux(s, op)?)
         };
@@ -303,8 +317,10 @@ impl Curve {
                 // Compute maximums of basis functions over each span.
                 k = (p + s + 1) / 2;
                 l = r - k + p + 1;
-                let alf = (get(&uq, r, op)? - get(&uq, r - k, op)?) / (get(&uq, r - k + p + 1, op)? - get(&uq, r - k, op)?);
-                let bet = (get(&uq, r, op)? - get(&uq, r - k + 1, op)?) / (get(&uq, r - k + p + 2, op)? - get(&uq, r - k + 1, op)?);
+                let alf = (get(&uq, r, op)? - get(&uq, r - k, op)?)
+                    / (get(&uq, r - k + p + 1, op)? - get(&uq, r - k, op)?);
+                let bet = (get(&uq, r, op)? - get(&uq, r - k + 1, op)?)
+                    / (get(&uq, r - k + p + 2, op)? - get(&uq, r - k + 1, op)?);
                 let omb = 1.0 - bet;
                 lam = alf / (alf + bet);
                 oml = 1.0 - lam;
@@ -367,7 +383,8 @@ impl Curve {
             while j - i > 0 {
                 let alf = (get(&uq, i + p + 1, op)? - get(&uq, i, op)?) / (ur - get(&uq, i, op)?);
                 let oma = 1.0 - alf;
-                let bet = (get(&uq, j + p + 1, op)? - get(&uq, j, op)?) / (get(&uq, j + p + 1, op)? - ur);
+                let bet =
+                    (get(&uq, j + p + 1, op)? - get(&uq, j, op)?) / (get(&uq, j + p + 1, op)? - ur);
                 let omb = 1.0 - bet;
                 let c = CPoint::combine2(alf, get(&qw, i, op)?, oma, get(&rw, ii - 1, op)?);
                 set(&mut rw, ii, c, op)?;
@@ -506,7 +523,10 @@ impl Curve {
         let knt = self.knot_vector()?;
 
         if pu <= 1 {
-            return Ok(DegreeReduction { curve: None, max_err: 0.0 });
+            return Ok(DegreeReduction {
+                curve: None,
+                max_err: 0.0,
+            });
         }
 
         // Adjust tolerance in case of rational curves.
@@ -599,7 +619,12 @@ impl Curve {
                     let s = mlt + j;
                     let mut k = p;
                     while k >= s {
-                        let c = CPoint::combine2(get(&alfs, k - s, OP)?, get(&bw, k, OP)?, get(&omas, k - s, OP)?, get(&bw, k - 1, OP)?);
+                        let c = CPoint::combine2(
+                            get(&alfs, k - s, OP)?,
+                            get(&bw, k, OP)?,
+                            get(&omas, k - s, OP)?,
+                            get(&bw, k - 1, OP)?,
+                        );
                         set(&mut bw, k, c, OP)?;
                         k -= 1;
                     }
@@ -641,7 +666,8 @@ impl Curve {
                         let oma = 1.0 - alf;
                         let bet = (ub - get(&uq, j - k - 1, OP)?) / den;
                         let omb = 1.0 - bet;
-                        let c = CPoint::combine2(alf, get(&qw, i - 1, OP)?, oma, get(&qw, i - 2, OP)?);
+                        let c =
+                            CPoint::combine2(alf, get(&qw, i - 1, OP)?, oma, get(&qw, i - 2, OP)?);
                         set(&mut qw, i - 1, c, OP)?;
                         let c = CPoint::combine2(bet, get(&dw, l, OP)?, omb, get(&dw, l + 1, OP)?);
                         set(&mut dw, l, c, OP)?;
@@ -649,7 +675,11 @@ impl Curve {
                         if rational {
                             let wi = get(&qw, i - 1, OP)?.w;
                             let wl = get(&dw, l, OP)?.w;
-                            if wi < WEIGHT_MIN || wl < WEIGHT_MIN || wi > WEIGHT_MAX || wl > WEIGHT_MAX {
+                            if wi < WEIGHT_MIN
+                                || wl < WEIGHT_MIN
+                                || wi > WEIGHT_MAX
+                                || wl > WEIGHT_MAX
+                            {
                                 rfl = false;
                                 break;
                             }
@@ -706,7 +736,8 @@ impl Curve {
                     } else {
                         let alf = (ua - get(&uq, i - 1, OP)?) / (ub - get(&uq, i - 1, OP)?);
                         let oma = 1.0 - alf;
-                        let av = CPoint::combine2(alf, get(&dw, l + 1, OP)?, oma, get(&qw, i - 2, OP)?);
+                        let av =
+                            CPoint::combine2(alf, get(&dw, l + 1, OP)?, oma, get(&qw, i - 2, OP)?);
                         dwv = dist_cpt_cpt_homo(get(&qw, i - 1, OP)?, av);
 
                         let (_, mx) = min_max_or_default(&knx, p, pu, lto, &mut error, OP)?;
@@ -735,7 +766,8 @@ impl Curve {
 
                     // Average control points.
                     if j - i < k {
-                        let c = CPoint::combine2(lam, get(&dw, l + 1, OP)?, oml, get(&qw, i - 2, OP)?);
+                        let c =
+                            CPoint::combine2(lam, get(&dw, l + 1, OP)?, oml, get(&qw, i - 2, OP)?);
                         set(&mut qw, i - 2, c, OP)?;
                     }
                     first -= 1;
@@ -780,8 +812,15 @@ impl Curve {
         if let Some(e) = error {
             return Err(e);
         }
-        let curve = if rfl { Some(curve(qw, qu, uq, OP)?) } else { None };
-        Ok(DegreeReduction { curve, max_err: mtol })
+        let curve = if rfl {
+            Some(curve(qw, qu, uq, OP)?)
+        } else {
+            None
+        };
+        Ok(DegreeReduction {
+            curve,
+            max_err: mtol,
+        })
     }
 
     /// Reduces the degree as far as possible: repeats
@@ -832,7 +871,11 @@ impl Curve {
         }
 
         // Find degeneracies.
-        let mut segs: Vec<[f64; 2]> = self.degen_segs(tol)?.into_iter().map(|(a, b)| [a, b]).collect();
+        let mut segs: Vec<[f64; 2]> = self
+            .degen_segs(tol)?
+            .into_iter()
+            .map(|(a, b)| [a, b])
+            .collect();
         let ns = sx(segs.len(), OP)? - 1;
         if ns < 0 {
             return Ok(None);
@@ -840,9 +883,15 @@ impl Curve {
 
         let up0 = get(up, 0, OP)?;
         let upm = get(up, mp, OP)?;
-        let sg = |segs: &[[f64; 2]], i: isize, k: usize| -> Result<f64> { get(segs, i, OP)?.get(k).copied().ok_or_else(|| oob(OP)) };
+        let sg = |segs: &[[f64; 2]], i: isize, k: usize| -> Result<f64> {
+            get(segs, i, OP)?.get(k).copied().ok_or_else(|| oob(OP))
+        };
         let sgs = |segs: &mut [[f64; 2]], i: isize, k: usize, v: f64| -> Result<()> {
-            let slot = usize::try_from(i).ok().and_then(|i| segs.get_mut(i)).and_then(|s| s.get_mut(k)).ok_or_else(|| oob(OP))?;
+            let slot = usize::try_from(i)
+                .ok()
+                .and_then(|i| segs.get_mut(i))
+                .and_then(|s| s.get_mut(k))
+                .ok_or_else(|| oob(OP))?;
             *slot = v;
             Ok(())
         };
@@ -902,7 +951,11 @@ impl Curve {
                 let uq0 = get(cur.knots(), 0, OP)?;
                 if sg(&segs, ii, 0)? == uq0 {
                     // Segment at start.
-                    let span2 = sx(cur.knot_vector()?.find_span(pu, sg(&segs, jj, 1)?, Side::Right)?, OP)? + 1;
+                    let span2 = sx(
+                        cur.knot_vector()?
+                            .find_span(pu, sg(&segs, jj, 1)?, Side::Right)?,
+                        OP,
+                    )? + 1;
                     let uq = cur.knots_mut();
 
                     let u2 = get(uq, 0, OP)? + dlen;
@@ -945,7 +998,11 @@ impl Curve {
                     }
                 } else if sg(&segs, jj, 1)? == get(cur.knots(), mq, OP)? {
                     // Segment at end.
-                    let span1 = sx(cur.knot_vector()?.find_span(pu, sg(&segs, ii, 0)?, Side::Left)?, OP)?;
+                    let span1 = sx(
+                        cur.knot_vector()?
+                            .find_span(pu, sg(&segs, ii, 0)?, Side::Left)?,
+                        OP,
+                    )?;
                     let uq = cur.knots_mut();
 
                     let u2 = get(uq, mq, OP)? - dlen;
@@ -1075,7 +1132,11 @@ impl Curve {
             // Now remove the segment.
             if sg(&segs, ii, 0)? == up0 {
                 // Start segment.
-                let span2 = sx(cur.knot_vector()?.find_span(pu, sg(&segs, jj, 1)?, Side::Right)?, OP)?;
+                let span2 = sx(
+                    cur.knot_vector()?
+                        .find_span(pu, sg(&segs, jj, 1)?, Side::Right)?,
+                    OP,
+                )?;
                 let mut uq = cur.knots().to_vec();
                 let mut qw = cur.cpts().to_vec();
 
@@ -1097,7 +1158,11 @@ impl Curve {
                 cur = curve(qw, pu, uq, OP)?;
             } else if sg(&segs, jj, 1)? == upm {
                 // End segment.
-                let span1 = sx(cur.knot_vector()?.find_span(pu, sg(&segs, ii, 0)?, Side::Left)?, OP)? + 1;
+                let span1 = sx(
+                    cur.knot_vector()?
+                        .find_span(pu, sg(&segs, ii, 0)?, Side::Left)?,
+                    OP,
+                )? + 1;
                 let mut uq = cur.knots().to_vec();
                 let mut qw = cur.cpts().to_vec();
 
@@ -1156,7 +1221,10 @@ impl Curve {
             ii = jj + 1;
         }
 
-        Ok(Some(DegenSegRemoval { curve: cur, removed }))
+        Ok(Some(DegenSegRemoval {
+            curve: cur,
+            removed,
+        }))
     }
 }
 
@@ -1257,9 +1325,18 @@ pub fn make_compatible_knot_tol(curves: &mut [Curve], knot_tol: f64) -> Result<(
 
 /// [`make_compatible_knot_tol`], also returning what upstream's in-place writes leave
 /// in each curve's entry knot storage ([`EntryKnots`]).
-pub(crate) fn make_compatible_knot_tol_traced(curves: &mut [Curve], knot_tol: f64) -> Result<Vec<EntryKnots>> {
+pub(crate) fn make_compatible_knot_tol_traced(
+    curves: &mut [Curve],
+    knot_tol: f64,
+) -> Result<Vec<EntryKnots>> {
     const OP: &str = "nurbs::crv_tool::p2::make_compatible_knot_tol";
-    let mut trace: Vec<EntryKnots> = curves.iter().map(|c| EntryKnots { knots: c.knots().to_vec(), live: true }).collect();
+    let mut trace: Vec<EntryKnots> = curves
+        .iter()
+        .map(|c| EntryKnots {
+            knots: c.knots().to_vec(),
+            live: true,
+        })
+        .collect();
     let mut knot_tol = knot_tol;
     if curves.is_empty() {
         return Err(oob(OP));
@@ -1305,7 +1382,11 @@ pub(crate) fn make_compatible_knot_tol_traced(curves: &mut [Curve], knot_tol: f6
     if knot_tol <= COMPATIBLE_KNOT_TOL {
         merge_and_refine(curves, compatible_knot_array, Some(&mut trace))?;
     } else {
-        merge_and_refine(curves, |k| compatible_knot_vectors_to_tol(k, knot_tol), Some(&mut trace))?;
+        merge_and_refine(
+            curves,
+            |k| compatible_knot_vectors_to_tol(k, knot_tol),
+            Some(&mut trace),
+        )?;
     }
     Ok(trace)
 }
@@ -1387,7 +1468,13 @@ mod tests {
 
     /// Cubic with one interior knot at 0.5.
     fn cubic() -> Curve {
-        let pw = vec![pt(0.0, 0.0, 0.0), pt(1.0, 2.0, 0.0), pt(2.0, -1.0, 1.0), pt(3.0, 3.0, 0.5), pt(4.0, 0.0, 2.0)];
+        let pw = vec![
+            pt(0.0, 0.0, 0.0),
+            pt(1.0, 2.0, 0.0),
+            pt(2.0, -1.0, 1.0),
+            pt(3.0, 3.0, 0.5),
+            pt(4.0, 0.0, 2.0),
+        ];
         let u = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
         Curve::new(pw, 3, u).unwrap()
     }
@@ -1395,8 +1482,13 @@ mod tests {
     fn close(a: &Curve, b: &Curve, eps: f64) -> bool {
         a.n() == b.n()
             && a.m() == b.m()
-            && a.knots().iter().zip(b.knots()).all(|(x, y)| (x - y).abs() <= eps)
-            && a.cpts().iter().zip(b.cpts()).all(|(x, y)| (x.x - y.x).abs() <= eps && (x.y - y.y).abs() <= eps && (x.z - y.z).abs() <= eps)
+            && a.knots()
+                .iter()
+                .zip(b.knots())
+                .all(|(x, y)| (x - y).abs() <= eps)
+            && a.cpts().iter().zip(b.cpts()).all(|(x, y)| {
+                (x.x - y.x).abs() <= eps && (x.y - y.y).abs() <= eps && (x.z - y.z).abs() <= eps
+            })
     }
 
     #[test]
@@ -1433,9 +1525,20 @@ mod tests {
         let red = cubic().reduce_degree_once(1e-12).unwrap();
         assert!(red.curve.is_none());
         assert!(red.max_err > 1e-12);
-        let line = Curve::new(vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let line = Curve::new(
+            vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0)],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let red = line.reduce_degree_once(1.0).unwrap();
-        assert_eq!(red, DegreeReduction { curve: None, max_err: 0.0 });
+        assert_eq!(
+            red,
+            DegreeReduction {
+                curve: None,
+                max_err: 0.0
+            }
+        );
     }
 
     #[test]
@@ -1451,7 +1554,12 @@ mod tests {
     #[test]
     fn make_compatible_common_degree_and_knots() {
         let a = cubic();
-        let b = Curve::new(vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0), pt(2.0, 0.0, 0.0)], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
+        let b = Curve::new(
+            vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0), pt(2.0, 0.0, 0.0)],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap();
         let mut v = vec![a, b];
         make_compatible(&mut v).unwrap();
         assert_eq!(v[0].degree(), v[1].degree());
@@ -1473,7 +1581,13 @@ mod tests {
 
     #[test]
     fn adj_knots_removes_short_last_span() {
-        let pw = vec![pt(0.0, 0.0, 0.0), pt(1.0, 2.0, 0.0), pt(2.0, -1.0, 1.0), pt(3.0, 3.0, 0.5), pt(4.0, 0.0, 2.0)];
+        let pw = vec![
+            pt(0.0, 0.0, 0.0),
+            pt(1.0, 2.0, 0.0),
+            pt(2.0, -1.0, 1.0),
+            pt(3.0, 3.0, 0.5),
+            pt(4.0, 0.0, 2.0),
+        ];
         let a = Curve::new(pw, 3, vec![0.0, 0.0, 0.0, 0.0, 0.9999, 1.0, 1.0, 1.0, 1.0]).unwrap();
         let mut v = vec![a, cubic()];
         make_compatible_adj_knots(&mut v, 1e-3).unwrap();
@@ -1483,7 +1597,12 @@ mod tests {
 
     #[test]
     fn remove_degen_segs_single_segment_is_noop() {
-        let c = Curve::new(vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0), pt(2.0, 0.0, 0.0)], 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
+        let c = Curve::new(
+            vec![pt(0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0), pt(2.0, 0.0, 0.0)],
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        )
+        .unwrap();
         assert_eq!(c.remove_degen_segs(1e-6).unwrap(), None);
     }
 

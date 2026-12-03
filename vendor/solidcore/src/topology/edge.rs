@@ -149,9 +149,14 @@ use crate::topology::proto_topology::p1::owning_topology;
 use crate::topology::topology::Topology;
 use crate::topology::topology::{self as topo};
 use crate::topology::vertexuse as vu1;
-use crate::topology::{Brep, Edge, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopuseId, RegionId, ShellId, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, Edge, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopuseId, RegionId, ShellId, VertexId,
+    VertexuseId,
+};
 
-pub use crate::topology::edgeuse::p1::{edge_brep as brep, edge_is_lamina as is_lamina, primary_edgeuse};
+pub use crate::topology::edgeuse::p1::{
+    edge_brep as brep, edge_is_lamina as is_lamina, primary_edgeuse,
+};
 pub use crate::topology::vertexuse::edge_is_wire as is_wire;
 
 const OP: &str = "topology::edge";
@@ -179,7 +184,11 @@ fn null(reason: &'static str) -> SolidError {
 }
 
 fn status(code: i32) -> SolidError {
-    SolidError::Upstream { operation: OP, code, entity: None }
+    SolidError::Upstream {
+        operation: OP,
+        code,
+        entity: None,
+    }
 }
 
 impl Edge {
@@ -187,7 +196,13 @@ impl Edge {
     /// `vertices` fills the skeleton's vertex pair (not an upstream member).
     #[must_use]
     pub const fn new(vertices: [VertexId; 2]) -> Self {
-        Self { vertices, edgeuses: Vec::new(), interval: Extent1d::new(), tolerance: 0.0, curve: None }
+        Self {
+            vertices,
+            edgeuses: Vec::new(),
+            interval: Extent1d::new(),
+            tolerance: 0.0,
+            curve: None,
+        }
     }
 }
 
@@ -218,7 +233,14 @@ fn brep_notify_with_body_identity(
     let brep = BrepNotifyArg::Object(body);
     // the caller-held SM_OC_BREP cache is not threaded through `NotifyEnv` (no Rust
     // caller can build one yet: `make_brep_cache` needs `query.brep`)
-    brep_p2::notify_with_body_identity(b, env, None, operation, [data1, Some(brep), data3.map(BrepNotifyArg::Object)], body)
+    brep_p2::notify_with_body_identity(
+        b,
+        env,
+        None,
+        operation,
+        [data1, Some(brep), data3.map(BrepNotifyArg::Object)],
+        body,
+    )
 }
 
 /// `SmBrep::GetInfiniteRegion` (unit `topology.brep_p1`).
@@ -279,11 +301,19 @@ fn cover_other_coincident_surface(
 
     // the evaluation copies standing in the faces while their surfaces are out
     let stand_in = |b: &Brep, f: FaceId| -> Result<Surface> {
-        b.face(f)?.surface.as_ref().ok_or_else(|| null("sm_CoverOtherCoincidentFace: face without surface"))?.clone_for_evaluation()
+        b.face(f)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| null("sm_CoverOtherCoincidentFace: face without surface"))?
+            .clone_for_evaluation()
     };
     let (copy0, copy1) = (stand_in(b, face0)?, stand_in(b, face1)?);
     // move the surfaces out of their faces for the call (keeping their owners) and back
-    let mut this = b.face_mut(face0)?.surface.replace(copy0).ok_or_else(|| null("sm_CoverOtherCoincidentFace: face without surface"))?;
+    let mut this = b
+        .face_mut(face0)?
+        .surface
+        .replace(copy0)
+        .ok_or_else(|| null("sm_CoverOtherCoincidentFace: face without surface"))?;
     let Some(mut other) = b.face_mut(face1)?.surface.replace(copy1) else {
         b.face_mut(face0)?.surface = Some(this);
         return Err(null("sm_CoverOtherCoincidentFace: face without surface"));
@@ -298,7 +328,10 @@ fn cover_other_coincident_surface(
         true,
         CoverSolveContext {
             context: &mut BrepFaceServices::new(&mut *b),
-            handles: [Some(CacheObject::Surface(face0)), Some(CacheObject::Surface(face1))],
+            handles: [
+                Some(CacheObject::Surface(face0)),
+                Some(CacheObject::Surface(face1)),
+            ],
         },
         across_wrapped_seams,
     );
@@ -317,22 +350,39 @@ fn cover_other_coincident_surface(
         } else if Some(*owner) == owner1 {
             face1
         } else {
-            return Err(SolidError::invalid_input("topology::edge::cover_other_coincident_surface", "covered surface owned by another face"));
+            return Err(SolidError::invalid_input(
+                "topology::edge::cover_other_coincident_surface",
+                "covered surface owned by another face",
+            ));
         };
         // (passed on with the opt-in fix: the fork's `SER` in CoverCoincidentSurface,
         // WR-663, tangency-labs/smlib 21dcf69)
-        crate::error::ignore_or_pass_on(crate::topology::face::p1::remove_uv_trim_curves(b, face), k.fixes.query_statuses_pass_on)?;
+        crate::error::ignore_or_pass_on(
+            crate::topology::face::p1::remove_uv_trim_curves(b, face),
+            k.fixes.query_statuses_pass_on,
+        )?;
     }
     Ok(Cover {
         max_dist: r.max_dist,
-        covering: r.covering_is_other.map(|is_other| if is_other { Covering::Other } else { Covering::This }),
+        covering: r.covering_is_other.map(|is_other| {
+            if is_other {
+                Covering::Other
+            } else {
+                Covering::This
+            }
+        }),
         merged_domain: r.merged_domain.unwrap_or_else(Extent2d::new),
     })
 }
 
 /// `SmFace::CalculateUVDomainFromUVTrimCurves(dom, TRUE)` (unit `topology.face_p1`).
-fn calculate_uv_domain_from_uv_trim_curves(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<Extent2d> {
-    crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(k, b, f, true, false, false).map(|r| r.domain)
+fn calculate_uv_domain_from_uv_trim_curves(
+    k: &Kernel,
+    b: &mut Brep,
+    f: FaceId,
+) -> Result<Extent2d> {
+    crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(k, b, f, true, false, false)
+        .map(|r| r.domain)
 }
 
 // ---- simple accessors -------------------------------------------------------------------
@@ -380,7 +430,10 @@ pub fn tolerance(b: &Brep, e: EdgeId) -> Result<f64> {
 /// deeper than the shared bound).
 pub fn evaluation_curve(b: &Brep, e: EdgeId) -> Result<Option<Curve>> {
     const OP_EVALUATION_CURVE: &str = "topology::edge::evaluation_curve";
-    let edge = b.edge(e).map_err(|_| SolidError::NotFound { operation: OP_EVALUATION_CURVE, entity: EntityRef::Edge(e) })?;
+    let edge = b.edge(e).map_err(|_| SolidError::NotFound {
+        operation: OP_EVALUATION_CURVE,
+        entity: EntityRef::Edge(e),
+    })?;
     let Some(curve) = edge.curve.as_ref() else {
         return Ok(None);
     };
@@ -427,8 +480,16 @@ pub struct OdeEdgeLength<'c> {
 impl<'c> OdeEdgeLength<'c> {
     /// The constructor.
     #[must_use]
-    pub const fn new(curve: &'c Curve, origin_of_computation: Point3, cross_section_radius: f64) -> Self {
-        Self { cross_section_radius, origin_of_computation, curve }
+    pub const fn new(
+        curve: &'c Curve,
+        origin_of_computation: Point3,
+        cross_section_radius: f64,
+    ) -> Self {
+        Self {
+            cross_section_radius,
+            origin_of_computation,
+            curve,
+        }
     }
 
     /// `Evaluate`: zeroes `dydx`, then stores at `t` the speed (`[1]`), the tube's area
@@ -452,7 +513,9 @@ impl<'c> OdeEdgeLength<'c> {
 
         let ipnt = p0; // Point to integrate
         let Some(out) = dydx.get_mut(..28) else {
-            return Err(null("SmODEEdgeLengthIFEO::Evaluate: derivative array shorter than 28"));
+            return Err(null(
+                "SmODEEdgeLengthIFEO::Evaluate: derivative array shorter than 28",
+            ));
         };
         let mut put = |i: usize, v: f64| {
             if let Some(s) = out.get_mut(i) {
@@ -528,7 +591,9 @@ pub fn end_tangent(k: &Kernel, b: &Brep, e: EdgeId, at_start: bool) -> Result<Ve
     let ivl = b.edge(e)?.interval;
     let param = if at_start { ivl.min() } else { ivl.max() };
     let pv = c.evaluate(k, param, 1, true, true)?;
-    pv.get(1).copied().ok_or_else(|| null("GetEndTangent: short evaluation"))
+    pv.get(1)
+        .copied()
+        .ok_or_else(|| null("GetEndTangent: short evaluation"))
 }
 
 /// Whether the surface of face `f` is the surface named by `target` (see the module
@@ -546,10 +611,16 @@ fn same_surface(b: &Brep, f: FaceId, target: Option<FaceId>) -> Result<bool> {
 /// face holding it, `None` the null surface) gets its UV trim curve made when missing
 /// (`GetOrCreateUVTrimCurve`); returns that edge use (its curve is
 /// [`eu1::uv_trim_curve`]), `None` when no edge use is on the surface.
-pub fn uv_trim_curve_of_surface(k: &Kernel, b: &mut Brep, e: EdgeId, surface: Option<FaceId>) -> Result<Option<EdgeuseId>> {
+pub fn uv_trim_curve_of_surface(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    surface: Option<FaceId>,
+) -> Result<Option<EdgeuseId>> {
     // for every edgeuse
     for eu in edgeuses(b, e, None, None)? {
-        let f = eu1::face(b, eu)?.ok_or_else(|| null("GetUVTrimCurveOfSurface: edge use without face"))?;
+        let f = eu1::face(b, eu)?
+            .ok_or_else(|| null("GetUVTrimCurveOfSurface: edge use without face"))?;
         if same_surface(b, f, surface)? {
             get_or_create_uv_trim_curve(k, b, eu)?;
             return Ok(Some(eu));
@@ -632,7 +703,11 @@ pub fn edgeuse_of_face(b: &Brep, e: EdgeId, face: Option<FaceId>) -> Result<Opti
 
 /// `GetUpwardEdgeuseOfFace`: the edge use on `face` through the face's upward face
 /// use.
-pub fn upward_edgeuse_of_face(b: &Brep, e: EdgeId, face: Option<FaceId>) -> Result<Option<EdgeuseId>> {
+pub fn upward_edgeuse_of_face(
+    b: &Brep,
+    e: EdgeId,
+    face: Option<FaceId>,
+) -> Result<Option<EdgeuseId>> {
     let Some(face) = face else {
         return Ok(None);
     };
@@ -690,7 +765,16 @@ pub fn find_radial_sector(
     required_orientation: OrientType,
     inside_faceuses: Option<&[FaceuseId]>,
 ) -> Result<RadialSector> {
-    find_radial_sector_between(k, b, e, None, classify_eu, region, required_orientation, inside_faceuses)
+    find_radial_sector_between(
+        k,
+        b,
+        e,
+        None,
+        classify_eu,
+        region,
+        required_orientation,
+        inside_faceuses,
+    )
 }
 
 /// `FindRadialSector` with a classified edge use from another B-rep.
@@ -716,7 +800,8 @@ pub fn find_radial_sector_between(
     // get edgeuses that pass input region and orientation specifications
     let mut cands = Vec::new();
     for eu in edgeuses(b, e, None, None)? {
-        let shell = eu1::shell(b, eu)?.ok_or_else(|| null("FindRadialSector: edge use without shell"))?;
+        let shell =
+            eu1::shell(b, eu)?.ok_or_else(|| null("FindRadialSector: edge use without shell"))?;
         let r = eu1::shell_region(b, shell)?;
         if (region.is_none() || r == region) && eu1::orientation(b, eu)? == required_orientation {
             cands.push(eu);
@@ -752,7 +837,15 @@ pub fn find_radial_sector_between(
         // for every candidate edgeuse
         for &eu in &cands {
             // classify given edgeuse against current candidate edgeuse
-            let class = match crate::query::edge::radial_sector_classify_between(k, b, e, param, eu, other.as_deref_mut(), classify_eu) {
+            let class = match crate::query::edge::radial_sector_classify_between(
+                k,
+                b,
+                e,
+                param,
+                eu,
+                other.as_deref_mut(),
+                classify_eu,
+            ) {
                 Ok(c) => c,
                 Err(err) => {
                     failed(err)?;
@@ -783,7 +876,8 @@ pub fn find_radial_sector_between(
                     return Ok(out);
                 }
                 RadialSectorClass::CoincidentRadialMate => {
-                    let r = eu1::radial(b, eu)?.ok_or_else(|| null("FindRadialSector: no radial"))?;
+                    let r =
+                        eu1::radial(b, eu)?.ok_or_else(|| null("FindRadialSector: no radial"))?;
                     out.radial_edgeuse = eu1::mate(b, r)?;
                     out.coincident_faceuse = faceuse_of(b, out.radial_edgeuse)?;
                     return Ok(out);
@@ -794,7 +888,11 @@ pub fn find_radial_sector_between(
                     if faces(b, e, None)?.len() > 2 {
                         continue;
                     }
-                    out.radial_edgeuse = if class == RadialSectorClass::ZeroSector { Some(eu) } else { eu1::radial(b, eu)? };
+                    out.radial_edgeuse = if class == RadialSectorClass::ZeroSector {
+                        Some(eu)
+                    } else {
+                        eu1::radial(b, eu)?
+                    };
                     out.coincident_faceuse = faceuse_of(b, out.radial_edgeuse)?;
                     out.zero_sector = true;
                     return Ok(out);
@@ -838,7 +936,17 @@ pub fn find_radial_sector_of_curve(
     // for every Edgeuse
     for eu in edgeuses(b, e, None, None)? {
         // classify the curve against this edgeuse
-        let class = match radial_sector_of_curve_classify(k, b, e, eu, edge_param, curve, interval, orientation_to_sector, force_sectoring) {
+        let class = match radial_sector_of_curve_classify(
+            k,
+            b,
+            e,
+            eu,
+            edge_param,
+            curve,
+            interval,
+            orientation_to_sector,
+            force_sectoring,
+        ) {
             Ok(c) => c,
             Err(err) => {
                 failed(err)?;
@@ -858,7 +966,8 @@ pub fn find_radial_sector_of_curve(
                 return Ok(out);
             }
             CurveSectorClass::CoincidentRadial => {
-                let r = eu1::radial(b, eu)?.ok_or_else(|| null("FindRadialSectorOfCurve: no radial"))?;
+                let r = eu1::radial(b, eu)?
+                    .ok_or_else(|| null("FindRadialSectorOfCurve: no radial"))?;
                 out.coincident_faceuse = eu1::faceuse(b, r)?;
                 return Ok(out);
             }
@@ -879,7 +988,11 @@ pub fn find_radial_sector_of_curve(
 ///
 /// `SM_ERR_INVALID_INPUT` when `new_primary` is not on the list;
 /// [`SolidError::InvalidInput`] where upstream dereferences null.
-pub fn reset_primary_edgeuse(b: &mut Brep, e: EdgeId, new_primary: Option<EdgeuseId>) -> Result<()> {
+pub fn reset_primary_edgeuse(
+    b: &mut Brep,
+    e: EdgeId,
+    new_primary: Option<EdgeuseId>,
+) -> Result<()> {
     let list = b.edge(e)?.edgeuses.clone();
     if new_primary == list.first().copied() {
         return Ok(()); // nothing to do.
@@ -898,7 +1011,9 @@ pub fn reset_primary_edgeuse(b: &mut Brep, e: EdgeId, new_primary: Option<Edgeus
 
     // Check whether the Mate actually looks like the Radial.
     let prim_mate = mate_deref(b, new_primary)?;
-    if eu1::face(b, new_primary)? != eu1::face(b, prim_mate)? || eu1::loopuse(b, new_primary)? == eu1::loopuse(b, prim_mate)? {
+    if eu1::face(b, new_primary)? != eu1::face(b, prim_mate)?
+        || eu1::loopuse(b, new_primary)? == eu1::loopuse(b, prim_mate)?
+    {
         // ReverseList: keep the head, reverse the cyclic order
         let l = &mut b.edge_mut(e)?.edgeuses;
         if let Some(rest) = l.get_mut(1..) {
@@ -945,7 +1060,13 @@ fn on_a_list(b: &Brep, eu: EdgeuseId) -> Result<bool> {
 ///
 /// [`SolidError::InvalidInput`] where upstream dereferences null, and for an edge use
 /// already on a list (see the module docs).
-pub fn add_oriented_eu_pair(b: &mut Brep, e: EdgeId, eu1: EdgeuseId, eu2: EdgeuseId, sector: Option<EdgeuseId>) -> Result<()> {
+pub fn add_oriented_eu_pair(
+    b: &mut Brep,
+    e: EdgeId,
+    eu1: EdgeuseId,
+    eu2: EdgeuseId,
+    sector: Option<EdgeuseId>,
+) -> Result<()> {
     if on_a_list(b, eu1)? || on_a_list(b, eu2)? || eu1 == eu2 {
         return Err(null("AddOrientedEUPair: edge use already on a list"));
     }
@@ -986,14 +1107,23 @@ pub fn add_oriented_eu_pair(b: &mut Brep, e: EdgeId, eu1: EdgeuseId, eu2: Edgeus
 ///
 /// `SM_ERR_INVALID_INPUT` when the edge has not four edge uses;
 /// [`SolidError::InvalidInput`] where upstream dereferences null.
-pub fn insert_manifold_edge_end(b: &mut Brep, e: EdgeId, vertexuse: Option<VertexuseId>, is_start_vertex: bool) -> Result<()> {
+pub fn insert_manifold_edge_end(
+    b: &mut Brep,
+    e: EdgeId,
+    vertexuse: Option<VertexuseId>,
+    is_start_vertex: bool,
+) -> Result<()> {
     let list = edgeuses(b, e, None, None)?;
 
     // check state: ThisEdge expected to be a manifold edge with 4 Edgeuses
     let [a0, a1, a2, a3] = list.as_slice() else {
         return Err(status(SM_ERR_INVALID_INPUT));
     };
-    let (top1, bot1, bot2, top2) = if is_start_vertex { (*a0, *a1, *a2, *a3) } else { (*a3, *a2, *a1, *a0) };
+    let (top1, bot1, bot2, top2) = if is_start_vertex {
+        (*a0, *a1, *a2, *a3)
+    } else {
+        (*a3, *a2, *a1, *a0)
+    };
 
     // same oriented EUs starting at pVertexuse->Vertex from different sides of the Edge
     let vu_top = eu1::vertexuse(b, top1)?;
@@ -1001,17 +1131,26 @@ pub fn insert_manifold_edge_end(b: &mut Brep, e: EdgeId, vertexuse: Option<Verte
 
     // TgtVertex
     let vu = vertexuse.ok_or_else(|| null("InsertManifoldEdgeEnd: null vertex use"))?;
-    let v = b.vertexuse(vu)?.vertex.ok_or_else(|| null("InsertManifoldEdgeEnd: vertex use without vertex"))?;
-    let vu_top = vu_top.ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without vertex use"))?;
-    let vu_bot = vu_bot.ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without vertex use"))?;
+    let v = b
+        .vertexuse(vu)?
+        .vertex
+        .ok_or_else(|| null("InsertManifoldEdgeEnd: vertex use without vertex"))?;
+    let vu_top =
+        vu_top.ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without vertex use"))?;
+    let vu_bot =
+        vu_bot.ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without vertex use"))?;
 
     let loop_vu = vu1::is_loop_vertexuse(b, vu)?;
     // the old corner (EdgeuseVertex branch), read before any change
     let old = if loop_vu {
         None
     } else {
-        let old_top1 = eu1::vertexuse_edgeuse(b, vu)?.ok_or_else(|| null("InsertManifoldEdgeEnd: vertex use without edge use"))?;
-        let old_top2 = b.edgeuse(old_top1)?.cw.ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without CW neighbour"))?;
+        let old_top1 = eu1::vertexuse_edgeuse(b, vu)?
+            .ok_or_else(|| null("InsertManifoldEdgeEnd: vertex use without edge use"))?;
+        let old_top2 = b
+            .edgeuse(old_top1)?
+            .cw
+            .ok_or_else(|| null("InsertManifoldEdgeEnd: edge use without CW neighbour"))?;
         let old_bot1 = mate_deref(b, old_top1)?;
         let old_bot2 = mate_deref(b, old_top2)?;
         Some((old_top1, old_top2, old_bot1, old_bot2))
@@ -1066,7 +1205,9 @@ pub struct AttributeFilter<'a> {
 
 impl core::fmt::Debug for AttributeFilter<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("AttributeFilter").field("attribute_id", &self.attribute_id).finish_non_exhaustive()
+        f.debug_struct("AttributeFilter")
+            .field("attribute_id", &self.attribute_id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -1074,21 +1215,30 @@ impl AttributeFilter<'_> {
     /// `FindAttribute(attribute_id) != NULL` of `entity`.
     #[must_use]
     pub fn matches(&self, entity: EntityRef) -> bool {
-        self.attributes.find_attribute((self.key_of)(entity), self.attribute_id).is_some()
+        self.attributes
+            .find_attribute((self.key_of)(entity), self.attribute_id)
+            .is_some()
     }
 }
 
 /// `GetEdgeuses`: the edge use list from its head; with `attribute`, those carrying the
 /// attribute (and connected to `connected_to` when given); else with `connected_to`,
 /// those connected to it.
-pub fn edgeuses(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>, connected_to: Option<EntityRef>) -> Result<Vec<EdgeuseId>> {
+pub fn edgeuses(
+    b: &Brep,
+    e: EdgeId,
+    attribute: Option<&AttributeFilter<'_>>,
+    connected_to: Option<EntityRef>,
+) -> Result<Vec<EdgeuseId>> {
     let list = &b.edge(e)?.edgeuses;
     match (attribute, connected_to) {
         (None, None) => Ok(list.clone()),
         (Some(filter), _) => {
             let mut out = Vec::new();
             for &eu in list {
-                if filter.matches(EntityRef::Edgeuse(eu)) && (connected_to.is_none() || eu1::is_connected_to(b, eu, connected_to)?) {
+                if filter.matches(EntityRef::Edgeuse(eu))
+                    && (connected_to.is_none() || eu1::is_connected_to(b, eu, connected_to)?)
+                {
                     out.push(eu);
                 }
             }
@@ -1126,7 +1276,11 @@ pub fn faces(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> Re
 
 /// `GetShells`: the distinct shells of the edge uses (a `None` for edge uses without
 /// shell), filtered by `attribute`.
-pub fn shells(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> Result<Vec<Option<ShellId>>> {
+pub fn shells(
+    b: &Brep,
+    e: EdgeId,
+    attribute: Option<&AttributeFilter<'_>>,
+) -> Result<Vec<Option<ShellId>>> {
     let mut out = Vec::new();
     for eu in edgeuses(b, e, None, None)? {
         let shell = eu1::shell(b, eu)?;
@@ -1146,7 +1300,11 @@ pub fn shells(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> R
 
 /// `GetRegions`: the distinct regions of the edge uses' shells (a `None` for shells
 /// without region), filtered by `attribute`.
-pub fn regions(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> Result<Vec<Option<RegionId>>> {
+pub fn regions(
+    b: &Brep,
+    e: EdgeId,
+    attribute: Option<&AttributeFilter<'_>>,
+) -> Result<Vec<Option<RegionId>>> {
     let mut out = Vec::new();
     for eu in edgeuses(b, e, None, None)? {
         let shell = eu1::shell(b, eu)?.ok_or_else(|| null("GetRegions: edge use without shell"))?;
@@ -1167,18 +1325,29 @@ pub fn regions(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> 
 
 /// The start and end vertex use of the edge (`GetVertexuses`' pair), `None` without
 /// primary edge use.
-fn vertexuse_pair(b: &Brep, e: EdgeId) -> Result<Option<(Option<VertexuseId>, Option<VertexuseId>)>> {
+fn vertexuse_pair(
+    b: &Brep,
+    e: EdgeId,
+) -> Result<Option<(Option<VertexuseId>, Option<VertexuseId>)>> {
     let Some(prim) = primary_edgeuse(b, e)? else {
         return Ok(None);
     };
     let mate = mate_deref(b, prim)?;
     let (p, m) = (eu1::vertexuse(b, prim)?, eu1::vertexuse(b, mate)?);
-    Ok(Some(if eu1::orientation(b, prim)? == OrientType::Same { (p, m) } else { (m, p) }))
+    Ok(Some(if eu1::orientation(b, prim)? == OrientType::Same {
+        (p, m)
+    } else {
+        (m, p)
+    }))
 }
 
 /// `GetVertices(SmTArray&, ULONG*)`: the start vertex, then the end vertex when it is
 /// set and differs; filtered by `attribute`; empty without primary edge use.
-pub fn vertices(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> Result<Vec<Option<VertexId>>> {
+pub fn vertices(
+    b: &Brep,
+    e: EdgeId,
+    attribute: Option<&AttributeFilter<'_>>,
+) -> Result<Vec<Option<VertexId>>> {
     let mut out = Vec::new();
     let Some((vu1_, vu2_)) = vertexuse_pair(b, e)? else {
         return Ok(out);
@@ -1209,7 +1378,11 @@ pub fn vertices(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) ->
 
 /// `GetVertexuses`: the start and end vertex uses (by the primary edge use's
 /// orientation), filtered by `attribute`; empty without primary edge use.
-pub fn vertexuses(b: &Brep, e: EdgeId, attribute: Option<&AttributeFilter<'_>>) -> Result<Vec<Option<VertexuseId>>> {
+pub fn vertexuses(
+    b: &Brep,
+    e: EdgeId,
+    attribute: Option<&AttributeFilter<'_>>,
+) -> Result<Vec<Option<VertexuseId>>> {
     let mut out = Vec::new();
     let Some((vu1_, vu2_)) = vertexuse_pair(b, e)? else {
         return Ok(out);
@@ -1280,8 +1453,17 @@ fn keep_gap(gap: &EdgeGap, tol: Option<f64>) -> bool {
 
 /// `GetMaxUpDimGap3d`: the largest cached edge/face gap of the edge uses (computed
 /// when not cached), with all of them longer than `tol` when `want_gaps`.
-pub fn max_up_dim_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool, tol: Option<f64>) -> Result<MaxGap> {
-    let mut out = MaxGap { max: None, gaps: want_gaps.then(Vec::new) };
+pub fn max_up_dim_gap_3d(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    want_gaps: bool,
+    tol: Option<f64>,
+) -> Result<MaxGap> {
+    let mut out = MaxGap {
+        max: None,
+        gaps: want_gaps.then(Vec::new),
+    };
     for eu in edgeuses(b, e, None, None)? {
         // Max Edge/Face gap
         let Some(g) = eu1::max_edge_face_gap(k, b, eu, false)? else {
@@ -1305,8 +1487,17 @@ pub fn max_up_dim_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool, t
 /// `GetMaxDownDimGap3d`: the larger cached vertex/edge gap of the two vertex uses
 /// (computed when not cached; null when either has none), with both (longer than
 /// `tol`) when `want_gaps`.
-pub fn max_down_dim_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool, tol: Option<f64>) -> Result<MaxGap> {
-    let mut out = MaxGap { max: None, gaps: want_gaps.then(Vec::new) };
+pub fn max_down_dim_gap_3d(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    want_gaps: bool,
+    tol: Option<f64>,
+) -> Result<MaxGap> {
+    let mut out = MaxGap {
+        max: None,
+        gaps: want_gaps.then(Vec::new),
+    };
     let vus = vertexuses(b, e, None)?;
 
     // when the Edge is connected to vertices - return largest Vertex/Edge gap
@@ -1339,7 +1530,13 @@ pub fn max_down_dim_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool,
 /// # Errors
 ///
 /// [`SolidError::InvalidInput`] when either is null (upstream dereferences both).
-pub fn max_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool, tol: Option<f64>) -> Result<MaxGap> {
+pub fn max_gap_3d(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    want_gaps: bool,
+    tol: Option<f64>,
+) -> Result<MaxGap> {
     // UpDim gaps
     let up = max_up_dim_gap_3d(k, b, e, want_gaps, tol)?;
     // DownDim gaps
@@ -1355,7 +1552,10 @@ pub fn max_gap_3d(k: &Kernel, b: &mut Brep, e: EdgeId, want_gaps: bool, tol: Opt
     let (Some(u), Some(d)) = (up.max, down.max) else {
         return Err(null("GetMaxGap3d: null up or down dimension gap"));
     };
-    Ok(MaxGap { max: Some(if u.length() > d.length() { u } else { d }), gaps })
+    Ok(MaxGap {
+        max: Some(if u.length() > d.length() { u } else { d }),
+        gaps,
+    })
 }
 
 // ---- vertices -----------------------------------------------------------------------------
@@ -1467,7 +1667,13 @@ pub fn is_spine(b: &Brep, e: EdgeId) -> Result<bool> {
 /// # Errors
 ///
 /// Those of [`faces`], [`edgeuses`], the edge uses' faces and [`is_seam`].
-pub fn is_embedded(k: &Kernel, b: &mut Brep, e: EdgeId, face: Option<FaceId>, face_has_seam: bool) -> Result<bool> {
+pub fn is_embedded(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    face: Option<FaceId>,
+    face_has_seam: bool,
+) -> Result<bool> {
     // search face or all faces connected to this edge when face is None
     let tgt_faces = match face {
         None => faces(b, e, None)?,
@@ -1515,14 +1721,27 @@ pub fn is_seam(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<bool> {
 /// [`SolidError::InvalidInput`] for a face without surface or an edge use without
 /// face (upstream dereferences them); those of the surface queries;
 /// [`SolidError::Unported`] from `SmEdgeuse::NormalizedEvaluate`'s unported callees.
-pub fn is_seam_of_surface(k: &Kernel, b: &mut Brep, e: EdgeId, surface_face: FaceId) -> Result<bool> {
-    let surface = b.face(surface_face)?.surface.as_ref().ok_or_else(|| null("IsSeam: face without surface"))?;
+pub fn is_seam_of_surface(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    surface_face: FaceId,
+) -> Result<bool> {
+    let surface = b
+        .face(surface_face)?
+        .surface
+        .as_ref()
+        .ok_or_else(|| null("IsSeam: face without surface"))?;
     let edge_tol = tolerance(b, e)?;
 
     // surface must be closed
     let dom = surface.natural_uv_domain_with_nurb(k)?;
-    if !(surface.is_closed(k, &dom, SurfParamType::U, Some(edge_tol), false)?.0
-        || surface.is_closed(k, &dom, SurfParamType::V, Some(edge_tol), false)?.0)
+    if !(surface
+        .is_closed(k, &dom, SurfParamType::U, Some(edge_tol), false)?
+        .0
+        || surface
+            .is_closed(k, &dom, SurfParamType::V, Some(edge_tol), false)?
+            .0)
     {
         return Ok(false);
     }
@@ -1622,14 +1841,23 @@ fn cover_other_coincident_face(
         }
     }
 
-    // upstream fork (tangency-labs/smlib@b518bbe), under
+    // SolidCraft fork (tangency-labs/smlib@b518bbe), under
     // `Kernel::fixes.cover_wraps_across_closed_seam`: across a seam the covering surface
     // wraps only on the trim-derived bounds. The stored domains are conservative and may
     // be the faces' whole surfaces: across the seam they cover too, and the merged face
     // took them as its domain (360 x 208 for half-turn faces whose trims span 180 x 3).
     // Within one period they cover as before; a cover that must cross the seam takes the
     // faces' trims.
-    let cover = cover_other_coincident_surface(k, b, face0, face1, tol, &domain0, &domain1, refine_domains)?;
+    let cover = cover_other_coincident_surface(
+        k,
+        b,
+        face0,
+        face1,
+        tol,
+        &domain0,
+        &domain1,
+        refine_domains,
+    )?;
     let covering = cover.covering.map(|c| match c {
         Covering::This => face0,
         Covering::Other => face1,
@@ -1659,8 +1887,18 @@ fn cover_other_coincident_face(
 /// face, a face without surface); those of the surface queries;
 /// [`SolidError::Unported`] from `SmEdgeuse::NormalizedEvaluate`'s unported callees and
 /// the coverage test.
-pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f64) -> Result<Topological> {
-    let mut out = Topological { is_topological: false, surf_to_keep: None, dist_between: crate::math::BIG_DOUBLE, merged_face_domain: None };
+pub fn is_topological(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    approx_tol_3d_gain: f64,
+) -> Result<Topological> {
+    let mut out = Topological {
+        is_topological: false,
+        surf_to_keep: None,
+        dist_between: crate::math::BIG_DOUBLE,
+        merged_face_domain: None,
+    };
 
     let eus = edgeuses(b, e, None, None)?; // expect 4 EUs because this->Edge is manifold
 
@@ -1675,7 +1913,11 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
 
     let face_of = |eu: EdgeuseId| -> Result<(FaceId, Surface)> {
         let f = eu1::face(b, eu)?.ok_or_else(|| null("IsTopological: edge use without face"))?;
-        let s = b.face(f)?.surface.as_ref().ok_or_else(|| null("IsTopological: face without surface"))?;
+        let s = b
+            .face(f)?
+            .surface
+            .as_ref()
+            .ok_or_else(|| null("IsTopological: face without surface"))?;
         // Upstream reads `pFace->GetSurface()` itself. An evaluation copy keeps the
         // face owner, whose tolerance `IsPlanar`'s pseudo box is expanded by; a plain
         // clone drops it, so a curved B-spline face could pass as planar.
@@ -1697,7 +1939,9 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
         let Some(radial) = eu1::radial(b, primary)? else {
             return Ok(out);
         };
-        if eu1::face(b, primary)? == eu1::face(b, radial)? && eu1::loopuse(b, primary)? != eu1::loopuse(b, radial)? {
+        if eu1::face(b, primary)? == eu1::face(b, radial)?
+            && eu1::loopuse(b, primary)? != eu1::loopuse(b, radial)?
+        {
             return Ok(out);
         }
     }
@@ -1705,7 +1949,10 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
     // 3rd edgeuse locals = same oriented edgeuse on different face to edgeuse[0]
     let (face2_, surf2) = face_of(eu_c)?;
     let surfs = [&surf1, &surf2];
-    let uv_domain = [surf1.natural_uv_domain_with_nurb(k)?, surf2.natural_uv_domain_with_nurb(k)?];
+    let uv_domain = [
+        surf1.natural_uv_domain_with_nurb(k)?,
+        surf2.natural_uv_domain_with_nurb(k)?,
+    ];
     let same_surf = face1 == face2_;
 
     let samples: [f64; 3] = [0.37, 0.57, 0.82];
@@ -1826,7 +2073,8 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
 
             // when IsoCurve is not on UVDomain boundary - it's not on a seam
             let (tu, tv) = dom.classify_point(p1, scaled_zero, Some(scaled_zero));
-            let at_end = |t: ExtentPointType| matches!(t, ExtentPointType::Start | ExtentPointType::End);
+            let at_end =
+                |t: ExtentPointType| matches!(t, ExtentPointType::Start | ExtentPointType::End);
             if iso_u && !at_end(tu) {
                 continue;
             }
@@ -1843,10 +2091,12 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
     if same_surf {
         out.surf_to_keep = Some(face1);
         out.dist_between = 0.0;
-        out.merged_face_domain = Some(face2::uv_domain(b, face1)?.union(&face2::uv_domain(b, face2_)?));
+        out.merged_face_domain =
+            Some(face2::uv_domain(b, face1)?.union(&face2::uv_domain(b, face2_)?));
     } else {
         // Get tolerance.
-        let mut approx_tol = approx_tol_3d_gain * (0.5 * face2::tolerance(b, face1)?).min(0.5 * face2::tolerance(b, face2_)?);
+        let mut approx_tol = approx_tol_3d_gain
+            * (0.5 * face2::tolerance(b, face1)?).min(0.5 * face2::tolerance(b, face2_)?);
 
         // Do this only for Analytic surfaces, because they are extendable.
         if !(surf1.is_analytic()? || surf1.is_planar(k, approx_tol)?.is_planar) {
@@ -1862,13 +2112,14 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
         }
 
         // See if this surface can 'cover' the part of the other surface that its face uses
-        let (dist, keep, merged) = match cover_other_coincident_face(k, b, face1, face2_, approx_tol, false) {
-            Ok(r) => r,
-            Err(err) => {
-                failed(err)?;
-                return Ok(out);
-            }
-        };
+        let (dist, keep, merged) =
+            match cover_other_coincident_face(k, b, face1, face2_, approx_tol, false) {
+                Ok(r) => r,
+                Err(err) => {
+                    failed(err)?;
+                    return Ok(out);
+                }
+            };
         out.dist_between = dist;
         out.surf_to_keep = keep;
         if keep.is_none() {
@@ -1884,7 +2135,13 @@ pub fn is_topological(k: &Kernel, b: &mut Brep, e: EdgeId, approx_tol_3d_gain: f
 /// `IsTangentEdge`: a manifold edge whose primary edge use's sector is tangent
 /// (`IsTangentSector(tangency_tol_deg, coincidence_test)`, UV trim curves made as
 /// needed).
-pub fn is_tangent_edge(k: &Kernel, b: &mut Brep, e: EdgeId, tangency_tol_deg: f64, coincidence_test: bool) -> Result<bool> {
+pub fn is_tangent_edge(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    tangency_tol_deg: f64,
+    coincidence_test: bool,
+) -> Result<bool> {
     if !is_manifold(b, e)? {
         return Ok(false);
     }
@@ -1940,7 +2197,10 @@ pub fn is_connected_to(b: &Brep, e: EdgeId, target: Option<EntityRef>) -> Result
             }
         }
         EntityRef::Loop(l) => {
-            let lu = b.loop_(l)?.loopuse.ok_or_else(|| null("IsConnectedTo: loop without loop use"))?;
+            let lu = b
+                .loop_(l)?
+                .loopuse
+                .ok_or_else(|| null("IsConnectedTo: loop without loop use"))?;
             Ok(loopuse_edges(b, lu)?.contains(&Some(e)))
         }
         EntityRef::Loopuse(lu) => Ok(loopuse_edges(b, lu)?.contains(&Some(e))),
@@ -1961,7 +2221,13 @@ pub fn is_connected_to(b: &Brep, e: EdgeId, target: Option<EntityRef>) -> Result
 ///
 /// [`SolidError::InvalidInput`] where upstream dereferences null (cascading without
 /// primary edge use or vertex use); [`SolidError::NotFound`] for a dangling id.
-pub fn set_tolerance(b: &mut Brep, e: EdgeId, new_tolerance: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
+pub fn set_tolerance(
+    b: &mut Brep,
+    e: EdgeId,
+    new_tolerance: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
     // set tolerances - when asked skip shrinking tolerances
     if new_tolerance <= b.edge(e)?.tolerance && update_only_if_larger {
         return Ok(());
@@ -2135,7 +2401,9 @@ pub struct NotificationStores<'a> {
 
 impl core::fmt::Debug for NotificationStores<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("NotificationStores").field("records", &self.records.len()).finish_non_exhaustive()
+        f.debug_struct("NotificationStores")
+            .field("records", &self.records.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -2161,7 +2429,9 @@ pub struct NotifyEnv<'a> {
 
 impl core::fmt::Debug for NotifyEnv<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("NotifyEnv").field("records", &self.records.len()).finish_non_exhaustive()
+        f.debug_struct("NotifyEnv")
+            .field("records", &self.records.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -2193,11 +2463,19 @@ impl<'a> NotifyState<'a> {
 
     /// Uses these stores with the kernel passed to each notification boundary.
     pub(crate) fn from_kernel_stores(stores: &'a mut NotificationStores<'_>) -> Self {
-        Self { records: &mut *stores.records, attributes: &mut *stores.attributes, key_of: stores.key_of, context: NotifyContext::Kernel }
+        Self {
+            records: &mut *stores.records,
+            attributes: &mut *stores.attributes,
+            key_of: stores.key_of,
+            context: NotifyContext::Kernel,
+        }
     }
 
     /// Changes only entity identity; data and context selection are reborrowed.
-    pub(crate) fn rekey<'b>(&'b mut self, key_of: &'b dyn Fn(EntityRef) -> ObjectRef) -> NotifyState<'b> {
+    pub(crate) fn rekey<'b>(
+        &'b mut self,
+        key_of: &'b dyn Fn(EntityRef) -> ObjectRef,
+    ) -> NotifyState<'b> {
         NotifyState {
             records: &mut *self.records,
             attributes: &mut *self.attributes,
@@ -2210,36 +2488,59 @@ impl<'a> NotifyState<'a> {
     }
 
     /// Binds a short-lived environment to the actual selected context.
-    pub(crate) fn with_env<T>(&mut self, kernel: &mut Kernel, run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_env<T>(
+        &mut self,
+        kernel: &mut Kernel,
+        run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         self.with_context(Some(&mut kernel.context), run)
     }
 
     /// Compatibility bridge for algorithms whose legacy API has no mutable kernel.
     /// Only the kernel-bound variant requires `kernel_context`; external `None`
     /// remains a genuine context-free notification, even when a kernel is supplied.
-    pub(crate) fn with_context<T>(&mut self, kernel_context: Option<&mut Context>, run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_context<T>(
+        &mut self,
+        kernel_context: Option<&mut Context>,
+        run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         let context = match &mut self.context {
             NotifyContext::External(context) => context.as_deref_mut(),
-            NotifyContext::Kernel => {
-                Some(kernel_context.ok_or_else(|| SolidError::invalid_input(OP, "kernel-bound notifications need the kernel context"))?)
-            }
+            NotifyContext::Kernel => Some(kernel_context.ok_or_else(|| {
+                SolidError::invalid_input(OP, "kernel-bound notifications need the kernel context")
+            })?),
         };
-        run(&mut NotifyEnv { records: &mut *self.records, attributes: &mut *self.attributes, context, key_of: self.key_of })
+        run(&mut NotifyEnv {
+            records: &mut *self.records,
+            attributes: &mut *self.attributes,
+            context,
+            key_of: self.key_of,
+        })
     }
 
     /// Like [`Self::with_env`] for an edit that also needs the kernel: a kernel-bound
     /// state lends the kernel context for the edit
     /// ([`Context::with_notification_context`]); an external one keeps its context.
-    pub(crate) fn with_kernel_env<T>(&mut self, kernel: &mut Kernel, run: impl FnOnce(&mut Kernel, &mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_kernel_env<T>(
+        &mut self,
+        kernel: &mut Kernel,
+        run: impl FnOnce(&mut Kernel, &mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         match self.context {
             NotifyContext::External(_) => self.with_context(None, |env| run(kernel, env)),
-            NotifyContext::Kernel => Context::with_notification_context(kernel, |kernel, ctx| self.with_context(Some(ctx), |env| run(kernel, env)))?,
+            NotifyContext::Kernel => Context::with_notification_context(kernel, |kernel, ctx| {
+                self.with_context(Some(ctx), |env| run(kernel, env))
+            })?,
         }
     }
 
     /// Preserves the legacy two-context Boolean scope, or scopes the single kernel
     /// context once when stores are kernel-bound. Restores state on every `Result` exit.
-    pub(crate) fn with_doing_boolean<T>(&mut self, kernel: &mut Kernel, run: impl FnOnce(&mut Kernel, &mut Self) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_doing_boolean<T>(
+        &mut self,
+        kernel: &mut Kernel,
+        run: impl FnOnce(&mut Kernel, &mut Self) -> Result<T>,
+    ) -> Result<T> {
         let previous = kernel.context.doing_boolean();
         kernel.context.set_doing_boolean(true);
         let previous_external = match &mut self.context {
@@ -2251,7 +2552,9 @@ impl<'a> NotifyState<'a> {
             NotifyContext::External(None) | NotifyContext::Kernel => None,
         };
         let result = run(kernel, self);
-        if let (NotifyContext::External(Some(context)), Some(previous)) = (&mut self.context, previous_external) {
+        if let (NotifyContext::External(Some(context)), Some(previous)) =
+            (&mut self.context, previous_external)
+        {
             context.set_doing_boolean(previous);
         }
         kernel.context.set_doing_boolean(previous);
@@ -2270,7 +2573,13 @@ impl<'a> NotifyState<'a> {
 /// [`SolidError::InvalidInput`] where upstream dereferences null (a missing vertex use
 /// or mate, and those of the edge use notification); [`SolidError::Unported`] from
 /// `SmBrep::Notify`'s unported callees; those of the notification handlers.
-pub fn notify(b: &mut Brep, e: EdgeId, env: &mut NotifyEnv<'_>, operation: NotifyOperation, data: [Option<ObjectRef>; 3]) -> Result<()> {
+pub fn notify(
+    b: &mut Brep,
+    e: EdgeId,
+    env: &mut NotifyEnv<'_>,
+    operation: NotifyOperation,
+    data: [Option<ObjectRef>; 3],
+) -> Result<()> {
     notify_with_body_identity(b, e, env, operation, data, None)
 }
 
@@ -2292,39 +2601,92 @@ fn notify_with_body_identity(
         if has_brep {
             // this->GetCurve() is still the old geometry (data3)
             let obj = |d: Option<ObjectRef>| d.map(BrepNotifyArg::Object);
-            brep_notify_with_body_identity(b, env, N::RmFromBrep, obj(d3), d3, body.unwrap_or_else(|| brep_p2::brep_ref(b)))?;
-            brep_notify_with_body_identity(b, env, N::AddToBrep, obj(d1), d3, body.unwrap_or_else(|| brep_p2::brep_ref(b)))?;
+            brep_notify_with_body_identity(
+                b,
+                env,
+                N::RmFromBrep,
+                obj(d3),
+                d3,
+                body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+            )?;
+            brep_notify_with_body_identity(
+                b,
+                env,
+                N::AddToBrep,
+                obj(d1),
+                d3,
+                body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+            )?;
         }
     }
-    if matches!(operation, N::ChangeGeometry | N::PostEdit | N::SplitInBrep | N::MergeInBrep) {
+    if matches!(
+        operation,
+        N::ChangeGeometry | N::PostEdit | N::SplitInBrep | N::MergeInBrep
+    ) {
         // pass the notify call along to all Vertexuses, Edgeuses, and Edgeuse->Vertexuses
         let eus = edgeuses(b, e, None, None)?;
         let vus = vertexuses(b, e, None)?;
         for eu in eus {
             let this = (env.key_of)(EntityRef::Edgeuse(eu));
-            eu2::notify(b, eu, &mut *env.records, &mut *env.attributes, env.context.as_deref_mut(), operation, this, data)?;
+            eu2::notify(
+                b,
+                eu,
+                &mut *env.records,
+                &mut *env.attributes,
+                env.context.as_deref_mut(),
+                operation,
+                this,
+                data,
+            )?;
         }
         for vu in vus {
             let vu = vu.ok_or_else(|| null("Notify: null vertex use"))?;
             let this = (env.key_of)(EntityRef::Vertexuse(vu));
-            vu1::notify(b, vu, &mut *env.records, &mut *env.attributes, env.context.as_deref_mut(), operation, this, data)?;
+            vu1::notify(
+                b,
+                vu,
+                &mut *env.records,
+                &mut *env.attributes,
+                env.context.as_deref_mut(),
+                operation,
+                this,
+                data,
+            )?;
         }
     }
 
     // Propagate notification up hierarchy
     let this = (env.key_of)(EntityRef::Edge(e));
-    topo::notify(&mut *env.records, &mut *env.attributes, env.context.as_deref_mut(), operation, this, d1, d2, d3)
+    topo::notify(
+        &mut *env.records,
+        &mut *env.attributes,
+        env.context.as_deref_mut(),
+        operation,
+        this,
+        d1,
+        d2,
+        d3,
+    )
 }
 
 /// Runs `body` with `env` bound to the object's context (`GetContext()`): the
 /// environment's context, else `k`'s, as a destructor's `Notify` reaches it.
-pub(crate) fn with_object_context<T>(k: &mut Kernel, env: &mut NotifyEnv<'_>, body: impl FnOnce(&mut NotifyEnv<'_>) -> T) -> T {
+pub(crate) fn with_object_context<T>(
+    k: &mut Kernel,
+    env: &mut NotifyEnv<'_>,
+    body: impl FnOnce(&mut NotifyEnv<'_>) -> T,
+) -> T {
     let key_of = env.key_of;
     let context: &mut Context = match env.context.as_deref_mut() {
         Some(context) => context,
         None => &mut k.context,
     };
-    let mut n = NotifyEnv { records: &mut *env.records, attributes: &mut *env.attributes, context: Some(context), key_of };
+    let mut n = NotifyEnv {
+        records: &mut *env.records,
+        attributes: &mut *env.attributes,
+        context: Some(context),
+        key_of,
+    };
     body(&mut n)
 }
 
@@ -2348,7 +2710,13 @@ pub fn destroy(k: &mut Kernel, b: &mut Brep, e: EdgeId, env: &mut NotifyEnv<'_>)
         if let Some(context) = n.context.as_deref_mut() {
             context.set_doing_boolean(true);
         }
-        let notified = ignore_status(notify(b, e, n, NotifyOperation::Destruction, [Some(this), None, None]));
+        let notified = ignore_status(notify(
+            b,
+            e,
+            n,
+            NotifyOperation::Destruction,
+            [Some(this), None, None],
+        ));
         // restore the context DoingBoolean state
         if let Some(context) = n.context.as_deref_mut() {
             context.set_doing_boolean(doing_boolean);
@@ -2374,7 +2742,11 @@ pub struct SetCurveOptions {
 
 impl Default for SetCurveOptions {
     fn default() -> Self {
-        Self { delete_old_curve: false, dbg_warn_leaks: true, call_notify: true }
+        Self {
+            delete_old_curve: false,
+            dbg_warn_leaks: true,
+            call_notify: true,
+        }
     }
 }
 
@@ -2408,14 +2780,22 @@ pub fn set_curve(
 /// # Errors
 ///
 /// Those of [`set_curve`] and [`set_interval`].
-pub(crate) fn replace_3d_curve(b: &mut Brep, e: EdgeId, curve: Option<Curve>, env: &mut NotifyEnv<'_>) -> Result<()> {
+pub(crate) fn replace_3d_curve(
+    b: &mut Brep,
+    e: EdgeId,
+    curve: Option<Curve>,
+    env: &mut NotifyEnv<'_>,
+) -> Result<()> {
     let interval = curve.as_ref().map(Curve::natural_interval);
     let curve = curve.map(|mut c| {
         let owner = (env.key_of)(EntityRef::Edge(e));
         let _ = c.set_owner(Some(owner), Some(crate::topology::brep::p2::brep_ref(b)));
         c
     });
-    let options = SetCurveOptions { delete_old_curve: true, ..SetCurveOptions::default() };
+    let options = SetCurveOptions {
+        delete_old_curve: true,
+        ..SetCurveOptions::default()
+    };
     let _ = set_curve(b, e, curve, options, env, [None, None])?;
     if let Some(interval) = interval {
         set_interval(b, e, &interval)?;
@@ -2459,11 +2839,25 @@ fn set_curve_with_identity(
 
     // side effect: delete all UVTrimCurves
     if options.call_notify {
-        notify_with_body_identity(b, e, env, NotifyOperation::ChangeGeometry, [new_ref, None, old_ref], body)?;
+        notify_with_body_identity(
+            b,
+            e,
+            env,
+            NotifyOperation::ChangeGeometry,
+            [new_ref, None, old_ref],
+            body,
+        )?;
         if has_brep {
             // side effect: remove from spatial cache.
             let this = Some(BrepNotifyArg::Entity(EntityRef::Edge(e)));
-            brep_notify_with_body_identity(b, env, NotifyOperation::RmFromBrep, this, old_ref, body.unwrap_or_else(|| brep_p2::brep_ref(b)))?;
+            brep_notify_with_body_identity(
+                b,
+                env,
+                NotifyOperation::RmFromBrep,
+                this,
+                old_ref,
+                body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+            )?;
         }
     }
 
@@ -2499,7 +2893,14 @@ fn set_curve_with_identity(
     // side effect: Add to spatial cache.
     if options.call_notify && has_brep {
         let this = Some(BrepNotifyArg::Entity(EntityRef::Edge(e)));
-        brep_notify_with_body_identity(b, env, NotifyOperation::AddToBrep, this, new_ref, body.unwrap_or_else(|| brep_p2::brep_ref(b)))?;
+        brep_notify_with_body_identity(
+            b,
+            env,
+            NotifyOperation::AddToBrep,
+            this,
+            new_ref,
+            body.unwrap_or_else(|| brep_p2::brep_ref(b)),
+        )?;
     }
     Ok(returned)
 }
@@ -2548,10 +2949,16 @@ pub enum NotBlendable {
 /// # Errors
 ///
 /// Those of [`blend_edgeuse`]; those of [`is_tangent_edge`] for an edge refused as tangent.
-pub fn blend_edgeuse_or_why(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<core::result::Result<EdgeuseId, NotBlendable>> {
+pub fn blend_edgeuse_or_why(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+) -> Result<core::result::Result<EdgeuseId, NotBlendable>> {
     Ok(match blend_edgeuse_unless(k, b, e)? {
         // smooth where the faces are tangent all along it, at the same angle
-        Err(NotBlendable::Tangent) if is_tangent_edge(k, b, e, 90.0 - crease_angle(k), false)? => Err(NotBlendable::Smooth),
+        Err(NotBlendable::Tangent) if is_tangent_edge(k, b, e, 90.0 - crease_angle(k), false)? => {
+            Err(NotBlendable::Smooth)
+        }
         r => r,
     })
 }
@@ -2573,14 +2980,26 @@ pub(crate) fn crease_angle(k: &Kernel) -> f64 {
 /// A shell step-off keeps partial output only for an ordinary numerical failure.
 fn shell_step_off_status(status: Result<()>) -> Result<()> {
     match status {
-        Err(err) if err.is_unported_or_cancelled() || matches!(err, SolidError::InvalidInput { .. } | SolidError::NotFound { .. }) => Err(err),
+        Err(err)
+            if err.is_unported_or_cancelled()
+                || matches!(
+                    err,
+                    SolidError::InvalidInput { .. } | SolidError::NotFound { .. }
+                ) =>
+        {
+            Err(err)
+        }
         _ => Ok(()),
     }
 }
 
 /// `GetBlendEdgeuse`'s body: its edge use, or why it returns `NULL` (a tangent edge as
 /// [`NotBlendable::Tangent`], not yet told from a smooth one).
-fn blend_edgeuse_unless(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<core::result::Result<EdgeuseId, NotBlendable>> {
+fn blend_edgeuse_unless(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+) -> Result<core::result::Result<EdgeuseId, NotBlendable>> {
     if is_lamina(b, e)? {
         return Ok(Err(NotBlendable::NotTwoFaces)); // skip all lamina edges
     }
@@ -2589,7 +3008,8 @@ fn blend_edgeuse_unless(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<core::res
     let eu0_r = eu0.ok_or_else(|| null("GetBlendEdgeuse: edge without primary edge use"))?;
     let eu1_r = mate_deref(b, eu0_r)?;
     let region_of = |eu: EdgeuseId| -> Result<Option<RegionId>> {
-        let s = eu1::shell(b, eu)?.ok_or_else(|| null("GetBlendEdgeuse: edge use without shell"))?;
+        let s =
+            eu1::shell(b, eu)?.ok_or_else(|| null("GetBlendEdgeuse: edge use without shell"))?;
         eu1::shell_region(b, s)
     };
     let mut shell_filleting = false;
@@ -2606,7 +3026,8 @@ fn blend_edgeuse_unless(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<core::res
     } else {
         // primary and mate edgeuses are in different regions
         let shell = eu1::shell(b, eu0_r)?.ok_or_else(|| null("GetBlendEdgeuse: no shell"))?;
-        let shell_b = eu1::shell_brep(b, shell)?.ok_or_else(|| null("GetBlendEdgeuse: shell without B-rep"))?;
+        let shell_b = eu1::shell_brep(b, shell)?
+            .ok_or_else(|| null("GetBlendEdgeuse: shell without B-rep"))?;
         let infinite = infinite_region(shell_b);
 
         // get edgeuse for interior region
@@ -2669,7 +3090,9 @@ fn blend_edgeuse_unless(k: &Kernel, b: &mut Brep, e: EdgeId) -> Result<core::res
         let opts = eu2::StepOffOptions::default();
         // `SE`: a failing step-off keeps what it wrote into the same locals
         for (eu, ev) in [(cur0, &mut ev0), (cur1, &mut ev1)] {
-            shell_step_off_status(eu2::evaluate_binormal_step_off_into(k, b, eu, test_param, step_off, &opts, ev))?;
+            shell_step_off_status(eu2::evaluate_binormal_step_off_into(
+                k, b, eu, test_param, step_off, &opts, ev,
+            ))?;
         }
         let (pnt, fu_normal) = (ev0.point, ev0.face_normal);
         let (pnt2, fu_normal2) = (ev1.point, ev1.face_normal);
@@ -2722,7 +3145,12 @@ pub(crate) mod notification_test_support {
             data2: Option<ObjectRef>,
             data3: Option<ObjectRef>,
         ) -> Result<()> {
-            self.events.lock().unwrap().push(Event { callback: self.name, operation, caller, data: [data1, data2, data3] });
+            self.events.lock().unwrap().push(Event {
+                callback: self.name,
+                operation,
+                caller,
+                data: [data1, data2, data3],
+            });
             Ok(())
         }
 
@@ -2733,14 +3161,28 @@ pub(crate) mod notification_test_support {
 
     pub(crate) fn install(context: &mut Context) -> Arc<Mutex<Vec<Event>>> {
         let events = Arc::new(Mutex::new(Vec::new()));
-        context.set_user_notify_callback(Some(Box::new(Callback { name: "user", events: Arc::clone(&events) })));
-        context.set_sys_notify_callback(Some(Box::new(Callback { name: "system", events: Arc::clone(&events) })));
+        context.set_user_notify_callback(Some(Box::new(Callback {
+            name: "user",
+            events: Arc::clone(&events),
+        })));
+        context.set_sys_notify_callback(Some(Box::new(Callback {
+            name: "system",
+            events: Arc::clone(&events),
+        })));
         events
     }
 
     pub(crate) fn assert_installed(context: &Context, events: &Arc<Mutex<Vec<Event>>>) {
-        for (name, callback) in [("user", context.user_notify_callback()), ("system", context.sys_notify_callback())] {
-            let callback = callback.unwrap().as_any().unwrap().downcast_ref::<Callback>().unwrap();
+        for (name, callback) in [
+            ("user", context.user_notify_callback()),
+            ("system", context.sys_notify_callback()),
+        ] {
+            let callback = callback
+                .unwrap()
+                .as_any()
+                .unwrap()
+                .downcast_ref::<Callback>()
+                .unwrap();
             assert_eq!(callback.name, name);
             assert!(Arc::ptr_eq(&callback.events, events));
         }
@@ -2756,26 +3198,45 @@ mod tests {
     fn cancellation_status_trimmed_curve_handler_preserves_control_errors() {
         let copy = || Curve::from(BSplineCurve::default());
         assert!(trimmed_nurbs_result(Ok(()), copy()).unwrap().is_some());
-        assert!(trimmed_nurbs_result(Err(SolidError::sm_err("trim")), copy()).unwrap().is_none());
+        assert!(
+            trimmed_nurbs_result(Err(SolidError::sm_err("trim")), copy())
+                .unwrap()
+                .is_none()
+        );
         for error in [
             SolidError::cancelled("trim"),
             SolidError::unported("trim", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "trim", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "trim",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
-            assert_eq!(trimmed_nurbs_result(Err(error.clone()), copy()).unwrap_err(), error);
+            assert_eq!(
+                trimmed_nurbs_result(Err(error.clone()), copy()).unwrap_err(),
+                error
+            );
         }
     }
 
     #[test]
     fn cancellation_status_shell_step_off_handler_preserves_control_errors() {
         assert_eq!(shell_step_off_status(Ok(())), Ok(()));
-        assert_eq!(shell_step_off_status(Err(SolidError::sm_err("step-off"))), Ok(()));
+        assert_eq!(
+            shell_step_off_status(Err(SolidError::sm_err("step-off"))),
+            Ok(())
+        );
         for error in [
             SolidError::cancelled("step-off"),
             SolidError::unported("step-off", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "step-off", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "step-off",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
             SolidError::invalid_input("step-off", "invalid topology"),
-            SolidError::NotFound { operation: "step-off", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::NotFound {
+                operation: "step-off",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(shell_step_off_status(Err(error.clone())), Err(error));
         }
@@ -2786,7 +3247,10 @@ mod tests {
         for error in [
             SolidError::cancelled("cancelled-callee"),
             SolidError::unported("callee", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "face-classification", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "face-classification",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(failed(error.clone()), Err(error));
         }
@@ -2796,7 +3260,10 @@ mod tests {
     fn cancellation_status_survives_failed_radial_classification() {
         let cancelled = SolidError::cancelled("radial-sector-classification");
         assert_eq!(failed(cancelled.clone()), Err(cancelled));
-        assert_eq!(failed(SolidError::sm_err("ordinary-classification-failure")), Ok(()));
+        assert_eq!(
+            failed(SolidError::sm_err("ordinary-classification-failure")),
+            Ok(())
+        );
         let unported = SolidError::unported("callee", "unit");
         assert_eq!(failed(unported.clone()), Err(unported));
     }
@@ -2812,7 +3279,9 @@ mod tests {
         use crate::topology::edge::notification_test_support as callbacks;
 
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 20.0, 30.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 20.0, 30.0)
+                .unwrap();
         let legacy_key = b.key();
         let serial = b.notify_serial().unwrap();
         let key_of = |entity| crate::topology::brep::p3::topology_ref(serial, entity);
@@ -2821,30 +3290,65 @@ mod tests {
         let id = b.edge_list()[0];
         let uses = edgeuses(&b, id, None, None).unwrap();
         for &eu in &uses {
-            eu3::get_or_create_uv_trim_curve(&k, &mut b, eu, false, false, true).unwrap().status.unwrap();
+            eu3::get_or_create_uv_trim_curve(&k, &mut b, eu, false, false, true)
+                .unwrap()
+                .status
+                .unwrap();
         }
-        assert!(uses.iter().any(|&eu| b.edgeuse(eu).unwrap().uv_trim_curve.is_some()));
+        assert!(uses
+            .iter()
+            .any(|&eu| b.edgeuse(eu).unwrap().uv_trim_curve.is_some()));
         let curve = b.edge_mut(id).unwrap().curve.as_mut().unwrap();
-        let old_ref = ObjectRef { type_code: curve.type_code(), key: k.context.geometry_key(curve.notify_identity_slot()).unwrap() };
-        let mut copy = b.edge(id).unwrap().curve.as_ref().unwrap().copy(&k).unwrap();
+        let old_ref = ObjectRef {
+            type_code: curve.type_code(),
+            key: k
+                .context
+                .geometry_key(curve.notify_identity_slot())
+                .unwrap(),
+        };
+        let mut copy = b
+            .edge(id)
+            .unwrap()
+            .curve
+            .as_ref()
+            .unwrap()
+            .copy(&k)
+            .unwrap();
         let interval = b.edge(id).unwrap().interval;
-        let before = b.edge(id).unwrap().curve.as_ref().unwrap().evaluate_point(&k, interval.evaluate(0.37)).unwrap();
+        let before = b
+            .edge(id)
+            .unwrap()
+            .curve
+            .as_ref()
+            .unwrap()
+            .evaluate_point(&k, interval.evaluate(0.37))
+            .unwrap();
         let mut records = crate::topology::topology::NotifyRecords::new();
         crate::topology::brep::p3::seed_records(&mut records, &b, &key_of);
         let mut attributes = AttributeStore::default();
-        let marker = attributes.insert(Attribute::long(ids::USER_1, 917, Behavior::Reference)).unwrap();
+        let marker = attributes
+            .insert(Attribute::long(ids::USER_1, 917, Behavior::Reference))
+            .unwrap();
         attributes.add_attribute(body.key, marker).unwrap();
         let events = callbacks::install(&mut k.context);
         k.context.set_doing_boolean(true);
         let new_ref = Context::with_notification_context(&mut k, |_k, context| {
-            let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: Some(context), key_of: &key_of };
+            let mut env = NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: Some(context),
+                key_of: &key_of,
+            };
             assert!(env.context.as_deref().unwrap().doing_boolean());
             let new_ref = crate::topology::brep::p9::issue_curve_identity(id, &mut copy, &mut env)?;
             set_curve_with_body_identity(
                 &mut b,
                 id,
                 Some(copy),
-                SetCurveOptions { delete_old_curve: true, ..Default::default() },
+                SetCurveOptions {
+                    delete_old_curve: true,
+                    ..Default::default()
+                },
                 &mut env,
                 [Some(new_ref), Some(old_ref)],
                 body,
@@ -2859,19 +3363,31 @@ mod tests {
         assert_ne!(new_ref.key, old_ref.key);
         let installed = b.edge(id).unwrap().curve.as_ref().unwrap();
         assert_eq!(installed.notify_key(), Some(new_ref.key));
-        assert_eq!(installed.evaluate_point(&k, interval.evaluate(0.37)).unwrap(), before);
-        assert!(uses.iter().all(|&eu| b.edgeuse(eu).unwrap().uv_trim_curve.is_none()));
+        assert_eq!(
+            installed
+                .evaluate_point(&k, interval.evaluate(0.37))
+                .unwrap(),
+            before
+        );
+        assert!(uses
+            .iter()
+            .all(|&eu| b.edgeuse(eu).unwrap().uv_trim_curve.is_none()));
         assert_eq!(attributes.users(marker).unwrap(), &[body.key]);
         let events = events.lock().unwrap();
-        let body_events: Vec<_> = events.iter().filter(|event| event.caller.type_code == BREP_TYPE).collect();
+        let body_events: Vec<_> = events
+            .iter()
+            .filter(|event| event.caller.type_code == BREP_TYPE)
+            .collect();
         assert_eq!(body_events.len(), 8);
         for event in body_events {
             assert_eq!(event.caller, body);
             assert_eq!(event.data[1], Some(body));
         }
-        assert!(events.iter().any(|event| event.caller == key_of(EntityRef::Edge(id))
-            && event.operation == NotifyOperation::ChangeGeometry
-            && event.data == [Some(new_ref), None, Some(old_ref)]));
+        assert!(events
+            .iter()
+            .any(|event| event.caller == key_of(EntityRef::Edge(id))
+                && event.operation == NotifyOperation::ChangeGeometry
+                && event.data == [Some(new_ref), None, Some(old_ref)]));
         assert!(!events.iter().any(|event| event.caller.key == legacy_key));
     }
 
@@ -2886,7 +3402,10 @@ mod tests {
             let context_address = core::ptr::from_ref(&kernel.context);
             let events = callbacks::install(&mut kernel.context);
             let source_key = |entity| match entity {
-                EntityRef::Edge(id) => ObjectRef { key: ObjectKey(100 + u64::from(id.index())), type_code: TYPE },
+                EntityRef::Edge(id) => ObjectRef {
+                    key: ObjectKey(100 + u64::from(id.index())),
+                    type_code: TYPE,
+                },
                 _ => panic!("unexpected entity"),
             };
             let result_key = |entity| {
@@ -2899,12 +3418,17 @@ mod tests {
             let result = result_key(EntityRef::Edge(id));
             let mut source_record = Topology::default();
             source_record.set_user_index1(71);
-            let mut records = crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
-                (original.key, source_record),
-                (result.key, Topology::default()),
-            ]));
+            let mut records =
+                crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
+                    (original.key, source_record),
+                    (result.key, Topology::default()),
+                ]));
             let mut attributes = AttributeStore::default();
-            let mut stores = NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &source_key };
+            let mut stores = NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &source_key,
+            };
             let mut state = NotifyState::from_kernel_stores(&mut stores);
             let error: Result<()> = with_mark_lock(&mut kernel, ALL_MARKS, |kernel, mark| {
                 let mark_value = kernel.context.current_mark(mark);
@@ -2916,11 +3440,27 @@ mod tests {
                         assert!(context.doing_boolean());
                         assert!(context.is_mark_locked(mark));
                         assert_eq!(context.current_mark(mark), mark_value);
-                        topo::notify(env.records, env.attributes, Some(context), NotifyOperation::Copy, original, Some(result), None, None)
+                        topo::notify(
+                            env.records,
+                            env.attributes,
+                            Some(context),
+                            NotifyOperation::Copy,
+                            original,
+                            Some(result),
+                            None,
+                            None,
+                        )
                     })?;
                     state.rekey(&result_key).with_env(kernel, |env| {
                         assert_eq!((env.key_of)(EntityRef::Edge(id)), result);
-                        crate::geom::object::notify(env.context.as_deref_mut(), NotifyOperation::PreEdit, result, None, None, None);
+                        crate::geom::object::notify(
+                            env.context.as_deref_mut(),
+                            NotifyOperation::PreEdit,
+                            result,
+                            None,
+                            None,
+                            None,
+                        );
                         Err(SolidError::sm_err(OP))
                     })
                 })
@@ -2960,8 +3500,16 @@ mod tests {
                 }
                 let mut records = crate::topology::topology::NotifyRecords::new();
                 let mut attributes = AttributeStore::default();
-                let key = |_| ObjectRef { key: ObjectKey(123), type_code: TYPE };
-                let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: external.map(|_| &mut context), key_of: &key };
+                let key = |_| ObjectRef {
+                    key: ObjectKey(123),
+                    type_code: TYPE,
+                };
+                let mut env = NotifyEnv {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    context: external.map(|_| &mut context),
+                    key_of: &key,
+                };
                 let mut state = NotifyState::from_env(&mut env);
                 let status: Result<()> = state.with_doing_boolean(&mut kernel, |kernel, state| {
                     assert!(kernel.context.doing_boolean());
@@ -2985,7 +3533,10 @@ mod tests {
                 assert_eq!(kernel.context.doing_boolean(), previous_kernel);
                 assert_eq!(context.doing_boolean(), external.unwrap_or(false));
                 assert!(kernel_events.lock().unwrap().is_empty());
-                assert_eq!(external_events.lock().unwrap().len(), if external.is_some() { 2 } else { 0 });
+                assert_eq!(
+                    external_events.lock().unwrap().len(),
+                    if external.is_some() { 2 } else { 0 }
+                );
                 callbacks::assert_installed(&kernel.context, &kernel_events);
                 callbacks::assert_installed(&context, &external_events);
             }
@@ -2996,40 +3547,80 @@ mod tests {
     fn insert_manifold_end_appends_the_new_vertexuses_in_native_order() {
         let mut b = Brep::new();
         let v = b.add_vertex(Point3::ZERO).unwrap();
-        let target = b.add_vertexuse_record(Vertexuse { vertex: Some(v), owner: VertexuseOwner::Loopuse(None), ..Vertexuse::default() }).unwrap();
+        let target = b
+            .add_vertexuse_record(Vertexuse {
+                vertex: Some(v),
+                owner: VertexuseOwner::Loopuse(None),
+                ..Vertexuse::default()
+            })
+            .unwrap();
         b.vertex_mut(v).unwrap().vertexuses.push(target);
         let edge = b.add_edge(v, v).unwrap();
         let mut uses = Vec::new();
         for _ in 0..4 {
             let vu = b.add_vertexuse_record(Vertexuse::default()).unwrap();
             let eu = b
-                .add_edgeuse_record(crate::topology::Edgeuse { edge: Some(edge), vertexuse: Some(vu), ..crate::topology::Edgeuse::default() })
+                .add_edgeuse_record(crate::topology::Edgeuse {
+                    edge: Some(edge),
+                    vertexuse: Some(vu),
+                    ..crate::topology::Edgeuse::default()
+                })
                 .unwrap();
             b.vertexuse_mut(vu).unwrap().owner = VertexuseOwner::Edgeuse(Some(eu));
             b.edge_mut(edge).unwrap().edgeuses.push(eu);
             uses.push(vu);
         }
         insert_manifold_edge_end(&mut b, edge, Some(target), true).unwrap();
-        assert_eq!(b.vertex(v).unwrap().vertexuses, vec![target, uses[0], uses[2]]);
+        assert_eq!(
+            b.vertex(v).unwrap().vertexuses,
+            vec![target, uses[0], uses[2]]
+        );
         assert_eq!(b.vertexuse(uses[0]).unwrap().vertex, Some(v));
         assert_eq!(b.vertexuse(uses[2]).unwrap().vertex, Some(v));
         insert_manifold_edge_end(&mut b, edge, Some(target), false).unwrap();
-        assert_eq!(b.vertex(v).unwrap().vertexuses, vec![target, uses[0], uses[2], uses[3], uses[1]]);
+        assert_eq!(
+            b.vertex(v).unwrap().vertexuses,
+            vec![target, uses[0], uses[2], uses[3], uses[1]]
+        );
     }
 
     /// A wire edge from (0,0,0) to (1,0,0) on a line B-spline: two shell edge uses and
     /// their vertex uses.
     fn wire() -> (Brep, EdgeId, [EdgeuseId; 2], [VertexId; 2]) {
         let mut b = Brep::new();
-        let r = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let s = b.add_shell_record(Shell { faces: Vec::new(), region: Some(r), ..Shell::default() }).unwrap();
+        let r = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let s = b
+            .add_shell_record(Shell {
+                faces: Vec::new(),
+                region: Some(r),
+                ..Shell::default()
+            })
+            .unwrap();
         let v: Vec<VertexId> = (0..2)
             .map(|i| {
-                b.add_vertex_record(Vertex { point: Vec3::new(f64::from(i), 0.0, 0.0), tolerance: 1e-5, vertexuses: Vec::new(), poly_vertex: None })
-                    .unwrap()
+                b.add_vertex_record(Vertex {
+                    point: Vec3::new(f64::from(i), 0.0, 0.0),
+                    tolerance: 1e-5,
+                    vertexuses: Vec::new(),
+                    poly_vertex: None,
+                })
+                .unwrap()
             })
             .collect();
-        let nl = NlCurve::new(vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let nl = NlCurve::new(
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let mut edge = Edge::new([v[0], v[1]]);
         edge.edgeuses = vec![EdgeuseId::from_index(0), EdgeuseId::from_index(1)];
         edge.interval = Extent1d::from_min_max(0.0, 1.0);
@@ -3042,14 +3633,23 @@ mod tests {
                     edge: Some(e),
                     owner: EdgeuseOwner::Shell(Some(s)),
                     vertexuse: Some(VertexuseId::from_index(i)),
-                    orientation: if i == 0 { OrientType::Same } else { OrientType::Opposite },
+                    orientation: if i == 0 {
+                        OrientType::Same
+                    } else {
+                        OrientType::Opposite
+                    },
                     ..crate::topology::Edgeuse::default()
                 })
                 .unwrap()
             })
             .collect();
         for i in 0..2 {
-            b.add_vertexuse_record(Vertexuse { vertex: Some(v[i]), owner: VertexuseOwner::Edgeuse(Some(eus[i])), ..Vertexuse::default() }).unwrap();
+            b.add_vertexuse_record(Vertexuse {
+                vertex: Some(v[i]),
+                owner: VertexuseOwner::Edgeuse(Some(eus[i])),
+                ..Vertexuse::default()
+            })
+            .unwrap();
         }
         (b, e, [eus[0], eus[1]], [v[0], v[1]])
     }
@@ -3111,14 +3711,28 @@ mod tests {
         let mut k = Kernel::default();
         k.fixes.edge_reversal_keeps_failed_edge = true;
         let (mut b, e, eus, _) = wire();
-        let hermite = crate::curve::hermite_curve::HermiteCurve::new(Vec3::ZERO, Vec3::X, Vec3::X, Vec3::Y, 3);
+        let hermite = crate::curve::hermite_curve::HermiteCurve::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::X,
+            Vec3::Y,
+            3,
+        );
         let mut curve = C::from(hermite);
         let old_ivl = b.edge(e).unwrap().interval;
         let expected = curve.reverse_parameterization(&k, &old_ivl).unwrap_err();
         b.edge_mut(e).unwrap().curve = Some(curve);
         for eu in eus {
             b.edgeuse_mut(eu).unwrap().uv_trim_curve = Some(C::from(BSplineCurve::from_nurb(
-                NlCurve::new(vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap(),
+                NlCurve::new(
+                    vec![
+                        CPoint::new(0.0, 0.0, 0.0, NOW),
+                        CPoint::new(1.0, 0.0, 0.0, NOW),
+                    ],
+                    1,
+                    vec![0.0, 0.0, 1.0, 1.0],
+                )
+                .unwrap(),
                 3,
                 false,
             )));
@@ -3133,7 +3747,14 @@ mod tests {
         // WR-260: upstream ignores the failed reversal's status.
         let k = Kernel::default();
         let (mut b, e, eus, _) = wire();
-        b.edge_mut(e).unwrap().curve = Some(C::from(crate::curve::hermite_curve::HermiteCurve::new(Vec3::ZERO, Vec3::X, Vec3::X, Vec3::Y, 3)));
+        b.edge_mut(e).unwrap().curve =
+            Some(C::from(crate::curve::hermite_curve::HermiteCurve::new(
+                Vec3::ZERO,
+                Vec3::X,
+                Vec3::X,
+                Vec3::Y,
+                3,
+            )));
         for &eu in &eus {
             b.edgeuse_mut(eu).unwrap().uv_trim_curve = b.edge(e).unwrap().curve.clone();
         }

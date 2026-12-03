@@ -97,7 +97,8 @@ use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::intersect::surface_drop_lib::p3::DropSolveContext;
 use crate::intersect::surface_tracer::{
-    flush_curve, trace_curve_base, NextPoint, SurfaceTrace, SurfaceTracer, TraceOutput, TracePoint, TracePointId, TracePointType,
+    flush_curve, trace_curve_base, NextPoint, SurfaceTrace, SurfaceTracer, TraceOutput, TracePoint,
+    TracePointId, TracePointType,
 };
 use crate::kernel::Kernel;
 use crate::math::{EFF_ZERO, EFF_ZERO_DEG, EFF_ZERO_SQ, EFF_ZERO_SQRT};
@@ -202,14 +203,29 @@ fn is_singularity(k: &Kernel, surface: &Surface, uv: Point2) -> Result<(bool, Su
 
 /// `LocalPointSolve(domain, SM_SO_NORMALIZE, point, guess, found, solution)`: the
 /// found flag and the solution's start parameters.
-fn surface_local_point_solve(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, point: Point3, guess: Point2) -> Result<(bool, Point2)> {
-    let r = surface.local_point_solve::<NoObject>(k, uv_domain, SolverOperation::Normalize, point, guess)?;
+fn surface_local_point_solve(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    point: Point3,
+    guess: Point2,
+) -> Result<(bool, Point2)> {
+    let r = surface.local_point_solve::<NoObject>(
+        k,
+        uv_domain,
+        SolverOperation::Normalize,
+        point,
+        guess,
+    )?;
     Ok((r.found, start_uv(&r.solution)))
 }
 
 /// The UV point of a surface solution's start parameters.
 fn start_uv(s: &Solution<NoObject>) -> Point2 {
-    Point2::new(s.start.parameters.first().copied().unwrap_or(0.0), s.start.parameters.get(1).copied().unwrap_or(0.0))
+    Point2::new(
+        s.start.parameters.first().copied().unwrap_or(0.0),
+        s.start.parameters.get(1).copied().unwrap_or(0.0),
+    )
 }
 
 /// `GlobalPointSolve(domain, op, point, tol, pdMaxDropDist, requested, sols)`: the
@@ -244,7 +260,11 @@ fn surface_global_point_solve(
 /// on it (a plane has none; the seam direction output is not read afterwards).
 fn is_on_seam(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Option<Vec<Point2>>> {
     match surface.kind() {
-        SurfaceKind::Plane(p) => Ok(if p.is_on_seam().0 { Some(Vec::new()) } else { None }),
+        SurfaceKind::Plane(p) => Ok(if p.is_on_seam().0 {
+            Some(Vec::new())
+        } else {
+            None
+        }),
 
         SurfaceKind::Cone(_)
         | SurfaceKind::Sphere(_)
@@ -267,27 +287,62 @@ fn is_on_seam(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Option<Vec<Po
 /// `CreateIsoParametricCurve(ctx, param, value, tol, curve)` (virtual, no domain):
 /// the B-spline, plane and surface of revolution overrides (none uses the tolerance);
 /// other kinds run `SmSurface::CreateIsoParametricCurve`.
-fn create_iso_parametric_curve(k: &Kernel, surface: &Surface, param: SurfParamType, value: f64, approx_tol: f64) -> Result<Curve> {
+fn create_iso_parametric_curve(
+    k: &Kernel,
+    surface: &Surface,
+    param: SurfParamType,
+    value: f64,
+    approx_tol: f64,
+) -> Result<Curve> {
     match surface.kind_with_nurb(k)? {
-        SurfaceKind::BSpline(b) => Ok(Curve::from(b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?.curve)),
+        SurfaceKind::BSpline(b) => Ok(Curve::from(
+            b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?
+                .curve,
+        )),
         SurfaceKind::ProceduralBlend(pb) => {
             let b = pb.net();
-            Ok(Curve::from(b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?.curve))
+            Ok(Curve::from(
+                b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?
+                    .curve,
+            ))
         }
         SurfaceKind::BallPatch(bp) => {
             let b = bp.net();
-            Ok(Curve::from(b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?.curve))
+            Ok(Curve::from(
+                b.create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?
+                    .curve,
+            ))
         }
         // (SmSurfOfExtrusion inherits the B-spline CreateIsoParametricCurve)
-        SurfaceKind::SurfOfExtrusion(s) => Ok(Curve::from(s.base().create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?.curve)),
-        SurfaceKind::Plane(p) => Ok(Curve::from(p.create_iso_parametric_curve(param, value, None, false)?.curve)),
-        SurfaceKind::Cone(s) => Ok(s.create_iso_parametric_curve(k, param, value, None, false)?.curve),
-        SurfaceKind::Sphere(s) => Ok(s.create_iso_parametric_curve(k, param, value, None, false)?.curve),
-        SurfaceKind::SurfOfRevolution(s) => Ok(s.create_iso_parametric_curve(k, param, value, None)?.curve),
-        SurfaceKind::Torus(s) => Ok(s.create_iso_parametric_curve(k, param, value, None, false)?.curve),
-        SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::OffsetSurface(_) | SurfaceKind::SrfInVolume(_) => {
+        SurfaceKind::SurfOfExtrusion(s) => Ok(Curve::from(
+            s.base()
+                .create_iso_parametric_curve(k, param, value, IsoCurveOptions::default())?
+                .curve,
+        )),
+        SurfaceKind::Plane(p) => Ok(Curve::from(
+            p.create_iso_parametric_curve(param, value, None, false)?
+                .curve,
+        )),
+        SurfaceKind::Cone(s) => Ok(s
+            .create_iso_parametric_curve(k, param, value, None, false)?
+            .curve),
+        SurfaceKind::Sphere(s) => Ok(s
+            .create_iso_parametric_curve(k, param, value, None, false)?
+            .curve),
+        SurfaceKind::SurfOfRevolution(s) => {
+            Ok(s.create_iso_parametric_curve(k, param, value, None)?.curve)
+        }
+        SurfaceKind::Torus(s) => Ok(s
+            .create_iso_parametric_curve(k, param, value, None, false)?
+            .curve),
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => {
             // the SmSurface body (SmOffsetSurface does not override it)
-            Ok(surface.create_iso_parametric_curve(k, param, value, approx_tol, None, false)?.curve)
+            Ok(surface
+                .create_iso_parametric_curve(k, param, value, approx_tol, None, false)?
+                .curve)
         }
     }
 }
@@ -316,12 +371,20 @@ fn drop_iso_curve(
     approx_tol: f64,
 ) -> Result<IsoDrop> {
     let r = surface.drop_iso_curve(k, uv_domain, curve, interval, start_uv, approx_tol)?;
-    Ok(IsoDrop { success: r.successful, max_dist: r.max_drop_to_surf, iso_curve: r.iso_uv_curve.map(Curve::from), deviation: r.max_approx_dev })
+    Ok(IsoDrop {
+        success: r.successful,
+        max_dist: r.max_drop_to_surf,
+        iso_curve: r.iso_uv_curve.map(Curve::from),
+        deviation: r.max_approx_dev,
+    })
 }
 
 /// A shorter-lived copy of the face solve context, for one drop.
 fn reborrow<'b, O: SolutionObject>(c: &'b mut DropSolveContext<'_, O>) -> DropSolveContext<'b, O> {
-    DropSolveContext { solver: &mut *c.solver, handle: c.handle }
+    DropSolveContext {
+        solver: &mut *c.solver,
+        handle: c.handle,
+    }
 }
 
 /// `DropCurve(ctx, domain, curve, interval, tol, maxDist, maxDev, uvCurves,
@@ -346,18 +409,41 @@ fn surface_drop_curve<O: SolutionObject>(
     // `smsurf_GetSurfaceCache` inside the drop hands back the face's cache of a
     // face-owned surface: the caller's solve context builds it
     let r = match context {
-        Some(context) => {
-            surface.drop_curve_with_context::<O>(k, uv_domain, curve, interval, approx_tol, keep_all, None, creating_uv_trim_curve, context)?
-        }
+        Some(context) => surface.drop_curve_with_context::<O>(
+            k,
+            uv_domain,
+            curve,
+            interval,
+            approx_tol,
+            keep_all,
+            None,
+            creating_uv_trim_curve,
+            context,
+        )?,
         // (without one, the start drop keeps its fast-drop solutions unclassified:
         // `DoTrace` leaves the cache's point testing off)
-        None => surface.drop_curve_face_tested::<O>(k, uv_domain, curve, interval, approx_tol, keep_all, None, creating_uv_trim_curve, None)?,
+        None => surface.drop_curve_face_tested::<O>(
+            k,
+            uv_domain,
+            curve,
+            interval,
+            approx_tol,
+            keep_all,
+            None,
+            creating_uv_trim_curve,
+            None,
+        )?,
     };
     Ok((r.max_drop_to_surf, r.max_approx_dev, r.uv_curves))
 }
 
 /// `IsClosed(domain, param)` (default arguments); a failure answers `false`.
-fn is_closed(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, param: SurfParamType) -> Result<bool> {
+fn is_closed(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    param: SurfParamType,
+) -> Result<bool> {
     Ok(ignored(surface.is_closed(k, uv_domain, param, None, false))?.is_some_and(|r| r.0))
 }
 
@@ -383,7 +469,14 @@ pub struct PointTest {
 /// # Errors
 ///
 /// Those of the surface evaluations.
-pub fn test_point(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, uv: Point2, point: Point3, approx_tol: f64) -> Result<PointTest> {
+pub fn test_point(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    uv: Point2,
+    point: Point3,
+    approx_tol: f64,
+) -> Result<PointTest> {
     // get Srf[pos normal]
     let clamped = uv_domain.clamp_point(uv);
     let (surf_pnt, du, dv) = surface.evaluate_1st_derivatives(k, clamped, true, true)?;
@@ -403,7 +496,11 @@ pub fn test_point(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, uv: Point
 
     // when 3dPt is within tol of the SurfaceNormal line
     Ok(if surf_norm_line_dist < approx_tol {
-        PointTest { good_point: true, surf_drop_dist: line_t, surf_norm_line_dist }
+        PointTest {
+            good_point: true,
+            surf_drop_dist: line_t,
+            surf_norm_line_dist,
+        }
     } else {
         PointTest::default()
     })
@@ -440,10 +537,18 @@ pub fn add_break(breaks: &mut Vec<f64>, new_break: f64) {
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the evaluations.
-pub fn is_grazing_intersection(k: &Kernel, curve1: &Curve, param1: f64, curve2: &Curve, param2: f64) -> Result<bool> {
+pub fn is_grazing_intersection(
+    k: &Kernel,
+    curve1: &Curve,
+    param1: f64,
+    curve2: &Curve,
+    param2: f64,
+) -> Result<bool> {
     // Method: check tangents.  If parallel, then it's a graze.
     let tangent = |c: &Curve, t: f64| -> Result<Vec3> {
-        Ok(ignored(c.evaluate(k, t, 1, false, true))?.and_then(|pv| pv.get(1).copied()).unwrap_or(Vec3::ZERO))
+        Ok(ignored(c.evaluate(k, t, 1, false, true))?
+            .and_then(|pv| pv.get(1).copied())
+            .unwrap_or(Vec3::ZERO))
     };
     let t1 = tangent(curve1, param1)?;
     let t2 = tangent(curve2, param2)?;
@@ -482,7 +587,13 @@ impl<'s> SurfaceDropCurve<'s> {
     /// # Errors
     ///
     /// Those of [`SurfaceTracer::new`].
-    pub fn new(k: &Kernel, surface: &'s Surface, uv_domain: &Extent2d, curve: &'s Curve, interval: &Extent1d) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        surface: &'s Surface,
+        uv_domain: &Extent2d,
+        curve: &'s Curve,
+        interval: &Extent1d,
+    ) -> Result<Self> {
         Ok(Self {
             base: SurfaceTracer::new(k, surface, uv_domain)?,
             curve,
@@ -539,7 +650,13 @@ impl<'s> SurfaceDropCurve<'s> {
     /// `SM_ERR` when no surface normal is found, when the dropped tangent vanishes
     /// without `prev`, or for a singular point off the natural domain boundary;
     /// those of the evaluations, the vector drop and the point solve.
-    pub fn compute_point_values_with_prev(&self, k: &Kernel, uv: Point2, pnt: &mut TracePoint, prev: Option<&mut TracePoint>) -> Result<()> {
+    pub fn compute_point_values_with_prev(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        pnt: &mut TracePoint,
+        prev: Option<&mut TracePoint>,
+    ) -> Result<()> {
         let surface = self.base.surface;
 
         // get Curve(crCurrPnt.CurveParam) position and tangent
@@ -549,7 +666,11 @@ impl<'s> SurfaceDropCurve<'s> {
         // when curveToDrop tangent is degenerate
         if at(&pv, 1).length_squared() < EFF_ZERO_SQ {
             // move param a small step into the interval
-            let param = if left { pnt.curve_parameter + EFF_ZERO_SQRT } else { pnt.curve_parameter - EFF_ZERO_SQRT };
+            let param = if left {
+                pnt.curve_parameter + EFF_ZERO_SQRT
+            } else {
+                pnt.curve_parameter - EFF_ZERO_SQRT
+            };
 
             // get Curve position and tangent for the moved param value
             pv = self.curve.evaluate(k, param, 1, left, true)?;
@@ -564,7 +685,12 @@ impl<'s> SurfaceDropCurve<'s> {
             non_zero_tangents: true,
         };
         let eval = surface.evaluate(k, uv, 1, 1, flags)?;
-        let ev = |i: usize, j: usize| eval.get(i).and_then(|r| r.get(j)).copied().unwrap_or(Vec3::ZERO);
+        let ev = |i: usize, j: usize| {
+            eval.get(i)
+                .and_then(|r| r.get(j))
+                .copied()
+                .unwrap_or(Vec3::ZERO)
+        };
 
         // output SurfacePoint position and tangent
         pnt.surface[0][0] = ev(0, 0);
@@ -625,8 +751,16 @@ impl<'s> SurfaceDropCurve<'s> {
             // to set the curveUVPoint appropriately for a isoparam 1st step.
             let size = pnt.curve_3d[1].length();
             let step_point = pnt.curve_3d[0] + 0.0001 / size * pnt.curve_3d[1];
-            let sols =
-                surface_global_point_solve(k, surface, &domain, SolverOperation::Minimize, step_point, 0.001, None, SolutionRequested::Single)?;
+            let sols = surface_global_point_solve(
+                k,
+                surface,
+                &domain,
+                SolverOperation::Minimize,
+                step_point,
+                0.001,
+                None,
+                SolutionRequested::Single,
+            )?;
             // when drop point was not found - just use current crUVPoint value
             let drop_uv = sols.first().copied().unwrap_or(uv);
 
@@ -676,9 +810,20 @@ impl<'s> SurfaceDropCurve<'s> {
         }
 
         // locals - knot indices of CurveToDrop knot interval containing CurrPnt.parameter
-        let knots = self.curve_knot_vector.as_ref().ok_or(SolidError::null_pointer(OP_STEP))?;
-        let knot = |i: usize| -> Result<f64> { knots.get(i).copied().ok_or(SolidError::invalid_input(OP_STEP, "knot index")) };
-        let last = knots.len().checked_sub(1).ok_or(SolidError::invalid_input(OP_STEP, "empty knot vector"))?;
+        let knots = self
+            .curve_knot_vector
+            .as_ref()
+            .ok_or(SolidError::null_pointer(OP_STEP))?;
+        let knot = |i: usize| -> Result<f64> {
+            knots
+                .get(i)
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_STEP, "knot index"))
+        };
+        let last = knots
+            .len()
+            .checked_sub(1)
+            .ok_or(SolidError::invalid_input(OP_STEP, "empty knot vector"))?;
         let mut l_min = 0usize;
         let mut l_max = last;
 
@@ -694,7 +839,11 @@ impl<'s> SurfaceDropCurve<'s> {
 
         // get CurveToDrop params for KnotIvl containing CurrPnt.param - clip to m_vWorkingInterval
         let d_min = knot(l_min)?;
-        let d_max = if knot(l_max)? > self.working_interval.max() { self.working_interval.max() } else { knot(l_max)? };
+        let d_max = if knot(l_max)? > self.working_interval.max() {
+            self.working_interval.max()
+        } else {
+            knot(l_max)?
+        };
 
         // If we hit the end of the span
         if fabs(d_max - last_t) < EFF_ZERO_SQRT {
@@ -719,7 +868,11 @@ impl<'s> SurfaceDropCurve<'s> {
         // If we made it to here then the last point was in the middle of
         // a span and the step size does not take it past the end of the
         // span.
-        Ok(if old_step_size > EFF_ZERO { old_step_size } else { d_max - last_t })
+        Ok(if old_step_size > EFF_ZERO {
+            old_step_size
+        } else {
+            d_max - last_t
+        })
     }
 
     /// `SmSurfaceDropCurve::FindInteriorCurves`: when no UV curve was found yet,
@@ -735,7 +888,12 @@ impl<'s> SurfaceDropCurve<'s> {
 
     /// [`SurfaceDropCurve::interior_curves`] whose drop runs under the caller's face
     /// solve context.
-    fn interior_curves_in<O: SolutionObject>(&mut self, k: &Kernel, out: &mut TraceOutput, context: Option<DropSolveContext<'_, O>>) -> Result<()> {
+    fn interior_curves_in<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        out: &mut TraceOutput,
+        context: Option<DropSolveContext<'_, O>>,
+    ) -> Result<()> {
         if !out.uv_curves.is_empty() {
             return Ok(());
         }
@@ -773,7 +931,12 @@ impl<'s> SurfaceDropCurve<'s> {
     /// # Errors
     ///
     /// Those of the evaluations and the point solves.
-    pub fn drop_local_point_solve(&self, k: &Kernel, guess: Point2, next: &mut TracePoint) -> Result<Option<Point2>> {
+    pub fn drop_local_point_solve(
+        &self,
+        k: &Kernel,
+        guess: Point2,
+        next: &mut TracePoint,
+    ) -> Result<Option<Point2>> {
         let surface = self.base.surface;
         let domain = self.working_uv_domain;
 
@@ -781,11 +944,21 @@ impl<'s> SurfaceDropCurve<'s> {
         let curr_pnt = self.curve.evaluate_point(k, next.curve_parameter)?;
 
         // Pass the Drop 3dPnt to Surface call along
-        let (found_answer, mut solution) = surface_local_point_solve(k, surface, &domain, curr_pnt, guess)?;
+        let (found_answer, mut solution) =
+            surface_local_point_solve(k, surface, &domain, curr_pnt, guess)?;
 
         // when Local DropPoint to Surface fails - try global DropPoint to Surface
         if !found_answer {
-            let sols = surface_global_point_solve(k, surface, &domain, SolverOperation::Minimize, curr_pnt, EFF_ZERO, None, SolutionRequested::All)?;
+            let sols = surface_global_point_solve(
+                k,
+                surface,
+                &domain,
+                SolverOperation::Minimize,
+                curr_pnt,
+                EFF_ZERO,
+                None,
+                SolutionRequested::All,
+            )?;
 
             // Take closest answer in parameter space to our original estimate
             let mut small_diff = 0.0;
@@ -806,17 +979,28 @@ impl<'s> SurfaceDropCurve<'s> {
         next.curve_uv[0] = found_pt;
 
         // if SolPoint skipped across surface seam in U dir - report no good sol found
-        if fabs(diff.x) > domain.x_length() / 4.0 && is_closed(k, surface, &domain, SurfParamType::U)? {
+        if fabs(diff.x) > domain.x_length() / 4.0
+            && is_closed(k, surface, &domain, SurfParamType::U)?
+        {
             return Ok(None);
         }
 
         // if SolPoint skipped across surface seam in V dir - report no good sol found
-        if fabs(diff.y) > domain.y_length() / 4.0 && is_closed(k, surface, &domain, SurfParamType::V)? {
+        if fabs(diff.y) > domain.y_length() / 4.0
+            && is_closed(k, surface, &domain, SurfParamType::V)?
+        {
             return Ok(None);
         }
 
         // Found Point is good when dist between test pt and SurfNormal line starting at SurfPnt is less than ApproxTol
-        let t = test_point(k, surface, &domain, found_pt, curr_pnt, self.base.approx_tol_3d)?;
+        let t = test_point(
+            k,
+            surface,
+            &domain,
+            found_pt,
+            curr_pnt,
+            self.base.approx_tol_3d,
+        )?;
         next.surf_drop_dist = t.surf_drop_dist;
         next.surf_norm_line_dist = t.surf_norm_line_dist;
 
@@ -840,7 +1024,12 @@ impl<'s> SurfaceDropCurve<'s> {
     /// start at a singularity cannot be recovered; those of the curve and surface
     /// queries, intersections, drops and point solves.
     #[allow(clippy::too_many_lines)] // one upstream function
-    pub fn boundary_start_points<O: SolutionObject>(&mut self, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()> {
+    pub fn boundary_start_points<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        cache: &mut SurfaceCache<O>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         let surface = self.base.surface;
         let curve = self.curve;
         let uv_domain = self.base.uv_domain;
@@ -869,7 +1058,11 @@ impl<'s> SurfaceDropCurve<'s> {
 
         // select tolerance - from curve length or as given when Curve is on Surface
         let size = curve.approximate_length(k, &interval, 5, false)?.0;
-        let cci_tol = if self.curve_is_on_surface { approx_tol } else { size / 100.0 };
+        let cci_tol = if self.curve_is_on_surface {
+            approx_tol
+        } else {
+            size / 100.0
+        };
 
         // Add TargetSurface natural boundary curves to sIsoCurves array
         let iso = cache.iso_boundary_curves(k, &uv_domain, cci_tol / 3.0)?;
@@ -881,7 +1074,13 @@ impl<'s> SurfaceDropCurve<'s> {
         for ii in 1..u_conts.len().saturating_sub(1) {
             if is_c0(&u_conts, ii)? {
                 let value = index(&u_knots, ii)?;
-                iso_curves.push(create_iso_parametric_curve(k, surface, SurfParamType::U, value, cci_tol / 3.0)?);
+                iso_curves.push(create_iso_parametric_curve(
+                    k,
+                    surface,
+                    SurfParamType::U,
+                    value,
+                    cci_tol / 3.0,
+                )?);
             }
         }
 
@@ -891,7 +1090,13 @@ impl<'s> SurfaceDropCurve<'s> {
         for ii in 1..v_conts.len().saturating_sub(1) {
             if is_c0(&v_conts, ii)? {
                 let value = index(&v_knots, ii)?;
-                iso_curves.push(create_iso_parametric_curve(k, surface, SurfParamType::V, value, cci_tol / 3.0)?);
+                iso_curves.push(create_iso_parametric_curve(
+                    k,
+                    surface,
+                    SurfParamType::V,
+                    value,
+                    cci_tol / 3.0,
+                )?);
             }
         }
 
@@ -899,10 +1104,20 @@ impl<'s> SurfaceDropCurve<'s> {
         for (ii, iso_curve) in iso_curves.iter().enumerate() {
             // when boundary curve is degenerate - intersect with point
             if ignored(iso_curve.is_degenerate(k, EFF_ZERO, None))? == Some(true) {
-                let pole = ignored(iso_curve.evaluate_point(k, iso_curve.natural_interval().min()))?.unwrap_or(Vec3::ZERO);
+                let pole =
+                    ignored(iso_curve.evaluate_point(k, iso_curve.natural_interval().min()))?
+                        .unwrap_or(Vec3::ZERO);
 
                 // DropPoint with SM_SO_INTERSECT avoids an actual drop from off the curve.
-                let dropped = curve.drop_point(k, &interval, pole, None, cci_tol, None, SolverOperation::Intersect)?;
+                let dropped = curve.drop_point(
+                    k,
+                    &interval,
+                    pole,
+                    None,
+                    cci_tol,
+                    None,
+                    SolverOperation::Intersect,
+                )?;
                 if dropped.success {
                     add_break(&mut breaks, dropped.parameter);
                 }
@@ -926,22 +1141,45 @@ impl<'s> SurfaceDropCurve<'s> {
                 let uv_min = uv_domain.min();
                 let uv_max = uv_domain.max();
                 let ends = match ii {
-                    0 => Some((Point2::new(uv_min.x, uv_min.y), Point2::new(uv_min.x, uv_max.y))),
-                    1 => Some((Point2::new(uv_min.x, uv_min.y), Point2::new(uv_max.x, uv_min.y))),
-                    2 => Some((Point2::new(uv_max.x, uv_max.y), Point2::new(uv_max.x, uv_min.y))),
-                    3 => Some((Point2::new(uv_max.x, uv_max.y), Point2::new(uv_min.x, uv_max.y))),
+                    0 => Some((
+                        Point2::new(uv_min.x, uv_min.y),
+                        Point2::new(uv_min.x, uv_max.y),
+                    )),
+                    1 => Some((
+                        Point2::new(uv_min.x, uv_min.y),
+                        Point2::new(uv_max.x, uv_min.y),
+                    )),
+                    2 => Some((
+                        Point2::new(uv_max.x, uv_max.y),
+                        Point2::new(uv_max.x, uv_min.y),
+                    )),
+                    3 => Some((
+                        Point2::new(uv_max.x, uv_max.y),
+                        Point2::new(uv_min.x, uv_max.y),
+                    )),
                     _ => None,
                 };
                 let Some((pt0, pt1)) = ends else {
                     continue;
                 };
-                let uv_line = match Line::create_line_segment(2, Point3::new(pt0.x, pt0.y, 0.0), Point3::new(pt1.x, pt1.y, 0.0), None) {
+                let uv_line = match Line::create_line_segment(
+                    2,
+                    Point3::new(pt0.x, pt0.y, 0.0),
+                    Point3::new(pt1.x, pt1.y, 0.0),
+                    None,
+                ) {
                     Ok(l) => l,
                     Err(e) if e.is_unported_or_cancelled() => return Err(e),
                     Err(_) => continue,
                 };
 
-                let srf_crv = Curve::from(CrvOnSurf::new(k, Curve::from(uv_line), surface.clone_for_evaluation()?, Some(uv_domain), 0)?);
+                let srf_crv = Curve::from(CrvOnSurf::new(
+                    k,
+                    Curve::from(uv_line),
+                    surface.clone_for_evaluation()?,
+                    Some(uv_domain),
+                    0,
+                )?);
 
                 // (no solution keeps the extinct SmCrvOnSurf as its object)
                 curve.global_curve_solve::<NoObject>(
@@ -968,7 +1206,9 @@ impl<'s> SurfaceDropCurve<'s> {
                     } else {
                         // when coincident solution is not connected to interval endPoint
                         let end0 = sol.end.param(0)?;
-                        if fabs(end0 - interval.min()) > EFF_ZERO_SQRT / 100.0 && fabs(end0 - interval.max()) > EFF_ZERO_SQRT / 100.0 {
+                        if fabs(end0 - interval.min()) > EFF_ZERO_SQRT / 100.0
+                            && fabs(end0 - interval.max()) > EFF_ZERO_SQRT / 100.0
+                        {
                             // GWC: always Add Range Solution endPoints
                             add_break(&mut breaks, end0);
                         }
@@ -985,7 +1225,9 @@ impl<'s> SurfaceDropCurve<'s> {
                 }
 
                 // Skip grazing intersections.  [Reg_091216_S]
-                if !skip && is_grazing_intersection(k, curve, start0, iso_curve, sol.start.param(1)?)? {
+                if !skip
+                    && is_grazing_intersection(k, curve, start0, iso_curve, sol.start.param(1)?)?
+                {
                     skip = true;
                 }
 
@@ -1140,7 +1382,11 @@ impl<'s> SurfaceDropCurve<'s> {
                         max_drop_dist,
                         SolutionRequested::All,
                     )?;
-                    let pick = if tmp.len() > jj { tmp.get(jj).copied() } else { tmp.first().copied() };
+                    let pick = if tmp.len() > jj {
+                        tmp.get(jj).copied()
+                    } else {
+                        tmp.first().copied()
+                    };
                     let Some(p) = pick else {
                         // we failed to resolve singularity problem
                         return Err(SolidError::sm_err(OP_BOUNDARY));
@@ -1155,7 +1401,8 @@ impl<'s> SurfaceDropCurve<'s> {
 
                 // see if working curve interval drops to Surface isoParameterCurve with the same parameterization
                 uv = surface.snap_to_knots(k, uv, EFF_ZERO_SQRT / 100.0)?;
-                let drop = match drop_iso_curve(k, surface, &uv_domain, curve, &ivl, uv, approx_tol) {
+                let drop = match drop_iso_curve(k, surface, &uv_domain, curve, &ivl, uv, approx_tol)
+                {
                     Ok(d) => d,
                     Err(e) if e.is_unported_or_cancelled() => return Err(e),
                     Err(_) => {
@@ -1178,7 +1425,8 @@ impl<'s> SurfaceDropCurve<'s> {
                         kk += 1;
 
                         // see if extended interval drops to Surface isoParameterCurve
-                        let drop2 = drop_iso_curve(k, surface, &uv_domain, curve, &ivl2, uv, approx_tol)?;
+                        let drop2 =
+                            drop_iso_curve(k, surface, &uv_domain, curve, &ivl2, uv, approx_tol)?;
                         // if it does replace old line with new and continue
                         if drop2.success {
                             iso_curve = drop2.iso_curve;
@@ -1198,15 +1446,24 @@ impl<'s> SurfaceDropCurve<'s> {
                     // If there are more solutions to check, see if they're contained in this iso curve
                     if solutions.len() > jj + 1 {
                         let iso_ivl = iso_curve.natural_interval();
-                        let curve_start = ignored(iso_curve.evaluate_point(k, iso_ivl.min()))?.unwrap_or(Vec3::ZERO);
-                        let curve_end = ignored(iso_curve.evaluate_point(k, iso_ivl.max()))?.unwrap_or(Vec3::ZERO);
-                        let iso_u_ivl = Extent1d::from_min_max(min2(curve_start.x, curve_end.x), max2(curve_start.x, curve_end.x));
-                        let iso_v_ivl = Extent1d::from_min_max(min2(curve_start.y, curve_end.y), max2(curve_start.y, curve_end.y));
+                        let curve_start = ignored(iso_curve.evaluate_point(k, iso_ivl.min()))?
+                            .unwrap_or(Vec3::ZERO);
+                        let curve_end = ignored(iso_curve.evaluate_point(k, iso_ivl.max()))?
+                            .unwrap_or(Vec3::ZERO);
+                        let iso_u_ivl = Extent1d::from_min_max(
+                            min2(curve_start.x, curve_end.x),
+                            max2(curve_start.x, curve_end.x),
+                        );
+                        let iso_v_ivl = Extent1d::from_min_max(
+                            min2(curve_start.y, curve_end.y),
+                            max2(curve_start.y, curve_end.y),
+                        );
                         // An iso curve along the seam (its middle on it) has a twin, the
                         // seam's UV line on the other side: a separate UV curve, from which
                         // callers choose the side of an edge use, so its start is traced too
                         let mid = iso_curve.evaluate_point(k, iso_ivl.evaluate(0.5))?;
-                        let along_seam = is_on_seam(k, surface, Point2::new(mid.x, mid.y))?.is_some();
+                        let along_seam =
+                            is_on_seam(k, surface, Point2::new(mid.x, mid.y))?.is_some();
 
                         // Remove other solutions that are on this curve
                         let mut kk = jj + 1;
@@ -1218,9 +1475,17 @@ impl<'s> SurfaceDropCurve<'s> {
                             // image across the seam does, the same point of the curve, whose
                             // iso curve would be this one again: upstream traces it a
                             // second time)
-                            let on_iso = |uv: Point2| iso_u_ivl.contains_value(uv.x, 0.0) && iso_v_ivl.contains_value(uv.y, 0.0);
-                            let across = if on_iso(next) || along_seam { None } else { is_on_seam(k, surface, next)? };
-                            if on_iso(next) || across.is_some_and(|uvs| uvs.into_iter().any(on_iso)) {
+                            let on_iso = |uv: Point2| {
+                                iso_u_ivl.contains_value(uv.x, 0.0)
+                                    && iso_v_ivl.contains_value(uv.y, 0.0)
+                            };
+                            let across = if on_iso(next) || along_seam {
+                                None
+                            } else {
+                                is_on_seam(k, surface, next)?
+                            };
+                            if on_iso(next) || across.is_some_and(|uvs| uvs.into_iter().any(on_iso))
+                            {
                                 solutions.remove(kk);
                             } else {
                                 kk += 1;
@@ -1317,13 +1582,19 @@ impl<'s> SurfaceDropCurve<'s> {
 
                             // Jump the UV point across the seams as necessary
                             let uv_next_near_start = index2(&next_start_solutions, 0)?;
-                            if check_u_seam && surf_u_closed && fabs(uv.x - uv_next_near_start.x) > 0.5 * domain_size.x {
+                            if check_u_seam
+                                && surf_u_closed
+                                && fabs(uv.x - uv_next_near_start.x) > 0.5 * domain_size.x
+                            {
                                 if let Some(new_uvs) = is_on_seam(k, surface, uv)? {
                                     uv = index2(&new_uvs, 0)?;
                                 }
                             }
 
-                            if check_v_seam && surf_v_closed && fabs(uv.y - uv_next_near_start.y) > 0.5 * domain_size.y {
+                            if check_v_seam
+                                && surf_v_closed
+                                && fabs(uv.y - uv_next_near_start.y) > 0.5 * domain_size.y
+                            {
                                 if let Some(new_uvs) = is_on_seam(k, surface, uv)? {
                                     uv = index2(&new_uvs, 0)?;
                                 }
@@ -1361,7 +1632,10 @@ impl<'s> SurfaceDropCurve<'s> {
 
                 // skip segments whose NearStartPoint don't drop into the surface or
                 // whose StartPoint and NearStartPoint drop to the same point.
-                if near_start_solutions.is_empty() || (self.working_uv_domain.x_length() < EFF_ZERO && self.working_uv_domain.y_length() < EFF_ZERO) {
+                if near_start_solutions.is_empty()
+                    || (self.working_uv_domain.x_length() < EFF_ZERO
+                        && self.working_uv_domain.y_length() < EFF_ZERO)
+                {
                     jj += 1;
                     continue;
                 }
@@ -1436,7 +1710,13 @@ impl<'s> SurfaceDropCurve<'s> {
         let active = self.base.start_points.clone();
         for tsp in active {
             self.base.curve_trace_direction = 1.0;
-            self.trace_curve_2_in(k, tsp, &mut out, Some(cache), context.as_mut().map(reborrow))?;
+            self.trace_curve_2_in(
+                k,
+                tsp,
+                &mut out,
+                Some(cache),
+                context.as_mut().map(reborrow),
+            )?;
         }
 
         // trace dropCurve segments that don't start on a BreakPoint
@@ -1454,7 +1734,12 @@ impl<'s> SurfaceDropCurve<'s> {
     ///
     /// `SM_ERR_NULL_POINTER` without breaks; `InvalidInput` for an unknown `start`;
     /// those of the domain intersection and the flush.
-    pub fn trace_curve_2(&mut self, k: &Kernel, start: TracePointId, out: &mut TraceOutput) -> Result<()> {
+    pub fn trace_curve_2(
+        &mut self,
+        k: &Kernel,
+        start: TracePointId,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         self.trace_curve_2_in::<NoObject>(k, start, out, None, None)
     }
 
@@ -1470,7 +1755,10 @@ impl<'s> SurfaceDropCurve<'s> {
         mut context: Option<DropSolveContext<'_, O>>,
     ) -> Result<()> {
         self.base.curve_points.push(start);
-        let breaks = self.curve_breaks.clone().ok_or(SolidError::null_pointer(OP_TRACE2))?;
+        let breaks = self
+            .curve_breaks
+            .clone()
+            .ok_or(SolidError::null_pointer(OP_TRACE2))?;
         let surface = self.base.surface;
 
         // If there are curve breaks - replace dMaxT with first break after dMinT.
@@ -1485,14 +1773,27 @@ impl<'s> SurfaceDropCurve<'s> {
 
             // let WorkingDomain = Surface G1 continuous SubDomain that contains the StartPoint
             self.working_uv_domain = match cache {
-                Some(cache) => {
-                    surface.domain_with_continuity_from_cache(k, ContinuityType::G1, start_pnt.curve_uv[0], start_pnt.curve_uv[1], cache)?
-                }
-                None => surface.domain_with_continuity(k, ContinuityType::G1, start_pnt.curve_uv[0], start_pnt.curve_uv[1])?,
+                Some(cache) => surface.domain_with_continuity_from_cache(
+                    k,
+                    ContinuityType::G1,
+                    start_pnt.curve_uv[0],
+                    start_pnt.curve_uv[1],
+                    cache,
+                )?,
+                None => surface.domain_with_continuity(
+                    k,
+                    ContinuityType::G1,
+                    start_pnt.curve_uv[0],
+                    start_pnt.curve_uv[1],
+                )?,
             };
 
             // exit case - working domain does not overlap the domain of interest
-            if self.base.uv_domain.are_disjoint(&self.working_uv_domain, 0.0) {
+            if self
+                .base
+                .uv_domain
+                .are_disjoint(&self.working_uv_domain, 0.0)
+            {
                 return Ok(());
             }
 
@@ -1524,8 +1825,10 @@ impl<'s> SurfaceDropCurve<'s> {
                 // Look for seam case: remove one of the two seam curves.
                 if uv_curves.len() == 2 {
                     // Seam case let's find the one that starts closest to rStartPoint.
-                    let start_of =
-                        |c: &Curve| -> Result<Point3> { Ok(ignored(c.evaluate_point(k, c.natural_interval().min()))?.unwrap_or(Vec3::ZERO)) };
+                    let start_of = |c: &Curve| -> Result<Point3> {
+                        Ok(ignored(c.evaluate_point(k, c.natural_interval().min()))?
+                            .unwrap_or(Vec3::ZERO))
+                    };
                     let pnt1 = start_of(index_curve(&uv_curves, 0)?)?;
                     let pnt2 = start_of(index_curve(&uv_curves, 1)?)?;
                     let start_uv = Vec3::from(start_pnt.curve_uv[0]);
@@ -1584,12 +1887,20 @@ impl<'s> SurfaceDropCurve<'s> {
     ///
     /// `InvalidInput` for an unknown `curr`; those of the point solve, the evaluation,
     /// `AngleBetween` and the span deviation.
-    pub fn next_point(&mut self, k: &Kernel, curr: TracePointId, step_size: f64, next: &mut TracePoint) -> Result<NextPoint> {
+    pub fn next_point(
+        &mut self,
+        k: &Kernel,
+        curr: TracePointId,
+        step_size: f64,
+        next: &mut TracePoint,
+    ) -> Result<NextPoint> {
         let mut out = NextPoint::default();
         let mut cp = *self.base.point(curr)?;
 
         // exit case: if end of a trace sequence is on a singularity - then stop
-        if cp.point_type == TracePointType::Singularity && self.base.curve_points.first() != Some(&curr) {
+        if cp.point_type == TracePointType::Singularity
+            && self.base.curve_points.first() != Some(&curr)
+        {
             out.clipped = true;
             out.boundary_hit = true;
             out.found_good_point = false;
@@ -1713,7 +2024,11 @@ impl<'s> SurfaceDropCurve<'s> {
         }
 
         // bad case: NextPnt.UVPnt doubles back on line(TracePnt.UVPnt, TracePnt.UVTan)
-        let line_param = line_closest_point(Vec3::from(cp.curve_uv[0]), Vec3::from(cp.curve_uv[1]), Vec3::from(next.curve_uv[0]));
+        let line_param = line_closest_point(
+            Vec3::from(cp.curve_uv[0]),
+            Vec3::from(cp.curve_uv[1]),
+            Vec3::from(next.curve_uv[0]),
+        );
         if line_param < 0.0 {
             out.found_good_point = false;
             return Ok(out);
@@ -1742,10 +2057,22 @@ impl<'s> SurfaceDropCurve<'s> {
     /// # Errors
     ///
     /// Those of the surface evaluations and of the point solve.
-    pub fn span_deviation(&self, k: &Kernel, curr: &TracePoint, next: &TracePoint, step_size: f64) -> Result<(Option<f64>, bool)> {
+    pub fn span_deviation(
+        &self,
+        k: &Kernel,
+        curr: &TracePoint,
+        next: &TracePoint,
+        step_size: f64,
+    ) -> Result<(Option<f64>, bool)> {
         // Create two parameter space Hermite curves and test some points
         // on the curves as projected into 3d by their corresponding surfaces.
-        let hermite_uv = HermiteCurve::from_2d(curr.curve_uv[0], curr.curve_uv[1] * step_size, next.curve_uv[0], next.curve_uv[1] * step_size, 3);
+        let hermite_uv = HermiteCurve::from_2d(
+            curr.curve_uv[0],
+            curr.curve_uv[1] * step_size,
+            next.curve_uv[0],
+            next.curve_uv[1] * step_size,
+            3,
+        );
 
         let surface = self.base.surface;
         let mut max_dist = 0.0;
@@ -1787,29 +2114,39 @@ fn at(pv: &[Vec3], i: usize) -> Vec3 {
 
 /// `a[i]`, `InvalidInput` out of range.
 fn index(a: &[f64], i: usize) -> Result<f64> {
-    a.get(i).copied().ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))
+    a.get(i)
+        .copied()
+        .ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))
 }
 
 /// `a[i] = v`, `InvalidInput` out of range.
 fn set_index(a: &mut [f64], i: usize, v: f64) -> Result<()> {
-    let slot = a.get_mut(i).ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))?;
+    let slot = a
+        .get_mut(i)
+        .ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))?;
     *slot = v;
     Ok(())
 }
 
 /// `a[i]` of UV points, `InvalidInput` out of range.
 fn index2(a: &[Point2], i: usize) -> Result<Point2> {
-    a.get(i).copied().ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))
+    a.get(i)
+        .copied()
+        .ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))
 }
 
 /// `a[i]` of curves, `InvalidInput` out of range.
 fn index_curve(a: &[Curve], i: usize) -> Result<&Curve> {
-    a.get(i).ok_or(SolidError::invalid_input(OP_TRACE2, "index out of range"))
+    a.get(i)
+        .ok_or(SolidError::invalid_input(OP_TRACE2, "index out of range"))
 }
 
 /// `conts[i] <= SM_CT_C0`.
 fn is_c0(conts: &[ContinuityType], i: usize) -> Result<bool> {
-    let c = conts.get(i).copied().ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))?;
+    let c = conts
+        .get(i)
+        .copied()
+        .ok_or(SolidError::invalid_input(OP_BOUNDARY, "index out of range"))?;
     Ok(c as i32 <= ContinuityType::C0 as i32)
 }
 
@@ -1837,7 +2174,13 @@ impl<'s> SurfaceTrace<'s> for SurfaceDropCurve<'s> {
         self.compute_point_values_with_prev(k, uv, pnt, prev_copy.as_mut())
     }
 
-    fn local_point_solve(&self, k: &Kernel, _curr: &TracePoint, guess: Point2, next: &mut TracePoint) -> Result<Option<Point2>> {
+    fn local_point_solve(
+        &self,
+        k: &Kernel,
+        _curr: &TracePoint,
+        guess: Point2,
+        next: &mut TracePoint,
+    ) -> Result<Option<Point2>> {
         self.drop_local_point_solve(k, guess, next)
     }
 
@@ -1851,11 +2194,23 @@ impl<'s> SurfaceTrace<'s> for SurfaceDropCurve<'s> {
         Ok(false)
     }
 
-    fn compute_next_point(&mut self, k: &Kernel, curr: TracePointId, step_size: f64, next: &mut TracePoint) -> Result<NextPoint> {
+    fn compute_next_point(
+        &mut self,
+        k: &Kernel,
+        curr: TracePointId,
+        step_size: f64,
+        next: &mut TracePoint,
+    ) -> Result<NextPoint> {
         self.next_point(k, curr, step_size, next)
     }
 
-    fn compute_span_deviation(&mut self, k: &Kernel, curr: &TracePoint, next: &TracePoint, step_size: f64) -> Result<(Option<f64>, bool)> {
+    fn compute_span_deviation(
+        &mut self,
+        k: &Kernel,
+        curr: &TracePoint,
+        next: &TracePoint,
+        step_size: f64,
+    ) -> Result<(Option<f64>, bool)> {
         self.span_deviation(k, curr, next, step_size)
     }
 
@@ -1864,11 +2219,21 @@ impl<'s> SurfaceTrace<'s> for SurfaceDropCurve<'s> {
         Ok(false)
     }
 
-    fn find_boundary_start_points<O: SolutionObject>(&mut self, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()> {
+    fn find_boundary_start_points<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        cache: &mut SurfaceCache<O>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         self.boundary_start_points(k, cache, out)
     }
 
-    fn find_interior_curves<O: SolutionObject>(&mut self, k: &Kernel, _cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()> {
+    fn find_interior_curves<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        _cache: &mut SurfaceCache<O>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         self.interior_curves(k, out)
     }
 
@@ -1937,10 +2302,26 @@ mod tests {
         let k = &Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
-        let t = test_point(k, &s, &d, Vec2::new(1.0, 2.0), Vec3::new(1.0, 2.0, 3.0), 0.1).unwrap();
+        let t = test_point(
+            k,
+            &s,
+            &d,
+            Vec2::new(1.0, 2.0),
+            Vec3::new(1.0, 2.0, 3.0),
+            0.1,
+        )
+        .unwrap();
         assert!(t.good_point);
         assert!((t.surf_drop_dist - 3.0).abs() < 1e-12);
-        let t = test_point(k, &s, &d, Vec2::new(1.0, 2.0), Vec3::new(2.0, 2.0, 3.0), 0.1).unwrap();
+        let t = test_point(
+            k,
+            &s,
+            &d,
+            Vec2::new(1.0, 2.0),
+            Vec3::new(2.0, 2.0, 3.0),
+            0.1,
+        )
+        .unwrap();
         assert!(!t.good_point);
         assert_eq!(t.surf_drop_dist, 0.0);
     }
@@ -1951,12 +2332,14 @@ mod tests {
         let s = plane();
         let c = segment(Vec3::new(0.0, 0.0, 1.0), Vec3::new(4.0, 3.0, 1.0));
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
-        let mut t = SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
+        let mut t =
+            SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
         t.working_interval = Extent1d::from_min_max(0.0, 1.0);
         t.working_uv_domain = d;
         let mut p = TracePoint::new();
         p.curve_parameter = 0.5;
-        t.compute_point_values_with_prev(&Kernel::default(), Vec2::new(2.0, 1.5), &mut p, None).unwrap();
+        t.compute_point_values_with_prev(&Kernel::default(), Vec2::new(2.0, 1.5), &mut p, None)
+            .unwrap();
         assert!((p.surf_drop_dist - 1.0).abs() < 1e-12);
         assert!(p.surf_norm_line_dist < 1e-12);
         assert!((p.curve_uv[1].x - 4.0).abs() < 1e-12);
@@ -1967,9 +2350,17 @@ mod tests {
     fn step_size_spans() {
         let k = &Kernel::default();
         let s = plane();
-        let c = Curve::from(BSplineCurve::create_line_segment(3, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap());
+        let c = Curve::from(
+            BSplineCurve::create_line_segment(
+                3,
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+        );
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
-        let mut t = SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
+        let mut t =
+            SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
         assert!(t.step_size(0.5, 0.1).is_err());
         t.working_interval = Extent1d::from_min_max(0.0, 1.0);
         t.curve_knot_vector = Some(vec![0.0, 0.5, 1.0]);
@@ -1987,12 +2378,15 @@ mod tests {
         let s = plane();
         let c = segment(Vec3::new(0.0, 0.0, 1.0), Vec3::new(4.0, 3.0, 1.0));
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
-        let mut t = SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
+        let mut t =
+            SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
         let k = Kernel::default();
         assert!(!t.is_point_on_curve(&k, Vec3::ZERO, &[]).unwrap());
         assert!(!SurfaceTrace::test_point(&mut t, &k, &mut TracePoint::new()).unwrap());
         // LocalPointSolve_1 is ported (surface.surface_point_solve_p3)
-        assert!(t.drop_local_point_solve(&k, Vec2::ZERO, &mut TracePoint::new()).is_ok());
+        assert!(t
+            .drop_local_point_solve(&k, Vec2::ZERO, &mut TracePoint::new())
+            .is_ok());
         // no breaks yet: a null array upstream
         let id = t.base.new_point(TracePoint::zeroed());
         let mut out = TraceOutput::default();
@@ -2023,12 +2417,26 @@ mod tests {
         let d = s.natural_uv_domain_with_nurb(k).unwrap();
         // the generator at angle 0, the seam
         let seam = segment(Vec3::new(5.0, 0.0, 0.0), Vec3::new(2.5, 0.0, 10.0));
-        let dropped = s.drop_and_trim_curve::<NoObject>(k, &d, &seam, &seam.natural_interval(), 1e-6, true, true, None).unwrap();
+        let dropped = s
+            .drop_and_trim_curve::<NoObject>(
+                k,
+                &d,
+                &seam,
+                &seam.natural_interval(),
+                1e-6,
+                true,
+                true,
+                None,
+            )
+            .unwrap();
         assert_eq!(dropped.uv_curves.len(), 2);
         let mut sides = Vec::new();
         for uv in &dropped.uv_curves {
             let ivl = uv.natural_interval();
-            let (a, b) = (uv.evaluate_point(k, ivl.min()).unwrap(), uv.evaluate_point(k, ivl.max()).unwrap());
+            let (a, b) = (
+                uv.evaluate_point(k, ivl.min()).unwrap(),
+                uv.evaluate_point(k, ivl.max()).unwrap(),
+            );
             // a u-constant line over the whole height
             assert_eq!(a.x, b.x);
             assert!((a.y - b.y).abs() >= d.v_max() - d.v_min() - 1e-9);
@@ -2044,7 +2452,8 @@ mod tests {
         let s = plane();
         let c = segment(Vec3::new(1.0, 1.0, 0.5), Vec3::new(4.0, 3.0, 0.5));
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
-        let mut t = SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
+        let mut t =
+            SurfaceDropCurve::new(k, &s, &d, &c, &Extent1d::from_min_max(0.0, 1.0)).unwrap();
         let mut out = TraceOutput::default();
         t.interior_curves(&Kernel::default(), &mut out).unwrap();
         assert_eq!(out.uv_curves.len(), 1);

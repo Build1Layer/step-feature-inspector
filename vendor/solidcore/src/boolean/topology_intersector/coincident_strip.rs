@@ -38,7 +38,8 @@ use crate::topology::proto_topology::{EdgeDefId, ProtoEdgeId};
 use super::p1::{ignore_soft, TopologyIntersector};
 use super::p2::IntersectorBrepP2;
 
-const OP_DROP_STRIP: &str = "boolean::topology_intersector::coincident_strip::drop_crossings_in_coincident_strips";
+const OP_DROP_STRIP: &str =
+    "boolean::topology_intersector::coincident_strip::drop_crossings_in_coincident_strips";
 
 /// An edge definition as the strip test reads it: its proto edge, its source objects and
 /// their classification types in B-reps 1 and 2, the start, midpoint and end of its curve
@@ -73,7 +74,11 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
     /// # Errors
     ///
     /// Those of the curve and binormal evaluations and the face/edge connection tests.
-    pub(crate) fn drop_crossings_in_coincident_strips(&mut self, k: &Kernel, brep: &mut impl IntersectorBrepP2<O>) -> Result<Vec<O>> {
+    pub(crate) fn drop_crossings_in_coincident_strips(
+        &mut self,
+        k: &Kernel,
+        brep: &mut impl IntersectorBrepP2<O>,
+    ) -> Result<Vec<O>> {
         k.check_cancelled(OP_DROP_STRIP)?;
         let Some(mgr) = self.proto_topo_mgr.as_mut() else {
             return Ok(Vec::new());
@@ -94,8 +99,15 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 defs.push(Def {
                     pe,
                     ed,
-                    src: [(def.src_topo_type(1), def.src_topo(1)), (def.src_topo_type(2), def.src_topo(2))],
-                    pts: [curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.mid())?, curve.evaluate_point(k, ivl.max())?],
+                    src: [
+                        (def.src_topo_type(1), def.src_topo(1)),
+                        (def.src_topo_type(2), def.src_topo(2)),
+                    ],
+                    pts: [
+                        curve.evaluate_point(k, ivl.min())?,
+                        curve.evaluate_point(k, ivl.mid())?,
+                        curve.evaluate_point(k, ivl.max())?,
+                    ],
                     tol: def.tolerance(k),
                 });
             }
@@ -112,7 +124,10 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
                 ignore_soft(edge.remove_edge_definition(ed))?;
             }
             deleted.extend(mgr.delete_edge_definition(ed));
-            if mgr.proto_edge(pe).is_some_and(|e| e.num_edge_definitions() == 0) {
+            if mgr
+                .proto_edge(pe)
+                .is_some_and(|e| e.num_edge_definitions() == 0)
+            {
                 ignore_soft(mgr.remove_proto_edge(k, pe))?;
                 mgr.forget_proto_edge(pe);
                 deleted.extend(mgr.delete_proto_edge_object(pe));
@@ -124,7 +139,10 @@ impl<O: ClassObject + SolutionObject + Ord> TopologyIntersector<O> {
 
 /// The plane of `face` when its surface is planar with a valid normal.
 fn plane_pos<O: ClassObject>(brep: &impl IntersectorBrepP2<O>, face: O) -> Option<PlanePos> {
-    let srf = brep.face_surface(face).flatten().and_then(|s| brep.surface(s))?;
+    let srf = brep
+        .face_surface(face)
+        .flatten()
+        .and_then(|s| brep.surface(s))?;
     let SurfaceKind::Plane(plane) = srf.kind() else {
         return None;
     };
@@ -134,13 +152,22 @@ fn plane_pos<O: ClassObject>(brep: &impl IntersectorBrepP2<O>, face: O) -> Optio
         return None;
     }
     let len = n.length();
-    (len > EFF_ZERO).then(|| PlanePos { origin: pos.origin(), unit_normal: n / len })
+    (len > EFF_ZERO).then(|| PlanePos {
+        origin: pos.origin(),
+        unit_normal: n / len,
+    })
 }
 
 /// Whether `face`'s interior along `edge` lies toward the crossing line (`off` points from
 /// the crossing line to `edge`, so `face`'s inward binormal at `edge`'s midpoint must dot
 /// negatively with `off`).
-fn faces_inward<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBrepP2<O>, edge: O, face: O, off: Vec3) -> Result<bool> {
+fn faces_inward<O: ClassObject>(
+    k: &Kernel,
+    brep: &mut impl IntersectorBrepP2<O>,
+    edge: O,
+    face: O,
+    off: Vec3,
+) -> Result<bool> {
     let Some(eu) = brep.edge_edgeuse_of_face(edge, face)? else {
         return Ok(false);
     };
@@ -154,11 +181,19 @@ fn faces_inward<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBrepP2<O>
 }
 
 /// Maximum zone tolerance of `edge`'s start and end vertices.
-fn edge_end_tol<O: ClassObject>(k: &Kernel, brep: &impl IntersectorBrepP2<O>, edge: O) -> Result<f64> {
+fn edge_end_tol<O: ClassObject>(
+    k: &Kernel,
+    brep: &impl IntersectorBrepP2<O>,
+    edge: O,
+) -> Result<f64> {
     let v0 = brep.edge_start_vertex(edge)?;
     let v1 = brep.edge_other_vertex(edge, v0)?;
-    let t0 = v0.and_then(|v| brep.topology_tolerance(v)).map_or(0.0, |t| zone_tol3d(k, t));
-    let t1 = v1.and_then(|v| brep.topology_tolerance(v)).map_or(0.0, |t| zone_tol3d(k, t));
+    let t0 = v0
+        .and_then(|v| brep.topology_tolerance(v))
+        .map_or(0.0, |t| zone_tol3d(k, t));
+    let t1 = v1
+        .and_then(|v| brep.topology_tolerance(v))
+        .map_or(0.0, |t| zone_tol3d(k, t));
     Ok(t0.max(t1))
 }
 
@@ -186,7 +221,11 @@ fn face_edge_bounds_strip<O: ClassObject>(
             let Some(curve) = brep.edge_curve(edge).flatten().and_then(|c| brep.curve(c)) else {
                 continue;
             };
-            [curve.evaluate_point(k, ivl.min())?, curve.evaluate_point(k, ivl.mid())?, curve.evaluate_point(k, ivl.max())?]
+            [
+                curve.evaluate_point(k, ivl.min())?,
+                curve.evaluate_point(k, ivl.mid())?,
+                curve.evaluate_point(k, ivl.max())?,
+            ]
         };
         let edge_tol = zone_tol3d(k, brep.topology_tolerance(edge).unwrap_or(0.0));
         let plane_tol = xsect_tol3d(k, edge_tol + other_face_tol).max(crossing_tol);
@@ -210,7 +249,12 @@ fn face_edge_bounds_strip<O: ClassObject>(
 /// Whether `crossing`, a face/face edge definition of two planes, lies in a strip bounded
 /// on both sides by edges of the two faces within tolerance of the opposite plane, with at
 /// least one side represented by an edge-on-face definition in `defs` (module docs).
-fn in_coincident_strip<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBrepP2<O>, crossing: &Def<O>, defs: &[Def<O>]) -> Result<bool> {
+fn in_coincident_strip<O: ClassObject>(
+    k: &Kernel,
+    brep: &mut impl IntersectorBrepP2<O>,
+    crossing: &Def<O>,
+    defs: &[Def<O>],
+) -> Result<bool> {
     let [(PointClassType::Face, Some(fa)), (PointClassType::Face, Some(fb))] = crossing.src else {
         return Ok(false);
     };
@@ -228,10 +272,14 @@ fn in_coincident_strip<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBr
     let mut def_on_fa = Vec::new();
     for def in defs.iter().filter(|d| d.ed != crossing.ed) {
         let edge_side = match def.src {
-            [(PointClassType::Edge, Some(e)), (PointClassType::Face, Some(f))] if f == fb && brep.edge_is_connected_to_face(e, fa)? => {
+            [(PointClassType::Edge, Some(e)), (PointClassType::Face, Some(f))]
+                if f == fb && brep.edge_is_connected_to_face(e, fa)? =>
+            {
                 Some((true, e, fa))
             }
-            [(PointClassType::Face, Some(f)), (PointClassType::Edge, Some(e))] if f == fa && brep.edge_is_connected_to_face(e, fb)? => {
+            [(PointClassType::Face, Some(f)), (PointClassType::Edge, Some(e))]
+                if f == fa && brep.edge_is_connected_to_face(e, fb)? =>
+            {
                 Some((false, e, fb))
             }
             _ => None,
@@ -255,15 +303,44 @@ fn in_coincident_strip<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBr
     if def_on_fb.is_empty() && def_on_fa.is_empty() {
         return Ok(false);
     }
-    if def_on_fb.iter().any(|a| def_on_fa.iter().any(|b| a.dot(*b) < 0.0)) {
+    if def_on_fb
+        .iter()
+        .any(|a| def_on_fa.iter().any(|b| a.dot(*b) < 0.0))
+    {
         return Ok(true);
     }
     let fa_tol = zone_tol3d(k, brep.topology_tolerance(fa).unwrap_or(0.0));
     let fb_tol = zone_tol3d(k, brep.topology_tolerance(fb).unwrap_or(0.0));
-    if !def_on_fa.is_empty() && face_edge_bounds_strip(k, brep, fa, pb, fb_tol, p0, dir, len, crossing.tol, &def_on_fa)? {
+    if !def_on_fa.is_empty()
+        && face_edge_bounds_strip(
+            k,
+            brep,
+            fa,
+            pb,
+            fb_tol,
+            p0,
+            dir,
+            len,
+            crossing.tol,
+            &def_on_fa,
+        )?
+    {
         return Ok(true);
     }
-    if !def_on_fb.is_empty() && face_edge_bounds_strip(k, brep, fb, pa, fa_tol, p0, dir, len, crossing.tol, &def_on_fb)? {
+    if !def_on_fb.is_empty()
+        && face_edge_bounds_strip(
+            k,
+            brep,
+            fb,
+            pa,
+            fa_tol,
+            p0,
+            dir,
+            len,
+            crossing.tol,
+            &def_on_fb,
+        )?
+    {
         return Ok(true);
     }
     Ok(false)
@@ -273,7 +350,14 @@ fn in_coincident_strip<O: ClassObject>(k: &Kernel, brep: &mut impl IntersectorBr
 /// segment `[q0, qm, q1]`, when it runs straight and parallel to the line within `tol`,
 /// covers `[0, len]` within `end_tol` and lies farther from the line than `tol`; else
 /// `None`.
-fn band_offset_pts(p0: Point3, dir: Vec3, len: f64, [q0, qm, q1]: [Point3; 3], tol: f64, end_tol: f64) -> Option<Vec3> {
+fn band_offset_pts(
+    p0: Point3,
+    dir: Vec3,
+    len: f64,
+    [q0, qm, q1]: [Point3; 3],
+    tol: f64,
+    end_tol: f64,
+) -> Option<Vec3> {
     let (s0, sm, s1) = ((q0 - p0).dot(dir), (qm - p0).dot(dir), (q1 - p0).dot(dir));
     let r0 = (q0 - p0) - dir * s0;
     let rm = (qm - p0) - dir * sm;

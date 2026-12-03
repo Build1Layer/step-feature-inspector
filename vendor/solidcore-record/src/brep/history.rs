@@ -6,7 +6,7 @@
 //! operation's own operand list, which each operation documents. An operation returns its
 //! history beside the B-rep; a backend that cannot report it returns none and never guesses.
 //! These are the runtime types; the saved form is [`super::envelope`], kept separate so that a
-//! change here cannot redefine saved fields. `brep_kernel::history` re-exports them and
+//! change here cannot redefine saved fields. `solidcraft_kernel::history` re-exports them and
 //! adds what needs a kernel body.
 
 use std::collections::{BTreeSet, HashMap};
@@ -23,7 +23,9 @@ fn failed(detail: &'static str) -> Failed {
 }
 
 /// Where a result face came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum FaceOrigin {
     /// A face of input `operand` (its index in the operand's face order).
     Face { operand: usize, face: usize },
@@ -61,7 +63,9 @@ pub struct FaceProv {
 /// One side of a meeting: the origins of the face on that side of the edge. One origin, or
 /// several where that face was made from several (a merged face) and the edge lies along it
 /// as a whole. Never empty; sorted, without repeats, so equal sides compare equal.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct Side(Vec<FaceOrigin>);
 
 impl Side {
@@ -85,8 +89,16 @@ impl Side {
     }
 
     /// The same side with each origin mapped by `f` (failing where `f` does).
-    pub fn try_map<E>(&self, f: impl Fn(FaceOrigin) -> std::result::Result<FaceOrigin, E>) -> std::result::Result<Side, E> {
-        Ok(Side::canonical(self.0.iter().map(|o| f(*o)).collect::<std::result::Result<_, E>>()?))
+    pub fn try_map<E>(
+        &self,
+        f: impl Fn(FaceOrigin) -> std::result::Result<FaceOrigin, E>,
+    ) -> std::result::Result<Side, E> {
+        Ok(Side::canonical(
+            self.0
+                .iter()
+                .map(|o| f(*o))
+                .collect::<std::result::Result<_, E>>()?,
+        ))
     }
 
     /// The same side with each origin's operand renumbered by `f`.
@@ -110,7 +122,9 @@ impl From<FaceOrigin> for Side {
 }
 
 /// Where a result edge came from.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum EdgeOrigin {
     /// (Part of) edge `edge` of input `operand`.
     Edge { operand: usize, edge: usize },
@@ -142,9 +156,18 @@ impl FaceOrigin {
     #[must_use]
     pub fn map_operand(self, f: impl Fn(usize) -> usize) -> FaceOrigin {
         match self {
-            FaceOrigin::Face { operand, face } => FaceOrigin::Face { operand: f(operand), face },
-            FaceOrigin::Edge { operand, edge } => FaceOrigin::Edge { operand: f(operand), edge },
-            FaceOrigin::Offset { operand, face } => FaceOrigin::Offset { operand: f(operand), face },
+            FaceOrigin::Face { operand, face } => FaceOrigin::Face {
+                operand: f(operand),
+                face,
+            },
+            FaceOrigin::Edge { operand, edge } => FaceOrigin::Edge {
+                operand: f(operand),
+                edge,
+            },
+            FaceOrigin::Offset { operand, face } => FaceOrigin::Offset {
+                operand: f(operand),
+                face,
+            },
             other => other,
         }
     }
@@ -155,14 +178,21 @@ impl EdgeOrigin {
     /// order (the lesser side first).
     pub fn meet(a: impl Into<Side>, b: impl Into<Side>) -> EdgeOrigin {
         let (a, b) = (a.into(), b.into());
-        if a <= b { EdgeOrigin::Meet { a, b } } else { EdgeOrigin::Meet { a: b, b: a } }
+        if a <= b {
+            EdgeOrigin::Meet { a, b }
+        } else {
+            EdgeOrigin::Meet { a: b, b: a }
+        }
     }
 
     /// The same origin with its operands renumbered by `f`.
     #[must_use]
     pub fn map_operand(&self, f: impl Fn(usize) -> usize) -> EdgeOrigin {
         match self {
-            EdgeOrigin::Edge { operand, edge } => EdgeOrigin::Edge { operand: f(*operand), edge: *edge },
+            EdgeOrigin::Edge { operand, edge } => EdgeOrigin::Edge {
+                operand: f(*operand),
+                edge: *edge,
+            },
             EdgeOrigin::Meet { a, b } => EdgeOrigin::meet(a.map_operand(&f), b.map_operand(&f)),
         }
     }
@@ -180,7 +210,9 @@ impl History {
             return Err(failed("entries do not match the result's faces and edges"));
         }
         let face_ok = |o: &FaceOrigin| match *o {
-            FaceOrigin::Face { operand, face } | FaceOrigin::Offset { operand, face } => counts.get(operand).is_some_and(|c| face < c.0),
+            FaceOrigin::Face { operand, face } | FaceOrigin::Offset { operand, face } => {
+                counts.get(operand).is_some_and(|c| face < c.0)
+            }
             FaceOrigin::Edge { operand, edge } => counts.get(operand).is_some_and(|c| edge < c.1),
             FaceOrigin::Profile { .. } | FaceOrigin::Cap { .. } => true,
         };
@@ -192,13 +224,18 @@ impl History {
                 return Err(failed("an edge lies on a face outside the result"));
             }
             let ok = e.origins.iter().all(|o| match o {
-                EdgeOrigin::Edge { operand, edge } => counts.get(*operand).is_some_and(|c| *edge < c.1),
+                EdgeOrigin::Edge { operand, edge } => {
+                    counts.get(*operand).is_some_and(|c| *edge < c.1)
+                }
                 EdgeOrigin::Meet { a, b } => a.origins().iter().chain(b.origins()).all(face_ok),
             });
             if !ok {
                 return Err(failed("an edge origin lies outside its operand"));
             }
-            if e.origins.iter().any(|o| matches!(o, EdgeOrigin::Meet { a, b } if a > b)) {
+            if e.origins
+                .iter()
+                .any(|o| matches!(o, EdgeOrigin::Meet { a, b } if a > b))
+            {
                 return Err(failed("a meeting's sides are out of order"));
             }
         }
@@ -219,23 +256,54 @@ impl History {
         // Operands before k stay, k's come in at k, those after k move by n - 1.
         let outer = |op: usize| if op < k { op } else { op + n - 1 };
         let lifted = |op: usize| op + k;
-        let inner_face = |face: usize| inner.faces.get(face).ok_or_else(|| failed("a face origin lies outside the inner result"));
-        let inner_edge = |edge: usize| inner.edges.get(edge).ok_or_else(|| failed("an edge origin lies outside the inner result"));
+        let inner_face = |face: usize| {
+            inner
+                .faces
+                .get(face)
+                .ok_or_else(|| failed("a face origin lies outside the inner result"))
+        };
+        let inner_edge = |edge: usize| {
+            inner
+                .edges
+                .get(edge)
+                .ok_or_else(|| failed("an edge origin lies outside the inner result"))
+        };
         // A face origin as origins of the composed operation, with the inner face's change.
         let map_face = |o: FaceOrigin| -> Result<(Vec<FaceOrigin>, Option<Change>)> {
             match o {
                 FaceOrigin::Face { operand, face } if operand == k => {
                     let p = inner_face(face)?;
-                    Ok((p.origins.iter().map(|x| x.map_operand(lifted)).collect(), Some(p.change)))
+                    Ok((
+                        p.origins.iter().map(|x| x.map_operand(lifted)).collect(),
+                        Some(p.change),
+                    ))
                 }
-                FaceOrigin::Offset { operand, face } if operand == k => match inner_face(face)?.origins.as_slice() {
-                    [FaceOrigin::Face { operand, face }] => Ok((vec![FaceOrigin::Offset { operand: lifted(*operand), face: *face }], None)),
-                    _ => Err(failed("an offset of a face the inner operation generated or merged")),
-                },
-                FaceOrigin::Edge { operand, edge } if operand == k => match inner_edge(edge)?.origins.as_slice() {
-                    [EdgeOrigin::Edge { operand, edge }] => Ok((vec![FaceOrigin::Edge { operand: lifted(*operand), edge: *edge }], None)),
-                    _ => Err(failed("a blend of an edge the inner operation generated")),
-                },
+                FaceOrigin::Offset { operand, face } if operand == k => {
+                    match inner_face(face)?.origins.as_slice() {
+                        [FaceOrigin::Face { operand, face }] => Ok((
+                            vec![FaceOrigin::Offset {
+                                operand: lifted(*operand),
+                                face: *face,
+                            }],
+                            None,
+                        )),
+                        _ => Err(failed(
+                            "an offset of a face the inner operation generated or merged",
+                        )),
+                    }
+                }
+                FaceOrigin::Edge { operand, edge } if operand == k => {
+                    match inner_edge(edge)?.origins.as_slice() {
+                        [EdgeOrigin::Edge { operand, edge }] => Ok((
+                            vec![FaceOrigin::Edge {
+                                operand: lifted(*operand),
+                                edge: *edge,
+                            }],
+                            None,
+                        )),
+                        _ => Err(failed("a blend of an edge the inner operation generated")),
+                    }
+                }
                 other => Ok((vec![other.map_operand(outer)], None)),
             }
         };
@@ -249,7 +317,9 @@ impl History {
                 kept &= change.is_none_or(|c| c == Change::Kept);
             }
             let origins: Vec<FaceOrigin> = origins.into_iter().collect();
-            let change = if f.change == Change::Generated || !origins.iter().any(|o| matches!(o, FaceOrigin::Face { .. })) {
+            let change = if f.change == Change::Generated
+                || !origins.iter().any(|o| matches!(o, FaceOrigin::Face { .. }))
+            {
                 Change::Generated
             } else if origins.len() > 1 {
                 Change::Merged
@@ -269,7 +339,8 @@ impl History {
             for o in s.origins() {
                 origins.extend(map_face(*o)?.0);
             }
-            Side::new(origins).ok_or_else(|| failed("an edge meets a face the inner operation made from nothing"))
+            Side::new(origins)
+                .ok_or_else(|| failed("an edge meets a face the inner operation made from nothing"))
         };
         let mut edges = Vec::with_capacity(self.edges.len());
         for e in &self.edges {
@@ -277,7 +348,12 @@ impl History {
             for o in &e.origins {
                 match o {
                     EdgeOrigin::Edge { operand, edge } if *operand == k => {
-                        origins.extend(inner_edge(*edge)?.origins.iter().map(|x| x.map_operand(lifted)));
+                        origins.extend(
+                            inner_edge(*edge)?
+                                .origins
+                                .iter()
+                                .map(|x| x.map_operand(lifted)),
+                        );
                     }
                     EdgeOrigin::Edge { .. } => {
                         origins.insert(o.map_operand(outer));
@@ -287,7 +363,10 @@ impl History {
                     }
                 }
             }
-            edges.push(EdgeProv { faces: e.faces.clone(), origins: origins.into_iter().collect() });
+            edges.push(EdgeProv {
+                faces: e.faces.clone(),
+                origins: origins.into_iter().collect(),
+            });
         }
         self.operands = self.operands + n - 1;
         self.faces = faces;
@@ -302,21 +381,43 @@ impl History {
         if map.len() != self.operands || map.iter().flatten().any(|op| *op >= operands) {
             return Err(failed("operand map does not match"));
         }
-        let to = |op: usize| map.get(op).copied().flatten().ok_or_else(|| failed("an origin lies on a dropped operand"));
+        let to = |op: usize| {
+            map.get(op)
+                .copied()
+                .flatten()
+                .ok_or_else(|| failed("an origin lies on a dropped operand"))
+        };
         let face = |o: FaceOrigin| -> Result<FaceOrigin> {
             Ok(match o {
-                FaceOrigin::Face { operand, face } => FaceOrigin::Face { operand: to(operand)?, face },
-                FaceOrigin::Edge { operand, edge } => FaceOrigin::Edge { operand: to(operand)?, edge },
-                FaceOrigin::Offset { operand, face } => FaceOrigin::Offset { operand: to(operand)?, face },
+                FaceOrigin::Face { operand, face } => FaceOrigin::Face {
+                    operand: to(operand)?,
+                    face,
+                },
+                FaceOrigin::Edge { operand, edge } => FaceOrigin::Edge {
+                    operand: to(operand)?,
+                    edge,
+                },
+                FaceOrigin::Offset { operand, face } => FaceOrigin::Offset {
+                    operand: to(operand)?,
+                    face,
+                },
                 other => other,
             })
         };
         let mut faces = Vec::with_capacity(self.faces.len());
         for f in &self.faces {
-            let origins: BTreeSet<FaceOrigin> = f.origins.iter().map(|o| face(*o)).collect::<Result<_>>()?;
+            let origins: BTreeSet<FaceOrigin> =
+                f.origins.iter().map(|o| face(*o)).collect::<Result<_>>()?;
             // Origins that became one are one face: no longer a merge.
-            let change = if f.change == Change::Merged && origins.len() == 1 { Change::Modified } else { f.change };
-            faces.push(FaceProv { origins: origins.into_iter().collect(), change });
+            let change = if f.change == Change::Merged && origins.len() == 1 {
+                Change::Modified
+            } else {
+                f.change
+            };
+            faces.push(FaceProv {
+                origins: origins.into_iter().collect(),
+                change,
+            });
         }
         let mut edges = Vec::with_capacity(self.edges.len());
         for e in &self.edges {
@@ -324,11 +425,19 @@ impl History {
                 .origins
                 .iter()
                 .map(|o| match o {
-                    EdgeOrigin::Edge { operand, edge } => Ok(EdgeOrigin::Edge { operand: to(*operand)?, edge: *edge }),
-                    EdgeOrigin::Meet { a, b } => Ok(EdgeOrigin::meet(a.try_map(face)?, b.try_map(face)?)),
+                    EdgeOrigin::Edge { operand, edge } => Ok(EdgeOrigin::Edge {
+                        operand: to(*operand)?,
+                        edge: *edge,
+                    }),
+                    EdgeOrigin::Meet { a, b } => {
+                        Ok(EdgeOrigin::meet(a.try_map(face)?, b.try_map(face)?))
+                    }
                 })
                 .collect::<Result<_>>()?;
-            edges.push(EdgeProv { faces: e.faces.clone(), origins: origins.into_iter().collect() });
+            edges.push(EdgeProv {
+                faces: e.faces.clone(),
+                origins: origins.into_iter().collect(),
+            });
         }
         self.operands = operands;
         self.faces = faces;

@@ -1,10 +1,10 @@
 //! How far a bounded plane reaches over a box: whether its section with a face in the box is
 //! the infinite plane's (every corner's foot on the plane inside its parameter rectangle).
 //!
-//! Not upstream: upstream fork's composition (`plane_covers`), moved into the kernel so the
+//! Not upstream: SolidCraft's composition (`plane_covers`), moved into the kernel so the
 //! modelling layer computes no geometry (docs/layers.md §1). A query with a certified value
 //! (owner rule 13564): it returns the margin and its enclosure, and the caller compares it
-//! with its tolerance. Unlike upstream fork's, it runs on the plane's own placement and scales,
+//! with its tolerance. Unlike SolidCraft's, it runs on the plane's own placement and scales,
 //! not on three evaluated points and a 2x2 solve.
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
@@ -35,17 +35,33 @@ impl Plane {
     ///   with `e >= 1/4` bound nothing (an infinite enclosure).
     #[must_use]
     pub fn box_margin(&self, bx: &Extent3d) -> Bracket {
-        let (o, x, y) = (self.position().origin(), self.position().x_axis(), self.position().y_axis());
+        let (o, x, y) = (
+            self.position().origin(),
+            self.position().x_axis(),
+            self.position().y_axis(),
+        );
         let s = self.uv_scale();
         let d = self.step_uv_domain();
         let (lo, hi) = (d.min(), d.max());
         let (m, mm) = (bx.min(), bx.max());
         let abs = |v: Vec3| Vec3::new(v.x.abs(), v.y.abs(), v.z.abs());
-        let defect = (x.dot(x) - 1.0).abs().max((y.dot(y) - 1.0).abs()).max(x.dot(y).abs()) + gamma(4) * (abs(x).dot(abs(x)) + abs(y).dot(abs(y)));
-        let skew = if defect < 0.25 { 3.0 * defect / (1.0 - 2.0 * defect) * (1.0 + gamma(4)) } else { f64::INFINITY };
+        let defect = (x.dot(x) - 1.0)
+            .abs()
+            .max((y.dot(y) - 1.0).abs())
+            .max(x.dot(y).abs())
+            + gamma(4) * (abs(x).dot(abs(x)) + abs(y).dot(abs(y)));
+        let skew = if defect < 0.25 {
+            3.0 * defect / (1.0 - 2.0 * defect) * (1.0 + gamma(4))
+        } else {
+            f64::INFINITY
+        };
         let (mut margin, mut bound) = (f64::INFINITY, 0.0_f64);
         for c in 0..8 {
-            let q = Point3::new(if c & 1 == 0 { m.x } else { mm.x }, if c & 2 == 0 { m.y } else { mm.y }, if c & 4 == 0 { m.z } else { mm.z });
+            let q = Point3::new(
+                if c & 1 == 0 { m.x } else { mm.x },
+                if c & 2 == 0 { m.y } else { mm.y },
+                if c & 4 == 0 { m.z } else { mm.z },
+            );
             let r = q - o;
             let size = abs(q) + abs(o);
             for (axis, scale, a, b) in [(x, s.x, lo.x, hi.x), (y, s.y, lo.y, hi.y)] {
@@ -70,12 +86,21 @@ mod tests {
     use crate::geom::vector2d::Vec2;
 
     fn bx(lo: [f64; 3], hi: [f64; 3]) -> Extent3d {
-        Extent3d::from_points(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2]))
+        Extent3d::from_points(
+            Point3::new(lo[0], lo[1], lo[2]),
+            Point3::new(hi[0], hi[1], hi[2]),
+        )
     }
 
     /// The plane z = 1 over x in [-2, 3], y in [-1, 4] (scales 2 and 0.5 on the parameters).
     fn plane() -> Plane {
-        Plane::new(Point3::new(0.0, 0.0, 1.0), Vec3::X, Vec3::Y, Vec2::new(2.0, 0.5), &Extent2d::from_bounds(-1.0, -2.0, 1.5, 8.0))
+        Plane::new(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(2.0, 0.5),
+            &Extent2d::from_bounds(-1.0, -2.0, 1.5, 8.0),
+        )
     }
 
     #[test]
@@ -95,7 +120,13 @@ mod tests {
         // the plane through the origin with X = (1, 1, 0)/sqrt2, Y = z, over [0, 1]^2 (unit
         // scales): the foot of (a, b, h) is ((a + b) / sqrt2, h)
         let r2 = 2f64.sqrt();
-        let p = Plane::new(Point3::ZERO, Vec3::new(1.0, 1.0, 0.0), Vec3::Z, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0));
+        let p = Plane::new(
+            Point3::ZERO,
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::Z,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+        );
         let m = p.box_margin(&bx([0.1, 0.1, 0.2], [0.3, 0.3, 0.9]));
         let want = (0.2 / r2).min(1.0 - 0.6 / r2).min(0.2).min(1.0 - 0.9);
         assert!(m.lower <= want && want <= m.upper, "{m:?} {want}");
@@ -109,10 +140,22 @@ mod tests {
 
     #[test]
     fn far_coordinates_widen_the_bound_not_the_value() {
-        let p = Plane::new(Point3::new(1e6, 1e6, 0.0), Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0));
-        let m = p.box_margin(&bx([1e6 - 1.0, 1e6 - 1.0, 0.0], [1e6 + 1.0, 1e6 + 1.0, 0.0]));
+        let p = Plane::new(
+            Point3::new(1e6, 1e6, 0.0),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-10.0, -10.0, 10.0, 10.0),
+        );
+        let m = p.box_margin(&bx(
+            [1e6 - 1.0, 1e6 - 1.0, 0.0],
+            [1e6 + 1.0, 1e6 + 1.0, 0.0],
+        ));
         assert!(m.lower <= 9.0 && 9.0 <= m.upper);
-        assert!(m.upper - m.lower > 1e-12 && m.upper - m.lower < 1e-7, "{m:?}");
+        assert!(
+            m.upper - m.lower > 1e-12 && m.upper - m.lower < 1e-7,
+            "{m:?}"
+        );
     }
 
     /// Axes only nearly square (REVIEW2's finding 6 case): the kernel keeps Y = (1e-13, 1, 0),
@@ -122,7 +165,13 @@ mod tests {
     /// alone (about 1e-8) would not.
     #[test]
     fn nearly_square_axes_widen_the_enclosure_to_the_true_foot() {
-        let p = Plane::new(Point3::ZERO, Vec3::X, Vec3::new(1e-13, 1.0, 0.0), Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, -1e7, 10.0, 1e7));
+        let p = Plane::new(
+            Point3::ZERO,
+            Vec3::X,
+            Vec3::new(1e-13, 1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, -1e7, 10.0, 1e7),
+        );
         let y = p.position().y_axis();
         assert!(y.x != 0.0, "{y:?}");
         let m = p.box_margin(&bx([0.0, 1e6, 0.0], [0.0, 1e6, 0.0]));

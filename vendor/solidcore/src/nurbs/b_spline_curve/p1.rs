@@ -142,8 +142,8 @@ use crate::nurbs::iges::{iges_126_curve, Entity126};
 use crate::nurbs::knots::Side;
 use crate::nurbs::math::{CPoint, MatrixType, RealMatrix, NOW, NOZ};
 use crate::nurbs::nurbs_crv::{
-    allocate_nurb_curve, copy_nurb_curve, crv_derivs, crv_derivs_into, crv_eval, crv_remove_knots, extract_frame, fixup_knot_vector, get_knots,
-    to_euclid, MAX_DERIV,
+    allocate_nurb_curve, copy_nurb_curve, crv_derivs, crv_derivs_into, crv_eval, crv_remove_knots,
+    extract_frame, fixup_knot_vector, get_knots, to_euclid, MAX_DERIV,
 };
 
 const OP_DATA: &str = "nurbs::b_spline_curve::p1::BSplineCurve::from_data";
@@ -337,8 +337,16 @@ fn check(ok: bool, operation: &'static str, reason: &'static str) -> Result<()> 
 /// `SM_CPOINT_AVE`: the midpoint of two control points; `z` / `w` stay missing when
 /// the first point's are.
 fn cpoint_ave(a1: CPoint, a2: CPoint) -> CPoint {
-    let z = if a1.z == NOZ { NOZ } else { (a1.z + a2.z) / 2.0 };
-    let w = if a1.w == NOW { NOW } else { (a1.w + a2.w) / 2.0 };
+    let z = if a1.z == NOZ {
+        NOZ
+    } else {
+        (a1.z + a2.z) / 2.0
+    };
+    let w = if a1.w == NOW {
+        NOW
+    } else {
+        (a1.w + a2.w) / 2.0
+    };
     CPoint::new((a1.x + a2.x) / 2.0, (a1.y + a2.y) / 2.0, z, w)
 }
 
@@ -375,11 +383,26 @@ fn evaluate_continuity(
     other_from_left: bool,
     angle_tol: f64,
 ) -> Result<ContinuityType> {
-    Ok(crate::curve::curve::p2::evaluate_continuity(k, this, this_param, this_from_left, other, other_param, other_from_left, angle_tol)?.continuity)
+    Ok(crate::curve::curve::p2::evaluate_continuity(
+        k,
+        this,
+        this_param,
+        this_from_left,
+        other,
+        other_param,
+        other_from_left,
+        angle_tol,
+    )?
+    .continuity)
 }
 
 /// `SmCurve::ApproximateLength` of `curve` over `interval` with `samples` samples.
-fn approximate_length(k: &crate::kernel::Kernel, curve: &BSplineCurve, interval: &Extent1d, samples: usize) -> Result<f64> {
+fn approximate_length(
+    k: &crate::kernel::Kernel,
+    curve: &BSplineCurve,
+    interval: &Extent1d,
+    samples: usize,
+) -> Result<f64> {
     Ok(crate::curve::curve::p2::approximate_length(k, curve, interval, samples, false)?.0)
 }
 
@@ -393,7 +416,13 @@ fn tessellate_by_bisection(
     angle_tol_deg: f64,
     max_length: f64,
 ) -> Result<Tessellation> {
-    crate::curve::curve::Curve::from(curve.clone()).tessellate_by_bisection(k, interval, chord_height_tol, angle_tol_deg, max_length)
+    crate::curve::curve::Curve::from(curve.clone()).tessellate_by_bisection(
+        k,
+        interval,
+        chord_height_tol,
+        angle_tol_deg,
+        max_length,
+    )
 }
 
 impl BSplineCurve {
@@ -425,7 +454,11 @@ impl BSplineCurve {
         if !borrowed {
             fixup_knot_vector(nurb.knots_mut(), EFF_ZERO);
         }
-        Self { nurb: Some(nurb), nurb_is_borrowed: borrowed, ..Self::new(dim) }
+        Self {
+            nurb: Some(nurb),
+            nurb_is_borrowed: borrowed,
+            ..Self::new(dim)
+        }
     }
 
     /// The curve over a copy of the control points `pw[0..=n]` and knots `u[0..=m]` of
@@ -436,16 +469,30 @@ impl BSplineCurve {
     ///
     /// `InvalidInput` when `pw` holds fewer than `n + 1` points or `u` fewer than
     /// `m + 1` knots (upstream reads past them).
-    pub fn from_data(dim: u64, n: usize, m: usize, p: usize, pw: &[CPoint], u: &[f64]) -> Result<Self> {
+    pub fn from_data(
+        dim: u64,
+        n: usize,
+        m: usize,
+        p: usize,
+        pw: &[CPoint],
+        u: &[f64],
+    ) -> Result<Self> {
         let mut new_cur = allocate_nurb_curve(n, p, m)?;
-        let src_u = u.get(..=m).ok_or_else(|| invalid(OP_DATA, "fewer than m + 1 knots"))?;
-        let src_pw = pw.get(..=n).ok_or_else(|| invalid(OP_DATA, "fewer than n + 1 control points"))?;
+        let src_u = u
+            .get(..=m)
+            .ok_or_else(|| invalid(OP_DATA, "fewer than m + 1 knots"))?;
+        let src_pw = pw
+            .get(..=n)
+            .ok_or_else(|| invalid(OP_DATA, "fewer than n + 1 control points"))?;
         new_cur.knots_mut().copy_from_slice(src_u);
         new_cur.cpts_mut().copy_from_slice(src_pw);
 
         // Edit knot values: close knots become same and near knots are separated.
         fixup_knot_vector(new_cur.knots_mut(), EFF_ZERO);
-        Ok(Self { nurb: Some(new_cur), ..Self::new(dim) })
+        Ok(Self {
+            nurb: Some(new_cur),
+            ..Self::new(dim)
+        })
     }
 
     /// The curve over a compact copy of `gw_nurb`, knots fixed up
@@ -454,7 +501,10 @@ impl BSplineCurve {
     pub fn from_gw_nurb(dim: u64, gw_nurb: &Curve) -> Self {
         let mut nurb = copy_nurb_curve(gw_nurb);
         fixup_knot_vector(nurb.knots_mut(), EFF_ZERO);
-        Self { nurb: Some(nurb), ..Self::new(dim) }
+        Self {
+            nurb: Some(nurb),
+            ..Self::new(dim)
+        }
     }
 
     /// A copy that keeps the NURB exactly as it is: [`BSplineCurve::copy`] fixes the
@@ -550,18 +600,24 @@ impl BSplineCurve {
             // A plain B-spline cannot make its NURB; the status is ignored upstream.
             let _ = self.make_nurb();
         }
-        self.nurb.as_mut().ok_or_else(|| SolidError::sm_err(OP_NURB))
+        self.nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::sm_err(OP_NURB))
     }
 
     /// The NURB for read-only callers (`GetOrCreateGwNurbPointer` through a const
     /// cast), or `SM_ERR` without one (upstream dereferences `NULL`).
     pub(super) fn nurb_ref(&self) -> Result<&Curve> {
-        self.nurb.as_ref().ok_or_else(|| SolidError::sm_err(OP_NURB))
+        self.nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::sm_err(OP_NURB))
     }
 
     /// The NURB for editing, or `SM_ERR` without one (upstream dereferences `NULL`).
     pub(super) fn nurb_ref_mut(&mut self) -> Result<&mut Curve> {
-        self.nurb.as_mut().ok_or_else(|| SolidError::sm_err(OP_NURB))
+        self.nurb
+            .as_mut()
+            .ok_or_else(|| SolidError::sm_err(OP_NURB))
     }
 
     /// Makes the NURB from the analytic data (`MakeNurb`); a plain B-spline has none.
@@ -697,7 +753,10 @@ impl BSplineCurve {
     /// `SM_ERR` without a NURB.
     pub fn is_rational(&self) -> Result<bool> {
         let cur = self.nurb_ref()?;
-        let first = cur.cpts().first().ok_or_else(|| invalid(OP_NURB, "empty control polygon"))?;
+        let first = cur
+            .cpts()
+            .first()
+            .ok_or_else(|| invalid(OP_NURB, "empty control polygon"))?;
         Ok(first.w != NOW)
     }
 
@@ -757,7 +816,12 @@ impl BSplineCurve {
             return Err(invalid(OP_NURB, "empty control polygon"));
         };
         let weight = |p: CPoint| if p.w == NOW { 1.0 } else { p.w };
-        Ok(Ends { start: to_euclid(first), end: to_euclid(last), start_weight: weight(first), end_weight: weight(last) })
+        Ok(Ends {
+            start: to_euclid(first),
+            end: to_euclid(last),
+            start_weight: weight(first),
+            end_weight: weight(last),
+        })
     }
 
     /// The unique knots and their multiplicities, optionally only those in `ivl`
@@ -784,7 +848,12 @@ impl BSplineCurve {
         let num_pts = cur.n() + 1;
         let knots = cur.knots();
         let deg = cur.degree();
-        let knot = |i: usize| knots.get(i).copied().ok_or_else(|| invalid(OP_GREVILLE, "knot index out of range"));
+        let knot = |i: usize| {
+            knots
+                .get(i)
+                .copied()
+                .ok_or_else(|| invalid(OP_GREVILLE, "knot index out of range"))
+        };
 
         if index < 1 {
             return knot(0); // at or below the beginning
@@ -809,7 +878,11 @@ impl BSplineCurve {
     /// # Errors
     ///
     /// `SM_ERR` without a NURB; those of `SmCurve::EvaluateContinuity`.
-    pub fn calculate_continuities(&self, k: &crate::kernel::Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &crate::kernel::Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         let (knots, _) = self.knots(None)?;
         let knot_count = knots.len();
         if knot_count == 0 {
@@ -857,11 +930,17 @@ impl BSplineCurve {
         let pw = cur.cpts();
         // low work - begin point evaluation
         if t == natural_interval.min() {
-            return pw.first().map(|&p| to_euclid(p)).ok_or_else(|| SolidError::sm_err(OP_EVAL_PT));
+            return pw
+                .first()
+                .map(|&p| to_euclid(p))
+                .ok_or_else(|| SolidError::sm_err(OP_EVAL_PT));
         }
         // low work - end point evaluation
         else if t == natural_interval.max() {
-            return pw.last().map(|&p| to_euclid(p)).ok_or_else(|| SolidError::sm_err(OP_EVAL_PT));
+            return pw
+                .last()
+                .map(|&p| to_euclid(p))
+                .ok_or_else(|| SolidError::sm_err(OP_EVAL_PT));
         }
 
         // LEFT/RIGHT doesn't matter on C0 curves for point evals
@@ -879,7 +958,13 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` without a NURB or when the NLib evaluation fails (including
     /// `num_derivs > GW_MAX_DERIV`).
-    pub fn evaluate(&self, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // pass simple calls along to EvaluatePoint
         if num_derivs == 0 {
             return Ok(vec![self.evaluate_point(t)?]);
@@ -903,8 +988,17 @@ impl BSplineCurve {
     /// # Errors
     ///
     /// As [`BSplineCurve::evaluate`]; `SM_ERR` for an empty `out`.
-    pub fn evaluate_into(&self, t: f64, from_left: bool, non_zero_tangents: bool, out: &mut [Vec3]) -> Result<()> {
-        let num_derivs = out.len().checked_sub(1).ok_or_else(|| SolidError::sm_err(OP_EVAL))?;
+    pub fn evaluate_into(
+        &self,
+        t: f64,
+        from_left: bool,
+        non_zero_tangents: bool,
+        out: &mut [Vec3],
+    ) -> Result<()> {
+        let num_derivs = out
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| SolidError::sm_err(OP_EVAL))?;
         // pass simple calls along to EvaluatePoint
         if num_derivs == 0 {
             if let Some(slot) = out.first_mut() {
@@ -940,7 +1034,9 @@ impl BSplineCurve {
                     // recurse so the next section sets the 1st derivative; the call
                     // takes the `SmBSplineCurve.h` default `bNonZeroTangents = FALSE`,
                     // so it returns the exact (zero) first derivative
-                    let vals = self.evaluate(t, 2, from_left, false).unwrap_or_else(|_| vec![Vec3::UNDEF; 3]);
+                    let vals = self
+                        .evaluate(t, 2, from_left, false)
+                        .unwrap_or_else(|_| vec![Vec3::UNDEF; 3]);
                     if let (Some(slot), Some(&v)) = (out.get_mut(1), vals.get(1)) {
                         *slot = v;
                     }
@@ -981,10 +1077,21 @@ impl BSplineCurve {
         min_segments: usize,
     ) -> Result<Tessellation> {
         // init MaxLength control parameter
-        let max_length = if min_segments > 1 { approximate_length(k, self, interval, 5)? / (min_segments as f64) } else { 0.0 };
+        let max_length = if min_segments > 1 {
+            approximate_length(k, self, interval, 5)? / (min_segments as f64)
+        } else {
+            0.0
+        };
 
         // pass the call along
-        tessellate_by_bisection(k, self, interval, chord_height_tol, angle_tol_deg, max_length)
+        tessellate_by_bisection(
+            k,
+            self,
+            interval,
+            chord_height_tol,
+            angle_tol_deg,
+            max_length,
+        )
     }
 
     // ---- editing ----------------------------------------------------------------------
@@ -1035,8 +1142,13 @@ impl BSplineCurve {
         }
 
         // MakeNurb() can fail for degenerate inputs: fail gracefully.
-        let cur = self.get_or_create_gw_nurb().map_err(|_| SolidError::sm_err(OP_REPARAM))?;
-        let ivl = Interval { ul: new_param.min(), ur: new_param.max() };
+        let cur = self
+            .get_or_create_gw_nurb()
+            .map_err(|_| SolidError::sm_err(OP_REPARAM))?;
+        let ivl = Interval {
+            ul: new_param.min(),
+            ur: new_param.max(),
+        };
         let p = cur.degree();
         reparam(cur.knots_mut(), p, ivl)
     }
@@ -1051,11 +1163,19 @@ impl BSplineCurve {
     ///
     /// `SM_ERR` without a NURB, or when `weight` is given for a non-rational curve
     /// (the coordinates are already moved then, as upstream).
-    pub fn edit_end_point(&mut self, new_end_point: Point3, edit_start: bool, weight: Option<f64>) -> Result<()> {
+    pub fn edit_end_point(
+        &mut self,
+        new_end_point: Point3,
+        edit_start: bool,
+        weight: Option<f64>,
+    ) -> Result<()> {
         let cur = self.get_or_create_gw_nurb()?;
         let n = cur.n();
         let idx = if edit_start { 0 } else { n };
-        let pw = cur.cpts_mut().get_mut(idx).ok_or_else(|| invalid(OP_EDIT_END, "empty control polygon"))?;
+        let pw = cur
+            .cpts_mut()
+            .get_mut(idx)
+            .ok_or_else(|| invalid(OP_EDIT_END, "empty control polygon"))?;
 
         // set coordinates
         pw.x = new_end_point.x;
@@ -1136,7 +1256,9 @@ impl BSplineCurve {
             self.nurb = None;
         }
         let Some(src) = gw_nurb else {
-            return Err(SolidError::sm_err("nurbs::b_spline_curve::p1::BSplineCurve::set_from_gw_nurb"));
+            return Err(SolidError::sm_err(
+                "nurbs::b_spline_curve::p1::BSplineCurve::set_from_gw_nurb",
+            ));
         };
         self.nurb = Some(copy_nurb_curve(src));
         self.nurb_is_borrowed = false;
@@ -1154,7 +1276,8 @@ impl BSplineCurve {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
@@ -1167,7 +1290,9 @@ impl BSplineCurve {
             }
         }
 
-        let cur = self.get_or_create_gw_nurb().map_err(|_| SolidError::sm_err(OP_XFORM))?;
+        let cur = self
+            .get_or_create_gw_nurb()
+            .map_err(|_| SolidError::sm_err(OP_XFORM))?;
         cur.transform(&rma)
     }
 
@@ -1211,7 +1336,13 @@ impl BSplineCurve {
     /// `InvalidInput` for another projection type, a (near) zero normal, a direction
     /// parallel to the plane or an eye point on the plane; `SM_ERR` without a NURB or
     /// when the NLib projection fails.
-    pub fn create_plane_projection(&self, projection: ProjectionType, plane_point: Point3, plane_normal: Vec3, dir_or_center: Vec3) -> Result<Self> {
+    pub fn create_plane_projection(
+        &self,
+        projection: ProjectionType,
+        plane_point: Point3,
+        plane_normal: Vec3,
+        dir_or_center: Vec3,
+    ) -> Result<Self> {
         let prj = match projection {
             ProjectionType::Parallel | ProjectionType::Perspective => projection,
             ProjectionType::Rotation | ProjectionType::Unknown => {
@@ -1220,7 +1351,11 @@ impl BSplineCurve {
         };
 
         // ZERO_VEC_ER
-        check(plane_normal.length_squared() >= EFF_ZERO_SQ, OP_PROJ, "zero plane normal")?;
+        check(
+            plane_normal.length_squared() >= EFF_ZERO_SQ,
+            OP_PROJ,
+            "zero plane normal",
+        )?;
 
         // check for bad projection vector
         if is_zero(plane_normal.length_squared()) {
@@ -1230,7 +1365,10 @@ impl BSplineCurve {
         // Check for bad projection direction
         let nl_prj = if prj == ProjectionType::Parallel {
             if is_zero(plane_normal.dot(dir_or_center)) {
-                return Err(invalid(OP_PROJ, "projection direction parallel to the plane"));
+                return Err(invalid(
+                    OP_PROJ,
+                    "projection direction parallel to the plane",
+                ));
             }
             Projection::Parallel
         } else {
@@ -1243,7 +1381,9 @@ impl BSplineCurve {
         };
 
         let cur = self.nurb_ref()?;
-        let projected = cur.project_onto_plane(plane_point, plane_normal, dir_or_center, nl_prj).map_err(SolidError::nl_ser(OP_PROJ))?;
+        let projected = cur
+            .project_onto_plane(plane_point, plane_normal, dir_or_center, nl_prj)
+            .map_err(SolidError::nl_ser(OP_PROJ))?;
         Ok(Self::from_gw_nurb(3, &projected))
     }
 
@@ -1259,7 +1399,17 @@ impl BSplineCurve {
     /// than knots, no control points or too few knots for the interval; `SM_ERR`
     /// when `N_Iges126Crv` fails.
     pub fn create_canonical(data: &CanonicalData<'_>) -> Result<Self> {
-        let CanonicalData { dim, degree, control_points, form, knot_multiplicities, knots, knot_type, weights, trim } = *data;
+        let CanonicalData {
+            dim,
+            degree,
+            control_points,
+            form,
+            knot_multiplicities,
+            knots,
+            knot_type,
+            weights,
+            trim,
+        } = *data;
 
         // Do some simple input checking for valid numbers
         if !(1..=3).contains(&dim) {
@@ -1270,7 +1420,10 @@ impl BSplineCurve {
         }
         if let Some(w) = weights {
             if w.len() != control_points.len() {
-                return Err(invalid(OP_CANON, "weight count differs from control point count"));
+                return Err(invalid(
+                    OP_CANON,
+                    "weight count differs from control point count",
+                ));
             }
         }
 
@@ -1287,7 +1440,10 @@ impl BSplineCurve {
             &tmp_weights
         };
 
-        let n = control_points.len().checked_sub(1).ok_or_else(|| invalid(OP_CANON, "no control points"))?;
+        let n = control_points
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid(OP_CANON, "no control points"))?;
         let p = degree;
 
         // set curve ivl
@@ -1296,14 +1452,25 @@ impl BSplineCurve {
         } else {
             let short = || invalid(OP_CANON, "too few knots");
             let last = expanded.len().checked_sub(p + 1).ok_or_else(short)?;
-            [expanded.get(p).ok_or_else(short)?, expanded.get(last).ok_or_else(short)?]
+            [
+                expanded.get(p).ok_or_else(short)?,
+                expanded.get(last).ok_or_else(short)?,
+            ]
         };
 
         // `N_Iges126Crv` reads knots `0..=n + p + 1` only
         let new_knots = expanded.prefix(n.saturating_add(p).saturating_add(2), OP_CANON)?;
 
         // NLIB curve construction
-        let mut cur = iges_126_curve(&Entity126 { k: n, m: p, t: &new_knots, w, pts: control_points, v }).map_err(SolidError::nl_ser(OP_CANON))?;
+        let mut cur = iges_126_curve(&Entity126 {
+            k: n,
+            m: p,
+            t: &new_knots,
+            w,
+            pts: control_points,
+            v,
+        })
+        .map_err(SolidError::nl_ser(OP_CANON))?;
 
         // when asked - bump 2d curves up to 3d curves
         if dim == 3 && !cur.is_3d() {
@@ -1358,8 +1525,16 @@ impl BSplineCurve {
         if !(2..=3).contains(&dim) {
             return Err(invalid(OP_CIRCLE, "dimension outside 2..=3"));
         }
-        check((-360.0..=360.0).contains(&start_deg), OP_CIRCLE, "start angle outside [-360, 360]")?;
-        check((-360.0..=360.0).contains(&end_deg), OP_CIRCLE, "end angle outside [-360, 360]")?;
+        check(
+            (-360.0..=360.0).contains(&start_deg),
+            OP_CIRCLE,
+            "start angle outside [-360, 360]",
+        )?;
+        check(
+            (-360.0..=360.0).contains(&end_deg),
+            OP_CIRCLE,
+            "end angle outside [-360, 360]",
+        )?;
 
         let (center, x, y) = extract_frame(frame);
         let ctp = match param {
@@ -1368,9 +1543,19 @@ impl BSplineCurve {
         };
 
         // create circle start and stop specified by angles
-        let arc = Arc { center, x, y, r: radius, start: start_deg, end: end_deg };
-        let made =
-            if min_arcs > 0 && ctp == ConicType::Quadratic { quadratic_arc_min_arcs(&arc, DEFAULT_ANGLE_TOL, min_arcs) } else { circ_arc(&arc, ctp) };
+        let arc = Arc {
+            center,
+            x,
+            y,
+            r: radius,
+            start: start_deg,
+            end: end_deg,
+        };
+        let made = if min_arcs > 0 && ctp == ConicType::Quadratic {
+            quadratic_arc_min_arcs(&arc, DEFAULT_ANGLE_TOL, min_arcs)
+        } else {
+            circ_arc(&arc, ctp)
+        };
         let mut cur = made.map_err(SolidError::nl_ser(OP_CIRCLE))?;
         if dim == 2 {
             cur.to_2d();
@@ -1390,7 +1575,12 @@ impl BSplineCurve {
     /// `SM_ERR` when the points are not at the same distance from the center, the
     /// sweep is (nearly) zero or 180 degrees; the errors of `Unitize`,
     /// `CCWAngleBetween` and `SetCanonical` for degenerate input.
-    pub fn create_arc_from_points(center: Point3, point1: Point3, point2: Point3, param: NurbCircleParam) -> Result<Self> {
+    pub fn create_arc_from_points(
+        center: Point3,
+        point1: Point3,
+        point2: Point3,
+        param: NurbCircleParam,
+    ) -> Result<Self> {
         // radii 0 and 1
         let v0 = point1 - center;
         let v1 = point2 - center;
@@ -1482,10 +1672,15 @@ impl BSplineCurve {
         if !(2..=3).contains(&dim) {
             return Err(invalid(OP_LINE, "dimension outside 2..=3"));
         }
-        check(start.distance(end) >= EFF_ZERO, OP_LINE, "same start and end point")?;
+        check(
+            start.distance(end) >= EFF_ZERO,
+            OP_LINE,
+            "same start and end point",
+        )?;
 
         let line_vec = end - start;
-        let mut new_cur = line_from_pt_and_vector(start, line_vec).map_err(SolidError::nl_ser(OP_LINE))?;
+        let mut new_cur =
+            line_from_pt_and_vector(start, line_vec).map_err(SolidError::nl_ser(OP_LINE))?;
         if dim == 2 {
             new_cur.to_2d();
         }
@@ -1643,8 +1838,12 @@ impl<'a> ExpandedKnots<'a> {
     pub(crate) fn new(knots: &'a [f64], mults: &'a [usize], op: &'static str) -> Result<Self> {
         let mut len = 0usize;
         for i in 0..knots.len() {
-            let mult = *mults.get(i).ok_or_else(|| invalid(op, "fewer multiplicities than knots"))?;
-            len = len.checked_add(mult).ok_or_else(|| invalid(op, "knot count overflow"))?;
+            let mult = *mults
+                .get(i)
+                .ok_or_else(|| invalid(op, "fewer multiplicities than knots"))?;
+            len = len
+                .checked_add(mult)
+                .ok_or_else(|| invalid(op, "knot count overflow"))?;
         }
         Ok(Self { knots, mults, len })
     }
@@ -1672,7 +1871,8 @@ impl<'a> ExpandedKnots<'a> {
     pub(crate) fn prefix(&self, count: usize, op: &'static str) -> Result<Vec<f64>> {
         let count = count.min(self.len);
         let mut out = Vec::new();
-        out.try_reserve_exact(count).map_err(|_| invalid(op, "knot array too large"))?;
+        out.try_reserve_exact(count)
+            .map_err(|_| invalid(op, "knot array too large"))?;
         for (&knot, &mult) in self.knots.iter().zip(self.mults) {
             let room = count.saturating_sub(out.len());
             if room == 0 {
@@ -1703,10 +1903,18 @@ mod tests {
 
     #[test]
     fn evaluate_into_matches_evaluate_bit_for_bit() {
-        let bits = |v: &[Vec3]| -> Vec<[u64; 3]> { v.iter().map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).collect() };
+        let bits = |v: &[Vec3]| -> Vec<[u64; 3]> {
+            v.iter()
+                .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+                .collect()
+        };
         // the second curve has a zero first derivative at t = 0 (repeated point)
-        let pw =
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(3.0, 2.0, 1.0, NOW), CPoint::new(4.0, 0.0, 0.0, NOW)];
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(3.0, 2.0, 1.0, NOW),
+            CPoint::new(4.0, 0.0, 0.0, NOW),
+        ];
         let u = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
         let cusp = BSplineCurve::from_nurb(Curve::new(pw, 3, u).unwrap(), 3, false);
         for c in [cubic(), cusp] {
@@ -1762,8 +1970,16 @@ mod tests {
     #[test]
     fn zero_tangent_replaced() {
         // Two coincident start control points: zero first derivative at 0.
-        let pw = vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 1.0, 0.0, NOW)];
-        let c = BSplineCurve::from_nurb(Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap(), 3, false);
+        let pw = vec![
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(0.0, 0.0, 0.0, NOW),
+            CPoint::new(1.0, 1.0, 0.0, NOW),
+        ];
+        let c = BSplineCurve::from_nurb(
+            Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap(),
+            3,
+            false,
+        );
         let exact = c.evaluate(0.0, 1, false, false).unwrap();
         assert_eq!(exact[1], Vec3::ZERO);
         // One derivative: the recursion binds bNonZeroTangents = FALSE (as upstream).
@@ -1779,7 +1995,8 @@ mod tests {
         let d = c.clone();
         assert!(c.approx_eq(&d));
         let mut e = c.copy();
-        e.edit_end_point(Point3::new(9.0, 9.0, 9.0), true, None).unwrap();
+        e.edit_end_point(Point3::new(9.0, 9.0, 9.0), true, None)
+            .unwrap();
         assert!(!c.approx_eq(&e));
         assert!(e.edit_end_point(Point3::ZERO, false, Some(2.0)).is_err());
         let mut f = BSplineCurve::new(3);
@@ -1808,24 +2025,40 @@ mod tests {
         assert_eq!(conts.len(), 3);
         assert_eq!(conts[0], ContinuityType::Discontinuous);
         assert_eq!(conts[1], min_c);
-        let t = c.tessellate(&Kernel::default(), &c.natural_interval(), 0.1, 10.0, 0).unwrap();
+        let t = c
+            .tessellate(&Kernel::default(), &c.natural_interval(), 0.1, 10.0, 0)
+            .unwrap();
         assert_eq!(t.parameters.first().copied(), Some(0.0));
         assert_eq!(t.parameters.last().copied(), Some(1.0));
     }
 
     #[test]
     fn factories() {
-        let l = BSplineCurve::create_line_segment(2, Point3::ZERO, Point3::new(1.0, 1.0, 0.0)).unwrap();
+        let l =
+            BSplineCurve::create_line_segment(2, Point3::ZERO, Point3::new(1.0, 1.0, 0.0)).unwrap();
         assert_eq!(l.form(), BSplineCurveForm::PolylineForm);
         assert_eq!(l.control_points().unwrap()[0].z, NOZ);
         assert!(BSplineCurve::create_line_segment(3, Point3::ZERO, Point3::ZERO).is_err());
         let d = BSplineCurve::create_degenerate_curve(3, Point3::new(1.0, 2.0, 3.0)).unwrap();
         assert_eq!(d.evaluate_point(0.5).unwrap(), Point3::new(1.0, 2.0, 3.0));
-        let c = BSplineCurve::create_circle_segment(3, &Axis2Placement::default(), 2.0, 0.0, 90.0, NurbCircleParam::Quadratic).unwrap();
+        let c = BSplineCurve::create_circle_segment(
+            3,
+            &Axis2Placement::default(),
+            2.0,
+            0.0,
+            90.0,
+            NurbCircleParam::Quadratic,
+        )
+        .unwrap();
         let mid = c.evaluate_point(c.natural_interval().mid()).unwrap();
         assert!((mid.length() - 2.0).abs() < 1e-12);
-        let a = BSplineCurve::create_arc_from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), NurbCircleParam::Quintic)
-            .unwrap();
+        let a = BSplineCurve::create_arc_from_points(
+            Point3::ZERO,
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            NurbCircleParam::Quintic,
+        )
+        .unwrap();
         assert_eq!(a.degree().unwrap(), 5);
         assert!(BSplineCurve::create_arc_from_points(
             Point3::ZERO,
@@ -1839,20 +2072,29 @@ mod tests {
     #[test]
     fn edits() {
         let mut c = cubic();
-        c.edit_parameterization(&Extent1d::from_min_max(2.0, 4.0)).unwrap();
+        c.edit_parameterization(&Extent1d::from_min_max(2.0, 4.0))
+            .unwrap();
         assert_eq!(c.natural_interval(), Extent1d::from_min_max(2.0, 4.0));
         let mut m = c.create_mirror_curve(&Axis2Placement::default()).unwrap();
         let p = m.evaluate_point(4.0).unwrap();
         assert_eq!(p, Point3::new(5.0, -1.0, -2.0));
-        m.transform(&Axis2Placement::default(), Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
-        assert_eq!(m.evaluate_point(4.0).unwrap(), Point3::new(10.0, -2.0, -4.0));
+        m.transform(&Axis2Placement::default(), Some(Vec3::new(2.0, 2.0, 2.0)))
+            .unwrap();
+        assert_eq!(
+            m.evaluate_point(4.0).unwrap(),
+            Point3::new(10.0, -2.0, -4.0)
+        );
         c.convert_to_2d().unwrap();
         assert_eq!(c.dim(), 2);
         c.convert_to_3d().unwrap();
         assert_eq!(c.control_points().unwrap()[4].z, 0.0);
-        let pr = cubic().create_plane_projection(ProjectionType::Parallel, Point3::ZERO, Vec3::Z, Vec3::Z).unwrap();
+        let pr = cubic()
+            .create_plane_projection(ProjectionType::Parallel, Point3::ZERO, Vec3::Z, Vec3::Z)
+            .unwrap();
         assert_eq!(pr.evaluate_point(1.0).unwrap(), Point3::new(5.0, -1.0, 0.0));
-        assert!(cubic().create_plane_projection(ProjectionType::Rotation, Point3::ZERO, Vec3::Z, Vec3::Z).is_err());
+        assert!(cubic()
+            .create_plane_projection(ProjectionType::Rotation, Point3::ZERO, Vec3::Z, Vec3::Z)
+            .is_err());
         let mut s = BSplineCurve::new(3);
         assert!(s.set_from_gw_nurb(None).is_err());
         s.set_from_gw_nurb(cubic().gw_nurb()).unwrap();

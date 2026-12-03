@@ -22,7 +22,10 @@
 //!
 //! Deviations: not upstream. Entity ids are those of the operation's input B-rep.
 
-use super::{EntityRef, ErrorKind, SM_ERR, SM_ERR_BAD_INTERSECTIONS, SM_ERR_INVALID_INPUT, SM_ERR_OFFSET_EDGE_VANISHES, SM_ERR_OFFSET_WALLS_TOUCH};
+use super::{
+    EntityRef, ErrorKind, SM_ERR, SM_ERR_BAD_INTERSECTIONS, SM_ERR_INVALID_INPUT,
+    SM_ERR_OFFSET_EDGE_VANISHES, SM_ERR_OFFSET_WALLS_TOUCH,
+};
 use crate::topology::{EdgeId, FaceId};
 
 /// Why an offset, shell, thicken or local operation is refused.
@@ -222,9 +225,16 @@ impl OffsetFailure {
             | Self::SeamOpened { face }
             | Self::FacesApart { face }
             | Self::ReachUncertified { face } => Some(EntityRef::Face(face)),
-            Self::WallsTouch { face, .. } | Self::LoopsCross { face, .. } => face.map(EntityRef::Face),
-            Self::EdgeVanishes { edge, face } => edge.map(EntityRef::Edge).or_else(|| face.map(EntityRef::Face)),
-            Self::ExactCurveUncut | Self::Unsound { .. } | Self::DistanceUnresolved { .. } | Self::ToleranceUnresolved { .. } => None,
+            Self::WallsTouch { face, .. } | Self::LoopsCross { face, .. } => {
+                face.map(EntityRef::Face)
+            }
+            Self::EdgeVanishes { edge, face } => edge
+                .map(EntityRef::Edge)
+                .or_else(|| face.map(EntityRef::Face)),
+            Self::ExactCurveUncut
+            | Self::Unsound { .. }
+            | Self::DistanceUnresolved { .. }
+            | Self::ToleranceUnresolved { .. } => None,
         }
     }
 
@@ -242,7 +252,9 @@ impl OffsetFailure {
             Self::WallsTouch { .. } => SM_ERR_OFFSET_WALLS_TOUCH,
             Self::LoopsCross { .. } => SM_ERR_BAD_INTERSECTIONS,
             Self::EdgeVanishes { .. } => SM_ERR_OFFSET_EDGE_VANISHES,
-            Self::DistanceUnresolved { .. } | Self::ToleranceUnresolved { .. } => SM_ERR_INVALID_INPUT,
+            Self::DistanceUnresolved { .. } | Self::ToleranceUnresolved { .. } => {
+                SM_ERR_INVALID_INPUT
+            }
         }
     }
 
@@ -255,10 +267,14 @@ impl OffsetFailure {
             Self::WallsTouch { .. } => ErrorKind::OffsetWallsTouch,
             Self::LoopsCross { .. } => ErrorKind::OffsetLoopsCross,
             Self::EdgeVanishes { .. } => ErrorKind::OffsetEdgeVanishes,
-            Self::SeamOpened { .. } | Self::FacesApart { .. } | Self::ReachUncertified { .. } | Self::ExactCurveUncut | Self::Unsound { .. } => {
-                ErrorKind::Unsupported
+            Self::SeamOpened { .. }
+            | Self::FacesApart { .. }
+            | Self::ReachUncertified { .. }
+            | Self::ExactCurveUncut
+            | Self::Unsound { .. } => ErrorKind::Unsupported,
+            Self::DistanceUnresolved { .. } | Self::ToleranceUnresolved { .. } => {
+                ErrorKind::InvalidInput
             }
-            Self::DistanceUnresolved { .. } | Self::ToleranceUnresolved { .. } => ErrorKind::InvalidInput,
         }
     }
 
@@ -267,9 +283,27 @@ impl OffsetFailure {
     #[must_use]
     pub const fn on_face(self, face: FaceId) -> Self {
         match self {
-            Self::WallsTouch { face: None, contact } => Self::WallsTouch { face: Some(face), contact },
-            Self::LoopsCross { face: None, crossing } => Self::LoopsCross { face: Some(face), crossing },
-            Self::EdgeVanishes { edge: None, face: None } => Self::EdgeVanishes { edge: None, face: Some(face) },
+            Self::WallsTouch {
+                face: None,
+                contact,
+            } => Self::WallsTouch {
+                face: Some(face),
+                contact,
+            },
+            Self::LoopsCross {
+                face: None,
+                crossing,
+            } => Self::LoopsCross {
+                face: Some(face),
+                crossing,
+            },
+            Self::EdgeVanishes {
+                edge: None,
+                face: None,
+            } => Self::EdgeVanishes {
+                edge: None,
+                face: Some(face),
+            },
             other => other,
         }
     }
@@ -277,13 +311,20 @@ impl OffsetFailure {
 
 /// "the offset of face 3" or "an offset face".
 fn offset_of(face: Option<FaceId>) -> String {
-    face.map_or_else(|| "an offset face".to_owned(), |f| format!("the offset of face {}", f.index()))
+    face.map_or_else(
+        || "an offset face".to_owned(),
+        |f| format!("the offset of face {}", f.index()),
+    )
 }
 
 impl core::fmt::Display for OffsetFailure {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
-            Self::Folds { face, distance, largest } => write!(
+            Self::Folds {
+                face,
+                distance,
+                largest,
+            } => write!(
                 f,
                 "the offset of face {} by {distance} folds: the wall is thicker than a \
                  radius of curvature of the face on that side (the largest wall that works \
@@ -297,7 +338,11 @@ impl core::fmt::Display for OffsetFailure {
                  named",
                 face.index()
             ),
-            Self::Collapses { face, distance, radius } => write!(
+            Self::Collapses {
+                face,
+                distance,
+                radius,
+            } => write!(
                 f,
                 "the offset of face {} by {distance} collapses: the face has a radius of \
                  curvature {radius} on that side, which the offset reaches (a round offset by \
@@ -310,7 +355,11 @@ impl core::fmt::Display for OffsetFailure {
                     WallContact::RunAlong => "run along one another",
                     WallContact::Touch => "touch without crossing",
                 };
-                write!(f, "the loops of {} {how}, so the offset walls would meet there", offset_of(face))
+                write!(
+                    f,
+                    "the loops of {} {how}, so the offset walls would meet there",
+                    offset_of(face)
+                )
             }
             Self::LoopsCross { face, crossing } => {
                 let how = match crossing {
@@ -319,13 +368,23 @@ impl core::fmt::Display for OffsetFailure {
                     LoopCrossing::RunAlong => "they run along one another",
                     LoopCrossing::SharesEdge => "the face shares an edge with another face",
                     LoopCrossing::ThreeAtOnePoint => "three loops cross at one point",
-                    LoopCrossing::StretchUnclassified => "a stretch of a loop is neither inside nor outside another loop",
-                    LoopCrossing::LeaveMoreThanOneWay => "the loops leave a crossing more than one way",
+                    LoopCrossing::StretchUnclassified => {
+                        "a stretch of a loop is neither inside nor outside another loop"
+                    }
+                    LoopCrossing::LeaveMoreThanOneWay => {
+                        "the loops leave a crossing more than one way"
+                    }
                     LoopCrossing::LeaveNoWay => "the loops leave a crossing no way",
-                    LoopCrossing::ArriveMoreThanOneWay => "the loops arrive at a crossing more than one way",
+                    LoopCrossing::ArriveMoreThanOneWay => {
+                        "the loops arrive at a crossing more than one way"
+                    }
                     LoopCrossing::ComesApartAroundHole => "the face comes apart around a hole",
                 };
-                write!(f, "the loops of {} cross in a way the offset cannot resolve: {how}", offset_of(face))
+                write!(
+                    f,
+                    "the loops of {} cross in a way the offset cannot resolve: {how}",
+                    offset_of(face)
+                )
             }
             Self::EdgeVanishes { edge, face } => {
                 let which = match (edge, face) {
@@ -339,7 +398,10 @@ impl core::fmt::Display for OffsetFailure {
                      the edge would vanish, a change of topology the offset does not make"
                 )
             }
-            Self::DistanceUnresolved { distance, resolution } => write!(
+            Self::DistanceUnresolved {
+                distance,
+                resolution,
+            } => write!(
                 f,
                 "invalid input: offset distance {distance:e} is not a finite length of at \
                  least {resolution:e}, the B-rep tolerance (the smallest distance the model \
@@ -380,7 +442,9 @@ impl core::fmt::Display for OffsetFailure {
                     "the local operation's body fails its pointer check, so its geometry \
                      cannot be checked: refused, the input unchanged",
                 ),
-                Unsoundness::NotManifoldSolid => f.write_str("the body built is not a manifold solid, as its input was: refused"),
+                Unsoundness::NotManifoldSolid => {
+                    f.write_str("the body built is not a manifold solid, as its input was: refused")
+                }
                 Unsoundness::VolumeNotPositive => f.write_str(
                     "the local operation's body is a manifold solid whose volume is not \
                      positive: refused, the input unchanged",

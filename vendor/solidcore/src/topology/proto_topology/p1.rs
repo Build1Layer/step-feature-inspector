@@ -185,8 +185,8 @@ pub use assembly::{Assembly, AssemblyInstance};
 pub use copy_brep_map::CopyBrepMap;
 pub use owning_topology::{destroy_topology, OwningRecords, OwningTopology};
 pub use proto::{
-    EdgeDefId, EdgeDefinition, ProtoEdge, ProtoEdgeId, ProtoFace, ProtoFaceId, ProtoGeometry, ProtoTopology, ProtoTopologyManager, ProtoVertex,
-    ProtoVertexId, VertexDefId, VertexDefinition,
+    EdgeDefId, EdgeDefinition, ProtoEdge, ProtoEdgeId, ProtoFace, ProtoFaceId, ProtoGeometry,
+    ProtoTopology, ProtoTopologyManager, ProtoVertex, ProtoVertexId, VertexDefId, VertexDefinition,
 };
 
 #[cfg(test)]
@@ -203,7 +203,9 @@ mod tests {
     use crate::geom::axis2_placement::Axis2Placement;
     use crate::geom::extent1d::Extent1d;
     use crate::geom::tol::zone_tol3d;
-    use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType};
+    use crate::intersect::point_class::{
+        ClassGeometry, ClassObject, ClassObjectKind, PointClassType,
+    };
     use crate::kernel::Kernel;
     use crate::math::{min2, Point3, Vec3, EFF_ZERO};
     use crate::surface::surface::Surface;
@@ -248,7 +250,11 @@ mod tests {
 
     fn members(s: &Store, owner: u64) -> Vec<u64> {
         let l = s.owning(ObjectKey(owner)).unwrap();
-        l.get_all(s, &AttributeStore::new(), None, None).unwrap().iter().map(|k| k.0).collect()
+        l.get_all(s, &AttributeStore::new(), None, None)
+            .unwrap()
+            .iter()
+            .map(|k| k.0)
+            .collect()
     }
 
     #[test]
@@ -286,7 +292,9 @@ mod tests {
         l.post_insert(o, &mut s, ObjectKey(1)).unwrap();
         l.post_insert(o, &mut s, ObjectKey(2)).unwrap();
         let mut attrs = AttributeStore::new();
-        let h = attrs.insert(Attribute::new(7, Behavior::StandaloneCopy)).unwrap();
+        let h = attrs
+            .insert(Attribute::new(7, Behavior::StandaloneCopy))
+            .unwrap();
         attrs.add_attribute(ObjectKey(2), h).unwrap();
         let with7 = l.get_all(&s, &attrs, Some(7), None).unwrap();
         assert_eq!(with7, vec![ObjectKey(2)]);
@@ -298,35 +306,84 @@ mod tests {
         let mut bad = OwningTopology::new();
         bad.set_list(l.list());
         assert!(bad.get_all(&s, &attrs, None, None).is_err());
-        assert_eq!(bad.get_all_ignoring_status(&s, &attrs, None, None).unwrap().len(), 1);
+        assert_eq!(
+            bad.get_all_ignoring_status(&s, &attrs, None, None)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]
     fn owning_list_broken_walk_is_invalid_input() {
         let mut s = store(3);
         // a cycle that never returns to the head
-        s.recs.get_mut(&ObjectKey(1)).unwrap().set_list_links(Some(ObjectKey(0)), Some(ObjectKey(2)), Some(ObjectKey(2)));
-        s.recs.get_mut(&ObjectKey(2)).unwrap().set_list_links(Some(ObjectKey(0)), Some(ObjectKey(2)), Some(ObjectKey(1)));
+        s.recs.get_mut(&ObjectKey(1)).unwrap().set_list_links(
+            Some(ObjectKey(0)),
+            Some(ObjectKey(2)),
+            Some(ObjectKey(2)),
+        );
+        s.recs.get_mut(&ObjectKey(2)).unwrap().set_list_links(
+            Some(ObjectKey(0)),
+            Some(ObjectKey(2)),
+            Some(ObjectKey(1)),
+        );
         let mut l = OwningTopology::new();
         l.set_list(Some(ObjectKey(1)));
-        assert!(matches!(l.is_in_list(&s, Some(ObjectKey(0))), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(l.reverse_list(&mut s), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            l.is_in_list(&s, Some(ObjectKey(0))),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            l.reverse_list(&mut s),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn assembly_instances_and_destructors() {
         let mut s = store(4);
         let a = ObjectKey(0);
-        let i1 =
-            AssemblyInstance::new(&mut s, ObjectKey(1), Some("i1"), a, None, Axis2Placement::default(), Vec3::new(1.0, 1.0, 1.0), false).unwrap();
-        let _i2 = AssemblyInstance::new(&mut s, ObjectKey(2), None, a, Some(ObjectKey(3)), Axis2Placement::default(), Vec3::new(1.0, 1.0, 1.0), true)
-            .unwrap();
-        assert_eq!(Assembly::assembly_instances(&s, a).unwrap(), vec![ObjectKey(1), ObjectKey(2)]);
-        assert_eq!(AssemblyInstance::parent_assembly(&s, ObjectKey(1)).unwrap(), Some(a));
+        let i1 = AssemblyInstance::new(
+            &mut s,
+            ObjectKey(1),
+            Some("i1"),
+            a,
+            None,
+            Axis2Placement::default(),
+            Vec3::new(1.0, 1.0, 1.0),
+            false,
+        )
+        .unwrap();
+        let _i2 = AssemblyInstance::new(
+            &mut s,
+            ObjectKey(2),
+            None,
+            a,
+            Some(ObjectKey(3)),
+            Axis2Placement::default(),
+            Vec3::new(1.0, 1.0, 1.0),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            Assembly::assembly_instances(&s, a).unwrap(),
+            vec![ObjectKey(1), ObjectKey(2)]
+        );
+        assert_eq!(
+            AssemblyInstance::parent_assembly(&s, ObjectKey(1)).unwrap(),
+            Some(a)
+        );
         i1.destroy(&mut s, ObjectKey(1)).unwrap();
-        assert_eq!(Assembly::assembly_instances(&s, a).unwrap(), vec![ObjectKey(2)]);
+        assert_eq!(
+            Assembly::assembly_instances(&s, a).unwrap(),
+            vec![ObjectKey(2)]
+        );
         Assembly::new(Some("a")).destroy(&mut s, a).unwrap();
-        assert_eq!(AssemblyInstance::parent_assembly(&s, ObjectKey(2)).unwrap(), None);
+        assert_eq!(
+            AssemblyInstance::parent_assembly(&s, ObjectKey(2)).unwrap(),
+            None
+        );
         assert!(assembly_is_kind_of(ASSEMBLY_TYPE));
         assert!(!assembly_is_kind_of(owning_topology::TYPE));
         assert!(!assembly_instance_is_kind_of(ASSEMBLY_TYPE));
@@ -408,7 +465,9 @@ mod tests {
     }
 
     fn line(p: [f64; 3], q: [f64; 3]) -> Curve {
-        Curve::from(Line::create_line_segment(3, Vec3::from_array(p), Vec3::from_array(q), None).unwrap())
+        Curve::from(
+            Line::create_line_segment(3, Vec3::from_array(p), Vec3::from_array(q), None).unwrap(),
+        )
     }
 
     const C0: H = H(0, ClassObjectKind::Curve);
@@ -418,7 +477,8 @@ mod tests {
     fn manager() -> ProtoTopologyManager<H> {
         let b = H(100, ClassObjectKind::Other);
         let e = Brep::new();
-        ProtoTopologyManager::new(&Kernel::default(), (b, &e), (b, &e), b, 1e-5, 1e-3, -1.0).unwrap()
+        ProtoTopologyManager::new(&Kernel::default(), (b, &e), (b, &e), b, 1e-5, 1e-3, -1.0)
+            .unwrap()
     }
 
     #[test]
@@ -464,10 +524,26 @@ mod tests {
             let mut m = manager();
             let ivl = Extent1d::from_min_max(0.0, 1.0);
             let v0 = m.new_proto_vertex(Vec3::UNDEF, 1e-5).unwrap();
-            let v1 = m.new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5).unwrap();
+            let v1 = m
+                .new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5)
+                .unwrap();
             let pe = m.new_proto_edge(&k, Some(v0), Some(v1), ivl).unwrap();
-            let ed = m.insert_edge_definition(EdgeDefinition::new(Some(C0), ivl, R0, L0, 1e-5, None, None, Some(pe))).unwrap();
-            m.proto_edge_mut(pe).unwrap().edge_definitions_mut().push(ed);
+            let ed = m
+                .insert_edge_definition(EdgeDefinition::new(
+                    Some(C0),
+                    ivl,
+                    R0,
+                    L0,
+                    1e-5,
+                    None,
+                    None,
+                    Some(pe),
+                ))
+                .unwrap();
+            m.proto_edge_mut(pe)
+                .unwrap()
+                .edge_definitions_mut()
+                .push(ed);
             let pv = m.which_pv_to_combine(&k, &geo, pe, 0.5, None).unwrap();
             assert_eq!(pv, if pass_on { None } else { Some(v0) });
         }
@@ -488,7 +564,8 @@ mod tests {
             assert!(!proto::is_interior(&k, &geo, Some(C0), &ivl, 0.5, 1e-5).unwrap());
             // upstream drops the unset point onto the line and takes the curves for the
             // same; the fork answers no
-            let same = proto::are_same_curve(&k, &geo, Some(C0), &ivl, Some(c1), &ivl, 1e-5).unwrap();
+            let same =
+                proto::are_same_curve(&k, &geo, Some(C0), &ivl, Some(c1), &ivl, 1e-5).unwrap();
             assert_eq!(same, !pass_on);
         }
     }
@@ -499,28 +576,66 @@ mod tests {
         let geo = Geo(vec![line([0.0, 0.0, 0.0], [2.0, 0.0, 0.0])]);
         let mut m = manager();
         let ivl = geo.0[0].natural_interval();
-        let v0 = m.new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5).unwrap();
-        let v1 = m.new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 1e-5).unwrap();
+        let v0 = m
+            .new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5)
+            .unwrap();
+        let v1 = m
+            .new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(v0);
         m.add_proto_vertex(v1);
         let pe = m.new_proto_edge(&k, Some(v0), Some(v1), ivl).unwrap();
         m.add_proto_edge(pe);
-        let ed1 = m.insert_edge_definition(EdgeDefinition::new(Some(C0), ivl, R0, L0, 1e-5, None, None, Some(pe))).unwrap();
-        let ed2 = m.insert_edge_definition(EdgeDefinition::new(Some(C0), ivl, R0, L0, 1e-5, None, None, Some(pe))).unwrap();
-        m.proto_edge_mut(pe).unwrap().edge_definitions_mut().extend([ed1, ed2]);
+        let ed1 = m
+            .insert_edge_definition(EdgeDefinition::new(
+                Some(C0),
+                ivl,
+                R0,
+                L0,
+                1e-5,
+                None,
+                None,
+                Some(pe),
+            ))
+            .unwrap();
+        let ed2 = m
+            .insert_edge_definition(EdgeDefinition::new(
+                Some(C0),
+                ivl,
+                R0,
+                L0,
+                1e-5,
+                None,
+                None,
+                Some(pe),
+            ))
+            .unwrap();
+        m.proto_edge_mut(pe)
+            .unwrap()
+            .edge_definitions_mut()
+            .extend([ed1, ed2]);
 
         let (pos, tan) = m.proto_edge_evaluate_mid(&k, &geo, pe, true, true).unwrap();
         assert!((pos.unwrap() - Point3::new(1.0, 0.0, 0.0)).length() < 1e-12);
         assert!(tan.is_some());
-        let end = m.proto_edge_end_position_at(&k, &geo, pe, Some(v1)).unwrap();
+        let end = m
+            .proto_edge_end_position_at(&k, &geo, pe, Some(v1))
+            .unwrap();
         assert!((end - Point3::new(2.0, 0.0, 0.0)).length() < 1e-12);
         assert!(m.proto_edge_end_position_at(&k, &geo, pe, None).is_err());
         // same sources: drop the second
-        assert_eq!(m.can_combine_edge_definitions(&k, &geo, ed1, ed2).unwrap(), 2);
+        assert_eq!(
+            m.can_combine_edge_definitions(&k, &geo, ed1, ed2).unwrap(),
+            2
+        );
         assert_eq!(m.all_edge_definitions().unwrap(), vec![ed1, ed2]);
         assert_eq!(m.edge_def_start_proto_vertex(ed1).unwrap(), Some(v0));
 
-        let (inside, t) = m.edge_def(ed1).unwrap().is_interior_point(&k, &geo, Point3::new(0.5, 0.0, 0.0), 1e-5, true).unwrap();
+        let (inside, t) = m
+            .edge_def(ed1)
+            .unwrap()
+            .is_interior_point(&k, &geo, Point3::new(0.5, 0.0, 0.0), 1e-5, true)
+            .unwrap();
         assert!(inside);
         assert!(t > ivl.min() && t < ivl.mid());
     }
@@ -531,27 +646,56 @@ mod tests {
         let geo = Geo(vec![line([0.0, 0.0, 0.0], [2.0, 0.0, 0.0])]);
         let mut m = manager();
         let ivl = geo.0[0].natural_interval();
-        let v0 = m.new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5).unwrap();
-        let v1 = m.new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 2e-5).unwrap();
+        let v0 = m
+            .new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5)
+            .unwrap();
+        let v1 = m
+            .new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 2e-5)
+            .unwrap();
         let pe = m.new_proto_edge(&k, Some(v1), Some(v1), ivl).unwrap();
         m.proto_vertex_mut(v1).unwrap().add_proto_edge(pe);
         m.combine_proto_vertex(v0, v1).unwrap();
         let e = m.proto_edge(pe).unwrap();
-        assert_eq!((e.start_proto_vertex(), e.end_proto_vertex()), (Some(v0), Some(v0)));
+        assert_eq!(
+            (e.start_proto_vertex(), e.end_proto_vertex()),
+            (Some(v0), Some(v0))
+        );
         assert_eq!(m.proto_vertex(v0).unwrap().proto_edges(), &[pe]);
         assert!((m.proto_vertex(v0).unwrap().tolerance(&k) - 2e-5).abs() < 1e-18);
 
         // an edgeless proto vertex on the curve is unlisted
-        let v2 = m.new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5).unwrap();
+        let v2 = m
+            .new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(v2);
-        let ed = m.insert_edge_definition(EdgeDefinition::new(Some(C0), ivl, R0, L0, 1e-5, None, None, Some(pe))).unwrap();
-        m.proto_edge_mut(pe).unwrap().edge_definitions_mut().push(ed);
-        assert!(m.remove_coincident_no_edge_proto_vertex(&k, &geo, pe, v2).unwrap());
+        let ed = m
+            .insert_edge_definition(EdgeDefinition::new(
+                Some(C0),
+                ivl,
+                R0,
+                L0,
+                1e-5,
+                None,
+                None,
+                Some(pe),
+            ))
+            .unwrap();
+        m.proto_edge_mut(pe)
+            .unwrap()
+            .edge_definitions_mut()
+            .push(ed);
+        assert!(m
+            .remove_coincident_no_edge_proto_vertex(&k, &geo, pe, v2)
+            .unwrap());
         assert!(m.proto_vertices().is_empty());
         // off the curve: no solution, and upstream's SM_SUCCESS reads as TRUE
-        let v3 = m.new_proto_vertex(Point3::new(1.0, 5.0, 0.0), 1e-5).unwrap();
+        let v3 = m
+            .new_proto_vertex(Point3::new(1.0, 5.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(v3);
-        assert!(m.remove_coincident_no_edge_proto_vertex(&k, &geo, pe, v3).unwrap());
+        assert!(m
+            .remove_coincident_no_edge_proto_vertex(&k, &geo, pe, v3)
+            .unwrap());
         assert_eq!(m.proto_vertices(), &[v3]);
     }
 
@@ -565,34 +709,68 @@ mod tests {
         let geo = Geo(vec![line([0.0, 0.0, 0.0], [2.0, 0.0, 0.0])]);
         let mut m = manager();
         let ivl = geo.0[0].natural_interval();
-        let v0 = m.new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5).unwrap();
-        let v1 = m.new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 1e-5).unwrap();
+        let v0 = m
+            .new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5)
+            .unwrap();
+        let v1 = m
+            .new_proto_vertex(Point3::new(2.0, 0.0, 0.0), 1e-5)
+            .unwrap();
         let pe = m.new_proto_edge(&k, Some(v0), Some(v1), ivl).unwrap();
-        let ed = m.insert_edge_definition(EdgeDefinition::new(Some(C0), ivl, R0, L0, 1e-5, None, None, Some(pe))).unwrap();
-        m.proto_edge_mut(pe).unwrap().edge_definitions_mut().push(ed);
+        let ed = m
+            .insert_edge_definition(EdgeDefinition::new(
+                Some(C0),
+                ivl,
+                R0,
+                L0,
+                1e-5,
+                None,
+                None,
+                Some(pe),
+            ))
+            .unwrap();
+        m.proto_edge_mut(pe)
+            .unwrap()
+            .edge_definitions_mut()
+            .push(ed);
         // off the curve: not removed, and reported so
-        let off = m.new_proto_vertex(Point3::new(1.0, 5.0, 0.0), 1e-5).unwrap();
+        let off = m
+            .new_proto_vertex(Point3::new(1.0, 5.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(off);
-        assert!(!m.remove_coincident_no_edge_proto_vertex(&k, &geo, pe, off).unwrap());
+        assert!(!m
+            .remove_coincident_no_edge_proto_vertex(&k, &geo, pe, off)
+            .unwrap());
         assert_eq!(m.proto_vertices(), &[off]);
         // on the curve: still removed
-        let on = m.new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5).unwrap();
+        let on = m
+            .new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(on);
-        assert!(m.remove_coincident_no_edge_proto_vertex(&k, &geo, pe, on).unwrap());
+        assert!(m
+            .remove_coincident_no_edge_proto_vertex(&k, &geo, pe, on)
+            .unwrap());
         assert_eq!(m.proto_vertices(), &[off]);
         // the default keeps upstream's TRUE
         k.fixes.proto_vertex_miss_is_false = false;
-        assert!(m.remove_coincident_no_edge_proto_vertex(&k, &geo, pe, off).unwrap());
+        assert!(m
+            .remove_coincident_no_edge_proto_vertex(&k, &geo, pe, off)
+            .unwrap());
     }
 
     #[test]
     fn manager_destroy_keeps_unlisted_objects() {
         let k = Kernel::default();
         let mut m = manager();
-        let v0 = m.new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5).unwrap();
-        let v1 = m.new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5).unwrap();
+        let v0 = m
+            .new_proto_vertex(Point3::new(0.0, 0.0, 0.0), 1e-5)
+            .unwrap();
+        let v1 = m
+            .new_proto_vertex(Point3::new(1.0, 0.0, 0.0), 1e-5)
+            .unwrap();
         m.add_proto_vertex(v0);
-        let pe = m.new_proto_edge(&k, Some(v1), Some(v0), Extent1d::from_min_max(0.0, 1.0)).unwrap();
+        let pe = m
+            .new_proto_edge(&k, Some(v1), Some(v0), Extent1d::from_min_max(0.0, 1.0))
+            .unwrap();
         m.proto_vertex_mut(v0).unwrap().add_proto_edge(pe);
         let deleted = m.destroy();
         assert!(deleted.is_empty());
@@ -614,14 +792,27 @@ mod tests {
         let bare = Geo(Vec::new());
         assert!(proto::are_connected(&bare, Some(R0), Some(R0)).unwrap());
         assert!(!proto::are_connected(&bare, Some(R0), Some(L0)).unwrap());
-        assert!(proto::are_connected(&bare, Some(H(1, ClassObjectKind::Edge)), Some(H(2, ClassObjectKind::Vertex))).is_err());
+        assert!(proto::are_connected(
+            &bare,
+            Some(H(1, ClassObjectKind::Edge)),
+            Some(H(2, ClassObjectKind::Vertex))
+        )
+        .is_err());
         let (e1, f1) = (H(1, ClassObjectKind::Edge), H(3, ClassObjectKind::Face));
         assert!(!proto::are_connected(&bare, Some(f1), Some(e1)).unwrap());
-        assert!(!proto::are_connected(&bare, Some(H(2, ClassObjectKind::Vertex)), Some(f1)).unwrap());
-        assert_eq!(proto::find_ed_on_degen_face(&bare, e1, H(4, ClassObjectKind::Edge)).unwrap(), 0);
+        assert!(
+            !proto::are_connected(&bare, Some(H(2, ClassObjectKind::Vertex)), Some(f1)).unwrap()
+        );
+        assert_eq!(
+            proto::find_ed_on_degen_face(&bare, e1, H(4, ClassObjectKind::Edge)).unwrap(),
+            0
+        );
 
         let k = Kernel::default();
-        let geo = Geo(vec![line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]), line([0.0, 1e-9, 0.0], [1.0, 1e-9, 0.0])]);
+        let geo = Geo(vec![
+            line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            line([0.0, 1e-9, 0.0], [1.0, 1e-9, 0.0]),
+        ]);
         let ivl = Extent1d::from_min_max(0.0, 1.0);
         let c1 = H(1, ClassObjectKind::Curve);
         assert!(proto::are_same_curve(&k, &geo, Some(C0), &ivl, Some(c1), &ivl, 1e-6).unwrap());
@@ -635,25 +826,54 @@ mod tests {
     fn api_transforms() {
         let mut k = Kernel::default();
         let mut c = line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
-        api_transform::api_translate(&mut k, Some(TransformObject::Curve(&mut c)), Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        api_transform::api_translate(
+            &mut k,
+            Some(TransformObject::Curve(&mut c)),
+            Vec3::new(0.0, 1.0, 0.0),
+        )
+        .unwrap();
         let ivl = c.natural_interval();
         let p = c.evaluate_point(&k, ivl.min()).unwrap();
         assert!((p - Point3::new(1.0, 1.0, 0.0)).length() < 1e-12);
-        api_transform::api_scale_by_pt(&mut k, Some(TransformObject::Curve(&mut c)), Point3::new(1.0, 1.0, 0.0), Vec3::new(2.0, 2.0, 2.0)).unwrap();
+        api_transform::api_scale_by_pt(
+            &mut k,
+            Some(TransformObject::Curve(&mut c)),
+            Point3::new(1.0, 1.0, 0.0),
+            Vec3::new(2.0, 2.0, 2.0),
+        )
+        .unwrap();
         let ivl = c.natural_interval();
         let q = c.evaluate_point(&k, ivl.max()).unwrap();
         assert!((q - Point3::new(3.0, 1.0, 0.0)).length() < 1e-12);
 
         assert!(matches!(
-            api_transform::api_rotate(&mut k, Some(TransformObject::Curve(&mut c)), Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), 90.0),
+            api_transform::api_rotate(
+                &mut k,
+                Some(TransformObject::Curve(&mut c)),
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 0.0),
+                90.0
+            ),
             Err(SolidError::InvalidInput { .. })
         ));
-        assert!(matches!(api_transform::api_scale(&mut k, None, Vec3::new(1.0, 1.0, 1.0)), Err(SolidError::InvalidInput { .. })));
         assert!(matches!(
-            api_transform::api_scale(&mut k, Some(TransformObject::Other), Vec3::new(0.0, 1.0, 1.0)),
+            api_transform::api_scale(&mut k, None, Vec3::new(1.0, 1.0, 1.0)),
             Err(SolidError::InvalidInput { .. })
         ));
-        assert!(api_transform::api_translate(&mut k, Some(TransformObject::Brep(&mut Brep::new())), Vec3::new(1.0, 0.0, 0.0)).is_ok());
+        assert!(matches!(
+            api_transform::api_scale(
+                &mut k,
+                Some(TransformObject::Other),
+                Vec3::new(0.0, 1.0, 1.0)
+            ),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(api_transform::api_translate(
+            &mut k,
+            Some(TransformObject::Brep(&mut Brep::new())),
+            Vec3::new(1.0, 0.0, 0.0)
+        )
+        .is_ok());
     }
 
     /// The B-rep walks on a wire edge from (0,0,0) to (1,0,0) of one B-rep.
@@ -662,16 +882,33 @@ mod tests {
         use crate::error::EntityRef;
         use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
         use crate::topology::{
-            Brep, Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Region, Shell, Vertex, VertexId, Vertexuse, VertexuseId, VertexuseOwner,
+            Brep, Edge, Edgeuse, EdgeuseId, EdgeuseOwner, Region, Shell, Vertex, VertexId,
+            Vertexuse, VertexuseId, VertexuseOwner,
         };
 
         let mut b = Brep::new();
-        let r = b.add_region_record(Region { in_brep: true, ..Region::default() }).unwrap();
-        let s = b.add_shell_record(Shell { faces: Vec::new(), region: Some(r), ..Shell::default() }).unwrap();
+        let r = b
+            .add_region_record(Region {
+                in_brep: true,
+                ..Region::default()
+            })
+            .unwrap();
+        let s = b
+            .add_shell_record(Shell {
+                faces: Vec::new(),
+                region: Some(r),
+                ..Shell::default()
+            })
+            .unwrap();
         let v: Vec<VertexId> = (0..3)
             .map(|i| {
-                b.add_vertex_record(Vertex { point: Vec3::new(f64::from(i), 0.0, 0.0), tolerance: 1e-5, vertexuses: Vec::new(), poly_vertex: None })
-                    .unwrap()
+                b.add_vertex_record(Vertex {
+                    point: Vec3::new(f64::from(i), 0.0, 0.0),
+                    tolerance: 1e-5,
+                    vertexuses: Vec::new(),
+                    poly_vertex: None,
+                })
+                .unwrap()
             })
             .collect();
         let mut edge = Edge::new([v[0], v[1]]);
@@ -683,17 +920,31 @@ mod tests {
                     edge: Some(e),
                     owner: EdgeuseOwner::Shell(Some(s)),
                     vertexuse: Some(VertexuseId::from_index(i)),
-                    orientation: if i == 0 { OrientType::Same } else { OrientType::Opposite },
+                    orientation: if i == 0 {
+                        OrientType::Same
+                    } else {
+                        OrientType::Opposite
+                    },
                     ..Edgeuse::default()
                 })
                 .unwrap()
             })
             .collect();
         for (vi, eu) in v.iter().zip(&eus) {
-            b.add_vertexuse_record(Vertexuse { vertex: Some(*vi), owner: VertexuseOwner::Edgeuse(Some(*eu)), ..Vertexuse::default() }).unwrap();
+            b.add_vertexuse_record(Vertexuse {
+                vertex: Some(*vi),
+                owner: VertexuseOwner::Edgeuse(Some(*eu)),
+                ..Vertexuse::default()
+            })
+            .unwrap();
         }
         // the vertex records list their uses
-        let (ve, v0, v1, v2) = (EntityRef::Edge(e), EntityRef::Vertex(v[0]), EntityRef::Vertex(v[1]), EntityRef::Vertex(v[2]));
+        let (ve, v0, v1, v2) = (
+            EntityRef::Edge(e),
+            EntityRef::Vertex(v[0]),
+            EntityRef::Vertex(v[1]),
+            EntityRef::Vertex(v[2]),
+        );
         assert_eq!(b.edge_start_vertex(ve).unwrap(), Some(v0));
         assert_eq!(b.edge_other_vertex(ve, Some(v0)).unwrap(), Some(v1));
         assert_eq!(b.vertex_point(v1).unwrap(), Vec3::new(1.0, 0.0, 0.0));

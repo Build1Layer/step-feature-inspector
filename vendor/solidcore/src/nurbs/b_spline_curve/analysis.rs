@@ -89,7 +89,11 @@ impl CurveBounds {
 /// coefficients surround the origin, or a failed decomposition.
 pub(crate) fn curve_bounds(cur: &Curve) -> Option<CurveBounds> {
     let segments = cur.decompose_bez().ok()?;
-    let mut bounds = CurveBounds { speed: f64::INFINITY, radius: f64::INFINITY, evaluable: true };
+    let mut bounds = CurveBounds {
+        speed: f64::INFINITY,
+        radius: f64::INFINITY,
+        evaluable: true,
+    };
     if segments.is_empty() {
         return None;
     }
@@ -158,7 +162,10 @@ fn plane_bound(coefficients: &[Vec3]) -> f64 {
             continue;
         }
         let unit = cand / len;
-        let m = coefficients.iter().map(|c| c.dot(unit)).fold(f64::INFINITY, f64::min);
+        let m = coefficients
+            .iter()
+            .map(|c| c.dot(unit))
+            .fold(f64::INFINITY, f64::min);
         least = least.max(m);
     }
     least
@@ -227,7 +234,11 @@ fn segment_bounds(segment: &Curve) -> Option<CurveBounds> {
     let dn_max = dn.iter().map(|c| c.length()).fold(0.0_f64, f64::max);
     let dw_max = dw.iter().map(|d| d.abs()).fold(0.0_f64, f64::max);
     let accel = (dn_max * w_max + 2.0 * n_max * dw_max) / (w_min * w_min * w_min);
-    let radius = if accel > 0.0 { speed_t * speed_t / accel } else { f64::INFINITY };
+    let radius = if accel > 0.0 {
+        speed_t * speed_t / accel
+    } else {
+        f64::INFINITY
+    };
 
     // evaluable: |C'| and |C' x C''| = |N x N'| / w^4 clear SM_EFF_ZERO by more than
     // an evaluation's rounding, in the curve's own parameter
@@ -237,9 +248,14 @@ fn segment_bounds(segment: &Curve) -> Option<CurveBounds> {
     let accel_max = accel / (span * span);
     let speed = speed_t / span;
     let evaluable = speed > 2.0 * EFF_ZERO + EVAL_ROUNDING * speed_max
-        && cross_least / (span * span * span) > 2.0 * EFF_ZERO + EVAL_ROUNDING * speed_max * accel_max;
+        && cross_least / (span * span * span)
+            > 2.0 * EFF_ZERO + EVAL_ROUNDING * speed_max * accel_max;
 
-    let bounds = CurveBounds { speed, radius, evaluable };
+    let bounds = CurveBounds {
+        speed,
+        radius,
+        evaluable,
+    };
     (positive(bounds.speed) && !bounds.radius.is_nan()).then_some(bounds)
 }
 
@@ -292,7 +308,14 @@ impl AnalysisMemo {
 /// separation `min_sep`, under `settings` (the kernel's tolerances and fixes, as the
 /// caller encodes them): every input of the analysis, bit for bit. `None` for a curve
 /// past [`MEMO_MAX_POINTS`] or without a NURB.
-pub(crate) fn analysis_key(curve: &BSplineCurve, lo: f64, hi: f64, property: u64, min_sep: f64, settings: &[u64]) -> Option<Vec<u64>> {
+pub(crate) fn analysis_key(
+    curve: &BSplineCurve,
+    lo: f64,
+    hi: f64,
+    property: u64,
+    min_sep: f64,
+    settings: &[u64],
+) -> Option<Vec<u64>> {
     let cur = curve.nurb.as_ref()?;
     if cur.cpts().len() > MEMO_MAX_POINTS {
         return None;
@@ -343,12 +366,22 @@ mod tests {
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let c = curve(
             2,
-            &[CPoint::new(2.0, 0.0, 0.0, 1.0), CPoint::new(2.0 * s, 2.0 * s, 0.0, s), CPoint::new(0.0, 2.0, 0.0, 1.0)],
+            &[
+                CPoint::new(2.0, 0.0, 0.0, 1.0),
+                CPoint::new(2.0 * s, 2.0 * s, 0.0, s),
+                CPoint::new(0.0, 2.0, 0.0, 1.0),
+            ],
             &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         );
         let b = curve_bounds(&c).unwrap();
-        assert!(b.speed > 0.0 && b.radius > 0.0 && b.radius <= 2.0 + 1e-12, "{b:?}");
-        assert!(b.evaluable && b.radius_clears(0.1) && !b.radius_clears(2.0), "{b:?}");
+        assert!(
+            b.speed > 0.0 && b.radius > 0.0 && b.radius <= 2.0 + 1e-12,
+            "{b:?}"
+        );
+        assert!(
+            b.evaluable && b.radius_clears(0.1) && !b.radius_clears(2.0),
+            "{b:?}"
+        );
     }
 
     /// A quadratic that turns back on itself (its first and last control points
@@ -357,7 +390,11 @@ mod tests {
     fn a_turn_back_has_no_bound() {
         let c = curve(
             2,
-            &[CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(0.0, 0.0, 0.0, NOW)],
+            &[
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+            ],
             &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         );
         assert_eq!(curve_bounds(&c), None);
@@ -366,7 +403,14 @@ mod tests {
     /// A straight non-rational segment: speed its length, radius infinite.
     #[test]
     fn a_line_is_straight() {
-        let c = curve(1, &[CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(3.0, 4.0, 0.0, NOW)], &[0.0, 0.0, 2.0, 2.0]);
+        let c = curve(
+            1,
+            &[
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(3.0, 4.0, 0.0, NOW),
+            ],
+            &[0.0, 0.0, 2.0, 2.0],
+        );
         let b = curve_bounds(&c).unwrap();
         assert!((b.speed - 2.5).abs() < 1e-12, "{b:?}");
         assert_eq!(b.radius, f64::INFINITY);

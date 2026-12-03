@@ -117,17 +117,24 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::line_line_closest_point;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::solution_array::{Solution, SolutionArray, SolutionObject, SolutionType};
-use crate::geom::tol::{approx_tol_3d, are_same, is_zero, is_zero_to_tol, SmallTopoType, ZONE_TOL_3D};
+use crate::geom::tol::{
+    approx_tol_3d, are_same, is_zero, is_zero_to_tol, SmallTopoType, ZONE_TOL_3D,
+};
 use crate::geom::transform::Transform;
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
-use crate::math::{max2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_DEG, EFF_ZERO_RAD, EFF_ZERO_SQ, INFINITE_PARAMETER, UNDEF_DOUBLE};
+use crate::math::{
+    max2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_DEG, EFF_ZERO_RAD, EFF_ZERO_SQ, INFINITE_PARAMETER,
+    UNDEF_DOUBLE,
+};
 use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
 use crate::nurbs::knots::Side;
 use crate::surface::plane::p1::Plane;
 use crate::surface::surface::p2::Surface;
-use crate::surface::volume::p1::{concat_evals_opt_in, is_kind_of as volume_is_kind_of, EvalOptions, Volume, VolumeKind};
+use crate::surface::volume::p1::{
+    concat_evals_opt_in, is_kind_of as volume_is_kind_of, EvalOptions, Volume, VolumeKind,
+};
 use crate::surface::volume::p2::ignore_read;
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType};
 
@@ -194,14 +201,20 @@ impl UnbendVolume {
     /// initializer).
     #[must_use]
     pub const fn new() -> Self {
-        Self { unbend_neutral_dist: 0.0, singularity_tol: UNDEF_DOUBLE }
+        Self {
+            unbend_neutral_dist: 0.0,
+            singularity_tol: UNDEF_DOUBLE,
+        }
     }
 
     /// An unbend with the given members as stored, unchecked (the state
     /// `ReadFromDB` builds).
     #[must_use]
     pub const fn from_members(unbend_neutral_dist: f64, singularity_tol: f64) -> Self {
-        Self { unbend_neutral_dist, singularity_tol }
+        Self {
+            unbend_neutral_dist,
+            singularity_tol,
+        }
     }
 
     /// The unbend volume about the in-space line through `center` along `axis`, the
@@ -212,7 +225,13 @@ impl UnbendVolume {
     /// replaced by a frame about the axis and a mid direction not perpendicular to
     /// the axis is projected (or, when parallel, replaced).
     #[must_use]
-    pub fn create(center: Point3, axis: Vec3, mid_dir: Vec3, unbend_neutral_dist: f64, singularity_tol: f64) -> Volume {
+    pub fn create(
+        center: Point3,
+        axis: Vec3,
+        mid_dir: Vec3,
+        unbend_neutral_dist: f64,
+        singularity_tol: f64,
+    ) -> Volume {
         let mut unbend = Self::from_members(unbend_neutral_dist, singularity_tol);
 
         // check input - dSingularityTol >= SM_ZONE_TOL_3D
@@ -313,10 +332,19 @@ impl UnbendVolume {
     ///
     /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) for `n > 5`; the next
     /// maps' failures.
-    pub fn evaluate(&self, volume: &Volume, param_point: Point3, n: usize, opts: &EvalOptions) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        volume: &Volume,
+        param_point: Point3,
+        n: usize,
+        opts: &EvalOptions,
+    ) -> Result<Vec<Vec3>> {
         // check input - limit the number of derivatives
         if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(OP_EVAL, "highest derivative above GW_MAX_DERIV (5)"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL,
+                "highest derivative above GW_MAX_DERIV (5)",
+            ));
         }
         // (a point within GetLegalMinU of the w axis is only reported upstream)
         let n1 = n + 1;
@@ -346,7 +374,10 @@ impl UnbendVolume {
         };
 
         // position
-        put(0, volume.unbend_origin() + dr1 * mid + (dd * datan) * bin + dw * axis);
+        put(
+            0,
+            volume.unbend_origin() + dr1 * mid + (dd * datan) * bin + dw * axis,
+        );
 
         // 1st derivs
         if n >= 1 {
@@ -362,9 +393,18 @@ impl UnbendVolume {
                 let duv = du * dv;
                 let dvv = dv * dv;
 
-                put(sv(2, 0, 0), (1.0 / dr1 - duu / dr3) * mid + (dd * 2.0 * duv / dr4) * bin);
-                put(sv(1, 1, 0), (-duv / dr3) * mid + (dd * (-1.0 / dr2 + 2.0 * dvv / dr4)) * bin);
-                put(sv(0, 2, 0), (1.0 / dr1 - dvv / dr3) * mid + (-dd * 2.0 * duv / dr4) * bin);
+                put(
+                    sv(2, 0, 0),
+                    (1.0 / dr1 - duu / dr3) * mid + (dd * 2.0 * duv / dr4) * bin,
+                );
+                put(
+                    sv(1, 1, 0),
+                    (-duv / dr3) * mid + (dd * (-1.0 / dr2 + 2.0 * dvv / dr4)) * bin,
+                );
+                put(
+                    sv(0, 2, 0),
+                    (1.0 / dr1 - dvv / dr3) * mid + (-dd * 2.0 * duv / dr4) * bin,
+                );
 
                 // NonZero 3rd derivs
                 if n >= 3 {
@@ -376,10 +416,26 @@ impl UnbendVolume {
                     let duuv = duu * dv;
                     let dvvv = dvv * dv;
 
-                    put(sv(3, 0, 0), (-3.0 * du / dr3 + 3.0 * duuu / dr5) * mid + (dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6)) * bin);
-                    put(sv(2, 1, 0), (-dv / dr3 + 3.0 * duuv / dr5) * mid + (dd * (2.0 * du / dr4 - 8.0 * duvv / dr6)) * bin);
-                    put(sv(1, 2, 0), (-du / dr3 + 3.0 * duvv / dr5) * mid + (dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6)) * bin);
-                    put(sv(0, 3, 0), (-3.0 * dv / dr3 + 3.0 * dvvv / dr5) * mid + (dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6)) * bin);
+                    put(
+                        sv(3, 0, 0),
+                        (-3.0 * du / dr3 + 3.0 * duuu / dr5) * mid
+                            + (dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6)) * bin,
+                    );
+                    put(
+                        sv(2, 1, 0),
+                        (-dv / dr3 + 3.0 * duuv / dr5) * mid
+                            + (dd * (2.0 * du / dr4 - 8.0 * duvv / dr6)) * bin,
+                    );
+                    put(
+                        sv(1, 2, 0),
+                        (-du / dr3 + 3.0 * duvv / dr5) * mid
+                            + (dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6)) * bin,
+                    );
+                    put(
+                        sv(0, 3, 0),
+                        (-3.0 * dv / dr3 + 3.0 * dvvv / dr5) * mid
+                            + (dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6)) * bin,
+                    );
                 }
             }
         }
@@ -389,10 +445,18 @@ impl UnbendVolume {
             Some(next) if opts.with_compounding => {
                 let position = d.first().copied().unwrap_or(Vec3::UNDEF);
                 // Map runs with compounding (its default)
-                let map_opts = EvalOptions { with_compounding: true, ..*opts };
+                let map_opts = EvalOptions {
+                    with_compounding: true,
+                    ..*opts
+                };
                 let next_derivs = next.map(position, n, &map_opts)?;
                 // Concatenate Evaluate(ParamPoint) = Next(Mid(ParamPoint))
-                concat_evals_opt_in(n, &d, &next_derivs, opts.fixes.volume_lift_third_derivative_terms)
+                concat_evals_opt_in(
+                    n,
+                    &d,
+                    &next_derivs,
+                    opts.fixes.volume_lift_third_derivative_terms,
+                )
             }
             _ => Ok(d),
         }
@@ -408,7 +472,10 @@ impl UnbendVolume {
     pub fn evaluate_simple(&self, param_point: Point3, n: usize) -> Result<Vec<Vec3>> {
         // check input
         if n > MAX_DERIV {
-            return Err(SolidError::invalid_input(OP_EVAL_SIMPLE, "highest derivative above GW_MAX_DERIV (5)"));
+            return Err(SolidError::invalid_input(
+                OP_EVAL_SIMPLE,
+                "highest derivative above GW_MAX_DERIV (5)",
+            ));
         }
         let n1 = n + 1;
         let sv = |u: usize, v: usize, w: usize| (u * n1 + v) * n1 + w;
@@ -449,9 +516,18 @@ impl UnbendVolume {
                 let duv = du * dv;
                 let dvv = dv * dv;
 
-                put(sv(2, 0, 0), Vec3::new(1.0 / dr1 - duu / dr3, dd * 2.0 * duv / dr4, 0.0));
-                put(sv(1, 1, 0), Vec3::new(-duv / dr3, dd * (-1.0 / dr2 + 2.0 * dvv / dr4), 0.0));
-                put(sv(0, 2, 0), Vec3::new(1.0 / dr1 - dvv / dr3, -dd * 2.0 * duv / dr4, 0.0));
+                put(
+                    sv(2, 0, 0),
+                    Vec3::new(1.0 / dr1 - duu / dr3, dd * 2.0 * duv / dr4, 0.0),
+                );
+                put(
+                    sv(1, 1, 0),
+                    Vec3::new(-duv / dr3, dd * (-1.0 / dr2 + 2.0 * dvv / dr4), 0.0),
+                );
+                put(
+                    sv(0, 2, 0),
+                    Vec3::new(1.0 / dr1 - dvv / dr3, -dd * 2.0 * duv / dr4, 0.0),
+                );
 
                 // NonZero 3rd Derivs (the w ones are zero)
                 if n >= 3 {
@@ -463,10 +539,38 @@ impl UnbendVolume {
                     let duuv = duu * dv;
                     let dvvv = dvv * dv;
 
-                    put(sv(3, 0, 0), Vec3::new(-3.0 * du / dr3 + 3.0 * duuu / dr5, dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6), 0.0));
-                    put(sv(2, 1, 0), Vec3::new(-dv / dr3 + 3.0 * duuv / dr5, dd * (2.0 * du / dr4 - 8.0 * duvv / dr6), 0.0));
-                    put(sv(1, 2, 0), Vec3::new(-du / dr3 + 3.0 * duvv / dr5, dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6), 0.0));
-                    put(sv(0, 3, 0), Vec3::new(-3.0 * dv / dr3 + 3.0 * dvvv / dr5, dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6), 0.0));
+                    put(
+                        sv(3, 0, 0),
+                        Vec3::new(
+                            -3.0 * du / dr3 + 3.0 * duuu / dr5,
+                            dd * (2.0 * dv / dr4 - 8.0 * duuv / dr6),
+                            0.0,
+                        ),
+                    );
+                    put(
+                        sv(2, 1, 0),
+                        Vec3::new(
+                            -dv / dr3 + 3.0 * duuv / dr5,
+                            dd * (2.0 * du / dr4 - 8.0 * duvv / dr6),
+                            0.0,
+                        ),
+                    );
+                    put(
+                        sv(1, 2, 0),
+                        Vec3::new(
+                            -du / dr3 + 3.0 * duvv / dr5,
+                            dd * (-2.0 * dv / dr4 + 8.0 * duuv / dr6),
+                            0.0,
+                        ),
+                    );
+                    put(
+                        sv(0, 3, 0),
+                        Vec3::new(
+                            -3.0 * dv / dr3 + 3.0 * dvvv / dr5,
+                            dd * (-2.0 * du / dr4 + 8.0 * duvv / dr6),
+                            0.0,
+                        ),
+                    );
                 }
             }
         }
@@ -508,7 +612,11 @@ impl UnbendVolume {
                 let mut ivl = Extent1d::new();
                 ivl.set_unbounded();
                 // upstream ignores the status
-                let _ = pb.set_basis(volume.unbend_mid_dir(), volume.unbend_binormal(), volume.unbend_axis());
+                let _ = pb.set_basis(
+                    volume.unbend_mid_dir(),
+                    volume.unbend_binormal(),
+                    volume.unbend_axis(),
+                );
                 pb.set_intervals(ivl, ivl, ivl);
             }
             return Ok(());
@@ -524,7 +632,11 @@ impl UnbendVolume {
         }
 
         // locals
-        let req = BoundingBoxRequest { normal: proj_box.is_some(), pseudo: proj_pseudo_box.is_some(), polar: false };
+        let req = BoundingBoxRequest {
+            normal: proj_box.is_some(),
+            pseudo: proj_pseudo_box.is_some(),
+            polar: false,
+        };
         let mut this_bbox = Extent3d::new();
         let mut this_pseudo_box = PseudoBox::new();
         let mut cnt = 0usize;
@@ -536,22 +648,44 @@ impl UnbendVolume {
                     let (j, edge_k) = (f64::from(jj), f64::from(kk));
                     // get UVWBox corner point pairs bounding edges
                     let (pt_min, pt_max) = match ii {
-                        0 => (param_box.evaluate(0.0, j, edge_k), param_box.evaluate(1.0, j, edge_k)),
-                        1 => (param_box.evaluate(j, 0.0, edge_k), param_box.evaluate(j, 1.0, edge_k)),
-                        _ => (param_box.evaluate(j, edge_k, 0.0), param_box.evaluate(j, edge_k, 1.0)),
+                        0 => (
+                            param_box.evaluate(0.0, j, edge_k),
+                            param_box.evaluate(1.0, j, edge_k),
+                        ),
+                        1 => (
+                            param_box.evaluate(j, 0.0, edge_k),
+                            param_box.evaluate(j, 1.0, edge_k),
+                        ),
+                        _ => (
+                            param_box.evaluate(j, edge_k, 0.0),
+                            param_box.evaluate(j, edge_k, 1.0),
+                        ),
                     };
 
                     // Build line from one UVWDomain corner to the other
-                    let line = Line::create_line_segment(3, pt_min, pt_max, None)
-                        .map_err(|_| SolidError::invalid_input(OP_BOX, "zero-length box edge (upstream reads a null or deleted line)"))?;
+                    let line =
+                        Line::create_line_segment(3, pt_min, pt_max, None).map_err(|_| {
+                            SolidError::invalid_input(
+                                OP_BOX,
+                                "zero-length box edge (upstream reads a null or deleted line)",
+                            )
+                        })?;
                     let ivl = line.natural_interval();
 
                     // map line to ProjSpace (through the whole volume: upstream's
                     // temporary simple-map change is commented out)
-                    let map_line = Curve::from(CrvInVolume::new(Curve::from(line), true, volume.clone(), 0, 1)?);
+                    let map_line = Curve::from(CrvInVolume::new(
+                        Curve::from(line),
+                        true,
+                        volume.clone(),
+                        0,
+                        1,
+                    )?);
 
                     // Get mapped line's bounding box (status ignored upstream)
-                    if let Some(boxes) = ignored(calculate_bounding_box_base(k, &map_line, &ivl, req, false))? {
+                    if let Some(boxes) =
+                        ignored(calculate_bounding_box_base(k, &map_line, &ivl, req, false))?
+                    {
                         if let Some(b) = boxes.normal {
                             this_bbox = b;
                         }
@@ -562,7 +696,11 @@ impl UnbendVolume {
 
                     // union the line BBoxes into the output
                     if let Some(b) = proj_box.as_deref_mut() {
-                        *b = if cnt == 0 { this_bbox } else { b.union(&this_bbox) };
+                        *b = if cnt == 0 {
+                            this_bbox
+                        } else {
+                            b.union(&this_bbox)
+                        };
                     }
                     if let Some(pb) = proj_pseudo_box.as_deref_mut() {
                         if cnt == 0 {
@@ -671,7 +809,8 @@ impl UnbendVolume {
         let mut solutions = SolutionArray::new();
 
         // pass the call along - no need for the guess point
-        let found = self.global_point_solve_simple(volume, proj_point, &mut solutions, param_domain, this)?;
+        let found =
+            self.global_point_solve_simple(volume, proj_point, &mut solutions, param_domain, this)?;
 
         // set output
         if let Some(sol) = solutions.get(0) {
@@ -705,7 +844,11 @@ impl UnbendVolume {
     /// Returns the answer and the flags `[on_u, on_v, on_w]` (`on_w` is always
     /// `false`).
     #[must_use]
-    pub fn is_on_boundary_simple(&self, param_point: Point3, tolerance: Option<f64>) -> (bool, [bool; 3]) {
+    pub fn is_on_boundary_simple(
+        &self,
+        param_point: Point3,
+        tolerance: Option<f64>,
+    ) -> (bool, [bool; 3]) {
         // locals
         let du = param_point.x;
         let dv = param_point.y;
@@ -808,7 +951,8 @@ impl UnbendVolume {
         // +/- SM_BIG_DOUBLE
         let u_ivl = Extent1d::from_min_max(self.singularity_tol, -BIG_DOUBLE);
         let w_ivl = Extent1d::from_min_max(-BIG_DOUBLE, BIG_DOUBLE);
-        let plane_domain = Extent2d::from_bounds(w_ivl.min(), u_ivl.min(), w_ivl.max(), u_ivl.max());
+        let plane_domain =
+            Extent2d::from_bounds(w_ivl.min(), u_ivl.min(), w_ivl.max(), u_ivl.max());
 
         // make and store 1/2 infinite discontinuity plane
         let planes = [Plane::new(plane_point, sw, su, uv_scale, &plane_domain)];
@@ -830,7 +974,13 @@ impl UnbendVolume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the surface or volume services.
-    pub fn make_exact_b_spline_1st_out_surface(&self, k: &Kernel, volume: &Volume, in_space: bool, input: &Surface) -> Result<Option<Surface>> {
+    pub fn make_exact_b_spline_1st_out_surface(
+        &self,
+        k: &Kernel,
+        volume: &Volume,
+        in_space: bool,
+        input: &Surface,
+    ) -> Result<Option<Surface>> {
         // locals: ParamSpace and InSpace Unbend orientations - Unbend's Neutral plane is
         // perp to the Unbend's MidDirection
         let (param_origin, unbend_origin) = (Vec3::ZERO, volume.unbend_origin());
@@ -891,7 +1041,8 @@ impl UnbendVolume {
 
                 // set one OnAxisOrigin
                 if ii == 0 && jj == 0 {
-                    on_axis_pt = input_origin + (input_pt - input_origin).dot(input_axis) * input_axis;
+                    on_axis_pt =
+                        input_origin + (input_pt - input_origin).dot(input_axis) * input_axis;
                 }
 
                 // inputVec measured from on_axis_pt
@@ -900,7 +1051,11 @@ impl UnbendVolume {
                 // save OutSpace Extents of the corner points
                 if (ii == 0 || ii == SMP_SIZE) && (jj == 0 || jj == SMP_SIZE) {
                     // without compounding (status ignored)
-                    let mapped = if in_space { volume.map_point(input_pt, false) } else { volume.evaluate_point(input_pt, false) };
+                    let mapped = if in_space {
+                        volume.map_point(input_pt, false)
+                    } else {
+                        volume.evaluate_point(input_pt, false)
+                    };
                     if let Some(p) = ignored(mapped)? {
                         out_space_pt = p;
                     }
@@ -908,8 +1063,11 @@ impl UnbendVolume {
                 }
 
                 // no work - sample point not within bend domain
-                let is_in =
-                    if in_space { volume.is_point_in_in_space_domain(input_pt, true)?.0 } else { volume.is_point_in_param_domain(input_pt, true)? };
+                let is_in = if in_space {
+                    volume.is_point_in_in_space_domain(input_pt, true)?.0
+                } else {
+                    volume.is_point_in_param_domain(input_pt, true)?
+                };
                 if !is_in {
                     return Ok(None);
                 }
@@ -919,8 +1077,10 @@ impl UnbendVolume {
                 let mid_dir_plane = unbend_mid_dir.dot(on_axis_vec);
                 let binormal_plane = unbend_binormal.dot(on_axis_vec);
                 let axis_plane = unbend_axis.dot(on_axis_vec);
-                let axis_line = (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
-                if let Some(a) = ignored(input_axis.ccw_angle_between(input_mid_dir, on_axis_vec))? {
+                let axis_line =
+                    (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
+                if let Some(a) = ignored(input_axis.ccw_angle_between(input_mid_dir, on_axis_vec))?
+                {
                     mid_dir_ang_rad = a;
                 }
 
@@ -957,7 +1117,9 @@ impl UnbendVolume {
         // once anywhere (statuses ignored)
         let mid_uv = Point2::new(ivl_u.evaluate(0.5), ivl_v.evaluate(0.5));
         let input_surface_pt = ignored(input.evaluate_point(k, mid_uv))?.unwrap_or(Vec3::UNDEF);
-        let input_surface_normal = ignored(input.evaluate_normal(k, mid_uv, Side::Left, Side::Left))?.unwrap_or(Vec3::UNDEF);
+        let input_surface_normal =
+            ignored(input.evaluate_normal(k, mid_uv, Side::Left, Side::Left))?
+                .unwrap_or(Vec3::UNDEF);
 
         // create NewSurface locals
         let mut positive = true;
@@ -992,7 +1154,10 @@ impl UnbendVolume {
             // check orientation of surface (positive = SrfNormals pt in CCW direction about
             // UnbendAxis
             let inspace_ang_rad = mid_dir_ang_rad_range.mid();
-            positive = (inspace_ang_rad.cos() * input_binormal - inspace_ang_rad.sin() * input_mid_dir).dot(input_surface_normal) > 0.0;
+            positive = (inspace_ang_rad.cos() * input_binormal
+                - inspace_ang_rad.sin() * input_mid_dir)
+                .dot(input_surface_normal)
+                > 0.0;
 
             // offset from the OnAxisPt = InspaceAngRad * NeutralDist * UnbendBinormal
             on_axis_offset = (inspace_ang_rad * unbend_neutral_dist) * unbend_binormal;
@@ -1018,7 +1183,11 @@ impl UnbendVolume {
             // UVDomain = BBox3d U (AxisLineRange) and V (MidDirAngRange*NeutralDist) extents
             // in OutSpace, the radius limits bumped (status ignored)
             let singularity_tol = self.singularity_tol();
-            let min_x = if (axis_line_range.min() * 0.8) > (singularity_tol * 1.1) { axis_line_range.min() * 0.8 } else { singularity_tol * 1.1 };
+            let min_x = if (axis_line_range.min() * 0.8) > (singularity_tol * 1.1) {
+                axis_line_range.min() * 0.8
+            } else {
+                singularity_tol * 1.1
+            };
             let _ = uv_domain.set_min_max_coords(
                 min_x,
                 mid_dir_ang_rad_range.min() * unbend_neutral_dist,
@@ -1038,7 +1207,13 @@ impl UnbendVolume {
         }
 
         // create new plane - positive orientation:[SrfNormal = UnbendMidDir X UnbendBinormal]
-        Ok(Some(Surface::from(Plane::new(on_axis_pt + on_axis_offset, x_vector, y_vector, uv_scale, &uv_domain))))
+        Ok(Some(Surface::from(Plane::new(
+            on_axis_pt + on_axis_offset,
+            x_vector,
+            y_vector,
+            uv_scale,
+            &uv_domain,
+        ))))
     }
 
     /// `MakeExactBSpline1stOutCurve`: the exact first out-space image of `input` (from
@@ -1052,7 +1227,13 @@ impl UnbendVolume {
     /// # Errors
     ///
     /// [`SolidError::Unported`] from the curve or volume services.
-    pub fn make_exact_b_spline_1st_out_curve(&self, k: &Kernel, volume: &Volume, in_space: bool, input: &Curve) -> Result<Option<Curve>> {
+    pub fn make_exact_b_spline_1st_out_curve(
+        &self,
+        k: &Kernel,
+        volume: &Volume,
+        in_space: bool,
+        input: &Curve,
+    ) -> Result<Option<Curve>> {
         // locals: ParamSpace and InSpace Unbend orientations - Unbend's Neutral plane is
         // perp to the Unbend's MidDirection
         let (param_origin, unbend_origin) = (Vec3::ZERO, volume.unbend_origin());
@@ -1101,8 +1282,11 @@ impl UnbendVolume {
             }
 
             // no work - sample point not within bend domain
-            let is_in =
-                if in_space { volume.is_point_in_in_space_domain(input_pt, true)?.0 } else { volume.is_point_in_param_domain(input_pt, true)? };
+            let is_in = if in_space {
+                volume.is_point_in_in_space_domain(input_pt, true)?.0
+            } else {
+                volume.is_point_in_param_domain(input_pt, true)?
+            };
             if !is_in {
                 return Ok(None);
             }
@@ -1124,7 +1308,8 @@ impl UnbendVolume {
             let axis_plane = input_axis.dot(on_axis_vec);
             let mid_dir_plane = input_mid_dir.dot(on_axis_vec);
             let binormal_plane = input_binormal.dot(on_axis_vec);
-            let axis_line = (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
+            let axis_line =
+                (mid_dir_plane * mid_dir_plane + binormal_plane * binormal_plane).sqrt();
             // rot angle from sMidDirAxis (status ignored: a failure leaves the previous one)
             if let Some(a) = ignored(input_axis.ccw_angle_between(input_mid_dir, on_axis_vec))? {
                 mid_dir_ang_rad = a;
@@ -1177,7 +1362,11 @@ impl UnbendVolume {
         let radiating = const_mid_dir_ang_rad && const_axis_plane;
         if parallel_to_axis || centered_on_axis || radiating {
             // create the OutSpace Line
-            new_curve = Some(Curve::from(Line::from_points(out_space_first, out_space_last, 3)));
+            new_curve = Some(Curve::from(Line::from_points(
+                out_space_first,
+                out_space_last,
+                3,
+            )));
         }
 
         // all done
@@ -1222,7 +1411,9 @@ impl UnbendVolume {
             db.out_f64(self.unbend_neutral_dist);
             db.out_str("UnbendVolume Unbend NeutralDistance \n");
             db.out_f64(self.singularity_tol);
-            db.out_str("UnbendVolume SingularityTol: min legal distance from singularity at U = 0\n");
+            db.out_str(
+                "UnbendVolume SingularityTol: min legal distance from singularity at U = 0\n",
+            );
         } else {
             db.write_double(self.unbend_neutral_dist);
             db.write_double(self.singularity_tol);
@@ -1318,24 +1509,44 @@ mod tests {
 
     #[test]
     fn create_repairs_input_and_evaluates_in_frame() {
-        let vol = UnbendVolume::create(v(1.0, 2.0, 3.0), v(0.0, 0.0, 2.0), v(3.0, 0.0, 0.0), 2.0, 0.0);
-        let VolumeKind::Unbend(u) = vol.kind() else { panic!("not an unbend") };
+        let vol = UnbendVolume::create(
+            v(1.0, 2.0, 3.0),
+            v(0.0, 0.0, 2.0),
+            v(3.0, 0.0, 0.0),
+            2.0,
+            0.0,
+        );
+        let VolumeKind::Unbend(u) = vol.kind() else {
+            panic!("not an unbend")
+        };
         assert_eq!(u.singularity_tol(), ZONE_TOL_3D);
         assert_eq!(u.unbend_neutral_dist(), 2.0);
         assert!(close(vol.unbend_axis(), v(0.0, 0.0, 1.0)));
         assert!(close(vol.unbend_mid_dir(), v(1.0, 0.0, 0.0)));
         assert!(close(vol.unbend_binormal(), v(0.0, 1.0, 0.0)));
         assert!(close(vol.unbend_origin(), v(1.0, 2.0, 3.0)));
-        let d = u.evaluate(&vol, v(0.0, 1.0, 2.0), 3, &EvalOptions::default()).unwrap();
+        let d = u
+            .evaluate(&vol, v(0.0, 1.0, 2.0), 3, &EvalOptions::default())
+            .unwrap();
         assert!(close(d[0], v(2.0, 2.0 + PI, 5.0)));
         assert_eq!(d.len(), 64);
         // the frame form agrees with the simple map through the orient map
-        let s = vol.evaluate_simple(v(0.0, 1.0, 2.0), 0, &EvalOptions::default()).unwrap();
+        let s = vol
+            .evaluate_simple(v(0.0, 1.0, 2.0), 0, &EvalOptions::default())
+            .unwrap();
         assert!(close(s[0] + v(1.0, 2.0, 3.0), d[0]));
 
         // a tiny neutral distance becomes 1, a parallel mid direction is replaced
-        let vol = UnbendVolume::create(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, 0.0, 5.0), 0.0, 0.5);
-        let VolumeKind::Unbend(u) = vol.kind() else { panic!("not an unbend") };
+        let vol = UnbendVolume::create(
+            v(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, 5.0),
+            0.0,
+            0.5,
+        );
+        let VolumeKind::Unbend(u) = vol.kind() else {
+            panic!("not an unbend")
+        };
         assert_eq!(u.unbend_neutral_dist(), 1.0);
         assert_eq!(u.singularity_tol(), 0.5);
         assert!(vol.unbend_axis().dot(vol.unbend_mid_dir()).abs() < 1e-12);
@@ -1345,7 +1556,10 @@ mod tests {
     fn boundaries_and_lines() {
         let u = unbend(1.0);
         assert!(u.is_on_boundary_simple(v(0.0, 0.0, 5.0), None).0);
-        assert_eq!(u.is_on_boundary_simple(v(-2.0, 0.0, 0.0), None), (true, [false, true, false]));
+        assert_eq!(
+            u.is_on_boundary_simple(v(-2.0, 0.0, 0.0), None),
+            (true, [false, true, false])
+        );
         assert!(!u.is_on_boundary_simple(v(2.0, 0.0, 0.0), None).0);
         assert!(u.is_on_boundary_simple(v(0.05, 0.0, 0.0), Some(0.1)).0);
         // the aliased out-flags make every point "in"
@@ -1363,26 +1577,39 @@ mod tests {
         assert!(u.is_line_in_param_domain_simple(v(1.0, 1.0, 0.0), v(1.0, 1.0, 0.0)));
         assert!(u.is_line_in_param_domain_simple(Vec3::ZERO, Vec3::ZERO));
         // the plane intersector runs (its unported callees defer)
-        let r = u.is_curve_in_param_domain_simple(&Kernel::default(), &Curve::from(Line::from_points(v(1.0, 1.0, 0.0), v(2.0, 1.0, 0.0), 3)));
+        let r = u.is_curve_in_param_domain_simple(
+            &Kernel::default(),
+            &Curve::from(Line::from_points(v(1.0, 1.0, 0.0), v(2.0, 1.0, 0.0), 3)),
+        );
         assert!(r.is_ok() || matches!(r, Err(SolidError::Unported { .. })));
     }
 
     #[test]
     fn solvers() {
         let vol = UnbendVolume::create(Vec3::ZERO, Vec3::Z, Vec3::X, 2.0, 0.01);
-        let VolumeKind::Unbend(u) = vol.kind() else { panic!("not an unbend") };
+        let VolumeKind::Unbend(u) = vol.kind() else {
+            panic!("not an unbend")
+        };
         let mut sols = SolutionArray::new();
-        assert!(u.global_point_solve_simple(&vol, v(3.0, PI, 0.5), &mut sols, None, Vol).unwrap());
+        assert!(u
+            .global_point_solve_simple(&vol, v(3.0, PI, 0.5), &mut sols, None, Vol)
+            .unwrap());
         let s = sols.get(0).unwrap();
         assert_eq!(s.solution_type, SolutionType::SingleValue);
         assert!((s.start.parameters[1] - 3.0).abs() < 1e-12);
         // the projection point on the discontinuity passes the (always true) check
-        assert!(u.global_point_solve_simple(&vol, v(-1.0, 0.0, 0.0), &mut sols, None, Vol).unwrap());
+        assert!(u
+            .global_point_solve_simple(&vol, v(-1.0, 0.0, 0.0), &mut sols, None, Vol)
+            .unwrap());
         assert_eq!(sols.len(), 1);
         let dom = Extent3d::from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
-        assert!(u.global_point_solve_simple(&vol, v(3.0, 0.5, 0.5), &mut sols, Some(&dom), Vol).is_err());
+        assert!(u
+            .global_point_solve_simple(&vol, v(3.0, 0.5, 0.5), &mut sols, Some(&dom), Vol)
+            .is_err());
         let mut sol = Solution::new();
-        assert!(u.local_point_solve_simple(&vol, v(0.5, 0.5, 0.5), &mut sol, Some(&dom), Vol).unwrap());
+        assert!(u
+            .local_point_solve_simple(&vol, v(0.5, 0.5, 0.5), &mut sol, Some(&dom), Vol)
+            .unwrap());
         assert_eq!(sol.objects[0], Some(Vol));
     }
 
@@ -1390,23 +1617,31 @@ mod tests {
     fn bounding_boxes() {
         let k = &Kernel::default();
         let vol = UnbendVolume::create(Vec3::ZERO, Vec3::Z, Vec3::X, 1.0, 0.01);
-        let VolumeKind::Unbend(u) = vol.kind() else { panic!("not an unbend") };
+        let VolumeKind::Unbend(u) = vol.kind() else {
+            panic!("not an unbend")
+        };
         // a box in the first quadrant maps to x in [r_min, r_max]
         let pb = Extent3d::from_bounds(1.0, 1.0, 0.0, 2.0, 2.0, 1.0);
         let mut b = Extent3d::new();
         let mut pseudo = PseudoBox::new();
-        u.evaluate_bounding_box_simple(k, &vol, &pb, Some(&mut b), Some(&mut pseudo)).unwrap();
+        u.evaluate_bounding_box_simple(k, &vol, &pb, Some(&mut b), Some(&mut pseudo))
+            .unwrap();
         assert!(b.u_min() <= 2f64.sqrt() + 1e-9 && b.u_max() >= 8f64.sqrt() - 1e-9);
         assert!(b.w_min() <= 1e-12 && b.w_max() >= 1.0 - 1e-12);
         // unbounded
         let mut un = Extent3d::new();
         un.set_unbounded();
-        u.evaluate_bounding_box_simple(k, &vol, &un, Some(&mut b), Some(&mut pseudo)).unwrap();
+        u.evaluate_bounding_box_simple(k, &vol, &un, Some(&mut b), Some(&mut pseudo))
+            .unwrap();
         assert_eq!(b.u_max(), INFINITE_PARAMETER);
         // a flat box has zero-length edges
         let flat = Extent3d::from_bounds(1.0, 1.0, 0.0, 2.0, 2.0, 0.0);
-        assert!(u.evaluate_bounding_box_simple(k, &vol, &flat, Some(&mut b), None).is_err());
-        assert!(u.evaluate_bounding_box_simple(k, &vol, &flat, None, None).is_ok());
+        assert!(u
+            .evaluate_bounding_box_simple(k, &vol, &flat, Some(&mut b), None)
+            .is_err());
+        assert!(u
+            .evaluate_bounding_box_simple(k, &vol, &flat, None, None)
+            .is_ok());
         assert_eq!(u.trim_param_bounding_box_simple(&pb), pb);
     }
 

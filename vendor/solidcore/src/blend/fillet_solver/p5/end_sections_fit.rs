@@ -1,7 +1,7 @@
 //! `SmFilletSolver::EndSectionsFitTheirFaces`: whether a fillet's end section at each
 //! Nx1 end lies on its end face.
 //!
-//! Not upstream (SMLib 1.0.1 has none): the upstream fork's tangency-labs/smlib
+//! Not upstream (SMLib 1.0.1 has none): the SolidCraft fork's tangency-labs/smlib
 //! `a307480`, used only with the opt-in `Kernel::fixes.fillet_cliff_overflow` (WR-631),
 //! in the executive's cliff-overflow choice: an end section that runs off its end face
 //! under material overflows it, and the blend is built as a cliff overflow is.
@@ -14,7 +14,9 @@
 use super::{RailClassificationContext, OP};
 use crate::blend::fillet_geom::p1::{FilletBrep, FilletGeomType};
 use crate::blend::fillet_geom::p2::{srf_srf_intersection, SrfSrfOptions};
-use crate::blend::fillet_solver::p1::{test_manifold_tangent_rollover, FilletSolver, FilletSolverOps};
+use crate::blend::fillet_solver::p1::{
+    test_manifold_tangent_rollover, FilletSolver, FilletSolverOps,
+};
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::global_solver::SolverOperation;
@@ -76,7 +78,10 @@ impl FilletSolver {
         context: &mut impl RailClassificationContext,
     ) -> Result<bool> {
         let mut fit = true;
-        let fil_eu = solver.solver().edgeuse(0)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let fil_eu = solver
+            .solver()
+            .edgeuse(0)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let fil_edge = eu::edge(target, fil_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
         let concave = is_concave_edge(k, target, fil_edge)?;
         let approx_tol = solver.solver().this_approx_tol_3d();
@@ -89,7 +94,11 @@ impl FilletSolver {
             if fillets.geom(id)?.fillet_geom_type() != FilletGeomType::Default {
                 continue;
             }
-            let fillet_surface = fillets.geom(id)?.fillet_surface(None)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
+            let fillet_surface = fillets
+                .geom(id)?
+                .fillet_surface(None)?
+                .ok_or_else(|| SolidError::null_pointer(OP))?
+                .clone();
             let (start, end) = edge::start_end_vertices(target, fil_edge)?;
             for v in [start, end] {
                 let v = v.ok_or_else(|| SolidError::null_pointer(OP))?;
@@ -113,17 +122,32 @@ impl FilletSolver {
                     if !both {
                         break;
                     }
-                    let rail = fillets.geom(id)?.rail(ii).ok_or_else(|| SolidError::null_pointer(OP))?;
-                    let curve = edge::curve(fillets.brep(), rail)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
-                    let face = fillets.fillet_edge(rail)?.original_face().ok_or_else(|| SolidError::null_pointer(OP))?;
-                    let primary = eu::primary_edgeuse(fillets.brep(), rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-                    let mate = eu::mate(fillets.brep(), primary)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let rail = fillets
+                        .geom(id)?
+                        .rail(ii)
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let curve = edge::curve(fillets.brep(), rail)?
+                        .ok_or_else(|| SolidError::null_pointer(OP))?
+                        .clone();
+                    let face = fillets
+                        .fillet_edge(rail)?
+                        .original_face()
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let primary = eu::primary_edgeuse(fillets.brep(), rail)?
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
+                    let mate = eu::mate(fillets.brep(), primary)?
+                        .ok_or_else(|| SolidError::null_pointer(OP))?;
                     let mut side = None;
                     for &e in &vertex_edges {
                         let faces = edge::faces(target, e, None)?;
                         if e != fil_edge && faces.len() == 2 && faces.contains(&face) {
                             side = Some(e);
-                            let other = if faces.first() == Some(&face) { faces.get(1) } else { faces.first() }.copied();
+                            let other = if faces.first() == Some(&face) {
+                                faces.get(1)
+                            } else {
+                                faces.first()
+                            }
+                            .copied();
                             if end_face.is_some() && end_face != other {
                                 side = None;
                             }
@@ -137,7 +161,9 @@ impl FilletSolver {
                     // An end face the corner takes as it is: a side edge of the filleted
                     // edge's convexity, and not tangent
                     let side_concave = is_concave_edge(k, target, side)?;
-                    if side_concave != concave || test_manifold_tangent_rollover(k, target, side, tangency_tol)?.0 {
+                    if side_concave != concave
+                        || test_manifold_tangent_rollover(k, target, side, tangency_tol)?.0
+                    {
                         both = false;
                         continue;
                     }
@@ -154,14 +180,22 @@ impl FilletSolver {
                         },
                     )?;
                     let attached = fillets.fillet_edge_mut(rail)?.curve_class.replace(cc);
-                    let classified = fillets.with_rail_classification(rail, |pseudo, cc| context.classify(k, target, pseudo, face, cc));
-                    let intervals = fillets.fillet_edge(rail)?.curve_class().map(|cc| cc.intervals().to_vec());
+                    let classified = fillets.with_rail_classification(rail, |pseudo, cc| {
+                        context.classify(k, target, pseudo, face, cc)
+                    });
+                    let intervals = fillets
+                        .fillet_edge(rail)?
+                        .curve_class()
+                        .map(|cc| cc.intervals().to_vec());
                     fillets.fillet_edge_mut(rail)?.curve_class = attached;
                     classified?;
                     let intervals = intervals.ok_or_else(|| SolidError::null_pointer(OP))?;
                     let mut nearest = BIG_DOUBLE;
                     for ivl in &intervals {
-                        for (pc, t) in [(&ivl.start, ivl.interval.min()), (&ivl.end, ivl.interval.max())] {
+                        for (pc, t) in [
+                            (&ivl.start, ivl.interval.min()),
+                            (&ivl.end, ivl.interval.max()),
+                        ] {
                             let on_side = pc.point_class() == PointClassType::Edge
                                 && match pc.object() {
                                     Some(o) => {
@@ -187,7 +221,8 @@ impl FilletSolver {
                 let Some(end_face) = end_face.filter(|_| both) else {
                     continue;
                 };
-                let Some(end_surface) = crate::topology::face::p2::surface(target, end_face)? else {
+                let Some(end_surface) = crate::topology::face::p2::surface(target, end_face)?
+                else {
                     continue;
                 };
                 let end_surface = end_surface.clone();
@@ -205,20 +240,39 @@ impl FilletSolver {
                     ang_tol,
                     SrfSrfOptions::default(),
                 )?;
-                let section = curves.curve_3d.ok_or_else(|| SolidError::null_pointer(OP))?;
+                let section = curves
+                    .curve_3d
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 // the section from one crossing to the other (the intersection may run
                 // on past them)
                 let mut ends = [0.0; 2];
                 for (p, at) in cross.iter().zip(ends.iter_mut()) {
-                    let dropped = section.drop_point(k, &section.natural_interval(), *p, None, BIG_DOUBLE, None, SolverOperation::Minimize)?;
+                    let dropped = section.drop_point(
+                        k,
+                        &section.natural_interval(),
+                        *p,
+                        None,
+                        BIG_DOUBLE,
+                        None,
+                        SolverOperation::Minimize,
+                    )?;
                     if !dropped.success || dropped.distance > 10.0 * approx_tol {
                         return Err(SolidError::sm_err(OP));
                     }
                     *at = dropped.parameter;
                 }
-                let between = Extent1d::from_min_max(smos_min(ends[0], ends[1]), smos_max(ends[0], ends[1]));
-                let intervals =
-                    context.classify_free_curve(k, target, fillets.brep(), end_face, &section, between, curves.uv_curve2.as_ref(), approx_tol)?;
+                let between =
+                    Extent1d::from_min_max(smos_min(ends[0], ends[1]), smos_max(ends[0], ends[1]));
+                let intervals = context.classify_free_curve(
+                    k,
+                    target,
+                    fillets.brep(),
+                    end_face,
+                    &section,
+                    between,
+                    curves.uv_curve2.as_ref(),
+                    approx_tol,
+                )?;
                 let n = intervals.len();
                 for (j, ivl) in intervals.iter().enumerate() {
                     if !fit {

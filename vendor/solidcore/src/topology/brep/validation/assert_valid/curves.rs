@@ -77,7 +77,11 @@ pub(super) struct Walk {
 impl Walk {
     /// A walk from the outermost checked object `root`.
     pub(super) const fn new(root: ObjectKey) -> Self {
-        Self { root, ordinal: 0, depth: 0 }
+        Self {
+            root,
+            ordinal: 0,
+            depth: 0,
+        }
     }
 
     /// The key of the next contained object.
@@ -131,13 +135,36 @@ fn report(
 }
 
 /// `SM_ASSERT_BOOLEAN_REPORT`.
-fn boolean(list: Option<&mut AssertArray>, key: ObjectKey, class: i64, s: &'static str, test: u64, passed: bool) -> Result<bool> {
-    report(list, key, class, s, test, passed, UNDEF_DOUBLE, UNDEF_DOUBLE)
+fn boolean(
+    list: Option<&mut AssertArray>,
+    key: ObjectKey,
+    class: i64,
+    s: &'static str,
+    test: u64,
+    passed: bool,
+) -> Result<bool> {
+    report(
+        list,
+        key,
+        class,
+        s,
+        test,
+        passed,
+        UNDEF_DOUBLE,
+        UNDEF_DOUBLE,
+    )
 }
 
 /// `part->AssertValid(pAList, eTestLevel, eWalkTree)` of a contained curve whose
 /// owner is `owner`.
-fn contained_curve(k: &Kernel, part: &Curve, owner: Option<ObjectRef>, list: Option<&mut AssertArray>, level: u8, walk: &mut Walk) -> Result<bool> {
+fn contained_curve(
+    k: &Kernel,
+    part: &Curve,
+    owner: Option<ObjectRef>,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    walk: &mut Walk,
+) -> Result<bool> {
     if walk.depth >= MAX_GEOMETRY_NESTING {
         return Err(invalid("contained curve validity nesting exceeds 32"));
     }
@@ -168,7 +195,13 @@ fn contained_surface(
 }
 
 /// `SmOffsetCurve::AssertValid` of `c` (an offset curve).
-pub(super) fn offset_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArray>, level: u8, key: ObjectKey) -> Result<bool> {
+pub(super) fn offset_curve(
+    _k: &Kernel,
+    c: &Curve,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    key: ObjectKey,
+) -> Result<bool> {
     const C: i64 = OFFSET_CURVE_TYPE;
     let CurveKind::Offset(x) = c.kind() else {
         return Err(invalid("offset curve check of another curve kind"));
@@ -178,7 +211,11 @@ pub(super) fn offset_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArray
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if level == LEVEL_GIVEN { true } else { c.assert_valid(list.as_deref_mut(), false, key)? };
+    rtn &= if level == LEVEL_GIVEN {
+        true
+    } else {
+        c.assert_valid(list.as_deref_mut(), false, key)?
+    };
 
     // all contained pointers to crContext should be the same
     /*  0 */
@@ -197,7 +234,14 @@ pub(super) fn offset_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArray
 }
 
 /// `SmProjectedCurve::AssertValid` of `c` (a projected curve).
-pub(super) fn projected_curve(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>, level: u8, key: ObjectKey, walk: &mut Walk) -> Result<bool> {
+pub(super) fn projected_curve(
+    k: &Kernel,
+    c: &Curve,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    key: ObjectKey,
+    walk: &mut Walk,
+) -> Result<bool> {
     const C: i64 = PROJECTED_CURVE_TYPE;
     let CurveKind::Projected(x) = c.kind() else {
         return Err(invalid("projected curve check of another curve kind"));
@@ -208,7 +252,14 @@ pub(super) fn projected_curve(k: &Kernel, c: &Curve, list: Option<&mut AssertArr
     let ty = x.proj_type();
 
     // test for an initialized object
-    rtn &= boolean(list.as_deref_mut(), key, C, s, 0, ty != ProjectionType::Unknown)?;
+    rtn &= boolean(
+        list.as_deref_mut(),
+        key,
+        C,
+        s,
+        0,
+        ty != ProjectionType::Unknown,
+    )?;
 
     // test initialized objects
     if rtn {
@@ -220,16 +271,38 @@ pub(super) fn projected_curve(k: &Kernel, c: &Curve, list: Option<&mut AssertArr
         let (point, vec, aux) = (x.proj_point(), x.proj_vec(), x.aux_data());
 
         // test projection defining geometry for initialization
-        let init = point.is_initialized() && vec.is_initialized() && (ty == ProjectionType::Parallel || aux.is_initialized());
+        let init = point.is_initialized()
+            && vec.is_initialized()
+            && (ty == ProjectionType::Parallel || aux.is_initialized());
         rtn &= boolean(list.as_deref_mut(), key, C, s, 2, init)?;
 
         // test projection defining geometry for nonZero vectors
-        let non_zero = !vec.is_zero(EFF_ZERO) && (ty != ProjectionType::Rotation || !aux.is_zero(EFF_ZERO));
-        rtn &= report(list.as_deref_mut(), key, C, s, 3, non_zero, EFF_ZERO, vec.length())?;
+        let non_zero =
+            !vec.is_zero(EFF_ZERO) && (ty != ProjectionType::Rotation || !aux.is_zero(EFF_ZERO));
+        rtn &= report(
+            list.as_deref_mut(),
+            key,
+            C,
+            s,
+            3,
+            non_zero,
+            EFF_ZERO,
+            vec.length(),
+        )?;
 
         // test projection defining geometry for unit-vectors
-        let unit = is_zero_to_tol(vec.length() - 1.0, EFF_ZERO) && (ty != ProjectionType::Rotation || is_zero_to_tol(aux.length() - 1.0, EFF_ZERO));
-        rtn &= report(list.as_deref_mut(), key, C, s, 4, unit, EFF_ZERO, vec.length() - 1.0)?;
+        let unit = is_zero_to_tol(vec.length() - 1.0, EFF_ZERO)
+            && (ty != ProjectionType::Rotation || is_zero_to_tol(aux.length() - 1.0, EFF_ZERO));
+        rtn &= report(
+            list.as_deref_mut(),
+            key,
+            C,
+            s,
+            4,
+            unit,
+            EFF_ZERO,
+            vec.length() - 1.0,
+        )?;
 
         // Check base curve context
         rtn &= boolean(list, key, C, s, 5, true)?;
@@ -240,7 +313,13 @@ pub(super) fn projected_curve(k: &Kernel, c: &Curve, list: Option<&mut AssertArr
 }
 
 /// `SmHermiteCurve::AssertValid` of `c` (a Hermite curve).
-pub(super) fn hermite_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArray>, level: u8, key: ObjectKey) -> Result<bool> {
+pub(super) fn hermite_curve(
+    _k: &Kernel,
+    c: &Curve,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    key: ObjectKey,
+) -> Result<bool> {
     const C: i64 = HERMITE_CURVE_TYPE;
     let CurveKind::Hermite(h) = c.kind() else {
         return Err(invalid("Hermite curve check of another curve kind"));
@@ -250,10 +329,19 @@ pub(super) fn hermite_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArra
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if level == LEVEL_GIVEN { true } else { c.assert_valid(list.as_deref_mut(), false, key)? };
+    rtn &= if level == LEVEL_GIVEN {
+        true
+    } else {
+        c.assert_valid(list.as_deref_mut(), false, key)?
+    };
 
     let dim = h.dim();
-    let (p1, d1, p2, d2) = (h.start_point(), h.start_derivative(), h.end_point(), h.end_derivative());
+    let (p1, d1, p2, d2) = (
+        h.start_point(),
+        h.start_derivative(),
+        h.end_point(),
+        h.end_derivative(),
+    );
     let (vc, vd) = h.power_basis();
     let def2 = |v: crate::math::Vec3| v.x != UNDEF_DOUBLE && v.y != UNDEF_DOUBLE;
 
@@ -263,7 +351,8 @@ pub(super) fn hermite_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArra
     rtn &= boolean(list.as_deref_mut(), key, C, s, 0, ends)?;
 
     // check for initialized Power Basis
-    let basis = (dim == 3 && !vc.is_undef() && !vd.is_undef()) || (dim == 2 && def2(vc) && def2(vd));
+    let basis =
+        (dim == 3 && !vc.is_undef() && !vd.is_undef()) || (dim == 2 && def2(vc) && def2(vd));
     rtn &= boolean(list, key, C, s, 1, basis)?;
 
     // all done
@@ -272,7 +361,14 @@ pub(super) fn hermite_curve(_k: &Kernel, c: &Curve, list: Option<&mut AssertArra
 
 /// `SmCrvOnSurf::AssertValid` of `x`, the curve on surface `c` is or (tangent field)
 /// derives from.
-pub(super) fn crv_on_surf(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>, level: u8, key: ObjectKey, walk: &mut Walk) -> Result<bool> {
+pub(super) fn crv_on_surf(
+    k: &Kernel,
+    c: &Curve,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    key: ObjectKey,
+    walk: &mut Walk,
+) -> Result<bool> {
     const C: i64 = CRV_ON_SURF_TYPE;
     let x: &CrvOnSurf = match c.kind() {
         CurveKind::CrvOnSurf(x) => x,
@@ -280,7 +376,10 @@ pub(super) fn crv_on_surf(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>,
         _ => return Err(invalid("curve-on-surface check of another curve kind")),
     };
     let s = c.class_string();
-    let this = Some(ObjectRef { type_code: c.type_code(), key: crate::geom::attribute::ObjectKey(key.0) });
+    let this = Some(ObjectRef {
+        type_code: c.type_code(),
+        key: crate::geom::attribute::ObjectKey(key.0),
+    });
     let flag = x.owner_flag();
     let (uv_linked, surface_linked) = x.owner_links();
     let mut list = list;
@@ -294,13 +393,23 @@ pub(super) fn crv_on_surf(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>,
 
     // test contained surface
     let surface = x.surface();
-    let surface_owner = if surface_linked { this } else { surface.owner() };
+    let surface_owner = if surface_linked {
+        this
+    } else {
+        surface.owner()
+    };
     let ok = contained_surface(k, surface, surface_owner, list.as_deref_mut(), level, walk)?;
     rtn &= boolean(list.as_deref_mut(), key, C, s, 1, ok)?;
 
     // Curve UV BBox (status ignored)
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
-    let curve_box = ignored(uv.calculate_bounding_box(k, &uv.natural_interval(), req, true))?.and_then(|b| b.normal).unwrap_or_else(Extent3d::new);
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
+    let curve_box = ignored(uv.calculate_bounding_box(k, &uv.natural_interval(), req, true))?
+        .and_then(|b| b.normal)
+        .unwrap_or_else(Extent3d::new);
     let (lo, hi) = (curve_box.min(), curve_box.max());
     let curve_uv_box = Extent2d::from_bounds(lo.x, lo.y, hi.x, hi.y);
 
@@ -313,7 +422,14 @@ pub(super) fn crv_on_surf(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>,
 
     /*  3 */
     // When owned by CrvOnSurf, ContainedUVCurve->owner must be this SmCrvOnSurf object
-    rtn &= boolean(list.as_deref_mut(), key, C, s, 3, flag == 0 || uv_owner == this)?;
+    rtn &= boolean(
+        list.as_deref_mut(),
+        key,
+        C,
+        s,
+        3,
+        flag == 0 || uv_owner == this,
+    )?;
 
     /*  4 */
     // When owned by CrvOnSurf, ContainedSurface->owner must be this SmCrvOnSurf object
@@ -333,13 +449,23 @@ pub(super) fn crv_on_surf(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>,
 }
 
 /// `SmCrvInVolume::AssertValid` of `c` (a curve in volume).
-pub(super) fn crv_in_volume(k: &Kernel, c: &Curve, list: Option<&mut AssertArray>, level: u8, key: ObjectKey, walk: &mut Walk) -> Result<bool> {
+pub(super) fn crv_in_volume(
+    k: &Kernel,
+    c: &Curve,
+    list: Option<&mut AssertArray>,
+    level: u8,
+    key: ObjectKey,
+    walk: &mut Walk,
+) -> Result<bool> {
     const C: i64 = CRV_IN_VOLUME_TYPE;
     let CurveKind::CrvInVolume(x) = c.kind() else {
         return Err(invalid("curve-in-volume check of another curve kind"));
     };
     let s = x.class_string();
-    let this = Some(ObjectRef { type_code: c.type_code(), key: crate::geom::attribute::ObjectKey(key.0) });
+    let this = Some(ObjectRef {
+        type_code: c.type_code(),
+        key: crate::geom::attribute::ObjectKey(key.0),
+    });
     let flag = x.owner_flag();
     let owns_curve = flag & 1 != 0;
     let owns_volume = flag & 2 != 0;
@@ -357,22 +483,41 @@ pub(super) fn crv_in_volume(k: &Kernel, c: &Curve, list: Option<&mut AssertArray
     /*  1 */
     // test contained volume
     let volume_key = walk.next_key()?;
-    let ok = x.volume().assert_valid(list.as_deref_mut(), level, volume_key, &mut || walk.next_key())?;
+    let ok = x
+        .volume()
+        .assert_valid(list.as_deref_mut(), level, volume_key, &mut || {
+            walk.next_key()
+        })?;
     rtn &= boolean(list.as_deref_mut(), key, C, s, 1, ok)?;
 
     /*  2 */
     // consistent internal cache
     let (breaks, conts) = (x.breaks().len(), x.conts().len());
-    let consistent = (x.need_breaks() && (breaks == 0 && conts == 0)) || (!x.need_breaks() && breaks == conts);
+    let consistent =
+        (x.need_breaks() && (breaks == 0 && conts == 0)) || (!x.need_breaks() && breaks == conts);
     rtn &= boolean(list.as_deref_mut(), key, C, s, 2, consistent)?;
 
     /*  3 */
     // Bad BaseCurve Owner
-    rtn &= boolean(list.as_deref_mut(), key, C, s, 3, owns_curve && curve_owner == this)?;
+    rtn &= boolean(
+        list.as_deref_mut(),
+        key,
+        C,
+        s,
+        3,
+        owns_curve && curve_owner == this,
+    )?;
 
     /*  4 */
     // Bad BaseVolume Owner
-    rtn &= boolean(list.as_deref_mut(), key, C, s, 4, owns_volume && volume_linked)?;
+    rtn &= boolean(
+        list.as_deref_mut(),
+        key,
+        C,
+        s,
+        4,
+        owns_volume && volume_linked,
+    )?;
 
     /*  5 */
     // Bad BaseCurve context

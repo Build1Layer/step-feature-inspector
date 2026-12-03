@@ -89,7 +89,8 @@
 //!   is `FALSE` when the classification fails.
 
 use crate::curve::curve::p2::{
-    ignored_or_soft, proj_signed_angle, CcGlobalSolver, CciGlobalSolver, Curve, CurveKind, CurvePropertyType, Soft, BSPLINE_CURVE_TYPE, LINE_TYPE,
+    ignored_or_soft, proj_signed_angle, CcGlobalSolver, CciGlobalSolver, Curve, CurveKind,
+    CurvePropertyType, Soft, BSPLINE_CURVE_TYPE, LINE_TYPE,
 };
 use crate::curve::curve::p3::local_curve_intersect;
 use crate::curve::curve::p3::PointSolveOptions;
@@ -102,14 +103,20 @@ use crate::curve::curve_cache::CurveCache;
 use crate::error::{ignore_or_pass_on, ignored_or_pass_on, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
-use crate::geom::geom_utility::p1::{line_line_closest_point, point_project_to_plane, segment_point_angle_deg_to_perp};
-use crate::geom::geom_utility::p2::{
-    line_line_at_distance, segment_segment_closest_point, segment_segment_perspective_intersect, segment_segment_projected_intersect, ContinuityType,
-    PerspectivePlane,
+use crate::geom::geom_utility::p1::{
+    line_line_closest_point, point_project_to_plane, segment_point_angle_deg_to_perp,
 };
-use crate::geom::global_solver::{Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation};
+use crate::geom::geom_utility::p2::{
+    line_line_at_distance, segment_segment_closest_point, segment_segment_perspective_intersect,
+    segment_segment_projected_intersect, ContinuityType, PerspectivePlane,
+};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation,
+};
 use crate::geom::pseudo_box::{Projection, PseudoBox};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::are_same;
 use crate::geom::tree::{NodeData, Tree};
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
@@ -152,7 +159,8 @@ const fn ord(c: ContinuityType) -> i32 {
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`] a failure is returned, as
 /// the fork's tight boxes (`SER`, tangency-labs/smlib 8311f8e).
 fn eval_keep(k: &Kernel, curve: &Curve, t: f64, pt: &mut Point3) -> Result<()> {
-    if let Some(p) = ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)? {
+    if let Some(p) = ignored_or_pass_on(curve.evaluate_point(k, t), k.fixes.query_statuses_pass_on)?
+    {
         *pt = p;
     }
     Ok(())
@@ -176,7 +184,12 @@ fn status_value(e: &SolidError) -> f64 {
 
 /// Merges a [`Curve::local_point_solve`] result into the persistent point solution
 /// of `LocalSolve` the way upstream writes its `rSolution`.
-fn merge_point_solution<O: Copy>(dst: &mut Solution<O>, found: bool, src: &Solution<O>, op: SolverOperation) {
+fn merge_point_solution<O: Copy>(
+    dst: &mut Solution<O>,
+    found: bool,
+    src: &Solution<O>,
+    op: SolverOperation,
+) {
     if !found {
         return;
     }
@@ -237,14 +250,27 @@ impl EndSolve<'_> {
             } else {
                 -vectors[0].dot(point)
             };
-            match local_property_analysis(k, curve, ivl, self.curve_prop, ivl.evaluate(0.5), Some(property_value), vectors, solution) {
+            match local_property_analysis(
+                k,
+                curve,
+                ivl,
+                self.curve_prop,
+                ivl.evaluate(0.5),
+                Some(property_value),
+                vectors,
+                solution,
+            ) {
                 Ok(f) => Ok(f),
                 // (passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
                 Err(e) if e.is_unported_or_cancelled() || k.fixes.query_statuses_pass_on => Err(e),
                 Err(_) => Ok(false),
             }
         } else {
-            let opts = PointSolveOptions { distance_tolerance: Some(self.tol), target_distance: None, vectors: self.opt_vectors };
+            let opts = PointSolveOptions {
+                distance_tolerance: Some(self.tol),
+                target_distance: None,
+                vectors: self.opt_vectors,
+            };
             match curve.local_point_solve::<O>(k, ivl, self.op, point, &opts, ivl.evaluate(0.5)) {
                 Ok((f, s)) => {
                     merge_point_solution(solution, f, &s, self.op);
@@ -301,15 +327,23 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
         let bez_span2 = *tree2.curve_span(curve_node2)?;
 
         // get original curves and their handles
-        let [curve1, curve2] = self.curves.ok_or(SolidError::invalid_input(OP_LOCAL, "solver without curves"))?;
-        let k: &Kernel = self.kernel.ok_or(SolidError::invalid_input(OP_LOCAL, "solver without kernel"))?;
+        let [curve1, curve2] = self
+            .curves
+            .ok_or(SolidError::invalid_input(OP_LOCAL, "solver without curves"))?;
+        let k: &Kernel = self
+            .kernel
+            .ok_or(SolidError::invalid_input(OP_LOCAL, "solver without kernel"))?;
         let handles = [tree1.owner_object()?, tree2.owner_object()?];
         let op = self.base.operation;
         let tol = self.base.tolerance_3d;
         let interval1 = self.interval1;
         let interval2 = self.interval2;
         let opt_vectors = self.base.opt_vectors.clone();
-        let opt_slice: Option<&[Vec3]> = if opt_vectors.is_empty() { None } else { Some(&opt_vectors) };
+        let opt_slice: Option<&[Vec3]> = if opt_vectors.is_empty() {
+            None
+        } else {
+            Some(&opt_vectors)
+        };
 
         // get node curve intervals
         let mut ivl1 = *bez_span1.interval();
@@ -380,7 +414,10 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
             let mut tmp_pbox = *bez_span1.pseudo_box();
             tmp_pbox.expand_absolute(tol);
             let proj_point = tmp_pbox.evaluate(0.5, 0.5, 0.5);
-            let proj = Projection::Parallel { point: proj_point, normal: self.opt(0)? };
+            let proj = Projection::Parallel {
+                point: proj_point,
+                normal: self.opt(0)?,
+            };
             if tmp_pbox.are_project_disjoint(bez_span2.pseudo_box(), &proj) {
                 return Ok(needs_more_subdivision);
             }
@@ -412,13 +449,15 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
             if !tmp_pbox0.are_disjoint(bez_span2.pseudo_box(), None) {
                 // Have possibility of an intersection - find a guess point
                 // (Just take a midpoint if this fails due to parallel chords)
-                let (t1, t2) = line_line_closest_point(start1, line_vec1, start2, line_vec2).unwrap_or((0.5, 0.5));
+                let (t1, t2) = line_line_closest_point(start1, line_vec1, start2, line_vec2)
+                    .unwrap_or((0.5, 0.5));
                 let norm_ivl = Extent1d::from_min_max(0.0, 1.0);
                 let guess1 = ivl1.evaluate(norm_ivl.clamp_value(t1));
                 let guess2 = ivl2.evaluate(norm_ivl.clamp_value(t2));
 
                 // look for a nodeSpan/nodeSpan intersection
-                let hit = local_curve_intersect(k, curve1, &ivl1, curve2, &ivl2, tol, guess1, guess2)?;
+                let hit =
+                    local_curve_intersect(k, curve1, &ivl1, curve2, &ivl2, tol, guess1, guess2)?;
 
                 // save solutions
                 if let Some(h) = hit {
@@ -517,7 +556,10 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
             }
         }
 
-        let directed = matches!(op, Op::SignedDirectedMinimize | Op::DirectedMinimize | Op::DirectedMaximize);
+        let directed = matches!(
+            op,
+            Op::SignedDirectedMinimize | Op::DirectedMinimize | Op::DirectedMaximize
+        );
 
         // For directed min/max operations
         // do line test on vectors projected to plane.
@@ -647,27 +689,53 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
 
             // for both NodeSegments
             for ii in 0..2_usize {
-                let (this_curve, this_ivl, other_curve, other_ivl) =
-                    if ii == 0 { (curve1, ivl1, curve2, ivl2) } else { (curve2, ivl2, curve1, ivl1) };
+                let (this_curve, this_ivl, other_curve, other_ivl) = if ii == 0 {
+                    (curve1, ivl1, curve2, ivl2)
+                } else {
+                    (curve2, ivl2, curve1, ivl1)
+                };
 
                 // for both Segment EndPoints
                 for jj in 0..2_usize {
                     let (end_discontinuity, end_point, ivl_bound) = match ii * 2 + jj {
                         // Node1 Segment Start
-                        0 => (ord(conts1[0]) <= ord(ContinuityType::C0), start1, ivl1.min()),
+                        0 => (
+                            ord(conts1[0]) <= ord(ContinuityType::C0),
+                            start1,
+                            ivl1.min(),
+                        ),
                         // Node1 Segment End
-                        1 => (ord(conts1[1]) <= ord(ContinuityType::Discontinuous), end1, ivl1.max()),
+                        1 => (
+                            ord(conts1[1]) <= ord(ContinuityType::Discontinuous),
+                            end1,
+                            ivl1.max(),
+                        ),
                         // Node2 Segment Start
-                        2 => (ord(conts2[0]) <= ord(ContinuityType::C0), start2, ivl2.min()),
+                        2 => (
+                            ord(conts2[0]) <= ord(ContinuityType::C0),
+                            start2,
+                            ivl2.min(),
+                        ),
                         // Node2 Segment End
-                        _ => (ord(conts2[1]) <= ord(ContinuityType::Discontinuous), end2, ivl2.max()),
+                        _ => (
+                            ord(conts2[1]) <= ord(ContinuityType::Discontinuous),
+                            end2,
+                            ivl2.max(),
+                        ),
                     };
 
                     // when NodeSegment end is discontinuous - check EndPoint/OtherSegment distance
                     if !end_discontinuity {
                         continue;
                     }
-                    let mut found_answer = end_solve.solve(k, other_curve, &other_ivl, end_point, &mut vectors, &mut point_solution)?;
+                    let mut found_answer = end_solve.solve(
+                        k,
+                        other_curve,
+                        &other_ivl,
+                        end_point,
+                        &mut vectors,
+                        &mut point_solution,
+                    )?;
 
                     // to avoid dangling solutions - only add solutions where
                     // solving for the OtherSolutionPoint back to thisSegment finds the
@@ -675,10 +743,17 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
                     if found_answer {
                         // get the OtherSolvePoint
                         let mut point_reciprocal_solution: Solution<O> = Solution::new();
-                        let sol_pt = other_curve.evaluate_point(k, point_solution.start.parameters[0])?;
+                        let sol_pt =
+                            other_curve.evaluate_point(k, point_solution.start.parameters[0])?;
 
-                        let found_reciprocal_answer =
-                            end_solve.solve(k, this_curve, &this_ivl, sol_pt, &mut vectors, &mut point_reciprocal_solution)?;
+                        let found_reciprocal_answer = end_solve.solve(
+                            k,
+                            this_curve,
+                            &this_ivl,
+                            sol_pt,
+                            &mut vectors,
+                            &mut point_reciprocal_solution,
+                        )?;
 
                         // Use 1stSolution only when when a reciprocal solution
                         // was found and ThisReciprocalSolution finds the same
@@ -695,13 +770,15 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
                     // when a found solution passed the reciprocity test - save it
                     if found_answer {
                         // save correctly signed solution
-                        solution.start.solution_value = if ii == 1 && op == Op::Signed3dDirectedMinimize {
-                            -point_solution.start.solution_value
-                        } else {
-                            point_solution.start.solution_value
-                        };
+                        solution.start.solution_value =
+                            if ii == 1 && op == Op::Signed3dDirectedMinimize {
+                                -point_solution.start.solution_value
+                            } else {
+                                point_solution.start.solution_value
+                            };
                         if op == Op::SignedPivotMinimize {
-                            let sol_pt = other_curve.evaluate_point(k, point_solution.start.parameters[0])?;
+                            let sol_pt = other_curve
+                                .evaluate_point(k, point_solution.start.parameters[0])?;
                             solution.start.solution_value = proj_signed_angle(
                                 if ii == 0 { end_point } else { sol_pt },
                                 if ii == 0 { sol_pt } else { end_point },
@@ -710,15 +787,27 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
                                 direction,  // SIDE
                             )?;
                         } else if self.base.projected_operation {
-                            solution.start.solution_value =
-                                match proj_dist(k, other_curve, point_solution.start.parameters[0], end_point, vectors[1], true, direction, op) {
-                                    Ok(d) => d,
-                                    Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                                    Err(e) => status_value(&e),
-                                };
+                            solution.start.solution_value = match proj_dist(
+                                k,
+                                other_curve,
+                                point_solution.start.parameters[0],
+                                end_point,
+                                vectors[1],
+                                true,
+                                direction,
+                                op,
+                            ) {
+                                Ok(d) => d,
+                                Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                                Err(e) => status_value(&e),
+                            };
                         }
                         set_param(&mut solution.start, ii, ivl_bound)?;
-                        set_param(&mut solution.start, 1 - ii, point_solution.start.parameters[0])?;
+                        set_param(
+                            &mut solution.start,
+                            1 - ii,
+                            point_solution.start.parameters[0],
+                        )?;
                         solution.nodes[0] = branch[0];
                         solution.nodes[1] = branch[1];
                         solution.num_objects = 2;
@@ -740,12 +829,17 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
         // close to converge properly.  Without this, things which are linear
         // are just too big and don't converge well.
         if op == Op::AtDistance {
-            if let Ok((params1, params2)) = line_line_at_distance(start1, line_vec1, start2, line_vec2, self.base.at_distance) {
+            if let Ok((params1, params2)) =
+                line_line_at_distance(start1, line_vec1, start2, line_vec2, self.base.at_distance)
+            {
                 let norm = Extent1d::from_min_max(0.0, 1.0);
                 for (&p1, &p2) in params1.iter().zip(&params2) {
                     let t1 = norm.clamp_value(p1);
                     let t2 = norm.clamp_value(p2);
-                    let found = guesses1.iter().zip(&guesses2).any(|(&g1, &g2)| are_same(g1, t1) && are_same(g2, t2));
+                    let found = guesses1
+                        .iter()
+                        .zip(&guesses2)
+                        .any(|(&g1, &g2)| are_same(g1, t1) && are_same(g2, t2));
                     if !found {
                         guesses1.push(t1);
                         guesses2.push(t2);
@@ -784,15 +878,32 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
         if op == Op::SignedPivotMinimize {
             // Try to get a better guess point for this operation.
             let vectors = [self.opt(1)?, self.opt(0)?]; // Pivot, Normal of projection plane
-            for (this_is_1, start, line_vec) in [(false, start1, line_vec1), (true, start2, line_vec2)] {
+            for (this_is_1, start, line_vec) in
+                [(false, start1, line_vec1), (true, start2, line_vec2)]
+            {
                 let test_p1 = start + 0.5 * line_vec;
                 let v = vectors[1].cross(test_p1 - vectors[0]).cross(vectors[1]);
                 let property_value = v.length(); // Radius of an infinite cylinder
-                let (target_curve, target_ivl, handle) = if this_is_1 { (curve1, &ivl1, handles[0]) } else { (curve2, &ivl2, handles[1]) };
-                let opts = PropertyAnalysisOptions { property_value: Some(property_value), opt_vectors: &vectors, want_comb: false, handle };
+                let (target_curve, target_ivl, handle) = if this_is_1 {
+                    (curve1, &ivl1, handles[0])
+                } else {
+                    (curve2, &ivl2, handles[1])
+                };
+                let opts = PropertyAnalysisOptions {
+                    property_value: Some(property_value),
+                    opt_vectors: &vectors,
+                    want_comb: false,
+                    handle,
+                };
                 // (status ignored; passed on with the opt-in fix)
                 let sols = ignored_or_pass_on(
-                    target_curve.global_property_analysis(k, target_ivl, CurvePropertyType::CylinderIntersection, tol, &opts),
+                    target_curve.global_property_analysis(
+                        k,
+                        target_ivl,
+                        CurvePropertyType::CylinderIntersection,
+                        tol,
+                        &opts,
+                    ),
                     k.fixes.query_statuses_pass_on,
                 )?
                 .map(|r| r.solutions)
@@ -830,7 +941,9 @@ impl<'t, O: SolutionObject + 't> CcGlobalSolver<'t, O> {
             ) {
                 Ok((true, s)) => Some(s),
                 // (passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-                Err(e) if e.is_unported_or_cancelled() || k.fixes.query_statuses_pass_on => return Err(e),
+                Err(e) if e.is_unported_or_cancelled() || k.fixes.query_statuses_pass_on => {
+                    return Err(e)
+                }
                 Ok((false, _)) | Err(_) => None,
             };
 
@@ -880,10 +993,16 @@ fn solve_min_signed_angle<O: SolutionObject>(
     opt_vectors: &[Vec3],
     requested: SolutionRequested,
 ) -> Result<SolutionArray<O>> {
-    let opt = |i: usize| -> Result<Vec3> { opt_vectors.get(i).copied().ok_or(SolidError::invalid_input(OP_MSA, "missing option vector")) };
+    let opt = |i: usize| -> Result<Vec3> {
+        opt_vectors
+            .get(i)
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_MSA, "missing option vector"))
+    };
 
     // Set up global solver so things work properly for it
-    gs.base.set_solver_operation(SolverOperation::SignedDirectedMinimize); // Use same signed business as with this
+    gs.base
+        .set_solver_operation(SolverOperation::SignedDirectedMinimize); // Use same signed business as with this
     gs.base.set_solution_requested(requested);
     gs.base.set_3d_tolerance(dist_tol);
     gs.base.set_best_answer_so_far_sq(BIG_DOUBLE);
@@ -923,9 +1042,23 @@ fn min_signed_angle_into<O: SolutionObject>(
     // Process discontinuites of crCurve, then of crOtherCurve
     for first in [true, false] {
         let (disc_curve, disc_ivl, conts, solve_curve, solve_ivl, handle) = if first {
-            (ops.curve, ops.interval, ops.conts1, ops.other, ops.other_interval, ops.handles[1])
+            (
+                ops.curve,
+                ops.interval,
+                ops.conts1,
+                ops.other,
+                ops.other_interval,
+                ops.handles[1],
+            )
         } else {
-            (ops.other, ops.other_interval, ops.conts2, ops.curve, ops.interval, ops.handles[0])
+            (
+                ops.other,
+                ops.other_interval,
+                ops.conts2,
+                ops.curve,
+                ops.interval,
+                ops.handles[0],
+            )
         };
         let (knots, _) = disc_curve.knots(k, None)?;
 
@@ -935,7 +1068,10 @@ fn min_signed_angle_into<O: SolutionObject>(
             if ord(cont) > ord(ContinuityType::C0) {
                 continue;
             }
-            let knot = knots.get(jj).copied().ok_or(SolidError::invalid_input(OP_MSA, "fewer knots than continuities"))?;
+            let knot = knots.get(jj).copied().ok_or(SolidError::invalid_input(
+                OP_MSA,
+                "fewer knots than continuities",
+            ))?;
 
             // and this discontinuity is in the interval
             if !disc_ivl.contains_value(knot, 0.0) {
@@ -945,8 +1081,21 @@ fn min_signed_angle_into<O: SolutionObject>(
             let dir_norm = [pnt, opt(0)?, opt(1)?];
 
             // look for solutions
-            let popts = PropertyAnalysisOptions { property_value: None, opt_vectors: &dir_norm, want_comb: false, handle };
-            let sols = solve_curve.global_property_analysis(k, solve_ivl, CurvePropertyType::MinimizeDirectedAngle, dist_tol, &popts)?.solutions;
+            let popts = PropertyAnalysisOptions {
+                property_value: None,
+                opt_vectors: &dir_norm,
+                want_comb: false,
+                handle,
+            };
+            let sols = solve_curve
+                .global_property_analysis(
+                    k,
+                    solve_ivl,
+                    CurvePropertyType::MinimizeDirectedAngle,
+                    dist_tol,
+                    &popts,
+                )?
+                .solutions;
 
             // save solutions
             for r in sols.as_slice() {
@@ -979,7 +1128,11 @@ fn min_signed_angle_into<O: SolutionObject>(
         ops.other_interval,
         SolverOperation::ProjectedTangency,
         dist_tol,
-        &CurveSolveOptions { target_distance: None, opt_vectors: Some(opt_vectors), handles: ops.handles },
+        &CurveSolveOptions {
+            target_distance: None,
+            opt_vectors: Some(opt_vectors),
+            handles: ops.handles,
+        },
         requested,
     )?;
 
@@ -1029,12 +1182,20 @@ pub struct CurveSolveOptions<'a, O> {
 
 impl<O> Default for CurveSolveOptions<'_, O> {
     fn default() -> Self {
-        Self { target_distance: None, opt_vectors: None, handles: [None, None] }
+        Self {
+            target_distance: None,
+            opt_vectors: None,
+            handles: [None, None],
+        }
     }
 }
 
 /// `GetOrCreateObjectCache` for a curve (`NER` on failure).
-fn build_cache<O: SolutionObject>(k: &Kernel, curve: &Curve, handle: Option<O>) -> Result<CurveCache<O>> {
+fn build_cache<O: SolutionObject>(
+    k: &Kernel,
+    curve: &Curve,
+    handle: Option<O>,
+) -> Result<CurveCache<O>> {
     match make_curve_cache::<O>(k, curve, handle) {
         Ok(c) => Ok(c),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
@@ -1057,9 +1218,16 @@ fn natural_bounding_box(k: &Kernel, curve: &Curve) -> Result<Extent3d> {
 
 /// [`natural_bounding_box`], `None` where upstream keeps the default box.
 fn natural_box(k: &Kernel, curve: &Curve) -> Result<Option<Extent3d>> {
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
-    Ok(ignored_or_pass_on(curve.calculate_bounding_box(k, &curve.natural_interval(), req, true), k.fixes.query_statuses_pass_on)?
-        .and_then(|b| b.normal))
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
+    Ok(ignored_or_pass_on(
+        curve.calculate_bounding_box(k, &curve.natural_interval(), req, true),
+        k.fixes.query_statuses_pass_on,
+    )?
+    .and_then(|b| b.normal))
 }
 
 impl Curve {
@@ -1099,20 +1267,40 @@ impl Curve {
         // (whose natural intervals IdenticalSolutions reads)
         if opts.handles == [None, None] {
             let own = operand_handles(self, other);
-            let inner =
-                CurveSolveOptions { target_distance: opts.target_distance, opt_vectors: opts.opt_vectors, handles: [Some(own[0]), Some(own[1])] };
-            return Ok(self.global_curve_solve(k, interval, other, other_interval, op, dist_tol, &inner, requested)?.without_objects());
+            let inner = CurveSolveOptions {
+                target_distance: opts.target_distance,
+                opt_vectors: opts.opt_vectors,
+                handles: [Some(own[0]), Some(own[1])],
+            };
+            return Ok(self
+                .global_curve_solve(
+                    k,
+                    interval,
+                    other,
+                    other_interval,
+                    op,
+                    dist_tol,
+                    &inner,
+                    requested,
+                )?
+                .without_objects());
         }
         let [h_this, h_other] = opts.handles;
         let same_curve = core::ptr::eq(self, other);
         let opt = |i: usize| -> Result<Vec3> {
-            opts.opt_vectors.and_then(|v| v.get(i)).copied().ok_or(SolidError::invalid_input(OP_GCS, "missing option vector"))
+            opts.opt_vectors
+                .and_then(|v| v.get(i))
+                .copied()
+                .ok_or(SolidError::invalid_input(OP_GCS, "missing option vector"))
         };
 
         // (not upstream) see the module docs: coordinates past 1e150
         for curve in [self, other] {
             if natural_box(k, curve)?.is_some_and(|b| !is_measurable_box(&b)) {
-                return Err(SolidError::invalid_input(OP_GCS, "curve solve of a curve with a coordinate beyond 1e150"));
+                return Err(SolidError::invalid_input(
+                    OP_GCS,
+                    "curve solve of a curve with a coordinate beyond 1e150",
+                ));
             }
         }
 
@@ -1131,14 +1319,21 @@ impl Curve {
 
         // get target curves' caches
         let mut cache1 = build_cache(k, self, h_this)?;
-        let mut cache2_own = if same_curve { None } else { Some(build_cache(k, other, h_other)?) };
+        let mut cache2_own = if same_curve {
+            None
+        } else {
+            Some(build_cache(k, other, h_other)?)
+        };
 
         // get each curve's spatial decomposition tree
         cache_tree(&cache1)?;
         cache_tree(cache2_own.as_ref().unwrap_or(&cache1))?;
 
         // Set up global solver for projected intersect.
-        if op == Op::ProjectedIntersect || op == Op::PerspectiveIntersect || op == Op::RotatedProjectedIntersect {
+        if op == Op::ProjectedIntersect
+            || op == Op::PerspectiveIntersect
+            || op == Op::RotatedProjectedIntersect
+        {
             // special case analytic/analytic line intersections for parallel and
             // perspective projections, because lines parallel and perspecitve
             // projected map to lines.
@@ -1151,7 +1346,9 @@ impl Curve {
 
                 if let (Some(a1), Some(a2)) = (analytic1, analytic2) {
                     // special case Line/Line intersection
-                    if matches!(a1.kind(), CurveKind::Line(_)) && matches!(a2.kind(), CurveKind::Line(_)) {
+                    if matches!(a1.kind(), CurveKind::Line(_))
+                        && matches!(a2.kind(), CurveKind::Line(_))
+                    {
                         // get Line start and stop endPoints
                         let start1 = a1.evaluate_point(k, interval.min())?;
                         let end1 = a1.evaluate_point(k, interval.max())?;
@@ -1160,11 +1357,24 @@ impl Curve {
 
                         let hits = if op == Op::ProjectedIntersect {
                             // Intersect two projected segments
-                            segment_segment_projected_intersect(start1, end1, start2, end2, opt(0)?, dist_tol)?
+                            segment_segment_projected_intersect(
+                                start1,
+                                end1,
+                                start2,
+                                end2,
+                                opt(0)?,
+                                dist_tol,
+                            )?
                         } else {
-                            let view = PerspectivePlane { point: opt(0)?, unit_normal: opt(1)?, eye: opt(2)? };
+                            let view = PerspectivePlane {
+                                point: opt(0)?,
+                                unit_normal: opt(1)?,
+                                eye: opt(2)?,
+                            };
                             // Intersect two projected segments
-                            segment_segment_perspective_intersect(start1, end1, start2, end2, &view, dist_tol)?
+                            segment_segment_perspective_intersect(
+                                start1, end1, start2, end2, &view, dist_tol,
+                            )?
                         };
 
                         // no solution case
@@ -1203,7 +1413,15 @@ impl Curve {
             };
             let tree1 = cache_tree(&cache1)?;
             let tree2 = cache_tree(cache2_own.as_ref().unwrap_or(&cache1))?;
-            let mut gs = CciGlobalSolver::new(tree1, tree2, *interval, *other_interval, true, projection_type).with_curves(self, other, k);
+            let mut gs = CciGlobalSolver::new(
+                tree1,
+                tree2,
+                *interval,
+                *other_interval,
+                true,
+                projection_type,
+            )
+            .with_curves(self, other, k);
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
             ignore_or_pass_on(
                 gs.solve_it(
@@ -1226,7 +1444,8 @@ impl Curve {
         let cache2 = cache2_own.as_ref().unwrap_or(&cache1);
         let tree1 = cache_tree(&cache1)?;
         let tree2 = cache_tree(cache2)?;
-        let mut gs = CcGlobalSolver::new(tree1, tree2, *interval, *other_interval).with_curves(self, other, k);
+        let mut gs = CcGlobalSolver::new(tree1, tree2, *interval, *other_interval)
+            .with_curves(self, other, k);
 
         // get and return min_signed_angle solutions
         if op == Op::SignedAngleMinimize {
@@ -1239,14 +1458,23 @@ impl Curve {
                 conts2: cache2.continuities(),
                 handles: opts.handles,
             };
-            return solve_min_signed_angle(&mut gs, k, &operands, dist_tol, opts.opt_vectors.unwrap_or(&[]), requested);
+            return solve_min_signed_angle(
+                &mut gs,
+                k,
+                &operands,
+                dist_tol,
+                opts.opt_vectors.unwrap_or(&[]),
+                requested,
+            );
         }
 
         // set dBestAnswerSoFarSq and sGS member values for different eSolverOperations
         let mut best_answer_so_far_sq = BIG_DOUBLE;
         match op {
             Op::AtDistance => {
-                let target = opts.target_distance.ok_or(SolidError::null_pointer(OP_GCS))?;
+                let target = opts
+                    .target_distance
+                    .ok_or(SolidError::null_pointer(OP_GCS))?;
                 gs.base.set_at_distance(target);
             }
             Op::SignedDirectedMinimize | Op::Signed3dDirectedMinimize => {
@@ -1316,7 +1544,14 @@ impl Curve {
     /// to `dir` (`GlobalPropertyAnalysis(SM_CP_PERPENDICULAR_TO_VECTOR)` with
     /// tolerance `SM_EFF_ZERO_SQRT`), added to `add` (each evaluation's status
     /// ignored into the reused point `pt`).
-    fn add_perpendicular_points(&self, k: &Kernel, interval: &Extent1d, dir: Vec3, pt: &mut Point3, add: &mut dyn FnMut(Point3)) -> Result<()> {
+    fn add_perpendicular_points(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        dir: Vec3,
+        pt: &mut Point3,
+        add: &mut dyn FnMut(Point3),
+    ) -> Result<()> {
         let dirs = [dir];
         let opts = PropertyAnalysisOptions {
             property_value: None,
@@ -1324,7 +1559,15 @@ impl Curve {
             want_comb: false,
             handle: Some(CurveHandle(self.natural_interval())),
         };
-        let sols = self.global_property_analysis(k, interval, CurvePropertyType::PerpendicularToVector, EFF_ZERO_SQRT, &opts)?.solutions;
+        let sols = self
+            .global_property_analysis(
+                k,
+                interval,
+                CurvePropertyType::PerpendicularToVector,
+                EFF_ZERO_SQRT,
+                &opts,
+            )?
+            .solutions;
         for s in sols.as_slice() {
             eval_keep(k, self, s.start.parameters[0], pt)?;
             add(*pt);
@@ -1342,9 +1585,15 @@ impl Curve {
     /// # Errors
     ///
     /// Those of the knot and continuity queries and of the property analyses.
-    pub fn calculate_tight_bounding_box(&self, k: &Kernel, interval: &Extent1d) -> Result<Extent3d> {
+    pub fn calculate_tight_bounding_box(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+    ) -> Result<Extent3d> {
         if let CurveKind::Line(l) = self.kind() {
-            return Ok(l.calculate_tight_bounding_box(interval).unwrap_or_else(Extent3d::new));
+            return Ok(l
+                .calculate_tight_bounding_box(interval)
+                .unwrap_or_else(Extent3d::new));
         }
 
         let mut tight_box = Extent3d::new();
@@ -1363,7 +1612,9 @@ impl Curve {
 
             let n = knots.len();
             for (i, &knot) in knots.iter().enumerate().skip(1) {
-                let low = continuities.get(i).is_some_and(|&c| ord(c) <= ord(ContinuityType::C1));
+                let low = continuities
+                    .get(i)
+                    .is_some_and(|&c| ord(c) <= ord(ContinuityType::C1));
                 let add = if k.fixes.curve_tight_box_interval_knots {
                     // WR-474 (#1054): only the tangent discontinuous knots strictly inside
                     // the interval; its ends are in the box already, and a knot outside it
@@ -1402,7 +1653,13 @@ impl Curve {
     ///
     /// `InvalidInput` for linearly dependent basis vectors (the box is then only
     /// reset); those of the property analyses.
-    pub fn calculate_tight_pseudo_box_into(&self, k: &Kernel, interval: &Extent1d, basis: [Vec3; 3], pseudo_box: &mut PseudoBox) -> Result<()> {
+    pub fn calculate_tight_pseudo_box_into(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        basis: [Vec3; 3],
+        pseudo_box: &mut PseudoBox,
+    ) -> Result<()> {
         // init output and check input
         pseudo_box.init(); // init intervals - leave basis vectors alone
         let [b0, b1, b2] = basis;
@@ -1432,7 +1689,12 @@ impl Curve {
     /// # Errors
     ///
     /// Those of [`Curve::calculate_tight_pseudo_box_into`].
-    pub fn calculate_tight_pseudo_box(&self, k: &Kernel, interval: &Extent1d, basis: [Vec3; 3]) -> Result<PseudoBox> {
+    pub fn calculate_tight_pseudo_box(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        basis: [Vec3; 3],
+    ) -> Result<PseudoBox> {
         let mut pseudo_box = PseudoBox::new();
         self.calculate_tight_pseudo_box_into(k, interval, basis, &mut pseudo_box)?;
         Ok(pseudo_box)
@@ -1449,12 +1711,25 @@ impl Curve {
     /// # Errors
     ///
     /// Those of the override; [`SolidError::Unported`] from the base.
-    pub fn is_on_plane(&self, k: &Kernel, plane_point: Point3, plane_normal: Vec3, tol: f64, interval: Option<&Extent1d>) -> Result<OnPlane> {
+    pub fn is_on_plane(
+        &self,
+        k: &Kernel,
+        plane_point: Point3,
+        plane_normal: Vec3,
+        tol: f64,
+        interval: Option<&Extent1d>,
+    ) -> Result<OnPlane> {
         match self.kind() {
             CurveKind::BSpline(c) => c.is_on_plane(plane_point, plane_normal, tol, interval),
-            CurveKind::Hyperbola(c) => bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval),
-            CurveKind::Ellipse(c) => bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval),
-            CurveKind::Parabola(c) => bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval),
+            CurveKind::Hyperbola(c) => {
+                bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval)
+            }
+            CurveKind::Ellipse(c) => {
+                bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval)
+            }
+            CurveKind::Parabola(c) => {
+                bspline_is_on_plane(k, self, c.base(), plane_point, plane_normal, tol, interval)
+            }
             CurveKind::Line(c) => {
                 let base = c.base_with_nurb()?;
                 bspline_is_on_plane(k, self, &base, plane_point, plane_normal, tol, interval)
@@ -1474,24 +1749,46 @@ impl Curve {
     /// `InvalidInput` when there are fewer normals than points;
     /// [`SolidError::Unported`] from the analyses (whose other failures count as no
     /// solutions, statuses ignored upstream).
-    pub fn is_on_positive_side_of_planes(&self, k: &Kernel, plane_points: &[Point3], plane_normals: &[Vec3]) -> Result<bool> {
+    pub fn is_on_positive_side_of_planes(
+        &self,
+        k: &Kernel,
+        plane_points: &[Point3],
+        plane_normals: &[Vec3],
+    ) -> Result<bool> {
         // locals
         let ivl = self.natural_interval();
 
         // for every plane
         for (ii, &plane_point) in plane_points.iter().enumerate() {
-            let normal = plane_normals.get(ii).copied().ok_or(SolidError::invalid_input(OP_POS, "fewer normals than points"))?;
+            let normal = plane_normals
+                .get(ii)
+                .copied()
+                .ok_or(SolidError::invalid_input(
+                    OP_POS,
+                    "fewer normals than points",
+                ))?;
 
             // locals: d = -dot(PlaneNormal, PointOnPlane),
             let d = -normal.dot(plane_point);
 
             // find all Curve Intervals on positive side of the plane
             let normals = [normal];
-            let opts = PropertyAnalysisOptions { property_value: Some(d), opt_vectors: &normals, want_comb: false, handle: Some(CurveHandle(ivl)) };
+            let opts = PropertyAnalysisOptions {
+                property_value: Some(d),
+                opt_vectors: &normals,
+                want_comb: false,
+                handle: Some(CurveHandle(ivl)),
+            };
             // (status ignored; with the opt-in fix a curve that cannot be classified is
             // not shown on the positive side, tangency-labs/smlib 8311f8e)
             let Soft::Kept(sols) = ignored_or_soft(
-                self.global_property_analysis(k, &ivl, CurvePropertyType::PlaneClassify, EFF_ZERO, &opts),
+                self.global_property_analysis(
+                    k,
+                    &ivl,
+                    CurvePropertyType::PlaneClassify,
+                    EFF_ZERO,
+                    &opts,
+                ),
                 k.fixes.query_statuses_pass_on,
             )?
             else {
@@ -1502,7 +1799,12 @@ impl Curve {
             // when curve is NOT (totally on the positive side of this plane)
             let whole = sols.len() == 1
                 && sols.get(0).is_some_and(|s| {
-                    s.solution_type == SolutionType::RangeOfValues && ivl.are_equal_bounds(s.start.parameters[0], s.end.parameters[0], EFF_ZERO)
+                    s.solution_type == SolutionType::RangeOfValues
+                        && ivl.are_equal_bounds(
+                            s.start.parameters[0],
+                            s.end.parameters[0],
+                            EFF_ZERO,
+                        )
                 });
             if !whole {
                 return Ok(false);
@@ -1549,7 +1851,10 @@ fn bspline_is_on_plane(
 
     // low work - points not on plane
     if st_discr > tol || end_discr > tol || mid_discr > tol {
-        return Ok(OnPlane { on_plane: false, max_dist: None });
+        return Ok(OnPlane {
+            on_plane: false,
+            max_dist: None,
+        });
     }
 
     // get max of 3 sample point distances - good enough for lines
@@ -1558,14 +1863,21 @@ fn bspline_is_on_plane(
     // for nonLine curves - get max distance to controlPoint
     if !curve.is_kind_of(LINE_TYPE) {
         for pnt in base.polygon(&iv)? {
-            let dist = crate::geom::geom_utility::p1::plane_point_distance(plane_point, plane_normal, pnt)?;
+            let dist = crate::geom::geom_utility::p1::plane_point_distance(
+                plane_point,
+                plane_normal,
+                pnt,
+            )?;
             if dist > max_dist {
                 max_dist = dist;
             }
         }
     }
 
-    Ok(OnPlane { on_plane: max_dist < tol, max_dist: Some(max_dist) })
+    Ok(OnPlane {
+        on_plane: max_dist < tol,
+        max_dist: Some(max_dist),
+    })
 }
 
 /// The base-class `SmCurve::IsOnPlane`: the tight pseudo box of the curve over
@@ -1603,7 +1915,10 @@ pub fn is_on_plane_base(
         None => curve.natural_interval(),
     };
     let mut pseudo_box = PseudoBox::new();
-    ignore_or_pass_on(curve.calculate_tight_pseudo_box_into(k, &iv, basis, &mut pseudo_box), pass_on)?;
+    ignore_or_pass_on(
+        curve.calculate_tight_pseudo_box_into(k, &iv, basis, &mut pseudo_box),
+        pass_on,
+    )?;
 
     // classify the PlanePoint
     let mut on_plane = pseudo_box.contains_point(plane_point, tol);
@@ -1611,7 +1926,9 @@ pub fn is_on_plane_base(
 
     // set output
     if on_plane {
-        on_plane = pseudo_box.is_point_sized(tol).is_point_sized || pseudo_box.is_linear(tol).is_linear || pseudo_box.is_planar(tol).is_planar;
+        on_plane = pseudo_box.is_point_sized(tol).is_point_sized
+            || pseudo_box.is_linear(tol).is_linear
+            || pseudo_box.is_planar(tol).is_planar;
         max_dist = pseudo_box.interval(2).map(|i| i.length() / 2.0);
     }
 
@@ -1623,11 +1940,16 @@ mod tests {
     use super::*;
 
     fn segment(a: [f64; 3], b: [f64; 3]) -> Curve {
-        Curve::from(BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap())
+        Curve::from(
+            BSplineCurve::create_line_segment(3, Vec3::from_array(a), Vec3::from_array(b)).unwrap(),
+        )
     }
 
     fn handles(c1: &Curve, c2: &Curve) -> [Option<CurveHandle>; 2] {
-        [Some(CurveHandle(c1.natural_interval())), Some(CurveHandle(c2.natural_interval()))]
+        [
+            Some(CurveHandle(c1.natural_interval())),
+            Some(CurveHandle(c2.natural_interval())),
+        ]
     }
 
     #[test]
@@ -1646,9 +1968,24 @@ mod tests {
                 5,
                 2,
                 &[
-                    CPoint::new(-75.26250629633024, 97.47471433423402, -96.4853230967887, NOW),
-                    CPoint::new(106.83943715202776, -85.98632559252543, -92.48715344473686, NOW),
-                    CPoint::new(79.32494730910105, 81.21198890959349, -27.56301636148916, NOW),
+                    CPoint::new(
+                        -75.26250629633024,
+                        97.47471433423402,
+                        -96.4853230967887,
+                        NOW,
+                    ),
+                    CPoint::new(
+                        106.83943715202776,
+                        -85.98632559252543,
+                        -92.48715344473686,
+                        NOW,
+                    ),
+                    CPoint::new(
+                        79.32494730910105,
+                        81.21198890959349,
+                        -27.56301636148916,
+                        NOW,
+                    ),
                 ],
                 &[0.0, 0.0, 0.0, end, end, end],
             )
@@ -1659,7 +1996,10 @@ mod tests {
             Vec3::new(46.02891374423513, 2.8018565682500896, -79.79499635658999),
             Vec3::new(-2.4780729014824168, 1.814640352630617, -1.7427761407404312),
             &b_interval,
-            &BoundedLineOptions { scale: 2.0, ..BoundedLineOptions::default() },
+            &BoundedLineOptions {
+                scale: 2.0,
+                ..BoundedLineOptions::default()
+            },
         ));
         let view = [
             Vec3::new(45.60954593743767, 4.1857714751382185, -86.49128048389895),
@@ -1667,18 +2007,42 @@ mod tests {
             Vec3::new(45.60954593743767, 4.1857714751382185, -61.09184272346882),
         ];
         let interval = Extent1d::from_min_max(1.3133174130867764, 1.3925062245994866);
-        let opts = CurveSolveOptions { opt_vectors: Some(&view), handles: handles(&a, &b), ..CurveSolveOptions::default() };
-        let sols =
-            a.global_curve_solve(&k, &interval, &b, &b_interval, SolverOperation::PerspectiveIntersect, 0.01, &opts, SolutionRequested::All).unwrap();
+        let opts = CurveSolveOptions {
+            opt_vectors: Some(&view),
+            handles: handles(&a, &b),
+            ..CurveSolveOptions::default()
+        };
+        let sols = a
+            .global_curve_solve(
+                &k,
+                &interval,
+                &b,
+                &b_interval,
+                SolverOperation::PerspectiveIntersect,
+                0.01,
+                &opts,
+                SolutionRequested::All,
+            )
+            .unwrap();
         assert!(!sols.is_empty());
         for s in sols.as_slice() {
             let ta = s.start.parameters[0];
             let tb = s.start.parameters[1];
             assert!(ta >= interval.min() && ta <= interval.max());
             assert!(tb >= b_interval.min() && tb <= b_interval.max());
-            let pa = a.evaluate_point(&k, ta).unwrap().perspective_project_point_to_plane(view[0], view[1], view[2]);
-            let pb = b.evaluate_point(&k, tb).unwrap().perspective_project_point_to_plane(view[0], view[1], view[2]);
-            assert!(pa.distance(pb) <= 0.01, "projected residual {}", pa.distance(pb));
+            let pa = a
+                .evaluate_point(&k, ta)
+                .unwrap()
+                .perspective_project_point_to_plane(view[0], view[1], view[2]);
+            let pb = b
+                .evaluate_point(&k, tb)
+                .unwrap()
+                .perspective_project_point_to_plane(view[0], view[1], view[2]);
+            assert!(
+                pa.distance(pb) <= 0.01,
+                "projected residual {}",
+                pa.distance(pb)
+            );
         }
     }
 
@@ -1687,9 +2051,21 @@ mod tests {
         let k = Kernel::default();
         let a = segment([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
         let b = segment([0.0, 3.0, 0.0], [4.0, 3.0, 0.0]);
-        let opts = CurveSolveOptions { handles: handles(&a, &b), ..CurveSolveOptions::default() };
+        let opts = CurveSolveOptions {
+            handles: handles(&a, &b),
+            ..CurveSolveOptions::default()
+        };
         let sols = a
-            .global_curve_solve(&k, &a.natural_interval(), &b, &b.natural_interval(), SolverOperation::Minimize, 1e-5, &opts, SolutionRequested::All)
+            .global_curve_solve(
+                &k,
+                &a.natural_interval(),
+                &b,
+                &b.natural_interval(),
+                SolverOperation::Minimize,
+                1e-5,
+                &opts,
+                SolutionRequested::All,
+            )
             .unwrap();
         assert!(!sols.is_empty());
         for s in sols.as_slice() {
@@ -1702,9 +2078,21 @@ mod tests {
         let k = Kernel::default();
         let a = segment([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
         let b = segment([0.0, 3.0, 0.0], [4.0, 3.0, 0.0]);
-        let opts = CurveSolveOptions { handles: handles(&a, &b), ..CurveSolveOptions::default() };
+        let opts = CurveSolveOptions {
+            handles: handles(&a, &b),
+            ..CurveSolveOptions::default()
+        };
         let ivl = a.natural_interval();
-        let r = a.global_curve_solve(&k, &ivl, &b, &ivl, SolverOperation::AtDistance, 1e-5, &opts, SolutionRequested::All);
+        let r = a.global_curve_solve(
+            &k,
+            &ivl,
+            &b,
+            &ivl,
+            SolverOperation::AtDistance,
+            1e-5,
+            &opts,
+            SolutionRequested::All,
+        );
         assert!(r.is_err());
     }
 
@@ -1712,8 +2100,20 @@ mod tests {
     fn tight_box_of_a_segment() {
         let k = Kernel::default();
         let a = segment([1.0, -2.0, 0.5], [4.0, 3.0, 0.5]);
-        let bx = a.calculate_tight_bounding_box(&k, &a.natural_interval()).unwrap();
-        assert_eq!([bx.u_min(), bx.v_min(), bx.w_min(), bx.u_max(), bx.v_max(), bx.w_max()], [1.0, -2.0, 0.5, 4.0, 3.0, 0.5]);
+        let bx = a
+            .calculate_tight_bounding_box(&k, &a.natural_interval())
+            .unwrap();
+        assert_eq!(
+            [
+                bx.u_min(),
+                bx.v_min(),
+                bx.w_min(),
+                bx.u_max(),
+                bx.v_max(),
+                bx.w_max()
+            ],
+            [1.0, -2.0, 0.5, 4.0, 3.0, 0.5]
+        );
     }
 
     #[test]
@@ -1728,20 +2128,48 @@ mod tests {
 
         let mut k = Kernel::default();
         k.fixes.curve_tight_box_interval_knots = true;
-        let frame = Axis2Placement::new(Vec3::from_array([0.0, 0.0, 0.0]), Vec3::from_array([1.0, 0.0, 0.0]), Vec3::from_array([0.0, 1.0, 0.0]));
-        let arc = Curve::from(BSplineCurve::create_circle_segment(3, &frame, 50.0, 0.0, 90.0, NurbCircleParam::Quadratic).unwrap());
+        let frame = Axis2Placement::new(
+            Vec3::from_array([0.0, 0.0, 0.0]),
+            Vec3::from_array([1.0, 0.0, 0.0]),
+            Vec3::from_array([0.0, 1.0, 0.0]),
+        );
+        let arc = Curve::from(
+            BSplineCurve::create_circle_segment(
+                3,
+                &frame,
+                50.0,
+                0.0,
+                90.0,
+                NurbCircleParam::Quadratic,
+            )
+            .unwrap(),
+        );
         let ivl = arc.natural_interval();
         // Half the arc: from its start to the midpoint of its interval (0 deg to 45 deg).
         let half = Extent1d::from_min_max(ivl.min(), 0.5 * (ivl.max() - ivl.min()) + ivl.min());
-        let pinned = arc.calculate_tight_bounding_box(&Kernel::default(), &half).expect("upstream tight box over a sub-interval");
+        let pinned = arc
+            .calculate_tight_bounding_box(&Kernel::default(), &half)
+            .expect("upstream tight box over a sub-interval");
         assert!(pinned.u_min().abs() < 1e-6);
         assert!((pinned.v_max() - 50.0).abs() < 1e-6);
-        let bx = arc.calculate_tight_bounding_box(&k, &half).expect("tight box over a sub-interval");
+        let bx = arc
+            .calculate_tight_bounding_box(&k, &half)
+            .expect("tight box over a sub-interval");
         // The arc's own point at 45 deg is (50 cos45, 50 sin45) = (35.355, 35.355); the
         // buggy box reached the 90 deg endpoint (0, 50), so its u_min was 0 and v_max 50.
         let r = 50.0 / sqrt(2.0);
-        assert!((bx.u_min() - r).abs() < 1e-6, "u_min {} should be {}", bx.u_min(), r);
-        assert!((bx.v_max() - r).abs() < 1e-6, "v_max {} should be {}", bx.v_max(), r);
+        assert!(
+            (bx.u_min() - r).abs() < 1e-6,
+            "u_min {} should be {}",
+            bx.u_min(),
+            r
+        );
+        assert!(
+            (bx.v_max() - r).abs() < 1e-6,
+            "v_max {} should be {}",
+            bx.v_max(),
+            r
+        );
     }
 
     #[test]
@@ -1749,9 +2177,13 @@ mod tests {
         let k = Kernel::default();
         let a = segment([1.0, -2.0, 0.5], [4.0, 3.0, 0.5]);
         let z = Vec3::new(0.0, 0.0, 1.0);
-        let on = a.is_on_plane(&k, Vec3::new(0.0, 0.0, 0.5), z, 1e-6, None).unwrap();
+        let on = a
+            .is_on_plane(&k, Vec3::new(0.0, 0.0, 0.5), z, 1e-6, None)
+            .unwrap();
         assert!(on.on_plane);
-        let off = a.is_on_plane(&k, Vec3::new(0.0, 0.0, 2.0), z, 1e-6, None).unwrap();
+        let off = a
+            .is_on_plane(&k, Vec3::new(0.0, 0.0, 2.0), z, 1e-6, None)
+            .unwrap();
         assert!(!off.on_plane);
     }
 

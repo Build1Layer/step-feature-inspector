@@ -236,7 +236,11 @@ pub struct Arena<I, T> {
 
 impl<I, T> Default for Arena<I, T> {
     fn default() -> Self {
-        Self { items: Vec::new(), live: 0, _id: PhantomData }
+        Self {
+            items: Vec::new(),
+            live: 0,
+            _id: PhantomData,
+        }
     }
 }
 
@@ -246,9 +250,16 @@ impl<I: ArenaId, T> Arena<I, T> {
     /// Fails with [`SolidError::InvalidInput`] if the arena already holds `u32::MAX`
     /// slots or cannot grow (allocation failure).
     pub fn insert(&mut self, item: T) -> Result<I> {
-        let index = u32::try_from(self.items.len())
-            .map_err(|_| SolidError::InvalidInput { operation: "topology::Arena::insert", reason: "arena is full" })?;
-        self.items.try_reserve(1).map_err(|_| SolidError::InvalidInput { operation: "topology::Arena::insert", reason: "arena cannot grow" })?;
+        let index = u32::try_from(self.items.len()).map_err(|_| SolidError::InvalidInput {
+            operation: "topology::Arena::insert",
+            reason: "arena is full",
+        })?;
+        self.items
+            .try_reserve(1)
+            .map_err(|_| SolidError::InvalidInput {
+                operation: "topology::Arena::insert",
+                reason: "arena cannot grow",
+            })?;
         self.items.push(Some(item));
         self.live = self.live.saturating_add(1);
         Ok(I::from_index(index))
@@ -294,7 +305,11 @@ impl<I: ArenaId, T> Arena<I, T> {
 
     /// Iterates `(id, item)` in insertion order, skipping removed items.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (I, &T)> + DoubleEndedIterator + '_ {
-        ArenaIter { inner: self.items.iter().enumerate(), remaining: self.live, _id: PhantomData }
+        ArenaIter {
+            inner: self.items.iter().enumerate(),
+            remaining: self.live,
+            _id: PhantomData,
+        }
     }
 
     /// Iterates ids in insertion order, skipping removed items.
@@ -382,7 +397,12 @@ pub struct Vertex {
 impl Default for Vertex {
     /// `SmVertex()`: at the origin, tolerance `0`, no vertex uses, no poly vertex.
     fn default() -> Self {
-        Self { point: Point3::new(0.0, 0.0, 0.0), tolerance: 0.0, vertexuses: Vec::new(), poly_vertex: None }
+        Self {
+            point: Point3::new(0.0, 0.0, 0.0),
+            tolerance: 0.0,
+            vertexuses: Vec::new(),
+            poly_vertex: None,
+        }
     }
 }
 
@@ -700,7 +720,10 @@ pub(crate) fn owner_identity_of(
 /// ([`brep_cache::arena_identity`]) for edges, faces, vertices and the B-rep, and the
 /// notification identity for the other entities (edge uses among them).
 #[must_use]
-pub(crate) fn scheme_owner_identity(naming: NamingScheme, entity: EntityRef) -> crate::geom::object::ObjectRef {
+pub(crate) fn scheme_owner_identity(
+    naming: NamingScheme,
+    entity: EntityRef,
+) -> crate::geom::object::ObjectRef {
     use brep_cache::{arena_identity, CacheObject};
     if naming == NamingScheme::Notify {
         return loopuse::notify_ref(entity);
@@ -895,7 +918,10 @@ impl Default for Brep {
 }
 
 fn not_found<I: ArenaId>(operation: &'static str, id: I) -> SolidError {
-    SolidError::NotFound { operation, entity: id.entity() }
+    SolidError::NotFound {
+        operation,
+        entity: id.entity(),
+    }
 }
 
 impl Brep {
@@ -916,7 +942,11 @@ impl Brep {
     pub fn new_with_infinite_region() -> Result<Self> {
         let mut b = Self::default();
         // Create infinite region and put into brep's region list
-        let r = b.regions.insert(Region { in_brep: true, shells: Vec::new(), is_void: 1 })?;
+        let r = b.regions.insert(Region {
+            in_brep: true,
+            shells: Vec::new(),
+            is_void: 1,
+        })?;
         b.infinite_region = Some(r);
         // PreInsert: the infinite region heads the region list
         b.region_list_head = Some(r);
@@ -965,8 +995,11 @@ impl Brep {
             let notify = loopuse::notify_ref(entity);
             let proven = self.geometry_owner_key(entity);
             let rebound = self.edge_mut(edge)?.curve.as_mut().is_some_and(|curve| {
-                let matched =
-                    curve.owner().is_some_and(|o| o == arena || (o.key, o.type_code) == (notify.key, notify.type_code) || Some(o) == proven);
+                let matched = curve.owner().is_some_and(|o| {
+                    o == arena
+                        || (o.key, o.type_code) == (notify.key, notify.type_code)
+                        || Some(o) == proven
+                });
                 if matched {
                     curve.set_owner(Some(arena), None);
                 }
@@ -981,13 +1014,19 @@ impl Brep {
             let entity = EntityRef::Edgeuse(eu);
             let notify = loopuse::notify_ref(entity);
             let proven = self.geometry_owner_key(entity);
-            let rebound = self.edgeuse_mut(eu)?.uv_trim_curve.as_mut().is_some_and(|curve| {
-                let matched = curve.owner().is_some_and(|o| o == notify || Some(o) == proven);
-                if matched {
-                    curve.set_owner(Some(notify), None);
-                }
-                matched
-            });
+            let rebound = self
+                .edgeuse_mut(eu)?
+                .uv_trim_curve
+                .as_mut()
+                .is_some_and(|curve| {
+                    let matched = curve
+                        .owner()
+                        .is_some_and(|o| o == notify || Some(o) == proven);
+                    if matched {
+                        curve.set_owner(Some(notify), None);
+                    }
+                    matched
+                });
             if rebound {
                 self.set_geometry_owner_key(entity, Some(notify));
             }
@@ -998,13 +1037,19 @@ impl Brep {
             let arena = brep_cache::arena_identity(brep_cache::CacheObject::Face(face));
             let notify = loopuse::notify_ref(entity);
             let proven = self.geometry_owner_key(entity);
-            let rebound = self.face_mut(face)?.surface.as_mut().is_some_and(|surface| {
-                let matched = surface.owner().is_some_and(|o| o == arena || o == notify || Some(o) == proven);
-                if matched {
-                    surface.set_owner(Some(arena));
-                }
-                matched
-            });
+            let rebound = self
+                .face_mut(face)?
+                .surface
+                .as_mut()
+                .is_some_and(|surface| {
+                    let matched = surface
+                        .owner()
+                        .is_some_and(|o| o == arena || o == notify || Some(o) == proven);
+                    if matched {
+                        surface.set_owner(Some(arena));
+                    }
+                    matched
+                });
             if rebound {
                 self.set_geometry_owner_key(entity, Some(arena));
                 self.sync_face_surface_tolerance(face)?;
@@ -1036,18 +1081,27 @@ impl Brep {
 
     /// Producer-supplied owner identity recorded when geometry was bound to `entity`.
     #[must_use]
-    pub(crate) fn geometry_owner_key(&self, entity: EntityRef) -> Option<crate::geom::object::ObjectRef> {
+    pub(crate) fn geometry_owner_key(
+        &self,
+        entity: EntityRef,
+    ) -> Option<crate::geom::object::ObjectRef> {
         self.geometry_owner_keys.get(&entity).copied()
     }
 
     /// All producer-supplied geometry owner identities recorded on this B-rep.
     #[must_use]
-    pub(crate) const fn geometry_owner_keys(&self) -> &std::collections::BTreeMap<EntityRef, crate::geom::object::ObjectRef> {
+    pub(crate) const fn geometry_owner_keys(
+        &self,
+    ) -> &std::collections::BTreeMap<EntityRef, crate::geom::object::ObjectRef> {
         &self.geometry_owner_keys
     }
 
     /// Updates or clears the producer-supplied geometry owner identity of `entity`.
-    pub(crate) fn set_geometry_owner_key(&mut self, entity: EntityRef, owner: Option<crate::geom::object::ObjectRef>) {
+    pub(crate) fn set_geometry_owner_key(
+        &mut self,
+        entity: EntityRef,
+        owner: Option<crate::geom::object::ObjectRef>,
+    ) {
         match owner {
             Some(owner) => {
                 self.geometry_owner_keys.insert(entity, owner);
@@ -1219,7 +1273,11 @@ impl Brep {
                 saved.edgeuse_mut(id)?.uv_trim_curve = Some(curve.snapshot_copy()?);
             }
         }
-        saved.deleted_surfaces = self.deleted_surfaces.iter().map(Surface::snapshot_copy).collect::<Result<_>>()?;
+        saved.deleted_surfaces = self
+            .deleted_surfaces
+            .iter()
+            .map(Surface::snapshot_copy)
+            .collect::<Result<_>>()?;
         saved.notify_identity = self.notify_identity.duplicate_for_snapshot();
         saved.progress_tag = self.progress_tag.duplicate_for_snapshot();
         Ok(Snapshot(saved))
@@ -1241,7 +1299,11 @@ impl Brep {
     /// # Errors
     ///
     /// Those of [`Brep::snapshot`], before `edit` runs and with nothing changed; `edit`'s.
-    pub fn with_rollback<T>(&mut self, edit: impl FnOnce(&mut Brep) -> Result<T>, keep: impl FnOnce(&Result<T>) -> bool) -> Result<T> {
+    pub fn with_rollback<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Brep) -> Result<T>,
+        keep: impl FnOnce(&Result<T>) -> bool,
+    ) -> Result<T> {
         use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
         let saved = self.snapshot()?;
         match catch_unwind(AssertUnwindSafe(|| edit(&mut *self))) {
@@ -1269,7 +1331,11 @@ impl Brep {
     /// # Errors
     ///
     /// Those of [`Brep::snapshot`], before `edit` runs and with nothing changed; `edit`'s.
-    pub fn with_rollback_untouched<T>(&mut self, edit: impl FnOnce(&mut Brep) -> Result<T>, keep: impl FnOnce(&Result<T>) -> bool) -> Result<T> {
+    pub fn with_rollback_untouched<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Brep) -> Result<T>,
+        keep: impl FnOnce(&Result<T>) -> bool,
+    ) -> Result<T> {
         use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
         let mut saved = self.snapshot()?;
         // the copy is edited; the B-rep itself is kept aside as it came in
@@ -1343,27 +1409,37 @@ impl Brep {
 
     /// The shell `id`.
     pub fn shell(&self, id: ShellId) -> Result<&Shell> {
-        self.shells.get(id).ok_or_else(|| not_found("topology::Brep::shell", id))
+        self.shells
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::shell", id))
     }
 
     /// The face `id`.
     pub fn face(&self, id: FaceId) -> Result<&Face> {
-        self.faces.get(id).ok_or_else(|| not_found("topology::Brep::face", id))
+        self.faces
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::face", id))
     }
 
     /// The loop `id`.
     pub fn loop_(&self, id: LoopId) -> Result<&Loop> {
-        self.loops.get(id).ok_or_else(|| not_found("topology::Brep::loop_", id))
+        self.loops
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::loop_", id))
     }
 
     /// The edge `id`.
     pub fn edge(&self, id: EdgeId) -> Result<&Edge> {
-        self.edges.get(id).ok_or_else(|| not_found("topology::Brep::edge", id))
+        self.edges
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::edge", id))
     }
 
     /// The vertex `id`.
     pub fn vertex(&self, id: VertexId) -> Result<&Vertex> {
-        self.vertices.get(id).ok_or_else(|| not_found("topology::Brep::vertex", id))
+        self.vertices
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::vertex", id))
     }
 
     /// All regions.
@@ -1398,77 +1474,107 @@ impl Brep {
 
     /// The region `id`.
     pub fn region(&self, id: RegionId) -> Result<&Region> {
-        self.regions.get(id).ok_or_else(|| not_found("topology::Brep::region", id))
+        self.regions
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::region", id))
     }
 
     /// The face use `id`.
     pub fn faceuse(&self, id: FaceuseId) -> Result<&Faceuse> {
-        self.faceuses.get(id).ok_or_else(|| not_found("topology::Brep::faceuse", id))
+        self.faceuses
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::faceuse", id))
     }
 
     /// The loop use `id`.
     pub fn loopuse(&self, id: LoopuseId) -> Result<&Loopuse> {
-        self.loopuses.get(id).ok_or_else(|| not_found("topology::Brep::loopuse", id))
+        self.loopuses
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::loopuse", id))
     }
 
     /// The edge use `id`.
     pub fn edgeuse(&self, id: EdgeuseId) -> Result<&Edgeuse> {
-        self.edgeuses.get(id).ok_or_else(|| not_found("topology::Brep::edgeuse", id))
+        self.edgeuses
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::edgeuse", id))
     }
 
     /// The vertex use `id`.
     pub fn vertexuse(&self, id: VertexuseId) -> Result<&Vertexuse> {
-        self.vertexuses.get(id).ok_or_else(|| not_found("topology::Brep::vertexuse", id))
+        self.vertexuses
+            .get(id)
+            .ok_or_else(|| not_found("topology::Brep::vertexuse", id))
     }
 
     /// Mutable access to the shell `id`.
     pub fn shell_mut(&mut self, id: ShellId) -> Result<&mut Shell> {
-        self.shells.get_mut(id).ok_or_else(|| not_found("topology::Brep::shell_mut", id))
+        self.shells
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::shell_mut", id))
     }
 
     /// Mutable access to the face `id`.
     pub fn face_mut(&mut self, id: FaceId) -> Result<&mut Face> {
-        self.faces.get_mut(id).ok_or_else(|| not_found("topology::Brep::face_mut", id))
+        self.faces
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::face_mut", id))
     }
 
     /// Mutable access to the loop `id`.
     pub fn loop_mut(&mut self, id: LoopId) -> Result<&mut Loop> {
-        self.loops.get_mut(id).ok_or_else(|| not_found("topology::Brep::loop_mut", id))
+        self.loops
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::loop_mut", id))
     }
 
     /// Mutable access to the edge `id`.
     pub fn edge_mut(&mut self, id: EdgeId) -> Result<&mut Edge> {
-        self.edges.get_mut(id).ok_or_else(|| not_found("topology::Brep::edge_mut", id))
+        self.edges
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::edge_mut", id))
     }
 
     /// Mutable access to the vertex `id`.
     pub fn vertex_mut(&mut self, id: VertexId) -> Result<&mut Vertex> {
-        self.vertices.get_mut(id).ok_or_else(|| not_found("topology::Brep::vertex_mut", id))
+        self.vertices
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::vertex_mut", id))
     }
 
     /// Mutable access to the region `id`.
     pub fn region_mut(&mut self, id: RegionId) -> Result<&mut Region> {
-        self.regions.get_mut(id).ok_or_else(|| not_found("topology::Brep::region_mut", id))
+        self.regions
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::region_mut", id))
     }
 
     /// Mutable access to the face use `id`.
     pub fn faceuse_mut(&mut self, id: FaceuseId) -> Result<&mut Faceuse> {
-        self.faceuses.get_mut(id).ok_or_else(|| not_found("topology::Brep::faceuse_mut", id))
+        self.faceuses
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::faceuse_mut", id))
     }
 
     /// Mutable access to the loop use `id`.
     pub fn loopuse_mut(&mut self, id: LoopuseId) -> Result<&mut Loopuse> {
-        self.loopuses.get_mut(id).ok_or_else(|| not_found("topology::Brep::loopuse_mut", id))
+        self.loopuses
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::loopuse_mut", id))
     }
 
     /// Mutable access to the edge use `id`.
     pub fn edgeuse_mut(&mut self, id: EdgeuseId) -> Result<&mut Edgeuse> {
-        self.edgeuses.get_mut(id).ok_or_else(|| not_found("topology::Brep::edgeuse_mut", id))
+        self.edgeuses
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::edgeuse_mut", id))
     }
 
     /// Mutable access to the vertex use `id`.
     pub fn vertexuse_mut(&mut self, id: VertexuseId) -> Result<&mut Vertexuse> {
-        self.vertexuses.get_mut(id).ok_or_else(|| not_found("topology::Brep::vertexuse_mut", id))
+        self.vertexuses
+            .get_mut(id)
+            .ok_or_else(|| not_found("topology::Brep::vertexuse_mut", id))
     }
 
     /// `m_bValidateOnly`: while set, tolerances must not change.
@@ -1542,10 +1648,16 @@ impl Brep {
     /// objects hands their attributes back ([`Brep::is_live_entity`], and for a face,
     /// edge or vertex on its list, `listed` from [`Brep::listed_entities`]): an object
     /// upstream deleted has cleared its attributes.
-    pub(crate) fn still_has(&self, listed: &std::collections::BTreeSet<EntityRef>, e: EntityRef) -> bool {
+    pub(crate) fn still_has(
+        &self,
+        listed: &std::collections::BTreeSet<EntityRef>,
+        e: EntityRef,
+    ) -> bool {
         self.is_live_entity(e)
             && match e {
-                EntityRef::Face(_) | EntityRef::Edge(_) | EntityRef::Vertex(_) => listed.contains(&e),
+                EntityRef::Face(_) | EntityRef::Edge(_) | EntityRef::Vertex(_) => {
+                    listed.contains(&e)
+                }
                 _ => true,
             }
     }
@@ -1554,7 +1666,10 @@ impl Brep {
         if self.is_live_entity(e) {
             Ok(loopuse::notify_ref(e).key)
         } else {
-            Err(SolidError::NotFound { operation, entity: e })
+            Err(SolidError::NotFound {
+                operation,
+                entity: e,
+            })
         }
     }
 
@@ -1592,8 +1707,12 @@ impl Brep {
     /// id (`None` for a dead entity).
     #[must_use]
     pub fn find_attribute(&self, e: EntityRef, attribute_id: u64) -> Option<&Attribute> {
-        let key = self.attributed_key(e, "topology::Brep::find_attribute").ok()?;
-        self.attributes.find_attribute(key, attribute_id).and_then(|h| self.attributes.get(h))
+        let key = self
+            .attributed_key(e, "topology::Brep::find_attribute")
+            .ok()?;
+        self.attributes
+            .find_attribute(key, attribute_id)
+            .and_then(|h| self.attributes.get(h))
     }
 
     /// `SmAObject::GetAttributes`: every attribute of `e` with its handle, in the order
@@ -1603,7 +1722,11 @@ impl Brep {
         let Ok(key) = self.attributed_key(e, "topology::Brep::entity_attributes") else {
             return Vec::new();
         };
-        self.attributes.attributes(key).into_iter().filter_map(|h| self.attributes.get(h).map(|a| (h, a))).collect()
+        self.attributes
+            .attributes(key)
+            .into_iter()
+            .filter_map(|h| self.attributes.get(h).map(|a| (h, a)))
+            .collect()
     }
 
     /// `SmAObject::RemoveAttribute(pAttribute)`: takes the attribute off `e`; it is
@@ -1637,7 +1760,12 @@ impl Brep {
     /// Every live entity carrying at least one attribute, in identity order.
     #[must_use]
     pub fn attributed_entities(&self) -> Vec<EntityRef> {
-        self.attributes.attributed_objects().into_iter().filter_map(loopuse::entity_of_notify_key).filter(|&e| self.is_live_entity(e)).collect()
+        self.attributes
+            .attributed_objects()
+            .into_iter()
+            .filter_map(loopuse::entity_of_notify_key)
+            .filter(|&e| self.is_live_entity(e))
+            .collect()
     }
 
     /// The B-rep's attribute store, read-only (keyed by each entity's B-rep-local
@@ -1769,13 +1897,18 @@ impl Brep {
     /// Deletes a shell record (upstream `delete`; no unlinking: the caller has
     /// removed it from its lists first, as the friend code does upstream).
     pub fn remove_shell_record(&mut self, id: ShellId) -> Result<Shell> {
-        self.shells.remove(id).ok_or_else(|| not_found("topology::Brep::remove_shell_record", id))
+        self.shells
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_shell_record", id))
     }
 
     /// Deletes a region record (upstream `delete`; no unlinking: the caller resets the
     /// region list head and the infinite region when they named it).
     pub fn remove_region_record(&mut self, id: RegionId) -> Result<Region> {
-        let region = self.regions.remove(id).ok_or_else(|| not_found("topology::Brep::remove_region_record", id))?;
+        let region = self
+            .regions
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_region_record", id))?;
         self.region_order.retain(|&x| x != id);
         Ok(region)
     }
@@ -1783,7 +1916,10 @@ impl Brep {
     /// Deletes a face record (upstream `m_pFaceListHead->Remove` and `delete`): the
     /// face leaves the B-rep's face list; no other unlinking.
     pub fn remove_face_record(&mut self, id: FaceId) -> Result<Face> {
-        let face = self.faces.remove(id).ok_or_else(|| not_found("topology::Brep::remove_face_record", id))?;
+        let face = self
+            .faces
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_face_record", id))?;
         self.face_list.retain(|&x| x != id);
         self.geometry_owner_keys.remove(&EntityRef::Face(id));
         Ok(face)
@@ -1791,13 +1927,18 @@ impl Brep {
 
     /// Deletes a loop record (upstream `delete`; no unlinking).
     pub fn remove_loop_record(&mut self, id: LoopId) -> Result<Loop> {
-        self.loops.remove(id).ok_or_else(|| not_found("topology::Brep::remove_loop_record", id))
+        self.loops
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_loop_record", id))
     }
 
     /// Deletes an edge record (upstream `m_pEdgeListHead->Remove` and `delete`): the
     /// edge leaves the B-rep's edge list; no other unlinking.
     pub fn remove_edge_record(&mut self, id: EdgeId) -> Result<Edge> {
-        let edge = self.edges.remove(id).ok_or_else(|| not_found("topology::Brep::remove_edge_record", id))?;
+        let edge = self
+            .edges
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_edge_record", id))?;
         self.edge_list.retain(|&x| x != id);
         self.geometry_owner_keys.remove(&EntityRef::Edge(id));
         Ok(edge)
@@ -1806,31 +1947,43 @@ impl Brep {
     /// Deletes a vertex record (upstream `m_pVertexListHead->Remove` and `delete`):
     /// the vertex leaves the B-rep's vertex list; no other unlinking.
     pub fn remove_vertex_record(&mut self, id: VertexId) -> Result<Vertex> {
-        let vertex = self.vertices.remove(id).ok_or_else(|| not_found("topology::Brep::remove_vertex_record", id))?;
+        let vertex = self
+            .vertices
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_vertex_record", id))?;
         self.vertex_list.retain(|&x| x != id);
         Ok(vertex)
     }
 
     /// Deletes a face use record (upstream `delete`; no unlinking).
     pub fn remove_faceuse_record(&mut self, id: FaceuseId) -> Result<Faceuse> {
-        self.faceuses.remove(id).ok_or_else(|| not_found("topology::Brep::remove_faceuse_record", id))
+        self.faceuses
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_faceuse_record", id))
     }
 
     /// Deletes a loop use record (upstream `delete`; no unlinking).
     pub fn remove_loopuse_record(&mut self, id: LoopuseId) -> Result<Loopuse> {
-        self.loopuses.remove(id).ok_or_else(|| not_found("topology::Brep::remove_loopuse_record", id))
+        self.loopuses
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_loopuse_record", id))
     }
 
     /// Deletes an edge use record (upstream `delete`; no unlinking).
     pub fn remove_edgeuse_record(&mut self, id: EdgeuseId) -> Result<Edgeuse> {
-        let record = self.edgeuses.remove(id).ok_or_else(|| not_found("topology::Brep::remove_edgeuse_record", id))?;
+        let record = self
+            .edgeuses
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_edgeuse_record", id))?;
         self.geometry_owner_keys.remove(&EntityRef::Edgeuse(id));
         Ok(record)
     }
 
     /// Deletes a vertex use record (upstream `delete`; no unlinking).
     pub fn remove_vertexuse_record(&mut self, id: VertexuseId) -> Result<Vertexuse> {
-        self.vertexuses.remove(id).ok_or_else(|| not_found("topology::Brep::remove_vertexuse_record", id))
+        self.vertexuses
+            .remove(id)
+            .ok_or_else(|| not_found("topology::Brep::remove_vertexuse_record", id))
     }
 
     /// Adds an empty shell.
@@ -1840,7 +1993,11 @@ impl Brep {
 
     /// Adds a vertex at `point`.
     pub fn add_vertex(&mut self, point: Point3) -> Result<VertexId> {
-        self.add_vertex_record(Vertex { point, tolerance: ZONE_TOL_3D, ..Vertex::default() })
+        self.add_vertex_record(Vertex {
+            point,
+            tolerance: ZONE_TOL_3D,
+            ..Vertex::default()
+        })
     }
 
     /// Rewrites the port's cached topology fields from the links upstream reads them
@@ -1912,7 +2069,13 @@ impl Brep {
                 return Err(not_found(OP, v));
             }
         }
-        self.add_edge_record(Edge { vertices: [start, end], edgeuses: Vec::new(), interval: Extent1d::new(), tolerance: ZONE_TOL_3D, curve: None })
+        self.add_edge_record(Edge {
+            vertices: [start, end],
+            edgeuses: Vec::new(),
+            interval: Extent1d::new(),
+            tolerance: ZONE_TOL_3D,
+            curve: None,
+        })
     }
 
     /// Adds a face to `shell` with no loops yet.
@@ -1922,7 +2085,11 @@ impl Brep {
             return Err(not_found(OP, shell));
         }
         let face = self.add_face_record(Face::new(shell))?;
-        self.shells.get_mut(shell).ok_or_else(|| not_found(OP, shell))?.faces.push(face);
+        self.shells
+            .get_mut(shell)
+            .ok_or_else(|| not_found(OP, shell))?
+            .faces
+            .push(face);
         Ok(face)
     }
 
@@ -1939,7 +2106,10 @@ impl Brep {
         }
         let mut ends = Vec::with_capacity(edges.len());
         for use_ in &edges {
-            let e = self.edges.get(use_.edge).ok_or_else(|| not_found(OP, use_.edge))?;
+            let e = self
+                .edges
+                .get(use_.edge)
+                .ok_or_else(|| not_found(OP, use_.edge))?;
             // through the uses once they name both ends; a builder edge (no edge uses,
             // or edge uses whose vertex uses are not linked yet) has only its pair
             let [a, b] = match edge::start_end_vertices(self, use_.edge) {
@@ -1948,12 +2118,26 @@ impl Brep {
             };
             ends.push(if use_.forward { (a, b) } else { (b, a) });
         }
-        let closes = ends.iter().zip(ends.iter().cycle().skip(1)).all(|(cur, next)| cur.1 == next.0);
+        let closes = ends
+            .iter()
+            .zip(ends.iter().cycle().skip(1))
+            .all(|(cur, next)| cur.1 == next.0);
         if ends.is_empty() || !closes {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "loop edges do not close" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "loop edges do not close",
+            });
         }
-        let id = self.loops.insert(Loop { face, edges, loopuse: None })?;
-        self.faces.get_mut(face).ok_or_else(|| not_found(OP, face))?.loops.push(id);
+        let id = self.loops.insert(Loop {
+            face,
+            edges,
+            loopuse: None,
+        })?;
+        self.faces
+            .get_mut(face)
+            .ok_or_else(|| not_found(OP, face))?
+            .loops
+            .push(id);
         Ok(id)
     }
 }
@@ -1987,39 +2171,79 @@ mod tests {
         use crate::surface::plane::Plane;
         let mut b = Brep::new();
         let s = b.add_shell().unwrap();
-        let (v0, v1) = (b.add_vertex(Vec3::ZERO).unwrap(), b.add_vertex(Vec3::X).unwrap());
+        let (v0, v1) = (
+            b.add_vertex(Vec3::ZERO).unwrap(),
+            b.add_vertex(Vec3::X).unwrap(),
+        );
         let e = b.add_edge(v0, v1).unwrap();
         let f = b.add_face(s).unwrap();
-        let edge_owner = ObjectRef { type_code: edge::TYPE, key: ObjectKey(u64::from(e.index())) };
-        let face_owner = ObjectRef { type_code: face::p2::TYPE, key: ObjectKey(u64::from(f.index())) };
-        let mut curve = Curve::from(Line::create_line_segment(3, Vec3::ZERO, Vec3::X, None).unwrap());
+        let edge_owner = ObjectRef {
+            type_code: edge::TYPE,
+            key: ObjectKey(u64::from(e.index())),
+        };
+        let face_owner = ObjectRef {
+            type_code: face::p2::TYPE,
+            key: ObjectKey(u64::from(f.index())),
+        };
+        let mut curve =
+            Curve::from(Line::create_line_segment(3, Vec3::ZERO, Vec3::X, None).unwrap());
         let _ = curve.set_owner(Some(edge_owner), None);
         b.edge_mut(e).unwrap().curve = Some(curve);
-        let mut surface =
-            Surface::from(Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, crate::math::Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)));
+        let mut surface = Surface::from(Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            crate::math::Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+        ));
         surface.set_owner(Some(face_owner));
         b.face_mut(f).unwrap().surface = Some(surface);
 
         // the arena copy (the geometry's copy constructor) resets the owners
         let plain = b.copy(false);
         assert_eq!(plain.edge(e).unwrap().curve.as_ref().unwrap().owner(), None);
-        assert_eq!(plain.face(f).unwrap().surface.as_ref().unwrap().owner(), None);
+        assert_eq!(
+            plain.face(f).unwrap().surface.as_ref().unwrap().owner(),
+            None
+        );
         // the copy standing for the B-rep keeps them
         let copy = b.clone_standing_for_self().unwrap();
-        assert_eq!(copy.edge(e).unwrap().curve.as_ref().unwrap().owner(), Some(edge_owner));
-        assert_eq!(copy.face(f).unwrap().surface.as_ref().unwrap().owner(), Some(face_owner));
+        assert_eq!(
+            copy.edge(e).unwrap().curve.as_ref().unwrap().owner(),
+            Some(edge_owner)
+        );
+        assert_eq!(
+            copy.face(f).unwrap().surface.as_ref().unwrap().owner(),
+            Some(face_owner)
+        );
     }
 
     #[test]
     fn build_single_triangle_face() {
         let mut b = Brep::new();
         let s = b.add_shell().unwrap();
-        let v: Vec<VertexId> = [Vec3::ZERO, Vec3::X, Vec3::Y].into_iter().map(|p| b.add_vertex(p).unwrap()).collect();
+        let v: Vec<VertexId> = [Vec3::ZERO, Vec3::X, Vec3::Y]
+            .into_iter()
+            .map(|p| b.add_vertex(p).unwrap())
+            .collect();
         let e0 = b.add_edge(v[0], v[1]).unwrap();
         let e1 = b.add_edge(v[1], v[2]).unwrap();
         let e2 = b.add_edge(v[0], v[2]).unwrap();
         let f = b.add_face(s).unwrap();
-        let uses = vec![LoopEdge { edge: e0, forward: true }, LoopEdge { edge: e1, forward: true }, LoopEdge { edge: e2, forward: false }];
+        let uses = vec![
+            LoopEdge {
+                edge: e0,
+                forward: true,
+            },
+            LoopEdge {
+                edge: e1,
+                forward: true,
+            },
+            LoopEdge {
+                edge: e2,
+                forward: false,
+            },
+        ];
         let l = b.add_loop(f, uses).unwrap();
 
         assert_eq!(b.vertices().len(), 3);
@@ -2047,8 +2271,14 @@ mod tests {
         let v0 = b.add_vertex(Vec3::ZERO).unwrap();
         let v1 = b.add_vertex(Vec3::X).unwrap();
         let e = b.add_edge(v0, v1).unwrap();
-        let open = vec![LoopEdge { edge: e, forward: true }];
-        assert!(matches!(b.add_loop(f, open), Err(SolidError::InvalidInput { .. })));
+        let open = vec![LoopEdge {
+            edge: e,
+            forward: true,
+        }];
+        assert!(matches!(
+            b.add_loop(f, open),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(b.add_loop(f, Vec::new()).is_err());
         assert!(b.loops().is_empty());
     }
@@ -2065,7 +2295,10 @@ mod tests {
             let mut surface = Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z));
             for _ in 0..depth {
                 let mut outer = Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z));
-                outer.set_corner_definition(CornerDefinition::End(EndDefinition { support: Box::new(surface), boundary: Vec::new() }));
+                outer.set_corner_definition(CornerDefinition::End(EndDefinition {
+                    support: Box::new(surface),
+                    boundary: Vec::new(),
+                }));
                 surface = outer;
             }
             surface
@@ -2099,8 +2332,18 @@ mod tests {
                     assert!(!edited);
                 }
                 assert_eq!(brep.key(), ObjectKey(77));
-                let surface =
-                    if deleted { brep.deleted_surfaces.first().unwrap() } else { brep.faces.iter().next().unwrap().1.surface.as_ref().unwrap() };
+                let surface = if deleted {
+                    brep.deleted_surfaces.first().unwrap()
+                } else {
+                    brep.faces
+                        .iter()
+                        .next()
+                        .unwrap()
+                        .1
+                        .surface
+                        .as_ref()
+                        .unwrap()
+                };
                 assert!(surface.procedural_definition().is_some());
             }
         }
@@ -2115,16 +2358,45 @@ mod tests {
         use crate::geom::attribute::{Attribute, Behavior};
         use crate::kernel::{Kernel, KernelOptions};
         let mut k = Kernel::new(&KernelOptions::default());
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
         b.set_naming(NamingScheme::Caller);
         b.set_key(ObjectKey(77));
         crate::query::brep::lock_bounding_box(&k, &mut b, false).unwrap();
         let f0 = b.face_list()[0];
-        b.add_attribute(EntityRef::Face(f0), Attribute::long(10_041, 1, Behavior::Copy)).unwrap();
-        b.add_attribute(EntityRef::Face(f0), Attribute::long(10_077, 2, Behavior::Temp)).unwrap();
-        let surface_key = k.context.geometry_key(b.face_mut(f0).unwrap().surface.as_mut().unwrap().notify_identity_slot()).unwrap();
+        b.add_attribute(
+            EntityRef::Face(f0),
+            Attribute::long(10_041, 1, Behavior::Copy),
+        )
+        .unwrap();
+        b.add_attribute(
+            EntityRef::Face(f0),
+            Attribute::long(10_077, 2, Behavior::Temp),
+        )
+        .unwrap();
+        let surface_key = k
+            .context
+            .geometry_key(
+                b.face_mut(f0)
+                    .unwrap()
+                    .surface
+                    .as_mut()
+                    .unwrap()
+                    .notify_identity_slot(),
+            )
+            .unwrap();
         let e0 = b.edge_list()[0];
-        let curve_key = k.context.geometry_key(b.edge_mut(e0).unwrap().curve.as_mut().unwrap().notify_identity_slot()).unwrap();
+        let curve_key = k
+            .context
+            .geometry_key(
+                b.edge_mut(e0)
+                    .unwrap()
+                    .curve
+                    .as_mut()
+                    .unwrap()
+                    .notify_identity_slot(),
+            )
+            .unwrap();
         let progress = b.progress_tag.get();
         let surface_owner = b.face(f0).unwrap().surface.as_ref().unwrap().owner();
         assert!(surface_owner.is_some());
@@ -2136,7 +2408,10 @@ mod tests {
                 b.locked_bounding_box(),
                 b.attributes,
                 b.faces,
-                b.edges.iter().map(|(_, e)| format!("{e:?}")).collect::<Vec<_>>(),
+                b.edges
+                    .iter()
+                    .map(|(_, e)| format!("{e:?}"))
+                    .collect::<Vec<_>>(),
                 b.vertices,
                 b.geometry_owner_keys,
             )
@@ -2163,7 +2438,17 @@ mod tests {
         assert_eq!(curve.notify_key(), Some(curve_key));
         assert!(Arc::ptr_eq(&b.progress_tag.get(), &progress));
         // the context still names them by the same keys
-        let again = k.context.geometry_key(b.face_mut(f0).unwrap().surface.as_mut().unwrap().notify_identity_slot()).unwrap();
+        let again = k
+            .context
+            .geometry_key(
+                b.face_mut(f0)
+                    .unwrap()
+                    .surface
+                    .as_mut()
+                    .unwrap()
+                    .notify_identity_slot(),
+            )
+            .unwrap();
         assert_eq!(again, surface_key);
     }
 
@@ -2178,9 +2463,17 @@ mod tests {
         use crate::topology::brep::validation::{check_brep, CheckLevel};
 
         let mut k = Kernel::default();
-        let points = [Vec3::new(4.1, 0.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 0.9), Vec3::new(4.1, 0.0, 0.9)];
-        let profile: Vec<Curve> =
-            points.iter().zip(points.iter().cycle().skip(1)).map(|(&a, &b)| Curve::from(create_line_segment(a, b).unwrap())).collect();
+        let points = [
+            Vec3::new(4.1, 0.0, 0.0),
+            Vec3::new(5.0, 0.0, 0.0),
+            Vec3::new(5.0, 0.0, 0.9),
+            Vec3::new(4.1, 0.0, 0.9),
+        ];
+        let profile: Vec<Curve> = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(&a, &b)| Curve::from(create_line_segment(a, b).unwrap()))
+            .collect();
         let mut b = screw_sweep(&mut k, &profile, Vec3::ZERO, Vec3::Z, 1.5, 2.0, 1.5e-4).unwrap();
         assert!(brep::p2::is_manifold_solid(&b).unwrap());
 
@@ -2202,7 +2495,15 @@ mod tests {
                 (SurfParamType::V, domain.v_interval().min()),
                 (SurfParamType::V, domain.v_interval().max()),
             ] {
-                let iso = IsoCurve::from_surface(&k, wall.clone_exact_bounded(), direction, parameter, false, false).unwrap();
+                let iso = IsoCurve::from_surface(
+                    &k,
+                    wall.clone_exact_bounded(),
+                    direction,
+                    parameter,
+                    false,
+                    false,
+                )
+                .unwrap();
                 let candidate = Curve::from(iso);
                 let natural = candidate.natural_interval();
                 for loop_id in &face.loops {
@@ -2237,16 +2538,31 @@ mod tests {
         b.edge_mut(edge).unwrap().curve = Some(curve);
         let check = check_brep(&mut k, &mut b, CheckLevel::Level1).unwrap();
         assert!(check.is_valid(), "invalid fixture: {:?}", check.lines());
-        let key = k.context.geometry_key(b.edge_mut(edge).unwrap().curve.as_mut().unwrap().notify_identity_slot()).unwrap();
+        let key = k
+            .context
+            .geometry_key(
+                b.edge_mut(edge)
+                    .unwrap()
+                    .curve
+                    .as_mut()
+                    .unwrap()
+                    .notify_identity_slot(),
+            )
+            .unwrap();
 
         // No geometry evaluation while reading the state: include the whole sweep
         // definition, its explicit certificate and stations, and both owners.
         let state = |body: &Brep| {
             let e = body.edge(edge).unwrap();
             let c = e.curve.as_ref().unwrap();
-            let CurveKind::Iso(iso) = c.kind() else { panic!("edge is not iso") };
+            let CurveKind::Iso(iso) = c.kind() else {
+                panic!("edge is not iso")
+            };
             let surface = iso.surface();
-            assert!(matches!(surface.kind(), crate::surface::surface::SurfaceKind::BSpline(_)));
+            assert!(matches!(
+                surface.kind(),
+                crate::surface::surface::SurfaceKind::BSpline(_)
+            ));
             let definition = surface.procedural_definition().expect("lost definition");
             let sweep = surface.procedural_sweep().expect("lost sweep");
             (
@@ -2259,12 +2575,17 @@ mod tests {
                 iso.from_left(),
                 surface.owner(),
                 surface.natural_uv_domain_if_built(),
-                (format!("{:?}", sweep.definition()), sweep.definition().stations().to_vec(), sweep.bound(), definition.bound()),
+                (
+                    format!("{:?}", sweep.definition()),
+                    sweep.definition().stations().to_vec(),
+                    sweep.bound(),
+                    definition.bound(),
+                ),
             )
         };
         let before = state(&b);
         assert_eq!(before.3, Some(key));
-        eprintln!("fixture Level1 valid; edge {edge:?}, notification key {key:?}, stations {:?}, bound {:?}", before.9 .1, before.9 .2);
+        eprintln!("fixture Level1 valid; edge {edge:?}, notification key {key:?}, stations {:?}, bound {:?}", before.9.1, before.9.2);
         let old_tolerance = b.edge(edge).unwrap().tolerance;
         b.with_rollback(
             |body| {
@@ -2283,12 +2604,21 @@ mod tests {
             |body| {
                 ran = true;
                 body.edge_mut(edge)?.curve = None;
-                Err(SolidError::InvalidInput { operation: "rollback_test", reason: "intended refusal" })
+                Err(SolidError::InvalidInput {
+                    operation: "rollback_test",
+                    reason: "intended refusal",
+                })
             },
             Result::is_ok,
         );
         assert!(ran);
-        assert!(matches!(result, Err(SolidError::InvalidInput { operation: "rollback_test", reason: "intended refusal" })));
+        assert!(matches!(
+            result,
+            Err(SolidError::InvalidInput {
+                operation: "rollback_test",
+                reason: "intended refusal"
+            })
+        ));
         eprintln!(
             "failed edit ran, mutated edge, returned intended refusal; restored key {:?}",
             b.edge(edge).unwrap().curve.as_ref().unwrap().notify_key()

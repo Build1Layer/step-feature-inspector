@@ -111,19 +111,25 @@
 //!   side of the whole circle (the solve's interval is the extended one, as upstream's).
 
 use crate::blend::fillet_custom_solver::{
-    face_owner, offset_compute_inward_vector, offset_evaluate_1st, offset_evaluate_point, offset_local_point_solve, surface_global_point_solve,
-    ConstantRadiusAssistedFs, InitialValues, JacobianLoad, OffsetSurface, SurfaceId,
+    face_owner, offset_compute_inward_vector, offset_evaluate_1st, offset_evaluate_point,
+    offset_local_point_solve, surface_global_point_solve, ConstantRadiusAssistedFs, InitialValues,
+    JacobianLoad, OffsetSurface, SurfaceId,
 };
-use crate::blend::fillet_geom::p1::{FilStatus, FilletBrep, FilletGeomId, FilletSolverId, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    FilStatus, FilletBrep, FilletGeomId, FilletSolverId, FilletVertexType,
+};
 use crate::blend::fillet_intersector::FilletIntersector;
-use crate::blend::fillet_solver::p1::{FilletSolver, FilletSolverOps, FilletSphereSolveEnfo, OffsetSurfaceSlot};
+use crate::blend::fillet_solver::p1::{
+    FilletSolver, FilletSolverOps, FilletSphereSolveEnfo, OffsetSurfaceSlot,
+};
 use crate::blend::fillet_solver::p3::StepSolveOutcome;
 use crate::blend::fillet_solver::p4::IntersectorSolver;
 use crate::blend::fillet_standard_solver::p1::SolverRails;
 use crate::blend::fillet_standard_solver::p1::{
-    constant_radius_is_kind_of, BlendCurveCrossSectionFsg, BoundaryTrimmingType, CircularCrossSectionFsg, ConstantDistanceFs, ConstantRadiusFs,
-    CurveBasedFs, DistanceInitialValues, FilletLaw, FilletSolverType, JacobianSurfaces, RailSurface, SurfaceSurfaceFs, VariableRadiusFs,
-    CONSTANT_RADIUS_ASSISTED_FS_TYPE, CURVE_BASED_FS_TYPE,
+    constant_radius_is_kind_of, BlendCurveCrossSectionFsg, BoundaryTrimmingType,
+    CircularCrossSectionFsg, ConstantDistanceFs, ConstantRadiusFs, CurveBasedFs,
+    DistanceInitialValues, FilletLaw, FilletSolverType, JacobianSurfaces, RailSurface,
+    SurfaceSurfaceFs, VariableRadiusFs, CONSTANT_RADIUS_ASSISTED_FS_TYPE, CURVE_BASED_FS_TYPE,
 };
 use crate::blend::law_corners::{ArcApproximation, LawCornerPieces};
 use crate::curve::curve::p1::GlobalPointSolveOptions;
@@ -156,40 +162,50 @@ use crate::topology::{edge, vertexuse, Brep, EdgeuseId, ObjectHandle, VertexuseI
 const OP: &str = "blend::fillet_standard_solver::p2";
 const OP_CR_INIT: &str = "blend::fillet_standard_solver::p2::constant_radius_load_initial_values";
 const OP_GUESS: &str = "blend::fillet_standard_solver::p2::GuessSphereSolve::evaluate";
-const OP_PLANE: &str = "blend::fillet_standard_solver::p2::ConstantRadiusAssistedFs::point_on_plane_solve";
+const OP_PLANE: &str =
+    "blend::fillet_standard_solver::p2::ConstantRadiusAssistedFs::point_on_plane_solve";
 const OP_CD_CTOR: &str = "blend::fillet_standard_solver::p2::ConstantDistanceFs::from_edgeuse";
 const OP_VR_CTOR: &str = "blend::fillet_standard_solver::p2::VariableRadiusFs::new";
 const OP_VR_JAC: &str = "blend::fillet_standard_solver::p2::VariableRadiusFs::load_jacobian";
 const OP_VR_INIT: &str = "blend::fillet_standard_solver::p2::VariableRadiusFs::load_initial_values";
-const OP_VR_RECALC: &str = "blend::fillet_standard_solver::p2::VariableRadiusFs::re_calc_fillet_geom";
+const OP_VR_RECALC: &str =
+    "blend::fillet_standard_solver::p2::VariableRadiusFs::re_calc_fillet_geom";
 const OP_SS_CALC: &str = "blend::fillet_standard_solver::p2::SurfaceSurfaceFs::calc_fillet_geom";
 
 // ---- shared helpers -----------------------------------------------------------------------
 
 fn at(x: &[f64], i: usize, op: &'static str) -> Result<f64> {
-    x.get(i).copied().ok_or_else(|| SolidError::invalid_input(op, "array index out of range"))
+    x.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(op, "array index out of range"))
 }
 
 fn put(f: &mut [f64], i: usize, v: f64, op: &'static str) -> Result<()> {
-    let slot = f.get_mut(i).ok_or_else(|| SolidError::invalid_input(op, "rF index out of range"))?;
+    let slot = f
+        .get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(op, "rF index out of range"))?;
     *slot = v;
     Ok(())
 }
 
 fn put_j(j: &mut Matrix, row: usize, col: usize, v: f64, op: &'static str) -> Result<()> {
-    j.set_at(row, col, v).map_err(|_| SolidError::invalid_input(op, "Jacobian index out of range"))
+    j.set_at(row, col, v)
+        .map_err(|_| SolidError::invalid_input(op, "Jacobian index out of range"))
 }
 
 fn plus(a: usize, b: usize, op: &'static str) -> Result<usize> {
-    a.checked_add(b).ok_or_else(|| SolidError::invalid_input(op, "index overflow"))
+    a.checked_add(b)
+        .ok_or_else(|| SolidError::invalid_input(op, "index overflow"))
 }
 
 fn minus(a: usize, b: usize, op: &'static str) -> Result<usize> {
-    a.checked_sub(b).ok_or_else(|| SolidError::invalid_input(op, "index underflow"))
+    a.checked_sub(b)
+        .ok_or_else(|| SolidError::invalid_input(op, "index underflow"))
 }
 
 fn interval_at<'a>(ivls: &'a mut ExtentNd, i: usize, op: &'static str) -> Result<&'a mut Extent1d> {
-    ivls.get_mut(i).ok_or_else(|| SolidError::invalid_input(op, "rIntervals index out of range"))
+    ivls.get_mut(i)
+        .ok_or_else(|| SolidError::invalid_input(op, "rIntervals index out of range"))
 }
 
 /// `if (status != SM_SUCCESS) return SM_ERR;`: a failure becomes `SM_ERR`, but
@@ -197,7 +213,10 @@ fn interval_at<'a>(ivls: &'a mut ExtentNd, i: usize, op: &'static str) -> Result
 /// out of bounds) are kept.
 fn as_sm_err(e: SolidError, op: &'static str) -> SolidError {
     match e {
-        SolidError::Unported { .. } | SolidError::Cancelled { .. } | SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. } => e,
+        SolidError::Unported { .. }
+        | SolidError::Cancelled { .. }
+        | SolidError::InvalidInput { .. }
+        | SolidError::PortInvariant { .. } => e,
         _ => SolidError::sm_err(op),
     }
 }
@@ -206,7 +225,8 @@ fn as_sm_err(e: SolidError, op: &'static str) -> SolidError {
 /// `EvaluateNormal(uv, TRUE, TRUE, ..)` (`SmOffsetSurface::EvaluateNormal`), keeping a
 /// base extension it makes.
 fn offset_evaluate_normal(k: &Kernel, s: &mut OffsetSurface, uv: Point2) -> Result<Vec3> {
-    s.surface.evaluate_normal_extending(k, uv, Side::Left, Side::Left)
+    s.surface
+        .evaluate_normal_extending(k, uv, Side::Left, Side::Left)
 }
 
 /// `SmTemporaryChangeValue<SmBoolean>(pBSpline ? pBSpline->GetOutOfBoundsEnabled() :
@@ -233,17 +253,24 @@ fn restore_base_out_of_bounds(s: &mut OffsetSurface, old: Option<bool>) {
 /// check) or `SM_UNDEF_DOUBLE`. Only [`SolidError::Unported`] propagates.
 fn binormal(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, t: f64) -> Result<(Vec3, Vec3)> {
     let options = edgeuse_p3::BinormalOptions::default();
-    if let Some(r) = ignored(edgeuse_p3::evaluate_binormal(k, brep, eu, t, false, &options))? {
+    if let Some(r) = ignored(edgeuse_p3::evaluate_binormal(
+        k, brep, eu, t, false, &options,
+    ))? {
         return Ok((r.binormal, r.face_normal));
     }
     let undef = Vec3::UNDEF;
-    let normal = if edgeuse::is_loop_edgeuse(brep, eu)? { Vec3::new(0.0, 0.0, 0.0) } else { undef };
+    let normal = if edgeuse::is_loop_edgeuse(brep, eu)? {
+        Vec3::new(0.0, 0.0, 0.0)
+    } else {
+        undef
+    };
     Ok((undef, normal))
 }
 
 /// `pEdgeuse->GetLoopuse()->GetFaceuse()->GetOrientation() == SM_OT_OPPOSITE`.
 fn faceuse_opposite(brep: &Brep, eu: EdgeuseId, op: &'static str) -> Result<bool> {
-    let fu = edgeuse::faceuse(brep, eu)?.ok_or_else(|| SolidError::invalid_input(op, "edge use without face use"))?;
+    let fu = edgeuse::faceuse(brep, eu)?
+        .ok_or_else(|| SolidError::invalid_input(op, "edge use without face use"))?;
     Ok(edgeuse::faceuse_orientation(brep, fu)? == OrientType::Opposite)
 }
 
@@ -251,8 +278,10 @@ fn faceuse_opposite(brep: &Brep, eu: EdgeuseId, op: &'static str) -> Result<bool
 /// offset surface (the offset shares the face's surface, `m_pSurface(&rSurface)`: an
 /// exact copy, owner kept, without the copy constructor's knot fix-up).
 fn face_base(brep: &Brep, eu: EdgeuseId, op: &'static str) -> Result<(Surface, SurfaceId)> {
-    let f = edgeuse::face(brep, eu)?.ok_or_else(|| SolidError::invalid_input(op, "edge use without face"))?;
-    let s = face::surface(brep, f)?.ok_or_else(|| SolidError::invalid_input(op, "face without surface"))?;
+    let f = edgeuse::face(brep, eu)?
+        .ok_or_else(|| SolidError::invalid_input(op, "edge use without face"))?;
+    let s = face::surface(brep, f)?
+        .ok_or_else(|| SolidError::invalid_input(op, "face without surface"))?;
     Ok((s.clone_for_evaluation()?, SurfaceId::Face(f)))
 }
 
@@ -267,9 +296,15 @@ struct EdgeuseFrame {
     faceuse_normal2: Vec3,
 }
 
-fn edgeuse_frame(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, op: &'static str) -> Result<EdgeuseFrame> {
+fn edgeuse_frame(
+    k: &Kernel,
+    brep: &mut Brep,
+    eu: EdgeuseId,
+    op: &'static str,
+) -> Result<EdgeuseFrame> {
     let radial = edgeuse::radial(brep, eu)?;
-    let e = edgeuse::edge(brep, eu)?.ok_or_else(|| SolidError::invalid_input(op, "edge use without edge"))?;
+    let e = edgeuse::edge(brep, eu)?
+        .ok_or_else(|| SolidError::invalid_input(op, "edge use without edge"))?;
     let interval = edge::interval(brep, e)?;
     let eu1 = radial.ok_or_else(|| SolidError::invalid_input(op, "edge use without radial"))?;
     let t = interval.evaluate(0.5);
@@ -281,7 +316,13 @@ fn edgeuse_frame(k: &Kernel, brep: &mut Brep, eu: EdgeuseId, op: &'static str) -
     if faceuse_opposite(brep, eu1, op)? {
         faceuse_normal2 = -faceuse_normal2;
     }
-    Ok(EdgeuseFrame { radial, bin_vec, bin_vec2, faceuse_normal, faceuse_normal2 })
+    Ok(EdgeuseFrame {
+        radial,
+        bin_vec,
+        bin_vec2,
+        faceuse_normal,
+        faceuse_normal2,
+    })
 }
 
 /// `new SmOffsetSurface(d, *pSurface)` with `SetAllowExtension(TRUE)`.
@@ -295,7 +336,16 @@ fn extending_offset(k: &Kernel, d: f64, base: (Surface, SurfaceId)) -> Result<Of
 /// `m_pSurfaces[0..2]` of a solver as the constructors set them: two distinct
 /// `SmOffsetSurface` objects (keys 0 and 1).
 fn rail_slots(s0: OffsetSurface, s1: OffsetSurface) -> [Option<OffsetSurfaceSlot>; 2] {
-    [Some(OffsetSurfaceSlot { key: 0, surface: s0 }), Some(OffsetSurfaceSlot { key: 1, surface: s1 })]
+    [
+        Some(OffsetSurfaceSlot {
+            key: 0,
+            surface: s0,
+        }),
+        Some(OffsetSurfaceSlot {
+            key: 1,
+            surface: s1,
+        }),
+    ]
 }
 
 // ---- SmConstantRadiusFS::LoadInitialValues -------------------------------------------------
@@ -343,7 +393,12 @@ pub trait ConstantRadiusOps {
     /// # Errors
     ///
     /// Those of the class's version.
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()>;
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()>;
 }
 
 impl ConstantRadiusOps for ConstantRadiusAssistedFs {
@@ -360,7 +415,12 @@ impl ConstantRadiusOps for ConstantRadiusAssistedFs {
     /// # Errors
     ///
     /// Those of [`FilletSolver::setup_offset_extension`].
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()> {
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()> {
         self.solver.setup_offset_extension(k, surface, domain)
     }
 }
@@ -375,7 +435,12 @@ impl ConstantRadiusOps for SurfaceSurfaceFs {
     }
 
     /// `SmSurfaceSurfaceFS::SetupOffsetExtension`.
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()> {
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()> {
         SurfaceSurfaceFs::setup_offset_extension(self, k, surface, domain)
     }
 }
@@ -427,8 +492,22 @@ pub fn constant_radius_load_initial_values<S: ConstantRadiusOps + ?Sized>(
     // separate copy: when it has the same base, its copy changes too)
     let base2_id = solver.offset_surface(other_rail)?.base_id;
     let saved2 = enable_base_out_of_bounds(solver.offset_surface_mut(other_rail)?);
-    let saved1 = if surface1.base_id == base2_id { enable_base_out_of_bounds(surface1) } else { None };
-    let r = cr_initial_body(solver, k, brep, other_rail, surface1, surface1_index, intervals, periodicities, guess_t);
+    let saved1 = if surface1.base_id == base2_id {
+        enable_base_out_of_bounds(surface1)
+    } else {
+        None
+    };
+    let r = cr_initial_body(
+        solver,
+        k,
+        brep,
+        other_rail,
+        surface1,
+        surface1_index,
+        intervals,
+        periodicities,
+        guess_t,
+    );
     restore_base_out_of_bounds(surface1, saved1);
     restore_base_out_of_bounds(solver.offset_surface_mut(other_rail)?, saved2);
     r
@@ -455,7 +534,10 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
     let base2_id = surface2.base_id;
 
     // Get given 3d guess point
-    let uv = Point2::new(at(guess_t, surface1_index, OP)?, at(guess_t, plus(surface1_index, 1, OP)?, OP)?);
+    let uv = Point2::new(
+        at(guess_t, surface1_index, OP)?,
+        at(guess_t, plus(surface1_index, 1, OP)?, OP)?,
+    );
     let pnt = offset_evaluate_point(k, surface1, uv)?;
 
     let mut srf2_guess_uv = Point3::UNDEF;
@@ -506,9 +588,13 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
         };
         if let Some((b, eu)) = trimmed_eu {
             // Drop pt to the filleted edge, in 3D
-            let edge_id = edgeuse::edge(b, eu)?.ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
+            let edge_id = edgeuse::edge(b, eu)?
+                .ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
             let e = b.edge(edge_id)?;
-            let curve = e.curve.as_ref().ok_or_else(|| SolidError::invalid_input(OP, "edge without curve"))?;
+            let curve = e
+                .curve
+                .as_ref()
+                .ok_or_else(|| SolidError::invalid_input(OP, "edge without curve"))?;
             let ivl = e.interval;
             let sols = curve.global_point_solve(
                 k,
@@ -524,7 +610,11 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             }
 
             // get OtherFilletEdge Parameter
-            let mut fillet_edge_t = sols.get(0).ok_or_else(|| SolidError::sm_err(OP))?.start.param(0)?;
+            let mut fillet_edge_t = sols
+                .get(0)
+                .ok_or_else(|| SolidError::sm_err(OP))?
+                .start
+                .param(0)?;
 
             // If the curve is closed, and the solution is within tol of an
             // end point, snap the solution to whichever end (start or finish)
@@ -534,14 +624,23 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
                 let p3 = curve.evaluate_point(k, fillet_edge_t)?;
                 let inward = offset_compute_inward_vector(k, surface1, uv)?;
                 let snap_tol = 0.001 * curve.approximate_length(k, &ivl, 9, false)?.0;
-                let dropped = curve.drop_point(k, &ivl, p3, Some(inward), snap_tol, None, SolverOperation::Minimize)?;
+                let dropped = curve.drop_point(
+                    k,
+                    &ivl,
+                    p3,
+                    Some(inward),
+                    snap_tol,
+                    None,
+                    SolverOperation::Minimize,
+                )?;
                 if dropped.success {
                     fillet_edge_t = dropped.parameter;
                 }
             }
 
             let (uv_curve, _) = edgeuse::uv_trim_curve(b, eu)?;
-            let uv_curve = uv_curve.ok_or_else(|| SolidError::invalid_input(OP, "edge use without UV curve"))?;
+            let uv_curve = uv_curve
+                .ok_or_else(|| SolidError::invalid_input(OP, "edge use without UV curve"))?;
             srf2_guess_uv = uv_curve.evaluate_point(k, fillet_edge_t)?;
             found_uv = true;
         }
@@ -553,10 +652,23 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             // Check parametric degeneracies:
             // (1) 1st derivs lining up,
             let uv_pnt = Point2::new(srf2_guess_uv.x, srf2_guess_uv.y);
-            let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+            let flags = EvaluateFlags {
+                u_side: Side::Left,
+                v_side: Side::Left,
+                only_upper_half: true,
+                non_zero_tangents: true,
+            };
             let mat = base2.evaluate(k, uv_pnt, 1, 1, flags)?;
-            let du = mat.get(1).and_then(|r| r.first()).copied().ok_or_else(|| SolidError::sm_err(OP))?;
-            let dv = mat.first().and_then(|r| r.get(1)).copied().ok_or_else(|| SolidError::sm_err(OP))?;
+            let du = mat
+                .get(1)
+                .and_then(|r| r.first())
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
+            let dv = mat
+                .first()
+                .and_then(|r| r.get(1))
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             let mut deg = du.angle_between(dv)?;
             deg *= 180.0 / PI;
             // (not a range test: a NaN angle keeps the guess, as upstream)
@@ -566,7 +678,9 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             }
 
             // (2) one deriv going to zero.
-            if du.max_dimension() > 10000.0 * dv.max_dimension() || dv.max_dimension() > 10000.0 * du.max_dimension() {
+            if du.max_dimension() > 10000.0 * dv.max_dimension()
+                || dv.max_dimension() > 10000.0 * du.max_dimension()
+            {
                 found_uv = false;
             }
         }
@@ -584,7 +698,10 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             if sols.len() != 1 {
                 return Err(SolidError::sm_err(OP));
             }
-            let s = sols.first().copied().ok_or_else(|| SolidError::sm_err(OP))?;
+            let s = sols
+                .first()
+                .copied()
+                .ok_or_else(|| SolidError::sm_err(OP))?;
             srf2_guess_uv.x = s.x;
             srf2_guess_uv.y = s.y;
         }
@@ -601,7 +718,8 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             solver.setup_offset_extension(k, base2, &mut domain)?; // expands sDomain
         }
 
-        if let Some((sol_uv, dist)) = offset_local_point_solve(k, surface2, &domain, pnt, uv_guess)? {
+        if let Some((sol_uv, dist)) = offset_local_point_solve(k, surface2, &domain, pnt, uv_guess)?
+        {
             // when local solve worked: save solution
             let [r0, r1] = fs.fillet_radii;
             if dist < (r0.abs() + r1.abs()) {
@@ -610,9 +728,19 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
             }
         } else {
             // use global solve
-            let sols = surface_global_point_solve(k, base2, face_owner(brep, base2_id), &base2.natural_uv_domain_with_nurb(k)?, pnt, EFF_ZERO_SQ)?;
+            let sols = surface_global_point_solve(
+                k,
+                base2,
+                face_owner(brep, base2_id),
+                &base2.natural_uv_domain_with_nurb(k)?,
+                pnt,
+                EFF_ZERO_SQ,
+            )?;
             if sols.len() == 1 {
-                let s = sols.first().copied().ok_or_else(|| SolidError::sm_err(OP))?;
+                let s = sols
+                    .first()
+                    .copied()
+                    .ok_or_else(|| SolidError::sm_err(OP))?;
                 srf2_guess_uv.x = s.x;
                 srf2_guess_uv.y = s.y;
             }
@@ -625,8 +753,10 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
     solver.setup_offset_extension(k, base2, &mut domain)?; // expands sDomain
 
     let surface2_index = guess_t.len();
-    *interval_at(intervals, surface2_index, OP)? = Extent1d::from_min_max(domain.min().x, domain.max().x);
-    *interval_at(intervals, plus(surface2_index, 1, OP)?, OP)? = Extent1d::from_min_max(domain.min().y, domain.max().y);
+    *interval_at(intervals, surface2_index, OP)? =
+        Extent1d::from_min_max(domain.min().x, domain.max().x);
+    *interval_at(intervals, plus(surface2_index, 1, OP)?, OP)? =
+        Extent1d::from_min_max(domain.min().y, domain.max().y);
 
     periodicities.push(false);
     periodicities.push(false);
@@ -635,7 +765,10 @@ fn cr_initial_body<S: ConstantRadiusOps + ?Sized>(
     guess_t.push(srf2_guess_uv.x);
     guess_t.push(srf2_guess_uv.y);
 
-    Ok(Some(InitialValues { surface2_rail: other_rail, surface2_index }))
+    Ok(Some(InitialValues {
+        surface2_rail: other_rail,
+        surface2_index,
+    }))
 }
 
 impl ConstantRadiusAssistedFs {
@@ -660,7 +793,18 @@ impl ConstantRadiusAssistedFs {
         periodicities: &mut Vec<bool>,
         guess_t: &mut Vec<f64>,
     ) -> Result<Option<InitialValues>> {
-        constant_radius_load_initial_values(self, k, brep, do_surf2_calcs, rail_index, surface1, surface1_index, intervals, periodicities, guess_t)
+        constant_radius_load_initial_values(
+            self,
+            k,
+            brep,
+            do_surf2_calcs,
+            rail_index,
+            surface1,
+            surface1_index,
+            intervals,
+            periodicities,
+            guess_t,
+        )
     }
 }
 
@@ -686,8 +830,19 @@ pub struct GuessSphereEnfo<'a> {
 
 impl<'a> GuessSphereEnfo<'a> {
     /// `SmGuessSphereSolveENFO(crSphereCenter, dSphereRadius, crFilletSolver)`.
-    pub fn new(k: &'a Kernel, sphere_center: Point3, sphere_radius: f64, solver: &'a mut ConstantRadiusFs) -> Self {
-        Self { plane_abc: sphere_center, plane_d: sphere_radius, plane_adjusts: false, kernel: k, solver }
+    pub fn new(
+        k: &'a Kernel,
+        sphere_center: Point3,
+        sphere_radius: f64,
+        solver: &'a mut ConstantRadiusFs,
+    ) -> Self {
+        Self {
+            plane_abc: sphere_center,
+            plane_d: sphere_radius,
+            plane_adjusts: false,
+            kernel: k,
+            solver,
+        }
     }
 
     /// `SetPlaneAdjusts`.
@@ -709,7 +864,12 @@ impl<'a> GuessSphereEnfo<'a> {
     /// `SM_ERR` when `LoadJacobian` fails; those of the evaluations and unitizations;
     /// [`SolidError::InvalidInput`] for arrays too short (upstream reads or writes past
     /// them) or a missing surface.
-    pub fn evaluate(&mut self, x: &[f64], f: &mut [f64], mut jacobian: Option<&mut Matrix>) -> Result<bool> {
+    pub fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        mut jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         const OP: &str = OP_GUESS;
         let k = self.kernel;
         let solver = &mut *self.solver;
@@ -731,7 +891,17 @@ impl<'a> GuessSphereEnfo<'a> {
         let rail_index = 0;
 
         let found_answer = solver
-            .load_jacobian(k, &mut num_equations, &mut num_parameters, rail_index, [surface, None], &mut offsets, x, f, jacobian.as_deref_mut())
+            .load_jacobian(
+                k,
+                &mut num_equations,
+                &mut num_parameters,
+                rail_index,
+                [surface, None],
+                &mut offsets,
+                x,
+                f,
+                jacobian.as_deref_mut(),
+            )
             .map_err(|e| as_sm_err(e, OP))?;
         let surf2_offset = offsets[1];
 
@@ -748,7 +918,10 @@ impl<'a> GuessSphereEnfo<'a> {
             }
             let norm1 = norm1.unitize()?;
 
-            let uv2 = Point2::new(at(x, surf2_offset, OP)?, at(x, plus(surf2_offset, 1, OP)?, OP)?);
+            let uv2 = Point2::new(
+                at(x, surf2_offset, OP)?,
+                at(x, plus(surf2_offset, 1, OP)?, OP)?,
+            );
             let (sg, sdug, sdvg) = offset_evaluate_1st(k, solver.surface_mut(1)?, uv2)?;
 
             let mut norm2 = sdug.cross(sdvg);
@@ -787,7 +960,12 @@ impl<'a> GuessSphereEnfo<'a> {
 }
 
 impl EvalNFunctions for GuessSphereEnfo<'_> {
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         GuessSphereEnfo::evaluate(self, x, f, jacobian)
     }
 }
@@ -826,11 +1004,26 @@ fn plane_intervals(size: usize, d1: &Extent2d, d2: &Extent2d) -> Result<ExtentNd
 }
 
 /// The UV points (and user doubles) of a found plane solution.
-fn store_plane_solution(t: &mut TsectPnt, sol: &[f64], surf1_index: usize, surf2_index: usize, op: &'static str) -> Result<()> {
-    *t.uv_pos_mut(SrfIndex::First) = Point2::new(at(sol, surf1_index, op)?, at(sol, plus(surf1_index, 1, op)?, op)?);
-    *t.uv_pos_mut(SrfIndex::Second) = Point2::new(at(sol, surf2_index, op)?, at(sol, plus(surf2_index, 1, op)?, op)?);
+fn store_plane_solution(
+    t: &mut TsectPnt,
+    sol: &[f64],
+    surf1_index: usize,
+    surf2_index: usize,
+    op: &'static str,
+) -> Result<()> {
+    *t.uv_pos_mut(SrfIndex::First) = Point2::new(
+        at(sol, surf1_index, op)?,
+        at(sol, plus(surf1_index, 1, op)?, op)?,
+    );
+    *t.uv_pos_mut(SrfIndex::Second) = Point2::new(
+        at(sol, surf2_index, op)?,
+        at(sol, plus(surf2_index, 1, op)?, op)?,
+    );
     for i in 4..sol.len() {
-        let slot = t.user_doubles.get_mut(i - 4).ok_or_else(|| SolidError::invalid_input(op, "m_adUserDoubles index out of range"))?;
+        let slot = t
+            .user_doubles
+            .get_mut(i - 4)
+            .ok_or_else(|| SolidError::invalid_input(op, "m_adUserDoubles index out of range"))?;
         *slot = at(sol, i, op)?;
     }
     Ok(())
@@ -950,7 +1143,17 @@ pub fn point_on_plane_solve(
 
     // Load the initial values
     // given current inputs - place a good guess for upcoming solve in sGuessT
-    let init = solver.load_initial_values(k, brep, true, rail_index, &mut surface1, surf1_index, &mut intervals, &mut periodicities, &mut guess_t);
+    let init = solver.load_initial_values(
+        k,
+        brep,
+        true,
+        rail_index,
+        &mut surface1,
+        surf1_index,
+        &mut intervals,
+        &mut periodicities,
+        &mut guess_t,
+    );
     // (upstream's crSurface1 is the solver's own offset: it keeps the extension the
     // evaluations of crSurface1 made, unless the solver's own offset was extended
     // later in the call, as by the custom solvers' GuessPointOnPlaneSolve)
@@ -966,7 +1169,15 @@ pub fn point_on_plane_solve(
 
     // Solve equations with NewtonRaphson iteration (and again with the plane
     // adjusting)
-    let sol = fillet_sphere_solve(k, solver, plane_normal, plane_d, &intervals, &periodicities, &guess_t)?;
+    let sol = fillet_sphere_solve(
+        k,
+        solver,
+        plane_normal,
+        plane_d,
+        &intervals,
+        &periodicities,
+        &guess_t,
+    )?;
 
     // when a solution point was found
     if !sol.found {
@@ -1007,19 +1218,28 @@ pub fn point_on_plane_solve(
 
 /// `GetSurface(rail)` of the solver base.
 fn rail_offset(s: &FilletSolver, rail: usize) -> Result<&OffsetSurface> {
-    s.surface(rail)?.map(|slot| &slot.surface).ok_or_else(|| SolidError::invalid_input(OP_PLANE, "no offset surface"))
+    s.surface(rail)?
+        .map(|slot| &slot.surface)
+        .ok_or_else(|| SolidError::invalid_input(OP_PLANE, "no offset surface"))
 }
 
 /// `GetSurface(rail)` of the solver base, for evaluation.
 fn rail_offset_mut(s: &mut FilletSolver, rail: usize) -> Result<&mut OffsetSurface> {
-    s.surface_mut(rail)?.map(|slot| &mut slot.surface).ok_or_else(|| SolidError::invalid_input(OP_PLANE, "no offset surface"))
+    s.surface_mut(rail)?
+        .map(|slot| &mut slot.surface)
+        .ok_or_else(|| SolidError::invalid_input(OP_PLANE, "no offset surface"))
 }
 
 /// The `SmFilletSphereSolveENFO` as the equation set of an `SmLocalSolveNd`.
 struct SphereEquations<'a>(&'a Kernel, FilletSphereSolveEnfo<'a>);
 
 impl EvalNFunctions for SphereEquations<'_> {
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         self.1.evaluate(self.0, x, f, jacobian)
     }
 }
@@ -1088,7 +1308,14 @@ impl ConstantDistanceFs {
         edgeuse: EdgeuseId,
     ) -> Result<Self> {
         const OP: &str = OP_CD_CTOR;
-        let mut solver = FilletSolver::new_in(k, pseudo, id, approx_tol_3d, ang_tol_rad, tangency_tolerance)?;
+        let mut solver = FilletSolver::new_in(
+            k,
+            pseudo,
+            id,
+            approx_tol_3d,
+            ang_tol_rad,
+            tangency_tolerance,
+        )?;
         solver.edgeuses = [Some(edgeuse), edgeuse::radial(brep, edgeuse)?];
 
         // Create offset surfaces of appropriate radius in appropriate
@@ -1099,14 +1326,17 @@ impl ConstantDistanceFs {
             // on (sm_SectorSides), a cusp's faces too
             let mut cd = Self { solver, distance };
             let radial = cd.solver.edgeuses[1];
-            let Some(sides) = super::p1::sector_sides(k, brep, [Some(edgeuse), radial], cd.distance, OP)? else {
+            let Some(sides) =
+                super::p1::sector_sides(k, brep, [Some(edgeuse), radial], cd.distance, OP)?
+            else {
                 // Smooth, or no sector: can't fillet this.
                 cd.solver.edgeuses = [None, None];
                 // (SE(SM_ERR): only signalled)
                 return Ok(cd);
             };
             cd.solver.orientations = sides;
-            let eu1 = radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
+            let eu1 =
+                radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
             return cd.finish_offsets(k, brep, pseudo, edgeuse, eu1, OP);
         }
         let fr = edgeuse_frame(k, brep, edgeuse, OP)?;
@@ -1132,7 +1362,9 @@ impl ConstantDistanceFs {
             cd.solver.orientations[1] = -1.0;
         }
 
-        let eu1 = fr.radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
+        let eu1 = fr
+            .radial
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
         cd.finish_offsets(k, brep, pseudo, edgeuse, eu1, OP)
     }
 
@@ -1152,7 +1384,10 @@ impl ConstantDistanceFs {
         let s1 = face_base(brep, eu1, op)?;
         let approx_radius = self.distance * 2.0_f64.sqrt() / 2.0;
         let [o0, o1] = self.solver.orientations;
-        self.solver.surfaces = rail_slots(extending_offset(k, approx_radius * o0, s0)?, extending_offset(k, approx_radius * o1, s1)?);
+        self.solver.surfaces = rail_slots(
+            extending_offset(k, approx_radius * o0, s0)?,
+            extending_offset(k, approx_radius * o1, s1)?,
+        );
 
         self.solver.finish_construction(k, pseudo)?; // Take care of other things in the base class.
         Ok(self)
@@ -1164,7 +1399,13 @@ impl ConstantDistanceFs {
 /// `if (m_pOriginal->GetDegree() > 1)`: `SE(m_pOriginal->Length(m_vLawInterval,
 /// dThisApproxTol3d * 10, dEdgeArcLength))` (a failure leaves `0.0`) and
 /// `rFilletLaw.SetEdgeArcLength(dEdgeArcLength)`.
-fn set_law_arc_length(k: &Kernel, curve: &Curve, interval: &Extent1d, approx_tol_3d: f64, law: &mut FilletLaw) -> Result<()> {
+fn set_law_arc_length(
+    k: &Kernel,
+    curve: &Curve,
+    interval: &Extent1d,
+    approx_tol_3d: f64,
+    law: &mut FilletLaw,
+) -> Result<()> {
     if curve.degree()? > 1 {
         let accuracy = approx_tol_3d * 10.0;
         let edge_arc_length = ignored(curve.length(k, interval, accuracy))?.unwrap_or(0.0);
@@ -1207,11 +1448,23 @@ impl VariableRadiusFs {
         law_orientation: bool,
     ) -> Result<Self> {
         const OP: &str = OP_VR_CTOR;
-        let mut curve_based = CurveBasedFs::new_in(k, pseudo, id, approx_tol_3d, ang_tol_rad, tangency_tolerance)?;
+        let mut curve_based = CurveBasedFs::new_in(
+            k,
+            pseudo,
+            id,
+            approx_tol_3d,
+            ang_tol_rad,
+            tangency_tolerance,
+        )?;
         curve_based.solver.edgeuses = [Some(edgeuse), edgeuse::radial(brep, edgeuse)?];
-        let e = edgeuse::edge(brep, edgeuse)?.ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
+        let e = edgeuse::edge(brep, edgeuse)?
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge use without edge"))?;
         let law_interval = edge::interval(brep, e)?;
-        let original = brep.edge(e)?.curve.clone().ok_or_else(|| SolidError::invalid_input(OP, "edge without curve"))?;
+        let original = brep
+            .edge(e)?
+            .curve
+            .clone()
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge without curve"))?;
         set_law_arc_length(k, &original, &law_interval, approx_tol_3d, &mut law)?;
         curve_based.original = Some(original);
 
@@ -1219,25 +1472,42 @@ impl VariableRadiusFs {
             // (fork b7ec55b) the law's radius at the middle first, then each surface
             // offset to the side of it the other face lies on (sm_SectorSides), a cusp's
             // faces too
-            let mut vr = Self { curve_based, law, law_orientation, law_interval };
+            let mut vr = Self {
+                curve_based,
+                law,
+                law_orientation,
+                law_interval,
+            };
             // (SE: a failed law evaluation leaves the radius undefined; only Unported
             // propagates)
-            let values = ignored(vr.law.evaluate(vr.law_interval.evaluate(0.5), &vr.law_interval, vr.law_orientation))?
-                .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
+            let values = ignored(vr.law.evaluate(
+                vr.law_interval.evaluate(0.5),
+                &vr.law_interval,
+                vr.law_orientation,
+            ))?
+            .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
             let [approx_radius, _, _] = values;
             let radial = vr.curve_based.solver.edgeuses[1];
-            let Some(sides) = super::p1::sector_sides(k, brep, [Some(edgeuse), radial], approx_radius.abs(), OP)? else {
+            let Some(sides) =
+                super::p1::sector_sides(k, brep, [Some(edgeuse), radial], approx_radius.abs(), OP)?
+            else {
                 // Smooth, or no sector: can't fillet this.
                 vr.curve_based.solver.edgeuses = [None, None];
                 // (SE(SM_ERR): only signalled)
                 return Ok(vr);
             };
             vr.curve_based.solver.orientations = sides;
-            let eu1 = radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
+            let eu1 =
+                radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
             return vr.finish_offsets(k, brep, pseudo, edgeuse, eu1, approx_radius, OP);
         }
         let fr = edgeuse_frame(k, brep, edgeuse, OP)?;
-        let mut vr = Self { curve_based, law, law_orientation, law_interval };
+        let mut vr = Self {
+            curve_based,
+            law,
+            law_orientation,
+            law_interval,
+        };
 
         vr.curve_based.solver.orientations = [1.0, 1.0];
         let dot1 = fr.bin_vec2.dot(fr.faceuse_normal);
@@ -1260,10 +1530,16 @@ impl VariableRadiusFs {
 
         // (SE: a failed law evaluation leaves the radius undefined; only Unported
         // propagates)
-        let values = ignored(vr.law.evaluate(vr.law_interval.evaluate(0.5), &vr.law_interval, vr.law_orientation))?
-            .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
+        let values = ignored(vr.law.evaluate(
+            vr.law_interval.evaluate(0.5),
+            &vr.law_interval,
+            vr.law_orientation,
+        ))?
+        .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
         let [approx_radius, _, _] = values;
-        let eu1 = fr.radial.ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
+        let eu1 = fr
+            .radial
+            .ok_or_else(|| SolidError::invalid_input(OP, "edge use without radial"))?;
         vr.finish_offsets(k, brep, pseudo, edgeuse, eu1, approx_radius, OP)
     }
 
@@ -1284,7 +1560,10 @@ impl VariableRadiusFs {
         let s0 = face_base(brep, edgeuse, op)?;
         let s1 = face_base(brep, eu1, op)?;
         let [o0, o1] = self.curve_based.solver.orientations;
-        self.curve_based.solver.surfaces = rail_slots(extending_offset(k, approx_radius * o0, s0)?, extending_offset(k, approx_radius * o1, s1)?);
+        self.curve_based.solver.surfaces = rail_slots(
+            extending_offset(k, approx_radius * o0, s0)?,
+            extending_offset(k, approx_radius * o1, s1)?,
+        );
 
         self.curve_based.solver.finish_construction(k, pseudo)?; // Take care of other things in the base class.
         Ok(self)
@@ -1318,7 +1597,14 @@ impl VariableRadiusFs {
         law_orientation: bool,
     ) -> Result<Self> {
         const OP: &str = OP_VR_CTOR;
-        let mut curve_based = CurveBasedFs::new_in(k, pseudo, id, approx_tol_3d, ang_tol_rad, tangency_tolerance)?;
+        let mut curve_based = CurveBasedFs::new_in(
+            k,
+            pseudo,
+            id,
+            approx_tol_3d,
+            ang_tol_rad,
+            tangency_tolerance,
+        )?;
         curve_based.solver.edgeuses = [None, None];
         let law_interval = center_curve.natural_interval();
         set_law_arc_length(k, &center_curve, &law_interval, approx_tol_3d, &mut law)?;
@@ -1327,14 +1613,23 @@ impl VariableRadiusFs {
 
         // (SE: a failed law evaluation leaves the radius undefined; only Unported
         // propagates)
-        let values = ignored(law.evaluate(law_interval.evaluate(0.5), &law_interval, law_orientation))?
-            .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
+        let values =
+            ignored(law.evaluate(law_interval.evaluate(0.5), &law_interval, law_orientation))?
+                .ok_or_else(|| SolidError::invalid_input(OP, "undefined fillet law radius"))?;
         let [approx_radius, _, _] = values;
         let [o0, o1] = orientations;
         let [s0, s1] = surfaces;
-        curve_based.solver.surfaces = rail_slots(extending_offset(k, approx_radius * o0, s0)?, extending_offset(k, approx_radius * o1, s1)?);
+        curve_based.solver.surfaces = rail_slots(
+            extending_offset(k, approx_radius * o0, s0)?,
+            extending_offset(k, approx_radius * o1, s1)?,
+        );
         // (no FinishConstruction() here upstream: the fillet geometry keeps no offsets)
-        Ok(Self { curve_based, law, law_orientation, law_interval })
+        Ok(Self {
+            curve_based,
+            law,
+            law_orientation,
+            law_interval,
+        })
     }
 
     /// `SmVariableRadiusFS::IsKindOf`: its own type or a type a curve-based solver is.
@@ -1381,8 +1676,12 @@ impl VariableRadiusFs {
         // pCurve = pOptRefCurve; NER(pCurve); (m_vFilletGeoms[0] is read before, but
         // first dereferenced in the rail loop)
         let curve = ref_curve.ok_or_else(|| SolidError::null_pointer(OP))?;
-        let fillet_geom =
-            *self.curve_based.solver.fillet_geoms.first().ok_or_else(|| SolidError::invalid_input(OP, "solver without fillet geometry"))?;
+        let fillet_geom = *self
+            .curve_based
+            .solver
+            .fillet_geoms
+            .first()
+            .ok_or_else(|| SolidError::invalid_input(OP, "solver without fillet geometry"))?;
         // (b3DTest is TRUE: the 2D test on the edge uses' UV trim curves is never taken)
         let b3d_test = true;
 
@@ -1408,8 +1707,12 @@ impl VariableRadiusFs {
                     return Err(SolidError::sm_err(OP));
                 }
                 for &eu in &fil_eus {
-                    let vu = pseudo.brep().edgeuse(eu)?.vertexuse.ok_or_else(|| SolidError::invalid_input(OP, "rail edge use without vertex use"))?;
-                    let v = vertexuse::vertex(pseudo.brep(), vu)?.ok_or_else(|| SolidError::invalid_input(OP, "vertex use without vertex"))?;
+                    let vu = pseudo.brep().edgeuse(eu)?.vertexuse.ok_or_else(|| {
+                        SolidError::invalid_input(OP, "rail edge use without vertex use")
+                    })?;
+                    let v = vertexuse::vertex(pseudo.brep(), vu)?.ok_or_else(|| {
+                        SolidError::invalid_input(OP, "vertex use without vertex")
+                    })?;
                     let fv = pseudo.fillet_vertex(v)?;
                     if fv.status == FilStatus::Unprocessed
                         || fv.vertex_type == FilletVertexType::Mate
@@ -1435,8 +1738,13 @@ impl VariableRadiusFs {
                     if solutions.len() != 1 {
                         return Err(SolidError::sm_err(OP));
                     }
-                    let mut t = solutions.get(0).ok_or_else(|| SolidError::sm_err(OP))?.start.param(0)?;
-                    if b3d_test && ivl.is_value_on_boundary(t, EFF_ZERO).0 && is_closed_solver_edge {
+                    let mut t = solutions
+                        .get(0)
+                        .ok_or_else(|| SolidError::sm_err(OP))?
+                        .start
+                        .param(0)?;
+                    if b3d_test && ivl.is_value_on_boundary(t, EFF_ZERO).0 && is_closed_solver_edge
+                    {
                         // Do this logical test if dT is on boundary of a
                         // closed edge. (Please noted that the rail is already
                         // in the same direction as the solver)
@@ -1467,12 +1775,17 @@ impl VariableRadiusFs {
         let solver = &self.curve_based.solver;
         let surf1 = Surface::from(rail_offset(solver, 0)?.surface.clone());
         let surf2 = Surface::from(rail_offset(solver, 1)?.surface.clone());
-        let mut domain1 = rail_offset(solver, 0)?.surface.natural_uv_domain_with_nurb(k)?;
-        let mut domain2 = rail_offset(solver, 1)?.surface.natural_uv_domain_with_nurb(k)?;
+        let mut domain1 = rail_offset(solver, 0)?
+            .surface
+            .natural_uv_domain_with_nurb(k)?;
+        let mut domain2 = rail_offset(solver, 1)?
+            .surface
+            .natural_uv_domain_with_nurb(k)?;
         solver.setup_offset_extension(k, &surf1, &mut domain1)?;
         solver.setup_offset_extension(k, &surf2, &mut domain2)?;
         // Setup FilletIntersector (no current fillet geometry: the default NULL)
-        let mut fi: FilletIntersector<'_, '_, NoSurfaceHandle, FilletGeomId> = FilletIntersector::new(k, &surf1, &domain1, &surf2, &domain2, None)?;
+        let mut fi: FilletIntersector<'_, '_, NoSurfaceHandle, FilletGeomId> =
+            FilletIntersector::new(k, &surf1, &domain1, &surf2, &domain2, None)?;
         let mut ids = Vec::new();
         for &vu in &tsect_pnts {
             let p = pseudo.fillet_vertexuse(vu)?.tsect_pnt().clone();
@@ -1482,7 +1795,11 @@ impl VariableRadiusFs {
         // (bUseNormalAveraging and bUniformSteps are TRUE; the uniform-steps flag and
         // the angle tolerance are unused by DoLawIntersection)
         let orientations = solver.orientations;
-        let original = self.curve_based.original.clone().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let original = self
+            .curve_based
+            .original
+            .clone()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let opts = LawIntersectionOptions {
             law_orient: self.law_orientation,
             point_curve: &original,
@@ -1499,7 +1816,10 @@ impl VariableRadiusFs {
         // ComputePointValuesDelta, TestSpanAccuracy and FlushCurve overrides step
         // through this solver's virtuals (the intersector's surfaces are copies of the
         // solver's offsets, kept at its offset distances)
-        let trace = [fi.base.base.surface(SrfIndex::First), fi.base.base.surface(SrfIndex::Second)];
+        let trace = [
+            fi.base.base.surface(SrfIndex::First),
+            fi.base.base.surface(SrfIndex::Second),
+        ];
         let traced = match IntersectorSolver::new(self, trace) {
             Ok(mut fs) => fi.do_law_intersection(&mut fs, pseudo, k, &ids, &opts, &mut law),
             Err(e) => Err(e),
@@ -1575,7 +1895,9 @@ impl VariableRadiusFs {
 
         let t = at(x, *num_parameters, OP)?;
         *num_parameters = plus(*num_parameters, 1, OP)?;
-        let [offset_distance, lp, _] = self.law.evaluate(t, &self.law_interval, self.law_orientation)?;
+        let [offset_distance, lp, _] =
+            self.law
+                .evaluate(t, &self.law_interval, self.law_orientation)?;
 
         let [o0, o1] = self.curve_based.solver.orientations;
         let uv = Point2::new(at(x, surf1_off, OP)?, at(x, plus(surf1_off, 1, OP)?, OP)?);
@@ -1628,7 +1950,13 @@ impl VariableRadiusFs {
             put_j(j, i, s1c, -pv1.dot(sdvf), OP)?;
             put_j(j, i, surf2_off, 0.0, OP)?;
             put_j(j, i, s2c, 0.0, OP)?;
-            put_j(j, i, last_column, pv2.dot(pv0) + pv1.dot(pv1) - pv2.dot(sf) - pv1.dot(sn) * lp, OP)?;
+            put_j(
+                j,
+                i,
+                last_column,
+                pv2.dot(pv0) + pv1.dot(pv1) - pv2.dot(sf) - pv1.dot(sn) * lp,
+                OP,
+            )?;
         }
 
         for v in [diff1.x, diff1.y, diff1.z] {
@@ -1692,7 +2020,10 @@ impl VariableRadiusFs {
         if rail_index > 1 {
             return Err(SolidError::invalid_input(OP, "rail index out of range"));
         }
-        let uv = Point2::new(at(guess_t, surface1_index, OP)?, at(guess_t, plus(surface1_index, 1, OP)?, OP)?);
+        let uv = Point2::new(
+            at(guess_t, surface1_index, OP)?,
+            at(guess_t, plus(surface1_index, 1, OP)?, OP)?,
+        );
         let mut pnt = match surface1.as_deref_mut() {
             Some(s) => offset_evaluate_point(k, s, uv)?,
             None => offset_evaluate_point(k, self.surface_mut(rail_index)?, uv)?,
@@ -1700,7 +2031,11 @@ impl VariableRadiusFs {
 
         let curve: Curve = match &self.curve_based.extended {
             Some(e) => Curve::from(e.clone()),
-            None => self.curve_based.original.clone().ok_or_else(|| SolidError::invalid_input(OP, "no original curve"))?,
+            None => self
+                .curve_based
+                .original
+                .clone()
+                .ok_or_else(|| SolidError::invalid_input(OP, "no original curve"))?,
         };
         let ivl = curve.natural_interval();
         let mut sols = curve.global_point_solve(
@@ -1740,7 +2075,11 @@ impl VariableRadiusFs {
         if sols.len() != 1 {
             return Err(SolidError::sm_err(OP));
         }
-        let drop_t = sols.get(0).ok_or_else(|| SolidError::sm_err(OP))?.start.param(0)?;
+        let drop_t = sols
+            .get(0)
+            .ok_or_else(|| SolidError::sm_err(OP))?
+            .start
+            .param(0)?;
         let mut fillet_edge_t = drop_t;
 
         if !ivl.contains_value(fillet_edge_t, -EFF_ZERO) {
@@ -1787,7 +2126,8 @@ impl VariableRadiusFs {
             if let Some(eu) = other_eu {
                 let b = brep.ok_or_else(need_brep)?;
                 if let Some(f) = edgeuse::face(b, eu)? {
-                    let same = b.face(f)?.surface.is_some() && surface2.base_id == SurfaceId::Face(f);
+                    let same =
+                        b.face(f)?.surface.is_some() && surface2.base_id == SurfaceId::Face(f);
                     if !same {
                         other_eu = None;
                     }
@@ -1796,27 +2136,42 @@ impl VariableRadiusFs {
             if let Some(eu) = other_eu {
                 let b = brep.ok_or_else(need_brep)?;
                 let (uv_curve, _) = edgeuse::uv_trim_curve(b, eu)?;
-                let uv_curve = uv_curve.ok_or_else(|| SolidError::invalid_input(OP, "edge use without UV curve"))?;
+                let uv_curve = uv_curve
+                    .ok_or_else(|| SolidError::invalid_input(OP, "edge use without UV curve"))?;
                 s2d = uv_curve.evaluate_point(k, drop_t)?;
                 let guess = Point2::new(s2d.x, s2d.y);
-                if let Some((sol_uv, dist)) = offset_local_point_solve(k, surface2, &extended, pnt, guess)? {
+                if let Some((sol_uv, dist)) =
+                    offset_local_point_solve(k, surface2, &extended, pnt, guess)?
+                {
                     if dist < 1.1 * radius {
                         s2d.x = sol_uv.x;
                         s2d.y = sol_uv.y;
                     }
                 }
             } else {
-                let sols = surface_global_point_solve(k, &Surface::from(surface2.surface.clone()), None, &extended, pnt, EFF_ZERO_SQ)?;
+                let sols = surface_global_point_solve(
+                    k,
+                    &Surface::from(surface2.surface.clone()),
+                    None,
+                    &extended,
+                    pnt,
+                    EFF_ZERO_SQ,
+                )?;
                 if sols.len() == 1 {
-                    let s = sols.first().copied().ok_or_else(|| SolidError::sm_err(OP))?;
+                    let s = sols
+                        .first()
+                        .copied()
+                        .ok_or_else(|| SolidError::sm_err(OP))?;
                     s2d.x = s.x;
                     s2d.y = s.y;
                 }
             }
 
             let n = guess_t.len();
-            *interval_at(intervals, n, OP)? = Extent1d::from_min_max(domain.min().x - size.x, domain.max().x + size.x);
-            *interval_at(intervals, plus(n, 1, OP)?, OP)? = Extent1d::from_min_max(domain.min().y - size.y, domain.max().y + size.y);
+            *interval_at(intervals, n, OP)? =
+                Extent1d::from_min_max(domain.min().x - size.x, domain.max().x + size.x);
+            *interval_at(intervals, plus(n, 1, OP)?, OP)? =
+                Extent1d::from_min_max(domain.min().y - size.y, domain.max().y + size.y);
             periodicities.push(false);
             periodicities.push(false);
             surface2_index = n;
@@ -1824,17 +2179,24 @@ impl VariableRadiusFs {
             guess_t.push(s2d.y);
         }
 
-        let edge_extension = 5.0 * self.curve_based.solver.surface_extension_factor * (ivl.max() - ivl.min());
-        *interval_at(intervals, plus(surface2_index, 2, OP)?, OP)? = Extent1d::from_min_max(ivl.min() - edge_extension, ivl.max() + edge_extension);
+        let edge_extension =
+            5.0 * self.curve_based.solver.surface_extension_factor * (ivl.max() - ivl.min());
+        *interval_at(intervals, plus(surface2_index, 2, OP)?, OP)? =
+            Extent1d::from_min_max(ivl.min() - edge_extension, ivl.max() + edge_extension);
         periodicities.push(false);
         guess_t.push(fillet_edge_t);
 
-        Ok(DistanceInitialValues { surface2_rail, surface2_index })
+        Ok(DistanceInitialValues {
+            surface2_rail,
+            surface2_index,
+        })
     }
 }
 
 fn at3(v: &[Vec3], i: usize, op: &'static str) -> Result<Vec3> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(op, "evaluation shorter than requested"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(op, "evaluation shorter than requested"))
 }
 
 // ---- SmVariableRadiusFS virtuals ----------------------------------------------------------------
@@ -1860,7 +2222,11 @@ impl FilletSolverOps for VariableRadiusFs {
     }
 
     /// `SmVariableRadiusFS::SetupOffsetValues`.
-    fn setup_offset_values(&mut self, tsect: &TsectPnt, offset_dist: Option<&mut f64>) -> Result<()> {
+    fn setup_offset_values(
+        &mut self,
+        tsect: &TsectPnt,
+        offset_dist: Option<&mut f64>,
+    ) -> Result<()> {
         let d = VariableRadiusFs::setup_offset_values(self, tsect)?;
         if let Some(out) = offset_dist {
             *out = d;
@@ -1918,7 +2284,10 @@ impl FilletSolverOps for VariableRadiusFs {
         periodicities: &mut Vec<bool>,
         guess_t: &mut Vec<f64>,
     ) -> Result<Option<InitialValues>> {
-        self.curve_based.solver.rail_mut(rail_index)?.clone_from(surface1);
+        self.curve_based
+            .solver
+            .rail_mut(rail_index)?
+            .clone_from(surface1);
         let r = VariableRadiusFs::load_initial_values(
             self,
             k,
@@ -1934,7 +2303,10 @@ impl FilletSolverOps for VariableRadiusFs {
         );
         surface1.clone_from(self.curve_based.solver.rail(rail_index)?);
         let v = r?;
-        Ok(v.surface2_rail.map(|surface2_rail| InitialValues { surface2_rail, surface2_index: v.surface2_index }))
+        Ok(v.surface2_rail.map(|surface2_rail| InitialValues {
+            surface2_rail,
+            surface2_index: v.surface2_index,
+        }))
     }
 
     /// `SmVariableRadiusFS::SetExtensionFlags` ([`VariableRadiusFs::set_extension_flags`]).
@@ -1942,7 +2314,12 @@ impl FilletSolverOps for VariableRadiusFs {
     /// # Errors
     ///
     /// Those of [`VariableRadiusFs::set_extension_flags`].
-    fn set_extension_flags(&mut self, k: &Kernel, b: &Brep, corners: &dyn crate::blend::fillet_solver::p1::ExtensionCorners) -> Result<()> {
+    fn set_extension_flags(
+        &mut self,
+        k: &Kernel,
+        b: &Brep,
+        corners: &dyn crate::blend::fillet_solver::p1::ExtensionCorners,
+    ) -> Result<()> {
         VariableRadiusFs::set_extension_flags(self, k, b, corners)
     }
 
@@ -1989,7 +2366,11 @@ impl FilletSolverOps for ConstantDistanceFs {
     }
 
     /// `SmConstantDistanceFS::SetupOffsetValues`.
-    fn setup_offset_values(&mut self, tsect: &TsectPnt, offset_dist: Option<&mut f64>) -> Result<()> {
+    fn setup_offset_values(
+        &mut self,
+        tsect: &TsectPnt,
+        offset_dist: Option<&mut f64>,
+    ) -> Result<()> {
         let d = ConstantDistanceFs::setup_offset_values(self, tsect)?;
         if let Some(out) = offset_dist {
             *out = d;
@@ -2062,7 +2443,10 @@ impl FilletSolverOps for ConstantDistanceFs {
         );
         surface1.clone_from(self.solver.rail(rail_index)?);
         let v = r?;
-        Ok(v.surface2_rail.map(|surface2_rail| InitialValues { surface2_rail, surface2_index: v.surface2_index }))
+        Ok(v.surface2_rail.map(|surface2_rail| InitialValues {
+            surface2_rail,
+            surface2_index: v.surface2_index,
+        }))
     }
 
     /// `SmConstantDistanceFS::GetType`.
@@ -2117,12 +2501,23 @@ impl CircularCrossSectionFsg {
         // ball changes its radius along the round (a radius law, or a constant chord
         // between faces whose angle changes); the others' balls touch the round along
         // their great circles.
-        let ball_radius_varies =
-            k.fixes.fillet_gn_section_generator && matches!(solver_type, FilletSolverType::VariableRadius | FilletSolverType::ConstDist);
+        let ball_radius_varies = k.fixes.fillet_gn_section_generator
+            && matches!(
+                solver_type,
+                FilletSolverType::VariableRadius | FilletSolverType::ConstDist
+            );
         // the centre line is a plain SmBSplineCurve here, so its virtuals are the
         // B-spline ones
         let mut cl = Curve::from(core::mem::take(center_line));
-        let r = self.create_surface_from_curves_of_balls(k, &mut cl, rail1, rail2, approx_tol_3d, need_g1_continuity, ball_radius_varies);
+        let r = self.create_surface_from_curves_of_balls(
+            k,
+            &mut cl,
+            rail1,
+            rail2,
+            approx_tol_3d,
+            need_g1_continuity,
+            ball_radius_varies,
+        );
         let CurveKind::BSpline(b) = cl.into_kind() else {
             return Err(SolidError::invalid_input(
                 "blend::fillet_standard_solver::p2::CircularCrossSectionFsg::create_surface",
@@ -2203,14 +2598,24 @@ impl CircularCrossSectionFsg {
     ) -> Result<(BSplineSurface, Option<LawCornerPieces>)> {
         use crate::nurbs::b_spline_curve_n_lib::TrimMode;
         use crate::nurbs::b_spline_surface::SurfParamType;
-        let ball_radius_varies = matches!(solver_type, FilletSolverType::VariableRadius | FilletSolverType::ConstDist);
+        let ball_radius_varies = matches!(
+            solver_type,
+            FilletSolverType::VariableRadius | FilletSolverType::ConstDist
+        );
         let ivl = rail1.natural_interval();
         let mut ends = vec![ivl.min()];
         ends.extend_from_slice(corners);
         ends.push(ivl.max());
         let mut definition = definition;
         let defined = match definition.as_mut() {
-            Some(d) if ball_radius_varies => self.piece_definitions(k, approx_tol_3d, solver_type, [&*center_line, &*rail1, &*rail2], &ends, d)?,
+            Some(d) if ball_radius_varies => self.piece_definitions(
+                k,
+                approx_tol_3d,
+                solver_type,
+                [&*center_line, &*rail1, &*rail2],
+                &ends,
+                d,
+            )?,
             _ => None,
         };
         let mut joined: Option<BSplineSurface> = None;
@@ -2221,8 +2626,11 @@ impl CircularCrossSectionFsg {
                 continue;
             };
             // the piece: its definition (on its net), else its skin
-            let (mut net, piece) = if let Some(surface) = defined.as_ref().and_then(|d| d.surfaces.get(i)) {
-                let crate::surface::surface::SurfaceKind::ProceduralBlend(pb) = surface.kind() else {
+            let (mut net, piece) = if let Some(surface) =
+                defined.as_ref().and_then(|d| d.surfaces.get(i))
+            {
+                let crate::surface::surface::SurfaceKind::ProceduralBlend(pb) = surface.kind()
+                else {
                     return Err(SolidError::sm_err(OP_PIECEWISE));
                 };
                 (pb.net().copy(), surface.clone())
@@ -2233,7 +2641,8 @@ impl CircularCrossSectionFsg {
                     curve.trim(k, &mut interval, TrimMode::Notify)?;
                 }
                 let [mut cl, mut r1, mut r2] = trimmed;
-                let skin = self.create_surface(k, approx_tol_3d, solver_type, &mut cl, &mut r1, &mut r2)?;
+                let skin =
+                    self.create_surface(k, approx_tol_3d, solver_type, &mut cl, &mut r1, &mut r2)?;
                 let piece = Surface::from(skin.copy());
                 (skin, piece)
             };
@@ -2260,7 +2669,10 @@ impl CircularCrossSectionFsg {
                 pieces,
                 joined_ends,
                 approx_tol_3d,
-                ArcApproximation { approximate_arcs: self.approximate_arcs, tol_percent_radius: self.tol_percent_radius },
+                ArcApproximation {
+                    approximate_arcs: self.approximate_arcs,
+                    tol_percent_radius: self.tol_percent_radius,
+                },
             )?)
         } else {
             None
@@ -2268,7 +2680,12 @@ impl CircularCrossSectionFsg {
         // the curves the definitions were built on, joined, as a whole round's definition
         // replaces them
         if let (Some(d), Some(inputs)) = (defined, definition) {
-            let PieceDefinitions { centres, rails: [r1, r2], uvs: [u1, u2], .. } = d;
+            let PieceDefinitions {
+                centres,
+                rails: [r1, r2],
+                uvs: [u1, u2],
+                ..
+            } = d;
             let [uv1, uv2] = inputs.uv;
             *center_line = joined_curve(centres)?;
             *rail1 = joined_curve(r1)?;
@@ -2299,19 +2716,35 @@ impl CircularCrossSectionFsg {
         inputs: &PieceDefinitionInputs<'_>,
     ) -> Result<Option<PieceDefinitions>> {
         use crate::nurbs::b_spline_curve_n_lib::TrimMode;
-        let mut out = PieceDefinitions { surfaces: Vec::new(), centres: Vec::new(), rails: [Vec::new(), Vec::new()], uvs: [Vec::new(), Vec::new()] };
+        let mut out = PieceDefinitions {
+            surfaces: Vec::new(),
+            centres: Vec::new(),
+            rails: [Vec::new(), Vec::new()],
+            uvs: [Vec::new(), Vec::new()],
+        };
         let [center_line, rail1, rail2] = curves;
         let [uv1, uv2] = &inputs.uv;
         for span in ends.windows(2) {
             let [from, to] = *span else {
                 continue;
             };
-            let mut trimmed = [center_line.copy(), rail1.copy(), rail2.copy(), uv1.copy(), uv2.copy()];
+            let mut trimmed = [
+                center_line.copy(),
+                rail1.copy(),
+                rail2.copy(),
+                uv1.copy(),
+                uv2.copy(),
+            ];
             for curve in &mut trimmed {
                 let mut interval = Extent1d::from_min_max(from, to);
                 curve.trim(k, &mut interval, TrimMode::Notify)?;
             }
-            let points: Vec<TsectPnt> = inputs.points.iter().filter(|p| from <= p.curve_parameter && p.curve_parameter <= to).cloned().collect();
+            let points: Vec<TsectPnt> = inputs
+                .points
+                .iter()
+                .filter(|p| from <= p.curve_parameter && p.curve_parameter <= to)
+                .cloned()
+                .collect();
             // the stations' span of the law's parameter
             let mut t0 = BIG_DOUBLE;
             let mut t1 = -BIG_DOUBLE;
@@ -2431,7 +2864,11 @@ pub fn law_in_parameter(lb: &LawBall) -> Result<Option<BSplineCurve>> {
     let (t0, t1) = (ivl.min(), ivl.max());
     let (m0, m1) = (law.edge_map.min(), law.edge_map.max());
     let db = (m1 - m0) / (t1 - t0) * (if reverse { -1.0 } else { 1.0 });
-    let da = if reverse { m0 + (m1 - m0) * t1 / (t1 - t0) } else { m0 - (m1 - m0) * t0 / (t1 - t0) };
+    let da = if reverse {
+        m0 + (m1 - m0) * t1 / (t1 - t0)
+    } else {
+        m0 - (m1 - m0) * t0 / (t1 - t0)
+    };
     let curve = match &law.kind {
         FilletLawKind::BSpline { law_curve, .. } => {
             let c = law_curve.canonical()?;
@@ -2469,7 +2906,11 @@ pub fn law_in_parameter(lb: &LawBall) -> Result<Option<BSplineCurve>> {
                 knot_multiplicities: &t_mult,
                 knots: &t_knots,
                 knot_type: KnotType::Unspecified,
-                weights: if t_wts.len() == lc { Some(&t_wts) } else { None },
+                weights: if t_wts.len() == lc {
+                    Some(&t_wts)
+                } else {
+                    None
+                },
                 trim: None,
             })?)
         }
@@ -2509,10 +2950,18 @@ const OP_LAW: &str = "blend::fillet_standard_solver::p2::law_in_parameter";
 /// station solve failed and the round was built as the trace's B-spline. A cylinder, cone,
 /// sphere or torus continues as itself on its own, and keeps its analytic kind in the
 /// definition.
-fn rolled_on<'a>(k: &Kernel, offset: &'a crate::surface::offset_surface::OffsetSurface) -> &'a Surface {
+fn rolled_on<'a>(
+    k: &Kernel,
+    offset: &'a crate::surface::offset_surface::OffsetSurface,
+) -> &'a Surface {
     let base = offset.base_surface();
     match offset.extended_base_surface() {
-        Some(extended) if matches!(base.kind(), crate::surface::surface::SurfaceKind::SurfOfRevolution(_)) && offset_continues_as_itself(k, base) => {
+        Some(extended)
+            if matches!(
+                base.kind(),
+                crate::surface::surface::SurfaceKind::SurfOfRevolution(_)
+            ) && offset_continues_as_itself(k, base) =>
+        {
             extended
         }
         _ => base,
@@ -2562,13 +3011,16 @@ impl CircularCrossSectionFsg {
         use crate::blend::fillet_section::definition_box::definition_enclosable;
         use crate::blend::fillet_section::interval::Ivl;
         use crate::blend::fillet_section::section::{ArcSection, GnLawRound, GnSectionFsg};
-        use crate::blend::fillet_standard_solver::touch_circle::{corner_angle, fillet_curve_corners};
+        use crate::blend::fillet_standard_solver::touch_circle::{
+            corner_angle, fillet_curve_corners,
+        };
         use crate::surface::surface::SurfaceKind;
         if !(k.fixes.fillet_gn_section_generator && k.fixes.fillet_round_as_definition) {
             return Ok(None);
         }
         let [rail1, rail2] = rails;
-        let corners = fillet_curve_corners(center_line, rail1, rail2, corner_angle(ball.ang_tol_rad))?;
+        let corners =
+            fillet_curve_corners(center_line, rail1, rail2, corner_angle(ball.ang_tol_rad))?;
         if !corners.is_empty() {
             return Ok(None);
         }
@@ -2579,7 +3031,9 @@ impl CircularCrossSectionFsg {
             complement: self.complement,
         };
         let [s1, s2] = surfaces;
-        let (SurfaceKind::OffsetSurface(o1), SurfaceKind::OffsetSurface(o2)) = (s1.kind(), s2.kind()) else {
+        let (SurfaceKind::OffsetSurface(o1), SurfaceKind::OffsetSurface(o2)) =
+            (s1.kind(), s2.kind())
+        else {
             return Ok(None);
         };
         if !arcs.is_exact_circle() {
@@ -2609,7 +3063,8 @@ impl CircularCrossSectionFsg {
         // the ball's radius: the constant radius solver's, the same for both faces; or the
         // variable radius solver's law over the edge's curve (law_in_parameter, 0d43b4c)
         let mut radius = 0.0;
-        let mut law_curves: Option<(BSplineCurve, BSplineCurve, Vec<TsectPnt>, Option<Extent1d>)> = None;
+        let mut law_curves: Option<(BSplineCurve, BSplineCurve, Vec<TsectPnt>, Option<Extent1d>)> =
+            None;
         match (solver_type, ball.radii, ball.law.as_ref()) {
             (FilletSolverType::ConstRadius, Some([r0, r1]), _) => {
                 let above_tol = r0 > approx_tol_3d;
@@ -2639,12 +3094,19 @@ impl CircularCrossSectionFsg {
                 // ends, which the stations run beyond)
                 if let Some(span) = lb.span {
                     let whole = own;
-                    let mut cut = Extent1d::from_min_max(span.min().max(whole.min()), span.max().min(whole.max()));
+                    let mut cut = Extent1d::from_min_max(
+                        span.min().max(whole.min()),
+                        span.max().min(whole.max()),
+                    );
                     if cut.length() <= 0.0 {
                         return Ok(None);
                     }
                     if cut != whole {
-                        law.trim(k, &mut cut, crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify)?;
+                        law.trim(
+                            k,
+                            &mut cut,
+                            crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
+                        )?;
                         law.set_out_of_bounds_enabled(true);
                     }
                 }
@@ -2687,7 +3149,10 @@ impl CircularCrossSectionFsg {
                 } else {
                     let positive = |a: &TsectPnt, b: &TsectPnt| stays(t_of(a), t_of(b));
                     let on_edge = |p: &&TsectPnt| own.contains_value(t_of(p), 0.0);
-                    let (Some(first), Some(last)) = (by_t.iter().position(on_edge), by_t.iter().rposition(on_edge)) else {
+                    let (Some(first), Some(last)) = (
+                        by_t.iter().position(on_edge),
+                        by_t.iter().rposition(on_edge),
+                    ) else {
                         return Ok(None);
                     };
                     let span_positive = |i: usize| match (by_t.get(i), by_t.get(i + 1)) {
@@ -2753,21 +3218,29 @@ impl CircularCrossSectionFsg {
                         Some(_) if range.max() > t_of(b) => hi + 1,
                         _ => hi,
                     };
-                    let kept = by_t.get(first_kept..=last_kept).map(|run| run.iter().map(|&p| p.clone()).collect()).unwrap_or_default();
+                    let kept = by_t
+                        .get(first_kept..=last_kept)
+                        .map(|run| run.iter().map(|&p| p.clone()).collect())
+                        .unwrap_or_default();
                     law_curves = Some((leader, law, kept, Some(range)));
                 }
             }
             _ => return Ok(None),
         }
         let cl = Curve::from(center_line.clone());
-        let (sweep, revolve, _) = super::p1::circle_swept_or_revolved(k, &cl, rail1, rail2, approx_tol_3d)?;
+        let (sweep, revolve, _) =
+            super::p1::circle_swept_or_revolved(k, &cl, rail1, rail2, approx_tol_3d)?;
         // a round whose rails meet at an end has no ball there. A piece of a law-cornered
         // round ends at its range instead, inside the rails, over which its law is enclosed
         // above the tolerance (`stays`): its rails may run on to where the ball fades to a
         // point
         let piece = matches!(law_curves, Some((_, _, _, Some(_))));
         let ivl = rail1.natural_interval();
-        let ends = if piece { Vec::new() } else { vec![ivl.min(), ivl.max()] };
+        let ends = if piece {
+            Vec::new()
+        } else {
+            vec![ivl.min(), ivl.max()]
+        };
         for t in ends {
             let end1 = rail1.evaluate_point(t)?;
             let end2 = rail2.evaluate_point(t)?;
@@ -2779,8 +3252,24 @@ impl CircularCrossSectionFsg {
             return Ok(None);
         }
         let mut gn = GnSectionFsg::circle(arcs);
-        let law_round = law_curves.as_ref().map(|(leader, law, kept, range)| GnLawRound { leader, law, points: kept, range: *range });
-        gn.build_given_ball(k, center_line, [rail1, rail2], approx_tol_3d, bases, uv, radius, law_round.as_ref())
+        let law_round = law_curves
+            .as_ref()
+            .map(|(leader, law, kept, range)| GnLawRound {
+                leader,
+                law,
+                points: kept,
+                range: *range,
+            });
+        gn.build_given_ball(
+            k,
+            center_line,
+            [rail1, rail2],
+            approx_tol_3d,
+            bases,
+            uv,
+            radius,
+            law_round.as_ref(),
+        )
     }
 }
 
@@ -2813,19 +3302,24 @@ impl super::p1::LinearCrossSectionFsg {
         ball: &CircleBall,
     ) -> Result<Option<Surface>> {
         use crate::blend::fillet_section::section::GnSectionFsg;
-        use crate::blend::fillet_standard_solver::touch_circle::{corner_angle, fillet_curve_corners};
+        use crate::blend::fillet_standard_solver::touch_circle::{
+            corner_angle, fillet_curve_corners,
+        };
         use crate::surface::procedural_blend::chamfer::{ChamferDefinition, ChamferSize};
         use crate::surface::surface::SurfaceKind;
         if !(k.fixes.fillet_gn_section_generator && k.fixes.fillet_round_as_definition) {
             return Ok(None);
         }
         let [rail1, rail2] = rails;
-        let corners = fillet_curve_corners(center_line, rail1, rail2, corner_angle(ball.ang_tol_rad))?;
+        let corners =
+            fillet_curve_corners(center_line, rail1, rail2, corner_angle(ball.ang_tol_rad))?;
         if !corners.is_empty() {
             return Ok(None);
         }
         let [s1, s2] = surfaces;
-        let (SurfaceKind::OffsetSurface(o1), SurfaceKind::OffsetSurface(o2)) = (s1.kind(), s2.kind()) else {
+        let (SurfaceKind::OffsetSurface(o1), SurfaceKind::OffsetSurface(o2)) =
+            (s1.kind(), s2.kind())
+        else {
             return Ok(None);
         };
         let bases = [rolled_on(k, o1), rolled_on(k, o2)];
@@ -2854,11 +3348,22 @@ impl super::p1::LinearCrossSectionFsg {
         let m = center_line.evaluate_point(s0)?;
         // each face's unit normal at its foot, turned towards the centre
         let mut inward = [Vec3::ZERO; 2];
-        for (((n, face), rail), w) in inward.iter_mut().zip(bases).zip([&*rail1, &*rail2]).zip([&*uv[0], &*uv[1]]) {
+        for (((n, face), rail), w) in inward
+            .iter_mut()
+            .zip(bases)
+            .zip([&*rail1, &*rail2])
+            .zip([&*uv[0], &*uv[1]])
+        {
             let p = w.evaluate_point(s0)?;
-            let normal = face.evaluate_normal(k, Point2::new(p.x, p.y), Side::Left, Side::Left)?.unitize()?;
+            let normal = face
+                .evaluate_normal(k, Point2::new(p.x, p.y), Side::Left, Side::Left)?
+                .unitize()?;
             let off = m - rail.evaluate_point(s0)?;
-            *n = if off.dot(normal) >= 0.0 { normal } else { normal * -1.0 };
+            *n = if off.dot(normal) >= 0.0 {
+                normal
+            } else {
+                normal * -1.0
+            };
         }
         let [n1, n2] = inward;
         let wedge = PI - n1.dot(n2).clamp(-1.0, 1.0).acos();
@@ -2869,7 +3374,12 @@ impl super::p1::LinearCrossSectionFsg {
                 }
                 let sizes = match ball.chamfer {
                     Some(c) if c.holds(r) => c,
-                    Some(_) => return Err(SolidError::invalid_input(OP_LINEAR_DEF, "the chamfer's sizes are not its solver's offsets")),
+                    Some(_) => {
+                        return Err(SolidError::invalid_input(
+                            OP_LINEAR_DEF,
+                            "the chamfer's sizes are not its solver's offsets",
+                        ))
+                    }
                     None => ChamferDefinition::of_offsets(r, wedge)?,
                 };
                 (r, sizes)
@@ -2883,10 +3393,29 @@ impl super::p1::LinearCrossSectionFsg {
         };
         // between planes the chord is the plane through the feet, exact (#2486)
         if planes {
-            return chord_between_planes(k, approx_tol_3d, center_line, [rail1, rail2], bases, uv, inward, offsets, chamfer);
+            return chord_between_planes(
+                k,
+                approx_tol_3d,
+                center_line,
+                [rail1, rail2],
+                bases,
+                uv,
+                inward,
+                offsets,
+                chamfer,
+            );
         }
         let mut gn = GnSectionFsg::chord();
-        gn.build_chord(k, center_line, [rail1, rail2], approx_tol_3d, bases, uv, offsets, chamfer)
+        gn.build_chord(
+            k,
+            center_line,
+            [rail1, rail2],
+            approx_tol_3d,
+            bases,
+            uv,
+            offsets,
+            chamfer,
+        )
     }
 }
 
@@ -2957,7 +3486,9 @@ fn chord_between_planes(
     let feet = [[l0 - n1 * r1, l1 - n1 * r1], [l0 - n2 * r2, l1 - n2 * r2]];
     // the solver's rails are these feet, or the chamfer is not this class's
     for (rail, f) in [&*rails[0], &*rails[1]].into_iter().zip(&feet) {
-        if rail.evaluate_point(s0)?.distance(f[0]) > tol || rail.evaluate_point(s1)?.distance(f[1]) > tol {
+        if rail.evaluate_point(s0)?.distance(f[0]) > tol
+            || rail.evaluate_point(s1)?.distance(f[1]) > tol
+        {
             return Ok(None);
         }
     }
@@ -2968,7 +3499,13 @@ fn chord_between_planes(
         return Ok(None);
     };
     let sx = along.length() / (s1 - s0);
-    let plane = Plane::new(a0 - x * (sx * s0), x, y, Vec2::new(sx, across.length()), &Extent2d::from_bounds(s0, 0.0, s1, 1.0));
+    let plane = Plane::new(
+        a0 - x * (sx * s0),
+        x,
+        y,
+        Vec2::new(sx, across.length()),
+        &Extent2d::from_bounds(s0, 0.0, s1, 1.0),
+    );
     // the feet's lines and their uv lines on the faces
     // the degree-1 line from a to b over [s0, s1]
     let set_line = |c: &mut BSplineCurve, dim: u64, a: Point3, b: Point3| -> Result<()> {
@@ -2989,22 +3526,44 @@ fn chord_between_planes(
     set_line(&mut leader, 3, l0, l1)?;
     leader.set_out_of_bounds_enabled(true);
     let mut feet_uv = [Point2::new(0.0, 0.0); 2];
-    for (((rail, w), (f, pl)), fuv) in rails.into_iter().zip(uv).zip(feet.iter().zip([p1, p2])).zip(feet_uv.iter_mut()) {
+    for (((rail, w), (f, pl)), fuv) in rails
+        .into_iter()
+        .zip(uv)
+        .zip(feet.iter().zip([p1, p2]))
+        .zip(feet_uv.iter_mut())
+    {
         let w0 = pl.project_point_to_uv_domain(f[0]);
         let w1 = pl.project_point_to_uv_domain(f[1]);
         *fuv = w0;
         set_line(rail, 3, f[0], f[1])?;
         let dim = w.dim;
-        set_line(w, dim, Point3::new(w0.x, w0.y, 0.0), Point3::new(w1.x, w1.y, 0.0))?;
+        set_line(
+            w,
+            dim,
+            Point3::new(w0.x, w0.y, 0.0),
+            Point3::new(w1.x, w1.y, 0.0),
+        )?;
     }
     // what the class is read with: the faces at the feet, the centre's signed offsets
     // along their own normals
     let mut signed = [0.0; 2];
-    for (((o, b), w), (f, r)) in signed.iter_mut().zip(bases).zip(feet_uv).zip(feet.iter().zip(offsets)) {
+    for (((o, b), w), (f, r)) in signed
+        .iter_mut()
+        .zip(bases)
+        .zip(feet_uv)
+        .zip(feet.iter().zip(offsets))
+    {
         let normal = b.evaluate_normal(k, w, Side::Left, Side::Left)?.unitize()?;
         *o = (l0 - f[0]).dot(normal).signum() * r;
     }
-    let inputs = ClassInputs { uv: feet_uv, offsets: signed, centre: l0, tol, ball_on_collapsed: false, radii_can_change: false };
+    let inputs = ClassInputs {
+        uv: feet_uv,
+        offsets: signed,
+        centre: l0,
+        tol,
+        ball_on_collapsed: false,
+        radii_can_change: false,
+    };
     let round = ExactRound::chord(k, bases, chamfer, Some(&leader), inputs)?;
     let mut surface = Surface::from(plane);
     round.recertify(k, &surface)?;
@@ -3012,7 +3571,8 @@ fn chord_between_planes(
     Ok(Some(surface))
 }
 
-const OP_LINEAR_DEF: &str = "blend::fillet_standard_solver::p2::LinearCrossSectionFsg::definition_surface";
+const OP_LINEAR_DEF: &str =
+    "blend::fillet_standard_solver::p2::LinearCrossSectionFsg::definition_surface";
 
 impl BlendCurveCrossSectionFsg {
     /// `SmBlendCurveCrossSectionFSG::CreateSurface(rFilletSolver, pCenterLine,
@@ -3041,7 +3601,16 @@ impl BlendCurveCrossSectionFsg {
         if solver_type == FilletSolverType::ConstRadius {
             need_g1_continuity = true;
         }
-        self.create_surface_from_curves(k, center_line, rail1, rail2, approx_tol_3d, need_g1_continuity, side1, side2)
+        self.create_surface_from_curves(
+            k,
+            center_line,
+            rail1,
+            rail2,
+            approx_tol_3d,
+            need_g1_continuity,
+            side1,
+            side2,
+        )
     }
 }
 
@@ -3083,7 +3652,11 @@ impl SurfaceSurfaceFs {
             surfaces,
             orientations,
         )?;
-        Ok(Self { base, uv_guesses, trim_type: BoundaryTrimmingType::Minimal })
+        Ok(Self {
+            base,
+            uv_guesses,
+            trim_type: BoundaryTrimmingType::Minimal,
+        })
     }
 
     /// `SmSurfaceSurfaceFS::IsKindOf`: its own type or a type a constant-radius solver
@@ -3112,7 +3685,18 @@ impl SurfaceSurfaceFs {
         periodicities: &mut Vec<bool>,
         guess_t: &mut Vec<f64>,
     ) -> Result<Option<InitialValues>> {
-        constant_radius_load_initial_values(self, k, brep, do_surf2_calcs, rail_index, surface1, surface1_index, intervals, periodicities, guess_t)
+        constant_radius_load_initial_values(
+            self,
+            k,
+            brep,
+            do_surf2_calcs,
+            rail_index,
+            surface1,
+            surface1_index,
+            intervals,
+            periodicities,
+            guess_t,
+        )
     }
 
     /// `SmSurfaceSurfaceFS::CalcFilletGeom`: the start point of the ball from the UV
@@ -3144,8 +3728,16 @@ impl SurfaceSurfaceFs {
     /// As [`SurfaceSurfaceFs::calc_fillet_geom`] before the pseudo-B-rep.
     pub fn calc_fillet_start(&mut self, k: &Kernel) -> Result<Option<SurfaceSurfaceStart>> {
         const OP: &str = OP_SS_CALC;
-        let domain1 = self.base.surface(0)?.surface.natural_uv_domain_with_nurb(k)?;
-        let domain2 = self.base.surface(1)?.surface.natural_uv_domain_with_nurb(k)?;
+        let domain1 = self
+            .base
+            .surface(0)?
+            .surface
+            .natural_uv_domain_with_nurb(k)?;
+        let domain2 = self
+            .base
+            .surface(1)?
+            .surface
+            .natural_uv_domain_with_nurb(k)?;
 
         // Need to solve for start point using guess point
         let [g0, g1] = self.uv_guesses;
@@ -3167,19 +3759,59 @@ impl SurfaceSurfaceFs {
         let mut step = 0.0001;
         let mut stepped = TsectPnt::new();
         let mut outcome = StepSolveOutcome::default();
-        FilletSolver::step_solve(self, k, None, &curr, &mut step, &domain1, &domain2, &mut stepped, &mut outcome)?;
+        FilletSolver::step_solve(
+            self,
+            k,
+            None,
+            &curr,
+            &mut step,
+            &domain1,
+            &domain2,
+            &mut stepped,
+            &mut outcome,
+        )?;
         if !outcome.found_good_point {
             for _ii in 0..3 {
-                let p4 = offset_evaluate_point(k, self.base.surface_mut(1)?, curr.uv_pos(SrfIndex::Second))?;
-                if let Some((uv, _)) = offset_local_point_solve(k, self.base.surface(0)?, &domain1, p4, curr.uv_pos(SrfIndex::First))? {
+                let p4 = offset_evaluate_point(
+                    k,
+                    self.base.surface_mut(1)?,
+                    curr.uv_pos(SrfIndex::Second),
+                )?;
+                if let Some((uv, _)) = offset_local_point_solve(
+                    k,
+                    self.base.surface(0)?,
+                    &domain1,
+                    p4,
+                    curr.uv_pos(SrfIndex::First),
+                )? {
                     *curr.uv_pos_mut(SrfIndex::First) = uv;
                 }
-                let p3 = offset_evaluate_point(k, self.base.surface_mut(0)?, curr.uv_pos(SrfIndex::First))?;
-                if let Some((uv, _)) = offset_local_point_solve(k, self.base.surface(1)?, &domain2, p3, curr.uv_pos(SrfIndex::Second))? {
+                let p3 = offset_evaluate_point(
+                    k,
+                    self.base.surface_mut(0)?,
+                    curr.uv_pos(SrfIndex::First),
+                )?;
+                if let Some((uv, _)) = offset_local_point_solve(
+                    k,
+                    self.base.surface(1)?,
+                    &domain2,
+                    p3,
+                    curr.uv_pos(SrfIndex::Second),
+                )? {
                     *curr.uv_pos_mut(SrfIndex::Second) = uv;
                 }
             }
-            FilletSolver::step_solve(self, k, None, &curr, &mut step, &domain1, &domain2, &mut stepped, &mut outcome)?;
+            FilletSolver::step_solve(
+                self,
+                k,
+                None,
+                &curr,
+                &mut step,
+                &domain1,
+                &domain2,
+                &mut stepped,
+                &mut outcome,
+            )?;
             if !outcome.found_good_point {
                 return Ok(None);
             }
@@ -3196,7 +3828,10 @@ impl SurfaceSurfaceFs {
         if self.base.solver.fillet_geoms.is_empty() {
             return Ok(None);
         }
-        Ok(Some(SurfaceSurfaceStart { tsect_pnts, domains: [domain1, domain2] }))
+        Ok(Some(SurfaceSurfaceStart {
+            tsect_pnts,
+            domains: [domain1, domain2],
+        }))
     }
 }
 
@@ -3214,7 +3849,9 @@ pub struct SurfaceSurfaceStart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blend::fillet_standard_solver::p1::{FilletLawKind, CONSTANT_RADIUS_FS_TYPE, SURFACE_SURFACE_FS_TYPE, VARIABLE_RADIUS_FS_TYPE};
+    use crate::blend::fillet_standard_solver::p1::{
+        FilletLawKind, CONSTANT_RADIUS_FS_TYPE, SURFACE_SURFACE_FS_TYPE, VARIABLE_RADIUS_FS_TYPE,
+    };
     use crate::curve::line::Line;
     use crate::geom::vector2d::Vec2;
     use crate::nurbs::crv_basic::Curve as NurbCurve;
@@ -3227,22 +3864,57 @@ mod tests {
 
     /// The plane through the origin spanned by `x` (1, 0, 0) and `y` over `[0, 1]^2`.
     fn plane(y: Vec3) -> Surface {
-        Surface::from(Plane::new(p(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)))
+        Surface::from(Plane::new(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+        ))
     }
 
     fn line(a: Point3, b: Point3) -> BSplineCurve {
-        let pw = vec![CPoint::new(a.x, a.y, a.z, NOW), CPoint::new(b.x, b.y, b.z, NOW)];
-        BSplineCurve::from_nurb(NurbCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).expect("curve"), 3, false)
+        let pw = vec![
+            CPoint::new(a.x, a.y, a.z, NOW),
+            CPoint::new(b.x, b.y, b.z, NOW),
+        ];
+        BSplineCurve::from_nurb(
+            NurbCurve::new(pw, 1, vec![0.0, 0.0, 1.0, 1.0]).expect("curve"),
+            3,
+            false,
+        )
     }
 
     /// A rolling-ball corner: z = 0 (normal +z, offset up) and y = 0 (normal -y,
     /// offset towards +y) with radius `r`; the offsets meet on `y = z = r`.
     fn corner(k: &Kernel, r: f64) -> ConstantRadiusAssistedFs {
-        let mut s0 = OffsetSurface::new(k, r, plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0), SS_UNKNOWN).expect("offset");
-        let mut s1 = OffsetSurface::new(k, -r, plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1), SS_UNKNOWN).expect("offset");
+        let mut s0 = OffsetSurface::new(
+            k,
+            r,
+            plane(Vec3::new(0.0, 1.0, 0.0)),
+            SurfaceId::Free(0),
+            SS_UNKNOWN,
+        )
+        .expect("offset");
+        let mut s1 = OffsetSurface::new(
+            k,
+            -r,
+            plane(Vec3::new(0.0, 0.0, 1.0)),
+            SurfaceId::Free(1),
+            SS_UNKNOWN,
+        )
+        .expect("offset");
         s0.set_allow_extension(true);
         s1.set_allow_extension(true);
-        ConstantRadiusAssistedFs::from_parts(1e-6, 30.0 * PI / 180.0, 2.0 * PI / 180.0, [r, r], [Some(s0), Some(s1)], [1.0, -1.0], [None, None])
+        ConstantRadiusAssistedFs::from_parts(
+            1e-6,
+            30.0 * PI / 180.0,
+            2.0 * PI / 180.0,
+            [r, r],
+            [Some(s0), Some(s1)],
+            [1.0, -1.0],
+            [None, None],
+        )
     }
 
     #[test]
@@ -3265,8 +3937,14 @@ mod tests {
             .expect("solve");
         assert!(found);
         let (a, b) = (t.uv_pos(SrfIndex::First), t.uv_pos(SrfIndex::Second));
-        assert!((a.x - 0.4).abs() < 1e-6 && (a.y - 0.25).abs() < 1e-6, "{a:?}");
-        assert!((b.x - 0.4).abs() < 1e-6 && (b.y - 0.25).abs() < 1e-6, "{b:?}");
+        assert!(
+            (a.x - 0.4).abs() < 1e-6 && (a.y - 0.25).abs() < 1e-6,
+            "{a:?}"
+        );
+        assert!(
+            (b.x - 0.4).abs() < 1e-6 && (b.y - 0.25).abs() < 1e-6,
+            "{b:?}"
+        );
         // LoadJacobian set the offsets to radius times orientation (as they were)
         assert_eq!(fs.surface(1).expect("s1").offset_distance(), -0.25);
     }
@@ -3295,7 +3973,10 @@ mod tests {
         // the first offset surface's point lies on the plane x = 0.4, on the ball's
         // centre line y = z = 0.25
         let c = t.srf_pos(SrfIndex::First);
-        assert!((c.x - 0.4).abs() < 1e-6 && (c.y - 0.25).abs() < 1e-6 && (c.z - 0.25).abs() < 1e-6, "{c:?}");
+        assert!(
+            (c.x - 0.4).abs() < 1e-6 && (c.y - 0.25).abs() < 1e-6 && (c.z - 0.25).abs() < 1e-6,
+            "{c:?}"
+        );
         // the intersector's virtual dispatches to the same override
         let mut fs2 = corner(&k, 0.25);
         let mut t2 = TsectPnt::new();
@@ -3346,7 +4027,10 @@ mod tests {
             0.5,
             0.03,
             [0.25, 0.25],
-            [(plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)), (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1))],
+            [
+                (plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)),
+                (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1)),
+            ],
             [true, false],
             [Point2::new(0.5, 0.25), Point2::new(0.5, 0.25)],
         )
@@ -3357,7 +4041,12 @@ mod tests {
         let mut ivls = ExtentNd::new(4);
         let mut per = vec![false, false];
         let mut guess = vec![0.5, 0.25];
-        let v = fs.load_initial_values(&k, None, true, 0, &mut s1, 0, &mut ivls, &mut per, &mut guess).expect("initial values").expect("computed");
+        let v = fs
+            .load_initial_values(
+                &k, None, true, 0, &mut s1, 0, &mut ivls, &mut per, &mut guess,
+            )
+            .expect("initial values")
+            .expect("computed");
         assert_eq!((v.surface2_rail, v.surface2_index), (1, 2));
         assert_eq!(guess.len(), 4);
         assert!((guess[2] - 0.5).abs() < 1e-9 && (guess[3] - 0.25).abs() < 1e-9);
@@ -3368,11 +4057,27 @@ mod tests {
 
         // a plain constant-radius solver runs the base SetupOffsetExtension (wired)
         let mut cr = fs.base.clone();
-        let (mut ivls2, mut per2, mut guess2) = (ExtentNd::new(4), vec![false, false], vec![0.5, 0.25]);
-        let r = cr.load_initial_values(&k, None, true, 0, &mut s1, 0, &mut ivls2, &mut per2, &mut guess2).expect("base initial values");
+        let (mut ivls2, mut per2, mut guess2) =
+            (ExtentNd::new(4), vec![false, false], vec![0.5, 0.25]);
+        let r = cr
+            .load_initial_values(
+                &k,
+                None,
+                true,
+                0,
+                &mut s1,
+                0,
+                &mut ivls2,
+                &mut per2,
+                &mut guess2,
+            )
+            .expect("base initial values");
         assert!(r.is_some());
         // nothing to do without the second surface
-        assert!(cr.load_initial_values(&k, None, false, 0, &mut s1, 0, &mut ivls, &mut per, &mut guess).expect("no-op").is_none());
+        assert!(cr
+            .load_initial_values(&k, None, false, 0, &mut s1, 0, &mut ivls, &mut per, &mut guess)
+            .expect("no-op")
+            .is_none());
     }
 
     #[test]
@@ -3396,12 +4101,18 @@ mod tests {
             0.5,
             0.03,
             [0.1, 0.1],
-            [(parallel(0.0), SurfaceId::Free(0)), (parallel(1.0), SurfaceId::Free(1))],
+            [
+                (parallel(0.0), SurfaceId::Free(0)),
+                (parallel(1.0), SurfaceId::Free(1)),
+            ],
             [true, false],
             g,
         )
         .expect("solver");
-        assert!(matches!(fs.calc_fillet_geom(&k), Err(SolidError::Upstream { .. })));
+        assert!(matches!(
+            fs.calc_fillet_geom(&k),
+            Err(SolidError::Upstream { .. })
+        ));
         let mut fs = SurfaceSurfaceFs::new(
             &k,
             &mut FilletBrep::new(),
@@ -3410,22 +4121,38 @@ mod tests {
             0.5,
             0.03,
             [0.1, 0.1],
-            [(plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)), (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1))],
+            [
+                (plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)),
+                (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1)),
+            ],
             [true, false],
             g,
         )
         .expect("solver");
-        assert!(matches!(fs.calc_fillet_geom(&k), Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            fs.calc_fillet_geom(&k),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn type_queries_and_generators() {
-        assert!(constant_radius_assisted_is_kind_of(CONSTANT_RADIUS_ASSISTED_FS_TYPE));
+        assert!(constant_radius_assisted_is_kind_of(
+            CONSTANT_RADIUS_ASSISTED_FS_TYPE
+        ));
         assert!(constant_radius_assisted_is_kind_of(CONSTANT_RADIUS_FS_TYPE));
-        assert!(!constant_radius_assisted_is_kind_of(VARIABLE_RADIUS_FS_TYPE));
+        assert!(!constant_radius_assisted_is_kind_of(
+            VARIABLE_RADIUS_FS_TYPE
+        ));
 
         let k = Kernel::default();
-        let law = FilletLaw::new(FilletLawKind::Linear { start_radius: 0.1, end_radius: 0.2 });
+        let law = FilletLaw::new(FilletLawKind::Linear {
+            start_radius: 0.1,
+            end_radius: 0.2,
+        });
         let centre = Curve::from(Line::from_points(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), 3));
         let vr = VariableRadiusFs::from_surfaces(
             &k,
@@ -3434,7 +4161,10 @@ mod tests {
             1e-6,
             0.5,
             0.03,
-            [(plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)), (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1))],
+            [
+                (plane(Vec3::new(0.0, 1.0, 0.0)), SurfaceId::Free(0)),
+                (plane(Vec3::new(0.0, 0.0, 1.0)), SurfaceId::Free(1)),
+            ],
             [1.0, -1.0],
             centre.clone(),
             law.clone(),
@@ -3451,9 +4181,15 @@ mod tests {
         assert!(vr.is_kind_of(VARIABLE_RADIUS_FS_TYPE) && vr.is_kind_of(CURVE_BASED_FS_TYPE));
         assert!(!vr.is_kind_of(CONSTANT_RADIUS_FS_TYPE));
         let mut pseudo = FilletBrep::new();
-        assert!(matches!(vr.re_calc_fillet_geom(&k, &mut pseudo, false, None, None), Err(SolidError::Upstream { .. })));
+        assert!(matches!(
+            vr.re_calc_fillet_geom(&k, &mut pseudo, false, None, None),
+            Err(SolidError::Upstream { .. })
+        ));
         // (no fillet geometry: upstream reads m_vFilletGeoms[0] out of bounds)
-        assert!(matches!(vr.re_calc_fillet_geom(&k, &mut pseudo, false, None, Some(&centre)), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            vr.re_calc_fillet_geom(&k, &mut pseudo, false, None, Some(&centre)),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // the generators' CreateSurface: G1 only for the blend curves of a
         // constant-radius solver
@@ -3461,14 +4197,35 @@ mod tests {
         let r2 = line(p(0.0, 1.0, 0.0), p(5.0, 1.0, 0.0));
         let mut c = line(p(0.0, 1.0, 1.0), p(5.0, 1.0, 1.0));
         let (mut a, mut b) = (r1.copy(), r2.copy());
-        let s = CircularCrossSectionFsg::default().create_surface(&k, 1e-6, FilletSolverType::ConstRadius, &mut c, &mut a, &mut b).expect("circular");
+        let s = CircularCrossSectionFsg::default()
+            .create_surface(
+                &k,
+                1e-6,
+                FilletSolverType::ConstRadius,
+                &mut c,
+                &mut a,
+                &mut b,
+            )
+            .expect("circular");
         let corner = s.evaluate_point(Point2::new(0.0, 0.0)).expect("point");
         assert!(corner.distance(p(0.0, 0.0, 1.0)) < 1e-6);
-        let none = RailSurface { surface: None, uv_curve: None };
+        let none = RailSurface {
+            surface: None,
+            uv_curve: None,
+        };
         let mut c = line(p(0.0, 1.0, 1.0), p(5.0, 1.0, 1.0));
         let (mut a, mut b) = (r1.copy(), r2.copy());
         b.insert_one_knot(0.5, 1).expect("knot");
-        let r = BlendCurveCrossSectionFsg::default().create_surface(&k, 1e-6, FilletSolverType::VariableRadius, &mut c, &mut a, &mut b, none, none);
+        let r = BlendCurveCrossSectionFsg::default().create_surface(
+            &k,
+            1e-6,
+            FilletSolverType::VariableRadius,
+            &mut c,
+            &mut a,
+            &mut b,
+            none,
+            none,
+        );
         assert!(matches!(r, Err(SolidError::Upstream { .. })));
     }
 }

@@ -73,7 +73,9 @@ use crate::geom::tol::are_same;
 use crate::geom::tree::{AuxDataType, NodeData, SurfaceAux};
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{Point3, Vec3};
-use crate::intersect::surface_tracer::{BoundaryCurve, SurfaceTrace, SurfaceTracer, TracePoint, TracePointType};
+use crate::intersect::surface_tracer::{
+    BoundaryCurve, SurfaceTrace, SurfaceTracer, TracePoint, TracePointType,
+};
 use crate::kernel::Kernel;
 use crate::math::{BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_surface::SurfParamType;
@@ -103,8 +105,18 @@ pub const fn is_kind_of(t: i64) -> bool {
 
 /// `Evaluate(uv, 2, 2, TRUE, TRUE, TRUE, ..)` into the upper half of `eval`; the
 /// other entries are left as they are.
-fn evaluate_upper_2(k: &Kernel, surface: &Surface, uv: Point2, eval: &mut [[Vec3; 3]; 3]) -> Result<()> {
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: true };
+fn evaluate_upper_2(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    eval: &mut [[Vec3; 3]; 3],
+) -> Result<()> {
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: true,
+        non_zero_tangents: true,
+    };
     let d = surface.evaluate(k, uv, 2, 2, flags)?;
     for (i, row) in eval.iter_mut().enumerate() {
         for (j, slot) in row.iter_mut().enumerate() {
@@ -145,9 +157,16 @@ fn evaluate_geometric_at(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Ge
 
 /// `SmSurface::EvaluateNormalSection(uv, TRUE, TRUE, direction, ..)` (no plane
 /// override).
-fn evaluate_normal_section(k: &Kernel, surface: &Surface, uv: Point2, direction: Vec3) -> Result<NormalSection> {
+fn evaluate_normal_section(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    direction: Vec3,
+) -> Result<NormalSection> {
     match surface.kind() {
-        SurfaceKind::CurveBounded(s) => s.evaluate_normal_section(k, uv, Side::Left, Side::Left, direction),
+        SurfaceKind::CurveBounded(s) => {
+            s.evaluate_normal_section(k, uv, Side::Left, Side::Left, direction)
+        }
 
         SurfaceKind::Cone(_)
         | SurfaceKind::Sphere(_)
@@ -162,14 +181,21 @@ fn evaluate_normal_section(k: &Kernel, surface: &Surface, uv: Point2, direction:
         | SurfaceKind::OffsetSurface(_)
         | SurfaceKind::SrfInVolume(_) => {
             let n = surface.evaluate_normal_section(k, uv, Side::Left, Side::Left, direction)?;
-            Ok(NormalSection { tangent_plane_direction: n.tangent, curvature: n.curvature, normal: n.normal })
+            Ok(NormalSection {
+                tangent_plane_direction: n.tangent,
+                curvature: n.curvature,
+                normal: n.normal,
+            })
         }
     }
 }
 
 /// `SmSurface::DropVectors(uv, TRUE, TRUE, 1, &vector, &uv_vector)` (no override).
 fn surface_drop_vector(k: &Kernel, surface: &Surface, uv: Point2, vector: Vec3) -> Result<Vec2> {
-    drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[vector])?.first().copied().ok_or(SolidError::sm_err(OP_DROP))
+    drop_vectors_at(k, surface, uv, Side::Left, Side::Left, &[vector])?
+        .first()
+        .copied()
+        .ok_or(SolidError::sm_err(OP_DROP))
 }
 
 /// `SM_PI - a` for angles past a right angle: parallel and anti-parallel are alike.
@@ -205,13 +231,24 @@ impl<'s> SurfaceSilhouette<'s> {
     /// # Errors
     ///
     /// Those of [`SurfaceTracer::new`].
-    pub fn new(k: &'s Kernel, surface: &'s Surface, uv_domain: &Extent2d, perspective: bool, eye: Vec3) -> Result<Self> {
+    pub fn new(
+        k: &'s Kernel,
+        surface: &'s Surface,
+        uv_domain: &Extent2d,
+        perspective: bool,
+        eye: Vec3,
+    ) -> Result<Self> {
         let base = SurfaceTracer::new(k, surface, uv_domain)?;
         let mut eye = eye;
         if !perspective {
             eye = eye.unitize_or_z();
         }
-        Ok(Self { kernel: k, base, perspective, eye })
+        Ok(Self {
+            kernel: k,
+            base,
+            perspective,
+            eye,
+        })
     }
 
     /// `m_cpSurface`.
@@ -228,7 +265,12 @@ impl<'s> SurfaceSilhouette<'s> {
     ///
     /// [`SolidError::Unported`] from the surface evaluations; their other failures
     /// answer `true` (upstream returns the failure status as its boolean).
-    pub fn does_point_lie_on_curve(&self, k: &Kernel, uv: &mut Point2, refine: bool) -> Result<bool> {
+    pub fn does_point_lie_on_curve(
+        &self,
+        k: &Kernel,
+        uv: &mut Point2,
+        refine: bool,
+    ) -> Result<bool> {
         let surface = self.surface();
         let normal = match evaluate_normal(k, surface, *uv) {
             Ok(n) => n,
@@ -285,14 +327,36 @@ impl<'s> SurfaceSilhouette<'s> {
     /// # Errors
     ///
     /// Those of [`Curve::global_property_analysis`].
-    pub fn find_solutions_on_boundary_curve(&self, k: &Kernel, boundary: &Curve, interval: &Extent1d) -> Result<SolutionArray<BoundaryCurve>> {
-        let curve_prop = if self.perspective { CurvePropertyType::SilhouettePoint } else { CurvePropertyType::SilhouetteVector };
+    pub fn find_solutions_on_boundary_curve(
+        &self,
+        k: &Kernel,
+        boundary: &Curve,
+        interval: &Extent1d,
+    ) -> Result<SolutionArray<BoundaryCurve>> {
+        let curve_prop = if self.perspective {
+            CurvePropertyType::SilhouettePoint
+        } else {
+            CurvePropertyType::SilhouetteVector
+        };
         let eye = [self.eye];
-        let mut opts = PropertyAnalysisOptions { property_value: None, opt_vectors: &eye, want_comb: false, handle: None };
+        let mut opts = PropertyAnalysisOptions {
+            property_value: None,
+            opt_vectors: &eye,
+            want_comb: false,
+            handle: None,
+        };
         let curve = boundary;
         // the solutions name the curve (its cache tree's owner)
-        opts.handle = Some(BoundaryCurve { natural_interval: Some(curve.natural_interval()) });
-        let analysis = curve.global_property_analysis(k, interval, curve_prop, self.base.approx_tol_3d, &opts)?;
+        opts.handle = Some(BoundaryCurve {
+            natural_interval: Some(curve.natural_interval()),
+        });
+        let analysis = curve.global_property_analysis(
+            k,
+            interval,
+            curve_prop,
+            self.base.approx_tol_3d,
+            &opts,
+        )?;
         Ok(analysis.solutions)
     }
 
@@ -309,7 +373,13 @@ impl<'s> SurfaceSilhouette<'s> {
     /// `SM_ERR` for an eye point on the surface, a normal that cannot be found or a
     /// zero tangent without previous point; those of the evaluations, of
     /// `smsurf_EvaluateGeometric`, `AngleBetween` and `smsurf_DropVectors`.
-    pub fn compute_point_values(&self, k: &Kernel, uv: Point2, pnt: &mut TracePoint, prev: Option<&TracePoint>) -> Result<()> {
+    pub fn compute_point_values(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        pnt: &mut TracePoint,
+        prev: Option<&TracePoint>,
+    ) -> Result<()> {
         let surface = self.surface();
         let ang_tol = self.base.ang_tol_rad;
 
@@ -392,11 +462,20 @@ impl<'s> SurfaceSilhouette<'s> {
                 if gauss_k.abs() > EFF_ZERO_SQRT
                     && prev_gauss_k.abs() > EFF_ZERO_SQRT
                     && gauss_k * prev_gauss_k < 0.0
-                    && ((ang1 < ang2 && prin_k1.abs() < prin_k2.abs()) || (ang1 > ang2 && prin_k1.abs() > prin_k2.abs()))
+                    && ((ang1 < ang2 && prin_k1.abs() < prin_k2.abs())
+                        || (ang1 > ang2 && prin_k1.abs() > prin_k2.abs()))
                 {
                     // Here we need to minimize GAUSS between surface points.
                     let prev_uv = prev.curve_uv[0];
-                    let mut efo = FindSilSingEfo::new(k, surface, prev_uv, uv, true, self.perspective, self.eye);
+                    let mut efo = FindSilSingEfo::new(
+                        k,
+                        surface,
+                        prev_uv,
+                        uv,
+                        true,
+                        self.perspective,
+                        self.eye,
+                    );
                     let ivl = Extent1d::from_min_max(0.0, 1.0);
                     let mut ls = LocalSolve1d::with_interval(ivl, false);
                     match ls.solve_it(&mut efo, 0.5, 1.0e-8) {
@@ -416,8 +495,10 @@ impl<'s> SurfaceSilhouette<'s> {
 
                             // If the angle between the two vectors is very small or
                             // very large then they are parallel.
-                            let angle1 = fold_angle(r2.angle_between(g2.principle_curvature_vector1)?);
-                            let angle2 = fold_angle(r2.angle_between(g2.principle_curvature_vector2)?);
+                            let angle1 =
+                                fold_angle(r2.angle_between(g2.principle_curvature_vector1)?);
+                            let angle2 =
+                                fold_angle(r2.angle_between(g2.principle_curvature_vector2)?);
                             // one curvature vector exactly parallel to the view vector
                             // and the other exactly perpendicular
                             if angle1 < ang_tol / 100.0 || angle2 < ang_tol / 100.0 {
@@ -431,15 +512,26 @@ impl<'s> SurfaceSilhouette<'s> {
                 }
                 // Parabolic point: find where one of the principal directions lines
                 // up with R, by solving for the other one being perpendicular to R.
-                else if gauss_k.abs() < EFF_ZERO_SQRT && ((PI / 2.0 - ang1).abs() < ang_tol * 4.0 || (PI / 2.0 - ang2).abs() < ang_tol * 4.0) {
-                    let curr_dot = if singularity == 1 { r.dot(prin_dir2) } else { r.dot(prin_dir1) };
+                else if gauss_k.abs() < EFF_ZERO_SQRT
+                    && ((PI / 2.0 - ang1).abs() < ang_tol * 4.0
+                        || (PI / 2.0 - ang2).abs() < ang_tol * 4.0)
+                {
+                    let curr_dot = if singularity == 1 {
+                        r.dot(prin_dir2)
+                    } else {
+                        r.dot(prin_dir1)
+                    };
 
                     // Eye vec for previous point could be different, if perspective.
                     let mut r_prev = self.eye;
                     if self.perspective {
                         r_prev = prev.surface[0][0] - self.eye;
                     }
-                    let prev_dot = if singularity == 1 { r_prev.dot(prev_prin_dir2) } else { r_prev.dot(prev_prin_dir1) };
+                    let prev_dot = if singularity == 1 {
+                        r_prev.dot(prev_prin_dir2)
+                    } else {
+                        r_prev.dot(prev_prin_dir1)
+                    };
 
                     if curr_dot.abs() < EFF_ZERO {
                         // Hit the singularity directly - no need to use solver
@@ -454,7 +546,15 @@ impl<'s> SurfaceSilhouette<'s> {
                     // for T with (T==0) the previous uv and (T==1) `uv`, allowing
                     // convergence outside of [0,1].
                     let prev_uv = prev.curve_uv[0];
-                    let mut efo = FindSilSingEfo::new(k, surface, prev_uv, uv, false, self.perspective, self.eye);
+                    let mut efo = FindSilSingEfo::new(
+                        k,
+                        surface,
+                        prev_uv,
+                        uv,
+                        false,
+                        self.perspective,
+                        self.eye,
+                    );
                     let mut ivl = Extent1d::from_min_max(-5.0, 5.0);
                     let mut ls = LocalSolve1d::with_interval(ivl, false);
                     // Guess param: linearly interpolate between PrevDot (at t==0) and
@@ -519,7 +619,9 @@ impl<'s> SurfaceSilhouette<'s> {
             // No previous point. Check for singularity: there would be two
             // solutions, one parallel to the view direction and one perpendicular.
             // Use the one perpendicular. [B100]
-            if (ang1 < ang_tol / 100.0 && prin_k1.abs() < EFF_ZERO_SQRT) || (ang2 < ang_tol / 100.0 && prin_k2.abs() < EFF_ZERO_SQRT) {
+            if (ang1 < ang_tol / 100.0 && prin_k1.abs() < EFF_ZERO_SQRT)
+                || (ang2 < ang_tol / 100.0 && prin_k2.abs() < EFF_ZERO_SQRT)
+            {
                 pnt.point_type = TracePointType::Singularity; // so we don't overwrite this:
                 pnt.curve_3d[1] = if ang1 > ang2 { prin_dir1 } else { prin_dir2 };
             }
@@ -582,7 +684,12 @@ impl<'s> SurfaceSilhouette<'s> {
     ///
     /// `SM_ERR` when no normal can be found at the guess; those of the surface
     /// evaluations and of `smgu_CircleFindSilhouettePoints`.
-    pub fn local_point_solve(&self, k: &Kernel, curr: &TracePoint, guess: Point2) -> Result<Option<Point2>> {
+    pub fn local_point_solve(
+        &self,
+        k: &Kernel,
+        curr: &TracePoint,
+        guess: Point2,
+    ) -> Result<Option<Point2>> {
         const OP: &str = "intersect::surface_silhouette::SurfaceSilhouette::local_point_solve";
         let _ = curr;
         let surface = self.surface();
@@ -675,7 +782,14 @@ impl<'s> SurfaceSilhouette<'s> {
         let circle_normal = tangent_plane_dir.cross(normal);
 
         // Find the closest silhouette point on the normal circle
-        let Some((sil_point1, sil_point2)) = circle_find_silhouette_points_with_kernel(k, center, circle_normal, radius, self.perspective, self.eye)?
+        let Some((sil_point1, sil_point2)) = circle_find_silhouette_points_with_kernel(
+            k,
+            center,
+            circle_normal,
+            radius,
+            self.perspective,
+            self.eye,
+        )?
         else {
             return Ok(None);
         };
@@ -884,7 +998,9 @@ impl<'s> SurfaceSilhouette<'s> {
         let surface_node = solver.branch_node(branch, 0)?;
         let node_id = branch.first().copied().flatten();
         self.patch_may_contain_answers(surface_node.aux_type, || {
-            let (Some(id), NodeData::Surface(SurfaceAux { slot: Some(_), .. })) = (node_id, surface_node.data) else {
+            let (Some(id), NodeData::Surface(SurfaceAux { slot: Some(_), .. })) =
+                (node_id, surface_node.data)
+            else {
                 return Ok(None);
             };
             let pseudo_box = *cache.patch(id)?.pseudo_box();
@@ -916,7 +1032,13 @@ impl<'s> SurfaceTrace<'s> for SurfaceSilhouette<'s> {
         SurfaceSilhouette::compute_point_values(self, k, uv, pnt, prev)
     }
 
-    fn local_point_solve(&self, k: &Kernel, curr: &TracePoint, guess: Point2, next: &mut TracePoint) -> Result<Option<Point2>> {
+    fn local_point_solve(
+        &self,
+        k: &Kernel,
+        curr: &TracePoint,
+        guess: Point2,
+        next: &mut TracePoint,
+    ) -> Result<Option<Point2>> {
         let _ = next;
         SurfaceSilhouette::local_point_solve(self, k, curr, guess)
     }
@@ -982,7 +1104,15 @@ impl<'a> FindSilSingEfo<'a> {
         perspective: bool,
         eye: Point3,
     ) -> Self {
-        Self { kernel: k, surface, uv_start, uv_end, zero_gauss, perspective, eye }
+        Self {
+            kernel: k,
+            surface,
+            uv_start,
+            uv_end,
+            zero_gauss,
+            perspective,
+            eye,
+        }
     }
 
     /// `Evaluate`: `F(t)`, `F'(t)` and whether `|F(t)| < SM_EFF_ZERO_SQ`, written to
@@ -1124,11 +1254,15 @@ mod tests {
         let d = Extent2d::from_bounds(0.0, 0.0, 10.0, 10.0);
         let k = Kernel::default();
         let t = SurfaceSilhouette::new(&k, &s, &d, false, Vec3::new(0.0, 1.0, 0.0)).unwrap();
-        let r = t.local_point_solve(&k, &TracePoint::new(), Vec2::new(12.0, -1.0)).unwrap();
+        let r = t
+            .local_point_solve(&k, &TracePoint::new(), Vec2::new(12.0, -1.0))
+            .unwrap();
         assert_eq!(r, Some(Vec2::new(10.0, 0.0)));
         // off the silhouette: the uv direction vanishes on a plane
         let t = SurfaceSilhouette::new(&k, &s, &d, false, Vec3::new(0.0, 1.0, 1.0)).unwrap();
-        let r = t.local_point_solve(&k, &TracePoint::new(), Vec2::new(1.0, 1.0)).unwrap();
+        let r = t
+            .local_point_solve(&k, &TracePoint::new(), Vec2::new(1.0, 1.0))
+            .unwrap();
         assert_eq!(r, None);
     }
 
@@ -1142,13 +1276,21 @@ mod tests {
         pb.add_vector(Vec3::new(0.0, 0.0, 1.0), None);
         let ps = PseudoBox::new();
         // a normal box around +z has no vector perpendicular to +z
-        assert!(!t.patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(Some((pb, ps)))).unwrap());
+        assert!(!t
+            .patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(Some((pb, ps))))
+            .unwrap());
         // other node kinds and null patches are never culled
-        assert!(t.patch_may_contain_answers(AuxDataType::AuxData, || Ok(Some((pb, ps)))).unwrap());
-        assert!(t.patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(None)).unwrap());
+        assert!(t
+            .patch_may_contain_answers(AuxDataType::AuxData, || Ok(Some((pb, ps))))
+            .unwrap());
+        assert!(t
+            .patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(None))
+            .unwrap());
         let mut pb2 = PolarBox::new();
         pb2.add_vector(Vec3::new(1.0, 0.0, 0.0), None);
-        assert!(t.patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(Some((pb2, ps)))).unwrap());
+        assert!(t
+            .patch_may_contain_answers(AuxDataType::BezierSurface, || Ok(Some((pb2, ps))))
+            .unwrap());
     }
 
     #[test]
@@ -1157,6 +1299,9 @@ mod tests {
         let s = plane();
         let efo = FindSilSingEfo::new(k, &s, Vec2::ZERO, Vec2::new(1.0, 1.0), true, false, Vec3::Z);
         let mut out = FunctionValue::default();
-        assert!(!efo.evaluate_into(k, 0.5, &mut out).err().is_some_and(|e| e.is_unported()));
+        assert!(!efo
+            .evaluate_into(k, 0.5, &mut out)
+            .err()
+            .is_some_and(|e| e.is_unported()));
     }
 }

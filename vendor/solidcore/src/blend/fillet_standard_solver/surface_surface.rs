@@ -120,11 +120,21 @@ impl SurfaceSurfaceFs {
         pseudo: &mut FilletBrep,
         context: &mut impl SurfaceSurfaceContext,
     ) -> Result<()> {
-        let Some(SurfaceSurfaceStart { mut tsect_pnts, domains }) = self.calc_fillet_start(k)? else {
+        let Some(SurfaceSurfaceStart {
+            mut tsect_pnts,
+            domains,
+        }) = self.calc_fillet_start(k)?
+        else {
             return Ok(());
         };
 
-        let fillet_geom = self.base.solver.fillet_geoms.first().copied().ok_or_else(|| invalid("no fillet geometry"))?;
+        let fillet_geom = self
+            .base
+            .solver
+            .fillet_geoms
+            .first()
+            .copied()
+            .ok_or_else(|| invalid("no fillet geometry"))?;
 
         // Create the two rail curves
         let mut faces = [None; 2];
@@ -140,7 +150,10 @@ impl SurfaceSurfaceFs {
         }
 
         // Do the intersection
-        let surfaces = [Surface::from(self.base.surface(0)?.surface.clone()), Surface::from(self.base.surface(1)?.surface.clone())];
+        let surfaces = [
+            Surface::from(self.base.surface(0)?.surface.clone()),
+            Surface::from(self.base.surface(1)?.surface.clone()),
+        ];
         let app_tol = self.base.solver.this_approx_tol_3d();
         let ang_tol = self.base.solver.this_ang_tol_rad();
         crate::blend::fillet_solver::p4::point_intersection_on_surfaces(
@@ -156,18 +169,28 @@ impl SurfaceSurfaceFs {
             ang_tol,
         )?;
 
-        let uv_domain =
-            pseudo.geom(fillet_geom)?.fillet_surface(None)?.ok_or_else(|| SolidError::null_pointer(OP))?.natural_uv_domain_with_nurb(k)?;
+        let uv_domain = pseudo
+            .geom(fillet_geom)?
+            .fillet_surface(None)?
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .natural_uv_domain_with_nurb(k)?;
         let uv_max = uv_domain.max();
         let uv_min = uv_domain.min();
         // 'V' parameter of each rail (iso-curve)
         let v = [uv_domain.min().y, uv_domain.max().y];
 
         for (ii, v) in v.into_iter().enumerate() {
-            let rail = pseudo.geom(fillet_geom)?.rail(ii).ok_or_else(|| invalid("fillet geometry without rail"))?;
-            let prim = eu::primary_edgeuse(pseudo.brep(), rail)?.ok_or_else(|| invalid("rail without primary edge use"))?;
-            let mate = eu::mate(pseudo.brep(), prim)?.ok_or_else(|| invalid("rail edge use without mate"))?;
-            let interval = edge::curve(pseudo.brep(), rail)?.ok_or_else(|| invalid("rail without curve"))?.natural_interval();
+            let rail = pseudo
+                .geom(fillet_geom)?
+                .rail(ii)
+                .ok_or_else(|| invalid("fillet geometry without rail"))?;
+            let prim = eu::primary_edgeuse(pseudo.brep(), rail)?
+                .ok_or_else(|| invalid("rail without primary edge use"))?;
+            let mate = eu::mate(pseudo.brep(), prim)?
+                .ok_or_else(|| invalid("rail edge use without mate"))?;
+            let interval = edge::curve(pseudo.brep(), rail)?
+                .ok_or_else(|| invalid("rail without curve"))?
+                .natural_interval();
             let mut cc = CurveClassification::new(k);
             cc.reset(
                 k,
@@ -180,8 +203,13 @@ impl SurfaceSurfaceFs {
                 },
             )?;
             pseudo.fillet_edge_mut(rail)?.set_curve_class(Some(cc));
-            let face = pseudo.fillet_edge(rail)?.original_face().ok_or_else(|| invalid("rail without original face"))?;
-            pseudo.with_rail_classification(rail, |pseudo, cc| context.classify_rail(k, bases, pseudo, ii, face, cc))?;
+            let face = pseudo
+                .fillet_edge(rail)?
+                .original_face()
+                .ok_or_else(|| invalid("rail without original face"))?;
+            pseudo.with_rail_classification(rail, |pseudo, cc| {
+                context.classify_rail(k, bases, pseudo, ii, face, cc)
+            })?;
 
             let start_uv = Point3::new(uv_min.x, v, 0.0);
             let end_uv = Point3::new(uv_max.x, v, 0.0);
@@ -210,7 +238,11 @@ impl FilletSolverOps for SurfaceSurfaceFs {
     }
 
     /// `SmConstantRadiusFS::SetupOffsetValues` (inherited).
-    fn setup_offset_values(&mut self, tsect: &TsectPnt, offset_dist: Option<&mut f64>) -> Result<()> {
+    fn setup_offset_values(
+        &mut self,
+        tsect: &TsectPnt,
+        offset_dist: Option<&mut f64>,
+    ) -> Result<()> {
         FilletSolverOps::setup_offset_values(&mut self.base, tsect, offset_dist)
     }
 
@@ -220,7 +252,12 @@ impl FilletSolverOps for SurfaceSurfaceFs {
     }
 
     /// `SmSurfaceSurfaceFS::SetupOffsetExtension`.
-    fn setup_offset_extension(&self, k: &Kernel, surface: &Surface, domain: &mut Extent2d) -> Result<()> {
+    fn setup_offset_extension(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        domain: &mut Extent2d,
+    ) -> Result<()> {
         ConstantRadiusOps::setup_offset_extension(self, k, surface, domain)
     }
 
@@ -234,7 +271,15 @@ impl FilletSolverOps for SurfaceSurfaceFs {
         f: &mut [f64],
         jacobian: Option<&mut Matrix>,
     ) -> Result<bool> {
-        FilletSolverOps::load_jacobian(&mut self.base, k, num_equations, num_parameters, load, f, jacobian)
+        FilletSolverOps::load_jacobian(
+            &mut self.base,
+            k,
+            num_equations,
+            num_parameters,
+            load,
+            f,
+            jacobian,
+        )
     }
 
     /// `SmConstantRadiusFS::LoadInitialValues` (inherited) with this class's
@@ -251,7 +296,18 @@ impl FilletSolverOps for SurfaceSurfaceFs {
         periodicities: &mut Vec<bool>,
         guess_t: &mut Vec<f64>,
     ) -> Result<Option<InitialValues>> {
-        SurfaceSurfaceFs::load_initial_values(self, k, brep, do_surf2_calcs, rail_index, surface1, surface1_index, intervals, periodicities, guess_t)
+        SurfaceSurfaceFs::load_initial_values(
+            self,
+            k,
+            brep,
+            do_surf2_calcs,
+            rail_index,
+            surface1,
+            surface1_index,
+            intervals,
+            periodicities,
+            guess_t,
+        )
     }
 
     /// `SmSurfaceSurfaceFS::GetType`.

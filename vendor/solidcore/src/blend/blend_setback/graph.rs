@@ -28,12 +28,15 @@
 //! `m_bUncertified` are [`super::FillStats`]. A probe that asks neither the fill nor its
 //! margin answers feasibility with an empty fill, as the fork's leaves `rFill` empty.
 
-use super::certify::{affine_net, certified_convex, net_surface, sides_on_planes, t_make, AffinePatch};
+use super::certify::{
+    affine_net, certified_convex, net_surface, sides_on_planes, t_make, AffinePatch,
+};
 use super::convexity::{patch_curvatures, sector_conditions, sector_rows, SectorConditions};
 use super::qp::{dual_qp_rows_with_stats, dual_qp_source, QpOutcome, QpStats};
 use super::{
-    affine_solutions, along_line, axpy, bern_elevate, bern_mul, binomial, el, el_mut, el_ref, monomials, over_patch, second, sm_err, smax,
-    tensor_elevate, Face, Fill, FillOrders, FillStats, Hom, Net, Probe, Refusal, Round, Tensor, GW, GX, HOM_ZERO,
+    affine_solutions, along_line, axpy, bern_elevate, bern_mul, binomial, el, el_mut, el_ref,
+    monomials, over_patch, second, sm_err, smax, tensor_elevate, Face, Fill, FillOrders, FillStats,
+    Hom, Net, Probe, Refusal, Round, Tensor, GW, GX, HOM_ZERO,
 };
 use crate::error::{Result, SolidError};
 use crate::geom::vector3d::sqrt;
@@ -50,12 +53,24 @@ pub(super) struct P2 {
 }
 
 /// `sm_SbFillFrom`: the fill's surfaces from its nets.
-pub(super) fn fill_from(nets: &[Net], round: &[usize], face: &[usize], rev: &[bool], degree: usize) -> Result<Fill> {
+pub(super) fn fill_from(
+    nets: &[Net],
+    round: &[usize],
+    face: &[usize],
+    rev: &[bool],
+    degree: usize,
+) -> Result<Fill> {
     let mut patches = Vec::with_capacity(nets.len());
     for net in nets {
         patches.push(net_surface(net)?);
     }
-    Ok(Fill { patches, round: round.to_vec(), face: face.to_vec(), reversed: rev.to_vec(), degree })
+    Ok(Fill {
+        patches,
+        round: round.to_vec(),
+        face: face.to_vec(),
+        reversed: rev.to_vec(),
+        degree,
+    })
 }
 
 /// The solution of the 3 x 3 system `A x = b` by Cramer's rule, `None` where
@@ -76,7 +91,8 @@ pub(super) fn faces_common_point(faces: &[Face]) -> Option<Vec3> {
         }
     }
     let det3 = |m: &[[f64; 3]; 3]| {
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
     };
     let det = det3(&a);
@@ -145,8 +161,15 @@ pub(super) struct GraphInput<'a, 'r> {
 }
 
 /// `sm_SbGraphG1`: the G1 fill (module docs), [`graph_gk`] at orders 1, 1.
-pub(super) fn graph_g1(input: &GraphInput<'_, '_>, stats: &mut FillStats, probe: Option<&mut Probe>) -> core::result::Result<Fill, Refusal> {
-    let g1 = FillOrders { rounds: 1, faces: 1 };
+pub(super) fn graph_g1(
+    input: &GraphInput<'_, '_>,
+    stats: &mut FillStats,
+    probe: Option<&mut Probe>,
+) -> core::result::Result<Fill, Refusal> {
+    let g1 = FillOrders {
+        rounds: 1,
+        faces: 1,
+    };
     graph_gk(input, g1, stats, probe)
 }
 
@@ -165,13 +188,29 @@ pub(super) fn graph_gk(
     stats: &mut FillStats,
     mut probe: Option<&mut Probe>,
 ) -> core::result::Result<Fill, Refusal> {
-    let GraphInput { faces: world_faces, rounds, jets: world_jets, qs, round: cycle_round, face: cycle_face, rev: cycle_rev, tol } = *input;
-    let FillOrders { rounds: order, faces: kf } = orders;
+    let GraphInput {
+        faces: world_faces,
+        rounds,
+        jets: world_jets,
+        qs,
+        round: cycle_round,
+        face: cycle_face,
+        rev: cycle_rev,
+        tol,
+    } = *input;
+    let FillOrders {
+        rounds: order,
+        faces: kf,
+    } = orders;
     if !(1..=2).contains(&order) {
-        return Err(Refusal::invalid("SmBlendSetback: a setback fill is of order 1 (G1) or 2 (G2)"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: a setback fill is of order 1 (G1) or 2 (G2)",
+        ));
     }
     if !(1..=order).contains(&kf) {
-        return Err(Refusal::invalid("SmBlendSetback: a setback fill meets its faces to order 1 or 2, at most its rounds' order"));
+        return Err(Refusal::invalid(
+            "SmBlendSetback: a setback fill meets its faces to order 1 or 2, at most its rounds' order",
+        ));
     }
     // the setback patches' degree across
     let nc = 2 * order + 1;
@@ -180,7 +219,9 @@ pub(super) fn graph_gk(
     // the fill is built and certified about the corner's vertex O, the faces' common point
     // (least squares): its rounding that of the corner's size, not of its place, and a face
     // through O an axis plane exactly where it is one in the world
-    let o = faces_common_point(world_faces).ok_or_else(|| Refusal::invalid("SmBlendSetback: the corner's faces meet in no one point"))?;
+    let o = faces_common_point(world_faces).ok_or_else(|| {
+        Refusal::invalid("SmBlendSetback: the corner's faces meet in no one point")
+    })?;
     let mut jets: Vec<Vec<Vec<Hom>>> = world_jets.to_vec();
     for jr in &mut jets {
         for jk in jr.iter_mut() {
@@ -236,7 +277,11 @@ pub(super) fn graph_gk(
     for m in 0..n {
         let r = el(cycle_round, m)?;
         let q = el(qs, r)?;
-        let sign = if el_ref(rounds, r)?.corner_above { 1.0 } else { -1.0 };
+        let sign = if el_ref(rounds, r)?.corner_above {
+            1.0
+        } else {
+            -1.0
+        };
         let jr = el_ref(&jets, r)?;
         let (j0, j1) = (el_ref(jr, 0)?, el_ref(jr, 1)?);
         let rev = el(cycle_rev, m)?;
@@ -261,7 +306,11 @@ pub(super) fn graph_gk(
         for e in 0..2 {
             let face = el_ref(&faces, face_at(m + e)?)?;
             for c in 0..=end_cols {
-                let col = if e == 0 { c } else { q.checked_sub(c).ok_or_else(sm_err)? };
+                let col = if e == 0 {
+                    c
+                } else {
+                    q.checked_sub(c).ok_or_else(sm_err)?
+                };
                 for k in 0..=order {
                     let w0 = el_ref(&h0, col)?[3];
                     let h = match k {
@@ -271,7 +320,9 @@ pub(super) fn graph_gk(
                     };
                     let off = offset(h, face);
                     if off.abs() > tol * smax(1.0, w0.abs()) {
-                        return Err(Refusal::invalid("SmBlendSetback: a round does not meet its faces at its end"));
+                        return Err(Refusal::invalid(
+                            "SmBlendSetback: a round does not meet its faces at its end",
+                        ));
                     }
                     if c == 0 {
                         snap(h, face);
@@ -284,7 +335,11 @@ pub(super) fn graph_gk(
             let a = el(&h0, col)?;
             let b = el(&h1, col)?;
             let p = Point3::new(a[0] / a[3], a[1] / a[3], a[2] / a[3]);
-            let t = Vec3::new((b[0] - p.x * b[3]) / a[3], (b[1] - p.y * b[3]) / a[3], (b[2] - p.z * b[3]) / a[3]);
+            let t = Vec3::new(
+                (b[0] - p.x * b[3]) / a[3],
+                (b[1] - p.y * b[3]) / a[3],
+                (b[2] - p.z * b[3]) / a[3],
+            );
             *el_mut(if e == 0 { &mut speed0 } else { &mut speed1 }, m)? = t.length();
             let t = t.unitize()?;
             *el_mut(if e == 0 { &mut end0 } else { &mut end1 }, m)? = p;
@@ -307,9 +362,15 @@ pub(super) fn graph_gk(
     for m in 0..n {
         let face = el_ref(&faces, el(cycle_face, m)?)?;
         sum += face.normal;
-        let side = if (el(&mids, m)? - face.point).dot(face.normal) < 0.0 { 1 } else { -1 };
+        let side = if (el(&mids, m)? - face.point).dot(face.normal) < 0.0 {
+            1
+        } else {
+            -1
+        };
         if convex != 0 && side != convex {
-            return Err(Refusal::invalid("SmBlendSetback: a convex G1 fill needs rounds all convex or all concave"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: a convex G1 fill needs rounds all convex or all concave",
+            ));
         }
         convex = side;
     }
@@ -323,7 +384,10 @@ pub(super) fn graph_gk(
     a1 = a1 - e * a1.dot(e);
     let a1 = a1.unitize()?;
     let a2 = e.cross(a1);
-    let in_plane = |v: Vec3| P2 { x: v.dot(a1), y: v.dot(a2) };
+    let in_plane = |v: Vec3| P2 {
+        x: v.dot(a1),
+        y: v.dot(a2),
+    };
 
     // the base points, the domain (their projections), the cross fields and the speeds
     let mut xi = vec![P2::default(); n];
@@ -344,14 +408,18 @@ pub(super) fn graph_gk(
         let b2 = -tb.dot(d);
         let det = a11 * a22 - a12 * a12;
         if !(det.abs() > 1.0e-12) {
-            return Err(Refusal::invalid("SmBlendSetback: two rails on a face run parallel (no corner region between them)"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: two rails on a face run parallel (no corner region between them)",
+            ));
         }
         let s = (b1 * a22 - a12 * b2) / det;
         let t = (a11 * b2 - a12 * b1) / det;
         let x = (pa + ta * s + pb + tb * t) * 0.5;
         let mid_c = (pa + pb) * 0.5;
         if !(s > 0.0) || !(t > 0.0) {
-            return Err(Refusal::invalid("SmBlendSetback: two rounds' rails on a face cross behind their ends (no corner region between them)"));
+            return Err(Refusal::invalid(
+                "SmBlendSetback: two rounds' rails on a face cross behind their ends (no corner region between them)",
+            ));
         }
         // the spring curve on face m: the parabola (Pa, X, Pb), as two cubic halves meeting
         // at its middle B = (Pa + 2 X + Pb) / 4, its tangent there (Pa - Pb) / 2 (sigma_m),
@@ -359,7 +427,10 @@ pub(super) fn graph_gk(
         let base = mid_c + (x - mid_c) * 0.5;
         *el_mut(&mut xi, m)? = in_plane(base);
         let sg = in_plane(pa - pb);
-        *el_mut(&mut sigma, m)? = P2 { x: sg.x * 0.5, y: sg.y * 0.5 };
+        *el_mut(&mut sigma, m)? = P2 {
+            x: sg.x * 0.5,
+            y: sg.y * 0.5,
+        };
         *el_mut(&mut to_x0, m)? = s / el(&speed0, m)?;
         *el_mut(&mut to_x1, mp)? = t / el(&speed1, mp)?;
     }
@@ -367,7 +438,10 @@ pub(super) fn graph_gk(
     let mut centre = P2::default();
     let mut rho = 0.0;
     for p in &xi {
-        centre = P2 { x: centre.x + p.x / nf, y: centre.y + p.y / nf };
+        centre = P2 {
+            x: centre.x + p.x / nf,
+            y: centre.y + p.y / nf,
+        };
     }
     for p in &xi {
         let (dx, dy) = (p.x - centre.x, p.y - centre.y);
@@ -377,7 +451,13 @@ pub(super) fn graph_gk(
         return Err(sm_err().into());
     }
     // the domain scaled: x = (xi - centre) / rho
-    let bs: Vec<P2> = xi.iter().map(|p| P2 { x: (p.x - centre.x) / rho, y: (p.y - centre.y) / rho }).collect();
+    let bs: Vec<P2> = xi
+        .iter()
+        .map(|p| P2 {
+            x: (p.x - centre.x) / rho,
+            y: (p.y - centre.y) / rho,
+        })
+        .collect();
 
     // The degrees: 9 first, then up from the least. Proven unmet at 9 (the QP's
     // certificate), the sector conditions are unmet at every degree, and the search stops.
@@ -447,7 +527,8 @@ pub(super) fn graph_gk(
                     }
                     let s2 = bern_elevate(&bern_mul(&lam2, &s2)?, qv)?;
                     for j in 0..=qv {
-                        *el_mut(el_mut(el_mut(&mut rows, 2)?, j)?, c)? = el(&s0, j)? + 2.0 * el(&s1, j)? + el(&s2, j)?;
+                        *el_mut(el_mut(el_mut(&mut rows, 2)?, j)?, c)? =
+                            el(&s0, j)? + 2.0 * el(&s1, j)? + el(&s2, j)?;
                     }
                 }
             }
@@ -457,7 +538,10 @@ pub(super) fn graph_gk(
             let d0 = el(&sigma, m)?;
             let s1n = el(&sigma, (m + 1) % n)?;
             // `sSigma[(m + 1) % n] * -1.0`: negation, bit for bit the product
-            let d1 = P2 { x: -s1n.x, y: -s1n.y };
+            let d1 = P2 {
+                x: -s1n.x,
+                y: -s1n.y,
+            };
             // (F's projection is linear: its second derivative along d is 0, so row nc - 2
             // = row nc + 2 (d . grad F) / nc there)
             for c in 0..3 {
@@ -469,9 +553,11 @@ pub(super) fn graph_gk(
                 let sde = bern_elevate(&sdp, qv)?;
                 for j in 0..=qv {
                     *el_mut(el_mut(el_mut(&mut rows, nc)?, j)?, c)? = el(&s3, j)?;
-                    *el_mut(el_mut(el_mut(&mut rows, nc - 1)?, j)?, c)? = el(&s3, j)? + el(&sde, j)? / nc as f64;
+                    *el_mut(el_mut(el_mut(&mut rows, nc - 1)?, j)?, c)? =
+                        el(&s3, j)? + el(&sde, j)? / nc as f64;
                     if order >= 2 {
-                        *el_mut(el_mut(el_mut(&mut rows, nc - 2)?, j)?, c)? = el(&s3, j)? + 2.0 * el(&sde, j)? / nc as f64;
+                        *el_mut(el_mut(el_mut(&mut rows, nc - 2)?, j)?, c)? =
+                            el(&s3, j)? + 2.0 * el(&sde, j)? / nc as f64;
                     }
                 }
             }
@@ -492,13 +578,15 @@ pub(super) fn graph_gk(
             for (j, &(a, b)) in mono.iter().enumerate() {
                 let mut s1 = vec![0.0; d + 1];
                 if a >= 1 {
-                    let t = bern_elevate(&bern_mul(&along_line(a - 1, b, &sx, &sy, d - 1)?, &sdx)?, d)?;
+                    let t =
+                        bern_elevate(&bern_mul(&along_line(a - 1, b, &sx, &sy, d - 1)?, &sdx)?, d)?;
                     for i in 0..=d {
                         *el_mut(&mut s1, i)? += a as f64 * el(&t, i)?;
                     }
                 }
                 if b >= 1 {
-                    let t = bern_elevate(&bern_mul(&along_line(a, b - 1, &sx, &sy, d - 1)?, &sdy)?, d)?;
+                    let t =
+                        bern_elevate(&bern_mul(&along_line(a, b - 1, &sx, &sy, d - 1)?, &sdy)?, d)?;
                     for i in 0..=d {
                         *el_mut(&mut s1, i)? += b as f64 * el(&t, i)?;
                     }
@@ -514,13 +602,17 @@ pub(super) fn graph_gk(
                     // v): a (a - 1) x^(a-2) y^b dx^2 + 2 a b x^(a-1) y^(b-1) dx dy
                     // + b (b - 1) x^a y^(b-2) dy^2, of degree d
                     let mut s2 = vec![0.0; d + 1];
-                    let mut add = |ta: usize, tb: usize, f: f64, p: &[f64], q: &[f64]| -> Result<()> {
-                        let t = bern_elevate(&bern_mul(&along_line(ta, tb, &sx, &sy, d - 2)?, &bern_mul(p, q)?)?, d)?;
-                        for i in 0..=d {
-                            *el_mut(&mut s2, i)? += f * el(&t, i)?;
-                        }
-                        Ok(())
-                    };
+                    let mut add =
+                        |ta: usize, tb: usize, f: f64, p: &[f64], q: &[f64]| -> Result<()> {
+                            let t = bern_elevate(
+                                &bern_mul(&along_line(ta, tb, &sx, &sy, d - 2)?, &bern_mul(p, q)?)?,
+                                d,
+                            )?;
+                            for i in 0..=d {
+                                *el_mut(&mut s2, i)? += f * el(&t, i)?;
+                            }
+                            Ok(())
+                        };
                     if a >= 2 {
                         add(a - 2, b, (a * (a - 1)) as f64, &sdx, &sdx)?;
                     }
@@ -533,7 +625,9 @@ pub(super) fn graph_gk(
                     let v2 = bern_elevate(&s2, qv)?;
                     let mut z1j = vec![0.0; qv + 1];
                     for i in 0..=qv {
-                        *el_mut(&mut z1j, i)? = el(&v0, i)? + 2.0 * el(&v1, i)? / nc as f64 + el(&v2, i)? / (nc * (nc - 1)) as f64;
+                        *el_mut(&mut z1j, i)? = el(&v0, i)?
+                            + 2.0 * el(&v1, i)? / nc as f64
+                            + el(&v2, i)? / (nc * (nc - 1)) as f64;
                     }
                     *el_mut(&mut z1, j)? = z1j;
                 }
@@ -569,10 +663,24 @@ pub(super) fn graph_gk(
             let bq = el(&bs, q)?;
             let bnext = el(&bs, (q + 1) % n)?;
             let bprev = el(&bs, (q + n - 1) % n)?;
-            let mq = P2 { x: (bq.x + bnext.x) * 0.5, y: (bq.y + bnext.y) * 0.5 };
-            let mp = P2 { x: (bq.x + bprev.x) * 0.5, y: (bq.y + bprev.y) * 0.5 };
-            let sx = Tensor { p: 1, q: 1, c: vec![0.0, mp.x, mq.x, bq.x] };
-            let sy = Tensor { p: 1, q: 1, c: vec![0.0, mp.y, mq.y, bq.y] };
+            let mq = P2 {
+                x: (bq.x + bnext.x) * 0.5,
+                y: (bq.y + bnext.y) * 0.5,
+            };
+            let mp = P2 {
+                x: (bq.x + bprev.x) * 0.5,
+                y: (bq.y + bprev.y) * 0.5,
+            };
+            let sx = Tensor {
+                p: 1,
+                q: 1,
+                c: vec![0.0, mp.x, mq.x, bq.x],
+            };
+            let sy = Tensor {
+                p: 1,
+                q: 1,
+                c: vec![0.0, mp.y, mq.y, bq.y],
+            };
             let patch = el_mut(&mut patches, n + q)?;
             patch.base.p = d;
             patch.base.q = d;
@@ -582,7 +690,12 @@ pub(super) fn graph_gk(
             for (i, pt) in patch.base.pts.iter_mut().enumerate() {
                 let xi1 = centre.x + rho * el(&sxd.c, i)?;
                 let xi2 = centre.y + rho * el(&syd.c, i)?;
-                *pt = [xi1 * a1.x + xi2 * a2.x, xi1 * a1.y + xi2 * a2.y, xi1 * a1.z + xi2 * a2.z, 1.0];
+                *pt = [
+                    xi1 * a1.x + xi2 * a2.x,
+                    xi1 * a1.y + xi2 * a2.y,
+                    xi1 * a1.z + xi2 * a2.z,
+                    1.0,
+                ];
             }
             for (j, &(a, b)) in mono.iter().enumerate() {
                 patch.index.push(j);
@@ -606,7 +719,8 @@ pub(super) fn graph_gk(
                         let nrm = face.normal;
                         let mut row = vec![0.0; unknowns];
                         for (k, &ix) in patch.index.iter().enumerate() {
-                            *el_mut(&mut row, ix)? += el(&el_ref(&patch.z, k)?.c, idx)? * nrm.dot(e);
+                            *el_mut(&mut row, ix)? +=
+                                el(&el_ref(&patch.z, k)?.c, idx)? * nrm.dot(e);
                         }
                         aeq.extend_from_slice(&row);
                         beq.push(-offset(&h, face));
@@ -618,7 +732,9 @@ pub(super) fn graph_gk(
         for &x in &beq {
             size = smax(size, x.abs());
         }
-        let Some(affine) = affine_solutions(aeq, beq.clone(), beq.len(), unknowns, 1.0e-9 * (1.0 + size))? else {
+        let Some(affine) =
+            affine_solutions(aeq, beq.clone(), beq.len(), unknowns, 1.0e-9 * (1.0 + size))?
+        else {
             continue;
         };
         if affine.z.is_empty() {
@@ -725,7 +841,9 @@ pub(super) fn graph_gk(
         // each patch's curvature determinants, affine in y, and the side its normal faces
         // (o of one sign, certified, or the fill folds)
         let Ok(curvatures) = patch_curvatures(&patches, e, GRAPH_DEPTH)? else {
-            return Err(Refusal::sm_err("SmBlendSetback: the fill folds (a patch's normal turns across the corner's axis)"));
+            return Err(Refusal::sm_err(
+                "SmBlendSetback: the fill folds (a patch's normal turns across the corner's axis)",
+            ));
         };
         // the energy as a quadratic programme: G = 2 B'B (a least nudge where it leaves a
         // direction free: the energy only chooses), g = 2 B'c
@@ -758,8 +876,14 @@ pub(super) fn graph_gk(
             let bq = el(&bs, q)?;
             let bprev = el(&bs, (q + n - 1) % n)?;
             let bnext = el(&bs, (q + 1) % n)?;
-            let ds = P2 { x: (bq.x - bprev.x) * 0.5, y: (bq.y - bprev.y) * 0.5 };
-            let dt = P2 { x: (bq.x - bnext.x) * 0.5, y: (bq.y - bnext.y) * 0.5 };
+            let ds = P2 {
+                x: (bq.x - bprev.x) * 0.5,
+                y: (bq.y - bprev.y) * 0.5,
+            };
+            let dt = P2 {
+                x: (bq.x - bnext.x) * 0.5,
+                y: (bq.y - bnext.y) * 0.5,
+            };
             let det = ds.x * dt.y - ds.y * dt.x;
             if !(det.abs() > 0.0) {
                 return Err(sm_err().into());
@@ -779,7 +903,8 @@ pub(super) fn graph_gk(
 
         // the sector conditions on every piece's coefficient matrices, in t: C t >= b
         if let Some(pr) = probe.as_deref_mut().filter(|p| !p.fill && p.margin) {
-            let SectorConditions { c: cm, b: bv } = sector_conditions(&patches, &curvatures, &kernel, &yp, &zn, free)?;
+            let SectorConditions { c: cm, b: bv } =
+                sector_conditions(&patches, &curvatures, &kernel, &yp, &zn, free)?;
             stats.solves += 1;
             // the least tau with C t + tau >= b (tau >= -1): min tau + eps (|t|^2 + tau^2)
             let ln = free + 1;
@@ -803,7 +928,17 @@ pub(super) fn graph_gk(
             }
             bvm.push(-1.0);
             let mut work = QpStats::default();
-            let outcome = dual_qp_rows_with_stats(&gmm, &gvm, &cmm, &bvm, ln, lm + 1, 1.0e-13, false, &mut work);
+            let outcome = dual_qp_rows_with_stats(
+                &gmm,
+                &gvm,
+                &cmm,
+                &bvm,
+                ln,
+                lm + 1,
+                1.0e-13,
+                false,
+                &mut work,
+            );
             stats.record_qp_work(work);
             return match outcome? {
                 QpOutcome::Solved(tm) => {
@@ -811,9 +946,11 @@ pub(super) fn graph_gk(
                     Ok(Fill::default())
                 }
                 // SER(eM)
-                QpOutcome::NotDefinite => {
-                    Err(SolidError::invalid_input("blend::blend_setback::graph_g1", "the margin's programme is not positive definite").into())
-                }
+                QpOutcome::NotDefinite => Err(SolidError::invalid_input(
+                    "blend::blend_setback::graph_g1",
+                    "the margin's programme is not positive definite",
+                )
+                .into()),
                 QpOutcome::Infeasible { .. } => Err(sm_err().into()),
             };
         }
@@ -850,7 +987,13 @@ pub(super) fn graph_gk(
     }
     if !top.is_empty() {
         to_world(&mut top)?;
-        return Ok(fill_from(&top, cycle_round, cycle_face, cycle_rev, top_degree)?);
+        return Ok(fill_from(
+            &top,
+            cycle_round,
+            cycle_face,
+            cycle_rev,
+            top_degree,
+        )?);
     }
     stats.uncertified = true;
     Err(Refusal::sm_err(if order == 1 {

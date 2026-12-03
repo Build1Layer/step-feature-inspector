@@ -42,7 +42,8 @@ pub struct ManifoldNotificationKeys<'a> {
 
 impl core::fmt::Debug for ManifoldNotificationKeys<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ManifoldNotificationKeys").finish_non_exhaustive()
+        f.debug_struct("ManifoldNotificationKeys")
+            .finish_non_exhaustive()
     }
 }
 
@@ -55,7 +56,9 @@ pub(super) enum NotificationKeys<'a> {
 impl NotificationKeys<'_> {
     pub(super) fn object(self, other: bool, entity: EntityRef) -> ObjectRef {
         match self {
-            Self::Namespace(namespace) => super::kernel_adapter::notification_key(namespace, other, entity),
+            Self::Namespace(namespace) => {
+                super::kernel_adapter::notification_key(namespace, other, entity)
+            }
             Self::Caller(keys) => (if other { keys.other } else { keys.primary })(entity),
         }
     }
@@ -68,10 +71,22 @@ impl NotificationKeys<'_> {
         }
     }
 
-    pub(super) fn curve(self, other: bool, edge: EdgeId, type_code: i64) -> crate::Result<ObjectRef> {
+    pub(super) fn curve(
+        self,
+        other: bool,
+        edge: EdgeId,
+        type_code: i64,
+    ) -> crate::Result<ObjectRef> {
         match self {
-            Self::Namespace(_) => Ok(ObjectRef { type_code, ..self.object(other, EntityRef::Edge(edge)) }),
-            Self::Caller(keys) => (if other { keys.other_curve } else { keys.primary_curve })(edge, type_code),
+            Self::Namespace(_) => Ok(ObjectRef {
+                type_code,
+                ..self.object(other, EntityRef::Edge(edge))
+            }),
+            Self::Caller(keys) => (if other {
+                keys.other_curve
+            } else {
+                keys.primary_curve
+            })(edge, type_code),
         }
     }
 }

@@ -24,11 +24,25 @@ impl FilletLaw {
     /// `degree`; those of the Greville abscissae and the curve's construction.
     pub fn of_radii(degree: usize, knots: &[f64], radii: &[f64], reversed: bool) -> Result<Self> {
         let (nk, nr) = (knots.len(), radii.len());
-        if degree == 0 || nr <= degree || degree.checked_add(nr).and_then(|m| m.checked_add(1)) != Some(nk) {
-            return Err(SolidError::invalid_input(OP, "a law has degree + 1 to n control radii and n + degree + 1 knots"));
+        if degree == 0
+            || nr <= degree
+            || degree.checked_add(nr).and_then(|m| m.checked_add(1)) != Some(nk)
+        {
+            return Err(SolidError::invalid_input(
+                OP,
+                "a law has degree + 1 to n control radii and n + degree + 1 knots",
+            ));
         }
-        let kv: Vec<f64> = if reversed { knots.iter().rev().map(|&u| 1.0 - u).collect() } else { knots.to_vec() };
-        let rs: Vec<f64> = if reversed { radii.iter().rev().copied().collect() } else { radii.to_vec() };
+        let kv: Vec<f64> = if reversed {
+            knots.iter().rev().map(|&u| 1.0 - u).collect()
+        } else {
+            knots.to_vec()
+        };
+        let rs: Vec<f64> = if reversed {
+            radii.iter().rev().copied().collect()
+        } else {
+            radii.to_vec()
+        };
         let mut cps = Vec::new();
         for (i, &r) in rs.iter().enumerate() {
             cps.push(Vec3::new(r, greville_abscissa(&kv, degree, i)?, 0.0));
@@ -55,7 +69,10 @@ impl FilletLaw {
             trim: None,
         };
         let law_curve = BSplineCurve::create_canonical(&data)?;
-        Ok(FilletLaw::new(FilletLawKind::BSpline { law_curve, extended_law: None }))
+        Ok(FilletLaw::new(FilletLawKind::BSpline {
+            law_curve,
+            extended_law: None,
+        }))
     }
 }
 
@@ -70,18 +87,31 @@ mod tests {
     fn a_law_of_radii_runs_along_its_curve() {
         let law = FilletLaw::of_radii(1, &[0.0, 0.0, 1.0, 1.0], &[1.0, 2.0], false).unwrap();
         let c = law.law_curve().unwrap();
-        let (lo, hi) = (c.evaluate(0.0, 0, false, false).unwrap(), c.evaluate(1.0, 0, false, false).unwrap());
+        let (lo, hi) = (
+            c.evaluate(0.0, 0, false, false).unwrap(),
+            c.evaluate(1.0, 0, false, false).unwrap(),
+        );
         assert_eq!((lo[0].x, hi[0].x), (1.0, 2.0));
         assert_eq!((lo[0].y, hi[0].y), (0.0, 1.0));
         let back = FilletLaw::of_radii(1, &[0.0, 0.0, 1.0, 1.0], &[1.0, 2.0], true).unwrap();
-        assert_eq!(back.law_curve().unwrap().evaluate(0.0, 0, false, false).unwrap()[0].x, 2.0);
+        assert_eq!(
+            back.law_curve()
+                .unwrap()
+                .evaluate(0.0, 0, false, false)
+                .unwrap()[0]
+                .x,
+            2.0
+        );
 
         let edge = Extent1d::from_raw(0.0, 10.0);
-        let bent = FilletLaw::of_radii(1, &[0.0, 0.0, 0.25, 1.0, 1.0], &[1.0, 2.0, 1.0], false).unwrap();
+        let bent =
+            FilletLaw::of_radii(1, &[0.0, 0.0, 0.25, 1.0, 1.0], &[1.0, 2.0, 1.0], false).unwrap();
         assert_eq!(bent.corner_parameters(&edge, false).unwrap(), vec![2.5]);
-        let bent = FilletLaw::of_radii(1, &[0.0, 0.0, 0.25, 1.0, 1.0], &[1.0, 2.0, 1.0], true).unwrap();
+        let bent =
+            FilletLaw::of_radii(1, &[0.0, 0.0, 0.25, 1.0, 1.0], &[1.0, 2.0, 1.0], true).unwrap();
         assert_eq!(bent.corner_parameters(&edge, false).unwrap(), vec![7.5]);
-        let straight = FilletLaw::of_radii(1, &[0.0, 0.0, 0.5, 1.0, 1.0], &[1.0, 1.5, 2.0], false).unwrap();
+        let straight =
+            FilletLaw::of_radii(1, &[0.0, 0.0, 0.5, 1.0, 1.0], &[1.0, 1.5, 2.0], false).unwrap();
         assert!(straight.corner_parameters(&edge, false).unwrap().is_empty());
         assert!(FilletLaw::of_radii(1, &[0.0, 0.0, 1.0], &[1.0, 2.0], false).is_err());
     }

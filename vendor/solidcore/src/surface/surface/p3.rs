@@ -51,7 +51,7 @@
 //!   the deletion: every caller receives the face.
 //! - **A folded continuation is not covered** (opt-in
 //!   `Kernel::fixes.cover_refuses_folded_continuation`, WR-407; off by default, which
-//!   merges as upstream does). upstream fork change, tangency-labs/smlib 1b6f5fa (`SmSurface::CoverCoincidentSurface`, before its
+//!   merges as upstream does). SolidCraft change, tangency-labs/smlib 1b6f5fa (`SmSurface::CoverCoincidentSurface`, before its
 //!   `AdjustSTEPUVDomain`): when a B-spline-based surface would be extended past its
 //!   natural domain, its normal may neither vanish nor turn back between neighbouring
 //!   samples of a 21 x 21 grid over the domain the merge uses; otherwise the cover fails
@@ -72,22 +72,27 @@ use crate::geom::extent1d::{Extent1d, ExtentNd};
 use crate::geom::extent2d::{Extent2d, SS_NONE, SS_UMAX, SS_UMIN, SS_VMAX, SS_VMIN};
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::SolverOperation;
-use crate::geom::local_solve_nd::{BoundaryHandler, EvalNFunctions, LocalSolveNd, TerminationReason};
+use crate::geom::local_solve_nd::{
+    BoundaryHandler, EvalNFunctions, LocalSolveNd, TerminationReason,
+};
 use crate::geom::matrix::Matrix;
 use crate::geom::object::ObjectRef;
 use crate::geom::solution_array::SolutionObject;
 use crate::geom::tol::{approx_tol3d, approx_tol_3d, SmallTopoType};
 use crate::geom::vector3d::sqrt as sm_sqrt;
 use crate::kernel::Kernel;
-use crate::math::{max2, max3, rad_to_deg, Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT};
+use crate::math::{
+    max2, max3, rad_to_deg, Point2, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT,
+};
 use crate::nurbs::b_spline_surface::LocationType;
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::surface::plane::Plane;
 
 use super::p1::{
-    crossed_seam_or_pole, evaluate_1st_derivatives, evaluate_2nd_derivatives, evaluate_normal_section as smsurf_evaluate_normal_section,
-    FindPsNormalEnfo, SsNormalizeEnfo, SspIntersectEnfo, SssIntersectEnfo, SurfaceSolveContext, MAX_STEP_RATIO,
+    crossed_seam_or_pole, evaluate_1st_derivatives, evaluate_2nd_derivatives,
+    evaluate_normal_section as smsurf_evaluate_normal_section, FindPsNormalEnfo, SsNormalizeEnfo,
+    SspIntersectEnfo, SssIntersectEnfo, SurfaceSolveContext, MAX_STEP_RATIO,
 };
 use super::p2::evaluate_geometric as smsurf_evaluate_geometric;
 use super::p2::{GeometricProperties, SurfaceEvaluate};
@@ -131,7 +136,11 @@ const fn side(from_left: bool) -> Side {
 /// zone tolerance of the face is then used whether or not the handle is set. Otherwise
 /// a surface with a face uses the tolerance its B-rep cached on it
 /// ([`Surface::owner_zone_tol_3d`]).
-fn surface_approx_tol_3d(k: &Kernel, surface: &Surface, face_tolerance: Option<f64>) -> Result<f64> {
+fn surface_approx_tol_3d(
+    k: &Kernel,
+    surface: &Surface,
+    face_tolerance: Option<f64>,
+) -> Result<f64> {
     if let Some(zone) = face_tolerance {
         // SmApproxTol3d(.5 * GetZoneTol3d(pSurf)), the face's stored zone tolerance
         return Ok(approx_tol3d(k, 0.5 * zone));
@@ -172,7 +181,10 @@ pub(crate) fn out_of_bounds_enabled(surface: &Surface) -> Option<bool> {
         SurfaceKind::Torus(s) => Some(s.base().is_out_of_bounds_enabled()),
         SurfaceKind::SurfOfRevolution(s) => Some(s.is_out_of_bounds_enabled()),
         SurfaceKind::SurfOfExtrusion(s) => Some(s.is_out_of_bounds_enabled()),
-        SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => None,
+        SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::SrfInVolume(_) => None,
     }
 }
 
@@ -194,7 +206,10 @@ pub(crate) fn set_out_of_bounds_enabled(surface: &mut Surface, enabled: bool) {
         SurfaceKind::Torus(s) => *s.base.base_mut().out_of_bounds_enabled_mut() = enabled,
         SurfaceKind::SurfOfRevolution(s) => *s.base_mut().out_of_bounds_enabled_mut() = enabled,
         SurfaceKind::SurfOfExtrusion(s) => *s.base_mut().out_of_bounds_enabled_mut() = enabled,
-        SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_) => {}
+        SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::SrfInVolume(_) => {}
     }
 }
 
@@ -220,7 +235,13 @@ fn out_of_bounds_copy(surface: &Surface) -> Result<Option<Surface>> {
 /// The 3x3 evaluation matrix of `Evaluate(uv, 2, 2, .., TRUE, ..)`: entry `[i][j]` is the
 /// derivative `i` times in `u` and `j` times in `v`; the entries of the lower half (not
 /// computed) are undefined.
-fn evaluate_pvv<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv: Point2, u_side: Side, v_side: Side) -> Result<[[Vec3; 3]; 3]> {
+fn evaluate_pvv<S: SurfaceEvaluate + ?Sized>(
+    k: &Kernel,
+    surface: &S,
+    uv: Point2,
+    u_side: Side,
+    v_side: Side,
+) -> Result<[[Vec3; 3]; 3]> {
     let m = surface.evaluate(
         k,
         uv,
@@ -242,7 +263,10 @@ fn evaluate_pvv<S: SurfaceEvaluate + ?Sized>(k: &Kernel, surface: &S, uv: Point2
         }
     }
     if m.len() < 3 {
-        return Err(SolidError::invalid_input(OP_PVV, "evaluation result too short"));
+        return Err(SolidError::invalid_input(
+            OP_PVV,
+            "evaluation result too short",
+        ));
     }
     Ok(pvv)
 }
@@ -325,7 +349,10 @@ fn domain_intervals(domains: &[&Extent2d], extra: Option<Extent1d>) -> ExtentNd 
     let mut intervals = ExtentNd::new(domains.len() * 2 + usize::from(extra.is_some()));
     let mut at = 0;
     for domain in domains {
-        for ivl in [Extent1d::from_min_max(domain.min().x, domain.max().x), Extent1d::from_min_max(domain.min().y, domain.max().y)] {
+        for ivl in [
+            Extent1d::from_min_max(domain.min().x, domain.max().x),
+            Extent1d::from_min_max(domain.min().y, domain.max().y),
+        ] {
             if let Some(slot) = intervals.get_mut(at) {
                 *slot = ivl;
             }
@@ -342,7 +369,9 @@ fn domain_intervals(domains: &[&Extent2d], extra: Option<Extent1d>) -> ExtentNd 
 
 /// Entry `i` of a solution vector.
 fn nth(v: &[f64], i: usize, op: &'static str) -> Result<f64> {
-    v.get(i).copied().ok_or_else(|| SolidError::invalid_input(op, "solution vector too short"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(op, "solution vector too short"))
 }
 
 /// The parameter pair at entries `i` and `i + 1` of a solution vector.
@@ -476,7 +505,11 @@ pub fn evaluate_normal_section_of<S: SurfaceEvaluate + ?Sized>(
     // get output TangentPlaneDirection and Curvature
     pvv[2][2] = surface_normal;
     let section = smsurf_evaluate_normal_section(&mut pvv, direction)?;
-    Ok(SurfaceNormalSection { tangent: section.0, curvature: section.1, normal: surface_normal })
+    Ok(SurfaceNormalSection {
+        tangent: section.0,
+        curvature: section.1,
+        normal: surface_normal,
+    })
 }
 
 impl Surface {
@@ -486,7 +519,13 @@ impl Surface {
     /// # Errors
     ///
     /// Those of the evaluations and of `smsurf_EvaluateGeometric`.
-    pub fn evaluate_geometric(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side) -> Result<GeometricProperties> {
+    pub fn evaluate_geometric(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<GeometricProperties> {
         evaluate_geometric_of(k, self, uv, u_side, v_side)
     }
 
@@ -497,7 +536,14 @@ impl Surface {
     ///
     /// Those of the evaluations, the zero-length-vector status for a vanishing normal and those of
     /// `smsurf_EvaluateNormalSection`.
-    pub fn evaluate_normal_section(&self, k: &Kernel, uv: Point2, u_side: Side, v_side: Side, direction: Vec3) -> Result<SurfaceNormalSection> {
+    pub fn evaluate_normal_section(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        u_side: Side,
+        v_side: Side,
+        direction: Vec3,
+    ) -> Result<SurfaceNormalSection> {
         evaluate_normal_section_of(k, self, uv, u_side, v_side, direction)
     }
 
@@ -510,7 +556,12 @@ impl Surface {
     ///
     /// [`SolidError::Unported`]: the tolerance of an owned surface (`topology.face_p2`);
     /// those of the evaluations.
-    pub fn get_singularities(&self, k: &Kernel, want_pole_points: bool, want_pole_normals: bool) -> Result<Singularities> {
+    pub fn get_singularities(
+        &self,
+        k: &Kernel,
+        want_pole_points: bool,
+        want_pole_normals: bool,
+    ) -> Result<Singularities> {
         self.get_singularities_at(k, None, want_pole_points, want_pole_normals)
     }
 
@@ -599,7 +650,11 @@ impl Surface {
                 } else {
                     ivl.evaluate(jj as f64 / (SMP_CNT - 1) as f64)
                 };
-                let uv = if vary_is_v { Point2::new(const_uv, param) } else { Point2::new(param, const_uv) };
+                let uv = if vary_is_v {
+                    Point2::new(const_uv, param)
+                } else {
+                    Point2::new(param, const_uv)
+                };
 
                 // evaluate this surface point - the 1st derivative needing checking is
                 // in p1stDir (with the opt-in fix a boundary that cannot be evaluated is
@@ -609,7 +664,12 @@ impl Surface {
                     uv,
                     1,
                     1,
-                    EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: true, non_zero_tangents: false },
+                    EvaluateFlags {
+                        u_side: Side::Left,
+                        v_side: Side::Left,
+                        only_upper_half: true,
+                        non_zero_tangents: false,
+                    },
                 ))?;
                 if evaluated.is_none() && k.fixes.query_statuses_pass_on {
                     singular = false;
@@ -703,7 +763,9 @@ impl Surface {
             ];
             for (slot, (flag, uv, u_left, v_left)) in normals.iter_mut().zip(sides) {
                 if is_pole(flag) {
-                    if let Some(n) = ignored(self.evaluate_normal(k, uv, side(u_left), side(v_left)))? {
+                    if let Some(n) =
+                        ignored(self.evaluate_normal(k, uv, side(u_left), side(v_left)))?
+                    {
                         *slot = n;
                     }
                 }
@@ -713,7 +775,12 @@ impl Surface {
             None
         };
 
-        Ok(Singularities { singular: singularities, approx_singular: approx_singularities, pole_points, pole_normals })
+        Ok(Singularities {
+            singular: singularities,
+            approx_singular: approx_singularities,
+            pole_points,
+            pole_normals,
+        })
     }
 
     /// The tight axis-aligned box of the surface over `uv_domain`
@@ -727,7 +794,11 @@ impl Surface {
     ///
     /// Those of the boundary iso curves and their boxes; [`SolidError::Unported`] from
     /// the solves and evaluations.
-    pub fn calculate_tight_bounding_box(&self, k: &Kernel, uv_domain: &Extent2d) -> Result<Extent3d> {
+    pub fn calculate_tight_bounding_box(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+    ) -> Result<Extent3d> {
         use crate::geom::global_solver::SolutionRequested;
         use crate::nurbs::b_spline_surface::SurfParamType;
 
@@ -737,9 +808,17 @@ impl Surface {
         let pass = k.fixes.query_statuses_pass_on;
 
         // Special case for 2x2 B-Spline surfaces (SM_CAST_NONNULL_PTR(SmBSplineSurface)):
-        let bspline_based =
-            !matches!(self.kind(), SurfaceKind::OffsetSurface(_) | SurfaceKind::CurveBounded(_) | SurfaceKind::Step(_) | SurfaceKind::SrfInVolume(_));
-        if bspline_based && self.number_control_points(k, SurfParamType::U) < 3 && self.number_control_points(k, SurfParamType::V) < 3 {
+        let bspline_based = !matches!(
+            self.kind(),
+            SurfaceKind::OffsetSurface(_)
+                | SurfaceKind::CurveBounded(_)
+                | SurfaceKind::Step(_)
+                | SurfaceKind::SrfInVolume(_)
+        );
+        if bspline_based
+            && self.number_control_points(k, SurfParamType::U) < 3
+            && self.number_control_points(k, SurfParamType::V) < 3
+        {
             // This works even if the domain is different from the natural domain
             // (statuses ignored: a failed evaluation keeps the last point):
             let mut pt = Vec3::UNDEF;
@@ -749,7 +828,9 @@ impl Surface {
                 (uv_domain.min().x, uv_domain.max().y),
                 (uv_domain.max().x, uv_domain.max().y),
             ] {
-                if let Some(p) = ignored_or_pass_on(self.evaluate_point(k, Point2::new(u, v)), pass)? {
+                if let Some(p) =
+                    ignored_or_pass_on(self.evaluate_point(k, Point2::new(u, v)), pass)?
+                {
                     pt = p;
                 }
                 tight_box.add_point(pt);
@@ -796,9 +877,14 @@ impl Surface {
         }
 
         // Now do the boundaries.  [B203]
-        for (param, ivl) in [(SurfParamType::U, uv_domain.u_interval()), (SurfParamType::V, uv_domain.v_interval())] {
+        for (param, ivl) in [
+            (SurfParamType::U, uv_domain.u_interval()),
+            (SurfParamType::V, uv_domain.v_interval()),
+        ] {
             for iso in [ivl.min(), ivl.max()] {
-                let curve = self.create_iso_parametric_curve(k, param, iso, 0.0, Some(uv_domain), false)?.curve;
+                let curve = self
+                    .create_iso_parametric_curve(k, param, iso, 0.0, Some(uv_domain), false)?
+                    .curve;
                 let crv_box = curve.calculate_tight_bounding_box(k, &curve.natural_interval())?;
                 tight_box = tight_box.union(&crv_box);
             }
@@ -831,7 +917,14 @@ impl Surface {
         if saved.is_some() {
             set_out_of_bounds_enabled(self, true);
         }
-        let result = self.cover_coincident_surface_inner::<NoObject>(k, other, tol, other_domain, None, true);
+        let result = self.cover_coincident_surface_inner::<NoObject>(
+            k,
+            other,
+            tol,
+            other_domain,
+            None,
+            true,
+        );
         if let Some(saved) = saved {
             set_out_of_bounds_enabled(self, saved);
         }
@@ -868,7 +961,14 @@ impl Surface {
         if saved.is_some() {
             set_out_of_bounds_enabled(self, true);
         }
-        let result = self.cover_coincident_surface_inner(k, other, tol, other_domain, Some(context), across_wrapped_seams);
+        let result = self.cover_coincident_surface_inner(
+            k,
+            other,
+            tol,
+            other_domain,
+            Some(context),
+            across_wrapped_seams,
+        );
         if let Some(saved) = saved {
             set_out_of_bounds_enabled(self, saved);
         }
@@ -890,7 +990,12 @@ impl Surface {
         // tangency-labs/smlib 21dcf69)
         let pass = k.fixes.query_statuses_pass_on;
         // init outputs
-        let failure = CoverCoincident { success: false, max_dist: BIG_DOUBLE, covered_step_domain: None, remove_uv_trim_curves_of: None };
+        let failure = CoverCoincident {
+            success: false,
+            max_dist: BIG_DOUBLE,
+            covered_step_domain: None,
+            remove_uv_trim_curves_of: None,
+        };
 
         // We're going to have to expand ourselves right away.
         let mut big_domain = self.max_analytic_domain(k)?;
@@ -940,7 +1045,17 @@ impl Surface {
         if let Some(p) = ignored_or_pass_on(other.evaluate_point(k, uv_other), pass)? {
             pt = p;
         }
-        if ignored(step_inversion_in(self, k, &big_domain, pt, tol, None, &mut context))?.is_none() {
+        if ignored(step_inversion_in(
+            self,
+            k,
+            &big_domain,
+            pt,
+            tol,
+            None,
+            &mut context,
+        ))?
+        .is_none()
+        {
             return Ok(failure);
         }
 
@@ -952,11 +1067,29 @@ impl Surface {
                     pt = p;
                 }
 
-                let Some((mut uv_this, location)) = ignored(step_inversion_in(self, k, &big_domain, pt, tol, None, &mut context))? else {
+                let Some((mut uv_this, location)) = ignored(step_inversion_in(
+                    self,
+                    k,
+                    &big_domain,
+                    pt,
+                    tol,
+                    None,
+                    &mut context,
+                ))?
+                else {
                     return Ok(failure);
                 };
 
-                match ignored(check_seam_drop(k, self, uv_this, &big_domain, other, uv_other, &other_dom, location))? {
+                match ignored(check_seam_drop(
+                    k,
+                    self,
+                    uv_this,
+                    &big_domain,
+                    other,
+                    uv_other,
+                    &other_dom,
+                    location,
+                ))? {
                     Some(moved) => uv_this = moved,
                     None => return Ok(failure),
                 }
@@ -1034,12 +1167,30 @@ impl Surface {
                     pt = p;
                 }
 
-                let Some((mut uv_this, location)) = ignored(step_inversion_in(self, k, &big_domain, pt, tol, Some(guess_uv), &mut context))? else {
+                let Some((mut uv_this, location)) = ignored(step_inversion_in(
+                    self,
+                    k,
+                    &big_domain,
+                    pt,
+                    tol,
+                    Some(guess_uv),
+                    &mut context,
+                ))?
+                else {
                     // If any DropPoint fails, they're not coincident.
                     return Ok(failure);
                 };
 
-                match ignored(check_seam_drop(k, self, uv_this, &big_domain, other, uv_other, &other_dom, location))? {
+                match ignored(check_seam_drop(
+                    k,
+                    self,
+                    uv_this,
+                    &big_domain,
+                    other,
+                    uv_other,
+                    &other_dom,
+                    location,
+                ))? {
                     Some(moved) => uv_this = moved,
                     None => return Ok(failure),
                 }
@@ -1079,7 +1230,7 @@ impl Surface {
         let dom_u = other_dom.u_interval();
         let dom_v = other_dom.v_interval();
 
-        // upstream fork, tangency-labs/smlib@16bf1cb (WR-599): a surface whose domain
+        // SolidCraft fork, tangency-labs/smlib@16bf1cb (WR-599): a surface whose domain
         // already closes on itself in a direction (a cylinder's full turn, the face on it
         // wrapping all the way round) covers a face that straddles its seam: that face's
         // points lie on it on both sides of the seam, and the face merged into it is the
@@ -1107,11 +1258,20 @@ impl Surface {
                 _ => false,
             };
             let (dir_u, dir_v) = if swap_uv {
-                (crate::nurbs::b_spline_surface::SurfParamType::V, crate::nurbs::b_spline_surface::SurfParamType::U)
+                (
+                    crate::nurbs::b_spline_surface::SurfParamType::V,
+                    crate::nurbs::b_spline_surface::SurfParamType::U,
+                )
             } else {
-                (crate::nurbs::b_spline_surface::SurfParamType::U, crate::nurbs::b_spline_surface::SurfParamType::V)
+                (
+                    crate::nurbs::b_spline_surface::SurfParamType::U,
+                    crate::nurbs::b_spline_surface::SurfParamType::V,
+                )
             };
-            (self.is_closed(k, &this_domain, dir_u, None, false)?.0, self.is_closed(k, &this_domain, dir_v, None, false)?.0)
+            (
+                self.is_closed(k, &this_domain, dir_u, None, false)?.0,
+                self.is_closed(k, &this_domain, dir_v, None, false)?.0,
+            )
         } else {
             (false, false)
         };
@@ -1121,7 +1281,11 @@ impl Surface {
         for ii in 0..4_usize {
             // Get the corner guess.  (Sorry, a bit slick:)
             let (row, col) = (if ii < 2 { ii } else { 3 - ii }, ii / 2);
-            guess_uv = corner_uvs.get(row).and_then(|r| r.get(col)).copied().unwrap_or(guess_uv);
+            guess_uv = corner_uvs
+                .get(row)
+                .and_then(|r| r.get(col))
+                .copied()
+                .unwrap_or(guess_uv);
 
             // Can leave off the corners:
             for jj in 1..NUM_BDRY_SAMPLES - 1 {
@@ -1143,12 +1307,30 @@ impl Surface {
                     pt = p;
                 }
 
-                let Some((mut drop_uv, location)) = ignored(step_inversion_in(self, k, &big_domain, pt, tol, Some(guess_uv), &mut context))? else {
+                let Some((mut drop_uv, location)) = ignored(step_inversion_in(
+                    self,
+                    k,
+                    &big_domain,
+                    pt,
+                    tol,
+                    Some(guess_uv),
+                    &mut context,
+                ))?
+                else {
                     // If any DropPoint fails, they're not coincident.
                     return Ok(failure);
                 };
 
-                match ignored(check_seam_drop(k, self, drop_uv, &big_domain, other, uv_other, &other_dom, location))? {
+                match ignored(check_seam_drop(
+                    k,
+                    self,
+                    drop_uv,
+                    &big_domain,
+                    other,
+                    uv_other,
+                    &other_dom,
+                    location,
+                ))? {
                     Some(moved) => drop_uv = moved,
                     None => return Ok(failure),
                 }
@@ -1163,7 +1345,10 @@ impl Surface {
                     let step = drop_uv - guess_uv;
                     let jump_u = step.x.abs() > MAX_STEP_RATIO * big_domain.u_interval().length();
                     let jump_v = step.y.abs() > MAX_STEP_RATIO * big_domain.v_interval().length();
-                    if (jump_u && !wraps_u) || (jump_v && !wraps_v) || location == LocationType::Pole {
+                    if (jump_u && !wraps_u)
+                        || (jump_v && !wraps_v)
+                        || location == LocationType::Pole
+                    {
                         return Ok(failure);
                     }
                     crossed_u = crossed_u || jump_u;
@@ -1212,19 +1397,23 @@ impl Surface {
                 Point2::new(orig_domain.min().x, update_domain.min().y),
                 Point2::new(orig_domain.max().x, update_domain.max().y),
             );
-            new_domain =
-                Extent2d::from_points(Point2::new(orig_domain.min().x, new_domain.min().y), Point2::new(orig_domain.max().x, new_domain.max().y));
+            new_domain = Extent2d::from_points(
+                Point2::new(orig_domain.min().x, new_domain.min().y),
+                Point2::new(orig_domain.max().x, new_domain.max().y),
+            );
         }
         if crossed_v {
             update_domain = Extent2d::from_points(
                 Point2::new(update_domain.min().x, orig_domain.min().y),
                 Point2::new(update_domain.max().x, orig_domain.max().y),
             );
-            new_domain =
-                Extent2d::from_points(Point2::new(new_domain.min().x, orig_domain.min().y), Point2::new(new_domain.max().x, orig_domain.max().y));
+            new_domain = Extent2d::from_points(
+                Point2::new(new_domain.min().x, orig_domain.min().y),
+                Point2::new(new_domain.max().x, orig_domain.max().y),
+            );
         }
 
-        // upstream fork change, tangency-labs/smlib 1b6f5fa (tangency-labs/solidcore#434): a
+        // SolidCraft change, tangency-labs/smlib 1b6f5fa (tangency-labs/solidcore#434): a
         // B-spline surface covers past its natural domain by continuing its end spans, and
         // that continuation need not be one sheet: the straight lines of a swept planar
         // sector run on through the sector's centre and turn back over it, and a curved end
@@ -1235,7 +1424,10 @@ impl Surface {
         // merge will use: its normal must not vanish or turn back between neighbouring
         // samples of a grid over that domain. Opt-in (`Kernel::fixes.cover_refuses_folded_continuation`,
         // WR-407); upstream merges onto the continuation.
-        if k.fixes.cover_refuses_folded_continuation && out_of_bounds_enabled(self).is_some() && !update_domain.is_contained_by(&orig_domain, 0.0) {
+        if k.fixes.cover_refuses_folded_continuation
+            && out_of_bounds_enabled(self).is_some()
+            && !update_domain.is_contained_by(&orig_domain, 0.0)
+        {
             let Some((_, reference)) = self.step_normal(k, orig_domain.evaluate(0.5, 0.5))? else {
                 return Ok(failure);
             };
@@ -1243,18 +1435,27 @@ impl Surface {
             for ii in 0..NUM_FOLD_SAMPLES {
                 let mut row: Vec<Vec3> = Vec::with_capacity(NUM_FOLD_SAMPLES);
                 for jj in 0..NUM_FOLD_SAMPLES {
-                    let uv = update_domain.evaluate(ii as f64 / NUM_FOLD_SAMPLES_DENOM, jj as f64 / NUM_FOLD_SAMPLES_DENOM);
+                    let uv = update_domain.evaluate(
+                        ii as f64 / NUM_FOLD_SAMPLES_DENOM,
+                        jj as f64 / NUM_FOLD_SAMPLES_DENOM,
+                    );
                     let Some((normal, length)) = self.step_normal(k, uv)? else {
                         return Ok(failure);
                     };
                     // A normal of no length is a fold or a pole (`!(length > limit)`, so an
                     // incomparable length refuses too).
-                    if length.partial_cmp(&(EFF_ZERO_SQRT * reference)) != Some(core::cmp::Ordering::Greater) {
+                    if length.partial_cmp(&(EFF_ZERO_SQRT * reference))
+                        != Some(core::cmp::Ordering::Greater)
+                    {
                         return Ok(failure);
                     }
                     let unit = normal / length;
-                    if row.last().is_some_and(|previous_in_row| unit.dot(*previous_in_row) <= 0.0)
-                        || previous.get(jj).is_some_and(|above| unit.dot(*above) <= 0.0)
+                    if row
+                        .last()
+                        .is_some_and(|previous_in_row| unit.dot(*previous_in_row) <= 0.0)
+                        || previous
+                            .get(jj)
+                            .is_some_and(|above| unit.dot(*above) <= 0.0)
                     {
                         return Ok(failure);
                     }
@@ -1269,7 +1470,12 @@ impl Surface {
 
         // Have to do this after AdjustSTEPUVDomain call (the caller holding the B-rep
         // runs SmFace::RemoveUVTrimCurves on the owner face):
-        Ok(CoverCoincident { success: true, max_dist, covered_step_domain: Some(new_domain), remove_uv_trim_curves_of: self.face_owner() })
+        Ok(CoverCoincident {
+            success: true,
+            max_dist,
+            covered_step_domain: Some(new_domain),
+            remove_uv_trim_curves_of: self.face_owner(),
+        })
     }
 
     /// The normal (`Du × Dv`) and its length at `uv` in the STEP parameterisation
@@ -1283,7 +1489,10 @@ impl Surface {
         let Some(d) = ignored(self.evaluate_step(k, uv, 1, 1, EvaluateFlags::default()))? else {
             return Ok(None);
         };
-        let (Some(du), Some(dv)) = (d.get(1).and_then(|row| row.first()).copied(), d.first().and_then(|row| row.get(1)).copied()) else {
+        let (Some(du), Some(dv)) = (
+            d.get(1).and_then(|row| row.first()).copied(),
+            d.first().and_then(|row| row.get(1)).copied(),
+        ) else {
             return Ok(None);
         };
         let normal = du.cross(dv);
@@ -1328,14 +1537,25 @@ impl Surface {
         // outside because of the problems with the surface normals being the same.
         let steepest_descent = false;
         // (passed on with the opt-in fix, WR-663, tangency-labs/smlib 21dcf69)
-        let plane_norm = if k.fixes.query_statuses_pass_on { plane_normal.unitize()? } else { plane_normal.unitize_or_z() };
+        let plane_norm = if k.fixes.query_statuses_pass_on {
+            plane_normal.unitize()?
+        } else {
+            plane_normal.unitize_or_z()
+        };
 
         let plane_surface = Plane::from_normal(plane_origin, plane_norm);
 
         // construct surf/surf/plane
         let node_tol = xsect_tol_3d / 100.0; // max allowed Param Space deviations for solution
         let sq_node_tol = node_tol * node_tol;
-        let mut equations = SspIntersectEnfo::new(k, self, other, steepest_descent, Some(&plane_surface), sq_node_tol);
+        let mut equations = SspIntersectEnfo::new(
+            k,
+            self,
+            other,
+            steepest_descent,
+            Some(&plane_surface),
+            sq_node_tol,
+        );
         let mut solver = LocalSolveNd::new(&mut equations, Some(&intervals), Some(&periodicities));
         solver.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
 
@@ -1356,7 +1576,11 @@ impl Surface {
 
             // when dist between surf pts is less than dist Tolerance - save a solution
             if dist < xsect_tol_3d {
-                return Ok(Some(LocalSurfaceSolution { distance: dist, uv, other_uv }));
+                return Ok(Some(LocalSurfaceSolution {
+                    distance: dist,
+                    uv,
+                    other_uv,
+                }));
             }
         }
 
@@ -1389,7 +1613,10 @@ impl Surface {
         // solution value is the Surf1Point/Surf2Point signed gap size in cpOptVectors[0]
         // direction; and a fifth equation to solve.  ALL OTHER CASES call the equations
         // without using the vector.
-        let intervals = domain_intervals(&[uv_domain, other_uv_domain], signed.then(|| Extent1d::from_min_max(-BIG_DOUBLE, BIG_DOUBLE)));
+        let intervals = domain_intervals(
+            &[uv_domain, other_uv_domain],
+            signed.then(|| Extent1d::from_min_max(-BIG_DOUBLE, BIG_DOUBLE)),
+        );
         let periodicities = [false; 5];
         let mut guess = vec![uv_guess.x, uv_guess.y, other_uv_guess.x, other_uv_guess.y];
         if signed {
@@ -1398,7 +1625,8 @@ impl Surface {
         let n = guess.len();
         let periodicities = periodicities.get(..n).unwrap_or(&[]);
 
-        let mut equations = SsNormalizeEnfo::new(k, self, other, operation, Some(opt_vectors), EFF_ZERO_SQ);
+        let mut equations =
+            SsNormalizeEnfo::new(k, self, other, operation, Some(opt_vectors), EFF_ZERO_SQ);
         let mut solver = LocalSolveNd::new(&mut equations, Some(&intervals), Some(periodicities));
         solver.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
         solver.set_boundary_handler(BoundaryHandler::TotalBoundaryHits, 8);
@@ -1410,7 +1638,10 @@ impl Surface {
             // no solutions - exit; when not signed directed, if we terminate because of
             // hitting bounds that is ok in the closest point problem.  We have returned
             // the bound hit in dFoundT.
-            if signed || solver.termination_reason() != TerminationReason::OutOfBounds || operation == SolverOperation::Normalize {
+            if signed
+                || solver.termination_reason() != TerminationReason::OutOfBounds
+                || operation == SolverOperation::Normalize
+            {
                 // when normalizing must be within bounds
                 return Ok(None);
             }
@@ -1425,13 +1656,19 @@ impl Surface {
         if signed {
             // Gap Vector going from surface1Point to surface2Point
             let gap = p2 - p1;
-            let along = opt_vectors.first().ok_or_else(|| SolidError::invalid_input(OP_LOCAL_SOLVE, "no direction vector"))?;
+            let along = opt_vectors
+                .first()
+                .ok_or_else(|| SolidError::invalid_input(OP_LOCAL_SOLVE, "no direction vector"))?;
             if gap.dot(*along) < 0.0 {
                 dist = -dist;
             }
         }
 
-        Ok(Some(LocalSurfaceSolution { distance: dist, uv, other_uv }))
+        Ok(Some(LocalSurfaceSolution {
+            distance: dist,
+            uv,
+            other_uv,
+        }))
     }
 
     /// The local intersection of three surfaces (this one, `surface2` and `surface3`)
@@ -1468,7 +1705,14 @@ impl Surface {
         let periodicities = [false; 6];
 
         // create a current problem parameter value guess array
-        let guess = [uv_guess1.x, uv_guess1.y, uv_guess2.x, uv_guess2.y, uv_guess3.x, uv_guess3.y];
+        let guess = [
+            uv_guess1.x,
+            uv_guess1.y,
+            uv_guess2.x,
+            uv_guess2.y,
+            uv_guess3.x,
+            uv_guess3.y,
+        ];
 
         // Construct the Newton-Raphson Solver class with the surf/surf/surf equation set
         let mut equations = SssIntersectEnfo::new(k, s1, s2, s3, EFF_ZERO_SQ);
@@ -1519,13 +1763,21 @@ impl Surface {
 /// Converges when both projected distances are below the tolerance.
 impl EvalNFunctions for FindPsNormalEnfo<'_> {
     /// `Evaluate`: true when both projected distances are below the tolerance.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         let (Some(&u), Some(&v)) = (x.first(), x.get(1)) else {
             return Err(SolidError::sm_err(OP_FIND_PS_NORMAL));
         };
         if x.len() != 2 || f.len() != 2 {
-            return Err(SolidError::invalid_input(OP_FIND_PS_NORMAL, "parameter or function array has the wrong length"));
+            return Err(SolidError::invalid_input(
+                OP_FIND_PS_NORMAL,
+                "parameter or function array has the wrong length",
+            ));
         }
 
         // get Surface evaluations
@@ -1622,10 +1874,18 @@ fn snap_tangent(v: Vec3) -> Vec3 {
 /// evaluation (`m_sSrfPoint*`, `m_sDU*`, `m_sDV*`).
 impl EvalNFunctions for SssIntersectEnfo<'_> {
     /// `Evaluate`: never reports an answer found.
-    fn evaluate(&mut self, x: &[f64], f: &mut [f64], jacobian: Option<&mut Matrix>) -> Result<bool> {
+    fn evaluate(
+        &mut self,
+        x: &[f64],
+        f: &mut [f64],
+        jacobian: Option<&mut Matrix>,
+    ) -> Result<bool> {
         let k = self.kernel;
         if x.len() != 6 || f.len() != 6 {
-            return Err(SolidError::invalid_input(OP_SSS_INTERSECT, "parameter or function array has the wrong length"));
+            return Err(SolidError::invalid_input(
+                OP_SSS_INTERSECT,
+                "parameter or function array has the wrong length",
+            ));
         }
         self.count += 1;
 
@@ -1634,14 +1894,20 @@ impl EvalNFunctions for SssIntersectEnfo<'_> {
         for (i, surface) in surfaces.iter().enumerate() {
             let uv = uv_at(x, 2 * i, OP_SSS_INTERSECT)?;
             let (p, du, dv) = evaluate_1st_derivatives(k, *surface, uv, Side::Left, Side::Left)?;
-            if let (Some(sp), Some(st)) = (self.srf_points.get_mut(i), self.srf_tangents.get_mut(i)) {
+            if let (Some(sp), Some(st)) = (self.srf_points.get_mut(i), self.srf_tangents.get_mut(i))
+            {
                 *sp = p;
                 *st = [du, dv];
             }
         }
 
         // if we have a zero length tangent then we must fail
-        if self.srf_tangents.iter().flatten().any(|t| t.length_squared() < EFF_ZERO_SQ) {
+        if self
+            .srf_tangents
+            .iter()
+            .flatten()
+            .any(|t| t.length_squared() < EFF_ZERO_SQ)
+        {
             return Err(SolidError::sm_err(OP_SSS_INTERSECT));
         }
 
@@ -1663,8 +1929,11 @@ impl EvalNFunctions for SssIntersectEnfo<'_> {
         //  | dS1/du1   dS1/dv1  -dS2/du2  -dS2/dv2   0          0         |
         //  | dS1/du1   dS1/dv1  0          0           -dS3/du3  -dS3/dv3 |
         if let Some(jac) = jacobian {
-            let rows =
-                [(du1.x, dv1.x, du2.x, dv2.x, du3.x, dv3.x), (du1.y, dv1.y, du2.y, dv2.y, du3.y, dv3.y), (du1.z, dv1.z, du2.z, dv2.z, du3.z, dv3.z)];
+            let rows = [
+                (du1.x, dv1.x, du2.x, dv2.x, du3.x, dv3.x),
+                (du1.y, dv1.y, du2.y, dv2.y, du3.y, dv3.y),
+                (du1.z, dv1.z, du2.z, dv2.z, du3.z, dv3.z),
+            ];
             for (k, (a1, b1, a2, b2, a3, b3)) in rows.into_iter().enumerate() {
                 jac.set_at(k, 0, a1)?;
                 jac.set_at(k, 1, b1)?;
@@ -1683,7 +1952,14 @@ impl EvalNFunctions for SssIntersectEnfo<'_> {
         }
 
         // Compute function values
-        for (slot, value) in f.iter_mut().zip([s1_minus_s2.x, s1_minus_s2.y, s1_minus_s2.z, s1_minus_s3.x, s1_minus_s3.y, s1_minus_s3.z]) {
+        for (slot, value) in f.iter_mut().zip([
+            s1_minus_s2.x,
+            s1_minus_s2.y,
+            s1_minus_s2.z,
+            s1_minus_s3.x,
+            s1_minus_s3.y,
+            s1_minus_s3.z,
+        ]) {
             *slot = value;
         }
 
@@ -1703,7 +1979,14 @@ fn step_inversion_in<O: SolutionObject>(
     context: &mut Option<(&mut dyn SurfaceSolveContext<O>, Option<O>)>,
 ) -> Result<(Point2, LocationType)> {
     match context {
-        Some((solve, handle)) => surface.step_inversion_with_context(k, anal_domain, point, tol, uv_guess, (&mut **solve, *handle)),
+        Some((solve, handle)) => surface.step_inversion_with_context(
+            k,
+            anal_domain,
+            point,
+            tol,
+            uv_guess,
+            (&mut **solve, *handle),
+        ),
         None => surface.step_inversion(k, anal_domain, point, tol, uv_guess),
     }
 }
@@ -1714,7 +1997,9 @@ fn step_inversion_in<O: SolutionObject>(
 /// so the covered domain is then the uninitialised extent (and the following union
 /// leaves the surface's own STEP domain as it is).
 fn clip_to_big_domain(domain: &Extent2d, big_domain: &Extent2d) -> Extent2d {
-    domain.intersect(big_domain).unwrap_or_else(|_| Extent2d::new())
+    domain
+        .intersect(big_domain)
+        .unwrap_or_else(|_| Extent2d::new())
 }
 
 /// `SmSurfaceEval::Pos()`: the position, also when the evaluation failed (then what
@@ -1725,7 +2010,12 @@ fn eval_pos(eval: &mut super::p2::SurfaceEval<'_>, pass_on: bool) -> Result<Poin
     match passed_on(eval.pos(), pass_on)? {
         Ok(p) => Ok(p),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
-        Err(_) => Ok(eval.values().first().and_then(|r| r.first()).copied().unwrap_or(Vec3::UNDEF)),
+        Err(_) => Ok(eval
+            .values()
+            .first()
+            .and_then(|r| r.first())
+            .copied()
+            .unwrap_or(Vec3::UNDEF)),
     }
 }
 
@@ -1760,11 +2050,20 @@ mod tests {
         let k = Kernel::default();
         let mut l = Line::from_points(Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 2.0), 3);
         l.make_nurb().unwrap();
-        let mut rev = SurfOfRevolution::create_canonical(&k, Curve::from(l), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let mut rev =
+            SurfOfRevolution::create_canonical(&k, Curve::from(l), Vec3::ZERO, Vec3::Z, false)
+                .unwrap();
         rev.set_out_of_bounds_enabled(false);
         let gen_flag = |s: &Surface| match s.kind() {
-            SurfaceKind::Cone(r) => r.rev().gen_curve().and_then(|g| gen_base(g).ok()).map(Bsc::is_out_of_bounds_enabled),
-            SurfaceKind::SurfOfRevolution(r) => r.gen_curve().and_then(|g| gen_base(g).ok()).map(Bsc::is_out_of_bounds_enabled),
+            SurfaceKind::Cone(r) => r
+                .rev()
+                .gen_curve()
+                .and_then(|g| gen_base(g).ok())
+                .map(Bsc::is_out_of_bounds_enabled),
+            SurfaceKind::SurfOfRevolution(r) => r
+                .gen_curve()
+                .and_then(|g| gen_base(g).ok())
+                .map(Bsc::is_out_of_bounds_enabled),
             _ => None,
         };
         let mut s = Surface::from(rev);
@@ -1791,28 +2090,60 @@ mod tests {
         // u = 1.5: 0.25 - 1.5 + 2.25 * 5/9); v: straight in y. The sheet is z = 0 and the
         // natural u domain is [0, 1], so only the continuation past u = 1 folds.
         let xs = [0.0, 1.0, 2.0, 2.0 + 5.0 / 9.0];
-        let net = xs.iter().map(|x| vec![CPoint::from_point(Vec3::new(*x, 0.0, 0.0)), CPoint::from_point(Vec3::new(*x, 1.0, 0.0))]).collect();
-        let nl = NlSurface::new(net, 3, 1, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0])?;
+        let net = xs
+            .iter()
+            .map(|x| {
+                vec![
+                    CPoint::from_point(Vec3::new(*x, 0.0, 0.0)),
+                    CPoint::from_point(Vec3::new(*x, 1.0, 0.0)),
+                ]
+            })
+            .collect();
+        let nl = NlSurface::new(
+            net,
+            3,
+            1,
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )?;
         let mut this = Surface::from(Bss::from_nurb(nl, false));
         // The coincident plane patch from x = 0 to x = 3 (u = 1.5 on the surface above).
         let net = vec![
-            vec![CPoint::from_point(Vec3::new(0.0, 0.0, 0.0)), CPoint::from_point(Vec3::new(0.0, 1.0, 0.0))],
-            vec![CPoint::from_point(Vec3::new(3.0, 0.0, 0.0)), CPoint::from_point(Vec3::new(3.0, 1.0, 0.0))],
+            vec![
+                CPoint::from_point(Vec3::new(0.0, 0.0, 0.0)),
+                CPoint::from_point(Vec3::new(0.0, 1.0, 0.0)),
+            ],
+            vec![
+                CPoint::from_point(Vec3::new(3.0, 0.0, 0.0)),
+                CPoint::from_point(Vec3::new(3.0, 1.0, 0.0)),
+            ],
         ];
-        let other = Surface::from(Bss::from_nurb(NlSurface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0])?, false));
+        let other = Surface::from(Bss::from_nurb(
+            NlSurface::new(
+                net,
+                1,
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                vec![0.0, 0.0, 1.0, 1.0],
+            )?,
+            false,
+        ));
 
         let covered = this.cover_coincident_surface_deferring_trims(k, &other, 1.0e-6, None)?;
         Ok((covered, this.step_uv_domain().u_interval().max()))
     }
 
-    /// With `fixes.cover_refuses_folded_continuation` (WR-407, #434; upstream fork change,
+    /// With `fixes.cover_refuses_folded_continuation` (WR-407, #434; SolidCraft change,
     /// tangency-labs/smlib 1b6f5fa) the cover across the fold fails and changes nothing.
     #[test]
     fn issue_434_cover_refuses_a_continuation_that_folds() -> Result<()> {
         let mut k = Kernel::default();
         k.fixes.cover_refuses_folded_continuation = true;
         let (covered, u_max) = issue_434_cover_across_a_fold(&k)?;
-        assert!(!covered.success, "the fold at u = 1.5 must not be covered: {covered:?}");
+        assert!(
+            !covered.success,
+            "the fold at u = 1.5 must not be covered: {covered:?}"
+        );
         // Nothing was changed by the refused cover.
         assert_eq!(u_max, 1.0);
         Ok(())
@@ -1829,7 +2160,10 @@ mod tests {
         let k = Kernel::default();
         assert!(!k.fixes.cover_refuses_folded_continuation);
         let (covered, u_max) = issue_434_cover_across_a_fold(&k)?;
-        assert!(!covered.success, "the planar sheet's cover across the fold fails: {covered:?}");
+        assert!(
+            !covered.success,
+            "the planar sheet's cover across the fold fails: {covered:?}"
+        );
         assert_eq!(u_max, 1.0);
         Ok(())
     }

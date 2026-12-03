@@ -100,7 +100,11 @@ impl BlendRefusal {
     /// [`crate::SolidError::BlendRefused`] with this refusal, the status `code`.
     #[must_use]
     pub const fn error(self, operation: &'static str, code: i32) -> SolidError {
-        SolidError::BlendRefused { operation, code, refusal: self }
+        SolidError::BlendRefused {
+            operation,
+            code,
+            refusal: self,
+        }
     }
 
     /// The entity refused: the edge, or the corner's vertex.
@@ -111,7 +115,9 @@ impl BlendRefusal {
             | Self::ContinuesInto { edge, .. }
             | Self::RoundTooSmall { edge, .. }
             | Self::ChamferAngleTooLarge { edge, .. } => EntityRef::Edge(edge),
-            Self::SetbackTooShort { vertex, .. } | Self::SetbackTooLong { vertex, .. } => EntityRef::Vertex(vertex),
+            Self::SetbackTooShort { vertex, .. } | Self::SetbackTooLong { vertex, .. } => {
+                EntityRef::Vertex(vertex)
+            }
         }
     }
 }
@@ -134,7 +140,13 @@ fn edgeuses_round(b: &Brep, vertex: VertexId) -> Result<Vec<EdgeuseId>> {
 /// (each with the vertex), within `tangency` radians; none for an edge without a blend
 /// edge use. `run_out`: leave out an edge a blend of `e` run on would run out of the part
 /// along, as the End does ([`continuing_edges`]); a tangent chain keeps it.
-fn runs_on_into(k: &Kernel, b: &mut Brep, e: EdgeId, tangency: f64, run_out: bool) -> Result<Vec<(VertexId, EdgeId)>> {
+fn runs_on_into(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    tangency: f64,
+    run_out: bool,
+) -> Result<Vec<(VertexId, EdgeId)>> {
     let mut out = Vec::new();
     let Some(fil_eu) = edge::blend_edgeuse(k, b, e)? else {
         return Ok(out);
@@ -143,7 +155,17 @@ fn runs_on_into(k: &Kernel, b: &mut Brep, e: EdgeId, tangency: f64, run_out: boo
     let end = edge::end_vertex(b, e)?.filter(|&v| Some(v) != start); // a closed edge's one
     for v in [start, end].into_iter().flatten() {
         let round = edgeuses_round(b, v)?;
-        let found = continuing_edges(k, b, v, fil_eu, &round, rad_to_deg(tangency), &[], false, run_out)?;
+        let found = continuing_edges(
+            k,
+            b,
+            v,
+            fil_eu,
+            &round,
+            rad_to_deg(tangency),
+            &[],
+            false,
+            run_out,
+        )?;
         out.extend(found.into_iter().map(|f| (v, f)));
     }
     Ok(out)
@@ -156,7 +178,12 @@ fn runs_on_into(k: &Kernel, b: &mut Brep, e: EdgeId, tangency: f64, run_out: boo
 ///
 /// # Errors
 /// Those of [`edge::blend_edgeuse`] and [`continuing_edges`].
-pub fn chains_among(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) -> Result<Vec<usize>> {
+pub fn chains_among(
+    k: &Kernel,
+    b: &mut Brep,
+    edges: &[EdgeId],
+    tangency: f64,
+) -> Result<Vec<usize>> {
     let mut chains: Vec<usize> = (0..edges.len()).collect();
     let mut ends = Vec::new();
     for &e in edges {
@@ -200,9 +227,17 @@ pub fn chains_among(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) -
 /// # Errors
 /// [`SolidError::InvalidInput`] for a tangency not finite or not in `(0, pi / 2)`; those of
 /// [`edge::blend_edgeuse`] and [`continuing_edges`].
-pub fn tangent_chain(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) -> Result<Vec<EdgeId>> {
+pub fn tangent_chain(
+    k: &Kernel,
+    b: &mut Brep,
+    edges: &[EdgeId],
+    tangency: f64,
+) -> Result<Vec<EdgeId>> {
     if !(tangency > 0.0 && tangency < 0.5 * PI) {
-        return Err(SolidError::invalid_input(OP, "a tangency angle between 0 and a right angle"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "a tangency angle between 0 and a right angle",
+        ));
     }
     let mut chain: Vec<EdgeId> = Vec::new();
     for &e in edges {
@@ -228,7 +263,12 @@ pub fn tangent_chain(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) 
 ///
 /// # Errors
 /// Those of [`tangent_chain`].
-pub fn continuation(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) -> Result<Option<(EdgeId, VertexId, EdgeId)>> {
+pub fn continuation(
+    k: &Kernel,
+    b: &mut Brep,
+    edges: &[EdgeId],
+    tangency: f64,
+) -> Result<Option<(EdgeId, VertexId, EdgeId)>> {
     for &e in edges {
         for (v, f) in runs_on_into(k, b, e, tangency, true)? {
             if !edges.contains(&f) && edge::blend_edgeuse(k, b, f)?.is_some() {
@@ -244,7 +284,14 @@ pub fn continuation(k: &Kernel, b: &mut Brep, edges: &[EdgeId], tangency: f64) -
 ///
 /// # Errors
 /// Those of [`tangent_chain`].
-pub fn continuation_at(k: &Kernel, b: &mut Brep, e: EdgeId, v: VertexId, tangency: f64, blended: &[EdgeId]) -> Result<Option<EdgeId>> {
+pub fn continuation_at(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    v: VertexId,
+    tangency: f64,
+    blended: &[EdgeId],
+) -> Result<Option<EdgeId>> {
     for (w, f) in runs_on_into(k, b, e, tangency, true)? {
         if w == v && !blended.contains(&f) && edge::blend_edgeuse(k, b, f)?.is_some() {
             return Ok(Some(f));
@@ -269,14 +316,20 @@ pub fn continuation_at(k: &Kernel, b: &mut Brep, e: EdgeId, v: VertexId, tangenc
 /// # Errors
 /// [`SolidError::InvalidInput`] for a radius not finite and positive, or an edge use without
 /// a radial partner; those of [`edge::blend_edgeuse`] and the binormal evaluations.
-pub fn round_too_small(k: &Kernel, b: &mut Brep, e: EdgeId, radius: f64) -> Result<Option<BlendRefusal>> {
+pub fn round_too_small(
+    k: &Kernel,
+    b: &mut Brep,
+    e: EdgeId,
+    radius: f64,
+) -> Result<Option<BlendRefusal>> {
     if !(radius.is_finite() && radius > 0.0) {
         return Err(SolidError::invalid_input(OP, "a finite positive radius"));
     }
     let Some(eu) = edge::blend_edgeuse(k, b, e)? else {
         return Ok(None);
     };
-    let other = eu1::radial(b, eu)?.ok_or_else(|| SolidError::invalid_input(OP, "a blend edge use without its radial"))?;
+    let other = eu1::radial(b, eu)?
+        .ok_or_else(|| SolidError::invalid_input(OP, "a blend edge use without its radial"))?;
     let interval = b.edge(e)?.interval;
     let options = BinormalOptions::default();
     let mut turn = PI;
@@ -299,5 +352,10 @@ pub fn round_too_small(k: &Kernel, b: &mut Brep, e: EdgeId, radius: f64) -> Resu
     if radius * reach >= tolerance {
         return Ok(None);
     }
-    Ok(Some(BlendRefusal::RoundTooSmall { edge: e, turn, tolerance, smallest_radius: tolerance / reach }))
+    Ok(Some(BlendRefusal::RoundTooSmall {
+        edge: e,
+        turn,
+        tolerance,
+        smallest_radius: tolerance / reach,
+    }))
 }

@@ -37,7 +37,7 @@
 //! remain uncertified while part 2 and face notification dependencies defer;
 //! passing refusal/projection comparisons do not certify those paths.
 //! Opt-in ([`UpstreamFixes::new_edge_vertex_tolerance_covers_gap`](crate::kernel::UpstreamFixes::new_edge_vertex_tolerance_covers_gap),
-//! WR-469): `MakeEdgeInFaceWithVU` follows the upstream fork's fix: after
+//! WR-469): `MakeEdgeInFaceWithVU` follows the SolidCraft fork's fix: after
 //! `RefreshTolerance`, which keeps a vertex's tolerance as it was, each end vertex's
 //! tolerance grows to twice its gap to the new edge's end (only if larger), as
 //! `UpdateVertexEdgeIntervals` sets it. By default it leaves gaps up to the full
@@ -67,7 +67,8 @@ use crate::topology::edge;
 use crate::topology::vertex;
 use crate::topology::vertexuse;
 use crate::topology::{
-    Brep, EdgeId, FaceId, Loop, LoopId, Loopuse, LoopuseStart, RegionId, ShellId, Vertex, VertexId, Vertexuse, VertexuseId, VertexuseOwner,
+    Brep, EdgeId, FaceId, Loop, LoopId, Loopuse, LoopuseStart, RegionId, ShellId, Vertex, VertexId,
+    Vertexuse, VertexuseId, VertexuseOwner,
 };
 use crate::EntityRef;
 
@@ -82,10 +83,21 @@ pub enum CurveIdentity<'a> {
     /// Existing checked edge/type resolver.
     Checked(&'a dyn Fn(EdgeId, i64) -> Result<crate::geom::object::ObjectRef>),
     /// Checked issuer with the real curve, including a not-yet-installed copy.
-    Actual(&'a dyn Fn(EdgeId, &mut Curve, &mut edge::NotifyEnv<'_>) -> Result<crate::geom::object::ObjectRef>),
+    Actual(
+        &'a dyn Fn(
+            EdgeId,
+            &mut Curve,
+            &mut edge::NotifyEnv<'_>,
+        ) -> Result<crate::geom::object::ObjectRef>,
+    ),
 }
 impl CurveIdentity<'_> {
-    pub(crate) fn resolve(self, edge: EdgeId, curve: &mut Curve, env: &mut edge::NotifyEnv<'_>) -> Result<crate::geom::object::ObjectRef> {
+    pub(crate) fn resolve(
+        self,
+        edge: EdgeId,
+        curve: &mut Curve,
+        env: &mut edge::NotifyEnv<'_>,
+    ) -> Result<crate::geom::object::ObjectRef> {
         match self {
             Self::Legacy(resolve) => Ok(resolve(edge, curve.type_code())),
             Self::Checked(resolve) => resolve(edge, curve.type_code()),
@@ -98,10 +110,18 @@ impl CurveIdentity<'_> {
 /// No topology key or temporary kernel context substitutes for the geometry slot.
 /// # Errors
 /// Missing notification context or a geometry identity owned by another context.
-pub fn issue_curve_identity(_edge: EdgeId, curve: &mut Curve, env: &mut edge::NotifyEnv<'_>) -> Result<crate::geom::object::ObjectRef> {
+pub fn issue_curve_identity(
+    _edge: EdgeId,
+    curve: &mut Curve,
+    env: &mut edge::NotifyEnv<'_>,
+) -> Result<crate::geom::object::ObjectRef> {
     let type_code = curve.type_code();
-    let context =
-        env.context.as_deref_mut().ok_or_else(|| SolidError::invalid_input(OP, "curve identity requires the actual notification context"))?;
+    let context = env.context.as_deref_mut().ok_or_else(|| {
+        SolidError::invalid_input(
+            OP,
+            "curve identity requires the actual notification context",
+        )
+    })?;
     let key = context.geometry_key(curve.notify_identity_slot())?;
     Ok(crate::geom::object::ObjectRef { type_code, key })
 }
@@ -159,7 +179,10 @@ pub fn find_infinite_region(
             return Ok(Some(*region));
         }
         let tolerance = b.tolerance();
-        let mut state = ShellRayState { region: None, classification: PointClassification::<CacheObject>::new(tolerance) };
+        let mut state = ShellRayState {
+            region: None,
+            classification: PointClassification::<CacheObject>::new(tolerance),
+        };
         let bounds = match supplied_box {
             Some(bounds) => bounds,
             None => crate::error::ignored(crate::error::passed_on(
@@ -195,19 +218,27 @@ pub fn find_infinite_region(
                         return Err(SolidError::sm_err(OP));
                     }
                     for edge_id in edges {
-                        required(b.edge(edge_id)?.curve.as_ref(), "ray target edge without curve")?;
+                        required(
+                            b.edge(edge_id)?.curve.as_ref(),
+                            "ray target edge without curve",
+                        )?;
                         // Preserve short-circuiting of both calls in each pass. IsSeam
                         // may create UV trim curves, so it runs before the curve borrow.
                         let dubious = edge::is_seam(k, b, edge_id)?
-                            || required(b.edge(edge_id)?.curve.as_ref(), "ray target edge without curve")?
-                                .has_repeated_end_control_points(k, crate::geom::tol::ZONE_TOL_3D)?;
+                            || required(
+                                b.edge(edge_id)?.curve.as_ref(),
+                                "ray target edge without curve",
+                            )?
+                            .has_repeated_end_control_points(k, crate::geom::tol::ZONE_TOL_3D)?;
                         if (pass == 0 && dubious) || (pass == 1 && !dubious) {
                             continue;
                         }
                         let record = b.edge(edge_id)?;
-                        let curve = required(record.curve.as_ref(), "ray target edge without curve")?;
+                        let curve =
+                            required(record.curve.as_ref(), "ray target edge without curve")?;
                         for parameter in parameters {
-                            let point = curve.evaluate_point(k, record.interval.evaluate(parameter))?;
+                            let point =
+                                curve.evaluate_point(k, record.interval.evaluate(parameter))?;
                             let ray = point - ray_start;
                             let squared = ray.length_squared();
                             if squared < distance {
@@ -227,7 +258,13 @@ pub fn find_infinite_region(
                 brep_id,
                 shell,
                 query,
-                ShellRayInput { start: ray_start, direction, zone_tolerance: tolerance, sphere_bound: Some(radius), state },
+                ShellRayInput {
+                    start: ray_start,
+                    direction,
+                    zone_tolerance: tolerance,
+                    sphere_bound: Some(radius),
+                    state,
+                },
             );
             let success = ray_success(&attempt.status)?;
             state = attempt.state;
@@ -235,7 +272,8 @@ pub fn find_infinite_region(
                 let edge_id = best_edge.ok_or_else(|| SolidError::null_pointer(OP))?;
                 let record = b.edge(edge_id)?;
                 // (a copy: the ray fires may add UV trim curves to the B-rep)
-                let curve = required(record.curve.as_ref(), "ray target edge without curve")?.clone();
+                let curve =
+                    required(record.curve.as_ref(), "ray target edge without curve")?.clone();
                 let interval = record.interval;
                 let point = curve.evaluate_point(k, interval.evaluate(0.789))?;
                 let attempt = crate::topology::shell::ray_fire(
@@ -244,7 +282,13 @@ pub fn find_infinite_region(
                     brep_id,
                     shell,
                     query,
-                    ShellRayInput { start: ray_start, direction: point - ray_start, zone_tolerance: tolerance, sphere_bound: None, state },
+                    ShellRayInput {
+                        start: ray_start,
+                        direction: point - ray_start,
+                        zone_tolerance: tolerance,
+                        sphere_bound: None,
+                        state,
+                    },
                 );
                 let success = ray_success(&attempt.status)?;
                 state = attempt.state;
@@ -257,7 +301,13 @@ pub fn find_infinite_region(
                         brep_id,
                         shell,
                         query,
-                        ShellRayInput { start, direction: point - start, zone_tolerance: tolerance, sphere_bound: None, state },
+                        ShellRayInput {
+                            start,
+                            direction: point - start,
+                            zone_tolerance: tolerance,
+                            sphere_bound: None,
+                            state,
+                        },
                     );
                     let success = ray_success(&attempt.status)?;
                     state = attempt.state;
@@ -282,7 +332,8 @@ pub fn find_infinite_region(
                     let record = b.edge(*edge_id)?;
                     let curve = required(record.curve.as_ref(), "ray target edge without curve")?;
                     let big_tolerance = record.tolerance > 1.01 * b.tolerance();
-                    let repeated = curve.has_repeated_end_control_points(k, crate::geom::tol::ZONE_TOL_3D)?;
+                    let repeated =
+                        curve.has_repeated_end_control_points(k, crate::geom::tol::ZONE_TOL_3D)?;
                     // IsSeam may create UV trim curves; reborrow the edge afterwards.
                     let seam = edge::is_seam(k, b, *edge_id)?;
                     let record = b.edge(*edge_id)?;
@@ -317,13 +368,16 @@ pub fn find_infinite_region(
             }
             direction = ray_direction(direction)?;
             // (the rays solve on one cache: nothing edits the B-rep in between)
-            let mut fire = |b: &mut Brep, start: Point3, direction: Vec3| brep_ray_fire(k, query, b, start, direction, tolerance, &mut state);
+            let mut fire = |b: &mut Brep, start: Point3, direction: Vec3| {
+                brep_ray_fire(k, query, b, start, direction, tolerance, &mut state)
+            };
             if !fire(b, ray_start, direction)? {
                 // Native retries use edges[0], not the closest sampled edge.
                 let edge_id = *required(edges.first(), "missing first ray edge")?;
                 let record = b.edge(edge_id)?;
                 // (a copy: the ray fires may add UV trim curves to the B-rep)
-                let curve = required(record.curve.as_ref(), "ray target edge without curve")?.clone();
+                let curve =
+                    required(record.curve.as_ref(), "ray target edge without curve")?.clone();
                 let interval = record.interval;
                 let point = curve.evaluate_point(k, interval.evaluate(0.789))?;
                 if !fire(b, ray_start, point - ray_start)? {
@@ -337,7 +391,10 @@ pub fn find_infinite_region(
         }
         return Ok(state.region);
     }
-    Err(SolidError::invalid_input(OP, "infinite region shell retry exceeded its single retry"))
+    Err(SolidError::invalid_input(
+        OP,
+        "infinite region shell retry exceeded its single retry",
+    ))
 }
 
 fn brep_regions(b: &Brep) -> Result<Vec<RegionId>> {
@@ -373,7 +430,11 @@ fn brep_ray_fire<O>(
 }
 
 fn ray_direction(direction: Vec3) -> Result<Vec3> {
-    direction.unitize().map_err(|_| SolidError::Upstream { operation: OP, code: 1007, entity: None })
+    direction.unitize().map_err(|_| SolidError::Upstream {
+        operation: OP,
+        code: 1007,
+        entity: None,
+    })
 }
 
 /// Whether a `SmShell::RayFire` call succeeded. Upstream retries on any failed status;
@@ -404,7 +465,13 @@ fn is_intersector_approx(curve: &Curve) -> Result<bool> {
 /// `SM_ERR` for a face not in the B-rep or a B-rep that is not a sheet; those of the
 /// part-2 sheet/oriented-sheet predicates and of `SwapUV`. The UV swaps' own statuses
 /// are ignored, as upstream.
-pub fn orient_sheet_surfaces(k: &mut Kernel, b: &mut Brep, face: Option<FaceId>, same: bool, env: &mut edge::NotifyEnv<'_>) -> Result<()> {
+pub fn orient_sheet_surfaces(
+    k: &mut Kernel,
+    b: &mut Brep,
+    face: Option<FaceId>,
+    same: bool,
+    env: &mut edge::NotifyEnv<'_>,
+) -> Result<()> {
     let faces = brep_faces(b)?;
     let Some(face) = face.filter(|face| faces.contains(face)) else {
         return Err(SolidError::sm_err(OP));
@@ -415,7 +482,10 @@ pub fn orient_sheet_surfaces(k: &mut Kernel, b: &mut Brep, face: Option<FaceId>,
     if is_oriented_sheet(k, b)? {
         if !same {
             // Status ignored upstream (SmBrep.cpp:11644).
-            ignore_status(crate::error::passed_on(swap_brep_uv(k, b, env), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                swap_brep_uv(k, b, env),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
         return Ok(());
     }
@@ -426,7 +496,10 @@ pub fn orient_sheet_surfaces(k: &mut Kernel, b: &mut Brep, face: Option<FaceId>,
             // Status ignored upstream (SmBrep.cpp:11659).
             ignore_status(swap_face_uv(k, b, &mut marks, face, env))?;
         }
-        let upward = required(crate::topology::face::p2::upward_faceuse(b, face)?, "sheet face without upward faceuse")?;
+        let upward = required(
+            crate::topology::face::p2::upward_faceuse(b, face)?,
+            "sheet face without upward faceuse",
+        )?;
         let mut pending = vec![upward];
         while let Some(fu) = pending.pop() {
             if marks.is_marked(k, Entity::Faceuse(fu), mark) {
@@ -446,7 +519,11 @@ pub fn orient_sheet_surfaces(k: &mut Kernel, b: &mut Brep, face: Option<FaceId>,
             }
         }
         // Upstream's final return is TRUE (1), unlike the earlier SM_SUCCESS (0).
-        Err(SolidError::Upstream { operation: OP, code: 1, entity: None })
+        Err(SolidError::Upstream {
+            operation: OP,
+            code: 1,
+            entity: None,
+        })
     })?
 }
 
@@ -478,7 +555,14 @@ fn swap_face_uv(
     face: FaceId,
     env: &mut edge::NotifyEnv<'_>,
 ) -> Result<()> {
-    crate::topology::brep::p1::swap_face_uv(k, b, marks, face, crate::geom::context::MarkType::NoMark, env)
+    crate::topology::brep::p1::swap_face_uv(
+        k,
+        b,
+        marks,
+        face,
+        crate::geom::context::MarkType::NoMark,
+        env,
+    )
 }
 
 /// `MakeShellVertex`: `region=None` selects the infinite region.
@@ -486,8 +570,19 @@ fn swap_face_uv(
 /// # Errors
 /// Those of part 2's `MakeShellVertexTopology` (allocation and linking), the vertex
 /// point and tolerance setters and the two `ADD_TO_BREP` notifications.
-pub fn make_shell_vertex(b: &mut Brep, region: Option<RegionId>, point: Point3, env: &mut edge::NotifyEnv<'_>) -> Result<(ShellId, VertexId)> {
-    make_shell_vertex_with_context(None, b, region, point, &mut edge::NotifyState::from_env(env))
+pub fn make_shell_vertex(
+    b: &mut Brep,
+    region: Option<RegionId>,
+    point: Point3,
+    env: &mut edge::NotifyEnv<'_>,
+) -> Result<(ShellId, VertexId)> {
+    make_shell_vertex_with_context(
+        None,
+        b,
+        region,
+        point,
+        &mut edge::NotifyState::from_env(env),
+    )
 }
 
 /// [`make_shell_vertex`] using the actual kernel context and caller-owned stores.
@@ -499,7 +594,13 @@ pub fn make_shell_vertex_with_kernel_context(
     point: Point3,
     stores: &mut edge::NotificationStores<'_>,
 ) -> Result<(ShellId, VertexId)> {
-    make_shell_vertex_with_state(k, b, region, point, &mut edge::NotifyState::from_kernel_stores(stores))
+    make_shell_vertex_with_state(
+        k,
+        b,
+        region,
+        point,
+        &mut edge::NotifyState::from_kernel_stores(stores),
+    )
 }
 
 pub(crate) fn make_shell_vertex_with_state(
@@ -529,20 +630,45 @@ pub(crate) fn make_shell_vertex_with_context(
     if let Some(region) = region {
         b.region(region)?;
     }
-    let (shell, vertex) = state.with_context(kernel_context.as_deref_mut(), |env| make_shell_vertex_topology(b, region, env))?;
+    let (shell, vertex) = state.with_context(kernel_context.as_deref_mut(), |env| {
+        make_shell_vertex_topology(b, region, env)
+    })?;
     register_state_entities(state, &[EntityRef::Shell(shell), EntityRef::Vertex(vertex)]);
     for vu in b.vertex(vertex)?.vertexuses.clone() {
         register_state_entities(state, &[EntityRef::Vertexuse(vu)]);
     }
-    state.with_context(kernel_context.as_deref_mut(), |env| ignore_status(set_vertex_point(b, vertex, point, env)))?;
+    state.with_context(kernel_context.as_deref_mut(), |env| {
+        ignore_status(set_vertex_point(b, vertex, point, env))
+    })?;
     vertex::set_tolerance(b, vertex, b.tolerance(), true, true)?;
-    state
-        .with_context(kernel_context.as_deref_mut(), |env| brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Vertex(vertex), None, None))?;
-    state.with_context(kernel_context, |env| brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Shell(shell), None, None))?;
+    state.with_context(kernel_context.as_deref_mut(), |env| {
+        brep_notify(
+            b,
+            env,
+            NotifyOperation::AddToBrep,
+            EntityRef::Vertex(vertex),
+            None,
+            None,
+        )
+    })?;
+    state.with_context(kernel_context, |env| {
+        brep_notify(
+            b,
+            env,
+            NotifyOperation::AddToBrep,
+            EntityRef::Shell(shell),
+            None,
+            None,
+        )
+    })?;
     Ok((shell, vertex))
 }
 
-fn make_shell_vertex_topology(b: &mut Brep, region: Option<RegionId>, env: &mut edge::NotifyEnv<'_>) -> Result<(ShellId, VertexId)> {
+fn make_shell_vertex_topology(
+    b: &mut Brep,
+    region: Option<RegionId>,
+    env: &mut edge::NotifyEnv<'_>,
+) -> Result<(ShellId, VertexId)> {
     // MakeShellVertexTopology sends no notification; the caller registers the records
     let _ = env;
     crate::topology::brep::p2::make_shell_vertex_topology(b, region)
@@ -563,7 +689,11 @@ pub fn make_vertex_loop(
 ) -> Result<(LoopId, VertexId)> {
     b.face(face)?;
     face_notify(b, face, env, NotifyOperation::PreEdit)?;
-    let loop_ = b.add_loop_record(Loop { face, edges: Vec::new(), loopuse: None })?;
+    let loop_ = b.add_loop_record(Loop {
+        face,
+        edges: Vec::new(),
+        loopuse: None,
+    })?;
     let lu1 = b.add_loopuse_record(Loopuse::default())?;
     let lu2 = b.add_loopuse_record(Loopuse::default())?;
     let vertex = b.add_vertex_record(Vertex::default())?;
@@ -587,19 +717,42 @@ pub fn make_vertex_loop(
         b.vertexuse_mut(vu)?.vertex = Some(vertex);
     }
     ignore_status(set_vertex_point(b, vertex, point, env))?;
-    let fu1 = crate::topology::face::p2::upward_faceuse(b, face)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-    let fu2 = b.faceuse(fu1)?.mate.ok_or_else(|| SolidError::null_pointer(OP))?;
+    let fu1 = crate::topology::face::p2::upward_faceuse(b, face)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
+    let fu2 = b
+        .faceuse(fu1)?
+        .mate
+        .ok_or_else(|| SolidError::null_pointer(OP))?;
     b.loop_mut(loop_)?.loopuse = Some(lu1);
     for (lu, mate, fu, vu) in [(lu1, lu2, fu1, vu1), (lu2, lu1, fu2, vu2)] {
-        *b.loopuse_mut(lu)? =
-            Loopuse { faceuse: Some(fu), loop_: Some(loop_), mate: Some(mate), start: LoopuseStart::Vertexuse(Some(vu)), orientation };
+        *b.loopuse_mut(lu)? = Loopuse {
+            faceuse: Some(fu),
+            loop_: Some(loop_),
+            mate: Some(mate),
+            start: LoopuseStart::Vertexuse(Some(vu)),
+            orientation,
+        };
         b.faceuse_mut(fu)?.loopuses.push(lu);
         b.vertexuse_mut(vu)?.owner = VertexuseOwner::Loopuse(Some(lu));
     }
     insert_brep_entity(b, EntityRef::Vertex(vertex))?;
     vertex::set_tolerance(b, vertex, b.face(face)?.tolerance, true, true)?;
-    brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Vertex(vertex), None, None)?;
-    brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Loop(loop_), None, None)?;
+    brep_notify(
+        b,
+        env,
+        NotifyOperation::AddToBrep,
+        EntityRef::Vertex(vertex),
+        None,
+        None,
+    )?;
+    brep_notify(
+        b,
+        env,
+        NotifyOperation::AddToBrep,
+        EntityRef::Loop(loop_),
+        None,
+        None,
+    )?;
     face_notify(b, face, env, NotifyOperation::PostEdit)?;
     sync_face_cache(b, face)?;
     Ok((loop_, vertex))
@@ -615,10 +768,22 @@ fn register_state_entities(state: &mut edge::NotifyState<'_>, entities: &[Entity
     }
 }
 
-fn set_vertex_point(b: &mut Brep, v: VertexId, point: Point3, env: &mut edge::NotifyEnv<'_>) -> Result<()> {
-    vertex::set_point(b, v, point, env.records, env.attributes, env.context.as_deref_mut(), (env.key_of)(EntityRef::Vertex(v)), &|vu| {
-        (env.key_of)(EntityRef::Vertexuse(vu))
-    })
+fn set_vertex_point(
+    b: &mut Brep,
+    v: VertexId,
+    point: Point3,
+    env: &mut edge::NotifyEnv<'_>,
+) -> Result<()> {
+    vertex::set_point(
+        b,
+        v,
+        point,
+        env.records,
+        env.attributes,
+        env.context.as_deref_mut(),
+        (env.key_of)(EntityRef::Vertex(v)),
+        &|vu| (env.key_of)(EntityRef::Vertexuse(vu)),
+    )
 }
 
 /// `m_p{Face,Edge,Vertex}ListHead->PostInsert`: appends to the owning list. Part 1's
@@ -634,7 +799,10 @@ fn insert_brep_entity(b: &mut Brep, entity: EntityRef) -> Result<()> {
     if listed {
         Ok(())
     } else {
-        Err(SolidError::invalid_input(OP, "new topology record is not last on its owning list"))
+        Err(SolidError::invalid_input(
+            OP,
+            "new topology record is not last on its owning list",
+        ))
     }
 }
 
@@ -652,7 +820,12 @@ fn brep_notify(
         NotifyOperation::AddToBrep => [Some(object), Some(brep_ref(b)), geometry],
         NotifyOperation::SplitInBrep => [Some(object), Some(object), other],
         NotifyOperation::TrimNoSplitInBrep => [Some(object), other, None],
-        _ => return Err(SolidError::invalid_input(OP, "unsupported construction notification")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP,
+                "unsupported construction notification",
+            ))
+        }
     };
     ignore_status(brep_notify_call(b, env, operation, data))
 }
@@ -668,8 +841,17 @@ fn brep_notify_call(
     crate::topology::brep::p2::notify(b, env, None, operation, data)
 }
 
-fn face_notify(b: &mut Brep, face: FaceId, env: &mut edge::NotifyEnv<'_>, operation: NotifyOperation) -> Result<()> {
-    let data = [Some((env.key_of)(EntityRef::Face(face))), Some(brep_ref(b)), None];
+fn face_notify(
+    b: &mut Brep,
+    face: FaceId,
+    env: &mut edge::NotifyEnv<'_>,
+    operation: NotifyOperation,
+) -> Result<()> {
+    let data = [
+        Some((env.key_of)(EntityRef::Face(face))),
+        Some(brep_ref(b)),
+        None,
+    ];
     ignore_status(face_notify_call(b, face, env, operation, data))
 }
 
@@ -688,10 +870,18 @@ fn required<T>(v: Option<T>, reason: &'static str) -> Result<T> {
 }
 
 fn brep_ref(b: &Brep) -> crate::geom::object::ObjectRef {
-    crate::geom::object::ObjectRef { key: b.key(), type_code: 16011 }
+    crate::geom::object::ObjectRef {
+        key: b.key(),
+        type_code: 16011,
+    }
 }
 
-fn set_curve_owner(b: &mut Brep, edge_id: EdgeId, env: &mut edge::NotifyEnv<'_>, curve_ref: crate::geom::object::ObjectRef) -> Result<()> {
+fn set_curve_owner(
+    b: &mut Brep,
+    edge_id: EdgeId,
+    env: &mut edge::NotifyEnv<'_>,
+    curve_ref: crate::geom::object::ObjectRef,
+) -> Result<()> {
     let owner = (env.key_of)(EntityRef::Edge(edge_id));
     let curve = required(b.edge_mut(edge_id)?.curve.as_mut(), "edge without curve")?;
     let (_, change) = curve.set_owner(Some(owner), None);
@@ -722,8 +912,26 @@ struct SplitUvInput {
 }
 
 fn split_uv_trim(k: &Kernel, b: &mut Brep, input: SplitUvInput) -> Result<()> {
-    let SplitUvInput { original, new, point, parameter, scaled_zero, orientation, for_tessellation } = input;
-    crate::topology::brep::p1::make_vertex_split_uv_trim_curve(k, b, original, new, point, parameter, scaled_zero, orientation, for_tessellation)
+    let SplitUvInput {
+        original,
+        new,
+        point,
+        parameter,
+        scaled_zero,
+        orientation,
+        for_tessellation,
+    } = input;
+    crate::topology::brep::p1::make_vertex_split_uv_trim_curve(
+        k,
+        b,
+        original,
+        new,
+        point,
+        parameter,
+        scaled_zero,
+        orientation,
+        for_tessellation,
+    )
 }
 
 /// `MakeVertexSplitEdge`: preserve the scaled parameter boundary, the two-stage
@@ -747,7 +955,14 @@ pub fn make_vertex_split_edge(
     env: &mut edge::NotifyEnv<'_>,
     curve_ref: &dyn Fn(EdgeId, i64) -> crate::geom::object::ObjectRef,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_state(k, b, edge_id, parameter, &mut edge::NotifyState::from_env(env), curve_ref)
+    make_vertex_split_edge_with_state(
+        k,
+        b,
+        edge_id,
+        parameter,
+        &mut edge::NotifyState::from_env(env),
+        curve_ref,
+    )
 }
 
 /// [`make_vertex_split_edge`] notifying through the actual kernel context.
@@ -762,7 +977,14 @@ pub fn make_vertex_split_edge_with_kernel_context(
     stores: &mut edge::NotificationStores<'_>,
     curve_ref: &dyn Fn(EdgeId, i64) -> crate::geom::object::ObjectRef,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_state(k, b, edge_id, parameter, &mut edge::NotifyState::from_kernel_stores(stores), curve_ref)
+    make_vertex_split_edge_with_state(
+        k,
+        b,
+        edge_id,
+        parameter,
+        &mut edge::NotifyState::from_kernel_stores(stores),
+        curve_ref,
+    )
 }
 
 pub(crate) fn make_vertex_split_edge_with_state(
@@ -773,7 +995,9 @@ pub(crate) fn make_vertex_split_edge_with_state(
     state: &mut edge::NotifyState<'_>,
     curve_ref: &dyn Fn(EdgeId, i64) -> crate::geom::object::ObjectRef,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_identity(k, b, edge_id, parameter, state, &|e, kind| Ok(curve_ref(e, kind)))
+    make_vertex_split_edge_with_identity(k, b, edge_id, parameter, state, &|e, kind| {
+        Ok(curve_ref(e, kind))
+    })
 }
 
 /// The same native split with a caller identity resolver that can refuse an
@@ -787,7 +1011,14 @@ pub(crate) fn make_vertex_split_edge_with_identity(
     state: &mut edge::NotifyState<'_>,
     curve_ref: &dyn Fn(EdgeId, i64) -> Result<crate::geom::object::ObjectRef>,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_curve_identity_state(k, b, edge_id, parameter, state, CurveIdentity::Checked(curve_ref))
+    make_vertex_split_edge_with_curve_identity_state(
+        k,
+        b,
+        edge_id,
+        parameter,
+        state,
+        CurveIdentity::Checked(curve_ref),
+    )
 }
 
 /// Split with an actual-curve issuer at Copy/SetCurve, retaining the native prefix.
@@ -801,7 +1032,14 @@ pub fn make_vertex_split_edge_with_curve_identity(
     env: &mut edge::NotifyEnv<'_>,
     curve_identity: CurveIdentity<'_>,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_curve_identity_state(k, b, edge_id, parameter, &mut edge::NotifyState::from_env(env), curve_identity)
+    make_vertex_split_edge_with_curve_identity_state(
+        k,
+        b,
+        edge_id,
+        parameter,
+        &mut edge::NotifyState::from_env(env),
+        curve_identity,
+    )
 }
 
 /// Split through the actual kernel context with checked curve identity issuance.
@@ -815,7 +1053,14 @@ pub fn make_vertex_split_edge_with_kernel_curve_identity(
     stores: &mut edge::NotificationStores<'_>,
     curve_identity: CurveIdentity<'_>,
 ) -> Result<SplitEdgeOutput> {
-    make_vertex_split_edge_with_curve_identity_state(k, b, edge_id, parameter, &mut edge::NotifyState::from_kernel_stores(stores), curve_identity)
+    make_vertex_split_edge_with_curve_identity_state(
+        k,
+        b,
+        edge_id,
+        parameter,
+        &mut edge::NotifyState::from_kernel_stores(stores),
+        curve_identity,
+    )
 }
 
 pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
@@ -844,14 +1089,24 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             let curve = required(b.edge(edge_id)?.curve.as_ref(), "split edge has no curve")?;
             let dist_to_start = curve.approximate_length(k, &start_ivl, 2, false)?.0;
             let dist_to_end = curve.approximate_length(k, &end_ivl, 2, false)?.0;
-            let start = required(edge::start_vertex(b, edge_id)?, "split edge has no start vertex")?;
-            let end = required(edge::other_vertex(b, edge_id, Some(start))?, "split edge has no end vertex")?;
+            let start = required(
+                edge::start_vertex(b, edge_id)?,
+                "split edge has no start vertex",
+            )?;
+            let end = required(
+                edge::other_vertex(b, edge_id, Some(start))?,
+                "split edge has no end vertex",
+            )?;
             let start_tol = b.vertex(start)?.tolerance;
             let end_tol = b.vertex(end)?.tolerance;
-            if dist_to_start < start_tol && curve.approximate_length(k, &start_ivl, 10, false)?.0 < start_tol {
+            if dist_to_start < start_tol
+                && curve.approximate_length(k, &start_ivl, 10, false)?.0 < start_tol
+            {
                 near_start = true;
             }
-            if dist_to_end < end_tol && curve.approximate_length(k, &end_ivl, 10, false)?.0 < end_tol {
+            if dist_to_end < end_tol
+                && curve.approximate_length(k, &end_ivl, 10, false)?.0 < end_tol
+            {
                 near_end = true;
             }
             if near_start {
@@ -862,14 +1117,28 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             }
         }
         if near_start {
-            return Ok(SplitEdgeOutput { vertex: edge::start_vertex(b, edge_id)?, ..out });
+            return Ok(SplitEdgeOutput {
+                vertex: edge::start_vertex(b, edge_id)?,
+                ..out
+            });
         }
         if near_end {
-            return Ok(SplitEdgeOutput { vertex: edge::end_vertex(b, edge_id)?, ..out });
+            return Ok(SplitEdgeOutput {
+                vertex: edge::end_vertex(b, edge_id)?,
+                ..out
+            });
         }
 
         let edge_ref = (state.key_of)(EntityRef::Edge(edge_id));
-        state.with_env(k, |env| ignore_status(edge::notify(b, edge_id, env, NotifyOperation::PreEdit, [Some(edge_ref), Some(brep_ref(b)), None])))?;
+        state.with_env(k, |env| {
+            ignore_status(edge::notify(
+                b,
+                edge_id,
+                env,
+                NotifyOperation::PreEdit,
+                [Some(edge_ref), Some(brep_ref(b)), None],
+            ))
+        })?;
         for face in edge::faces(b, edge_id, None)? {
             state.with_env(k, |env| face_notify(b, face, env, NotifyOperation::PreEdit))?;
             b.face(face)?;
@@ -884,7 +1153,10 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             curve: None,
         })?;
         let new_vertex = b.add_vertex_record(Vertex::default())?;
-        register_state_entities(state, &[EntityRef::Edge(new_edge), EntityRef::Vertex(new_vertex)]);
+        register_state_entities(
+            state,
+            &[EntityRef::Edge(new_edge), EntityRef::Vertex(new_vertex)],
+        );
         // `SER(sIvl1.SetMinMax(..))`, `SER(sIvl2.SetMinMax(..))` (fork 60a8a51): a split
         // parameter outside the edge's interval fails here instead of being swapped in
         if k.fixes.brep_edit_statuses_pass_on {
@@ -893,22 +1165,33 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
         }
         let mut ivl1 = Extent1d::from_min_max(interval.min(), parameter);
         let mut ivl2 = Extent1d::from_min_max(parameter, interval.max());
-        let primary = required(edge::primary_edgeuse(b, edge_id)?, "split edge without primary use")?;
+        let primary = required(
+            edge::primary_edgeuse(b, edge_id)?,
+            "split edge without primary use",
+        )?;
         let same = b.edgeuse(primary)?.orientation == OrientType::Same;
         b.edge_mut(edge_id)?.interval = if same { ivl1 } else { ivl2 };
         b.edge_mut(new_edge)?.interval = if same { ivl2 } else { ivl1 };
-        let mut copied = required(b.edge(edge_id)?.curve.as_ref(), "split edge without curve")?.copy(k)?;
+        let mut copied =
+            required(b.edge(edge_id)?.curve.as_ref(), "split edge without curve")?.copy(k)?;
         let old_curve_ref = state.with_env(k, |env| {
-            let curve = required(b.edge_mut(edge_id)?.curve.as_mut(), "split edge without curve")?;
+            let curve = required(
+                b.edge_mut(edge_id)?.curve.as_mut(),
+                "split edge without curve",
+            )?;
             curve_identity.resolve(edge_id, curve, env)
         })?;
-        let new_curve_ref = state.with_env(k, |env| curve_identity.resolve(new_edge, &mut copied, env))?;
+        let new_curve_ref =
+            state.with_env(k, |env| curve_identity.resolve(new_edge, &mut copied, env))?;
         state.with_env(k, |env| {
             ignore_status(edge::set_curve(
                 b,
                 new_edge,
                 Some(copied),
-                edge::SetCurveOptions { delete_old_curve: false, ..edge::SetCurveOptions::default() },
+                edge::SetCurveOptions {
+                    delete_old_curve: false,
+                    ..edge::SetCurveOptions::default()
+                },
                 env,
                 [Some(new_curve_ref), None],
             ))
@@ -928,7 +1211,11 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
         let split_parameter;
         if same {
             ignore_status(crate::error::passed_on(
-                required(b.edge_mut(edge_id)?.curve.as_mut(), "split edge without curve")?.trim(
+                required(
+                    b.edge_mut(edge_id)?.curve.as_mut(),
+                    "split edge without curve",
+                )?
+                .trim(
                     k,
                     &mut ivl1,
                     crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
@@ -937,7 +1224,11 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             )?)?;
             split_parameter = ivl1.max();
             ignore_status(crate::error::passed_on(
-                required(b.edge_mut(new_edge)?.curve.as_mut(), "new split edge without curve")?.trim(
+                required(
+                    b.edge_mut(new_edge)?.curve.as_mut(),
+                    "new split edge without curve",
+                )?
+                .trim(
                     k,
                     &mut ivl2,
                     crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
@@ -948,7 +1239,11 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             b.edge_mut(new_edge)?.interval = ivl2;
         } else {
             ignore_status(crate::error::passed_on(
-                required(b.edge_mut(edge_id)?.curve.as_mut(), "split edge without curve")?.trim(
+                required(
+                    b.edge_mut(edge_id)?.curve.as_mut(),
+                    "split edge without curve",
+                )?
+                .trim(
                     k,
                     &mut ivl2,
                     crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
@@ -957,7 +1252,11 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             )?)?;
             split_parameter = ivl2.min();
             ignore_status(crate::error::passed_on(
-                required(b.edge_mut(new_edge)?.curve.as_mut(), "new split edge without curve")?.trim(
+                required(
+                    b.edge_mut(new_edge)?.curve.as_mut(),
+                    "new split edge without curve",
+                )?
+                .trim(
                     k,
                     &mut ivl1,
                     crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
@@ -967,27 +1266,52 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
             b.edge_mut(edge_id)?.interval = ivl2;
             b.edge_mut(new_edge)?.interval = ivl1;
         }
-        let point = required(b.edge(edge_id)?.curve.as_ref(), "split edge without curve")?.evaluate_point(k, split_parameter)?;
-        state.with_env(k, |env| ignore_status(set_vertex_point(b, new_vertex, point, env)))?;
+        let point = required(b.edge(edge_id)?.curve.as_ref(), "split edge without curve")?
+            .evaluate_point(k, split_parameter)?;
+        state.with_env(k, |env| {
+            ignore_status(set_vertex_point(b, new_vertex, point, env))
+        })?;
         let original_uses = edge::edgeuses(b, edge_id, None, None)?;
         if original_uses.len() % 2 != 0 {
-            return Err(SolidError::invalid_input(OP, "split edge has an incomplete mated pair"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "split edge has an incomplete mated pair",
+            ));
         }
         let mut new_uses = Vec::new();
         let mut new_vertexuses = Vec::new();
         for _ in &original_uses {
-            let eu = b.add_edgeuse_record(crate::topology::Edgeuse { edge: Some(new_edge), ..crate::topology::Edgeuse::default() })?;
+            let eu = b.add_edgeuse_record(crate::topology::Edgeuse {
+                edge: Some(new_edge),
+                ..crate::topology::Edgeuse::default()
+            })?;
             b.edge_mut(new_edge)?.edgeuses.push(eu);
             new_uses.push(eu);
-            let vu = b.add_vertexuse_record(Vertexuse { vertex: Some(new_vertex), ..Vertexuse::default() })?;
+            let vu = b.add_vertexuse_record(Vertexuse {
+                vertex: Some(new_vertex),
+                ..Vertexuse::default()
+            })?;
             b.vertex_mut(new_vertex)?.vertexuses.push(vu);
             register_state_entities(state, &[EntityRef::Edgeuse(eu), EntityRef::Vertexuse(vu)]);
             new_vertexuses.push(vu);
         }
-        for ((old_pair, new_pair), vu_pair) in original_uses.chunks_exact(2).zip(new_uses.chunks_exact(2)).zip(new_vertexuses.chunks_exact(2)) {
-            let (&old1, &old2) = (required(old_pair.first(), "missing original pair")?, required(old_pair.get(1), "missing original mate")?);
-            let (&new1, &new2) = (required(new_pair.first(), "missing new pair")?, required(new_pair.get(1), "missing new mate")?);
-            let (&vu1, &vu2) = (required(vu_pair.first(), "missing split vertexuse")?, required(vu_pair.get(1), "missing split mate vertexuse")?);
+        for ((old_pair, new_pair), vu_pair) in original_uses
+            .chunks_exact(2)
+            .zip(new_uses.chunks_exact(2))
+            .zip(new_vertexuses.chunks_exact(2))
+        {
+            let (&old1, &old2) = (
+                required(old_pair.first(), "missing original pair")?,
+                required(old_pair.get(1), "missing original mate")?,
+            );
+            let (&new1, &new2) = (
+                required(new_pair.first(), "missing new pair")?,
+                required(new_pair.get(1), "missing new mate")?,
+            );
+            let (&vu1, &vu2) = (
+                required(vu_pair.first(), "missing split vertexuse")?,
+                required(vu_pair.get(1), "missing split mate vertexuse")?,
+            );
             let original1 = b.edgeuse(old1)?.clone();
             let original2 = b.edgeuse(old2)?.clone();
             let first = b.edgeuse_mut(new1)?;
@@ -1022,7 +1346,10 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
                 b.edgeuse_mut(new2)?.ccw = Some(old2);
             }
         }
-        let for_tessellation = state.attributes.find_attribute(b.key(), crate::geom::attribute::ids::TESSELLATING).is_some();
+        let for_tessellation = state
+            .attributes
+            .find_attribute(b.key(), crate::geom::attribute::ids::TESSELLATING)
+            .is_some();
         for (old_pair, new_pair) in original_uses.chunks_exact(2).zip(new_uses.chunks_exact(2)) {
             let old1 = *required(old_pair.first(), "missing original pair")?;
             let orientation = b.edgeuse(old1)?.orientation;
@@ -1031,7 +1358,15 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
                     split_uv_trim(
                         k,
                         b,
-                        SplitUvInput { original: old, new, point, parameter: split_parameter, scaled_zero, orientation, for_tessellation },
+                        SplitUvInput {
+                            original: old,
+                            new,
+                            point,
+                            parameter: split_parameter,
+                            scaled_zero,
+                            orientation,
+                            for_tessellation,
+                        },
                     ),
                     k.fixes.brep_edit_statuses_pass_on,
                 )?)?;
@@ -1042,12 +1377,33 @@ pub(crate) fn make_vertex_split_edge_with_curve_identity_state(
         ignore_status(vertex::set_tolerance(b, new_vertex, tolerance, true, true))?;
         insert_brep_entity(b, EntityRef::Edge(new_edge))?;
         insert_brep_entity(b, EntityRef::Vertex(new_vertex))?;
-        state.with_env(k, |env| brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Vertex(new_vertex), None, None))?;
-        state
-            .with_env(k, |env| brep_notify(b, env, NotifyOperation::SplitInBrep, EntityRef::Edge(edge_id), Some(EntityRef::Edge(new_edge)), None))?;
+        state.with_env(k, |env| {
+            brep_notify(
+                b,
+                env,
+                NotifyOperation::AddToBrep,
+                EntityRef::Vertex(new_vertex),
+                None,
+                None,
+            )
+        })?;
+        state.with_env(k, |env| {
+            brep_notify(
+                b,
+                env,
+                NotifyOperation::SplitInBrep,
+                EntityRef::Edge(edge_id),
+                Some(EntityRef::Edge(new_edge)),
+                None,
+            )
+        })?;
         sync_edge_cache(b, edge_id)?;
         sync_edge_cache(b, new_edge)?;
-        Ok(SplitEdgeOutput { split: true, edges: Some([edge_id, new_edge]), vertex: Some(new_vertex) })
+        Ok(SplitEdgeOutput {
+            split: true,
+            edges: Some([edge_id, new_edge]),
+            vertex: Some(new_vertex),
+        })
     })
 }
 
@@ -1064,7 +1420,8 @@ pub struct EdgeInFaceInput {
     /// Optional UV trim curve.
     pub uv_trim: Option<Curve>,
     /// Optional state consumed with the UV trim.
-    pub drop_fail: Option<Box<crate::surface::surface::p2::DropCurveFail<crate::topology::ObjectHandle>>>,
+    pub drop_fail:
+        Option<Box<crate::surface::surface::p2::DropCurveFail<crate::topology::ObjectHandle>>>,
     /// Parameter interval of the 3D curve.
     pub interval: Extent1d,
     /// Direction of the new edge relative to its curve.
@@ -1096,7 +1453,13 @@ pub fn make_edge_in_face_with_vu(
     env: &mut edge::NotifyEnv<'_>,
     curve_ref: &dyn Fn(EdgeId, i64) -> crate::geom::object::ObjectRef,
 ) -> Result<EdgeInFaceOutput> {
-    make_edge_in_face_with_vu_with_curve_identity(k, b, input, env, CurveIdentity::Legacy(curve_ref))
+    make_edge_in_face_with_vu_with_curve_identity(
+        k,
+        b,
+        input,
+        env,
+        CurveIdentity::Legacy(curve_ref),
+    )
 }
 
 /// Install the actual input Curve using checked identity issuance before `SetCurve`.
@@ -1122,7 +1485,10 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         return Err(SolidError::sm_err(OP));
     };
     for vu in [start, end] {
-        if !matches!(b.vertexuse(vu)?.owner, VertexuseOwner::Edgeuse(_) | VertexuseOwner::Loopuse(_)) {
+        if !matches!(
+            b.vertexuse(vu)?.owner,
+            VertexuseOwner::Edgeuse(_) | VertexuseOwner::Loopuse(_)
+        ) {
             return Err(SolidError::sm_err(OP));
         }
     }
@@ -1132,12 +1498,21 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
     }
     let fu = required(start_faceuse, "VU pair has no faceuse")?;
     let actual_face = required(b.faceuse(fu)?.face, "VU faceuse has no face")?;
-    let face = if face == actual_face { face } else { actual_face };
+    let face = if face == actual_face {
+        face
+    } else {
+        actual_face
+    };
     let start_vertex = required(b.vertexuse(start)?.vertex, "start VU without vertex")?;
     let end_vertex = required(b.vertexuse(end)?.vertex, "end VU without vertex")?;
-    let domain = required(b.face(face)?.surface.as_ref(), "face without surface")?.natural_uv_domain_with_nurb(k)?;
+    let domain = required(b.face(face)?.surface.as_ref(), "face without surface")?
+        .natural_uv_domain_with_nurb(k)?;
     let (end_orientation, t_start, t_end) = if input.orientation == OrientType::Same {
-        (OrientType::Opposite, input.interval.min(), input.interval.max())
+        (
+            OrientType::Opposite,
+            input.interval.min(),
+            input.interval.max(),
+        )
     } else {
         (OrientType::Same, input.interval.max(), input.interval.min())
     };
@@ -1150,7 +1525,15 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
     // an implementation limitation, not a requirement of the BRep topology.
     let new_loop_without_new_face = match curve.kind() {
         crate::curve::curve::CurveKind::CrvOnSurf(on_surf) => {
-            super::p1::is_first_nonseparating_seam(k, b, face, start, end, on_surf, &input.interval)?
+            super::p1::is_first_nonseparating_seam(
+                k,
+                b,
+                face,
+                start,
+                end,
+                on_surf,
+                &input.interval,
+            )?
         }
         _ => false,
     };
@@ -1172,7 +1555,10 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         register_entities(env, &[EntityRef::Vertexuse(vu)]);
     }
     let [eu1, eu2, eu3, eu4] = uses.as_slice() else {
-        return Err(SolidError::invalid_input(OP, "insertion allocation incomplete"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "insertion allocation incomplete",
+        ));
     };
     let [eu1, eu2, eu3, eu4] = [*eu1, *eu2, *eu3, *eu4];
     let mut uv_trim = input.uv_trim;
@@ -1182,10 +1568,20 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
     if uv_trim.is_none() {
         drop_fail = None;
         let face_record = b.face(face)?;
-        let surface = required(face_record.surface.as_ref(), "face without surface")?.clone_for_evaluation()?;
+        let surface = required(face_record.surface.as_ref(), "face without surface")?
+            .clone_for_evaluation()?;
         let uv_domain = face_record.uv_domain;
         let face_tolerance = face_record.tolerance;
-        let dropped = drop_edge_curve_in_face(k, b, face, &surface, &uv_domain, &curve, &input.interval, face_tolerance)?;
+        let dropped = drop_edge_curve_in_face(
+            k,
+            b,
+            face,
+            &surface,
+            &uv_domain,
+            &curve,
+            &input.interval,
+            face_tolerance,
+        )?;
         let mut curves = dropped.uv_curves;
         max_dist = dropped.max_drop_to_surf;
         deviation = dropped.max_approx_dev;
@@ -1201,7 +1597,10 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         b,
         edge_id,
         Some(curve),
-        edge::SetCurveOptions { delete_old_curve: false, ..edge::SetCurveOptions::default() },
+        edge::SetCurveOptions {
+            delete_old_curve: false,
+            ..edge::SetCurveOptions::default()
+        },
         env,
         [Some(curve_identity), None],
     ))?;
@@ -1211,7 +1610,12 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
     let end_lu = required(vertexuse::loopuse(b, end)?, "end VU without loopuse")?;
     let start_loop = required(b.loopuse(start_lu)?.loop_, "start loopuse without loop")?;
     let end_loop = required(b.loopuse(end_lu)?.loop_, "end loopuse without loop")?;
-    for ((eu, vu), orientation) in uses.into_iter().zip(vertexuses).zip([input.orientation, end_orientation, input.orientation, end_orientation]) {
+    for ((eu, vu), orientation) in uses.into_iter().zip(vertexuses).zip([
+        input.orientation,
+        end_orientation,
+        input.orientation,
+        end_orientation,
+    ]) {
         b.edge_mut(edge_id)?.edgeuses.push(eu);
         let record = b.edgeuse_mut(eu)?;
         record.edge = Some(edge_id);
@@ -1232,10 +1636,17 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
                 | crate::curve::curve::CurveKind::Hyperbola(_)
                 | crate::curve::curve::CurveKind::Parabola(_)
         ) {
-            return Err(SolidError::invalid_input(OP, "UV trim must derive from SmBSplineCurve"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "UV trim must derive from SmBSplineCurve",
+            ));
         }
         // Attach the first curve before copying, matching the native lifecycle.
-        let top = if b.edgeuse(eu1)?.orientation == OrientType::Same { eu1 } else { eu2 };
+        let top = if b.edgeuse(eu1)?.orientation == OrientType::Same {
+            eu1
+        } else {
+            eu2
+        };
         // SetOwner(pEu): named by the caller's key, recorded as for the edge's curve
         // (`set_curve_owner`) so the B-rep's checks name the edge use alike
         let top_owner = (env.key_of)(EntityRef::Edgeuse(top));
@@ -1243,13 +1654,15 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         b.set_geometry_owner_key(EntityRef::Edgeuse(top), Some(top_owner));
         b.edgeuse_mut(top)?.uv_trim_curve = Some(trim);
         b.edgeuse_mut(top)?.drop_curve_fail = drop_fail;
-        let mut copy = required(b.edgeuse(top)?.uv_trim_curve.as_ref(), "trim disappeared")?.copy(k)?;
+        let mut copy =
+            required(b.edgeuse(top)?.uv_trim_curve.as_ref(), "trim disappeared")?.copy(k)?;
         let fail_copy = b.edgeuse(top)?.drop_curve_fail.as_ref().map(|fail| {
             let mut copy = Box::new(crate::surface::surface::p2::DropCurveFail::default());
             copy.assign(fail);
             copy
         });
-        seam = required(b.edgeuse(top)?.uv_trim_curve.as_ref(), "trim disappeared")?.is_domain_boundary(k, &domain, crate::math::EFF_ZERO)?;
+        seam = required(b.edgeuse(top)?.uv_trim_curve.as_ref(), "trim disappeared")?
+            .is_domain_boundary(k, &domain, crate::math::EFF_ZERO)?;
         if seam != SurfParamType::Neither {
             let translation = match seam {
                 SurfParamType::UMin => Vec3::new(domain.x_length(), 0.0, 0.0),
@@ -1260,9 +1673,16 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
             };
             let mut transform = Axis2Placement::default();
             transform.translate(translation);
-            ignore_status(crate::error::passed_on(copy.transform(k, &transform, None), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                copy.transform(k, &transform, None),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
         }
-        let bottom = if b.edgeuse(eu4)?.orientation == OrientType::Same { eu4 } else { eu3 };
+        let bottom = if b.edgeuse(eu4)?.orientation == OrientType::Same {
+            eu4
+        } else {
+            eu3
+        };
         let bottom_owner = (env.key_of)(EntityRef::Edgeuse(bottom));
         copy.set_owner(Some(bottom_owner), None);
         b.set_geometry_owner_key(EntityRef::Edgeuse(bottom), Some(bottom_owner));
@@ -1271,23 +1691,38 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         original_trim_owner = Some(top);
     }
     let distance = (max_dist * max_dist + deviation * deviation).sqrt();
-    b.edge_mut(edge_id)?.tolerance = crate::math::max3(distance, input.curve_zone_tol_3d, b.tolerance());
+    b.edge_mut(edge_id)?.tolerance =
+        crate::math::max3(distance, input.curve_zone_tol_3d, b.tolerance());
     face_notify(b, face, env, NotifyOperation::PreEdit)?;
     insert_brep_entity(b, EntityRef::Edge(edge_id))?;
-    let mut output = EdgeInFaceOutput { edge: edge_id, loop_: None, face: None };
+    let mut output = EdgeInFaceOutput {
+        edge: edge_id,
+        loop_: None,
+        face: None,
+    };
     if start_loop == end_loop {
         edge::insert_manifold_edge_end(b, edge_id, Some(start), true)?;
-        let old_top = required(vertexuse::loopuse(b, start)?, "inserted start without loopuse")?;
+        let old_top = required(
+            vertexuse::loopuse(b, start)?,
+            "inserted start without loopuse",
+        )?;
         remove_old_loop_vertices(b, start)?;
         if start_vertex == end_vertex {
             let fu1 = required(fp2::upward_faceuse(b, face)?, "face without upward use")?;
             let fu2 = required(b.faceuse(fu1)?.mate, "faceuse without mate")?;
             let lu1 = *required(b.faceuse(fu1)?.loopuses.first(), "face without top loopuse")?;
-            let lu2 = *required(b.faceuse(fu2)?.loopuses.first(), "face without bottom loopuse")?;
+            let lu2 = *required(
+                b.faceuse(fu2)?.loopuses.first(),
+                "face without bottom loopuse",
+            )?;
             for (eu, lu) in [(eu1, lu1), (eu4, lu1), (eu2, lu2), (eu3, lu2)] {
                 b.edgeuse_mut(eu)?.owner = crate::topology::EdgeuseOwner::Loopuse(Some(lu));
             }
-            let curve = required(b.edge(edge_id)?.curve.as_ref(), "inserted edge without curve")?.clone();
+            let curve = required(
+                b.edge(edge_id)?.curve.as_ref(),
+                "inserted edge without curve",
+            )?
+            .clone();
             let tolerance = b.tolerance();
             end = find_vertex_sector(
                 k,
@@ -1321,7 +1756,9 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
                 None => cached_shell,
             };
             let new_face = b.add_face_record(crate::topology::Face::new(shell))?;
-            let mut surface = required(b.face(face)?.surface.as_ref(), "split face without surface")?.copy_and_add_analytics(k)?;
+            let mut surface =
+                required(b.face(face)?.surface.as_ref(), "split face without surface")?
+                    .copy_and_add_analytics(k)?;
             let new_face_owner = (env.key_of)(EntityRef::Face(new_face));
             surface.set_owner(Some(new_face_owner));
             b.face_mut(new_face)?.surface = Some(surface);
@@ -1330,9 +1767,19 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
             b.face_mut(new_face)?.uv_domain = b.face(face)?.uv_domain;
             let new_fu1 = b.add_faceuse_record(crate::topology::Faceuse::default())?;
             let new_fu2 = b.add_faceuse_record(crate::topology::Faceuse::default())?;
-            register_entities(env, &[EntityRef::Face(new_face), EntityRef::Faceuse(new_fu1), EntityRef::Faceuse(new_fu2)]);
+            register_entities(
+                env,
+                &[
+                    EntityRef::Face(new_face),
+                    EntityRef::Faceuse(new_fu1),
+                    EntityRef::Faceuse(new_fu2),
+                ],
+            );
             b.face_mut(new_face)?.faceuse = Some(new_fu1);
-            for (fu, mate, orientation) in [(new_fu1, new_fu2, OrientType::Same), (new_fu2, new_fu1, OrientType::Opposite)] {
+            for (fu, mate, orientation) in [
+                (new_fu1, new_fu2, OrientType::Same),
+                (new_fu2, new_fu1, OrientType::Opposite),
+            ] {
                 let record = b.faceuse_mut(fu)?;
                 record.face = Some(new_face);
                 record.mate = Some(mate);
@@ -1347,33 +1794,68 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
             insert_brep_entity(b, EntityRef::Face(new_face))?;
             (Some(new_face), new_fu1, new_fu2)
         };
-        let new_loop = b.add_loop_record(Loop { face: new_face.unwrap_or(face), edges: Vec::new(), loopuse: None })?;
+        let new_loop = b.add_loop_record(Loop {
+            face: new_face.unwrap_or(face),
+            edges: Vec::new(),
+            loopuse: None,
+        })?;
         let new_lu1 = b.add_loopuse_record(Loopuse::default())?;
         let new_lu2 = b.add_loopuse_record(Loopuse::default())?;
-        register_entities(env, &[EntityRef::Loop(new_loop), EntityRef::Loopuse(new_lu1), EntityRef::Loopuse(new_lu2)]);
+        register_entities(
+            env,
+            &[
+                EntityRef::Loop(new_loop),
+                EntityRef::Loopuse(new_lu1),
+                EntityRef::Loopuse(new_lu2),
+            ],
+        );
         b.loop_mut(new_loop)?.loopuse = Some(new_lu1);
         for (lu, mate, fu) in [(new_lu1, new_lu2, new_fu1), (new_lu2, new_lu1, new_fu2)] {
-            *b.loopuse_mut(lu)? =
-                Loopuse { loop_: Some(new_loop), mate: Some(mate), faceuse: Some(fu), orientation: OrientType::Same, ..Loopuse::default() };
+            *b.loopuse_mut(lu)? = Loopuse {
+                loop_: Some(new_loop),
+                mate: Some(mate),
+                faceuse: Some(fu),
+                orientation: OrientType::Same,
+                ..Loopuse::default()
+            };
             b.faceuse_mut(fu)?.loopuses.push(lu);
         }
         let old_bottom = required(b.loopuse(old_top)?.mate, "old loopuse without mate")?;
-        for (lu, eu) in [(old_top, eu1), (old_bottom, eu2), (new_lu1, eu4), (new_lu2, eu3)] {
+        for (lu, eu) in [
+            (old_top, eu1),
+            (old_bottom, eu2),
+            (new_lu1, eu4),
+            (new_lu2, eu3),
+        ] {
             lu::collect_edgeuses(b, lu, Some(eu))?;
         }
         redistribute_seam_trims(k, b, edge_id, original_trim_owner, seam, &domain)?;
-        ignore_status(edge::set_tolerance(b, edge_id, crate::math::max2(input.curve_zone_tol_3d, b.tolerance()), true, true))?;
+        ignore_status(edge::set_tolerance(
+            b,
+            edge_id,
+            crate::math::max2(input.curve_zone_tol_3d, b.tolerance()),
+            true,
+            true,
+        ))?;
         if let Some(new_face) = new_face {
             // separating cut
             if !lu::is_outer_loop(b, start_loop)? {
-                if let Some(orientation) = crate::error::ignored(compute_loop_orientation(k, b, new_face, new_loop, None, true))? {
+                if let Some(orientation) = crate::error::ignored(compute_loop_orientation(
+                    k, b, new_face, new_loop, None, true,
+                ))? {
                     if orientation != OrientType::Same
-                        && crate::error::ignored(compute_loop_orientation(k, b, face, start_loop, None, true))?.is_some()
+                        && crate::error::ignored(compute_loop_orientation(
+                            k, b, face, start_loop, None, true,
+                        ))?
+                        .is_some()
                     {
                         // The old-loop orientation is diagnostic only, even if opposite.
                         fp1::remove_loop(b, new_face, new_loop)?;
                         fp1::remove_loop(b, face, start_loop)?;
-                        for (loop_, orientation) in [(start_loop, OrientType::Same), (new_loop, OrientType::Opposite)] {
+                        for (loop_, orientation) in [
+                            (start_loop, OrientType::Same),
+                            (new_loop, OrientType::Opposite),
+                        ] {
                             let (a, z) = lu::loop_loopuses(b, loop_)?;
                             let z = required(z, "loop without mate")?;
                             b.loopuse_mut(a)?.orientation = orientation;
@@ -1393,7 +1875,11 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
             faceuse_pre_insert_loopuse(b, new_fu1, old_top)?;
             faceuse_pre_insert_loopuse(b, new_fu2, old_bottom)?;
             for (i, loop_) in fp2::loops(b, face, false, None)?.into_iter().enumerate() {
-                let orientation = if i == 0 { OrientType::Same } else { OrientType::Opposite };
+                let orientation = if i == 0 {
+                    OrientType::Same
+                } else {
+                    OrientType::Opposite
+                };
                 let (a, z) = lu::loop_loopuses(b, loop_)?;
                 let z = required(z, "loop without mate")?;
                 b.loopuse_mut(a)?.orientation = orientation;
@@ -1403,7 +1889,11 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         output.loop_ = Some(new_loop);
         output.face = new_face;
     } else {
-        let (mut keep, mut delete) = if lu::is_outer_loop(b, start_loop)? { (start_loop, end_loop) } else { (end_loop, start_loop) };
+        let (mut keep, mut delete) = if lu::is_outer_loop(b, start_loop)? {
+            (start_loop, end_loop)
+        } else {
+            (end_loop, start_loop)
+        };
         let keep_lu = required(b.loop_(keep)?.loopuse, "kept loop without loopuse")?;
         let delete_lu = required(b.loop_(delete)?.loopuse, "deleted loop without loopuse")?;
         if lu::is_vertex_loopuse(b, keep_lu)? && !lu::is_vertex_loopuse(b, delete_lu)? {
@@ -1422,14 +1912,38 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
         remove_old_loop_vertices(b, start)?;
         remove_old_loop_vertices(b, end)?;
         redistribute_seam_trims(k, b, edge_id, original_trim_owner, seam, &domain)?;
-        ignore_status(crate::error::passed_on(fp1::remove_loop(b, face, delete), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            fp1::remove_loop(b, face, delete),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         delete_loop_records(b, delete, env)?;
     }
-    brep_notify(b, env, NotifyOperation::AddToBrep, EntityRef::Edge(edge_id), None, Some(curve_identity))?;
+    brep_notify(
+        b,
+        env,
+        NotifyOperation::AddToBrep,
+        EntityRef::Edge(edge_id),
+        None,
+        Some(curve_identity),
+    )?;
     if let Some(new_face) = output.face {
-        brep_notify(b, env, NotifyOperation::SplitInBrep, EntityRef::Face(face), Some(EntityRef::Face(new_face)), None)?;
+        brep_notify(
+            b,
+            env,
+            NotifyOperation::SplitInBrep,
+            EntityRef::Face(face),
+            Some(EntityRef::Face(new_face)),
+            None,
+        )?;
     } else {
-        brep_notify(b, env, NotifyOperation::TrimNoSplitInBrep, EntityRef::Face(face), Some(EntityRef::Edge(edge_id)), None)?;
+        brep_notify(
+            b,
+            env,
+            NotifyOperation::TrimNoSplitInBrep,
+            EntityRef::Face(face),
+            Some(EntityRef::Edge(edge_id)),
+            None,
+        )?;
     }
     if original_trim_owner.is_some() {
         ignore_status(edge::set_tolerance(b, edge_id, 2.0 * max_dist, true, true))?;
@@ -1441,7 +1955,10 @@ pub fn make_edge_in_face_with_vu_with_curve_identity(
     if k.fixes.new_edge_vertex_tolerance_covers_gap {
         let record = b.edge(edge_id)?;
         let curve = required(record.curve.as_ref(), "new edge without curve")?;
-        let (curve_start, curve_end) = (curve.evaluate_point(k, t_start)?, curve.evaluate_point(k, t_end)?);
+        let (curve_start, curve_end) = (
+            curve.evaluate_point(k, t_start)?,
+            curve.evaluate_point(k, t_end)?,
+        );
         let start_gap = curve_start.distance(vertex::point(b, start_vertex)?);
         let end_gap = curve_end.distance(vertex::point(b, end_vertex)?);
         vertex::set_tolerance(b, start_vertex, 2.0 * start_gap, true, true)?;
@@ -1472,8 +1989,22 @@ struct VertexSectorInput<'a> {
 /// `pFace->FindVertexSector(pVertex, *pCurve, pUVTrim, dT, dTOther, eOrient, tol,
 /// bValidateSector, rpVU, ..)` (unit `topology.face_p4`; `bUVSpaceOkay` at its default
 /// `TRUE`; the possible-problem outputs are unused): the vertex use of the sector.
-fn find_vertex_sector(k: &Kernel, b: &mut Brep, input: VertexSectorInput<'_>) -> Result<Option<VertexuseId>> {
-    let VertexSectorInput { face, vertex, curve, uv_trim, parameter, other_parameter, orientation, tolerance, validate_sector } = input;
+fn find_vertex_sector(
+    k: &Kernel,
+    b: &mut Brep,
+    input: VertexSectorInput<'_>,
+) -> Result<Option<VertexuseId>> {
+    let VertexSectorInput {
+        face,
+        vertex,
+        curve,
+        uv_trim,
+        parameter,
+        other_parameter,
+        orientation,
+        tolerance,
+        validate_sector,
+    } = input;
     let sector = crate::topology::face::p4::find_vertex_sector(
         k,
         b,
@@ -1509,14 +2040,37 @@ fn redistribute_seam_trims(
     domain: &crate::geom::extent2d::Extent2d,
 ) -> Result<()> {
     let trim = match original_trim_owner {
-        Some(owner) => Some(required(b.edgeuse(owner)?.uv_trim_curve.clone(), "supplied UV trim curve without owner")?),
+        Some(owner) => Some(required(
+            b.edgeuse(owner)?.uv_trim_curve.clone(),
+            "supplied UV trim curve without owner",
+        )?),
         None => None,
     };
-    crate::topology::brep::p1::redistribute_seam_uv_trim_curves(k, b, edge, trim.as_ref(), seam, domain).map(|_| ())
+    crate::topology::brep::p1::redistribute_seam_uv_trim_curves(
+        k,
+        b,
+        edge,
+        trim.as_ref(),
+        seam,
+        domain,
+    )
+    .map(|_| ())
 }
 
-fn set_face_tolerance(b: &mut Brep, face: FaceId, tolerance: f64, update_only_if_larger: bool, cascade_to_boundaries: bool) -> Result<()> {
-    crate::topology::face::p3::set_tolerance(b, face, tolerance, update_only_if_larger, cascade_to_boundaries)
+fn set_face_tolerance(
+    b: &mut Brep,
+    face: FaceId,
+    tolerance: f64,
+    update_only_if_larger: bool,
+    cascade_to_boundaries: bool,
+) -> Result<()> {
+    crate::topology::face::p3::set_tolerance(
+        b,
+        face,
+        tolerance,
+        update_only_if_larger,
+        cascade_to_boundaries,
+    )
 }
 
 fn compute_loop_orientation(
@@ -1527,12 +2081,23 @@ fn compute_loop_orientation(
     uv_bounds: Option<&mut crate::geom::extent2d::Extent2d>,
     do_3d_loop_computation: bool,
 ) -> Result<OrientType> {
-    crate::topology::face::p3::compute_loop_orientation(k, b, face, loop_, uv_bounds, do_3d_loop_computation)
+    crate::topology::face::p3::compute_loop_orientation(
+        k,
+        b,
+        face,
+        loop_,
+        uv_bounds,
+        do_3d_loop_computation,
+    )
 }
 
 /// `pFU->Remove(pLU)`: takes the loop use off the face use's list (`SM_ERR` when it is
 /// not there).
-fn faceuse_remove_loopuse(b: &mut Brep, fu: crate::topology::FaceuseId, lu: crate::topology::LoopuseId) -> Result<()> {
+fn faceuse_remove_loopuse(
+    b: &mut Brep,
+    fu: crate::topology::FaceuseId,
+    lu: crate::topology::LoopuseId,
+) -> Result<()> {
     if b.loopuse(lu)?.faceuse != Some(fu) {
         return Err(SolidError::sm_err(OP));
     }
@@ -1546,28 +2111,48 @@ fn faceuse_remove_loopuse(b: &mut Brep, fu: crate::topology::FaceuseId, lu: crat
 }
 
 /// `pFU->PreInsert(pLU)`: puts the loop use first on the face use's list.
-fn faceuse_pre_insert_loopuse(b: &mut Brep, fu: crate::topology::FaceuseId, lu: crate::topology::LoopuseId) -> Result<()> {
+fn faceuse_pre_insert_loopuse(
+    b: &mut Brep,
+    fu: crate::topology::FaceuseId,
+    lu: crate::topology::LoopuseId,
+) -> Result<()> {
     b.faceuse_mut(fu)?.loopuses.insert(0, lu);
     b.loopuse_mut(lu)?.faceuse = Some(fu);
     Ok(())
 }
 
-fn shell_post_insert(b: &mut Brep, shell: ShellId, faceuse: crate::topology::FaceuseId) -> Result<()> {
+fn shell_post_insert(
+    b: &mut Brep,
+    shell: ShellId,
+    faceuse: crate::topology::FaceuseId,
+) -> Result<()> {
     use crate::topology::shell::ShellMembers;
     let members = &mut b.shell_mut(shell)?.members;
     match members {
         ShellMembers::Empty => *members = ShellMembers::Faceuses(vec![faceuse]),
         ShellMembers::Faceuses(list) => list.push(faceuse),
-        _ => return Err(SolidError::invalid_input(OP, "faceuse insertion into a non-faceuse shell")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP,
+                "faceuse insertion into a non-faceuse shell",
+            ))
+        }
     }
     b.faceuse_mut(faceuse)?.shell = Some(shell);
     let members = match &b.shell(shell)?.members {
         ShellMembers::Faceuses(members) => members.clone(),
-        _ => return Err(SolidError::invalid_input(OP, "new faceuse missing from shell list")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP,
+                "new faceuse missing from shell list",
+            ))
+        }
     };
     for (i, &fu) in members.iter().enumerate() {
         let next = members.get((i + 1) % members.len()).copied();
-        let previous = members.get(if i == 0 { members.len() - 1 } else { i - 1 }).copied();
+        let previous = members
+            .get(if i == 0 { members.len() - 1 } else { i - 1 })
+            .copied();
         b.faceuse_mut(fu)?.sibling_links = Some((next, previous));
     }
     Ok(())
@@ -1576,7 +2161,11 @@ fn shell_post_insert(b: &mut Brep, shell: ShellId, faceuse: crate::topology::Fac
 fn delete_loop_records(b: &mut Brep, loop_: LoopId, env: &mut edge::NotifyEnv<'_>) -> Result<()> {
     let (a, z) = crate::topology::loopuse::loop_loopuses(b, loop_)?;
     let z = required(z, "deleted loopuse without mate")?;
-    for entity in [EntityRef::Loop(loop_), EntityRef::Loopuse(a), EntityRef::Loopuse(z)] {
+    for entity in [
+        EntityRef::Loop(loop_),
+        EntityRef::Loopuse(a),
+        EntityRef::Loopuse(z),
+    ] {
         let object = (env.key_of)(entity);
         ignore_status(crate::topology::topology::notify(
             env.records,
@@ -1606,8 +2195,14 @@ fn delete_loop_records(b: &mut Brep, loop_: LoopId, env: &mut edge::NotifyEnv<'_
 fn sync_edge_cache(b: &mut Brep, edge_id: EdgeId) -> Result<()> {
     // The shared native-graph importer stores primary/mate VU order here,
     // independently of their orientation relative to the 3D curve.
-    let primary_vertex = required(edge::vertex(b, edge_id)?, "edge cache without primary vertex")?;
-    let mate_vertex = required(edge::other_vertex(b, edge_id, Some(primary_vertex))?, "edge cache without mate vertex")?;
+    let primary_vertex = required(
+        edge::vertex(b, edge_id)?,
+        "edge cache without primary vertex",
+    )?;
+    let mate_vertex = required(
+        edge::other_vertex(b, edge_id, Some(primary_vertex))?,
+        "edge cache without mate vertex",
+    )?;
     b.edge_mut(edge_id)?.vertices = [primary_vertex, mate_vertex];
     Ok(())
 }
@@ -1649,8 +2244,15 @@ fn redistribute_inner_loops(
         loopuse as lu,
     };
     let outer = |b: &Brep, face| -> Result<crate::topology::LoopuseId> {
-        let fu = required(fp2::upward_faceuse(b, face)?, "split face without upward use")?;
-        b.faceuse(fu)?.loopuses.first().copied().ok_or_else(|| SolidError::invalid_input(OP, "split face without outer loopuse"))
+        let fu = required(
+            fp2::upward_faceuse(b, face)?,
+            "split face without upward use",
+        )?;
+        b.faceuse(fu)?
+            .loopuses
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::invalid_input(OP, "split face without outer loopuse"))
     };
     let original_outer = outer(b, face)?;
     let new_outer = outer(b, new_face)?;
@@ -1662,7 +2264,11 @@ fn redistribute_inner_loops(
     // Opt-in (WR-527, #1526/#1527): on a plane the region a loop bounds lies within the
     // loop's box, so an inner loop sampled outside the box of the new face's outer loop
     // is not in the new face and stays: only when every edge has a box.
-    let new_outer_box = if k.fixes.boolean_skips_faces_apart { new_face_outer_box(k, b, face, new_face)? } else { None };
+    let new_outer_box = if k.fixes.boolean_skips_faces_apart {
+        new_face_outer_box(k, b, face, new_face)?
+    } else {
+        None
+    };
 
     let mut i = 1;
     while let Some(&loop_) = loops.get(i) {
@@ -1675,7 +2281,10 @@ fn redistribute_inner_loops(
             edge_sample(k, b, required(*edge, "inner loop has null edge")?)?
         } else {
             let vertices = lu::loop_vertices(b, loop_)?;
-            let v = required(*required(vertices.first(), "empty inner vertex loop")?, "inner loop has null vertex")?;
+            let v = required(
+                *required(vertices.first(), "empty inner vertex loop")?,
+                "inner loop has null vertex",
+            )?;
             (b.vertex(v)?.point, b.vertex(v)?.tolerance)
         };
         // Opt-in (WR-527): no move - the test point is outside the new face's outer loop
@@ -1684,7 +2293,7 @@ fn redistribute_inner_loops(
             i += 1;
             continue;
         }
-        // (the upstream fork's work count)
+        // (the SolidCraft fork's work count)
         k.work_counters.add_loop_classified();
         let target = if classify_to_original { face } else { new_face };
         let other = if classify_to_original { new_face } else { face };
@@ -1709,7 +2318,14 @@ fn redistribute_inner_loops(
             classify_with_retries(
                 k,
                 b,
-                FacePointInput { face: target, point, tolerance, intersect_boundaries: false, guess: None, outer_only: true },
+                FacePointInput {
+                    face: target,
+                    point,
+                    tolerance,
+                    intersect_boundaries: false,
+                    guess: None,
+                    outer_only: true,
+                },
                 classify_to_original,
                 &mut pc,
             )?;
@@ -1718,26 +2334,43 @@ fn redistribute_inner_loops(
             } else if classify_to_original && pc.point_class() != PointClassType::Unknown {
                 let target_edges = face_outer_edges(b, target)?;
                 let other_edges = face_outer_edges(b, other)?;
-                let no_nesting = target_edges.is_empty() || other_edges.is_empty() || target_edges.iter().any(|e| other_edges.contains(e));
+                let no_nesting = target_edges.is_empty()
+                    || other_edges.is_empty()
+                    || target_edges.iter().any(|e| other_edges.contains(e));
                 if no_nesting {
                     false
                 } else {
                     classify_with_retries(
                         k,
                         b,
-                        FacePointInput { face: other, point, tolerance, intersect_boundaries: false, guess: None, outer_only: true },
+                        FacePointInput {
+                            face: other,
+                            point,
+                            tolerance,
+                            intersect_boundaries: false,
+                            guess: None,
+                            outer_only: true,
+                        },
                         classify_to_original,
                         &mut pc,
                     )?;
                     if pc.point_class() == PointClassType::Unknown {
                         false
                     } else {
-                        let edge = *required(other_edges.first(), "nested other face without edge")?;
+                        let edge =
+                            *required(other_edges.first(), "nested other face without edge")?;
                         (point, tolerance) = edge_sample(k, b, edge)?;
                         classify_with_retries(
                             k,
                             b,
-                            FacePointInput { face: target, point, tolerance, intersect_boundaries: false, guess: None, outer_only: true },
+                            FacePointInput {
+                                face: target,
+                                point,
+                                tolerance,
+                                intersect_boundaries: false,
+                                guess: None,
+                                outer_only: true,
+                            },
                             classify_to_original,
                             &mut pc,
                         )?;
@@ -1753,11 +2386,20 @@ fn redistribute_inner_loops(
         if need_move {
             face_notify(b, face, env, NotifyOperation::PreEdit)?;
             face_notify(b, new_face, env, NotifyOperation::PreEdit)?;
-            ignore_status(crate::error::passed_on(fp1::remove_loop(b, face, loop_), k.fixes.brep_edit_statuses_pass_on)?)?;
-            ignore_status(crate::error::passed_on(fp1::insert_loop(b, new_face, loop_), k.fixes.brep_edit_statuses_pass_on)?)?;
+            ignore_status(crate::error::passed_on(
+                fp1::remove_loop(b, face, loop_),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
+            ignore_status(crate::error::passed_on(
+                fp1::insert_loop(b, new_face, loop_),
+                k.fixes.brep_edit_statuses_pass_on,
+            )?)?;
             let refreshed = fp2::loops(b, face, false, None)?;
             if refreshed.len() >= loops.len() {
-                return Err(SolidError::invalid_input(OP, "inner-loop transfer made no progress"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "inner-loop transfer made no progress",
+                ));
             }
             loops = refreshed;
             // C++ resets its for-loop index to zero, then increments it.
@@ -1772,10 +2414,20 @@ fn redistribute_inner_loops(
 /// The box of `new_face`'s outer loop edges, each grown by its tolerance, when both
 /// faces lie on planes and every one of those edges has a curve whose box can be
 /// computed (the fork's `sNewFOuterBox`, WR-527).
-fn new_face_outer_box(k: &Kernel, b: &Brep, face: FaceId, new_face: FaceId) -> Result<Option<crate::geom::extent3d::Extent3d>> {
+fn new_face_outer_box(
+    k: &Kernel,
+    b: &Brep,
+    face: FaceId,
+    new_face: FaceId,
+) -> Result<Option<crate::geom::extent3d::Extent3d>> {
     use crate::nurbs::b_spline_curve::BoundingBoxRequest;
     use crate::surface::surface::SurfaceKind;
-    let on_plane = |f: FaceId| -> Result<bool> { Ok(b.face(f)?.surface.as_ref().is_some_and(|s| matches!(s.kind(), SurfaceKind::Plane(_)))) };
+    let on_plane = |f: FaceId| -> Result<bool> {
+        Ok(b.face(f)?
+            .surface
+            .as_ref()
+            .is_some_and(|s| matches!(s.kind(), SurfaceKind::Plane(_))))
+    };
     if !on_plane(face)? || !on_plane(new_face)? {
         return Ok(None);
     }
@@ -1783,14 +2435,22 @@ fn new_face_outer_box(k: &Kernel, b: &Brep, face: FaceId, new_face: FaceId) -> R
     if edges.is_empty() {
         return Ok(None);
     }
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
     let mut outer_box = crate::geom::extent3d::Extent3d::new();
     for edge in edges {
         let record = b.edge(edge)?;
         let Some(curve) = record.curve.as_ref() else {
             return Ok(None);
         };
-        let Some(mut edge_box) = curve.calculate_bounding_box(k, &record.interval, req, true).ok().and_then(|boxes| boxes.normal) else {
+        let Some(mut edge_box) = curve
+            .calculate_bounding_box(k, &record.interval, req, true)
+            .ok()
+            .and_then(|boxes| boxes.normal)
+        else {
             return Ok(None);
         };
         edge_box.expand_absolute(record.tolerance);
@@ -1801,7 +2461,8 @@ fn new_face_outer_box(k: &Kernel, b: &Brep, face: FaceId, new_face: FaceId) -> R
 
 fn edge_sample(k: &Kernel, b: &Brep, edge: EdgeId) -> Result<(Point3, f64)> {
     let record = b.edge(edge)?;
-    let point = required(record.curve.as_ref(), "sample edge without curve")?.evaluate_point(k, record.interval.evaluate(0.34567))?;
+    let point = required(record.curve.as_ref(), "sample edge without curve")?
+        .evaluate_point(k, record.interval.evaluate(0.34567))?;
     Ok((point, record.tolerance))
 }
 
@@ -1819,10 +2480,16 @@ fn face_outer_edges(b: &Brep, face: FaceId) -> Result<Vec<EdgeId>> {
     Ok(result)
 }
 
-fn computed_uv_domain(k: &Kernel, b: &mut Brep, face: FaceId) -> Result<crate::geom::extent2d::Extent2d> {
+fn computed_uv_domain(
+    k: &Kernel,
+    b: &mut Brep,
+    face: FaceId,
+) -> Result<crate::geom::extent2d::Extent2d> {
     let initial = b.face(face)?.uv_domain;
     Ok(crate::error::ignored(crate::error::passed_on(
-        crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(k, b, face, true, false, false),
+        crate::topology::face::p1::calculate_uv_domain_from_uv_trim_curves(
+            k, b, face, true, false, false,
+        ),
         k.fixes.brep_edit_statuses_pass_on,
     )?)?
     .map_or(initial, |out| out.domain))
@@ -1870,7 +2537,14 @@ fn point_3d_classify(
     input: &FacePointInput,
     pc: &mut crate::intersect::point_class::PointClassification<EntityRef>,
 ) -> Result<()> {
-    let FacePointInput { face, point, tolerance, intersect_boundaries, guess, outer_only } = *input;
+    let FacePointInput {
+        face,
+        point,
+        tolerance,
+        intersect_boundaries,
+        guess,
+        outer_only,
+    } = *input;
     crate::query::face::p1::point_3d_classify(
         k,
         b,
@@ -1905,14 +2579,31 @@ pub fn drop_edge_curve(
     face_tolerance: f64,
 ) -> Result<EdgeCurveDrop> {
     for factor in [1.0, 10.0, 300.0] {
-        let (uv_curves, max_drop_to_surf, max_approx_dev) = drop_curve(k, surface, domain, curve, interval, face_tolerance * factor)?;
+        let (uv_curves, max_drop_to_surf, max_approx_dev) =
+            drop_curve(k, surface, domain, curve, interval, face_tolerance * factor)?;
         if !uv_curves.is_empty() {
-            return Ok(EdgeCurveDrop { uv_curves, max_drop_to_surf, max_approx_dev });
+            return Ok(EdgeCurveDrop {
+                uv_curves,
+                max_drop_to_surf,
+                max_approx_dev,
+            });
         }
     }
-    let dropped =
-        surface.drop_and_trim_curve::<crate::topology::ObjectHandle>(k, domain, curve, interval, face_tolerance * 100.0, true, true, None)?;
-    Ok(EdgeCurveDrop { uv_curves: dropped.uv_curves, max_drop_to_surf: dropped.max_drop_to_surf, max_approx_dev: dropped.max_approx_dev })
+    let dropped = surface.drop_and_trim_curve::<crate::topology::ObjectHandle>(
+        k,
+        domain,
+        curve,
+        interval,
+        face_tolerance * 100.0,
+        true,
+        true,
+        None,
+    )?;
+    Ok(EdgeCurveDrop {
+        uv_curves: dropped.uv_curves,
+        max_drop_to_surf: dropped.max_drop_to_surf,
+        max_approx_dev: dropped.max_approx_dev,
+    })
 }
 
 /// Projection prefix outputs, without any topology mutation.
@@ -1932,9 +2623,16 @@ pub struct EdgeCurveDrop {
 ///
 /// # Errors
 /// As [`drop_edge_curve`], and those of the face classification.
-pub fn drop_edge_curve_on_face(k: &Kernel, b: &mut Brep, face: FaceId, curve: &Curve, interval: &Extent1d) -> Result<EdgeCurveDrop> {
+pub fn drop_edge_curve_on_face(
+    k: &Kernel,
+    b: &mut Brep,
+    face: FaceId,
+    curve: &Curve,
+    interval: &Extent1d,
+) -> Result<EdgeCurveDrop> {
     let record = b.face(face)?;
-    let surface = required(record.surface.as_ref(), "face without surface")?.clone_for_evaluation()?;
+    let surface =
+        required(record.surface.as_ref(), "face without surface")?.clone_for_evaluation()?;
     let (uv_domain, tolerance) = (record.uv_domain, record.tolerance);
     drop_edge_curve_in_face(k, b, face, &surface, &uv_domain, curve, interval, tolerance)
 }
@@ -1998,7 +2696,10 @@ fn drop_edge_curve_in_face(
         surface,
         Some(crate::topology::brep_cache::CacheObject::Surface(face)),
     )?;
-    let dropped = surface.drop_and_trim_curve_in::<crate::topology::ObjectHandle, crate::topology::brep_cache::CacheObject>(
+    let dropped = surface.drop_and_trim_curve_in::<
+        crate::topology::ObjectHandle,
+        crate::topology::brep_cache::CacheObject,
+    >(
         k,
         Some(&mut cache),
         domain,
@@ -2009,7 +2710,11 @@ fn drop_edge_curve_in_face(
         true,
         None,
     )?;
-    Ok(EdgeCurveDrop { uv_curves: dropped.uv_curves, max_drop_to_surf: dropped.max_drop_to_surf, max_approx_dev: dropped.max_approx_dev })
+    Ok(EdgeCurveDrop {
+        uv_curves: dropped.uv_curves,
+        max_drop_to_surf: dropped.max_drop_to_surf,
+        max_approx_dev: dropped.max_approx_dev,
+    })
 }
 
 fn drop_curve(
@@ -2022,8 +2727,14 @@ fn drop_curve(
 ) -> Result<(Vec<Curve>, f64, f64)> {
     // the virtual SmSurface::DropCurve with the defaults bKeepAllDropCurves = TRUE,
     // no failure record, bCreatingUVTrimCurve = TRUE
-    let dropped = surface.drop_curve::<crate::surface::surface::p4::NoObject>(k, domain, curve, interval, tolerance, true, None, true)?;
-    Ok((dropped.uv_curves, dropped.max_drop_to_surf, dropped.max_approx_dev))
+    let dropped = surface.drop_curve::<crate::surface::surface::p4::NoObject>(
+        k, domain, curve, interval, tolerance, true, None, true,
+    )?;
+    Ok((
+        dropped.uv_curves,
+        dropped.max_drop_to_surf,
+        dropped.max_approx_dev,
+    ))
 }
 
 #[cfg(test)]
@@ -2045,14 +2756,24 @@ mod tests {
                 EntityRef::Vertex(id) => (200, id.index(), vertex::TYPE),
                 EntityRef::Edgeuse(id) => (300, id.index(), crate::topology::edgeuse::p1::TYPE),
                 EntityRef::Vertexuse(id) => (400, id.index(), vertexuse::TYPE),
-                EntityRef::Shell(id) => (500, id.index(), crate::topology::loopuse::notify_ref(entity).type_code),
+                EntityRef::Shell(id) => (
+                    500,
+                    id.index(),
+                    crate::topology::loopuse::notify_ref(entity).type_code,
+                ),
                 _ => panic!("unexpected split entity"),
             };
-            ObjectRef { key: ObjectKey(base + u64::from(index)), type_code }
+            ObjectRef {
+                key: ObjectKey(base + u64::from(index)),
+                type_code,
+            }
         }
 
         fn split_curve_ref(edge: EdgeId, type_code: i64) -> ObjectRef {
-            ObjectRef { key: ObjectKey(1000 + u64::from(edge.index())), type_code }
+            ObjectRef {
+                key: ObjectKey(1000 + u64::from(edge.index())),
+                type_code,
+            }
         }
 
         fn split_wire() -> (Brep, EdgeId) {
@@ -2063,9 +2784,16 @@ mod tests {
             let end = b.add_vertex(Point3::new(1.0, 0.0, 0.0)).unwrap();
             let edge = b.add_edge(start, end).unwrap();
             b.edge_mut(edge).unwrap().interval = Extent1d::from_min_max(0.0, 1.0);
-            b.edge_mut(edge).unwrap().curve = Some(Curve::from(crate::curve::line::Line::from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), 3)));
+            b.edge_mut(edge).unwrap().curve = Some(Curve::from(
+                crate::curve::line::Line::from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), 3),
+            ));
             for (vertex, orientation) in [(start, OrientType::Same), (end, OrientType::Opposite)] {
-                let vu = b.add_vertexuse_record(Vertexuse { vertex: Some(vertex), ..Vertexuse::default() }).unwrap();
+                let vu = b
+                    .add_vertexuse_record(Vertexuse {
+                        vertex: Some(vertex),
+                        ..Vertexuse::default()
+                    })
+                    .unwrap();
                 let eu = b
                     .add_edgeuse_record(crate::topology::Edgeuse {
                         edge: Some(edge),
@@ -2088,7 +2816,14 @@ mod tests {
 
             for refuse_copy in [false, true] {
                 let mut k = Kernel::default();
-                let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 20.0, 30.0).unwrap();
+                let mut b = crate::primitive::api_primitives::create_box(
+                    &mut k,
+                    Point3::ZERO,
+                    10.0,
+                    20.0,
+                    30.0,
+                )
+                .unwrap();
                 b.set_editing_enabled(true);
                 let edge = b.edge_list()[0];
                 let serial = b.notify_serial().unwrap();
@@ -2097,16 +2832,27 @@ mod tests {
                 let parameter = (interval.min() + interval.max()) * 0.5;
                 let primary = edge::primary_edgeuse(&b, edge).unwrap().unwrap();
                 let same = b.edgeuse(primary).unwrap().orientation == OrientType::Same;
-                let expected_interval =
-                    if same { Extent1d::from_min_max(interval.min(), parameter) } else { Extent1d::from_min_max(parameter, interval.max()) };
+                let expected_interval = if same {
+                    Extent1d::from_min_max(interval.min(), parameter)
+                } else {
+                    Extent1d::from_min_max(parameter, interval.max())
+                };
                 let original = b.edge_mut(edge).unwrap().curve.as_mut().unwrap();
-                let original_key = k.context.geometry_key(original.notify_identity_slot()).unwrap();
-                let original_ref = ObjectRef { key: original_key, type_code: original.type_code() };
+                let original_key = k
+                    .context
+                    .geometry_key(original.notify_identity_slot())
+                    .unwrap();
+                let original_ref = ObjectRef {
+                    key: original_key,
+                    type_code: original.type_code(),
+                };
                 let before = (b.edge_list().len(), b.vertex_list().len());
                 let mut records = crate::topology::topology::NotifyRecords::new();
                 crate::topology::brep::p3::seed_records(&mut records, &b, &key_of);
                 let mut attributes = AttributeStore::default();
-                let label = attributes.insert(Attribute::long(ids::USER_1, 73, Behavior::Copy)).unwrap();
+                let label = attributes
+                    .insert(Attribute::long(ids::USER_1, 73, Behavior::Copy))
+                    .unwrap();
                 attributes.add_attribute(original_key, label).unwrap();
                 let events = callbacks::install(&mut k.context);
                 let issued = RefCell::new(Vec::new());
@@ -2115,7 +2861,10 @@ mod tests {
                     assert!(env.context.as_deref().unwrap().doing_boolean());
                     if refuse_copy && id != edge {
                         assert_eq!(before, None);
-                        return Err(SolidError::invalid_input("test curve issuer", "refused copied curve"));
+                        return Err(SolidError::invalid_input(
+                            "test curve issuer",
+                            "refused copied curve",
+                        ));
                     }
                     let reference = issue_curve_identity(id, curve, env)?;
                     issued.borrow_mut().push((id, before, reference));
@@ -2126,12 +2875,19 @@ mod tests {
                     &mut b,
                     edge,
                     parameter,
-                    &mut edge::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &key_of },
+                    &mut edge::NotificationStores {
+                        records: &mut records,
+                        attributes: &mut attributes,
+                        key_of: &key_of,
+                    },
                     CurveIdentity::Actual(&issuer),
                 );
                 assert!(!k.context.doing_boolean());
                 callbacks::assert_installed(&k.context, &events);
-                assert_eq!((b.edge_list().len(), b.vertex_list().len()), (before.0 + 1, before.1 + 1));
+                assert_eq!(
+                    (b.edge_list().len(), b.vertex_list().len()),
+                    (before.0 + 1, before.1 + 1)
+                );
                 assert_eq!(b.edge(edge).unwrap().interval, expected_interval);
                 assert_eq!(issued.borrow()[0], (edge, Some(original_key), original_ref));
                 let new_edge = *b.edge_list().last().unwrap();
@@ -2140,8 +2896,12 @@ mod tests {
                     assert!(result.is_err());
                     assert_eq!(issued.borrow().len(), 1);
                     assert!(b.edge(new_edge).unwrap().curve.is_none());
-                    assert!(events.iter().any(|event| event.operation == NotifyOperation::PreEdit));
-                    assert!(!events.iter().any(|event| event.operation == NotifyOperation::Split));
+                    assert!(events
+                        .iter()
+                        .any(|event| event.operation == NotifyOperation::PreEdit));
+                    assert!(!events
+                        .iter()
+                        .any(|event| event.operation == NotifyOperation::Split));
                 } else {
                     let output = result.unwrap();
                     assert!(output.split);
@@ -2156,15 +2916,28 @@ mod tests {
                     let copied = attributes.find_attribute(new_ref.key, ids::USER_1).unwrap();
                     assert_ne!(copied, label);
                     assert_eq!(attributes.get(copied).unwrap().long_value(), Some(73));
-                    let split: Vec<_> = events.iter().filter(|event| event.operation == NotifyOperation::Split).collect();
+                    let split: Vec<_> = events
+                        .iter()
+                        .filter(|event| event.operation == NotifyOperation::Split)
+                        .collect();
                     assert_eq!(split.len(), 2);
                     assert_eq!((split[0].callback, split[1].callback), ("user", "system"));
                     for event in split {
                         assert_eq!(event.caller, original_ref);
-                        assert_eq!(event.data, [Some(original_ref), Some(new_ref), Some(key_of(EntityRef::Edge(edge)))]);
+                        assert_eq!(
+                            event.data,
+                            [
+                                Some(original_ref),
+                                Some(new_ref),
+                                Some(key_of(EntityRef::Edge(edge)))
+                            ]
+                        );
                     }
                 }
-                assert_eq!(b.edge(edge).unwrap().curve.as_ref().unwrap().notify_key(), Some(original_key));
+                assert_eq!(
+                    b.edge(edge).unwrap().curve.as_ref().unwrap().notify_key(),
+                    Some(original_key)
+                );
             }
         }
 
@@ -2178,7 +2951,12 @@ mod tests {
             }
 
             for previous in [false, true] {
-                for binding in [Binding::Kernel, Binding::External(false), Binding::External(true), Binding::Null] {
+                for binding in [
+                    Binding::Kernel,
+                    Binding::External(false),
+                    Binding::External(true),
+                    Binding::Null,
+                ] {
                     let mut k = Kernel::default();
                     k.context.set_doing_boolean(previous);
                     let kernel_events = callbacks::install(&mut k.context);
@@ -2187,7 +2965,8 @@ mod tests {
                     if let Binding::External(previous) = binding {
                         external.set_doing_boolean(previous);
                     }
-                    let mut outer = MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS).unwrap();
+                    let mut outer =
+                        MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS).unwrap();
                     let mark = outer.mark_type();
                     let mark_value = k.context.current_mark(mark);
                     let (mut b, edge) = split_wire();
@@ -2197,7 +2976,9 @@ mod tests {
                     let mut record = Topology::default();
                     record.set_user_index1(912);
                     record.mark(Some(&k.context), mark);
-                    let mut records = crate::topology::topology::NotifyRecords::from(BTreeMap::from([(edge_ref.key, record)]));
+                    let mut records = crate::topology::topology::NotifyRecords::from(
+                        BTreeMap::from([(edge_ref.key, record)]),
+                    );
                     for (id, _) in b.vertices().iter() {
                         records.insert(split_key(EntityRef::Vertex(id)).key, Topology::default());
                     }
@@ -2205,12 +2986,17 @@ mod tests {
                         records.insert(split_key(EntityRef::Edgeuse(id)).key, Topology::default());
                     }
                     for (id, _) in b.vertexuses().iter() {
-                        records.insert(split_key(EntityRef::Vertexuse(id)).key, Topology::default());
+                        records
+                            .insert(split_key(EntityRef::Vertexuse(id)).key, Topology::default());
                     }
                     let mut attributes = AttributeStore::default();
-                    let label = attributes.insert(Attribute::long(ids::USER_1, 73, Behavior::Copy)).unwrap();
+                    let label = attributes
+                        .insert(Attribute::long(ids::USER_1, 73, Behavior::Copy))
+                        .unwrap();
                     attributes.add_attribute(original_curve.key, label).unwrap();
-                    let tessellating = attributes.insert(Attribute::new(ids::TESSELLATING, Behavior::Reference)).unwrap();
+                    let tessellating = attributes
+                        .insert(Attribute::new(ids::TESSELLATING, Behavior::Reference))
+                        .unwrap();
                     attributes.add_attribute(b.key(), tessellating).unwrap();
                     let result = match binding {
                         Binding::Kernel => make_vertex_split_edge_with_kernel_context(
@@ -2218,7 +3004,11 @@ mod tests {
                             &mut b,
                             edge,
                             0.5,
-                            &mut edge::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &split_key },
+                            &mut edge::NotificationStores {
+                                records: &mut records,
+                                attributes: &mut attributes,
+                                key_of: &split_key,
+                            },
                             &split_curve_ref,
                         ),
                         Binding::External(_) | Binding::Null => make_vertex_split_edge(
@@ -2229,7 +3019,11 @@ mod tests {
                             &mut edge::NotifyEnv {
                                 records: &mut records,
                                 attributes: &mut attributes,
-                                context: if matches!(binding, Binding::External(_)) { Some(&mut external) } else { None },
+                                context: if matches!(binding, Binding::External(_)) {
+                                    Some(&mut external)
+                                } else {
+                                    None
+                                },
                                 key_of: &split_key,
                             },
                             &split_curve_ref,
@@ -2239,14 +3033,26 @@ mod tests {
                     assert!(output.split);
                     assert_eq!(output.edges, Some([edge, EdgeId::from_index(1)]));
                     assert_eq!(output.vertex, Some(VertexId::from_index(2)));
-                    assert_eq!(b.vertex(VertexId::from_index(2)).unwrap().point, Point3::new(0.5, 0.0, 0.0));
+                    assert_eq!(
+                        b.vertex(VertexId::from_index(2)).unwrap().point,
+                        Point3::new(0.5, 0.0, 0.0)
+                    );
                     assert_eq!((b.edge_list().len(), b.vertex_list().len()), (2, 3));
                     assert_eq!(k.context.doing_boolean(), previous);
                     assert!(k.context.is_mark_locked(mark));
                     assert_eq!(k.context.current_mark(mark), mark_value);
-                    assert!(records.get(&edge_ref.key).unwrap().is_marked(&k.context, mark));
+                    assert!(records
+                        .get(&edge_ref.key)
+                        .unwrap()
+                        .is_marked(&k.context, mark));
                     assert_eq!(records.get(&edge_ref.key).unwrap().user_index1(), 912);
-                    assert_eq!(records.get(&split_key(EntityRef::Edge(EdgeId::from_index(1))).key).unwrap().user_index1(), 912);
+                    assert_eq!(
+                        records
+                            .get(&split_key(EntityRef::Edge(EdgeId::from_index(1))).key)
+                            .unwrap()
+                            .user_index1(),
+                        912
+                    );
                     if let Binding::External(previous) = binding {
                         assert_eq!(external.doing_boolean(), previous);
                     }
@@ -2254,12 +3060,23 @@ mod tests {
                     callbacks::assert_installed(&external, &external_events);
                     let new_edge = EdgeId::from_index(1);
                     let new_curve = split_curve_ref(new_edge, curve_type);
-                    assert_eq!(b.edge(new_edge).unwrap().curve.as_ref().unwrap().owner(), Some(split_key(EntityRef::Edge(new_edge))));
-                    let copied_label = attributes.find_attribute(new_curve.key, ids::USER_1).unwrap();
+                    assert_eq!(
+                        b.edge(new_edge).unwrap().curve.as_ref().unwrap().owner(),
+                        Some(split_key(EntityRef::Edge(new_edge)))
+                    );
+                    let copied_label = attributes
+                        .find_attribute(new_curve.key, ids::USER_1)
+                        .unwrap();
                     assert_ne!(copied_label, label);
                     assert_eq!(attributes.get(copied_label).unwrap().long_value(), Some(73));
-                    assert_eq!(attributes.find_attribute(original_curve.key, ids::USER_1), Some(label));
-                    assert_eq!(attributes.find_attribute(b.key(), ids::TESSELLATING), Some(tessellating));
+                    assert_eq!(
+                        attributes.find_attribute(original_curve.key, ids::USER_1),
+                        Some(label)
+                    );
+                    assert_eq!(
+                        attributes.find_attribute(b.key(), ids::TESSELLATING),
+                        Some(tessellating)
+                    );
                     let kernel_log = kernel_events.lock().unwrap();
                     let external_log = external_events.lock().unwrap();
                     let events = match binding {
@@ -2274,16 +3091,24 @@ mod tests {
                         Binding::Null => {
                             assert!(kernel_log.is_empty());
                             assert!(external_log.is_empty());
-                            outer.release(core::slice::from_mut(&mut k.context)).unwrap();
+                            outer
+                                .release(core::slice::from_mut(&mut k.context))
+                                .unwrap();
                             continue;
                         }
                     };
                     let expected = [
                         (NotifyOperation::PreEdit, edge_ref),
-                        (NotifyOperation::ChangeGeometry, split_key(EntityRef::Edge(new_edge))),
+                        (
+                            NotifyOperation::ChangeGeometry,
+                            split_key(EntityRef::Edge(new_edge)),
+                        ),
                         (NotifyOperation::ChangeOwner, new_curve),
                         (NotifyOperation::Split, original_curve),
-                        (NotifyOperation::ChangeGeometry, split_key(EntityRef::Vertex(VertexId::from_index(2)))),
+                        (
+                            NotifyOperation::ChangeGeometry,
+                            split_key(EntityRef::Vertex(VertexId::from_index(2))),
+                        ),
                         (NotifyOperation::AddToBrep, brep_ref(&b)),
                         (NotifyOperation::SplitInBrep, brep_ref(&b)),
                     ];
@@ -2296,10 +3121,29 @@ mod tests {
                         }
                     }
                     assert_eq!(events[0].data, [Some(edge_ref), Some(brep_ref(&b)), None]);
-                    assert_eq!(events[6].data, [Some(original_curve), Some(new_curve), Some(edge_ref)]);
-                    assert_eq!(events[10].data, [Some(split_key(EntityRef::Vertex(VertexId::from_index(2)))), Some(brep_ref(&b)), None]);
-                    assert_eq!(events[12].data, [Some(edge_ref), Some(edge_ref), Some(split_key(EntityRef::Edge(new_edge)))]);
-                    outer.release(core::slice::from_mut(&mut k.context)).unwrap();
+                    assert_eq!(
+                        events[6].data,
+                        [Some(original_curve), Some(new_curve), Some(edge_ref)]
+                    );
+                    assert_eq!(
+                        events[10].data,
+                        [
+                            Some(split_key(EntityRef::Vertex(VertexId::from_index(2)))),
+                            Some(brep_ref(&b)),
+                            None
+                        ]
+                    );
+                    assert_eq!(
+                        events[12].data,
+                        [
+                            Some(edge_ref),
+                            Some(edge_ref),
+                            Some(split_key(EntityRef::Edge(new_edge)))
+                        ]
+                    );
+                    outer
+                        .release(core::slice::from_mut(&mut k.context))
+                        .unwrap();
                 }
             }
         }
@@ -2309,7 +3153,9 @@ mod tests {
             let mut k = Kernel::default();
             let events = callbacks::install(&mut k.context);
             let mut b = Brep::new();
-            let region = b.add_region_record(crate::topology::Region::default()).unwrap();
+            let region = b
+                .add_region_record(crate::topology::Region::default())
+                .unwrap();
             let mut records = crate::topology::topology::NotifyRecords::new();
             let mut attributes = AttributeStore::default();
             let result = make_shell_vertex_with_kernel_context(
@@ -2317,7 +3163,11 @@ mod tests {
                 &mut b,
                 Some(region),
                 Point3::ZERO,
-                &mut edge::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &split_key },
+                &mut edge::NotificationStores {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    key_of: &split_key,
+                },
             );
             let (shell, vertex) = result.unwrap();
             assert_eq!(b.vertices().len(), 1);
@@ -2329,7 +3179,11 @@ mod tests {
             assert_eq!(b.vertex(vertex).unwrap().tolerance, b.tolerance());
             let vu = b.vertex(vertex).unwrap().vertexuses[0];
             assert_eq!(records.len(), 3);
-            for entity in [EntityRef::Shell(shell), EntityRef::Vertex(vertex), EntityRef::Vertexuse(vu)] {
+            for entity in [
+                EntityRef::Shell(shell),
+                EntityRef::Vertex(vertex),
+                EntityRef::Vertexuse(vu),
+            ] {
                 assert!(records.contains_key(&split_key(entity).key));
             }
             callbacks::assert_installed(&k.context, &events);
@@ -2337,7 +3191,10 @@ mod tests {
             let vertex_ref = split_key(EntityRef::Vertex(vertex));
             let shell_ref = split_key(EntityRef::Shell(shell));
             let expected = [
-                (NotifyOperation::ChangeGeometry, split_key(EntityRef::Vertexuse(vu))),
+                (
+                    NotifyOperation::ChangeGeometry,
+                    split_key(EntityRef::Vertexuse(vu)),
+                ),
                 (NotifyOperation::ChangeGeometry, vertex_ref),
                 (NotifyOperation::AddToBrep, brep_ref(&b)),
                 (NotifyOperation::AddToBrep, brep_ref(&b)),
@@ -2364,21 +3221,40 @@ mod tests {
                 let events = callbacks::install(&mut k.context);
                 let (mut b, edge) = split_wire();
                 let mut records =
-                    crate::topology::topology::NotifyRecords::from(BTreeMap::from([(split_key(EntityRef::Edge(edge)).key, Topology::default())]));
+                    crate::topology::topology::NotifyRecords::from(BTreeMap::from([(
+                        split_key(EntityRef::Edge(edge)).key,
+                        Topology::default(),
+                    )]));
                 let mut attributes = AttributeStore::default();
-                let mut stores = edge::NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &split_key };
+                let mut stores = edge::NotificationStores {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    key_of: &split_key,
+                };
                 for parameter in [0.0, 1.0, -1.0, 2.0, f64::MAX] {
-                    let output = make_vertex_split_edge_with_kernel_context(&mut k, &mut b, edge, parameter, &mut stores, &|_, _| {
-                        panic!("refusal must precede curve identity lookup")
-                    })
+                    let output = make_vertex_split_edge_with_kernel_context(
+                        &mut k,
+                        &mut b,
+                        edge,
+                        parameter,
+                        &mut stores,
+                        &|_, _| panic!("refusal must precede curve identity lookup"),
+                    )
                     .unwrap();
                     assert!(!output.split);
                     assert_eq!(output.status(), SM_ERR);
                     assert_eq!(k.context.doing_boolean(), previous);
                 }
                 b.set_editing_enabled(false);
-                let output =
-                    make_vertex_split_edge_with_kernel_context(&mut k, &mut b, EdgeId::from_index(999), 0.5, &mut stores, &split_curve_ref).unwrap();
+                let output = make_vertex_split_edge_with_kernel_context(
+                    &mut k,
+                    &mut b,
+                    EdgeId::from_index(999),
+                    0.5,
+                    &mut stores,
+                    &split_curve_ref,
+                )
+                .unwrap();
                 assert!(!output.split);
                 assert_eq!(k.context.doing_boolean(), previous);
                 assert!(events.lock().unwrap().is_empty());
@@ -2394,8 +3270,14 @@ mod tests {
         assert!(!ray_success(&Err(SolidError::sm_err(OP))).unwrap());
         assert!(!ray_success(&Err(SolidError::invalid_input(OP, "native"))).unwrap());
         let internal = [
-            SolidError::Unported { upstream: "SmShell::RayFire", unit: "topology.shell" },
-            SolidError::NotFound { operation: OP, entity: EntityRef::Edge(EdgeId::from_index(7)) },
+            SolidError::Unported {
+                upstream: "SmShell::RayFire",
+                unit: "topology.shell",
+            },
+            SolidError::NotFound {
+                operation: OP,
+                entity: EntityRef::Edge(EdgeId::from_index(7)),
+            },
             SolidError::PreparationRequired { operation: OP },
             SolidError::port_invariant("topology::brep_cache", "edge owner is not in source B-rep"),
             // A port invariant from any operation, not only the B-rep cache's own
@@ -2410,7 +3292,10 @@ mod tests {
 
     #[test]
     fn zero_ray_direction_retains_the_defined_native_status() {
-        assert!(matches!(ray_direction(Vec3::ZERO), Err(SolidError::Upstream { code: 1007, .. })));
+        assert!(matches!(
+            ray_direction(Vec3::ZERO),
+            Err(SolidError::Upstream { code: 1007, .. })
+        ));
         assert_eq!(ray_direction(Vec3::Z).unwrap(), Vec3::Z);
     }
 
@@ -2423,28 +3308,55 @@ mod tests {
         use crate::topology::edgeuse::p1 as eu1;
         let k = &mut Kernel::default();
         k.fixes.new_edge_vertex_tolerance_covers_gap = fix;
-        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 10.0, 10.0, 10.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(k, Point3::ZERO, 10.0, 10.0, 10.0)
+            .unwrap();
         b.set_editing_enabled(true);
-        let eu = b.edgeuses().ids().find(|&e| eu1::face(&b, e).is_ok_and(|f| f.is_some())).unwrap();
+        let eu = b
+            .edgeuses()
+            .ids()
+            .find(|&e| eu1::face(&b, e).is_ok_and(|f| f.is_some()))
+            .unwrap();
         let face = eu1::face(&b, eu).unwrap().unwrap();
-        let opposite = eu1::cw_edgeuse(&b, eu1::cw_edgeuse(&b, eu).unwrap().unwrap()).unwrap().unwrap();
-        let (near, far) = (eu1::vertexuse(&b, eu).unwrap().unwrap(), eu1::vertexuse(&b, opposite).unwrap().unwrap());
+        let opposite = eu1::cw_edgeuse(&b, eu1::cw_edgeuse(&b, eu).unwrap().unwrap())
+            .unwrap()
+            .unwrap();
+        let (near, far) = (
+            eu1::vertexuse(&b, eu).unwrap().unwrap(),
+            eu1::vertexuse(&b, opposite).unwrap().unwrap(),
+        );
         let vertex_of = |b: &Brep, vu: VertexuseId| b.vertexuse(vu).unwrap().vertex.unwrap();
-        let (p, q) = (vertex::point(&b, vertex_of(&b, near)).unwrap(), vertex::point(&b, vertex_of(&b, far)).unwrap());
+        let (p, q) = (
+            vertex::point(&b, vertex_of(&b, near)).unwrap(),
+            vertex::point(&b, vertex_of(&b, far)).unwrap(),
+        );
         let tolerance = vertex::tolerance(&b, vertex_of(&b, far)).unwrap();
         let gap = 0.7 * tolerance;
         let end = q + (q - p) * (gap / q.distance(p));
         // The UV trim given, as an intersection gives it: no curve drop, whose edge
         // tolerance would cover the gap.
-        let crate::surface::surface::SurfaceKind::Plane(plane) = b.face(face).unwrap().surface.as_ref().unwrap().kind() else {
+        let crate::surface::surface::SurfaceKind::Plane(plane) =
+            b.face(face).unwrap().surface.as_ref().unwrap().kind()
+        else {
             panic!("box face is not a plane");
         };
-        let (uv_p, uv_end) = (plane.project_point_to_uv_domain(p), plane.project_point_to_uv_domain(end));
-        let uv_trim = Curve::from(crate::curve::line::Line::from_points(Point3::new(uv_p.x, uv_p.y, 0.0), Point3::new(uv_end.x, uv_end.y, 0.0), 3));
+        let (uv_p, uv_end) = (
+            plane.project_point_to_uv_domain(p),
+            plane.project_point_to_uv_domain(end),
+        );
+        let uv_trim = Curve::from(crate::curve::line::Line::from_points(
+            Point3::new(uv_p.x, uv_p.y, 0.0),
+            Point3::new(uv_end.x, uv_end.y, 0.0),
+            3,
+        ));
         let mut records = crate::topology::topology::NotifyRecords::new();
         let mut attributes = crate::geom::attribute::AttributeStore::default();
         let key_of = |e: EntityRef| crate::topology::loopuse::notify_ref(e);
-        let mut env = edge::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+        let mut env = edge::NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key_of,
+        };
         let curve_ref = |e: EdgeId, type_code: i64| crate::geom::object::ObjectRef {
             key: crate::geom::attribute::ObjectKey(1000 + u64::from(e.index())),
             type_code,
@@ -2455,7 +3367,9 @@ mod tests {
             EdgeInFaceInput {
                 face: Some(face),
                 vertices: [Some(near), Some(far)],
-                curve: Some(Curve::from(crate::curve::line::Line::from_points(p, end, 3))),
+                curve: Some(Curve::from(crate::curve::line::Line::from_points(
+                    p, end, 3,
+                ))),
                 uv_trim: Some(uv_trim),
                 drop_fail: None,
                 interval: Extent1d::from_min_max(0.0, 1.0),
@@ -2470,7 +3384,11 @@ mod tests {
             assert!(matches!(e, SolidError::Unported { .. }), "{e:?}");
             return None;
         }
-        Some((tolerance, vertex::tolerance(&b, vertex_of(&b, far)).unwrap(), gap))
+        Some((
+            tolerance,
+            vertex::tolerance(&b, vertex_of(&b, far)).unwrap(),
+            gap,
+        ))
     }
 
     /// WR-469, opt-in: a new edge that ends `gap` from its vertex, above half the
@@ -2481,7 +3399,10 @@ mod tests {
         let Some((_, grown, gap)) = diagonal_overshooting_its_corner(true) else {
             return;
         };
-        assert!(grown >= 2.0 * gap * (1.0 - 1e-12), "tolerance {grown} for an end gap {gap}");
+        assert!(
+            grown >= 2.0 * gap * (1.0 - 1e-12),
+            "tolerance {grown} for an end gap {gap}"
+        );
     }
 
     /// WR-469, default: the vertex keeps its tolerance, as the pinned C++ does.
@@ -2504,7 +3425,12 @@ mod tests {
         b.edge_mut(e).unwrap().interval = Extent1d::from_min_max(0.0, 1.0);
         // Endpoint outputs walk the primary/mate edge uses, as native does.
         for (vertex, orientation) in [(v0, OrientType::Same), (v1, OrientType::Opposite)] {
-            let vu = b.add_vertexuse_record(Vertexuse { vertex: Some(vertex), ..Vertexuse::default() }).unwrap();
+            let vu = b
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(vertex),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             let eu = b
                 .add_edgeuse_record(crate::topology::Edgeuse {
                     edge: Some(e),
@@ -2524,20 +3450,34 @@ mod tests {
             records: &mut records,
             attributes: &mut attributes,
             context: None,
-            key_of: &|_| crate::geom::object::ObjectRef { key: crate::geom::attribute::ObjectKey(1), type_code: 16016 },
+            key_of: &|_| crate::geom::object::ObjectRef {
+                key: crate::geom::attribute::ObjectKey(1),
+                type_code: 16016,
+            },
         };
-        for (p, vertex) in [(f64::NAN, None), (f64::INFINITY, Some(v1)), (f64::NEG_INFINITY, Some(v0))] {
+        for (p, vertex) in [
+            (f64::NAN, None),
+            (f64::INFINITY, Some(v1)),
+            (f64::NEG_INFINITY, Some(v0)),
+        ] {
             b.set_editing_enabled(true);
-            let result = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| crate::geom::object::ObjectRef {
-                key: crate::geom::attribute::ObjectKey(999),
-                type_code: kind,
+            let result = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| {
+                crate::geom::object::ObjectRef {
+                    key: crate::geom::attribute::ObjectKey(999),
+                    type_code: kind,
+                }
             })
             .unwrap();
-            assert_eq!((result.status(), result.edges, result.vertex), (SM_ERR, None, vertex));
+            assert_eq!(
+                (result.status(), result.edges, result.vertex),
+                (SM_ERR, None, vertex)
+            );
             b.set_editing_enabled(false);
-            let disabled = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| crate::geom::object::ObjectRef {
-                key: crate::geom::attribute::ObjectKey(999),
-                type_code: kind,
+            let disabled = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| {
+                crate::geom::object::ObjectRef {
+                    key: crate::geom::attribute::ObjectKey(999),
+                    type_code: kind,
+                }
             })
             .unwrap();
             assert_eq!(disabled.status(), SM_ERR);
@@ -2547,20 +3487,31 @@ mod tests {
         k.context.set_doing_boolean(true);
         for p in [f64::MAX, -f64::MAX] {
             b.set_editing_enabled(true);
-            let outside = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| crate::geom::object::ObjectRef {
-                key: crate::geom::attribute::ObjectKey(999),
-                type_code: kind,
+            let outside = make_vertex_split_edge(&mut k, &mut b, e, p, &mut env, &|_, kind| {
+                crate::geom::object::ObjectRef {
+                    key: crate::geom::attribute::ObjectKey(999),
+                    type_code: kind,
+                }
             })
             .unwrap();
-            assert_eq!((outside.status(), outside.edges, outside.vertex), (SM_ERR, None, None));
+            assert_eq!(
+                (outside.status(), outside.edges, outside.vertex),
+                (SM_ERR, None, None)
+            );
             assert!(k.context.doing_boolean());
         }
         k.context.set_doing_boolean(false);
-        b.edge_mut(e).unwrap().curve = Some(Curve::from(crate::curve::line::Line::from_points(Point3::ZERO, Point3::new(1.0, 0.0, 0.0), 3)));
+        b.edge_mut(e).unwrap().curve = Some(Curve::from(crate::curve::line::Line::from_points(
+            Point3::ZERO,
+            Point3::new(1.0, 0.0, 0.0),
+            3,
+        )));
         b.set_editing_enabled(true);
-        let result = make_vertex_split_edge(&mut k, &mut b, e, 0.5, &mut env, &|edge, kind| crate::geom::object::ObjectRef {
-            key: crate::geom::attribute::ObjectKey(999 + u64::from(edge.index())),
-            type_code: kind,
+        let result = make_vertex_split_edge(&mut k, &mut b, e, 0.5, &mut env, &|edge, kind| {
+            crate::geom::object::ObjectRef {
+                key: crate::geom::attribute::ObjectKey(999 + u64::from(edge.index())),
+                type_code: kind,
+            }
         });
         // With parts 1 and 2 wired, a wire split completes, its final B-rep ADD
         // notification included.

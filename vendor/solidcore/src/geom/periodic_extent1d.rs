@@ -92,7 +92,11 @@ fn is_contained(c: f64, a: f64, b: f64) -> bool {
 
 /// `SM_ERR` from `operation`.
 fn sm_err(operation: &'static str) -> SolidError {
-    SolidError::Upstream { operation, code: SM_ERR, entity: None }
+    SolidError::Upstream {
+        operation,
+        code: SM_ERR,
+        entity: None,
+    }
 }
 
 impl PeriodicExtent1d {
@@ -100,14 +104,24 @@ impl PeriodicExtent1d {
     /// (`SmPeriodicExtent1d(double dPeriod)`).
     #[must_use]
     pub fn full(period: f64) -> Self {
-        Self { min: 0.0, max: period, period, full_period: true }
+        Self {
+            min: 0.0,
+            max: period,
+            period,
+            full_period: true,
+        }
     }
 
     /// An extent with exactly these members, unchecked (upstream code and its friend
     /// tests assign `m_dMin`, `m_dMax`, `m_dPeriod`, `m_bFullPeriod` directly).
     #[must_use]
     pub fn from_parts(min: f64, max: f64, period: f64, full_period: bool) -> Self {
-        Self { min, max, period, full_period }
+        Self {
+            min,
+            max,
+            period,
+            full_period,
+        }
     }
 
     /// Interval start (`GetMin`).
@@ -233,8 +247,19 @@ impl PeriodicExtent1d {
     /// # Errors
     ///
     /// See [`Self::add_interval`].
-    pub fn add_interval_with_kernel(&mut self, k: &Kernel, from: f64, to: f64, forward: bool) -> Result<()> {
-        self.add_interval_opt_in(from, to, forward, k.fixes.periodic_extent_add_empty_interval)
+    pub fn add_interval_with_kernel(
+        &mut self,
+        k: &Kernel,
+        from: f64,
+        to: f64,
+        forward: bool,
+    ) -> Result<()> {
+        self.add_interval_opt_in(
+            from,
+            to,
+            forward,
+            k.fixes.periodic_extent_add_empty_interval,
+        )
     }
 
     /// Adds `[from, to]` to this extent in direction `forward`, with an opt-in fix
@@ -246,7 +271,13 @@ impl PeriodicExtent1d {
     /// # Errors
     ///
     /// See [`Self::add_interval`].
-    pub fn add_interval_opt_in(&mut self, from: f64, to: f64, forward: bool, fix_empty: bool) -> Result<()> {
+    pub fn add_interval_opt_in(
+        &mut self,
+        from: f64,
+        to: f64,
+        forward: bool,
+        fix_empty: bool,
+    ) -> Result<()> {
         const OP: &str = "geom::periodic_extent1d::PeriodicExtent1d::add_interval";
         let (mut from, mut to) = (from, to);
 
@@ -264,7 +295,9 @@ impl PeriodicExtent1d {
         let mut swapped = false; // remember switching case 2 into case 1
 
         // check for Full Period intervals
-        if self.is_full_period() || (tol::in_tol(from, tol::tol3d(sz)) && tol::in_tol(to - self.period, tol::tol3d(sz))) {
+        if self.is_full_period()
+            || (tol::in_tol(from, tol::tol3d(sz)) && tol::in_tol(to - self.period, tol::tol3d(sz)))
+        {
             self.set_full();
             return Ok(());
         }
@@ -407,7 +440,13 @@ impl PeriodicExtent1d {
     ///
     /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) when `min` or `max` is
     /// outside `[0, period]`. As upstream, the extent is updated anyway.
-    pub fn set_min_max(&mut self, min: f64, max: f64, period: Option<f64>, single_point: bool) -> Result<()> {
+    pub fn set_min_max(
+        &mut self,
+        min: f64,
+        max: f64,
+        period: Option<f64>,
+        single_point: bool,
+    ) -> Result<()> {
         // local
         let period = period.unwrap_or(self.period);
 
@@ -470,7 +509,8 @@ impl PeriodicExtent1d {
 
         if other.crosses_seam() {
             // both end points in one end or the other of the split other interval
-            ((self.min < other.max + sz) && (self.max < other.max + sz)) || ((self.min > other.min - sz) && (self.max > other.min - sz))
+            ((self.min < other.max + sz) && (self.max < other.max + sz))
+                || ((self.min > other.min - sz) && (self.max > other.min - sz))
         } else {
             other.contains_value(self.min) && other.contains_value(self.max)
         }
@@ -491,7 +531,11 @@ impl PeriodicExtent1d {
         }
 
         // low work: either interval contains a boundary of the other
-        if other.contains_value(self.min) || other.contains_value(self.max) || self.contains_value(other.min) || self.contains_value(other.max) {
+        if other.contains_value(self.min)
+            || other.contains_value(self.max)
+            || self.contains_value(other.min)
+            || self.contains_value(other.max)
+        {
             return false;
         }
 
@@ -706,14 +750,18 @@ mod tests {
     fn wr6_add_interval_with_kernel() {
         let k_default = Kernel::default();
         let mut e_default = empty(1.0);
-        e_default.add_interval_with_kernel(&k_default, 0.2, 0.4, true).unwrap();
+        e_default
+            .add_interval_with_kernel(&k_default, 0.2, 0.4, true)
+            .unwrap();
         assert!(e_default.is_full_period());
         assert_eq!((e_default.min(), e_default.max()), (0.0, 1.0));
 
         let mut k_fixed = Kernel::default();
         k_fixed.fixes.periodic_extent_add_empty_interval = true;
         let mut e_fixed = empty(1.0);
-        e_fixed.add_interval_with_kernel(&k_fixed, 0.2, 0.4, true).unwrap();
+        e_fixed
+            .add_interval_with_kernel(&k_fixed, 0.2, 0.4, true)
+            .unwrap();
         assert!(!e_fixed.is_full_period());
         assert_eq!((e_fixed.min(), e_fixed.max()), (0.2, 0.4));
     }

@@ -52,12 +52,29 @@ pub const fn assembly_instance_is_kind_of(t: i64) -> bool {
     }
 }
 
-fn list_of<R: OwningRecords + ?Sized>(records: &R, this: ObjectKey) -> Result<super::owning_topology::OwningTopology> {
-    records.owning(this).ok_or(crate::error::SolidError::invalid_input(OP, "object has no list data"))
+fn list_of<R: OwningRecords + ?Sized>(
+    records: &R,
+    this: ObjectKey,
+) -> Result<super::owning_topology::OwningTopology> {
+    records
+        .owning(this)
+        .ok_or(crate::error::SolidError::invalid_input(
+            OP,
+            "object has no list data",
+        ))
 }
 
-fn store_list<R: OwningRecords + ?Sized>(records: &mut R, this: ObjectKey, list: super::owning_topology::OwningTopology) -> Result<()> {
-    records.set_owning(this, list).ok_or(crate::error::SolidError::invalid_input(OP, "object has no list data"))
+fn store_list<R: OwningRecords + ?Sized>(
+    records: &mut R,
+    this: ObjectKey,
+    list: super::owning_topology::OwningTopology,
+) -> Result<()> {
+    records
+        .set_owning(this, list)
+        .ok_or(crate::error::SolidError::invalid_input(
+            OP,
+            "object has no list data",
+        ))
 }
 
 /// An assembly (`SmAssembly`): a name and a user pointer; its instances are the
@@ -74,7 +91,10 @@ impl Assembly {
     /// `SmAssembly(pName)`.
     #[must_use]
     pub fn new(name: Option<&str>) -> Self {
-        Self { name: name.map(str::to_owned), user_pointer: 0 }
+        Self {
+            name: name.map(str::to_owned),
+            user_pointer: 0,
+        }
     }
 
     /// The name (`GetName`).
@@ -101,7 +121,10 @@ impl Assembly {
     ///
     /// [`crate::SolidError::InvalidInput`] for a broken list or an assembly without list
     /// data.
-    pub fn assembly_instances<R: OwningRecords + ?Sized>(records: &R, this: ObjectKey) -> Result<Vec<ObjectKey>> {
+    pub fn assembly_instances<R: OwningRecords + ?Sized>(
+        records: &R,
+        this: ObjectKey,
+    ) -> Result<Vec<ObjectKey>> {
         list_of(records, this)?.get_all_ignoring_status(records, &AttributeStore::new(), None, None)
     }
 
@@ -111,7 +134,11 @@ impl Assembly {
     /// # Errors
     ///
     /// Those of [`super::OwningTopology::post_insert`].
-    pub fn add_instance<R: OwningRecords + ?Sized>(records: &mut R, this: ObjectKey, instance: ObjectKey) -> Result<()> {
+    pub fn add_instance<R: OwningRecords + ?Sized>(
+        records: &mut R,
+        this: ObjectKey,
+        instance: ObjectKey,
+    ) -> Result<()> {
         let mut list = list_of(records, this)?;
         list.post_insert(this, records, instance)?;
         store_list(records, this, list)
@@ -123,12 +150,19 @@ impl Assembly {
     /// # Errors
     ///
     /// [`crate::SolidError::InvalidInput`] for an object without a record or list data.
-    pub fn remove_instance<R: OwningRecords + ?Sized>(records: &mut R, this: ObjectKey, instance: ObjectKey) -> Result<()> {
+    pub fn remove_instance<R: OwningRecords + ?Sized>(
+        records: &mut R,
+        this: ObjectKey,
+        instance: ObjectKey,
+    ) -> Result<()> {
         let mut list = list_of(records, this)?;
         let status = list.remove(this, records, instance);
         store_list(records, this, list)?;
         match status {
-            Err(e @ (crate::error::SolidError::InvalidInput { .. } | crate::error::SolidError::PortInvariant { .. })) => Err(e),
+            Err(
+                e @ (crate::error::SolidError::InvalidInput { .. }
+                | crate::error::SolidError::PortInvariant { .. }),
+            ) => Err(e),
             Ok(()) | Err(_) => Ok(()),
         }
     }
@@ -141,12 +175,18 @@ impl Assembly {
     /// # Errors
     ///
     /// [`crate::SolidError::InvalidInput`] for a broken list or missing records.
-    pub fn destroy<R: OwningRecords + ?Sized>(self, records: &mut R, this: ObjectKey) -> Result<()> {
+    pub fn destroy<R: OwningRecords + ?Sized>(
+        self,
+        records: &mut R,
+        this: ObjectKey,
+    ) -> Result<()> {
         let instances = Self::assembly_instances(records, this)?;
         let mut list = list_of(records, this)?;
         for i in instances {
-            if let Err(e @ (crate::error::SolidError::InvalidInput { .. } | crate::error::SolidError::PortInvariant { .. })) =
-                list.remove(this, records, i)
+            if let Err(
+                e @ (crate::error::SolidError::InvalidInput { .. }
+                | crate::error::SolidError::PortInvariant { .. }),
+            ) = list.remove(this, records, i)
             {
                 return Err(e);
             }
@@ -192,7 +232,13 @@ impl AssemblyInstance {
         mirrored: bool,
     ) -> Result<Self> {
         Assembly::add_instance(records, owning_assembly, this)?;
-        Ok(Self { name: name.map(str::to_owned), placement, scale, mirrored, component })
+        Ok(Self {
+            name: name.map(str::to_owned),
+            placement,
+            scale,
+            mirrored,
+            component,
+        })
     }
 
     /// The name (`GetName`).
@@ -231,11 +277,17 @@ impl AssemblyInstance {
     /// # Errors
     ///
     /// [`crate::SolidError::InvalidInput`] when `this` has no record.
-    pub fn parent_assembly<R: OwningRecords + ?Sized>(records: &R, this: ObjectKey) -> Result<Option<ObjectKey>> {
+    pub fn parent_assembly<R: OwningRecords + ?Sized>(
+        records: &R,
+        this: ObjectKey,
+    ) -> Result<Option<ObjectKey>> {
         records
             .topology(this)
             .map(crate::topology::topology::Topology::owner)
-            .ok_or(crate::error::SolidError::invalid_input(OP, "object has no record"))
+            .ok_or(crate::error::SolidError::invalid_input(
+                OP,
+                "object has no record",
+            ))
     }
 
     /// The destructor `~SmAssemblyInstance` of the instance `this`: its parent
@@ -245,7 +297,11 @@ impl AssemblyInstance {
     /// # Errors
     ///
     /// [`crate::SolidError::InvalidInput`] for missing records or list data.
-    pub fn destroy<R: OwningRecords + ?Sized>(self, records: &mut R, this: ObjectKey) -> Result<()> {
+    pub fn destroy<R: OwningRecords + ?Sized>(
+        self,
+        records: &mut R,
+        this: ObjectKey,
+    ) -> Result<()> {
         if let Some(parent) = Self::parent_assembly(records, this)? {
             Assembly::remove_instance(records, parent, this)?;
         }

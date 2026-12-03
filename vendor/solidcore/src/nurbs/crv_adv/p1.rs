@@ -108,7 +108,10 @@ fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
 }
 
 fn depth_limit(operation: &'static str, depth: usize) -> SolidError {
-    SolidError::NotConverged { operation, iterations: u32::try_from(depth).unwrap_or(u32::MAX) }
+    SolidError::NotConverged {
+        operation,
+        iterations: u32::try_from(depth).unwrap_or(u32::MAX),
+    }
 }
 
 /// Which end of a curve an extension grows (`NL_START = 1`, `NL_END = 2`).
@@ -210,7 +213,12 @@ fn g1_end_cpt(p: Vec3, w: f64, pw0: CPoint) -> CPoint {
 
 /// Unit end tangent `a - b` with its magnitude, retrying with `a - c` when `a - b`
 /// cannot be normalised (`c` evaluated lazily, as upstream reads it only then).
-fn end_tangent(a: Vec3, b: Vec3, c: impl FnOnce() -> Result<Vec3>, op: &'static str) -> Result<(Vec3, f64)> {
+fn end_tangent(
+    a: Vec3,
+    b: Vec3,
+    c: impl FnOnce() -> Result<Vec3>,
+    op: &'static str,
+) -> Result<(Vec3, f64)> {
     match normalize(a - b) {
         Ok(r) => Ok(r),
         Err(_) => normalize(a - c()?).map_err(|_| nlib(op, NlibCode::Geometry)),
@@ -223,13 +231,25 @@ fn end_tangent(a: Vec3, b: Vec3, c: impl FnOnce() -> Result<Vec3>, op: &'static 
 ///
 /// `start` selects the start-end form (`Qw[p-jj]`, scale `-kp*dl`) or the end form
 /// (`Qw[nr+jj]`, scale `dr`).
-fn cmax_new_cpts(qw: &mut [CPoint], dw: &[CPoint], p: isize, nr: isize, u2: f64, start: bool, op: &'static str) -> Result<()> {
+fn cmax_new_cpts(
+    qw: &mut [CPoint],
+    dw: &[CPoint],
+    p: isize,
+    nr: isize,
+    u2: f64,
+    start: bool,
+    op: &'static str,
+) -> Result<()> {
     let pf = p as f64;
     let mut dl = u2 / pf;
     for jj in 1..=p {
         let mut kp: isize = if jj % 2 == 0 { -1 } else { 1 };
         let tgt = if start { p - jj } else { nr + jj };
-        let scaled = if start { get(dw, jj, op)?.scale((-kp) as f64 * dl) } else { get(dw, jj, op)?.scale(dl) };
+        let scaled = if start {
+            get(dw, jj, op)?.scale((-kp) as f64 * dl)
+        } else {
+            get(dw, jj, op)?.scale(dl)
+        };
         set(qw, tgt, scaled, op)?;
         if jj < p {
             dl = dl * u2 / (pf - jj as f64);
@@ -250,10 +270,22 @@ fn cmax_new_cpts(qw: &mut [CPoint], dw: &[CPoint], p: isize, nr: isize, u2: f64,
 /// derivatives from the right / left"). `start` reads `Rw[ii]` / `Rw[kk]` with the
 /// factor `dr = p / (UR[p+1] - UR[0])`; the end form reads `Rw[nr-ii]` / `Rw[nr-kk]`
 /// with `dl = -p / (UR[mr] - UR[mr-p-1])`.
-fn cmax_derivs(rw: &[CPoint], ur: &[f64], p: isize, nr: isize, mr: isize, start: bool, op: &'static str) -> Result<Vec<CPoint>> {
+fn cmax_derivs(
+    rw: &[CPoint],
+    ur: &[f64],
+    p: isize,
+    nr: isize,
+    mr: isize,
+    start: bool,
+    op: &'static str,
+) -> Result<Vec<CPoint>> {
     let pf = p as f64;
     let mut dw: Vec<CPoint> = storage(p, op)?;
-    let span = if start { get(ur, p + 1, op)? - get(ur, 0, op)? } else { get(ur, mr, op)? - get(ur, mr - p - 1, op)? };
+    let span = if start {
+        get(ur, p + 1, op)? - get(ur, 0, op)?
+    } else {
+        get(ur, mr, op)? - get(ur, mr - p - 1, op)?
+    };
     let mut f = if start { pf / span } else { -pf / span };
     for ii in 1..=p {
         let mut d = get(rw, if start { ii } else { nr - ii }, op)?;
@@ -264,7 +296,11 @@ fn cmax_derivs(rw: &[CPoint], ur: &[f64], p: isize, nr: isize, mr: isize, start:
             kp *= -1;
         }
         set(&mut dw, ii, d.scale(f), op)?;
-        f = if start { f * (pf - ii as f64) / span } else { -f * (pf - ii as f64) / span };
+        f = if start {
+            f * (pf - ii as f64) / span
+        } else {
+            -f * (pf - ii as f64) / span
+        };
     }
     Ok(dw)
 }
@@ -282,7 +318,14 @@ fn bad_weight(qw: &[CPoint], lo: isize, hi: isize, op: &'static str) -> Result<b
 
 /// The working curve of the `NL_G2` / `NL_CMAX` branches: the input with `uu` inserted
 /// up to multiplicity `p` (`N_CrvCopy` + `N_CrvInsertKnot`), or the input itself.
-fn with_mult_p<'a>(cur: &'a Curve, uu: f64, p: isize, mult: isize, slot: &'a mut Option<Curve>, op: &'static str) -> Result<&'a Curve> {
+fn with_mult_p<'a>(
+    cur: &'a Curve,
+    uu: f64,
+    p: isize,
+    mult: isize,
+    slot: &'a mut Option<Curve>,
+    op: &'static str,
+) -> Result<&'a Curve> {
     if mult < p {
         let r = ux(p - mult, op)?;
         Ok(slot.insert(cur.insert_knot(uu, r)?))
@@ -367,7 +410,13 @@ impl Curve {
     /// range, [`NlibCode::Input`] when `n <= 1`, [`NlibCode::Numerical`] when an
     /// interpolation quotient is not computable, and with the errors of
     /// [`Curve::eval`].
-    pub fn eval_even_spaced_pts(&self, u0: f64, u1: f64, n: usize, tol: f64) -> Result<EvenSpacedPts> {
+    pub fn eval_even_spaced_pts(
+        &self,
+        u0: f64,
+        u1: f64,
+        n: usize,
+        tol: f64,
+    ) -> Result<EvenSpacedPts> {
         const OP: &str = OP_EVEN;
         let knt = self.knot_vector()?;
 
@@ -426,7 +475,10 @@ impl Curve {
 
             // Convergence -> return; exceeded iteration limit -> return best result.
             if aver <= MODEL_TOL || i > ni || its >= ITER_LIMIT {
-                return Ok(EvenSpacedPts { points: q, params: t });
+                return Ok(EvenSpacedPts {
+                    points: q,
+                    params: t,
+                });
             }
 
             // Recompute t-values using linear interpolation.
@@ -442,7 +494,12 @@ impl Curve {
                 if float_op_is_bad(num, den, FloatOp::Division) {
                     return Err(nlib(OP, NlibCode::Numerical));
                 }
-                set(&mut t, i, (num / den) * (d - get(&s, k - 1, OP)?) + get(&oldt, k - 1, OP)?, OP)?;
+                set(
+                    &mut t,
+                    i,
+                    (num / den) * (d - get(&s, k - 1, OP)?) + get(&oldt, k - 1, OP)?,
+                    OP,
+                )?;
             }
         }
         // The last round always returns above.
@@ -498,7 +555,13 @@ impl Curve {
     /// Errors with [`NlibCode::Numerical`] when the curvature quotient is not
     /// computable, and with the errors of [`Curve::derivs`] and
     /// [`Curve::curvature_deriv`].
-    pub fn planar_offset_derivs(&self, u: f64, d: f64, normal: Vec3, side: Side) -> Result<(Vec3, Vec3)> {
+    pub fn planar_offset_derivs(
+        &self,
+        u: f64,
+        d: f64,
+        normal: Vec3,
+        side: Side,
+    ) -> Result<(Vec3, Vec3)> {
         const OP: &str = OP_OFFSET;
 
         // Get derivatives, the curvature and its derivative.
@@ -521,7 +584,11 @@ impl Curve {
         let f1 = 1.0 + sgn * kap * d;
         let od1 = Vec3::new(f1 * d1.x, f1 * d1.y, f1 * d1.z);
         let f2 = sgn * kpp * d;
-        let od2 = Vec3::new(f1 * d2.x + f2 * d1.x, f1 * d2.y + f2 * d1.y, f1 * d2.z + f2 * d1.z);
+        let od2 = Vec3::new(
+            f1 * d2.x + f2 * d1.x,
+            f1 * d2.y + f2 * d1.y,
+            f1 * d2.z + f2 * d1.z,
+        );
         Ok((od1, od2))
     }
 
@@ -544,7 +611,14 @@ impl Curve {
     /// [`NlibCode::Weight`] when a rational `Cmax` extension keeps creating weights
     /// outside `[NL_WMIN, NL_WMAX]`, and with the errors of [`Curve::arc_length`],
     /// [`Curve::insert_knot`], [`Curve::remove_knot`] and the knot span search.
-    pub fn extend_by_dist_at_depth(&self, dist: f64, kind: ToleranceKind, end: CurveEnd, cont: Continuity, depth: usize) -> Result<Curve> {
+    pub fn extend_by_dist_at_depth(
+        &self,
+        dist: f64,
+        kind: ToleranceKind,
+        end: CurveEnd,
+        cont: Continuity,
+        depth: usize,
+    ) -> Result<Curve> {
         const OP: &str = OP_XCDR;
 
         // Limit recursion to 50 levels.
@@ -579,8 +653,20 @@ impl Curve {
             // Extend long G2 extensions in two steps.
             if cont == Continuity::G2 && ldst > 0.9313 * d1 {
                 let dd = 0.4671 * d1;
-                let cq = self.extend_by_dist_at_depth(ldst - dd, ToleranceKind::Absolute, end, cont, depth + 1)?;
-                return cq.extend_by_dist_at_depth(dd, ToleranceKind::Absolute, end, cont, depth + 1);
+                let cq = self.extend_by_dist_at_depth(
+                    ldst - dd,
+                    ToleranceKind::Absolute,
+                    end,
+                    cont,
+                    depth + 1,
+                )?;
+                return cq.extend_by_dist_at_depth(
+                    dd,
+                    ToleranceKind::Absolute,
+                    end,
+                    cont,
+                    depth + 1,
+                );
             }
         }
 
@@ -790,7 +876,9 @@ impl Curve {
                     kq = 0;
                     kp = 0;
                 }
-                copy_rest(&mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP)?;
+                copy_rest(
+                    &mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP,
+                )?;
                 Curve::new(qw, pu, uq).map_err(|_| oob(OP))
             }
             Continuity::G2 => {
@@ -816,12 +904,25 @@ impl Curve {
                     let (v, _) = end_tangent(p1, p2, || Ok(get(pw, n - 2, OP)?.to_euclid()), OP)?;
                     let pln = Plane::new(p1, v);
                     reflect_end(&mut qw, r, n, p, span, pln, OP)?;
-                    end_mirror_knots(&mut uq, up, r.knots(), p, m, sx(r.m(), OP)?, mq, span, uu, OP)?;
+                    end_mirror_knots(
+                        &mut uq,
+                        up,
+                        r.knots(),
+                        p,
+                        m,
+                        sx(r.m(), OP)?,
+                        mq,
+                        span,
+                        uu,
+                        OP,
+                    )?;
                     kk = 0;
                     kq = 0;
                     kp = 0;
                 }
-                copy_rest(&mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP)?;
+                copy_rest(
+                    &mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP,
+                )?;
                 Curve::new(qw, pu, uq).map_err(|_| oob(OP))
             }
             Continuity::Cmax => {
@@ -860,8 +961,19 @@ impl Curve {
                         }
 
                         // Check the arc length of the new segment.
-                        let cq = Curve::with_indices(qw.clone(), ux(nq, OP)?, pu, uq.clone(), ux(mq, OP)?)?;
-                        let d2 = cq.arc_length(get(&uq, 0, OP)?, get(&uq, p + 1, OP)?, 0.005, ToleranceKind::Relative)?;
+                        let cq = Curve::with_indices(
+                            qw.clone(),
+                            ux(nq, OP)?,
+                            pu,
+                            uq.clone(),
+                            ux(mq, OP)?,
+                        )?;
+                        let d2 = cq.arc_length(
+                            get(&uq, 0, OP)?,
+                            get(&uq, p + 1, OP)?,
+                            0.005,
+                            ToleranceKind::Relative,
+                        )?;
                         if (ldst - d2).abs() < ldst * 0.03 {
                             break;
                         }
@@ -904,8 +1016,19 @@ impl Curve {
                         }
 
                         // Check the arc length of the new segment.
-                        let cq = Curve::with_indices(qw.clone(), ux(nq, OP)?, pu, uq.clone(), ux(mq, OP)?)?;
-                        let d2 = cq.arc_length(get(&uq, mq - p - 1, OP)?, get(&uq, mq, OP)?, 0.005, ToleranceKind::Relative)?;
+                        let cq = Curve::with_indices(
+                            qw.clone(),
+                            ux(nq, OP)?,
+                            pu,
+                            uq.clone(),
+                            ux(mq, OP)?,
+                        )?;
+                        let d2 = cq.arc_length(
+                            get(&uq, mq - p - 1, OP)?,
+                            get(&uq, mq, OP)?,
+                            0.005,
+                            ToleranceKind::Relative,
+                        )?;
                         if (ldst - d2).abs() < ldst * 0.03 {
                             break;
                         }
@@ -946,7 +1069,13 @@ impl Curve {
     /// `[NL_WMIN, NL_WMAX]`, `InvalidInput` ([`BARE_FLAG_REASON`]) when the
     /// knot-inserted curve has an unexpected size, and with the errors of
     /// [`Curve::insert_knot`], [`Curve::remove_knot`] and the knot span search.
-    pub fn extend_by_param_dist_at_depth(&self, par: f64, end: CurveEnd, cont: Continuity, depth: usize) -> Result<Curve> {
+    pub fn extend_by_param_dist_at_depth(
+        &self,
+        par: f64,
+        end: CurveEnd,
+        cont: Continuity,
+        depth: usize,
+    ) -> Result<Curve> {
         const OP: &str = OP_XCRR;
 
         // Limit recursion to 10 levels.
@@ -974,14 +1103,24 @@ impl Curve {
         match cont {
             Continuity::G2 => {
                 // Recurse if par is too far away.
-                if (end == CurveEnd::Start && up0 - par > 0.9213 * (upm - up0)) || (end == CurveEnd::End && par - upm > 0.9213 * (upm - up0)) {
-                    let dd = if end == CurveEnd::Start { par + 0.4671 * (upm - up0) } else { par - 0.4671 * (upm - up0) };
+                if (end == CurveEnd::Start && up0 - par > 0.9213 * (upm - up0))
+                    || (end == CurveEnd::End && par - upm > 0.9213 * (upm - up0))
+                {
+                    let dd = if end == CurveEnd::Start {
+                        par + 0.4671 * (upm - up0)
+                    } else {
+                        par - 0.4671 * (upm - up0)
+                    };
                     let cq = self.extend_by_param_dist_at_depth(dd, end, cont, depth + 1)?;
                     return cq.extend_by_param_dist_at_depth(par, end, cont, depth + 1);
                 }
 
                 // uu: the parameter as far inside the curve as par is outside.
-                uu = if end == CurveEnd::Start { 2.0 * up0 - par } else { 2.0 * upm - par };
+                uu = if end == CurveEnd::Start {
+                    2.0 * up0 - par
+                } else {
+                    2.0 * upm - par
+                };
 
                 // Snap uu to the closest interior knot when it is that close.
                 let mut d1 = f64::MAX;
@@ -1085,7 +1224,9 @@ impl Curve {
                     kq = 0;
                     kp = 0;
                 }
-                copy_rest(&mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP)?;
+                copy_rest(
+                    &mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP,
+                )?;
                 Curve::new(qw, pu, uq).map_err(|_| oob(OP))
             }
             Continuity::G2 => {
@@ -1136,7 +1277,9 @@ impl Curve {
                     kq = 0;
                     kp = 0;
                 }
-                copy_rest(&mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP)?;
+                copy_rest(
+                    &mut qw, &mut uq, pw, up, n, m, &mut kk, &mut kq, &mut kp, OP,
+                )?;
                 Curve::new(qw, pu, uq).map_err(|_| oob(OP))
             }
             Continuity::Cmax => {
@@ -1147,7 +1290,10 @@ impl Curve {
                 let nr = sx(r.n(), OP)?;
                 let mr = sx(r.m(), OP)?;
                 if mr + p != mq {
-                    return Err(SolidError::InvalidInput { operation: OP, reason: BARE_FLAG_REASON });
+                    return Err(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: BARE_FLAG_REASON,
+                    });
                 }
                 let rat = r.is_rational();
                 let mut cur = if end == CurveEnd::Start {
@@ -1210,7 +1356,13 @@ fn pf_of(p: isize) -> f64 {
 /// The knot `uu` next to the extended end and its multiplicity counted from there,
 /// as the `NL_CMAX` branches compute them (`mult` starts at `1` and stops at the end
 /// knots).
-fn cmax_knot(up: &[f64], p: isize, m: isize, end: CurveEnd, op: &'static str) -> Result<(f64, isize)> {
+fn cmax_knot(
+    up: &[f64],
+    p: isize,
+    m: isize,
+    end: CurveEnd,
+    op: &'static str,
+) -> Result<(f64, isize)> {
     let mut mult: isize = 1;
     let uu;
     if end == CurveEnd::Start {
@@ -1237,7 +1389,13 @@ fn cmax_knot(up: &[f64], p: isize, m: isize, end: CurveEnd, op: &'static str) ->
 
 /// Reflects `Rw[span..=1]` (descending) into `Qw[0..span]`; returns the next free
 /// index `kk`.
-fn reflect_start(qw: &mut [CPoint], r: &Curve, span: isize, pln: Plane, op: &'static str) -> Result<isize> {
+fn reflect_start(
+    qw: &mut [CPoint],
+    r: &Curve,
+    span: isize,
+    pln: Plane,
+    op: &'static str,
+) -> Result<isize> {
     let rw = r.cpts();
     let mut kk = 0;
     let mut ii = span;
@@ -1250,7 +1408,15 @@ fn reflect_start(qw: &mut [CPoint], r: &Curve, span: isize, pln: Plane, op: &'st
 }
 
 /// Reflects `Rw[nr-1..=span-p]` (descending) into `Qw[n+1..]`.
-fn reflect_end(qw: &mut [CPoint], r: &Curve, n: isize, p: isize, span: isize, pln: Plane, op: &'static str) -> Result<()> {
+fn reflect_end(
+    qw: &mut [CPoint],
+    r: &Curve,
+    n: isize,
+    p: isize,
+    span: isize,
+    pln: Plane,
+    op: &'static str,
+) -> Result<()> {
     let rw = r.cpts();
     let nr = sx(r.n(), op)?;
     let mut kk = n + 1;
@@ -1266,7 +1432,14 @@ fn reflect_end(qw: &mut [CPoint], r: &Curve, n: isize, p: isize, span: isize, pl
 /// Start knots of a reflected (`NL_G2`) start extension of `ST_curxcdr`: `UQ[0..=p] =
 /// 2 U[0] - uu`, then `2 U[0] - U[ii]` for `ii = span` down to `p + 1`. Returns the
 /// next knot index `kq`.
-fn start_mirror_knots(uq: &mut [f64], up: &[f64], p: isize, span: isize, uu: f64, op: &'static str) -> Result<isize> {
+fn start_mirror_knots(
+    uq: &mut [f64],
+    up: &[f64],
+    p: isize,
+    span: isize,
+    uu: f64,
+    op: &'static str,
+) -> Result<isize> {
     let dd = 2.0 * get(up, 0, op)?;
     for ii in 0..=p {
         set(uq, ii, dd - uu, op)?;
@@ -1341,7 +1514,9 @@ mod tests {
     fn line3(p: usize) -> Curve {
         // A straight cubic-ish curve along x with uniform interior knots.
         let n = p + 2;
-        let pw: Vec<CPoint> = (0..=n).map(|i| CPoint::new(i as f64, 0.0, 0.0, NOW)).collect();
+        let pw: Vec<CPoint> = (0..=n)
+            .map(|i| CPoint::new(i as f64, 0.0, 0.0, NOW))
+            .collect();
         let mut u = vec![0.0; p + 1];
         u.push(1.0 / 3.0);
         u.push(2.0 / 3.0);
@@ -1352,7 +1527,11 @@ mod tests {
     fn arc() -> Curve {
         // Quarter circle, rational quadratic, 3D.
         let w = std::f64::consts::FRAC_1_SQRT_2;
-        let pw = vec![CPoint::new(1.0, 0.0, 0.0, 1.0), CPoint::new(w, w, 0.0, w), CPoint::new(0.0, 1.0, 0.0, 1.0)];
+        let pw = vec![
+            CPoint::new(1.0, 0.0, 0.0, 1.0),
+            CPoint::new(w, w, 0.0, w),
+            CPoint::new(0.0, 1.0, 0.0, 1.0),
+        ];
         Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap()
     }
 
@@ -1363,7 +1542,13 @@ mod tests {
         let e = c.eval(0.5, Side::Left).unwrap();
         assert!((q.x / q.w - e.x).abs() < 1e-15);
         assert!((q.y / q.w - e.y).abs() < 1e-15);
-        assert!(matches!(c.eval_pt(1.5, Side::Left), Err(SolidError::Nlib { code: NlibCode::Parameter, .. })));
+        assert!(matches!(
+            c.eval_pt(1.5, Side::Left),
+            Err(SolidError::Nlib {
+                code: NlibCode::Parameter,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1383,10 +1568,20 @@ mod tests {
         assert_eq!(r.points.len(), 9);
         assert_eq!(r.params[0], 0.0);
         assert_eq!(r.params[8], 1.0);
-        let chords: Vec<f64> = r.points.windows(2).map(|w| dist_pt_pt(w[0], w[1])).collect();
+        let chords: Vec<f64> = r
+            .points
+            .windows(2)
+            .map(|w| dist_pt_pt(w[0], w[1]))
+            .collect();
         let aver = chords.iter().sum::<f64>() / 8.0;
         assert!(chords.iter().all(|c| (c - aver).abs() <= 1e-6 * aver));
-        assert!(matches!(c.eval_even_spaced_pts(0.0, 1.0, 1, 1e-6), Err(SolidError::Nlib { code: NlibCode::Input, .. })));
+        assert!(matches!(
+            c.eval_even_spaced_pts(0.0, 1.0, 1, 1e-6),
+            Err(SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -1400,7 +1595,9 @@ mod tests {
     #[test]
     fn planar_offset_of_circle() {
         let a = arc();
-        let (o1, _) = a.planar_offset_derivs(0.5, 0.5, Vec3::new(0.0, 0.0, 1.0), Side::Left).unwrap();
+        let (o1, _) = a
+            .planar_offset_derivs(0.5, 0.5, Vec3::new(0.0, 0.0, 1.0), Side::Left)
+            .unwrap();
         let d = a.derivs(0.5, Side::Left, 1).unwrap();
         // Offsetting a unit circle outward/inward scales the tangent by 1 -+ 0.5.
         let ratio = o1.length() / d[1].length();
@@ -1412,7 +1609,9 @@ mod tests {
         let c = line3(3);
         for cont in [Continuity::G1, Continuity::G2, Continuity::Cmax] {
             for end in [CurveEnd::Start, CurveEnd::End] {
-                let q = c.extend_by_dist_at_depth(0.5, ToleranceKind::Relative, end, cont, 0).unwrap();
+                let q = c
+                    .extend_by_dist_at_depth(0.5, ToleranceKind::Relative, end, cont, 0)
+                    .unwrap();
                 for u in [0.1, 0.5, 0.9] {
                     let a = c.eval(u, Side::Left).unwrap();
                     let b = q.eval(u, Side::Left).unwrap();
@@ -1425,7 +1624,13 @@ mod tests {
             }
         }
         assert!(matches!(
-            c.extend_by_dist_at_depth(1.0, ToleranceKind::Absolute, CurveEnd::End, Continuity::G1, 51),
+            c.extend_by_dist_at_depth(
+                1.0,
+                ToleranceKind::Absolute,
+                CurveEnd::End,
+                Continuity::G1,
+                51
+            ),
             Err(SolidError::NotConverged { .. })
         ));
         assert_eq!(Continuity::from_flag(4), Some(Continuity::Cmax));
@@ -1441,14 +1646,16 @@ mod tests {
         for p in [1usize << 31, i64::MAX as usize, usize::MAX] {
             let h = Curve::new(c.cpts().to_vec(), p, c.knots().to_vec()).unwrap();
             for cont in [Continuity::G1, Continuity::G2, Continuity::Cmax] {
-                let r = h.extend_by_dist_at_depth(0.5, ToleranceKind::Relative, CurveEnd::End, cont, 0);
+                let r =
+                    h.extend_by_dist_at_depth(0.5, ToleranceKind::Relative, CurveEnd::End, cont, 0);
                 assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
                 let r = h.extend_by_param_dist_at_depth(-0.5, CurveEnd::Start, cont, 0);
                 assert!(matches!(r, Err(SolidError::InvalidInput { .. })), "{r:?}");
             }
         }
         for end in [CurveEnd::Start, CurveEnd::End] {
-            let r = c.extend_by_dist_at_depth(1e-300, ToleranceKind::Relative, end, Continuity::G2, 0);
+            let r =
+                c.extend_by_dist_at_depth(1e-300, ToleranceKind::Relative, end, Continuity::G2, 0);
             assert!(matches!(r, Err(SolidError::NotConverged { .. })), "{r:?}");
         }
     }

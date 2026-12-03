@@ -102,7 +102,11 @@ pub struct CoincidentEdges {
 /// # Errors
 ///
 /// Those of [`crate::topology::face::p4::vertices`] and [`vertex::point`].
-pub fn has_coincident_vertices(b: &Brep, f: FaceId, quit_early: bool) -> Result<CoincidentVertices> {
+pub fn has_coincident_vertices(
+    b: &Brep,
+    f: FaceId,
+    quit_early: bool,
+) -> Result<CoincidentVertices> {
     let vertices = crate::topology::face::p4::vertices(b, f, None, false, None)?;
     let mut out = CoincidentVertices::default();
     let mut done = false;
@@ -110,7 +114,10 @@ pub fn has_coincident_vertices(b: &Brep, f: FaceId, quit_early: bool) -> Result<
     // (#431) the first outer vertex reads every point in order, so they are read once
     // up front; only the vertices a box search finds within twice SM_EFF_ZERO of a
     // vertex can pass the distance test, and they are tested in the all-pairs order
-    let points = vertices.iter().map(|&v| vertex::point(b, v)).collect::<Result<Vec<_>>>()?;
+    let points = vertices
+        .iter()
+        .map(|&v| vertex::point(b, v))
+        .collect::<Result<Vec<_>>>()?;
     let search = SpatialIndex::new(points.iter().map(|&p| Some(Extent3d::from_point(p))));
 
     // for every Vertex
@@ -147,7 +154,10 @@ pub fn has_coincident_vertices(b: &Brep, f: FaceId, quit_early: bool) -> Result<
 /// `sm_FindCoincidentVerts`: `vertex` and every vertex the coincident pairs make it
 /// coincident with (its surviving partner when it is a partner, then that vertex's
 /// partners).
-fn find_coincident_verts(vertex: Option<VertexId>, pairs: &CoincidentVertices) -> Vec<Option<VertexId>> {
+fn find_coincident_verts(
+    vertex: Option<VertexId>,
+    pairs: &CoincidentVertices,
+) -> Vec<Option<VertexId>> {
     // init output
     let mut out = vec![vertex];
     let mut tgt = vertex;
@@ -203,7 +213,12 @@ fn deref(c: Option<&Curve>) -> Result<&Curve> {
 ///
 /// Those of the face, edge and vertex accessors; [`SolidError::InvalidInput`] for an
 /// edge without curve; [`SolidError::Unported`] from the coincidence check.
-pub fn has_coincident_edges(k: &Kernel, b: &Brep, f: FaceId, quit_early: bool) -> Result<CoincidentEdges> {
+pub fn has_coincident_edges(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    quit_early: bool,
+) -> Result<CoincidentEdges> {
     let edges = crate::topology::face::p4::edges(b, f, None, false, None)?;
     let mut out = CoincidentEdges::default();
 
@@ -236,7 +251,9 @@ pub fn has_coincident_edges(k: &Kernel, b: &Brep, f: FaceId, quit_early: bool) -
     }
 
     // for every Edge
-    for (ii, (&to_survive, &(survive_curve, survive_ivl, survive_zone_tol, start, end))) in edges.iter().zip(&data).enumerate() {
+    for (ii, (&to_survive, &(survive_curve, survive_ivl, survive_zone_tol, start, end))) in
+        edges.iter().zip(&data).enumerate()
+    {
         if done {
             break;
         }
@@ -251,12 +268,21 @@ pub fn has_coincident_edges(k: &Kernel, b: &Brep, f: FaceId, quit_early: bool) -
         let end_verts = find_coincident_verts(end, &verts);
 
         // for every other Edge - look for coincident partners
-        let mut candidates: Vec<usize> =
-            start_verts.iter().chain(&end_verts).filter_map(|v| edges_starting_at.get(v)).flatten().copied().filter(|&jj| jj > ii).collect();
+        let mut candidates: Vec<usize> = start_verts
+            .iter()
+            .chain(&end_verts)
+            .filter_map(|v| edges_starting_at.get(v))
+            .flatten()
+            .copied()
+            .filter(|&jj| jj > ii)
+            .collect();
         candidates.sort_unstable();
         candidates.dedup();
         for jj in candidates {
-            let (Some(&to_delete), Some(&(delete_curve, delete_ivl, delete_zone_tol, start_vertex, end_vertex))) = (edges.get(jj), data.get(jj))
+            let (
+                Some(&to_delete),
+                Some(&(delete_curve, delete_ivl, delete_zone_tol, start_vertex, end_vertex)),
+            ) = (edges.get(jj), data.get(jj))
             else {
                 continue;
             };
@@ -275,17 +301,29 @@ pub fn has_coincident_edges(k: &Kernel, b: &Brep, f: FaceId, quit_early: bool) -
                     &delete_ivl,
                     xsect_tol,
                     true,
-                    [Some(CurveHandle(survive_curve.natural_interval())), Some(CurveHandle(delete_curve.natural_interval()))],
+                    [
+                        Some(CurveHandle(survive_curve.natural_interval())),
+                        Some(CurveHandle(delete_curve.natural_interval())),
+                    ],
                 ))?;
                 // status ignored: a failed check leaves bAdditionalWorkNeeded FALSE
                 let (additional_work_needed, types) = match found {
-                    Some(c) => (c.additional_work_needed, c.solutions.iter().map(|s| s.solution_type).collect::<Vec<_>>()),
+                    Some(c) => (
+                        c.additional_work_needed,
+                        c.solutions
+                            .iter()
+                            .map(|s| s.solution_type)
+                            .collect::<Vec<_>>(),
+                    ),
                     None => (false, Vec::new()),
                 };
 
                 // check for coincidence
                 let range = |i: usize| types.get(i) == Some(&SolutionType::RangeOfValues);
-                if !additional_work_needed || (types.len() == 1 && range(0)) || (types.len() == 2 && range(0) && range(1)) {
+                if !additional_work_needed
+                    || (types.len() == 1 && range(0))
+                    || (types.len() == 2 && range(0) && range(1))
+                {
                     out.found = true;
                     done = quit_early;
                     out.to_survive.push(to_survive);
@@ -331,7 +369,13 @@ fn uv_curve(k: &Kernel, b: &mut Brep, eu: crate::topology::EdgeuseId) -> Result<
 /// (`GlobalCurveIntersect` at the surface zone tolerance mapped to UV at the domain
 /// middle gives a solution). Missing trim curves are built; edge uses whose curve does
 /// not build, and pairs whose intersection fails, are skipped.
-fn do_loops_intersect_in_uv(k: &Kernel, b: &mut Brep, loop1: LoopId, loop2: LoopId, surface: &crate::surface::surface::Surface) -> Result<bool> {
+fn do_loops_intersect_in_uv(
+    k: &Kernel,
+    b: &mut Brep,
+    loop1: LoopId,
+    loop2: LoopId,
+    surface: &crate::surface::surface::Surface,
+) -> Result<bool> {
     let edgeuses1 = loopuse::loop_edgeuses(b, loop1)?;
     let edgeuses2 = loopuse::loop_edgeuses(b, loop2)?;
 
@@ -353,14 +397,15 @@ fn do_loops_intersect_in_uv(k: &Kernel, b: &mut Brep, loop1: LoopId, loop2: Loop
                 continue; // inconclusive - nothing to intersect
             };
             let interval2 = uv_curve2.natural_interval();
-            let Some(solutions) = ignored_assert_result(uv_curve1.global_curve_intersect::<CurveHandle>(
-                k,
-                &interval1,
-                &uv_curve2,
-                &interval2,
-                uv_tol,
-                &crate::curve::curve::p8::CurveIntersectOptions::default(),
-            ))?
+            let Some(solutions) =
+                ignored_assert_result(uv_curve1.global_curve_intersect::<CurveHandle>(
+                    k,
+                    &interval1,
+                    &uv_curve2,
+                    &interval2,
+                    uv_tol,
+                    &crate::curve::curve::p8::CurveIntersectOptions::default(),
+                ))?
             else {
                 continue; // inconclusive - the intersector gave up on this pair
             };
@@ -387,7 +432,9 @@ fn do_loops_intersect_in_uv(k: &Kernel, b: &mut Brep, loop1: LoopId, loop2: Loop
 /// ([`SolidError::Unported`] included).
 pub fn assert_test_face38(k: &Kernel, b: &mut Brep, f: FaceId) -> Result<bool> {
     let loops = crate::topology::face::p2::loops(b, f, false, None)?;
-    let surface = crate::topology::face::p2::surface(b, f)?.ok_or_else(|| null("sm_AssertTestFace38: face without surface"))?.clone();
+    let surface = crate::topology::face::p2::surface(b, f)?
+        .ok_or_else(|| null("sm_AssertTestFace38: face without surface"))?
+        .clone();
 
     // no work - a Face with fewer than 2 Loops has no Loop pair to intersect
     if loops.len() < 2 {
@@ -414,11 +461,17 @@ mod tests {
     #[test]
     fn cancellation_status_face_assertion_failures_are_not_inconclusive() {
         assert_eq!(ignored_assert_result(Ok(7)), Ok(Some(7)));
-        assert_eq!(ignored_assert_result::<()>(Err(SolidError::sm_err("ordinary-solve"))), Ok(None));
+        assert_eq!(
+            ignored_assert_result::<()>(Err(SolidError::sm_err("ordinary-solve"))),
+            Ok(None)
+        );
         for error in [
             SolidError::cancelled("face-assert-solve"),
             SolidError::unported("face-assert-solve", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "face-assert-solve", entity: crate::error::EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "face-assert-solve",
+                entity: crate::error::EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(ignored_assert_result::<()>(Err(error.clone())), Err(error));
         }
@@ -476,7 +529,14 @@ mod tests {
         b.vertex_mut(v2).unwrap().point = p0;
         assert!(!assert_test_face32(&b, f).unwrap());
         let pairs = has_coincident_vertices(&b, f, false).unwrap();
-        assert_eq!(pairs, CoincidentVertices { found: true, to_survive: vec![v0], to_delete: vec![v2] });
+        assert_eq!(
+            pairs,
+            CoincidentVertices {
+                found: true,
+                to_survive: vec![v0],
+                to_delete: vec![v2],
+            }
+        );
         assert!(assert_test_face33(&k, &b, f).unwrap());
 
         // test 33: the edge from v1 to v2 (now at v0) on the curve from v0 to v1
@@ -503,7 +563,11 @@ mod tests {
         use crate::sweep::api_brep::create_linear_sweep;
 
         let length = 2.0 * f64::from(teeth) + 1.0;
-        let mut points = vec![Point3::new(0.0, 0.0, 0.0), Point3::new(length, 0.0, 0.0), Point3::new(length, 5.0, 0.0)];
+        let mut points = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(length, 0.0, 0.0),
+            Point3::new(length, 5.0, 0.0),
+        ];
         for i in (0..teeth).rev() {
             let x = 2.0 * f64::from(i) + 1.0;
             points.push(Point3::new(x + 1.0, 5.0, 0.0));
@@ -552,7 +616,8 @@ mod tests {
                 continue;
             }
             let survive = b.edge(to_survive).unwrap();
-            let start_verts = find_coincident_verts(edge::start_vertex(b, to_survive).unwrap(), &verts);
+            let start_verts =
+                find_coincident_verts(edge::start_vertex(b, to_survive).unwrap(), &verts);
             let end_verts = find_coincident_verts(edge::end_vertex(b, to_survive).unwrap(), &verts);
             for &to_delete in edges.iter().skip(ii + 1) {
                 let delete = b.edge(to_delete).unwrap();
@@ -563,8 +628,15 @@ mod tests {
                 {
                     continue;
                 }
-                let tol = xsect_tol_3d_from_zones(k, edge::tolerance(b, to_survive).unwrap(), edge::tolerance(b, to_delete).unwrap());
-                let (c1, c2) = (survive.curve.as_ref().unwrap(), delete.curve.as_ref().unwrap());
+                let tol = xsect_tol_3d_from_zones(
+                    k,
+                    edge::tolerance(b, to_survive).unwrap(),
+                    edge::tolerance(b, to_delete).unwrap(),
+                );
+                let (c1, c2) = (
+                    survive.curve.as_ref().unwrap(),
+                    delete.curve.as_ref().unwrap(),
+                );
                 let found = c1.global_coincidence_checker(
                     k,
                     &survive.interval,
@@ -572,14 +644,26 @@ mod tests {
                     &delete.interval,
                     tol,
                     true,
-                    [Some(CurveHandle(c1.natural_interval())), Some(CurveHandle(c2.natural_interval()))],
+                    [
+                        Some(CurveHandle(c1.natural_interval())),
+                        Some(CurveHandle(c2.natural_interval())),
+                    ],
                 );
                 let (more, types) = match found {
-                    Ok(c) => (c.additional_work_needed, c.solutions.iter().map(|s| s.solution_type).collect::<Vec<_>>()),
+                    Ok(c) => (
+                        c.additional_work_needed,
+                        c.solutions
+                            .iter()
+                            .map(|s| s.solution_type)
+                            .collect::<Vec<_>>(),
+                    ),
                     Err(_) => (false, Vec::new()),
                 };
                 let range = |i: usize| types.get(i) == Some(&SolutionType::RangeOfValues);
-                if !more || (types.len() == 1 && range(0)) || (types.len() == 2 && range(0) && range(1)) {
+                if !more
+                    || (types.len() == 1 && range(0))
+                    || (types.len() == 2 && range(0) && range(1))
+                {
                     out.found = true;
                     out.to_survive.push(to_survive);
                     out.to_delete.push(to_delete);
@@ -598,7 +682,11 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = toothed_plate(&mut k, 40);
         let faces = crate::topology::brep::p1::faces(&b, None).unwrap();
-        let caps: Vec<FaceId> = faces.iter().copied().filter(|&f| p4::edges(&b, f, None, false, None).unwrap().len() == 4 * 40 + 4).collect();
+        let caps: Vec<FaceId> = faces
+            .iter()
+            .copied()
+            .filter(|&f| p4::edges(&b, f, None, false, None).unwrap().len() == 4 * 40 + 4)
+            .collect();
         assert_eq!(caps.len(), 2);
         all_pass(&k, &mut b);
 
@@ -617,14 +705,29 @@ mod tests {
         }
         for &f in &faces {
             let expected = all_pairs_vertices(&b, f);
-            assert_eq!(has_coincident_vertices(&b, f, false).unwrap(), expected, "{f:?}");
+            assert_eq!(
+                has_coincident_vertices(&b, f, false).unwrap(),
+                expected,
+                "{f:?}"
+            );
             assert_eq!(assert_test_face32(&b, f).unwrap(), !expected.found, "{f:?}");
             let expected = all_pairs_edges(&k, &b, f);
-            assert_eq!(has_coincident_edges(&k, &b, f, false).unwrap(), expected, "{f:?}");
-            assert_eq!(assert_test_face33(&k, &b, f).unwrap(), !expected.found, "{f:?}");
+            assert_eq!(
+                has_coincident_edges(&k, &b, f, false).unwrap(),
+                expected,
+                "{f:?}"
+            );
+            assert_eq!(
+                assert_test_face33(&k, &b, f).unwrap(),
+                !expected.found,
+                "{f:?}"
+            );
         }
         for &f in &caps {
-            assert!(has_coincident_vertices(&b, f, false).unwrap().found, "{f:?}");
+            assert!(
+                has_coincident_vertices(&b, f, false).unwrap().found,
+                "{f:?}"
+            );
         }
     }
 
@@ -650,7 +753,11 @@ mod tests {
             // move the inner loop's edge (and its vertex) 4 along x, dropping its UV
             // trims so they are rebuilt from the moved curve
             let inner = loopuse::loop_edges(&b, loops[1]).unwrap();
-            let shift = Axis2Placement::new(Point3::new(4.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+            let shift = Axis2Placement::new(
+                Point3::new(4.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            );
             for e in inner.into_iter().flatten() {
                 let mut curve = b.edge(e).unwrap().curve.clone().unwrap();
                 curve.transform(&k, &shift, None).unwrap();

@@ -1,5 +1,4 @@
 //! # solidcore
-#![allow(clippy::all)]
 //!
 //! A boundary-representation (B-rep) solid modeling kernel in safe Rust: a port of
 //! NVIDIA's SMLib (`source/SMLib` and `source/SM_API` of

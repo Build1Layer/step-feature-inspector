@@ -4,8 +4,10 @@
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]).with_title("STEP查看及特征提取器"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]),
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options: eframe::egui_wgpu::WgpuConfiguration::default(),
         ..Default::default()
     };
-    eframe::run_native("STEP查看及特征提取器", options, Box::new(|cc| Ok(Box::new(inspector_view::create_app(cc)))))
+    eframe::run_native("STEP Feature Inspector", options, Box::new(|cc| Ok(Box::new(step_feature_inspector::app::create_app(cc)))))
 }

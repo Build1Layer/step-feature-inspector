@@ -1,6 +1,6 @@
 //! Whether a fillet solver's rolling ball fits the faces it rolls on.
 //!
-//! Upstream: not in SMLib at the pinned commit. upstream fork's fork adds
+//! Upstream: not in SMLib at the pinned commit. SolidCraft's fork adds
 //! `SmFilletSolver::BallFitsItsFaces` (`SmFilletSolver.cpp`) and its call before the
 //! corners in `SmFilletExecutive::CreateFilletBrep`, with the error type
 //! `FilletErrorType::NoRoom` (not an upstream code); the source is the diff
@@ -56,11 +56,24 @@ const NUM_SAMPLES: usize = 9;
 ///
 /// Those of the drops, the section solves and the evaluations; `SM_ERR_NULL_POINTER`
 /// for an edge without a curve.
-pub fn ball_fits_its_faces(ops: &mut dyn FilletSolverOps, k: &Kernel, brep: &mut Brep) -> Result<bool> {
+pub fn ball_fits_its_faces(
+    ops: &mut dyn FilletSolverOps,
+    k: &Kernel,
+    brep: &mut Brep,
+) -> Result<bool> {
     let (Some(first), Some(second)) = (ops.solver().surface(0)?, ops.solver().surface(1)?) else {
         return Ok(true);
     };
-    let domains = [first.surface.base_surface().natural_uv_domain_with_nurb(k)?, second.surface.base_surface().natural_uv_domain_with_nurb(k)?];
+    let domains = [
+        first
+            .surface
+            .base_surface()
+            .natural_uv_domain_with_nurb(k)?,
+        second
+            .surface
+            .base_surface()
+            .natural_uv_domain_with_nurb(k)?,
+    ];
     let Some(edgeuse) = ops.solver().edgeuse(0)? else {
         return Ok(true);
     };
@@ -68,7 +81,9 @@ pub fn ball_fits_its_faces(ops: &mut dyn FilletSolverOps, k: &Kernel, brep: &mut
         return Err(SolidError::null_pointer(OP));
     };
     let interval = edge::interval(brep, edge_id)?;
-    let curve = edge::curve(brep, edge_id)?.ok_or_else(|| SolidError::null_pointer(OP))?.clone();
+    let curve = edge::curve(brep, edge_id)?
+        .ok_or_else(|| SolidError::null_pointer(OP))?
+        .clone();
 
     for j in 0..NUM_SAMPLES {
         let t = interval.evaluate((j as f64 + 0.5) / NUM_SAMPLES as f64);
@@ -92,7 +107,12 @@ pub fn ball_fits_its_faces(ops: &mut dyn FilletSolverOps, k: &Kernel, brep: &mut
             let Some(slot) = ops.solver().surface(rail)? else {
                 return Ok(true);
             };
-            let drop = slot.surface.base_surface().drop_point::<NoObject>(k, point, domain, &DropPointOptions::default())?;
+            let drop = slot.surface.base_surface().drop_point::<NoObject>(
+                k,
+                point,
+                domain,
+                &DropPointOptions::default(),
+            )?;
             dropped = drop.success;
             guess.push(drop.result_uv);
         }
@@ -106,7 +126,17 @@ pub fn ball_fits_its_faces(ops: &mut dyn FilletSolverOps, k: &Kernel, brep: &mut
 
         // the section through it
         let mut section = TsectPnt::new();
-        if !ops.point_on_plane_solve(k, Some(&mut *brep), point, normal, &domains[0], &domains[1], g0, g1, &mut section)? {
+        if !ops.point_on_plane_solve(
+            k,
+            Some(&mut *brep),
+            point,
+            normal,
+            &domains[0],
+            &domains[1],
+            g0,
+            g1,
+            &mut section,
+        )? {
             continue;
         }
         let radii_change = ops.offset_radii_can_change()?;
@@ -119,9 +149,15 @@ pub fn ball_fits_its_faces(ops: &mut dyn FilletSolverOps, k: &Kernel, brep: &mut
             let mut derivs = Vec::with_capacity(2);
             for (rail, srf) in [SrfIndex::First, SrfIndex::Second].into_iter().enumerate() {
                 let uv = section.uv_pos(srf);
-                let slot = ops.solver_mut().surface_mut(rail)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+                let slot = ops
+                    .solver_mut()
+                    .surface_mut(rail)?
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 let (_, ou, ov) = offset_evaluate_1st(k, &mut slot.surface, uv)?;
-                let (_, bu, bv) = slot.surface.base_surface().evaluate_1st_derivatives(k, uv, true, true)?;
+                let (_, bu, bv) = slot
+                    .surface
+                    .base_surface()
+                    .evaluate_1st_derivatives(k, uv, true, true)?;
                 derivs.push(([ou, ov], [bu, bv]));
             }
             Ok(derivs)

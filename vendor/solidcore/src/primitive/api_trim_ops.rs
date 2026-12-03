@@ -76,7 +76,17 @@ fn trim_into_new_brep(
     let region = b.infinite_region();
     let mut state = ArenaNotifyState::new(&b);
     let mut env = state.env(None);
-    trim_surface_with_model_space_curves(k, &mut b, region, tol_3d, input, first_is_outer, oriented_correctly, may_cross_seam, &mut env)?;
+    trim_surface_with_model_space_curves(
+        k,
+        &mut b,
+        region,
+        tol_3d,
+        input,
+        first_is_outer,
+        oriented_correctly,
+        may_cross_seam,
+        &mut env,
+    )?;
     Ok(b)
 }
 
@@ -91,7 +101,12 @@ fn trim_into_new_brep(
 ///
 /// Those of the surface's natural domain, of the new B-rep and of
 /// [`trim_surface_with_model_space_curves`].
-pub fn trim_surface_with_3d_curves(k: &mut Kernel, surface: Surface, loop_counts: &[usize], curves: Vec<Curve>) -> Result<Brep> {
+pub fn trim_surface_with_3d_curves(
+    k: &mut Kernel,
+    surface: Surface,
+    loop_counts: &[usize],
+    curves: Vec<Curve>,
+) -> Result<Brep> {
     let orientations = vec![OrientType::Same; curves.len()];
     let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
     trim_into_new_brep(
@@ -126,13 +141,34 @@ pub enum TrimObject {
 /// `b`, its objects named by the identities its geometry owners use (its naming scheme
 /// with the proven producer owner keys it records, as [`BrepIdentity::of_brep`]: a
 /// filleted B-rep's geometry keeps the fillet's owner keys).
-fn project_onto(k: &mut Kernel, b: &mut Brep, curve: &Curve, direction: Vec3, reference: Point3, trim_type: TrimType) -> Result<()> {
+fn project_onto(
+    k: &mut Kernel,
+    b: &mut Brep,
+    curve: &Curve,
+    direction: Vec3,
+    reference: Point3,
+    trim_type: TrimType,
+) -> Result<()> {
     let proven = BrepIdentity::of_brep(b);
     let identity = proven.identity();
-    let env = ProjectEnv { brep_id: identity.brep_id, keys: identity.keys, owner_of: identity.owner_of };
+    let env = ProjectEnv {
+        brep_id: identity.brep_id,
+        keys: identity.keys,
+        owner_of: identity.owner_of,
+    };
     let mut state = ArenaNotifyState::new(b);
     let mut notify = state.env(None);
-    crate::topology::brep::p10::project_and_trim(k, b, &env, &mut notify, curve, direction, reference, trim_type, &ProjectAndTrimOptions::default())
+    crate::topology::brep::p10::project_and_trim(
+        k,
+        b,
+        &env,
+        &mut notify,
+        curve,
+        direction,
+        reference,
+        trim_type,
+        &ProjectAndTrimOptions::default(),
+    )
 }
 
 /// `object` trimmed by `curve` projected along `direction`
@@ -157,10 +193,16 @@ pub fn trim_project_parallel(
     let mut b = match object {
         TrimObject::Surface(surface) => {
             if surface.owner().is_some() {
-                return Err(SolidError::invalid_input(OP_PROJECT_PARALLEL, "surface has an owner"));
+                return Err(SolidError::invalid_input(
+                    OP_PROJECT_PARALLEL,
+                    "surface has an owner",
+                ));
             }
             if direction.is_zero(EFF_ZERO) {
-                return Err(SolidError::invalid_input(OP_PROJECT_PARALLEL, "zero projection direction"));
+                return Err(SolidError::invalid_input(
+                    OP_PROJECT_PARALLEL,
+                    "zero projection direction",
+                ));
             }
             let mut b = new_api_brep(k)?;
             let domain = surface.natural_uv_domain_with_nurb(k)?;
@@ -168,8 +210,18 @@ pub fn trim_project_parallel(
             let mut env = state.env(None);
             let mut marks = Marks::default();
             let this_face = |f: FaceId| notify_ref(EntityRef::Face(f));
-            let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
-            crate::topology::brep::p8::create_face_from_surface(k, &mut b, Some(*surface), &domain, &mut fenv)?;
+            let mut fenv = FaceBuildEnv {
+                env: &mut env,
+                marks: &mut marks,
+                this_face: &this_face,
+            };
+            crate::topology::brep::p8::create_face_from_surface(
+                k,
+                &mut b,
+                Some(*surface),
+                &domain,
+                &mut fenv,
+            )?;
             b
         }
         TrimObject::Brep(b) => *b,
@@ -194,8 +246,14 @@ pub fn create_planar_faces(k: &mut Kernel, curves: &[Curve]) -> Result<Brep> {
     let mut env = state.env(None);
     let mut marks = Marks::default();
     let this_face = |f: FaceId| notify_ref(EntityRef::Face(f));
-    let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &this_face };
-    crate::topology::brep::p8::create_planar_faces_with_3d_curves(k, &mut b, region, curves, API_TOL, &mut fenv)?;
+    let mut fenv = FaceBuildEnv {
+        env: &mut env,
+        marks: &mut marks,
+        this_face: &this_face,
+    };
+    crate::topology::brep::p8::create_planar_faces_with_3d_curves(
+        k, &mut b, region, curves, API_TOL, &mut fenv,
+    )?;
     Ok(b)
 }
 
@@ -207,7 +265,15 @@ pub fn create_planar_faces(k: &mut Kernel, curves: &[Curve]) -> Result<Brep> {
 ///
 /// `InvalidInput` for a direction that does not unitize; those of
 /// [`crate::topology::brep::p10::project_and_trim`].
-pub fn project_and_trim(k: &mut Kernel, brep: &mut Brep, curve: &Curve, direction: Vec3, reference: Point3) -> Result<()> {
-    let direction = direction.unitize().map_err(|_| SolidError::invalid_input(OP_PROJECT_AND_TRIM, "zero projection direction"))?;
+pub fn project_and_trim(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    curve: &Curve,
+    direction: Vec3,
+    reference: Point3,
+) -> Result<()> {
+    let direction = direction
+        .unitize()
+        .map_err(|_| SolidError::invalid_input(OP_PROJECT_AND_TRIM, "zero projection direction"))?;
     project_onto(k, brep, curve, direction, reference, TrimType::KeepPoint)
 }

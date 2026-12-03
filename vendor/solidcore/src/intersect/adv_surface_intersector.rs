@@ -85,14 +85,14 @@
 //! - **Tangential contact points** (not upstream, WR-74, tangency-labs/solidcore#394,
 //!   opt-in `Kernel::fixes.ssi_tangent_contact_points`, off by default). The node
 //!   pairs `FindInteriorCurves` drops (normals within 5 degrees, no local
-//!   intersection, normals within 2 degrees at the solution) seed the upstream fork
+//!   intersection, normals within 2 degrees at the solution) seed the SolidCraft
 //!   fork's search for isolated tangential contacts (`tangent_contacts`,
 //!   tangency-labs/smlib@c26edbc), run after the loop for a non-self intersection.
 //!   Its Newton iterations are bounded loops (8 + 25 steps), no recursion.
 //! - **Opt-in fix (WR-79 part 2, #396).** With
 //!   `Kernel::fixes.ssi_low_angle_start_on_probation` (off by default),
 //!   `FindInteriorCurves` traces a start point below the 5/2 degree normal-angle tests
-//!   on probation (the upstream fork's tangency-labs/smlib@30d25bf): kept only as a
+//!   on probation (the SolidCraft fork's tangency-labs/smlib@30d25bf): kept only as a
 //!   closed loop whose box diagonal exceeds twice the tolerance and that is not
 //!   tangent, coincident or touching; skipped below `2 tol / modelSize` radians;
 //!   rejected traces and their start points are remembered. Off, the port matches the
@@ -116,30 +116,38 @@ use crate::error::{Result, SolidError};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::point_project_to_plane;
-use crate::geom::global_solver::{self, Branch, GlobalSolve, GlobalSolver, SolutionRequested, SolveRequest, SolverOperation};
+use crate::geom::global_solver::{
+    self, Branch, GlobalSolve, GlobalSolver, SolutionRequested, SolveRequest, SolverOperation,
+};
 use crate::geom::polar_box::PolarBox;
 use crate::geom::solution_array::{Solution, SolutionArray, SolutionObject, SolutionType};
 use crate::geom::tree::{AuxDataType, NodeId, TreeNode};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
 use crate::intersect::surface_intersector::p1::{
-    surface_evaluate_normal, surface_local_surface_intersect, IntersectionPointType, SrfIndex, SurfaceIntersector, TsectId, TsectPnt,
+    surface_evaluate_normal, surface_local_surface_intersect, IntersectionPointType, SrfIndex,
+    SurfaceIntersector, TsectId, TsectPnt,
 };
 use crate::kernel::Kernel;
 use crate::math::{max2, min2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::knots::Side;
-use crate::surface::surface::p2::{compute_surface_point_type, drop_vectors, evaluate_geometric, LocalSurfaceType, TsectCurveType};
+use crate::surface::surface::p2::{
+    compute_surface_point_type, drop_vectors, evaluate_geometric, LocalSurfaceType, TsectCurveType,
+};
 use crate::surface::surface::Surface;
 use crate::surface::surface_cache::p1::{BezierPatch, SurfaceCache};
 
 mod tangent_contacts;
 
-const OP_SING: &str = "intersect::adv_surface_intersector::AdvSurfaceIntersector::compute_singularity_point";
-const OP_SET_CACHES: &str = "intersect::adv_surface_intersector::AdvSurfaceIntersector::set_surface_caches";
+const OP_SING: &str =
+    "intersect::adv_surface_intersector::AdvSurfaceIntersector::compute_singularity_point";
+const OP_SET_CACHES: &str =
+    "intersect::adv_surface_intersector::AdvSurfaceIntersector::set_surface_caches";
 const OP_LOCAL: &str = "intersect::adv_surface_intersector::AdvSurfaceIntersector::local_solve";
 const OP_SOLVE: &str = "intersect::adv_surface_intersector::AdvSurfaceIntersector::solve_branch";
-const OP_GAUSS: &str = "intersect::adv_surface_intersector::AdvSurfaceIntersector::branch_is_gauss_separate";
+const OP_GAUSS: &str =
+    "intersect::adv_surface_intersector::AdvSurfaceIntersector::branch_is_gauss_separate";
 
 /// `SOLV_BASE_TYPE`.
 const SOLV_BASE_TYPE: i64 = 19000;
@@ -247,13 +255,19 @@ const SAME_SING_DIR_DOT: f64 = 1.0 - 1.0e-6;
 /// 25.8 degrees for one, and so a branch point for a tangent curve (#2695).
 fn add_sing_dir(sing_vec: Vec3, count: &mut usize, dirs: &mut [Vec3; MAX_SING_DIRS]) -> Result<()> {
     // see if crSingVec is already in aSingDirections array
-    let found = dirs.iter().take(*count).any(|d| d.dot(sing_vec) > SAME_SING_DIR_DOT);
+    let found = dirs
+        .iter()
+        .take(*count)
+        .any(|d| d.dot(sing_vec) > SAME_SING_DIR_DOT);
 
     // when crSingVec is not in aSingDirections - add it
     if !found {
-        let slot = dirs
-            .get_mut(*count)
-            .ok_or_else(|| SolidError::invalid_input(OP_SING, "more than 8 singular directions (upstream writes past its array)"))?;
+        let slot = dirs.get_mut(*count).ok_or_else(|| {
+            SolidError::invalid_input(
+                OP_SING,
+                "more than 8 singular directions (upstream writes past its array)",
+            )
+        })?;
         *slot = sing_vec;
         *count += 1;
     }
@@ -282,10 +296,17 @@ fn align_with_previous(point: &mut TsectPnt, prev: Option<Vec3>, ang_tol_rad: f6
 
 /// `sm_FindLargestNonLeaf`: the tree to subdivide (`1` when the first node is a
 /// leaf, else `0`).
-fn find_largest_non_leaf<O>(node1: &TreeNode<O>, child1_of_1: Option<&TreeNode<O>>, node2: &TreeNode<O>, child1_of_2: Option<&TreeNode<O>>) -> usize {
+fn find_largest_non_leaf<O>(
+    node1: &TreeNode<O>,
+    child1_of_1: Option<&TreeNode<O>>,
+    node2: &TreeNode<O>,
+    child1_of_2: Option<&TreeNode<O>>,
+) -> usize {
     let leaf = |n: &TreeNode<O>, c: Option<&TreeNode<O>>| match c {
         None => true,
-        Some(c) => n.aux_type == AuxDataType::BezierSurface && c.aux_type != AuxDataType::BezierSurface,
+        Some(c) => {
+            n.aux_type == AuxDataType::BezierSurface && c.aux_type != AuxDataType::BezierSurface
+        }
     };
     let leaf1 = leaf(node1, child1_of_1);
     let leaf2 = leaf(node2, child1_of_2);
@@ -317,7 +338,14 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
         uv_domain2: &Extent2d,
         from_fillet_intersector: bool,
     ) -> Result<Self> {
-        let mut base = SurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, from_fillet_intersector)?;
+        let mut base = SurfaceIntersector::new(
+            k,
+            surface1,
+            uv_domain1,
+            surface2,
+            uv_domain2,
+            from_fillet_intersector,
+        )?;
         // the virtual ComputeSingularityPoint is this class's override
         base.advanced = true;
 
@@ -358,17 +386,31 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     ///
     /// `SM_ERR_NULL_POINTER` ([`SolidError::null_pointer`]) without caches or when a
     /// tree cannot be built (`NER`); [`SolidError::Unported`] from a build that reaches unported code.
-    pub fn set_surface_caches(&mut self, k: &Kernel, caches: &'t mut [SurfaceCache<O>]) -> Result<()> {
+    pub fn set_surface_caches(
+        &mut self,
+        k: &Kernel,
+        caches: &'t mut [SurfaceCache<O>],
+    ) -> Result<()> {
         if caches.is_empty() {
             return Err(SolidError::null_pointer(OP_SET_CACHES));
         }
         let second = usize::from(caches.len() > 1);
         for i in [0, second] {
-            let c = caches.get_mut(i).ok_or(SolidError::null_pointer(OP_SET_CACHES))?;
-            c.get_tree(k).map_err(|e| if e.is_unported_or_cancelled() { e } else { SolidError::null_pointer(OP_SET_CACHES) })?;
+            let c = caches
+                .get_mut(i)
+                .ok_or(SolidError::null_pointer(OP_SET_CACHES))?;
+            c.get_tree(k).map_err(|e| {
+                if e.is_unported_or_cancelled() {
+                    e
+                } else {
+                    SolidError::null_pointer(OP_SET_CACHES)
+                }
+            })?;
         }
         let caches: &'t [SurfaceCache<O>] = caches;
-        let cache1 = caches.first().ok_or(SolidError::null_pointer(OP_SET_CACHES))?;
+        let cache1 = caches
+            .first()
+            .ok_or(SolidError::null_pointer(OP_SET_CACHES))?;
         let cache2 = caches.get(second).unwrap_or(cache1);
         self.bind_caches(cache1, cache2)
     }
@@ -381,7 +423,11 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     ///
     /// `SM_ERR_NULL_POINTER` ([`SolidError::null_pointer`]) for a cache without tree
     /// (`NER(pTree)`).
-    pub(crate) fn bind_caches(&mut self, cache1: &'t SurfaceCache<O>, cache2: &'t SurfaceCache<O>) -> Result<()> {
+    pub(crate) fn bind_caches(
+        &mut self,
+        cache1: &'t SurfaceCache<O>,
+        cache2: &'t SurfaceCache<O>,
+    ) -> Result<()> {
         let tree = |c: &'t SurfaceCache<O>| c.tree().ok_or(SolidError::null_pointer(OP_SET_CACHES));
         let t1 = tree(cache1)?;
         let t2 = tree(cache2)?;
@@ -433,7 +479,12 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
 
     /// The `SmBezierPatch` of node `id` of tree `index` (`(SmBezierPatch*)m_pData`).
     fn patch(&self, index: usize, id: Option<NodeId>) -> Result<&'t BezierPatch<O>> {
-        let cache = self.caches.get(index).copied().flatten().ok_or(SolidError::null_pointer(OP_LOCAL))?;
+        let cache = self
+            .caches
+            .get(index)
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_LOCAL))?;
         let id = id.ok_or(SolidError::null_pointer(OP_LOCAL))?;
         cache.patch(id)
     }
@@ -449,7 +500,12 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     ///
     /// Unknown ids ([`SolidError::InvalidInput`]) and those of
     /// [`AdvSurfaceIntersector::compute_singularity_point_on`].
-    pub fn compute_singularity_point(&mut self, uv_values: [Point2; 2], point: TsectId, previous: Option<TsectId>) -> Result<()> {
+    pub fn compute_singularity_point(
+        &mut self,
+        uv_values: [Point2; 2],
+        point: TsectId,
+        previous: Option<TsectId>,
+    ) -> Result<()> {
         let prev_deriv = match previous {
             Some(id) => Some(self.base.point(id)?.crv_deriv()),
             None => None,
@@ -483,8 +539,18 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     /// for a single singular direction; [`SolidError::InvalidInput`] for more than
     /// eight.
     #[allow(clippy::too_many_lines)] // one upstream function
-    pub fn compute_singularity_point_on(&self, uv_values: [Point2; 2], point: &mut TsectPnt, prev_crv_deriv: Option<Vec3>) -> Result<()> {
-        self.base.adv_compute_singularity_point(uv_values, point, prev_crv_deriv, self.kernel.fixes.dupin_bottom_hyperbola_axis)
+    pub fn compute_singularity_point_on(
+        &self,
+        uv_values: [Point2; 2],
+        point: &mut TsectPnt,
+        prev_crv_deriv: Option<Vec3>,
+    ) -> Result<()> {
+        self.base.adv_compute_singularity_point(
+            uv_values,
+            point,
+            prev_crv_deriv,
+            self.kernel.fixes.dupin_bottom_hyperbola_axis,
+        )
     }
 
     /// `MakeDupin`: the Dupin indicatrix curves of the surface point evaluated in
@@ -499,8 +565,16 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     /// # Errors
     ///
     /// Those of `smsurf_EvaluateGeometric`.
-    pub fn make_dupin(&self, surface_eval: &mut [[Vec3; 3]; 3], reference_normal: Vec3) -> Result<Dupin> {
-        make_dupin(surface_eval, reference_normal, self.kernel.fixes.dupin_bottom_hyperbola_axis)
+    pub fn make_dupin(
+        &self,
+        surface_eval: &mut [[Vec3; 3]; 3],
+        reference_normal: Vec3,
+    ) -> Result<Dupin> {
+        make_dupin(
+            surface_eval,
+            reference_normal,
+            self.kernel.fixes.dupin_bottom_hyperbola_axis,
+        )
     }
 
     // ---- interior curves -------------------------------------------------------------------
@@ -550,7 +624,11 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
         // r between surfaces of relative curvature radius R the normals differ by about
         // r/R, so loops above the tolerance on surfaces curved at model scale stay above
         // tol/modelSize, while tangent curves and tangent points fall below it.
-        let min_loop_angle_rad = if probation { self.min_loop_angle_rad(k)? } else { 0.0 };
+        let min_loop_angle_rad = if probation {
+            self.min_loop_angle_rad(k)?
+        } else {
+            0.0
+        };
 
         // Now for each node pair do a test to see if produces a unique start point
         for sol in solutions.as_slice() {
@@ -639,10 +717,24 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
             }
 
             // skip start points that are already on xsect curves
-            if self.base.is_point_on_curve_cached(k, surf_pnt, &out.curves_3d, None, &mut drop_caches)? {
+            if self.base.is_point_on_curve_cached(
+                k,
+                surf_pnt,
+                &out.curves_3d,
+                None,
+                &mut drop_caches,
+            )? {
                 continue;
             }
-            if low_angle_start && self.base.is_point_on_curve_cached(k, surf_pnt, &rejected_curves, None, &mut rejected_caches)? {
+            if low_angle_start
+                && self.base.is_point_on_curve_cached(
+                    k,
+                    surf_pnt,
+                    &rejected_curves,
+                    None,
+                    &mut rejected_caches,
+                )?
+            {
                 continue;
             }
 
@@ -664,7 +756,10 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
             trace_curve(k, &mut self.base, start_tsp, &out.curves_3d)?;
 
             // when appropriate - trace in the other direction as well
-            if !self.base.curve_is_closed && !self.base.point(start_tsp)?.is_bounded() && input_trace_direction == self.base.curve_trace_direction {
+            if !self.base.curve_is_closed
+                && !self.base.point(start_tsp)?.is_bounded()
+                && input_trace_direction == self.base.curve_trace_direction
+            {
                 self.base.reverse_curve_direction()?;
                 self.base.curve_trace_direction *= -1.0;
                 trace_curve(k, &mut self.base, start_tsp, &out.curves_3d)?;
@@ -687,7 +782,14 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
             let reject = low_angle_start
                 && (out.curves_3d.len() == num_curves
                     || !keep_curve
-                    || matches!(out.curve_types.last(), Some(TsectCurveType::Tangent | TsectCurveType::Coincident | TsectCurveType::Touching)));
+                    || matches!(
+                        out.curve_types.last(),
+                        Some(
+                            TsectCurveType::Tangent
+                                | TsectCurveType::Coincident
+                                | TsectCurveType::Touching
+                        )
+                    ));
             if reject {
                 while out.curves_3d.len() > num_curves {
                     if let Some(c) = out.curves_3d.pop() {
@@ -708,13 +810,21 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
                 }
                 // the popped curves' slots may be taken by later curves
                 drop_caches.truncate(num_curves);
-                rejected_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(3, surf_pnt)?));
+                rejected_curves.push(Curve::from(BSplineCurve::create_degenerate_curve(
+                    3, surf_pnt,
+                )?));
             }
         }
 
         // Opt-in (WR-74, #394): isolated tangential contact points
         if k.fixes.ssi_tangent_contact_points && !self.base.doing_self_intersection {
-            tangent_contacts::find_tangent_contact_points(k, &self.base, &tangent_seeds, out, &mut drop_caches)?;
+            tangent_contacts::find_tangent_contact_points(
+                k,
+                &self.base,
+                &tangent_seeds,
+                out,
+                &mut drop_caches,
+            )?;
         }
 
         Ok(())
@@ -723,9 +833,18 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     /// Opt-in (WR-74, #394): records the patch UV domains of a node pair
     /// `FindInteriorCurves` drops as a seed of the tangential contact point search
     /// (nothing without `Kernel::fixes.ssi_tangent_contact_points`).
-    fn push_tangent_seed(&self, k: &Kernel, seeds: &mut Vec<[Extent2d; 2]>, node1: Option<NodeId>, node2: Option<NodeId>) -> Result<()> {
+    fn push_tangent_seed(
+        &self,
+        k: &Kernel,
+        seeds: &mut Vec<[Extent2d; 2]>,
+        node1: Option<NodeId>,
+        node2: Option<NodeId>,
+    ) -> Result<()> {
         if k.fixes.ssi_tangent_contact_points {
-            seeds.push([*self.patch(0, node1)?.aux.uv_domain(), *self.patch(1, node2)?.aux.uv_domain()]);
+            seeds.push([
+                *self.patch(0, node1)?.aux.uv_domain(),
+                *self.patch(1, node2)?.aux.uv_domain(),
+            ]);
         }
         Ok(())
     }
@@ -737,12 +856,25 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     fn min_loop_angle_rad(&self, k: &Kernel) -> Result<f64> {
         let tol = self.base.this_approx_tol_3d;
         let mut sizes = [0.0; 2];
-        for (size, (which, dom)) in sizes.iter_mut().zip([SrfIndex::First, SrfIndex::Second].into_iter().zip(&self.base.uv_domains)) {
-            let boxes = self.base.surface(which).calculate_bounding_box(k, dom, [true, false, false], true)?;
+        for (size, (which, dom)) in sizes.iter_mut().zip(
+            [SrfIndex::First, SrfIndex::Second]
+                .into_iter()
+                .zip(&self.base.uv_domains),
+        ) {
+            let boxes = self.base.surface(which).calculate_bounding_box(
+                k,
+                dom,
+                [true, false, false],
+                true,
+            )?;
             *size = boxes.normal_box.unwrap_or_default().size().length();
         }
         let model_size = max2(sizes[0], sizes[1]);
-        Ok(if model_size > tol { 2.0 * tol / model_size } else { PI })
+        Ok(if model_size > tol {
+            2.0 * tol / model_size
+        } else {
+            PI
+        })
     }
 
     /// The WR-79 fix's (#396 part 2) test of a probationary trace: the curve just
@@ -780,7 +912,9 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
     pub fn branch_is_gauss_separate(&self, k: &Kernel, branch: &Branch) -> Result<bool> {
         let node1 = self.node(0, branch[0])?;
         let node2 = self.node(1, branch[1])?;
-        let is_surface = |n: &TreeNode<O>| n.aux_type == AuxDataType::BezierSurface || n.aux_type == AuxDataType::BezierSurfaceHead;
+        let is_surface = |n: &TreeNode<O>| {
+            n.aux_type == AuxDataType::BezierSurface || n.aux_type == AuxDataType::BezierSurfaceHead
+        };
         if is_surface(node1) && is_surface(node2) {
             let box1 = self.polar_box(k, 0, branch[0])?;
             let box2 = self.polar_box(k, 1, branch[1])?;
@@ -793,7 +927,12 @@ impl<'s, 't, O: SolutionObject + 't> AdvSurfaceIntersector<'s, 't, O> {
 
     /// `((SmBezierAux2d*)m_pData)->GetPolarBox()` of node `id` of tree `index`.
     fn polar_box(&self, k: &Kernel, index: usize, id: Option<NodeId>) -> Result<PolarBox> {
-        let cache = self.caches.get(index).copied().flatten().ok_or(SolidError::null_pointer(OP_GAUSS))?;
+        let cache = self
+            .caches
+            .get(index)
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_GAUSS))?;
         let id = id.ok_or(SolidError::null_pointer(OP_GAUSS))?;
         // built lazily upstream; built without storing it here (the caches are
         // shared), which gives the same box
@@ -896,8 +1035,15 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for AdvSurfaceIntersector<'_
     /// operations run the base traversal.
     fn solve_branch(&mut self, branch: &Branch) -> Result<()> {
         // an acyclic pair of trees nests at most one level per node
-        let limit =
-            self.solver.trees.iter().flatten().map(|t| t.nodes().len()).sum::<usize>().saturating_add(2).min(global_solver::MAX_SOLVE_DEPTH + 1);
+        let limit = self
+            .solver
+            .trees
+            .iter()
+            .flatten()
+            .map(|t| t.nodes().len())
+            .sum::<usize>()
+            .saturating_add(2)
+            .min(global_solver::MAX_SOLVE_DEPTH + 1);
         if self.solve_depth >= limit {
             return Err(SolidError::invalid_input(OP_SOLVE, "tree links are cyclic"));
         }
@@ -1006,24 +1152,31 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for AdvSurfaceIntersector<'_
                     sol.num_variables = 7;
                     sol.solution_type = SolutionType::SingleValue;
                     let (mn, mx) = (result.min(), result.max());
-                    sol.start.parameters[..7].copy_from_slice(&[mn.x, mn.y, mn.z, mx.x, mx.y, mx.z, 1.0]);
+                    sol.start.parameters[..7]
+                        .copy_from_slice(&[mn.x, mn.y, mn.z, mx.x, mx.y, mx.z, 1.0]);
                     let (a, b) = (uv_domain1.min(), uv_domain1.max());
                     let (c, d) = (uv_domain2.min(), uv_domain2.max());
-                    sol.end.parameters[..8].copy_from_slice(&[a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]);
+                    sol.end.parameters[..8]
+                        .copy_from_slice(&[a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]);
                     solutions.add(&sol);
                 } else if let Some(sol) = solutions.get_mut(0) {
                     // add this solution to the previous solutions
                     let s = &mut sol.start.parameters;
                     s[6] += 1.0; // Number of contributors to intersection
 
-                    let old_box = Extent3d::from_points(Vec3::new(s[0], s[1], s[2]), Vec3::new(s[3], s[4], s[5]));
+                    let old_box = Extent3d::from_points(
+                        Vec3::new(s[0], s[1], s[2]),
+                        Vec3::new(s[3], s[4], s[5]),
+                    );
                     result = result.union(&old_box);
                     let (mn, mx) = (result.min(), result.max());
                     s[..6].copy_from_slice(&[mn.x, mn.y, mn.z, mx.x, mx.y, mx.z]);
 
                     let e = &mut sol.end.parameters;
-                    let old_uv1 = Extent2d::from_points(Point2::new(e[0], e[1]), Point2::new(e[2], e[3]));
-                    let old_uv2 = Extent2d::from_points(Point2::new(e[4], e[5]), Point2::new(e[6], e[7]));
+                    let old_uv1 =
+                        Extent2d::from_points(Point2::new(e[0], e[1]), Point2::new(e[2], e[3]));
+                    let old_uv2 =
+                        Extent2d::from_points(Point2::new(e[4], e[5]), Point2::new(e[6], e[7]));
                     uv_domain1 = old_uv1.union(&uv_domain1);
                     uv_domain2 = old_uv2.union(&uv_domain2);
                     let (a, b) = (uv_domain1.min(), uv_domain1.max());
@@ -1054,14 +1207,31 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for AdvSurfaceIntersector<'_
 }
 
 /// `pSrf->DropPointsToTangentPlane(uv, TRUE, TRUE, n, points, uvs)`.
-fn drop_points_to_tangent_plane(k: &Kernel, surface: &Surface, uv: Point2, points: &[Point3]) -> Result<Vec<Point2>> {
-    crate::surface::surface::p7::drop_points_to_tangent_plane(k, surface, uv, Side::Left, Side::Left, points)
+fn drop_points_to_tangent_plane(
+    k: &Kernel,
+    surface: &Surface,
+    uv: Point2,
+    points: &[Point3],
+) -> Result<Vec<Point2>> {
+    crate::surface::surface::p7::drop_points_to_tangent_plane(
+        k,
+        surface,
+        uv,
+        Side::Left,
+        Side::Left,
+        points,
+    )
 }
 
 /// `ComputePointValues(uv_pts, *point, NULL)` on the arena point `point` (virtual:
 /// the base body, which calls this class's `ComputeSingularityPoint` override through
 /// the intersector's `advanced` flag).
-fn compute_point_values(k: &Kernel, si: &mut SurfaceIntersector<'_>, uv_pts: [Point2; 2], point: TsectId) -> Result<()> {
+fn compute_point_values(
+    k: &Kernel,
+    si: &mut SurfaceIntersector<'_>,
+    uv_pts: [Point2; 2],
+    point: TsectId,
+) -> Result<()> {
     let mut p = si.point(point)?.clone();
     let r = si.compute_point_values(k, uv_pts, &mut p, None, None);
     *si.point_mut(point)? = p;
@@ -1071,7 +1241,12 @@ fn compute_point_values(k: &Kernel, si: &mut SurfaceIntersector<'_>, uv_pts: [Po
 /// `TraceCurve(*start, r3DCurves)`: the base `SmSurfaceIntersector::TraceCurve` (not
 /// overridden); its only virtual call this class overrides, `ComputeSingularityPoint`
 /// inside `ComputePointValues`, dispatches through the `advanced` flag.
-fn trace_curve(k: &Kernel, si: &mut SurfaceIntersector<'_>, start: TsectId, curves_3d: &[Curve]) -> Result<()> {
+fn trace_curve(
+    k: &Kernel,
+    si: &mut SurfaceIntersector<'_>,
+    start: TsectId,
+    curves_3d: &[Curve],
+) -> Result<()> {
     si.trace_curve(k, start, curves_3d)
 }
 
@@ -1079,10 +1254,17 @@ fn trace_curve(k: &Kernel, si: &mut SurfaceIntersector<'_>, start: TsectId, curv
 /// rDeviations)`: the base `SmSurfaceIntersector::FlushCurve` (not overridden). The
 /// output arrays are moved in and back, not cleared: its uniqueness test reads the 3D
 /// curves already flushed.
-fn flush_curve(k: &Kernel, si: &mut SurfaceIntersector<'_>, out: &mut InteriorCurves) -> Result<()> {
+fn flush_curve(
+    k: &Kernel,
+    si: &mut SurfaceIntersector<'_>,
+    out: &mut InteriorCurves,
+) -> Result<()> {
     let mut curves = crate::intersect::surface_intersector::p2::TsectCurves {
         curves_3d: core::mem::take(&mut out.curves_3d),
-        uv_curves: [core::mem::take(&mut out.surface1_uv_curves), core::mem::take(&mut out.surface2_uv_curves)],
+        uv_curves: [
+            core::mem::take(&mut out.surface1_uv_curves),
+            core::mem::take(&mut out.surface2_uv_curves),
+        ],
         curve_types: core::mem::take(&mut out.curve_types),
         deviations: core::mem::take(&mut out.deviations),
     };
@@ -1093,12 +1275,22 @@ fn flush_curve(k: &Kernel, si: &mut SurfaceIntersector<'_>, out: &mut InteriorCu
         curve_types,
         deviations,
     } = curves;
-    *out = InteriorCurves { curves_3d, surface1_uv_curves, surface2_uv_curves, curve_types, deviations };
+    *out = InteriorCurves {
+        curves_3d,
+        surface1_uv_curves,
+        surface2_uv_curves,
+        curve_types,
+        deviations,
+    };
     r
 }
 
 /// `MakeDupin` (see [`AdvSurfaceIntersector::make_dupin`]).
-fn make_dupin(surface_eval: &mut [[Vec3; 3]; 3], reference_normal: Vec3, fix_bottom_axis: bool) -> Result<Dupin> {
+fn make_dupin(
+    surface_eval: &mut [[Vec3; 3]; 3],
+    reference_normal: Vec3,
+    fix_bottom_axis: bool,
+) -> Result<Dupin> {
     let geom = evaluate_geometric(surface_eval)?;
     let mut out = Dupin {
         above: Vec::new(),
@@ -1158,7 +1350,11 @@ fn make_dupin(surface_eval: &mut [[Vec3; 3]; 3], reference_normal: Vec3, fix_bot
         return Ok(out);
     } else if k1 * k2 > 0.0 {
         // We have an ellipse
-        let ellipse = Conic::new(ConicType::Ellipse, 1.0 / sqrt(k1.abs()), 1.0 / sqrt(k2.abs()));
+        let ellipse = Conic::new(
+            ConicType::Ellipse,
+            1.0 / sqrt(k1.abs()),
+            1.0 / sqrt(k2.abs()),
+        );
         if k1 > 0.0 {
             out.above.push(ellipse);
         } else {
@@ -1175,21 +1371,37 @@ fn make_dupin(surface_eval: &mut [[Vec3; 3]; 3], reference_normal: Vec3, fix_bot
         };
 
         // First create hyperbola on right side
-        let hyp = Conic::new(ConicType::Hyperbola, 1.0 / sqrt(k1.abs()), 1.0 / sqrt(k2.abs()));
+        let hyp = Conic::new(
+            ConicType::Hyperbola,
+            1.0 / sqrt(k1.abs()),
+            1.0 / sqrt(k2.abs()),
+        );
         push(hyp, k1);
 
         // Now do left side hyperbola
-        let mut hyp = Conic::new(ConicType::Hyperbola, 1.0 / sqrt(k1.abs()), 1.0 / sqrt(k2.abs()));
+        let mut hyp = Conic::new(
+            ConicType::Hyperbola,
+            1.0 / sqrt(k1.abs()),
+            1.0 / sqrt(k2.abs()),
+        );
         hyp.transform_2d(PI, Point2::new(0.0, 0.0));
         push(hyp, k1);
 
         // Now do top hyperbola
-        let mut hyp = Conic::new(ConicType::Hyperbola, 1.0 / sqrt(k2.abs()), 1.0 / sqrt(k1.abs()));
+        let mut hyp = Conic::new(
+            ConicType::Hyperbola,
+            1.0 / sqrt(k2.abs()),
+            1.0 / sqrt(k1.abs()),
+        );
         hyp.transform_2d(PI / 2.0, Point2::new(0.0, 0.0));
         push(hyp, k2);
 
         // Now do bottom hyperbola (WR-69: upstream uses k2 for both axes).
-        let mut hyp = Conic::new(ConicType::Hyperbola, 1.0 / sqrt(k2.abs()), 1.0 / sqrt(if fix_bottom_axis { k1.abs() } else { k2.abs() }));
+        let mut hyp = Conic::new(
+            ConicType::Hyperbola,
+            1.0 / sqrt(k2.abs()),
+            1.0 / sqrt(if fix_bottom_axis { k1.abs() } else { k2.abs() }),
+        );
         hyp.transform_2d(PI + PI / 2.0, Point2::new(0.0, 0.0));
         push(hyp, k2);
     }
@@ -1230,8 +1442,13 @@ impl SurfaceIntersector<'_> {
         };
 
         // classify surface shape at given points
-        let surf1_type =
-            compute_surface_point_type(point.srf_norm(SrfIndex::First), point.srf_duu(SrfIndex::First), point.srf_dvv(SrfIndex::First), None, false);
+        let surf1_type = compute_surface_point_type(
+            point.srf_norm(SrfIndex::First),
+            point.srf_duu(SrfIndex::First),
+            point.srf_dvv(SrfIndex::First),
+            None,
+            false,
+        );
         let surf2_type = compute_surface_point_type(
             point.srf_norm(SrfIndex::Second),
             point.srf_duu(SrfIndex::Second),
@@ -1259,7 +1476,8 @@ impl SurfaceIntersector<'_> {
         if let Some(prev_deriv) = prev_crv_deriv.or(last_node_deriv) {
             // project pPrev CrvDeriv() vector into rTsectPnt tangency plane
             let end_pt = point.crv_pos() + prev_deriv;
-            let pt_on_plane = point_project_to_plane(end_pt, point.crv_pos(), point.srf_norm(SrfIndex::First));
+            let pt_on_plane =
+                point_project_to_plane(end_pt, point.crv_pos(), point.srf_norm(SrfIndex::First));
             let dir = pt_on_plane - point.crv_pos();
 
             // when projection worked - update the pPrev->CrvDeriv direction to that
@@ -1346,13 +1564,23 @@ impl SurfaceIntersector<'_> {
 
             // Dupin indicatrex curves for 1st surface
             let normal0 = point.srf_norm(SrfIndex::First);
-            let d1 = make_dupin(point.srf_eval_matrix_mut(SrfIndex::First), normal0, fix_dupin_bottom_axis)?;
-            let (prin_k1, prin_k2, prin_kv1, prin_kv2) = (d1.prin_k1, d1.prin_k2, d1.prin_k1_vec, d1.prin_k2_vec);
+            let d1 = make_dupin(
+                point.srf_eval_matrix_mut(SrfIndex::First),
+                normal0,
+                fix_dupin_bottom_axis,
+            )?;
+            let (prin_k1, prin_k2, prin_kv1, prin_kv2) =
+                (d1.prin_k1, d1.prin_k2, d1.prin_k1_vec, d1.prin_k2_vec);
 
             // Compute values of second surface based upon the normal of the first
             let normal0 = point.srf_norm(SrfIndex::First);
-            let mut d2 = make_dupin(point.srf_eval_matrix_mut(SrfIndex::Second), normal0, fix_dupin_bottom_axis)?;
-            let (prin_k1_2, prin_k2_2, prin_kv1_2, prin_kv2_2) = (d2.prin_k1, d2.prin_k2, d2.prin_k1_vec, d2.prin_k2_vec);
+            let mut d2 = make_dupin(
+                point.srf_eval_matrix_mut(SrfIndex::Second),
+                normal0,
+                fix_dupin_bottom_axis,
+            )?;
+            let (prin_k1_2, prin_k2_2, prin_kv1_2, prin_kv2_2) =
+                (d2.prin_k1, d2.prin_k2, d2.prin_k1_vec, d2.prin_k2_vec);
 
             // if Surf1 has an Umbilical (Spherical) surfacePoint
             let scale = EFF_ZERO * (1.0 + prin_k1.abs());
@@ -1467,7 +1695,9 @@ impl SurfaceIntersector<'_> {
             // intersect the properly oriented Dupin indicatrix curves
 
             // angle between surface's natural coordinate systems
-            let angle_rad = point.srf_norm(SrfIndex::First).ccw_angle_between(prin_kv1, prin_kv1_2)?;
+            let angle_rad = point
+                .srf_norm(SrfIndex::First)
+                .ccw_angle_between(prin_kv1, prin_kv1_2)?;
 
             // Rotate curves from surface 2 into position on surface 1
             for c in d2.above.iter_mut().chain(d2.below.iter_mut()) {
@@ -1537,8 +1767,16 @@ impl SurfaceIntersector<'_> {
                 // starting a curve: seek a singularity direction inside the domains
 
                 // drop SingDirectons into Surf1 and Surf2 parameter space
-                let sing_uv_surf1 = drop_vectors(point.srf_du(SrfIndex::First), point.srf_dv(SrfIndex::First), used)?;
-                let sing_uv_surf2 = drop_vectors(point.srf_du(SrfIndex::Second), point.srf_dv(SrfIndex::Second), used)?;
+                let sing_uv_surf1 = drop_vectors(
+                    point.srf_du(SrfIndex::First),
+                    point.srf_dv(SrfIndex::First),
+                    used,
+                )?;
+                let sing_uv_surf2 = drop_vectors(
+                    point.srf_du(SrfIndex::Second),
+                    point.srf_dv(SrfIndex::Second),
+                    used,
+                )?;
 
                 // init output 3DCurveDirection = 1st SingDirection Vector
                 *point.crv_deriv_mut() = dir(0);
@@ -1560,7 +1798,7 @@ impl SurfaceIntersector<'_> {
                 // Decide which of the aSingDirections to use.
                 if let Some(p) = prev {
                     if let Some((&first, rest)) = inside.split_first() {
-                        // upstream fork change (WR-512, #1522): start from the first inside
+                        // SolidCraft change (WR-512, #1522): start from the first inside
                         // direction, which is where the search's dAngleMin comes from.
                         // Upstream leaves the output at dir(0), so where the first inside
                         // direction is the closest (or the only one) the curve starts
@@ -1644,8 +1882,11 @@ impl SurfaceIntersector<'_> {
             point.point_type = IntersectionPointType::Singularity;
         } else {
             // select the direction with the smallest radius of curvature
-            *point.crv_deriv_mut() =
-                if prin_k2.abs() < prin_k1.abs() { prin_kv2 * self.curve_trace_direction } else { prin_kv1 * self.curve_trace_direction };
+            *point.crv_deriv_mut() = if prin_k2.abs() < prin_k1.abs() {
+                prin_kv2 * self.curve_trace_direction
+            } else {
+                prin_kv1 * self.curve_trace_direction
+            };
             point.point_type = IntersectionPointType::Coincidence;
         }
         Ok(())
@@ -1667,7 +1908,12 @@ mod tests {
             let mut point = TsectPnt::new();
             point.surface_pv[0] = eval(Vec3::X, Vec3::Y, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
             point.surface_pv[1] = eval(Vec3::X, Vec3::Y, Vec3::Z, Vec3::ZERO, Vec3::ZERO);
-            let result = si.adv_compute_singularity_point([Point2::ZERO; 2], &mut point, Some(Vec3::ZERO), k.fixes.dupin_bottom_hyperbola_axis);
+            let result = si.adv_compute_singularity_point(
+                [Point2::ZERO; 2],
+                &mut point,
+                Some(Vec3::ZERO),
+                k.fixes.dupin_bottom_hyperbola_axis,
+            );
             // fork e7ebc8d (`ALIGN_DIR_WITH_PREVIOUS_POINT`): without an angle nothing is
             // aligned
             result.unwrap();
@@ -1679,7 +1925,11 @@ mod tests {
     /// fork e7ebc8d (`ALIGN_DIR_WITH_PREVIOUS_POINT`): a direction without an angle to
     /// the previous one is left as it is, and the trace goes on.
     fn audit_483_alignment_skips_failed_angles_without_flipping() {
-        for (current, previous) in [(Vec3::ZERO, Vec3::X), (Vec3::X, Vec3::ZERO), (Vec3::X * 1e-30, Vec3::X)] {
+        for (current, previous) in [
+            (Vec3::ZERO, Vec3::X),
+            (Vec3::X, Vec3::ZERO),
+            (Vec3::X * 1e-30, Vec3::X),
+        ] {
             let mut point = TsectPnt::new();
             *point.crv_deriv_mut() = current;
             assert!(current.angle_between(previous).is_err());
@@ -1729,7 +1979,8 @@ mod tests {
         let k = &Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let si: AdvSurfaceIntersector<'_, '_, H> = AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
+        let si: AdvSurfaceIntersector<'_, '_, H> =
+            AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
         assert_eq!(si.closest_value(), BIG_DOUBLE);
         assert!(si.separate_gauss_maps());
         assert_eq!(si.solver.num_trees, 2);
@@ -1747,11 +1998,15 @@ mod tests {
             tree.add_node(TreeNode::new());
         }
         let k = &Kernel::default();
-        let mut si: AdvSurfaceIntersector<'_, '_, H> = AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
+        let mut si: AdvSurfaceIntersector<'_, '_, H> =
+            AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
         si.solver.trees[0] = Some(&tree);
         si.solve_depth = global_solver::MAX_SOLVE_DEPTH + 1;
         si.separate_gauss_maps = false;
-        assert!(matches!(si.solve_branch(&[None; global_solver::MAX_SOLVER_TREES]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            si.solve_branch(&[None; global_solver::MAX_SOLVER_TREES]),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(si.solve_depth, global_solver::MAX_SOLVE_DEPTH + 1);
         assert!(!si.separate_gauss_maps);
     }
@@ -1761,7 +2016,8 @@ mod tests {
         let k = &Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
-        let si: AdvSurfaceIntersector<'_, '_, H> = AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
+        let si: AdvSurfaceIntersector<'_, '_, H> =
+            AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
         let x = Vec3::new(1.0, 0.0, 0.0);
         let y = Vec3::new(0.0, 1.0, 0.0);
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -1790,7 +2046,8 @@ mod tests {
         let k = &Kernel::default();
         let s = plane();
         let d = Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0);
-        let mut si: AdvSurfaceIntersector<'_, '_, H> = AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
+        let mut si: AdvSurfaceIntersector<'_, '_, H> =
+            AdvSurfaceIntersector::new(k, &s, &d, &s, &d, false).unwrap();
         let x = Vec3::new(1.0, 0.0, 0.0);
         let y = Vec3::new(0.0, 1.0, 0.0);
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -1802,7 +2059,8 @@ mod tests {
         *p.uv_pos_mut(SrfIndex::First) = Point2::new(0.0, 0.0);
         *p.uv_pos_mut(SrfIndex::Second) = Point2::new(0.0, 0.0);
         let id = si.base.alloc_point(p);
-        si.compute_singularity_point([Point2::new(0.0, 0.0); 2], id, None).unwrap();
+        si.compute_singularity_point([Point2::new(0.0, 0.0); 2], id, None)
+            .unwrap();
         let p = si.base.point(id).unwrap();
         assert_eq!(p.point_type, IntersectionPointType::Singularity);
         assert!((p.crv_deriv().length() - 1.0).abs() < 1e-12);
@@ -1824,7 +2082,8 @@ mod tests {
         let domain2 = Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0);
         // `from_fillet_intersector` keeps the given domains: the plane's natural domain
         // is [0, 1]^2, and the point sits on the u = 0 and v = 0 edges the test varies.
-        let mut si: AdvSurfaceIntersector<'_, '_, H> = AdvSurfaceIntersector::new(k, &s, &domain1, &s, &domain2, true).unwrap();
+        let mut si: AdvSurfaceIntersector<'_, '_, H> =
+            AdvSurfaceIntersector::new(k, &s, &domain1, &s, &domain2, true).unwrap();
         // The stored order above is the one for -1.
         si.base.curve_trace_direction = -1.0;
         let x = Vec3::new(1.0, 0.0, 0.0);
@@ -1841,7 +2100,8 @@ mod tests {
         *prev_pnt.crv_deriv_mut() = prev;
         let prev_id = si.base.alloc_point(prev_pnt);
         let id = si.base.alloc_point(p);
-        si.compute_singularity_point([Point2::new(0.0, 0.0); 2], id, Some(prev_id)).unwrap();
+        si.compute_singularity_point([Point2::new(0.0, 0.0); 2], id, Some(prev_id))
+            .unwrap();
         let p = si.base.point(id).unwrap();
         (p.point_type, p.crv_deriv())
     }

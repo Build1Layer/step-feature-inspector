@@ -15,7 +15,9 @@ fn prism(k: &mut Kernel, pts: &[(f64, f64)], h: f64) -> Brep {
     let curves: Vec<Curve> = (0..n)
         .map(|i| {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
-            Curve::from(create_line_segment(Vec3::new(a.0, a.1, 0.0), Vec3::new(b.0, b.1, 0.0)).unwrap())
+            Curve::from(
+                create_line_segment(Vec3::new(a.0, a.1, 0.0), Vec3::new(b.0, b.1, 0.0)).unwrap(),
+            )
         })
         .collect();
     let refs: Vec<Option<&Curve>> = curves.iter().map(Some).collect();
@@ -24,7 +26,11 @@ fn prism(k: &mut Kernel, pts: &[(f64, f64)], h: f64) -> Brep {
 
 /// The edge of `b` through `p`.
 fn edge_at(k: &Kernel, b: &Brep, p: Point3) -> EdgeId {
-    b.edge_list().iter().copied().find(|&e| edge_closest_point(k, b, e, p).unwrap().closest.distance < 1e-9).unwrap()
+    b.edge_list()
+        .iter()
+        .copied()
+        .find(|&e| edge_closest_point(k, b, e, p).unwrap().closest.distance < 1e-9)
+        .unwrap()
 }
 
 /// Whether the edge `e` of `b` starts at `p`.
@@ -35,8 +41,14 @@ fn starts_at(b: &Brep, e: EdgeId, p: Point3) -> bool {
 
 /// `room` holds `exact` and is within `spread` of it at both ends.
 fn holds(room: Room, exact: f64, spread: f64) {
-    assert!(room.lower <= exact && exact <= room.upper, "{room:?} vs {exact}");
-    assert!(exact - room.lower <= spread && room.upper - exact <= spread, "{room:?} vs {exact}");
+    assert!(
+        room.lower <= exact && exact <= room.upper,
+        "{room:?} vs {exact}"
+    );
+    assert!(
+        exact - room.lower <= spread && room.upper - exact <= spread,
+        "{room:?} vs {exact}"
+    );
 }
 
 /// The 30 x 20 x 10 box's top front edge: at right angles (tan 45 = 1) its band reaches
@@ -52,7 +64,9 @@ fn a_box_edge_has_the_room_of_its_narrower_face() {
         holds(*room, 10.0, 1e-11);
     }
     for end in [r.at_start, r.at_end] {
-        let EndRoom::Square(room) = end else { panic!("{end:?}") };
+        let EndRoom::Square(room) = end else {
+            panic!("{end:?}")
+        };
         holds(room, 10.0, 1e-11);
     }
     assert!(band_room(&k, &mut b, e, &[0.0]).is_err());
@@ -94,9 +108,15 @@ fn a_wedge_closes_to_a_point_at_one_end() {
     for (&u, room) in stations.iter().zip(&r.stations) {
         holds(*room, (20.0 * (1.0 - x(u) / 40.0)).min(15.0), 1e-11);
     }
-    let (square, closed) = if from_origin { (r.at_start, r.at_end) } else { (r.at_end, r.at_start) };
+    let (square, closed) = if from_origin {
+        (r.at_start, r.at_end)
+    } else {
+        (r.at_end, r.at_start)
+    };
     assert_eq!(closed, EndRoom::ClosesToPoint);
-    let EndRoom::Square(room) = square else { panic!("{square:?}") };
+    let EndRoom::Square(room) = square else {
+        panic!("{square:?}")
+    };
     holds(room, 15.0, 1e-11);
 }
 
@@ -107,7 +127,14 @@ fn faces_closing_at_both_ends_are_refused() {
     let mut b = prism(&mut k, &[(0.0, 0.0), (40.0, 0.0), (0.0, 20.0)], 15.0);
     let e = edge_at(&k, &b, Point3::new(20.0, 10.0, 15.0));
     let err = band_room(&k, &mut b, e, &[0.5]).unwrap_err();
-    assert_eq!(err, SolidError::RoundRefused { operation: OP, code: crate::error::SM_ERR, refusal: RoundRefusal::FacesCloseAtBothEnds { edge: e } });
+    assert_eq!(
+        err,
+        SolidError::RoundRefused {
+            operation: OP,
+            code: crate::error::SM_ERR,
+            refusal: RoundRefusal::FacesCloseAtBothEnds { edge: e },
+        }
+    );
 }
 
 /// The trapezoid (0, 0), (40, 0), (30, 20), (10, 20) 15 high: its top back edge's top face
@@ -115,11 +142,21 @@ fn faces_closing_at_both_ends_are_refused() {
 #[test]
 fn an_end_leaning_away_is_refused_naming_its_vertex_and_lean() {
     let mut k = Kernel::default();
-    let mut b = prism(&mut k, &[(0.0, 0.0), (40.0, 0.0), (30.0, 20.0), (10.0, 20.0)], 15.0);
+    let mut b = prism(
+        &mut k,
+        &[(0.0, 0.0), (40.0, 0.0), (30.0, 20.0), (10.0, 20.0)],
+        15.0,
+    );
     let e = edge_at(&k, &b, Point3::new(20.0, 20.0, 15.0));
     let start = edge::start_end_vertices(&b, e).unwrap().0.unwrap();
     let err = band_room(&k, &mut b, e, &[0.5]).unwrap_err();
-    let SolidError::RoundRefused { refusal: RoundRefusal::TaperEndUnsupported { vertex, lean }, .. } = err else { panic!("{err:?}") };
+    let SolidError::RoundRefused {
+        refusal: RoundRefusal::TaperEndUnsupported { vertex, lean },
+        ..
+    } = err
+    else {
+        panic!("{err:?}")
+    };
     assert_eq!(vertex, start);
     assert!((lean.unwrap() - 10.0).abs() < 1e-12, "{lean:?}");
 }
@@ -136,13 +173,26 @@ fn a_radius_law_is_refused_where_the_room_runs_out() {
     let from_origin = starts_at(&b, e, Point3::new(0.0, 0.0, 15.0));
     let reversed = !from_origin;
     // from x = 0 to x = 40
-    let stations = if from_origin { [0.0, 0.25, 0.5, 0.75, 1.0] } else { [1.0, 0.75, 0.5, 0.25, 0.0] };
+    let stations = if from_origin {
+        [0.0, 0.25, 0.5, 0.75, 1.0]
+    } else {
+        [1.0, 0.75, 0.5, 0.25, 0.0]
+    };
     let constant = FilletLaw::of_radii(1, &[0.0, 0.0, 1.0, 1.0], &[12.0, 12.0], reversed).unwrap();
     let err = law_fits_band(&k, &mut b, e, &stations, &constant).unwrap_err();
-    let SolidError::RoundRefused { refusal: RoundRefusal::RoomRunsOut { edge, at, largest }, .. } = err else { panic!("{err:?}") };
+    let SolidError::RoundRefused {
+        refusal: RoundRefusal::RoomRunsOut { edge, at, largest },
+        ..
+    } = err
+    else {
+        panic!("{err:?}")
+    };
     assert_eq!(edge, e);
     assert_eq!(at, 0.5);
-    assert!((largest - 10.0).abs() < 1e-11 && largest <= 10.0, "{largest}");
+    assert!(
+        (largest - 10.0).abs() < 1e-11 && largest <= 10.0,
+        "{largest}"
+    );
     let follows = FilletLaw::of_radii(1, &[0.0, 0.0, 1.0, 1.0], &[15.0, 0.0], reversed).unwrap();
     law_fits_band(&k, &mut b, e, &stations, &follows).unwrap();
 }

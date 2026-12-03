@@ -65,17 +65,17 @@
    - `SIGNPATH_SIGNING_POLICY_SLUG`
    - `SIGNPATH_ARTIFACT_CONFIG_SLUG`
 
-本仓库的 `.github/workflows/release.yml` 已经预留 SignPath 签名步骤，但默认关闭。原因是 SignPath 要求被签名的文件必须能从本仓库源码和可验证构建流程重建；当前发布的 `v0.2.0` 是从原项目目录取来的既有 exe，不能作为本仓库源码构建产物提交给 SignPath。
+本仓库的 `.github/workflows/release.yml` 已经从本仓库源码构建 exe（`cargo build -p step-feature-inspector --release --locked`），满足 SignPath 对可验证构建的要求。SignPath 签名步骤默认关闭，等审核与配置完成后再启用。
 
 启用签名前需要同时满足：
 
-1. 把原检查器源码闭包迁入本仓库，使发布 exe 从本仓库源码构建；
+1. 申请 SignPath Foundation 并通过审核；
 2. 在仓库 Variables 中设置 `SIGNPATH_SOURCE_ALIGNED=true`；
 3. 配置上面列出的 SignPath Secrets。
 
 满足后，推送新的 `v*` tag 即可自动：
 
-1. 下载原检查器 exe；
+1. 从本仓库源码构建检查器 exe；
 2. 构建带桌面快捷方式的安装器；
 3. 提交给 SignPath 签名；
 4. 等待 Approver 在 SignPath 面板批准；
@@ -84,7 +84,7 @@
 
 ## 当前状态
 
-当前发布流程已经能生成带桌面快捷方式的 Windows 安装器。安装包仍是未签名状态，用户首次运行可能看到 SmartScreen 提示。要真正接入 SignPath，必须先把原检查器源码闭包迁入本仓库并让发布 exe 从本仓库构建，然后申请 SignPath Foundation、配置 Secrets 和 `SIGNPATH_SOURCE_ALIGNED=true`。
+源码闭包已经迁入本仓库：原检查器的全部内部 crate、资源、`solidcore` 内核和 vendor patch 都在此仓库内，`cargo build -p step-feature-inspector --release --locked` 可以从零构建出与原版一致的 exe。发布流程已经能生成带桌面快捷方式的 Windows 安装器。安装包仍是未签名状态，用户首次运行可能看到 SmartScreen 提示。要真正接入 SignPath，需要申请 SignPath Foundation、配置 Secrets 和 `SIGNPATH_SOURCE_ALIGNED=true`。
 
 ## 关于 Microsoft Store 免费自动签名
 

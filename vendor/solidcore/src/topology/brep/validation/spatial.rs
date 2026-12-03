@@ -22,7 +22,9 @@ pub(crate) struct SpatialIndex {
 }
 
 fn finite(b: &Extent3d) -> bool {
-    (0..3).all(|axis| b.min_at(axis).is_finite() && b.max_at(axis).is_finite() && b.min_at(axis) <= b.max_at(axis))
+    (0..3).all(|axis| {
+        b.min_at(axis).is_finite() && b.max_at(axis).is_finite() && b.min_at(axis) <= b.max_at(axis)
+    })
 }
 impl SpatialIndex {
     pub(crate) fn new(boxes: impl IntoIterator<Item = Option<Extent3d>>) -> Self {
@@ -37,12 +39,24 @@ impl SpatialIndex {
                 unbounded.push(ordinal);
             }
         }
-        let mut out = Self { entries, nodes: Vec::new(), unbounded, len };
+        let mut out = Self {
+            entries,
+            nodes: Vec::new(),
+            unbounded,
+            len,
+        };
         if out.entries.is_empty() {
             return out;
         }
-        let bounds = out.entries.iter().skip(1).fold(out.entries.first().map_or_else(Extent3d::new, |e| e.bbox), |b, e| b.union(&e.bbox));
-        out.nodes.push(Node { bbox: bounds, children: None, entries: Vec::new() });
+        let bounds = out.entries.iter().skip(1).fold(
+            out.entries.first().map_or_else(Extent3d::new, |e| e.bbox),
+            |b, e| b.union(&e.bbox),
+        );
+        out.nodes.push(Node {
+            bbox: bounds,
+            children: None,
+            entries: Vec::new(),
+        });
         let mut pending = vec![(0, 0, out.entries.len(), 0)];
         while let Some((node, begin, end, axis)) = pending.pop() {
             if end - begin <= 8 {
@@ -52,14 +66,31 @@ impl SpatialIndex {
                 continue;
             }
             if let Some(slice) = out.entries.get_mut(begin..end) {
-                slice.sort_by(|a, b| a.bbox.min_at(axis).total_cmp(&b.bbox.min_at(axis)).then(a.ordinal.cmp(&b.ordinal)));
+                slice.sort_by(|a, b| {
+                    a.bbox
+                        .min_at(axis)
+                        .total_cmp(&b.bbox.min_at(axis))
+                        .then(a.ordinal.cmp(&b.ordinal))
+                });
             }
             let mid = begin + (end - begin) / 2;
             let left = out.nodes.len();
             for (start, stop) in [(begin, mid), (mid, end)] {
-                let bbox = out.entries.get(start).map_or_else(Extent3d::new, |e| e.bbox);
-                let bbox = out.entries.get(start + 1..stop).unwrap_or_default().iter().fold(bbox, |b, e| b.union(&e.bbox));
-                out.nodes.push(Node { bbox, children: None, entries: Vec::new() });
+                let bbox = out
+                    .entries
+                    .get(start)
+                    .map_or_else(Extent3d::new, |e| e.bbox);
+                let bbox = out
+                    .entries
+                    .get(start + 1..stop)
+                    .unwrap_or_default()
+                    .iter()
+                    .fold(bbox, |b, e| b.union(&e.bbox));
+                out.nodes.push(Node {
+                    bbox,
+                    children: None,
+                    entries: Vec::new(),
+                });
             }
             if let Some(n) = out.nodes.get_mut(node) {
                 n.children = Some((left, left + 1));
@@ -121,7 +152,8 @@ impl SpatialIndex {
                     1 => p.y,
                     _ => p.z,
                 };
-                !((q > b.max_at(axis) && q - b.max_at(axis) > tol) || (q < b.min_at(axis) && b.min_at(axis) - q > tol))
+                !((q > b.max_at(axis) && q - b.max_at(axis) > tol)
+                    || (q < b.min_at(axis) && b.min_at(axis) - q > tol))
             })
         })
     }
@@ -132,11 +164,18 @@ mod tests {
     use super::*;
     #[test]
     fn candidates_preserve_order_and_boundaries() {
-        let points: Vec<_> = (0..1000).map(|i| Point3::new(f64::from(i), 0.0, 0.0)).collect();
+        let points: Vec<_> = (0..1000)
+            .map(|i| Point3::new(f64::from(i), 0.0, 0.0))
+            .collect();
         let index = SpatialIndex::new(points.iter().copied().map(Extent3d::from_point).map(Some));
         for p in [Point3::new(500.0, 0.0, 0.0), Point3::new(500.5, 0.0, 0.0)] {
             for tol in [0.0, 0.5, 1.0, f64::NAN] {
-                let expected: Vec<_> = points.iter().enumerate().filter(|(_, q)| p.closer_than(tol, **q)).map(|(i, _)| i).collect();
+                let expected: Vec<_> = points
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, q)| p.closer_than(tol, **q))
+                    .map(|(i, _)| i)
+                    .collect();
                 let candidates = index.near_point(p, tol);
                 assert!(expected.iter().all(|x| candidates.contains(x)));
                 assert!(candidates.windows(2).all(|x| x[0] < x[1]));
@@ -150,9 +189,23 @@ mod numeric_tests {
     use super::*;
     #[test]
     fn spatial_pruning_never_removes_a_native_closer_than_match() {
-        let values =
-            [0.0, f64::from_bits(1), 1e-300, 1e-7, 1.0, f64::from_bits(1.0_f64.to_bits() + 1), 1e100, 1e300, f64::MAX, f64::INFINITY, f64::NAN];
-        let points: Vec<_> = values.iter().flat_map(|&v| [Point3::new(v, 0.0, 0.0), Point3::new(-v, v, v)]).collect();
+        let values = [
+            0.0,
+            f64::from_bits(1),
+            1e-300,
+            1e-7,
+            1.0,
+            f64::from_bits(1.0_f64.to_bits() + 1),
+            1e100,
+            1e300,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        let points: Vec<_> = values
+            .iter()
+            .flat_map(|&v| [Point3::new(v, 0.0, 0.0), Point3::new(-v, v, v)])
+            .collect();
         let index = SpatialIndex::new(points.iter().copied().map(Extent3d::from_point).map(Some));
         for &p in &points {
             for tolerance in values {

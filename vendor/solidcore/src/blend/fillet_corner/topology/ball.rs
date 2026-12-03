@@ -18,7 +18,9 @@ use super::{new_corner_vertex, OP_NX2};
 use crate::blend::blend_corner::ball::BallCorner;
 use crate::blend::fillet_corner::p1::face_by_two_edgeuses;
 use crate::blend::fillet_corner::p3::FilletCorner;
-use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletVertexType};
+use crate::blend::fillet_geom::p1::{
+    CornerLookup, FilletBrep, FilletCornerId, FilletEdgeType, FilletVertexType,
+};
 use crate::blend::fillet_solver::p1::FilletSolver;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::intersect::point_class::PointClassType;
@@ -56,13 +58,27 @@ impl FilletCorner {
     /// those of the solver and pseudo-topology operations.
     pub(crate) fn make_ball_topology(&mut self, env: BallTopologyEnv<'_>) -> Result<()> {
         fn lookup(corner: FilletCornerId, this: &FilletCorner) -> CornerLookup<'_> {
-            CornerLookup { this: Some((Some(corner), this)), ..Default::default() }
+            CornerLookup {
+                this: Some((Some(corner), this)),
+                ..Default::default()
+            }
         }
-        let BallTopologyEnv { k, target, pseudo, corner, solvers } = env;
+        let BallTopologyEnv {
+            k,
+            target,
+            pseudo,
+            corner,
+            solvers,
+        } = env;
         let nul = || SolidError::null_pointer(OP_NX2);
         let all = self.all_eus.clone().ok_or_else(nul)?;
         let n = all.len();
-        if !self.blend.is_some_and(crate::blend::blend_corner::BlendCorner::is_ball) || n < 3 || solvers.len() != n {
+        if !self
+            .blend
+            .is_some_and(crate::blend::blend_corner::BlendCorner::is_ball)
+            || n < 3
+            || solvers.len() != n
+        {
             return Err(SolidError::sm_err(OP_NX2));
         }
         self.ball = Some(BallCorner::default());
@@ -94,7 +110,16 @@ impl FilletCorner {
                     return Err(nul());
                 };
                 let rail = fs.find_index_of_rail_on_face(target, Some(face))?;
-                pseudo.make_rail_edgeuse_on(g, rail, Some(fv), OrientType::Unknown, None, lookup(corner, self), fs, target)?;
+                pseudo.make_rail_edgeuse_on(
+                    g,
+                    rail,
+                    Some(fv),
+                    OrientType::Unknown,
+                    None,
+                    lookup(corner, self),
+                    fs,
+                    target,
+                )?;
             }
             self.vertices.push(fv);
         }
@@ -104,11 +129,17 @@ impl FilletCorner {
         self.blending = true;
         self.bevel = false;
         for ii in 0..n {
-            let (Some(&from), Some(&to), Some(&g)) = (self.vertices.get(ii), self.vertices.get((ii + 1) % n), geoms.get(ii)) else {
+            let (Some(&from), Some(&to), Some(&g)) = (
+                self.vertices.get(ii),
+                self.vertices.get((ii + 1) % n),
+                geoms.get(ii),
+            ) else {
                 return Err(nul());
             };
             let e = pseudo.make_fillet_edge(Some(from), Some(to), Some(corner))?;
-            pseudo.fillet_edge_mut(e)?.set_fillet_edge_type(FilletEdgeType::CrossSection);
+            pseudo
+                .fillet_edge_mut(e)?
+                .set_fillet_edge_type(FilletEdgeType::CrossSection);
             let primary = eu1::primary_edgeuse(pseudo.brep(), e)?.ok_or_else(nul)?;
             pseudo.set_edgeuse_fillet_geom(primary, Some(g))?;
             self.edges.push(e);

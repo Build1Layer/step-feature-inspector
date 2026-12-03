@@ -180,7 +180,10 @@ impl HashTable {
         self.buckets.clear();
         self.buckets
             .try_reserve_exact(bucket_count)
-            .map_err(|_| SolidError::InvalidInput { operation: "geom::hash_table::HashTable::init_size", reason: "bucket count too large" })?;
+            .map_err(|_| SolidError::InvalidInput {
+                operation: "geom::hash_table::HashTable::init_size",
+                reason: "bucket count too large",
+            })?;
         self.buckets.resize(bucket_count, None);
         self.bucket_items.clear();
         self.capacity = 0;
@@ -244,7 +247,9 @@ impl HashTable {
     /// upstream `ULONG`).
     #[must_use]
     pub fn used_bucket_item_count(&self) -> usize {
-        self.bucket_items.len().wrapping_sub(self.removed_bucket_item_count)
+        self.bucket_items
+            .len()
+            .wrapping_sub(self.removed_bucket_item_count)
     }
 
     /// Removed item records (`GetRemovedBucketItemCount`).
@@ -262,13 +267,22 @@ impl HashTable {
     /// [`SolidError::InvalidInput`] when `bucket_index` is not a bucket.
     pub fn add(&mut self, item: usize, bucket_index: usize, item_id: usize) -> Result<()> {
         let Some(&head) = self.buckets.get(bucket_index) else {
-            return Err(SolidError::InvalidInput { operation: "geom::hash_table::HashTable::add", reason: "bucket index out of range" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::HashTable::add",
+                reason: "bucket index out of range",
+            });
         };
         if self.bucket_items.len() == self.capacity {
             self.inc_max_item_count();
         }
         let new = self.bucket_items.len();
-        let mut rec = BucketItem { next_used_bucket: None, next_bucket_item: None, bucket_index: Some(bucket_index), item: Some(item), item_id };
+        let mut rec = BucketItem {
+            next_used_bucket: None,
+            next_bucket_item: None,
+            bucket_index: Some(bucket_index),
+            item: Some(item),
+            item_id,
+        };
         match head {
             None => {
                 rec.next_used_bucket = self.used_buckets;
@@ -473,7 +487,13 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     /// # Errors
     ///
     /// As [`ObjsInVoxels::set_size`] (one bucket per voxel).
-    pub fn new(x_cnt: usize, y_cnt: usize, z_cnt: usize, bbox: Option<&Extent3d>, item_estimate: usize) -> Result<Self> {
+    pub fn new(
+        x_cnt: usize,
+        y_cnt: usize,
+        z_cnt: usize,
+        bbox: Option<&Extent3d>,
+        item_estimate: usize,
+    ) -> Result<Self> {
         let mut v = Self {
             hash: HashTable::default(),
             x_cnt: 0,
@@ -499,7 +519,14 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     /// [`SolidError::InvalidInput`] when the voxel dimensions overflow, leaving
     /// the model unchanged. Otherwise, as [`HashTable::init_size`] (one bucket
     /// per voxel).
-    pub fn set_size(&mut self, x_cnt: usize, y_cnt: usize, z_cnt: usize, bbox: Option<&Extent3d>, item_estimate: usize) -> Result<()> {
+    pub fn set_size(
+        &mut self,
+        x_cnt: usize,
+        y_cnt: usize,
+        z_cnt: usize,
+        bbox: Option<&Extent3d>,
+        item_estimate: usize,
+    ) -> Result<()> {
         // A zero factor makes the mathematical voxel product zero; preserve the
         // pre-existing behaviour (upstream's wrapped product is also zero) instead of
         // letting an intermediate overflow reject it.
@@ -509,7 +536,10 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
             x_cnt
                 .checked_mul(y_cnt)
                 .and_then(|xy| xy.checked_mul(z_cnt))
-                .ok_or(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::set_size", reason: "voxel dimensions overflow" })?
+                .ok_or(SolidError::InvalidInput {
+                    operation: "geom::hash_table::ObjsInVoxels::set_size",
+                    reason: "voxel dimensions overflow",
+                })?
         };
         self.x_cnt = x_cnt;
         self.y_cnt = y_cnt;
@@ -582,7 +612,9 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     /// Voxel index of voxel `(ix, iy, iz)` (`MapIndicesToVoxelIndex`).
     #[must_use]
     pub fn map_indices_to_voxel_index(&self, ix: usize, iy: usize, iz: usize) -> usize {
-        iz.wrapping_mul(self.x_cnt.wrapping_mul(self.y_cnt)).wrapping_add(iy.wrapping_mul(self.x_cnt)).wrapping_add(ix)
+        iz.wrapping_mul(self.x_cnt.wrapping_mul(self.y_cnt))
+            .wrapping_add(iy.wrapping_mul(self.x_cnt))
+            .wrapping_add(ix)
     }
 
     /// `(ix, iy, iz)` of voxel `index` (`MapVoxelIndexToIndices`).
@@ -601,7 +633,9 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
         }
         let iz = index / xy;
         let iy = index.wrapping_sub(iz.wrapping_mul(xy)) / self.x_cnt;
-        let ix = index.wrapping_sub(iz.wrapping_mul(xy)).wrapping_sub(iy.wrapping_mul(self.x_cnt));
+        let ix = index
+            .wrapping_sub(iz.wrapping_mul(xy))
+            .wrapping_sub(iy.wrapping_mul(self.x_cnt));
         Ok((ix, iy, iz))
     }
 
@@ -629,7 +663,13 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
         }
         let (ix, iy, iz) = (ix as usize, iy as usize, iz as usize);
         let index = self.map_indices_to_voxel_index(ix, iy, iz);
-        Some(VoxelHit { index, extent: self.map_voxel_index_to_bbox(index), ix, iy, iz })
+        Some(VoxelHit {
+            index,
+            extent: self.map_voxel_index_to_bbox(index),
+            ix,
+            iy,
+            iz,
+        })
     }
 
     /// Box of voxel `index` (`MapVoxelIndexToBBox`); the unsized
@@ -650,8 +690,14 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
         };
         let (ix, iy, iz) = (ix as f64, iy as f64, iz as f64);
         let m = self.bbox.min;
-        let _ =
-            e.set_min_max_coords(m.x + ix * dx, m.y + iy * dy, m.z + iz * dz, m.x + (ix + 1.0) * dx, m.y + (iy + 1.0) * dy, m.z + (iz + 1.0) * dz);
+        let _ = e.set_min_max_coords(
+            m.x + ix * dx,
+            m.y + iy * dy,
+            m.z + iz * dz,
+            m.x + (ix + 1.0) * dx,
+            m.y + (iy + 1.0) * dy,
+            m.z + (iz + 1.0) * dz,
+        );
         e
     }
 
@@ -659,7 +705,12 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     /// (`FindPointItems`).
     #[must_use]
     pub fn find_point_items(&self, item: T) -> Vec<usize> {
-        self.point_items.iter().enumerate().filter(|(_, pi)| pi.item == item).map(|(i, _)| i).collect()
+        self.point_items
+            .iter()
+            .enumerate()
+            .filter(|(_, pi)| pi.item == item)
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Places `item` at `point` in its voxel and neighbouring voxels within
@@ -669,18 +720,31 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] when the model has a box but no voxels.
-    pub fn add(&mut self, item: T, point: Point3, zone_tol: f64, mut updated: Option<&mut Vec<usize>>) -> Result<Option<usize>> {
+    pub fn add(
+        &mut self,
+        item: T,
+        point: Point3,
+        zone_tol: f64,
+        mut updated: Option<&mut Vec<usize>>,
+    ) -> Result<Option<usize>> {
         if self.bbox.is_init() {
             return Ok(None);
         }
         let Some(hit) = self.map_point_to_voxel(point) else {
-            return Err(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::add", reason: "voxel model has no voxels" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::ObjsInVoxels::add",
+                reason: "voxel model has no voxels",
+            });
         };
         while self.point_items.len() + MAX_ITEMS_PER_ADD > self.point_capacity {
             self.inc_max_item_count();
         }
         let v = hit.index;
-        let pi = PointItem { item, point, zone_tol };
+        let pi = PointItem {
+            item,
+            point,
+            zone_tol,
+        };
         self.place(pi, v, &mut updated)?;
         let (on_boundary, inward) = hit.extent.is_point_on_boundary(point, zone_tol);
         if on_boundary {
@@ -708,7 +772,12 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     }
 
     /// Appends one point item and enters it in `voxel`.
-    fn place(&mut self, pi: PointItem<T>, voxel: usize, updated: &mut Option<&mut Vec<usize>>) -> Result<()> {
+    fn place(
+        &mut self,
+        pi: PointItem<T>,
+        voxel: usize,
+        updated: &mut Option<&mut Vec<usize>>,
+    ) -> Result<()> {
         self.point_items.push(pi);
         let idx = self.point_items.len() - 1;
         self.hash.add(idx, voxel, idx)?;
@@ -747,8 +816,16 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
     ///
     /// [`SolidError::InvalidInput`] when `opts.buckets` names a bucket index past the
     /// table (undefined behaviour upstream).
-    pub fn find_coincident_pairs(&mut self, k: &Kernel, opts: FindPairsOptions<'_>) -> Result<CoincidentPairs> {
-        let FindPairsOptions { limit_index, buckets, mut histogram } = opts;
+    pub fn find_coincident_pairs(
+        &mut self,
+        k: &Kernel,
+        opts: FindPairsOptions<'_>,
+    ) -> Result<CoincidentPairs> {
+        let FindPairsOptions {
+            limit_index,
+            buckets,
+            mut histogram,
+        } = opts;
         let mut out = CoincidentPairs::default();
         let mut heads: Vec<Option<usize>> = Vec::new();
         if let Some(list) = buckets {
@@ -765,20 +842,30 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
             let mut cur = self.hash.used_buckets;
             while let Some(c) = cur {
                 heads.push(Some(c));
-                cur = self.hash.bucket_items.get(c).and_then(|r| r.next_used_bucket);
+                cur = self
+                    .hash
+                    .bucket_items
+                    .get(c)
+                    .and_then(|r| r.next_used_bucket);
             }
         }
         for head in heads {
             let mut beg = head.and_then(|h| self.hash.bucket_items.get(h).copied());
             while let Some(b) = beg {
-                beg = b.next_bucket_item.and_then(|n| self.hash.bucket_items.get(n).copied());
+                beg = b
+                    .next_bucket_item
+                    .and_then(|n| self.hash.bucket_items.get(n).copied());
                 // this beg entry's point item
                 let Some(beg_pi) = b.item else {
                     continue;
                 };
-                let mut end = b.next_bucket_item.and_then(|n| self.hash.bucket_items.get(n).copied());
+                let mut end = b
+                    .next_bucket_item
+                    .and_then(|n| self.hash.bucket_items.get(n).copied());
                 while let Some(e) = end {
-                    end = e.next_bucket_item.and_then(|n| self.hash.bucket_items.get(n).copied());
+                    end = e
+                        .next_bucket_item
+                        .and_then(|n| self.hash.bucket_items.get(n).copied());
                     // when asked - skip pairs with both point items below the limit index
                     // (presumably checked for coincidence on a previous call)
                     if limit_index.is_some_and(|lim| b.item_id < lim && e.item_id < lim) {
@@ -787,7 +874,10 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
                     let Some(end_pi) = e.item else {
                         continue;
                     };
-                    let (Some(end_item), Some(beg_item)) = (self.point_items.get(end_pi).copied(), self.point_items.get(beg_pi).copied()) else {
+                    let (Some(end_item), Some(beg_item)) = (
+                        self.point_items.get(end_pi).copied(),
+                        self.point_items.get(beg_pi).copied(),
+                    ) else {
                         continue;
                     };
                     let xs = xsect_tol3d(k, beg_item.zone_tol + end_item.zone_tol);
@@ -801,13 +891,18 @@ impl<T: Copy + PartialEq> ObjsInVoxels<T> {
                     if gap_sq < xs_sq {
                         let mut known = false;
                         for (&c1, &c2) in out.first.iter().zip(&out.second) {
-                            let (Some(i1), Some(i2)) = (self.point_items.get(c1).map(|p| p.item), self.point_items.get(c2).map(|p| p.item)) else {
+                            let (Some(i1), Some(i2)) = (
+                                self.point_items.get(c1).map(|p| p.item),
+                                self.point_items.get(c2).map(|p| p.item),
+                            ) else {
                                 continue;
                             };
                             if i1 != beg_item.item && i1 != end_item.item {
                                 continue;
                             }
-                            if (i1 == beg_item.item && i2 == end_item.item) || (i2 == beg_item.item && i1 == end_item.item) {
+                            if (i1 == beg_item.item && i2 == end_item.item)
+                                || (i2 == beg_item.item && i1 == end_item.item)
+                            {
                                 known = true;
                                 break;
                             }
@@ -863,7 +958,10 @@ mod tests {
     fn new_rejects_voxel_dimension_overflow() {
         assert!(matches!(
             ObjsInVoxels::<usize>::new(usize::MAX, usize::MAX, 1, None, 0),
-            Err(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::set_size", reason: "voxel dimensions overflow" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::ObjsInVoxels::set_size",
+                reason: "voxel dimensions overflow",
+            })
         ));
     }
 
@@ -880,7 +978,10 @@ mod tests {
     fn new_rejects_third_voxel_factor_overflow() {
         assert!(matches!(
             ObjsInVoxels::<usize>::new(1, usize::MAX, 2, None, 0),
-            Err(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::set_size", reason: "voxel dimensions overflow" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::ObjsInVoxels::set_size",
+                reason: "voxel dimensions overflow",
+            })
         ));
     }
 
@@ -892,7 +993,10 @@ mod tests {
 
         assert!(matches!(
             v.set_size(usize::MAX, usize::MAX, 1, None, 10),
-            Err(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::set_size", reason: "voxel dimensions overflow" })
+            Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::ObjsInVoxels::set_size",
+                reason: "voxel dimensions overflow",
+            })
         ));
         assert_eq!(v.counts(), before.counts());
         assert_eq!(v.bbox(), before.bbox());
@@ -902,10 +1006,16 @@ mod tests {
         assert_eq!(v.hash.capacity, before.hash.capacity);
         assert_eq!(v.hash.used_buckets, before.hash.used_buckets);
         assert_eq!(v.hash.used_bucket_count, before.hash.used_bucket_count);
-        assert_eq!(v.hash.removed_bucket_item_count, before.hash.removed_bucket_item_count);
+        assert_eq!(
+            v.hash.removed_bucket_item_count,
+            before.hash.removed_bucket_item_count
+        );
         assert_eq!(v.point_items(), before.point_items());
         assert_eq!(v.point_capacity(), before.point_capacity());
-        assert_eq!(v.removed_point_item_count(), before.removed_point_item_count());
+        assert_eq!(
+            v.removed_point_item_count(),
+            before.removed_point_item_count()
+        );
     }
 
     #[test]
@@ -942,7 +1052,10 @@ mod tests {
         let v: ObjsInVoxels<u32> = ObjsInVoxels::new(4, 2, 1, Some(&unit_box()), 0).unwrap();
         let h = v.map_point_to_voxel(Vec3::new(0.6, 0.7, 0.5)).unwrap();
         assert_eq!((h.ix, h.iy, h.iz, h.index), (2, 1, 0, 6));
-        assert_eq!(h.extent, Extent3d::from_bounds(0.5, 0.5, 0.0, 0.75, 1.0, 1.0));
+        assert_eq!(
+            h.extent,
+            Extent3d::from_bounds(0.5, 0.5, 0.0, 0.75, 1.0, 1.0)
+        );
         // below the box: the unsigned conversion wraps, then clamps high
         let h = v.map_point_to_voxel(Vec3::new(-2.0, 0.1, 0.1)).unwrap();
         assert_eq!(h.ix, 3);
@@ -957,13 +1070,19 @@ mod tests {
         let k = Kernel::new(&KernelOptions::default());
         let mut v: ObjsInVoxels<u32> = ObjsInVoxels::new(2, 1, 1, Some(&unit_box()), 0).unwrap();
         let mut upd = Vec::new();
-        assert_eq!(v.add(1, Vec3::new(0.5, 0.5, 0.5), 1e-3, Some(&mut upd)).unwrap(), Some(1));
+        assert_eq!(
+            v.add(1, Vec3::new(0.5, 0.5, 0.5), 1e-3, Some(&mut upd))
+                .unwrap(),
+            Some(1)
+        );
         assert_eq!(upd, vec![1, 0]);
         assert_eq!(v.len(), 2);
         assert_eq!(v.point_capacity(), 64);
         v.add(2, Vec3::new(0.2, 0.5, 0.5), 1e-3, None).unwrap();
         v.add(3, Vec3::new(0.2005, 0.5, 0.5), 1e-3, None).unwrap();
-        let p = v.find_coincident_pairs(&k, FindPairsOptions::default()).unwrap();
+        let p = v
+            .find_coincident_pairs(&k, FindPairsOptions::default())
+            .unwrap();
         // bucket 0 holds [item1, item3, item2]: every pair is compared, item3 and
         // item2 coincide
         assert_eq!(p.first.len(), 1);
@@ -973,7 +1092,15 @@ mod tests {
         assert_eq!(v.hash_table().removed_bucket_item_count(), 2);
         assert_eq!(v.hash_table().used_bucket_count(), 1);
         let mut hist = [0u64; GAP_HISTOGRAM_BUCKETS];
-        let p = v.find_coincident_pairs(&k, FindPairsOptions { histogram: Some(&mut hist), ..FindPairsOptions::default() }).unwrap();
+        let p = v
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    histogram: Some(&mut hist),
+                    ..FindPairsOptions::default()
+                },
+            )
+            .unwrap();
         assert_eq!(p.first.len(), 1);
         assert_eq!(hist.iter().sum::<u64>(), 1);
         assert!(v.add(9, Vec3::ZERO, 0.0, None).is_ok());
@@ -995,14 +1122,20 @@ mod tests {
         // 3 coincident items in a single voxel: bucket 0 holds [10, 30, 20], so
         // (20, 30) does not involve the bucket head 10.
         let mut v3: ObjsInVoxels<u32> = ObjsInVoxels::new(1, 1, 1, Some(&unit_box()), 0).unwrap();
-        let pts3 = [(10, Vec3::new(0.25, 0.25, 0.25)), (20, Vec3::new(0.2504, 0.25, 0.25)), (30, Vec3::new(0.2508, 0.25, 0.25))];
+        let pts3 = [
+            (10, Vec3::new(0.25, 0.25, 0.25)),
+            (20, Vec3::new(0.2504, 0.25, 0.25)),
+            (30, Vec3::new(0.2508, 0.25, 0.25)),
+        ];
         for (id, pt) in pts3 {
             v3.add(id, pt, 1e-3, None).unwrap();
         }
         assert_eq!(v3.len(), 3);
         let before3_items = v3.point_items().to_vec();
         let before3_bits = point_item_bits(&v3);
-        let p3 = v3.find_coincident_pairs(&k, FindPairsOptions::default()).unwrap();
+        let p3 = v3
+            .find_coincident_pairs(&k, FindPairsOptions::default())
+            .unwrap();
         assert_eq!(p3.first, vec![0, 0, 2]);
         assert_eq!(p3.second, vec![2, 1, 1]);
         assert_eq!(sorted_item_pairs(&v3, &p3), [(10, 20), (10, 30), (20, 30)]);
@@ -1025,7 +1158,9 @@ mod tests {
         }
         let before4_items = v4.point_items().to_vec();
         let before4_bits = point_item_bits(&v4);
-        let p4 = v4.find_coincident_pairs(&k, FindPairsOptions::default()).unwrap();
+        let p4 = v4
+            .find_coincident_pairs(&k, FindPairsOptions::default())
+            .unwrap();
         assert_eq!(sorted_item_pairs(&v4, &p4), exp4);
         assert_eq!(v4.point_items(), before4_items.as_slice());
         assert_eq!(point_item_bits(&v4), before4_bits);
@@ -1037,7 +1172,9 @@ mod tests {
         }
         let before5_items = v5.point_items().to_vec();
         let before5_bits = point_item_bits(&v5);
-        let p5 = v5.find_coincident_pairs(&k, FindPairsOptions::default()).unwrap();
+        let p5 = v5
+            .find_coincident_pairs(&k, FindPairsOptions::default())
+            .unwrap();
         assert_eq!(sorted_item_pairs(&v5, &p5), exp4);
         assert_eq!(v5.point_items(), before5_items.as_slice());
         assert_eq!(point_item_bits(&v5), before5_bits);
@@ -1068,24 +1205,56 @@ mod tests {
         assert_eq!(v.hash_table().used_bucket_count(), 4);
 
         let mut hist = [0u64; GAP_HISTOGRAM_BUCKETS];
-        let all = v.find_coincident_pairs(&k, FindPairsOptions { histogram: Some(&mut hist), ..FindPairsOptions::default() }).unwrap();
+        let all = v
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    histogram: Some(&mut hist),
+                    ..FindPairsOptions::default()
+                },
+            )
+            .unwrap();
         assert_eq!(sorted_item_pairs(&v, &all), [(1, 2), (1, 3), (2, 3)]);
         assert_eq!(hist, [0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0]);
 
         let subset_buckets = [1, 3];
         let sub = v
-            .find_coincident_pairs(&k, FindPairsOptions { buckets: Some(&subset_buckets), histogram: Some(&mut hist), ..FindPairsOptions::default() })
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    buckets: Some(&subset_buckets),
+                    histogram: Some(&mut hist),
+                    ..FindPairsOptions::default()
+                },
+            )
             .unwrap();
         assert_eq!(sorted_item_pairs(&v, &sub), [(1, 2), (2, 3)]);
         assert_eq!(hist, [0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0]);
 
-        let empty =
-            v.find_coincident_pairs(&k, FindPairsOptions { buckets: Some(&[]), histogram: Some(&mut hist), ..FindPairsOptions::default() }).unwrap();
+        let empty = v
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    buckets: Some(&[]),
+                    histogram: Some(&mut hist),
+                    ..FindPairsOptions::default()
+                },
+            )
+            .unwrap();
         assert!(empty.first.is_empty());
         assert_eq!(hist, [0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0]);
         assert!(matches!(
-            v.find_coincident_pairs(&k, FindPairsOptions { buckets: Some(&[4]), ..FindPairsOptions::default() },),
-            Err(SolidError::InvalidInput { operation: "geom::hash_table::ObjsInVoxels::find_coincident_pairs", reason: "bucket index out of range" })
+            v.find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    buckets: Some(&[4]),
+                    ..FindPairsOptions::default()
+                },
+            ),
+            Err(SolidError::InvalidInput {
+                operation: "geom::hash_table::ObjsInVoxels::find_coincident_pairs",
+                reason: "bucket index out of range",
+            })
         ));
 
         // limit_index: items 1 (id 0) and 2 (id 1) are below lim = 2; items 3
@@ -1106,14 +1275,29 @@ mod tests {
 
         let mut lim_hist = [0u64; GAP_HISTOGRAM_BUCKETS];
         let inc = w
-            .find_coincident_pairs(&k, FindPairsOptions { limit_index: Some(lim), histogram: Some(&mut lim_hist), ..FindPairsOptions::default() })
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    limit_index: Some(lim),
+                    histogram: Some(&mut lim_hist),
+                    ..FindPairsOptions::default()
+                },
+            )
             .unwrap();
         let exp_inc = [(1, 3), (1, 4), (2, 3), (2, 4), (3, 4)];
         assert_eq!(sorted_item_pairs(&w, &inc), exp_inc);
         assert_eq!(lim_hist, [0, 0, 2, 0, 3, 0, 0, 0, 4, 0, 0]);
 
         let mut full_hist = [0u64; GAP_HISTOGRAM_BUCKETS];
-        let full = w.find_coincident_pairs(&k, FindPairsOptions { histogram: Some(&mut full_hist), ..FindPairsOptions::default() }).unwrap();
+        let full = w
+            .find_coincident_pairs(
+                &k,
+                FindPairsOptions {
+                    histogram: Some(&mut full_hist),
+                    ..FindPairsOptions::default()
+                },
+            )
+            .unwrap();
         let exp_full = [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)];
         assert_eq!(sorted_item_pairs(&w, &full), exp_full);
         assert_eq!(full_hist, [1, 0, 2, 0, 3, 0, 0, 0, 4, 0, 0]);
@@ -1129,14 +1313,24 @@ mod tests {
         let records = table.bucket_items().to_vec();
         let buckets = table.buckets().to_vec();
         let used = table.first_used_bucket();
-        let counts = (table.total_bucket_item_count(), table.removed_bucket_item_count(), table.used_bucket_item_count(), table.used_bucket_count());
+        let counts = (
+            table.total_bucket_item_count(),
+            table.removed_bucket_item_count(),
+            table.used_bucket_item_count(),
+            table.used_bucket_count(),
+        );
         table.inc_max_item_count();
         assert_eq!(table.capacity(), 128);
         assert_eq!(table.bucket_items(), records);
         assert_eq!(table.buckets(), buckets);
         assert_eq!(table.first_used_bucket(), used);
         assert_eq!(
-            (table.total_bucket_item_count(), table.removed_bucket_item_count(), table.used_bucket_item_count(), table.used_bucket_count()),
+            (
+                table.total_bucket_item_count(),
+                table.removed_bucket_item_count(),
+                table.used_bucket_item_count(),
+                table.used_bucket_count()
+            ),
             counts
         );
         assert_eq!(table.remove(&[0, 1]), 0);
@@ -1208,7 +1402,13 @@ mod tests {
         let expected: Vec<_> = (0..128)
             .map(|i| {
                 if i < 64 {
-                    BucketItem { next_used_bucket: None, next_bucket_item: None, bucket_index: None, item: Some(1000 + i), item_id: i }
+                    BucketItem {
+                        next_used_bucket: None,
+                        next_bucket_item: None,
+                        bucket_index: None,
+                        item: Some(1000 + i),
+                        item_id: i,
+                    }
                 } else {
                     let next_bucket_item = match i {
                         64 => Some(124),
@@ -1219,7 +1419,11 @@ mod tests {
                         _ => Some(i - 4),
                     };
                     BucketItem {
-                        next_used_bucket: if (65..=67).contains(&i) { Some(i - 1) } else { None },
+                        next_used_bucket: if (65..=67).contains(&i) {
+                            Some(i - 1)
+                        } else {
+                            None
+                        },
                         next_bucket_item,
                         bucket_index: Some(i % 4),
                         item: Some(if i == 64 { 9999 } else { 1000 + i }),
@@ -1234,7 +1438,13 @@ mod tests {
         assert_eq!(&ht.bucket_items()[..64], old);
         assert_eq!(
             ht.bucket_items()[128],
-            BucketItem { next_used_bucket: None, next_bucket_item: Some(126), bucket_index: Some(2), item: Some(1234), item_id: 1 }
+            BucketItem {
+                next_used_bucket: None,
+                next_bucket_item: Some(126),
+                bucket_index: Some(2),
+                item: Some(1234),
+                item_id: 1,
+            }
         );
         assert_eq!(ht.buckets(), &[Some(64), Some(65), Some(66), Some(67)]);
         assert_eq!(ht.first_used_bucket(), Some(67));
@@ -1252,10 +1462,16 @@ mod tests {
         for id in 0..58 {
             assert_eq!(voxels.remove(id), 1);
         }
-        voxels.add(0, Vec3::new(0.75, 0.75, 0.5), 1e-3, None).unwrap();
-        voxels.add(100, Vec3::new(0.7502, 0.75, 0.5), 1e-3, None).unwrap();
+        voxels
+            .add(0, Vec3::new(0.75, 0.75, 0.5), 1e-3, None)
+            .unwrap();
+        voxels
+            .add(100, Vec3::new(0.7502, 0.75, 0.5), 1e-3, None)
+            .unwrap();
         assert_eq!(voxels.point_capacity(), 128);
-        let pairs = voxels.find_coincident_pairs(&k, FindPairsOptions::default()).unwrap();
+        let pairs = voxels
+            .find_coincident_pairs(&k, FindPairsOptions::default())
+            .unwrap();
         assert_eq!(sorted_item_pairs(&voxels, &pairs), [(0, 100)]);
         assert_eq!(voxels.find_point_items(0), vec![0, 58]);
         assert_eq!(voxels.remove(0), 1);
@@ -1272,7 +1488,14 @@ mod tests {
         assert!(empty.bucket_items().is_empty());
         assert_eq!(empty.buckets(), &[None; 4]);
         assert_eq!(empty.first_used_bucket(), None);
-        assert_eq!((empty.used_bucket_count(), empty.used_bucket_item_count(), empty.removed_bucket_item_count()), (0, 0, 0));
+        assert_eq!(
+            (
+                empty.used_bucket_count(),
+                empty.used_bucket_item_count(),
+                empty.removed_bucket_item_count()
+            ),
+            (0, 0, 0)
+        );
         let mut mixed = HashTable::new(1, 4).unwrap();
         for (item, bucket, id) in [(10, 0, 1), (20, 2, 2), (30, 0, 3), (40, 3, 4)] {
             mixed.add(item, bucket, id).unwrap();
@@ -1287,7 +1510,12 @@ mod tests {
         assert_eq!(mixed.buckets(), heads);
         assert_eq!(mixed.first_used_bucket(), used);
         assert_eq!(
-            (mixed.total_bucket_item_count(), mixed.used_bucket_item_count(), mixed.removed_bucket_item_count(), mixed.used_bucket_count()),
+            (
+                mixed.total_bucket_item_count(),
+                mixed.used_bucket_item_count(),
+                mixed.removed_bucket_item_count(),
+                mixed.used_bucket_count()
+            ),
             (4, 2, 2, 2)
         );
     }

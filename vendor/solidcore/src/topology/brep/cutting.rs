@@ -109,7 +109,11 @@ impl PlaneCutter {
     pub fn new(plane_point: Point3, plane_normal: Vec3) -> Self {
         // SM_ASSERT(m_vPlaneNormal.LengthSquared() > SM_EFF_ZERO_SQ) is compiled out
         let plane_normal = plane_normal.unitize().unwrap_or(plane_normal);
-        PlaneCutter { plane_point, plane_normal, cutter_edges: Vec::new() }
+        PlaneCutter {
+            plane_point,
+            plane_normal,
+            cutter_edges: Vec::new(),
+        }
     }
 
     /// `SmPlaneCutter::MergeIntersection(pTgtBrep, dXSectTol3d, pOptSubsetFaces)`:
@@ -152,11 +156,15 @@ impl PlaneCutter {
         // split every target Brep face with this plane
         for f in faces {
             // locals for plane/surface intersections
-            let surface = face2::surface(b, f)?.ok_or_else(|| SolidError::null_pointer(OP_MERGE))?.clone_for_evaluation()?;
+            let surface = face2::surface(b, f)?
+                .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?
+                .clone_for_evaluation()?;
             let uv_domain = face2::uv_domain(b, f)?;
 
             // Skip Faces far from cutting plane
-            if let Some(bx) = ignored(crate::query::face::p1::calculate_bounding_box(k, &mut *b, f, false))? {
+            if let Some(bx) = ignored(crate::query::face::p1::calculate_bounding_box(
+                k, &mut *b, f, false,
+            ))? {
                 face_box = bx;
             }
             let dist = face_box.distance_to_plane(self.plane_point, self.plane_normal);
@@ -166,7 +174,17 @@ impl PlaneCutter {
 
             // XSect plane with Face->Surface
             let approx_tol_3d = tol::approx_tol3d(k, tol::approx_tol3d(k, xsect_tol_3d) / 4.0);
-            let section = face_planar_section_curves(k, b, f, &surface, &uv_domain, self.plane_point, self.plane_normal, Some(approx_tol_3d), None)?;
+            let section = face_planar_section_curves(
+                k,
+                b,
+                f,
+                &surface,
+                &uv_domain,
+                self.plane_point,
+                self.plane_normal,
+                Some(approx_tol_3d),
+                None,
+            )?;
             let mut curves_3d = section.curves_3d;
             // (one UV entry per 3D curve, as upstream indexes them; `None` where the
             // intersector made none, upstream's null entry)
@@ -179,8 +197,17 @@ impl PlaneCutter {
             }
 
             // Now classify and merge intersections into the Brep
-            let merged =
-                p10::merge_curves_on_surface_through_surface(k, b, env, curve_ref, f, xsect_tol_3d, &mut curves_3d, Some(&uv_curves), plane.clone());
+            let merged = p10::merge_curves_on_surface_through_surface(
+                k,
+                b,
+                env,
+                curve_ref,
+                f,
+                xsect_tol_3d,
+                &mut curves_3d,
+                Some(&uv_curves),
+                plane.clone(),
+            );
 
             // skip Merge calls that failed - Don't abort the entire operation because of a
             // failure here [070310]
@@ -209,7 +236,10 @@ impl PlaneCutter {
             let vectors = [self.plane_normal];
             let solutions = {
                 let e = b.edge(wire_edge)?;
-                let curve = e.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
+                let curve = e
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
                 // find wire/plane intersection points
                 curve
                     .global_property_analysis::<NoObject>(
@@ -217,7 +247,12 @@ impl PlaneCutter {
                         &e.interval,
                         CurvePropertyType::PlaneIntersection,
                         xsect_tol_3d,
-                        &PropertyAnalysisOptions { property_value: Some(plane_d), opt_vectors: &vectors, want_comb: false, handle: None },
+                        &PropertyAnalysisOptions {
+                            property_value: Some(plane_d),
+                            opt_vectors: &vectors,
+                            want_comb: false,
+                            handle: None,
+                        },
                     )?
                     .solutions
             };
@@ -225,15 +260,24 @@ impl PlaneCutter {
             // For every solution - merge points not on the cutplane into TgtBrep
             for sol in solutions.as_slice() {
                 let param = sol.start.param(0)?;
-                let v1 = edge::vertex(b, wire_edge)?.ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
-                let v2 = edge::other_vertex(b, wire_edge, Some(v1))?.ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
+                let v1 = edge::vertex(b, wire_edge)?
+                    .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
+                let v2 = edge::other_vertex(b, wire_edge, Some(v1))?
+                    .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?;
 
                 // get edge endPoints, Curve, and SolutionPoint
-                let new_v_pnt = b.edge(wire_edge)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP_MERGE))?.evaluate_point(k, param)?;
+                let new_v_pnt = b
+                    .edge(wire_edge)?
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP_MERGE))?
+                    .evaluate_point(k, param)?;
 
                 // when solutionPoint is not close to endPoints
-                if new_v_pnt.distance(vertex::point(b, v1)?) > xsect_tol_3d + vertex::tolerance(b, v1)?
-                    && new_v_pnt.distance(vertex::point(b, v2)?) > xsect_tol_3d + vertex::tolerance(b, v2)?
+                if new_v_pnt.distance(vertex::point(b, v1)?)
+                    > xsect_tol_3d + vertex::tolerance(b, v1)?
+                    && new_v_pnt.distance(vertex::point(b, v2)?)
+                        > xsect_tol_3d + vertex::tolerance(b, v2)?
                 {
                     // split the wire edge with the solutionPoint
                     let split = p9::make_vertex_split_edge(k, b, wire_edge, param, env, curve_ref)?;
@@ -272,7 +316,13 @@ impl PlaneCutter {
     ///
     /// Those of the B-rep lists, the curve evaluations and `EvaluateBinormal`; of the mark
     /// lock; of the attribute store.
-    pub fn classification(&self, k: &mut Kernel, b: &mut Brep, env: &mut NotifyEnv<'_>, xsect_tol_3d: f64) -> Result<CutClassification> {
+    pub fn classification(
+        &self,
+        k: &mut Kernel,
+        b: &mut Brep,
+        env: &mut NotifyEnv<'_>,
+        xsect_tol_3d: f64,
+    ) -> Result<CutClassification> {
         // Set a new mark increment and lock an unlocked mark - we are using marking to
         // prevent retracing things
         let mut mark = MarkLock::new(core::slice::from_mut(&mut k.context), 0, ALL_MARKS)?;
@@ -285,7 +335,13 @@ impl PlaneCutter {
 
     /// [`PlaneCutter::classification`] once the mark is held; the marked edges and faces
     /// are local sets.
-    fn classify_marked(&self, k: &Kernel, b: &mut Brep, env: &mut NotifyEnv<'_>, xsect_tol_3d: f64) -> Result<CutClassification> {
+    fn classify_marked(
+        &self,
+        k: &Kernel,
+        b: &mut Brep,
+        env: &mut NotifyEnv<'_>,
+        xsect_tol_3d: f64,
+    ) -> Result<CutClassification> {
         // init output
         let mut out = CutClassification::default();
         let mut marked_edges: BTreeSet<EdgeId> = BTreeSet::new();
@@ -340,7 +396,11 @@ impl PlaneCutter {
                 if signed_dist > 0.0 {
                     // Add attribute to mark it deleted for future use
                     let key = (env.key_of)(EntityRef::Face(f)).key;
-                    let attribute = env.attributes.insert(Attribute::long(ids::BOOLEAN_DELETE, 1, Behavior::Reference))?;
+                    let attribute = env.attributes.insert(Attribute::long(
+                        ids::BOOLEAN_DELETE,
+                        1,
+                        Behavior::Reference,
+                    ))?;
                     env.attributes.add_attribute(key, attribute)?;
                     out.faces.push(f);
                 }
@@ -358,7 +418,11 @@ impl PlaneCutter {
             let edge_tol = edge::tolerance(b, e)?;
             let ivl = edge::interval(b, e)?;
             let point_at = |t: f64| -> Result<Point3> {
-                b.edge(e)?.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP_CLASSIFY))?.evaluate_point(k, ivl.evaluate(t))
+                b.edge(e)?
+                    .curve
+                    .as_ref()
+                    .ok_or_else(|| SolidError::null_pointer(OP_CLASSIFY))?
+                    .evaluate_point(k, ivl.evaluate(t))
             };
             let mut signed_dist = (point_at(0.45678)? - self.plane_point).dot(self.plane_normal);
 
@@ -375,7 +439,11 @@ impl PlaneCutter {
                     if let [face] = faces.as_slice() {
                         // Check for previously applied attribute on face to remove
                         let key = (env.key_of)(EntityRef::Face(*face)).key;
-                        if env.attributes.find_attribute(key, ids::BOOLEAN_DELETE).is_some() {
+                        if env
+                            .attributes
+                            .find_attribute(key, ids::BOOLEAN_DELETE)
+                            .is_some()
+                        {
                             out.edges.push(e);
                         }
                     }
@@ -416,12 +484,15 @@ impl PlaneCutter {
             }
 
             // for every edgeuse on the face's upward faceuse
-            let fu = face2::upward_faceuse(b, f)?.ok_or_else(|| SolidError::null_pointer(OP_CLASSIFY))?;
+            let fu = face2::upward_faceuse(b, f)?
+                .ok_or_else(|| SolidError::null_pointer(OP_CLASSIFY))?;
             for eu in eu1::faceuse_edgeuses(b, fu, false, None)? {
                 // get edgeuse midPoint binormal vector
                 let e = eu1::edge(b, eu)?.ok_or_else(|| SolidError::null_pointer(OP_CLASSIFY))?;
                 let mid = edge::interval(b, e)?.evaluate(0.5);
-                let binormal = eu3::evaluate_binormal(k, b, eu, mid, false, &eu3::BinormalOptions::default())?.binormal;
+                let binormal =
+                    eu3::evaluate_binormal(k, b, eu, mid, false, &eu3::BinormalOptions::default())?
+                        .binormal;
 
                 // classify the binormal direction against the plane's normal direction
                 let dot = binormal.dot(self.plane_normal);
@@ -476,7 +547,16 @@ pub fn do_cut(
     b.set_editing_enabled(true);
     let doing_boolean = k.context.doing_boolean();
     k.context.set_doing_boolean(true);
-    let result = do_cut_body(k, b, env, curve_ref, cutter, tolerance_3d, remove_cut_portions, subset_faces);
+    let result = do_cut_body(
+        k,
+        b,
+        env,
+        curve_ref,
+        cutter,
+        tolerance_3d,
+        remove_cut_portions,
+        subset_faces,
+    );
     k.context.set_doing_boolean(doing_boolean);
     b.set_editing_enabled(editing);
     result
@@ -513,7 +593,11 @@ fn do_cut_body(
     for &f in &to_delete.faces {
         // (the planar cutter takes care of hanging wire edges and shell vertices)
         let mut marks = Marks::default();
-        let options = DeleteFaceOptions { delete_edges_vertices: false, do_region_nesting: true, region_to_keep: None };
+        let options = DeleteFaceOptions {
+            delete_edges_vertices: false,
+            do_region_nesting: true,
+            region_to_keep: None,
+        };
         if let Some(deleted) = ignored(bp3::delete_face(k, b, env, &mut marks, f, options))? {
             deleted_edges_vertices.extend(deleted);
         }
@@ -544,9 +628,19 @@ fn do_cut_body(
     // and the refusal ignored with the status: it stitches and orients through this
     // cut's environment there, naming new curves by `curve_ref`.
     if k.context.notify_lent() {
-        ignore_status(p5::stitch_and_orient_notified(k, b, &StitchAndOrientOptions::default(), env, p9::CurveIdentity::Legacy(curve_ref)))?;
+        ignore_status(p5::stitch_and_orient_notified(
+            k,
+            b,
+            &StitchAndOrientOptions::default(),
+            env,
+            p9::CurveIdentity::Legacy(curve_ref),
+        ))?;
     } else {
-        ignore_status(p5::stitch_and_orient(k, b, &StitchAndOrientOptions::default()))?;
+        ignore_status(p5::stitch_and_orient(
+            k,
+            b,
+            &StitchAndOrientOptions::default(),
+        ))?;
     }
     Ok(())
 }
@@ -569,7 +663,11 @@ pub fn cut_notified(
     plane_normal: Vec3,
 ) -> Result<()> {
     let Ok(normal) = plane_normal.unitize() else {
-        return Err(SolidError::Upstream { operation: OP_CUT, code: SM_ERR_INVALID_INPUT, entity: None });
+        return Err(SolidError::Upstream {
+            operation: OP_CUT,
+            code: SM_ERR_INVALID_INPUT,
+            entity: None,
+        });
     };
     let mut cutter = PlaneCutter::new(plane_point, normal);
     let tolerance = b.tolerance();
@@ -585,6 +683,7 @@ pub fn cut_notified(
 pub fn cut(k: &mut Kernel, b: &mut Brep, plane_point: Point3, plane_normal: Vec3) -> Result<()> {
     let mut state = ArenaNotifyState::new(b);
     let mut env = state.env(None);
-    let curve_ref = |e: EdgeId, _type_code: i64| crate::topology::loopuse::notify_ref(EntityRef::Edge(e));
+    let curve_ref =
+        |e: EdgeId, _type_code: i64| crate::topology::loopuse::notify_ref(EntityRef::Edge(e));
     cut_notified(k, b, &mut env, &curve_ref, plane_point, plane_normal)
 }

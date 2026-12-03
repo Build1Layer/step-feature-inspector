@@ -93,7 +93,10 @@ use crate::geom::extent1d::Extent1d;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::vector3d::{asin, sqrt};
 use crate::kernel::Kernel;
-use crate::math::{is_infinite_param, max2, max3, min2, min3, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ, INFINITE_PARAMETER, PI, UNDEF_DOUBLE};
+use crate::math::{
+    is_infinite_param, max2, max3, min2, min3, Point3, Vec3, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_SQ,
+    INFINITE_PARAMETER, PI, UNDEF_DOUBLE,
+};
 
 // Upstream status `SM_ERR`.
 use crate::error::SM_ERR;
@@ -215,12 +218,28 @@ fn grow_unless_infinite(x: f64, d: f64) -> f64 {
 /// `IntersectLine`'s slab parameters `(tmin, tmax)` along one axis.
 fn slab(min: f64, max: f64, p: f64, v: f64) -> (f64, f64) {
     if v > EFF_ZERO {
-        let lo = if is_infinite_param(min) { -INFINITE_PARAMETER } else { (min - p) / v };
-        let hi = if is_infinite_param(max) { INFINITE_PARAMETER } else { (max - p) / v };
+        let lo = if is_infinite_param(min) {
+            -INFINITE_PARAMETER
+        } else {
+            (min - p) / v
+        };
+        let hi = if is_infinite_param(max) {
+            INFINITE_PARAMETER
+        } else {
+            (max - p) / v
+        };
         (lo, hi)
     } else if v < -EFF_ZERO {
-        let hi = if is_infinite_param(min) { INFINITE_PARAMETER } else { (min - p) / v };
-        let lo = if is_infinite_param(max) { -INFINITE_PARAMETER } else { (max - p) / v };
+        let hi = if is_infinite_param(min) {
+            INFINITE_PARAMETER
+        } else {
+            (min - p) / v
+        };
+        let lo = if is_infinite_param(max) {
+            -INFINITE_PARAMETER
+        } else {
+            (max - p) / v
+        };
         (lo, hi)
     } else {
         (-BIG_DOUBLE, BIG_DOUBLE)
@@ -235,7 +254,14 @@ fn slab(min: f64, max: f64, p: f64, v: f64) -> (f64, f64) {
 /// `v = pc - h`), for which `v > v` is false on every binary64 value (including
 /// `±0.0`, `±inf`, and `NaN`); reading `min` directly is therefore bit-identical
 /// across all inputs (WR-4).
-fn approx_axis(ty: BoundaryType, min: f64, max: f64, center: Option<f64>, c: f64, h: f64) -> (f64, f64) {
+fn approx_axis(
+    ty: BoundaryType,
+    min: f64,
+    max: f64,
+    center: Option<f64>,
+    c: f64,
+    h: f64,
+) -> (f64, f64) {
     // Upstream: `(pUnboundedCenter == NULL || <cmp>) ? <near> : <centred>`; the same
     // comparisons are used so NaN inputs take the same branch.
     let max_near_center = center.is_none_or(|pc| max < pc + h);
@@ -261,7 +287,10 @@ impl Extent3d {
     /// An "inside out" extent ready for [`Extent3d::add_point`] (`SmExtent3d()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { min: Vec3::new(BIG_DOUBLE, BIG_DOUBLE, BIG_DOUBLE), max: Vec3::new(-BIG_DOUBLE, -BIG_DOUBLE, -BIG_DOUBLE) }
+        Self {
+            min: Vec3::new(BIG_DOUBLE, BIG_DOUBLE, BIG_DOUBLE),
+            max: Vec3::new(-BIG_DOUBLE, -BIG_DOUBLE, -BIG_DOUBLE),
+        }
     }
 
     /// The box spanned by two corner points; coordinates are swapped per axis so
@@ -290,8 +319,18 @@ impl Extent3d {
     /// The box with the given bounds, stored as given (no swapping)
     /// (`SmExtent3d(UMin, VMin, WMin, UMax, VMax, WMax)`).
     #[must_use]
-    pub const fn from_bounds(u_min: f64, v_min: f64, w_min: f64, u_max: f64, v_max: f64, w_max: f64) -> Self {
-        Self { min: Vec3::new(u_min, v_min, w_min), max: Vec3::new(u_max, v_max, w_max) }
+    pub const fn from_bounds(
+        u_min: f64,
+        v_min: f64,
+        w_min: f64,
+        u_max: f64,
+        v_max: f64,
+        w_max: f64,
+    ) -> Self {
+        Self {
+            min: Vec3::new(u_min, v_min, w_min),
+            max: Vec3::new(u_max, v_max, w_max),
+        }
     }
 
     /// The box circumscribing `pb` with a default kernel
@@ -330,7 +369,11 @@ impl Extent3d {
                 // belongs on that axis, negated when the basis is reversed.
                 for (ii, &m) in axis_map.iter().enumerate() {
                     let ivl = pb.interval(ii).unwrap_or_default();
-                    let (lo, hi) = if m < 0 { (-ivl.max(), -ivl.min()) } else { (ivl.min(), ivl.max()) };
+                    let (lo, hi) = if m < 0 {
+                        (-ivl.max(), -ivl.min())
+                    } else {
+                        (ivl.min(), ivl.max())
+                    };
                     let axis = (m.unsigned_abs() as usize).wrapping_sub(1);
                     if let Ok(c) = self.min.component_mut(axis) {
                         *c = lo;
@@ -344,7 +387,11 @@ impl Extent3d {
                     // upstream indexes the basis with the axis map entry of axis `ii`
                     let lx = (m.unsigned_abs() as usize).wrapping_sub(1);
                     let ivl = pb.interval(lx).unwrap_or_default();
-                    let (lo, hi) = if m > 0 { (ivl.min(), ivl.max()) } else { (-ivl.max(), -ivl.min()) };
+                    let (lo, hi) = if m > 0 {
+                        (ivl.min(), ivl.max())
+                    } else {
+                        (-ivl.max(), -ivl.min())
+                    };
                     if let Ok(c) = self.min.component_mut(ii) {
                         *c = lo;
                     }
@@ -384,7 +431,11 @@ impl Extent3d {
             }
         } else {
             // circumscribe unaligned unbounded PseudoBoxes with infinite extents
-            self.min = Vec3::new(-INFINITE_PARAMETER, -INFINITE_PARAMETER, -INFINITE_PARAMETER);
+            self.min = Vec3::new(
+                -INFINITE_PARAMETER,
+                -INFINITE_PARAMETER,
+                -INFINITE_PARAMETER,
+            );
             self.max = Vec3::new(INFINITE_PARAMETER, INFINITE_PARAMETER, INFINITE_PARAMETER);
         }
     }
@@ -408,7 +459,11 @@ impl Extent3d {
 
     /// Makes every interval `[-INFINITE_PARAMETER, INFINITE_PARAMETER]` (`SetUnbounded`).
     pub fn set_unbounded(&mut self) {
-        self.min = Vec3::new(-INFINITE_PARAMETER, -INFINITE_PARAMETER, -INFINITE_PARAMETER);
+        self.min = Vec3::new(
+            -INFINITE_PARAMETER,
+            -INFINITE_PARAMETER,
+            -INFINITE_PARAMETER,
+        );
         self.max = Vec3::new(INFINITE_PARAMETER, INFINITE_PARAMETER, INFINITE_PARAMETER);
     }
 
@@ -548,7 +603,10 @@ impl Extent3d {
     /// axis (`SetMinMax(const SmPoint3d&, const SmPoint3d&)`).
     pub fn set_min_max(&mut self, min: Point3, max: Point3) -> Result<()> {
         if min.x > max.x || min.y > max.y || min.z > max.z {
-            return Err(SolidError::InvalidInput { operation: "geom::extent3d::Extent3d::set_min_max", reason: "min > max" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent3d::Extent3d::set_min_max",
+                reason: "min > max",
+            });
         }
         self.min = min;
         self.max = max;
@@ -556,9 +614,20 @@ impl Extent3d {
     }
 
     /// [`Extent3d::set_min_max`] from six coordinates (`SetMinMax(double x6)`).
-    pub fn set_min_max_coords(&mut self, min_x: f64, min_y: f64, min_z: f64, max_x: f64, max_y: f64, max_z: f64) -> Result<()> {
+    pub fn set_min_max_coords(
+        &mut self,
+        min_x: f64,
+        min_y: f64,
+        min_z: f64,
+        max_x: f64,
+        max_y: f64,
+        max_z: f64,
+    ) -> Result<()> {
         if min_x > max_x || min_y > max_y || min_z > max_z {
-            return Err(SolidError::InvalidInput { operation: "geom::extent3d::Extent3d::set_min_max_coords", reason: "min > max" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent3d::Extent3d::set_min_max_coords",
+                reason: "min > max",
+            });
         }
         self.min = Vec3::new(min_x, min_y, min_z);
         self.max = Vec3::new(max_x, max_y, max_z);
@@ -602,7 +671,10 @@ impl Extent3d {
     }
 
     fn bad_bound(operation: &'static str) -> SolidError {
-        SolidError::InvalidInput { operation, reason: "assignment would make a negative interval" }
+        SolidError::InvalidInput {
+            operation,
+            reason: "assignment would make a negative interval",
+        }
     }
 
     /// The point at normalised coordinates `(nx, ny, nz)`: `0` gives the minimum, `1`
@@ -620,19 +692,38 @@ impl Extent3d {
     #[must_use]
     pub fn union(&self, other: &Self) -> Self {
         Self {
-            min: Vec3::new(min2(self.min.x, other.min.x), min2(self.min.y, other.min.y), min2(self.min.z, other.min.z)),
-            max: Vec3::new(max2(self.max.x, other.max.x), max2(self.max.y, other.max.y), max2(self.max.z, other.max.z)),
+            min: Vec3::new(
+                min2(self.min.x, other.min.x),
+                min2(self.min.y, other.min.y),
+                min2(self.min.z, other.min.z),
+            ),
+            max: Vec3::new(
+                max2(self.max.x, other.max.x),
+                max2(self.max.y, other.max.y),
+                max2(self.max.z, other.max.z),
+            ),
         }
     }
 
     /// The overlap of two boxes; fails when they are disjoint (`Intersect`).
     pub fn intersect(&self, other: &Self) -> Result<Self> {
         if self.are_disjoint(other, 0.0) {
-            return Err(SolidError::InvalidInput { operation: "geom::extent3d::Extent3d::intersect", reason: "extents are disjoint" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::extent3d::Extent3d::intersect",
+                reason: "extents are disjoint",
+            });
         }
         Ok(Self {
-            min: Vec3::new(max2(self.min.x, other.min.x), max2(self.min.y, other.min.y), max2(self.min.z, other.min.z)),
-            max: Vec3::new(min2(self.max.x, other.max.x), min2(self.max.y, other.max.y), min2(self.max.z, other.max.z)),
+            min: Vec3::new(
+                max2(self.min.x, other.min.x),
+                max2(self.min.y, other.min.y),
+                max2(self.min.z, other.min.z),
+            ),
+            max: Vec3::new(
+                min2(self.max.x, other.max.x),
+                min2(self.max.y, other.max.y),
+                min2(self.max.z, other.max.z),
+            ),
         })
     }
 
@@ -710,7 +801,11 @@ impl Extent3d {
     /// The diagonal vector `max - min` (`GetSize`).
     #[must_use]
     pub fn size(&self) -> Vec3 {
-        Vec3::new(self.max.x - self.min.x, self.max.y - self.min.y, self.max.z - self.min.z)
+        Vec3::new(
+            self.max.x - self.min.x,
+            self.max.y - self.min.y,
+            self.max.z - self.min.z,
+        )
     }
 
     /// The eight corners in upstream's fixed order
@@ -840,7 +935,11 @@ impl Extent3d {
         let dy = (center.y - corner.y).abs();
         let dz = (center.z - corner.z).abs();
         let d = min2(dx, dy);
-        SphereBound { center, radius, min_radius: min2(d, dz) }
+        SphereBound {
+            center,
+            radius,
+            min_radius: min2(d, dz),
+        }
     }
 
     /// The cone of directions from points of `self` to points of `other`: an axis
@@ -853,7 +952,10 @@ impl Extent3d {
     pub fn cone_bound_to(&self, other: &Self) -> Result<(Vec3, f64)> {
         let size = self.size();
         let half = Vec3::new(size.x / 2.0, size.y / 2.0, size.z / 2.0);
-        let temp = Self { min: other.min - half, max: other.max + half };
+        let temp = Self {
+            min: other.min - half,
+            max: other.max + half,
+        };
         let sphere = temp.sphere_bound();
         let (sph_cent, sph_rad) = (sphere.center, sphere.radius);
         let this_cent = self.evaluate(0.5, 0.5, 0.5);
@@ -905,7 +1007,9 @@ impl Extent3d {
     /// `tol` is `EFF_ZERO`).
     #[must_use]
     pub fn is_point_sized(&self, tol: f64) -> bool {
-        !((self.max.x - self.min.x).abs() > tol || (self.max.y - self.min.y).abs() > tol || (self.max.z - self.min.z).abs() > tol)
+        !((self.max.x - self.min.x).abs() > tol
+            || (self.max.y - self.min.y).abs() > tol
+            || (self.max.z - self.min.z).abs() > tol)
     }
 
     /// True when `p` lies inside the box grown by `tol` (`ContainsPoint3d`).
@@ -979,10 +1083,15 @@ impl Extent3d {
         if self.contains_point(mid, tol) {
             if (d_min - d_max).abs() < EFF_ZERO {
                 // Average so the interval is exactly degenerate and never inverted.
-                return Ok(LineHit::Touch { t: (d_min + d_max) / 2.0 });
+                return Ok(LineHit::Touch {
+                    t: (d_min + d_max) / 2.0,
+                });
             }
             if d_min < d_max {
-                return Ok(LineHit::Through { enter: d_min, exit: d_max });
+                return Ok(LineHit::Through {
+                    enter: d_min,
+                    exit: d_max,
+                });
             }
             return Ok(LineHit::Miss);
         }
@@ -1032,7 +1141,9 @@ impl Extent3d {
     /// True when some interval is bounded at one end or more (`AnyBounds`).
     #[must_use]
     pub fn any_bounds(&self) -> bool {
-        self.boundary_types().iter().any(|t| *t != BoundaryType::Unbounded)
+        self.boundary_types()
+            .iter()
+            .any(|t| *t != BoundaryType::Unbounded)
     }
 
     /// A bounded extent approximating this one: unbounded ends are replaced using
@@ -1050,7 +1161,11 @@ impl Extent3d {
     /// graphics). The second value is `None` where upstream's `SetMinMax` rejects it
     /// (an inverted interval), leaving its output untouched.
     #[must_use]
-    pub fn approximate_unbounded_expanded(&self, center: Option<Point3>, half_size: f64) -> (Self, Option<Self>) {
+    pub fn approximate_unbounded_expanded(
+        &self,
+        center: Option<Point3>,
+        half_size: f64,
+    ) -> (Self, Option<Self>) {
         let c = center.unwrap_or(Vec3::ZERO);
         let types = self.boundary_types();
         let bounded = types == [BoundaryType::Bounded; 3];
@@ -1066,8 +1181,10 @@ impl Extent3d {
         let (mut lo_inc, mut hi_inc) = (lo, hi);
         if !bounded {
             let inc = half_size / 12.0;
-            let grows_min = |t: BoundaryType| matches!(t, BoundaryType::UnboundedMin | BoundaryType::Unbounded);
-            let grows_max = |t: BoundaryType| matches!(t, BoundaryType::UnboundedMax | BoundaryType::Unbounded);
+            let grows_min =
+                |t: BoundaryType| matches!(t, BoundaryType::UnboundedMin | BoundaryType::Unbounded);
+            let grows_max =
+                |t: BoundaryType| matches!(t, BoundaryType::UnboundedMax | BoundaryType::Unbounded);
             let [tx, ty, tz] = types;
             if grows_min(tx) {
                 lo_inc.x -= inc;
@@ -1171,10 +1288,24 @@ mod tests {
     #[test]
     fn line_intersections() {
         let e = Extent3d::from_points(p(0.0, 0.0, 0.0), p(1.0, 1.0, 1.0));
-        let hit = e.intersect_line(p(-1.0, 0.5, 0.5), p(1.0, 0.0, 0.0)).unwrap();
-        assert_eq!(hit, LineHit::Through { enter: 1.0, exit: 2.0 });
-        assert_eq!(e.intersect_line(p(-1.0, 2.0, 0.5), p(1.0, 0.0, 0.0)).unwrap(), LineHit::Miss);
-        let graze = e.intersect_line(p(0.0, 0.0, 0.0), p(1.0, -1.0, 0.0)).unwrap();
+        let hit = e
+            .intersect_line(p(-1.0, 0.5, 0.5), p(1.0, 0.0, 0.0))
+            .unwrap();
+        assert_eq!(
+            hit,
+            LineHit::Through {
+                enter: 1.0,
+                exit: 2.0
+            }
+        );
+        assert_eq!(
+            e.intersect_line(p(-1.0, 2.0, 0.5), p(1.0, 0.0, 0.0))
+                .unwrap(),
+            LineHit::Miss
+        );
+        let graze = e
+            .intersect_line(p(0.0, 0.0, 0.0), p(1.0, -1.0, 0.0))
+            .unwrap();
         assert_eq!(graze.count(), 1);
         assert!(e.intersect_line(p(0.0, 0.0, 0.0), Vec3::ZERO).is_err());
     }
@@ -1187,7 +1318,14 @@ mod tests {
         let a = e.approximate_unbounded(None, BOUNDED_INFINITE_PARAM);
         assert_eq!(a.min(), p(-33.0, -33.0, -33.0));
         let half = Extent3d::from_bounds(-INFINITE_PARAMETER, 0.0, 0.0, 2.0, 1.0, 1.0);
-        assert_eq!(half.boundary_types(), [BoundaryType::UnboundedMin, BoundaryType::Bounded, BoundaryType::Bounded]);
+        assert_eq!(
+            half.boundary_types(),
+            [
+                BoundaryType::UnboundedMin,
+                BoundaryType::Bounded,
+                BoundaryType::Bounded
+            ]
+        );
         assert!(half.any_bounds());
         let (a, x) = half.approximate_unbounded_expanded(None, 10.0);
         assert_eq!((a.u_min(), a.u_max()), (-18.0, 2.0));
@@ -1237,7 +1375,14 @@ mod tests {
 
     /// Upstream's literal two-step `SmExtent3d::ApproximateUnbounded` axis evaluation
     /// (`SmExtent3d.cpp:1784-1849`), which mutates `sMin` in place before computing `sMax`.
-    fn upstream_mutated_approx_axis(ty: BoundaryType, min: f64, max: f64, center: Option<f64>, c: f64, h: f64) -> (f64, f64) {
+    fn upstream_mutated_approx_axis(
+        ty: BoundaryType,
+        min: f64,
+        max: f64,
+        center: Option<f64>,
+        c: f64,
+        h: f64,
+    ) -> (f64, f64) {
         let max_near_center = center.is_none_or(|pc| max < pc + h);
         let min_near_center = center.is_none_or(|pc| min > pc - h);
         let new_min = match (ty, center) {
@@ -1269,32 +1414,86 @@ mod tests {
         let (a, x) = e.approximate_unbounded_expanded(None, 10.0);
         assert_eq!(a, Extent3d::from_bounds(-5.0, 1.0, -2.0, 15.0, 3.0, 4.0));
         assert_eq!(e.approximate_unbounded(None, 10.0), a);
-        assert_eq!(x, Some(Extent3d::from_bounds(-5.0, 1.0, -2.0, 15.0 + 10.0 / 12.0, 3.0, 4.0)));
+        assert_eq!(
+            x,
+            Some(Extent3d::from_bounds(
+                -5.0,
+                1.0,
+                -2.0,
+                15.0 + 10.0 / 12.0,
+                3.0,
+                4.0
+            ))
+        );
 
         // 2. center = Some(pc) with min > pc - h (-5.0 > -10.0): keeps original min.
         let (a, x) = e.approximate_unbounded_expanded(Some(p(0.0, 50.0, 50.0)), 10.0);
         assert_eq!(a, Extent3d::from_bounds(-5.0, 1.0, -2.0, 15.0, 3.0, 4.0));
-        assert_eq!(x, Some(Extent3d::from_bounds(-5.0, 1.0, -2.0, 15.0 + 10.0 / 12.0, 3.0, 4.0)));
+        assert_eq!(
+            x,
+            Some(Extent3d::from_bounds(
+                -5.0,
+                1.0,
+                -2.0,
+                15.0 + 10.0 / 12.0,
+                3.0,
+                4.0
+            ))
+        );
 
         // 3. center = Some(pc) with min == pc - h (-10.0 == -10.0): focuses on [pc - h, pc + h].
         let tie = Extent3d::from_bounds(-10.0, 1.0, -2.0, INFINITE_PARAMETER, 3.0, 4.0);
         let (a, x) = tie.approximate_unbounded_expanded(Some(p(0.0, 50.0, 50.0)), 10.0);
         assert_eq!(a, Extent3d::from_bounds(-10.0, 1.0, -2.0, 10.0, 3.0, 4.0));
-        assert_eq!(x, Some(Extent3d::from_bounds(-10.0, 1.0, -2.0, 10.0 + 10.0 / 12.0, 3.0, 4.0)));
+        assert_eq!(
+            x,
+            Some(Extent3d::from_bounds(
+                -10.0,
+                1.0,
+                -2.0,
+                10.0 + 10.0 / 12.0,
+                3.0,
+                4.0
+            ))
+        );
 
         // 4. center = Some(pc) with min < pc - h (-100.0 < -6.0): focuses on [pc - h, pc + h].
         let deep = Extent3d::from_bounds(-100.0, 1.0, -2.0, INFINITE_PARAMETER, 3.0, 4.0);
         let (a, x) = deep.approximate_unbounded_expanded(Some(p(4.0, 50.0, 50.0)), 10.0);
         assert_eq!(a, Extent3d::from_bounds(-6.0, 1.0, -2.0, 14.0, 3.0, 4.0));
-        assert_eq!(x, Some(Extent3d::from_bounds(-6.0, 1.0, -2.0, 14.0 + 10.0 / 12.0, 3.0, 4.0)));
+        assert_eq!(
+            x,
+            Some(Extent3d::from_bounds(
+                -6.0,
+                1.0,
+                -2.0,
+                14.0 + 10.0 / 12.0,
+                3.0,
+                4.0
+            ))
+        );
 
         // 5. 1-ULP witness where `(pc - h) + 2*h != pc + h` (`pc = 1.0, h = 0.3`):
         // because `(pc - h) > (pc - h)` is false, both upstream's mutated-`sMin`
         // expression and `approx_axis` select `pc + h` directly.
         let (pc, h) = (1.0_f64, 0.3_f64);
         assert_ne!(((pc - h) + 2.0 * h).to_bits(), (pc + h).to_bits());
-        let (lo_dir, hi_dir) = approx_axis(BoundaryType::UnboundedMax, -10.0, INFINITE_PARAMETER, Some(pc), pc, h);
-        let (lo_mut, hi_mut) = upstream_mutated_approx_axis(BoundaryType::UnboundedMax, -10.0, INFINITE_PARAMETER, Some(pc), pc, h);
+        let (lo_dir, hi_dir) = approx_axis(
+            BoundaryType::UnboundedMax,
+            -10.0,
+            INFINITE_PARAMETER,
+            Some(pc),
+            pc,
+            h,
+        );
+        let (lo_mut, hi_mut) = upstream_mutated_approx_axis(
+            BoundaryType::UnboundedMax,
+            -10.0,
+            INFINITE_PARAMETER,
+            Some(pc),
+            pc,
+            h,
+        );
         assert_eq!(lo_dir.to_bits(), (pc - h).to_bits());
         assert_eq!(hi_dir.to_bits(), (pc + h).to_bits());
         assert_eq!(lo_dir.to_bits(), lo_mut.to_bits());
@@ -1304,14 +1503,33 @@ mod tests {
     #[test]
     fn wr4_mixed_boundary_types_and_negative_half_size() {
         // X: UnboundedMin [-inf, 2], Y: UnboundedMax [-50, +inf], Z: Unbounded [-inf, +inf].
-        let mixed = Extent3d::from_bounds(-INFINITE_PARAMETER, -50.0, -INFINITE_PARAMETER, 2.0, INFINITE_PARAMETER, INFINITE_PARAMETER);
+        let mixed = Extent3d::from_bounds(
+            -INFINITE_PARAMETER,
+            -50.0,
+            -INFINITE_PARAMETER,
+            2.0,
+            INFINITE_PARAMETER,
+            INFINITE_PARAMETER,
+        );
         let (a0, x0) = mixed.approximate_unbounded_expanded(None, 12.0);
-        assert_eq!(a0, Extent3d::from_bounds(-22.0, -50.0, -12.0, 2.0, -26.0, 12.0));
-        assert_eq!(x0, Some(Extent3d::from_bounds(-23.0, -50.0, -13.0, 2.0, -25.0, 13.0)));
+        assert_eq!(
+            a0,
+            Extent3d::from_bounds(-22.0, -50.0, -12.0, 2.0, -26.0, 12.0)
+        );
+        assert_eq!(
+            x0,
+            Some(Extent3d::from_bounds(-23.0, -50.0, -13.0, 2.0, -25.0, 13.0))
+        );
 
         let (a1, x1) = mixed.approximate_unbounded_expanded(Some(p(-20.0, 5.0, 3.0)), 12.0);
-        assert_eq!(a1, Extent3d::from_bounds(-32.0, -7.0, -9.0, -8.0, 17.0, 15.0));
-        assert_eq!(x1, Some(Extent3d::from_bounds(-33.0, -7.0, -10.0, -8.0, 18.0, 16.0)));
+        assert_eq!(
+            a1,
+            Extent3d::from_bounds(-32.0, -7.0, -9.0, -8.0, 17.0, 15.0)
+        );
+        assert_eq!(
+            x1,
+            Some(Extent3d::from_bounds(-33.0, -7.0, -10.0, -8.0, 18.0, 16.0))
+        );
 
         // Bounded extent is returned unchanged even when a center is supplied.
         let bounded = Extent3d::from_points(p(-2.0, 0.0, 1.0), p(3.0, 4.0, 5.0));
@@ -1356,7 +1574,9 @@ mod tests {
             f64::INFINITY,
             f64::NAN,
         ];
-        let centers: Vec<Option<f64>> = core::iter::once(None).chain(vals.into_iter().map(Some)).collect();
+        let centers: Vec<Option<f64>> = core::iter::once(None)
+            .chain(vals.into_iter().map(Some))
+            .collect();
 
         for v in vals {
             for &center in &centers {
@@ -1365,7 +1585,11 @@ mod tests {
                     for (ty, min, max) in [
                         (BoundaryType::UnboundedMax, v, INFINITE_PARAMETER),
                         (BoundaryType::UnboundedMin, -INFINITE_PARAMETER, v),
-                        (BoundaryType::Unbounded, -INFINITE_PARAMETER, INFINITE_PARAMETER),
+                        (
+                            BoundaryType::Unbounded,
+                            -INFINITE_PARAMETER,
+                            INFINITE_PARAMETER,
+                        ),
                         (BoundaryType::Bounded, v, 5.0),
                         (BoundaryType::Unknown, v, 5.0),
                     ] {
@@ -1385,6 +1609,16 @@ mod tests {
         let nan_ext = Extent3d::from_bounds(f64::NAN, 0.0, 0.0, INFINITE_PARAMETER, 1.0, 1.0);
         let (a_nan, x_nan) = nan_ext.approximate_unbounded_expanded(Some(p(2.0, 0.0, 0.0)), 5.0);
         assert_eq!(a_nan, Extent3d::from_bounds(-3.0, 0.0, 0.0, 7.0, 1.0, 1.0));
-        assert_eq!(x_nan, Some(Extent3d::from_bounds(-3.0, 0.0, 0.0, 7.0 + 5.0 / 12.0, 1.0, 1.0)));
+        assert_eq!(
+            x_nan,
+            Some(Extent3d::from_bounds(
+                -3.0,
+                0.0,
+                0.0,
+                7.0 + 5.0 / 12.0,
+                1.0,
+                1.0
+            ))
+        );
     }
 }

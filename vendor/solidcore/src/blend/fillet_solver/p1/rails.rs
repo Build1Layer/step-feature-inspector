@@ -11,7 +11,9 @@
 //! construction delegates to the ported fillet geometry builder; surface
 //! intersection calls the ported `blend::fillet_geom::p2::srf_srf_intersection`.
 //! No recursion.
-use crate::blend::fillet_geom::p1::{CliffHandle, FilStatus, FilletBrep, FilletEdgeType, FilletGeomId, FilletVertex};
+use crate::blend::fillet_geom::p1::{
+    CliffHandle, FilStatus, FilletBrep, FilletEdgeType, FilletGeomId, FilletVertex,
+};
 use crate::curve::curve::{p2::OwnerChange, Curve};
 use crate::error::{ignored, EntityRef, Result, SolidError};
 use crate::geom::{global_solver::SolverOperation, object::ObjectRef};
@@ -39,7 +41,13 @@ pub trait RailOwnership {
     ///
     /// # Errors
     /// Identity resolution or notification transport failures.
-    fn set_curve_owner(&mut self, _edge: EdgeId, curve: &mut Curve, owner: ObjectRef, brep: Option<ObjectRef>) -> Result<()> {
+    fn set_curve_owner(
+        &mut self,
+        _edge: EdgeId,
+        curve: &mut Curve,
+        owner: ObjectRef,
+        brep: Option<ObjectRef>,
+    ) -> Result<()> {
         let (_, notification) = curve.set_owner(Some(owner), brep);
         if let Some(notification) = notification {
             self.owner_changed(curve, notification)?;
@@ -68,11 +76,15 @@ impl<'a> RetainedRailOwnership<'a> {
         action: impl FnOnce(&mut Kernel, &mut FilletBrep, &mut RetainedRailOwnership<'_>) -> Result<T>,
     ) -> Result<T> {
         if let Some(serial) = pseudo.brep().notify_serial() {
-            if k.context.issued_brep_serial(pseudo.brep().notify_identity()) != Some(serial) {
+            if k.context
+                .issued_brep_serial(pseudo.brep().notify_identity())
+                != Some(serial)
+            {
                 return Err(invalid("rollover pseudo B-rep belongs to another context"));
             }
         } else {
-            k.context.brep_serial(pseudo.brep_mut().notify_identity_slot())?;
+            k.context
+                .brep_serial(pseudo.brep_mut().notify_identity_slot())?;
         }
         crate::geom::context::Context::with_notification_context(k, |k, context| {
             let mut ownership = RetainedRailOwnership::new(pseudo.brep(), attributes, context)?;
@@ -88,11 +100,17 @@ impl<'a> RetainedRailOwnership<'a> {
         attributes: &'a mut crate::geom::attribute::AttributeStore,
         context: &'a mut crate::geom::context::Context,
     ) -> Result<Self> {
-        let serial = pseudo.notify_serial().ok_or_else(|| invalid("pseudo B-rep has no kernel identity"))?;
+        let serial = pseudo
+            .notify_serial()
+            .ok_or_else(|| invalid("pseudo B-rep has no kernel identity"))?;
         if context.issued_brep_serial(pseudo.notify_identity()) != Some(serial) {
             return Err(invalid("rollover pseudo B-rep belongs to another context"));
         }
-        Ok(Self { serial, attributes, context })
+        Ok(Self {
+            serial,
+            attributes,
+            context,
+        })
     }
 }
 impl RailOwnership for RetainedRailOwnership<'_> {
@@ -119,12 +137,25 @@ impl RailOwnership for RetainedRailOwnership<'_> {
             change.old_owner,
         ))
     }
-    fn set_curve_owner(&mut self, _edge: EdgeId, curve: &mut Curve, owner: ObjectRef, _: Option<ObjectRef>) -> Result<()> {
+    fn set_curve_owner(
+        &mut self,
+        _edge: EdgeId,
+        curve: &mut Curve,
+        owner: ObjectRef,
+        _: Option<ObjectRef>,
+    ) -> Result<()> {
         let old_owner = curve.owner();
         if old_owner != Some(owner) && curve.dim() == 3 {
             // SmCurve::SetOwner notifies while GetOwner still returns the old owner
             // (SM_NO_GET_BREP is NULL in the pinned build).
-            self.owner_changed(curve, OwnerChange { new_owner: Some(owner), new_owner_brep: None, old_owner })?;
+            self.owner_changed(
+                curve,
+                OwnerChange {
+                    new_owner: Some(owner),
+                    new_owner_brep: None,
+                    old_owner,
+                },
+            )?;
         }
         curve.set_owner(Some(owner), None);
         if let Some(key) = curve.notify_key() {
@@ -147,10 +178,21 @@ pub(crate) struct SupportIntersection<'a> {
 }
 
 pub(crate) trait RailOps {
-    fn make_edge(&mut self, _k: &Kernel, fb: &mut FilletBrep, start: VertexId, end: VertexId) -> Result<EdgeId> {
+    fn make_edge(
+        &mut self,
+        _k: &Kernel,
+        fb: &mut FilletBrep,
+        start: VertexId,
+        end: VertexId,
+    ) -> Result<EdgeId> {
         fb.make_fillet_edge(Some(start), Some(end), None)
     }
-    fn surface_intersection(&mut self, k: &Kernel, fb: &mut FilletBrep, request: SupportIntersection<'_>) -> Result<Option<Curve>> {
+    fn surface_intersection(
+        &mut self,
+        k: &Kernel,
+        fb: &mut FilletBrep,
+        request: SupportIntersection<'_>,
+    ) -> Result<Option<Curve>> {
         let SupportIntersection {
             start,
             end,
@@ -173,7 +215,10 @@ pub(crate) trait RailOps {
             second,
             approx_tol,
             angle_tol,
-            crate::blend::fillet_geom::p2::SrfSrfOptions { skip_two_pnts_intersection: skip_two_points_intersection, ref_point: reference_point },
+            crate::blend::fillet_geom::p2::SrfSrfOptions {
+                skip_two_pnts_intersection: skip_two_points_intersection,
+                ref_point: reference_point,
+            },
         )
         .map(|curves| curves.curve_3d)
     }
@@ -202,7 +247,12 @@ pub(crate) fn split_rail_with_ops(
     rail: EdgeId,
     ops: &mut impl RailOps,
 ) -> Result<(VertexId, EdgeId)> {
-    Rails { k, fillets, ownership }.split_rail(geom, rail, ops)
+    Rails {
+        k,
+        fillets,
+        ownership,
+    }
+    .split_rail(geom, rail, ops)
 }
 /// Compute, trim and install a support curve between its adjacent fillet surfaces.
 ///
@@ -217,7 +267,16 @@ pub fn compute_support_edge(
     approx: f64,
     angle: f64,
 ) -> Result<()> {
-    compute_support_edge_with_ops(k, fillets, ownership, support, geom, approx, angle, &mut Missing)
+    compute_support_edge_with_ops(
+        k,
+        fillets,
+        ownership,
+        support,
+        geom,
+        approx,
+        angle,
+        &mut Missing,
+    )
 }
 pub(crate) fn compute_support_edge_with_ops(
     k: &Kernel,
@@ -229,7 +288,12 @@ pub(crate) fn compute_support_edge_with_ops(
     angle: f64,
     ops: &mut impl RailOps,
 ) -> Result<()> {
-    Rails { k, fillets, ownership }.support_edge(support, geom, approx, angle, ops)
+    Rails {
+        k,
+        fillets,
+        ownership,
+    }
+    .support_edge(support, geom, approx, angle, ops)
 }
 fn required<T>(value: Option<T>) -> Result<T> {
     value.ok_or_else(|| SolidError::null_pointer(OP))
@@ -254,7 +318,12 @@ impl Rails<'_> {
         self.ownership.set_curve_owner(edge, curve, owner, brep)
     }
 
-    fn split_rail(&mut self, geom: FilletGeomId, rail: EdgeId, ops: &mut impl RailOps) -> Result<(VertexId, EdgeId)> {
+    fn split_rail(
+        &mut self,
+        geom: FilletGeomId,
+        rail: EdgeId,
+        ops: &mut impl RailOps,
+    ) -> Result<(VertexId, EdgeId)> {
         let start = self.start(rail)?;
         let end = self.end(rail)?;
         let mut edgeuse = required(eu::primary_edgeuse(self.fillets.brep(), rail)?)?;
@@ -263,20 +332,37 @@ impl Rails<'_> {
             edgeuse = required(eu::mate(self.fillets.brep(), edgeuse)?)?;
             vu = required(self.fillets.brep().edgeuse(edgeuse)?.vertexuse)?;
         }
-        if start == end && self.fillets.brep().edgeuse(edgeuse)?.orientation != crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite {
+        if start == end
+            && self.fillets.brep().edgeuse(edgeuse)?.orientation
+                != crate::nurbs::b_spline_surface_n_lib::p2::OrientType::Opposite
+        {
             edgeuse = required(eu::mate(self.fillets.brep(), edgeuse)?)?;
             vu = required(self.fillets.brep().edgeuse(edgeuse)?.vertexuse)?;
         }
-        self.fillets.set_edgeuse_uv_curve(edgeuse, None, true, true)?;
-        self.fillets.brep_mut().vertex_mut(end)?.vertexuses.retain(|v| *v != vu);
+        self.fillets
+            .set_edgeuse_uv_curve(edgeuse, None, true, true)?;
+        self.fillets
+            .brep_mut()
+            .vertex_mut(end)?
+            .vertexuses
+            .retain(|v| *v != vu);
         // SmVertex() starts at the origin with tolerance 0, independent of
         // the system zone tolerance used by Brep::add_vertex's convenience API.
-        let vertex = self.fillets.brep_mut().add_vertex_record(Vertex::default())?;
-        self.fillets.insert_fillet_vertex(vertex, FilletVertex::new(self.k, None));
-        self.fillets.brep_mut().vertex_mut(vertex)?.vertexuses.push(vu);
+        let vertex = self
+            .fillets
+            .brep_mut()
+            .add_vertex_record(Vertex::default())?;
+        self.fillets
+            .insert_fillet_vertex(vertex, FilletVertex::new(self.k, None));
+        self.fillets
+            .brep_mut()
+            .vertex_mut(vertex)?
+            .vertexuses
+            .push(vu);
         self.fillets.brep_mut().vertexuse_mut(vu)?.vertex = Some(vertex);
         let (new_start, new_end) = edge::start_end_vertices(self.fillets.brep(), rail)?;
-        self.fillets.brep_mut().edge_mut(rail)?.vertices = [required(new_start)?, required(new_end)?];
+        self.fillets.brep_mut().edge_mut(rail)?.vertices =
+            [required(new_start)?, required(new_end)?];
         let new_rail = ops.make_edge(self.k, self.fillets, vertex, end)?;
         let original_face = self.fillets.fillet_edge(rail)?.original_face();
         let record = self.fillets.fillet_edge_mut(new_rail)?;
@@ -295,7 +381,14 @@ impl Rails<'_> {
         Ok((vertex, new_rail))
     }
 
-    fn support_edge(&mut self, support: EdgeId, geom: FilletGeomId, approx: f64, angle: f64, ops: &mut impl RailOps) -> Result<()> {
+    fn support_edge(
+        &mut self,
+        support: EdgeId,
+        geom: FilletGeomId,
+        approx: f64,
+        angle: f64,
+        ops: &mut impl RailOps,
+    ) -> Result<()> {
         let start = self.start(support)?;
         if !self.fillets.fillet_vertex(start)?.is_processed() {
             return Err(SolidError::sm_err(OP));
@@ -326,7 +419,9 @@ impl Rails<'_> {
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Ok(Some(curve)) => curve,
             _ => {
-                self.fillets.fillet_edge_mut(support)?.set_status(FilStatus::SurfIntFailure);
+                self.fillets
+                    .fillet_edge_mut(support)?
+                    .set_status(FilStatus::SurfIntFailure);
                 return Err(SolidError::sm_err(OP));
             }
         };
@@ -341,16 +436,39 @@ impl Rails<'_> {
             approx,
         )?;
         let sol = solutions.get(0).ok_or_else(|| SolidError::sm_err(OP))?;
-        let t = sol.start.parameters.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let t = sol
+            .start
+            .parameters
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let end_point = curve.evaluate_point(self.k, t)?;
         let end = self.end(support)?;
         self.fillets.brep_mut().vertex_mut(end)?.point = end_point;
-        self.fillets.fillet_vertex_mut(end)?.set_status(FilStatus::Processed);
-        let drop1 = curve.drop_point(self.k, &interval, start_point, None, approx, None, SolverOperation::Minimize)?;
+        self.fillets
+            .fillet_vertex_mut(end)?
+            .set_status(FilStatus::Processed);
+        let drop1 = curve.drop_point(
+            self.k,
+            &interval,
+            start_point,
+            None,
+            approx,
+            None,
+            SolverOperation::Minimize,
+        )?;
         if !drop1.success {
             return Err(SolidError::sm_err(OP));
         }
-        let drop2 = curve.drop_point(self.k, &interval, end_point, None, approx, None, SolverOperation::Minimize)?;
+        let drop2 = curve.drop_point(
+            self.k,
+            &interval,
+            end_point,
+            None,
+            approx,
+            None,
+            SolverOperation::Minimize,
+        )?;
         if !drop2.success {
             return Err(SolidError::sm_err(OP));
         }
@@ -360,7 +478,11 @@ impl Rails<'_> {
         } else {
             ignored(interval.set_min_max(drop1.parameter, drop2.parameter))?;
         }
-        curve.trim(self.k, &mut interval, crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify)?;
+        curve.trim(
+            self.k,
+            &mut interval,
+            crate::nurbs::b_spline_curve_n_lib::TrimMode::Notify,
+        )?;
         if reverse {
             curve.reverse_parameterization(self.k, &interval)?;
         }
@@ -420,18 +542,32 @@ mod rollover_notification_tests {
 
     fn rail(k: &mut Kernel) -> (FilletBrep, FilletGeomId, EdgeId, ObjectRef) {
         let mut fb = FilletBrep::new();
-        k.context.brep_serial(fb.brep_mut().notify_identity_slot()).unwrap();
+        k.context
+            .brep_serial(fb.brep_mut().notify_identity_slot())
+            .unwrap();
         let vertices = [Vec3::ZERO, Vec3::X].map(|point| {
             let v = fb.brep_mut().add_vertex(point).unwrap();
             fb.insert_fillet_vertex(v, FilletVertex::new(k, None));
             v
         });
-        let edge = fb.make_fillet_edge(Some(vertices[0]), Some(vertices[1]), None).unwrap();
+        let edge = fb
+            .make_fillet_edge(Some(vertices[0]), Some(vertices[1]), None)
+            .unwrap();
         let serial = fb.brep().notify_serial().unwrap();
         let owner = crate::topology::brep::p3::topology_ref(serial, EntityRef::Edge(edge));
-        let mut curve = Curve::from(crate::curve::line::Line::from_points(Vec3::ZERO, Vec3::X, 3));
+        let mut curve = Curve::from(crate::curve::line::Line::from_points(
+            Vec3::ZERO,
+            Vec3::X,
+            3,
+        ));
         curve.set_owner(Some(owner), None);
-        let original = ObjectRef { type_code: curve.type_code(), key: k.context.geometry_key(curve.notify_identity_slot()).unwrap() };
+        let original = ObjectRef {
+            type_code: curve.type_code(),
+            key: k
+                .context
+                .geometry_key(curve.notify_identity_slot())
+                .unwrap(),
+        };
         fb.brep_mut().edge_mut(edge).unwrap().curve = Some(curve);
         fb.brep_mut().edge_mut(edge).unwrap().tolerance = 0.125;
         let geom = fb.add_geom(FilletGeom::new(k, None, FilletGeomType::Default).unwrap());
@@ -445,31 +581,58 @@ mod rollover_notification_tests {
         let mut pseudo = FilletBrep::new();
         assert_eq!(pseudo.brep().notify_serial(), None);
         let mut attributes = AttributeStore::default();
-        let result: Result<()> = RetainedRailOwnership::with_context(&mut k, &mut pseudo, &mut attributes, |k, pseudo, ownership| {
-            assert!(k.context.doing_boolean());
-            assert!(ownership.context.doing_boolean());
-            pseudo.brep_mut().add_vertex(Vec3::X)?;
-            Err(SolidError::invalid_input("scope control", "after actual write"))
-        });
+        let result: Result<()> = RetainedRailOwnership::with_context(
+            &mut k,
+            &mut pseudo,
+            &mut attributes,
+            |k, pseudo, ownership| {
+                assert!(k.context.doing_boolean());
+                assert!(ownership.context.doing_boolean());
+                pseudo.brep_mut().add_vertex(Vec3::X)?;
+                Err(SolidError::invalid_input(
+                    "scope control",
+                    "after actual write",
+                ))
+            },
+        );
         assert!(result.is_err());
         assert_eq!(pseudo.brep().vertices().len(), 1);
         let serial = pseudo.brep().notify_serial().unwrap();
-        assert_eq!(k.context.issued_brep_serial(pseudo.brep().notify_identity()), Some(serial));
+        assert_eq!(
+            k.context
+                .issued_brep_serial(pseudo.brep().notify_identity()),
+            Some(serial)
+        );
         assert!(k.context.doing_boolean());
         let mut foreign = Kernel::default();
         let mut foreign_body = FilletBrep::new();
-        RetainedRailOwnership::with_context(&mut foreign, &mut foreign_body, &mut attributes, |_, _, _| Ok(())).unwrap();
+        RetainedRailOwnership::with_context(
+            &mut foreign,
+            &mut foreign_body,
+            &mut attributes,
+            |_, _, _| Ok(()),
+        )
+        .unwrap();
         assert_eq!(foreign_body.brep().notify_serial(), Some(serial));
         let mut entered = false;
-        assert!(RetainedRailOwnership::with_context(&mut foreign, &mut pseudo, &mut attributes, |_, _, _| {
-            entered = true;
-            Ok(())
-        })
+        assert!(RetainedRailOwnership::with_context(
+            &mut foreign,
+            &mut pseudo,
+            &mut attributes,
+            |_, _, _| {
+                entered = true;
+                Ok(())
+            }
+        )
         .is_err());
         assert!(!entered);
         assert_eq!(pseudo.brep().notify_serial(), Some(serial));
         assert_eq!(pseudo.brep().vertices().len(), 1);
-        assert_eq!(k.context.issued_brep_serial(pseudo.brep().notify_identity()), Some(serial));
+        assert_eq!(
+            k.context
+                .issued_brep_serial(pseudo.brep().notify_identity()),
+            Some(serial)
+        );
     }
 
     #[test]
@@ -478,7 +641,11 @@ mod rollover_notification_tests {
         let (mut fb, geom, old_edge, original) = rail(&mut k);
         let events = Arc::new(Mutex::new(Vec::new()));
         for system in [false, true] {
-            let callback = Some(Box::new(Callback { system, events: events.clone(), owners: BTreeMap::new() }) as Box<dyn NotifyCallback>);
+            let callback = Some(Box::new(Callback {
+                system,
+                events: events.clone(),
+                owners: BTreeMap::new(),
+            }) as Box<dyn NotifyCallback>);
             if system {
                 k.context.set_sys_notify_callback(callback);
             } else {
@@ -487,22 +654,39 @@ mod rollover_notification_tests {
         }
         let mut attributes = AttributeStore::default();
         let (_, new_edge) = NotifyContext::with_notification_context(&mut k, |k, context| {
-            let mut ownership = RetainedRailOwnership::new(fb.brep(), &mut attributes, context).unwrap();
+            let mut ownership =
+                RetainedRailOwnership::new(fb.brep(), &mut attributes, context).unwrap();
             split_rail(k, &mut fb, &mut ownership, geom, old_edge)
         })
         .unwrap()
         .unwrap();
         let installed = fb.brep().edge(new_edge).unwrap().curve.as_ref().unwrap();
-        let actual = ObjectRef { type_code: installed.type_code(), key: installed.notify_key().unwrap() };
+        let actual = ObjectRef {
+            type_code: installed.type_code(),
+            key: installed.notify_key().unwrap(),
+        };
         assert_ne!(actual, original);
-        let owner = crate::topology::brep::p3::topology_ref(fb.brep().notify_serial().unwrap(), EntityRef::Edge(new_edge));
+        let owner = crate::topology::brep::p3::topology_ref(
+            fb.brep().notify_serial().unwrap(),
+            EntityRef::Edge(new_edge),
+        );
         // Virtual Curve::copy constructs a fresh, unowned wrapper.
         let old_owner = None;
         assert_eq!(
             *events.lock().unwrap(),
             vec![
-                Event { system: false, caller: actual, data: [Some(owner), None, old_owner], observed_owner: old_owner },
-                Event { system: true, caller: actual, data: [Some(owner), None, old_owner], observed_owner: old_owner },
+                Event {
+                    system: false,
+                    caller: actual,
+                    data: [Some(owner), None, old_owner],
+                    observed_owner: old_owner
+                },
+                Event {
+                    system: true,
+                    caller: actual,
+                    data: [Some(owner), None, old_owner],
+                    observed_owner: old_owner
+                },
             ]
         );
         assert_eq!(installed.owner(), Some(owner));
@@ -512,14 +696,16 @@ mod rollover_notification_tests {
     }
 
     #[test]
-    fn rollover_identity_refusal_retains_installed_copy_and_prior_topology_without_late_tolerance() {
+    fn rollover_identity_refusal_retains_installed_copy_and_prior_topology_without_late_tolerance()
+    {
         let mut k = Kernel::default();
         let (mut fb, geom, old_edge, _) = rail(&mut k);
         let old_vertices = fb.brep().vertices().len();
         let old_edges = fb.edge_list().len();
         let mut attributes = AttributeStore::default();
         let error = NotifyContext::with_notification_context(&mut k, |k, context| {
-            let mut ownership = RetainedRailOwnership::new(fb.brep(), &mut attributes, context).unwrap();
+            let mut ownership =
+                RetainedRailOwnership::new(fb.brep(), &mut attributes, context).unwrap();
             // A real active identity lease refuses issuance at the actual install.
             let lease = ownership.context.lend_notify().unwrap();
             let result = split_rail(k, &mut fb, &mut ownership, geom, old_edge);
@@ -544,10 +730,15 @@ mod rollover_notification_tests {
         let (fb, _, _, _) = rail(&mut k);
         let mut foreign = Kernel::default();
         let mut other = Brep::new();
-        foreign.context.brep_serial(other.notify_identity_slot()).unwrap();
+        foreign
+            .context
+            .brep_serial(other.notify_identity_slot())
+            .unwrap();
         assert_eq!(fb.brep().notify_serial(), other.notify_serial());
         let mut attributes = AttributeStore::default();
-        assert!(RetainedRailOwnership::new(fb.brep(), &mut attributes, &mut foreign.context).is_err());
+        assert!(
+            RetainedRailOwnership::new(fb.brep(), &mut attributes, &mut foreign.context).is_err()
+        );
         assert!(attributes.attributes(ObjectKey(0)).is_empty());
     }
 }

@@ -284,7 +284,12 @@ impl PolyVertAuxData {
     /// `SmPolyVertAuxData()`: no users, index unset, zero normal and UV.
     #[must_use]
     pub const fn new() -> Self {
-        Self { num_users: 0, index_value: UNDEF_ULONG, normal: Vec3::ZERO, uv: Vec2::new(0.0, 0.0) }
+        Self {
+            num_users: 0,
+            index_value: UNDEF_ULONG,
+            normal: Vec3::ZERO,
+            uv: Vec2::new(0.0, 0.0),
+        }
     }
 
     /// `GetNumUsers`.
@@ -607,27 +612,43 @@ pub fn is_uniform_positive_scale(scale: Vec3) -> bool {
 /// `sm_ReportInvalidTransformInput`: `SM_ERR_INVALID_INPUT` carrying `message`.
 #[must_use]
 pub const fn report_invalid_transform_input(message: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation: "query::poly::report_invalid_transform_input", reason: message }
+    SolidError::InvalidInput {
+        operation: "query::poly::report_invalid_transform_input",
+        reason: message,
+    }
 }
 
 const fn dead(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "poly object id is unknown or deleted" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "poly object id is unknown or deleted",
+    }
 }
 
 const fn nested_composite(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "a composite poly face cannot be a member of a composite poly face" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "a composite poly face cannot be a member of a composite poly face",
+    }
 }
 
 fn slot<'a, T>(v: &'a [Option<T>], i: u32, op: &'static str) -> Result<&'a T> {
-    v.get(i as usize).and_then(Option::as_ref).ok_or_else(|| dead(op))
+    v.get(i as usize)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| dead(op))
 }
 
 fn slot_mut<'a, T>(v: &'a mut [Option<T>], i: u32, op: &'static str) -> Result<&'a mut T> {
-    v.get_mut(i as usize).and_then(Option::as_mut).ok_or_else(|| dead(op))
+    v.get_mut(i as usize)
+        .and_then(Option::as_mut)
+        .ok_or_else(|| dead(op))
 }
 
 fn push_slot<T>(v: &mut Vec<Option<T>>, item: T, op: &'static str) -> Result<u32> {
-    let i = u32::try_from(v.len()).map_err(|_| SolidError::InvalidInput { operation: op, reason: "too many poly objects" })?;
+    let i = u32::try_from(v.len()).map_err(|_| SolidError::InvalidInput {
+        operation: op,
+        reason: "too many poly objects",
+    })?;
     v.push(Some(item));
     Ok(i)
 }
@@ -670,14 +691,22 @@ fn poly_adjust_delta(delta: i64, v: Point3, next: Point3, t: Point3) -> i64 {
 
 /// `sm_TransformPolyNormal`: maps a surface normal through the optional diagonal scale
 /// (by its cofactor, so winding is kept) and the rigid motion, then unitizes it.
-fn transform_poly_normal(rotate_n_move: &Axis2Placement, scale: Option<Vec3>, normal: &mut Vec3) -> Result<()> {
+fn transform_poly_normal(
+    rotate_n_move: &Axis2Placement,
+    scale: Option<Vec3>,
+    normal: &mut Vec3,
+) -> Result<()> {
     if let Some(s) = scale {
         // Polygon winding is unchanged by Transform, so normals follow the cofactor of
         // the scale (bounded common multiple of it for a nonsingular scale).
         let zero_scales = u32::from(s.x == 0.0) + u32::from(s.y == 0.0) + u32::from(s.z == 0.0);
         if zero_scales == 0 {
             let min_abs_scale = s.min_dimension();
-            let parity = if (s.x < 0.0) ^ (s.y < 0.0) ^ (s.z < 0.0) { -1.0 } else { 1.0 };
+            let parity = if (s.x < 0.0) ^ (s.y < 0.0) ^ (s.z < 0.0) {
+                -1.0
+            } else {
+                1.0
+            };
             *normal = Vec3::new(
                 normal.x * (parity * (min_abs_scale / s.x)),
                 normal.y * (parity * (min_abs_scale / s.y)),
@@ -781,8 +810,14 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] when the arena is full.
     pub fn add_region(&mut self) -> Result<PolyRegionId> {
-        let id =
-            PolyRegionId(push_slot(&mut self.region_slots, PolyRegion { listed: true, shells: Vec::new() }, "query::poly::PolyBrep::add_region")?);
+        let id = PolyRegionId(push_slot(
+            &mut self.region_slots,
+            PolyRegion {
+                listed: true,
+                shells: Vec::new(),
+            },
+            "query::poly::PolyBrep::add_region",
+        )?);
         self.regions.push(id);
         Ok(id)
     }
@@ -795,8 +830,17 @@ impl PolyBrep {
     pub fn add_shell(&mut self, region: PolyRegionId) -> Result<PolyShellId> {
         const OP: &str = "query::poly::PolyBrep::add_shell";
         slot(&self.region_slots, region.0, OP)?;
-        let id = PolyShellId(push_slot(&mut self.shell_slots, PolyShell { region: Some(region), faces: Vec::new() }, OP)?);
-        slot_mut(&mut self.region_slots, region.0, OP)?.shells.push(id);
+        let id = PolyShellId(push_slot(
+            &mut self.shell_slots,
+            PolyShell {
+                region: Some(region),
+                faces: Vec::new(),
+            },
+            OP,
+        )?);
+        slot_mut(&mut self.region_slots, region.0, OP)?
+            .shells
+            .push(id);
         Ok(id)
     }
 
@@ -807,7 +851,13 @@ impl PolyBrep {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] for an unknown shell.
-    pub fn add_face(&mut self, k: &Kernel, shell: PolyShellId, zone_tol: f64, normal: Option<Vec3>) -> Result<PolyFaceId> {
+    pub fn add_face(
+        &mut self,
+        k: &Kernel,
+        shell: PolyShellId,
+        zone_tol: f64,
+        normal: Option<Vec3>,
+    ) -> Result<PolyFaceId> {
         const OP: &str = "query::poly::PolyBrep::add_face";
         slot(&self.shell_slots, shell.0, OP)?;
         let mut face = Self::blank_face(tol::zone_tol3d(k, zone_tol));
@@ -1082,8 +1132,17 @@ impl PolyBrep {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] for an unknown loop.
-    pub fn set_last_end_poly_vertex(&mut self, lp: PolyLoopId, vertex: Option<PolyVertexId>) -> Result<()> {
-        slot_mut(&mut self.loop_slots, lp.0, "query::poly::PolyBrep::set_last_end_poly_vertex")?.last_end_vertex = vertex;
+    pub fn set_last_end_poly_vertex(
+        &mut self,
+        lp: PolyLoopId,
+        vertex: Option<PolyVertexId>,
+    ) -> Result<()> {
+        slot_mut(
+            &mut self.loop_slots,
+            lp.0,
+            "query::poly::PolyBrep::set_last_end_poly_vertex",
+        )?
+        .last_end_vertex = vertex;
         Ok(())
     }
 
@@ -1115,7 +1174,11 @@ impl PolyBrep {
         let mut a = PolyVertAuxData::new();
         a.normal = normal;
         a.uv = uv;
-        Ok(PolyAuxId(push_slot(&mut self.aux_slots, a, "query::poly::PolyBrep::add_aux_data")?))
+        Ok(PolyAuxId(push_slot(
+            &mut self.aux_slots,
+            a,
+            "query::poly::PolyBrep::add_aux_data",
+        )?))
     }
 
     /// `SmPolyEdge::SetAuxData`: adds a user to the new data and removes one from the
@@ -1150,7 +1213,13 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown vertex.
     pub fn vertex_add_face_normal(&mut self, vertex: PolyVertexId, normal: Vec3) -> Result<()> {
-        slot_mut(&mut self.vertex_slots, vertex.0, "query::poly::PolyBrep::vertex_add_face_normal")?.normals.push(normal);
+        slot_mut(
+            &mut self.vertex_slots,
+            vertex.0,
+            "query::poly::PolyBrep::vertex_add_face_normal",
+        )?
+        .normals
+        .push(normal);
         Ok(())
     }
 
@@ -1188,12 +1257,20 @@ impl PolyBrep {
     /// [`SolidError::InvalidInput`] for unknown ids, a `cpoly` that is not composite or
     /// a composite `face` (nested composites would make the composite queries recurse
     /// without bound; WR-82).
-    pub fn cpoly_add_poly_face(&mut self, cpoly: PolyFaceId, face: PolyFaceId, allow_duplicates: bool) -> Result<()> {
+    pub fn cpoly_add_poly_face(
+        &mut self,
+        cpoly: PolyFaceId,
+        face: PolyFaceId,
+        allow_duplicates: bool,
+    ) -> Result<()> {
         const OP: &str = "query::poly::PolyBrep::cpoly_add_poly_face";
         if slot(&self.face_slots, face.0, OP)?.composite.is_some() {
             return Err(nested_composite(OP));
         }
-        let members = slot_mut(&mut self.face_slots, cpoly.0, OP)?.composite.as_mut().ok_or(dead(OP))?;
+        let members = slot_mut(&mut self.face_slots, cpoly.0, OP)?
+            .composite
+            .as_mut()
+            .ok_or(dead(OP))?;
         if allow_duplicates || !members.contains(&face) {
             members.push(face);
         }
@@ -1206,8 +1283,17 @@ impl PolyBrep {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] for an unknown edge.
-    pub fn edge_set_original_edgeuse(&mut self, edge: PolyEdgeId, edgeuse: Option<ObjectKey>) -> Result<()> {
-        slot_mut(&mut self.edge_slots, edge.0, "query::poly::PolyBrep::edge_set_original_edgeuse")?.original_edgeuse = edgeuse;
+    pub fn edge_set_original_edgeuse(
+        &mut self,
+        edge: PolyEdgeId,
+        edgeuse: Option<ObjectKey>,
+    ) -> Result<()> {
+        slot_mut(
+            &mut self.edge_slots,
+            edge.0,
+            "query::poly::PolyBrep::edge_set_original_edgeuse",
+        )?
+        .original_edgeuse = edgeuse;
         Ok(())
     }
 
@@ -1216,8 +1302,17 @@ impl PolyBrep {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] for an unknown vertex.
-    pub fn vertex_set_original_vertex(&mut self, vertex: PolyVertexId, original: Option<ObjectKey>) -> Result<()> {
-        slot_mut(&mut self.vertex_slots, vertex.0, "query::poly::PolyBrep::vertex_set_original_vertex")?.original_vertex = original;
+    pub fn vertex_set_original_vertex(
+        &mut self,
+        vertex: PolyVertexId,
+        original: Option<ObjectKey>,
+    ) -> Result<()> {
+        slot_mut(
+            &mut self.vertex_slots,
+            vertex.0,
+            "query::poly::PolyBrep::vertex_set_original_vertex",
+        )?
+        .original_vertex = original;
         Ok(())
     }
 
@@ -1245,7 +1340,9 @@ impl PolyBrep {
     }
 
     fn edge_vertex(&self, e: PolyEdgeId, op: &'static str) -> Result<PolyVertexId> {
-        self.edge(e)?.vertex.ok_or_else(|| SolidError::null_pointer(op))
+        self.edge(e)?
+            .vertex
+            .ok_or_else(|| SolidError::null_pointer(op))
     }
 
     /// The poly vertex record `v`.
@@ -1281,7 +1378,11 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted aux data.
     pub fn aux_data_mut(&mut self, a: PolyAuxId) -> Result<&mut PolyVertAuxData> {
-        slot_mut(&mut self.aux_slots, a.0, "query::poly::PolyBrep::aux_data_mut")
+        slot_mut(
+            &mut self.aux_slots,
+            a.0,
+            "query::poly::PolyBrep::aux_data_mut",
+        )
     }
 
     /// True while slot `e` holds an edge.
@@ -1340,7 +1441,11 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted aux data.
     pub fn aux_remove_user(&mut self, a: PolyAuxId) -> Result<Option<PolyAuxId>> {
-        let d = slot_mut(&mut self.aux_slots, a.0, "query::poly::PolyBrep::aux_remove_user")?;
+        let d = slot_mut(
+            &mut self.aux_slots,
+            a.0,
+            "query::poly::PolyBrep::aux_remove_user",
+        )?;
         d.num_users = d.num_users.wrapping_sub(1);
         self.aux_delete_if_no_users(a)
     }
@@ -1352,7 +1457,11 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted aux data.
     pub fn aux_delete_if_no_users(&mut self, a: PolyAuxId) -> Result<Option<PolyAuxId>> {
-        let d = slot(&self.aux_slots, a.0, "query::poly::PolyBrep::aux_delete_if_no_users")?;
+        let d = slot(
+            &self.aux_slots,
+            a.0,
+            "query::poly::PolyBrep::aux_delete_if_no_users",
+        )?;
         if d.num_users == 0 {
             if let Some(s) = self.aux_slots.get_mut(a.0 as usize) {
                 *s = None;
@@ -1406,7 +1515,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted vertex.
     pub fn vertex_normals_mut(&mut self, v: PolyVertexId) -> Result<&mut Vec<Vec3>> {
-        Ok(&mut slot_mut(&mut self.vertex_slots, v.0, "query::poly::PolyBrep::vertex_normals_mut")?.normals)
+        Ok(&mut slot_mut(
+            &mut self.vertex_slots,
+            v.0,
+            "query::poly::PolyBrep::vertex_normals_mut",
+        )?
+        .normals)
     }
 
     /// `SmPolyVertex::Is2dOrZero`: the point's z is `NL_NOZ` or `0.0`.
@@ -1427,8 +1541,17 @@ impl PolyBrep {
     /// # Errors
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted vertex.
-    pub fn vertex_set_tolerance(&mut self, v: PolyVertexId, zone_tol: f64, _update_only_if_larger: bool) -> Result<()> {
-        let x = slot_mut(&mut self.vertex_slots, v.0, "query::poly::PolyBrep::vertex_set_tolerance")?;
+    pub fn vertex_set_tolerance(
+        &mut self,
+        v: PolyVertexId,
+        zone_tol: f64,
+        _update_only_if_larger: bool,
+    ) -> Result<()> {
+        let x = slot_mut(
+            &mut self.vertex_slots,
+            v.0,
+            "query::poly::PolyBrep::vertex_set_tolerance",
+        )?;
         // both branches store (cbi is defined); the large one also signals SE(SM_ERR)
         x.tolerance = zone_tol;
         Ok(())
@@ -1577,7 +1700,10 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for unknown ids or a broken ring.
     pub fn vertex_starting_poly_edges(&self, v: PolyVertexId) -> Result<Vec<PolyEdgeId>> {
-        self.ring_at_v(self.vertex(v)?.edge_list, "query::poly::PolyBrep::vertex_starting_poly_edges")
+        self.ring_at_v(
+            self.vertex(v)?.edge_list,
+            "query::poly::PolyBrep::vertex_starting_poly_edges",
+        )
     }
 
     /// `SmPolyVertex::GetPolyEdges`: for each edge starting here, the edge and (when
@@ -1626,7 +1752,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted edge.
     pub fn edge_set_tolerance(&mut self, e: PolyEdgeId, zone_tol: f64) -> Result<()> {
-        slot_mut(&mut self.edge_slots, e.0, "query::poly::PolyBrep::edge_set_tolerance")?.tolerance = zone_tol;
+        slot_mut(
+            &mut self.edge_slots,
+            e.0,
+            "query::poly::PolyBrep::edge_set_tolerance",
+        )?
+        .tolerance = zone_tol;
         Ok(())
     }
 
@@ -1739,7 +1870,11 @@ impl PolyBrep {
     pub fn edge_ok_back_ptrs(&self, e: PolyEdgeId) -> Result<bool> {
         // GetPolyBrep: loop -> face -> shell; a deleted face is in no shell
         let in_shell = match self.edge_poly_face(e)? {
-            Some(f) => self.face_slots.get(f.0 as usize).and_then(Option::as_ref).is_some_and(|x| x.shell.is_some()),
+            Some(f) => self
+                .face_slots
+                .get(f.0 as usize)
+                .and_then(Option::as_ref)
+                .is_some_and(|x| x.shell.is_some()),
             None => false,
         };
         Ok(in_shell && self.ok_back_ptrs)
@@ -1781,7 +1916,11 @@ impl PolyBrep {
     /// `SM_ERR_NULL_POINTER` without an end vertex; those of
     /// [`PolyBrep::edge_end_poly_vertex`].
     pub fn edge_end_point(&self, e: PolyEdgeId) -> Result<Point3> {
-        let v = self.edge_end_poly_vertex(e)?.ok_or(SolidError::null_pointer("query::poly::PolyBrep::edge_end_point"))?;
+        let v = self
+            .edge_end_poly_vertex(e)?
+            .ok_or(SolidError::null_pointer(
+                "query::poly::PolyBrep::edge_end_point",
+            ))?;
         Ok(self.vertex(v)?.point)
     }
 
@@ -1806,7 +1945,10 @@ impl PolyBrep {
         if let Some(v) = x.vertex {
             // the status is ignored upstream
             if let Err(err) = self.vertex_remove_poly_edge(v, e) {
-                if matches!(err, SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }) {
+                if matches!(
+                    err,
+                    SolidError::InvalidInput { .. } | SolidError::PortInvariant { .. }
+                ) {
                     return Err(err);
                 }
             }
@@ -1831,7 +1973,9 @@ impl PolyBrep {
     pub fn edge_bounding_box(&self, e: PolyEdgeId) -> Result<Extent3d> {
         const OP: &str = "query::poly::PolyBrep::edge_bounding_box";
         let s = self.edge_vertex(e, OP)?;
-        let end = self.edge_end_poly_vertex(e)?.ok_or(SolidError::null_pointer(OP))?;
+        let end = self
+            .edge_end_poly_vertex(e)?
+            .ok_or(SolidError::null_pointer(OP))?;
         let b = self.vertex_bounding_box(s)?;
         let bv = self.vertex_bounding_box(end)?;
         Ok(b.union(&bv))
@@ -1863,7 +2007,12 @@ impl PolyBrep {
     /// [`SolidError::Unported`] (`topology.face_p2`, `SmFace::GetSurface`) when the
     /// face has an original face and the back pointers are valid (then upstream maps
     /// UV points through the surface); those of the edge queries.
-    pub fn edge_is_degenerate(&self, k: &Kernel, e: PolyEdgeId, xsect_tol: Option<f64>) -> Result<bool> {
+    pub fn edge_is_degenerate(
+        &self,
+        k: &Kernel,
+        e: PolyEdgeId,
+        xsect_tol: Option<f64>,
+    ) -> Result<bool> {
         self.edge_is_degenerate_with_owner(k, e, xsect_tol, |_| None)
     }
 
@@ -1889,11 +2038,15 @@ impl PolyBrep {
     ) -> Result<bool> {
         let face = self.edge_poly_face(e)?;
         // a deleted face has cleared its back pointer
-        let orig_face = face.and_then(|f| self.face_slots.get(f.0 as usize).and_then(Option::as_ref)).and_then(|x| x.original_face);
+        let orig_face = face
+            .and_then(|f| self.face_slots.get(f.0 as usize).and_then(Option::as_ref))
+            .and_then(|x| x.original_face);
         let surface = match orig_face {
             Some(key) if self.edge_ok_back_ptrs(e)? => {
                 // DISPATCH GAP: an opaque key alone cannot identify an owning B-rep.
-                let (brep, face) = resolve(key).ok_or_else(|| SolidError::unported("SmFace::GetSurface", "topology.face_p2"))?;
+                let (brep, face) = resolve(key).ok_or_else(|| {
+                    SolidError::unported("SmFace::GetSurface", "topology.face_p2")
+                })?;
                 crate::topology::face::p2::surface(brep, face)?
             }
             _ => None,
@@ -1930,8 +2083,12 @@ impl PolyBrep {
         let start_uv = Vec2::new(start.x, start.y);
         let end_uv = Vec2::new(end.x, end.y);
         let mut mid = (start + end) / 2.0;
-        let (mut su, mut sv, mut eu, mut ev) =
-            (ExtentPointType::Unknown, ExtentPointType::Unknown, ExtentPointType::Unknown, ExtentPointType::Unknown);
+        let (mut su, mut sv, mut eu, mut ev) = (
+            ExtentPointType::Unknown,
+            ExtentPointType::Unknown,
+            ExtentPointType::Unknown,
+            ExtentPointType::Unknown,
+        );
         let mut check_pole = false;
 
         // Match SmPolyEdge::IsDegenerate's imperfect UV/XYZ test, not a new one.
@@ -1941,8 +2098,10 @@ impl PolyBrep {
                 (su, sv) = domain.classify_point(start_uv, EFF_ZERO_PARAM, None);
                 (eu, ev) = domain.classify_point(end_uv, EFF_ZERO_PARAM, None);
                 if su != ExtentPointType::Outside && sv != ExtentPointType::Outside {
-                    check_pole = (su == eu && matches!(su, ExtentPointType::Start | ExtentPointType::End))
-                        || (sv == ev && matches!(sv, ExtentPointType::Start | ExtentPointType::End));
+                    check_pole = (su == eu
+                        && matches!(su, ExtentPointType::Start | ExtentPointType::End))
+                        || (sv == ev
+                            && matches!(sv, ExtentPointType::Start | ExtentPointType::End));
                 }
                 start = surface.evaluate_point(k, start_uv)?;
                 end = surface.evaluate_point(k, end_uv)?;
@@ -1956,9 +2115,12 @@ impl PolyBrep {
         let mut degenerate = start.closer_than(xsect, end);
         if degenerate && self.edge_is_2d_or_zero(e)? {
             if let Some(surface) = surface {
-                let opposite =
-                    |a, b| (a == ExtentPointType::Start && b == ExtentPointType::End) || (a == ExtentPointType::End && b == ExtentPointType::Start);
-                let mut check_seam = opposite(su, eu) && (start_uv.y - end_uv.y).abs() < EFF_ZERO_PARAM;
+                let opposite = |a, b| {
+                    (a == ExtentPointType::Start && b == ExtentPointType::End)
+                        || (a == ExtentPointType::End && b == ExtentPointType::Start)
+                };
+                let mut check_seam =
+                    opposite(su, eu) && (start_uv.y - end_uv.y).abs() < EFF_ZERO_PARAM;
                 if !check_seam {
                     check_seam = opposite(sv, ev) && (start_uv.x - end_uv.x).abs() < EFF_ZERO_PARAM;
                 }
@@ -2048,7 +2210,11 @@ impl PolyBrep {
     pub fn delete_loop(&mut self, l: PolyLoopId) -> Result<()> {
         let face = self.lp(l)?.face;
         if let Some(f) = face {
-            if let Ok(fx) = slot_mut(&mut self.face_slots, f.0, "query::poly::PolyBrep::delete_loop") {
+            if let Ok(fx) = slot_mut(
+                &mut self.face_slots,
+                f.0,
+                "query::poly::PolyBrep::delete_loop",
+            ) {
                 fx.loops.retain(|&x| x != l);
             }
         }
@@ -2067,7 +2233,14 @@ impl PolyBrep {
     ///
     /// Those of the basis construction (`Unitize`, `SetCanonical`) and of
     /// [`PolyBrep::face_normal`].
-    pub fn loop_contains_point(&mut self, k: &Kernel, l: PolyLoopId, point: Point3, tol: f64, work_in_3d: bool) -> Result<PolyContainment> {
+    pub fn loop_contains_point(
+        &mut self,
+        k: &Kernel,
+        l: PolyLoopId,
+        point: Point3,
+        tol: f64,
+        work_in_3d: bool,
+    ) -> Result<PolyContainment> {
         let edges = self.loop_poly_edges(l)?;
 
         // skip degenerate PolyLoops
@@ -2094,7 +2267,9 @@ impl PolyBrep {
             // First find a reasonable tolerance for vector lengths.
             let min_len_sq = bbox.size().length_squared() / (10000.0 * 10000.0);
             let n = edges.len();
-            let first = *edges.first().ok_or(dead("query::poly::PolyBrep::loop_contains_point"))?;
+            let first = *edges
+                .first()
+                .ok_or(dead("query::poly::PolyBrep::loop_contains_point"))?;
             let mut origin = self.edge_start_point(first)?;
             let mut x_axis = Vec3::UNDEF;
             let mut y_axis = Vec3::UNDEF;
@@ -2188,7 +2363,8 @@ impl PolyBrep {
             // Get start and end quadrants for this edge.
             let this_quadrant = poly_quadrant(start_pnt, test_pnt);
             let next_quadrant = poly_quadrant(end_pnt, test_pnt);
-            let delta = poly_adjust_delta(next_quadrant - this_quadrant, start_pnt, end_pnt, test_pnt);
+            let delta =
+                poly_adjust_delta(next_quadrant - this_quadrant, start_pnt, end_pnt, test_pnt);
             quadrant_change_count += delta;
         }
 
@@ -2287,7 +2463,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted face.
     pub fn face_set_tolerance(&mut self, f: PolyFaceId, zone_tol: f64) -> Result<()> {
-        slot_mut(&mut self.face_slots, f.0, "query::poly::PolyBrep::face_set_tolerance")?.tolerance = zone_tol;
+        slot_mut(
+            &mut self.face_slots,
+            f.0,
+            "query::poly::PolyBrep::face_set_tolerance",
+        )?
+        .tolerance = zone_tol;
         Ok(())
     }
 
@@ -2298,7 +2479,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted face.
     pub fn face_set_normal_uninit(&mut self, f: PolyFaceId) -> Result<()> {
-        slot_mut(&mut self.face_slots, f.0, "query::poly::PolyBrep::face_set_normal_uninit")?.max_deviation = -BIG_DOUBLE;
+        slot_mut(
+            &mut self.face_slots,
+            f.0,
+            "query::poly::PolyBrep::face_set_normal_uninit",
+        )?
+        .max_deviation = -BIG_DOUBLE;
         Ok(())
     }
 
@@ -2371,7 +2557,10 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown face or one that is not composite.
     pub fn cpoly_faces_of_composite(&self, cpoly: PolyFaceId) -> Result<Vec<PolyFaceId>> {
-        self.face(cpoly)?.composite.clone().ok_or(dead("query::poly::PolyBrep::cpoly_faces_of_composite"))
+        self.face(cpoly)?
+            .composite
+            .clone()
+            .ok_or(dead("query::poly::PolyBrep::cpoly_faces_of_composite"))
     }
 
     /// `SmCPolyFace::RemovePolyFace`: removes the first occurrence of `face` from the
@@ -2386,10 +2575,14 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown face or one that is not composite.
     pub fn cpoly_remove_poly_face(&mut self, cpoly: PolyFaceId, face: PolyFaceId) -> Result<()> {
-        let members = slot_mut(&mut self.face_slots, cpoly.0, "query::poly::PolyBrep::cpoly_remove_poly_face")?
-            .composite
-            .as_mut()
-            .ok_or(dead("query::poly::PolyBrep::cpoly_remove_poly_face"))?;
+        let members = slot_mut(
+            &mut self.face_slots,
+            cpoly.0,
+            "query::poly::PolyBrep::cpoly_remove_poly_face",
+        )?
+        .composite
+        .as_mut()
+        .ok_or(dead("query::poly::PolyBrep::cpoly_remove_poly_face"))?;
         let pos = members.iter().position(|&m| m == face);
         if self.fixes.cpoly_remove_poly_face_check_member {
             if let Some(i) = pos {
@@ -2456,7 +2649,11 @@ impl PolyBrep {
     /// # Errors
     ///
     /// Those of the edge queries.
-    pub fn face_compute_sphere_bound(&mut self, f: PolyFaceId, force_update: bool) -> Result<(Point3, f64)> {
+    pub fn face_compute_sphere_bound(
+        &mut self,
+        f: PolyFaceId,
+        force_update: bool,
+    ) -> Result<(Point3, f64)> {
         const OP: &str = "query::poly::PolyBrep::face_compute_sphere_bound";
         let x = self.face(f)?;
         // no work - work already done
@@ -2504,7 +2701,13 @@ impl PolyBrep {
     /// # Errors
     ///
     /// Those of the edge queries.
-    pub fn face_normal(&mut self, k: &Kernel, f: PolyFaceId, force_recompute: bool, update_tolerances: bool) -> Result<(Vec3, bool)> {
+    pub fn face_normal(
+        &mut self,
+        k: &Kernel,
+        f: PolyFaceId,
+        force_recompute: bool,
+        update_tolerances: bool,
+    ) -> Result<(Vec3, bool)> {
         const OP: &str = "query::poly::PolyBrep::face_normal";
         if let Some(members) = &self.face(f)?.composite {
             return match members.first() {
@@ -2683,11 +2886,21 @@ impl PolyBrep {
         })?;
         let source = (env.notify.key_of)(crate::EntityRef::Face(env.source_face));
         if source.key != original || source.type_code != crate::topology::face::p2::TYPE {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "original key does not identify the supplied source face" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "original key does not identify the supplied source face",
+            });
         }
-        let destination_type = if x.composite.is_some() { PolyObjectKind::CPolyFace.type_code() } else { PolyObjectKind::Face.type_code() };
+        let destination_type = if x.composite.is_some() {
+            PolyObjectKind::CPolyFace.type_code()
+        } else {
+            PolyObjectKind::Face.type_code()
+        };
         if env.destination.type_code != destination_type || env.destination.key == source.key {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "copy destination must identify this distinct concrete poly face" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "copy destination must identify this distinct concrete poly face",
+            });
         }
         env.source_brep.face(env.source_face)?;
         crate::topology::face::p3::notify(
@@ -2734,11 +2947,19 @@ impl PolyBrep {
     /// # Errors
     ///
     /// Those of [`PolyBrep::loop_contains_point`].
-    pub fn face_point_in_polygon(&mut self, k: &Kernel, f: PolyFaceId, point: Point3, work_in_3d: bool) -> Result<bool> {
+    pub fn face_point_in_polygon(
+        &mut self,
+        k: &Kernel,
+        f: PolyFaceId,
+        point: Point3,
+        work_in_3d: bool,
+    ) -> Result<bool> {
         let tol = self.face(f)?.tolerance;
         for (ii, l) in self.face_poly_loops(f)?.into_iter().enumerate() {
             let c = self.loop_contains_point(k, l, point, tol, work_in_3d)?;
-            if (ii == 0 && c != PolyContainment::Inside && c != PolyContainment::OnBoundary) || (ii != 0 && c == PolyContainment::Inside) {
+            if (ii == 0 && c != PolyContainment::Inside && c != PolyContainment::OnBoundary)
+                || (ii != 0 && c == PolyContainment::Inside)
+            {
                 return Ok(false);
             }
         }
@@ -2753,7 +2974,13 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted shell.
     pub fn shell_poly_faces(&self, s: PolyShellId) -> Result<Vec<PolyFaceId>> {
-        Ok(slot(&self.shell_slots, s.0, "query::poly::PolyBrep::shell_poly_faces")?.faces.clone())
+        Ok(slot(
+            &self.shell_slots,
+            s.0,
+            "query::poly::PolyBrep::shell_poly_faces",
+        )?
+        .faces
+        .clone())
     }
 
     /// `SmPolyShell::GetPolyRegion`.
@@ -2762,7 +2989,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted shell.
     pub fn shell_poly_region(&self, s: PolyShellId) -> Result<Option<PolyRegionId>> {
-        Ok(slot(&self.shell_slots, s.0, "query::poly::PolyBrep::shell_poly_region")?.region)
+        Ok(slot(
+            &self.shell_slots,
+            s.0,
+            "query::poly::PolyBrep::shell_poly_region",
+        )?
+        .region)
     }
 
     /// `SmPolyShell::~SmPolyShell` (with `~SmTopology`): takes the shell off its region
@@ -2774,7 +3006,11 @@ impl PolyBrep {
     pub fn delete_shell(&mut self, s: PolyShellId) -> Result<()> {
         let region = self.shell_poly_region(s)?;
         if let Some(r) = region {
-            if let Ok(rx) = slot_mut(&mut self.region_slots, r.0, "query::poly::PolyBrep::delete_shell") {
+            if let Ok(rx) = slot_mut(
+                &mut self.region_slots,
+                r.0,
+                "query::poly::PolyBrep::delete_shell",
+            ) {
                 rx.shells.retain(|&x| x != s);
             }
         }
@@ -2790,7 +3026,13 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted region.
     pub fn region_poly_shells(&self, r: PolyRegionId) -> Result<Vec<PolyShellId>> {
-        Ok(slot(&self.region_slots, r.0, "query::poly::PolyBrep::region_poly_shells")?.shells.clone())
+        Ok(slot(
+            &self.region_slots,
+            r.0,
+            "query::poly::PolyBrep::region_poly_shells",
+        )?
+        .shells
+        .clone())
     }
 
     /// `SmPolyRegion::~SmPolyRegion` (with `~SmTopology`): takes the region off the
@@ -2800,7 +3042,12 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for an unknown or deleted region.
     pub fn delete_region(&mut self, r: PolyRegionId) -> Result<()> {
-        let listed = slot(&self.region_slots, r.0, "query::poly::PolyBrep::delete_region")?.listed;
+        let listed = slot(
+            &self.region_slots,
+            r.0,
+            "query::poly::PolyBrep::delete_region",
+        )?
+        .listed;
         if listed {
             self.regions.retain(|&x| x != r);
         }
@@ -2836,7 +3083,10 @@ impl PolyBrep {
     ///
     /// [`SolidError::InvalidInput`] for a deleted listed vertex.
     pub fn poly_points(&self) -> Result<Vec<Point3>> {
-        self.vertex_list.iter().map(|&v| self.vertex_point(v)).collect()
+        self.vertex_list
+            .iter()
+            .map(|&v| self.vertex_point(v))
+            .collect()
     }
 
     /// `SmPolyBrep::GetPolyShells`: the shells of every region in region order.
@@ -2957,9 +3207,21 @@ impl PolyBrep {
             }
             let mut set = PointSet3d::new(pts.clone(), 0.0, None);
             let normal_box = set.bbox(pseudo_box_normal.as_deref_mut())?;
-            let pseudo_box = if want_pseudo_box { Some(set.tight_pbox(pseudo_box_normal)?) } else { None };
-            let centroid = if want_centroid { Some(set.centroid()) } else { None };
-            return Ok(PolyBrepBoxes { normal_box, pseudo_box, centroid });
+            let pseudo_box = if want_pseudo_box {
+                Some(set.tight_pbox(pseudo_box_normal)?)
+            } else {
+                None
+            };
+            let centroid = if want_centroid {
+                Some(set.centroid())
+            } else {
+                None
+            };
+            return Ok(PolyBrepBoxes {
+                normal_box,
+                pseudo_box,
+                centroid,
+            });
         }
 
         let mut bbox = Extent3d::new();
@@ -2971,7 +3233,11 @@ impl PolyBrep {
                 center += self.vertex_point(v)?;
             }
         }
-        let centroid = if want_centroid { Some(center / self.vertex_list.len() as f64) } else { None };
+        let centroid = if want_centroid {
+            Some(center / self.vertex_list.len() as f64)
+        } else {
+            None
+        };
         if want_pseudo_box {
             // upstream builds the point set from the null pOptPolyPoints
             return Err(SolidError::InvalidInput {
@@ -2979,7 +3245,11 @@ impl PolyBrep {
                 reason: "pseudo box without a point array (upstream null dereference)",
             });
         }
-        Ok(PolyBrepBoxes { normal_box: bbox, pseudo_box: None, centroid })
+        Ok(PolyBrepBoxes {
+            normal_box: bbox,
+            pseudo_box: None,
+            centroid,
+        })
     }
 
     /// `SmPolyBrep::Notify`: drops the poly B-rep's cache before and after an edit, on
@@ -3009,7 +3279,16 @@ impl PolyBrep {
             _ => {}
         }
         // Propagate notification up hierarchy
-        a_object::sag_notify(env.records, env.attributes, env.context.as_deref_mut(), operation, env.this, data1, data2, data3)
+        a_object::sag_notify(
+            env.records,
+            env.attributes,
+            env.context.as_deref_mut(),
+            operation,
+            env.this,
+            data1,
+            data2,
+            data3,
+        )
     }
 
     /// `SmPolyBrep::Transform(crRotateNMove, cpOptScale)`: scales every vertex point
@@ -3033,12 +3312,17 @@ impl PolyBrep {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         if scale.is_some_and(Vec3::is_undef) {
-            return Err(SolidError::Upstream { operation: OP, code: SM_ERR_INVALID_INPUT, entity: None });
+            return Err(SolidError::Upstream {
+                operation: OP,
+                code: SM_ERR_INVALID_INPUT,
+                entity: None,
+            });
         }
 
         // we're starting - inform the public
@@ -3120,7 +3404,10 @@ impl PolyBrep {
     /// [`SolidError::InvalidInput`] when a back pointer has to be followed without
     /// `original`, or its resolver does not know the key (upstream's pointer is always
     /// live); [`SolidError::NotFound`] for a resolved vertex not in `original`.
-    pub fn destroy_with_original(mut self, mut original: Option<(&mut Brep, VertexOfKey<'_>)>) -> Result<()> {
+    pub fn destroy_with_original(
+        mut self,
+        mut original: Option<(&mut Brep, VertexOfKey<'_>)>,
+    ) -> Result<()> {
         const OP: &str = "query::poly::PolyBrep::destroy_with_original";
 
         // delete m_pCPolyFaceListHead list members
@@ -3139,10 +3426,14 @@ impl PolyBrep {
                 continue;
             }
             let Some((b, vertex_of)) = original.as_mut() else {
-                return Err(SolidError::invalid_input(OP, "the original B-rep is needed to clear its poly vertex back pointers"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "the original B-rep is needed to clear its poly vertex back pointers",
+                ));
             };
             let vertex_of: &dyn Fn(ObjectKey) -> Option<VertexId> = *vertex_of;
-            let vertex = vertex_of(key).ok_or_else(|| SolidError::invalid_input(OP, "unknown original vertex"))?;
+            let vertex = vertex_of(key)
+                .ok_or_else(|| SolidError::invalid_input(OP, "unknown original vertex"))?;
             if vertex::poly_vertex(b, vertex)? == Some(v) {
                 vertex::set_poly_vertex(b, vertex, None)?;
             }
@@ -3164,12 +3455,23 @@ mod tests {
         let r = b.add_region().unwrap();
         let s = b.add_shell(r).unwrap();
         let f = b.add_face(k, s, 1.0e-5, None).unwrap();
-        let pts = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0)];
-        let vs: Vec<_> = pts.iter().map(|&p| b.add_vertex(k, p, 1.0e-5).unwrap()).collect();
+        let pts = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ];
+        let vs: Vec<_> = pts
+            .iter()
+            .map(|&p| b.add_vertex(k, p, 1.0e-5).unwrap())
+            .collect();
         let l = b.start_poly_edge_loop(f).unwrap();
         let mut es = Vec::new();
         for j in 0..4 {
-            es.push(b.add_poly_edge(k, l, 1.0e-5, pts[j], pts[(j + 1) % 4], vs[j]).unwrap());
+            es.push(
+                b.add_poly_edge(k, l, 1.0e-5, pts[j], pts[(j + 1) % 4], vs[j])
+                    .unwrap(),
+            );
         }
         b.finish_poly_edge_loop(l).unwrap();
         (b, f, l, es)
@@ -3182,17 +3484,28 @@ mod tests {
             let (mut poly, ..) = square(&k);
             let pv = poly.poly_vertices();
             let mut b = Brep::new();
-            let ov: Vec<VertexId> = (0..3).map(|_| b.add_vertex_record(crate::topology::Vertex::default()).unwrap()).collect();
+            let ov: Vec<VertexId> = (0..3)
+                .map(|_| {
+                    b.add_vertex_record(crate::topology::Vertex::default())
+                        .unwrap()
+                })
+                .collect();
             // ov[0] names pv[0]; ov[1] names another poly vertex; ov[2] names none.
             vertex::set_poly_vertex(&mut b, ov[0], Some(pv[0])).unwrap();
             vertex::set_poly_vertex(&mut b, ov[1], Some(pv[3])).unwrap();
             for (j, &v) in pv.iter().take(3).enumerate() {
-                poly.vertex_set_original_vertex(v, Some(ObjectKey(j as u64 + 1))).unwrap();
+                poly.vertex_set_original_vertex(v, Some(ObjectKey(j as u64 + 1)))
+                    .unwrap();
             }
             poly.set_ok_back_ptrs(ok);
             (poly, b, ov, pv)
         };
-        let resolve = |ov: Vec<VertexId>| move |key: ObjectKey| ov.get(usize::try_from(key.0).ok()?.checked_sub(1)?).copied();
+        let resolve = |ov: Vec<VertexId>| {
+            move |key: ObjectKey| {
+                ov.get(usize::try_from(key.0).ok()?.checked_sub(1)?)
+                    .copied()
+            }
+        };
 
         let (poly, mut b, ov, pv) = build(true);
         let r = resolve(ov.clone());
@@ -3209,10 +3522,16 @@ mod tests {
 
         // A back pointer to follow needs the original B-rep and a known key.
         let (poly, ..) = build(true);
-        assert!(matches!(poly.destroy(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            poly.destroy(),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let (poly, mut b, ..) = build(true);
         let none: &dyn Fn(ObjectKey) -> Option<VertexId> = &|_| None;
-        assert!(matches!(poly.destroy_with_original(Some((&mut b, none))), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            poly.destroy_with_original(Some((&mut b, none))),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // No original vertices: nothing to clear.
         let (poly, ..) = square(&k);
@@ -3225,7 +3544,10 @@ mod tests {
         let (mut b, f, l, es) = square(&k);
         assert_eq!(b.loop_poly_edges(l).unwrap(), es);
         assert_eq!(b.edge_cw_poly_edge(es[0]).unwrap(), Some(es[3]));
-        assert_eq!(b.edge_end_poly_vertex(es[3]).unwrap(), b.edge_start_poly_vertex(es[0]).unwrap());
+        assert_eq!(
+            b.edge_end_poly_vertex(es[3]).unwrap(),
+            b.edge_start_poly_vertex(es[0]).unwrap()
+        );
         let (n, deg) = b.face_normal(&k, f, false, true).unwrap();
         assert!(!deg);
         assert_eq!(n, Vec3::new(0.0, 0.0, 1.0));
@@ -3238,12 +3560,27 @@ mod tests {
     fn containment() {
         let k = Kernel::default();
         let (mut b, f, l, _) = square(&k);
-        let c = |b: &mut PolyBrep, p: Vec3, d3| b.loop_contains_point(&k, l, p, 1.0e-6, d3).unwrap();
-        assert_eq!(c(&mut b, Vec3::new(0.5, 0.5, 0.0), false), PolyContainment::Inside);
-        assert_eq!(c(&mut b, Vec3::new(0.5, 0.5, 0.0), true), PolyContainment::Inside);
-        assert_eq!(c(&mut b, Vec3::new(1.5, 0.5, 0.0), true), PolyContainment::Outside);
-        assert_eq!(c(&mut b, Vec3::new(1.0, 0.5, 0.0), false), PolyContainment::OnBoundary);
-        assert!(b.face_point_in_polygon(&k, f, Vec3::new(0.2, 0.2, 0.0), false).unwrap());
+        let c =
+            |b: &mut PolyBrep, p: Vec3, d3| b.loop_contains_point(&k, l, p, 1.0e-6, d3).unwrap();
+        assert_eq!(
+            c(&mut b, Vec3::new(0.5, 0.5, 0.0), false),
+            PolyContainment::Inside
+        );
+        assert_eq!(
+            c(&mut b, Vec3::new(0.5, 0.5, 0.0), true),
+            PolyContainment::Inside
+        );
+        assert_eq!(
+            c(&mut b, Vec3::new(1.5, 0.5, 0.0), true),
+            PolyContainment::Outside
+        );
+        assert_eq!(
+            c(&mut b, Vec3::new(1.0, 0.5, 0.0), false),
+            PolyContainment::OnBoundary
+        );
+        assert!(b
+            .face_point_in_polygon(&k, f, Vec3::new(0.2, 0.2, 0.0), false)
+            .unwrap());
     }
 
     #[test]
@@ -3267,7 +3604,10 @@ mod tests {
                     PolyAuxId::from_index(u32::MAX)
                 };
                 let before = b.clone();
-                assert!(matches!(b.edge_set_aux_data(es[0], Some(invalid)), Err(SolidError::InvalidInput { .. })));
+                assert!(matches!(
+                    b.edge_set_aux_data(es[0], Some(invalid)),
+                    Err(SolidError::InvalidInput { .. })
+                ));
                 assert_eq!(b, before);
 
                 b.delete_edge(es[0]).unwrap();
@@ -3341,13 +3681,19 @@ mod tests {
         let k = Kernel::default();
         let (mut poly, face, _, _) = square(&k);
         poly.face_set_original_face(face, None, true, None).unwrap();
-        poly.face_set_original_face(face, Some(ObjectKey(1)), false, None).unwrap();
+        poly.face_set_original_face(face, Some(ObjectKey(1)), false, None)
+            .unwrap();
         // Same original is a no-op even when propagation is subsequently enabled.
-        poly.face_set_original_face(face, Some(ObjectKey(1)), true, None).unwrap();
-        assert!(matches!(poly.face_set_original_face(face, Some(ObjectKey(2)), true, None), Err(SolidError::InvalidInput { .. })));
+        poly.face_set_original_face(face, Some(ObjectKey(1)), true, None)
+            .unwrap();
+        assert!(matches!(
+            poly.face_set_original_face(face, Some(ObjectKey(2)), true, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(poly.face_original_face(face).unwrap(), Some(ObjectKey(2)));
         // A failed notification still leaves the new key assigned.
-        poly.face_set_original_face(face, Some(ObjectKey(2)), true, None).unwrap();
+        poly.face_set_original_face(face, Some(ObjectKey(2)), true, None)
+            .unwrap();
         poly.face_set_original_face(face, None, true, None).unwrap();
         assert_eq!(poly.face_original_face(face).unwrap(), None);
     }
@@ -3363,7 +3709,11 @@ mod tests {
         let k = Kernel::default();
         for composite in [false, true] {
             let (mut poly, plain, _, _) = square(&k);
-            let face = if composite { poly.add_cpoly_face(plain).unwrap() } else { plain };
+            let face = if composite {
+                poly.add_cpoly_face(plain).unwrap()
+            } else {
+                plain
+            };
             let mut source = Brep::new();
             let shell = source.add_shell_record(Shell::default()).unwrap();
             let source_face = source.add_face_record(Face::new(shell)).unwrap();
@@ -3371,7 +3721,10 @@ mod tests {
             let to = ObjectKey(2);
             let key_of = |entity| {
                 assert_eq!(entity, EntityRef::Face(source_face));
-                ObjectRef { type_code: crate::topology::face::p2::TYPE, key: from }
+                ObjectRef {
+                    type_code: crate::topology::face::p2::TYPE,
+                    key: from,
+                }
             };
             let context = Context::default();
             let mut src_record = Topology::new();
@@ -3383,11 +3736,20 @@ mod tests {
             dst_record.mark(Some(&context), MarkType::Mark);
             let destination_io_mark = dst_record.get_mark(MarkType::MarkIo);
             let mut records =
-                crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([(from, src_record), (to, dst_record)]));
+                crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
+                    (from, src_record),
+                    (to, dst_record),
+                ]));
             let mut attributes = AttributeStore::new();
-            let long = attributes.insert(Attribute::long(501, 41, Behavior::Copy)).unwrap();
-            let color = attributes.insert(Attribute::color(502, Vec3::X, Behavior::Reference)).unwrap();
-            let temp = attributes.insert(Attribute::long(503, 81, Behavior::Temp)).unwrap();
+            let long = attributes
+                .insert(Attribute::long(501, 41, Behavior::Copy))
+                .unwrap();
+            let color = attributes
+                .insert(Attribute::color(502, Vec3::X, Behavior::Reference))
+                .unwrap();
+            let temp = attributes
+                .insert(Attribute::long(503, 81, Behavior::Temp))
+                .unwrap();
             for h in [long, color, temp] {
                 attributes.add_attribute(from, h).unwrap();
             }
@@ -3400,9 +3762,18 @@ mod tests {
                     context: None, // legitimate null context: real state still supplied
                     key_of: &key_of,
                 },
-                destination: ObjectRef { type_code: if composite { PolyObjectKind::CPolyFace } else { PolyObjectKind::Face }.type_code(), key: to },
+                destination: ObjectRef {
+                    type_code: if composite {
+                        PolyObjectKind::CPolyFace
+                    } else {
+                        PolyObjectKind::Face
+                    }
+                    .type_code(),
+                    key: to,
+                },
             };
-            poly.face_set_original_face(face, Some(from), true, Some(&mut env)).unwrap();
+            poly.face_set_original_face(face, Some(from), true, Some(&mut env))
+                .unwrap();
             assert_eq!(records[&to].all_flags(), 16);
             assert_eq!(records[&to].get_mark(MarkType::Mark), 0);
             assert_eq!(records[&to].get_mark(MarkType::MarkIo), destination_io_mark);
@@ -3412,8 +3783,15 @@ mod tests {
             assert_eq!(attributes.find_attribute(to, 502), Some(color));
             assert_eq!(attributes.get(color).unwrap().users().len(), 2);
             assert_eq!(attributes.find_attribute(to, 503), None);
-            attributes.get_mut(color).unwrap().set_vector3d_value(Vec3::Y).unwrap();
-            assert_eq!(attributes.get(color).unwrap().vector3d_value(), Some(Vec3::Y));
+            attributes
+                .get_mut(color)
+                .unwrap()
+                .set_vector3d_value(Vec3::Y)
+                .unwrap();
+            assert_eq!(
+                attributes.get(color).unwrap().vector3d_value(),
+                Some(Vec3::Y)
+            );
             attributes.clear_attributes(from).unwrap();
             assert!(attributes.get(long).is_none());
             assert_eq!(attributes.get(copied).unwrap().long_value(), Some(41));
@@ -3437,10 +3815,11 @@ mod tests {
             let mut source = Brep::new();
             let shell = source.add_shell_record(Shell::default()).unwrap();
             let source_face = source.add_face_record(Face::new(shell)).unwrap();
-            let mut records = crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
-                (ObjectKey(1), Topology::new()),
-                (ObjectKey(2), Topology::new()),
-            ]));
+            let mut records =
+                crate::topology::topology::NotifyRecords::from(std::collections::BTreeMap::from([
+                    (ObjectKey(1), Topology::new()),
+                    (ObjectKey(2), Topology::new()),
+                ]));
             if invalid == 4 {
                 records.remove(&ObjectKey(1));
             }
@@ -3449,20 +3828,36 @@ mod tests {
             }
             let mut attributes = AttributeStore::new();
             let key_of = |_| ObjectRef {
-                type_code: if invalid == 1 { PolyObjectKind::Face.type_code() } else { crate::topology::face::p2::TYPE },
+                type_code: if invalid == 1 {
+                    PolyObjectKind::Face.type_code()
+                } else {
+                    crate::topology::face::p2::TYPE
+                },
                 key: ObjectKey(1),
             };
             let mut env = PolyFaceCopyEnv {
                 source_brep: &mut source,
                 source_face,
-                notify: crate::topology::edge::NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of },
+                notify: crate::topology::edge::NotifyEnv {
+                    records: &mut records,
+                    attributes: &mut attributes,
+                    context: None,
+                    key_of: &key_of,
+                },
                 destination: ObjectRef {
-                    type_code: if invalid == 2 { PolyObjectKind::Brep.type_code() } else { PolyObjectKind::Face.type_code() },
+                    type_code: if invalid == 2 {
+                        PolyObjectKind::Brep.type_code()
+                    } else {
+                        PolyObjectKind::Face.type_code()
+                    },
                     key: ObjectKey(if invalid == 3 { 1 } else { 2 }),
                 },
             };
             let original = Some(ObjectKey(if invalid == 0 { 9 } else { 1 }));
-            assert!(matches!(poly.face_set_original_face(face, original, true, Some(&mut env)), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                poly.face_set_original_face(face, original, true, Some(&mut env)),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(poly.face_original_face(face).unwrap(), original);
             assert!(attributes.attributes(ObjectKey(2)).is_empty());
         }
@@ -3480,10 +3875,14 @@ mod tests {
             attributes: &mut attributes,
             caches: &mut caches,
             context: None,
-            this: ObjectRef { type_code: PolyObjectKind::Brep.type_code(), key: ObjectKey(1) },
+            this: ObjectRef {
+                type_code: PolyObjectKind::Brep.type_code(),
+                key: ObjectKey(1),
+            },
         };
         let id = Axis2Placement::default();
-        b.transform(&k, &mut env, &id, Some(Vec3::new(-2.0, 3.0, 4.0))).unwrap();
+        b.transform(&k, &mut env, &id, Some(Vec3::new(-2.0, 3.0, 4.0)))
+            .unwrap();
         assert_eq!(b.poly_points().unwrap()[1], Vec3::new(-2.0, 0.0, 0.0));
         // winding kept: the normal follows the cofactor (sign of the scale parity)
         assert_eq!(b.face_stored_normal(f).unwrap(), Vec3::new(0.0, 0.0, -1.0));
@@ -3502,7 +3901,8 @@ mod tests {
         let mut b = b;
         let c = b.add_cpoly_face(f).unwrap();
         // removing a non-member removes the first member
-        b.cpoly_remove_poly_face(c, PolyFaceId::from_index(99)).unwrap();
+        b.cpoly_remove_poly_face(c, PolyFaceId::from_index(99))
+            .unwrap();
         assert!(b.cpoly_faces_of_composite(c).unwrap().is_empty());
     }
 
@@ -3526,27 +3926,49 @@ mod tests {
         let k = Kernel::default();
         let (mut poly, face, _, edges) = square(&k);
         let edge = edges[0];
-        poly.face_set_original_face(face, Some(ObjectKey(7)), false, None).unwrap();
+        poly.face_set_original_face(face, Some(ObjectKey(7)), false, None)
+            .unwrap();
         poly.set_ok_back_ptrs(true);
-        assert!(poly.edge_is_degenerate(&k, edge, Some(0.5)).is_err_and(|e| e.is_unported()));
+        assert!(poly
+            .edge_is_degenerate(&k, edge, Some(0.5))
+            .is_err_and(|e| e.is_unported()));
 
         let mut owner = Brep::new();
-        let shell = owner.add_shell_record(crate::topology::Shell::default()).unwrap();
-        let f = owner.add_face_record(crate::topology::Face::new(shell)).unwrap();
+        let shell = owner
+            .add_shell_record(crate::topology::Shell::default())
+            .unwrap();
+        let f = owner
+            .add_face_record(crate::topology::Face::new(shell))
+            .unwrap();
         // A resolved face without geometry takes upstream's no-surface branch.
-        assert!(!poly.edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((&owner, f))).unwrap());
-        owner.face_mut(f).unwrap().surface = Some(crate::surface::surface::Surface::from(crate::surface::plane::Plane::new(
-            Vec3::ZERO,
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            Vec2::new(0.25, 1.0),
-            &crate::geom::extent2d::Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
-        )));
-        assert!(poly.edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((&owner, f))).unwrap());
-        assert!(poly.edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((&owner, FaceId::from_index(u32::MAX)))).is_err());
+        assert!(!poly
+            .edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((&owner, f)))
+            .unwrap());
+        owner.face_mut(f).unwrap().surface = Some(crate::surface::surface::Surface::from(
+            crate::surface::plane::Plane::new(
+                Vec3::ZERO,
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec2::new(0.25, 1.0),
+                &crate::geom::extent2d::Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+            ),
+        ));
+        assert!(poly
+            .edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((&owner, f)))
+            .unwrap());
+        assert!(poly
+            .edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| Some((
+                &owner,
+                FaceId::from_index(u32::MAX)
+            )))
+            .is_err());
 
         poly.set_ok_back_ptrs(false);
-        assert!(!poly.edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| panic!("invalid back pointers must not resolve the owner")).unwrap());
+        assert!(!poly
+            .edge_is_degenerate_with_owner(&k, edge, Some(0.5), |_| panic!(
+                "invalid back pointers must not resolve the owner"
+            ))
+            .unwrap());
     }
 
     #[test]
@@ -3560,7 +3982,13 @@ mod tests {
         assert!(is_uniform_positive_scale(Vec3::new(2.0, 2.0, 2.0)));
         assert!(!is_uniform_positive_scale(Vec3::new(-2.0, -2.0, -2.0)));
         assert!(!is_uniform_positive_scale(Vec3::new(2.0, 2.0, 3.0)));
-        assert!(matches!(report_invalid_transform_input("bad scale"), SolidError::InvalidInput { reason: "bad scale", .. }));
+        assert!(matches!(
+            report_invalid_transform_input("bad scale"),
+            SolidError::InvalidInput {
+                reason: "bad scale",
+                ..
+            }
+        ));
         let mut d = DisplayList::new(3);
         assert_eq!(d.set_display_list_id(7), 3);
         assert_eq!(d.display_list_id(), 7);
@@ -3588,10 +4016,16 @@ mod tests {
         let f4 = b_fixed.add_face(&k, shell_fixed, 1.0e-5, None).unwrap();
         let c_fixed = b_fixed.add_cpoly_face(f3).unwrap();
         b_fixed.cpoly_add_poly_face(c_fixed, f4, false).unwrap();
-        assert_eq!(b_fixed.cpoly_faces_of_composite(c_fixed).unwrap(), vec![f3, f4]);
+        assert_eq!(
+            b_fixed.cpoly_faces_of_composite(c_fixed).unwrap(),
+            vec![f3, f4]
+        );
 
         b_fixed.cpoly_remove_poly_face(c_fixed, non_member).unwrap();
-        assert_eq!(b_fixed.cpoly_faces_of_composite(c_fixed).unwrap(), vec![f3, f4]);
+        assert_eq!(
+            b_fixed.cpoly_faces_of_composite(c_fixed).unwrap(),
+            vec![f3, f4]
+        );
 
         // Valid member removal works
         b_fixed.cpoly_remove_poly_face(c_fixed, f3).unwrap();
@@ -3613,8 +4047,14 @@ mod tests {
         pts: &[Point3; 3],
         tol: f64,
     ) -> (PolyFaceId, PolyLoopId, [PolyEdgeId; 3]) {
-        let f = pb.add_face(k, shell, tol, Some(Vec3::new(0.0, 0.0, 1.0))).unwrap();
-        let vs = [pb.add_vertex(k, pts[0], tol).unwrap(), pb.add_vertex(k, pts[1], tol).unwrap(), pb.add_vertex(k, pts[2], tol).unwrap()];
+        let f = pb
+            .add_face(k, shell, tol, Some(Vec3::new(0.0, 0.0, 1.0)))
+            .unwrap();
+        let vs = [
+            pb.add_vertex(k, pts[0], tol).unwrap(),
+            pb.add_vertex(k, pts[1], tol).unwrap(),
+            pb.add_vertex(k, pts[2], tol).unwrap(),
+        ];
         let lp = pb.start_poly_edge_loop(f).unwrap();
         let es = [
             pb.add_poly_edge(k, lp, tol, pts[0], pts[1], vs[0]).unwrap(),
@@ -3637,10 +4077,28 @@ mod tests {
         let mut pb = PolyBrep::new(&k, tol);
         let region = pb.add_region().unwrap();
         let shell = pb.add_shell(region).unwrap();
-        let (f1, l1, es1) =
-            add_wr82_triangle_face(&k, &mut pb, shell, &[Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], tol);
-        let (f2, l2, es2) =
-            add_wr82_triangle_face(&k, &mut pb, shell, &[Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], tol);
+        let (f1, l1, es1) = add_wr82_triangle_face(
+            &k,
+            &mut pb,
+            shell,
+            &[
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            tol,
+        );
+        let (f2, l2, es2) = add_wr82_triangle_face(
+            &k,
+            &mut pb,
+            shell,
+            &[
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(1.0, 1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            tol,
+        );
 
         let c1 = pb.add_cpoly_face(f1).unwrap();
         let c2 = pb.add_cpoly_face(f2).unwrap();
@@ -3710,10 +4168,19 @@ mod tests {
         assert_eq!(pb, snapshot);
 
         // Non-composite target and unknown face ids are also rejected without mutation.
-        assert!(matches!(pb.cpoly_add_poly_face(f1, f2, false), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            pb.cpoly_add_poly_face(f1, f2, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let unknown = PolyFaceId::from_index(999);
-        assert!(matches!(pb.add_cpoly_face(unknown), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(pb.cpoly_add_poly_face(c1, unknown, false), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            pb.add_cpoly_face(unknown),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            pb.cpoly_add_poly_face(c1, unknown, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert_eq!(pb, snapshot);
 
         // Composite queries on c1 and c2 still terminate cleanly after rejected cycles.
@@ -3721,8 +4188,14 @@ mod tests {
         assert_eq!(pb.face_poly_loops(c2).unwrap(), vec![l2]);
         assert_eq!(pb.face_poly_edges(c1).unwrap(), es1.to_vec());
         assert_eq!(pb.face_poly_edges(c2).unwrap(), es2.to_vec());
-        assert_eq!(pb.face_normal(&k, c1, false, false).unwrap(), (Vec3::new(0.0, 0.0, 1.0), false));
-        assert_eq!(pb.face_normal(&k, c2, false, false).unwrap(), (Vec3::new(0.0, 0.0, 1.0), false));
+        assert_eq!(
+            pb.face_normal(&k, c1, false, false).unwrap(),
+            (Vec3::new(0.0, 0.0, 1.0), false)
+        );
+        assert_eq!(
+            pb.face_normal(&k, c2, false, false).unwrap(),
+            (Vec3::new(0.0, 0.0, 1.0), false)
+        );
         assert!(pb.face_bounding_box(c1).is_ok());
         assert!(pb.face_bounding_box(c2).is_ok());
         assert!(!pb.face_ok_back_ptrs(c1).unwrap());
@@ -3736,12 +4209,39 @@ mod tests {
         let mut pb = PolyBrep::new(&k, tol);
         let region = pb.add_region().unwrap();
         let shell = pb.add_shell(region).unwrap();
-        let (f1, l1, es1) =
-            add_wr82_triangle_face(&k, &mut pb, shell, &[Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], tol);
-        let (f2, _, _) =
-            add_wr82_triangle_face(&k, &mut pb, shell, &[Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], tol);
-        let (f3, l3, es3) =
-            add_wr82_triangle_face(&k, &mut pb, shell, &[Vec3::new(1.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 0.0)], tol);
+        let (f1, l1, es1) = add_wr82_triangle_face(
+            &k,
+            &mut pb,
+            shell,
+            &[
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            tol,
+        );
+        let (f2, _, _) = add_wr82_triangle_face(
+            &k,
+            &mut pb,
+            shell,
+            &[
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(1.0, 1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            tol,
+        );
+        let (f3, l3, es3) = add_wr82_triangle_face(
+            &k,
+            &mut pb,
+            shell,
+            &[
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(3.0, 0.0, 0.0),
+                Vec3::new(1.0, 2.0, 0.0),
+            ],
+            tol,
+        );
 
         pb.set_ok_back_ptrs(true);
         let c1 = pb.add_cpoly_face(f1).unwrap();
@@ -3758,7 +4258,10 @@ mod tests {
         let expected_edges: Vec<PolyEdgeId> = es1.into_iter().chain(es3).collect();
         assert_eq!(pb.face_poly_edges(c1).unwrap(), expected_edges);
         assert_eq!(pb.face_poly_loops(c1).unwrap(), vec![l1, l3]);
-        assert_eq!(pb.face_normal(&k, c1, true, true).unwrap(), (Vec3::new(0.0, 0.0, 1.0), false));
+        assert_eq!(
+            pb.face_normal(&k, c1, true, true).unwrap(),
+            (Vec3::new(0.0, 0.0, 1.0), false)
+        );
 
         let bb_f1 = pb.face_bounding_box(f1).unwrap();
         let bb_f3 = pb.face_bounding_box(f3).unwrap();

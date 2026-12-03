@@ -90,7 +90,9 @@
 use crate::error::{Result, SolidError, SM_ERR};
 use crate::geom::extent1d::{Extent1d, ExtentPointType};
 use crate::geom::extent3d::{BoundaryType, Extent3d};
-use crate::geom::geom_utility::p1::{determinant_3_vectors, intersect_three_planes, line_closest_point, solve_quadratic_eqn};
+use crate::geom::geom_utility::p1::{
+    determinant_3_vectors, intersect_three_planes, line_closest_point, solve_quadratic_eqn,
+};
 use crate::geom::geom_utility::p2::{intersect_two_planes, PlanesIntersection};
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol, tol3d, ScaledZero};
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
@@ -133,7 +135,9 @@ impl Projection {
     #[must_use]
     pub const fn point(&self) -> Point3 {
         match *self {
-            Self::Parallel { point, .. } | Self::Perspective { point, .. } | Self::Rotation { point, .. } => point,
+            Self::Parallel { point, .. }
+            | Self::Perspective { point, .. }
+            | Self::Rotation { point, .. } => point,
         }
     }
 
@@ -244,14 +248,31 @@ impl ScaledZero for PseudoBox {
 }
 
 /// Corner index pairs of the 12 box edges, in `ProjectToPlane`'s order.
-const EDGE_CORNERS: [(usize, usize); 12] = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)];
+const EDGE_CORNERS: [(usize, usize); 12] = [
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 4),
+    (0, 4),
+    (1, 5),
+    (2, 6),
+    (3, 7),
+];
 
 impl PseudoBox {
     /// The axis-aligned basis `x, y, z` with "inside out" intervals ready for
     /// [`PseudoBox::add_point`] (`SmPseudoBox()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { orthogonal_basis: true, basis: [Vec3::X, Vec3::Y, Vec3::Z], intervals: [Extent1d::new(), Extent1d::new(), Extent1d::new()] }
+        Self {
+            orthogonal_basis: true,
+            basis: [Vec3::X, Vec3::Y, Vec3::Z],
+            intervals: [Extent1d::new(), Extent1d::new(), Extent1d::new()],
+        }
     }
 
     /// The bytes of an `SmPseudoBox` whose constructor never ran in zero-filled
@@ -263,7 +284,11 @@ impl PseudoBox {
         Self {
             orthogonal_basis: false,
             basis: [Vec3::ZERO, Vec3::ZERO, Vec3::ZERO],
-            intervals: [Extent1d::from_raw(0.0, 0.0), Extent1d::from_raw(0.0, 0.0), Extent1d::from_raw(0.0, 0.0)],
+            intervals: [
+                Extent1d::from_raw(0.0, 0.0),
+                Extent1d::from_raw(0.0, 0.0),
+                Extent1d::from_raw(0.0, 0.0),
+            ],
         }
     }
 
@@ -272,7 +297,11 @@ impl PseudoBox {
     /// [`Vec3::UNDEF`]) then [`PseudoBox::set_intervals`].
     #[must_use]
     pub fn from_basis_intervals(basis: [Vec3; 3], intervals: [Extent1d; 3]) -> Self {
-        let mut b = Self { orthogonal_basis: true, basis: [Vec3::UNDEF; 3], intervals: [Extent1d::new(); 3] };
+        let mut b = Self {
+            orthogonal_basis: true,
+            basis: [Vec3::UNDEF; 3],
+            intervals: [Extent1d::new(); 3],
+        };
         let [b0, b1, b2] = basis;
         // upstream ignores the status (the basis stays uninitialised)
         let _ = b.set_basis(b0, b1, b2);
@@ -355,10 +384,10 @@ impl PseudoBox {
     ///
     /// [`SolidError::InvalidInput`] for `i > 2` (undefined behaviour upstream).
     pub fn set_interval(&mut self, i: usize, ivl: Extent1d) -> Result<()> {
-        let slot = self
-            .intervals
-            .get_mut(i)
-            .ok_or(SolidError::InvalidInput { operation: "geom::pseudo_box::PseudoBox::set_interval", reason: "interval index above 2" })?;
+        let slot = self.intervals.get_mut(i).ok_or(SolidError::InvalidInput {
+            operation: "geom::pseudo_box::PseudoBox::set_interval",
+            reason: "interval index above 2",
+        })?;
         *slot = ivl;
         Ok(())
     }
@@ -400,14 +429,17 @@ impl PseudoBox {
         }
 
         let [v0, v1, v2] = self.basis;
-        self.orthogonal_basis = v0.dot(v1).abs() < EFF_ZERO && v1.dot(v2).abs() < EFF_ZERO && v2.dot(v0).abs() < EFF_ZERO;
+        self.orthogonal_basis = v0.dot(v1).abs() < EFF_ZERO
+            && v1.dot(v2).abs() < EFF_ZERO
+            && v2.dot(v0).abs() < EFF_ZERO;
         Ok(())
     }
 
     /// True when every interval and basis vector is defined (`AssertDefined`).
     #[must_use]
     pub fn assert_defined(&self) -> bool {
-        self.intervals.iter().all(Extent1d::is_defined) && self.basis.iter().all(|v| v.is_initialized())
+        self.intervals.iter().all(Extent1d::is_defined)
+            && self.basis.iter().all(|v| v.is_initialized())
     }
 
     /// The coefficients of `p` in the basis (Cramer's rule) (`InvertAbsolute`).
@@ -426,7 +458,11 @@ impl PseudoBox {
         if is_zero(det) {
             return Err(SolidError::sm_err(OP));
         }
-        Ok(Vec3::new(determinant_3_vectors(p, b1, b2) / det, determinant_3_vectors(b0, p, b2) / det, determinant_3_vectors(b0, b1, p) / det))
+        Ok(Vec3::new(
+            determinant_3_vectors(p, b1, b2) / det,
+            determinant_3_vectors(b0, p, b2) / det,
+            determinant_3_vectors(b0, b1, p) / det,
+        ))
     }
 
     /// [`PseudoBox::invert_absolute`] with upstream's ignored status: the
@@ -517,7 +553,8 @@ impl PseudoBox {
             }
             // point closest to vertex of pseudo box
             [(p1, n1, _), (p2, n2, _), (p3, n3, _)] => {
-                let vertex = intersect_three_planes(*p1, *n1, *p2, *n2, *p3, *n3).unwrap_or(Vec3::UNDEF);
+                let vertex =
+                    intersect_three_planes(*p1, *n1, *p2, *n2, *p3, *n3).unwrap_or(Vec3::UNDEF);
                 vertex.distance(p)
             }
             // a point should not be outside more than 3 pseudo box planes at one time
@@ -632,7 +669,9 @@ impl PseudoBox {
         let (d0, d1, d2) = (i0.length(), i1.length(), i2.length());
         let scaled_zero = self.scaled_tol(tol);
         PointSized {
-            is_point_sized: d0 / 2.0 < scaled_zero && d1 / 2.0 < scaled_zero && d2 / 2.0 < scaled_zero,
+            is_point_sized: d0 / 2.0 < scaled_zero
+                && d1 / 2.0 < scaled_zero
+                && d2 / 2.0 < scaled_zero,
             center: self.evaluate(0.5, 0.5, 0.5),
             deviation: max3(d0, d1, d2) / 2.0,
         }
@@ -661,7 +700,10 @@ impl PseudoBox {
         let [i0, i1, i2] = &self.intervals;
         let (d0, d1, d2) = (i0.length(), i1.length(), i2.length());
         let scaled_zero = self.scaled_tol(tol);
-        let degen_dim_cnt = [d0, d1, d2].iter().filter(|&&d| d / 2.0 < scaled_zero).count();
+        let degen_dim_cnt = [d0, d1, d2]
+            .iter()
+            .filter(|&&d| d / 2.0 < scaled_zero)
+            .count();
         Planar {
             is_planar: degen_dim_cnt >= 1,
             point: self.evaluate(0.5, 0.5, 0.5),
@@ -691,8 +733,12 @@ impl PseudoBox {
     pub fn are_disjoint(&self, other: &Self, proj_unit_vector: Option<Vec3>) -> bool {
         let (this, that) = match proj_unit_vector {
             Some(normal) => {
-                let proj = Projection::Parallel { point: Vec3::ZERO, normal };
-                let (Ok(a), Ok(b)) = (self.project_to_plane(&proj), other.project_to_plane(&proj)) else {
+                let proj = Projection::Parallel {
+                    point: Vec3::ZERO,
+                    normal,
+                };
+                let (Ok(a), Ok(b)) = (self.project_to_plane(&proj), other.project_to_plane(&proj))
+                else {
                     return false;
                 };
                 (a, b)
@@ -713,7 +759,8 @@ impl PseudoBox {
     /// false when a projection fails).
     #[must_use]
     pub fn are_project_disjoint(&self, other: &Self, proj: &Projection) -> bool {
-        let (Ok(this), Ok(that)) = (self.project_to_plane(proj), other.project_to_plane(proj)) else {
+        let (Ok(this), Ok(that)) = (self.project_to_plane(proj), other.project_to_plane(proj))
+        else {
             return false;
         };
         this.are_disjoint(&that, None)
@@ -732,7 +779,11 @@ impl PseudoBox {
     pub fn classify_point(&self, p: Point3, tol: f64) -> [ExtentPointType; 3] {
         let a = self.invert_absolute_or_undef(p);
         let [i0, i1, i2] = &self.intervals;
-        [i0.classify_point(a.x, tol), i1.classify_point(a.y, tol), i2.classify_point(a.z, tol)]
+        [
+            i0.classify_point(a.x, tol),
+            i1.classify_point(a.y, tol),
+            i2.classify_point(a.z, tol),
+        ]
     }
 
     /// The six bounding planes as (centre point, outward unit normal), in the order
@@ -765,7 +816,9 @@ impl PseudoBox {
     /// True when no interval end is an unbounded marker (`IsBounded`).
     #[must_use]
     pub fn is_bounded(&self) -> bool {
-        self.boundary_types().iter().all(|t| *t == BoundaryType::Bounded)
+        self.boundary_types()
+            .iter()
+            .all(|t| *t == BoundaryType::Bounded)
     }
 
     /// The boundary classification of each interval (`IsBounded`'s out-param).
@@ -922,8 +975,12 @@ impl PseudoBox {
         for (ii, (b, ivl)) in self.basis.iter().zip(&self.intervals).enumerate() {
             let projected = match *proj {
                 Projection::Parallel { normal, .. } => b.project_to_plane(normal),
-                Projection::Rotation { axis, x_axis, .. } => b.rotate_project_to_plane(axis, x_axis),
-                Projection::Perspective { point, normal, eye, .. } => b.perspective_project_to_plane(point, point, normal, eye),
+                Projection::Rotation { axis, x_axis, .. } => {
+                    b.rotate_project_to_plane(axis, x_axis)
+                }
+                Projection::Perspective {
+                    point, normal, eye, ..
+                } => b.perspective_project_to_plane(point, point, normal, eye),
             };
             basis[3] = projected;
             len[3] = projected.length() * (ivl.max() - ivl.min());
@@ -979,10 +1036,18 @@ impl PseudoBox {
 
             if x_cross_y.length_squared() > EFF_ZERO_SQ {
                 // Projected X and Y are independent; upstream ignores the status
-                let _ = out.set_basis(basis[0].unitize_or_z(), basis[1].unitize_or_z(), x_cross_y.unitize_or_z());
+                let _ = out.set_basis(
+                    basis[0].unitize_or_z(),
+                    basis[1].unitize_or_z(),
+                    x_cross_y.unitize_or_z(),
+                );
             } else if x_cross_z.length_squared() > EFF_ZERO_SQ {
                 // Projected X and Z are independent; upstream ignores the status
-                let _ = out.set_basis(basis[0].unitize_or_z(), basis[2].unitize_or_z(), x_cross_z.unitize_or_z());
+                let _ = out.set_basis(
+                    basis[0].unitize_or_z(),
+                    basis[2].unitize_or_z(),
+                    x_cross_z.unitize_or_z(),
+                );
             } else {
                 // build any orthogonal basis about basis[0] placing X and Y in the
                 // projection plane
@@ -1004,7 +1069,11 @@ impl PseudoBox {
                     Ok(axes) => out.basis = axes,
                     Err(e) => {
                         // keep what upstream wrote into m_aBasis before failing
-                        for (slot, w) in out.basis.iter_mut().zip(basis[0].unit_ortho_vectors_on_failure()) {
+                        for (slot, w) in out
+                            .basis
+                            .iter_mut()
+                            .zip(basis[0].unit_ortho_vectors_on_failure())
+                        {
                             if let Some(w) = w {
                                 *slot = w;
                             }
@@ -1021,7 +1090,12 @@ impl PseudoBox {
             out.add_point(*c);
         }
 
-        if let Projection::Rotation { point: c_pt, axis: n, x_axis: x } = *proj {
+        if let Projection::Rotation {
+            point: c_pt,
+            axis: n,
+            x_axis: x,
+        } = *proj
+        {
             add_rotated_edge_extrema(&corners, c_pt, n, x, proj_point, proj_unit, out);
         }
         Ok(())
@@ -1032,7 +1106,15 @@ impl PseudoBox {
 /// projected) edge points where the rotated-projected edges of the box are extreme
 /// along `out`'s first two basis vectors (see the derivation in upstream
 /// `SmPseudoBox::ProjectToPlane`).
-fn add_rotated_edge_extrema(corners: &[Point3; 8], c: Vec3, n: Vec3, x: Vec3, proj_point: Point3, proj_unit: Vec3, out: &mut PseudoBox) {
+fn add_rotated_edge_extrema(
+    corners: &[Point3; 8],
+    c: Vec3,
+    n: Vec3,
+    x: Vec3,
+    proj_point: Point3,
+    proj_unit: Vec3,
+    out: &mut PseudoBox,
+) {
     let a0 = out.basis[0];
     let a1 = out.basis[1];
     let dcc = c.dot(c);
@@ -1062,13 +1144,16 @@ fn add_rotated_edge_extrema(corners: &[Point3; 8], c: Vec3, n: Vec3, x: Vec3, pr
         let p10c = p10.dot(c);
         let cn = c.dot(n);
 
-        let ax_ss_coef = (p0p10 * p0p10) - 2.0 * (p0p10 * p1p10) + (p1p10 * p1p10) + (p0n * p0n * p10n * p10n) - 2.0 * (p0n * p1n * p10n * p10n)
-            + (p1n * p1n * p10n * p10n)
-            + (p0p10 * p0n * -2.0 * p10n)
-            - (p1p10 * p0n * -2.0 * p10n)
-            - (p0p10 * p1n * -2.0 * p10n)
-            + (p1p10 * p1n * -2.0 * p10n);
-        let ax_s_coef = 2.0 * (p0p10 * p1p10) - 2.0 * (p0p10 * p0p10) - 2.0 * (p0p10 * -p10c) + 2.0 * (p1p10 * -p10c)
+        let ax_ss_coef =
+            (p0p10 * p0p10) - 2.0 * (p0p10 * p1p10) + (p1p10 * p1p10) + (p0n * p0n * p10n * p10n)
+                - 2.0 * (p0n * p1n * p10n * p10n)
+                + (p1n * p1n * p10n * p10n)
+                + (p0p10 * p0n * -2.0 * p10n)
+                - (p1p10 * p0n * -2.0 * p10n)
+                - (p0p10 * p1n * -2.0 * p10n)
+                + (p1p10 * p1n * -2.0 * p10n);
+        let ax_s_coef = 2.0 * (p0p10 * p1p10) - 2.0 * (p0p10 * p0p10) - 2.0 * (p0p10 * -p10c)
+            + 2.0 * (p1p10 * -p10c)
             - 2.0 * (p0p10 * p0n * -2.0 * p10n)
             + (p1p10 * p0n * -2.0 * p10n)
             - (-p10c * p0n * -2.0 * p10n)
@@ -1091,8 +1176,11 @@ fn add_rotated_edge_extrema(corners: &[Point3; 8], c: Vec3, n: Vec3, x: Vec3, pr
             + 2.0 * (p0n * -cn * p10n * p10n)
             + 1.0 * (-cn * -cn * p10n * p10n);
 
-        let an_ss_coef = 1.0 * (p0p0 + p0n * -p0n) - 2.0 * (p0p1 + p1n * -p0n) + 1.0 * (p1p1 + p1n * -p1n);
-        let an_s_coef = -2.0 * (p0p0 + p0n * -p0n) + 2.0 * (p0p1 + p1n * -p0n) - 2.0 * (-p0c + p0n * cn) + 2.0 * (-p1c + p1n * cn);
+        let an_ss_coef =
+            1.0 * (p0p0 + p0n * -p0n) - 2.0 * (p0p1 + p1n * -p0n) + 1.0 * (p1p1 + p1n * -p1n);
+        let an_s_coef = -2.0 * (p0p0 + p0n * -p0n) + 2.0 * (p0p1 + p1n * -p0n)
+            - 2.0 * (-p0c + p0n * cn)
+            + 2.0 * (-p1c + p1n * cn);
         let an_const = 1.0 * (p0p0 + p0n * -p0n) + 2.0 * (-p0c + p0n * cn) + 1.0 * (dcc + -cn * cn);
 
         // for both basis vectors
@@ -1137,7 +1225,11 @@ mod tests {
 
     fn rotated_basis() -> [Vec3; 3] {
         let s = std::f64::consts::FRAC_1_SQRT_2;
-        [Vec3::new(s, 0.0, -s), Vec3::new(0.5, s, 0.5), Vec3::new(0.5, -s, 0.5)]
+        [
+            Vec3::new(s, 0.0, -s),
+            Vec3::new(0.5, s, 0.5),
+            Vec3::new(0.5, -s, 0.5),
+        ]
     }
 
     /// `my_test_pseudobox` (`tests/prog_test/src/smCurveTest.cpp`).
@@ -1171,15 +1263,26 @@ mod tests {
         assert!(pb.contains_point(Vec3::new(1.0, 1.0, 1.0), 0.0));
         assert_eq!(pb.distance_to_point(Vec3::new(5.0, 1.0, 1.0)), 3.0);
         assert_eq!(pb.distance_to_point(Vec3::new(5.0, 7.0, 1.0)), 5.0);
-        assert_eq!(pb.intersect_line(Vec3::new(-1.0, 1.0, 1.0), Vec3::X).unwrap(), LineHit::Segment(1.0, 3.0));
-        assert_eq!(pb.intersect_line(Vec3::new(-1.0, 9.0, 1.0), Vec3::X).unwrap(), LineHit::Miss);
+        assert_eq!(
+            pb.intersect_line(Vec3::new(-1.0, 1.0, 1.0), Vec3::X)
+                .unwrap(),
+            LineHit::Segment(1.0, 3.0)
+        );
+        assert_eq!(
+            pb.intersect_line(Vec3::new(-1.0, 9.0, 1.0), Vec3::X)
+                .unwrap(),
+            LineHit::Miss
+        );
         assert!(pb.intersect_line(Vec3::ZERO, Vec3::ZERO).is_err());
         let c = pb.corners();
         assert_eq!(c[6], Vec3::new(2.0, 3.0, 4.0));
         assert_eq!(pb.edges()[11], Vec3::new(2.0, 3.0, 4.0));
         assert!(pb.is_bounded());
         assert!(!pb.is_planar(EFF_ZERO).is_planar);
-        let flat = pb.project_to_plane(&Projection::Parallel { point: Vec3::ZERO, normal: Vec3::Z });
+        let flat = pb.project_to_plane(&Projection::Parallel {
+            point: Vec3::ZERO,
+            normal: Vec3::Z,
+        });
         let flat = flat.unwrap();
         assert!(flat.is_planar(EFF_ZERO).is_planar);
     }
@@ -1198,7 +1301,10 @@ mod tests {
     #[test]
     fn circumscribe_axis_cycle_quirk() {
         let ivl = Extent1d::from_min_max;
-        let pb = PseudoBox::from_basis_intervals([Vec3::Y, Vec3::Z, Vec3::X], [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)]);
+        let pb = PseudoBox::from_basis_intervals(
+            [Vec3::Y, Vec3::Z, Vec3::X],
+            [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)],
+        );
         assert_eq!(pb.is_axis_aligned(), Some([2, 3, 1]));
 
         // Pinned default: the map is read as axis -> basis, so basis 0's y interval
@@ -1215,8 +1321,16 @@ mod tests {
 
         // Controls: an identity basis and a pure sign flip read the same either way.
         for (basis, intervals, map) in [
-            ([Vec3::X, Vec3::Y, Vec3::Z], [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)], [1, 2, 3]),
-            ([-Vec3::X, Vec3::Y, -Vec3::Z], [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)], [-1, 2, -3]),
+            (
+                [Vec3::X, Vec3::Y, Vec3::Z],
+                [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)],
+                [1, 2, 3],
+            ),
+            (
+                [-Vec3::X, Vec3::Y, -Vec3::Z],
+                [ivl(1.0, 2.0), ivl(3.0, 5.0), ivl(-7.0, -6.0)],
+                [-1, 2, -3],
+            ),
         ] {
             let control = PseudoBox::from_basis_intervals(basis, intervals);
             assert_eq!(control.is_axis_aligned(), Some(map));
@@ -1232,11 +1346,17 @@ mod tests {
     #[test]
     fn project_make_ortho_failure() {
         let ivl = Extent1d::from_min_max;
-        let pb = PseudoBox::from_basis_intervals([Vec3::X, Vec3::X, Vec3::Z], [ivl(-1e70, 1e70), ivl(-1e70, 1e70), ivl(0.0, 1e70)]);
+        let pb = PseudoBox::from_basis_intervals(
+            [Vec3::X, Vec3::X, Vec3::Z],
+            [ivl(-1e70, 1e70), ivl(-1e70, 1e70), ivl(0.0, 1e70)],
+        );
         assert!(!pb.assert_defined());
         let mut out = PseudoBox::new();
         out.set_basis(Vec3::Y, Vec3::Z, Vec3::X).unwrap();
-        let proj = Projection::Parallel { point: Vec3::ZERO, normal: Vec3::Z };
+        let proj = Projection::Parallel {
+            point: Vec3::ZERO,
+            normal: Vec3::Z,
+        };
         assert!(pb.project_to_plane_into(&proj, &mut out).is_err());
         assert_eq!(out.basis_vector(0), Some(Vec3::Z));
         assert!(out.intervals().iter().all(Extent1d::is_init));

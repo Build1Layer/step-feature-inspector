@@ -47,10 +47,14 @@ use crate::kernel::Kernel;
 use crate::math::{Vec3, EFF_ZERO, EFF_ZERO_RAD, HALF_PI};
 use crate::query::brep::BrepQuery;
 use crate::surface::surface::p2::SurfaceKind;
-use crate::topology::brep::p1::{curve_owners, reverse_reflection_edgeuses, surface_owners, swap_reflection_shells, SetRegionVoidType};
+use crate::topology::brep::p1::{
+    curve_owners, reverse_reflection_edgeuses, surface_owners, swap_reflection_shells,
+    SetRegionVoidType,
+};
 use crate::topology::brep::p5::{
-    brep_faces, brep_regions, brep_vertices, find_and_set_infinite_region, notify_edge_pre_edit, notify_face_pre_edit, notify_pre_edit,
-    notify_vertex_pre_edit, plain_edit, replace_surface, set_edge_curve_owner, set_joined_edge_curve, set_vertex_point, transform_owner_key,
+    brep_faces, brep_regions, brep_vertices, find_and_set_infinite_region, notify_edge_pre_edit,
+    notify_face_pre_edit, notify_pre_edit, notify_vertex_pre_edit, plain_edit, replace_surface,
+    set_edge_curve_owner, set_joined_edge_curve, set_vertex_point, transform_owner_key,
     transform_with_notifications, with_notifications, EditNotifyEnv,
 };
 use crate::topology::Brep;
@@ -98,7 +102,12 @@ fn null() -> SolidError {
     SolidError::null_pointer(OP)
 }
 
-fn mirror_in(k: &mut Kernel, b: &mut Brep, mirror_plane: &Axis2Placement, env: &mut EditNotifyEnv<'_>) -> Result<()> {
+fn mirror_in(
+    k: &mut Kernel,
+    b: &mut Brep,
+    mirror_plane: &Axis2Placement,
+    env: &mut EditNotifyEnv<'_>,
+) -> Result<()> {
     let owner_keys = env.key_of;
     let mut notifications = Some(env);
 
@@ -108,31 +117,82 @@ fn mirror_in(k: &mut Kernel, b: &mut Brep, mirror_plane: &Axis2Placement, env: &
     // mirror every vertex->Point
     for vertex in brep_vertices(b)? {
         let point = b.vertex(vertex)?.point;
-        ignore_status(notify_vertex_pre_edit(k, b, vertex, notifications.as_deref_mut()))?;
-        set_vertex_point(k, b, vertex, mirror_plane.mirror_point(point), notifications.as_deref_mut())?;
+        ignore_status(notify_vertex_pre_edit(
+            k,
+            b,
+            vertex,
+            notifications.as_deref_mut(),
+        ))?;
+        set_vertex_point(
+            k,
+            b,
+            vertex,
+            mirror_plane.mirror_point(point),
+            notifications.as_deref_mut(),
+        )?;
     }
 
     // mirror every edge - reverse radial orderings: for every Brep->Curve
-    for edge in curve_owners(b, None, &|e| transform_owner_key(b, EntityRef::Edge(e), owner_keys(EntityRef::Edge(e))))? {
-        ignore_status(notify_edge_pre_edit(k, b, edge, notifications.as_deref_mut()))?;
-        let new_curve = b.edge(edge)?.curve.as_ref().ok_or_else(null)?.create_mirror_curve(k, mirror_plane)?;
+    for edge in curve_owners(b, None, &|e| {
+        transform_owner_key(b, EntityRef::Edge(e), owner_keys(EntityRef::Edge(e)))
+    })? {
+        ignore_status(notify_edge_pre_edit(
+            k,
+            b,
+            edge,
+            notifications.as_deref_mut(),
+        ))?;
+        let new_curve = b
+            .edge(edge)?
+            .curve
+            .as_ref()
+            .ok_or_else(null)?
+            .create_mirror_curve(k, mirror_plane)?;
         // SetCurve(pNewCurve, FALSE, FALSE) (status ignored), then SetOwner(pEdge); the
         // old curve is dropped here (upstream deletes it after the edge use reversal)
-        set_joined_edge_curve(k, b, edge, Some(new_curve), false, notifications.as_deref_mut())?;
+        set_joined_edge_curve(
+            k,
+            b,
+            edge,
+            Some(new_curve),
+            false,
+            notifications.as_deref_mut(),
+        )?;
         set_edge_curve_owner(b, edge, notifications.as_deref_mut())?;
         reverse_reflection_edgeuses(b, edge)?;
     }
 
     // mirror every face: for every Brep->Surface
-    for face in surface_owners(b, None, &|f| transform_owner_key(b, EntityRef::Face(f), owner_keys(EntityRef::Face(f))))? {
-        ignore_status(notify_face_pre_edit(k, b, face, notifications.as_deref_mut()))?;
-        let tmp_surface = b.face(face)?.surface.as_ref().ok_or_else(null)?.create_mirror_surface(k, mirror_plane)?;
+    for face in surface_owners(b, None, &|f| {
+        transform_owner_key(b, EntityRef::Face(f), owner_keys(EntityRef::Face(f)))
+    })? {
+        ignore_status(notify_face_pre_edit(
+            k,
+            b,
+            face,
+            notifications.as_deref_mut(),
+        ))?;
+        let tmp_surface = b
+            .face(face)?
+            .surface
+            .as_ref()
+            .ok_or_else(null)?
+            .create_mirror_surface(k, mirror_plane)?;
 
         // Copy pTmpSurface for new face, when possible as an analytic surface
         let new_surface = tmp_surface.copy_and_add_analytics(k)?;
         drop(tmp_surface);
         let mut modified = Vec::new();
-        replace_surface(k, b, face, new_surface, false, Some(&mut modified), true, notifications.as_deref_mut())?;
+        replace_surface(
+            k,
+            b,
+            face,
+            new_surface,
+            false,
+            Some(&mut modified),
+            true,
+            notifications.as_deref_mut(),
+        )?;
 
         // for every Face using pSurface - remove UVTrimCurves, swap Faceuse shells
         for f in modified {
@@ -146,7 +206,15 @@ fn mirror_in(k: &mut Kernel, b: &mut Brep, mirror_plane: &Axis2Placement, env: &
     // Brep->Faces - rebuild UVTrimCurves
     for f in brep_faces(b)? {
         with_notifications(b, notifications.as_deref_mut(), None, |b, env, _| {
-            crate::topology::face::p3::create_uv_trim_curves_notified(k, b, f, true, None, Some(env)).map(|_| ())
+            crate::topology::face::p3::create_uv_trim_curves_notified(
+                k,
+                b,
+                f,
+                true,
+                None,
+                Some(env),
+            )
+            .map(|_| ())
         })?;
     }
 
@@ -157,7 +225,14 @@ fn mirror_in(k: &mut Kernel, b: &mut Brep, mirror_plane: &Axis2Placement, env: &
         let previous = b.editing_enabled();
         b.set_editing_enabled(false);
         let query = BrepQuery::of_brep(b);
-        let result = find_and_set_infinite_region(k, b, &query, None, SetRegionVoidType::InfiniteRegionSwap, None);
+        let result = find_and_set_infinite_region(
+            k,
+            b,
+            &query,
+            None,
+            SetRegionVoidType::InfiniteRegionSwap,
+            None,
+        );
         b.set_editing_enabled(previous);
         result?;
     }
@@ -223,7 +298,12 @@ fn fold_status(worst: &mut Option<SolidError>, r: Result<()>) -> Result<()> {
 /// the largest upstream status is returned; those of
 /// [`transform`](crate::topology::brep::p5::transform), [`mirror`] and
 /// [`Matrix::sv_decompose`] (whose status upstream ignores).
-pub fn transform_matrix(k: &mut Kernel, b: &mut Brep, matrix: &[[f64; 4]; 4], scale_tolerances: bool) -> Result<()> {
+pub fn transform_matrix(
+    k: &mut Kernel,
+    b: &mut Brep,
+    matrix: &[[f64; 4]; 4],
+    scale_tolerances: bool,
+) -> Result<()> {
     transform_matrix_with_notifications(k, b, matrix, scale_tolerances, None)
 }
 
@@ -270,11 +350,24 @@ pub fn transform_matrix_with_notifications(
             let input_transform = Axis2Placement::new(disp, row0 / row0_len, row1 / row1_len);
 
             // Use SmBrep::Transform with no shear/reflection
-            return transform_with_notifications(k, b, &input_transform, Some(input_scale), scale_tolerances, notifications);
+            return transform_with_notifications(
+                k,
+                b,
+                &input_transform,
+                Some(input_scale),
+                scale_tolerances,
+                notifications,
+            );
         }
     }
 
-    let mut sv = Matrix::from_row_major(3, 3, vec![row0.x, row0.y, row0.z, row1.x, row1.y, row1.z, row2.x, row2.y, row2.z])?;
+    let mut sv = Matrix::from_row_major(
+        3,
+        3,
+        vec![
+            row0.x, row0.y, row0.z, row1.x, row1.y, row1.z, row2.x, row2.y, row2.z,
+        ],
+    )?;
 
     // Decompose matrix (upstream ignores the status; `sU` and `sDDiag` then hold
     // whatever the failed call left)
@@ -285,13 +378,20 @@ pub fn transform_matrix_with_notifications(
     };
     ut.transpose()?;
     let row = |m: &Matrix, r: usize| -> Result<Vec3> {
-        let v = m.row(r).ok_or_else(|| SolidError::port_invariant(OP, "3x3 matrix row"))?;
+        let v = m
+            .row(r)
+            .ok_or_else(|| SolidError::port_invariant(OP, "3x3 matrix row"))?;
         match v {
             [x, y, z] => Ok(Vec3::new(*x, *y, *z)),
             _ => Err(SolidError::port_invariant(OP, "3x3 matrix row")),
         }
     };
-    let d = |i: usize| -> Result<f64> { d_diag.get(i).copied().ok_or_else(|| SolidError::port_invariant(OP, "3 singular values")) };
+    let d = |i: usize| -> Result<f64> {
+        d_diag
+            .get(i)
+            .copied()
+            .ok_or_else(|| SolidError::port_invariant(OP, "3 singular values"))
+    };
 
     // Build Axis2Placement and scaling vectors for transforms
     let vx = row(&sv, 0)?;
@@ -306,7 +406,10 @@ pub fn transform_matrix_with_notifications(
     let scale_v = Vec3::new(vx_len, vy_len, vz_len);
     let origin = Vec3::new(0.0, 0.0, 0.0);
     // upstream ignores SetCanonical's status
-    ignore_status(crate::error::passed_on(transform_v.set_canonical(origin, vx / vx_len, vy / vy_len), k.fixes.brep_edit_statuses_pass_on)?)?;
+    ignore_status(crate::error::passed_on(
+        transform_v.set_canonical(origin, vx / vx_len, vy / vy_len),
+        k.fixes.brep_edit_statuses_pass_on,
+    )?)?;
 
     let utx = row(&ut, 0)?;
     let uty = row(&ut, 1)?;
@@ -341,9 +444,22 @@ pub fn transform_matrix_with_notifications(
 
     // Transform the brep, applying the mirrors as necessary. Note that the translation
     // comes at the very end.
-    fold_status(&mut worst, transform_with_notifications(k, b, &transform_v, Some(scale_v), scale_tolerances, notifications.as_deref_mut()))?;
+    fold_status(
+        &mut worst,
+        transform_with_notifications(
+            k,
+            b,
+            &transform_v,
+            Some(scale_v),
+            scale_tolerances,
+            notifications.as_deref_mut(),
+        ),
+    )?;
     if mirror_v {
-        fold_status(&mut worst, mirror_with_notifications(k, b, &transform_v, notifications.as_deref_mut()))?;
+        fold_status(
+            &mut worst,
+            mirror_with_notifications(k, b, &transform_v, notifications.as_deref_mut()),
+        )?;
     }
 
     if mirror_ut {
@@ -351,19 +467,51 @@ pub fn transform_matrix_with_notifications(
             transform_ut.set_canonical(origin, utx / utx_len, uty / uty_len),
             k.fixes.brep_edit_statuses_pass_on,
         )?)?;
-        fold_status(&mut worst, transform_with_notifications(k, b, &transform_ut, Some(scale_ut), scale_tolerances, notifications.as_deref_mut()))?;
-        fold_status(&mut worst, mirror_with_notifications(k, b, &transform_ut, notifications.as_deref_mut()))?;
+        fold_status(
+            &mut worst,
+            transform_with_notifications(
+                k,
+                b,
+                &transform_ut,
+                Some(scale_ut),
+                scale_tolerances,
+                notifications.as_deref_mut(),
+            ),
+        )?;
+        fold_status(
+            &mut worst,
+            mirror_with_notifications(k, b, &transform_ut, notifications.as_deref_mut()),
+        )?;
 
         let v_x = Vec3::new(1.0, 0.0, 0.0);
         let v_y = Vec3::new(0.0, 1.0, 0.0);
 
-        ignore_status(crate::error::passed_on(transform_ut.set_canonical(disp, v_x, v_y), k.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            transform_ut.set_canonical(disp, v_x, v_y),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
         // the defaults: no scale, bScaleTol = TRUE
-        fold_status(&mut worst, transform_with_notifications(k, b, &transform_ut, None, true, notifications))?;
+        fold_status(
+            &mut worst,
+            transform_with_notifications(k, b, &transform_ut, None, true, notifications),
+        )?;
     } else {
         // transform without mirror
-        ignore_status(crate::error::passed_on(transform_ut.set_canonical(disp, utx / utx_len, uty / uty_len), k.fixes.brep_edit_statuses_pass_on)?)?;
-        fold_status(&mut worst, transform_with_notifications(k, b, &transform_ut, Some(scale_ut), scale_tolerances, notifications))?;
+        ignore_status(crate::error::passed_on(
+            transform_ut.set_canonical(disp, utx / utx_len, uty / uty_len),
+            k.fixes.brep_edit_statuses_pass_on,
+        )?)?;
+        fold_status(
+            &mut worst,
+            transform_with_notifications(
+                k,
+                b,
+                &transform_ut,
+                Some(scale_ut),
+                scale_tolerances,
+                notifications,
+            ),
+        )?;
     }
 
     // all done
@@ -381,7 +529,10 @@ mod tests {
         let mut k = Kernel::default();
         let mut b = create_box(&mut k, Vec3::new(1.0, 2.0, 3.0), 2.0, 3.0, 4.0).unwrap();
         let vertices = p1::vertices(&b, None).unwrap();
-        let before: Vec<Vec3> = vertices.iter().map(|&v| b.vertex(v).unwrap().point).collect();
+        let before: Vec<Vec3> = vertices
+            .iter()
+            .map(|&v| b.vertex(v).unwrap().point)
+            .collect();
         // the plane x = 2 (normal +X)
         let plane = Axis2Placement::new(Vec3::new(2.0, 0.0, 0.0), Vec3::Y, Vec3::Z);
         mirror(&mut k, &mut b, &plane).unwrap();
@@ -395,7 +546,12 @@ mod tests {
             let curve = edge.curve.as_ref().unwrap();
             let start = curve.evaluate_point(&k, edge.interval.min()).unwrap();
             let end = curve.evaluate_point(&k, edge.interval.max()).unwrap();
-            let on_vertex = |p: Vec3| p1::vertices(&b, None).unwrap().iter().any(|&v| (b.vertex(v).unwrap().point - p).length() < 1e-9);
+            let on_vertex = |p: Vec3| {
+                p1::vertices(&b, None)
+                    .unwrap()
+                    .iter()
+                    .any(|&v| (b.vertex(v).unwrap().point - p).length() < 1e-9)
+            };
             assert!(on_vertex(start) && on_vertex(end));
         }
         // a second mirror restores the box

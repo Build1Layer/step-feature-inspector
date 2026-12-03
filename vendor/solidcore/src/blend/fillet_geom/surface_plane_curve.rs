@@ -1,7 +1,7 @@
 //! The curve where a surface meets a plane between two points known on both, traced on the
 //! plane's equation.
 //!
-//! Upstream: the upstream fork's `source/SMLib/src/SmFilletGeom.cpp`
+//! Upstream: the SolidCraft fork's `source/SMLib/src/SmFilletGeom.cpp`
 //! (tangency-labs/smlib@5bdcddf, with @14a6daa's quarter points and start direction), under
 //! WR-682's `fillet_surface_plane_curve_on_plane_equation`.
 //!
@@ -57,9 +57,19 @@ fn smax(a: f64, b: f64) -> f64 {
 
 /// `D`, `Du` and `Dv` of `surface` at `uv` (`Evaluate(uv, 1, 1, TRUE, TRUE, FALSE, .., FALSE)`).
 fn first_derivs(k: &Kernel, surface: &Surface, uv: Point2) -> Result<(Vec3, Vec3, Vec3)> {
-    let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: false, non_zero_tangents: false };
+    let flags = EvaluateFlags {
+        u_side: Side::Left,
+        v_side: Side::Left,
+        only_upper_half: false,
+        non_zero_tangents: false,
+    };
     let d = surface.evaluate(k, uv, 1, 1, flags)?;
-    let at = |i: usize, j: usize| d.get(i).and_then(|row| row.get(j)).copied().ok_or_else(|| SolidError::sm_err(OP));
+    let at = |i: usize, j: usize| {
+        d.get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .ok_or_else(|| SolidError::sm_err(OP))
+    };
     Ok((at(0, 0)?, at(1, 0)?, at(0, 1)?))
 }
 
@@ -82,7 +92,11 @@ impl Tracer<'_> {
     /// `PlaneUV`: the plane's uv of a vector in it.
     fn plane_uv(&self, v: Vec3) -> Vec3 {
         let (a, b) = (v.dot(self.plane_u), v.dot(self.plane_v));
-        Vec3::new((self.g22 * a - self.g12 * b) / self.det_g, (self.g11 * b - self.g12 * a) / self.det_g, 0.0)
+        Vec3::new(
+            (self.g22 * a - self.g12 * b) / self.det_g,
+            (self.g11 * b - self.g12 * a) / self.det_g,
+            0.0,
+        )
     }
 
     /// `Eval`: `D`, `Du`, `Dv` on the surface and the plane's equation there.
@@ -102,7 +116,9 @@ impl Tracer<'_> {
             }
             let (du, dv) = (-g * gu / gg, -g * gv / gg);
             *uv = Point2::new(uv.x + du, uv.y + dv);
-            if g.abs() <= 1.0e-12 * self.scale && du.abs() + dv.abs() <= 1.0e-14 * (1.0 + uv.x.abs() + uv.y.abs()) {
+            if g.abs() <= 1.0e-12 * self.scale
+                && du.abs() + dv.abs() <= 1.0e-14 * (1.0 + uv.x.abs() + uv.y.abs())
+            {
                 return Ok(true);
             }
         }
@@ -125,7 +141,9 @@ impl Tracer<'_> {
             }
             let (du, dv) = (-g * mu / gg, -g * mv / gg);
             *uv = Point2::new(uv.x + du, uv.y + dv);
-            if g.abs() <= 1.0e-12 * self.scale && du.abs() + dv.abs() <= 1.0e-14 * (1.0 + uv.x.abs() + uv.y.abs()) {
+            if g.abs() <= 1.0e-12 * self.scale
+                && du.abs() + dv.abs() <= 1.0e-14 * (1.0 + uv.x.abs() + uv.y.abs())
+            {
                 return Ok(true);
             }
         }
@@ -173,17 +191,19 @@ struct Station {
 
 /// A cubic B-spline with Bézier knots: `dim` 3 for the curve, 2 for its uv.
 fn hermite(dim: u64, control: &[Point3], mult: &[usize], knots: &[f64]) -> Result<Curve> {
-    Ok(Curve::from(BSplineCurve::create_canonical(&CanonicalData {
-        dim,
-        degree: 3,
-        control_points: control,
-        form: BSplineCurveForm::Unspecified,
-        knot_multiplicities: mult,
-        knots,
-        knot_type: KnotType::PiecewiseBezierKnots,
-        weights: None,
-        trim: None,
-    })?))
+    Ok(Curve::from(BSplineCurve::create_canonical(
+        &CanonicalData {
+            dim,
+            degree: 3,
+            control_points: control,
+            form: BSplineCurveForm::Unspecified,
+            knot_multiplicities: mult,
+            knots,
+            knot_type: KnotType::PiecewiseBezierKnots,
+            weights: None,
+            trim: None,
+        },
+    )?))
 }
 
 /// `sm_SurfacePlaneCurve`: the curve where `surf` meets `plane` between two points known on
@@ -221,21 +241,45 @@ pub fn surface_plane_curve(
     // the plane: O + u Pu + v Pv
     let (origin, plane_u, plane_v) = first_derivs(k, plane, Point2::new(0.0, 0.0))?;
     let normal = plane_u.cross(plane_v).unitize()?;
-    let (g11, g12, g22) = (plane_u.dot(plane_u), plane_u.dot(plane_v), plane_v.dot(plane_v));
+    let (g11, g12, g22) = (
+        plane_u.dot(plane_u),
+        plane_u.dot(plane_v),
+        plane_v.dot(plane_v),
+    );
     let det_g = g11 * g22 - g12 * g12;
     if !(det_g > 0.0) {
         return Err(fail());
     }
-    let tr = Tracer { k, surf, origin, normal, plane_u, plane_v, g11, g12, g22, det_g, scale: smax(1.0, start.distance(end)) };
+    let tr = Tracer {
+        k,
+        surf,
+        origin,
+        normal,
+        plane_u,
+        plane_v,
+        g11,
+        g12,
+        g22,
+        det_g,
+        scale: smax(1.0, start.distance(end)),
+    };
 
     // both ends on the surface
     let dom = surf.natural_uv_domain_with_nurb(k)?;
     let mut end_uv = [Point2::new(0.0, 0.0); 2];
     let mut end_x = [start, end];
-    for ((uv, x), &p) in end_uv.iter_mut().zip(end_x.iter_mut()).zip([start, end].iter()) {
+    for ((uv, x), &p) in end_uv
+        .iter_mut()
+        .zip(end_x.iter_mut())
+        .zip([start, end].iter())
+    {
         let d = surf.drop_point::<NoObject>(k, p, &dom, &DropPointOptions::default())?;
         *uv = d.result_uv;
-        let ok = if d.success { tr.onto_plane_nearest(uv)? } else { false };
+        let ok = if d.success {
+            tr.onto_plane_nearest(uv)?
+        } else {
+            false
+        };
         let on = surf.evaluate_point(k, *uv)?;
         if !ok || on.distance(p) > tol || (p - origin).dot(normal).abs() > tol {
             // an end is off the surface or the plane
@@ -248,7 +292,12 @@ pub fn surface_plane_curve(
 
     // the stations: from the start, along the level line, to the end
     let (t0, r0) = tr.tangent(start_uv, start_dir.unwrap_or(end - start))?;
-    let mut st = vec![Station { uv: start_uv, x: start_x, t: t0, rate: r0 }];
+    let mut st = vec![Station {
+        uv: start_uv,
+        x: start_x,
+        t: t0,
+        rate: r0,
+    }];
     let mut h = 0.0625 * start.distance(end);
     for _ in 0..100_000 {
         let last = *st.last().ok_or_else(fail)?;
@@ -259,7 +308,12 @@ pub fn surface_plane_curve(
                 // the curve turns back before its end
                 return Err(fail());
             }
-            st.push(Station { uv: stop_uv, x: stop_x, t: te, rate: re });
+            st.push(Station {
+                uv: stop_uv,
+                x: stop_x,
+                t: te,
+                rate: re,
+            });
             break;
         }
         // predict: a step of h along the tangent, in uv by its rate
@@ -268,7 +322,10 @@ pub fn surface_plane_curve(
         if !(speed > 0.0) {
             return Err(fail());
         }
-        let mut next = Point2::new(last.uv.x + h * last.rate.x / speed, last.uv.y + h * last.rate.y / speed);
+        let mut next = Point2::new(
+            last.uv.x + h * last.rate.x / speed,
+            last.uv.y + h * last.rate.y / speed,
+        );
         let ok = tr.onto_plane(&mut next)?;
         let mut turned = None;
         if ok {
@@ -278,7 +335,12 @@ pub fn surface_plane_curve(
         match turned {
             Some((tn, rn, turn)) if turn <= ang_tol => {
                 let x = surf.evaluate_point(k, next)?;
-                st.push(Station { uv: next, x, t: tn, rate: rn });
+                st.push(Station {
+                    uv: next,
+                    x,
+                    t: tn,
+                    rate: rn,
+                });
                 if turn < 0.25 * ang_tol {
                     h *= 1.5;
                 }
@@ -306,15 +368,23 @@ pub fn surface_plane_curve(
             }
         }
         let last_index = st.len().saturating_sub(1);
-        let mult: Vec<usize> = (0..st.len()).map(|j| if j == 0 || j == last_index { 4 } else { 3 }).collect();
+        let mult: Vec<usize> = (0..st.len())
+            .map(|j| if j == 0 || j == last_index { 4 } else { 3 })
+            .collect();
         let (mut cp3, mut cp_uv, mut cp_pl) = (Vec::new(), Vec::new(), Vec::new());
         for (j, pair) in st.windows(2).enumerate() {
             let ([a, b], (Some(&sa), Some(&sb))) = (pair, (s.get(j), s.get(j + 1))) else {
                 return Err(fail());
             };
             let third = (sb - sa) / 3.0;
-            let (ra, rb) = (tr.uv_rate_per_length(a.uv, a.rate)?, tr.uv_rate_per_length(b.uv, b.rate)?);
-            let (ua, ub) = (Vec3::new(a.uv.x, a.uv.y, 0.0), Vec3::new(b.uv.x, b.uv.y, 0.0));
+            let (ra, rb) = (
+                tr.uv_rate_per_length(a.uv, a.rate)?,
+                tr.uv_rate_per_length(b.uv, b.rate)?,
+            );
+            let (ua, ub) = (
+                Vec3::new(a.uv.x, a.uv.y, 0.0),
+                Vec3::new(b.uv.x, b.uv.y, 0.0),
+            );
             let (pa, pb) = (tr.plane_uv(a.x - origin), tr.plane_uv(b.x - origin));
             if j == 0 {
                 cp3.push(a.x);
@@ -323,7 +393,11 @@ pub fn surface_plane_curve(
             }
             cp3.extend([a.x + a.t * third, b.x - b.t * third, b.x]);
             cp_uv.extend([ua + ra * third, ub - rb * third, ub]);
-            cp_pl.extend([pa + tr.plane_uv(a.t) * third, pb - tr.plane_uv(b.t) * third, pb]);
+            cp_pl.extend([
+                pa + tr.plane_uv(a.t) * third,
+                pb - tr.plane_uv(b.t) * third,
+                pb,
+            ]);
         }
         let c3d = hermite(3, &cp3, &mult, &s)?;
         let uv_surface = hermite(2, &cp_uv, &mult, &s)?;
@@ -358,7 +432,11 @@ pub fn surface_plane_curve(
             }
         }
         if off.is_empty() {
-            return Ok(SurfacePlaneCurves { curve_3d: c3d, uv_surface, uv_plane });
+            return Ok(SurfacePlaneCurves {
+                curve_3d: c3d,
+                uv_surface,
+                uv_plane,
+            });
         }
         // insert those middles as stations
         let mut refined = Vec::with_capacity(st.len() + off.len());
@@ -385,7 +463,12 @@ pub fn surface_plane_curve(
 /// # Errors
 ///
 /// Those of the point drops and evaluations.
-pub fn ends_on_both(k: &Kernel, surfaces: [&Surface; 2], ends: [Point3; 2], tol: f64) -> Result<bool> {
+pub fn ends_on_both(
+    k: &Kernel,
+    surfaces: [&Surface; 2],
+    ends: [Point3; 2],
+    tol: f64,
+) -> Result<bool> {
     let mut normals = [[Vec3::new(0.0, 0.0, 0.0); 2]; 2];
     for (surface, row) in surfaces.iter().zip(normals.iter_mut()) {
         let dom = surface.natural_uv_domain_with_nurb(k)?;
@@ -426,8 +509,13 @@ mod tests {
     fn an_end_off_the_crossing_goes_to_its_nearest_point_with_uneven_parameter_speeds() {
         let k = Kernel::new(&KernelOptions::default());
         let domain = Extent2d::from_bounds(-1.0, -50.0, 1.0, 50.0);
-        let surf =
-            Surface::from(Plane::new(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec2::new(100.0, 1.0), &domain));
+        let surf = Surface::from(Plane::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec2::new(100.0, 1.0),
+            &domain,
+        ));
         // the cutter: y + z + 0.01 x = 0
         let cut = |x: f64, z: f64| Point3::new(x, -z - 0.01 * x, z);
         let along = Vec3::new(1.0, -0.01, 0.0).unitize().unwrap();

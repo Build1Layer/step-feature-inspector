@@ -49,14 +49,17 @@ use crate::math::{max2, Vec3};
 use crate::nurbs::crv_adv::p2::ConstrainedEnds;
 use crate::nurbs::crv_basic::Curve;
 use crate::nurbs::crv_fit::p1::{
-    interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs, param_values, ParamMethod,
+    interp_given_params, interp_knot_vector, interp_knots_and_derivs, knot_vector_end_derivs,
+    param_values, ParamMethod,
 };
 use crate::nurbs::crv_fit::p2::{approx_lst_sq, weighted_lst_sq_knots, WeightedData};
 use crate::nurbs::crv_fit::p3::{interp_end_derivs, ParamSource};
 use crate::nurbs::crv_geom::ToleranceKind;
 use crate::nurbs::fit_arrays::{add, alloc, at, idx, invalid, mul, out_of_range, put, sg};
 use crate::nurbs::funcs_basic::SurfaceFunction;
-use crate::nurbs::geom::{isect_line_line, normalize, project_pt_line, Interval, LinePlaneIsect, LineSeg, PI};
+use crate::nurbs::geom::{
+    isect_line_line, normalize, project_pt_line, Interval, LinePlaneIsect, LineSeg, PI,
+};
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{combine2_pts, float_op_is_bad, translate_sum2_pts, CPoint, FloatOp, NOW};
 use crate::nurbs::srf_fit::func_interp;
@@ -149,7 +152,12 @@ pub fn arc_cpts_function(deg: usize) -> Result<SurfaceFunction> {
 ///
 /// [`NlibCode::Input`] for a degree other than 2, 3 or 4 or an angle outside
 /// `(0, 360]`; errors of [`arc_cpts_function`] and of [`SurfaceFunction::eval`].
-pub fn calc_num_cpts_to_approx_arc(tol: f64, ang: f64, deg: usize, sfn: Option<&SurfaceFunction>) -> Result<i64> {
+pub fn calc_num_cpts_to_approx_arc(
+    tol: f64,
+    ang: f64,
+    deg: usize,
+    sfn: Option<&SurfaceFunction>,
+) -> Result<i64> {
     let mut tol = tol;
 
     // Check for errors.
@@ -206,16 +214,19 @@ pub struct CircArcData {
 
 /// `N_VectorNormalizeRef` whose failure upstream reports as `NL_INP_ERR`.
 fn unit_axis(v: Vec3) -> Result<Vec3> {
-    normalize(v).map(|(u, _)| u).map_err(|_| SolidError::nlib(OP_ARC, NlibCode::Input))
+    normalize(v)
+        .map(|(u, _)| u)
+        .map_err(|_| SolidError::nlib(OP_ARC, NlibCode::Input))
 }
 
 /// Projection of `q` onto the unbounded line `lsg` (`N_ProjectPtLine`).
 fn project(lsg: LineSeg, q: Vec3) -> Result<Vec3> {
     match project_pt_line(lsg, q)? {
         LinePlaneIsect::Hit { p, .. } => Ok(p),
-        LinePlaneIsect::Parallel | LinePlaneIsect::OutOfBounds { .. } => {
-            Err(invalid(OP_ARC, "end tangent projection missed (upstream uses an uninitialised point)"))
-        }
+        LinePlaneIsect::Parallel | LinePlaneIsect::OutOfBounds { .. } => Err(invalid(
+            OP_ARC,
+            "end tangent projection missed (upstream uses an uninitialised point)",
+        )),
     }
 }
 
@@ -230,7 +241,15 @@ struct LstSqData {
 
 /// The clamped knot vector and sampled arc of the weighted least-squares fit with
 /// high index `nc` and degree `p` (3 or 4): `nk = nc + p + 1`, `np = 4 nc`.
-fn lst_sq_data(arc: &CircArcData, x: Vec3, y: Vec3, as_: f64, theta: f64, nc: i64, p: i64) -> Result<LstSqData> {
+fn lst_sq_data(
+    arc: &CircArcData,
+    x: Vec3,
+    y: Vec3,
+    as_: f64,
+    theta: f64,
+    nc: i64,
+    p: i64,
+) -> Result<LstSqData> {
     let op = OP_ARC;
     let nk = add(add(nc, p, op)?, 1, op)?;
     let np = mul(4, nc, op)?;
@@ -266,9 +285,19 @@ fn lst_sq_data(arc: &CircArcData, x: Vec3, y: Vec3, as_: f64, theta: f64, nc: i6
         put(&mut up, ii, upi, op)?;
         put(&mut wp, ii, 1.0, op)?;
         let u = as_ + upi * theta;
-        put(&mut pts, ii, translate_sum2_pts(cen, rad * u.cos(), x, rad * u.sin(), y), op)?;
+        put(
+            &mut pts,
+            ii,
+            translate_sum2_pts(cen, rad * u.cos(), x, rad * u.sin(), y),
+            op,
+        )?;
     }
-    Ok(LstSqData { knots: uk, up, wp, pts })
+    Ok(LstSqData {
+        knots: uk,
+        up,
+        wp,
+        pts,
+    })
 }
 
 /// Non-rational curve of degree `deg` (2, 3 or 4) with control points `0..=nc`
@@ -323,7 +352,11 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
     // Compute start/end first derivative vector.
     let mag = rad * theta;
     let d0 = combine2_pts(-mag * as_.sin(), x, mag * as_.cos(), y);
-    let d1 = if closed { d0 } else { combine2_pts(-mag * ae.sin(), x, mag * ae.cos(), y) };
+    let d1 = if closed {
+        d0
+    } else {
+        combine2_pts(-mag * ae.sin(), x, mag * ae.cos(), y)
+    };
 
     // Now fit a nonrational curve; the method depends on degree and number of
     // control points.
@@ -335,9 +368,17 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
 
             if nc < 3 {
                 // Can't least squares fit; construct parabolic arc.
-                let r = isect_line_line(lsg1, lsg2)?
-                    .ok_or_else(|| invalid(op, "parallel end tangents (upstream leaves the middle control point unset)"))?;
-                let pw = vec![CPoint::weighted(ps, NOW), CPoint::weighted(r.p, NOW), CPoint::weighted(pe, NOW)];
+                let r = isect_line_line(lsg1, lsg2)?.ok_or_else(|| {
+                    invalid(
+                        op,
+                        "parallel end tangents (upstream leaves the middle control point unset)",
+                    )
+                })?;
+                let pw = vec![
+                    CPoint::weighted(ps, NOW),
+                    CPoint::weighted(r.p, NOW),
+                    CPoint::weighted(pe, NOW),
+                ];
                 Curve::new(pw, 2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
             } else {
                 // Least squares fit (without end tangent constraints).
@@ -350,7 +391,12 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
                 put(&mut pts, np, pe, op)?;
                 for ii in 1..np {
                     let u = as_ + ii as f64 * du;
-                    put(&mut pts, ii, translate_sum2_pts(cen, rad * u.cos(), x, rad * u.sin(), y), op)?;
+                    put(
+                        &mut pts,
+                        ii,
+                        translate_sum2_pts(cen, rad * u.cos(), x, rad * u.sin(), y),
+                        op,
+                    )?;
                 }
 
                 let mut cur = approx_lst_sq(&pts, nc, 2, ParamMethod::Uniform)?;
@@ -380,7 +426,14 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
                     vec![ps, mid, pe]
                 };
                 let mut cur = None;
-                interp_end_derivs(&pts, deg, d0, d1, ParamSource::Method(ParamMethod::Uniform), &mut cur)?;
+                interp_end_derivs(
+                    &pts,
+                    deg,
+                    d0,
+                    d1,
+                    ParamSource::Method(ParamMethod::Uniform),
+                    &mut cur,
+                )?;
                 cur.ok_or_else(|| out_of_range(op))
             } else {
                 // Least squares fit.
@@ -390,7 +443,13 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
                 let derivs = [d0, d1];
                 let wd = [-1.0, -1.0];
                 let ii = [0, idx(np, op)?];
-                let wdata = WeightedData { points: &data.pts, point_weights: &data.wp, derivs: &derivs, deriv_weights: &wd, deriv_index: &ii };
+                let wdata = WeightedData {
+                    points: &data.pts,
+                    point_weights: &data.wp,
+                    derivs: &derivs,
+                    deriv_weights: &wd,
+                    deriv_index: &ii,
+                };
                 weighted_lst_sq_knots(&wdata, &data.up, &knt, nc, deg)
             }
         }
@@ -416,7 +475,13 @@ pub fn approx_circ_arc_with_crv_data(arc: &CircArcData, deg: usize, nc: usize) -
 /// vectors, interpolation, arc length, normalisation, knot removal and
 /// reparametrisation; `InvalidInput` where upstream would index outside its
 /// arrays and for more than [`MAX_APPROX_SAMPLES`] sampling points.
-pub fn approx_nurbs_with_non_rat_crv(cur: &Curve, tol: f64, deg: usize, par: ParamSource, tan: bool) -> Result<Curve> {
+pub fn approx_nurbs_with_non_rat_crv(
+    cur: &Curve,
+    tol: f64,
+    deg: usize,
+    par: ParamSource,
+    tan: bool,
+) -> Result<Curve> {
     let op = OP_NONRAT;
     let pct = 0.01;
 
@@ -451,7 +516,9 @@ pub fn approx_nurbs_with_non_rat_crv(cur: &Curve, tol: f64, deg: usize, par: Par
         let del = del.ceil();
         let n = del as i64;
         nu.push(n);
-        mu = mu.checked_add(n).ok_or_else(|| invalid(op, "sample count overflow"))?;
+        mu = mu
+            .checked_add(n)
+            .ok_or_else(|| invalid(op, "sample count overflow"))?;
     }
 
     // (not upstream) bound the interpolation and knot removal: see MAX_APPROX_SAMPLES
@@ -495,7 +562,11 @@ pub fn approx_nurbs_with_non_rat_crv(cur: &Curve, tol: f64, deg: usize, par: Par
     if let ParamSource::Method(m) = par {
         u = param_values(&pts, m)?;
     }
-    let knu = if tan { knot_vector_end_derivs(&u, deg)? } else { interp_knot_vector(&u, deg)? };
+    let knu = if tan {
+        knot_vector_end_derivs(&u, deg)?
+    } else {
+        interp_knot_vector(&u, deg)?
+    };
     let knt = KnotVector::from_slice(&knu)?;
 
     // Interpolate points.
@@ -567,13 +638,25 @@ mod tests {
     #[test]
     fn num_cpts_table_values() {
         // At table nodes the bilinear interpolant reproduces the table.
-        assert_eq!(calc_num_cpts_to_approx_arc(0.001, 90.0, 3, None).unwrap(), 8);
-        assert_eq!(calc_num_cpts_to_approx_arc(0.1, 360.0, 2, None).unwrap(), 23);
+        assert_eq!(
+            calc_num_cpts_to_approx_arc(0.001, 90.0, 3, None).unwrap(),
+            8
+        );
+        assert_eq!(
+            calc_num_cpts_to_approx_arc(0.1, 360.0, 2, None).unwrap(),
+            23
+        );
         assert_eq!(calc_num_cpts_to_approx_arc(1.0, 45.0, 4, None).unwrap(), 4);
         // Clamped tolerance.
-        assert_eq!(calc_num_cpts_to_approx_arc(1e-9, 180.0, 2, None).unwrap(), calc_num_cpts_to_approx_arc(1e-5, 180.0, 2, None).unwrap());
+        assert_eq!(
+            calc_num_cpts_to_approx_arc(1e-9, 180.0, 2, None).unwrap(),
+            calc_num_cpts_to_approx_arc(1e-5, 180.0, 2, None).unwrap()
+        );
         let f = arc_cpts_function(3).unwrap();
-        assert_eq!(calc_num_cpts_to_approx_arc(0.003, 100.0, 3, Some(&f)).unwrap(), calc_num_cpts_to_approx_arc(0.003, 100.0, 3, None).unwrap());
+        assert_eq!(
+            calc_num_cpts_to_approx_arc(0.003, 100.0, 3, Some(&f)).unwrap(),
+            calc_num_cpts_to_approx_arc(0.003, 100.0, 3, None).unwrap()
+        );
     }
 
     #[test]
@@ -623,12 +706,19 @@ mod tests {
     fn non_rat_approx_of_quarter_circle() {
         let w = std::f64::consts::FRAC_1_SQRT_2;
         let c = Curve::new(
-            vec![CPoint::new(1.0, 0.0, 0.0, 1.0), CPoint::new(w, w, 0.0, w), CPoint::new(0.0, 1.0, 0.0, 1.0)],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, 1.0),
+                CPoint::new(w, w, 0.0, w),
+                CPoint::new(0.0, 1.0, 0.0, 1.0),
+            ],
             2,
             vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         )
         .unwrap();
-        for par in [ParamSource::Inherited, ParamSource::Method(ParamMethod::ChordLength)] {
+        for par in [
+            ParamSource::Inherited,
+            ParamSource::Method(ParamMethod::ChordLength),
+        ] {
             for tan in [false, true] {
                 let q = approx_nurbs_with_non_rat_crv(&c, 1e-4, 3, par, tan).unwrap();
                 assert!(!q.is_rational());

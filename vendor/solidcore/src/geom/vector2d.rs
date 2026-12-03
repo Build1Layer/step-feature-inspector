@@ -150,7 +150,10 @@ impl Vec2 {
     pub fn unitize(self) -> Result<Self> {
         let len_sq = self.length_squared();
         if len_sq < EFF_ZERO_SQ {
-            return Err(SolidError::InvalidInput { operation: "geom::vector2d::Vec2::unitize", reason: "zero-length vector" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::vector2d::Vec2::unitize",
+                reason: "zero-length vector",
+            });
         }
         if (len_sq - 1.0).abs() > EFF_ZERO_SQ {
             let len = sm_sqrt(len_sq);
@@ -176,7 +179,9 @@ impl Vec2 {
     /// Rejects early when either coordinate difference alone exceeds `max`.
     #[must_use]
     pub fn closer_than(self, max: f64, o: Self) -> bool {
-        !((self.x - o.x).abs() > max || (self.y - o.y).abs() > max || ((self.x - o.x) * (self.x - o.x) + (self.y - o.y) * (self.y - o.y)) > max * max)
+        !((self.x - o.x).abs() > max
+            || (self.y - o.y).abs() > max
+            || ((self.x - o.x) * (self.x - o.x) + (self.y - o.y) * (self.y - o.y)) > max * max)
     }
 
     /// Largest absolute coordinate (`GetMaxDimension`).
@@ -241,7 +246,11 @@ impl Vec2 {
     }
 
     fn bad_index() -> SolidError {
-        SolidError::Upstream { operation: "geom::vector2d::Vec2::component", code: SM_ERR, entity: None }
+        SolidError::Upstream {
+            operation: "geom::vector2d::Vec2::component",
+            code: SM_ERR,
+            entity: None,
+        }
     }
 
     /// Angle between two vectors in radians, in `[0, PI]` (`AngleBetween`).
@@ -254,7 +263,10 @@ impl Vec2 {
         let v2_len_sq = o.length_squared();
 
         if tol::is_zero_squared(v1_len_sq) || tol::is_zero_squared(v2_len_sq) {
-            return Err(SolidError::InvalidInput { operation: "geom::vector2d::Vec2::angle_between", reason: "zero-length vector" });
+            return Err(SolidError::InvalidInput {
+                operation: "geom::vector2d::Vec2::angle_between",
+                reason: "zero-length vector",
+            });
         }
         let dot_prep = self.dot(o);
         let dot_sign = if dot_prep < 0.0 { -1.0 } else { 1.0 };
@@ -266,7 +278,11 @@ impl Vec2 {
         } else {
             let cross_prep = self.x * o.y - self.y * o.x;
             let cross = sm_sqrt((cross_prep * cross_prep) / v1_len_sq / v2_len_sq);
-            Ok(if dot < 0.0 { PI - sm_asin(cross) } else { sm_asin(cross) })
+            Ok(if dot < 0.0 {
+                PI - sm_asin(cross)
+            } else {
+                sm_asin(cross)
+            })
         }
     }
 
@@ -403,7 +419,7 @@ mod tests {
         let v9 = Vec2::new(1.0, 4.0);
         assert!(close(v8.distance(v9), 5.0));
         assert!(close(v8.angle_between(v9).unwrap(), 1.1284221038181517));
-        assert!(close(v9.ccw_angle_between(v8).unwrap(), 5.154_763_203_361_434));
+        assert!(close(v9.ccw_angle_between(v8).unwrap(), 5.1547632033614343));
         assert!(close(v8.distance_squared(v4), 89.0));
         assert!(!v8.closer_than(1.0, v9));
         assert!(close(v8.max_dimension(), 5.0));
@@ -427,12 +443,18 @@ mod tests {
 
     #[test]
     fn unitize_edge_cases() {
-        assert!(matches!(Vec2::ZERO.unitize(), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            Vec2::ZERO.unitize(),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(Vec2::new(1e-13, 0.0).unitize().is_err());
         // Nearly-unit vectors are returned bit for bit.
         let n = Vec2::new(0.6, 0.8);
         assert_eq!(n.unitize().unwrap(), n);
-        assert_eq!(Vec2::new(0.0, -7.0).unitize().unwrap(), Vec2::new(0.0, -1.0));
+        assert_eq!(
+            Vec2::new(0.0, -7.0).unitize().unwrap(),
+            Vec2::new(0.0, -1.0)
+        );
     }
 
     #[test]

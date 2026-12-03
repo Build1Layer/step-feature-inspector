@@ -46,7 +46,9 @@ use crate::curve::curve::Curve;
 use crate::error::{ignored, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::solution_array::{ObjectKind, SolutionArray, SolutionEnd, SolutionObject, SolutionType};
+use crate::geom::solution_array::{
+    ObjectKind, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
+};
 use crate::geom::tol::{zone_tol3d, USE_DEFAULT};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
@@ -56,7 +58,9 @@ use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::query::brep::{BrepFaceServices, CurveFaceObject, CurveFaceServices};
 use crate::surface::surface::Surface;
 use crate::surface::surface_cache::face_context::FaceQueries;
-use crate::topology::brep::planar_section::{create_planar_section_curves, PlanarSectionOptions, SectionOutputs};
+use crate::topology::brep::planar_section::{
+    create_planar_section_curves, PlanarSectionOptions, SectionOutputs,
+};
 use crate::topology::brep_cache::CacheObject;
 use crate::topology::face::p3::{face_intersect_breps, FaceBreps, FaceIntersectOptions};
 use crate::topology::Brep;
@@ -108,7 +112,12 @@ pub struct CurveIntersections {
 /// # Errors
 ///
 /// `SM_ERR` when there is no intersection; those of the curve intersection.
-pub fn intersect_curves(k: &Kernel, curve1: &Curve, curve2: &Curve, want_points: bool) -> Result<CurveIntersections> {
+pub fn intersect_curves(
+    k: &Kernel,
+    curve1: &Curve,
+    curve2: &Curve,
+    want_points: bool,
+) -> Result<CurveIntersections> {
     let ivl1 = curve1.natural_interval();
     let solutions = if core::ptr::eq(curve1, curve2) {
         curve1.global_curve_self_intersect::<Unnamed>(k, &ivl1, CURVE_TOLERANCE, None, None)?
@@ -129,7 +138,10 @@ pub fn intersect_curves(k: &Kernel, curve1: &Curve, curve2: &Curve, want_points:
     }
 
     // Extract info from solution array
-    let mut out = CurveIntersections { points: want_points.then(Vec::new), ..CurveIntersections::default() };
+    let mut out = CurveIntersections {
+        points: want_points.then(Vec::new),
+        ..CurveIntersections::default()
+    };
     let mut pt = Vec3::UNDEF;
     for sol in solutions.as_slice() {
         let t1 = sol.start.param(0)?;
@@ -158,15 +170,35 @@ pub fn intersect_curves(k: &Kernel, curve1: &Curve, curve2: &Curve, want_points:
 ///
 /// In the status: `SM_ERR` when there is no intersection curve; those of the surface
 /// intersection.
-pub fn intersect_surfaces(k: &Kernel, surface1: &Surface, surface2: &Surface) -> (Vec<Curve>, Result<()>) {
-    let domains = surface1.natural_uv_domain_with_nurb(k).and_then(|d1| Ok((d1, surface2.natural_uv_domain_with_nurb(k)?)));
+pub fn intersect_surfaces(
+    k: &Kernel,
+    surface1: &Surface,
+    surface2: &Surface,
+) -> (Vec<Curve>, Result<()>) {
+    let domains = surface1
+        .natural_uv_domain_with_nurb(k)
+        .and_then(|d1| Ok((d1, surface2.natural_uv_domain_with_nurb(k)?)));
     let (domain1, domain2) = match domains {
         Ok(d) => d,
         Err(e) => return (Vec::new(), Err(e)),
     };
-    let (result, status) = surface1.global_surface_intersect_with_partial(k, &domain1, surface2, &domain2, [true, true], None, None);
+    let (result, status) = surface1.global_surface_intersect_with_partial(
+        k,
+        &domain1,
+        surface2,
+        &domain2,
+        [true, true],
+        None,
+        None,
+    );
     // check result
-    let status = status.and_then(|()| if result.curves_3d.is_empty() { Err(SolidError::sm_err(OP_SURFACES)) } else { Ok(()) });
+    let status = status.and_then(|()| {
+        if result.curves_3d.is_empty() {
+            Err(SolidError::sm_err(OP_SURFACES))
+        } else {
+            Ok(())
+        }
+    });
     (result.curves_3d, status)
 }
 
@@ -195,7 +227,13 @@ pub enum FaceBodies<'a> {
 /// # Errors
 ///
 /// Those of the face intersection (upstream then deletes the partial outputs).
-pub fn intersect_faces(k: &Kernel, bodies: FaceBodies<'_>, face1: FaceId, face2: FaceId, want_points: bool) -> Result<Intersections> {
+pub fn intersect_faces(
+    k: &Kernel,
+    bodies: FaceBodies<'_>,
+    face1: FaceId,
+    face2: FaceId,
+    want_points: bool,
+) -> Result<Intersections> {
     let breps = match bodies {
         FaceBodies::One(b) => FaceBreps::One(b),
         FaceBodies::Two(b, other) => FaceBreps::Two(b, other),
@@ -210,9 +248,15 @@ pub fn intersect_faces(k: &Kernel, bodies: FaceBodies<'_>, face1: FaceId, face2:
         face2,
         tol,
         ANGLE_TOLERANCE_DEG,
-        &FaceIntersectOptions { want_points, ..FaceIntersectOptions::default() },
+        &FaceIntersectOptions {
+            want_points,
+            ..FaceIntersectOptions::default()
+        },
     )?;
-    Ok(Intersections { curves: out.curves_3d, points: out.points_3d })
+    Ok(Intersections {
+        curves: out.curves_3d,
+        points: out.points_3d,
+    })
 }
 
 /// The operands of [`intersect_breps`].
@@ -234,20 +278,42 @@ pub enum BrepOperands<'a> {
 ///
 /// In the status: `SM_ERR` when there is neither a curve nor (asked for) a point; those
 /// of the B-rep intersection.
-pub fn intersect_breps(k: &Kernel, breps: BrepOperands<'_>, want_points: bool) -> (Intersections, Result<()>) {
+pub fn intersect_breps(
+    k: &Kernel,
+    breps: BrepOperands<'_>,
+    want_points: bool,
+) -> (Intersections, Result<()>) {
     let (curves, points, status) = match breps {
         BrepOperands::Same(b) => {
             let tol = b.tolerance();
-            crate::topology::brep::p1::brep_intersect_self_with_partial(k, b, tol, ANGLE_TOLERANCE_DEG, want_points)
+            crate::topology::brep::p1::brep_intersect_self_with_partial(
+                k,
+                b,
+                tol,
+                ANGLE_TOLERANCE_DEG,
+                want_points,
+            )
         }
         BrepOperands::Two(b, other) => {
             let tol = b.tolerance();
-            crate::topology::brep::p1::brep_intersect_mut_with_partial(k, b, other, tol, ANGLE_TOLERANCE_DEG, want_points)
+            crate::topology::brep::p1::brep_intersect_mut_with_partial(
+                k,
+                b,
+                other,
+                tol,
+                ANGLE_TOLERANCE_DEG,
+                want_points,
+            )
         }
     };
     // check result
-    let status =
-        status.and_then(|()| if curves.is_empty() && points.as_ref().is_none_or(Vec::is_empty) { Err(SolidError::sm_err(OP_BREPS)) } else { Ok(()) });
+    let status = status.and_then(|()| {
+        if curves.is_empty() && points.as_ref().is_none_or(Vec::is_empty) {
+            Err(SolidError::sm_err(OP_BREPS))
+        } else {
+            Ok(())
+        }
+    });
     (Intersections { curves, points }, status)
 }
 
@@ -314,7 +380,12 @@ type CurveSurfaceSolution = (bool, SolutionEnd, SolutionEnd);
 /// The solutions `sm_AppendCurveSurfaceHits` walks: `pSurface->GlobalCurveIntersect` of
 /// `curve` over its natural interval and `surface` over `uv_domain`, within the fixed
 /// tolerance `0.001`.
-fn curve_surface_solutions(k: &Kernel, curve: &Curve, surface: &Surface, uv_domain: &Extent2d) -> Result<Vec<CurveSurfaceSolution>> {
+fn curve_surface_solutions(
+    k: &Kernel,
+    curve: &Curve,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+) -> Result<Vec<CurveSurfaceSolution>> {
     let solutions = surface.global_curve_intersect(
         k,
         [Operand::Curve(curve), Operand::Surface(surface)],
@@ -341,7 +412,10 @@ fn curve_face_solutions(
     let interval = curve.natural_interval();
     let solutions = surface.global_curve_intersect_with_context(
         k,
-        [Some(CurveFaceObject::Curve(interval)), Some(CurveFaceObject::Brep(CacheObject::Surface(f)))],
+        [
+            Some(CurveFaceObject::Curve(interval)),
+            Some(CurveFaceObject::Brep(CacheObject::Surface(f))),
+        ],
         None,
         &mut CurveFaceServices(services),
         uv_domain,
@@ -354,12 +428,28 @@ fn curve_face_solutions(
 
 /// Each solution's [`CurveSurfaceSolution`].
 fn solution_list<O: SolutionObject>(solutions: &SolutionArray<O>) -> Vec<CurveSurfaceSolution> {
-    solutions.as_slice().iter().map(|sol| (sol.solution_type == SolutionType::RangeOfValues, sol.start, sol.end)).collect()
+    solutions
+        .as_slice()
+        .iter()
+        .map(|sol| {
+            (
+                sol.solution_type == SolutionType::RangeOfValues,
+                sol.start,
+                sol.end,
+            )
+        })
+        .collect()
 }
 
 /// `sm_HasOwnCurveWithEnds`: whether one of `curves` (this call's own overlaps) starts
 /// and ends within `tol` of `start` and `end`, either way round.
-fn has_own_curve_with_ends(k: &Kernel, curves: &[Curve], start: Point3, end: Point3, tol: f64) -> Result<bool> {
+fn has_own_curve_with_ends(
+    k: &Kernel,
+    curves: &[Curve],
+    start: Point3,
+    end: Point3,
+    tol: f64,
+) -> Result<bool> {
     for curve in curves {
         let ivl = curve.natural_interval();
         let curve_start = curve.evaluate_point(k, ivl.min())?;
@@ -393,12 +483,20 @@ fn append_curve_surface_hits(
         if let Some((services, f)) = face {
             let mut uv = Point2::new(start.param(1)?, start.param(2)?);
             if range {
-                uv = Point2::new(0.5 * (start.param(1)? + end.param(1)?), 0.5 * (start.param(2)? + end.param(2)?));
+                uv = Point2::new(
+                    0.5 * (start.param(1)? + end.param(1)?),
+                    0.5 * (start.param(2)? + end.param(2)?),
+                );
             }
             // pFace->PointClassify(sUV, SmTol::GetZoneTol3d(pFace), FALSE, TRUE, sPC) of a
             // default SmPointClassification (the zone tolerance argument is not used:
             // the classification's own tolerance is the default one)
-            let (class, _) = services.face_point_classify(k, CacheObject::Face(f), uv, zone_tol3d(k, USE_DEFAULT))?;
+            let (class, _) = services.face_point_classify(
+                k,
+                CacheObject::Face(f),
+                uv,
+                zone_tol3d(k, USE_DEFAULT),
+            )?;
             if class == PointClassType::Unknown.code() {
                 continue;
             }
@@ -447,7 +545,8 @@ fn found(hits: CurveHits, op: &'static str) -> Result<CurveHits> {
 /// `SM_ERR` when there is neither an overlap nor a point; those of the solve, of the
 /// copies and trims and of the evaluations.
 pub fn intersect_curve_surface(k: &Kernel, curve: &Curve, surface: &Surface) -> Result<CurveHits> {
-    let solutions = curve_surface_solutions(k, curve, surface, &surface.natural_uv_domain_with_nurb(k)?)?;
+    let solutions =
+        curve_surface_solutions(k, curve, surface, &surface.natural_uv_domain_with_nurb(k)?)?;
     let mut hits = CurveHits::default();
     append_curve_surface_hits(k, curve, &solutions, None, false, &mut hits)?;
     found(hits, OP_CURVE_SURFACE)
@@ -462,9 +561,16 @@ pub fn intersect_curve_surface(k: &Kernel, curve: &Curve, surface: &Surface) -> 
 /// `SM_ERR` for a face without surface or when there is neither an overlap nor a point;
 /// those of the solve, of the face classification, of the copies and trims and of the
 /// evaluations.
-pub fn intersect_curve_face(k: &Kernel, curve: &Curve, b: &mut Brep, f: FaceId) -> Result<CurveHits> {
+pub fn intersect_curve_face(
+    k: &Kernel,
+    curve: &Curve,
+    b: &mut Brep,
+    f: FaceId,
+) -> Result<CurveHits> {
     // (an evaluation copy of the face's surface: same owner and cache slot)
-    let surface = crate::topology::face::p2::surface(b, f)?.ok_or_else(|| SolidError::sm_err(OP_CURVE_FACE))?.clone_for_evaluation()?;
+    let surface = crate::topology::face::p2::surface(b, f)?
+        .ok_or_else(|| SolidError::sm_err(OP_CURVE_FACE))?
+        .clone_for_evaluation()?;
     let uv_domain = crate::topology::face::p2::uv_domain(b, f)?;
     let services = BrepFaceServices::new(b);
     let solutions = curve_face_solutions(k, curve, &services, f, &surface, &uv_domain)?;
@@ -494,7 +600,10 @@ pub fn intersect_curve_brep(k: &Kernel, curve: &Curve, b: &mut Brep) -> Result<C
             let Some(surface) = crate::topology::face::p2::surface(b, f)? else {
                 return Ok(None);
             };
-            Ok(Some((surface.clone_for_evaluation()?, crate::topology::face::p2::uv_domain(b, f)?)))
+            Ok(Some((
+                surface.clone_for_evaluation()?,
+                crate::topology::face::p2::uv_domain(b, f)?,
+            )))
         })?;
         let Some((surface, uv_domain)) = face_surface else {
             continue;
@@ -513,8 +622,15 @@ pub fn intersect_curve_brep(k: &Kernel, curve: &Curve, b: &mut Brep) -> Result<C
 ///
 /// [`SolidError::InvalidInput`] (`SM_ERR_INVALID_INPUT`) for a zero normal; those of
 /// [`create_planar_section_curves`].
-pub fn intersect_brep_with_plane(k: &Kernel, b: &mut Brep, plane_point: Point3, plane_normal: Vec3) -> Result<Vec<Curve>> {
-    let unit_normal = plane_normal.unitize().map_err(|_| SolidError::invalid_input(OP, "zero plane normal"))?;
+pub fn intersect_brep_with_plane(
+    k: &Kernel,
+    b: &mut Brep,
+    plane_point: Point3,
+    plane_normal: Vec3,
+) -> Result<Vec<Curve>> {
+    let unit_normal = plane_normal
+        .unitize()
+        .map_err(|_| SolidError::invalid_input(OP, "zero plane normal"))?;
 
     // The kernel resets the array it is given, so collect into a local one (the caller
     // appends it, keeping any curves already in its array).
@@ -523,7 +639,13 @@ pub fn intersect_brep_with_plane(k: &Kernel, b: &mut Brep, plane_point: Point3, 
         b,
         plane_point,
         unit_normal,
-        &PlanarSectionOptions { outputs: SectionOutputs { curves_3d: true, ..SectionOutputs::default() }, ..PlanarSectionOptions::default() },
+        &PlanarSectionOptions {
+            outputs: SectionOutputs {
+                curves_3d: true,
+                ..SectionOutputs::default()
+            },
+            ..PlanarSectionOptions::default()
+        },
     )?;
     Ok(section.curves_3d.unwrap_or_default())
 }
@@ -533,7 +655,10 @@ mod tests {
     use super::*;
 
     fn curve(points: &[[f64; 3]]) -> Curve {
-        let points: Vec<Point3> = points.iter().map(|p| Point3::new(p[0], p[1], p[2])).collect();
+        let points: Vec<Point3> = points
+            .iter()
+            .map(|p| Point3::new(p[0], p[1], p[2]))
+            .collect();
         Curve::from(crate::primitive::api_curves::create_curve(&points).unwrap())
     }
 
@@ -551,7 +676,12 @@ mod tests {
         for (p, t) in points.iter().zip(&r.params1) {
             assert_eq!(*p, a.evaluate_point(&k, *t).unwrap());
         }
-        let far = curve(&[[0., 50., 0.], [10., 51., 0.], [20., 52., 0.], [30., 53., 0.]]);
+        let far = curve(&[
+            [0., 50., 0.],
+            [10., 51., 0.],
+            [20., 52., 0.],
+            [30., 53., 0.],
+        ]);
         let e = intersect_curves(&k, &a, &far, false).unwrap_err();
         assert!(matches!(e, SolidError::Upstream { .. }), "{e:?}");
     }
@@ -560,8 +690,17 @@ mod tests {
     fn intersect_breps_of_overlapping_boxes_gives_curves() {
         // SM_API_test TestSmIntersectBreps (with a second box for speed)
         let mut k = Kernel::default();
-        let mut a = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 5.0, 10.0, 15.0).unwrap();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::new(3.0, 5.0, 2.0), 10.0, 10.0, 10.0).unwrap();
+        let mut a =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 5.0, 10.0, 15.0)
+                .unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(
+            &mut k,
+            Point3::new(3.0, 5.0, 2.0),
+            10.0,
+            10.0,
+            10.0,
+        )
+        .unwrap();
         let (r, status) = intersect_breps(&k, BrepOperands::Two(&mut a, &mut b), true);
         status.unwrap();
         assert!(!r.curves.is_empty());
@@ -572,8 +711,16 @@ mod tests {
     fn curve_through_a_box_meets_two_faces_and_misses_far_away() {
         // SM_API_test TestSmIntersectCurveBrep / CurveFace / CurveSurface
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 10.0, 10.0).unwrap();
-        let line = Curve::from(crate::primitive::api_curves::create_line_segment(Point3::new(3.0, 4.0, -5.0), Point3::new(3.0, 4.0, 15.0)).unwrap());
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 10.0, 10.0, 10.0)
+                .unwrap();
+        let line = Curve::from(
+            crate::primitive::api_curves::create_line_segment(
+                Point3::new(3.0, 4.0, -5.0),
+                Point3::new(3.0, 4.0, 15.0),
+            )
+            .unwrap(),
+        );
         let hits = intersect_curve_brep(&k, &line, &mut b).unwrap();
         assert!(hits.curves.is_empty());
         assert_eq!(hits.points.len(), 2, "{:?}", hits.points);
@@ -582,11 +729,19 @@ mod tests {
         }
 
         let faces = crate::topology::brep::p1::faces(&b, None).unwrap();
-        let on_faces: usize = faces.iter().map(|&f| intersect_curve_face(&k, &line, &mut b, f).map_or(0, |h| h.points.len())).sum();
+        let on_faces: usize = faces
+            .iter()
+            .map(|&f| intersect_curve_face(&k, &line, &mut b, f).map_or(0, |h| h.points.len()))
+            .sum();
         assert_eq!(on_faces, 2);
 
-        let far =
-            Curve::from(crate::primitive::api_curves::create_line_segment(Point3::new(30.0, 40.0, -5.0), Point3::new(30.0, 40.0, 15.0)).unwrap());
+        let far = Curve::from(
+            crate::primitive::api_curves::create_line_segment(
+                Point3::new(30.0, 40.0, -5.0),
+                Point3::new(30.0, 40.0, 15.0),
+            )
+            .unwrap(),
+        );
         let e = intersect_curve_brep(&k, &far, &mut b).unwrap_err();
         assert!(matches!(e, SolidError::Upstream { .. }), "{e:?}");
     }
@@ -596,23 +751,33 @@ mod tests {
         let k = Kernel::default();
         let frame = |z: f64| {
             let mut f = crate::geom::axis2_placement::Axis2Placement::default();
-            f.set_canonical(Point3::new(0.0, 0.0, z), Vec3::X, Vec3::Y).unwrap();
+            f.set_canonical(Point3::new(0.0, 0.0, z), Vec3::X, Vec3::Y)
+                .unwrap();
             f
         };
-        let sphere = Surface::from(crate::surface::sphere::Sphere::create_canonical(&k, &frame(0.0), 2.0).unwrap());
-        let plane = |z: f64| Surface::from(crate::surface::plane::Plane::create_canonical(&frame(z)).unwrap());
+        let sphere = Surface::from(
+            crate::surface::sphere::Sphere::create_canonical(&k, &frame(0.0), 2.0).unwrap(),
+        );
+        let plane = |z: f64| {
+            Surface::from(crate::surface::plane::Plane::create_canonical(&frame(z)).unwrap())
+        };
         let (curves, status) = intersect_surfaces(&k, &sphere, &plane(1.0));
         status.unwrap();
         assert!(!curves.is_empty());
         let (curves, status) = intersect_surfaces(&k, &sphere, &plane(5.0));
-        assert!(matches!(status, Err(SolidError::Upstream { .. })), "{status:?}");
+        assert!(
+            matches!(status, Err(SolidError::Upstream { .. })),
+            "{status:?}"
+        );
         assert!(curves.is_empty());
     }
 
     #[test]
     fn zero_normal_is_invalid_input_and_length_does_not_matter() {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 5.0, 10.0, 15.0).unwrap();
+        let mut b =
+            crate::primitive::api_primitives::create_box(&mut k, Point3::ZERO, 5.0, 10.0, 15.0)
+                .unwrap();
         let at = Point3::new(0.0, 0.0, 7.0);
         let r = intersect_brep_with_plane(&k, &mut b, at, Vec3::ZERO);
         assert!(matches!(r, Err(SolidError::InvalidInput { .. })));

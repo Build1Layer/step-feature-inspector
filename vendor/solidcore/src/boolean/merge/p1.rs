@@ -117,7 +117,13 @@ impl MergeOptions {
         imprint_and_classify_faces: bool,
         keep_other_brep: bool,
     ) -> Self {
-        Self { cookie_cutter, imprinting, boolean_post_process, imprint_and_classify_faces, keep_other_brep }
+        Self {
+            cookie_cutter,
+            imprinting,
+            boolean_post_process,
+            imprint_and_classify_faces,
+            keep_other_brep,
+        }
     }
 }
 
@@ -219,10 +225,17 @@ pub fn check_face_coincidence(
 ) -> Result<FaceCoincidenceCheck> {
     let edges = face_edges(brep, face)?;
     let other_edges = face_edges(other, other_face)?;
-    if edges.len() == other_edges.len() && edges.iter().zip(&other_edges).all(|(a, b)| other_mates.contains_key(a) && brep_mates.contains_key(b)) {
+    if edges.len() == other_edges.len()
+        && edges
+            .iter()
+            .zip(&other_edges)
+            .all(|(a, b)| other_mates.contains_key(a) && brep_mates.contains_key(b))
+    {
         return Ok(FaceCoincidenceCheck::Matched);
     }
-    Ok(FaceCoincidenceCheck::NeedsMerge { edge_counts: (brep_edges(brep)?.len(), brep_edges(other)?.len()) })
+    Ok(FaceCoincidenceCheck::NeedsMerge {
+        edge_counts: (brep_edges(brep)?.len(), brep_edges(other)?.len()),
+    })
 }
 
 /// The second half of `SmMerge::FixFoundFaceCoincidence`, after
@@ -233,7 +246,11 @@ pub fn check_face_coincidence(
 /// # Errors
 ///
 /// Those of the B-rep edge walks.
-pub fn finish_face_coincidence(brep: &Brep, other: &Brep, edge_counts: (usize, usize)) -> Result<bool> {
+pub fn finish_face_coincidence(
+    brep: &Brep,
+    other: &Brep,
+    edge_counts: (usize, usize),
+) -> Result<bool> {
     Ok(brep_edges(brep)?.len() != edge_counts.0 || brep_edges(other)?.len() != edge_counts.1)
 }
 
@@ -249,15 +266,26 @@ pub fn finish_face_coincidence(brep: &Brep, other: &Brep, edge_counts: (usize, u
 ///
 /// A null-pointer error for a face without a surface (the radial sector that found
 /// the pair has dereferenced both); those of the face bounding boxes.
-pub fn faces_coincide(k: &Kernel, brep: &Brep, face: FaceId, other: &Brep, other_face: FaceId) -> Result<bool> {
+pub fn faces_coincide(
+    k: &Kernel,
+    brep: &Brep,
+    face: FaceId,
+    other: &Brep,
+    other_face: FaceId,
+) -> Result<bool> {
     // Both faces come from a radial sector, whose classification dereferenced their surfaces.
-    let (Some(a), Some(b)) = (brep.face(face)?.surface.as_ref(), other.face(other_face)?.surface.as_ref()) else {
+    let (Some(a), Some(b)) = (
+        brep.face(face)?.surface.as_ref(),
+        other.face(other_face)?.surface.as_ref(),
+    ) else {
         return Err(SolidError::null_pointer(OP));
     };
-    let tol = crate::topology::face::p2::tolerance(brep, face)?.max(crate::topology::face::p2::tolerance(other, other_face)?);
+    let tol = crate::topology::face::p2::tolerance(brep, face)?
+        .max(crate::topology::face::p2::tolerance(other, other_face)?);
     // The two faces together: where the surfaces must agree.
-    let region = crate::query::face::p1::calculate_bounding_box(k, brep, face, false)?
-        .union(&crate::query::face::p1::calculate_bounding_box(k, other, other_face, false)?);
+    let region = crate::query::face::p1::calculate_bounding_box(k, brep, face, false)?.union(
+        &crate::query::face::p1::calculate_bounding_box(k, other, other_face, false)?,
+    );
     // Two quadrics of one kind part where the sector cannot see: decided from their
     // definitions. The sector decides the rest: two planes (their gap is what its step-off
     // measures), two different kinds (tangent, they can stay within the tolerance over a
@@ -292,15 +320,24 @@ pub fn find_brep_region_of_other_face(
         let Some(&mate) = brep_mates.get(&e) else {
             continue;
         };
-        let Some(sector) =
-            ignore_failure(edge::find_radial_sector_between(k, brep, mate, Some(&mut *other), other_eu, None, OrientType::Same, None))?
+        let Some(sector) = ignore_failure(edge::find_radial_sector_between(
+            k,
+            brep,
+            mate,
+            Some(&mut *other),
+            other_eu,
+            None,
+            OrientType::Same,
+            None,
+        ))?
         else {
             continue;
         };
         // a face found coincident here is coincident only when its surface is (WR-755)
         if let (Some(fu), false) = (sector.coincident_faceuse, sector.zero_sector) {
             let face = eu::faceuse_face(brep, fu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
-            let other_face = eu::face(other, other_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
+            let other_face =
+                eu::face(other, other_eu)?.ok_or_else(|| SolidError::null_pointer(OP))?;
             if !faces_coincide(k, brep, face, other, other_face)? {
                 continue;
             }
@@ -324,12 +361,25 @@ pub fn find_brep_region_of_other_face(
             continue;
         }
         let edge = other.edge(e)?;
-        let curve = edge.curve.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
-        let Some(point) = ignore_failure(curve.evaluate_point(k, edge.interval.evaluate(0.456789)))? else {
+        let curve = edge
+            .curve
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let Some(point) =
+            ignore_failure(curve.evaluate_point(k, edge.interval.evaluate(0.456789)))?
+        else {
             continue;
         };
         // (the classification's construction tolerance, the edge's, is not read)
-        let Some(pc) = ignore_failure(classify_point_editing_disabled(k, &BrepQuery::of_brep(brep), brep, point, 0.0, false))? else {
+        let Some(pc) = ignore_failure(classify_point_editing_disabled(
+            k,
+            &BrepQuery::of_brep(brep),
+            brep,
+            point,
+            0.0,
+            false,
+        ))?
+        else {
             continue;
         };
         // skip points that don't classify to a region
@@ -426,9 +476,14 @@ pub fn merge_vertex(
         dest
     } else {
         let point = other.vertex(source)?.point;
-        let mut env =
-            edge::NotifyEnv { records: copy.records, attributes: copy.attributes, context: context.as_deref_mut(), key_of: copy.destination_key };
-        let (_, dest) = crate::topology::brep::p9::make_shell_vertex(brep, region, point, &mut env)?;
+        let mut env = edge::NotifyEnv {
+            records: copy.records,
+            attributes: copy.attributes,
+            context: context.as_deref_mut(),
+            key_of: copy.destination_key,
+        };
+        let (_, dest) =
+            crate::topology::brep::p9::make_shell_vertex(brep, region, point, &mut env)?;
         relations.relate_vertices(brep, dest, other, source)?;
         dest
     };
@@ -498,7 +553,12 @@ fn set_face_tolerance(brep: &mut Brep, face: FaceId, tolerance: f64) -> Result<(
 /// crossed or missing (the fork's static `SmFace::HasSeamProblem(eCrossed, eMissing)`),
 /// `pMerged->SplitAtSeam(..)` with its optional arguments left out, notifying through
 /// the merge's `notifications` when it has them.
-fn split_merged_face_at_seam(k: &mut Kernel, brep: &mut Brep, notifications: Option<&mut edge::NotifyEnv<'_>>, face: FaceId) -> Result<()> {
+fn split_merged_face_at_seam(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    notifications: Option<&mut edge::NotifyEnv<'_>>,
+    face: FaceId,
+) -> Result<()> {
     use crate::heal::face_props::LoopObject;
     use crate::nurbs::b_spline_surface::SurfParamType;
     use crate::topology::brep::p1::HealLoopHandle;
@@ -531,7 +591,12 @@ fn split_merged_face_at_seam(k: &mut Kernel, brep: &mut Brep, notifications: Opt
 /// defaults to true upstream; false checks only the intersection lists with live
 /// mates. In both modes the vertex list is the intersection list plus the deleted
 /// edges' endpoints, rather than every vertex in the B-rep.
-pub fn boolean_post_process(k: &mut Kernel, brep: &mut Brep, relations: &CleanupRelations, check_all_edges: bool) -> Result<()> {
+pub fn boolean_post_process(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    relations: &CleanupRelations,
+    check_all_edges: bool,
+) -> Result<()> {
     crate::profile::profile_scope!(k, "boolean::post_process");
     boolean_post_process_with_notifications(k, brep, relations, check_all_edges, None)
 }
@@ -552,12 +617,20 @@ pub(crate) fn boolean_post_process_with_notifications(
     check_all_edges: bool,
     mut notifications: Option<&mut edge::NotifyEnv<'_>>,
 ) -> Result<()> {
-    let mut edges: Vec<_> = if check_all_edges { brep_edges(brep)? } else { relations.edges.clone() };
+    let mut edges: Vec<_> = if check_all_edges {
+        brep_edges(brep)?
+    } else {
+        relations.edges.clone()
+    };
     let mut endpoints = Vec::new();
     // WR-304: the edges checked so far, and those the merging below left with one face
     // on both sides (checked too, though they are no intersection edges).
     let slits = k.fixes.boolean_cleanup_removes_slits;
-    let mut queued: BTreeSet<EdgeId> = if slits { edges.iter().copied().collect() } else { BTreeSet::new() };
+    let mut queued: BTreeSet<EdgeId> = if slits {
+        edges.iter().copied().collect()
+    } else {
+        BTreeSet::new()
+    };
     let mut left_inside_face: BTreeSet<EdgeId> = BTreeSet::new();
     let mut next = 0;
     while let Some(&e) = edges.get(next) {
@@ -575,7 +648,9 @@ pub(crate) fn boolean_post_process_with_notifications(
         // of its faces, stays, unless one face lies on both its sides: removing that slit
         // merges no faces.
         let input_slits = k.fixes.fillet_cleanup_removes_input_slits;
-        if relations.kept_edges.contains(&e) && !(input_slits && edge::faces(brep, e, None)?.len() == 1) {
+        if relations.kept_edges.contains(&e)
+            && !(input_slits && edge::faces(brep, e, None)?.len() == 1)
+        {
             continue;
         }
         if !relations.kept_faces.is_empty() {
@@ -589,15 +664,28 @@ pub(crate) fn boolean_post_process_with_notifications(
         if !topological.is_topological {
             continue;
         }
-        let keep = topological.surf_to_keep.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let keep = topological
+            .surf_to_keep
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let edgeuses = edge::edgeuses(brep, e, None, None)?;
-        let first = edgeuses.first().copied().ok_or_else(|| SolidError::null_pointer(OP))?;
-        let third = edgeuses.get(2).copied().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let first = edgeuses
+            .first()
+            .copied()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
+        let third = edgeuses
+            .get(2)
+            .copied()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let f0 = eu::face(brep, first)?.ok_or_else(|| SolidError::null_pointer(OP))?;
         let f1 = eu::face(brep, third)?.ok_or_else(|| SolidError::null_pointer(OP))?;
         // Surface identity is represented by its owning face in this arena model.
         if f0 != f1 {
-            let domain = brep.face(keep)?.surface.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?.natural_uv_domain_with_nurb(k)?;
+            let domain = brep
+                .face(keep)?
+                .surface
+                .as_ref()
+                .ok_or_else(|| SolidError::null_pointer(OP))?
+                .natural_uv_domain_with_nurb(k)?;
             crate::topology::face::p2::set_uv_domain(brep, keep, &domain)?;
             let tolerance = crate::topology::face::p2::tolerance(brep, keep)?;
             if topological.dist_between > tolerance / 10.0 {
@@ -682,18 +770,23 @@ pub(crate) fn boolean_post_process_with_notifications(
             for e in vertex::edges(brep, v, None)? {
                 owners.push((
                     e,
-                    brep.edge(e)?.curve.as_ref().and_then(crate::curve::curve::p2::Curve::owner),
+                    brep.edge(e)?
+                        .curve
+                        .as_ref()
+                        .and_then(crate::curve::curve::p2::Curve::owner),
                     brep.geometry_owner_key(EntityRef::Edge(e)),
                 ));
             }
-            ignore_failure(crate::topology::brep::p5::delete_topological_vertex_with_notifications(
-                k,
-                brep,
-                editing,
-                Some(v),
-                None,
-                notifications.as_deref_mut(),
-            ))?;
+            ignore_failure(
+                crate::topology::brep::p5::delete_topological_vertex_with_notifications(
+                    k,
+                    brep,
+                    editing,
+                    Some(v),
+                    None,
+                    notifications.as_deref_mut(),
+                ),
+            )?;
             for (e, owner, proven) in owners {
                 if !brep.edge_list().contains(&e) {
                     continue;
@@ -741,7 +834,10 @@ pub(crate) fn boolean_post_process_with_notifications(
             // If Brep and Other share a vertex then combine shells
             if common {
                 // Transfer the wire shell to the face shell
-                let wire_region = brep.shell(wire_shell)?.region.ok_or_else(|| SolidError::null_pointer(OP))?;
+                let wire_region = brep
+                    .shell(wire_shell)?
+                    .region
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 // `pWShell->TransferChildrenTo(pFShell, NULL)` and
                 // `pWR->Remove(pWShell)`: both statuses are ignored upstream (fork e7ebc8d
                 // passes them on: `SER`).
@@ -779,7 +875,12 @@ pub(crate) fn boolean_post_process_with_notifications(
 ///
 /// # Errors
 /// Those of the vertex/face gap and corner calculations.
-fn face_corner_to_move_to(k: &Kernel, brep: &mut Brep, v: VertexId, xsect_tol: f64) -> Result<Option<Point3>> {
+fn face_corner_to_move_to(
+    k: &Kernel,
+    brep: &mut Brep,
+    v: VertexId,
+    xsect_tol: f64,
+) -> Result<Option<Point3>> {
     use crate::topology::vertex::corner;
     let tolerance = vertex::tolerance(brep, v)?;
     if tolerance <= xsect_tol || corner::is_within_xsect_tol_3d_of_faces(k, brep, v, false)?.0 {
@@ -857,9 +958,16 @@ pub(crate) fn place_vertices_on_face_corners(
             continue;
         };
         let this = (notifications.key_of)(EntityRef::Vertex(v));
-        vertex::set_point(brep, v, at, notifications.records, notifications.attributes, notifications.context.as_deref_mut(), this, &|vu| {
-            (notifications.key_of)(EntityRef::Vertexuse(vu))
-        })?;
+        vertex::set_point(
+            brep,
+            v,
+            at,
+            notifications.records,
+            notifications.attributes,
+            notifications.context.as_deref_mut(),
+            this,
+            &|vu| (notifications.key_of)(EntityRef::Vertexuse(vu)),
+        )?;
     }
     Ok(())
 }
@@ -890,12 +998,19 @@ pub fn propagate_other_src_region_attribs(
     operation: BooleanOperation,
     region_lookup: Option<&dyn shell::RegionLookup>,
 ) -> Result<()> {
-    for &RegionPropagation { region, is_void, source_lists } in regions {
+    for &RegionPropagation {
+        region,
+        is_void,
+        source_lists,
+    } in regions
+    {
         let attrs = attributes.attributes(region.key);
         let merge = attributes.find_attribute(region.key, ids::OTHER_REGION_ID);
         if is_void {
             for h in attrs {
-                let attribute = attributes.get(h).ok_or_else(|| SolidError::null_pointer(OP))?;
+                let attribute = attributes
+                    .get(h)
+                    .ok_or_else(|| SolidError::null_pointer(OP))?;
                 if attribute.is_propagated_through_booleans() {
                     attributes.remove_attribute(region.key, h, false)?;
                 }
@@ -905,7 +1020,9 @@ pub fn propagate_other_src_region_attribs(
             let data = attributes
                 .get_mut(h)
                 .and_then(|a| a.merge_region_data_mut())
-                .ok_or_else(|| SolidError::invalid_input(OP, "OTHER_REGION_ID is not a merge-region attribute"))?;
+                .ok_or_else(|| {
+                    SolidError::invalid_input(OP, "OTHER_REGION_ID is not a merge-region attribute")
+                })?;
             data.operation = operation as i32;
             let [this_sources, other_sources] = source_lists;
             // The handler asks each source region `IsVoid` (topology.shell) through
@@ -985,12 +1102,23 @@ impl TemporaryBrepTransform {
         other: &mut Option<Brep>,
         environment: &mut E,
         action: impl FnOnce(&mut E, &mut Option<Brep>, &mut Option<Brep>) -> Result<T>,
-        mut transform: impl FnMut(&mut E, &mut Brep, bool, &Axis2Placement, Option<Vec3>, bool) -> Result<()>,
+        mut transform: impl FnMut(
+            &mut E,
+            &mut Brep,
+            bool,
+            &Axis2Placement,
+            Option<Vec3>,
+            bool,
+        ) -> Result<()>,
     ) -> Result<T> {
         let result = action(environment, primary, other);
-        self.restore(primary.as_mut(), other.as_mut(), |brep, is_other, xfm, scale, scale_tol| {
-            transform(environment, brep, is_other, xfm, scale, scale_tol)
-        })?;
+        self.restore(
+            primary.as_mut(),
+            other.as_mut(),
+            |brep, is_other, xfm, scale, scale_tol| {
+                transform(environment, brep, is_other, xfm, scale, scale_tol)
+            },
+        )?;
         result
     }
 }
@@ -1010,19 +1138,35 @@ const MIN_SHIFT_CENTER_LENGTH_SQ: f64 = 1.0e6;
 ///
 /// Box errors with `boolean_temporary_transform_statuses`; otherwise only
 /// [`SolidError::Unported`] from the boxes.
-pub fn temporary_brep_transform(primary_kernel: &Kernel, other_kernel: &Kernel, brep: &Brep, other: &Brep) -> Result<TemporaryBrepShift> {
+pub fn temporary_brep_transform(
+    primary_kernel: &Kernel,
+    other_kernel: &Kernel,
+    brep: &Brep,
+    other: &Brep,
+) -> Result<TemporaryBrepShift> {
     // A failed box must not select a shift from an unwritten extent.
     let checked = primary_kernel.fixes.boolean_temporary_transform_statuses;
     let first = qbrep::calculate_bounding_box(primary_kernel, brep, BoundingBoxOptions::default());
-    let bbox1 = if checked { first? } else { ignore_failure(first)?.unwrap_or_default() };
+    let bbox1 = if checked {
+        first?
+    } else {
+        ignore_failure(first)?.unwrap_or_default()
+    };
     let second = qbrep::calculate_bounding_box(other_kernel, other, BoundingBoxOptions::default());
-    let bbox2 = if checked { second? } else { ignore_failure(second)?.unwrap_or_default() };
+    let bbox2 = if checked {
+        second?
+    } else {
+        ignore_failure(second)?.unwrap_or_default()
+    };
     let bbox = bbox1.union(&bbox2);
 
     // when bbox is very large - translate its center to the origin
     let center = bbox.evaluate(0.5, 0.5, 0.5);
     let shift = (center.length_squared() > MIN_SHIFT_CENTER_LENGTH_SQ).then(|| -center);
-    Ok(TemporaryBrepShift { shift, propagate_statuses: primary_kernel.fixes.boolean_temporary_transform_statuses })
+    Ok(TemporaryBrepShift {
+        shift,
+        propagate_statuses: primary_kernel.fixes.boolean_temporary_transform_statuses,
+    })
 }
 
 /// The translation [`temporary_brep_transform`] decided on (`m_bNeedsTranslation`,
@@ -1056,7 +1200,10 @@ impl TemporaryBrepShift {
         mut transform: impl FnMut(&mut Brep, bool, &Axis2Placement, Option<Vec3>, bool) -> Result<()>,
     ) -> Result<TemporaryBrepTransform> {
         let Some(shift) = self.shift else {
-            return Ok(TemporaryBrepTransform { inverse: None, propagate_statuses: self.propagate_statuses });
+            return Ok(TemporaryBrepTransform {
+                inverse: None,
+                propagate_statuses: self.propagate_statuses,
+            });
         };
         let mut xfm = Axis2Placement::IDENTITY;
         xfm.translate(shift);
@@ -1073,7 +1220,10 @@ impl TemporaryBrepShift {
             crate::error::ignore_status(transform(brep, false, &xfm, None, true))?;
             crate::error::ignore_status(transform(other, true, &xfm, None, true))?;
         }
-        Ok(TemporaryBrepTransform { inverse: Some(inverse), propagate_statuses: self.propagate_statuses })
+        Ok(TemporaryBrepTransform {
+            inverse: Some(inverse),
+            propagate_statuses: self.propagate_statuses,
+        })
     }
 }
 
@@ -1086,8 +1236,13 @@ mod tests {
     /// with vertex tolerance `tolerance`.
     fn box_corner_off(d: f64, tolerance: f64) -> (Kernel, Brep, VertexId) {
         let mut k = Kernel::default();
-        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0).unwrap();
-        let v = b.vertices().ids().find(|&v| b.vertex(v).unwrap().point.distance(Vec3::ZERO) == 0.0).unwrap();
+        let mut b = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 2.0, 3.0)
+            .unwrap();
+        let v = b
+            .vertices()
+            .ids()
+            .find(|&v| b.vertex(v).unwrap().point.distance(Vec3::ZERO) == 0.0)
+            .unwrap();
         let r = b.vertex_mut(v).unwrap();
         r.point = Vec3::new(d, 0.0, 0.0);
         r.tolerance = tolerance;
@@ -1100,7 +1255,9 @@ mod tests {
         let (k, mut b, v) = box_corner_off(4.0e-4, 1.0e-3);
         let xsect = vertex::corner::xsect_tol_3d_of_brep(&k, &b);
         assert!(xsect < 4.0e-4);
-        let at = face_corner_to_move_to(&k, &mut b, v, xsect).unwrap().unwrap();
+        let at = face_corner_to_move_to(&k, &mut b, v, xsect)
+            .unwrap()
+            .unwrap();
         assert!(at.distance(Vec3::ZERO) <= 1e-12, "{at:?}");
         // measuring leaves the vertex where it was
         assert_eq!(b.vertex(v).unwrap().point, Vec3::new(4.0e-4, 0.0, 0.0));
@@ -1136,16 +1293,24 @@ mod tests {
         let (k, mut b, v) = box_corner_off(0.0, tolerance);
         let normal_of = |b: &Brep, f| {
             let s = face::surface(b, f).unwrap().unwrap();
-            s.evaluate_normal(&k, Point2::new(0.0, 0.0), Side::Left, Side::Left).unwrap()
+            s.evaluate_normal(&k, Point2::new(0.0, 0.0), Side::Left, Side::Left)
+                .unwrap()
         };
         let faces = vertex::faces(&b, v).unwrap();
-        let along = |b: &Brep, axis: Vec3| faces.iter().copied().find(|&f| normal_of(b, f).dot(axis).abs() > 0.5).unwrap();
+        let along = |b: &Brep, axis: Vec3| {
+            faces
+                .iter()
+                .copied()
+                .find(|&f| normal_of(b, f).dot(axis).abs() > 0.5)
+                .unwrap()
+        };
         let (fx, fz) = (along(&b, Vec3::X), along(&b, Vec3::Z));
         // u along z and v along y: the normal is z x y = -x, the x = 0 face's, and a point
         // above the corner (0, 0, e) is at u = e, as it was at x = e on the replaced plane
         assert!(normal_of(&b, fx).distance(-Vec3::X) < 1e-12);
         let frame = Axis2Placement::new(Vec3::new(-g, 0.0, 0.0), Vec3::Z, Vec3::Y);
-        b.face_mut(fz).unwrap().surface = Some(Surface::from(Plane::create_canonical(&frame).unwrap()));
+        b.face_mut(fz).unwrap().surface =
+            Some(Surface::from(Plane::create_canonical(&frame).unwrap()));
         b.vertex_mut(v).unwrap().point = Vec3::new(0.0, 0.0, e);
         for vu in vertex::vertexuses(&b, v).unwrap() {
             vertexuse::init_vertex_face_gap(&mut b, vu).unwrap();
@@ -1164,8 +1329,14 @@ mod tests {
         // the midpoint of the faces: moves g / 2, leaves g / 2 (< XSectTol3d) to each face
         let (k, mut b, v) = parallel_corner(g, 0.0, 1.0e-3);
         let xsect = xsect_of(&k, &b);
-        assert!(vertex::corner::has_parallel_faces(&k, &mut b, v, None).unwrap().parallel);
-        let at = face_corner_to_move_to(&k, &mut b, v, xsect).unwrap().unwrap();
+        assert!(
+            vertex::corner::has_parallel_faces(&k, &mut b, v, None)
+                .unwrap()
+                .parallel
+        );
+        let at = face_corner_to_move_to(&k, &mut b, v, xsect)
+            .unwrap()
+            .unwrap();
         assert!(at.distance(Vec3::new(-g / 2.0, 0.0, 0.0)) < 1e-12, "{at:?}");
     }
 
@@ -1177,7 +1348,11 @@ mod tests {
         // tolerance 1.2 xsect: past XSectTol3d, but the move g / 2 = 0.75 xsect is past half of it
         // (the residual 0.75 xsect passes, so it is the bound that refuses)
         let (k, mut b, v) = parallel_corner(g, 0.0, 1.2 * xsect);
-        assert!(vertex::corner::has_parallel_faces(&k, &mut b, v, None).unwrap().parallel);
+        assert!(
+            vertex::corner::has_parallel_faces(&k, &mut b, v, None)
+                .unwrap()
+                .parallel
+        );
         assert_eq!(face_corner_to_move_to(&k, &mut b, v, xsect).unwrap(), None);
     }
 
@@ -1187,7 +1362,11 @@ mod tests {
         let xsect = xsect_of(&k, &b);
         // faces 3 xsect apart: the midpoint is 1.5 xsect from each, well inside half of 1e-3
         let (k, mut b, v) = parallel_corner(3.0 * xsect, 0.0, 1.0e-3);
-        assert!(vertex::corner::has_parallel_faces(&k, &mut b, v, None).unwrap().parallel);
+        assert!(
+            vertex::corner::has_parallel_faces(&k, &mut b, v, None)
+                .unwrap()
+                .parallel
+        );
         assert_eq!(face_corner_to_move_to(&k, &mut b, v, xsect).unwrap(), None);
     }
 
@@ -1200,7 +1379,9 @@ mod tests {
         // g / 2 from it, inside half of 1e-3, and both face gaps pass, so only the edge gap
         // (about e from the y and x edges) decides: 4e-4 is inside half the tolerance, 6e-4 past it
         let (k, mut b, v) = parallel_corner(g, 4.0e-4, 1.0e-3);
-        assert!(face_corner_to_move_to(&k, &mut b, v, xsect).unwrap().is_some());
+        assert!(face_corner_to_move_to(&k, &mut b, v, xsect)
+            .unwrap()
+            .is_some());
         let (k, mut b, v) = parallel_corner(g, 6.0e-4, 1.0e-3);
         assert_eq!(face_corner_to_move_to(&k, &mut b, v, xsect).unwrap(), None);
     }
@@ -1209,7 +1390,10 @@ mod tests {
         for error in [
             SolidError::cancelled("cancelled-callee"),
             SolidError::unported("callee", "unit"),
-            SolidError::FaceTrimsUnavailable { operation: "face-classification", entity: EntityRef::Face(FaceId::from_index(0)) },
+            SolidError::FaceTrimsUnavailable {
+                operation: "face-classification",
+                entity: EntityRef::Face(FaceId::from_index(0)),
+            },
         ] {
             assert_eq!(ignore_failure::<()>(Err(error.clone())), Err(error));
         }
@@ -1220,7 +1404,10 @@ mod tests {
         let cancelled = SolidError::cancelled("boolean-region-classification");
         assert_eq!(ignore_failure::<()>(Err(cancelled.clone())), Err(cancelled));
         assert_eq!(ignore_failure(Ok(7)), Ok(Some(7)));
-        assert_eq!(ignore_failure::<()>(Err(SolidError::sm_err("ordinary-classification-failure"))), Ok(None));
+        assert_eq!(
+            ignore_failure::<()>(Err(SolidError::sm_err("ordinary-classification-failure"))),
+            Ok(None)
+        );
         let unported = SolidError::unported("callee", "unit");
         assert_eq!(ignore_failure::<()>(Err(unported.clone())), Err(unported));
     }
@@ -1228,32 +1415,49 @@ mod tests {
     #[test]
     fn audit_483_boxes_fail_before_temporary_translation() {
         let mut k = Kernel::default();
-        let mut bad = crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0).unwrap();
+        let mut bad =
+            crate::primitive::api_primitives::create_box(&mut k, Vec3::ZERO, 1.0, 1.0, 1.0)
+                .unwrap();
         let edge = bad.edges().ids().next().unwrap();
-        bad.edge_mut(edge).unwrap().curve = Some(crate::curve::curve::Curve::from(crate::nurbs::b_spline_curve::BSplineCurve::default()));
+        bad.edge_mut(edge).unwrap().curve = Some(crate::curve::curve::Curve::from(
+            crate::nurbs::b_spline_curve::BSplineCurve::default(),
+        ));
         let mut good = Brep::new();
-        good.set_locked_bounding_box(Some(crate::geom::extent3d::Extent3d::from_point(Vec3::new(2000.0, 0.0, 0.0))));
+        good.set_locked_bounding_box(Some(crate::geom::extent3d::Extent3d::from_point(
+            Vec3::new(2000.0, 0.0, 0.0),
+        )));
         assert!(temporary_brep_transform(&k, &k, &bad, &good).is_ok());
         k.fixes.boolean_temporary_transform_statuses = true;
-        let expected = qbrep::calculate_bounding_box(&k, &bad, BoundingBoxOptions::default()).unwrap_err();
+        let expected =
+            qbrep::calculate_bounding_box(&k, &bad, BoundingBoxOptions::default()).unwrap_err();
         for (first, second) in [(&bad, &good), (&good, &bad)] {
-            assert_eq!(temporary_brep_transform(&k, &k, first, second).unwrap_err(), expected);
+            assert_eq!(
+                temporary_brep_transform(&k, &k, first, second).unwrap_err(),
+                expected
+            );
         }
     }
 
     #[test]
     fn temporary_translation_reports_restore_failure() {
-        let token = TemporaryBrepTransform { inverse: Some(Axis2Placement::IDENTITY), propagate_statuses: true };
+        let token = TemporaryBrepTransform {
+            inverse: Some(Axis2Placement::IDENTITY),
+            propagate_statuses: true,
+        };
         let error = SolidError::sm_err("failed-inverse-transform");
         let mut restored = Vec::new();
-        let result = token.restore(Some(&mut Brep::new()), Some(&mut Brep::new()), |_, is_other, _, _, _| {
-            restored.push(is_other);
-            if is_other {
-                Ok(())
-            } else {
-                Err(error.clone())
-            }
-        });
+        let result = token.restore(
+            Some(&mut Brep::new()),
+            Some(&mut Brep::new()),
+            |_, is_other, _, _, _| {
+                restored.push(is_other);
+                if is_other {
+                    Ok(())
+                } else {
+                    Err(error.clone())
+                }
+            },
+        );
         assert_eq!(restored, [false, true]);
         assert_eq!(result, Err(error));
     }
@@ -1265,16 +1469,25 @@ mod tests {
             k.fixes.boolean_temporary_transform_statuses = true;
             let mut a = Brep::new();
             let mut b = Brep::new();
-            let vertex =
-                a.add_vertex_record(crate::topology::Vertex { point: Vec3::new(2001.0, 2.0, 3.0), ..crate::topology::Vertex::default() }).unwrap();
+            let vertex = a
+                .add_vertex_record(crate::topology::Vertex {
+                    point: Vec3::new(2001.0, 2.0, 3.0),
+                    ..crate::topology::Vertex::default()
+                })
+                .unwrap();
             let original = a.vertex(vertex).unwrap().point;
             // The locked boxes isolate the scope from the topology walk while
             // using the public helper that latches the primary kernel's opt-in.
-            let bounds = crate::geom::extent3d::Extent3d::from_bounds(2000.0, 0.0, 0.0, 2010.0, 10.0, 10.0);
+            let bounds =
+                crate::geom::extent3d::Extent3d::from_bounds(2000.0, 0.0, 0.0, 2010.0, 10.0, 10.0);
             a.set_locked_bounding_box(Some(bounds));
             b.set_locked_bounding_box(Some(bounds));
             let shift = temporary_brep_transform(&k, &k, &a, &b).unwrap();
-            let error = SolidError::Upstream { operation: "failed-forward-transform", code: 1027, entity: None };
+            let error = SolidError::Upstream {
+                operation: "failed-forward-transform",
+                code: 1027,
+                entity: None,
+            };
             let mut calls = Vec::new();
             let result = shift.apply(&mut a, &mut b, |brep, is_other, xfm, scale, scale_tol| {
                 assert_eq!(scale, None);
@@ -1290,14 +1503,24 @@ mod tests {
                 Ok(())
             });
             assert_eq!(result.unwrap_err(), error);
-            assert_eq!(calls, if failed_operand { vec![false, true, false] } else { vec![false] });
+            assert_eq!(
+                calls,
+                if failed_operand {
+                    vec![false, true, false]
+                } else {
+                    vec![false]
+                }
+            );
             assert_eq!(a.vertex(vertex).unwrap().point, original);
         }
     }
 
     #[test]
     fn checked_temporary_translation_reports_a_failed_undo() {
-        let shift = TemporaryBrepShift { shift: Some(Vec3::X), propagate_statuses: true };
+        let shift = TemporaryBrepShift {
+            shift: Some(Vec3::X),
+            propagate_statuses: true,
+        };
         let mut calls = 0;
         let error = SolidError::sm_err("failed-undo");
         let result = shift.apply(&mut Brep::new(), &mut Brep::new(), |_, _, _, _, _| {
@@ -1316,7 +1539,10 @@ mod tests {
     fn checked_temporary_cleanup_attempts_every_survivor_and_returns_the_first_error() {
         for deleted in [(false, false), (false, true), (true, false), (true, true)] {
             for body_result in [Ok(7), Err(SolidError::sm_err("failed-boolean"))] {
-                let token = TemporaryBrepTransform { inverse: Some(Axis2Placement::IDENTITY), propagate_statuses: true };
+                let token = TemporaryBrepTransform {
+                    inverse: Some(Axis2Placement::IDENTITY),
+                    propagate_statuses: true,
+                };
                 let mut a = Some(Brep::new());
                 let mut b = Some(Brep::new());
                 let mut restored = Vec::new();
@@ -1337,10 +1563,18 @@ mod tests {
                     },
                     |(), _, is_other, _, _, _| {
                         restored.push(is_other);
-                        Err(if is_other { second_error.clone() } else { first_error.clone() })
+                        Err(if is_other {
+                            second_error.clone()
+                        } else {
+                            first_error.clone()
+                        })
                     },
                 );
-                let expected: Vec<_> = [(!deleted.0).then_some(false), (!deleted.1).then_some(true)].into_iter().flatten().collect();
+                let expected: Vec<_> =
+                    [(!deleted.0).then_some(false), (!deleted.1).then_some(true)]
+                        .into_iter()
+                        .flatten()
+                        .collect();
                 assert_eq!(restored, expected);
                 assert_eq!(
                     result,
@@ -1358,12 +1592,19 @@ mod tests {
 
     #[test]
     fn temporary_translation_default_still_ignores_forward_statuses() {
-        let shift = TemporaryBrepShift { shift: Some(Vec3::X), propagate_statuses: false };
+        let shift = TemporaryBrepShift {
+            shift: Some(Vec3::X),
+            propagate_statuses: false,
+        };
         let mut calls = Vec::new();
-        let result = shift.apply(&mut Brep::new(), &mut Brep::new(), |_, is_other, _, _, _| {
-            calls.push(is_other);
-            Err(SolidError::sm_err("ignored-forward-transform"))
-        });
+        let result = shift.apply(
+            &mut Brep::new(),
+            &mut Brep::new(),
+            |_, is_other, _, _, _| {
+                calls.push(is_other);
+                Err(SolidError::sm_err("ignored-forward-transform"))
+            },
+        );
         assert!(result.is_ok());
         assert_eq!(calls, [false, true]);
     }
@@ -1377,18 +1618,31 @@ mod tests {
         k.fixes.boolean_temporary_transform_statuses = true;
         let mut a = create_box(&mut k, Vec3::new(4000.0, 2000.0, 1000.0), 10.0, 8.0, 6.0).unwrap();
         let mut b = create_box(&mut k, Vec3::new(4004.0, 2002.0, 1000.0), 10.0, 8.0, 6.0).unwrap();
-        let points = |brep: &Brep| brep.vertices().iter().map(|(_, v)| v.point).collect::<Vec<_>>();
+        let points = |brep: &Brep| {
+            brep.vertices()
+                .iter()
+                .map(|(_, v)| v.point)
+                .collect::<Vec<_>>()
+        };
         let original_a = points(&a);
         let original_b = points(&b);
-        let box_of = |k: &Kernel, b: &Brep| qbrep::calculate_bounding_box(k, b, BoundingBoxOptions::default()).unwrap();
+        let box_of = |k: &Kernel, b: &Brep| {
+            qbrep::calculate_bounding_box(k, b, BoundingBoxOptions::default()).unwrap()
+        };
         let bounds_a = box_of(&k, &a);
         let bounds_b = box_of(&k, &b);
         let token = temporary_brep_transform(&k, &k, &a, &b)
             .unwrap()
-            .apply(&mut a, &mut b, |b, _, xfm, scale, scale_tol| transform(&mut k, b, xfm, scale, scale_tol))
+            .apply(&mut a, &mut b, |b, _, xfm, scale, scale_tol| {
+                transform(&mut k, b, xfm, scale, scale_tol)
+            })
             .unwrap();
         assert!(box_of(&k, &a).union(&box_of(&k, &b)).mid().length_squared() < 1.0);
-        token.restore(Some(&mut a), Some(&mut b), |b, _, xfm, scale, scale_tol| transform(&mut k, b, xfm, scale, scale_tol)).unwrap();
+        token
+            .restore(Some(&mut a), Some(&mut b), |b, _, xfm, scale, scale_tol| {
+                transform(&mut k, b, xfm, scale, scale_tol)
+            })
+            .unwrap();
         assert_eq!(points(&a), original_a);
         assert_eq!(points(&b), original_b);
         assert_eq!(box_of(&k, &a), bounds_a);
@@ -1401,11 +1655,24 @@ mod tests {
             for result in [Ok(true), Ok(false), Err(SolidError::sm_err("scope-test"))] {
                 let mut inverse = Axis2Placement::IDENTITY;
                 inverse.translate(Vec3::new(2001.0, -3002.0, 4003.0));
-                let token = TemporaryBrepTransform { inverse: Some(inverse), propagate_statuses: false };
+                let token = TemporaryBrepTransform {
+                    inverse: Some(inverse),
+                    propagate_statuses: false,
+                };
                 let mut a = Brep::new();
-                let va = a.add_vertex_record(crate::topology::Vertex { point: Vec3::X, ..crate::topology::Vertex::default() }).unwrap();
+                let va = a
+                    .add_vertex_record(crate::topology::Vertex {
+                        point: Vec3::X,
+                        ..crate::topology::Vertex::default()
+                    })
+                    .unwrap();
                 let mut b = Brep::new();
-                let vb = b.add_vertex_record(crate::topology::Vertex { point: Vec3::Y, ..crate::topology::Vertex::default() }).unwrap();
+                let vb = b
+                    .add_vertex_record(crate::topology::Vertex {
+                        point: Vec3::Y,
+                        ..crate::topology::Vertex::default()
+                    })
+                    .unwrap();
                 let mut primary = Some(a);
                 let mut other = Some(b);
                 let expected = result.clone();
@@ -1429,7 +1696,13 @@ mod tests {
                     },
                     |environment, brep, is_other, xfm, scale, scale_tol| {
                         assert_eq!(environment.first(), Some(&"body"));
-                        assert_eq!(is_other, brep.vertex(brep.vertices().ids().next().unwrap()).unwrap().point == Vec3::Y);
+                        assert_eq!(
+                            is_other,
+                            brep.vertex(brep.vertices().ids().next().unwrap())
+                                .unwrap()
+                                .point
+                                == Vec3::Y
+                        );
                         assert!(!brep.editing_enabled());
                         assert_eq!(scale, None);
                         assert!(scale_tol);
@@ -1442,25 +1715,40 @@ mod tests {
                     },
                 );
                 assert_eq!(actual, expected);
-                let expected_order: Vec<_> = [(!deletes.0).then_some(Vec3::X), (!deletes.1).then_some(Vec3::Y)].into_iter().flatten().collect();
+                let expected_order: Vec<_> = [
+                    (!deletes.0).then_some(Vec3::X),
+                    (!deletes.1).then_some(Vec3::Y),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
                 assert_eq!(restored, expected_order);
                 if let Some(a) = primary {
-                    assert_eq!(a.vertex(va).unwrap().point, inverse.transform_point(Vec3::X));
+                    assert_eq!(
+                        a.vertex(va).unwrap().point,
+                        inverse.transform_point(Vec3::X)
+                    );
                 }
                 if let Some(b) = other {
-                    assert_eq!(b.vertex(vb).unwrap().point, inverse.transform_point(Vec3::Y));
+                    assert_eq!(
+                        b.vertex(vb).unwrap().point,
+                        inverse.transform_point(Vec3::Y)
+                    );
                 }
             }
         }
-        TemporaryBrepTransform { inverse: None, propagate_statuses: false }
-            .run(
-                &mut Some(Brep::new()),
-                &mut Some(Brep::new()),
-                &mut (),
-                |(), _, _| Ok(()),
-                |(), _, _, _, _, _| panic!("identity scope must not transform"),
-            )
-            .unwrap();
+        TemporaryBrepTransform {
+            inverse: None,
+            propagate_statuses: false,
+        }
+        .run(
+            &mut Some(Brep::new()),
+            &mut Some(Brep::new()),
+            &mut (),
+            |(), _, _| Ok(()),
+            |(), _, _, _, _, _| panic!("identity scope must not transform"),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -1478,9 +1766,21 @@ mod tests {
     #[test]
     fn one_region_fast_path_does_not_inspect_other_faceuse() {
         let mut b = Brep::new();
-        let r = b.add_region_record(crate::topology::Region { in_brep: true, ..crate::topology::Region::default() }).unwrap();
+        let r = b
+            .add_region_record(crate::topology::Region {
+                in_brep: true,
+                ..crate::topology::Region::default()
+            })
+            .unwrap();
         assert_eq!(
-            find_brep_region_of_other_face(&Kernel::default(), &mut b, &mut Brep::new(), FaceuseId::from_index(u32::MAX), &BTreeMap::new()).unwrap(),
+            find_brep_region_of_other_face(
+                &Kernel::default(),
+                &mut b,
+                &mut Brep::new(),
+                FaceuseId::from_index(u32::MAX),
+                &BTreeMap::new()
+            )
+            .unwrap(),
             Some(r)
         );
     }
@@ -1488,16 +1788,41 @@ mod tests {
     #[test]
     fn void_regions_remove_propagating_attributes_and_merge_bookkeeping() {
         let mut attrs = AttributeStore::new();
-        let r = ObjectRef { key: ObjectKey(1), type_code: 16012 };
-        let long = attrs.insert(crate::geom::attribute::Attribute::long(555, 29, crate::geom::attribute::Behavior::Copy)).unwrap();
-        let color =
-            attrs.insert(crate::geom::attribute::Attribute::color(ids::COLOR, Vec3::X, crate::geom::attribute::Behavior::StandaloneCopy)).unwrap();
-        let merge = attrs.insert(crate::geom::attribute::Attribute::merge_region(r.key, 0, ObjectKey(2), 1)).unwrap();
+        let r = ObjectRef {
+            key: ObjectKey(1),
+            type_code: 16012,
+        };
+        let long = attrs
+            .insert(crate::geom::attribute::Attribute::long(
+                555,
+                29,
+                crate::geom::attribute::Behavior::Copy,
+            ))
+            .unwrap();
+        let color = attrs
+            .insert(crate::geom::attribute::Attribute::color(
+                ids::COLOR,
+                Vec3::X,
+                crate::geom::attribute::Behavior::StandaloneCopy,
+            ))
+            .unwrap();
+        let merge = attrs
+            .insert(crate::geom::attribute::Attribute::merge_region(
+                r.key,
+                0,
+                ObjectKey(2),
+                1,
+            ))
+            .unwrap();
         for h in [long, color, merge] {
             attrs.add_attribute(r.key, h).unwrap();
         }
         propagate_other_src_region_attribs(
-            &[RegionPropagation { region: r, is_void: true, source_lists: [r, r] }],
+            &[RegionPropagation {
+                region: r,
+                is_void: true,
+                source_lists: [r, r],
+            }],
             &mut attrs,
             None,
             BooleanOperation::Union,

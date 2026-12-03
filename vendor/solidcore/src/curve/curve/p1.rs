@@ -85,8 +85,9 @@
 
 use crate::curve::curve::knots_ignoring_status;
 use crate::curve::curve::p2::{
-    add_to_curve, evaluate_continuity, find_test_params, flush_crv, output, pop_stack, proj_signed_angle, push_point, stack_look, test_step,
-    CpGlobalSolver, Curve, CurveKind, CurvePropertyType, TessStepResult, BSPLINE_CURVE_TYPE, CRV_ON_SURF_TYPE,
+    add_to_curve, evaluate_continuity, find_test_params, flush_crv, output, pop_stack,
+    proj_signed_angle, push_point, stack_look, test_step, CpGlobalSolver, Curve, CurveKind,
+    CurvePropertyType, TessStepResult, BSPLINE_CURVE_TYPE, CRV_ON_SURF_TYPE,
 };
 use crate::curve::curve::p3::{eval_n, local_curve_intersect, PointSolveOptions};
 use crate::curve::curve::p4::proj_dist;
@@ -98,13 +99,19 @@ use crate::error::{ignore_or_pass_on, ignored, ignored_or_pass_on, passed_on, Re
 use crate::geom::extent1d::Extent1d;
 use crate::geom::geom_utility::p1::segment_point_angle_deg_to_perp;
 use crate::geom::geom_utility::p2::ContinuityType;
-use crate::geom::global_solver::{Branch, GlobalSolve, ObjectZoneTol, SolutionRequested, SolveRequest, SolverOperation};
-use crate::geom::solution_array::{OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, ObjectZoneTol, SolutionRequested, SolveRequest, SolverOperation,
+};
+use crate::geom::solution_array::{
+    OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol};
 use crate::geom::tree::{NodeData, Tree};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
-use crate::math::{max2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
+use crate::math::{
+    max2, BIG_DOUBLE, EFF_ZERO, EFF_ZERO_RAD, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE,
+};
 use crate::nurbs::b_spline_curve::{BSplineCurve, Tessellation};
 
 const OP_REFINE: &str = "curve::curve::p1::refine_cc_solutions";
@@ -170,7 +177,11 @@ fn status_value(e: &SolidError) -> f64 {
 ///
 /// `SM_ERR` for a range solution without two variables; `SM_ERR_NULL_POINTER` for
 /// an object that is not a curve; those of the local intersection.
-pub fn refine_cc_solutions<'c, O, F>(k: &Kernel, solutions: &mut SolutionArray<O>, curve_of: F) -> Result<()>
+pub fn refine_cc_solutions<'c, O, F>(
+    k: &Kernel,
+    solutions: &mut SolutionArray<O>,
+    curve_of: F,
+) -> Result<()>
 where
     O: SolutionObject,
     F: Fn(Option<O>) -> Option<&'c Curve>,
@@ -219,9 +230,20 @@ where
             let guess2 = end.parameters[1];
 
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-            let found =
-                ignored_or_pass_on(local_curve_intersect(k, crv1, &natural_dom1, crv2, &natural_dom2, desired_precision, guess1, guess2), pass_on)?
-                    .flatten();
+            let found = ignored_or_pass_on(
+                local_curve_intersect(
+                    k,
+                    crv1,
+                    &natural_dom1,
+                    crv2,
+                    &natural_dom2,
+                    desired_precision,
+                    guess1,
+                    guess2,
+                ),
+                pass_on,
+            )?
+            .flatten();
 
             if let Some(x) = found {
                 if x.deviation < end.solution_value {
@@ -297,7 +319,10 @@ pub fn test_span_accuracy(
     match_parameterization: bool,
 ) -> Result<SpanAccuracy> {
     // init output
-    let mut out = SpanAccuracy { passes: false, max_dist: 0.0 };
+    let mut out = SpanAccuracy {
+        passes: false,
+        max_dist: 0.0,
+    };
 
     // locals
     let mut force_pass = false;
@@ -318,7 +343,13 @@ pub fn test_span_accuracy(
     }
 
     // hermite cuve between interval end points
-    let hermite = HermiteCurve::new(last_pv[0], last_pv[1] * this_span, curr_pv[0], curr_pv[1] * this_span, 3);
+    let hermite = HermiteCurve::new(
+        last_pv[0],
+        last_pv[1] * this_span,
+        curr_pv[0],
+        curr_pv[1] * this_span,
+        3,
+    );
     let hermite_curve = Curve::from(hermite);
 
     if force_pass {
@@ -391,7 +422,11 @@ pub struct ApproximateCurveOptions {
 
 impl Default for ApproximateCurveOptions {
     fn default() -> Self {
-        Self { create_analytics: true, match_parameterization: false, just_copy_bsplines: false }
+        Self {
+            create_analytics: true,
+            match_parameterization: false,
+            just_copy_bsplines: false,
+        }
     }
 }
 
@@ -419,26 +454,50 @@ impl Curve {
     /// `SM_ERR` for fewer than 2 breaks, exhausted subdivision work or a midpoint
     /// that cannot progress; those of the evaluations, the degenerate curve,
     /// [`flush_crv`] and `Copy`; `InvalidInput` when nothing is built.
-    pub fn approximate_curve(&self, k: &Kernel, breaks: &[f64], approx_tol_3d: f64, opts: &ApproximateCurveOptions) -> Result<CurveApproximation> {
+    pub fn approximate_curve(
+        &self,
+        k: &Kernel,
+        breaks: &[f64],
+        approx_tol_3d: f64,
+        opts: &ApproximateCurveOptions,
+    ) -> Result<CurveApproximation> {
         match self.kind() {
             // the SmCrvOnSurf override (its cache update is lost on this copy)
             CurveKind::CrvOnSurf(c) => {
                 let mut c = c.clone_exact_shared();
-                let (curve, gap) = c.approximate_curve(k, breaks, approx_tol_3d, opts.match_parameterization)?;
-                Ok(CurveApproximation { curve: Curve::from(curve), achieved_tol: Some(gap) })
+                let (curve, gap) =
+                    c.approximate_curve(k, breaks, approx_tol_3d, opts.match_parameterization)?;
+                Ok(CurveApproximation {
+                    curve: Curve::from(curve),
+                    achieved_tol: Some(gap),
+                })
             }
             // the SmCrvOnSurf override on the derived object (its Evaluate approximates)
             CurveKind::TangentField(c) => {
                 let members = c.members();
                 let mut c = c.base().clone();
-                let (curve, gap) = c.approximate_curve_as(k, breaks, approx_tol_3d, opts.match_parameterization, Some(members))?;
-                Ok(CurveApproximation { curve: Curve::from(curve), achieved_tol: Some(gap) })
+                let (curve, gap) = c.approximate_curve_as(
+                    k,
+                    breaks,
+                    approx_tol_3d,
+                    opts.match_parameterization,
+                    Some(members),
+                )?;
+                Ok(CurveApproximation {
+                    curve: Curve::from(curve),
+                    achieved_tol: Some(gap),
+                })
             }
             // the SmCompositeCurve override (breaks and flags unused)
             CurveKind::Composite(c) => {
                 let a = c.approximate_curve(k, approx_tol_3d)?;
-                let curve = a.curve.ok_or_else(|| SolidError::invalid_input(OP_APPROX, "composite approximation is not valid"))?;
-                Ok(CurveApproximation { curve: Curve::from(curve), achieved_tol: Some(a.max_gap) })
+                let curve = a.curve.ok_or_else(|| {
+                    SolidError::invalid_input(OP_APPROX, "composite approximation is not valid")
+                })?;
+                Ok(CurveApproximation {
+                    curve: Curve::from(curve),
+                    achieved_tol: Some(a.max_gap),
+                })
             }
             _ => self.approximate_curve_base(k, breaks, approx_tol_3d, opts),
         }
@@ -461,7 +520,10 @@ impl Curve {
         if opts.just_copy_bsplines && self.is_kind_of(BSPLINE_CURVE_TYPE) {
             // (upstream ignores the status of Copy)
             let curve = self.copy(k)?;
-            return Ok(CurveApproximation { curve, achieved_tol: Some(0.0) });
+            return Ok(CurveApproximation {
+                curve,
+                achieved_tol: Some(0.0),
+            });
         }
 
         // need 2 breakpoints to define the curve interval
@@ -479,8 +541,14 @@ impl Curve {
             let mut curve = Curve::from(degenerate);
             let ivl = Extent1d::from_min_max(first, last);
             // (status ignored; passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-            ignore_or_pass_on(curve.edit_parameterization(k, &ivl), k.fixes.query_statuses_pass_on)?;
-            return Ok(CurveApproximation { curve, achieved_tol: None });
+            ignore_or_pass_on(
+                curve.edit_parameterization(k, &ivl),
+                k.fixes.query_statuses_pass_on,
+            )?;
+            return Ok(CurveApproximation {
+                curve,
+                achieved_tol: None,
+            });
         }
 
         // locals
@@ -538,7 +606,16 @@ impl Curve {
                 (curr_t, curr_pv) = stack_look(&stack)?;
 
                 // Test if HermiteSpan is within ApproxTol of thisCurve interval
-                let acc = test_span_accuracy(k, self, last_t, last_pv, curr_t, curr_pv, approx_tol_3d, opts.match_parameterization)?;
+                let acc = test_span_accuracy(
+                    k,
+                    self,
+                    last_t,
+                    last_pv,
+                    curr_t,
+                    curr_pv,
+                    approx_tol_3d,
+                    opts.match_parameterization,
+                )?;
 
                 // When Span passes test (or If step size gets real small just accept it)
                 if acc.passes || (last_t - curr_t).abs() < EFF_ZERO {
@@ -547,7 +624,10 @@ impl Curve {
 
                     // (not upstream) bound the growing curve: see MAX_APPROX_SPANS
                     if knots.len() > MAX_APPROX_SPANS {
-                        return Err(SolidError::invalid_input(OP_APPROX, "approximation needs more than MAX_APPROX_SPANS spans"));
+                        return Err(SolidError::invalid_input(
+                            OP_APPROX,
+                            "approximation needs more than MAX_APPROX_SPANS spans",
+                        ));
                     }
 
                     // Append Hermite interval to end of growing piecewise cubic bezier
@@ -581,13 +661,28 @@ impl Curve {
         }
 
         // create pBSC curve from control polygon
-        let bsc = flush_crv(approx_tol_3d, &mut ctrl_poly, &mut knots, opts.create_analytics, k.fixes.query_statuses_pass_on)?
-            .ok_or(SolidError::invalid_input(OP_APPROX, "no approximating curve built"))?;
+        let bsc = flush_crv(
+            approx_tol_3d,
+            &mut ctrl_poly,
+            &mut knots,
+            opts.create_analytics,
+            k.fixes.query_statuses_pass_on,
+        )?
+        .ok_or(SolidError::invalid_input(
+            OP_APPROX,
+            "no approximating curve built",
+        ))?;
         let new_count = bsc.number_control_points()?;
-        let mut out = CurveApproximation { curve: Curve::from(bsc), achieved_tol: Some(max_deviation) };
+        let mut out = CurveApproximation {
+            curve: Curve::from(bsc),
+            achieved_tol: Some(max_deviation),
+        };
 
         // return a warning when input curve is better than the approximation
-        if self.is_kind_of(BSPLINE_CURVE_TYPE) && !self.is_kind_of(CRV_ON_SURF_TYPE) && new_count > self.number_control_points()? {
+        if self.is_kind_of(BSPLINE_CURVE_TYPE)
+            && !self.is_kind_of(CRV_ON_SURF_TYPE)
+            && new_count > self.number_control_points()?
+        {
             out.curve = self.copy(k)?;
         }
 
@@ -636,21 +731,28 @@ impl Curve {
         let this_curve = self;
         let ivl = self.natural_interval();
         let o_ivl = other.natural_interval();
-        let (start_dev, end_dev, start_par, delta_par) = if sol.start.solution_value < sol.end.solution_value {
-            (
-                sol.start.solution_value,
-                sol.end.solution_value,
-                [sol.start.parameters[0], sol.start.parameters[1]],
-                [sol.end.parameters[0] - sol.start.parameters[0], sol.end.parameters[1] - sol.start.parameters[1]],
-            )
-        } else {
-            (
-                sol.end.solution_value,
-                sol.start.solution_value,
-                [sol.end.parameters[0], sol.end.parameters[1]],
-                [sol.start.parameters[0] - sol.end.parameters[0], sol.start.parameters[1] - sol.end.parameters[1]],
-            )
-        };
+        let (start_dev, end_dev, start_par, delta_par) =
+            if sol.start.solution_value < sol.end.solution_value {
+                (
+                    sol.start.solution_value,
+                    sol.end.solution_value,
+                    [sol.start.parameters[0], sol.start.parameters[1]],
+                    [
+                        sol.end.parameters[0] - sol.start.parameters[0],
+                        sol.end.parameters[1] - sol.start.parameters[1],
+                    ],
+                )
+            } else {
+                (
+                    sol.end.solution_value,
+                    sol.start.solution_value,
+                    [sol.end.parameters[0], sol.end.parameters[1]],
+                    [
+                        sol.start.parameters[0] - sol.end.parameters[0],
+                        sol.start.parameters[1] - sol.end.parameters[1],
+                    ],
+                )
+            };
 
         // Do this only if it looks like a relative minimum on the interior.  [140915b]
         let mut this_dom = Extent1d::from_value(sol.start.parameters[0]);
@@ -683,8 +785,10 @@ impl Curve {
         }
 
         // get Solution segment start points and gapVector
-        let pnt0 = ignored_or_pass_on(this_curve.evaluate_point(k, start_par[0]), pass_on)?.unwrap_or(Vec3::UNDEF);
-        let pnt1 = ignored_or_pass_on(other.evaluate_point(k, start_par[1]), pass_on)?.unwrap_or(Vec3::UNDEF);
+        let pnt0 = ignored_or_pass_on(this_curve.evaluate_point(k, start_par[0]), pass_on)?
+            .unwrap_or(Vec3::UNDEF);
+        let pnt1 = ignored_or_pass_on(other.evaluate_point(k, start_par[1]), pass_on)?
+            .unwrap_or(Vec3::UNDEF);
         let xsect_gap = pnt1 - pnt0;
 
         // scale zero to current intersection point location
@@ -750,7 +854,9 @@ impl Curve {
                 }
 
                 // get the Curve/Curve gapVector (minus the start gap)
-                let g = (at3(&o_curve_point, tgt, Vec3::UNDEF) - at3(&curve_point, tgt, Vec3::UNDEF)) - xsect_gap;
+                let g = (at3(&o_curve_point, tgt, Vec3::UNDEF)
+                    - at3(&curve_point, tgt, Vec3::UNDEF))
+                    - xsect_gap;
                 put3(&mut gap, tgt, g);
                 put3(&mut gap_length, tgt, g.length());
             } else {
@@ -817,12 +923,19 @@ impl Curve {
         if !done && b_gdiv {
             // range diverged but never got larger than Scaled Zero:
             // let's try throwing away short intervals
-            is_degenerate = delta_par[0].abs() < ivl.length() / 10.0 && delta_par[1].abs() < o_ivl.length() / 10.0;
+            is_degenerate = delta_par[0].abs() < ivl.length() / 10.0
+                && delta_par[1].abs() < o_ivl.length() / 10.0;
         }
 
         // when soluton is classified as degenerate
         if is_degenerate {
-            return Ok((true, Some(TangentPoint { solution_value: start_dev, parameters: start_par })));
+            return Ok((
+                true,
+                Some(TangentPoint {
+                    solution_value: start_dev,
+                    parameters: start_par,
+                }),
+            ));
         }
         Ok((false, None))
     }
@@ -832,7 +945,12 @@ impl Curve {
 
 /// Merges a [`Curve::local_point_solve`] result into the persistent solution of
 /// `LocalSolve` the way upstream writes its `rSolution`.
-fn merge_point_solution<O: Copy>(dst: &mut Solution<O>, found: bool, src: &Solution<O>, op: SolverOperation) {
+fn merge_point_solution<O: Copy>(
+    dst: &mut Solution<O>,
+    found: bool,
+    src: &Solution<O>,
+    op: SolverOperation,
+) {
     if !found {
         return;
     }
@@ -848,13 +966,21 @@ fn merge_point_solution<O: Copy>(dst: &mut Solution<O>, found: bool, src: &Solut
 impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
     /// `AddSortedSolution` by value (with parameter) or by first parameter.
     fn add_solution(&mut self, solution: &Solution<O>, by_value: bool) -> Result<()> {
-        let key = if by_value { SortKey::ByValueWithParameter } else { SortKey::ByFirstParameter };
+        let key = if by_value {
+            SortKey::ByValueWithParameter
+        } else {
+            SortKey::ByFirstParameter
+        };
         self.add_sorted_solution(solution, key, true)
     }
 
     /// Option vector `i` (`m_cpOptVectors[i]`, read without a `NULL` check).
     fn opt(&self, i: usize) -> Result<Vec3> {
-        self.base.opt_vectors.get(i).copied().ok_or(SolidError::invalid_input(OP_LOCAL, "missing option vector"))
+        self.base
+            .opt_vectors
+            .get(i)
+            .copied()
+            .ok_or(SolidError::invalid_input(OP_LOCAL, "missing option vector"))
     }
 
     /// `SmCPGlobalSolver::LocalSolve` on the point node `branch[0]` and curve leaf
@@ -889,7 +1015,9 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         let bez_span = *curve_tree.curve_span(curve_node)?;
         let mut bez_ivl = *bez_span.interval();
         let test_pnt = point_node.bbox.min();
-        let curve = self.curve.ok_or(SolidError::invalid_input(OP_LOCAL, "solver without curve"))?;
+        let curve = self
+            .curve
+            .ok_or(SolidError::invalid_input(OP_LOCAL, "solver without curve"))?;
         let curve_obj = curve_tree.owner_object()?;
         let op = self.base.operation;
         let requested = self.base.solution_requested;
@@ -931,15 +1059,26 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         // adjust continuity for boundary endSpans on closed curves
         let parent_ivl = curve.natural_interval();
         if (is_zero(bez_ivl.min() - parent_ivl.min()) || is_zero(bez_ivl.max() - parent_ivl.max()))
-            && (is_zero(interval.min() - parent_ivl.min()) && is_zero(interval.max() - parent_ivl.max()))
+            && (is_zero(interval.min() - parent_ivl.min())
+                && is_zero(interval.max() - parent_ivl.max()))
             && curve.is_closed(k, &parent_ivl, 0.0)?
         {
             // get pCurve1's end continuity (status ignored; passed on with the opt-in
             // fix, tangency-labs/smlib 8311f8e)
             let mut continuity = ContinuityType::Discontinuous;
-            if let Some(c) =
-                ignored_or_pass_on(evaluate_continuity(k, curve, parent_ivl.min(), false, curve, parent_ivl.max(), true, CONTINUITY_ANGLE), pass_on)?
-            {
+            if let Some(c) = ignored_or_pass_on(
+                evaluate_continuity(
+                    k,
+                    curve,
+                    parent_ivl.min(),
+                    false,
+                    curve,
+                    parent_ivl.max(),
+                    true,
+                    CONTINUITY_ANGLE,
+                ),
+                pass_on,
+            )? {
                 continuity = c.continuity;
             }
             // set span endContinuities as appropriate
@@ -952,7 +1091,9 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         }
 
         // cull no hope minimization and SingleSolution normal situations
-        if op == SolverOperation::Minimize || (op == SolverOperation::Normalize && requested == SolutionRequested::Single) {
+        if op == SolverOperation::Minimize
+            || (op == SolverOperation::Normalize && requested == SolutionRequested::Single)
+        {
             // quit when point/pseudoBox distance is greater than tolerance to current
             // best answer
             let mut dist = bez_span.pseudo_box().distance_to_point(test_pnt);
@@ -977,7 +1118,8 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         let do_line_test = max_turn < 90.0
             && (op == SolverOperation::Normalize
                 || ((op == SolverOperation::Minimize || op == SolverOperation::Maximize)
-                    && ((conts[0] as i32) > (ContinuityType::C0 as i32) && (conts[1] as i32) > (ContinuityType::C0 as i32))));
+                    && ((conts[0] as i32) > (ContinuityType::C0 as i32)
+                        && (conts[1] as i32) > (ContinuityType::C0 as i32))));
 
         // locals
         let mut guesses: Vec<f64> = Vec::with_capacity(6);
@@ -985,10 +1127,14 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         // get BezierCurve EndPoints and the vector between them (statuses ignored)
         let mut start_pt = [Vec3::UNDEF; 2];
         let mut end_pt = [Vec3::UNDEF; 2];
-        if let Some(v) = ignored_or_pass_on(curve.evaluate(k, bez_ivl.min(), 1, true, true), pass_on)? {
+        if let Some(v) =
+            ignored_or_pass_on(curve.evaluate(k, bez_ivl.min(), 1, true, true), pass_on)?
+        {
             start_pt = first_n(&v);
         }
-        if let Some(v) = ignored_or_pass_on(curve.evaluate(k, bez_ivl.max(), 1, true, true), pass_on)? {
+        if let Some(v) =
+            ignored_or_pass_on(curve.evaluate(k, bez_ivl.max(), 1, true, true), pass_on)?
+        {
             end_pt = first_n(&v);
         }
 
@@ -1037,7 +1183,8 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
         // arrive here when bezier segment is not zeroLength
         // get closest point on endPoint lineSegment to testPoint
-        let (ang_deg_from_perp, t) = segment_point_angle_deg_to_perp(start_pt[0], end_pt[0], test_pnt);
+        let (ang_deg_from_perp, t) =
+            segment_point_angle_deg_to_perp(start_pt[0], end_pt[0], test_pnt);
 
         // when doing the line test
         if do_line_test
@@ -1069,7 +1216,11 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         }
 
         // use minimization to find point/curve intersection points
-        let local_op = if op == SolverOperation::Intersect { SolverOperation::Minimize } else { op };
+        let local_op = if op == SolverOperation::Intersect {
+            SolverOperation::Minimize
+        } else {
+            op
+        };
 
         // init solution search locals
         let mut solution: Solution<O> = Solution::new();
@@ -1081,7 +1232,11 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
         let mut last_parameter = 0.0;
 
         // when intersecting - only try the 1st guess
-        let num_guesses = if op == SolverOperation::Intersect { 1 } else { guesses.len() };
+        let num_guesses = if op == SolverOperation::Intersect {
+            1
+        } else {
+            guesses.len()
+        };
 
         let by_value_main = matches!(
             op,
@@ -1095,9 +1250,14 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
                 | SolverOperation::ProjectedMinimize
                 | SolverOperation::ProjectedMaximize
                 | SolverOperation::ProjectedTangentThroughPoint
-        ) || (op == SolverOperation::Normalize && requested == SolutionRequested::Single);
+        ) || (op == SolverOperation::Normalize
+            && requested == SolutionRequested::Single);
 
-        let opt_slice: Option<&[Vec3]> = if opt_vectors.is_empty() { None } else { Some(&opt_vectors) };
+        let opt_slice: Option<&[Vec3]> = if opt_vectors.is_empty() {
+            None
+        } else {
+            Some(&opt_vectors)
+        };
 
         // for every guess point
         for i in 0..num_guesses {
@@ -1121,7 +1281,9 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
                 let mut property_value = 0.0;
 
                 match op {
-                    SolverOperation::DirectedMinimize | SolverOperation::DirectedMaximize | SolverOperation::SignedDirectedMinimize => {
+                    SolverOperation::DirectedMinimize
+                    | SolverOperation::DirectedMaximize
+                    | SolverOperation::SignedDirectedMinimize => {
                         curve_prop = CurvePropertyType::PlaneIntersection;
                         vectors[0] = self.opt(1)?.cross(self.opt(0)?);
                         vectors[0] = vectors[0].unitize()?;
@@ -1155,7 +1317,16 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
                 // execute NewtonRaphson serarch to find curve param value
                 // that sets requested CurveProperty to zero
-                match local_property_analysis(k, curve, &bez_ivl, curve_prop, guess, Some(property_value), &vectors, &mut solution) {
+                match local_property_analysis(
+                    k,
+                    curve,
+                    &bez_ivl,
+                    curve_prop,
+                    guess,
+                    Some(property_value),
+                    &vectors,
+                    &mut solution,
+                ) {
                     Ok(f) => found_solution = f,
                     Err(e) if e.is_unported_or_cancelled() => return Err(e),
                     Err(_) => continue, // If error try another guess
@@ -1163,11 +1334,16 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
                 // when no solution are found
                 // see if endPoints should be solutions for projected_min/max cases
-                if !found_solution && (op == SolverOperation::ProjectedMinimize || op == SolverOperation::ProjectedMaximize) {
+                if !found_solution
+                    && (op == SolverOperation::ProjectedMinimize
+                        || op == SolverOperation::ProjectedMaximize)
+                {
                     if i + 2 == num_guesses && (conts[0] as i32) < (ContinuityType::G1 as i32) {
                         // save the start point
                         solution.start.parameters[0] = bez_ivl.evaluate(0.0);
-                    } else if i + 1 == num_guesses && (conts[1] as i32) < (ContinuityType::G1 as i32) {
+                    } else if i + 1 == num_guesses
+                        && (conts[1] as i32) < (ContinuityType::G1 as i32)
+                    {
                         // save the end point
                         solution.start.parameters[0] = bez_ivl.evaluate(1.0);
                     } else {
@@ -1178,22 +1354,34 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
                 if op == SolverOperation::SignedPivotMinimize {
                     // set SolutionValue = CCW angle from sTestPnt to sSolPt
                     let sol_pt = curve.evaluate_point(k, solution.start.parameters[0])?;
-                    solution.start.solution_value = proj_signed_angle(test_pnt, sol_pt, vectors[0], vectors[1], direction)?;
+                    solution.start.solution_value =
+                        proj_signed_angle(test_pnt, sol_pt, vectors[0], vectors[1], direction)?;
                 } else if op == SolverOperation::ProjectedTangentThroughPoint {
                     // Ok: The return function value is not the distance between the points.
                 } else {
                     // set SolutionValue = appropriate signed testPoint/CurvePoint distance
-                    solution.start.solution_value =
-                        match proj_dist(k, curve, solution.start.parameters[0], test_pnt, self.opt(0)?, true, direction, op) {
-                            Ok(d) => d,
-                            Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                            Err(e) => status_value(&e),
-                        };
+                    solution.start.solution_value = match proj_dist(
+                        k,
+                        curve,
+                        solution.start.parameters[0],
+                        test_pnt,
+                        self.opt(0)?,
+                        true,
+                        direction,
+                        op,
+                    ) {
+                        Ok(d) => d,
+                        Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                        Err(e) => status_value(&e),
+                    };
                 }
             } else {
                 // else try SmCurve::LocalPointSolve for current guess
-                let opts =
-                    PointSolveOptions { distance_tolerance: Some(tol_3d), target_distance: Some(self.base.at_distance_sq), vectors: opt_slice };
+                let opts = PointSolveOptions {
+                    distance_tolerance: Some(tol_3d),
+                    target_distance: Some(self.base.at_distance_sq),
+                    vectors: opt_slice,
+                };
                 match curve.local_point_solve::<O>(k, &bez_ivl, local_op, test_pnt, &opts, guess) {
                     Ok((f, s)) => {
                         found_solution = f;
@@ -1248,16 +1436,22 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
             // now Cull Boundary Pt Solutions when real solution will be in next segment
             let mut bndry: Option<(Point3, Vec3)> = None;
-            if is_zero(solution.start.parameters[0] - bez_ivl.min()) && (conts[0] as i32) >= (ContinuityType::G1 as i32) {
+            if is_zero(solution.start.parameters[0] - bez_ivl.min())
+                && (conts[0] as i32) >= (ContinuityType::G1 as i32)
+            {
                 bndry = Some((start_pt[0], start_pt[1])); // been negated: points outside
             }
-            if is_zero(solution.start.parameters[0] - bez_ivl.max()) && (conts[1] as i32) >= (ContinuityType::G1 as i32) {
+            if is_zero(solution.start.parameters[0] - bez_ivl.max())
+                && (conts[1] as i32) >= (ContinuityType::G1 as i32)
+            {
                 bndry = Some((end_pt[0], end_pt[1])); // points outside interval
             }
 
             // when solution is a tolerant boundary solution to a non SM_SO_NORMALIZE problem
             if let Some((bndry_pt, bndry_vec)) = bndry {
-                if local_op != SolverOperation::Normalize && !is_zero_to_tol(solution.start.solution_value, EFF_ZERO * 100.0) {
+                if local_op != SolverOperation::Normalize
+                    && !is_zero_to_tol(solution.start.solution_value, EFF_ZERO * 100.0)
+                {
                     // skip tolerant answers for problems that should solve exactly
                     if local_op == SolverOperation::AtDistance {
                         continue;
@@ -1270,18 +1464,24 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
                     if matches!(
                         local_op,
-                        SolverOperation::Minimize | SolverOperation::Maximize | SolverOperation::Intersect | SolverOperation::Rayfire
+                        SolverOperation::Minimize
+                            | SolverOperation::Maximize
+                            | SolverOperation::Intersect
+                            | SolverOperation::Rayfire
                     ) {
                         if sol_vec.length_squared() > EFF_ZERO_SQ {
                             // (status ignored, 0 on failure; passed on with the opt-in
                             // fix, tangency-labs/smlib 8311f8e)
-                            ang_from_perp_rad = passed_on(bndry_vec.angle_between(sol_vec), pass_on)?.unwrap_or(0.0);
+                            ang_from_perp_rad =
+                                passed_on(bndry_vec.angle_between(sol_vec), pass_on)?
+                                    .unwrap_or(0.0);
                         }
                         ang_from_perp_rad = (ang_from_perp_rad - PI / 2.0).abs();
                         let dot = bndry_vec.dot(sol_vec);
                         outside_dir = dot > 0.0; // TRUE = sSolVec points outside interval
                     } else if local_op == SolverOperation::Signed3dDirectedMinimize {
-                        ang_from_perp_rad = passed_on(self.opt(0)?.angle_between(sol_vec), pass_on)?.unwrap_or(0.0);
+                        ang_from_perp_rad =
+                            passed_on(self.opt(0)?.angle_between(sol_vec), pass_on)?.unwrap_or(0.0);
                     }
 
                     // skip solutions with tolerant angles that will get better in the
@@ -1294,7 +1494,9 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
 
             // If we get an answer back which is the same as the guess point
             // then we might have an interval which matches not just a single point
-            if is_zero(solution.start.parameters[0] - guess) && is_zero(solution.start.solution_value - solution_value) {
+            if is_zero(solution.start.parameters[0] - guess)
+                && is_zero(solution.start.solution_value - solution_value)
+            {
                 coin_solutions.push(solution);
                 continue;
             }
@@ -1324,7 +1526,8 @@ impl<'t, O: SolutionObject + 't> CpGlobalSolver<'t, O> {
                 | SolverOperation::DirectedMaximize
                 | SolverOperation::ProjectedMinimize
                 | SolverOperation::ProjectedMaximize
-        ) || (op == SolverOperation::Normalize && requested == SolutionRequested::Single);
+        ) || (op == SolverOperation::Normalize
+            && requested == SolutionRequested::Single);
 
         // If there is less than 3 which are coincident then just put them on to the list.
         // If there are 3 then assume that it is a coincident segment.
@@ -1403,7 +1606,13 @@ pub struct GlobalPointSolveOptions<'a, O> {
 
 impl<O> Default for GlobalPointSolveOptions<'_, O> {
     fn default() -> Self {
-        Self { target_distance: None, opt_vectors: None, handle: None, analytic_handle: None, zone_tol_3d: None }
+        Self {
+            target_distance: None,
+            opt_vectors: None,
+            handle: None,
+            analytic_handle: None,
+            zone_tol_3d: None,
+        }
     }
 }
 
@@ -1423,7 +1632,17 @@ fn drop_point_fast<O: Copy>(
 ) -> Result<Vec<Solution<O>>> {
     match curve.kind() {
         CurveKind::Line(l) => l.drop_point_fast(interval, op, point, tol, target_distance, handle),
-        CurveKind::Ellipse(e) => e.drop_point_fast(k, interval, op, point, None, tol, target_distance, requested, handle),
+        CurveKind::Ellipse(e) => e.drop_point_fast(
+            k,
+            interval,
+            op,
+            point,
+            None,
+            tol,
+            target_distance,
+            requested,
+            handle,
+        ),
         _ => Err(SolidError::sm_err("curve::curve::p1::drop_point_fast")),
     }
 }
@@ -1463,9 +1682,15 @@ impl Curve {
                 analytic_handle: Some(OperandObject::Curve(2, ivl)),
                 zone_tol_3d: None,
             };
-            return Ok(self.global_point_solve_cached(k, interval, op, test_point, dist_tol, requested, &inner, &mut None)?.without_objects());
+            return Ok(self
+                .global_point_solve_cached(
+                    k, interval, op, test_point, dist_tol, requested, &inner, &mut None,
+                )?
+                .without_objects());
         }
-        self.global_point_solve_cached(k, interval, op, test_point, dist_tol, requested, opts, &mut None)
+        self.global_point_solve_cached(
+            k, interval, op, test_point, dist_tol, requested, opts, &mut None,
+        )
     }
 
     /// [`Curve::global_point_solve`] for a caller that names no handles, keeping the
@@ -1496,7 +1721,11 @@ impl Curve {
             analytic_handle: Some(OperandObject::Curve(2, ivl)),
             zone_tol_3d: None,
         };
-        Ok(self.global_point_solve_cached(k, interval, op, test_point, dist_tol, requested, &inner, cache)?.without_objects())
+        Ok(self
+            .global_point_solve_cached(
+                k, interval, op, test_point, dist_tol, requested, &inner, cache,
+            )?
+            .without_objects())
     }
 
     /// [`Curve::global_point_solve`] keeping the curve's cache in `cache` across calls,
@@ -1525,7 +1754,17 @@ impl Curve {
 
         // Try quick solves when MINIMIZING and INTERSECTING (without using curve cache)
         if op == SolverOperation::Minimize || op == SolverOperation::Intersect {
-            if let Some(sols) = ignored(drop_point_fast(k, self, interval, op, test_point, dist_tol, target, requested, opts.handle))? {
+            if let Some(sols) = ignored(drop_point_fast(
+                k,
+                self,
+                interval,
+                op,
+                test_point,
+                dist_tol,
+                target,
+                requested,
+                opts.handle,
+            ))? {
                 let mut out = SolutionArray::new();
                 for s in &sols {
                     out.add(s);
@@ -1549,8 +1788,22 @@ impl Curve {
         if op == SolverOperation::Minimize || op == SolverOperation::Intersect {
             if let Some(analytic) = cache.analytic_curve(k)? {
                 // (the cache's analytic curve is this curve when it is analytic)
-                let analytic_handle = if self.is_analytic() { opts.handle } else { opts.analytic_handle };
-                if let Some(sols) = ignored(drop_point_fast(k, analytic, interval, op, test_point, dist_tol, target, requested, analytic_handle))? {
+                let analytic_handle = if self.is_analytic() {
+                    opts.handle
+                } else {
+                    opts.analytic_handle
+                };
+                if let Some(sols) = ignored(drop_point_fast(
+                    k,
+                    analytic,
+                    interval,
+                    op,
+                    test_point,
+                    dist_tol,
+                    target,
+                    requested,
+                    analytic_handle,
+                ))? {
                     for s in &sols {
                         solutions.add(s);
                     }
@@ -1562,7 +1815,14 @@ impl Curve {
 
                         // when solution could be tighter
                         if anal_solution_value > EFF_ZERO {
-                            let (found, sol) = self.local_point_solve::<O>(k, interval, op, test_point, &PointSolveOptions::default(), anal_value)?;
+                            let (found, sol) = self.local_point_solve::<O>(
+                                k,
+                                interval,
+                                op,
+                                test_point,
+                                &PointSolveOptions::default(),
+                                anal_value,
+                            )?;
 
                             // when LocalPointSolve converged to a better answer
                             if found && sol.start.solution_value < anal_solution_value {
@@ -1612,7 +1872,9 @@ impl Curve {
                 }
                 None => BIG_DOUBLE,
             },
-            SolverOperation::Maximize | SolverOperation::DirectedMaximize | SolverOperation::ProjectedMaximize => match target {
+            SolverOperation::Maximize
+            | SolverOperation::DirectedMaximize
+            | SolverOperation::ProjectedMaximize => match target {
                 Some(d) => d * d,
                 None => 0.0,
             },
@@ -1628,7 +1890,10 @@ impl Curve {
             best_answer_so_far_sq,
             opt_vectors: opts.opt_vectors.unwrap_or(&[]),
         };
-        ignore_or_pass_on(gs.solve_it(&request, &mut solutions), k.fixes.query_statuses_pass_on)?;
+        ignore_or_pass_on(
+            gs.solve_it(&request, &mut solutions),
+            k.fixes.query_statuses_pass_on,
+        )?;
 
         Ok(solutions)
     }
@@ -1690,7 +1955,11 @@ impl Curve {
         }
 
         // If linear, and we're not concerned with segment length, return the whole line.
-        let tol = if chord_height_tol > EFF_ZERO { chord_height_tol / 100.0 } else { EFF_ZERO * 100.0 };
+        let tol = if chord_height_tol > EFF_ZERO {
+            chord_height_tol / 100.0
+        } else {
+            EFF_ZERO * 100.0
+        };
         if max_3d_distance < EFF_ZERO && self.is_line(k, 5, tol)?.is_some() {
             // load two tessellation points and exit
             out.parameters.push(interval.min());
@@ -1707,7 +1976,13 @@ impl Curve {
         let min_step_size = interval.length() / 100000.0;
 
         // load start param and value into output arrays
-        output(cur_pv, interval.min(), Some(&mut out.parameters), Some(&mut out.points), Some(&mut out.tangents));
+        output(
+            cur_pv,
+            interval.min(),
+            Some(&mut out.parameters),
+            Some(&mut out.points),
+            Some(&mut out.tangents),
+        );
 
         // begin at the curve start with step size set to interval size
         let mut cur_t = interval.min();
@@ -1736,13 +2011,16 @@ impl Curve {
                 }
 
                 // make sure that our last step is not too close to the end of the curve
-                if cur_t + param_step_size < interval.max() - scaled_zero && cur_t + 2.0 * param_step_size > interval.max() + scaled_zero {
+                if cur_t + param_step_size < interval.max() - scaled_zero
+                    && cur_t + 2.0 * param_step_size > interval.max() + scaled_zero
+                {
                     param_step_size = interval.max() - cur_t;
                 }
 
                 next_pv = eval_n(k, self, cur_t + param_step_size, 1, true, true)?; // nonZeroTangent values
                 if next_pv[1].length_squared() < EFF_ZERO_SQ {
-                    let tmp: [Vec3; 2] = eval_n(k, self, cur_t + param_step_size * 0.99, 1, true, true)?;
+                    let tmp: [Vec3; 2] =
+                        eval_n(k, self, cur_t + param_step_size * 0.99, 1, true, true)?;
                     if tmp[1].length_squared() < EFF_ZERO_SQ {
                         next_pv[1] = cur_pv[1];
                     } else {
@@ -1751,7 +2029,14 @@ impl Curve {
                 }
 
                 if param_step_size > min_step_size - EFF_ZERO {
-                    let mut result = test_step(param_step_size, cur_pv, next_pv, chord_height_tol, angle_tol_deg, max_3d_distance_squared);
+                    let mut result = test_step(
+                        param_step_size,
+                        cur_pv,
+                        next_pv,
+                        chord_height_tol,
+                        angle_tol_deg,
+                        max_3d_distance_squared,
+                    );
 
                     // If we don't have a lot of segments force some additional testing.
                     if result == TessStepResult::Accept || result == TessStepResult::Increase {
@@ -1762,7 +2047,14 @@ impl Curve {
                             if next_pv2[1].length_squared() < EFF_ZERO_SQ {
                                 continue;
                             }
-                            let result2 = test_step(tmp_t - cur_t, cur_pv, next_pv2, chord_height_tol, angle_tol_deg, max_3d_distance_squared);
+                            let result2 = test_step(
+                                tmp_t - cur_t,
+                                cur_pv,
+                                next_pv2,
+                                chord_height_tol,
+                                angle_tol_deg,
+                                max_3d_distance_squared,
+                            );
                             if result2 == TessStepResult::Cut {
                                 result = result2;
                                 break;
@@ -1774,7 +2066,10 @@ impl Curve {
                         break; // Just accept what we have so far
                     }
 
-                    if result == TessStepResult::Increase && num_segments == 1 && are_same(param_step_size, interval.length()) {
+                    if result == TessStepResult::Increase
+                        && num_segments == 1
+                        && are_same(param_step_size, interval.length())
+                    {
                         let test_tol = EFF_ZERO * (1.0 + cur_pv[0].max_dimension());
                         if next_pv[0].distance(cur_pv[0]) < test_tol {
                             result = TessStepResult::Cut;
@@ -1819,7 +2114,9 @@ impl Curve {
 
                         continue;
                     }
-                } else if param_step_size < min_step_size && param_step_size < interval.max() - cur_t {
+                } else if param_step_size < min_step_size
+                    && param_step_size < interval.max() - cur_t
+                {
                     param_step_size = min_step_size;
                     next_pv = eval_n(k, self, cur_t + param_step_size, 1, true, true)?;
                     break;
@@ -1831,7 +2128,13 @@ impl Curve {
 
             // If made it to here then the point was accepted.
             cur_t += param_step_size;
-            output(next_pv, cur_t, Some(&mut out.parameters), Some(&mut out.points), Some(&mut out.tangents));
+            output(
+                next_pv,
+                cur_t,
+                Some(&mut out.parameters),
+                Some(&mut out.points),
+                Some(&mut out.tangents),
+            );
             cur_pv = next_pv;
             if are_same(cur_t, interval.max()) {
                 done = true;
@@ -1851,13 +2154,52 @@ impl Curve {
     /// # Errors
     ///
     /// Those of [`Curve::tessellate_base`] and of the B-spline override.
-    pub fn tessellate(&self, k: &Kernel, interval: &Extent1d, chord_height_tol: f64, angle_tol_deg: f64, min_segments: u64) -> Result<Tessellation> {
+    pub fn tessellate(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        chord_height_tol: f64,
+        angle_tol_deg: f64,
+        min_segments: u64,
+    ) -> Result<Tessellation> {
         match self.kind() {
-            CurveKind::Line(l) => l.tessellate(interval, min_segments, TessellationRequest { parameters: true, points: true, tangents: true }),
-            CurveKind::BSpline(c) => c.tessellate(k, interval, chord_height_tol, angle_tol_deg, min_segments as usize),
-            CurveKind::Hyperbola(c) => c.base().tessellate(k, interval, chord_height_tol, angle_tol_deg, min_segments as usize),
-            CurveKind::Ellipse(c) => c.base().tessellate(k, interval, chord_height_tol, angle_tol_deg, min_segments as usize),
-            CurveKind::Parabola(c) => c.base().tessellate(k, interval, chord_height_tol, angle_tol_deg, min_segments as usize),
+            CurveKind::Line(l) => l.tessellate(
+                interval,
+                min_segments,
+                TessellationRequest {
+                    parameters: true,
+                    points: true,
+                    tangents: true,
+                },
+            ),
+            CurveKind::BSpline(c) => c.tessellate(
+                k,
+                interval,
+                chord_height_tol,
+                angle_tol_deg,
+                min_segments as usize,
+            ),
+            CurveKind::Hyperbola(c) => c.base().tessellate(
+                k,
+                interval,
+                chord_height_tol,
+                angle_tol_deg,
+                min_segments as usize,
+            ),
+            CurveKind::Ellipse(c) => c.base().tessellate(
+                k,
+                interval,
+                chord_height_tol,
+                angle_tol_deg,
+                min_segments as usize,
+            ),
+            CurveKind::Parabola(c) => c.base().tessellate(
+                k,
+                interval,
+                chord_height_tol,
+                angle_tol_deg,
+                min_segments as usize,
+            ),
             CurveKind::Hermite(_)
             | CurveKind::Conic(_)
             | CurveKind::Projected(_)
@@ -1866,7 +2208,9 @@ impl Curve {
             | CurveKind::CrvInVolume(_)
             | CurveKind::CrvOnSurf(_)
             | CurveKind::TangentField(_)
-            | CurveKind::Composite(_) => self.tessellate_base(k, interval, chord_height_tol, angle_tol_deg, min_segments),
+            | CurveKind::Composite(_) => {
+                self.tessellate_base(k, interval, chord_height_tol, angle_tol_deg, min_segments)
+            }
         }
     }
 
@@ -1886,7 +2230,11 @@ impl Curve {
         min_segments: u64,
     ) -> Result<Tessellation> {
         // init MaxLength control parameter
-        let max_length = if min_segments > 1 { self.approximate_length(k, interval, 5, false)?.0 / (min_segments as f64 * 1.0) } else { 0.0 };
+        let max_length = if min_segments > 1 {
+            self.approximate_length(k, interval, 5, false)?.0 / (min_segments as f64 * 1.0)
+        } else {
+            0.0
+        };
 
         // pass the call along
         self.tessellate_by_bisection(k, interval, chord_height_tol, angle_tol_deg, max_length)
@@ -1912,7 +2260,10 @@ mod tests {
         // crv1 along x; crv2 crosses it at x = 0.999, at t2 = 1 / 1.001
         let crv1 = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         let crv2 = line([0.999, 1.0, 0.0], [0.999, -0.001, 0.0]);
-        let h = |key| ObjectHandle { kind: ObjectKind::Curve, key: ObjectKey(key) };
+        let h = |key| ObjectHandle {
+            kind: ObjectKind::Curve,
+            key: ObjectKey(key),
+        };
         let run = |k: &Kernel| {
             let mut sol = Solution::<ObjectHandle>::new();
             sol.solution_type = SolutionType::RangeOfValues;
@@ -1947,7 +2298,13 @@ mod tests {
     }
 
     fn cubic() -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 3.0, 0.0), Vec3::new(4.0, 0.0, 0.0), Vec3::new(3.0, -3.0, 0.0), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(3.0, 3.0, 0.0),
+            Vec3::new(4.0, 0.0, 0.0),
+            Vec3::new(3.0, -3.0, 0.0),
+            3,
+        ))
     }
 
     #[test]
@@ -1967,7 +2324,14 @@ mod tests {
     fn approximation_is_within_tolerance() {
         let k = &Kernel::default();
         let c = cubic();
-        let r = c.approximate_curve(&Kernel::default(), &[0.0, 1.0], 1e-3, &ApproximateCurveOptions::default()).unwrap();
+        let r = c
+            .approximate_curve(
+                &Kernel::default(),
+                &[0.0, 1.0],
+                1e-3,
+                &ApproximateCurveOptions::default(),
+            )
+            .unwrap();
         assert!(r.achieved_tol.unwrap() <= 1e-3);
         let p = r.curve.evaluate_point(k, 0.5).unwrap();
         assert!(p.distance(c.evaluate_point(k, 0.5).unwrap()) < 1e-2);
@@ -1977,22 +2341,38 @@ mod tests {
     fn approximation_bounds_outside_domain_refinement_without_rejecting_tolerance() {
         let k = Kernel::default();
         let c = Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X).unwrap());
-        let opts = ApproximateCurveOptions { create_analytics: false, match_parameterization: true, just_copy_bsplines: false };
+        let opts = ApproximateCurveOptions {
+            create_analytics: false,
+            match_parameterization: true,
+            just_copy_bsplines: false,
+        };
         // A negative tolerance still follows native subdivision and force-pass
         // semantics over the natural interval; it is not replaced or rejected.
-        let natural = c.approximate_curve_base(&k, &[0.0, 1.0], -1e300, &opts).unwrap();
+        let natural = c
+            .approximate_curve_base(&k, &[0.0, 1.0], -1e300, &opts)
+            .unwrap();
         assert_eq!(natural.curve.natural_interval(), c.natural_interval());
-        assert_eq!(natural.curve.evaluate_point(&k, 0.5).unwrap(), Vec3::X * 0.5);
+        assert_eq!(
+            natural.curve.evaluate_point(&k, 0.5).unwrap(),
+            Vec3::X * 0.5
+        );
 
         // The same stopping rule over an enormous clamped interval would need
         // trillions of spans, despite this curve having only two control points.
-        assert!(matches!(c.approximate_curve_base(&k, &[0.0, 1e100], -1e300, &opts), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            c.approximate_curve_base(&k, &[0.0, 1e100], -1e300, &opts),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
     }
 
     #[test]
     fn approximation_fails_when_native_midpoint_overflows() {
         let c = Curve::from(BSplineCurve::create_line_segment(3, Vec3::ZERO, Vec3::X).unwrap());
-        let opts = ApproximateCurveOptions { create_analytics: false, match_parameterization: true, just_copy_bsplines: false };
+        let opts = ApproximateCurveOptions {
+            create_analytics: false,
+            match_parameterization: true,
+            just_copy_bsplines: false,
+        };
         assert!(matches!(
             c.approximate_curve_base(&Kernel::default(), &[f64::MAX * 0.75, f64::MAX], 0.0, &opts,),
             Err(SolidError::Upstream { code: 1001, .. })
@@ -2024,7 +2404,10 @@ mod tests {
         let c = cubic();
         let mut s: Solution<Obj> = Solution::new();
         s.solution_type = SolutionType::SingleValue;
-        assert_eq!(c.classify_intersecting_range_solution(k, &c, &s).unwrap(), (true, None));
+        assert_eq!(
+            c.classify_intersecting_range_solution(k, &c, &s).unwrap(),
+            (true, None)
+        );
     }
 
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2082,17 +2465,25 @@ mod tests {
                     [parameter(0.9999, reverse1), parameter(0.9999, reverse2)],
                 );
                 for end in [&mut sol.start, &mut sol.end] {
-                    end.solution_value =
-                        line.evaluate_point(&k, end.parameters[0]).unwrap().distance(bow.evaluate_point(&k, end.parameters[1]).unwrap());
+                    end.solution_value = line
+                        .evaluate_point(&k, end.parameters[0])
+                        .unwrap()
+                        .distance(bow.evaluate_point(&k, end.parameters[1]).unwrap());
                     assert!(end.solution_value > 1e-6);
                 }
                 let mut solutions = SolutionArray::new();
                 solutions.add(&sol);
                 let curves = [&line, &bow];
-                refine_cc_solutions(&k, &mut solutions, |id| id.and_then(|CurveId(i)| curves.get(i).copied())).unwrap();
+                refine_cc_solutions(&k, &mut solutions, |id| {
+                    id.and_then(|CurveId(i)| curves.get(i).copied())
+                })
+                .unwrap();
                 let refined = solutions.get(0).unwrap();
                 for (end, x) in [(refined.start, 0.0), (refined.end, 1.0)] {
-                    assert!(end.solution_value < 1e-10, "{reverse1:?}, {reverse2:?}: {end:?}");
+                    assert!(
+                        end.solution_value < 1e-10,
+                        "{reverse1:?}, {reverse2:?}: {end:?}"
+                    );
                     assert!((end.parameters[0] - parameter(x, reverse1)).abs() < 1e-8);
                     assert!((end.parameters[1] - parameter(x, reverse2)).abs() < 1e-8);
                 }
@@ -2106,7 +2497,13 @@ mod tests {
         k.fixes.refine_cc_range_ends = true;
         let line = Curve::from(HermiteCurve::new(Vec3::ZERO, Vec3::X, Vec3::X, Vec3::X, 3));
         let direction = Vec3::new(1.0, 0.1, 0.0);
-        let crossing = Curve::from(HermiteCurve::new(Vec3::ZERO, direction, direction, direction, 3));
+        let crossing = Curve::from(HermiteCurve::new(
+            Vec3::ZERO,
+            direction,
+            direction,
+            direction,
+            3,
+        ));
         // The only intersection is at zero. The end solve converges there too,
         // but accepting it would collapse almost the entire candidate range.
         let mut sol = range_solution([0.0001; 2], [0.9; 2]);
@@ -2115,7 +2512,10 @@ mod tests {
         let mut solutions = SolutionArray::new();
         solutions.add(&sol);
         let curves = [&line, &crossing];
-        refine_cc_solutions(&k, &mut solutions, |id| id.and_then(|CurveId(i)| curves.get(i).copied())).unwrap();
+        refine_cc_solutions(&k, &mut solutions, |id| {
+            id.and_then(|CurveId(i)| curves.get(i).copied())
+        })
+        .unwrap();
         let refined = solutions.get(0).unwrap();
         assert!(refined.start.solution_value < 1e-10);
         assert_eq!(refined.end, sol.end);
@@ -2127,7 +2527,8 @@ mod tests {
         let c = cubic();
         let a = c.evaluate(k, 0.0, 1, true, false).unwrap();
         let b = c.evaluate(k, 1.0, 1, false, false).unwrap();
-        let r = test_span_accuracy(k, &c, 0.0, [a[0], a[1]], 1.0, [b[0], b[1]], 1e-9, true).unwrap();
+        let r =
+            test_span_accuracy(k, &c, 0.0, [a[0], a[1]], 1.0, [b[0], b[1]], 1e-9, true).unwrap();
         assert!(r.passes);
         assert!(r.max_dist < 1e-12);
     }

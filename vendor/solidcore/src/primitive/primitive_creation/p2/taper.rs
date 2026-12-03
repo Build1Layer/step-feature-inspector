@@ -21,16 +21,20 @@
 //! Ignored statuses keep their outputs; with `Kernel::fixes.sweep_statuses_pass_on`
 //! (fork c8f6a31, WR-662) the ones the fork wraps in `SER` are returned. No recursion.
 //! The surface intersection method checks the kernel's cancel token before each face of
-//! its extraneous-face loop (#2756); results are unchanged. upstream fork changes
+//! its extraneous-face loop (#2756); results are unchanged. SolidCraft changes
 //! (tangency-labs/smlib 54148db, e8f23e0, in `taper_walls`):
 //! [`OffsetCornerType::CurveExtension`] and, under opt-in
 //! `fixes.taper_tangent_corner_planes` (WR-521), linear-extension corners of a profile
 //! of lines and arcs build their walls exactly and may refuse a corner; the refusal
 //! is a return value, not out-params.
 
-use super::taper_walls::{curvature_keeping_walls, has_corner, lines_and_arcs, CornerRefusal, WallsInput};
+use super::taper_walls::{
+    curvature_keeping_walls, has_corner, lines_and_arcs, CornerRefusal, WallsInput,
+};
 use super::{as_bspline, PrimitiveCreationAccess};
-use crate::curve::composite_curve::{CompositeCurve, OffsetCornerType, OffsetDirection, OffsetMapAttribute, OffsetParams};
+use crate::curve::composite_curve::{
+    CompositeCurve, OffsetCornerType, OffsetDirection, OffsetMapAttribute, OffsetParams,
+};
 use crate::curve::curve::p3::{compute_crvs_normal, crvs_fix_gaps};
 use crate::curve::curve::p4::fix_chain_curves_list;
 use crate::curve::curve::p5::crvs_cleanup;
@@ -50,7 +54,8 @@ use crate::surface::surface::Surface;
 use crate::topology::BrepId;
 
 const OP: &str = "primitive::primitive_creation::p2::taper";
-const SURFACE_INTERSECTION_OP: &str = "primitive::primitive_creation::p2::taper::surface_intersection_method";
+const SURFACE_INTERSECTION_OP: &str =
+    "primitive::primitive_creation::p2::taper::surface_intersection_method";
 
 /// Whether two B-splines are the same split curve: equal natural intervals and end
 /// points, bit for bit.
@@ -67,8 +72,17 @@ fn same_curve(a: &BSplineCurve, b: &BSplineCurve) -> bool {
 
 /// The interval and rationality of split curve `slot`, read from its composite
 /// segment (which the ruled surfaces may have changed) when it has one.
-fn current_curve(split: &[BSplineCurve], links: [Option<usize>; 2], generators: &[BSplineCurve], slot: usize) -> Result<Option<(Extent1d, bool)>> {
-    let linked = links.get(slot).copied().flatten().and_then(|g| generators.get(g));
+fn current_curve(
+    split: &[BSplineCurve],
+    links: [Option<usize>; 2],
+    generators: &[BSplineCurve],
+    slot: usize,
+) -> Result<Option<(Extent1d, bool)>> {
+    let linked = links
+        .get(slot)
+        .copied()
+        .flatten()
+        .and_then(|g| generators.get(g));
     match linked.or_else(|| split.get(slot)) {
         Some(curve) => Ok(Some((curve.natural_interval(), curve.is_rational()?))),
         None => Ok(None),
@@ -157,7 +171,16 @@ impl PrimitiveCreation {
         normal: &mut Vec3,
         corner: OffsetCornerType,
     ) -> Result<()> {
-        match self.create_taper_extrude_with_refusal(a, brep, curves, height, draft_angle_deg, end_caps, normal, corner)? {
+        match self.create_taper_extrude_with_refusal(
+            a,
+            brep,
+            curves,
+            height,
+            draft_angle_deg,
+            end_caps,
+            normal,
+            corner,
+        )? {
             None => Ok(()),
             Some(_) => Err(SolidError::invalid_input(OP, "draft corner refused")),
         }
@@ -165,7 +188,7 @@ impl PrimitiveCreation {
 
     /// [`Self::create_taper_extrude`] reporting a refused corner: `Ok(Some(refusal))`
     /// is the fork's `SM_ERR_INVALID_INPUT` with `pOptRefusal` and
-    /// `pOptRefusedCorner` set (upstream fork change, tangency-labs/smlib 54148db): with
+    /// `pOptRefusedCorner` set (SolidCraft change, tangency-labs/smlib 54148db): with
     /// [`OffsetCornerType::CurveExtension`], or linear-extension corners under
     /// `fixes.taper_tangent_corner_planes` (WR-521), a profile of lines and circular
     /// arcs with a sharp corner gets walls that continue as themselves (or as their
@@ -203,7 +226,17 @@ impl PrimitiveCreation {
                 return Err(e);
             }
         };
-        let result = taper(a, brep, scratch, curves, height, draft_angle_deg, end_caps, normal, corner);
+        let result = taper(
+            a,
+            brep,
+            scratch,
+            curves,
+            height,
+            draft_angle_deg,
+            end_caps,
+            normal,
+            corner,
+        );
         a.delete_brep(scratch);
         a.set_editing(brep, editing)?;
         result
@@ -234,11 +267,18 @@ fn taper(
     let p = a.kernel(brep)?.fixes.sweep_statuses_pass_on;
 
     // Enforce head-tail order for input curves
-    let mut input = fix_chain_curves_list(a.kernel(brep)?, curves.into_iter().map(Some).collect(), 2.0 * zone_tol, true)?.curves;
+    let mut input = fix_chain_curves_list(
+        a.kernel(brep)?,
+        curves.into_iter().map(Some).collect(),
+        2.0 * zone_tol,
+        true,
+    )?
+    .curves;
 
     if normal.length_squared() < 0.00001 {
         // compute the normal from curve sample points (zeroed before it can fail)
-        *normal = ignored(passed_on(compute_crvs_normal(a.kernel(brep)?, &input), p)?)?.unwrap_or(Vec3::ZERO);
+        *normal = ignored(passed_on(compute_crvs_normal(a.kernel(brep)?, &input), p)?)?
+            .unwrap_or(Vec3::ZERO);
         // snap curves to Z axis when close
         if normal.z > 0.98 {
             normal.x = 0.0;
@@ -252,7 +292,8 @@ fn taper(
         }
     } else {
         // check that the curves order conforms to the specified input normal
-        let computed = ignored(passed_on(compute_crvs_normal(a.kernel(brep)?, &input), p)?)?.unwrap_or(Vec3::ZERO);
+        let computed = ignored(passed_on(compute_crvs_normal(a.kernel(brep)?, &input), p)?)?
+            .unwrap_or(Vec3::ZERO);
         let angle = ignored(passed_on(computed.angle_between(*normal), p)?)?.unwrap_or(0.0);
         if (angle - PI).abs() < 0.0001 {
             // reverse all the curves, then rechain them
@@ -261,7 +302,13 @@ fn taper(
                 let reversed = curve.reverse_parameterization(a.kernel(brep)?, &interval);
                 ignore_status(passed_on(reversed, p)?)?;
             }
-            input = fix_chain_curves_list(a.kernel(brep)?, input.into_iter().map(Some).collect(), 2.0 * zone_tol, true)?.curves;
+            input = fix_chain_curves_list(
+                a.kernel(brep)?,
+                input.into_iter().map(Some).collect(),
+                2.0 * zone_tol,
+                true,
+            )?
+            .curves;
         }
     }
 
@@ -271,7 +318,11 @@ fn taper(
     movement.translate(translation);
 
     // select Left or Right hand offset
-    let direction = if draft_angle_deg < 0.0 { OffsetDirection::RightHandSide } else { OffsetDirection::LeftHandSide };
+    let direction = if draft_angle_deg < 0.0 {
+        OffsetDirection::RightHandSide
+    } else {
+        OffsetDirection::LeftHandSide
+    };
 
     // This is the offset distance in the plane of the input curves
     let mut offset = height * (draft_angle_deg.abs() * PI / 180.0).tan();
@@ -282,37 +333,70 @@ fn taper(
     // Break up all input curves at G1 discontinuities into local copies
     let mut split = Vec::new();
     for curve in &input {
-        let bspline = as_bspline(curve).ok_or_else(|| SolidError::invalid_input(OP, "taper curve is not a B-spline"))?;
+        let bspline = as_bspline(curve)
+            .ok_or_else(|| SolidError::invalid_input(OP, "taper curve is not a B-spline"))?;
         split.extend(
-            ignored(passed_on(bspline.subdivide_at_discontinuity(a.kernel(brep)?, ContinuityType::G1, ANG_TOL_DEG), p)?)?.unwrap_or_default(),
+            ignored(passed_on(
+                bspline.subdivide_at_discontinuity(
+                    a.kernel(brep)?,
+                    ContinuityType::G1,
+                    ANG_TOL_DEG,
+                ),
+                p,
+            )?)?
+            .unwrap_or_default(),
         );
     }
 
     // connect the split curves into composite curves
     let built = ignored(passed_on(
-        CompositeCurve::build_composites_from_curves(a.kernel(brep)?, split.iter().map(|c| Curve::from(c.clone())).collect(), same_point_tol, 0.0),
+        CompositeCurve::build_composites_from_curves(
+            a.kernel(brep)?,
+            split.iter().map(|c| Curve::from(c.clone())).collect(),
+            same_point_tol,
+            0.0,
+        ),
         p,
     )?)?
     .ok_or_else(|| SolidError::sm_err(OP))?;
     // expect one composite curve
-    let mut composite = built.composites.into_iter().next().ok_or_else(|| SolidError::sm_err(OP))?;
+    let mut composite = built
+        .composites
+        .into_iter()
+        .next()
+        .ok_or_else(|| SolidError::sm_err(OP))?;
     let mut generators = Vec::with_capacity(composite.segments().len());
     for segment in composite.segments() {
-        generators.push(as_bspline(&segment.curve).ok_or_else(|| SolidError::invalid_input(OP, "segment is not a B-spline"))?);
+        generators.push(
+            as_bspline(&segment.curve)
+                .ok_or_else(|| SolidError::invalid_input(OP, "segment is not a B-spline"))?,
+        );
     }
-    let link = |slot: usize| split.get(slot).and_then(|curve| generators.iter().position(|g| same_curve(curve, g)));
+    let link = |slot: usize| {
+        split
+            .get(slot)
+            .and_then(|curve| generators.iter().position(|g| same_curve(curve, g)))
+    };
     let links = [link(0), link(1)];
     let unmarried = vec![true; split.len()];
-    let mut state = TaperState { split, links, generators, unmarried, missing_faces: false };
+    let mut state = TaperState {
+        split,
+        links,
+        generators,
+        unmarried,
+        missing_faces: false,
+    };
 
-    // upstream fork change (tangency-labs/smlib 54148db, e8f23e0): walls that keep their
+    // SolidCraft change (tangency-labs/smlib 54148db, e8f23e0): walls that keep their
     // curvature at the corners. Without a sharp corner the three corner rules give the
     // same walls, which the offset method builds. The tangent rule too, for lines and
     // arcs (opt-in `fixes.taper_tangent_corner_planes`, WR-521): their walls continue
     // exactly as their tangent planes. Other curves keep the offset method.
     let mut corner = corner;
-    let tangent_rule = a.kernel(brep)?.fixes.taper_tangent_corner_planes && corner == OffsetCornerType::LinearExtension;
-    let has_corner = (corner == OffsetCornerType::CurveExtension || tangent_rule) && has_corner(a.kernel(brep)?, &composite, *normal);
+    let tangent_rule = a.kernel(brep)?.fixes.taper_tangent_corner_planes
+        && corner == OffsetCornerType::LinearExtension;
+    let has_corner = (corner == OffsetCornerType::CurveExtension || tangent_rule)
+        && has_corner(a.kernel(brep)?, &composite, *normal);
     let mut exact = false;
     if has_corner && tangent_rule {
         exact = lines_and_arcs(a.kernel(brep)?, &composite, &input, brep_tol)?;
@@ -360,7 +444,11 @@ fn taper(
             offset_distance: offset,
             match_parameterization: false,
         };
-        let trimmed = ignored(passed_on(composite.create_trimmed_offsets(a.kernel(brep)?, direction, &params), p)?)?.unwrap_or_default();
+        let trimmed = ignored(passed_on(
+            composite.create_trimmed_offsets(a.kernel(brep)?, direction, &params),
+            p,
+        )?)?
+        .unwrap_or_default();
 
         let rule_options = |surface_intersection| OffsetRuleOptions {
             tolerance: zone_tol,
@@ -375,20 +463,38 @@ fn taper(
             empty_offsets = true;
         } else {
             // reorder the trimmed offset curves back into a chain; their maps follow them
-            let (curves, mut maps): (Vec<_>, Vec<_>) = trimmed.into_iter().map(|piece| (Some(piece.curve), piece.attribute)).unzip();
+            let (curves, mut maps): (Vec<_>, Vec<_>) = trimmed
+                .into_iter()
+                .map(|piece| (Some(piece.curve), piece.attribute))
+                .unzip();
             let chained = fix_chain_curves_list(a.kernel(brep)?, curves, 2.0 * zone_tol, true)?;
-            let mut chain_maps: Vec<Option<OffsetMapAttribute>> = chained.origin.iter().map(|&i| maps.get_mut(i).and_then(Option::take)).collect();
+            let mut chain_maps: Vec<Option<OffsetMapAttribute>> = chained
+                .origin
+                .iter()
+                .map(|&i| maps.get_mut(i).and_then(Option::take))
+                .collect();
 
             // move end points to close small gaps in the head to toe curve sequence
             let fixed = crvs_fix_gaps(a.kernel(brep)?, chained.curves, 2.0 * zone_tol)?;
-            let fixed_maps: Vec<Option<OffsetMapAttribute>> =
-                fixed.chained.origin.iter().map(|&i| chain_maps.get_mut(i).and_then(Option::take)).collect();
+            let fixed_maps: Vec<Option<OffsetMapAttribute>> = fixed
+                .chained
+                .origin
+                .iter()
+                .map(|&i| chain_maps.get_mut(i).and_then(Option::take))
+                .collect();
             trim_curves = fixed.chained.curves;
 
             // for every offset curve - find its original partner and build a ruled surface
             for (curve, map) in trim_curves.iter_mut().zip(fixed_maps) {
-                let mut offset_curve = as_bspline(curve).ok_or_else(|| SolidError::invalid_input(OP, "offset is not a B-spline"))?;
-                let result = ruled(a.kernel(brep)?, &mut offset_curve, map, &mut state, rule_options(false));
+                let mut offset_curve = as_bspline(curve)
+                    .ok_or_else(|| SolidError::invalid_input(OP, "offset is not a B-spline"))?;
+                let result = ruled(
+                    a.kernel(brep)?,
+                    &mut offset_curve,
+                    map,
+                    &mut state,
+                    rule_options(false),
+                );
                 *curve = Curve::from(offset_curve);
                 match result {
                     Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -459,7 +565,12 @@ fn taper(
     }
     if (end_caps == 2 || end_caps == 3) && !empty_offsets {
         // order the offsets into one or more head-tail chains (there may be two loops)
-        let chained = fix_chain_curves_list(a.kernel(brep)?, trim_curves.into_iter().map(Some).collect(), 2.0 * zone_tol, true)?;
+        let chained = fix_chain_curves_list(
+            a.kernel(brep)?,
+            trim_curves.into_iter().map(Some).collect(),
+            2.0 * zone_tol,
+            true,
+        )?;
         let mut rest = chained.curves;
         let mut loops = Vec::new();
         for &start in chained.chain_starts.iter().rev() {
@@ -507,17 +618,33 @@ fn surface_intersection_method(
     // fork c8f6a31 (WR-662): the SER sites of CreateTaperExtrude's fallback.
     let p = a.kernel(brep)?.fixes.sweep_statuses_pass_on;
     sync_generators(composite, &state.generators);
-    let untrimmed =
-        ignored(passed_on(composite.create_trimmed_offsets(a.kernel(brep)?, direction, &OffsetParams { trim_results: false, ..params }), p)?)?
-            .unwrap_or_default();
+    let untrimmed = ignored(passed_on(
+        composite.create_trimmed_offsets(
+            a.kernel(brep)?,
+            direction,
+            &OffsetParams {
+                trim_results: false,
+                ..params
+            },
+        ),
+        p,
+    )?)?
+    .unwrap_or_default();
     if untrimmed.is_empty() {
         return Err(SolidError::sm_err(OP));
     }
 
     // for every offset curve - find its original partner and build a ruled surface
     for piece in untrimmed {
-        let mut offset_curve = as_bspline(&piece.curve).ok_or_else(|| SolidError::invalid_input(OP, "offset is not a B-spline"))?;
-        match ruled(a.kernel(brep)?, &mut offset_curve, piece.attribute, state, *rule_options) {
+        let mut offset_curve = as_bspline(&piece.curve)
+            .ok_or_else(|| SolidError::invalid_input(OP, "offset is not a B-spline"))?;
+        match ruled(
+            a.kernel(brep)?,
+            &mut offset_curve,
+            piece.attribute,
+            state,
+            *rule_options,
+        ) {
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             // no ruled surface: skip this offset curve
             Err(_) => {}
@@ -537,7 +664,10 @@ fn surface_intersection_method(
     }
 
     // Piecewise Merge each face into the Brep
-    let intersections = a.with_merge(brep, intersections, surfaces, brep_tol, 0.0, |a, merge| a.piecewise_merge(merge, true, true))?;
+    let intersections =
+        a.with_merge(brep, intersections, surfaces, brep_tol, 0.0, |a, merge| {
+            a.piecewise_merge(merge, true, true)
+        })?;
 
     // Iterate over Faces to remove extraneous faces
     for face in a.faces(intersections)? {
@@ -545,12 +675,18 @@ fn surface_intersection_method(
         // square of the profile's curves, so one iteration can be long (#2756).
         a.kernel(brep)?.check_cancelled(SURFACE_INTERSECTION_OP)?;
         // the map attribute of the curve that generated the face
-        let map = a.offset_map((intersections, face))?.ok_or_else(|| SolidError::null_pointer(OP))?;
+        let map = a
+            .offset_map((intersections, face))?
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let index = usize::try_from(map.curve).map_err(|_| SolidError::null_pointer(OP))?;
         let corner_offset = map.corner_offset;
 
         // Parent curve that generated this surface
-        let ends = state.generators.get(index).ok_or_else(|| SolidError::null_pointer(OP))?.ends()?;
+        let ends = state
+            .generators
+            .get(index)
+            .ok_or_else(|| SolidError::null_pointer(OP))?
+            .ends()?;
 
         // Compare each face vertex with the parent curve ends
         let mut connect_start = false;
@@ -569,14 +705,18 @@ fn surface_intersection_method(
         }
 
         // A side generated from a corner connects to one vertex, from a curve to both
-        if !(corner_offset && (connect_start || connect_end)) && !(!corner_offset && (connect_start && connect_end)) {
+        if !(corner_offset && (connect_start || connect_end))
+            && !(!corner_offset && (connect_start && connect_end))
+        {
             let deleted = a.delete_face_and_free_topology((intersections, face));
             ignore_status(passed_on(deleted, p)?)?;
         }
     }
 
     // Boolean new extruded face to the original Brep
-    a.with_merge(brep, brep, intersections, brep_tol, 0.0, |a, merge| ignore_status(passed_on(a.union(merge), p)?))
+    a.with_merge(brep, brep, intersections, brep_tol, 0.0, |a, merge| {
+        ignore_status(passed_on(a.union(merge), p)?)
+    })
 }
 
 #[cfg(test)]

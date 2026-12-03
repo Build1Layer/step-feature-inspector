@@ -108,7 +108,9 @@ use crate::error::{ignore_status, ignored, Result, SolidError, SM_ERR};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
-use crate::geom::geom_utility::p1::{line_closest_point, line_point_distance, transform_point_to_start_plane, StartPlanePoint};
+use crate::geom::geom_utility::p1::{
+    line_closest_point, line_point_distance, transform_point_to_start_plane, StartPlanePoint,
+};
 use crate::geom::geom_utility::p2::{intersect_two_planes, PlanesIntersection};
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::solution_array::{ObjectKind, SolutionObject, SolutionType};
@@ -118,15 +120,21 @@ use crate::geom::vector3d::{sqrt, Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{rad_to_deg, EFF_ZERO, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::{BSplineCurve, BoundingBoxRequest as CurveBoxRequest};
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, IsoCurveOptions, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, IsoCurveOptions, SurfParamType,
+};
 use crate::surface::plane::p2::PlaneOwner;
 use crate::surface::plane::Plane;
-use crate::surface::surface::p2::{scale_step_angular_derivatives, SurfaceIntersection, TsectCurveType, SURF_OF_REVOLUTION_TYPE};
+use crate::surface::surface::p2::{
+    scale_step_angular_derivatives, SurfaceIntersection, TsectCurveType, SURF_OF_REVOLUTION_TYPE,
+};
 
 pub(crate) const OP_GEN: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::gen_curve";
 const OP_CANONICAL: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::create_canonical";
-const OP_REBUILD: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::rebuild_polar_converter";
-const OP_DIRECTRIX: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::create_directrix_at_generator_param";
+const OP_REBUILD: &str =
+    "surface::surf_of_revolution::p1::SurfOfRevolution::rebuild_polar_converter";
+const OP_DIRECTRIX: &str =
+    "surface::surf_of_revolution::p1::SurfOfRevolution::create_directrix_at_generator_param";
 const OP_EVAL_STEP: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::evaluate_step";
 const OP_ISO_CIRCLES: &str = "surface::surf_of_revolution::p1::test_for_iso_circles";
 const OP_XPLANE: &str = "surface::surf_of_revolution::p1::SurfOfRevolution::intersect_with_plane";
@@ -279,7 +287,8 @@ pub(crate) fn gen_with_out_of_bounds(c: &Curve, enabled: bool) -> Option<Curve> 
 /// The sweep iso-curve maker of the NURB and polar-converter rebuilds: upstream's
 /// virtual `CreateIsoParametricCurve(.., eSurfParam, dIsoParameter, ..)` without trim
 /// domain, of [`SurfOfRevolution`] or of a derived class (`SmTorus`).
-pub(crate) type SweepIsoFn<'a> = &'a dyn Fn(&SurfOfRevolution, &Kernel, SurfParamType, f64) -> Result<Curve>;
+pub(crate) type SweepIsoFn<'a> =
+    &'a dyn Fn(&SurfOfRevolution, &Kernel, SurfParamType, f64) -> Result<Curve>;
 
 // ---- results ---------------------------------------------------------------------------
 
@@ -369,10 +378,16 @@ impl SurfOfRevolution {
     /// An evaluation copy with an exact, owner-preserving generator. `depth` is
     /// the generator's depth in the shared `MAX_GEOMETRY_NESTING` (32) geometry traversal.
     pub(crate) fn clone_for_evaluation(&self, depth: usize) -> Result<Self> {
-        let gen_curve = self.gen_curve.as_ref().map(|c| c.clone_for_evaluation_depth(depth)).transpose()?;
+        let gen_curve = self
+            .gen_curve
+            .as_ref()
+            .map(|c| c.clone_for_evaluation_depth(depth))
+            .transpose()?;
         let polar_curve = self.polar_curve.as_ref().map(|curve| {
             let mut copy = curve.clone();
-            if let (CurveKind::Ellipse(copy), CurveKind::Ellipse(original)) = (copy.kind_mut(), curve.kind()) {
+            if let (CurveKind::Ellipse(copy), CurveKind::Ellipse(original)) =
+                (copy.kind_mut(), curve.kind())
+            {
                 *copy.base_mut() = original.base().clone_exact();
             }
             copy
@@ -443,7 +458,15 @@ impl SurfOfRevolution {
     /// `InvalidInput` for a generator not derived from `SmBSplineCurve`; those of the
     /// generator's mid-point evaluation and plane test (statuses upstream ignores but
     /// whose outputs it then reads).
-    pub fn new(k: &Kernel, gen_curve: Curve, origin: Point3, x_axis: Vec3, y_axis: Vec3, anal_uv_domain: Extent2d, swap_uv: bool) -> Result<Self> {
+    pub fn new(
+        k: &Kernel,
+        gen_curve: Curve,
+        origin: Point3,
+        x_axis: Vec3,
+        y_axis: Vec3,
+        anal_uv_domain: Extent2d,
+        swap_uv: bool,
+    ) -> Result<Self> {
         let base_gen = gen_base(&gen_curve)?;
         let mut surf = Self {
             base: BSplineSurface::new(),
@@ -460,7 +483,8 @@ impl SurfOfRevolution {
         // (the STEP interval / VInterval mismatch only logs upstream)
 
         // set form factor
-        surf.base.set_b_spline_surface_form(BSplineSurfaceForm::SurfOfRevolution);
+        surf.base
+            .set_b_spline_surface_form(BSplineSurfaceForm::SurfOfRevolution);
 
         // When given a generator curve - see if its on the X/Z plane
         let pnt = gen_curve.evaluate_point(k, gen_curve.natural_interval().evaluate(0.5))?;
@@ -498,7 +522,13 @@ impl SurfOfRevolution {
     ///
     /// `SM_ERR` when the curve lies on the axis (no Y axis); those of the curve's STEP
     /// evaluation, [`Self::new`] and [`Self::make_nurb`].
-    pub fn create_canonical(k: &Kernel, swept_curve: Curve, axis_point: Point3, axis_direction: Vec3, swap_uv: bool) -> Result<Self> {
+    pub fn create_canonical(
+        k: &Kernel,
+        swept_curve: Curve,
+        axis_point: Point3,
+        axis_direction: Vec3,
+        swap_uv: bool,
+    ) -> Result<Self> {
         // unitize the rotation axis (status ignored upstream)
         let z_vec = axis_direction.unitize_or_z();
 
@@ -538,7 +568,12 @@ impl SurfOfRevolution {
         // when start point is on rot axis
         if on_axis(x_vec) {
             // try SweptCurve nearMidPoint
-            pnt = first(&gen_evaluate_step(k, &swept_curve, crv_ivl.evaluate(0.45), 0)?)?;
+            pnt = first(&gen_evaluate_step(
+                k,
+                &swept_curve,
+                crv_ivl.evaluate(0.45),
+                0,
+            )?)?;
             x_vec = pnt - axis_point;
         }
 
@@ -556,7 +591,15 @@ impl SurfOfRevolution {
 
         // allocate full rotation SurfOfRevolution object
         let anal_uv_domain = Extent2d::from_bounds(0.0, crv_ivl.min(), 360.0, crv_ivl.max());
-        let mut surf = Self::new(k, swept_curve, axis_point, x_vec, y_vec, anal_uv_domain, swap_uv)?;
+        let mut surf = Self::new(
+            k,
+            swept_curve,
+            axis_point,
+            x_vec,
+            y_vec,
+            anal_uv_domain,
+            swap_uv,
+        )?;
 
         // Make Nurb
         surf.make_nurb(k)?;
@@ -586,14 +629,23 @@ impl SurfOfRevolution {
     ///
     /// `SM_ERR_NULL_POINTER` without generator; those of the generator rotation, the
     /// interval adjustments and the sweep.
-    pub fn make_nurb_with_sweep_params(&mut self, k: &Kernel, opt_sweep_curve: Option<&Curve>) -> Result<()> {
+    pub fn make_nurb_with_sweep_params(
+        &mut self,
+        k: &Kernel,
+        opt_sweep_curve: Option<&Curve>,
+    ) -> Result<()> {
         self.make_nurb_with_sweep_params_using(k, opt_sweep_curve, &Self::own_sweep_iso)
     }
 
     /// [`Self::make_nurb_with_sweep_params`] with the polar converter rebuilt from the
     /// sweep iso curves of `iso` (upstream's virtual `CreateIsoParametricCurve`: a
     /// derived class such as `SmTorus` passes its override).
-    pub(crate) fn make_nurb_with_sweep_params_using(&mut self, k: &Kernel, opt_sweep_curve: Option<&Curve>, iso: SweepIsoFn<'_>) -> Result<()> {
+    pub(crate) fn make_nurb_with_sweep_params_using(
+        &mut self,
+        k: &Kernel,
+        opt_sweep_curve: Option<&Curve>,
+        iso: SweepIsoFn<'_>,
+    ) -> Result<()> {
         // locals
         let surf_sweep_step_ivl = self.anal_uv_domain.u_interval();
         let surf_gen_step_ivl = self.anal_uv_domain.v_interval();
@@ -603,9 +655,14 @@ impl SurfOfRevolution {
         let mut gen_curve = self.create_generator_from_angle(k, surf_sweep_step_ivl.min())?;
 
         // When SurfaceCurve and generator intervals are not the same
-        if !surf_gen_step_ivl.is_contained_by(&gen_curve_step_ivl, 0.0) || !gen_curve_step_ivl.is_contained_by(&surf_gen_step_ivl, 0.0) {
+        if !surf_gen_step_ivl.is_contained_by(&gen_curve_step_ivl, 0.0)
+            || !gen_curve_step_ivl.is_contained_by(&surf_gen_step_ivl, 0.0)
+        {
             // Trimming is needed.
-            let own = self.gen_curve.as_mut().ok_or(SolidError::null_pointer(OP_GEN))?;
+            let own = self
+                .gen_curve
+                .as_mut()
+                .ok_or(SolidError::null_pointer(OP_GEN))?;
             gen_adjust_step_interval(k, own, &surf_gen_step_ivl)?;
             gen_adjust_step_interval(k, &mut gen_curve, &surf_gen_step_ivl)?;
         }
@@ -639,8 +696,15 @@ impl SurfOfRevolution {
     }
 
     /// This class's `CreateIsoParametricCurve` without trim domain, as a [`SweepIsoFn`].
-    pub(crate) fn own_sweep_iso(&self, k: &Kernel, surf_param: SurfParamType, iso_parameter: f64) -> Result<Curve> {
-        Ok(self.create_iso_parametric_curve(k, surf_param, iso_parameter, None)?.curve)
+    pub(crate) fn own_sweep_iso(
+        &self,
+        k: &Kernel,
+        surf_param: SurfParamType,
+        iso_parameter: f64,
+    ) -> Result<Curve> {
+        Ok(self
+            .create_iso_parametric_curve(k, surf_param, iso_parameter, None)?
+            .curve)
     }
 
     /// Rebuilds the polar converter from the sweep iso curve at the NURB domain's
@@ -654,7 +718,11 @@ impl SurfOfRevolution {
     /// `SM_ERR` when both iso curves are degenerate; those of the iso curves (upstream
     /// then dereferences a null curve) and of the table set-up; `InvalidInput` when the
     /// iso curve is not a circle (upstream casts it).
-    pub(crate) fn rebuild_polar_converter(&mut self, k: &Kernel, iso: SweepIsoFn<'_>) -> Result<()> {
+    pub(crate) fn rebuild_polar_converter(
+        &mut self,
+        k: &Kernel,
+        iso: SweepIsoFn<'_>,
+    ) -> Result<()> {
         self.rebuild_polar_converter_from(k, iso, true)
     }
 
@@ -665,7 +733,12 @@ impl SurfOfRevolution {
     /// its status is ignored). [`Self::make_nurb_with_sweep_params_using`] passes
     /// `false`: it has just stored its NURB, and upstream would recurse without bound
     /// if that NURB were missing.
-    fn rebuild_polar_converter_from(&mut self, k: &Kernel, iso: SweepIsoFn<'_>, make_nurb: bool) -> Result<()> {
+    fn rebuild_polar_converter_from(
+        &mut self,
+        k: &Kernel,
+        iso: SweepIsoFn<'_>,
+        make_nurb: bool,
+    ) -> Result<()> {
         // Try the beginning of the curve if possible (GetNaturalUVDomain makes a missing
         // NURB)
         if make_nurb && self.base.gw_nurb().is_none() {
@@ -675,7 +748,11 @@ impl SurfOfRevolution {
         let nurb_min_uv = nurb_domain.min();
         self.polar.set_polar_conversion_possible(false);
 
-        let (param, sweep_param) = if self.swap_uv { (SurfParamType::U, nurb_min_uv.x) } else { (SurfParamType::V, nurb_min_uv.y) };
+        let (param, sweep_param) = if self.swap_uv {
+            (SurfParamType::U, nurb_min_uv.x)
+        } else {
+            (SurfParamType::V, nurb_min_uv.y)
+        };
         let mut sweep_iso = iso(self, k, param, sweep_param)?;
         let mut iso_degenerate = sweep_iso.is_degenerate(k, EFF_ZERO, None)?;
 
@@ -684,7 +761,11 @@ impl SurfOfRevolution {
             // CreateCanonical
             let nurb_mid_uv = nurb_domain.evaluate(0.45, 0.45);
             self.polar.set_polar_conversion_possible(false);
-            let sweep_param = if self.swap_uv { nurb_mid_uv.x } else { nurb_mid_uv.y };
+            let sweep_param = if self.swap_uv {
+                nurb_mid_uv.x
+            } else {
+                nurb_mid_uv.y
+            };
             sweep_iso = iso(self, k, param, sweep_param)?;
             iso_degenerate = sweep_iso.is_degenerate(k, EFF_ZERO, None)?;
         }
@@ -694,7 +775,10 @@ impl SurfOfRevolution {
             return Err(SolidError::sm_err(OP_REBUILD));
         }
         let CurveKind::Ellipse(circle) = sweep_iso.kind_mut() else {
-            return Err(SolidError::invalid_input(OP_REBUILD, "the sweep iso curve is not a circle"));
+            return Err(SolidError::invalid_input(
+                OP_REBUILD,
+                "the sweep iso curve is not a circle",
+            ));
         };
         let r = set_up_polar_conversion(&mut self.polar, circle, k);
         self.polar_curve = Some(sweep_iso);
@@ -710,7 +794,9 @@ impl SurfOfRevolution {
     }
 
     pub(crate) fn gen(&self) -> Result<&Curve> {
-        self.gen_curve.as_ref().ok_or(SolidError::null_pointer(OP_GEN))
+        self.gen_curve
+            .as_ref()
+            .ok_or(SolidError::null_pointer(OP_GEN))
     }
 
     /// The generating curve (`GetGenCurve`).
@@ -945,8 +1031,15 @@ impl SurfOfRevolution {
         domain: Option<&Extent2d>,
     ) -> Result<RevolutionIsoCurve> {
         // get the BSplineCurve
-        let iso =
-            self.base.create_iso_parametric_curve(k, surf_param, iso_parameter, IsoCurveOptions { domain: domain.copied(), uv_iso_curve: false })?;
+        let iso = self.base.create_iso_parametric_curve(
+            k,
+            surf_param,
+            iso_parameter,
+            IsoCurveOptions {
+                domain: domain.copied(),
+                uv_iso_curve: false,
+            },
+        )?;
 
         // If eSurfParam corresponds to the direction of revolution, make a circle.
         let step_param = if self.swap_uv {
@@ -961,7 +1054,11 @@ impl SurfOfRevolution {
 
         // done when building a gencurve directed isoParameter or a degerenate circle
         if step_param == SurfParamType::U || iso.curve.is_degenerate(k, EFF_ZERO, None)? {
-            return Ok(RevolutionIsoCurve { curve: Curve::from(iso.curve), max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve });
+            return Ok(RevolutionIsoCurve {
+                curve: Curve::from(iso.curve),
+                max_gap_3d: iso.max_gap_3d,
+                uv_iso_curve: iso.uv_iso_curve,
+            });
         }
 
         // Surface locals and vectors to IsoCurve NurbEndPoints
@@ -972,13 +1069,25 @@ impl SurfOfRevolution {
         // Nurb Surface size - trimmed to optional domain
         let (min_uv, max_uv) = if surf_param == SurfParamType::U {
             (
-                Point2::new(iso_parameter, domain.map_or_else(|| nurb_domain.min().y, |d| d.min().y)),
-                Point2::new(iso_parameter, domain.map_or_else(|| nurb_domain.max().y, |d| d.max().y)),
+                Point2::new(
+                    iso_parameter,
+                    domain.map_or_else(|| nurb_domain.min().y, |d| d.min().y),
+                ),
+                Point2::new(
+                    iso_parameter,
+                    domain.map_or_else(|| nurb_domain.max().y, |d| d.max().y),
+                ),
             )
         } else {
             (
-                Point2::new(domain.map_or_else(|| nurb_domain.min().x, |d| d.min().x), iso_parameter),
-                Point2::new(domain.map_or_else(|| nurb_domain.max().x, |d| d.max().x), iso_parameter),
+                Point2::new(
+                    domain.map_or_else(|| nurb_domain.min().x, |d| d.min().x),
+                    iso_parameter,
+                ),
+                Point2::new(
+                    domain.map_or_else(|| nurb_domain.max().x, |d| d.max().x),
+                    iso_parameter,
+                ),
             )
         };
 
@@ -990,11 +1099,17 @@ impl SurfOfRevolution {
 
         // let Ivl = angles (deg) to min/max points measured in circle coordinate system
         // (statuses ignored upstream; a failed angle is 0)
-        let angle_min_rad = ignored(revolution_z_axis.ccw_angle_between(self.position.x_axis(), vec_min))?.unwrap_or(0.0);
-        let angle_max_rad = ignored(revolution_z_axis.ccw_angle_between(self.position.x_axis(), vec_max))?.unwrap_or(0.0);
+        let angle_min_rad =
+            ignored(revolution_z_axis.ccw_angle_between(self.position.x_axis(), vec_min))?
+                .unwrap_or(0.0);
+        let angle_max_rad =
+            ignored(revolution_z_axis.ccw_angle_between(self.position.x_axis(), vec_max))?
+                .unwrap_or(0.0);
         let mut angle_min_deg = angle_min_rad * 180.0 / PI;
         let mut angle_max_deg = angle_max_rad * 180.0 / PI;
-        if angle_max_deg < angle_min_deg || (is_zero(angle_max_deg - angle_min_deg) && !is_zero(nurb_span_size)) {
+        if angle_max_deg < angle_min_deg
+            || (is_zero(angle_max_deg - angle_min_deg) && !is_zero(nurb_span_size))
+        {
             angle_max_deg += 360.0;
         }
 
@@ -1021,9 +1136,17 @@ impl SurfOfRevolution {
             self.position.y_axis(),
             anal_domain,
             radius,
-            &EllipseOptions { dim: 3, nurb: Some(&iso.curve), inside_out: false },
+            &EllipseOptions {
+                dim: 3,
+                nurb: Some(&iso.curve),
+                inside_out: false,
+            },
         )?;
-        Ok(RevolutionIsoCurve { curve: Curve::from(circle), max_gap_3d: iso.max_gap_3d, uv_iso_curve: iso.uv_iso_curve })
+        Ok(RevolutionIsoCurve {
+            curve: Curve::from(circle),
+            max_gap_3d: iso.max_gap_3d,
+            uv_iso_curve: iso.uv_iso_curve,
+        })
     }
 
     /// The directrix (sweep circle) through the generator point at the generator NURB
@@ -1034,7 +1157,11 @@ impl SurfOfRevolution {
     ///
     /// `SM_ERR` for a parameter outside the generator's natural interval; those of the
     /// generator evaluation and [`Self::create_iso_parametric_curve`].
-    pub fn create_directrix_at_generator_param(&self, k: &Kernel, gen_param: f64) -> Result<DirectrixAtGeneratorParam> {
+    pub fn create_directrix_at_generator_param(
+        &self,
+        k: &Kernel,
+        gen_param: f64,
+    ) -> Result<DirectrixAtGeneratorParam> {
         let gen = self.gen()?;
 
         // Get GeneratorPoint for given Param
@@ -1056,9 +1183,19 @@ impl SurfOfRevolution {
         let radius = (generator_point - axis_point).length();
 
         // pass call along
-        let param = if self.swap_uv { SurfParamType::U } else { SurfParamType::V };
-        let directrix = self.create_iso_parametric_curve(k, param, gen_param, None)?.curve;
-        Ok(DirectrixAtGeneratorParam { directrix, radius, axis_point })
+        let param = if self.swap_uv {
+            SurfParamType::U
+        } else {
+            SurfParamType::V
+        };
+        let directrix = self
+            .create_iso_parametric_curve(k, param, gen_param, None)?
+            .curve;
+        Ok(DirectrixAtGeneratorParam {
+            directrix,
+            radius,
+            axis_point,
+        })
     }
 
     /// A copy of the generator rotated by `angle_deg` degrees about the axis
@@ -1075,7 +1212,11 @@ impl SurfOfRevolution {
         if angle_deg.abs() > EFF_ZERO {
             // define the rotation matrix
             let mut rf = Axis2Placement::IDENTITY;
-            rf.rotate_about_axis_at_point(angle_deg * PI / 180.0, self.position.origin(), self.position.z_axis());
+            rf.rotate_about_axis_at_point(
+                angle_deg * PI / 180.0,
+                self.position.origin(),
+                self.position.z_axis(),
+            );
 
             // rotate the GenCurve Copy
             new_curve.transform(k, &rf, None)?;
@@ -1106,7 +1247,11 @@ impl SurfOfRevolution {
     /// # Errors
     ///
     /// [`SolidError::Unported`] only.
-    pub(crate) fn convert_uv_from_nurbs_to_step_or_written(&self, k: &Kernel, nurbs_uv: Point2) -> Result<Point2> {
+    pub(crate) fn convert_uv_from_nurbs_to_step_or_written(
+        &self,
+        k: &Kernel,
+        nurbs_uv: Point2,
+    ) -> Result<Point2> {
         let mut written = Point2::new(0.0, 0.0);
         match self.convert_uv_from_nurbs_to_step_into(k, nurbs_uv, &mut written) {
             Ok(p) => Ok(p),
@@ -1117,26 +1262,42 @@ impl SurfOfRevolution {
 
     /// The body of [`Self::convert_uv_from_nurbs_to_step`]; `written` follows
     /// upstream's writes to the out-parameter `rSTEPUV`.
-    fn convert_uv_from_nurbs_to_step_into(&self, k: &Kernel, nurbs_uv: Point2, written: &mut Point2) -> Result<Point2> {
+    fn convert_uv_from_nurbs_to_step_into(
+        &self,
+        k: &Kernel,
+        nurbs_uv: Point2,
+        written: &mut Point2,
+    ) -> Result<Point2> {
         // init output to something in case of failure
-        *written = if self.swap_uv { Point2::new(nurbs_uv.y, nurbs_uv.x) } else { nurbs_uv };
+        *written = if self.swap_uv {
+            Point2::new(nurbs_uv.y, nurbs_uv.x)
+        } else {
+            nurbs_uv
+        };
 
         // get approximate NURB to Step MAP using a linear approximation
         let nat_domain = self.base.natural_uv_domain();
 
         // Clamp NURBSUV value, then convert to get the guess.
         let clamped_nurbs_uv = nat_domain.clamp_point(nurbs_uv);
-        let mut step_uv = nat_domain.point_map_to_domain(clamped_nurbs_uv, &self.anal_uv_domain, self.swap_uv)?;
+        let mut step_uv =
+            nat_domain.point_map_to_domain(clamped_nurbs_uv, &self.anal_uv_domain, self.swap_uv)?;
         *written = step_uv;
 
         // swap the NURB point coordinates when needed
-        let swapped = if self.swap_uv { Point2::new(nurbs_uv.y, nurbs_uv.x) } else { nurbs_uv };
+        let swapped = if self.swap_uv {
+            Point2::new(nurbs_uv.y, nurbs_uv.x)
+        } else {
+            nurbs_uv
+        };
 
         // when polar conversion is possible
         let mut exact_conversion = false;
         if self.have_polar_conversion() {
             let circle = self.polar_curve().ok_or(SolidError::null_pointer(OP_GEN))?;
-            let (x, exact) = self.polar.convert_to_polar_parameter(k, circle, swapped.x)?;
+            let (x, exact) = self
+                .polar
+                .convert_to_polar_parameter(k, circle, swapped.x)?;
             step_uv.x = x;
             written.x = x;
             exact_conversion = exact;
@@ -1149,10 +1310,12 @@ impl SurfOfRevolution {
             // Use numerical techniques to convert to polar coordinates: a local point
             // solve on an SmSTEPSurface of this surface.
             let anal_guess = step_uv;
-            let step_surface = crate::surface::surface::Surface::from(crate::surface::surface::p1::StepSurface::new(
-                crate::surface::surface::Surface::from(self.clone_exact()),
-                false,
-            )?);
+            let step_surface = crate::surface::surface::Surface::from(
+                crate::surface::surface::p1::StepSurface::new(
+                    crate::surface::surface::Surface::from(self.clone_exact()),
+                    false,
+                )?,
+            );
             let point_3d = self.base.evaluate_point(nurbs_uv)?;
             let domain = step_surface.natural_uv_domain_with_nurb(k)?;
             // Always set output (the status is ignored): LocalPointSolve leaves a default
@@ -1191,9 +1354,19 @@ impl SurfOfRevolution {
 
     /// [`Self::evaluate_step`] without the (unused) kernel, for the [`Surface`]
     /// dispatch (`SmSurface::EvaluateSTEP`, which has no kernel).
-    pub(crate) fn evaluate_step_at(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize) -> Result<Vec<Vec3>> {
+    pub(crate) fn evaluate_step_at(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+    ) -> Result<Vec<Vec3>> {
         // (an order above the limit is refused before the array is read)
-        let n = if hu <= 5 && hv <= 5 { (hu + 1) * (hv + 1) } else { 0 };
+        let n = if hu <= 5 && hv <= 5 {
+            (hu + 1) * (hv + 1)
+        } else {
+            0
+        };
         let mut d = vec![Vec3::ZERO; n];
         self.evaluate_step_at_into(k, uv, hu, hv, &mut d)?;
         Ok(d)
@@ -1206,7 +1379,14 @@ impl SurfOfRevolution {
     /// # Errors
     ///
     /// As [`Self::evaluate_step_at`]; `InvalidInput` when `d` is too short.
-    pub(crate) fn evaluate_step_at_into(&self, k: &Kernel, uv: Point2, hu: usize, hv: usize, d: &mut [Vec3]) -> Result<()> {
+    pub(crate) fn evaluate_step_at_into(
+        &self,
+        k: &Kernel,
+        uv: Point2,
+        hu: usize,
+        hv: usize,
+        d: &mut [Vec3],
+    ) -> Result<()> {
         // check input
         if hu > 3 || hv > 3 {
             return Err(SolidError::sm_err(OP_EVAL_STEP));
@@ -1243,7 +1423,9 @@ impl SurfOfRevolution {
         let pz = p.dot(s_z);
 
         let n = (hu + 1) * (hv + 1);
-        let d = d.get_mut(..n).ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
+        let d = d
+            .get_mut(..n)
+            .ok_or_else(|| SolidError::invalid_input(OP_EVAL_STEP, "derivative array too short"))?;
         let mut set = |i: usize, v: Vec3| {
             if let Some(slot) = d.get_mut(i) {
                 *slot = v;
@@ -1251,49 +1433,85 @@ impl SurfOfRevolution {
         };
 
         // evaluate position
-        set(0, r_o + (cos_u * px + -sin_u * py) * r_x + (sin_u * px + cos_u * py) * r_y + pz * s_z);
+        set(
+            0,
+            r_o + (cos_u * px + -sin_u * py) * r_x + (sin_u * px + cos_u * py) * r_y + pz * s_z,
+        );
 
         // 1st U and V derivatives
         if hu >= 1 {
-            set(hv + 1, (-sin_u * px + -cos_u * py) * r_x + (cos_u * px + -sin_u * py) * r_y);
+            set(
+                hv + 1,
+                (-sin_u * px + -cos_u * py) * r_x + (cos_u * px + -sin_u * py) * r_y,
+            );
         }
         if hv >= 1 {
             let (a, b) = (pv(1).dot(r_x), pv(1).dot(r_y));
-            set(1, (cos_u * a + -sin_u * b) * r_x + (sin_u * a + cos_u * b) * r_y + pv(1).dot(s_z) * s_z);
+            set(
+                1,
+                (cos_u * a + -sin_u * b) * r_x
+                    + (sin_u * a + cos_u * b) * r_y
+                    + pv(1).dot(s_z) * s_z,
+            );
         }
         // cross derivative dUV
         if hu >= 1 && hv >= 1 && min_highest >= 2 {
             let (a, b) = (pv(1).dot(r_x), pv(1).dot(r_y));
-            set(hv + 2, (-sin_u * a + -cos_u * b) * r_x + (cos_u * a + -sin_u * b) * r_y);
+            set(
+                hv + 2,
+                (-sin_u * a + -cos_u * b) * r_x + (cos_u * a + -sin_u * b) * r_y,
+            );
         }
 
         //  cross derivative dUVV
         if hu >= 1 && hv >= 2 && min_highest >= 3 {
             let (a, b) = (pv(2).dot(r_x), pv(2).dot(r_y));
-            set(hv + 3, (-sin_u * a + -cos_u * b) * r_x + (cos_u * a + -sin_u * b) * r_y);
+            set(
+                hv + 3,
+                (-sin_u * a + -cos_u * b) * r_x + (cos_u * a + -sin_u * b) * r_y,
+            );
         }
 
         // 2nd U and V derivatives
         if hu >= 2 {
-            set(2 * hv + 2, (-cos_u * px + sin_u * py) * r_x + (-sin_u * px + -cos_u * py) * r_y);
+            set(
+                2 * hv + 2,
+                (-cos_u * px + sin_u * py) * r_x + (-sin_u * px + -cos_u * py) * r_y,
+            );
         }
         if hv >= 2 {
             let (a, b) = (pv(2).dot(r_x), pv(2).dot(r_y));
-            set(2, (cos_u * a + -sin_u * b) * r_x + (sin_u * a + cos_u * b) * r_y + pv(2).dot(s_z) * s_z);
+            set(
+                2,
+                (cos_u * a + -sin_u * b) * r_x
+                    + (sin_u * a + cos_u * b) * r_y
+                    + pv(2).dot(s_z) * s_z,
+            );
         }
 
         // cross derivative dUUV
         if hu >= 2 && hv >= 1 && min_highest >= 3 {
             let (a, b) = (pv(1).dot(r_x), pv(1).dot(r_y));
-            set(2 * hv + 3, (-cos_u * a + sin_u * b) * r_x + (-sin_u * a + -cos_u * b) * r_y);
+            set(
+                2 * hv + 3,
+                (-cos_u * a + sin_u * b) * r_x + (-sin_u * a + -cos_u * b) * r_y,
+            );
         }
         // 3rd U and V derivatives
         if hu >= 3 {
-            set(3 * hv + 3, (sin_u * px + cos_u * py) * r_x + (-cos_u * px + sin_u * py) * r_y);
+            set(
+                3 * hv + 3,
+                (sin_u * px + cos_u * py) * r_x + (-cos_u * px + sin_u * py) * r_y,
+            );
         }
         if hv >= 3 {
             let (a, b) = (pv(3).dot(r_x), pv(3).dot(r_y));
-            set(3, (cos_u * a + -sin_u * b) * r_x + (sin_u * a + cos_u * b) * r_y + pv(3).dot(s_z) * s_z);
+            set(
+                3,
+                (cos_u * a + -sin_u * b) * r_x
+                    + (sin_u * a + cos_u * b) * r_y
+                    + pv(3).dot(s_z) * s_z,
+            );
         }
 
         // The formulas above are per radian; STEP U is in degrees.
@@ -1343,7 +1561,13 @@ impl SurfOfRevolution {
         other_uv_domain: &Extent2d,
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
-        self.intersect_with_plane_owned(k, plane, PlaneOwner::NoFace, other_uv_domain, approx_tol_3d)
+        self.intersect_with_plane_owned(
+            k,
+            plane,
+            PlaneOwner::NoFace,
+            other_uv_domain,
+            approx_tol_3d,
+        )
     }
 
     /// [`SurfOfRevolution::intersect_with_plane`] with the plane's owner: its box is
@@ -1361,7 +1585,14 @@ impl SurfOfRevolution {
         other_uv_domain: &Extent2d,
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
-        self.intersect_with_plane_owned_using(k, plane, plane_owner, other_uv_domain, approx_tol_3d, &Self::own_sweep_iso)
+        self.intersect_with_plane_owned_using(
+            k,
+            plane,
+            plane_owner,
+            other_uv_domain,
+            approx_tol_3d,
+            &Self::own_sweep_iso,
+        )
     }
 
     /// [`SurfOfRevolution::intersect_with_plane_owned`] with the sweep iso circles of
@@ -1383,7 +1614,15 @@ impl SurfOfRevolution {
         iso: SweepIsoFn<'_>,
     ) -> Result<(bool, SurfaceIntersection)> {
         let mut out = SurfaceIntersection::default();
-        let more = self.intersect_with_plane_owned_using_into(k, plane, plane_owner, other_uv_domain, approx_tol_3d, iso, &mut out)?;
+        let more = self.intersect_with_plane_owned_using_into(
+            k,
+            plane,
+            plane_owner,
+            other_uv_domain,
+            approx_tol_3d,
+            iso,
+            &mut out,
+        )?;
         Ok((more, out))
     }
 
@@ -1422,18 +1661,30 @@ impl SurfOfRevolution {
         }
 
         // get plane bounding box increased by tolerance (status ignored)
-        let mut plane_pbox = ignored(plane.bounding_boxes(k, &plane.natural_uv_domain(), plane_owner))?.map(|(_, p)| p).unwrap_or_default();
+        let mut plane_pbox =
+            ignored(plane.bounding_boxes(k, &plane.natural_uv_domain(), plane_owner))?
+                .map(|(_, p)| p)
+                .unwrap_or_default();
         plane_pbox.expand_absolute(tol);
 
         // The curve pieces of `crv` inside the plane domain when its pseudo box meets
         // the plane's (statuses ignored).
         let trim = |crv: &Curve, plane_pbox: &PseudoBox| -> Result<Vec<Curve>> {
-            let req = CurveBoxRequest { pseudo: true, ..CurveBoxRequest::default() };
-            let curve_pbox = ignored(crv.calculate_bounding_box(k, &crv.natural_interval(), req, true))?.and_then(|b| b.pseudo).unwrap_or_default();
+            let req = CurveBoxRequest {
+                pseudo: true,
+                ..CurveBoxRequest::default()
+            };
+            let curve_pbox =
+                ignored(crv.calculate_bounding_box(k, &crv.natural_interval(), req, true))?
+                    .and_then(|b| b.pseudo)
+                    .unwrap_or_default();
             if plane_pbox.are_disjoint(&curve_pbox, None) {
                 return Ok(Vec::new());
             }
-            Ok(ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, crv, tol))?.unwrap_or_default())
+            Ok(
+                ignored(plane.trim_curve_to_plane_domain(k, other_uv_domain, crv, tol))?
+                    .unwrap_or_default(),
+            )
         };
 
         // when RevolutionAxis is perpendicular to the plane normal
@@ -1454,12 +1705,15 @@ impl SurfOfRevolution {
                 if side == 1 {
                     target_vec *= -1.0;
                 }
-                let mut angle_rad = axis.ccw_angle_between(self.position.x_axis(), target_vec).map_err(|_| SolidError::sm_err(OP_XPLANE))?;
+                let mut angle_rad = axis
+                    .ccw_angle_between(self.position.x_axis(), target_vec)
+                    .map_err(|_| SolidError::sm_err(OP_XPLANE))?;
                 if angle_rad < 0.0 {
                     angle_rad += 2.0 * PI;
                 }
 
-                if angle_rad > start_ang_rad - ang_tol_rad && angle_rad < end_ang_rad + ang_tol_rad {
+                if angle_rad > start_ang_rad - ang_tol_rad && angle_rad < end_ang_rad + ang_tol_rad
+                {
                     // the generator's SmBSplineCurve part, rotated about the axis
                     let rot_ang_rad = angle_rad; // was dAngleRad-dStartAngRad [B143]
                     let mut trans = Axis2Placement::IDENTITY;
@@ -1495,7 +1749,11 @@ impl SurfOfRevolution {
         }
         // when RevolutionAxis is parallel to the plane normal
         else if axis.is_parallel_to(plane_normal, rad_to_deg(ang_tol_rad)) {
-            let surf_param = if self.swap_uv { SurfParamType::U } else { SurfParamType::V };
+            let surf_param = if self.swap_uv {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
 
             // the generator's intersections with the plane
             let d = -plane_origin.dot(plane_normal);
@@ -1507,7 +1765,12 @@ impl SurfOfRevolution {
                     &gen_ivl,
                     CurvePropertyType::PlaneIntersection,
                     ZONE_TOL_3D,
-                    &PropertyAnalysisOptions { property_value: Some(d), opt_vectors: &normals, want_comb: false, handle: Some(GenHandle(gen_ivl)) },
+                    &PropertyAnalysisOptions {
+                        property_value: Some(d),
+                        opt_vectors: &normals,
+                        want_comb: false,
+                        handle: Some(GenHandle(gen_ivl)),
+                    },
                 )?
                 .solutions;
 
@@ -1520,7 +1783,9 @@ impl SurfOfRevolution {
                 let d1 = pv.get(1).copied().unwrap_or(Vec3::UNDEF);
                 let d2 = pv.get(2).copied().unwrap_or(Vec3::UNDEF);
 
-                if sol.solution_type == SolutionType::RangeOfValues || d1.is_perpendicular_to(plane_normal, rad_to_deg(ang_tol_rad)) {
+                if sol.solution_type == SolutionType::RangeOfValues
+                    || d1.is_perpendicular_to(plane_normal, rad_to_deg(ang_tol_rad))
+                {
                     is_tangent = true;
                     // a flat tangency: the general surf/surf solver is needed (upstream
                     // empties only the 3D curves: the curve types found so far stay)
@@ -1537,7 +1802,11 @@ impl SurfOfRevolution {
                 let crv = iso(self, k, surf_param, iso_param)?;
                 for c in trim(&crv, &plane_pbox)? {
                     out.curves_3d.push(c);
-                    out.curve_types.push(if is_tangent { TsectCurveType::Tangent } else { TsectCurveType::Crossing });
+                    out.curve_types.push(if is_tangent {
+                        TsectCurveType::Tangent
+                    } else {
+                        TsectCurveType::Crossing
+                    });
                 }
             }
         }
@@ -1566,15 +1835,28 @@ impl SurfOfRevolution {
     /// # Errors
     ///
     /// Those of `smgu_TransformPointToStartPlane`.
-    pub fn transform_point_to_start_plane(&self, point: Point3, dist_tol_3d: f64, snap_to_seams: bool) -> Result<StartPlanePoint> {
+    pub fn transform_point_to_start_plane(
+        &self,
+        point: Point3,
+        dist_tol_3d: f64,
+        snap_to_seams: bool,
+    ) -> Result<StartPlanePoint> {
         let sweep_ivl_deg = self.anal_uv_domain.u_interval();
-        transform_point_to_start_plane(point, &self.position, &sweep_ivl_deg, dist_tol_3d, snap_to_seams)
+        transform_point_to_start_plane(
+            point,
+            &self.position,
+            &sweep_ivl_deg,
+            dist_tol_3d,
+            snap_to_seams,
+        )
     }
 }
 
 /// The first entry of an evaluation.
 pub(crate) fn first(v: &[Vec3]) -> Result<Vec3> {
-    v.first().copied().ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
+    v.first()
+        .copied()
+        .ok_or(SolidError::invalid_input(OP_EVAL_STEP, "empty evaluation"))
 }
 
 // ---- sm_TestForIsoCircles --------------------------------------------------------------
@@ -1591,7 +1873,13 @@ pub(crate) fn first(v: &[Vec3]) -> Result<Vec3> {
 ///
 /// `SM_ERR` when every iso curve is degenerate; those of the knots, the iso curves and
 /// the arc test.
-pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: SurfParamType, tol_3d: f64, ang_tol_rad: f64) -> Result<IsoCircles> {
+pub fn test_for_iso_circles(
+    k: &Kernel,
+    surface: &BSplineSurface,
+    surf_param: SurfParamType,
+    tol_3d: f64,
+    ang_tol_rad: f64,
+) -> Result<IsoCircles> {
     // init outputs
     let mut out = IsoCircles {
         found_circles: true,
@@ -1645,7 +1933,9 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
     let mut n_degen = 0usize;
     for &val in &test_vals {
         // make isoParameter Curve
-        let iso = surface.create_iso_parametric_curve(k, surf_param, val, IsoCurveOptions::default())?.curve;
+        let iso = surface
+            .create_iso_parametric_curve(k, surf_param, val, IsoCurveOptions::default())?
+            .curve;
 
         // skip degenerate curves
         if iso.is_degenerate(k, tol_3d, None)? {
@@ -1654,7 +1944,9 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
         }
 
         // when isoParameterCurve is not a circular Arc
-        let Some((this_ref_frame, rad, start_ang_deg, end_ang_deg)) = Curve::from(iso).is_arc(k, 5, tol_3d)? else {
+        let Some((this_ref_frame, rad, start_ang_deg, end_ang_deg)) =
+            Curve::from(iso).is_arc(k, 5, tol_3d)?
+        else {
             out.found_circles = false;
             return Ok(out);
         };
@@ -1696,7 +1988,8 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
 
         // Check centers all on same axis
         if out.coaxial_centers {
-            let (dist_from_axis, _) = line_point_distance(ref_origin, z_axis, this_ref_frame.origin());
+            let (dist_from_axis, _) =
+                line_point_distance(ref_origin, z_axis, this_ref_frame.origin());
             if dist_from_axis > tol_3d {
                 out.coaxial_centers = false;
             }
@@ -1707,7 +2000,9 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
             // (AngleBetween's status is ignored upstream: a failure gives 0)
             let ang_rad = ignored(x_axis.angle_between(this_ref_frame.x_axis()))?.unwrap_or(0.0);
             // angle test only
-            if ang_rad.abs() > ang_tol_rad || (start_ang_deg1 - start_ang_deg).abs() > ang_tol_rad || (end_ang_deg1 - end_ang_deg).abs() > ang_tol_rad
+            if ang_rad.abs() > ang_tol_rad
+                || (start_ang_deg1 - start_ang_deg).abs() > ang_tol_rad
+                || (end_ang_deg1 - end_ang_deg).abs() > ang_tol_rad
             {
                 out.planar_gen_curve = false;
             }
@@ -1731,12 +2026,24 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
             let tilt = z_axis.cross(this_ref_frame.z_axis()).length();
             let near_parallel = tilt < ang_tol_rad;
             let planes = if near_parallel
-                && circles_in_one_plane((ref_origin, z_axis, ref_rad), (this_ref_frame.origin(), this_ref_frame.z_axis(), rad), tilt, tol_3d)
-            {
+                && circles_in_one_plane(
+                    (ref_origin, z_axis, ref_rad),
+                    (this_ref_frame.origin(), this_ref_frame.z_axis(), rad),
+                    tilt,
+                    tol_3d,
+                ) {
                 Ok(PlanesIntersection::Parallel { coincident: true })
             } else {
-                intersect_two_planes(ref_origin, z_axis, this_ref_frame.origin(), this_ref_frame.z_axis()).map(|p| match p {
-                    PlanesIntersection::Parallel { .. } if near_parallel => PlanesIntersection::Parallel { coincident: false },
+                intersect_two_planes(
+                    ref_origin,
+                    z_axis,
+                    this_ref_frame.origin(),
+                    this_ref_frame.z_axis(),
+                )
+                .map(|p| match p {
+                    PlanesIntersection::Parallel { .. } if near_parallel => {
+                        PlanesIntersection::Parallel { coincident: false }
+                    }
                     p => p,
                 })
             };
@@ -1773,7 +2080,8 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
                 let line_point = out.common_line_point.unwrap_or(Vec3::UNDEF);
                 let line_vec = out.common_line_vec.unwrap_or(Vec3::UNDEF);
                 let (dist1, _) = line_point_distance(line_point, line_vec, this_common_line_point);
-                let (dist2, _) = line_point_distance(this_common_line_point, this_common_line_vec, line_point);
+                let (dist2, _) =
+                    line_point_distance(this_common_line_point, this_common_line_vec, line_point);
                 if dist1 > tol_3d || dist2 > tol_3d {
                     out.common_axis = false;
                 }
@@ -1783,7 +2091,11 @@ pub fn test_for_iso_circles(k: &Kernel, surface: &BSplineSurface, surf_param: Su
 
     // all done
     if n_degen == test_vals.len() {
-        return Err(SolidError::Upstream { operation: OP_ISO_CIRCLES, code: SM_ERR, entity: None });
+        return Err(SolidError::Upstream {
+            operation: OP_ISO_CIRCLES,
+            code: SM_ERR,
+            entity: None,
+        });
     }
     Ok(out)
 }
@@ -1802,8 +2114,16 @@ mod tests {
 
     /// The cubic generator of `TestSmGeneral.cpp` (`CreateCanonical` about Z).
     fn bezier() -> Curve {
-        let pts = [[2.0, 0.0, 0.0], [2.5, 0.4, 0.5], [3.2, -0.2, 1.7], [2.7, 0.3, 3.0]];
-        let pw = pts.iter().map(|&[x, y, z]| CPoint::new(x, y, z, NOW)).collect();
+        let pts = [
+            [2.0, 0.0, 0.0],
+            [2.5, 0.4, 0.5],
+            [3.2, -0.2, 1.7],
+            [2.7, 0.3, 3.0],
+        ];
+        let pw = pts
+            .iter()
+            .map(|&[x, y, z]| CPoint::new(x, y, z, NOW))
+            .collect();
         let cur = NurbCurve::new(pw, 3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap();
         Curve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
@@ -1811,7 +2131,14 @@ mod tests {
     fn cone() -> SurfOfRevolution {
         let mut l = Line::from_points(Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 3.0), 3);
         l.make_nurb().unwrap();
-        SurfOfRevolution::create_canonical(&k(), Curve::from(l), Vec3::ZERO, Vec3::new(0.0, 0.0, 3.0), false).unwrap()
+        SurfOfRevolution::create_canonical(
+            &k(),
+            Curve::from(l),
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 3.0),
+            false,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1819,10 +2146,17 @@ mod tests {
         let mut kernel = k();
         let mut revolution = cone();
         let mut original = revolution.polar_curve.take().unwrap();
-        let key = kernel.context.geometry_key(original.notify_identity_slot()).unwrap();
+        let key = kernel
+            .context
+            .geometry_key(original.notify_identity_slot())
+            .unwrap();
         let before = original.evaluate_point(&kernel, 0.25).unwrap();
         let original = std::cell::RefCell::new(Some(original));
-        revolution.rebuild_polar_converter(&kernel, &|_, _, _, _| Ok(original.borrow_mut().take().unwrap())).unwrap();
+        revolution
+            .rebuild_polar_converter(&kernel, &|_, _, _, _| {
+                Ok(original.borrow_mut().take().unwrap())
+            })
+            .unwrap();
         assert!(original.borrow().is_none());
         let mut moved = Vec::new();
         moved.push(revolution);
@@ -1834,12 +2168,19 @@ mod tests {
         assert_eq!(curve.notify_key(), Some(key));
         assert_eq!(curve.evaluate_point(&kernel, 0.25).unwrap(), before);
         assert!(retained.polar_curve().is_some());
-        for copy in [retained.clone(), retained.clone_exact(), retained.clone_for_evaluation(0).unwrap()] {
+        for copy in [
+            retained.clone(),
+            retained.clone_exact(),
+            retained.clone_for_evaluation(0).unwrap(),
+        ] {
             let copied = copy.polar_curve.as_ref().unwrap();
             assert_eq!(copied.notify_key(), None);
             assert_eq!(copied.evaluate_point(&kernel, 0.25).unwrap(), before);
         }
-        assert_eq!(retained.polar_curve.as_ref().unwrap().notify_key(), Some(key));
+        assert_eq!(
+            retained.polar_curve.as_ref().unwrap().notify_key(),
+            Some(key)
+        );
     }
 
     #[test]
@@ -1857,11 +2198,16 @@ mod tests {
                 &EllipseOptions::default(),
             )
             .unwrap();
-            let mut s = SurfOfRevolution::create_canonical(&k, Curve::from(g), Vec3::ZERO, Vec3::Z, swap).unwrap();
+            let mut s =
+                SurfOfRevolution::create_canonical(&k, Curve::from(g), Vec3::ZERO, Vec3::Z, swap)
+                    .unwrap();
             let old_domain = s.step_uv_domain();
             let old_nurb = s.base().gw_nurb().unwrap().clone();
             let target = Extent2d::from_bounds(0.0, 360.0, 180.0, 540.0);
-            assert!(matches!(s.adjust_step_uv_domain(&k, &target), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                s.adjust_step_uv_domain(&k, &target),
+                Err(SolidError::InvalidInput { .. })
+            ));
             assert_eq!(s.step_uv_domain(), old_domain);
             assert_eq!(s.base().gw_nurb().unwrap(), &old_nurb);
             let CurveKind::Ellipse(gen) = s.gen_curve().unwrap().kind() else {
@@ -1869,7 +2215,8 @@ mod tests {
             };
             assert_eq!(gen.step_interval(), old_domain.v_interval());
             // A supported trim still succeeds after the rejected edit.
-            s.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 180.0, 90.0)).unwrap();
+            s.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 180.0, 90.0))
+                .unwrap();
             let n = s.base().gw_nurb().unwrap();
             assert!(n.u_knots().iter().chain(n.v_knots()).all(|v| v.is_finite()));
         }
@@ -1880,7 +2227,10 @@ mod tests {
         let s = cone();
         assert!(s.planar_generator());
         assert!(s.have_polar_conversion());
-        assert_eq!(s.step_uv_domain(), Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0));
+        assert_eq!(
+            s.step_uv_domain(),
+            Extent2d::from_bounds(0.0, 0.0, 360.0, 1.0)
+        );
         assert!(s.is_kind_of(SurfOfRevolution::TYPE).unwrap());
         assert!(s.is_bounded().unwrap());
         // half way up, a quarter turn: radius 1.5 at height 1.5 on the Y axis
@@ -1917,7 +2267,9 @@ mod tests {
     #[test]
     fn sweep_iso_curve_is_a_circle() {
         let s = cone();
-        let iso = s.create_iso_parametric_curve(&k(), SurfParamType::V, 0.5, None).unwrap();
+        let iso = s
+            .create_iso_parametric_curve(&k(), SurfParamType::V, 0.5, None)
+            .unwrap();
         let CurveKind::Ellipse(e) = iso.curve.kind() else {
             panic!("not a circle");
         };
@@ -1928,14 +2280,18 @@ mod tests {
         assert!((d.axis_point - Vec3::new(0.0, 0.0, 1.5)).length() < 1e-12);
         assert!(s.create_directrix_at_generator_param(&k(), 1.5).is_err());
         // the generator direction is a B-spline
-        let gen = s.create_iso_parametric_curve(&k(), SurfParamType::U, 0.5, None).unwrap();
+        let gen = s
+            .create_iso_parametric_curve(&k(), SurfParamType::U, 0.5, None)
+            .unwrap();
         assert!(matches!(gen.curve.kind(), CurveKind::BSpline(_)));
     }
 
     #[test]
     fn nurbs_to_step_round_trip() {
         let s = cone();
-        let step = s.convert_uv_from_nurbs_to_step(&k(), Point2::new(0.0, 0.25)).unwrap();
+        let step = s
+            .convert_uv_from_nurbs_to_step(&k(), Point2::new(0.0, 0.25))
+            .unwrap();
         assert!(step.x.abs() < 1e-12);
         assert!((step.y - 0.25).abs() < 1e-12);
     }
@@ -1943,7 +2299,8 @@ mod tests {
     #[test]
     fn generator_rotation_and_equality() {
         let k = k();
-        let s = SurfOfRevolution::create_canonical(&k, bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let s =
+            SurfOfRevolution::create_canonical(&k, bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
         assert!(!s.planar_generator());
         let g = s.create_generator_from_angle(&k, 90.0).unwrap();
         let p = g.evaluate_point(&k, 0.0).unwrap();
@@ -1955,12 +2312,24 @@ mod tests {
         assert!(!s.approx_eq(&k, &t).unwrap());
         // a non-planar generator needs the general intersector
         let plane = Plane::from_normal(Vec3::ZERO, Vec3::Z);
-        let (more, x) = s.intersect_with_plane(&k, &plane, &Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0), None).unwrap();
+        let (more, x) = s
+            .intersect_with_plane(
+                &k,
+                &plane,
+                &Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0),
+                None,
+            )
+            .unwrap();
         assert!(more && x.curves_3d.is_empty());
         // a planar one is intersected here (the plane has no owner)
         let mut plane = plane;
         plane.make_nurb().unwrap();
-        let r = cone().intersect_with_plane(&k, &plane, &Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0), None);
+        let r = cone().intersect_with_plane(
+            &k,
+            &plane,
+            &Extent2d::from_bounds(-1.0, -1.0, 1.0, 1.0),
+            None,
+        );
         assert!(r.is_ok_and(|(_, x)| x.curves_3d.len() == x.curve_types.len()));
     }
 
@@ -1968,7 +2337,8 @@ mod tests {
     fn line_on_axis_has_no_frame() {
         let mut l = Line::from_points(Vec3::ZERO, Vec3::new(0.0, 0.0, 2.0), 3);
         l.make_nurb().unwrap();
-        let r = SurfOfRevolution::create_canonical(&k(), Curve::from(l), Vec3::ZERO, Vec3::Z, false);
+        let r =
+            SurfOfRevolution::create_canonical(&k(), Curve::from(l), Vec3::ZERO, Vec3::Z, false);
         assert!(matches!(r, Err(SolidError::Upstream { code: SM_ERR, .. })));
     }
 
@@ -1976,11 +2346,17 @@ mod tests {
     /// `point + s * vector` (`Line::create_canonical`, as the STEP reader builds a
     /// `LINE` profile), with [`UpstreamFixes::revolution_frame_from_profile_origin`]
     /// (`crate::kernel::UpstreamFixes`) set to `fix`.
-    fn unbounded_line_revolution(fix: bool, point: Point3, vector: Vec3) -> (Kernel, SurfOfRevolution) {
+    fn unbounded_line_revolution(
+        fix: bool,
+        point: Point3,
+        vector: Vec3,
+    ) -> (Kernel, SurfOfRevolution) {
         let mut k = k();
         k.fixes.revolution_frame_from_profile_origin = fix;
         let line = Line::create_canonical(point, vector);
-        let s = SurfOfRevolution::create_canonical(&k, Curve::from(line), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let s =
+            SurfOfRevolution::create_canonical(&k, Curve::from(line), Vec3::ZERO, Vec3::Z, false)
+                .unwrap();
         (k, s)
     }
 
@@ -1992,11 +2368,18 @@ mod tests {
         let bounded = s.step_inversion(k, &s.step_uv_domain(), point, 1e-9, None);
         let unbounded = s.step_inversion_unbounded(k, point, 1e-9);
         for (mode, r) in [("bounded", bounded), ("unbounded", unbounded)] {
-            let (got, _) = r.unwrap_or_else(|e| panic!("{point:?} does not invert ({mode}): {e:?}"));
-            assert!((got.x - uv.x).abs() <= 1e-9 && (got.y - uv.y).abs() <= 1e-9, "{point:?} inverts ({mode}) to {got:?}, expected {uv:?}");
+            let (got, _) =
+                r.unwrap_or_else(|e| panic!("{point:?} does not invert ({mode}): {e:?}"));
+            assert!(
+                (got.x - uv.x).abs() <= 1e-9 && (got.y - uv.y).abs() <= 1e-9,
+                "{point:?} inverts ({mode}) to {got:?}, expected {uv:?}"
+            );
         }
         let back = s.evaluate_step_point(k, uv).unwrap();
-        assert!((back - point).length() <= 1e-9, "({uv:?}) evaluates to {back:?}");
+        assert!(
+            (back - point).length() <= 1e-9,
+            "({uv:?}) evaluates to {back:?}"
+        );
     }
 
     /// tangency-labs/solidcore#2628 item 4: the profile `(1, 0, 0) + s (1, 0, 1)`
@@ -2018,8 +2401,17 @@ mod tests {
 
         let (k, s) = unbounded_line_revolution(false, point, vector);
         assert_eq!(s.position().x_axis(), Vec3::new(-1.0, 0.0, 0.0));
-        let r = s.step_inversion(&k, &s.step_uv_domain(), Vec3::new(2.0, 0.0, 1.0), 1e-9, None);
-        assert!(matches!(r, Err(SolidError::Upstream { code: SM_ERR, .. })), "{r:?}");
+        let r = s.step_inversion(
+            &k,
+            &s.step_uv_domain(),
+            Vec3::new(2.0, 0.0, 1.0),
+            1e-9,
+            None,
+        );
+        assert!(
+            matches!(r, Err(SolidError::Upstream { code: SM_ERR, .. })),
+            "{r:?}"
+        );
     }
 
     /// The mirror image: `(-1, 0, 0) + s (-1, 0, 1)` lies on the -X side of the axis
@@ -2042,7 +2434,8 @@ mod tests {
     #[test]
     fn unbounded_line_parallel_to_the_axis_inverts_either_way() {
         for fix in [false, true] {
-            let (k, s) = unbounded_line_revolution(fix, Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+            let (k, s) =
+                unbounded_line_revolution(fix, Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
             assert_eq!(s.position().x_axis(), Vec3::new(1.0, 0.0, 0.0), "fix {fix}");
             assert_inverts(&k, &s, Vec3::new(2.0, 0.0, 1.0), Point2::new(0.0, 1.0));
             assert_inverts(&k, &s, Vec3::new(0.0, -2.0, 5.0), Point2::new(270.0, 5.0));
@@ -2075,7 +2468,8 @@ mod tests {
         assert_eq!(origin_frame.position().x_axis(), Vec3::X);
         let line = Curve::from(Line::create_canonical(point, vector));
         let domain = Extent2d::from_bounds(0.0, -INFINITE_PARAMETER, 360.0, INFINITE_PARAMETER);
-        let mut start_frame = SurfOfRevolution::new(&k, line, Vec3::ZERO, -Vec3::X, -Vec3::Y, domain, false).unwrap();
+        let mut start_frame =
+            SurfOfRevolution::new(&k, line, Vec3::ZERO, -Vec3::X, -Vec3::Y, domain, false).unwrap();
         start_frame.make_nurb(&k).unwrap();
         for s in [&origin_frame, &start_frame] {
             for (p, uv) in points {
@@ -2088,8 +2482,17 @@ mod tests {
         for (p, uv) in points.iter().take(2) {
             assert_inverts(&k, &upstream, *p, *uv);
         }
-        let r = upstream.step_inversion(&k, &upstream.step_uv_domain(), Vec3::new(2.0, 0.0, 1.0), 1e-9, None);
-        assert!(matches!(r, Err(SolidError::Upstream { code: SM_ERR, .. })), "{r:?}");
+        let r = upstream.step_inversion(
+            &k,
+            &upstream.step_uv_domain(),
+            Vec3::new(2.0, 0.0, 1.0),
+            1e-9,
+            None,
+        );
+        assert!(
+            matches!(r, Err(SolidError::Upstream { code: SM_ERR, .. })),
+            "{r:?}"
+        );
     }
 
     /// tangency-labs/solidcore#2628 item 8: the segment `λ(s) = s (1, 0, 1)` on
@@ -2109,10 +2512,19 @@ mod tests {
                 Vec3::ZERO,
                 Vec3::new(1.0, 0.0, 1.0),
                 &Extent1d::from_min_max(-9.0, 11.0),
-                &BoundedLineOptions { scale: 2.0_f64.sqrt(), ..BoundedLineOptions::default() },
+                &BoundedLineOptions {
+                    scale: 2.0_f64.sqrt(),
+                    ..BoundedLineOptions::default()
+                },
             );
-            let s =
-                SurfOfRevolution::create_canonical(&k, Curve::from(line), Vec3::ZERO, Vec3::Z, false).unwrap_or_else(|e| panic!("fix {fix}: {e:?}"));
+            let s = SurfOfRevolution::create_canonical(
+                &k,
+                Curve::from(line),
+                Vec3::ZERO,
+                Vec3::Z,
+                false,
+            )
+            .unwrap_or_else(|e| panic!("fix {fix}: {e:?}"));
             assert_eq!(s.position().x_axis(), -Vec3::X, "fix {fix}");
             assert_inverts(&k, &s, Vec3::new(-5.0, 0.0, -5.0), Point2::new(0.0, -5.0));
             if fix {
@@ -2147,26 +2559,38 @@ mod tests {
     fn bounded_profile_frame_is_upstreams_with_the_fix() {
         let mut fixed = k();
         fixed.fixes.revolution_frame_from_profile_origin = true;
-        let a = SurfOfRevolution::create_canonical(&k(), bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
-        let b = SurfOfRevolution::create_canonical(&fixed, bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let a =
+            SurfOfRevolution::create_canonical(&k(), bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let b = SurfOfRevolution::create_canonical(&fixed, bezier(), Vec3::ZERO, Vec3::Z, false)
+            .unwrap();
         assert_eq!(a.position(), b.position());
         let mut l = Line::from_points(Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 3.0), 3);
         l.make_nurb().unwrap();
-        let c = SurfOfRevolution::create_canonical(&fixed, Curve::from(l), Vec3::ZERO, Vec3::new(0.0, 0.0, 3.0), false).unwrap();
+        let c = SurfOfRevolution::create_canonical(
+            &fixed,
+            Curve::from(l),
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 3.0),
+            false,
+        )
+        .unwrap();
         assert_eq!(cone().position(), c.position());
     }
 
     #[test]
     fn start_plane_of_an_axis_point_has_two_angles() {
         let s = cone();
-        let r = s.transform_point_to_start_plane(Vec3::new(0.0, 0.0, 1.0), 1e-6, false).unwrap();
+        let r = s
+            .transform_point_to_start_plane(Vec3::new(0.0, 0.0, 1.0), 1e-6, false)
+            .unwrap();
         assert_eq!(r.angles_deg.len(), 2);
     }
 
     #[test]
     fn iso_circles_of_a_revolved_surface() {
         let k = k();
-        let s = SurfOfRevolution::create_canonical(&k, bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let s =
+            SurfOfRevolution::create_canonical(&k, bezier(), Vec3::ZERO, Vec3::Z, false).unwrap();
         let r = test_for_iso_circles(&k, s.base(), SurfParamType::V, 1e-6, 1e-6).unwrap();
         assert!(r.found_circles && r.parallel_planes && r.coaxial_centers);
         assert!(!r.same_plane);
@@ -2183,9 +2607,14 @@ mod tests {
     #[test]
     fn near_parallel_planes_beyond_tol_3d_are_not_coincident_by_the_helper_tolerance() {
         let k = k();
-        let mut l = Line::from_points(Vec3::new(1.0, 0.0, 4.0), Vec3::new(1.0, 0.0, 4.0 + 2e-12), 3);
+        let mut l = Line::from_points(
+            Vec3::new(1.0, 0.0, 4.0),
+            Vec3::new(1.0, 0.0, 4.0 + 2e-12),
+            3,
+        );
         l.make_nurb().unwrap();
-        let s = SurfOfRevolution::create_canonical(&k, Curve::from(l), Vec3::ZERO, Vec3::Z, false).unwrap();
+        let s = SurfOfRevolution::create_canonical(&k, Curve::from(l), Vec3::ZERO, Vec3::Z, false)
+            .unwrap();
         let r = test_for_iso_circles(&k, s.base(), SurfParamType::V, 1e-13, 1e-9).unwrap();
         assert!(r.found_circles && r.parallel_planes);
         assert!(!r.common_axis);
@@ -2209,11 +2638,29 @@ mod tests {
                 let (y, z) = if plane_y0 { (0.0, y) } else { (y, z0) };
                 CPoint::new(x, y, z, 1.0)
             };
-            [q(1.0, 0.0), CPoint::new(w, if plane_y0 { 0.0 } else { w }, if plane_y0 { w } else { z0 * w }, w), q(0.0, 1.0)]
+            [
+                q(1.0, 0.0),
+                CPoint::new(
+                    w,
+                    if plane_y0 { 0.0 } else { w },
+                    if plane_y0 { w } else { z0 * w },
+                    w,
+                ),
+                q(0.0, 1.0),
+            ]
         };
         let pieces = [arc(false, 0.0), arc(true, 0.0), arc(false, 5.0)];
-        let net: Vec<Vec<CPoint>> = (0..3).map(|i| pieces.iter().flat_map(|a| [a[i], a[i]]).collect()).collect();
-        let nurb = NurbSurface::new(net, 2, 1, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0]).unwrap();
+        let net: Vec<Vec<CPoint>> = (0..3)
+            .map(|i| pieces.iter().flat_map(|a| [a[i], a[i]]).collect())
+            .collect();
+        let nurb = NurbSurface::new(
+            net,
+            2,
+            1,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
+        )
+        .unwrap();
         let s = BSplineSurface::from_nurb(nurb, false);
         let r = test_for_iso_circles(&k, &s, SurfParamType::V, 1e-9, 1e-9).unwrap();
         assert!(r.found_circles);
@@ -2224,7 +2671,12 @@ mod tests {
 /// WR-743: nearly parallel iso-circle planes (`tilt` = |n1 x n2|) are one plane when every point of
 /// each circle is within `tol_3d` of the other circle's plane: that circle's centre offset from the
 /// other plane plus its own radius * tilt. Each circle is bounded by its own radius.
-fn circles_in_one_plane((o1, n1, r1): (Point3, Vec3, f64), (o2, n2, r2): (Point3, Vec3, f64), tilt: f64, tol_3d: f64) -> bool {
+fn circles_in_one_plane(
+    (o1, n1, r1): (Point3, Vec3, f64),
+    (o2, n2, r2): (Point3, Vec3, f64),
+    tilt: f64,
+    tol_3d: f64,
+) -> bool {
     let d = o2 - o1;
     d.dot(n1).abs() + r2 * tilt <= tol_3d && d.dot(n2).abs() + r1 * tilt <= tol_3d
 }
@@ -2238,8 +2690,18 @@ mod circles_in_one_plane_tests {
     #[test]
     fn the_larger_circles_extent_also_counts() {
         let o = Point3::ZERO;
-        assert!(!circles_in_one_plane((o, Vec3::Z, 100.0), (o, Vec3::Z, 1.0), 1e-7, 1e-6));
-        assert!(circles_in_one_plane((o, Vec3::Z, 1.0), (o, Vec3::Z, 1.0), 1e-7, 1e-6));
+        assert!(!circles_in_one_plane(
+            (o, Vec3::Z, 100.0),
+            (o, Vec3::Z, 1.0),
+            1e-7,
+            1e-6
+        ));
+        assert!(circles_in_one_plane(
+            (o, Vec3::Z, 1.0),
+            (o, Vec3::Z, 1.0),
+            1e-7,
+            1e-6
+        ));
     }
 }
 

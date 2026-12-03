@@ -176,7 +176,10 @@ impl AuxDataType {
     /// `SmBezierAux2d`.
     #[must_use]
     pub const fn is_surface_subdivision(self) -> bool {
-        matches!(self, Self::BezierSurface | Self::BezierSurfaceHead | Self::AuxData)
+        matches!(
+            self,
+            Self::BezierSurface | Self::BezierSurfaceHead | Self::AuxData
+        )
     }
 }
 
@@ -474,7 +477,10 @@ impl Side {
 
     /// The opposite half on the same axis.
     const fn opposite(self) -> Self {
-        Self { axis: self.axis, first: !self.first }
+        Self {
+            axis: self.axis,
+            first: !self.first,
+        }
     }
 
     /// The operation name used in errors of a search in this direction.
@@ -492,7 +498,10 @@ impl Side {
 /// Error for parent/child links that loop back on themselves (upstream would
 /// recurse or loop forever).
 fn cyclic_links(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "tree node links are cyclic" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "tree node links are cyclic",
+    }
 }
 
 impl<O> Tree<O> {
@@ -520,8 +529,17 @@ impl<O> Tree<O> {
     /// ([`Tree::owner_object`]).
     /// Clones and handle conversions share these read-only arrays. Calling this
     /// again replaces this tree's data without changing any other tree.
-    pub fn set_curve_data(&mut self, spans: Vec<BezierSpan>, parents: Vec<BezierAux1d>, owner_curve: Option<O>) {
-        self.curve_data = if spans.is_empty() && parents.is_empty() { None } else { Some(Arc::new(CurveTreeData { spans, parents })) };
+    pub fn set_curve_data(
+        &mut self,
+        spans: Vec<BezierSpan>,
+        parents: Vec<BezierAux1d>,
+        owner_curve: Option<O>,
+    ) {
+        self.curve_data = if spans.is_empty() && parents.is_empty() {
+            None
+        } else {
+            Some(Arc::new(CurveTreeData { spans, parents }))
+        };
         self.owner_curve = owner_curve;
     }
 
@@ -552,7 +570,15 @@ impl<O> Tree<O> {
                 geom_type: n.geom_type,
             });
         }
-        let lists = self.lists.iter().map(|l| ObjectList { next: l.next, bbox: l.bbox, object: None }).collect();
+        let lists = self
+            .lists
+            .iter()
+            .map(|l| ObjectList {
+                next: l.next,
+                bbox: l.bbox,
+                object: None,
+            })
+            .collect();
         Some(Tree {
             max_elements_per_node: self.max_elements_per_node,
             min_size_ratio: self.min_size_ratio,
@@ -587,7 +613,10 @@ impl<O> Tree<O> {
             NodeData::Curve(CurveSpanRef::Parent(i)) => self.curve_parents().get(i),
             NodeData::None | NodeData::ObjectList(_) | NodeData::Surface(_) => None,
         };
-        found.ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::curve_aux", reason: "node has no curve decomposition data" })
+        found.ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::curve_aux",
+            reason: "node has no curve decomposition data",
+        })
     }
 
     /// The leaf span of `node` (upstream casts `m_pData` to `SmBezierSpan*`).
@@ -598,9 +627,15 @@ impl<O> Tree<O> {
     pub fn curve_span(&self, node: &TreeNode<O>) -> Result<&BezierSpan> {
         let found = match node.data {
             NodeData::Curve(CurveSpanRef::Span(i)) => self.curve_spans().get(i),
-            NodeData::Curve(CurveSpanRef::Parent(_)) | NodeData::None | NodeData::ObjectList(_) | NodeData::Surface(_) => None,
+            NodeData::Curve(CurveSpanRef::Parent(_))
+            | NodeData::None
+            | NodeData::ObjectList(_)
+            | NodeData::Surface(_) => None,
         };
-        found.ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::curve_span", reason: "node has no curve leaf span" })
+        found.ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::curve_span",
+            reason: "node has no curve leaf span",
+        })
     }
 }
 
@@ -636,7 +671,11 @@ impl<O: Copy + PartialEq> Tree<O> {
         node.bbox = Extent3d::from_point(point);
         node.bbox.expand_absolute(point_size);
         if with_object_list {
-            tree.lists.push(ObjectList { next: None, bbox: Extent3d::from_point(point), object: None });
+            tree.lists.push(ObjectList {
+                next: None,
+                bbox: Extent3d::from_point(point),
+                object: None,
+            });
             node.data = NodeData::ObjectList(Some(ListId(0)));
             node.aux_type = AuxDataType::ObjectList;
         }
@@ -697,7 +736,9 @@ impl<O: Copy + PartialEq> Tree<O> {
         match self.owner {
             Some(TreeOwner::CurveCache) => Ok(self.owner_curve),
             // SmSurfaceCache::GetSurface
-            Some(TreeOwner::SurfaceCache | TreeOwner::TrimSrfCache | TreeOwner::TessSrfCache) => Ok(self.owner_surface),
+            Some(TreeOwner::SurfaceCache | TreeOwner::TrimSrfCache | TreeOwner::TessSrfCache) => {
+                Ok(self.owner_surface)
+            }
             Some(TreeOwner::BrepCache | TreeOwner::Other) | None => Ok(None),
         }
     }
@@ -735,10 +776,17 @@ impl<O: Copy + PartialEq> Tree<O> {
     ///
     /// # Errors
     /// Any error returned by `map`.
-    pub fn map_objects<P: Copy + PartialEq>(&self, map: impl Fn(O) -> Result<P>) -> Result<Tree<P>> {
+    pub fn map_objects<P: Copy + PartialEq>(
+        &self,
+        map: impl Fn(O) -> Result<P>,
+    ) -> Result<Tree<P>> {
         let mut lists = Vec::new();
         for item in &self.lists {
-            lists.push(ObjectList { next: item.next, bbox: item.bbox, object: item.object.map(&map).transpose()? });
+            lists.push(ObjectList {
+                next: item.next,
+                bbox: item.bbox,
+                object: item.object.map(&map).transpose()?,
+            });
         }
         let mut nodes = Vec::new();
         for node in &self.nodes {
@@ -781,22 +829,34 @@ impl<O: Copy + PartialEq> Tree<O> {
 
     /// The node `id`.
     pub fn node(&self, id: NodeId) -> Result<&TreeNode<O>> {
-        self.nodes.get(id.0).ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::node", reason: "node id out of range" })
+        self.nodes.get(id.0).ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::node",
+            reason: "node id out of range",
+        })
     }
 
     /// The node `id`, mutable.
     pub fn node_mut(&mut self, id: NodeId) -> Result<&mut TreeNode<O>> {
-        self.nodes.get_mut(id.0).ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::node_mut", reason: "node id out of range" })
+        self.nodes.get_mut(id.0).ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::node_mut",
+            reason: "node id out of range",
+        })
     }
 
     /// The object-list item `id`.
     pub fn list(&self, id: ListId) -> Result<&ObjectList<O>> {
-        self.lists.get(id.0).ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::list", reason: "object list id out of range" })
+        self.lists.get(id.0).ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::list",
+            reason: "object list id out of range",
+        })
     }
 
     /// The object-list item `id`, mutable.
     pub fn list_mut(&mut self, id: ListId) -> Result<&mut ObjectList<O>> {
-        self.lists.get_mut(id.0).ok_or(SolidError::InvalidInput { operation: "geom::tree::Tree::list_mut", reason: "object list id out of range" })
+        self.lists.get_mut(id.0).ok_or(SolidError::InvalidInput {
+            operation: "geom::tree::Tree::list_mut",
+            reason: "object list id out of range",
+        })
     }
 
     /// Appends `node` to the node arena and returns its id (upstream
@@ -814,7 +874,10 @@ impl<O: Copy + PartialEq> Tree<O> {
     /// The top node id, or an error for an empty tree (upstream dereferences
     /// the null top node).
     fn top_id(&self, operation: &'static str) -> Result<NodeId> {
-        self.top.ok_or(SolidError::InvalidInput { operation, reason: "tree has no top node" })
+        self.top.ok_or(SolidError::InvalidInput {
+            operation,
+            reason: "tree has no top node",
+        })
     }
 
     /// The subdivision data of `id` (upstream casts `m_pData` to
@@ -823,17 +886,27 @@ impl<O: Copy + PartialEq> Tree<O> {
         match &self.node(id)?.data {
             NodeData::Surface(a) => Ok(a),
             NodeData::None | NodeData::ObjectList(_) | NodeData::Curve(_) => {
-                Err(SolidError::InvalidInput { operation, reason: "node has no surface subdivision data" })
+                Err(SolidError::InvalidInput {
+                    operation,
+                    reason: "node has no surface subdivision data",
+                })
             }
         }
     }
 
     /// Mutable [`Tree::surface_aux`].
-    fn surface_aux_mut(&mut self, id: NodeId, operation: &'static str) -> Result<&mut SurfaceAux<O>> {
+    fn surface_aux_mut(
+        &mut self,
+        id: NodeId,
+        operation: &'static str,
+    ) -> Result<&mut SurfaceAux<O>> {
         match &mut self.node_mut(id)?.data {
             NodeData::Surface(a) => Ok(a),
             NodeData::None | NodeData::ObjectList(_) | NodeData::Curve(_) => {
-                Err(SolidError::InvalidInput { operation, reason: "node has no surface subdivision data" })
+                Err(SolidError::InvalidInput {
+                    operation,
+                    reason: "node has no surface subdivision data",
+                })
             }
         }
     }
@@ -844,7 +917,10 @@ impl<O: Copy + PartialEq> Tree<O> {
         let mut cur = head;
         while let Some(id) = cur {
             if out.len() >= self.lists.len() {
-                return Err(SolidError::InvalidInput { operation, reason: "object list is cyclic" });
+                return Err(SolidError::InvalidInput {
+                    operation,
+                    reason: "object list is cyclic",
+                });
             }
             out.push(id);
             cur = self.list(id)?.next;
@@ -867,7 +943,10 @@ impl<O: Copy + PartialEq> Tree<O> {
             }
             steps += 1;
             if steps > self.lists.len() {
-                return Err(SolidError::InvalidInput { operation: "geom::tree::Tree::find_object", reason: "object list is cyclic" });
+                return Err(SolidError::InvalidInput {
+                    operation: "geom::tree::Tree::find_object",
+                    reason: "object list is cyclic",
+                });
             }
             prev = Some(id);
             cur = item.next;
@@ -881,19 +960,33 @@ impl<O: Copy + PartialEq> Tree<O> {
     /// rebuilt around a grown box (expensive). `object = None` only performs that
     /// size check. An object already stored in the node that would hold it gets
     /// its box enlarged instead.
-    pub fn add_to_spatial_tree(&mut self, extent: &Extent3d, object: Option<O>, geom_type: NodeGeomType) -> Result<()> {
+    pub fn add_to_spatial_tree(
+        &mut self,
+        extent: &Extent3d,
+        object: Option<O>,
+        geom_type: NodeGeomType,
+    ) -> Result<()> {
         self.add_to_spatial_tree_at(extent, object, geom_type, 0)
     }
 
     /// [`Tree::add_to_spatial_tree`] nested `depth` rebuilds deep.
-    fn add_to_spatial_tree_at(&mut self, extent: &Extent3d, object: Option<O>, geom_type: NodeGeomType, depth: usize) -> Result<()> {
+    fn add_to_spatial_tree_at(
+        &mut self,
+        extent: &Extent3d,
+        object: Option<O>,
+        geom_type: NodeGeomType,
+        depth: usize,
+    ) -> Result<()> {
         const OP: &str = "geom::tree::Tree::add_to_spatial_tree";
         let top = self.top_id(OP)?;
 
         // rebuild the tree with a larger box when the extent sticks out
         if !extent.is_contained_by(&self.node(top)?.bbox, EFF_ZERO) {
             if depth >= MAX_SPATIAL_REBUILD_DEPTH {
-                return Err(SolidError::invalid_input(OP, "re-inserted box outside the rebuilt top box"));
+                return Err(SolidError::invalid_input(
+                    OP,
+                    "re-inserted box outside the rebuilt top box",
+                ));
             }
             let all = self.object_list()?;
             let mut union = *extent;
@@ -933,7 +1026,10 @@ impl<O: Copy + PartialEq> Tree<O> {
             return Ok(());
         };
 
-        let found = self.find_node(extent)?.ok_or(SolidError::InvalidInput { operation: OP, reason: "no node contains the object box" })?;
+        let found = self.find_node(extent)?.ok_or(SolidError::InvalidInput {
+            operation: OP,
+            reason: "no node contains the object box",
+        })?;
 
         let head = self.node(found)?.list_head();
         let (contains, prev) = match head {
@@ -954,7 +1050,11 @@ impl<O: Copy + PartialEq> Tree<O> {
 
         // new list item at the front of the found node's list
         let new_id = ListId(self.lists.len());
-        self.lists.push(ObjectList { next: head, bbox: *extent, object: Some(object) });
+        self.lists.push(ObjectList {
+            next: head,
+            bbox: *extent,
+            object: Some(object),
+        });
         self.node_mut(found)?.data = NodeData::ObjectList(Some(new_id));
 
         let count = self.walk_list(Some(new_id), OP)?.len() as u64;
@@ -1005,8 +1105,14 @@ impl<O: Copy + PartialEq> Tree<O> {
                 new_min.z += diff.z * red;
             }
             // upstream ignores SetMinMax's status (the box then stays zeroed)
-            let _status = self.node_mut(child1)?.bbox.set_min_max(curr_ext.min(), new_max);
-            let _status = self.node_mut(child2)?.bbox.set_min_max(new_min, curr_ext.max());
+            let _status = self
+                .node_mut(child1)?
+                .bbox
+                .set_min_max(curr_ext.min(), new_max);
+            let _status = self
+                .node_mut(child2)?
+                .bbox
+                .set_min_max(new_min, curr_ext.max());
 
             // move the old leaf's objects to the smallest containing nodes
             let items = self.node_object_list(found)?;
@@ -1014,7 +1120,10 @@ impl<O: Copy + PartialEq> Tree<O> {
             for id in items {
                 self.list_mut(id)?.next = None;
                 let bbox = self.list(id)?.bbox;
-                let fnd = self.find_node(&bbox)?.ok_or(SolidError::InvalidInput { operation: OP, reason: "no node contains the object box" })?;
+                let fnd = self.find_node(&bbox)?.ok_or(SolidError::InvalidInput {
+                    operation: OP,
+                    reason: "no node contains the object box",
+                })?;
                 let fnd_head = self.node(fnd)?.list_head();
                 self.list_mut(id)?.next = fnd_head;
                 self.node_mut(fnd)?.data = NodeData::ObjectList(Some(id));
@@ -1045,7 +1154,11 @@ impl<O: Copy + PartialEq> Tree<O> {
                 return Err(cyclic_links("geom::tree::Tree::rm_from_spatial_tree"));
             }
             let node = *self.node(id)?;
-            let head = if node.aux_type == AuxDataType::ObjectList { node.list_head() } else { None };
+            let head = if node.aux_type == AuxDataType::ObjectList {
+                node.list_head()
+            } else {
+                None
+            };
             if let Some(h) = head {
                 let (ok, prev) = self.find_object(h, object)?;
                 if ok {
@@ -1089,7 +1202,10 @@ impl<O: Copy + PartialEq> Tree<O> {
                 id = c1;
                 continue;
             }
-            let c2 = node.child2.ok_or(SolidError::InvalidInput { operation: OP, reason: "node has child 1 but no child 2" })?;
+            let c2 = node.child2.ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "node has child 1 but no child 2",
+            })?;
             if bbox.is_contained_by(&self.node(c2)?.bbox, EFF_ZERO) {
                 id = c2;
                 continue;
@@ -1109,7 +1225,10 @@ impl<O: Copy + PartialEq> Tree<O> {
         const OP: &str = "geom::tree::Tree::node_object_list";
         let n = self.node(node)?;
         if n.aux_type != AuxDataType::ObjectList {
-            return Err(SolidError::InvalidInput { operation: OP, reason: "node is not an object list node" });
+            return Err(SolidError::InvalidInput {
+                operation: OP,
+                reason: "node is not an object list node",
+            });
         }
         self.walk_list(n.list_head(), OP)
     }
@@ -1144,7 +1263,10 @@ impl<O: Copy + PartialEq> Tree<O> {
                 }
                 if let Some(c1) = node.child1 {
                     stack.push(c1);
-                    stack.push(node.child2.ok_or(SolidError::InvalidInput { operation: OP, reason: "node has child 1 but no child 2" })?);
+                    stack.push(node.child2.ok_or(SolidError::InvalidInput {
+                        operation: OP,
+                        reason: "node has child 1 but no child 2",
+                    })?);
                 }
             }
         }
@@ -1162,7 +1284,10 @@ impl<O: Copy + PartialEq> Tree<O> {
                     None => return Ok(true),
                     Some(c1) => {
                         stack.push(c1);
-                        stack.push(node.child2.ok_or(SolidError::InvalidInput { operation: OP, reason: "node has child 1 but no child 2" })?);
+                        stack.push(node.child2.ok_or(SolidError::InvalidInput {
+                            operation: OP,
+                            reason: "node has child 1 but no child 2",
+                        })?);
                     }
                 }
             }
@@ -1239,8 +1364,15 @@ impl<O: Copy + PartialEq> Tree<O> {
                 return Ok(());
             };
             let p = *self.node(parent)?;
-            let sibling = if p.child1 == Some(cur) { p.child2 } else { p.child1 }
-                .ok_or(SolidError::InvalidInput { operation: OP, reason: "node has no sibling" })?;
+            let sibling = if p.child1 == Some(cur) {
+                p.child2
+            } else {
+                p.child1
+            }
+            .ok_or(SolidError::InvalidInput {
+                operation: OP,
+                reason: "node has no sibling",
+            })?;
             let this_aux = *self.surface_aux(cur, OP)?;
             let sib_aux = *self.surface_aux(sibling, OP)?;
             let parent_aux = self.surface_aux_mut(parent, OP)?;
@@ -1256,7 +1388,9 @@ impl<O: Copy + PartialEq> Tree<O> {
                     parent_aux.node_class = NodeClass::OnBoundary;
                     changed = true;
                 }
-            } else if this_aux.node_class == NodeClass::Inside && sib_aux.node_class == NodeClass::Inside {
+            } else if this_aux.node_class == NodeClass::Inside
+                && sib_aux.node_class == NodeClass::Inside
+            {
                 if parent_aux.node_class != NodeClass::Inside {
                     parent_aux.node_class = NodeClass::Inside;
                     parent_aux.face = this_aux.face;
@@ -1336,7 +1470,10 @@ impl<O: Copy + PartialEq> Tree<O> {
     /// dereferences null).
     fn child(&self, id: NodeId, first: bool, op: &'static str) -> Result<NodeId> {
         let n = self.node(id)?;
-        if first { n.child1 } else { n.child2 }.ok_or(SolidError::InvalidInput { operation: op, reason: "missing child node" })
+        if first { n.child1 } else { n.child2 }.ok_or(SolidError::InvalidInput {
+            operation: op,
+            reason: "missing child node",
+        })
     }
 
     /// Appends the leaf neighbours of `node` on side `toward` (the shared body of
@@ -1365,7 +1502,12 @@ impl<O: Copy + PartialEq> Tree<O> {
             if side.axis == toward.axis {
                 if side.first != toward.first {
                     let sibling = self.child(parent, toward.first, op)?;
-                    let search = SideSearch { target_bits: bits, target_count: count, facing: toward.opposite(), op };
+                    let search = SideSearch {
+                        target_bits: bits,
+                        target_count: count,
+                        facing: toward.opposite(),
+                        op,
+                    };
                     return self.side(sibling, out, &search, 0, 0, 0);
                 }
             } else {
@@ -1394,7 +1536,15 @@ impl<O: Copy + PartialEq> Tree<O> {
     /// `search.facing` whose cross-direction position matches the target bits.
     /// Splits along the facing axis pass straight to the facing child; cross
     /// splits descend into the children that line up with the target.
-    fn side(&self, node: NodeId, out: &mut Vec<NodeId>, search: &SideSearch, bits: u64, count: u64, depth: usize) -> Result<()> {
+    fn side(
+        &self,
+        node: NodeId,
+        out: &mut Vec<NodeId>,
+        search: &SideSearch,
+        bits: u64,
+        count: u64,
+        depth: usize,
+    ) -> Result<()> {
         enum Frame {
             Visit(NodeId, u64, u64, usize),
             // Resolve child 2 only after child 1 finishes, preserving error timing.
@@ -1433,7 +1583,8 @@ impl<O: Copy + PartialEq> Tree<O> {
                 let c = self.child(node, search.facing.first, search.op)?;
                 stack.push(Frame::Visit(c, bits, count, depth + 1));
             } else if split == cross {
-                let (b1, b2) = Self::split_targets(search.target_bits, search.target_count, bits, count);
+                let (b1, b2) =
+                    Self::split_targets(search.target_bits, search.target_count, bits, count);
                 if b2 {
                     stack.push(Frame::SecondChild(node, bits, count, depth));
                 }
@@ -1477,7 +1628,12 @@ mod tests {
         let mut t: Tree<u32> = Tree::new_spatial(&ext([0.0; 3], [10.0; 3]));
         for i in 0..30u32 {
             let x = f64::from(i) * 0.3;
-            t.add_to_spatial_tree(&ext([x, 0.0, 0.0], [x + 0.1, 0.1, 0.1]), Some(i), NodeGeomType::Default).unwrap();
+            t.add_to_spatial_tree(
+                &ext([x, 0.0, 0.0], [x + 0.1, 0.1, 0.1]),
+                Some(i),
+                NodeGeomType::Default,
+            )
+            .unwrap();
         }
         assert!(t.nodes().len() > 1, "a leaf with 10+ objects is split");
         assert_eq!(t.object_list().unwrap().len(), 30);
@@ -1492,8 +1648,10 @@ mod tests {
     #[test]
     fn re_adding_grows_box_and_remove() {
         let mut t: Tree<u32> = Tree::new_spatial(&ext([0.0; 3], [10.0; 3]));
-        t.add_to_spatial_tree(&unit_box(), Some(7), NodeGeomType::Default).unwrap();
-        t.add_to_spatial_tree(&ext([0.5; 3], [2.0; 3]), Some(7), NodeGeomType::Default).unwrap();
+        t.add_to_spatial_tree(&unit_box(), Some(7), NodeGeomType::Default)
+            .unwrap();
+        t.add_to_spatial_tree(&ext([0.5; 3], [2.0; 3]), Some(7), NodeGeomType::Default)
+            .unwrap();
         assert_eq!(t.lists().len(), 1);
         assert_eq!(t.lists()[0].bbox, ext([0.0; 3], [2.0; 3]));
         assert!(t.rm_from_spatial_tree(&unit_box(), Some(7)).unwrap());
@@ -1504,21 +1662,25 @@ mod tests {
     #[test]
     fn outside_box_rebuilds() {
         let mut t: Tree<u32> = Tree::new_spatial(&unit_box());
-        t.add_to_spatial_tree(&unit_box(), Some(1), NodeGeomType::LineSeg).unwrap();
-        t.add_to_spatial_tree(&ext([5.0; 3], [6.0; 3]), Some(2), NodeGeomType::LineSeg).unwrap();
+        t.add_to_spatial_tree(&unit_box(), Some(1), NodeGeomType::LineSeg)
+            .unwrap();
+        t.add_to_spatial_tree(&ext([5.0; 3], [6.0; 3]), Some(2), NodeGeomType::LineSeg)
+            .unwrap();
         let top = t.node(t.top_node().unwrap()).unwrap();
         assert_eq!(top.geom_type, NodeGeomType::LineSeg);
         assert!(ext([5.0; 3], [6.0; 3]).is_contained_by(&top.bbox, 0.0));
         assert_eq!(t.object_list().unwrap().len(), 2);
         // extent-only check
-        t.add_to_spatial_tree(&ext([-9.0; 3], [0.0; 3]), None, NodeGeomType::Default).unwrap();
+        t.add_to_spatial_tree(&ext([-9.0; 3], [0.0; 3]), None, NodeGeomType::Default)
+            .unwrap();
         assert_eq!(t.object_list().unwrap().len(), 2);
     }
 
     #[test]
     fn non_finite_boxes_rebuild_at_most_once() {
         let mut t: Tree<u32> = Tree::new_spatial(&unit_box());
-        t.add_to_spatial_tree(&unit_box(), Some(1), NodeGeomType::Default).unwrap();
+        t.add_to_spatial_tree(&unit_box(), Some(1), NodeGeomType::Default)
+            .unwrap();
         let nan = ext([f64::NAN, 0.0, 0.0], [1.0, 1.0, 1.0]);
         let _ = t.add_to_spatial_tree(&nan, Some(2), NodeGeomType::Default);
         let inf = ext([f64::NEG_INFINITY; 3], [f64::INFINITY; 3]);
@@ -1535,7 +1697,10 @@ mod tests {
         assert!(!t2.rm_from_spatial_tree(&unit_box(), Some(1)).unwrap());
         let p: Tree<u32> = Tree::from_point(Vec3::new(1.0, 2.0, 3.0), 0.5, true);
         assert_eq!(p.nodes()[0].bbox, ext([0.5, 1.5, 2.5], [1.5, 2.5, 3.5]));
-        assert_eq!(p.objects_in_box(&ext([0.0; 3], [5.0; 3])).unwrap(), vec![None]);
+        assert_eq!(
+            p.objects_in_box(&ext([0.0; 3], [5.0; 3])).unwrap(),
+            vec![None]
+        );
         assert_eq!(p.type_string(), "SmTree_TYPE");
         assert!(p.is_kind_of(Tree::<u32>::TYPE) && !p.is_kind_of(1));
     }
@@ -1543,14 +1708,29 @@ mod tests {
     /// Nonempty, distinguishable data: empty slices could share dangling pointers.
     fn curve_tree() -> Tree<u32> {
         let mut tree = Tree::new(Some(TreeOwner::CurveCache));
-        let aux = |length| BezierAux1d { max_length: length, ..BezierAux1d::default() };
+        let aux = |length| BezierAux1d {
+            max_length: length,
+            ..BezierAux1d::default()
+        };
         tree.set_curve_data(
-            vec![BezierSpan { aux: aux(3.0), ..BezierSpan::default() }, BezierSpan { aux: aux(7.0), ..BezierSpan::default() }],
+            vec![
+                BezierSpan {
+                    aux: aux(3.0),
+                    ..BezierSpan::default()
+                },
+                BezierSpan {
+                    aux: aux(7.0),
+                    ..BezierSpan::default()
+                },
+            ],
             vec![aux(11.0)],
             Some(17),
         );
         for data in [CurveSpanRef::Parent(0), CurveSpanRef::Span(1)] {
-            tree.add_node(TreeNode { data: NodeData::Curve(data), ..TreeNode::new() });
+            tree.add_node(TreeNode {
+                data: NodeData::Curve(data),
+                ..TreeNode::new()
+            });
         }
         tree.set_top_node(Some(NodeId(0)));
         tree
@@ -1561,8 +1741,17 @@ mod tests {
         assert_eq!(source.curve_parents().len(), 1);
         assert_eq!(source.curve_spans(), other.curve_spans());
         assert_eq!(source.curve_parents(), other.curve_parents());
-        assert!(std::ptr::eq(source.curve_spans().as_ptr(), other.curve_spans().as_ptr()), "immutable curve spans were copied");
-        assert!(std::ptr::eq(source.curve_parents().as_ptr(), other.curve_parents().as_ptr()), "immutable curve parents were copied");
+        assert!(
+            std::ptr::eq(source.curve_spans().as_ptr(), other.curve_spans().as_ptr()),
+            "immutable curve spans were copied"
+        );
+        assert!(
+            std::ptr::eq(
+                source.curve_parents().as_ptr(),
+                other.curve_parents().as_ptr()
+            ),
+            "immutable curve parents were copied"
+        );
     }
 
     #[test]
@@ -1582,12 +1771,23 @@ mod tests {
         assert_eq!(copy, tree);
         assert_shared_curve_data(&tree, &copy);
         copy.node_mut(NodeId(1)).unwrap().data = NodeData::None;
-        assert_eq!(tree.curve_span(tree.node(NodeId(1)).unwrap()).unwrap().aux.max_length, 7.0);
+        assert_eq!(
+            tree.curve_span(tree.node(NodeId(1)).unwrap())
+                .unwrap()
+                .aux
+                .max_length,
+            7.0
+        );
         copy.set_curve_data(Vec::new(), Vec::new(), Some(99));
         assert!(copy.curve_spans().is_empty());
         assert!(copy.curve_parents().is_empty());
         assert_eq!(tree.owner_object().unwrap(), Some(17));
-        assert_eq!(tree.curve_aux(tree.node(NodeId(0)).unwrap()).unwrap().max_length, 11.0);
+        assert_eq!(
+            tree.curve_aux(tree.node(NodeId(0)).unwrap())
+                .unwrap()
+                .max_length,
+            11.0
+        );
     }
 
     #[test]
@@ -1598,7 +1798,14 @@ mod tests {
         assert_eq!(tree.owner_object().unwrap(), Some(17));
         assert_eq!(mapped.top_node(), tree.top_node());
         assert_shared_curve_data(&tree, &mapped);
-        assert_eq!(mapped.curve_span(mapped.node(NodeId(1)).unwrap()).unwrap().aux.max_length, 7.0);
+        assert_eq!(
+            mapped
+                .curve_span(mapped.node(NodeId(1)).unwrap())
+                .unwrap()
+                .aux
+                .max_length,
+            7.0
+        );
         mapped.set_curve_data(Vec::new(), Vec::new(), None);
         assert_eq!(tree.curve_spans().len(), 2);
         assert_eq!(mapped.owner_object().unwrap(), None);
@@ -1612,19 +1819,40 @@ mod tests {
         assert_shared_curve_data(&tree, &retagged);
         tree.set_curve_data(Vec::new(), Vec::new(), None);
         drop(tree);
-        assert_eq!(retagged.curve_span(retagged.node(NodeId(1)).unwrap()).unwrap().aux.max_length, 7.0);
-        assert_eq!(retagged.curve_aux(retagged.node(NodeId(0)).unwrap()).unwrap().max_length, 11.0);
+        assert_eq!(
+            retagged
+                .curve_span(retagged.node(NodeId(1)).unwrap())
+                .unwrap()
+                .aux
+                .max_length,
+            7.0
+        );
+        assert_eq!(
+            retagged
+                .curve_aux(retagged.node(NodeId(0)).unwrap())
+                .unwrap()
+                .max_length,
+            11.0
+        );
     }
 
     fn surf(split: SplitDir) -> NodeData<u32> {
-        NodeData::Surface(SurfaceAux { split_dir: split, ..SurfaceAux::default() })
+        NodeData::Surface(SurfaceAux {
+            split_dir: split,
+            ..SurfaceAux::default()
+        })
     }
 
     /// 2x2 grid: root split U into left (L) / right (R), both split V.
     fn grid() -> (Tree<u32>, [NodeId; 7]) {
         let mut t: Tree<u32> = Tree::new(None);
         let mk = |t: &mut Tree<u32>, parent: Option<NodeId>, split| {
-            t.add_node(TreeNode { parent, aux_type: AuxDataType::AuxData, data: surf(split), ..TreeNode::new() })
+            t.add_node(TreeNode {
+                parent,
+                aux_type: AuxDataType::AuxData,
+                data: surf(split),
+                ..TreeNode::new()
+            })
         };
         let root = mk(&mut t, None, SplitDir::U);
         let l = mk(&mut t, Some(root), SplitDir::V);
@@ -1653,10 +1881,15 @@ mod tests {
             aux.node_class = NodeClass::Inside;
             aux.is_marked = true;
         }
-        let mapped = tree.map_objects(|object| Ok(u64::from(object) + 1000)).unwrap();
+        let mapped = tree
+            .map_objects(|object| Ok(u64::from(object) + 1000))
+            .unwrap();
         assert_eq!(mapped.top, Some(root));
         assert_eq!(mapped.owner_surface, Some(1007));
-        assert_eq!(mapped.neighbors(leaf).unwrap(), tree.neighbors(leaf).unwrap());
+        assert_eq!(
+            mapped.neighbors(leaf).unwrap(),
+            tree.neighbors(leaf).unwrap()
+        );
         let NodeData::Surface(aux) = mapped.node(leaf).unwrap().data else {
             panic!("mapped surface lost its classification data");
         };
@@ -1664,7 +1897,9 @@ mod tests {
         assert_eq!(aux.surface, Some(1007));
         assert_eq!(aux.node_class, NodeClass::Inside);
         assert!(aux.is_marked);
-        assert!(tree.map_objects::<u64>(|_| Err(SolidError::sm_err("test resolver"))).is_err());
+        assert!(tree
+            .map_objects::<u64>(|_| Err(SolidError::sm_err("test resolver")))
+            .is_err());
         assert_eq!(tree.owner_surface, Some(7));
     }
 
@@ -1685,17 +1920,28 @@ mod tests {
         let a = t.node_mut(l).unwrap();
         a.parent = Some(l);
         a.child1 = Some(l);
-        assert!(matches!(t.left_neighbors(l), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            t.left_neighbors(l),
+            Err(SolidError::InvalidInput { .. })
+        ));
         // a spatial tree whose top node is its own child
         let mut s: Tree<u32> = Tree::new_spatial(&ext([0.0; 3], [4.0; 3]));
         let top = s.node_mut(NodeId(0)).unwrap();
         top.child1 = Some(NodeId(0));
         top.child2 = Some(NodeId(0));
-        assert!(matches!(s.find_node(&unit_box()), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            s.find_node(&unit_box()),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     fn surface_leaf(t: &mut Tree<u32>, parent: Option<NodeId>) -> NodeId {
-        t.add_node(TreeNode { parent, aux_type: AuxDataType::AuxData, data: surf(SplitDir::Unknown), ..TreeNode::new() })
+        t.add_node(TreeNode {
+            parent,
+            aux_type: AuxDataType::AuxData,
+            data: surf(SplitDir::Unknown),
+            ..TreeNode::new()
+        })
     }
 
     fn split_surface_leaf(t: &mut Tree<u32>, node: NodeId, split: SplitDir) -> [NodeId; 2] {
@@ -1734,7 +1980,10 @@ mod tests {
         let [rbb, rbt] = split_surface_leaf(&mut t, rb_facing, SplitDir::V);
         let [rbt_facing, _] = split_surface_leaf(&mut t, rbt, SplitDir::U);
         let [rtb, rtt] = split_surface_leaf(&mut t, rt, SplitDir::V);
-        assert_eq!(t.right_neighbors(left).unwrap(), vec![rbb, rbt_facing, rtb, rtt]);
+        assert_eq!(
+            t.right_neighbors(left).unwrap(),
+            vec![rbb, rbt_facing, rtb, rtt]
+        );
         // The left V split supplies nonzero target_count and both target bits.
         assert_eq!(t.right_neighbors(lb).unwrap(), vec![rbb, rbt_facing]);
         assert_eq!(t.right_neighbors(lt).unwrap(), vec![rtb, rtt]);
@@ -1752,7 +2001,10 @@ mod tests {
             n.child2 = None;
             assert!(matches!(
                 t.right_neighbors(left),
-                Err(SolidError::InvalidInput { operation: "geom::tree::Tree::right_neighbors", reason: "tree node links are cyclic" })
+                Err(SolidError::InvalidInput {
+                    operation: "geom::tree::Tree::right_neighbors",
+                    reason: "tree node links are cyclic",
+                })
             ));
         }
     }
@@ -1790,7 +2042,10 @@ mod tests {
         assert_eq!(t.first_bezier_patch(root, none, nurb).unwrap(), None);
         t.node_mut(root).unwrap().aux_type = AuxDataType::BezierSurface;
         let patch = |n: NodeId| -> Result<Option<i32>> { Ok(Some(n.0 as i32)) };
-        assert_eq!(t.first_bezier_patch(root, patch, nurb).unwrap(), Some(root.0 as i32));
+        assert_eq!(
+            t.first_bezier_patch(root, patch, nurb).unwrap(),
+            Some(root.0 as i32)
+        );
         t.set_owner_object(Some(TreeOwner::BrepCache));
         assert_eq!(t.owner_object().unwrap(), None);
     }

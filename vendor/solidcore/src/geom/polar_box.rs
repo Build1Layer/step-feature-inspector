@@ -147,7 +147,11 @@ impl PolarBox {
     /// [`Vec3::UNDEF`], domain [`Extent2d::new`].
     #[must_use]
     pub const fn new() -> Self {
-        Self { basis: [Vec3::UNDEF; 3], domain: Extent2d::new(), state: PolarBoxState::Uninitialized }
+        Self {
+            basis: [Vec3::UNDEF; 3],
+            domain: Extent2d::new(),
+            state: PolarBoxState::Uninitialized,
+        }
     }
 
     /// The single-point box of `v` (`SmPolarBox(const SmVector3d&)`); uninitialised
@@ -171,7 +175,10 @@ impl PolarBox {
         self.state = other.state;
         self.domain = other.domain;
         match self.state {
-            PolarBoxState::PointWithBasis | PolarBoxState::Region | PolarBoxState::Arc | PolarBoxState::SinglePoint => self.basis = other.basis,
+            PolarBoxState::PointWithBasis
+            | PolarBoxState::Region
+            | PolarBoxState::Arc
+            | PolarBoxState::SinglePoint => self.basis = other.basis,
             PolarBoxState::Uninitialized | PolarBoxState::Unbounded => {}
         }
     }
@@ -274,7 +281,10 @@ impl PolarBox {
     pub fn polar_area(&self) -> f64 {
         match self.state {
             // points and arcs cover no area; uninitialised boxes report 0 too
-            PolarBoxState::PointWithBasis | PolarBoxState::SinglePoint | PolarBoxState::Arc | PolarBoxState::Uninitialized => 0.0,
+            PolarBoxState::PointWithBasis
+            | PolarBoxState::SinglePoint
+            | PolarBoxState::Arc
+            | PolarBoxState::Uninitialized => 0.0,
             PolarBoxState::Region => {
                 let [b0, b1, b2] = self.basis;
                 let a_min = self.domain.min();
@@ -359,7 +369,8 @@ impl PolarBox {
     /// (`AreDisjoint`). Uninitialised boxes give false (upstream also logs `SM_ERR`).
     #[must_use]
     pub fn are_disjoint(&self, other: &Self) -> bool {
-        if self.state == PolarBoxState::Uninitialized || other.state == PolarBoxState::Uninitialized {
+        if self.state == PolarBoxState::Uninitialized || other.state == PolarBoxState::Uninitialized
+        {
             return false;
         }
 
@@ -372,7 +383,10 @@ impl PolarBox {
         if self.state.is_point() && other.state.is_point() {
             let dot = self.basis[0].dot(other.basis[0]);
             // (parallel or anti-parallel) ? FALSE : TRUE, with NaN giving TRUE
-            return !matches!(dot.abs().partial_cmp(&(1.0 - EFF_ZERO_SQRT)), Some(core::cmp::Ordering::Greater));
+            return !matches!(
+                dot.abs().partial_cmp(&(1.0 - EFF_ZERO_SQRT)),
+                Some(core::cmp::Ordering::Greater)
+            );
         }
 
         // angle between the two polar axes
@@ -549,14 +563,23 @@ impl PolarBox {
     /// [`polar_box_region_to_arc_transposes_domain`](crate::kernel::UpstreamFixes::polar_box_region_to_arc_transposes_domain)
     /// (`WR-9`).
     pub fn add_vector_with_kernel(&mut self, k: &Kernel, v: Vec3, opt_basis2: Option<Vec3>) {
-        self.add_vector_opt_in(v, opt_basis2, k.fixes.polar_box_region_to_arc_transposes_domain);
+        self.add_vector_opt_in(
+            v,
+            opt_basis2,
+            k.fixes.polar_box_region_to_arc_transposes_domain,
+        );
     }
 
     /// [`PolarBox::add_vector`], with `transpose_collapsed_arc` selecting whether a
     /// [`PolarBoxState::Region`] box whose `x` span stays below [`EFF_ZERO_SQRT`]
     /// rotates its domain to `[lo.y, hi.y] × [-hi.x, -lo.x]` when relabelled as
     /// [`PolarBoxState::Arc`] (`WR-9`) instead of keeping `[lo.x, hi.x] × [lo.y, hi.y]`.
-    pub fn add_vector_opt_in(&mut self, v: Vec3, opt_basis2: Option<Vec3>, transpose_collapsed_arc: bool) {
+    pub fn add_vector_opt_in(
+        &mut self,
+        v: Vec3,
+        opt_basis2: Option<Vec3>,
+        transpose_collapsed_arc: bool,
+    ) {
         // zero vector
         if v.length_squared() < EFF_ZERO_SQ {
             return;
@@ -647,7 +670,9 @@ impl PolarBox {
                     self.domain.add_point(angles);
 
                     // relabel arcs as arcs
-                    if self.domain.x_length().abs() < EFF_ZERO_SQRT && self.state != PolarBoxState::Unbounded {
+                    if self.domain.x_length().abs() < EFF_ZERO_SQRT
+                        && self.state != PolarBoxState::Unbounded
+                    {
                         let tmp = -self.basis[1];
                         self.basis[1] = self.basis[2];
                         self.basis[2] = tmp;
@@ -678,10 +703,16 @@ impl PolarBox {
     pub fn boundary_vectors(&self) -> Result<Vec<Vec3>> {
         match self.state {
             PolarBoxState::Uninitialized | PolarBoxState::Unbounded => {
-                Err(SolidError::InvalidInput { operation: "geom::polar_box::boundary_vectors", reason: "uninitialized or unbounded polar box" })
+                Err(SolidError::InvalidInput {
+                    operation: "geom::polar_box::boundary_vectors",
+                    reason: "uninitialized or unbounded polar box",
+                })
             }
             PolarBoxState::SinglePoint | PolarBoxState::PointWithBasis => Ok(vec![self.basis[0]]),
-            PolarBoxState::Arc => Ok(vec![self.evaluate_normalized(0.0, 0.0), self.evaluate_normalized(1.0, 1.0)]),
+            PolarBoxState::Arc => Ok(vec![
+                self.evaluate_normalized(0.0, 0.0),
+                self.evaluate_normalized(1.0, 1.0),
+            ]),
             PolarBoxState::Region => Ok(vec![
                 self.evaluate_normalized(0.0, 0.0),
                 self.evaluate_normalized(1.0, 0.0),
@@ -791,7 +822,12 @@ impl PolarBox {
 
     /// `Union` after the mid vector is in `out`: adds both boxes' corners and keeps
     /// the more general state.
-    fn union_finish(out: &mut Self, this_state: PolarBoxState, this_vecs: &[Vec3], other: &Self) -> Result<()> {
+    fn union_finish(
+        out: &mut Self,
+        this_state: PolarBoxState,
+        this_vecs: &[Vec3],
+        other: &Self,
+    ) -> Result<()> {
         let other_vecs = other.boundary_vectors()?;
         for v in this_vecs {
             out.add_vector(*v, None);
@@ -836,7 +872,10 @@ impl PolarBox {
                     self.state = PolarBoxState::Unbounded;
                 }
             }
-            PolarBoxState::Uninitialized | PolarBoxState::PointWithBasis | PolarBoxState::SinglePoint | PolarBoxState::Unbounded => {}
+            PolarBoxState::Uninitialized
+            | PolarBoxState::PointWithBasis
+            | PolarBoxState::SinglePoint
+            | PolarBoxState::Unbounded => {}
         }
     }
 }
@@ -940,16 +979,22 @@ mod tests {
 
         let u = du.union(&dv);
         assert!(u.is_ok());
-        let unb = PolarBox::from_vector(v(1.0, 0.0, 0.0)).union(&PolarBox::from_vector(v(-1.0, 0.0, 0.0))).map(|b| b.state());
+        let unb = PolarBox::from_vector(v(1.0, 0.0, 0.0))
+            .union(&PolarBox::from_vector(v(-1.0, 0.0, 0.0)))
+            .map(|b| b.state());
         assert_eq!(unb.ok(), Some(PolarBoxState::Unbounded));
 
         let mut stale = PolarBox::from_vector(v(1.0, 0.0, 0.0));
         stale.reset();
         assert!(stale.union(&dv).is_ok());
-        assert!(stale.union(&PolarBox::from_vector(v(1.0, 0.1, 0.0))).is_err());
+        assert!(stale
+            .union(&PolarBox::from_vector(v(1.0, 0.1, 0.0)))
+            .is_err());
 
         let mut p = du;
-        assert!(p.union_assign(&PolarBox::from_vector(v(1.0, 0.0, 0.2))).is_ok());
+        assert!(p
+            .union_assign(&PolarBox::from_vector(v(1.0, 0.0, 0.2)))
+            .is_ok());
         assert_eq!(p.state(), PolarBoxState::Arc);
         assert!(p.domain().x_length() > 0.0);
     }
@@ -1022,7 +1067,10 @@ mod tests {
         b_fix.add_vector_opt_in(v1, None, true);
         b_fix.add_vector_opt_in(v2, None, true);
         assert_eq!(b_fix.state(), PolarBoxState::Arc);
-        assert_eq!(*b_fix.basis(), [v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, -1.0, 0.0)]);
+        assert_eq!(
+            *b_fix.basis(),
+            [v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, -1.0, 0.0)]
+        );
         assert!((b_fix.domain().min().x - (-0.15)).abs() < 1e-14);
         assert!((b_fix.domain().max().x - 0.25).abs() < 1e-14);
         assert!(b_fix.domain().y_length().abs() < 1e-14);

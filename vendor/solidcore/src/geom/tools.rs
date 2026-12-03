@@ -133,7 +133,11 @@ struct Drop {
 ///
 /// # Errors
 /// [`SolidError::InvalidInput`] when `target` is not an index of `points`.
-pub fn find_first_point_within_tol_to_pnt(points: &[Point3], target: usize, tolerance: f64) -> Result<PointMatch> {
+pub fn find_first_point_within_tol_to_pnt(
+    points: &[Point3],
+    target: usize,
+    tolerance: f64,
+) -> Result<PointMatch> {
     let pt = *points.get(target).ok_or(SolidError::InvalidInput {
         operation: "geom::tools::find_first_point_within_tol_to_pnt",
         reason: "target index outside the point array",
@@ -165,7 +169,12 @@ pub fn find_first_point_within_tol_to_pnt(points: &[Point3], target: usize, tole
     // double hit, but accepts both (two loops may touch at a vertex).
     let found = closest < tolerance;
 
-    Ok(PointMatch { found, index, closest_distance: closest, second_closest_distance: second })
+    Ok(PointMatch {
+        found,
+        index,
+        closest_distance: closest,
+        second_closest_distance: second,
+    })
 }
 
 /// Finds the vertex of `vertices` nearest to `point` within the vertex's
@@ -175,7 +184,12 @@ pub fn find_first_point_within_tol_to_pnt(points: &[Point3], target: usize, tole
 ///
 /// # Errors
 /// [`SolidError::NotFound`] for a vertex id outside `brep`.
-pub fn find_first_vertex_within_tol_to_pnt(brep: &Brep, vertices: &[VertexId], point: Point3, tolerance: f64) -> Result<VertexMatch> {
+pub fn find_first_vertex_within_tol_to_pnt(
+    brep: &Brep,
+    vertices: &[VertexId],
+    point: Point3,
+    tolerance: f64,
+) -> Result<VertexMatch> {
     let mut found = false;
     let mut index = NO_VERTEX_INDEX;
 
@@ -187,7 +201,11 @@ pub fn find_first_vertex_within_tol_to_pnt(brep: &Brep, vertices: &[VertexId], p
         let this_dist = point.distance(brep.vertex(v)?.point);
 
         if this_dist < EFF_ZERO {
-            return Ok(VertexMatch { found: true, index: ii, distance: this_dist });
+            return Ok(VertexMatch {
+                found: true,
+                index: ii,
+                distance: this_dist,
+            });
         }
 
         if this_dist < tol {
@@ -203,7 +221,11 @@ pub fn find_first_vertex_within_tol_to_pnt(brep: &Brep, vertices: &[VertexId], p
         }
     }
 
-    Ok(VertexMatch { found, index, distance: min_vertex_dist })
+    Ok(VertexMatch {
+        found,
+        index,
+        distance: min_vertex_dist,
+    })
 }
 
 /// Searches `edges[start..]` for an edge between the query's vertices whose
@@ -232,7 +254,8 @@ pub fn find_coincident_edge(
             continue;
         }
 
-        let matches = (edge_vertex(brep, e)? == Some(v1) && edge_other_vertex(brep, e, v1)? == Some(v2))
+        let matches = (edge_vertex(brep, e)? == Some(v1)
+            && edge_other_vertex(brep, e, v1)? == Some(v2))
             || (edge_vertex(brep, e)? == Some(v2) && edge_other_vertex(brep, e, v2)? == Some(v1));
         if !matches {
             continue;
@@ -254,17 +277,36 @@ pub fn find_coincident_edge(
         let same_orientation = curve_tangent.dot(edge_tangent) > 0.0;
 
         // the edge range in the curve's direction
-        let other_range = if same_orientation { (edge_ivl.min(), edge_ivl.max()) } else { (edge_ivl.max(), edge_ivl.min()) };
-        let dist = match curve_max_distance_between(k, query.curve, &curve_ivl, brep, e, other_range, COINCIDENCE_SAMPLES, tol) {
+        let other_range = if same_orientation {
+            (edge_ivl.min(), edge_ivl.max())
+        } else {
+            (edge_ivl.max(), edge_ivl.min())
+        };
+        let dist = match curve_max_distance_between(
+            k,
+            query.curve,
+            &curve_ivl,
+            brep,
+            e,
+            other_range,
+            COINCIDENCE_SAMPLES,
+            tol,
+        ) {
             Ok(d) => d,
-            Err(err @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => return Err(err),
+            Err(err @ (SolidError::Unported { .. } | SolidError::Cancelled { .. })) => {
+                return Err(err)
+            }
             Err(_) => continue,
         };
         if dist > tol {
             continue;
         }
 
-        return Ok(Some(CoincidentEdge { index: ii, same_orientation, max_deviation: dist }));
+        return Ok(Some(CoincidentEdge {
+            index: ii,
+            same_orientation,
+            max_deviation: dist,
+        }));
     }
 
     Ok(None)
@@ -287,7 +329,10 @@ pub fn find_edge(k: &Kernel, brep: &Brep, point: Point3) -> Result<Option<EdgePi
         let drop = edge_drop_point(k, brep, e, &ivl, point, edge_tolerance(brep, e)? * 10.0)?;
         if drop.good && drop.distance < best_dist {
             best_dist = drop.distance;
-            best = Some(EdgePick { index: i, parameter: drop.parameter });
+            best = Some(EdgePick {
+                index: i,
+                parameter: drop.parameter,
+            });
         }
     }
     Ok(best)
@@ -345,7 +390,8 @@ fn edge_interval(brep: &Brep, e: EdgeId) -> Result<Extent1d> {
 
 /// `pE->GetCurve()`, `NER` on a missing curve.
 fn edge_curve(brep: &Brep, e: EdgeId) -> Result<&Curve> {
-    crate::topology::edge::curve(brep, e)?.ok_or(SolidError::null_pointer("geom::tools::edge_curve"))
+    crate::topology::edge::curve(brep, e)?
+        .ok_or(SolidError::null_pointer("geom::tools::edge_curve"))
 }
 
 /// `pE->GetCurve()->EvaluatePoint(t)` (`NER` on a missing curve).
@@ -356,26 +402,61 @@ fn edge_curve_point(k: &Kernel, brep: &Brep, e: EdgeId, t: f64) -> Result<Point3
 /// First derivative from `pE->GetCurve()->Evaluate(t, 1, TRUE, ...)`.
 fn edge_curve_derivative(k: &Kernel, brep: &Brep, e: EdgeId, t: f64) -> Result<Vec3> {
     let pv = edge_curve(brep, e)?.evaluate(k, t, 1, true, true)?;
-    pv.get(1).copied().ok_or(SolidError::null_pointer("geom::tools::edge_curve_derivative"))
+    pv.get(1).copied().ok_or(SolidError::null_pointer(
+        "geom::tools::edge_curve_derivative",
+    ))
 }
 
 /// First derivative from `pCurve->Evaluate(t, 1, TRUE, ...)`.
 fn curve_derivative(k: &Kernel, curve: &Curve, t: f64) -> Result<Vec3> {
     let pv = curve.evaluate(k, t, 1, true, true)?;
-    pv.get(1).copied().ok_or(SolidError::null_pointer("geom::tools::curve_derivative"))
+    pv.get(1)
+        .copied()
+        .ok_or(SolidError::null_pointer("geom::tools::curve_derivative"))
 }
 
 /// `pCurve->DropPoint(ivl, pt, NULL, tol, &guess, ...)` (local solve, `SM_SO_MINIMIZE`).
-fn drop_point(k: &Kernel, curve: &Curve, ivl: &Extent1d, pt: Point3, tol: f64, guess: f64) -> Result<Drop> {
-    let d = curve.drop_point(k, ivl, pt, None, tol, Some(guess), SolverOperation::Minimize)?;
-    Ok(Drop { good: d.success, parameter: d.parameter, distance: d.distance })
+fn drop_point(
+    k: &Kernel,
+    curve: &Curve,
+    ivl: &Extent1d,
+    pt: Point3,
+    tol: f64,
+    guess: f64,
+) -> Result<Drop> {
+    let d = curve.drop_point(
+        k,
+        ivl,
+        pt,
+        None,
+        tol,
+        Some(guess),
+        SolverOperation::Minimize,
+    )?;
+    Ok(Drop {
+        good: d.success,
+        parameter: d.parameter,
+        distance: d.distance,
+    })
 }
 
 /// `pE->GetCurve()->DropPoint(ivl, pt, NULL, tol, NULL, ...)` (global solve,
 /// `SM_SO_MINIMIZE`).
-fn edge_drop_point(k: &Kernel, brep: &Brep, e: EdgeId, ivl: &Extent1d, pt: Point3, tol: f64) -> Result<Drop> {
-    let d = edge_curve(brep, e)?.drop_point(k, ivl, pt, None, tol, None, SolverOperation::Minimize)?;
-    Ok(Drop { good: d.success, parameter: d.parameter, distance: d.distance })
+fn edge_drop_point(
+    k: &Kernel,
+    brep: &Brep,
+    e: EdgeId,
+    ivl: &Extent1d,
+    pt: Point3,
+    tol: f64,
+) -> Result<Drop> {
+    let d =
+        edge_curve(brep, e)?.drop_point(k, ivl, pt, None, tol, None, SolverOperation::Minimize)?;
+    Ok(Drop {
+        good: d.success,
+        parameter: d.parameter,
+        distance: d.distance,
+    })
 }
 
 /// `pCurve->CurveMaxDistanceBetween(ivl, *pE->GetCurve(), t0, t1, samples, &tol,
@@ -392,7 +473,17 @@ fn curve_max_distance_between(
     tol: f64,
 ) -> Result<f64> {
     let other = edge_curve(brep, e)?;
-    Ok(curve.curve_max_distance_between(k, ivl, other, other_range.0, other_range.1, u64::from(samples), Some(tol))?.distance)
+    Ok(curve
+        .curve_max_distance_between(
+            k,
+            ivl,
+            other,
+            other_range.0,
+            other_range.1,
+            u64::from(samples),
+            Some(tol),
+        )?
+        .distance)
 }
 
 /// `SmBrep::GetEdges`.
@@ -418,7 +509,11 @@ fn brep_point_solve_faces(
     let cache = make_brep_cache(kernel, CacheSource::Brep(brep), keys)?;
     // the solve builds the face caches it reaches (`smsurf_GetSurfaceCache`), which
     // creates their UV trim curves on the B-rep
-    let identity = BrepIdentity { brep_id, keys, owner_of };
+    let identity = BrepIdentity {
+        brep_id,
+        keys,
+        owner_of,
+    };
     let solutions = solve_mutable_brep_point(
         kernel,
         brep,
@@ -489,7 +584,14 @@ mod tests {
     fn vertex_empty_list() {
         let brep = Brep::new();
         let m = find_first_vertex_within_tol_to_pnt(&brep, &[], p(0.0, 0.0, 0.0), 1.0).unwrap();
-        assert_eq!(m, VertexMatch { found: false, index: NO_VERTEX_INDEX, distance: BIG_DOUBLE });
+        assert_eq!(
+            m,
+            VertexMatch {
+                found: false,
+                index: NO_VERTEX_INDEX,
+                distance: BIG_DOUBLE
+            }
+        );
     }
 
     #[test]
@@ -503,7 +605,11 @@ mod tests {
         assert!(r.found);
         assert_eq!(r.index, 0);
         // the edge's own line: skipped when it is the curve's owner
-        let line = Curve::from(crate::curve::line::Line::from_points(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), 3));
+        let line = Curve::from(crate::curve::line::Line::from_points(
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            3,
+        ));
         brep.edge_mut(e).unwrap().curve = Some(line.clone());
         brep.edge_mut(e).unwrap().interval = Extent1d::from_min_max(0.0, 1.0);
         let k = Kernel::default();
@@ -528,10 +634,14 @@ mod tests {
         assert!(hit.parameter.abs() < 1e-12);
         // the B-rep box is ported (query.brep): the cache builds and, without faces,
         // the solve finds none
-        let r =
-            find_face(&Kernel::default(), &mut brep, BrepId::from_index(7), p(0.0, 0.0, 0.0), &crate::topology::brep_cache::arena_identity, &|_| {
-                None
-            });
+        let r = find_face(
+            &Kernel::default(),
+            &mut brep,
+            BrepId::from_index(7),
+            p(0.0, 0.0, 0.0),
+            &crate::topology::brep_cache::arena_identity,
+            &|_| None,
+        );
         assert!(matches!(r, Ok(None)), "{r:?}");
     }
 }

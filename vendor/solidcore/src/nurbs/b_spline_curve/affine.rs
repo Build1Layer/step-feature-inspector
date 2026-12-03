@@ -6,7 +6,7 @@
 //! carried point. The weights must be positive: only then is every point of the curve
 //! a convex combination of its control points, so within their bound.
 //!
-//! Not upstream: upstream fork's station sweep (`placed`). Deviations: none (no upstream
+//! Not upstream: SolidCraft's station sweep (`placed`). Deviations: none (no upstream
 //! counterpart). No recursion.
 //!
 //! [`crv_nurb::Curve::transform`]: crate::nurbs::crv_nurb::Curve::transform
@@ -37,14 +37,20 @@ impl BSplineCurve {
     /// [`BSplineCurve::create_canonical`] and the carrying.
     pub fn affine_image(&self, t: &Transform) -> Result<(Self, f64)> {
         if !t.is_regular(0.0).is_yes() {
-            return Err(SolidError::invalid_input(OP, "the map is not proved regular"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the map is not proved regular",
+            ));
         }
         let can = self.canonical()?;
         if can.dim != 3 {
             return Err(SolidError::invalid_input(OP, "the curve is not 3D"));
         }
         if !can.weights.iter().all(|w| w.is_finite() && *w > 0.0) {
-            return Err(SolidError::invalid_input(OP, "a weight not finite and positive"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a weight not finite and positive",
+            ));
         }
         let [x, y, z, w] = t.m;
         let mut bound = 0.0_f64;
@@ -69,7 +75,12 @@ impl BSplineCurve {
             trim: None,
         };
         let mut image = Self::create_canonical(&data)?;
-        let matrix = matrix_of(&[[x[0], y[0], z[0], w[0]], [x[1], y[1], z[1], w[1]], [x[2], y[2], z[2], w[2]], [x[3], y[3], z[3], w[3]]])?;
+        let matrix = matrix_of(&[
+            [x[0], y[0], z[0], w[0]],
+            [x[1], y[1], z[1], w[1]],
+            [x[2], y[2], z[2], w[2]],
+            [x[3], y[3], z[3], w[3]],
+        ])?;
         image.get_or_create_gw_nurb()?.transform(&matrix)?;
         Ok((image, 2.0 * bound))
     }
@@ -87,14 +98,29 @@ mod tests {
     #[test]
     fn a_stretched_circle_is_the_ellipse_of_the_stretch() {
         let k = Kernel::default();
-        let arc = ArcDefinition { centre: Point3::ZERO, axis: Vec3::Z, reference: Vec3::X, radius: 1.0, start: 0.0, end: std::f64::consts::TAU };
+        let arc = ArcDefinition {
+            centre: Point3::ZERO,
+            axis: Vec3::Z,
+            reference: Vec3::X,
+            radius: 1.0,
+            start: 0.0,
+            end: std::f64::consts::TAU,
+        };
         let circle = Ellipse::arc(&k, &arc).unwrap();
         // x * 2, y * 3, moved by (1, 1, 1): the ellipse ((x - 1)/2)^2 + ((y - 1)/3)^2 = 1.
         // TODO(d0b44726f): takes the arc's net as on its circle (bound 0 by its label).
-        let t = Transform::from_axes(Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), Vec3::Z, Vec3::new(1.0, 1.0, 1.0));
+        let t = Transform::from_axes(
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::Z,
+            Vec3::new(1.0, 1.0, 1.0),
+        );
         let (image, bound) = circle.base().affine_image(&t).unwrap();
         assert!(bound > 0.0 && bound < 1e-14);
-        assert_eq!(image.canonical().unwrap().weights, circle.base().canonical().unwrap().weights);
+        assert_eq!(
+            image.canonical().unwrap().weights,
+            circle.base().canonical().unwrap().weights
+        );
         let iv = image.natural_interval();
         for i in 0..=16 {
             let s = iv.min() + (iv.max() - iv.min()) * f64::from(i) / 16.0;
@@ -113,7 +139,11 @@ mod tests {
         // A quadratic whose middle weight is made negative in its net (the canonical
         // constructor refuses one, but a net edited in place can carry it): its points are
         // no convex combination of its control points, so no bound holds.
-        let points = [Point3::ZERO, Point3::new(1.0, 1.0, 0.0), Point3::new(2.0, 0.0, 0.0)];
+        let points = [
+            Point3::ZERO,
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+        ];
         let data = CanonicalData {
             dim: 3,
             degree: 2,
@@ -132,15 +162,22 @@ mod tests {
                 p.w = w;
             }
             assert_eq!(c.canonical().unwrap().weights.get(1), Some(&w));
-            assert!(matches!(c.affine_image(&Transform::IDENTITY), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                c.affine_image(&Transform::IDENTITY),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
     }
 
     #[test]
     fn a_singular_map_is_refused() {
-        let line = crate::curve::line::Line::create_line_segment(3, Point3::ZERO, Point3::X, None).unwrap();
+        let line = crate::curve::line::Line::create_line_segment(3, Point3::ZERO, Point3::X, None)
+            .unwrap();
         let b = line.base_with_nurb().unwrap().into_owned();
         let flat = Transform::from_axes(Vec3::X, Vec3::Y, Vec3::ZERO, Point3::ZERO);
-        assert!(matches!(b.affine_image(&flat), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            b.affine_image(&flat),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 }

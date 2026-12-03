@@ -69,8 +69,12 @@ use crate::curve::curve::p5::make_curve_cache_with_zone_tol;
 use crate::curve::curve_cache::CurveCache;
 use crate::error::{ignore_or_pass_on, ignored_or_pass_on, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
-use crate::geom::global_solver::{Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation, MAX_SOLVER_TREES};
-use crate::geom::solution_array::{OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, SolutionRequested, SolveRequest, SolverOperation, MAX_SOLVER_TREES,
+};
+use crate::geom::solution_array::{
+    OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
+};
 use crate::geom::tol::{are_same, scaled_zero2, ScaledZero};
 use crate::geom::tree::Tree;
 use crate::kernel::Kernel;
@@ -100,7 +104,11 @@ pub struct CurveIntersectOptions<O> {
 
 impl<O> Default for CurveIntersectOptions<O> {
     fn default() -> Self {
-        Self { skip_global_coincidence_check: false, handles: [None, None], analytic_handles: [None, None] }
+        Self {
+            skip_global_coincidence_check: false,
+            handles: [None, None],
+            analytic_handles: [None, None],
+        }
     }
 }
 
@@ -178,19 +186,34 @@ fn move_contacts_to_curve_ends<O: SolutionObject>(
             if moved {
                 break;
             }
-            let (end_curve, drop_curve, end_ivl, drop_ivl) =
-                if which == 0 { (curve, other, interval, other_interval) } else { (other, curve, other_interval, interval) };
+            let (end_curve, drop_curve, end_ivl, drop_ivl) = if which == 0 {
+                (curve, other, interval, other_interval)
+            } else {
+                (other, curve, other_interval, interval)
+            };
             let (sol_on_end, sol_on_drop) = if which == 0 { (t1, t2) } else { (t2, t1) };
             for end in 0..2 {
                 if moved {
                     break;
                 }
-                let end_t = if end == 0 { end_ivl.min() } else { end_ivl.max() };
+                let end_t = if end == 0 {
+                    end_ivl.min()
+                } else {
+                    end_ivl.max()
+                };
                 if end_t == sol_on_end {
                     continue; // already there
                 }
                 let end_pt = end_curve.evaluate_point(k, end_t)?;
-                let dropped = drop_curve.drop_point(k, drop_ivl, end_pt, None, dist_tol, Some(sol_on_drop), SolverOperation::Minimize)?;
+                let dropped = drop_curve.drop_point(
+                    k,
+                    drop_ivl,
+                    end_pt,
+                    None,
+                    dist_tol,
+                    Some(sol_on_drop),
+                    SolverOperation::Minimize,
+                )?;
                 if !dropped.success || dropped.distance.is_nan() || dropped.distance > dist_tol {
                     continue;
                 }
@@ -202,13 +225,37 @@ fn move_contacts_to_curve_ends<O: SolutionObject>(
                 stretch.add_value(sol_on_end);
                 let mut drop_stretch = Extent1d::from_value(drop_t);
                 drop_stretch.add_value(sol_on_drop);
-                let (drop_at_min, drop_at_max) = if end_t < sol_on_end { (drop_t, sol_on_drop) } else { (sol_on_drop, drop_t) };
-                let gap = end_curve.curve_max_distance_between(k, &stretch, drop_curve, drop_at_min, drop_at_max, 0, Some(dist_tol))?;
+                let (drop_at_min, drop_at_max) = if end_t < sol_on_end {
+                    (drop_t, sol_on_drop)
+                } else {
+                    (sol_on_drop, drop_t)
+                };
+                let gap = end_curve.curve_max_distance_between(
+                    k,
+                    &stretch,
+                    drop_curve,
+                    drop_at_min,
+                    drop_at_max,
+                    0,
+                    Some(dist_tol),
+                )?;
                 if gap.distance.is_nan() || gap.distance > dist_tol {
                     continue;
                 }
-                let (end_at_min, end_at_max) = if drop_t < sol_on_drop { (end_t, sol_on_end) } else { (sol_on_end, end_t) };
-                let gap = drop_curve.curve_max_distance_between(k, &drop_stretch, end_curve, end_at_min, end_at_max, 0, Some(dist_tol))?;
+                let (end_at_min, end_at_max) = if drop_t < sol_on_drop {
+                    (end_t, sol_on_end)
+                } else {
+                    (sol_on_end, end_t)
+                };
+                let gap = drop_curve.curve_max_distance_between(
+                    k,
+                    &drop_stretch,
+                    end_curve,
+                    end_at_min,
+                    end_at_max,
+                    0,
+                    Some(dist_tol),
+                )?;
                 if gap.distance.is_nan() || gap.distance > dist_tol {
                     continue;
                 }
@@ -226,12 +273,22 @@ fn move_contacts_to_curve_ends<O: SolutionObject>(
 /// Runs `sm_RefineCCSolutions` on `sols` (status ignored; passed on with the opt-in
 /// [`crate::kernel::UpstreamFixes::query_statuses_pass_on`], as the fork,
 /// tangency-labs/smlib 8311f8e).
-fn refine<O: SolutionObject>(k: &Kernel, sols: &mut SolutionArray<O>, named: &Named<'_, O>) -> Result<()> {
-    ignore_or_pass_on(refine_cc_solutions(k, sols, |o| named.curve_of(o)), k.fixes.query_statuses_pass_on)
+fn refine<O: SolutionObject>(
+    k: &Kernel,
+    sols: &mut SolutionArray<O>,
+    named: &Named<'_, O>,
+) -> Result<()> {
+    ignore_or_pass_on(
+        refine_cc_solutions(k, sols, |o| named.curve_of(o)),
+        k.fixes.query_statuses_pass_on,
+    )
 }
 
 /// The analytic curve of a cache (`GetAnalyticCurve`), copied out of the cache.
-fn cache_analytic<O: SolutionObject>(k: &Kernel, cache: &mut CurveCache<O>) -> Result<Option<Curve>> {
+fn cache_analytic<O: SolutionObject>(
+    k: &Kernel,
+    cache: &mut CurveCache<O>,
+) -> Result<Option<Curve>> {
     Ok(cache.analytic_curve(k)?.cloned())
 }
 
@@ -246,8 +303,18 @@ fn cache_tree<O: SolutionObject>(cache: &CurveCache<O>) -> Result<&Tree<O>> {
 /// upstream's `SmTol::GetApproxTol3d(&m_crCurve)` reads it from the curve's edge
 /// (`SmCurveCache.cpp:1496`). `None` preserves the curve's recorded owner tolerance,
 /// falling back to the system tolerance when the curve has none.
-fn build_cache<O: SolutionObject>(k: &Kernel, curve: &Curve, handle: Option<O>, zone_tol_3d: Option<f64>) -> Result<CurveCache<O>> {
-    match make_curve_cache_with_zone_tol::<O>(k, curve, handle, zone_tol_3d.or_else(|| curve.owner_zone_tol_3d())) {
+fn build_cache<O: SolutionObject>(
+    k: &Kernel,
+    curve: &Curve,
+    handle: Option<O>,
+    zone_tol_3d: Option<f64>,
+) -> Result<CurveCache<O>> {
+    match make_curve_cache_with_zone_tol::<O>(
+        k,
+        curve,
+        handle,
+        zone_tol_3d.or_else(|| curve.owner_zone_tol_3d()),
+    ) {
         Ok(c) => Ok(c),
         Err(e) if e.is_unported_or_cancelled() => Err(e),
         Err(_) => Err(SolidError::null_pointer(OP_GCI)),
@@ -262,9 +329,19 @@ pub(crate) fn operand_handles(this: &Curve, other: &Curve) -> [OperandObject; 4]
     let this_ivl = this.natural_interval();
     let other_ivl = other.natural_interval();
     if core::ptr::eq(this, other) {
-        [OperandObject::Curve(0, this_ivl), OperandObject::Curve(0, this_ivl), OperandObject::Curve(2, this_ivl), OperandObject::Curve(2, this_ivl)]
+        [
+            OperandObject::Curve(0, this_ivl),
+            OperandObject::Curve(0, this_ivl),
+            OperandObject::Curve(2, this_ivl),
+            OperandObject::Curve(2, this_ivl),
+        ]
     } else {
-        [OperandObject::Curve(0, this_ivl), OperandObject::Curve(1, other_ivl), OperandObject::Curve(2, this_ivl), OperandObject::Curve(3, other_ivl)]
+        [
+            OperandObject::Curve(0, this_ivl),
+            OperandObject::Curve(1, other_ivl),
+            OperandObject::Curve(2, this_ivl),
+            OperandObject::Curve(3, other_ivl),
+        ]
     }
 }
 
@@ -308,9 +385,21 @@ impl Curve {
                 handles: [Some(own[0]), Some(own[1])],
                 analytic_handles: [Some(own[2]), Some(own[3])],
             };
-            return Ok(self.global_curve_intersect(k, interval, other, other_interval, dist_tol, &inner)?.without_objects());
+            return Ok(self
+                .global_curve_intersect(k, interval, other, other_interval, dist_tol, &inner)?
+                .without_objects());
         }
-        self.global_curve_intersect_body(k, interval, other, other_interval, dist_tol, opts, &mut None, &mut None, [None, None])
+        self.global_curve_intersect_body(
+            k,
+            interval,
+            other,
+            other_interval,
+            dist_tol,
+            opts,
+            &mut None,
+            &mut None,
+            [None, None],
+        )
     }
 
     /// [`Curve::global_curve_intersect`] keeping the curves' caches in `cache1` (this
@@ -338,7 +427,17 @@ impl Curve {
         cache1: &mut Option<CurveCache<O>>,
         cache2: &mut Option<CurveCache<O>>,
     ) -> Result<SolutionArray<O>> {
-        self.global_curve_intersect_cached_with_zone_tols(k, interval, other, other_interval, dist_tol, opts, cache1, cache2, [None, None])
+        self.global_curve_intersect_cached_with_zone_tols(
+            k,
+            interval,
+            other,
+            other_interval,
+            dist_tol,
+            opts,
+            cache1,
+            cache2,
+            [None, None],
+        )
     }
 
     /// [`Curve::global_curve_intersect_cached`] with the zone tolerances the caller
@@ -375,10 +474,30 @@ impl Curve {
                 analytic_handles: [Some(own[2]), Some(own[3])],
             };
             return Ok(self
-                .global_curve_intersect_cached_with_zone_tols(k, interval, other, other_interval, dist_tol, &inner, &mut None, &mut None, zone_tols)?
+                .global_curve_intersect_cached_with_zone_tols(
+                    k,
+                    interval,
+                    other,
+                    other_interval,
+                    dist_tol,
+                    &inner,
+                    &mut None,
+                    &mut None,
+                    zone_tols,
+                )?
                 .without_objects());
         }
-        self.global_curve_intersect_body(k, interval, other, other_interval, dist_tol, opts, cache1, cache2, zone_tols)
+        self.global_curve_intersect_body(
+            k,
+            interval,
+            other,
+            other_interval,
+            dist_tol,
+            opts,
+            cache1,
+            cache2,
+            zone_tols,
+        )
     }
 
     /// [`Curve::global_curve_intersect`] for a caller that names no handles, keeping
@@ -409,7 +528,19 @@ impl Curve {
             handles: [Some(own[0]), Some(own[1])],
             analytic_handles: [Some(own[2]), Some(own[3])],
         };
-        Ok(self.global_curve_intersect_body(k, interval, other, other_interval, dist_tol, &inner, cache1, cache2, [None, None])?.without_objects())
+        Ok(self
+            .global_curve_intersect_body(
+                k,
+                interval,
+                other,
+                other_interval,
+                dist_tol,
+                &inner,
+                cache1,
+                cache2,
+                [None, None],
+            )?
+            .without_objects())
     }
 
     /// The body of [`Curve::global_curve_intersect`] for a caller giving handles, with
@@ -438,7 +569,12 @@ impl Curve {
         // locals
         let mut needs_more_intersections = true;
 
-        let base_named = Named { handles: opts.handles, curves: [self, other], analytic_handles: opts.analytic_handles, analytic: [None, None] };
+        let base_named = Named {
+            handles: opts.handles,
+            curves: [self, other],
+            analytic_handles: opts.analytic_handles,
+            analytic: [None, None],
+        };
 
         // special case: Line/Line, Line/Ellipse, Ellipse/Ellipse intersections
         if self.is_analytic() && other.is_analytic() {
@@ -477,8 +613,18 @@ impl Curve {
         if !same_curve && cache2_slot.is_none() {
             *cache2_slot = Some(build_cache(k, other, h_other, zone_tols[1])?);
         }
-        let cache1 = cache1_slot.as_mut().ok_or(SolidError::null_pointer(OP_GCI))?;
-        let mut cache2_own = if same_curve { None } else { Some(cache2_slot.as_mut().ok_or(SolidError::null_pointer(OP_GCI))?) };
+        let cache1 = cache1_slot
+            .as_mut()
+            .ok_or(SolidError::null_pointer(OP_GCI))?;
+        let mut cache2_own = if same_curve {
+            None
+        } else {
+            Some(
+                cache2_slot
+                    .as_mut()
+                    .ok_or(SolidError::null_pointer(OP_GCI))?,
+            )
+        };
 
         // get curve spatial decomposition trees from each cache
         {
@@ -506,11 +652,23 @@ impl Curve {
             if let Some(c2) = cache2_own.as_deref_mut() {
                 analy2 = cache_analytic(k, c2)?;
             }
-            let a2_ref = if same_curve { Some(a1) } else { analy2.as_ref() };
+            let a2_ref = if same_curve {
+                Some(a1)
+            } else {
+                analy2.as_ref()
+            };
             if let Some(a2) = a2_ref {
                 // (the cache's analytic curve is the curve itself when it is analytic)
-                let a1_handle = if self.is_analytic() { h_this } else { opts.analytic_handles[0] };
-                let a2_handle = if other.is_analytic() { h_other } else { opts.analytic_handles[1] };
+                let a1_handle = if self.is_analytic() {
+                    h_this
+                } else {
+                    opts.analytic_handles[0]
+                };
+                let a2_handle = if other.is_analytic() {
+                    h_other
+                } else {
+                    opts.analytic_handles[1]
+                };
 
                 // execute analytic/analytic intersection
                 let r = analytic_curve_intersect(
@@ -542,7 +700,11 @@ impl Curve {
 
         let named = Named {
             analytic: [
-                if self.is_analytic() { None } else { analy1.as_ref() },
+                if self.is_analytic() {
+                    None
+                } else {
+                    analy1.as_ref()
+                },
                 if other.is_analytic() {
                     None
                 } else if same_curve {
@@ -563,7 +725,15 @@ impl Curve {
         // Set up a global solver to find all the leafNode/leafNode possible
         // intersection cases (see SmCCIGlobalSolver::LocalSolve,
         // SM_SO_INTERSECTION_TEST).
-        let mut gs_test = CciGlobalSolver::new(tree1, tree2, *interval, *other_interval, false, ProjectionType::Parallel).with_curves(self, other, k);
+        let mut gs_test = CciGlobalSolver::new(
+            tree1,
+            tree2,
+            *interval,
+            *other_interval,
+            false,
+            ProjectionType::Parallel,
+        )
+        .with_curves(self, other, k);
         gs_test.solve_it(
             &SolveRequest {
                 operation: SolverOperation::IntersectionTest,
@@ -588,7 +758,9 @@ impl Curve {
             // note: sol.start[6] = number of intersecting leafNode pairs
             if sol.start.param(6)? < 1.00001 {
                 // only a single node found
-                gs_test.base.set_solver_operation(SolverOperation::Intersect);
+                gs_test
+                    .base
+                    .set_solver_operation(SolverOperation::Intersect);
                 let mut branch: Branch = [None; MAX_SOLVER_TREES];
 
                 // load branch with single leaf/leaf intersection SmTreeNodes
@@ -612,7 +784,9 @@ impl Curve {
                     put_at(&mut sols, 0, &sol2)?;
 
                     // when solution value is only close to dist_tol and not extremely tight
-                    if sol2.solution_type == SolutionType::SingleValue && sol2.start.solution_value > dist_tol / 1000.0 {
+                    if sol2.solution_type == SolutionType::SingleValue
+                        && sol2.start.solution_value > dist_tol / 1000.0
+                    {
                         // get the curve/curve intersection point positions and tangents
                         let pv1 = self.evaluate(k, sol2.start.parameters[0], 1, true, true)?;
                         let pv2 = other.evaluate(k, sol2.start.parameters[1], 1, true, true)?;
@@ -656,7 +830,15 @@ impl Curve {
             let mut needs_more_work = true; // GlobalCoincidenceChecker() might set it to False.
             if !opts.skip_global_coincidence_check {
                 // execute search for coincidence
-                let r = self.global_coincidence_checker(k, interval, other, other_interval, dist_tol, false, opts.handles)?;
+                let r = self.global_coincidence_checker(
+                    k,
+                    interval,
+                    other,
+                    other_interval,
+                    dist_tol,
+                    false,
+                    opts.handles,
+                )?;
                 needs_more_work = r.additional_work_needed;
                 sols.reset();
                 for s in &r.solutions {
@@ -690,7 +872,10 @@ impl Curve {
             // when solution starts at ivl1.min and stops short of ivl1.max
             if are_same(ivl1.min(), s0) && e0 < ivl1.max() {
                 // trim ivl1 to remove solution range (status ignored)
-                ignore_or_pass_on(ivl1.set_min_max(e0, ivl1.max()), k.fixes.query_statuses_pass_on)?;
+                ignore_or_pass_on(
+                    ivl1.set_min_max(e0, ivl1.max()),
+                    k.fixes.query_statuses_pass_on,
+                )?;
 
                 // for zero length regions - curve is entirely coincident - no more work
                 if ivl1.length().abs() < EFF_ZERO {
@@ -702,7 +887,10 @@ impl Curve {
             // when solution ends at ivl1.max and starts after ivl1.min
             if are_same(ivl1.max(), e0) && ivl1.min() < s0 {
                 // trim ivl1 to remove solution range (status ignored)
-                ignore_or_pass_on(ivl1.set_min_max(ivl1.min(), s0), k.fixes.query_statuses_pass_on)?;
+                ignore_or_pass_on(
+                    ivl1.set_min_max(ivl1.min(), s0),
+                    k.fixes.query_statuses_pass_on,
+                )?;
 
                 // for zero length regions - curve is entirely coincident - no more work
                 if ivl1.length().abs() < EFF_ZERO {
@@ -718,7 +906,10 @@ impl Curve {
             // when solution starts at ivl2.min and stops short of ivl2.max
             if are_same(ivl2.min(), ivl_tmp.min()) && ivl_tmp.max() < ivl2.max() {
                 // trim ivl2 to remove solution range (status ignored)
-                ignore_or_pass_on(ivl2.set_min_max(ivl_tmp.max(), ivl2.max()), k.fixes.query_statuses_pass_on)?;
+                ignore_or_pass_on(
+                    ivl2.set_min_max(ivl_tmp.max(), ivl2.max()),
+                    k.fixes.query_statuses_pass_on,
+                )?;
 
                 // for zero length regions - curve is entirely coincident - no more work
                 if ivl2.length().abs() < EFF_ZERO {
@@ -730,7 +921,10 @@ impl Curve {
             // when solution ends at ivl2.max and starts after ivl2.min
             if are_same(ivl2.max(), ivl_tmp.max()) && ivl2.min() < ivl_tmp.min() {
                 // trim (upstream: sIvl1) to remove solution range (status ignored)
-                ignore_or_pass_on(ivl1.set_min_max(ivl2.min(), ivl_tmp.min()), k.fixes.query_statuses_pass_on)?;
+                ignore_or_pass_on(
+                    ivl1.set_min_max(ivl2.min(), ivl_tmp.min()),
+                    k.fixes.query_statuses_pass_on,
+                )?;
 
                 // for zero length regions - curve is entirely coincident - no more work
                 if ivl2.length().abs() < EFF_ZERO {
@@ -752,13 +946,16 @@ impl Curve {
         // SM_EFF_ZERO: the global solver finds the actual intersections next.
         for ii in (1..=sols.len()).rev() {
             let sol = sol_at(&sols, ii - 1)?;
-            if sol.solution_type == SolutionType::SingleValue && sol.start.solution_value > EFF_ZERO {
+            if sol.solution_type == SolutionType::SingleValue && sol.start.solution_value > EFF_ZERO
+            {
                 sols.remove_at(ii - 1, 1);
             }
         }
 
         // construct global solver with the curve trees
-        let mut gs = CciGlobalSolver::new(tree1, tree2, ivl1, ivl2, false, ProjectionType::Parallel).with_curves(self, other, k);
+        let mut gs =
+            CciGlobalSolver::new(tree1, tree2, ivl1, ivl2, false, ProjectionType::Parallel)
+                .with_curves(self, other, k);
 
         // traverse curve and surface sub-division trees
         gs.solve_it(
@@ -775,7 +972,15 @@ impl Curve {
         // Refine Range solutions.
         refine(k, &mut sols, &named)?;
         if k.fixes.curve_contacts_at_curve_ends {
-            move_contacts_to_curve_ends(k, self, interval, other, other_interval, dist_tol, &mut sols)?;
+            move_contacts_to_curve_ends(
+                k,
+                self,
+                interval,
+                other,
+                other_interval,
+                dist_tol,
+                &mut sols,
+            )?;
         }
 
         // Now sort through the intersections looking for cases to combine, split, or
@@ -785,7 +990,9 @@ impl Curve {
         if self_intersect {
             // Remove all self intersections from beginning of list
             while let Some(curr) = sols.get(0) {
-                if curr.start.parameters[0] > curr.start.parameters[1] || (curr.start.parameters[0] - curr.start.parameters[1]).abs() < EFF_ZERO {
+                if curr.start.parameters[0] > curr.start.parameters[1]
+                    || (curr.start.parameters[0] - curr.start.parameters[1]).abs() < EFF_ZERO
+                {
                     sols.remove_at(0, 1);
                 } else {
                     break;
@@ -798,7 +1005,10 @@ impl Curve {
         // and a last point index.
         let mut last_interval_index: usize;
         let mut last_point_index: usize;
-        if sols.get(0).is_some_and(|s| s.solution_type == SolutionType::RangeOfValues) {
+        if sols
+            .get(0)
+            .is_some_and(|s| s.solution_type == SolutionType::RangeOfValues)
+        {
             last_interval_index = 0;
             last_point_index = NO_INDEX;
         } else {
@@ -819,16 +1029,29 @@ impl Curve {
             let curr_is_range = curr.solution_type == SolutionType::RangeOfValues;
 
             // get index of last solution of same type as curr
-            let last_index = if curr_is_range { last_interval_index } else { last_point_index };
+            let last_index = if curr_is_range {
+                last_interval_index
+            } else {
+                last_point_index
+            };
 
             // get last solution
-            let last_slot = if last_index == NO_INDEX { 0 } else { last_index };
+            let last_slot = if last_index == NO_INDEX {
+                0
+            } else {
+                last_index
+            };
             let mut last = sol_at(&sols, last_slot)?;
-            let last_end = if last.solution_type == SolutionType::RangeOfValues { last.end } else { last.start };
+            let last_end = if last.solution_type == SolutionType::RangeOfValues {
+                last.end
+            } else {
+                last.start
+            };
 
             // For self intersection we have duplicates; eliminate those.
             if self_intersect
-                && (curr.start.parameters[0] > curr.start.parameters[1] || (curr.start.parameters[0] - curr.start.parameters[1]).abs() < EFF_ZERO)
+                && (curr.start.parameters[0] > curr.start.parameters[1]
+                    || (curr.start.parameters[0] - curr.start.parameters[1]).abs() < EFF_ZERO)
             {
                 ii += 1;
                 continue;
@@ -915,7 +1138,13 @@ impl Curve {
         // solution very close may be an artifact of the local intersector; when the
         // gap steadily decreases from the bad solution to the tight one, delete the
         // bad one. [B298] (Assumes the solutions are sorted on the first parameter.)
-        Self::cull_spurious_points(k, &mut sols, &named, &this_whole_domain, &other_whole_domain)?;
+        Self::cull_spurious_points(
+            k,
+            &mut sols,
+            &named,
+            &this_whole_domain,
+            &other_whole_domain,
+        )?;
 
         // check each coincident interval solution: very short or diverging intervals
         // become point solutions.
@@ -958,13 +1187,17 @@ impl Curve {
         }
 
         // handle start/end closed OtherCurve case
-        if (le0 - cs0).abs() < EFF_ZERO_SQRT && (le1 - cs1).abs() * 10.0 > (other_interval.max() - other_interval.min()) {
+        if (le0 - cs0).abs() < EFF_ZERO_SQRT
+            && (le1 - cs1).abs() * 10.0 > (other_interval.max() - other_interval.min())
+        {
             // don't combine because OtherCurve is closed
             return Ok(false);
         }
 
         // handle start/end closed ThisCurve case
-        if (le1 - cs1).abs() < EFF_ZERO_SQRT && (le0 - cs0).abs() * 10.0 > (interval.max() - interval.min()) {
+        if (le1 - cs1).abs() < EFF_ZERO_SQRT
+            && (le0 - cs0).abs() * 10.0 > (interval.max() - interval.min())
+        {
             // don't combine because ThisCurve is closed
             return Ok(false);
         }
@@ -1032,7 +1265,11 @@ impl Curve {
         if curr.solution_type == SolutionType::RangeOfValues {
             // When SolutionIntervals overlap on both curves - combine solutions
             if le0 >= cs0 {
-                return Ok(is_between(cs1, last.start.parameters[1], last.end.parameters[1]));
+                return Ok(is_between(
+                    cs1,
+                    last.start.parameters[1],
+                    last.end.parameters[1],
+                ));
             }
 
             // arrive here when Solution Intervals are separated by an opening; see if
@@ -1049,7 +1286,15 @@ impl Curve {
             // Evaluate and Drop a Curve1 SolutionOpening MidPoint to Curve2
             let pt_on1 = self.evaluate_point(k, interval1.evaluate(0.45))?;
             let guess = interval2.evaluate(0.5);
-            let dropped = other.drop_point(k, &interval2, pt_on1, None, dist_tol, Some(guess), SolverOperation::Minimize)?;
+            let dropped = other.drop_point(
+                k,
+                &interval2,
+                pt_on1,
+                None,
+                dist_tol,
+                Some(guess),
+                SolverOperation::Minimize,
+            )?;
 
             // don't combine solutions when SolutionGap MidPoint does not drop
             if !dropped.success {
@@ -1071,7 +1316,15 @@ impl Curve {
             // (upstream evaluates the trimmed interval sIvl2)
             let pt_on2 = other.evaluate_point(k, ivl2.evaluate(0.38))?;
             let guess = interval1.evaluate(0.5);
-            let dropped = self.drop_point(k, &interval1, pt_on2, None, dist_tol, Some(guess), SolverOperation::Minimize)?;
+            let dropped = self.drop_point(
+                k,
+                &interval1,
+                pt_on2,
+                None,
+                dist_tol,
+                Some(guess),
+                SolverOperation::Minimize,
+            )?;
 
             // don't combine solutions when nearMidPoint fails to drop
             if !dropped.success {
@@ -1080,13 +1333,23 @@ impl Curve {
 
             // If SolutionOpening Interval is less than 1000th of curve intervals
             // assume the curves are coincident between solutions and combine
-            if interval1.length() < interval.length() / 1000.0 && interval2.length() < other_interval.length() / 1000.0 {
+            if interval1.length() < interval.length() / 1000.0
+                && interval2.length() < other_interval.length() / 1000.0
+            {
                 return Ok(true);
             }
 
             // look for curve/curve distance at any maxima point within the opening
             let max_degree = self.degree()?.max(other.degree()?);
-            let gap = self.curve_max_distance_between(k, &interval1, other, le1, cs1, max_degree as u64 + 3, Some(dist_tol))?;
+            let gap = self.curve_max_distance_between(
+                k,
+                &interval1,
+                other,
+                le1,
+                cs1,
+                max_degree as u64 + 3,
+                Some(dist_tol),
+            )?;
 
             // when curve/curve gap distance is less than tolerance at maxima
             if gap.distance < dist_tol {
@@ -1103,7 +1366,12 @@ impl Curve {
     /// removal when short (else marks the point when it is inside the range, or close
     /// to an end and twice worse), then compresses the array, turning culled ranges
     /// with exact ends into point solutions.
-    fn cull_ranges_near_points<O: SolutionObject>(sols: &mut SolutionArray<O>, tree1: &Tree<O>, tree2: &Tree<O>, interval: &Extent1d) -> Result<()> {
+    fn cull_ranges_near_points<O: SolutionObject>(
+        sols: &mut SolutionArray<O>,
+        tree1: &Tree<O>,
+        tree2: &Tree<O>,
+        interval: &Extent1d,
+    ) -> Result<()> {
         let num_sols = sols.len();
         let mut cull = vec![false; num_sols];
         let mut compress = false;
@@ -1154,8 +1422,12 @@ impl Curve {
 
                 // check for overlap between Interval SolSpan and Point SubDivisionSpan
                 // (a disjoint intersection is Init())
-                let xsect1 = pt_ivl1.intersect(&inv_span1).unwrap_or_else(|_| Extent1d::new());
-                let xsect2 = pt_ivl2.intersect(&inv_span2).unwrap_or_else(|_| Extent1d::new());
+                let xsect1 = pt_ivl1
+                    .intersect(&inv_span1)
+                    .unwrap_or_else(|_| Extent1d::new());
+                let xsect2 = pt_ivl2
+                    .intersect(&inv_span2)
+                    .unwrap_or_else(|_| Extent1d::new());
 
                 if xsect1.is_init() || xsect2.is_init() {
                     continue;
@@ -1177,10 +1449,12 @@ impl Curve {
                     let pt_param1 = pt_sol.start.parameters[0];
                     let delete_point = if pt_param1 < inv_span1.min() {
                         let dist = inv_span1.min() - pt_param1;
-                        dist < close_param && pt_sol.start.solution_value > 2.0 * inv_start.solution_value
+                        dist < close_param
+                            && pt_sol.start.solution_value > 2.0 * inv_start.solution_value
                     } else if pt_param1 > inv_span1.max() {
                         let dist = pt_param1 - inv_span1.max();
-                        dist < close_param && pt_sol.start.solution_value > 2.0 * inv_end.solution_value
+                        dist < close_param
+                            && pt_sol.start.solution_value > 2.0 * inv_end.solution_value
                     } else {
                         // Point sol is inside the range sol: delete it.
                         true
@@ -1198,7 +1472,9 @@ impl Curve {
                 }
 
                 // quit searching when point solutions get past interval solutions
-                if pt_start.parameters[0] > inv_span1.max() || pt_start.parameters[1] > inv_span2.max() {
+                if pt_start.parameters[0] > inv_span1.max()
+                    || pt_start.parameters[1] > inv_span2.max()
+                {
                     break;
                 }
             }
@@ -1279,13 +1555,21 @@ impl Curve {
     /// (consecutive single-value solutions not across a seam of either curve), whose
     /// statuses the fork passes on (`SER`, tangency-labs/smlib 8311f8e); the check
     /// itself only warns upstream.
-    fn consistency_evaluations<O: SolutionObject>(&self, k: &Kernel, sols: &SolutionArray<O>, other: &Self) -> Result<()> {
-        let same_to_scaled_zero = |a: f64, b: f64, scale: f64| crate::geom::tol::in_tol(a - b, scale.scaled_zero());
+    fn consistency_evaluations<O: SolutionObject>(
+        &self,
+        k: &Kernel,
+        sols: &SolutionArray<O>,
+        other: &Self,
+    ) -> Result<()> {
+        let same_to_scaled_zero =
+            |a: f64, b: f64, scale: f64| crate::geom::tol::in_tol(a - b, scale.scaled_zero());
         for i1 in 1..sols.len() {
             let sol0 = sol_at(sols, i1 - 1)?;
             let sol1 = sol_at(sols, i1)?;
             // compare single value solutions
-            if sol0.solution_type != SolutionType::SingleValue || sol1.solution_type != SolutionType::SingleValue {
+            if sol0.solution_type != SolutionType::SingleValue
+                || sol1.solution_type != SolutionType::SingleValue
+            {
                 continue;
             }
             let this_ivl = self.natural_interval();
@@ -1296,7 +1580,11 @@ impl Curve {
                 && same_to_scaled_zero(sol1.start.param(0)?, this_ivl.max(), this_ivl.length())
                 && !are_same(this_ivl.min(), this_ivl.max()))
                 || (same_to_scaled_zero(sol0.start.param(1)?, other_ivl.min(), other_ivl.length())
-                    && same_to_scaled_zero(sol1.start.param(1)?, other_ivl.max(), other_ivl.length())
+                    && same_to_scaled_zero(
+                        sol1.start.param(1)?,
+                        other_ivl.max(),
+                        other_ivl.length(),
+                    )
                     && !are_same(other_ivl.min(), other_ivl.max()))
             {
                 continue;
@@ -1372,8 +1660,12 @@ impl Curve {
 
                 // Ok, one sol is much better than the other. Check the distances at
                 // both solutions and at the midpoint.
-                let curve_a = named.curve_of(sol_a.objects[0]).ok_or(SolidError::null_pointer(OP_GCI))?;
-                let curve_b = named.curve_of(sol_a.objects[1]).ok_or(SolidError::null_pointer(OP_GCI))?;
+                let curve_a = named
+                    .curve_of(sol_a.objects[0])
+                    .ok_or(SolidError::null_pointer(OP_GCI))?;
+                let curve_b = named
+                    .curve_of(sol_a.objects[1])
+                    .ok_or(SolidError::null_pointer(OP_GCI))?;
                 let pt_a = point_or_pass_on(k, curve_a, param_a1)?;
                 let pt_b = point_or_pass_on(k, curve_b, param_b1)?;
                 let dist1 = pt_a.distance(pt_b);
@@ -1470,7 +1762,11 @@ impl Curve {
             let scaled_ps_tol2 = 10000.0 * EFF_ZERO * (1.0 + other_interval.max_dimension());
 
             // keep nonZero intervals whose ends are exact intersections to ScaledZero
-            if dev_start < scaled_zero && dev_end < scaled_zero && ivl_length > scaled_ps_tol && o_ivl_length > scaled_ps_tol2 {
+            if dev_start < scaled_zero
+                && dev_end < scaled_zero
+                && ivl_length > scaled_ps_tol
+                && o_ivl_length > scaled_ps_tol2
+            {
                 continue;
             }
 
@@ -1487,8 +1783,11 @@ impl Curve {
                 // if GapVector is diverging over length of solution range change
                 // solution to a tangent point intersection (status ignored)
                 // (passed on with the opt-in fix, tangency-labs/smlib 8311f8e)
-                let (deg, point) = ignored_or_pass_on(self.classify_intersecting_range_solution(k, other, &curr), k.fixes.query_statuses_pass_on)?
-                    .unwrap_or((false, None));
+                let (deg, point) = ignored_or_pass_on(
+                    self.classify_intersecting_range_solution(k, other, &curr),
+                    k.fixes.query_statuses_pass_on,
+                )?
+                .unwrap_or((false, None));
                 is_degenerate = deg;
                 if let Some(p) = point {
                     curr.start.solution_value = p.solution_value;
@@ -1508,7 +1807,10 @@ impl Curve {
                 // When working with short solution intervals with good solutions on
                 // both ends load the one closest to a curve interval boundary, else
                 // load the solution with smallest deviation into start
-                if small_interval && curr.start.solution_value < EFF_ZERO && curr.end.solution_value < EFF_ZERO {
+                if small_interval
+                    && curr.start.solution_value < EFF_ZERO
+                    && curr.end.solution_value < EFF_ZERO
+                {
                     let del_start0 = curr.start.parameters[0] - interval.min();
                     let del_end0 = interval.max() - curr.end.parameters[0];
 
@@ -1526,7 +1828,10 @@ impl Curve {
                     // use the end Solution when it does not start on the 1st curve
                     // beg param and ends on the 1st curve end param or on the 2nd
                     // curve beg/end param
-                    let use_end_solution = !at_start_of_1st_curve && (at_end_of_1st_curve || other_1st_closest_to_start || other_1st_closest_to_end);
+                    let use_end_solution = !at_start_of_1st_curve
+                        && (at_end_of_1st_curve
+                            || other_1st_closest_to_start
+                            || other_1st_closest_to_end);
                     if use_end_solution {
                         curr.start = curr.end;
                     }
@@ -1580,7 +1885,11 @@ mod tests {
     }
 
     fn opts() -> CurveIntersectOptions<H> {
-        CurveIntersectOptions { handles: [Some(H(0)), Some(H(1))], analytic_handles: [Some(H(2)), Some(H(3))], ..CurveIntersectOptions::default() }
+        CurveIntersectOptions {
+            handles: [Some(H(0)), Some(H(1))],
+            analytic_handles: [Some(H(2)), Some(H(3))],
+            ..CurveIntersectOptions::default()
+        }
     }
 
     fn unit() -> Extent1d {
@@ -1647,9 +1956,27 @@ mod tests {
         let fresh_self = a.global_curve_intersect(&k, &unit(), &a, &unit(), 1e-6, &opts());
         let (mut slot_a, mut slot_b) = (None, None);
         for _ in 0..3 {
-            let cached = a.global_curve_intersect_cached(&k, &unit(), &b, &unit(), 1e-6, &opts(), &mut slot_a, &mut slot_b);
+            let cached = a.global_curve_intersect_cached(
+                &k,
+                &unit(),
+                &b,
+                &unit(),
+                1e-6,
+                &opts(),
+                &mut slot_a,
+                &mut slot_b,
+            );
             assert_eq!(format!("{cached:?}"), format!("{fresh:?}"));
-            let cached_self = a.global_curve_intersect_cached(&k, &unit(), &a, &unit(), 1e-6, &opts(), &mut slot_a, &mut None);
+            let cached_self = a.global_curve_intersect_cached(
+                &k,
+                &unit(),
+                &a,
+                &unit(),
+                1e-6,
+                &opts(),
+                &mut slot_a,
+                &mut None,
+            );
             assert_eq!(format!("{cached_self:?}"), format!("{fresh_self:?}"));
         }
         if fresh.is_ok() {
@@ -1674,8 +2001,16 @@ mod tests {
         let fresh = a.global_curve_intersect(&k, &unit(), &b, &unit(), 1e-6, &none);
         let (mut slot_a, mut slot_b) = (None, None);
         for _ in 0..3 {
-            let cached: Result<SolutionArray<H>> =
-                a.global_curve_intersect_unnamed_cached(&k, &unit(), &b, &unit(), 1e-6, false, &mut slot_a, &mut slot_b);
+            let cached: Result<SolutionArray<H>> = a.global_curve_intersect_unnamed_cached(
+                &k,
+                &unit(),
+                &b,
+                &unit(),
+                1e-6,
+                false,
+                &mut slot_a,
+                &mut slot_b,
+            );
             assert_eq!(format!("{cached:?}"), format!("{fresh:?}"));
         }
         if fresh.is_ok() {

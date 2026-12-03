@@ -251,7 +251,13 @@ fn form_of(k: &Kernel, s: &Surface) -> Result<BSplineSurface> {
 /// Whether two NURBS forms are the same numbers: degrees, knots, points and weights.
 fn same_form(a: &BSplineSurface, b: &BSplineSurface) -> bool {
     match (a.gw_nurb(), b.gw_nurb()) {
-        (Some(a), Some(b)) => a.p() == b.p() && a.q() == b.q() && a.u_knots() == b.u_knots() && a.v_knots() == b.v_knots() && a.rows().eq(b.rows()),
+        (Some(a), Some(b)) => {
+            a.p() == b.p()
+                && a.q() == b.q()
+                && a.u_knots() == b.u_knots()
+                && a.v_knots() == b.v_knots()
+                && a.rows().eq(b.rows())
+        }
         _ => false,
     }
 }
@@ -267,7 +273,9 @@ fn same_form(a: &BSplineSurface, b: &BSplineSurface) -> bool {
 /// (another parametrization, a piece).
 fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64> {
     let (a, b) = (a.gw_nurb()?, b.gw_nurb()?);
-    let grid = |s: &crate::nurbs::srf_basic::Surface| -> Vec<Vec<crate::nurbs::math::CPoint>> { s.rows().map(<[_]>::to_vec).collect() };
+    let grid = |s: &crate::nurbs::srf_basic::Surface| -> Vec<Vec<crate::nurbs::math::CPoint>> {
+        s.rows().map(<[_]>::to_vec).collect()
+    };
     let reversed = |k: &[f64]| -> Option<Vec<f64>> {
         let (lo, hi) = (*k.first()?, *k.last()?);
         Some(k.iter().rev().map(|x| lo + hi - x).collect())
@@ -278,10 +286,18 @@ fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64> {
         // b in a's (u, v): its rows, degrees and knots, swapped or not
         let (pts, p, q, uk, vk) = if swap {
             let cols = gb.first().map_or(0, Vec::len);
-            let t: Vec<Vec<_>> = (0..cols).map(|j| gb.iter().filter_map(|r| r.get(j).copied()).collect()).collect();
+            let t: Vec<Vec<_>> = (0..cols)
+                .map(|j| gb.iter().filter_map(|r| r.get(j).copied()).collect())
+                .collect();
             (t, b.q(), b.p(), b.v_knots().to_vec(), b.u_knots().to_vec())
         } else {
-            (gb.clone(), b.p(), b.q(), b.u_knots().to_vec(), b.v_knots().to_vec())
+            (
+                gb.clone(),
+                b.p(),
+                b.q(),
+                b.u_knots().to_vec(),
+                b.v_knots().to_vec(),
+            )
         };
         if p != a.p() || q != a.q() {
             continue;
@@ -317,7 +333,10 @@ fn net_distance(a: &BSplineSurface, b: &BSplineSurface) -> Option<f64> {
 /// patches' convex weights `l = B w / sum B w`, `S_a - S_b = sum l_a (P_a - P_b) +
 /// sum (l_a - l_b) (P_b - c)`, and `l_a = l_b (1 + d) / (1 + dbar)` (`|d|, |dbar| <= rho`)
 /// gives `sum |l_a - l_b| <= 2 rho / (1 - rho)`. `None` otherwise.
-fn control_distance(a: &[Vec<crate::nurbs::math::CPoint>], b: &[Vec<crate::nurbs::math::CPoint>]) -> Option<f64> {
+fn control_distance(
+    a: &[Vec<crate::nurbs::math::CPoint>],
+    b: &[Vec<crate::nurbs::math::CPoint>],
+) -> Option<f64> {
     use crate::nurbs::math::NOW;
     if a.len() != b.len() {
         return None;
@@ -430,16 +449,28 @@ impl SweptDefinition {
 
     fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
         // the label: the net is a torus, its NURBS form on it
-        let Some(AnalyticSupport::Torus { placement, major_radius, minor_radius }) = AnalyticSupport::of(net) else {
+        let Some(AnalyticSupport::Torus {
+            placement,
+            major_radius,
+            minor_radius,
+        }) = AnalyticSupport::of(net)
+        else {
             return Err(refuse("a swept turn's net is a torus"));
         };
-        let on_torus = AnalyticSupport::Torus { placement, major_radius, minor_radius }.implicit();
+        let on_torus = AnalyticSupport::Torus {
+            placement,
+            major_radius,
+            minor_radius,
+        }
+        .implicit();
         if !lies_on(&form_of(k, net)?, &on_torus)? {
             return Err(refuse("a swept turn's net is off its torus"));
         }
         // the torus is the definition's: the end section revolved about the side edge
         let Some((centre, major)) = self.torus() else {
-            return Err(refuse("a swept turn's balls are not one end section about the side edge"));
+            return Err(refuse(
+                "a swept turn's balls are not one end section about the side edge",
+            ));
         };
         let (tol, r) = (self.tol, self.radius);
         let sin = tol / r;
@@ -450,13 +481,17 @@ impl SweptDefinition {
             || (major_radius - major).abs() > tol
             || (minor_radius - r).abs() > tol
         {
-            return Err(refuse("a swept turn's net is not the torus of its end section about its side edge"));
+            return Err(refuse(
+                "a swept turn's net is not the torus of its end section about its side edge",
+            ));
         }
         // on its supports: the common face a plane square to the side edge, the balls on
         // it (the tube tangent to it)
         let planar = self.common.is_planar(k, tol)?;
         if !planar.is_planar || !parallel(planar.normal, self.axis, sin) {
-            return Err(refuse("a swept turn's common face is not a plane square to its side edge"));
+            return Err(refuse(
+                "a swept turn's common face is not a plane square to its side edge",
+            ));
         }
         for c in self.centres {
             if ((c - planar.point).dot(planar.normal).abs() - r).abs() > tol {
@@ -494,7 +529,15 @@ impl SetbackFill {
     ///
     /// `InvalidInput` for an order other than 1 or 2, a tolerance not finite and positive,
     /// faces and rounds of different counts or fewer than three; those of copying.
-    pub fn create(k: &Kernel, faces: &[Face], rounds: &[Round<'_>], order: usize, tol: f64, convex: bool, containment: f64) -> Result<Self> {
+    pub fn create(
+        k: &Kernel,
+        faces: &[Face],
+        rounds: &[Round<'_>],
+        order: usize,
+        tol: f64,
+        convex: bool,
+        containment: f64,
+    ) -> Result<Self> {
         if !(order == 1 || order == 2)
             || !(tol.is_finite() && tol > 0.0)
             || faces.len() != rounds.len()
@@ -508,9 +551,23 @@ impl SetbackFill {
         }
         let rounds = rounds
             .iter()
-            .map(|r| Ok(SetbackRound { surface: bare(k, r.surface)?, along: r.along, end: r.end, corner_above: r.corner_above }))
+            .map(|r| {
+                Ok(SetbackRound {
+                    surface: bare(k, r.surface)?,
+                    along: r.along,
+                    end: r.end,
+                    corner_above: r.corner_above,
+                })
+            })
             .collect::<Result<_>>()?;
-        Ok(Self { faces: faces.to_vec(), rounds, order, tol, convex, containment })
+        Ok(Self {
+            faces: faces.to_vec(),
+            rounds,
+            order,
+            tol,
+            convex,
+            containment,
+        })
     }
 
     /// The fill the definition gives: the rule run on it ([`fill_hole`]), and its
@@ -521,8 +578,16 @@ impl SetbackFill {
     /// The rule's refusal; `InvalidInput` for a fill that stands past a face farther than
     /// the tolerance; those of the rule's evaluations.
     pub fn refill(&self, k: &Kernel) -> Result<Fill> {
-        let rounds: Vec<Round<'_>> =
-            self.rounds.iter().map(|r| Round { surface: &r.surface, along: r.along, end: r.end, corner_above: r.corner_above }).collect();
+        let rounds: Vec<Round<'_>> = self
+            .rounds
+            .iter()
+            .map(|r| Round {
+                surface: &r.surface,
+                along: r.along,
+                end: r.end,
+                corner_above: r.corner_above,
+            })
+            .collect();
         let fill = fill_hole(k, &self.faces, &rounds, self.order, self.tol).map_err(|r| r.error)?;
         if containment(k, &fill, &self.faces, self.convex, self.tol)? > self.tol {
             return Err(refuse("a setback's fill stands past a face it meets"));
@@ -533,7 +598,12 @@ impl SetbackFill {
     /// Whether `fill` is this definition's patches, number for number.
     #[must_use]
     pub fn is_fill(&self, fill: &Fill, patches: &[BSplineSurface]) -> bool {
-        fill.patches.len() == patches.len() && fill.patches.iter().zip(patches).all(|(a, b)| same_form(a, b))
+        fill.patches.len() == patches.len()
+            && fill
+                .patches
+                .iter()
+                .zip(patches)
+                .all(|(a, b)| same_form(a, b))
     }
 }
 
@@ -542,7 +612,10 @@ impl SetbackDefinition {
     /// patch ([`net_distance`]: 0 where it is the patch), held to the fill's tolerance.
     fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
         let fill = self.fill.refill(k)?;
-        let patch = fill.patches.get(self.patch).ok_or_else(|| refuse("a setback's patch is not one of its fill's"))?;
+        let patch = fill
+            .patches
+            .get(self.patch)
+            .ok_or_else(|| refuse("a setback's patch is not one of its fill's"))?;
         match net_distance(patch, &form_of(k, net)?) {
             Some(d) if d <= self.fill.tol => Ok(d),
             _ => Err(refuse("a setback's patch is not its fill's")),
@@ -558,7 +631,11 @@ impl MixedDefinition {
     /// Those of the rule.
     pub fn patch(&self) -> Result<BSplineSurface> {
         let [c0, c1, d0, d1] = &*self.sides;
-        let mut srf = if self.bilinear { algebra::coons_bilinear(c0, c1, d0, d1)? } else { algebra::coons(c0, c1, d0, d1)? };
+        let mut srf = if self.bilinear {
+            algebra::coons_bilinear(c0, c1, d0, d1)?
+        } else {
+            algebra::coons(c0, c1, d0, d1)?
+        };
         if self.transposed {
             srf = algebra::srf_transpose(&srf)?;
         }
@@ -566,7 +643,9 @@ impl MixedDefinition {
     }
 
     fn side(&self, i: usize) -> Result<&Side> {
-        self.sides.get(i).ok_or_else(|| refuse("a mixed face has four sides"))
+        self.sides
+            .get(i)
+            .ok_or_else(|| refuse("a mixed face has four sides"))
     }
 
     fn recertify(&self, k: &Kernel, net: &Surface) -> Result<f64> {
@@ -577,11 +656,15 @@ impl MixedDefinition {
             _ => return Err(refuse("a mixed face's net is not its rule's patch")),
         };
         // the trimline ends on its blend
-        let blend = self.blends.get(self.blend).ok_or_else(|| refuse("a mixed face's trimline is on one of its blends"))?;
+        let blend = self
+            .blends
+            .get(self.blend)
+            .ok_or_else(|| refuse("a mixed face's trimline is on one of its blends"))?;
         let trim = self.side(self.trim_side)?;
         for t in [0.0, 1.0] {
             let uv = algebra::eval(&self.trim_uv, t)?;
-            let on = blend.evaluate_point(k, crate::math::Point2::new(uv[0] / uv[3], uv[1] / uv[3]))?;
+            let on =
+                blend.evaluate_point(k, crate::math::Point2::new(uv[0] / uv[3], uv[1] / uv[3]))?;
             if on.distance(algebra::project(algebra::eval(&trim.c, t)?)) > tol {
                 return Err(refuse("a mixed face's trimline is off its blend"));
             }
@@ -645,7 +728,10 @@ impl CornerDefinition {
         tol: f64,
     ) -> Result<Self> {
         if blend > 1 || trim_side > 3 || conic_side > 3 || !(tol.is_finite() && tol > 0.0) {
-            return Err(SolidError::invalid_input(OP_CREATE, "a mixed face has four sides on two blends and a positive tolerance"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a mixed face has four sides on two blends and a positive tolerance",
+            ));
         }
         let [b1, b2] = blends;
         Ok(Self::Mixed(MixedDefinition {
@@ -672,9 +758,16 @@ impl CornerDefinition {
     pub fn ball(centre: Point3, radius: f64, boundary: Vec<BSplineCurve>) -> Result<Self> {
         let finite = centre.x.is_finite() && centre.y.is_finite() && centre.z.is_finite();
         if !(finite && radius.is_finite() && radius > 0.0) || boundary.is_empty() {
-            return Err(SolidError::invalid_input(OP_CREATE, "a ball's sphere has a finite centre and a positive radius, and its patch is bounded"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a ball's sphere has a finite centre and a positive radius, and its patch is bounded",
+            ));
         }
-        Ok(Self::Ball(BallDefinition { centre, radius, boundary }))
+        Ok(Self::Ball(BallDefinition {
+            centre,
+            radius,
+            boundary,
+        }))
     }
 
     /// A Swept turn's definition on a copy of its common face.
@@ -683,13 +776,31 @@ impl CornerDefinition {
     ///
     /// `InvalidInput` for a radius or tolerance not finite and positive, or an axis that is
     /// not a direction; those of copying the face.
-    pub fn swept(k: &Kernel, common: &Surface, axis_point: Point3, axis: Vec3, centres: [Point3; 2], radius: f64, tol: f64) -> Result<Self> {
+    pub fn swept(
+        k: &Kernel,
+        common: &Surface,
+        axis_point: Point3,
+        axis: Vec3,
+        centres: [Point3; 2],
+        radius: f64,
+        tol: f64,
+    ) -> Result<Self> {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         if !(positive(radius) && positive(tol)) {
-            return Err(SolidError::invalid_input(OP_CREATE, "a swept turn's radius and tolerance are finite and positive"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a swept turn's radius and tolerance are finite and positive",
+            ));
         }
         let axis = axis.unitize()?;
-        Ok(Self::Swept(SweptDefinition { common: bare(k, common)?, axis_point, axis, centres, radius, tol }))
+        Ok(Self::Swept(SweptDefinition {
+            common: bare(k, common)?,
+            axis_point,
+            axis,
+            centres,
+            radius,
+            tol,
+        }))
     }
 
     /// An End's definition on a copy of its support face's surface, bounded by `boundary`.
@@ -699,9 +810,15 @@ impl CornerDefinition {
     /// `InvalidInput` for an empty boundary; those of copying the surface.
     pub fn end(k: &Kernel, support: &Surface, boundary: Vec<BSplineCurve>) -> Result<Self> {
         if boundary.is_empty() {
-            return Err(SolidError::invalid_input(OP_CREATE, "an end's patch is bounded"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "an end's patch is bounded",
+            ));
         }
-        Ok(Self::End(EndDefinition { support: bare(k, support)?, boundary }))
+        Ok(Self::End(EndDefinition {
+            support: bare(k, support)?,
+            boundary,
+        }))
     }
 
     /// Patch `patch` of the Setback fill `fill`.
@@ -711,7 +828,10 @@ impl CornerDefinition {
     /// `InvalidInput` for a patch past the fill's 2 n.
     pub fn setback(fill: Arc<SetbackFill>, patch: usize) -> Result<Self> {
         if patch >= 2 * fill.rounds.len() {
-            return Err(SolidError::invalid_input(OP_CREATE, "a setback's fill has two patches per round"));
+            return Err(SolidError::invalid_input(
+                OP_CREATE,
+                "a setback's fill has two patches per round",
+            ));
         }
         Ok(Self::Setback(SetbackDefinition { fill, patch }))
     }
@@ -840,12 +960,21 @@ impl CornerDefinition {
     ///
     /// `InvalidInput` for a scale that is not uniform and positive (a corner's construction
     /// is not kept under it); those of the surfaces' and curves' transforms.
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let mut factor = 1.0;
         if let Some(sc) = scale {
             #[allow(clippy::neg_cmp_op_on_partial_ord)] // refuses NaN too
             if !are_same(sc.x, sc.y) || !are_same(sc.x, sc.z) || !(sc.x > EFF_ZERO) {
-                return Err(SolidError::invalid_input(OP_TRANSFORM, "a corner's face moves rigidly or by a uniform scale"));
+                return Err(SolidError::invalid_input(
+                    OP_TRANSFORM,
+                    "a corner's face moves rigidly or by a uniform scale",
+                ));
             }
             factor = sc.x;
         }
@@ -860,7 +989,8 @@ impl CornerDefinition {
                 }
             }
             Self::Swept(d) => {
-                d.common.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+                d.common
+                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
                 d.axis_point = point(d.axis_point);
                 d.axis = rotate_n_move.transform_vector(d.axis).unitize()?;
                 for c in &mut d.centres {
@@ -870,7 +1000,8 @@ impl CornerDefinition {
                 d.tol *= factor;
             }
             Self::End(d) => {
-                d.support.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+                d.support
+                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
                 for c in &mut d.boundary {
                     c.transform(rotate_n_move, scale)?;
                 }
@@ -888,7 +1019,8 @@ impl CornerDefinition {
                     }
                 }
                 for r in &mut fill.rounds {
-                    r.surface.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+                    r.surface
+                        .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
                 }
                 fill.tol *= factor;
                 fill.containment *= factor;
@@ -896,12 +1028,16 @@ impl CornerDefinition {
             Self::Mixed(d) => {
                 // (its ribbons' scalars are not kept under a scale)
                 if scale.is_some() {
-                    return Err(SolidError::invalid_input(OP_TRANSFORM, "a mixed corner's face moves rigidly"));
+                    return Err(SolidError::invalid_input(
+                        OP_TRANSFORM,
+                        "a mixed corner's face moves rigidly",
+                    ));
                 }
                 for b in &mut d.blends {
                     b.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
                 }
-                d.common.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+                d.common
+                    .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
                 d.transform(rotate_n_move);
             }
         }

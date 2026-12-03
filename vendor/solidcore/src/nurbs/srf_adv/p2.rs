@@ -48,12 +48,23 @@ pub struct NormalDerivs {
 ///
 /// [`NlibCode::Numerical`] when `1 / |S_u x S_v|` is out of range (degenerate
 /// point); the errors of [`Surface::derivs`].
-pub fn eval_pt_normal_deriv(sur: &Surface, u: f64, v: f64, ufl: Side, vfl: Side) -> Result<NormalDerivs> {
+pub fn eval_pt_normal_deriv(
+    sur: &Surface,
+    u: f64,
+    v: f64,
+    ufl: Side,
+    vfl: Side,
+) -> Result<NormalDerivs> {
     const OP: &str = OP_NDER;
 
     // Get surface derivatives.
     let sd = sur.derivs(u, v, ufl, vfl, true, 3, 3)?;
-    let d = |k: usize, l: usize| -> Result<Vec3> { sd.get(k).and_then(|row| row.get(l)).copied().ok_or_else(|| oob(OP)) };
+    let d = |k: usize, l: usize| -> Result<Vec3> {
+        sd.get(k)
+            .and_then(|row| row.get(l))
+            .copied()
+            .ok_or_else(|| oob(OP))
+    };
 
     // Derivatives of the cross product S_u x S_v.
     let s = d(1, 0)?.cross(d(0, 1)?);
@@ -116,7 +127,13 @@ pub fn eval_pt_normal_deriv(sur: &Surface, u: f64, v: f64, ufl: Side, vfl: Side)
     let fac_c = 2.0 * sv * sv - sm * svv;
     let nvv = ((svv_v * ss - sv_v * fac_b) + s * fac_c) * mlt;
 
-    Ok(NormalDerivs { nu, nv, nuu, nuv, nvv })
+    Ok(NormalDerivs {
+        nu,
+        nv,
+        nuu,
+        nuv,
+        nvv,
+    })
 }
 
 #[cfg(test)]
@@ -126,8 +143,21 @@ mod tests {
 
     #[test]
     fn normal_derivs_of_a_plane_vanish() {
-        let net = (0..=1).map(|i| (0..=1).map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW)).collect()).collect();
-        let s = Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let net = (0..=1)
+            .map(|i| {
+                (0..=1)
+                    .map(|j| CPoint::new(f64::from(i), f64::from(j), 0.0, NOW))
+                    .collect()
+            })
+            .collect();
+        let s = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let nd = eval_pt_normal_deriv(&s, 0.3, 0.6, Side::Left, Side::Left).unwrap();
         for v in [nd.nu, nd.nv, nd.nuu, nd.nuv, nd.nvv] {
             assert_eq!(v.length(), 0.0);
@@ -136,9 +166,28 @@ mod tests {
 
     #[test]
     fn degenerate_normal_is_an_error() {
-        let net = (0..=1).map(|_| (0..=1).map(|j| CPoint::new(0.0, f64::from(j), 0.0, NOW)).collect()).collect();
-        let s = Surface::new(net, 1, 1, vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+        let net = (0..=1)
+            .map(|_| {
+                (0..=1)
+                    .map(|j| CPoint::new(0.0, f64::from(j), 0.0, NOW))
+                    .collect()
+            })
+            .collect();
+        let s = Surface::new(
+            net,
+            1,
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
         let e = eval_pt_normal_deriv(&s, 0.3, 0.6, Side::Left, Side::Left);
-        assert!(matches!(e, Err(SolidError::Nlib { code: NlibCode::Numerical, .. })));
+        assert!(matches!(
+            e,
+            Err(SolidError::Nlib {
+                code: NlibCode::Numerical,
+                ..
+            })
+        ));
     }
 }

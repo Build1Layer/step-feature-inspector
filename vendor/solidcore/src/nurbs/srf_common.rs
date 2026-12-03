@@ -54,7 +54,9 @@ fn invalid(operation: &'static str, reason: &'static str) -> SolidError {
 }
 
 fn get<T: Copy>(v: &[T], i: usize, op: &'static str) -> Result<T> {
-    v.get(i).copied().ok_or_else(|| invalid(op, "index outside the curve arrays"))
+    v.get(i)
+        .copied()
+        .ok_or_else(|| invalid(op, "index outside the curve arrays"))
 }
 
 /// Knots `0, 0, 1, 1` of a linear direction.
@@ -81,8 +83,12 @@ fn two_row_net(a: Vec<CPoint>, b: Vec<CPoint>, linear_in_u: bool) -> Vec<Vec<CPo
 /// None in practice (the net and knots are never empty).
 pub fn corner_pts(p00: Vec3, p10: Vec3, p01: Vec3, p11: Vec3) -> Result<Surface> {
     // Compute control points.
-    let net = vec![vec![CPoint::from_point(p00), CPoint::from_point(p01)], vec![CPoint::from_point(p10), CPoint::from_point(p11)]];
-    Surface::new(net, 1, 1, linear_knots(), linear_knots()).map_err(|_| invalid(OP_CORNER, "bad net"))
+    let net = vec![
+        vec![CPoint::from_point(p00), CPoint::from_point(p01)],
+        vec![CPoint::from_point(p10), CPoint::from_point(p11)],
+    ];
+    Surface::new(net, 1, 1, linear_knots(), linear_knots())
+        .map_err(|_| invalid(OP_CORNER, "bad net"))
 }
 
 /// Generalized cylinder: `cur` extruded by distance `d` along the direction `w`
@@ -130,7 +136,11 @@ pub fn extrude_crv(cur: &mut Curve, w: Vec3, d: f64, dir: Direction) -> Result<S
     let knots = cur.knots().to_vec();
     let p = cur.degree();
     let net = two_row_net(base, top, linear_in_u);
-    let res = if linear_in_u { Surface::new(net, 1, p, linear_knots(), knots) } else { Surface::new(net, p, 1, knots, linear_knots()) };
+    let res = if linear_in_u {
+        Surface::new(net, 1, p, linear_knots(), knots)
+    } else {
+        Surface::new(net, p, 1, knots, linear_knots())
+    };
     res.map_err(|_| invalid(OP_EXTRUDE, "empty curve"))
 }
 
@@ -169,7 +179,16 @@ pub struct CylCone {
 /// [`Direction::UV`], [`NlibCode::Geometry`] when `x × y` cannot be normalised, and
 /// the errors of [`circ_arc`].
 pub fn cyl_cone(cc: &CylCone, ctp: ConicType, dir: Direction) -> Result<Surface> {
-    let CylCone { center: c, x, y, rb, rt, start, end, h } = *cc;
+    let CylCone {
+        center: c,
+        x,
+        y,
+        rb,
+        rt,
+        start,
+        end,
+        h,
+    } = *cc;
 
     // Get bottom and top circles.
     if rb <= MODEL_TOL && rt <= MODEL_TOL {
@@ -178,9 +197,24 @@ pub fn cyl_cone(cc: &CylCone, ctp: ConicType, dir: Direction) -> Result<Surface>
     let (z, _) = normalize(x.cross(y))?;
     let a = pt_along_vector(c, h, z);
 
-    let arc = |center: Vec3, r: f64| Arc { center, x, y, r, start, end };
-    let cur_b = if rb > MODEL_TOL { Some(circ_arc(&arc(c, rb), ctp)?) } else { None };
-    let cur_t = if rt > MODEL_TOL { Some(circ_arc(&arc(a, rt), ctp)?) } else { None };
+    let arc = |center: Vec3, r: f64| Arc {
+        center,
+        x,
+        y,
+        r,
+        start,
+        end,
+    };
+    let cur_b = if rb > MODEL_TOL {
+        Some(circ_arc(&arc(c, rb), ctp)?)
+    } else {
+        None
+    };
+    let cur_t = if rt > MODEL_TOL {
+        Some(circ_arc(&arc(a, rt), ctp)?)
+    } else {
+        None
+    };
 
     // Get local notations (the top circle's when there is one, as upstream).
     let Some(cur) = cur_t.as_ref().or(cur_b.as_ref()) else {
@@ -217,7 +251,11 @@ pub fn cyl_cone(cc: &CylCone, ctp: ConicType, dir: Direction) -> Result<Surface>
 
     // Extrude the circle as a u- or v-curve; get the knots.
     let net = two_row_net(bottom, top, !circle_in_u);
-    let res = if circle_in_u { Surface::new(net, p, 1, knots, linear_knots()) } else { Surface::new(net, 1, p, linear_knots(), knots) };
+    let res = if circle_in_u {
+        Surface::new(net, p, 1, knots, linear_knots())
+    } else {
+        Surface::new(net, 1, p, linear_knots(), knots)
+    };
     res.map_err(|_| invalid(OP_CYLCONE, "empty circle"))
 }
 
@@ -273,7 +311,11 @@ pub fn ruled_srf(cur_a: &mut Curve, cur_b: &mut Curve, dir: Direction) -> Result
 
     // Get the knots.
     let net = two_row_net(rows_a, rows_b, linear_in_u);
-    let res = if linear_in_u { Surface::new(net, 1, p, linear_knots(), knots) } else { Surface::new(net, p, 1, knots, linear_knots()) };
+    let res = if linear_in_u {
+        Surface::new(net, 1, p, linear_knots(), knots)
+    } else {
+        Surface::new(net, p, 1, knots, linear_knots())
+    };
     res.map_err(|_| invalid(OP_RULED, "empty curve"))
 }
 
@@ -333,7 +375,17 @@ pub fn revolved_srf(cur: &mut Curve, s: Vec3, t: Vec3, al: f64, ctp: ConicType) 
 
         allrzero = false;
         let y = t.cross(x);
-        let cur_a = circ_arc(&Arc { center: c, x, y, r: rad, start: 0.0, end: al }, ctp)?;
+        let cur_a = circ_arc(
+            &Arc {
+                center: c,
+                x,
+                y,
+                r: rad,
+                start: 0.0,
+                end: al,
+            },
+            ctp,
+        )?;
         let aw = cur_a.cpts();
         for (i, row) in net.iter_mut().enumerate() {
             row.push(get(aw, i, OP_REVOLVED)?.scale(wp));
@@ -358,12 +410,26 @@ mod tests {
     use crate::nurbs::math::{NOW, NOZ};
 
     fn line2d() -> Curve {
-        Curve::new(vec![CPoint::new(1.0, 0.0, NOZ, NOW), CPoint::new(2.0, 1.0, NOZ, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap()
+        Curve::new(
+            vec![
+                CPoint::new(1.0, 0.0, NOZ, NOW),
+                CPoint::new(2.0, 1.0, NOZ, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap()
     }
 
     #[test]
     fn corner_net_layout() {
-        let s = corner_pts(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, 12.0, 0.0), Vec3::new(10.0, 12.0, 0.0)).unwrap();
+        let s = corner_pts(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::new(0.0, 12.0, 0.0),
+            Vec3::new(10.0, 12.0, 0.0),
+        )
+        .unwrap();
         assert_eq!(s.cpt(1, 0).unwrap(), CPoint::new(10.0, 0.0, 0.0, NOW));
         assert_eq!(s.cpt(0, 1).unwrap(), CPoint::new(0.0, 12.0, 0.0, NOW));
         assert_eq!(s.u_knots(), &[0.0, 0.0, 1.0, 1.0]);
@@ -414,12 +480,39 @@ mod tests {
         assert_eq!(s.cpt(1, 1).unwrap().z, 0.0);
 
         let mut c = line2d();
-        let s = revolved_srf(&mut c, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 90.0, ConicType::Quadratic).unwrap();
+        let s = revolved_srf(
+            &mut c,
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            90.0,
+            ConicType::Quadratic,
+        )
+        .unwrap();
         assert!(c.is_rational() && c.is_3d());
         assert_eq!((s.n(), s.m(), s.p(), s.q()), (2, 1, 2, 1));
 
-        let mut on_axis = Curve::new(vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(0.0, 1.0, 0.0, NOW)], 1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-        let e = revolved_srf(&mut on_axis, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 90.0, ConicType::Quadratic);
-        assert!(matches!(e, Err(SolidError::Nlib { code: NlibCode::Call, .. })));
+        let mut on_axis = Curve::new(
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(0.0, 1.0, 0.0, NOW),
+            ],
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+        )
+        .unwrap();
+        let e = revolved_srf(
+            &mut on_axis,
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            90.0,
+            ConicType::Quadratic,
+        );
+        assert!(matches!(
+            e,
+            Err(SolidError::Nlib {
+                code: NlibCode::Call,
+                ..
+            })
+        ));
     }
 }

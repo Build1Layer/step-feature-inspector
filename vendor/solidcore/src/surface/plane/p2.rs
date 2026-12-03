@@ -77,7 +77,9 @@ use crate::geom::geom_utility::p2::{line_coplanar_ellipse_intersect, CoplanarEll
 use crate::geom::global_solver::{GlobalSolve, GlobalSolver, SolverOperation};
 use crate::geom::matrix::Matrix;
 use crate::geom::pseudo_box::PseudoBox;
-use crate::geom::solution_array::{ObjectKind, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    ObjectKind, SolutionArray, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::{are_same, is_zero, is_zero_to_tol, ZONE_TOL_3D};
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
@@ -90,7 +92,9 @@ use crate::nurbs::b_spline_surface::{BSplineSurface, BoundingBoxRequest};
 use crate::nurbs::knots::Side;
 use crate::surface::surf_of_revolution::SurfOfRevolution;
 use crate::surface::surface::p1::{evaluate_1st_derivatives, SurfaceIntersectContext};
-use crate::surface::surface::p2::{base_global_surface_intersect_into, SurfaceIntersection, TsectCurveType};
+use crate::surface::surface::p2::{
+    base_global_surface_intersect_into, SurfaceIntersection, TsectCurveType,
+};
 use crate::surface::surface::p7::base_evaluate_normal;
 use crate::surface::surface::{Surface, SurfaceKind};
 use crate::topology::database_io::{DatabaseReader, DatabaseWriter, FileType, InputStream};
@@ -136,7 +140,11 @@ impl PlaneOwner {
     ///
     /// Those of [`Surface::face`].
     pub(crate) fn of(surface: &Surface) -> Result<Self> {
-        Ok(if surface.face()?.is_some() { Self::Face(surface.owner_zone_tol_3d()) } else { Self::NoFace })
+        Ok(if surface.face()?.is_some() {
+            Self::Face(surface.owner_zone_tol_3d())
+        } else {
+            Self::NoFace
+        })
     }
 }
 
@@ -167,7 +175,10 @@ fn zone_tolerance(owner: PlaneOwner) -> Result<f64> {
         // Proof (unreachable): a B-rep face's surface carries the face tolerance
         // (Brep::sync_face_surface_tolerance invariant, see Surface::face_zone_tol_3d); 0
         // hits in the green difftest sweep.
-        PlaneOwner::Face(None) => Err(SolidError::unported("SmFace::GetTolerance", "topology.face_p2")),
+        PlaneOwner::Face(None) => Err(SolidError::unported(
+            "SmFace::GetTolerance",
+            "topology.face_p2",
+        )),
     }
 }
 
@@ -206,7 +217,12 @@ impl Plane {
     /// Those of [`BSplineSurface::transform`]; `SM_ERR` for a non-isotropic scale (the
     /// NURB is already transformed, as upstream) or when the transformed NURB is not
     /// recognised as a plane; those of [`Plane::is_nurb_surface_plane`].
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_notifying(k, rotate_n_move, scale, &mut |_| Ok(()))
     }
 
@@ -226,13 +242,15 @@ impl Plane {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         // apply m_pNurb (SmBSplineSurface::Transform makes a missing NURB)
         self.ensure_nurb();
-        self.base.transform_notifying(rotate_n_move, scale, notify)?;
+        self.base
+            .transform_notifying(rotate_n_move, scale, notify)?;
 
         // when scaling
         if let Some(s) = scale {
@@ -245,7 +263,10 @@ impl Plane {
         }
 
         // check transformed m_pNurb for planarity and gen transformed Plane parameters
-        let nurb = self.base.gw_nurb().ok_or(SolidError::null_pointer(OP_XFORM))?;
+        let nurb = self
+            .base
+            .gw_nurb()
+            .ok_or(SolidError::null_pointer(OP_XFORM))?;
         let bss = BSplineSurface::from_nurb(nurb.clone(), true);
         let mut plane = None;
         for tol_scale in [1.0, 10.0, 100.0, 1000.0] {
@@ -323,7 +344,12 @@ impl Plane {
                 db.go_to_next_line();
             }
             if let Some(s) = db.in_stream_mut() {
-                for c in [&mut anal_min.x, &mut anal_min.y, &mut anal_max.x, &mut anal_max.y] {
+                for c in [
+                    &mut anal_min.x,
+                    &mut anal_min.y,
+                    &mut anal_max.x,
+                    &mut anal_max.y,
+                ] {
                     if let Some(d) = s.extract_double() {
                         *c = d;
                     }
@@ -370,7 +396,12 @@ impl Plane {
         // read the parent object
         let base = BSplineSurface::read_from_db(db, version)?;
 
-        Ok(Self { base, position, anal_uv_domain, uv_scale })
+        Ok(Self {
+            base,
+            position,
+            anal_uv_domain,
+            uv_scale,
+        })
     }
 
     /// `WriteToDB`: writes the placement origin and axes, the analytic UV domain
@@ -423,7 +454,11 @@ impl Plane {
     /// Upstream's `SER` statuses (returned as a `TRUE` result without plane): a
     /// failing test-point evaluation, a degenerate Y axis; [`SolidError::Unported`]
     /// from the evaluations.
-    pub fn is_nurb_surface_plane(k: &Kernel, test: &BSplineSurface, tolerance_scale: f64) -> Result<Option<Self>> {
+    pub fn is_nurb_surface_plane(
+        k: &Kernel,
+        test: &BSplineSurface,
+        tolerance_scale: f64,
+    ) -> Result<Option<Self>> {
         // (HIGHER_ORDER_USE_ANALYTICS: no degree or control point limit)
 
         // surface locals
@@ -434,7 +469,13 @@ impl Plane {
 
         // get surface throughPoint, tangents, and normal at natural domain upper corner
         // (SE: a failed evaluation keeps the previous values)
-        if let Some((p, du, dv)) = ignored(evaluate_1st_derivatives(k, test, uv_domain.evaluate(1.0, 1.0), Side::Left, Side::Left))? {
+        if let Some((p, du, dv)) = ignored(evaluate_1st_derivatives(
+            k,
+            test,
+            uv_domain.evaluate(1.0, 1.0),
+            Side::Left,
+            Side::Left,
+        ))? {
             (origin, x_axis, y_axis) = (p, du, dv);
         }
         let mut normal_at_max = x_axis.cross(y_axis);
@@ -452,7 +493,13 @@ impl Plane {
         let tol_sq = tol * tol;
 
         // get surface throughPoint, tangents, and normal at natural domain lower corner
-        if let Some((p, du, dv)) = ignored(evaluate_1st_derivatives(k, test, uv_domain.evaluate(0.0, 0.0), Side::Left, Side::Left))? {
+        if let Some((p, du, dv)) = ignored(evaluate_1st_derivatives(
+            k,
+            test,
+            uv_domain.evaluate(0.0, 0.0),
+            Side::Left,
+            Side::Left,
+        ))? {
             (origin, x_axis, y_axis) = (p, du, dv);
         }
         let normal_at_origin = x_axis.cross(y_axis);
@@ -468,7 +515,13 @@ impl Plane {
         }
 
         // get normal near domain center (SE)
-        if let Some(n) = ignored(base_evaluate_normal(k, test, uv_domain.evaluate(0.45, 0.56), Side::Left, Side::Left))? {
+        if let Some(n) = ignored(base_evaluate_normal(
+            k,
+            test,
+            uv_domain.evaluate(0.45, 0.56),
+            Side::Left,
+            Side::Left,
+        ))? {
             normal_at_max = n;
         }
 
@@ -484,7 +537,9 @@ impl Plane {
 
         // Move the origin to correspond to the zero [u=0, v=0] parameter.
         // Keep this calculation before axis orthogonalization for upstream-default parity.
-        let mut new_origin = origin - uv_domain.min().x * x_axis * uv_scale.x - uv_domain.min().y * y_axis * uv_scale.y;
+        let mut new_origin = origin
+            - uv_domain.min().x * x_axis * uv_scale.x
+            - uv_domain.min().y * y_axis * uv_scale.y;
 
         // Force XAxis and YAxis to be nicely perpendicular
         if x_axis.dot(y_axis).abs() > EFF_ZERO {
@@ -495,7 +550,9 @@ impl Plane {
         // The opt-in upstream fix anchors the origin using the final axes, so a nonzero
         // domain minimum does not amplify the small Y-axis adjustment.
         if k.fixes.plane_recognition_origin_after_axes {
-            new_origin = origin - uv_domain.min().x * x_axis * uv_scale.x - uv_domain.min().y * y_axis * uv_scale.y;
+            new_origin = origin
+                - uv_domain.min().x * x_axis * uv_scale.x
+                - uv_domain.min().y * y_axis * uv_scale.y;
         }
 
         // construct temporary new plane (m_pNurb == NULL)
@@ -536,9 +593,21 @@ impl Plane {
     /// The axis aligned and pseudo boxes of the plane (`CalculateBoundingBox(domain,
     /// &box, &pbox)`, the inherited `SmBSplineSurface` override with its default
     /// zone-tolerance expansion).
-    pub(crate) fn bounding_boxes(&self, k: &Kernel, uv_domain: &Extent2d, owner: PlaneOwner) -> Result<(Extent3d, PseudoBox)> {
-        let req = BoundingBoxRequest { normal: true, pseudo: true, expand_by_zone_tol: false, ..BoundingBoxRequest::default() };
-        let b = self.base_with_nurb()?.calculate_bounding_box(k, uv_domain, &req)?;
+    pub(crate) fn bounding_boxes(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+        owner: PlaneOwner,
+    ) -> Result<(Extent3d, PseudoBox)> {
+        let req = BoundingBoxRequest {
+            normal: true,
+            pseudo: true,
+            expand_by_zone_tol: false,
+            ..BoundingBoxRequest::default()
+        };
+        let b = self
+            .base_with_nurb()?
+            .calculate_bounding_box(k, uv_domain, &req)?;
         let mut bbox = b.normal.ok_or(SolidError::null_pointer(OP_PP))?;
         let mut pbox = b.pseudo.ok_or(SolidError::null_pointer(OP_PP))?;
         // When asked, expand the normal and pseudo boxes by the zone tolerance
@@ -570,7 +639,14 @@ impl Plane {
         other_uv_domain: &Extent2d,
         approx_tol_3d: Option<f64>,
     ) -> Result<(bool, SurfaceIntersection)> {
-        self.intersect_with_plane_owned(k, uv_domain, other, other_uv_domain, approx_tol_3d, [PlaneOwner::NoFace, PlaneOwner::NoFace])
+        self.intersect_with_plane_owned(
+            k,
+            uv_domain,
+            other,
+            other_uv_domain,
+            approx_tol_3d,
+            [PlaneOwner::NoFace, PlaneOwner::NoFace],
+        )
     }
 
     /// [`Plane::intersect_with_plane`] with the planes' owners (for the zone
@@ -606,7 +682,9 @@ impl Plane {
         let normal_other = other.position.z_axis();
 
         // set tol proportional to midPoint size or as given
-        let tol = approx_tol_3d.unwrap_or_else(|| EFF_ZERO_SQRT * (1.0 + origin_this.max_dimension() + origin_other.max_dimension()));
+        let tol = approx_tol_3d.unwrap_or_else(|| {
+            EFF_ZERO_SQRT * (1.0 + origin_this.max_dimension() + origin_other.max_dimension())
+        });
 
         // intersection line direction = CrossProduct(PlaneNormal1, PlaneNormal2)
         let line_dir = normal_this.cross(normal_other);
@@ -664,14 +742,23 @@ impl Plane {
         }
 
         // build b of Ax=b matrix problem
-        let rhs = [normal_this.dot(origin_this), normal_other.dot(origin_other), line_dir.dot(origin_cross)];
+        let rhs = [
+            normal_this.dot(origin_this),
+            normal_other.dot(origin_other),
+            line_dir.dot(origin_cross),
+        ];
 
         // let sStartPt = solution x in Ax=b
         let sol = mat.solve_linear_system(&rhs)?;
         if sol.near_singular {
-            return Err(SolidError::Upstream { operation: OP_PP, code: SM_ERR_WARNING, entity: None });
+            return Err(SolidError::Upstream {
+                operation: OP_PP,
+                code: SM_ERR_WARNING,
+                entity: None,
+            });
         }
-        let [x0, x1, x2] = <[f64; 3]>::try_from(sol.x.as_slice()).map_err(|_| SolidError::invalid_input(OP_PP, "linear solution size"))?;
+        let [x0, x1, x2] = <[f64; 3]>::try_from(sol.x.as_slice())
+            .map_err(|_| SolidError::invalid_input(OP_PP, "linear solution size"))?;
         let start_pt = Point3::new(x0, x1, x2);
 
         // when both planes aren't bounded - output infinite line
@@ -714,7 +801,9 @@ impl Plane {
         }
 
         // no work - bounding boxes are disjoint
-        if (this_bounded && other_bounded) && (bbox1.are_disjoint(&bbox2, 0.0) || pbox1.are_disjoint(&pbox2, None)) {
+        if (this_bounded && other_bounded)
+            && (bbox1.are_disjoint(&bbox2, 0.0) || pbox1.are_disjoint(&pbox2, None))
+        {
             return Ok((false, out));
         }
 
@@ -760,7 +849,10 @@ impl Plane {
             seg_start,
             line_dir,
             &Extent1d::from_min_max(0.0, 1.0),
-            &BoundedLineOptions { scale: length_of_line, ..BoundedLineOptions::default() },
+            &BoundedLineOptions {
+                scale: length_of_line,
+                ..BoundedLineOptions::default()
+            },
         );
         out.curves_3d.push(Curve::from(line));
         out.surface1_uv_curves.push(None);
@@ -784,7 +876,13 @@ impl Plane {
     /// Those of the curve evaluations, copies and degenerate curves (statuses upstream
     /// ignores); [`SolidError::Unported`] from the intersection.
     #[allow(clippy::too_many_lines)] // one upstream function
-    pub fn trim_curve_to_plane_domain(&self, k: &Kernel, uv_domain: &Extent2d, curve: &Curve, tol_3d: f64) -> Result<Vec<Curve>> {
+    pub fn trim_curve_to_plane_domain(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+        curve: &Curve,
+        tol_3d: f64,
+    ) -> Result<Vec<Curve>> {
         // init output
         let mut curves_3d = Vec::new();
 
@@ -805,9 +903,22 @@ impl Plane {
         // boundary line segments - a PlaneSurface domain boundary is a line
         let line_ivl = Extent1d::from_min_max(0.0, 1.0);
         let boundary = |p: Point3, q: Point3| {
-            Line::bounded(p, q - p, &line_ivl, &BoundedLineOptions { scale: (q - p).length(), ..BoundedLineOptions::default() })
+            Line::bounded(
+                p,
+                q - p,
+                &line_ivl,
+                &BoundedLineOptions {
+                    scale: (q - p).length(),
+                    ..BoundedLineOptions::default()
+                },
+            )
         };
-        let lines = [boundary(p00, p10), boundary(p10, p11), boundary(p11, p01), boundary(p01, p00)];
+        let lines = [
+            boundary(p00, p10),
+            boundary(p10, p11),
+            boundary(p11, p01),
+            boundary(p01, p00),
+        ];
 
         // for every boundary line
         for (line_id, line) in (1u8..).zip(&lines) {
@@ -821,8 +932,14 @@ impl Plane {
                 tol_3d,
                 &CurveIntersectOptions {
                     skip_global_coincidence_check: false,
-                    handles: [Some(CurveHandle(0, ivl)), Some(CurveHandle(line_id, line.natural_interval()))],
-                    analytic_handles: [Some(CurveHandle(10, ivl)), Some(CurveHandle(10 + line_id, line.natural_interval()))],
+                    handles: [
+                        Some(CurveHandle(0, ivl)),
+                        Some(CurveHandle(line_id, line.natural_interval())),
+                    ],
+                    analytic_handles: [
+                        Some(CurveHandle(10, ivl)),
+                        Some(CurveHandle(10 + line_id, line.natural_interval())),
+                    ],
                 },
             ))?
             .unwrap_or_default();
@@ -834,7 +951,13 @@ impl Plane {
             for solution in t_solutions.as_slice() {
                 // Skip grazing solutions.  [Boolean Restructure]
                 if solution.solution_type == SolutionType::SingleValue
-                    && is_grazing_intersection(k, curve, solution.start.param(0)?, line, solution.start.param(1)?)?
+                    && is_grazing_intersection(
+                        k,
+                        curve,
+                        solution.start.param(0)?,
+                        line,
+                        solution.start.param(1)?,
+                    )?
                 {
                     continue;
                 }
@@ -864,7 +987,8 @@ impl Plane {
             let d0 = start_point.get(1).copied().unwrap_or(Vec3::UNDEF);
             let dist = p0.distance(end_point);
             let speed = d0.length();
-            if is_zero_to_tol(s_param - e_param, 10.0 * tol_3d / max2(1.0, speed)) && dist < tol_3d {
+            if is_zero_to_tol(s_param - e_param, 10.0 * tol_3d / max2(1.0, speed)) && dist < tol_3d
+            {
                 continue;
             }
 
@@ -903,7 +1027,14 @@ impl Plane {
             // drop curve interval midPoint to inside of trimmed plane (statuses ignored)
             let t = (s_param + e_param) / 2.0;
             let mid_point = curve.evaluate_point(k, t)?;
-            let mut t_solutions = self.drop_point_fast(uv_domain, SolverOperation::Normalize, mid_point, tol_3d, None, None::<CurveHandle>)?;
+            let mut t_solutions = self.drop_point_fast(
+                uv_domain,
+                SolverOperation::Normalize,
+                mid_point,
+                tol_3d,
+                None,
+                None::<CurveHandle>,
+            )?;
             if let Some(first) = t_solutions.get(0) {
                 // If the point is on the boundary of the domain, use a different curve
                 // point.  [B627]
@@ -912,7 +1043,14 @@ impl Plane {
                     let frac = 0.3579; // Make it not quite the midpoint.
                     let param = s_param * frac + e_param * (1.0 - frac);
                     let mid_point = curve.evaluate_point(k, param)?;
-                    t_solutions = self.drop_point_fast(uv_domain, SolverOperation::Normalize, mid_point, tol_3d, None, None::<CurveHandle>)?;
+                    t_solutions = self.drop_point_fast(
+                        uv_domain,
+                        SolverOperation::Normalize,
+                        mid_point,
+                        tol_3d,
+                        None,
+                        None::<CurveHandle>,
+                    )?;
                 }
             }
 
@@ -956,9 +1094,16 @@ impl Plane {
     /// # Errors
     ///
     /// [`SolidError::Unported`] only (a failing degenerate curve gives `None`).
-    pub fn make_new_plane_line(&self, uv_domain: &Extent2d, start_pt: Point3, end_pt: Point3, tol: f64) -> Result<(Option<Curve>, bool)> {
+    pub fn make_new_plane_line(
+        &self,
+        uv_domain: &Extent2d,
+        start_pt: Point3,
+        end_pt: Point3,
+        tol: f64,
+    ) -> Result<(Option<Curve>, bool)> {
         // trim line endPoints to plane UVDomain
-        let Some((t0, t1)) = self.trim_plane_line_to_plane_domain(uv_domain, start_pt, end_pt, tol) else {
+        let Some((t0, t1)) = self.trim_plane_line_to_plane_domain(uv_domain, start_pt, end_pt, tol)
+        else {
             // when no part of the line is on the plane
             return Ok((None, false));
         };
@@ -974,8 +1119,15 @@ impl Plane {
 
         // when line has a finite length (Unitize status ignored)
         let line_vec = (t1 - t0).unitize_or_z();
-        let line =
-            Line::bounded(t0, line_vec, &Extent1d::from_min_max(0.0, 1.0), &BoundedLineOptions { scale: line_dist, ..BoundedLineOptions::default() });
+        let line = Line::bounded(
+            t0,
+            line_vec,
+            &Extent1d::from_min_max(0.0, 1.0),
+            &BoundedLineOptions {
+                scale: line_dist,
+                ..BoundedLineOptions::default()
+            },
+        );
         Ok((Some(Curve::from(line)), true))
     }
 
@@ -1040,7 +1192,9 @@ impl Plane {
             // when center is on plane
             if radius_x < tol && radius_y < tol && uv_domain.contains_point(center_uv, 0.0) {
                 // create a degenerate curve to mark the point
-                crvs.push(Curve::from(BSplineCurve::create_degenerate_curve(3, center)?));
+                crvs.push(Curve::from(BSplineCurve::create_degenerate_curve(
+                    3, center,
+                )?));
                 return Ok(crvs);
             }
 
@@ -1050,7 +1204,8 @@ impl Plane {
             } else {
                 (center - radius_x * x_axis, center + radius_x * x_axis)
             };
-            let (crv, found) = self.make_new_plane_line(uv_domain, line_start_pt, line_end_pt, tol)?;
+            let (crv, found) =
+                self.make_new_plane_line(uv_domain, line_start_pt, line_end_pt, tol)?;
             if found {
                 // (upstream adds the curve even when it is NULL)
                 crvs.extend(crv);
@@ -1070,10 +1225,30 @@ impl Plane {
             // get Plane isoParamLine running in counter clockwise direction
             // set IsoCurveTangentUV = [dVecX dVecY]; IsoCurveBiNormInside = [-dVecY dVecX]
             let (plane_start_uv, plane_end_uv, vec_x, vec_y) = match ii {
-                0 => (Point2::new(min_x, min_y), Point2::new(max_x, min_y), 1.0, 0.0),
-                1 => (Point2::new(max_x, min_y), Point2::new(max_x, max_y), 0.0, 1.0),
-                2 => (Point2::new(max_x, max_y), Point2::new(min_x, max_y), -1.0, 0.0),
-                _ => (Point2::new(min_x, max_y), Point2::new(min_x, min_y), 0.0, -1.0),
+                0 => (
+                    Point2::new(min_x, min_y),
+                    Point2::new(max_x, min_y),
+                    1.0,
+                    0.0,
+                ),
+                1 => (
+                    Point2::new(max_x, min_y),
+                    Point2::new(max_x, max_y),
+                    0.0,
+                    1.0,
+                ),
+                2 => (
+                    Point2::new(max_x, max_y),
+                    Point2::new(min_x, max_y),
+                    -1.0,
+                    0.0,
+                ),
+                _ => (
+                    Point2::new(min_x, max_y),
+                    Point2::new(min_x, min_y),
+                    0.0,
+                    -1.0,
+                ),
             };
 
             // set isoLineVec
@@ -1086,7 +1261,13 @@ impl Plane {
             let mut params = ignored(line_coplanar_ellipse_intersect(
                 plane_start_pt,
                 plane_vec,
-                &CoplanarEllipse { center, x_axis, x_radius: radius_x, y_axis: circ_y_axis_for_plane_normal, y_radius: radius_y },
+                &CoplanarEllipse {
+                    center,
+                    x_axis,
+                    x_radius: radius_x,
+                    y_axis: circ_y_axis_for_plane_normal,
+                    y_radius: radius_y,
+                },
                 tol,
             ))?
             .unwrap_or_default();
@@ -1135,7 +1316,9 @@ impl Plane {
                     // curve inside when DotProduct(SurfaceBoundaryBinorm,CircleRadiusVec) > 0
                     // Binorm = [-dVecY, dVecX], CircleRadius = sCenterUV - sTangentUV.
                     let tangent_uv = self.project_point_to_uv_domain(tangent_pt);
-                    tangent_inside = (-vec_y * (center_uv.x - tangent_uv.x) + vec_x * (center_uv.y - tangent_uv.y)) > 0.0;
+                    tangent_inside = (-vec_y * (center_uv.x - tangent_uv.x)
+                        + vec_x * (center_uv.y - tangent_uv.y))
+                        > 0.0;
                 }
             } else {
                 // save the points inside the line extent
@@ -1147,8 +1330,12 @@ impl Plane {
                     trim_points.push(pt);
                     // entering when dot(BiNormInside,EllipseTangent) > 0.0
                     //    Tan  = -Rx/Ry * Dot(P-C,Y) * x + Ry/Rx * Dot(P-C,X) * Y
-                    let tangent_vec = -radius_x / radius_y * (pt - center).dot(circ_y_axis_for_plane_normal) * x_axis
-                        + radius_y / radius_x * (pt - center).dot(x_axis) * circ_y_axis_for_plane_normal;
+                    let tangent_vec = -radius_x / radius_y
+                        * (pt - center).dot(circ_y_axis_for_plane_normal)
+                        * x_axis
+                        + radius_y / radius_x
+                            * (pt - center).dot(x_axis)
+                            * circ_y_axis_for_plane_normal;
                     trim_entering.push(bi_norm_in.dot(tangent_vec) > 0.0);
                     trim_side.push(ii);
                 }
@@ -1176,7 +1363,9 @@ impl Plane {
             // or the circle is outside the plane and there is a tangent point
             if tangent {
                 // mark the tangency with a degenerate curve
-                crvs.push(Curve::from(BSplineCurve::create_degenerate_curve(3, tangent_pt)?));
+                crvs.push(Curve::from(BSplineCurve::create_degenerate_curve(
+                    3, tangent_pt,
+                )?));
                 return Ok(crvs);
             }
 
@@ -1199,7 +1388,11 @@ impl Plane {
             }
 
             // circle arc 3d start/end points
-            let next = if opposite { ((ii + count) - 1) % count } else { (ii + 1) % count };
+            let next = if opposite {
+                ((ii + count) - 1) % count
+            } else {
+                (ii + 1) % count
+            };
             let point1 = trim_points.get(ii).copied().unwrap_or(Vec3::UNDEF);
             let point2 = trim_points.get(next).copied().unwrap_or(Vec3::UNDEF);
             let dist = point2.distance(point1);
@@ -1217,8 +1410,12 @@ impl Plane {
             let exit_ang_rad = (radius_x / radius_y * dy).atan2(dx);
 
             // ellipse start/stop angles deg with periodicity
-            let enter_ang_deg = anal_ivl.contains_periodic_value(enter_ang_rad * 180.0 / PI, 360.0, -1.0).periodic_value;
-            let exit_ang_deg = anal_ivl.contains_periodic_value(exit_ang_rad * 180.0 / PI, 360.0, -1.0).periodic_value;
+            let enter_ang_deg = anal_ivl
+                .contains_periodic_value(enter_ang_rad * 180.0 / PI, 360.0, -1.0)
+                .periodic_value;
+            let exit_ang_deg = anal_ivl
+                .contains_periodic_value(exit_ang_rad * 180.0 / PI, 360.0, -1.0)
+                .periodic_value;
 
             // when circNorm is opposite to plane Norm Start/End will be reversed
             let tol_enter_deg = if enter_ang_deg > exit_ang_deg + EFF_ZERO {
@@ -1231,7 +1428,8 @@ impl Plane {
             let arc_ivl = Extent1d::from_min_max(tol_enter_deg, exit_ang_deg);
 
             // trim arc to input circle domain (status ignored)
-            let trim_ivls = ignored(anal_ivl.intersect_periodic(&arc_ivl, 360.0, true))?.unwrap_or_default();
+            let trim_ivls =
+                ignored(anal_ivl.intersect_periodic(&arc_ivl, 360.0, true))?.unwrap_or_default();
 
             // for every trimmed arc interval
             for trim_ivl in trim_ivls {
@@ -1242,7 +1440,8 @@ impl Plane {
                     let cos_u = (trim_ivl.min() * PI / 180.0).cos();
                     let sin_u = (trim_ivl.min() * PI / 180.0).sin();
                     let point = center + cos_u * radius_x * x_axis + sin_u * radius_y * y_axis;
-                    let Some(crv) = ignored(BSplineCurve::create_degenerate_curve(3, point))? else {
+                    let Some(crv) = ignored(BSplineCurve::create_degenerate_curve(3, point))?
+                    else {
                         return Ok(crvs);
                     };
                     crvs.push(Curve::from(crv));
@@ -1302,7 +1501,14 @@ pub(crate) fn global_surface_intersect_into<O: SolutionObject + Copy + PartialEq
         SurfaceKind::Plane(other_plane) => {
             // (whether each plane has a face: SmSurface::GetFace, and its tolerance)
             let owners = [PlaneOwner::of(this)?, PlaneOwner::of(other)?];
-            (need_nurb_intersection, *out) = plane.intersect_with_plane_owned(k, uv_domain, other_plane, other_uv_domain, approx_tol_3d, owners)?;
+            (need_nurb_intersection, *out) = plane.intersect_with_plane_owned(
+                k,
+                uv_domain,
+                other_plane,
+                other_uv_domain,
+                approx_tol_3d,
+                owners,
+            )?;
         }
         // cone/plane special case intersection (SmCone_TYPE and SmCylinder_TYPE):
         // SmCone::IntersectWithPlane, which hides the surface of revolution's; the
@@ -1343,14 +1549,29 @@ pub(crate) fn global_surface_intersect_into<O: SolutionObject + Copy + PartialEq
         // swapped
         SurfaceKind::Sphere(sphere) => {
             // the plane's boxes take its face's tolerance
-            let (need, mut x) = sphere.intersect_with_plane_owned(k, other_uv_domain, plane, PlaneOwner::of(this)?, uv_domain, approx_tol_3d)?;
+            let (need, mut x) = sphere.intersect_with_plane_owned(
+                k,
+                other_uv_domain,
+                plane,
+                PlaneOwner::of(this)?,
+                uv_domain,
+                approx_tol_3d,
+            )?;
             core::mem::swap(&mut x.surface1_uv_curves, &mut x.surface2_uv_curves);
             (need_nurb_intersection, *out) = (need, x);
         }
         // SurfOfExtrusion/plane special case intersection: the orders and the UV curves
         // are swapped
         SurfaceKind::SurfOfExtrusion(ext) => {
-            let mut x = ext.intersect_with_plane_on(k, other, other_uv_domain, plane, PlaneOwner::of(this)?, uv_domain, approx_tol_3d)?;
+            let mut x = ext.intersect_with_plane_on(
+                k,
+                other,
+                other_uv_domain,
+                plane,
+                PlaneOwner::of(this)?,
+                uv_domain,
+                approx_tol_3d,
+            )?;
             core::mem::swap(&mut x.surface1_uv_curves, &mut x.surface2_uv_curves);
             need_nurb_intersection = x.needs_more_intersections;
             *out = SurfaceIntersection::from(x);
@@ -1359,7 +1580,14 @@ pub(crate) fn global_surface_intersect_into<O: SolutionObject + Copy + PartialEq
         // surface of revolution (upstream has no SmTorus case: the default branch)
         SurfaceKind::Torus(torus) if k.fixes.plane_first_torus_section_exact => {
             // the plane's boxes take its face's tolerance
-            let need = torus.intersect_with_plane_owned_into(k, plane, PlaneOwner::of(this)?, uv_domain, approx_tol_3d, out);
+            let need = torus.intersect_with_plane_owned_into(
+                k,
+                plane,
+                PlaneOwner::of(this)?,
+                uv_domain,
+                approx_tol_3d,
+                out,
+            );
             core::mem::swap(&mut out.surface1_uv_curves, &mut out.surface2_uv_curves);
             need_nurb_intersection = need?;
         }
@@ -1375,7 +1603,18 @@ pub(crate) fn global_surface_intersect_into<O: SolutionObject + Copy + PartialEq
 
     // If we're here, then analytic intersection were not found - do general intersection
     if need_nurb_intersection {
-        base_global_surface_intersect_into(k, this, uv_domain, other, other_uv_domain, use_surface_edges, approx_tol_3d, ang_tol_rad, context, out)?;
+        base_global_surface_intersect_into(
+            k,
+            this,
+            uv_domain,
+            other,
+            other_uv_domain,
+            use_surface_edges,
+            approx_tol_3d,
+            ang_tol_rad,
+            context,
+            out,
+        )?;
     }
 
     // all done
@@ -1388,15 +1627,25 @@ mod tests {
 
     fn skewed_bilinear(domain: Extent2d, shear: f64) -> BSplineSurface {
         let dx = 40.0 * shear;
-        let mut surface =
-            BSplineSurface::create_bilinear_surface(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(dx, 40.0, 0.0), Vec3::new(2.0 + dx, 40.0, 0.0))
-                .unwrap();
+        let mut surface = BSplineSurface::create_bilinear_surface(
+            Vec3::ZERO,
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(dx, 40.0, 0.0),
+            Vec3::new(2.0 + dx, 40.0, 0.0),
+        )
+        .unwrap();
         surface.reparameterize(&domain).unwrap();
         surface
     }
 
     fn rect() -> Plane {
-        let mut p = Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-5.0, -3.0, 5.0, 3.0));
+        let mut p = Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-5.0, -3.0, 5.0, 3.0),
+        );
         p.make_nurb().unwrap();
         p
     }
@@ -1420,7 +1669,8 @@ mod tests {
         let r = p.transform(k, &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 1.0, 1.0)));
         assert!(r.is_err());
         let mut q = rect();
-        q.transform(k, &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 2.0, 2.0))).unwrap();
+        q.transform(k, &Axis2Placement::IDENTITY, Some(Vec3::new(2.0, 2.0, 2.0)))
+            .unwrap();
         let o = q.evaluate_point(Point2::new(5.0, 3.0));
         assert!((o - Vec3::new(10.0, 6.0, 0.0)).length() < 1e-12);
     }
@@ -1428,31 +1678,53 @@ mod tests {
     #[test]
     fn trim_with_domain_checks_containment() {
         let mut p = rect();
-        assert!(p.trim_with_domain(&Extent2d::from_bounds(-6.0, 0.0, 1.0, 1.0)).is_err());
-        p.trim_with_domain(&Extent2d::from_bounds(-1.0, 0.0, 1.0, 1.0)).unwrap();
-        assert_eq!(p.step_uv_domain(), Extent2d::from_bounds(-1.0, 0.0, 1.0, 1.0));
+        assert!(p
+            .trim_with_domain(&Extent2d::from_bounds(-6.0, 0.0, 1.0, 1.0))
+            .is_err());
+        p.trim_with_domain(&Extent2d::from_bounds(-1.0, 0.0, 1.0, 1.0))
+            .unwrap();
+        assert_eq!(
+            p.step_uv_domain(),
+            Extent2d::from_bounds(-1.0, 0.0, 1.0, 1.0)
+        );
     }
 
     #[test]
     fn recognises_bilinear_plane() {
         let k = &Kernel::default();
-        let s = BSplineSurface::create_bilinear_surface(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 3.0, 0.0))
-            .unwrap();
+        let s = BSplineSurface::create_bilinear_surface(
+            Vec3::ZERO,
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::new(2.0, 3.0, 0.0),
+        )
+        .unwrap();
         let p = Plane::is_nurb_surface_plane(k, &s, 1.0).unwrap().unwrap();
         assert!(p.base().gw_nurb().is_some());
-        let twisted =
-            BSplineSurface::create_bilinear_surface(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 3.0, 1.0))
-                .unwrap();
-        assert!(Plane::is_nurb_surface_plane(k, &twisted, 1.0).unwrap().is_none());
+        let twisted = BSplineSurface::create_bilinear_surface(
+            Vec3::ZERO,
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::new(2.0, 3.0, 1.0),
+        )
+        .unwrap();
+        assert!(Plane::is_nurb_surface_plane(k, &twisted, 1.0)
+            .unwrap()
+            .is_none());
         let mut fixed_kernel = Kernel::default();
         fixed_kernel.fixes.plane_recognition_origin_after_axes = true;
-        assert!(Plane::is_nurb_surface_plane(&fixed_kernel, &twisted, 1.0).unwrap().is_none());
+        assert!(Plane::is_nurb_surface_plane(&fixed_kernel, &twisted, 1.0)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
     fn plane_origin_after_axes_fix_is_opt_in_and_domain_local() {
         const SHEAR: f64 = 3.2e-8;
-        let domain_cases = [Extent2d::from_bounds(2.0, 4.0, 3.0, 5.0), Extent2d::from_bounds(2.0, -5.0, 3.0, -4.0)];
+        let domain_cases = [
+            Extent2d::from_bounds(2.0, 4.0, 3.0, 5.0),
+            Extent2d::from_bounds(2.0, -5.0, 3.0, -4.0),
+        ];
         assert!(!Kernel::default().fixes.plane_recognition_origin_after_axes);
 
         for domain in domain_cases {
@@ -1463,7 +1735,9 @@ mod tests {
             let expected_lower = surface.evaluate_point(lower_uv).unwrap();
 
             let default_kernel = Kernel::default();
-            let default_plane = Plane::is_nurb_surface_plane(&default_kernel, &surface, 1.0).unwrap().unwrap();
+            let default_plane = Plane::is_nurb_surface_plane(&default_kernel, &surface, 1.0)
+                .unwrap()
+                .unwrap();
             let default_lower_error = default_plane.evaluate_point(lower_uv) - expected_lower;
             let expected_shift = -domain.min().y * 40.0 * SHEAR;
             assert!((default_lower_error.x - expected_shift).abs() < 1.0e-12);
@@ -1475,12 +1749,22 @@ mod tests {
 
             let mut fixed_kernel = Kernel::default();
             fixed_kernel.fixes.plane_recognition_origin_after_axes = true;
-            let fixed_plane = Plane::is_nurb_surface_plane(&fixed_kernel, &surface, 1.0).unwrap().unwrap();
+            let fixed_plane = Plane::is_nurb_surface_plane(&fixed_kernel, &surface, 1.0)
+                .unwrap()
+                .unwrap();
             assert_eq!(fixed_plane.natural_uv_domain(), domain);
             assert_eq!(fixed_plane.step_uv_domain(), domain);
             assert_eq!(fixed_plane.uv_scale(), default_plane.uv_scale());
-            assert!(fixed_plane.evaluate_point(lower_uv).distance(expected_lower) < 1.0e-10);
-            assert!(fixed_plane.position().x_axis().is_perpendicular_to(fixed_plane.position().y_axis(), 1.0e-10));
+            assert!(
+                fixed_plane
+                    .evaluate_point(lower_uv)
+                    .distance(expected_lower)
+                    < 1.0e-10
+            );
+            assert!(fixed_plane
+                .position()
+                .x_axis()
+                .is_perpendicular_to(fixed_plane.position().y_axis(), 1.0e-10));
             assert!((fixed_plane.position().x_axis().length() - 1.0).abs() < 1.0e-12);
             assert!((fixed_plane.position().y_axis().length() - 1.0).abs() < 1.0e-12);
 
@@ -1493,10 +1777,14 @@ mod tests {
         // With a zero minimum, recomputing the origin with the final axis is identical.
         let zero_domain = Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0);
         let surface = skewed_bilinear(zero_domain, SHEAR);
-        let baseline = Plane::is_nurb_surface_plane(&Kernel::default(), &surface, 1.0).unwrap().unwrap();
+        let baseline = Plane::is_nurb_surface_plane(&Kernel::default(), &surface, 1.0)
+            .unwrap()
+            .unwrap();
         let mut fixed_kernel = Kernel::default();
         fixed_kernel.fixes.plane_recognition_origin_after_axes = true;
-        let fixed = Plane::is_nurb_surface_plane(&fixed_kernel, &surface, 1.0).unwrap().unwrap();
+        let fixed = Plane::is_nurb_surface_plane(&fixed_kernel, &surface, 1.0)
+            .unwrap()
+            .unwrap();
         assert_eq!(baseline.position(), fixed.position());
         assert_eq!(baseline.uv_scale(), fixed.uv_scale());
         assert_eq!(baseline.step_uv_domain(), fixed.step_uv_domain());
@@ -1508,8 +1796,12 @@ mod tests {
         // An already orthogonal frame is also unaffected by enabling the correction.
         let orthogonal_domain = Extent2d::from_bounds(2.0, 4.0, 3.0, 5.0);
         let orthogonal = skewed_bilinear(orthogonal_domain, 0.0);
-        let baseline = Plane::is_nurb_surface_plane(&Kernel::default(), &orthogonal, 1.0).unwrap().unwrap();
-        let fixed = Plane::is_nurb_surface_plane(&fixed_kernel, &orthogonal, 1.0).unwrap().unwrap();
+        let baseline = Plane::is_nurb_surface_plane(&Kernel::default(), &orthogonal, 1.0)
+            .unwrap()
+            .unwrap();
+        let fixed = Plane::is_nurb_surface_plane(&fixed_kernel, &orthogonal, 1.0)
+            .unwrap()
+            .unwrap();
         assert_eq!(baseline.position(), fixed.position());
         assert_eq!(baseline.uv_scale(), fixed.uv_scale());
         assert_eq!(baseline.step_uv_domain(), fixed.step_uv_domain());
@@ -1532,13 +1824,23 @@ mod tests {
         assert!(x.surface1_uv_curves.iter().all(Option::is_none));
 
         // bounded crossing
-        let mut c = Plane::new(Vec3::new(1.0, 0.0, 0.0), Vec3::Y, Vec3::Z, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(-4.0, -2.0, 4.0, 2.0));
+        let mut c = Plane::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::Y,
+            Vec3::Z,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(-4.0, -2.0, 4.0, 2.0),
+        );
         c.make_nurb().unwrap();
-        let (_, x) = rect().intersect_with_plane(k, &dom(), &c, &c.step_uv_domain(), None).unwrap();
+        let (_, x) = rect()
+            .intersect_with_plane(k, &dom(), &c, &c.step_uv_domain(), None)
+            .unwrap();
         assert_eq!(x.curves_3d.len(), 1);
 
         // coincident planes need the general intersector, parallel ones give nothing
-        let (more, x) = rect().intersect_with_plane(k, &dom(), &rect(), &dom(), None).unwrap();
+        let (more, x) = rect()
+            .intersect_with_plane(k, &dom(), &rect(), &dom(), None)
+            .unwrap();
         assert!(more && x.curves_3d.is_empty());
         let r = rect();
         let (more, _) = r.intersect_with_plane(k, &dom(), &r, &dom(), None).unwrap();
@@ -1549,28 +1851,90 @@ mod tests {
     fn trims_curves_lines_and_ellipses() {
         let k = Kernel::default();
         let p = rect();
-        let seg = Curve::from(Line::create_line_segment(3, Vec3::new(-10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), None).unwrap());
-        let cs = p.trim_curve_to_plane_domain(&k, &dom(), &seg, 1e-6).unwrap();
+        let seg = Curve::from(
+            Line::create_line_segment(
+                3,
+                Vec3::new(-10.0, 0.0, 0.0),
+                Vec3::new(10.0, 0.0, 0.0),
+                None,
+            )
+            .unwrap(),
+        );
+        let cs = p
+            .trim_curve_to_plane_domain(&k, &dom(), &seg, 1e-6)
+            .unwrap();
         assert_eq!(cs.len(), 1);
 
-        let (c, found) = p.make_new_plane_line(&dom(), Vec3::new(-10.0, 1.0, 0.0), Vec3::new(10.0, 1.0, 0.0), 1e-6).unwrap();
+        let (c, found) = p
+            .make_new_plane_line(
+                &dom(),
+                Vec3::new(-10.0, 1.0, 0.0),
+                Vec3::new(10.0, 1.0, 0.0),
+                1e-6,
+            )
+            .unwrap();
         assert!(found && c.is_some());
-        let (c, found) = p.make_new_plane_line(&dom(), Vec3::new(6.0, 1.0, 0.0), Vec3::new(8.0, 1.0, 0.0), 1e-6).unwrap();
+        let (c, found) = p
+            .make_new_plane_line(
+                &dom(),
+                Vec3::new(6.0, 1.0, 0.0),
+                Vec3::new(8.0, 1.0, 0.0),
+                1e-6,
+            )
+            .unwrap();
         assert!(!found && c.is_none());
 
         let full = Extent1d::from_min_max(0.0, 360.0);
-        let inside = p.make_new_plane_ellipse(&k, &dom(), Vec3::ZERO, 2.0, 1.0, Vec3::X, Vec3::Y, &full, 1e-6).unwrap();
+        let inside = p
+            .make_new_plane_ellipse(
+                &k,
+                &dom(),
+                Vec3::ZERO,
+                2.0,
+                1.0,
+                Vec3::X,
+                Vec3::Y,
+                &full,
+                1e-6,
+            )
+            .unwrap();
         assert_eq!(inside.len(), 1);
-        let crossing = p.make_new_plane_ellipse(&k, &dom(), Vec3::new(4.0, 0.0, 0.0), 2.0, 2.0, Vec3::X, Vec3::Y, &full, 1e-6).unwrap();
+        let crossing = p
+            .make_new_plane_ellipse(
+                &k,
+                &dom(),
+                Vec3::new(4.0, 0.0, 0.0),
+                2.0,
+                2.0,
+                Vec3::X,
+                Vec3::Y,
+                &full,
+                1e-6,
+            )
+            .unwrap();
         assert!(!crossing.is_empty());
-        let point = p.make_new_plane_ellipse(&k, &dom(), Vec3::ZERO, 0.0, 0.0, Vec3::X, Vec3::Y, &full, 1e-6).unwrap();
+        let point = p
+            .make_new_plane_ellipse(
+                &k,
+                &dom(),
+                Vec3::ZERO,
+                0.0,
+                0.0,
+                Vec3::X,
+                Vec3::Y,
+                &full,
+                1e-6,
+            )
+            .unwrap();
         assert_eq!(point.len(), 1);
     }
 
     #[test]
     fn reads_binary_plane() {
         let mut bytes = Vec::new();
-        for x in [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -5.0, -3.0, 5.0, 3.0, 1.0, 1.0] {
+        for x in [
+            0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -5.0, -3.0, 5.0, 3.0, 1.0, 1.0,
+        ] {
             bytes.extend_from_slice(&f64::to_ne_bytes(x));
         }
         for n in [1_i64, 1] {
@@ -1579,7 +1943,10 @@ mod tests {
         for p in [1_i16, 1, 0] {
             bytes.extend_from_slice(&p.to_ne_bytes());
         }
-        for x in [-5.0, -3.0, 0.0, -5.0, 3.0, 0.0, 5.0, -3.0, 0.0, 5.0, 3.0, 0.0, -5.0, -5.0, 5.0, 5.0, -3.0, -3.0, 3.0, 3.0] {
+        for x in [
+            -5.0, -3.0, 0.0, -5.0, 3.0, 0.0, 5.0, -3.0, 0.0, 5.0, 3.0, 0.0, -5.0, -5.0, 5.0, 5.0,
+            -3.0, -3.0, 3.0, 3.0,
+        ] {
             bytes.extend_from_slice(&f64::to_ne_bytes(x));
         }
         let mut db = DatabaseReader::new();

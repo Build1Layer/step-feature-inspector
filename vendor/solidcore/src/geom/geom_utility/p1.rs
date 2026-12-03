@@ -162,7 +162,11 @@ pub struct ClosestPoints {
 
 impl ClosestPoints {
     fn set(&mut self, slot: usize, dist: f64, param1: f64, param2: f64) {
-        if let (Some(a), Some(b), Some(d)) = (self.params1.get_mut(slot), self.params2.get_mut(slot), self.distances.get_mut(slot)) {
+        if let (Some(a), Some(b), Some(d)) = (
+            self.params1.get_mut(slot),
+            self.params2.get_mut(slot),
+            self.distances.get_mut(slot),
+        ) {
             *a = param1;
             *b = param2;
             *d = dist;
@@ -179,7 +183,11 @@ impl ClosestPoints {
             self.count = 1;
             return;
         }
-        let last = self.distances.get(self.count - 1).copied().unwrap_or(f64::NAN);
+        let last = self
+            .distances
+            .get(self.count - 1)
+            .copied()
+            .unwrap_or(f64::NAN);
         if dist > last + tolerance {
             return; // Too big of a distance skip it
         }
@@ -250,7 +258,10 @@ pub fn triangle_area_squared(p0: Point3, p1: Point3, p2: Point3) -> f64 {
     let ax_bz = (p1.x - p0.x) * (p2.z - p0.z);
     let ay_bx = (p1.y - p0.y) * (p2.x - p0.x);
 
-    ((ay_bz - az_by) * (ay_bz - az_by) + (az_bx - ax_bz) * (az_bx - ax_bz) + (ax_by - ay_bx) * (ax_by - ay_bx)) / 4.0
+    ((ay_bz - az_by) * (ay_bz - az_by)
+        + (az_bx - ax_bz) * (az_bx - ax_bz)
+        + (ax_by - ay_bx) * (ax_by - ay_bx))
+        / 4.0
 }
 
 /// The apex of a triangle with the given base and leg lengths, as
@@ -260,7 +271,11 @@ pub fn triangle_area_squared(p0: Point3, p1: Point3, p2: Point3) -> f64 {
 /// Errors: `InvalidInput` when the base is zero, the legs are too short to reach
 /// (`left + right < base + SM_EFF_ZERO * (1 + base)`), or the foot of the apex is
 /// beyond the right leg.
-pub fn triangle_decomposition(base_length: f64, left_leg_length: f64, right_leg_length: f64) -> Result<(f64, f64)> {
+pub fn triangle_decomposition(
+    base_length: f64,
+    left_leg_length: f64,
+    right_leg_length: f64,
+) -> Result<(f64, f64)> {
     const OP: &str = "geom::geom_utility::p1::triangle_decomposition";
     if is_zero(base_length) {
         return Err(invalid(OP, "zero base length"));
@@ -270,7 +285,10 @@ pub fn triangle_decomposition(base_length: f64, left_leg_length: f64, right_leg_
         return Err(invalid(OP, "legs shorter than the base"));
     }
 
-    let q = (left_leg_length * left_leg_length - right_leg_length * right_leg_length - base_length * base_length) / (-2.0 * base_length);
+    let q = (left_leg_length * left_leg_length
+        - right_leg_length * right_leg_length
+        - base_length * base_length)
+        / (-2.0 * base_length);
 
     if q.abs() > right_leg_length {
         return Err(invalid(OP, "apex foot beyond the right leg"));
@@ -286,7 +304,12 @@ pub fn triangle_decomposition(base_length: f64, left_leg_length: f64, right_leg_
 /// `top_to_bottom` and `between_sides` apart (`smgu_ParallelogramCrossVectors`).
 ///
 /// Errors: `InvalidInput` when `base` or `side` has zero length.
-pub fn parallelogram_cross_vectors(base: Vec3, side: Vec3, distance_top_to_bottom: f64, distance_between_sides: f64) -> Result<(Vec3, Vec3)> {
+pub fn parallelogram_cross_vectors(
+    base: Vec3,
+    side: Vec3,
+    distance_top_to_bottom: f64,
+    distance_between_sides: f64,
+) -> Result<(Vec3, Vec3)> {
     let base = base.unitize()?;
     let side = side.unitize()?;
     let angle = base.angle_between(side)?;
@@ -323,7 +346,12 @@ pub fn line_point_distance(line_pnt: Point3, line_vec: Vec3, test_point: Point3)
 ///
 /// Errors: `SM_ERR` (1001) for a zero-length vector, parallel lines, or when a
 /// line/plane intersection fails.
-pub fn line_line_closest_point(line_pnt1: Point3, line_vec1: Vec3, line_pnt2: Point3, line_vec2: Vec3) -> Result<(f64, f64)> {
+pub fn line_line_closest_point(
+    line_pnt1: Point3,
+    line_vec1: Vec3,
+    line_pnt2: Point3,
+    line_vec2: Vec3,
+) -> Result<(f64, f64)> {
     const OP: &str = "geom::geom_utility::p1::line_line_closest_point";
     // err - zero length vectors
     if line_vec1.length_squared() < EFF_ZERO_SQ || line_vec2.length_squared() < EFF_ZERO_SQ {
@@ -343,8 +371,10 @@ pub fn line_line_closest_point(line_pnt1: Point3, line_vec1: Vec3, line_pnt2: Po
     let plane_v1 = cross.cross(line_vec1).unitize()?;
     let plane_v2 = cross.cross(line_vec2).unitize()?;
 
-    let t1 = line_plane_intersect(line_pnt1, line_vec1, line_pnt2, plane_v2).map_err(|_| SolidError::sm_err(OP))?;
-    let t2 = line_plane_intersect(line_pnt2, line_vec2, line_pnt1, plane_v1).map_err(|_| SolidError::sm_err(OP))?;
+    let t1 = line_plane_intersect(line_pnt1, line_vec1, line_pnt2, plane_v2)
+        .map_err(|_| SolidError::sm_err(OP))?;
+    let t2 = line_plane_intersect(line_pnt2, line_vec2, line_pnt1, plane_v1)
+        .map_err(|_| SolidError::sm_err(OP))?;
     Ok((t1, t2))
 }
 
@@ -353,7 +383,12 @@ pub fn line_line_closest_point(line_pnt1: Point3, line_vec1: Vec3, line_pnt2: Po
 ///
 /// Errors: `InvalidInput` for a zero-length vector; `SM_ERR` (1001) when the line is
 /// parallel to the plane.
-pub fn line_plane_intersect(line_pnt: Point3, line_vec: Vec3, plane_pnt: Point3, plane_norm: Vec3) -> Result<f64> {
+pub fn line_plane_intersect(
+    line_pnt: Point3,
+    line_vec: Vec3,
+    plane_pnt: Point3,
+    plane_norm: Vec3,
+) -> Result<f64> {
     const OP: &str = "geom::geom_utility::p1::line_plane_intersect";
     zero_vec_er(line_vec, OP)?;
     zero_vec_er(plane_norm, OP)?;
@@ -375,7 +410,13 @@ pub fn line_plane_intersect(line_pnt: Point3, line_vec: Vec3, plane_pnt: Point3,
 ///
 /// Errors: `InvalidInput` for a zero-length vector or parallel `su`, `sv`; `SM_ERR`
 /// (1001) when the line is parallel to the plane.
-pub fn line_plane_intersect_uv(line_pt: Point3, line_vec: Vec3, plane_pt: Point3, plane_su: Vec3, plane_sv: Vec3) -> Result<(f64, f64, f64)> {
+pub fn line_plane_intersect_uv(
+    line_pt: Point3,
+    line_vec: Vec3,
+    plane_pt: Point3,
+    plane_su: Vec3,
+    plane_sv: Vec3,
+) -> Result<(f64, f64, f64)> {
     const OP: &str = "geom::geom_utility::p1::line_plane_intersect_uv";
     zero_vec_er(line_vec, OP)?;
     zero_vec_er(plane_su, OP)?;
@@ -420,7 +461,11 @@ pub fn line_closest_point(line_pnt: Point3, line_vec: Vec3, test_point: Point3) 
 /// Distance from `test_point` to the segment `line_start`..`line_end` and the
 /// segment parameter in `[0, 1]` of the closest point (`smgu_SegmentPointDistance`).
 #[must_use]
-pub fn segment_point_distance(line_start: Point3, line_end: Point3, test_point: Point3) -> (f64, f64) {
+pub fn segment_point_distance(
+    line_start: Point3,
+    line_end: Point3,
+    test_point: Point3,
+) -> (f64, f64) {
     let line_vec = line_end - line_start;
 
     let mut param = line_closest_point(line_start, line_vec, test_point);
@@ -440,7 +485,11 @@ pub fn segment_point_distance(line_start: Point3, line_end: Point3, test_point: 
 /// The angle is `0` when the point projects inside the segment (the parameter is
 /// then not clamped), lies on the segment, or the angle cannot be computed.
 #[must_use]
-pub fn segment_point_angle_deg_to_perp(line_start: Point3, line_end: Point3, test_point: Point3) -> (f64, f64) {
+pub fn segment_point_angle_deg_to_perp(
+    line_start: Point3,
+    line_end: Point3,
+    test_point: Point3,
+) -> (f64, f64) {
     let line_vec = line_end - line_start;
     let param = line_closest_point(line_start, line_vec, test_point);
     let clip_ext = Extent1d::from_min_max(0.0, 1.0);
@@ -477,9 +526,14 @@ pub fn circle_center_from_3_points(a: Point2, b: Point2, c: Point2) -> Result<Po
     const OP: &str = "geom::geom_utility::p1::circle_center_from_3_points";
     let tol = EFF_ZERO_SQRT * (1.0 + a.max_dimension() + c.max_dimension());
     let tol2 = tol * tol;
-    let not_ok = || SolidError::Upstream { operation: OP, code: 0, entity: None };
+    let not_ok = || SolidError::Upstream {
+        operation: OP,
+        code: 0,
+        entity: None,
+    };
     // Do some checks for coincident points and colinear points
-    if a.distance_squared(b) < tol2 || b.distance_squared(c) < tol2 || a.distance_squared(c) < tol2 {
+    if a.distance_squared(b) < tol2 || b.distance_squared(c) < tol2 || a.distance_squared(c) < tol2
+    {
         return Err(not_ok());
     }
     let vec = Vec3::from(c - a);
@@ -532,7 +586,13 @@ pub struct Circle3Points {
 /// Errors: `SM_ERR` (1001) when `dimension` is not 2 or 3; the status of
 /// `SmMatrix::SolveLinearSystem` for collinear points (`SM_ERR_WARNING` (1023) for a
 /// near-singular system, which upstream also returns).
-pub fn circle_from_3_points(start: Point3, mid: Point3, end: Point3, dimension: u64, closed: bool) -> Result<Circle3Points> {
+pub fn circle_from_3_points(
+    start: Point3,
+    mid: Point3,
+    end: Point3,
+    dimension: u64,
+    closed: bool,
+) -> Result<Circle3Points> {
     const OP: &str = "geom::geom_utility::p1::circle_from_3_points";
     if !(2..=3).contains(&dimension) {
         return Err(SolidError::sm_err(OP));
@@ -557,15 +617,24 @@ pub fn circle_from_3_points(start: Point3, mid: Point3, end: Point3, dimension: 
     let p2 = (ep + sp) / 2.0;
     let n2 = n0.cross(n1);
 
-    let a = Matrix::from_row_major(3, 3, vec![n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z])?;
+    let a = Matrix::from_row_major(
+        3,
+        3,
+        vec![n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z],
+    )?;
     let b = [p0.dot(n0), p1.dot(n1), p2.dot(n2)];
 
     // solve for Center Point
     let sol = a.solve_linear_system(&b)?;
     if sol.near_singular {
-        return Err(SolidError::Upstream { operation: OP, code: SM_ERR_WARNING, entity: None });
+        return Err(SolidError::Upstream {
+            operation: OP,
+            code: SM_ERR_WARNING,
+            entity: None,
+        });
     }
-    let [x0, x1, x2] = <[f64; 3]>::try_from(sol.x.as_slice()).map_err(|_| invalid(OP, "linear solution size"))?;
+    let [x0, x1, x2] =
+        <[f64; 3]>::try_from(sol.x.as_slice()).map_err(|_| invalid(OP, "linear solution size"))?;
 
     let n2 = n2.unitize_or_z();
 
@@ -577,12 +646,22 @@ pub fn circle_from_3_points(start: Point3, mid: Point3, end: Point3, dimension: 
     let y_axis = y_axis.unitize_or_z();
 
     // get CCW angle from XAxis to (PE-CP) about sN2
-    let mut ccw_angle = if closed { 360.0 } else { n2.ccw_angle_between(x_axis, ep - center)? * (180.0 / PI) };
+    let mut ccw_angle = if closed {
+        360.0
+    } else {
+        n2.ccw_angle_between(x_axis, ep - center)? * (180.0 / PI)
+    };
     if ccw_angle < 0.0 {
         ccw_angle += 360.0;
     }
 
-    Ok(Circle3Points { center, x_axis, y_axis, domain: Extent1d::from_raw(0.0, ccw_angle), radius })
+    Ok(Circle3Points {
+        center,
+        x_axis,
+        y_axis,
+        domain: Extent1d::from_raw(0.0, ccw_angle),
+        radius,
+    })
 }
 
 /// The two silhouette points of a circle seen from an eye point (`perspective`) or
@@ -601,7 +680,14 @@ pub fn circle_find_silhouette_points(
     perspective: bool,
     eye_point_or_vector: Vec3,
 ) -> Result<Option<(Point3, Point3)>> {
-    circle_find_silhouette_points_opt_in(circle_center, circle_normal, circle_radius, perspective, eye_point_or_vector, false)
+    circle_find_silhouette_points_opt_in(
+        circle_center,
+        circle_normal,
+        circle_radius,
+        perspective,
+        eye_point_or_vector,
+        false,
+    )
 }
 
 /// [`circle_find_silhouette_points`] forwarding
@@ -650,7 +736,8 @@ pub fn circle_find_silhouette_points_opt_in(
             if !circle_radius.is_finite() || circle_radius < 0.0 {
                 return Ok(None);
             }
-            let proj_eye_point = point_project_to_plane(eye_point_or_vector, circle_center, circle_normal);
+            let proj_eye_point =
+                point_project_to_plane(eye_point_or_vector, circle_center, circle_normal);
             let toward_eye = proj_eye_point - circle_center;
             let length = toward_eye.length();
             if !length.is_finite() || length < circle_radius + EFF_ZERO {
@@ -666,10 +753,14 @@ pub fn circle_find_silhouette_points_opt_in(
             a2p.rotate_about_axis(-angle_rad, circle_normal);
             let to_p2 = a2p.transform_vector(toward_eye);
 
-            return Ok(Some((circle_center + to_p1 * circle_radius, circle_center + to_p2 * circle_radius)));
+            return Ok(Some((
+                circle_center + to_p1 * circle_radius,
+                circle_center + to_p2 * circle_radius,
+            )));
         }
 
-        let proj_eye_point = point_project_to_plane(eye_point_or_vector, circle_center, circle_normal);
+        let proj_eye_point =
+            point_project_to_plane(eye_point_or_vector, circle_center, circle_normal);
         let to_eye = circle_center - proj_eye_point;
         let length = to_eye.length();
         // If the point is inside of the radius than no silhouette
@@ -699,14 +790,22 @@ pub fn circle_find_silhouette_points_opt_in(
     }
     let orth_vector = orth_vector.unitize_or_z();
 
-    Ok(Some((circle_center + orth_vector * circle_radius, circle_center - orth_vector * circle_radius)))
+    Ok(Some((
+        circle_center + orth_vector * circle_radius,
+        circle_center - orth_vector * circle_radius,
+    )))
 }
 
 /// True when two cones (axis, half angle in radians) are perpendicularly disjoint:
 /// `|angle(axis1, axis2) - PI/2| > ang1 + ang2 + SM_EFF_ZERO_SQRT`
 /// (`smgu_ConesAreDisjointPerpen`).
 #[must_use]
-pub fn cones_are_disjoint_perpen(cone1_vec: Vec3, cone1_ang_rad: f64, cone2_vec: Vec3, cone2_ang_rad: f64) -> bool {
+pub fn cones_are_disjoint_perpen(
+    cone1_vec: Vec3,
+    cone1_ang_rad: f64,
+    cone2_vec: Vec3,
+    cone2_ang_rad: f64,
+) -> bool {
     let angle = cone1_vec.angle_between(cone2_vec).unwrap_or(0.0);
     // Use angle which is less than 90 degrees.
     let angle = (angle - PI / 2.0).abs();
@@ -734,7 +833,9 @@ pub fn line_coplanar_circle_intersect(
     // Unitize the line vector.
     let scale = line_vec.length();
     if scale < EFF_ZERO * circle_radius {
-        return Err(SolidError::sm_err("geom::geom_utility::p1::line_coplanar_circle_intersect"));
+        return Err(SolidError::sm_err(
+            "geom::geom_utility::p1::line_coplanar_circle_intersect",
+        ));
     }
     line_vec /= scale;
 
@@ -835,7 +936,11 @@ pub fn circle_coplanar_circle_intersect(
 
     // when centers are coincident
     if cc_dist < tolerance {
-        return Ok(if (circle1_radius - circle2_radius).abs() < tolerance { CircleCircle::Coincident } else { CircleCircle::None });
+        return Ok(if (circle1_radius - circle2_radius).abs() < tolerance {
+            CircleCircle::Coincident
+        } else {
+            CircleCircle::None
+        });
     }
 
     if cc_dist > circle1_radius + circle2_radius + tolerance
@@ -858,13 +963,22 @@ pub fn circle_coplanar_circle_intersect(
         let (pt1, pt2) = if cc_dist < circle1_radius + circle2_radius - scaled_zero {
             // Inside Cases
             if circle2_radius < circle1_radius {
-                (circle1_center + circle1_radius * vec, circle2_center_in + circle2_radius * vec)
+                (
+                    circle1_center + circle1_radius * vec,
+                    circle2_center_in + circle2_radius * vec,
+                )
             } else {
-                (circle1_center - circle1_radius * vec, circle2_center_in - circle2_radius * vec)
+                (
+                    circle1_center - circle1_radius * vec,
+                    circle2_center_in - circle2_radius * vec,
+                )
             }
         } else {
             // Outside Case
-            (circle1_center + circle1_radius * vec, circle2_center_in - circle2_radius * vec)
+            (
+                circle1_center + circle1_radius * vec,
+                circle2_center_in - circle2_radius * vec,
+            )
         };
 
         return Ok(CircleCircle::Tangent(0.5 * (pt1 + pt2)));
@@ -879,7 +993,10 @@ pub fn circle_coplanar_circle_intersect(
     // build Vec1
     let perp_vec = cc_vec.cross(circle_normals).unitize()?;
 
-    Ok(CircleCircle::Crossing(circle1_center + dist_along * cc_vec + height * perp_vec, circle1_center + dist_along * cc_vec - height * perp_vec))
+    Ok(CircleCircle::Crossing(
+        circle1_center + dist_along * cc_vec + height * perp_vec,
+        circle1_center + dist_along * cc_vec - height * perp_vec,
+    ))
 }
 
 /// Result of [`line_intersect_sphere`] (`rlNumberResults` and `adResults`), as line
@@ -902,7 +1019,13 @@ pub enum LineSphere {
 ///
 /// Errors: `InvalidInput` when `|line_vec| < SM_EFF_ZERO`; `SM_ERR` (1001) when the
 /// discriminant of a two-point case is below `SM_EFF_ZERO`.
-pub fn line_intersect_sphere(line_pnt: Vec3, line_vec: Vec3, sphere_center: Vec3, sphere_radius: f64, tolerance: f64) -> Result<LineSphere> {
+pub fn line_intersect_sphere(
+    line_pnt: Vec3,
+    line_vec: Vec3,
+    sphere_center: Vec3,
+    sphere_radius: f64,
+    tolerance: f64,
+) -> Result<LineSphere> {
     const OP: &str = "geom::geom_utility::p1::line_intersect_sphere";
     let length_v = line_vec.length();
 
@@ -936,7 +1059,11 @@ pub fn line_intersect_sphere(line_pnt: Vec3, line_vec: Vec3, sphere_center: Vec3
 
     // line distance lies from just about touching (SM_EFF_ZERO) to inside Sphere by dTol
     if b > sphere_radius - tolerance {
-        return Ok(LineSphere::Grazing((v - d) / length_v, v / length_v, (v + d) / length_v));
+        return Ok(LineSphere::Grazing(
+            (v - d) / length_v,
+            v / length_v,
+            (v + d) / length_v,
+        ));
     }
 
     Ok(LineSphere::Through((v - d) / length_v, (v + d) / length_v))
@@ -949,10 +1076,20 @@ pub fn line_intersect_sphere(line_pnt: Vec3, line_vec: Vec3, sphere_center: Vec3
 ///
 /// Errors: `InvalidInput` when a normal is not unit length (within `SM_EFF_ZERO`) or
 /// the normals are (nearly) dependent.
-pub fn intersect_three_planes(p1: Point3, v1: Vec3, p2: Point3, v2: Vec3, p3: Point3, v3: Vec3) -> Result<Point3> {
+pub fn intersect_three_planes(
+    p1: Point3,
+    v1: Vec3,
+    p2: Point3,
+    v2: Vec3,
+    p3: Point3,
+    v3: Vec3,
+) -> Result<Point3> {
     const OP: &str = "geom::geom_utility::p1::intersect_three_planes";
     // First make sure vectors are unitized
-    if (v1.dot(v1) - 1.0).abs() > EFF_ZERO || (v2.dot(v2) - 1.0).abs() > EFF_ZERO || (v3.dot(v3) - 1.0).abs() > EFF_ZERO {
+    if (v1.dot(v1) - 1.0).abs() > EFF_ZERO
+        || (v2.dot(v2) - 1.0).abs() > EFF_ZERO
+        || (v3.dot(v3) - 1.0).abs() > EFF_ZERO
+    {
         return Err(invalid(OP, "plane normal is not unit length"));
     }
 
@@ -963,7 +1100,8 @@ pub fn intersect_three_planes(p1: Point3, v1: Vec3, p2: Point3, v2: Vec3, p3: Po
         return Err(invalid(OP, "parallel planes"));
     }
 
-    let work = (p1.dot(v1) * v2.cross(v3)) + (p2.dot(v2) * v3.cross(v1)) + (p3.dot(v3) * v1.cross(v2));
+    let work =
+        (p1.dot(v1) * v2.cross(v3)) + (p2.dot(v2) * v3.cross(v1)) + (p3.dot(v3) * v1.cross(v2));
     Ok(work / det)
 }
 
@@ -987,9 +1125,15 @@ pub fn plane_drop_point(plane: &Axis2Placement, point: Point3) -> Point2 {
 ///
 /// Errors: `SM_ERR` (1001) when `|plane_norm|^2 - 1 > SM_EFF_ZERO` (a too-short normal
 /// is accepted, as upstream).
-pub fn plane_point_distance(plane_pnt: Point3, plane_norm: Vec3, test_point: Point3) -> Result<f64> {
+pub fn plane_point_distance(
+    plane_pnt: Point3,
+    plane_norm: Vec3,
+    test_point: Point3,
+) -> Result<f64> {
     if plane_norm.length_squared() - 1.0 > EFF_ZERO {
-        return Err(SolidError::sm_err("geom::geom_utility::p1::plane_point_distance"));
+        return Err(SolidError::sm_err(
+            "geom::geom_utility::p1::plane_point_distance",
+        ));
     }
 
     let proj_vec = test_point - plane_pnt;
@@ -1001,7 +1145,9 @@ pub fn plane_point_distance(plane_pnt: Point3, plane_norm: Vec3, test_point: Poi
 /// necessarily unit) normal `plane_norm` (`smgu_PointProjectToPlane`).
 #[must_use]
 pub fn point_project_to_plane(point: Point3, plane_pnt: Point3, plane_norm: Vec3) -> Point3 {
-    let k = ((point.x - plane_pnt.x) * plane_norm.x + (point.y - plane_pnt.y) * plane_norm.y + (point.z - plane_pnt.z) * plane_norm.z)
+    let k = ((point.x - plane_pnt.x) * plane_norm.x
+        + (point.y - plane_pnt.y) * plane_norm.y
+        + (point.z - plane_pnt.z) * plane_norm.z)
         / plane_norm.dot(plane_norm);
 
     point - k * plane_norm
@@ -1051,7 +1197,12 @@ pub fn transform_point_to_start_plane(
 
     // When Point is on the axis of revolution - no unique solutions
     if dist_to_z_axis < scaled_zero {
-        return Ok(StartPlanePoint { point, dist_to_z_axis, angles_deg: vec![sweep_ivl_deg.min(), sweep_ivl_deg.max()], inside: true });
+        return Ok(StartPlanePoint {
+            point,
+            dist_to_z_axis,
+            angles_deg: vec![sweep_ivl_deg.min(), sweep_ivl_deg.max()],
+            inside: true,
+        });
     }
 
     let x_axis = position.x_axis();
@@ -1085,11 +1236,14 @@ pub fn transform_point_to_start_plane(
     let bdry_tol_deg = rad_to_deg(dist_tol_3d / dist_to_z_axis);
 
     let angles_deg = if are_same_to_tol(sweep_ivl_deg.length(), 360.0, ang_tol_deg)
-        && sweep_ivl_deg.is_value_on_periodic_boundary(angle_deg, 360.0, bdry_tol_deg).0
+        && sweep_ivl_deg
+            .is_value_on_periodic_boundary(angle_deg, 360.0, bdry_tol_deg)
+            .0
     {
         if snap_to_seams {
             vec![sweep_ivl_deg.min(), sweep_ivl_deg.max()]
-        } else if (sweep_ivl_deg.min() - angle_deg).abs() < (sweep_ivl_deg.max() - angle_deg).abs() {
+        } else if (sweep_ivl_deg.min() - angle_deg).abs() < (sweep_ivl_deg.max() - angle_deg).abs()
+        {
             vec![angle_deg, sweep_ivl_deg.max()]
         } else {
             vec![sweep_ivl_deg.min(), angle_deg]
@@ -1102,13 +1256,23 @@ pub fn transform_point_to_start_plane(
     let dot_z = z_axis.dot(vec_to_pnt);
     let xy_proj = vector_project_to_plane(vec_to_pnt, z_axis);
     let x_size = xy_proj.length();
-    Ok(StartPlanePoint { point: center + z_axis * dot_z + x_axis * x_size, dist_to_z_axis, angles_deg, inside })
+    Ok(StartPlanePoint {
+        point: center + z_axis * dot_z + x_axis * x_size,
+        dist_to_z_axis,
+        angles_deg,
+        inside,
+    })
 }
 
 /// Perspective projection of `point` from `eye_point` onto the plane through
 /// `plane_point` with unit normal `plane_unit_norm` (`smgu_PointPerspectiveToPlane`).
 #[must_use]
-pub fn point_perspective_to_plane(point: Point3, plane_point: Point3, plane_unit_norm: Vec3, eye_point: Vec3) -> Point3 {
+pub fn point_perspective_to_plane(
+    point: Point3,
+    plane_point: Point3,
+    plane_unit_norm: Vec3,
+    eye_point: Vec3,
+) -> Point3 {
     point.perspective_project_point_to_plane(plane_point, plane_unit_norm, eye_point)
 }
 
@@ -1186,8 +1350,20 @@ pub fn best_fit_point_to_points(points: &[Point3], tol_3d: f64) -> BestFitPoint 
     let mut max_gap = 0.0;
 
     match points {
-        [] => return BestFitPoint { set_type: PointSetType::Void, center, max_gap },
-        [only] => return BestFitPoint { set_type: PointSetType::PointSized, center: *only, max_gap },
+        [] => {
+            return BestFitPoint {
+                set_type: PointSetType::Void,
+                center,
+                max_gap,
+            }
+        }
+        [only] => {
+            return BestFitPoint {
+                set_type: PointSetType::PointSized,
+                center: *only,
+                max_gap,
+            }
+        }
         _ => {}
     }
 
@@ -1204,7 +1380,15 @@ pub fn best_fit_point_to_points(points: &[Point3], tol_3d: f64) -> BestFitPoint 
     }
     max_gap = sm_sqrt(max_gap);
 
-    BestFitPoint { set_type: if max_gap <= tol_3d { PointSetType::PointSized } else { PointSetType::Scattered }, center, max_gap }
+    BestFitPoint {
+        set_type: if max_gap <= tol_3d {
+            PointSetType::PointSized
+        } else {
+            PointSetType::Scattered
+        },
+        center,
+        max_gap,
+    }
 }
 
 /// Result of [`best_fit_line_to_points`].
@@ -1243,8 +1427,16 @@ pub fn best_fit_line_to_points(points: &[Point3], tol_3d: f64) -> Result<BestFit
 /// (`smgu_BestFitLineToPoints`, `WR-10`).
 ///
 /// Errors: from the matrix helpers (not for finite input).
-pub fn best_fit_line_to_points_with_kernel(k: &Kernel, points: &[Point3], tol_3d: f64) -> Result<BestFitLine> {
-    best_fit_line_to_points_opt_in(points, tol_3d, k.fixes.best_fit_line_largest_scatter_eigenvector)
+pub fn best_fit_line_to_points_with_kernel(
+    k: &Kernel,
+    points: &[Point3],
+    tol_3d: f64,
+) -> Result<BestFitLine> {
+    best_fit_line_to_points_opt_in(
+        points,
+        tol_3d,
+        k.fixes.best_fit_line_largest_scatter_eigenvector,
+    )
 }
 
 /// [`best_fit_line_to_points`] with an explicit opt-in (`use_scatter_eigenvector`) for
@@ -1258,12 +1450,23 @@ pub fn best_fit_line_to_points_with_kernel(k: &Kernel, points: &[Point3], tol_3d
 /// `false`, matches pinned C++ parity.
 ///
 /// Errors: from the matrix helpers (not for finite input).
-pub fn best_fit_line_to_points_opt_in(points: &[Point3], tol_3d: f64, use_scatter_eigenvector: bool) -> Result<BestFitLine> {
+pub fn best_fit_line_to_points_opt_in(
+    points: &[Point3],
+    tol_3d: f64,
+    use_scatter_eigenvector: bool,
+) -> Result<BestFitLine> {
     let fit = best_fit_point_to_points(points, tol_3d);
     let line_pt = fit.center;
 
     if fit.set_type != PointSetType::Scattered {
-        return Ok(BestFitLine { set_type: fit.set_type, line_pt, line_vec: Vec3::ZERO, max_line_gap: 0.0, max_centroid_gap: fit.max_gap, m: None });
+        return Ok(BestFitLine {
+            set_type: fit.set_type,
+            line_pt,
+            line_vec: Vec3::ZERO,
+            max_line_gap: 0.0,
+            max_centroid_gap: fit.max_gap,
+            m: None,
+        });
     }
 
     let mut del = 0.0;
@@ -1326,7 +1529,11 @@ pub fn best_fit_line_to_points_opt_in(points: &[Point3], tol_3d: f64, use_scatte
     }
 
     Ok(BestFitLine {
-        set_type: if max_line_gap <= tol_3d { PointSetType::Linear } else { PointSetType::Scattered },
+        set_type: if max_line_gap <= tol_3d {
+            PointSetType::Linear
+        } else {
+            PointSetType::Scattered
+        },
         line_pt,
         line_vec,
         max_line_gap,
@@ -1355,14 +1562,26 @@ pub fn copy_3x3(from: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 /// Determinant of the 3x3 matrix with rows `(a00 a01 a02)`, `(a10 a11 a12)`,
 /// `(a20 a21 a22)` (`smgu_3x3Determinate`, coefficient overload).
 #[must_use]
-pub fn determinate_3x3(a00: f64, a01: f64, a02: f64, a10: f64, a11: f64, a12: f64, a20: f64, a21: f64, a22: f64) -> f64 {
+pub fn determinate_3x3(
+    a00: f64,
+    a01: f64,
+    a02: f64,
+    a10: f64,
+    a11: f64,
+    a12: f64,
+    a20: f64,
+    a21: f64,
+    a22: f64,
+) -> f64 {
     a00 * (a11 * a22 - a12 * a21) + a01 * (a12 * a20 - a10 * a22) + a02 * (a10 * a21 - a11 * a20)
 }
 
 /// Determinant of the matrix with rows `v1`, `v2`, `v3` (`smgu_Determinant3Vectors`).
 #[must_use]
 pub fn determinant_3_vectors(v1: Vec3, v2: Vec3, v3: Vec3) -> f64 {
-    v1.x * v2.y * v3.z - v1.x * v2.z * v3.y + v1.y * v2.z * v3.x - v1.y * v2.x * v3.z + v1.z * v2.x * v3.y - v1.z * v2.y * v3.x
+    v1.x * v2.y * v3.z - v1.x * v2.z * v3.y + v1.y * v2.z * v3.x - v1.y * v2.x * v3.z
+        + v1.z * v2.x * v3.y
+        - v1.z * v2.y * v3.x
 }
 
 /// Inverse of the 3x3 matrix with rows `a0`, `a1`, `a2` (`smgu_3x3Inverse`).
@@ -1380,9 +1599,21 @@ pub fn inverse_3x3(a0: &[f64; 3], a1: &[f64; 3], a2: &[f64; 3]) -> Result<[[f64;
     let [a20, a21, a22] = *a2;
 
     Ok([
-        [(a22 * a11 - a21 * a12) / det, -(a22 * a01 - a21 * a02) / det, (a12 * a01 - a11 * a02) / det],
-        [-(a22 * a10 - a20 * a12) / det, (a22 * a00 - a20 * a02) / det, -(a12 * a00 - a10 * a02) / det],
-        [(a21 * a10 - a20 * a11) / det, -(a21 * a00 - a20 * a01) / det, (a11 * a00 - a10 * a01) / det],
+        [
+            (a22 * a11 - a21 * a12) / det,
+            -(a22 * a01 - a21 * a02) / det,
+            (a12 * a01 - a11 * a02) / det,
+        ],
+        [
+            -(a22 * a10 - a20 * a12) / det,
+            (a22 * a00 - a20 * a02) / det,
+            -(a12 * a00 - a10 * a02) / det,
+        ],
+        [
+            (a21 * a10 - a20 * a11) / det,
+            -(a21 * a00 - a20 * a01) / det,
+            (a11 * a00 - a10 * a01) / det,
+        ],
     ])
 }
 
@@ -1396,11 +1627,23 @@ pub fn copy_4x4(from: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
 /// (`smgu_4x4Determinate`).
 #[must_use]
 pub fn determinate_4x4(a: &[[f64; 4]; 4]) -> f64 {
-    let [[a00, a01, a02, a03], [a10, a11, a12, a13], [a20, a21, a22, a23], [a30, a31, a32, a33]] = *a;
-    a00 * (a11 * (a22 * a33 - a23 * a32) + a12 * (a23 * a31 - a21 * a33) + a13 * (a21 * a32 - a22 * a31))
-        - a01 * (a10 * (a22 * a33 - a23 * a32) + a12 * (a23 * a30 - a20 * a33) + a13 * (a20 * a32 - a22 * a30))
-        + a02 * (a10 * (a21 * a33 - a23 * a31) + a11 * (a23 * a30 - a20 * a33) + a13 * (a20 * a31 - a21 * a30))
-        - a03 * (a10 * (a21 * a32 - a22 * a31) + a11 * (a22 * a30 - a20 * a32) + a12 * (a20 * a31 - a21 * a30))
+    let [[a00, a01, a02, a03], [a10, a11, a12, a13], [a20, a21, a22, a23], [a30, a31, a32, a33]] =
+        *a;
+    a00 * (a11 * (a22 * a33 - a23 * a32)
+        + a12 * (a23 * a31 - a21 * a33)
+        + a13 * (a21 * a32 - a22 * a31))
+        - a01
+            * (a10 * (a22 * a33 - a23 * a32)
+                + a12 * (a23 * a30 - a20 * a33)
+                + a13 * (a20 * a32 - a22 * a30))
+        + a02
+            * (a10 * (a21 * a33 - a23 * a31)
+                + a11 * (a23 * a30 - a20 * a33)
+                + a13 * (a20 * a31 - a21 * a30))
+        - a03
+            * (a10 * (a21 * a32 - a22 * a31)
+                + a11 * (a22 * a30 - a20 * a32)
+                + a12 * (a20 * a31 - a21 * a30))
 }
 
 /// Real roots of `A x^2 + B x + C = 0` with `coefficients = [C, B, A]`
@@ -1413,7 +1656,10 @@ pub fn solve_quadratic_eqn(coefficients: &[f64; 3], zero_tolerance: f64) -> Root
 // ---- directional derivatives ---------------------------------------------------------
 
 fn deriv_at(derivs: &[Vec3], i: usize, op: &'static str) -> Result<Vec3> {
-    derivs.get(i).copied().ok_or_else(|| invalid(op, "derivative array too short"))
+    derivs
+        .get(i)
+        .copied()
+        .ok_or_else(|| invalid(op, "derivative array too short"))
 }
 
 /// Surface position and directional derivatives (up to the third) in the UV
@@ -1425,7 +1671,12 @@ fn deriv_at(derivs: &[Vec3], i: usize, op: &'static str) -> Result<Vec3> {
 ///
 /// Errors: `InvalidInput` when a consumed derivative index overflows or `derivs` is
 /// too short for the requested derivatives.
-pub fn directional_derivs(dir: Vec2, highest_u_deriv: usize, highest_v_deriv: usize, derivs: &[Vec3]) -> Result<Vec<Vec3>> {
+pub fn directional_derivs(
+    dir: Vec2,
+    highest_u_deriv: usize,
+    highest_v_deriv: usize,
+    derivs: &[Vec3],
+) -> Result<Vec<Vec3>> {
     const OP: &str = "geom::geom_utility::p1::directional_derivs";
     let d = |u: usize, v: usize| {
         let i = highest_v_deriv
@@ -1451,7 +1702,12 @@ pub fn directional_derivs(dir: Vec2, highest_u_deriv: usize, highest_v_deriv: us
     }
 
     if highest_u_deriv >= 3 && highest_v_deriv >= 3 {
-        out.push(x * x * x * d(3, 0)? + 3.0 * x * x * y * d(2, 1)? + 3.0 * x * y * y * d(1, 2)? + y * y * y * d(0, 3)?);
+        out.push(
+            x * x * x * d(3, 0)?
+                + 3.0 * x * x * y * d(2, 1)?
+                + 3.0 * x * y * y * d(1, 2)?
+                + y * y * y * d(0, 3)?,
+        );
     }
 
     Ok(out)
@@ -1466,9 +1722,15 @@ pub fn directional_derivs(dir: Vec2, highest_u_deriv: usize, highest_v_deriv: us
 ///
 /// Errors: `InvalidInput` when the layout stride or a consumed derivative index
 /// overflows, or `derivs` is too short for the requested derivatives.
-pub fn vol_directional_derivs(dir: Vec3, highest_deriv: usize, derivs: &[Vec3]) -> Result<Vec<Vec3>> {
+pub fn vol_directional_derivs(
+    dir: Vec3,
+    highest_deriv: usize,
+    derivs: &[Vec3],
+) -> Result<Vec<Vec3>> {
     const OP: &str = "geom::geom_utility::p1::vol_directional_derivs";
-    let n1 = highest_deriv.checked_add(1).ok_or_else(|| invalid(OP, "derivative index overflow"))?;
+    let n1 = highest_deriv
+        .checked_add(1)
+        .ok_or_else(|| invalid(OP, "derivative index overflow"))?;
     let sv = |u: usize, v: usize, w: usize| {
         let i = u
             .checked_mul(n1)
@@ -1523,7 +1785,14 @@ pub fn vol_directional_derivs(dir: Vec3, highest_deriv: usize, derivs: &[Vec3]) 
 /// within `parall_dev_deg` of parallel to `p0 p3` (`smgu_IsDogLeg`, `SmVector2d`
 /// overload).
 #[must_use]
-pub fn is_dog_leg(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, bend_ang_deg: f64, parall_dev_deg: f64) -> bool {
+pub fn is_dog_leg(
+    p0: Vec2,
+    p1: Vec2,
+    p2: Vec2,
+    p3: Vec2,
+    bend_ang_deg: f64,
+    parall_dev_deg: f64,
+) -> bool {
     let beg_vec = Vec3::from(p1 - p0);
     let mid_vec = Vec3::from(p2 - p1);
     let end_vec = Vec3::from(p3 - p2);
@@ -1541,8 +1810,17 @@ pub fn is_dog_leg(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, bend_ang_deg: f64, par
 /// Inserts `value` into the sorted `sorted_values` before the first element that is
 /// greater (`increasing`) or smaller (otherwise), and `idx` at the same position of
 /// `sort_indices` (`smgu_AddSorted`).
-pub fn add_sorted(value: f64, idx: u64, increasing: bool, sorted_values: &mut Vec<f64>, sort_indices: Option<&mut Vec<u64>>) {
-    let found_idx = sorted_values.iter().position(|&s| if increasing { s > value } else { s < value }).unwrap_or(sorted_values.len());
+pub fn add_sorted(
+    value: f64,
+    idx: u64,
+    increasing: bool,
+    sorted_values: &mut Vec<f64>,
+    sort_indices: Option<&mut Vec<u64>>,
+) {
+    let found_idx = sorted_values
+        .iter()
+        .position(|&s| if increasing { s > value } else { s < value })
+        .unwrap_or(sorted_values.len());
 
     sorted_values.insert(found_idx, value);
     if let Some(indices) = sort_indices {
@@ -1617,13 +1895,24 @@ mod tests {
         assert_eq!((d, t), (1.0, 0.5));
         let (d, t) = line_point_distance(Vec3::ZERO, Vec3::ZERO, v(0., 3., 4.));
         assert_eq!((d, t), (5.0, 0.0));
-        let (t1, t2) = line_line_closest_point(Vec3::ZERO, Vec3::X, v(0., 0., 1.), Vec3::Y).unwrap();
+        let (t1, t2) =
+            line_line_closest_point(Vec3::ZERO, Vec3::X, v(0., 0., 1.), Vec3::Y).unwrap();
         assert!(t1.abs() < 1e-15 && t2.abs() < 1e-15);
         assert!(line_line_closest_point(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::X).is_err());
-        assert_eq!(line_plane_intersect(Vec3::ZERO, Vec3::Z, v(0., 0., 3.), Vec3::Z).unwrap(), 3.0);
-        assert!(matches!(line_plane_intersect(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::Z), Err(SolidError::InvalidInput { .. })));
-        assert!(matches!(line_plane_intersect(Vec3::ZERO, Vec3::X, Vec3::ZERO, Vec3::Z), Err(SolidError::Upstream { code: 1001, .. })));
-        let (t, u, w) = line_plane_intersect_uv(v(1., 2., 5.), -Vec3::Z, Vec3::ZERO, Vec3::X, Vec3::Y).unwrap();
+        assert_eq!(
+            line_plane_intersect(Vec3::ZERO, Vec3::Z, v(0., 0., 3.), Vec3::Z).unwrap(),
+            3.0
+        );
+        assert!(matches!(
+            line_plane_intersect(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::Z),
+            Err(SolidError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            line_plane_intersect(Vec3::ZERO, Vec3::X, Vec3::ZERO, Vec3::Z),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
+        let (t, u, w) =
+            line_plane_intersect_uv(v(1., 2., 5.), -Vec3::Z, Vec3::ZERO, Vec3::X, Vec3::Y).unwrap();
         assert_eq!((t, u, w), (5.0, 1.0, 2.0));
         let (d, p) = segment_point_distance(Vec3::ZERO, Vec3::X, v(2., 1., 0.));
         assert_eq!(p, 1.0);
@@ -1637,25 +1926,46 @@ mod tests {
 
     #[test]
     fn circles() {
-        let c = circle_center_from_3_points(Point2::new(1., 0.), Point2::new(0., 1.), Point2::new(-1., 0.)).unwrap();
+        let c = circle_center_from_3_points(
+            Point2::new(1., 0.),
+            Point2::new(0., 1.),
+            Point2::new(-1., 0.),
+        )
+        .unwrap();
         assert!(c.x.abs() < 1e-15 && c.y.abs() < 1e-15);
         assert!(matches!(
-            circle_center_from_3_points(Point2::new(1., 0.), Point2::new(1., 0.), Point2::new(2., 0.)),
+            circle_center_from_3_points(
+                Point2::new(1., 0.),
+                Point2::new(1., 0.),
+                Point2::new(2., 0.)
+            ),
             Err(SolidError::Upstream { code: 0, .. })
         ));
-        let c = circle_from_3_points(v(1., 0., 0.), v(0., 1., 0.), v(-1., 0., 0.), 3, false).unwrap();
+        let c =
+            circle_from_3_points(v(1., 0., 0.), v(0., 1., 0.), v(-1., 0., 0.), 3, false).unwrap();
         assert!((c.radius - 1.0).abs() < 1e-15);
         assert!((c.domain.max() - 180.0).abs() < 1e-9);
-        assert!(circle_from_3_points(v(1., 0., 0.), v(0., 1., 0.), v(-1., 0., 0.), 4, false).is_err());
-        assert!(circle_from_3_points(v(0., 0., 0.), v(1., 0., 0.), v(2., 0., 0.), 3, false).is_err());
+        assert!(
+            circle_from_3_points(v(1., 0., 0.), v(0., 1., 0.), v(-1., 0., 0.), 4, false).is_err()
+        );
+        assert!(
+            circle_from_3_points(v(0., 0., 0.), v(1., 0., 0.), v(2., 0., 0.), 3, false).is_err()
+        );
 
-        let hits = line_coplanar_circle_intersect(v(-5., 0., 1.), Vec3::X, Vec3::ZERO, Vec3::Z, 1.0, 1e-6).unwrap();
+        let hits =
+            line_coplanar_circle_intersect(v(-5., 0., 1.), Vec3::X, Vec3::ZERO, Vec3::Z, 1.0, 1e-6)
+                .unwrap();
         assert_eq!(hits, vec![4.0, 6.0]);
-        let r = circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, v(2., 0., 0.), 1.0, 1e-6).unwrap();
+        let r =
+            circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, v(2., 0., 0.), 1.0, 1e-6)
+                .unwrap();
         assert_eq!(r, CircleCircle::Tangent(v(1., 0., 0.)));
-        let r = circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, Vec3::ZERO, 1.0, 1e-6).unwrap();
+        let r = circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, Vec3::ZERO, 1.0, 1e-6)
+            .unwrap();
         assert_eq!(r.count(), 3);
-        let r = circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, v(1., 0., 0.), 1.0, 1e-6).unwrap();
+        let r =
+            circle_coplanar_circle_intersect(Vec3::Z, Vec3::ZERO, 1.0, v(1., 0., 0.), 1.0, 1e-6)
+                .unwrap();
         assert_eq!(r.count(), 2);
     }
 
@@ -1666,12 +1976,34 @@ mod tests {
         let r = line_intersect_sphere(v(-5., 2., 0.), Vec3::X, Vec3::ZERO, 1.0, 1e-6).unwrap();
         assert_eq!(r, LineSphere::Miss);
         assert!(line_intersect_sphere(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, 1.0, 1e-6).is_err());
-        let p = intersect_three_planes(v(1., 0., 0.), Vec3::X, v(0., 2., 0.), Vec3::Y, v(0., 0., 3.), Vec3::Z).unwrap();
+        let p = intersect_three_planes(
+            v(1., 0., 0.),
+            Vec3::X,
+            v(0., 2., 0.),
+            Vec3::Y,
+            v(0., 0., 3.),
+            Vec3::Z,
+        )
+        .unwrap();
         assert_eq!(p, v(1., 2., 3.));
-        assert!(intersect_three_planes(Vec3::ZERO, Vec3::X, Vec3::ZERO, Vec3::X, Vec3::ZERO, Vec3::Z).is_err());
-        assert_eq!(plane_point_distance(Vec3::ZERO, Vec3::Z, v(1., 1., -2.)).unwrap(), 2.0);
+        assert!(intersect_three_planes(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::ZERO,
+            Vec3::Z
+        )
+        .is_err());
+        assert_eq!(
+            plane_point_distance(Vec3::ZERO, Vec3::Z, v(1., 1., -2.)).unwrap(),
+            2.0
+        );
         assert!(plane_point_distance(Vec3::ZERO, v(0., 0., 2.), Vec3::Z).is_err());
-        assert_eq!(point_project_to_plane(v(1., 1., 5.), Vec3::ZERO, v(0., 0., 2.)), v(1., 1., 0.));
+        assert_eq!(
+            point_project_to_plane(v(1., 1., 5.), Vec3::ZERO, v(0., 0., 2.)),
+            v(1., 1., 0.)
+        );
         let a2p = Axis2Placement::new(v(1., 1., 1.), Vec3::X, Vec3::Y);
         let p = plane_evaluate_point(&a2p, Point2::new(2., 3.));
         assert_eq!(p, v(3., 4., 1.));
@@ -1724,8 +2056,14 @@ mod tests {
         assert_eq!(determinate_4x4(&id4), 16.0);
         assert_eq!(copy_4x4(&id4), id4);
         assert_eq!(determinant_3_vectors(Vec3::X, Vec3::Y, Vec3::Z), 1.0);
-        assert_eq!(vec_triple_product(&[1., 0., 0.], &[0., 1., 0.], &[0., 0., 1.]), 1.0);
-        assert_eq!(&*solve_quadratic_eqn(&[-1.0, 0.0, 1.0], 1e-12), &[1.0, -1.0]);
+        assert_eq!(
+            vec_triple_product(&[1., 0., 0.], &[0., 1., 0.], &[0., 0., 1.]),
+            1.0
+        );
+        assert_eq!(
+            &*solve_quadratic_eqn(&[-1.0, 0.0, 1.0], 1e-12),
+            &[1.0, -1.0]
+        );
     }
 
     #[test]
@@ -1747,17 +2085,38 @@ mod tests {
     fn derivs_address_overflow() {
         let surface_op = "geom::geom_utility::p1::directional_derivs";
         let volume_op = "geom::geom_utility::p1::vol_directional_derivs";
-        assert_eq!(directional_derivs(Vec2::new(1.0, 0.0), 1, usize::MAX, &[Vec3::ZERO; 2]), Err(invalid(surface_op, "derivative index overflow")));
-        assert_eq!(vol_directional_derivs(Vec3::Z, usize::MAX, &[Vec3::ZERO; 4]), Err(invalid(volume_op, "derivative index overflow")));
+        assert_eq!(
+            directional_derivs(Vec2::new(1.0, 0.0), 1, usize::MAX, &[Vec3::ZERO; 2]),
+            Err(invalid(surface_op, "derivative index overflow"))
+        );
+        assert_eq!(
+            vol_directional_derivs(Vec3::Z, usize::MAX, &[Vec3::ZERO; 4]),
+            Err(invalid(volume_op, "derivative index overflow"))
+        );
         let k = 1usize << (usize::BITS / 2);
-        assert_eq!(vol_directional_derivs(Vec3::Z, k, &[Vec3::ZERO]), Err(invalid(volume_op, "derivative index overflow")));
+        assert_eq!(
+            vol_directional_derivs(Vec3::Z, k, &[Vec3::ZERO]),
+            Err(invalid(volume_op, "derivative index overflow"))
+        );
         // Zero coefficients still consume the same derivative entries.
-        assert_eq!(directional_derivs(Vec2::ZERO, 1, usize::MAX, &[Vec3::ZERO; 2]), Err(invalid(surface_op, "derivative index overflow")));
+        assert_eq!(
+            directional_derivs(Vec2::ZERO, 1, usize::MAX, &[Vec3::ZERO; 2]),
+            Err(invalid(surface_op, "derivative index overflow"))
+        );
         // Surface position is read before its branch-local stride arithmetic.
-        assert_eq!(directional_derivs(Vec2::ZERO, 1, usize::MAX, &[]), Err(invalid(surface_op, "derivative array too short")));
+        assert_eq!(
+            directional_derivs(Vec2::ZERO, 1, usize::MAX, &[]),
+            Err(invalid(surface_op, "derivative array too short"))
+        );
         // Volume checks n+1 before reading position, but not unused products.
-        assert_eq!(vol_directional_derivs(Vec3::ZERO, usize::MAX, &[]), Err(invalid(volume_op, "derivative index overflow")));
-        assert_eq!(vol_directional_derivs(Vec3::ZERO, k, &[]), Err(invalid(volume_op, "derivative array too short")));
+        assert_eq!(
+            vol_directional_derivs(Vec3::ZERO, usize::MAX, &[]),
+            Err(invalid(volume_op, "derivative index overflow"))
+        );
+        assert_eq!(
+            vol_directional_derivs(Vec3::ZERO, k, &[]),
+            Err(invalid(volume_op, "derivative array too short"))
+        );
     }
 
     #[test]
@@ -1767,25 +2126,50 @@ mod tests {
         let volume_op = "geom::geom_utility::p1::vol_directional_derivs";
         for (hu, hv) in [(0, 0), (0, usize::MAX), (usize::MAX, 0), (0, 4), (4, 0)] {
             assert_eq!(directional_derivs(Vec2::ZERO, hu, hv, &[p]), Ok(vec![p]));
-            assert_eq!(directional_derivs(Vec2::ZERO, hu, hv, &[]), Err(invalid(surface_op, "derivative array too short")));
+            assert_eq!(
+                directional_derivs(Vec2::ZERO, hu, hv, &[]),
+                Err(invalid(surface_op, "derivative array too short"))
+            );
         }
         assert_eq!(vol_directional_derivs(Vec3::ZERO, 0, &[p]), Ok(vec![p]));
-        assert_eq!(vol_directional_derivs(Vec3::ZERO, 0, &[]), Err(invalid(volume_op, "derivative array too short")));
+        assert_eq!(
+            vol_directional_derivs(Vec3::ZERO, 0, &[]),
+            Err(invalid(volume_op, "derivative array too short"))
+        );
         for order in 1..=4 {
-            assert_eq!(directional_derivs(Vec2::ZERO, order, order, &[p]), Err(invalid(surface_op, "derivative array too short")));
-            assert_eq!(vol_directional_derivs(Vec3::ZERO, order, &[p]), Err(invalid(volume_op, "derivative array too short")));
+            assert_eq!(
+                directional_derivs(Vec2::ZERO, order, order, &[p]),
+                Err(invalid(surface_op, "derivative array too short"))
+            );
+            assert_eq!(
+                vol_directional_derivs(Vec3::ZERO, order, &[p]),
+                Err(invalid(volume_op, "derivative array too short"))
+            );
         }
         let mut surface = [v(2.0, 3.0, 4.0); 16];
         surface[0] = p;
-        assert_eq!(directional_derivs(Vec2::ZERO, 3, 3, &surface), Ok(vec![p, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO]));
+        assert_eq!(
+            directional_derivs(Vec2::ZERO, 3, 3, &surface),
+            Ok(vec![p, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO])
+        );
         let volume = [v(2.0, 3.0, 4.0); 64];
-        assert_eq!(vol_directional_derivs(Vec3::ZERO, 3, &volume), vol_directional_derivs(Vec3::Z, 3, &volume));
-        assert_eq!(vol_directional_derivs(Vec3::ZERO, 3, &volume).unwrap(), vec![volume[0]; 4]);
+        assert_eq!(
+            vol_directional_derivs(Vec3::ZERO, 3, &volume),
+            vol_directional_derivs(Vec3::Z, 3, &volume)
+        );
+        assert_eq!(
+            vol_directional_derivs(Vec3::ZERO, 3, &volume).unwrap(),
+            vec![volume[0]; 4]
+        );
     }
 
     fn mixed_deriv(u: usize, v: usize, w: usize) -> Vec3 {
         let (u, v, w) = (u as f64, v as f64, w as f64);
-        Vec3::new(1.0 + u + 4.0 * v + 16.0 * w, 2.0 + u * v + w, 3.0 + u - v * w)
+        Vec3::new(
+            1.0 + u + 4.0 * v + 16.0 * w,
+            2.0 + u * v + w,
+            3.0 + u - v * w,
+        )
     }
 
     #[test]
@@ -1798,7 +2182,10 @@ mod tests {
             d(0, 0),
             x * d(1, 0) + y * d(0, 1),
             x * x * d(2, 0) + 2.0 * x * y * d(1, 1) + y * y * d(0, 2),
-            x * x * x * d(3, 0) + 3.0 * x * x * y * d(2, 1) + 3.0 * x * y * y * d(1, 2) + y * y * y * d(0, 3),
+            x * x * x * d(3, 0)
+                + 3.0 * x * x * y * d(2, 1)
+                + 3.0 * x * y * y * d(1, 2)
+                + y * y * y * d(0, 3),
         ];
         // Order four is a Rust layout control, not an upstream order-four guarantee.
         for (hu, hv) in [(1, 1), (2, 2), (3, 3), (4, 4), (1, 4), (4, 2)] {
@@ -1811,7 +2198,10 @@ mod tests {
             let order = hu.min(hv).min(3);
             // Only the consumed prefix is needed, not the full declared rectangle.
             let end = order * (hv + 1) + 1;
-            assert_eq!(directional_derivs(dir, hu, hv, &buffer[..end]).unwrap(), expected[..=order]);
+            assert_eq!(
+                directional_derivs(dir, hu, hv, &buffer[..end]).unwrap(),
+                expected[..=order]
+            );
         }
     }
 
@@ -1854,7 +2244,10 @@ mod tests {
             }
             let consumed_order = order.min(3);
             let end = consumed_order * n1 * n1 + 1;
-            assert_eq!(vol_directional_derivs(dir, order, &buffer[..end]).unwrap(), expected[..=consumed_order]);
+            assert_eq!(
+                vol_directional_derivs(dir, order, &buffer[..end]).unwrap(),
+                expected[..=consumed_order]
+            );
         }
     }
 
@@ -1871,7 +2264,14 @@ mod tests {
         shell_sort_double_array(&mut a);
         assert_eq!(a, [-7.0, -1.0, 0.0, 3.0, 3.0, 5.0, 9.0]);
         assert!(double_less_than(1.0, 2.0));
-        assert!(is_dog_leg(Vec2::new(0., 0.), Vec2::new(0., 1.), Vec2::new(3., 1.), Vec2::new(3., 2.), 35.0, 45.0));
+        assert!(is_dog_leg(
+            Vec2::new(0., 0.),
+            Vec2::new(0., 1.),
+            Vec2::new(3., 1.),
+            Vec2::new(3., 2.),
+            35.0,
+            45.0
+        ));
         let mut pts = Vec::new();
         add_point(&mut pts, 1e-6, Vec3::ZERO).unwrap();
         add_point(&mut pts, 1e-6, Vec3::ZERO).unwrap();
@@ -1885,9 +2285,15 @@ mod tests {
         assert_eq!(cp.distances[0], 1.0);
         cp.add(1.0005, 0.5, 0.6, 1e-3);
         assert_eq!(cp.count, 2);
-        let (p1, p2) = circle_find_silhouette_points(Vec3::ZERO, Vec3::Z, 1.0, false, Vec3::X).unwrap().unwrap();
+        let (p1, p2) = circle_find_silhouette_points(Vec3::ZERO, Vec3::Z, 1.0, false, Vec3::X)
+            .unwrap()
+            .unwrap();
         assert_eq!((p1, p2), (Vec3::Y, -Vec3::Y));
-        assert!(circle_find_silhouette_points(Vec3::ZERO, Vec3::Z, 1.0, true, v(0.5, 0., 1.)).unwrap().is_none());
+        assert!(
+            circle_find_silhouette_points(Vec3::ZERO, Vec3::Z, 1.0, true, v(0.5, 0., 1.))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -2007,7 +2413,10 @@ mod tests {
 
     #[test]
     fn wr10_axis_aligned_collinear_points() {
-        use crate::geom::geom_utility::p2::{best_fit_plane_to_points, best_fit_plane_to_points_opt_in, best_fit_plane_to_points_with_kernel};
+        use crate::geom::geom_utility::p2::{
+            best_fit_plane_to_points, best_fit_plane_to_points_opt_in,
+            best_fit_plane_to_points_with_kernel,
+        };
 
         let tol = 1e-6;
         let k_def = Kernel::default();
@@ -2018,8 +2427,14 @@ mod tests {
             let pts = [-3.0 * axis, Vec3::ZERO, 3.0 * axis];
 
             let def = best_fit_line_to_points(&pts, tol).unwrap();
-            assert_eq!(best_fit_line_to_points_opt_in(&pts, tol, false).unwrap(), def);
-            assert_eq!(best_fit_line_to_points_with_kernel(&k_def, &pts, tol).unwrap(), def);
+            assert_eq!(
+                best_fit_line_to_points_opt_in(&pts, tol, false).unwrap(),
+                def
+            );
+            assert_eq!(
+                best_fit_line_to_points_with_kernel(&k_def, &pts, tol).unwrap(),
+                def
+            );
             assert_eq!(def.set_type, PointSetType::Scattered);
             assert_eq!(def.line_vec, perp_def);
             assert!((def.max_line_gap - 3.0).abs() < 1e-12);
@@ -2028,14 +2443,20 @@ mod tests {
             assert_eq!(plane_def.set_type, PointSetType::Planar);
 
             let opt = best_fit_line_to_points_with_kernel(&k_opt, &pts, tol).unwrap();
-            assert_eq!(best_fit_line_to_points_opt_in(&pts, tol, true).unwrap(), opt);
+            assert_eq!(
+                best_fit_line_to_points_opt_in(&pts, tol, true).unwrap(),
+                opt
+            );
             assert_eq!(opt.set_type, PointSetType::Linear);
             assert!(opt.line_vec.dot(axis).abs() > 1.0 - 1e-12);
             assert!(opt.max_line_gap <= 1e-15);
             assert_eq!(opt.m, def.m);
 
             let plane_opt = best_fit_plane_to_points_with_kernel(&k_opt, &pts, tol).unwrap();
-            assert_eq!(best_fit_plane_to_points_opt_in(&pts, tol, true).unwrap(), plane_opt);
+            assert_eq!(
+                best_fit_plane_to_points_opt_in(&pts, tol, true).unwrap(),
+                plane_opt
+            );
             assert_eq!(plane_opt.set_type, PointSetType::Linear);
             assert!(plane_opt.normal.dot(axis).abs() > 1.0 - 1e-12);
             assert!(plane_opt.max_plane_gap <= 1e-15);
@@ -2055,7 +2476,10 @@ mod tests {
         assert!(asym_opt.max_line_gap <= 1e-15);
 
         // Void and PointSized early exits match default bit-for-bit.
-        assert_eq!(best_fit_line_to_points_with_kernel(&k_opt, &[], tol).unwrap(), best_fit_line_to_points(&[], tol).unwrap());
+        assert_eq!(
+            best_fit_line_to_points_with_kernel(&k_opt, &[], tol).unwrap(),
+            best_fit_line_to_points(&[], tol).unwrap()
+        );
         let tiny = [v(1.0, 2.0, 3.0), v(1.0 + 1e-8, 2.0, 3.0)];
         let tiny_opt = best_fit_line_to_points_with_kernel(&k_opt, &tiny, tol).unwrap();
         assert_eq!(tiny_opt, best_fit_line_to_points(&tiny, tol).unwrap());
@@ -2066,7 +2490,9 @@ mod tests {
 
     #[test]
     fn wr10_general_oblique_collinear_and_noisy_line() {
-        use crate::geom::geom_utility::p2::{best_fit_plane_to_points, best_fit_plane_to_points_with_kernel};
+        use crate::geom::geom_utility::p2::{
+            best_fit_plane_to_points, best_fit_plane_to_points_with_kernel,
+        };
 
         let mut k_opt = Kernel::default();
         k_opt.fixes.best_fit_line_largest_scatter_eigenvector = true;
@@ -2085,7 +2511,10 @@ mod tests {
         assert_eq!(def.set_type, PointSetType::Scattered);
         assert!(def.line_vec.dot(unit_dir).abs() < 0.95);
         assert!(def.max_line_gap > 1.0);
-        assert_eq!(best_fit_plane_to_points(&pts, 1e-6).unwrap().set_type, PointSetType::Planar);
+        assert_eq!(
+            best_fit_plane_to_points(&pts, 1e-6).unwrap().set_type,
+            PointSetType::Planar
+        );
 
         let opt = best_fit_line_to_points_with_kernel(&k_opt, &pts, 1e-6).unwrap();
         assert_eq!(opt.set_type, PointSetType::Linear);
@@ -2123,7 +2552,12 @@ mod tests {
         let u1 = v(2.0, -1.0, 0.0).unitize().unwrap();
         let u2 = n_unit.cross(u1);
         let center = v(1.0, 1.0, -1.0);
-        let rect = [center - 4.0 * u1 - 1.5 * u2, center + 4.0 * u1 - 1.5 * u2, center + 4.0 * u1 + 1.5 * u2, center - 4.0 * u1 + 1.5 * u2];
+        let rect = [
+            center - 4.0 * u1 - 1.5 * u2,
+            center + 4.0 * u1 - 1.5 * u2,
+            center + 4.0 * u1 + 1.5 * u2,
+            center - 4.0 * u1 + 1.5 * u2,
+        ];
         let rect_line_def = best_fit_line_to_points(&rect, 1e-6).unwrap();
         let rect_line_opt = best_fit_line_to_points_with_kernel(&k_opt, &rect, 1e-6).unwrap();
         assert_eq!(rect_line_opt.set_type, PointSetType::Scattered);

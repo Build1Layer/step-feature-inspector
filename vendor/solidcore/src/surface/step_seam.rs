@@ -2,7 +2,7 @@
 //! boundary: the surface placed again about its own axis so that its angle parameter
 //! starts where the face does not reach, or on the face's own seam.
 //!
-//! Upstream: none (solidcore's STEP reader, #2578). The idea is upstream fork's reader
+//! Upstream: none (solidcore's STEP reader, #2578). The idea is SolidCraft's reader
 //! (`crates/step/src/topology/swept.rs` `widest_gap`, `common_angle`, `span`,
 //! `crates/step/src/topology/frames.rs` `about_axis`, `quarters_turned`,
 //! `turn_frames`, and `crates/geom/src/brep/form.rs` `tube_turned`, at a5b71ca2;
@@ -12,16 +12,16 @@
 //! ([`crate::surface::step_window::face_window`]), [`Axis2Placement`] and
 //! [`Surface::transform`].
 //!
-//! | Rust                      | upstream fork                                                   |
+//! | Rust                      | SolidCraft                                                   |
 //! |---------------------------|--------------------------------------------------------------|
 //! | [`seam_into_widest_gap`]  | `swept::span` (a closed conic's start), `frames::turn_frames` (the turn), `form::tube_turned` |
 //! | [`PlacedSeam`]            | the turned frame and `Span::Turn { start }`                  |
 //! | [`ClosedSeam`]            | `swept::widest_gap`'s `(start, width)`, `common_angle`        |
 //!
-//! Deviations: not a port. See [`seam_into_widest_gap`] for the rules. upstream fork and
+//! Deviations: not a port. See [`seam_into_widest_gap`] for the rules. SolidCraft and
 //! step-brep take the boundary's angles from sampled points (step-brep 17 an edge, for
 //! cylinders and cones only); here they are the face's window from each edge's
-//! extrema, for every closed kind. upstream fork starts a closed profile where the face
+//! extrema, for every closed kind. SolidCraft starts a closed profile where the face
 //! starts (the end of the gap); the seam here goes in the gap's middle, as SMLib's
 //! import puts it, so the face keeps half the gap on either side of it.
 
@@ -127,12 +127,19 @@ pub fn seam_into_widest_gap(
     tol: f64,
 ) -> Result<PlacedSeam> {
     if !(tol.is_finite() && tol >= 0.0) {
-        return Err(SolidError::invalid_input(OP, "tolerance negative or not finite"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "tolerance negative or not finite",
+        ));
     }
     if seam_point.is_some_and(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite())) {
         return Err(SolidError::invalid_input(OP, "seam point not finite"));
     }
-    if loops.iter().flatten().any(|e| !(e.interval.min().is_finite() && e.interval.max().is_finite())) {
+    if loops
+        .iter()
+        .flatten()
+        .any(|e| !(e.interval.min().is_finite() && e.interval.max().is_finite()))
+    {
         return Err(SolidError::invalid_input(OP, "edge interval not finite"));
     }
     let closed = closed(k, surface, tol)?;
@@ -143,14 +150,26 @@ pub fn seam_into_widest_gap(
     let (u, through) = match gap(window.u_interval()) {
         Some(gap) => (gap_seam(gap), None),
         None => match seam_point {
-            None => (ClosedSeam { angle: None, gap: None }, None),
+            None => (
+                ClosedSeam {
+                    angle: None,
+                    gap: None,
+                },
+                None,
+            ),
             Some(p) => {
                 let q = in_plane(frame, p);
                 if q.length() <= tol {
                     return Err(SolidError::invalid_input(OP, "seam point on the axis"));
                 }
                 let radial = (frame.x_axis() * q.x + frame.y_axis() * q.y).unitize()?;
-                (ClosedSeam { angle: Some(angle_of(q)), gap: None }, Some(radial * closed.side))
+                (
+                    ClosedSeam {
+                        angle: Some(angle_of(q)),
+                        gap: None,
+                    },
+                    Some(radial * closed.side),
+                )
             }
         },
     };
@@ -165,7 +184,10 @@ pub fn seam_into_widest_gap(
                     Some(p) => {
                         let g = in_tube(frame, major, p);
                         if g.length() <= tol {
-                            return Err(SolidError::invalid_input(OP, "seam point on the centre circle of the torus's tube"));
+                            return Err(SolidError::invalid_input(
+                                OP,
+                                "seam point on the centre circle of the torus's tube",
+                            ));
                         }
                         Some(angle_of(g))
                     }
@@ -186,7 +208,11 @@ pub fn seam_into_widest_gap(
         let turned = Axis2Placement::new(position.origin(), x, position.z_axis().cross(x));
         placed.transform(k, &Axis2Placement::from_to(position, &turned), None)?;
     }
-    Ok(PlacedSeam { surface: placed, u, v })
+    Ok(PlacedSeam {
+        surface: placed,
+        u,
+        v,
+    })
 }
 
 /// A closed surface's position, the frame its STEP u is measured in (the position's
@@ -206,11 +232,19 @@ fn closed(k: &Kernel, surface: &Surface, tol: f64) -> Result<Closed> {
         SurfaceKind::Sphere(s) => (s.base(), None),
         SurfaceKind::Torus(t) => (t.base(), Some(t.major_radius())),
         SurfaceKind::SurfOfRevolution(r) => (r.as_ref(), None),
-        _ => return Err(SolidError::invalid_input(OP, "not a cone, cylinder, sphere, torus or surface of revolution")),
+        _ => {
+            return Err(SolidError::invalid_input(
+                OP,
+                "not a cone, cylinder, sphere, torus or surface of revolution",
+            ))
+        }
     };
     let domain = rev.anal_uv_domain;
     if domain.u_interval().length() < TURN {
-        return Err(SolidError::invalid_input(OP, "the surface is not closed about its axis"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the surface is not closed about its axis",
+        ));
     }
     let position = rev.position;
     let side = if let SurfaceKind::SurfOfRevolution(r) = surface.kind() {
@@ -224,14 +258,26 @@ fn closed(k: &Kernel, surface: &Surface, tol: f64) -> Result<Closed> {
         let middle = surface.evaluate_step_point(k, Point2::new(0.0, domain.v_interval().mid()))?;
         let x = (middle - position.origin()).dot(position.x_axis());
         if x.abs() <= tol {
-            return Err(SolidError::invalid_input(OP, "the profile's middle point is on the axis"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "the profile's middle point is on the axis",
+            ));
         }
         x.signum()
     } else {
         1.0
     };
-    let frame = Axis2Placement::new(position.origin(), position.x_axis() * side, position.y_axis() * side);
-    Ok(Closed { position, frame, side, tube: major.filter(|_| domain.v_interval().length() >= TURN) })
+    let frame = Axis2Placement::new(
+        position.origin(),
+        position.x_axis() * side,
+        position.y_axis() * side,
+    );
+    Ok(Closed {
+        position,
+        frame,
+        side,
+        tube: major.filter(|_| domain.v_interval().length() >= TURN),
+    })
 }
 
 /// The gap a face's window `covered` leaves in a closed direction: from its end to
@@ -247,7 +293,10 @@ fn gap(covered: Extent1d) -> Option<Extent1d> {
 
 /// The seam in the middle of `gap`.
 fn gap_seam(gap: Extent1d) -> ClosedSeam {
-    ClosedSeam { angle: Some(wrap(gap.min() + 0.5 * gap.length())), gap: Some(gap) }
+    ClosedSeam {
+        angle: Some(wrap(gap.min() + 0.5 * gap.length())),
+        gap: Some(gap),
+    }
 }
 
 /// A point's coordinates on the X and Y axes of `frame`, from its origin.
@@ -278,7 +327,11 @@ fn wrap(a: f64) -> f64 {
 /// on an axis is an exact multiple of 90.
 fn angle_of(q: Vec2) -> f64 {
     let (ax, ay) = (q.x.abs(), q.y.abs());
-    let a = if ay <= ax { rad_to_deg((ay / ax).atan()) } else { QUARTER - rad_to_deg((ax / ay).atan()) };
+    let a = if ay <= ax {
+        rad_to_deg((ay / ax).atan())
+    } else {
+        QUARTER - rad_to_deg((ax / ay).atan())
+    };
     wrap(if q.x >= 0.0 {
         if q.y >= 0.0 {
             a
@@ -331,7 +384,10 @@ mod tests {
     /// The face tolerance of the cases (a usual STEP distance uncertainty).
     const TOL: f64 = 1e-6;
 
-    const KEPT: ClosedSeam = ClosedSeam { angle: None, gap: None };
+    const KEPT: ClosedSeam = ClosedSeam {
+        angle: None,
+        gap: None,
+    };
 
     fn k() -> Kernel {
         Kernel::default()
@@ -358,7 +414,11 @@ mod tests {
     }
 
     fn edge(curve: &Curve, lo: f64, hi: f64, forward: bool) -> BoundaryEdge<'_> {
-        BoundaryEdge { curve, interval: Extent1d::from_min_max(lo, hi), forward }
+        BoundaryEdge {
+            curve,
+            interval: Extent1d::from_min_max(lo, hi),
+            forward,
+        }
     }
 
     /// A line used from its start to its end (`forward`) or back.
@@ -386,14 +446,27 @@ mod tests {
     /// ulp) on placements that agree to rounding, so the points agree within a few
     /// ulps of the coordinates' size `scale`: the bound is 8 ulps of it.
     #[track_caller]
-    fn assert_same_points(k: &Kernel, old: &Surface, new: &Surface, turn: f64, vs: &[f64], scale: f64) {
+    fn assert_same_points(
+        k: &Kernel,
+        old: &Surface,
+        new: &Surface,
+        turn: f64,
+        vs: &[f64],
+        scale: f64,
+    ) {
         let bound = 8.0 * f64::EPSILON * scale;
         for i in 0..16 {
             let u = 22.5 * f64::from(i) + 3.25;
             for &v in vs {
                 let a = new.evaluate_step_point(k, Point2::new(u, v)).unwrap();
-                let b = old.evaluate_step_point(k, Point2::new((u + turn).rem_euclid(360.0), v)).unwrap();
-                assert!(a.distance(b) <= bound, "at ({u}, {v}): {a:?} is not {b:?} (distance {}, bound {bound})", a.distance(b));
+                let b = old
+                    .evaluate_step_point(k, Point2::new((u + turn).rem_euclid(360.0), v))
+                    .unwrap();
+                assert!(
+                    a.distance(b) <= bound,
+                    "at ({u}, {v}): {a:?} is not {b:?} (distance {}, bound {bound})",
+                    a.distance(b)
+                );
             }
         }
     }
@@ -427,7 +500,12 @@ mod tests {
 
     impl HalfCylinder {
         fn new(k: &Kernel, frame: &Axis2Placement) -> Self {
-            let (o, x, y, z) = (frame.origin(), frame.x_axis(), frame.y_axis(), frame.z_axis());
+            let (o, x, y, z) = (
+                frame.origin(),
+                frame.x_axis(),
+                frame.y_axis(),
+                frame.z_axis(),
+            );
             Self {
                 bottom: circle(k, o, x, y, 2.0),
                 top: circle(k, o + 3.0 * z, x, y, 2.0),
@@ -498,7 +576,10 @@ mod tests {
         let s = cylinder(&k, &frame, 2.0);
         let bottom = circle(&k, p(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, 2.0);
         let top = circle(&k, p(0.0, 0.0, 3.0), Vec3::X, Vec3::Y, 2.0);
-        let loops = vec![vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, false)]];
+        let loops = vec![
+            vec![edge(&bottom, 0.0, 360.0, true)],
+            vec![edge(&top, 0.0, 360.0, false)],
+        ];
         let placed = seam(&k, &s, &loops);
 
         assert_eq!(placed.u, KEPT);
@@ -507,8 +588,14 @@ mod tests {
 
         // The circles as two half edges each: still the full turn.
         let halves = vec![
-            vec![edge(&bottom, 0.0, 180.0, true), edge(&bottom, 180.0, 360.0, true)],
-            vec![edge(&top, 180.0, 360.0, false), edge(&top, 0.0, 180.0, false)],
+            vec![
+                edge(&bottom, 0.0, 180.0, true),
+                edge(&bottom, 180.0, 360.0, true),
+            ],
+            vec![
+                edge(&top, 180.0, 360.0, false),
+                edge(&top, 0.0, 180.0, false),
+            ],
         ];
         assert_eq!(seam(&k, &s, &halves).u, KEPT);
     }
@@ -521,8 +608,12 @@ mod tests {
         let s = cylinder(&k, &Axis2Placement::IDENTITY, 5.0);
         let bottom = circle(&k, p(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, 5.0);
         let top = circle(&k, p(0.0, 0.0, 3.0), Vec3::X, Vec3::Y, 5.0);
-        let loops = vec![vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, false)]];
-        let placed = seam_into_widest_gap(&k, &s, &loops, &[], Some(p(3.0, 4.0, 1.0)), TOL).unwrap();
+        let loops = vec![
+            vec![edge(&bottom, 0.0, 360.0, true)],
+            vec![edge(&top, 0.0, 360.0, false)],
+        ];
+        let placed =
+            seam_into_widest_gap(&k, &s, &loops, &[], Some(p(3.0, 4.0, 1.0)), TOL).unwrap();
 
         let angle = placed.u.angle.unwrap();
         assert_angle(angle, 4.0_f64.atan2(3.0).to_degrees());
@@ -541,13 +632,25 @@ mod tests {
         let k = k();
         let s = cylinder(&k, &Axis2Placement::IDENTITY, 1.0);
         let ellipse = Curve::from(
-            Ellipse::create_canonical(&k, &Axis2Placement::new(p(0.0, 0.0, 0.0), v3(1.0, 0.0, 1.0), Vec3::Y), 2.0_f64.sqrt(), 1.0, None, None)
-                .unwrap(),
+            Ellipse::create_canonical(
+                &k,
+                &Axis2Placement::new(p(0.0, 0.0, 0.0), v3(1.0, 0.0, 1.0), Vec3::Y),
+                2.0_f64.sqrt(),
+                1.0,
+                None,
+                None,
+            )
+            .unwrap(),
         );
         let bottom = circle(&k, p(0.0, 0.0, -2.0), Vec3::X, Vec3::Y, 1.0);
         let up = line(p(0.0, 1.0, -2.0), p(0.0, 1.0, 0.0));
         let down = line(p(0.0, -1.0, 0.0), p(0.0, -1.0, -2.0));
-        let loops = vec![vec![edge(&bottom, -90.0, 90.0, true), along(&up, true), edge(&ellipse, -90.0, 90.0, false), along(&down, true)]];
+        let loops = vec![vec![
+            edge(&bottom, -90.0, 90.0, true),
+            along(&up, true),
+            edge(&ellipse, -90.0, 90.0, false),
+            along(&down, true),
+        ]];
         let placed = seam(&k, &s, &loops);
 
         let angle = placed.u.angle.unwrap();
@@ -584,12 +687,20 @@ mod tests {
         let top = circle(&k, p(0.0, 0.0, 1.0), Vec3::X, Vec3::Y, 1.0);
         let up = line(p(0.0, 1.0, 0.0), p(0.0, 1.0, 1.0));
         let down = line(p(1.0, 0.0, 1.0), p(1.0, 0.0, 0.0));
-        let loops = vec![vec![edge(&quarter, 0.0, 1.0, true), along(&up, true), edge(&top, 0.0, 90.0, false), along(&down, true)]];
+        let loops = vec![vec![
+            edge(&quarter, 0.0, 1.0, true),
+            along(&up, true),
+            edge(&top, 0.0, 90.0, false),
+            along(&down, true),
+        ]];
         let placed = seam(&k, &s, &loops);
 
         let angle = placed.u.angle.unwrap();
         assert_angle(angle, 225.0);
-        assert_unit(position(&placed.surface).x_axis(), v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0));
+        assert_unit(
+            position(&placed.surface).x_axis(),
+            v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0),
+        );
         assert_same_points(&k, &s, &placed.surface, angle, &[0.0, 1.0], 2.0);
     }
 
@@ -600,12 +711,27 @@ mod tests {
         // the arc 180..90 at height 0 and down the line at 90: the face covers 90..180,
         // the gap is 180..450, its middle 315.
         let k = k();
-        let s = Surface::from(Cone::create_canonical_with_semi_angle(&k, &Axis2Placement::IDENTITY, 1.0, 30.0, None, false, false).unwrap());
+        let s = Surface::from(
+            Cone::create_canonical_with_semi_angle(
+                &k,
+                &Axis2Placement::IDENTITY,
+                1.0,
+                30.0,
+                None,
+                false,
+                false,
+            )
+            .unwrap(),
+        );
         let apex = p(0.0, 0.0, -(3.0_f64.sqrt()));
         let arc = circle(&k, p(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, 1.0);
         let up180 = line(apex, p(-1.0, 0.0, 0.0));
         let down90 = line(p(0.0, 1.0, 0.0), apex);
-        let loops = vec![vec![along(&up180, true), edge(&arc, 90.0, 180.0, false), along(&down90, true)]];
+        let loops = vec![vec![
+            along(&up180, true),
+            edge(&arc, 90.0, 180.0, false),
+            along(&down90, true),
+        ]];
         let placed = seam(&k, &s, &loops);
 
         let angle = placed.u.angle.unwrap();
@@ -613,7 +739,10 @@ mod tests {
         let gap = placed.u.gap.unwrap();
         assert_angle(gap.min(), 180.0);
         assert_angle(gap.length(), 270.0);
-        assert_unit(position(&placed.surface).x_axis(), v3(FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0));
+        assert_unit(
+            position(&placed.surface).x_axis(),
+            v3(FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0),
+        );
         assert_same_points(&k, &s, &placed.surface, angle, &[-1.0, 0.0, 2.0], 4.0);
     }
 
@@ -632,8 +761,12 @@ mod tests {
         let o = p(0.0, 0.0, 0.0);
         let at0 = circle(&k, o, Vec3::X, Vec3::Z, 2.0);
         let at90 = circle(&k, o, Vec3::Y, Vec3::Z, 2.0);
-        let loops =
-            vec![vec![edge(&at90, -90.0, 0.0, true), edge(&at90, 0.0, 90.0, true), edge(&at0, 0.0, 90.0, false), edge(&at0, -90.0, 0.0, false)]];
+        let loops = vec![vec![
+            edge(&at90, -90.0, 0.0, true),
+            edge(&at90, 0.0, 90.0, true),
+            edge(&at0, 0.0, 90.0, false),
+            edge(&at0, -90.0, 0.0, false),
+        ]];
         let placed = seam(&k, &s, &loops);
 
         let angle = placed.u.angle.unwrap();
@@ -642,7 +775,10 @@ mod tests {
         assert_angle(gap.min(), 90.0);
         assert_angle(gap.length(), 270.0);
         assert!(placed.v.is_none());
-        assert_unit(position(&placed.surface).x_axis(), v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0));
+        assert_unit(
+            position(&placed.surface).x_axis(),
+            v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0),
+        );
         let vs = [-90.0, -45.0, 0.0, 30.0, 90.0];
         assert_same_points(&k, &s, &placed.surface, angle, &vs, 2.0);
     }
@@ -679,7 +815,17 @@ mod tests {
     }
 
     fn torus(k: &Kernel) -> Surface {
-        Surface::from(Torus::create_canonical(k, &Axis2Placement::IDENTITY, 3.0, 1.0, TorusOptions::default(), None).unwrap())
+        Surface::from(
+            Torus::create_canonical(
+                k,
+                &Axis2Placement::IDENTITY,
+                3.0,
+                1.0,
+                TorusOptions::default(),
+                None,
+            )
+            .unwrap(),
+        )
     }
 
     #[test]
@@ -719,7 +865,10 @@ mod tests {
         let r = 3.0 + 3.0_f64.sqrt() / 2.0;
         let low = circle(&k, p(0.0, 0.0, -0.5), Vec3::X, Vec3::Y, r);
         let high = circle(&k, p(0.0, 0.0, 0.5), Vec3::X, Vec3::Y, r);
-        let loops = vec![vec![edge(&low, 0.0, 360.0, true)], vec![edge(&high, 0.0, 360.0, false)]];
+        let loops = vec![
+            vec![edge(&low, 0.0, 360.0, true)],
+            vec![edge(&high, 0.0, 360.0, false)],
+        ];
         let placed = seam(&k, &s, &loops);
 
         assert_eq!(placed.u, KEPT);
@@ -747,10 +896,17 @@ mod tests {
             edge(&top, 0.0, 90.0, false),
             edge(&tube0, -270.0, 90.0, false),
         ]];
-        let placed = seam_into_widest_gap(&k, &s, &loops, &[], Some(p(3.0, 0.0, 1.0)), TOL).unwrap();
+        let placed =
+            seam_into_widest_gap(&k, &s, &loops, &[], Some(p(3.0, 0.0, 1.0)), TOL).unwrap();
 
         assert_angle(placed.u.angle.unwrap(), 225.0);
-        assert_eq!(placed.v, Some(ClosedSeam { angle: Some(90.0), gap: None }));
+        assert_eq!(
+            placed.v,
+            Some(ClosedSeam {
+                angle: Some(90.0),
+                gap: None
+            })
+        );
     }
 
     #[test]
@@ -760,11 +916,25 @@ mod tests {
         // circle of radius 3 and down the profile: the gap is 180..360.
         let k = k();
         let profile = line(p(2.0, 0.0, 0.0), p(3.0, 0.0, 2.0));
-        let s = Surface::from(SurfOfRevolution::create_canonical(&k, profile.clone(), p(0.0, 0.0, 0.0), Vec3::Z, false).unwrap());
+        let s = Surface::from(
+            SurfOfRevolution::create_canonical(
+                &k,
+                profile.clone(),
+                p(0.0, 0.0, 0.0),
+                Vec3::Z,
+                false,
+            )
+            .unwrap(),
+        );
         let at180 = line(p(-2.0, 0.0, 0.0), p(-3.0, 0.0, 2.0));
         let bottom = circle(&k, p(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, 2.0);
         let top = circle(&k, p(0.0, 0.0, 2.0), Vec3::X, Vec3::Y, 3.0);
-        let loops = vec![vec![edge(&bottom, 0.0, 180.0, true), along(&at180, true), edge(&top, 0.0, 180.0, false), along(&profile, false)]];
+        let loops = vec![vec![
+            edge(&bottom, 0.0, 180.0, true),
+            along(&at180, true),
+            edge(&top, 0.0, 180.0, false),
+            along(&profile, false),
+        ]];
         let placed = seam(&k, &s, &loops);
 
         assert_eq!(placed.u.angle, Some(270.0));
@@ -791,7 +961,9 @@ mod tests {
             )
             .unwrap(),
         );
-        let s = Surface::from(SurfOfRevolution::create_canonical(&k, half, p(0.0, 0.0, 0.0), Vec3::Z, false).unwrap());
+        let s = Surface::from(
+            SurfOfRevolution::create_canonical(&k, half, p(0.0, 0.0, 0.0), Vec3::Z, false).unwrap(),
+        );
         let at90 = circle(&k, p(0.0, 3.0, 0.0), Vec3::Y, Vec3::Z, 1.0);
         let low = circle(&k, p(0.0, 0.0, -1.0), Vec3::X, Vec3::Y, 3.0);
         let high = circle(&k, p(0.0, 0.0, 1.0), Vec3::X, Vec3::Y, 3.0);
@@ -805,7 +977,10 @@ mod tests {
 
         let angle = placed.u.angle.unwrap();
         assert_angle(angle, 225.0);
-        assert_unit(position(&placed.surface).x_axis(), v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0));
+        assert_unit(
+            position(&placed.surface).x_axis(),
+            v3(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2, 0.0),
+        );
         let vs = [-90.0, 0.0, 45.0, 90.0];
         assert_same_points(&k, &s, &placed.surface, angle, &vs, 4.0);
     }
@@ -818,7 +993,10 @@ mod tests {
         // turn from its position.
         let k = k();
         let profile = Curve::from(Line::create_canonical(p(2.0, 0.0, 0.0), v3(1.0, 0.0, 2.0)));
-        let s = Surface::from(SurfOfRevolution::create_canonical(&k, profile, p(0.0, 0.0, 0.0), Vec3::Z, false).unwrap());
+        let s = Surface::from(
+            SurfOfRevolution::create_canonical(&k, profile, p(0.0, 0.0, 0.0), Vec3::Z, false)
+                .unwrap(),
+        );
         assert_eq!(position(&s).x_axis(), v3(-1.0, 0.0, 0.0));
         let at90 = s.evaluate_step_point(&k, Point2::new(90.0, 0.0)).unwrap();
         assert!(at90.distance(p(0.0, 2.0, 0.0)) <= 1e-15);
@@ -836,9 +1014,14 @@ mod tests {
         let face = HalfCylinder::new(&k, &frame);
         let loops = face.loops();
         let invalid = |r: Result<PlacedSeam>| {
-            assert!(matches!(r, Err(SolidError::InvalidInput { operation: OP, .. })), "{r:?}");
+            assert!(
+                matches!(r, Err(SolidError::InvalidInput { operation: OP, .. })),
+                "{r:?}"
+            );
         };
-        let run = |s: &Surface, loops: &[Vec<BoundaryEdge<'_>>], at: Option<Point3>, tol| seam_into_widest_gap(&k, s, loops, &[], at, tol);
+        let run = |s: &Surface, loops: &[Vec<BoundaryEdge<'_>>], at: Option<Point3>, tol| {
+            seam_into_widest_gap(&k, s, loops, &[], at, tol)
+        };
 
         // a tolerance negative or not finite
         invalid(run(&s, &loops, None, -1.0));
@@ -846,7 +1029,10 @@ mod tests {
         // a seam point not finite, or on the axis where the band needs it
         let bottom = circle(&k, p(0.0, 0.0, 0.0), Vec3::X, Vec3::Y, 2.0);
         let top = circle(&k, p(0.0, 0.0, 3.0), Vec3::X, Vec3::Y, 2.0);
-        let band = vec![vec![edge(&bottom, 0.0, 360.0, true)], vec![edge(&top, 0.0, 360.0, false)]];
+        let band = vec![
+            vec![edge(&bottom, 0.0, 360.0, true)],
+            vec![edge(&top, 0.0, 360.0, false)],
+        ];
         invalid(run(&s, &band, Some(p(f64::INFINITY, 0.0, 0.0)), TOL));
         invalid(run(&s, &band, Some(p(0.0, 0.0, 1.0)), TOL));
         // an edge interval not finite
@@ -857,7 +1043,8 @@ mod tests {
         invalid(run(&plane, &loops, None, TOL));
         // a cylinder over less than a full turn
         let mut part = Cone::create_canonical_cylinder(&k, &frame, 2.0).unwrap();
-        part.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 180.0, 3.0)).unwrap();
+        part.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 180.0, 3.0))
+            .unwrap();
         invalid(run(&Surface::from(part), &loops, None, TOL));
     }
 }

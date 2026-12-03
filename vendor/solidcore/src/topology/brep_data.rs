@@ -217,8 +217,16 @@ pub struct AttributeSink<'a> {
 impl<'a> AttributeSink<'a> {
     /// A sink adding to `store` and `all`; geometry read gets the keys `first_key`,
     /// `first_key + 1`, ... in the order the objects are started.
-    pub fn new(store: &'a mut AttributeStore, all: &'a mut Vec<Option<AttributeHandle>>, first_key: u64) -> Self {
-        Self { store, all, next_key: first_key }
+    pub fn new(
+        store: &'a mut AttributeStore,
+        all: &'a mut Vec<Option<AttributeHandle>>,
+        first_key: u64,
+    ) -> Self {
+        Self {
+            store,
+            all,
+            next_key: first_key,
+        }
     }
 
     /// The key the next geometry object will get.
@@ -237,14 +245,20 @@ impl<'a> AttributeSink<'a> {
     /// their address and has no such bound.
     fn new_key(&mut self) -> Result<ObjectKey> {
         let key = ObjectKey(self.next_key);
-        self.next_key = self.next_key.checked_add(1).ok_or(SolidError::invalid_input(OP_KEY, "object keys exhausted"))?;
+        self.next_key = self
+            .next_key
+            .checked_add(1)
+            .ok_or(SolidError::invalid_input(OP_KEY, "object keys exhausted"))?;
         Ok(key)
     }
 
     /// `SmAttributeData::ReadIndexedAttributesFromDB` with its status ignored, as every
     /// caller in `SmBrepData.cpp` does.
     fn read_indices(&mut self, db: &mut DatabaseReader) -> Result<Vec<u64>> {
-        Ok(self.store.read_indexed_attributes_from_db_partial(self.all, db)?.indices)
+        Ok(self
+            .store
+            .read_indexed_attributes_from_db_partial(self.all, db)?
+            .indices)
     }
 }
 
@@ -256,7 +270,8 @@ fn is_ascii(db: &DatabaseReader) -> bool {
 
 /// `*rDB.GetInStreamPtr()` (upstream dereferences `NULL` without a stream).
 fn stream(db: &mut DatabaseReader) -> Result<&mut InputStream> {
-    db.in_stream_mut().ok_or_else(|| SolidError::null_pointer(OP_STREAM))
+    db.in_stream_mut()
+        .ok_or_else(|| SolidError::null_pointer(OP_STREAM))
 }
 
 /// `rFileIn >> ulong`: stores only when the extraction stores.
@@ -290,19 +305,24 @@ fn ext_double(s: &mut InputStream, slot: &mut f64) {
 /// Error for an ASCII extraction into a local upstream leaves uninitialised that
 /// stored nothing (see the module docs).
 const fn ascii_value_missing(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "ASCII database stream failed or ended before the value was read" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "ASCII database stream failed or ended before the value was read",
+    }
 }
 
 /// `rFileIn >> ulong` into a local upstream leaves uninitialised:
 /// [`ascii_value_missing`] when the extraction stores nothing.
 fn ext_ulong_init(s: &mut InputStream, operation: &'static str) -> Result<u64> {
-    s.extract_ulong().ok_or_else(|| ascii_value_missing(operation))
+    s.extract_ulong()
+        .ok_or_else(|| ascii_value_missing(operation))
 }
 
 /// `rFileIn >> double` into a local upstream leaves uninitialised:
 /// [`ascii_value_missing`] when the extraction stores nothing.
 fn ext_double_init(s: &mut InputStream, operation: &'static str) -> Result<f64> {
-    s.extract_double().ok_or_else(|| ascii_value_missing(operation))
+    s.extract_double()
+        .ok_or_else(|| ascii_value_missing(operation))
 }
 
 /// `GOTO_NEXT_LINE` (`rFileIn.ignore(MAXSIZE, '\n')`, `MAXSIZE` 256).
@@ -313,8 +333,10 @@ fn next_line(db: &mut DatabaseReader) {
 /// The record count as a loop bound, rejected when the remaining input cannot hold
 /// that many records (see the module docs).
 fn checked_count(db: &DatabaseReader, count: u64, op: &'static str) -> Result<usize> {
-    let n =
-        usize::try_from(count).map_err(|_| SolidError::InvalidInput { operation: op, reason: "header-declared size exceeds the remaining input" })?;
+    let n = usize::try_from(count).map_err(|_| SolidError::InvalidInput {
+        operation: op,
+        reason: "header-declared size exceeds the remaining input",
+    })?;
     db.ensure_available(n, 1, op)?;
     Ok(n)
 }
@@ -328,7 +350,10 @@ fn ensure_more(s: Option<&InputStream>, op: &'static str) -> Result<()> {
     if s.is_some_and(InputStream::good) {
         Ok(())
     } else {
-        Err(SolidError::InvalidInput { operation: op, reason: "stream ended before all declared records were read" })
+        Err(SolidError::InvalidInput {
+            operation: op,
+            reason: "stream ended before all declared records were read",
+        })
     }
 }
 
@@ -353,7 +378,13 @@ pub struct TopologyData {
 impl Default for TopologyData {
     /// `SmTopologyData()`.
     fn default() -> Self {
-        Self { attributes: Vec::new(), flags: UNDEF_ULONG, user_index1: UNDEF_ULONG, user_index2: UNDEF_ULONG, is_small_topology: 0 }
+        Self {
+            attributes: Vec::new(),
+            flags: UNDEF_ULONG,
+            user_index1: UNDEF_ULONG,
+            user_index2: UNDEF_ULONG,
+            is_small_topology: 0,
+        }
     }
 }
 
@@ -361,7 +392,13 @@ impl TopologyData {
     /// The zero-filled state `SmTArray::SetSize` leaves.
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { attributes: Vec::new(), flags: 0, user_index1: 0, user_index2: 0, is_small_topology: 0 }
+        Self {
+            attributes: Vec::new(),
+            flags: 0,
+            user_index1: 0,
+            user_index2: 0,
+            is_small_topology: 0,
+        }
     }
 
     /// `SmTopologyData::ReadFromDB`: for `version > 31` the flags and the two user
@@ -408,7 +445,12 @@ pub struct RegionData {
 impl Default for RegionData {
     /// `SmRegionData()`.
     fn default() -> Self {
-        Self { topology: TopologyData::default(), start_shell: UNDEF_ULONG, num_shells: 0, is_void: UNSURE }
+        Self {
+            topology: TopologyData::default(),
+            start_shell: UNDEF_ULONG,
+            num_shells: 0,
+            is_void: UNSURE,
+        }
     }
 }
 
@@ -416,7 +458,12 @@ impl RegionData {
     /// The zero-filled state `SmTArray::SetSize` leaves.
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { topology: TopologyData::zeroed(), start_shell: 0, num_shells: 0, is_void: 0 }
+        Self {
+            topology: TopologyData::zeroed(),
+            start_shell: 0,
+            num_shells: 0,
+            is_void: 0,
+        }
     }
 
     /// `SmRegionData::ReadFromDB`: index (ASCII), common fields, shell count, first
@@ -426,7 +473,13 @@ impl RegionData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         if is_ascii(db) {
             let mut index = 0;
             ext_ulong(stream(db)?, &mut index);
@@ -484,7 +537,14 @@ impl ShellData {
     /// The zero-filled state `SmTArray::SetSize` leaves.
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { topology: TopologyData::zeroed(), shell_type: 0, vertex: 0, edge: 0, faceuse_start: 0, num_faceuses: 0 }
+        Self {
+            topology: TopologyData::zeroed(),
+            shell_type: 0,
+            vertex: 0,
+            edge: 0,
+            faceuse_start: 0,
+            num_faceuses: 0,
+        }
     }
 
     /// `SmShellData::ReadFromDB`: index (ASCII), common fields, shell type and the
@@ -494,7 +554,13 @@ impl ShellData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         // used to remove m_bOrientation - kept to keep the smb file structure constant
         let mut orientation: i32 = 1;
         if is_ascii(db) {
@@ -550,7 +616,11 @@ pub struct FaceuseData {
 impl Default for FaceuseData {
     /// `SmFaceuseData()`.
     fn default() -> Self {
-        Self { topology: TopologyData::default(), face: UNDEF_ULONG, orientation: UNSURE }
+        Self {
+            topology: TopologyData::default(),
+            face: UNDEF_ULONG,
+            orientation: UNSURE,
+        }
     }
 }
 
@@ -558,7 +628,11 @@ impl FaceuseData {
     /// The zero-filled state `SmTArray::SetSize` leaves.
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { topology: TopologyData::zeroed(), face: 0, orientation: 0 }
+        Self {
+            topology: TopologyData::zeroed(),
+            face: 0,
+            orientation: 0,
+        }
     }
 
     /// `SmFaceuseData::ReadFromDB`: index (ASCII), common fields, face, orientation,
@@ -567,7 +641,13 @@ impl FaceuseData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         if is_ascii(db) {
             let mut index = 0;
             ext_ulong(stream(db)?, &mut index);
@@ -645,7 +725,13 @@ impl FaceData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         let mut min = Point2::UNDEF;
         let mut max = Point2::UNDEF;
         if is_ascii(db) {
@@ -741,7 +827,13 @@ impl LoopData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         if is_ascii(db) {
             let mut index = 0;
             ext_ulong(stream(db)?, &mut index);
@@ -867,7 +959,13 @@ impl EuData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         let ascii = is_ascii(db);
         if ascii {
             let mut index = 0;
@@ -1009,7 +1107,13 @@ impl EdgeData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         // uninitialised upstream (see the module docs)
         let min;
         let max;
@@ -1059,7 +1163,11 @@ pub struct VertexData {
 impl Default for VertexData {
     /// `SmVertexData()`.
     fn default() -> Self {
-        Self { topology: TopologyData::default(), zone_tol_3d: 0.0, point: Vec3::UNDEF }
+        Self {
+            topology: TopologyData::default(),
+            zone_tol_3d: 0.0,
+            point: Vec3::UNDEF,
+        }
     }
 }
 
@@ -1067,7 +1175,11 @@ impl VertexData {
     /// The zero-filled state `SmTArray::SetSize` leaves.
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { topology: TopologyData::zeroed(), zone_tol_3d: 0.0, point: Vec3::new(0.0, 0.0, 0.0) }
+        Self {
+            topology: TopologyData::zeroed(),
+            zone_tol_3d: 0.0,
+            point: Vec3::new(0.0, 0.0, 0.0),
+        }
     }
 
     /// `SmVertexData::ReadFromDB`: index (ASCII), common fields, zone tolerance and
@@ -1076,7 +1188,13 @@ impl VertexData {
     /// # Errors
     ///
     /// A short binary stream, a missing stream, an oversized attribute list.
-    pub fn read_from_db(&mut self, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<()> {
+    pub fn read_from_db(
+        &mut self,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<()> {
         if is_ascii(db) {
             let mut index = 0;
             ext_ulong(stream(db)?, &mut index);
@@ -1223,7 +1341,13 @@ impl BrepData {
     ///
     /// Those of [`read_curve_from_db`] and [`read_surface_from_db`]; a short binary
     /// stream, a missing stream, a count exceeding the remaining input.
-    pub fn read_from_db(k: &Kernel, version: u64, attrs: &mut AttributeSink<'_>, db: &mut DatabaseReader, persist_attribs: bool) -> Result<Self> {
+    pub fn read_from_db(
+        k: &Kernel,
+        version: u64,
+        attrs: &mut AttributeSink<'_>,
+        db: &mut DatabaseReader,
+        persist_attribs: bool,
+    ) -> Result<Self> {
         // uninitialised upstream (see the module docs)
         let mut count: u64;
         let mut index: u64 = 0;
@@ -1269,7 +1393,11 @@ impl BrepData {
                 bd.attributes = attrs.read_indices(db)?;
             } else {
                 let c = db.read_doubles(3)?;
-                bd.color = Vec3::new(c.first().copied().unwrap_or(0.0), c.get(1).copied().unwrap_or(0.0), c.get(2).copied().unwrap_or(0.0));
+                bd.color = Vec3::new(
+                    c.first().copied().unwrap_or(0.0),
+                    c.get(1).copied().unwrap_or(0.0),
+                    c.get(2).copied().unwrap_or(0.0),
+                );
             }
             if version <= 43 {
                 bd.zone_tol_3d = db.read_double()?;
@@ -1570,7 +1698,12 @@ impl BrepData {
 /// comment and per entry `[index] n item0 .. item(n-1)`, flattened to
 /// `[count, n0, items.., n1, items.., ...]` (empty for a zero count). `edges`: the
 /// composite edge section, whose per-entry counts upstream leaves uninitialised.
-fn read_composite_list(db: &mut DatabaseReader, count: &mut u64, index: &mut u64, edges: bool) -> Result<Vec<u64>> {
+fn read_composite_list(
+    db: &mut DatabaseReader,
+    count: &mut u64,
+    index: &mut u64,
+    edges: bool,
+) -> Result<Vec<u64>> {
     let ascii = is_ascii(db);
     if ascii {
         next_line(db); // blank line
@@ -1653,7 +1786,10 @@ pub fn read_curve_from_db(
     persist_attribs: bool,
 ) -> Result<Keyed<Curve>> {
     let key = attrs.new_key()?;
-    let bad_type = || SolidError::InvalidInput { operation: OP_CURVE, reason: "curve type header could not be read" };
+    let bad_type = || SolidError::InvalidInput {
+        operation: OP_CURVE,
+        reason: "curve type header could not be read",
+    };
 
     // branch on database version number
     let curve = if version > 32 {
@@ -1686,7 +1822,10 @@ pub fn read_curve_from_db(
             let slot = usize::try_from(i)
                 .ok()
                 .and_then(|i| attrs.all.get(i))
-                .ok_or(SolidError::InvalidInput { operation: OP_CURVE, reason: "attribute index past the attribute table" })?;
+                .ok_or(SolidError::InvalidInput {
+                    operation: OP_CURVE,
+                    reason: "attribute index past the attribute table",
+                })?;
             let h = slot.ok_or_else(|| SolidError::null_pointer(OP_CURVE))?;
             attrs.store.add_attribute(key, h)?;
         }
@@ -1757,7 +1896,13 @@ fn read_old_composite(
         curves.push(c.object);
     }
 
-    Ok(Curve::from(CompositeCurve::with_curves(dimension, curves, is_closed, Some(&senses), Some(&gaps))?))
+    Ok(Curve::from(CompositeCurve::with_curves(
+        dimension,
+        curves,
+        is_closed,
+        Some(&senses),
+        Some(&gaps),
+    )?))
 }
 
 /// `SmBrepData::ReadSurfaceFromDB`: reads one surface. The type header comes first;
@@ -1782,8 +1927,13 @@ pub fn read_surface_from_db(
     let key = attrs.new_key()?;
 
     // read surface type
-    let ty =
-        db.read_type(false)?.type_code.ok_or(SolidError::InvalidInput { operation: OP_SURFACE, reason: "surface type header could not be read" })?;
+    let ty = db
+        .read_type(false)?
+        .type_code
+        .ok_or(SolidError::InvalidInput {
+            operation: OP_SURFACE,
+            reason: "surface type header could not be read",
+        })?;
 
     // branch on database version number
     let surface = if version > 32 {
@@ -1802,7 +1952,13 @@ pub fn read_surface_from_db(
                 }
                 // read the base surface
                 let base = BSplineSurface::read_from_db(db, version)?;
-                Surface::from(OffsetSurface::new(k, offset_radius, Surface::from(base), true, SS_UNKNOWN)?)
+                Surface::from(OffsetSurface::new(
+                    k,
+                    offset_radius,
+                    Surface::from(base),
+                    true,
+                    SS_UNKNOWN,
+                )?)
             }
             _ => return Err(SolidError::sm_err(OP_SURFACE)),
         }
@@ -1815,14 +1971,20 @@ pub fn read_surface_from_db(
             let slot = usize::try_from(i)
                 .ok()
                 .and_then(|i| attrs.all.get(i))
-                .ok_or(SolidError::InvalidInput { operation: OP_SURFACE, reason: "attribute index past the attribute table" })?;
+                .ok_or(SolidError::InvalidInput {
+                    operation: OP_SURFACE,
+                    reason: "attribute index past the attribute table",
+                })?;
             if let Some(h) = *slot {
                 attrs.store.add_attribute(key, h)?;
             }
         }
     }
 
-    Ok(Keyed { key, object: surface })
+    Ok(Keyed {
+        key,
+        object: surface,
+    })
 }
 
 /// The body of an ASCII B-rep file of an empty B-rep (every count `0`), in the
@@ -2036,7 +2198,9 @@ mod tests {
     fn reads_binary_records_and_attributes() {
         let k = Kernel::default();
         let mut store = AttributeStore::new();
-        let existing = store.insert(Attribute::new(7, Behavior::StandaloneReference)).unwrap();
+        let existing = store
+            .insert(Attribute::new(7, Behavior::StandaloneReference))
+            .unwrap();
         let mut all = vec![Some(existing)];
         // version 45, attributes: brep [0], one region, empty everywhere else
         let bytes = Bin(Vec::new())
@@ -2085,9 +2249,20 @@ mod tests {
         let mut store = AttributeStore::new();
         let mut all = Vec::new();
         let mut attrs = AttributeSink::new(&mut store, &mut all, 0);
-        let bytes = Bin(Vec::new()).d(0.0).d(0.0).d(0.0).d(1e-5).b(0).b(0).l(u64::MAX).l(0);
+        let bytes = Bin(Vec::new())
+            .d(0.0)
+            .d(0.0)
+            .d(0.0)
+            .d(1e-5)
+            .b(0)
+            .b(0)
+            .l(u64::MAX)
+            .l(0);
         let mut db = binary_reader(bytes.0);
-        assert!(matches!(BrepData::read_from_db(&k, 30, &mut attrs, &mut db, false), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            BrepData::read_from_db(&k, 30, &mut attrs, &mut db, false),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let mut db = binary_reader(Bin(Vec::new()).d(0.0).0);
         assert!(BrepData::read_from_db(&k, 30, &mut attrs, &mut db, false).is_err());
     }
@@ -2133,7 +2308,10 @@ mod tests {
         // further record would consume nothing (zero-filled, ~80 bytes each in memory).
         let head = DISK_HEAD.split("//Vertex Data").next().unwrap().to_owned();
         let pad = 1 << 20;
-        let text = format!("{head}//Vertex Data\n{pad} Vertices In Brep\n//cols\n{}", " ".repeat(pad + 64));
+        let text = format!(
+            "{head}//Vertex Data\n{pad} Vertices In Brep\n//cols\n{}",
+            " ".repeat(pad + 64)
+        );
         let mut db = ascii_reader(&text);
         let start = std::time::Instant::now();
         let r = BrepData::read_from_db(&k, 30, &mut attrs, &mut db, true);
@@ -2250,7 +2428,10 @@ mod tests {
         let mut attrs = AttributeSink::new(&mut store, &mut all, 0);
         // a version 31 line curve type is SM_ERR
         let mut db = ascii_reader("Object Type 14001\n");
-        assert!(matches!(read_curve_from_db(&k, 3, 31, &mut attrs, &mut db, true), Err(SolidError::Upstream { code: 1001, .. })));
+        assert!(matches!(
+            read_curve_from_db(&k, 3, 31, &mut attrs, &mut db, true),
+            Err(SolidError::Upstream { code: 1001, .. })
+        ));
         // version 31 B-spline line segment with an attribute index into an empty slot
         let text = "Object Type 14033\n1\n1\n0\n3\n0 0 0\n1 1 1\n0\n0\n1\n1\n1 0\n";
         let mut db = ascii_reader(text);
@@ -2276,7 +2457,10 @@ mod tests {
         // fails and the shell count is never stored (upstream's lCount is left
         // uninitialised, #2058)
         let text = format!("Version 45\nHealer Version 3\n{DISK_HEAD}");
-        assert!(matches!(BrepData::read_from_file(&k, text.into_bytes(), FileType::Ascii), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            BrepData::read_from_file(&k, text.into_bytes(), FileType::Ascii),
+            Err(SolidError::InvalidInput { .. })
+        ));
         let bd = BrepData::read_from_file(&k, DISK_HEAD.as_bytes().to_vec(), FileType::Ascii);
         assert_eq!(bd.unwrap().healer_version(), 0);
         let mut d = BrepData::default();

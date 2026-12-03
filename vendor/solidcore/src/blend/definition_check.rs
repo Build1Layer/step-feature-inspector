@@ -243,11 +243,17 @@ pub fn surface_kind_name(surface: &Surface) -> &'static str {
 }
 
 fn not_a_face(face: FaceId) -> SolidError {
-    SolidError::NotFound { operation: OP, entity: EntityRef::Face(face) }
+    SolidError::NotFound {
+        operation: OP,
+        entity: EntityRef::Face(face),
+    }
 }
 
 fn no_surface(face: FaceId) -> SolidError {
-    SolidError::Degenerate { operation: OP, entity: Some(EntityRef::Face(face)) }
+    SolidError::Degenerate {
+        operation: OP,
+        entity: Some(EntityRef::Face(face)),
+    }
 }
 
 /// The faces of `made` (faces of `brep`) whose surface is not a definition
@@ -263,7 +269,11 @@ pub fn bare_blend_faces(brep: &Brep, made: &[MadeBlendFace]) -> Result<Vec<BareB
         let face = brep.face(m.face).map_err(|_| not_a_face(m.face))?;
         let surface = face.surface.as_ref().ok_or_else(|| no_surface(m.face))?;
         if !is_definition(surface) {
-            out.push(BareBlendFace { face: m.face, kind: m.kind, surface: surface_kind_name(surface) });
+            out.push(BareBlendFace {
+                face: m.face,
+                kind: m.kind,
+                surface: surface_kind_name(surface),
+            });
         }
     }
     Ok(out)
@@ -279,7 +289,14 @@ pub fn bare_blend_faces(brep: &Brep, made: &[MadeBlendFace]) -> Result<Vec<BareB
 /// [`SolidError::NotFound`] for a face of `made` that is not a live face of `brep`.
 pub fn mark_blend_faces(brep: &mut Brep, made: &[MadeBlendFace]) -> Result<()> {
     for m in made {
-        let mark = Attribute::tag(ids::FILLET_BLEND_FACE, TagData { primary_id: m.kind.code(), ..TagData::default() }, Behavior::Copy);
+        let mark = Attribute::tag(
+            ids::FILLET_BLEND_FACE,
+            TagData {
+                primary_id: m.kind.code(),
+                ..TagData::default()
+            },
+            Behavior::Copy,
+        );
         brep.add_attribute(EntityRef::Face(m.face), mark)?;
     }
     Ok(())
@@ -297,9 +314,13 @@ pub fn blend_face_marks(brep: &Brep) -> Result<Vec<MadeBlendFace>> {
             continue;
         };
         let AttributeValue::Tag(tag) = mark.value() else {
-            return Err(SolidError::invalid_input(OP, "a blend face mark is not a tag"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "a blend face mark is not a tag",
+            ));
         };
-        let kind = BlendFaceKind::from_code(tag.primary_id).ok_or_else(|| SolidError::invalid_input(OP, "a blend face mark names no kind"))?;
+        let kind = BlendFaceKind::from_code(tag.primary_id)
+            .ok_or_else(|| SolidError::invalid_input(OP, "a blend face mark names no kind"))?;
         out.push(MadeBlendFace { face, kind });
     }
     Ok(out)
@@ -312,7 +333,13 @@ pub fn blend_face_marks(brep: &Brep) -> Result<Vec<MadeBlendFace>> {
 /// # Errors
 /// Those of [`blend_face_marks`].
 pub fn offsets_of_blends(offset: &Brep) -> Result<Vec<MadeBlendFace>> {
-    Ok(blend_face_marks(offset)?.into_iter().map(|m| MadeBlendFace { face: m.face, kind: BlendFaceKind::Offset }).collect())
+    Ok(blend_face_marks(offset)?
+        .into_iter()
+        .map(|m| MadeBlendFace {
+            face: m.face,
+            kind: BlendFaceKind::Offset,
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -332,7 +359,12 @@ mod tests {
             CornerKind::Chamfer,
             CornerKind::Pinned,
         ];
-        let mut kinds = vec![BlendFaceKind::Round, BlendFaceKind::ExactRound, BlendFaceKind::Chamfer, BlendFaceKind::Offset];
+        let mut kinds = vec![
+            BlendFaceKind::Round,
+            BlendFaceKind::ExactRound,
+            BlendFaceKind::Chamfer,
+            BlendFaceKind::Offset,
+        ];
         kinds.extend(corners.map(BlendFaceKind::Corner));
         for kind in kinds {
             assert_eq!(BlendFaceKind::from_code(kind.code()), Some(kind));

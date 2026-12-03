@@ -62,7 +62,9 @@ use super::session::finish::{is_non_manifold_refusal, without_entity};
 use super::session::FilletSession;
 use crate::blend::fillet_executive::p2::SurfaceFilletOptions;
 use crate::blend::fillet_geom::p1::FilletSolverId;
-use crate::blend::fillet_solver::p1::{FilletSurfaceGenerator, FilletSurfaceGeneratorType, MakeSurfaceBlendSih};
+use crate::blend::fillet_solver::p1::{
+    FilletSurfaceGenerator, FilletSurfaceGeneratorType, MakeSurfaceBlendSih,
+};
 use crate::blend::fillet_standard_solver::p1::{BoundaryTrimmingType, FilletLaw};
 use crate::error::{Result, SolidError, SM_ERR_INVALID_INPUT};
 use crate::kernel::Kernel;
@@ -85,8 +87,16 @@ const OP: &str = "blend::fillet_executive::api";
 ///
 /// A kernel whose cancel token fired returns `Cancelled` in place of `Ok` (#2136), with
 /// the body as the operation left it, as on any other failure.
-fn refusing_non_manifold_result(k: &mut Kernel, brep: &mut Brep, fillet: impl FnOnce(&mut Kernel, &mut Brep) -> Result<()>) -> Result<()> {
-    let saved = if k.fixes.fillet_refuse_non_manifold_result { Some(brep.snapshot()?) } else { None };
+fn refusing_non_manifold_result(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    fillet: impl FnOnce(&mut Kernel, &mut Brep) -> Result<()>,
+) -> Result<()> {
+    let saved = if k.fixes.fillet_refuse_non_manifold_result {
+        Some(brep.snapshot()?)
+    } else {
+        None
+    };
     let result = fillet(k, brep);
     match (saved, result) {
         (Some(saved), Err(error)) if is_non_manifold_refusal(&error) => {
@@ -106,7 +116,11 @@ fn refusing_non_manifold_result(k: &mut Kernel, brep: &mut Brep, fillet: impl Fn
 }
 
 fn invalid_input() -> SolidError {
-    SolidError::Upstream { operation: OP, code: SM_ERR_INVALID_INPUT, entity: None }
+    SolidError::Upstream {
+        operation: OP,
+        code: SM_ERR_INVALID_INPUT,
+        entity: None,
+    }
 }
 
 /// `SmApiFilletEdges`: fillet `edges` of `brep` with one constant `radius` and
@@ -141,7 +155,16 @@ pub fn fillet_edges(
     refusing_non_manifold_result(k, brep, |k, brep| {
         {
             let mut session = FilletSession::new(k, brep)?;
-            session.prepare_constant_radius_edges(k, edges, radius, xsect_type, continuity, thumbweight).and_then(|()| session.do_fillet(k))
+            session
+                .prepare_constant_radius_edges(
+                    k,
+                    edges,
+                    radius,
+                    xsect_type,
+                    continuity,
+                    thumbweight,
+                )
+                .and_then(|()| session.do_fillet(k))
         }?;
         stitch_and_orient(k, brep, &StitchAndOrientOptions::default())
     })
@@ -177,7 +200,16 @@ pub fn fillet_edges_per_edge(
     refusing_non_manifold_result(k, brep, |k, brep| {
         {
             let mut session = FilletSession::new(k, brep)?;
-            session.prepare_per_edge_constant_radius(k, edges, radii, xsect_types, continuity, thumbweight).and_then(|()| session.do_fillet(k))
+            session
+                .prepare_per_edge_constant_radius(
+                    k,
+                    edges,
+                    radii,
+                    xsect_types,
+                    continuity,
+                    thumbweight,
+                )
+                .and_then(|()| session.do_fillet(k))
         }?;
         stitch_and_orient(k, brep, &StitchAndOrientOptions::default())
     })
@@ -207,14 +239,18 @@ pub fn variable_radius_fillet(
     if edges.is_empty() {
         return Err(invalid_input());
     }
-    if !is_radius_supported(start_radius, brep.tolerance()) || !is_radius_supported(end_radius, brep.tolerance()) {
+    if !is_radius_supported(start_radius, brep.tolerance())
+        || !is_radius_supported(end_radius, brep.tolerance())
+    {
         return Err(invalid_input());
     }
     let law = FilletLaw::linear(start_radius, end_radius, None);
     refusing_non_manifold_result(k, brep, |k, brep| {
         {
             let mut session = FilletSession::new(k, brep)?;
-            session.prepare_variable_radius_edges(k, edges, start_radius, law, xsect_type, continuity).and_then(|()| session.do_fillet(k))
+            session
+                .prepare_variable_radius_edges(k, edges, start_radius, law, xsect_type, continuity)
+                .and_then(|()| session.do_fillet(k))
         }?;
         stitch_and_orient(k, brep, &StitchAndOrientOptions::default())
     })
@@ -266,15 +302,22 @@ fn fillet_all_edges(
         let ang_tol = 30.0 * PI / 180.0;
         let tan_tol = 2.0 * PI / 180.0;
         let solver: Option<FilletSolverId> = ignored(match solver_kind {
-            AllEdgeSolver::ConstantRadius => session.new_constant_radius_solver(k, edgeuse, value, tol, ang_tol, tan_tol),
-            AllEdgeSolver::ConstantDistance => session.new_constant_distance_solver(k, edgeuse, value, tol, ang_tol, tan_tol),
+            AllEdgeSolver::ConstantRadius => {
+                session.new_constant_radius_solver(k, edgeuse, value, tol, ang_tol, tan_tol)
+            }
+            AllEdgeSolver::ConstantDistance => {
+                session.new_constant_distance_solver(k, edgeuse, value, tol, ang_tol, tan_tol)
+            }
         })?;
         let Some(solver) = solver else {
             continue;
         };
         session.set_solver_generator(solver, generator)?;
         // fork 66b02de passes this on (SER)
-        ignored(crate::error::passed_on(session.load_solver(k, solver), k.fixes.fillet_statuses_pass_on)?)?;
+        ignored(crate::error::passed_on(
+            session.load_solver(k, solver),
+            k.fixes.fillet_statuses_pass_on,
+        )?)?;
     }
 
     session.create_corners(k, None)?;
@@ -301,10 +344,18 @@ pub fn circular_fillet(k: &mut Kernel, brep: &mut Brep, radius: f64) -> Result<(
     }
     let fillet = {
         let mut session = FilletSession::new(k, brep)?;
-        fillet_all_edges(k, &mut session, AllEdgeSolver::ConstantRadius, radius, FilletSurfaceGenerator::circular(false, 1.0e-3, false, false), false)
+        fillet_all_edges(
+            k,
+            &mut session,
+            AllEdgeSolver::ConstantRadius,
+            radius,
+            FilletSurfaceGenerator::circular(false, 1.0e-3, false, false),
+            false,
+        )
     };
     // This operation requires stitching for some reason
-    let result = fillet.and_then(|()| stitch_and_orient(k, brep, &StitchAndOrientOptions::default()));
+    let result =
+        fillet.and_then(|()| stitch_and_orient(k, brep, &StitchAndOrientOptions::default()));
     // (not upstream: the port's cached topology fields, true again for the caller;
     // the body keeps the edits the executive made before a failure, as upstream)
     brep.refresh_cached_topology();
@@ -326,7 +377,14 @@ pub fn chamfer_fillet(k: &mut Kernel, brep: &mut Brep, distance: f64) -> Result<
     }
     let result = {
         let mut session = FilletSession::new(k, brep)?;
-        fillet_all_edges(k, &mut session, AllEdgeSolver::ConstantDistance, distance, FilletSurfaceGenerator::Linear, true)
+        fillet_all_edges(
+            k,
+            &mut session,
+            AllEdgeSolver::ConstantDistance,
+            distance,
+            FilletSurfaceGenerator::Linear,
+            true,
+        )
     };
     // (not upstream: the port's cached topology fields, true again for the caller;
     // the body keeps the edits the executive made before a failure, as upstream)
@@ -343,7 +401,13 @@ pub fn chamfer_fillet(k: &mut Kernel, brep: &mut Brep, distance: f64) -> Result<
 /// `SM_ERR_INVALID_INPUT` for an empty edge list or a radius below 8 times the B-rep
 /// tolerance ([`is_radius_supported`]); `SM_ERR_NULL_POINTER` for a bevel vertex
 /// without a corner entry; the fillet executive's errors.
-pub fn set_bevel_corners(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radius: f64, bevel_vertices: &[VertexId]) -> Result<()> {
+pub fn set_bevel_corners(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    edges: &[EdgeId],
+    radius: f64,
+    bevel_vertices: &[VertexId],
+) -> Result<()> {
     if edges.is_empty() {
         return Err(invalid_input());
     }
@@ -365,7 +429,8 @@ pub fn set_bevel_corners(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radi
             })
             .and_then(|()| session.do_filleting(k, None))
     };
-    let result = fillet.and_then(|()| stitch_and_orient(k, brep, &StitchAndOrientOptions::default()));
+    let result =
+        fillet.and_then(|()| stitch_and_orient(k, brep, &StitchAndOrientOptions::default()));
     // (not upstream: the port's cached topology fields, true again for the caller;
     // the body keeps the edits the executive made before a failure, as upstream)
     brep.refresh_cached_topology();
@@ -381,7 +446,12 @@ pub fn set_bevel_corners(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radi
 /// # Errors
 /// `SM_ERR_INVALID_INPUT` for an empty edge list; the fillet executive's errors (`SM_ERR`
 /// when no edge gets a solver).
-pub fn fillet_preview(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radius: f64) -> Result<Vec<Option<Surface>>> {
+pub fn fillet_preview(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    edges: &[EdgeId],
+    radius: f64,
+) -> Result<Vec<Option<Surface>>> {
     if edges.is_empty() {
         return Err(invalid_input());
     }
@@ -389,7 +459,9 @@ pub fn fillet_preview(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radius:
         let mut session = FilletSession::new(k, brep)?;
         // SetFilletParameters(.., SM_FSG_CIRCULAR, SM_FS_CONST_RADIUS, dRadius, NULL,
         // -1, -1, -1, -1) with lContinuity = 1, dThumbweight = 1.0 defaulted
-        session.prepare_constant_radius_edges(k, edges, radius, 1, 1, 1.0).and_then(|()| session.preview_fillet_surfaces(k))
+        session
+            .prepare_constant_radius_edges(k, edges, radius, 1, 1, 1.0)
+            .and_then(|()| session.preview_fillet_surfaces(k))
     };
     // (not upstream: the port's cached topology fields, true again for the caller)
     brep.refresh_cached_topology();
@@ -402,7 +474,11 @@ pub fn fillet_preview(k: &mut Kernel, brep: &mut Brep, edges: &[EdgeId], radius:
 ///
 /// # Errors
 /// Those of the face construction.
-pub fn create_face_from_surface(k: &mut Kernel, brep: &mut Brep, surface: &Surface) -> Result<FaceId> {
+pub fn create_face_from_surface(
+    k: &mut Kernel,
+    brep: &mut Brep,
+    surface: &Surface,
+) -> Result<FaceId> {
     let domain = surface.natural_uv_domain_with_nurb(k)?;
     crate::topology::brep::sheet::face_on(k, brep, surface.clone(), &domain)
 }
@@ -453,7 +529,11 @@ impl BaseBrep<'_> {
 /// `new(*pContext) SmBrep()` and `CreateFaceFromSurface(pSurface,
 /// pSurface->GetNaturalUVDomain(), pFace)`: a temporary B-rep for a free surface.
 fn temporary_face(k: &mut Kernel, surface: &Surface) -> Result<(Brep, FaceId)> {
-    let mut temp = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT)?;
+    let mut temp = crate::topology::brep::p3::new_brep(
+        k,
+        crate::geom::tol::USE_DEFAULT,
+        crate::geom::tol::USE_DEFAULT,
+    )?;
     let face = create_face_from_surface(k, &mut temp, surface)?;
     Ok((temp, face))
 }
@@ -512,7 +592,9 @@ pub fn surface_surface_fillet(
     };
     // if( !pSurface2->GetFace() ): the same surface as the first now has a face
     let (mut base2, face2) = match surface2 {
-        FilletSurfaceArg::Free(surface) if free1.is_some_and(|s| std::ptr::eq(s, surface)) => (None, face1),
+        FilletSurfaceArg::Free(surface) if free1.is_some_and(|s| std::ptr::eq(s, surface)) => {
+            (None, face1)
+        }
         FilletSurfaceArg::Free(surface) => {
             let (temp, face) = temporary_face(k, surface)?;
             (Some(BaseBrep::Temporary(Box::new(temp))), face)
@@ -528,11 +610,25 @@ pub fn surface_surface_fillet(
             (None, owned_face(base1.brep(), face)?)
         }
     };
-    let options =
-        SurfaceFilletOptions { xsect_type, xsect_accuracy: 0.1, trim_type: BoundaryTrimmingType::Maximal, base_trim_type: 0, mirror, complement };
+    let options = SurfaceFilletOptions {
+        xsect_type,
+        xsect_accuracy: 0.1,
+        trim_type: BoundaryTrimmingType::Maximal,
+        base_trim_type: 0,
+        mirror,
+        complement,
+    };
     let result = {
-        let mut session = FilletSession::with_second_base(k, base1.brep(), base2.as_mut().map(BaseBrep::brep))?;
-        let made = session.surface_surface_fillet(k, [face1, face2], radius1, radius2, tolerance, &options);
+        let mut session =
+            FilletSession::with_second_base(k, base1.brep(), base2.as_mut().map(BaseBrep::brep))?;
+        let made = session.surface_surface_fillet(
+            k,
+            [face1, face2],
+            radius1,
+            radius2,
+            tolerance,
+            &options,
+        );
         match made {
             Ok(true) => Ok(session.take_fillet_brep()),
             Ok(false) => Ok(None),
@@ -577,10 +673,21 @@ mod tests {
             let edge = p1::edges(session.target(), None).unwrap()[0];
             let edgeuse = session.blend_edgeuse(&k, edge).unwrap().unwrap();
             let solver = match second {
-                Some(r) => session.new_constant_radius_solver_with_second(&k, edgeuse, 0.5, r, 1e-6, 0.5, 0.03).unwrap(),
-                None => session.new_constant_radius_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03).unwrap(),
+                Some(r) => session
+                    .new_constant_radius_solver_with_second(&k, edgeuse, 0.5, r, 1e-6, 0.5, 0.03)
+                    .unwrap(),
+                None => session
+                    .new_constant_radius_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03)
+                    .unwrap(),
             };
-            session.solver(solver).unwrap().base().offsets_data().unwrap().surfaces.map(|s| s.unwrap().surface.offset_distance().abs())
+            session
+                .solver(solver)
+                .unwrap()
+                .base()
+                .offsets_data()
+                .unwrap()
+                .surfaces
+                .map(|s| s.unwrap().surface.offset_distance().abs())
         };
         assert_eq!(offsets(None), [0.5, 0.5]);
         assert_eq!(offsets(Some(1.0)), [0.5, 1.0]);
@@ -592,33 +699,57 @@ mod tests {
         let mut body = boxed(&mut k);
         let edges = p1::edges(&body, None).unwrap();
         let mut session = FilletSession::new(&mut k, &mut body).unwrap();
-        session.prepare_per_edge_constant_distance(&mut k, &edges[..2], &[0.5, 0.75], &[FilletSurfaceGeneratorType::Circular; 2], 1, 1.0).unwrap();
+        session
+            .prepare_per_edge_constant_distance(
+                &mut k,
+                &edges[..2],
+                &[0.5, 0.75],
+                &[FilletSurfaceGeneratorType::Circular; 2],
+                1,
+                1.0,
+            )
+            .unwrap();
         for i in 0..2 {
             let solver = session.solver(FilletSolverId(i)).unwrap();
-            assert!(matches!(solver, crate::blend::fillet_executive::session::SolverObject::ConstantDistance(_)));
+            assert!(matches!(
+                solver,
+                crate::blend::fillet_executive::session::SolverObject::ConstantDistance(_)
+            ));
         }
     }
 
     #[test]
     fn all_edge_setup_loads_one_solver_per_edge_with_the_blending_handler() {
-        for solver_kind in [AllEdgeSolver::ConstantRadius, AllEdgeSolver::ConstantDistance] {
+        for solver_kind in [
+            AllEdgeSolver::ConstantRadius,
+            AllEdgeSolver::ConstantDistance,
+        ] {
             let mut k = Kernel::default();
             let mut body = boxed(&mut k);
             let mut session = FilletSession::new(&mut k, &mut body).unwrap();
-            let generator = session.add_surface_generator(FilletSurfaceGenerator::Linear).unwrap();
+            let generator = session
+                .add_surface_generator(FilletSurfaceGenerator::Linear)
+                .unwrap();
             session.set_self_intersection_handler(Some(MakeSurfaceBlendSih::new(1.0)));
             let edges = p1::edges(session.target(), None).unwrap();
             for (i, edge) in edges.iter().enumerate() {
                 let edgeuse = session.blend_edgeuse(&k, *edge).unwrap().unwrap();
                 let solver = match solver_kind {
-                    AllEdgeSolver::ConstantRadius => session.new_constant_radius_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03).unwrap(),
-                    AllEdgeSolver::ConstantDistance => session.new_constant_distance_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03).unwrap(),
+                    AllEdgeSolver::ConstantRadius => session
+                        .new_constant_radius_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03)
+                        .unwrap(),
+                    AllEdgeSolver::ConstantDistance => session
+                        .new_constant_distance_solver(&k, edgeuse, 0.5, 1e-6, 0.5, 0.03)
+                        .unwrap(),
                 };
                 assert_eq!(solver.0 as usize, i);
                 session.set_solver_generator(solver, generator).unwrap();
                 session.load_solver(&k, solver).unwrap();
                 let base = session.solver(solver).unwrap().base();
-                assert_eq!(base.self_intersection_handler().unwrap(), Some(crate::blend::fillet_intersector::HandlingAlgorithmType::Blending));
+                assert_eq!(
+                    base.self_intersection_handler().unwrap(),
+                    Some(crate::blend::fillet_intersector::HandlingAlgorithmType::Blending)
+                );
             }
             // clearing the executive's handler is seen by every loaded solver
             session.set_self_intersection_handler(None);
@@ -648,13 +779,17 @@ mod tests {
         let edges = p1::edges(&body, None).unwrap();
         let vertices = p1::vertices(&body, None).unwrap();
         let mut session = FilletSession::new(&mut k, &mut body).unwrap();
-        session.prepare_constant_radius_edges(&mut k, &edges[..1], 0.5, 1, 1, 1.0).unwrap();
+        session
+            .prepare_constant_radius_edges(&mut k, &edges[..1], 0.5, 1, 1, 1.0)
+            .unwrap();
         session.create_corners(&k, None).unwrap();
         let mut beveled = 0;
         for vertex in &vertices {
             match session.set_bevel_corner(*vertex) {
                 Ok(()) => beveled += 1,
-                Err(error) => assert!(matches!(error, SolidError::Upstream { code, .. } if code == crate::error::SM_ERR_NULL_POINTER)),
+                Err(error) => assert!(
+                    matches!(error, SolidError::Upstream { code, .. } if code == crate::error::SM_ERR_NULL_POINTER)
+                ),
             }
         }
         // one edge: corners at its two end vertices only
@@ -669,7 +804,9 @@ mod tests {
         let mut k = Kernel::default();
         let mut body = boxed(&mut k);
         let r = set_bevel_corners(&mut k, &mut body, &[], 1.0, &[]);
-        assert!(matches!(r, Err(SolidError::Upstream { code, .. }) if code == SM_ERR_INVALID_INPUT));
+        assert!(
+            matches!(r, Err(SolidError::Upstream { code, .. }) if code == SM_ERR_INVALID_INPUT)
+        );
         assert_eq!(p1::faces(&body, None).unwrap().len(), 6);
     }
 
@@ -694,9 +831,24 @@ mod tests {
         fillet_edges(&mut k, &mut shared, &[edge], 0.5, 1, 1, 1.0).unwrap();
         let mut k = Kernel::default();
         let mut per_edge = boxed(&mut k);
-        fillet_edges_per_edge(&mut k, &mut per_edge, &[edge], &[0.5], &[FilletSurfaceGeneratorType::Circular], 1, 1.0).unwrap();
-        assert_eq!(p1::edges(&per_edge, None).unwrap().len(), p1::edges(&shared, None).unwrap().len());
-        assert_eq!(p1::vertices(&per_edge, None).unwrap().len(), p1::vertices(&shared, None).unwrap().len());
+        fillet_edges_per_edge(
+            &mut k,
+            &mut per_edge,
+            &[edge],
+            &[0.5],
+            &[FilletSurfaceGeneratorType::Circular],
+            1,
+            1.0,
+        )
+        .unwrap();
+        assert_eq!(
+            p1::edges(&per_edge, None).unwrap().len(),
+            p1::edges(&shared, None).unwrap().len()
+        );
+        assert_eq!(
+            p1::vertices(&per_edge, None).unwrap().len(),
+            p1::vertices(&shared, None).unwrap().len()
+        );
     }
 
     #[test]
@@ -705,8 +857,24 @@ mod tests {
         let mut body = boxed(&mut k);
         let edges = p1::edges(&body, None).unwrap();
         let invalid = |r: Result<()>| matches!(r, Err(SolidError::Upstream { code, .. }) if code == SM_ERR_INVALID_INPUT);
-        assert!(invalid(fillet_edges(&mut k, &mut body, &[], 0.5, 1, 1, 1.0)));
-        assert!(invalid(fillet_edges_per_edge(&mut k, &mut body, &edges[..2], &[0.5], &[FilletSurfaceGeneratorType::Circular; 2], 1, 1.0,)));
+        assert!(invalid(fillet_edges(
+            &mut k,
+            &mut body,
+            &[],
+            0.5,
+            1,
+            1,
+            1.0
+        )));
+        assert!(invalid(fillet_edges_per_edge(
+            &mut k,
+            &mut body,
+            &edges[..2],
+            &[0.5],
+            &[FilletSurfaceGeneratorType::Circular; 2],
+            1,
+            1.0,
+        )));
         assert_eq!(p1::faces(&body, None).unwrap().len(), 6);
     }
 
@@ -715,7 +883,16 @@ mod tests {
         use crate::mass::integrator::properties::{brep_volume, PropertyAttributes};
         let store = AttributeStore::default();
         let key_of = |_: crate::EntityRef| ObjectKey(0);
-        brep_volume(k, body, 1e-9, &PropertyAttributes { store: &store, key_of: &key_of }).unwrap()
+        brep_volume(
+            k,
+            body,
+            1e-9,
+            &PropertyAttributes {
+                store: &store,
+                key_of: &key_of,
+            },
+        )
+        .unwrap()
     }
 
     #[test]
@@ -734,9 +911,15 @@ mod tests {
         assert!(crate::topology::brep::p2::is_manifold_solid(&body).unwrap());
         // The rounded box is its inner box grown by the radius ball: the inner box, six
         // face slabs, twelve quarter cylinders and eight sphere octants.
-        let [a, b, c] = [600.0 - 2.0 * RADIUS, 400.0 - 2.0 * RADIUS, 18.0 - 2.0 * RADIUS];
-        let want =
-            a * b * c + 2.0 * (a * b + b * c + c * a) * RADIUS + PI * (a + b + c) * RADIUS * RADIUS + 4.0 / 3.0 * PI * RADIUS * RADIUS * RADIUS;
+        let [a, b, c] = [
+            600.0 - 2.0 * RADIUS,
+            400.0 - 2.0 * RADIUS,
+            18.0 - 2.0 * RADIUS,
+        ];
+        let want = a * b * c
+            + 2.0 * (a * b + b * c + c * a) * RADIUS
+            + PI * (a + b + c) * RADIUS * RADIUS
+            + 4.0 / 3.0 * PI * RADIUS * RADIUS * RADIUS;
         let got = volume(&k, &mut body);
         assert!((got - want).abs() <= 1e-9 * want, "{got} vs {want}");
     }
@@ -757,7 +940,16 @@ mod tests {
         });
         check_entry("fillet_edges_per_edge", |k, body| {
             let edges = p1::edges(body, None).unwrap();
-            fillet_edges_per_edge(k, body, &edges[..1], &[0.5], &[FilletSurfaceGeneratorType::Circular], 1, 1.0).unwrap();
+            fillet_edges_per_edge(
+                k,
+                body,
+                &edges[..1],
+                &[0.5],
+                &[FilletSurfaceGeneratorType::Circular],
+                1,
+                1.0,
+            )
+            .unwrap();
         });
         check_entry("variable_radius_fillet", |k, body| {
             let edges = p1::edges(body, None).unwrap();
@@ -789,7 +981,12 @@ mod tests {
     }
 
     fn sheet(k: &mut Kernel, surfaces: &[&Surface]) -> (Brep, Vec<FaceId>) {
-        let mut body = crate::topology::brep::p3::new_brep(k, crate::geom::tol::USE_DEFAULT, crate::geom::tol::USE_DEFAULT).unwrap();
+        let mut body = crate::topology::brep::p3::new_brep(
+            k,
+            crate::geom::tol::USE_DEFAULT,
+            crate::geom::tol::USE_DEFAULT,
+        )
+        .unwrap();
         let mut faces = Vec::new();
         for surface in surfaces {
             faces.push(create_face_from_surface(k, &mut body, surface).unwrap());
@@ -797,9 +994,24 @@ mod tests {
         (body, faces)
     }
 
-    const FIRST_SURFACE: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 0.0]];
-    const SECOND_SURFACE: [[f64; 3]; 4] = [[5.0, 0.0, -5.0], [5.0, 0.0, 5.0], [5.0, 10.0, -5.0], [5.0, 10.0, 5.0]];
-    const ADJACENT_SURFACE: [[f64; 3]; 4] = [[10.0, 0.0, 0.0], [10.0, 0.0, 10.0], [10.0, 10.0, 0.0], [10.0, 10.0, 10.0]];
+    const FIRST_SURFACE: [[f64; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [10.0, 0.0, 0.0],
+        [0.0, 10.0, 0.0],
+        [10.0, 10.0, 0.0],
+    ];
+    const SECOND_SURFACE: [[f64; 3]; 4] = [
+        [5.0, 0.0, -5.0],
+        [5.0, 0.0, 5.0],
+        [5.0, 10.0, -5.0],
+        [5.0, 10.0, 5.0],
+    ];
+    const ADJACENT_SURFACE: [[f64; 3]; 4] = [
+        [10.0, 0.0, 0.0],
+        [10.0, 0.0, 10.0],
+        [10.0, 10.0, 0.0],
+        [10.0, 10.0, 10.0],
+    ];
 
     #[test]
     fn surface_surface_fillet_leaves_the_caller_and_result_cached_topology_current() {
@@ -809,7 +1021,10 @@ mod tests {
         let (mut body, faces) = sheet(&mut k, &[&first, &second]);
         let fillet = surface_surface_fillet(
             &mut k,
-            FilletSurfaceArg::Face { body: &mut body, face: faces[0] },
+            FilletSurfaceArg::Face {
+                body: &mut body,
+                face: faces[0],
+            },
             FilletSurfaceArg::FirstBodyFace(faces[1]),
             2.0,
             2.0,
@@ -829,9 +1044,19 @@ mod tests {
         let mut k = Kernel::default();
         let first = bilinear_surface(&FIRST_SURFACE);
         let second = bilinear_surface(&SECOND_SURFACE);
-        let fillet = surface_surface_fillet(&mut k, FilletSurfaceArg::Free(&first), FilletSurfaceArg::Free(&second), 2.0, 2.0, 0.01, 0, false, false)
-            .unwrap()
-            .unwrap();
+        let fillet = surface_surface_fillet(
+            &mut k,
+            FilletSurfaceArg::Free(&first),
+            FilletSurfaceArg::Free(&second),
+            2.0,
+            2.0,
+            0.01,
+            0,
+            false,
+            false,
+        )
+        .unwrap()
+        .unwrap();
         crate::topology::integrity::check(&fillet).unwrap();
     }
 
@@ -843,7 +1068,10 @@ mod tests {
         let (mut body, faces) = sheet(&mut k, &[&first, &second]);
         let result = surface_surface_fillet(
             &mut k,
-            FilletSurfaceArg::Face { body: &mut body, face: faces[0] },
+            FilletSurfaceArg::Face {
+                body: &mut body,
+                face: faces[0],
+            },
             FilletSurfaceArg::FirstBodyFace(faces[1]),
             0.001,
             0.001,

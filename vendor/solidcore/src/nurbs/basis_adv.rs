@@ -60,12 +60,18 @@ pub const MAX_DERIVS_ARRAY_BYTES: usize = 64 * 1024 * 1024;
 
 /// Error for an array access that upstream would make out of bounds.
 fn out_of_range(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "index out of range (knot vector too short or malformed)" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "index out of range (knot vector too short or malformed)",
+    }
 }
 
 /// Error where upstream would loop forever.
 fn endless(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "upstream would loop forever on this input" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "upstream would loop forever on this input",
+    }
 }
 
 fn nlib(operation: &'static str, code: NlibCode) -> SolidError {
@@ -91,7 +97,10 @@ fn rd2(a: &[Vec<f64>], i: i64, j: i64, op: &'static str) -> Result<f64> {
 fn wr2(a: &mut [Vec<f64>], i: i64, j: i64, v: f64, op: &'static str) -> Result<()> {
     let i = usize::try_from(i).map_err(|_| out_of_range(op))?;
     let j = usize::try_from(j).map_err(|_| out_of_range(op))?;
-    let slot = a.get_mut(i).and_then(|row| row.get_mut(j)).ok_or_else(|| out_of_range(op))?;
+    let slot = a
+        .get_mut(i)
+        .and_then(|row| row.get_mut(j))
+        .ok_or_else(|| out_of_range(op))?;
     *slot = v;
     Ok(())
 }
@@ -104,7 +113,10 @@ fn sgn(v: usize, op: &'static str) -> Result<i64> {
 
 /// Highest index `m` of a non-empty slice, as `i64`.
 fn last_index(a: &[f64], op: &'static str) -> Result<i64> {
-    let m = a.len().checked_sub(1).ok_or(SolidError::InvalidInput { operation: op, reason: "empty knot vector" })?;
+    let m = a.len().checked_sub(1).ok_or(SolidError::InvalidInput {
+        operation: op,
+        reason: "empty knot vector",
+    })?;
     sgn(m, op)
 }
 
@@ -124,7 +136,11 @@ fn last_index(a: &[f64], op: &'static str) -> Result<i64> {
 /// `InvalidInput` where upstream would read outside the knot vectors (vectors too
 /// short for `p`, degree 0, unclamped vectors or inner knots beyond the ends) or loop
 /// forever (NaN knots), and the errors of [`reparam`].
-pub fn compatible_knot_array_mult(r: &mut [f64], s: &mut [f64], p: usize) -> Result<(Vec<f64>, Vec<f64>)> {
+pub fn compatible_knot_array_mult(
+    r: &mut [f64],
+    s: &mut [f64],
+    p: usize,
+) -> Result<(Vec<f64>, Vec<f64>)> {
     const OP: &str = OP_COMPAT_MULT;
     let mr = last_index(r, OP)?;
     let ms = last_index(s, OP)?;
@@ -297,7 +313,11 @@ pub fn increase_knot_mult(u: &[f64], p: usize, t: usize) -> Result<Vec<f64>> {
             i += 1;
         }
         // All terms are nonnegative: an overflowing sum necessarily exceeds p.
-        if (i - k).checked_add(ts).and_then(|mult| mult.checked_add(1)).is_none_or(|mult| mult > ps) {
+        if (i - k)
+            .checked_add(ts)
+            .and_then(|mult| mult.checked_add(1))
+            .is_none_or(|mult| mult > ps)
+        {
             return Err(nlib(OP, NlibCode::Knot));
         }
         let v = rdi(u, i, OP)?;
@@ -323,13 +343,19 @@ pub struct BasisDerivsArray {
 /// Check every output and workspace dimension before allocating, not by probing
 /// the allocator: virtual-memory reservations can succeed without enough RAM.
 fn derivs_array_dimensions(p: usize, der: usize, cnt: usize) -> Result<(usize, usize)> {
-    let too_big = || SolidError::InvalidInput { operation: OP_DERIVS_ARRAY, reason: "basis derivative storage exceeds MAX_DERIVS_ARRAY_BYTES" };
+    let too_big = || SolidError::InvalidInput {
+        operation: OP_DERIVS_ARRAY,
+        reason: "basis derivative storage exceeds MAX_DERIVS_ARRAY_BYTES",
+    };
     let rows = der.checked_add(1).ok_or_else(too_big)?;
     let w = p.checked_add(1).ok_or_else(too_big)?;
     let columns = rows.checked_mul(w).ok_or_else(too_big)?;
     let values = columns.checked_mul(cnt).ok_or_else(too_big)?;
     // ndu[w][w], left[w], right[w], and a[2][w].
-    let workspace = w.checked_mul(w).and_then(|square| w.checked_mul(4).and_then(|v| square.checked_add(v))).ok_or_else(too_big)?;
+    let workspace = w
+        .checked_mul(w)
+        .and_then(|square| w.checked_mul(4).and_then(|v| square.checked_add(v)))
+        .ok_or_else(too_big)?;
     let workspace_rows = w.checked_add(2).ok_or_else(too_big)?;
     let mut bytes = 0usize;
     for (count, element_size) in [
@@ -341,7 +367,10 @@ fn derivs_array_dimensions(p: usize, der: usize, cnt: usize) -> Result<(usize, u
         (cnt, size_of::<usize>()),
         (p.min(der), size_of::<i32>()),
     ] {
-        bytes = count.checked_mul(element_size).and_then(|size| bytes.checked_add(size)).ok_or_else(too_big)?;
+        bytes = count
+            .checked_mul(element_size)
+            .and_then(|size| bytes.checked_add(size))
+            .ok_or_else(too_big)?;
     }
     if bytes > MAX_DERIVS_ARRAY_BYTES {
         return Err(too_big());
@@ -352,7 +381,9 @@ fn derivs_array_dimensions(p: usize, der: usize, cnt: usize) -> Result<(usize, u
 /// Reserve the buffer actually used, rather than a temporary allocation probe.
 fn filled<T: Clone>(len: usize, value: T, op: &'static str) -> Result<Vec<T>> {
     let mut result = Vec::new();
-    result.try_reserve_exact(len).map_err(|_| nlib(op, NlibCode::Memory))?;
+    result
+        .try_reserve_exact(len)
+        .map_err(|_| nlib(op, NlibCode::Memory))?;
     result.resize(len, value);
     Ok(result)
 }
@@ -390,7 +421,13 @@ fn zeros3(rows: usize, cols: usize, cnt: usize, op: &'static str) -> Result<Vec<
 /// with [`Side::Left`], or past it with [`Side::Right`]), or overflow its `int`
 /// derivative factor, or the output and workspace exceed [`MAX_DERIVS_ARRAY_BYTES`].
 /// [`NlibCode::Memory`] if a buffer cannot be reserved.
-pub fn basis_derivs_array(knt: &KnotVector<'_>, p: usize, u: &[f64], side: Side, der: usize) -> Result<BasisDerivsArray> {
+pub fn basis_derivs_array(
+    knt: &KnotVector<'_>,
+    p: usize,
+    u: &[f64],
+    side: Side,
+    der: usize,
+) -> Result<BasisDerivsArray> {
     const OP: &str = OP_DERIVS_ARRAY;
     let uk = knt.knots();
     let n = last_index(u, OP)?;
@@ -410,7 +447,12 @@ pub fn basis_derivs_array(knt: &KnotVector<'_>, p: usize, u: &[f64], side: Side,
     if let Some(slot) = spn.first_mut() {
         *slot = first;
     }
-    for (i, slot) in spn.iter_mut().enumerate().take(cnt.saturating_sub(1)).skip(1) {
+    for (i, slot) in spn
+        .iter_mut()
+        .enumerate()
+        .take(cnt.saturating_sub(1))
+        .skip(1)
+    {
         let ui = rdi(u, sgn(i, OP)?, OP)?;
         // Upstream's NL_LEFT case falls through into the NL_RIGHT loop.
         if side == Side::Left {
@@ -430,9 +472,14 @@ pub fn basis_derivs_array(knt: &KnotVector<'_>, p: usize, u: &[f64], side: Side,
 
     // Derivative factors p!/(p-k)! (an `int` upstream, formed one step past the last
     // row it scales).
-    let overflow = || SolidError::InvalidInput { operation: OP, reason: "derivative factor overflows upstream int" };
+    let overflow = || SolidError::InvalidInput {
+        operation: OP,
+        reason: "derivative factor overflows upstream int",
+    };
     let mut factors = Vec::new();
-    factors.try_reserve_exact(p.min(der)).map_err(|_| nlib(OP, NlibCode::Memory))?;
+    factors
+        .try_reserve_exact(p.min(der))
+        .map_err(|_| nlib(OP, NlibCode::Memory))?;
     let mut fac = i32::try_from(p).map_err(|_| overflow())?;
     for kk in 1..=mder {
         factors.push(fac);
@@ -497,7 +544,8 @@ pub fn basis_derivs_array(knt: &KnotVector<'_>, p: usize, u: &[f64], side: Side,
                 let i2 = if r - 1 <= pk { kk - 1 } else { ps - r };
 
                 for i in i1..=i2 {
-                    let v = (rd2(&a, s1, i, OP)? - rd2(&a, s1, i - 1, OP)?) / rd2(&ndu, pk + 1, rk + i, OP)?;
+                    let v = (rd2(&a, s1, i, OP)? - rd2(&a, s1, i - 1, OP)?)
+                        / rd2(&ndu, pk + 1, rk + i, OP)?;
                     wr2(&mut a, s2, i, v, OP)?;
                     d += v * rd2(&ndu, rk + i, pk, OP)?;
                 }
@@ -528,7 +576,10 @@ pub fn basis_derivs_array(knt: &KnotVector<'_>, p: usize, u: &[f64], side: Side,
         }
     }
 
-    Ok(BasisDerivsArray { spans: spn, derivs: nd })
+    Ok(BasisDerivsArray {
+        spans: spn,
+        derivs: nd,
+    })
 }
 
 #[cfg(test)]
@@ -559,7 +610,10 @@ mod tests {
         assert_eq!(xs, vec![1.0]);
         let mut a = vec![0., 0., f64::NAN, 1., 1.];
         let mut b = vec![0., 0., 0.5, 1., 1.];
-        assert!(matches!(compatible_knot_array_mult(&mut a, &mut b, 1), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            compatible_knot_array_mult(&mut a, &mut b, 1),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -567,9 +621,24 @@ mod tests {
         let r = [0., 0., 0., 0.5, 1., 1., 1.];
         let s = insert_knots(&r, 2, &[0.25, 0.5, 0.75]).unwrap();
         assert_eq!(s, vec![0., 0., 0., 0.25, 0.5, 0.5, 0.75, 1., 1., 1.]);
-        assert!(matches!(insert_knots(&r, 2, &[0.0, 0.5]), Err(SolidError::Nlib { code: NlibCode::Knot, .. })));
-        assert!(matches!(insert_knots(&r, 2, &[0.5, 1.0]), Err(SolidError::Nlib { code: NlibCode::Knot, .. })));
-        assert!(matches!(insert_knots(&r, 2, &[]), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            insert_knots(&r, 2, &[0.0, 0.5]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Knot,
+                ..
+            })
+        ));
+        assert!(matches!(
+            insert_knots(&r, 2, &[0.5, 1.0]),
+            Err(SolidError::Nlib {
+                code: NlibCode::Knot,
+                ..
+            })
+        ));
+        assert!(matches!(
+            insert_knots(&r, 2, &[]),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(insert_knots(&[0.0, 1.0], 3, &[0.5]).is_err());
     }
 
@@ -577,8 +646,17 @@ mod tests {
     fn increase_mult_repeats_inner_knots() {
         let u = [0., 0., 0., 0., 0.3, 0.5, 0.5, 1., 1., 1., 1.];
         assert_eq!(increase_knot_mult(&u, 3, 1).unwrap(), vec![0.3, 0.5]);
-        assert!(matches!(increase_knot_mult(&u, 3, 2), Err(SolidError::Nlib { code: NlibCode::Knot, .. })));
-        assert_eq!(increase_knot_mult(&[0., 0., 1., 1.], 1, 5).unwrap(), Vec::<f64>::new());
+        assert!(matches!(
+            increase_knot_mult(&u, 3, 2),
+            Err(SolidError::Nlib {
+                code: NlibCode::Knot,
+                ..
+            })
+        ));
+        assert_eq!(
+            increase_knot_mult(&[0., 0., 1., 1.], 1, 5).unwrap(),
+            Vec::<f64>::new()
+        );
     }
 
     #[test]
@@ -588,7 +666,10 @@ mod tests {
         };
         let mut r = [0.0, 0.0, 1.0, 1.0];
         let mut s = r;
-        assert!(matches!(compatible_knot_array_mult(&mut r, &mut s, p), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            compatible_knot_array_mult(&mut r, &mut s, p),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -596,7 +677,10 @@ mod tests {
         let Ok(p) = usize::try_from(i64::MAX) else {
             return;
         };
-        assert!(matches!(increase_knot_mult(&[0.0, 0.0, 1.0, 1.0], p, 1), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            increase_knot_mult(&[0.0, 0.0, 1.0, 1.0], p, 1),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -604,10 +688,19 @@ mod tests {
         let Ok(t) = usize::try_from(i64::MAX) else {
             return;
         };
-        for (u, p) in [(&[0.0, 0.0, 0.5, 1.0, 1.0][..], 1), (&[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0][..], 2)] {
+        for (u, p) in [
+            (&[0.0, 0.0, 0.5, 1.0, 1.0][..], 1),
+            (&[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0][..], 2),
+        ] {
             // A single inner knot overflows the final +1; a repeated knot
             // overflows the preceding addition of t as well.
-            assert!(matches!(increase_knot_mult(u, p, t), Err(SolidError::Nlib { code: NlibCode::Knot, .. })));
+            assert!(matches!(
+                increase_knot_mult(u, p, t),
+                Err(SolidError::Nlib {
+                    code: NlibCode::Knot,
+                    ..
+                })
+            ));
         }
     }
 
@@ -646,11 +739,21 @@ mod tests {
             22.704326541087685,
             26.36179241269924,
         ];
-        let u = [4.848088756954498, 11.33749281771211, 17.706121534281504, 18.584008024367456, 18.924315562186447, 19.63657433477503];
+        let u = [
+            4.848088756954498,
+            11.33749281771211,
+            17.706121534281504,
+            18.584008024367456,
+            18.924315562186447,
+            19.63657433477503,
+        ];
         for der in [1usize << 31, usize::MAX] {
             assert!(matches!(
                 basis_derivs_array(&kv(&knots), 3, &u, Side::Right, der),
-                Err(SolidError::InvalidInput { operation: OP_DERIVS_ARRAY, reason: "basis derivative storage exceeds MAX_DERIVS_ARRAY_BYTES" })
+                Err(SolidError::InvalidInput {
+                    operation: OP_DERIVS_ARRAY,
+                    reason: "basis derivative storage exceeds MAX_DERIVS_ARRAY_BYTES",
+                })
             ));
         }
     }
@@ -660,18 +763,30 @@ mod tests {
         // Values alone would fit, but the two levels of vector headers do not.
         let rows = MAX_DERIVS_ARRAY_BYTES / size_of::<Vec<f64>>();
         assert!(rows * size_of::<f64>() < MAX_DERIVS_ARRAY_BYTES);
-        assert!(matches!(basis_derivs_array(&kv(&[0.0, 1.0]), 0, &[0.5], Side::Left, rows - 1), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            basis_derivs_array(&kv(&[0.0, 1.0]), 0, &[0.5], Side::Left, rows - 1),
+            Err(SolidError::InvalidInput { .. })
+        ));
 
         // One output row is small; the degree-squared temporary matrix is not.
         let degree = 4096;
         let mut knots = vec![0.0; degree + 1];
         knots.extend(vec![1.0; degree + 1]);
-        assert!(matches!(basis_derivs_array(&kv(&knots), degree, &[0.5], Side::Left, 0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            basis_derivs_array(&kv(&knots), degree, &[0.5], Side::Left, 0),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
     fn derivs_array_storage_allocation_fails_softly() {
-        assert!(matches!(filled(usize::MAX, 0.0f64, OP_DERIVS_ARRAY), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+        assert!(matches!(
+            filled(usize::MAX, 0.0f64, OP_DERIVS_ARRAY),
+            Err(SolidError::Nlib {
+                code: NlibCode::Memory,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -679,7 +794,10 @@ mod tests {
         let k = [0.0, 0.0, 0.5, 1.0, 1.0];
         assert!(basis_derivs_array(&kv(&k), 1, &[], Side::Left, 1).is_err());
         // An inner parameter at the domain end walks past U[m] with NL_LEFT.
-        assert!(matches!(basis_derivs_array(&kv(&k), 1, &[0.2, 1.0, 1.0], Side::Left, 1), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            basis_derivs_array(&kv(&k), 1, &[0.2, 1.0, 1.0], Side::Left, 1),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(basis_derivs_array(&kv(&k), 1, &[0.2, 1.0, 1.0], Side::Right, 1).is_ok());
         let mut long = vec![0.0; 14];
         long.extend(vec![1.0; 14]);

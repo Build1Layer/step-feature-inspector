@@ -120,7 +120,12 @@ impl CurveIntersections {
     /// position in the caller's slice).
     #[must_use]
     pub fn new(iso_curve: Option<CurveKey>, srf_dir: SurfParamType, iso_param: f64) -> Self {
-        Self { iso_curve, solutions: SolutionArray::new(), srf_dir, iso_param }
+        Self {
+            iso_curve,
+            solutions: SolutionArray::new(),
+            srf_dir,
+            iso_param,
+        }
     }
 }
 
@@ -193,30 +198,50 @@ impl Default for CurveLoops {
 }
 
 fn get<T: Copy>(v: &[T], i: usize) -> Result<T> {
-    v.get(i).copied().ok_or(SolidError::invalid_input(OP, "curve loop index out of range"))
+    v.get(i).copied().ok_or(SolidError::invalid_input(
+        OP,
+        "curve loop index out of range",
+    ))
 }
 
 fn curve_of(store: &[Curve], key: CurveKey) -> Result<&Curve> {
-    store.get(key.0).ok_or(SolidError::invalid_input(OP, "curve key not in the store"))
+    store
+        .get(key.0)
+        .ok_or(SolidError::invalid_input(OP, "curve key not in the store"))
 }
 
 impl CurveLoops {
     /// `SmCurveLoops()`: empty and valid.
     #[must_use]
     pub const fn new() -> Self {
-        Self { curves: Vec::new(), orients: Vec::new(), loop_counts: Vec::new(), is_valid: true }
+        Self {
+            curves: Vec::new(),
+            orients: Vec::new(),
+            loop_counts: Vec::new(),
+            is_valid: true,
+        }
     }
 
     /// `SmCurveLoops(crCurveLoops, cpOptUVCurves, cpOpt3DCurves, crCurveOrientations)`:
     /// the UV curves when given, else the 3D curves; invalid (and without curves) when
     /// neither is given.
     #[must_use]
-    pub fn from_loops(loop_counts: &[usize], uv_curves: Option<&[CurveKey]>, curves_3d: Option<&[CurveKey]>, orients: &[OrientType]) -> Self {
+    pub fn from_loops(
+        loop_counts: &[usize],
+        uv_curves: Option<&[CurveKey]>,
+        curves_3d: Option<&[CurveKey]>,
+        orients: &[OrientType],
+    ) -> Self {
         let (curves, is_valid) = match (uv_curves, curves_3d) {
             (Some(c), _) | (None, Some(c)) => (c.to_vec(), true),
             (None, None) => (Vec::new(), false),
         };
-        Self { curves, orients: orients.to_vec(), loop_counts: loop_counts.to_vec(), is_valid }
+        Self {
+            curves,
+            orients: orients.to_vec(),
+            loop_counts: loop_counts.to_vec(),
+            is_valid,
+        }
     }
 
     /// `Reset`: empties the lists; valid.
@@ -248,7 +273,11 @@ impl CurveLoops {
         if loop_index >= self.loop_counts.len() {
             return Err(invalid_input_status());
         }
-        Ok(self.loop_counts.iter().take(loop_index).fold(0usize, |s, &c| s.wrapping_add(c)))
+        Ok(self
+            .loop_counts
+            .iter()
+            .take(loop_index)
+            .fold(0usize, |s, &c| s.wrapping_add(c)))
     }
 
     /// `GetLoopStartEnd` with its outputs as left on failure: the status, `rlStart` and
@@ -264,7 +293,11 @@ impl CurveLoops {
             if curve_index <= end {
                 return (true, start, end);
             }
-            start = if k.fixes.curve_loop_start_after_previous_end { end.wrapping_add(1) } else { end };
+            start = if k.fixes.curve_loop_start_after_previous_end {
+                end.wrapping_add(1)
+            } else {
+                end
+            };
         }
         (false, start, end)
     }
@@ -291,7 +324,13 @@ impl CurveLoops {
     ///
     /// `SM_ERR` when `key` is not in the loops; [`SolidError::InvalidInput`] for a key not
     /// in `store`.
-    pub fn find_adjacent_loop_curve(&self, k: &Kernel, store: &[Curve], key: CurveKey, param: f64) -> Result<usize> {
+    pub fn find_adjacent_loop_curve(
+        &self,
+        k: &Kernel,
+        store: &[Curve],
+        key: CurveKey,
+        param: f64,
+    ) -> Result<usize> {
         let Some(idx) = self.curves.iter().position(|&c| c == key) else {
             return Err(SolidError::sm_err(OP));
         };
@@ -317,7 +356,11 @@ impl CurveLoops {
     /// # Errors
     ///
     /// `SM_ERR` without loops, for curves in different loops or not consecutive.
-    pub fn find_entering_and_leaving(&self, index1: usize, index2: usize) -> Result<(usize, usize)> {
+    pub fn find_entering_and_leaving(
+        &self,
+        index1: usize,
+        index2: usize,
+    ) -> Result<(usize, usize)> {
         if self.loop_counts.is_empty() {
             return Err(SolidError::sm_err(OP));
         }
@@ -367,7 +410,13 @@ impl CurveLoops {
     ///
     /// [`SolidError::InvalidInput`] for a key or adjacent index out of range; those of the
     /// evaluations.
-    pub fn sample_nearby_points(&self, k: &Kernel, store: &[Curve], key: CurveKey, param: f64) -> Result<(Point3, Point3)> {
+    pub fn sample_nearby_points(
+        &self,
+        k: &Kernel,
+        store: &[Curve],
+        key: CurveKey,
+        param: f64,
+    ) -> Result<(Point3, Point3)> {
         let crv = curve_of(store, key)?;
         let domain = crv.natural_interval();
         let tol = domain.length() / 1000.0;
@@ -393,11 +442,19 @@ impl CurveLoops {
 
         if param < domain.mid() {
             let p1 = crv.evaluate_point(k, domain.evaluate(0.2))?;
-            let t = if adj_orient == OrientType::Same { adj_domain.evaluate(0.8) } else { adj_domain.evaluate(0.2) };
+            let t = if adj_orient == OrientType::Same {
+                adj_domain.evaluate(0.8)
+            } else {
+                adj_domain.evaluate(0.2)
+            };
             Ok((p1, adj_crv.evaluate_point(k, t)?))
         } else {
             let p1 = crv.evaluate_point(k, domain.evaluate(0.8))?;
-            let t = if adj_orient == OrientType::Same { adj_domain.evaluate(0.2) } else { adj_domain.evaluate(0.8) };
+            let t = if adj_orient == OrientType::Same {
+                adj_domain.evaluate(0.2)
+            } else {
+                adj_domain.evaluate(0.8)
+            };
             Ok((p1, adj_crv.evaluate_point(k, t)?))
         }
     }
@@ -447,12 +504,18 @@ impl CurveLoops {
                 if sols.len() != 1 {
                     return Ok(false);
                 }
-                let s = sols.get(0).ok_or(SolidError::invalid_input(OP, "solution"))?;
+                let s = sols
+                    .get(0)
+                    .ok_or(SolidError::invalid_input(OP, "solution"))?;
                 *uv = Point3::new(s.start.parameters[0], s.start.parameters[1], 0.0);
             }
         }
 
-        let (v1, v2) = if ints.srf_dir == SurfParamType::U { (uv1.x, uv2.x) } else { (uv1.y, uv2.y) };
+        let (v1, v2) = if ints.srf_dir == SurfParamType::U {
+            (uv1.x, uv2.x)
+        } else {
+            (uv1.y, uv2.y)
+        };
         let iso = ints.iso_param;
         Ok((v1 - iso) * (v2 - iso) > 0.0)
     }
@@ -519,7 +582,12 @@ impl CurveLoops {
     ///
     /// `SM_ERR` when the junction indices are not within one loop; those of the copy and
     /// trim; [`SolidError::InvalidInput`] for indices past the curves.
-    pub fn insert_iso_xsect_segment(&mut self, k: &Kernel, store: &mut Vec<Curve>, seg: &mut IsoXSectSegment) -> Result<()> {
+    pub fn insert_iso_xsect_segment(
+        &mut self,
+        k: &Kernel,
+        store: &mut Vec<Curve>,
+        seg: &mut IsoXSectSegment,
+    ) -> Result<()> {
         let mut new_loops: Vec<usize> = Vec::new();
         let mut new_curves: Vec<CurveKey> = Vec::new();
         let mut new_orients: Vec<OrientType> = Vec::new();
@@ -674,11 +742,17 @@ impl CurveLoops {
                     continue;
                 }
                 let param = sol.start.parameters[1];
-                let deriv = orig_crv.evaluate(k, param, 1, true, true)?.get(1).copied().ok_or(SolidError::invalid_input(OP, "derivative"))?;
+                let deriv = orig_crv
+                    .evaluate(k, param, 1, true, true)?
+                    .get(1)
+                    .copied()
+                    .ok_or(SolidError::invalid_input(OP, "derivative"))?;
                 let param_tol = tol::map_to_1d(zone_tol_3d, deriv, &dom_orig);
 
                 // (a parameter in neither interval: SE(SM_ERR), keep going)
-                if !dom_orig.contains_value(param, param_tol) && dom_new.contains_value(param, param_tol) {
+                if !dom_orig.contains_value(param, param_tol)
+                    && dom_new.contains_value(param, param_tol)
+                {
                     sol.objects[1] = Some(LoopObject::Curve(new));
                 }
             }
@@ -726,7 +800,10 @@ mod tests {
         assert_eq!(b.loop_counts, vec![3]);
         assert_eq!(b.curves, vec![CurveKey(2), CurveKey(3), CurveKey(4)]);
         b.insert_into_loops(CurveKey(9), CurveKey(3)).unwrap();
-        assert_eq!(b.curves, vec![CurveKey(2), CurveKey(3), CurveKey(9), CurveKey(4)]);
+        assert_eq!(
+            b.curves,
+            vec![CurveKey(2), CurveKey(3), CurveKey(9), CurveKey(4)]
+        );
         assert_eq!(b.loop_counts, vec![4]);
         assert!(b.insert_into_loops(CurveKey(9), CurveKey(7)).is_err());
         assert!(b.append_loop(&a, 2).is_err());

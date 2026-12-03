@@ -21,7 +21,12 @@ fn spline(degree: [usize; 2], rows: &[Vec<([f64; 3], f64)>]) -> EvalSurface {
             ctrl.push([w * x, w * y, w * z, w]);
         }
     }
-    EvalSurface::nurbs(degree, [clamped(degree[0], nu), clamped(degree[1], nv)], [nu, nv], ctrl)
+    EvalSurface::nurbs(
+        degree,
+        [clamped(degree[0], nu), clamped(degree[1], nv)],
+        [nu, nv],
+        ctrl,
+    )
 }
 
 /// The quarter turn about z of the profile `profile` ((radius, height) control points with
@@ -34,7 +39,11 @@ fn turned(profile: &[([f64; 2], f64)], scale: f64, offset: [f64; 3]) -> EvalSurf
         .map(|([r, z], wp)| {
             arc.iter()
                 .map(|([ax, ay], wa)| {
-                    let p = [offset[0] + scale * r * ax, offset[1] + scale * r * ay, offset[2] + scale * z];
+                    let p = [
+                        offset[0] + scale * r * ax,
+                        offset[1] + scale * r * ay,
+                        offset[2] + scale * z,
+                    ];
                     (p, wp * wa)
                 })
                 .collect()
@@ -46,7 +55,11 @@ fn turned(profile: &[([f64; 2], f64)], scale: f64, offset: [f64; 3]) -> EvalSurf
 /// The cone of the comparison's face 3: the straight profile (s², s²) of a quadratic Bézier
 /// with its first two control points at the apex, so `S_u = S_v = 0` there.
 fn cone(scale: f64, offset: [f64; 3]) -> EvalSurface {
-    turned(&[([0.0, 0.0], 1.0), ([0.0, 0.0], 1.0), ([1.0, 1.0], 1.0)], scale, offset)
+    turned(
+        &[([0.0, 0.0], 1.0), ([0.0, 0.0], 1.0), ([1.0, 1.0], 1.0)],
+        scale,
+        offset,
+    )
 }
 
 /// The apex of a cone whose first derivatives both vanish there is collapsed along its row (v,
@@ -56,17 +69,29 @@ fn cone(scale: f64, offset: [f64; 3]) -> EvalSurface {
 /// back to that.
 #[test]
 fn an_apex_of_zero_speed_is_collapsed_along_its_row_anywhere_and_at_any_scale() {
-    let cases =
-        [(10.0, [0.0, 0.0, 0.0]), (10.0, [10.0, 0.0, 0.0]), (10.0, [1000.0, 1000.0, 1000.0]), (1e-2, [0.01, 0.0, 0.0]), (1e4, [1e4, -2e4, 3e4])];
+    let cases = [
+        (10.0, [0.0, 0.0, 0.0]),
+        (10.0, [10.0, 0.0, 0.0]),
+        (10.0, [1000.0, 1000.0, 1000.0]),
+        (1e-2, [0.01, 0.0, 0.0]),
+        (1e4, [1e4, -2e4, 3e4]),
+    ];
     for (scale, offset) in cases {
         let s = cone(scale, offset);
         let reach = 1e-7 * scale;
         for v in [0.0, 0.3, 0.77, 1.0] {
             let (_, su, sv) = s.derivs(0.0, v).unwrap();
             let size = scale + offset.iter().map(|x| x.abs()).fold(0.0, f64::max);
-            assert!(su.len() <= 1e-12 * size && sv.len() <= 1e-12 * size, "{scale} {offset:?} {v}");
+            assert!(
+                su.len() <= 1e-12 * size && sv.len() <= 1e-12 * size,
+                "{scale} {offset:?} {v}"
+            );
             for r in [0.0, reach] {
-                assert_eq!(collapse(&s, [0.0, v], r).unwrap(), Collapse::V, "{scale} {offset:?} v {v} reach {r}");
+                assert_eq!(
+                    collapse(&s, [0.0, v], r).unwrap(),
+                    Collapse::V,
+                    "{scale} {offset:?} v {v} reach {r}"
+                );
             }
             assert_eq!(collapse(&s, [0.5, v], 0.0).unwrap(), Collapse::Neither);
             assert_eq!(collapse(&s, [0.5, v], reach).unwrap(), Collapse::Neither);
@@ -79,7 +104,11 @@ fn an_apex_of_zero_speed_is_collapsed_along_its_row_anywhere_and_at_any_scale() 
         }
     }
     // A rational profile (weights 1, 0.5, 1) off the origin.
-    let s = turned(&[([0.0, 0.0], 1.0), ([0.0, 0.0], 0.5), ([1.0, 1.0], 1.0)], 10.0, [10.0, 0.0, 0.0]);
+    let s = turned(
+        &[([0.0, 0.0], 1.0), ([0.0, 0.0], 0.5), ([1.0, 1.0], 1.0)],
+        10.0,
+        [10.0, 0.0, 0.0],
+    );
     for v in [0.0, 0.3, 1.0] {
         assert_eq!(collapse(&s, [0.0, v], 1e-6).unwrap(), Collapse::V);
     }
@@ -114,10 +143,21 @@ fn degree_five_apexes_and_rows_are_decided_on_the_net() {
         .collect();
     let s = spline([2, 5], &rows);
     let p = s.partials(0.0, 0.0).unwrap();
-    assert!((1..=4).all(|k| p[0][k].len() == 0.0), "the row's derivatives to the fourth vanish");
-    assert_ne!(s.derivs(0.0, 1.0).unwrap().0, s.derivs(0.0, 0.0).unwrap().0, "the row moves");
+    assert!(
+        (1..=4).all(|k| p[0][k].len() == 0.0),
+        "the row's derivatives to the fourth vanish"
+    );
+    assert_ne!(
+        s.derivs(0.0, 1.0).unwrap().0,
+        s.derivs(0.0, 0.0).unwrap().0,
+        "the row moves"
+    );
     for v in [0.0, 0.5] {
-        assert_eq!(collapse(&s, [0.0, v], 0.0).unwrap(), Collapse::Neither, "{v}");
+        assert_eq!(
+            collapse(&s, [0.0, v], 0.0).unwrap(),
+            Collapse::Neither,
+            "{v}"
+        );
     }
 }
 
@@ -129,41 +169,73 @@ fn a_singular_point_is_no_pole_and_a_doubly_degenerate_corner_is_both() {
     let o = [5.0, 6.0, 7.0];
     let generic = |i: usize, j: usize| [5.0 + i as f64, 6.0 + j as f64, 7.0 + (i * i + j) as f64];
     let net = |at_o: &dyn Fn(usize, usize) -> bool| -> EvalSurface {
-        let rows: Vec<Vec<([f64; 3], f64)>> = (0..3).map(|i| (0..3).map(|j| (if at_o(i, j) { o } else { generic(i, j) }, 1.0)).collect()).collect();
+        let rows: Vec<Vec<([f64; 3], f64)>> = (0..3)
+            .map(|i| {
+                (0..3)
+                    .map(|j| (if at_o(i, j) { o } else { generic(i, j) }, 1.0))
+                    .collect()
+            })
+            .collect();
         spline([2, 2], &rows)
     };
     let singular = net(&|i, j| (i, j) == (0, 0) || (i, j) == (1, 0) || (i, j) == (0, 1));
     let (_, su, sv) = singular.derivs(0.0, 0.0).unwrap();
     assert!(su.len() == 0.0 && sv.len() == 0.0);
-    assert_eq!(collapse(&singular, [0.0, 0.0], 0.0).unwrap(), Collapse::Neither);
+    assert_eq!(
+        collapse(&singular, [0.0, 0.0], 0.0).unwrap(),
+        Collapse::Neither
+    );
 
     let corner = net(&|i, j| i == 0 || j == 0);
     assert_eq!(collapse(&corner, [0.0, 0.0], 0.0).unwrap(), Collapse::Both);
     assert_eq!(collapse(&corner, [0.0, 0.5], 0.0).unwrap(), Collapse::V);
     assert_eq!(collapse(&corner, [0.5, 0.0], 0.0).unwrap(), Collapse::U);
-    assert_eq!(collapse(&corner, [0.5, 0.5], 0.0).unwrap(), Collapse::Neither);
+    assert_eq!(
+        collapse(&corner, [0.5, 0.5], 0.0).unwrap(),
+        Collapse::Neither
+    );
 }
 
 /// A sphere as a revolution (two rational quarter arcs from pole to pole), off the origin and at
 /// scales 1e-3 and 1e3: collapsed along the angle at both poles, nowhere else.
 #[test]
 fn a_sphere_of_revolution_is_collapsed_at_its_poles_only() {
-    for (r, o) in [(2.0, [0.0, 0.0, 0.0]), (2e-3, [1.0, -1.0, 2.0]), (2e3, [3e3, 0.0, -4e3])] {
+    for (r, o) in [
+        (2.0, [0.0, 0.0, 0.0]),
+        (2e-3, [1.0, -1.0, 2.0]),
+        (2e3, [3e3, 0.0, -4e3]),
+    ] {
         let pts = [[0.0, -r], [r, -r], [r, 0.0], [r, r], [0.0, r]];
         let ws = [1.0, MID, 1.0, MID, 1.0];
-        let ctrl = pts.iter().zip(ws).map(|([x, z], w)| [w * (o[0] + x), w * o[1], w * (o[2] + z), w]).collect();
+        let ctrl = pts
+            .iter()
+            .zip(ws)
+            .map(|([x, z], w)| [w * (o[0] + x), w * o[1], w * (o[2] + z), w])
+            .collect();
         let s = EvalSurface::Revolved {
             profile: EvalCurve::new(2, vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], ctrl),
             origin: Vec3::new(o[0], o[1], o[2]),
             axis: Vec3::Z,
-            transform: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+            transform: [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+            ],
             swap: false,
         };
         for a in [0.0, 1.0, 4.0] {
             assert_eq!(collapse(&s, [0.0, a], 0.0).unwrap(), Collapse::V, "{r}");
             assert_eq!(collapse(&s, [1.0, a], 0.0).unwrap(), Collapse::V, "{r}");
-            assert_eq!(collapse(&s, [0.25, a], 0.0).unwrap(), Collapse::Neither, "{r}");
-            assert_eq!(collapse(&s, [0.25, a], 1e-3 * r).unwrap(), Collapse::Neither, "{r}");
+            assert_eq!(
+                collapse(&s, [0.25, a], 0.0).unwrap(),
+                Collapse::Neither,
+                "{r}"
+            );
+            assert_eq!(
+                collapse(&s, [0.25, a], 1e-3 * r).unwrap(),
+                Collapse::Neither,
+                "{r}"
+            );
         }
     }
 }
@@ -191,12 +263,21 @@ fn what_cannot_be_decided_is_refused() {
 /// cylinder of radius 3 about z whose rational profile's weight 3 (1 − 2u)² has its double
 /// root at u = 1/2, its homogeneous weights 3, −1, −1, 3 of both signs.
 fn cylinder_without_its_middle() -> EvalSurface {
-    let ctrl = vec![[9.0, 0.0, 0.0, 3.0], [-3.0, 0.0, 40.0, -1.0], [-3.0, 0.0, -80.0, -1.0], [9.0, 0.0, 120.0, 3.0]];
+    let ctrl = vec![
+        [9.0, 0.0, 0.0, 3.0],
+        [-3.0, 0.0, 40.0, -1.0],
+        [-3.0, 0.0, -80.0, -1.0],
+        [9.0, 0.0, 120.0, 3.0],
+    ];
     EvalSurface::Revolved {
         profile: EvalCurve::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], ctrl),
         origin: Vec3::ZERO,
         axis: Vec3::Z,
-        transform: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+        transform: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ],
         swap: false,
     }
 }
@@ -248,7 +329,15 @@ fn parabola_without_its_middle() -> EvalSurface {
     .iter()
     .map(|c| c.map(f64::from))
     .collect();
-    EvalSurface::nurbs([4, 3], [vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]], [5, 4], ctrl)
+    EvalSurface::nurbs(
+        [4, 3],
+        [
+            vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        ],
+        [5, 4],
+        ctrl,
+    )
 }
 
 /// R2-1: the weights asked about are the iso-line's own. A point away from the bad weight of
@@ -261,7 +350,11 @@ fn only_the_iso_lines_own_weights_matter() {
     let cyl = cylinder_without_its_middle();
     for q in [[0.1, 0.3], [0.9, 2.0], [0.0, 0.0]] {
         for reach in [0.0, 1e-6] {
-            assert_eq!(collapse(&cyl, q, reach).unwrap(), Collapse::Neither, "{q:?} {reach}");
+            assert_eq!(
+                collapse(&cyl, q, reach).unwrap(),
+                Collapse::Neither,
+                "{q:?} {reach}"
+            );
         }
     }
     // On the circle with no point the profile point's weight is zero: refused.
@@ -269,12 +362,18 @@ fn only_the_iso_lines_own_weights_matter() {
     for s in [plane_without_its_middle(), parabola_without_its_middle()] {
         for q in [[0.3, 0.7], [0.5, 0.25], [0.9, 0.5], [0.0, 1.0]] {
             for reach in [0.0, 1e-6] {
-                assert_eq!(collapse(&s, q, reach).unwrap(), Collapse::Neither, "{q:?} {reach}");
+                assert_eq!(
+                    collapse(&s, q, reach).unwrap(),
+                    Collapse::Neither,
+                    "{q:?} {reach}"
+                );
             }
         }
     }
     // All weights negative: the cone's apex is the same pole.
-    let EvalSurface::Nurbs(n) = cone(10.0, [1.0, 2.0, 3.0]) else { unreachable!() };
+    let EvalSurface::Nurbs(n) = cone(10.0, [1.0, 2.0, 3.0]) else {
+        unreachable!()
+    };
     let negated: Vec<[f64; 4]> = n.ctrl().iter().map(|h| h.map(|x| -x)).collect();
     let neg = EvalSurface::nurbs(n.degree(), n.knots().clone(), n.count(), negated);
     for reach in [0.0, 1e-6] {
@@ -293,21 +392,55 @@ fn only_the_iso_lines_own_weights_matter() {
 /// x = −e, e, −e (e = 1e-7) moves by at most 2e-7: collapsed within 2.1e-7, not 1.9e-7.
 #[test]
 fn reach_bounds_are_tight() {
-    let profile = EvalCurve::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![[0.4, 0.0, 0.0, 1.0], [0.4, 0.0, 1.0, 1.0]]);
-    let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
-    let doubled = [[0.0, -2.0, 0.0, 5.0], [2.0, 0.0, 0.0, -1.0], [0.0, 0.0, 2.0, 0.0]];
-    let tube = |transform| EvalSurface::Revolved { profile: profile.clone(), origin: Vec3::ZERO, axis: Vec3::Z, transform, swap: false };
-    assert_eq!(collapse(&tube(identity), [0.5, 1.0], 1.0).unwrap(), Collapse::V);
-    assert_eq!(collapse(&tube(identity), [0.5, 1.0], 0.79).unwrap(), Collapse::Neither);
-    assert_eq!(collapse(&tube(doubled), [0.5, 1.0], 1.0).unwrap(), Collapse::Neither);
-    assert_eq!(collapse(&tube(doubled), [0.5, 1.0], 1.7).unwrap(), Collapse::V);
+    let profile = EvalCurve::new(
+        1,
+        vec![0.0, 0.0, 1.0, 1.0],
+        vec![[0.4, 0.0, 0.0, 1.0], [0.4, 0.0, 1.0, 1.0]],
+    );
+    let identity = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let doubled = [
+        [0.0, -2.0, 0.0, 5.0],
+        [2.0, 0.0, 0.0, -1.0],
+        [0.0, 0.0, 2.0, 0.0],
+    ];
+    let tube = |transform| EvalSurface::Revolved {
+        profile: profile.clone(),
+        origin: Vec3::ZERO,
+        axis: Vec3::Z,
+        transform,
+        swap: false,
+    };
+    assert_eq!(
+        collapse(&tube(identity), [0.5, 1.0], 1.0).unwrap(),
+        Collapse::V
+    );
+    assert_eq!(
+        collapse(&tube(identity), [0.5, 1.0], 0.79).unwrap(),
+        Collapse::Neither
+    );
+    assert_eq!(
+        collapse(&tube(doubled), [0.5, 1.0], 1.0).unwrap(),
+        Collapse::Neither
+    );
+    assert_eq!(
+        collapse(&tube(doubled), [0.5, 1.0], 1.7).unwrap(),
+        Collapse::V
+    );
 
     let e = 1e-7;
     let rows: Vec<Vec<([f64; 3], f64)>> = (0..3)
         .map(|i| {
             (0..3)
                 .map(|j| {
-                    let p = if i == 0 { [if j == 1 { e } else { -e }, 0.0, 0.0] } else { [f64::from(i), f64::from(j), f64::from(i * j)] };
+                    let p = if i == 0 {
+                        [if j == 1 { e } else { -e }, 0.0, 0.0]
+                    } else {
+                        [f64::from(i), f64::from(j), f64::from(i * j)]
+                    };
                     (p, 1.0)
                 })
                 .collect()
@@ -332,7 +465,11 @@ fn a_row_collapsed_over_part_of_its_range_is_a_pole_there() {
                     let p = match (i, j) {
                         (0, 3) => [1.0, 2.0, 4.0],
                         (0, _) => c,
-                        _ => [1.0 + f64::from(i), 2.0 + f64::from(j), 3.0 + f64::from(i * j)],
+                        _ => [
+                            1.0 + f64::from(i),
+                            2.0 + f64::from(j),
+                            3.0 + f64::from(i * j),
+                        ],
                     };
                     (p, 1.0)
                 })
@@ -352,17 +489,40 @@ fn a_row_collapsed_over_part_of_its_range_is_a_pole_there() {
 #[test]
 fn malformed_knots_and_axes_are_named() {
     let rows = vec![vec![([0.0, 0.0, 0.0], 1.0); 3]; 3];
-    let ctrl: Vec<[f64; 4]> = rows.iter().flatten().map(|(p, w)| [p[0], p[1], p[2], *w]).collect();
-    let flat = EvalSurface::nurbs([2, 2], [vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![1.0; 6]], [3, 3], ctrl);
-    assert!(matches!(collapse(&flat, [0.5, 1.0], 0.0), Err(EvalError::Invalid(_))));
+    let ctrl: Vec<[f64; 4]> = rows
+        .iter()
+        .flatten()
+        .map(|(p, w)| [p[0], p[1], p[2], *w])
+        .collect();
+    let flat = EvalSurface::nurbs(
+        [2, 2],
+        [vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![1.0; 6]],
+        [3, 3],
+        ctrl,
+    );
+    assert!(matches!(
+        collapse(&flat, [0.5, 1.0], 0.0),
+        Err(EvalError::Invalid(_))
+    ));
     let long = EvalSurface::Revolved {
-        profile: EvalCurve::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![[0.0, 0.0, 0.0, 1.0], [1.0, 0.0, 1.0, 1.0]]),
+        profile: EvalCurve::new(
+            1,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![[0.0, 0.0, 0.0, 1.0], [1.0, 0.0, 1.0, 1.0]],
+        ),
         origin: Vec3::ZERO,
         axis: Vec3::new(0.0, 0.0, 2.0),
-        transform: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+        transform: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ],
         swap: false,
     };
-    assert!(matches!(collapse(&long, [0.0, 0.0], 0.0), Err(EvalError::Invalid(_))));
+    assert!(matches!(
+        collapse(&long, [0.0, 0.0], 0.0),
+        Err(EvalError::Invalid(_))
+    ));
 }
 
 /// The cone's apex as a revolution with its parameters swapped (u the angle) and a rigid map off
@@ -370,13 +530,25 @@ fn malformed_knots_and_axes_are_named() {
 /// (spread by 1e-10 of its size) is no pole to rounding, and one within a reach covering it.
 #[test]
 fn a_swapped_mapped_revolution_and_a_producer_tolerance_row() {
-    let profile = EvalCurve::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], [10.0, 0.0, 10.0, 1.0]]);
+    let profile = EvalCurve::new(
+        2,
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        vec![
+            [0.0, 0.0, 0.0, 1.0],
+            [0.0, 0.0, 0.0, 1.0],
+            [10.0, 0.0, 10.0, 1.0],
+        ],
+    );
     let (s, c) = 0.6f64.sin_cos();
     let s = EvalSurface::Revolved {
         profile,
         origin: Vec3::ZERO,
         axis: Vec3::Z,
-        transform: [[c, -s, 0.0, 100.0], [s, c, 0.0, -50.0], [0.0, 0.0, 1.0, 7.0]],
+        transform: [
+            [c, -s, 0.0, 100.0],
+            [s, c, 0.0, -50.0],
+            [0.0, 0.0, 1.0, 7.0],
+        ],
         swap: true,
     };
     for a in [0.0, 1.3, 5.0] {
@@ -384,7 +556,9 @@ fn a_swapped_mapped_revolution_and_a_producer_tolerance_row() {
         assert_eq!(collapse(&s, [a, 0.5], 1e-6).unwrap(), Collapse::Neither);
     }
 
-    let EvalSurface::Nurbs(n) = cone(10.0, [1.0, 2.0, 3.0]) else { unreachable!() };
+    let EvalSurface::Nurbs(n) = cone(10.0, [1.0, 2.0, 3.0]) else {
+        unreachable!()
+    };
     let mut ctrl = n.ctrl().to_vec();
     // The apex row (u index 0) spread by ±1e-9 mm (1e-10 of the cone's size).
     for (j, h) in ctrl.iter_mut().enumerate().filter(|(k, _)| k % 3 == 0) {

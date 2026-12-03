@@ -146,7 +146,11 @@ pub struct ProjectedCurve {
 /// bounded instances.
 impl Clone for ProjectedCurve {
     fn clone(&self) -> Self {
-        let curve = if self.owns_curve == OwnsCurve::No { self.curve.clone_exact_bounded() } else { (*self.curve).clone() };
+        let curve = if self.owns_curve == OwnsCurve::No {
+            self.curve.clone_exact_bounded()
+        } else {
+            (*self.curve).clone()
+        };
         Self {
             curve: Box::new(curve),
             proj_point: self.proj_point,
@@ -311,7 +315,8 @@ impl ProjectedCurve {
         }
 
         // check equivalence of these objects
-        Ok((core::ptr::eq(self.curve.as_ref(), other.curve.as_ref()) || self.curve.approx_eq(k, &other.curve)?)
+        Ok((core::ptr::eq(self.curve.as_ref(), other.curve.as_ref())
+            || self.curve.approx_eq(k, &other.curve)?)
             && self.proj_point.approx_eq(other.proj_point)
             && self.proj_vec.approx_eq(other.proj_vec)
             && self.aux_data.approx_eq(other.aux_data)
@@ -406,7 +411,11 @@ impl ProjectedCurve {
                 let zero = self.aux_data.length_squared() < EFF_ZERO_SQ;
                 self.aux_data = self.aux_data.unitize_or_z();
                 if zero {
-                    return Err(SolidError::Upstream { operation: OP, code: SM_ERR_INVALID_INPUT, entity: None });
+                    return Err(SolidError::Upstream {
+                        operation: OP,
+                        code: SM_ERR_INVALID_INPUT,
+                        entity: None,
+                    });
                 }
             } else {
                 return Err(SolidError::sm_err(OP));
@@ -457,7 +466,11 @@ impl ProjectedCurve {
     /// # Errors
     ///
     /// Those of [`Curve::calculate_continuities`].
-    pub fn calculate_continuities(&self, k: &Kernel, angle_tol: f64) -> Result<(ContinuityType, Vec<ContinuityType>)> {
+    pub fn calculate_continuities(
+        &self,
+        k: &Kernel,
+        angle_tol: f64,
+    ) -> Result<(ContinuityType, Vec<ContinuityType>)> {
         // pass the call along
         self.curve.calculate_continuities(k, angle_tol)
     }
@@ -486,7 +499,11 @@ impl ProjectedCurve {
     ///
     /// `SM_ERR` when the base curve is not owned; those of
     /// [`Curve::reverse_parameterization`].
-    pub fn reverse_parameterization(&mut self, k: &Kernel, old_interval: &Extent1d) -> Result<Extent1d> {
+    pub fn reverse_parameterization(
+        &mut self,
+        k: &Kernel,
+        old_interval: &Extent1d,
+    ) -> Result<Extent1d> {
         // Don't own curve can not reverse parameterization
         if self.owns_curve == OwnsCurve::No {
             return Err(SolidError::sm_err(OP));
@@ -502,18 +519,30 @@ impl ProjectedCurve {
     ///
     /// `SM_ERR` when the base curve is not owned; those of [`Curve::trim`].
     pub fn trim(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode) -> Result<()> {
-        self.trim_with_zone_tol(k, trim_interval, mode, crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize))
+        self.trim_with_zone_tol(
+            k,
+            trim_interval,
+            mode,
+            crate::geom::tol::zone_tol_3d(k, crate::geom::tol::SmallTopoType::NormalSize),
+        )
     }
 
     /// Trims the owned curve with the caller-resolved owning object's tolerance.
-    pub(crate) fn trim_with_zone_tol(&mut self, k: &Kernel, trim_interval: &mut Extent1d, mode: TrimMode, zone_tol_3d: f64) -> Result<()> {
+    pub(crate) fn trim_with_zone_tol(
+        &mut self,
+        k: &Kernel,
+        trim_interval: &mut Extent1d,
+        mode: TrimMode,
+        zone_tol_3d: f64,
+    ) -> Result<()> {
         // Don't own curve can not trim the curve
         if self.owns_curve == OwnsCurve::No {
             return Err(SolidError::sm_err(OP));
         }
 
         // pass the call along to the UVCurve
-        self.curve.trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)
+        self.curve
+            .trim_with_zone_tol(k, trim_interval, mode, zone_tol_3d)
     }
 
     /// `Transform`: nothing for an identity placement without (or with unit)
@@ -526,27 +555,43 @@ impl ProjectedCurve {
     /// [`UpstreamFixes::projected_curve_transform_when_owned`](crate::kernel::UpstreamFixes::projected_curve_transform_when_owned)
     /// is `true` (WR-29), [`OwnsCurve::Yes`] is also accepted and only [`OwnsCurve::No`]
     /// fails with `SM_ERR`. Also returns any error from [`Curve::transform`].
-    pub fn transform(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>) -> Result<()> {
+    pub fn transform(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+    ) -> Result<()> {
         self.transform_at_depth(k, rotate_n_move, scale, 0)
     }
 
-    pub(crate) fn transform_at_depth(&mut self, k: &Kernel, rotate_n_move: &Axis2Placement, scale: Option<Vec3>, depth: usize) -> Result<()> {
+    pub(crate) fn transform_at_depth(
+        &mut self,
+        k: &Kernel,
+        rotate_n_move: &Axis2Placement,
+        scale: Option<Vec3>,
+        depth: usize,
+    ) -> Result<()> {
         let identity_scale = Vec3::new(1.0, 1.0, 1.0);
 
         // no work - identity transform
-        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale)) {
+        if rotate_n_move.is_identity(EFF_ZERO) && scale.is_none_or(|s| s.approx_eq(identity_scale))
+        {
             return Ok(());
         }
 
         // Don't own surface, can not transform the curve
-        let disallowed =
-            if k.fixes.projected_curve_transform_when_owned { self.owns_curve == OwnsCurve::No } else { self.owns_curve != OwnsCurve::Unsure };
+        let disallowed = if k.fixes.projected_curve_transform_when_owned {
+            self.owns_curve == OwnsCurve::No
+        } else {
+            self.owns_curve != OwnsCurve::Unsure
+        };
         if disallowed {
             return Err(SolidError::sm_err(OP));
         }
 
         // pass the call along to the curve
-        self.curve.transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
+        self.curve
+            .transform_at_depth(k, rotate_n_move, scale, depth + 1)?;
 
         // apply rotations and moves to points and vecs
         self.proj_point = rotate_n_move.transform_point(self.proj_point);
@@ -582,9 +627,18 @@ impl ProjectedCurve {
     /// # Errors
     ///
     /// Those of [`Curve::evaluate`].
-    pub fn evaluate(&self, k: &Kernel, t: f64, num_derivs: usize, from_left: bool, non_zero_tangents: bool) -> Result<Vec<Vec3>> {
+    pub fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
         // pass the call along
-        let mut pd = self.curve.evaluate(k, t, num_derivs, from_left, non_zero_tangents)?;
+        let mut pd = self
+            .curve
+            .evaluate(k, t, num_derivs, from_left, non_zero_tangents)?;
 
         // project the results
         match self.proj_type {
@@ -604,19 +658,32 @@ impl ProjectedCurve {
                 // position point
                 let mut base = Vec3::UNDEF;
                 if let Some(p) = it.next() {
-                    *p = p.perspective_project_point_to_plane(self.proj_point, self.proj_vec, self.aux_data);
+                    *p = p.perspective_project_point_to_plane(
+                        self.proj_point,
+                        self.proj_vec,
+                        self.aux_data,
+                    );
                     base = *p;
                 }
                 // derivative vectors
                 for d in it.take(num_derivs) {
-                    *d = d.perspective_project_to_plane(base, self.proj_point, self.proj_vec, self.aux_data);
+                    *d = d.perspective_project_to_plane(
+                        base,
+                        self.proj_point,
+                        self.proj_vec,
+                        self.aux_data,
+                    );
                 }
             }
             ProjectionType::Rotation => {
                 let mut it = pd.iter_mut();
                 // position point
                 if let Some(p) = it.next() {
-                    *p = p.rotate_project_point_to_plane(self.proj_point, self.proj_vec, self.aux_data);
+                    *p = p.rotate_project_point_to_plane(
+                        self.proj_point,
+                        self.proj_vec,
+                        self.aux_data,
+                    );
                 }
                 // derivative vectors
                 for d in it.take(num_derivs) {
@@ -645,10 +712,18 @@ impl ProjectedCurve {
                 point = pnt.project_point_to_plane(self.proj_point, self.proj_vec);
             }
             ProjectionType::Perspective => {
-                point = pnt.perspective_project_point_to_plane(self.proj_point, self.proj_vec, self.aux_data);
+                point = pnt.perspective_project_point_to_plane(
+                    self.proj_point,
+                    self.proj_vec,
+                    self.aux_data,
+                );
             }
             ProjectionType::Rotation => {
-                point = pnt.rotate_project_point_to_plane(self.proj_point, self.proj_vec, self.aux_data);
+                point = pnt.rotate_project_point_to_plane(
+                    self.proj_point,
+                    self.proj_vec,
+                    self.aux_data,
+                );
             }
             ProjectionType::Unknown => {}
         }
@@ -667,7 +742,10 @@ impl ProjectedCurve {
     /// [`SolidError::InvalidInput`] for a short binary stream or an ASCII value
     /// upstream would leave uninitialised; those of [`Curve::read_from_db`].
     pub fn read_from_db(k: &Kernel, db: &mut DatabaseReader, version: u64) -> Result<Self> {
-        let undefined = || SolidError::InvalidInput { operation: OP_READ, reason: "value not extracted from a failed ASCII stream" };
+        let undefined = || SolidError::InvalidInput {
+            operation: OP_READ,
+            reason: "value not extracted from a failed ASCII stream",
+        };
         let ascii = db.file_type() == FileType::Ascii;
 
         // locals
@@ -742,7 +820,13 @@ mod tests {
     use crate::topology::database_io::DatabaseWriter;
 
     fn base() -> Curve {
-        Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 2.0), Vec3::new(2.0, 1.0, 3.0), Vec3::new(1.0, 1.0, 0.0), 3))
+        Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 2.0),
+            Vec3::new(2.0, 1.0, 3.0),
+            Vec3::new(1.0, 1.0, 0.0),
+            3,
+        ))
     }
 
     #[test]
@@ -751,19 +835,62 @@ mod tests {
 
         let mut curve = base();
         for _ in 0..MAX_GEOMETRY_NESTING {
-            curve = Curve::from(ProjectedCurve::new(curve, None, None, None, ProjectionType::Parallel, OwnsCurve::No).unwrap());
+            curve = Curve::from(
+                ProjectedCurve::new(
+                    curve,
+                    None,
+                    None,
+                    None,
+                    ProjectionType::Parallel,
+                    OwnsCurve::No,
+                )
+                .unwrap(),
+            );
         }
-        let mut projected = ProjectedCurve::new(base(), None, None, None, ProjectionType::Unknown, OwnsCurve::No).unwrap();
+        let mut projected = ProjectedCurve::new(
+            base(),
+            None,
+            None,
+            None,
+            ProjectionType::Unknown,
+            OwnsCurve::No,
+        )
+        .unwrap();
         let before = format!("{projected:?}");
         assert!(matches!(
-            projected.set_canonical(curve, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, ProjectionType::Rotation, OwnsCurve::Yes,),
+            projected.set_canonical(
+                curve,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                ProjectionType::Rotation,
+                OwnsCurve::Yes,
+            ),
             Err(SolidError::InvalidInput { .. })
         ));
         assert_eq!(format!("{projected:?}"), before);
         // a zero projection vector fails, the fields are set anyway
-        assert!(projected.set_canonical(base(), Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, ProjectionType::Parallel, OwnsCurve::Yes,).is_err());
+        assert!(projected
+            .set_canonical(
+                base(),
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Vec3::ZERO,
+                ProjectionType::Parallel,
+                OwnsCurve::Yes,
+            )
+            .is_err());
         assert_eq!(projected.proj_type(), ProjectionType::Parallel);
-        assert!(projected.set_canonical(base(), Vec3::ZERO, Vec3::Z, Vec3::ZERO, ProjectionType::Parallel, OwnsCurve::Yes,).is_ok());
+        assert!(projected
+            .set_canonical(
+                base(),
+                Vec3::ZERO,
+                Vec3::Z,
+                Vec3::ZERO,
+                ProjectionType::Parallel,
+                OwnsCurve::Yes,
+            )
+            .is_ok());
     }
 
     #[test]
@@ -797,7 +924,13 @@ mod tests {
         assert!(c.make_ortho_normal().is_ok());
         // an auxiliary vector along the projection vector has no normal part
         c.aux_data = Vec3::new(0.0, 0.0, 4.0);
-        assert!(matches!(c.make_ortho_normal(), Err(SolidError::Upstream { code: SM_ERR_INVALID_INPUT, .. })));
+        assert!(matches!(
+            c.make_ortho_normal(),
+            Err(SolidError::Upstream {
+                code: SM_ERR_INVALID_INPUT,
+                ..
+            })
+        ));
         assert_eq!(c.aux_data(), Vec3::Z);
     }
 
@@ -820,7 +953,15 @@ mod tests {
     #[test]
     fn parallel_projection_flattens() {
         let k = &Kernel::default();
-        let c = ProjectedCurve::new(base(), Some(Vec3::new(0.0, 0.0, -1.0)), None, None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
+        let c = ProjectedCurve::new(
+            base(),
+            Some(Vec3::new(0.0, 0.0, -1.0)),
+            None,
+            None,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )
+        .unwrap();
         let mut c2 = c.clone();
         c2.proj_vec = Vec3::Z;
         let p = c2.evaluate_point(k, 0.5).expect("eval");
@@ -837,14 +978,27 @@ mod tests {
     #[test]
     fn edits_respect_ownership() {
         let k = Kernel::default();
-        let mut c = ProjectedCurve::new(base(), None, None, None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
-        assert!(c.edit_parameterization(&k, &Extent1d::from_min_max(0.0, 2.0)).is_err());
+        let mut c = ProjectedCurve::new(
+            base(),
+            None,
+            None,
+            None,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )
+        .unwrap();
+        assert!(c
+            .edit_parameterization(&k, &Extent1d::from_min_max(0.0, 2.0))
+            .is_err());
         let mut a = Axis2Placement::new(Vec3::new(1.0, 0.0, 0.0), Vec3::X, Vec3::Y);
         assert!(c.transform(&k, &a, None).is_err());
         a = Axis2Placement::new(Vec3::new(0.0, 0.0, 0.0), Vec3::X, Vec3::Y);
         assert!(c.transform(&k, &a, None).is_ok());
         let (_, mults) = c.knots(&k, None).expect("knots");
-        assert_eq!(c.number_natural_knots(&k).expect("knots"), mults.iter().sum::<usize>());
+        assert_eq!(
+            c.number_natural_knots(&k).expect("knots"),
+            mults.iter().sum::<usize>()
+        );
         // owned Hermite base has no Copy
         c.owns_curve = OwnsCurve::Yes;
         assert!(c.copy(&k).is_err());
@@ -866,7 +1020,11 @@ mod tests {
     }
 
     fn upstream_err(code: i32) -> SolidError {
-        SolidError::Upstream { operation: OP, code, entity: None }
+        SolidError::Upstream {
+            operation: OP,
+            code,
+            entity: None,
+        }
     }
 
     /// WR-28 (fixed in v1.0.1 `3fd5b95`): `SmProjectedCurve::MakeOrthoNormal` unitizes a
@@ -878,17 +1036,48 @@ mod tests {
         let plane_pt = Vec3::new(0.0, 0.0, -1.0);
         let non_unit = Vec3::new(0.0, 0.0, 2.0);
 
-        let mut from_new = ProjectedCurve::new(base(), Some(plane_pt), Some(non_unit), None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
+        let mut from_new = ProjectedCurve::new(
+            base(),
+            Some(plane_pt),
+            Some(non_unit),
+            None,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert_eq!(from_new.proj_vec(), Vec3::Z);
         assert_eq!(from_new.make_ortho_normal(), Ok(()));
         assert_eq!(from_new.proj_vec(), Vec3::Z);
 
-        let mut from_set = ProjectedCurve::new(base(), None, None, None, ProjectionType::Unknown, OwnsCurve::No).unwrap();
-        let res = from_set.set_canonical(base(), plane_pt, non_unit, Vec3::UNDEF, ProjectionType::Parallel, OwnsCurve::No);
+        let mut from_set = ProjectedCurve::new(
+            base(),
+            None,
+            None,
+            None,
+            ProjectionType::Unknown,
+            OwnsCurve::No,
+        )
+        .unwrap();
+        let res = from_set.set_canonical(
+            base(),
+            plane_pt,
+            non_unit,
+            Vec3::UNDEF,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        );
         assert_eq!(res, Ok(()));
         assert_eq!(from_set.proj_vec(), Vec3::Z);
 
-        let unit_ref = ProjectedCurve::new(base(), Some(plane_pt), Some(Vec3::Z), None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
+        let unit_ref = ProjectedCurve::new(
+            base(),
+            Some(plane_pt),
+            Some(Vec3::Z),
+            None,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert!(from_new.approx_eq(&k, &unit_ref).unwrap());
         assert!(from_set.approx_eq(&k, &unit_ref).unwrap());
 
@@ -917,19 +1106,50 @@ mod tests {
     fn wr28_zero_and_uninitialized_proj_vec_fail_with_sm_err() {
         let partial_undef = Vec3::new(Vec3::UNDEF.x, 0.0, 2.0);
         for bad_proj in [Vec3::ZERO, Vec3::UNDEF, partial_undef] {
-            let mut from_new = ProjectedCurve::new(base(), Some(Vec3::ZERO), Some(bad_proj), None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
+            let mut from_new = ProjectedCurve::new(
+                base(),
+                Some(Vec3::ZERO),
+                Some(bad_proj),
+                None,
+                ProjectionType::Parallel,
+                OwnsCurve::No,
+            )
+            .unwrap();
             assert_eq!(from_new.proj_vec(), bad_proj);
             let err = from_new.make_ortho_normal();
             assert_eq!(err, Err(upstream_err(SM_ERR)));
             assert_eq!(from_new.proj_vec(), bad_proj);
 
-            let mut from_set = ProjectedCurve::new(base(), None, None, None, ProjectionType::Unknown, OwnsCurve::No).unwrap();
-            let err = from_set.set_canonical(base(), Vec3::ZERO, bad_proj, Vec3::ZERO, ProjectionType::Parallel, OwnsCurve::Yes);
+            let mut from_set = ProjectedCurve::new(
+                base(),
+                None,
+                None,
+                None,
+                ProjectionType::Unknown,
+                OwnsCurve::No,
+            )
+            .unwrap();
+            let err = from_set.set_canonical(
+                base(),
+                Vec3::ZERO,
+                bad_proj,
+                Vec3::ZERO,
+                ProjectionType::Parallel,
+                OwnsCurve::Yes,
+            );
             assert_eq!(err, Err(upstream_err(SM_ERR)));
             assert_eq!(from_set.proj_vec(), bad_proj);
         }
 
-        let mut omitted = ProjectedCurve::new(base(), Some(Vec3::ZERO), None, None, ProjectionType::Parallel, OwnsCurve::No).unwrap();
+        let mut omitted = ProjectedCurve::new(
+            base(),
+            Some(Vec3::ZERO),
+            None,
+            None,
+            ProjectionType::Parallel,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert_eq!(omitted.proj_vec(), Vec3::UNDEF);
         let err = omitted.make_ortho_normal();
         assert_eq!(err, Err(upstream_err(SM_ERR)));
@@ -947,19 +1167,50 @@ mod tests {
         let raw_aux = Vec3::new(3.0, 4.0, 7.0);
         let unit_aux = Vec3::new(0.6, 0.8, 0.0);
 
-        let mut rot_new = ProjectedCurve::new(base(), Some(axis_pt), Some(raw_proj), Some(raw_aux), ProjectionType::Rotation, OwnsCurve::No).unwrap();
+        let mut rot_new = ProjectedCurve::new(
+            base(),
+            Some(axis_pt),
+            Some(raw_proj),
+            Some(raw_aux),
+            ProjectionType::Rotation,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert_eq!(rot_new.proj_vec(), Vec3::Z);
         assert!((rot_new.aux_data() - unit_aux).length() < 1e-15);
         assert!(rot_new.proj_vec().dot(rot_new.aux_data()).abs() < 1e-15);
         assert_eq!(rot_new.make_ortho_normal(), Ok(()));
 
-        let mut rot_set = ProjectedCurve::new(base(), None, None, None, ProjectionType::Unknown, OwnsCurve::No).unwrap();
-        let res = rot_set.set_canonical(base(), axis_pt, raw_proj, raw_aux, ProjectionType::Rotation, OwnsCurve::No);
+        let mut rot_set = ProjectedCurve::new(
+            base(),
+            None,
+            None,
+            None,
+            ProjectionType::Unknown,
+            OwnsCurve::No,
+        )
+        .unwrap();
+        let res = rot_set.set_canonical(
+            base(),
+            axis_pt,
+            raw_proj,
+            raw_aux,
+            ProjectionType::Rotation,
+            OwnsCurve::No,
+        );
         assert_eq!(res, Ok(()));
         assert_eq!(rot_set.proj_vec(), Vec3::Z);
         assert!((rot_set.aux_data() - unit_aux).length() < 1e-15);
 
-        let rot_ref = ProjectedCurve::new(base(), Some(axis_pt), Some(Vec3::Z), Some(unit_aux), ProjectionType::Rotation, OwnsCurve::No).unwrap();
+        let rot_ref = ProjectedCurve::new(
+            base(),
+            Some(axis_pt),
+            Some(Vec3::Z),
+            Some(unit_aux),
+            ProjectionType::Rotation,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert!(rot_new.approx_eq(&k, &rot_ref).unwrap());
         assert!(rot_set.approx_eq(&k, &rot_ref).unwrap());
         for t in [0.0, 0.4, 1.0] {
@@ -972,20 +1223,42 @@ mod tests {
 
         let partial_undef = Vec3::new(Vec3::UNDEF.x, 3.0, 0.0);
         for bad_aux in [Vec3::ZERO, Vec3::UNDEF, partial_undef] {
-            let err = rot_set.set_canonical(base(), axis_pt, raw_proj, bad_aux, ProjectionType::Rotation, OwnsCurve::No);
+            let err = rot_set.set_canonical(
+                base(),
+                axis_pt,
+                raw_proj,
+                bad_aux,
+                ProjectionType::Rotation,
+                OwnsCurve::No,
+            );
             assert_eq!(err, Err(upstream_err(SM_ERR)));
             assert_eq!(rot_set.proj_vec(), Vec3::Z);
             assert_eq!(rot_set.aux_data(), bad_aux);
         }
 
-        let mut omitted_aux = ProjectedCurve::new(base(), Some(axis_pt), Some(raw_proj), None, ProjectionType::Rotation, OwnsCurve::No).unwrap();
+        let mut omitted_aux = ProjectedCurve::new(
+            base(),
+            Some(axis_pt),
+            Some(raw_proj),
+            None,
+            ProjectionType::Rotation,
+            OwnsCurve::No,
+        )
+        .unwrap();
         assert_eq!(omitted_aux.proj_vec(), Vec3::Z);
         assert_eq!(omitted_aux.aux_data(), Vec3::UNDEF);
         let err = omitted_aux.make_ortho_normal();
         assert_eq!(err, Err(upstream_err(SM_ERR)));
 
         for par_aux in [Vec3::new(0.0, 5.0, 0.0), Vec3::new(0.0, -3.0, 0.0)] {
-            let err = rot_set.set_canonical(base(), axis_pt, Vec3::new(0.0, 2.0, 0.0), par_aux, ProjectionType::Rotation, OwnsCurve::No);
+            let err = rot_set.set_canonical(
+                base(),
+                axis_pt,
+                Vec3::new(0.0, 2.0, 0.0),
+                par_aux,
+                ProjectionType::Rotation,
+                OwnsCurve::No,
+            );
             assert_eq!(err, Err(upstream_err(SM_ERR_INVALID_INPUT)));
             assert_eq!(rot_set.proj_vec(), Vec3::Y);
             assert_eq!(rot_set.aux_data(), Vec3::Z);
@@ -993,7 +1266,10 @@ mod tests {
     }
 
     fn wr29_line_base() -> Curve {
-        Curve::from(Line::create_line_segment(3, Vec3::new(0.4, -0.3, 1.2), Vec3::new(1.8, 0.9, 2.6), None).unwrap())
+        Curve::from(
+            Line::create_line_segment(3, Vec3::new(0.4, -0.3, 1.2), Vec3::new(1.8, 0.9, 2.6), None)
+                .unwrap(),
+        )
     }
 
     fn wr29_bspline_base() -> Curve {
@@ -1009,8 +1285,15 @@ mod tests {
 
     fn wr29_general_projections(make_base: fn() -> Curve, owns: OwnsCurve) -> [ProjectedCurve; 3] {
         [
-            ProjectedCurve::new(make_base(), Some(Vec3::new(-0.3, 0.4, -0.5)), Some(Vec3::new(1.0, -2.0, 3.0)), None, ProjectionType::Parallel, owns)
-                .unwrap(),
+            ProjectedCurve::new(
+                make_base(),
+                Some(Vec3::new(-0.3, 0.4, -0.5)),
+                Some(Vec3::new(1.0, -2.0, 3.0)),
+                None,
+                ProjectionType::Parallel,
+                owns,
+            )
+            .unwrap(),
             ProjectedCurve::new(
                 make_base(),
                 Some(Vec3::new(-0.2, 0.3, -0.4)),
@@ -1032,13 +1315,39 @@ mod tests {
         ]
     }
 
-    fn wr29_axis_aligned_projections(make_base: fn() -> Curve, owns: OwnsCurve) -> [ProjectedCurve; 3] {
+    fn wr29_axis_aligned_projections(
+        make_base: fn() -> Curve,
+        owns: OwnsCurve,
+    ) -> [ProjectedCurve; 3] {
         let plane_pt = Vec3::new(0.2, -0.4, -0.6);
         [
-            ProjectedCurve::new(make_base(), Some(plane_pt), Some(Vec3::Z), None, ProjectionType::Parallel, owns).unwrap(),
-            ProjectedCurve::new(make_base(), Some(plane_pt), Some(Vec3::Z), Some(Vec3::new(0.5, -0.3, 9.0)), ProjectionType::Perspective, owns)
-                .unwrap(),
-            ProjectedCurve::new(make_base(), Some(plane_pt), Some(Vec3::Z), Some(Vec3::X), ProjectionType::Rotation, owns).unwrap(),
+            ProjectedCurve::new(
+                make_base(),
+                Some(plane_pt),
+                Some(Vec3::Z),
+                None,
+                ProjectionType::Parallel,
+                owns,
+            )
+            .unwrap(),
+            ProjectedCurve::new(
+                make_base(),
+                Some(plane_pt),
+                Some(Vec3::Z),
+                Some(Vec3::new(0.5, -0.3, 9.0)),
+                ProjectionType::Perspective,
+                owns,
+            )
+            .unwrap(),
+            ProjectedCurve::new(
+                make_base(),
+                Some(plane_pt),
+                Some(Vec3::Z),
+                Some(Vec3::X),
+                ProjectionType::Rotation,
+                owns,
+            )
+            .unwrap(),
         ]
     }
 
@@ -1080,12 +1389,18 @@ mod tests {
                 for (placement, scale) in [(&rigid, None), (&rot_origin, Some(iso_scale))] {
                     let mut pc_def = orig.clone();
                     let snap = format!("{pc_def:?}");
-                    assert_eq!(pc_def.transform(&k_def, placement, scale), Err(upstream_err(SM_ERR)));
+                    assert_eq!(
+                        pc_def.transform(&k_def, placement, scale),
+                        Err(upstream_err(SM_ERR))
+                    );
                     assert_eq!(format!("{pc_def:?}"), snap);
 
                     let mut crv_def = Curve::from(orig.clone());
                     let crv_snap = format!("{crv_def:?}");
-                    assert_eq!(crv_def.transform(&k_def, placement, scale), Err(upstream_err(SM_ERR)));
+                    assert_eq!(
+                        crv_def.transform(&k_def, placement, scale),
+                        Err(upstream_err(SM_ERR))
+                    );
                     assert_eq!(format!("{crv_def:?}"), crv_snap);
 
                     let mut pc_fix = orig.clone();
@@ -1118,11 +1433,16 @@ mod tests {
             for orig in wr29_axis_aligned_projections(make_base, OwnsCurve::Yes) {
                 let mut pc_def = orig.clone();
                 let snap = format!("{pc_def:?}");
-                assert_eq!(pc_def.transform(&k_def, &Axis2Placement::IDENTITY, Some(aniso_scale)), Err(upstream_err(SM_ERR)));
+                assert_eq!(
+                    pc_def.transform(&k_def, &Axis2Placement::IDENTITY, Some(aniso_scale)),
+                    Err(upstream_err(SM_ERR))
+                );
                 assert_eq!(format!("{pc_def:?}"), snap);
 
                 let mut pc_fix = orig.clone();
-                pc_fix.transform(&k_fix, &Axis2Placement::IDENTITY, Some(aniso_scale)).unwrap();
+                pc_fix
+                    .transform(&k_fix, &Axis2Placement::IDENTITY, Some(aniso_scale))
+                    .unwrap();
                 for t in [0.0, 0.25, 0.6, 1.0] {
                     let pre = orig.evaluate(&k_def, t, 1, true, false).unwrap();
                     let exp_p = pre[0].multiply(aniso_scale);
@@ -1155,7 +1475,10 @@ mod tests {
         .unwrap();
         let mut nested_def = Curve::from(outer.clone());
         let nested_snap = format!("{nested_def:?}");
-        assert_eq!(nested_def.transform(&k_def, &rigid, None), Err(upstream_err(SM_ERR)));
+        assert_eq!(
+            nested_def.transform(&k_def, &rigid, None),
+            Err(upstream_err(SM_ERR))
+        );
         assert_eq!(format!("{nested_def:?}"), nested_snap);
 
         let mut nested_fix = Curve::from(outer.clone());
@@ -1186,7 +1509,10 @@ mod tests {
                 let snap = format!("{pc:?}");
                 assert_eq!(pc.transform(k, &rigid, None), Err(upstream_err(SM_ERR)));
                 assert_eq!(format!("{pc:?}"), snap);
-                assert_eq!(pc.transform(k, &Axis2Placement::IDENTITY, Some(non_unit_scale)), Err(upstream_err(SM_ERR)));
+                assert_eq!(
+                    pc.transform(k, &Axis2Placement::IDENTITY, Some(non_unit_scale)),
+                    Err(upstream_err(SM_ERR))
+                );
                 assert_eq!(format!("{pc:?}"), snap);
 
                 let mut crv = Curve::from(orig.clone());
@@ -1194,7 +1520,10 @@ mod tests {
 
                 // Identity placement with `None` or unit scale returns `Ok(())` early.
                 assert_eq!(pc.transform(k, &Axis2Placement::IDENTITY, None), Ok(()));
-                assert_eq!(pc.transform(k, &Axis2Placement::IDENTITY, Some(unit_scale)), Ok(()));
+                assert_eq!(
+                    pc.transform(k, &Axis2Placement::IDENTITY, Some(unit_scale)),
+                    Ok(())
+                );
                 assert_eq!(format!("{pc:?}"), snap);
             }
         }
@@ -1251,14 +1580,29 @@ mod tests {
         let k_def = Kernel::default();
         assert!(!k_def.fixes.projected_curve_transform_when_owned);
         assert!(UpstreamFixes::NAMES.contains(&"projected_curve_transform_when_owned"));
-        assert!(k_def.fixes.flags().any(|f| f == ("projected_curve_transform_when_owned", false)));
+        assert!(k_def
+            .fixes
+            .flags()
+            .any(|f| f == ("projected_curve_transform_when_owned", false)));
 
         let mut k_fix = Kernel::default();
-        *k_fix.fixes.flag_mut("projected_curve_transform_when_owned").expect("WR-29 flag registered in UpstreamFixes") = true;
+        *k_fix
+            .fixes
+            .flag_mut("projected_curve_transform_when_owned")
+            .expect("WR-29 flag registered in UpstreamFixes") = true;
         assert!(k_fix.fixes.projected_curve_transform_when_owned);
-        assert!(k_fix.fixes.flags().any(|f| f == ("projected_curve_transform_when_owned", true)));
+        assert!(k_fix
+            .fixes
+            .flags()
+            .any(|f| f == ("projected_curve_transform_when_owned", true)));
 
-        let line = Line::create_line_segment(3, Vec3::new(0.25, -0.5, 1.5), Vec3::new(1.75, 0.75, 2.75), None).unwrap();
+        let line = Line::create_line_segment(
+            3,
+            Vec3::new(0.25, -0.5, 1.5),
+            Vec3::new(1.75, 0.75, 2.75),
+            None,
+        )
+        .unwrap();
         let proj_point = Vec3::new(0.1, -0.2, -0.5);
         // Exact IEEE-754 unit normal: 0.6^2 + 0.8^2 == 1.0 (`read_from_db` does not unitize).
         let proj_vec = Vec3::new(0.0, 0.6, 0.8);
@@ -1266,11 +1610,19 @@ mod tests {
         let rigid = wr29_rigid_placement();
 
         for file_type in [FileType::Binary, FileType::Ascii] {
-            let bytes = wr29_write_projected_line_db(file_type, proj_point, proj_vec, eye_point, ProjectionType::Perspective, &line);
+            let bytes = wr29_write_projected_line_db(
+                file_type,
+                proj_point,
+                proj_vec,
+                eye_point,
+                ProjectionType::Perspective,
+                &line,
+            );
 
             let mut db = DatabaseReader::new();
             db.open_for_read(bytes.clone(), file_type);
-            let crv_orig = Curve::read_from_db(&k_def, PROJECTED_CURVE_TYPE, &mut db, 3, 36).unwrap();
+            let crv_orig =
+                Curve::read_from_db(&k_def, PROJECTED_CURVE_TYPE, &mut db, 3, 36).unwrap();
             let CurveKind::Projected(pc_inner) = crv_orig.kind() else {
                 panic!("expected CurveKind::Projected");
             };
@@ -1281,11 +1633,17 @@ mod tests {
             db_direct.open_for_read(bytes, file_type);
             let mut pc_direct = ProjectedCurve::read_from_db(&k_def, &mut db_direct, 36).unwrap();
             assert_eq!(pc_direct.owns_curve(), OwnsCurve::Yes);
-            assert_eq!(pc_direct.transform(&k_def, &rigid, None), Err(upstream_err(SM_ERR)));
+            assert_eq!(
+                pc_direct.transform(&k_def, &rigid, None),
+                Err(upstream_err(SM_ERR))
+            );
 
             let mut crv_def = crv_orig.clone();
             let snap = format!("{crv_def:?}");
-            assert_eq!(crv_def.transform(&k_def, &rigid, None), Err(upstream_err(SM_ERR)));
+            assert_eq!(
+                crv_def.transform(&k_def, &rigid, None),
+                Err(upstream_err(SM_ERR))
+            );
             assert_eq!(format!("{crv_def:?}"), snap);
 
             let mut crv_fix = crv_orig.clone();

@@ -117,7 +117,11 @@ pub(super) fn brep(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, walk: bool) ->
 
             // The infinite region has no outer shell. All other regions have one outer
             // shell, and it is first in the list.
-            let outer = if ii == 0 { None } else { region_shells.first().copied() };
+            let outer = if ii == 0 {
+                None
+            } else {
+                region_shells.first().copied()
+            };
 
             // All regions other than the infinite region must be surrounded by Faces,
             // so its outer shell must be a closed Faceuse shell.
@@ -182,7 +186,9 @@ pub(super) fn brep(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, walk: bool) ->
     rtn &= cx.rep.this_bool(b, C, this, 19, ok)?;
 
     // See about running coincident-topology checks (its default level 0, first pair).
-    rtn &= contains_coincident_topology(k, b, -1.0, false, cx.rep.array.as_deref_mut(), 0, cx.keys)?.found;
+    rtn &=
+        contains_coincident_topology(k, b, -1.0, false, cx.rep.array.as_deref_mut(), 0, cx.keys)?
+            .found;
 
     // Shell context checks (intrinsic).
     for _ in &shells {
@@ -202,7 +208,10 @@ pub(super) fn brep(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, walk: bool) ->
             faceuse_shell_count += 1;
         }
     }
-    let ok = !cx.rep.need(0) || p2::is_manifold_solid(b)? || faces.len() != faceuse_shell_count || faces.len() <= 1;
+    let ok = !cx.rep.need(0)
+        || p2::is_manifold_solid(b)?
+        || faces.len() != faceuse_shell_count
+        || faces.len() <= 1;
     cx.rep.this_bool(b, C, this, 21, ok)?;
 
     // when asked - AssertValid for a topology graph traversal
@@ -247,7 +256,12 @@ pub struct ToleranceGaps {
 /// `validate_tolerances_fixes_reported_gaps`, WR-679) grows to twice its larger gap,
 /// and an edge with an edge/face gap over its tolerance grows to twice the gap when
 /// the gap is under the B-rep's box diagonal / 800, before the gaps are reported.
-pub(super) fn validate_and_update(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, validate_only: bool) -> Result<(i32, ToleranceGaps)> {
+pub(super) fn validate_and_update(
+    k: &mut Kernel,
+    b: &mut Brep,
+    rep: &mut Rep<'_>,
+    validate_only: bool,
+) -> Result<(i32, ToleranceGaps)> {
     // Don't change the brep if we are just validating
     let saved = b.validate_only();
     b.set_validate_only(if validate_only { true } else { saved });
@@ -256,7 +270,12 @@ pub(super) fn validate_and_update(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_
     result
 }
 
-fn validate_and_update_body(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, validate_only: bool) -> Result<(i32, ToleranceGaps)> {
+fn validate_and_update_body(
+    k: &mut Kernel,
+    b: &mut Brep,
+    rep: &mut Rep<'_>,
+    validate_only: bool,
+) -> Result<(i32, ToleranceGaps)> {
     // init outputs
     let mut out = ToleranceGaps::default();
 
@@ -267,7 +286,13 @@ fn validate_and_update_body(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, val
     let size = if validate_only {
         0.0
     } else {
-        crate::query::brep::calculate_bounding_box(k, &*b, crate::query::brep::BoundingBoxOptions::default())?.size().length()
+        crate::query::brep::calculate_bounding_box(
+            k,
+            &*b,
+            crate::query::brep::BoundingBoxOptions::default(),
+        )?
+        .size()
+        .length()
     };
 
     // a gap is bad past the whole vertex tolerance upstream; past half of it (as the
@@ -332,7 +357,10 @@ fn validate_and_update_body(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, val
 
             // when there are bad edgeuse start, then end, vertex gaps: remember we've
             // seen a bad gap and, when asked, fix them by increasing the vertex tolerance
-            for (v, edge_gap, face_gap) in [(start_v, start_edge, start_face), (end_v, end_edge, end_face)] {
+            for (v, edge_gap, face_gap) in [
+                (start_v, start_edge, start_face),
+                (end_v, end_edge, end_face),
+            ] {
                 let tol = b.vertex(v)?.tolerance;
                 if bad_vertex_gap(edge_gap, tol) || bad_vertex_gap(face_gap, tol) {
                     out.violated_or_updated = true;
@@ -347,10 +375,17 @@ fn validate_and_update_body(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, val
             // report unfixed bad edgeuse start and end vertex/edge and vertex/face gaps
             let start_tol = b.vertex(start_v)?.tolerance;
             let end_tol = b.vertex(end_v)?.tolerance;
-            let gaps = [(0, start_edge, start_tol), (1, start_face, start_tol), (2, end_edge, end_tol), (3, end_face, end_tol)];
+            let gaps = [
+                (0, start_edge, start_tol),
+                (1, start_face, start_tol),
+                (2, end_edge, end_tol),
+                (3, end_face, end_tol),
+            ];
             for (index, gap, tol) in gaps {
                 let ok = !need || gap.is_none_or(|g| g <= tol / 2.0);
-                rep.add(b, ok, tolerance_test(index, eu, tol / 2.0), || gap.unwrap_or(UNDEF_DOUBLE))?;
+                rep.add(b, ok, tolerance_test(index, eu, tol / 2.0), || {
+                    gap.unwrap_or(UNDEF_DOUBLE)
+                })?;
             }
 
             // save max Vertex gaps: start then end edge/vertex gap, start then end
@@ -400,7 +435,16 @@ fn validate_and_update_body(k: &mut Kernel, b: &mut Brep, rep: &mut Rep<'_>, val
 
 /// A `SM_ASSERT_OBJ_VALUE_REPORT(this, SM_LIST_2, index, ...)` of the tolerance pass.
 fn tolerance_test(index: u64, eu: EdgeuseId, tol: f64) -> Test<'static> {
-    Test { class: C, list: 2, index, reporter: brep_object(), owner: EntityRef::Edgeuse(eu).into(), owner_type: class::EDGEUSE, tol, message: None }
+    Test {
+        class: C,
+        list: 2,
+        index,
+        reporter: brep_object(),
+        owner: EntityRef::Edgeuse(eu).into(),
+        owner_type: class::EDGEUSE,
+        tol,
+        message: None,
+    }
 }
 
 /// `SmRegion::GetAdjacentRegions`: the regions across the mated shells of `region`'s
@@ -424,7 +468,11 @@ fn adjacent_regions(k: &mut Kernel, b: &Brep, region: RegionId) -> Result<Vec<Op
 
 /// `SmTopologyTraverser::CollectRegions(pStartRegion, rAllRegions)`: the regions
 /// connected to `start` (without it), in native order.
-fn collect_regions(k: &mut Kernel, b: &Brep, start: Option<RegionId>) -> Result<Vec<Option<RegionId>>> {
+fn collect_regions(
+    k: &mut Kernel,
+    b: &Brep,
+    start: Option<RegionId>,
+) -> Result<Vec<Option<RegionId>>> {
     let mut all: Vec<Option<RegionId>> = Vec::new();
     let mut in_all: BTreeSet<Option<RegionId>> = BTreeSet::new();
     let Some(start_region) = start else {
@@ -440,7 +488,9 @@ fn collect_regions(k: &mut Kernel, b: &Brep, start: Option<RegionId>) -> Result<
             continue;
         }
         let Some(this) = this else {
-            return Err(super::super::invalid("CollectRegions: shell without region"));
+            return Err(super::super::invalid(
+                "CollectRegions: shell without region",
+            ));
         };
         let shells = b.region(this)?.shells.clone();
         for s in shells {

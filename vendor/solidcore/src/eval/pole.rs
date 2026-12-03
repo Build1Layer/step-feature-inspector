@@ -74,7 +74,11 @@ fn factorial(n: usize) -> f64 {
 fn directional(d: &Partials, first: usize, m: usize, [a, b]: [f64; 2]) -> Option<Vec3> {
     let mut x = Vec3::ZERO;
     for r in 0..=m {
-        let (i, j) = if first == 0 { (r + 1, m - r) } else { (r, m - r + 1) };
+        let (i, j) = if first == 0 {
+            (r + 1, m - r)
+        } else {
+            (r, m - r + 1)
+        };
         let s = *d.get(i)?.get(j)?;
         x += s * (binomial(m, r) * a.powi(r as i32) * b.powi((m - r) as i32));
     }
@@ -87,21 +91,40 @@ fn directional(d: &Partials, first: usize, m: usize, [a, b]: [f64; 2]) -> Option
 /// partials are the classifier's ([`zero_collapsed`]). [`EvalError::Degenerate`] when every
 /// coefficient up to `k = 3` vanishes (a pole of higher order), or `dir` is zero or not finite;
 /// [`EvalError::Unevaluable`] when a partial is not finite.
-pub fn limit_along(d: &Partials, dir: [f64; 2], errors: &Errors) -> Result<(Vec3, usize), EvalError> {
-    let degenerate = |why: &str| EvalError::Degenerate(format!("no normal along ({}, {}): {why}", dir[0], dir[1]));
+pub fn limit_along(
+    d: &Partials,
+    dir: [f64; 2],
+    errors: &Errors,
+) -> Result<(Vec3, usize), EvalError> {
+    let degenerate = |why: &str| {
+        EvalError::Degenerate(format!("no normal along ({}, {}): {why}", dir[0], dir[1]))
+    };
     if !(dir.iter().all(|x| x.is_finite()) && (dir[0] != 0.0 || dir[1] != 0.0)) {
         return Err(degenerate("not a direction"));
     }
     if !d.iter().flatten().all(|p| p.is_finite()) {
         return Err(EvalError::Unevaluable("a partial is not finite".into()));
     }
-    let err = |i: usize, j: usize| errors.get(i).and_then(|r| r.get(j)).copied().unwrap_or(f64::INFINITY);
+    let err = |i: usize, j: usize| {
+        errors
+            .get(i)
+            .and_then(|r| r.get(j))
+            .copied()
+            .unwrap_or(f64::INFINITY)
+    };
     // `D^m` of S_u (first = 0) or S_v (1) and its error bound.
     let directional_err = |first: usize, m: usize| -> f64 {
         (0..=m)
             .map(|r| {
-                let (i, j) = if first == 0 { (r + 1, m - r) } else { (r, m - r + 1) };
-                binomial(m, r) * dir[0].abs().powi(r as i32) * dir[1].abs().powi((m - r) as i32) * err(i, j)
+                let (i, j) = if first == 0 {
+                    (r + 1, m - r)
+                } else {
+                    (r, m - r + 1)
+                };
+                binomial(m, r)
+                    * dir[0].abs().powi(r as i32)
+                    * dir[1].abs().powi((m - r) as i32)
+                    * err(i, j)
             })
             .sum()
     };
@@ -113,7 +136,9 @@ pub fn limit_along(d: &Partials, dir: [f64; 2], errors: &Errors) -> Result<(Vec3
             let (eu, ev) = (directional_err(0, m), directional_err(1, k - m));
             let f = 1.0 / (factorial(m) * factorial(k - m));
             n += su.cross(sv) * f;
-            bound += (su.len() * ev + eu * sv.len() + eu * ev + cancellation() * su.len() * sv.len()) * f;
+            bound +=
+                (su.len() * ev + eu * sv.len() + eu * ev + cancellation() * su.len() * sv.len())
+                    * f;
         }
         let len = n.len();
         if len > bound {

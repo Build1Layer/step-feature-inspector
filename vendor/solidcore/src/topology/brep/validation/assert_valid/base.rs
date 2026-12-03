@@ -64,7 +64,10 @@ impl Index {
         }
         for (fu, faceuse) in b.faceuses().iter() {
             for &lu in &faceuse.loopuses {
-                members.insert((Owner::Entity(EntityRef::Faceuse(fu)), EntityRef::Loopuse(lu)));
+                members.insert((
+                    Owner::Entity(EntityRef::Faceuse(fu)),
+                    EntityRef::Loopuse(lu),
+                ));
             }
         }
         for &f in b.face_list() {
@@ -88,7 +91,10 @@ impl Index {
         }
         for (v, vertex) in b.vertices().iter() {
             for &vu in &vertex.vertexuses {
-                members.insert((Owner::Entity(EntityRef::Vertex(v)), EntityRef::Vertexuse(vu)));
+                members.insert((
+                    Owner::Entity(EntityRef::Vertex(v)),
+                    EntityRef::Vertexuse(vu),
+                ));
             }
         }
         Self { members }
@@ -104,15 +110,30 @@ fn list_owner(b: &Brep, e: EntityRef) -> Result<Option<Owner>> {
     Ok(match e {
         EntityRef::Brep(_) => None,
         EntityRef::Region(_) => Some(Owner::Entity(EntityRef::Brep(BrepId::from_index(0)))),
-        EntityRef::Shell(s) => b.shell(s)?.region.map(|r| Owner::Entity(EntityRef::Region(r))),
-        EntityRef::Faceuse(fu) => b.faceuse(fu)?.shell.map(|s| Owner::Entity(EntityRef::Shell(s))),
+        EntityRef::Shell(s) => b
+            .shell(s)?
+            .region
+            .map(|r| Owner::Entity(EntityRef::Region(r))),
+        EntityRef::Faceuse(fu) => b
+            .faceuse(fu)?
+            .shell
+            .map(|s| Owner::Entity(EntityRef::Shell(s))),
         EntityRef::Face(_) => Some(Owner::FaceList),
         EntityRef::Loop(l) => Some(Owner::Entity(EntityRef::Face(b.loop_(l)?.face))),
-        EntityRef::Loopuse(lu) => b.loopuse(lu)?.faceuse.map(|fu| Owner::Entity(EntityRef::Faceuse(fu))),
+        EntityRef::Loopuse(lu) => b
+            .loopuse(lu)?
+            .faceuse
+            .map(|fu| Owner::Entity(EntityRef::Faceuse(fu))),
         EntityRef::Edge(_) => Some(Owner::EdgeList),
-        EntityRef::Edgeuse(eu) => b.edgeuse(eu)?.edge.map(|e| Owner::Entity(EntityRef::Edge(e))),
+        EntityRef::Edgeuse(eu) => b
+            .edgeuse(eu)?
+            .edge
+            .map(|e| Owner::Entity(EntityRef::Edge(e))),
         EntityRef::Vertex(_) => Some(Owner::VertexList),
-        EntityRef::Vertexuse(vu) => b.vertexuse(vu)?.vertex.map(|v| Owner::Entity(EntityRef::Vertex(v))),
+        EntityRef::Vertexuse(vu) => b
+            .vertexuse(vu)?
+            .vertex
+            .map(|v| Owner::Entity(EntityRef::Vertex(v))),
     })
 }
 
@@ -122,7 +143,11 @@ pub(super) fn topology(b: &Brep, cx: &mut Cx<'_>, e: EntityRef) -> Result<bool> 
     let mut rtn = true;
 
     // call the base class AssertValid
-    rtn &= if cx.bases() { a_object::assert_valid(false) } else { true };
+    rtn &= if cx.bases() {
+        a_object::assert_valid(false)
+    } else {
+        true
+    };
 
     // when this object is a member of an Owner's list
     if let Some(owner) = list_owner(b, e)? {
@@ -152,17 +177,53 @@ pub(super) fn topology(b: &Brep, cx: &mut Cx<'_>, e: EntityRef) -> Result<bool> 
 /// holds (every member's `m_pListOwner` is `e`).
 fn owned(b: &Brep, e: EntityRef) -> Result<(Vec<EntityRef>, bool)> {
     Ok(match e {
-        EntityRef::Brep(_) => (crate::topology::brep::p1::regions(b, None)?.into_iter().map(EntityRef::Region).collect(), true),
-        EntityRef::Region(r) => (b.region(r)?.shells.iter().map(|&s| EntityRef::Shell(s)).collect(), true),
+        EntityRef::Brep(_) => (
+            crate::topology::brep::p1::regions(b, None)?
+                .into_iter()
+                .map(EntityRef::Region)
+                .collect(),
+            true,
+        ),
+        EntityRef::Region(r) => (
+            b.region(r)?
+                .shells
+                .iter()
+                .map(|&s| EntityRef::Shell(s))
+                .collect(),
+            true,
+        ),
         EntityRef::Shell(s) => match &b.shell(s)?.members {
-            ShellMembers::Faceuses(fus) => (fus.iter().map(|&fu| EntityRef::Faceuse(fu)).collect(), true),
+            ShellMembers::Faceuses(fus) => {
+                (fus.iter().map(|&fu| EntityRef::Faceuse(fu)).collect(), true)
+            }
             ShellMembers::Edgeuse(eu) => (vec![EntityRef::Edgeuse(*eu)], false),
             ShellMembers::Vertexuse(vu) => (vec![EntityRef::Vertexuse(*vu)], false),
             ShellMembers::Empty => (Vec::new(), false),
         },
-        EntityRef::Faceuse(fu) => (b.faceuse(fu)?.loopuses.iter().map(|&lu| EntityRef::Loopuse(lu)).collect(), true),
-        EntityRef::Edge(x) => (b.edge(x)?.edgeuses.iter().map(|&eu| EntityRef::Edgeuse(eu)).collect(), true),
-        EntityRef::Vertex(v) => (b.vertex(v)?.vertexuses.iter().map(|&vu| EntityRef::Vertexuse(vu)).collect(), true),
+        EntityRef::Faceuse(fu) => (
+            b.faceuse(fu)?
+                .loopuses
+                .iter()
+                .map(|&lu| EntityRef::Loopuse(lu))
+                .collect(),
+            true,
+        ),
+        EntityRef::Edge(x) => (
+            b.edge(x)?
+                .edgeuses
+                .iter()
+                .map(|&eu| EntityRef::Edgeuse(eu))
+                .collect(),
+            true,
+        ),
+        EntityRef::Vertex(v) => (
+            b.vertex(v)?
+                .vertexuses
+                .iter()
+                .map(|&vu| EntityRef::Vertexuse(vu))
+                .collect(),
+            true,
+        ),
         _ => (Vec::new(), true),
     })
 }
@@ -176,7 +237,9 @@ fn owned_by(b: &Brep, member: EntityRef, owner: EntityRef) -> Result<bool> {
         (EntityRef::Loopuse(lu), EntityRef::Faceuse(fu)) => b.loopuse(lu)?.faceuse == Some(fu),
         (EntityRef::Edgeuse(eu), EntityRef::Edge(x)) => b.edgeuse(eu)?.edge == Some(x),
         (EntityRef::Vertexuse(vu), EntityRef::Vertex(v)) => b.vertexuse(vu)?.vertex == Some(v),
-        (EntityRef::Edgeuse(eu), EntityRef::Shell(s)) => b.edgeuse(eu)?.owner == EdgeuseOwner::Shell(Some(s)),
+        (EntityRef::Edgeuse(eu), EntityRef::Shell(s)) => {
+            b.edgeuse(eu)?.owner == EdgeuseOwner::Shell(Some(s))
+        }
         _ => false,
     })
 }

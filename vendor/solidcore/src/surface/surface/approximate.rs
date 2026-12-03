@@ -76,7 +76,9 @@ use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::nurbs::b_spline_curve::{ControlPointForm, KnotType};
-use crate::nurbs::b_spline_surface::{BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType};
+use crate::nurbs::b_spline_surface::{
+    BSplineSurface, BSplineSurfaceForm, CanonicalSurfaceData, SurfParamType,
+};
 use crate::nurbs::b_spline_surface_n_lib::p2::EvaluateFlags;
 use crate::nurbs::knots::Side;
 use crate::nurbs::srf_basic::Direction;
@@ -104,7 +106,9 @@ pub struct CubicBezierSurface {
 
 impl Default for CubicBezierSurface {
     fn default() -> Self {
-        Self { points: [[Point3::ZERO; 4]; 4] }
+        Self {
+            points: [[Point3::ZERO; 4]; 4],
+        }
     }
 }
 
@@ -146,8 +150,18 @@ impl Surface {
         just_copy_b_splines: bool,
     ) -> Result<ApproximatedSurface> {
         let mut achieved_tol = -1.0;
-        let surface = self.approximate_surface_impl(k, approx_tol_3d, &mut achieved_tol, subdivision_level, just_copy_b_splines)?;
-        Ok(ApproximatedSurface { surface, achieved_tol, failure: None })
+        let surface = self.approximate_surface_impl(
+            k,
+            approx_tol_3d,
+            &mut achieved_tol,
+            subdivision_level,
+            just_copy_b_splines,
+        )?;
+        Ok(ApproximatedSurface {
+            surface,
+            achieved_tol,
+            failure: None,
+        })
     }
 
     /// [`Surface::approximate_surface`] for a caller that ignores its status, as
@@ -166,12 +180,27 @@ impl Surface {
         just_copy_b_splines: bool,
     ) -> Result<ApproximatedSurface> {
         let mut achieved_tol = -1.0;
-        let (surface, failure) = match self.approximate_surface_impl(k, approx_tol_3d, &mut achieved_tol, subdivision_level, just_copy_b_splines) {
+        let (surface, failure) = match self.approximate_surface_impl(
+            k,
+            approx_tol_3d,
+            &mut achieved_tol,
+            subdivision_level,
+            just_copy_b_splines,
+        ) {
             Ok(surface) => (surface, None),
-            Err(e) if e.is_unported_or_cancelled() || matches!(e, SolidError::PreparationRequired { .. }) => return Err(e),
+            Err(e)
+                if e.is_unported_or_cancelled()
+                    || matches!(e, SolidError::PreparationRequired { .. }) =>
+            {
+                return Err(e)
+            }
             Err(e) => (None, Some(e)),
         };
-        Ok(ApproximatedSurface { surface, achieved_tol, failure })
+        Ok(ApproximatedSurface {
+            surface,
+            achieved_tol,
+            failure,
+        })
     }
 
     /// The body of `ApproximateSurface`, writing `dAchievedTol` as it goes.
@@ -246,7 +275,11 @@ impl Surface {
         };
 
         // specify the control point form
-        let form = if approx_surf.is_rational() { ControlPointForm::EuclideanRational } else { ControlPointForm::NonRational };
+        let form = if approx_surf.is_rational() {
+            ControlPointForm::EuclideanRational
+        } else {
+            ControlPointForm::NonRational
+        };
 
         // Nurb locals: upstream's arrays live across the iterations, so a failed
         // `GetKnots` (no NURB) leaves the previous round's knots
@@ -294,7 +327,12 @@ impl Surface {
                 for (param, deg) in [(SurfParamType::U, u_deg), (SurfParamType::V, v_deg)] {
                     let (knots, mult) = approx_surf.knots(param, None)?;
                     more_knots.clear();
-                    for (knot, &m) in knots.iter().zip(&mult).take(knots.len().saturating_sub(1)).skip(1) {
+                    for (knot, &m) in knots
+                        .iter()
+                        .zip(&mult)
+                        .take(knots.len().saturating_sub(1))
+                        .skip(1)
+                    {
                         for _ in m..deg {
                             more_knots.push(*knot);
                         }
@@ -307,10 +345,14 @@ impl Surface {
 
             // get knots of the subdivided surface (statuses ignored: without NURB the
             // arrays keep their values)
-            if let Some((knots, _mult)) = ignored_or_pass_on(approx_surf.knots(SurfParamType::U, None), pass)? {
+            if let Some((knots, _mult)) =
+                ignored_or_pass_on(approx_surf.knots(SurfParamType::U, None), pass)?
+            {
                 u_knots = knots;
             }
-            if let Some((knots, _mult)) = ignored_or_pass_on(approx_surf.knots(SurfParamType::V, None), pass)? {
+            if let Some((knots, _mult)) =
+                ignored_or_pass_on(approx_surf.knots(SurfParamType::V, None), pass)?
+            {
                 v_knots = knots;
             }
 
@@ -344,10 +386,27 @@ impl Surface {
                                 return Ok(None);
                             }
                             // (the point read is overwritten; statuses ignored)
-                            let _ = ignored_or_pass_on(approx_surf.control_point(form, u_min + iub, v_min + ivb), pass)?;
+                            let _ = ignored_or_pass_on(
+                                approx_surf.control_point(form, u_min + iub, v_min + ivb),
+                                pass,
+                            )?;
                             let weight = 1.0;
-                            let p = cb.points.get(ivb).and_then(|row| row.get(iub)).copied().ok_or_else(|| SolidError::sm_err(OP))?;
-                            ignored_or_pass_on(approx_surf.set_control_point(form, u_min + iub, v_min + ivb, p, weight), pass)?;
+                            let p = cb
+                                .points
+                                .get(ivb)
+                                .and_then(|row| row.get(iub))
+                                .copied()
+                                .ok_or_else(|| SolidError::sm_err(OP))?;
+                            ignored_or_pass_on(
+                                approx_surf.set_control_point(
+                                    form,
+                                    u_min + iub,
+                                    v_min + ivb,
+                                    p,
+                                    weight,
+                                ),
+                                pass,
+                            )?;
                         }
                     }
                 } // end iter every V patch
@@ -364,10 +423,14 @@ impl Surface {
             // row or column of this pass has failed
             let mut pass_failed = false;
 
-            if let Some((knots, _)) = ignored_or_pass_on(approx_surf.knots(SurfParamType::U, None), pass)? {
+            if let Some((knots, _)) =
+                ignored_or_pass_on(approx_surf.knots(SurfParamType::U, None), pass)?
+            {
                 u_knots = knots;
             }
-            if let Some((knots, _)) = ignored_or_pass_on(approx_surf.knots(SurfParamType::V, None), pass)? {
+            if let Some((knots, _)) =
+                ignored_or_pass_on(approx_surf.knots(SurfParamType::V, None), pass)?
+            {
                 v_knots = knots;
             }
 
@@ -379,7 +442,11 @@ impl Surface {
 
             more_knots.clear();
 
-            let (outer_knots, inner_knots) = if testing_u_dir { (&u_knots, &v_knots) } else { (&v_knots, &u_knots) };
+            let (outer_knots, inner_knots) = if testing_u_dir {
+                (&u_knots, &v_knots)
+            } else {
+                (&v_knots, &u_knots)
+            };
 
             // for every surface patch
             for outer_span in outer_knots.windows(2) {
@@ -405,7 +472,11 @@ impl Surface {
                         for kk in 1..=num_between {
                             let inner_param = ivl_inner.evaluate(kk as f64 / fraction);
 
-                            let uv = if testing_u_dir { Point2::new(outer_param, inner_param) } else { Point2::new(inner_param, outer_param) };
+                            let uv = if testing_u_dir {
+                                Point2::new(outer_param, inner_param)
+                            } else {
+                                Point2::new(inner_param, outer_param)
+                            };
 
                             // Eval points on both surfaces and check distance.
                             let pnt = self.evaluate_point(k, uv)?;
@@ -451,10 +522,17 @@ impl Surface {
             // when the approx surface is good enough: upstream tests the flag of the
             // last row or column only; `Kernel::fixes.approximate_surface_checks_every_row`
             // (WR-726) tests every row and column of the pass
-            let rejected = if k.fixes.approximate_surface_checks_every_row { pass_failed } else { failed };
+            let rejected = if k.fixes.approximate_surface_checks_every_row {
+                pass_failed
+            } else {
+                failed
+            };
             if !rejected {
                 // Remove excess knots: the result does not have to be piecewise Bezier.
-                ignored_or_pass_on(approx_surf.remove_knots(approx_tol_3d, true, true, None, None), pass)?;
+                ignored_or_pass_on(
+                    approx_surf.remove_knots(approx_tol_3d, true, true, None, None),
+                    pass,
+                )?;
 
                 // all done
                 return Ok(Some(Surface::from(approx_surf)));
@@ -466,7 +544,11 @@ impl Surface {
                 // Can't happen? Infinite loop if it did.
                 return Err(SolidError::sm_err(OP));
             }
-            let param = if testing_u_dir { SurfParamType::U } else { SurfParamType::V };
+            let param = if testing_u_dir {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
             approx_surf.insert_knots(param, &more_knots)?;
         } // end iter lSubD
 
@@ -481,9 +563,18 @@ impl Surface {
     /// # Errors
     ///
     /// Those of the evaluations.
-    pub fn compute_cubic_bezier_approx(&self, k: &Kernel, uv_domain: &Extent2d) -> Result<CubicBezierSurface> {
+    pub fn compute_cubic_bezier_approx(
+        &self,
+        k: &Kernel,
+        uv_domain: &Extent2d,
+    ) -> Result<CubicBezierSurface> {
         // exact tangent values
-        let flags = EvaluateFlags { u_side: Side::Left, v_side: Side::Left, only_upper_half: false, non_zero_tangents: false };
+        let flags = EvaluateFlags {
+            u_side: Side::Left,
+            v_side: Side::Left,
+            only_upper_half: false,
+            non_zero_tangents: false,
+        };
         let size = uv_domain.size();
         // `SmVector3d sMat[2][2]`: SM_UNDEF_DOUBLE at first (its members' default
         // initializers), then what each corner's evaluation writes; an entry an
@@ -600,7 +691,10 @@ impl Surface {
                         },
                     };
                 }
-                SurfaceKind::Cone(_) | SurfaceKind::Sphere(_) | SurfaceKind::Torus(_) | SurfaceKind::SurfOfRevolution(_) => {
+                SurfaceKind::Cone(_)
+                | SurfaceKind::Sphere(_)
+                | SurfaceKind::Torus(_)
+                | SurfaceKind::SurfOfRevolution(_) => {
                     let base = match cur.kind_with_nurb(k)? {
                         SurfaceKind::Cone(s) => s.rev().base(),
                         SurfaceKind::Sphere(s) => s.base().base(),
@@ -613,7 +707,10 @@ impl Surface {
             };
             cur = next;
         }
-        Err(SolidError::invalid_input(OP_ROOT, "root surface chain deeper than MAX_GEOMETRY_NESTING"))
+        Err(SolidError::invalid_input(
+            OP_ROOT,
+            "root surface chain deeper than MAX_GEOMETRY_NESTING",
+        ))
     }
 }
 
@@ -626,9 +723,18 @@ impl BSplineSurface {
     /// current one; those of the NLib elevation (the surface is then unchanged).
     pub fn degree_elevate(&mut self, param: SurfParamType, new_degree: usize) -> Result<()> {
         const OP: &str = OP_ELEVATE;
-        let dir = if param == SurfParamType::V { Direction::V } else { Direction::U };
-        let increm = new_degree.checked_sub(self.degree(param)).ok_or_else(|| SolidError::invalid_input(OP, "new degree below the degree"))?;
-        let sur_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let dir = if param == SurfParamType::V {
+            Direction::V
+        } else {
+            Direction::U
+        };
+        let increm = new_degree
+            .checked_sub(self.degree(param))
+            .ok_or_else(|| SolidError::invalid_input(OP, "new degree below the degree"))?;
+        let sur_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let sur = elevate_degree(sur_p, increm, dir).map_err(SolidError::nl_ser(OP))?;
 
         // place output sur in a temporary and swap the NURBs
@@ -645,8 +751,15 @@ impl BSplineSurface {
     /// unchanged).
     pub fn insert_knots(&mut self, param: SurfParamType, new_knots: &[f64]) -> Result<()> {
         const OP: &str = OP_INSERT;
-        let dir = if param == SurfParamType::U { Direction::U } else { Direction::V };
-        let sur_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let dir = if param == SurfParamType::U {
+            Direction::U
+        } else {
+            Direction::V
+        };
+        let sur_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
 
         // Make sur with the union of surP target knot vector and the new knots
         let sur = insert_knots(sur_p, new_knots, dir).map_err(SolidError::nl_ser(OP))?;
@@ -664,10 +777,22 @@ impl BSplineSurface {
     ///
     /// `NULL` pointer without NURB; those of the NLib insertion (the surface is then
     /// unchanged).
-    pub fn insert_one_knot(&mut self, new_knot: f64, count: usize, param: SurfParamType) -> Result<()> {
+    pub fn insert_one_knot(
+        &mut self,
+        new_knot: f64,
+        count: usize,
+        param: SurfParamType,
+    ) -> Result<()> {
         const OP: &str = OP_INSERT_ONE;
-        let dir = if param == SurfParamType::V { Direction::V } else { Direction::U };
-        let sur_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let dir = if param == SurfParamType::V {
+            Direction::V
+        } else {
+            Direction::U
+        };
+        let sur_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let sur = insert_knot(sur_p, new_knot, count, dir).map_err(SolidError::nl_ser(OP))?;
 
         // build a surface from it and swap the NURBs
@@ -701,7 +826,10 @@ impl BSplineSurface {
         } else {
             Direction::UV
         };
-        let sur_p = self.nurb.as_ref().ok_or_else(|| SolidError::null_pointer(OP))?;
+        let sur_p = self
+            .nurb
+            .as_ref()
+            .ok_or_else(|| SolidError::null_pointer(OP))?;
         let sur = if kept_u_knots.is_some() || kept_v_knots.is_some() {
             remove_knots_constrained(sur_p, kept_u_knots, kept_v_knots, approx_tol_3d, dir)
         } else {
@@ -725,7 +853,12 @@ mod tests {
     }
 
     fn bilinear() -> BSplineSurface {
-        let pts = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.2), Point3::new(1.0, 0.0, 0.1), Point3::new(1.0, 1.0, 0.0)];
+        let pts = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.2),
+            Point3::new(1.0, 0.0, 0.1),
+            Point3::new(1.0, 1.0, 0.0),
+        ];
         BSplineSurface::create_canonical(&CanonicalSurfaceData {
             u_degree: 1,
             v_degree: 1,
@@ -757,7 +890,11 @@ mod tests {
         let k = kernel();
         let s = Surface::from(bilinear());
         let r = s.approximate_surface(&k, 1e-6, 3, false).unwrap();
-        assert!(r.achieved_tol >= 0.0 && r.achieved_tol < 1e-12, "{}", r.achieved_tol);
+        assert!(
+            r.achieved_tol >= 0.0 && r.achieved_tol < 1e-12,
+            "{}",
+            r.achieved_tol
+        );
         assert!(r.surface.is_some());
     }
 
@@ -781,7 +918,11 @@ mod tests {
         let tol = 1e-3;
         let r = off.approximate_surface(&k, tol, 3, false).unwrap();
         assert!(r.failure.is_none());
-        assert!(r.achieved_tol >= 0.0 && r.achieved_tol <= tol, "{}", r.achieved_tol);
+        assert!(
+            r.achieved_tol >= 0.0 && r.achieved_tol <= tol,
+            "{}",
+            r.achieved_tol
+        );
         let s = r.surface.unwrap();
         let uv = off.natural_uv_domain_with_nurb(&k).unwrap().mid();
         let p = s.evaluate_point(&k, uv).unwrap();
@@ -792,8 +933,18 @@ mod tests {
     /// Issue #1501 (WR-573): the offset 0.5 of a sheet on a cubic wave of 6 control
     /// points with simple inner knots (0 0 0 0 1/3 2/3 1 1 1 1), extruded 10 along y.
     fn offset_wave() -> Surface {
-        let xz = [(0.0, 0.0), (2.0, 0.4), (4.0, -0.4), (6.0, 0.4), (8.0, -0.4), (10.0, 0.0)];
-        let pts: Vec<Point3> = xz.iter().flat_map(|&(x, z)| [Point3::new(x, 0.0, z), Point3::new(x, 10.0, z)]).collect();
+        let xz = [
+            (0.0, 0.0),
+            (2.0, 0.4),
+            (4.0, -0.4),
+            (6.0, 0.4),
+            (8.0, -0.4),
+            (10.0, 0.0),
+        ];
+        let pts: Vec<Point3> = xz
+            .iter()
+            .flat_map(|&(x, z)| [Point3::new(x, 0.0, z), Point3::new(x, 10.0, z)])
+            .collect();
         let wave = BSplineSurface::create_canonical(&CanonicalSurfaceData {
             u_degree: 3,
             v_degree: 1,
@@ -816,7 +967,9 @@ mod tests {
     fn wr573_default_gives_success_without_surface() {
         // upstream: the starter's simple knots run its patches past its control points
         let k = kernel();
-        let r = offset_wave().approximate_surface(&k, 1e-3, 3, false).unwrap();
+        let r = offset_wave()
+            .approximate_surface(&k, 1e-3, 3, false)
+            .unwrap();
         assert!(r.surface.is_none());
     }
 
@@ -837,14 +990,22 @@ mod tests {
         // achieved tolerance is the largest deviation over the whole pass, above `tol`
         // here. Pinned (the kernel is deterministic): any change in the fit shows.
         let want = 0.001_620_828_043_730_338_3;
-        assert!((r.achieved_tol - want).abs() <= 1e-12 * want, "{}", r.achieved_tol);
+        assert!(
+            (r.achieved_tol - want).abs() <= 1e-12 * want,
+            "{}",
+            r.achieved_tol
+        );
         // the surface is that pass's, its excess knots removed within `tol`
         let dom = off.natural_uv_domain_with_nurb(&k).unwrap();
         for (fu, fv) in [(0.1, 0.2), (0.5, 0.5), (0.83, 0.9)] {
             let uv = dom.evaluate(fu, fv);
             let p = s.evaluate_point(&k, uv).unwrap();
             let q = off.evaluate_point(&k, uv).unwrap();
-            assert!(p.distance(q) <= r.achieved_tol + tol, "{fu} {fv}: {}", p.distance(q));
+            assert!(
+                p.distance(q) <= r.achieved_tol + tol,
+                "{fu} {fv}: {}",
+                p.distance(q)
+            );
         }
     }
 
@@ -861,7 +1022,11 @@ mod tests {
         let s = r.surface.unwrap();
         // pinned (the kernel is deterministic): a finer pass than the 1.62e-3 one
         let want = 0.000_918_397_590_365_747_8;
-        assert!((r.achieved_tol - want).abs() <= 1e-12 * want, "{}", r.achieved_tol);
+        assert!(
+            (r.achieved_tol - want).abs() <= 1e-12 * want,
+            "{}",
+            r.achieved_tol
+        );
         assert!(r.achieved_tol <= tol);
         let SurfaceKind::BSpline(b) = s.kind() else {
             panic!("not a B-spline");
@@ -886,7 +1051,9 @@ mod tests {
         k.fixes.approximate_surface_bezier_starter = true;
         k.fixes.approximate_surface_checks_every_row = true;
         let tol = 1e-3;
-        let r = offset_wave().approximate_surface_ignoring_status(&k, tol, 0, false).unwrap();
+        let r = offset_wave()
+            .approximate_surface_ignoring_status(&k, tol, 0, false)
+            .unwrap();
         assert!(r.surface.is_none());
         assert!(r.failure.is_some());
         assert!(r.achieved_tol > tol, "{}", r.achieved_tol);

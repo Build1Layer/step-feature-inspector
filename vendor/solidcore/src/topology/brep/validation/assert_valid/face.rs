@@ -31,7 +31,9 @@ use crate::math::{EFF_ZERO, EFF_ZERO_DEG, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_curve::BoundingBoxRequest;
 use crate::nurbs::b_spline_surface::SurfParamType;
 use crate::query::face::p1::{point_3d_classify, Point3dClassifyOptions};
-use crate::query::face::p2::{face_vertices, point_classify_indexed, FaceVertexIndex, PointClassifyOptions};
+use crate::query::face::p2::{
+    face_vertices, point_classify_indexed, FaceVertexIndex, PointClassifyOptions,
+};
 use crate::topology::brep::p1::HealLoopHandle;
 use crate::topology::brep::validation::spatial::SpatialIndex;
 use crate::topology::face::p1::SeamProblem;
@@ -60,7 +62,10 @@ fn surface_face(b: &Brep, cx: &Cx<'_>, f: FaceId) -> Result<Option<FaceId>> {
     if owner == (cx.keys)(EntityRef::Face(f)) {
         return Ok(Some(f));
     }
-    Ok(b.face_list().iter().copied().find(|&x| (cx.keys)(EntityRef::Face(x)) == owner))
+    Ok(b.face_list()
+        .iter()
+        .copied()
+        .find(|&x| (cx.keys)(EntityRef::Face(x)) == owner))
 }
 
 /// `SmFace::AssertValid(SM_NO_WALK)`.
@@ -89,9 +94,13 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
         let natural = surface.natural_uv_domain_with_nurb(k)?;
         rtn &= cx.rep.this_bool(b, C, this, 1, true)?;
         let ok = !need || domain.is_contained_by(&natural, EFF_ZERO);
-        rtn &= cx.rep.this_value(b, C, this, 2, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
+        rtn &= cx
+            .rep
+            .this_value(b, C, this, 2, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
         let ok = !need || (domain.x_length() > EFF_ZERO && domain.y_length() > EFF_ZERO);
-        rtn &= cx.rep.this_value(b, C, this, 22, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
+        rtn &= cx
+            .rep
+            .this_value(b, C, this, 22, ok, EFF_ZERO, || UNDEF_DOUBLE)?;
     }
 
     // check 1: Face->Surface pointer is not NULL
@@ -108,7 +117,9 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
         let surface = super::super::required(b.face(f)?.surface.as_ref())?;
         let natural = surface.natural_uv_domain_with_nurb(k)?;
         let ok = domain.is_contained_by(&natural, EFF_ZERO);
-        rtn &= cx.rep.this_value(b, C, this, 23, ok, 0.0, || UNDEF_DOUBLE)?;
+        rtn &= cx
+            .rep
+            .this_value(b, C, this, 23, ok, 0.0, || UNDEF_DOUBLE)?;
 
         // Get Face->Surface->Poles (if any)
         let singular = surface.get_singularities(k, true, false)?;
@@ -117,14 +128,26 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
         // or out of the model
         if singular.singular != SS_NONE {
             // for every possible pole:[UMinPole, VMinPole, UMaxPole, VMaxPole]
-            for pole in singular.pole_points.unwrap_or([crate::math::Point3::UNDEF; 4]) {
+            for pole in singular
+                .pole_points
+                .unwrap_or([crate::math::Point3::UNDEF; 4])
+            {
                 // when point is a pole
                 if pole.is_undef() {
                     continue;
                 }
                 // classify the point against the Face->Brep
                 let mut pc = PointClassification::new(surface_face_zone_tol);
-                crate::error::ignored(point_3d_classify(k, b, f, pole, surface_face_zone_tol, true, &mut pc, Point3dClassifyOptions::default()))?;
+                crate::error::ignored(point_3d_classify(
+                    k,
+                    b,
+                    f,
+                    pole,
+                    surface_face_zone_tol,
+                    true,
+                    &mut pc,
+                    Point3dClassifyOptions::default(),
+                ))?;
                 let class = pc.point_class();
                 let ok = class != PointClassType::Face && class != PointClassType::Edge;
                 rtn &= cx.rep.this_bool(b, C, this, 24, ok)?;
@@ -213,14 +236,18 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
         let surface = super::super::required(b.face(f)?.surface.as_ref())?;
         !surface.is_degenerate_point(k, face_tol / 4.0, Some(&domain))?
     };
-    rtn &= cx.rep.this_value(b, C, this, 27, ok, face_tol / 4.0, || UNDEF_DOUBLE)?;
+    rtn &= cx
+        .rep
+        .this_value(b, C, this, 27, ok, face_tol / 4.0, || UNDEF_DOUBLE)?;
 
     // 28: Zero Area Face degenerates to a curve shape
     let ok = !need || {
         let surface = super::super::required(b.face(f)?.surface.as_ref())?;
         !surface.is_degenerate_curve(k, EFF_ZERO_DEG, Some(&domain), face_tol / 4.0)?
     };
-    rtn &= cx.rep.this_value(b, C, this, 28, ok, face_tol / 4.0, || UNDEF_DOUBLE)?;
+    rtn &= cx
+        .rep
+        .this_value(b, C, this, 28, ok, face_tol / 4.0, || UNDEF_DOUBLE)?;
 
     // 32: Face has Coincident Vertices
     let ok = !cx.rep.need(2) || seams::assert_test_face32(k, b, f)?;
@@ -244,8 +271,20 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
 
     // Test = FALSE when pFace->Edges intersects pFace->PeriodicSurface->Seam (run at
     // every level; status ignored)
-    let problem = crate::error::ignored(has_seam_problem_in_brep_mut::<HealLoopHandle>(k, b, f, HasSeamProblemOptions::default()))?
-        .map_or(SeamProblem { crossed: SurfParamType::Neither, missing: SurfParamType::Neither, near_miss: SurfParamType::Neither }, |c| c.problem);
+    let problem = crate::error::ignored(has_seam_problem_in_brep_mut::<HealLoopHandle>(
+        k,
+        b,
+        f,
+        HasSeamProblemOptions::default(),
+    ))?
+    .map_or(
+        SeamProblem {
+            crossed: SurfParamType::Neither,
+            missing: SurfParamType::Neither,
+            near_miss: SurfParamType::Neither,
+        },
+        |c| c.problem,
+    );
     // 29: Face OuterLoop boundaries cannot cross a periodic surface seam
     let ok = !cx.rep.need(2) || problem.crossed == SurfParamType::Neither;
     rtn &= cx.rep.this_bool(b, C, this, 29, ok)?;
@@ -259,7 +298,14 @@ pub(super) fn face(k: &mut Kernel, b: &mut Brep, cx: &mut Cx<'_>, f: FaceId) -> 
     // when the face has a surface: Check Face->Surface
     if has_surface && cx.bases() {
         let level = cx.rep.level;
-        rtn &= seams::surface_assert_valid(k, b, f, cx.rep.array.as_deref_mut(), level, geometry_key(20002, f.index()))?;
+        rtn &= seams::surface_assert_valid(
+            k,
+            b,
+            f,
+            cx.rep.array.as_deref_mut(),
+            level,
+            geometry_key(20002, f.index()),
+        )?;
     }
 
     // all done
@@ -294,7 +340,11 @@ fn assert_test_face34(k: &Kernel, b: &Brep, f: FaceId) -> Result<bool> {
     // that cannot fail for these curve kinds: only the pairs a box search finds within
     // the largest edge tolerance are compared (a pair with another curve kind, a box
     // that cannot be computed or a tolerance that is not finite still is)
-    let req = BoundingBoxRequest { normal: true, pseudo: false, polar: false };
+    let req = BoundingBoxRequest {
+        normal: true,
+        pseudo: false,
+        polar: false,
+    };
     let mut boxes = Vec::new();
     let mut max_tol = 0.0;
     let mut finite_tols = true;
@@ -305,9 +355,14 @@ fn assert_test_face34(k: &Kernel, b: &Brep, f: FaceId) -> Result<bool> {
             max_tol = edge.tolerance;
         }
         let bbox = edge.curve.as_ref().and_then(|c| match c.kind() {
-            CurveKind::BSpline(_) | CurveKind::Hyperbola(_) | CurveKind::Ellipse(_) | CurveKind::Parabola(_) | CurveKind::Line(_) => {
-                c.calculate_bounding_box(k, &edge.interval, req, true).ok().and_then(|found| found.normal)
-            }
+            CurveKind::BSpline(_)
+            | CurveKind::Hyperbola(_)
+            | CurveKind::Ellipse(_)
+            | CurveKind::Parabola(_)
+            | CurveKind::Line(_) => c
+                .calculate_bounding_box(k, &edge.interval, req, true)
+                .ok()
+                .and_then(|found| found.normal),
             _ => None,
         });
         boxes.push(bbox);
@@ -323,19 +378,36 @@ fn assert_test_face34(k: &Kernel, b: &Brep, f: FaceId) -> Result<bool> {
             Some(Some(bbox)) if finite_tols => search.boxes_in_box(bbox, max_tol),
             _ => (0..edges.len()).collect(),
         };
-        for e2 in candidates.into_iter().filter(|&jj| jj > ii).filter_map(|jj| edges.get(jj).copied()) {
+        for e2 in candidates
+            .into_iter()
+            .filter(|&jj| jj > ii)
+            .filter_map(|jj| edges.get(jj).copied())
+        {
             let c2 = super::super::required(b.edge(e2)?.curve.as_ref())?;
             let i2 = b.edge(e2)?.interval;
             let t2 = b.edge(e2)?.tolerance;
             let t = if t1 > t2 { t1 } else { t2 };
             // status ignored
-            let Some(found) =
-                crate::error::ignored(c1.global_coincidence_checker::<crate::topology::ObjectHandle>(k, &i1, c2, &i2, t, true, [None, None]))?
+            let Some(found) = crate::error::ignored(
+                c1.global_coincidence_checker::<crate::topology::ObjectHandle>(
+                    k,
+                    &i1,
+                    c2,
+                    &i2,
+                    t,
+                    true,
+                    [None, None],
+                ),
+            )?
             else {
                 continue;
             };
             // Check solutions for range intersections
-            if found.solutions.iter().any(|s| s.solution_type == SolutionType::RangeOfValues) {
+            if found
+                .solutions
+                .iter()
+                .any(|s| s.solution_type == SolutionType::RangeOfValues)
+            {
                 return Ok(false);
             }
         }
@@ -355,7 +427,10 @@ fn assert_test_face39(b: &Brep, f: FaceId) -> Result<bool> {
     // any Vertex two Loops both use connects Loops that must be disjoint
     let mut owner: BTreeMap<crate::topology::VertexId, usize> = BTreeMap::new();
     for (i, &l) in loops.iter().enumerate() {
-        for v in crate::topology::loopuse::loop_vertices(b, l)?.into_iter().flatten() {
+        for v in crate::topology::loopuse::loop_vertices(b, l)?
+            .into_iter()
+            .flatten()
+        {
             match owner.get(&v) {
                 Some(&j) if j != i => return Ok(false),
                 Some(_) => {}

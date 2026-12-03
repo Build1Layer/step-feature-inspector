@@ -30,7 +30,9 @@ use crate::math::Vec3;
 use crate::nurbs::basis_basic::basis_derivs;
 use crate::nurbs::crv_basic::Curve;
 use crate::nurbs::crv_fit::p1::{param_values, ParamMethod};
-use crate::nurbs::fit_arrays::{add, alloc, at, at_mut, banded, basis, curve, idx, mget, mset, out_of_range, put, sg, Block};
+use crate::nurbs::fit_arrays::{
+    add, alloc, at, at_mut, banded, basis, curve, idx, mget, mset, out_of_range, put, sg, Block,
+};
 use crate::nurbs::knots::{KnotVector, Side};
 use crate::nurbs::math::{blend_pt, float_op_is_bad, CPoint, FloatOp};
 
@@ -44,7 +46,10 @@ fn round(x: f64) -> i64 {
 
 /// `ND[i][j]` of a basis derivative table.
 fn nd_at(nd: &[Vec<f64>], i: i64, j: i64, op: &'static str) -> Result<f64> {
-    nd.get(idx(i, op)?).and_then(|r| r.get(idx(j, op).ok()?)).copied().ok_or_else(|| out_of_range(op))
+    nd.get(idx(i, op)?)
+        .and_then(|r| r.get(idx(j, op).ok()?))
+        .copied()
+        .ok_or_else(|| out_of_range(op))
 }
 
 /// `N_ScalePt(alpha, P, &P)`.
@@ -143,7 +148,14 @@ pub fn knots_end_derivs(u: &[f64], n: usize, p: usize, k: usize, l: usize) -> Re
 /// and of the solve (no points: `m = -1 < n`, [`NlibCode::Input`]); `InvalidInput` for
 /// an access outside upstream's arrays.
 #[allow(clippy::too_many_lines)]
-pub fn approx_end_derivs(a: &[Vec3], ds: &[Vec3], de: &[Vec3], n: usize, p: usize, par: ParamMethod) -> Result<Curve> {
+pub fn approx_end_derivs(
+    a: &[Vec3],
+    ds: &[Vec3],
+    de: &[Vec3],
+    n: usize,
+    p: usize,
+    par: ParamMethod,
+) -> Result<Curve> {
     const OP: &str = OP_APPROX;
     // highest index (-1 without points: the `m < n` check rejects it, as upstream)
     let m = sg(a.len(), OP)? - 1;
@@ -207,7 +219,10 @@ pub fn approx_end_derivs(a: &[Vec3], ds: &[Vec3], de: &[Vec3], n: usize, p: usiz
     for i in 1..=l {
         let mut sw = CPoint::ZERO;
         for j in 0..i {
-            sw.blend(nd_at(&nd, i, p - i + j + 1, OP)?, at(&pw, n - i + j + 1, OP)?);
+            sw.blend(
+                nd_at(&nd, i, p - i + j + 1, OP)?,
+                at(&pw, n - i + j + 1, OP)?,
+            );
         }
         let sl = sw.to_euclid();
         let mut d = dei(i)? - sl;
@@ -307,7 +322,8 @@ pub fn approx_end_derivs(a: &[Vec3], ds: &[Vec3], de: &[Vec3], n: usize, p: usiz
 
             for kk in lk..=hk {
                 let ik = at(&index, kk, OP)?;
-                let v = mget(&cm, i, j - i + sbw, OP)? + am.get(kk, i - ik, OP)? * am.get(kk, j - ik, OP)?;
+                let v = mget(&cm, i, j - i + sbw, OP)?
+                    + am.get(kk, i - ik, OP)? * am.get(kk, j - ik, OP)?;
                 mset(&mut cm, i, j - i + sbw, v, OP)?;
             }
         }
@@ -377,9 +393,21 @@ mod tests {
     #[test]
     fn no_points_is_an_input_error() {
         let e = approx_end_derivs(&[], &[], &[], 3, 3, ParamMethod::Uniform).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Input, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
         let e = knots_end_derivs(&[], 0, 3, 0, 0).unwrap_err();
-        assert!(matches!(e, SolidError::Nlib { code: NlibCode::Input, .. }));
+        assert!(matches!(
+            e,
+            SolidError::Nlib {
+                code: NlibCode::Input,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -407,10 +435,22 @@ mod tests {
         assert!(knots_end_derivs(&[0.0, 1.0], 1, usize::MAX, 0, 0).is_err());
         #[cfg(target_pointer_width = "64")]
         {
-            assert!(matches!(knots_end_derivs(&[0.0, 1.0], 1, huge_count(), 0, 0), Err(SolidError::InvalidInput { .. })));
-            assert!(matches!(knots_end_derivs(&[0.0, 1.0], 1, 1, huge_count(), huge_count()), Err(SolidError::InvalidInput { .. })));
+            assert!(matches!(
+                knots_end_derivs(&[0.0, 1.0], 1, huge_count(), 0, 0),
+                Err(SolidError::InvalidInput { .. })
+            ));
+            assert!(matches!(
+                knots_end_derivs(&[0.0, 1.0], 1, 1, huge_count(), huge_count()),
+                Err(SolidError::InvalidInput { .. })
+            ));
         }
         // A count that fits the index but not the allocation still fails softly.
-        assert!(matches!(knots_end_derivs(&[0.0, 1.0], 1, 1 << 30, 0, 0), Err(SolidError::Nlib { code: NlibCode::Memory, .. })));
+        assert!(matches!(
+            knots_end_derivs(&[0.0, 1.0], 1, 1 << 30, 0, 0),
+            Err(SolidError::Nlib {
+                code: NlibCode::Memory,
+                ..
+            })
+        ));
     }
 }

@@ -137,7 +137,13 @@ pub enum SolutionType {
 
 impl SolutionType {
     /// Every type, in upstream order.
-    pub const ALL: [Self; 5] = [Self::NodesOnly, Self::SingleValue, Self::RangeOfValues, Self::PolySingleValue, Self::Unknown];
+    pub const ALL: [Self; 5] = [
+        Self::NodesOnly,
+        Self::SingleValue,
+        Self::RangeOfValues,
+        Self::PolySingleValue,
+        Self::Unknown,
+    ];
 
     /// The upstream enum value.
     #[must_use]
@@ -173,8 +179,13 @@ pub enum SortKey {
 
 impl SortKey {
     /// Every key, in upstream order.
-    pub const ALL: [Self; 5] =
-        [Self::BySolutionValue, Self::ByFirstParameter, Self::ByFirstTwoParameters, Self::ByValueWithParameter, Self::ByAllParameters];
+    pub const ALL: [Self; 5] = [
+        Self::BySolutionValue,
+        Self::ByFirstParameter,
+        Self::ByFirstTwoParameters,
+        Self::ByValueWithParameter,
+        Self::ByAllParameters,
+    ];
 
     /// The upstream enum value.
     #[must_use]
@@ -433,7 +444,10 @@ impl SolutionEnd {
     /// All zero (`SmSolutionEnd()`).
     #[must_use]
     pub const fn new() -> Self {
-        Self { solution_value: 0.0, parameters: [0.0; MAX_PARAMS] }
+        Self {
+            solution_value: 0.0,
+            parameters: [0.0; MAX_PARAMS],
+        }
     }
 
     /// Zeroes the value and every parameter (`ReSet`).
@@ -448,7 +462,10 @@ impl SolutionEnd {
     ///
     /// [`SolidError::InvalidInput`] for `index >= MAX_PARAMS`.
     pub fn param(&self, index: usize) -> Result<f64> {
-        self.parameters.get(index).copied().ok_or_else(|| bad_param("geom::solution_array::SolutionEnd::param"))
+        self.parameters
+            .get(index)
+            .copied()
+            .ok_or_else(|| bad_param("geom::solution_array::SolutionEnd::param"))
     }
 
     /// Mutable parameter `index` (`operator[]`).
@@ -457,16 +474,24 @@ impl SolutionEnd {
     ///
     /// [`SolidError::InvalidInput`] for `index >= MAX_PARAMS`.
     pub fn param_mut(&mut self, index: usize) -> Result<&mut f64> {
-        self.parameters.get_mut(index).ok_or_else(|| bad_param("geom::solution_array::SolutionEnd::param_mut"))
+        self.parameters
+            .get_mut(index)
+            .ok_or_else(|| bad_param("geom::solution_array::SolutionEnd::param_mut"))
     }
 }
 
 fn bad_param(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "solution parameter index out of range" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "solution parameter index out of range",
+    }
 }
 
 fn null_object(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "null solution object" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "null solution object",
+    }
 }
 
 /// `sm_AreSequential`: true when `a`, `b`, `c` are strictly ascending or strictly
@@ -522,7 +547,10 @@ impl<O: Copy> Solution<O> {
     /// [`SolutionType::NodesOnly`]).
     #[must_use]
     pub const fn zeroed() -> Self {
-        Self { solution_type: SolutionType::NodesOnly, ..Self::new() }
+        Self {
+            solution_type: SolutionType::NodesOnly,
+            ..Self::new()
+        }
     }
 }
 
@@ -540,19 +568,30 @@ impl<O: SolutionObject> Solution<O> {
     /// Checks the counts upstream would use to index its fixed arrays.
     fn check(&self, operation: &'static str) -> Result<()> {
         if self.num_variables > MAX_PARAMS || self.num_objects > MAX_TREES {
-            return Err(SolidError::InvalidInput { operation, reason: "solution variable or object count exceeds the fixed arrays" });
+            return Err(SolidError::InvalidInput {
+                operation,
+                reason: "solution variable or object count exceeds the fixed arrays",
+            });
         }
         Ok(())
     }
 
     /// The first `num_objects` objects.
     fn used_objects(&self) -> &[Option<O>] {
-        self.objects.get(..self.num_objects).unwrap_or(&self.objects)
+        self.objects
+            .get(..self.num_objects)
+            .unwrap_or(&self.objects)
     }
 
     /// Object slot `index` (`m_apObjects[index]`).
     fn object(&self, index: usize, operation: &'static str) -> Result<Option<O>> {
-        self.objects.get(index).copied().ok_or(SolidError::InvalidInput { operation, reason: "solution object index out of range" })
+        self.objects
+            .get(index)
+            .copied()
+            .ok_or(SolidError::InvalidInput {
+                operation,
+                reason: "solution object index out of range",
+            })
     }
 
     /// Classifies `other`'s start (`compare_start`, or when `other` is a single
@@ -581,7 +620,11 @@ impl<O: SolutionObject> Solution<O> {
         }
 
         // Get OtherSolution target end
-        let e = if compare_start || other.solution_type == SolutionType::SingleValue { &other.start } else { &other.end };
+        let e = if compare_start || other.solution_type == SolutionType::SingleValue {
+            &other.start
+        } else {
+            &other.end
+        };
 
         // When thisSolution is a point
         if self.solution_type == SolutionType::SingleValue {
@@ -644,7 +687,10 @@ impl<O: SolutionObject> Solution<O> {
             // ThisSolution->Start = OtherSolution->End
             if (s - o).abs() < scaled_zero {
                 // when current parameter classification conflicts with previous ones - return inconsitency
-                if ret == EndClass::BelowStart || ret == EndClass::AboveEnd || ret == EndClass::AtEnd {
+                if ret == EndClass::BelowStart
+                    || ret == EndClass::AboveEnd
+                    || ret == EndClass::AtEnd
+                {
                     return Ok(EndClass::Inconsistent);
                 }
 
@@ -664,7 +710,10 @@ impl<O: SolutionObject> Solution<O> {
             // ThisSolution->End = OtherSolution->End
             if (t - o).abs() < scaled_zero {
                 // when current parameter classification conflicts with previous ones - return inconsitency
-                if ret == EndClass::BelowStart || ret == EndClass::AboveEnd || ret == EndClass::AtStart {
+                if ret == EndClass::BelowStart
+                    || ret == EndClass::AboveEnd
+                    || ret == EndClass::AtStart
+                {
                     return Ok(EndClass::Inconsistent);
                 }
 
@@ -829,10 +878,15 @@ impl<O: SolutionObject> Solution<O> {
                 let v = param(&self.end, &self.start, first_param + 1)?;
                 let p = evaluate_surface(&object, u, v)?;
                 return Ok(Some((p, Vec3::new(u, v, 0.0))));
-            } else if kind.is_kind_of(ObjectKind::PolyEdge) || kind.is_kind_of(ObjectKind::PolyFace) {
+            } else if kind.is_kind_of(ObjectKind::PolyEdge) || kind.is_kind_of(ObjectKind::PolyFace)
+            {
                 // PolyEdges and PolyFaces do not have parameterized geometry: the
                 // point exactly on the Poly topology is stored in the solution.
-                let p = Vec3::new(self.start.param(3)?, self.start.param(4)?, self.start.param(5)?);
+                let p = Vec3::new(
+                    self.start.param(3)?,
+                    self.start.param(4)?,
+                    self.start.param(5)?,
+                );
                 return Ok(Some((p, Vec3::new(self.start.param(0)?, 0.0, 0.0))));
             }
         }
@@ -850,13 +904,21 @@ impl<O: SolutionObject> Solution<O> {
     /// # Errors
     ///
     /// As [`Solution::point`].
-    pub fn point_of(&self, target: Option<O>, object_flag: bool, get_end: bool) -> Result<Option<(Point3, Vec3)>> {
+    pub fn point_of(
+        &self,
+        target: Option<O>,
+        object_flag: bool,
+        get_end: bool,
+    ) -> Result<Option<(Point3, Vec3)>> {
         let Some((index, _)) = self.index_of(target, object_flag)? else {
             return Ok(None);
         };
 
         // pass the call along
-        Ok(Some(self.point(index, get_end)?.unwrap_or((Vec3::UNDEF, Vec3::ZERO))))
+        Ok(Some(
+            self.point(index, get_end)?
+                .unwrap_or((Vec3::UNDEF, Vec3::ZERO)),
+        ))
     }
 
     /// The object index and domain direction (`0` = u, `1` = v, `2` = w) of
@@ -871,7 +933,10 @@ impl<O: SolutionObject> Solution<O> {
     ///
     /// [`SolidError::InvalidInput`] when a variable or object count exceeds the
     /// fixed arrays.
-    pub fn object_index_for_parameter_index(&self, param_index: usize) -> Result<Option<(usize, usize)>> {
+    pub fn object_index_for_parameter_index(
+        &self,
+        param_index: usize,
+    ) -> Result<Option<(usize, usize)>> {
         const OP: &str = "geom::solution_array::Solution::object_index_for_parameter_index";
         self.check(OP)?;
         let mut object_index = 0;
@@ -955,14 +1020,22 @@ impl<O: SolutionObject> Solution<O> {
     /// # Errors
     ///
     /// As [`Solution::parameter_interval`].
-    pub fn parameter_interval_in(&self, param_index: usize, domains: &dyn ParameterDomains<O>) -> Result<Option<Extent1d>> {
+    pub fn parameter_interval_in(
+        &self,
+        param_index: usize,
+        domains: &dyn ParameterDomains<O>,
+    ) -> Result<Option<Extent1d>> {
         const OP: &str = "geom::solution_array::Solution::parameter_interval";
 
         // get the object and associated domain dir
-        let Some((object_index, domain_dir)) = self.object_index_for_parameter_index(param_index)? else {
+        let Some((object_index, domain_dir)) =
+            self.object_index_for_parameter_index(param_index)?
+        else {
             return Ok(None);
         };
-        let object = self.object(object_index, OP)?.ok_or_else(|| null_object(OP))?;
+        let object = self
+            .object(object_index, OP)?
+            .ok_or_else(|| null_object(OP))?;
         let kind = object.kind();
 
         // Get the parameter interval from pObject
@@ -1018,7 +1091,10 @@ impl<O: SolutionObject> Solution<O> {
             // Proof (unreachable): no library caller (object_tolerance is used by tests and
             // difftest); the library uses object_tolerance_with
             // (GlobalSolve::object_zone_tol_3d); 0 hits in the green difftest sweep.
-            Err(SolidError::Unported { upstream: "SmTol::GetZoneTol3d(const SmObject*)", unit: "geom.tol" })
+            Err(SolidError::Unported {
+                upstream: "SmTol::GetZoneTol3d(const SmObject*)",
+                unit: "geom.tol",
+            })
         })
     }
 
@@ -1030,7 +1106,11 @@ impl<O: SolutionObject> Solution<O> {
     ///
     /// [`SolidError::InvalidInput`] when a variable or object count exceeds the
     /// fixed arrays; those of `zone_tol_3d`.
-    pub fn object_tolerance_with(&self, index: usize, zone_tol_3d: impl FnOnce(O) -> Result<f64>) -> Result<f64> {
+    pub fn object_tolerance_with(
+        &self,
+        index: usize,
+        zone_tol_3d: impl FnOnce(O) -> Result<f64>,
+    ) -> Result<f64> {
         const OP: &str = "geom::solution_array::Solution::object_tolerance";
         self.check(OP)?;
 
@@ -1098,7 +1178,8 @@ impl<O: SolutionObject> Solution<O> {
             let scaled_zero = max3((1.0 + a.abs()).abs() * EFF_ZERO, length1, length2);
 
             if (a - s2.start.param(i)?).abs() > scaled_zero
-                || (s1.solution_type == SolutionType::RangeOfValues && (s1.end.param(i)? - s2.end.param(i)?).abs() > scaled_zero)
+                || (s1.solution_type == SolutionType::RangeOfValues
+                    && (s1.end.param(i)? - s2.end.param(i)?).abs() > scaled_zero)
             {
                 return Ok(false);
             }
@@ -1124,7 +1205,10 @@ fn vertex_point<O: SolutionObject>(vertex: &O) -> Result<Point3> {
     // Proof (unreachable): no library caller (Solution::point/point_of are used by tests
     // and difftest); the library resolves through query::api_queries::solution_point; 0
     // hits in the green difftest sweep.
-    Err(SolidError::Unported { upstream: "SmVertex::GetPoint", unit: "topology.vertex" })
+    Err(SolidError::Unported {
+        upstream: "SmVertex::GetPoint",
+        unit: "topology.vertex",
+    })
 }
 
 /// `SmEdge::GetCurve`: the handle's [`SolutionObject::edge_curve`].
@@ -1136,16 +1220,25 @@ fn edge_curve<O: SolutionObject>(edge: &O) -> Result<O> {
     // Proof (unreachable): no library caller (Solution::point/point_of are used by tests
     // and difftest); the library resolves through query::api_queries::solution_point; 0
     // hits in the green difftest sweep.
-    Err(SolidError::Unported { upstream: "SmEdge::GetCurve", unit: "topology.edge" })
+    Err(SolidError::Unported {
+        upstream: "SmEdge::GetCurve",
+        unit: "topology.edge",
+    })
 }
 
 /// `SmEdge::GetInterval`: [`ParameterDomains::edge_interval`].
-fn edge_interval<O: SolutionObject>(domains: &dyn ParameterDomains<O>, edge: &O) -> Result<Extent1d> {
+fn edge_interval<O: SolutionObject>(
+    domains: &dyn ParameterDomains<O>,
+    edge: &O,
+) -> Result<Extent1d> {
     if let Some(ivl) = domains.edge_interval(edge) {
         return Ok(ivl);
     }
     // UNPORTED(topology.edge): SmEdge::GetInterval (a handle that cannot reach its edge)
-    Err(SolidError::Unported { upstream: "SmEdge::GetInterval", unit: "topology.edge" })
+    Err(SolidError::Unported {
+        upstream: "SmEdge::GetInterval",
+        unit: "topology.edge",
+    })
 }
 
 /// `SmCurve::EvaluatePoint` at `t` (its status is ignored upstream: `SE`): the
@@ -1159,11 +1252,17 @@ fn evaluate_curve<O: SolutionObject>(curve: &O, t: f64) -> Result<Point3> {
     // Proof (unreachable): no library caller (Solution::point/point_of are used by tests
     // and difftest); the library resolves through query::api_queries::solution_point; 0
     // hits in the green difftest sweep.
-    Err(SolidError::Unported { upstream: "SmCurve::EvaluatePoint", unit: "curve.curve_p2" })
+    Err(SolidError::Unported {
+        upstream: "SmCurve::EvaluatePoint",
+        unit: "curve.curve_p2",
+    })
 }
 
 /// `SmCurve::GetNaturalInterval`: [`ParameterDomains::natural_interval`].
-fn curve_natural_interval<O: SolutionObject>(domains: &dyn ParameterDomains<O>, curve: &O) -> Result<Extent1d> {
+fn curve_natural_interval<O: SolutionObject>(
+    domains: &dyn ParameterDomains<O>,
+    curve: &O,
+) -> Result<Extent1d> {
     if let Some(ivl) = domains.natural_interval(curve) {
         return Ok(ivl);
     }
@@ -1190,7 +1289,10 @@ fn curve_natural_interval<O: SolutionObject>(domains: &dyn ParameterDomains<O>, 
     //   Solution::is_equal, Solution::parameter_interval and
     //   GlobalSolver::identical_solutions over OwnDomains have test callers only.
     // A handle reaching here names no curve the caller can resolve: invalid input.
-    Err(SolidError::invalid_input("geom::solution_array::Solution::parameter_interval", "curve handle without a natural interval"))
+    Err(SolidError::invalid_input(
+        "geom::solution_array::Solution::parameter_interval",
+        "curve handle without a natural interval",
+    ))
 }
 
 /// `SmFace::GetSurface`: the handle's [`SolutionObject::face_surface`].
@@ -1203,11 +1305,17 @@ fn face_surface<O: SolutionObject>(face: &O) -> Result<O> {
     // Proof (unreachable): no library caller (Solution::point/point_of are used by tests
     // and difftest); the library resolves through query::api_queries::solution_point; 0
     // hits in the green difftest sweep.
-    Err(SolidError::Unported { upstream: "SmFace::GetSurface", unit: "topology.face_p2" })
+    Err(SolidError::Unported {
+        upstream: "SmFace::GetSurface",
+        unit: "topology.face_p2",
+    })
 }
 
 /// `SmFace::GetUVDomain`: [`ParameterDomains::face_uv_domain`].
-fn face_uv_domain<O: SolutionObject>(domains: &dyn ParameterDomains<O>, face: &O) -> Result<crate::geom::extent2d::Extent2d> {
+fn face_uv_domain<O: SolutionObject>(
+    domains: &dyn ParameterDomains<O>,
+    face: &O,
+) -> Result<crate::geom::extent2d::Extent2d> {
     if let Some(d) = domains.face_uv_domain(face) {
         return Ok(d);
     }
@@ -1220,7 +1328,10 @@ fn face_uv_domain<O: SolutionObject>(domains: &dyn ParameterDomains<O>, face: &O
     // serve solutions naming curves, surfaces, operand stand-ins or loop curves. 0 hits
     // in the green difftest sweep (intersect.topology_solver_p2 2575/2575 since #1668,
     // whose silhouette solves stopped naming the face for their temporary curves).
-    Err(SolidError::Unported { upstream: "SmFace::GetUVDomain", unit: "topology.face_p2" })
+    Err(SolidError::Unported {
+        upstream: "SmFace::GetUVDomain",
+        unit: "topology.face_p2",
+    })
 }
 
 /// `SmSurface::EvaluatePoint` at `(u, v)` (its status is ignored upstream: `SE`): the
@@ -1234,17 +1345,26 @@ fn evaluate_surface<O: SolutionObject>(surface: &O, u: f64, v: f64) -> Result<Po
     // Proof (unreachable): no library caller (Solution::point/point_of are used by tests
     // and difftest); the library resolves through query::api_queries::solution_point; 0
     // hits in the green difftest sweep.
-    Err(SolidError::Unported { upstream: "SmSurface::EvaluatePoint", unit: "surface.surface_p2" })
+    Err(SolidError::Unported {
+        upstream: "SmSurface::EvaluatePoint",
+        unit: "surface.surface_p2",
+    })
 }
 
 /// `SmSurface::GetNaturalUVDomain`: [`ParameterDomains::natural_uv_domain`].
-fn surface_natural_uv_domain<O: SolutionObject>(domains: &dyn ParameterDomains<O>, surface: &O) -> Result<crate::geom::extent2d::Extent2d> {
+fn surface_natural_uv_domain<O: SolutionObject>(
+    domains: &dyn ParameterDomains<O>,
+    surface: &O,
+) -> Result<crate::geom::extent2d::Extent2d> {
     if let Some(domain) = domains.natural_uv_domain(surface) {
         return Ok(domain);
     }
     // UNPORTED(surface.surface_p2): SmSurface::GetNaturalUVDomain (a handle that
     // cannot reach its surface)
-    Err(SolidError::Unported { upstream: "SmSurface::GetNaturalUVDomain", unit: "surface.surface_p2" })
+    Err(SolidError::Unported {
+        upstream: "SmSurface::GetNaturalUVDomain",
+        unit: "surface.surface_p2",
+    })
 }
 
 /// `SmVolume::GetNaturalParamDomain`. The volume itself is ported
@@ -1253,7 +1373,10 @@ fn surface_natural_uv_domain<O: SolutionObject>(domains: &dyn ParameterDomains<O
 fn volume_natural_param_domain<O>(_volume: &O) -> Result<crate::geom::extent3d::Extent3d> {
     // UNPORTED(surface.volume_p1): SmVolume::GetNaturalParamDomain (needs a handle-to-volume
     // lookup on SolutionObject)
-    Err(SolidError::Unported { upstream: "SmVolume::GetNaturalParamDomain", unit: "surface.volume_p1" })
+    Err(SolidError::Unported {
+        upstream: "SmVolume::GetNaturalParamDomain",
+        unit: "surface.volume_p1",
+    })
 }
 
 /// `SmPolyVertex::GetPoint` through the handle ([`SolutionObject::poly_vertex_point`]).
@@ -1262,10 +1385,12 @@ fn volume_natural_param_domain<O>(_volume: &O) -> Result<crate::geom::extent3d::
 ///
 /// [`SolidError::InvalidInput`] for a handle that cannot reach its poly vertex.
 fn poly_vertex_point<O: SolutionObject>(poly_vertex: &O) -> Result<Point3> {
-    poly_vertex.poly_vertex_point().ok_or(SolidError::InvalidInput {
-        operation: "geom::solution_array::poly_vertex_point",
-        reason: "solution object handle cannot reach its poly vertex",
-    })
+    poly_vertex
+        .poly_vertex_point()
+        .ok_or(SolidError::InvalidInput {
+            operation: "geom::solution_array::poly_vertex_point",
+            reason: "solution object handle cannot reach its poly vertex",
+        })
 }
 
 /// A growable array of solutions (`SmSolutionArray`), the result container of
@@ -1309,7 +1434,10 @@ impl<O: SolutionObject> SolutionArray<O> {
     /// `smos_Calloc` returns `NULL`).
     pub fn try_with_capacity(capacity: usize) -> Result<Self> {
         let mut a = Self::new();
-        a.reserve_to(capacity, "geom::solution_array::SolutionArray::try_with_capacity")?;
+        a.reserve_to(
+            capacity,
+            "geom::solution_array::SolutionArray::try_with_capacity",
+        )?;
         Ok(a)
     }
 
@@ -1404,7 +1532,10 @@ impl<O: SolutionObject> SolutionArray<O> {
     ///
     /// [`SolidError::InvalidInput`] for an index past the size.
     pub fn get_at(&self, index: usize) -> Result<Solution<O>> {
-        self.data.get(index).copied().ok_or_else(|| bad_index("geom::solution_array::SolutionArray::get_at"))
+        self.data
+            .get(index)
+            .copied()
+            .ok_or_else(|| bad_index("geom::solution_array::SolutionArray::get_at"))
     }
 
     /// Replaces solution `index` (`SetAt`).
@@ -1413,7 +1544,10 @@ impl<O: SolutionObject> SolutionArray<O> {
     ///
     /// [`SolidError::InvalidInput`] for an index past the size.
     pub fn set_at(&mut self, index: usize, solution: &Solution<O>) -> Result<()> {
-        let slot = self.data.get_mut(index).ok_or_else(|| bad_index("geom::solution_array::SolutionArray::set_at"))?;
+        let slot = self
+            .data
+            .get_mut(index)
+            .ok_or_else(|| bad_index("geom::solution_array::SolutionArray::set_at"))?;
         *slot = *solution;
         Ok(())
     }
@@ -1491,9 +1625,18 @@ impl<O: SolutionObject> SolutionArray<O> {
     /// [`SolidError::InvalidInput`] when the grown size overflows or cannot be
     /// allocated (upstream's `smos_Calloc` returns `NULL` and is written through);
     /// the array is then unchanged.
-    pub fn try_insert_at(&mut self, index: usize, solution: &Solution<O>, count: usize) -> Result<()> {
+    pub fn try_insert_at(
+        &mut self,
+        index: usize,
+        solution: &Solution<O>,
+        count: usize,
+    ) -> Result<()> {
         const OP: &str = "geom::solution_array::SolutionArray::try_insert_at";
-        let base = if index >= self.data.len() { index } else { self.data.len() };
+        let base = if index >= self.data.len() {
+            index
+        } else {
+            self.data.len()
+        };
         let size = base.checked_add(count).ok_or_else(|| too_large(OP))?;
         self.reserve_to(size, OP)?;
         self.insert_at(index, solution, count);
@@ -1543,7 +1686,11 @@ impl<O: SolutionObject> SolutionArray<O> {
     /// # Errors
     ///
     /// Errors of [`Solution::is_equal`] and of the parameter reads.
-    pub fn add_sorted_solution(&mut self, new: &Solution<O>, key: SortKey) -> Result<Option<usize>> {
+    pub fn add_sorted_solution(
+        &mut self,
+        new: &Solution<O>,
+        key: SortKey,
+    ) -> Result<Option<usize>> {
         self.add_sorted_solution_in(new, key, &OwnDomains)
     }
 
@@ -1554,7 +1701,12 @@ impl<O: SolutionObject> SolutionArray<O> {
     /// # Errors
     ///
     /// Errors of [`Solution::is_equal_in`] and of the parameter reads.
-    pub fn add_sorted_solution_in(&mut self, new: &Solution<O>, key: SortKey, domains: &dyn ParameterDomains<O>) -> Result<Option<usize>> {
+    pub fn add_sorted_solution_in(
+        &mut self,
+        new: &Solution<O>,
+        key: SortKey,
+        domains: &dyn ParameterDomains<O>,
+    ) -> Result<Option<usize>> {
         // skip BigSolutions - unitialized values
         if new.start.solution_value == BIG_DOUBLE {
             return Ok(None);
@@ -1594,7 +1746,9 @@ impl<O: SolutionObject> SolutionArray<O> {
                 SortKey::ByFirstTwoParameters => {
                     let (o0, n0) = (old.start.param(0)?, new.start.param(0)?);
                     let scale = (1.0 + o0) * EFF_ZERO_SQRT;
-                    if (o0 > n0 + scale) || ((o0 - n0).abs() < scale && old.start.param(1)? > new.start.param(1)?) {
+                    if (o0 > n0 + scale)
+                        || ((o0 - n0).abs() < scale && old.start.param(1)? > new.start.param(1)?)
+                    {
                         insertion_index = ii;
                         found_place = true;
                     }
@@ -1657,11 +1811,17 @@ impl<O: SolutionObject> SolutionArray<O> {
 }
 
 fn too_large(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "solution array too large to allocate" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "solution array too large to allocate",
+    }
 }
 
 fn bad_index(operation: &'static str) -> SolidError {
-    SolidError::InvalidInput { operation, reason: "solution index out of range" }
+    SolidError::InvalidInput {
+        operation,
+        reason: "solution index out of range",
+    }
 }
 
 #[cfg(test)]
@@ -1712,7 +1872,10 @@ mod tests {
         assert_eq!(a.type_code(), 12020);
         assert!(a.is_kind_of(12020) && a.is_kind_of(object::OBJECT_TYPE) && !a.is_kind_of(14001));
         assert_eq!(a.type_string(), "SmSolutionArray_TYPE");
-        assert_eq!(Solution::<Obj>::zeroed().solution_type, SolutionType::NodesOnly);
+        assert_eq!(
+            Solution::<Obj>::zeroed().solution_type,
+            SolutionType::NodesOnly
+        );
         assert_eq!(Solution::<Obj>::new().solution_type, SolutionType::Unknown);
     }
 
@@ -1730,19 +1893,79 @@ mod tests {
     #[test]
     fn classify_points_and_ranges() {
         let a = single(0.0, &[1.0, 2.0]);
-        assert_eq!(a.classify_solution_end(&single(0.0, &[1.0, 2.0]), true).unwrap().code(), 0);
-        assert_eq!(a.classify_solution_end(&single(0.0, &[0.5, 2.0]), true).unwrap().code(), -2);
-        assert_eq!(a.classify_solution_end(&single(0.0, &[1.5, 2.0]), true).unwrap().code(), 2);
-        assert_eq!(a.classify_solution_end(&single(0.0, &[1.0, 3.0]), true).unwrap().code(), 3);
-        assert_eq!(a.classify_solution_end(&single(1.0, &[1.0, 2.0]), true).unwrap().code(), 3);
-        assert_eq!(a.classify_solution_end(&single(0.0, &[1.0]), true).unwrap().code(), 3);
+        assert_eq!(
+            a.classify_solution_end(&single(0.0, &[1.0, 2.0]), true)
+                .unwrap()
+                .code(),
+            0
+        );
+        assert_eq!(
+            a.classify_solution_end(&single(0.0, &[0.5, 2.0]), true)
+                .unwrap()
+                .code(),
+            -2
+        );
+        assert_eq!(
+            a.classify_solution_end(&single(0.0, &[1.5, 2.0]), true)
+                .unwrap()
+                .code(),
+            2
+        );
+        assert_eq!(
+            a.classify_solution_end(&single(0.0, &[1.0, 3.0]), true)
+                .unwrap()
+                .code(),
+            3
+        );
+        assert_eq!(
+            a.classify_solution_end(&single(1.0, &[1.0, 2.0]), true)
+                .unwrap()
+                .code(),
+            3
+        );
+        assert_eq!(
+            a.classify_solution_end(&single(0.0, &[1.0]), true)
+                .unwrap()
+                .code(),
+            3
+        );
         let r = range(&[0.0, 0.0], &[1.0, 1.0]);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[0.5, 0.5]), true).unwrap().code(), 0);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[0.0, 0.0]), true).unwrap().code(), -1);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[1.0, 1.0]), true).unwrap().code(), 1);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[-1.0, -1.0]), true).unwrap().code(), -2);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[2.0, 2.0]), true).unwrap().code(), 2);
-        assert_eq!(r.classify_solution_end(&single(0.0, &[2.0, 0.5]), true).unwrap().code(), 3);
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[0.5, 0.5]), true)
+                .unwrap()
+                .code(),
+            0
+        );
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[0.0, 0.0]), true)
+                .unwrap()
+                .code(),
+            -1
+        );
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[1.0, 1.0]), true)
+                .unwrap()
+                .code(),
+            1
+        );
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[-1.0, -1.0]), true)
+                .unwrap()
+                .code(),
+            -2
+        );
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[2.0, 2.0]), true)
+                .unwrap()
+                .code(),
+            2
+        );
+        assert_eq!(
+            r.classify_solution_end(&single(0.0, &[2.0, 0.5]), true)
+                .unwrap()
+                .code(),
+            3
+        );
         let other = range(&[5.0, 5.0], &[0.5, 0.5]);
         assert_eq!(r.classify_solution_end(&other, false).unwrap().code(), 0);
         let mut bad = single(0.0, &[]);
@@ -1753,21 +1976,41 @@ mod tests {
     #[test]
     fn indices_and_points() {
         let mut s = single(0.0, &[0.25, 0.0, 0.0, 7.0, 8.0, 9.0]);
-        let objs = [Obj(1, ObjectKind::Curve), Obj(2, ObjectKind::Face), Obj(3, ObjectKind::PolyEdge), Obj(4, ObjectKind::Volume)];
+        let objs = [
+            Obj(1, ObjectKind::Curve),
+            Obj(2, ObjectKind::Face),
+            Obj(3, ObjectKind::PolyEdge),
+            Obj(4, ObjectKind::Volume),
+        ];
         s.num_objects = 4;
         for (i, o) in objs.iter().enumerate() {
             s.objects[i] = Some(*o);
         }
         assert_eq!(s.index_of(Some(objs[2]), true).unwrap(), Some((2, 3)));
         assert_eq!(s.index_of(Some(objs[0]), false).unwrap(), Some((1, 1)));
-        assert_eq!(s.index_of(Some(Obj(9, ObjectKind::Other)), true).unwrap(), None);
+        assert_eq!(
+            s.index_of(Some(Obj(9, ObjectKind::Other)), true).unwrap(),
+            None
+        );
         let (p, q) = s.point(2, true).unwrap().unwrap();
-        assert_eq!((p, q), (Vec3::new(7.0, 8.0, 9.0), Vec3::new(0.25, 0.0, 0.0)));
+        assert_eq!(
+            (p, q),
+            (Vec3::new(7.0, 8.0, 9.0), Vec3::new(0.25, 0.0, 0.0))
+        );
         assert_eq!(s.point(3, false).unwrap(), None);
         assert_eq!(s.point(4, false).unwrap(), None);
-        assert!(matches!(s.point(0, false), Err(SolidError::Unported { .. })));
-        assert!(matches!(s.point(1, false), Err(SolidError::Unported { .. })));
-        assert_eq!(s.point_of(Some(objs[3]), true, false).unwrap(), Some((Vec3::UNDEF, Vec3::ZERO)));
+        assert!(matches!(
+            s.point(0, false),
+            Err(SolidError::Unported { .. })
+        ));
+        assert!(matches!(
+            s.point(1, false),
+            Err(SolidError::Unported { .. })
+        ));
+        assert_eq!(
+            s.point_of(Some(objs[3]), true, false).unwrap(),
+            Some((Vec3::UNDEF, Vec3::ZERO))
+        );
         assert_eq!(s.point_of(None, true, false).unwrap(), None);
         // null objects are rejected where upstream dereferences them
         s.objects[0] = None;
@@ -1782,7 +2025,13 @@ mod tests {
     fn parameter_index_scans_first_object() {
         let mut s = single(0.0, &[0.0; 6]);
         s.num_objects = 3;
-        s.objects = [Some(Obj(1, ObjectKind::Surface)), Some(Obj(2, ObjectKind::Curve)), Some(Obj(3, ObjectKind::Curve)), None, None];
+        s.objects = [
+            Some(Obj(1, ObjectKind::Surface)),
+            Some(Obj(2, ObjectKind::Curve)),
+            Some(Obj(3, ObjectKind::Curve)),
+            None,
+            None,
+        ];
         assert_eq!(s.object_index_for_parameter_index(1).unwrap(), Some((0, 1)));
         // passes 2..: the first object is examined again with a grown base index
         assert_eq!(s.object_index_for_parameter_index(3).unwrap(), Some((1, 1)));
@@ -1796,7 +2045,10 @@ mod tests {
         s.objects[0] = None;
         assert_eq!(s.object_index_for_parameter_index(2).unwrap(), None);
         s.objects[0] = Some(Obj(1, ObjectKind::Volume));
-        assert!(matches!(s.parameter_interval(0), Err(SolidError::Unported { .. })));
+        assert!(matches!(
+            s.parameter_interval(0),
+            Err(SolidError::Unported { .. })
+        ));
     }
 
     #[test]
@@ -1806,7 +2058,10 @@ mod tests {
         let mut s = single(0.0, &[0.5]);
         s.num_objects = 1;
         s.objects[0] = Some(Obj(1, ObjectKind::Curve));
-        assert!(matches!(s.parameter_interval(0), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            s.parameter_interval(0),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1817,7 +2072,12 @@ mod tests {
             assert_eq!(a.add(&single(f64::from(v), &[])), v as usize);
         }
         a.insert_at(1, &single(9.0, &[]), 2);
-        let vals = |a: &SolutionArray<Obj>| a.as_slice().iter().map(|s| s.start.solution_value).collect::<Vec<_>>();
+        let vals = |a: &SolutionArray<Obj>| {
+            a.as_slice()
+                .iter()
+                .map(|s| s.start.solution_value)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(vals(&a), [0.0, 9.0, 9.0, 1.0, 2.0, 3.0]);
         a.remove_at(1, 2);
         assert_eq!(vals(&a), [0.0, 1.0, 2.0, 3.0]);
@@ -1857,7 +2117,9 @@ mod tests {
         // macOS and the fill then commits them.
         assert!(a.try_set_size(1 << 58).is_err());
         assert!(a.try_set_size(usize::MAX).is_err());
-        assert!(a.try_insert_at(1 << 57, &single(3.0, &[]), 1 << 57).is_err());
+        assert!(a
+            .try_insert_at(1 << 57, &single(3.0, &[]), 1 << 57)
+            .is_err());
         assert!(a.try_insert_at(usize::MAX, &single(3.0, &[]), 1).is_err());
         assert!(a.try_insert_at(1, &single(3.0, &[]), usize::MAX).is_err());
         assert!(SolutionArray::<Obj>::try_with_capacity(usize::MAX).is_err());
@@ -1883,26 +2145,60 @@ mod tests {
     fn sorted_insertion() {
         let mut a: SolutionArray<Obj> = SolutionArray::new();
         for (v, want) in [(3.0, 0), (1.0, 0), (2.0, 1), (5.0, 3)] {
-            assert_eq!(a.add_sorted_solution(&single(v, &[v]), SortKey::BySolutionValue).unwrap(), Some(want));
+            assert_eq!(
+                a.add_sorted_solution(&single(v, &[v]), SortKey::BySolutionValue)
+                    .unwrap(),
+                Some(want)
+            );
         }
         // duplicate: rejected, the smaller-magnitude value kept
-        assert_eq!(a.add_sorted_solution(&single(2.0 + 1e-7, &[2.0]), SortKey::BySolutionValue).unwrap(), None);
-        assert_eq!(a.add_sorted_solution(&single(BIG_DOUBLE, &[0.0]), SortKey::BySolutionValue).unwrap(), None);
+        assert_eq!(
+            a.add_sorted_solution(&single(2.0 + 1e-7, &[2.0]), SortKey::BySolutionValue)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            a.add_sorted_solution(&single(BIG_DOUBLE, &[0.0]), SortKey::BySolutionValue)
+                .unwrap(),
+            None
+        );
         assert_eq!(a.len(), 4);
 
         let mut b: SolutionArray<Obj> = SolutionArray::new();
         for p in [[1.0, 5.0], [1.0, 2.0], [0.5, 9.0], [1.0, 3.0]] {
-            b.add_sorted_solution(&single(0.0, &p), SortKey::ByAllParameters).unwrap();
+            b.add_sorted_solution(&single(0.0, &p), SortKey::ByAllParameters)
+                .unwrap();
         }
-        let firsts: Vec<_> = b.as_slice().iter().map(|s| (s.start.parameters[0], s.start.parameters[1])).collect();
+        let firsts: Vec<_> = b
+            .as_slice()
+            .iter()
+            .map(|s| (s.start.parameters[0], s.start.parameters[1]))
+            .collect();
         assert_eq!(firsts, [(0.5, 9.0), (1.0, 2.0), (1.0, 3.0), (1.0, 5.0)]);
 
         let mut c: SolutionArray<Obj> = SolutionArray::new();
-        c.add_sorted_solution(&single(1.0, &[2.0]), SortKey::ByValueWithParameter).unwrap();
-        assert_eq!(c.add_sorted_solution(&single(1.0, &[1.0]), SortKey::ByValueWithParameter).unwrap(), Some(0));
-        assert_eq!(c.add_sorted_solution(&single(0.5, &[9.0]), SortKey::ByValueWithParameter).unwrap(), Some(0));
-        assert_eq!(c.add_sorted_solution(&single(0.0, &[0.0, 1.0]), SortKey::ByFirstTwoParameters).unwrap(), Some(0));
-        assert_eq!(c.add_sorted_solution(&single(0.0, &[99.0]), SortKey::ByFirstParameter).unwrap(), Some(4));
+        c.add_sorted_solution(&single(1.0, &[2.0]), SortKey::ByValueWithParameter)
+            .unwrap();
+        assert_eq!(
+            c.add_sorted_solution(&single(1.0, &[1.0]), SortKey::ByValueWithParameter)
+                .unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            c.add_sorted_solution(&single(0.5, &[9.0]), SortKey::ByValueWithParameter)
+                .unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            c.add_sorted_solution(&single(0.0, &[0.0, 1.0]), SortKey::ByFirstTwoParameters)
+                .unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            c.add_sorted_solution(&single(0.0, &[99.0]), SortKey::ByFirstParameter)
+                .unwrap(),
+            Some(4)
+        );
 
         // curves as first objects need their parameter intervals: a handle that reports
         // none is invalid input (no library path names one, see `curve_natural_interval`)
@@ -1911,7 +2207,10 @@ mod tests {
         d.objects[0] = Some(Obj(1, ObjectKind::Curve));
         let mut e: SolutionArray<Obj> = SolutionArray::new();
         e.add_sorted_solution(&d, SortKey::BySolutionValue).unwrap();
-        assert!(matches!(e.add_sorted_solution(&d, SortKey::BySolutionValue), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            e.add_sorted_solution(&d, SortKey::BySolutionValue),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]

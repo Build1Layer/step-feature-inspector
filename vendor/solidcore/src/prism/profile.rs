@@ -6,7 +6,7 @@
 //! even–odd hold of a point decided exactly or refused, the checks a profile must pass, the split
 //! of a loop where it passes a point twice, and a segment made the kernel's curve on a frame.
 //!
-//! Not upstream (upstream fork's planar regions, moved into the kernel so the layers above compute
+//! Not upstream (SolidCraft's planar regions, moved into the kernel so the layers above compute
 //! no geometry, docs/layers.md §1).
 //!
 //! References: Piegl & Tiller, *The NURBS Book* (2nd ed.), §1.4 (de Casteljau), §7.3 (the
@@ -136,7 +136,10 @@ impl Region2 {
             bound += a.bound;
             size += a.value.abs();
         }
-        Ok(Area { value, bound: bound + gamma(self.holes.len() + 2) * size })
+        Ok(Area {
+            value,
+            bound: bound + gamma(self.holes.len() + 2) * size,
+        })
     }
 }
 
@@ -182,7 +185,12 @@ impl Seg2 {
     pub fn start(&self) -> Point2 {
         match *self {
             Seg2::Line { a, .. } | Seg2::Conic { a, .. } => a,
-            Seg2::Arc { center, radius, start, .. } => center + unit(start) * radius,
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                ..
+            } => center + unit(start) * radius,
             Seg2::Cubic { p0, .. } => p0,
             Seg2::Bezier { p, .. } => p[0],
         }
@@ -193,7 +201,12 @@ impl Seg2 {
     pub fn end(&self) -> Point2 {
         match *self {
             Seg2::Line { b, .. } | Seg2::Conic { b, .. } => b,
-            Seg2::Arc { center, radius, start, sweep } => center + unit(start + sweep) * radius,
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => center + unit(start + sweep) * radius,
             Seg2::Cubic { p3, .. } => p3,
             Seg2::Bezier { n, p } => p.get(usize::from(n)).copied().unwrap_or(Vec2::UNDEF),
         }
@@ -204,9 +217,29 @@ impl Seg2 {
     pub fn reversed(&self) -> Seg2 {
         match *self {
             Seg2::Line { a, b } => Seg2::Line { a: b, b: a },
-            Seg2::Arc { center, radius, start, sweep } => Seg2::Arc { center, radius, start: start + sweep, sweep: -sweep },
-            Seg2::Cubic { p0, p1, p2, p3 } => Seg2::Cubic { p0: p3, p1: p2, p2: p1, p3: p0 },
-            Seg2::Conic { a, apex, b, w } => Seg2::Conic { a: b, apex, b: a, w },
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => Seg2::Arc {
+                center,
+                radius,
+                start: start + sweep,
+                sweep: -sweep,
+            },
+            Seg2::Cubic { p0, p1, p2, p3 } => Seg2::Cubic {
+                p0: p3,
+                p1: p2,
+                p2: p1,
+                p3: p0,
+            },
+            Seg2::Conic { a, apex, b, w } => Seg2::Conic {
+                a: b,
+                apex,
+                b: a,
+                w,
+            },
             Seg2::Bezier { n, mut p } => {
                 if let Some(used) = p.get_mut(..=usize::from(n)) {
                     used.reverse();
@@ -230,7 +263,12 @@ impl Seg2 {
     pub fn spans(&self) -> Option<Vec<Vec<H2>>> {
         Some(match *self {
             Seg2::Line { a, b } => vec![vec![h(a, 1.0), h(b, 1.0)]],
-            Seg2::Arc { center, radius, start, sweep } => {
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => {
                 if !(sweep.is_finite() && sweep.abs() <= 2.0 * TAU) {
                     return None;
                 }
@@ -269,7 +307,12 @@ impl Seg2 {
     pub fn point_at(&self, t: f64) -> Point2 {
         match *self {
             Seg2::Line { a, b } => a + (b - a) * t,
-            Seg2::Arc { center, radius, start, sweep } => center + unit(start + sweep * t) * radius,
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => center + unit(start + sweep * t) * radius,
             _ => match self.spans().as_deref() {
                 Some([span]) => point_of(casteljau(span, t)),
                 _ => Vec2::UNDEF,
@@ -286,7 +329,12 @@ impl Seg2 {
                 let (p, q) = (a.x * b.y, a.y * b.x);
                 Some(((p - q) * 0.5, gamma(3) * (p.abs() + q.abs()) * 0.5))
             }
-            Seg2::Arc { center: c, radius: r, start, sweep } => {
+            Seg2::Arc {
+                center: c,
+                radius: r,
+                start,
+                sweep,
+            } => {
                 // P = c + r u(t), P x P' = r^2 + r (c.x cos t + c.y sin t)
                 let end = start + sweep;
                 let (s0, c0, s1, c1) = (start.sin(), start.cos(), end.sin(), end.cos());
@@ -362,11 +410,17 @@ fn conic_factor(w: f64) -> Option<(f64, f64)> {
     let (f, terms) = if w < 1.0 {
         let phi = w.acos();
         let s = phi.sin();
-        (w * (phi - w * s) / (s * s * s), w * (phi + w * s) / (s * s * s))
+        (
+            w * (phi - w * s) / (s * s * s),
+            w * (phi + w * s) / (s * s * s),
+        )
     } else {
         let psi = w.acosh();
         let s = psi.sinh();
-        (w * (w * s - psi) / (s * s * s), w * (w * s + psi) / (s * s * s))
+        (
+            w * (w * s - psi) / (s * s * s),
+            w * (w * s + psi) / (s * s * s),
+        )
     };
     // |1 - w| > 1/2: the difference cancels at most a factor ~10; the functions within 4 ulps
     (f.is_finite()).then_some((f, gamma(64) * terms))
@@ -389,7 +443,9 @@ pub(crate) fn product(a: &[f64], b: &[f64]) -> Option<(Vec<f64>, f64)> {
         }
     }
     let count = m + n + 2;
-    out.iter().all(|x| x.is_finite()).then_some((out, gamma(4 * count + 8) * size * (count as f64)))
+    out.iter()
+        .all(|x| x.is_finite())
+        .then_some((out, gamma(4 * count + 8) * size * (count as f64)))
 }
 
 /// `C(n, i)` for every `i`.
@@ -410,7 +466,10 @@ fn choose(n: usize) -> Vec<f64> {
 pub(crate) fn derivative(a: &[f64]) -> Vec<f64> {
     #[allow(clippy::cast_precision_loss)]
     let n = a.len().saturating_sub(1) as f64;
-    a.iter().zip(a.iter().skip(1)).map(|(x, y)| (y - x) * n).collect()
+    a.iter()
+        .zip(a.iter().skip(1))
+        .map(|(x, y)| (y - x) * n)
+        .collect()
 }
 
 /// De Casteljau at `t` on homogeneous points.
@@ -420,7 +479,9 @@ pub(crate) fn casteljau(span: &[H2], t: f64) -> H2 {
         q = q
             .iter()
             .zip(q.iter().skip(1))
-            .map(|(&[ax, ay, aw], &[bx, by, bw])| [ax + (bx - ax) * t, ay + (by - ay) * t, aw + (bw - aw) * t])
+            .map(|(&[ax, ay, aw], &[bx, by, bw])| {
+                [ax + (bx - ax) * t, ay + (by - ay) * t, aw + (bw - aw) * t]
+            })
             .collect();
     }
     q.first().copied().unwrap_or([f64::NAN; 3])
@@ -432,7 +493,13 @@ pub(crate) fn halves(c: &[H2]) -> (Vec<H2>, Vec<H2>) {
     let mut left: Vec<H2> = q.first().copied().into_iter().collect();
     let mut right: Vec<H2> = q.last().copied().into_iter().collect();
     while q.len() > 1 {
-        q = q.iter().zip(q.iter().skip(1)).map(|(&[ax, ay, aw], &[bx, by, bw])| [(ax + bx) * 0.5, (ay + by) * 0.5, (aw + bw) * 0.5]).collect();
+        q = q
+            .iter()
+            .zip(q.iter().skip(1))
+            .map(|(&[ax, ay, aw], &[bx, by, bw])| {
+                [(ax + bx) * 0.5, (ay + by) * 0.5, (aw + bw) * 0.5]
+            })
+            .collect();
         left.extend(q.first().copied());
         right.extend(q.last().copied());
     }
@@ -468,7 +535,9 @@ impl Loop2 {
     /// The loop run the other way.
     #[must_use]
     pub fn reversed(&self) -> Loop2 {
-        Loop2 { segs: self.segs.iter().rev().map(Seg2::reversed).collect() }
+        Loop2 {
+            segs: self.segs.iter().rev().map(Seg2::reversed).collect(),
+        }
     }
 
     /// Its signed area (positive counter-clockwise), the sum of its segments' Green terms, with a
@@ -482,14 +551,19 @@ impl Loop2 {
         let mut bound = 0.0;
         let mut size = 0.0_f64;
         for s in &self.segs {
-            let (v, b) = s.area_term().ok_or_else(|| SolidError::invalid_input(OP_AREA, "a malformed segment"))?;
+            let (v, b) = s
+                .area_term()
+                .ok_or_else(|| SolidError::invalid_input(OP_AREA, "a malformed segment"))?;
             value += v;
             bound += b;
             size += v.abs();
         }
         bound += gamma(self.segs.len() + 1) * size;
         if !(value.is_finite() && bound.is_finite()) {
-            return Err(SolidError::invalid_input(OP_AREA, "an area that is not finite"));
+            return Err(SolidError::invalid_input(
+                OP_AREA,
+                "an area that is not finite",
+            ));
         }
         Ok(Area { value, bound })
     }
@@ -497,7 +571,12 @@ impl Loop2 {
     /// Whether each segment ends within `tol` of where the next starts, round the loop.
     #[must_use]
     pub fn is_closed(&self, tol: f64) -> bool {
-        !self.segs.is_empty() && self.segs.iter().zip(self.segs.iter().cycle().skip(1)).all(|(a, b)| a.end().distance(b.start()) <= tol)
+        !self.segs.is_empty()
+            && self
+                .segs
+                .iter()
+                .zip(self.segs.iter().cycle().skip(1))
+                .all(|(a, b)| a.end().distance(b.start()) <= tol)
     }
 
     /// Whether the loop holds `p` by the even–odd rule, decided exactly with the half-open
@@ -534,16 +613,23 @@ fn crossings_odd(span: Vec<H2>, p: Point2) -> Option<bool> {
     let mut odd = false;
     let mut todo = vec![(span, 0u32)];
     while let Some((c, depth)) = todo.pop() {
-        if c.iter().any(|q| !(q[2] > 0.0 && q.iter().all(|x| x.is_finite()))) {
+        if c.iter()
+            .any(|q| !(q[2] > 0.0 && q.iter().all(|x| x.is_finite())))
+        {
             return None;
         }
         let pts: Vec<Point2> = c.iter().map(|q| point_of(*q)).collect();
         let (first, last) = (*pts.first()?, *pts.last()?);
-        let scale = pts.iter().fold(p.x.abs().max(p.y.abs()), |m, q| m.max(q.x.abs()).max(q.y.abs()));
+        let scale = pts.iter().fold(p.x.abs().max(p.y.abs()), |m, q| {
+            m.max(q.x.abs()).max(q.y.abs())
+        });
         // the rounding of the control points and of the hull they bound the span by
         let margin = gamma(32) * scale;
         // proved off the ray's line, or wholly left of p: no crossing on the ray
-        if pts.iter().all(|q| q.y > p.y + margin) || pts.iter().all(|q| q.y < p.y - margin) || pts.iter().all(|q| q.x < p.x - margin) {
+        if pts.iter().all(|q| q.y > p.y + margin)
+            || pts.iter().all(|q| q.y < p.y - margin)
+            || pts.iter().all(|q| q.x < p.x - margin)
+        {
             continue;
         }
         // wholly right of p: the span is connected and never meets the line x = p.x, so its
@@ -585,7 +671,10 @@ pub enum ProfileRefusal {
 /// # Errors
 ///
 /// The [`ProfileRefusal`] that applies first.
-pub fn check_regions<'a>(regions: impl Iterator<Item = &'a Region2>, tol: f64) -> std::result::Result<(), ProfileRefusal> {
+pub fn check_regions<'a>(
+    regions: impl Iterator<Item = &'a Region2>,
+    tol: f64,
+) -> std::result::Result<(), ProfileRefusal> {
     let mut count = 0usize;
     let finite = |p: Point2| finite2(p) && p.x.abs() < 1e9 && p.y.abs() < 1e9;
     let apart = |a: Point2, b: Point2| a.distance(b) > 1e-12;
@@ -597,7 +686,12 @@ pub fn check_regions<'a>(regions: impl Iterator<Item = &'a Region2>, tol: f64) -
         for s in &lp.segs {
             let ok = match *s {
                 Seg2::Line { a, b } => finite(a) && finite(b) && apart(a, b),
-                Seg2::Arc { center, radius, start, sweep } => {
+                Seg2::Arc {
+                    center,
+                    radius,
+                    start,
+                    sweep,
+                } => {
                     finite(center)
                         && radius.is_finite()
                         && radius > 0.0
@@ -607,12 +701,25 @@ pub fn check_regions<'a>(regions: impl Iterator<Item = &'a Region2>, tol: f64) -
                         && sweep.abs() > 1e-12
                         && sweep.abs() <= TAU + 1e-9
                 }
-                Seg2::Cubic { p0, p1, p2, p3 } => [p0, p1, p2, p3].into_iter().all(finite) && apart(p0, p3),
-                Seg2::Conic { a, apex, b, w } => [a, apex, b].into_iter().all(finite) && w.is_finite() && w > 1e-9 && w < 1e9 && apart(a, b),
-                Seg2::Bezier { n, ref p } => bezier_points(n, p).is_some_and(|q| q.iter().copied().all(finite) && apart(s.start(), s.end())),
+                Seg2::Cubic { p0, p1, p2, p3 } => {
+                    [p0, p1, p2, p3].into_iter().all(finite) && apart(p0, p3)
+                }
+                Seg2::Conic { a, apex, b, w } => {
+                    [a, apex, b].into_iter().all(finite)
+                        && w.is_finite()
+                        && w > 1e-9
+                        && w < 1e9
+                        && apart(a, b)
+                }
+                Seg2::Bezier { n, ref p } => bezier_points(n, p)
+                    .is_some_and(|q| q.iter().copied().all(finite) && apart(s.start(), s.end())),
             };
             if !ok {
-                return Err(if s.is_line_or_arc() { ProfileRefusal::LineOrArc } else { ProfileRefusal::FreeForm });
+                return Err(if s.is_line_or_arc() {
+                    ProfileRefusal::LineOrArc
+                } else {
+                    ProfileRefusal::FreeForm
+                });
             }
         }
         if !lp.is_closed(tol * 10.0) {
@@ -629,17 +736,30 @@ pub fn simple_loops<K: Clone>(segs: Vec<(K, Seg2)>, same: impl Fn(&K, &K) -> boo
     let mut todo = vec![segs];
     let mut out = Vec::new();
     while let Some(segs) = todo.pop() {
-        let repeat =
-            segs.iter().enumerate().find_map(|(i, a)| segs.iter().enumerate().skip(i + 1).find(|(_, b)| same(&a.0, &b.0)).map(|(j, _)| (i, j)));
+        let repeat = segs.iter().enumerate().find_map(|(i, a)| {
+            segs.iter()
+                .enumerate()
+                .skip(i + 1)
+                .find(|(_, b)| same(&a.0, &b.0))
+                .map(|(j, _)| (i, j))
+        });
         match repeat {
             Some((i, j)) => {
                 // segments i..j close a loop of their own; the rest, from j round to i, another
                 let inner: Vec<(K, Seg2)> = segs.get(i..j).map(<[_]>::to_vec).unwrap_or_default();
-                let rest: Vec<(K, Seg2)> = segs.get(j..).into_iter().flatten().chain(segs.get(..i).into_iter().flatten()).cloned().collect();
+                let rest: Vec<(K, Seg2)> = segs
+                    .get(j..)
+                    .into_iter()
+                    .flatten()
+                    .chain(segs.get(..i).into_iter().flatten())
+                    .cloned()
+                    .collect();
                 todo.push(inner);
                 todo.push(rest);
             }
-            None => out.push(Loop2 { segs: segs.into_iter().map(|(_, s)| s).collect() }),
+            None => out.push(Loop2 {
+                segs: segs.into_iter().map(|(_, s)| s).collect(),
+            }),
         }
     }
     out
@@ -681,7 +801,9 @@ pub fn height(frame: &Frame, q: Point3) -> f64 {
 #[must_use]
 pub fn frame_is_orthonormal(frame: &Frame) -> bool {
     let (o, x, y, _) = axes(frame);
-    [o, x, y].iter().all(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
+    [o, x, y]
+        .iter()
+        .all(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
         && (x.length() - 1.0).abs() <= 1e-12
         && (y.length() - 1.0).abs() <= 1e-12
         && x.dot(y).abs() <= 1e-12
@@ -697,14 +819,31 @@ pub fn frame_is_orthonormal(frame: &Frame) -> bool {
 /// the constructors.
 pub fn curve_on_frame(k: &Kernel, frame: &Frame, level: f64, seg: &Seg2) -> Result<Curve> {
     if !frame_is_orthonormal(frame) || !level.is_finite() {
-        return Err(SolidError::invalid_input(OP_CURVE, "a frame that is not orthonormal"));
+        return Err(SolidError::invalid_input(
+            OP_CURVE,
+            "a frame that is not orthonormal",
+        ));
     }
     let at = |p: Point2| to_world(frame, p, level);
     match *seg {
-        Seg2::Line { a, b } => Ok(Curve::from(Line::create_line_segment(3, at(a), at(b), None)?)),
-        Seg2::Arc { center, radius, start, sweep } => {
+        Seg2::Line { a, b } => Ok(Curve::from(Line::create_line_segment(
+            3,
+            at(a),
+            at(b),
+            None,
+        )?)),
+        Seg2::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } => {
             let (_, x, y, _) = axes(frame);
-            let (y, s0) = if sweep >= 0.0 { (y, start) } else { (-y, -start) };
+            let (y, s0) = if sweep >= 0.0 {
+                (y, start)
+            } else {
+                (-y, -start)
+            };
             let placement = Axis2Placement::new(at(center), x, y);
             let deg = Extent1d::from_min_max(s0.to_degrees(), (s0 + sweep.abs()).to_degrees());
             let mut e = Ellipse::create_canonical_circle(k, &placement, radius, Some(&deg), None)?;
@@ -712,8 +851,14 @@ pub fn curve_on_frame(k: &Kernel, frame: &Frame, level: f64, seg: &Seg2) -> Resu
             Ok(Curve::from(e))
         }
         _ => {
-            let span = seg.spans().and_then(|mut s| s.pop()).ok_or_else(|| SolidError::invalid_input(OP_CURVE, "a malformed segment"))?;
-            let degree = span.len().checked_sub(1).ok_or_else(|| SolidError::invalid_input(OP_CURVE, "a malformed segment"))?;
+            let span = seg
+                .spans()
+                .and_then(|mut s| s.pop())
+                .ok_or_else(|| SolidError::invalid_input(OP_CURVE, "a malformed segment"))?;
+            let degree = span
+                .len()
+                .checked_sub(1)
+                .ok_or_else(|| SolidError::invalid_input(OP_CURVE, "a malformed segment"))?;
             let mut knots = vec![0.0; degree + 1];
             knots.extend(std::iter::repeat_n(1.0, degree + 1));
             let homogeneous: Vec<[f64; 4]> = span
@@ -780,7 +925,11 @@ pub fn seg_on_frame(frame: &Frame, level: f64, seg: &Seg2) -> Option<PlacedSeg> 
     let nurbs = |degree: usize, points: Vec<[f64; 4]>| {
         let mut knots = vec![0.0; degree + 1];
         knots.extend(std::iter::repeat_n(1.0, degree + 1));
-        PlacedSeg::Nurbs { degree, points, knots }
+        PlacedSeg::Nurbs {
+            degree,
+            points,
+            knots,
+        }
     };
     let weighted = |p: Point2, w: f64| {
         let q = at(p);
@@ -788,19 +937,51 @@ pub fn seg_on_frame(frame: &Frame, level: f64, seg: &Seg2) -> Option<PlacedSeg> 
     };
     match *seg {
         Seg2::Line { a, b } => Some(PlacedSeg::Line { a: at(a), b: at(b) }),
-        Seg2::Arc { center, radius, start, sweep } => {
+        Seg2::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } => {
             if sweep == 0.0 {
                 return None;
             }
             let (_, x, _, normal) = axes(frame);
-            let (axis, start, end) = if sweep < 0.0 { (-normal, -start, -start - sweep) } else { (normal, start, start + sweep) };
-            Some(PlacedSeg::Arc { center: at(center), axis, reference: x, radius, start, end })
+            let (axis, start, end) = if sweep < 0.0 {
+                (-normal, -start, -start - sweep)
+            } else {
+                (normal, start, start + sweep)
+            };
+            Some(PlacedSeg::Arc {
+                center: at(center),
+                axis,
+                reference: x,
+                radius,
+                start,
+                end,
+            })
         }
-        Seg2::Cubic { p0, p1, p2, p3 } => Some(nurbs(3, [p0, p1, p2, p3].iter().map(|&p| weighted(p, 1.0)).collect())),
-        Seg2::Conic { a, apex, b, w } => (w.is_finite() && w > 0.0).then(|| nurbs(2, vec![weighted(a, 1.0), weighted(apex, w), weighted(b, 1.0)])),
+        Seg2::Cubic { p0, p1, p2, p3 } => Some(nurbs(
+            3,
+            [p0, p1, p2, p3].iter().map(|&p| weighted(p, 1.0)).collect(),
+        )),
+        Seg2::Conic { a, apex, b, w } => (w.is_finite() && w > 0.0).then(|| {
+            nurbs(
+                2,
+                vec![weighted(a, 1.0), weighted(apex, w), weighted(b, 1.0)],
+            )
+        }),
         Seg2::Bezier { n, p } => {
             let degree = usize::from(n);
-            (1..=MAX_BEZIER_DEGREE).contains(&degree).then(|| nurbs(degree, p.iter().take(degree + 1).map(|&q| weighted(q, 1.0)).collect()))
+            (1..=MAX_BEZIER_DEGREE).contains(&degree).then(|| {
+                nurbs(
+                    degree,
+                    p.iter()
+                        .take(degree + 1)
+                        .map(|&q| weighted(q, 1.0))
+                        .collect(),
+                )
+            })
         }
     }
 }
@@ -817,7 +998,12 @@ pub fn rational_curve(knots: &[f64], homogeneous: &[[f64; 4]]) -> Result<Curve> 
     let bad = |reason: &'static str| SolidError::invalid_input(OP_CURVE, reason);
     let degree = knots
         .len()
-        .checked_sub(homogeneous.len().checked_add(1).ok_or_else(|| bad("too many points"))?)
+        .checked_sub(
+            homogeneous
+                .len()
+                .checked_add(1)
+                .ok_or_else(|| bad("too many points"))?,
+        )
         .ok_or_else(|| bad("the knots do not fit the points"))?;
     let mut unique: Vec<f64> = Vec::new();
     let mut mult: Vec<usize> = Vec::new();
@@ -844,7 +1030,9 @@ pub fn rational_curve(knots: &[f64], homogeneous: &[[f64; 4]]) -> Result<Curve> 
     for h in homogeneous {
         let [x, y, z, w] = *h;
         if !(w > 0.0 && w.is_finite() && x.is_finite() && y.is_finite() && z.is_finite()) {
-            return Err(bad("a control point is not finite or its weight not positive"));
+            return Err(bad(
+                "a control point is not finite or its weight not positive",
+            ));
         }
         points.push(Point3::new(x / w, y / w, z / w));
         weights.push(w);

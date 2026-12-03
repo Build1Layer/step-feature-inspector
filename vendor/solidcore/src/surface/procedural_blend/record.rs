@@ -226,14 +226,20 @@ impl NurbsCurveRecord {
             return Err(refuse(field, "a curve's dimension is 2 or 3"));
         }
         if self.degree < 1 || self.points.len() <= self.degree as usize {
-            return Err(refuse(field, "a curve has degree 1 or more and degree + 1 points"));
+            return Err(refuse(
+                field,
+                "a curve has degree 1 or more and degree + 1 points",
+            ));
         }
         if knot_count(self.points.len(), self.degree) != Some(self.knots.len()) {
             return Err(refuse(field, "a curve has points + degree + 1 knots"));
         }
         if let Some(w) = &self.weights {
             if w.len() != self.points.len() || !all_finite(w) {
-                return Err(refuse(field, "a rational curve has a finite weight per point"));
+                return Err(refuse(
+                    field,
+                    "a rational curve has a finite weight per point",
+                ));
             }
         }
         if !all_finite(&self.knots) || !points_finite(&self.points) {
@@ -253,21 +259,37 @@ impl NurbsSurfaceRecord {
     /// The first [`RecordError`] met, naming `field`.
     pub fn validate(&self, field: &'static str) -> Result<(), RecordError> {
         let (nu, nv) = (self.u_count as usize, self.v_count as usize);
-        if self.u_degree < 1 || self.v_degree < 1 || nu <= self.u_degree as usize || nv <= self.v_degree as usize {
-            return Err(refuse(field, "a surface has degree 1 or more and degree + 1 points each way"));
+        if self.u_degree < 1
+            || self.v_degree < 1
+            || nu <= self.u_degree as usize
+            || nv <= self.v_degree as usize
+        {
+            return Err(refuse(
+                field,
+                "a surface has degree 1 or more and degree + 1 points each way",
+            ));
         }
         if nu.checked_mul(nv) != Some(self.points.len()) {
             return Err(refuse(field, "a surface has u_count * v_count points"));
         }
-        if knot_count(nu, self.u_degree) != Some(self.u_knots.len()) || knot_count(nv, self.v_degree) != Some(self.v_knots.len()) {
-            return Err(refuse(field, "a surface has count + degree + 1 knots each way"));
+        if knot_count(nu, self.u_degree) != Some(self.u_knots.len())
+            || knot_count(nv, self.v_degree) != Some(self.v_knots.len())
+        {
+            return Err(refuse(
+                field,
+                "a surface has count + degree + 1 knots each way",
+            ));
         }
         if let Some(w) = &self.weights {
             if w.len() != self.points.len() || !all_finite(w) {
-                return Err(refuse(field, "a rational surface has a finite weight per point"));
+                return Err(refuse(
+                    field,
+                    "a rational surface has a finite weight per point",
+                ));
             }
         }
-        if !all_finite(&self.u_knots) || !all_finite(&self.v_knots) || !points_finite(&self.points) {
+        if !all_finite(&self.u_knots) || !all_finite(&self.v_knots) || !points_finite(&self.points)
+        {
             return Err(refuse(field, "a surface's numbers are finite"));
         }
         Ok(())
@@ -290,7 +312,10 @@ impl ProceduralBlendRecord {
     /// [`Self::validate`] of a record `depth` definitions deep (1 at the top).
     fn validate_at(&self, depth: u32) -> Result<(), RecordError> {
         if depth > RECORD_MAX_DEPTH {
-            return Err(refuse("definition.supports", "blends nest at most 3 definitions deep"));
+            return Err(refuse(
+                "definition.supports",
+                "blends nest at most 3 definitions deep",
+            ));
         }
         let d = &self.definition;
         for support in &d.supports {
@@ -299,7 +324,16 @@ impl ProceduralBlendRecord {
                 SupportRecord::Blend(b) => b.validate_at(depth + 1)?,
             }
         }
-        let numbers = [d.sides[0], d.sides[1], d.thumbweight, d.bound, d.map.a[0], d.map.a[1], d.map.b[0], d.map.b[1]];
+        let numbers = [
+            d.sides[0],
+            d.sides[1],
+            d.thumbweight,
+            d.bound,
+            d.map.a[0],
+            d.map.a[1],
+            d.map.b[0],
+            d.map.b[1],
+        ];
         if !all_finite(&numbers) {
             return Err(refuse("definition", "a definition's numbers are finite"));
         }
@@ -310,13 +344,19 @@ impl ProceduralBlendRecord {
                 ChamferSizeRecord::Chord(l) => [l, l, c.wedge],
             };
             if !all_finite(&sizes) {
-                return Err(refuse("definition.chamfer", "a definition's numbers are finite"));
+                return Err(refuse(
+                    "definition.chamfer",
+                    "a definition's numbers are finite",
+                ));
             }
         }
         match &d.radius {
             RadiusRecord::Constant { offsets } => {
                 if !all_finite(offsets) {
-                    return Err(refuse("definition.radius", "a definition's numbers are finite"));
+                    return Err(refuse(
+                        "definition.radius",
+                        "a definition's numbers are finite",
+                    ));
                 }
             }
             RadiusRecord::Law(law) => law.validate("definition.radius")?,
@@ -465,7 +505,9 @@ impl ExactRoundRecord {
         for support in &self.supports {
             match support {
                 SupportRecord::Nurbs { form, .. } => form.validate("supports")?,
-                SupportRecord::Blend(_) => return Err(refuse("supports", "an exact round's supports are faces")),
+                SupportRecord::Blend(_) => {
+                    return Err(refuse("supports", "an exact round's supports are faces"))
+                }
             }
         }
         let i = &self.inputs;
@@ -496,7 +538,10 @@ impl ExactRoundRecord {
                 return Err(refuse("chamfer", "a chord keeps its chamfer's sizes"));
             };
             if self.order != 0 || self.radius != 0.0 {
-                return Err(refuse("order", "a chord's section is of order 0, with no ball"));
+                return Err(refuse(
+                    "order",
+                    "a chord's section is of order 0, with no ball",
+                ));
             }
             let sizes = match c.size {
                 ChamferSizeRecord::Distances([a, b]) => [a, b, c.wedge],
@@ -511,7 +556,10 @@ impl ExactRoundRecord {
                 return Err(refuse("radius", "the ball's radius is positive"));
             }
             if self.order != 1 || self.chamfer.is_some() {
-                return Err(refuse("order", "an exact round's section is the ball's circle"));
+                return Err(refuse(
+                    "order",
+                    "an exact round's section is the ball's circle",
+                ));
             }
         }
         if let Some(leader) = &self.leader {
@@ -714,8 +762,14 @@ impl BezierCurveRecord {
             return Err(refuse(field, "a curve has one break more than segments"));
         }
         let degree = self.seg.first().map_or(0, Vec::len);
-        if self.seg.iter().any(|s| s.len() != degree) || !all_finite(&self.brk) || self.seg.iter().flatten().any(|q| !all_finite(q)) {
-            return Err(refuse(field, "a curve's segments are of one degree and finite"));
+        if self.seg.iter().any(|s| s.len() != degree)
+            || !all_finite(&self.brk)
+            || self.seg.iter().flatten().any(|q| !all_finite(q))
+        {
+            return Err(refuse(
+                field,
+                "a curve's segments are of one degree and finite",
+            ));
         }
         Ok(())
     }
@@ -742,15 +796,26 @@ impl CornerRecord {
             Self::Swept(r) => {
                 corner_surface(&r.common, "common")?;
                 corner_surface(&r.net, "net")?;
-                if !matches!(r.net, SupportRecord::Nurbs { kind: SupportKindRecord::Torus, .. }) {
+                if !matches!(
+                    r.net,
+                    SupportRecord::Nurbs {
+                        kind: SupportKindRecord::Torus,
+                        ..
+                    }
+                ) {
                     return Err(refuse("net", "a swept turn's net is a torus"));
                 }
                 let [c0, c1] = r.centres;
-                if !points_finite(&[r.axis_point, r.axis, c0, c1]) || !all_finite(&[r.radius, r.tol]) {
+                if !points_finite(&[r.axis_point, r.axis, c0, c1])
+                    || !all_finite(&[r.radius, r.tol])
+                {
                     return Err(refuse("swept", "a swept turn's numbers are finite"));
                 }
                 if !(r.radius > 0.0 && r.tol > 0.0) {
-                    return Err(refuse("radius", "a swept turn's radius and tolerance are positive"));
+                    return Err(refuse(
+                        "radius",
+                        "a swept turn's radius and tolerance are positive",
+                    ));
                 }
                 Ok(())
             }
@@ -768,7 +833,10 @@ impl CornerRecord {
             Self::Setback(r) => {
                 let n = r.rounds.len();
                 if n < 3 || r.faces.len() != n {
-                    return Err(refuse("rounds", "a setback's fill has a round per face, three or more"));
+                    return Err(refuse(
+                        "rounds",
+                        "a setback's fill has a round per face, three or more",
+                    ));
                 }
                 for round in &r.rounds {
                     match &round.surface {
@@ -786,10 +854,15 @@ impl CornerRecord {
                     if let Some(q) = &f.quadric {
                         let radius_ok = match q.kind {
                             QuadricKindRecord::Cone => q.radius >= 0.0 && q.slope > 0.0,
-                            QuadricKindRecord::Cylinder | QuadricKindRecord::Sphere => q.radius > 0.0 && q.slope == 0.0,
+                            QuadricKindRecord::Cylinder | QuadricKindRecord::Sphere => {
+                                q.radius > 0.0 && q.slope == 0.0
+                            }
                         };
-                        let valid =
-                            points_finite(&[q.axis]) && q.radius.is_finite() && q.slope.is_finite() && radius_ok && (q.side == 1.0 || q.side == -1.0);
+                        let valid = points_finite(&[q.axis])
+                            && q.radius.is_finite()
+                            && q.slope.is_finite()
+                            && radius_ok
+                            && (q.side == 1.0 || q.side == -1.0);
                         if !valid {
                             return Err(refuse(
                                 "faces",
@@ -802,10 +875,16 @@ impl CornerRecord {
                     return Err(refuse("order", "a setback's fill is G1 or G2"));
                 }
                 if !(r.tol.is_finite() && r.tol > 0.0 && r.containment.is_finite()) {
-                    return Err(refuse("tol", "a setback's tolerance is finite and positive"));
+                    return Err(refuse(
+                        "tol",
+                        "a setback's tolerance is finite and positive",
+                    ));
                 }
                 if (r.patch as usize) >= 2 * n {
-                    return Err(refuse("patch", "a setback's fill has two patches per round"));
+                    return Err(refuse(
+                        "patch",
+                        "a setback's fill has two patches per round",
+                    ));
                 }
                 r.net.validate("net")
             }
@@ -825,14 +904,22 @@ impl CornerRecord {
                     side.dir.validate("sides")?;
                     side.t.validate("sides")?;
                     let numbers = side.val.iter().chain(&side.der).flatten();
-                    let fields = side.dir_val.iter().chain(&side.dir_der).chain(&side.dir_k).flatten();
+                    let fields = side
+                        .dir_val
+                        .iter()
+                        .chain(&side.dir_der)
+                        .chain(&side.dir_k)
+                        .flatten();
                     if !numbers.chain(fields).all(|x| x.is_finite()) {
                         return Err(refuse("sides", "a side's numbers are finite"));
                     }
                 }
                 r.trim_uv.validate("trim_uv")?;
                 if !(r.tol.is_finite() && r.tol > 0.0) {
-                    return Err(refuse("tol", "a mixed face's tolerance is finite and positive"));
+                    return Err(refuse(
+                        "tol",
+                        "a mixed face's tolerance is finite and positive",
+                    ));
                 }
                 r.net.validate("net")
             }
@@ -879,12 +966,21 @@ impl DraftRecord {
         };
         let drafted = matches!(
             (source, net),
-            (SupportKindRecord::Plane, SupportKindRecord::Plane) | (SupportKindRecord::Cylinder | SupportKindRecord::Cone, SupportKindRecord::Cone)
+            (SupportKindRecord::Plane, SupportKindRecord::Plane)
+                | (
+                    SupportKindRecord::Cylinder | SupportKindRecord::Cone,
+                    SupportKindRecord::Cone
+                )
         );
         if !drafted {
-            return Err(refuse("net", "a drafted plane is a plane, a drafted cone a cone"));
+            return Err(refuse(
+                "net",
+                "a drafted plane is a plane, a drafted cone a cone",
+            ));
         }
-        if !points_finite(&[self.neutral_origin, self.neutral_normal, self.pull]) || !self.angle.is_finite() {
+        if !points_finite(&[self.neutral_origin, self.neutral_normal, self.pull])
+            || !self.angle.is_finite()
+        {
             return Err(refuse("draft", "a draft's numbers are finite"));
         }
         Ok(())

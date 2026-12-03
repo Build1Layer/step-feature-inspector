@@ -108,7 +108,9 @@ use crate::topology::brep::p1::{self as bp1, SetRegionVoidType};
 use crate::topology::brep::p4::shrink_geometry;
 use crate::topology::brep::p7::{self as bp7, FaceCurvesInput, SelfIntersectionCurve};
 use crate::topology::brep::p9::CurveIdentity;
-use crate::topology::brep_cache::{arena_identity, make_brep_cache, BrepCache, BrepObjects, CacheObject, CacheSource};
+use crate::topology::brep_cache::{
+    arena_identity, make_brep_cache, BrepCache, BrepObjects, CacheObject, CacheSource,
+};
 use crate::topology::edge::{self, NotificationStores, NotifyEnv, NotifyState};
 use crate::topology::edgeuse::{p1 as eu, p2 as eu2, p3 as eu3};
 use crate::topology::face::{p2 as face, p3 as face3};
@@ -131,7 +133,11 @@ impl MapKernel<'_> {
         }
     }
 
-    fn with_env<T>(&mut self, state: &mut NotifyState<'_>, run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>) -> Result<T> {
+    fn with_env<T>(
+        &mut self,
+        state: &mut NotifyState<'_>,
+        run: impl FnOnce(&mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T> {
         match self {
             Self::Read(_) => state.with_context(None, run),
             Self::Mutable(kernel) => state.with_env(kernel, run),
@@ -240,14 +246,28 @@ pub struct OffsetExecutive {
 impl OffsetExecutive {
     /// Constructs a geometry-parameter snapshot with the creator's default angular
     /// tolerance, `2.0 * PI / 180.0` radians. Other executive settings use upstream defaults.
-    pub fn new(operation: OffsetOperation, offset_distance: f64, approximation_tol_3d: f64) -> Self {
-        Self::with_geometry_parameters(operation, offset_distance, approximation_tol_3d, 2.0 * PI / 180.0)
+    pub fn new(
+        operation: OffsetOperation,
+        offset_distance: f64,
+        approximation_tol_3d: f64,
+    ) -> Self {
+        Self::with_geometry_parameters(
+            operation,
+            offset_distance,
+            approximation_tol_3d,
+            2.0 * PI / 180.0,
+        )
     }
 
     /// Constructs an immutable snapshot of the geometry creator's scalar parameters,
     /// including the angular tolerance that an upstream creator subclass may override.
     /// No creator reference is retained, and geometry creation remains a separate unit.
-    pub fn with_geometry_parameters(operation: OffsetOperation, offset_distance: f64, approximation_tol_3d: f64, tangency_tol_radians: f64) -> Self {
+    pub fn with_geometry_parameters(
+        operation: OffsetOperation,
+        offset_distance: f64,
+        approximation_tol_3d: f64,
+        tangency_tol_radians: f64,
+    ) -> Self {
         Self {
             operation,
             offset_distance,
@@ -316,7 +336,8 @@ impl OffsetExecutive {
     /// `SmApiOffsetBrepFull`, `SmApiShellBrepFull` and `SmBrep::LocalOperation` build.
     pub fn use_creator_tangency_tol(&mut self, kernel: &Kernel) {
         if crate::offset::offset_geometry_creation::four_face_vertex_split(&kernel.fixes) {
-            self.tangency_tol_radians = OffsetGeometryCreation::default_tangency_tol_radians(&kernel.fixes);
+            self.tangency_tol_radians =
+                OffsetGeometryCreation::default_tangency_tol_radians(&kernel.fixes);
         }
     }
 
@@ -376,7 +397,12 @@ impl OffsetExecutive {
     /// take surfaces of their own, the others copies of theirs (not upstream: each face's
     /// surface is extended as far as its neighbours' new surfaces need,
     /// [`super::reach::local_extension_reach`]).
-    pub fn set_local_surfaces(&mut self, faces: &[FaceId], surfaces: Vec<Surface>, moved: &[FaceId]) {
+    pub fn set_local_surfaces(
+        &mut self,
+        faces: &[FaceId],
+        surfaces: Vec<Surface>,
+        moved: &[FaceId],
+    ) {
         self.local_faces = faces.to_vec();
         self.local_surfaces = surfaces;
         self.moved_faces = moved.to_vec();
@@ -409,12 +435,14 @@ impl OffsetExecutive {
             for v in [start, end].into_iter().flatten() {
                 faces.extend(vertex::faces(original, v)?);
             }
-            let keeps_surface = |f: &FaceId| self.local_faces.contains(f) && !self.moved_faces.contains(f);
+            let keeps_surface =
+                |f: &FaceId| self.local_faces.contains(f) && !self.moved_faces.contains(f);
             if faces.is_empty() || !faces.iter().all(keeps_surface) {
                 continue;
             }
             self.kept_edges.insert(e);
-            self.kept_edgeuses.extend(edge::edgeuses(original, e, None, None)?);
+            self.kept_edgeuses
+                .extend(edge::edgeuses(original, e, None, None)?);
         }
         Ok(())
     }
@@ -520,11 +548,23 @@ impl OffsetExecutive {
             let v0 = required(edge::start_vertex(original, end_edge)?)?;
             let v1 = required(edge::end_vertex(original, end_edge)?)?;
             let from_point = original.vertex(from)?.point;
-            let far = if original.vertex(v0)?.point.distance(from_point) > original.vertex(v1)?.point.distance(from_point) { v0 } else { v1 };
+            let far = if original.vertex(v0)?.point.distance(from_point)
+                > original.vertex(v1)?.point.distance(from_point)
+            {
+                v0
+            } else {
+                v1
+            };
             let mut found = None;
-            for side in [required(eu::cw_edgeuse(original, edgeuse)?)?, required(eu::ccw_edgeuse(original, edgeuse)?)?] {
+            for side in [
+                required(eu::cw_edgeuse(original, edgeuse)?)?,
+                required(eu::ccw_edgeuse(original, edgeuse)?)?,
+            ] {
                 let side_edge = edge_of(original, side)?;
-                if side != edgeuse && (edge::start_vertex(original, side_edge)? == Some(far) || edge::end_vertex(original, side_edge)? == Some(far)) {
+                if side != edgeuse
+                    && (edge::start_vertex(original, side_edge)? == Some(far)
+                        || edge::end_vertex(original, side_edge)? == Some(far))
+                {
                     found = Some(side);
                     break;
                 }
@@ -586,7 +626,13 @@ impl OffsetExecutive {
     /// Those of [`super::reach::extension_reach`] and
     /// [`super::reach::local_extension_reach`] (in a local operation, its refusal of a
     /// face beside a move whose reach has no certified bound).
-    pub(super) fn record_extension_reach(&mut self, kernel: &Kernel, original: &mut Brep, face: FaceId, faceuse: FaceuseId) -> Result<()> {
+    pub(super) fn record_extension_reach(
+        &mut self,
+        kernel: &Kernel,
+        original: &mut Brep,
+        face: FaceId,
+        faceuse: FaceuseId,
+    ) -> Result<()> {
         // The meetings must cross the extended surface's boundary, not touch it (a face
         // that stays where it is meets its neighbours' offsets at its edge, a tangent
         // neighbour's offset meets at the edge's image): the margin is the reach and the
@@ -597,8 +643,15 @@ impl OffsetExecutive {
         // reach of the new surfaces' meetings and the largest move beside the face, and
         // at least the body's tolerance.
         let reach = if self.local_faces.is_empty() {
-            super::reach::extension_reach(kernel, original, faceuse, self.offset_distance, &self.shell_faces, self.tangency_tol_radians)?
-                .map_or(0.0, |reach| reach + self.offset_distance.abs())
+            super::reach::extension_reach(
+                kernel,
+                original,
+                faceuse,
+                self.offset_distance,
+                &self.shell_faces,
+                self.tangency_tol_radians,
+            )?
+            .map_or(0.0, |reach| reach + self.offset_distance.abs())
         } else {
             // the moved faces' new surfaces, and the copies the others keep
             let (mut moved, mut kept) = (Vec::new(), Vec::new());
@@ -609,14 +662,21 @@ impl OffsetExecutive {
                     kept.push((*f, surface));
                 }
             }
-            super::reach::local_extension_reach(kernel, original, faceuse, &moved, &kept, self.tangency_tol_radians)?
-                // A new edge must cross each neighbouring surface's boundary, not sit on it:
-                // the mate and the intersection identify points within the body's tolerance,
-                // so a crossing shorter than that is indistinguishable from touching the
-                // boundary, and the extension reaches at least that far. With nothing moved
-                // beside the face (a face given the plane through its own edges), this floor
-                // is the only margin (the offset branch's is the offset's size).
-                .map_or(0.0, |r| (r.reach + r.shift).max(original.tolerance()))
+            super::reach::local_extension_reach(
+                kernel,
+                original,
+                faceuse,
+                &moved,
+                &kept,
+                self.tangency_tol_radians,
+            )?
+            // A new edge must cross each neighbouring surface's boundary, not sit on it:
+            // the mate and the intersection identify points within the body's tolerance,
+            // so a crossing shorter than that is indistinguishable from touching the
+            // boundary, and the extension reaches at least that far. With nothing moved
+            // beside the face (a face given the plane through its own edges), this floor
+            // is the only margin (the offset branch's is the offset's size).
+            .map_or(0.0, |r| (r.reach + r.shift).max(original.tolerance()))
         };
         self.extension_reaches.insert(face, reach);
         let (primary, mate) = crate::topology::face::p2::faceuses(original, face)?;
@@ -634,14 +694,21 @@ impl OffsetExecutive {
 
     /// The margin the surface of original face `face` is extended by: its recorded reach.
     pub(super) fn original_extension_margin(&self, face: FaceId) -> f64 {
-        self.extension_reaches.get(&face).copied().unwrap_or_else(|| self.body_extension_reach())
+        self.extension_reaches
+            .get(&face)
+            .copied()
+            .unwrap_or_else(|| self.body_extension_reach())
     }
 
     /// The margin the surface of offset face `face` is extended by: the reach of the
     /// original face use it was made from.
     pub(super) fn offset_extension_margin(&self, face: FaceId) -> f64 {
-        let reaches: Vec<f64> =
-            self.faceuse_to_faces.firsts(face).iter().filter_map(|faceuse| self.faceuse_extension_reaches.get(faceuse).copied()).collect();
+        let reaches: Vec<f64> = self
+            .faceuse_to_faces
+            .firsts(face)
+            .iter()
+            .filter_map(|faceuse| self.faceuse_extension_reaches.get(faceuse).copied())
+            .collect();
         if reaches.is_empty() {
             self.body_extension_reach()
         } else {
@@ -660,7 +727,13 @@ impl OffsetExecutive {
         notifications: &mut NotifyEnv<'_>,
         curve_ref: &dyn Fn(EdgeId, i64) -> ObjectRef,
     ) -> Result<SynchronizedEdgeuses> {
-        self.synchronize_offset_edgeuses_with_state(kernel, original, other, &mut NotifyState::from_env(notifications), curve_ref)
+        self.synchronize_offset_edgeuses_with_state(
+            kernel,
+            original,
+            other,
+            &mut NotifyState::from_env(notifications),
+            curve_ref,
+        )
     }
 
     /// Synchronizes through the kernel's actual context and caller-owned result stores.
@@ -673,7 +746,13 @@ impl OffsetExecutive {
         notifications: &mut NotificationStores<'_>,
         curve_ref: &dyn Fn(EdgeId, i64) -> ObjectRef,
     ) -> Result<SynchronizedEdgeuses> {
-        self.synchronize_offset_edgeuses_with_state(kernel, original, other, &mut NotifyState::from_kernel_stores(notifications), curve_ref)
+        self.synchronize_offset_edgeuses_with_state(
+            kernel,
+            original,
+            other,
+            &mut NotifyState::from_kernel_stores(notifications),
+            curve_ref,
+        )
     }
 
     fn synchronize_offset_edgeuses_with_state(
@@ -746,7 +825,13 @@ impl OffsetExecutive {
     ///
     /// [`SolidError::InvalidInput`] for a margin that is negative or not finite; those of
     /// the extension.
-    pub fn get_create_extended_surface(&mut self, kernel: &Kernel, base_key: u64, base: &Surface, margin: f64) -> Result<&Surface> {
+    pub fn get_create_extended_surface(
+        &mut self,
+        kernel: &Kernel,
+        base_key: u64,
+        base: &Surface,
+        margin: f64,
+    ) -> Result<&Surface> {
         if !(margin.is_finite() && margin >= 0.0) {
             return Err(SolidError::invalid_input(
                 "offset::offset_executive::p1::get_create_extended_surface",
@@ -761,7 +846,14 @@ impl OffsetExecutive {
                 let extension = if margin == 0.0 {
                     base.clone()
                 } else {
-                    let extend = |asked: f64| base.extended_sides_keeping_parameters(kernel, &BoxSide::ALL, Continuity::Ruled, asked);
+                    let extend = |asked: f64| {
+                        base.extended_sides_keeping_parameters(
+                            kernel,
+                            &BoxSide::ALL,
+                            Continuity::Ruled,
+                            asked,
+                        )
+                    };
                     // An extension meets its distance at the middle of each side; a margin is
                     // needed at every station of it (#2908): where the rows narrow along a side
                     // it is asked again, scaled by the shortest length across (Ruled: the
@@ -816,18 +908,25 @@ impl OffsetExecutive {
     ) -> Result<()> {
         // remove curve and surface portions not used by edges and faces (status
         // ignored upstream)
-        ignore_status(crate::error::passed_on(shrink_geometry(kernel, brep), kernel.fixes.brep_edit_statuses_pass_on)?)?;
+        ignore_status(crate::error::passed_on(
+            shrink_geometry(kernel, brep),
+            kernel.fixes.brep_edit_statuses_pass_on,
+        )?)?;
 
         // for every face
         let mut fix = Vec::new();
         for f in bp1::faces(brep, None)? {
             kernel.check_cancelled(OP)?;
             // skip non SmOffsetSurfaces
-            let Some(SurfaceKind::OffsetSurface(offset)) = brep.face(f)?.surface.as_ref().map(Surface::kind) else {
+            let Some(SurfaceKind::OffsetSurface(offset)) =
+                brep.face(f)?.surface.as_ref().map(Surface::kind)
+            else {
                 continue;
             };
             // get SmOffsetSurface base (use extended surface if there is one)
-            let base = offset.extended_base_surface().unwrap_or_else(|| offset.base_surface());
+            let base = offset
+                .extended_base_surface()
+                .unwrap_or_else(|| offset.base_surface());
             // make sure base surface is an SmBSplineSurface (`SM_CAST_PTR`, which every
             // subclass passes: plane, extrusion, revolution, cone, sphere, torus); its
             // B-spline part with the NURB `GetOrCreateGwNurbPointer` makes when missing
@@ -838,7 +937,12 @@ impl OffsetExecutive {
                 // Not upstream (WR-718, #2350 S1): the offset certified within the
                 // tolerance at every parameter, in the base's parametrisation
                 let base_nurb = nurb.gw_nurb().ok_or_else(|| SolidError::null_pointer(OP))?;
-                let made = crate::offset::construction::sheets::certified_offset(kernel, base_nurb, offset.offset_distance(), approximation_tol_3d)?;
+                let made = crate::offset::construction::sheets::certified_offset(
+                    kernel,
+                    base_nurb,
+                    offset.offset_distance(),
+                    approximation_tol_3d,
+                )?;
                 crate::nurbs::b_spline_surface::p1::BSplineSurface::from_nurb(made.surface, false)
             } else {
                 // use NLIB function to build offset surface approximation
@@ -862,7 +966,14 @@ impl OffsetExecutive {
             state.with_kernel_env(kernel, |kernel, env| {
                 let face_ref = (env.key_of)(EntityRef::Face(f));
                 // SM_NO_GET_BREP is NULL in the pinned reference
-                ignore_status(face3::notify(brep, f, env, None, NotifyOperation::PreEdit, [Some(face_ref), None, None]))?;
+                ignore_status(face3::notify(
+                    brep,
+                    f,
+                    env,
+                    None,
+                    NotifyOperation::PreEdit,
+                    [Some(face_ref), None, None],
+                ))?;
                 let domain = new_surface.natural_uv_domain_with_nurb(kernel)?;
                 crate::topology::face::p2::set_uv_domain(brep, f, &domain)?;
                 // swap the approx surface for the exact offset surface
@@ -876,7 +987,14 @@ impl OffsetExecutive {
                     crate::topology::brep::p2::OldSurface::AddToDeletedList,
                     true,
                 )?;
-                ignore_status(face3::notify(brep, f, env, None, NotifyOperation::PostEdit, [Some(face_ref), None, None]))
+                ignore_status(face3::notify(
+                    brep,
+                    f,
+                    env,
+                    None,
+                    NotifyOperation::PostEdit,
+                    [Some(face_ref), None, None],
+                ))
             })?;
         }
         Ok(())
@@ -894,7 +1012,12 @@ impl OffsetExecutive {
     /// Cache and solver errors propagate before any result-face removal. Ordinary
     /// evaluation statuses are ignored, but an unported evaluator still defers.
     /// Result edges are visited in upstream edge list order (`SmBrep::GetEdges`).
-    pub fn remove_excess_faces(&mut self, kernel: &mut Kernel, original: &mut Brep, result: &mut Brep) -> Result<()> {
+    pub fn remove_excess_faces(
+        &mut self,
+        kernel: &mut Kernel,
+        original: &mut Brep,
+        result: &mut Brep,
+    ) -> Result<()> {
         let Some(delete_faces) = self.excess_faces(kernel, original, result)? else {
             return Ok(());
         };
@@ -937,7 +1060,12 @@ impl OffsetExecutive {
         forget_firsts(&mut self.blend_to_faces, gone)
     }
 
-    fn excess_faces(&self, kernel: &Kernel, original: &mut Brep, result: &mut Brep) -> Result<Option<Vec<FaceId>>> {
+    fn excess_faces(
+        &self,
+        kernel: &Kernel,
+        original: &mut Brep,
+        result: &mut Brep,
+    ) -> Result<Option<Vec<FaceId>>> {
         if !self.merge_results || !self.shell_faces.is_empty() {
             return Ok(None);
         }
@@ -963,7 +1091,14 @@ impl OffsetExecutive {
             let (cache, keys) = required(original_cache.as_ref())?;
             let solutions = solve_original_brep_point(kernel, original, cache, keys, point)?;
             original.set_editing_enabled(true);
-            collect_excess_faces(result, id, solutions.as_slice(), min_distance, &self.shell_faces, &mut delete_faces)?;
+            collect_excess_faces(
+                result,
+                id,
+                solutions.as_slice(),
+                min_distance,
+                &self.shell_faces,
+                &mut delete_faces,
+            )?;
         }
         // All candidates are gathered in first-seen order, without duplicates.
         Ok(Some(delete_faces))
@@ -971,7 +1106,12 @@ impl OffsetExecutive {
 
     /// Builds a closing ruled side wall, or succeeds without work for null/ambiguous mappings.
     /// The new face is named in an arena-only store (`topology::loopuse::notify_ref`).
-    pub fn build_side_wall_of_edgeuse(&mut self, kernel: &mut Kernel, original_brep: &mut Brep, original: Option<EdgeuseId>) -> Result<()> {
+    pub fn build_side_wall_of_edgeuse(
+        &mut self,
+        kernel: &mut Kernel,
+        original_brep: &mut Brep,
+        original: Option<EdgeuseId>,
+    ) -> Result<()> {
         self.build_side_wall_of_edgeuse_with(kernel, original_brep, original, None)
     }
 
@@ -993,8 +1133,16 @@ impl OffsetExecutive {
         let offset_brep = required(self.offset_brep.as_mut())?;
         // cpp:2812: ruled blend (0) between the original edge use and its offset edge use
         // (in the offset B-rep), curves in the same direction (1), no blend options
-        let new_surface =
-            crate::topology::brep::p1::create_edge_edge_blend(kernel, 0, original_brep, Some(original), Some(offset_brep), Some(offset), 1, None)?;
+        let new_surface = crate::topology::brep::p1::create_edge_edge_blend(
+            kernel,
+            0,
+            original_brep,
+            Some(original),
+            Some(offset_brep),
+            Some(offset),
+            1,
+            None,
+        )?;
         // cpp:2819: m_pOffsetBrep->CreateFaceFromSurface(pNewSurface, natural domain)
         let domain = new_surface.natural_uv_domain_with_nurb(kernel)?;
         let new_face = match notifications {
@@ -1003,11 +1151,26 @@ impl OffsetExecutive {
                 let this_face = |face: FaceId| key_of(EntityRef::Face(face));
                 notifications.with_kernel_env(kernel, |kernel, env| {
                     let mut marks = crate::topology::topology_traverser::Marks::default();
-                    let mut fenv = crate::topology::brep::p8::FaceBuildEnv { env, marks: &mut marks, this_face: &this_face };
-                    crate::topology::brep::p8::create_face_from_surface(kernel, offset_brep, Some(new_surface), &domain, &mut fenv)
+                    let mut fenv = crate::topology::brep::p8::FaceBuildEnv {
+                        env,
+                        marks: &mut marks,
+                        this_face: &this_face,
+                    };
+                    crate::topology::brep::p8::create_face_from_surface(
+                        kernel,
+                        offset_brep,
+                        Some(new_surface),
+                        &domain,
+                        &mut fenv,
+                    )
                 })?
             }
-            None => crate::topology::brep::sheet::face_on(kernel, offset_brep, new_surface.clone(), &domain)?,
+            None => crate::topology::brep::sheet::face_on(
+                kernel,
+                offset_brep,
+                new_surface.clone(),
+                &domain,
+            )?,
         };
         self.closing_faces.push(new_face); // [B549]
         Ok(())
@@ -1163,8 +1326,14 @@ impl OffsetExecutive {
         offset_key_of: &dyn Fn(EntityRef) -> ObjectRef,
         offset_curve_ref: &dyn Fn(EdgeId, i64) -> ObjectRef,
     ) -> Result<()> {
-        let Some((edge, synchronized)) =
-            self.prepare_offset_edgeuses(kernel, original, edgeuse, other, &mut notifications.rekey(offset_key_of), offset_curve_ref)?
+        let Some((edge, synchronized)) = self.prepare_offset_edgeuses(
+            kernel,
+            original,
+            edgeuse,
+            other,
+            &mut notifications.rekey(offset_key_of),
+            offset_curve_ref,
+        )?
         else {
             return Ok(());
         };
@@ -1181,7 +1350,16 @@ impl OffsetExecutive {
             if let Some(offset) = offset {
                 let result = self.required_offset_brep()?;
                 let result_edge = edge_of(result, offset)?;
-                notifications.with_env(kernel, |env| notify_edge_and_vertices(original, edge, result, result_edge, env, offset_key_of))?;
+                notifications.with_env(kernel, |env| {
+                    notify_edge_and_vertices(
+                        original,
+                        edge,
+                        result,
+                        result_edge,
+                        env,
+                        offset_key_of,
+                    )
+                })?;
             }
             // SER(m_rGeometryCreation.EdgeuseOffset(..)): the creator edits both
             // B-reps through the caller's stores and the selected context.
@@ -1215,8 +1393,14 @@ impl OffsetExecutive {
             };
             // Build a face in m_pOffsetBrep for the new cap surface; its own
             // `sLoopPoints` is empty.
-            let new_face =
-                self.make_cap_face(kernel, surface, cap.trim_curves, cap.trim_orientations, &[], &mut notifications.rekey(offset_key_of))?;
+            let new_face = self.make_cap_face(
+                kernel,
+                surface,
+                cap.trim_curves,
+                cap.trim_orientations,
+                &[],
+                &mut notifications.rekey(offset_key_of),
+            )?;
             // Not upstream (opt-in `Kernel::fixes.local_operation_step_walls`, fork
             // tangency-labs/smlib 5d428ae): a step wall spans the gap between two edges
             // exactly, as a lamina side wall does, and is kept out of the face extensions
@@ -1230,13 +1414,21 @@ impl OffsetExecutive {
             self.relate_edge_face(edge, new_face);
         }
 
-        self.fill_offset_edgeuse_gaps(kernel, original, edge, &synchronized, &new_faces, &mut notifications.rekey(offset_key_of))
+        self.fill_offset_edgeuse_gaps(
+            kernel,
+            original,
+            edge,
+            &synchronized,
+            &new_faces,
+            &mut notifications.rekey(offset_key_of),
+        )
     }
 
     /// The geometry creator this executive's scalars stand for
     /// (`m_rGeometryCreation`), with its angular tolerance.
     fn geometry_creator(&self) -> OffsetGeometryCreation {
-        OffsetGeometryCreation::new(self.offset_distance, self.approximation_tol_3d).with_tangency_tol_radians(self.tangency_tol_radians)
+        OffsetGeometryCreation::new(self.offset_distance, self.approximation_tol_3d)
+            .with_tangency_tol_radians(self.tangency_tol_radians)
     }
 
     /// Shared prefix; synchronization mutates/notifies the result exactly once.
@@ -1259,7 +1451,13 @@ impl OffsetExecutive {
         {
             return Ok(None);
         }
-        let synchronized = self.synchronize_offset_edgeuses_with_state(kernel, Some(edgeuse), Some(other), notifications, curve_ref)?;
+        let synchronized = self.synchronize_offset_edgeuses_with_state(
+            kernel,
+            Some(edgeuse),
+            Some(other),
+            notifications,
+            curve_ref,
+        )?;
         Ok(Some((edge, synchronized)))
     }
 
@@ -1275,8 +1473,20 @@ impl OffsetExecutive {
         new_faces: &[FaceId],
         notifications: &mut NotifyState<'_>,
     ) -> Result<()> {
-        let first = self.fill_gap_edgeuses_with_state(kernel, edge, &synchronized.gaps, new_faces, notifications);
-        let second = self.fill_gap_edgeuses_with_state(kernel, edge, &synchronized.other_gaps, new_faces, notifications);
+        let first = self.fill_gap_edgeuses_with_state(
+            kernel,
+            edge,
+            &synchronized.gaps,
+            new_faces,
+            notifications,
+        );
+        let second = self.fill_gap_edgeuses_with_state(
+            kernel,
+            edge,
+            &synchronized.other_gaps,
+            new_faces,
+            notifications,
+        );
         let mut problems = false;
         for status in [first, second] {
             match status {
@@ -1337,7 +1547,13 @@ impl OffsetExecutive {
         candidate_faces: &[FaceId],
         notifications: &mut NotifyEnv<'_>,
     ) -> Result<()> {
-        self.fill_gap_edgeuses_with_state(kernel, edge, gaps, candidate_faces, &mut NotifyState::from_env(notifications))
+        self.fill_gap_edgeuses_with_state(
+            kernel,
+            edge,
+            gaps,
+            candidate_faces,
+            &mut NotifyState::from_env(notifications),
+        )
     }
 
     fn fill_gap_edgeuses_with_state(
@@ -1362,11 +1578,16 @@ impl OffsetExecutive {
         for &gap in gaps {
             let brep = required(self.offset_brep.as_mut())?;
             // NormalizedEvaluate(0.5, FALSE, sMidPoint): 3d
-            let mid_point = eu3::normalized_evaluate(kernel, brep, gap, 0.5, false, false, true)?.point;
+            let mid_point =
+                eu3::normalized_evaluate(kernel, brep, gap, 0.5, false, false, true)?.point;
 
             // Look at each end of the Gap EU
             for jj in 0..2 {
-                let end_use = if jj == 1 { required(eu::mate(brep, gap)?)? } else { gap };
+                let end_use = if jj == 1 {
+                    required(eu::mate(brep, gap)?)?
+                } else {
+                    gap
+                };
                 let v = start_vertex(brep, end_use)?;
                 let v_pnt = brep.vertex(v)?.point;
                 let v_tol = vertex::tolerance(brep, v)?;
@@ -1413,19 +1634,35 @@ impl OffsetExecutive {
             }
 
             // We should now have enough information to make a blend.
-            let blend_surfaces = match bp1::create_corner_blend(kernel, brep, &edgeuses, None, self.approximation_tol_3d, self.tangency_tol_radians) {
+            let blend_surfaces = match bp1::create_corner_blend(
+                kernel,
+                brep,
+                &edgeuses,
+                None,
+                self.approximation_tol_3d,
+                self.tangency_tol_radians,
+            ) {
                 Ok(surfaces) => surfaces,
                 Err(error) if error.is_unported_or_cancelled() => return Err(error),
                 Err(_) => return Err(SolidError::sm_err(OP)),
             };
 
             for surface in blend_surfaces {
-                let new_face = self.make_cap_face(kernel, Surface::from(surface), Vec::new(), Vec::new(), &[], notifications)?;
+                let new_face = self.make_cap_face(
+                    kernel,
+                    Surface::from(surface),
+                    Vec::new(),
+                    Vec::new(),
+                    &[],
+                    notifications,
+                )?;
                 self.relate_edge_face(edge, new_face);
                 // SER(m_vBlendToFaces.RelateToMany(pNewFace, sBlendedFaces)): pairs
                 // before a null face stay related.
                 for &face in &blended_faces {
-                    let face = face.ok_or_else(|| SolidError::invalid_input(OP, "RelatePair: null blended face"))?;
+                    let face = face.ok_or_else(|| {
+                        SolidError::invalid_input(OP, "RelatePair: null blended face")
+                    })?;
                     self.blend_to_faces.relate_pair(new_face, face)?;
                 }
             }
@@ -1435,7 +1672,12 @@ impl OffsetExecutive {
 
     /// Builds a vertex cap from its circular/short-line offset boundary edges
     /// (`BuildOffsetOfVertex`), using the original vertex's geometry and tolerance.
-    pub fn build_offset_of_vertex(&mut self, k: &Kernel, original: &Brep, vertex: Option<VertexId>) -> Result<VertexOffset> {
+    pub fn build_offset_of_vertex(
+        &mut self,
+        k: &Kernel,
+        original: &Brep,
+        vertex: Option<VertexId>,
+    ) -> Result<VertexOffset> {
         let vertex = required(vertex)?;
         let point = original.vertex(vertex)?.point;
         let result = self.required_offset_brep()?;
@@ -1454,7 +1696,10 @@ impl OffsetExecutive {
                 let mut faces = self.faceuse_to_faces.seconds(faceuse);
                 if faces.is_empty() {
                     // GetSeconds accepts a null key and returns an empty list upstream.
-                    faces = original.faceuse(faceuse)?.mate.map_or_else(Vec::new, |mate| self.faceuse_to_faces.seconds(mate));
+                    faces = original
+                        .faceuse(faceuse)?
+                        .mate
+                        .map_or_else(Vec::new, |mate| self.faceuse_to_faces.seconds(mate));
                 }
                 for face in faces {
                     // Upstream reuses sEdges; on this strut branch it returns below.
@@ -1462,7 +1707,9 @@ impl OffsetExecutive {
                     for &edge in &edges {
                         let curve = bspline_edge_curve(result, edge)?;
                         if let Some((frame, arc_radius, _, _)) = curve.is_arc(k, 10, tol)? {
-                            if arc_radius < self.offset_distance && frame.origin().distance(point) < self.offset_distance + tol {
+                            if arc_radius < self.offset_distance
+                                && frame.origin().distance(point) < self.offset_distance + tol
+                            {
                                 edges_to_blend.push(edge);
                             }
                         }
@@ -1492,7 +1739,11 @@ impl OffsetExecutive {
                     }
                 } else if let Some((line_point, line_vector)) = curve.is_line(k, 10, tol)? {
                     if (line_vector.length() - radius).abs() < tol {
-                        let (distance, _) = crate::geom::geom_utility::p1::segment_point_distance(line_point, line_point + line_vector, point);
+                        let (distance, _) = crate::geom::geom_utility::p1::segment_point_distance(
+                            line_point,
+                            line_point + line_vector,
+                            point,
+                        );
                         if distance < tol {
                             edges_to_blend.push(edge);
                         }
@@ -1504,11 +1755,24 @@ impl OffsetExecutive {
         self.vertex_offset_geometry(k, original, vertex, &edges_to_blend)
     }
 
-    fn vertex_offset_geometry(&mut self, kernel: &Kernel, original: &Brep, vertex: VertexId, bounding_edges: &[EdgeId]) -> Result<VertexOffset> {
+    fn vertex_offset_geometry(
+        &mut self,
+        kernel: &Kernel,
+        original: &Brep,
+        vertex: VertexId,
+        bounding_edges: &[EdgeId],
+    ) -> Result<VertexOffset> {
         // VertexOffset uses only these creator parameters, not the angular or
         // analytic-conversion settings used by the edge/face creator methods.
         let creator = OffsetGeometryCreation::new(self.offset_distance, self.approximation_tol_3d);
-        super::vertex::build(kernel, &creator, original, vertex, required(self.offset_brep.as_mut())?, bounding_edges)
+        super::vertex::build(
+            kernel,
+            &creator,
+            original,
+            vertex,
+            required(self.offset_brep.as_mut())?,
+            bounding_edges,
+        )
     }
 
     /// Builds a cap face for a new edge or vertex cap surface in the offset B-rep:
@@ -1532,8 +1796,18 @@ impl OffsetExecutive {
         if curves.is_empty() {
             return notifications.with_kernel_env(kernel, |kernel, env| {
                 let mut marks = crate::topology::topology_traverser::Marks::default();
-                let mut fenv = crate::topology::brep::p8::FaceBuildEnv { env, marks: &mut marks, this_face: &this_face };
-                crate::topology::brep::p8::create_face_from_surface(kernel, brep, Some(surface), &domain, &mut fenv)
+                let mut fenv = crate::topology::brep::p8::FaceBuildEnv {
+                    env,
+                    marks: &mut marks,
+                    this_face: &this_face,
+                };
+                crate::topology::brep::p8::create_face_from_surface(
+                    kernel,
+                    brep,
+                    Some(surface),
+                    &domain,
+                    &mut fenv,
+                )
             });
         }
         let region = brep.infinite_region();
@@ -1544,8 +1818,18 @@ impl OffsetExecutive {
             orientations,
             loop_points: loop_points.to_vec(),
         };
-        let made =
-            bp7::make_face_with_curves_with_state(kernel, brep, region, input, surface, &domain, OrientType::Same, None, &this_face, notifications)?;
+        let made = bp7::make_face_with_curves_with_state(
+            kernel,
+            brep,
+            region,
+            input,
+            surface,
+            &domain,
+            OrientType::Same,
+            None,
+            &this_face,
+            notifications,
+        )?;
         required(made.face)
     }
 }
@@ -1563,7 +1847,12 @@ impl OffsetExecutive {
     ///
     /// Those of the stitch and of the merge; [`SolidError::InvalidInput`] for a merge
     /// without `notifications` or without their merge identities.
-    pub fn piecewise_merge(&mut self, kernel: &mut Kernel, original: &mut Brep, notifications: Option<&mut OffsetNotifications<'_>>) -> Result<Brep> {
+    pub fn piecewise_merge(
+        &mut self,
+        kernel: &mut Kernel,
+        original: &mut Brep,
+        notifications: Option<&mut OffsetNotifications<'_>>,
+    ) -> Result<Brep> {
         if !self.merge_results {
             self.clear_relations();
             let mut result = required(self.offset_brep.take())?;
@@ -1572,7 +1861,10 @@ impl OffsetExecutive {
             // objects' own do) through the caller's stores under the result identities;
             // without them, on call-local records.
             let create_offset_solid = self.create_offset_solid;
-            let run = |kernel: &mut Kernel, result: &mut Brep, edits: Option<&mut dyn StitchEditContext>| -> Result<()> {
+            let run = |kernel: &mut Kernel,
+                       result: &mut Brep,
+                       edits: Option<&mut dyn StitchEditContext>|
+             -> Result<()> {
                 if create_offset_solid {
                     // Tol: StitchIntoShell() adds in the tols of the topology objects,
                     // so the Brep's tolerance should be plenty.
@@ -1594,8 +1886,16 @@ impl OffsetExecutive {
                     let curve_ref = n.result_curve_ref;
                     let (records, attributes) = (&mut *n.records, &mut *n.attributes);
                     Context::with_notification_context(kernel, |kernel, context| {
-                        let mut env = NotifyEnv { records, attributes, context: Some(context), key_of };
-                        let mut edits = BorrowedStitchEdits { env: &mut env, curve_identity: CurveIdentity::Legacy(curve_ref) };
+                        let mut env = NotifyEnv {
+                            records,
+                            attributes,
+                            context: Some(context),
+                            key_of,
+                        };
+                        let mut edits = BorrowedStitchEdits {
+                            env: &mut env,
+                            curve_identity: CurveIdentity::Legacy(curve_ref),
+                        };
                         run(kernel, &mut result, Some(&mut edits))
                     })??;
                 }
@@ -1605,7 +1905,13 @@ impl OffsetExecutive {
             if bp1::regions(&result, None)?.len() > 1 {
                 let old = result.editing_enabled();
                 result.set_editing_enabled(false);
-                let r = stitch::find_and_set_infinite_region(kernel, &mut result, None, SetRegionVoidType::InfiniteRegionSwap, None);
+                let r = stitch::find_and_set_infinite_region(
+                    kernel,
+                    &mut result,
+                    None,
+                    SetRegionVoidType::InfiniteRegionSwap,
+                    None,
+                );
                 result.set_editing_enabled(old);
                 r?;
             }
@@ -1643,20 +1949,41 @@ impl OffsetExecutive {
                         // `Kernel::fixes.offset_extended_edges_mated`: see
                         // `relates_mated_offsets`.
                         let flag = kernel.fixes.offset_extended_edges_mated;
-                        let unmated = flag && edge::edgeuses(original, edge_id, None, None)?.iter().any(|eu| self.unmated_edgeuses.contains(eu));
+                        let unmated = flag
+                            && edge::edgeuses(original, edge_id, None, None)?
+                                .iter()
+                                .any(|eu| self.unmated_edgeuses.contains(eu));
                         // (not upstream: a kept edge's offsets keep their own curves)
                         let kept = self.kept_edges.contains(&edge_id);
                         if kept
-                            || relates_mated_offsets(flag, self.extend_convex_edges(), unmated, || {
-                                eu2::is_tangent_sector(kernel, original, primary, self.tangency_tol_degrees(), false, true)
-                            })?
+                            || relates_mated_offsets(
+                                flag,
+                                self.extend_convex_edges(),
+                                unmated,
+                                || {
+                                    eu2::is_tangent_sector(
+                                        kernel,
+                                        original,
+                                        primary,
+                                        self.tangency_tol_degrees(),
+                                        false,
+                                        true,
+                                    )
+                                },
+                            )?
                         {
                             for edgeuse in edge::edgeuses(original, edge_id, None, None)? {
                                 if eu::faceuse(original, edgeuse)? == Some(faceuse) {
                                     let radial = required(eu::radial(original, edgeuse)?)?;
                                     let radial_faceuse = required(eu::faceuse(original, radial)?)?;
-                                    for radial_face in self.faceuse_to_faces.seconds(radial_faceuse) {
-                                        relate_surface_pair(result, &mut no_ssi, offset_face, radial_face)?;
+                                    for radial_face in self.faceuse_to_faces.seconds(radial_faceuse)
+                                    {
+                                        relate_surface_pair(
+                                            result,
+                                            &mut no_ssi,
+                                            offset_face,
+                                            radial_face,
+                                        )?;
                                     }
                                 }
                             }
@@ -1674,9 +2001,17 @@ impl OffsetExecutive {
         // Shrink the geometry - this helps some for self intersections
         shrink_geometry(kernel, required(self.offset_brep.as_mut())?)?;
         // Now Get things ready for piecewise merge (cpp:2453–2474)
-        let notifications = notifications.ok_or_else(|| SolidError::invalid_input(OP, "a merging PiecewiseMerge needs notification stores"))?;
+        let notifications = notifications.ok_or_else(|| {
+            SolidError::invalid_input(OP, "a merging PiecewiseMerge needs notification stores")
+        })?;
         let offset = required(self.offset_brep.take())?;
-        let (result, offset) = super::merge::merge_offset(kernel, offset, original.tolerance(), &no_ssi, notifications);
+        let (result, offset) = super::merge::merge_offset(
+            kernel,
+            offset,
+            original.tolerance(),
+            &no_ssi,
+            notifications,
+        );
         self.offset_brep = offset;
         result
     }
@@ -1752,7 +2087,10 @@ impl OffsetExecutive {
         // inset's SM_OT_OPPOSITE loops made that face inside out and the clip empty.
         let right_side_out = kernel.fixes.offset_clip_right_side_out;
         let loop_orientation = if right_side_out {
-            let fits = original.face(face_id)?.uv_domain.is_contained_by(&surface.natural_uv_domain_with_nurb(kernel)?, EFF_ZERO)
+            let fits = original
+                .face(face_id)?
+                .uv_domain
+                .is_contained_by(&surface.natural_uv_domain_with_nurb(kernel)?, EFF_ZERO)
                 || self.operation == OffsetOperation::LocalOperation;
             if fits {
                 orientation
@@ -1763,10 +2101,19 @@ impl OffsetExecutive {
             orientation
         };
         // The translated-3D-curve plane case (cpp:3560–3600) is `#if 0` upstream.
-        let mut curves = face::create_curves_from_face(kernel, original, face_id, loop_orientation, false, true)?;
+        let mut curves = face::create_curves_from_face(
+            kernel,
+            original,
+            face_id,
+            loop_orientation,
+            false,
+            true,
+        )?;
         let offset_domain = surface.natural_uv_domain_with_nurb(kernel)?;
         let face_domain = original.face(face_id)?.uv_domain;
-        if face_domain.is_contained_by(&offset_domain, EFF_ZERO) || self.operation == OffsetOperation::LocalOperation {
+        if face_domain.is_contained_by(&offset_domain, EFF_ZERO)
+            || self.operation == OffsetOperation::LocalOperation
+        {
             let surface = required(offset_surface.take())?;
             let new_faces = self.build_contained_offset_faces(
                 kernel,
@@ -1783,7 +2130,14 @@ impl OffsetExecutive {
             )?;
             for new_face in new_faces {
                 self.relate_faceuse(original_faceuse, new_face);
-                self.map_edgeuses(kernel, original, original_faceuse, new_face, notifications, offset_key_of)?;
+                self.map_edgeuses(
+                    kernel,
+                    original,
+                    original_faceuse,
+                    new_face,
+                    notifications,
+                    offset_key_of,
+                )?;
             }
             return Ok(());
         }
@@ -1802,7 +2156,14 @@ impl OffsetExecutive {
         )?;
         for new_face in new_faces {
             self.relate_faceuse(original_faceuse, new_face);
-            self.map_edgeuses(kernel, original, original_faceuse, new_face, notifications, offset_key_of)?;
+            self.map_edgeuses(
+                kernel,
+                original,
+                original_faceuse,
+                new_face,
+                notifications,
+                offset_key_of,
+            )?;
         }
         Ok(())
     }
@@ -1839,128 +2200,174 @@ impl OffsetExecutive {
         // kernel context, whose callbacks a kernel-context caller has lent to
         // `notifications.context` (upstream: the one context).
         let lent = notifications.context.as_deref_mut();
-        let result = Context::with_lease_returned(kernel, lent, |kernel| -> Result<Option<Brep>> {
-            let mut planar_brep = new_brep(kernel, USE_DEFAULT, USE_DEFAULT)?;
-            planar_brep.set_editing_enabled(true);
-            planar_brep.set_tolerance(1.0e-6);
+        let result =
+            Context::with_lease_returned(kernel, lent, |kernel| -> Result<Option<Brep>> {
+                let mut planar_brep = new_brep(kernel, USE_DEFAULT, USE_DEFAULT)?;
+                planar_brep.set_editing_enabled(true);
+                planar_brep.set_tolerance(1.0e-6);
 
-            // get bounding box containing all pFU->Face->UVTrimCurves
-            let mut total_bbox = Extent3d::new();
-            if let Some(uv_curves) = curves.uv_curves.as_mut() {
-                for curve in uv_curves {
-                    let bbox = uv_curve_bounding_box(kernel, curve)?;
-                    total_bbox = total_bbox.union(&bbox);
+                // get bounding box containing all pFU->Face->UVTrimCurves
+                let mut total_bbox = Extent3d::new();
+                if let Some(uv_curves) = curves.uv_curves.as_mut() {
+                    for curve in uv_curves {
+                        let bbox = uv_curve_bounding_box(kernel, curve)?;
+                        total_bbox = total_bbox.union(&bbox);
+                    }
                 }
-            }
 
-            // create a 3d line between every offsetSurface domain corner point
-            let min = offset_domain.min();
-            let max = offset_domain.max();
-            let mut box_curves = Vec::new();
-            for (start, end, ivl) in [
-                (min, offset_domain.evaluate(1.0, 0.0), Extent1d::from_raw(min.x, max.x)),
-                (offset_domain.evaluate(0.0, 1.0), max, Extent1d::from_raw(min.x, max.x)),
-                (min, offset_domain.evaluate(0.0, 1.0), Extent1d::from_raw(min.y, max.y)),
-                (offset_domain.evaluate(1.0, 0.0), max, Extent1d::from_raw(min.y, max.y)),
-            ] {
-                let mut line = crate::nurbs::b_spline_curve::BSplineCurve::create_line_segment(
-                    3,
-                    Vec3::new(start.x, start.y, 0.0),
-                    Vec3::new(end.x, end.y, 0.0),
-                )?;
-                ignore_status(crate::error::passed_on(line.edit_parameterization(&ivl), kernel.fixes.brep_edit_statuses_pass_on)?)?;
-                box_curves.push(Curve::from(line));
-            }
+                // create a 3d line between every offsetSurface domain corner point
+                let min = offset_domain.min();
+                let max = offset_domain.max();
+                let mut box_curves = Vec::new();
+                for (start, end, ivl) in [
+                    (
+                        min,
+                        offset_domain.evaluate(1.0, 0.0),
+                        Extent1d::from_raw(min.x, max.x),
+                    ),
+                    (
+                        offset_domain.evaluate(0.0, 1.0),
+                        max,
+                        Extent1d::from_raw(min.x, max.x),
+                    ),
+                    (
+                        min,
+                        offset_domain.evaluate(0.0, 1.0),
+                        Extent1d::from_raw(min.y, max.y),
+                    ),
+                    (
+                        offset_domain.evaluate(1.0, 0.0),
+                        max,
+                        Extent1d::from_raw(min.y, max.y),
+                    ),
+                ] {
+                    let mut line = crate::nurbs::b_spline_curve::BSplineCurve::create_line_segment(
+                        3,
+                        Vec3::new(start.x, start.y, 0.0),
+                        Vec3::new(end.x, end.y, 0.0),
+                    )?;
+                    ignore_status(crate::error::passed_on(
+                        line.edit_parameterization(&ivl),
+                        kernel.fixes.brep_edit_statuses_pass_on,
+                    )?)?;
+                    box_curves.push(Curve::from(line));
+                }
 
-            // make a new Brep containing 1 planar face bounded by the 3d Curves just made
-            let mut domain_brep = new_brep(kernel, USE_DEFAULT, USE_DEFAULT)?;
-            domain_brep.set_tolerance(planar_brep.tolerance());
-            domain_brep.set_editing_enabled(true);
-            {
-                let mut state = ArenaNotifyState::new(&domain_brep);
-                let mut env = state.env(None);
-                let mut marks = Marks::default();
-                let mut fenv = FaceBuildEnv { env: &mut env, marks: &mut marks, this_face: &arena_face };
-                let region = domain_brep.infinite_region();
-                let tolerance = domain_brep.tolerance();
-                create_planar_face_with_3d_curves(kernel, &mut domain_brep, region, &box_curves, tolerance, &mut fenv)?;
-            }
+                // make a new Brep containing 1 planar face bounded by the 3d Curves just made
+                let mut domain_brep = new_brep(kernel, USE_DEFAULT, USE_DEFAULT)?;
+                domain_brep.set_tolerance(planar_brep.tolerance());
+                domain_brep.set_editing_enabled(true);
+                {
+                    let mut state = ArenaNotifyState::new(&domain_brep);
+                    let mut env = state.env(None);
+                    let mut marks = Marks::default();
+                    let mut fenv = FaceBuildEnv {
+                        env: &mut env,
+                        marks: &mut marks,
+                        this_face: &arena_face,
+                    };
+                    let region = domain_brep.infinite_region();
+                    let tolerance = domain_brep.tolerance();
+                    create_planar_face_with_3d_curves(
+                        kernel,
+                        &mut domain_brep,
+                        region,
+                        &box_curves,
+                        tolerance,
+                        &mut fenv,
+                    )?;
+                }
 
-            // copy the plane just made and get its natural domain
-            let mut copy_plane = {
-                // GetSurfaces: the surfaces their faces own, under the faces' identities.
-                let owners = bp1::surface_owners(&domain_brep, None, &arena_face)?;
-                let first_face = required(owners.first().copied())?;
-                let first = required(domain_brep.face(first_face)?.surface.as_ref())?;
-                if !matches!(first.kind(), SurfaceKind::Plane(_)) {
-                    // SM_CAST_PTR yields NULL, dereferenced next upstream.
+                // copy the plane just made and get its natural domain
+                let mut copy_plane = {
+                    // GetSurfaces: the surfaces their faces own, under the faces' identities.
+                    let owners = bp1::surface_owners(&domain_brep, None, &arena_face)?;
+                    let first_face = required(owners.first().copied())?;
+                    let first = required(domain_brep.face(first_face)?.surface.as_ref())?;
+                    if !matches!(first.kind(), SurfaceKind::Plane(_)) {
+                        // SM_CAST_PTR yields NULL, dereferenced next upstream.
+                        return Err(SolidError::null_pointer(OP));
+                    }
+                    first.copy(kernel)?
+                };
+                let mut copy_domain = copy_plane.natural_uv_domain_with_nurb(kernel)?;
+                let SurfaceKind::Plane(plane) = copy_plane.kind_mut() else {
                     return Err(SolidError::null_pointer(OP));
+                };
+
+                // increase the copy domain to include the projection of every UV trim curve
+                // bounding box corner onto this plane.
+                for corner in [
+                    total_bbox.min(),
+                    total_bbox.max(),
+                    total_bbox.evaluate(1.0, 0.0, 0.0),
+                    total_bbox.evaluate(0.0, 1.0, 0.0),
+                ] {
+                    copy_domain.add_point(plane.project_point_to_uv_domain(corner));
                 }
-                first.copy(kernel)?
-            };
-            let mut copy_domain = copy_plane.natural_uv_domain_with_nurb(kernel)?;
-            let SurfaceKind::Plane(plane) = copy_plane.kind_mut() else {
-                return Err(SolidError::null_pointer(OP));
-            };
+                ignore_status(crate::error::passed_on(
+                    plane.adjust_step_uv_domain(&copy_domain),
+                    kernel.fixes.brep_edit_statuses_pass_on,
+                )?)?;
+                let copy_plane_domain = copy_plane.natural_uv_domain_with_nurb(kernel)?;
 
-            // increase the copy domain to include the projection of every UV trim curve
-            // bounding box corner onto this plane.
-            for corner in [total_bbox.min(), total_bbox.max(), total_bbox.evaluate(1.0, 0.0, 0.0), total_bbox.evaluate(0.0, 1.0, 0.0)] {
-                copy_domain.add_point(plane.project_point_to_uv_domain(corner));
-            }
-            ignore_status(crate::error::passed_on(plane.adjust_step_uv_domain(&copy_domain), kernel.fixes.brep_edit_statuses_pass_on)?)?;
-            let copy_plane_domain = copy_plane.natural_uv_domain_with_nurb(kernel)?;
+                // make a planar face using the offset UV trim curves (as 3D curves)
+                let mut loops = Vec::new();
+                for &count in &curves.curve_loops {
+                    loops.push(
+                        usize::try_from(count).map_err(|_| {
+                            SolidError::invalid_input(OP, "loop count exceeds usize")
+                        })?,
+                    );
+                }
+                let input = FaceCurvesInput {
+                    loops,
+                    curves_3d: curves
+                        .uv_curves
+                        .take()
+                        .map(|list| list.into_iter().map(Some).collect()),
+                    uv_curves: None,
+                    orientations: std::mem::take(&mut curves.curve_orients),
+                    loop_points: std::mem::take(&mut curves.loop_points),
+                };
+                {
+                    let mut state = ArenaNotifyState::new(&planar_brep);
+                    let mut env = state.env(None);
+                    let region = planar_brep.infinite_region();
+                    bp7::make_face_with_curves(
+                        kernel,
+                        &mut planar_brep,
+                        region,
+                        input,
+                        copy_plane,
+                        &copy_plane_domain,
+                        OrientType::Same,
+                        None,
+                        &arena_face,
+                        &mut env,
+                    )?;
+                }
 
-            // make a planar face using the offset UV trim curves (as 3D curves)
-            let mut loops = Vec::new();
-            for &count in &curves.curve_loops {
-                loops.push(usize::try_from(count).map_err(|_| SolidError::invalid_input(OP, "loop count exceeds usize"))?);
-            }
-            let input = FaceCurvesInput {
-                loops,
-                curves_3d: curves.uv_curves.take().map(|list| list.into_iter().map(Some).collect()),
-                uv_curves: None,
-                orientations: std::mem::take(&mut curves.curve_orients),
-                loop_points: std::mem::take(&mut curves.loop_points),
-            };
-            {
-                let mut state = ArenaNotifyState::new(&planar_brep);
-                let mut env = state.env(None);
-                let region = planar_brep.infinite_region();
-                bp7::make_face_with_curves(
-                    kernel,
-                    &mut planar_brep,
-                    region,
-                    input,
-                    copy_plane,
-                    &copy_plane_domain,
-                    OrientType::Same,
-                    None,
-                    &arena_face,
-                    &mut env,
-                )?;
-            }
-
-            // Intersect in 2d the domain B-rep with the planar B-rep.
-            let mut result = None;
-            {
-                let mut primitive = PrimitiveCreation::new(None, 0, false);
-                let mut domain_marks = Marks::default();
-                let mut planar_marks = Marks::default();
-                let mut state = ArenaNotifyState::new(&domain_brep);
-                state.seed(&planar_brep);
-                primitive.boolean_2d(
-                    kernel,
-                    &mut domain_brep,
-                    &mut planar_brep,
-                    Boolean2d::Intersection,
-                    &mut result,
-                    (&mut domain_marks, &mut planar_marks),
-                    &mut state.env(None),
-                )?;
-            }
-            Ok(result)
-        })?;
+                // Intersect in 2d the domain B-rep with the planar B-rep.
+                let mut result = None;
+                {
+                    let mut primitive = PrimitiveCreation::new(None, 0, false);
+                    let mut domain_marks = Marks::default();
+                    let mut planar_marks = Marks::default();
+                    let mut state = ArenaNotifyState::new(&domain_brep);
+                    state.seed(&planar_brep);
+                    primitive.boolean_2d(
+                        kernel,
+                        &mut domain_brep,
+                        &mut planar_brep,
+                        Boolean2d::Intersection,
+                        &mut result,
+                        (&mut domain_marks, &mut planar_marks),
+                        &mut state.env(None),
+                    )?;
+                }
+                Ok(result)
+            })?;
         // Upstream dereferences the result next, even when Boolean2D left it null.
         let mut result = required(result)?;
 
@@ -1973,16 +2380,33 @@ impl OffsetExecutive {
         for (index, &result_face) in result_faces.iter().enumerate() {
             // (WR-342 opt-in: the loops in the sense of the faceuse's orientation, which
             // the offset face is made with)
-            let result_orientation = if kernel.fixes.offset_clip_right_side_out { orientation } else { OrientType::Same };
-            let made = face::create_curves_from_face(kernel, &mut result, result_face, result_orientation, true, false)?;
+            let result_orientation = if kernel.fixes.offset_clip_right_side_out {
+                orientation
+            } else {
+                OrientType::Same
+            };
+            let made = face::create_curves_from_face(
+                kernel,
+                &mut result,
+                result_face,
+                result_orientation,
+                true,
+                false,
+            )?;
             let mut uv_curves = made.curves_3d.unwrap_or_default();
             // Convert face 3dCurves into 2D curves (all their Z components are zero).
             for curve in &mut uv_curves {
-                ignore_status(crate::error::passed_on(curve.convert_to_2d(kernel), kernel.fixes.brep_edit_statuses_pass_on)?)?;
+                ignore_status(crate::error::passed_on(
+                    curve.convert_to_2d(kernel),
+                    kernel.fixes.brep_edit_statuses_pass_on,
+                )?)?;
             }
             let mut loops = Vec::new();
             for &count in &made.curve_loops {
-                loops.push(usize::try_from(count).map_err(|_| SolidError::invalid_input(OP, "loop count exceeds usize"))?);
+                loops.push(
+                    usize::try_from(count)
+                        .map_err(|_| SolidError::invalid_input(OP, "loop count exceeds usize"))?,
+                );
             }
             let input = FaceCurvesInput {
                 loops,
@@ -1993,7 +2417,11 @@ impl OffsetExecutive {
             };
             // Upstream every face shares the one offset surface; here each face but
             // the first owns an exact copy of it.
-            let face_surface = if index == 0 { surface.clone() } else { surface.copy(kernel)? };
+            let face_surface = if index == 0 {
+                surface.clone()
+            } else {
+                surface.copy(kernel)?
+            };
             let this_face = |face| offset_key_of(EntityRef::Face(face));
             let brep = required(self.offset_brep.as_mut())?;
             let region = brep.infinite_region();
@@ -2018,7 +2446,11 @@ impl OffsetExecutive {
                 notifications,
                 None,
                 NotifyOperation::Copy,
-                [Some(offset_key_of(EntityRef::Face(offset_face))), None, None],
+                [
+                    Some(offset_key_of(EntityRef::Face(offset_face))),
+                    None,
+                    None,
+                ],
             ))?;
         }
         Ok(new_faces)
@@ -2044,7 +2476,10 @@ impl OffsetExecutive {
     ) -> Result<Vec<FaceId>> {
         let mut loops = Vec::new();
         for &count in &curves.curve_loops {
-            loops.push(usize::try_from(count).map_err(|_| SolidError::invalid_input(OP, "loop count exceeds usize"))?);
+            loops.push(
+                usize::try_from(count)
+                    .map_err(|_| SolidError::invalid_input(OP, "loop count exceeds usize"))?,
+            );
         }
         // Not upstream: a moved face of a local operation keeps its loops' topology, one
         // edge per original edge use, each mapped to it and rebuilt where the new surfaces
@@ -2054,7 +2489,9 @@ impl OffsetExecutive {
         // The constructor is told so: the gap's line closes the UV loop and stands for the
         // vertex, made no edge, and its neighbours meet at one vertex there, as the
         // original's edge uses do.
-        let vertex_slots = if self.operation == OffsetOperation::LocalOperation && self.moved_faces.contains(&face_id) {
+        let vertex_slots = if self.operation == OffsetOperation::LocalOperation
+            && self.moved_faces.contains(&face_id)
+        {
             curves.filled_gaps.clone()
         } else {
             Vec::new()
@@ -2106,7 +2543,9 @@ impl OffsetExecutive {
             // Upstream dereferences each UV curve unchecked.
             let mut merged = Vec::new();
             for (index, curve_3d) in self_intersections.curves_3d.iter().enumerate() {
-                let uv_curve = |list: &[Option<Curve>]| -> Result<Curve> { required(list.get(index).and_then(Option::as_ref)).cloned() };
+                let uv_curve = |list: &[Option<Curve>]| -> Result<Curve> {
+                    required(list.get(index).and_then(Option::as_ref)).cloned()
+                };
                 merged.push(SelfIntersectionCurve {
                     curve_3d: curve_3d.clone(),
                     uv_curve_1: uv_curve(&self_intersections.uv_curves1)?,
@@ -2143,7 +2582,9 @@ impl OffsetExecutive {
                     continue;
                 }
                 let edgeuse = required(edge::same_oriented_edgeuse(brep, edge)?)?;
-                let point = eu3::normalized_evaluate(kernel, brep, edgeuse, 0.4567, false, false, true)?.point;
+                let point =
+                    eu3::normalized_evaluate(kernel, brep, edgeuse, 0.4567, false, false, true)?
+                        .point;
                 let offset_distance = self.offset_distance;
                 let test_distance = offset_distance * 1.1;
                 let original_face = original.face(face_id)?;
@@ -2220,7 +2661,14 @@ impl OffsetExecutive {
         offset_key_of: &dyn Fn(EntityRef) -> ObjectRef,
     ) -> Result<()> {
         let mut state = NotifyState::from_env(notifications);
-        self.map_edgeuses_with_state(MapKernel::Read(kernel), original, original_faceuse, offset_face, &mut state, offset_key_of)
+        self.map_edgeuses_with_state(
+            MapKernel::Read(kernel),
+            original,
+            original_faceuse,
+            offset_face,
+            &mut state,
+            offset_key_of,
+        )
     }
 
     /// Map corresponding edge uses and notify through the live kernel context.
@@ -2236,7 +2684,14 @@ impl OffsetExecutive {
         offset_key_of: &dyn Fn(EntityRef) -> ObjectRef,
     ) -> Result<()> {
         let mut state = NotifyState::from_kernel_stores(notifications);
-        self.map_edgeuses_with_state(MapKernel::Mutable(kernel), original, original_faceuse, offset_face, &mut state, offset_key_of)
+        self.map_edgeuses_with_state(
+            MapKernel::Mutable(kernel),
+            original,
+            original_faceuse,
+            offset_face,
+            &mut state,
+            offset_key_of,
+        )
     }
 
     fn map_edgeuses_with_state(
@@ -2262,29 +2717,45 @@ impl OffsetExecutive {
         let mid_uv = domain.evaluate(0.5, 0.5);
         // (`EvaluateNormal(sMidUV, TRUE, TRUE, ..)`: from the left)
         let normal = ignored(crate::error::passed_on(
-            required(original_face.surface.as_ref())?.evaluate_normal(kernel.kernel(), mid_uv, Side::Left, Side::Left),
+            required(original_face.surface.as_ref())?.evaluate_normal(
+                kernel.kernel(),
+                mid_uv,
+                Side::Left,
+                Side::Left,
+            ),
             kernel.kernel().fixes.brep_edit_statuses_pass_on,
         )?)?
         .unwrap_or(Vec3::UNDEF);
         let offset_normal = ignored(crate::error::passed_on(
-            required(offset_face.surface.as_ref())?.evaluate_normal(kernel.kernel(), mid_uv, Side::Left, Side::Left),
+            required(offset_face.surface.as_ref())?.evaluate_normal(
+                kernel.kernel(),
+                mid_uv,
+                Side::Left,
+                Side::Left,
+            ),
             kernel.kernel().fixes.brep_edit_statuses_pass_on,
         )?)?
         .unwrap_or(Vec3::UNDEF);
         let same_normals = normal.dot(offset_normal) > 0.0;
         let mut original_uses: Vec<Option<EdgeuseId>> =
-            eu::faceuse_edgeuses(original, original_faceuse, false, None)?.into_iter().map(Some).collect();
+            eu::faceuse_edgeuses(original, original_faceuse, false, None)?
+                .into_iter()
+                .map(Some)
+                .collect();
         let upward = required(offset_face.faceuse)?;
-        let offset_use =
-            if (same_normals && original_orientation == OrientType::Same) || (!same_normals && original_orientation == OrientType::Opposite) {
-                upward
-            } else {
-                required(brep.faceuse(upward)?.mate)?
-            };
+        let offset_use = if (same_normals && original_orientation == OrientType::Same)
+            || (!same_normals && original_orientation == OrientType::Opposite)
+        {
+            upward
+        } else {
+            required(brep.faceuse(upward)?.mate)?
+        };
         for offset in eu::faceuse_edgeuses(brep, offset_use, false, None)? {
             // Only 0.5 is used: matched uses may run in opposite directions.
             let brep = required(self.offset_brep.as_mut())?;
-            let offset_point = eu3::normalized_evaluate(kernel.kernel(), brep, offset, 0.5, true, false, true)?.point;
+            let offset_point =
+                eu3::normalized_evaluate(kernel.kernel(), brep, offset, 0.5, true, false, true)?
+                    .point;
             let mut found = false;
             let mut scale = 1.0;
             while !found && scale < 10000.0 {
@@ -2292,7 +2763,16 @@ impl OffsetExecutive {
                     let Some(original_use) = original_uses.get(slot).copied().flatten() else {
                         continue;
                     };
-                    let original_point = eu3::normalized_evaluate(kernel.kernel(), original, original_use, 0.5, true, false, true)?.point;
+                    let original_point = eu3::normalized_evaluate(
+                        kernel.kernel(),
+                        original,
+                        original_use,
+                        0.5,
+                        true,
+                        false,
+                        true,
+                    )?
+                    .point;
                     let distance = original_point.distance(offset_point);
                     let uv_tol = EFF_ZERO_SQRT * (1.0 + offset_point.max_dimension());
                     found = distance < uv_tol * scale;
@@ -2317,14 +2797,26 @@ impl OffsetExecutive {
                         let original_edge = edge_of(original, original_use)?;
                         let offset_edge = edge_of(result, offset)?;
                         kernel.with_env(notifications, |env| {
-                            notify_edge_and_vertices(original, original_edge, result, offset_edge, env, offset_key_of)
+                            notify_edge_and_vertices(
+                                original,
+                                original_edge,
+                                result,
+                                offset_edge,
+                                env,
+                                offset_key_of,
+                            )
                         })?;
                         // Not upstream (WR-671, tangency-labs/solidcore#2111), opt-in
                         // `Kernel::fixes.offset_edges_keep_source_tolerance`: the offset
                         // edge and its vertices, made at the B-rep's zone tolerance, keep
                         // the matched original edge's tolerance and its vertices' largest.
                         if kernel.kernel().fixes.offset_edges_keep_source_tolerance {
-                            keep_source_tolerances(original, original_edge, required(self.offset_brep.as_mut())?, offset_edge)?;
+                            keep_source_tolerances(
+                                original,
+                                original_edge,
+                                required(self.offset_brep.as_mut())?,
+                                offset_edge,
+                            )?;
                         }
                         if let Some(slot) = original_uses.get_mut(slot) {
                             *slot = None;
@@ -2377,14 +2869,31 @@ impl OffsetExecutive {
 /// and both its vertices to the larger of the original edge's vertices' tolerances
 /// (matched edge uses may run in opposite directions, so the ends are not paired).
 /// Tolerances only grow (`SetTolerance(.., bUpdateOnlyIfLarger = TRUE)`).
-fn keep_source_tolerances(original: &Brep, original_edge: EdgeId, result: &mut Brep, offset_edge: EdgeId) -> Result<()> {
+fn keep_source_tolerances(
+    original: &Brep,
+    original_edge: EdgeId,
+    result: &mut Brep,
+    offset_edge: EdgeId,
+) -> Result<()> {
     let edge_tolerance = edge::tolerance(original, original_edge)?;
     let mut vertex_tolerance = 0.0_f64;
-    for v in [edge::start_vertex(original, original_edge)?, edge::end_vertex(original, original_edge)?].into_iter().flatten() {
+    for v in [
+        edge::start_vertex(original, original_edge)?,
+        edge::end_vertex(original, original_edge)?,
+    ]
+    .into_iter()
+    .flatten()
+    {
         vertex_tolerance = vertex_tolerance.max(vertex::tolerance(original, v)?);
     }
     edge::set_tolerance(result, offset_edge, edge_tolerance, true, true)?;
-    for v in [edge::start_vertex(result, offset_edge)?, edge::end_vertex(result, offset_edge)?].into_iter().flatten() {
+    for v in [
+        edge::start_vertex(result, offset_edge)?,
+        edge::end_vertex(result, offset_edge)?,
+    ]
+    .into_iter()
+    .flatten()
+    {
         vertex::set_tolerance(result, v, vertex_tolerance, true, true)?;
     }
     Ok(())
@@ -2392,7 +2901,10 @@ fn keep_source_tolerances(original: &Brep, original_edge: EdgeId, result: &mut B
 
 /// The notification environment of offset-side entities: the caller's records,
 /// attributes and context under the offset keys.
-fn offset_env<'a>(notifications: &'a mut NotifyEnv<'_>, offset_key_of: &'a dyn Fn(EntityRef) -> ObjectRef) -> NotifyEnv<'a> {
+fn offset_env<'a>(
+    notifications: &'a mut NotifyEnv<'_>,
+    offset_key_of: &'a dyn Fn(EntityRef) -> ObjectRef,
+) -> NotifyEnv<'a> {
     NotifyEnv {
         records: &mut *notifications.records,
         attributes: &mut *notifications.attributes,
@@ -2415,7 +2927,12 @@ fn offset_env<'a>(notifications: &'a mut NotifyEnv<'_>, offset_key_of: &'a dyn F
 /// closed edge) is related in neither case, tangent sector or not, and its faces' offsets are
 /// intersected as any other pair's (the fork's tangency-labs/smlib@9d8ace9:
 /// `!m_sUnmatedEdges.IsIn(pE) && (m_bExtendConvexEdges || IsTangentSector(..))`).
-fn relates_mated_offsets(flag: bool, extend_convex: bool, unmated: bool, tangent_sector: impl FnOnce() -> Result<bool>) -> Result<bool> {
+fn relates_mated_offsets(
+    flag: bool,
+    extend_convex: bool,
+    unmated: bool,
+    tangent_sector: impl FnOnce() -> Result<bool>,
+) -> Result<bool> {
     if flag && unmated {
         return Ok(false);
     }
@@ -2425,7 +2942,12 @@ fn relates_mated_offsets(flag: bool, extend_convex: bool, unmated: bool, tangent
     tangent_sector()
 }
 
-fn relate_surface_pair(result: &Brep, relation: &mut Relation<FaceId, FaceId>, a: FaceId, b: FaceId) -> Result<()> {
+fn relate_surface_pair(
+    result: &Brep,
+    relation: &mut Relation<FaceId, FaceId>,
+    a: FaceId,
+    b: FaceId,
+) -> Result<()> {
     // Upstream `SmOffsetExecutive::PiecewiseMerge` (cpp:2313–2412) does not null-check
     // `GetSurface()`, and `SmRelation::RelatePair` (SmRelation.h:203–206, unchecked) is
     // a no-op when either pointer is NULL — including faces already destroyed by
@@ -2441,12 +2963,21 @@ fn relate_surface_pair(result: &Brep, relation: &mut Relation<FaceId, FaceId>, a
 fn uv_curve_bounding_box(kernel: &Kernel, curve: &mut Curve) -> Result<Extent3d> {
     // CreateCurvesFromFace supplied B-spline slicing copies or lines.
     match curve.kind_mut() {
-        CurveKind::BSpline(curve) => ignore_status(crate::error::passed_on(curve.convert_to_3d(), kernel.fixes.brep_edit_statuses_pass_on)?)?,
-        CurveKind::Line(curve) => ignore_status(crate::error::passed_on(curve.convert_to_3d(), kernel.fixes.brep_edit_statuses_pass_on)?)?,
+        CurveKind::BSpline(curve) => ignore_status(crate::error::passed_on(
+            curve.convert_to_3d(),
+            kernel.fixes.brep_edit_statuses_pass_on,
+        )?)?,
+        CurveKind::Line(curve) => ignore_status(crate::error::passed_on(
+            curve.convert_to_3d(),
+            kernel.fixes.brep_edit_statuses_pass_on,
+        )?)?,
         // UV curves from CreateCurvesFromFace are slicing copies, never analytic
         // non-line kinds. Reject malformed values rather than silently changing them.
         _ => {
-            return Err(SolidError::invalid_input(OP, "UV copy is not a B-spline or line"));
+            return Err(SolidError::invalid_input(
+                OP,
+                "UV copy is not a B-spline or line",
+            ));
         }
     }
     // cpp:3777–3780 ignores both statuses. An ordinary bounding-box failure leaves
@@ -2455,7 +2986,11 @@ fn uv_curve_bounding_box(kernel: &Kernel, curve: &mut Curve) -> Result<Extent3d>
         curve.calculate_bounding_box(
             kernel,
             &curve.natural_interval(),
-            crate::nurbs::b_spline_curve::BoundingBoxRequest { normal: true, pseudo: false, polar: false },
+            crate::nurbs::b_spline_curve::BoundingBoxRequest {
+                normal: true,
+                pseudo: false,
+                polar: false,
+            },
             true,
         ),
         kernel.fixes.brep_edit_statuses_pass_on,
@@ -2482,8 +3017,19 @@ fn start_vertex(brep: &Brep, edgeuse: EdgeuseId) -> Result<VertexId> {
 }
 
 fn bspline_edge_curve(brep: &Brep, edge: EdgeId) -> Result<&Curve> {
-    let curve = brep.edge(edge)?.curve.as_ref().ok_or_else(|| SolidError::sm_err(OP))?;
-    if matches!(curve.kind(), CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_) | CurveKind::Hyperbola(_) | CurveKind::Parabola(_)) {
+    let curve = brep
+        .edge(edge)?
+        .curve
+        .as_ref()
+        .ok_or_else(|| SolidError::sm_err(OP))?;
+    if matches!(
+        curve.kind(),
+        CurveKind::BSpline(_)
+            | CurveKind::Line(_)
+            | CurveKind::Ellipse(_)
+            | CurveKind::Hyperbola(_)
+            | CurveKind::Parabola(_)
+    ) {
         Ok(curve)
     } else {
         Err(SolidError::sm_err(OP))
@@ -2537,14 +3083,23 @@ fn insert_breaks(
             while let Some(&split) = to_split.get(index) {
                 index += 1;
                 let target = interval(brep, split)?;
-                if !target.contains_value(param, 0.0) || target.is_value_on_boundary(param, EFF_ZERO).0 {
+                if !target.contains_value(param, 0.0)
+                    || target.is_value_on_boundary(param, EFF_ZERO).0
+                {
                     continue;
                 }
                 // The split reads the offset B-rep's own editing state (the executive's
                 // constructors enable it, cpp:437, 1073). Dependency errors propagate;
                 // only SM_ERR continues.
                 let edge_id = edge_of(brep, split)?;
-                let output = crate::topology::brep::p9::make_vertex_split_edge_with_state(kernel, brep, edge_id, param, notifications, curve_ref)?;
+                let output = crate::topology::brep::p9::make_vertex_split_edge_with_state(
+                    kernel,
+                    brep,
+                    edge_id,
+                    param,
+                    notifications,
+                    curve_ref,
+                )?;
                 if !output.split {
                     continue; // Can't split if too close to end point
                 }
@@ -2584,7 +3139,12 @@ fn remove_small_stuff(k: &Kernel, brep: &Brep, edgeuses: &mut Vec<EdgeuseId>) ->
     Ok(())
 }
 
-fn extract_gaps(brep: &Brep, edgeuses: &mut Vec<EdgeuseId>, radial: &[EdgeuseId], gaps: &mut Vec<EdgeuseId>) -> Result<()> {
+fn extract_gaps(
+    brep: &Brep,
+    edgeuses: &mut Vec<EdgeuseId>,
+    radial: &[EdgeuseId],
+    gaps: &mut Vec<EdgeuseId>,
+) -> Result<()> {
     let mut found = Vec::new();
     for &edgeuse in edgeuses.iter() {
         let mid = interval(brep, edgeuse)?.evaluate(0.5);
@@ -2642,7 +3202,10 @@ impl OriginalKeys {
         for object in objects {
             let key = keys.key(object);
             if !seen.insert(key) {
-                return Err(SolidError::Unsupported { operation: OP, reason: "point-solve geometry owners must identify one edge or face each" });
+                return Err(SolidError::Unsupported {
+                    operation: OP,
+                    reason: "point-solve geometry owners must identify one edge or face each",
+                });
             }
         }
         Ok(keys)
@@ -2658,9 +3221,14 @@ impl OriginalKeys {
     }
 }
 
-pub(super) fn make_original_brep_cache(kernel: &Kernel, original: &Brep) -> Result<(BrepCache, OriginalKeys)> {
+pub(super) fn make_original_brep_cache(
+    kernel: &Kernel,
+    original: &Brep,
+) -> Result<(BrepCache, OriginalKeys)> {
     let keys = OriginalKeys::new(original)?;
-    let cache = make_brep_cache(kernel, CacheSource::Brep(original), &|object| keys.key(object))?;
+    let cache = make_brep_cache(kernel, CacheSource::Brep(original), &|object| {
+        keys.key(object)
+    })?;
     Ok((cache, keys))
 }
 
@@ -2787,7 +3355,10 @@ pub(super) fn forget_seconds<A: Ord + Copy, B: Ord + Copy>(
 }
 
 /// `sm_ForgetFirsts`: forgets the pairs of `relation` whose first is in `gone`.
-fn forget_firsts<A: Ord + Copy, B: Ord + Copy>(relation: &mut Relation<A, B>, gone: &BTreeSet<A>) -> Result<()> {
+fn forget_firsts<A: Ord + Copy, B: Ord + Copy>(
+    relation: &mut Relation<A, B>,
+    gone: &BTreeSet<A>,
+) -> Result<()> {
     for first in relation.all_firsts() {
         if !gone.contains(&first) {
             continue;
@@ -2849,7 +3420,9 @@ mod tests {
         for extend_convex in [false, true] {
             for unmated in [false, true] {
                 assert!(relates_mated_offsets(false, extend_convex, unmated, tangent).unwrap());
-                assert!(!relates_mated_offsets(false, extend_convex, unmated, not_tangent).unwrap());
+                assert!(
+                    !relates_mated_offsets(false, extend_convex, unmated, not_tangent).unwrap()
+                );
             }
         }
         // the tangency test is not evaluated where the fork short-circuits it
@@ -2863,7 +3436,12 @@ mod tests {
         let mut records = topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
         let key = |entity| loopuse::notify_ref(entity);
-        let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key };
+        let mut env = NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key,
+        };
         run(&mut NotifyState::from_env(&mut env))
     }
 
@@ -2886,7 +3464,12 @@ mod tests {
                 curve: Some(Curve::from(curve)),
             })
             .unwrap();
-        let edgeuse = brep.add_edgeuse_record(Edgeuse { edge: Some(edge), ..Edgeuse::default() }).unwrap();
+        let edgeuse = brep
+            .add_edgeuse_record(Edgeuse {
+                edge: Some(edge),
+                ..Edgeuse::default()
+            })
+            .unwrap();
         brep.edge_mut(edge).unwrap().edgeuses.push(edgeuse);
         edgeuse
     }
@@ -2904,13 +3487,24 @@ mod tests {
                 curve: Some(curve),
             })
             .unwrap();
-        let edgeuse = brep.add_edgeuse_record(Edgeuse { edge: Some(edge), ..Edgeuse::default() }).unwrap();
+        let edgeuse = brep
+            .add_edgeuse_record(Edgeuse {
+                edge: Some(edge),
+                ..Edgeuse::default()
+            })
+            .unwrap();
         brep.edge_mut(edge).unwrap().edgeuses.push(edgeuse);
         edgeuse
     }
 
     fn plane(z: f64) -> Surface {
-        Surface::from(Plane::new(Vec3::new(0.0, 0.0, z), Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0)))
+        Surface::from(Plane::new(
+            Vec3::new(0.0, 0.0, z),
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+        ))
     }
 
     /// A wire edge with real vertices and a primary/mate pair, as in the p9 split tests.
@@ -2926,7 +3520,12 @@ mod tests {
         record.curve = Some(Curve::from(curve));
         let mut primary = None;
         for (vertex, orientation) in [(v0, OrientType::Same), (v1, OrientType::Opposite)] {
-            let vertexuse = brep.add_vertexuse_record(Vertexuse { vertex: Some(vertex), ..Vertexuse::default() }).unwrap();
+            let vertexuse = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(vertex),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             let edgeuse = brep
                 .add_edgeuse_record(Edgeuse {
                     edge: Some(edge),
@@ -2936,7 +3535,8 @@ mod tests {
                     ..Edgeuse::default()
                 })
                 .unwrap();
-            brep.vertexuse_mut(vertexuse).unwrap().owner = crate::topology::VertexuseOwner::Edgeuse(Some(edgeuse));
+            brep.vertexuse_mut(vertexuse).unwrap().owner =
+                crate::topology::VertexuseOwner::Edgeuse(Some(edgeuse));
             brep.vertex_mut(vertex).unwrap().vertexuses.push(vertexuse);
             brep.edge_mut(edge).unwrap().edgeuses.push(edgeuse);
             primary.get_or_insert(edgeuse);
@@ -2950,11 +3550,19 @@ mod tests {
             .map(|(id, _)| EntityRef::Edge(id))
             .chain(brep.edgeuses().iter().map(|(id, _)| EntityRef::Edgeuse(id)))
             .chain(brep.vertices().iter().map(|(id, _)| EntityRef::Vertex(id)))
-            .chain(brep.vertexuses().iter().map(|(id, _)| EntityRef::Vertexuse(id)))
+            .chain(
+                brep.vertexuses()
+                    .iter()
+                    .map(|(id, _)| EntityRef::Vertexuse(id)),
+            )
             .collect()
     }
 
-    fn split_env<R>(brep_key: ObjectKey, entities: &[EntityRef], run: impl FnOnce(&mut NotifyEnv<'_>, &dyn Fn(EdgeId, i64) -> ObjectRef) -> R) -> R {
+    fn split_env<R>(
+        brep_key: ObjectKey,
+        entities: &[EntityRef],
+        run: impl FnOnce(&mut NotifyEnv<'_>, &dyn Fn(EdgeId, i64) -> ObjectRef) -> R,
+    ) -> R {
         let key = |entity| {
             let (index, type_code) = match entity {
                 EntityRef::Edge(id) => (id.index(), edge::TYPE),
@@ -2963,22 +3571,45 @@ mod tests {
                 EntityRef::Vertexuse(id) => (id.index(), crate::topology::vertexuse::TYPE),
                 _ => panic!("unexpected split fixture entity"),
             };
-            ObjectRef { key: ObjectKey(1_000_000 + u64::try_from(type_code).unwrap() * 1000 + u64::from(index)), type_code }
+            ObjectRef {
+                key: ObjectKey(
+                    1_000_000 + u64::try_from(type_code).unwrap() * 1000 + u64::from(index),
+                ),
+                type_code,
+            }
         };
-        let mut records = topology::NotifyRecords::from(BTreeMap::from([(brep_key, topology::Topology::new())]));
+        let mut records =
+            topology::NotifyRecords::from(BTreeMap::from([(brep_key, topology::Topology::new())]));
         for &entity in entities {
             records.insert(key(entity).key, topology::Topology::new());
         }
         let mut attributes = AttributeStore::default();
-        let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key };
-        run(&mut env, &|edge, kind| ObjectRef { key: ObjectKey(1000 + u64::from(edge.index())), type_code: kind })
+        let mut env = NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key,
+        };
+        run(&mut env, &|edge, kind| ObjectRef {
+            key: ObjectKey(1000 + u64::from(edge.index())),
+            type_code: kind,
+        })
     }
 
-    fn sync(executive: &mut OffsetExecutive, original: Option<EdgeuseId>, other: Option<EdgeuseId>) -> Result<SynchronizedEdgeuses> {
+    fn sync(
+        executive: &mut OffsetExecutive,
+        original: Option<EdgeuseId>,
+        other: Option<EdgeuseId>,
+    ) -> Result<SynchronizedEdgeuses> {
         let mut kernel = Kernel::default();
-        let entities = executive.offset_brep().map(split_entities).unwrap_or_default();
+        let entities = executive
+            .offset_brep()
+            .map(split_entities)
+            .unwrap_or_default();
         let brep_key = executive.offset_brep().map_or(ObjectKey(0), Brep::key);
-        split_env(brep_key, &entities, |env, curve_ref| executive.synchronize_offset_edgeuses(&mut kernel, original, other, env, curve_ref))
+        split_env(brep_key, &entities, |env, curve_ref| {
+            executive.synchronize_offset_edgeuses(&mut kernel, original, other, env, curve_ref)
+        })
     }
 
     #[test]
@@ -3003,7 +3634,10 @@ mod tests {
             assert!(executive.shell_faces().is_empty());
             assert!(executive.offset_brep().is_none());
             let radians = 2.0 * PI / 180.0;
-            assert_eq!(executive.tangency_tol_degrees().to_bits(), (radians * 180.0 / PI).to_bits());
+            assert_eq!(
+                executive.tangency_tol_degrees().to_bits(),
+                (radians * 180.0 / PI).to_bits()
+            );
             assert_eq!(executive.offset_distance(), -3.25);
             assert_eq!(executive.approximation_tol_3d(), 1.0e-12);
         }
@@ -3011,12 +3645,29 @@ mod tests {
 
     #[test]
     fn geometry_parameter_snapshot_preserves_custom_tangency_conversion_order() {
-        for radians in [0.0, -0.0, f64::MIN_POSITIVE, 1.0e-300, 1.0e-12, PI, PI / 7.0, 0.31] {
-            let executive = OffsetExecutive::with_geometry_parameters(OffsetOperation::LocalOperation, -4.25, 3.0e-8, radians);
+        for radians in [
+            0.0,
+            -0.0,
+            f64::MIN_POSITIVE,
+            1.0e-300,
+            1.0e-12,
+            PI,
+            PI / 7.0,
+            0.31,
+        ] {
+            let executive = OffsetExecutive::with_geometry_parameters(
+                OffsetOperation::LocalOperation,
+                -4.25,
+                3.0e-8,
+                radians,
+            );
             assert_eq!(executive.operation(), OffsetOperation::LocalOperation);
             assert_eq!(executive.offset_distance(), -4.25);
             assert_eq!(executive.approximation_tol_3d(), 3.0e-8);
-            assert_eq!(executive.tangency_tol_degrees().to_bits(), (radians * 180.0 / PI).to_bits());
+            assert_eq!(
+                executive.tangency_tol_degrees().to_bits(),
+                (radians * 180.0 / PI).to_bits()
+            );
             assert!(!executive.inset());
             assert!(!executive.extend_convex_edges());
             assert!(!executive.merge_results());
@@ -3024,7 +3675,10 @@ mod tests {
         }
         // This value distinguishes upstream's order from precomputing 180 / PI.
         let radians = 0.31;
-        assert_ne!((radians * 180.0 / PI).to_bits(), (radians * (180.0 / PI)).to_bits());
+        assert_ne!(
+            (radians * 180.0 / PI).to_bits(),
+            (radians * (180.0 / PI)).to_bits()
+        );
     }
 
     #[test]
@@ -3071,9 +3725,18 @@ mod tests {
     #[test]
     fn synchronization_null_original_and_empty_maps_do_not_need_a_brep() {
         let mut executive = executive();
-        assert!(matches!(sync(&mut executive, None, None), Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            sync(&mut executive, None, None),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         let a = EdgeuseId::from_index(100);
-        assert_eq!(sync(&mut executive, Some(a), None).unwrap(), SynchronizedEdgeuses::default());
+        assert_eq!(
+            sync(&mut executive, Some(a), None).unwrap(),
+            SynchronizedEdgeuses::default()
+        );
     }
 
     #[test]
@@ -3235,7 +3898,14 @@ mod tests {
             let mut to_split = vec![whole];
             let entities = split_entities(brep);
             let result = split_env(brep.key(), &entities, |env, curve_ref| {
-                insert_breaks(kernel, brep, uses, &mut to_split, &mut NotifyState::from_env(env), curve_ref)
+                insert_breaks(
+                    kernel,
+                    brep,
+                    uses,
+                    &mut to_split,
+                    &mut NotifyState::from_env(env),
+                    curve_ref,
+                )
             });
             (result, to_split)
         };
@@ -3259,7 +3929,13 @@ mod tests {
         // use, which this hand-built wire use leaves unlinked (upstream would dereference
         // NULL), so it stops there with SM_ERR_NULL_POINTER.
         let (result, _) = insert(&mut brep, &mut kernel, &[max_break]);
-        assert!(matches!(result, Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            result,
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         assert_eq!(brep.edges().len(), edges + 1);
     }
 
@@ -3294,7 +3970,13 @@ mod tests {
         executive.set_offset_brep(brep);
         // The split completes; the unlinked CCW edge use of the hand-built wire use then
         // stops the scan (see break_insertion_skips_boundaries_and_continues_past_refused_splits).
-        assert!(matches!(sync(&mut executive, Some(a), Some(b)), Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            sync(&mut executive, Some(a), Some(b)),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
         assert_eq!(executive.offset_brep().unwrap().edges().len(), 3);
         assert_eq!(executive.offset_edgeuse(a), Some(part));
         assert_eq!(executive.offset_edgeuse(b), Some(whole));
@@ -3318,7 +4000,10 @@ mod tests {
         let mut executive = executive();
         executive.relate_edgeuses(EdgeuseId::from_index(80), EdgeuseId::from_index(u32::MAX));
         executive.set_offset_brep(Brep::new());
-        assert!(matches!(sync(&mut executive, Some(EdgeuseId::from_index(80)), None), Err(SolidError::NotFound { .. })));
+        assert!(matches!(
+            sync(&mut executive, Some(EdgeuseId::from_index(80)), None),
+            Err(SolidError::NotFound { .. })
+        ));
     }
 
     #[test]
@@ -3326,16 +4011,55 @@ mod tests {
         let kernel = Kernel::default();
         let mut executive = executive();
         let base = plane(0.0);
-        let expected = base.extended_sides_keeping_parameters(&kernel, &BoxSide::ALL, Continuity::Ruled, 0.125 * 5.0).unwrap().surface;
-        let first = executive.get_create_extended_surface(&kernel, 41, &base, 0.625).unwrap();
-        assert_eq!(first.natural_uv_domain_if_built(), expected.natural_uv_domain_if_built());
-        let first_point = first.evaluate_point(&kernel, first.natural_uv_domain_if_built().evaluate(0.5, 0.5)).unwrap();
+        let expected = base
+            .extended_sides_keeping_parameters(
+                &kernel,
+                &BoxSide::ALL,
+                Continuity::Ruled,
+                0.125 * 5.0,
+            )
+            .unwrap()
+            .surface;
+        let first = executive
+            .get_create_extended_surface(&kernel, 41, &base, 0.625)
+            .unwrap();
+        assert_eq!(
+            first.natural_uv_domain_if_built(),
+            expected.natural_uv_domain_if_built()
+        );
+        let first_point = first
+            .evaluate_point(
+                &kernel,
+                first.natural_uv_domain_if_built().evaluate(0.5, 0.5),
+            )
+            .unwrap();
         // A cached identity does not evaluate even a different/malformed supplied base.
         let broken = Surface::from(BSplineSurface::new());
-        let cached = executive.get_create_extended_surface(&kernel, 41, &broken, 0.625).unwrap();
-        assert_eq!(cached.evaluate_point(&kernel, cached.natural_uv_domain_if_built().evaluate(0.5, 0.5)).unwrap(), first_point);
-        let other = executive.get_create_extended_surface(&kernel, 42, &plane(7.0), 0.625).unwrap();
-        assert_eq!(other.evaluate_point(&kernel, other.natural_uv_domain_if_built().evaluate(0.5, 0.5)).unwrap().z, 7.0);
+        let cached = executive
+            .get_create_extended_surface(&kernel, 41, &broken, 0.625)
+            .unwrap();
+        assert_eq!(
+            cached
+                .evaluate_point(
+                    &kernel,
+                    cached.natural_uv_domain_if_built().evaluate(0.5, 0.5)
+                )
+                .unwrap(),
+            first_point
+        );
+        let other = executive
+            .get_create_extended_surface(&kernel, 42, &plane(7.0), 0.625)
+            .unwrap();
+        assert_eq!(
+            other
+                .evaluate_point(
+                    &kernel,
+                    other.natural_uv_domain_if_built().evaluate(0.5, 0.5)
+                )
+                .unwrap()
+                .z,
+            7.0
+        );
         assert_eq!(executive.extended_surfaces.len(), 2);
     }
 
@@ -3343,14 +4067,29 @@ mod tests {
     fn a_surface_is_extended_by_its_margin_none_by_zero_and_a_negative_one_is_refused() {
         let kernel = Kernel::default();
         let base = plane(0.0);
-        let expected = base.extended_sides_keeping_parameters(&kernel, &BoxSide::ALL, Continuity::Ruled, 0.3).unwrap().surface;
+        let expected = base
+            .extended_sides_keeping_parameters(&kernel, &BoxSide::ALL, Continuity::Ruled, 0.3)
+            .unwrap()
+            .surface;
         let mut executive = executive();
-        let got = executive.get_create_extended_surface(&kernel, 1, &base, 0.3).unwrap();
-        assert_eq!(got.natural_uv_domain_if_built(), expected.natural_uv_domain_if_built());
-        let same = executive.get_create_extended_surface(&kernel, 2, &base, 0.0).unwrap();
-        assert_eq!(same.natural_uv_domain_if_built(), base.natural_uv_domain_if_built());
+        let got = executive
+            .get_create_extended_surface(&kernel, 1, &base, 0.3)
+            .unwrap();
+        assert_eq!(
+            got.natural_uv_domain_if_built(),
+            expected.natural_uv_domain_if_built()
+        );
+        let same = executive
+            .get_create_extended_surface(&kernel, 2, &base, 0.0)
+            .unwrap();
+        assert_eq!(
+            same.natural_uv_domain_if_built(),
+            base.natural_uv_domain_if_built()
+        );
         for refused in [-0.1, f64::NAN, f64::INFINITY] {
-            assert!(executive.get_create_extended_surface(&kernel, 3, &base, refused).is_err());
+            assert!(executive
+                .get_create_extended_surface(&kernel, 3, &base, refused)
+                .is_err());
         }
         assert_eq!(executive.extended_surfaces.len(), 2);
     }
@@ -3365,14 +4104,24 @@ mod tests {
     #[test]
     fn a_local_operation_keeps_only_edges_whose_faces_keep_their_surfaces() {
         let mut kernel = Kernel::default();
-        let brep = crate::primitive::api_primitives::create_box(&mut kernel, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let brep = crate::primitive::api_primitives::create_box(
+            &mut kernel,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let faces = bp1::faces(&brep, None).unwrap();
         let mut executive = OffsetExecutive::new(OffsetOperation::LocalOperation, 0.125, 1.0e-6);
         executive.keep_unmoved_edges(&brep).unwrap();
         assert!(executive.kept_edges.is_empty());
         assert!(executive.kept_edgeuses.is_empty());
 
-        let surfaces = faces.iter().map(|&f| brep.face(f).unwrap().surface.clone().unwrap()).collect();
+        let surfaces = faces
+            .iter()
+            .map(|&f| brep.face(f).unwrap().surface.clone().unwrap())
+            .collect();
         let moved = faces[0];
         executive.set_local_surfaces(&faces, surfaces, &[moved]);
         executive.keep_unmoved_edges(&brep).unwrap();
@@ -3384,7 +4133,11 @@ mod tests {
             .flat_map(|v| vertex::edges(&brep, v, None).unwrap())
             .collect();
         assert_eq!(touching.len(), 8);
-        let expected: BTreeSet<EdgeId> = bp1::edges(&brep, None).unwrap().into_iter().filter(|e| !touching.contains(e)).collect();
+        let expected: BTreeSet<EdgeId> = bp1::edges(&brep, None)
+            .unwrap()
+            .into_iter()
+            .filter(|e| !touching.contains(e))
+            .collect();
         assert_eq!(expected.len(), 4);
         assert_eq!(executive.kept_edges, expected);
         // each edge has four uses: two per face, one on each of its face uses
@@ -3394,20 +4147,38 @@ mod tests {
     #[test]
     fn a_box_face_margin_is_its_offset_corner_reach() {
         let mut kernel = Kernel::default();
-        let mut brep = crate::primitive::api_primitives::create_box(&mut kernel, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let mut brep = crate::primitive::api_primitives::create_box(
+            &mut kernel,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let faces = bp1::faces(&brep, None).unwrap();
         let expected = 0.125 * 2.0_f64.sqrt() + 0.125;
         for (distance, inset) in [(0.125, false), (0.125, true)] {
-            let mut executive = OffsetExecutive::new(OffsetOperation::SolidOffset, distance, 1.0e-6);
+            let mut executive =
+                OffsetExecutive::new(OffsetOperation::SolidOffset, distance, 1.0e-6);
             executive.set_inset(inset);
             for &f in &faces {
-                let faceuse = super::super::p2::select_offset_faceuse(&brep, f, false, inset, "test").unwrap();
-                executive.record_extension_reach(&kernel, &mut brep, f, faceuse).unwrap();
+                let faceuse =
+                    super::super::p2::select_offset_faceuse(&brep, f, false, inset, "test")
+                        .unwrap();
+                executive
+                    .record_extension_reach(&kernel, &mut brep, f, faceuse)
+                    .unwrap();
                 assert!((executive.original_extension_margin(f) - expected).abs() < 1e-12);
                 executive.relate_faceuse(faceuse, FaceId::from_index(100));
             }
-            assert!((executive.offset_extension_margin(FaceId::from_index(100)) - expected).abs() < 1e-12);
-            assert!((executive.offset_extension_margin(FaceId::from_index(101)) - expected).abs() < 1e-12);
+            assert!(
+                (executive.offset_extension_margin(FaceId::from_index(100)) - expected).abs()
+                    < 1e-12
+            );
+            assert!(
+                (executive.offset_extension_margin(FaceId::from_index(101)) - expected).abs()
+                    < 1e-12
+            );
         }
     }
 
@@ -3416,9 +4187,13 @@ mod tests {
         let kernel = Kernel::default();
         let mut executive = executive();
         let broken = Surface::from(BSplineSurface::new());
-        assert!(executive.get_create_extended_surface(&kernel, 1, &broken, 0.625).is_err());
+        assert!(executive
+            .get_create_extended_surface(&kernel, 1, &broken, 0.625)
+            .is_err());
         assert!(executive.extended_surfaces.is_empty());
-        assert!(executive.get_create_extended_surface(&kernel, 1, &plane(0.0), 0.625).is_ok());
+        assert!(executive
+            .get_create_extended_surface(&kernel, 1, &plane(0.0), 0.625)
+            .is_ok());
     }
 
     #[test]
@@ -3431,17 +4206,30 @@ mod tests {
         let mut offset_brep = Brep::new();
         let offset = add_bspline_use(&mut offset_brep, 1.0);
         executive.set_offset_brep(offset_brep);
-        executive.build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, None).unwrap();
-        executive.build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original)).unwrap();
+        executive
+            .build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, None)
+            .unwrap();
+        executive
+            .build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original))
+            .unwrap();
         // the ruled blend across the two B-reps runs; the closing face is made by
         // topology.brep_p8 (CreateFaceFromSurface) on the offset B-rep, a bare
         // `Brep::new()` here (no infinite region), and fails there
         executive.relate_edgeuses(original, offset);
-        let r = executive.build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original));
+        let r =
+            executive.build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original));
         assert!(r.is_err());
-        assert!(!matches!(r, Err(SolidError::Unported { unit: "topology.brep_p8", .. })));
+        assert!(!matches!(
+            r,
+            Err(SolidError::Unported {
+                unit: "topology.brep_p8",
+                ..
+            })
+        ));
         executive.relate_edgeuses(original, EdgeuseId::from_index(2));
-        executive.build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original)).unwrap();
+        executive
+            .build_side_wall_of_edgeuse(&mut kernel, &mut original_brep, Some(original))
+            .unwrap();
     }
 
     #[test]
@@ -3450,21 +4238,29 @@ mod tests {
         let mut executive = executive();
         let mut original = Brep::new();
         let mut result = Brep::new();
-        executive.remove_excess_faces(&mut kernel, &mut original, &mut result).unwrap();
+        executive
+            .remove_excess_faces(&mut kernel, &mut original, &mut result)
+            .unwrap();
         executive.set_merge_results(true);
         executive.set_shell_faces(&[FaceId::from_index(1)]);
-        executive.remove_excess_faces(&mut kernel, &mut original, &mut result).unwrap();
+        executive
+            .remove_excess_faces(&mut kernel, &mut original, &mut result)
+            .unwrap();
         executive.set_shell_faces(&[]);
         // No result edge: the original's editing flag is not touched; the empty
         // deletion list still reaches RemoveFaces, whose editing-disabled refusal is
         // ignored (cpp:2099-2102).
-        executive.remove_excess_faces(&mut kernel, &mut original, &mut result).unwrap();
+        executive
+            .remove_excess_faces(&mut kernel, &mut original, &mut result)
+            .unwrap();
         assert!(!original.editing_enabled());
         add_use(&mut result, 0.0, 1.0, 1.0);
         add_use(&mut result, 0.0, 1.0, 2.0);
         // The edges evaluate and solve against the empty original; no result face is
         // close to it, so nothing is removed.
-        executive.remove_excess_faces(&mut kernel, &mut original, &mut result).unwrap();
+        executive
+            .remove_excess_faces(&mut kernel, &mut original, &mut result)
+            .unwrap();
         assert_eq!(result.edges().len(), 2);
         assert_eq!(result.edgeuses().len(), 2);
         assert!(result.faces().is_empty());
@@ -3472,12 +4268,17 @@ mod tests {
         assert!(original.editing_enabled());
         // ShrinkGeometry trims the two edge curves; without offset surfaces the
         // continuation's loops are empty (SM_SUCCESS)
-        let (mut records, mut attributes) = (topology::NotifyRecords::new(), AttributeStore::default());
+        let (mut records, mut attributes) =
+            (topology::NotifyRecords::new(), AttributeStore::default());
         OffsetExecutive::replace_implicit_offsets(
             &mut Kernel::default(),
             &mut result,
             1.0e-6,
-            &mut NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &loopuse::notify_ref },
+            &mut NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &loopuse::notify_ref,
+            },
         )
         .unwrap();
         assert_eq!(result.edges().len(), 2);
@@ -3543,7 +4344,14 @@ mod tests {
     #[test]
     fn forget_seconds_drops_removed_and_dead_edgeuses() {
         let mut k = Kernel::default();
-        let result = crate::primitive::api_primitives::create_box(&mut k, crate::math::Point3::new(0.0, 0.0, 0.0), 1.0, 2.0, 3.0).unwrap();
+        let result = crate::primitive::api_primitives::create_box(
+            &mut k,
+            crate::math::Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            2.0,
+            3.0,
+        )
+        .unwrap();
         let faces = bp1::faces(&result, None).unwrap();
         let removed = faces[0];
         let mut on_removed = None;
@@ -3590,23 +4398,33 @@ mod tests {
         let mut brep = Brep::new();
         let (plain, _) = add_face(&mut brep, plane(0.0));
         let (offset_face, _) = add_face(&mut brep, Surface::from(offset));
-        let (mut records, mut attributes) = (topology::NotifyRecords::new(), AttributeStore::default());
+        let (mut records, mut attributes) =
+            (topology::NotifyRecords::new(), AttributeStore::default());
         let mut kernel = kernel;
         OffsetExecutive::replace_implicit_offsets(
             &mut kernel,
             &mut brep,
             1.0e-6,
-            &mut NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &loopuse::notify_ref },
+            &mut NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &loopuse::notify_ref,
+            },
         )
         .unwrap();
         // the plane is untouched; the offset face gets the approximation of its base
         // offset (the bilinear patch at z = 0.25) and that surface's natural domain
-        assert!(matches!(brep.face(plain).unwrap().surface.as_ref().unwrap().kind(), SurfaceKind::Plane(_)));
+        assert!(matches!(
+            brep.face(plain).unwrap().surface.as_ref().unwrap().kind(),
+            SurfaceKind::Plane(_)
+        ));
         let face = brep.face(offset_face).unwrap();
         let surface = face.surface.as_ref().unwrap();
         assert!(matches!(surface.kind(), SurfaceKind::BSpline(_)));
         assert_eq!(face.uv_domain, surface.natural_uv_domain_if_built());
-        let p = surface.evaluate_point(&kernel, Vec2::new(0.5, 0.5)).unwrap();
+        let p = surface
+            .evaluate_point(&kernel, Vec2::new(0.5, 0.5))
+            .unwrap();
         assert!((p.z - 0.25).abs() < 1.0e-6, "{p:?}");
 
         // a plane is an SmBSplineSurface too (issue #1476): its offset is approximated
@@ -3617,7 +4435,11 @@ mod tests {
             &mut kernel,
             &mut brep,
             1.0e-6,
-            &mut NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &loopuse::notify_ref },
+            &mut NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &loopuse::notify_ref,
+            },
         )
         .unwrap();
         let surface = brep.face(offset_face).unwrap().surface.clone().unwrap();
@@ -3635,9 +4457,16 @@ mod tests {
             &mut kernel,
             &mut brep,
             1.0e-6,
-            &mut NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &loopuse::notify_ref },
+            &mut NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &loopuse::notify_ref,
+            },
         );
-        assert!(matches!(status, Err(SolidError::Upstream { code: 1001, .. })), "{status:?}");
+        assert!(
+            matches!(status, Err(SolidError::Upstream { code: 1001, .. })),
+            "{status:?}"
+        );
     }
 
     #[test]
@@ -3649,17 +4478,23 @@ mod tests {
         exec.set_merge_results(true);
         // Native RemoveExcessFaces ignores the editing-disabled refusal from
         // RemoveFaces. No traversal mark is acquired by that refused inner call.
-        exec.remove_excess_faces(&mut kernel, &mut original, &mut result).unwrap();
+        exec.remove_excess_faces(&mut kernel, &mut original, &mut result)
+            .unwrap();
         assert!(!result.editing_enabled());
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 1);
         result.set_editing_enabled(true);
-        crate::geom::context::with_mark_lock(&mut kernel, crate::geom::context::ALL_MARKS, |kernel, mark| {
-            assert_eq!(mark, MarkType::Mark);
-            exec.remove_excess_faces(kernel, &mut original, &mut result).unwrap();
-            assert!(kernel.context.is_mark_locked(mark));
-            assert!(!kernel.context.is_mark_locked(MarkType::Mark2));
-            assert_eq!(kernel.context.current_mark(MarkType::Mark2), 3);
-        })
+        crate::geom::context::with_mark_lock(
+            &mut kernel,
+            crate::geom::context::ALL_MARKS,
+            |kernel, mark| {
+                assert_eq!(mark, MarkType::Mark);
+                exec.remove_excess_faces(kernel, &mut original, &mut result)
+                    .unwrap();
+                assert!(kernel.context.is_mark_locked(mark));
+                assert!(!kernel.context.is_mark_locked(MarkType::Mark2));
+                assert_eq!(kernel.context.current_mark(MarkType::Mark2), 3);
+            },
+        )
         .unwrap();
         assert!(!kernel.context.is_mark_locked(MarkType::Mark));
         assert_eq!(kernel.context.current_mark(MarkType::Mark), 3);
@@ -3671,7 +4506,12 @@ mod tests {
         let edge_id = edge_of(&result, edgeuse).unwrap();
         let (first_face, first_use) = add_face(&mut result, plane(0.0));
         let (second_face, second_use) = add_face(&mut result, plane(1.0));
-        let other = result.add_edgeuse_record(Edgeuse { edge: Some(edge_id), ..Edgeuse::default() }).unwrap();
+        let other = result
+            .add_edgeuse_record(Edgeuse {
+                edge: Some(edge_id),
+                ..Edgeuse::default()
+            })
+            .unwrap();
         result.edge_mut(edge_id).unwrap().edgeuses.push(other);
         for (edgeuse, faceuse) in [(edgeuse, first_use), (other, second_use)] {
             let loopuse = result
@@ -3696,10 +4536,20 @@ mod tests {
         first: EdgeuseId,
         other: EdgeuseId,
     ) -> Result<Option<(EdgeId, SynchronizedEdgeuses)>> {
-        let entities = executive.offset_brep().map(split_entities).unwrap_or_default();
+        let entities = executive
+            .offset_brep()
+            .map(split_entities)
+            .unwrap_or_default();
         let brep_key = executive.offset_brep().map_or(ObjectKey(0), Brep::key);
         split_env(brep_key, &entities, |env, curve_ref| {
-            executive.prepare_offset_edgeuses(&mut Kernel::default(), original, first, other, &mut NotifyState::from_env(env), curve_ref)
+            executive.prepare_offset_edgeuses(
+                &mut Kernel::default(),
+                original,
+                first,
+                other,
+                &mut NotifyState::from_env(env),
+                curve_ref,
+            )
         })
     }
 
@@ -3709,7 +4559,10 @@ mod tests {
         let first = original.edge(edge).unwrap().edgeuses[0];
         let other = original.edge(edge).unwrap().edgeuses[1];
         let mut exec = executive();
-        assert_eq!(prepare(&mut exec, &original, first, other), Ok(Some((edge, SynchronizedEdgeuses::default()))));
+        assert_eq!(
+            prepare(&mut exec, &original, first, other),
+            Ok(Some((edge, SynchronizedEdgeuses::default())))
+        );
         exec.set_shell_faces(&[first_face, other_face]);
         let missing = EdgeuseId::from_index(99);
         exec.relate_edgeuses(first, missing);
@@ -3723,7 +4576,13 @@ mod tests {
         ));
         // A missing first edge is checked before even reading the other face.
         original.edgeuse_mut(first).unwrap().edge = None;
-        assert!(matches!(prepare(&mut exec, &original, first, missing), Err(SolidError::Upstream { code: crate::error::SM_ERR_NULL_POINTER, .. })));
+        assert!(matches!(
+            prepare(&mut exec, &original, first, missing),
+            Err(SolidError::Upstream {
+                code: crate::error::SM_ERR_NULL_POINTER,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -3734,7 +4593,14 @@ mod tests {
         let edge = edge_of(&original, original_use).unwrap();
         let mut exec = executive();
         assert_eq!(
-            with_state(|state| exec.fill_offset_edgeuse_gaps(&mut kernel, &original, edge, &SynchronizedEdgeuses::default(), &[], state,)),
+            with_state(|state| exec.fill_offset_edgeuse_gaps(
+                &mut kernel,
+                &original,
+                edge,
+                &SynchronizedEdgeuses::default(),
+                &[],
+                state,
+            )),
             Ok(())
         );
         assert!(exec.offset_brep().is_none());
@@ -3745,11 +4611,24 @@ mod tests {
         exec.set_offset_brep(result);
         // Either failing gap fill is a problem; both run, then the pipe fallback.
         for (first, second) in [(missing, live), (live, missing), (missing, missing)] {
-            let synchronized = SynchronizedEdgeuses { gaps: vec![first], other_gaps: vec![second], ..SynchronizedEdgeuses::default() };
+            let synchronized = SynchronizedEdgeuses {
+                gaps: vec![first],
+                other_gaps: vec![second],
+                ..SynchronizedEdgeuses::default()
+            };
             // the pipe fallback runs (CreatePipeSweep): this fixture's offset B-rep has no
             // region to sweep into, a failure upstream returns too, not a missing call;
             // the offset B-rep is handed back either way
-            let r = with_state(|state| exec.fill_offset_edgeuse_gaps(&mut kernel, &original, edge, &synchronized, &[], state));
+            let r = with_state(|state| {
+                exec.fill_offset_edgeuse_gaps(
+                    &mut kernel,
+                    &original,
+                    edge,
+                    &synchronized,
+                    &[],
+                    state,
+                )
+            });
             assert!(matches!(&r, Err(e) if !e.is_unported()), "{r:?}");
             assert!(exec.offset_brep().is_some());
         }
@@ -3763,16 +4642,40 @@ mod tests {
         solution.start.solution_value = min_distance;
         let mut delete_faces = Vec::new();
         for solutions in [vec![], vec![solution], vec![solution, solution]] {
-            collect_excess_faces(&result, edge_id, &solutions, min_distance, &[], &mut delete_faces).unwrap();
+            collect_excess_faces(
+                &result,
+                edge_id,
+                &solutions,
+                min_distance,
+                &[],
+                &mut delete_faces,
+            )
+            .unwrap();
             assert!(delete_faces.is_empty());
         }
         for distance in [min_distance + 1.0, f64::NAN] {
             solution.start.solution_value = distance;
-            collect_excess_faces(&result, edge_id, &[solution], min_distance, &[], &mut delete_faces).unwrap();
+            collect_excess_faces(
+                &result,
+                edge_id,
+                &[solution],
+                min_distance,
+                &[],
+                &mut delete_faces,
+            )
+            .unwrap();
             assert!(delete_faces.is_empty());
         }
         solution.start.solution_value = min_distance - 0.01;
-        collect_excess_faces(&result, edge_id, &[solution], min_distance, &[], &mut delete_faces).unwrap();
+        collect_excess_faces(
+            &result,
+            edge_id,
+            &[solution],
+            min_distance,
+            &[],
+            &mut delete_faces,
+        )
+        .unwrap();
         assert_eq!(delete_faces, vec![first_face, second_face]);
     }
 
@@ -3783,11 +4686,20 @@ mod tests {
         solution.start.solution_value = 0.0;
         let mut delete_faces = vec![second_face];
         for _ in 0..2 {
-            collect_excess_faces(&result, edge_id, &[solution], 1.0, &[], &mut delete_faces).unwrap();
+            collect_excess_faces(&result, edge_id, &[solution], 1.0, &[], &mut delete_faces)
+                .unwrap();
         }
         assert_eq!(delete_faces, vec![second_face, first_face]);
         delete_faces.clear();
-        collect_excess_faces(&result, edge_id, &[solution], 1.0, &[second_face], &mut delete_faces).unwrap();
+        collect_excess_faces(
+            &result,
+            edge_id,
+            &[solution],
+            1.0,
+            &[second_face],
+            &mut delete_faces,
+        )
+        .unwrap();
         assert!(delete_faces.is_empty());
         // An inset's negative minimum distance must not be replaced by its magnitude.
         collect_excess_faces(&result, edge_id, &[solution], -0.95, &[], &mut delete_faces).unwrap();
@@ -3825,24 +4737,50 @@ mod tests {
         let second_use = add_use(&mut original, 0.0, 1.0, 1.0);
         let first = edge_of(&original, first_use).unwrap();
         let second = edge_of(&original, second_use).unwrap();
-        let custom = ObjectRef { key: ObjectKey(900), type_code: edge::TYPE };
+        let custom = ObjectRef {
+            key: ObjectKey(900),
+            type_code: edge::TYPE,
+        };
         let set_owner = |original: &mut Brep, edge_id: EdgeId, owner: ObjectRef| {
-            original.edge_mut(edge_id).unwrap().curve.as_mut().unwrap().set_owner(Some(owner), None);
+            original
+                .edge_mut(edge_id)
+                .unwrap()
+                .curve
+                .as_mut()
+                .unwrap()
+                .set_owner(Some(owner), None);
         };
         // A custom owner is the edge's identity; an unowned edge keeps its arena one.
         set_owner(&mut original, first, custom);
         let (_, keys) = make_original_brep_cache(&kernel, &original).unwrap();
         assert_eq!(keys.key(CacheObject::Edge(first)), custom);
         assert_eq!(keys.key(CacheObject::Curve(first)), custom);
-        assert_eq!(keys.key(CacheObject::Edge(second)), arena_identity(CacheObject::Edge(second)));
+        assert_eq!(
+            keys.key(CacheObject::Edge(second)),
+            arena_identity(CacheObject::Edge(second))
+        );
         // One owner for two edges, or an owner naming another record, is rejected.
         set_owner(&mut original, second, custom);
-        assert!(matches!(make_original_brep_cache(&kernel, &original), Err(SolidError::Unsupported { .. })));
-        set_owner(&mut original, second, arena_identity(CacheObject::Edge(first)));
-        set_owner(&mut original, first, arena_identity(CacheObject::Edge(second)));
+        assert!(matches!(
+            make_original_brep_cache(&kernel, &original),
+            Err(SolidError::Unsupported { .. })
+        ));
+        set_owner(
+            &mut original,
+            second,
+            arena_identity(CacheObject::Edge(first)),
+        );
+        set_owner(
+            &mut original,
+            first,
+            arena_identity(CacheObject::Edge(second)),
+        );
         assert!(make_original_brep_cache(&kernel, &original).is_ok());
         set_owner(&mut original, first, arena_identity(CacheObject::Brep));
-        assert!(matches!(make_original_brep_cache(&kernel, &original), Err(SolidError::Unsupported { .. })));
+        assert!(matches!(
+            make_original_brep_cache(&kernel, &original),
+            Err(SolidError::Unsupported { .. })
+        ));
     }
 
     #[test]
@@ -3856,7 +4794,9 @@ mod tests {
             executive.relate_edgeuses(EdgeuseId::from_index(1), EdgeuseId::from_index(2));
             // StitchIntoShell and StitchIntoSolid of the empty offset B-rep succeed (the
             // B-rep box is ported, query.brep); the merged B-rep is handed back
-            let merged = executive.piecewise_merge(&mut kernel, &mut original, None).unwrap();
+            let merged = executive
+                .piecewise_merge(&mut kernel, &mut original, None)
+                .unwrap();
             assert!(merged.faces().is_empty());
             assert!(executive.offset_brep().is_none());
             assert_eq!(executive.offset_edgeuse(EdgeuseId::from_index(1)), None);
@@ -3867,7 +4807,10 @@ mod tests {
         executive.relate_edgeuses(EdgeuseId::from_index(1), EdgeuseId::from_index(2));
         // ShrinkGeometry of the (empty) offset B-rep succeeds; the merge itself needs
         // the caller's notification stores, and the temporary stays
-        assert!(matches!(executive.piecewise_merge(&mut kernel, &mut original, None), Err(SolidError::InvalidInput { .. })));
+        assert!(matches!(
+            executive.piecewise_merge(&mut kernel, &mut original, None),
+            Err(SolidError::InvalidInput { .. })
+        ));
         assert!(executive.offset_brep().is_some());
         assert_eq!(executive.offset_edgeuse(EdgeuseId::from_index(1)), None);
     }
@@ -3875,9 +4818,18 @@ mod tests {
     #[test]
     fn relate_surface_pair_skips_destroyed_faces_without_surfaces() {
         let mut brep = Brep::new();
-        let (live_a, _) = add_face(&mut brep, Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z)));
-        let (live_b, _) = add_face(&mut brep, Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)));
-        let (destroyed, _) = add_face(&mut brep, Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Y)));
+        let (live_a, _) = add_face(
+            &mut brep,
+            Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Z)),
+        );
+        let (live_b, _) = add_face(
+            &mut brep,
+            Surface::from(Plane::from_normal(Vec3::Z, Vec3::Z)),
+        );
+        let (destroyed, _) = add_face(
+            &mut brep,
+            Surface::from(Plane::from_normal(Vec3::ZERO, Vec3::Y)),
+        );
         brep.face_mut(destroyed).unwrap().surface = None;
 
         let mut no_ssi = Relation::default();
@@ -3898,7 +4850,13 @@ mod tests {
                 ..Face::new(ShellId::from_index(0))
             })
             .unwrap();
-        let faceuse = brep.add_faceuse_record(Faceuse { face: Some(face), orientation: OrientType::Same, ..Faceuse::default() }).unwrap();
+        let faceuse = brep
+            .add_faceuse_record(Faceuse {
+                face: Some(face),
+                orientation: OrientType::Same,
+                ..Faceuse::default()
+            })
+            .unwrap();
         brep.face_mut(face).unwrap().faceuse = Some(faceuse);
         (face, faceuse)
     }
@@ -3920,7 +4878,12 @@ mod tests {
     #[test]
     fn uv_boolean_bounds_compute_converted_bspline_and_line_copies() {
         let kernel = Kernel::default();
-        let spline = BSplineCurve::create_line_segment(3, Vec3::new(-2.0, 1.0, 8.0), Vec3::new(6.0, 1.0, 9.0)).unwrap();
+        let spline = BSplineCurve::create_line_segment(
+            3,
+            Vec3::new(-2.0, 1.0, 8.0),
+            Vec3::new(6.0, 1.0, 9.0),
+        )
+        .unwrap();
         let line = Line::from_points(Vec3::new(-2.0, 1.0, 0.0), Vec3::new(6.0, 1.0, 0.0), 2);
         for mut curve in [Curve::from(spline), Curve::from(line)] {
             let bbox = uv_curve_bounding_box(&kernel, &mut curve).unwrap();
@@ -3929,20 +4892,48 @@ mod tests {
         }
     }
 
-    fn face_env<R>(run: impl FnOnce(&mut NotifyEnv<'_>, &dyn Fn(EntityRef) -> ObjectRef) -> R) -> R {
+    fn face_env<R>(
+        run: impl FnOnce(&mut NotifyEnv<'_>, &dyn Fn(EntityRef) -> ObjectRef) -> R,
+    ) -> R {
         let mut records = topology::NotifyRecords::new();
         let mut attributes = AttributeStore::default();
-        let key = |_: EntityRef| ObjectRef { key: ObjectKey(1), type_code: edge::TYPE };
-        let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key };
-        run(&mut env, &|_| ObjectRef { key: ObjectKey(2), type_code: edge::TYPE })
+        let key = |_: EntityRef| ObjectRef {
+            key: ObjectKey(1),
+            type_code: edge::TYPE,
+        };
+        let mut env = NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key,
+        };
+        run(&mut env, &|_| ObjectRef {
+            key: ObjectKey(2),
+            type_code: edge::TYPE,
+        })
     }
 
-    fn build_face(executive: &mut OffsetExecutive, original: &mut Brep, faceuse: Option<FaceuseId>, offset: &mut Option<Surface>) -> Result<()> {
+    fn build_face(
+        executive: &mut OffsetExecutive,
+        original: &mut Brep,
+        faceuse: Option<FaceuseId>,
+        offset: &mut Option<Surface>,
+    ) -> Result<()> {
         let mut kernel = Kernel::default();
         face_env(|env, offset_key_of| {
-            executive.build_offset_of_faceuse(&mut kernel, original, faceuse, offset, &SsiData::default(), env, offset_key_of, &|_, type_code| {
-                ObjectRef { key: ObjectKey(3), type_code }
-            })
+            executive.build_offset_of_faceuse(
+                &mut kernel,
+                original,
+                faceuse,
+                offset,
+                &SsiData::default(),
+                env,
+                offset_key_of,
+                &|_, type_code| ObjectRef {
+                    key: ObjectKey(3),
+                    type_code,
+                },
+            )
         })
     }
 
@@ -3961,7 +4952,13 @@ mod tests {
         build_face(&mut executive, &mut original, Some(faceuse), &mut offset).unwrap();
         assert!(offset.is_none());
         assert!(executive.faceuse_to_faces.second(faceuse).is_none());
-        let smaller = Surface::from(Plane::new(Vec3::ZERO, Vec3::X, Vec3::Y, Vec2::new(1.0, 1.0), &Extent2d::from_bounds(0.2, 0.2, 0.8, 0.8)));
+        let smaller = Surface::from(Plane::new(
+            Vec3::ZERO,
+            Vec3::X,
+            Vec3::Y,
+            Vec2::new(1.0, 1.0),
+            &Extent2d::from_bounds(0.2, 0.2, 0.8, 0.8),
+        ));
         let mut offset = Some(smaller.clone());
         // The 2D-boolean branch: the loopless face gives the planar face no curves,
         // and that MakeFaceWithCurves status is returned (SER) before the boolean,
@@ -4007,7 +5004,17 @@ mod tests {
         let mut result = Brep::new();
         let (face, _) = add_face(&mut result, plane(1.0));
         executive.set_offset_brep(result);
-        face_env(|env, offset_key_of| executive.map_edgeuses(&kernel, &mut original, original_use, face, env, offset_key_of)).unwrap();
+        face_env(|env, offset_key_of| {
+            executive.map_edgeuses(
+                &kernel,
+                &mut original,
+                original_use,
+                face,
+                env,
+                offset_key_of,
+            )
+        })
+        .unwrap();
     }
 
     #[test]
@@ -4019,9 +5026,18 @@ mod tests {
         use crate::topology::edge::NotificationStores;
         use crate::topology::topology::Topology;
 
-        let caller = ObjectRef { key: ObjectKey(3101), type_code: 71 };
-        let payload = ObjectRef { key: ObjectKey(3102), type_code: 72 };
-        let result_key = ObjectRef { key: ObjectKey(3103), type_code: 73 };
+        let caller = ObjectRef {
+            key: ObjectKey(3101),
+            type_code: 71,
+        };
+        let payload = ObjectRef {
+            key: ObjectKey(3102),
+            type_code: 72,
+        };
+        let result_key = ObjectRef {
+            key: ObjectKey(3103),
+            type_code: 73,
+        };
         let mut kernel = Kernel::default();
         let kernel_events = callbacks::install(&mut kernel.context);
         let mut external_context = Context::default();
@@ -4034,7 +5050,10 @@ mod tests {
             if let Some(context) = env.context.as_deref_mut() {
                 context.set_doing_boolean(true);
             }
-            env.records.get_mut(&caller.key).ok_or_else(|| SolidError::invalid_input(OP, "missing test topology"))?.set_user_index1(918);
+            env.records
+                .get_mut(&caller.key)
+                .ok_or_else(|| SolidError::invalid_input(OP, "missing test topology"))?
+                .set_user_index1(918);
             topology::notify(
                 env.records,
                 env.attributes,
@@ -4048,7 +5067,11 @@ mod tests {
         };
         // Kernel-bound state routes both callbacks to the actual kernel context.
         {
-            let mut stores = NotificationStores { records: &mut records, attributes: &mut attributes, key_of: &key_of };
+            let mut stores = NotificationStores {
+                records: &mut records,
+                attributes: &mut attributes,
+                key_of: &key_of,
+            };
             let mut state = NotifyState::from_kernel_stores(&mut stores);
             let mut mapping_kernel = MapKernel::Mutable(&mut kernel);
             mapping_kernel.with_env(&mut state, notify).unwrap();
@@ -4072,7 +5095,12 @@ mod tests {
         kernel.context.set_doing_boolean(false);
         records.get_mut(&caller.key).unwrap().set_user_index1(0);
         {
-            let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key_of };
+            let mut env = NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: None,
+                key_of: &key_of,
+            };
             let mut state = NotifyState::from_env(&mut env);
             let mut mapping_kernel = MapKernel::Read(&kernel);
             mapping_kernel.with_env(&mut state, notify).unwrap();
@@ -4084,7 +5112,12 @@ mod tests {
         // Legacy Some uses its selected external context, not the supplied Kernel.
         records.get_mut(&caller.key).unwrap().set_user_index1(0);
         {
-            let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: Some(&mut external_context), key_of: &key_of };
+            let mut env = NotifyEnv {
+                records: &mut records,
+                attributes: &mut attributes,
+                context: Some(&mut external_context),
+                key_of: &key_of,
+            };
             let mut state = NotifyState::from_env(&mut env);
             let mut mapping_kernel = MapKernel::Read(&kernel);
             mapping_kernel.with_env(&mut state, notify).unwrap();
@@ -4106,7 +5139,11 @@ mod tests {
                 ..Vertexuse::default()
             })
             .unwrap();
-        original.vertex_mut(vertex).unwrap().vertexuses.push(vertexuse);
+        original
+            .vertex_mut(vertex)
+            .unwrap()
+            .vertexuses
+            .push(vertexuse);
         let loopuse = original
             .add_loopuse_record(crate::topology::Loopuse {
                 faceuse: Some(faceuse),
@@ -4114,7 +5151,11 @@ mod tests {
                 ..crate::topology::Loopuse::default()
             })
             .unwrap();
-        original.faceuse_mut(faceuse).unwrap().loopuses.push(loopuse);
+        original
+            .faceuse_mut(faceuse)
+            .unwrap()
+            .loopuses
+            .push(loopuse);
         let record = original.edgeuse_mut(edgeuse).unwrap();
         record.owner = crate::topology::EdgeuseOwner::Loopuse(Some(loopuse));
         record.vertexuse = Some(vertexuse);
@@ -4134,7 +5175,9 @@ mod tests {
         executive.set_offset_brep(Brep::new());
         for mate in [None, Some(mate)] {
             original.faceuse_mut(faceuse).unwrap().mate = mate;
-            let offset = executive.build_offset_of_vertex(&kernel, &original, Some(vertex)).unwrap();
+            let offset = executive
+                .build_offset_of_vertex(&kernel, &original, Some(vertex))
+                .unwrap();
             assert!(offset.surface.is_none());
             assert!(offset.trim_curves.is_empty());
             assert!(offset.curve_orientations.is_empty());
@@ -4161,17 +5204,27 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(curve.is_arc(&kernel, 10, result.tolerance()).unwrap().is_some());
+        assert!(curve
+            .is_arc(&kernel, 10, result.tolerance())
+            .unwrap()
+            .is_some());
         result.edge_mut(edge).unwrap().curve = Some(curve);
         let (empty_face, _) = add_face(&mut result, plane(0.0));
         executive.set_offset_brep(result);
         executive.relate_faceuse(mate, cap_face);
-        let cap = executive.build_offset_of_vertex(&kernel, &original, Some(vertex)).unwrap();
-        assert!(matches!(cap.surface.unwrap().kind(), SurfaceKind::BSpline(_)));
+        let cap = executive
+            .build_offset_of_vertex(&kernel, &original, Some(vertex))
+            .unwrap();
+        assert!(matches!(
+            cap.surface.unwrap().kind(),
+            SurfaceKind::BSpline(_)
+        ));
         assert!(cap.trim_curves.is_empty());
         assert!(cap.curve_orientations.is_empty());
         executive.relate_faceuse(faceuse, empty_face);
-        let offset = executive.build_offset_of_vertex(&kernel, &original, Some(vertex)).unwrap();
+        let offset = executive
+            .build_offset_of_vertex(&kernel, &original, Some(vertex))
+            .unwrap();
         assert!(offset.surface.is_none());
         assert!(offset.trim_curves.is_empty());
         assert!(offset.curve_orientations.is_empty());
@@ -4184,27 +5237,53 @@ mod tests {
         let mut original = Brep::new();
         let point = Vec3::new(1.0, -2.0, 3.0);
         original.set_tolerance(1.0e-6);
-        let vertex = original.add_vertex_record(Vertex { point, ..Vertex::default() }).unwrap();
+        let vertex = original
+            .add_vertex_record(Vertex {
+                point,
+                ..Vertex::default()
+            })
+            .unwrap();
         let mut result = Brep::new();
         result.set_tolerance(1.0e-3);
-        let result_vertex = result.add_vertex_record(Vertex { point: Vec3::new(20.0, 30.0, 40.0), ..Vertex::default() }).unwrap();
+        let result_vertex = result
+            .add_vertex_record(Vertex {
+                point: Vec3::new(20.0, 30.0, 40.0),
+                ..Vertex::default()
+            })
+            .unwrap();
         assert_eq!(vertex, result_vertex);
         executive.set_offset_brep(result);
-        assert!(executive.build_offset_of_vertex(&kernel, &original, None).is_err());
-        let cap = executive.build_offset_of_vertex(&kernel, &original, Some(vertex)).unwrap();
+        assert!(executive
+            .build_offset_of_vertex(&kernel, &original, None)
+            .is_err());
+        let cap = executive
+            .build_offset_of_vertex(&kernel, &original, Some(vertex))
+            .unwrap();
         let surface = cap.surface.unwrap();
         assert!(matches!(surface.kind(), SurfaceKind::BSpline(_)));
         assert!(cap.trim_curves.is_empty());
         assert!(cap.curve_orientations.is_empty());
         let domain = surface.natural_uv_domain_if_built();
         for (u, v) in [(0.17, 0.29), (0.43, 0.61), (0.83, 0.79)] {
-            let uv = crate::math::Point2::new((1.0 - u) * domain.min().x + u * domain.max().x, (1.0 - v) * domain.min().y + v * domain.max().y);
+            let uv = crate::math::Point2::new(
+                (1.0 - u) * domain.min().x + u * domain.max().x,
+                (1.0 - v) * domain.min().y + v * domain.max().y,
+            );
             let sample = surface.evaluate_point(&kernel, uv).unwrap();
             assert!((sample.distance(point) - executive.offset_distance()).abs() < 1.0e-12);
         }
         assert_eq!(original.tolerance(), 1.0e-6);
         assert_eq!(executive.offset_brep().unwrap().tolerance(), 1.0e-3);
-        with_state(|state| executive.fill_gap_edgeuses_with_state(&mut Kernel::default(), EdgeId::from_index(u32::MAX), &[], &[], state)).unwrap();
+        with_state(|state| {
+            executive.fill_gap_edgeuses_with_state(
+                &mut Kernel::default(),
+                EdgeId::from_index(u32::MAX),
+                &[],
+                &[],
+                state,
+            )
+        })
+        .unwrap();
     }
 
     #[test]
@@ -4214,11 +5293,24 @@ mod tests {
         let old = add_use(&mut original, 0.0, 1.0, 1.0);
         let new = add_use(&mut result, 0.0, 1.0, 1.0);
         // Different primary-use orientations must not swap endpoint metadata.
-        for (brep, edgeuse, orientation) in [(&mut original, old, OrientType::Opposite), (&mut result, new, OrientType::Same)] {
+        for (brep, edgeuse, orientation) in [
+            (&mut original, old, OrientType::Opposite),
+            (&mut result, new, OrientType::Same),
+        ] {
             let v1 = brep.add_vertex_record(Vertex::default()).unwrap();
             let v2 = brep.add_vertex_record(Vertex::default()).unwrap();
-            let vu1 = brep.add_vertexuse_record(Vertexuse { vertex: Some(v1), ..Vertexuse::default() }).unwrap();
-            let vu2 = brep.add_vertexuse_record(Vertexuse { vertex: Some(v2), ..Vertexuse::default() }).unwrap();
+            let vu1 = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v1),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
+            let vu2 = brep
+                .add_vertexuse_record(Vertexuse {
+                    vertex: Some(v2),
+                    ..Vertexuse::default()
+                })
+                .unwrap();
             let edge = edge_of(brep, edgeuse).unwrap();
             brep.edgeuse_mut(edgeuse).unwrap().vertexuse = Some(vu1);
             brep.edgeuse_mut(edgeuse).unwrap().orientation = orientation;
@@ -4226,16 +5318,30 @@ mod tests {
                 .add_edgeuse_record(Edgeuse {
                     edge: Some(edge),
                     vertexuse: Some(vu2),
-                    orientation: if orientation == OrientType::Same { OrientType::Opposite } else { OrientType::Same },
+                    orientation: if orientation == OrientType::Same {
+                        OrientType::Opposite
+                    } else {
+                        OrientType::Same
+                    },
                     ..Edgeuse::default()
                 })
                 .unwrap();
             brep.edge_mut(edge).unwrap().edgeuses.push(mate);
-            brep.edge_mut(edge).unwrap().vertices = if orientation == OrientType::Same { [v1, v2] } else { [v2, v1] };
+            brep.edge_mut(edge).unwrap().vertices = if orientation == OrientType::Same {
+                [v1, v2]
+            } else {
+                [v2, v1]
+            };
         }
         let key = |entity| match entity {
-            EntityRef::Edge(id) => ObjectRef { key: ObjectKey(10 + u64::from(id.index())), type_code: edge::TYPE },
-            EntityRef::Vertex(id) => ObjectRef { key: ObjectKey(20 + u64::from(id.index())), type_code: vertex::TYPE },
+            EntityRef::Edge(id) => ObjectRef {
+                key: ObjectKey(10 + u64::from(id.index())),
+                type_code: edge::TYPE,
+            },
+            EntityRef::Vertex(id) => ObjectRef {
+                key: ObjectKey(20 + u64::from(id.index())),
+                type_code: vertex::TYPE,
+            },
             _ => panic!("unexpected notified entity"),
         };
         let offset_key = |entity| {
@@ -4255,31 +5361,69 @@ mod tests {
             records.insert(offset_key(entity).key, topology::Topology::default());
         }
         let mut attributes = AttributeStore::default();
-        let mut env = NotifyEnv { records: &mut records, attributes: &mut attributes, context: None, key_of: &key };
-        notify_edge_and_vertices(&original, EdgeId::from_index(0), &result, EdgeId::from_index(0), &mut env, &offset_key).unwrap();
+        let mut env = NotifyEnv {
+            records: &mut records,
+            attributes: &mut attributes,
+            context: None,
+            key_of: &key,
+        };
+        notify_edge_and_vertices(
+            &original,
+            EdgeId::from_index(0),
+            &result,
+            EdgeId::from_index(0),
+            &mut env,
+            &offset_key,
+        )
+        .unwrap();
         // The public helper must still use these actual records and distinct
         // arena keys before EdgeuseOffset dereferences the wire use's null face.
-        for entity in [EntityRef::Edge(EdgeId::from_index(0)), EntityRef::Vertex(VertexId::from_index(0)), EntityRef::Vertex(VertexId::from_index(1))]
-        {
-            env.records.insert(offset_key(entity).key, topology::Topology::default());
+        for entity in [
+            EntityRef::Edge(EdgeId::from_index(0)),
+            EntityRef::Vertex(VertexId::from_index(0)),
+            EntityRef::Vertex(VertexId::from_index(1)),
+        ] {
+            env.records
+                .insert(offset_key(entity).key, topology::Topology::default());
         }
         let mut exec = executive();
         exec.set_offset_brep(result);
         exec.relate_edgeuses(old, new);
-        let status =
-            exec.build_offset_of_edgeuses(&mut Kernel::default(), &mut original, old, old, MarkType::Mark, &mut env, &offset_key, &|edge, kind| {
-                ObjectRef { key: ObjectKey(1000 + u64::from(edge.index())), type_code: kind }
-            });
-        assert!(matches!(&status, Err(SolidError::InvalidInput { reason, .. }) if *reason == "edge use without face"), "{status:?}");
+        let status = exec.build_offset_of_edgeuses(
+            &mut Kernel::default(),
+            &mut original,
+            old,
+            old,
+            MarkType::Mark,
+            &mut env,
+            &offset_key,
+            &|edge, kind| ObjectRef {
+                key: ObjectKey(1000 + u64::from(edge.index())),
+                type_code: kind,
+            },
+        );
+        assert!(
+            matches!(&status, Err(SolidError::InvalidInput { reason, .. }) if *reason == "edge use without face"),
+            "{status:?}"
+        );
         for (entity, expected) in [
             (EntityRef::Edge(EdgeId::from_index(0)), 37),
             (EntityRef::Vertex(VertexId::from_index(0)), 53),
             (EntityRef::Vertex(VertexId::from_index(1)), 11),
         ] {
-            assert_eq!(records.get(&offset_key(entity).key).unwrap().user_index1(), expected);
+            assert_eq!(
+                records.get(&offset_key(entity).key).unwrap().user_index1(),
+                expected
+            );
         }
-        assert_eq!(edge::vertex(&original, EdgeId::from_index(0)).unwrap(), Some(VertexId::from_index(0)));
-        assert_eq!(edge::start_vertex(&original, EdgeId::from_index(0)).unwrap(), Some(VertexId::from_index(1)));
+        assert_eq!(
+            edge::vertex(&original, EdgeId::from_index(0)).unwrap(),
+            Some(VertexId::from_index(0))
+        );
+        assert_eq!(
+            edge::start_vertex(&original, EdgeId::from_index(0)).unwrap(),
+            Some(VertexId::from_index(1))
+        );
     }
 
     /// tangency-labs/solidcore#974: an inset (`SM_OT_OPPOSITE`) face use whose face does
@@ -4297,7 +5441,12 @@ mod tests {
             let mut kernel = Kernel::default();
             kernel.fixes.offset_clip_right_side_out = right_side_out;
             let mut original = create_plane(&mut kernel, Vec3::ZERO, 10.0, 10.0).unwrap();
-            let inset = original.faceuses().iter().find(|(_, fu)| fu.orientation == OrientType::Opposite).map(|(id, _)| id).unwrap();
+            let inset = original
+                .faceuses()
+                .iter()
+                .find(|(_, fu)| fu.orientation == OrientType::Opposite)
+                .map(|(id, _)| id)
+                .unwrap();
             let mut executive = executive();
             executive.set_offset_brep(Brep::new_with_infinite_region().unwrap());
             // an offset plane 1 below the face, parametrised as the face's surface, whose
@@ -4333,7 +5482,10 @@ mod tests {
                     &SsiData::default(),
                     env,
                     offset_key_of,
-                    &|_, type_code| ObjectRef { key: ObjectKey(3), type_code },
+                    &|_, type_code| ObjectRef {
+                        key: ObjectKey(3),
+                        type_code,
+                    },
                 )
             })
             .unwrap();

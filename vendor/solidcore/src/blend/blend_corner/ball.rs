@@ -150,7 +150,11 @@ fn min(a: f64, b: f64) -> f64 {
 }
 
 /// `GetFilletSolverOfEdgeuse(pEU)`, else of its mate.
-pub(crate) fn solver_of_edgeuse_or_mate(b: &Brep, eu: EdgeuseId, solvers: &dyn BallSolvers) -> Result<Option<FilletSolverId>> {
+pub(crate) fn solver_of_edgeuse_or_mate(
+    b: &Brep,
+    eu: EdgeuseId,
+    solvers: &dyn BallSolvers,
+) -> Result<Option<FilletSolverId>> {
     if let Some(id) = solvers.solver_of_edgeuse(eu)? {
         return Ok(Some(id));
     }
@@ -185,7 +189,9 @@ fn planes_meet(on: &[Point3; 3], normal: &[Vec3; 3]) -> Result<Point3> {
     for ((r, n), p) in rhs.iter_mut().zip(normal.iter()).zip(on.iter()) {
         *r = n.x * p.x + n.y * p.y + n.z * p.z;
     }
-    let c = n1.cross(n2) * (rhs[0] / det) + n2.cross(n0) * (rhs[1] / det) + n0.cross(n1) * (rhs[2] / det);
+    let c = n1.cross(n2) * (rhs[0] / det)
+        + n2.cross(n0) * (rhs[1] / det)
+        + n0.cross(n1) * (rhs[2] / det);
     Ok(Point3::new(c.x, c.y, c.z))
 }
 
@@ -203,7 +209,10 @@ fn max(a: f64, b: f64) -> f64 {
 fn ball_face_quadric(k: &Kernel, b: &Brep, face: FaceId, tol: f64) -> Result<BlendQuadric> {
     let surface = face2::surface(b, face)?.ok_or_else(|| SolidError::null_pointer(OP_QUADRIC))?;
     let q = BlendQuadric::from_surface(k, surface, face2::uv_domain(b, face)?.mid(), tol)?;
-    if !matches!(q.kind, QuadricKind::Plane | QuadricKind::Sphere | QuadricKind::Cylinder | QuadricKind::Cone) {
+    if !matches!(
+        q.kind,
+        QuadricKind::Plane | QuadricKind::Sphere | QuadricKind::Cylinder | QuadricKind::Cone
+    ) {
         return Ok(BlendQuadric::default());
     }
     Ok(q)
@@ -227,7 +236,11 @@ impl BallImplicit {
     /// `Set`: the quadric's form about `at`.
     fn new(quadric: &BlendQuadric, at: Point3) -> Self {
         let mut local = *quadric;
-        local.point = Point3::new(quadric.point.x - at.x, quadric.point.y - at.y, quadric.point.z - at.z);
+        local.point = Point3::new(
+            quadric.point.x - at.x,
+            quadric.point.y - at.y,
+            quadric.point.z - at.z,
+        );
         let (a, b, c) = local.implicit();
         Self { a, b, c }
     }
@@ -265,7 +278,8 @@ impl BallImplicit {
 /// its determinant is below `SM_EFF_ZERO_SQRT` of its largest entry cubed.
 fn ball_inverse(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let e = |i, j| at3(m, i, j);
-    let det = e(0, 0) * (e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1)) - e(0, 1) * (e(1, 0) * e(2, 2) - e(1, 2) * e(2, 0))
+    let det = e(0, 0) * (e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1))
+        - e(0, 1) * (e(1, 0) * e(2, 2) - e(1, 2) * e(2, 0))
         + e(0, 2) * (e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0));
     let mut scale = 0.0;
     for row in m {
@@ -274,7 +288,11 @@ fn ball_inverse(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
         }
     }
     // !(|det| > ...), NaN included
-    if det.abs().partial_cmp(&(EFF_ZERO_SQRT * scale * scale * scale)) != Some(std::cmp::Ordering::Greater) {
+    if det
+        .abs()
+        .partial_cmp(&(EFF_ZERO_SQRT * scale * scale * scale))
+        != Some(std::cmp::Ordering::Greater)
+    {
         return None;
     }
     let mut inv = [[0.0; 3]; 3];
@@ -323,7 +341,12 @@ fn ball_certified_root(f: &[BallImplicit; 3], half: f64) -> ([f64; 3], bool) {
     // |(Y f)_i| + half sum_k ( |(I - Y J(x))_ik| + sum_m |Y_im| |dJ_mk| ), each term padded for
     // rounding (f by its terms' magnitudes).
     let mut bound = [0.0; 3];
-    for (((fi, bi), ji), fq) in fx.iter_mut().zip(bound.iter_mut()).zip(jac.iter_mut()).zip(f.iter()) {
+    for (((fi, bi), ji), fq) in fx
+        .iter_mut()
+        .zip(bound.iter_mut())
+        .zip(jac.iter_mut())
+        .zip(f.iter())
+    {
         (*fi, *bi) = fq.value(&x);
         *ji = fq.gradient(&x);
     }
@@ -341,7 +364,10 @@ fn ball_certified_root(f: &[BallImplicit; 3], half: f64) -> ([f64; 3], bool) {
     for i in 0..3 {
         let mut rad = 0.0;
         for k in 0..3 {
-            let (fk, bk) = (fx.get(k).copied().unwrap_or(0.0), bound.get(k).copied().unwrap_or(0.0));
+            let (fk, bk) = (
+                fx.get(k).copied().unwrap_or(0.0),
+                bound.get(k).copied().unwrap_or(0.0),
+            );
             rad += at3(&y, i, k).abs() * (fk.abs() + eps * bk);
             let mut iyj = if i == k { 1.0 } else { 0.0 };
             let mut scale = 1.0;
@@ -362,7 +388,9 @@ fn ball_certified_root(f: &[BallImplicit; 3], half: f64) -> ([f64; 3], bool) {
 
 /// `GetSurface(rail)->GetOffsetDistance()` of a solver, absolute (`NER` on none).
 fn offset_radius(solver: &FilletSolver, rail: usize, op: &'static str) -> Result<f64> {
-    let slot = solver.surface(rail)?.ok_or_else(|| SolidError::null_pointer(op))?;
+    let slot = solver
+        .surface(rail)?
+        .ok_or_else(|| SolidError::null_pointer(op))?;
     Ok(slot.surface.offset_distance().abs())
 }
 
@@ -409,7 +437,8 @@ pub fn classify_ball(
         };
         ids.push(id);
         let fs = solvers.solver(id)?;
-        let (Some(fsg), Some(_), Some(_)) = (fs.fsg.as_ref(), fs.surface(0)?, fs.surface(1)?) else {
+        let (Some(fsg), Some(_), Some(_)) = (fs.fsg.as_ref(), fs.surface(0)?, fs.surface(1)?)
+        else {
             return none;
         };
         if fsg.fillet_surface_generator_type() != FilletSurfaceGeneratorType::Circular
@@ -465,7 +494,8 @@ pub fn classify_ball(
             return none; // a ball as wide as the cylinder or sphere: its offset is its axis or centre
         }
     }
-    let (Some(&n0), Some(&n1), Some(&n2)) = (normals.first(), normals.get(1), normals.get(2)) else {
+    let (Some(&n0), Some(&n1), Some(&n2)) = (normals.first(), normals.get(1), normals.get(2))
+    else {
         return none;
     };
     if n0.dot(n1.cross(n2)).abs() <= EFF_ZERO_SQRT {
@@ -485,11 +515,20 @@ pub fn classify_ball(
             let off = &fs.surface(rail)?.ok_or_else(nul)?.surface;
             let uv = off.surface.natural_uv_domain().evaluate(0.5, 0.5);
             on.push(off.surface.evaluate_point(k, uv)?);
-            off_normal.push(off.surface.evaluate_normal(k, uv, Side::Left, Side::Left)?.unitize()?);
+            off_normal.push(
+                off.surface
+                    .evaluate_normal(k, uv, Side::Left, Side::Left)?
+                    .unitize()?,
+            );
         }
-        let (Some(&o0), Some(&o1), Some(&o2), Some(&m0), Some(&m1), Some(&m2)) =
-            (on.first(), on.get(1), on.get(2), off_normal.first(), off_normal.get(1), off_normal.get(2))
-        else {
+        let (Some(&o0), Some(&o1), Some(&o2), Some(&m0), Some(&m1), Some(&m2)) = (
+            on.first(),
+            on.get(1),
+            on.get(2),
+            off_normal.first(),
+            off_normal.get(1),
+            off_normal.get(2),
+        ) else {
             return none;
         };
         let c = planes_meet(&[o0, o1, o2], &[m0, m1, m2])?;
@@ -528,22 +567,36 @@ fn ball_centre(
 
     // a ball of the rounds at the contacts: round 0's offset surfaces at vertex 0
     let section0 = eu1::primary_edgeuse(pseudo.brep(), e0)?.ok_or_else(nul)?;
-    let g0 = pseudo.fillet_edgeuse(section0)?.fillet_geom().ok_or_else(nul)?;
-    let vu = pseudo.vu_at_rail_end(v0, Some(g0), None, None)?.ok_or_else(nul)?;
+    let g0 = pseudo
+        .fillet_edgeuse(section0)?
+        .fillet_geom()
+        .ok_or_else(nul)?;
+    let vu = pseudo
+        .vu_at_rail_end(v0, Some(g0), None, None)?
+        .ok_or_else(nul)?;
     let tsect = pseudo.fillet_vertexuse(vu)?.tsect_pnt().clone();
     let solver_id = pseudo.geom(g0)?.fillet_solver().ok_or_else(nul)?;
     let solver = solvers.solver(solver_id)?;
     let mut on = [Point3::default(); 2];
     for (p, side) in on.iter_mut().zip([SrfIndex::First, SrfIndex::Second]) {
         let rail = usize::from(side == SrfIndex::Second);
-        let offset = pseudo.geom(g0)?.offset_surface(rail, Some(solver))?.ok_or_else(nul)?;
+        let offset = pseudo
+            .geom(g0)?
+            .offset_surface(rail, Some(solver))?
+            .ok_or_else(nul)?;
         *p = offset.surface.evaluate_point(k, tsect.uv_pos(side))?;
     }
     if on[0].distance(on[1]) > tol {
         return Err(err()); // the section's offset points are its ball's centre
     }
     let ball = on[0];
-    let radius = pseudo.geom(g0)?.offset_surface(0, Some(solver))?.ok_or_else(nul)?.surface.offset_distance().abs();
+    let radius = pseudo
+        .geom(g0)?
+        .offset_surface(0, Some(solver))?
+        .ok_or_else(nul)?
+        .surface
+        .offset_distance()
+        .abs();
 
     // each face's quadric offset by r on the ball's side (the side of it the rounds' ball is
     // on, seen from vertex i, the contact on it)
@@ -552,14 +605,23 @@ fn ball_centre(
     let mut offsets = vec![BlendQuadric::default(); n];
     let mut side = vec![0.0; n];
     let mut planes = 0usize; // of the first three
-    for (ii, ((face, &v), (offset, sd))) in faces.iter().zip(vertices.iter()).zip(offsets.iter_mut().zip(side.iter_mut())).enumerate() {
+    for (ii, ((face, &v), (offset, sd))) in faces
+        .iter()
+        .zip(vertices.iter())
+        .zip(offsets.iter_mut().zip(side.iter_mut()))
+        .enumerate()
+    {
         let face = face.ok_or_else(nul)?;
         let quadric = ball_face_quadric(k, target, face, tol)?;
         if quadric.kind == QuadricKind::None {
             return Err(err()); // ClassifyBall took the faces to be planes or quadrics
         }
         let on = pseudo.vertex_point(v)?;
-        *sd = if quadric.normal(on).dot(ball - on) >= 0.0 { 1.0 } else { -1.0 };
+        *sd = if quadric.normal(on).dot(ball - on) >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
         *offset = quadric.offset(*sd * radius, tol);
         if offset.kind != quadric.kind || offset.side != quadric.side {
             return Err(err()); // ClassifyBall took the quadrics wider than the ball
@@ -694,14 +756,21 @@ fn ball_centre(
         let fo = BallImplicit::new(o, centre);
         let x0 = [0.0; 3];
         let dn = 2.0 * (fo.b[0] * fo.b[0] + fo.b[1] * fo.b[1] + fo.b[2] * fo.b[2]).sqrt();
-        if dn.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || fo.value(&x0).0.abs() > tol * dn {
+        if dn.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+            || fo.value(&x0).0.abs() > tol * dn
+        {
             return Err(err()); // ClassifyBall found the ball common to every plane
         }
     }
     // the contacts: the centre moved back along the offset's normal there (the face's at the
     // contact)
     let mut contacts = vec![Point3::default(); n];
-    for (((&v, contact), o), &s) in vertices.iter().zip(contacts.iter_mut()).zip(offsets.iter()).zip(side.iter()) {
+    for (((&v, contact), o), &s) in vertices
+        .iter()
+        .zip(contacts.iter_mut())
+        .zip(offsets.iter())
+        .zip(side.iter())
+    {
         let n = o.normal(centre).unitize()?;
         *contact = centre - n * (s * radius);
         if contact.distance(pseudo.vertex_point(v)?) > tol {
@@ -724,7 +793,13 @@ fn ball_centre(
 /// not hold, or a section's offset point cannot be solved onto the centre;
 /// [`SolidError::null_pointer`] for missing topology or geometry the fork dereferences;
 /// those of the evaluations and the point solves.
-pub fn place_ball_contacts(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, corner: &FilletCorner, solvers: &dyn BallSolvers) -> Result<()> {
+pub fn place_ball_contacts(
+    k: &Kernel,
+    target: &Brep,
+    pseudo: &mut FilletBrep,
+    corner: &FilletCorner,
+    solvers: &dyn BallSolvers,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_PLACE);
     let err = || SolidError::sm_err(OP_PLACE);
     let (centre, _radius, contacts) = ball_centre(k, target, pseudo, corner, solvers)?;
@@ -748,7 +823,10 @@ pub fn place_ball_contacts(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, c
             for side in [SrfIndex::First, SrfIndex::Second] {
                 let rail = usize::from(side == SrfIndex::Second);
                 let guess = pseudo.fillet_vertexuse(vu)?.tsect_pnt().uv_pos(side);
-                let offset = pseudo.geom(g)?.offset_surface(rail, Some(solver))?.ok_or_else(nul)?;
+                let offset = pseudo
+                    .geom(g)?
+                    .offset_surface(rail, Some(solver))?
+                    .ok_or_else(nul)?;
                 let domain = offset_natural_uv_domain(offset);
                 let solved = offset_local_point_solve(k, offset, &domain, centre, guess)?;
                 let Some((uv, _)) = solved else {
@@ -758,7 +836,10 @@ pub fn place_ball_contacts(k: &Kernel, target: &Brep, pseudo: &mut FilletBrep, c
                 if at.distance(centre) > tol {
                     return Err(err());
                 }
-                *pseudo.fillet_vertexuse_mut(vu)?.tsect_pnt_mut().uv_pos_mut(side) = uv;
+                *pseudo
+                    .fillet_vertexuse_mut(vu)?
+                    .tsect_pnt_mut()
+                    .uv_pos_mut(side) = uv;
             }
         }
     }
@@ -776,11 +857,19 @@ struct BallPoly {
 
 impl BallPoly {
     fn at(&self, i: usize, j: usize) -> f64 {
-        self.c.get(i).and_then(|row| row.get(j)).copied().unwrap_or(0.0)
+        self.c
+            .get(i)
+            .and_then(|row| row.get(j))
+            .copied()
+            .unwrap_or(0.0)
     }
 
     fn set(&mut self, i: usize, j: usize, v: f64) -> Result<()> {
-        let slot = self.c.get_mut(i).and_then(|row| row.get_mut(j)).ok_or_else(|| SolidError::sm_err(OP_PATCH_NET))?;
+        let slot = self
+            .c
+            .get_mut(i)
+            .and_then(|row| row.get_mut(j))
+            .ok_or_else(|| SolidError::sm_err(OP_PATCH_NET))?;
         *slot = v;
         Ok(())
     }
@@ -797,7 +886,11 @@ fn choose(n: usize, k: usize) -> f64 {
 
 /// `sm_BallTimes`: the product of two polynomials in the Bernstein basis.
 fn times(a: &BallPoly, b: &BallPoly) -> Result<BallPoly> {
-    let mut p = BallPoly { m: a.m + b.m, n: a.n + b.n, ..BallPoly::default() };
+    let mut p = BallPoly {
+        m: a.m + b.m,
+        n: a.n + b.n,
+        ..BallPoly::default()
+    };
     for i in 0..=p.m {
         for j in 0..=p.n {
             let mut d = 0.0;
@@ -806,7 +899,12 @@ fn times(a: &BallPoly, b: &BallPoly) -> Result<BallPoly> {
                     if ai > i || bj > j || i - ai > b.m || j - bj > b.n {
                         continue;
                     }
-                    d += a.at(ai, bj) * b.at(i - ai, j - bj) * choose(a.m, ai) * choose(b.m, i - ai) * choose(a.n, bj) * choose(b.n, j - bj);
+                    d += a.at(ai, bj)
+                        * b.at(i - ai, j - bj)
+                        * choose(a.m, ai)
+                        * choose(b.m, i - ai)
+                        * choose(a.n, bj)
+                        * choose(b.n, j - bj);
                 }
             }
             p.set(i, j, d / (choose(p.m, i) * choose(p.n, j)))?;
@@ -844,7 +942,9 @@ pub(crate) fn ball_triangle_patch(
     let err = || SolidError::sm_err(OP_PATCH_NET);
     let mut from = (pole + 1) % 3;
     let mut to = (pole + 2) % 3;
-    let (Some(&d_pole), Some(&d_from), Some(&d_to)) = (dirs.get(pole), dirs.get(from), dirs.get(to)) else {
+    let (Some(&d_pole), Some(&d_from), Some(&d_to)) =
+        (dirs.get(pole), dirs.get(from), dirs.get(to))
+    else {
         return Err(err());
     };
     let e3 = -d_pole;
@@ -876,14 +976,23 @@ pub(crate) fn ball_triangle_patch(
     // the arc from A to B through the middle's image, less than a half turn: its middle
     // control point where the tangents at A and B cross, its weight the cosine of half its
     // angle
-    if 1.0 + cos <= EFF_ZERO_SQRT || (m[0] - o[0]) * (ua[0] + ub[0]) + (m[1] - o[1]) * (ua[1] + ub[1]) <= 0.0 {
+    if 1.0 + cos <= EFF_ZERO_SQRT
+        || (m[0] - o[0]) * (ua[0] + ub[0]) + (m[1] - o[1]) * (ua[1] + ub[1]) <= 0.0
+    {
         return Err(err());
     }
     let w = (0.5 * (1.0 + cos)).sqrt();
-    let d = [o[0] + r * (ua[0] + ub[0]) / (1.0 + cos), o[1] + r * (ua[1] + ub[1]) / (1.0 + cos)];
+    let d = [
+        o[0] + r * (ua[0] + ub[0]) / (1.0 + cos),
+        o[1] + r * (ua[1] + ub[1]) / (1.0 + cos),
+    ];
 
     // (U, V, T) of degree (2, 1)
-    let base = BallPoly { m: 2, n: 1, ..BallPoly::default() };
+    let base = BallPoly {
+        m: 2,
+        n: 1,
+        ..BallPoly::default()
+    };
     let (mut pu, mut pv, mut pt) = (base, base, base);
     let xs = [a[0], w * d[0], b[0]];
     let ys = [a[1], w * d[1], b[1]];
@@ -914,7 +1023,8 @@ pub(crate) fn ball_triangle_patch(
             if wij <= EFF_ZERO {
                 return Err(err());
             }
-            let off = (e1 * (2.0 * ut.at(i, j)) + e2 * (2.0 * vt.at(i, j)) + e3 * h3.at(i, j)) * (radius / wij);
+            let off = (e1 * (2.0 * ut.at(i, j)) + e2 * (2.0 * vt.at(i, j)) + e3 * h3.at(i, j))
+                * (radius / wij);
             points.push(centre + off);
             weights.push(wij);
         }
@@ -972,7 +1082,12 @@ pub fn ball_corner_edge_geom(
     // The face's normal is its surface's (SmBrep::OrientTrimmedSurfaces turns a face the
     // other way by swapping its surface's parameters): out of the material, towards the
     // centre where the rounds add material (concave), away from it where they remove it.
-    let first = corner.all_eus.as_deref().and_then(<[EdgeuseId]>::first).copied().ok_or_else(nul)?;
+    let first = corner
+        .all_eus
+        .as_deref()
+        .and_then(<[EdgeuseId]>::first)
+        .copied()
+        .ok_or_else(nul)?;
     let first_edge = eu1::edge(target, first)?.ok_or_else(nul)?;
     let adds_material = is_concave_edge(k, target, first_edge)?;
 
@@ -984,7 +1099,8 @@ pub fn ball_corner_edge_geom(
     let mut ball = BallCorner::default();
     for kk in 1..n.saturating_sub(1) {
         // the triangle (0, k, k + 1): the pole at contact 0, its normal turned as the face's
-        let (Some(&d0), Some(&dk), Some(&dk1)) = (dirs.first(), dirs.get(kk), dirs.get(kk + 1)) else {
+        let (Some(&d0), Some(&dk), Some(&dk1)) = (dirs.first(), dirs.get(kk), dirs.get(kk + 1))
+        else {
             return Err(err());
         };
         let tri = [d0, dk, dk1];
@@ -1015,29 +1131,43 @@ pub fn ball_corner_edge_geom(
         // its corners are the contacts: the pole at v = vmin, the others at v = vmax
         let nurb_domain = surface.natural_uv_domain_with_nurb(k)?;
         let (lo, hi) = (nurb_domain.min(), nurb_domain.max());
-        let corners_uv = [Point2::new(lo.x, hi.y), Point2::new(hi.x, hi.y), Point2::new(lo.x, lo.y)];
+        let corners_uv = [
+            Point2::new(lo.x, hi.y),
+            Point2::new(hi.x, hi.y),
+            Point2::new(lo.x, lo.y),
+        ];
         for (&uv, at) in corners_uv.iter().zip([from, to, pole]) {
             let at_vertex = *index.get(at).ok_or_else(err)?;
             let v = *corner.vertices.get(at_vertex).ok_or_else(err)?;
-            if surface.evaluate_point(k, uv)?.distance(pseudo.vertex_point(v)?) > tol {
+            if surface
+                .evaluate_point(k, uv)?
+                .distance(pseudo.vertex_point(v)?)
+                > tol
+            {
                 return Err(err());
             }
         }
 
         // its loop: three sides, the side at the pole a point
-        let trims = surface.create_natural_uv_trim_curves(k, &nurb_domain, SurfParamType::V, true)?;
+        let trims =
+            surface.create_natural_uv_trim_curves(k, &nurb_domain, SurfParamType::V, true)?;
         let count = trims.curves_3d.len();
         // each patch keeps its definition (#2357): the ball's sphere and the patch's own loop,
         // certified on it
         let mut surface = surface;
         if k.fixes.fillet_round_as_definition {
-            let boundary = trims.curves_3d.iter().map(|c| nurbs_curve(c).cloned()).collect::<Result<_>>()?;
+            let boundary = trims
+                .curves_3d
+                .iter()
+                .map(|c| nurbs_curve(c).cloned())
+                .collect::<Result<_>>()?;
             let definition = CornerDefinition::ball(centre, radius, boundary)?;
             definition.recertify(k, &surface)?;
             surface.set_corner_definition(definition);
         }
         ball.curves_3d.extend(trims.curves_3d);
-        ball.uv_curves.extend(trims.uv_curves.iter().cloned().map(Curve::from));
+        ball.uv_curves
+            .extend(trims.uv_curves.iter().cloned().map(Curve::from));
         ball.orients.extend(trims.orients.iter().copied());
         if count != 3 || trims.uv_curves.len() != 3 || trims.orients.len() != 3 {
             return Err(err());
@@ -1059,7 +1189,10 @@ pub fn ball_corner_edge_geom(
 ///
 /// [`SolidError::null_pointer`] without the patch, the fillet B-rep or a new face
 /// (`NER`); those of the face construction.
-pub fn create_ball_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_, '_>) -> Result<()> {
+pub fn create_ball_patch(
+    corner: &mut FilletCorner,
+    env: &mut CornerPatchEnv<'_, '_>,
+) -> Result<()> {
     let nul = || SolidError::null_pointer(OP_PATCH);
     let ball = corner.ball.as_mut().ok_or_else(nul)?;
     if ball.surfaces.is_empty() || ball.loops.len() != ball.surfaces.len() {
@@ -1076,7 +1209,8 @@ pub fn create_ball_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_,
         let mut uv = Vec::new();
         let mut or = Vec::new();
         for _ in 0..count {
-            let (Some(c), Some(u), Some(o)) = (curves_3d.next(), uv_curves.next(), orients.next()) else {
+            let (Some(c), Some(u), Some(o)) = (curves_3d.next(), uv_curves.next(), orients.next())
+            else {
                 return Err(SolidError::sm_err(OP_PATCH));
             };
             c3.push(Some(c));
@@ -1084,7 +1218,13 @@ pub fn create_ball_patch(corner: &mut FilletCorner, env: &mut CornerPatchEnv<'_,
             or.push(o);
         }
         let fillet = env.fillet.as_mut().ok_or_else(nul)?;
-        let input = FaceCurvesInput { loops: vec![count], curves_3d: Some(c3), uv_curves: Some(uv), orientations: or, loop_points: Vec::new() };
+        let input = FaceCurvesInput {
+            loops: vec![count],
+            curves_3d: Some(c3),
+            uv_curves: Some(uv),
+            orientations: or,
+            loop_points: Vec::new(),
+        };
         let uv_domain = surface.natural_uv_domain_with_nurb(env.k)?;
         let region = fillet.brep.infinite_region();
         let key_of = fillet.notify.key_of;
@@ -1128,7 +1268,11 @@ mod tests {
     #[test]
     fn triangle_patch_is_on_the_sphere() {
         let k = Kernel::default();
-        let dirs = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)];
+        let dirs = [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ];
         let c = Point3::new(1.0, 2.0, 3.0);
         for rev in [false, true] {
             let (net, from, to) = ball_triangle_patch(c, 2.0, &dirs, 0, rev).unwrap();
@@ -1137,7 +1281,9 @@ mod tests {
             let dom = s.natural_uv_domain_with_nurb(&k).unwrap();
             for i in 0..=8 {
                 for j in 0..=8 {
-                    let p = s.evaluate_point(&k, dom.evaluate(f64::from(i) / 8.0, f64::from(j) / 8.0)).unwrap();
+                    let p = s
+                        .evaluate_point(&k, dom.evaluate(f64::from(i) / 8.0, f64::from(j) / 8.0))
+                        .unwrap();
                     assert!(((p - c).length() - 2.0).abs() < 1e-13);
                 }
             }

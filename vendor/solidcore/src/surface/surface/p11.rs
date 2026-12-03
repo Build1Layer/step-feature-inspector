@@ -77,10 +77,14 @@ use crate::geom::extent1d::{Extent1d, ExtentNd};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p2::ContinuityType;
-use crate::geom::global_solver::{Branch, GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolverOperation};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, GlobalSolver, PreferredSolution, SolutionPairType, SolverOperation,
+};
 use crate::geom::local_solve_nd::{BoundaryHandler, LocalSolveNd, TerminationReason};
 use crate::geom::pseudo_box::{Projection, PseudoBox};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType, SortKey};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+};
 use crate::geom::tol::are_same;
 use crate::geom::tree::{NodeData, NodeId, Tree};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -94,7 +98,8 @@ use crate::surface::plane::Plane;
 use crate::surface::surface_cache::p1::{BezierPatch, SurfaceCache};
 
 use super::p1::{
-    continuity_surface_cache, is_node_valid, surface_to_evaluate, CsGlobalSolver, SsiNormalizeEnfo, SspIntersectEnfo, SurfaceSolveContext,
+    continuity_surface_cache, is_node_valid, surface_to_evaluate, CsGlobalSolver, SsiNormalizeEnfo,
+    SspIntersectEnfo, SurfaceSolveContext,
 };
 use super::p2::{cs_are_perpen_disjoint_in, intersect_and_split, original_surface, set_up_breaks};
 use super::p5::{cs_identical_solutions_in, DropPointOptions};
@@ -144,8 +149,21 @@ fn intersect_srf_bndry_crv(
 ) -> Result<Option<BoundaryHit>> {
     // (sm_IntersectSrfBndryCrv, surface.surface_p8; the deviation and the tangency flag
     // are not read here)
-    let hit = super::p8::intersect_srf_bndry_crv(k, surface, uv_domain, curve_surface, param, iso_parameter, tol_3d, guess_uv, guess_t)?;
-    Ok(hit.found.then_some(BoundaryHit { uv: hit.uv, t: hit.t }))
+    let hit = super::p8::intersect_srf_bndry_crv(
+        k,
+        surface,
+        uv_domain,
+        curve_surface,
+        param,
+        iso_parameter,
+        tol_3d,
+        guess_uv,
+        guess_t,
+    )?;
+    Ok(hit.found.then_some(BoundaryHit {
+        uv: hit.uv,
+        t: hit.t,
+    }))
 }
 
 /// `SmSurface::LocalSurfaceSolve(domain, other, other_domain, op, tol, NULL, vectors,
@@ -164,7 +182,16 @@ fn local_surface_solve(
     uv: Point2,
     other_uv: Point2,
 ) -> Result<Option<([f64; 4], f64)>> {
-    let found = surface.local_surface_solve(k, uv_domain, other, other_uv_domain, op, opt_vectors, uv, other_uv)?;
+    let found = surface.local_surface_solve(
+        k,
+        uv_domain,
+        other,
+        other_uv_domain,
+        op,
+        opt_vectors,
+        uv,
+        other_uv,
+    )?;
     Ok(found.map(|s| ([s.uv.x, s.uv.y, s.other_uv.x, s.other_uv.y], s.distance)))
 }
 
@@ -258,7 +285,17 @@ impl Surface {
         other_uv_guess: Point2,
         opts: &LocalSurfaceIntersectOptions,
     ) -> Result<Option<SurfaceIntersection>> {
-        self.local_surface_intersect_at(k, uv_domain, other, other_uv_domain, distance_tolerance, uv_guess, other_uv_guess, opts, 0)
+        self.local_surface_intersect_at(
+            k,
+            uv_domain,
+            other,
+            other_uv_domain,
+            distance_tolerance,
+            uv_guess,
+            other_uv_guess,
+            opts,
+            0,
+        )
     }
 
     #[allow(clippy::too_many_lines)]
@@ -323,7 +360,10 @@ impl Surface {
             }
 
             // when guessPoint is on Surface1 V Boundary
-            if !found_solution && (are_same(uv_guess.y, uv_domain.min().y) || are_same(uv_guess.y, uv_domain.max().y)) {
+            if !found_solution
+                && (are_same(uv_guess.y, uv_domain.min().y)
+                    || are_same(uv_guess.y, uv_domain.max().y))
+            {
                 tried_boundary = true;
                 this_on_boundary = true;
 
@@ -349,7 +389,10 @@ impl Surface {
             }
 
             // when guessPoint is on Surface2 U Boundary
-            if !found_solution && (are_same(other_uv_guess.x, other_uv_domain.min().x) || are_same(other_uv_guess.x, other_uv_domain.max().x)) {
+            if !found_solution
+                && (are_same(other_uv_guess.x, other_uv_domain.min().x)
+                    || are_same(other_uv_guess.x, other_uv_domain.max().x))
+            {
                 other_on_boundary = true;
                 tried_boundary = true;
 
@@ -375,7 +418,10 @@ impl Surface {
             }
 
             // when guessPoint is on Surface2 V Boundary
-            if !found_solution && (are_same(other_uv_guess.y, other_uv_domain.min().y) || are_same(other_uv_guess.y, other_uv_domain.max().y)) {
+            if !found_solution
+                && (are_same(other_uv_guess.y, other_uv_domain.min().y)
+                    || are_same(other_uv_guess.y, other_uv_domain.max().y))
+            {
                 other_on_boundary = true;
                 tried_boundary = true;
 
@@ -445,12 +491,23 @@ impl Surface {
         // build plane containing answers (SE: Unitize status ignored; passed on with the
         // opt-in fix, WR-663, tangency-labs/smlib 21dcf69)
         let pass = k.fixes.query_statuses_pass_on;
-        plane_norm = if pass { plane_norm.unitize()? } else { plane_norm.unitize_or_z() };
+        plane_norm = if pass {
+            plane_norm.unitize()?
+        } else {
+            plane_norm.unitize_or_z()
+        };
         let plane_surface = Plane::from_normal(plane_orig, plane_norm);
 
         // instance SmSSPIntersectENFO surf/surf/plane NewtonRaphson Solver
         let ssi_node_tol = distance_tolerance / 100.0;
-        let mut eval_fun = SspIntersectEnfo::new(k, self, other, steepest_descent, Some(&plane_surface), ssi_node_tol * ssi_node_tol);
+        let mut eval_fun = SspIntersectEnfo::new(
+            k,
+            self,
+            other,
+            steepest_descent,
+            Some(&plane_surface),
+            ssi_node_tol * ssi_node_tol,
+        );
         let (ls_found, ls_x, termination) = {
             let mut ls = LocalSolveNd::new(&mut eval_fun, Some(&ivls), Some(&periodicities));
             ls.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
@@ -474,11 +531,22 @@ impl Surface {
         if do_boundary
             && found_solution
             && !tried_boundary
-            && (uv_domain.is_point_on_boundary(uv, EFF_ZERO).0 || other_uv_domain.is_point_on_boundary(uv_other, EFF_ZERO).0)
+            && (uv_domain.is_point_on_boundary(uv, EFF_ZERO).0
+                || other_uv_domain.is_point_on_boundary(uv_other, EFF_ZERO).0)
         {
             // do intersection over with guessPoint = iteration Solution so that
             // BoundarySolutions can be found and selected.
-            return self.local_surface_intersect_at(k, uv_domain, other, other_uv_domain, distance_tolerance, uv, uv_other, opts, depth + 1);
+            return self.local_surface_intersect_at(
+                k,
+                uv_domain,
+                other,
+                other_uv_domain,
+                distance_tolerance,
+                uv,
+                uv_other,
+                opts,
+                depth + 1,
+            );
         }
 
         // 3rd - Select Good Boundary Solutions over Iteration Solutions when we have them
@@ -499,7 +567,12 @@ impl Surface {
             // save the boundarySolution
             if use_boundary {
                 found_solution = true;
-                sv = [uv_boundary.x, uv_boundary.y, uv_other_boundary.x, uv_other_boundary.y];
+                sv = [
+                    uv_boundary.x,
+                    uv_boundary.y,
+                    uv_other_boundary.x,
+                    uv_other_boundary.y,
+                ];
                 (uv, uv_other) = split(&sv);
             }
         }
@@ -533,9 +606,11 @@ impl Surface {
             // when solution search stopped on Surface1 V Boundary (WR-99: upstream's
             // precedence is `(!found && min) || max`; opt-in guards `max` too)
             let try_v1 = if guard_max {
-                !found_solution && (are_same(sv[1], uv_domain.min().y) || are_same(sv[1], uv_domain.max().y))
+                !found_solution
+                    && (are_same(sv[1], uv_domain.min().y) || are_same(sv[1], uv_domain.max().y))
             } else {
-                (!found_solution && are_same(sv[1], uv_domain.min().y)) || are_same(sv[1], uv_domain.max().y)
+                (!found_solution && are_same(sv[1], uv_domain.min().y))
+                    || are_same(sv[1], uv_domain.max().y)
             };
             if try_v1 {
                 // (SER: checked)
@@ -559,9 +634,12 @@ impl Surface {
 
             // when solution search stopped on Surface2 U Boundary (WR-99)
             let try_u2 = if guard_max {
-                !found_solution && (are_same(sv[2], other_uv_domain.min().x) || are_same(sv[2], other_uv_domain.max().x))
+                !found_solution
+                    && (are_same(sv[2], other_uv_domain.min().x)
+                        || are_same(sv[2], other_uv_domain.max().x))
             } else {
-                (!found_solution && are_same(sv[2], other_uv_domain.min().x)) || are_same(sv[2], other_uv_domain.max().x)
+                (!found_solution && are_same(sv[2], other_uv_domain.min().x))
+                    || are_same(sv[2], other_uv_domain.max().x)
             };
             if try_u2 {
                 // (SER: checked)
@@ -585,9 +663,12 @@ impl Surface {
 
             // when solution search stopped on Surface2 V Boundary (WR-99)
             let try_v2 = if guard_max {
-                !found_solution && (are_same(sv[3], other_uv_domain.min().y) || are_same(sv[3], other_uv_domain.max().y))
+                !found_solution
+                    && (are_same(sv[3], other_uv_domain.min().y)
+                        || are_same(sv[3], other_uv_domain.max().y))
             } else {
-                (!found_solution && are_same(sv[3], other_uv_domain.min().y)) || are_same(sv[3], other_uv_domain.max().y)
+                (!found_solution && are_same(sv[3], other_uv_domain.min().y))
+                    || are_same(sv[3], other_uv_domain.max().y)
             };
             if try_v2 {
                 // (SER: checked)
@@ -624,7 +705,17 @@ impl Surface {
             if angle < three_deg || angle > PI - three_deg {
                 // find point of closest approach between the two surfaces in current
                 // solution neighborhood (SER: checked)
-                let sol_norm = local_surface_solve(k, self, uv_domain, other, other_uv_domain, SolverOperation::Minimize, &[], uv, uv_other)?;
+                let sol_norm = local_surface_solve(
+                    k,
+                    self,
+                    uv_domain,
+                    other,
+                    other_uv_domain,
+                    SolverOperation::Minimize,
+                    &[],
+                    uv,
+                    uv_other,
+                )?;
                 // (SER: checked)
                 let p1 = self.evaluate_point(k, uv)?;
                 let p2 = other.evaluate_point(k, uv_other)?;
@@ -666,7 +757,11 @@ impl Surface {
                         }
                     }
                     // (SE: Unitize status ignored; passed on with the opt-in fix)
-                    plane_norm = if pass { plane_norm.unitize()? } else { plane_norm.unitize_or_z() };
+                    plane_norm = if pass {
+                        plane_norm.unitize()?
+                    } else {
+                        plane_norm.unitize_or_z()
+                    };
                     let plane_d = -p1.dot(plane_norm);
 
                     let ivls2 = intervals(uv_domain, other_uv_domain);
@@ -675,9 +770,17 @@ impl Surface {
 
                     // set up surf/surf/plane intersection NewtonRaphson solver using
                     // different eqns
-                    let mut eval_fun2 = SsiNormalizeEnfo::new(k, self, other, EFF_ZERO * EFF_ZERO, plane_norm, plane_d);
+                    let mut eval_fun2 = SsiNormalizeEnfo::new(
+                        k,
+                        self,
+                        other,
+                        EFF_ZERO * EFF_ZERO,
+                        plane_norm,
+                        plane_d,
+                    );
                     let r2 = {
-                        let mut ls2 = LocalSolveNd::new(&mut eval_fun2, Some(&ivls2), Some(&periodicities2));
+                        let mut ls2 =
+                            LocalSolveNd::new(&mut eval_fun2, Some(&ivls2), Some(&periodicities2));
                         ls2.set_skips_failed_evaluations(k.fixes.oscillating_skips_failed_guesses);
                         ls2.set_boundary_handler(BoundaryHandler::TotalBoundaryHits, 8);
 
@@ -708,7 +811,17 @@ impl Surface {
                         // find point of closest approach between the two surfaces in
                         // current solution neighborhood (SER: checked; the found flag
                         // overwrites bFoundSolution upstream)
-                        let sol = local_surface_solve(k, self, uv_domain, other, other_uv_domain, SolverOperation::Normalize, &[], uv, uv_other)?;
+                        let sol = local_surface_solve(
+                            k,
+                            self,
+                            uv_domain,
+                            other,
+                            other_uv_domain,
+                            SolverOperation::Normalize,
+                            &[],
+                            uv,
+                            uv_other,
+                        )?;
                         if let Some((x, _)) = sol {
                             // get the Surf1Point/Surf2Point gap size (SER: checked)
                             let (uv2, uv_other2) = split(&x);
@@ -729,7 +842,11 @@ impl Surface {
             // when deviation is within tolerance - save output
             if dist < distance_tolerance {
                 let (uv, other_uv) = split(&sv);
-                return Ok(Some(SurfaceIntersection { uv, other_uv, deviation: dist }));
+                return Ok(Some(SurfaceIntersection {
+                    uv,
+                    other_uv,
+                    deviation: dist,
+                }));
             }
         }
 
@@ -747,7 +864,12 @@ const fn ct(c: ContinuityType) -> i32 {
 
 /// Copies the node ids of `branch` into `solution.nodes[0..2]`.
 fn set_nodes<O>(solution: &mut Solution<O>, branch: &Branch) {
-    for (slot, id) in solution.nodes.iter_mut().zip(branch.iter().copied()).take(2) {
+    for (slot, id) in solution
+        .nodes
+        .iter_mut()
+        .zip(branch.iter().copied())
+        .take(2)
+    {
         *slot = id;
     }
 }
@@ -763,18 +885,30 @@ struct PatchView<'c, O> {
 
 /// Resolves the patch of surface node `id` in `cache` (upstream casts `m_pData` and
 /// reads `mBA_pSurface`; the tree's original surface must be the cache's).
-fn patch_view<'c, O: SolutionObject>(op: &'static str, tree: &Tree<O>, cache: &'c SurfaceCache<O>, id: NodeId) -> Result<PatchView<'c, O>> {
+fn patch_view<'c, O: SolutionObject>(
+    op: &'static str,
+    tree: &Tree<O>,
+    cache: &'c SurfaceCache<O>,
+    id: NodeId,
+) -> Result<PatchView<'c, O>> {
     let node = tree.node(id)?;
     let patch = cache.patch(id)?.clone();
     if Some(surface_to_evaluate(tree, node)?) != cache.surface_handle() {
-        return Err(SolidError::invalid_input(op, "surface cache does not own the tree's surface"));
+        return Err(SolidError::invalid_input(
+            op,
+            "surface cache does not own the tree's surface",
+        ));
     }
     let handle = match node.data {
         NodeData::Surface(aux) => aux.surface,
         _ => None,
     };
     let patch_surface = cache.node_surface(handle)?;
-    Ok(PatchView { patch, eval: cache.surface(), patch_surface })
+    Ok(PatchView {
+        patch,
+        eval: cache.surface(),
+        patch_surface,
+    })
 }
 
 /// The tight box test of the signed directed solves: the first box, grown by
@@ -784,13 +918,19 @@ fn project_disjoint(first: &PseudoBox, second: &PseudoBox, tol: f64, vector: Vec
     let mut tmp = *first;
     tmp.expand_absolute(tol);
     let proj_point = tmp.evaluate(0.5, 0.5, 0.5);
-    let proj = Projection::Parallel { point: proj_point, normal: vector };
+    let proj = Projection::Parallel {
+        point: proj_point,
+        normal: vector,
+    };
     tmp.are_project_disjoint(second, &proj)
 }
 
 /// `m_cpOptVectors[0]` (upstream dereferences `NULL` without vectors).
 fn first_vector(op: &'static str, vectors: &[Vec3]) -> Result<Vec3> {
-    vectors.first().copied().ok_or_else(|| SolidError::invalid_input(op, "signed directed solve without a vector"))
+    vectors
+        .first()
+        .copied()
+        .ok_or_else(|| SolidError::invalid_input(op, "signed directed solve without a vector"))
 }
 
 /// The minimize cull of both local solves: the boxes, each grown by half of the best
@@ -868,7 +1008,11 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
         let k = self.kernel;
         let curve_node = *self.base.branch_node(branch, 0)?;
         let surface_node = *self.base.branch_node(branch, 1)?;
-        let surface_id = branch.get(1).copied().flatten().ok_or(SolidError::null_pointer(OP_CS))?;
+        let surface_id = branch
+            .get(1)
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_CS))?;
         let cache = self.surface_cache.ok_or(SolidError::null_pointer(OP_CS))?;
         let curve = self.curve.ok_or(SolidError::null_pointer(OP_CS))?;
         let curve_tree = self.base.tree(0)?;
@@ -918,8 +1062,13 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
         }
 
         let mut t_conts = span.aux.conts;
-        let Some((uv_domain, u_conts, v_conts)) =
-            limit_domain(patch.aux.uv_domain, &self.uv_domain, patch.u_curve_conts, patch.v_curve_conts, k.fixes.query_statuses_pass_on)?
+        let Some((uv_domain, u_conts, v_conts)) = limit_domain(
+            patch.aux.uv_domain,
+            &self.uv_domain,
+            patch.u_curve_conts,
+            patch.v_curve_conts,
+            k.fixes.query_statuses_pass_on,
+        )?
         else {
             return Ok(false);
         };
@@ -956,10 +1105,19 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
                 let uv_guess = uv_domain.evaluate(0.5, 0.5);
                 let t_guess = ivl.evaluate(0.5);
                 // (SER: checked; LocalCurveIntersect is not overridden)
-                let hit = view.eval.local_curve_intersect(k, &uv_domain, curve, &ivl, tol, uv_guess, t_guess)?;
+                let hit = view
+                    .eval
+                    .local_curve_intersect(k, &uv_domain, curve, &ivl, tol, uv_guess, t_guess)?;
                 if let Some(h) = hit {
                     // for points within the surface's trim boundary
-                    if super::p1::is_point_valid_with(k, surface_tree.owner(), cache, h.uv, None, self.face_queries)? {
+                    if super::p1::is_point_valid_with(
+                        k,
+                        surface_tree.owner(),
+                        cache,
+                        h.uv,
+                        None,
+                        self.face_queries,
+                    )? {
                         let mut solution = Solution::new();
                         solution.num_variables = 3;
                         *solution.start.param_mut(0)? = h.t;
@@ -977,7 +1135,12 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
             }
 
             if self.base.best_answer_so_far_sq < BIG_DOUBLE / 10.0
-                && best_answer_disjoint(&patch.pseudo_box, &span.pseudo_box, self.base.best_answer_so_far_sq, tol)
+                && best_answer_disjoint(
+                    &patch.pseudo_box,
+                    &span.pseudo_box,
+                    self.base.best_answer_so_far_sq,
+                    tol,
+                )
             {
                 return Ok(false);
             }
@@ -987,7 +1150,14 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
         // discontinuities at the ends of the curves or boundaries of the patches.
         let mut skip_normalize = false;
         if (op == SolverOperation::Minimize || op == SolverOperation::Maximize)
-            && cs_are_perpen_disjoint_in(k, curve_tree, &curve_node, &surface_node, cache, surface_id)?
+            && cs_are_perpen_disjoint_in(
+                k,
+                curve_tree,
+                &curve_node,
+                &surface_node,
+                cache,
+                surface_id,
+            )?
         {
             skip_normalize = true;
         }
@@ -1026,8 +1196,18 @@ impl<'t, O: SolutionObject + 't> CsGlobalSolver<'t, '_, O> {
 
             // for points within the surface's trim boundary
             let uv_found = Point2::new(solution.start.param(1)?, solution.start.param(2)?);
-            if super::p1::is_point_valid_with(k, surface_tree.owner(), cache, uv_found, None, self.face_queries)? {
-                let key = if op == SolverOperation::Minimize || op == SolverOperation::Maximize || op == SolverOperation::Signed3dDirectedMinimize {
+            if super::p1::is_point_valid_with(
+                k,
+                surface_tree.owner(),
+                cache,
+                uv_found,
+                None,
+                self.face_queries,
+            )? {
+                let key = if op == SolverOperation::Minimize
+                    || op == SolverOperation::Maximize
+                    || op == SolverOperation::Signed3dDirectedMinimize
+                {
                     SortKey::ByValueWithParameter
                 } else {
                     SortKey::ByFirstParameter
@@ -1058,7 +1238,11 @@ impl<'t, O: SolutionObject + 't> GlobalSolve<'t, O> for CsGlobalSolver<'t, '_, O
         self.local_solve_branch(branch)
     }
 
-    fn identical_solutions(&self, sol1: &Solution<O>, sol2: &Solution<O>) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
+    fn identical_solutions(
+        &self,
+        sol1: &Solution<O>,
+        sol2: &Solution<O>,
+    ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         // (surface::surface::p5)
         // the solutions name the solve's curve and surface (`&crCurve`, `this`)
         if let Some(operands) = &self.operands {
@@ -1134,7 +1318,10 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
                     Side4::U2 => u_conts2,
                     Side4::V2 => v_conts2,
                 };
-                let c = side_conts.get(j).copied().ok_or(SolidError::sm_err(OP_SS))?;
+                let c = side_conts
+                    .get(j)
+                    .copied()
+                    .ok_or(SolidError::sm_err(OP_SS))?;
                 if ct(c) > c0 {
                     continue;
                 }
@@ -1150,12 +1337,20 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
                 let (dir, value, ic_ivl) = match side {
                     Side4::U1 | Side4::U2 => (
                         SurfParamType::U,
-                        if from_left { own_dom.min().x } else { own_dom.max().x },
+                        if from_left {
+                            own_dom.min().x
+                        } else {
+                            own_dom.max().x
+                        },
                         Extent1d::from_min_max(own_dom.min().y, own_dom.max().y),
                     ),
                     Side4::V1 | Side4::V2 => (
                         SurfParamType::V,
-                        if from_left { own_dom.min().y } else { own_dom.max().y },
+                        if from_left {
+                            own_dom.min().y
+                        } else {
+                            own_dom.max().y
+                        },
                         Extent1d::from_min_max(own_dom.min().x, own_dom.max().x),
                     ),
                 };
@@ -1245,8 +1440,16 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
         let k = self.kernel;
         let node1 = *self.base.branch_node(branch, 0)?;
         let node2 = *self.base.branch_node(branch, 1)?;
-        let id1 = branch.first().copied().flatten().ok_or(SolidError::null_pointer(OP_SS))?;
-        let id2 = branch.get(1).copied().flatten().ok_or(SolidError::null_pointer(OP_SS))?;
+        let id1 = branch
+            .first()
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_SS))?;
+        let id2 = branch
+            .get(1)
+            .copied()
+            .flatten()
+            .ok_or(SolidError::null_pointer(OP_SS))?;
         let [Some(cache1), Some(cache2)] = self.caches else {
             return Err(SolidError::null_pointer(OP_SS));
         };
@@ -1294,13 +1497,23 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
             return Ok(false);
         }
 
-        let Some((dom1, u_conts, v_conts)) =
-            limit_domain(patch1.aux.uv_domain, &self.uv_domain1, patch1.u_curve_conts, patch1.v_curve_conts, k.fixes.query_statuses_pass_on)?
+        let Some((dom1, u_conts, v_conts)) = limit_domain(
+            patch1.aux.uv_domain,
+            &self.uv_domain1,
+            patch1.u_curve_conts,
+            patch1.v_curve_conts,
+            k.fixes.query_statuses_pass_on,
+        )?
         else {
             return Ok(false);
         };
-        let Some((dom2, u_conts2, v_conts2)) =
-            limit_domain(patch2.aux.uv_domain, &self.uv_domain2, patch2.u_curve_conts, patch2.v_curve_conts, k.fixes.query_statuses_pass_on)?
+        let Some((dom2, u_conts2, v_conts2)) = limit_domain(
+            patch2.aux.uv_domain,
+            &self.uv_domain2,
+            patch2.u_curve_conts,
+            patch2.v_curve_conts,
+            k.fixes.query_statuses_pass_on,
+        )?
         else {
             return Ok(false);
         };
@@ -1324,17 +1537,36 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
                     tol,
                     uv_guess1,
                     uv_guess2,
-                    &LocalSurfaceIntersectOptions { plane_normal: None, previous_uv: None, do_boundary_testing: true },
+                    &LocalSurfaceIntersectOptions {
+                        plane_normal: None,
+                        previous_uv: None,
+                        do_boundary_testing: true,
+                    },
                 )?;
                 if let Some(x) = found {
-                    if super::p1::is_point_valid_with(k, tree1.owner(), cache1, x.uv, None, self.face_queries)?
-                        && super::p1::is_point_valid_with(k, tree2.owner(), cache2, x.other_uv, None, self.face_queries)?
-                    {
+                    if super::p1::is_point_valid_with(
+                        k,
+                        tree1.owner(),
+                        cache1,
+                        x.uv,
+                        None,
+                        self.face_queries,
+                    )? && super::p1::is_point_valid_with(
+                        k,
+                        tree2.owner(),
+                        cache2,
+                        x.other_uv,
+                        None,
+                        self.face_queries,
+                    )? {
                         let mut solution = Solution::new();
                         solution.num_variables = 4;
                         solution.solution_type = SolutionType::SingleValue;
                         solution.start.solution_value = x.deviation;
-                        for (i, v) in [x.uv.x, x.uv.y, x.other_uv.x, x.other_uv.y].into_iter().enumerate() {
+                        for (i, v) in [x.uv.x, x.uv.y, x.other_uv.x, x.other_uv.y]
+                            .into_iter()
+                            .enumerate()
+                        {
                             *solution.start.param_mut(i)? = v;
                         }
                         solution.num_objects = 2;
@@ -1347,7 +1579,12 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
             }
 
             if self.base.best_answer_so_far_sq < BIG_DOUBLE / 10.0
-                && best_answer_disjoint(&patch1.pseudo_box, &patch2.pseudo_box, self.base.best_answer_so_far_sq, tol)
+                && best_answer_disjoint(
+                    &patch1.pseudo_box,
+                    &patch2.pseudo_box,
+                    self.base.best_answer_so_far_sq,
+                    tol,
+                )
             {
                 return Ok(false);
             }
@@ -1398,7 +1635,17 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
         let uv_guess1 = dom1.evaluate(0.5, 0.5);
         let uv_guess2 = dom2.evaluate(0.5, 0.5);
         // (SER: checked; pSrfEval1->LocalSurfaceSolve: virtual, never overridden)
-        let mut found = local_surface_solve(k, view1.eval, &dom1, view2.eval, &dom2, op, &self.base.opt_vectors, uv_guess1, uv_guess2)?;
+        let mut found = local_surface_solve(
+            k,
+            view1.eval,
+            &dom1,
+            view2.eval,
+            &dom2,
+            op,
+            &self.base.opt_vectors,
+            uv_guess1,
+            uv_guess2,
+        )?;
         // Have to check for normalized answers here
         if let Some((x, _)) = found {
             if op != SolverOperation::Signed3dDirectedMinimize {
@@ -1423,9 +1670,21 @@ impl<'t, O: SolutionObject + 't> SsGlobalSolver<'t, '_, O> {
             solution.objects[0] = objects[0];
             solution.objects[1] = objects[1];
             let (uv1, uv2) = split(&x);
-            if super::p1::is_point_valid_with(k, tree1.owner(), cache1, uv1, None, self.face_queries)?
-                && super::p1::is_point_valid_with(k, tree2.owner(), cache2, uv2, None, self.face_queries)?
-            {
+            if super::p1::is_point_valid_with(
+                k,
+                tree1.owner(),
+                cache1,
+                uv1,
+                None,
+                self.face_queries,
+            )? && super::p1::is_point_valid_with(
+                k,
+                tree2.owner(),
+                cache2,
+                uv2,
+                None,
+                self.face_queries,
+            )? {
                 let key = if op == SolverOperation::Minimize || op == SolverOperation::Maximize {
                     SortKey::ByValueWithParameter
                 } else {
@@ -1471,7 +1730,12 @@ impl SolutionObject for BoundaryCurveHandle {
 /// v max]` (`pCrv0, pCrv1, pCrv2, pCrv3`) and the list of those used, skipping the
 /// maximum boundary in a closed direction (`IsClosed` over `uv_domain`, default
 /// tolerance).
-fn boundary_curves(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, tol: f64) -> Result<Vec<Curve>> {
+fn boundary_curves(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    tol: f64,
+) -> Result<Vec<Curve>> {
     // (SER: checked)
     let u = surface.create_iso_boundaries(k, SurfParamType::U, tol)?;
     let v = surface.create_iso_boundaries(k, SurfParamType::V, tol)?;
@@ -1480,10 +1744,16 @@ fn boundary_curves(k: &Kernel, surface: &Surface, uv_domain: &Extent2d, tol: f64
     };
     let mut out = vec![c0, c1];
     // (IsClosed of the surface's own kind, default tolerance, no continuity)
-    if !surface.is_closed(k, uv_domain, SurfParamType::U, None, false)?.0 {
+    if !surface
+        .is_closed(k, uv_domain, SurfParamType::U, None, false)?
+        .0
+    {
         out.push(c2);
     }
-    if !surface.is_closed(k, uv_domain, SurfParamType::V, None, false)?.0 {
+    if !surface
+        .is_closed(k, uv_domain, SurfParamType::V, None, false)?
+        .0
+    {
         out.push(c3);
     }
     Ok(out)
@@ -1531,11 +1801,24 @@ impl Surface {
                 let domain1 = this_crv.natural_interval();
                 let opts = CurveIntersectOptions {
                     skip_global_coincidence_check: true,
-                    handles: [Some(BoundaryCurveHandle(0, domain0)), Some(BoundaryCurveHandle(1, domain1))],
-                    analytic_handles: [Some(BoundaryCurveHandle(2, domain0)), Some(BoundaryCurveHandle(3, domain1))],
+                    handles: [
+                        Some(BoundaryCurveHandle(0, domain0)),
+                        Some(BoundaryCurveHandle(1, domain1)),
+                    ],
+                    analytic_handles: [
+                        Some(BoundaryCurveHandle(2, domain0)),
+                        Some(BoundaryCurveHandle(3, domain1)),
+                    ],
                 };
                 // (SE: status ignored; a failed intersection adds no parameters)
-                let sols = ignored(other_crv.global_curve_intersect(k, &domain0, this_crv, &domain1, approx_tol_3d, &opts))?;
+                let sols = ignored(other_crv.global_curve_intersect(
+                    k,
+                    &domain0,
+                    this_crv,
+                    &domain1,
+                    approx_tol_3d,
+                    &opts,
+                ))?;
                 for sol in sols.iter().flat_map(SolutionArray::as_slice) {
                     params.push(sol.start.param(0)?);
                     if sol.solution_type == SolutionType::RangeOfValues {
@@ -1560,7 +1843,10 @@ impl Surface {
                 let crv_t = ivl.mid();
                 // (SE: status ignored; passed on with the opt-in fix, WR-663,
                 // tangency-labs/smlib 21dcf69)
-                if let Some(p) = ignored_or_pass_on(other_crv.evaluate_point(k, crv_t), k.fixes.query_statuses_pass_on)? {
+                if let Some(p) = ignored_or_pass_on(
+                    other_crv.evaluate_point(k, crv_t),
+                    k.fixes.query_statuses_pass_on,
+                )? {
                     crv_pt = p;
                 }
 
@@ -1570,7 +1856,11 @@ impl Surface {
                     k,
                     crv_pt,
                     uv_domain,
-                    &DropPointOptions { guess_uv: None, operation: SolverOperation::Intersect, ..DropPointOptions::default() },
+                    &DropPointOptions {
+                        guess_uv: None,
+                        operation: SolverOperation::Intersect,
+                        ..DropPointOptions::default()
+                    },
                 ))?;
                 let Some(drop) = drop else {
                     continue;
@@ -1588,7 +1878,10 @@ impl Surface {
 
                     // may snap sIvl by tol to existing knots (SE: status ignored; passed
                     // on with the opt-in fix)
-                    ignored_or_pass_on(copy.trim(k, &mut ivl, TrimMode::Notify), k.fixes.query_statuses_pass_on)?;
+                    ignored_or_pass_on(
+                        copy.trim(k, &mut ivl, TrimMode::Notify),
+                        k.fixes.query_statuses_pass_on,
+                    )?;
 
                     out.curves_3d.push(copy);
                     out.deviations.push(drop.gap);
@@ -1625,13 +1918,19 @@ fn extract_iso_curve(
         _ => return Ok(None),
     };
     // (sm_ExtractIsoCurve, surface.surface_p8; rdMaxApproxDev is always 0.0 there)
-    let Some(iso) = super::p8::extract_iso_curve(k, surface, uv_domain, uv_bspline, interval, approx_tol_3d)? else {
+    let Some(iso) =
+        super::p8::extract_iso_curve(k, surface, uv_domain, uv_bspline, interval, approx_tol_3d)?
+    else {
         return Ok(None);
     };
     // rp3dCurve is an SmBSplineCurve: the iso curve keeps its own kind (an SmLine or
     // conic is one; the caller's virtual calls dispatch on it)
     match iso.kind() {
-        CurveKind::BSpline(_) | CurveKind::Line(_) | CurveKind::Ellipse(_) | CurveKind::Hyperbola(_) | CurveKind::Parabola(_) => Ok(Some((iso, 0.0))),
+        CurveKind::BSpline(_)
+        | CurveKind::Line(_)
+        | CurveKind::Ellipse(_)
+        | CurveKind::Hyperbola(_)
+        | CurveKind::Parabola(_) => Ok(Some((iso, 0.0))),
         _ => Err(SolidError::sm_err(OP_LIFT)),
     }
 }
@@ -1702,7 +2001,16 @@ impl Surface {
         context: &mut dyn SurfaceSolveContext<O>,
         handle: Option<O>,
     ) -> Result<LiftedCurve> {
-        self.lift_curve_in(k, uv_domain, uv_curve, interval, approx_tol_3d, skip_continuity_checks, Some(context), handle)
+        self.lift_curve_in(
+            k,
+            uv_domain,
+            uv_curve,
+            interval,
+            approx_tol_3d,
+            skip_continuity_checks,
+            Some(context),
+            handle,
+        )
     }
 
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -1720,8 +2028,13 @@ impl Surface {
         let mut max_approx_dev = 0.0;
 
         // Test to see if the UV curve corresponds to an ISO curve
-        if let Some((curve, dev)) = extract_iso_curve(k, self, uv_domain, uv_curve, interval, approx_tol_3d)? {
-            return Ok(LiftedCurve { curve, max_approx_dev: dev });
+        if let Some((curve, dev)) =
+            extract_iso_curve(k, self, uv_domain, uv_curve, interval, approx_tol_3d)?
+        {
+            return Ok(LiftedCurve {
+                curve,
+                max_approx_dev: dev,
+            });
         }
 
         // sSegments: parameter values where the projected 3D curve is only C0
@@ -1738,7 +2051,14 @@ impl Surface {
             if !matches!(self.kind(), SurfaceKind::Step(_)) {
                 // NER: no surface cache (no GetTree: the continuity arrays are empty
                 // unless the cache's tree was built)
-                let cache = continuity_surface_cache(k, self, handle, context.as_mut().map(|c| &mut **c as &mut dyn SurfaceSolveContext<O>));
+                let cache = continuity_surface_cache(
+                    k,
+                    self,
+                    handle,
+                    context
+                        .as_mut()
+                        .map(|c| &mut **c as &mut dyn SurfaceSolveContext<O>),
+                );
                 let cache = match cache {
                     Ok(c) => c,
                     Err(e) if e.is_unported_or_cancelled() => return Err(e),
@@ -1755,7 +2075,9 @@ impl Surface {
                 let size = u_conts.len().saturating_sub(1);
                 for iu in 1..size {
                     // when surface U knot is C0 or discontinuous
-                    if ct(*u_conts.get(iu).ok_or(SolidError::sm_err(OP_LIFT))?) < ct(ContinuityType::C1) {
+                    if ct(*u_conts.get(iu).ok_or(SolidError::sm_err(OP_LIFT))?)
+                        < ct(ContinuityType::C1)
+                    {
                         // split the UVcurve at the Surface discontinuity (SER: checked)
                         let knot = *knots.get(iu).ok_or(SolidError::sm_err(OP_LIFT))?;
                         intersect_and_split::<BoundaryCurveHandle>(
@@ -1776,7 +2098,9 @@ impl Surface {
                 let size = v_conts.len().saturating_sub(1);
                 for iv in 1..size {
                     // when surface V knot is C0 or discontinuous
-                    if ct(*v_conts.get(iv).ok_or(SolidError::sm_err(OP_LIFT))?) < ct(ContinuityType::C1) {
+                    if ct(*v_conts.get(iv).ok_or(SolidError::sm_err(OP_LIFT))?)
+                        < ct(ContinuityType::C1)
+                    {
                         // (SER: checked)
                         let knot = *knots.get(iv).ok_or(SolidError::sm_err(OP_LIFT))?;
                         intersect_and_split::<BoundaryCurveHandle>(
@@ -1837,7 +2161,14 @@ impl Surface {
 
             // get surface domain enclosing pnt that is at least SM_CT_C1 continuous
             let seg_domain = match context.as_mut() {
-                Some(ctx) => self.domain_with_continuity_with_context(k, ContinuityType::C1, pnt, vec, &mut **ctx, handle)?,
+                Some(ctx) => self.domain_with_continuity_with_context(
+                    k,
+                    ContinuityType::C1,
+                    pnt,
+                    vec,
+                    &mut **ctx,
+                    handle,
+                )?,
                 None => self.domain_with_continuity(k, ContinuityType::C1, pnt, vec)?,
             };
 
@@ -1847,7 +2178,13 @@ impl Surface {
             }
 
             // define 3DCurve = SmCrvOnSurf(segment, thisSurface)
-            let mut trace = CrvOnSurf::new(k, uv_curve.clone_for_evaluation()?, surface.clone_for_evaluation()?, Some(seg_domain), 0)?;
+            let mut trace = CrvOnSurf::new(
+                k,
+                uv_curve.clone_for_evaluation()?,
+                surface.clone_for_evaluation()?,
+                Some(seg_domain),
+                0,
+            )?;
 
             // Check for degenerate curve segment (SER: checked)
             let pnt1 = trace.evaluate_point(k, ivl.min())?;
@@ -1871,7 +2208,8 @@ impl Surface {
 
             // approximate the trace with a 3D BSplineCurve to approx_tol_3d (SER:
             // checked; bOptMatchParameterization FALSE)
-            let (curve, max_dist) = trace.approximate_curve(k, &ivl_breaks, approx_tol_3d, false)?;
+            let (curve, max_dist) =
+                trace.approximate_curve(k, &ivl_breaks, approx_tol_3d, false)?;
             max_approx_dev = max2(max_approx_dev, max_dist);
 
             // save lifted curve approximations
@@ -1896,7 +2234,10 @@ impl Surface {
             }
         };
 
-        Ok(LiftedCurve { curve: Curve::from(curve), max_approx_dev })
+        Ok(LiftedCurve {
+            curve: Curve::from(curve),
+            max_approx_dev,
+        })
     }
 }
 
@@ -1922,8 +2263,24 @@ mod tests {
         let m = rows[0].len() - 1;
         let u_knots = clamped_knots(p);
         let v_knots = clamped_knots(q);
-        let pw: Vec<Vec<CPoint>> = rows.iter().map(|row| row.iter().copied().map(CPoint::from_point).collect()).collect();
-        Surface::from(BSplineSurface::from_data(n, m, p, q, u_knots.len() - 1, v_knots.len() - 1, &pw, &u_knots, &v_knots).unwrap())
+        let pw: Vec<Vec<CPoint>> = rows
+            .iter()
+            .map(|row| row.iter().copied().map(CPoint::from_point).collect())
+            .collect();
+        Surface::from(
+            BSplineSurface::from_data(
+                n,
+                m,
+                p,
+                q,
+                u_knots.len() - 1,
+                v_knots.len() - 1,
+                &pw,
+                &u_knots,
+                &v_knots,
+            )
+            .unwrap(),
+        )
     }
 
     #[test]
@@ -1933,7 +2290,16 @@ mod tests {
         let b = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let dom = Extent2d::from_points(Point2::new(-5.0, -5.0), Point2::new(5.0, 5.0));
         let r = a
-            .local_surface_intersect(k, &dom, &b, &dom, 1e-6, Point2::new(0.3, 0.2), Point2::new(0.1, 0.4), &LocalSurfaceIntersectOptions::default())
+            .local_surface_intersect(
+                k,
+                &dom,
+                &b,
+                &dom,
+                1e-6,
+                Point2::new(0.3, 0.2),
+                Point2::new(0.1, 0.4),
+                &LocalSurfaceIntersectOptions::default(),
+            )
             .unwrap()
             .unwrap();
         let p = a.evaluate_point(k, r.uv).unwrap();
@@ -1949,7 +2315,16 @@ mod tests {
         let b = plane(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
         let dom = Extent2d::from_points(Point2::new(-5.0, -5.0), Point2::new(5.0, 5.0));
         let r = a
-            .local_surface_intersect(k, &dom, &b, &dom, 1e-6, Point2::new(0.3, 0.2), Point2::new(0.1, 0.4), &LocalSurfaceIntersectOptions::default())
+            .local_surface_intersect(
+                k,
+                &dom,
+                &b,
+                &dom,
+                1e-6,
+                Point2::new(0.3, 0.2),
+                Point2::new(0.1, 0.4),
+                &LocalSurfaceIntersectOptions::default(),
+            )
             .unwrap();
         assert!(r.is_none());
     }
@@ -1961,7 +2336,9 @@ mod tests {
         assert!(UpstreamFixes::NAMES.contains(&"local_surface_intersect_guards_max_boundary_retry"));
         assert!(UpstreamFixes::all().local_surface_intersect_guards_max_boundary_retry);
 
-        *k.fixes.flag_mut("local_surface_intersect_guards_max_boundary_retry").unwrap() = true;
+        *k.fixes
+            .flag_mut("local_surface_intersect_guards_max_boundary_retry")
+            .unwrap() = true;
         assert!(k.fixes.local_surface_intersect_guards_max_boundary_retry);
     }
 
@@ -1975,28 +2352,71 @@ mod tests {
         // setting sv[1] = 1.0 (v1_max). Upstream's unguarded `|| sv[1] == v_max` then
         // runs Surface 1's v = 1 iso-curve (which lies in S2's plane z = 0) and overwrites
         // `found_solution` with `false`.
-        let s1 =
-            bspline_surface(1, 1, &[&[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)], &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)]]);
+        let s1 = bspline_surface(
+            1,
+            1,
+            &[
+                &[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)],
+                &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)],
+            ],
+        );
         let s2 = bspline_surface(
             1,
             2,
             &[
-                &[Vec3::new(-0.5, -0.25, 0.0), Vec3::new(-0.5, -0.25, 0.0), Vec3::new(-0.5, 0.75, 0.0)],
-                &[Vec3::new(0.5, -0.25, 0.0), Vec3::new(0.5, -0.25, 0.0), Vec3::new(0.5, 0.75, 0.0)],
+                &[
+                    Vec3::new(-0.5, -0.25, 0.0),
+                    Vec3::new(-0.5, -0.25, 0.0),
+                    Vec3::new(-0.5, 0.75, 0.0),
+                ],
+                &[
+                    Vec3::new(0.5, -0.25, 0.0),
+                    Vec3::new(0.5, -0.25, 0.0),
+                    Vec3::new(0.5, 0.75, 0.0),
+                ],
             ],
         );
         let dom = Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0));
-        let opts = LocalSurfaceIntersectOptions { plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)), previous_uv: None, do_boundary_testing: true };
+        let opts = LocalSurfaceIntersectOptions {
+            plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)),
+            previous_uv: None,
+            do_boundary_testing: true,
+        };
         let uv_guess = Point2::new(0.1, 0.5);
         let other_uv_guess = Point2::new(0.1, 0.9);
 
         let k_default = Kernel::default();
-        let res_default = s1.local_surface_intersect(&k_default, &dom, &s2, &dom, 1e-6, uv_guess, other_uv_guess, &opts).unwrap();
+        let res_default = s1
+            .local_surface_intersect(
+                &k_default,
+                &dom,
+                &s2,
+                &dom,
+                1e-6,
+                uv_guess,
+                other_uv_guess,
+                &opts,
+            )
+            .unwrap();
         assert!(res_default.is_none());
 
         let mut k_fixed = Kernel::default();
-        k_fixed.fixes.local_surface_intersect_guards_max_boundary_retry = true;
-        let hit = s1.local_surface_intersect(&k_fixed, &dom, &s2, &dom, 1e-6, uv_guess, other_uv_guess, &opts).unwrap().unwrap();
+        k_fixed
+            .fixes
+            .local_surface_intersect_guards_max_boundary_retry = true;
+        let hit = s1
+            .local_surface_intersect(
+                &k_fixed,
+                &dom,
+                &s2,
+                &dom,
+                1e-6,
+                uv_guess,
+                other_uv_guess,
+                &opts,
+            )
+            .unwrap()
+            .unwrap();
         assert!((hit.uv.x - 0.0).abs() < 1e-9 && (hit.uv.y - 1.0).abs() < 1e-9);
         assert!((hit.other_uv.x - 0.5).abs() < 1e-9 && (hit.other_uv.y - 0.5).abs() < 1e-9);
         assert!(hit.deviation < 1e-9);
@@ -2009,10 +2429,16 @@ mod tests {
     #[test]
     fn wr99_other_surface_max_retries_do_not_clobber_earlier_boundary_hits() {
         let dom = Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0));
-        let opts = LocalSurfaceIntersectOptions { plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)), previous_uv: None, do_boundary_testing: true };
+        let opts = LocalSurfaceIntersectOptions {
+            plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)),
+            previous_uv: None,
+            do_boundary_testing: true,
+        };
         let k_default = Kernel::default();
         let mut k_fixed = Kernel::default();
-        k_fixed.fixes.local_surface_intersect_guards_max_boundary_retry = true;
+        k_fixed
+            .fixes
+            .local_surface_intersect_guards_max_boundary_retry = true;
 
         // Branch 3 (`SmSurface.cpp:27804`, Surface 2 U-max):
         // S1(u, v) = (v, u^2 - 0.25, 0), S2(u, v) = (v - 0.5, 0, u - 1).
@@ -2030,14 +2456,37 @@ mod tests {
         let s2_b = bspline_surface(
             1,
             1,
-            &[&[Vec3::new(-0.5, 0.0, -1.0), Vec3::new(0.5, 0.0, -1.0)], &[Vec3::new(-0.5, 0.0, 0.0), Vec3::new(0.5, 0.0, 0.0)]],
+            &[
+                &[Vec3::new(-0.5, 0.0, -1.0), Vec3::new(0.5, 0.0, -1.0)],
+                &[Vec3::new(-0.5, 0.0, 0.0), Vec3::new(0.5, 0.0, 0.0)],
+            ],
         );
         assert!(s1_b
-            .local_surface_intersect(&k_default, &dom, &s2_b, &dom, 1e-6, Point2::new(0.9, 0.1), Point2::new(0.5, 0.1), &opts,)
+            .local_surface_intersect(
+                &k_default,
+                &dom,
+                &s2_b,
+                &dom,
+                1e-6,
+                Point2::new(0.9, 0.1),
+                Point2::new(0.5, 0.1),
+                &opts,
+            )
             .unwrap()
             .is_none());
-        let hit_b =
-            s1_b.local_surface_intersect(&k_fixed, &dom, &s2_b, &dom, 1e-6, Point2::new(0.9, 0.1), Point2::new(0.5, 0.1), &opts).unwrap().unwrap();
+        let hit_b = s1_b
+            .local_surface_intersect(
+                &k_fixed,
+                &dom,
+                &s2_b,
+                &dom,
+                1e-6,
+                Point2::new(0.9, 0.1),
+                Point2::new(0.5, 0.1),
+                &opts,
+            )
+            .unwrap()
+            .unwrap();
         assert!((hit_b.uv.x - 0.5).abs() < 1e-9 && (hit_b.uv.y - 0.0).abs() < 1e-9);
         assert!((hit_b.other_uv.x - 1.0).abs() < 1e-9 && (hit_b.other_uv.y - 0.5).abs() < 1e-9);
         assert!(hit_b.deviation < 1e-9);
@@ -2050,18 +2499,52 @@ mod tests {
             1,
             2,
             &[
-                &[Vec3::new(-0.5, -0.25, 0.0), Vec3::new(-0.5, -0.25, 0.0), Vec3::new(-0.5, 0.75, 0.0)],
-                &[Vec3::new(0.5, -0.25, 0.0), Vec3::new(0.5, -0.25, 0.0), Vec3::new(0.5, 0.75, 0.0)],
+                &[
+                    Vec3::new(-0.5, -0.25, 0.0),
+                    Vec3::new(-0.5, -0.25, 0.0),
+                    Vec3::new(-0.5, 0.75, 0.0),
+                ],
+                &[
+                    Vec3::new(0.5, -0.25, 0.0),
+                    Vec3::new(0.5, -0.25, 0.0),
+                    Vec3::new(0.5, 0.75, 0.0),
+                ],
             ],
         );
-        let s2_c =
-            bspline_surface(1, 1, &[&[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)], &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)]]);
+        let s2_c = bspline_surface(
+            1,
+            1,
+            &[
+                &[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)],
+                &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)],
+            ],
+        );
         assert!(s1_c
-            .local_surface_intersect(&k_default, &dom, &s2_c, &dom, 1e-6, Point2::new(0.1, 0.9), Point2::new(0.1, 0.5), &opts,)
+            .local_surface_intersect(
+                &k_default,
+                &dom,
+                &s2_c,
+                &dom,
+                1e-6,
+                Point2::new(0.1, 0.9),
+                Point2::new(0.1, 0.5),
+                &opts,
+            )
             .unwrap()
             .is_none());
-        let hit_c =
-            s1_c.local_surface_intersect(&k_fixed, &dom, &s2_c, &dom, 1e-6, Point2::new(0.1, 0.9), Point2::new(0.1, 0.5), &opts).unwrap().unwrap();
+        let hit_c = s1_c
+            .local_surface_intersect(
+                &k_fixed,
+                &dom,
+                &s2_c,
+                &dom,
+                1e-6,
+                Point2::new(0.1, 0.9),
+                Point2::new(0.1, 0.5),
+                &opts,
+            )
+            .unwrap()
+            .unwrap();
         assert!((hit_c.uv.x - 0.5).abs() < 1e-9 && (hit_c.uv.y - 0.5).abs() < 1e-9);
         assert!((hit_c.other_uv.x - 0.0).abs() < 1e-9 && (hit_c.other_uv.y - 1.0).abs() < 1e-9);
         assert!(hit_c.deviation < 1e-9);
@@ -2074,27 +2557,71 @@ mod tests {
         // S1's u = 0 boundary misses S2 (gap >= 0.14), leaving `found_solution == false`, so
         // both default and opt-in modes enter S1's v = 1 max-boundary check and find the
         // transverse intersection S1(0.2, 1.0) == S2(0.7, 0.5) == (0.2, 0.0, 0.0).
-        let s1 =
-            bspline_surface(1, 1, &[&[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)], &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)]]);
+        let s1 = bspline_surface(
+            1,
+            1,
+            &[
+                &[Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 0.0)],
+                &[Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)],
+            ],
+        );
         let s2 = bspline_surface(
             1,
             2,
             &[
-                &[Vec3::new(-0.5, -0.25, 0.7), Vec3::new(-0.5, -0.25, 0.7), Vec3::new(-0.5, 0.75, 0.7)],
-                &[Vec3::new(0.5, -0.25, -0.3), Vec3::new(0.5, -0.25, -0.3), Vec3::new(0.5, 0.75, -0.3)],
+                &[
+                    Vec3::new(-0.5, -0.25, 0.7),
+                    Vec3::new(-0.5, -0.25, 0.7),
+                    Vec3::new(-0.5, 0.75, 0.7),
+                ],
+                &[
+                    Vec3::new(0.5, -0.25, -0.3),
+                    Vec3::new(0.5, -0.25, -0.3),
+                    Vec3::new(0.5, 0.75, -0.3),
+                ],
             ],
         );
         let dom = Extent2d::from_points(Point2::new(0.0, 0.0), Point2::new(1.0, 1.0));
-        let opts = LocalSurfaceIntersectOptions { plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)), previous_uv: None, do_boundary_testing: true };
+        let opts = LocalSurfaceIntersectOptions {
+            plane_normal: Some(Vec3::new(1.0, 0.0, 0.0)),
+            previous_uv: None,
+            do_boundary_testing: true,
+        };
         let uv_guess = Point2::new(0.1, 0.5);
         let other_uv_guess = Point2::new(0.1, 0.9);
 
         let k_default = Kernel::default();
         let mut k_fixed = Kernel::default();
-        k_fixed.fixes.local_surface_intersect_guards_max_boundary_retry = true;
+        k_fixed
+            .fixes
+            .local_surface_intersect_guards_max_boundary_retry = true;
 
-        let hit_default = s1.local_surface_intersect(&k_default, &dom, &s2, &dom, 1e-6, uv_guess, other_uv_guess, &opts).unwrap().unwrap();
-        let hit_fixed = s1.local_surface_intersect(&k_fixed, &dom, &s2, &dom, 1e-6, uv_guess, other_uv_guess, &opts).unwrap().unwrap();
+        let hit_default = s1
+            .local_surface_intersect(
+                &k_default,
+                &dom,
+                &s2,
+                &dom,
+                1e-6,
+                uv_guess,
+                other_uv_guess,
+                &opts,
+            )
+            .unwrap()
+            .unwrap();
+        let hit_fixed = s1
+            .local_surface_intersect(
+                &k_fixed,
+                &dom,
+                &s2,
+                &dom,
+                1e-6,
+                uv_guess,
+                other_uv_guess,
+                &opts,
+            )
+            .unwrap()
+            .unwrap();
 
         for hit in [hit_default, hit_fixed] {
             assert!((hit.uv.x - 0.2).abs() < 1e-9 && (hit.uv.y - 1.0).abs() < 1e-9);

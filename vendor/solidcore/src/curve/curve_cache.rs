@@ -103,14 +103,18 @@ use crate::geom::local_solve1d::{EvalFunction, FunctionValue, LocalSolve1d};
 use crate::geom::object;
 use crate::geom::pseudo_box::PseudoBox;
 use crate::geom::tol::{approx_tol_3d, context_approx_tol_3d, is_zero, SmallTopoType};
-use crate::geom::tree::{AuxDataType, CurveSpanRef, NodeData, NodeGeomType, NodeId, Tree, TreeNode, TreeOwner};
+use crate::geom::tree::{
+    AuxDataType, CurveSpanRef, NodeData, NodeGeomType, NodeId, Tree, TreeNode, TreeOwner,
+};
 use crate::geom::vector3d::{acos, sqrt, Point3, Vec3};
 use crate::kernel::Kernel;
 use crate::math::{max2, EFF_ZERO, EFF_ZERO_SQ, EFF_ZERO_SQRT, PI};
 use crate::nurbs::b_spline_curve::{BSplineCurve, BoundingBoxRequest};
 use crate::nurbs::crv_basic::Curve as Nurb;
 use crate::nurbs::math::{CPoint, NOW, NOZ};
-use crate::nurbs::nurbs_crv::{copy_nurb_curve, create_bez_segments, crv_split, crv_trim, to_euclid};
+use crate::nurbs::nurbs_crv::{
+    copy_nurb_curve, create_bez_segments, crv_split, crv_trim, to_euclid,
+};
 
 /// `SmCurveCache_TYPE` (`CURV_BASE_TYPE + 100`).
 pub const TYPE: i64 = 14100;
@@ -148,7 +152,13 @@ fn invalid(operation: &'static str, reason: &'static str) -> SolidError {
 
 /// Evaluates `curve` at `t` into `pv` (position and first derivative), leaving
 /// `pv` unchanged when the (ignored) status is a failure.
-fn evaluate_ignored(k: &Kernel, curve: &Curve, t: f64, from_left: bool, pv: &mut [Vec3; 2]) -> Result<()> {
+fn evaluate_ignored(
+    k: &Kernel,
+    curve: &Curve,
+    t: f64,
+    from_left: bool,
+    pv: &mut [Vec3; 2],
+) -> Result<()> {
     if let Some(v) = ignored(curve.evaluate(k, t, 1, from_left, true))? {
         *pv = [at(&v, 0), at(&v, 1)];
     }
@@ -476,7 +486,9 @@ impl<O: Copy + PartialEq> CurveCache<O> {
     ///
     /// `InvalidInput` for an index out of range (upstream `SM_ASSERT`).
     pub fn span(&self, index: usize) -> Result<&BezierSpan> {
-        self.spans().get(index).ok_or_else(|| invalid(OP_SPAN, "span index out of range"))
+        self.spans()
+            .get(index)
+            .ok_or_else(|| invalid(OP_SPAN, "span index out of range"))
     }
 
     /// Parent data `index` (`GetParentAt`).
@@ -485,7 +497,9 @@ impl<O: Copy + PartialEq> CurveCache<O> {
     ///
     /// `InvalidInput` for an index out of range (upstream `SM_ASSERT`).
     pub fn parent(&self, index: usize) -> Result<&BezierAux1d> {
-        self.parents().get(index).ok_or_else(|| invalid(OP_PARENT, "parent index out of range"))
+        self.parents()
+            .get(index)
+            .ok_or_else(|| invalid(OP_PARENT, "parent index out of range"))
     }
 
     /// The curve itself when analytic, else a line or circle equal to it over the
@@ -509,7 +523,10 @@ impl<O: Copy + PartialEq> CurveCache<O> {
 
     /// The continuity of the knot `index` (`(*m_pContinuities)[index]`).
     fn continuity(&self, index: usize) -> Result<ContinuityType> {
-        self.continuities.get(index).copied().ok_or_else(|| invalid(OP_TESS, "continuity index out of range"))
+        self.continuities
+            .get(index)
+            .copied()
+            .ok_or_else(|| invalid(OP_TESS, "continuity index out of range"))
     }
 
     /// Appends the next leaf span made from `bez` and its properties, returning the
@@ -528,7 +545,10 @@ impl<O: Copy + PartialEq> CurveCache<O> {
         let num_span = self.spans.len() as u64;
         // (a zero-filled GetNewElement slot: no constructor runs, so the pseudo box's
         // basis stays zero until build_tree sets it)
-        let mut new = BezierSpan { pseudo_box: PseudoBox::zero_filled(), ..BezierSpan::default() };
+        let mut new = BezierSpan {
+            pseudo_box: PseudoBox::zero_filled(),
+            ..BezierSpan::default()
+        };
 
         // a leaf node is its own left and right most bezier component
         new.aux.left = num_span;
@@ -668,7 +688,10 @@ impl<O: Copy + PartialEq> CurveCache<O> {
         for (i, seg) in beziers.iter().enumerate() {
             k.check_cancelled(OP_TESS)?;
             let mut bez = seg.clone();
-            let mut span_ivl = Extent1d::from_min_max(bez.knots().first().copied().unwrap_or(0.0), bez.knots().get(bez.m()).copied().unwrap_or(0.0));
+            let mut span_ivl = Extent1d::from_min_max(
+                bez.knots().first().copied().unwrap_or(0.0),
+                bez.knots().get(bez.m()).copied().unwrap_or(0.0),
+            );
 
             // skip intervals outside the tessellation range
             if self.interval.are_disjoint(&span_ivl, 0.0) {
@@ -685,7 +708,8 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                     continue;
                 }
 
-                bez = crv_trim(&bez, span_ivl.min(), span_ivl.max()).map_err(SolidError::nl_ser(OP_TESS))?;
+                bez = crv_trim(&bez, span_ivl.min(), span_ivl.max())
+                    .map_err(SolidError::nl_ser(OP_TESS))?;
             }
 
             // control-polygon properties while checking all tolerances
@@ -709,10 +733,19 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                 continue;
             }
 
-            let mut pass1 = self.passes(&c, &span_ivl, ch_tol_sq, angle_tol_deg, max_step, approx_tol);
+            let mut pass1 = self.passes(
+                &c,
+                &span_ivl,
+                ch_tol_sq,
+                angle_tol_deg,
+                max_step,
+                approx_tol,
+            );
 
             // don't split - small bezier spans when asked, NULL curves
-            if (self.opts.min_parametric_ratio != 0.0 && span_ivl.length() / 2.0 < self.interval.length() * self.opts.min_parametric_ratio)
+            if (self.opts.min_parametric_ratio != 0.0
+                && span_ivl.length() / 2.0
+                    < self.interval.length() * self.opts.min_parametric_ratio)
                 || c.null_curve
             {
                 pass1 = true;
@@ -724,15 +757,26 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                 } else {
                     (ContinuityType::C1C2, ContinuityType::C1C2)
                 };
-                let leaf = self.output_segment(&bez, false, c.max_length, c.max_chord_height_squared, c.max_turning_angle_deg, left, right);
+                let leaf = self.output_segment(
+                    &bez,
+                    false,
+                    c.max_length,
+                    c.max_chord_height_squared,
+                    c.max_turning_angle_deg,
+                    left,
+                    right,
+                );
                 leaf_beziers.push(leaf);
                 continue;
             }
 
             // split pBez into two equal halves: the stack holds [max, min]
             let mut stack: Vec<Nurb> = Vec::new();
-            let (bez_min, bez_max) =
-                if is_bspline { crv_split(&bez, span_ivl.mid()).map_err(SolidError::nl_ser(OP_TESS))? } else { split_segment(k, &bez, &self.curve)? };
+            let (bez_min, bez_max) = if is_bspline {
+                crv_split(&bez, span_ivl.mid()).map_err(SolidError::nl_ser(OP_TESS))?
+            } else {
+                split_segment(k, &bez, &self.curve)?
+            };
             stack.push(bez_max);
             stack.push(bez_min);
 
@@ -743,7 +787,10 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                     k.check_cancelled(OP_TESS)?;
                 }
                 if splits > MAX_TESS_SPLITS {
-                    return Err(invalid(OP_TESS, "tessellation needs more than MAX_TESS_SPLITS splits"));
+                    return Err(invalid(
+                        OP_TESS,
+                        "tessellation needs more than MAX_TESS_SPLITS splits",
+                    ));
                 }
                 let bsp = Curve::from(BSplineCurve::from_nurb(top.clone(), dim, true));
                 let ivl = bsp.natural_interval();
@@ -766,10 +813,13 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                     continue;
                 }
 
-                let mut pass2 = self.passes(&c, &ivl, ch_tol_sq, angle_tol_deg, max_step, approx_tol);
+                let mut pass2 =
+                    self.passes(&c, &ivl, ch_tol_sq, angle_tol_deg, max_step, approx_tol);
 
                 // don't split bezier spans below minimum size when asked
-                if self.opts.min_parametric_ratio != 0.0 && ivl.length() / 2.0 < self.interval.length() * self.opts.min_parametric_ratio {
+                if self.opts.min_parametric_ratio != 0.0
+                    && ivl.length() / 2.0 < self.interval.length() * self.opts.min_parametric_ratio
+                {
                     pass2 = true;
                 }
 
@@ -785,15 +835,30 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                     } else {
                         ContinuityType::C1C2
                     };
-                    let right = if self.opts.make_full_tree && stack.is_empty() { self.continuity(i + 1)? } else { ContinuityType::C1C2 };
-                    let leaf = self.output_segment(&top, true, c.max_length, c.max_chord_height_squared, c.max_turning_angle_deg, left, right);
+                    let right = if self.opts.make_full_tree && stack.is_empty() {
+                        self.continuity(i + 1)?
+                    } else {
+                        ContinuityType::C1C2
+                    };
+                    let leaf = self.output_segment(
+                        &top,
+                        true,
+                        c.max_length,
+                        c.max_chord_height_squared,
+                        c.max_turning_angle_deg,
+                        left,
+                        right,
+                    );
                     leaf_beziers.push(leaf);
                     continue;
                 }
 
                 // split the current span in half, children onto the stack
-                let (bez_min, bez_max) =
-                    if is_bspline { crv_split(&top, ivl.mid()).map_err(SolidError::nl_ser(OP_TESS))? } else { split_segment(k, &top, &self.curve)? };
+                let (bez_min, bez_max) = if is_bspline {
+                    crv_split(&top, ivl.mid()).map_err(SolidError::nl_ser(OP_TESS))?
+                } else {
+                    split_segment(k, &top, &self.curve)?
+                };
                 stack.push(bez_max);
                 stack.push(bez_min);
             }
@@ -814,7 +879,15 @@ impl<O: Copy + PartialEq> CurveCache<O> {
     }
 
     /// The tessellation tests of `Tessellate` (`bPassTests1` / `bPassTests2`).
-    fn passes(&self, c: &SpanConstants, ivl: &Extent1d, ch_tol_sq: f64, angle_tol_deg: f64, max_step: f64, approx_tol: f64) -> bool {
+    fn passes(
+        &self,
+        c: &SpanConstants,
+        ivl: &Extent1d,
+        ch_tol_sq: f64,
+        angle_tol_deg: f64,
+        max_step: f64,
+        approx_tol: f64,
+    ) -> bool {
         let o = &self.opts;
         !((c.max_turning_angle_deg > 90.0)
             || (ivl.length() > max_step)
@@ -865,13 +938,23 @@ impl<O: Copy + PartialEq> CurveCache<O> {
         // leaf generation: one node per span
         let mut curr: Vec<NodeId> = Vec::with_capacity(span_count);
         for i in 0..span_count {
-            let bez = leaf_beziers.get(i).ok_or_else(|| invalid(OP_TREE, "fewer leaf Beziers than spans"))?;
+            let bez = leaf_beziers
+                .get(i)
+                .ok_or_else(|| invalid(OP_TREE, "fewer leaf Beziers than spans"))?;
             let bsp = BSplineCurve::from_nurb(bez.clone(), dim, true);
-            let req = BoundingBoxRequest { normal: true, pseudo: true, polar: false };
+            let req = BoundingBoxRequest {
+                normal: true,
+                pseudo: true,
+                polar: false,
+            };
             // (status ignored upstream: a failure leaves the zero-filled box; the span's
             // own pseudo box goes in, keeping its basis when none can be set)
-            let initial = self.spans.get(i).map_or_else(PseudoBox::zero_filled, |s| s.pseudo_box);
-            let boxes = ignored(bsp.calculate_bounding_box_onto(&bsp.natural_interval(), req, initial))?;
+            let initial = self
+                .spans
+                .get(i)
+                .map_or_else(PseudoBox::zero_filled, |s| s.pseudo_box);
+            let boxes =
+                ignored(bsp.calculate_bounding_box_onto(&bsp.natural_interval(), req, initial))?;
             let (bbox, pseudo) = boxes.map_or((None, None), |b| (b.normal, b.pseudo));
             if let (Some(p), Some(span)) = (pseudo, self.spans.get_mut(i)) {
                 span.pseudo_box = p;
@@ -930,10 +1013,21 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                     let right_ref = curve_ref(&tree, c2)?;
                     let left = self.aux_of(left_ref)?;
                     let right = self.aux_of(right_ref)?;
-                    let mut parent = self.parents.get(parent_index).copied().ok_or_else(|| invalid(OP_TREE, "parent index out of range"))?;
+                    let mut parent = self
+                        .parents
+                        .get(parent_index)
+                        .copied()
+                        .ok_or_else(|| invalid(OP_TREE, "parent index out of range"))?;
 
                     // (status ignored upstream)
-                    ignored(self.compute_parent_data(k, &mut parent, &left, &right, leaf_beziers, self.opts.make_full_tree))?;
+                    ignored(self.compute_parent_data(
+                        k,
+                        &mut parent,
+                        &left,
+                        &right,
+                        leaf_beziers,
+                        self.opts.make_full_tree,
+                    ))?;
                     if let Some(slot) = self.parents.get_mut(parent_index) {
                         *slot = parent;
                     }
@@ -943,13 +1037,17 @@ impl<O: Copy + PartialEq> CurveCache<O> {
                         let ivl = parent.interval;
                         let o = &self.opts;
                         let mut pass = !((parent.max_turning_angle_deg > 90.0)
-                            || (o.chord_height_tolerance != 0.0 && parent.max_chord_height_squared > ch_tol_sq)
-                            || (o.angle_tol_deg != 0.0 && parent.max_turning_angle_deg > angle_tol_deg)
+                            || (o.chord_height_tolerance != 0.0
+                                && parent.max_chord_height_squared > ch_tol_sq)
+                            || (o.angle_tol_deg != 0.0
+                                && parent.max_turning_angle_deg > angle_tol_deg)
                             || (o.max_3d_distance != 0.0 && parent.max_length > o.max_3d_distance)
                             || (ivl.length() > max_step));
 
                         // Limit subdivision by the minimum parametric ratio
-                        if o.min_parametric_ratio != 0.0 && ivl.length() < self.interval.length() * o.min_parametric_ratio {
+                        if o.min_parametric_ratio != 0.0
+                            && ivl.length() < self.interval.length() * o.min_parametric_ratio
+                        {
                             pass = true;
                         }
 
@@ -1012,11 +1110,14 @@ impl<O: Copy + PartialEq> CurveCache<O> {
         parent.max_turning_angle_deg = left.max_turning_angle_deg + right.max_turning_angle_deg;
         parent.max_chord_height_squared = 0.0;
         // (SetMinMax status ignored upstream)
-        let _ = parent.interval.set_min_max(left.interval.min(), right.interval.max());
+        let _ = parent
+            .interval
+            .set_min_max(left.interval.min(), right.interval.max());
 
         // When NOT making a full tree - compute parent MaxChordHeightSquared
         if !make_full_tree {
-            let polygon = bezier_polygon(leaf_beziers, parent.left as usize, parent.right as usize)?;
+            let polygon =
+                bezier_polygon(leaf_beziers, parent.left as usize, parent.right as usize)?;
 
             let (start, end, _) = parent.ends_on(k, &self.curve)?;
 
@@ -1064,7 +1165,9 @@ impl<O: Copy + PartialEq> CurveCache<O> {
 fn curve_ref<O: Copy + PartialEq>(tree: &Tree<O>, id: NodeId) -> Result<CurveSpanRef> {
     match tree.node(id)?.data {
         NodeData::Curve(r) => Ok(r),
-        NodeData::None | NodeData::ObjectList(_) | NodeData::Surface(_) => Err(invalid(OP_TREE, "child node has no curve data")),
+        NodeData::None | NodeData::ObjectList(_) | NodeData::Surface(_) => {
+            Err(invalid(OP_TREE, "child node has no curve data"))
+        }
     }
 }
 
@@ -1088,7 +1191,10 @@ fn curve_approx_tol_3d(k: &Kernel, curve: &Curve, owner_zone_tol_3d: Option<f64>
         // tolerance needs the `&Brep`): an edge's curve borrowed from its record. A
         // caller with the B-rep passes topology::edge::evaluation_curve's copy, which
         // carries the edge's tolerance (or builds with make_curve_cache_with_zone_tol)
-        return Err(SolidError::Unported { upstream: "SmTol::GetZoneTol3d(const SmObject*)", unit: "geom.tol" });
+        return Err(SolidError::Unported {
+            upstream: "SmTol::GetZoneTol3d(const SmObject*)",
+            unit: "geom.tol",
+        });
     }
     Ok(approx_tol_3d(k, SmallTopoType::NormalSize))
 }
@@ -1103,18 +1209,28 @@ fn curve_approx_tol_3d(k: &Kernel, curve: &Curve, owner_zone_tol_3d: Option<f64>
 /// `InvalidInput` for spans or control points out of range.
 pub fn bezier_polygon(leaf_beziers: &[Nurb], left: usize, right: usize) -> Result<Vec<Point3>> {
     const OP: &str = "curve::curve_cache::bezier_polygon";
-    let first = leaf_beziers.get(left).ok_or_else(|| invalid(OP, "span index out of range"))?;
+    let first = leaf_beziers
+        .get(left)
+        .ok_or_else(|| invalid(OP, "span index out of range"))?;
     let mut polygon = Vec::new();
 
     // init with the 1st control point of the 1st span
-    let cp0 = first.cpts().first().ok_or_else(|| invalid(OP, "empty control polygon"))?;
+    let cp0 = first
+        .cpts()
+        .first()
+        .ok_or_else(|| invalid(OP, "empty control polygon"))?;
     polygon.push(to_euclid(*cp0));
 
     // add non-overlapping control-polygon vertices for the rest of the spans
     for i in left..=right {
-        let bez = leaf_beziers.get(i).ok_or_else(|| invalid(OP, "span index out of range"))?;
+        let bez = leaf_beziers
+            .get(i)
+            .ok_or_else(|| invalid(OP, "span index out of range"))?;
         for j in 1..=bez.degree() {
-            let cp = bez.cpts().get(j).ok_or_else(|| invalid(OP, "control point index out of range"))?;
+            let cp = bez
+                .cpts()
+                .get(j)
+                .ok_or_else(|| invalid(OP, "control point index out of range"))?;
             polygon.push(to_euclid(*cp));
         }
     }
@@ -1185,7 +1301,10 @@ pub fn compute_constants(
             out.null_curve = true;
             return Ok(out);
         }
-        let try_point = polygon.get(try_index).copied().ok_or_else(|| invalid(OP_CONST, "polygon index out of range"))?;
+        let try_point = polygon
+            .get(try_index)
+            .copied()
+            .ok_or_else(|| invalid(OP_CONST, "polygon index out of range"))?;
         try_index -= 1;
         line_vec = try_point - line_pnt;
     }
@@ -1378,7 +1497,10 @@ pub fn build_bezier_spans(k: &Kernel, curve: &Curve, knots: &[f64]) -> Result<Ve
 
         let mut u = vec![prev_param; 4];
         u.extend([param; 4]);
-        let pw = [c0, c1, c2, c3].iter().map(|c| CPoint::new(c.x, c.y, c.z, NOW)).collect();
+        let pw = [c0, c1, c2, c3]
+            .iter()
+            .map(|c| CPoint::new(c.x, c.y, c.z, NOW))
+            .collect();
         out.push(Nurb::new(pw, 3, u)?);
     }
     Ok(out)
@@ -1391,7 +1513,11 @@ pub fn build_bezier_spans(k: &Kernel, curve: &Curve, knots: &[f64]) -> Result<Ve
 ///
 /// `SM_ERR` for a curve without spans or a failing segment split; those of the
 /// knot query and of [`build_bezier_spans`].
-pub fn create_bezier_segment_block(k: &Kernel, nurb: Option<&Nurb>, curve: &Curve) -> Result<Vec<Nurb>> {
+pub fn create_bezier_segment_block(
+    k: &Kernel,
+    nurb: Option<&Nurb>,
+    curve: &Curve,
+) -> Result<Vec<Nurb>> {
     if let Some(n) = nurb {
         let span_count = n.knot_vector().map_or(0, |k| k.span_count(n.degree()));
         if span_count < 1 {
@@ -1453,12 +1579,22 @@ pub fn split_segment(k: &Kernel, bez: &Nurb, curve: &Curve) -> Result<(Nurb, Nur
     let h1 = vec![
         p0,
         cpt_mid(p0, p1),
-        CPoint::new(e.x - d.x * scale, e.y - d.y * scale, if e.z == NOZ { NOZ } else { e.z - d.z * scale }, NOW),
+        CPoint::new(
+            e.x - d.x * scale,
+            e.y - d.y * scale,
+            if e.z == NOZ { NOZ } else { e.z - d.z * scale },
+            NOW,
+        ),
         CPoint::new(e.x, e.y, e.z, NOW),
     ];
     let h2 = vec![
         CPoint::new(e.x, e.y, e.z, NOW),
-        CPoint::new(e.x + d.x * scale, e.y + d.y * scale, if e.z == NOZ { NOZ } else { e.z + d.z * scale }, NOW),
+        CPoint::new(
+            e.x + d.x * scale,
+            e.y + d.y * scale,
+            if e.z == NOZ { NOZ } else { e.z + d.z * scale },
+            NOW,
+        ),
         cpt_mid(p2, p3),
         p3,
     ];
@@ -1497,18 +1633,29 @@ mod tests {
     use crate::nurbs::nurbs_crv::allocate_nurb_curve;
 
     fn cubic() -> Curve {
-        let pts = [[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, -1.0, 1.0], [4.0, 1.0, 0.0], [6.0, 0.0, 2.0]];
+        let pts = [
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [3.0, -1.0, 1.0],
+            [4.0, 1.0, 0.0],
+            [6.0, 0.0, 2.0],
+        ];
         let mut cur = allocate_nurb_curve(4, 3, 8).unwrap();
         for (d, s) in cur.cpts_mut().iter_mut().zip(pts) {
             *d = CPoint::new(s[0], s[1], s[2], NOW);
         }
-        cur.knots_mut().copy_from_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]);
+        cur.knots_mut()
+            .copy_from_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]);
         Curve::from(BSplineCurve::from_nurb(cur, 3, false))
     }
 
     #[test]
     fn type_queries() {
-        let c: CurveCache<u32> = CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), CurveCacheOptions::default());
+        let c: CurveCache<u32> = CurveCache::new(
+            cubic(),
+            Extent1d::from_min_max(0.0, 1.0),
+            CurveCacheOptions::default(),
+        );
         assert_eq!(c.type_code(), 14100);
         assert_eq!(c.type_string(), "SmCurveCache_TYPE");
         assert!(c.is_kind_of(TYPE));
@@ -1523,17 +1670,35 @@ mod tests {
         // would only stop at `SM_EFF_ZERO_SQRT` spans (millions of them); it stops at
         // MAX_TESS_SPLITS
         let k = Kernel::default();
-        let opts =
-            CurveCacheOptions { chord_height_tolerance: 0.01, max_3d_distance: 1e-9, min_parametric_ratio: 0.0, ..CurveCacheOptions::default() };
-        let mut c: CurveCache<u32> = CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), opts);
-        assert!(matches!(c.tessellate(&k), Err(SolidError::InvalidInput { reason: "tessellation needs more than MAX_TESS_SPLITS splits", .. })));
+        let opts = CurveCacheOptions {
+            chord_height_tolerance: 0.01,
+            max_3d_distance: 1e-9,
+            min_parametric_ratio: 0.0,
+            ..CurveCacheOptions::default()
+        };
+        let mut c: CurveCache<u32> =
+            CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), opts);
+        assert!(matches!(
+            c.tessellate(&k),
+            Err(SolidError::InvalidInput {
+                reason: "tessellation needs more than MAX_TESS_SPLITS splits",
+                ..
+            })
+        ));
     }
 
     #[test]
     fn needs_a_tolerance() {
         let k = Kernel::default();
-        let mut c: CurveCache<u32> = CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), CurveCacheOptions::default());
-        assert!(matches!(c.tessellate(&k), Err(SolidError::InvalidInput { .. })));
+        let mut c: CurveCache<u32> = CurveCache::new(
+            cubic(),
+            Extent1d::from_min_max(0.0, 1.0),
+            CurveCacheOptions::default(),
+        );
+        assert!(matches!(
+            c.tessellate(&k),
+            Err(SolidError::InvalidInput { .. })
+        ));
     }
 
     #[test]
@@ -1547,7 +1712,8 @@ mod tests {
                 compute_aux_tree_data: aux,
                 ..CurveCacheOptions::default()
             };
-            let mut c: CurveCache<u32> = CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), opts);
+            let mut c: CurveCache<u32> =
+                CurveCache::new(cubic(), Extent1d::from_min_max(0.0, 1.0), opts);
             c.tessellate(&k).unwrap();
             let n = c.span_count();
             assert!(n > 2);
@@ -1575,9 +1741,19 @@ mod tests {
     #[test]
     fn hermite_spans() {
         let k = Kernel::default();
-        let h = HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 3.0, 0.0), Vec3::new(4.0, 0.0, 0.0), Vec3::new(3.0, -3.0, 0.0), 3);
-        let opts = CurveCacheOptions { chord_height_tolerance: 0.001, ..CurveCacheOptions::default() };
-        let mut c: CurveCache<u32> = CurveCache::new(Curve::from(h), Extent1d::from_min_max(0.0, 1.0), opts);
+        let h = HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(3.0, 3.0, 0.0),
+            Vec3::new(4.0, 0.0, 0.0),
+            Vec3::new(3.0, -3.0, 0.0),
+            3,
+        );
+        let opts = CurveCacheOptions {
+            chord_height_tolerance: 0.001,
+            ..CurveCacheOptions::default()
+        };
+        let mut c: CurveCache<u32> =
+            CurveCache::new(Curve::from(h), Extent1d::from_min_max(0.0, 1.0), opts);
         c.tessellate(&k).unwrap();
         assert!(c.span_count() > 1);
         let s = c.span(0).unwrap();
@@ -1587,8 +1763,13 @@ mod tests {
     #[test]
     fn split_segment_halves() {
         let k = &Kernel::default();
-        let h =
-            Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3));
+        let h = Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         let segs = build_bezier_spans(k, &h, &[0.0, 1.0]).unwrap();
         let (a, b) = split_segment(k, &segs[0], &h).unwrap();
         assert_eq!(a.knots()[7], 0.5);
@@ -1600,8 +1781,13 @@ mod tests {
     #[test]
     fn polygon_skips_shared_vertices() {
         let k = &Kernel::default();
-        let h =
-            Curve::from(HermiteCurve::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), 3));
+        let h = Curve::from(HermiteCurve::new(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            3,
+        ));
         let segs = build_bezier_spans(k, &h, &[0.0, 0.5, 1.0]).unwrap();
         let poly = bezier_polygon(&segs, 0, 1).unwrap();
         assert_eq!(poly.len(), 7);

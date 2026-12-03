@@ -4,7 +4,7 @@
 //! into the kernel's [`Surface`], for every layer that holds records (the conversion of a
 //! body's faces, an intersection's tools).
 //!
-//! Not upstream: upstream fork's composition (its SSI tool constructors and their record
+//! Not upstream: SolidCraft's composition (its SSI tool constructors and their record
 //! entry), moved into the kernel so the record, conversion and modelling layers compute no
 //! geometry (docs/layers.md §1). Every geometric step of it is here: angles from the record's
 //! radians to the kernel's degrees, a plane's parameters scaled by its axes' lengths, a
@@ -66,11 +66,18 @@ const OP: &str = "surface::from_parameters::from_parameters";
 /// result whose NURBS form is not proved on the record's surface; `Unsupported` for a ball
 /// patch (its label has no parameters: its face's NURBS form is the surface) and a placed
 /// revolution; those of the kind's constructor and of [`lies_on`].
-pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Result<(Surface, Extent2d)> {
+pub fn from_parameters(
+    k: &Kernel,
+    record: &Record,
+    domain: [[f64; 2]; 2],
+) -> Result<(Surface, Extent2d)> {
     let [u, v] = domain;
     let bad = |reason: &'static str| SolidError::invalid_input(OP, reason);
     let finite = |xs: &[f64]| xs.iter().all(|x| x.is_finite());
-    let analytic = !matches!(record, Record::Spline { .. } | Record::RationalSpline { .. });
+    let analytic = !matches!(
+        record,
+        Record::Spline { .. } | Record::RationalSpline { .. }
+    );
     if analytic && !(finite(&[u[0], u[1], v[0], v[1]]) && u[0] < u[1] && v[0] < v[1]) {
         return Err(bad("the box is not finite and increasing"));
     }
@@ -88,12 +95,20 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
     let step_of: Box<dyn Fn([f64; 2]) -> [f64; 2]>;
     let p3 = |a: [f64; 3]| Point3::new(a[0], a[1], a[2]);
     let (surface, implicit) = match record {
-        Record::Plane { origin, u_axis, v_axis } => {
+        Record::Plane {
+            origin,
+            u_axis,
+            v_axis,
+        } => {
             let (sf, i, [la, lb]) = plane(p3(*origin), p3(*u_axis), p3(*v_axis), u, v)?;
             step_of = Box::new(move |[a, b]| [a * la, b * lb]);
             (sf, i)
         }
-        Record::PlaneThrough { origin, u_point, v_point } => {
+        Record::PlaneThrough {
+            origin,
+            u_point,
+            v_point,
+        } => {
             let o = p3(*origin);
             let (sf, i, [la, lb]) = plane(o, p3(*u_point) - o, p3(*v_point) - o, u, v)?;
             step_of = Box::new(move |[a, b]| [a * la, b * lb]);
@@ -109,13 +124,36 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
             step_of = Box::new(move |[a, b]| [a.to_degrees(), b - v0]);
             let a = deg(u);
             let o = fo + z * v[0];
-            let c = Cone::new_cylinder_bounded(o, fx, fy, *radius, a[0], a[1], v[1] - v[0], false, false, false);
-            let i = Implicit::Cone { origin: fo, axis: z, radius: *radius, tan_angle: 0.0 };
+            let c = Cone::new_cylinder_bounded(
+                o,
+                fx,
+                fy,
+                *radius,
+                a[0],
+                a[1],
+                v[1] - v[0],
+                false,
+                false,
+                false,
+            );
+            let i = Implicit::Cone {
+                origin: fo,
+                axis: z,
+                radius: *radius,
+                tan_angle: 0.0,
+            };
             (Surface::from(c), i)
         }
-        Record::Cone { frame, radius_at_origin, half_angle } => {
+        Record::Cone {
+            frame,
+            radius_at_origin,
+            half_angle,
+        } => {
             let (fo, fx, fy, z) = axes(frame)?;
-            if !(finite(&[*radius_at_origin, *half_angle]) && *half_angle > 0.0 && *half_angle < core::f64::consts::FRAC_PI_2) {
+            if !(finite(&[*radius_at_origin, *half_angle])
+                && *half_angle > 0.0
+                && *half_angle < core::f64::consts::FRAC_PI_2)
+            {
                 return Err(bad("the half angle is not in (0, pi/2)"));
             }
             turn(u, "the sweep is over a turn")?;
@@ -141,7 +179,12 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
             let a = deg(u);
             // the sweep as asked, a full turn included: its seam where the record's is
             c.adjust_step_uv_domain(k, &Extent2d::from_bounds(a[0], 0.0, a[1], h1 - h0))?;
-            let i = Implicit::Cone { origin: fo, axis: z, radius: *radius_at_origin, tan_angle: t };
+            let i = Implicit::Cone {
+                origin: fo,
+                axis: z,
+                radius: *radius_at_origin,
+                tan_angle: t,
+            };
             (Surface::from(c), i)
         }
         Record::Sphere { frame, radius } => {
@@ -155,12 +198,24 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
             step_of = Box::new(|[a, b]| [a.to_degrees(), b.to_degrees()]);
             let (a, b) = (deg(u), deg(v));
             let anal = Extent2d::from_bounds(a[0], b[0], a[1], b[1]);
-            let opts = SphereOptions { swap_uv: false, inside_out: false, circle_nurb: None };
+            let opts = SphereOptions {
+                swap_uv: false,
+                inside_out: false,
+                circle_nurb: None,
+            };
             let s = Sphere::new(k, fo, fx, fy, anal, *radius, opts)?;
-            let i = Implicit::Sphere { centre: fo, radius: *radius };
+            let i = Implicit::Sphere {
+                centre: fo,
+                radius: *radius,
+            };
             (Surface::from(s), i)
         }
-        Record::Torus { frame, major_radius, minor_radius, tube_start } => {
+        Record::Torus {
+            frame,
+            major_radius,
+            minor_radius,
+            tube_start,
+        } => {
             let (fo, fx, fy, z) = axes(frame)?;
             turn(u, "the sweep is over a turn")?;
             turn(v, "the tube angle is over a turn")?;
@@ -168,28 +223,57 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
             step_of = Box::new(move |[a, b]| [a.to_degrees(), (b + ts).to_degrees()]);
             let (a, b) = (deg(u), deg([v[0] + tube_start, v[1] + tube_start]));
             let anal = Extent2d::from_bounds(a[0], b[0], a[1], b[1]);
-            let t = Torus::new(k, fo, fx, fy, anal, *major_radius, *minor_radius, TorusOptions::default())?;
-            let i = Implicit::Torus { centre: fo, axis: z, major: *major_radius, minor: *minor_radius };
+            let t = Torus::new(
+                k,
+                fo,
+                fx,
+                fy,
+                anal,
+                *major_radius,
+                *minor_radius,
+                TorusOptions::default(),
+            )?;
+            let i = Implicit::Torus {
+                centre: fo,
+                axis: z,
+                major: *major_radius,
+                minor: *minor_radius,
+            };
             (Surface::from(t), i)
         }
-        Record::Spline { u_knots, v_knots, points } => {
-            let rows: Vec<Vec<[f64; 4]>> = points.iter().map(|r| r.iter().map(|&[x, y, z]| [x, y, z, 1.0]).collect()).collect();
+        Record::Spline {
+            u_knots,
+            v_knots,
+            points,
+        } => {
+            let rows: Vec<Vec<[f64; 4]>> = points
+                .iter()
+                .map(|r| r.iter().map(|&[x, y, z]| [x, y, z, 1.0]).collect())
+                .collect();
             let s = spline(u_knots, v_knots, &rows)?;
             in_knots(u, u_knots)?;
             in_knots(v, v_knots)?;
             return Ok((s, given(u, v)));
         }
-        Record::RationalSpline { u_knots, v_knots, homogeneous } => {
+        Record::RationalSpline {
+            u_knots,
+            v_knots,
+            homogeneous,
+        } => {
             let s = spline(u_knots, v_knots, homogeneous)?;
             in_knots(u, u_knots)?;
             in_knots(v, v_knots)?;
             return Ok((s, given(u, v)));
         }
         Record::BallPatch { .. } | Record::PlacedRevolution { .. } => {
-            return Err(SolidError::Unsupported { operation: OP, reason: "a ball patch or placed revolution is made from its face's form" });
+            return Err(SolidError::Unsupported {
+                operation: OP,
+                reason: "a ball patch or placed revolution is made from its face's form",
+            });
         }
     };
-    let form = crate::blend::fillet_section::station::as_b_spline(k, &surface)?.ok_or_else(|| bad("the surface has no NURBS form"))?;
+    let form = crate::blend::fillet_section::station::as_b_spline(k, &surface)?
+        .ok_or_else(|| bad("the surface has no NURBS form"))?;
     if !lies_on(&form, &implicit)? {
         return Err(bad("the surface is off the record's numbers"));
     }
@@ -199,7 +283,11 @@ pub fn from_parameters(k: &Kernel, record: &Record, domain: [[f64; 2]; 2]) -> Re
     let got = surface.step_uv_domain_with_nurb(k)?;
     let near = |x: f64, y: f64| (x - y).abs() <= gamma(8) * (x.abs() + y.abs());
     let (lo, hi) = (got.min(), got.max());
-    if !(near(lo.x, a0.min(a1)) && near(hi.x, a0.max(a1)) && near(lo.y, b0.min(b1)) && near(hi.y, b0.max(b1))) {
+    if !(near(lo.x, a0.min(a1))
+        && near(hi.x, a0.max(a1))
+        && near(lo.y, b0.min(b1))
+        && near(hi.y, b0.max(b1)))
+    {
         return Err(bad("the kernel's domain is not the record's box"));
     }
     // the parametrisation: the record's points are the kernel's at the mapped parameters,
@@ -225,25 +313,36 @@ fn evaluates_as_record(
     step_of: &dyn Fn([f64; 2]) -> [f64; 2],
 ) -> Result<()> {
     let bad = |reason: &'static str| SolidError::invalid_input(OP, reason);
-    let eval = crate::eval::SurfaceEval::new(record).map_err(|_| bad("the record does not evaluate"))?;
+    let eval =
+        crate::eval::SurfaceEval::new(record).map_err(|_| bad("the record does not evaluate"))?;
     let net = form.gw_nurb().ok_or_else(|| SolidError::sm_err(OP))?;
     let (p, q) = net.degrees();
     let size = net.rows().flatten().fold(0.0_f64, |m, c| {
-        let w = if c.w == crate::nurbs::math::NOW { 1.0 } else { c.w };
-        m.max((c.x / w).abs()).max((c.y / w).abs()).max((c.z / w).abs())
+        let w = if c.w == crate::nurbs::math::NOW {
+            1.0
+        } else {
+            c.w
+        };
+        m.max((c.x / w).abs())
+            .max((c.y / w).abs())
+            .max((c.z / w).abs())
     });
     let g = gamma(32 * (p + q + 3));
     for s in [0.0, 0.5, 1.0] {
         for t in [0.0, 0.5, 1.0] {
             let ru = u[0] + s * (u[1] - u[0]);
             let rv = v[0] + t * (v[1] - v[0]);
-            let want = eval.point([ru, rv]).ok_or_else(|| bad("the record does not evaluate"))?;
+            let want = eval
+                .point([ru, rv])
+                .ok_or_else(|| bad("the record does not evaluate"))?;
             let [a, b] = step_of([ru, rv]);
             let uv = surface.convert_uv_from_step_to_nurbs(k, Vec2::new(a, b))?;
             let got = surface.evaluate_point(k, uv)?;
             let off = (got - Point3::new(want.x, want.y, want.z)).length();
             if off.is_nan() || off > g * size.max(want.length()) {
-                return Err(bad("the kernel's surface is not the record's at its parameters"));
+                return Err(bad(
+                    "the kernel's surface is not the record's at its parameters",
+                ));
             }
         }
     }
@@ -256,7 +355,10 @@ fn in_knots(r: [f64; 2], knots: &[f64]) -> Result<()> {
         return Err(SolidError::invalid_input(OP, "the spline has no knots"));
     };
     if !(r[0].is_finite() && r[1].is_finite() && r[0] < r[1] && r[0] >= a && r[1] <= b) {
-        return Err(SolidError::invalid_input(OP, "the box is not finite, increasing and within the knots"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the box is not finite, increasing and within the knots",
+        ));
     }
     Ok(())
 }
@@ -273,21 +375,33 @@ fn axes(f: &Frame) -> Result<(Point3, Vec3, Vec3, Vec3)> {
     let (x, y) = (v(f.x_axis), v(f.y_axis));
     let unit = |v: Vec3| (v.length() - 1.0).abs() <= ulps;
     if !(unit(x) && unit(y) && x.dot(y).abs() <= ulps) {
-        return Err(SolidError::invalid_input(OP, "the frame's axes are not unit and square"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the frame's axes are not unit and square",
+        ));
     }
     Ok((v(f.origin), x, y, x.cross(y)))
 }
 
 /// The plane `origin + u du + v dv` over `u x v`: unit axes along `du`, `dv`, unit scales,
 /// the box scaled by their lengths ([`axis_scale`]); and its implicit surface.
-fn plane(origin: Point3, du: Vec3, dv: Vec3, u: [f64; 2], v: [f64; 2]) -> Result<(Surface, Implicit, [f64; 2])> {
+fn plane(
+    origin: Point3,
+    du: Vec3,
+    dv: Vec3,
+    u: [f64; 2],
+    v: [f64; 2],
+) -> Result<(Surface, Implicit, [f64; 2])> {
     let (a, b) = (du.length(), dv.length());
     if !(a.is_finite() && b.is_finite() && a > 0.0 && b > 0.0) {
         return Err(SolidError::invalid_input(OP, "a plane axis has no length"));
     }
     // square to the rounding of the dot product
     if du.dot(dv).abs() > gamma(3) * a * b {
-        return Err(SolidError::invalid_input(OP, "the plane's axes are not square: the kernel's plane cannot hold a skew parametrisation"));
+        return Err(SolidError::invalid_input(
+            OP,
+            "the plane's axes are not square: the kernel's plane cannot hold a skew parametrisation",
+        ));
     }
     let (a, b) = (axis_scale(du), axis_scale(dv));
     let dom = Extent2d::from_bounds(u[0] * a, v[0] * b, u[1] * a, v[1] * b);
@@ -321,22 +435,38 @@ fn spline(u: &[f64], v: &[f64], rows: &[Vec<[f64; 4]>]) -> Result<Surface> {
     if nu == 0 || nv == 0 || rows.iter().any(|r| r.len() != nv) {
         return Err(bad("the spline's net is empty or ragged"));
     }
-    let p = u.len().checked_sub(nu + 1).ok_or_else(|| bad("too few u knots"))?;
-    let q = v.len().checked_sub(nv + 1).ok_or_else(|| bad("too few v knots"))?;
-    if rows.iter().flatten().any(|&[x, y, z, w]| !(x.is_finite() && y.is_finite() && z.is_finite() && w.is_finite() && w > 0.0)) {
+    let p = u
+        .len()
+        .checked_sub(nu + 1)
+        .ok_or_else(|| bad("too few u knots"))?;
+    let q = v
+        .len()
+        .checked_sub(nv + 1)
+        .ok_or_else(|| bad("too few v knots"))?;
+    if rows.iter().flatten().any(|&[x, y, z, w]| {
+        !(x.is_finite() && y.is_finite() && z.is_finite() && w.is_finite() && w > 0.0)
+    }) {
         return Err(bad("a point is not finite or a weight not positive"));
     }
     let clamped = |k: &[f64], d: usize| {
         let (Some(a), Some(b)) = (k.first(), k.get(d)) else {
             return false;
         };
-        let (Some(c), Some(e)) = (k.last(), k.len().checked_sub(d + 1).and_then(|i| k.get(i))) else {
+        let (Some(c), Some(e)) = (k.last(), k.len().checked_sub(d + 1).and_then(|i| k.get(i)))
+        else {
             return false;
         };
         a == b && c == e
     };
     if clamped(u, p) && clamped(v, q) {
-        let pw: Vec<Vec<CPoint>> = rows.iter().map(|r| r.iter().map(|&[x, y, z, w]| CPoint::new(x, y, z, w)).collect()).collect();
+        let pw: Vec<Vec<CPoint>> = rows
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|&[x, y, z, w]| CPoint::new(x, y, z, w))
+                    .collect()
+            })
+            .collect();
         let (r, s) = (u.len() - 1, v.len() - 1); // u.len() > nu + 1 > 1: checked above
         return Ok(Surface::from(BSplineSurface::from_data(
             nu - 1, // nu > 0: checked above
@@ -365,7 +495,11 @@ fn spline(u: &[f64], v: &[f64], rows: &[Vec<[f64; 4]>]) -> Result<Surface> {
     };
     let (ku, mu) = unique(u);
     let (kv, mv) = unique(v);
-    let pts: Vec<Point3> = rows.iter().flatten().map(|&[x, y, z, w]| Point3::new(x / w, y / w, z / w)).collect();
+    let pts: Vec<Point3> = rows
+        .iter()
+        .flatten()
+        .map(|&[x, y, z, w]| Point3::new(x / w, y / w, z / w))
+        .collect();
     let wts: Vec<f64> = rows.iter().flatten().map(|&[.., w]| w).collect();
     let data = CanonicalSurfaceData {
         u_degree: p,
@@ -396,7 +530,11 @@ mod tests {
     }
 
     fn frame(o: [f64; 3]) -> Frame {
-        Frame { origin: o, x_axis: [1.0, 0.0, 0.0], y_axis: [0.0, 1.0, 0.0] }
+        Frame {
+            origin: o,
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 1.0, 0.0],
+        }
     }
 
     fn a(v: Vec3) -> [f64; 3] {
@@ -408,7 +546,10 @@ mod tests {
         let k = k();
         let d = s.natural_uv_domain_with_nurb(&k).unwrap();
         let (lo, hi) = (d.min(), d.max());
-        [lo, Point2::new(hi.x, lo.y), hi, Point2::new(lo.x, hi.y)].into_iter().map(|uv| s.evaluate_point(&k, uv).unwrap()).collect()
+        [lo, Point2::new(hi.x, lo.y), hi, Point2::new(lo.x, hi.y)]
+            .into_iter()
+            .map(|uv| s.evaluate_point(&k, uv).unwrap())
+            .collect()
     }
 
     /// Every point of `got` is one of `want`, and every one of `want` is met.
@@ -425,31 +566,81 @@ mod tests {
 
     #[test]
     fn a_plane_runs_along_its_axes_made_unit() {
-        let p = Record::Plane { origin: a(Point3::new(1.0, 2.0, 3.0)), u_axis: a(Vec3::new(2.0, 0.0, 0.0)), v_axis: a(Vec3::new(0.0, 0.0, 3.0)) };
+        let p = Record::Plane {
+            origin: a(Point3::new(1.0, 2.0, 3.0)),
+            u_axis: a(Vec3::new(2.0, 0.0, 0.0)),
+            v_axis: a(Vec3::new(0.0, 0.0, 3.0)),
+        };
         let s = make(&p, [0.0, 1.0], [-1.0, 1.0]).unwrap();
         let d = s.natural_uv_domain_with_nurb(&k()).unwrap();
-        assert_eq!((d.min().x, d.max().x, d.min().y, d.max().y), (0.0, 2.0, -3.0, 3.0));
-        same_set(&corners(&s), &[[1.0, 2.0, 0.0], [3.0, 2.0, 0.0], [3.0, 2.0, 6.0], [1.0, 2.0, 6.0]]);
+        assert_eq!(
+            (d.min().x, d.max().x, d.min().y, d.max().y),
+            (0.0, 2.0, -3.0, 3.0)
+        );
+        same_set(
+            &corners(&s),
+            &[
+                [1.0, 2.0, 0.0],
+                [3.0, 2.0, 0.0],
+                [3.0, 2.0, 6.0],
+                [1.0, 2.0, 6.0],
+            ],
+        );
         let through = Record::PlaneThrough {
             origin: a(Point3::new(1.0, 2.0, 3.0)),
             u_point: a(Point3::new(3.0, 2.0, 3.0)),
             v_point: a(Point3::new(1.0, 2.0, 6.0)),
         };
-        same_set(&corners(&make(&through, [0.0, 1.0], [-1.0, 1.0]).unwrap()), &[[1.0, 2.0, 0.0], [3.0, 2.0, 0.0], [3.0, 2.0, 6.0], [1.0, 2.0, 6.0]]);
-        let skew = Record::Plane { origin: a(Point3::ZERO), u_axis: a(Vec3::X), v_axis: a(Vec3::new(1.0, 1.0, 0.0)) };
+        same_set(
+            &corners(&make(&through, [0.0, 1.0], [-1.0, 1.0]).unwrap()),
+            &[
+                [1.0, 2.0, 0.0],
+                [3.0, 2.0, 0.0],
+                [3.0, 2.0, 6.0],
+                [1.0, 2.0, 6.0],
+            ],
+        );
+        let skew = Record::Plane {
+            origin: a(Point3::ZERO),
+            u_axis: a(Vec3::X),
+            v_axis: a(Vec3::new(1.0, 1.0, 0.0)),
+        };
         assert!(make(&skew, [0.0, 1.0], [0.0, 1.0]).is_err());
     }
 
     #[test]
     fn a_cylinder_cone_sphere_and_torus_meet_their_closed_forms() {
-        let cyl = Record::Cylinder { frame: frame([1.0, 0.0, 0.0]), radius: 2.0 };
-        same_set(&corners(&make(&cyl, [0.0, FRAC_PI_2], [1.0, 4.0]).unwrap()), &[[3.0, 0.0, 1.0], [1.0, 2.0, 1.0], [1.0, 2.0, 4.0], [3.0, 0.0, 4.0]]);
+        let cyl = Record::Cylinder {
+            frame: frame([1.0, 0.0, 0.0]),
+            radius: 2.0,
+        };
+        same_set(
+            &corners(&make(&cyl, [0.0, FRAC_PI_2], [1.0, 4.0]).unwrap()),
+            &[
+                [3.0, 0.0, 1.0],
+                [1.0, 2.0, 1.0],
+                [1.0, 2.0, 4.0],
+                [3.0, 0.0, 4.0],
+            ],
+        );
         // radius 1 at the origin, 2 at height 3
-        let cone = Record::Cone { frame: frame([0.0, 0.0, 0.0]), radius_at_origin: 1.0, half_angle: (1.0f64 / 3.0).atan() };
-        same_set(&corners(&make(&cone, [0.0, TAU], [0.0, 3.0]).unwrap()), &[[1.0, 0.0, 0.0], [2.0, 0.0, 3.0]]);
+        let cone = Record::Cone {
+            frame: frame([0.0, 0.0, 0.0]),
+            radius_at_origin: 1.0,
+            half_angle: (1.0f64 / 3.0).atan(),
+        };
+        same_set(
+            &corners(&make(&cone, [0.0, TAU], [0.0, 3.0]).unwrap()),
+            &[[1.0, 0.0, 0.0], [2.0, 0.0, 3.0]],
+        );
         same_set(
             &corners(&make(&cone, [0.0, FRAC_PI_2], [-1.5, 3.0]).unwrap()),
-            &[[0.5, 0.0, -1.5], [0.0, 0.5, -1.5], [0.0, 2.0, 3.0], [2.0, 0.0, 3.0]],
+            &[
+                [0.5, 0.0, -1.5],
+                [0.0, 0.5, -1.5],
+                [0.0, 2.0, 3.0],
+                [2.0, 0.0, 3.0],
+            ],
         );
         // a box reaching past the apex (at -3) is refused, never clipped: the record's cone
         // runs on into the other nappe, the kernel's is one
@@ -457,26 +648,55 @@ mod tests {
         assert!(make(&cone, [0.0, PI], [-9.0, -4.0]).is_err());
         // from the apex itself: built
         assert!(make(&cone, [0.0, FRAC_PI_2], [-3.0, 0.0]).is_ok());
-        let sph = Record::Sphere { frame: frame([0.0, 1.0, 0.0]), radius: 2.0 };
-        same_set(&corners(&make(&sph, [0.0, FRAC_PI_2], [0.0, FRAC_PI_2]).unwrap()), &[[2.0, 1.0, 0.0], [0.0, 3.0, 0.0], [0.0, 1.0, 2.0]]);
-        let tor = Record::Torus { frame: frame([0.0, 0.0, 0.0]), major_radius: 5.0, minor_radius: 1.0, tube_start: 0.0 };
+        let sph = Record::Sphere {
+            frame: frame([0.0, 1.0, 0.0]),
+            radius: 2.0,
+        };
+        same_set(
+            &corners(&make(&sph, [0.0, FRAC_PI_2], [0.0, FRAC_PI_2]).unwrap()),
+            &[[2.0, 1.0, 0.0], [0.0, 3.0, 0.0], [0.0, 1.0, 2.0]],
+        );
+        let tor = Record::Torus {
+            frame: frame([0.0, 0.0, 0.0]),
+            major_radius: 5.0,
+            minor_radius: 1.0,
+            tube_start: 0.0,
+        };
         same_set(
             &corners(&make(&tor, [0.0, FRAC_PI_2], [0.0, FRAC_PI_2]).unwrap()),
-            &[[6.0, 0.0, 0.0], [0.0, 6.0, 0.0], [0.0, 5.0, 1.0], [5.0, 0.0, 1.0]],
+            &[
+                [6.0, 0.0, 0.0],
+                [0.0, 6.0, 0.0],
+                [0.0, 5.0, 1.0],
+                [5.0, 0.0, 1.0],
+            ],
         );
     }
 
     #[test]
     fn a_full_turn_keeps_its_seam_and_more_than_a_turn_is_refused() {
-        let cone = Record::Cone { frame: frame([0.0, 0.0, 0.0]), radius_at_origin: 1.0, half_angle: (1.0f64 / 3.0).atan() };
-        let cyl = Record::Cylinder { frame: frame([0.0, 0.0, 0.0]), radius: 2.0 };
+        let cone = Record::Cone {
+            frame: frame([0.0, 0.0, 0.0]),
+            radius_at_origin: 1.0,
+            half_angle: (1.0f64 / 3.0).atan(),
+        };
+        let cyl = Record::Cylinder {
+            frame: frame([0.0, 0.0, 0.0]),
+            radius: 2.0,
+        };
         for rec in [&cone, &cyl] {
             let s = make(rec, [FRAC_PI_2, FRAC_PI_2 + TAU], [0.0, 3.0]).unwrap();
             let d = s.step_uv_domain_with_nurb(&k()).unwrap();
-            assert!((d.min().x - 90.0).abs() < 1e-12 && (d.max().x - 450.0).abs() < 1e-12, "{d:?}");
+            assert!(
+                (d.min().x - 90.0).abs() < 1e-12 && (d.max().x - 450.0).abs() < 1e-12,
+                "{d:?}"
+            );
             assert!(make(rec, [0.0, TAU + 1e-9], [0.0, 3.0]).is_err());
         }
-        let sph = Record::Sphere { frame: frame([0.0, 0.0, 0.0]), radius: 2.0 };
+        let sph = Record::Sphere {
+            frame: frame([0.0, 0.0, 0.0]),
+            radius: 2.0,
+        };
         assert!(make(&sph, [0.0, TAU + 1e-9], [0.0, 1.0]).is_err());
         assert!(make(&sph, [0.0, 1.0], [0.0, FRAC_PI_2 + 1e-9]).is_err());
     }
@@ -484,13 +704,19 @@ mod tests {
     #[test]
     fn interior_points_are_the_records_at_their_parameters() {
         // the cone's middle, off its corners: the record's evaluator against the kernel's
-        let cone = Record::Cone { frame: frame([1.0, -2.0, 0.5]), radius_at_origin: 1.0, half_angle: (1.0f64 / 3.0).atan() };
+        let cone = Record::Cone {
+            frame: frame([1.0, -2.0, 0.5]),
+            radius_at_origin: 1.0,
+            half_angle: (1.0f64 / 3.0).atan(),
+        };
         let (u, v) = ([0.3, 2.0], [-1.0, 2.5]);
         let (s, _) = from_parameters(&k(), &cone, [u, v]).unwrap();
         let e = crate::eval::SurfaceEval::new(&cone).unwrap();
         let (ru, rv) = (1.1, 0.7);
         let want = e.point([ru, rv]).unwrap();
-        let uv = s.convert_uv_from_step_to_nurbs(&k(), Vec2::new(ru.to_degrees(), rv - v[0])).unwrap();
+        let uv = s
+            .convert_uv_from_step_to_nurbs(&k(), Vec2::new(ru.to_degrees(), rv - v[0]))
+            .unwrap();
         let got = s.evaluate_point(&k(), uv).unwrap();
         assert!(got.distance(want) < 1e-12, "{got:?} vs {want:?}");
     }
@@ -500,7 +726,10 @@ mod tests {
         let p = Record::Spline {
             u_knots: vec![0.0, 0.0, 1.0, 1.0],
             v_knots: vec![0.0, 0.0, 2.0, 2.0],
-            points: vec![vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]], vec![[1.0, 0.0, 0.5], [1.0, 1.0, 1.0]]],
+            points: vec![
+                vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                vec![[1.0, 0.0, 0.5], [1.0, 1.0, 1.0]],
+            ],
         };
         assert!(make(&p, [0.0, 1.5], [0.0, 2.0]).is_err());
         assert!(make(&p, [0.5, 0.5], [0.0, 2.0]).is_err());
@@ -513,9 +742,20 @@ mod tests {
         let p = Record::Spline {
             u_knots: vec![0.0, 0.0, 1.0, 1.0],
             v_knots: vec![0.0, 0.0, 2.0, 2.0],
-            points: vec![vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]], vec![[1.0, 0.0, 0.5], [1.0, 1.0, 1.0]]],
+            points: vec![
+                vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                vec![[1.0, 0.0, 0.5], [1.0, 1.0, 1.0]],
+            ],
         };
-        same_set(&corners(&make(&p, [0.0, 1.0], [0.0, 2.0]).unwrap()), &[[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.5], [1.0, 1.0, 1.0]]);
+        same_set(
+            &corners(&make(&p, [0.0, 1.0], [0.0, 2.0]).unwrap()),
+            &[
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 0.0, 0.5],
+                [1.0, 1.0, 1.0],
+            ],
+        );
         // a quarter circle of radius 2 in u, a line in v
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let r = Record::RationalSpline {
@@ -530,20 +770,37 @@ mod tests {
         let s = make(&r, [0.0, 1.0], [0.0, 1.0]).unwrap();
         let mid = s.evaluate_point(&k(), Point2::new(0.5, 0.5)).unwrap();
         assert!((mid.x.hypot(mid.y) - 2.0).abs() < 1e-14 && (mid.z - 0.5).abs() < 1e-14);
-        let bad =
-            Record::RationalSpline { u_knots: vec![0.0, 0.0, 1.0, 1.0], v_knots: vec![0.0, 0.0, 1.0, 1.0], homogeneous: vec![vec![[0.0; 4]; 2]; 2] };
+        let bad = Record::RationalSpline {
+            u_knots: vec![0.0, 0.0, 1.0, 1.0],
+            v_knots: vec![0.0, 0.0, 1.0, 1.0],
+            homogeneous: vec![vec![[0.0; 4]; 2]; 2],
+        };
         assert!(make(&bad, [0.0, 0.0], [0.0, 0.0]).is_err());
     }
 
     #[test]
     fn bad_numbers_are_refused() {
-        let skewed = Frame { origin: a(Point3::ZERO), x_axis: a(Vec3::X), y_axis: a(Vec3::new(1e-6, 1.0, 0.0)) };
-        let cyl = Record::Cylinder { frame: skewed, radius: 1.0 };
+        let skewed = Frame {
+            origin: a(Point3::ZERO),
+            x_axis: a(Vec3::X),
+            y_axis: a(Vec3::new(1e-6, 1.0, 0.0)),
+        };
+        let cyl = Record::Cylinder {
+            frame: skewed,
+            radius: 1.0,
+        };
         assert!(make(&cyl, [0.0, 1.0], [0.0, 1.0]).is_err());
-        let cyl = Record::Cylinder { frame: frame([0.0; 3]), radius: 1.0 };
+        let cyl = Record::Cylinder {
+            frame: frame([0.0; 3]),
+            radius: 1.0,
+        };
         assert!(make(&cyl, [1.0, 0.0], [0.0, 1.0]).is_err());
         assert!(make(&cyl, [0.0, f64::NAN], [0.0, 1.0]).is_err());
-        let flat = Record::Cone { frame: frame([0.0; 3]), radius_at_origin: 1.0, half_angle: 0.0 };
+        let flat = Record::Cone {
+            frame: frame([0.0; 3]),
+            radius_at_origin: 1.0,
+            half_angle: 0.0,
+        };
         assert!(make(&flat, [0.0, 1.0], [0.0, 1.0]).is_err());
     }
 
@@ -556,19 +813,39 @@ mod tests {
         let k = k();
         let pl = Axis2Placement::new(Vec3::new(1.0, -2.0, 0.5), Vec3::X, Vec3::Y);
         let mut c = Cone::create_canonical(&k, &pl, 1.0, 2.0, 3.0, false, false).unwrap();
-        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 90.0, 3.0)).unwrap();
-        let dom = Surface::from(c.clone()).natural_uv_domain_with_nurb(&k).unwrap();
+        c.adjust_step_uv_domain(&k, &Extent2d::from_bounds(0.0, 0.0, 90.0, 3.0))
+            .unwrap();
+        let dom = Surface::from(c.clone())
+            .natural_uv_domain_with_nurb(&k)
+            .unwrap();
         let grown = Surface::from(c.continued(&k, &dom, BoxSide::VMax, 1.0).unwrap());
-        let Some(AnalyticSupport::Cone { placement, base_radius, semi_angle_deg }) = AnalyticSupport::of(&grown) else {
+        let Some(AnalyticSupport::Cone {
+            placement,
+            base_radius,
+            semi_angle_deg,
+        }) = AnalyticSupport::of(&grown)
+        else {
             panic!("not a cone");
         };
         let b = grown.step_uv_domain_with_nurb(&k).unwrap();
         let record = Record::Cone {
-            frame: Frame { origin: a(placement.origin()), x_axis: a(placement.x_axis()), y_axis: a(placement.y_axis()) },
+            frame: Frame {
+                origin: a(placement.origin()),
+                x_axis: a(placement.x_axis()),
+                y_axis: a(placement.y_axis()),
+            },
             radius_at_origin: base_radius,
             half_angle: semi_angle_deg.to_radians(),
         };
-        let (back, _) = from_parameters(&k, &record, [[b.min().x.to_radians(), b.max().x.to_radians()], [b.min().y, b.max().y]]).unwrap();
+        let (back, _) = from_parameters(
+            &k,
+            &record,
+            [
+                [b.min().x.to_radians(), b.max().x.to_radians()],
+                [b.min().y, b.max().y],
+            ],
+        )
+        .unwrap();
         let want: Vec<[f64; 3]> = corners(&grown).iter().map(|p| [p.x, p.y, p.z]).collect();
         same_set(&corners(&back), &want);
         AnalyticSupport::check(&k, &back).unwrap();

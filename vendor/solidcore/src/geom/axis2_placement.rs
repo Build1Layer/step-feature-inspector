@@ -99,7 +99,11 @@ fn mult_matrix(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
 
 impl Axis2Placement {
     /// The identity placement: origin `(0,0,0)`, X `(1,0,0)`, Y `(0,1,0)`.
-    pub const IDENTITY: Self = Self { origin: Vec3::ZERO, x_axis: Vec3::X, y_axis: Vec3::Y };
+    pub const IDENTITY: Self = Self {
+        origin: Vec3::ZERO,
+        x_axis: Vec3::X,
+        y_axis: Vec3::Y,
+    };
 
     /// Reset to the identity placement (`Init`).
     pub fn init(&mut self) {
@@ -120,7 +124,11 @@ impl Axis2Placement {
     /// placement read back from data it was written to.
     #[must_use]
     pub const fn from_stored(origin: Point3, x_axis: Vec3, y_axis: Vec3) -> Self {
-        Self { origin, x_axis, y_axis }
+        Self {
+            origin,
+            x_axis,
+            y_axis,
+        }
     }
 
     /// Plane constructor: the placement of the plane `normal · p + d = 0`, with origin
@@ -140,7 +148,11 @@ impl Axis2Placement {
             let [_, y, z] = normal.unit_ortho_vectors_on_failure();
             (y.unwrap_or(Vec3::UNDEF), z.unwrap_or(Vec3::UNDEF))
         };
-        Self { origin, x_axis, y_axis }
+        Self {
+            origin,
+            x_axis,
+            y_axis,
+        }
     }
 
     /// From/to constructor: the placement mapping coordinates of the `from` system
@@ -231,7 +243,12 @@ impl Axis2Placement {
     ///
     /// `SolidError::InvalidInput` when `z_axis` has zero length; `self` is then
     /// unchanged.
-    pub fn set_step_canonical(&mut self, origin: Point3, z_axis: Vec3, x_ref_direction: Vec3) -> Result<()> {
+    pub fn set_step_canonical(
+        &mut self,
+        origin: Point3,
+        z_axis: Vec3,
+        x_ref_direction: Vec3,
+    ) -> Result<()> {
         let [_, x, y] = z_axis.make_unit_ortho_vectors(Some(x_ref_direction))?;
         self.origin = origin;
         self.x_axis = x;
@@ -247,7 +264,12 @@ impl Axis2Placement {
         let y = self.y_axis;
         let z = self.z_axis();
         let p = self.origin;
-        [[x.x, y.x, z.x, p.x], [x.y, y.y, z.y, p.y], [x.z, y.z, z.z, p.z], [0.0, 0.0, 0.0, 1.0]]
+        [
+            [x.x, y.x, z.x, p.x],
+            [x.y, y.y, z.y, p.y],
+            [x.z, y.z, z.z, p.z],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
     }
 
     /// The 4x4 matrix of the mirror about this placement's XY plane,
@@ -304,9 +326,17 @@ impl Axis2Placement {
         let t = 1.0 - c;
 
         // X axis [1,0,0] rotated about A.
-        let x_axis = Vec3::new(t * a.x * a.x + c, t * a.x * a.y + s * a.z, t * a.x * a.z - s * a.y);
+        let x_axis = Vec3::new(
+            t * a.x * a.x + c,
+            t * a.x * a.y + s * a.z,
+            t * a.x * a.z - s * a.y,
+        );
         // Y axis [0,1,0] rotated about A.
-        let y_axis = Vec3::new(t * a.y * a.x - s * a.z, t * a.y * a.y + c, t * a.y * a.z + s * a.x);
+        let y_axis = Vec3::new(
+            t * a.y * a.x - s * a.z,
+            t * a.y * a.y + c,
+            t * a.y * a.z + s * a.x,
+        );
 
         // reunitize
         let x_axis = x_axis.unitize_or_z();
@@ -349,7 +379,11 @@ impl Axis2Placement {
     pub fn transform_vector(&self, uvw: Vec3) -> Vec3 {
         let z = self.z_axis();
         let (x, y) = (self.x_axis, self.y_axis);
-        Vec3::new(uvw.x * x.x + uvw.y * y.x + uvw.z * z.x, uvw.x * x.y + uvw.y * y.y + uvw.z * z.y, uvw.x * x.z + uvw.y * y.z + uvw.z * z.z)
+        Vec3::new(
+            uvw.x * x.x + uvw.y * y.x + uvw.z * z.x,
+            uvw.x * x.y + uvw.y * y.y + uvw.z * z.y,
+            uvw.x * x.z + uvw.y * y.z + uvw.z * z.z,
+        )
     }
 
     /// The concatenation `self * input`: applying the result equals applying `self`
@@ -360,16 +394,26 @@ impl Axis2Placement {
         let (ix, iy, io) = (input.x_axis, input.y_axis, input.origin);
         let (mx, my, mo) = (self.x_axis, self.y_axis, self.origin);
 
-        let x_axis =
-            Vec3::new(mx.x * ix.x + mx.y * iy.x + mx.z * iz.x, mx.x * ix.y + mx.y * iy.y + mx.z * iz.y, mx.x * ix.z + mx.y * iy.z + mx.z * iz.z);
-        let y_axis =
-            Vec3::new(my.x * ix.x + my.y * iy.x + my.z * iz.x, my.x * ix.y + my.y * iy.y + my.z * iz.y, my.x * ix.z + my.y * iy.z + my.z * iz.z);
+        let x_axis = Vec3::new(
+            mx.x * ix.x + mx.y * iy.x + mx.z * iz.x,
+            mx.x * ix.y + mx.y * iy.y + mx.z * iz.y,
+            mx.x * ix.z + mx.y * iy.z + mx.z * iz.z,
+        );
+        let y_axis = Vec3::new(
+            my.x * ix.x + my.y * iy.x + my.z * iz.x,
+            my.x * ix.y + my.y * iy.y + my.z * iz.y,
+            my.x * ix.z + my.y * iy.z + my.z * iz.z,
+        );
         let origin = Vec3::new(
             mo.x * ix.x + mo.y * iy.x + mo.z * iz.x + io.x,
             mo.x * ix.y + mo.y * iy.y + mo.z * iz.y + io.y,
             mo.x * ix.z + mo.y * iy.z + mo.z * iz.z + io.z,
         );
-        Self { origin, x_axis, y_axis }
+        Self {
+            origin,
+            x_axis,
+            y_axis,
+        }
     }
 
     /// The inverse placement, mapping global coordinates to this placement's local
@@ -378,7 +422,11 @@ impl Axis2Placement {
     pub fn invert(&self) -> Self {
         let z = self.z_axis();
         let (x, y, o) = (self.x_axis, self.y_axis, self.origin);
-        Self { origin: Vec3::new(-x.dot(o), -y.dot(o), -z.dot(o)), x_axis: Vec3::new(x.x, y.x, z.x), y_axis: Vec3::new(x.y, y.y, z.y) }
+        Self {
+            origin: Vec3::new(-x.dot(o), -y.dot(o), -z.dot(o)),
+            x_axis: Vec3::new(x.x, y.x, z.x),
+            y_axis: Vec3::new(x.y, y.y, z.y),
+        }
     }
 
     /// Tolerant equality: every origin and axis component pair passes `SM_ARE_SAME`
@@ -442,7 +490,9 @@ impl Axis2Placement {
         let othr_pt = other.origin;
         let othr_vec = other.z_axis();
 
-        let far = |line_pnt: Point3, line_vec: Vec3, pt: Point3| line_point_distance(line_pnt, line_vec, pt).0 > tol;
+        let far = |line_pnt: Point3, line_vec: Vec3, pt: Point3| {
+            line_point_distance(line_pnt, line_vec, pt).0 > tol
+        };
 
         if far(this_pt, this_vec, othr_pt) || far(othr_pt, othr_vec, this_pt) {
             return false;
@@ -478,7 +528,12 @@ mod tests {
     #[test]
     fn set_canonical_unitizes_and_orthogonalizes() {
         let mut p = Axis2Placement::IDENTITY;
-        p.set_canonical(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(1.0, 3.0, 0.0)).unwrap();
+        p.set_canonical(
+            Vec3::ZERO,
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(1.0, 3.0, 0.0),
+        )
+        .unwrap();
         assert!(close(p.x_axis(), Vec3::X));
         assert!(close(p.y_axis(), Vec3::Y));
         assert!(close(p.z_axis(), Vec3::Z));
@@ -496,7 +551,8 @@ mod tests {
     #[test]
     fn step_canonical() {
         let mut p = Axis2Placement::IDENTITY;
-        p.set_step_canonical(Vec3::ZERO, Vec3::Z, Vec3::new(1.0, 1.0, 0.5)).unwrap();
+        p.set_step_canonical(Vec3::ZERO, Vec3::Z, Vec3::new(1.0, 1.0, 0.5))
+            .unwrap();
         let s = core::f64::consts::FRAC_1_SQRT_2;
         assert!(close(p.x_axis(), Vec3::new(s, s, 0.0)));
         assert!(close(p.z_axis(), Vec3::Z));
@@ -523,7 +579,10 @@ mod tests {
         let q = p.transform_axis2_placement(&p.invert());
         assert!(q.is_identity(1e-12));
         let inv = p.invert();
-        assert!(close(inv.transform_point(p.transform_point(Vec3::new(3.0, 4.0, 5.0))), Vec3::new(3.0, 4.0, 5.0)));
+        assert!(close(
+            inv.transform_point(p.transform_point(Vec3::new(3.0, 4.0, 5.0))),
+            Vec3::new(3.0, 4.0, 5.0)
+        ));
     }
 
     #[test]
@@ -546,8 +605,14 @@ mod tests {
             &Axis2Placement::new(Vec3::new(1.0, 0.0, 0.0), Vec3::X, Vec3::Y),
             &Axis2Placement::new(Vec3::new(0.0, 5.0, 0.0), Vec3::Y, -Vec3::X),
         );
-        assert!(close(p.transform_point(Vec3::new(1.0, 0.0, 0.0)), Vec3::new(0.0, 5.0, 0.0)));
-        assert!(close(p.transform_point(Vec3::new(2.0, 0.0, 0.0)), Vec3::new(0.0, 6.0, 0.0)));
+        assert!(close(
+            p.transform_point(Vec3::new(1.0, 0.0, 0.0)),
+            Vec3::new(0.0, 5.0, 0.0)
+        ));
+        assert!(close(
+            p.transform_point(Vec3::new(2.0, 0.0, 0.0)),
+            Vec3::new(0.0, 6.0, 0.0)
+        ));
     }
 
     #[test]
@@ -599,8 +664,14 @@ mod mirror_tests {
     fn mirror_point_and_vector_reflect_in_the_xy_plane() {
         // the plane z = 2
         let p = Axis2Placement::new(Vec3::new(0.0, 0.0, 2.0), Vec3::X, Vec3::Y);
-        assert_eq!(p.mirror_point(Vec3::new(1.0, 5.0, 3.0)), Vec3::new(1.0, 5.0, 1.0));
-        assert_eq!(p.mirror_vector(Vec3::new(1.0, 5.0, 3.0)), Vec3::new(1.0, 5.0, -3.0));
+        assert_eq!(
+            p.mirror_point(Vec3::new(1.0, 5.0, 3.0)),
+            Vec3::new(1.0, 5.0, 1.0)
+        );
+        assert_eq!(
+            p.mirror_vector(Vec3::new(1.0, 5.0, 3.0)),
+            Vec3::new(1.0, 5.0, -3.0)
+        );
         // agrees with the mirror matrix
         let m = p.mirror_matrix();
         let q = Vec3::new(0.5, -1.5, 7.0);

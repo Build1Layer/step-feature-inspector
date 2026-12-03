@@ -104,8 +104,12 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::line_closest_point;
 use crate::geom::geom_utility::p2::ContinuityType;
-use crate::geom::global_solver::{Branch, GlobalSolve, GlobalSolver, SolutionRequested, SolveRequest, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType};
+use crate::geom::global_solver::{
+    Branch, GlobalSolve, GlobalSolver, SolutionRequested, SolveRequest, SolverOperation,
+};
+use crate::geom::solution_array::{
+    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType,
+};
 use crate::geom::tol::is_zero;
 use crate::geom::tree::{NodeData, SurfaceAux, Tree};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -327,7 +331,8 @@ impl<'s> SurfaceTracer<'s> {
         // Compute a reasonable default tolerance for intersection based on the sizes
         // of the surfaces.
         let p1 = ignored(surface.evaluate_point(k, uv_domain.min()))?.unwrap_or(Vec3::ZERO);
-        let p_mid = ignored(surface.evaluate_point(k, uv_domain.evaluate(0.5, 0.5)))?.unwrap_or(Vec3::ZERO);
+        let p_mid =
+            ignored(surface.evaluate_point(k, uv_domain.evaluate(0.5, 0.5)))?.unwrap_or(Vec3::ZERO);
         let p2 = ignored(surface.evaluate_point(k, uv_domain.max()))?.unwrap_or(Vec3::ZERO);
         let size = p1.distance(p_mid) + p_mid.distance(p2);
         let approx_tol_3d = size / 1000.0; // accuracy is 1/1000th size of surface
@@ -370,7 +375,9 @@ impl<'s> SurfaceTracer<'s> {
     ///
     /// `InvalidInput` for an id this tracer did not make.
     pub fn point(&self, id: TracePointId) -> Result<&TracePoint> {
-        self.points.get(id.0).ok_or(SolidError::invalid_input(OP_POINT, "unknown trace point"))
+        self.points
+            .get(id.0)
+            .ok_or(SolidError::invalid_input(OP_POINT, "unknown trace point"))
     }
 
     /// The trace point `id`, mutable.
@@ -379,7 +386,9 @@ impl<'s> SurfaceTracer<'s> {
     ///
     /// `InvalidInput` for an id this tracer did not make.
     pub fn point_mut(&mut self, id: TracePointId) -> Result<&mut TracePoint> {
-        self.points.get_mut(id.0).ok_or(SolidError::invalid_input(OP_POINT, "unknown trace point"))
+        self.points
+            .get_mut(id.0)
+            .ok_or(SolidError::invalid_input(OP_POINT, "unknown trace point"))
     }
 
     /// The number of trace points made.
@@ -443,7 +452,9 @@ impl<'s> SurfaceTracer<'s> {
                     if tsp.point_type == TracePointType::Singularity {
                         // points are the same when tangents are the same
                         let cross = start.curve_3d[1].cross(tsp.curve_3d[1]);
-                        if cross.length_squared() < EFF_ZERO_SQ && start.curve_3d[1].dot(tsp.curve_3d[1]) > 0.0 {
+                        if cross.length_squared() < EFF_ZERO_SQ
+                            && start.curve_3d[1].dot(tsp.curve_3d[1]) > 0.0
+                        {
                             found_match = true; // Yes the tangents match
                             break;
                         }
@@ -479,9 +490,13 @@ impl<'s> SurfaceTracer<'s> {
 
         let mut curr_param = 0.0;
         for i in (1..=pnts.len()).rev() {
-            let id = *pnts.get(i - 1).ok_or(SolidError::invalid_input(OP_REVERSE, "index"))?;
+            let id = *pnts
+                .get(i - 1)
+                .ok_or(SolidError::invalid_input(OP_REVERSE, "index"))?;
             let prev_param = if i > 1 {
-                let prev = *pnts.get(i - 2).ok_or(SolidError::invalid_input(OP_REVERSE, "index"))?;
+                let prev = *pnts
+                    .get(i - 2)
+                    .ok_or(SolidError::invalid_input(OP_REVERSE, "index"))?;
                 Some(self.point(prev)?.curve_parameter)
             } else {
                 None
@@ -587,7 +602,13 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// `SM_ERR` in the base (a pure virtual upstream).
-    fn local_point_solve(&self, k: &Kernel, curr: &TracePoint, guess: Point2, next: &mut TracePoint) -> Result<Option<Point2>> {
+    fn local_point_solve(
+        &self,
+        k: &Kernel,
+        curr: &TracePoint,
+        guess: Point2,
+        next: &mut TracePoint,
+    ) -> Result<Option<Point2>> {
         let _ = (k, curr, guess, next);
         Err(SolidError::sm_err(OP_HOOK))
     }
@@ -649,7 +670,13 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// As [`compute_next_point_base`].
-    fn compute_next_point(&mut self, k: &Kernel, curr: TracePointId, step_size: f64, next: &mut TracePoint) -> Result<NextPoint> {
+    fn compute_next_point(
+        &mut self,
+        k: &Kernel,
+        curr: TracePointId,
+        step_size: f64,
+        next: &mut TracePoint,
+    ) -> Result<NextPoint> {
         compute_next_point_base(self, k, curr, step_size, next)
     }
 
@@ -658,7 +685,13 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// As [`compute_span_deviation_base`].
-    fn compute_span_deviation(&mut self, k: &Kernel, curr: &TracePoint, next: &TracePoint, step_size: f64) -> Result<(Option<f64>, bool)> {
+    fn compute_span_deviation(
+        &mut self,
+        k: &Kernel,
+        curr: &TracePoint,
+        next: &TracePoint,
+        step_size: f64,
+    ) -> Result<(Option<f64>, bool)> {
         compute_span_deviation_base(self, k, curr, next, step_size)
     }
 
@@ -703,7 +736,12 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// As [`find_boundary_start_points_base`].
-    fn find_boundary_start_points<O: SolutionObject>(&mut self, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()> {
+    fn find_boundary_start_points<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        cache: &mut SurfaceCache<O>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         find_boundary_start_points_base(self, k, cache, out)
     }
 
@@ -712,7 +750,12 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// As [`find_interior_curves_base`].
-    fn find_interior_curves<O: SolutionObject>(&mut self, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()> {
+    fn find_interior_curves<O: SolutionObject>(
+        &mut self,
+        k: &Kernel,
+        cache: &mut SurfaceCache<O>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
         find_interior_curves_base(self, k, cache, out)
     }
 
@@ -754,7 +797,11 @@ pub trait SurfaceTrace<'s> {
     /// # Errors
     ///
     /// Those of the global solver.
-    fn local_solve<O: SolutionObject>(&mut self, solver: &mut GlobalSolver<'_, O>, branch: &Branch) -> Result<bool> {
+    fn local_solve<O: SolutionObject>(
+        &mut self,
+        solver: &mut GlobalSolver<'_, O>,
+        branch: &Branch,
+    ) -> Result<bool> {
         solver.local_solve(branch)
     }
 }
@@ -776,7 +823,12 @@ impl<'s> SurfaceTrace<'s> for SurfaceTracer<'s> {
 /// # Errors
 ///
 /// [`SolidError::Unported`] from the curve queries.
-pub fn is_point_on_curve_base(t: &SurfaceTracer<'_>, k: &Kernel, point: Point3, curves: &[Curve]) -> Result<bool> {
+pub fn is_point_on_curve_base(
+    t: &SurfaceTracer<'_>,
+    k: &Kernel,
+    point: Point3,
+    curves: &[Curve],
+) -> Result<bool> {
     let mut point_is_on_curve = false;
 
     // for every previously trace curve
@@ -797,8 +849,15 @@ pub fn is_point_on_curve_base(t: &SurfaceTracer<'_>, k: &Kernel, point: Point3, 
             }
         } else {
             // current curve is not degenerate - check Dist3d with max of m_dThisApproxTol3d*10.0
-            let Some(dropped) =
-                ignored(curve.drop_point(k, &curve.natural_interval(), point, None, t.approx_tol_3d * 10.0, None, SolverOperation::Intersect))?
+            let Some(dropped) = ignored(curve.drop_point(
+                k,
+                &curve.natural_interval(),
+                point,
+                None,
+                t.approx_tol_3d * 10.0,
+                None,
+                SolverOperation::Intersect,
+            ))?
             else {
                 continue;
             };
@@ -838,7 +897,9 @@ pub fn compute_next_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(
     let mut step_size = step_size;
 
     // If we hit a singularity last time then we need to stop
-    if curr_pnt.point_type == TracePointType::Singularity && t.tracer().curve_points.first() != Some(&curr) {
+    if curr_pnt.point_type == TracePointType::Singularity
+        && t.tracer().curve_points.first() != Some(&curr)
+    {
         out.clipped = true;
         out.boundary_hit = true;
         out.found_good_point = false;
@@ -900,7 +961,11 @@ pub fn compute_next_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(
         return Ok(out);
     }
     // Also make sure that the point is going in the same direction.
-    let line_param = line_closest_point(Vec3::from(curr_pnt.curve_uv[0]), Vec3::from(curr_pnt.curve_uv[1]), Vec3::from(next.curve_uv[0]));
+    let line_param = line_closest_point(
+        Vec3::from(curr_pnt.curve_uv[0]),
+        Vec3::from(curr_pnt.curve_uv[1]),
+        Vec3::from(next.curve_uv[0]),
+    );
     if line_param < 0.0 {
         out.found_good_point = false;
         return Ok(out);
@@ -939,8 +1004,20 @@ pub fn compute_span_deviation_base<'s, T: SurfaceTrace<'s> + ?Sized>(
 ) -> Result<(Option<f64>, bool)> {
     // Create two Hermite curves (parameter space and 3d) and test some points
     // on the curves as projected into 3d by their corresponding surfaces.
-    let hermite_uv = HermiteCurve::from_2d(curr.curve_uv[0], curr.curve_uv[1] * step_size, next.curve_uv[0], next.curve_uv[1] * step_size, 3);
-    let hermite_3d = HermiteCurve::new(curr.curve_3d[0], curr.curve_3d[1] * step_size, next.curve_3d[0], next.curve_3d[1] * step_size, 3);
+    let hermite_uv = HermiteCurve::from_2d(
+        curr.curve_uv[0],
+        curr.curve_uv[1] * step_size,
+        next.curve_uv[0],
+        next.curve_uv[1] * step_size,
+        3,
+    );
+    let hermite_3d = HermiteCurve::new(
+        curr.curve_3d[0],
+        curr.curve_3d[1] * step_size,
+        next.curve_3d[0],
+        next.curve_3d[1] * step_size,
+        3,
+    );
 
     let mut max_dist = 0.0;
     let approx_tol = t.tracer().approx_tol_3d;
@@ -980,7 +1057,11 @@ pub fn compute_span_deviation_base<'s, T: SurfaceTrace<'s> + ?Sized>(
 ///
 /// `InvalidInput` for unknown ids; those of the Hermite box and point solve and of
 /// [`SurfaceTrace::compute_point_values`].
-pub fn test_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, next: &mut TracePoint) -> Result<bool> {
+pub fn test_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(
+    t: &mut T,
+    k: &Kernel,
+    next: &mut TracePoint,
+) -> Result<bool> {
     // If point is at a tangent point then quit right here.
     if next.point_type == TracePointType::TangentPoint {
         return Ok(true);
@@ -1006,7 +1087,13 @@ pub fn test_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, 
 
                 // make the hermite curve for the last trace segment
                 let delta_t = next.curve_parameter - p1.curve_parameter;
-                let herm = HermiteCurve::new(p1.curve_3d[0], p1.curve_3d[1] * delta_t, next.curve_3d[0], next.curve_3d[1] * delta_t, 3);
+                let herm = HermiteCurve::new(
+                    p1.curve_3d[0],
+                    p1.curve_3d[1] * delta_t,
+                    next.curve_3d[0],
+                    next.curve_3d[1] * delta_t,
+                    3,
+                );
 
                 // get hermite curve's BBox
                 let mut box_3d = Extent3d::new();
@@ -1047,7 +1134,10 @@ pub fn test_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, 
     }
 
     // is NextPnt.UVPnt on m_vUVDomain boundary (tol = SM_EFF_ZERO)
-    let (on_boundary, _) = t.tracer().uv_domain.is_point_on_boundary(next.curve_uv[0], EFF_ZERO);
+    let (on_boundary, _) = t
+        .tracer()
+        .uv_domain
+        .is_point_on_boundary(next.curve_uv[0], EFF_ZERO);
 
     // exit case - TracePnt is in the middle of the surface - not the end of this trace
     if !on_boundary {
@@ -1080,7 +1170,12 @@ pub fn test_point_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, 
 ///
 /// `InvalidInput` for an unknown `start` or a trace that ends with no curve
 /// point; those of the hooks.
-pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, start: TracePointId, curves: &[Curve]) -> Result<()> {
+pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(
+    t: &mut T,
+    k: &Kernel,
+    start: TracePointId,
+    curves: &[Curve],
+) -> Result<()> {
     // init output
     t.tracer_mut().curve_is_closed = false;
 
@@ -1123,7 +1218,11 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
 
         // Check to see if first step is out of bounds -- If it is try reversing the direction.
         let delta = sp.curve_uv[0] + EFF_ZERO_SQRT * sp.curve_uv[1];
-        if !t.tracer().uv_domain.contains_point(delta, EFF_ZERO_SQRT / 100_000.0) {
+        if !t
+            .tracer()
+            .uv_domain
+            .contains_point(delta, EFF_ZERO_SQRT / 100_000.0)
+        {
             t.tracer_mut().curve_trace_direction = -1.0; // Reverse curve tracing direction
             t.reverse_curve_direction()?;
         }
@@ -1143,7 +1242,11 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
         point_count += 1;
 
         // From the last SmTracePnt in m_vCurvePoints
-        let tsp = *t.tracer().curve_points.last().ok_or(SolidError::invalid_input(OP_TRACE, "empty curve"))?;
+        let tsp = *t
+            .tracer()
+            .curve_points
+            .last()
+            .ok_or(SolidError::invalid_input(OP_TRACE, "empty curve"))?;
 
         // compute the next UVstep size
         step_size = t.compute_step_size(tsp, step_size)?;
@@ -1181,7 +1284,10 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
                 Err(e) if e.is_unported_or_cancelled() => return Err(e),
                 Err(_) => {
                     // the outputs initialised before the failure stay set
-                    np = NextPoint { found_good_point: false, ..np };
+                    np = NextPoint {
+                        found_good_point: false,
+                        ..np
+                    };
                 }
             }
         }
@@ -1193,7 +1299,11 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
 
         // If we didn't go through loop to decrease step size then we should try
         // to increase the step size.
-        if !np.clipped && !increased_step_size && np.deviation < approx_tol / 8.0 && np.angle_rad < ang_tol / 2.0 {
+        if !np.clipped
+            && !increased_step_size
+            && np.deviation < approx_tol / 8.0
+            && np.angle_rad < ang_tol / 2.0
+        {
             // locals
             let mut last_curve_param = next_pnt.curve_parameter;
             let mut last = TracePoint::new();
@@ -1282,7 +1392,11 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
 
     // when last TracePnt on TraceCurve is on a singularity - Add TracePnt to
     // m_vStartPoints array so the Curve on the other side can also be traced.
-    let last = *t.tracer().curve_points.last().ok_or(SolidError::invalid_input(OP_TRACE, "empty curve"))?;
+    let last = *t
+        .tracer()
+        .curve_points
+        .last()
+        .ok_or(SolidError::invalid_input(OP_TRACE, "empty curve"))?;
     let last_pnt = *t.tracer().point(last)?;
     if last_pnt.point_type == TracePointType::Singularity && count > 1 {
         let id2 = t.tracer_mut().new_point(last_pnt);
@@ -1294,7 +1408,12 @@ pub fn trace_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel,
 /// `sm_FlushCrv`: a cubic of `dim` through the Bezier control points `cntrl_poly`
 /// with the unique knots `knots` (full multiplicity), appended to `curves`;
 /// nothing for fewer than two knots.
-fn flush_crv(dim: u64, cntrl_poly: &[Point3], knots: &[f64], curves: &mut Vec<Curve>) -> Result<()> {
+fn flush_crv(
+    dim: u64,
+    cntrl_poly: &[Point3],
+    knots: &[f64],
+    curves: &mut Vec<Curve>,
+) -> Result<()> {
     // no work - not enough points
     if knots.len() < 2 {
         return Ok(());
@@ -1345,10 +1464,18 @@ fn evaluate_normal(k: &Kernel, surface: &Surface, uv: Point2) -> Result<Vec3> {
 ///
 /// `InvalidInput` for unknown ids; those of the curve constructions;
 /// [`SolidError::Unported`] from the surface evaluations of `opt_curve`'s spans.
-pub fn flush_curve(k: &Kernel, t: &mut SurfaceTracer<'_>, out: &mut TraceOutput, opt_curve: Option<&Curve>) -> Result<()> {
+pub fn flush_curve(
+    k: &Kernel,
+    t: &mut SurfaceTracer<'_>,
+    out: &mut TraceOutput,
+    opt_curve: Option<&Curve>,
+) -> Result<()> {
     // Grab the m_vCurvePoints list into an array and clear out the list.
     let ids = core::mem::take(&mut t.curve_points);
-    let pnts: Vec<TracePoint> = ids.iter().map(|&id| t.point(id).copied()).collect::<Result<_>>()?;
+    let pnts: Vec<TracePoint> = ids
+        .iter()
+        .map(|&id| t.point(id).copied())
+        .collect::<Result<_>>()?;
 
     // For single tangent point - create a degenerate curve.
     let num_pts = pnts.len();
@@ -1516,7 +1643,9 @@ fn surface_drop_curve(
     interval: &Extent1d,
     approx_tol: f64,
 ) -> Result<(f64, f64, Vec<Curve>)> {
-    let r = surface.drop_curve::<crate::surface::surface::p4::NoObject>(k, uv_domain, curve, interval, approx_tol, true, None, false)?;
+    let r = surface.drop_curve::<crate::surface::surface::p4::NoObject>(
+        k, uv_domain, curve, interval, approx_tol, true, None, false,
+    )?;
     Ok((r.max_drop_to_surf, r.max_approx_dev, r.uv_curves))
 }
 
@@ -1532,7 +1661,12 @@ fn surface_drop_curve(
 ///
 /// Those of the iso curves, the hooks, the drop (`SM_ERR` when it gives no UV
 /// curve) and the curve evaluations; `InvalidInput` for a missing iso curve.
-pub fn find_boundary_start_points_base<'s, T, O>(t: &mut T, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()>
+pub fn find_boundary_start_points_base<'s, T, O>(
+    t: &mut T,
+    k: &Kernel,
+    cache: &mut SurfaceCache<O>,
+    out: &mut TraceOutput,
+) -> Result<()>
 where
     T: SurfaceTrace<'s> + ?Sized,
     O: SolutionObject,
@@ -1549,9 +1683,19 @@ where
 
         // for U and V directions
         for coord in 0..=1_usize {
-            let surf_param = if coord == 0 { SurfParamType::U } else { SurfParamType::V };
-            let new_bsc = iso.curves.get(side * 2 + coord).ok_or(SolidError::invalid_input(OP_BOUNDARY, "iso curve index"))?;
-            let bsc_ivl = Extent1d::from_min_max(domain.min().component(1 - coord)?, domain.max().component(1 - coord)?);
+            let surf_param = if coord == 0 {
+                SurfParamType::U
+            } else {
+                SurfParamType::V
+            };
+            let new_bsc = iso
+                .curves
+                .get(side * 2 + coord)
+                .ok_or(SolidError::invalid_input(OP_BOUNDARY, "iso curve index"))?;
+            let bsc_ivl = Extent1d::from_min_max(
+                domain.min().component(1 - coord)?,
+                domain.max().component(1 - coord)?,
+            );
 
             // skip degen IsoCurves (IsDegenerate's defaults; a failure is not degenerate)
             if ignored(new_bsc.is_degenerate(k, EFF_ZERO, None))? == Some(true) {
@@ -1580,7 +1724,14 @@ where
                 out.curves_3d.push(result.clone());
 
                 // we know this is a boundary iso-curve:
-                let (dist_to_surf, deviation, mut uv_curves) = surface_drop_curve(k, t.tracer().surface, &domain, &result, &result_ivl, approx_tol)?;
+                let (dist_to_surf, deviation, mut uv_curves) = surface_drop_curve(
+                    k,
+                    t.tracer().surface,
+                    &domain,
+                    &result,
+                    &result_ivl,
+                    approx_tol,
+                )?;
 
                 // When Curve dropped along a seam - save the current target side solution
                 if uv_curves.len() == 2 {
@@ -1600,12 +1751,14 @@ where
             // is a silhouette: picture a torus edge-on.  [B100]
 
             // Find curve start points along the curve.
-            let solutions = t.find_solutions_on_boundary_curve(k, new_bsc, &bsc_ivl, side, surf_param)?;
+            let solutions =
+                t.find_solutions_on_boundary_curve(k, new_bsc, &bsc_ivl, side, surf_param)?;
 
             // for every solution
             for sol in solutions.as_slice() {
                 let mut uv = Vec2::ZERO;
-                *uv.component_mut(coord)? = domain.evaluate(norm_param, norm_param).component(coord)?;
+                *uv.component_mut(coord)? =
+                    domain.evaluate(norm_param, norm_param).component(coord)?;
                 *uv.component_mut(1 - coord)? = sol.start.param(0)?;
 
                 // when solution lies on solution curve - save it
@@ -1615,7 +1768,8 @@ where
 
                 // for range solutions
                 if sol.solution_type == SolutionType::RangeOfValues {
-                    *uv.component_mut(coord)? = domain.evaluate(norm_param, norm_param).component(coord)?;
+                    *uv.component_mut(coord)? =
+                        domain.evaluate(norm_param, norm_param).component(coord)?;
                     *uv.component_mut(1 - coord)? = sol.end.param(0)?;
 
                     // when solution lies on solution curve - save it
@@ -1645,7 +1799,12 @@ fn add_boundary_start_point(t: &mut SurfaceTracer<'_>, uv: Point2) -> Result<()>
 /// # Errors
 ///
 /// Those of [`SurfaceTrace::does_point_lie_on_curve`].
-pub fn test_iso_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(t: &mut T, k: &Kernel, param: SurfParamType, value: f64) -> Result<bool> {
+pub fn test_iso_curve_base<'s, T: SurfaceTrace<'s> + ?Sized>(
+    t: &mut T,
+    k: &Kernel,
+    param: SurfParamType,
+    value: f64,
+) -> Result<bool> {
     // get IsoParamCurve min and max UVPnts
     let domain = t.tracer().uv_domain;
     let mut uv1 = domain.min();
@@ -1700,7 +1859,8 @@ where
     }
 
     fn branch_may_contain_answers(&mut self, branch: &Branch) -> Result<bool> {
-        self.tracer.branch_may_contain_answers(&self.solver, self.cache, branch)
+        self.tracer
+            .branch_may_contain_answers(&self.solver, self.cache, branch)
     }
 
     fn local_solve(&mut self, branch: &Branch) -> Result<bool> {
@@ -1719,7 +1879,12 @@ where
 /// Those of building the tree (`SmSurfaceCache::GetTree`, [`SurfaceCache::get_tree`]),
 /// of the global solve, the curve caches and the curve queries. Failures of a single start
 /// point skip it, as upstream.
-pub fn find_interior_curves_base<'s, T, O>(t: &mut T, k: &Kernel, cache: &mut SurfaceCache<O>, out: &mut TraceOutput) -> Result<()>
+pub fn find_interior_curves_base<'s, T, O>(
+    t: &mut T,
+    k: &Kernel,
+    cache: &mut SurfaceCache<O>,
+    out: &mut TraceOutput,
+) -> Result<()>
 where
     T: SurfaceTrace<'s> + ?Sized,
     O: SolutionObject,
@@ -1727,8 +1892,10 @@ where
     // the constructor's m_pTree = pCache->GetTree() (built if needed)
     cache.get_tree(k)?;
     let cache: &SurfaceCache<O> = cache;
-    let tree: &Tree<O> =
-        cache.tree().ok_or(SolidError::invalid_input("intersect::surface_tracer::find_interior_curves", "surface cache without tree"))?;
+    let tree: &Tree<O> = cache.tree().ok_or(SolidError::invalid_input(
+        "intersect::surface_tracer::find_interior_curves",
+        "surface cache without tree",
+    ))?;
 
     // Find pairs of tree nodes containing possible solutions from which StartPoints can be found
     let mut solutions = SolutionArray::new();
@@ -1739,7 +1906,11 @@ where
         solver.set_best_answer_so_far_sq(0.0);
         solver.set_at_distance(0.0);
         solver.set_3d_tolerance(0.0);
-        let mut gs = InteriorSolver { solver, cache, tracer: t };
+        let mut gs = InteriorSolver {
+            solver,
+            cache,
+            tracer: t,
+        };
         gs.solve_it(
             &SolveRequest {
                 operation: SolverOperation::Find,
@@ -1761,12 +1932,18 @@ where
 
         // Surface TreeNode locals for this solution
         let Some(node_id) = sol.nodes[0] else {
-            return Err(SolidError::invalid_input("intersect::surface_tracer::find_interior_curves", "solution without node"));
+            return Err(SolidError::invalid_input(
+                "intersect::surface_tracer::find_interior_curves",
+                "solution without node",
+            ));
         };
         let node = tree.node(node_id)?;
 
         // skip unexpected cases in which TreeNode has no BezPatch
-        if !matches!(node.data, NodeData::Surface(SurfaceAux { slot: Some(_), .. })) {
+        if !matches!(
+            node.data,
+            NodeData::Surface(SurfaceAux { slot: Some(_), .. })
+        ) {
             continue;
         }
         let uv_domain1 = *cache.patch(node_id)?.aux.uv_domain();
@@ -1811,7 +1988,8 @@ where
         let mut pnt1 = TracePoint::new();
         let mut pnt2 = TracePoint::new();
         pnt1.curve_3d[1] = Vec3::ZERO;
-        let Some(Some(found_uv)) = ignored(t.local_point_solve(k, &pnt1, middle, &mut pnt2))? else {
+        let Some(Some(found_uv)) = ignored(t.local_point_solve(k, &pnt1, middle, &mut pnt2))?
+        else {
             continue; // No point found continue to next node
         };
 
@@ -1858,7 +2036,11 @@ where
             }
 
             t.tracer_mut().curve_trace_direction = -1.0;
-            let back_start = *t.tracer().curve_points.last().ok_or(SolidError::null_pointer(OP_REVERSE))?;
+            let back_start = *t
+                .tracer()
+                .curve_points
+                .last()
+                .ok_or(SolidError::null_pointer(OP_REVERSE))?;
             ignore_status(t.trace_curve(k, back_start, &out.curves_3d))?;
             ignore_status(t.reverse_curve_direction())?;
             t.tracer_mut().curve_trace_direction = 1.0;
@@ -1903,7 +2085,8 @@ where
     // Check to make sure internal surface continuities are better then C0
     // (upstream only signals SM_ERR_INVALID_INPUT)
     let domain = t.tracer().uv_domain;
-    let _below_g1 = cache.surface_continuity_with_kernel(k, &domain)? as i32 <= ContinuityType::C0 as i32;
+    let _below_g1 =
+        cache.surface_continuity_with_kernel(k, &domain)? as i32 <= ContinuityType::C0 as i32;
 
     // Turn off point testing and turn on boundary curve processing.
     let saved_point_test = cache.point_test_enabled;
@@ -1917,7 +2100,11 @@ where
 }
 
 /// The part of [`do_trace_base`] run with the cache flags changed.
-fn do_trace_body<'s, T, O>(t: &mut T, k: &Kernel, cache: &mut SurfaceCache<O>) -> Result<TraceOutput>
+fn do_trace_body<'s, T, O>(
+    t: &mut T,
+    k: &Kernel,
+    cache: &mut SurfaceCache<O>,
+) -> Result<TraceOutput>
 where
     T: SurfaceTrace<'s> + ?Sized,
     O: SolutionObject,
@@ -1963,7 +2150,10 @@ where
 ///
 /// Those of the cache builds (the continuities of the tree build:
 /// `SmSurface::CalculateContinuities`); [`SolidError::Unported`] from the tree build.
-pub fn tracer_surface_cache<O: Copy + PartialEq>(k: &Kernel, t: &SurfaceTracer<'_>) -> Result<SurfaceCache<O>> {
+pub fn tracer_surface_cache<O: Copy + PartialEq>(
+    k: &Kernel,
+    t: &SurfaceTracer<'_>,
+) -> Result<SurfaceCache<O>> {
     let mut cache = surface_cache(k, t.surface, None)?;
     match cache.get_tree(k) {
         Err(e) if e.is_unported_or_cancelled() => Err(e),
@@ -2043,7 +2233,11 @@ mod tests {
             t.add_point_to_curve(id);
         }
         t.reverse_curve_direction().unwrap();
-        let params: Vec<f64> = t.curve_points.iter().map(|&id| t.point(id).unwrap().curve_parameter).collect();
+        let params: Vec<f64> = t
+            .curve_points
+            .iter()
+            .map(|&id| t.point(id).unwrap().curve_parameter)
+            .collect();
         assert_eq!(params, vec![0.0, 2.0, 3.0]);
         let first = t.point(t.curve_points[0]).unwrap();
         assert_eq!(first.user_long, 2);
@@ -2097,7 +2291,9 @@ mod tests {
         let k = Kernel::default();
         let mut t = SurfaceTracer::new(&k, &s, &d).unwrap();
         let mut p = TracePoint::new();
-        assert!(t.compute_point_values(&k, Vec2::ZERO, &mut p, None, None).is_err());
+        assert!(t
+            .compute_point_values(&k, Vec2::ZERO, &mut p, None, None)
+            .is_err());
         let mut uv = Vec2::ZERO;
         assert!(!t.does_point_lie_on_curve(&k, &mut uv, true).unwrap());
         assert!(!t.test_iso_curve(&k, SurfParamType::U, 0.0).unwrap());

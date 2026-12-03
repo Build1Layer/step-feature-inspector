@@ -71,7 +71,10 @@ impl Exact {
 
     /// Exact product of two expansions.
     pub(crate) fn mul(&self, other: &Self) -> Self {
-        other.0.iter().fold(Self::of(0.0), |e, &x| e.add(&self.scale(x)))
+        other
+            .0
+            .iter()
+            .fold(Self::of(0.0), |e, &x| e.add(&self.scale(x)))
     }
 
     /// Exact square, without a rounded intermediate product.
@@ -81,19 +84,33 @@ impl Exact {
 
     /// Exact sign, from the largest nonzero component.
     pub(crate) fn sign(&self) -> Ordering {
-        self.0.last().copied().unwrap_or(0.0).partial_cmp(&0.0).unwrap()
+        self.0
+            .last()
+            .copied()
+            .unwrap_or(0.0)
+            .partial_cmp(&0.0)
+            .unwrap()
     }
 }
 
 /// Exact squared distance; every coordinate difference uses `TwoSum`.
 pub(crate) fn distance2(a: Point3, b: Point3) -> Exact {
-    [a.x, a.y, a.z].into_iter().zip([b.x, b.y, b.z]).fold(Exact::of(0.0), |s, (x, y)| s.add(&Exact::of(x).sub(&Exact::of(y)).square()))
+    [a.x, a.y, a.z]
+        .into_iter()
+        .zip([b.x, b.y, b.z])
+        .fold(Exact::of(0.0), |s, (x, y)| {
+            s.add(&Exact::of(x).sub(&Exact::of(y)).square())
+        })
 }
 
 /// Assert `lhs <= rhs` exactly, with the signed expansion in failure diagnostics.
 pub(crate) fn le(lhs: &Exact, rhs: &Exact) {
     let slack = rhs.sub(lhs);
-    assert_ne!(slack.sign(), Ordering::Less, "negative exact slack: {slack:?}");
+    assert_ne!(
+        slack.sign(),
+        Ordering::Less,
+        "negative exact slack: {slack:?}"
+    );
 }
 
 /// Fixed `SplitMix64` stream; the seed spells "rounding", to identify this corpus.
@@ -125,11 +142,19 @@ impl Samples {
                 1 | 2 => 2.0_f64.powi(29),
                 _ => 2.0_f64.powi(-20),
             };
-            let a = Point3::new(rng.mantissa() * scale, -rng.mantissa() * scale, rng.mantissa() * scale);
+            let a = Point3::new(
+                rng.mantissa() * scale,
+                -rng.mantissa() * scale,
+                rng.mantissa() * scale,
+            );
             let z = match i % 4 {
                 1 => Point3::new(a.x.next_up(), a.y.next_down(), a.z.next_up()),
                 2 => a + Point3::new(rng.mantissa(), rng.mantissa(), -rng.mantissa()),
-                _ => Point3::new(-rng.mantissa() * scale, rng.mantissa() * scale, rng.mantissa() * scale),
+                _ => Point3::new(
+                    -rng.mantissa() * scale,
+                    rng.mantissa() * scale,
+                    rng.mantissa() * scale,
+                ),
             };
             (a, z)
         })
@@ -146,7 +171,10 @@ mod tests {
         let a = 2.0_f64.powi(53);
         let (s, e) = two_sum(a, 1.0);
         assert_eq!((s, e), (a, 1.0));
-        assert_eq!(Exact::of(s).add(&Exact::of(e)).sub(&Exact::of(a)).0, vec![1.0]);
+        assert_eq!(
+            Exact::of(s).add(&Exact::of(e)).sub(&Exact::of(a)).0,
+            vec![1.0]
+        );
         assert_eq!(Exact::of(a).sub(&Exact::of(a)).sign(), Ordering::Equal);
     }
 
@@ -156,7 +184,9 @@ mod tests {
         let d = 2.0_f64.powi(-27);
         let (p, e) = two_product(1.0 + d, 1.0 - d);
         assert_eq!((p, e), (1.0, -2.0_f64.powi(-54)));
-        let difference = Exact::of(1.0 + d).mul(&Exact::of(1.0 - d)).sub(&Exact::of(1.0));
+        let difference = Exact::of(1.0 + d)
+            .mul(&Exact::of(1.0 - d))
+            .sub(&Exact::of(1.0));
         assert_eq!(difference.0, vec![-2.0_f64.powi(-54)]);
     }
 

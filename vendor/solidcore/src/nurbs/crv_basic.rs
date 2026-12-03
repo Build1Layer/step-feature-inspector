@@ -109,8 +109,8 @@ use crate::nurbs::basis_basic::PTOL;
 use crate::nurbs::crv_tool::p2::make_compatible;
 use crate::nurbs::funcs_basic::CurveFunction;
 use crate::nurbs::geom::{
-    dist_cpt_cpt_homo, dist_perp_pt_line_seg, dist_pt_pt, dist_signed_pt_plane, normalize, plane_pt_normal_to_implicit, pt_along_vector,
-    vectors_angle, Interval,
+    dist_cpt_cpt_homo, dist_perp_pt_line_seg, dist_pt_pt, dist_signed_pt_plane, normalize,
+    plane_pt_normal_to_implicit, pt_along_vector, vectors_angle, Interval,
 };
 use crate::nurbs::knots::{KnotVector, MAX_DEGREE};
 use crate::nurbs::math::{CPoint, MODEL_TOL, NOW, NOZ};
@@ -155,9 +155,21 @@ impl Curve {
     /// `InvalidInput` for an empty control point or knot array. Nothing
     /// else is checked.
     pub fn new(pw: Vec<CPoint>, p: usize, u: Vec<f64>) -> Result<Self> {
-        let n = pw.len().checked_sub(1).ok_or_else(|| invalid("nurbs::crv_basic::Curve::new", "empty control polygon"))?;
-        let m = u.len().checked_sub(1).ok_or_else(|| invalid("nurbs::crv_basic::Curve::new", "empty knot vector"))?;
-        Ok(Self { pw: Arc::new(pw), n, p, u: Arc::new(u), m })
+        let n = pw
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid("nurbs::crv_basic::Curve::new", "empty control polygon"))?;
+        let m = u
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| invalid("nurbs::crv_basic::Curve::new", "empty knot vector"))?;
+        Ok(Self {
+            pw: Arc::new(pw),
+            n,
+            p,
+            u: Arc::new(u),
+            m,
+        })
     }
 
     /// Curve over the first `n + 1` control points of `pw` and the first `m + 1`
@@ -167,11 +179,26 @@ impl Curve {
     /// # Errors
     ///
     /// `InvalidInput` when the storage does not hold the indices.
-    pub fn with_indices(pw: Vec<CPoint>, n: usize, p: usize, u: Vec<f64>, m: usize) -> Result<Self> {
+    pub fn with_indices(
+        pw: Vec<CPoint>,
+        n: usize,
+        p: usize,
+        u: Vec<f64>,
+        m: usize,
+    ) -> Result<Self> {
         if pw.len() <= n || u.len() <= m {
-            return Err(invalid("nurbs::crv_basic::Curve::with_indices", "storage smaller than (n, m)"));
+            return Err(invalid(
+                "nurbs::crv_basic::Curve::with_indices",
+                "storage smaller than (n, m)",
+            ));
         }
-        Ok(Self { pw: Arc::new(pw), n, p, u: Arc::new(u), m })
+        Ok(Self {
+            pw: Arc::new(pw),
+            n,
+            p,
+            u: Arc::new(u),
+            m,
+        })
     }
 
     /// A zero-filled curve with indices `(n, m)` and degree `p`.
@@ -220,7 +247,9 @@ impl Curve {
 
     /// Mutable control points in use, `Pw[0..=n]`.
     pub fn cpts_mut(&mut self) -> &mut [CPoint] {
-        Arc::make_mut(&mut self.pw).get_mut(..=self.n).unwrap_or(&mut [])
+        Arc::make_mut(&mut self.pw)
+            .get_mut(..=self.n)
+            .unwrap_or(&mut [])
     }
 
     /// The knots in use, `U[0..=m]` (`N_CrvGetKnots`).
@@ -231,7 +260,9 @@ impl Curve {
 
     /// Mutable knots in use, `U[0..=m]`.
     pub fn knots_mut(&mut self) -> &mut [f64] {
-        Arc::make_mut(&mut self.u).get_mut(..=self.m).unwrap_or(&mut [])
+        Arc::make_mut(&mut self.u)
+            .get_mut(..=self.m)
+            .unwrap_or(&mut [])
     }
 
     /// Sizes of the control point and knot storage (highest storable indices plus
@@ -260,7 +291,10 @@ impl Curve {
     /// hold the current indices.
     pub fn set_cpts_and_knots(&mut self, pw: Vec<CPoint>, u: Vec<f64>) -> Result<()> {
         if pw.len() <= self.n || u.len() <= self.m {
-            return Err(invalid("nurbs::crv_basic::Curve::set_cpts_and_knots", "storage smaller than the indices"));
+            return Err(invalid(
+                "nurbs::crv_basic::Curve::set_cpts_and_knots",
+                "storage smaller than the indices",
+            ));
         }
         self.pw = Arc::new(pw);
         self.u = Arc::new(u);
@@ -271,7 +305,10 @@ impl Curve {
     #[must_use]
     pub fn param_bounds(&self) -> (f64, f64) {
         let u = self.knots();
-        (u.first().copied().unwrap_or(f64::NAN), u.last().copied().unwrap_or(f64::NAN))
+        (
+            u.first().copied().unwrap_or(f64::NAN),
+            u.last().copied().unwrap_or(f64::NAN),
+        )
     }
 
     /// Sets the indices and the degree (`N_CrvSetSizeIndices`).
@@ -282,7 +319,10 @@ impl Curve {
     /// the new indices (upstream would index past its arrays later).
     pub fn set_size_indices(&mut self, n: usize, p: usize, m: usize) -> Result<()> {
         if self.pw.len() <= n || self.u.len() <= m {
-            return Err(invalid("nurbs::crv_basic::Curve::set_size_indices", "storage smaller than the indices"));
+            return Err(invalid(
+                "nurbs::crv_basic::Curve::set_size_indices",
+                "storage smaller than the indices",
+            ));
         }
         self.n = n;
         self.p = p;
@@ -342,7 +382,11 @@ impl Curve {
         }
         let first = self.first();
         let (dim, rat) = (first.z != NOZ, first.w != NOW);
-        if self.cpts().iter().any(|pw| (pw.z != NOZ) != dim || (pw.w != NOW) != rat) {
+        if self
+            .cpts()
+            .iter()
+            .any(|pw| (pw.z != NOZ) != dim || (pw.w != NOW) != rat)
+        {
             return Err(nlib(OP, NlibCode::Curve));
         }
         Ok(())
@@ -359,7 +403,10 @@ impl Curve {
             for pw in self.cpts() {
                 let w = pw.w;
                 if w < WEIGHT_MIN || w > WEIGHT_MAX {
-                    return Err(nlib("nurbs::crv_basic::Curve::weights_are_valid", NlibCode::Weight));
+                    return Err(nlib(
+                        "nurbs::crv_basic::Curve::weights_are_valid",
+                        NlibCode::Weight,
+                    ));
                 }
             }
         }
@@ -394,12 +441,18 @@ impl Curve {
 
     /// `Pw[0]` (always in the storage by construction; NaN otherwise).
     fn first(&self) -> CPoint {
-        self.cpts().first().copied().unwrap_or(CPoint::new(f64::NAN, f64::NAN, f64::NAN, f64::NAN))
+        self.cpts()
+            .first()
+            .copied()
+            .unwrap_or(CPoint::new(f64::NAN, f64::NAN, f64::NAN, f64::NAN))
     }
 
     /// `Pw[n]` (always in the storage by construction; NaN otherwise).
     fn last(&self) -> CPoint {
-        self.cpts().last().copied().unwrap_or(CPoint::new(f64::NAN, f64::NAN, f64::NAN, f64::NAN))
+        self.cpts()
+            .last()
+            .copied()
+            .unwrap_or(CPoint::new(f64::NAN, f64::NAN, f64::NAN, f64::NAN))
     }
 
     /// Closedness with `NL_MTOL` = [`MODEL_TOL`] (`N_CrvIsClosed`).
@@ -507,8 +560,16 @@ impl Curve {
         self.p == other.p
             && self.n == other.n
             && self.m == other.m
-            && self.cpts().iter().zip(other.cpts()).all(|(pw, qw)| CPoint::diff(*pw, *qw).magnitude() <= tol3d)
-            && self.knots().iter().zip(other.knots()).all(|(a, b)| (a - b).abs() <= tol1d)
+            && self
+                .cpts()
+                .iter()
+                .zip(other.cpts())
+                .all(|(pw, qw)| CPoint::diff(*pw, *qw).magnitude() <= tol3d)
+            && self
+                .knots()
+                .iter()
+                .zip(other.knots())
+                .all(|(a, b)| (a - b).abs() <= tol1d)
     }
 
     /// `true` when `|max w - min w| < WEIGHT_TOL` (`N_CrvAreWeightsEqual`).
@@ -565,7 +626,10 @@ impl Curve {
     /// [`NlibCode::Geometry`] when the averaged normal (or the plane)
     /// cannot be normalised.
     pub fn is_planar(&self, tol: f64) -> Result<Planarity> {
-        let not_planar = Planarity { flat: false, plane: None };
+        let not_planar = Planarity {
+            flat: false,
+            plane: None,
+        };
         let n = self.n;
 
         // Check special cases.
@@ -586,7 +650,10 @@ impl Curve {
             cg += *pi;
             if ii > 0 && ii < n {
                 let (Some(prev), Some(next)) = (p.get(ii - 1), p.get(ii + 1)) else {
-                    return Err(invalid("nurbs::crv_basic::Curve::is_planar", "control point index out of range"));
+                    return Err(invalid(
+                        "nurbs::crv_basic::Curve::is_planar",
+                        "control point index out of range",
+                    ));
                 };
                 let v1 = *pi - *prev;
                 let v2 = *next - *pi;
@@ -622,11 +689,17 @@ impl Curve {
         }
 
         let pp = scale(cg, 1.0 / (n as f64 + 1.0));
-        let nn = if count1 > 0 { scale(nn1, 1.0 / count1 as f64) } else { scale(nn2, 1.0 / count2 as f64) };
-        let (nn, _) = normalize(nn).map_err(|_| nlib("nurbs::crv_basic::Curve::is_planar", NlibCode::Geometry))?;
+        let nn = if count1 > 0 {
+            scale(nn1, 1.0 / count1 as f64)
+        } else {
+            scale(nn2, 1.0 / count2 as f64)
+        };
+        let (nn, _) = normalize(nn)
+            .map_err(|_| nlib("nurbs::crv_basic::Curve::is_planar", NlibCode::Geometry))?;
 
         // Check flatness.
-        let [a, b, c, d] = plane_pt_normal_to_implicit(pp, nn).map_err(|_| nlib("nurbs::crv_basic::Curve::is_planar", NlibCode::Geometry))?;
+        let [a, b, c, d] = plane_pt_normal_to_implicit(pp, nn)
+            .map_err(|_| nlib("nurbs::crv_basic::Curve::is_planar", NlibCode::Geometry))?;
         let plane = Some((pp, nn));
         for pi in &p {
             let fac = dist_signed_pt_plane(a, b, c, d, *pi);
@@ -649,11 +722,19 @@ impl Curve {
     ///
     /// [`NlibCode::Storage`] when an existing `num` or `den` is too small
     /// (`num` is already resized when `den` fails, as upstream).
-    pub fn num_and_denom(&self, num: &mut Option<Curve>, den: &mut Option<CurveFunction>) -> Result<()> {
+    pub fn num_and_denom(
+        &self,
+        num: &mut Option<Curve>,
+        den: &mut Option<CurveFunction>,
+    ) -> Result<()> {
         let rat = self.is_rational();
         let (n, p, m) = (self.n, self.p, self.m);
         let numc = size_arrays(num, n, p, m)?;
-        let mut denf = if rat { Some(CurveFunction::size_arrays(den, n, p, m)?) } else { None };
+        let mut denf = if rat {
+            Some(CurveFunction::size_arrays(den, n, p, m)?)
+        } else {
+            None
+        };
 
         // Define output entities.
         for (i, pw) in self.cpts().iter().enumerate() {
@@ -712,7 +793,10 @@ impl Curve {
         if k > l || l > self.n {
             return Err(nlib("nurbs::crv_basic::Curve::epolygon", NlibCode::Index));
         }
-        let part = self.cpts().get(k..=l).ok_or_else(|| nlib("nurbs::crv_basic::Curve::epolygon", NlibCode::Index))?;
+        let part = self
+            .cpts()
+            .get(k..=l)
+            .ok_or_else(|| nlib("nurbs::crv_basic::Curve::epolygon", NlibCode::Index))?;
         Ok(part.iter().map(|pw| pw.to_euclid()))
     }
 
@@ -776,7 +860,12 @@ impl Curve {
     /// `InvalidInput` (changing nothing) when `m < p` and the knots would
     /// be rescaled, where upstream writes outside the array.
     pub fn reparam_to_interval(&mut self, interval: Interval) -> Result<()> {
-        let oob = || invalid("nurbs::crv_basic::Curve::reparam_to_interval", "knot vector shorter than the degree");
+        let oob = || {
+            invalid(
+                "nurbs::crv_basic::Curve::reparam_to_interval",
+                "knot vector shorter than the degree",
+            )
+        };
         let (a, b) = (interval.ul, interval.ur);
         let (p, m) = (self.p, self.m);
         let u = self.knots_mut();
@@ -858,12 +947,19 @@ pub fn size_arrays(slot: &mut Option<Curve>, n: usize, p: usize, m: usize) -> Re
 /// [`NlibCode::Input`] when the denominator's indices or degree differ
 /// from the numerator's, and [`NlibCode::Storage`] when an existing `cur` is too
 /// small.
-pub fn curve_from_num_and_denom(num: &Curve, den: Option<&CurveFunction>, cur: &mut Option<Curve>) -> Result<()> {
+pub fn curve_from_num_and_denom(
+    num: &Curve,
+    den: Option<&CurveFunction>,
+    cur: &mut Option<Curve>,
+) -> Result<()> {
     let (nn, pn, mn) = (num.n, num.p, num.m);
     if let Some(d) = den {
         let (nd, md) = d.array_sizes();
         if nn != nd || mn != md || pn != d.degree() {
-            return Err(nlib("nurbs::crv_basic::curve_from_num_and_denom", NlibCode::Input));
+            return Err(nlib(
+                "nurbs::crv_basic::curve_from_num_and_denom",
+                NlibCode::Input,
+            ));
         }
     }
     let c = size_arrays(cur, nn, pn, mn)?;
@@ -974,7 +1070,10 @@ pub fn curves_are_coincident(p: &mut Curve, q: &mut Curve, tol: f64) -> Result<b
     let mut dwmax = -1.0;
     for i in 0..=n {
         let (Some(pw), Some(qw)) = (p.cpts().get(i), q.cpts().get(i)) else {
-            return Err(invalid("nurbs::crv_basic::curves_are_coincident", "control point index out of range"));
+            return Err(invalid(
+                "nurbs::crv_basic::curves_are_coincident",
+                "control point index out of range",
+            ));
         };
         let dw = dist_cpt_cpt_homo(*pw, *qw);
         if dw > dwmax {
@@ -1055,14 +1154,20 @@ pub fn conic_data(ctp: ConicType, as_deg: f64, ae_deg: f64) -> Result<ConicData>
         ae += 360.0;
         turns += 1;
         if turns > CONIC_MAX_TURNS {
-            return Err(invalid("nurbs::crv_basic::conic_data", "end angle too far from the start angle"));
+            return Err(invalid(
+                "nurbs::crv_basic::conic_data",
+                "end angle too far from the start angle",
+            ));
         }
     }
     while (ae - as_deg) > 360.0 - angle_tol_deg {
         ae -= 360.0;
         turns += 1;
         if turns > CONIC_MAX_TURNS {
-            return Err(invalid("nurbs::crv_basic::conic_data", "end angle too far from the start angle"));
+            return Err(invalid(
+                "nurbs::crv_basic::conic_data",
+                "end angle too far from the start angle",
+            ));
         }
     }
     if (ae - as_deg) < angle_tol_deg {
@@ -1095,7 +1200,12 @@ pub fn conic_data(ctp: ConicType, as_deg: f64, ae_deg: f64) -> Result<ConicData>
         }
         ConicType::Quintic => (5, 5),
     };
-    Ok(ConicData { ae, n, p, m: n + p + 1 })
+    Ok(ConicData {
+        ae,
+        n,
+        p,
+        m: n + p + 1,
+    })
 }
 
 /// A boundary of a surface's parameter rectangle (`NL_LEFT = 1`: `u = umin`,
@@ -1149,13 +1259,24 @@ impl Boundary {
 /// `InvalidInput` (before touching `cur`) when the surface has fewer than two rows
 /// (`Left` / `Right`) or columns (`Bottom` / `Top`), or its knots in use do not
 /// reach the indices read.
-pub fn cross_bound_deriv_crv_non_rat_srf(sur: &Surface, side: Boundary, cur: &mut Option<Curve>) -> Result<()> {
-    let oob = || invalid("nurbs::crv_basic::cross_bound_deriv_crv_non_rat_srf", "surface too small for the boundary");
+pub fn cross_bound_deriv_crv_non_rat_srf(
+    sur: &Surface,
+    side: Boundary,
+    cur: &mut Option<Curve>,
+) -> Result<()> {
+    let oob = || {
+        invalid(
+            "nurbs::crv_basic::cross_bound_deriv_crv_non_rat_srf",
+            "surface too small for the boundary",
+        )
+    };
     let (n, m, r, s) = sur.array_sizes();
     let (p, q) = sur.degrees();
     let us = sur.u_knots();
     let vs = sur.v_knots();
-    let knot = |k: &[f64], i: Option<usize>| -> Result<f64> { i.and_then(|i| k.get(i)).copied().ok_or_else(oob) };
+    let knot = |k: &[f64], i: Option<usize>| -> Result<f64> {
+        i.and_then(|i| k.get(i)).copied().ok_or_else(oob)
+    };
 
     match side {
         Boundary::Left | Boundary::Right => {
@@ -1229,7 +1350,11 @@ mod tests {
 
     fn line2() -> Curve {
         Curve::new(
-            vec![CPoint::new(0.0, 0.0, 0.0, NOW), CPoint::new(1.0, 0.0, 0.0, NOW), CPoint::new(2.0, 0.0, 0.0, NOW)],
+            vec![
+                CPoint::new(0.0, 0.0, 0.0, NOW),
+                CPoint::new(1.0, 0.0, 0.0, NOW),
+                CPoint::new(2.0, 0.0, 0.0, NOW),
+            ],
             2,
             vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         )
@@ -1239,7 +1364,11 @@ mod tests {
     fn arc() -> Curve {
         let w = std::f64::consts::FRAC_1_SQRT_2;
         Curve::new(
-            vec![CPoint::new(1.0, 0.0, 0.0, 1.0), CPoint::new(w, w, 0.0, w), CPoint::new(0.0, 1.0, 0.0, 1.0)],
+            vec![
+                CPoint::new(1.0, 0.0, 0.0, 1.0),
+                CPoint::new(w, w, 0.0, w),
+                CPoint::new(0.0, 1.0, 0.0, 1.0),
+            ],
             2,
             vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         )
@@ -1264,11 +1393,19 @@ mod tests {
     fn size_arrays_rejects_overflow_and_over_budget_without_inserting() {
         let oversized_n = limits::MAX_ALLOC_BYTES / size_of::<CPoint>();
         let oversized_m = limits::MAX_ALLOC_BYTES / size_of::<f64>();
-        for (n, m) in [(usize::MAX, 0), (0, usize::MAX), (oversized_n, 0), (0, oversized_m)] {
+        for (n, m) in [
+            (usize::MAX, 0),
+            (0, usize::MAX),
+            (oversized_n, 0),
+            (0, oversized_m),
+        ] {
             let mut slot = None;
             assert!(matches!(
                 size_arrays(&mut slot, n, 2, m),
-                Err(SolidError::Nlib { operation: "nurbs::crv_basic::size_arrays", code: NlibCode::Memory })
+                Err(SolidError::Nlib {
+                    operation: "nurbs::crv_basic::size_arrays",
+                    code: NlibCode::Memory,
+                })
             ));
             assert!(slot.is_none());
         }
@@ -1291,7 +1428,13 @@ mod tests {
 
         let unchanged = slot.clone();
         for (n, m) in [(2, 3), (1, 4), (usize::MAX, 3), (1, usize::MAX)] {
-            assert!(matches!(size_arrays(&mut slot, n, 0, m), Err(SolidError::Nlib { code: NlibCode::Storage, .. })));
+            assert!(matches!(
+                size_arrays(&mut slot, n, 0, m),
+                Err(SolidError::Nlib {
+                    code: NlibCode::Storage,
+                    ..
+                })
+            ));
             assert_eq!(slot, unchanged);
         }
     }
@@ -1320,12 +1463,19 @@ mod tests {
         };
         assert_eq!(code(&line2()), None);
         assert_eq!(code(&arc()), None);
-        for (i, pw) in [CPoint::new(1.0, 0.0, 0.0, 1.0), CPoint::new(1.0, 0.0, NOZ, NOW)].into_iter().enumerate() {
+        for (i, pw) in [
+            CPoint::new(1.0, 0.0, 0.0, 1.0),
+            CPoint::new(1.0, 0.0, NOZ, NOW),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let mut c = line2();
             c.cpts_mut()[1 + i] = pw;
             assert_eq!(code(&c), Some(NlibCode::Curve), "{pw:?}");
         }
-        let short = Curve::new(line2().cpts().to_vec(), 2, vec![0.0, 0.0, 0.0, 1.0, 1.0]).expect("curve");
+        let short =
+            Curve::new(line2().cpts().to_vec(), 2, vec![0.0, 0.0, 0.0, 1.0, 1.0]).expect("curve");
         assert_eq!(code(&short), Some(NlibCode::Curve));
     }
 

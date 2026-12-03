@@ -1,7 +1,7 @@
 //! A bounded region's shells with the one that encloses the others first.
 //!
 //! Not upstream in SMLib: the C API's `PutEnclosingShellsFirst` (`smlib_flat.cpp`, after
-//! `SmuConvert`), moved here from upstream fork's flat-array import, as it is, for every caller that
+//! `SmuConvert`), moved here from SolidCraft's flat-array import, as it is, for every caller that
 //! builds a body from data (docs/layers.md §1).
 //!
 //! SMLib takes the first shell of every region but the infinite one as the shell that encloses
@@ -34,7 +34,9 @@ pub const MAX_CONTAINMENT_TESTS: usize = 1 << 16;
 /// `InvalidInput` past [`MAX_CONTAINMENT_TESTS`]; an unported bounding box; those of the
 /// topology walk and of [`is_inner_shell_of`].
 pub fn put_enclosing_shells_first(k: &mut Kernel, b: &mut Brep) -> Result<()> {
-    put_enclosing_shells_first_with_bbox(k, b, |k, b, shell| calculate_shell_bounding_box(k, b, shell, false))
+    put_enclosing_shells_first_with_bbox(k, b, |k, b, shell| {
+        calculate_shell_bounding_box(k, b, shell, false)
+    })
 }
 
 fn put_enclosing_shells_first_with_bbox(
@@ -78,7 +80,10 @@ fn put_enclosing_shells_first_with_bbox(
                 }
                 tests += 1;
                 if tests > MAX_CONTAINMENT_TESTS {
-                    return Err(SolidError::invalid_input(OP, "too many shells to order (SmShell::IsInnerShellOf)"));
+                    return Err(SolidError::invalid_input(
+                        OP,
+                        "too many shells to order (SmShell::IsInnerShellOf)",
+                    ));
                 }
                 if is_inner_shell_of(k, b, s, Some(candidate))? != SM_TRUE {
                     encloses = false;

@@ -109,7 +109,12 @@ pub trait SweepAccess {
     fn with_brep_mut<T>(
         &mut self,
         brep: BrepId,
-        body: impl FnOnce(&mut Kernel, &mut Brep, &dyn Fn(FaceId) -> ObjectRef, &mut NotifyEnv<'_>) -> Result<T>,
+        body: impl FnOnce(
+            &mut Kernel,
+            &mut Brep,
+            &dyn Fn(FaceId) -> ObjectRef,
+            &mut NotifyEnv<'_>,
+        ) -> Result<T>,
     ) -> Result<T>;
     /// Borrow distinct source and destination B-reps, using the destination's
     /// actual mutable context, face identity resolver and persistent notification
@@ -132,7 +137,11 @@ pub trait SweepAccess {
     ) -> Result<T>;
     /// Borrow topology with its persistent records, attributes, entity resolver
     /// and the owning kernel's mutable notification context.
-    fn with_brep_notifications<T>(&mut self, brep: BrepId, body: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>) -> Result<T>;
+    fn with_brep_notifications<T>(
+        &mut self,
+        brep: BrepId,
+        body: impl FnOnce(&mut Brep, &mut NotifyEnv<'_>) -> Result<T>,
+    ) -> Result<T>;
     /// Retain the entire HCR session until `delete_brep`, resolving its actual
     /// scene through `brep`, `brep_mut` and the borrowing callbacks.
     fn retain_hcr(&mut self, context_of: BrepId, hcr: Hcr) -> Result<BrepId>;
@@ -157,7 +166,14 @@ pub trait SweepAccess {
     fn delete_merge(&mut self, merge: SweepMergeId);
 
     /// Construct and retain the merge engine for these two caller-owned operands.
-    fn new_merge(&mut self, context_of: BrepId, destination: BrepId, source: BrepId, tolerance: f64, angle: f64) -> Result<SweepMergeId>;
+    fn new_merge(
+        &mut self,
+        context_of: BrepId,
+        destination: BrepId,
+        source: BrepId,
+        tolerance: f64,
+        angle: f64,
+    ) -> Result<SweepMergeId>;
 
     /// Operands currently bound to a live merge, destination first.
     fn merge_operands(&self, merge: SweepMergeId) -> Result<(BrepId, BrepId)>;
@@ -179,13 +195,18 @@ pub trait SweepAccess {
         Self: Sized,
     {
         let merge = self.new_merge(context_of, destination, source, tolerance, angle)?;
-        let guard = MergeScope { access: self, merge };
+        let guard = MergeScope {
+            access: self,
+            merge,
+        };
         body(guard.access, merge)
     }
 
     /// `SmBrep::GetInfiniteRegion`; a null region retains the upstream NER error.
     fn infinite_region(&mut self, brep: BrepId) -> Result<RegionId> {
-        self.brep(brep)?.infinite_region().ok_or_else(|| SolidError::null_pointer(super::OP))
+        self.brep(brep)?
+            .infinite_region()
+            .ok_or_else(|| SolidError::null_pointer(super::OP))
     }
     /// `SmFace::GetEdges`, using the existing faithful co-port.
     fn face_edges(&mut self, face: FaceRef) -> Result<Vec<EdgeId>> {
@@ -204,12 +225,22 @@ pub trait SweepAccess {
     /// Set the persistent topology mark record using the owning context.
     fn mark(&mut self, entity: SweepEntity, mark: crate::geom::context::MarkType) -> Result<()>;
     /// `SmTopologyTraverser::CollectFaces` with the current lock and mark records.
-    fn collect_faces(&mut self, face: FaceRef, mark: crate::geom::context::MarkType, faces: &mut Vec<FaceId>) -> Result<()>;
+    fn collect_faces(
+        &mut self,
+        face: FaceRef,
+        mark: crate::geom::context::MarkType,
+        faces: &mut Vec<FaceId>,
+    ) -> Result<()>;
 
     /// `SmBrep::MakeShellVertex`, including its owning notification context.
-    fn make_shell_vertex(&mut self, region: RegionRef, point: Point3) -> Result<(ShellRef, VertexRef)> {
+    fn make_shell_vertex(
+        &mut self,
+        region: RegionRef,
+        point: Point3,
+    ) -> Result<(ShellRef, VertexRef)> {
         self.with_brep_notifications(region.0, |brep, env| {
-            let (shell, vertex) = crate::topology::brep::p9::make_shell_vertex(brep, Some(region.1), point, env)?;
+            let (shell, vertex) =
+                crate::topology::brep::p9::make_shell_vertex(brep, Some(region.1), point, env)?;
             Ok(((region.0, shell), (region.0, vertex)))
         })
     }
@@ -224,11 +255,23 @@ pub trait SweepAccess {
         end: Point3,
     ) -> Result<(EdgeRef, VertexRef)> {
         if region.0 != start.0 {
-            return Err(SolidError::invalid_input(super::OP, "wire start vertex belongs to another B-rep"));
+            return Err(SolidError::invalid_input(
+                super::OP,
+                "wire start vertex belongs to another B-rep",
+            ));
         }
         self.with_brep_mut(region.0, |k, b, _, env| {
-            let (edge, vertex) =
-                crate::topology::brep::p3::make_wire_edge_vertex(k, b, env, Some(region.1), start.1, curve, &interval, orientation, end)?;
+            let (edge, vertex) = crate::topology::brep::p3::make_wire_edge_vertex(
+                k,
+                b,
+                env,
+                Some(region.1),
+                start.1,
+                curve,
+                &interval,
+                orientation,
+                end,
+            )?;
             Ok(((region.0, edge), (region.0, vertex)))
         })
     }
@@ -243,16 +286,39 @@ pub trait SweepAccess {
         orientation: OrientType,
     ) -> Result<EdgeRef> {
         if region.0 != start.0 || region.0 != end.0 {
-            return Err(SolidError::invalid_input(super::OP, "wire vertices belong to another B-rep"));
+            return Err(SolidError::invalid_input(
+                super::OP,
+                "wire vertices belong to another B-rep",
+            ));
         }
         self.with_brep_mut(region.0, |k, b, _, env| {
-            let edge = crate::topology::brep::p3::make_wire_edge(k, b, env, Some(region.1), start.1, end.1, curve, &interval, orientation)?;
+            let edge = crate::topology::brep::p3::make_wire_edge(
+                k,
+                b,
+                env,
+                Some(region.1),
+                start.1,
+                end.1,
+                curve,
+                &interval,
+                orientation,
+            )?;
             Ok((region.0, edge))
         })
     }
     /// `SmBrep::MakeFaceWithCurves`, retaining owners of the original curve slots.
     fn make_face(&mut self, input: FaceInput) -> Result<FaceBuild> {
-        let FaceInput { region, loop_counts, curves, uv_curves, orientations, loop_points, surface, domain, orientation } = input;
+        let FaceInput {
+            region,
+            loop_counts,
+            curves,
+            uv_curves,
+            orientations,
+            loop_points,
+            surface,
+            domain,
+            orientation,
+        } = input;
         self.with_brep_mut(region.0, |kernel, brep, face_objects, env| {
             let mut owners = Vec::new();
             let built = crate::topology::brep::p7::make_face_with_curve_owners(
@@ -275,20 +341,40 @@ pub trait SweepAccess {
                 env,
             )?;
             Ok(FaceBuild {
-                face: (region.0, built.face.ok_or_else(|| SolidError::null_pointer(super::OP))?),
-                curve_edges: owners.into_iter().map(|edge| edge.map(|id| (region.0, id))).collect(),
+                face: (
+                    region.0,
+                    built
+                        .face
+                        .ok_or_else(|| SolidError::null_pointer(super::OP))?,
+                ),
+                curve_edges: owners
+                    .into_iter()
+                    .map(|edge| edge.map(|id| (region.0, id)))
+                    .collect(),
             })
         })
     }
     /// `SmFace::SetTolerance` with upstream's default flags and double conversion.
     fn set_face_tolerance(&mut self, face: FaceRef, tolerance: f64) -> Result<()> {
         let tolerance = crate::geom::tol::zone_tol3d(self.kernel(face.0)?, tolerance);
-        crate::topology::face::p3::set_tolerance(self.brep_mut(face.0)?, face.1, tolerance, true, true)
+        crate::topology::face::p3::set_tolerance(
+            self.brep_mut(face.0)?,
+            face.1,
+            tolerance,
+            true,
+            true,
+        )
     }
     /// `SmBrep::MakeVertexLoop`, with upstream's default opposite orientation.
     fn make_vertex_loop(&mut self, face: FaceRef, point: Point3) -> Result<VertexRef> {
         self.with_brep_notifications(face.0, |brep, env| {
-            let (_, vertex) = crate::topology::brep::p9::make_vertex_loop(brep, face.1, point, OrientType::Opposite, env)?;
+            let (_, vertex) = crate::topology::brep::p9::make_vertex_loop(
+                brep,
+                face.1,
+                point,
+                OrientType::Opposite,
+                env,
+            )?;
             Ok((face.0, vertex))
         })
     }
@@ -306,7 +392,10 @@ pub trait SweepAccess {
     ) -> Result<EdgeRef> {
         let editing = self.brep_mut(face.0)?.editing_enabled();
         if editing && (start.0 != face.0 || end.0 != face.0) {
-            return Err(SolidError::invalid_input(super::OP, "edge vertices belong to a different B-rep"));
+            return Err(SolidError::invalid_input(
+                super::OP,
+                "edge vertices belong to a different B-rep",
+            ));
         }
         let mut output = crate::topology::brep::p5::EdgeInFace::default();
         self.with_brep_mut(face.0, |k, brep, _face_ref, env| {
@@ -326,7 +415,12 @@ pub trait SweepAccess {
                 Some(env),
             )
         })?;
-        Ok((face.0, output.edge.ok_or_else(|| SolidError::null_pointer(super::OP))?))
+        Ok((
+            face.0,
+            output
+                .edge
+                .ok_or_else(|| SolidError::null_pointer(super::OP))?,
+        ))
     }
     /// `SmBrep::GetFaces`, preserving the owning list's order.
     fn faces(&mut self, brep: BrepId) -> Result<Vec<FaceId>> {
@@ -334,16 +428,28 @@ pub trait SweepAccess {
     }
     /// `SmRegion::GetShells` without an attribute filter.
     fn region_shells(&mut self, region: RegionRef) -> Result<Vec<ShellId>> {
-        self.brep(region.0)?.region(region.1)?.get_shells(None, |_, _| Ok(true))
+        self.brep(region.0)?
+            .region(region.1)?
+            .get_shells(None, |_, _| Ok(true))
     }
     /// Faces of the shell's face uses, retaining duplicates and list order.
     fn shell_faceuse_faces(&mut self, shell: ShellRef) -> Result<Vec<FaceId>> {
         let brep = self.brep(shell.0)?;
-        brep.shell(shell.1)?.get_faceuses()?.into_iter().map(|id| brep.faceuse(id)?.face.ok_or_else(|| SolidError::null_pointer(super::OP))).collect()
+        brep.shell(shell.1)?
+            .get_faceuses()?
+            .into_iter()
+            .map(|id| {
+                brep.faceuse(id)?
+                    .face
+                    .ok_or_else(|| SolidError::null_pointer(super::OP))
+            })
+            .collect()
     }
     /// `SmBrep::RemoveFaces` using the actual editing flag and context marks.
     fn remove_faces(&mut self, brep: BrepId, faces: &[FaceId]) -> Result<()> {
-        self.with_brep_mut(brep, |kernel, brep, _, _| crate::topology::brep::p5::remove_faces(kernel, brep, brep.editing_enabled(), faces))
+        self.with_brep_mut(brep, |kernel, brep, _, _| {
+            crate::topology::brep::p5::remove_faces(kernel, brep, brep.editing_enabled(), faces)
+        })
     }
     /// HCR constructor, silhouette mode, visibility and scene ownership.
     fn hcr(
@@ -360,18 +466,38 @@ pub trait SweepAccess {
         // key namespace of its own, as boolean::merge::p3's list-operand copies.
         fn source_ref(e: EntityRef) -> ObjectRef {
             let r = crate::topology::loopuse::notify_ref(e);
-            ObjectRef { type_code: r.type_code, key: crate::geom::attribute::ObjectKey(r.key.0 | 1 << 40) }
+            ObjectRef {
+                type_code: r.type_code,
+                key: crate::geom::attribute::ObjectKey(r.key.0 | 1 << 40),
+            }
         }
-        let opts = HcrOptions { approx_tol_3d: tolerance, ang_tol_rad: angle, display_seams: seams, display_smooth_edges: smooth };
+        let opts = HcrOptions {
+            approx_tol_3d: tolerance,
+            ang_tol_rad: angle,
+            display_seams: seams,
+            display_smooth_edges: smooth,
+        };
         let mut hcr = self.with_brep_mut(brep, |kernel, model, _, _| {
             let mut state = crate::topology::brep::p2::ArenaNotifyState::default();
-            Hcr::with_transform(kernel, &mut state.env(None), model, &source_ref, &inverse, opts)
+            Hcr::with_transform(
+                kernel,
+                &mut state.env(None),
+                model,
+                &source_ref,
+                &inverse,
+                opts,
+            )
         })?;
         hcr.set_hcr_for_silhouettes(silhouettes);
         let k = self.kernel_mut(brep)?;
         let p = k.fixes.sweep_statuses_pass_on; // fork c8f6a31 (WR-662)
-        crate::error::ignore_status(crate::error::passed_on(hcr.compute_global_visibility(k), p)?)?;
-        Ok(SweepScene { brep: self.retain_hcr(brep, hcr)? })
+        crate::error::ignore_status(crate::error::passed_on(
+            hcr.compute_global_visibility(k),
+            p,
+        )?)?;
+        Ok(SweepScene {
+            brep: self.retain_hcr(brep, hcr)?,
+        })
     }
     /// Query the retained HCR session at the original upstream call site.
     fn silhouette_edges(&mut self, scene: BrepId) -> Result<Vec<EdgeId>> {
@@ -387,62 +513,116 @@ pub trait SweepAccess {
     }
     /// `SmBrep::CopyEdges`, notifying through the lent environment (the plain
     /// entry point would lend the context a second time).
-    fn copy_edges(&mut self, source: BrepId, edges: &[EdgeId], destination: BrepId) -> Result<Vec<EdgeId>> {
-        self.with_breps_mut(source, destination, |k, src, dst, source_key, _, source_context, env| {
-            crate::topology::brep::p6::copy_edges_with_context(
-                k,
-                src,
-                edges,
-                dst,
-                env,
-                crate::topology::brep::p3::CopySource { key_of: source_key, context: source_context },
-            )
-        })
+    fn copy_edges(
+        &mut self,
+        source: BrepId,
+        edges: &[EdgeId],
+        destination: BrepId,
+    ) -> Result<Vec<EdgeId>> {
+        self.with_breps_mut(
+            source,
+            destination,
+            |k, src, dst, source_key, _, source_context, env| {
+                crate::topology::brep::p6::copy_edges_with_context(
+                    k,
+                    src,
+                    edges,
+                    dst,
+                    env,
+                    crate::topology::brep::p3::CopySource {
+                        key_of: source_key,
+                        context: source_context,
+                    },
+                )
+            },
+        )
     }
     /// `SmBrep::CopyVertices`, preserving source identities and copy notifications.
-    fn copy_vertices(&mut self, source: BrepId, vertices: &[VertexId], destination: BrepId) -> Result<Vec<VertexId>> {
-        self.with_breps_mut(source, destination, |k, src, dst, source_key, _, source_context, env| {
-            crate::topology::brep::p3::copy_vertices_with_context(
-                k,
-                src,
-                vertices,
-                dst,
-                env,
-                crate::topology::brep::p3::CopySource { key_of: source_key, context: source_context },
-            )
-        })
+    fn copy_vertices(
+        &mut self,
+        source: BrepId,
+        vertices: &[VertexId],
+        destination: BrepId,
+    ) -> Result<Vec<VertexId>> {
+        self.with_breps_mut(
+            source,
+            destination,
+            |k, src, dst, source_key, _, source_context, env| {
+                crate::topology::brep::p3::copy_vertices_with_context(
+                    k,
+                    src,
+                    vertices,
+                    dst,
+                    env,
+                    crate::topology::brep::p3::CopySource {
+                        key_of: source_key,
+                        context: source_context,
+                    },
+                )
+            },
+        )
     }
     /// `SmBrep::RemoveAllTopology`, using its actual mutable caller context.
     fn remove_all_topology(&mut self, brep: BrepId) -> Result<()> {
-        self.with_brep_mut(brep, |kernel, brep, _, _| crate::topology::brep::p10::remove_all_topology(kernel, brep))
+        self.with_brep_mut(brep, |kernel, brep, _, _| {
+            crate::topology::brep::p10::remove_all_topology(kernel, brep)
+        })
     }
     /// `SmBrep::CopyFaces(..., TRUE, merge)` with its retained edge mates.
-    fn copy_faces(&mut self, source: BrepId, faces: &[FaceId], destination: BrepId, merge: SweepMergeId, edge_mates: &mut BTreeEdgeMap)
-        -> Result<()>;
+    fn copy_faces(
+        &mut self,
+        source: BrepId,
+        faces: &[FaceId],
+        destination: BrepId,
+        merge: SweepMergeId,
+        edge_mates: &mut BTreeEdgeMap,
+    ) -> Result<()>;
 
     /// Copy the other-to-primary edge mates produced by this merge's copy calls.
-    fn merge_edge_mates(&mut self, merge: SweepMergeId, edge_mates: &mut BTreeEdgeMap) -> Result<()> {
+    fn merge_edge_mates(
+        &mut self,
+        merge: SweepMergeId,
+        edge_mates: &mut BTreeEdgeMap,
+    ) -> Result<()> {
         edge_mates.extend(self.merge_relations(merge)?.edges.other_to_primary());
         Ok(())
     }
     /// `SmBrep::Transform` with default scale and tolerance-scaling arguments.
     fn transform(&mut self, brep: BrepId, frame: Axis2Placement) -> Result<()> {
         self.with_brep_mut(brep, |kernel, brep, _, env| {
-            crate::topology::brep::p5::transform_with_notifications(kernel, brep, &frame, None, true, Some(env))
+            crate::topology::brep::p5::transform_with_notifications(
+                kernel,
+                brep,
+                &frame,
+                None,
+                true,
+                Some(env),
+            )
         })
     }
     /// `SmBrep::CalculateBoundingBox` with its default arguments.
     /// The caller's output is replaced only after the query succeeds.
     fn bounding_box(&mut self, brep: BrepId, output: &mut Extent3d) -> Result<()> {
         let bbox = self.with_brep_mut(brep, |kernel, model, _, _| {
-            crate::query::brep::calculate_bounding_box(kernel, model, crate::query::brep::BoundingBoxOptions::default())
+            crate::query::brep::calculate_bounding_box(
+                kernel,
+                model,
+                crate::query::brep::BoundingBoxOptions::default(),
+            )
         })?;
         *output = bbox;
         Ok(())
     }
     /// `SmEdgeuse::EvaluateBinormal`. Upstream writes these two outputs only after
     /// all fallible evaluations succeed (the optional UV vector is not requested).
-    fn binormal(&mut self, edgeuse: EdgeuseRef, parameter: f64, use_3d_only: bool, point: &mut Point3, binormal: &mut Vec3) -> Result<()> {
+    fn binormal(
+        &mut self,
+        edgeuse: EdgeuseRef,
+        parameter: f64,
+        use_3d_only: bool,
+        point: &mut Point3,
+        binormal: &mut Vec3,
+    ) -> Result<()> {
         self.with_brep_mut(edgeuse.0, |kernel, brep, _, _| {
             let evaluated = crate::topology::edgeuse::p3::evaluate_binormal(
                 kernel,
@@ -463,28 +643,55 @@ pub trait SweepAccess {
     }
     /// `SmBrep::MergeBrep` with the native analytics and map defaults.
     fn merge_brep(&mut self, destination: BrepId, source: BrepId) -> Result<()> {
-        self.with_breps_mut(source, destination, |k, src, dst, source_key, _, source_context, env| {
-            crate::topology::brep::p3::merge_brep_with_context(
-                k,
-                env,
-                dst,
-                src,
-                crate::topology::brep::p3::CopySource { key_of: source_key, context: source_context },
-                None,
-                None,
-                true,
-            )
-        })
+        self.with_breps_mut(
+            source,
+            destination,
+            |k, src, dst, source_key, _, source_context, env| {
+                crate::topology::brep::p3::merge_brep_with_context(
+                    k,
+                    env,
+                    dst,
+                    src,
+                    crate::topology::brep::p3::CopySource {
+                        key_of: source_key,
+                        context: source_context,
+                    },
+                    None,
+                    None,
+                    true,
+                )
+            },
+        )
     }
     /// `SmMerge::PiecewiseMerge(NULL, use_existing_topology, create_new_breps_for_faces, ...)`.
-    fn piecewise_merge(&mut self, merge: SweepMergeId, use_existing_topology: bool, create_new_breps_for_faces: bool) -> Result<BrepId>;
+    fn piecewise_merge(
+        &mut self,
+        merge: SweepMergeId,
+        use_existing_topology: bool,
+        create_new_breps_for_faces: bool,
+    ) -> Result<BrepId>;
     /// Sweep callback, default targets and caller-selected manifold mode.
-    fn stitch(&mut self, brep: BrepId, sweep: &mut TopologySweep, tolerance: f64, making_manifold_solid: bool) -> Result<()> {
+    fn stitch(
+        &mut self,
+        brep: BrepId,
+        sweep: &mut TopologySweep,
+        tolerance: f64,
+        making_manifold_solid: bool,
+    ) -> Result<()> {
         self.with_brep_mut(brep, |kernel, model, _, _| {
             let mut callback = SweepStitchCallback { brep, sweep };
-            let mut stitch = crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, true, true);
+            let mut stitch =
+                crate::heal::stitch::p1::Stitch::new(&mut callback, tolerance, true, true);
             stitch.making_manifold_solid = making_manifold_solid;
-            stitch.do_stitching(kernel, model, None, None, crate::heal::stitch::p2::MinGapRequest::default()).map(|_| ())
+            stitch
+                .do_stitching(
+                    kernel,
+                    model,
+                    None,
+                    None,
+                    crate::heal::stitch::p2::MinGapRequest::default(),
+                )
+                .map(|_| ())
         })
     }
     /// Orient the trimmed surfaces, returning the native maybe-not-closed result.
@@ -522,7 +729,10 @@ impl SweepStitchCallback<'_> {
             EntityRef::Edge(edge) => Ok(SweepEntity::Edge(self.brep, edge)),
             EntityRef::Face(face) => Ok(SweepEntity::Face(self.brep, face)),
             EntityRef::Region(region) => Ok(SweepEntity::Region(self.brep, region)),
-            _ => Err(SolidError::invalid_input("sweep::topology_sweep::stitch", "unsupported stitch callback entity")),
+            _ => Err(SolidError::invalid_input(
+                "sweep::topology_sweep::stitch",
+                "unsupported stitch callback entity",
+            )),
         }
     }
 }
@@ -538,8 +748,17 @@ impl crate::heal::stitch::p1::StitchCallback for SweepStitchCallback<'_> {
     ) -> Result<crate::heal::stitch::p1::KeepChoice> {
         let first = self.entity(first)?;
         let second = self.entity(second)?;
-        let mut choice = crate::heal::stitch::p1::KeepChoice { max_distance: 0.0, keep_first: true };
-        self.sweep.select_topology_to_keep(Some(first), Some(second), dist_between, &mut choice.max_distance, &mut choice.keep_first)?;
+        let mut choice = crate::heal::stitch::p1::KeepChoice {
+            max_distance: 0.0,
+            keep_first: true,
+        };
+        self.sweep.select_topology_to_keep(
+            Some(first),
+            Some(second),
+            dist_between,
+            &mut choice.max_distance,
+            &mut choice.keep_first,
+        )?;
         Ok(choice)
     }
 }
@@ -572,9 +791,19 @@ mod tests {
         let unrelated = SweepEntity::Vertex(other, original);
         sweep.set_same(Some(from), Some(to));
         sweep.set_same(Some(unrelated), Some(unrelated));
-        let mut callback = SweepStitchCallback { brep, sweep: &mut sweep };
-        let result =
-            callback.select_topology_to_keep(&Kernel::default(), &Brep::new(), EntityRef::Vertex(original), EntityRef::Vertex(image), 0.375).unwrap();
+        let mut callback = SweepStitchCallback {
+            brep,
+            sweep: &mut sweep,
+        };
+        let result = callback
+            .select_topology_to_keep(
+                &Kernel::default(),
+                &Brep::new(),
+                EntityRef::Vertex(original),
+                EntityRef::Vertex(image),
+                0.375,
+            )
+            .unwrap();
         assert!(result.keep_first);
         assert_eq!(result.max_distance, 0.0);
         assert_eq!(sweep.get_to_same(Some(from)), Some(from));
@@ -602,8 +831,13 @@ mod tests {
         ] {
             let mut sweep = TopologySweep::new(TopologySweepOptions::default());
             sweep.set_same(Some(original), Some(copy));
-            let mut callback = SweepStitchCallback { brep: owner, sweep: &mut sweep };
-            let choice = callback.select_topology_to_keep(&kernel, &model, second, first, 3.5).unwrap();
+            let mut callback = SweepStitchCallback {
+                brep: owner,
+                sweep: &mut sweep,
+            };
+            let choice = callback
+                .select_topology_to_keep(&kernel, &model, second, first, 3.5)
+                .unwrap();
             assert!(!choice.keep_first);
             assert_eq!(choice.max_distance, 0.0);
             assert_eq!(sweep.get_to_same(Some(original)), Some(original));
@@ -619,9 +853,23 @@ mod tests {
         let second = EdgeId::from_index(2);
         let mut sweep = TopologySweep::new(TopologySweepOptions::default());
         for edge in [first, second] {
-            sweep.set_same(Some(SweepEntity::Edge(owner, edge)), Some(SweepEntity::Edge(owner, EdgeId::from_index(3))));
+            sweep.set_same(
+                Some(SweepEntity::Edge(owner, edge)),
+                Some(SweepEntity::Edge(owner, EdgeId::from_index(3))),
+            );
         }
-        let mut callback = SweepStitchCallback { brep: owner, sweep: &mut sweep };
-        assert!(callback.select_topology_to_keep(&Kernel::default(), &Brep::new(), EntityRef::Edge(first), EntityRef::Edge(second), 3.5,).is_err());
+        let mut callback = SweepStitchCallback {
+            brep: owner,
+            sweep: &mut sweep,
+        };
+        assert!(callback
+            .select_topology_to_keep(
+                &Kernel::default(),
+                &Brep::new(),
+                EntityRef::Edge(first),
+                EntityRef::Edge(second),
+                3.5,
+            )
+            .is_err());
     }
 }
